@@ -1092,7 +1092,8 @@ export class Room {
   private quietStep(player: RoomPlayer): void {
     const p = this.sim.players.get(player.id);
     if (!p) return;
-    this.sim.applyInput(player.id, { seq: player.ack, moveX: 0, moveZ: 0, yaw: p.yaw, buttons: 0 }, TICK_DT);
+    const idle = { seq: player.ack, moveX: 0, moveZ: 0, yaw: p.yaw, buttons: 0 };
+    this.sim.applyInput(player.id, this.mode === 'zombies' ? this.zombies.input(player.id, idle, this.tick) : idle, TICK_DT);
   }
 
   /**
@@ -1160,7 +1161,7 @@ export class Room {
       for (let i = 0; i < count; i++) {
         const queued = player.queue.shift()!;
         // Mid-stomp they're held where they stand: nothing moves, nothing is pressed (the client holds itself the same way).
-        const input: InputCommand = this.combat.stomping(player.id) ? { seq: queued.seq, moveX: 0, moveZ: 0, yaw: queued.yaw, buttons: 0 } : queued;
+        const input: InputCommand = this.combat.stomping(player.id) ? { seq: queued.seq, moveX: 0, moveZ: 0, yaw: queued.yaw, buttons: 0 } : this.mode === 'zombies' ? this.zombies.input(player.id, queued, this.tick) : queued;
         const was = this.sim.players.get(player.id)?.vehicle ?? 0;
         this.sim.applyInput(player.id, input, TICK_DT);
         // A hard head-on crash in that step throws the unbelted out now, before the next input drives on.

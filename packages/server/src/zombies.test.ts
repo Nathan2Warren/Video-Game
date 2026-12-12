@@ -682,6 +682,33 @@ describe('Zombie Survival difficulty', () => {
     expect(z.nextBite).toBeGreaterThan(room.tick);
   });
 
+  it('blocks a pending stomp with cover, then lets the Brute break that cover at triple damage', () => {
+    const { room, mine, z, run } = oneZombie(5, 2.5);
+    room.zombies.waves.toSpawn = 0;
+    run(1);
+    expect(z.biteAt).toBe(room.tick + ZOMBIE_STOMP_TICKS);
+    const panel = { id: 1, hp: 120, x: z.x - 0.45, y: z.y, z: z.z, yaw: Math.PI / 2 };
+    room.zombies.barricades.panels.push(panel);
+    run(ZOMBIE_STOMP_TICKS);
+    expect(mine().health).toBe(MAX_HEALTH);
+    z.nextBite = room.tick;
+    run(1);
+    expect(panel.hp).toBe(120 - 3 * (14 + 5));
+  });
+
+  it('lets a teammate shield a survivor during a stomp warning', () => {
+    const { room, mine, z, run } = oneZombie(5, 2.5);
+    room.zombies.waves.toSpawn = 0;
+    run(1);
+    expect(z.biteAt).toBeGreaterThan(room.tick);
+    const helper = room.addPlayer().id;
+    run(1);
+    const { runId, purchases } = room.zombies.stateFor(helper).squad;
+    expect(room.zombies.order(helper, { runId, purchases, supply: 'shelter' }, room.tick)).toBe(true);
+    run(ZOMBIE_STOMP_TICKS);
+    expect(mine().health).toBe(MAX_HEALTH);
+  });
+
   it('cancels the stomp when knocked down and never delivers it without a fresh warning', () => {
     const { room, mine, z, run } = oneZombie(5, 1);
     room.zombies.waves.toSpawn = 0;

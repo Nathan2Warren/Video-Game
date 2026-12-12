@@ -1,73 +1,74 @@
 import * as THREE from 'three/webgpu';
-import type { Node } from 'three/webgpu';
+import { abs, color, dot, float, materialColor, max, mix, positionGeometry, smoothstep, texture, uniform, uv, vec2, vec3, vec4 } from 'three/tsl';
 import { aimBone, turnBone } from './seated-pose';
 import { solveElbow } from './weapons';
-import { color, dot, float, floor, fract, materialColor, mix, positionWorld, sin, smoothstep, texture, uv, vec3 } from 'three/tsl';
-
-/** Smooth value noise in 0..1 over 3-D space, from a hash of the lattice corners (no textures; its range is known). */
-function vnoise(p: Node<'vec3'>) {
-  const i = floor(p);
-  const f = fract(p);
-  const u = f.mul(f).mul(float(3).sub(f.mul(2)));
-  const h = (x: number, y: number, z: number) => fract(sin(dot(i.add(vec3(x, y, z)), vec3(12.9898, 78.233, 37.719))).mul(43758.5453));
-  const x0 = mix(mix(h(0, 0, 0), h(1, 0, 0), u.x), mix(h(0, 1, 0), h(1, 1, 0), u.x), u.y);
-  const x1 = mix(mix(h(0, 0, 1), h(1, 0, 1), u.x), mix(h(0, 1, 1), h(1, 1, 1), u.x), u.y);
-  return mix(x0, x1, u.z);
-}
-
-/**
- * The infected: a skin treatment (grey-green, blood and dirt, ripped cloth) and a body pose (stooped, arms reaching,
- * head lolling, lunging when it bites), over the street bodies and their walk clips.
- *
- * The skin is a node material built from each body material once and shared by every infected wearing that body, so a
- * horde costs the same materials as the street does. Blood, dirt and rips come from noise over the mesh's own
- * coordinates, so they need no textures and follow the body as it moves.
- */
-
-/** Height of a body in its own units: Rocketbox avatars are about 1.75 m. The bands below are fractions of it. */
-const BODY_HEIGHT = 1.75;
+import { infectedWear } from './infected-wear';
 
 const cache = new WeakMap<THREE.Material, THREE.Material>();
 
-/** The sickly version of a body material (shared: asking again for the same source gives the same material). */
+/** One stained, threadbare version of each street body, shared by the horde. */
 export function infectedMaterial(source: THREE.Material, bruteSkins?: Map<THREE.Material, THREE.Material>): THREE.Material {
   const skins = bruteSkins ?? cache;
   const hit = skins.get(source);
   if (hit) return hit;
   const src = source as THREE.MeshStandardMaterial;
-  const m = new THREE.MeshStandardNodeMaterial({ map: src.map, normalMap: src.normalMap, roughness: src.roughness, metalness: src.metalness, side: src.side, transparent: src.transparent, alphaTest: src.alphaTest });
-  // The material's own colour is a tint over the whole skin, white unless something darkens it (a body charring:
-  // burn-view.ts gives it a copy with a darker colour, the same shader).
-  // Warm rusty orange against the horde's muted green. Same shader, separate material tint.
-  m.color = bruteSkins ? new THREE.Color(2.8, 0.78, 0.32) : new THREE.Color(1, 1, 1);
-  const base = src.map ? texture(src.map).rgb.mul(color(src.color)) : vec3(src.color.r, src.color.g, src.color.b);
-  // Drained: pull the colour most of the way to its grey, then into a sickly green-grey, and darken it. Strong enough
-  // that a crowd of them reads as the infected from 30 m and more, where blood and rips are too small to see: the
-  // street's bright shirts go to one grimy olive-grey.
+  const m = new THREE.MeshStandardNodeMaterial({ opacity: src.opacity, alphaMap: src.alphaMap, normalMap: src.normalMap, roughness: src.roughness, metalness: src.metalness, side: src.side, transparent: src.transparent, alphaTest: src.alphaTest });
+  m.name = src.name;
+  // Leave the tint available for the Brute and burn-view's charred copy.
+  if (bruteSkins) m.color.setRGB(1.86, 0.71, 0.36);
+  // Sample the atlas here and leave m.map empty. Otherwise materialColor multiplies the atlas in a
+  // second time, hiding details on dark fabrics. Preserve its cutout alpha on the hair cards.
+  const tint = materialColor.rgb;
+  const texel = src.map ? texture(src.map) : vec4(1);
+  const base = texel.rgb.mul(color(src.color));
   const grey = dot(base, vec3(0.3, 0.59, 0.11));
-  const drained = mix(base, vec3(grey), 0.78).mul(vec3(0.74, 0.9, 0.6)).mul(0.72);
-  // Height above the street as a share of a body (zombies stand on the ground), and noise over the body texture's own
-  // coordinates: smooth within each patch of the skin or clothes, and it needs nothing else about the mesh.
-  const h = positionWorld.y.div(BODY_HEIGHT);
-  const q = vec3(uv().x.mul(9), uv().y.mul(9), 0.5);
-  const n1 = vnoise(q);
-  const n2 = vnoise(q.mul(2.3).add(vec3(7.3, 1.7, 3.1)));
-  const n3 = vnoise(q.mul(4.7).add(vec3(1.9, 5.2, 9.4)));
-  // Blood: blotches down the chest and arms, and heavy over the face and neck.
-  const chest = smoothstep(0.4, 0.5, h).mul(smoothstep(0.9, 0.84, h));
-  const face = smoothstep(0.86, 0.9, h);
-  // The chest blotches are big enough to carry at a distance: a dark soaked bib from the chin down.
-  const blood = smoothstep(0.5, 0.58, n1.mul(0.65).add(n2.mul(0.35))).mul(chest).add(smoothstep(0.38, 0.5, n3.mul(0.6).add(n2.mul(0.4))).mul(face)).clamp(0, 1);
-  // Dirt creeping up from the feet.
-  const dirt = smoothstep(0.5, 0.0, h).mul(n2.mul(0.5).add(0.5));
-  // Rips: patches of the clothes worn through to pale skin.
-  const rip = smoothstep(0.66, 0.72, n3.mul(0.5).add(n1.mul(0.5))).mul(smoothstep(0.85, 0.75, h)).mul(smoothstep(0.08, 0.2, h));
-  let out = mix(drained, vec3(0.66, 0.7, 0.6), rip.mul(0.7));
-  out = mix(out, vec3(0.16, 0.12, 0.08), dirt.mul(0.7));
-  out = mix(out, vec3(0.42, 0.02, 0.025), blood.mul(0.92));
-  m.colorNode = out.mul(materialColor.rgb);
-  // Wet and dull where it is bloody: lower the roughness a little there.
-  m.roughnessNode = float(0.85).sub(blood.mul(0.3));
+  if (src.name.endsWith('_opacity')) {
+    m.colorNode = vec4(mix(base, vec3(grey), 0.68).mul(vec3(0.58, 0.62, 0.48)).mul(tint), texel.a);
+    skins.set(source, m);
+    return m;
+  }
+
+  // All Rocketbox bodies share this A-pose. Project the larger marks before skinning, so the collar
+  // stays at the neck even when the body crumples or climbs stairs. Shift and mirror by outfit.
+  const id = (Number.parseInt(src.name.slice(1, 4), 10) || 0) + (src.name.startsWith('f') ? 5 : 0);
+  const variation = uniform(new THREE.Vector4(id & 4 ? -1 : 1, id & 1 ? 0.75 : 0.25, id & 2 ? 0.75 : 0.25, id * 0.173));
+  const p = positionGeometry;
+  const mask = infectedWear();
+  const grain = texture(mask, uv().mul(1.08).add(variation.w));
+  const mottling = texture(mask, uv().mul(0.076).add(variation.w));
+  const noise = grain.b.sub(0.5).add(mottling.b.sub(0.5).mul(0.65));
+  const xy = vec2(p.x.mul(variation.x).add(p.z.mul(0.18)), p.y.add(p.z.mul(0.27)));
+  const wear = texture(mask, xy.mul(0.25).add(variation.yz).add(noise.mul(0.0029)));
+
+  // The original atlases bake cloth and skin together. Pick out the warm complexion and count the
+  // outstretched hands even in deep shadow. Veins interrupt a waxy, bruised pallor.
+  const hands = smoothstep(0.54, 0.636, abs(p.x));
+  const warm = smoothstep(0.003, 0.079, base.r.sub(base.g.mul(1.35))).mul(smoothstep(-0.009, 0.027, base.g.mul(0.885).sub(base.b)));
+  const skin = max(hands, warm);
+  const pallor = mix(vec3(0.4, 0.32, 0.37), vec3(0.742, 0.84, 0.671), smoothstep(0.13, 0.58, mottling.b.add(noise.mul(0.2))));
+  const flesh = pallor.mul(grey.mul(0.72).add(0.037)).mul(float(1).sub(grain.a.mul(0.66)));
+  const cloth = mix(base, vec3(grey), 0.56).mul(vec3(0.68, 0.74, 0.65)).add(0.01);
+  let out = mix(cloth, flesh, skin).mul(noise.mul(0.51).add(0.97));
+
+  // Dirt accumulates in the lower hems. An old stain darkens the weave around the red, wetter centre.
+  const mud = smoothstep(0.22, 0.97, p.y.negate().add(noise.mul(0.5)));
+  out = mix(out, out.mul(0.34).add(vec3(0.038, 0.026, 0.015)), mud);
+  const wet = smoothstep(0.43, 0.9, wear.r.add(noise.mul(0.32)));
+  const sweat = smoothstep(0.23, 0.6, p.y).mul(float(1).sub(mottling.b));
+  out = out.mul(float(1).sub(wear.r.mul(0.67)).sub(sweat.mul(0.31)));
+  out = mix(out, vec3(0.085, 0.005, 0.003).mul(noise.add(0.88)), wet.mul(0.94));
+
+  // Raised, pale threads catch the light around a split. Its dark inner edge casts a thin shadow.
+  const split = wear.g.mul(noise.mul(0.29).add(1));
+  const fringe = smoothstep(0.08, 0.31, split).mul(float(1).sub(smoothstep(0.3, 0.5, split)));
+  out = out.add(vec3(0.125, 0.111, 0.086).mul(fringe).mul(grain.b));
+  out = mix(out, vec3(0.042, 0.008, 0.007), smoothstep(0.19, 0.61, split));
+  out = mix(out, vec3(0.173, 0.032, 0.019).mul(noise.add(0.71)), smoothstep(0.62, 0.97, split));
+  // Short strands of light-coloured weft still bridge parts of the opening.
+  const fibres = smoothstep(0.725, 0.92, texture(mask, vec2(uv().x.mul(0.062), uv().y.mul(1.15))).b);
+  out = out.add(vec3(0.194, 0.161, 0.102).mul(fibres).mul(split).mul(float(1).sub(skin)));
+  m.colorNode = vec4(out.mul(tint), texel.a);
+  m.roughnessNode = float(0.94).sub(skin.mul(0.136)).sub(sweat.mul(0.11)).sub(wet.mul(0.27));
   skins.set(source, m);
   return m;
 }
@@ -89,10 +90,17 @@ export function disposeInfected(sources: Iterable<THREE.Material>): void {
   for (const s of sources) cache.get(s)?.dispose();
 }
 
-type Side = 'L' | 'R';
+const SIDES = ['L', 'R'] as const;
+type Side = typeof SIDES[number];
 interface Rig {
+  stance: Stance | null;
+  previous: Stance | null;
+  changedAt: number;
   spine: THREE.Object3D;
-  spine1: THREE.Object3D | null;
+  chest: THREE.Object3D | null;
+  leftFoot: THREE.Object3D | null;
+  rightFoot: THREE.Object3D | null;
+  fingers: { joint: THREE.Object3D; curl: THREE.Quaternion }[];
   head: THREE.Object3D | null;
   arms: Record<Side, [THREE.Object3D, THREE.Object3D, THREE.Object3D] | null>;
   /** Every bone the pose turns, and each one's rotation as the clips left it before the pose (restored by unposeInfected). */
@@ -114,18 +122,40 @@ function rigOf(avatar: THREE.Object3D): Rig | null {
     const z = get(c);
     return x && y && z ? [x, y, z] : null;
   };
-  const spine = get('Bip01_Spine');
+  // The thighs are children of Spine on the street rigs. Bend above them so both feet keep the clip's contact.
+  const spine = get('Bip01_Spine1') ?? get('Bip01_Spine');
   if (!spine) return null;
   const rig: Rig = {
+    stance: null, previous: null, changedAt: 0,
     spine,
-    spine1: get('Bip01_Spine1'),
+    chest: get('Bip01_Spine2'),
+    leftFoot: get('Bip01_L_Foot'),
+    rightFoot: get('Bip01_R_Foot'),
+    fingers: [],
     head: get('Bip01_Head'),
     arms: { L: chain('Bip01_L_UpperArm', 'Bip01_L_Forearm', 'Bip01_L_Hand'), R: chain('Bip01_R_UpperArm', 'Bip01_R_Forearm', 'Bip01_R_Hand') },
     bones: [],
     base: [],
     posed: false,
   };
-  for (const b of [rig.spine, rig.spine1, rig.head, ...(rig.arms.L ?? []).slice(0, 2), ...(rig.arms.R ?? []).slice(0, 2)]) {
+  // Fan the knuckles and curl the two finger hinges. The run clip already makes a fist, the walk clip doesn't.
+  for (const side of SIDES) {
+    for (let finger = 1; finger <= 4; finger++) {
+      const knuckle = get(`Bip01_${side}_Finger${finger}`);
+      if (knuckle) {
+        const sign = side === 'L' ? -1 : 1;
+        const spread = new THREE.Euler(sign * finger * 0.07, sign * (finger - 2.5) * 0.12, 0.13 * finger - 0.22);
+        rig.fingers.push({ joint: knuckle, curl: new THREE.Quaternion().setFromEuler(spread) });
+      }
+      for (let hinge = 1; hinge <= 2; hinge++) {
+        const joint = get(`Bip01_${side}_Finger${finger}${hinge}`);
+        if (!joint) continue;
+        const angle = (hinge === 1 ? 0.58 : 0.24) + finger * 0.11;
+        rig.fingers.push({ joint, curl: new THREE.Quaternion().setFromAxisAngle(v.z, angle) });
+      }
+    }
+  }
+  for (const b of [rig.spine, rig.chest, rig.head, ...(rig.arms.L ?? []), ...(rig.arms.R ?? []), ...rig.fingers.map(f => f.joint)]) {
     if (!b) continue;
     rig.bones.push(b);
     rig.base.push(new THREE.Quaternion());
@@ -134,7 +164,11 @@ function rigOf(avatar: THREE.Object3D): Rig | null {
   return rig;
 }
 
-const v = { fwd: new THREE.Vector3(), right: new THREE.Vector3(), up: new THREE.Vector3(0, 1, 0), a: new THREE.Vector3(), b: new THREE.Vector3(), goal: new THREE.Vector3(), pole: new THREE.Vector3() };
+const v = {
+  z: new THREE.Vector3(0, 0, 1), up: new THREE.Vector3(0, 1, 0),
+  fwd: new THREE.Vector3(), right: new THREE.Vector3(), a: new THREE.Vector3(), b: new THREE.Vector3(),
+  goal: new THREE.Vector3(), pole: new THREE.Vector3(), elbow: new THREE.Vector3(),
+};
 
 /** What the pose needs each frame. */
 export interface InfectedFrame {
@@ -149,6 +183,8 @@ export interface InfectedFrame {
   running: boolean;
   /** The Brute rears up and lifts both arms before the impact. */
   stomp?: boolean;
+  strain?: import('@game/shared').InfectedStrain;
+  action?: import('@game/shared').InfectedAction;
 }
 
 /**
@@ -166,14 +202,37 @@ export function unposeInfected(avatar: THREE.Object3D): void {
 /** The body went limp (a ragdoll owns the bones now): there's no pose to put back when it gets up. */
 export function dropInfectedPose(avatar: THREE.Object3D): void {
   const rig = rigs.get(avatar);
-  if (rig) rig.posed = false;
+  if (rig) {
+    rig.posed = false;
+    rig.stance = null;
+  }
 }
 
-/**
- * Poses `avatar` as one of the infected, over whatever the walk clip did this frame: stooped, head lolling, and both
- * arms reaching out ahead, snapping further out in a lunge. Call after the mixer update, and unposeInfected before
- * the next one. A body whose rig isn't loaded yet is left alone.
- */
+/** Wrist positions from the shoulder, in arm lengths. Stay inside full reach so the elbow can bend. */
+type Reach = readonly [forward: number, drop: number, outward: number];
+interface Stance { stoop: number; lead: Reach; trailing: Reach; gaze?: number; sway?: number; swing?: number }
+const shamble: Stance = { stoop: 0.53, lead: [0.77, 0.14, 0.14], trailing: [0.14, 0.84, 0.19] };
+const clutch: Stance = { stoop: 0.4, lead: [0.57, -0.02, 0.26], trailing: [0.45, 0.62, 0.12] };
+const sprint: Stance = { stoop: 0.63, lead: [0.58, 0.29, 0.08], trailing: [0.23, 0.66, 0.26], swing: 0.28 };
+const heavy: Stance = { stoop: 0.46, lead: [0.44, 0.59, 0.32], trailing: [0.28, 0.76, 0.32], sway: 0.55 };
+const ambush: Stance = { stoop: 0.76, lead: [0.54, 0.58, 0.28], trailing: [0.25, 0.73, 0.35] };
+const dormant: Stance = { stoop: 0.5, lead: [0.1, 0.9, 0.1], trailing: [0, 0.88, 0.16], gaze: 0.35, sway: 0.2 };
+const hook: Stance = { stoop: 0.32, lead: [0.75, -0.04, 0.09], trailing: [0.38, 0.51, -0.12] };
+const charge: Stance = { stoop: 0.58, lead: [0.52, 0.18, -0.19], trailing: [0.09, 0.64, 0.31] };
+const bellow: Stance = { stoop: 0.2, lead: [0.35, 0.24, 0.6], trailing: [0.32, 0.41, 0.53], gaze: -0.2 };
+
+function stanceFor(f: InfectedFrame): Stance {
+  if (f.stomp || f.strain === 'brute' || f.strain === 'bloom') return heavy;
+  if (f.action === 'call' || (f.strain === 'seep' && f.action === 'windup')) return bellow;
+  if (f.action === 'rest' || f.action === 'wander') return dormant;
+  if (f.strain === 'vault' || f.strain === 'hitch') return ambush;
+  if (f.strain === 'ram' || f.strain === 'guard') return charge;
+  if (f.strain === 'reeler') return hook;
+  if (f.running) return sprint;
+  return f.seed % 4 < 2 ? shamble : clutch;
+}
+
+/** Layer a stagger and an asymmetric grasp over the current clip. Call unposeInfected before the next mixer update. */
 export function poseInfected(avatar: THREE.Object3D, f: InfectedFrame): void {
   const rig = rigOf(avatar);
   if (!rig) return;
@@ -181,38 +240,81 @@ export function poseInfected(avatar: THREE.Object3D, f: InfectedFrame): void {
   rig.posed = true;
   avatar.updateMatrixWorld(true);
   v.fwd.set(-Math.sin(f.yaw), 0, -Math.cos(f.yaw));
-  v.right.set(v.fwd.z, 0, -v.fwd.x);
-  const sway = Math.sin(f.time * 1.7 + f.seed * 5.3);
-  const lean = (f.running ? 0.5 : 0.44) + f.lunge * (f.stomp ? -0.48 : 0.25) + sway * 0.05;
-  turnBone(rig.spine, v.right, lean * 0.6);
-  if (rig.spine1) turnBone(rig.spine1, v.right, lean * 0.4);
-  // A lurching stagger: the trunk rolls side to side, lopsided to one side per zombie, which reads as "wrong" from far
-  // further off than the face does.
-  const roll = Math.sin(f.time * 2.6 + f.seed * 4.1) * 0.13 + (f.seed % 3 === 0 ? 0.1 : f.seed % 3 === 1 ? -0.1 : 0);
-  turnBone(rig.spine, v.fwd, roll * (1 - f.lunge));
-  if (rig.head) {
-    // The head hangs to one side and lolls, and snaps up at the victim in a lunge.
-    turnBone(rig.head, v.fwd, 0.36 * Math.sin(f.time * 1.1 + f.seed * 2.1) + (f.seed % 2 ? 0.32 : -0.32));
-    turnBone(rig.head, v.right, -0.2 - f.lunge * 0.3);
+  v.right.set(-v.fwd.z, 0, v.fwd.x);
+
+  // Crossfade only the resting stance. The attack still tracks the existing wind-up clock exactly.
+  const stance = stanceFor(f);
+  if (rig.stance !== stance) {
+    rig.previous = rig.stance;
+    rig.stance = stance;
+    rig.changedAt = f.time;
   }
-  const reachOut = (f.running ? 0.42 : 0.62) + f.lunge * 0.35;
-  for (const side of ['L', 'R'] as const) {
+  const from = rig.previous ?? stance;
+  const blend = THREE.MathUtils.smoothstep(f.time - rig.changedAt, 0, 0.18);
+  const { lerp } = THREE.MathUtils;
+  const lead = f.seed % 2 ? -1 : 1;
+  const phase = f.time * (stance === heavy ? 1.6 : 2.5) + f.seed * 4.1;
+  const sway = Math.sin(phase);
+  const stagger = 0.62 * sway + 0.38 * Math.sin(2.4 * phase);
+  // Follow the feet rather than inventing a second cadence for the upper body.
+  const stride = rig.leftFoot && rig.rightFoot
+    ? THREE.MathUtils.clamp(v.a.setFromMatrixPosition(rig.leftFoot.matrixWorld).sub(v.b.setFromMatrixPosition(rig.rightFoot.matrixWorld)).dot(v.fwd) * 1.6, -1, 1)
+    : 0;
+  const loose = (1 - f.lunge) * lerp(from.sway ?? 1, stance.sway ?? 1, blend);
+  const roll = (lead * 0.115 + stagger * 0.13 + stride * 0.05) * loose;
+  const stoop = lerp(from.stoop, stance.stoop, blend) + 0.07 * stagger * loose + f.lunge * (f.stomp ? -0.47 : 0.18);
+  // Running and gathering for a leap already pitch the spine forward. Add only the missing bend.
+  let lean = stoop;
+  if (rig.head) {
+    const trunk = v.a.setFromMatrixPosition(rig.head.matrixWorld).sub(v.b.setFromMatrixPosition(rig.spine.matrixWorld));
+    lean -= Math.atan2(trunk.dot(v.fwd), trunk.y);
+  }
+  turnBone(rig.spine, v.right, -lean * (rig.chest ? 0.65 : 1));
+  turnBone(rig.spine, v.fwd, roll);
+  const twist = lead * (0.22 * loose + 0.09 * f.lunge) + stride * loose * 0.11;
+  if (rig.chest) {
+    rig.chest.rotateX(twist);
+    turnBone(rig.chest, v.right, -lean * 0.35);
+  }
+  if (rig.head) {
+    // The street heads look along local +Y, 9 degrees toward +X in bind pose. Keep their eyes on the target.
+    const face = v.a.set(0.15, 0.989, 0).transformDirection(rig.head.matrixWorld);
+    const down = lerp(from.gaze ?? 0.07, stance.gaze ?? 0.07, blend) + sway * 0.05 * loose;
+    if (rig.chest) rig.head.rotateX(-twist);
+    turnBone(rig.head, v.right, -Math.atan2(face.y, face.dot(v.fwd)) - down);
+    turnBone(rig.head, v.fwd, -roll + loose * (lead * 0.22 + Math.sin(phase * 1.7) * 0.07));
+  }
+  for (const { joint, curl } of rig.fingers) joint.quaternion.copy(curl);
+  for (const side of SIDES) {
     const arm = rig.arms[side];
     if (!arm) continue;
     const [upper, fore, hand] = arm;
     const sign = side === 'L' ? -1 : 1;
-    const shoulder = upper.getWorldPosition(v.a);
-    const elbow0 = fore.getWorldPosition(v.b);
+    const shoulder = v.a.setFromMatrixPosition(upper.matrixWorld);
+    const elbow0 = v.b.setFromMatrixPosition(fore.matrixWorld);
     const upperLen = shoulder.distanceTo(elbow0);
-    const lowerLen = elbow0.distanceTo(hand.getWorldPosition(v.goal));
-    const bob = Math.sin(f.time * 2.3 + f.seed * 3.1 + (side === 'L' ? 0 : 1.4)) * 0.05;
-    // Arms held out near shoulder height, the classic silhouette; one in four lets its weaker arm sag lower.
-    const sag = (f.seed % 4 === 0 && side === 'L') || (f.seed % 4 === 2 && side === 'R') ? -0.3 : 0;
-    v.goal.copy(shoulder).addScaledVector(v.fwd, reachOut + lowerLen * 0.4).addScaledVector(v.right, sign * 0.12).addScaledVector(v.up, -0.02 + sag + bob + f.lunge * 0.12);
-    if (f.stomp) v.goal.addScaledVector(v.up, f.lunge * 0.9).addScaledVector(v.fwd, -f.lunge * 0.62);
-    v.pole.copy(v.up).multiplyScalar(-1).addScaledVector(v.right, sign * 0.6);
-    const { elbow } = solveElbow(shoulder, v.goal, upperLen, lowerLen, v.pole);
-    aimBone(upper, fore.getWorldPosition(new THREE.Vector3()), elbow);
-    aimBone(fore, hand.getWorldPosition(new THREE.Vector3()), v.goal);
+    const lowerLen = elbow0.distanceTo(v.goal.setFromMatrixPosition(hand.matrixWorld));
+    const length = upperLen + lowerLen;
+
+    const leading = sign === lead;
+    const start = leading ? from.lead : from.trailing;
+    const end = leading ? stance.lead : stance.trailing;
+    const swing = sign * stride * lerp(from.swing ?? 0.11, stance.swing ?? 0.11, blend);
+    const lift = swing * 0.65 + (leading ? stagger : -sway) * 0.09;
+    const reach = lerp(start[0], end[0], blend) + swing * loose;
+    const height = -lerp(start[1], end[1], blend) + lift * loose;
+    const width = lerp(start[2], end[2], blend);
+    // Sweep the heavy hands out in front before raising them overhead.
+    const arc = f.stomp ? 0.36 * Math.sin(Math.PI * f.lunge) : 0;
+    v.goal.copy(v.fwd).multiplyScalar(lerp(reach, f.stomp ? 0.25 : leading ? 0.94 : 0.82, f.lunge) + arc)
+      .addScaledVector(v.up, lerp(height, f.stomp ? 0.8 : leading ? 0.07 : -0.15, f.lunge))
+      .addScaledVector(v.right, sign * lerp(width, f.stomp ? 0.35 : -0.07, f.lunge))
+      .clampLength(0, 0.96).multiplyScalar(length).add(shoulder);
+    v.pole.copy(v.up).negate().addScaledVector(v.fwd, -0.65).addScaledVector(v.right, sign * 0.7);
+    const { elbow } = solveElbow(shoulder, v.goal, upperLen, lowerLen, v.pole, v.elbow);
+    const sag = leading ? 0.72 : 0.38;
+    hand.rotation.set(sign * (leading ? 0.5 : 1.17), 0, sag * loose + 0.12);
+    aimBone(upper, elbow0, elbow);
+    aimBone(fore, v.b.setFromMatrixPosition(hand.matrixWorld), v.goal);
   }
 }

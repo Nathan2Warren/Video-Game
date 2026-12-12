@@ -526,6 +526,13 @@ civilian-39.glb  business-male-02    (street cast)
 
 Pinewatch fitted these assets to its pedestrian animation rig for real-time rendering.
 
+## Zombie Survival art
+
+The infected use the Microsoft Rocketbox bodies and skeletons credited above under MIT.
+The heads, mutations, wear patterns and equipment are original geometry and materials made for this project.
+The four-face texture in `packages/client/src/undead-skin.webp` was generated for this game with OpenAI image generation.
+The field guide portraits and model comparison are renders of the in-game characters.
+
 # Recorded sound credits
 
 The tank's engine is [WAR-TANK-ENGINE AND CRAWLERS-Crawlers rattling and engine sounds-0004 by JoniHeinonen](https://freesound.org/people/JoniHeinonen/sounds/161894/) (a Leopard 2A4 recorded in Tampere, Finland), licensed under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). Edit: an 8-second steady stretch (24.4 to 33.0 s), its ends crossfaded into a seamless loop, high-passed at 30 Hz and level-matched, as `assets/audio/sfx/vehicles/tank-engine.ogg` (Opus) and `.m4a` (AAC). The game changes its playback speed and volume as the tank idles, drives and turns.

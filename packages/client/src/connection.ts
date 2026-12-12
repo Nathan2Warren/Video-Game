@@ -1,6 +1,6 @@
 import { serverOrigin } from './server-origin';
 import { storedAccessCode } from './access';
-import { CloseCode, type GameMode, decode, encode, MessageType, PROTOCOL_VERSION, type HelloMessage, type BankStateMessage, type CasinoStateMessage, type InputCommand, type MarketStateMessage, type CourtStateMessage, type EstateStateMessage, type SnapshotMessage, type VolleyStateMessage, type SpearStateMessage, type RidesMessage, type SkateRunMessage, type SkydiveStateMessage, type ZombieStateMessage, type GearStateMessage, type GunStoreStateMessage, type DrinkStateMessage, type LooksMessage, type Look, type BirdStateMessage, type PropStateMessage, type WallStateMessage, type RebuildMessage, type ToppleMessage, type BuildingFireMessage, type RosterMessage, type BarricadesMessage, type BountyStateMessage, type DeathMessage, type StuntEventMessage, type RaceStateMessage, type FishMarketStateMessage, type FishSale, type TruckStateMessage, type SmuggleStateMessage, type FishingStateMessage, type FishingLinesMessage, type FortGunsMessage } from '@game/shared';
+import { CloseCode, type GameMode, decode, encode, MessageType, PROTOCOL_VERSION, type HelloMessage, type BankStateMessage, type CasinoStateMessage, type InputCommand, type MarketStateMessage, type CourtStateMessage, type EstateStateMessage, type SnapshotMessage, type VolleyStateMessage, type SpearStateMessage, type RidesMessage, type SkateRunMessage, type SkydiveStateMessage, type ZombieStateMessage, type BarricadesMessage, type InfectedStateMessage, type GearStateMessage, type GunStoreStateMessage, type DrinkStateMessage, type LooksMessage, type Look, type BirdStateMessage, type PropStateMessage, type WallStateMessage, type RebuildMessage, type ToppleMessage, type BuildingFireMessage, type RosterMessage, type BountyStateMessage, type DeathMessage, type StuntEventMessage, type RaceStateMessage, type FishMarketStateMessage, type FishSale, type TruckStateMessage, type SmuggleStateMessage, type FishingStateMessage, type FishingLinesMessage, type FortGunsMessage } from '@game/shared';
 import type { VoiceMessage } from '@game/shared';
 
 export interface ConnectionEvents {
@@ -39,6 +39,7 @@ export interface ConnectionEvents {
   onSkydive?(state: SkydiveStateMessage): void;
   onStunt?(event: StuntEventMessage): void;
   onRace?(state: RaceStateMessage): void;
+  onInfected?(state: InfectedStateMessage): void;
   onZombie?(state: ZombieStateMessage): void;
   onBarricades?(state: BarricadesMessage): void;
   onRides?(message: RidesMessage): void;
@@ -219,6 +220,7 @@ export class Connection {
     else if (message.type === MessageType.SkydiveState) this.events.onSkydive?.(message);
     else if (message.type === MessageType.StuntEvent) this.events.onStunt?.(message);
     else if (message.type === MessageType.RaceState) this.events.onRace?.(message);
+    else if (message.type === MessageType.InfectedState) this.events.onInfected?.(message);
     else if (message.type === MessageType.ZombieState) this.events.onZombie?.(message);
     else if (message.type === MessageType.Barricades) this.events.onBarricades?.(message);
     else if (message.type === MessageType.Rides) this.events.onRides?.(message);

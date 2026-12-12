@@ -414,6 +414,37 @@ describe('rooms', () => {
     z.ws.close();
   });
 
+  it('sends active strains on change, late join and resume, keeping the free room quiet', async () => {
+    server = await startGameServer({ port: 0, host: '127.0.0.1' });
+    const free = enter(server.url);
+    await free.hello();
+    const first = enter(server.url, '', '', PROTOCOL_VERSION, 'zombies');
+    const hello = await first.hello();
+    const room = server.rooms.slots.get(hello.room)!.room;
+    const roles = (client: typeof first) => client.messages.filter((m) => m.type === MessageType.InfectedState);
+    await waitFor(() => roles(first).length === 1);
+    expect(roles(first)[0]!.infected).toEqual([]);
+    Object.assign(room.zombies.waves, { phase: 'breather', wave: 1, nextAt: room.tick });
+    await waitFor(() => roles(first).length === 2);
+    room.zombies.waves.toSpawn = 0;
+    const active = roles(first)[1]!;
+    expect(active.infected).toMatchObject([{ strain: 'vault', action: 'idle' }]);
+    const second = enter(server.url, hello.room, '', PROTOCOL_VERSION, 'zombies');
+    await waitFor(() => roles(second).length > 0);
+    expect(roles(second)).toEqual([active]);
+    expect(roles(first)).toHaveLength(2);
+    const rejoined = enter(server.url, hello.room, hello.resume, PROTOCOL_VERSION, 'zombies');
+    expect((await rejoined.hello()).resumed).toBe(true);
+    await waitFor(() => roles(rejoined).length > 0);
+    expect(roles(rejoined)).toEqual([active]);
+    room.zombies.damage(active.infected[0]!.id, 999, room.tick);
+    await waitFor(() => roles(rejoined).length > 1 && roles(second).length > 1);
+    expect(roles(rejoined)[1]!.infected).toEqual([]);
+    expect(roles(second)[1]!.infected).toEqual([]);
+    expect(roles(free)).toEqual([]);
+    for (const client of [first, second, rejoined, free]) client.ws.close();
+  });
+
   it('shares one barricade purchase and sends a baseline to a late join and a resumed socket', async () => {
     server = await startGameServer({ port: 0, host: '127.0.0.1' });
     const owner = enter(server.url, '', '', PROTOCOL_VERSION, 'zombies');

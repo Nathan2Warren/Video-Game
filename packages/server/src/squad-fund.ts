@@ -20,8 +20,8 @@ export class SquadFund {
     this.flawless = true;
   }
 
-  defeat(): void {
-    this.scrap += 10 + 3 * this.salvage;
+  defeat(bonus = 0): void {
+    this.scrap += 10 + bonus + 3 * this.salvage;
   }
 
   status(wave: number, injured: boolean): SquadStatus {
