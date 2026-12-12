@@ -23,7 +23,7 @@ const QUEUE_EVERY = 2 * SECOND;
 
 /** What the march needs from the room: its marchers are pedestrians (frightened like anyone), and cars to hold up. */
 export interface MarchHooks {
-  postPartier(x: number, z: number, yaw: number, look: number, y: number): number;
+  postPartier(x: number, z: number, yaw: number, look: number, y: number, slot: number): number;
   stage(id: number, x: number, z: number, yaw: number, speed: number, act: number, y: number): void;
   hunker(id: number, tick: number, ticks: number): void;
   fright(id: number, tick: number): { until: number; x: number; z: number } | null;
@@ -163,7 +163,7 @@ export class PilarMarch {
   private join(i: number): void {
     const slot = this.slots[i]!;
     const at = marcherAt(MARCHERS[i]!, this.s, this.spot);
-    slot.id = this.hooks.postPartier(at.x, at.z, at.yaw, MARCHERS[i]!.look, this.y);
+    slot.id = this.hooks.postPartier(at.x, at.z, at.yaw, MARCHERS[i]!.look, this.y, i);
     slot.back = 0;
     slot.push = 0;
     slot.x = at.x;

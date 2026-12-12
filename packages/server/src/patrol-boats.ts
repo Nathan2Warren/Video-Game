@@ -449,7 +449,7 @@ export class PatrolBoats {
       const p = this.sim.players.get(id);
       if (!p || !s.enabled || isDead(p)) continue;
       const stars = starsFor(s.heat);
-      if (!stars || tick - s.lastContact > FRESH) continue;
+      if (!stars || tick - s.lastContact > FRESH || !this.police.canReinforce(id, stars)) continue;
       const boat = p.vehicle ? this.sim.vehicles.get(p.vehicle) : undefined;
       // A swimmer in the Beach Club's pool is out of a boat's reach.
       if (!(boat ? isBoat(boat) : inWater(p) && poolSurfaceAt(p.x, p.z) === undefined)) continue;

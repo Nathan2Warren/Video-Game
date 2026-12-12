@@ -280,6 +280,13 @@ export class Pedestrians {
   private alive: Ped[] = [];
   /** People at fixed posts, who don't count towards `count`. */
   private posts = 0;
+  /** Only a Survival room keeps track of which original positions have been lost. */
+  private readonly survival?: {
+    slots: WeakMap<Ped, string>;
+    vacancies: Map<string, number>;
+    walkers: number;
+    islanders: number;
+  };
   /** Shooter id to the tick someone last phoned (or started phoning) about them. */
   private reported = new Map<number, number>();
   /** A witness got through to the police about `shooter`, who was last seen at (x, z). */
@@ -320,6 +327,7 @@ export class Pedestrians {
     /** Another sidewalk graph than the layout's, and the person ids to give out (a Miami zone's own instance). */
     net: PedNet = {},
   ) {
+    if (net.survival) this.survival = { slots: new WeakMap(), vacancies: new Map(), walkers: 0, islanders: 0 };
     this.nodes = net.nodes ?? buildSidewalks(sim.layout);
     [this.idBase, this.idEnd] = net.ids ?? [PED_ID_BASE, BANK_PED_ID_BASE];
     this.nextId = this.idBase;
@@ -352,6 +360,22 @@ export class Pedestrians {
     for (let tries = 0; this.peds.size - this.posts < this.count && tries < this.count * 20; tries++) this.spawn(this.homes[this.rng.int(0, this.homes.length)]!, false);
   }
 
+  /** Resume normal recruitment at the end of a game, including the venues' own return timers. */
+  resetPopulation(): void {
+    if (!this.survival) return;
+    this.survival.walkers = this.survival.islanders = 0;
+    this.survival.vacancies.clear();
+  }
+
+  private loseSlot(p: Ped): void {
+    const roster = this.survival;
+    const slot = roster?.slots.get(p);
+    if (!roster || !slot) return; // Ejected drivers don't come from the sidewalk population.
+    if (slot === 'town') roster.walkers++;
+    else if (slot === 'isle') roster.islanders++;
+    else roster.vacancies.set(slot, p.id);
+  }
+
   /**
    * Puts a person on node `at`, heading to a random neighbour. Returns the id, or 0 when a player is too close (unless
    * `force`). `isle` makes them one of a far island's own walkers, picked from that stream (isleStep).
@@ -373,6 +397,7 @@ export class Pedestrians {
       knockAt: 0, fight: 0, fightUntil: 0, nextPunch: 0, punchAt: 0, ...PED_LATER,
     };
     if (isle) ped.isle = true;
+    this.survival?.slots.set(ped, isle ? 'isle' : 'town');
     const beatRng = isle ? this.isleRng : this.beatRng;
     if (this.beat && !force && beatRng.next() < this.beat) ped.look = POLICE_LOOK + beatRng.int(0, POLICE_LOOKS);
     this.peds.set(id, ped);
@@ -385,20 +410,27 @@ export class Pedestrians {
    * Puts someone at a fixed post (a shopkeeper): they stand there facing `yaw`, can be shot and run over like
    * anyone, and don't count towards the walkers. Returns their id.
    */
-  post(x: number, z: number, yaw: number, look: number, y = 0, fixedId = 0): number {
+  post(x: number, z: number, yaw: number, look: number, y = 0, fixedId = 0, role?: string): number {
+    // Most venues hire at a fixed spot. Moving groups supply a stable place in their lineup.
+    // Keep returning the missing person's id to their venue, without creating a second body.
+    const slot = this.survival && (role ?? (fixedId ? `fixed:${fixedId}` : `post:${x},${y},${z}`));
+    const missing = slot && this.survival?.vacancies.get(slot);
+    if (missing) return missing;
     const id = fixedId || this.nextId++;
     if (!fixedId && this.nextId >= this.idEnd) this.nextId = this.idBase;
     const ped: Ped = { id, x, y, z, yaw, from: 0, to: 0, s: 0, speed: 0, health: PED_HEALTH, look, lane: 0, fleeUntil: 0, fleeX: 0, fleeZ: 0, diedAt: 0, downUntil: 0, kvx: 0, kvz: 0, ox: 0, oz: 0, knockAt: 0, fight: 0, fightUntil: 0, nextPunch: 0, punchAt: 0, ...PED_LATER, posted: true };
     this.peds.set(id, ped);
     this.alive.push(ped);
+    if (slot) this.survival?.slots.set(ped, slot);
     this.posts++;
     return id;
   }
 
   /** A partier at the Beach Club: posted like the staff, but they take fright and run (BeachClub moves them). Returns their id. */
-  postPartier(x: number, z: number, yaw: number, look: number, y: number): number {
-    const id = this.post(x, z, yaw, look, y);
-    const p = this.peds.get(id)!;
+  postPartier(x: number, z: number, yaw: number, look: number, y: number, role?: string): number {
+    const id = this.post(x, z, yaw, look, y, 0, role);
+    const p = this.peds.get(id);
+    if (!p) return id;
     p.party = true;
     p.fixedY = y;
     return id;
@@ -718,6 +750,7 @@ export class Pedestrians {
     if (!p || p.health <= 0) return false;
     p.health = Math.max(0, p.health - amount);
     if (p.health === 0) {
+      if (p.look >= POLICE_LOOK && p.look < POLICE_LOOK + POLICE_LOOKS) this.loseSlot(p);
       p.diedAt = tick;
       p.downUntil = 0;
       // A witness silenced before they got through: someone else may still call.
@@ -732,11 +765,13 @@ export class Pedestrians {
 
   /**
    * Takes a living person off the street for good (bitten by one of the infected, who rises in their place with their
-   * id): where they stood and the body they wore, or null if there's nobody living by that id. Walkers are topped up as usual.
+   * id): where they stood and the body they wore, or null if there's nobody living by that id. Only a conversion
+   * consumes a slot. Dismissing an offscreen crowd or sending a bank customer home does not.
    */
-  take(id: number): { x: number; y: number; z: number; yaw: number; look: number } | null {
+  take(id: number, converted = false): { x: number; y: number; z: number; yaw: number; look: number } | null {
     const p = this.peds.get(id);
     if (!p || p.health <= 0) return null;
+    if (converted) this.loseSlot(p);
     this.peds.delete(id);
     if (p.posted) this.posts--;
     const i = this.alive.indexOf(p);
@@ -1047,7 +1082,7 @@ export class Pedestrians {
     }
     if (tick % 20 === 0) {
       this.isleStep();
-      if (this.peds.size - this.posts - this.isleLive < this.count) this.spawn(this.homes[this.rng.int(0, this.homes.length)]!, false);
+      if (this.peds.size - this.posts - this.isleLive < this.count - (this.survival?.walkers ?? 0)) this.spawn(this.homes[this.rng.int(0, this.homes.length)]!, false);
     }
   }
 
@@ -1066,7 +1101,8 @@ export class Pedestrians {
     }
     this.isleLive = live;
     this.findVisitors();
-    if (live >= this.isleMax || !this.nearIsles()) return;
+    const limit = this.isleMax - (this.survival?.islanders ?? 0);
+    if (live >= limit || !this.nearIsles()) return;
     // Picked among the sidewalks near a player, so one island's don't thin out another's (Cayo Pilar's, by the city,
     // against Isla Larga's town 4 km out).
     const near = this.isleNear;
@@ -1076,7 +1112,7 @@ export class Pedestrians {
       if (this.nearestVisitor(n.x, n.z) <= ISLE_NEAR) near.push(i);
     }
     if (!near.length) return;
-    for (let tries = 0, made = 0; tries < ISLE_SPAWNS_PER_CHECK * 3 && made < ISLE_SPAWNS_PER_CHECK && this.isleLive < this.isleMax; tries++) {
+    for (let tries = 0, made = 0; tries < ISLE_SPAWNS_PER_CHECK * 3 && made < ISLE_SPAWNS_PER_CHECK && this.isleLive < limit; tries++) {
       const at = near[this.isleRng.int(0, near.length)]!;
       if (!this.spawn(at, false, true)) continue;
       this.isleLive++;
@@ -1285,6 +1321,7 @@ export class Pedestrians {
 
 /** Another sidewalk graph for a Pedestrians instance, and the person ids it gives out ([base, end)). */
 export interface PedNet {
+  survival?: boolean;
   nodes?: WalkNode[];
   ids?: readonly [number, number];
 }

@@ -17,7 +17,6 @@ import {
   ZOMBIE_ALLY_ID_BASE,
   ZOMBIE_ALLY_ID_END,
   ZOMBIE_ALLY_RANGE,
-  ZOMBIE_ALLY_RESPAWN_TICKS,
   ZOMBIE_ALLY_SHOT_TICKS,
   infectedStrain,
   type InfectedStrain,
@@ -84,6 +83,8 @@ import { InfectedAbilities, infectedHealth } from './infected-abilities';
 
 /** What the zombies need from the rest of the room. */
 export interface ZombieHost {
+  /** The result screen is over. Restore the city's population for the next game. */
+  resetPopulation?(): void;
   /** Damage to a player (credited to nobody); the room's combat applies it. */
   hurt(id: number, amount: number, tick: number): void;
   /** Camera heading from the last applied input. Standing still does not turn the body. */
@@ -270,8 +271,7 @@ export class Zombies {
   private readonly special: InfectedAbilities;
   private readonly joiners = new Set<number>();
   readonly allies = new Map<number, Ally>();
-  /** Ticks at which a replacement officer is due. */
-  private allyDue: number[] = [];
+  private alliesSent = 0;
   private nextAllyId = ZOMBIE_ALLY_ID_BASE;
   /** Living zombies and allied officers, as hit targets. */
   private hittable: (Zombie | Ally)[] = [];
@@ -479,7 +479,8 @@ export class Zombies {
       this.special.reset();
       this.rising = [];
       this.allies.clear();
-      this.allyDue = [];
+      this.alliesSent = 0;
+      this.host.resetPopulation?.();
       this.joined.clear();
       this.fallen.clear();
       this.routes.clear();
@@ -507,7 +508,7 @@ export class Zombies {
     }
     this.settleRolls(tick);
     this.riseFallen(tick);
-    this.callAllies(up, tick);
+    this.callAllies(up);
     // Only the infected hunt: with none on the street (any free-roam room), nobody needs gathering.
     const prey = this.zombies.size ? this.gather() : this.prey;
     const scare = tick % SCARE_EVERY === 0;
@@ -621,7 +622,6 @@ export class Zombies {
         return;
       }
       this.allies.delete(a.id);
-      this.allyDue.push(tick + ZOMBIE_ALLY_RESPAWN_TICKS);
       this.rise(a.id, { x: a.x, y: a.y, z: a.z, yaw: a.yaw, look: POLICE_LOOK + (a.id & 1) }, tick);
       return;
     }
@@ -1018,23 +1018,14 @@ export class Zombies {
     a.diedAt = tick;
     a.downUntil = 0;
     a.speed = 0;
-    // Another car is sent: a replacement runs in from up the street a while later.
-    this.allyDue.push(tick + ZOMBIE_ALLY_RESPAWN_TICKS);
     return true;
   }
 
-  /** Keeps ZOMBIE_ALLIES officers on the street while a game is on: all of them at the start, replacements as they fall. */
-  private callAllies(up: readonly { x: number; z: number }[], tick: number): void {
+  /** Only successful arrivals consume the game's allotment, never refill it on a death or conversion. */
+  private callAllies(up: readonly { x: number; z: number }[]): void {
     const phase = this.waves.phase;
     if (phase === 'idle' || phase === 'over' || !up.length) return;
-    let standing = 0;
-    for (const a of this.allies.values()) if (a.health > 0) standing++;
-    if (standing + this.allyDue.length < ZOMBIE_ALLIES) for (let i = standing + this.allyDue.length; i < ZOMBIE_ALLIES; i++) this.allyDue.push(tick);
-    for (let i = 0; i < this.allyDue.length; i++) {
-      if (this.allyDue[i]! > tick) continue;
-      if (!this.spawnAlly(up)) break;
-      this.allyDue.splice(i--, 1);
-    }
+    while (this.alliesSent < ZOMBIE_ALLIES && this.spawnAlly(up)) this.alliesSent++;
   }
 
   private spawnAlly(up: readonly { x: number; z: number }[]): boolean {

@@ -60,7 +60,7 @@ import {
 
 /** What the court needs from the room: the regulars are pedestrians it posts and steers, and the prize is cash. */
 export interface CourtHooks {
-  post(x: number, z: number, yaw: number, look: number): number;
+  post(x: number, z: number, yaw: number, look: number, slot: number): number;
   steer(id: number, x: number, z: number, yaw: number, y?: number): void;
   isAlive(id: number): boolean;
   wallet: Pick<Wallet, 'give'>;
@@ -229,7 +229,7 @@ export class Basketball {
     seed = 0x6b5c,
   ) {
     this.rng = createRng(seed);
-    this.regulars = START.map((p, slot) => ({ id: hooks.post(p.x, p.z, 0, this.look(slot)), x: p.x, z: p.z, yaw: 0, vx: 0, vz: 0, jumpAt: 0, back: 0 }));
+    this.regulars = START.map((p, slot) => ({ id: hooks.post(p.x, p.z, 0, this.look(slot), slot), x: p.x, z: p.z, yaw: 0, vx: 0, vz: 0, jumpAt: 0, back: 0 }));
     this.possession(0);
     this.cleared = true;
   }
@@ -1108,7 +1108,7 @@ export class Basketball {
       } else if (!r.id && tick >= r.back) {
         r.x = BENCH[slot]!.x;
         r.z = BENCH[slot]!.z;
-        r.id = this.hooks.post(r.x, r.z, 0, this.look(slot));
+        r.id = this.hooks.post(r.x, r.z, 0, this.look(slot), slot);
         r.back = 0;
         r.jumpAt = 0;
       }

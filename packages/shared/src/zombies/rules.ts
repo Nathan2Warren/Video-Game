@@ -94,11 +94,9 @@ export const ZOMBIE_LURE_TICKS = 8 * TICK_HZ;
 /** The share of kills that drop ammo for the killer's gun in hand (ammo is otherwise scarce in a zombie game). */
 export const ZOMBIE_AMMO_DROP = 0.45;
 export const ZOMBIE_BOARD_SIZE = 5;
-/** Officers on outbreak duty at once, while a game is on: they patrol near the players and hunt the infected. */
+/** Officers on outbreak duty for the whole game. A fallen officer is lost until the next game. */
 export const ZOMBIE_ALLIES = 3;
 export const ZOMBIE_ALLY_HEALTH = 100;
-/** An officer who falls is replaced this long after, running in from up the street. */
-export const ZOMBIE_ALLY_RESPAWN_TICKS = 12 * TICK_HZ;
 /** They shoot the nearest of the infected they can see within this range, once per ZOMBIE_ALLY_SHOT_TICKS. */
 export const ZOMBIE_ALLY_RANGE = 20;
 export const ZOMBIE_ALLY_SHOT_TICKS = Math.round(1.2 * TICK_HZ);
