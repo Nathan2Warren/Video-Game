@@ -102,7 +102,7 @@ describe('manatees', () => {
     const packed = new THREE.BufferGeometry();
     packed.setAttribute('position', new THREE.Int16BufferAttribute([0, 0, -32767, 0, 0, 32767], 3, true));
     packed.setAttribute('normal', new THREE.Float32BufferAttribute([0, 1, 0, 0, 1, 0], 3));
-    const mesh = new THREE.Mesh(packed);
+    const mesh = new THREE.Mesh(packed, new THREE.MeshBasicMaterial());
     mesh.position.y = 0.1;
     parent.add(mesh);
     scene.add(parent);
