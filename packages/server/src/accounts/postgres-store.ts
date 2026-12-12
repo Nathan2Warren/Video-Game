@@ -2,7 +2,7 @@ import postgres from 'postgres';
 import { isRole, type Role } from '@game/shared';
 import { FEATURE_AUTO_MIGRATION, FEATURE_BOARD_MIGRATION, FEATURE_INBOX_MIGRATION, FEATURE_PLEDGES_MIGRATION, FEATURE_PREVIEW_MIGRATION, FEATURE_REQUESTS_MIGRATION, PostgresFeatureRequestStore } from '../feature-requests/postgres';
 import type { FeatureRequestStore } from '../feature-requests/store';
-import { SURVIVAL_RECORD_LIMIT, type SurvivalRecord, type SurvivalRecords } from '../survival-records';
+import { anonymousRecord, SURVIVAL_RECORD_LIMIT, type SurvivalFinish, type SurvivalRecord, type SurvivalRecords } from '../survival-records';
 import { EMPTY_PROGRESS, type Account, type BefriendResult, type BlockedAccount, type FriendLink, type Progress, type Store } from './store';
 
 /**
@@ -82,10 +82,17 @@ export const MIGRATIONS: readonly string[] = [
      wave integer not null,
      kills integer not null,
      players integer not null,
-     names text[] not null,
+     labels text[] not null,
      finished_at timestamptz not null
    );
-   alter table survival_records enable row level security;`,
+   create table survival_record_accounts (
+     record_id bigint not null references survival_records (id) on delete cascade,
+     seat integer not null,
+     account_id uuid not null references accounts (id) on delete cascade,
+     primary key (record_id, seat)
+   );
+   alter table survival_records enable row level security;
+   alter table survival_record_accounts enable row level security;`,
 ];
 
 class PostgresSurvivalRecords implements SurvivalRecords {
@@ -94,18 +101,28 @@ class PostgresSurvivalRecords implements SurvivalRecords {
   async top(): Promise<SurvivalRecord[]> {
     type Row = Omit<SurvivalRecord, 'finishedAt'> & { finished_at: Date };
     const rows = await this.sql<Row[]>`
-      select wave, kills, players, names, finished_at from survival_records
+      select wave, kills, players, finished_at, array(
+        select coalesce(a.username, l.label) from unnest(r.labels) with ordinality l(label, seat)
+        left join survival_record_accounts p on p.record_id = r.id and p.seat = l.seat
+        left join accounts a on a.id = p.account_id order by l.seat
+      ) as names from survival_records r
       order by wave desc, kills desc, finished_at, id limit ${SURVIVAL_RECORD_LIMIT}`;
     return rows.map(({ finished_at, ...run }) => ({ ...run, finishedAt: finished_at.getTime() }));
   }
 
-  async save(record: SurvivalRecord): Promise<void> {
-    const { wave, kills, players, names, finishedAt } = structuredClone(record);
+  async save(record: SurvivalFinish): Promise<void> {
+    const { wave, kills, players, names, finishedAt } = anonymousRecord(record);
+    const accounts = record.accounts.map((id) => id ?? '');
     await this.sql.begin(async (tx) => {
       // Serialize insert + trim across all rooms and server instances. Readers can still see the previous board.
       await tx`lock table survival_records in share row exclusive mode`;
-      await tx`insert into survival_records (wave, kills, players, names, finished_at)
-        values (${wave}, ${kills}, ${players}, ${names}, ${new Date(finishedAt)})`;
+      const [row] = await tx<{ id: string }[]>`insert into survival_records (wave, kills, players, labels, finished_at)
+        values (${wave}, ${kills}, ${players}, ${names}, ${new Date(finishedAt)}) returning id`;
+      // Ignore accounts deleted before the run finished. A concurrent deletion waits for these
+      // references, then cascades them away without deleting the rest of the squad's score.
+      if (accounts.some(Boolean)) await tx`insert into survival_record_accounts (record_id, seat, account_id)
+        select ${row!.id}, p.seat, a.id from unnest(${accounts}::text[]) with ordinality p(account, seat)
+        join accounts a on a.id = nullif(p.account, '')::uuid for key share of a`;
       await tx`delete from survival_records where id in (
         select id from survival_records order by wave desc, kills desc, finished_at, id offset ${SURVIVAL_RECORD_LIMIT}
       )`;

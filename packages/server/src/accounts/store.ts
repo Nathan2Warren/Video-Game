@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Role } from '@game/shared';
 import { MemoryFeatureRequestStore, type FeatureRequestStore } from '../feature-requests/store';
-import type { SurvivalRecords } from '../survival-records';
+import { MemorySurvivalRecords, type SurvivalRecords } from '../survival-records';
 
 /**
  * Accounts and saved progress (docs/ONLINE.md, O2). The game server is the only writer: the browser never talks to
@@ -77,7 +77,7 @@ export interface BlockedAccount {
 export type BefriendResult = 'requested' | 'friends' | 'already';
 
 export interface Store {
-  /** Available when the database can persist survival records across server restarts. */
+  /** Account-aware leaderboard. Resolves usernames only while an account still exists. */
   readonly survivalRecords?: SurvivalRecords;
   /** The account, or null if this user has never signed in (or deleted it). */
   account(id: string): Promise<Account | null>;
@@ -140,6 +140,7 @@ export class MemoryStore implements Store {
   private readonly blocks = new Set<string>();
   readonly audit: RoleChange[] = [];
   private readonly requests = new MemoryFeatureRequestStore();
+  readonly survivalRecords = new MemorySurvivalRecords((id) => this.accounts.get(id)?.username);
 
   featureRequests(): FeatureRequestStore {
     return this.requests;
@@ -216,6 +217,7 @@ export class MemoryStore implements Store {
     this.saves.delete(id);
     this.savedAt.delete(id);
     this.requests.forgetAccount(id);
+    this.survivalRecords.forgetAccount(id);
     for (const [key, link] of this.links) if (link.from === id || link.to === id) this.links.delete(key);
     for (const key of this.blocks) if (key.split('|').includes(id)) this.blocks.delete(key);
   }

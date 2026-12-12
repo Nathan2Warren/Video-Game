@@ -10,27 +10,47 @@ export interface SurvivalRecord extends ZombieResult {
   finishedAt: number;
 }
 
+/** Private write input. A guest has no account, and a room alias never enters the record. */
+export interface SurvivalFinish extends ZombieResult {
+  accounts: (string | null)[];
+  finishedAt: number;
+}
+
+/** Storage and display fallback. Only account-aware stores can resolve a current username. */
+export function anonymousRecord({ wave, kills, players, finishedAt, accounts }: SurvivalFinish): SurvivalRecord {
+  return { wave, kills, players, finishedAt, names: accounts.map((id) => id ? 'Former player' : 'Guest') };
+}
+
 export interface SurvivalRecords {
   top(): Promise<SurvivalRecord[]>;
-  save(record: SurvivalRecord): Promise<void>;
+  save(record: SurvivalFinish): Promise<void>;
 }
 
 export const SURVIVAL_RECORD_LIMIT = 10;
 
 // Stable sort preserves arrival order if two rooms finish with the same score in the same millisecond.
-function best(rows: SurvivalRecord[]): SurvivalRecord[] {
+function best<T extends SurvivalRecord>(rows: T[]): T[] {
   return rows.sort((a, b) => b.wave - a.wave || b.kills - a.kills || a.finishedAt - b.finishedAt).slice(0, SURVIVAL_RECORD_LIMIT);
 }
 
 export class MemorySurvivalRecords implements SurvivalRecords {
-  private rows: SurvivalRecord[] = [];
+  private rows: (SurvivalRecord & { accounts: (string | null)[] })[] = [];
+
+  constructor(private readonly username: (id: string) => string | null | undefined = () => null) {}
 
   async top(): Promise<SurvivalRecord[]> {
-    return structuredClone(this.rows);
+    return this.rows.map(({ accounts, names, ...run }) => ({
+      ...run, names: accounts.map((id, i) => (id && this.username(id)) ?? names[i]!),
+    }));
   }
 
-  async save(record: SurvivalRecord): Promise<void> {
-    this.rows = best([...this.rows, structuredClone(record)]);
+  async save(record: SurvivalFinish): Promise<void> {
+    const accounts = record.accounts.map((id) => id && this.username(id) ? id : null);
+    this.rows = best([...this.rows, { ...anonymousRecord(record), accounts }]);
+  }
+
+  forgetAccount(id: string): void {
+    for (const row of this.rows) row.accounts = row.accounts.map((account) => account === id ? null : account);
   }
 }
 
@@ -58,8 +78,8 @@ export class FileSurvivalRecords implements SurvivalRecords {
     return best(rows);
   }
 
-  async save(record: SurvivalRecord): Promise<void> {
-    const run = structuredClone(record);
+  async save(record: SurvivalFinish): Promise<void> {
+    const run = anonymousRecord(record);
     const write = this.pending.then(async () => {
       const rows = best([...(await this.top()), run]);
       if (!rows.includes(run)) return;

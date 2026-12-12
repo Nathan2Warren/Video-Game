@@ -228,7 +228,7 @@ export async function startGameServer(options: GameServerOptions): Promise<GameS
   // rooms run in order outside the simulation, even if an earlier write failed.
   let saving = Promise.resolve();
   const observeRun = (slot: RoomSlot, net: RoomNet): void => {
-    const record = net.survival?.observe(slot.room.zombies, net.names);
+    const record = net.survival?.observe(slot.room.zombies, net.names, net.accounts);
     if (!record) return;
     saving = saving.then(() => records.save(record)).catch(() => {
       console.error('Could not save Zombie Survival record');

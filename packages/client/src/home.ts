@@ -460,7 +460,7 @@ export function showHome(options: HomeOptions): () => void {
     as.replaceChildren();
     if (username) as.append('Playing as ', Object.assign(document.createElement('b'), { textContent: username }));
     else as.append(mode === 'zombies' ? 'Playing as a guest' : 'Playing as a guest. Nothing is saved.');
-    if (mode === 'zombies') as.append('. The public leaderboard shows player names.');
+    if (mode === 'zombies') as.append(username ? '. The public leaderboard shows your current username.' : '. Guest scores are anonymous on the public leaderboard.');
     server.replaceChildren();
     if (latest) {
       const dot = document.createElement('span');

@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { WebSocket } from 'ws';
 import { ACCESS_CODE_CLOSE, BASE_SPAWN, CloseCode, hasBase, modeOfRoomId, onBase, createMessageDecoder, encode, MessageType, PROTOCOL_VERSION, type GameMode, type HelloMessage, type Message, type VoiceMessage } from '@game/shared';
 import { startGameServer, type GameServer } from './game-server';
+import { accountsFromEnv } from './accounts/setup';
 import { FileSurvivalRecords } from './survival-records';
 
 let server: GameServer | null = null;
@@ -24,13 +25,13 @@ function connect(url: string, origin?: string, autoPong = true) {
 }
 
 /** A browser-style client: opens with `?v=` and sends a Join first. */
-function enter(url: string, room = '', resume = '', version = PROTOCOL_VERSION, mode: GameMode = 'free', at = '') {
+function enter(url: string, room = '', resume = '', version = PROTOCOL_VERSION, mode: GameMode = 'free', at = '', ticket = '') {
   const ws = new WebSocket(`${url.replace('http', 'ws')}/ws?v=${version}`);
   ws.binaryType = 'arraybuffer';
   const messages: Message[] = [];
   const decode = createMessageDecoder();
   ws.on('message', (data) => messages.push(decode(data as ArrayBuffer)));
-  ws.on('open', () => ws.send(encode({ type: MessageType.Join, room, mode, resume, ticket: '', ...(at ? { at } : {}) })));
+  ws.on('open', () => ws.send(encode({ type: MessageType.Join, room, mode, resume, ticket, ...(at ? { at } : {}) })));
   const closed = new Promise<{ code: number; reason: string }>((resolve) => ws.once('close', (code, reason) => resolve({ code, reason: reason.toString() })));
   const hello = async (): Promise<HelloMessage> => {
     await waitFor(() => messages.some((m) => m.type === MessageType.Hello));
@@ -671,7 +672,7 @@ describe('Zombie Survival leaderboard', () => {
     return room;
   };
 
-  it('publishes a squad wipe just once, preserving both names and the result across a restart', async ({ onTestFinished }) => {
+  it('publishes a squad wipe just once, retaining the result but no guest aliases across a restart', async ({ onTestFinished }) => {
     const dir = mkdtempSync(join(tmpdir(), 'survival-server-'));
     onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
     const start = () => startGameServer({ port: 0, host: '127.0.0.1', survivalRecords: new FileSurvivalRecords(join(dir, 'scores.json')) });
@@ -689,7 +690,7 @@ describe('Zombie Survival leaderboard', () => {
     room.combat.hurt(second.playerId, 999, room.tick);
     await waitFor(() => b.messages.some((m) => m.type === MessageType.ZombieState && m.phase === 'over'));
     const board = await read();
-    expect(board).toEqual({ runs: [{ wave: 1, kills: 1, players: 2, names: [first.name, second.name], finishedAt: expect.any(Number) }] });
+    expect(board).toEqual({ runs: [{ wave: 1, kills: 1, players: 2, names: ['Guest', 'Guest'], finishedAt: expect.any(Number) }] });
 
     const back = enter(server.url, first.room, first.resume);
     expect((await back.hello()).resumed).toBe(true);
@@ -699,6 +700,23 @@ describe('Zombie Survival leaderboard', () => {
     await server.close();
     server = await start();
     expect(await read()).toEqual(board);
+  });
+
+  it('publishes only a signed-in player’s username and removes it when the player deletes the account', async () => {
+    const accounts = (await accountsFromEnv({ AUTH_DEV_SECRET: 'local-leaderboard-test' }, () => {}))!;
+    const { account } = await accounts.devSignIn('survivor');
+    const player = await accounts.setUsername(account, 'Survivor_1');
+    server = await startGameServer({ port: 0, host: '127.0.0.1', accounts });
+    const client = enter(server.url, 'zombies-1', '', PROTOCOL_VERSION, 'zombies', '', accounts.ticket(player));
+    const hello = await client.hello();
+    const room = await startWave(hello);
+    room.zombies.damage([...room.zombies.zombies.keys()][0]!, 999, room.tick, hello.playerId);
+    room.combat.hurt(hello.playerId, 999, room.tick);
+    await waitFor(() => room.zombies.waves.phase === 'over');
+    const score = { wave: 1, kills: 1, players: 1, finishedAt: expect.any(Number) };
+    expect(await read()).toEqual({ runs: [{ ...score, names: ['Survivor_1'] }] });
+    await accounts.delete(player);
+    expect(await read()).toEqual({ runs: [{ ...score, names: ['Former player'] }] });
   });
 
   it('rejects submitted scores, ignores an empty run and finishes only when the last survivor actually leaves', async () => {
@@ -723,7 +741,7 @@ describe('Zombie Survival leaderboard', () => {
     expect((await back.hello()).resumed).toBe(true);
     back.ws.close(CloseCode.Leave, 'menu');
     await waitFor(() => room.players.size === 0);
-    expect(await read()).toEqual({ runs: [{ wave: 1, kills: 1, players: 1, names: [hello.name], finishedAt: expect.any(Number) }] });
+    expect(await read()).toEqual({ runs: [{ wave: 1, kills: 1, players: 1, names: ['Guest'], finishedAt: expect.any(Number) }] });
   });
 
   it('forgets the first squad when everyone leaves during the countdown and the next squad reuses its room', async () => {
@@ -746,7 +764,7 @@ describe('Zombie Survival leaderboard', () => {
     room.zombies.damage([...room.zombies.zombies.keys()][0]!, 999, room.tick, solo.playerId);
     room.combat.hurt(solo.playerId, 999, room.tick);
     await waitFor(() => room.zombies.waves.phase === 'over');
-    expect(await read()).toEqual({ runs: [{ wave: 1, kills: 1, players: 1, names: [solo.name], finishedAt: expect.any(Number) }] });
+    expect(await read()).toEqual({ runs: [{ wave: 1, kills: 1, players: 1, names: ['Guest'], finishedAt: expect.any(Number) }] });
   });
 });
 
