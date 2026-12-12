@@ -60,7 +60,9 @@ export function zombieHud(state: ZombieStateMessage | null, tick: number): Zombi
   const mine = `You: ${points(state.points)} · ${state.myKills} ${state.myKills === 1 ? 'kill' : 'kills'} (room ${state.kills})`;
   if (state.phase === 'idle') return { title: 'Zombie Survival', lines: ['The next game is starting', ...best] };
   if (state.phase === 'over') return { title: `Game over: wave ${state.wave}`, lines: [`Room: ${state.kills} kills · you: ${state.myKills}`, ...best] };
-  const title = `${bruteWave(state.wave) ? 'Brute wave' : 'Wave'} ${state.wave}: ${state.left} left`;
+  // The remaining count is a saturated byte. Large co-op waves count down exactly once below 255.
+  const left = state.left >= 255 ? '255+' : state.left;
+  const title = `${bruteWave(state.wave) ? 'Brute wave' : 'Wave'} ${state.wave}: ${left} left`;
   if (!state.joined) return { title, lines: ['You’re down. You’re back in the next game.'] };
   switch (state.phase) {
     case 'countdown':

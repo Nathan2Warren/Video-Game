@@ -284,7 +284,8 @@ Open questions for the owner: whether the south-west reclaimed quay is acceptabl
 **M6b. Zombie Survival progression** (built 2026-12-03 in one PR: points, the starting kit, finite ammo, wall buys, armor, the mystery crate, the SMG and LMG and late-joiner catch-up. Left from phase 7: price scaling by player count and points on the scoreboard. Scoped 2026-12-03; player ask: "start with a pistol and a bat in zombie mode and earn better guns")
 Classes were considered and rejected: a free kit every life makes pickups and earned gear pointless. Zombie rooms instead follow the Call of Duty Zombies loop: start with a sidearm and a bat, earn points for kills, spend them between and during waves on better guns, ammo and armor, and lose everything when you go down. Free Roam is unchanged.
 
-What the code does today (checked against `main`):
+For current counts and special spawns, see [Zombie Survival waves](ZOMBIE-WAVES.md). The following notes describe the game before M6b.
+
 - A zombie room is a Free Roam room with `mode: 'zombies'`. `ZombieWaves` (`shared/zombies/rules.ts`) runs the phases; `Zombies` (`server/src/zombies.ts`) runs the bodies. A wave is `4 + 3 x wave` zombies (cap 80, 20 alive at once), 50 HP walkers and 30 HP runners from wave 3. A wave clear pays every player still up a flat `ZOMBIE_WAVE_BONUS x wave` in **cash** through `host.give`.
 - Kills credit nobody: `Combat.hurt` knows the attacker and whether it was a headshot (line ~1087), but `Zombies.damage(id, amount, tick)` takes neither.
 - Players who go down are out until the next game (`fallen`), and rise as zombies after `ZOMBIE_PLAYER_RISE_TICKS`. So "lose your loadout on death" is already how the mode works; only the starting kit needs to change.

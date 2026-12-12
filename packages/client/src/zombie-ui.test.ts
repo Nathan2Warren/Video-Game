@@ -23,6 +23,11 @@ describe('Zombie Survival overlay', () => {
     expect(wave.lines).toEqual(['You: 1,250 points · 8 kills (room 22)', 'Squad · 120 scrap']);
   });
 
+  it('labels the saturated remaining count until a large squad wave fits the exact counter', () => {
+    expect(zombieHud(state({ phase: 'wave', wave: 12, left: 255 }), 0)?.title).toBe('Wave 12: 255+ left');
+    expect(zombieHud(state({ phase: 'wave', wave: 12, left: 254 }), 0)?.title).toBe('Wave 12: 254 left');
+  });
+
   it('announces a cleared wave with the time to the next, and the game over screen to everyone', () => {
     const rest = zombieHud(state({ phase: 'breather', joined: true, wave: 2, nextAt: 10 * TICK_HZ, kills: 9 }), 5 * TICK_HZ)!;
     expect(rest.title).toBe('Wave 2 cleared');

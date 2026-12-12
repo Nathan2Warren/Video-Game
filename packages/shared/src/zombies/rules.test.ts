@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { bodyFromLook, runnerShare, ZOMBIE_DAMAGE, zombieBite, zombieHealthScale, zombieMaxAlive, zombieSpawnEvery, zombieWalkSpeed, ZOMBIE_BREATHER_TICKS, ZOMBIE_COUNTDOWN_TICKS, ZOMBIE_LOOK, ZOMBIE_MAX_ALIVE, ZOMBIE_OVER_TICKS, ZOMBIE_POLICE_BODY, zombieBody, zombieLook, zombiesInWave, ZombieWaves } from './rules';
+import { infectedStrain } from './infected';
+import { bodyFromLook, runnerShare, zombieTurnBudget, ZOMBIE_DAMAGE, zombieBite, zombieHealthScale, zombieMaxAlive, zombieSpawnEvery, zombieWalkSpeed, ZOMBIE_BREATHER_TICKS, ZOMBIE_COUNTDOWN_TICKS, ZOMBIE_LOOK, ZOMBIE_MAX_ALIVE, ZOMBIE_OVER_TICKS, ZOMBIE_POLICE_BODY, zombieBody, zombieLook, zombiesInWave, ZombieWaves } from './rules';
 import { GUARD_LOOK, isGuardLook, officerBody, POLICE_LOOK } from '../net/codec';
 
 /** Runs the waves with `alive` zombies on the street and everyone spawned at once dying as soon as it can. */
@@ -22,7 +23,7 @@ function play(waves: ZombieWaves, from: number, until: number, up = 1): { tick: 
 describe('Zombie Survival waves', () => {
   it('waves grow, and runners come from wave 1, about one in five by wave 3', () => {
     expect(zombiesInWave(2)).toBeGreaterThan(zombiesInWave(1));
-    expect(zombiesInWave(1000)).toBeLessThanOrEqual(80);
+    expect(zombiesInWave(1000)).toBeGreaterThan(zombiesInWave(999));
     expect(runnerShare(1)).toBeGreaterThan(0);
     expect(runnerShare(1)).toBeLessThan(0.15);
     expect(runnerShare(3)).toBeCloseTo(0.2);
@@ -30,8 +31,8 @@ describe('Zombie Survival waves', () => {
   });
 
   it('ramps hard: wave 5 is bigger, quicker, tougher and bites harder than wave 1', () => {
-    expect(zombiesInWave(1)).toBeLessThanOrEqual(10);
-    expect(zombiesInWave(5)).toBeGreaterThanOrEqual(zombiesInWave(1) * 4);
+    expect(zombiesInWave(1)).toBe(24);
+    expect(zombiesInWave(5)).toBe(72);
     expect(zombieSpawnEvery(5)).toBeLessThan(zombieSpawnEvery(1));
     expect(zombieSpawnEvery(100)).toBeGreaterThan(0);
     expect(zombieMaxAlive(1)).toBeLessThan(zombieMaxAlive(4));
@@ -42,6 +43,43 @@ describe('Zombie Survival waves', () => {
     expect(zombieBite(5)).toBeGreaterThan(ZOMBIE_DAMAGE * 1.5);
     expect(zombieBite(100)).toBe(30);
     expect(zombieWalkSpeed(5)).toBeGreaterThan(zombieWalkSpeed(1));
+  });
+
+  it('starts with groups of two and delivers all 24 solo arrivals in under eight seconds when there is room', () => {
+    const w = new ZombieWaves();
+    w.start(0, 1);
+    const start = ZOMBIE_COUNTDOWN_TICKS;
+    expect(w.step(start, 0, 1, 1).spawn).toBe(2);
+    expect(w.step(start + 20, 0, 1, 1).spawn).toBe(0);
+    expect(w.step(start + 21, 0, 1, 1).spawn).toBe(2);
+    expect(play(w, start + 22, start + 240).spawned).toBe(20);
+    expect(zombieMaxAlive(1)).toBe(16);
+  });
+
+  it('adds four per solo wave after eight and 25% per extra survivor without increasing late health or bites', () => {
+    expect([1, 2, 4, 10].map((n) => zombiesInWave(1, n))).toEqual([24, 30, 42, 78]);
+    expect([1, 2, 4, 10].map((n) => zombiesInWave(8, n))).toEqual([108, 135, 189, 351]);
+    expect(zombieHealthScale(8)).toBe(2.75);
+    for (const wave of [9, 10, 20, 100]) {
+      expect(zombiesInWave(wave)).toBe(zombiesInWave(wave - 1) + 4);
+      expect(zombiesInWave(wave, 4)).toBe(zombiesInWave(wave - 1, 4) + 7);
+      expect(zombieHealthScale(wave)).toBe(zombieHealthScale(8));
+      expect(zombieBite(wave)).toBe(30);
+      expect(zombieTurnBudget(wave)).toBe(16);
+    }
+  });
+
+  it('adds only dangerous specialists, keeps every uncommon slot and never duplicates a boss', () => {
+    for (const [wave, specialists] of [[8, 20], [9, 21], [12, 22], [15, 24], [17, 25], [30, 25], [100, 25]] as const) {
+      const slots = Array.from({ length: 100 }, (_, i) => infectedStrain(wave, i));
+      const extras = slots.filter((strain, i) => i % 5 === 3 && strain !== 'ordinary');
+      expect(extras).toHaveLength(specialists - 20);
+      expect(extras.every((s) => ['vault', 'reeler', 'hitch', 'ram'].includes(s))).toBe(true);
+      expect(slots.filter((s, i) => i % 5 === 2 && s !== 'ordinary')).toHaveLength(20);
+      expect(slots.filter((s) => s === 'ordinary')).toHaveLength(100 - specialists - 20 - (wave % 6 === 0 ? 1 : 0));
+      expect(slots.filter((s) => s === 'brute')).toHaveLength(wave % 5 ? 0 : 1);
+      expect(slots.filter((s) => s === 'collector')).toHaveLength(wave % 6 ? 0 : 1);
+    }
   });
 
   it('stays idle until someone joins, then counts down and brings wave 1', () => {
