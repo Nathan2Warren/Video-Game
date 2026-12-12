@@ -193,6 +193,8 @@ export interface MiamiTreeInput {
   readonly mapped: readonly (readonly [number, number])[];
   /** Planted areas (park, grass, garden, wood, heath, scrub...). */
   readonly areas: readonly MiamiTreeArea[];
+  /** Points no planted tree may stand on (world metres): the hero hotels and their sites (hero-solids.ts heroKeepOut). */
+  readonly keepOut?: (x: number, z: number) => boolean;
   /** Pools, ponds and fountains: no tree in them. */
   readonly wet: readonly MiamiTreeArea[];
   /** The density hint per 64 m cell (grid.ts miamiCellKey), 0..1. */
@@ -417,6 +419,7 @@ export function miamiTreePoses(input: MiamiTreeInput): MiamiTree[] {
     !placed.any(x, z, gap) &&
     !lamps.any(x, z, MIAMI_TREE_LAMP_CLEAR) &&
     !footprints.inside(x, z) &&
+    !input.keepOut?.(x, z) &&
     wet.at(x, z) < 0;
 
   // Street trees: street by street, each side from its section or the class default.
