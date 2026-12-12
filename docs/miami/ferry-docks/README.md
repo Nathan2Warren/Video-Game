@@ -55,3 +55,9 @@ These are single-frame scene totals with the HUD hidden, including the rest of t
 | Medium | 22:00 | [134 draws · 540,877 triangles](bayside-ferry-medium-22-deck.jpg) | [127 draws · 782,566 triangles](bayside-ferry-medium-22-water.jpg) |
 
 ![Bayside at night](bayside-ferry-medium-22-deck.jpg)
+
+## Map check
+
+The map and minimap both drew the ferry glyph. The first nearby place at the marina was the water taxi.
+
+![Miami Beach Marina on the map](map.jpg)
