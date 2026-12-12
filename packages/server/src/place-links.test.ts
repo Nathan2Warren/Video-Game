@@ -30,7 +30,12 @@ describe('place links (?at=)', () => {
       expect(Math.hypot(got!.x - want!.x, got!.z - want!.z), spec.id).toBeLessThan(0.01);
       expect(got!.yaw, spec.id).toBeCloseTo(want!.yaw, 6);
       expect(got!.sea, spec.id).toBe(spec.sea === true);
-      if (!got!.sea) {
+      if (spec.id === 'macarthur') {
+        // The high span is well above a street. Check the deck itself instead of the street-height limit.
+        const deck = room.sim.physics.viaductUnder(got!.x, got!.z, got!.y)!;
+        expect(Math.abs(got!.y - deck.h), spec.id).toBeLessThan(0.2);
+        expect(room.sim.physics.standingAt(got!.x, got!.z).clear, spec.id).toBe(true);
+      } else if (!got!.sea) {
         // On the ground, a deck or a mound: never under the water's surface by more than a wade, nor up on a roof.
         expect(got!.y, spec.id).toBeGreaterThan(WATER_LEVEL - 0.5);
         const bridge = crests.find((c) => c.id === spec.id);
