@@ -12,6 +12,9 @@ import json
 import sys
 from pathlib import Path
 
+from shapely.geometry import LineString
+from shapely.ops import substring
+
 import frame
 
 # Packet-local boxes (xmin, xmax, zmin, zmax).
@@ -72,6 +75,9 @@ def main() -> None:
                 lw = 1.2
             ax.plot([q[0] for q in p], [q[1] for q in p], color=COLOURS[e["type"]], ls=STYLES[e["crestBasis"]], lw=lw,
                     zorder=4, solid_capstyle="butt")
+            if step := e.get("crestStep"):
+                cap = substring(LineString(p), step["fromT"], step["toT"], normalized=True)
+                ax.plot(*cap.xy, color=COLOURS[e["type"]], ls=STYLES["measured"], lw=2.6, zorder=4, solid_capstyle="butt")
             if e["promenade"]:
                 ax.plot([q[0] for q in p], [q[1] for q in p], color="#00a2ff", lw=5, alpha=0.25, zorder=2)
         handles = [Line2D([], [], color=c, lw=2.5, label=t) for t, c in COLOURS.items()]

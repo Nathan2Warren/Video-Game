@@ -46,6 +46,16 @@ export interface MiamiPromenade {
   readonly widthBasis: string | null;
 }
 
+/** A LiDAR step covers an inclusive interval of the edge in CUSP order, which may reverse the survey trace. */
+export interface MiamiCrestStep {
+  readonly fromT: number;
+  readonly toT: number;
+  readonly crestNavd88: number;
+  readonly crestBasis: 'measured';
+  readonly crestSource: string;
+  readonly crestUncertaintyM: number;
+}
+
 export interface MiamiWaterfrontEdge {
   readonly id: string;
   /** The CUSP ring (shoreline.json item id) this edge runs along; null for a Codex reach off the CUSP shore. */
@@ -61,6 +71,11 @@ export interface MiamiWaterfrontEdge {
   readonly typeBasis: MiamiWaterfrontTypeBasis;
   /** The record that typed it: a seawalls.json segment id, a port berth id, an OSM way; null for a rule. */
   readonly source: string | null;
+  /** The inherited crest was withdrawn. The replacement estimate retains its own basis and allowance. */
+  readonly untrustedCrest?: true;
+  readonly reclassifiedNonWall?: true;
+  /** Overrides the edge-wide estimate only within the measured interval. */
+  readonly crestStep?: MiamiCrestStep;
   readonly crestNavd88: number | null;
   readonly crestBasis: MiamiCrestBasis;
   /** `seawalls:<id>`, `control:<ids>`, `h2-edge-top-control`, `port:<id>`, `nearest-control:<id>`, `ground-control:<name>`, `rule:...`. */
@@ -106,6 +121,14 @@ export interface MiamiEdgeHit {
   readonly x: number;
   readonly z: number;
   readonly t: number;
+}
+
+/** The applicable crest and its source and uncertainty, without allocating a sample object. */
+export function crestAt(edge: MiamiWaterfrontEdge | undefined, t: number): MiamiWaterfrontEdge | MiamiCrestStep | null {
+  if (!edge || edge.crestNavd88 === null || !Number.isFinite(t)) return null;
+  const step = edge.crestStep;
+  const fraction = Math.max(0, Math.min(1, t));
+  return step && fraction >= step.fromT && fraction <= step.toT ? step : edge;
 }
 
 /** Indexes a table's edges on the 64 m Miami cell grid (packet-local cells) once, for repeated `edgeAt` calls. */
@@ -175,14 +198,12 @@ export class MiamiWaterfrontIndex {
   }
 
   /**
-   * An edge's crest in metres NAVD88 at fraction `t` (0..1, clamped) along it, or null where it has none. The crest is
-   * one value per edge today (a survey that measures a profile can vary it along the edge without changing callers).
+   * An edge's crest in metres NAVD88 at fraction `t` (0..1, clamped) along it, or null where it has none.
+   * On the 7c LiDAR intervals the measured value supersedes the edge-wide estimate.
    * Unknown ids give null. Game y: `navd88ToGameY(crest)`.
    */
   crestYAt(edgeId: string, t: number): number | null {
-    const e = this.edge(edgeId);
-    if (!e || !Number.isFinite(t)) return null;
-    return e.crestNavd88;
+    return crestAt(this.edge(edgeId), t)?.crestNavd88 ?? null;
   }
 
   private nearestOn(k: number, x: number, z: number): MiamiEdgeHit {
@@ -213,7 +234,5 @@ export function edgeAt(table: MiamiWaterfrontTable, x: number, z: number, radius
 
 /** One-off crest lookup: metres NAVD88 or null (see MiamiWaterfrontIndex.crestYAt). */
 export function crestYAt(table: MiamiWaterfrontTable, edgeId: string, t: number): number | null {
-  const e = table.edges.find((q) => q.id === edgeId);
-  if (!e || !Number.isFinite(t)) return null;
-  return e.crestNavd88;
+  return crestAt(table.edges.find((q) => q.id === edgeId), t)?.crestNavd88 ?? null;
 }

@@ -22,6 +22,7 @@ TYPE ORDER (a CUSP piece takes the first that holds; "near" = within the toleran
   1. a seawalls.json reach near it (MATCH_M): its type, crest and materials (typeBasis 'codex-survey': Codex's typed
      reaches from NOAA ENC/CUSP lines, 2023 imagery and published inspections, assets/miami/water/seawalls.json).
      The seven reaches crestAudit reclassified as non-walls arrive already retyped natural/riprap ('replacesParent').
+     The 7c recheck also removes the wall at the South Pointe rock-and-vegetation toe.
   2. a small CUSP ring (under BRIDGE_PIER_M2) with a bridge street within BRIDGE_NEAR_M: bridge-pier, the whole
      ring (a pier or fender footprint; the crossings draw it, no edge to build) ('estimated').
   2b. a PortMiami berth edge near it (PORT_MATCH_M, the berth lines are +-26 m): quay ('codex-survey').
@@ -48,6 +49,7 @@ crestNavd88 null, crestBasis 'none'):
   6. a handoff-2 near-bank DEM ground control within CONTROL_M: 'dem-ground-control'.
   7. the shipped 2021 DEM (assets/miami/ground) median in a 2-6 m strip on the land side: 'estimated' (rule).
   8. the median of the trusted crests on the same CUSP ring (else of all): 'estimated' (rule).
+The 7c LiDAR steps supersede estimates only on the measured interval projected onto each matching CUSP edge.
 Every estimate is listed in docs/miami/approximations.md ("Waterfront edges") and is #1343's to survey.
 
 EDGE IDS: a Codex reach's edge is `sw-<seawalls.json id>` (`.k` when the CUSP splits it), a PortMiami berth's
@@ -56,7 +58,7 @@ EDGE IDS: a Codex reach's edge is `sw-<seawalls.json id>` (`.k` when the CUSP sp
 key its survey on Codex reaches (or re-match by position).
 
 Inputs on main only (no Codex refs needed): assets/miami/{shoreline,landuse,buildings,streets}.json,
-assets/miami/water/{seawalls,port,marinas,beach}.json, assets/miami/ground/ground.{json,bin}, and the raw handoff-2
+assets/miami/water/{seawalls,delta-7c,port,marinas,beach}.json, assets/miami/ground/ground.{json,bin}, and the raw handoff-2
 GeoJSON under docs/miami-recreation/handoff-2 (ground/seawalls.geojson, islands/*/features[-v2].geojson). Each GeoJSON
 must carry its packet frame (metadata.coordinate_frame) with frame.py's origin, or the build stops. Only OSM (ODbL),
 NOAA (CC0 / public domain) and Codex research values ship; no county geometry, URL or field name.
@@ -149,8 +151,10 @@ SOURCES = [
      "url": "https://www.openstreetmap.org/copyright", "licence": "ODbL-1.0, © OpenStreetMap contributors", "vintage": "Overture 2026-11-18.0"},
     {"id": "osm-native", "title": "OpenStreetMap ways read natively by Codex handoff 2 (baywalk/riverwalk paths, island piers, groynes, breakwaters, marinas)",
      "url": "https://www.openstreetmap.org/copyright", "licence": "ODbL-1.0, © OpenStreetMap contributors", "vintage": "native OSM extract 2026-12-10"},
-    {"id": "codex-seawalls", "title": "Codex research: typed seawall reaches, crests and controls (assets/miami/water/seawalls.json, handoffs 5c-7c)",
+    {"id": "codex-seawalls", "title": "Codex research: typed seawall reaches, crests and controls (assets/miami/water/seawalls.json, handoffs 5c-6c)",
      "url": "assets/miami/water/seawalls.json", "licence": "project research over NOAA, OSM and published inspection/permit values", "vintage": "2026-12-11"},
+    {"id": "codex-crest-steps", "title": "Codex 7c LiDAR crest steps and low reach review",
+     "url": "assets/miami/water/delta-7c.json", "licence": "project research over NOAA LiDAR and orthophotography", "vintage": "2026-12-11"},
     {"id": "codex-port", "title": "Codex research: PortMiami berth edges (assets/miami/water/port.json)",
      "url": "assets/miami/water/port.json", "licence": "project research (US public domain geometry)", "vintage": "2025-11-17 imagery"},
 ]
@@ -390,6 +394,38 @@ def pieces_of(run_pts: list) -> list:
 
 # ---------------------------------------------------------------- build
 
+def add_crest_steps(edges, steps):
+    """Project the 7c traces onto the final, rounded CUSP geometry. Its direction can oppose the survey's."""
+    by_source = defaultdict(list)
+    for edge in edges:
+        if edge["typeBasis"] == "codex-survey":
+            by_source[edge["source"]].append(edge)
+    for step in steps:
+        ref = step["edge"]
+        if len(by_source[ref]) != 1:
+            raise SystemExit(f"{ref}: expected one waterfront edge for the 7c crest step")
+        edge = by_source[ref][0]
+        if edge["crestBasis"] != "estimated" or edge.get("untrustedCrest") or "crestStep" in edge:
+            raise SystemExit(f"{ref}: 7c crest step conflicts with another measurement or audit")
+        line = LineString(edge["points"])
+        trace = [Point(p) for p in step["trace"]]
+        if len(trace) < 2 or any(line.distance(p) > MATCH_M for p in trace):
+            raise SystemExit(f"{ref}: missing or displaced 7c crest trace")
+        ts = [line.project(p, normalized=True) for p in trace]
+        if ts[0] > ts[-1]:
+            ts.reverse()
+        if ts[0] == ts[-1] or ts != sorted(ts) or edge["area"] != step["area"]:
+            raise SystemExit(f"{ref}: invalid 7c crest interval or area")
+        if not (step["allowanceM"] > 0 and step["p05M"] <= step["crestM"] <= step["p95M"]):
+            raise SystemExit(f"{ref}: invalid 7c crest measurement or allowance")
+        # Round outwards to keep the survey endpoints inclusive across GEOS and JS projections.
+        edge["crestStep"] = {
+            "fromT": math.floor(ts[0] * 1e7) / 1e7, "toT": math.ceil(ts[-1] * 1e7) / 1e7,
+            "crestNavd88": step["crestM"], "crestBasis": "measured",
+            "crestUncertaintyM": step["allowanceM"], "crestSource": f"delta-7c:{ref}",
+        }
+
+
 def build() -> dict:
     for name in ("shoreline.json", "landuse.json", "buildings.json", "streets.json"):
         require_frame(load(frame.OUT / name), name)
@@ -398,6 +434,9 @@ def build() -> dict:
     buildings = frame.load_placed(frame.OUT / "buildings.json")
     streets = frame.load_placed(frame.OUT / "streets.json")
     sea_doc = load(frame.OUT / "water" / "seawalls.json")
+    delta = load(frame.OUT / "water" / "delta-7c.json")
+    require_frame(sea_doc, "seawalls.json")
+    require_frame(delta, "delta-7c.json")
     port = load(frame.OUT / "water" / "port.json")
     marinas = load(frame.OUT / "water" / "marinas.json")
     beach = load(frame.OUT / "water" / "beach.json")
@@ -424,6 +463,9 @@ def build() -> dict:
     audit = sea_doc["crestAudit"]
     nonwall = set(audit["reclassifiedNonWall"])
     untrusted = set(audit["untrustedLowCrestEdges"])
+    low = {r["edge"]: r for r in delta["lowReaches"]}
+    if set(low) != untrusted or len(low) != len(delta["lowReaches"]):
+        raise SystemExit("7c low reach review disagrees with the 6c crest audit")
     segs = sea_doc["segments"]
     for s in segs:
         if s["ref"] in nonwall or s["id"] in nonwall:
@@ -712,6 +754,10 @@ def build() -> dict:
                 notes.append("Wall cap inboard of a charted riprap toe (the toe is its own edge on the shore).")
             if seg.get("scope") == "replacesParent":
                 notes.append("Reclassified non-wall (crestAudit 2026-12-11): no wall here.")
+            if ref in low and low[ref]["status"] == "non_wall":
+                typ = "natural"
+                face = cap = railing = None
+                notes.append("Reclassified non-wall (delta-7c). " + low[ref]["reason"])
             if ri is None and seg.get("scope") != "inboard":
                 notes.append("Codex reach off the CUSP shoreline (inner canal or charted line).")
         elif src == "port":
@@ -850,6 +896,13 @@ def build() -> dict:
             "confidence": e["conf"],
             "notes": " ".join(e["notes"]) or None,
         })
+        if e["key"][0] == "sw":
+            seg = seg_by_id[e["key"][1]]
+            if seg.get("untrustedCrest") or seg["ref"] in untrusted:
+                edges_out[-1]["untrustedCrest"] = True
+            if seg.get("scope") == "replacesParent" or low.get(seg["id"], {}).get("status") == "non_wall":
+                edges_out[-1]["reclassifiedNonWall"] = True
+    add_crest_steps(edges_out, delta["crestSteps"]["measured"])
     ids = [e["id"] for e in edges_out]
     if len(set(ids)) != len(ids):
         raise SystemExit("duplicate edge ids")
@@ -870,7 +923,12 @@ def build() -> dict:
         by_basis[e["typeBasis"]] += e["lengthM"]
         by_type[e["type"]] += e["lengthM"]
         if e["type"] in HARD:
-            crest_by[e["crestBasis"] + ("" if e["crestBasis"] != "estimated" else ":" + (e["crestSource"] or "").split(":")[0])] += e["lengthM"]
+            remaining = e["lengthM"]
+            if step := e.get("crestStep"):
+                measured = remaining * (step["toT"] - step["fromT"])
+                crest_by["measured"] += measured
+                remaining -= measured
+            crest_by[e["crestBasis"] + ("" if e["crestBasis"] != "estimated" else ":" + (e["crestSource"] or "").split(":")[0])] += remaining
     r1 = lambda c: {k: round(v, 1) for k, v in sorted(c.items())}
     coverage = {
         "cuspRingLengthM": round(total, 1),
@@ -912,7 +970,8 @@ def build() -> dict:
                        "edgesByType": dict(sorted(Counter(e["type"] for e in edges_out).items())),
                        "structuresByKind": dict(sorted(Counter(s["kind"] for s in structures).items()))},
             "note": "Typed edges for every metre of CUSP shoreline in the Miami sea, plus the Codex reaches off it. Estimated crests "
-                    "and types are listed in docs/miami/approximations.md (Waterfront edges); #1343 replaces crestNavd88 in place.",
+                    "and types are listed in docs/miami/approximations.md (Waterfront edges). A measured crestStep overrides "
+                    "the edge estimate over [fromT, toT], in fractions of CUSP edge length.",
         },
         "edges": edges_out,
         "structures": structures,
