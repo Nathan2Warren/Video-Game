@@ -7,6 +7,7 @@ import { FixedLoop, systemClock, type Clock } from './loop';
 import { seededDecks, seededRandom } from './casino';
 import { primePhysicsStep, warmUp } from './warmup';
 import { Room } from './room';
+import { Roster } from './roster';
 import { MiamiTables, miamiTablesDir } from './miami-tables';
 import { BeachClub } from './beach-club';
 import { LuceroCrowd } from './club-lucero';
@@ -150,6 +151,7 @@ const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
 const guestName = (): string => `Guest${1000 + randomInt(9000)}`;
 const LEAVE_CODES = new Set([1000, 1001, 1005, CloseCode.Leave]);
 const HOUSEKEEPING_MS = 1000;
+const PING_MS = 4000;
 
 /** The sockets and send cadence of one room. */
 interface RoomNet {
@@ -159,6 +161,7 @@ interface RoomNet {
   tokens: Map<number, string>;
   /** Each player's name (username, or a guest name). */
   names: Map<number, string>;
+  roster: Roster;
   /** The account behind each signed-in player. */
   accounts: Map<number, string>;
   ticksSinceSnapshot: number;
@@ -217,7 +220,7 @@ export async function startGameServer(options: GameServerOptions): Promise<GameS
     let net = nets.get(slot.id);
     if (!net) {
       // Rooms send snapshots on different ticks, so two rooms' sends don't land together.
-      net = { sockets: new Map(), away: new Map(), tokens: new Map(), names: new Map(), accounts: new Map(), ticksSinceSnapshot: slot.index % SNAPSHOT_EVERY_TICKS, meanTickMs: 0 };
+      net = { sockets: new Map(), away: new Map(), tokens: new Map(), names: new Map(), roster: new Roster(), accounts: new Map(), ticksSinceSnapshot: slot.index % SNAPSHOT_EVERY_TICKS, meanTickMs: 0 };
       nets.set(slot.id, net);
     }
     return net;
@@ -369,6 +372,15 @@ export async function startGameServer(options: GameServerOptions): Promise<GameS
       room.buildingFire.flush(room.players.keys(), sendEvent);
       room.bounties.flush(room.players.keys(), sendEvent, room.tick, (id) => net.names.get(id) ?? '');
       room.smuggling.flush(room.players.keys(), sendEvent);
+      const roster = net.roster.update(room, net.sockets, net.names);
+      if (roster) {
+        const data = encode(roster);
+        for (const ws of net.sockets.values()) {
+          if (ws.readyState !== WebSocket.OPEN) continue;
+          if (ws.bufferedAmount > MAX_BUFFERED_BYTES) ws.terminate();
+          else ws.send(data);
+        }
+      }
       net.ticksSinceSnapshot += ran;
       if (net.ticksSinceSnapshot >= SNAPSHOT_EVERY_TICKS) {
         net.ticksSinceSnapshot -= SNAPSHOT_EVERY_TICKS * Math.floor(net.ticksSinceSnapshot / SNAPSHOT_EVERY_TICKS);
@@ -421,6 +433,7 @@ export async function startGameServer(options: GameServerOptions): Promise<GameS
     const previous = net.sockets.get(id);
     if (previous && previous !== ws) previous.close(CloseCode.Replaced, 'resumed elsewhere');
     net.sockets.set(id, ws);
+    net.roster.changed();
     net.away.delete(id);
     let token = net.tokens.get(id);
     if (!token) {
@@ -435,13 +448,37 @@ export async function startGameServer(options: GameServerOptions): Promise<GameS
     if (rides) ws.send(encode({ type: MessageType.Rides, rides }));
     // Send a baseline at once so the joiner doesn't wait for the next snapshot.
     ws.send(encode({ type: MessageType.Snapshot, tick: room.tick, ack: room.players.get(id)?.ack ?? 0, players: room.snapshotPlayers(), vehicles: room.snapshotVehicles(), chunks: room.takeChunks(id), shots: [], blasts: [], peds: room.snapshotPeds(), drops: room.dropsFor(id), pickups: room.pickups.list(), marine: room.snapshotMarine(id), helis: room.helis.snapshot(), treasures: room.treasuresFor(id), bridges: room.sim.bridgeStates, glass: room.takeGlass(id), rockets: room.combat.rocketList(), flares: room.combat.flareList(), burning: room.combat.burningList(), flaming: room.combat.flamingList(room.tick), threats: room.combat.threatList(room.tick), smoke: room.combat.smokeList(), charges: room.combat.charges.snapshot(), thrown: room.combat.throwables.thrownList(), fires: room.combat.throwables.fireList(), winding: room.combat.windingList(), dogs: room.dogs.snapshot(), drones: room.combat.drones.snapshot(), mags: room.magsFor(id) }));
+    // The browser echoes a control ping without game traffic. Only trust the server's clock and the current token.
+    let pending: Buffer | undefined;
+    let sentAt = 0;
     let alive = true;
-    ws.on('pong', () => { alive = true; });
+    let elapsed = 0;
+    const probe = (): void => {
+      pending = randomBytes(4);
+      sentAt = clock.now();
+      ws.ping(pending);
+    };
+    ws.on('pong', (data) => {
+      if (!pending?.equals(data)) return;
+      pending = undefined;
+      alive = true;
+      const ms = clock.now() - sentAt;
+      if (ms < PING_MS) net.roster.pingMs.set(ws, Math.max(1, Math.round(ms)));
+      else net.roster.pingMs.delete(ws);
+    });
+    probe();
     const ping = setInterval(() => {
-      if (!alive) return ws.terminate();
-      alive = false;
-      ws.ping();
-    }, 20_000).unref();
+      if (ws.readyState !== WebSocket.OPEN) return;
+      // Preserve the 20 s heartbeat window, even though we now sample more often.
+      elapsed += PING_MS;
+      if (elapsed >= 20_000) {
+        if (!alive) return ws.terminate();
+        alive = false;
+        elapsed = 0;
+      }
+      if (pending) net.roster.pingMs.delete(ws);
+      probe();
+    }, PING_MS).unref();
 
     ws.on('message', (data: RawData, isBinary: boolean) => {
       if (!isBinary) return ws.close(1003, 'binary only');
@@ -472,6 +509,7 @@ export async function startGameServer(options: GameServerOptions): Promise<GameS
       // Replaced by a resume on another socket: the player carries on there.
       if (net.sockets.get(id) !== ws || !rooms.slots.has(slot.id)) return;
       net.sockets.delete(id);
+      net.roster.changed();
       if (LEAVE_CODES.has(code) || draining || graceMs <= 0) removePlayer(slot, id);
       // Dropped (a phone that lost signal, Safari backgrounding the tab): the character waits for its client.
       else net.away.set(id, clock.now() + graceMs);

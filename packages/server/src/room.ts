@@ -1050,6 +1050,7 @@ export class Room {
     this.smuggling.join(id);
     this.looks.resend(id);
     this.bounties.join(id);
+    this.zombies.join(id);
   }
 
   /** Frees the room's physics world. The room is unusable afterwards; the room manager drops it. */

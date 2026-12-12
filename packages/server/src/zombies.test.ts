@@ -137,6 +137,26 @@ describe('Zombie Survival in a Room', () => {
     expect(room.zombies.isPlaying(other.id)).toBe(true);
   });
 
+  it('resends the current wave on reconnect without waiting for a score change', () => {
+    const { room, player, run } = setup();
+    room.addPlayer();
+    run(ZOMBIE_COUNTDOWN_TICKS + 2);
+    const sent: number[] = [];
+    const flush = () => room.zombies.flush(room.players.keys(), (id, m) => {
+      expect(m.wave).toBe(1);
+      sent.push(id);
+    });
+    flush();
+    sent.length = 0;
+    flush();
+    expect(sent).toEqual([]);
+    room.resetConnection(player.id);
+    flush();
+    flush();
+    expect(sent).toEqual([player.id]);
+    room.dispose();
+  });
+
   it('tells a newcomer the state once, and everyone when it changes; rooms are separate', () => {
     const { room, player, run } = setup();
     const other = new Room(CITY, { peds: 0 });

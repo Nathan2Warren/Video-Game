@@ -572,6 +572,10 @@ export class Zombies {
     return p;
   }
 
+  kills(id: number): number {
+    return this.purses.get(id)?.kills ?? 0;
+  }
+
   /** A player's points this game (0 when they have none). */
   points(id: number): number {
     return this.purses.get(id)?.points ?? 0;

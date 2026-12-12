@@ -8,6 +8,7 @@ export * from './prediction';
 export * from './net/codec';
 export * from './net/mag-codec';
 export * from './net/bounty-codec';
+export * from './net/roster-codec';
 export * from './bounty';
 export * from './look';
 export * from './physics';

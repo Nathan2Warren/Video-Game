@@ -43,6 +43,7 @@ export const CONTROL_GROUPS: readonly ControlGroup[] = [
       row(['KeyZ'], null, 'Go prone'),
       row(['KeyE'], ['ENTER'], 'Use: get in a vehicle, open doors, buy, sit, talk'),
       row(['KeyM'], null, 'Open the full map'),
+      row(['F2'], null, 'Room standings and ping (hold or open from settings)'),
       row(['KeyP'], null, 'Police on / off for you (also in the menu)'),
       row(['KeyN'], null, 'Mute the sound'),
       row(['KeyO'], null, 'Radio on / off'),
