@@ -171,6 +171,8 @@ import { ZombieUi } from './zombie-ui';
 import { heldInput, InfectedView } from './infected-signals';
 import { RaceUi } from './race-ui';
 import { RacesView } from './races-view';
+import { SupplyCases } from './supply-cases';
+import { ALL_SUPPLIES } from '@game/shared';
 import { ZombieShopView } from './zombie-shop-view';
 import { BarricadeView } from './barricade-view';
 import { BankUi } from './bank-ui';
@@ -1500,6 +1502,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   pickupsView.onSplash = (x, z) => fx.waterImpact(x, z, 3, 4);
   const zombieShop = new ZombieShopView(weapons, (w) => lateGuns.get(w)?.());
   world.scene.add(zombieShop.group);
+  let supplyCases: SupplyCases | undefined;
   const barricades = new BarricadeView();
   world.scene.add(barricades.group);
   // Treasure on the East Quay reef.
@@ -3512,7 +3515,12 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       }
       zombieShop.show(zombieRoom);
       barricades.update([]);
-      if (!zombieRoom) zombieUi.update(null);
+      if (!zombieRoom) {
+        zombieUi.update(null);
+        supplyCases?.dispose();
+        supplyCases = undefined;
+        mapUi.setSupplies(ALL_SUPPLIES);
+      }
       squadUi.update(null);
       // ?military starts a fresh character at the base: look the way it faces, across the motor pool to the helipads.
       if (join.mode === 'military' && !hello.resumed) input.yaw = BASE_SPAWN.yaw;
@@ -3928,6 +3936,13 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       if (zombieRoom) {
         standings.survival(state);
         zombieUi.update(state);
+        if (!supplyCases) {
+          supplyCases = new SupplyCases();
+          world.scene.add(supplyCases.group);
+        }
+        const mask = state.joined && state.phase !== 'over' && state.phase !== 'idle' ? state.squad.searched : ALL_SUPPLIES;
+        supplyCases.setMask(mask);
+        mapUi.setSupplies(mask);
         voice.team(state.joined);
         squadUi.update(state);
       }
@@ -7690,7 +7705,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       estateUi.frame(playerId, predictor.state.x, predictor.state.z, !car, predictor.state.y);
       skydiveView.frame(predictor.state.x, predictor.state.y, predictor.state.z);
       skydiveUi.frame(estimatedTick);
-      zombieUi.frame(estimatedTick);
+      zombieUi.frame(estimatedTick, predictor.state.x, predictor.state.z, input.yaw);
       if (zombieRoom) squadUi.repairTarget = facingBarricade(barricades.panels, predictor.state, input.yaw);
       raceUi.frame(estimatedTick);
       zombieUi.shopFrame(predictor.state.x, predictor.state.z, !car && !predictor.state.down, selfSnap?.owned ?? 0, selfSnap?.weapon ?? 0);
@@ -7874,6 +7889,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     dogView.dispose();
     pickupsView.dispose();
     zombieShop.dispose();
+    supplyCases?.dispose();
     barricades.dispose();
     ragdolls.dispose();
     weapons.dispose();

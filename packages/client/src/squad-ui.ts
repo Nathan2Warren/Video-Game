@@ -1,4 +1,4 @@
-import { BARRICADE_COST, BARRICADE_HP, REPAIR_COST, type Barricade, SUPPLIES, supplyOffer, ZOMBIE_NOTICES, type SquadOrder, type ZombieStateMessage } from '@game/shared';
+import { SUPPLY_BOOST, SUPPLY_HEAL, SUPPLY_SCRAP, SUPPLY_SITES, supplyBonus, BARRICADE_COST, BARRICADE_HP, REPAIR_COST, type Barricade, SUPPLIES, supplyOffer, ZOMBIE_NOTICES, type SquadOrder, type ZombieStateMessage } from '@game/shared';
 
 const STYLE = `
 .sq-bar{display:flex;justify-content:center;gap:5px;margin-top:5px}
@@ -44,6 +44,7 @@ export class SquadUi {
   private readonly panel = element('dialog', document.body);
   private readonly amount: HTMLElement;
   private readonly feedback: HTMLElement;
+  private readonly progress: HTMLElement;
   private readonly rows: { button: HTMLButtonElement; rank: HTMLElement }[] = [];
   private state: ZombieStateMessage | null = null;
   private readonly buildButton: HTMLButtonElement;
@@ -81,6 +82,11 @@ export class SquadUi {
     const close = element('button', header, '×');
     close.setAttribute('aria-label', 'Close squad shop');
     close.onclick = () => this.close();
+    const caseRow = element('div', this.panel);
+    caseRow.className = 'sq-row';
+    const info = element('div', caseRow);
+    this.progress = element('b', info);
+    element('small', info, `Walk up to cases inside marked shops. Each gives the squad ${SUPPLY_SCRAP} scrap and up to ${SUPPLY_HEAL} HP or a spare magazine. Each new building adds ${SUPPLY_BOOST}% shot damage against infected. Clear all ${SUPPLY_SITES.length} to restock next wave.`);
     for (const item of SUPPLIES) {
       const row = element('div', this.panel);
       row.className = 'sq-row';
@@ -175,6 +181,8 @@ export class SquadUi {
   private refresh(): void {
     const s = this.state;
     if (!s) return;
+    const count = SUPPLY_SITES.filter((_, i) => s.squad.searched & (1 << i)).length;
+    this.progress.textContent = `Supply run · ${count}/${SUPPLY_SITES.length} · +${supplyBonus(s.squad)}% shot damage`;
     this.amount.textContent = `${s.scrap.toLocaleString('en-US')} shared scrap · Wave ${s.wave}`;
     SUPPLIES.forEach((item, i) => {
       const { button, rank } = this.rows[i]!;

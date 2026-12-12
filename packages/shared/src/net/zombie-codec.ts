@@ -1,6 +1,7 @@
 import { ZOMBIE_BOARD_SIZE, ZOMBIE_PHASES, type ZombiePhase, type ZombieResult } from '../zombies/rules';
 import { ZOMBIE_NOTICES, ZOMBIE_SHOP } from '../zombies/shop';
 import { SUPPLIES, type SquadStatus, type Supply } from '../zombies/supplies';
+import { ALL_SUPPLIES } from '../zombies/supply-sites';
 import { WEAPONS } from '../combat';
 
 /** Wire bodies for Zombie Survival. codec.ts owns the header and dispatches here. */
@@ -51,8 +52,9 @@ export interface ZombieStateMessage {
   noticeSeq: number;
 }
 
-// Three two-bit ranks and two flags fit in one byte.
-const SQUAD_BYTES = 4 + 4 + 1 + 4;
+// Three two-bit ranks and two flags. One more byte carries the six sites and the permanent upgrade flag.
+const SQUAD_BYTES = 4 + 4 + 1 + 4 + 1;
+const FULL_POWER = 128;
 const BODY_BYTES = 1 + 1 + 1 + 4 + 2 + 1 + 4 + SQUAD_BYTES + 1;
 const ENTRY_BYTES = 1 + 2 + 1;
 /** points, myKills, armor, roll weapon, roll at, notice, noticeSeq, reserve count. */
@@ -93,6 +95,7 @@ export function writeZombie(m: ZombieStateMessage | ZombieActionMessage, view: D
   view.setUint32(o, s.purchases); o += 4;
   view.setUint8(o++, s.guard | (s.recovery << 2) | (s.salvage << 4) | (s.injured ? 64 : 0) | (s.shelterUsed ? 128 : 0));
   view.setUint32(o, s.shelterUntil); o += 4;
+  view.setUint8(o++, s.searched | (s.fullPower ? FULL_POWER : 0));
   const board = m.board.slice(0, ZOMBIE_BOARD_SIZE);
   view.setUint8(o++, board.length);
   for (const e of board) {
@@ -150,7 +153,11 @@ export function readZombie(view: DataView, start: number, need: (bytes: number) 
   const purchases = view.getUint32(o); o += 4;
   const bits = view.getUint8(o++);
   const shelterUntil = view.getUint32(o); o += 4;
-  const squad = { runId, purchases, guard: bits & 3, recovery: (bits >> 2) & 3, salvage: (bits >> 4) & 3,
+  const sites = view.getUint8(o++);
+  const searched = sites & ALL_SUPPLIES;
+  const fullPower = !!(sites & FULL_POWER);
+  if ((sites & ~(ALL_SUPPLIES | FULL_POWER)) || (searched === ALL_SUPPLIES && !fullPower)) throw new ZombieCodecError('bad supply progress');
+  const squad = { runId, purchases, searched, fullPower, guard: bits & 3, recovery: (bits >> 2) & 3, salvage: (bits >> 4) & 3,
     injured: !!(bits & 64), shelterUsed: !!(bits & 128), shelterUntil };
   const count = view.getUint8(o++);
   if (count > ZOMBIE_BOARD_SIZE) throw new ZombieCodecError('bad zombie board');

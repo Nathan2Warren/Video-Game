@@ -1,8 +1,10 @@
-import { REGEN_DELAY_TICKS, SUPPLIES, supplyOffer, TICK_HZ, ZombieNotice, type SquadStatus, type Supply } from '@game/shared';
+import { ALL_SUPPLIES, SUPPLY_SCRAP, SUPPLY_SITES, supplyAt, supplyBonus, REGEN_DELAY_TICKS, SUPPLIES, supplyOffer, TICK_HZ, ZombieNotice, type SquadStatus, type Supply } from '@game/shared';
 
 /** One run, one balance. Individual points, equipment and account cash never enter the fund. */
 export class SquadFund {
   scrap = 0;
+  private searched = 0;
+  private fullPower = false;
   private flawless = true;
   private runId = 0;
   purchases = 0;
@@ -14,10 +16,32 @@ export class SquadFund {
 
   start(): void {
     this.scrap = 120;
+    this.searched = 0;
+    this.fullPower = false;
     this.runId++;
     this.purchases = this.guard = this.recovery = this.salvage = this.shelterUntil = 0;
     this.shelterWave = -1;
     this.flawless = true;
+  }
+
+  /** Claim before granting anything, so two players on the same case share a single payout. */
+  search(x: number, z: number): 'aid' | 'ammo' | null {
+    if (this.searched === ALL_SUPPLIES) return null;
+    const index = supplyAt(x, z, this.searched);
+    if (index < 0) return null;
+    this.searched |= 1 << index;
+    if (this.searched === ALL_SUPPLIES) this.fullPower = true;
+    this.scrap += SUPPLY_SCRAP;
+    return SUPPLY_SITES[index]!.kind;
+  }
+
+  /** Finish a circuit before any building can pay again. Unfinished circuits carry across waves. */
+  restock(): void {
+    if (this.searched === ALL_SUPPLIES) this.searched = 0;
+  }
+
+  get shotBonus(): number {
+    return supplyBonus({ searched: this.searched, fullPower: this.fullPower });
   }
 
   defeat(bonus = 0): void {
@@ -25,7 +49,7 @@ export class SquadFund {
   }
 
   status(wave: number, injured: boolean): SquadStatus {
-    return { runId: this.runId, purchases: this.purchases, guard: this.guard, recovery: this.recovery,
+    return { runId: this.runId, purchases: this.purchases, searched: this.searched, fullPower: this.fullPower, guard: this.guard, recovery: this.recovery,
       salvage: this.salvage, shelterUntil: this.shelterUntil, shelterUsed: this.shelterWave === wave, injured };
   }
 

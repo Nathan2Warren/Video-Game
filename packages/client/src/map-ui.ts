@@ -1,4 +1,4 @@
-import { CHANNEL, MIAMI_RANGE, MIAMI_RANGE_SLACK, POCKET_ZONE, landBounds, mapPois, miamiCoastReady, miamiDistance, mapRoadGraph, routeTo, type BlockLayout, type MapPoi, type MiamiBlockout, type Route } from '@game/shared';
+import { ALL_SUPPLIES, SUPPLY_SITES, CHANNEL, MIAMI_RANGE, MIAMI_RANGE_SLACK, POCKET_ZONE, landBounds, mapPois, miamiCoastReady, miamiDistance, mapRoadGraph, routeTo, type BlockLayout, type MapPoi, type MiamiBlockout, type Route } from '@game/shared';
 import type { MiamiCrossing } from '@game/shared/miami-crossings-code';
 import { bakeMap, bakeMiami, disposeBake, drawMiamiBlockout, drawMiamiCrossings, MAP_COLOURS, miamiMapLands, type BakedMap } from './map-bake';
 import { clampToRim, fitView, formatDistance, hitPoi, minimapPoint, minimapShown, minimapRadius, poiStyle, screenToWorld, worldToScreen, zoomAt, type MapView } from './map-math';
@@ -49,13 +49,15 @@ export interface TruckMarker {
  * run's drop zone (a pulsing circle, `r` metres across), its plane, and its buyer.
  */
 export interface LiveMarker {
-  kind: 'zone' | 'plane' | 'buyer';
+  kind: 'zone' | 'plane' | 'buyer' | 'aid' | 'ammo';
   x: number;
   z: number;
   r?: number;
 }
 
 const LIVE_STYLE = {
+  aid: { colour: '#008e82', glyph: '✚' },
+  ammo: { colour: '#c56a11', glyph: 'Ⅲ' },
   zone: { colour: '#ff7a1a', glyph: '📦' },
   plane: { colour: '#5a6470', glyph: '✈' },
   buyer: { colour: '#1f9d55', glyph: '💰' },
@@ -155,6 +157,21 @@ export class MapUi {
   route: Route | null = null;
   /** The live markers drawn over the places (setLive). */
   live: readonly LiveMarker[] = [];
+  private searched = ALL_SUPPLIES;
+  private supplies: readonly (typeof SUPPLY_SITES)[number][] = [];
+  private supplyPin: Waypoint | null = null;
+
+  /** Keep the player's own pin if a teammate takes a case. Only retire a route set by tapping that case. */
+  setSupplies(searched: number): void {
+    if (this.searched === searched) return;
+    this.searched = searched;
+    this.supplies = SUPPLY_SITES.filter((_, i) => !(searched & (1 << i)));
+    const pin = this.supplyPin;
+    if (pin && !this.supplies.some((s) => s.x === pin.x && s.z === pin.z)) {
+      if (this.waypoint === pin) this.setWaypoint(null);
+      this.supplyPin = null;
+    }
+  }
 
   constructor(private readonly layout: BlockLayout) {
     this.style.textContent = CSS;
@@ -437,6 +454,13 @@ export class MapUi {
   private tap(sx: number, sy: number): void {
     const w = this.canvas.clientWidth;
     const h = this.canvas.clientHeight;
+    const site = hitPoi(this.supplies, this.view, w, h, sx, sy, 16);
+    if (site) {
+      const selected = this.waypoint === this.supplyPin && this.supplyPin?.x === site.x && this.supplyPin.z === site.z;
+      this.supplyPin = selected ? null : { x: site.x, z: site.z, name: site.name + (site.kind === 'aid' ? ' · Health' : ' · Ammo') };
+      this.setWaypoint(this.supplyPin);
+      return;
+    }
     const poi = hitPoi(this.pois, this.view, w, h, sx, sy, 24);
     if (poi) {
       if (this.waypoint?.poi === poi.id) this.setWaypoint(null);
@@ -603,6 +627,11 @@ export class MapUi {
       }
       if (m.kind === 'plane' && clamped) continue;
       this.liveIcon(c, m, pt.x, pt.z, (clamped ? 6 : 7) * this.dpr);
+    }
+    // Distant shops would all crowd the same point on the rim. The HUD indicates the closest.
+    for (const site of this.supplies) {
+      const s = project(site.x, site.z);
+      if (s.x * s.x + s.z * s.z < rim * rim) this.liveIcon(c, site, s.x, s.z, 7 * this.dpr);
     }
     // The waypoint, pinned to the rim when it is out of sight.
     if (this.waypoint) {
@@ -824,6 +853,10 @@ export class MapUi {
       c.strokeText(m.name, s.x, s.z + r + 14);
       c.fillStyle = '#ffd27a';
       c.fillText(m.name, s.x, s.z + r + 14);
+    }
+    for (const site of this.supplies) {
+      const s = worldToScreen(v, w, h, site.x, site.z);
+      this.liveIcon(c, site, s.x, s.z, Math.min(12, Math.max(5, v.scale * 4)));
     }
     for (const m of this.live) {
       const s = worldToScreen(v, w, h, m.x, m.z);

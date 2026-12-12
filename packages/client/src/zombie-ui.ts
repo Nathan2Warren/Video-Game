@@ -1,4 +1,4 @@
-import { bruteWave, shopAt, shopOffer, TICK_HZ, WEAPONS, ZOMBIE_NOTICES, ZOMBIE_SHOP, type ZombieStateMessage } from '@game/shared';
+import { ALL_SUPPLIES, SUPPLY_BOOST, SUPPLY_HEAL, SUPPLY_SCRAP, SUPPLY_SITES, supplyBonus, bruteWave, shopAt, shopOffer, TICK_HZ, WEAPONS, ZOMBIE_NOTICES, ZOMBIE_SHOP, type ZombieStateMessage } from '@game/shared';
 import { keyTag } from './input-hints';
 
 export interface ZombieHud {
@@ -76,15 +76,54 @@ export function zombieHud(state: ZombieStateMessage | null, tick: number): Zombi
   }
 }
 
+const arrows = ['↑', '↗', '→', '↘', '↓', '↙', '←', '↖'];
+
+/** Camera-relative like the minimap. The nearest open building is a suggestion, never a forced waypoint. */
+export function supplyGuide(searched: number, x: number, z: number, yaw: number) {
+  let best = Infinity;
+  let next: typeof SUPPLY_SITES[number] | undefined;
+  for (let i = 0; i < SUPPLY_SITES.length; i++) {
+    if (searched & (1 << i)) continue;
+    const site = SUPPLY_SITES[i]!;
+    const dx = site.x - x;
+    const dz = site.z - z;
+    const d = dx * dx + dz * dz;
+    if (d < best) { best = d; next = site; }
+  }
+  if (!next) return null;
+  const bearing = Math.atan2(next.x - x, z - next.z) + yaw;
+  const arrow = arrows[Math.round(bearing * 4 / Math.PI) & 7];
+  return { site: next, text: `${arrow} ${next.name} · ${Math.round(Math.sqrt(best))} m` };
+}
+
+export function supplyNews(before: ZombieStateMessage | null, after: ZombieStateMessage): string {
+  if (!before?.joined || !after.joined || before.squad.runId !== after.squad.runId) return '';
+  const restocked = before.squad.searched === ALL_SUPPLIES && after.squad.searched !== ALL_SUPPLIES;
+  const found = after.squad.searched & (restocked ? ALL_SUPPLIES : ~before.squad.searched);
+  if (!found) return restocked ? 'Buildings restocked' : '';
+  const sites = SUPPLY_SITES.filter((_, i) => found & (1 << i));
+  const aid = sites.filter((s) => s.kind === 'aid').length;
+  const ammo = sites.length - aid;
+  const items = [aid && `Heal up to ${SUPPLY_HEAL * aid} HP`, ammo && `Up to ${ammo} spare mag${ammo === 1 ? '' : 's'}`, `+${SUPPLY_SCRAP * sites.length} scrap`];
+  if (!before.squad.fullPower) items.push(`+${SUPPLY_BOOST * sites.length}% shot damage`);
+  return items.filter(Boolean).join(' · ');
+}
+
 const CSS = `
 .zb{position:fixed;top:calc(env(safe-area-inset-top) + 56px);left:50%;transform:translateX(-50%);z-index:20;pointer-events:none;text-align:center;font:600 13px system-ui,sans-serif;color:#f4efe2;text-shadow:0 1px 2px rgba(0,0,0,.7);background:rgba(20,28,16,.65);border:1px solid rgba(140,200,90,.55);border-radius:10px;padding:6px 12px;display:none;max-width:calc(100vw - 24px)}
 @media (max-height:360px){.zb{top:calc(env(safe-area-inset-top) + 50px);display:flex;max-width:90vw;padding:4px 8px}.zb:has(.sq-bar:not([hidden])){display:flex!important;align-items:center;gap:7px}.zb:has(.sq-bar:not([hidden])) b{font-size:13px}.zb:has(.sq-bar:not([hidden])) span{font-size:10px}.zb:has(.sq-bar:not([hidden])) .sq-bar{margin:0}.zb:has(.sq-bar:not([hidden])) button{padding-inline:6px}}
 .zb b{display:block;font-size:17px;color:#b8e986}
 .zb span{display:block;opacity:.9;font-size:12px}
+.zb .zb-guide{display:flex;align-items:center;justify-content:center;gap:6px;background:#0d1818c9;border-radius:6px;margin:5px 0 0;padding:4px 7px;white-space:nowrap;font-size:12px;color:#ffcb78;font-variant-numeric:tabular-nums}
+.zb .zb-guide[data-kind=aid]{color:#71f5d8}
+.zb .zb-guide[hidden]{display:none}
+.zb .zb-guide strong{border-left:1px solid #ffffff45;padding-left:6px;color:#f7f7e9;font-size:11px}
+.zb .zb-guide span{font-size:inherit}
+@media(max-height:480px),(max-width:540px){.zb .zb-guide{font-size:10px;padding:2px 4px;gap:4px;margin-top:2px}.zb .zb-guide strong{font-size:10px}}
 .zs{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 84px);transform:translateX(-50%);z-index:28;display:none;flex-direction:column;align-items:center;gap:6px;max-width:calc(100vw - 24px);pointer-events:none;font:600 13px system-ui,sans-serif;color:#f4efe2;text-shadow:0 1px 2px rgba(0,0,0,.6)}
 .zs div{background:rgba(20,28,16,.74);border:1px solid rgba(140,200,90,.6);border-radius:999px;padding:8px 16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 .zs button{pointer-events:auto;font:inherit;color:#122008;background:#b8e986;border:0;border-radius:8px;padding:8px 14px;min-height:44px;touch-action:manipulation;cursor:pointer;text-shadow:none}
-.zt{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 191px);transform:translateX(-50%);z-index:20;pointer-events:none;background:rgba(20,28,16,.78);border-radius:10px;padding:6px 12px;font:600 13px system-ui,sans-serif;color:#f4efe2;display:none}
+.zt{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 226px);transform:translateX(-50%);z-index:20;pointer-events:none;background:rgba(20,28,16,.78);border-radius:10px;padding:6px 12px;font:600 13px system-ui,sans-serif;color:#f4efe2;display:none}
 `;
 
 /** The Zombie Survival overlay: wave, zombies left and kills, and the best games between games. Plain DOM, no taps. */
@@ -93,6 +132,9 @@ export class ZombieUi {
   private readonly root = document.createElement('div');
   private readonly summary = document.createElement('div');
   private readonly shop = document.createElement('div');
+  private readonly guide = document.createElement('div');
+  private readonly direction = document.createElement('span');
+  private readonly bonus = document.createElement('strong');
   private readonly toast = document.createElement('div');
   private state: ZombieStateMessage | null = null;
   private shown = '';
@@ -109,7 +151,10 @@ export class ZombieUi {
     this.style.textContent = CSS;
     document.head.appendChild(this.style);
     this.root.className = 'zb';
-    this.root.append(this.summary);
+    this.guide.className = 'zb-guide';
+    this.guide.hidden = true;
+    this.guide.append(this.direction, this.bonus);
+    this.root.append(this.summary, this.guide);
     if (this.actions) this.root.append(this.actions);
     this.shop.className = 'zs';
     this.toast.className = 'zt';
@@ -166,11 +211,24 @@ export class ZombieUi {
 
   update(state: ZombieStateMessage | null): void {
     const first = this.lastSeq < 0;
+    const news = state ? supplyNews(this.state, state) : '';
     this.state = state;
+    const active = state && state.joined && state.phase !== 'idle' && state.phase !== 'over';
+    this.guide.hidden = !active;
+    if (active) {
+      const power = supplyBonus(state.squad);
+      const text = power ? `+${power}% damage` : `+${SUPPLY_BOOST}% per case`;
+      if (this.bonus.textContent !== text) this.bonus.textContent = text;
+    }
+    if (news) this.announce(news);
     if (!state || state.noticeSeq === this.lastSeq) return;
     this.lastSeq = state.noticeSeq;
     const text = ZOMBIE_NOTICES[state.notice] ?? '';
     if (first || !text) return;
+    this.announce(text);
+  }
+
+  private announce(text: string): void {
     this.toast.textContent = text;
     this.toast.style.display = 'block';
     this.toastUntil = performance.now() + 2000;
@@ -182,7 +240,15 @@ export class ZombieUi {
   }
 
   /** Each frame. Rewrites the text only when it changes. */
-  frame(tick: number): void {
+  frame(tick: number, x: number, z: number, yaw: number): void {
+    if (this.state && !this.guide.hidden) {
+      const next = supplyGuide(this.state.squad.searched, x, z, yaw);
+      const text = next ? (next.site.kind === 'aid' ? '✚ Health ' : 'Ⅲ Ammo ') + next.text : 'All clear · Restock next wave';
+      if (this.direction.textContent !== text) {
+        this.guide.dataset.kind = next?.site.kind ?? '';
+        this.direction.textContent = text;
+      }
+    }
     const hud = zombieHud(this.state, tick);
     const text = hud ? `${hud.title}\n${hud.lines.join('\n')}` : '';
     if (text === this.shown) return;
