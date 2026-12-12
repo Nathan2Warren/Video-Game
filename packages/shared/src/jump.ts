@@ -1,6 +1,7 @@
 import { unset } from './shape';
 import type { InputCommand } from './input';
 import { Buttons, MoveMode, type PlayerState } from './movement';
+import { quantVel } from './net/codec';
 import type { PhysicsWorld } from './physics';
 import { STEP_DOWN } from './fall';
 import { grabInAir } from './ledge';
@@ -10,8 +11,8 @@ import type { Land } from './world/block';
 
 /**
  * Jumping on foot: Space, or the JUMP button on a phone. An edge event (Buttons.Jump) starts it; the
- * player keeps the speed they had and follows a fixed arc, so the client predicts it exactly from the
- * tick count, like the vault and the high-dive: MoveMode.Jump with the ticks in the air in `move`.
+ * player carries their speed into a fixed arc, with limited steering after take-off. The client predicts
+ * it from the velocity and tick count: MoveMode.Jump with the ticks in the air in `move`.
  *
  * Every waterfront has a seawall with a rail over it, so a jump can't clear one on its own. A jump at
  * the water (near the edge and heading for it), or one that carries the player into the wall, becomes
@@ -29,6 +30,10 @@ export const JUMP_SHORE_REACH = 1.6;
 const TOWARD_WATER = 0.5;
 /** A walker against the seawall's rail stands this far in from the land's edge (the capsule's radius, and a little). */
 const WALL_TOUCH = 0.45;
+/** New movement in the air is slower than walking. Neither sprint nor another jump raises this cap. */
+const AIR_SPEED = 1.4; // m/s
+const AIR_ACCEL = 4; // m/s²
+const AIR_BRAKE = 28; // m/s², enough to check a full sprint even from the apex
 
 export const isJumping = (p: Pick<PlayerState, 'mode'>): boolean => p.mode === MoveMode.Jump;
 
@@ -78,14 +83,39 @@ export function tryJump(p: PlayerState, input: InputCommand, lands: readonly Lan
   return true;
 }
 
+/** A tap brakes only the component opposing the stick. Hold to reverse, at the slower air acceleration. */
+function steer(p: PlayerState, input: InputCommand, dt: number): void {
+  const { dx, dz, amount } = stick(input);
+  if (!amount) return;
+  const along = p.vx * dx + p.vz * dz;
+  const target = AIR_SPEED * amount;
+  if (along >= target) return;
+  // When the brake reaches zero partway through a tick, only the remaining time accelerates.
+  const braking = along < 0 ? Math.min(dt, -along / (AIR_BRAKE * amount)) : 0;
+  const add = Math.min(target - along, amount * (AIR_BRAKE * braking + AIR_ACCEL * (dt - braking)));
+  // Turning redirects momentum without adding speed.
+  const limit = Math.max(Math.hypot(p.vx, p.vz), target);
+  const vx = p.vx + dx * add;
+  const vz = p.vz + dz * add;
+  const scale = Math.min(1, limit / Math.hypot(vx, vz));
+  p.vx = vx * scale;
+  p.vz = vz * scale;
+  // Round inward on the wire's cm/s grid if nearest rounding would let repeated turns build speed.
+  if (Math.hypot(quantVel(p.vx), quantVel(p.vz)) > limit * 100) {
+    p.vx = Math.trunc(p.vx * 100) / 100;
+    p.vz = Math.trunc(p.vz * 100) / 100;
+  }
+}
+
 /**
- * One tick in the air: the take-off speed carries on (sliding along walls), the height follows the arc
+ * One tick in the air: the steered velocity slides along walls, the height follows the arc
  * from wherever the player left the ground. Lands after JUMP_TICKS; meets a seawall heading for the
  * water and goes over it.
  */
-export function stepJump(pid: number, p: PlayerState, lands: readonly Land[], physics: PhysicsWorld, dt: number): void {
+export function stepJump(pid: number, p: PlayerState, input: InputCommand, lands: readonly Land[], physics: PhysicsWorld, dt: number): void {
   const before = p.move ?? 0;
   const tick = before + 1;
+  if (before > 0) steer(p, input, dt);
   // Where the ground was at take-off: the arc so far, taken back off the height now.
   const ground = p.y - jumpArc(before);
   const speed = Math.hypot(p.vx, p.vz);
