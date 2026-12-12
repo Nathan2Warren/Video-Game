@@ -2484,18 +2484,19 @@ export class Effects {
     const kick = Math.max(pace, load * load);
     if (kick < 0.1) return;
     const key = -3_000_000 - e.id;
-    let acc = (this.wet.get(key) ?? 0) + (4 + 22 * kick * kick) * this.detail * dt;
-    const n = Math.floor(acc);
-    acc -= n;
-    this.wet.set(key, acc);
+    // Carry the left / right / chaff cycle across frames per boat. At 60 fps most frames emit at most one puff.
+    const start = this.wet.get(key) ?? 0;
+    const end = start + (4 + 22 * kick * kick) * this.detail * dt;
+    this.wet.set(key, end % 3);
     const [fx, fz] = [-Math.sin(e.yaw), -Math.cos(e.yaw)];
     const [rx, rz] = [Math.cos(e.yaw), -Math.sin(e.yaw)];
-    for (let i = 0; i < n; i++) {
+    for (let i = Math.floor(start); i < Math.floor(end); i++) {
       const s = this.smoke.spawn();
       // Chine spray needs way on her; standing still, it's all the fan's chaff.
-      if (i % 3 !== 2 && pace >= 0.1) {
+      const phase = i % 3;
+      if (phase !== 2 && pace >= 0.1) {
         // Off a chine, from amidships aft: out to the side, up a little, left behind as she runs on.
-        const side = i % 2 ? 1 : -1;
+        const side = phase === 0 ? -1 : 1;
         const along = (this.r() - 0.6) * 3;
         const out = 1.5 + this.r() * 2.5 * pace;
         Object.assign(s, {
