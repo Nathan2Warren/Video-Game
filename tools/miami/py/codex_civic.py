@@ -73,30 +73,31 @@ BRAND = {"kaseya-center", "bayside-marketplace", "news-cafe"}
 TICKETS = [
     {"ticket": 1432, "title": "Convention Center", "landmarks": ["miami-beach-convention-center"], "status": "partial",
      "fields": ["facades", "footprints (uncut OSM outline, outside buildings.json: ships its own)", "finControls",
-                "canopyControls", "siteFeatures"],
-     "gaps": ["as-built fin schedule and east glass-to-tip depth unverified", "west canopy maximum extent open",
+                "canopyControls", "projectionControls (west lobby drawing maximum and one east entry cantilever)", "siteFeatures"],
+     "gaps": ["as-built fin schedule and ordinary east glass-to-tip depth unverified",
               "outline reaches north of the playable boundary: scope decision is the build ticket's",
               "no podium height (blank in the facade row)"]},
     {"ticket": 1433, "title": "New World Center and SoundScape", "landmarks": ["new-world-center", "soundscape-park"],
-     "status": "ready", "fields": ["facades", "footprints", "siteFeatures (projection wall, lawn)", "photos"],
+     "status": "ready", "fields": ["facades", "footprints", "siteFeatures (projection wall, lawn)", "floorIntervals", "photos"],
      "gaps": ["curtain-wall sill elevations and secondary grid", "no podium height"]},
     {"ticket": 1434, "title": "City Hall, Holocaust Memorial, Botanical Garden",
      "landmarks": ["miami-beach-city-hall", "old-city-hall", "holocaust-memorial", "miami-beach-botanical-garden"],
-     "status": "partial", "fields": ["facades", "footprints", "siteFeatures (hand, pool, colonnade, pond)", "photos"],
-     "gaps": ["City Hall has no open-licence ground photo (aerial crop only)", "memorial education center profile",
-              "colonnade endpoints and column spacing", "garden pond banks and depth"]},
+     "status": "partial", "fields": ["facades", "footprints", "siteFeatures (hand, pool, colonnade, pond)",
+              "siteControls (visible roof ends)", "photos (City Hall ground-level entrance panorama, 2015)"],
+     "gaps": ["memorial education center profile", "end-column positions and column spacing", "garden pond banks and depth"]},
     {"ticket": 1435, "title": "1111 Lincoln Road", "landmarks": ["1111-lincoln-road"], "status": "ready",
-     "fields": ["facades", "footprints (main garage plus the low auxiliary outer)", "deckElevations", "siteFeatures",
+     "fields": ["facades", "footprints (main garage plus the low auxiliary outer)", "deckElevations", "floorIntervals", "siteFeatures",
                 "photos"],
      "gaps": ["deck elevations are estimates (+-0.9 m)", "no daylight street-level photo set"]},
     {"ticket": 1244, "title": "Views Cafe (800 Ocean Drive)", "landmarks": ["news-cafe"], "status": "partial",
      "fields": ["landmark row", "facades", "footprints", "photos", "venueLayouts"],
-     "gaps": ["no current floor plan after the 2023 reopening (2008 plan only)", "no reusable night front photo",
+     "gaps": ["no current floor plan after the 2023 reopening (2008 plan only)", "only a historic night terrace reference from 2007",
               "upper-level and awning heights unsurveyed"]},
     {"ticket": 1273, "title": "Police HQ", "landmarks": ["miami-beach-police-hq"], "status": "partial",
-     "fields": ["facades", "footprints", "siteFeatures (hq-old-city-hall-gap)", "photos"],
+     "fields": ["facades", "footprints", "siteFeatures (hq-old-city-hall-gap)", "facadeRhythm (11th Street upper windows)",
+                "photos (2014 night entrance and 2015 near-perpendicular south side)"],
      "gaps": ["the 15.31 m gap to Old City Hall is kept as mapped (open paved approach in the 2023 ortho): the wall or "
-              "connector alignment is unverified", "no side or night photo"]},
+              "connector alignment is unverified", "current lighting and exact window spacing unverified"]},
     {"ticket": 1474, "title": "Kaseya Center arena and plaza", "landmarks": ["kaseya-center"], "status": "ready",
      "fields": ["facades", "footprints (bowl plus the three east wings)", "siteFeatures", "photos"],
      "gaps": ["stair risers, skylight diameters", "northeast wing program", "the 1929 Sears tower has no footprint: see "
@@ -104,26 +105,27 @@ TICKETS = [
     {"ticket": 1475, "title": "PAMM, Frost Science, Museum Park", "landmarks": ["perez-art-museum", "frost-science",
                                                                               "maurice-a-ferre-park"],
      "status": "partial", "fields": ["facades", "footprints (shared shell, parts, extra OSM roofs)", "siteFeatures "
-                                      "(hanging gardens, canopy, Gulf Stream cone)", "photos"],
-     "gaps": ["pavilion-to-part mapping open", "no night photos of the built museums", "individual hanger positions"]},
+                                      "(hanging gardens, canopy, Gulf Stream cone)", "siteControls (estimated tank and oculus centers)",
+                                      "photos (PAMM night stair is link-only due to foreground visitors)"],
+     "gaps": ["pavilion-to-part mapping open", "eligible people-free night views of both museums", "individual hanger positions"]},
     {"ticket": 1476, "title": "Bayside Marketplace and marina", "landmarks": ["bayside-marketplace"], "status": "ready",
      "fields": ["facades", "footprints (two halls, point pavilion, basin, pier)", "siteFeatures", "photos"],
      "gaps": ["the Hard Rock Cafe point closed 2026-08-19: successor and guitar sign unverified", "slip layout"]},
     {"ticket": 1477, "title": "Flagler Street core", "landmarks": ["olympia-theater", "alfred-i-dupont-building",
                                                                  "miami-dade-county-courthouse"],
      "status": "ready", "fields": ["facades", "footprints (Olympia office front plus auditorium)", "siteFeatures "
-                                    "(marquee, blade sign)", "heightNotes (courthouse crown)", "photos"],
-     "gaps": ["courthouse: LiDAR roof 89.45 m is a stepped-roof tread, the crown apex is 102.4 m: build the "
-              "pyramid between them", "no night photos"]},
+                                    "(marquee, blade sign)", "heightNotes (courthouse pyramid from 87.5 m parapet to 102.4 m cupola)",
+                                    "photos"],
+     "gaps": ["no night photos"]},
     {"ticket": 1478, "title": "Arsht Center", "landmarks": ["adrienne-arsht-center"], "status": "ready",
      "fields": ["facades", "footprints (two halls plus the high roof part)", "siteFeatures (bridge, Sears tower)",
                 "photos"],
-     "gaps": ["bridge clearance 6.1 +-0.6 m is estimated", "tower crown profile"]},
+     "gaps": ["bridge clearance 6.1 +-0.6 m is estimated", "tower crown profile", "occupied floor intervals"]},
     {"ticket": 1247, "title": "Mango's", "landmarks": ["mangos"], "status": "partial",
      "fields": ["facades", "footprints", "venueLayouts", "photos"],
      "gaps": ["no current licensed exterior photo", "dance-floor geometry estimated from the 2024 filing"]},
     {"ticket": 1250, "title": "Palace", "landmarks": ["palace"], "status": "partial",
-     "fields": ["facades", "footprints", "venueLayouts", "photos"],
+     "fields": ["facades (5.49 m street frontage)", "footprints (19.96 m combined roof)", "venueLayouts", "photos"],
      "gaps": ["no current ground-level photo of 1052 Ocean", "built canopy depth open"]},
     {"ticket": 1332, "title": "Landmark table", "landmarks": [], "status": "ready",
      "fields": ["landmarks (20 new rows with buildingId, measuredRoofM, features, visualRequirements, photos)"], "gaps": []},
@@ -382,12 +384,13 @@ PHOTO_FLAGS = [
 
 
 def photos(r: Reader, rej: Rejects) -> list[dict]:
-    srcs = [("photos/landmark-photos-additions.csv", "photo"), ("photos/landmark-photo-gap-additions.csv", "photo"),
-            ("photos/nightlife-exterior-photo-additions.csv", "photo"), ("interiors/venue-photo-additions.csv", "photo")]
+    # The 5a gap file repeats seven rows from the main register. It is never an independent source.
+    srcs = ["photos/landmark-photos-additions.csv", "photos/nightlife-exterior-photo-additions.csv",
+            "interiors/venue-photo-additions.csv"]
     out: dict[tuple, dict] = {}
-    for logical, _ in srcs:
+    for logical in srcs:
         key_of = lambda x: (x["landmark_id"], x["photo_url"])
-        # 6a+ photo files are deltas: the last two versions are layered (newer row wins); older v1/v2 were superseded on purpose.
+        # 6a and 7a are deltas on 5a. The earlier v1/v2 registers were superseded.
         rows = r.layered(logical, key_of) if logical.startswith("interiors") else r.layered(logical, key_of, last=3)
         for row in rows:
             key = (row["landmark_id"], row["photo_url"])
@@ -871,7 +874,8 @@ def merge(doc: dict) -> dict:
             if part:
                 e["partId"] = part
         elif src.get("outlineSite"):
-            e["site"], e["siteSource"] = src["outlineSite"], "osm-outline"
+            # frame.unplace mutates position pairs. Keep the input usable for another merge.
+            e["site"], e["siteSource"] = list(src["outlineSite"]), "osm-outline"
         added.append(e)
     # `landmark` on the main footprint, first claimant wins (build.py's lm_by_fp)
     for line_no, x in parsed.items():
@@ -886,7 +890,22 @@ def merge(doc: dict) -> dict:
         last = lines[line_no].endswith(",")
         lines[line_no] = json.dumps(x, ensure_ascii=False, separators=(",", ":")) + ("," if last else "")
     BUILDINGS_FILE.write_text("\n".join(lines), "utf-8")
-    lm_doc["items"] = items + frame.unplace({"items": added}, LANDMARKS_FILE)["items"]     # packet-local on disk
+    # The shared table already contains the results of later passes. Keep their packet-local fields
+    # by landmark key while refreshing the civic-owned values, including the footprint and height.
+    previous = {row["key"]: row for row in lm_doc["items"]}
+    frame.unplace({"items": added}, LANDMARKS_FILE)
+    for row in added:
+        old = previous.get(row["key"], {})
+        for key in ("facade", "appearanceProposal"):  # #1332, including explicit nulls
+            if key in old:
+                row[key] = old[key]
+        if row["key"] in FOOTPRINT_ONLY and "southBeachAdditions" in lm_doc["meta"]["sources"]:
+            # #1333 supplies the Post Office style, colours, naming rule and source credit.
+            import codex_sb_landmarks as sb
+
+            supplement = json.loads(sb.OUT_FILE.read_text("utf-8"))
+            sb._fill(row, next(s for s in supplement["rows"] if s["key"] == row["key"]))
+    lm_doc["items"] = items + added
     lm_doc["meta"]["sources"]["civic"] = "Codex lane A civic research (assets/miami/civic.json); OSM outlines, NOAA 2021 LiDAR, venue and architect pages. No county data."
     LANDMARKS_FILE.write_text(json.dumps(lm_doc, indent=1, ensure_ascii=False) + "\n", "utf-8")
     return {"landmarksAdded": len(added), "located": sum(1 for e in added if e["buildingId"])}
