@@ -45,7 +45,10 @@ export function turtleGroundMaterial(
   const far = texture(placeholders.rock, vec2(p.y.mul(0.8).add(p.x.mul(0.6)), p.x.mul(0.8).sub(p.y.mul(0.6))).div(6.3));
   const farther = texture(placeholders.rock, vec2(p.x.mul(0.5).sub(p.y.mul(0.87)), p.y.mul(0.5).add(p.x.mul(0.87))).div(23));
   const dist = positionWorld.sub(cameraPosition).length();
-  const tex = mix(mix(near.rgb, far.rgb, smoothstep(-0.3, 0.6, n1).mul(0.4).max(smoothstep(14, 45, dist).mul(0.85))), farther.rgb, smoothstep(50, 140, dist).mul(0.7));
+  // By the 70 m aerial view the small pits have mostly averaged together. Bring out the
+  // larger strata there, retaining enough of the rotated medium sample to break up repeats.
+  const distanceFade = smoothstep(32, 92, dist);
+  const tex = mix(mix(near.rgb, far.rgb, smoothstep(-0.3, 0.6, n1).mul(0.4).max(smoothstep(14, 45, dist).mul(0.85))), farther.rgb, distanceFade.mul(0.62));
   // (Past ~10 m the two blended samples average each other's pits away: their contrast is stretched back.)
   const lum = tex.dot(vec3(0.3, 0.55, 0.15)).sub(0.19).mul(smoothstep(8, 40, dist).mul(0.6).add(1)).add(0.19);
   // Limestone pavement, sunlit: the coral's pale crust read as the rock's faces (light grey-cream, some weathered greyer
@@ -60,7 +63,11 @@ export function turtleGroundMaterial(
   const fresh = cream.mul(lum.mul(1.9).add(0.52)).mul(macro.mul(0.12).add(1));
   const faces = mix(fresh, vec3(fresh.dot(vec3(0.3, 0.55, 0.15))).mul(vec3(0.8, 0.765, 0.7)), weathered.mul(0.8));
   const hollow = mix(vec3(0.3, 0.205, 0.105), vec3(0.13, 0.112, 0.088), smoothstep(-0.1, 0.6, n2.add(patch.mul(0.6)))).mul(lum.mul(1.5).add(0.78));
-  const dry = mix(hollow, faces, faceMask);
+  // Keep warm exposed shelves and darker weathered seams distinct once the fine relief
+  // drops out. Reuse the same world-space patches as the close view, before the tidal crust.
+  const exposed = smoothstep(-0.5, 0.5, macro.add(patch.mul(0.28)));
+  const strata = mix(vec3(0.68, 0.65, 0.58), vec3(1.35, 1.08, 0.8), exposed);
+  const dry = mix(hollow, faces, faceMask).mul(mix(vec3(1), strata, distanceFade));
   // The spray zone's black crust (cyanobacteria) in a band along the coast, a metre or two above the water and ragged by
   // the noise: there the faces go dark grey and the pits black; a little higher, only the pits have blackened.
   const sprayY = positionWorld.y.add(n2.mul(0.35)).add(n1.mul(0.45));
