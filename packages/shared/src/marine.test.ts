@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { fromBodyFrame, manateeStroke, openWater, toBodyFrame } from './marine';
 import { BAY_BOUNDS, beachProfile, deepSeabedY, distanceOut, FLOOR_DEPTH, inBay, onLandOrWall, SEAWALL_THICKNESS, seabedY, SHELF_BOUNDS, SHELF_DEPTH, SHELF_REACH, WATER_LEVEL } from './water';
 import { CITY } from './world/city';
+import { CITY_FERRY_LANDS } from './world/ferries';
 import { createRng } from './rng';
 
 describe('openWater', () => {
@@ -36,8 +37,8 @@ describe('openWater', () => {
       let d = Infinity;
       let beach = -Infinity;
       for (const l of CITY.lands) {
-        // Bridges stand over the bay: no shelf under them.
-        if (l.kind === 'bridge') continue;
+        // Bridges and the two piled water taxi landings leave the original bay floor intact.
+        if (l.kind === 'bridge' || CITY_FERRY_LANDS.includes(l)) continue;
         // A natural island (an isle: Cayo Pilar, on the plateau's edge) is beach all round, like the sand.
         if (l.kind === 'sand' || l.kind === 'isle') {
           beach = Math.max(beach, beachProfile(distanceOut(l, x, z)));

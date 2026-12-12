@@ -1,7 +1,7 @@
 # Fish species
 
-Spearfishing today (`shared/src/spearfish.ts`, `server/src/spearfish.ts`), and the species data a boat fishing
-mini-game will reuse. Nothing here builds the fishing game.
+The reef schools and the rod share eleven species. The rod also has two Sawgrass catches. Both activities use the
+East Quay fish market.
 
 ## The species table
 
@@ -36,6 +36,33 @@ and checks that pelagics sit past the plateau's rim and reef fish inside the bay
 Limits to remember: fish keys and the school count are one byte on the wire (`FISH_TOTAL <= 255`, a test guards it),
 and a catch's length and a diver's best are 16 bits (a marlin is over 255 cm).
 
+## Sawgrass rod fishing
+
+With a rod equipped, stand at the south end of the ranger station dock on Sawgrass Island. Cast a short line
+south into the basin. For a full cast, aim slightly west of south to follow the dredged channel past the flat.
+The HUD reads **Sawgrass** when the lure is in the fishing ground. The same ground covers the sea end of
+Station Creek, West Creek, Mangrove Tunnel, North Creek and Arm Creek. A boat can fish there too.
+
+The landing point must be within one full cast (32 m) of the dock or a creek mouth in at least 1.5 m of water.
+The rest of the bay keeps its regular grounds. Snook and tarpon both run and jump. Of the bites on a bottom rig,
+one in eight is a tarpon. In mid-water that rises to one in four. The other bites are snook. The existing cast,
+strike, tension and catch bag rules apply.
+
+| Rod ID | Catch | Length | Weight at 1 m | Base rate per kg | Example at full demand |
+|---|---|---|---|---|---|
+| 11 | Snook | 40–110 cm | 9 kg | $2.34 | 100 cm weighs 9 kg and sells for $21 |
+| 12 | Tarpon | 68–195 cm | 11.5 kg | $1.26 | 140 cm weighs 31.6 kg and sells for $40 |
+
+These are game values. Weight scales with the cube of length. A tarpon over 60 kg takes the whole bag.
+The board shows the base rate. The landing banner includes the trophy bonus. The stall applies demand at sale.
+The two fish use visual stand-ins, the existing CC0 Spanish mackerel and greater amberjack meshes respectively
+(see `CREDITS.md`). The rod scales each catch to its own proportions and length. The meshes load on demand.
+
+`ROD_FISH` in `packages/shared/src/rod-fish.ts` starts with the original species in the same order and appends
+these two IDs. Keep the school table, diver records and bounty rotation at eleven. Protocol 154 carries 13 demand
+bytes per market update, up from 11. Rod messages reuse the existing species byte. Upgrade client and server
+together. Player saves still use the `gear:rod` unlock and the catch bag still lasts one session.
+
 ## Models
 
 Eight bodies live in `assets/models/fish/`, credited in `CREDITS.md`. Seven are CC0 photogrammetry scans from
@@ -68,9 +95,9 @@ and `__game.reef.loaded` lists the species built, for screenshots and tests.
 
 ## The fish market
 
-A speared fish goes into the diver's catch bag (60 kg or 8 fish; `server/fish-market.ts`) instead of paying cash. The
-fishmonger's stall on the East Quay jetty head's north edge buys the bag by weight (`fishValue`: kilograms times
+A landed or speared fish goes into the player's catch bag (60 kg or 8 fish, `server/fish-market.ts`). The
+fishmonger on the north edge of the East Quay jetty buys the bag by weight. `fishValue` uses kilograms times
 `pricePerKg` times `FISH_PRICE_RATE`, half again for a trophy, double for the reef's bounty species, and a per-player demand
-that drops 8% for each fish of one species sold and recovers in three minutes). Marlin and bluefin are heavier than the
-bag: they are hauled alone, at half pace, with no sprint and no diving. The bag is session-only (lost on death or leaving).
+that drops 8% for each fish of one species sold and recovers in three minutes. Any fish over the bag's weight limit
+is hauled alone at half pace, with no sprint and no diving. The bag is session-only (lost on death or leaving).
 Local testing: spear for real, or drive `__game.fishMarket` and `__game.sellFish(0 | 1)`.

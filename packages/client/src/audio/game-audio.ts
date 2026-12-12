@@ -1018,7 +1018,10 @@ export class GameAudio {
   swing(weapon: number, at: { x: number; y: number; z: number }, own: boolean): void {
     if (WEAPONS[weapon]?.kind === 'charge') return this.charge('throw', at, own);
     const name = WEAPONS[weapon]?.name;
-    if (name && this.listener) this.play(`${name}-swing`, at, PROFILES.melee, { own, level: 0.8 });
+    if (name && this.listener) {
+      if (name === 'knife') this.play('sword-swing', at, PROFILES.melee, { own, level: 0.65, rate: 1.3 });
+      else this.play(`${name}-swing`, at, PROFILES.melee, { own, level: 0.8 });
+    }
   }
 
   /** A melee hit landing on a person, or on a car's bodywork. */
@@ -1132,7 +1135,8 @@ export class GameAudio {
     const name = WEAPONS[weapon]?.name;
     if (!name || !this.listener) return;
     if (name === 'fists' && !vehicle) return this.punch(at);
-    this.play(vehicle ? 'metal-hit' : `${name}-hit`, at, PROFILES.melee);
+    if (name === 'knife' && !vehicle) this.play('sword-hit', at, PROFILES.melee, { rate: 1.25 });
+    else this.play(vehicle ? 'metal-hit' : `${name}-hit`, at, PROFILES.melee);
   }
 
   /**

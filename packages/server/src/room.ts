@@ -415,7 +415,7 @@ export class Room {
         if (hit && 80 - hit.t > WATER_LEVEL) this.sim.setVehicle({ ...v, y: Math.fround(80 - hit.t) });
       }
     }
-    this.peds = new Pedestrians(this.sim, (options.seed ?? 1) + 6, options.peds ?? 0, options.police ? BEAT_SHARE : 0);
+    this.peds = new Pedestrians(this.sim, (options.seed ?? 1) + 6, options.peds ?? 0, options.police ? BEAT_SHARE : 0, { survival: options.mode === 'zombies' });
     this.peds.populate();
     // A civilian at a fixed post (end-to-end tests that need someone who stays put to shoot).
     if (options.pedAt) this.peds.post(options.pedAt.x, options.pedAt.z, options.pedAt.yaw, 0);
@@ -479,7 +479,7 @@ export class Room {
     });
     this.combat.onOccupantCrash = (v, incoming, nx, nz) => this.ejections.crash(v, incoming, nx, nz);
     this.peds.onLand = (id, damage, tick) => void this.combat.hurt(id, damage, tick, 0, 'other', DeathCause.Fall);
-    // A Zombie Survival room earns its guns: the sidearm and a bat to start, whatever the server's armory.
+    // Zombie Survival uses its own starting kit regardless of the server's armory.
     this.combat.armory = this.mode === 'zombies' ? 'zombies' : options.armory ?? 'testing';
     this.combat.dogs = this.dogs;
     this.glass = new Glass(layout);
@@ -501,7 +501,7 @@ export class Room {
     this.pickups = new WeaponPickups(this.sim, this.combat, this.combat.armory, hasBase(layout));
     this.traffic = new Traffic(this.sim, this.combat.wrecks, options.seed ?? 1, options.traffic ?? 0, this.peds, options.police && (options.cruisers ?? true) ? Math.min(PATROL_COUNT, Math.floor((options.traffic ?? 0) / 4)) : 0);
     this.traffic.populate();
-    this.police = new Police(this.sim, this.peds.nodes, createRng((options.seed ?? 1) + 11));
+    this.police = new Police(this.sim, this.peds.nodes, createRng((options.seed ?? 1) + 11), this.mode === 'zombies');
     this.policeDefault = options.policeOn ?? options.police ?? false;
     this.startingHeat = options.startingHeat ?? 0;
     this.k9sOn = options.k9s ?? true;
@@ -639,10 +639,14 @@ export class Room {
         for (const p of this.peds.targets()) out.push({ id: p.id, x: p.x, y: p.y, z: p.z, vehicle: false, kind: 'npc' });
         for (const o of this.police.targets()) out.push({ id: o.id, x: o.x, y: o.y, z: o.z, vehicle: false, kind: 'npc' });
       },
-      take: (id) => this.peds.take(id) ?? this.police.take(id),
+      take: (id) => this.peds.take(id, true) ?? this.police.take(id),
+      resetPopulation: () => {
+        this.peds.resetPopulation();
+        this.police.resetPopulation();
+      },
       maul: (id, amount, tick) => this.combat.hurt(id, amount, tick),
       scare: (x, z, radius, tick) => this.peds.alarm(x, z, radius, tick),
-      scavenge: (id) => this.combat.scavenge(id),
+      scavenge: (id, source) => this.combat.scavenge(id, source),
     }, this.mode === 'zombies', options.zombieStartPoints ?? 0);
     this.combat.zombies = this.zombies;
     if (this.mode === 'zombies') {
@@ -752,7 +756,7 @@ export class Room {
       dismissDog: (id) => this.dogs.dismiss(id),
     });
     this.march = new PilarMarch(this.sim, {
-      postPartier: (x, z, yaw, look, y) => this.peds.postPartier(x, z, yaw, look, y),
+      postPartier: (x, z, yaw, look, y, slot) => this.peds.postPartier(x, z, yaw, look, y, `march:${slot}`),
       stage: (id, x, z, yaw, speed, act, y) => this.peds.stage(id, x, z, yaw, speed, act, y),
       hunker: (id, tick, ticks) => this.peds.hunker(id, tick, ticks),
       fright: (id, tick) => this.peds.fright(id, tick),
@@ -814,7 +818,7 @@ export class Room {
     );
     this.basketball = layout.lands.some((l) => l.name === HARBOR_BEACH.name)
       ? new Basketball(this.sim, {
-          post: (x, z, yaw, look) => this.peds.post(x, z, yaw, look),
+          post: (x, z, yaw, look, slot) => this.peds.post(x, z, yaw, look, 0, 0, `basketball:${slot}`),
           steer: (id, x, z, yaw, y) => this.peds.steer(id, x, z, yaw, y),
           isAlive: (id) => this.peds.isAlive(id),
           wallet: this.wallet,
@@ -836,7 +840,7 @@ export class Room {
       : null;
     this.volleyball = this.basketball
       ? new Volleyball(this.sim, {
-          post: (x, z, yaw, look) => this.peds.postPartier(x, z, yaw, look, 0),
+          post: (x, z, yaw, look, slot) => this.peds.postPartier(x, z, yaw, look, 0, slot === undefined ? undefined : `volleyball:${slot}`),
           stage: (id, x, z, yaw, speed, act, y) => this.peds.stage(id, x, z, yaw, speed, act, y),
           isAlive: (id) => this.peds.isAlive(id),
           wallet: this.wallet,
@@ -1051,6 +1055,8 @@ export class Room {
     this.smuggling.join(id);
     this.looks.resend(id);
     this.bounties.join(id);
+    // A resume can replace a live socket before its close event. A held control cannot transfer.
+    this.zombies.interruptUpgrade(id);
     this.zombies.join(id); // Resend survival membership so a reconnected player can opt back in to voice.
   }
 
@@ -1505,6 +1511,8 @@ export class Room {
     const sent = player.magsSent;
     const out: Mag[] = [];
     for (let weapon = 0; weapon < ammo.length; weapon++) {
+      // Skip empty rows for melee cards on every join and reconnect.
+      if (!WEAPONS[weapon]?.magazine) continue;
       const rounds = Math.max(0, Math.min(255, Math.round(ammo[weapon] ?? 0)));
       if (sent[weapon] === rounds) continue;
       sent[weapon] = rounds;

@@ -212,6 +212,9 @@ export class InputSampler {
   get wantsScope(): boolean {
     return this.aiming || this.aimToggled || this.touch.scope;
   }
+  get useHeld(): boolean {
+    return this.keys.has('KeyE');
+  }
   /** The left mouse held or the touch fire button down (an aircraft's gun). */
   get firing(): boolean {
     return this.keys.has('Mouse0') || this.touch.fire;

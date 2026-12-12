@@ -1,3 +1,4 @@
+import { FERRY_DOCKS } from '../ferries';
 import type { CoastPiece } from './coast-data';
 import { MIAMI_LANDS, miamiCoastReady, setMiamiCoast } from './lands';
 import { mooringGaps } from './harbour';
@@ -41,6 +42,37 @@ export function decodeLandings(rows: readonly (readonly [string, string])[]): Ma
 }
 
 /**
+ * A coast edge here can be nearly 200 m long. Split it at both sides of the walkway so only
+ * the 3 m opening loses its wall. The original edge numbers in COAST_LANDINGS shift with it.
+ */
+function openFerryWalks(name: string, ring: [number, number][], gaps: Map<string, ReadonlyMap<number, 0 | 2>>): void {
+  for (const dock of FERRY_DOCKS) {
+    if (!dock.zone) continue;
+    const [walk] = dock.deck;
+    for (let i = 0; i < ring.length; i++) {
+      const [x0, z0] = ring[(i + ring.length - 1) % ring.length]!;
+      const [x1, z1] = ring[i]!;
+      if (Math.min(z0, z1) >= walk.north || Math.max(z0, z1) <= walk.south) continue;
+      const xAt = (z: number) => x0 + (x1 - x0) * ((z - z0) / (z1 - z0));
+      const a = z0 < z1 ? walk.north : walk.south;
+      const b = z0 < z1 ? walk.south : walk.north;
+      if (Math.min(xAt(a), xAt(b)) < walk.west || Math.max(xAt(a), xAt(b)) > walk.east) continue;
+      // Miami Beach already has an open edge at the causeway landing.
+      if (gaps.get(name)?.get(i) === 0) break;
+      ring.splice(i, 0, [xAt(a), a], [xAt(b), b]);
+      const shifted = new Map<number, 0 | 2>();
+      for (const [edge, mode] of gaps.get(name) ?? []) {
+        if (edge <= i) shifted.set(edge, mode);
+        if (edge >= i) shifted.set(edge + 2, mode);
+      }
+      shifted.set(i + 1, 0);
+      gaps.set(name, shifted);
+      break;
+    }
+  }
+}
+
+/**
  * Gives every Miami land its real ring, from coast-data.ts (`import { COAST_PIECES } from '@game/shared/miami-coast'`), and
  * its seawall's gaps where the crossings land (`import { COAST_LANDINGS } from '@game/shared/miami-crossings'`).
  * Idempotent; call it before anything builds Miami's ground, walls or colliders. The boxes don't move (the table's box is
@@ -54,7 +86,9 @@ export function provideMiamiCoast(pieces: readonly CoastPiece[], landings: reado
   for (const name of gaps.keys()) if (!MIAMI_LANDS.some((l) => l.name === name)) throw new Error(`Miami landings name no land ${name}`);
   const rings = pieces.map((p, i) => {
     if (p.name !== MIAMI_LANDS[i]!.name) throw new Error(`Miami coast data out of order at ${p.name}`);
-    return Object.freeze(decode(p));
+    const ring = decode(p);
+    openFerryWalks(p.name, ring, gaps);
+    return Object.freeze(ring);
   });
   // Docks meet the walls (Miami Beach Marina's, marina.ts; Miamarina's and the river's, harbour.ts): the rail opens
   // over those edges, the parapet stands, and a gangway climbs over it. A crossing's own gap on the same edge wins.

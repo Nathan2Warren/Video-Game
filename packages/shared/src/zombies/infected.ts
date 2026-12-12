@@ -1,7 +1,7 @@
 import { Buttons } from '../movement';
 import type { InputCommand } from '../input';
 import type { InfectedRole } from '../net/infected-codec';
-import { bruteWave } from './rules';
+import { bruteWave, LAST_HEALTH_WAVE } from './rules';
 
 /** Order is also the network id. Both the field guide and wave simulation use this roster. */
 export const INFECTED_TYPES = {
@@ -29,6 +29,9 @@ export const INFECTED_STRAINS = Object.keys(INFECTED_TYPES) as InfectedStrain[];
 const SPECIALISTS = ['vault', 'bloom', 'reeler', 'seep', 'hitch', 'ram', 'sleeper', 'drifter'] as const;
 const UNCOMMON = ['rattle', 'mire', 'cinder', 'courier', 'muffler', 'guard'] as const;
 
+/** These four can separate a survivor from the squad. Rotate the extra slots evenly between them. */
+const DISRUPTORS = ['vault', 'reeler', 'hitch', 'ram'] as const;
+
 /** Slot counts successful street spawns only. No extra bodies or extra turns. */
 export function infectedStrain(wave: number, slot: number): InfectedStrain {
   if (wave < 2) return 'ordinary';
@@ -37,6 +40,14 @@ export function infectedStrain(wave: number, slot: number): InfectedStrain {
   const index = (wave - 2) * 2 + Math.floor(slot / 5);
   if (slot % 5 === 0) return SPECIALISTS[index % SPECIALISTS.length]!;
   if (slot % 5 === 2) return UNCOMMON[index % UNCOMMON.length]!;
+  if (wave > LAST_HEALTH_WAVE && slot % 5 === 3) {
+    // One extra specialist per hundred every two waves, from 21% at wave 9 up to 25% at 17.
+    // Spread them across the wave, using only an ordinary slot in each group of five.
+    const extra = Math.min(5, Math.ceil((wave - LAST_HEALTH_WAVE) / 2));
+    const group = Math.floor(slot / 5);
+    const previous = Math.round(group * extra / 20);
+    if (Math.round((group + 1) * extra / 20) > previous) return DISRUPTORS[(wave + previous) % DISRUPTORS.length]!;
+  }
   return 'ordinary';
 }
 

@@ -4,7 +4,7 @@ import { float } from 'three/tsl';
 import { framesDrawn } from './pedestrians-view';
 import type { Hurry } from './deferred-builds';
 import { AIM_HEIGHT, SIGHT_EYE_FORWARD, SIGHT_EYE_LIFT, SIGHT_EYE_RIGHT, TICK_DT, Weapon, WEAPONS } from '@game/shared';
-import { batGeometry, rifleGeometry, SPEARGUN, speargunGeometry, swordGeometry } from './weapon-models';
+import { batGeometry, knifeGeometry, rifleGeometry, SPEARGUN, speargunGeometry, swordGeometry } from './weapon-models';
 import { speargunPose } from './speargun';
 import { SHADOW_ONLY_LAYER } from './shadow-casters';
 import { chargePose, READY, swingPose } from './swing';
@@ -239,6 +239,7 @@ export const HOLDS: readonly Hold[] = [
   // sights: the peep in the rear sight's leaf on the back of the feed cover (LMG_PEEP) to the front post, whose tip
   // sits in the middle of the peep, the cheek on the stock behind it.
   { pivot: [0.13, 1.4, 0.02], right: [0, -0.06, -0.3], left: [-0.01, -0.04, -0.62], muzzle: [0, 0, -1.0], grip: [[-0.25, -0.55, -0.8], [0, 1, 0], [0.35, 0.1, -0.93], [-0.6, 0.8, 0]], curl: [0.95, 0.75], flash: 0.26, sight: { at: LMG_PEEP, relief: 0.24 }, blade: BLADE_LMG },
+  MELEE_HOLD(-0.45), // Knife
 ];
 
 /** A throw's arms pivot from the right shoulder, like a gun's. */
@@ -912,6 +913,7 @@ export class Weapons {
   private rifle = rifleGeometry();
   private bat = batGeometry();
   private sword = swordGeometry();
+  private knife: THREE.BufferGeometry | null = null;
   private speargunParts = speargunGeometry();
   /** Oiled teak, and amber latex: a speargun's barrel and band. */
   private teak = new THREE.MeshStandardNodeMaterial({ color: 0x7a4a26, roughness: 0.5, metalness: 0 });
@@ -930,7 +932,7 @@ export class Weapons {
   private chargeMaterial = chargeMaterial();
   /** A drone's remote (drones-view.ts builds it). */
   private remoteGeometry = remoteGeometry();
-  private remoteMaterial = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.05 });
+  private gearMaterial = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.05 });
   /** Polished blade steel, and the dark leather grip. */
   private blade = new THREE.MeshStandardNodeMaterial({ color: 0xc8ccd0, roughness: 0.22, metalness: 1 });
   private leather = new THREE.MeshStandardNodeMaterial({ color: 0x2b1d14, roughness: 0.8, metalness: 0 });
@@ -1198,7 +1200,8 @@ export class Weapons {
     } else if (weapon === Weapon.Bat) mesh(this.bat, this.ash);
     else if (weapon === Weapon.C4) mesh(this.c4Geometry, this.chargeMaterial);
     else if (weapon === Weapon.Mine) mesh(this.mineGeometry, this.chargeMaterial);
-    else if (weapon === Weapon.CameraDrone || weapon === Weapon.BombDrone || weapon === Weapon.RobotDog) mesh(this.remoteGeometry, this.remoteMaterial);
+    else if (weapon === Weapon.CameraDrone || weapon === Weapon.BombDrone || weapon === Weapon.RobotDog) mesh(this.remoteGeometry, this.gearMaterial);
+    else if (weapon === Weapon.Knife) mesh(this.knife ??= knifeGeometry(), this.gearMaterial);
     else if (weapon === Weapon.Sword) {
       mesh(this.sword.blade, this.blade);
       mesh(this.sword.hilt, this.steel);
@@ -1279,6 +1282,14 @@ export class Weapons {
       v.swingAge = Infinity;
       // A shot from the last gun doesn't rack or work this one's action.
       v.shotAge = Infinity;
+      // Survival-only. Other rooms never build or attach this model.
+      if (weapon === Weapon.Knife && !v.guns[weapon]) {
+        const knife = this.model(weapon);
+        knife.position.z = MELEE_GRIP;
+        knife.name = 'survival-knife';
+        v.guns[weapon] = knife;
+        v.root.add(knife);
+      }
       v.guns.forEach((g, i) => (g.visible = i === weapon));
       if (v.spear) v.spear.gun.visible = false;
       if (v.rod) v.rod.group.visible = false;
@@ -2052,6 +2063,7 @@ export class Weapons {
     for (const g of this.flatGuns.values()) g.dispose();
     this.flatGunMaterial?.dispose();
     this.bat.dispose();
+    this.knife?.dispose();
     if (this.rodParts) for (const g of [this.rodParts.grip, this.rodParts.reel, this.rodParts.seat, ...this.rodParts.blanks]) g.dispose();
     this.cork.dispose();
     this.blank.dispose();
@@ -2059,7 +2071,7 @@ export class Weapons {
     this.mineGeometry.dispose();
     this.chargeMaterial.dispose();
     this.remoteGeometry.dispose();
-    this.remoteMaterial.dispose();
+    this.gearMaterial.dispose();
     this.sword.blade.dispose();
     this.sword.hilt.dispose();
     this.sword.grip.dispose();

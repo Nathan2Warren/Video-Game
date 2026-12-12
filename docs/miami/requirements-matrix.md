@@ -79,7 +79,7 @@ Open owner decisions are listed on epic [#1207] under *Questions for the owner*.
 | SPEC-4-1 | Free Roam rooms offer 'Start in Miami' next to the usual spawn (home screen and lobby), server-validated like ?at=. *(§4 (Getting there))* | gameplay | [#1311] | Ticketed |
 | SPEC-4-2 | ?at= places drop a player straight into Miami. *(§4 (Getting there))* | gameplay | [#1225], [#1515] | Ticketed |
 | SPEC-4-3 | Players who die in Miami respawn at a Miami spawn via a per-player respawn region (not room.spawnPoint()). *(§4 (Getting there))* | server | [#1312] | Ticketed |
-| SPEC-4-4 | Ferry docks on the main map at Isla Larga town AND at the city's waterfront, each with a 'Ferry to Miami Beach / Downtown Miami' prompt via pressHint plus a phone button. *(§4 (Getting there))* | gameplay | [#1508], [#1509] | Ticketed |
+| SPEC-4-4 | Ferry docks on the main map at Isla Larga town AND at the city's waterfront, each with a 'Ferry to Miami Beach / Downtown Miami' prompt via pressHint plus a phone button. *(§4 (Getting there))* | gameplay | [#1508], [#1509] | Docks built (#1508). Controls pending #1509. |
 | SPEC-4-5 | The ferry moves only players on foot, after a short fade, to the matching Miami dock (Miami Beach Marina by 5th St, or Bayside), and the reverse trip runs from the Miami docks. *(§4 (Getting there))* | gameplay | [#1509] | Ticketed |
 | SPEC-4-6 | Ferry travel is server-authoritative: the server validates the dock and a cooldown. *(§4 (Getting there))* | server | [#1509] | Ticketed |
 | SPEC-4-7 | The channel joins the seas so jet skis (36 m/s, ~2.5 min city to South Beach), boats, helicopters and jets can travel to Miami. *(§4 (Getting there))* | gameplay | [#1193] | Built (MI1 merged) |
@@ -264,7 +264,7 @@ Open owner decisions are listed on epic [#1207] under *Questions for the owner*.
 | SPEC-10-MI11-4 | Place ?at=bay-night; gate: spawn Low triangles unchanged within the matching cut. *(§10 Phases table, MI11)* | perf | [#1306] | Ticketed |
 | SPEC-10-MI12-1 | Lobby 'Start in Miami'. *(§10 Phases table, MI12)* | gameplay | [#1311] | Ticketed |
 | SPEC-10-MI12-2 | Players who die in Miami respawn in Miami. *(§10 Phases table, MI12)* | gameplay | [#1312] | Ticketed |
-| SPEC-10-MI12-3 | Ferries both ways with a phone button; place ?at=miami-ferry. *(§10 Phases table, MI12)* | gameplay | [#1313], [#1508], [#1509] | Ticketed |
+| SPEC-10-MI12-3 | Ferries both ways with a phone button; place ?at=miami-ferry. *(§10 Phases table, MI12)* | gameplay | [#1313], [#1508], [#1509] | Landings and place built (#1508). Travel pending #1509. |
 | SPEC-10-MI12-4 | Traffic, pedestrians (island rule: walkers within 450 m of a player), police, parked cars inside the zone. *(§10 Phases table, MI12)* | server | [#1314], [#1501], [#1502], [#1504], [#1505] | Ticketed |
 | SPEC-10-MI12-5 | Marinas and boats inside the zone. *(§10 Phases table, MI12)* | world | [#1315], [#1510], [#1511], [#1512] | Ticketed (#1510: Miami Beach Marina docks, slips, moored boats, fuel dock, South Pointe boats; PR open. #1511: Miamarina's piers and boats, the Miami River's moored boats and freighters; PR open) |
 | SPEC-10-MI12-6 | MI12 gate: tick within the 2 ms gate with the zone active. *(§10 Phases table, MI12)* | perf | [#1314], [#1501], [#1504] | Ticketed |
@@ -344,7 +344,7 @@ Open owner decisions are listed on epic [#1207] under *Questions for the owner*.
 | DATA-AT-downtown | `?at=downtown` is in `PLACES` (shared/world/places.ts) and drops a fresh character at its spot, added in MI10. *(§10 phase table)* | data | [#1297], [#1515] | Ticketed |
 | DATA-AT-freedom-tower | `?at=freedom-tower` is in `PLACES` (shared/world/places.ts) and drops a fresh character at its spot, added in MI10. *(§10 phase table)* | data | [#1299], [#1469], [#1515] | Ticketed |
 | DATA-AT-bay-night | `?at=bay-night` is in `PLACES` (shared/world/places.ts) and drops a fresh character at its spot, added in MI11. *(§10 phase table)* | data | [#1306], [#1515] | Ticketed |
-| DATA-AT-miami-ferry | `?at=miami-ferry` is in `PLACES` (shared/world/places.ts) and drops a fresh character at its spot, added in MI12. *(§10 phase table)* | data | [#1313], [#1508], [#1515] | Ticketed |
+| DATA-AT-miami-ferry | `?at=miami-ferry` is in `PLACES` (shared/world/places.ts) and drops a fresh character at its spot, added in MI12. *(§10 phase table)* | data | [#1313], [#1508], [#1515] | Built (#1508). |
 | DATA-AT-club-m3 | `?at=club-m3` is in `PLACES` (shared/world/places.ts) and drops a fresh character at its spot, added in MI13. *(§10 phase table)* | data | [#1317], [#1515] | Ticketed |
 | DATA-AT-brooklyner-pool | `?at=brooklyner-pool` is in `PLACES` (shared/world/places.ts) and drops a fresh character at its spot, added in MI13. *(§10 phase table)* | data | [#1320], [#1515] | Ticketed |
 

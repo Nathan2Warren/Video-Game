@@ -1,10 +1,20 @@
 import { describe, expect, it } from 'vitest';
+import { CITY } from './city';
+import { FERRY_DOCKS } from './ferries';
 import { PLACES, placeStart, resolvePlace } from './places';
 import { mapPois } from './map';
 import { BASE_SPAWN, CITY_WITH_BASE } from './military';
 import { fromFirstMiamiFrame, miamiToWorld } from './miami/frame';
 
 describe('place links', () => {
+  it('faces both ferry boards from a dry arrival on each walkway', () => {
+    expect(FERRY_DOCKS.map((d) => d.place)).toEqual(['isla-ferry', 'city-ferry', 'miami-ferry', 'bayside-ferry']);
+    for (const d of FERRY_DOCKS) {
+      expect(resolvePlace(CITY_WITH_BASE, d.place)).toMatchObject({ ...d.arrival, sea: false });
+      if (d.zone) expect(resolvePlace(CITY, d.place)).toBeNull();
+    }
+  });
+
   it('resolves every place in the city with the base, and the pinned ones from their map pins', () => {
     const pois = mapPois(CITY_WITH_BASE);
     for (const p of PLACES) {

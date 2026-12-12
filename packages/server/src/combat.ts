@@ -1114,10 +1114,10 @@ export class Combat {
   }
 
   /**
-   * Ammo a kill dropped (zombie rooms): half a magazine of spare rounds for the gun in hand, or for the carried gun
+   * A drop gives half a magazine and a building case gives one. Use the gun in hand, or the carried gun
    * shortest of them when that one is full or takes none. False when every gun is full.
    */
-  scavenge(id: number): boolean {
+  scavenge(id: number, source: 'drop' | 'case' = 'drop'): boolean {
     const arms = this.arms.get(id);
     if (!arms?.reserve || this.armory !== 'zombies') return false;
     const room = (w: number): number => (arms.owned & weaponBit(w) ? reserveFull(w) - (arms.reserve![w] ?? 0) : 0);
@@ -1127,7 +1127,9 @@ export class Combat {
       for (let w = 0; w < WEAPONS.length; w++) if (room(w) > most) [most, pick] = [room(w), w];
     }
     if (pick < 0) return false;
-    arms.reserve[pick] = Math.min(reserveFull(pick), arms.reserve[pick]! + Math.max(1, Math.ceil(WEAPONS[pick]!.magazine / 2)));
+    const magazine = WEAPONS[pick]!.magazine;
+    const rounds = source === 'case' ? magazine : Math.max(1, Math.ceil(magazine / 2));
+    arms.reserve[pick] = Math.min(reserveFull(pick), arms.reserve[pick]! + rounds);
     return true;
   }
 
@@ -2756,6 +2758,7 @@ export class Combat {
     if (this.armory === 'zombies' && this.zombies?.isPlaying(id)) {
       amount = this.zombies.squad.damage(amount, tick);
       if (amount <= 0) return false;
+      this.zombies.interruptUpgrade(id);
     }
     p.health = Math.max(0, (p.health ?? MAX_HEALTH) - amount);
     arms.lastHit = tick;

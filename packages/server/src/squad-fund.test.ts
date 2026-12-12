@@ -30,10 +30,13 @@ describe('Zombie Survival squad scrap', () => {
     r.resetConnection(b);
     flush();
     expect(sent).toEqual([130, 130, 130]);
+    // The opening group now has a second enemy. Count its scrap once before the clear bonus.
+    const second = [...z.zombies.values()].find((enemy) => enemy.health > 0)!;
+    expect(z.damage(second.id, 999, r.tick, a)).toBe(true);
     z.waves.toSpawn = 0;
     r.step();
     expect(z.stateFor(a).phase).toBe('breather');
-    expect(z.stateFor(b).scrap).toBe(190);
+    expect(z.stateFor(b).scrap).toBe(200);
     expect(z.points(b)).toBe(own + 25);
     expect(z.points(a)).toBeGreaterThan(own + 25);
   });

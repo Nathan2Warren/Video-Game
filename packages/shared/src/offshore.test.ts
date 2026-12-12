@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { AIRSPACE_MARGIN } from './aircraft';
 import { CROSSING_LANDS } from './world/isla-larga';
+import { FERRY_DOCKS, MIAMI_FERRY_LANDS } from './world/ferries';
 import { CAY_LANDS } from './world/cays';
 import { NORTH_POINT_ISLE, NORTH_POINT_LANDS } from './world/north-point';
 import { GLADE_COAST_POINTS, GLADE_DOCK, GLADES_LANDS } from './world/glades';
@@ -50,9 +51,12 @@ describe('the open sea past the islands', () => {
     // keys stand on their own bank, cay-bank.ts, Sawgrass Island's hammocks on its marsh, glades-bank.ts, and North Point
     // on its flats, north-point-bank.ts, with the Strip south of it on the same island's shelf.)
     // Real Miami, far north, stands on its own bay's bank (world/miami/bank.ts).
+    // Only the East Quay ferry sits on this plateau. Check each distant deck against its own sea.
+    const islaDeck = FERRY_DOCKS.find((d) => d.id === 'isla')!.deck;
     for (const l of lands.filter((k) => !CROSSING_LANDS.includes(k) && !CAYO_PILAR_LANDS.includes(k) && !CAY_LANDS.includes(k) && !GLADES_LANDS.includes(k) && k !== GLADE_DOCK && !NORTH_POINT_LANDS.includes(k) && !STRIP_LANDS.includes(k) && !MIAMI_LANDS.includes(k))) {
-      expect(inside(SHELF_BOUNDS, l.west, l.north, LAND_REACH + 10), `${l.west},${l.north}`).toBe(true);
-      expect(inside(SHELF_BOUNDS, l.east, l.south, LAND_REACH + 10), `${l.east},${l.south}`).toBe(true);
+      const bounds = MIAMI_FERRY_LANDS.includes(l) ? MIAMI_SEA : islaDeck.includes(l) ? BAY_BOUNDS : SHELF_BOUNDS;
+      expect(inside(bounds, l.west, l.north, LAND_REACH + 10), `${l.west},${l.north}`).toBe(true);
+      expect(inside(bounds, l.east, l.south, LAND_REACH + 10), `${l.east},${l.south}`).toBe(true);
     }
   });
 
@@ -80,7 +84,7 @@ describe('the open sea past the islands', () => {
   it('runs out to about the airspace edge on every side', () => {
     // (Sawgrass Island and North Point have their own annex to the sea: below. North Point sets the east wall.)
     // (Miami, past the channel north, has its own sea: below.)
-    const city = lands.filter((l) => !MIAMI_LANDS.includes(l));
+    const city = lands.filter((l) => !MIAMI_LANDS.includes(l) && !MIAMI_FERRY_LANDS.includes(l));
     const bay = city.filter((l) => !GLADES_LANDS.includes(l) && l !== GLADE_DOCK && !NORTH_POINT_LANDS.includes(l) && !STRIP_LANDS.includes(l));
     const [w, e, n, s] = [Math.min(...bay.map((l) => l.west)), Math.max(...bay.map((l) => l.east)), Math.min(...bay.map((l) => l.north)), Math.max(...city.map((l) => l.south))];
     const east = Math.max(e, ...NORTH_POINT_LANDS.map((l) => l.east));

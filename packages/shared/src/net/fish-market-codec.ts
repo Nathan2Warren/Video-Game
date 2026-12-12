@@ -1,4 +1,4 @@
-import { FISH, type FishKind } from '../spearfish';
+import { ROD_FISH, type RodKind } from '../rod-fish';
 import { FISH_BAG_COUNT, FISH_NOTICES, FishSale, type BagFish } from '../fish-market';
 
 /** Wire bodies for the fish market. codec.ts owns the header and dispatches here. */
@@ -27,7 +27,7 @@ export interface FishMarketStateMessage {
   /** Who is hauling a heavy fish, and which (everyone draws it on their shoulder). */
   haulers: Hauler[];
   bag: BagFish[];
-  /** Per species in FishKind order, 0.5..1 (sent in 1/255 steps). */
+  /** Per species in RodKind order, 0.5..1 (sent in 1/255 steps). */
   demand: number[];
   notice: number;
   noticeSeq: number;
@@ -38,7 +38,7 @@ export interface FishMarketStateMessage {
 /** A player carrying a fish heavier than the bag. */
 export interface Hauler {
   id: number;
-  kind: FishKind;
+  kind: RodKind;
   lengthCm: number;
 }
 
@@ -55,7 +55,7 @@ const BOUNTY = 2;
 
 export function fishMarketSize(m: FishMarketMessage): number {
   if (m.type === FISH_MARKET_ACTION_TYPE) return 1;
-  return 1 + Math.min(m.haulers.length, MAX_HAULERS) * HAULER_BYTES + 1 + Math.min(m.bag.length, FISH_BAG_COUNT) * FISH_BYTES + FISH.length + 4 + Math.min(m.receipt.length, FISH_BAG_COUNT) * LINE_BYTES;
+  return 1 + Math.min(m.haulers.length, MAX_HAULERS) * HAULER_BYTES + 1 + Math.min(m.bag.length, FISH_BAG_COUNT) * FISH_BYTES + ROD_FISH.length + 4 + Math.min(m.receipt.length, FISH_BAG_COUNT) * LINE_BYTES;
 }
 
 const u8 = (n: number): number => Math.max(0, Math.min(255, Math.round(n)));
@@ -70,9 +70,9 @@ function writeFish(view: DataView, o: number, f: BagFish): number {
 
 function readFish(view: DataView, o: number): BagFish {
   const kind = view.getUint8(o);
-  if (kind >= FISH.length) throw new FishMarketCodecError('bad fish kind');
+  if (kind >= ROD_FISH.length) throw new FishMarketCodecError('bad fish kind');
   const flags = view.getUint8(o + 3);
-  return { kind: kind as FishKind, lengthCm: view.getUint16(o + 1), trophy: !!(flags & TROPHY), bounty: !!(flags & BOUNTY) };
+  return { kind: kind as RodKind, lengthCm: view.getUint16(o + 1), trophy: !!(flags & TROPHY), bounty: !!(flags & BOUNTY) };
 }
 
 export function writeFishMarket(m: FishMarketMessage, view: DataView, start: number): void {
@@ -92,7 +92,7 @@ export function writeFishMarket(m: FishMarketMessage, view: DataView, start: num
   const bag = m.bag.slice(0, FISH_BAG_COUNT);
   view.setUint8(o++, bag.length);
   for (const f of bag) o = writeFish(view, o, f);
-  for (let i = 0; i < FISH.length; i++) view.setUint8(o++, u8((m.demand[i] ?? 1) * 255));
+  for (let i = 0; i < ROD_FISH.length; i++) view.setUint8(o++, u8((m.demand[i] ?? 1) * 255));
   view.setUint8(o++, m.notice);
   view.setUint8(o++, m.noticeSeq & 0xff);
   view.setUint8(o++, m.receiptSeq & 0xff);
@@ -121,20 +121,20 @@ export function readFishMarket(type: number, view: DataView, start: number, need
   const haulers: Hauler[] = [];
   for (let i = 0; i < nHaulers; i++) {
     const kind = view.getUint8(o + 2);
-    if (kind >= FISH.length) throw new FishMarketCodecError('bad fish kind');
-    haulers.push({ id: view.getUint16(o), kind: kind as FishKind, lengthCm: view.getUint16(o + 3) });
+    if (kind >= ROD_FISH.length) throw new FishMarketCodecError('bad fish kind');
+    haulers.push({ id: view.getUint16(o), kind: kind as RodKind, lengthCm: view.getUint16(o + 3) });
     o += HAULER_BYTES;
   }
   const nBag = view.getUint8(o++);
   if (nBag > FISH_BAG_COUNT) throw new FishMarketCodecError('bag too big');
-  need(nBag * FISH_BYTES + FISH.length + 4);
+  need(nBag * FISH_BYTES + ROD_FISH.length + 4);
   const bag: BagFish[] = [];
   for (let i = 0; i < nBag; i++) {
     bag.push(readFish(view, o));
     o += FISH_BYTES;
   }
   const demand: number[] = [];
-  for (let i = 0; i < FISH.length; i++) demand.push(view.getUint8(o++) / 255);
+  for (let i = 0; i < ROD_FISH.length; i++) demand.push(view.getUint8(o++) / 255);
   const notice = view.getUint8(o++);
   if (notice >= FISH_NOTICES.length) throw new FishMarketCodecError('bad notice');
   const noticeSeq = view.getUint8(o++);

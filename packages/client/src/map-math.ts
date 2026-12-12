@@ -10,6 +10,7 @@ const BY_KIND: Record<string, PoiStyle> = {
   bank: { glyph: '🏦', colour: '#3f8f5a' },
   casino: { glyph: '🎰', colour: '#b0344f' },
   estate: { glyph: '🏰', colour: '#8a6fc8' },
+  ferry: { glyph: '⛴', colour: '#157c91' },
   marina: { glyph: '⚓', colour: '#2f7fc1' },
   rental: { glyph: '🚤', colour: '#2f9fb3' },
   jetty: { glyph: '🐟', colour: '#2f9fb3' },

@@ -47,6 +47,36 @@ describe.each(stores)('%s store', (_name, open) => {
     expect((await store.account(a))?.usernameChangedAt).toBe(1000);
   });
 
+  it('shows current survival names, anonymizes deleted accounts and ignores stale credits on late finishes', async () => {
+    const store = await fresh();
+    const board = store.survivalRecords!;
+    const a = (await store.accountForGoogle(gsub(), 0)).id;
+    const b = (await store.accountForGoogle(gsub(), 0)).id;
+    const name = `First_${a.slice(0, 8)}`;
+    const renamed = `New_${a.slice(0, 8)}`;
+    const teammate = `Other_${b.slice(0, 8)}`;
+    await store.setUsername(a, name, 0);
+    await store.setUsername(b, teammate, 0);
+    // Leave room at the top even when the throwaway database has been reused.
+    const wave = ((await board.top())[0]?.wave ?? 0) + 1;
+    const score = { wave, kills: 12, players: 3, finishedAt: 1000 };
+    const accounts = [a, null, b];
+    await board.save({ ...score, accounts });
+    expect((await board.top())[0]).toEqual({ ...score, names: [name, 'Guest', teammate] });
+    await store.setUsername(a, renamed, 1);
+    expect((await board.top())[0]!.names).toEqual([renamed, 'Guest', teammate]);
+    await store.deleteAccount(a);
+    const replacement = await store.accountForGoogle(gsub(), 2);
+    expect(await store.setUsername(replacement.id, renamed, 2)).toBe('ok');
+    const delayed = { ...score, kills: score.kills + 1, finishedAt: 1001 };
+    await board.save({ ...delayed, accounts });
+    const names = ['Former player', 'Guest', teammate];
+    expect((await board.top()).slice(0, 2)).toEqual([{ ...delayed, names }, { ...score, names }]);
+    const concurrent = { ...score, kills: score.kills + 2, finishedAt: 1002 };
+    await Promise.all([board.save({ ...concurrent, accounts }), store.deleteAccount(b)]);
+    expect((await board.top())[0]).toEqual({ ...concurrent, names: ['Former player', 'Guest', 'Former player'] });
+  });
+
   it('saves progress by version, so a stale save is refused', async () => {
     const store = await fresh();
     const id = (await store.accountForGoogle(gsub(), 0)).id;

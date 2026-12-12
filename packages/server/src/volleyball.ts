@@ -77,7 +77,7 @@ import {
  * stand, how fast they're going, what they're doing and at what height, for a jump), and the prize is cash.
  */
 export interface VolleyHooks {
-  post(x: number, z: number, yaw: number, look: number): number;
+  post(x: number, z: number, yaw: number, look: number, slot?: number): number;
   stage(id: number, x: number, z: number, yaw: number, speed: number, act: number, y: number): void;
   isAlive(id: number): boolean;
   wallet: Pick<Wallet, 'give'>;
@@ -241,7 +241,7 @@ export class Volleyball {
     this.athletes = [0, 1, 2, 3].map((slot) => {
       const { x, z } = restSpot(slot);
       const yaw = volleyYaw(x, z, C.x, C.z);
-      return { id: hooks.post(x, z, yaw, ATHLETE_LOOKS[slot]!), x, z, yaw, back: 0, hop: -1e9, blockAt: 0, down: 0, cheer: 0 };
+      return { id: hooks.post(x, z, yaw, ATHLETE_LOOKS[slot]!, slot), x, z, yaw, back: 0, hop: -1e9, blockAt: 0, down: 0, cheer: 0 };
     });
     this.crowd = CROWD_SPOTS.map((s) => {
       const yaw = volleyYaw(s.x, s.z, C.x, s.z + (C.z - s.z) * 0.5);
@@ -670,7 +670,7 @@ export class Volleyball {
         const b = benchSpot(slot, this.swapped);
         a.x = b.x;
         a.z = b.z;
-        a.id = this.hooks.post(a.x, a.z, 0, ATHLETE_LOOKS[slot]!);
+        a.id = this.hooks.post(a.x, a.z, 0, ATHLETE_LOOKS[slot]!, slot);
         a.back = 0;
         a.down = 0;
       }

@@ -1836,6 +1836,20 @@ Decks are OSM's pier polygons as mapped (assets/miami/landuse.json, ODbL: Miamar
 | Riverwalk | Public Riverwalk landings are not told apart from private quays (no data for them in assets/miami). | To do. |
 | Night | Dock lamps along every deck face every 24 m (emissive heads, no lights). | Estimate. |
 
+## Water taxi landings (#1508)
+
+These four stops are for the game. The two Miami placements use the shipped OSM marina outlines, pier lines and NOAA CUSP shoreline. OSM has no ferry terminal at either tie. Neither the service nor the timetable represents a verified real-world route.
+
+| Landing | Coordinate frame | Shore tie (x, z) | Centre of platform (x, z) | Estimated layout |
+| --- | --- | --- | --- | --- |
+| Isla Larga town | Main map | (4609, −60) | (4575, −60) | West of the town, north of the highway approach. |
+| City waterfront | Main map | (67, −402) | (84, −402) | East from Lantern Point, south of East Quay Marina and clear of the estate wall. |
+| Miami Beach Marina | Miami packet | (−987, 65) | (−1005, 65) | West into the northern water beside w76684742, clear of the existing slips. |
+| Bayside | Miami packet | (−5452, −364) | (−5425, −364) | East into the Miamarina basin at w160029012, south of the adjacent building. |
+
+All dimensions are design estimates. A 3 m piled walkway joins a 4.5 × 8.5 m platform at street height, 0.9 m above still water. The extra length fits two non-overlapping 2 m boarding circles. The nearby seawall opens only across the walkway. The Miami heads have about 3.35 m and 3.77 m of water at their centres respectively, interpolating the 10 m bathymetry grid at the survey's mean sea level. These are coarse estimates. Collision tests also check the game's seabed below the heads and hulls.
+
+The shelter, booth, lamps, painted boarding marks and ten-minute timetable are invented. The yellow taxi reuses the speedboat at LOD 1 with a canvas top, a painted hull stripe and 5 cm of bob. It is scenery. Travel and controls belong to #1509.
 
 ## Bridge and wall seams (#1217)
 

@@ -768,7 +768,7 @@ export class Pursuit {
       const p = this.sim.players.get(id);
       if (!p || !s.enabled || isDead(p)) continue;
       const stars = starsFor(s.heat);
-      if (!stars || tick - s.lastContact > 45) continue;
+      if (!stars || tick - s.lastContact > 45 || !this.police.canReinforce(id, stars)) continue;
       const mine = [...this.cruisers.values()].filter((c) => c.target === id && c.mode !== 'leave' && c.mode !== 'roadblock');
       if (mine.length < cruisersFor(stars) && this.cruisers.size < MAX_CRUISERS) {
         const used = new Set(mine.map((c) => c.role));

@@ -1,6 +1,7 @@
 import { ZOMBIE_BOARD_SIZE, ZOMBIE_PHASES, type ZombiePhase, type ZombieResult } from '../zombies/rules';
 import { ZOMBIE_NOTICES, ZOMBIE_SHOP } from '../zombies/shop';
 import { SUPPLIES, type SquadStatus, type Supply } from '../zombies/supplies';
+import { ALL_SUPPLIES, SUPPLY_SITES, type SupplyChannel } from '../zombies/supply-sites';
 import { WEAPONS } from '../combat';
 
 /** Wire bodies for Zombie Survival. codec.ts owns the header and dispatches here. */
@@ -9,9 +10,11 @@ export const ZOMBIE_ACTION_TYPE = 26;
 
 /** Only the run and the last accepted purchase identify a quote. Earning scrap never invalidates it. */
 export type SquadOrder = { runId: number; purchases: number } & ({ supply: Supply } | { supply: 'build'; repairId: number });
-export type ZombieActionMessage = { type: typeof ZOMBIE_ACTION_TYPE } & ({ spot: number } | SquadOrder);
+/** Upgrade starts a hold at a site, or releases it with -1. */
+export type ZombieActionMessage = { type: typeof ZOMBIE_ACTION_TYPE } & ({ spot: number } | { upgrade: number } | SquadOrder);
 const SQUAD_ORDER = 255;
 const BUILD = 254;
+const UPGRADE = 253;
 const ORDER_BYTES = 1 + 1 + 4 + 4;
 
 /** Spare rounds held for one gun (zombie rooms only: elsewhere reloads are free). */
@@ -51,8 +54,10 @@ export interface ZombieStateMessage {
   noticeSeq: number;
 }
 
-// Three two-bit ranks and two flags fit in one byte.
-const SQUAD_BYTES = 4 + 4 + 1 + 4;
+// Separate six-site masks for loot and upgrades. Only a live hold carries site, player and end tick.
+const SQUAD_BYTES = 4 + 4 + 1 + 4 + 1 + 1;
+const HAS_CHANNEL = 128;
+const CHANNEL_BYTES = 1 + 4 + 4;
 const BODY_BYTES = 1 + 1 + 1 + 4 + 2 + 1 + 4 + SQUAD_BYTES + 1;
 const ENTRY_BYTES = 1 + 2 + 1;
 /** points, myKills, armor, roll weapon, roll at, notice, noticeSeq, reserve count. */
@@ -61,16 +66,38 @@ const RESERVE_BYTES = 1 + 2;
 
 export class ZombieCodecError extends Error {}
 
+function checkUpgrade(site: number): void {
+  if (!Number.isInteger(site) || site < -1 || site >= SUPPLY_SITES.length) throw new ZombieCodecError('bad upgrade site');
+}
+
+function checkProgress(searched: number, upgraded: number, channel: SupplyChannel | null): void {
+  if ((searched & ALL_SUPPLIES) !== searched || (upgraded & ALL_SUPPLIES) !== upgraded) throw new ZombieCodecError('bad supply progress');
+  if (!channel) return;
+  const { site, player, endsAt } = channel;
+  if (!SUPPLY_SITES[site] || (upgraded & (1 << site)) || !player || (player >>> 0) !== player || !endsAt || (endsAt >>> 0) !== endsAt) {
+    throw new ZombieCodecError('bad upgrade channel');
+  }
+}
+
 export function zombieSize(m: ZombieStateMessage | ZombieActionMessage): number {
-  if (m.type === ZOMBIE_ACTION_TYPE) return 'spot' in m ? 1 : ORDER_BYTES + (m.supply === 'build' ? 2 : 0);
-  return BODY_BYTES + Math.min(m.board.length, ZOMBIE_BOARD_SIZE) * ENTRY_BYTES + OWN_BYTES + Math.min(m.reserve.length, 255) * RESERVE_BYTES;
+  if (m.type === ZOMBIE_ACTION_TYPE) {
+    if ('spot' in m) return 1;
+    if ('upgrade' in m) return 2;
+    return ORDER_BYTES + (m.supply === 'build' ? 2 : 0);
+  }
+  return BODY_BYTES + (m.squad.channel ? CHANNEL_BYTES : 0)
+    + Math.min(m.board.length, ZOMBIE_BOARD_SIZE) * ENTRY_BYTES + OWN_BYTES + Math.min(m.reserve.length, 255) * RESERVE_BYTES;
 }
 
 export function writeZombie(m: ZombieStateMessage | ZombieActionMessage, view: DataView, start: number): void {
   let o = start;
   if (m.type === ZOMBIE_ACTION_TYPE) {
     if ('spot' in m) view.setUint8(o, m.spot);
-    else {
+    else if ('upgrade' in m) {
+      checkUpgrade(m.upgrade);
+      view.setUint8(o++, UPGRADE);
+      view.setInt8(o, m.upgrade);
+    } else {
       view.setUint8(o++, SQUAD_ORDER);
       view.setUint8(o++, m.supply === 'build' ? BUILD : SUPPLIES.findIndex((item) => item.id === m.supply));
       view.setUint32(o, m.runId); o += 4;
@@ -93,6 +120,14 @@ export function writeZombie(m: ZombieStateMessage | ZombieActionMessage, view: D
   view.setUint32(o, s.purchases); o += 4;
   view.setUint8(o++, s.guard | (s.recovery << 2) | (s.salvage << 4) | (s.injured ? 64 : 0) | (s.shelterUsed ? 128 : 0));
   view.setUint32(o, s.shelterUntil); o += 4;
+  checkProgress(s.searched, s.upgraded, s.channel);
+  view.setUint8(o++, s.searched);
+  view.setUint8(o++, s.upgraded | (s.channel ? HAS_CHANNEL : 0));
+  if (s.channel) {
+    view.setUint8(o++, s.channel.site);
+    view.setUint32(o, s.channel.player); o += 4;
+    view.setUint32(o, s.channel.endsAt); o += 4;
+  }
   const board = m.board.slice(0, ZOMBIE_BOARD_SIZE);
   view.setUint8(o++, board.length);
   for (const e of board) {
@@ -118,6 +153,12 @@ export function writeZombie(m: ZombieStateMessage | ZombieActionMessage, view: D
 export function readZombieAction(view: DataView, start: number, need: (bytes: number) => void): ZombieActionMessage {
   need(1);
   const spot = view.getUint8(start);
+  if (spot === UPGRADE) {
+    if (view.byteLength !== start + 2) throw new ZombieCodecError('bad upgrade action');
+    const upgrade = view.getInt8(start + 1);
+    checkUpgrade(upgrade);
+    return { type: ZOMBIE_ACTION_TYPE, upgrade };
+  }
   if (spot === SQUAD_ORDER) {
     need(ORDER_BYTES);
     const kind = view.getUint8(start + 1);
@@ -130,7 +171,7 @@ export function readZombieAction(view: DataView, start: number, need: (bytes: nu
     if (!item || view.byteLength !== start + ORDER_BYTES) throw new ZombieCodecError('bad squad order');
     return { type: ZOMBIE_ACTION_TYPE, runId: view.getUint32(start + 2), purchases: view.getUint32(start + 6), supply: item.id };
   }
-  if (spot >= ZOMBIE_SHOP.length) throw new ZombieCodecError('bad buy point');
+  if (spot >= ZOMBIE_SHOP.length || view.byteLength !== start + 1) throw new ZombieCodecError('bad buy point');
   return { type: ZOMBIE_ACTION_TYPE, spot };
 }
 
@@ -150,7 +191,17 @@ export function readZombie(view: DataView, start: number, need: (bytes: number) 
   const purchases = view.getUint32(o); o += 4;
   const bits = view.getUint8(o++);
   const shelterUntil = view.getUint32(o); o += 4;
-  const squad = { runId, purchases, guard: bits & 3, recovery: (bits >> 2) & 3, salvage: (bits >> 4) & 3,
+  const searched = view.getUint8(o++);
+  const flags = view.getUint8(o++);
+  const upgraded = flags & ~HAS_CHANNEL;
+  let channel: SupplyChannel | null = null;
+  if (flags & HAS_CHANNEL) {
+    need(BODY_BYTES + CHANNEL_BYTES);
+    channel = { site: view.getUint8(o), player: view.getUint32(o + 1), endsAt: view.getUint32(o + 5) };
+    o += CHANNEL_BYTES;
+  }
+  checkProgress(searched, upgraded, channel);
+  const squad = { runId, purchases, searched, upgraded, channel, guard: bits & 3, recovery: (bits >> 2) & 3, salvage: (bits >> 4) & 3,
     injured: !!(bits & 64), shelterUsed: !!(bits & 128), shelterUntil };
   const count = view.getUint8(o++);
   if (count > ZOMBIE_BOARD_SIZE) throw new ZombieCodecError('bad zombie board');
@@ -170,7 +221,7 @@ export function readZombie(view: DataView, start: number, need: (bytes: number) 
   if (notice >= ZOMBIE_NOTICES.length) throw new ZombieCodecError('bad zombie notice');
   const noticeSeq = view.getUint8(o++);
   const n = view.getUint8(o++);
-  if (o + n * RESERVE_BYTES > view.byteLength) throw new ZombieCodecError('message truncated');
+  if (o + n * RESERVE_BYTES !== view.byteLength) throw new ZombieCodecError('bad zombie state length');
   const reserve: ZombieReserve[] = [];
   for (let i = 0; i < n; i++) {
     const weapon = view.getUint8(o);

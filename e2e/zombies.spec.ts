@@ -1,4 +1,7 @@
 import { spawn, type ChildProcess } from 'node:child_process';
+import { TICK_HZ } from '../packages/shared/src/constants';
+import type { ZombieStateMessage } from '../packages/shared/src/net/zombie-codec';
+import { SUPPLY_BOOST, SUPPLY_SCRAP } from '../packages/shared/src/zombies/supply-sites';
 import { expect as baseExpect, test, type BrowserContext, type Page } from './fixtures';
 
 const expect = baseExpect.configure({ timeout: 30_000 });
@@ -12,10 +15,10 @@ let server: ChildProcess | undefined;
 // Closed in afterAll, pass or fail, so its page stops rendering under the next spec.
 let context: BrowserContext | undefined;
 
-test.beforeAll(async () => {
+async function startCity() {
   server = spawn('pnpm', ['--filter', '@game/server', 'exec', 'tsx', 'src/main.ts'], { env: { ...process.env, PORT: String(PORT), MARINE: '0', PEDS: '16', POLICE: '1' }, stdio: 'ignore' });
   await expect.poll(async () => (await fetch(`${SERVER}/healthz`).catch(() => null))?.ok ?? false, { timeout: 60_000, intervals: [250] }).toBe(true);
-});
+}
 
 test.afterAll(async () => {
   await context?.close();
@@ -24,6 +27,9 @@ test.afterAll(async () => {
 
 interface GameDebug {
   snapshots: number;
+  room: string;
+  playerId: number;
+  zombies: { state: ZombieStateMessage | null };
   self: { x: number; z: number } | null;
   health: number;
   wanted: { stars: number } | null;
@@ -38,6 +44,7 @@ const setYaw = (page: Page, yaw: number) => page.evaluate((y) => (window as unkn
 
 test('a player who joins a Zombie Survival room finds the city going on, police fighting the outbreak, and can still move once the wave comes', async ({ browser }) => {
   test.setTimeout(180_000);
+  await startCity();
   context = await browser.newContext({ viewport: { width: 480, height: 270 } });
   const page = await context.newPage();
   const errors: string[] = [];
@@ -62,4 +69,96 @@ test('a player who joins a Zombie Survival room finds the city going on, police 
   await expect.poll(async () => (await game(page, (g) => g.self))!.z - before.z, { timeout: 10_000, intervals: [100] }).toBeGreaterThan(4);
   await game(page, (g) => g.press('KeyW', false));
   expect(errors).toEqual([]);
+});
+
+test('a supply case pays once and both players see the scout interrupt and finish a 30-second upgrade', async ({ browser, baseURL }) => {
+  test.setTimeout(240_000);
+  const { startGameServer } = await import('../packages/server/src/game-server');
+  // On the pavement seven metres north of the case, facing the front door.
+  const world = await startGameServer({ host: '127.0.0.1', port: 0, spawn: { x: 18.5, z: -209.5, yaw: Math.PI } });
+  const errors: string[] = [];
+  const outbreak = () => [...world.rooms.slots.values()].find((slot) => slot.mode === 'zombies')?.room;
+  const join = async (first = false) => {
+    const page = await (await browser.newContext({ viewport: { width: 640, height: 400 } })).newPage();
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.goto(`${baseURL ?? 'http://127.0.0.1:5173'}/?play=zombies&quality=low&server=${encodeURIComponent(world.url)}`);
+    if (first) {
+      // Only defer the first wave in this isolated room. Movement, snapshots and the upgrade run at normal speed.
+      await expect.poll(() => outbreak()?.zombies.waves.phase, { timeout: 90_000 }).toBe('countdown');
+      const waves = outbreak()!.zombies.waves;
+      waves.nextAt += 240 * TICK_HZ;
+      waves.revision++;
+    }
+    await expect.poll(() => page.evaluate(() => (window as unknown as { __game?: GameDebug }).__game?.snapshots ?? 0), { timeout: 90_000 }).toBeGreaterThan(2);
+    await expect.poll(() => game(page, (g) => g.zombies.state?.joined)).toBe(true);
+    return page;
+  };
+  try {
+    const scout = await join(true);
+    const room = outbreak()!;
+    const player = await game(scout, (g) => g.playerId);
+    const before = await game(scout, (g) => g.zombies.state!);
+    expect(before.squad.searched).toBe(0);
+    await expect(scout.locator('.zb-guide')).toContainText('Low Tide');
+    await setYaw(scout, Math.PI);
+    await game(scout, (g) => g.press('KeyW', true));
+    // Stop on the case in the browser, without waiting for a server round trip to release the movement key.
+    await scout.waitForFunction(() => {
+      const g = (window as unknown as { __game: GameDebug }).__game;
+      if (!g.self || g.self.z < -203) return false;
+      g.press('KeyW', false);
+      return true;
+    }, undefined, { timeout: 20_000 });
+    await expect.poll(() => game(scout, (g) => g.zombies.state?.squad.searched), { intervals: [100] }).toBe(1);
+    const teammate = await join();
+    const team = [scout, teammate];
+    expect(await game(teammate, (g) => g.room)).toBe(await game(scout, (g) => g.room));
+    expect(await game(teammate, (g) => g.playerId)).not.toBe(player);
+    const squad = (page: Page) => game(page, (g) => g.zombies.state!.squad);
+    for (const page of team) {
+      const state = await game(page, (g) => g.zombies.state!);
+      expect(state.squad).toMatchObject({ runId: before.squad.runId, searched: 1, upgraded: 0, channel: null });
+      expect(state.scrap).toBe(before.scrap + SUPPLY_SCRAP);
+      await expect(page.locator('.zb-guide')).toBeVisible();
+      await expect(page.locator('.zb-guide strong')).not.toHaveText(`+${SUPPLY_BOOST}% damage`);
+    }
+
+    const start = async () => {
+      await expect(scout.locator('.zb-upgrade')).toBeVisible();
+      await expect(teammate.locator('.zb-upgrade')).toBeHidden();
+      const pressedAt = room.tick;
+      await game(scout, (g) => g.press('KeyE', true));
+      await expect.poll(() => squad(scout)).toMatchObject({ upgraded: 0, channel: { player, site: 0 } });
+      const channel = (await squad(scout)).channel!;
+      expect(channel.endsAt).toBeGreaterThanOrEqual(pressedAt + 30 * TICK_HZ);
+      expect(channel.endsAt).toBeLessThanOrEqual(room.tick + 30 * TICK_HZ);
+      await expect.poll(() => squad(teammate)).toMatchObject({ upgraded: 0, channel });
+      for (const page of team) await expect(page.locator('.zb-channel')).toBeVisible();
+      await expect(scout.locator('.zb-channel')).toContainText('Upgrading · Low Tide');
+      await expect(teammate.locator('.zb-channel')).toContainText('Cover · Low Tide');
+      return channel.endsAt;
+    };
+    const interrupted = await start();
+    await game(scout, (g) => g.press('KeyE', false));
+    for (const page of team) {
+      await expect.poll(() => squad(page)).toMatchObject({ channel: null, upgraded: 0 });
+      await expect(page.locator('.zb-channel')).toBeHidden();
+    }
+    expect(room.tick).toBeLessThan(interrupted);
+
+    const finish = await start();
+    expect(finish).toBeGreaterThan(interrupted);
+    await expect.poll(async () => (await squad(scout)).upgraded, { timeout: 60_000 }).toBe(1);
+    expect(room.tick).toBeGreaterThanOrEqual(finish);
+    await game(scout, (g) => g.press('KeyE', false));
+    for (const page of team) {
+      await expect.poll(() => squad(page)).toMatchObject({ searched: 1, upgraded: 1, channel: null });
+      expect(await game(page, (g) => g.zombies.state!.scrap)).toBe(before.scrap + SUPPLY_SCRAP);
+      await expect(page.locator('.zb-guide strong')).toHaveText(`+${SUPPLY_BOOST}% damage`);
+      await expect(page.locator('.zb-channel')).toBeHidden();
+    }
+    expect(errors).toEqual([]);
+  } finally {
+    await world.close();
+  }
 });

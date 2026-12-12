@@ -1,10 +1,12 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { WebSocket } from 'ws';
-import { ACCESS_CODE_CLOSE, BASE_SPAWN, CloseCode, hasBase, modeOfRoomId, onBase, createMessageDecoder, encode, MessageType, PROTOCOL_VERSION, type GameMode, type HelloMessage, type Message, type VoiceMessage } from '@game/shared';
+import { ACCESS_CODE_CLOSE, BASE_SPAWN, CloseCode, hasBase, modeOfRoomId, onBase, createMessageDecoder, encode, MessageType, PROTOCOL_VERSION, SUPPLY_SITES, type GameMode, type HelloMessage, type Message, type VoiceMessage } from '@game/shared';
 import { startGameServer, type GameServer } from './game-server';
+import { accountsFromEnv } from './accounts/setup';
+import { FileSurvivalRecords } from './survival-records';
 
 let server: GameServer | null = null;
 afterEach(async () => {
@@ -23,13 +25,13 @@ function connect(url: string, origin?: string, autoPong = true) {
 }
 
 /** A browser-style client: opens with `?v=` and sends a Join first. */
-function enter(url: string, room = '', resume = '', version = PROTOCOL_VERSION, mode: GameMode = 'free', at = '') {
+function enter(url: string, room = '', resume = '', version = PROTOCOL_VERSION, mode: GameMode = 'free', at = '', ticket = '') {
   const ws = new WebSocket(`${url.replace('http', 'ws')}/ws?v=${version}`);
   ws.binaryType = 'arraybuffer';
   const messages: Message[] = [];
   const decode = createMessageDecoder();
   ws.on('message', (data) => messages.push(decode(data as ArrayBuffer)));
-  ws.on('open', () => ws.send(encode({ type: MessageType.Join, room, mode, resume, ticket: '', ...(at ? { at } : {}) })));
+  ws.on('open', () => ws.send(encode({ type: MessageType.Join, room, mode, resume, ticket, ...(at ? { at } : {}) })));
   const closed = new Promise<{ code: number; reason: string }>((resolve) => ws.once('close', (code, reason) => resolve({ code, reason: reason.toString() })));
   const hello = async (): Promise<HelloMessage> => {
     await waitFor(() => messages.some((m) => m.type === MessageType.Hello));
@@ -448,6 +450,28 @@ describe('rooms', () => {
     for (const client of [first, second, rejoined, free]) client.ws.close();
   });
 
+  it('keeps the loot but cancels an upgrade when another socket takes over a live player', async () => {
+    server = await startGameServer({ port: 0, host: '127.0.0.1', spawn: SUPPLY_SITES[0] });
+    const owner = enter(server.url, '', '', PROTOCOL_VERSION, 'zombies');
+    const hello = await owner.hello();
+    const states = (c: typeof owner) => c.messages.filter((m) => m.type === MessageType.ZombieState);
+    await waitFor(() => states(owner).at(-1)?.squad.searched === 1);
+    const hold = encode({ type: MessageType.ZombieAction, upgrade: 0 });
+    owner.ws.send(hold);
+    await waitFor(() => states(owner).at(-1)?.squad.channel?.player === hello.playerId);
+    const deadline = states(owner).at(-1)!.squad.channel!.endsAt;
+
+    const back = enter(server.url, hello.room, hello.resume, PROTOCOL_VERSION, 'zombies');
+    expect((await back.hello()).resumed).toBe(true);
+    expect((await owner.closed).code).toBe(CloseCode.Replaced);
+    await waitFor(() => states(back).length > 0);
+    expect(states(back)[0]!.squad).toMatchObject({ searched: 1, upgraded: 0, channel: null });
+    back.ws.send(hold);
+    await waitFor(() => states(back).at(-1)?.squad.channel?.player === hello.playerId);
+    expect(states(back).at(-1)!.squad.channel!.endsAt).toBeGreaterThan(deadline);
+    back.ws.close();
+  });
+
   it('shares one barricade purchase and sends a baseline to a late join and a resumed socket', async () => {
     server = await startGameServer({ port: 0, host: '127.0.0.1' });
     const owner = enter(server.url, '', '', PROTOCOL_VERSION, 'zombies');
@@ -649,6 +673,120 @@ describe('rooms', () => {
     await waitFor(() => !server!.rooms.slots.has('bay-2'), 4000);
     expect(disposed).toHaveBeenCalledOnce();
     expect([...server.rooms.slots.keys()]).toEqual(['bay-1']);
+  });
+});
+
+describe('Zombie Survival leaderboard', () => {
+  const path = '/api/zombies/leaderboard';
+  const read = async () => {
+    const response = await fetch(server!.url + path);
+    expect(response.status).toBe(200);
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    return response.json();
+  };
+
+  // Skip only the countdown. The room still handles enrolment, spawns, scores and the change to game over.
+  const startWave = async (hello: HelloMessage) => {
+    const room = server!.rooms.slots.get(hello.room)!.room;
+    await waitFor(() => room.zombies.isPlaying(hello.playerId));
+    room.zombies.waves.nextAt = room.tick;
+    await waitFor(() => room.zombies.zombies.size > 0);
+    return room;
+  };
+
+  it('publishes a squad wipe just once, retaining the result but no guest aliases across a restart', async ({ onTestFinished }) => {
+    const dir = mkdtempSync(join(tmpdir(), 'survival-server-'));
+    onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
+    const start = () => startGameServer({ port: 0, host: '127.0.0.1', survivalRecords: new FileSurvivalRecords(join(dir, 'scores.json')) });
+    server = await start();
+    const a = enter(server.url, 'zombies-1');
+    const first = await a.hello();
+    const b = enter(server.url, first.room);
+    const second = await b.hello();
+    const room = await startWave(second);
+    const infected = [...room.zombies.zombies.keys()][0]!;
+    room.zombies.damage(infected, 999, room.tick, first.playerId);
+    room.combat.hurt(first.playerId, 999, room.tick);
+    await waitFor(() => !room.zombies.isPlaying(first.playerId));
+    expect(await read()).toEqual({ runs: [] });
+    room.combat.hurt(second.playerId, 999, room.tick);
+    await waitFor(() => b.messages.some((m) => m.type === MessageType.ZombieState && m.phase === 'over'));
+    const board = await read();
+    expect(board).toEqual({ runs: [{ wave: 1, kills: 1, players: 2, names: ['Guest', 'Guest'], finishedAt: expect.any(Number) }] });
+
+    const back = enter(server.url, first.room, first.resume);
+    expect((await back.hello()).resumed).toBe(true);
+    const tick = room.tick;
+    await waitFor(() => room.tick >= tick + 5);
+    expect(await read()).toEqual(board);
+    await server.close();
+    server = await start();
+    expect(await read()).toEqual(board);
+  });
+
+  it('publishes only a signed-in player’s username and removes it when the player deletes the account', async () => {
+    const accounts = (await accountsFromEnv({ AUTH_DEV_SECRET: 'local-leaderboard-test' }, () => {}))!;
+    const { account } = await accounts.devSignIn('survivor');
+    const player = await accounts.setUsername(account, 'Survivor_1');
+    server = await startGameServer({ port: 0, host: '127.0.0.1', accounts });
+    const client = enter(server.url, 'zombies-1', '', PROTOCOL_VERSION, 'zombies', '', accounts.ticket(player));
+    const hello = await client.hello();
+    const room = await startWave(hello);
+    room.zombies.damage([...room.zombies.zombies.keys()][0]!, 999, room.tick, hello.playerId);
+    room.combat.hurt(hello.playerId, 999, room.tick);
+    await waitFor(() => room.zombies.waves.phase === 'over');
+    const score = { wave: 1, kills: 1, players: 1, finishedAt: expect.any(Number) };
+    expect(await read()).toEqual({ runs: [{ ...score, names: ['Survivor_1'] }] });
+    await accounts.delete(player);
+    expect(await read()).toEqual({ runs: [{ ...score, names: ['Former player'] }] });
+  });
+
+  it('rejects submitted scores, ignores an empty run and finishes only when the last survivor actually leaves', async () => {
+    server = await startGameServer({ port: 0, host: '127.0.0.1', maxRooms: 3, reconnectGraceMs: 10_000 });
+    const response = await fetch(server.url + path, { method: 'POST', body: JSON.stringify({ wave: 999 }) });
+    expect(response.status).toBe(405);
+    expect(response.headers.get('allow')).toBe('GET');
+    const empty = enter(server.url, 'zombies-1');
+    const first = await startWave(await empty.hello());
+    empty.ws.close(CloseCode.Leave, 'menu');
+    await waitFor(() => first.players.size === 0);
+    expect(await read()).toEqual({ runs: [] });
+
+    const survivor = enter(server.url, 'zombies-2');
+    const hello = await survivor.hello();
+    const room = await startWave(hello);
+    room.zombies.damage([...room.zombies.zombies.keys()][0]!, 999, room.tick, hello.playerId);
+    survivor.ws.terminate();
+    await survivor.closed;
+    expect(await read()).toEqual({ runs: [] });
+    const back = enter(server.url, hello.room, hello.resume);
+    expect((await back.hello()).resumed).toBe(true);
+    back.ws.close(CloseCode.Leave, 'menu');
+    await waitFor(() => room.players.size === 0);
+    expect(await read()).toEqual({ runs: [{ wave: 1, kills: 1, players: 1, names: ['Guest'], finishedAt: expect.any(Number) }] });
+  });
+
+  it('forgets the first squad when everyone leaves during the countdown and the next squad reuses its room', async () => {
+    server = await startGameServer({ port: 0, host: '127.0.0.1' });
+    const a = enter(server.url, 'zombies-1');
+    const first = await a.hello();
+    const b = enter(server.url, first.room);
+    const second = await b.hello();
+    const room = server.rooms.slots.get(first.room)!.room;
+    await waitFor(() => room.zombies.isPlaying(second.playerId));
+    expect(room.zombies.waves.phase).toBe('countdown');
+    a.ws.close(CloseCode.Leave);
+    b.ws.close(CloseCode.Leave);
+    await waitFor(() => room.players.size === 0);
+    expect(await read()).toEqual({ runs: [] });
+
+    const next = enter(server.url, first.room);
+    const solo = await next.hello();
+    await startWave(solo);
+    room.zombies.damage([...room.zombies.zombies.keys()][0]!, 999, room.tick, solo.playerId);
+    room.combat.hurt(solo.playerId, 999, room.tick);
+    await waitFor(() => room.zombies.waves.phase === 'over');
+    expect(await read()).toEqual({ runs: [{ wave: 1, kills: 1, players: 1, names: ['Guest'], finishedAt: expect.any(Number) }] });
   });
 });
 

@@ -1,11 +1,11 @@
 import { TICK_HZ } from './constants';
-import { FISH, fishWeightKg, type FishKind } from './spearfish';
+import { ROD_FISH, rodWeightKg, type RodKind } from './rod-fish';
 export { FISH_STALL, FISHMONGER, FISH_STALL_ZONE, fishStallAt, fishStallStatics } from './world/fish-stall';
 
 /**
  * The fish market (docs/PLAN.md, "Fish market"): speared fish go into a catch bag instead of paying at once, and the
  * fishmonger's stall on the East Quay jetty head buys them by weight. Prices come from the species table
- * (`pricePerKg`, `fishWeightKg`), a trophy fish is worth half again, a bounty species double, and selling one species
+ * (`pricePerKg`, `rodWeightKg`), a trophy fish is worth half again, a bounty species double, and selling one species
  * over and over drives its price down (per player) until it recovers.
  */
 
@@ -27,17 +27,17 @@ export const HAUL_SPEED = 0.5;
 
 /** A fish in the bag, as the server and the owner's client know it. */
 export interface BagFish {
-  kind: FishKind;
+  kind: RodKind;
   lengthCm: number;
   trophy: boolean;
   bounty: boolean;
 }
 
-export const bagFishKg = (f: Pick<BagFish, 'kind' | 'lengthCm'>): number => fishWeightKg(f.kind, f.lengthCm);
+export const bagFishKg = (f: Pick<BagFish, 'kind' | 'lengthCm'>): number => rodWeightKg(f.kind, f.lengthCm);
 
 /** What the market pays for one fish with `demand` (0.5..1) for its species. Whole dollars. */
 export function fishValue(f: BagFish, demand = 1): number {
-  const species = FISH[f.kind]!;
+  const species = ROD_FISH[f.kind]!;
   return Math.max(1, Math.round(bagFishKg(f) * species.pricePerKg * FISH_PRICE_RATE * (f.trophy ? FISH_TROPHY_BONUS : 1) * (f.bounty ? FISH_BOUNTY_BONUS : 1) * demand));
 }
 
@@ -59,13 +59,13 @@ export interface Sale {
   sold: { fish: BagFish; price: number }[];
   kept: BagFish[];
   total: number;
-  /** The species' demand after the sale (0.5..1), in FishKind order. */
+  /** The species' demand after the sale (0.5..1), in RodKind order. */
   demand: number[];
 }
 
 /** Prices a bag at the stall: each fish of a species in turn lowers that species' price. Pure, so the server and tests share it. */
 export function priceSale(bag: readonly BagFish[], demand: readonly number[], keepTrophies: boolean): Sale {
-  const next = FISH.map((_, i) => demand[i] ?? 1);
+  const next = ROD_FISH.map((_, i) => demand[i] ?? 1);
   const sold: Sale['sold'] = [];
   const kept: BagFish[] = [];
   let total = 0;

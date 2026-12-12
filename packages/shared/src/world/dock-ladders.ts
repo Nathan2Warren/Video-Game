@@ -1,3 +1,4 @@
+import { FERRY_DOCKS } from './ferries';
 import { shoreEdges, type Land, type ShoreEdge } from './block';
 import { DOCK_LANDS } from './city';
 
@@ -42,7 +43,15 @@ export const isLadderEdge = (e: ShoreEdge): boolean => {
 export const fixtureAt = (e: ShoreEdge, t: number): DockFixture => (e.axis === 'x' ? { x: t, z: e.at, axis: 'x', out: e.out } : { x: e.at, z: t, axis: 'z', out: e.out });
 
 /** Every dock ladder in a layout with these lands (none when it has no docks). */
-export function dockLadders(all: readonly Land[], dock: readonly Land[] = DOCK_LANDS): DockLadder[] {
+export function dockLadders(all: readonly Land[], dock?: readonly Land[]): DockLadder[] {
+  if (!dock) {
+    const ladders = dockLadders(all, DOCK_LANDS);
+    // On ferry platforms the outer edge is occupied by the taxi. Keep one ladder on the open north end.
+    for (const { deck: [, head] } of FERRY_DOCKS) {
+      if (all.includes(head)) ladders.push({ x: (head.west + head.east) / 2, z: head.north, nx: 0, nz: -1 });
+    }
+    return ladders;
+  }
   const present = dock.filter((d) => all.some((l) => l.name === d.name));
   if (!present.length) return [];
   return dockEdges(all, present)
