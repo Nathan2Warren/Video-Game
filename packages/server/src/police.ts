@@ -77,6 +77,7 @@ interface Session {
   lastX: number;
   lastZ: number;
   nextDispatch: number;
+  losses: number;
 }
 
 interface Officer {
@@ -131,6 +132,7 @@ export class Police {
   readonly officers = new Map<number, Officer>();
   private alive: Officer[] = [];
   private nextId = OFFICER_ID_BASE;
+  private losses = 0;
   /** Fires an officer's shot at `player` (who may be in a car): the room damages them or the car and shows the tracer. */
   shoot?: (officer: number, player: number, shot: ShotEvent, damage: number, tick: number) => void;
   /**
@@ -172,6 +174,7 @@ export class Police {
     private sim: Simulation,
     private nodes: readonly WalkNode[],
     private rng: Rng,
+    private readonly survival = false,
   ) {
     this.grid = new SegmentGrid(nodes.length, (i, o) => {
       o[0] = o[2] = nodes[i]!.x;
@@ -187,7 +190,27 @@ export class Police {
   }
 
   join(id: number, enabled = true): void {
-    this.sessions.set(id, { enabled, heat: 0, lastContact: 0, lastX: 0, lastZ: 0, nextDispatch: 0 });
+    this.sessions.set(id, { enabled, heat: 0, lastContact: 0, lastX: 0, lastZ: 0, nextDispatch: 0, losses: 0 });
+  }
+
+  resetPopulation(): void {
+    this.losses = 0;
+    for (const s of this.sessions.values()) s.losses = 0;
+  }
+
+  /** A recall or boarding a cruiser is temporary. Only dead or turned officers leave the roster. */
+  private lost(o: Officer): void {
+    if (!this.survival || o.guard) return;
+    this.losses++;
+    const s = this.sessions.get(o.target);
+    if (s) s.losses++;
+  }
+
+  /** Reinforcements for a higher wanted level are possible, but fallen officers keep their slots. */
+  canReinforce(target: number, stars: number): boolean {
+    if (!this.losses) return true;
+    const lost = this.sessions.get(target)?.losses ?? 0;
+    return this.living() + this.losses < MAX_OFFICERS && (!lost || this.crewSize(target) + lost < officersFor(stars));
   }
 
   leave(id: number): void {
@@ -270,6 +293,7 @@ export class Police {
     if (!o || o.health <= 0) return false;
     o.health = Math.max(0, o.health - amount);
     if (o.health > 0) return false;
+    this.lost(o);
     o.diedAt = tick;
     o.downUntil = 0;
     return true;
@@ -340,7 +364,7 @@ export class Police {
         }
         while (crew.length > officersFor(stars)) this.officers.delete(crew.pop()!.id);
       }
-      if (crew.length + (this.seated?.(id) ?? 0) < officersFor(stars) && this.living() < MAX_OFFICERS && tick >= s.nextDispatch && tick - s.lastContact < PURSUIT_TICKS) {
+      if (crew.length + (this.seated?.(id) ?? 0) + s.losses < officersFor(stars) && this.living() + this.losses < MAX_OFFICERS && tick >= s.nextDispatch && tick - s.lastContact < PURSUIT_TICKS) {
         s.nextDispatch = tick + DISPATCH_TICKS;
         const at = this.locate?.(id) ?? p;
         this.dispatch(id, at.x, at.z, tick);
@@ -671,6 +695,7 @@ export class Police {
   take(id: number): { x: number; y: number; z: number; yaw: number; look: number } | null {
     const o = this.officers.get(id);
     if (!o || o.health <= 0) return null;
+    this.lost(o);
     this.remove(id);
     return { x: o.x, y: o.y, z: o.z, yaw: o.yaw, look: (o.guard ? GUARD_LOOK : POLICE_LOOK) + o.look };
   }
