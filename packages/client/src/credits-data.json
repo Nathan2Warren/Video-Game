@@ -3365,6 +3365,7 @@
      "license": "ODbL 1.0",
      "url": "https://www.openstreetmap.org/copyright",
      "files": [
+      "street-furniture-poses.json",
       "buildings.json",
       "buildings-beyond.json",
       "streets.json",
@@ -3611,6 +3612,7 @@
      "license": "Facts, not copyrightable",
      "url": "https://www.miami.gov/",
      "files": [
+      "street-furniture-poses.json",
       "water/marinas.json",
       "water/seawalls.json",
       "water/bridges.json",
