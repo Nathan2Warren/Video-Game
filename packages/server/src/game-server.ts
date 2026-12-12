@@ -8,6 +8,7 @@ import { seededDecks, seededRandom } from './casino';
 import { primePhysicsStep, warmUp } from './warmup';
 import { Room } from './room';
 import { Roster } from './roster';
+import { RoomVoice, VoiceBudget } from './room-voice';
 import { MiamiTables, miamiTablesDir } from './miami-tables';
 import { BeachClub } from './beach-club';
 import { LuceroCrowd } from './club-lucero';
@@ -156,6 +157,7 @@ const PING_MS = 4000;
 /** The sockets and send cadence of one room. */
 interface RoomNet {
   sockets: Map<number, WebSocket>;
+  voice: RoomVoice;
   /** Players whose socket dropped, and when (server clock) their grace runs out. */
   away: Map<number, number>;
   tokens: Map<number, string>;
@@ -219,8 +221,17 @@ export async function startGameServer(options: GameServerOptions): Promise<GameS
   const netOf = (slot: RoomSlot): RoomNet => {
     let net = nets.get(slot.id);
     if (!net) {
+      const sockets = new Map<number, WebSocket>();
+      const voice = new RoomVoice(slot.room, (id, message) => {
+        const ws = sockets.get(id);
+        if (!ws || ws.readyState !== WebSocket.OPEN) return;
+        // Drop negotiation traffic before it competes with game state. Preserve revocations.
+        if (ws.bufferedAmount > MAX_BUFFERED_BYTES) return ws.terminate();
+        if (message.data && ws.bufferedAmount > MAX_BUFFERED) return;
+        ws.send(encode(message));
+      });
       // Rooms send snapshots on different ticks, so two rooms' sends don't land together.
-      net = { sockets: new Map(), away: new Map(), tokens: new Map(), names: new Map(), roster: new Roster(), accounts: new Map(), ticksSinceSnapshot: slot.index % SNAPSHOT_EVERY_TICKS, meanTickMs: 0 };
+      net = { sockets, voice, away: new Map(), tokens: new Map(), names: new Map(), roster: new Roster(), accounts: new Map(), ticksSinceSnapshot: slot.index % SNAPSHOT_EVERY_TICKS, meanTickMs: 0 };
       nets.set(slot.id, net);
     }
     return net;
@@ -315,14 +326,15 @@ export async function startGameServer(options: GameServerOptions): Promise<GameS
     for (const slot of rooms.slots.values()) {
       if (slot.room.players.size === 0) continue;
       const started = clock.now();
+      const net = netOf(slot);
       try {
         slot.room.step();
+        net.voice.refresh();
       } catch (error) {
         // A bug in one room's tick mustn't take every other room (and the process) down with it.
         tickErrors++;
         if (tickErrors <= 5 || tickErrors % 1000 === 0) console.error(`room ${slot.id} tick failed (${tickErrors} so far)`, error);
       }
-      const net = netOf(slot);
       net.meanTickMs += (clock.now() - started - net.meanTickMs) * 0.02;
     }
   }, (ran) => {
@@ -400,6 +412,7 @@ export async function startGameServer(options: GameServerOptions): Promise<GameS
     if (token) resumable.delete(token);
     net.tokens.delete(id);
     net.away.delete(id);
+    net.voice.leave(id);
     net.sockets.delete(id);
     slot.room.removePlayer(id);
     rooms.touch(slot);
@@ -431,7 +444,10 @@ export async function startGameServer(options: GameServerOptions): Promise<GameS
     const { room } = slot;
     const net = netOf(slot);
     const previous = net.sockets.get(id);
-    if (previous && previous !== ws) previous.close(CloseCode.Replaced, 'resumed elsewhere');
+    if (previous && previous !== ws) {
+      net.voice.leave(id);
+      previous.close(CloseCode.Replaced, 'resumed elsewhere');
+    }
     net.sockets.set(id, ws);
     net.roster.changed();
     net.away.delete(id);
@@ -480,12 +496,19 @@ export async function startGameServer(options: GameServerOptions): Promise<GameS
       probe();
     }, PING_MS).unref();
 
+    let voiceBudget: VoiceBudget | undefined;
     ws.on('message', (data: RawData, isBinary: boolean) => {
       if (!isBinary) return ws.close(1003, 'binary only');
       try {
         const message = decode(data instanceof ArrayBuffer ? data : new Uint8Array(data as Buffer));
         if (message.type === MessageType.Input) room.receiveInputs(id, message.inputs);
-        else if (message.type === MessageType.CasinoAction) room.casino.action(id, message.action, message.arg, room.tick);
+        else if (message.type === MessageType.Voice) {
+          if (net.sockets.get(id) !== ws || ws.readyState !== WebSocket.OPEN) return;
+          const now = clock.now();
+          voiceBudget ??= new VoiceBudget(now);
+          if (voiceBudget.allow(message.kind, now)) net.voice.receive(id, message);
+          else if (message.kind === 'join') net.voice.unavailable(id);
+        } else if (message.type === MessageType.CasinoAction) room.casino.action(id, message.action, message.arg, room.tick);
         else if (message.type === MessageType.BankAction) room.banks[message.site]?.action(id, message.action, message.item, room.tick);
         else if (message.type === MessageType.TruckAction) room.truck?.action(id, message.action, room.tick);
         else if (message.type === MessageType.EstateAction) room.estates.action(id, message.item, room.tick);
@@ -508,6 +531,7 @@ export async function startGameServer(options: GameServerOptions): Promise<GameS
       clearInterval(ping);
       // Replaced by a resume on another socket: the player carries on there.
       if (net.sockets.get(id) !== ws || !rooms.slots.has(slot.id)) return;
+      net.voice.leave(id);
       net.sockets.delete(id);
       net.roster.changed();
       if (LEAVE_CODES.has(code) || draining || graceMs <= 0) removePlayer(slot, id);

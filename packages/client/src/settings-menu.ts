@@ -36,7 +36,8 @@ export interface ToggleSpec {
 
 export interface ToggleHandle {
   /** Shows the state it really is (the switch never moves on its own). */
-  set(on: boolean): void;
+  set(on: boolean, detail?: string): void;
+  show(visible: boolean): void;
   /** Greys it out and shows `detail` instead of the usual line (a room where the setting doesn't apply). */
   lock(detail: string | null): void;
 }
@@ -53,7 +54,12 @@ export class SettingsMenu {
   private readonly resume = document.createElement('button');
   private opener: HTMLElement | null = null;
 
-  constructor(onLeave: () => void) {
+  constructor(onLeave: () => void, private readonly game: {
+    canvas: HTMLElement;
+    blocked(): boolean;
+    release(): void;
+    cancelSelection(): boolean;
+  }) {
     this.style.textContent = CSS;
     this.root.className = 'sm';
     this.root.setAttribute('role', 'dialog');
@@ -88,7 +94,9 @@ export class SettingsMenu {
     this.root.addEventListener('pointerdown', (e) => {
       if (e.target === this.root) this.close();
     });
-    window.addEventListener('keydown', this.onKey);
+    window.addEventListener('keydown', this.onKey, true);
+    document.addEventListener('pointerlockchange', this.onLock);
+    window.addEventListener('blur', this.onBlur);
     document.head.append(this.style);
     document.body.append(this.root);
   }
@@ -157,10 +165,12 @@ export class SettingsMenu {
     row.addEventListener('click', () => spec.onChange(!on));
     this.rows.append(row);
     return {
-      set: (value) => {
+      set: (value, detail) => {
         on = value;
         row.setAttribute('aria-checked', String(value));
+        if (detail !== undefined) small.textContent = detail;
       },
+      show: (visible) => { row.style.display = visible ? '' : 'none'; },
       lock: (detail) => {
         row.disabled = detail !== null;
         small.textContent = detail ?? spec.detail;
@@ -170,6 +180,8 @@ export class SettingsMenu {
 
   open(): void {
     if (this.isOpen) return;
+    this.hadLock = false;
+    this.game.release();
     this.opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     // Free the mouse so the menu can be clicked; the game takes it back on the next click.
     document.exitPointerLock?.();
@@ -190,12 +202,44 @@ export class SettingsMenu {
   }
 
   dispose(): void {
-    window.removeEventListener('keydown', this.onKey);
+    window.removeEventListener('keydown', this.onKey, true);
+    document.removeEventListener('pointerlockchange', this.onLock);
+    window.removeEventListener('blur', this.onBlur);
     this.root.remove();
     this.style.remove();
   }
 
+  private hadLock = false;
+  private onBlur = (): void => { this.hadLock = false; };
+
+  // Chrome can consume Escape itself. A blur or another panel deliberately freeing the pointer is not a menu request.
+  private onLock = (): void => {
+    const wasLocked = this.hadLock;
+    this.hadLock = document.pointerLockElement === this.game.canvas;
+    if (!wasLocked || document.pointerLockElement || !document.hasFocus() || document.hidden || this.isOpen) return;
+    if (!this.game.blocked() && !this.game.cancelSelection()) this.open();
+  };
+
   private onKey = (e: KeyboardEvent): void => {
-    if (e.code === 'Escape' && this.isOpen) this.close();
+    if (this.isOpen) {
+      // Keep keyboard navigation inside the card and out of gameplay. Space and Enter still activate buttons.
+      e.stopImmediatePropagation();
+      if (e.code === 'Escape') {
+        e.preventDefault();
+        if (!e.repeat) this.close();
+      } else if (e.code === 'Tab') {
+        const buttons = Array.from(this.root.querySelectorAll<HTMLButtonElement>('button:enabled')).filter((b) => b.getClientRects().length);
+        const i = buttons.findIndex((b) => b === document.activeElement);
+        e.preventDefault();
+        buttons[(i + (e.shiftKey ? -1 : 1) + buttons.length) % buttons.length]?.focus();
+      }
+      return;
+    }
+    if (e.code !== 'Escape' || e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented || this.game.blocked()) return;
+    if (e.target instanceof HTMLElement && (e.target.isContentEditable || e.target.matches('input,select,textarea'))) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    this.hadLock = false;
+    if (!this.game.cancelSelection()) this.open();
   };
 }

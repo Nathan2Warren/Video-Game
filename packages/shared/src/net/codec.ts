@@ -41,7 +41,9 @@ import { GEAR_ACTION_TYPE, GEAR_STATE_TYPE, GearCodecError, gearSize, readGear, 
 import { GUN_STORE_ACTION_TYPE, GUN_STORE_STATE_TYPE, GunStoreCodecError, gunStoreSize, readGunStore, writeGunStore, type GunStoreActionMessage, type GunStoreStateMessage } from './gun-store-codec';
 import { HELLO_TYPE, helloSize, JOIN_TYPE, joinSize, readHello, readJoin, SessionCodecError, writeHello, writeJoin, type HelloMessage, type JoinMessage } from './session-codec';
 import { MARKET_ACTION_TYPE, MARKET_STATE_TYPE, marketSize, MarketCodecError, readMarket, writeMarket, type MarketActionMessage, type MarketStateMessage } from './market-codec';
+import { VOICE_TYPE, readVoice, voiceSize, writeVoice, type VoiceMessage } from './voice-codec';
 
+export { MAX_VOICE_DATA, type VoiceMessage } from './voice-codec';
 export * from './casino-codec';
 export * from './bank-codec';
 export * from './market-codec';
@@ -141,6 +143,7 @@ export const MessageType = {
   BountyState: BOUNTY_STATE_TYPE,
   Death: DEATH_TYPE,
   Join: JOIN_TYPE,
+  Voice: VOICE_TYPE,
 } as const;
 
 /** Client → server: a batch of the most recent inputs (redundant, so a lost packet costs nothing). */
@@ -460,7 +463,7 @@ export interface SnapshotMessage {
   mags?: readonly Mag[];
 }
 
-export type Message = HelloMessage | JoinMessage | InputMessage | SnapshotMessage | CasinoActionMessage | CasinoStateMessage | BankActionMessage | BankStateMessage | MarketActionMessage | MarketStateMessage | CourtStateMessage | EstateActionMessage | EstateStateMessage | VolleyStateMessage | SpearStateMessage | RidesMessage | SkateRunMessage | SkydiveStateMessage | GearActionMessage | GearStateMessage | GunStoreActionMessage | GunStoreStateMessage | DrinkActionMessage | DrinkStateMessage | ZombieStateMessage | ZombieActionMessage | SetLookMessage | LooksMessage | BirdStateMessage | PropStateMessage | WallStateMessage | RebuildMessage | ToppleMessage | BuildingFireMessage | OwnerUnlockMessage | RosterMessage | BountyStateMessage | DeathMessage | StuntEventMessage | RaceStateMessage | RaceActionMessage | FishMarketActionMessage | FishMarketStateMessage | TruckStateMessage | TruckActionMessage | SmuggleStateMessage | FishingActionMessage | FishingStateMessage | FishingLinesMessage | FortGunsMessage;
+export type Message = HelloMessage | JoinMessage | VoiceMessage | InputMessage | SnapshotMessage | CasinoActionMessage | CasinoStateMessage | BankActionMessage | BankStateMessage | MarketActionMessage | MarketStateMessage | CourtStateMessage | EstateActionMessage | EstateStateMessage | VolleyStateMessage | SpearStateMessage | RidesMessage | SkateRunMessage | SkydiveStateMessage | GearActionMessage | GearStateMessage | GunStoreActionMessage | GunStoreStateMessage | DrinkActionMessage | DrinkStateMessage | ZombieStateMessage | ZombieActionMessage | SetLookMessage | LooksMessage | BirdStateMessage | PropStateMessage | WallStateMessage | RebuildMessage | ToppleMessage | BuildingFireMessage | OwnerUnlockMessage | RosterMessage | BountyStateMessage | DeathMessage | StuntEventMessage | RaceStateMessage | RaceActionMessage | FishMarketActionMessage | FishMarketStateMessage | TruckStateMessage | TruckActionMessage | SmuggleStateMessage | FishingActionMessage | FishingStateMessage | FishingLinesMessage | FortGunsMessage;
 
 const HEADER = 2;
 /** Swim state: mode and flags, vault/climb ticks, push ticks, and breath. */
@@ -697,6 +700,7 @@ export function encode(message: Message): ArrayBuffer {
   let size = HEADER;
   if (message.type === MessageType.Hello) size += helloSize(message);
   else if (message.type === MessageType.Join) size += joinSize(message);
+  else if (message.type === MessageType.Voice) size += voiceSize(message);
   else if (message.type === MessageType.Input) size += 1 + message.inputs.length * INPUT_BYTES;
   else if (message.type === MessageType.CasinoAction || message.type === MessageType.CasinoState) size += casinoSize(message);
   else if (message.type === MessageType.BankAction || message.type === MessageType.BankState) size += bankSize(message);
@@ -740,6 +744,8 @@ export function encode(message: Message): ArrayBuffer {
     writeHello(message, view, o);
   } else if (message.type === MessageType.Join) {
     writeJoin(message, view, o);
+  } else if (message.type === MessageType.Voice) {
+    writeVoice(message, view, o);
   } else if (message.type === MessageType.Input) {
     if (message.inputs.length > 255) throw new ProtocolError('too many inputs in one message');
     view.setUint8(o++, message.inputs.length);
@@ -1192,6 +1198,7 @@ function decodeMessage(data: ArrayBuffer | Uint8Array): Message {
       throw error;
     }
   }
+  if (type === MessageType.Voice) return readVoice(view, o);
   if (type === MessageType.Input) {
     need(1);
     const count = view.getUint8(o++);

@@ -1,8 +1,10 @@
 import { serverOrigin } from './server-origin';
 import { storedAccessCode } from './access';
 import { CloseCode, type GameMode, decode, encode, MessageType, PROTOCOL_VERSION, type HelloMessage, type BankStateMessage, type CasinoStateMessage, type InputCommand, type MarketStateMessage, type CourtStateMessage, type EstateStateMessage, type SnapshotMessage, type VolleyStateMessage, type SpearStateMessage, type RidesMessage, type SkateRunMessage, type SkydiveStateMessage, type ZombieStateMessage, type GearStateMessage, type GunStoreStateMessage, type DrinkStateMessage, type LooksMessage, type Look, type BirdStateMessage, type PropStateMessage, type WallStateMessage, type RebuildMessage, type ToppleMessage, type BuildingFireMessage, type RosterMessage, type BountyStateMessage, type DeathMessage, type StuntEventMessage, type RaceStateMessage, type FishMarketStateMessage, type FishSale, type TruckStateMessage, type SmuggleStateMessage, type FishingStateMessage, type FishingLinesMessage, type FortGunsMessage } from '@game/shared';
+import type { VoiceMessage } from '@game/shared';
 
 export interface ConnectionEvents {
+  onVoice?(message: VoiceMessage): void;
   onHello(playerId: number, tick: number, hello: HelloMessage): void;
   onSnapshot(snapshot: SnapshotMessage): void;
   onCasino?(state: CasinoStateMessage): void;
@@ -87,6 +89,10 @@ export class Connection {
 
   get open(): boolean {
     return this.ws?.readyState === WebSocket.OPEN;
+  }
+
+  sendVoice(message: VoiceMessage): void {
+    if (this.open) this.ws!.send(encode(message));
   }
 
   sendInput(input: InputCommand): void {
@@ -178,6 +184,7 @@ export class Connection {
     const message = decode(event.data);
     if (message.type === MessageType.Hello) this.events.onHello(message.playerId, message.tick, message);
     else if (message.type === MessageType.Snapshot) this.events.onSnapshot(message);
+    else if (message.type === MessageType.Voice) this.events.onVoice?.(message);
     else if (message.type === MessageType.CasinoState) this.events.onCasino?.(message);
     else if (message.type === MessageType.BankState) this.events.onBank?.(message);
     else if (message.type === MessageType.TruckState) this.events.onTruck?.(message);
