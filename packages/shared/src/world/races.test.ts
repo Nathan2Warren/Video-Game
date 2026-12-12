@@ -10,7 +10,7 @@ const onRoad = (x: number, z: number): boolean => CITY_WITH_BASE.roads.some((r) 
 
 describe('race routes', () => {
   it('each room has the routes whose land it has', () => {
-    expect(routesIn(CITY.lands).map((r) => r.id)).toEqual(['harbor-loop', 'bay-dash']);
+    expect(routesIn(CITY.lands).map((r) => r.id)).toEqual(['harbor-loop', 'bay-dash', 'sawgrass-run']);
     expect(routesIn(CITY_WITH_BASE.lands)).toHaveLength(RACE_ROUTES.length);
     expect(new Set(RACE_ROUTES.map((r) => r.id)).size).toBe(RACE_ROUTES.length);
   });

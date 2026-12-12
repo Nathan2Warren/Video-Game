@@ -1,4 +1,4 @@
-import { formatRaceTime, gatesToTake, RACE_ROUTES, RacePhase, RaceActionCode, TICK_HZ, type RaceStateMessage } from '@game/shared';
+import { formatRaceTime, gatesToTake, isAirboat, isBoat, nearRaceStart, RACE_ROUTES, routesIn, RacePhase, RaceActionCode, TICK_HZ, type Land, type RaceRoute, type RaceStateMessage, type VehicleState } from '@game/shared';
 import { keyTag } from './input-hints';
 
 export interface RaceHud {
@@ -43,6 +43,12 @@ export function raceHud(state: RaceStateMessage | null, tick: number, playerId: 
   }
 }
 
+// Races open automatically on approach. Explain a refusal to the driver without opening a lobby or offering actions.
+export function raceEntryHint(route: RaceRoute | undefined, v: VehicleState | undefined, playerId: number): RaceHud | null {
+  if (!route?.airboatOnly || !v || v.driver !== playerId || v.wrecked || !isBoat(v) || isAirboat(v) || !nearRaceStart(route, v)) return null;
+  return { title: `${route.name} needs an airboat`, lines: ['Take one from the ranger dock.'], canReset: false };
+}
+
 const CSS = `
 .race-hud{position:fixed;top:calc(env(safe-area-inset-top) + 56px);left:50%;transform:translateX(-50%);z-index:20;pointer-events:none;text-align:center;font:600 13px system-ui,sans-serif;color:#f4efe2;text-shadow:0 1px 2px rgba(0,0,0,.7);background:rgba(16,22,30,.68);border:1px solid rgba(255,214,90,.6);border-radius:10px;padding:6px 12px;display:none;max-width:calc(100vw - 24px)}
 .race-hud b{display:block;font-size:17px;color:#ffe08a}
@@ -81,14 +87,17 @@ export class RaceUi {
   private readonly reset = document.createElement('button');
   private readonly quit = document.createElement('button');
   private state: RaceStateMessage | null = null;
+  private readonly airboatCourse: RaceRoute | undefined;
   private shown = '';
   private hud: RaceHud | null = null;
 
   constructor(
     private readonly playerId: () => number,
     private readonly send: (action: number) => void,
+    lands: readonly Land[],
     private readonly touch = false,
   ) {
+    this.airboatCourse = routesIn(lands).find((r) => r.airboatOnly);
     this.style.textContent = CSS;
     document.head.appendChild(this.style);
     this.root.className = touch ? 'race-hud touch' : 'race-hud';
@@ -118,15 +127,16 @@ export class RaceUi {
   }
 
   /** Each frame. Rewrites the DOM only when the wording changes. */
-  frame(tick: number): void {
-    this.hud = raceHud(this.state, tick, this.playerId());
-    const hud = this.hud;
+  frame(tick: number, vehicle?: VehicleState): void {
+    const id = this.playerId();
+    this.hud = raceHud(this.state, tick, id);
+    const hud = this.hud ?? raceEntryHint(this.airboatCourse, vehicle, id);
     const text = hud ? `${hud.title}\n${hud.lines.join('\n')}\n${hud.canReset}` : '';
     if (text === this.shown) return;
     this.shown = text;
     this.root.style.display = hud ? (this.touch ? 'flex' : 'block') : 'none';
     this.text.replaceChildren();
-    const racing = !!hud && this.state?.phase !== RacePhase.Done;
+    const racing = !!this.hud && this.state?.phase !== RacePhase.Done;
     this.buttons.style.display = racing ? 'flex' : 'none';
     this.reset.style.display = hud?.canReset && this.state?.phase === RacePhase.Running ? '' : 'none';
     if (!hud) return;
@@ -138,7 +148,7 @@ export class RaceUi {
       el.textContent = line;
       this.text.append(el);
     }
-    const keys = raceKeysLine(hud, this.state?.phase, this.touch);
+    const keys = raceKeysLine(this.hud, this.state?.phase, this.touch);
     if (keys) {
       const el = document.createElement('i');
       el.textContent = keys;

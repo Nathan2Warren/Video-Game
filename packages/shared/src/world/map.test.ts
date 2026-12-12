@@ -25,6 +25,12 @@ describe('map places', () => {
     for (const p of ramps) expect(onLand(CITY_WITH_BASE, p.x, p.z), p.id).toBe(true);
   });
 
+  it('marks Sawgrass Run only at the ranger dock and keeps Bay Dash open to every boat', () => {
+    expect(find('race-sawgrass-run')).toMatchObject({ kind: PoiKind.Race, sea: true, note: 'checkpoint race, airboats only' });
+    expect(find('race-bay-dash').note).toBe('checkpoint race, any boat');
+    expect(mapPois(MAINLAND).some((p) => p.id === 'race-sawgrass-run')).toBe(false);
+  });
+
   it('marks every activity the map promises, once each', () => {
     const kinds = new Set(pois.map((p) => p.kind));
     // The base is only in the military rooms' layout (tested above).
