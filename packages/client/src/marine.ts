@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu';
 import { attribute, mx_noise_float, uv, vec2, vec3 } from 'three/tsl';
 import { boatSpec, type BoatSpec, isDestroyer, isSub, MK45_MODEL_ELEVATION, SUB_DOME, SUB_SCALE, subSubmerged, VehicleModel, WATER_LEVEL, type VehicleSnapshot } from '@game/shared';
 import { disposeObject, type AssetLibrary } from './assets';
+import { mergeFarCruiser } from './far-cruiser';
 import { carveParts, DESTROYER_PARTS, MK38_PORT_MODEL_TRAVERSE, MK45_ASSET, MK45_PARTS, swapInGun, MK38_STARBOARD_MODEL_TRAVERSE, PHALANX_MODEL_TRAVERSE, shipFires, shipParts, type ShipFire, type ShipParts } from './warship-parts';
 import { shadowProxy, SHADOW_ONLY_LAYER, type CasterPart } from './shadow-casters';
 import { riddenFootprint, type HullFootprint } from './water/hull-mask';
@@ -678,7 +679,8 @@ export class Marine {
   private farModels = new Map<number, THREE.Object3D | null>();
   /** What a hull's merged shadow mesh casts with, and the geometry of each (see mergeHullShadows). */
   private readonly shadowMaterial = new THREE.MeshBasicNodeMaterial();
-  private readonly shadowGeometries: THREE.BufferGeometry[] = [];
+  /** Shadow proxies and the shared far cruiser batches, all owned by this view. */
+  private readonly mergedGeometries: THREE.BufferGeometry[] = [];
   private foam = foamMaterial();
   private bowGeometry = bowWaveGeometry();
   private placeholder = new THREE.BoxGeometry(1, 1, 1);
@@ -844,6 +846,8 @@ export class Marine {
           if (this.disposed) return disposeObject(m);
           this.place(model, m);
           if (this.shadows) this.mergeHullShadows(m);
+          // Only Low runs without prop shadows. The closer template and its wreck split stay intact.
+          else if (model === VehicleModel.Paloma) this.mergedGeometries.push(...mergeFarCruiser(m));
           this.farModels.set(model, m);
           // Boats waiting on their near model show the far one meanwhile.
           if (!this.models.get(model)) for (const b of this.boats.values()) if (b.model === model && !b.wreck) this.dress(b, true);
@@ -919,7 +923,7 @@ export class Marine {
     if (!parts.length) return;
     const proxy = shadowProxy(parts, this.shadowMaterial);
     proxy.layers.set(SHADOW_ONLY_LAYER);
-    this.shadowGeometries.push(proxy.geometry);
+    this.mergedGeometries.push(proxy.geometry);
     m.add(proxy);
   }
 
@@ -1436,7 +1440,7 @@ export class Marine {
     this.warm?.geometry.dispose();
     this.wreckMaterial.dispose();
     this.shadowMaterial.dispose();
-    for (const g of this.shadowGeometries) g.dispose();
+    for (const g of this.mergedGeometries) g.dispose();
     for (const split of this.splits.values()) split?.dispose();
     this.splits.clear();
     this.bowGeometry.dispose();

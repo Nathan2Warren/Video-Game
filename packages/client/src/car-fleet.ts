@@ -352,15 +352,17 @@ export function paintFor(id: number): number {
 const KEPT_ATTRIBUTES = ['position', 'normal', 'uv'] as const;
 
 /**
- * A non-indexed copy of the geometry with plain float position, normal and uv. The asset pipeline
+ * A copy with plain float position, normal and uv. Expand triangles for the car cutters by default,
+ * or keep the index when merging whole parts. The asset pipeline
  * quantizes vertices (int16 or int8, normalized, with the node scale undoing it), so baking the
  * world matrix into those attributes directly would write metre values into a [-1, 1] integer
  * range and wrap them: the car came out as a torn shell. Dequantizing first keeps every vertex.
  */
-export function toFloatGeometry(source: THREE.BufferGeometry): THREE.BufferGeometry {
-  const index = source.index;
+export function toFloatGeometry(source: THREE.BufferGeometry, keepIndex = false): THREE.BufferGeometry {
+  const index = keepIndex ? null : source.index;
   const count = index ? index.count : source.getAttribute('position').count;
   const out = new THREE.BufferGeometry();
+  if (keepIndex && source.index) out.setIndex(source.index.clone());
   for (const name of KEPT_ATTRIBUTES) {
     const attr = source.getAttribute(name) as THREE.BufferAttribute | THREE.InterleavedBufferAttribute | undefined;
     if (!attr) continue;
