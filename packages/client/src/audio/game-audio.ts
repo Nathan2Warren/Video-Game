@@ -1,5 +1,6 @@
-import { carSpec, isAircraft, isBoat, CLUB_DJ, CLUB_TEMPO, FLARE_RIPPLE_TICKS, FLARES_PER_SALVO, ROCKET_SPEED, ROBOT_SHOT_PERIOD, TICK_DT, WATER_LEVEL, WEAPONS, type BlastEvent, type PlayerSnapshot, type ShotEvent, VehicleModel } from '@game/shared';
+import { FROZEN_DAY_HOUR, carSpec, isAircraft, isBoat, CLUB_DJ, CLUB_TEMPO, FLARE_RIPPLE_TICKS, FLARES_PER_SALVO, ROCKET_SPEED, ROBOT_SHOT_PERIOD, TICK_DT, WATER_LEVEL, WEAPONS, type BlastEvent, type PlayerSnapshot, type ShotEvent, VehicleModel } from '@game/shared';
 import type { ToggleHandle } from '../settings-menu';
+import type { MiamiAmbience } from '../miami/ambience';
 import { Chain, type Bus } from './chain';
 import { robotSlot } from './robot-cadence';
 import { ClubMusic } from './club-music';
@@ -165,6 +166,8 @@ const RADIO_CSS = `
 .snd-debug{position:fixed;right:calc(env(safe-area-inset-right) + 20px);top:calc(env(safe-area-inset-top) + 164px);z-index:12;max-width:300px;font:500 10px ui-monospace,monospace;color:#fff;background:rgba(0,0,0,.6);padding:6px;border-radius:6px;white-space:pre-wrap;pointer-events:none}
 `;
 
+const CITY_AMBIENCE = 0.32;
+
 export interface AudioFrame {
   dt: number;
   /** The local player's position and the camera's yaw. */
@@ -195,6 +198,9 @@ export interface AudioFrame {
   jetpacks?: readonly JetpackSound[];
   /** How far out into the wild the listener is (0 in town, 1 out on Sawgrass Island): the town's hum gives way to the marsh's. */
   wild?: number;
+  /** Miami's lazy view owns this mixer. The hour follows the same clock as the sky. */
+  miami?: MiamiAmbience | undefined;
+  hour?: number;
   /** The listener is inside a building (a house, the bank, the club, the casino): gunfire gets a real indoor range's reverberant tail. */
   indoors?: boolean;
   /** The F-35 pilot's seeker (0 searching, 1 acquiring, 2 locked), and whether a missile is coming at us: the cockpit's tones. */
@@ -314,6 +320,9 @@ export class GameAudio {
   /** The marsh's loop, started the first time the listener heads out to Sawgrass Island. */
   private marsh: { src: AudioBufferSourceNode; gain: GainNode } | null = null;
   private wild = 0;
+  private miamiShare = 0;
+  private miami: MiamiAmbience | undefined;
+  private readonly shoreCall = (at: Listener) => this.gull({ x: at.x + 10, y: at.y + 9, z: at.z - 5 }, false);
   private listener: Listener | null = null;
   private indoors = false;
   private handling = new HandlingTracker();
@@ -479,12 +488,12 @@ export class GameAudio {
     src.loop = true;
     src.connect(gain).connect(this.master);
     src.start();
-    gain.gain.setTargetAtTime(0.32, this.ctx.currentTime, 1.5);
+    gain.gain.setTargetAtTime(CITY_AMBIENCE * (1 - this.miamiShare), this.ctx.currentTime, 1.5);
     this.ambience = { src, gain };
   }
 
   /** Cross-fades the town's hum and the marsh's insects and birds as the listener heads out (the marsh loads on the way). */
-  private blendWild(wild: number): void {
+  private blendWild(wild: number, miami: number): void {
     const ctx = this.ctx;
     if (!ctx || !this.bank || !this.master) return;
     if (wild > 0 && !this.marsh) {
@@ -503,9 +512,11 @@ export class GameAudio {
       this.marsh = { src, gain };
       this.wild = -1;
     }
-    if (Math.abs(wild - this.wild) < 0.02) return;
+    if (Math.abs(wild - this.wild) < 0.02 && Math.abs(miami - this.miamiShare) < 0.001) return;
+    const fade = miami || this.miamiShare ? 2 : 1.5;
+    this.miamiShare = miami;
     this.wild = wild;
-    this.ambience?.gain.gain.setTargetAtTime(0.32 * (1 - wild), ctx.currentTime, 1.5);
+    this.ambience?.gain.gain.setTargetAtTime(CITY_AMBIENCE * (1 - wild) * (1 - miami), ctx.currentTime, fade);
     this.marsh?.gain.gain.setTargetAtTime(0.38 * wild * this.bank.gain('amb/marsh'), ctx.currentTime, 1.5);
   }
 
@@ -528,7 +539,7 @@ export class GameAudio {
       document.body.appendChild(this.debugBox);
       this.debugTimer = window.setInterval(() => {
         const s = this.stats;
-        this.debugBox!.textContent = `context: ${s.state} @ ${this.ctx?.sampleRate ?? 0} Hz\nmuted: ${s.muted}\nloaded: ${s.loaded.length} sounds\nplayed: ${Object.values(s.played).reduce((a, b) => a + b, 0)}  voices: ${s.voices}\nkeep-alive: ${s.keepAlive}  session: ${(navigator as Navigator & { audioSession?: { type: string } }).audioSession?.type ?? 'n/a'}`;
+        this.debugBox!.textContent = `context: ${s.state} @ ${this.ctx?.sampleRate ?? 0} Hz\nmuted: ${s.muted}\nloaded: ${s.loaded.length} sounds\nMiami: ${this.miami?.playing || 'off'}\nplayed: ${Object.values(s.played).reduce((a, b) => a + b, 0)}  voices: ${s.voices}\nkeep-alive: ${s.keepAlive}  session: ${(navigator as Navigator & { audioSession?: { type: string } }).audioSession?.type ?? 'n/a'}`;
       }, 500);
     }
   }
@@ -1379,7 +1390,9 @@ export class GameAudio {
     }
     if (!this.running || !this.bank) return;
     this.startAmbience();
-    this.blendWild(frame.wild ?? 0);
+    this.miami = frame.miami;
+    const share = this.miami?.update(this.bus!, this.bank, frame.listener, frame.hour ?? FROZEN_DAY_HOUR, CITY_AMBIENCE, this.shoreCall) ?? 0;
+    this.blendWild(frame.wild ?? 0, share);
     this.robotTails();
     for (const s of this.options.footsteps ? this.steps.update(frame.walkers, frame.listener, frame.dt) : []) {
       const own = Math.hypot(s.x - frame.listener.x, s.z - frame.listener.z) < 0.5;
@@ -1502,6 +1515,8 @@ export class GameAudio {
     for (const e of this.unlockEvents) window.removeEventListener(e, this.onGesture, { capture: true });
     window.removeEventListener('keydown', this.onKey);
     document.removeEventListener('visibilitychange', this.onVisibility);
+    this.miami?.dispose();
+    this.miami = undefined;
     this.engines?.dispose();
     this.fires?.dispose();
     this.rotors?.dispose();

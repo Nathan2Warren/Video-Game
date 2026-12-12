@@ -712,6 +712,16 @@ The missile seeker's growl and lock tone and the warning tones inside a locked-o
 
 ## Vehicles and ambience (`vehicles/`, `ambience/`)
 
+Miami district loops (`ambience/miami-*`, #1516). All sources below are CC0 1.0. The files are 12.8 s mono Opus and AAC loops at 48 kHz, mixed by `reference/tools/sfx-build/build_miami.py`. The recordings describe the sound of each area and were made elsewhere.
+
+| Loops | Recordings and recordists |
+| --- | --- |
+| `beach`, `bay`, `marina` | [Waves on a sand bar by plantmonkey](https://freesound.org/people/plantmonkey/sounds/459813/), [Ambiance Wind Forest Moderate Loop by Nox_Sound](https://freesound.org/people/Nox_Sound/sounds/506911/) and, in the marina, [shipyard2 by timsc](https://freesound.org/people/timsc/sounds/179899/). |
+| `drive`, `drive-night` | [Restaurant ambience chatter by mycompasstv](https://freesound.org/people/mycompasstv/sounds/474740/), [Restaurant ambiance. by AlexMilsom](https://freesound.org/people/AlexMilsom/sounds/798017/) and [Ambiance Traffic Distance100M WetRoad Loop Stereo by Nox_Sound](https://freesound.org/people/Nox_Sound/sounds/537775/). The passing bass beat is synthesised. |
+| `towers`, `towers-night` | [Ambiance Traffic Distance100M WetRoad Loop Stereo by Nox_Sound](https://freesound.org/people/Nox_Sound/sounds/537775/) under a synthesised rooftop plant hum. |
+| `islands`, `islands-night` | [SummerMorningSwampSoundscapeJune2016 by kvgarlic](https://freesound.org/people/kvgarlic/sounds/348570/), [Ambience Night Loop by Nox_Sound](https://freesound.org/people/Nox_Sound/sounds/482118/) and [Ambiance Wind Forest Moderate Loop by Nox_Sound](https://freesound.org/people/Nox_Sound/sounds/506911/). |
+
+
 | Recording | Recordist |
 | --- | --- |
 | [SFX Car Engine Outside Idle](https://freesound.org/people/GiocoSound/sounds/401552/) | GiocoSound |

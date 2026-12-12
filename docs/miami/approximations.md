@@ -1794,6 +1794,14 @@ The 34 venues of the pinned packet and Codex handoff 2. Status is the CSVs' 2026
 - **Ocean Rescue headquarters**: no footprint in our data. **Centred on the NOAA LiDAR roof point** (`landmarks.json` `ocean-rescue-hq`, ±5 m, 215 m²) with its long side along the shore; **its plan (20 x 10.8 m stadium with fully rounded ends), the 4.2 m storey with a 4.8 m parapet, the ribbon window band and three speed lines, and the 7.2 x 5.4 m glazed lookout to the LiDAR's 6.19 m are estimates** from the facade record ("pale rounded seaward pavilion, dark lettering and waterfront-facing openings", Streamline Moderne, `#F2ECE0` / `#343E43`); the Commons photo couldn't be opened from the cloud. Lettering "OCEAN RESCUE" (a public body). Not destructible yet (#1535 to #1537).
 - **Night**: the HQ's windows glow faintly and its lettering softly (emissive only, no lights); the stations have no number plates yet.
 
+## District audio (#1516)
+
+The recordings in `assets/audio/sfx/ambience/miami-*` stand in for Miami. They are field recordings from other locations, credited in `CREDITS.md`. The compressor hum and a passing bass beat are synthesised.
+
+- The Ocean Drive corridor uses the mapped centreline from 5th to 15th and a 60 m margin. The surf reaches across the Lummus lawn on its east side. Gulls call offshore during daylight.
+- The nine mapped marina polygons include a 40 m margin for docks. The street noise follows land inside the Brickell and Downtown box. Inland streets away from the six districts keep the existing city bed. Named islands and Belle Isle use residential sounds. Open water uses the wind and bay wash.
+- Dawn and dusk blend across 30 minutes centred on 06:00 and 20:00. Where four or more loops overlap, the three strongest share the available gain.
+
 ## Miami Beach Marina (#1510)
 
 Docks follow OSM's pier lines (assets/miami/landuse.json, ODbL); everything else here is our estimate.

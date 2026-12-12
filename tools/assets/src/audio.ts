@@ -154,6 +154,9 @@ export const SOUNDS: Record<string, SoundSource> = {
   'whale-breach': { files: n('animals', 'whale-breach', 1), gain: 1.6 },
   'sperm-clicks': { files: n('animals', 'sperm-clicks', 1), gain: 1 },
   'step/concrete': { files: n('footsteps', 'concrete', 8) },
+  /** Miami's nine district and time-of-day loops, requested only by the lazy Miami view. */
+  ...Object.fromEntries(['beach', 'drive', 'drive-night', 'towers', 'towers-night', 'marina', 'islands', 'islands-night', 'bay']
+    .map((id) => ['amb/miami-' + id, { files: ['ambience/miami-' + id] }])),
   'amb/neighborhood': { files: ['ambience/neighborhood'] },
   /** Sawgrass Island by day (kvgarlic's swamp soundscape, CC0): insects, songbirds and a woodpecker, in place of the town's hum out on the marsh. Fetched on the way there. */
   'amb/marsh': { files: ['ambience/marsh-day'], gain: 3.5 },

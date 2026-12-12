@@ -1,4 +1,4 @@
-import { mkdtempSync, existsSync } from 'node:fs';
+import { mkdtempSync, existsSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -20,6 +20,18 @@ describe('audio build', () => {
     // Opus plus an AAC copy for Safari on every SFX-library sound.
     expect(manifest.sounds['step/concrete']!.files.every((f) => f.ogg && f.m4a)).toBe(true);
     expect(manifest.music.map((m) => m.id)).toHaveLength(6);
+  });
+
+  it('keeps all nine Miami loops, including the AAC copies, below 2.5 MB', () => {
+    const loops = Object.keys(SOUNDS).filter((id) => id.startsWith('amb/miami-'));
+    expect(loops).toHaveLength(9);
+    let bytes = 0;
+    for (const id of loops) {
+      const files = SOUNDS[id]!.files;
+      expect(files).toHaveLength(1);
+      for (const ext of ['ogg', 'm4a']) bytes += statSync(join(repo, 'assets/audio/sfx', files[0] + '.' + ext)).size;
+    }
+    expect(bytes).toBeLessThanOrEqual(2_500_000);
   });
 
   it('measures each song to within a frame of ffprobe', () => {
