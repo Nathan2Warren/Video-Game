@@ -219,18 +219,24 @@ Palms, cars, traffic, pedestrians (Rocketbox), beach loungers and umbrellas, lif
 
 ## 8b. Island research received
 
-The [island supplement](miami-recreation/data/islands/README.md) supplies terrain, building, crossing and landmark controls for the areas previously waiting on research. The next step for the affected phases is an MI0-style intake. Apply section 5's shipping-source rules, compare existing placements with the research controls, and record unresolved differences before adding detail. The phase reviews and the playable pilot boundaries in this spec still apply.
+The [island supplement](miami-recreation/data/islands/README.md) informed three imports into `assets/miami/` for #1216. [PR #1671](https://github.com/BigOleHealz/Video-Game/pull/1671) tagged the buildings by island. [PR #1675](https://github.com/BigOleHealz/Video-Game/pull/1675) checked the 17 CUSP outlines and added streets, public spaces, 34 landmark and waterfront controls and planting density. [PR #1687](https://github.com/BigOleHealz/Video-Game/pull/1687) added 570 LiDAR traces. County records remain a cross-check under section 5.
 
-| Area | Checks for intake |
-| --- | --- |
-| Venetian Islands | Match the six islands and their crossings. Keep the low fixed spans and the two drawbridge profiles distinct. |
-| Fisher Island | Preserve the ferry gap and the two main marina openings. Check building massing against the dated roof and footprint evidence. |
-| PortMiami | Keep the cruise quay, cargo wharves, bridge decks and tunnel distinct. Check recent terminal and construction sites against dated evidence. |
-| Star, Palm, Hibiscus and Watson | Match the separate access routes, low relief, waterfront form and public landmarks. |
-| Virginia Key and Key Biscayne | Use the terrain, bridge and landmark controls where they overlap the current phase scope. Treat the wider data coverage as reference for future scope decisions. |
-| Any area outside the research coverage | Keep the existing placeholder treatment until there are source controls for that area. |
+The [17-island footprint counts](miami/approximations.md#coverage-per-island-isl-6) combine `buildings.json` and `buildings-beyond.json`. Key Biscayne appears only in the latter, with 1,745 OSM footprints and zero traces (62% of the 2,817 county records by count). The separate [roof-area check](miami/approximations.md#count-and-roof-area-per-island-ac3) covers the 16 islands at least partly inside the sea. Every island with measurable 2021 roof area reaches 90% coverage or more. Monument Island has only the memorial base.
 
-This applies to the relevant parts of MI3, MI4, MI10 and MI11. Check the pinned research and current phase scope before replacing any placeholder. Keep county data a cross-check and preserve the owner review gates.
+Use the [placement checks](miami/approximations.md#placement-checks-islandsrequirementsmdplacement-checks) and [island-by-island comparison](miami/approximations.md#island-land-and-public-realm-1336-islandsjson-island-streetsjson-island-featuresjson-island-landmarksjson-vegetation-densityjson) before adding detail. The tickets below can use the data now. The [roadmap](miami/ROADMAP.md) still governs construction order and owner reviews.
+
+| Area | Intake checks and remaining limits | Work supported |
+| --- | --- | --- |
+| Venetian Islands | All six outlines match the game lands within 0.52 m. Spans 1 and 10 are drawbridges and the other ten are fixed. Di Lido's north tip crosses the sea wall. | #1302 and #1482–#1485. #1232 still needs the approach profiles from #1339. |
+| Fisher and Terminal Islands | The outlines preserve Fisher's ferry gap and marina openings. The [roof comparison](miami/approximations.md#fisher-island-massing-against-the-dated-roof-evidence-ac5-spec-8b-4) covers 272 buildings. The 2023 imagery check remains for the detail pass. | #1303 and #1489–#1491. Keep Fisher ferry-only. |
+| PortMiami | The access check distinguishes the port decks and tunnel. The register dates Terminal AA to 2025 and flags Terminal G under construction. | #1309 and #1495–#1499. Check the cruise quay, cargo wharves and terminal works against #1347. |
+| Star, Palm, Hibiscus and Monument | The four outlines match within 0.53 m. Monument has boat access only. The three road islands still need bridge profiles from #1339. | #1304 and #1486–#1488. |
+| Watson Island | The causeway outline matches within 0.52 m. Its 60 OSM footprints and 33 traces include the fill. | #1224 tracks the placeholder and #1494 adds detail. |
+| Brickell Key | The outline matches within 0.51 m. The 24 OSM footprints and 24 traces cover 95.3% of measured roof area. Keep the demolished hotel site clear. | #1467 after the tower and fabric reviews. |
+| Virginia Key and Key Biscayne | The intake separates Virginia Key's in-sea land (46%) from the rest. Key Biscayne lies entirely beyond the sea. | #1305 and #1492–#1493 use the in-sea portion. #1310 uses the rest for the horizon. |
+| [Outside the research coverage](miami/approximations.md#miami-lands-outside-the-research-coverage-ac11-spec-8b-8) | The register lists the remaining CUSP lands without source controls. | Keep placeholders until those controls exist. |
+
+To verify the footprint counts against `island-building-coverage.csv`, run `python3 tools/miami/py/islands.py --check` from the repository root. The [Miami tests](../tools/miami/src/) check source rights, placement and roof coverage.
 
 ## 9. What this supersedes
 
