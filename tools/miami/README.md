@@ -15,6 +15,7 @@ Builds `assets/miami/` and `docs/miami/approximations.md` for the real-Miami are
 | 8b | `py/codex_sb_landmarks.py` (`--plot DIR` draws the data plot) | Codex handoff-2 South Beach additions (git blobs of `codex/miami-specs-2`; handoff-3's newer rows and stand positions on `codex/miami-specs-3` as cross-checks and locators only), `buildings.json`, `streets.json`, `landuse.json`, `shoreline.json`, Overture places (locator), NOAA 2021 LiDAR (COPC range reads, the Ocean Rescue HQ roof) | `assets/miami/sb-landmarks.json` (#1333, packet-local); merges 28 rows (Post Office filled, not replaced) and the Park Central, Delano and Congress roofs into `landmarks.json`, `landmark` into `buildings.json`, and its block plus the Spot checks table into `docs/miami/approximations.md`. Run after `codex_civic.py`; `landmarks.py`/`build.py` do the same from `sb-landmarks.json`. Re-run `places.py` after it (landmark hotel names) |
 | 8c | `py/nightlife.py` (`--plot DIR` draws the two data plots, `--check` verifies) | the pinned `nightlife-southbeach.csv` + Codex handoff-2 `nightlife/nightlife-southbeach-additions.csv` and `nightlife-brickell.csv` (in the repo), `landmarks.json`, `buildings.json`, Overture places (locator) | `assets/miami/nightlife.json` (#1334, 34 venues, packet-local); the nightlife names (parodies in `landmarks.DECO_NAMES`) and the two pending venue footprints into `landmarks.json`, `landmark` into `buildings.json`, its block in `docs/miami/approximations.md`. Run after `codex_sb_landmarks.py`, then `places.py` (a venue's name goes only on its own footprint) |
 | ground | `py/ground.py` | the five handoff-2 4 m NOAA 2021 DEM GeoTIFFs (`docs/miami-recreation/handoff-2/ground/`), `MSL_NAVD88` from shared `frame.ts` | `assets/miami/ground/ground.bin` + `ground.json` (#1338: one 65 x 65 table per 256 m tile at 4 m, NAVD88 in 0.05 m steps, raw-deflate per tile, packet-local tile indices). `--check` fails on stale files; after a regenerate run `pnpm miami:hash`. `py/ground_report.py` writes `docs/miami/ground-report.md` (bridge ends and seawall crests against the DEM) |
+| heroes | `src/hero-footprints.ts` (`pnpm --filter @game/miami hero-footprints`) | `assets/miami/buildings.json` and `MIAMI_HEROES` | `assets/miami/hero-footprints.json` (the hero hotels' footprints the client reads; run after steps 4 or 5 or a new hero; `src/facades.test.ts` fails while it is stale) |
 | grid | `py/grid.py` | `assets/miami/buildings.json` | stamps each building's `owner` point (area centroid, or a point inside the footprint) and 64 m `cell` (F1, #1569); build.py and `handfix.py apply` do the same. `--check` fails on stale stamps |
 | 9 | `py/crossings.py` (then `py/crossings_bake.py`, which it runs) | `py/crossings-manifest.json`, `assets/miami/streets.json`, NOAA 2021 LiDAR (classes 17 and 2), the packet's deck controls; the bake reads the lands in `coast-data.ts` | `assets/miami/crossings.json` (MI4 decks), then `sections`/`road` in it and `packages/shared/src/world/miami/crossings-data.ts` (runtime copy + seawall landings, #1570) |
 | places | `py/places.py` (with `py/places_map.py`, `py/parody.py`) | Overture Maps places 2026-11-18.0 (CDLA-Permissive-2.0 and CC0 sources only) + `assets/miami/buildings.json`, `streets.json`, `landmarks.json`, `tiles/index.json` | `assets/miami/places.json` (#1342: businesses on their footprints, storefront types, generated parody names, packet-local) and `py/places-name-hashes.json` (hashes of the real names the no-real-name test checks); shipped as the table `miami/places`. `--check` fails on stale files. Re-run after `blockout.py` or a footprint change |
@@ -121,5 +122,25 @@ under `dist-assets/miami/` with a manifest id, and the server (`MiamiTables`) an
 5. Read it with `tables.load('miami/<name>')` (server: from the zone, on wake; client: from the lazy chunk). A decoder
    that turns sections into game structures goes in `packages/shared/src/world/miami/` and stays pure.
 
-Users to come: crossings (#1339), street furniture (#1340), waterfront/port (#1341), places/civic (#1342), islands
+Users to come: street furniture (#1340), waterfront/port (#1341), places/civic (#1342), islands
 (#1336), nightlife (#1334), island land and realm (#1336, packet-local JSON, not yet a table), bathymetry's reader (#1344), the road graph (#1450).
+
+## Physical bridge profiles (#1339)
+
+From `tools/miami/py`, install `requirements.txt` and run `python3 crossings.py --profiles-only`. This preserves the MI4 route bake. The regular LiDAR rebuild also writes the profiles. `python3 -m unittest test_bridge_profiles` checks rejected input frames, NOAA raster heights and a deterministic rerun. Additional 2 ft DEM tiles download once into `../.cache/profile-dem` and must match the URLs and SHA-256 digests in `profile-dem.json`. Use `--nbi /path/to/FL26.geojson` to refresh the small, public-field-only extract from the [FHWA inventory](https://www.fhwa.dot.gov/bridge/nbi/2026/GeoJSON/FL26.geojson). The remaining OSM lane controls in `bridge_profiles.py` cite way versions. After regenerating, run `python3 grid.py --check`, `python3 blockout.py --check`, then `pnpm miami:hash` and `pnpm assets` at the root.
+
+The OSM intervals below combine by physical structure. A suffix after the Overture prefix identifies the span. Primary stationing follows the travel direction of the selected axis. Intervals on another lane retain their projected start and end distances. Each source row is keyed by span or island bridge ID, station and median. The 2021 survey and the 2026 SNBI structural dimensions have independent boundaries.
+
+| Profile ID | Merged span IDs |
+| --- | --- |
+| 874663 | a49587bf-1, 1b56fef7-1/2/3, 8fbc754b-1 |
+| 874664 | 49015227-1/2/3 |
+| 874545 | ad99eeca-2, e19a93c4-1 |
+| 874544 | osm-w11129363-1, osm-w42690329-1 |
+| brickell-key-drive | 2513baa6-1, e81f70fe-1 |
+| macarthur-eb | 2a5772ca-1, 0f4a79b8-1, 434b78ca-1 |
+| macarthur-wb | dcfe07e1-1, ee5fd767-1, 8643da6b-1 |
+| macarthur-east | 93bfc772-1, 87885114-1, 367ad5ce-1 |
+| port-east-ramp | cd7063df-1, 7764b4b7-1 |
+
+For review, install matplotlib and run `python3 profile_plots.py OUTPUT_DIR /path/to/tiles/*.tif` with [NOAA 2023 imagery](https://www.fisheries.noaa.gov/inport/item/71599). The plan uses 579000e2853000n, 582000e2853000n, 585000e2853000n, 579000e2850000n, 582000e2850000n and 582000e2847000n. Transparent regions have no coverage. See [the approximations register](../../docs/miami/approximations.md#physical-bridge-profiles-1339) for the treatment of overlapping estimated ramps, water and unsampled intervals.

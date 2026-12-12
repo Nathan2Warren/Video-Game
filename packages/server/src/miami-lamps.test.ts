@@ -121,9 +121,10 @@ describe("Miami's lamp posts (#1440)", () => {
   }, 120_000);
 
   it('makes only the posts round the players, and frees every one at sleep: the collider count goes back where it was', async () => {
-    const physics = new Room(CITY_WITH_BASE, quiet).sim.physics;
+    const sim = new Room(CITY_WITH_BASE, quiet).sim;
+    const physics = sim.physics;
     const idle = physics.colliderCount;
-    const zone = new MiamiZone(physics, { lingerSeconds: 1, lamps: () => Promise.resolve(lamps) });
+    const zone = new MiamiZone(sim, null, { lingerSeconds: 1, lamps: () => Promise.resolve(lamps) });
     const brickell = resolvePlace(CITY_WITH_BASE, 'brickell-ave')!;
     zone.wakeFor(brickell.x, brickell.z);
     await zone.ready();
