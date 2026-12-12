@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { carcassBites, carcassLeft, isManatee, manateeStroke, MarinePhase, marineScale, Species, SPECIES, TICK_DT, WATER_LEVEL, type MarineSnapshot } from '@game/shared';
 import type { AssetLibrary } from '../assets';
+import { CreekManatees } from './creek-manatees';
 import { MANATEE_MODEL, Manatees, type ManateePose } from './manatee';
 import { releaseClone } from '../release';
 import { toFloat } from '../float-geometry';
@@ -80,6 +81,8 @@ const GATOR_BITE_AT = new THREE.Vector3(0, -0.012, -0.22);
 const TAU = Math.PI * 2;
 
 export interface SeaLifeOptions {
+  /** Include the local Station Creek pair only in worlds with Sawgrass. */
+  sawgrass?: boolean;
   /** Most animals drawn at once (manatees aside), and how far from the camera (m). */
   count: number;
   /** Most manatees and calves drawn at once: they're one instanced draw however many, so a group shows whole. */
@@ -189,6 +192,7 @@ export class SeaLife {
   readonly warmTimes: { species: number; loadMs: number; compileMs: number; herdMs: number }[] = [];
   /** Manatees (and stand-ins), in one instanced draw; and the body model's load. */
   private readonly herd: Manatees;
+  private readonly creek?: CreekManatees;
   private body: Promise<void> | null = null;
   /** While upload() draws its frames: updates keep one manatee far under the world in the herd. */
   private herdPinned = false;
@@ -227,6 +231,7 @@ export class SeaLife {
     private options: SeaLifeOptions,
   ) {
     this.group.name = 'sea-life';
+    if (options.sawgrass) this.creek = new CreekManatees();
     this.herd = new Manatees(Math.max(1, (options.manatees ?? options.count) + options.count));
     this.group.add(this.herd.mesh);
   }
@@ -447,10 +452,15 @@ export class SeaLife {
     camera.getWorldPosition(this.camPos);
     this.time += dt;
     const seconds = tick !== undefined ? tick * TICK_DT : this.time;
-    const inRange = animals
-      .map((a) => ({ a, d: Math.hypot(a.x - this.camPos.x, a.y - this.camPos.y, a.z - this.camPos.z) }))
-      .filter((e) => e.d < this.options.range)
-      .sort((x, y) => x.d - y.d);
+    const inRange: { a: MarineSnapshot; d: number }[] = [];
+    const consider = (a: MarineSnapshot) => {
+      const d = Math.hypot(a.x - this.camPos.x, a.y - this.camPos.y, a.z - this.camPos.z);
+      if (d < this.options.range) inRange.push({ a, d });
+    };
+    for (const a of animals) consider(a);
+    const pair = this.creek?.sample(this.camPos.x, this.camPos.z, this.options.range, seconds);
+    if (pair) for (const a of pair) consider(a);
+    inRange.sort((x, y) => x.d - y.d);
     const near = [
       ...inRange.filter((e) => !isManatee(e.a.species)).slice(0, this.options.count),
       ...inRange.filter((e) => isManatee(e.a.species)).slice(0, this.options.manatees ?? this.options.count),
