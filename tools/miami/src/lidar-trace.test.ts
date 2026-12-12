@@ -63,9 +63,13 @@ function centroid(ring: Pt[]): Pt {
 function insideRing(ring: Pt[], x: number, z: number): boolean {
   let inside = false;
   for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-    const [xi, zi] = ring[i]!;
-    const [xj, zj] = ring[j]!;
-    if (zi > z !== zj > z && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) inside = !inside;
+    // Avoid tuple iteration on every edge of the overlap test's millions of samples.
+    const zi = ring[i]![1];
+    const zj = ring[j]![1];
+    if ((zi > z) === (zj > z)) continue;
+    const xi = ring[i]![0];
+    const xj = ring[j]![0];
+    if (x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) inside = !inside;
   }
   return inside;
 }
@@ -319,11 +323,14 @@ describe('LiDAR-traced footprints: no county geometry, no overlaps (#1337 AC4, A
       const [x0, z0, x1, z1] = bbox(t.outline);
       const near = nearby(shippedIndex, x0, z0, x1, z1);
       const others = nearby(traceIndex, x0, z0, x1, z1).filter(({ b }) => b !== t);
+      const neighbours = [...near, ...others];
       // area sampled on a 0.25 m grid: what lies inside the trace and inside a neighbour
       let over = 0;
       let overTrace = 0;
       for (let x = x0 + 0.125; x < x1; x += 0.25) {
         for (let z = z0 + 0.125; z < z1; z += 0.25) {
+          // Outside every neighbour's bounds the sample cannot overlap, even if it lies inside this trace.
+          if (!neighbours.some(({ box }) => inBox(box, x, z))) continue;
           if (!insideBuilding(t, x, z)) continue;
           if (near.some(({ b, box }) => inBox(box, x, z) && insideBuilding(b, x, z))) over++;
           if (others.some(({ b, box }) => inBox(box, x, z) && insideBuilding(b, x, z))) overTrace++;
