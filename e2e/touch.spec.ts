@@ -67,19 +67,16 @@ test('phone: RELOAD and AIM show for guns, with no WEAPON button (MORE has the s
   await expect.poll(() => page.evaluate(() => (window as unknown as { __game?: GameDebug }).__game?.snapshots ?? 0), { timeout: 60_000 }).toBeGreaterThan(2);
   await expect(page.locator('.tc-switch')).toBeHidden();
   await expect(page.locator('.tc-reload')).toBeVisible();
-  // The sound button, at its longest label, stays clear of every touch button (it used to cover AIM in landscape).
-  const overlaps = await page.evaluate(() => {
-    const snd = document.querySelector<HTMLElement>('.snd')!;
-    const label = snd.textContent;
-    snd.textContent = 'TAP FOR SOUND';
-    const a = snd.getBoundingClientRect();
-    snd.textContent = label;
-    return [...document.querySelectorAll<HTMLElement>('.tc-btn')]
-      .filter((b) => getComputedStyle(b).display !== 'none')
-      .filter((b) => { const r = b.getBoundingClientRect(); return r.left < a.right && a.left < r.right && r.top < a.bottom && a.top < r.bottom; })
-      .map((b) => b.textContent);
-  });
-  expect(overlaps).toEqual([]);
+  // Game sound lives in Settings so the old overlay can never cover AIM in landscape.
+  await expect(page.locator('.snd:not(.radio)')).toHaveCount(0);
+  await expect(page.locator('.snd.radio')).toBeHidden();
+  await page.locator('.rb button').first().tap();
+  const sound = page.locator('.sm-row[data-setting=sound]');
+  await expect(sound).toHaveAttribute('aria-checked', 'true');
+  await sound.tap();
+  await expect(sound).toHaveAttribute('aria-checked', 'false');
+  await page.locator('.sm-resume').tap();
+  await expect(sound).toBeHidden();
   // AIM toggles aiming down the carbine's sights: the view zooms in, and a second tap lets go.
   const fov = () => page.evaluate(() => (window as unknown as { __game: { fov: number } }).__game.fov);
   await expect(page.locator('.tc-scope')).toHaveText('AIM');

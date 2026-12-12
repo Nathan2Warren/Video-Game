@@ -1,4 +1,5 @@
 import { carSpec, isAircraft, isBoat, CLUB_DJ, CLUB_TEMPO, FLARE_RIPPLE_TICKS, FLARES_PER_SALVO, ROCKET_SPEED, ROBOT_SHOT_PERIOD, TICK_DT, WATER_LEVEL, WEAPONS, type BlastEvent, type PlayerSnapshot, type ShotEvent, VehicleModel } from '@game/shared';
+import type { ToggleHandle } from '../settings-menu';
 import { Chain, type Bus } from './chain';
 import { robotSlot } from './robot-cadence';
 import { ClubMusic } from './club-music';
@@ -34,9 +35,9 @@ export interface AudioOptions {
   reverb: boolean;
   /** Most one-shot sounds playing at once. */
   maxVoices: number;
-  /** Shows the audio context's state and what loaded under the sound button (`?audio`), for reports from players. */
+  /** Shows the audio context's state and what loaded (`?audio`), for reports from players. */
   debug?: boolean;
-  /** Touch screens get no key hint on the button. */
+  /** Touch screens get no key hint on the radio button. */
   touch?: boolean;
   /** Footstep sounds, for everyone walking. Off unless asked for (`?footsteps`): the owner found them annoying. */
   footsteps?: boolean;
@@ -69,13 +70,6 @@ const UNDERWATER_CUTOFF = 800;
 
 /** The key that mutes and unmutes. Not M: that's the map, and sharing it muted the game every time the map opened. */
 export const MUTE_KEY_CODE = 'KeyN';
-
-/** What the sound button says, from the context's state and the mute setting. */
-export function soundLabel(state: string, muted: boolean, touch: boolean): string {
-  if (state === 'none') return 'NO SOUND (browser has no Web Audio)';
-  if (state !== 'running') return touch ? 'TAP FOR SOUND' : 'CLICK FOR SOUND';
-  return muted ? 'SOUND OFF' : 'SOUND ON';
-}
 
 /** The key that changes the car radio's station, the last press turning it off. Only while driving. */
 export const RADIO_KEY_CODE = 'KeyO';
@@ -163,13 +157,11 @@ function readStation(): number {
   } catch { return 0; }
 }
 
-const BUTTON_CSS = `
-.snd{position:fixed;right:calc(env(safe-area-inset-right) + 20px);top:calc(env(safe-area-inset-top) + 104px);z-index:12;font:600 11px system-ui,sans-serif;letter-spacing:.06em;color:#fff;background:rgba(20,34,44,.7);border:1px solid rgba(255,255,255,.35);border-radius:14px;padding:5px 10px;cursor:pointer;touch-action:manipulation;user-select:none;-webkit-user-select:none;text-shadow:0 1px 2px rgba(0,0,0,.8)}
+const RADIO_CSS = `
+.snd{position:fixed;right:calc(env(safe-area-inset-right) + 20px);top:calc(env(safe-area-inset-top) + 134px);z-index:12;font:600 11px system-ui,sans-serif;letter-spacing:.06em;color:#fff;background:rgba(20,34,44,.7);border:1px solid rgba(255,255,255,.35);border-radius:14px;padding:5px 10px;cursor:pointer;touch-action:manipulation;user-select:none;-webkit-user-select:none;text-shadow:0 1px 2px rgba(0,0,0,.8)}
 .snd.off{color:#ffd27a;border-color:#ffd27a}
-.snd.icon{padding:3px 7px;font-size:13px;opacity:.6}
-.snd.radio{top:calc(env(safe-area-inset-top) + 134px)}
 .snd.radio[hidden]{display:none}
-@media (pointer:coarse) and (max-height:500px){.snd{top:calc(env(safe-area-inset-top) + 20px);right:calc(env(safe-area-inset-right) + 80px)}.snd.radio{top:calc(env(safe-area-inset-top) + 52px)}}
+@media (pointer:coarse) and (max-height:500px){.snd{top:calc(env(safe-area-inset-top) + 52px);right:calc(env(safe-area-inset-right) + 80px)}}
 .snd-debug{position:fixed;right:calc(env(safe-area-inset-right) + 20px);top:calc(env(safe-area-inset-top) + 164px);z-index:12;max-width:300px;font:500 10px ui-monospace,monospace;color:#fff;background:rgba(0,0,0,.6);padding:6px;border-radius:6px;white-space:pre-wrap;pointer-events:none}
 `;
 
@@ -337,7 +329,7 @@ export class GameAudio {
   private impactsThisSnapshot = 0;
   private steps = new StepTracker();
   private muted = readMuted();
-  private button = document.createElement('button');
+  private soundSwitch: Pick<ToggleHandle, 'set' | 'lock'> | null = null;
   /** Shown while driving: the station, and a tap changes it (touch has no O key). */
   private radioButton = document.createElement('button');
   /** The player's station for the browser session ("music or not"). */
@@ -409,8 +401,7 @@ export class GameAudio {
     roomOut.gain.value = 0.9;
     room.connect(roomOut).connect(this.master);
     this.bus = { ctx, dry: this.master, reverb, room };
-    ctx.addEventListener('statechange', () => this.refreshButton());
-    this.mountButton();
+    this.mountRadio();
     for (const e of this.unlockEvents) window.addEventListener(e, this.onGesture, { capture: true, passive: true });
     window.addEventListener('keydown', this.onKey);
     document.addEventListener('visibilitychange', this.onVisibility);
@@ -468,7 +459,6 @@ export class GameAudio {
         s.connect(ctx.destination);
         s.start(0);
         this.startAmbience();
-        this.refreshButton();
       }).catch(() => undefined);
     }
     this.radio?.prime();
@@ -519,20 +509,9 @@ export class GameAudio {
     this.marsh?.gain.gain.setTargetAtTime(0.38 * wild * this.bank.gain('amb/marsh'), ctx.currentTime, 1.5);
   }
 
-  private mountButton(): void {
-    this.buttonStyle.textContent = BUTTON_CSS;
+  private mountRadio(): void {
+    this.buttonStyle.textContent = RADIO_CSS;
     document.head.appendChild(this.buttonStyle);
-    this.button.className = 'snd';
-    this.button.type = 'button';
-    // The tap itself unlocks the context (the window listeners see it first); then it mutes or unmutes.
-    this.button.addEventListener('pointerdown', (e) => e.stopPropagation());
-    this.button.addEventListener('click', (e) => {
-      e.stopPropagation();
-      if (this.running) this.setMuted(!this.muted);
-      else if (this.muted) this.setMuted(false);
-    });
-    document.body.appendChild(this.button);
-    this.refreshButton();
     this.radioButton.className = 'snd radio';
     this.radioButton.type = 'button';
     this.radioButton.hidden = true;
@@ -550,20 +529,8 @@ export class GameAudio {
       this.debugTimer = window.setInterval(() => {
         const s = this.stats;
         this.debugBox!.textContent = `context: ${s.state} @ ${this.ctx?.sampleRate ?? 0} Hz\nmuted: ${s.muted}\nloaded: ${s.loaded.length} sounds\nplayed: ${Object.values(s.played).reduce((a, b) => a + b, 0)}  voices: ${s.voices}\nkeep-alive: ${s.keepAlive}  session: ${(navigator as Navigator & { audioSession?: { type: string } }).audioSession?.type ?? 'n/a'}`;
-        this.refreshButton();
       }, 500);
     }
-  }
-
-  private refreshButton(): void {
-    const state = this.ctx?.state ?? 'none';
-    const label = soundLabel(state, this.muted, !!this.options.touch);
-    const text = this.options.touch || state !== 'running' ? label : `${label} · N`;
-    // A phone shows a bare speaker once the sound is unlocked: the long label only matters until the first tap.
-    const shown = this.options.touch && state === 'running' ? (this.muted ? '🔇' : '🔊') : text;
-    if (this.button.textContent !== shown) this.button.textContent = shown;
-    this.button.classList.toggle('off', state !== 'running' || this.muted);
-    this.button.classList.toggle('icon', !!this.options.touch && state === 'running');
   }
 
   /** The next station, or off after the last one. Remembered for the browser session. */
@@ -584,9 +551,16 @@ export class GameAudio {
     this.radioButton.classList.toggle('off', this.rideStation === RADIO_OFF);
   }
 
+  /** The setting follows the saved preference even while the context awaits a user gesture. */
+  bindSoundSwitch(toggle: Pick<ToggleHandle, 'set' | 'lock'>): void {
+    if (!this.ctx) return toggle.lock('This browser does not support Web Audio.');
+    this.soundSwitch = toggle;
+    toggle.set(!this.muted);
+  }
+
   setMuted(muted: boolean): void {
     this.muted = muted;
-    this.refreshButton();
+    this.soundSwitch?.set(!muted);
     saveMuted(muted);
     if (this.ctx && this.master) this.master.gain.setTargetAtTime(muted ? 0 : 1, this.ctx.currentTime, 0.05);
   }
@@ -1521,7 +1495,7 @@ export class GameAudio {
     this.keepAlive?.dispose();
     this.robotGuns.clear();
     window.clearInterval(this.debugTimer);
-    this.button.remove();
+    this.soundSwitch = null;
     this.radioButton.remove();
     this.buttonStyle.remove();
     this.debugBox?.remove();

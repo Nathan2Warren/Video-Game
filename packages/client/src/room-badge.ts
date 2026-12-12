@@ -1,3 +1,5 @@
+import { keyTag } from './input-hints';
+
 const CSS = `.rb{position:absolute;left:calc(env(safe-area-inset-left) + 138px);top:calc(env(safe-area-inset-top) + 10px);display:flex;align-items:center;gap:8px;z-index:12;font:600 13px system-ui,sans-serif;color:#f2f4f0}
 .rb button{width:40px;height:40px;border:0;border-radius:10px;background:rgba(8,14,16,.6);color:#f2f4f0;font-size:18px;line-height:40px;padding:0;cursor:pointer;touch-action:manipulation}
 .rb .rb-mic{width:auto;padding:0 10px;white-space:nowrap;font:700 13px system-ui,sans-serif;color:#ffdfa1;background:rgba(8,14,16,.85)}
@@ -14,7 +16,7 @@ const coarse = (): boolean => typeof matchMedia === 'function' && matchMedia('(p
 
 /**
  * Top-left, beside the minimap (map-ui.ts: 112 px, 92 px below 430 px tall, hidden below 421 px wide) so the
- * minimap never covers it: a menu button that leaves for the home screen, the room's name and head count, and a
+ * minimap never covers it: the settings button, the room's name and head count, and a
  * connection note. Above the touch controls' layer (z-index 10), or on a phone the button is never reached.
  */
 export class RoomBadge {
@@ -34,8 +36,9 @@ export class RoomBadge {
     const menu = document.createElement('button');
     menu.type = 'button';
     menu.textContent = '☰';
-    menu.title = 'Leave to menu';
-    menu.setAttribute('aria-label', 'Leave to menu');
+    menu.title = 'Settings' + keyTag('Esc', coarse());
+    menu.setAttribute('aria-label', 'Settings');
+    menu.setAttribute('aria-haspopup', 'dialog');
     menu.addEventListener('click', onMenu);
     this.label.textContent = 'Joining…';
     this.label.append(this.note);

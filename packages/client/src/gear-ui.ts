@@ -18,6 +18,9 @@ const KEYS: Partial<Record<string, GearItem>> = { KeyU: 'scuba', KeyV: 'jetpack'
 const KEY_HINT: Record<GearItem, string> = { scuba: 'U', jetpack: 'V', scooter: 'Y', rod: 'H' };
 const SHORT: Record<GearItem, string> = { scuba: 'Scuba', jetpack: 'Jetpack', scooter: 'Scooter', rod: 'Rod' };
 
+// The jetpack already has a slot in the holster selector and a V shortcut.
+const SIDE_GEAR = GEAR.filter((item) => item !== 'jetpack');
+
 export interface GearButton {
   label: string;
   action: number;
@@ -61,7 +64,7 @@ export function gearToggle(state: GearStateMessage | null, item: GearItem, touch
 /** The scuba set's switch, for anyone who owns one. */
 export const scubaToggle = (state: GearStateMessage | null, touch: boolean): GearButton | null => gearToggle(state, 'scuba', touch);
 
-/** Gear on screen: a desk's offer, each owned item's switch, and the reply to the last action. Plain DOM; buttons for touch, U and V on a keyboard. */
+/** Gear on screen: a desk's offer, side switches for owned gear, and the reply to the last action. Plain DOM; buttons for touch, U and V on a keyboard. */
 export class GearUi {
   private readonly style = document.createElement('style');
   private readonly root = document.createElement('div');
@@ -91,7 +94,6 @@ export class GearUi {
     this.root.className = 'gr';
     this.desk.className = 'gr-desk';
     this.title.className = 'gr-title';
-    // On a phone the switch sits in the top-right stack above RELOAD (tucked between SOUND and RELOAD, which sit above and below it).
     this.toggle.className = touch ? 'gr-toggle touch' : 'gr-toggle';
     this.toast.className = 'gr-toast';
     this.desk.append(this.title, this.row);
@@ -139,7 +141,7 @@ export class GearUi {
       this.row.replaceChildren(...(p?.button ? [this.button(p.button)] : []));
     }
     // On a phone scuba is fully automatic (it goes on in the water), so it has no button; U still switches it on a keyboard.
-    this.switches = this.currentSwitches();
+    this.switches = this.currentSwitches(SIDE_GEAR);
     const t = this.switches.map((b) => b.label).join('|');
     if (t !== this.shownToggle) {
       this.shownToggle = t;
@@ -172,8 +174,8 @@ export class GearUi {
     if (b) this.send(b.action, GEAR.indexOf(b.item));
   }
 
-  private currentSwitches(): GearButton[] {
-    return GEAR.filter((item) => !(this.touch && item === 'scuba')).map((item) => gearToggle(this.state, item, this.touch)).filter((b): b is GearButton => b !== null);
+  private currentSwitches(items: readonly GearItem[] = GEAR): GearButton[] {
+    return items.filter((item) => !(this.touch && item === 'scuba')).map((item) => gearToggle(this.state, item, this.touch)).filter((b): b is GearButton => b !== null);
   }
 
   private onKey = (e: KeyboardEvent): void => {

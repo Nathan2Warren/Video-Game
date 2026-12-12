@@ -47,7 +47,7 @@ html body .snd.radio{top:calc(env(safe-area-inset-top,0px) + 84px)}
 type LockableOrientation = ScreenOrientation & { lock?: (o: string) => Promise<void> };
 
 /** Builds the on-screen controls. Returns a dispose function that removes every listener and element. */
-export function mountTouchControls(state: TouchState): () => void {
+export function mountTouchControls(state: TouchState): { release(): void; dispose(): void } {
   const style = document.createElement('style');
   style.textContent = CSS;
   document.head.appendChild(style);
@@ -181,6 +181,7 @@ export function mountTouchControls(state: TouchState): () => void {
 
   // Buttons. Hold buttons track their own pointer.
   // `look` buttons (the triggers) also turn the view while held, like PUBG: the finger on FIRE can drag to aim.
+  const releaseHolds: (() => void)[] = [];
   const hold = (node: HTMLElement, set: (down: boolean) => void, look = false): void => {
     let id = -1;
     let px = 0;
@@ -201,11 +202,15 @@ export function mountTouchControls(state: TouchState): () => void {
       px = e.clientX;
       py = e.clientY;
     });
-    for (const t of ['pointerup', 'pointercancel']) on(node, t, (e: PointerEvent) => {
-      if (e.pointerId !== id) return;
+    const release = (): void => {
+      if (id === -1) return;
       id = -1;
       node.classList.remove('on');
       set(false);
+    };
+    releaseHolds.push(release);
+    for (const t of ['pointerup', 'pointercancel']) on(node, t, (e: PointerEvent) => {
+      if (e.pointerId === id) release();
     });
   };
   hold(sprint, (d) => { state.sprint = d; });
@@ -351,13 +356,26 @@ export function mountTouchControls(state: TouchState): () => void {
   for (const t of ['gesturestart', 'gesturechange', 'dblclick']) on(document, t, (e: Event) => e.preventDefault());
   on(document, 'touchmove', (e: Event) => e.preventDefault(), { passive: false });
   on(document, 'contextmenu', (e: Event) => e.preventDefault());
-  on(window, 'blur', () => { endStick(); state.reset(); });
+  // Forget captured fingers as well as their input, so a drag cannot resume behind a menu.
+  const release = (): void => {
+    endStick();
+    lookId = -1;
+    fingers.clear();
+    pinchDist = 0;
+    for (const up of releaseHolds) up();
+    closePanel();
+    state.reset();
+  };
+  on(window, 'blur', release);
 
-  return () => {
-    for (const c of cleanups) c();
-    layer.remove();
-    rotate.remove();
-    style.remove();
+  return {
+    release,
+    dispose() {
+      for (const c of cleanups) c();
+      layer.remove();
+      rotate.remove();
+      style.remove();
+    },
   };
 }
 
