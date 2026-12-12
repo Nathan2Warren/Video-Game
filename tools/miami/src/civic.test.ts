@@ -2,6 +2,7 @@
  * Civic landmarks (#1346, tools/miami/py/codex_civic.py): footprints within 0.5 m of their OSM way, LiDAR-first heights,
  * parody names, the county rule, and photo references that never carry image bytes.
  */
+import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -36,6 +37,12 @@ const ringGap = (a: Pt[], b: Pt[]): number => {
 };
 
 describe('civic landmarks: the new rows', () => {
+  const python = spawnSync('python3', ['-c', 'import shapely, pyproj']);
+  it.skipIf(python.status !== 0)('keeps the shared facade and South Beach fields through repeated civic merges', () => {
+    const result = spawnSync('python3', [join(MIAMI_DATA_DIR, '../../tools/miami/py/test_codex_civic.py')], { encoding: 'utf8' });
+    expect(result.status, result.stderr).toBe(0);
+  }, 30_000);
+
   it('adds the civic ids, Mango and Palace stay where they were', () => {
     expect(civicKeys.length).toBe(20);
     for (const k of ['kaseya-center', 'perez-art-museum', 'frost-science', 'bayside-marketplace', 'adrienne-arsht-center',
@@ -117,12 +124,24 @@ describe('civic heights: LiDAR first', () => {
   it('keeps the courthouse roof at the LiDAR value, the crown apex flagged and the county figure out', () => {
     const l = lm('miami-dade-county-courthouse');
     expect(Math.abs((byId.get(l.buildingId!)!.roofM ?? 0) - 89.45)).toBeLessThanOrEqual(0.5);
+    expect(l.measuredRoofM).toBe(87.5);
+    expect(civic.facades.find((f) => f.id === l.key)?.roofReference).toMatchObject({ m: 87.5, type: 'upper_parapet_below_ziggurat' });
     expect(l.publishedHeightM).toBeNull();
     expect(l.crownApexM).toBe(102.4);
     const note = civic.heightNotes[0]!;
     expect(note.lidarRoofP90M).toBe(89.45);
     expect(note.crownApexM).toBe(102.4);
     expect(note.publishedFigureM).toBeNull();
+  });
+
+  it('keeps the Palace street frontage separate from the taller roof and the Congress', () => {
+    const palace = lm('palace');
+    expect(palace.buildingId).toBe('sb-w380875535');
+    expect(palace.buildingId).not.toBe(lm('congress').buildingId);
+    expect(civic.facades.find((f) => f.id === palace.key)).toMatchObject({
+      podium: { m: 5.49, basis: 'published' },
+      roofReference: { m: 19.96, type: 'lidar_combined_roof_p90' },
+    });
   });
 
   it('ships the Lincoln Road city figure only as a comparison next to the LiDAR roof', () => {
@@ -171,6 +190,23 @@ describe('civic data rights', () => {
 });
 
 describe('civic photo references', () => {
+  it('recounts unique photos by site and view without the redundant 5a gap file or non-photo references', () => {
+    expect(civic.meta).not.toHaveProperty(['sources', 'tables', 'photos/landmark-photo-gap-additions.csv']);
+    const seen = new Set<string>();
+    const coverage = new Map<string, Record<string, number>>();
+    for (const p of civic.photos) {
+      if (p.kind !== 'photo') continue;
+      const key = p.landmark + ' ' + p.url;
+      expect(seen.has(key), key).toBe(false);
+      seen.add(key);
+      const views = coverage.get(p.landmark) ?? {};
+      views[p.view] = (views[p.view] ?? 0) + 1;
+      coverage.set(p.landmark, views);
+    }
+    const rows = [...coverage].map(([landmark, views]) => ({ landmark, views }));
+    expect(civic.meta).toHaveProperty('photoCoverage', rows);
+  });
+
   const licence = /^(CC0 1\.0|Public domain|CC BY(-SA)? \d\.\d)$/;
   it('are references only: https URLs, open licences, an author, no image bytes', () => {
     expect(civic.photos.length).toBeGreaterThan(60);
@@ -197,6 +233,50 @@ describe('civic photo references', () => {
 });
 
 describe('civic controls and tickets', () => {
+  it('keeps the 6a and 7a controls tied to the right locations and preserves measurement limits', () => {
+    expect(civic).toMatchObject({
+      projectionControls: expect.arrayContaining([
+        expect.objectContaining({ id: 'mbcc-east-entry-fin-cantilever', depthM: 11.58, basis: 'published' }),
+        expect.objectContaining({ id: 'mbcc-west-lobby-canopy-drawing-max', depthM: 11, uncertaintyM: 0.5, basis: 'estimated' }),
+      ]),
+      siteControls: expect.arrayContaining([
+        expect.objectContaining({ landmark: 'holocaust-memorial', control: 'Column spacing', basis: 'unresolved' }),
+        expect.objectContaining({ landmark: 'frost-science', control: 'Oculus horizontal center', allowanceM: 3.5 }),
+      ]),
+      facadeRhythm: expect.arrayContaining([
+        expect.objectContaining({ landmark: 'miami-beach-police-hq', intervals: 9, spacingM: 1.23, allowanceM: 0.2 }),
+      ]),
+    });
+    for (const [ticket, field, landmark] of [
+      [1432, 'projectionControls', 'miami-beach-convention-center'],
+      [1433, 'floorIntervals', 'new-world-center'],
+      [1434, 'siteControls', 'holocaust-memorial'],
+      [1435, 'floorIntervals', '1111-lincoln-road'],
+      [1273, 'facadeRhythm', 'miami-beach-police-hq'],
+      [1475, 'siteControls', 'frost-science'],
+    ] as const) {
+      const t = civic.tickets.find((row) => row.ticket === ticket)!;
+      expect(t.landmarks).toContain(landmark);
+      expect(t.fields.some((f) => f.startsWith(field)), t.title).toBe(true);
+      expect(civic).toHaveProperty(field, expect.arrayContaining([expect.objectContaining({ landmark })]));
+    }
+  });
+
+  it('records the verified views without treating a link-only night reference as a complete museum set', () => {
+    for (const [ticket, landmark, view, year] of [
+      [1434, 'miami-beach-city-hall', 'front-panorama', 2015],
+      [1273, 'miami-beach-police-hq', 'south-side-perpendicular', 2015],
+      [1273, 'miami-beach-police-hq', 'night', 2014],
+      [1475, 'perez-art-museum', 'night-bayside-stair', 2015],
+    ] as const) {
+      expect(civic.photos).toContainEqual(expect.objectContaining({ landmark, kind: 'photo', view, year }));
+      const t = civic.tickets.find((row) => row.ticket === ticket)!;
+      expect(t.status).toBe('partial');
+      expect(t.gaps.join(' ')).not.toMatch(/no open-licence ground photo|no side or night photo|no night photos/);
+    }
+    expect(civic.tickets.find((t) => t.ticket === 1475)!.gaps.join(' ')).toMatch(/night views/);
+  });
+
   it('has the Convention Center fin module and 1111 Lincoln Road decks', () => {
     const fin = civic.finControls.find((c) => c.id === 'mbcc-fin-system')!;
     expect(fin.finSpacingM).toBe(1.8288);

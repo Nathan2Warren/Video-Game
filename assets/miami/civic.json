@@ -4417,7 +4417,7 @@
   },
   "description": "Civic landmark research of the Codex lane A drops (docs/miami/ROADMAP.md section 5): facade records, site features, fin and canopy controls, venue layouts, footprint checks and a photo REFERENCE register. Packet-local metres; x east, z south. No image bytes ship.",
   "frame": "packet-local",
-  "generated": "2026-12-11T17:56:21Z",
+  "generated": "2026-12-12T21:12:21Z",
   "generator": "tools/miami/py/codex_civic.py",
   "photoCoverage": [
    {
@@ -4602,7 +4602,7 @@
    "droppedValues": 5,
    "droppedVenueLayoutRows": 0,
    "noaaTileRowsFlaggedNotAPhoto": 21,
-   "photoDuplicates": 8,
+   "photoDuplicates": 1,
    "photosBadLicence": 12,
    "photosDropped": [
     {
@@ -4717,7 +4717,6 @@
     "landmarks/courthouse-height-reconciliation.md": "handoff-5a v3",
     "landmarks/news-cafe-landmark.csv": "handoff-4a v1",
     "photos/landmark-ortho-references.csv": "handoff-5a v3",
-    "photos/landmark-photo-gap-additions.csv": "handoff-5a v3",
     "photos/landmark-photo-verification.csv": "handoff-5a v3",
     "photos/landmark-photos-additions.csv": "handoff-5a v3 + handoff-6a v4 + handoff-7a v5",
     "photos/nightlife-exterior-photo-additions.csv": "handoff-5a v3",
@@ -7529,11 +7528,11 @@
     "footprints (uncut OSM outline, outside buildings.json: ships its own)",
     "finControls",
     "canopyControls",
+    "projectionControls (west lobby drawing maximum and one east entry cantilever)",
     "siteFeatures"
    ],
    "gaps": [
-    "as-built fin schedule and east glass-to-tip depth unverified",
-    "west canopy maximum extent open",
+    "as-built fin schedule and ordinary east glass-to-tip depth unverified",
     "outline reaches north of the playable boundary: scope decision is the build ticket's",
     "no podium height (blank in the facade row)"
    ],
@@ -7549,6 +7548,7 @@
     "facades",
     "footprints",
     "siteFeatures (projection wall, lawn)",
+    "floorIntervals",
     "photos"
    ],
    "gaps": [
@@ -7568,12 +7568,12 @@
     "facades",
     "footprints",
     "siteFeatures (hand, pool, colonnade, pond)",
-    "photos"
+    "siteControls (visible roof ends)",
+    "photos (City Hall ground-level entrance panorama, 2015)"
    ],
    "gaps": [
-    "City Hall has no open-licence ground photo (aerial crop only)",
     "memorial education center profile",
-    "colonnade endpoints and column spacing",
+    "end-column positions and column spacing",
     "garden pond banks and depth"
    ],
    "landmarks": [
@@ -7591,6 +7591,7 @@
     "facades",
     "footprints (main garage plus the low auxiliary outer)",
     "deckElevations",
+    "floorIntervals",
     "siteFeatures",
     "photos"
    ],
@@ -7615,7 +7616,7 @@
    ],
    "gaps": [
     "no current floor plan after the 2023 reopening (2008 plan only)",
-    "no reusable night front photo",
+    "only a historic night terrace reference from 2007",
     "upper-level and awning heights unsurveyed"
    ],
    "landmarks": [
@@ -7630,11 +7631,12 @@
     "facades",
     "footprints",
     "siteFeatures (hq-old-city-hall-gap)",
-    "photos"
+    "facadeRhythm (11th Street upper windows)",
+    "photos (2014 night entrance and 2015 near-perpendicular south side)"
    ],
    "gaps": [
     "the 15.31 m gap to Old City Hall is kept as mapped (open paved approach in the 2023 ortho): the wall or connector alignment is unverified",
-    "no side or night photo"
+    "current lighting and exact window spacing unverified"
    ],
    "landmarks": [
     "miami-beach-police-hq"
@@ -7667,11 +7669,12 @@
     "facades",
     "footprints (shared shell, parts, extra OSM roofs)",
     "siteFeatures (hanging gardens, canopy, Gulf Stream cone)",
-    "photos"
+    "siteControls (estimated tank and oculus centers)",
+    "photos (PAMM night stair is link-only due to foreground visitors)"
    ],
    "gaps": [
     "pavilion-to-part mapping open",
-    "no night photos of the built museums",
+    "eligible people-free night views of both museums",
     "individual hanger positions"
    ],
    "landmarks": [
@@ -7706,11 +7709,10 @@
     "facades",
     "footprints (Olympia office front plus auditorium)",
     "siteFeatures (marquee, blade sign)",
-    "heightNotes (courthouse crown)",
+    "heightNotes (courthouse pyramid from 87.5 m parapet to 102.4 m cupola)",
     "photos"
    ],
    "gaps": [
-    "courthouse: LiDAR roof 89.45 m is a stepped-roof tread, the crown apex is 102.4 m: build the pyramid between them",
     "no night photos"
    ],
    "landmarks": [
@@ -7731,7 +7733,8 @@
    ],
    "gaps": [
     "bridge clearance 6.1 +-0.6 m is estimated",
-    "tower crown profile"
+    "tower crown profile",
+    "occupied floor intervals"
    ],
    "landmarks": [
     "adrienne-arsht-center"
@@ -7760,8 +7763,8 @@
   },
   {
    "fields": [
-    "facades",
-    "footprints",
+    "facades (5.49 m street frontage)",
+    "footprints (19.96 m combined roof)",
     "venueLayouts",
     "photos"
    ],
