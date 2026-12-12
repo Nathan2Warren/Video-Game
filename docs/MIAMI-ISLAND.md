@@ -35,6 +35,8 @@ The owner's draft build brief (2026-12-10), kept verbatim because every phase an
 
 The [research packet](miami-recreation/data/README.md) and [Biscayne Bay island supplement](miami-recreation/data/islands/README.md) live under `docs/miami-recreation/data/`. The original pilot and expanded island snapshots remain pinned at `7bc65fbefd09a31fcc61c169542a20e946df730a` and `a8a17c91f793fa33cd3088fee13999da86aafa6b`. The owner's approval to archive the packet on main covers research reference files. The shipping-source rules in section 5 still apply.
 
+The [handoff-2 facade and photo registers](miami-recreation/handoff-2/facades/) match `codex/miami-specs-2` at `def08960cf98597108df51dc5e6b8f9cfb865a74`. Use the v3 pair. The [facade register](miami/approximations.md#landmark-facades-1332) records which measurements, estimates and appearance proposals the landmark table carries.
+
 | File | Records | Use |
 | --- | ---: | --- |
 | `buildings-southbeach.geojson` | 1,637 | Roof-part polygons, West Ave to the Atlantic, ~5th–17th St. 1,536 county-model heights, 5 NOAA LiDAR, 96 estimates. Local x −1059..395, z −1955..18. |
@@ -237,6 +239,8 @@ Use the [placement checks](miami/approximations.md#placement-checks-islandsrequi
 | [Outside the research coverage](miami/approximations.md#miami-lands-outside-the-research-coverage-ac11-spec-8b-8) | The register lists the remaining CUSP lands without source controls. | Keep placeholders until those controls exist. |
 
 To verify the footprint counts against `island-building-coverage.csv`, run `python3 tools/miami/py/islands.py --check` from the repository root. The [Miami tests](../tools/miami/src/) check source rights, placement and roof coverage.
+
+**Landmark checks (#1332).** The handoff-2 join matches 118 facade rows and checks all 159 photo references against their landmark keys. MI6–MI10 can use the facade fields for planning. Keep using `photo-register.json` and `photo-credits.json` for comparison links and attribution. A matched key alone does not verify a photo’s viewpoint or construction stage.
 
 ## 9. What this supersedes
 

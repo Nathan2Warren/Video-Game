@@ -217,6 +217,34 @@ export interface MiamiBuildingPart {
   name?: string;
 }
 
+/** Research fields for the facade builders. No Commons links serve as dimension evidence. */
+export interface MiamiFacade {
+  floors: number | null;
+  floorsBasis: 'published' | 'estimated' | null;
+  floorsSource: string[] | null;
+  floorToFloorM: number | null;
+  floorToFloorBasis: 'estimated' | null;
+  podiumHeightM: number | null;
+  podiumBasis: 'estimated' | null;
+  setbacks: string | null;
+  windowPattern: string | null;
+  glassTint: string | null;
+  coloursHex: string[] | null;
+  coloursBasis: 'illustrative' | null;
+  signatureFeatures: string[] | null;
+  visualBasis: 'estimated' | 'placeholder' | null;
+  groundFloorUse: string | null;
+  groundFloorBasis: 'estimated' | null;
+  roofReferenceM: number | null;
+  roofReferenceType: 'roof_above_ground' | 'published_architectural_top' | 'planned_architectural_top' | null;
+  roofReferenceBasis: 'measured' | 'published' | null;
+  roofReferenceSource: string[] | null;
+  identityBasis: 'published';
+  confidence: 'med' | 'low';
+  notes: string | null;
+  sources: string[] | null;
+}
+
 export interface MiamiLandmark {
   key: string;
   kind: string;
@@ -228,6 +256,9 @@ export interface MiamiLandmark {
   status2026: string | null;
   statusEvidenceDate: string | null;
   appearance: Appearance | null;
+  statusSources: string[];
+  yearForecast?: number | null;
+  roofSource?: string;
   appearanceSource: string | null;
   measuredRoofM: number | null;
   publishedHeightM: number | null;
@@ -263,6 +294,12 @@ export interface MiamiLandmark {
   style?: string | null;
   features?: string | null;
   colors?: string | null;
+}
+
+/** Only the merged table has the handoff-2 join. The civic and South Beach input tables have their own schemas. */
+export interface MiamiLandmarkRecord extends MiamiLandmark {
+  facade: MiamiFacade | null;
+  appearanceProposal: 'existing_completed' | 'future_complete' | 'cranes_unfinished_floors' | 'omit_proposed' | 'undecided' | null;
 }
 
 /** assets/miami/sb-landmarks.json (tools/miami/py/codex_sb_landmarks.py, #1333): packet-local metres. */
@@ -396,7 +433,7 @@ export const loadBuildings = (): Doc<MiamiBuilding> & { parts: MiamiBuildingPart
 /** #1335: island buildings south of the Miami sea, same schema plus `beyondSea` (tools/miami/py/beyond.py). */
 export const loadBuildingsBeyond = (): Doc<MiamiBuilding> & { parts: MiamiBuildingPart[] } =>
   read<Doc<MiamiBuilding> & { parts: MiamiBuildingPart[] }>('buildings-beyond.json');
-export const loadLandmarks = (): Doc<MiamiLandmark> => read<Doc<MiamiLandmark>>('landmarks.json');
+export const loadLandmarks = (): Doc<MiamiLandmarkRecord> => read<Doc<MiamiLandmarkRecord>>('landmarks.json');
 export const loadCivic = (): MiamiCivic => read<MiamiCivic>('civic.json');
 export const loadSbLandmarks = (): MiamiSbLandmarks => read<MiamiSbLandmarks>('sb-landmarks.json');
 export const loadNightlife = (): MiamiNightlife => read<MiamiNightlife>('nightlife.json');
