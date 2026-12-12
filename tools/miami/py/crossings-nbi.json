@@ -1,0 +1,219 @@
+{
+  "source": "https://www.fhwa.dot.gov/bridge/nbi/2026/GeoJSON/FL26.geojson",
+  "structures": {
+    "870077": {
+      "lanes": 6,
+      "lengthFt": 2155.0,
+      "types": [
+        "GB-T",
+        "GB-T"
+      ],
+      "widthFt": 101.7
+    },
+    "870759": {
+      "lanes": 5,
+      "lengthFt": 419.0,
+      "types": [
+        "GB-T",
+        "M02"
+      ],
+      "widthFt": 99.7
+    },
+    "870771": {
+      "lanes": 4,
+      "lengthFt": 2467.9,
+      "types": [
+        "GB-T"
+      ],
+      "widthFt": 79.7
+    },
+    "870772": {
+      "lanes": 4,
+      "lengthFt": 2454.0,
+      "types": [
+        "GB-T"
+      ],
+      "widthFt": 78.3
+    },
+    "874459": {
+      "lanes": 2,
+      "lengthFt": 2001.8,
+      "types": [
+        "GT-T",
+        "M02"
+      ],
+      "widthFt": 41.9
+    },
+    "874460": {
+      "lanes": 2,
+      "lengthFt": 206.0,
+      "types": [
+        "GT-T"
+      ],
+      "widthFt": 41.7
+    },
+    "874461": {
+      "lanes": 2,
+      "lengthFt": 165.5,
+      "types": [
+        "GT-T"
+      ],
+      "widthFt": 42.1
+    },
+    "874463": {
+      "lanes": 2,
+      "lengthFt": 160.0,
+      "types": [
+        "GT-T"
+      ],
+      "widthFt": 42.1
+    },
+    "874465": {
+      "lanes": 2,
+      "lengthFt": 165.0,
+      "types": [
+        "GT-T"
+      ],
+      "widthFt": 41.7
+    },
+    "874466": {
+      "lanes": 2,
+      "lengthFt": 164.8,
+      "types": [
+        "GT-T"
+      ],
+      "widthFt": 41.6
+    },
+    "874471": {
+      "lanes": 2,
+      "lengthFt": 165.5,
+      "types": [
+        "GT-T"
+      ],
+      "widthFt": 41.7
+    },
+    "874472": {
+      "lanes": 2,
+      "lengthFt": 165.0,
+      "types": [
+        "GT-T"
+      ],
+      "widthFt": 41.7
+    },
+    "874473": {
+      "lanes": 2,
+      "lengthFt": 153.3,
+      "types": [
+        "GT-T"
+      ],
+      "widthFt": 41.7
+    },
+    "874474": {
+      "lanes": 2,
+      "lengthFt": 304.2,
+      "types": [
+        "GT-T",
+        "M02"
+      ],
+      "widthFt": 41.6
+    },
+    "874477": {
+      "lanes": 2,
+      "lengthFt": 154.6,
+      "types": [
+        "GT-T"
+      ],
+      "widthFt": 41.7
+    },
+    "874481": {
+      "lanes": 2,
+      "lengthFt": 461.7,
+      "types": [
+        "GT-T"
+      ],
+      "widthFt": 42.0
+    },
+    "874541": {
+      "lanes": 4,
+      "lengthFt": 683.9,
+      "types": [
+        "GB-T"
+      ],
+      "widthFt": 99.8
+    },
+    "874542": {
+      "lanes": 3,
+      "lengthFt": 638.8,
+      "types": [
+        "GB-T"
+      ],
+      "widthFt": 47.7
+    },
+    "874544": {
+      "lanes": 4,
+      "lengthFt": 2102.0,
+      "types": [
+        "GB-T"
+      ],
+      "widthFt": 104.0
+    },
+    "874545": {
+      "lanes": 5,
+      "lengthFt": 3629.0,
+      "types": [
+        "GB-T"
+      ],
+      "widthFt": 94.0
+    },
+    "874663": {
+      "lanes": 3,
+      "lengthFt": 629.0,
+      "types": [
+        "S-T",
+        "M02"
+      ],
+      "widthFt": 51.1
+    },
+    "874664": {
+      "lanes": 3,
+      "lengthFt": 629.0,
+      "types": [
+        "S-T",
+        "M02"
+      ],
+      "widthFt": 51.1
+    },
+    "875000": {
+      "lanes": 3,
+      "lengthFt": 2521.0,
+      "types": [
+        "B04"
+      ],
+      "widthFt": 53.1
+    },
+    "875001": {
+      "lanes": 3,
+      "lengthFt": 2521.0,
+      "types": [
+        "B04"
+      ],
+      "widthFt": 53.1
+    },
+    "876414": {
+      "lanes": 4,
+      "lengthFt": 802.5,
+      "types": [
+        "GB-T"
+      ],
+      "widthFt": 66.0
+    },
+    "876733": {
+      "lanes": 2,
+      "lengthFt": 592.0,
+      "types": [
+        "S-T"
+      ],
+      "widthFt": 42.7
+    }
+  }
+}
