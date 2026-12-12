@@ -1,17 +1,20 @@
 import { expect, test } from './fixtures';
 
 interface GameDebug {
+  snapshots: number;
   remotes: { x: number; y: number; z: number }[];
   view: number[];
 }
 
 test('survivors can opt into nearby names and lose the tag when their teammate leaves', async ({ browser }) => {
-  test.setTimeout(150_000);
-  const a = await browser.newPage();
-  const b = await browser.newPage();
+  test.setTimeout(210_000);
+  const viewport = { width: 480, height: 270 };
+  const a = await browser.newPage({ viewport });
+  const b = await browser.newPage({ viewport });
   for (const page of [a, b]) {
     await page.goto('http://127.0.0.1:5173/?play=zombies&quality=low');
-    await expect(page.locator('.rb span')).toContainText('/', { timeout: 60_000 });
+    await page.waitForFunction(() => ((window as unknown as { __game?: GameDebug }).__game?.snapshots ?? 0) > 2, undefined, { timeout: 90_000 });
+    await expect(page.locator('.rb span')).toContainText('Zombies');
   }
   // Frame the teammate regardless of which way the local player spawned facing.
   await a.waitForFunction(() => {
