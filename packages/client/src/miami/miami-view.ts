@@ -18,6 +18,9 @@ import { MiamiTreesView, type MiamiTreesOptions } from './miami-trees-view';
 import { MarinaView } from './marina-view';
 import { StationsView } from './stations-view';
 import { RescueHqView } from './rescue-hq-view';
+import { MiamiFurnitureView, type FurnitureViewQuality } from './furniture-view';
+import { readMiamiFurniture } from '@game/shared/miami-tables';
+import { FurnitureColliders } from '@game/shared/miami-furniture-physics';
 import type { AssetLibrary } from '../assets';
 
 /**
@@ -136,6 +139,12 @@ export class MiamiView {
   /** The beach's lifeguard stations and the Ocean Rescue headquarters (#1447), once attached (attachStations). */
   stations: StationsView | null = null;
   rescueHq: RescueHqView | null = null;
+  /** The small street furniture (#1442, furniture-view.ts), once its table is in (attachFurniture). */
+  furniture: MiamiFurnitureView | null = null;
+  /** Its solid items for the prediction world (furniture-physics.ts), as the server's zone makes them. */
+  furnitureColliders: FurnitureColliders | null = null;
+  private furnitureAsked = false;
+  private furnitureFailed = false;
 
   /** `fine`: the crossings' close detail (Medium up). `testHill`: draw it on a hill this many metres high (`?groundtest`; the drawing only, the physics stay on Miami's own). `tables`: Miami's data tables by manifest id. */
   constructor(layout: BlockLayout, materials: MiamiMaterials, apron?: (sea: SkyMeshData) => { dispose(): void }, fine = false, testHill?: number, tables?: MiamiTableLookup, lampNear = fine ? 300 : 150, trees?: MiamiTreesOptions) {
@@ -256,6 +265,37 @@ export class MiamiView {
     this.group.add(this.stations.group, this.rescueHq.group);
   }
 
+  /**
+   * Fetches the street furniture's table (`miami/furniture`) and adds its view (and the prediction world's colliders
+   * for it) once it's in. Called once with the view; a build without the table has none.
+   */
+  attachFurniture(assets: AssetLibrary | null, quality: FurnitureViewQuality): void {
+    if (this.furnitureAsked || !this.tables) return;
+    this.furnitureAsked = true;
+    this.tables
+      .load('miami/furniture')
+      .then((file) => readMiamiFurniture(file, browserInflate))
+      .then((records) => {
+        if (this.disposed) return;
+        this.furnitureColliders = new FurnitureColliders(records, groundFieldOf(MIAMI_LANDS));
+        this.furniture = new MiamiFurnitureView(records, this.field, assets, quality);
+        this.furniture.setNight(this.night);
+        this.group.add(this.furniture.group);
+      })
+      .catch((error: unknown) => {
+        this.furnitureFailed = true;
+        console.warn('Miami furniture', error);
+      });
+  }
+
+  /**
+   * Whether the furniture's solid items are still on their way (asked for, not in, not failed): main.ts holds a player
+   * starting in Miami until they're in, as the server's zone does (a spawn by a hydrant would otherwise mispredict).
+   */
+  get furnitureWaiting(): boolean {
+    return this.furnitureAsked && !this.furnitureColliders && !this.furnitureFailed && !this.disposed;
+  }
+
   private mesh(g: THREE.BufferGeometry, material: THREE.Material, name: string): void {
     this.geometries.push(g);
     const mesh = new THREE.Mesh(g, material);
@@ -282,6 +322,7 @@ export class MiamiView {
     this.lamps?.update(camera.position.x, camera.position.z);
     this.trees?.update(camera);
     this.stations?.update(camera.position);
+    this.furniture?.update(camera.position.x, camera.position.z);
   }
 
   private night = 0;
@@ -289,6 +330,7 @@ export class MiamiView {
   setNight(night: number): void {
     this.night = night;
     this.lamps?.setNight(night);
+    this.furniture?.setNight(night);
     this.far?.setNight(night);
     this.crossings.setNight(night);
     this.marina?.setNight(night);
@@ -304,6 +346,9 @@ export class MiamiView {
     this.trees = null;
     this.treeColliders = null;
     this.lampRecords = null;
+    this.furniture?.dispose();
+    this.furniture = null;
+    this.furnitureColliders = null;
     this.tables?.dispose();
     this.blockout?.dispose();
     this.blockout = null;

@@ -1,6 +1,7 @@
 import { BlockoutColliders } from '@game/shared/miami-blockout-physics';
+import { FurnitureColliders } from '@game/shared/miami-furniture-physics';
 import { LampColliders, TreeColliders } from '@game/shared/miami-lamp-physics';
-import { tilesWithin, type MiamiGroundStore, type MiamiLampRecords, type MiamiTreeRecords } from '@game/shared/miami-tables';
+import { tilesWithin, type MiamiFurnitureRecords, type MiamiGroundStore, type MiamiLampRecords, type MiamiTreeRecords } from '@game/shared/miami-tables';
 import type { MiamiTables } from './miami-tables';
 import { tileAt, decodeBlockout, groundFieldOf, MIAMI_SERVER_REACH, MIAMI_TILE_SLACK, MIAMI_ZONE_LINGER, MIAMI_ZONE_REACH, miamiDistance, TICK_DT, type MiamiBlockout, type PhysicsWorld, type ZoneCrossings } from '@game/shared';
 import { decodeCrossings, miamiCrossings, zoneCrossings } from '@game/shared/miami-crossings-code';
@@ -57,6 +58,12 @@ const NOW_CAP_POSTS = POSTS_A_TICK * 2;
 const TRUNKS_A_TICK = 48;
 const NOW_CAP_TRUNKS = TRUNKS_A_TICK * 2;
 /**
+ * The street furniture's solid items (#1442, world/miami/furniture-physics.ts: one small triangle mesh a 64 m cell,
+ * ~16 triangles an item) made a tick at most, in triangles: a cell or two a tick, a small share of the buildings'.
+ */
+const FURNITURE_TRIANGLES_A_TICK = 200;
+const NOW_CAP_FURNITURE = FURNITURE_TRIANGLES_A_TICK * 2;
+/**
  * A vehicle in Miami nobody is in keeps the tiles within this (m): the ground under it and what it could roll into, not
  * a driver's look-ahead (its driver's own reach covers that).
  */
@@ -95,6 +102,7 @@ const GROUND_TILE_REACH = 600;
  * process), swaps in a viaduct index with them, and their pieces load and free with their tiles. The street lights'
  * posts (#1440, world/miami/lamp-physics.ts: a static cylinder each, a 64 m cell's under one key) ride the same fill and
  * residency at POSTS_A_TICK, from the `miami/lamps` table loaded at the first wake (MiamiTables.lamps; none without it).
+ * Street furniture uses a separate per-tick budget from the miami/furniture table.
  * Later phases hang their Miami-only systems (streets, people, destruction tables) on wake and sleep.
  */
 export class MiamiZone {
@@ -131,9 +139,17 @@ export class MiamiZone {
   private treeLoad: Promise<void> | null = null;
   private treesLogged = false;
 
+  /** Brings in the street furniture's records (MiamiTables.furniture, or a test's), or null for none (tests, warm-up). */
+  private readonly furnitureSource: (() => Promise<MiamiFurnitureRecords>) | null;
+  /** The solid furniture's colliders while awake (made once the records have loaded, from the first wake). */
+  private furniture: FurnitureColliders | null = null;
+  private furnitureLoad: Promise<void> | null = null;
+  /** Whether a failed furniture load has been logged (once: a build without the table has no solid furniture). */
+  private furnitureLogged = false;
+
   constructor(
     private readonly physics: PhysicsWorld,
-    options: { lingerSeconds?: number; tables?: MiamiTables | null; load?: () => Promise<MiamiBlockout>; lamps?: () => Promise<MiamiLampRecords>; trees?: () => Promise<MiamiTreeRecords> } = {},
+    options: { lingerSeconds?: number; tables?: MiamiTables | null; load?: () => Promise<MiamiBlockout>; lamps?: () => Promise<MiamiLampRecords>; trees?: () => Promise<MiamiTreeRecords>; furniture?: () => Promise<MiamiFurnitureRecords> } = {},
   ) {
     this.lingerTicks = Math.round((options.lingerSeconds ?? MIAMI_ZONE_LINGER) / TICK_DT);
     this.tables = options.tables ?? null;
@@ -141,6 +157,26 @@ export class MiamiZone {
     const tables = this.tables;
     this.lampSource = options.lamps ?? (tables ? () => tables.lamps() : null);
     this.treeSource = options.trees ?? (tables ? () => tables.trees() : null);
+    this.furnitureSource = options.furniture ?? (tables ? () => tables.furniture() : null);
+  }
+
+  /**
+   * Loads the street furniture's records (once a process through the tables, between ticks) the first time this zone
+   * wakes, and makes their colliders' builder. A build without the table has none (logged once); a later wake tries again.
+   */
+  private loadFurniture(): void {
+    if (!this.furnitureSource || this.furnitureLoad || this.furniture) return;
+    this.furnitureLoad = this.furnitureSource().then(
+      (records) => {
+        if (!this.disposed) this.furniture = new FurnitureColliders(records, groundFieldOf(this.physics.lands));
+        this.furnitureLoad = null;
+      },
+      (error: unknown) => {
+        if (!this.furnitureLogged) console.error('Miami furniture table (no solid street furniture)', error);
+        this.furnitureLogged = true;
+        this.furnitureLoad = null;
+      },
+    );
   }
 
   /**
@@ -240,7 +276,7 @@ export class MiamiZone {
       this.idle = 0;
       if (!this.awake) this.wake();
       for (const h of holders) near.push({ x: h.x, z: h.z, reach: HOLDER_REACH, free: HOLDER_REACH + MIAMI_TILE_SLACK });
-      this.fill(near, GROUND_A_TICK, BUILDING_TRIANGLES_A_TICK, POSTS_A_TICK, BUILD_NOW, true, TRUNKS_A_TICK);
+      this.fill(near, GROUND_A_TICK, BUILDING_TRIANGLES_A_TICK, POSTS_A_TICK, BUILD_NOW, true, TRUNKS_A_TICK, FURNITURE_TRIANGLES_A_TICK);
       this.trim(near);
       return;
     }
@@ -261,18 +297,20 @@ export class MiamiZone {
     this.fill([{ x, z }], 0, 0, 0, START_REACH, false, 0);
   }
 
-  private fill(points: readonly ZoneWatcher[], ground: number, triangles: number, posts: number, now: number, capped = true, trunks = posts): void {
+  private fill(points: readonly ZoneWatcher[], ground: number, triangles: number, posts: number, now: number, capped = true, trunks = posts, furniture = 0): void {
     if (!this.awake) return;
     this.physics.fillZone('miami', points, ground, now, MIAMI_SERVER_REACH, capped ? NOW_CAP_GROUND : Infinity);
     this.colliders?.build(this.physics, points, triangles, now, MIAMI_SERVER_REACH, capped ? NOW_CAP_TRIANGLES : Infinity);
     this.lamps?.build(this.physics, points, posts, now, MIAMI_SERVER_REACH, capped ? NOW_CAP_POSTS : Infinity);
     this.trees?.build(this.physics, points, trunks, now, MIAMI_SERVER_REACH, capped ? NOW_CAP_TRUNKS : Infinity);
+    this.furniture?.build(this.physics, points, furniture, now, MIAMI_SERVER_REACH, capped ? NOW_CAP_FURNITURE : Infinity);
     this.holdGround(points);
   }
 
   private trim(points: readonly ZoneWatcher[]): void {
     this.physics.trimZone('miami', points, MIAMI_SERVER_REACH + MIAMI_TILE_SLACK, FREES_A_TICK);
     this.colliders?.trim(this.physics, points, MIAMI_SERVER_REACH + MIAMI_TILE_SLACK, FREES_A_TICK);
+    this.furniture?.trim(this.physics, points, MIAMI_SERVER_REACH + MIAMI_TILE_SLACK, FREES_A_TICK);
     this.lamps?.trim(this.physics, points, MIAMI_SERVER_REACH + MIAMI_TILE_SLACK, FREES_A_TICK);
     this.trees?.trim(this.physics, points, MIAMI_SERVER_REACH + MIAMI_TILE_SLACK, FREES_A_TICK);
   }
@@ -282,12 +320,12 @@ export class MiamiZone {
    * (tests). Without a lamps source (or after a failed load) there are no posts to wait for.
    */
   get filled(): boolean {
-    return this.physics.zonePending('miami') === 0 && (this.colliders?.done(this.physics) ?? false) && (this.lamps ? this.lamps.done(this.physics) : !this.lampLoad) && (this.trees ? this.trees.done(this.physics) : !this.treeLoad);
+    return this.physics.zonePending('miami') === 0 && (this.colliders?.done(this.physics) ?? false) && (this.lamps ? this.lamps.done(this.physics) : !this.lampLoad) && (this.trees ? this.trees.done(this.physics) : !this.treeLoad) && (this.furniture ? this.furniture.done(this.physics) : !this.furnitureLoad);
   }
 
   /** Tiles loaded now (ground and seawalls; buildings), and how many each has (tests, perf and the debug readout). */
-  get tiles(): { ground: { loaded: number; total: number }; buildings: { loaded: number; total: number }; lamps: { loaded: number; total: number }; trees: { loaded: number; total: number } } {
-    return { ground: this.physics.zoneTiles('miami'), buildings: this.colliders?.tileCounts ?? { loaded: 0, total: 0 }, lamps: this.lamps?.tileCounts ?? { loaded: 0, total: 0 }, trees: this.trees?.tileCounts ?? { loaded: 0, total: 0 } };
+  get tiles(): { ground: { loaded: number; total: number }; buildings: { loaded: number; total: number }; lamps: { loaded: number; total: number }; trees: { loaded: number; total: number }; furniture: { loaded: number; total: number } } {
+    return { ground: this.physics.zoneTiles('miami'), buildings: this.colliders?.tileCounts ?? { loaded: 0, total: 0 }, lamps: this.lamps?.tileCounts ?? { loaded: 0, total: 0 }, trees: this.trees?.tileCounts ?? { loaded: 0, total: 0 }, furniture: this.furniture?.tileCounts ?? { loaded: 0, total: 0 } };
   }
 
   private wake(): void {
@@ -297,6 +335,7 @@ export class MiamiZone {
     this.loadGround();
     this.loadLamps();
     this.loadTrees();
+    this.loadFurniture();
     this.awake = true;
     this.wakes++;
   }
@@ -322,7 +361,8 @@ export class MiamiZone {
     this.loadGround();
     this.loadLamps();
     this.loadTrees();
-    const extra = [this.groundLoad, this.lampLoad, this.treeLoad].filter((p) => p !== null);
+    this.loadFurniture();
+    const extra = [this.groundLoad, this.lampLoad, this.treeLoad, this.furnitureLoad].filter((p) => p !== null);
     return extra.length ? Promise.all([this.loading, ...extra]).then(() => undefined) : this.loading;
   }
 
@@ -359,5 +399,6 @@ export class MiamiZone {
     this.ground = null;
     this.lamps = null;
     this.trees = null;
+    this.furniture = null;
   }
 }
