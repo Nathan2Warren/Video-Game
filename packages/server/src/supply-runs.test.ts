@@ -124,7 +124,7 @@ describe('Building supply runs', () => {
     expect(z.squad.shotBonus).toBe(5);
   });
 
-  it.each(['release', 'movement', 'fire', 'damage', 'leaving range', 'disconnect'])('discards progress on %s just before completion', (cause) => {
+  it.each(['release', 'movement', 'fire', 'damage', 'leaving range', 'disconnect', 'resume'])('discards progress on %s just before completion', (cause) => {
     const { room, a, b, put, hold, z } = setup();
     put(a, 0);
     room.step();
@@ -137,6 +137,7 @@ describe('Building supply runs', () => {
     if (cause === 'damage') room.combat.hurt(a, 5, room.tick);
     if (cause === 'leaving range') put(a, 1);
     if (cause === 'disconnect') room.removePlayer(a);
+    if (cause === 'resume') room.resetConnection(a);
     room.step();
     expect(z.stateFor(b).squad).toMatchObject({ channel: null, upgraded: 0 });
     put(b, 0);

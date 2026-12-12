@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { WebSocket } from 'ws';
-import { ACCESS_CODE_CLOSE, BASE_SPAWN, CloseCode, hasBase, modeOfRoomId, onBase, createMessageDecoder, encode, MessageType, PROTOCOL_VERSION, type GameMode, type HelloMessage, type Message, type VoiceMessage } from '@game/shared';
+import { ACCESS_CODE_CLOSE, BASE_SPAWN, CloseCode, hasBase, modeOfRoomId, onBase, createMessageDecoder, encode, MessageType, PROTOCOL_VERSION, SUPPLY_SITES, type GameMode, type HelloMessage, type Message, type VoiceMessage } from '@game/shared';
 import { startGameServer, type GameServer } from './game-server';
 
 let server: GameServer | null = null;
@@ -446,6 +446,28 @@ describe('rooms', () => {
     expect(roles(second)[1]!.infected).toEqual([]);
     expect(roles(free)).toEqual([]);
     for (const client of [first, second, rejoined, free]) client.ws.close();
+  });
+
+  it('keeps the loot but cancels an upgrade when another socket takes over a live player', async () => {
+    server = await startGameServer({ port: 0, host: '127.0.0.1', spawn: SUPPLY_SITES[0] });
+    const owner = enter(server.url, '', '', PROTOCOL_VERSION, 'zombies');
+    const hello = await owner.hello();
+    const states = (c: typeof owner) => c.messages.filter((m) => m.type === MessageType.ZombieState);
+    await waitFor(() => states(owner).at(-1)?.squad.searched === 1);
+    const hold = encode({ type: MessageType.ZombieAction, upgrade: 0 });
+    owner.ws.send(hold);
+    await waitFor(() => states(owner).at(-1)?.squad.channel?.player === hello.playerId);
+    const deadline = states(owner).at(-1)!.squad.channel!.endsAt;
+
+    const back = enter(server.url, hello.room, hello.resume, PROTOCOL_VERSION, 'zombies');
+    expect((await back.hello()).resumed).toBe(true);
+    expect((await owner.closed).code).toBe(CloseCode.Replaced);
+    await waitFor(() => states(back).length > 0);
+    expect(states(back)[0]!.squad).toMatchObject({ searched: 1, upgraded: 0, channel: null });
+    back.ws.send(hold);
+    await waitFor(() => states(back).at(-1)?.squad.channel?.player === hello.playerId);
+    expect(states(back).at(-1)!.squad.channel!.endsAt).toBeGreaterThan(deadline);
+    back.ws.close();
   });
 
   it('shares one barricade purchase and sends a baseline to a late join and a resumed socket', async () => {
