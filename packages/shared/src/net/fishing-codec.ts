@@ -1,5 +1,5 @@
 import { FISHING_NOTICES, FishingActionCode, FishingPhase } from '../fishing';
-import { FISH } from '../spearfish';
+import { ROD_FISH } from '../rod-fish';
 
 /** Wire bodies for the rod fishing messages. codec.ts owns the header and dispatches here. */
 export const FISHING_ACTION_TYPE = 45;
@@ -149,7 +149,7 @@ export function writeFishing(m: FishingMessage, view: DataView, o: number): void
   }
 }
 
-const badKind = (k: number): boolean => k >= FISH.length;
+const badKind = (k: number): boolean => k >= ROD_FISH.length;
 
 /** `need(n)` throws if fewer than n bytes remain after the cursor. */
 export function readFishing(type: number, view: DataView, o: number, need: (bytes: number) => void): FishingMessage {

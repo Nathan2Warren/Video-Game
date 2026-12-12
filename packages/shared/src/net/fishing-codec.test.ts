@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { decode, encode, MessageType, ProtocolError } from './codec';
+import { RodKind } from '../rod-fish';
 import { FishingPhase } from '../fishing';
 import type { FishingStateMessage } from './fishing-codec';
 
@@ -33,6 +34,14 @@ describe('fishing messages', () => {
     const bare = decode(encode({ ...full, phase: FishingPhase.Idle, fight: null, landed: null })) as FishingStateMessage;
     expect(bare.fight).toBeNull();
     expect(bare.landed).toBeNull();
+  });
+
+  it('round-trips a Sawgrass landing and a jumping tarpon on the line', () => {
+    const landed = { kind: RodKind.Snook, lengthCm: 100, value: 21, record: false, kept: true };
+    const m = { type: MessageType.FishingState, phase: FishingPhase.Idle, mode: 0, notice: 0, noticeSeq: 1, lureX: 0, lureZ: 0, fight: null, landed, landedSeq: 2 } as const;
+    expect(decode(encode(m))).toEqual(m);
+    const lines = [{ id: 9, phase: FishingPhase.Fight, lureX: 935, lureZ: -1530, kind: RodKind.Tarpon, running: true }];
+    expect(decode(encode({ type: MessageType.FishingLines, lines }))).toMatchObject({ lines });
   });
 
   it('round-trips the lines', () => {

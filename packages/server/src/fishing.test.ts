@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Buttons, CITY, CAST_CHARGE_SECONDS, FishingActionCode, FishingPhase, FISHING_NOTICES, GEAR, GearActionCode, initPhysics, lurePoint, lureWater, MAX_HEALTH, runWarning, TICK_HZ, type FishingLinesMessage, type FishingStateMessage, type InputCommand } from '@game/shared';
+import { Buttons, CITY, GLADE_DOCK, RodKind, CAST_CHARGE_SECONDS, FishingActionCode, FishingPhase, FISHING_NOTICES, GEAR, GearActionCode, initPhysics, lurePoint, lureWater, MAX_HEALTH, runWarning, TICK_HZ, type FishingLinesMessage, type FishingStateMessage, type InputCommand } from '@game/shared';
 import { Room } from './room';
 
 beforeAll(() => initPhysics());
@@ -53,6 +53,26 @@ const notice = (m: FishingStateMessage | undefined) => FISHING_NOTICES[m?.notice
 const lastState = (sent: (FishingStateMessage | FishingLinesMessage)[]) => sent.filter((m): m is FishingStateMessage => 'phase' in m).at(-1);
 
 describe('Fishing', () => {
+  it('casts down the entry channel from the real ranger dock and hooks a Sawgrass fish', () => {
+    const { room, id, cast, waitForStrike, tick } = setup(false);
+    const saved = { cash: 123, unlocks: [...room.savedState(id).unlocks, 'gear:rod'] };
+    room.restoreSaved(id, saved);
+    room.gear.action(id, GearActionCode.Wear, GEAR.indexOf('rod'));
+    const x = (GLADE_DOCK.west + GLADE_DOCK.east) / 2;
+    const z = GLADE_DOCK.south - 1;
+    const { feet } = room.sim.physics.standingAt(x, z);
+    expect(feet).not.toBeNull();
+    const yaw = Math.PI - 0.3;
+    room.sim.setPlayer(id, { x, y: feet!, z, yaw, vx: 0, vz: 0, vehicle: 0, health: MAX_HEALTH });
+    cast(yaw);
+    expect(room.fishing.phase(id)).toBe(FishingPhase.Out);
+    waitForStrike();
+    tick(Buttons.Fire);
+    expect([RodKind.Snook, RodKind.Tarpon]).toContain(room.fishing.fightOf(id)?.kind);
+    expect(room.savedState(id)).toMatchObject(saved);
+    room.dispose();
+  });
+
   it('without a rod, Fire is not the rod’s', () => {
     const { room, id, cast } = setup(false);
     expect(room.fishing.armed(id)).toBe(false);

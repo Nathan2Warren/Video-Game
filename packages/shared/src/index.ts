@@ -173,6 +173,7 @@ export * from './marine';
 export * from './spearfish';
 export * from './fish-market';
 export * from './fishing';
+export * from './rod-fish';
 export * from './birds';
 export * from './drink';
 export * from './gear';

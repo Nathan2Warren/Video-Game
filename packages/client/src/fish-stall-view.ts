@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { FISH, FISH_PRICE_RATE, FISH_STALL, FISH_TROPHY_BONUS, FISHMONGER, fishStallStatics, FishKind, type Hauler } from '@game/shared';
+import { ROD_FISH, FISH_PRICE_RATE, FISH_STALL, FISH_TROPHY_BONUS, FISHMONGER, fishStallStatics, FishKind, type Hauler } from '@game/shared';
 import type { AssetLibrary } from './assets';
 import { unitFish } from './reef-fish';
 import { box, canvasTexture, fitText, paint } from './rental-shack-view';
@@ -15,8 +15,8 @@ const FALLBACK = [0xd9a05b, 0xb5b0a0, 0x8da0ad, 0x5f86a8, 0x2c4a73, 0x7c8ba0, 0x
 
 /** A fish model ready to be drawn as a prop (the stall's ice, the one on a hauler's shoulder): one normalised geometry and one material per species, shared by every copy. */
 export class FishProps {
-  private readonly parts = new Map<number, { geometry: THREE.BufferGeometry; material: THREE.Material } | null>();
-  private readonly loading = new Set<number>();
+  private readonly parts = new Map<string, { geometry: THREE.BufferGeometry; material: THREE.Material } | null>();
+  private readonly loading = new Set<string>();
   private disposed = false;
   /** Bumps when a species arrives, so a view knows to look again. */
   version = 0;
@@ -25,13 +25,13 @@ export class FishProps {
 
   /** Starts loading `kind` if it isn't (a stand-in sphere when the model is missing); true once it can be drawn. */
   request(kind: number): boolean {
-    if (this.parts.get(kind)) return true;
-    if (this.loading.has(kind) || this.disposed) return false;
-    const species = FISH[kind]!;
-    this.loading.add(kind);
+    const species = ROD_FISH[kind]!;
+    if (this.parts.has(species.model)) return true;
+    if (this.loading.has(species.model) || this.disposed) return false;
+    this.loading.add(species.model);
     const standIn = (): void => {
       if (this.disposed) return;
-      this.parts.set(kind, { geometry: new THREE.SphereGeometry(0.5, 12, 8), material: new THREE.MeshStandardNodeMaterial({ color: FALLBACK[kind] ?? 0xaaaaaa, roughness: 0.5 }) });
+      this.parts.set(species.model, { geometry: new THREE.SphereGeometry(0.5, 12, 8), material: new THREE.MeshStandardNodeMaterial({ color: FALLBACK[kind] ?? 0xaaaaaa, roughness: 0.5 }) });
       this.version++;
     };
     if (!this.assets?.has(species.model)) {
@@ -51,7 +51,7 @@ export class FishProps {
         const base = mesh.material as THREE.MeshStandardMaterial;
         const geometry = unitFish(mesh);
         const material = new THREE.MeshStandardNodeMaterial({ map: geometry.getAttribute('uv') && base.map ? base.map : null, color: base.map ? 0xffffff : FALLBACK[kind] ?? 0xaaaaaa, roughness: 0.45, metalness: 0 });
-        this.parts.set(kind, { geometry, material });
+        this.parts.set(species.model, { geometry, material });
         this.version++;
       })
       .catch((e: unknown) => {
@@ -63,9 +63,9 @@ export class FishProps {
 
   /** A mesh of `kind`, `lengthM` long with the species' own proportions, snout to -Z; null until the model is in. */
   make(kind: number, lengthM: number): THREE.Mesh | null {
-    const part = this.parts.get(kind);
+    const s = ROD_FISH[kind]!;
+    const part = this.parts.get(s.model);
     if (!part) return null;
-    const s = FISH[kind]!;
     const mesh = new THREE.Mesh(part.geometry, part.material);
     mesh.scale.set((s.width / s.length) * lengthM, (s.height / s.length) * lengthM, lengthM);
     mesh.castShadow = true;
@@ -125,10 +125,10 @@ function boardTexture(): THREE.CanvasTexture {
     g.font = '600 24px system-ui, sans-serif';
     g.fillStyle = '#ffd76a';
     g.fillText('per kilo, by weight', 256, 92);
-    const rows = FISH.map((f, i) => ({ name: f.name, price: f.pricePerKg * FISH_PRICE_RATE, i })).sort((a, b) => b.price - a.price);
+    const rows = ROD_FISH.map((f, i) => ({ name: f.name, price: f.pricePerKg * FISH_PRICE_RATE, i })).sort((a, b) => b.price - a.price);
     g.font = '700 27px system-ui, sans-serif';
     rows.forEach((r, k) => {
-      const y = 140 + k * 38;
+      const y = 140 + k * 34;
       g.textAlign = 'left';
       g.fillStyle = k < 2 ? '#ffd76a' : '#f4efe2';
       g.fillText(r.name, 30, y);
@@ -279,7 +279,7 @@ export class FishStallView {
       // Lying on its side on the ice: rolled a quarter turn about its length, facing along the counter.
       mesh.rotation.order = 'YXZ';
       mesh.rotation.set(0, d.yaw, Math.PI / 2);
-      mesh.position.set(d.x, FISH_STALL.counterTop + 0.1 + (FISH[d.kind]!.width / FISH[d.kind]!.length) * d.length * 0.4, d.z);
+      mesh.position.set(d.x, FISH_STALL.counterTop + 0.1 + (ROD_FISH[d.kind]!.width / ROD_FISH[d.kind]!.length) * d.length * 0.4, d.z);
       this.fishGroup.add(mesh);
     }
     const mount = this.props.make(MOUNT.kind, MOUNT.length);

@@ -1,4 +1,8 @@
-import { FISH, FishKind, fishPose, fishWeightKg, SCHOOLS } from './spearfish';
+import { fishPose, SCHOOLS, type FishKind } from './spearfish';
+import { ROD_FISH, RodKind, rodWeightKg } from './rod-fish';
+import { GLADE_DOCK } from './world/glades';
+import { inGladeBox } from './world/glades-bank';
+import { GLADE_CREEKS } from './world/glades-data';
 import type { Rng } from './rng';
 import type { PlayerState } from './movement';
 import { inWater } from './swim';
@@ -84,7 +88,7 @@ export interface FightStyle {
   leaps: boolean;
 }
 
-/** One row per FishKind, in FishKind order (append only). */
+/** One row per RodKind, in RodKind order (append only). */
 export const FIGHT: readonly FightStyle[] = [
   { speed: 1.6, runEvery: [4, 7], runFor: [0.8, 1.4], leaps: false }, // coral fish
   { speed: 1.8, runEvery: [4, 7], runFor: [0.8, 1.4], leaps: false }, // spadefish
@@ -97,6 +101,8 @@ export const FIGHT: readonly FightStyle[] = [
   { speed: 3.4, runEvery: [3, 6], runFor: [1.2, 2.2], leaps: false }, // trevally
   { speed: 2.4, runEvery: [4, 7], runFor: [1, 2], leaps: false }, // grouper
   { speed: 2.2, runEvery: [3, 6], runFor: [0.8, 1.6], leaps: false }, // snapper
+  { speed: 3, runEvery: [3, 5], runFor: [1, 1.8], leaps: true }, // snook
+  { speed: 4.2, runEvery: [4, 7], runFor: [1.6, 2.8], leaps: true }, // tarpon
 ];
 
 /** How fast the reel brings line in with nothing pulling (m/s). */
@@ -119,7 +125,7 @@ const TENSION_RATE = 3;
 
 /** A fish on the line. Mutable; fightStep updates it. */
 export interface Fight {
-  kind: FishKind;
+  kind: RodKind;
   lengthCm: number;
   kg: number;
   seed: number;
@@ -154,12 +160,12 @@ export function hash01(seed: number, n: number): number {
 const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
 const clamp = (x: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, x));
 
-export function startFight(kind: FishKind, lengthCm: number, seed: number, lineOut: number, bearing: number): Fight {
+export function startFight(kind: RodKind, lengthCm: number, seed: number, lineOut: number, bearing: number): Fight {
   const style = FIGHT[kind]!;
   return {
     kind,
     lengthCm,
-    kg: Math.max(0.2, fishWeightKg(kind, lengthCm)),
+    kg: Math.max(0.2, rodWeightKg(kind, lengthCm)),
     seed: seed >>> 0,
     t: 0,
     lineOut,
@@ -249,15 +255,32 @@ export function lurePoint(x: number, z: number, yaw: number, power: number): { x
 }
 
 /** The fishing grounds: what lives under the lure, by where it is and how deep the water is. */
-export const Ground = { Shallows: 0, Reef: 1, Wreck: 2, Rim: 3, BlueWater: 4 } as const;
+export const Ground = { Shallows: 0, Reef: 1, Wreck: 2, Rim: 3, BlueWater: 4, Sawgrass: 5 } as const;
 export type Ground = (typeof Ground)[keyof typeof Ground];
-export const GROUND_NAMES: readonly string[] = ['Shallows', 'Reef', 'Wreck grounds', 'Shelf rim', 'Blue water'];
+export const GROUND_NAMES: readonly string[] = ['Shallows', 'Reef', 'Wreck grounds', 'Shelf rim', 'Blue water', 'Sawgrass'];
 
 /** Water within this of a wreck is wreck ground (m). */
 const WRECK_GROUND = 45;
 
+// One cast from the station dock or a creek's seaward end. The dredged entry channel and the rest of
+// the island's shallow flats keep their ordinary grounds beyond that. The usual water-depth check still applies.
+function sawgrassGround(x: number, z: number): boolean {
+  if (!inGladeBox(x, z)) return false;
+  const d = GLADE_DOCK;
+  const dx = Math.max(0, d.west - x, x - d.east);
+  const dz = Math.max(0, d.north - z, z - d.south);
+  if (dx * dx + dz * dz <= CAST_MAX * CAST_MAX) return true;
+  for (const creek of GLADE_CREEKS) {
+    const u = x - creek.points[0]!;
+    const v = z - creek.points[1]!;
+    if (u * u + v * v <= CAST_MAX * CAST_MAX) return true;
+  }
+  return false;
+}
+
 /** The ground at (x, z) with `water` metres of water there. */
 export function groundAt(x: number, z: number, water: number): Ground {
+  if (water >= LURE_MIN_WATER && sawgrassGround(x, z)) return Ground.Sawgrass;
   if (Math.hypot(x - DEEP_WRECK_SITE.x, z - DEEP_WRECK_SITE.z) < WRECK_GROUND) return Ground.Wreck;
   for (const w of WRECKS) if (Math.hypot(x - w.x, z - w.z) < WRECK_GROUND * 0.6) return Ground.Wreck;
   if (water < 4) return Ground.Shallows;
@@ -266,9 +289,13 @@ export function groundAt(x: number, z: number, water: number): Ground {
   return Ground.BlueWater;
 }
 
-const K = FishKind;
+const K = RodKind;
 /** Each ground's fish and their weights, for a bottom rig and a mid-water rig. */
-export const GROUND_FISH: Record<Ground, { bottom: readonly (readonly [FishKind, number])[]; mid: readonly (readonly [FishKind, number])[] }> = {
+export const GROUND_FISH: Record<Ground, { bottom: readonly (readonly [RodKind, number])[]; mid: readonly (readonly [RodKind, number])[] }> = {
+  [Ground.Sawgrass]: {
+    bottom: [[K.Snook, 7], [K.Tarpon, 1]],
+    mid: [[K.Snook, 3], [K.Tarpon, 1]],
+  },
   [Ground.Shallows]: {
     bottom: [[K.Snapper, 5], [K.Coral, 5], [K.Spadefish, 4], [K.Grouper, 1]],
     mid: [[K.SpanishMackerel, 3], [K.Spadefish, 3], [K.Barracuda, 1], [K.Coral, 2]],
@@ -300,7 +327,7 @@ export const TOO_FAST = 12;
 export const isTrolling = (mode: CastMode, speed: number): boolean => mode === CastMode.Mid && speed >= TROLL_MIN && speed <= TROLL_MAX;
 
 /** The big pelagics: the ones a trolled lure favours. */
-const PELAGIC = new Set<FishKind>([K.YellowfinTuna, K.BluefinTuna, K.Marlin]);
+const PELAGIC = new Set<RodKind>([K.YellowfinTuna, K.BluefinTuna, K.Marlin]);
 
 /** The chance a waiting lure gets a bite in one second. */
 export function biteChance(ground: Ground, mode: CastMode, speed: number, water: number, shore: boolean): number {
@@ -335,7 +362,7 @@ export function schoolNear(x: number, z: number, seconds: number): FishKind | nu
 }
 
 /** A bite: the species (from the ground's table, trolling and any school near) and its length (cm), skewed small. */
-export function rollCatch(rng: Rng, ground: Ground, mode: CastMode, trolling: boolean, school: FishKind | null): { kind: FishKind; lengthCm: number } {
+export function rollCatch(rng: Rng, ground: Ground, mode: CastMode, trolling: boolean, school: FishKind | null): { kind: RodKind; lengthCm: number } {
   const table = mode === CastMode.Bottom ? GROUND_FISH[ground].bottom : GROUND_FISH[ground].mid;
   const weights = table.map(([kind, w]) => w * (trolling && PELAGIC.has(kind) ? 3 : 1) * (school === kind ? 3 : 1));
   let r = rng.next() * weights.reduce((a, b) => a + b, 0);
@@ -347,13 +374,13 @@ export function rollCatch(rng: Rng, ground: Ground, mode: CastMode, trolling: bo
       break;
     }
   }
-  const [lo, hi] = FISH[kind]!.sizeCm;
+  const [lo, hi] = ROD_FISH[kind]!.sizeCm;
   const lengthCm = Math.round(lo + (hi - lo) * rng.next() ** 1.8);
   return { kind, lengthCm };
 }
 
 /** A fish within 3% of its species' top size is a record. Only a rod finds them. */
-export const isRecord = (kind: FishKind, lengthCm: number): boolean => lengthCm >= FISH[kind]!.sizeCm[1] * 0.97;
+export const isRecord = (kind: RodKind, lengthCm: number): boolean => lengthCm >= ROD_FISH[kind]!.sizeCm[1] * 0.97;
 
 /** How much water a lure at (x, z) sits in (m): none on land or a seawall (a bridge or a beach's wet sand doesn't count as land). */
 export function lureWater(lands: readonly Land[], x: number, z: number): number {
@@ -366,7 +393,7 @@ export function lureWater(lands: readonly Land[], x: number, z: number): number 
  * scaled so a typical yellowfin pays about $150 and a marlin a few hundred.
  */
 export const ROD_PAY_RATE = 0.18;
-export const rodCatchValue = (kind: FishKind, lengthCm: number): number => Math.max(1, Math.round(fishWeightKg(kind, lengthCm) * FISH[kind]!.pricePerKg * ROD_PAY_RATE));
+export const rodCatchValue = (kind: RodKind, lengthCm: number): number => Math.max(1, Math.round(rodWeightKg(kind, lengthCm) * ROD_FISH[kind]!.pricePerKg * ROD_PAY_RATE));
 
 /** Seconds a lure waits at most before a bite is forced on any ground (so nobody waits forever). */
 export const BITE_CAP_SECONDS = 45;

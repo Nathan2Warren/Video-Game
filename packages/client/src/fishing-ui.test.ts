@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CastMode, FishingPhase, FishKind } from '@game/shared';
+import { CastMode, FishingPhase, FishKind, Ground, RodKind } from '@game/shared';
 import { fishingPrompt, landedLine, rigLabel, tensionColour, type FishingHud } from './fishing-ui';
 import { linePoint, rodPoseFor } from './fishing-view';
 
@@ -36,11 +36,13 @@ describe('fishing HUD', () => {
 
   it('says where the lure waits, and nothing without a rod ready', () => {
     expect(fishingPrompt(hud({ phase: FishingPhase.Out, ground: 4, water: 120 }), true)).toMatch(/^Blue water, 120 m/);
+    expect(fishingPrompt(hud({ phase: FishingPhase.Out, ground: Ground.Sawgrass, water: 2 }), true)).toMatch(/^Sawgrass, 2 m/);
     expect(fishingPrompt(hud({ ready: false }), true)).toBe('');
   });
 
   it('a landing reads species, size, weight and value', () => {
     expect(landedLine({ kind: FishKind.YellowfinTuna, lengthCm: 130, value: 172, record: false, kept: true })).toEqual({ title: 'Yellowfin tuna', detail: '130 cm · 42.9 kg · +$172' });
+    expect(landedLine({ kind: RodKind.Tarpon, lengthCm: 140, value: 40, record: false, kept: true })).toEqual({ title: 'Tarpon', detail: '140 cm · 31.6 kg · +$40' });
     expect(landedLine({ kind: FishKind.Snapper, lengthCm: 40, value: 0, record: false, kept: false }).detail).toContain('let go');
   });
 

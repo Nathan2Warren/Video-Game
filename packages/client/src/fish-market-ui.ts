@@ -1,4 +1,4 @@
-import { bagFishKg, bagHauling, bagKg, fishStallAt, FISH, FISH_BAG_COUNT, FISH_BAG_KG, FISH_NOTICES, FishSale, HAUL_SPEED, isHaul, priceSale, Buttons, type BagFish, type FishMarketStateMessage, type Hauler, type InputCommand, type ReceiptLine } from '@game/shared';
+import { bagFishKg, bagHauling, bagKg, fishStallAt, ROD_FISH, FISH_BAG_COUNT, FISH_BAG_KG, FISH_NOTICES, FishSale, HAUL_SPEED, isHaul, priceSale, Buttons, type BagFish, type FishMarketStateMessage, type Hauler, type InputCommand, type ReceiptLine } from '@game/shared';
 import { keyTag } from './input-hints';
 
 const CSS = `
@@ -35,19 +35,19 @@ const CSS = `
 const money = (n: number): string => `$${n.toLocaleString('en-US')}`;
 
 /** A fish worth a fuss: a trophy-sized one, or one of the species that are rare (marlin, bluefin). */
-export const isPrize = (f: BagFish): boolean => f.trophy || FISH[f.kind]!.rarity === 'rare';
+export const isPrize = (f: BagFish): boolean => f.trophy || ROD_FISH[f.kind]!.rarity === 'rare';
 
 /** One line of the bag or a receipt: "Marlin 312 cm · 190.4 kg". Pure, for tests. */
 export function fishLabel(f: BagFish): string {
   const tags = [f.trophy ? 'trophy' : '', f.bounty ? 'bounty ×2' : ''].filter(Boolean);
-  return `${FISH[f.kind]!.name} ${f.lengthCm} cm · ${bagFishKg(f)} kg${tags.length ? ` · ${tags.join(' · ')}` : ''}`;
+  return `${ROD_FISH[f.kind]!.name} ${f.lengthCm} cm · ${bagFishKg(f)} kg${tags.length ? ` · ${tags.join(' · ')}` : ''}`;
 }
 
 /** The bag chip's text: how full the bag is, or what is being hauled. Null when the bag is empty. */
 export function bagChip(bag: readonly BagFish[]): string | null {
   if (!bag.length) return null;
   const haul = bag.find(isHaul);
-  if (haul) return `Hauling a ${FISH[haul.kind]!.name.toLowerCase()}, ${bagFishKg(haul)} kg · slowed`;
+  if (haul) return `Hauling a ${ROD_FISH[haul.kind]!.name.toLowerCase()}, ${bagFishKg(haul)} kg · slowed`;
   return `Catch ${bag.length}/${FISH_BAG_COUNT} · ${bagKg(bag)}/${FISH_BAG_KG} kg`;
 }
 
@@ -78,7 +78,7 @@ export class FishMarketUi {
   private readonly toast = document.createElement('div');
   private readonly receiptCard = document.createElement('div');
   private bag: BagFish[] = [];
-  private demand: number[] = FISH.map(() => 1);
+  private demand: number[] = ROD_FISH.map(() => 1);
   private haulersNow: Hauler[] = [];
   private noticeSeq = -1;
   private receiptSeq = -1;
@@ -254,7 +254,7 @@ export class FishMarketUi {
       const top = prizes.reduce((a, b) => (b.price > a.price ? b : a));
       const banner = document.createElement('div');
       banner.className = 'fm-prize';
-      banner.textContent = `PRIZE CATCH: ${FISH[top.fish.kind]!.name.toUpperCase()} ${top.fish.lengthCm} CM · ${money(top.price)}`;
+      banner.textContent = `PRIZE CATCH: ${ROD_FISH[top.fish.kind]!.name.toUpperCase()} ${top.fish.lengthCm} CM · ${money(top.price)}`;
       this.receiptCard.append(banner);
     }
     for (const l of lines) this.receiptCard.append(this.row(fishLabel(l.fish), money(l.price), isPrize(l.fish)));

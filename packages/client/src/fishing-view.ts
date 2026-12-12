@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { FIGHT, FISH, FishingPhase, WATER_LEVEL, type FishingLine, type FishingLinesMessage, type FishingStateMessage } from '@game/shared';
+import { FIGHT, ROD_FISH, FishingPhase, WATER_LEVEL, type FishingLine, type FishingLinesMessage, type FishingStateMessage } from '@game/shared';
 import type { AssetLibrary } from './assets';
 import { unitFish } from './reef-fish';
 import type { RodPose } from './weapons';
@@ -58,7 +58,7 @@ export class FishingView {
   private readonly bobberTop = new THREE.MeshStandardNodeMaterial({ color: 0xd8261c, roughness: 0.4 });
   private readonly bobberBottom = new THREE.MeshStandardNodeMaterial({ color: 0xf2f2ee, roughness: 0.4 });
   private readonly bobberGeometry = { top: new THREE.SphereGeometry(0.045, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), bottom: new THREE.SphereGeometry(0.045, 12, 6, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), stick: new THREE.CylinderGeometry(0.006, 0.006, 0.08, 5).translate(0, 0.07, 0) };
-  private readonly fishModels = new Map<number, { geometry: THREE.BufferGeometry; material: THREE.Material } | 'loading'>();
+  private readonly fishModels = new Map<string, { geometry: THREE.BufferGeometry; material: THREE.Material } | 'loading'>();
   private readonly standIn = new THREE.MeshStandardNodeMaterial({ color: 0x8a96a0, roughness: 0.5, metalness: 0.2 });
   private readonly standInGeometry = new THREE.SphereGeometry(0.5, 12, 8);
   private hanging: { kind: number; lengthCm: number; age: number; mesh: THREE.Mesh | null } | null = null;
@@ -220,7 +220,7 @@ export class FishingView {
     }
     const mesh = this.fishMesh(d, l.kind);
     if (!mesh) return;
-    const species = FISH[l.kind]!;
+    const species = ROD_FISH[l.kind]!;
     const scale = id === this.myId && this.mine?.fight ? this.mine.fight.lengthCm / 100 / species.length : 1;
     mesh.scale.set(species.width * scale, species.height * scale, species.length * scale);
     const away = Math.atan2(l.lureX - tip.x, l.lureZ - tip.z);
@@ -262,7 +262,7 @@ export class FishingView {
       h.mesh = new THREE.Mesh(model.geometry, model.material);
       this.group.add(h.mesh);
     }
-    const species = FISH[h.kind]!;
+    const species = ROD_FISH[h.kind]!;
     const scale = h.lengthCm / 100 / species.length;
     h.mesh.scale.set(species.width * scale, species.height * scale, species.length * scale);
     // Hung by the jaw: nose up, under the tip.
@@ -285,18 +285,18 @@ export class FishingView {
 
   /** A species' body (unit-sized, snout to -Z), loading it the first time. */
   private model(kind: number): { geometry: THREE.BufferGeometry; material: THREE.Material } | null {
-    const got = this.fishModels.get(kind);
+    const model = ROD_FISH[kind]!.model;
+    const got = this.fishModels.get(model);
     if (got === 'loading') return null;
     if (got) return got;
-    const species = FISH[kind]!;
-    if (!this.assets?.has(species.model)) {
+    if (!this.assets?.has(model)) {
       const stand = { geometry: this.standInGeometry.clone(), material: this.standIn };
-      this.fishModels.set(kind, stand);
+      this.fishModels.set(model, stand);
       return stand;
     }
-    this.fishModels.set(kind, 'loading');
+    this.fishModels.set(model, 'loading');
     void this.assets
-      .gltf(species.model)
+      .gltf(model)
       .then((gltf) => {
         let source: THREE.Mesh | null = null;
         gltf.scene.traverse((o) => {
@@ -304,9 +304,9 @@ export class FishingView {
         });
         if (!source) throw new Error('fish model has no mesh');
         const mesh = source as THREE.Mesh;
-        this.fishModels.set(kind, { geometry: unitFish(mesh), material: mesh.material as THREE.Material });
+        this.fishModels.set(model, { geometry: unitFish(mesh), material: mesh.material as THREE.Material });
       })
-      .catch(() => this.fishModels.set(kind, { geometry: this.standInGeometry.clone(), material: this.standIn }));
+      .catch(() => this.fishModels.set(model, { geometry: this.standInGeometry.clone(), material: this.standIn }));
     return null;
   }
 
