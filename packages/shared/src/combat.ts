@@ -89,6 +89,7 @@ export const Weapon = {
   RobotDog: 17,
   Smg: 18,
   Lmg: 19,
+  Knife: 20,
 } as const;
 
 /**
@@ -157,6 +158,8 @@ export const WEAPONS: readonly WeaponDef[] = [
   // Light machine gun (an FN M249): a 100-round box at 10 rounds a second, hits like the carbine, and a long reload
   // to change the belt. The late-wave gun in Zombie Survival (crate only).
   { name: 'lmg', kind: 'gun', damage: 24, headshot: 2.2, interval: 3, magazine: 100, reloadTicks: Math.round(4.2 * TICK_HZ), range: 220, ads: { fov: 44, view: 'sights' } },
+  // Survival's quick melee option trades the bat's reach for a shorter swing cycle.
+  { name: 'knife', kind: 'melee', damage: 20, headshot: 1, interval: 12, magazine: 0, reloadTicks: 0, range: 1.12, windup: 4, arc: 0.8, vehicleDamage: 1 },
 ];
 
 /** Each remote's weapon slot, by drone kind (drones.ts DroneKind: camera, bomb, robot). */
@@ -184,9 +187,8 @@ export const ARMORIES: readonly Armory[] = ['testing', 'street'];
 export const LOADOUTS: Record<Armory, { owned: number; weapon: number }> = {
   testing: { owned: STARTING_WEAPONS, weapon: Weapon.Carbine },
   street: { owned: weaponBit(Weapon.Bat) | weaponBit(Weapon.Fists), weapon: Weapon.Bat },
-  // Zombie Survival rooms, whatever the server's ARMORY: the sidearm (with finite spare magazines) and a bat, and
-  // better guns are bought with points (zombies/shop.ts).
-  zombies: { owned: weaponBit(Weapon.Sidearm) | weaponBit(Weapon.Bat) | weaponBit(Weapon.Fists), weapon: Weapon.Sidearm },
+  // Zombie Survival always starts with the sidearm selected and both melee items available.
+  zombies: { owned: weaponBit(Weapon.Sidearm) | weaponBit(Weapon.Bat) | weaponBit(Weapon.Fists) | weaponBit(Weapon.Knife), weapon: Weapon.Sidearm },
 };
 
 /** The weapon a police officer drops when they go down, under the street armory. */

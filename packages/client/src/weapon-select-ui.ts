@@ -227,7 +227,7 @@ export class WeaponSelectUi {
     }
     if (!this.isOpen) return;
     this.root.classList.toggle('compact', f.mode === 'compact');
-    const cols = shownCategories(f.mode);
+    const cols = shownCategories(f.mode, f.owned);
     const shape = cols.map((c) => `${c.index}:${c.items.length}`).join(',');
     if (shape !== this.cols.map((c) => `${c.index}:${c.items.length}`).join(',')) {
       this.cols = cols;
@@ -290,7 +290,7 @@ export class WeaponSelectUi {
     this.stick.reset();
     this.rowNext = false;
     this.gridKey = '';
-    this.cols = shownCategories(this.last!.mode);
+    this.cols = shownCategories(this.last!.mode, this.last!.owned);
     this.cell = startCell(this.cols, this.last!.inHand);
     this.root.classList.add('open');
     this.frame(this.last!, 0);

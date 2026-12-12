@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { paint } from './rental-shack-view';
 
 /**
  * Weapons authored in code, at real sizes (we have no models for them). Each comes in parts by
@@ -85,6 +86,26 @@ export function batGeometry(): THREE.BufferGeometry {
   g.rotateX(-Math.PI / 2);
   g.translate(0, 0, 0.09);
   return g;
+}
+
+/** Survival's arcade knife. A single painted mesh with a turquoise flash visible from either side. */
+export function knifeGeometry(): THREE.BufferGeometry {
+  const shape = (points: [number, number][], depth: number) => new THREE.ExtrudeGeometry(
+    new THREE.Shape(points.map(([x, y]) => new THREE.Vector2(x, y))),
+    { depth, bevelEnabled: false },
+  ).translate(0, 0, -depth / 2).rotateY(Math.PI / 2);
+  const parts = [
+    paint(tube(0.024, 0.024, 0.09, -0.15, 0, 0, 8).toNonIndexed(), 0x193343),
+    paint(tube(0.029, 0.029, 0.1, 0.08, 0, 0, 8).toNonIndexed(), 0xffb03f),
+    paint(box(0.055, 0.114, 0.024, 0, 0, -0.15).toNonIndexed(), 0xffb03f),
+    paint(shape([[0.16, 0.039], [0.36, 0.039], [0.45, 0.03], [0.37, -0.024], [0.29, -0.041], [0.16, -0.041]], 0.017), 0xd1efff),
+    paint(shape([[0.16, 0.036], [0.36, 0.036], [0.44, 0.029], [0.31, -0.018], [0.16, -0.018]], 0.02), 0x178b99),
+    paint(shape([[0.23, 0.032], [0.256, 0.032], [0.237, 0.011], [0.27, 0.011], [0.21, -0.031], [0.224, -0.002], [0.193, -0.002]], 0.023), 0x78ffec),
+  ];
+  for (const z of [-0.11, -0.06, -0.01, 0.04]) parts.push(paint(tube(0.026, 0.026, z, z - 0.013, 0, 0, 8).toNonIndexed(), 0x2bc4b0));
+  const geometry = mergeGeometries(parts)!;
+  for (const g of parts) g.dispose();
+  return geometry;
 }
 
 /**

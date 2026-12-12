@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { STARTING_WEAPONS, Weapon, WEAPONS, weaponBit } from '@game/shared';
+import { LOADOUTS, STARTING_WEAPONS, Weapon, WEAPONS, weaponBit } from '@game/shared';
+import { weaponPanel } from './hud';
 import { ammoBadge, ammoDetail, CATEGORIES, categoryOf, cycleIn, FLICK_OUT, FLICK_RELAX, FlickStick, shownCategories, startCell, stepCell, usable } from './weapon-select';
 import { WEAPON_ICONS } from './weapon-icons';
 import { wornAt } from './draw-pose';
@@ -7,6 +8,18 @@ import { wornAt } from './draw-pose';
 const col = (id: string) => CATEGORIES.findIndex((c) => c.id === id);
 
 describe('weapon selector grid', () => {
+  it('adds a fourth melee card only to the Survival kit and never treats the knife as out of ammo', () => {
+    const { owned } = LOADOUTS.zombies;
+    const melee = (mask: number) => shownCategories('body', mask)[col('melee')]!.items.map((item) => item.name);
+    expect(melee(owned)).toEqual(['Fists', 'Bat', 'Sword', 'Knife']);
+    for (const kit of [LOADOUTS.testing, LOADOUTS.street]) expect(melee(kit.owned)).toEqual(['Fists', 'Bat', 'Sword']);
+    expect(cycleIn(5, owned, Weapon.Bat, 'body')).toBe(Weapon.Knife);
+    expect(cycleIn(5, owned, Weapon.Knife, 'body')).toBe(Weapon.Fists);
+    expect(cycleIn(5, owned, Weapon.Bat, 'compact')).toBeNull();
+    expect(ammoBadge(Weapon.Knife, { rounds: 0 })).toBeNull();
+    expect(weaponPanel({ weapon: Weapon.Knife, ammo: 0, reserve: 0, reloading: false })).toEqual({ html: '<span>KNIFE</span>', out: false });
+  });
+
   it('puts every weapon in exactly one column, each with an icon', () => {
     for (let i = 0; i < WEAPONS.length; i++) {
       const homes = CATEGORIES.filter((c) => c.items.some((it) => it.kind === 'weapon' && it.weapon === i));

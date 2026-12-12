@@ -3,7 +3,7 @@ import { Weapon, WEAPONS, weaponBit } from '../combat';
 import type { Rng } from '../rng';
 
 /**
- * Zombie Survival's economy (docs/PLAN.md M6b): everyone starts a game with the sidearm and a bat, earns points for
+ * Zombie Survival's economy (docs/PLAN.md M6b): everyone starts with a sidearm, bat and knife, earns points for
  * hurting and killing the infected, and spends them at wall buys, the armor rack, the ammo crate and the mystery
  * crate. Points are per game and per player: never saved and never cash (cash is account-keyed, `Wallet`). Pure
  * tables and functions, so the server's checks and the client's prompts agree.
