@@ -98,9 +98,11 @@ function shelter(dock: FerryDock, out: number, centreZ: number) {
     face('Ferry to', 0.345, 2.78, z, 2.8, 0.22, accent);
     face(spot.label.replace(/^Ferry to /, ''), 0.345, 2.46, z, 3.08, 0.43, CREAM);
     for (const k of [-1, 1]) post(0.41, 3.055, z + k * 1.35, 0.022, 0.32, STEEL);
-    post(-0.94, 2.99, z, 0.03, 0.32, NAVY);
-    post(-0.94, 2.85, z, 0.24, 0.07, NAVY);
-    post(-0.94, 2.79, z, 0.20, 0.08, 0xffedc4, 2.2);
+    // Keep the pendants clear of the route lettering when seen along the walkway.
+    const lampZ = z + Math.sign(z) * 0.95;
+    post(-0.94, 2.99, lampZ, 0.03, 0.32, NAVY);
+    post(-0.94, 2.85, lampZ, 0.24, 0.07, NAVY);
+    post(-0.94, 2.79, lampZ, 0.20, 0.08, 0xffedc4, 2.2);
     put(paint(new THREE.RingGeometry(0.82, 0.90, 32).rotateX(-Math.PI / 2).translate(0, 0.009, z), accent), 0.36);
     // A chevron points to the boat, keeping the route colours distinct underfoot.
     for (const k of [-1, 1]) {
