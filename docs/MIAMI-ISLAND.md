@@ -31,6 +31,8 @@ The owner's draft build brief (2026-12-10), kept verbatim because every phase an
 
 **Merge rule for this area:** build PRs are **not merged without the owner's word** (the brief says so, and main auto-deploys to the live site). Doc and spec PRs merge on `CI passed` with `[skip render]`.
 
+See the [mainland decision record](MAINLAND-LAYOUT.md) for the costs of replacing the original city and the routes and activities that depend on its grid.
+
 ## 2. The research packet (what we have)
 
 The [research packet](miami-recreation/data/README.md) and [Biscayne Bay island supplement](miami-recreation/data/islands/README.md) live under `docs/miami-recreation/data/`. The original pilot and expanded island snapshots remain pinned at `7bc65fbefd09a31fcc61c169542a20e946df730a` and `a8a17c91f793fa33cd3088fee13999da86aafa6b`. The owner's approval to archive the packet on main covers research reference files. The shipping-source rules in section 5 still apply.
