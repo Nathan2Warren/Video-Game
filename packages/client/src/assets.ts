@@ -3,6 +3,7 @@ import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
+import { withSprintPosture } from './sprint-pose';
 import type { MiamiTableEntry, MiamiTableId } from '@game/shared/miami-tables';
 
 /** Written by tools/assets (`pnpm assets`). Assets are referenced by id, never by path. */
@@ -237,7 +238,7 @@ export class AssetLibrary {
       this.cache.set(entry.file, gltf);
     }
     const { animations } = await gltf;
-    return { clips: new Map(animations.map((clip) => [clip.name, clip])), info: entry.clips };
+    return { clips: new Map(animations.map((clip) => [clip.name, withSprintPosture(id, clip)])), info: entry.clips };
   }
 
   /** Frees every loaded geometry and texture. Clones share them, so call this only when nothing uses them. */
