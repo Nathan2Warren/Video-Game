@@ -8,7 +8,9 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { MIAMI_LANDS } from '../../../packages/shared/src/world/miami/lands';
+import { outlineSpans, polygonDistance } from '../../../packages/shared/src/world/block';
+import { miamiToWorld } from '../../../packages/shared/src/world/miami/frame';
+import { BRICKELL_KEY, MIAMI_LANDS } from '../../../packages/shared/src/world/miami/lands';
 import { MIAMI_DATA_DIR, MIAMI_ORIGIN, readPlaced, type Pt } from './data';
 
 const TOLERANCE = 2;
@@ -51,6 +53,54 @@ describe("Miami's coast as game land (MI3) against NOAA CUSP", () => {
         const d = Math.min(...all.map((r) => toRing(p, r)));
         expect(d, `${l.name} ${p}`).toBeLessThanOrEqual(TOLERANCE);
       }
+    }
+  });
+
+  // #1219 AC2/3: the CUSP controls in docs/miami-recreation/data/requirements.md, in packet-local UTM metres.
+  // Latitude and longitude lines tilt in this projection. Rotate the shore onto the measured line before cutting it.
+  function section(start: Pt, end: Pt) {
+    const a = miamiToWorld(...start);
+    const b = miamiToWorld(...end);
+    const length = Math.hypot(b.x - a.x, b.z - a.z);
+    const dx = (b.x - a.x) / length;
+    const dz = (b.z - a.z) / length;
+    return MIAMI_LANDS.flatMap(({ name, outline }) => {
+      const ring = outline!.map(([x, z]): Pt => [(x - a.x) * dx + (z - a.z) * dz, (z - a.z) * dx - (x - a.x) * dz]);
+      return outlineSpans(ring, 'x', 0)
+        .filter(([from, to]) => from < length && to > 0)
+        .map(([from, to]) => ({ name, from: Math.max(0, from), to: Math.min(length, to) }));
+    }).sort((p, q) => p.from - q.from);
+  }
+
+  it('measures Brickell Key across latitude 25.767°', () => {
+    const key = section([-6019.11, 886.42], [-4815.74, 878.99]).filter((s) => s.name === BRICKELL_KEY.name);
+    expect(key).toHaveLength(1);
+    expect(Math.abs(key[0]!.to - key[0]!.from - 317)).toBeLessThanOrEqual(10);
+  });
+
+  it('keeps the Miami River open between its banks at longitude −80.189°', () => {
+    const banks = section([-5716.91, 1106.07], [-5723.72, -1.4]);
+    expect(banks.map((s) => s.name)).toEqual(['Brickell', 'Downtown Miami']);
+    expect(Math.abs(banks[1]!.from - banks[0]!.to - 59)).toBeLessThanOrEqual(5);
+  });
+
+  it('keeps water around the entire Brickell Key shoreline, including under the bridge', () => {
+    const key = BRICKELL_KEY.outline!;
+    for (const land of MIAMI_LANDS) {
+      if (land === BRICKELL_KEY) continue;
+      let gap = Infinity;
+      key.forEach(([x, z], i) => {
+        const [bx, bz] = key[(i + 1) % key.length]!;
+        // Cover the edge with pieces up to 10 m long. Subtracting half a piece from its midpoint's signed
+        // distance gives a lower bound on clearance everywhere on it, including between samples.
+        const length = Math.hypot(bx - x, bz - z);
+        const n = Math.ceil(length / 10);
+        for (let j = 0; j < n; j++) {
+          const t = (j + 0.5) / n;
+          gap = Math.min(gap, polygonDistance(land.outline!, x + t * (bx - x), z + t * (bz - z)) - length / (2 * n));
+        }
+      });
+      expect(gap, land.name).toBeGreaterThan(0);
     }
   });
 
