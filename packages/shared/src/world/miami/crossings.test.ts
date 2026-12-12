@@ -1,4 +1,4 @@
-import { marinaPieces } from './marina';
+import { mooringPieces } from './harbour';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { TICK_DT } from '../../constants';
 import { initPhysics, PhysicsWorld, zonePieces } from '../../physics';
@@ -390,8 +390,8 @@ describe('Miami crossings in the zone (sliced fill)', () => {
     physics.openZone('miami', zoneCrossings(crossings()));
     // Take every tile, make nothing (a zero budget): all of them wait.
     physics.fillZone('miami', [], 0);
-    // With them Miami Beach Marina's docks (marina.ts) and the beach's lifeguard stations (stations.ts, #1447).
-    expect(physics.zonePending('miami')).toBe(ground.length + crossingPieces(crossings()).length + marinaPieces().length + stationPieces().length);
+    // With them every mooring's docks (marina.ts, harbour.ts) and the beach's lifeguard stations (stations.ts, #1447).
+    expect(physics.zonePending('miami')).toBe(ground.length + crossingPieces(crossings()).length + mooringPieces().length + stationPieces().length);
     physics.freeZone('miami');
     physics.dispose();
   });
