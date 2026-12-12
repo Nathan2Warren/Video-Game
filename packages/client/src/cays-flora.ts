@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { abs, cameraViewMatrix, float, normalViewGeometry, positionViewDirection, smoothstep, texture, uv, vec3, vec4 } from 'three/tsl';
-import { BARREN_SQUAT, bankNoise, CAY_SCRUB_STEP, cayClearOf, cayFloraSeed, cayInland, cayScrubBuild, createRng, hammockTrees, isleFieldAt, WATER_LEVEL, type CayDef, type IsleField, type ScrubPlace } from '@game/shared';
+import { BARREN_SQUAT, bankNoise, CAY_SCRUB_STEP, cayClearOf, cayFloraSeed, cayInland, cayScrubBuild, createRng, SCRUB_CARDS, hammockTrees, isleFieldAt, WATER_LEVEL, type CayDef, type IsleField, type ScrubPlace } from '@game/shared';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import type { AssetLibrary } from './assets';
 import { OAK_FAR_MODEL, OAK_MODEL, treeMaterial } from './glades-flora';
@@ -159,8 +159,8 @@ const SCRUB_NEAR: Record<QualityTier, number> = { low: 12, medium: 24, high: 34 
 /** One thicket kind of one key: each bush's pose (before the model's own transform), drawn as cards or near model. */
 interface ScrubKind {
   base: THREE.Matrix4[];
-  /** Each bush's x, z. */
-  at: Float32Array;
+  /** Height of this thicket model before scaling it for each planting. */
+  height: number;
   colour: THREE.Color[];
   far: PalmPart;
   near: PalmPart | null;
@@ -305,13 +305,20 @@ export class CayFlora {
       if (!kind.near && !Number.isFinite(range2)) continue;
       let [nf, nn] = [0, 0];
       for (let i = 0; i < kind.base.length; i++) {
-        const dx = kind.at[i * 2]! - eye.x;
-        const dz = kind.at[i * 2 + 1]! - eye.z;
+        const base = kind.base[i]!;
+        const pose = base.elements;
+        const dx = pose[12] - eye.x;
+        const dz = pose[14] - eye.z;
         const d2 = dx * dx + dz * dz;
         if (d2 > range2) continue;
-        const part: PalmPart = kind.near && d2 < reach2 ? kind.near : kind.far;
+        // The close-up sprigs are upright. Looking steeply down on them exposes their crossed
+        // planes. Use the baked top view above 45° from the crown, even within the near radius.
+        const dy = eye.y - pose[13];
+        const above = dy - kind.height * pose[5]; // The plants only rotate around Y.
+        const overhead = above > 0 && above * above > d2;
+        const part: PalmPart = kind.near && d2 + dy * dy < reach2 && !overhead ? kind.near : kind.far;
         const n = part === kind.near ? nn++ : nf++;
-        part.mesh.setMatrixAt(n, this.scratch.copy(kind.base[i]!).multiply(part.src));
+        part.mesh.setMatrixAt(n, this.scratch.copy(base).multiply(part.src));
         part.mesh.setColorAt(n, kind.colour[i]!);
       }
       for (const [part, n] of [[kind.far, nf], [kind.near, nn]] as const) {
@@ -401,13 +408,12 @@ export class CayFlora {
       const mine = all.filter((p) => p.kind === k);
       if (!mine.length) return;
       const inst = new THREE.InstancedMesh(src.geometry, this.scrubMat!, mine.length);
-      const kind: ScrubKind = { base: [], at: new Float32Array(mine.length * 2), colour: [], far: { mesh: inst, src: src.matrixWorld.clone() }, near: null };
+      const kind: ScrubKind = { base: [], height: SCRUB_CARDS[k]!.height, colour: [], far: { mesh: inst, src: src.matrixWorld.clone() }, near: null };
       mine.forEach((p, i) => {
         // On a bare, wind-scoured key the thickets are pruned low and wide by the salt wind.
         const squat = c.barren ? BARREN_SQUAT : 1;
         const base = new THREE.Matrix4().compose(new THREE.Vector3(p.x, p.y, p.z), q.setFromAxisAngle(UP, p.yaw), new THREE.Vector3(p.scale * (2 - squat), p.scale * squat, p.scale * (2 - squat)));
         kind.base.push(base);
-        kind.at.set([p.x, p.z], i * 2);
         kind.colour.push(colour.copy(SCRUB_GREEN).lerp(SCRUB_DRY, p.tint).clone());
         inst.setMatrixAt(i, this.scratch.copy(base).multiply(src.matrixWorld));
         inst.setColorAt(i, kind.colour[i]!);

@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import type { AssetLibrary } from './assets';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { CAY_ISLES, CAYS, cayScrubPlan, isleField, isleFieldAt, SCRUB_CARDS, WATER_LEVEL } from '@game/shared';
@@ -98,6 +99,38 @@ describe("the keys' flora", () => {
       expect(acc.max[1]).toBeCloseTo(SCRUB_CARDS[k]!.height, 2);
       expect(acc.min[1]).toBeCloseTo(0, 3);
     });
+  });
+
+  it('shows the baked canopy from overhead and returns to the detailed stems on foot (#968)', async () => {
+    const { c } = plans.find(({ c }) => c.id === 'turtle-rocks')!;
+    const scene = new THREE.Group();
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(), new THREE.MeshStandardMaterial());
+    scene.add(mesh);
+    const assets = {
+      has: (id: string) => id.startsWith('cays/scrub-'),
+      gltf: async () => ({ scene }),
+    } as unknown as AssetLibrary;
+    const flora = new CayFlora(assets, 'medium');
+    const group = new THREE.Group();
+    const bush = { x: 5, y: 14, z: -6, yaw: 0.5, scale: 1, kind: 0, tint: 0 };
+    flora.add(c, { scrub: [bush], palms: [] }, group);
+    const count = (suffix: string) => (group.getObjectByName(`cay-${c.id}-scrub-${suffix}`) as THREE.InstancedMesh)?.count;
+    const view = (offset: number, height: number) => {
+      flora.update(new THREE.Vector3(bush.x + offset, bush.y + height, bush.z));
+      return [count('near-0'), count('0')];
+    };
+    try {
+      await vi.waitFor(() => expect(count('near-0')).toBeDefined());
+      expect(view(5, 1.7)).toEqual([1, 0]);
+      expect(view(5, 10)).toEqual([0, 1]);
+      expect(view(0, 70)).toEqual([0, 1]);
+      expect(view(23, 10)).toEqual([0, 1]); // Inside the horizontal 24 m radius, beyond it in 3D.
+      expect(view(0, 1.7)).toEqual([1, 0]);
+    } finally {
+      flora.dispose();
+      mesh.geometry.dispose();
+      mesh.material.dispose();
+    }
   });
 
   it('casts no sun shadow from the scrub cards, only their soft contact shade (#911: whole cards stamped dark squares)', () => {
