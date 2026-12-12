@@ -259,7 +259,7 @@ export class ZombieUi {
       const { searched, upgraded } = this.state.squad;
       const next = supplyGuide(searched & upgraded, x, z, yaw, target);
       const isUpgrade = next && (searched & (1 << SUPPLY_SITES.indexOf(next.site)));
-      const text = next ? (isUpgrade ? '↑ Upgrade ' : next.site.kind === 'aid' ? '✚ Health ' : 'Ⅲ Ammo ') + next.text : 'All clear · Restock next wave';
+      const text = next ? (isUpgrade ? 'Upgrade ' : next.site.kind === 'aid' ? '✚ Health ' : 'Ⅲ Ammo ') + next.text : 'All clear · Restock next wave';
       if (this.direction.textContent !== text) {
         this.guide.dataset.kind = isUpgrade ? 'upgrade' : next?.site.kind ?? '';
         this.direction.textContent = text;
