@@ -1,4 +1,4 @@
-import { CHANNEL, POCKET_ZONE, landBounds, mapPois, miamiCoastReady, mapRoadGraph, routeTo, type BlockLayout, type MapPoi, type MiamiBlockout, type Route } from '@game/shared';
+import { CHANNEL, MIAMI_RANGE, MIAMI_RANGE_SLACK, POCKET_ZONE, landBounds, mapPois, miamiCoastReady, miamiDistance, mapRoadGraph, routeTo, type BlockLayout, type MapPoi, type MiamiBlockout, type Route } from '@game/shared';
 import type { MiamiCrossing } from '@game/shared/miami-crossings-code';
 import { bakeMap, bakeMiami, disposeBake, drawMiamiBlockout, drawMiamiCrossings, MAP_COLOURS, miamiMapLands, type BakedMap } from './map-bake';
 import { clampToRim, fitView, formatDistance, hitPoi, minimapPoint, minimapShown, minimapRadius, poiStyle, screenToWorld, worldToScreen, zoomAt, type MapView } from './map-math';
@@ -113,8 +113,8 @@ export class MapUi {
   private readonly baked: BakedMap & { tiles: BakedMap[] };
   /**
    * Real Miami's own image (bakeMiami, 2048 px wide: ~10 MB of canvas), north of the map: baked the first time either map
-   * shows any of Miami (its box, `miamiBox`) once its coast rings are in (fetched then: miami/coast.ts), and freed with
-   * the session. Its streets come with the lazy blockout (addMiamiBlockout), drawn on whenever both are in.
+   * shows any of Miami (its box, `miamiBox`) once its coast rings are in (fetched then: miami/coast.ts). Freed when
+   * out of range with the map closed. The coast, crossings and streets stay available to repaint it on return.
    */
   private miami: BakedMap | null = null;
   private readonly miamiBox: { west: number; east: number; north: number; south: number } | null;
@@ -123,8 +123,8 @@ export class MapUi {
   private miamiCoastAsked = false;
   /** Miami's causeways and bridges (from the coast's chunk), drawn over its image once both are in. */
   private miamiCrossings: readonly MiamiCrossing[] | null = null;
-  private miamiCrossingsAsked = false;
   private miamiCrossingsDrawn = false;
+  private miniUsesMiami = false;
   /** Every image the maps draw, the city's first (Miami's apart: miamiImage). */
   private readonly images: BakedMap[];
   private readonly graph;
@@ -257,6 +257,14 @@ export class MapUi {
       this.miamiCrossingsDrawn = true;
       drawMiamiCrossings(this.miami, this.miamiCrossings);
     }
+  }
+
+  /** Only the pixels and their paint state belong to this bake. */
+  private freeMiamiImage(): void {
+    if (this.miami) disposeBake(this.miami);
+    this.miami = null;
+    this.miamiStreets = false;
+    this.miamiCrossingsDrawn = false;
   }
 
   /** Replaces the live markers (the smuggling run's zone, plane and buyer). */
@@ -480,6 +488,10 @@ export class MapUi {
       this.chipClock += dt;
       if (this.chipClock > 1) { this.chipClock = 0; this.updateChips(); }
       this.drawFull();
+    } else if (this.miami && f && (!inside || !this.miniUsesMiami)) {
+      // Keep the image while browsing from afar or between minimap redraws at the edge of its box.
+      const limit = MIAMI_RANGE + MIAMI_RANGE_SLACK;
+      if (miamiDistance(f.x, f.z, limit + 1) > limit) this.freeMiamiImage();
     }
   }
 
@@ -504,16 +516,15 @@ export class MapUi {
       return null;
     }
     this.miami = bakeMiami(this.layout);
-    if (this.miami && !this.miamiCrossingsAsked) {
-      this.miamiCrossingsAsked = true;
+    if (this.miami && !this.miamiCrossings) {
+      const image = this.miami;
       void import('./miami/coast')
         .then(({ coastCrossings }) => {
-          if (!this.miami) return;
+          if (this.miami !== image) return; // Freed or replaced while the chunk was loading.
           this.miamiCrossings = coastCrossings();
           this.paintMiami();
         })
         .catch((e: unknown) => {
-          this.miamiCrossingsAsked = false;
           console.warn('Miami crossings failed to load', e);
         });
     }
@@ -522,6 +533,7 @@ export class MapUi {
   }
 
   private drawMini(f: MapFrame): void {
+    this.miniUsesMiami = false;
     const c = this.miniCanvas.getContext('2d');
     if (!c) return;
     const size = this.miniCanvas.width;
@@ -536,6 +548,7 @@ export class MapUi {
     // Only the images under the minimap (its view's radius, turned any way: up to √2 of the half-width).
     const reach = (half * Math.SQRT2) / px;
     const miami = this.miamiImage(f.x - reach, f.x + reach, f.z - reach, f.z + reach);
+    this.miniUsesMiami = !!miami;
     for (const b of miami ? [...this.images, miami] : this.images) {
       if (b.x0 > f.x + reach || b.z0 > f.z + reach || b.x0 + b.canvas.width / b.scale < f.x - reach || b.z0 + b.canvas.height / b.scale < f.z - reach) continue;
       const k = px / b.scale;
@@ -847,8 +860,7 @@ export class MapUi {
     this.style.remove();
     document.documentElement.style.removeProperty('--mm');
     disposeBake(this.baked);
-    if (this.miami) disposeBake(this.miami);
-    this.miami = null;
+    this.freeMiamiImage();
     this.miamiBlockout = null;
     this.miamiCrossings = null;
     this.miniCanvas.width = this.canvas.width = 0;
