@@ -4,6 +4,7 @@ import { readLocal, type Pt } from './data';
 
 interface Segment {
   id: string;
+  osm: string;
   name?: string;
   oneway?: string;
   connectors: [number, number][];
@@ -29,6 +30,7 @@ describe('Ocean Drive access (#1220)', () => {
     for (const b of OCEAN_DRIVE_BLOCKS) {
       const road = items.find((s) => s.id === b.streetId)!;
       expect(road?.name, b.south).toBe('Ocean Drive');
+      expect(road.osm, b.south).toBe(b.osm);
       const a = road.connectors[0]![0];
       const z = road.connectors.at(-1)![0];
       const southbound = road.points[0]![1] < road.points.at(-1)![1];
