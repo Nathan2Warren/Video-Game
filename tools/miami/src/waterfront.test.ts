@@ -16,6 +16,7 @@ import { describe, expect, it } from 'vitest';
 import { miamiToLocal } from '../../../packages/shared/src/world/miami/frame';
 import { MIAMI_SPOTS } from '../../../packages/shared/src/world/miami/map-points';
 import {
+  crestAt,
   crestYAt,
   edgeAt,
   MIAMI_HARD_EDGES,
@@ -34,7 +35,7 @@ interface WaterfrontMeta {
   frame: string;
   packetFrame: { originUtm17n: [number, number] };
   inputs: { path: string; frame: { originE: number; originN: number; crs: string } }[];
-  coverage: { cuspRingLengthM: number; artificialM: Record<string, number>; typedM: number };
+  coverage: { cuspRingLengthM: number; artificialM: Record<string, number>; typedM: number; hardCrestByBasisM: { measured: number } };
   sources: { id: string }[];
   structuresOutsideSea: Record<string, number>;
 }
@@ -59,6 +60,10 @@ const seawalls = read<{
   controls: { edge?: string; crest: number }[];
   crestAudit: { untrustedLowCrestEdges: string[]; reclassifiedNonWall: string[] };
 }>('water/seawalls.json');
+const review = read<{
+  crestSteps: { measured: { edge: string; crestM: number; allowanceM: number; trace: Pt[] }[] };
+  lowReaches: { edge: string; status: 'unmeasured' | 'non_wall' }[];
+}>('water/delta-7c.json');
 const landuse = read<{ items: { name?: string; class?: string; outline?: Pt[] }[] }>('landuse.json');
 const streets = read<{ items: { name?: string; bridge?: boolean; points: Pt[] }[] }>('streets.json');
 const beach = read<{ lines: { kind: string; pts: Pt[] }[] }>('water/beach.json');
@@ -204,6 +209,19 @@ describe('Miami waterfront: frame (PKT-README-2)', () => {
     expect(r.stderr + r.stdout).toMatch(/waterfront\.json is current/);
     expect(r.status).toBe(0);
   }, 180_000);
+
+  it.skipIf(py.status !== 0)('rejects conflicting crest intervals on one parent (#1343)', () => {
+    const code = `import sys
+sys.path.insert(0, 'tools/miami/py')
+import waterfront as w
+step = w.load(w.frame.OUT / 'water/delta-7c.json')['crestSteps']['measured'][0]
+edge = next(e for e in w.load(w.OUT)['edges'] if e['source'] == step['edge'])
+del edge['crestStep']
+w.add_crest_steps([edge], [step, {**step, 'crestM': step['p95M']}])`;
+    const r = spawnSync('python3', ['-c', code], { cwd: ROOT, encoding: 'utf8' });
+    expect(r.status).not.toBe(0);
+    expect(r.stderr).toMatch(/7c crest step conflicts/);
+  }, 60_000);
 });
 
 describe('Miami waterfront: every metre typed (SPEC-7-5, PKT-REQ-16)', () => {
@@ -328,7 +346,60 @@ describe('Miami waterfront: crests (H2-26, SPEC-2-5)', () => {
     }
   });
 
-  it('takes crests in order: edge-top control, cap strips, the reach, then estimates', () => {
+  it('projects all 7c traces onto their CUSP edge and keeps the proxy beyond each measured step (#1343)', () => {
+    const steps = review.crestSteps.measured;
+    expect(steps).toHaveLength(14);
+    expect(table.edges.filter((e) => e.crestStep)).toHaveLength(steps.length);
+    let measured = onShore.filter((e) => e.crestBasis === 'measured').reduce((sum, e) => sum + e.lengthM, 0);
+    for (const s of steps) {
+      const e = index.edge(`sw-${s.edge}`)!;
+      expect(e.source).toBe(s.edge);
+      expect(e.crestBasis).toBe('estimated');
+      const step = e.crestStep!;
+      expect(step).toMatchObject({
+        crestSource: `delta-7c:${s.edge}`, crestBasis: 'measured', crestNavd88: s.crestM, crestUncertaintyM: s.allowanceM,
+      });
+      // Some CUSP lines run in reverse, and their lengths differ from the parent survey line.
+      const single = new MiamiWaterfrontIndex({ ...table, edges: [e] });
+      const ts = s.trace.map(([x, z]) => single.edgeAt(x, z, 6)!.t);
+      expect(step.fromT).toBeCloseTo(Math.min(...ts), 6);
+      expect(step.toT).toBeCloseTo(Math.max(...ts), 6);
+      for (const t of [step.fromT, ...ts, step.toT]) {
+        expect(crestAt(e, t), e.id).toBe(step);
+        expect(index.crestYAt(e.id, t)).toBe(s.crestM);
+        expect(crestYAt(table, e.id, t)).toBe(s.crestM);
+      }
+      for (const t of [step.fromT - 0.0001, step.toT + 0.0001]) {
+        const expected = t < 0 || t > 1 ? step : e;
+        expect(crestAt(e, t), e.id).toBe(expected);
+        expect(index.crestYAt(e.id, t)).toBe(expected.crestNavd88);
+        expect(crestYAt(table, e.id, t)).toBe(expected.crestNavd88);
+      }
+      measured += e.lengthM * (step.toT - step.fromT);
+    }
+    expect(measured).toBeCloseTo(meta.coverage.hardCrestByBasisM.measured, 1);
+  });
+
+  it('flags the inherited low crests, including split edges and the South Pointe non-wall (#1343)', () => {
+    const low = new Map(review.lowReaches.map((r) => [r.edge, r.status]));
+    expect([...low.keys()].sort()).toEqual([...seawalls.crestAudit.untrustedLowCrestEdges].sort());
+    expect(new Set(table.edges.filter((e) => e.untrustedCrest).map((e) => e.source))).toEqual(new Set(low.keys()));
+    for (const e of table.edges) {
+      const status = low.get(e.source ?? '');
+      const nonWall = status === 'non_wall' || segById.get(e.source ?? '')?.scope === 'replacesParent';
+      expect(!!e.untrustedCrest, e.id).toBe(!!status);
+      expect(!!e.reclassifiedNonWall, e.id).toBe(nonWall);
+      if (nonWall) {
+        expect(HARD.has(e.type), e.id).toBe(false);
+        expect(index.crestYAt(e.id, 0.5)).toBeNull();
+      } else if (status) {
+        expect(e.crestBasis, e.id).toBe('estimated');
+        expect(e.crestStep, e.id).toBeUndefined();
+      }
+    }
+  });
+
+  it('takes edge-wide crests in order: edge-top control, cap strips, the reach, then estimates', () => {
     const strips = new Map<string, number[]>();
     for (const c of seawalls.controls) if (c.edge) strips.set(c.edge, [...(strips.get(c.edge) ?? []), c.crest]);
     const untrusted = new Set(seawalls.crestAudit.untrustedLowCrestEdges);
@@ -487,8 +558,8 @@ describe('Miami waterfront: basis, structures, promenades (H2-4, H2-30, H2-31)',
     expect(sources).toEqual(expect.arrayContaining(['noaa-cusp', 'noaa-lidar-2021', 'noaa-dem-2021', 'noaa-ortho-2023', 'osm-overture', 'osm-native']));
     const edgeKeys = new Set(table.edges.flatMap((e) => Object.keys(e)));
     expect([...edgeKeys].sort()).toEqual([
-      'area', 'capMaterial', 'confidence', 'crestBasis', 'crestNavd88', 'crestSource', 'crestUncertaintyM', 'faceMaterial', 'id',
-      'lengthM', 'notes', 'place', 'points', 'promenade', 'railing', 'shorelineId', 'source', 'type', 'typeBasis',
+      'area', 'capMaterial', 'confidence', 'crestBasis', 'crestNavd88', 'crestSource', 'crestStep', 'crestUncertaintyM', 'faceMaterial', 'id',
+      'lengthM', 'notes', 'place', 'points', 'promenade', 'railing', 'reclassifiedNonWall', 'shorelineId', 'source', 'type', 'typeBasis', 'untrustedCrest',
     ]);
   });
 
