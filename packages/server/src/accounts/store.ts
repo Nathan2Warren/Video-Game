@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Role } from '@game/shared';
 import { MemoryFeatureRequestStore, type FeatureRequestStore } from '../feature-requests/store';
+import type { SurvivalRecords } from '../survival-records';
 
 /**
  * Accounts and saved progress (docs/ONLINE.md, O2). The game server is the only writer: the browser never talks to
@@ -76,6 +77,8 @@ export interface BlockedAccount {
 export type BefriendResult = 'requested' | 'friends' | 'already';
 
 export interface Store {
+  /** Available when the database can persist survival records across server restarts. */
+  readonly survivalRecords?: SurvivalRecords;
   /** The account, or null if this user has never signed in (or deleted it). */
   account(id: string): Promise<Account | null>;
   /** The account that signs in with this Google account id, made on first sign-in (role player, no username). */

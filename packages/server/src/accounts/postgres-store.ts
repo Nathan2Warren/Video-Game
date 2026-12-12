@@ -2,6 +2,7 @@ import postgres from 'postgres';
 import { isRole, type Role } from '@game/shared';
 import { FEATURE_AUTO_MIGRATION, FEATURE_BOARD_MIGRATION, FEATURE_INBOX_MIGRATION, FEATURE_PLEDGES_MIGRATION, FEATURE_PREVIEW_MIGRATION, FEATURE_REQUESTS_MIGRATION, PostgresFeatureRequestStore } from '../feature-requests/postgres';
 import type { FeatureRequestStore } from '../feature-requests/store';
+import { SURVIVAL_RECORD_LIMIT, type SurvivalRecord, type SurvivalRecords } from '../survival-records';
 import { EMPTY_PROGRESS, type Account, type BefriendResult, type BlockedAccount, type FriendLink, type Progress, type Store } from './store';
 
 /**
@@ -76,7 +77,41 @@ export const MIGRATIONS: readonly string[] = [
   FEATURE_PREVIEW_MIGRATION,
   // O5 Part 2: pledges toward a request's price, charged at ship (FR10).
   FEATURE_PLEDGES_MIGRATION,
+  `create table survival_records (
+     id bigserial primary key,
+     wave integer not null,
+     kills integer not null,
+     players integer not null,
+     names text[] not null,
+     finished_at timestamptz not null
+   );
+   alter table survival_records enable row level security;`,
 ];
+
+class PostgresSurvivalRecords implements SurvivalRecords {
+  constructor(private readonly sql: postgres.Sql) {}
+
+  async top(): Promise<SurvivalRecord[]> {
+    type Row = Omit<SurvivalRecord, 'finishedAt'> & { finished_at: Date };
+    const rows = await this.sql<Row[]>`
+      select wave, kills, players, names, finished_at from survival_records
+      order by wave desc, kills desc, finished_at, id limit ${SURVIVAL_RECORD_LIMIT}`;
+    return rows.map(({ finished_at, ...run }) => ({ ...run, finishedAt: finished_at.getTime() }));
+  }
+
+  async save(record: SurvivalRecord): Promise<void> {
+    const { wave, kills, players, names, finishedAt } = structuredClone(record);
+    await this.sql.begin(async (tx) => {
+      // Serialize insert + trim across all rooms and server instances. Readers can still see the previous board.
+      await tx`lock table survival_records in share row exclusive mode`;
+      await tx`insert into survival_records (wave, kills, players, names, finished_at)
+        values (${wave}, ${kills}, ${players}, ${names}, ${new Date(finishedAt)})`;
+      await tx`delete from survival_records where id in (
+        select id from survival_records order by wave desc, kills desc, finished_at, id offset ${SURVIVAL_RECORD_LIMIT}
+      )`;
+    });
+  }
+}
 
 interface AccountRow {
   id: string;
@@ -110,9 +145,11 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
  */
 export class PostgresStore implements Store {
   private readonly requests: PostgresFeatureRequestStore;
+  readonly survivalRecords: SurvivalRecords;
 
   private constructor(private readonly sql: postgres.Sql) {
     this.requests = new PostgresFeatureRequestStore(sql);
+    this.survivalRecords = new PostgresSurvivalRecords(sql);
   }
 
   featureRequests(): FeatureRequestStore {

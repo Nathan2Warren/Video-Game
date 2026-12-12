@@ -1,4 +1,5 @@
 import type { GameMode, HelloMessage, PlayerSnapshot, RosterRow, ZombieStateMessage } from '@game/shared';
+import { ZombieLeaderboard } from './zombie-leaderboard';
 
 type Health = Pick<PlayerSnapshot, 'id' | 'health'>;
 const MODES: Record<GameMode, string> = { free: 'Free roam', military: 'Military', zombies: 'Zombie Survival' };
@@ -22,6 +23,7 @@ const CSS = `
 .room-standings h2{font-size:18px;flex:1;margin:0;overflow-wrap:anywhere}
 .room-standings button{height:44px;min-width:44px;border:none;color:inherit;background:#ffffff19;border-radius:10px;font:600 14px system-ui;padding:0 12px;touch-action:manipulation}
 .room-standings header button{background:#ffd27a;color:#15181b;cursor:pointer}
+.room-standings .all-time{background:#b8f5c9}
 .room-standings td button{width:82px;cursor:pointer;font-size:13px}
 .room-standings button:focus-visible{outline:2px solid #ffd27a;outline-offset:2px}
 .room-standings td button[aria-pressed=true]{background:#50302b;color:#ffd7c5}
@@ -47,6 +49,8 @@ export class RoomStandings {
   private readonly summary: HTMLElement;
   private readonly list: HTMLElement;
   private readonly done: HTMLButtonElement;
+  private readonly records = new ZombieLeaderboard();
+  private readonly allTime: HTMLButtonElement;
   private room: Pick<HelloMessage, 'playerId' | 'mode' | 'roomName'> | null = null;
   private health: readonly Health[] = [];
   private players: readonly RosterRow[] = [];
@@ -61,11 +65,13 @@ export class RoomStandings {
     this.root.hidden = true;
     this.root.className = 'room-standings';
     this.root.innerHTML = `<section role="dialog" aria-label="Room standings">
-      <header><h2>Room standings</h2><button type="button">Done</button></header>
+      <header><h2>Room standings</h2><button type="button" class="all-time" hidden>All-time</button><button type="button" class="done">Done</button></header>
       <p></p><div class="list" tabindex="0"></div></section>`;
     this.list = this.root.querySelector('.list')!;
     this.summary = this.root.querySelector('p')!;
-    this.done = this.root.querySelector('button')!;
+    this.allTime = this.root.querySelector('.all-time')!;
+    this.allTime.onclick = () => this.records.show();
+    this.done = this.root.querySelector('.done')!;
     this.done.onclick = this.close;
     this.root.onpointerdown = (e) => { if (e.target === this.root) this.close(); };
     document.head.append(this.style);
@@ -77,6 +83,7 @@ export class RoomStandings {
   joined(room: HelloMessage): void {
     this.reset();
     this.room = room;
+    this.allTime.hidden = room.mode !== 'zombies';
   }
 
   roster(players: readonly RosterRow[]): void {
@@ -186,6 +193,11 @@ export class RoomStandings {
   }
 
   private keyDown = (e: KeyboardEvent): void => {
+    // Leave Tab and Escape to the native records dialog. F2 dismisses both layers.
+    if (this.records.open && e.code !== 'F2') {
+      e.stopImmediatePropagation();
+      return;
+    }
     if (e.code === 'Escape' && !this.root.hidden) {
       e.preventDefault();
       e.stopImmediatePropagation();
@@ -199,7 +211,7 @@ export class RoomStandings {
         this.close();
       } else if (e.code === 'Tab') {
         e.preventDefault();
-        const buttons = Array.from(this.root.querySelectorAll('button'));
+        const buttons = Array.from(this.root.querySelectorAll<HTMLButtonElement>('button:not([hidden])'));
         const at = buttons.findIndex((b) => b === document.activeElement);
         buttons[(at + (e.shiftKey ? -1 : 1) + buttons.length) % buttons.length]?.focus();
       }
@@ -211,7 +223,10 @@ export class RoomStandings {
     e.stopPropagation();
     this.open();
   };
-  private close = (): void => { this.root.hidden = true; };
+  private close = (): void => {
+    this.records.close();
+    this.root.hidden = true;
+  };
 
   reset(): void {
     this.close();
@@ -223,6 +238,7 @@ export class RoomStandings {
   }
 
   dispose(): void {
+    this.close();
     window.removeEventListener('keydown', this.keyDown, true);
     window.removeEventListener('blur', this.close);
     this.root.remove();

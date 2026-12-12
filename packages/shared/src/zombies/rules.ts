@@ -160,6 +160,8 @@ export class ZombieWaves {
   kills = 0;
   /** The best games this room has seen, best first. */
   readonly results: ZombieResult[] = [];
+  /** The just-completed game, even when it missed this room's top five. */
+  result: ZombieResult | null = null;
   private players = 0;
   /** Bumped whenever anything a client shows changes. */
   revision = 0;
@@ -223,7 +225,10 @@ export class ZombieWaves {
     this.phase = 'over';
     this.nextAt = tick + ZOMBIE_OVER_TICKS;
     // A game that was abandoned before anything happened isn't a result.
-    if (this.wave > 1 || this.kills > 0) this.results.push({ wave: this.wave, kills: this.kills, players: this.players });
+    if (this.wave > 1 || this.kills > 0) {
+      this.result = { wave: this.wave, kills: this.kills, players: this.players };
+      this.results.push(this.result);
+    }
     this.results.sort((a, b) => b.wave - a.wave || b.kills - a.kills);
     this.results.length = Math.min(this.results.length, ZOMBIE_BOARD_SIZE);
     this.revision++;
@@ -231,6 +236,7 @@ export class ZombieWaves {
 
   private reset(): void {
     this.phase = 'idle';
+    this.result = null;
     this.wave = 0;
     this.toSpawn = 0;
     this.kills = 0;

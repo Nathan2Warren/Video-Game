@@ -1,10 +1,11 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { WebSocket } from 'ws';
 import { ACCESS_CODE_CLOSE, BASE_SPAWN, CloseCode, hasBase, modeOfRoomId, onBase, createMessageDecoder, encode, MessageType, PROTOCOL_VERSION, type GameMode, type HelloMessage, type Message, type VoiceMessage } from '@game/shared';
 import { startGameServer, type GameServer } from './game-server';
+import { FileSurvivalRecords } from './survival-records';
 
 let server: GameServer | null = null;
 afterEach(async () => {
@@ -649,6 +650,80 @@ describe('rooms', () => {
     await waitFor(() => !server!.rooms.slots.has('bay-2'), 4000);
     expect(disposed).toHaveBeenCalledOnce();
     expect([...server.rooms.slots.keys()]).toEqual(['bay-1']);
+  });
+});
+
+describe('Zombie Survival leaderboard', () => {
+  const path = '/api/zombies/leaderboard';
+  const read = async () => {
+    const response = await fetch(server!.url + path);
+    expect(response.status).toBe(200);
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    return response.json();
+  };
+
+  // Skip only the countdown. The room still handles enrolment, spawns, scores and the change to game over.
+  const startWave = async (hello: HelloMessage) => {
+    const room = server!.rooms.slots.get(hello.room)!.room;
+    await waitFor(() => room.zombies.isPlaying(hello.playerId));
+    room.zombies.waves.nextAt = room.tick;
+    await waitFor(() => room.zombies.zombies.size > 0);
+    return room;
+  };
+
+  it('publishes a squad wipe just once, preserving both names and the result across a restart', async ({ onTestFinished }) => {
+    const dir = mkdtempSync(join(tmpdir(), 'survival-server-'));
+    onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
+    const start = () => startGameServer({ port: 0, host: '127.0.0.1', survivalRecords: new FileSurvivalRecords(join(dir, 'scores.json')) });
+    server = await start();
+    const a = enter(server.url, 'zombies-1');
+    const first = await a.hello();
+    const b = enter(server.url, first.room);
+    const second = await b.hello();
+    const room = await startWave(second);
+    const infected = [...room.zombies.zombies.keys()][0]!;
+    room.zombies.damage(infected, 999, room.tick, first.playerId);
+    room.combat.hurt(first.playerId, 999, room.tick);
+    await waitFor(() => !room.zombies.isPlaying(first.playerId));
+    expect(await read()).toEqual({ runs: [] });
+    room.combat.hurt(second.playerId, 999, room.tick);
+    await waitFor(() => b.messages.some((m) => m.type === MessageType.ZombieState && m.phase === 'over'));
+    const board = await read();
+    expect(board).toEqual({ runs: [{ wave: 1, kills: 1, players: 2, names: [first.name, second.name], finishedAt: expect.any(Number) }] });
+
+    const back = enter(server.url, first.room, first.resume);
+    expect((await back.hello()).resumed).toBe(true);
+    const tick = room.tick;
+    await waitFor(() => room.tick >= tick + 5);
+    expect(await read()).toEqual(board);
+    await server.close();
+    server = await start();
+    expect(await read()).toEqual(board);
+  });
+
+  it('rejects submitted scores, ignores an empty run and finishes only when the last survivor actually leaves', async () => {
+    server = await startGameServer({ port: 0, host: '127.0.0.1', maxRooms: 3, reconnectGraceMs: 10_000 });
+    const response = await fetch(server.url + path, { method: 'POST', body: JSON.stringify({ wave: 999 }) });
+    expect(response.status).toBe(405);
+    expect(response.headers.get('allow')).toBe('GET');
+    const empty = enter(server.url, 'zombies-1');
+    const first = await startWave(await empty.hello());
+    empty.ws.close(CloseCode.Leave, 'menu');
+    await waitFor(() => first.players.size === 0);
+    expect(await read()).toEqual({ runs: [] });
+
+    const survivor = enter(server.url, 'zombies-2');
+    const hello = await survivor.hello();
+    const room = await startWave(hello);
+    room.zombies.damage([...room.zombies.zombies.keys()][0]!, 999, room.tick, hello.playerId);
+    survivor.ws.terminate();
+    await survivor.closed;
+    expect(await read()).toEqual({ runs: [] });
+    const back = enter(server.url, hello.room, hello.resume);
+    expect((await back.hello()).resumed).toBe(true);
+    back.ws.close(CloseCode.Leave, 'menu');
+    await waitFor(() => room.players.size === 0);
+    expect(await read()).toEqual({ runs: [{ wave: 1, kills: 1, players: 1, names: [hello.name], finishedAt: expect.any(Number) }] });
   });
 });
 
