@@ -120,6 +120,80 @@ describe('ship charges, other endings release', () => {
     expect((await t.fr.adminList(owner)).requests.find((x) => x.id === id)!.pledges).toMatchObject({ chargedCents: 500, failedCents: 0 });
   });
 
+  it.each([false, true])('releases saved and unfinished pledges when a sponsor pays in full (automatic builds %s)', async (autoBuild) => {
+    const t = setup({ autoBuild });
+    const id = await t.onBoard();
+    const backer = await t.account();
+    await t.pledge(backer, id, 300);
+    const pending = await t.fr.pledge(await t.account(), id, { amountCents: 200, acceptTerms: true }, CTX);
+    const sessionId = new URL((await t.fr.sponsor(await t.account(), id, true, CTX)).url).searchParams.get('session')!;
+    await t.fr.applyPaymentEvent({ id: 'evt_sponsor', type: 'paid', sessionId, amountCents: 500, paymentIntent: 'pi_sponsor' });
+    await t.fr.idle();
+    expect(await t.get(id)).toMatchObject({ funding: 'sponsor', status: autoBuild ? 'pending_veto' : 'review' });
+    expect((await t.pledges(id)).map((p) => p.status)).toEqual(['released', 'released']);
+    expect((await t.fr.inbox(backer)).items.filter((i) => i.kind === 'pledge_released')).toHaveLength(1);
+
+    // The pending checkout may complete after sponsorship. Neither player owes anything at ship.
+    const late = new URL(pending.url).searchParams.get('session')!;
+    await t.fr.applyPaymentEvent({ id: 'evt_saved', type: 'pledge_saved', sessionId: late, customerId: 'cus_2', paymentMethod: 'pm_2' });
+    const owner = await t.account({ owner: true });
+    if (!autoBuild) await t.fr.approve(owner, id, { spec: 'Add a fishing pier to Harbor Key. Acceptance: players can fish there.', tier: 'small' });
+    await t.settle();
+    await t.fr.ship(owner, id);
+    await t.fr.idle();
+    expect((await t.get(id)).status).toBe('shipped');
+    expect(t.payments.charges).toEqual([]);
+  });
+
+  it('does not add pledges to a full-price checkout that finishes after manual approval', async () => {
+    const t = setup({ autoBuild: false });
+    const id = await t.onBoard();
+    const owner = await t.account({ owner: true });
+    await t.pledge(await t.account(), id, 300);
+    const { url } = await t.fr.sponsor(await t.account(), id, true, CTX);
+    const sessionId = new URL(url).searchParams.get('session')!;
+    await t.fr.approve(owner, id, { spec: 'Add a fishing pier to Harbor Key. Acceptance: players can fish there.', tier: 'small' });
+    expect((await t.get(id)).status).toBe('awaiting_payment');
+    await t.fr.applyPaymentEvent({ id: 'evt_paid', type: 'paid', sessionId, amountCents: 500, paymentIntent: 'pi_paid' });
+    await t.settle();
+    await t.fr.ship(owner, id);
+    expect((await t.pledges(id))[0]!.status).toBe('released');
+
+    // A setup that was already in flight can finish writing after the release pass.
+    const store = t.store.featureRequests();
+    const original = (await t.pledges(id))[0]!;
+    const pending = await store.createPledge({ ...original, now: original.updatedAt });
+    await store.updatePledge(pending.id, 'setup', { sessionId: 'late' }, original.updatedAt);
+    await t.fr.applyPaymentEvent({ id: 'evt_late', type: 'pledge_saved', sessionId: 'late', customerId: 'cus_3', paymentMethod: 'pm_3' });
+    await t.fr.idle();
+    expect((await store.pledge(pending.id))!.status).toBe('released');
+    expect(t.payments.charges).toEqual([]);
+  });
+
+  it.each(['pledge', 'community'])('releases pledges when a hidden %s winner switches to manual checkout', async (funding) => {
+    const t = setup({ vetoHours: 24, communityBudgetCents: 300 });
+    const id = await t.onBoard();
+    const requester = (await t.store.account((await t.get(id)).accountId!))!;
+    const owner = await t.account({ owner: true });
+    const backer = await t.account();
+    await t.pledge(backer, id, funding === 'pledge' ? 500 : 300);
+    await t.fr.vote(backer, id, { ip: '', installId: null });
+    await t.fr.idle();
+    expect(await t.get(id)).toMatchObject({ status: 'pending_veto', funding });
+
+    await t.fr.hide(owner, id, 'Review the scope');
+    await t.fr.approve(owner, id, { spec: 'Add a fishing pier to Harbor Key. Acceptance: players can fish there.', tier: 'small' });
+    const { url } = await t.fr.checkout(requester, id, true, CTX);
+    const sessionId = new URL(url).searchParams.get('session')!;
+    await t.fr.applyPaymentEvent({ id: 'evt_paid', type: 'paid', sessionId, amountCents: 500, paymentIntent: 'pi_checkout' });
+    await t.settle();
+    await t.fr.ship(owner, id);
+    await t.fr.idle();
+    expect(t.payments.charges).toEqual([]);
+    expect((await t.pledges(id))[0]!.status).toBe('released');
+    expect((await t.fr.inbox(backer)).items.filter((i) => i.kind === 'pledge_released')).toHaveLength(1);
+  });
+
   it('a declined card gets a retry link for 7 days, is charged once saved again, and a big shortfall alerts the owner', async () => {
     const t = setup();
     const id = await t.onBoard();

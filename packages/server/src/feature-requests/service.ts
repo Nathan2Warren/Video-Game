@@ -169,6 +169,14 @@ export interface CheckoutContext {
   serverBase: string;
 }
 
+// A sponsor covers the full price even when the request waits for manual review. A board request
+// approved for a full-price checkout also leaves the pledge drive, whoever completes that checkout.
+function releasesPledges(r: FrRecord): boolean {
+  // Hiding a veto-window winner keeps its funding label. Only release() records an automatic approval.
+  const manualCheckout = r.votingOpenedAt !== null && r.approvedAt !== null && r.approvedBy !== 'community' && !r.free;
+  return r.funding === 'sponsor' || manualCheckout || r.status === 'closed' || r.status === 'rejected' || r.status === 'failed' || r.status === 'cancelled';
+}
+
 const isStaff = (role: Role): boolean => role === 'owner' || role === 'admin';
 /** Control characters other than tab and newline. */
 const isControl = (c: string): boolean => { const n = c.charCodeAt(0); return (n < 32 && n !== 9 && n !== 10) || n === 127; };
@@ -727,10 +735,11 @@ export class FeatureRequestService {
   }
 
   /** What a request's move means for its pledges: charged at ship, released when it won't ship as a pledge drive. */
-  private async pledgesAfterMove(r: FrRecord, action: FrAction): Promise<void> {
-    if (r.status === 'shipped') return this.chargePledges(r);
-    const release = r.status === 'closed' || r.status === 'rejected' || r.status === 'failed' || r.status === 'cancelled' || action === 'sponsored';
-    if (!release) return;
+  private async pledgesAfterMove(r: FrRecord): Promise<void> {
+    if (!releasesPledges(r)) {
+      if (r.status === 'shipped') await this.chargePledges(r);
+      return;
+    }
     const released: string[] = [];
     for (const p of await this.store.pledgesFor(r.id)) {
       if (p.status !== 'active' && p.status !== 'setup') continue;
@@ -788,12 +797,12 @@ export class FeatureRequestService {
       if (!saved) return;
       const r = await this.store.get(p.requestId);
       if (!r) return;
-      // A retried card for a request that already shipped is charged now; one for a request that stopped is released.
-      if (r.status === 'shipped') return this.chargePledges(r);
-      if (r.status === 'closed' || r.status === 'rejected' || r.status === 'failed' || r.status === 'cancelled') {
+      // A card save can race sponsorship or arrive after it. Check the funding before charging a retry.
+      if (releasesPledges(r)) {
         await this.store.updatePledge(p.id, 'active', { status: 'released' }, this.now());
         return;
       }
+      if (r.status === 'shipped') return this.chargePledges(r);
       await this.store.update(r.id, r.status, {}, { actor: 'payments', note: `Pledge saved (${formatCents(saved.amountCents)})`, at: this.now() });
       if (this.config.autoBuild) void this.track(this.autoQueue().catch((e: unknown) => this.log(`automatic queue failed: ${String(e)}`)));
       return;
@@ -1270,7 +1279,7 @@ export class FeatureRequestService {
     if (!to) return null;
     const moved = await this.store.update(r.id, r.status, { ...patch, status: to }, { actor, note, at: this.now() });
     if (moved) void this.track(this.notify(moved, action).catch((e: unknown) => this.log(`feature request #${r.number} notify failed: ${String(e)}`)));
-    if (moved) await this.pledgesAfterMove(moved, action);
+    if (moved) await this.pledgesAfterMove(moved);
     return moved;
   }
 
