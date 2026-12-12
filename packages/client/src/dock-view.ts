@@ -91,7 +91,7 @@ const LADDER_FOOT = -0.95;
  * The decks on piles in `decks` (by default every one, DOCK_LANDS), merged per material. The tropical keys' jetties are
  * built apiece into their key's near group (main.ts), so a jetty a kilometre off doesn't draw at spawn.
  */
-export function buildDocks(layout: Pick<BlockLayout, 'lands'>, materials: { deck: THREE.Material; timber: THREE.Material }, decks: readonly Land[] = DOCK_LANDS, weather: readonly [number, number, number] = [1, 1, 1]): { group: THREE.Group; addFittings(assets: AssetLibrary): Promise<void>; dispose(): void } {
+export function buildDocks(layout: Pick<BlockLayout, 'lands'>, materials: { deck: THREE.Material; timber: THREE.Material }, decks: readonly Land[] = DOCK_LANDS, weather: readonly [number, number, number] = [1, 1, 1], keepPile?: (x: number, z: number) => boolean): { group: THREE.Group; addFittings(assets: AssetLibrary): Promise<void>; dispose(): void } {
   const plan = planDock(layout.lands, decks);
   const group = new THREE.Group();
   group.name = 'docks';
@@ -131,7 +131,8 @@ export function buildDocks(layout: Pick<BlockLayout, 'lands'>, materials: { deck
     const shade = 0.72 + rng.next() * 0.16;
     timber.push(tint(grainUvs(g, f.x1 - f.x0 > f.z1 - f.z0 ? 'x' : 'z', rng.next() * 2, rng.next() * 2), shade, shade * 0.98, shade * 0.95));
   }
-  for (const p of plan.piles) timber.push(piling(p.x, p.z, rng));
+  // A short ferry platform can land a mid-span pile directly in the ladder opening.
+  for (const p of plan.piles) if (!keepPile || keepPile(p.x, p.z)) timber.push(piling(p.x, p.z, rng));
   add(timber, materials.timber, 'dock-timber');
 
   const rubber = new THREE.MeshStandardNodeMaterial({ color: 0x1a1a1b, roughness: 0.86, metalness: 0 });
