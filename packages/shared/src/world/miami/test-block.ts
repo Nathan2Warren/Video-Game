@@ -31,22 +31,17 @@ export const MIAMI_TEST_ROWS = {
   north: ['isla-apartments-n1', 'isla-shops-n1', 'isla-cafe', 'isla-shops-n2', 'isla-tower-w1'],
   south: ['isla-shops-s1', 'isla-apartments-s1', 'isla-shops-s2'],
 } as const;
-/** The block's districts and the town buildings each copies. */
-export const MIAMI_TEST_DISTRICTS: Readonly<Record<string, readonly string[]>> = { [MIAMI_TEST_DISTRICT]: [...MIAMI_TEST_ROWS.north, ...MIAMI_TEST_ROWS.south] };
 
 /** A copy's id. */
 export const miamiTestId = (source: string): string => `miami-test-${source.replace(/^isla-/, '')}`;
 
 /** `layout` with the test block's buildings appended (after every other building, so no core id moves). */
 export function withMiamiTestBlock(layout: BlockLayout): BlockLayout {
-  const extra: Footprint[] = [];
-  for (const [district, ids] of Object.entries(MIAMI_TEST_DISTRICTS)) {
-    for (const id of ids) {
-      const b = layout.buildings.find((x) => x.id === id);
-      if (!b) throw new Error(`test block source ${id} is not in the layout`);
-      if (id === 'isla-apartments-n1' && (b.x !== ANCHOR_SOURCE.x || b.z !== ANCHOR_SOURCE.z)) throw new Error('test block anchor moved in the town layout');
-      extra.push({ ...b, id: miamiTestId(id), x: b.x + MIAMI_TEST_OFFSET.x, z: b.z + MIAMI_TEST_OFFSET.z, district });
-    }
-  }
+  const extra = [...MIAMI_TEST_ROWS.north, ...MIAMI_TEST_ROWS.south].map((id): Footprint => {
+    const b = layout.buildings.find((x) => x.id === id);
+    if (!b) throw new Error(`test block source ${id} is not in the layout`);
+    if (id === 'isla-apartments-n1' && (b.x !== ANCHOR_SOURCE.x || b.z !== ANCHOR_SOURCE.z)) throw new Error('test block anchor moved in the town layout');
+    return { ...b, id: miamiTestId(id), x: b.x + MIAMI_TEST_OFFSET.x, z: b.z + MIAMI_TEST_OFFSET.z, district: MIAMI_TEST_DISTRICT };
+  });
   return { ...layout, buildings: [...layout.buildings, ...extra] };
 }
