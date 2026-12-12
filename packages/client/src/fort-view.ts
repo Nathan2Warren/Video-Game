@@ -39,6 +39,8 @@ import {
   offsetPolygon,
   type StaticBox,
 } from '@game/shared';
+import type { AssetLibrary } from './assets';
+import { InteriorMaterials } from './interior-kit';
 import { paint } from './rental-shack-view';
 
 /**
@@ -46,7 +48,7 @@ import { paint } from './rental-shack-view';
  * curtain walls in a pentagon and an arrowhead bastion on every corner, with granite trim, gun ports and a parapet,
  * guns on the walkway and the bastions' faces, a stone sentry box on each bastion's point, an arched gate in the south
  * curtain with its doors swung open, casemate arches round the parade ground and a flagstaff; and round it the moat's
- * brick-lined banks and water following the star, with the causeway over it to the gate. Three meshes (brick, the vertex-coloured trim, the water): three draws,
+ * brick-lined banks and water following the star, with the causeway over it to the gate. Four meshes (brick, stone deck, trim, water),
  * hidden past the draw distance; the guns' barrels (one instanced draw); and the casemates' furnishings (one more draw,
  * only within the profile's furniture range).
  */
@@ -54,7 +56,8 @@ import { paint } from './rental-shack-view';
 const GRANITE = 0xb9b4a8;
 const GRANITE_DARK = 0x8f8a80;
 const SHADOW = 0x1c1714;
-const WALKWAY = 0x8d8577;
+/** Fetch the stone as the camera approaches the fort, never with the mainland spawn. */
+const DECK_WAKE_RANGE = 85;
 const PAVING = 0xa29a8c;
 const TIMBER = 0x5a3e2a;
 const IRON = 0x24262a;
@@ -81,10 +84,10 @@ const EMBRASURE = 1.4;
 const solid = (g: THREE.BufferGeometry, color: number): THREE.BufferGeometry => paint(g.index ? g.toNonIndexed() : g, color);
 
 /**
- * World-metre UVs for brick: along each face and up it (u across a face, v its height), or x and z on a face that
+ * World-metre UVs for brick and paving: along each face and up it (u across a face, v its height), or x and z on a face that
  * looks up. Non-indexed geometry in world space.
  */
-function brickUVs(g: THREE.BufferGeometry): THREE.BufferGeometry {
+function masonryUVs(g: THREE.BufferGeometry): THREE.BufferGeometry {
   const geo = g.index ? g.toNonIndexed() : g;
   geo.computeVertexNormals();
   const p = geo.getAttribute('position');
@@ -450,7 +453,33 @@ export function fortBrick(): THREE.BufferGeometry[] {
     g.setAttribute('position', new THREE.Float32BufferAttribute([p0.x, 0, p0.z, p1.x, y, p1.z, p1.x, 0, p1.z, p0.x, 0, p0.z, p0.x, y, p0.z, p1.x, y, p1.z], 3));
     out.push(g);
   }
-  return out.map(brickUVs);
+  return out.map(masonryUVs);
+}
+
+/** One continuous stone surface across all five curtains and bastions, leaving the stairwells open. */
+function fortDeck(): THREE.BufferGeometry[] {
+  const out: THREE.BufferGeometry[] = [];
+  const inner = FORT_APOTHEM - FORT_WALL;
+  const outer = FORT_APOTHEM - FORT_PARAPET;
+  const thickness = 0.12;
+  const base = FORT_WALKWAY + thickness / 2;
+  for (let k = 0; k < FORT_SIDES; k++) {
+    if (k === FORT_GATE_SIDE) {
+      out.push(sideBox(k, 2 * FORT_HALF_SIDE, thickness, outer - inner, 0, (inner + outer) / 2, base));
+    } else {
+      // Round the roof's well over the stair: across the curtain inside the stair's lane, and along the lane beside it.
+      const lane = CASEMATE.back - CASEMATE.lane;
+      out.push(sideBox(k, 2 * FORT_HALF_SIDE, thickness, lane - inner, 0, (inner + lane) / 2, base));
+      for (const [a, b] of [[-FORT_HALF_SIDE, CASEMATE_LANDING.to], [CASEMATE.half, FORT_HALF_SIDE]] as const) {
+        out.push(sideBox(k, b - a, thickness, outer - lane, (a + b) / 2, (lane + outer) / 2, base));
+      }
+    }
+    const line = fortBastion(k);
+    const top = new THREE.BufferGeometry();
+    top.setAttribute('position', new THREE.Float32BufferAttribute([0, 1, 2, 0, 2, 3, 0, 3, 4].flatMap((i) => [line[i]![0], FORT_WALKWAY + thickness, line[i]![1]]), 3));
+    out.push(upward(top));
+  }
+  return out.map(masonryUVs);
 }
 
 /** The granite, timber, iron and shadows: coping, plinth, gun ports, casemate arches, the gate, the guns and the flag. */
@@ -458,23 +487,8 @@ export function fortTrim(): THREE.BufferGeometry[] {
   const out: THREE.BufferGeometry[] = [];
   for (let k = 0; k < FORT_SIDES; k++) {
     const gate = k === FORT_GATE_SIDE;
-    // The walkway's flags along the top, the coping on the parapet and a granite string course under it between the
-    // bastions' flanks, and a granite plinth course at the foot.
     const F = FORT_FLANK_AT;
-    const deck = FORT_WALL - FORT_PARAPET;
-    const deckMid = FORT_APOTHEM - FORT_PARAPET - deck / 2;
-    if (gate) out.push(solid(sideBox(k, 2 * FORT_HALF_SIDE, 0.12, deck, 0, deckMid, FORT_WALKWAY + 0.06), WALKWAY));
-    else {
-      // Round the roof's well over the stair: across the curtain inside the stair's lane, and along the lane beside it.
-      const lane = CASEMATE.back - CASEMATE.lane;
-      const inner = FORT_APOTHEM - FORT_WALL;
-      out.push(solid(sideBox(k, 2 * FORT_HALF_SIDE, 0.12, lane - inner, 0, (inner + lane) / 2, FORT_WALKWAY + 0.06), WALKWAY));
-      const outer = FORT_APOTHEM - FORT_PARAPET;
-      for (const [a, b] of [[-FORT_HALF_SIDE, CASEMATE_LANDING.to], [CASEMATE.half, FORT_HALF_SIDE]] as const) {
-        out.push(solid(sideBox(k, b - a, 0.12, outer - lane, (a + b) / 2, (lane + outer) / 2, FORT_WALKWAY + 0.06), WALKWAY));
-      }
-      out.push(...casemateTrim(k));
-    }
+    if (!gate) out.push(...casemateTrim(k));
     // (The coping stops at each embrasure, so a gun's barrel can rise through it.)
     const cuts = [-F, ...curtainGunsAlong(k).flatMap((a) => [a - EMBRASURE / 2, a + EMBRASURE / 2]), F];
     for (let i = 0; i + 1 < cuts.length; i += 2) out.push(solid(sideBox(k, cuts[i + 1]! - cuts[i]!, 0.18, FORT_PARAPET + 0.2, (cuts[i]! + cuts[i + 1]!) / 2, FORT_APOTHEM - FORT_PARAPET / 2 + 0.05, FORT_HEIGHT + 0.09), GRANITE));
@@ -496,14 +510,11 @@ export function fortTrim(): THREE.BufferGeometry[] {
     }
 
   }
-  // The bastions: the walkway's flags over each, coping, string course and plinth along its flanks and faces, a gun
+  // The bastions: coping, string course and plinth along each flank and face, a gun
   // on each face over the parapet, and a sentry box on the salient.
   for (let b = 0; b < FORT_SIDES; b++) {
     const line = fortBastion(b);
     const mid = bastionMiddle(line);
-    const top = new THREE.BufferGeometry();
-    top.setAttribute('position', new THREE.Float32BufferAttribute([0, 1, 2, 0, 2, 3, 0, 3, 4].flatMap((i) => [line[i]![0], FORT_WALKWAY + 0.12, line[i]![1]]), 3));
-    out.push(solid(upward(top), WALKWAY));
     for (let i = 0; i + 1 < line.length; i++) {
       const [p, q] = [line[i]!, line[i + 1]!];
       out.push(solid(slab(p, q, mid, FORT_HEIGHT, FORT_HEIGHT + 0.18, -0.15, FORT_PARAPET + 0.05), GRANITE));
@@ -574,6 +585,7 @@ export class FortView {
   readonly group = new THREE.Group();
   private readonly materials: THREE.Material[] = [];
   private readonly reach: number;
+  private readonly deck: InteriorMaterials;
   /** The furnishings (fortFurniture), drawn only this near (the profile's furniture range, plus the rooms' reach). */
   private readonly furniture: THREE.Mesh;
   private readonly furnitureReach: number;
@@ -590,7 +602,7 @@ export class FortView {
   private readonly at = new THREE.Vector3();
 
   /** Hidden past `drawDistance` (plus the flagstaff's height); its furnishings past `furnitureRange` from its walls. */
-  constructor(shadows: boolean, drawDistance: number, furnitureRange = Infinity) {
+  constructor(shadows: boolean, drawDistance: number, furnitureRange = Infinity, assets: AssetLibrary | null = null, textureSize: 512 | 1024 = 512) {
     this.reach = drawDistance + 16;
     this.furnitureReach = furnitureRange + FORT_APOTHEM + 6;
     this.group.name = 'fort-boomer';
@@ -606,7 +618,10 @@ export class FortView {
       mesh.receiveShadow = true;
       this.group.add(mesh);
     };
+    this.deck = new InteriorMaterials(assets, textureSize, 8, true);
+    const stone = this.deck.surface('court-pavers', 0x8d8577, { color: 0xd5cbbb, roughness: 0.9, normalScale: 1.2 });
     add(fortBrick(), brick, 'fort-brick', true);
+    add(fortDeck(), stone, 'fort-deck', true);
     add(fortTrim(), trim, 'fort-trim', true);
     add([moatWater()], water, 'fort-moat', false);
     add(fortFurniture(), trim, 'fort-furniture', true);
@@ -628,9 +643,11 @@ export class FortView {
   }
 
   update(camera: THREE.Vector3, dt = 0): void {
-    this.group.visible = Math.hypot(camera.x - FORT_CENTRE.x, camera.z - FORT_CENTRE.z) < this.reach;
+    const distance = Math.hypot(camera.x - FORT_CENTRE.x, camera.z - FORT_CENTRE.z);
+    this.group.visible = distance < this.reach;
     if (!this.group.visible) return;
-    this.furniture.visible = Math.hypot(camera.x - FORT_CENTRE.x, camera.z - FORT_CENTRE.z) < this.furnitureReach;
+    if (distance < DECK_WAKE_RANGE) this.deck.wake();
+    this.furniture.visible = distance < this.furnitureReach;
     // The barrels ease toward their aims (the server sends them a few times a second).
     const k = 1 - Math.exp(-dt * 12);
     for (let i = 0; i < FORT_GUNS.length; i++) {
@@ -665,6 +682,7 @@ export class FortView {
 
   dispose(): void {
     this.group.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
+    this.deck.dispose();
     for (const m of this.materials) m.dispose();
     this.group.removeFromParent();
   }
