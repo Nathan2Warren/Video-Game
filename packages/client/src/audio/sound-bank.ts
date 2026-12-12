@@ -32,6 +32,7 @@ export class SoundBank {
   private loading = new Map<string, Promise<void>>();
   private preferM4a: boolean;
   private disposed = false;
+  private loopDecoder?: OfflineAudioContext;
 
   constructor(
     private ctx: BaseAudioContext,
@@ -41,7 +42,7 @@ export class SoundBank {
     this.preferM4a = !canPlayOpus;
   }
 
-  private async decode(file: SoundFile): Promise<AudioBuffer> {
+  private async decode(file: SoundFile, decoder: BaseAudioContext = this.ctx): Promise<AudioBuffer> {
     const order = file.mp3 ? [file.mp3] : this.preferM4a ? [file.m4a, file.ogg] : [file.ogg, file.m4a];
     let last: unknown = new Error('no file');
     for (const path of order) {
@@ -49,7 +50,7 @@ export class SoundBank {
       try {
         const res = await fetch(AUDIO_BASE + path);
         if (!res.ok) throw new Error(`missing ${path}`);
-        const buffer = await this.ctx.decodeAudioData(await res.arrayBuffer());
+        const buffer = await decoder.decodeAudioData(await res.arrayBuffer());
         if (path.endsWith('.m4a')) this.preferM4a = true;
         return buffer;
       } catch (e) {
@@ -63,8 +64,17 @@ export class SoundBank {
   async decodeLoop(name: string): Promise<AudioBuffer | null> {
     const file = this.manifest.sounds[name]?.files[0];
     if (this.disposed || !file) return null;
-    const buffer = await this.decode(file).catch(() => null);
-    return this.disposed ? null : buffer;
+    // decodeAudioData resamples to its context. A 96 kHz output would make even
+    // one 12.8 s mono loop exceed 4 MB. Decode at the source rate on those devices.
+    try {
+      const decoder = this.ctx.sampleRate > 48_000
+        ? this.loopDecoder ??= new OfflineAudioContext(1, 1, 48_000)
+        : this.ctx;
+      const buffer = await this.decode(file, decoder);
+      return this.disposed ? null : buffer;
+    } catch {
+      return null;
+    }
   }
 
   /** Loads and decodes every take of these sounds once; a take that fails is left out. */
@@ -114,6 +124,7 @@ export class SoundBank {
 
   dispose(): void {
     this.disposed = true;
+    this.loopDecoder = undefined;
     this.buffers.clear();
     this.loading.clear();
     this.recent.clear();
