@@ -27,7 +27,7 @@ interface State {
   speed: number;
 }
 
-/** Metres per stride from walking pace up to a sprint. Matches the movement speeds in shared (1.6, 3.4, 7.14 m/s). */
+/** Metres per stride. Above 7.14 m/s the stride stays fixed and only the cadence increases. */
 export function strideFor(speed: number): number {
   return 0.62 + 0.62 * Math.min(1, Math.max(0, (speed - 1.2) / 5.94));
 }

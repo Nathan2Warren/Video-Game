@@ -52,7 +52,7 @@ export const bodyFromLook = (look: number): number =>
 export const ZOMBIE_ZONE = { x: 30, z: -216, radius: 4 } as const;
 
 export const ZOMBIE_WALK_SPEED = 1.7;
-/** Runners sprint at nearly a player's sprint (SPRINT_SPEED 7.14): you can't jog away from one. */
+/** Runners outrun a jogging player but fall behind a sprinter. */
 export const ZOMBIE_RUN_SPEED = 6.2;
 export const ZOMBIE_WALKER_HEALTH = 50;
 /** Hurt below this share of its health, the legs go: a zombie drops and crawls, slowly, still reaching for you. */

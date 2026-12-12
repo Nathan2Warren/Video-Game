@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { TICK_DT } from './constants';
+import { TICK_DT, TICK_HZ } from './constants';
 import { ADS_SPEED, Buttons, createPlayerState, RUN_SPEED, SPRINT_SPEED, stepPlayer, turnRate, TURN_RATE_SPRINT } from './movement';
 
 const forward = (seq: number, buttons = 0) => ({ seq, moveX: 0, moveZ: -1, yaw: 0, buttons });
@@ -13,6 +13,16 @@ function run(ticks: number, buttons = 0) {
 describe('stepPlayer', () => {
   it('is deterministic', () => {
     expect(run(90)).toEqual(run(90));
+  });
+
+  it.each([
+    ['walk', Buttons.Walk, 1.6],
+    ['run', 0, 3.74],
+    ['sprint', Buttons.Sprint, 7.85],
+  ] as const)('covers the intended distance in a second at a steady %s', (_, buttons, metres) => {
+    const start = run(TICK_HZ, buttons);
+    const end = run(2 * TICK_HZ, buttons);
+    expect(start.z - end.z).toBeCloseTo(metres, 2);
   });
 
   it('accelerates to run speed and faces the direction of travel', () => {
@@ -113,7 +123,7 @@ describe('stepPlayer', () => {
     it('carves a sprint turn rather than pivoting, but turns sharply at a run', () => {
       expect(turnRate(SPRINT_SPEED)).toBeCloseTo(TURN_RATE_SPRINT, 6);
       expect(turnRate(RUN_SPEED)).toBeGreaterThan(turnRate(SPRINT_SPEED) * 2);
-      // A hard right at full sprint: a fifth of a second in, still heading mostly north (about a 2.2 m radius).
+      // A hard right at full sprint: a fifth of a second in, still heading mostly north.
       let s = run(40, Buttons.Sprint);
       for (let i = 0; i < 6; i++) s = stepPlayer(s, { seq: 0, moveX: 1, moveZ: 0, yaw: 0, buttons: Buttons.Sprint }, TICK_DT);
       expect(-s.vz).toBeGreaterThan(s.vx);
