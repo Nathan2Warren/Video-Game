@@ -539,9 +539,12 @@ export class Zombies {
     this.routes.delete(id);
   }
 
-  /** Further than ZOMBIE_DESPAWN_FAR from every player (true with nobody in the room: nobody to see it). */
+  /** A turned player's body stays put all run. It must not keep an unreachable horde on another island. */
   private farFromPlayers(z: Zombie): boolean {
-    for (const p of this.sim.players.values()) if (Math.hypot(p.x - z.x, p.z - z.z) < ZOMBIE_DESPAWN_FAR) return false;
+    for (const [id, p] of this.sim.players) {
+      if (isDead(p) && this.awaitingNextRun(id)) continue;
+      if (Math.hypot(p.x - z.x, p.z - z.z) < ZOMBIE_DESPAWN_FAR) return false;
+    }
     return true;
   }
 
