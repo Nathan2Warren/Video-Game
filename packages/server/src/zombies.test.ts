@@ -1,5 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { Buttons, CITY, reserveFull, reserveStart, Weapon, POLICE_LOOK, ZOMBIE_ALLIES, ZOMBIE_CAP, zombieTurnBudget, ZOMBIE_DESPAWN_FAR, ZOMBIE_PLAYER_RISE_TICKS, ZOMBIE_TURN_TICKS, ZOMBIE_ALLY_HEALTH, ZOMBIE_ALLY_RESPAWN_TICKS, initPhysics, MAX_HEALTH, HitZone, severs, type ShotEvent, ZOMBIE_POLICE_BODY, zombieBody, ZOMBIE_DAMAGE, ZOMBIE_LUNGE_TICKS, MessageType, ZOMBIE_COUNTDOWN_TICKS, ZOMBIE_LOOK, ZOMBIE_SPAWN_NEAR, ZOMBIE_RUNNER_HEALTH, ZOMBIE_WALKER_HEALTH, ZOMBIE_ZONE, type ZombieStateMessage } from '@game/shared';
+import { decode, encode, TICK_DT, ZOMBIE_BRUTE_BODY, ZOMBIE_BRUTE_LOOK, ZOMBIE_HIT_POINTS, ZOMBIE_KILL_POINTS, ZOMBIE_STOMP_RADIUS, ZOMBIE_STOMP_TICKS, zombieBite, zombieHealthScale, zombiesInWave, zombieWalkSpeed } from '@game/shared';
+import { PED_LOOKS } from './pedestrians';
 import { Room } from './room';
 
 beforeAll(() => initPhysics());
@@ -610,8 +612,101 @@ describe('Zombie Survival difficulty', () => {
     return { ...s, z };
   }
 
+  it('sends one Brute in the existing wave budget every fifth wave, even if the leader is defeated at once', () => {
+    const { room, run } = setup();
+    const { waves, zombies } = room.zombies;
+    expect(PED_LOOKS).toBeLessThanOrEqual(ZOMBIE_BRUTE_BODY);
+    run(1);
+    for (const wave of [4, 5, 6, 10]) {
+      Object.assign(waves, { wave: wave - 1, phase: 'breather', nextAt: room.tick });
+      const leaders: number[] = [];
+      let count = 0;
+      for (let guard = 0; guard < 100 && (waves.toSpawn || !count); guard++) {
+        waves.nextAt = room.tick;
+        room.step();
+        for (const z of zombies.values()) {
+          if (z.health <= 0) continue;
+          if (z.body === ZOMBIE_BRUTE_BODY) leaders.push(count);
+          count++;
+          room.zombies.damage(z.id, z.maxHealth, room.tick);
+        }
+      }
+      expect(leaders).toEqual(wave % 5 === 0 ? [0] : []);
+      expect(waves.toSpawn).toBe(0);
+      expect(count).toBeLessThanOrEqual(zombiesInWave(wave));
+      expect(count).toBeGreaterThan(1);
+    }
+  });
+
+  it('keeps Brute toughness on critical hits, pays the finisher ten bonuses and counts one defeat', () => {
+    const { room, player, z, run } = oneZombie(5, 6);
+    expect(z.runner).toBe(false);
+    expect(z.maxHealth).toBe(6 * ZOMBIE_WALKER_HEALTH * zombieHealthScale(5));
+    const x = z.x;
+    run(1);
+    expect(x - z.x).toBeCloseTo(0.8 * zombieWalkSpeed(5) * TICK_DT);
+    expect(room.zombies.damage(z.id, ZOMBIE_WALKER_HEALTH, room.tick, player.id, 'head')).toBe(false);
+    expect(z.health).toBe(z.maxHealth - ZOMBIE_WALKER_HEALTH * zombieHealthScale(5));
+    const before = room.zombies.points(player.id);
+    expect(room.zombies.damage(z.id, z.health, room.tick, player.id, 'body')).toBe(true);
+    expect(room.zombies.damage(z.id, 1, room.tick, player.id, 'body')).toBe(false);
+    expect(room.zombies.points(player.id) - before).toBe(ZOMBIE_HIT_POINTS + 10 * ZOMBIE_KILL_POINTS.body);
+    expect(room.zombies.stateFor(player.id)).toMatchObject({ kills: 1, myKills: 1 });
+  });
+
+  it('plants its feet for a visible stomp, lets one player escape and checks both distances at impact', () => {
+    const { room, mine, z, run, put } = oneZombie(5, 2.5);
+    room.zombies.waves.toSpawn = 0;
+    run(1);
+    expect(z.biteAt).toBe(room.tick + ZOMBIE_STOMP_TICKS);
+    const x = z.x;
+    const seen = decode(encode({ type: MessageType.Snapshot, tick: room.tick, ack: 0, players: [], vehicles: [], chunks: [], shots: [], blasts: [], peds: room.snapshotPeds() }));
+    if (seen.type !== MessageType.Snapshot) throw new Error('expected snapshot');
+    expect(seen.peds.find((p) => p.id === z.id)).toMatchObject({ look: ZOMBIE_BRUTE_LOOK, bite: true, running: false });
+    // Two players join while it winds up. The original player gets out before it lands.
+    const near = room.addPlayer().id;
+    const edge = room.addPlayer().id;
+    put2(room, near, x - 1, z.z);
+    put2(room, edge, x - ZOMBIE_STOMP_RADIUS + 0.2, z.z);
+    put(x - ZOMBIE_STOMP_RADIUS - 1, z.z);
+    const health = (id: number) => room.sim.players.get(id)!.health!;
+    run(ZOMBIE_STOMP_TICKS - 1);
+    expect(z.x).toBe(x);
+    expect(health(near)).toBe(MAX_HEALTH);
+    expect(health(edge)).toBe(MAX_HEALTH);
+    run(1);
+    expect(mine().health).toBe(MAX_HEALTH);
+    expect(health(near)).toBe(MAX_HEALTH - 2 * zombieBite(5));
+    expect(health(edge)).toBe(MAX_HEALTH - zombieBite(5));
+    expect(z.biteAt).toBe(0);
+    expect(z.nextBite).toBeGreaterThan(room.tick);
+  });
+
+  it('cancels the stomp when knocked down and never delivers it without a fresh warning', () => {
+    const { room, mine, z, run } = oneZombie(5, 1);
+    room.zombies.waves.toSpawn = 0;
+    run(1);
+    expect(z.biteAt).toBeGreaterThan(0);
+    room.zombies.knockDown(z.id, room.tick);
+    expect(z.biteAt).toBe(0);
+    run(ZOMBIE_STOMP_TICKS);
+    expect(mine().health).toBe(MAX_HEALTH);
+  });
+
+  it('drops the warning and cancels the pending impact when the Brute starts crawling', () => {
+    const { room, z, run, mine } = oneZombie(5, 2.5);
+    room.zombies.waves.toSpawn = 0;
+    run(1);
+    expect(z.biteAt).toBeGreaterThan(0);
+    room.zombies.damage(z.id, z.maxHealth * 0.7, room.tick);
+    expect(z.crawling).toBe(true);
+    expect(z.biteAt).toBe(0);
+    run(ZOMBIE_STOMP_TICKS);
+    expect(mine().health).toBe(MAX_HEALTH);
+  });
+
   it('later waves are tougher, but a headshot drops a walker as fast as in wave 1', () => {
-    const { room, player, z } = oneZombie(5, 20);
+    const { room, player, z } = oneZombie(6, 20);
     expect(z.maxHealth).toBeGreaterThan(z.runner ? 30 : ZOMBIE_WALKER_HEALTH);
     const base = z.runner ? 30 : ZOMBIE_WALKER_HEALTH;
     // A body hit worth a wave-1 kill doesn't kill now; the same as a headshot does.

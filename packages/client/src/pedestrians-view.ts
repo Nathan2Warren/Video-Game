@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { CAMP_LOOK, isCampLook, deepWater, EXTRAS, EYEWEAR, HATS, isGuardLook, LUCERO_BODIES, LUCERO_ATHLETE_BODY, LUCERO_INDOOR_BODY, LUCERO_LOOK, officerBody, PartyAct, POLICE_LOOK, ZOMBIE_LOOK, ZOMBIE_LUNGE_TICKS, ZOMBIE_POLICE_BODY, TICK_HZ, zombieBody, protesterOf, isMarchLook, MARCH_LOOK, MARCHER_LOOKS, type PedSnapshot } from '@game/shared';
+import { CAMP_LOOK, isCampLook, deepWater, EXTRAS, EYEWEAR, HATS, isGuardLook, LUCERO_BODIES, LUCERO_ATHLETE_BODY, LUCERO_INDOOR_BODY, LUCERO_LOOK, officerBody, PartyAct, POLICE_LOOK, ZOMBIE_BRUTE_LOOK, ZOMBIE_STOMP_RADIUS, ZOMBIE_STOMP_TICKS, ZOMBIE_LOOK, ZOMBIE_LUNGE_TICKS, ZOMBIE_POLICE_BODY, TICK_HZ, zombieBody, protesterOf, isMarchLook, MARCH_LOOK, MARCHER_LOOKS, type PedSnapshot } from '@game/shared';
 import { Placards, protesterCast, protesterLook, protesterScale } from './protest-placards';
 import { dyeBody } from './outfit-dye';
 import { dropInfectedPose, infect, unposeInfected, poseInfected } from './infected';
@@ -205,6 +205,8 @@ export class PedestrianView {
   private partySets = new Map<string, Promise<Map<string, THREE.AnimationClip> | null>>();
   /** Worn-clothes copies of the body materials the camp's people wear (worn.ts), by source; freed with the view. */
   private readonly worn = new Map<THREE.Material, THREE.Material>();
+  private readonly bruteSkins = new Map<THREE.Material, THREE.Material>();
+  private stompRing?: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicNodeMaterial>;
   private hostageSets = new Map<string, Promise<Map<string, THREE.AnimationClip> | null>>();
   /** Everyone seen at the Beach Club's party: they're drawn from the crowd's own allowance, even while running off. */
   private partiers = new Set<number>();
@@ -376,7 +378,8 @@ export class PedestrianView {
   private create(id: number, look: number, x = 0, z = 0): View {
     const root = new THREE.Group();
     // The infected wear the body the server names (the bitten person's own: a street body, or an officer's), sickly and tinted.
-    const body = isInfected(look) ? zombieBody(look) : -1;
+    // The Brute wears civilian-37, a broad male scan already loaded on every tier.
+    const body = look === ZOMBIE_BRUTE_LOOK ? 16 : isInfected(look) ? zombieBody(look) : -1;
     const cast = isInfected(look)
       ? body >= ZOMBIE_POLICE_BODY ? POLICE_CAST[(body - ZOMBIE_POLICE_BODY) % POLICE_CAST.length]! : streetCast(body, this.castSize)
       : isOfficer(look) ? officerCast(look) : isClubLook(look) ? clubCast(look) : isCampLook(look) ? streetCast(look - CAMP_LOOK, this.castSize) : protesterOf(look) >= 0 ? protesterCast(protesterOf(look)) : isMarchLook(look) ? marchCast(look, this.castSize) : (this.uniform?.(id) ?? streetCast(look, this.castSize));
@@ -441,7 +444,7 @@ export class PedestrianView {
 
   /** Gives a drawn body the infected skin, pose and crawl clips (a new zombie, or someone bitten who rises as one). */
   private infectView(id: number, view: View, model: THREE.Object3D): void {
-    infect(model);
+    infect(model, view.look === ZOMBIE_BRUTE_LOOK ? this.bruteSkins : undefined);
     // Infected on Low cast no shadows: a horde of them would double the shadow pass.
     if (!this.infectedShadows) {
       model.traverse((o) => { o.castShadow = false; });
@@ -619,7 +622,18 @@ export class PedestrianView {
     if (!this.offscreenShadows) this.shadowTest.setCamera(camera);
     // Partiers are remembered while they're in the snapshot, so running off (no act) doesn't take them out of the crowd's allowance.
     this.seen.clear();
+    if (this.stompRing) this.stompRing.visible = false;
     for (const p of peds) {
+      // Warn even while the cast loads or a phone's crowd budget has culled the body.
+      if (p.look === ZOMBIE_BRUTE_LOOK && p.bite && p.health > 0 && !p.down && !p.crawl) {
+        if (!this.stompRing) {
+          const ring = new THREE.RingGeometry(ZOMBIE_STOMP_RADIUS - 0.18, ZOMBIE_STOMP_RADIUS, 64).rotateX(-Math.PI / 2);
+          this.stompRing = new THREE.Mesh(ring, new THREE.MeshBasicNodeMaterial({ color: 0xff741d, transparent: true, opacity: 0.94, toneMapped: false, depthWrite: false }));
+          this.group.add(this.stompRing);
+        }
+        this.stompRing.visible = true;
+        this.stompRing.position.set(p.x, p.y + 0.08, p.z);
+      }
       this.seen.add(p.id);
       if (p.act || isMarchLook(p.look)) this.partiers.add(p.id);
     }
@@ -716,9 +730,10 @@ export class PedestrianView {
       if (inf && !(p.crawl && inf.crawl)) {
         inf.clock += dt;
         // The server flags a bite from the moment the lunge starts until it lands; ease in over that, and snap back after.
-        const lunging = !!p.bite;
-        inf.lunge = lunging ? Math.min(1, inf.lunge + dt / (ZOMBIE_LUNGE_TICKS / TICK_HZ)) : Math.max(0, inf.lunge - dt * 6);
-        poseInfected(view.root, { yaw: p.yaw, time: inf.clock, seed: inf.seed, lunge: inf.lunge, running: p.running });
+        const stomp = p.look === ZOMBIE_BRUTE_LOOK && !p.crawl;
+        const duration = (stomp ? ZOMBIE_STOMP_TICKS : ZOMBIE_LUNGE_TICKS) / TICK_HZ;
+        inf.lunge = p.bite ? Math.min(1, inf.lunge + dt / duration) : Math.max(0, inf.lunge - dt * 6);
+        poseInfected(view.root, { yaw: p.yaw, time: inf.clock, seed: inf.seed, lunge: inf.lunge, running: p.running, stomp });
       }
       // On fire and on their feet: flailing as they run (the infected keep coming, fire or no fire).
       if (!inf && mode === 'anim' && view.loco && this.burning?.(p.id)) poseBurning(view.root, p.yaw, this.seconds + p.id, p.id % 11);
@@ -739,6 +754,11 @@ export class PedestrianView {
     this.capsule.dispose();
     for (const m of this.worn.values()) m.dispose();
     this.worn.clear();
+    this.stompRing?.removeFromParent();
+    this.stompRing?.geometry.dispose();
+    this.stompRing?.material.dispose();
+    for (const m of this.bruteSkins.values()) m.dispose();
+    this.bruteSkins.clear();
     this.placards.dispose();
   }
 }

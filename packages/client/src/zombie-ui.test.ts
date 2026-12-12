@@ -34,6 +34,14 @@ describe('Zombie Survival overlay', () => {
     expect(over.lines).toContain('1. wave 5, 70 kills');
   });
 
+  it('gives the squad a warning before each Brute and labels the wave for late arrivals', () => {
+    for (const wave of [5, 10, 15]) {
+      const rest = zombieHud(state({ phase: 'breather', wave: wave - 1, joined: true, nextAt: 10 * TICK_HZ }), 3 * TICK_HZ)!;
+      expect(rest.lines[0]).toMatch(/Brute in 7 .*orange ring/);
+      expect(zombieHud(state({ phase: 'wave', joined: true, wave, left: 4 }), 0)?.title).toBe(`Brute wave ${wave}: 4 left`);
+    }
+  });
+
   it('tells a player who went down that they sit out until the next game', () => {
     const hud = zombieHud(state({ phase: 'wave', wave: 4, left: 5 }), 0)!;
     expect(hud.title).toBe('Wave 4: 5 left');

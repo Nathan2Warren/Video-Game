@@ -30,14 +30,16 @@ const BODY_HEIGHT = 1.75;
 const cache = new WeakMap<THREE.Material, THREE.Material>();
 
 /** The sickly version of a body material (shared: asking again for the same source gives the same material). */
-export function infectedMaterial(source: THREE.Material): THREE.Material {
-  const hit = cache.get(source);
+export function infectedMaterial(source: THREE.Material, bruteSkins?: Map<THREE.Material, THREE.Material>): THREE.Material {
+  const skins = bruteSkins ?? cache;
+  const hit = skins.get(source);
   if (hit) return hit;
   const src = source as THREE.MeshStandardMaterial;
   const m = new THREE.MeshStandardNodeMaterial({ map: src.map, normalMap: src.normalMap, roughness: src.roughness, metalness: src.metalness, side: src.side, transparent: src.transparent, alphaTest: src.alphaTest });
   // The material's own colour is a tint over the whole skin, white unless something darkens it (a body charring:
   // burn-view.ts gives it a copy with a darker colour, the same shader).
-  m.color = new THREE.Color(1, 1, 1);
+  // Warm rusty orange against the horde's muted green. Same shader, separate material tint.
+  m.color = bruteSkins ? new THREE.Color(2.8, 0.78, 0.32) : new THREE.Color(1, 1, 1);
   const base = src.map ? texture(src.map).rgb.mul(color(src.color)) : vec3(src.color.r, src.color.g, src.color.b);
   // Drained: pull the colour most of the way to its grey, then into a sickly green-grey, and darken it. Strong enough
   // that a crowd of them reads as the infected from 30 m and more, where blood and rips are too small to see: the
@@ -66,16 +68,19 @@ export function infectedMaterial(source: THREE.Material): THREE.Material {
   m.colorNode = out.mul(materialColor.rgb);
   // Wet and dull where it is bloody: lower the roughness a little there.
   m.roughnessNode = float(0.85).sub(blood.mul(0.3));
-  cache.set(source, m);
+  skins.set(source, m);
   return m;
 }
 
 /** Gives a body the infected skin in place (the materials are shared, so nothing is cloned or needs freeing per body). */
-export function infect(model: THREE.Object3D): void {
+export function infect(model: THREE.Object3D, bruteSkins?: Map<THREE.Material, THREE.Material>): void {
+  // Broaden the silhouette while keeping the head at normal height and the rig planted.
+  if (bruteSkins) model.scale.multiply(new THREE.Vector3(1.3, 1, 1.15));
+  const skin = (m: THREE.Material) => infectedMaterial(m, bruteSkins);
   model.traverse((o) => {
     const mesh = o as THREE.Mesh;
     if (!mesh.isMesh) return;
-    mesh.material = Array.isArray(mesh.material) ? mesh.material.map(infectedMaterial) : infectedMaterial(mesh.material);
+    mesh.material = Array.isArray(mesh.material) ? mesh.material.map(skin) : skin(mesh.material);
   });
 }
 
@@ -142,6 +147,8 @@ export interface InfectedFrame {
   lunge: number;
   /** A runner stoops further and keeps its arms lower. */
   running: boolean;
+  /** The Brute rears up and lifts both arms before the impact. */
+  stomp?: boolean;
 }
 
 /**
@@ -176,7 +183,7 @@ export function poseInfected(avatar: THREE.Object3D, f: InfectedFrame): void {
   v.fwd.set(-Math.sin(f.yaw), 0, -Math.cos(f.yaw));
   v.right.set(v.fwd.z, 0, -v.fwd.x);
   const sway = Math.sin(f.time * 1.7 + f.seed * 5.3);
-  const lean = (f.running ? 0.5 : 0.44) + f.lunge * 0.25 + sway * 0.05;
+  const lean = (f.running ? 0.5 : 0.44) + f.lunge * (f.stomp ? -0.48 : 0.25) + sway * 0.05;
   turnBone(rig.spine, v.right, lean * 0.6);
   if (rig.spine1) turnBone(rig.spine1, v.right, lean * 0.4);
   // A lurching stagger: the trunk rolls side to side, lopsided to one side per zombie, which reads as "wrong" from far
@@ -202,6 +209,7 @@ export function poseInfected(avatar: THREE.Object3D, f: InfectedFrame): void {
     // Arms held out near shoulder height, the classic silhouette; one in four lets its weaker arm sag lower.
     const sag = (f.seed % 4 === 0 && side === 'L') || (f.seed % 4 === 2 && side === 'R') ? -0.3 : 0;
     v.goal.copy(shoulder).addScaledVector(v.fwd, reachOut + lowerLen * 0.4).addScaledVector(v.right, sign * 0.12).addScaledVector(v.up, -0.02 + sag + bob + f.lunge * 0.12);
+    if (f.stomp) v.goal.addScaledVector(v.up, f.lunge * 0.9).addScaledVector(v.fwd, -f.lunge * 0.62);
     v.pole.copy(v.up).multiplyScalar(-1).addScaledVector(v.right, sign * 0.6);
     const { elbow } = solveElbow(shoulder, v.goal, upperLen, lowerLen, v.pole);
     aimBone(upper, fore.getWorldPosition(new THREE.Vector3()), elbow);
