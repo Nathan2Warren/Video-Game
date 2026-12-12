@@ -13,11 +13,13 @@ export function rankPlayers(players: readonly RosterRow[], health: readonly Heal
   })).sort((a, b) => b.kills - a.kills || a.deaths - b.deaths || a.id - b.id);
 }
 
+const pingText = (p: RosterRow): string => p.pingMs === undefined ? '–' : String(p.pingMs);
+
 const CSS = `
 .room-standings:not([hidden]){position:fixed;inset:0;display:grid;place-items:center;z-index:32;background:#050a116e;color:#f5f9fa;font:15px system-ui,sans-serif}
 .room-standings.held{pointer-events:none}
 .room-standings.held button{display:none}
-.room-standings section{width:min(680px,94vw);max-height:88dvh;display:flex;flex-direction:column;background:#10191ff5;border-radius:18px;overflow:hidden;box-shadow:0 16px 60px #0007;border:1px solid #ffffff24}
+.room-standings section{width:min(740px,94vw);max-height:88dvh;display:flex;flex-direction:column;background:#10191ff5;border-radius:18px;overflow:hidden;box-shadow:0 16px 60px #0007;border:1px solid #ffffff24}
 .room-standings header{padding:16px;display:flex;align-items:center;gap:10px}
 .room-standings h2{font-size:18px;flex:1;margin:0;overflow-wrap:anywhere}
 .room-standings button{height:44px;min-width:44px;border:none;color:inherit;background:#ffffff19;border-radius:10px;font:600 14px system-ui;padding:0 12px;touch-action:manipulation}
@@ -32,8 +34,9 @@ const CSS = `
 .room-standings .self{background:#ffc45720;color:#ffd27a}
 .room-standings .self th:after{content:' • You';font-size:11px}
 .room-standings td:first-child{opacity:.72}
+.room-standings .ping{min-width:5ch;font-variant-numeric:tabular-nums}
 .room-standings .low{color:#ff9987}
-@media(max-width:580px){.room-standings{font-size:12px}.room-standings header{padding:10px;gap:5px}.room-standings h2{font-size:15px}.room-standings :is(td,th){padding:9px 5px}.room-standings button{padding:0 9px}}
+@media(max-width:675px){.room-standings{font-size:12px}.room-standings header{padding:10px;gap:5px}.room-standings h2{font-size:15px}.room-standings :is(td,th){padding:9px 5px}.room-standings button{padding:0 9px}}
 `;
 
 /** Hold to glance without leaving movement, or open from the menu to scroll on touch. */
@@ -76,7 +79,7 @@ export class RoomStandings {
 
   roster(players: readonly RosterRow[]): void {
     this.players = players;
-    this.render();
+    this.render(true);
   }
 
   snapshot(health: readonly Health[]): void {
@@ -93,17 +96,24 @@ export class RoomStandings {
     if (!this.room || !this.root.hidden) return;
     this.root.classList.toggle('held', held);
     this.root.hidden = false;
-    this.render();
+    this.render(true);
     this.list.scrollTop = this.list.scrollLeft = 0;
     if (!held) this.done.focus({ preventScroll: true });
   }
 
-  private render(): void {
+  private render(refreshPing = false): void {
     if (this.root.hidden || !this.room) return;
     const { mode, roomName, playerId } = this.room;
     const rows = rankPlayers(this.players, this.health, playerId, mode);
-    const key = JSON.stringify([rows, this.wave]);
-    if (key === this.previous) return;
+    // Ping updates should not replace the table or interrupt a click on a player control.
+    const key = JSON.stringify([rows.map((p) => [p.id, p.name, p.hp, p.kills, p.deaths, p.points, p.survivor]), this.wave]);
+    if (key === this.previous) {
+      if (refreshPing) this.list.querySelectorAll('.ping').forEach((cell, i) => {
+        const value = pingText(rows[i]!);
+        if (cell.textContent !== value) cell.textContent = value;
+      });
+      return;
+    }
     this.previous = key;
     const coop = mode === 'zombies';
     const alive = rows.filter((r) => (r.hp ?? 0) > 0).length;
@@ -112,7 +122,7 @@ export class RoomStandings {
     table.setAttribute('aria-label', 'Room standings');
     const head = table.createTHead().insertRow();
     const stats = coop ? ['Points', 'Status'] : ['Deaths', '+/−', 'K/D'];
-    for (const label of ['#', 'Player', 'HP', 'Kills', ...stats]) {
+    for (const label of ['#', 'Player', 'HP', 'Kills', ...stats, 'Ping (ms)']) {
       const th = document.createElement('th');
       th.textContent = label;
       th.scope = 'col';
@@ -140,6 +150,9 @@ export class RoomStandings {
         row.insertCell().textContent = (p.difference > 0 ? '+' : '') + p.difference;
         row.insertCell().textContent = p.ratio;
       }
+      const ping = row.insertCell();
+      ping.className = 'ping';
+      ping.textContent = pingText(p);
     }
     this.list.replaceChildren(table);
   }

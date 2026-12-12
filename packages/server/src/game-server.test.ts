@@ -12,8 +12,8 @@ afterEach(async () => {
   server = null;
 });
 
-function connect(url: string, origin?: string) {
-  const ws = new WebSocket(url.replace('http', 'ws') + '/ws', origin ? { origin } : {});
+function connect(url: string, origin?: string, autoPong = true) {
+  const ws = new WebSocket(url.replace('http', 'ws') + '/ws', { autoPong, ...(origin ? { origin } : {}) });
   ws.binaryType = 'arraybuffer';
   const messages: Message[] = [];
   ws.on('message', (data) => messages.push(decode(data as ArrayBuffer)));
@@ -73,7 +73,7 @@ describe('game server', () => {
     victim.ws.close();
   });
 
-  it('publishes room standings on join, score change, disconnect and resume only', async () => {
+  it('publishes room standings on join, ping or score change, disconnect and resume', async () => {
     server = await startGameServer({ port: 0, host: '127.0.0.1', reconnectGraceMs: 10_000 });
     const a = enter(server.url);
     const first = await a.hello();
@@ -81,12 +81,17 @@ describe('game server', () => {
     await waitFor(() => updates(a).length > 0);
     const b = enter(server.url);
     const second = await b.hello();
-    await waitFor(() => updates(a).at(-1)?.players.length === 2 && updates(b).length > 0);
+    const measured = (client: ReturnType<typeof enter>) => {
+      const players = updates(client).at(-1)?.players;
+      return players?.length === 2 && players.every((p) => (p.pingMs ?? 0) > 0);
+    };
+    await waitFor(() => measured(a) && measured(b));
     expect(updates(a).at(-1)).toEqual(updates(b).at(-1));
     expect(updates(b)[0]?.players).toMatchObject([{ id: first.playerId, name: first.name }, { id: second.playerId, name: second.name }]);
+    const initial = updates(b).length;
     const before = server.room.tick;
     await waitFor(() => server!.room.tick >= before + 20);
-    expect(updates(b)).toHaveLength(1);
+    expect(updates(b)).toHaveLength(initial);
     server.room.tallyOf(second.playerId).kills++;
     await waitFor(() => updates(a).at(-1)?.players[1]?.kills === 1);
     b.ws.terminate();
@@ -97,6 +102,38 @@ describe('game server', () => {
     expect(updates(back)[0]?.players[1]).toMatchObject({ id: second.playerId, name: second.name, kills: 1 });
     a.ws.close();
     back.ws.close();
+  });
+
+  it('clears stale ping, ignores late pongs and measures the next probe without dropping the player', async () => {
+    // Only advance the heartbeat. The game loop and real WebSocket messages continue as usual.
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    try {
+      server = await startGameServer({ port: 0, host: '127.0.0.1' });
+      const { ws, messages } = connect(server.url, undefined, false);
+      const probes: Buffer[] = [];
+      ws.on('ping', (token) => probes.push(token));
+      const latest = () => messages.filter((m) => m.type === MessageType.Roster).at(-1)?.players[0];
+      await waitFor(() => probes.length === 1 && !!latest());
+      expect(latest()!.pingMs).toBeUndefined();
+      ws.pong(probes[0]!);
+      await waitFor(() => latest()!.pingMs !== undefined);
+
+      vi.advanceTimersByTime(8000); // Miss one reply, then receive a fresh challenge.
+      await waitFor(() => probes.length === 3 && latest()!.pingMs === undefined);
+      ws.pong(probes[1]!);
+      const before = server.room.tick;
+      await waitFor(() => server!.room.tick >= before + 20);
+      expect(latest()!.pingMs).toBeUndefined();
+      ws.pong(probes[2]!);
+      await waitFor(() => latest()!.pingMs !== undefined);
+      // The first 20 s heartbeat window included replies. Only a full silent window ends the connection.
+      vi.advanceTimersByTime(28_000);
+      expect(ws.readyState).toBe(WebSocket.OPEN);
+      vi.advanceTimersByTime(4000);
+      await waitFor(() => ws.readyState === WebSocket.CLOSED);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('answers the health check', async () => {
