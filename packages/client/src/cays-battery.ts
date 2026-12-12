@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { abs, attribute, bumpMap, float, min, mix, mx_noise_float, normalWorld, positionLocal, positionWorld, smoothstep, texture, vec2, vec3 } from 'three/tsl';
-import { BATTERY_BASE_Y, BATTERY_HALF, batteryGuns, batteryToWorld, TURTLE_BATTERY } from '@game/shared';
+import { BATTERY_BASE_Y, BATTERY_HALF, batteryGuns, batteryToWorld, cayIsle, isleField, isleFieldAt, TURTLE_BATTERY, TURTLE_ROCKS } from '@game/shared';
 import type { AssetLibrary } from './assets';
 import { PROFILES, type QualityTier } from './quality';
 import { releaseClone } from './release';
@@ -36,8 +36,32 @@ const DOOR_HEIGHT = 1.8;
 
 /** The kit's tiling sets the battery is painted with (cays-view.ts passes the shared ones: no new texture memory). */
 export interface BatteryMaterials {
+  rock: THREE.Node<'vec3'>;
   concrete: THREE.Material | undefined;
   grass: THREE.Material;
+}
+
+/**
+ * Signed metres to Turtle Rocks' drawn triangles at the foot of the earth bank (#1068). The model's
+ * half-metre grid and the island's two-metre grid meet between vertices. Keep the buried samples
+ * negative so interpolation finds the join there, instead of snapping to the first dry grid row.
+ * Each LOD is quantized in its own frame. Decode it once on the shared, fixed-placement geometry.
+ */
+export function bankClearance(geometry: THREE.BufferGeometry, model: THREE.Matrix4): void {
+  if (geometry.hasAttribute('bankHeight')) return;
+  const field = isleField(cayIsle(TURTLE_ROCKS));
+  const position = geometry.getAttribute('position');
+  const height = new Float32Array(position.count).fill(1);
+  const p = new THREE.Vector3();
+  for (let i = 0; i < position.count; i++) {
+    p.fromBufferAttribute(position, i).applyMatrix4(model);
+    // Leave the scan and the concrete apron on the level pad alone.
+    if (Math.abs(p.x) <= BATTERY_HALF.x && Math.abs(p.z) <= BATTERY_HALF.z) continue;
+    const w = batteryToWorld(p.x, p.z);
+    const ground = isleFieldAt(field, w.x, w.z);
+    if (ground !== undefined) height[i] = p.y + BATTERY_BASE_Y - ground;
+  }
+  geometry.setAttribute('bankHeight', new THREE.BufferAttribute(height, 1));
 }
 
 /** Mean linear luminance of the kit's concrete and grass colour maps: dividing by it keeps the baked colour's level. */
@@ -93,7 +117,11 @@ function batteryMaterial(mats: BatteryMaterials, fallback: THREE.Texture): THREE
   const skirt = smoothstep(3.2, 0.3, edge).mul(smoothstep(2.0, 0.6, p.y));
   const shore = mix(vec3(0.1, 0.095, 0.085), vec3(0.2, 0.185, 0.16), triLum.div(CONCRETE_MEAN).mul(0.5).clamp(0, 1));
   col = mix(col, shore, skirt.mul(0.85));
-  m.colorNode = col;
+  // Continue the island's world-space limestone up through the last few decimetres of turf.
+  // The earth mask keeps the concrete out of this blend, including on steep faces.
+  const height = attribute<'float'>('bankHeight', 'float');
+  const foot = float(1).sub(smoothstep(0.06, 0.52, height.add(n2.mul(0.12)))).mul(smoothstep(0.5, 0.9, vc.a));
+  m.colorNode = mix(col, mats.rock, foot);
   m.roughnessNode = mix(float(0.88), float(0.96), earth);
   // Relief: the concrete's pits and form lines, the turf's clumps.
   m.normalNode = bumpMap(mix(triLum, gLum.mul(2), earth), float(0.5));
@@ -193,6 +221,7 @@ export class CayBattery {
         this.material = batteryMaterial(this.mats, this.flat);
         this.owned.push(this.material);
       }
+      bankClearance(src.geometry, src.matrixWorld);
       const mat = this.material;
       const mesh = new THREE.Mesh(src.geometry, mat);
       mesh.applyMatrix4(src.matrixWorld);
