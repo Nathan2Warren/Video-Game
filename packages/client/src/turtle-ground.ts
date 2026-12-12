@@ -22,7 +22,7 @@ export function turtleGroundMaterial(
   materials: CayMaterials,
   placeholders: { sand: THREE.Texture; grass: THREE.Texture; rock: THREE.Texture; normal: THREE.Texture },
   pools: readonly CayPool[],
-): { material: THREE.MeshStandardNodeMaterial; maps: IronshoreMaps } {
+): { material: THREE.MeshStandardNodeMaterial; maps: IronshoreMaps; rock: Node<'vec3'> } {
   const sandMap = (materials.sand as THREE.MeshStandardNodeMaterial).map ?? placeholders.sand;
   const grassMap = (materials.grass as THREE.MeshStandardNodeMaterial).map ?? placeholders.grass;
   const p = positionWorld.xz;
@@ -119,7 +119,7 @@ export function turtleGroundMaterial(
   m.roughnessNode = mix(mix(float(0.97), float(1), w.z.div(total)), float(0.8), wet);
   m.normalNode = normalMap(relief, vec2(w.z.div(total).mul(1.8)));
   m.name = 'cay-ground-ironshore';
-  return { material: m, maps: { color: [near, far, farther], normal: relief } };
+  return { material: m, rock, maps: { color: [near, far, farther], normal: relief } };
 }
 
 /**

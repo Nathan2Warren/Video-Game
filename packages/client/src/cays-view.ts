@@ -621,7 +621,7 @@ export class CaysView {
     this.ironMaps = ig.maps;
     this.materials.push(this.ironGround);
     this.stones = new CayStones(assets, tier);
-    this.battery = new CayBattery(assets, tier, { concrete: materials.concrete, grass: materials.grass });
+    this.battery = new CayBattery(assets, tier, { rock: ig.rock, concrete: materials.concrete, grass: materials.grass });
     this.trail = trailMaterial(materials, placeholders);
     this.gritTrail = gritTrailMaterial((uv) => this.palmTex.node('coral-grit', uv));
     // Turtle grass on the bank round the keys: dark meadows broken by sandy blowouts, from a metre down to the bank's
