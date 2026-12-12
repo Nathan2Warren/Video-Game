@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Street crowd benchmark</title>
+  <style>
+    body { margin: 1rem auto; width: min(96%,1280px); font: 16px system-ui; color: #eef4fb; background: #18212b }
+    canvas { display: block; width: 100%; height: auto }
+    pre { overflow: auto; font-size: 14px }
+    table { width: 100%; text-align: right; font-variant-numeric: tabular-nums; margin-bottom: 1rem }
+    td, th { padding: .4rem; background: #25313e }
+    th { font-size: .9rem; color: #badffe }
+    a { color: #a4deff }
+  </style>
+</head>
+<body>
+  <h1>Street crowd benchmark</h1>
+  <p><a href="?quality=low">Low</a> · <a href="?quality=medium">Medium</a> ·
+    300 candidates, isolated animated characters at 1280 × 720. Keep this tab in front.</p>
+  <pre id="result">Loading the street cast…</pre>
+  <table hidden>
+    <tr><th>Skinned</th><th>Peak draws</th><th>Peak triangles</th><th>Frame interval p95 (ms)</th><th>View update p95 (ms)</th></tr>
+  </table>
+  <script type="module" src="/src/crowd-bench.ts"></script>
+</body>
+</html>
