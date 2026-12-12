@@ -1,5 +1,7 @@
 import { SquadFund } from './squad-fund';
 import {
+  MAX_HEALTH,
+  type SquadOrder,
   aimedZone,
   HitZone,
   severs,
@@ -264,6 +266,7 @@ export class Zombies {
   private rising: { x: number; y: number; z: number; yaw: number; at: number }[] = [];
   private prey: Prey[] = [];
   private sent = -1;
+  private injured = false;
   private lastPhase = this.waves.phase;
   /** Each player's points, kills and armor this game (never saved: points are not cash). */
   private readonly purses = new Map<number, Purse>();
@@ -528,6 +531,7 @@ export class Zombies {
   private bite(target: Prey, tick: number, power = 1): void {
     const bite = zombieBite(this.waves.wave) * power;
     if (target.kind === 'player') {
+      if (this.isPlaying(target.id) && this.squad.protected(tick)) return;
       // Armor takes the bite first; what it can't hold goes through to health.
       const purse = this.purses.get(target.id);
       const soaked = purse ? Math.min(purse.armor, bite) : 0;
@@ -567,7 +571,9 @@ export class Zombies {
       this.dirty.clear();
       return;
     }
-    const changed = this.waves.revision !== this.sent;
+    const injured = this.anyInjured();
+    const changed = this.waves.revision !== this.sent || this.injured !== injured;
+    this.injured = injured;
     this.sent = this.waves.revision;
     for (const id of ids) {
       const own = this.ownSig(id);
@@ -654,6 +660,40 @@ export class Zombies {
     return reply(offer.what === 'armor' ? ZombieNotice.Armored : offer.what === 'ammo' ? ZombieNotice.Refilled : offer.what === 'crate' ? ZombieNotice.Rolling : ZombieNotice.Bought);
   }
 
+  private anyInjured(): boolean {
+    for (const id of this.joined) {
+      const p = this.sim.players.get(id);
+      if (p && !isDead(p) && (p.health ?? MAX_HEALTH) < MAX_HEALTH) return true;
+    }
+    return false;
+  }
+
+  private squadNotice(id: number, notice: number): false {
+    const purse = this.purse(id);
+    purse.notice = notice;
+    purse.noticeSeq = (purse.noticeSeq + 1) & 0xff;
+    return false;
+  }
+
+  /** One synchronous transaction per quote. Reject stale orders before applying any effect. */
+  order(id: number, order: SquadOrder, tick: number): boolean {
+    const p = this.sim.players.get(id);
+    const w = this.waves;
+    if (!this.on || !this.joined.has(id) || !p || isDead(p) || w.phase === 'over' || w.phase === 'idle') return false;
+    if (!this.squad.current(order.runId, order.purchases)) return this.squadNotice(id, ZombieNotice.StaleOrder);
+    const notice = this.squad.buy(order.supply, w.wave, tick, this.anyInjured());
+    this.squadNotice(id, notice);
+    if (this.squad.purchases === order.purchases) return false;
+    if (notice === ZombieNotice.Aid) {
+      for (const member of this.joined) {
+        const player = this.sim.players.get(member);
+        if (player && !isDead(player)) player.health = Math.min(MAX_HEALTH, (player.health ?? MAX_HEALTH) + 40);
+      }
+    }
+    w.revision++;
+    return true;
+  }
+
   /** Crate rolls that have settled hand over their gun (to a player still up; one who went down meanwhile loses it). */
   private settleRolls(tick: number): void {
     for (const [id, purse] of this.purses) {
@@ -675,6 +715,7 @@ export class Zombies {
       kills: w.kills,
       joined: this.joined.has(id),
       board: w.results.slice(),
+      squad: this.squad.status(w.wave, this.anyInjured()),
       scrap: w.phase === 'idle' ? 0 : this.squad.scrap,
       points: this.purses.get(id)?.points ?? 0,
       myKills: this.purses.get(id)?.kills ?? 0,

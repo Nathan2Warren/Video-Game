@@ -166,6 +166,7 @@ import { StuntRampsView } from './stunt-ramps-view';
 import type { StuntEventMessage } from '@game/shared';
 import { StuntUi } from './stunt-ui';
 import { StuntCam, StuntFlight, STUNT_FOV, STUNT_PULL } from './stunt-cam';
+import { SquadUi } from './squad-ui';
 import { ZombieUi } from './zombie-ui';
 import { RaceUi } from './race-ui';
 import { RacesView } from './races-view';
@@ -2161,7 +2162,11 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   const racesView = new RacesView();
   world.scene.add(racesView.group);
   const raceUi = new RaceUi(() => playerId, (action) => connection.sendRaceAction(action), touchUi);
-  const zombieUi = new ZombieUi((spot) => connection.sendZombieBuy(spot), touchUi);
+  const squadUi = new SquadUi(touchUi, 'Shop', (order) => connection.sendSquadOrder(order), () => {
+    touchControls?.release();
+    input.releaseForMenu();
+  }, () => standings.interactive || settings.isOpen || controlsScreen.isOpen || mapUi.isOpen || photo.active || selectUi.open);
+  const zombieUi = new ZombieUi((spot) => connection.sendZombieBuy(spot), touchUi, squadUi.bar);
   /** Whether this room plays Zombie Survival (from Hello): only then does the overlay show. */
   let zombieRoom = false;
   /** Ocean Deco Arms, the Free Roam gun store: its counter prompt, buy menu and replies (gun-store-ui.ts). */
@@ -3501,6 +3506,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       }
       zombieShop.show(zombieRoom);
       if (!zombieRoom) zombieUi.update(null);
+      squadUi.update(null);
       // ?military starts a fresh character at the base: look the way it faces, across the motor pool to the helipads.
       if (join.mode === 'military' && !hello.resumed) input.yaw = BASE_SPAWN.yaw;
       // A place link (?at=) starts a fresh character facing what's there: look the same way.
@@ -3905,6 +3911,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
         standings.survival(state);
         zombieUi.update(state);
         voice.team(state.joined);
+        squadUi.update(state);
       }
     },
     onStunt(event) {
@@ -3991,6 +3998,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       standings.reset();
       allies.roster([], playerId);
       voice.team(false);
+      squadUi.update(null);
       status = `disconnected: ${reason}`;
       if (ended) return;
       // A deploy: the new server is already taking joins. A new build: this page is stale. Either way reload into
@@ -5202,7 +5210,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
         raw.buttons &= ~(Buttons.Jump | Buttons.Rise | Buttons.Sprint);
       }
       // Browsing the gun store's menu: standing at the counter, hands off the trigger.
-      if (storeUi.isOpen) {
+      if (storeUi.isOpen || squadUi.isOpen) {
         raw.moveX = 0;
         raw.moveZ = 0;
         raw.buttons = 0;
@@ -5852,7 +5860,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     wasSeated = seatedNow;
     input.dragLook = !!stoolNow;
     // The map and a casino seat free the mouse on purpose: a key press after coming back to the window leaves it free.
-    input.freeMouse = settings.isOpen || standings.interactive || mapUi.isOpen || seatedNow || storeUi.isOpen;
+    input.freeMouse = settings.isOpen || squadUi.isOpen || standings.interactive || mapUi.isOpen || seatedNow || storeUi.isOpen;
     const onBoat = !!inside && !!predictor?.vehicle && isBoat(predictor.vehicle);
     const flying = !!inside && !!predictor?.vehicle && isAircraft(predictor.vehicle);
     // Aiming down the sights (right-click toggles it on foot, the touch AIM button on a phone). The camera moves to the
@@ -7755,6 +7763,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     skydiveView.dispose();
     stuntUi.dispose();
     stuntRamps.dispose();
+    squadUi.dispose();
     zombieUi.dispose();
     storeUi.dispose();
     raceUi.dispose();

@@ -3,7 +3,7 @@ import { MessageType, TICK_HZ, type ZombieStateMessage } from '@game/shared';
 import { Weapon, weaponBit, ZOMBIE_SHOP } from '@game/shared';
 import { gunName, shopPrompt, zombieHud } from './zombie-ui';
 
-const state = (over: Partial<ZombieStateMessage> = {}): ZombieStateMessage => ({ type: MessageType.ZombieState, phase: 'idle', wave: 0, left: 0, nextAt: 0, kills: 0, joined: false, board: [], scrap: 120, points: 0, myKills: 0, armor: 0, reserve: [], roll: { weapon: -1, at: 0 }, notice: 0, noticeSeq: 0, ...over });
+const state = (over: Partial<ZombieStateMessage> = {}): ZombieStateMessage => ({ type: MessageType.ZombieState, phase: 'idle', wave: 0, left: 0, nextAt: 0, kills: 0, joined: false, board: [], scrap: 120, squad: { runId: 0, purchases: 0, guard: 0, recovery: 0, salvage: 0, injured: false, shelterUsed: false, shelterUntil: 0 }, points: 0, myKills: 0, armor: 0, reserve: [], roll: { weapon: -1, at: 0 }, notice: 0, noticeSeq: 0, ...over });
 
 describe('Zombie Survival overlay', () => {
   it('says nothing outside a Zombie Survival room (no game state)', () => {

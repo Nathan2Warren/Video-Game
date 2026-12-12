@@ -1,0 +1,160 @@
+import { SUPPLIES, supplyOffer, ZOMBIE_NOTICES, type SquadOrder, type ZombieStateMessage } from '@game/shared';
+
+const STYLE = `
+.sq-bar{display:flex;justify-content:center;gap:5px;margin-top:5px}
+.sq-bar[hidden]{display:none}
+.sq-bar button,.sq-panel button{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation;border:1px solid #c4ed9f45;background:#26382af5;border-radius:8px}
+.sq-bar button{pointer-events:auto;padding:5px 11px;color:#dcf8c1;white-space:nowrap}
+.sq-bar kbd{font:bold 11px system-ui;color:#aeed7b;margin-right:6px}
+.sq-bar button:hover,.sq-panel button:hover:not(:disabled){background:#354d39}
+.sq-bar.sq-touch button{min-height:44px}
+.sq-panel{box-sizing:border-box;color:#f5f6e9;background:linear-gradient(150deg,#1a2c24,#101a18 60%);border:1px solid #587264;border-radius:18px;box-shadow:0 24px 84px #03090799;padding:0;width:min(480px,94vw);max-height:92dvh;overscroll-behavior:contain;font:500 14px/1.35 system-ui,sans-serif}
+.sq-panel::backdrop{background:#020b0a6b}
+.sq-panel header,.sq-panel footer{position:sticky;background:#182820;z-index:1;padding:15px 19px}
+.sq-panel header,.sq-row,.sq-panel h2{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.sq-panel header{top:0;border-bottom:1px solid #395040}
+.sq-panel h2{margin:0;font-size:21px;letter-spacing:-.4px}
+.sq-panel header button{font-size:20px;min-width:44px;height:44px}
+.sq-panel button:focus-visible{outline:2px solid #edc478;outline-offset:2px}
+.sq-panel strong{color:#eccc86;font-size:14px;font-variant-numeric:tabular-nums}
+.sq-row{margin:0 19px;padding:13px 0;border-bottom:1px solid #ffffff16}
+.sq-row small{display:block;font-size:13px;color:#bbccbd;margin-top:2px}
+.sq-row b{font-size:16px}
+.sq-row em{font-style:normal;text-transform:uppercase;font-size:10px;letter-spacing:1px;color:#b5e586;margin-left:8px}
+.sq-panel .sq-row button{flex:none;font-weight:750;font-size:13px;min-height:44px;width:105px;background:#b9e990;color:#102513}
+.sq-panel .sq-row button:hover:not(:disabled){background:#d3f7b0}
+.sq-panel .sq-row button:disabled{background:#22312b;color:#a6b9aa;cursor:default}
+.sq-panel footer{position:static;font-size:13px;color:#c7dace}
+.sq-panel [role=status]{display:block;color:#efcf8b;font-weight:bold}
+@media(max-height:480px){.sq-panel header,.sq-panel footer{padding:6px 14px}.sq-row{padding:5px 0;margin:0 14px}.sq-panel h2{font-size:17px}.sq-bar{margin-top:2px}}
+`;
+
+function element<K extends keyof HTMLElementTagNameMap>(tag: K, parent: HTMLElement, text = '') {
+  const el = document.createElement(tag);
+  el.textContent = text;
+  parent.append(el);
+  return el;
+}
+
+/** A live shop. Only the person browsing it stops moving. Keep focus on the same button as the squad spends. */
+export class SquadUi {
+  readonly bar = document.createElement('div');
+  private readonly style = element('style', document.head, STYLE);
+  private readonly panel = element('dialog', document.body);
+  private readonly amount: HTMLElement;
+  private readonly feedback: HTMLElement;
+  private readonly rows: { button: HTMLButtonElement; rank: HTMLElement }[] = [];
+  private state: ZombieStateMessage | null = null;
+
+  constructor(
+    touch: boolean, label: string, private readonly send: (order: SquadOrder) => void,
+    private readonly release: () => void, private readonly busy: () => boolean,
+  ) {
+    this.bar.className = touch ? 'sq-bar sq-touch' : 'sq-bar';
+    this.bar.hidden = true;
+    const open = element('button', this.bar);
+    if (!touch) element('kbd', open, 'F3');
+    open.append(label);
+    open.onclick = () => this.show();
+
+    this.panel.className = 'sq-panel';
+    this.panel.setAttribute('aria-label', 'Squad shop');
+    const header = element('header', this.panel);
+    const title = element('div', header);
+    element('h2', title, 'Squad shop');
+    this.amount = element('strong', title);
+    const close = element('button', header, '×');
+    close.setAttribute('aria-label', 'Close squad shop');
+    close.onclick = () => this.close();
+    for (const item of SUPPLIES) {
+      const row = element('div', this.panel);
+      row.className = 'sq-row';
+      const description = element('div', row);
+      element('b', description, item.name);
+      const rank = element('em', description);
+      element('small', description, item.detail);
+      const button = element('button', row);
+      // A teammate can buy the displayed rank between pointer-down and release.
+      let pressed: ZombieStateMessage['squad'] | undefined;
+      button.onpointerdown = () => { pressed = this.state?.squad; };
+      button.onclick = (e) => {
+        if (!this.state || !this.isOpen) return;
+        const { runId, purchases } = e.detail && pressed ? pressed : this.state.squad;
+        this.send({ supply: item.id, runId, purchases });
+      };
+      this.rows.push({ button, rank });
+    }
+    const footer = element('footer', this.panel);
+    this.feedback = element('output', footer);
+    this.feedback.setAttribute('role', 'status');
+    footer.append('Shared for this run. The game continues while you shop.');
+    window.addEventListener('keydown', this.onKey, true);
+  }
+
+  get isOpen(): boolean {
+    return this.panel.open;
+  }
+
+  private show(): void {
+    if (this.bar.hidden || this.isOpen || this.busy()) return;
+    this.release();
+    document.exitPointerLock?.();
+    this.feedback.textContent = '';
+    this.refresh();
+    this.panel.showModal();
+  }
+
+  private close(): void {
+    if (!this.isOpen) return;
+    this.panel.close();
+    if (this.bar.contains(document.activeElement)) (document.activeElement as HTMLElement).blur();
+  }
+
+  private onKey = (e: KeyboardEvent): void => {
+    if (e.ctrlKey || e.metaKey || e.altKey || this.bar.hidden) return;
+    if (!this.isOpen && (e.code !== 'F3' || this.busy())) return;
+    // Leave native dialog tab order and button activation intact. Don't pass the same key to game controls.
+    e.stopImmediatePropagation();
+    if (e.repeat && (e.code === 'Enter' || e.code === 'Space')) e.preventDefault();
+    if (e.code === 'F3' || e.code === 'Escape') {
+      e.preventDefault();
+      if (e.repeat) return;
+      if (this.isOpen) this.close();
+      else this.show();
+    }
+  };
+
+  update(state: ZombieStateMessage | null): void {
+    const prev = this.state;
+    this.state = state;
+    this.bar.hidden = !state?.joined || state.phase === 'over' || state.phase === 'idle';
+    if (!state || this.bar.hidden || prev?.squad.runId !== state.squad.runId) this.close();
+    if (!this.isOpen || !state) return;
+    if (prev?.noticeSeq !== state.noticeSeq) this.feedback.textContent = ZOMBIE_NOTICES[state.notice] ?? '';
+    else if (prev?.squad.purchases !== state.squad.purchases) this.feedback.textContent = 'A teammate spent scrap.';
+    this.refresh();
+  }
+
+  private refresh(): void {
+    const s = this.state;
+    if (!s) return;
+    this.amount.textContent = `${s.scrap.toLocaleString('en-US')} shared scrap · Wave ${s.wave}`;
+    SUPPLIES.forEach((item, i) => {
+      const { button, rank } = this.rows[i]!;
+      const offer = supplyOffer(s.squad, item);
+      rank.textContent = item.prices.length > 1 ? `Rank ${offer.rank}/3` : '';
+      const price = offer.reason || `${offer.cost} scrap`;
+      button.disabled = !!offer.reason || (offer.cost ?? 0) > s.scrap;
+      button.textContent = price;
+      button.setAttribute('aria-label', item.name + ' · ' + price);
+    });
+  }
+
+  dispose(): void {
+    window.removeEventListener('keydown', this.onKey, true);
+    this.close();
+    this.panel.remove();
+    this.bar.remove();
+    this.style.remove();
+  }
+}

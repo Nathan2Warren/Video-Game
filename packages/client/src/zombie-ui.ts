@@ -54,7 +54,8 @@ export function zombieHud(state: ZombieStateMessage | null, tick: number): Zombi
   const best = board.length ? ['Best games in this room', ...board] : [];
   // Points and kills are the player's own; the room's total is labelled as such, so a player who never fired doesn't
   // read the whole room's kills as theirs (#958).
-  const fund = `Squad · ${state.scrap.toLocaleString('en-US')} scrap`;
+  const shield = state.squad.shelterUntil > tick ? ` · Shield ${seconds(state.squad.shelterUntil - tick)}s` : '';
+  const fund = `Squad · ${state.scrap.toLocaleString('en-US')} scrap${shield}`;
   const mine = `You: ${points(state.points)} · ${state.myKills} ${state.myKills === 1 ? 'kill' : 'kills'} (room ${state.kills})`;
   if (state.phase === 'idle') return { title: 'Zombie Survival', lines: ['The next game is starting', ...best] };
   if (state.phase === 'over') return { title: `Game over: wave ${state.wave}`, lines: [`Room: ${state.kills} kills · you: ${state.myKills}`, ...best] };
@@ -77,18 +78,20 @@ export function zombieHud(state: ZombieStateMessage | null, tick: number): Zombi
 
 const CSS = `
 .zb{position:fixed;top:calc(env(safe-area-inset-top) + 56px);left:50%;transform:translateX(-50%);z-index:20;pointer-events:none;text-align:center;font:600 13px system-ui,sans-serif;color:#f4efe2;text-shadow:0 1px 2px rgba(0,0,0,.7);background:rgba(20,28,16,.65);border:1px solid rgba(140,200,90,.55);border-radius:10px;padding:6px 12px;display:none;max-width:calc(100vw - 24px)}
+@media (max-height:360px){.zb{top:calc(env(safe-area-inset-top) + 50px);display:flex;max-width:90vw;padding:4px 8px}.zb:has(.sq-bar:not([hidden])){display:flex!important;align-items:center;gap:7px}.zb:has(.sq-bar:not([hidden])) b{font-size:13px}.zb:has(.sq-bar:not([hidden])) span{font-size:10px}.zb:has(.sq-bar:not([hidden])) .sq-bar{margin:0}.zb:has(.sq-bar:not([hidden])) button{padding-inline:6px}}
 .zb b{display:block;font-size:17px;color:#b8e986}
 .zb span{display:block;opacity:.9;font-size:12px}
 .zs{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 84px);transform:translateX(-50%);z-index:28;display:none;flex-direction:column;align-items:center;gap:6px;max-width:calc(100vw - 24px);pointer-events:none;font:600 13px system-ui,sans-serif;color:#f4efe2;text-shadow:0 1px 2px rgba(0,0,0,.6)}
 .zs div{background:rgba(20,28,16,.74);border:1px solid rgba(140,200,90,.6);border-radius:999px;padding:8px 16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 .zs button{pointer-events:auto;font:inherit;color:#122008;background:#b8e986;border:0;border-radius:8px;padding:8px 14px;min-height:44px;touch-action:manipulation;cursor:pointer;text-shadow:none}
-.zt{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 128px);transform:translateX(-50%);z-index:20;pointer-events:none;background:rgba(20,28,16,.78);border-radius:10px;padding:6px 12px;font:600 13px system-ui,sans-serif;color:#f4efe2;display:none}
+.zt{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 191px);transform:translateX(-50%);z-index:20;pointer-events:none;background:rgba(20,28,16,.78);border-radius:10px;padding:6px 12px;font:600 13px system-ui,sans-serif;color:#f4efe2;display:none}
 `;
 
 /** The Zombie Survival overlay: wave, zombies left and kills, and the best games between games. Plain DOM, no taps. */
 export class ZombieUi {
   private readonly style = document.createElement('style');
   private readonly root = document.createElement('div');
+  private readonly summary = document.createElement('div');
   private readonly shop = document.createElement('div');
   private readonly toast = document.createElement('div');
   private state: ZombieStateMessage | null = null;
@@ -101,10 +104,13 @@ export class ZombieUi {
   constructor(
     private readonly send: (spot: number) => void = () => {},
     private readonly touch = false,
+    private readonly actions?: HTMLElement,
   ) {
     this.style.textContent = CSS;
     document.head.appendChild(this.style);
     this.root.className = 'zb';
+    this.root.append(this.summary);
+    if (this.actions) this.root.append(this.actions);
     this.shop.className = 'zs';
     this.toast.className = 'zt';
     document.body.append(this.root, this.shop, this.toast);
@@ -182,15 +188,15 @@ export class ZombieUi {
     if (text === this.shown) return;
     this.shown = text;
     this.root.style.display = hud ? 'block' : 'none';
-    this.root.replaceChildren();
+    this.summary.replaceChildren();
     if (!hud) return;
     const title = document.createElement('b');
     title.textContent = hud.title;
-    this.root.append(title);
+    this.summary.append(title);
     for (const line of hud.lines) {
       const el = document.createElement('span');
       el.textContent = line;
-      this.root.append(el);
+      this.summary.append(el);
     }
   }
 

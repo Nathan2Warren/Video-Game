@@ -52,6 +52,13 @@ export const CONTROL_GROUPS: readonly ControlGroup[] = [
     ],
   },
   {
+    id: 'survival',
+    title: 'Zombie Survival',
+    rows: [
+      row(['F3'], ['Shop'], 'Open the squad shop to spend shared scrap'),
+    ],
+  },
+  {
     id: 'weapons',
     title: 'Weapons',
     rows: [

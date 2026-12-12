@@ -710,6 +710,7 @@ describe('codec', () => {
       joined: true,
       board: [{ wave: 6, kills: 140, players: 3 }, { wave: 4, kills: 51, players: 1 }],
       scrap: 73500,
+      squad: { runId: 70135, purchases: 125, guard: 2, recovery: 1, salvage: 3, injured: true, shelterUsed: true, shelterUntil: 400123 },
       points: 4310,
       myKills: 22,
       armor: 38,
@@ -719,7 +720,7 @@ describe('codec', () => {
       noticeSeq: 9,
     };
     expect(decode(encode(state))).toEqual(state);
-    const empty = { type: MessageType.ZombieState, phase: 'idle' as const, wave: 0, left: 0, nextAt: 0, kills: 0, joined: false, board: [], scrap: 0, points: 0, myKills: 0, armor: 0, reserve: [], roll: { weapon: -1, at: 0 }, notice: 0, noticeSeq: 0 };
+    const empty = { type: MessageType.ZombieState, phase: 'idle' as const, wave: 0, left: 0, nextAt: 0, kills: 0, joined: false, board: [], scrap: 0, squad: { runId: 0, purchases: 0, guard: 0, recovery: 0, salvage: 0, injured: false, shelterUsed: false, shelterUntil: 0 }, points: 0, myKills: 0, armor: 0, reserve: [], roll: { weapon: -1, at: 0 }, notice: 0, noticeSeq: 0 };
     expect(decode(encode(empty))).toEqual(empty);
     const bytes = new Uint8Array(encode(state));
     expect(() => decode(bytes.slice(0, bytes.length - 2))).toThrow(ProtocolError);
@@ -734,6 +735,16 @@ describe('codec', () => {
     expect(decode(encode(buy))).toEqual(buy);
     const bytes = new Uint8Array(encode(buy));
     bytes[2] = 200;
+    expect(() => decode(bytes)).toThrow(ProtocolError);
+  });
+
+  it('round-trips a squad order and rejects truncated, overlong and unknown supplies', () => {
+    const order = { type: MessageType.ZombieAction, supply: 'aid' as const, runId: 70000, purchases: 2 };
+    const bytes = new Uint8Array(encode(order));
+    expect(decode(bytes)).toEqual(order);
+    expect(() => decode(bytes.slice(0, -1))).toThrow(ProtocolError);
+    expect(() => decode(new Uint8Array([...bytes, 1]))).toThrow(ProtocolError);
+    bytes[3] = 200;
     expect(() => decode(bytes)).toThrow(ProtocolError);
   });
 

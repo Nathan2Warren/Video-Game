@@ -519,7 +519,10 @@ export async function startGameServer(options: GameServerOptions): Promise<GameS
         else if (message.type === MessageType.FishingAction) room.fishing.action(id, message.action, message.mode);
         else if (message.type === MessageType.DrinkAction) room.drinks.order(id, message.bar, room.tick);
         else if (message.type === MessageType.FishMarketAction) room.fishMarket.sell(id, message.sale);
-        else if (message.type === MessageType.ZombieAction) room.zombies.buy(id, message.spot, room.tick);
+        else if (message.type === MessageType.ZombieAction) {
+          if ('spot' in message) room.zombies.buy(id, message.spot, room.tick);
+          else room.zombies.order(id, message, room.tick);
+        }
         else if (message.type === MessageType.OwnerUnlock) room.looks.unlock(id, message.code, options.ownerCode);
         else if (message.type === MessageType.SetLook) room.looks.set(id, message.look, room.tick);
       } catch (error) {
