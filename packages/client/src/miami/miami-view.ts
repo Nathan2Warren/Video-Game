@@ -15,6 +15,7 @@ import { MiamiLampsView } from './miami-lamps-view';
 import { readMiamiLamps, readMiamiTrees, type MiamiLampRecords } from '@game/shared/miami-tables';
 import { LampColliders, TreeColliders } from '@game/shared/miami-lamp-physics';
 import { MiamiTreesView, type MiamiTreesOptions } from './miami-trees-view';
+import { MarinaView } from './marina-view';
 import { StationsView } from './stations-view';
 import { RescueHqView } from './rescue-hq-view';
 import type { AssetLibrary } from '../assets';
@@ -130,6 +131,8 @@ export class MiamiView {
    */
   /** The ground heights it's drawn on (world/miami/ground.ts): Miami's own, or the test hill. */
   private readonly field: MiamiGroundField | null;
+  /** Miami Beach Marina's docks and moored boats (#1510), once attached (attachMarina). */
+  marina: MarinaView | null = null;
   /** The beach's lifeguard stations and the Ocean Rescue headquarters (#1447), once attached (attachStations). */
   stations: StationsView | null = null;
   rescueHq: RescueHqView | null = null;
@@ -231,6 +234,16 @@ export class MiamiView {
     return this.blockout;
   }
 
+  /** Adds Miami Beach Marina (marina-view.ts): its docks now, its moored boats once their models load. Called once with the view. */
+  attachMarina(assets: AssetLibrary | null, tier: string): void {
+    if (this.marina) return;
+    // The docks' concrete a shade darker and warmer than the kit's (weathered, wet at the edges): bright white read as plastic.
+    const deck = this.own(this.kit.concrete.clone() as THREE.MeshStandardMaterial);
+    deck.color.multiply(new THREE.Color(0.78, 0.76, 0.72));
+    this.marina = new MarinaView(assets, deck, tier);
+    this.group.add(this.marina.group);
+  }
+
   /**
    * Adds the lifeguard stations (the reused stand, fetched once the camera nears one: stations-view.ts) and the Ocean
    * Rescue headquarters (rescue-hq-view.ts). Called once with the view.
@@ -265,6 +278,7 @@ export class MiamiView {
     if (!this.job && this.far && left() > 0) this.far.step(left());
     this.far?.update(camera);
     this.tables?.update(camera.position.x, camera.position.z);
+    this.marina?.update(camera);
     this.lamps?.update(camera.position.x, camera.position.z);
     this.trees?.update(camera);
     this.stations?.update(camera.position);
@@ -277,6 +291,7 @@ export class MiamiView {
     this.lamps?.setNight(night);
     this.far?.setNight(night);
     this.crossings.setNight(night);
+    this.marina?.setNight(night);
     this.rescueHq?.setNight(night);
   }
 
@@ -295,6 +310,8 @@ export class MiamiView {
     this.far?.dispose();
     this.far = null;
     this.crossings.dispose();
+    this.marina?.dispose();
+    this.marina = null;
     this.stations?.dispose();
     this.stations = null;
     this.rescueHq?.dispose();

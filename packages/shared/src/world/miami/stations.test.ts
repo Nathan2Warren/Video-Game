@@ -6,6 +6,7 @@ import { COAST_PIECES } from './coast-data';
 import { COAST_LANDINGS, MIAMI_CROSSINGS_DATA } from './crossings-data';
 import { decodeCrossings, miamiCrossings } from './crossings';
 import { crossingPieces, zoneCrossings } from './crossings-physics';
+import { marinaPieces } from './marina';
 import { provideMiamiCoast } from './coast-provide';
 import { decodeBlockout } from './blockout';
 import { MIAMI_BLOCKOUT_DATA } from './blockout-data';
@@ -129,7 +130,8 @@ describe('South Beach lifeguard stations (#1447)', () => {
   it('rides the zone with the crossings, a piece a tile, every box sane', () => {
     const crossings = miamiCrossings(decodeCrossings(MIAMI_CROSSINGS_DATA));
     const z = zoneCrossings(crossings);
-    expect(z.pieces.length).toBe(crossingPieces(crossings).length + stationPieces().length);
+    // (With Miami Beach Marina's docks: marina.ts, #1510.)
+    expect(z.pieces.length).toBe(crossingPieces(crossings).length + marinaPieces().length + stationPieces().length);
     const boxes = stationPieces().reduce((n, p) => n + p.boxes!.length / CROSSING_BOX, 0);
     expect(boxes).toBe(MIAMI_STATIONS.reduce((n, s) => n + stationBoxes(s).length / CROSSING_BOX, 0) + hqBoxes().length / CROSSING_BOX);
     for (const p of stationPieces()) {

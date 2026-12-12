@@ -132,6 +132,9 @@ export const PLACES: readonly PlaceSpec[] = [
   { id: 'ocean-drive', name: 'Miami: Ocean Drive at 8th Street', ...MIAMI_SPOTS.oceanDrive, look: mi(103, -500) },
   // Lummus Park's lawn between Ocean Drive and the beach, facing the hotels across the drive (the lawn in front).
   { id: 'lummus-park', name: 'Miami: Lummus Park lawn', ...MIAMI_SPOTS.lummusPark, look: mi(40, -555) },
+  // Miami Beach Marina (#1510, world/miami/marina.ts): on the bay walk at the head of a dock off Alton Road, looking
+  // down the dock past its finger slips and moored boats to the basin.
+  { id: 'miami-marina', name: 'Miami: Miami Beach Marina, at the head of a dock', ...mi(-710, 509), look: mi(-812, 572) },
   // South Beach's lifeguard stations (#1447, world/miami/stations.ts): on the sand south-west of the 10th Street tower,
   // looking at it with the beach's towers north behind it; and on the sand facing the Ocean Rescue headquarters.
   { id: 'lifeguards', name: 'Miami: the 10th Street lifeguard tower on the beach', ...mi(318, -585), look: mi(356, -611) },
