@@ -1,9 +1,12 @@
 import { readFileSync, existsSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { CITY_WITH_BASE, landBounds, MIAMI_LANDS, type MiamiBlockout } from '@game/shared';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { CITY_WITH_BASE, decodeBlockout, landBounds, MIAMI_LANDS, MIAMI_RANGE, MIAMI_RANGE_SLACK, miamiDistance, miamiToWorld, type MiamiBlockout } from '@game/shared';
+import { MIAMI_BLOCKOUT_DATA } from '@game/shared/miami-blockout';
 import { bakeMap, bakeMiami, drawMiamiBlockout, MIAMI_MAP_PX, type BakedMap } from './map-bake';
+import { MapUi } from './map-ui';
+import { provideCoast } from './miami/coast';
 
 /** A canvas that only counts what's drawn on it: enough for the bakes, with no DOM. */
 function fakeCanvas(): { width: number; height: number; strokes: number; fills: number; getContext: () => unknown } {
@@ -11,6 +14,7 @@ function fakeCanvas(): { width: number; height: number; strokes: number; fills: 
   const ctx: unknown = new Proxy({}, {
     get: (_t, k) => {
       if (k === 'createImageData') return (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) });
+      if (k === 'measureText') return () => ({ width: 10 });
       if (k === 'stroke') return () => void c.strokes++;
       if (k === 'fill') return () => void c.fills++;
       return () => undefined;
@@ -73,6 +77,104 @@ describe("real Miami's map image (docs/MIAMI-ISLAND.md section 8, MI3)", () => {
     drawMiamiBlockout(t, d);
     expect(c.strokes - strokes).toBe(2);
     expect(c.fills - fills).toBe(1);
+  });
+});
+
+describe("Miami's map canvas lifetime (#1513)", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const ocean = { ...miamiToWorld(80, -335), speed: 0, driving: false, yaw: 0 };
+  const city = { ...ocean, x: 0, z: 0 };
+  const coast = landBounds([...MIAMI_LANDS]);
+  const limit = MIAMI_RANGE + MIAMI_RANGE_SLACK;
+
+  /** Count canvases the real map allocates after its initial city bake. */
+  function openWorld() {
+    const crossings = provideCoast();
+    const canvases: ReturnType<typeof fakeCanvas>[] = [];
+    const buttons: { textContent: string; onclick: () => void }[] = [];
+    const el = (tag?: string) => {
+      const element = {
+        style: { setProperty() {}, removeProperty() {} }, classList: { toggle() {} }, dataset: {},
+        append() {}, appendChild() {}, setAttribute() {}, addEventListener() {}, removeEventListener() {}, remove() {},
+        textContent: '', onclick() {}, clientWidth: 860, clientHeight: 540,
+      };
+      if (tag === 'button') buttons.push(element);
+      if (tag !== 'canvas') return element;
+      const canvas = Object.assign(fakeCanvas(), element);
+      canvases.push(canvas);
+      return canvas;
+    };
+    vi.stubGlobal('document', { createElement: el, head: el(), body: el(), documentElement: el() });
+    vi.stubGlobal('window', el());
+    vi.stubGlobal('innerWidth', 860);
+    vi.stubGlobal('innerHeight', 540);
+    const ui = new MapUi(CITY_WITH_BASE);
+    const initial = canvases.splice(0).filter((c) => c.width && c.height);
+    const tick = (f: typeof ocean) => ui.update(f, 0.1);
+    return { ui, tick, initial, canvases, crossings, browse: () => buttons.find((b) => b.textContent === 'Miami')!.onclick() };
+  }
+
+  it('keeps the image through the slack, then frees only it and repaints streets and crossings on return', async () => {
+    const { ui, tick, initial, canvases, crossings } = openWorld();
+    tick(city);
+    expect(canvases).toHaveLength(0);
+    ui.addMiamiBlockout(decodeBlockout(MIAMI_BLOCKOUT_DATA));
+    tick(ocean);
+    const first = canvases[0]!;
+    const streets = first.strokes;
+    expect(streets).toBeGreaterThan(MIAMI_LANDS.length);
+    await vi.dynamicImportSettled();
+    expect(first.strokes).toBe(streets + 2 * crossings.length);
+    const edge = { ...ocean, x: coast.west, z: coast.south + limit - 1 };
+    expect(miamiDistance(edge.x, edge.z)).toBeCloseTo(limit - 1);
+    tick(edge);
+    expect(first.width).toBe(MIAMI_MAP_PX);
+    tick({ ...edge, z: edge.z + 2 });
+    expect([first.width, first.height]).toEqual([0, 0]);
+    expect(initial.every((c) => c.width > 0 && c.height > 0)).toBe(true);
+    tick(ocean);
+    tick(ocean);
+    expect(canvases).toHaveLength(2);
+    expect(canvases[1]!.strokes).toBe(first.strokes);
+    expect(canvases[1]!.fills).toBe(first.fills);
+    ui.dispose();
+    expect([...initial, ...canvases].every((c) => !c.width)).toBe(true);
+  });
+
+  it('does not rebake between minimap frames where a fast driver can still see the corner of the image', async () => {
+    const { ui, tick, canvases } = openWorld();
+    const edge = { ...ocean, x: coast.east + 200, z: coast.south + 200, speed: 40, driving: true };
+    expect(miamiDistance(edge.x, edge.z)).toBeGreaterThan(limit);
+    ui.update(edge, 0.5);
+    ui.update(edge, 0.01);
+    tick(edge);
+    expect(canvases).toHaveLength(1);
+    expect(canvases[0]!.width).toBe(MIAMI_MAP_PX);
+    ui.dispose();
+    await vi.dynamicImportSettled();
+    expect(canvases[0]!.width).toBe(0);
+    expect(canvases[0]!.strokes).toBe(MIAMI_LANDS.length);
+  });
+
+  it('keeps a remote full-map view alive and survives leaving before its crossings arrive', async () => {
+    const { ui, tick, canvases, crossings, browse } = openWorld();
+    tick(city);
+    ui.toggle(true);
+    browse();
+    tick(city);
+    tick(city);
+    expect(canvases).toHaveLength(1);
+    const first = canvases[0]!;
+    expect(first.width).toBe(MIAMI_MAP_PX);
+    ui.toggle(false);
+    tick(city);
+    expect(first.width).toBe(0);
+    await vi.dynamicImportSettled();
+    expect(first.strokes).toBe(MIAMI_LANDS.length);
+    tick(ocean);
+    await vi.dynamicImportSettled();
+    expect(canvases[1]!.strokes).toBe(first.strokes + 2 * crossings.length);
+    ui.dispose();
   });
 });
 
