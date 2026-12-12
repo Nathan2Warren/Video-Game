@@ -59,6 +59,32 @@ describe('Miami Beach Marina’s boats players can take (#1510 AC4)', () => {
     room.dispose();
   }, 120_000);
 
+  it('restocks the empty berth on wake while the other boat is still watched outside Miami', () => {
+    const room = new Room(CITY_WITH_BASE, quiet);
+    try {
+      const [away, docked] = MIAMI_BOAT_IDS;
+      room.miamiBoats.step(true);
+      // One boat and a swimmer beside it in the channel, well outside the zone.
+      const channel = { x: 3000, z: -4000 };
+      room.addPlayer({ ...channel, yaw: 0, sea: true, exact: true, y: SWIM_REST_Y });
+      room.sim.setVehicle({ ...room.sim.vehicles.get(away)!, ...channel, x: channel.x + 5 });
+      const kept = room.sim.vehicles.get(away)!;
+      const berth = room.sim.spawns.get(docked)!;
+      room.miamiBoats.step(false);
+      expect(room.miamiBoats.ids).toEqual([away]);
+      expect(room.sim.spawns.has(docked)).toBe(false);
+
+      room.miamiBoats.step(true);
+      expect(room.miamiBoats.ids).toEqual([away, docked]);
+      expect(room.sim.vehicles.get(away)).toBe(kept);
+      expect(kept.x).toBe(channel.x + 5);
+      expect(room.sim.spawns.get(docked)).toEqual(berth);
+      expect(room.snapshotVehicles().find((v) => v.id === docked)).toMatchObject(berth);
+    } finally {
+      room.dispose();
+    }
+  });
+
   it('can be taken from the dock, driven out of its slip through the marina entrance into Government Cut, and comes back when left', async () => {
     // The place link (?at=miami-marina-boats) starts them on the dock behind her stern.
     const { room, p, send } = await atMarina('miami-marina-boats');

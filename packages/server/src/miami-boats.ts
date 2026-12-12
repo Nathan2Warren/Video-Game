@@ -15,7 +15,8 @@ const WATCHED = 150;
  * it's left alone, then goes too.
  */
 export class MiamiBoats {
-  private present = false;
+  // A sleeping zone can retain one boat while the other berth needs restocking on the next wake.
+  private state: 'empty' | 'awake' | 'retained' = 'empty';
 
   constructor(
     private readonly sim: Simulation,
@@ -25,8 +26,8 @@ export class MiamiBoats {
 
   /** Once a tick, after the zone's update: `awake` is whether the Miami zone is. */
   step(awake: boolean): void {
-    if (awake && !this.present) this.spawn();
-    else if (!awake && this.present) this.clear();
+    if (awake && this.state !== 'awake') this.spawn();
+    else if (!awake && this.state !== 'empty') this.clear();
   }
 
   /** The boats' vehicle ids while they exist (tests, the debug readout). */
@@ -43,10 +44,10 @@ export class MiamiBoats {
       this.sim.spawns.set(b.id, { x: b.x, z: b.z, yaw: b.yaw, model: b.model });
       this.sim.setVehicle(createBoat(b.id, b.x, b.z, b.yaw, b.model));
     }
-    this.present = true;
+    this.state = 'awake';
   }
 
-  /** Takes away each boat nobody is aboard or near; `present` stays until they're all gone. */
+  /** Takes away each boat nobody is aboard or near. Keep checking the others while the zone sleeps. */
   private clear(): void {
     let left = 0;
     for (const b of this.berths()) {
@@ -59,7 +60,7 @@ export class MiamiBoats {
       this.sim.removeVehicle(b.id);
       this.sim.spawns.delete(b.id);
     }
-    if (!left) this.present = false;
+    this.state = left ? 'retained' : 'empty';
   }
 
   private watched(x: number, z: number): boolean {
@@ -73,6 +74,6 @@ export class MiamiBoats {
       this.sim.removeVehicle(b.id);
       this.sim.spawns.delete(b.id);
     }
-    this.present = false;
+    this.state = 'empty';
   }
 }
