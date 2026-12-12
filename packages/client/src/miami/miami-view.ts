@@ -4,6 +4,7 @@ import { BlockoutColliders } from '@game/shared/miami-blockout-physics';
 import { decodeBlockout, groundFieldOf, type MiamiGroundField, MIAMI_BANK_BOUNDS, MIAMI_CHANNEL, MIAMI_LANDS, MIAMI_SEA, MIAMI_VIEW_MARGIN, seabedY, WATER_LEVEL, type BlockLayout, type MiamiBlockout } from '@game/shared';
 import { shoreMaterial } from '../beach-shore';
 import { apronCells, LOW_SEA_BOX, type SkyMeshData } from '../skyline-plan';
+import { MiamiAmbience } from './ambience';
 import { provideCoast } from './coast';
 import { miamiTestHill } from '@game/shared/miami-ground';
 import { drain, miamiGroundBuild, stepFor } from './miami-ground';
@@ -95,6 +96,7 @@ function massingMaterial(): THREE.MeshStandardNodeMaterial {
 }
 
 export class MiamiView {
+  readonly ambience = new MiamiAmbience();
   readonly group = new THREE.Group();
   private readonly geometries: THREE.BufferGeometry[] = [];
   private readonly materials: THREE.Material[] = [];
@@ -297,6 +299,7 @@ export class MiamiView {
 
   dispose(): void {
     this.disposed = true;
+    this.ambience.dispose();
     this.group.removeFromParent();
     this.lamps?.dispose();
     this.lamps = null;

@@ -7236,6 +7236,8 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     volleyView.tick(frameDt);
     audio.update({
       dt: frameDt,
+      miami: miamiView?.ambience,
+      hour,
       clock: (estimatedTick - INTERP_DELAY_TICKS) * TICK_DT,
       // Flying a drone, we hear what its camera would: the world from where it is.
       listener: droneNow ? { x: droneNow.x, y: droneNow.y, z: droneNow.z, yaw: input.yaw } : { x: target.x, y: self?.y ?? 0, z: target.z, yaw: input.yaw },

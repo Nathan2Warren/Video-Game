@@ -59,6 +59,14 @@ export class SoundBank {
     throw last;
   }
 
+  /** Streamed ambience owns its decoded buffer. Do not pin it in the session's sound cache. */
+  async decodeLoop(name: string): Promise<AudioBuffer | null> {
+    const file = this.manifest.sounds[name]?.files[0];
+    if (this.disposed || !file) return null;
+    const buffer = await this.decode(file).catch(() => null);
+    return this.disposed ? null : buffer;
+  }
+
   /** Loads and decodes every take of these sounds once; a take that fails is left out. */
   load(names: readonly string[]): Promise<void> {
     return Promise.all(

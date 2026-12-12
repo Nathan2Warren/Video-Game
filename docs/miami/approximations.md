@@ -1828,3 +1828,10 @@ Decks are OSM's pier polygons as mapped (assets/miami/landuse.json, ODbL: Miamar
 | Riverwalk | Public Riverwalk landings are not told apart from private quays (no data for them in assets/miami). | To do. |
 | Night | Dock lamps along every deck face every 24 m (emissive heads, no lights). | Estimate. |
 
+## District audio (#1516)
+
+The recordings in `assets/audio/sfx/ambience/miami-*` stand in for Miami. They are field recordings from other locations, credited in `CREDITS.md`. The compressor hum and a passing bass beat are synthesised.
+
+- The Ocean Drive corridor uses the mapped centreline from 5th to 15th and a 60 m margin. The surf reaches across the Lummus lawn on its east side. Gulls call offshore during daylight.
+- The nine mapped marina polygons include a 40 m margin for docks. The street noise follows land inside the Brickell and Downtown box. Residential sounds also cover inland Miami Beach and the quieter land outside the box. Open water uses the wind and bay wash.
+- Dawn and dusk blend across 30 minutes centred on 06:00 and 20:00. Where four or more loops overlap, the three strongest share the available gain.
