@@ -71,7 +71,12 @@ describe('Water taxi docks (#1508)', () => {
       const p = shelter.geometry.getAttribute('position');
       const bulbs = new Set<number>();
       for (let i = 0; i < lit.count; i++) if (lit.getX(i) > 1) bulbs.add(Math.round(p.getZ(i) + shelter.position.z));
-      expect([...bulbs].sort()).toEqual(dock.boarding.map((s) => Math.round(s.z)).sort());
+      // The two pendants hang over the outer sides of the marked bays so they clear the lettering.
+      expect(bulbs.size).toBe(2);
+      for (const spot of dock.boarding) {
+        const out = Math.sign(spot.z - dock.arrival.z);
+        expect(bulbs.has(Math.round(spot.z + out * 0.95))).toBe(true);
+      }
 
       const taxi = view.group.getObjectByName('ferry-taxi') as THREE.InstancedMesh;
       expect(taxi.isInstancedMesh).toBe(true);
