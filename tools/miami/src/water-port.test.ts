@@ -1,5 +1,5 @@
 /**
- * Checks on the 6c PortMiami extras in assets/miami/water/port.json (tools/miami/py/codex_water_port.py, #1347 and
+ * Checks on the dated features and 6c extras in assets/miami/water/port.json (codex_water.py, codex_water_port.py, #1347 and
  * the tunnel portal crests for #1343): counts match the Codex 6c CSVs, plausible ranges, open values stay absent and
  * no county data ships (docs/MIAMI-ISLAND.md section 5).
  */
@@ -13,14 +13,105 @@ type Patch = [unknown, unknown, number, number, number, number, number, number];
 interface Sector { id: string; capNavd88: number; capAboveGradeM: number; flankingGradeNavd88: number; capAboveRampAtFaceM: number; rampAtFaceNavd88: number; supportRoofNavd88: number; uncertaintyM: number }
 interface Berth { berth: number; stations: (number | string)[][]; stationsKept: number; capP50Navd88: number; capP50FromStations: number; uncertaintyM: number; physicalCapOpen: boolean; cap?: string }
 interface Crane { id: string; wharf: string }
+type Point = [number, number];
+type Feature = { id: string; observedDate: string; assetStatus: string; type: string; uncertaintyM: number } & (
+  | { kind: 'cruise_terminal'; terminal: string; rings: Point[][] }
+  | { kind: 'berth_edge'; berthId: string; pts: Point[]; lengthM: number }
+  | { kind: 'gantry_crane' | 'gantry_rail' | 'container_yard' | 'parking_garage' | 'bridge_landing' | 'tunnel_portal' }
+);
 interface Port {
+  frame: string;
+  features: Feature[];
+  cranes: { observed: { id: string; x: number; z: number; date: string }[] };
   tunnelPortals: { sectors: Sector[]; patches: Patch[]; gaps: string[] };
   berthCaps: { berths: Berth[]; gaps: unknown[] };
   craneRails: { cranes: Crane[]; rails: { candidates: string[]; x: number }[] };
-  terminalG: { observed: { sentinel2: { date: string }[]; measures: Record<string, string> } };
+  terminalG: { featureId: string; observed: { sentinel2: { date: string }[]; measures: Record<string, string> } };
   sourceFamilies: string[];
 }
 const port = JSON.parse(raw) as Port;
+
+describe('dated PortMiami features (#1347)', () => {
+  const byId = new Map(port.features.map((f) => [f.id, f]));
+
+  it('keeps one dated record with source and status for each of the 56 features', () => {
+    expect(port.frame).toBe('packet-local');
+    expect(port.features).toHaveLength(56);
+    expect(byId.size).toBe(port.features.length);
+    for (const f of port.features) {
+      expect(f.id).toMatch(/^port-/);
+      expect(f.observedDate, f.id).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+      // Reject dates that JavaScript would silently roll into the next month.
+      const time = Date.parse(f.observedDate);
+      expect(Number.isFinite(time), f.id).toBe(true);
+      expect(new Date(time).toISOString().slice(0, 10), f.id).toBe(f.observedDate);
+      expect(['existing', 'under_construction', 'planned', 'demolished'], f.id).toContain(f.assetStatus);
+      expect(f, f.id).toMatchObject({
+        basis: expect.stringMatching(/\S/), geometryBasis: expect.stringMatching(/\S/),
+        geometryLicense: expect.stringMatching(/^(US public domain|ODbL-1\.0)$/),
+        confidence: expect.stringMatching(/^(low|med|high)$/),
+      });
+      expect(f.uncertaintyM, f.id).toBeGreaterThan(0);
+    }
+  });
+
+  it('keeps the ten terminal footprints separate from similarly named parking garages', () => {
+    const terminals = port.features.filter((f) => f.kind === 'cruise_terminal');
+    expect(terminals.map((f) => f.terminal).sort()).toEqual(['A', 'AA', 'B', 'C', 'D', 'E', 'F', 'G', 'J', 'V']);
+    for (const f of terminals) {
+      expect(f.type, f.id).toBe('Polygon');
+      const outline = f.rings[0]!;
+      expect(outline.length, f.id).toBeGreaterThanOrEqual(4);
+      expect(outline[0], f.id).toEqual(outline.at(-1));
+      expect(outline.every((pt) => pt.length === 2 && pt.every(Number.isFinite)), f.id).toBe(true);
+    }
+    // The 2025 roof outline of AA and the construction envelope of G supersede the old imagery.
+    expect(byId.get('port-terminal-aa')).toMatchObject({
+      kind: 'cruise_terminal', terminal: 'AA', observedDate: '2025-11-17', assetStatus: 'existing',
+      heightM: 29, heightBasis: 'published', uncertaintyM: 5,
+    });
+    expect(byId.get('port-garage-aa')).toMatchObject({
+      kind: 'parking_garage', terminal: 'AA', observedDate: '2025-11-17', assetStatus: 'existing',
+      heightM: 31, heightBasis: 'published', uncertaintyM: 5,
+    });
+    const g = byId.get(port.terminalG.featureId);
+    expect(g).toMatchObject({
+      kind: 'cruise_terminal', terminal: 'G', observedDate: '2025-11-17', assetStatus: 'under_construction', uncertaintyM: 20,
+    });
+    expect(g).not.toHaveProperty('heightM');
+    expect(g).not.toHaveProperty('floorsUp');
+  });
+
+  it('retains distinct cruise and cargo berth lines and leaves unverified crests absent', () => {
+    const berths = port.features.filter((f) => f.kind === 'berth_edge');
+    expect(berths).toHaveLength(19);
+    expect(new Set(berths.map((f) => f.berthId)).size).toBe(19);
+    expect(berths.filter((f) => f.berthId.startsWith('cruise-'))).toHaveLength(12);
+    for (const f of berths) {
+      expect(f.berthId, f.id).toMatch(/^(cruise|cargo)-/);
+      expect(f.id).toBe('port-' + f.berthId);
+      expect(f, f.id).toMatchObject({ type: 'LineString', berthGroup: f.berthId.split('-')[0] });
+      const pts = f.pts;
+      expect(pts.length, f.id).toBeGreaterThanOrEqual(2);
+      const length = pts.slice(1).reduce((sum, [x, z], i) => sum + Math.hypot(x - pts[i]![0], z - pts[i]![1]), 0);
+      expect(Math.abs(length - f.lengthM), f.id).toBeLessThan(0.02); // Endpoints rounded to centimetres.
+      if (/^cruise-berth-(8|9|10)$/.test(f.berthId)) expect(f).not.toHaveProperty('crestNavd88');
+      else expect(f).toMatchObject({ crestNavd88: expect.any(Number), crestBasis: 'estimated' });
+    }
+  });
+
+  it('matches every dated crane point by observation id without assigning a fleet serial', () => {
+    const cranes = port.features.filter((f) => f.kind === 'gantry_crane');
+    expect(cranes).toHaveLength(13);
+    expect(port.cranes.observed.map((o) => o.id).sort()).toEqual(cranes.map((f) => f.id).sort());
+    for (const o of port.cranes.observed) {
+      const f = byId.get(o.id);
+      expect([o.x, o.z].every(Number.isFinite), o.id).toBe(true);
+      expect(f).toMatchObject({ type: 'Point', pt: [o.x, o.z], observedDate: o.date });
+      expect(f).not.toHaveProperty('craneNumber');
+    }
+  });
+});
 
 describe('tunnel portals', () => {
   const t = port.tunnelPortals;
