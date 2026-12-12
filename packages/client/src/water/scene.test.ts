@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three/webgpu';
-import { CITY } from '@game/shared';
+import { CITY, CITY_FERRY_LANDS } from '@game/shared';
 import { PROFILES } from '../quality';
 import { BayWater } from './water';
 import { bayLands } from './lands';
@@ -198,6 +198,9 @@ describe('bay lands', () => {
     // Strip's lands on Isla Larga share one; and so do the Mudshark Tunnel's portal islands (one shelf for the two,
     // which touch), kept off the mainland's so the cut's water mask stays its own.
     expect(shelves.length).toBe(6);
+    // Ferry decks neither add a shelf at Isla Larga nor extend East Quay's existing one.
+    const coast = CITY.lands.filter((l) => !CITY_FERRY_LANDS.includes(l));
+    expect(bayLands(coast, 0.5)).toEqual({ lands, shelves });
     // The channel under the causeway stays open water.
     expect(lands.some((r) => r.x0 < 0 && r.x1 > 0 && r.z0 < -100 && r.z1 > -100)).toBe(false);
   });

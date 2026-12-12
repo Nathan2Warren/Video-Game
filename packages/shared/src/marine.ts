@@ -1,5 +1,6 @@
 import { deepSeabedY, distanceOut, FLOOR_DEPTH, inBay, LAND_REACH, nearLands, SEAWALL_THICKNESS, seabedY, SHELF_DEPTH, SHELF_REACH, WATER_LEVEL } from './water';
 import type { Land } from './world/block';
+import { isFerryDeck } from './world/ferries';
 
 /**
  * Sea life in the bay: sharks that hunt swimmers, dolphin pods that porpoise and ride bow waves,
@@ -142,8 +143,8 @@ export function openWater(lands: readonly Land[], x: number, z: number, depth: n
   for (const l of pad <= LAND_REACH ? nearLands(lands, x, z) : lands) {
     const d = l.outline ? distanceOut(l, x, z) : Math.max(l.west - x, 0, x - l.east, l.north - z, z - l.south);
     if (d <= pad) return false;
-    // A bridge stands over the bay on piers: no shelf under it (seabedY).
-    if (l.kind === 'bridge') continue;
+    // Keep clear of the deck itself but use the existing depth next to it (seabedY).
+    if (l.kind === 'bridge' || isFerryDeck(l)) continue;
     // A beach shelves in its own way: answered from seabedY below.
     if (l.kind === 'sand' || l.kind === 'isle') beach = true;
     else if (d < near) near = d;

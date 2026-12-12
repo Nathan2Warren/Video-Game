@@ -90,10 +90,12 @@ describe('water taxi landings', () => {
         expect(other.zone).not.toBe(d.zone);
         expect(other.boarding.some((p) => p.to === d.id)).toBe(true);
       }
-      // Sample before adding piers, otherwise the artificial shelf below a deck can hide shallow sites.
+      // These are piled decks. Neither the platform nor the waiting taxi should sit on an artificial shelf.
       const hull = hullCorners({ ...d.berth, scale: 1, model: 'boat-speedboat' });
       for (const [x, z] of [...corners(head), ...hull]) {
-        expect(WATER_LEVEL - seabedY(shore, x, z), d.id).toBeGreaterThanOrEqual(2);
+        const bed = seabedY(shore, x, z);
+        expect(WATER_LEVEL - bed, d.id).toBeGreaterThanOrEqual(2);
+        expect(seabedY(sites, x, z), d.id).toBe(bed);
       }
       expect(Math.abs(first.x - d.berth.x)).toBeGreaterThan(SPEEDBOAT.halfWidth + (head.east - head.west) / 2);
     }

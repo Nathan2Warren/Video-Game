@@ -67,6 +67,11 @@ export const FERRY_DOCKS: readonly FerryDock[] = [
 export const CITY_FERRY_LANDS = FERRY_DOCKS.filter((d) => !d.zone).flatMap((d) => d.deck);
 export const MIAMI_FERRY_LANDS = FERRY_DOCKS.filter((d) => d.zone).flatMap((d) => d.deck);
 
+/** Walkable over the existing water, without a new shore or a shelf under the deck. */
+export function isFerryDeck(land: Land): boolean {
+  return !!land.piled && (CITY_FERRY_LANDS.includes(land) || MIAMI_FERRY_LANDS.includes(land));
+}
+
 /** The ticket booth's solid footprint and roof, shared by the view and the platform's collider. */
 export function ferryBooth(dock: FerryDock) {
   const [, platform] = dock.deck;
