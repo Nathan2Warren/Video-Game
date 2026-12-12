@@ -670,6 +670,19 @@ describe('Zombie Survival difficulty', () => {
     }
   });
 
+  it('eases runners into the game and restores their former speed by wave seven', () => {
+    const { room, z, mine, run } = oneZombie(1, 6);
+    z.runner = true;
+    for (const [wave, speed] of [[1, 5], [2, 5.2], [4, 5.6], [7, 6.2], [30, 6.2]] as const) {
+      room.zombies.waves.wave = wave;
+      z.x = mine().x + 6;
+      z.z = mine().z;
+      const x = z.x;
+      run(1);
+      expect(x - z.x).toBeCloseTo(speed * TICK_DT);
+    }
+  });
+
   it('keeps Brute toughness on critical hits, pays the finisher ten bonuses and counts one defeat', () => {
     const { room, player, z, run } = oneZombie(5, 6);
     expect(z.runner).toBe(false);
