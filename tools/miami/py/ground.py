@@ -69,10 +69,11 @@ def read_grids():
     out = []
     for gid, name in GRIDS:
         path = SRC / name
-        a = tifffile.imread(path).astype("f8")
-        tags = tifffile.TiffFile(path).pages[0].tags
-        x0, y0 = tags[33922].value[3:5]
-        assert tags[33550].value[:2] == (4.0, 4.0), name
+        with tifffile.TiffFile(path) as tif:
+            a = tif.asarray().astype("f8")
+            tags = tif.pages[0].tags
+            x0, y0 = tags[33922].value[3:5]
+            assert tags[33550].value[:2] == (4.0, 4.0), name
         a[a < -9000] = np.nan
         out.append({"id": gid, "file": name, "a": a, "lx": x0 - frame.ORIGIN_E, "lz": frame.ORIGIN_N - y0,
                     "sha": hashlib.sha256(path.read_bytes()).hexdigest()})
