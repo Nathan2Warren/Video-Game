@@ -104,6 +104,8 @@ export interface MiamiLampInput {
   readonly furniture: MiamiStreetFurnitureTable;
   /** The decoded blockout: what is drawn as road, the footprints, the districts. */
   readonly blockout: MiamiBlockout;
+  /** Points no placed post may stand on (world metres): the hero hotels and their sites (hero-solids.ts heroKeepOut). */
+  readonly keepOut?: (x: number, z: number) => boolean;
 }
 
 /** Which type a section (#1340 street-furniture.json `sections[].id`) lights its street with (the ticket's table). */
@@ -570,6 +572,7 @@ export function miamiLampPoses(input: MiamiLampInput): MiamiLamp[] {
       if (landings.any(x, z, MIAMI_LAMP_CROSSWALK_CLEAR)) return;
       if (inCarriageway(x, z)) return;
       if (type !== 'wall-lantern' && footprints.inside(x, z)) return;
+      if (input.keepOut?.(x, z)) return;
       out.push({ x, z, yaw: lampYaw(-nx, -nz), type, tint: sideType === 'wall-lantern' ? 'amber' : sideType === 'highway' ? 'neutral' : tintAt(d, x, z), span: 0, mapped: false, streetId: s.id });
       placed.add(x, z);
       placedFor++;

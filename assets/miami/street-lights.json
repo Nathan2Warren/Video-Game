@@ -5,7 +5,8 @@
     "sources": [
       "assets/miami/streets.json",
       "assets/miami/street-furniture.json",
-      "packages/shared/src/world/miami/blockout-data.ts"
+      "packages/shared/src/world/miami/blockout-data.ts",
+      "packages/shared/src/world/miami/hero-data.ts (hero hotels kept clear)"
     ],
     "note": "Placement by rule (#1440): the 22 mapped OpenStreetMap lamps at their places, defaults per street section or class elsewhere. Estimates: docs/miami/approximations.md, Street lights.",
     "columns": [
@@ -34,7 +35,7 @@
     ],
     "counts": {
       "mast-twin": 1524,
-      "cobra": 10343,
+      "cobra": 10340,
       "highway": 469,
       "ped-pole": 1045,
       "deco-lantern": 69,
@@ -13254,7 +13255,6 @@
     [-18.29,-157.92,1.377,2,0,0,0],
     [-12.52,-187.36,1.377,2,0,0,0],
     [-6.76,-216.8,1.377,2,0,0,0],
-    [13.2,-321.43,1.384,2,0,0,0],
     [18.78,-350.91,1.384,2,0,0,0],
     [27.52,-397.09,1.384,2,0,0,0],
     [33.1,-426.56,1.384,2,0,0,0],
@@ -13262,9 +13262,7 @@
     [44.27,-485.52,1.384,2,0,0,0],
     [53.1,-532.19,1.384,2,0,0,0],
     [58.68,-561.66,1.384,2,0,0,0],
-    [64.27,-591.14,1.384,2,0,0,0],
     [69.85,-620.62,1.384,2,0,0,0],
-    [78.46,-666.83,1.39,2,0,0,0],
     [83.87,-696.34,1.39,2,0,0,0],
     [89.28,-725.85,1.39,2,0,0,0],
     [94.68,-755.36,1.39,2,0,0,0],
