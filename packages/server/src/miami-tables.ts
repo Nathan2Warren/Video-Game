@@ -28,8 +28,16 @@ export class MiamiTables {
   constructor(readonly dir: string) {}
 
   private entries(): Promise<Record<string, MiamiTableEntry>> {
-    this.manifest ??= readFile(join(this.dir, 'manifest.json'), 'utf8').then((text) => (JSON.parse(text) as { miami?: Record<string, MiamiTableEntry> }).miami ?? {});
-    return this.manifest;
+    if (this.manifest) return this.manifest;
+    const pending = readFile(join(this.dir, 'manifest.json'), 'utf8').then(
+      (text) => (JSON.parse(text) as { miami?: Record<string, MiamiTableEntry> }).miami ?? {},
+    );
+    this.manifest = pending;
+    // Let the next wake retry a failed read or parse, without invalidating a newer shared manifest.
+    pending.catch(() => {
+      if (this.manifest === pending) this.manifest = null;
+    });
+    return pending;
   }
 
   /** Whether the build has the table (a build without Miami's data, or before `pnpm assets`, has none). */
