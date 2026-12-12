@@ -32,7 +32,7 @@ export class SoundBank {
   private loading = new Map<string, Promise<void>>();
   private preferM4a: boolean;
   private disposed = false;
-  private loopDecoder?: OfflineAudioContext;
+  private loopDecoder: OfflineAudioContext | undefined;
 
   constructor(
     private ctx: BaseAudioContext,
