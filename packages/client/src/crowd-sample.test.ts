@@ -1,9 +1,49 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three/webgpu';
-import { CROWD_BASELINES, crowdCamera, crowdSample, p95 } from './crowd-sample';
-import { PED_CAST, PedestrianView } from './pedestrians-view';
+import { CROWD_BASELINES, crowdCamera, crowdSample, p95, prepareCrowdIdles, watchCrowdTab } from './crowd-sample';
+import { IDLE_CLIPS, PED_CAST, PedestrianView } from './pedestrians-view';
 
 describe('street crowd benchmark', () => {
+  const idles = () => ({ clips: new Map(IDLE_CLIPS.map((name) => [name, new THREE.AnimationClip(name)])), info: {} });
+
+  it.each(['low', 'medium'] as const)('waits for both idle sets once on %s', async (tier) => {
+    const loaded: string[] = [];
+    const clipSet = async (id: string) => {
+      await Promise.resolve();
+      loaded.push(id);
+      return idles();
+    };
+    await prepareCrowdIdles({ clipSet }, CROWD_BASELINES[tier].cast);
+    expect(loaded.sort()).toEqual(['rocketbox/female-idles', 'rocketbox/male-idles']);
+  });
+
+  it('rejects an absent or incomplete idle set instead of measuring a fallback', async () => {
+    const partial = idles();
+    partial.clips.delete('idleShift');
+    for (const missing of [null, partial]) {
+      const clipSet = async (id: string) => id === 'rocketbox/male-idles' ? missing : idles();
+      await expect(prepareCrowdIdles({ clipSet }, CROWD_BASELINES.low.cast)).rejects.toThrow('rocketbox/male-idles');
+    }
+  });
+
+  it('rejects a background tab even when it returns before the next frame', () => {
+    const tab = Object.assign(new EventTarget(), { hidden: false });
+    const remove = vi.spyOn(tab, 'removeEventListener');
+    const pass = watchCrowdTab(tab);
+    pass.check();
+    tab.hidden = true;
+    tab.dispatchEvent(new Event('visibilitychange'));
+    tab.hidden = false;
+    tab.dispatchEvent(new Event('visibilitychange'));
+    expect(() => pass.check()).toThrow('Tab hidden');
+    pass.dispose();
+    expect(remove).toHaveBeenCalledWith('visibilitychange', expect.any(Function));
+    tab.hidden = true;
+    const hidden = watchCrowdTab(tab);
+    expect(() => hidden.check()).toThrow('Tab hidden');
+    hidden.dispose();
+  });
+
   it('keeps 300 distinct pedestrians in range and in frame on both tiers', () => {
     const camera = crowdCamera();
     const people = crowdSample();

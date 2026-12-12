@@ -5,7 +5,7 @@
  */
 import * as THREE from 'three/webgpu';
 import { AssetLibrary } from './assets';
-import { CROWD_BASELINES, crowdCamera, crowdSample, p95 } from './crowd-sample';
+import { CROWD_BASELINES, crowdCamera, crowdSample, p95, prepareCrowdIdles, watchCrowdTab } from './crowd-sample';
 import { PedestrianView } from './pedestrians-view';
 import { PROFILES } from './quality';
 
@@ -29,7 +29,9 @@ async function measure(renderer: THREE.WebGPURenderer, assets: AssetLibrary, cap
   view.setting = () => 'street';
   view.accessories = tier !== 'low';
   scene.add(view.group);
+  const tab = watchCrowdTab(document);
   try {
+    tab.check();
     view.update(people, camera, 0);
     const ids = view.drawnIds();
     if (ids.length !== cap) throw new Error(`Selected ${ids.length} pedestrians, expected ${cap}`);
@@ -38,6 +40,7 @@ async function measure(renderer: THREE.WebGPURenderer, assets: AssetLibrary, cap
     while (!ids.every((id) => view.drawnAs(id))) {
       if (performance.now() - start > 30_000) throw new Error('Missing models or clips. Check pnpm assets and reload.');
       await nextFrame();
+      tab.check();
     }
 
     const frames = 120;
@@ -59,7 +62,7 @@ async function measure(renderer: THREE.WebGPURenderer, assets: AssetLibrary, cap
         triangles = Math.max(triangles, renderer.info.render.triangles);
       }
       const now = await nextFrame();
-      if (document.hidden) throw new Error('Tab hidden during measurement. Reload in the foreground.');
+      tab.check();
       if (i >= warmup) {
         intervals.push(now - last);
         updates.push(cost);
@@ -78,6 +81,7 @@ async function measure(renderer: THREE.WebGPURenderer, assets: AssetLibrary, cap
     }
     return { skinned: ids.length, drawCalls, triangles, frames, intervalP95ms: p95(intervals), updateP95ms: p95(updates) };
   } finally {
+    tab.dispose();
     scene.remove(view.group);
     view.dispose();
     placeholder.dispose();
@@ -92,6 +96,7 @@ async function main() {
   const assets = new AssetLibrary(renderer);
   try {
     if (!await assets.init()) throw new Error('Missing manifest. Run pnpm assets and reload.');
+    await prepareCrowdIdles(assets, cast);
     const backend = (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend ? 'webgpu' : 'webgl2';
     output.textContent = `Measuring ${tier} on ${backend} with ${limit} skinned pedestrians…`;
     const baseline = await measure(renderer, assets, limit);

@@ -1,12 +1,38 @@
 import * as THREE from 'three/webgpu';
 import { PED_HEALTH, type PedSnapshot } from '@game/shared';
-import { CAST_ORDER } from './pedestrians-view';
+import type { AssetLibrary } from './assets';
+import { CAST_ORDER, IDLE_CLIPS, tierCast } from './pedestrians-view';
 
 // Fixed street baselines from main.ts (#1180). Only the benchmark changes the limit in its second pass.
 export const CROWD_BASELINES = {
   low: { limit: 6, target: 50, range: 50, cast: 5, lod: 2 },
   medium: { limit: 12, target: 120, range: 70, cast: 10, lod: 1 },
 };
+
+/** PedestrianView adds optional idles after the locomotion controller exists. Cache both
+ * skeletons' animation files before the baseline so neither pass changes clips mid-sample. */
+export async function prepareCrowdIdles(assets: Pick<AssetLibrary, 'clipSet'>, cast: number): Promise<void> {
+  const sets = new Set(tierCast(cast).map(({ clips }) => clips + '-idles'));
+  await Promise.all(Array.from(sets, async (id) => {
+    const set = await assets.clipSet(id);
+    if (!set || IDLE_CLIPS.some((name) => !set.clips.has(name))) {
+      throw new Error(`Missing crowd animations in ${id}. Run pnpm assets and reload.`);
+    }
+  }));
+}
+
+/** Animation frames can pause while hidden, then resume after the tab is visible again. */
+export function watchCrowdTab(tab: EventTarget & { readonly hidden: boolean }) {
+  let interrupted = tab.hidden;
+  const onChange = () => { interrupted = true; };
+  tab.addEventListener('visibilitychange', onChange);
+  return {
+    check() {
+      if (interrupted || tab.hidden) throw new Error('Tab hidden during measurement. Reload in the foreground.');
+    },
+    dispose() { tab.removeEventListener('visibilitychange', onChange); },
+  };
+}
 
 export function crowdCamera(): THREE.PerspectiveCamera {
   const camera = new THREE.PerspectiveCamera(58, 16 / 9, 0.1, 60);
