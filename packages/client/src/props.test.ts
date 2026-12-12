@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { beachPalmPoses, BEACH_STATICS, CITY, highwayMouth, palmPoses, signalPoses, CLUB_DECK, COURT, HARBOR_BEACH, MAINLAND, SKATE_PARK, VOLLEY_COURT, type BlockLayout } from '@game/shared';
 import * as THREE from 'three/webgpu';
+import { PROFILES } from './quality';
 import { palmSets } from './props';
 import { kerbParts } from './block-view';
 
@@ -127,6 +128,13 @@ describe('palmSets', () => {
     const row = [palm(0, 10), palm(0, 50), palm(0, -20)];
     expect(palmSets(row, new THREE.Vector3(), Infinity, 70, true, view, sets(), Infinity, 25)).toEqual({ near: [0, 2], far: [] });
     expect(palmSets(row, new THREE.Vector3(), Infinity, 70, true, view, sets())).toEqual({ near: [0, 1, 2], far: [] });
+  });
+
+  it('Medium keeps every visible palm, with fewer fronds past the shadow box and again past 90 m', () => {
+    const { palmRange, palmNear, palmDistant } = PROFILES.medium;
+    const row = [40, 41, 90, 91, 500].map((d) => palm(0, -d));
+    const out = { near: [] as number[], far: [] as number[], distant: [] as number[] };
+    expect(palmSets(row, new THREE.Vector3(), palmRange, palmNear, true, ahead, out, palmDistant)).toEqual({ near: [0], far: [1, 2], distant: [3, 4] });
   });
 
   // From Lantern Point's streets Low saw ~60 lighter palms, mostly past 60 m: 145k triangles.
