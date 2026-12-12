@@ -15,6 +15,9 @@ import { MiamiLampsView } from './miami-lamps-view';
 import { readMiamiLamps, readMiamiTrees, type MiamiLampRecords } from '@game/shared/miami-tables';
 import { LampColliders, TreeColliders } from '@game/shared/miami-lamp-physics';
 import { MiamiTreesView, type MiamiTreesOptions } from './miami-trees-view';
+import { StationsView } from './stations-view';
+import { RescueHqView } from './rescue-hq-view';
+import type { AssetLibrary } from '../assets';
 
 /**
  * Real Miami's client view (docs/MIAMI-ISLAND.md, MI1 and MI3): a lazy chunk, imported and built only once the camera
@@ -127,6 +130,9 @@ export class MiamiView {
    */
   /** The ground heights it's drawn on (world/miami/ground.ts): Miami's own, or the test hill. */
   private readonly field: MiamiGroundField | null;
+  /** The beach's lifeguard stations and the Ocean Rescue headquarters (#1447), once attached (attachStations). */
+  stations: StationsView | null = null;
+  rescueHq: RescueHqView | null = null;
 
   /** `fine`: the crossings' close detail (Medium up). `testHill`: draw it on a hill this many metres high (`?groundtest`; the drawing only, the physics stay on Miami's own). `tables`: Miami's data tables by manifest id. */
   constructor(layout: BlockLayout, materials: MiamiMaterials, apron?: (sea: SkyMeshData) => { dispose(): void }, fine = false, testHill?: number, tables?: MiamiTableLookup, lampNear = fine ? 300 : 150, trees?: MiamiTreesOptions) {
@@ -225,6 +231,18 @@ export class MiamiView {
     return this.blockout;
   }
 
+  /**
+   * Adds the lifeguard stations (the reused stand, fetched once the camera nears one: stations-view.ts) and the Ocean
+   * Rescue headquarters (rescue-hq-view.ts). Called once with the view.
+   */
+  attachStations(assets: AssetLibrary | null, quality: { propShadows: boolean; tier: string }): void {
+    if (this.stations) return;
+    this.stations = new StationsView(assets, quality);
+    this.rescueHq = new RescueHqView();
+    this.rescueHq.setNight(this.night);
+    this.group.add(this.stations.group, this.rescueHq.group);
+  }
+
   private mesh(g: THREE.BufferGeometry, material: THREE.Material, name: string): void {
     this.geometries.push(g);
     const mesh = new THREE.Mesh(g, material);
@@ -249,6 +267,7 @@ export class MiamiView {
     this.tables?.update(camera.position.x, camera.position.z);
     this.lamps?.update(camera.position.x, camera.position.z);
     this.trees?.update(camera);
+    this.stations?.update(camera.position);
   }
 
   private night = 0;
@@ -258,6 +277,7 @@ export class MiamiView {
     this.lamps?.setNight(night);
     this.far?.setNight(night);
     this.crossings.setNight(night);
+    this.rescueHq?.setNight(night);
   }
 
   dispose(): void {
@@ -275,6 +295,10 @@ export class MiamiView {
     this.far?.dispose();
     this.far = null;
     this.crossings.dispose();
+    this.stations?.dispose();
+    this.stations = null;
+    this.rescueHq?.dispose();
+    this.rescueHq = null;
     this.apron?.dispose();
     for (const g of this.geometries) g.dispose();
     this.geometries.length = 0;
