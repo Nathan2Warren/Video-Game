@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { attribute, mix, positionGeometry, step, uniform, vec3, vertexColor } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { DOCK_LADDER_OUT, DOCK_LADDER_RAIL_HALF, DOCK_LADDER_RAIL_Y, DOCK_LADDER_TREADS, SPEEDBOAT, WATER_LEVEL, ferryBooth, type FerryDock } from '@game/shared';
+import { DOCK_LADDER_OUT, DOCK_LADDER_RAIL_HALF, DOCK_LADDER_RAIL_Y, DOCK_LADDER_TREADS, SPEEDBOAT, WATER_LEVEL, MIAMI_LANDS, insideLand, ferryBooth, type FerryDock } from '@game/shared';
 import type { AssetLibrary } from './assets';
 import { toFloatGeometry } from './car-fleet';
 import { DECK_TOP } from './dock-plan';
@@ -177,7 +177,10 @@ export function buildFerryView(dock: FerryDock, assets: Pick<AssetLibrary, 'has'
     deck: new THREE.MeshStandardNodeMaterial({ color: 0xc8aa83, vertexColors: true }),
     timber: new THREE.MeshStandardNodeMaterial({ color: 0x946b46, vertexColors: true }),
   };
-  const deck = buildDocks({ lands: dock.deck }, timber, dock.deck, undefined, (px, pz) => Math.hypot(px - x, pz - head.north) > 0.65);
+  // The walk overlaps the quay. Keep supports out of the pavement and away from the ladder.
+  const keepPile = (px: number, pz: number) =>
+    Math.hypot(px - x, pz - head.north) > 0.65 && (!dock.zone || !MIAMI_LANDS.some((land) => insideLand(land, px, pz)));
+  const deck = buildDocks({ lands: dock.deck }, timber, dock.deck, undefined, keepPile);
   group.add(deck.group);
   const { geometry, labels } = shelter(dock, out, z);
   const night = uniform(0);
