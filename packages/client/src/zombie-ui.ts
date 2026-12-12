@@ -1,5 +1,6 @@
 import { bruteWave, shopAt, shopOffer, TICK_HZ, WEAPONS, ZOMBIE_NOTICES, ZOMBIE_SHOP, type ZombieStateMessage } from '@game/shared';
 import { keyTag } from './input-hints';
+import { fetchZombieRuns } from './zombie-leaderboard';
 
 export interface ZombieHud {
   title: string;
@@ -79,6 +80,8 @@ export function zombieHud(state: ZombieStateMessage | null, tick: number): Zombi
 const CSS = `
 .zb{position:fixed;top:calc(env(safe-area-inset-top) + 56px);left:50%;transform:translateX(-50%);z-index:20;pointer-events:none;text-align:center;font:600 13px system-ui,sans-serif;color:#f4efe2;text-shadow:0 1px 2px rgba(0,0,0,.7);background:rgba(20,28,16,.65);border:1px solid rgba(140,200,90,.55);border-radius:10px;padding:6px 12px;display:none;max-width:calc(100vw - 24px)}
 @media (max-height:360px){.zb{top:calc(env(safe-area-inset-top) + 50px);display:flex;max-width:90vw;padding:4px 8px}.zb:has(.sq-bar:not([hidden])){display:flex!important;align-items:center;gap:7px}.zb:has(.sq-bar:not([hidden])) b{font-size:13px}.zb:has(.sq-bar:not([hidden])) span{font-size:10px}.zb:has(.sq-bar:not([hidden])) .sq-bar{margin:0}.zb:has(.sq-bar:not([hidden])) button{padding-inline:6px}}
+.zb .record{color:#ffd27a;margin-top:4px}
+.zb .record:empty{display:none}
 .zb b{display:block;font-size:17px;color:#b8e986}
 .zb span{display:block;opacity:.9;font-size:12px}
 .zs{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 84px);transform:translateX(-50%);z-index:28;display:none;flex-direction:column;align-items:center;gap:6px;max-width:calc(100vw - 24px);pointer-events:none;font:600 13px system-ui,sans-serif;color:#f4efe2;text-shadow:0 1px 2px rgba(0,0,0,.6)}
@@ -92,6 +95,8 @@ export class ZombieUi {
   private readonly style = document.createElement('style');
   private readonly root = document.createElement('div');
   private readonly summary = document.createElement('div');
+  private readonly record = document.createElement('span');
+  private recordRequest?: AbortController;
   private readonly shop = document.createElement('div');
   private readonly toast = document.createElement('div');
   private state: ZombieStateMessage | null = null;
@@ -111,6 +116,8 @@ export class ZombieUi {
     this.root.className = 'zb';
     this.root.append(this.summary);
     if (this.actions) this.root.append(this.actions);
+    this.record.className = 'record';
+    this.root.append(this.record);
     this.shop.className = 'zs';
     this.toast.className = 'zt';
     document.body.append(this.root, this.shop, this.toast);
@@ -165,6 +172,17 @@ export class ZombieUi {
   }
 
   update(state: ZombieStateMessage | null): void {
+    // Once on entering the result screen. The room's own scores remain available offline.
+    if (state?.phase !== this.state?.phase) {
+      this.recordRequest?.abort();
+      this.record.textContent = '';
+      if (state?.phase === 'over') {
+        const { signal } = this.recordRequest = new AbortController();
+        void fetchZombieRuns(signal).then(([best]) => {
+          if (best && !signal.aborted) this.record.textContent = `All-time best · Wave ${best.wave} · ${best.kills} kills`;
+        }).catch(() => {});
+      }
+    }
     const first = this.lastSeq < 0;
     this.state = state;
     if (!state || state.noticeSeq === this.lastSeq) return;
@@ -201,6 +219,7 @@ export class ZombieUi {
   }
 
   dispose(): void {
+    this.recordRequest?.abort();
     window.removeEventListener('keydown', this.onKey);
     this.root.remove();
     this.shop.remove();

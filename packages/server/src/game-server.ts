@@ -7,6 +7,8 @@ import { FixedLoop, systemClock, type Clock } from './loop';
 import { seededDecks, seededRandom } from './casino';
 import { primePhysicsStep, warmUp } from './warmup';
 import { Room } from './room';
+import { MemorySurvivalRecords, type SurvivalRecords } from './survival-records';
+import { SurvivalRun } from './survival-run';
 import { Roster } from './roster';
 import { RoomVoice, VoiceBudget } from './room-voice';
 import { MiamiTables, miamiTablesDir } from './miami-tables';
@@ -122,6 +124,8 @@ export interface GameServerOptions {
   accessCode?: string | undefined;
   /** Accounts (O2): sign-in, usernames, join tickets and saved progress. Unset: everyone plays as a guest. */
   accounts?: AccountService | undefined;
+  /** Shared across Zombie Survival rooms. Embedded servers default to a private in-memory board. */
+  survivalRecords?: SurvivalRecords;
   /** Player feature requests (O5, needs accounts). Unset: off. */
   featureRequests?: FeatureRequestService | undefined;
 }
@@ -164,6 +168,7 @@ interface RoomNet {
   /** Each player's name (username, or a guest name). */
   names: Map<number, string>;
   roster: Roster;
+  survival?: SurvivalRun;
   /** The account behind each signed-in player. */
   accounts: Map<number, string>;
   /** Only this room's previous frame is needed. A new or resumed socket starts with no baseline. */
@@ -218,6 +223,17 @@ export async function startGameServer(options: GameServerOptions): Promise<GameS
   const resumable = new Map<string, { room: string; player: number }>();
   let draining = false;
   const service = options.accounts;
+  const records = options.survivalRecords ?? service?.store.survivalRecords ?? new MemorySurvivalRecords();
+  // A read from the game-over screen waits for the result it just saw. Writes from different
+  // rooms run in order outside the simulation, even if an earlier write failed.
+  let saving = Promise.resolve();
+  const observeRun = (slot: RoomSlot, net: RoomNet): void => {
+    const record = net.survival?.observe(slot.room.zombies, net.names, net.accounts);
+    if (!record) return;
+    saving = saving.then(() => records.save(record)).catch(() => {
+      console.error('Could not save Zombie Survival record');
+    });
+  };
   const sessions = service ? new Sessions(service.store, clock) : null;
   const tickets = service ? new TicketChecker(service.joinSecret) : null;
 
@@ -235,6 +251,7 @@ export async function startGameServer(options: GameServerOptions): Promise<GameS
       });
       // Rooms send snapshots on different ticks, so two rooms' sends don't land together.
       net = { sockets, voice, away: new Map(), tokens: new Map(), names: new Map(), roster: new Roster(), accounts: new Map(), sentVehicles: new WeakMap(), ticksSinceSnapshot: slot.index % SNAPSHOT_EVERY_TICKS, meanTickMs: 0 };
+      if (slot.mode === 'zombies') net.survival = new SurvivalRun(rooms.options.capacity);
       nets.set(slot.id, net);
     }
     return net;
@@ -373,6 +390,7 @@ export async function startGameServer(options: GameServerOptions): Promise<GameS
       room.skydive.flush(room.players.keys(), sendEvent);
       room.stunts.flush(sendEvent);
       room.races.flush(sendEvent);
+      if (net.survival) observeRun(slot, net);
       room.zombies.flush(room.players.keys(), sendEvent);
       if (room.mode === 'zombies') room.zombies.barricades.flush(room.players.keys(), sendEvent);
       if (room.mode === 'zombies') room.zombies.flushInfected(room.players.keys(), sendEvent);
@@ -424,6 +442,17 @@ export async function startGameServer(options: GameServerOptions): Promise<GameS
     net.voice.leave(id);
     net.sockets.delete(id);
     slot.room.removePlayer(id);
+    // Empty rooms stop ticking. Finish an abandoned run once everyone has actually left, never
+    // on a transient drop during reconnect grace or while a deploy is moving players.
+    if (net.survival && !draining && !slot.room.players.size) {
+      const waves = slot.room.zombies.waves;
+      if (waves.phase !== 'idle' && waves.phase !== 'over') {
+        waves.step(slot.room.tick, 0, 0, 0);
+        observeRun(slot, net);
+      }
+      // Nobody is watching the result screen. Let the next squad start a fresh run right away.
+      waves.nextAt = slot.room.tick;
+    }
     rooms.touch(slot);
     // An empty server costs no CPU.
     if (rooms.players === 0) loop.stop();
@@ -728,6 +757,18 @@ export async function startGameServer(options: GameServerOptions): Promise<GameS
       }
       return json({ required: gate.required });
     }
+    if (path === '/api/zombies/leaderboard') {
+      if (req.method !== 'GET') {
+        req.resume();
+        res.writeHead(405, { allow: 'GET', ...cors(req) }).end();
+        return;
+      }
+      void saving.then(() => records.top()).then(
+        (runs) => json({ runs }),
+        () => res.writeHead(503, { 'cache-control': 'no-store', ...cors(req) }).end(),
+      );
+      return;
+    }
     // The home screen's room browser.
     // `open` is the room id a "Create room" would start in each mode, while there's space for another room.
     if (path === '/api/rooms') {
@@ -813,6 +854,7 @@ export async function startGameServer(options: GameServerOptions): Promise<GameS
       }
     },
     close: async () => {
+      draining = true;
       loop.stop();
       clock.clearTimeout(housekeeping);
       for (const ws of wss.clients) ws.terminate();
@@ -823,6 +865,7 @@ export async function startGameServer(options: GameServerOptions): Promise<GameS
         for (const slot of [...rooms.slots.values()]) for (const id of [...slot.room.players.keys()]) removePlayer(slot, id);
         await sessions.flushAll();
       }
+      await saving;
       await options.featureRequests?.dispose();
       await service?.store.close();
       rooms.dispose();
