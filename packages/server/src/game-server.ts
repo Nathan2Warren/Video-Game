@@ -7,6 +7,7 @@ import { FixedLoop, systemClock, type Clock } from './loop';
 import { seededDecks, seededRandom } from './casino';
 import { primePhysicsStep, warmUp } from './warmup';
 import { Room } from './room';
+import { Roster } from './roster';
 import { MiamiTables, miamiTablesDir } from './miami-tables';
 import { BeachClub } from './beach-club';
 import { LuceroCrowd } from './club-lucero';
@@ -159,6 +160,7 @@ interface RoomNet {
   tokens: Map<number, string>;
   /** Each player's name (username, or a guest name). */
   names: Map<number, string>;
+  roster: Roster;
   /** The account behind each signed-in player. */
   accounts: Map<number, string>;
   ticksSinceSnapshot: number;
@@ -217,7 +219,7 @@ export async function startGameServer(options: GameServerOptions): Promise<GameS
     let net = nets.get(slot.id);
     if (!net) {
       // Rooms send snapshots on different ticks, so two rooms' sends don't land together.
-      net = { sockets: new Map(), away: new Map(), tokens: new Map(), names: new Map(), accounts: new Map(), ticksSinceSnapshot: slot.index % SNAPSHOT_EVERY_TICKS, meanTickMs: 0 };
+      net = { sockets: new Map(), away: new Map(), tokens: new Map(), names: new Map(), roster: new Roster(), accounts: new Map(), ticksSinceSnapshot: slot.index % SNAPSHOT_EVERY_TICKS, meanTickMs: 0 };
       nets.set(slot.id, net);
     }
     return net;
@@ -369,6 +371,15 @@ export async function startGameServer(options: GameServerOptions): Promise<GameS
       room.buildingFire.flush(room.players.keys(), sendEvent);
       room.bounties.flush(room.players.keys(), sendEvent, room.tick, (id) => net.names.get(id) ?? '');
       room.smuggling.flush(room.players.keys(), sendEvent);
+      const roster = net.roster.update(room, net.sockets.keys(), net.names);
+      if (roster) {
+        const data = encode(roster);
+        for (const ws of net.sockets.values()) {
+          if (ws.readyState !== WebSocket.OPEN) continue;
+          if (ws.bufferedAmount > MAX_BUFFERED_BYTES) ws.terminate();
+          else ws.send(data);
+        }
+      }
       net.ticksSinceSnapshot += ran;
       if (net.ticksSinceSnapshot >= SNAPSHOT_EVERY_TICKS) {
         net.ticksSinceSnapshot -= SNAPSHOT_EVERY_TICKS * Math.floor(net.ticksSinceSnapshot / SNAPSHOT_EVERY_TICKS);
@@ -421,6 +432,7 @@ export async function startGameServer(options: GameServerOptions): Promise<GameS
     const previous = net.sockets.get(id);
     if (previous && previous !== ws) previous.close(CloseCode.Replaced, 'resumed elsewhere');
     net.sockets.set(id, ws);
+    net.roster.changed();
     net.away.delete(id);
     let token = net.tokens.get(id);
     if (!token) {
@@ -472,6 +484,7 @@ export async function startGameServer(options: GameServerOptions): Promise<GameS
       // Replaced by a resume on another socket: the player carries on there.
       if (net.sockets.get(id) !== ws || !rooms.slots.has(slot.id)) return;
       net.sockets.delete(id);
+      net.roster.changed();
       if (LEAVE_CODES.has(code) || draining || graceMs <= 0) removePlayer(slot, id);
       // Dropped (a phone that lost signal, Safari backgrounding the tab): the character waits for its client.
       else net.away.set(id, clock.now() + graceMs);

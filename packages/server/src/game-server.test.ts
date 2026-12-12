@@ -73,6 +73,32 @@ describe('game server', () => {
     victim.ws.close();
   });
 
+  it('publishes room standings on join, score change, disconnect and resume only', async () => {
+    server = await startGameServer({ port: 0, host: '127.0.0.1', reconnectGraceMs: 10_000 });
+    const a = enter(server.url);
+    const first = await a.hello();
+    const updates = (client: ReturnType<typeof enter>) => client.messages.filter((m) => m.type === MessageType.Roster);
+    await waitFor(() => updates(a).length > 0);
+    const b = enter(server.url);
+    const second = await b.hello();
+    await waitFor(() => updates(a).at(-1)?.players.length === 2 && updates(b).length > 0);
+    expect(updates(a).at(-1)).toEqual(updates(b).at(-1));
+    expect(updates(b)[0]?.players).toMatchObject([{ id: first.playerId, name: first.name }, { id: second.playerId, name: second.name }]);
+    const before = server.room.tick;
+    await waitFor(() => server!.room.tick >= before + 20);
+    expect(updates(b)).toHaveLength(1);
+    server.room.tallyOf(second.playerId).kills++;
+    await waitFor(() => updates(a).at(-1)?.players[1]?.kills === 1);
+    b.ws.terminate();
+    await waitFor(() => updates(a).at(-1)?.players.length === 1);
+    const back = enter(server.url, second.room, second.resume);
+    expect((await back.hello()).resumed).toBe(true);
+    await waitFor(() => updates(back).length > 0 && updates(a).at(-1)?.players.length === 2);
+    expect(updates(back)[0]?.players[1]).toMatchObject({ id: second.playerId, name: second.name, kills: 1 });
+    a.ws.close();
+    back.ws.close();
+  });
+
   it('answers the health check', async () => {
     server = await startGameServer({ port: 0, host: '127.0.0.1' });
     const res = await fetch(server.url + '/healthz');

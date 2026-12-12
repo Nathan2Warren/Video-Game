@@ -255,6 +255,7 @@ import { clearAccessCode } from './access';
 import { isPreviewPath } from './preview';
 import { joinTicket, prefetchTicket } from './account';
 import type { HomeNotice } from './lobby';
+import { RoomStandings } from './room-standings';
 import { RoomBadge } from './room-badge';
 import { SettingsMenu } from './settings-menu';
 import { ControlsScreen, requestControls } from './controls-screen';
@@ -3271,6 +3272,16 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     },
   });
   unitSwitch.set(speedUnit === 'kmh');
+  const standings = new RoomStandings();
+  settings.addAction({
+    id: 'standings',
+    title: 'Room standings',
+    detail: touchUi ? 'Players, health and scores for this room.' : 'Players, health and scores for this room. Hold F2 for a quick look.',
+    onClick: () => {
+      settings.close();
+      standings.open();
+    },
+  });
   settings.addAction({
     id: 'credits',
     title: 'Credits',
@@ -3420,6 +3431,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       reconnectTries = 0;
       badge.joined(hello.roomName, hello.capacity, hello.name);
       settings.setRoom(hello.roomName);
+      standings.joined(hello);
       friendsUi.signedIn(hello.account ? hello.name : null);
       // A new player starts with the police off again: the saved choice is carried over once more.
       policeSynced = false;
@@ -3452,6 +3464,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       snapshotCount++;
       looks.keepOnly(snapshot.players);
       badge.players(snapshot.players.length);
+      standings.snapshot(snapshot.players);
       lastSnapshotAt = performance.now();
       // The smuggling run's buyer stands on his boat's deck, drawn with the pedestrians (he isn't one on the server).
       const buyerPed = smuggleView.buyerPed();
@@ -3827,7 +3840,11 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       estateHouses.show(state.safes);
       palazzo?.show(state.safes);
     },
+    onRoster(message) {
+      standings.roster(message.players);
+    },
     onZombie(state) {
+      if (zombieRoom) standings.survival(state);
       if (zombieRoom) zombieUi.update(state);
     },
     onStunt(event) {
@@ -3911,6 +3928,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       skateUi.update(run, performance.now());
     },
     onClose(reason, code) {
+      standings.reset();
       status = `disconnected: ${reason}`;
       if (ended) return;
       // A deploy: the new server is already taking joins. A new build: this page is stale. Either way reload into
@@ -7646,6 +7664,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     photo.dispose();
     killUi.dispose();
     settings.dispose();
+    standings.dispose();
     friendsUi.dispose();
     renderer.domElement.remove();
     delete (window as unknown as { __game?: unknown }).__game;

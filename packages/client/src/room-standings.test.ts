@@ -1,0 +1,13 @@
+import { expect, it } from 'vitest';
+import { rankPlayers } from './room-standings';
+
+it('ranks by kills, fewer deaths then id; joins health by id without mutating the roster', () => {
+  const player = { id: 8, name: 'Guest8888', kills: 4, deaths: 0, points: 0, survivor: false };
+  const rows = [player, { ...player, id: 7, deaths: 2 }, { ...player, id: 3 }, { ...player, id: 4, kills: 1, deaths: 3 }];
+  const board = rankPlayers(rows, [{ id: 3, health: 88 }, { id: 8, health: 0 }], 8);
+  expect(board.map((p) => p.id)).toEqual([3, 8, 7, 4]);
+  expect(board.map((p) => p.hp)).toEqual([88, 0, undefined, undefined]);
+  expect(board.filter((p) => p.self)).toEqual([expect.objectContaining({ id: 8, ratio: '4.00', difference: 4 })]);
+  expect(board.at(-1)).toMatchObject({ ratio: '0.33', difference: -2 });
+  expect(rows.map((p) => p.id)).toEqual([8, 7, 3, 4]);
+});

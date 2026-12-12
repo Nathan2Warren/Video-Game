@@ -1,6 +1,6 @@
 import { serverOrigin } from './server-origin';
 import { storedAccessCode } from './access';
-import { CloseCode, type GameMode, decode, encode, MessageType, PROTOCOL_VERSION, type HelloMessage, type BankStateMessage, type CasinoStateMessage, type InputCommand, type MarketStateMessage, type CourtStateMessage, type EstateStateMessage, type SnapshotMessage, type VolleyStateMessage, type SpearStateMessage, type RidesMessage, type SkateRunMessage, type SkydiveStateMessage, type ZombieStateMessage, type GearStateMessage, type GunStoreStateMessage, type DrinkStateMessage, type LooksMessage, type Look, type BirdStateMessage, type PropStateMessage, type WallStateMessage, type RebuildMessage, type ToppleMessage, type BuildingFireMessage, type BountyStateMessage, type DeathMessage, type StuntEventMessage, type RaceStateMessage, type FishMarketStateMessage, type FishSale, type TruckStateMessage, type SmuggleStateMessage, type FishingStateMessage, type FishingLinesMessage, type FortGunsMessage } from '@game/shared';
+import { CloseCode, type GameMode, decode, encode, MessageType, PROTOCOL_VERSION, type HelloMessage, type BankStateMessage, type CasinoStateMessage, type InputCommand, type MarketStateMessage, type CourtStateMessage, type EstateStateMessage, type SnapshotMessage, type VolleyStateMessage, type SpearStateMessage, type RidesMessage, type SkateRunMessage, type SkydiveStateMessage, type ZombieStateMessage, type GearStateMessage, type GunStoreStateMessage, type DrinkStateMessage, type LooksMessage, type Look, type BirdStateMessage, type PropStateMessage, type WallStateMessage, type RebuildMessage, type ToppleMessage, type BuildingFireMessage, type RosterMessage, type BountyStateMessage, type DeathMessage, type StuntEventMessage, type RaceStateMessage, type FishMarketStateMessage, type FishSale, type TruckStateMessage, type SmuggleStateMessage, type FishingStateMessage, type FishingLinesMessage, type FortGunsMessage } from '@game/shared';
 
 export interface ConnectionEvents {
   onHello(playerId: number, tick: number, hello: HelloMessage): void;
@@ -20,6 +20,7 @@ export interface ConnectionEvents {
   onRebuild?(message: RebuildMessage): void;
   onTopple?(message: ToppleMessage): void;
   onBuildingFire?(message: BuildingFireMessage): void;
+  onRoster?(message: RosterMessage): void;
   onBounty?(message: BountyStateMessage): void;
   onSmuggleState?(message: SmuggleStateMessage): void;
   onGear?(state: GearStateMessage): void;
@@ -191,6 +192,7 @@ export class Connection {
     else if (message.type === MessageType.Rebuild) this.events.onRebuild?.(message);
     else if (message.type === MessageType.Topple) this.events.onTopple?.(message);
     else if (message.type === MessageType.BuildingFire) this.events.onBuildingFire?.(message);
+    else if (message.type === MessageType.Roster) this.events.onRoster?.(message);
     else if (message.type === MessageType.BountyState) this.events.onBounty?.(message);
     else if (message.type === MessageType.SmuggleState) this.events.onSmuggleState?.(message);
     else if (message.type === MessageType.GearState) this.events.onGear?.(message);

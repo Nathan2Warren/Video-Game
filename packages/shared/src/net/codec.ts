@@ -1,3 +1,4 @@
+import { ROSTER_TYPE, readRoster, writeRoster, rosterSize, type RosterMessage } from './roster-codec';
 import { PROTOCOL_VERSION } from '../constants';
 import { fuelTenths } from '../fuel';
 import { JET_FUEL_FULL, JET_SIDE } from '../jetpack';
@@ -136,6 +137,7 @@ export const MessageType = {
   SetLook: SET_LOOK_TYPE,
   Looks: LOOKS_TYPE,
   OwnerUnlock: OWNER_UNLOCK_TYPE,
+  Roster: ROSTER_TYPE,
   BountyState: BOUNTY_STATE_TYPE,
   Death: DEATH_TYPE,
   Join: JOIN_TYPE,
@@ -458,7 +460,7 @@ export interface SnapshotMessage {
   mags?: readonly Mag[];
 }
 
-export type Message = HelloMessage | JoinMessage | InputMessage | SnapshotMessage | CasinoActionMessage | CasinoStateMessage | BankActionMessage | BankStateMessage | MarketActionMessage | MarketStateMessage | CourtStateMessage | EstateActionMessage | EstateStateMessage | VolleyStateMessage | SpearStateMessage | RidesMessage | SkateRunMessage | SkydiveStateMessage | GearActionMessage | GearStateMessage | GunStoreActionMessage | GunStoreStateMessage | DrinkActionMessage | DrinkStateMessage | ZombieStateMessage | ZombieActionMessage | SetLookMessage | LooksMessage | BirdStateMessage | PropStateMessage | WallStateMessage | RebuildMessage | ToppleMessage | BuildingFireMessage | OwnerUnlockMessage | BountyStateMessage | DeathMessage | StuntEventMessage | RaceStateMessage | RaceActionMessage | FishMarketActionMessage | FishMarketStateMessage | TruckStateMessage | TruckActionMessage | SmuggleStateMessage | FishingActionMessage | FishingStateMessage | FishingLinesMessage | FortGunsMessage;
+export type Message = HelloMessage | JoinMessage | InputMessage | SnapshotMessage | CasinoActionMessage | CasinoStateMessage | BankActionMessage | BankStateMessage | MarketActionMessage | MarketStateMessage | CourtStateMessage | EstateActionMessage | EstateStateMessage | VolleyStateMessage | SpearStateMessage | RidesMessage | SkateRunMessage | SkydiveStateMessage | GearActionMessage | GearStateMessage | GunStoreActionMessage | GunStoreStateMessage | DrinkActionMessage | DrinkStateMessage | ZombieStateMessage | ZombieActionMessage | SetLookMessage | LooksMessage | BirdStateMessage | PropStateMessage | WallStateMessage | RebuildMessage | ToppleMessage | BuildingFireMessage | OwnerUnlockMessage | RosterMessage | BountyStateMessage | DeathMessage | StuntEventMessage | RaceStateMessage | RaceActionMessage | FishMarketActionMessage | FishMarketStateMessage | TruckStateMessage | TruckActionMessage | SmuggleStateMessage | FishingActionMessage | FishingStateMessage | FishingLinesMessage | FortGunsMessage;
 
 const HEADER = 2;
 /** Swim state: mode and flags, vault/climb ticks, push ticks, and breath. */
@@ -717,6 +719,7 @@ export function encode(message: Message): ArrayBuffer {
   else if (message.type === MessageType.Topple) size += toppleSize(message);
   else if (message.type === MessageType.Death) size += deathSize(message);
   else if (message.type === MessageType.BuildingFire) size += buildingFireSize(message);
+  else if (message.type === MessageType.Roster) size += rosterSize(message);
   else if (message.type === MessageType.BountyState) size += bountySize(message);
   else if (message.type === MessageType.SmuggleState) size += smuggleStateSize(message);
   else if (message.type === MessageType.GearAction || message.type === MessageType.GearState) size += gearSize(message);
@@ -789,6 +792,8 @@ export function encode(message: Message): ArrayBuffer {
     writeDeath(message, view, o);
   } else if (message.type === MessageType.BuildingFire) {
     writeBuildingFire(message, view, o);
+  } else if (message.type === MessageType.Roster) {
+    writeRoster(message, view, o);
   } else if (message.type === MessageType.BountyState) {
     writeBounty(message, view, o);
   } else if (message.type === MessageType.SmuggleState) {
@@ -1872,6 +1877,7 @@ function decodeMessage(data: ArrayBuffer | Uint8Array): Message {
       throw error;
     }
   }
+  if (type === MessageType.Roster) return readRoster(view, o, need);
   if (type === MessageType.BountyState) {
     try {
       return readBounty(view, o, need);
