@@ -216,7 +216,7 @@ async function seenAt(viewer: Page, id: number, at: { x: number; z: number }): P
 
 /** Leaves the room for the home screen (the menu's Leave, as lobby.spec.ts) and returns what the world left behind. */
 async function leave(page: Page): Promise<Left> {
-  await page.locator('.rb button[aria-label="Leave to menu"]').click();
+  await page.locator('.rb button[aria-label="Settings"]').click();
   await page.locator('.sm-leave').click();
   await expect(page.locator('.home-play')).toBeVisible();
   return page.evaluate(() => (window as unknown as { __gameLeft: Left }).__gameLeft);
