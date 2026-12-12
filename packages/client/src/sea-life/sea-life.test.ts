@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three/webgpu';
 import { carcassBites, MarinePhase, marineScale, Species, SPECIES, WATER_LEVEL, type MarineSnapshot } from '@game/shared';
+import type { AssetLibrary } from '../assets';
 import { SeaLife, type TearEvent } from './sea-life';
 import { Manatees, standInGeometry } from './manatee';
 
@@ -94,6 +95,32 @@ describe('shark bite blood', () => {
 const manatee = (over: Partial<MarineSnapshot> = {}): MarineSnapshot => ({ id: 20, species: Species.Manatee, phase: MarinePhase.Cruise, x: 0, y: WATER_LEVEL - 1.5, z: -10, yaw: 0, pitch: 0, target: 0, ...over });
 
 describe('manatees', () => {
+  it('applies the packed model’s node transform once without changing the cached geometry', async () => {
+    const scene = new THREE.Group();
+    const parent = new THREE.Group();
+    parent.scale.setScalar(0.5);
+    const packed = new THREE.BufferGeometry();
+    packed.setAttribute('position', new THREE.Int16BufferAttribute([0, 0, -32767, 0, 0, 32767], 3, true));
+    packed.setAttribute('normal', new THREE.Float32BufferAttribute([0, 1, 0, 0, 1, 0], 3));
+    const mesh = new THREE.Mesh(packed, new THREE.MeshBasicMaterial());
+    mesh.position.y = 0.1;
+    parent.add(mesh);
+    scene.add(parent);
+    const assets = { has: () => true, gltf: async () => ({ scene }) } as unknown as AssetLibrary;
+    const life = new SeaLife(assets, { count: 2, range: 50, lod: 1 });
+    life.update([manatee()], camera(), 1 / 60, 100);
+    await Promise.resolve();
+    const herd = life.group.getObjectByName('manatees') as THREE.Mesh;
+    const pos = herd.geometry.getAttribute('position');
+    expect(pos.getZ(0)).toBeCloseTo(-0.5);
+    expect(pos.getZ(1)).toBeCloseTo(0.5);
+    expect(pos.getY(0)).toBeCloseTo(0.05);
+    expect(packed.getAttribute('position').getZ(0)).toBe(-1);
+    life.dispose();
+    mesh.material.dispose();
+    packed.dispose();
+  });
+
   it('draws manatees and calves in one instanced draw, each its own length, a calf chubbier', () => {
     const life = new SeaLife(null, { count: 5, range: 100, lod: 0 });
     life.update([manatee(), manatee({ id: 21, species: Species.ManateeCalf, x: 1 })], camera(), 1 / 60, 100);

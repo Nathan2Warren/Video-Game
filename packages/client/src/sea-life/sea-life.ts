@@ -3,6 +3,7 @@ import { carcassBites, carcassLeft, isManatee, manateeStroke, MarinePhase, marin
 import type { AssetLibrary } from '../assets';
 import { MANATEE_MODEL, Manatees, type ManateePose } from './manatee';
 import { releaseClone } from '../release';
+import { toFloat } from '../float-geometry';
 import type { Hurry } from '../deferred-builds';
 import { framesDrawn } from '../pedestrians-view';
 import { newMount, type Mount } from '../speargun';
@@ -239,11 +240,12 @@ export class SeaLife {
             .gltf(MANATEE_MODEL, this.options.lod)
             .then((g) => {
               if (this.disposed) return;
-              let geometry: THREE.BufferGeometry | null = null;
-              g.scene.traverse((o) => {
-                if (!geometry && (o as THREE.Mesh).isMesh) geometry = (o as THREE.Mesh).geometry;
-              });
-              if (geometry) this.herd.setBody(geometry);
+              const mesh = g.scene.getObjectByProperty('isMesh', true) as THREE.Mesh | undefined;
+              if (!mesh) return;
+              // The packed GLB stores part of the one-metre body's scale on its nodes.
+              // The herd reads bare vertices, so bake that transform once on a private copy.
+              mesh.updateWorldMatrix(true, false);
+              this.herd.setBody(toFloat(mesh.geometry).applyMatrix4(mesh.matrixWorld));
             })
             .catch((e: unknown) => console.warn('manatee failed to load', e))
         : Promise.resolve();
@@ -253,7 +255,7 @@ export class SeaLife {
 
   /**
    * Loads the models for `species` (all of them by default) and compiles them against `scene`, so the first shark
-   * doesn't hitch. Each species warms once: the manatee is built in code and downloads nothing, so a manatee in range
+   * doesn't hitch. Each species warms once: the herd shares one body model, so a manatee in range
    * doesn't pull the shark and dolphin models into the first download.
    */
   async warm(renderer: THREE.WebGPURenderer, scene: THREE.Scene, camera: THREE.Camera, species: readonly Species[] = ALL_SPECIES): Promise<void> {
