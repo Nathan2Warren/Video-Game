@@ -14,6 +14,8 @@ export interface CreditEntry {
   license: string;
   url: string;
   note?: string;
+  /** Map-data entries only: the files under assets/miami/ this source feeds. Empty while its data is pending. */
+  files?: string[];
 }
 export interface CreditGroup {
   id: string;
@@ -106,6 +108,28 @@ export function sections(md: string): { heading: string; lines: string[] }[] {
     } else cur?.lines.push(line);
   }
   return out;
+}
+
+const MAP_BULLET = /^(.+?)\. ((?:(?!\. ).)+?), (https?:\/\/\S+?)\.?$/;
+
+/** The `## Miami map data (assets/miami)` bullets: `- **Title**: Author. Licence, url. Files: `a`, `b`.` (or `Files: (pending #N)`). */
+export function parseMapData(md: string): CreditEntry[] {
+  const sec = sections(md).find((s) => s.heading.startsWith('Miami map data'));
+  if (!sec) throw new Error('CREDITS.md has no "Miami map data" section');
+  const bullets: string[] = [];
+  for (const line of sec.lines) {
+    if (line.startsWith('- ')) bullets.push(line.slice(2).trim());
+    else if (/^\s+\S/.test(line) && bullets.length) bullets[bullets.length - 1] += ` ${line.trim()}`;
+  }
+  return bullets.map((b) => {
+    const m = /^\*\*(.+?)\*\*: (.+) Files: (.+)\.$/.exec(b);
+    if (!m) throw new Error(`Miami map data bullet is not "- **Title**: Author. Licence, url. Files: ...": ${b.slice(0, 80)}`);
+    const p = MAP_BULLET.exec(m[2]!.trim());
+    if (!p) throw new Error(`Miami map data bullet has no "Author. Licence, url.": ${m[1]}`);
+    const files = [...m[3]!.matchAll(/`([^`]+)`/g)].map((x) => x[1]!);
+    if (!files.length && !/^\(pending #\d+\)$/.test(m[3]!.trim())) throw new Error(`Miami map data bullet needs Files: \`a\`, \`b\` or (pending #N): ${m[1]}`);
+    return { title: m[1]!, author: p[1]!, license: p[2]!, url: p[3]!, files };
+  });
 }
 
 const SOUND_HOSTS = /freesound\.org|opengameart\.org|kenney\.nl/;
@@ -224,15 +248,6 @@ export const CREDITS_MANUAL: Record<string, CreditEntry[]> = {
     { title: 'Trojan Magnum Opus', author: 'Big Ole Healz', license: 'Supplied by the artist', url: '' },
     { title: 'Final Stand (home screen theme)', author: 'Big Ole Healz, made with Suno', license: 'Supplied by the artist', url: '' },
   ],
-  mapData: [
-    { title: 'Map data for Miami: building footprints (the islands too, with Key Biscayne and southern Virginia Key), streets, rail, parks, land use, bus stops, street lamps, waterfront paths, piers and marinas, island streets and their access, island parks and marinas, and the landmark footprint links and positions (South Beach additions, lifeguard stands and nightlife venues included)', author: '© OpenStreetMap contributors, via Overture Maps (2026-11-18.0) and the native OpenStreetMap extract of 2026-12-10', license: 'ODbL 1.0', url: 'https://www.openstreetmap.org/copyright' },
-    { title: '2021 Miami-Dade ITD Lidar (building heights, ground levels, seawall crests, and the island building footprints traced from it where OpenStreetMap has none)', author: 'NOAA Office for Coastal Management (dataset 10338, InPort 76028)', license: 'CC0 1.0', url: 'https://www.fisheries.noaa.gov/inport/item/76028' },
-    { title: '2023 orthophoto (Miami waterfront edge and marina traces, island landmark controls, planting density)', author: 'NOAA Office for Coastal Management', license: 'CC0 1.0', url: 'https://www.fisheries.noaa.gov/inport/item/71599' },
-    { title: 'Continually Updated Shoreline Product (Miami shoreline and island outlines)', author: 'NOAA National Geodetic Survey', license: 'Public domain', url: 'https://www.fisheries.noaa.gov/inport/item/60812' },
-    { title: '2021 bare-earth elevation model (Miami island ground summaries)', author: 'NOAA Office for Coastal Management', license: 'CC0 1.0', url: 'https://www.fisheries.noaa.gov/inport/item/76039' },
-    { title: 'NAIP imagery (Key Biscayne landmark locator)', author: 'USDA Farm Production and Conservation Business Center', license: 'Public domain', url: 'https://www.fsa.usda.gov/programs-and-services/aerial-photography/imagery-programs/naip-imagery/' },
-    { title: 'Miami shops, bars and restaurants (categories and positions only; names generated)', author: 'Overture Maps Foundation places, release 2026-11-18.0', license: 'CDLA Permissive 2.0', url: 'https://cdla.dev/permissive-2-0/' },
-  ],
   sounds: [
     { title: 'Chrysler LHS tire squeal 04', author: 'audible-edge', license: 'CC0 1.0', url: 'https://freesound.org/people/audible-edge/sounds/71739/' },
     { title: 'Dull thud', author: 'Gregory Weir (gregoryweir)', license: 'Public domain', url: 'https://commons.wikimedia.org/wiki/File:Dull_thud.ogg' },
@@ -288,7 +303,7 @@ export function buildCredits(root: string): CreditsData {
       { id: 'sounds', title: 'Sound effects', blurb: 'Recordings from Freesound and OpenGameArt, trimmed, looped and mixed for the game.', entries: [...sounds.values()].sort(sortBy) },
       { id: 'music', title: 'Music', blurb: 'Played on the home screen, the car radio, at Club Lucero and at the Harbor Key beach club.', entries: CREDITS_MANUAL.music! },
       { id: 'icons', title: 'Icons', blurb: 'The holster selector’s weapon and gear icons, from game-icons.net.', entries: CREDITS_MANUAL.icons! },
-      { id: 'map-data', title: 'Map data', blurb: 'The real Miami area is built from open map data.', entries: CREDITS_MANUAL.mapData! },
+      { id: 'map-data', title: 'Map data', blurb: 'The real Miami area is built from open map data.', entries: parseMapData(main) },
       { id: 'software', title: 'Software', entries: CREDITS_MANUAL.software! },
     ],
   };

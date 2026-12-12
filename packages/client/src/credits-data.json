@@ -3360,46 +3360,277 @@
    "blurb": "The real Miami area is built from open map data.",
    "entries": [
     {
-     "title": "Map data for Miami: building footprints (the islands too, with Key Biscayne and southern Virginia Key), streets, rail, parks, land use, bus stops, street lamps, waterfront paths, piers and marinas, island streets and their access, island parks and marinas, and the landmark footprint links and positions (South Beach additions, lifeguard stands and nightlife venues included)",
-     "author": "© OpenStreetMap contributors, via Overture Maps (2026-11-18.0) and the native OpenStreetMap extract of 2026-12-10",
+     "title": "OpenStreetMap via Overture Maps 2026-11-18.0 and the native extract of 2026-12-10",
+     "author": "© OpenStreetMap contributors (read through Overture Maps release 2026-11-18.0, OpenStreetMap-sourced features only, and our research packet's native extract of 2026-12-10 for Key Biscayne, southern Virginia Key, street furniture, waterfront paths and island public realm), and the landmark footprint links and positions (South Beach additions, lifeguard stands and nightlife venues included); every derived file is a database under the ODbL",
      "license": "ODbL 1.0",
-     "url": "https://www.openstreetmap.org/copyright"
+     "url": "https://www.openstreetmap.org/copyright",
+     "files": [
+      "buildings.json",
+      "buildings-beyond.json",
+      "streets.json",
+      "rail.json",
+      "landuse.json",
+      "landmarks.json",
+      "sb-landmarks.json",
+      "nightlife.json",
+      "street-furniture.json",
+      "street-lights.json",
+      "street-trees.json",
+      "waterfront.json",
+      "island-streets.json",
+      "island-features.json",
+      "crossings.json",
+      "meta.json",
+      "tiles/index.json",
+      "water/marinas.json",
+      "water/port.json",
+      "water/beach.json",
+      "water/seawalls.json"
+     ]
     },
     {
-     "title": "2021 Miami-Dade ITD Lidar (building heights, ground levels, seawall crests, and the island building footprints traced from it where OpenStreetMap has none)",
+     "title": "2021 Miami-Dade ITD Lidar (building heights, ground levels, seawall crests, bridge decks, and island footprints traced where OpenStreetMap has none)",
      "author": "NOAA Office for Coastal Management (dataset 10338, InPort 76028)",
      "license": "CC0 1.0",
-     "url": "https://www.fisheries.noaa.gov/inport/item/76028"
+     "url": "https://www.fisheries.noaa.gov/inport/item/76028",
+     "files": [
+      "buildings.json",
+      "buildings-beyond.json",
+      "civic.json",
+      "crossings.json",
+      "waterfront.json",
+      "water/bridges.json",
+      "water/seawalls.json",
+      "water/port.json",
+      "water/delta-7c.json",
+      "water/grade-breaks.json"
+     ]
     },
     {
-     "title": "2023 orthophoto (Miami waterfront edge and marina traces, island landmark controls, planting density)",
-     "author": "NOAA Office for Coastal Management",
+     "title": "2021 bare-earth elevation model, 2 ft (ground levels, island ground summaries)",
+     "author": "NOAA Office for Coastal Management (InPort 76039)",
      "license": "CC0 1.0",
-     "url": "https://www.fisheries.noaa.gov/inport/item/71599"
+     "url": "https://www.fisheries.noaa.gov/inport/item/76039",
+     "files": [
+      "ground/ground.json",
+      "ground/ground.bin",
+      "islands.json",
+      "water/beach.json",
+      "water/grade-breaks.json"
+     ]
     },
     {
-     "title": "Continually Updated Shoreline Product (Miami shoreline and island outlines)",
+     "title": "October 2023 coastal orthophoto (waterfront edge and marina traces, island landmark controls, planting density)",
+     "author": "NOAA Office for Coastal Management (InPort 71599)",
+     "license": "CC0 1.0",
+     "url": "https://www.fisheries.noaa.gov/inport/item/71599",
+     "files": [
+      "island-landmarks.json",
+      "vegetation-density.json",
+      "street-trees.json",
+      "waterfront.json",
+      "civic.json",
+      "water/beach.json",
+      "water/delta-7c.json",
+      "water/grade-breaks.json",
+      "water/port.json",
+      "water/seawalls.json"
+     ]
+    },
+    {
+     "title": "Continually Updated Shoreline Product, East Florida archive 2026-10-22 (shoreline and the 17 island outlines)",
+     "author": "NOAA National Geodetic Survey",
+     "license": "Public domain (credit NOAA National Geodetic Survey)",
+     "url": "https://www.fisheries.noaa.gov/inport/item/60812",
+     "files": [
+      "shoreline.json",
+      "islands.json",
+      "street-trees.json",
+      "waterfront.json",
+      "water/bathymetry.json",
+      "water/beach.json",
+      "water/seawalls.json"
+     ]
+    },
+    {
+     "title": "NAIP 2025 imagery (locator and check only on Key Biscayne and the marinas, beaches and port)",
+     "author": "USDA Farm Production and Business Center",
+     "license": "Public domain",
+     "url": "https://www.fsa.usda.gov/programs-and-services/aerial-photography/imagery-programs/naip-imagery/",
+     "files": [
+      "island-landmarks.json",
+      "vegetation-density.json",
+      "water/bathymetry-west.json",
+      "water/beach.json",
+      "water/delta-7c.json",
+      "water/grade-breaks.json",
+      "water/marinas.json",
+      "water/port.json",
+      "water/seawalls.json"
+     ]
+    },
+    {
+     "title": "Places, release 2026-11-18.0 (shops, bars and restaurants: categories and positions only; names generated, places under any other licence left out)",
+     "author": "Overture Maps Foundation",
+     "license": "CDLA Permissive 2.0",
+     "url": "https://cdla.dev/permissive-2-0/",
+     "files": [
+      "places.json",
+      "nightlife.json"
+     ]
+    },
+    {
+     "title": "BlueTopo, the National Bathymetric Source (seabed depths, with USACE Jacksonville District and NOAA NGS surveys)",
+     "author": "NOAA Office of Coast Survey",
+     "license": "CC0 1.0 (selected contributions only)",
+     "url": "https://nauticalcharts.noaa.gov/data/bluetopo.html",
+     "files": [
+      "water/bathymetry.json",
+      "water/bathymetry.bin",
+      "water/bathymetry-west.json",
+      "water/bathymetry-west.bin",
+      "water/marinas.json"
+     ]
+    },
+    {
+     "title": "Continuously Updated DEM (CUDEM) ninth arc-second topobathy (nearshore seabed)",
+     "author": "NOAA National Centers for Environmental Information",
+     "license": "Public domain",
+     "url": "https://www.ncei.noaa.gov/products/coastal-elevation-models",
+     "files": [
+      "water/bathymetry.json",
+      "water/bathymetry.bin"
+     ]
+    },
+    {
+     "title": "Tidal datums, Virginia Key 8723214 and nearby stations",
+     "author": "NOAA CO-OPS",
+     "license": "Public domain",
+     "url": "https://tidesandcurrents.noaa.gov/",
+     "files": [
+      "water/bathymetry.json",
+      "water/bathymetry-west.json",
+      "water/bridges.json"
+     ]
+    },
+    {
+     "title": "VDatum datum transformation",
      "author": "NOAA National Geodetic Survey",
      "license": "Public domain",
-     "url": "https://www.fisheries.noaa.gov/inport/item/60812"
+     "url": "https://vdatum.noaa.gov/",
+     "files": [
+      "water/bathymetry-west.json"
+     ]
     },
     {
-     "title": "2021 bare-earth elevation model (Miami island ground summaries)",
-     "author": "NOAA Office for Coastal Management",
-     "license": "CC0 1.0",
-     "url": "https://www.fisheries.noaa.gov/inport/item/76039"
-    },
-    {
-     "title": "NAIP imagery (Key Biscayne landmark locator)",
-     "author": "USDA Farm Production and Conservation Business Center",
+     "title": "Electronic Navigational Charts",
+     "author": "NOAA Office of Coast Survey",
      "license": "Public domain",
-     "url": "https://www.fsa.usda.gov/programs-and-services/aerial-photography/imagery-programs/naip-imagery/"
+     "url": "https://charts.noaa.gov/ENCs/ENCs.shtml",
+     "files": [
+      "water/bridges.json",
+      "water/seawalls.json"
+     ]
     },
     {
-     "title": "Miami shops, bars and restaurants (categories and positions only; names generated)",
-     "author": "Overture Maps Foundation places, release 2026-11-18.0",
-     "license": "CDLA Permissive 2.0",
-     "url": "https://cdla.dev/permissive-2-0/"
+     "title": "United States Coast Pilot 4 (bridge clearances)",
+     "author": "NOAA Office of Coast Survey",
+     "license": "Public domain",
+     "url": "https://nauticalcharts.noaa.gov/publications/coast-pilot/",
+     "files": [
+      "water/bridges.json"
+     ]
+    },
+    {
+     "title": "National Bridge Inventory 2026 (bridge clearances, spans and lanes)",
+     "author": "Federal Highway Administration",
+     "license": "Public domain",
+     "url": "https://www.fhwa.dot.gov/bridge/nbi.cfm",
+     "files": [
+      "water/bridges.json"
+     ]
+    },
+    {
+     "title": "Drawbridge operating rules, 33 CFR 117",
+     "author": "Office of the Federal Register",
+     "license": "Public domain",
+     "url": "https://www.govinfo.gov/",
+     "files": [
+      "water/bridges.json"
+     ]
+    },
+    {
+     "title": "eHydro hydrographic surveys 26-253 (2026) and 23-191 (2023)",
+     "author": "US Army Corps of Engineers Jacksonville District",
+     "license": "Public domain",
+     "url": "https://navigation.usace.army.mil/Survey/Hydro",
+     "files": [
+      "water/bathymetry-west.json"
+     ]
+    },
+    {
+     "title": "Regulatory public notices SAJ-2025-03081 and SAJ-2003-08818",
+     "author": "US Army Corps of Engineers Jacksonville District",
+     "license": "Public domain",
+     "url": "https://www.saj.usace.army.mil/Missions/Regulatory/Public-Notices/",
+     "files": [
+      "water/bathymetry-west.json",
+      "water/seawalls.json"
+     ]
+    },
+    {
+     "title": "Seventh District bridge notices",
+     "author": "US Coast Guard",
+     "license": "Public domain",
+     "url": "https://navcen.uscg.gov/",
+     "files": [
+      "water/bridges.json"
+     ]
+    },
+    {
+     "title": "Chart Supplement (Watson Island seaplane base X44)",
+     "author": "Federal Aviation Administration",
+     "license": "Public domain",
+     "url": "https://aeronav.faa.gov/",
+     "files": [
+      "water/marinas.json"
+     ]
+    },
+    {
+     "title": "Sentinel-2 L2A imagery 2026 (port layout check only), contains modified Copernicus Sentinel data",
+     "author": "European Space Agency, via Microsoft Planetary Computer",
+     "license": "Copernicus Sentinel data licence (free, attribution required)",
+     "url": "https://dataspace.copernicus.eu/data-collections/copernicus-sentinel-missions/sentinel-2",
+     "files": [
+      "water/port.json"
+     ]
+    },
+    {
+     "title": "Published facts, values only, no geometry and no photos (City of Miami, City of Miami Beach and its design documents of 2021 and 2025 and its public tree inventory counted per cell, FDOT District Six, the I-395 project, Fisher Island Community Association, Florida DEP beach survey statistics, the Port of Miami Tunnel, and marina, terminal and cruise-line operators and terminal builders)",
+     "author": "Their published reports and pages, cited per row in the tables",
+     "license": "Facts, not copyrightable",
+     "url": "https://www.miami.gov/",
+     "files": [
+      "water/marinas.json",
+      "water/seawalls.json",
+      "water/bridges.json",
+      "water/port.json",
+      "water/delta-7c.json",
+      "water/beach.json",
+      "water/sources.json"
+     ]
+    },
+    {
+     "title": "Landmark facts (heights, years, styles, status) and the research packet's own tables (facades, massing, night looks, construction stages, transit stations and the photo register)",
+     "author": "Public sources named per row in the files; photo references are research links only, never bundled, with author, licence and attribution kept per photo in `photo-credits.json`",
+     "license": "Facts, not copyrightable",
+     "url": "https://github.com/BigOleHealz/Video-Game/tree/main/docs/miami-recreation",
+     "files": [
+      "appearance.json",
+      "transit.json",
+      "photo-register.json",
+      "photo-credits.json"
+     ]
     }
    ]
   },

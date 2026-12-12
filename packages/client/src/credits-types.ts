@@ -5,6 +5,8 @@ export interface CreditEntry {
   license: string;
   url: string;
   note?: string;
+  /** Map-data entries: files under assets/miami/ the source feeds (not shown on the screen). */
+  files?: string[];
 }
 export interface CreditGroup {
   id: string;

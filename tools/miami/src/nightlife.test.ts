@@ -316,7 +316,7 @@ describe('Miami nightlife (#1334): rights', () => {
 
   it('is credited in CREDITS.md and the in-game map-data credits', () => {
     expect(readFileSync(join(ROOT, 'CREDITS.md'), 'utf8')).toMatch(/nightlife\.json/);
-    expect(readFileSync(join(ROOT, 'tools/assets/src/credits.ts'), 'utf8')).toMatch(/nightlife venues/i);
+    expect(readFileSync(join(ROOT, 'packages/client/src/credits-data.json'), 'utf8')).toMatch(/"nightlife\.json"/);
   });
 });
 

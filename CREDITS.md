@@ -2572,61 +2572,38 @@ Fiddler crabs on the mud along Mangrove Key's creeks (packages/client/src/mangro
 
 ## Miami map data (assets/miami)
 
-The real-Miami area (docs/MIAMI-ISLAND.md) is built from open map data, prepared by `tools/miami/`:
+The real-Miami area (docs/MIAMI-ISLAND.md) is built from open map data, prepared by `tools/miami/`. This section is
+read by `tools/assets/src/credits.ts`: each bullet becomes an entry of the in-game credits screen's Map data group
+(`pnpm assets:credits`), so keep this shape exactly (one bullet, wrapped lines indented, title with the vintage or
+release): `- **Title**: Author. Licence, https://url. Files: `file.json`, `other.json`.` Files are paths under
+`assets/miami/`; a bullet whose data has not shipped yet says `Files: (pending #NNNN)`. `credits.test.ts` fails when a
+file in `assets/miami/` is in no bullet, when a source named in a file's `meta` or in `water/sources.json` has no
+bullet, and when an image is committed there. A data ticket that ships a file adds it to the bullet of each source it
+reads (or a new bullet) and runs `pnpm assets:credits`. Landmark photo references are links only and never bundled.
+New Miami models, materials and props follow the generic sections of this file: CC0 first (ambientCG, Poly Haven),
+then CC BY; no Megascans or Fab, no stylised low-poly packs; each credited here, then `pnpm assets:credits`.
 
-- Building footprints, streets, rail, parks and land use: © OpenStreetMap contributors, available under the
-  Open Database License (ODbL 1.0), https://www.openstreetmap.org/copyright. Read through Overture Maps
-  (release 2026-11-18.0, OpenStreetMap-sourced features only), https://overturemaps.org. The derived files in
-  `assets/miami/` (buildings.json, streets.json, rail.json, landuse.json, and the landmark positions and
-  footprint links in landmarks.json, the South Beach landmark additions of sb-landmarks.json and their lifeguard-stand
-  markers included) are databases under the ODbL.
-- Island buildings (`assets/miami/buildings.json` and `assets/miami/buildings-beyond.json`, the latter holding Key
-  Biscayne and southern Virginia Key): © OpenStreetMap contributors, ODbL 1.0, https://www.openstreetmap.org/copyright.
-  Read through Overture Maps (release 2026-11-18.0, OpenStreetMap-sourced features only, ways and multipolygon
-  relations) and checked against the native OpenStreetMap extract of 2026-12-10 for Key Biscayne and southern Virginia
-  Key (our research packet); both files are databases under the ODbL. Each building's `island` tag is placed by the
-  NOAA CUSP island outlines (below); heights come from the 2021 Miami-Dade ITD Lidar (below).
-- Bus stops, bus shelters and street lamps (`assets/miami/street-furniture.json`): © OpenStreetMap contributors,
-  ODbL 1.0, https://www.openstreetmap.org/copyright, read from native OpenStreetMap nodes (extract checked
-  2026-12-10); the file is a database under the ODbL. Its Ocean Drive sidewalk dimensions are cited from City of
-  Miami Beach design documents (2021 and 2025); its other streetscape values are our estimates.
-- Waterfront edges and structures (`assets/miami/waterfront.json`): a database under the ODbL. Its OSM parts (beaches,
-  breakwaters, walls, piers, marinas and land use read through Overture Maps 2026-11-18.0; the baywalk and riverwalk
-  paths and the island piers, groynes, breakwaters and marinas read natively from OpenStreetMap by our research
-  packet, extract 2026-12-10) are © OpenStreetMap contributors, ODbL 1.0, https://www.openstreetmap.org/copyright.
-  The edges follow the NOAA CUSP shoreline (below); wall crests come from the 2021 Miami-Dade ITD Lidar and its 2 ft
-  bare-earth DEM (NOAA Office for Coastal Management, https://www.fisheries.noaa.gov/inport/item/76028 and
-  https://www.fisheries.noaa.gov/inport/item/76039, CC0 1.0); the Brickell Key hard-edge traces and island marina
-  traces were read from the NOAA 2023 orthophoto (https://www.fisheries.noaa.gov/inport/item/71599, CC0 1.0). Typed
-  seawall reaches and PortMiami berth lines are our research packet's (`assets/miami/water/`).
-- Building heights and ground levels: measured from the 2021 Miami-Dade ITD Lidar (NOAA Office for Coastal
-  Management, dataset 10338), public domain (CC0 1.0), https://www.fisheries.noaa.gov/inport/item/76028.
-- LiDAR-traced island footprints (`assets/miami/buildings.json` records with `footprintSource: 'lidar-trace'`): some
-  island building footprints are traced from the 2021 Miami-Dade ITD Lidar (NOAA Office for Coastal Management,
-  dataset 10338, InPort 76028), public domain (CC0 1.0), https://www.fisheries.noaa.gov/inport/item/76028, where
-  OpenStreetMap has no outline (`tools/miami/py/lidar_trace.py`, #1337). No county data is used.
-- Shoreline: NOAA National Geodetic Survey, Continually Updated Shoreline Product (East Florida, 2026-10-22),
-  https://www.fisheries.noaa.gov/inport/item/60812, no access or use constraints.
-- Landmark locator only (not shipped as geometry): Overture Maps places, CDLA Permissive 2.0.
-- Shops, bars and restaurants (`assets/miami/places.json`): Overture Maps Foundation places, release 2026-11-18.0,
-  CDLA Permissive 2.0, https://cdla.dev/permissive-2-0/ (categories and positions only; names generated). Places
-  from sources under any other licence are left out.
-- Landmark facts (heights, years, styles, status): public sources listed per landmark in `assets/miami/landmarks.json`.
-- Nightlife venues (`assets/miami/nightlife.json`): venue names, addresses, 2026 status and levels are facts cited per
-  venue from operator and state records (`statusSources`); no image, logo or marketing text is used. Each venue's
-  footprint link and position are part of the ODbL database (© OpenStreetMap contributors, via Overture Maps
-  2026-11-18.0, https://www.openstreetmap.org/copyright); Overture Maps places (CDLA Permissive 2.0) only located them.
-- Island land, streets and public realm (#1336): `assets/miami/islands.json` holds the 17 island outlines of the NOAA
-  National Geodetic Survey Continually Updated Shoreline Product (archive 2026-10-22, public domain, credit NOAA
-  National Geodetic Survey, https://www.fisheries.noaa.gov/inport/item/60812) with ground summaries from the NOAA 2021
-  bare-earth DEM (https://www.fisheries.noaa.gov/inport/item/76039, CC0 1.0). `assets/miami/island-streets.json` and
-  `assets/miami/island-features.json` (island streets, their access tags, parks, golf courses, marinas, piers, docks,
-  breakwaters, groynes, ferry terminals, beaches) are databases under the ODbL: © OpenStreetMap contributors, ODbL 1.0,
-  https://www.openstreetmap.org/copyright, read through Overture Maps (release 2026-11-18.0, OpenStreetMap-sourced
-  features only) and the native OpenStreetMap extract of 2026-12-10. `assets/miami/island-landmarks.json` (34
-  waterfront and landmark controls) and `assets/miami/vegetation-density.json` (planting density per 64 m cell) are
-  read from the NOAA 2023 Miami orthophoto (https://www.fisheries.noaa.gov/inport/item/71599, CC0 1.0), with USDA
-  NAIP imagery (public domain, https://www.fsa.usda.gov/programs-and-services/aerial-photography/imagery-programs/naip-imagery/) as the locator on Key Biscayne; the City of
-  Miami Beach public tree inventory appears only as a count of trees per cell.
+- **OpenStreetMap via Overture Maps 2026-11-18.0 and the native extract of 2026-12-10**: © OpenStreetMap contributors (read through Overture Maps release 2026-11-18.0, OpenStreetMap-sourced features only, and our research packet's native extract of 2026-12-10 for Key Biscayne, southern Virginia Key, street furniture, waterfront paths and island public realm), and the landmark footprint links and positions (South Beach additions, lifeguard stands and nightlife venues included); every derived file is a database under the ODbL. ODbL 1.0, https://www.openstreetmap.org/copyright. Files: `buildings.json`, `buildings-beyond.json`, `streets.json`, `rail.json`, `landuse.json`, `landmarks.json`, `sb-landmarks.json`, `nightlife.json`, `street-furniture.json`, `street-lights.json`, `street-trees.json`, `waterfront.json`, `island-streets.json`, `island-features.json`, `crossings.json`, `meta.json`, `tiles/index.json`, `water/marinas.json`, `water/port.json`, `water/beach.json`, `water/seawalls.json`.
+- **2021 Miami-Dade ITD Lidar (building heights, ground levels, seawall crests, bridge decks, and island footprints traced where OpenStreetMap has none)**: NOAA Office for Coastal Management (dataset 10338, InPort 76028). CC0 1.0, https://www.fisheries.noaa.gov/inport/item/76028. Files: `buildings.json`, `buildings-beyond.json`, `civic.json`, `crossings.json`, `waterfront.json`, `water/bridges.json`, `water/seawalls.json`, `water/port.json`, `water/delta-7c.json`, `water/grade-breaks.json`.
+- **2021 bare-earth elevation model, 2 ft (ground levels, island ground summaries)**: NOAA Office for Coastal Management (InPort 76039). CC0 1.0, https://www.fisheries.noaa.gov/inport/item/76039. Files: `ground/ground.json`, `ground/ground.bin`, `islands.json`, `water/beach.json`, `water/grade-breaks.json`.
+- **October 2023 coastal orthophoto (waterfront edge and marina traces, island landmark controls, planting density)**: NOAA Office for Coastal Management (InPort 71599). CC0 1.0, https://www.fisheries.noaa.gov/inport/item/71599. Files: `island-landmarks.json`, `vegetation-density.json`, `street-trees.json`, `waterfront.json`, `civic.json`, `water/beach.json`, `water/delta-7c.json`, `water/grade-breaks.json`, `water/port.json`, `water/seawalls.json`.
+- **Continually Updated Shoreline Product, East Florida archive 2026-10-22 (shoreline and the 17 island outlines)**: NOAA National Geodetic Survey. Public domain (credit NOAA National Geodetic Survey), https://www.fisheries.noaa.gov/inport/item/60812. Files: `shoreline.json`, `islands.json`, `street-trees.json`, `waterfront.json`, `water/bathymetry.json`, `water/beach.json`, `water/seawalls.json`.
+- **NAIP 2025 imagery (locator and check only on Key Biscayne and the marinas, beaches and port)**: USDA Farm Production and Business Center. Public domain, https://www.fsa.usda.gov/programs-and-services/aerial-photography/imagery-programs/naip-imagery/. Files: `island-landmarks.json`, `vegetation-density.json`, `water/bathymetry-west.json`, `water/beach.json`, `water/delta-7c.json`, `water/grade-breaks.json`, `water/marinas.json`, `water/port.json`, `water/seawalls.json`.
+- **Places, release 2026-11-18.0 (shops, bars and restaurants: categories and positions only; names generated, places under any other licence left out)**: Overture Maps Foundation. CDLA Permissive 2.0, https://cdla.dev/permissive-2-0/. Files: `places.json`, `nightlife.json`.
+- **BlueTopo, the National Bathymetric Source (seabed depths, with USACE Jacksonville District and NOAA NGS surveys)**: NOAA Office of Coast Survey. CC0 1.0 (selected contributions only), https://nauticalcharts.noaa.gov/data/bluetopo.html. Files: `water/bathymetry.json`, `water/bathymetry.bin`, `water/bathymetry-west.json`, `water/bathymetry-west.bin`, `water/marinas.json`.
+- **Continuously Updated DEM (CUDEM) ninth arc-second topobathy (nearshore seabed)**: NOAA National Centers for Environmental Information. Public domain, https://www.ncei.noaa.gov/products/coastal-elevation-models. Files: `water/bathymetry.json`, `water/bathymetry.bin`.
+- **Tidal datums, Virginia Key 8723214 and nearby stations**: NOAA CO-OPS. Public domain, https://tidesandcurrents.noaa.gov/. Files: `water/bathymetry.json`, `water/bathymetry-west.json`, `water/bridges.json`.
+- **VDatum datum transformation**: NOAA National Geodetic Survey. Public domain, https://vdatum.noaa.gov/. Files: `water/bathymetry-west.json`.
+- **Electronic Navigational Charts**: NOAA Office of Coast Survey. Public domain, https://charts.noaa.gov/ENCs/ENCs.shtml. Files: `water/bridges.json`, `water/seawalls.json`.
+- **United States Coast Pilot 4 (bridge clearances)**: NOAA Office of Coast Survey. Public domain, https://nauticalcharts.noaa.gov/publications/coast-pilot/. Files: `water/bridges.json`.
+- **National Bridge Inventory 2026 (bridge clearances, spans and lanes)**: Federal Highway Administration. Public domain, https://www.fhwa.dot.gov/bridge/nbi.cfm. Files: `water/bridges.json`.
+- **Drawbridge operating rules, 33 CFR 117**: Office of the Federal Register. Public domain, https://www.govinfo.gov/. Files: `water/bridges.json`.
+- **eHydro hydrographic surveys 26-253 (2026) and 23-191 (2023)**: US Army Corps of Engineers Jacksonville District. Public domain, https://navigation.usace.army.mil/Survey/Hydro. Files: `water/bathymetry-west.json`.
+- **Regulatory public notices SAJ-2025-03081 and SAJ-2003-08818**: US Army Corps of Engineers Jacksonville District. Public domain, https://www.saj.usace.army.mil/Missions/Regulatory/Public-Notices/. Files: `water/bathymetry-west.json`, `water/seawalls.json`.
+- **Seventh District bridge notices**: US Coast Guard. Public domain, https://navcen.uscg.gov/. Files: `water/bridges.json`.
+- **Chart Supplement (Watson Island seaplane base X44)**: Federal Aviation Administration. Public domain, https://aeronav.faa.gov/. Files: `water/marinas.json`.
+- **Sentinel-2 L2A imagery 2026 (port layout check only), contains modified Copernicus Sentinel data**: European Space Agency, via Microsoft Planetary Computer. Copernicus Sentinel data licence (free, attribution required), https://dataspace.copernicus.eu/data-collections/copernicus-sentinel-missions/sentinel-2. Files: `water/port.json`.
+- **Published facts, values only, no geometry and no photos (City of Miami, City of Miami Beach and its design documents of 2021 and 2025 and its public tree inventory counted per cell, FDOT District Six, the I-395 project, Fisher Island Community Association, Florida DEP beach survey statistics, the Port of Miami Tunnel, and marina, terminal and cruise-line operators and terminal builders)**: Their published reports and pages, cited per row in the tables. Facts, not copyrightable, https://www.miami.gov/. Files: `water/marinas.json`, `water/seawalls.json`, `water/bridges.json`, `water/port.json`, `water/delta-7c.json`, `water/beach.json`, `water/sources.json`.
+- **Landmark facts (heights, years, styles, status) and the research packet's own tables (facades, massing, night looks, construction stages, transit stations and the photo register)**: Public sources named per row in the files; photo references are research links only, never bundled, with author, licence and attribution kept per photo in `photo-credits.json`. Facts, not copyrightable, https://github.com/BigOleHealz/Video-Game/tree/main/docs/miami-recreation. Files: `appearance.json`, `transit.json`, `photo-register.json`, `photo-credits.json`.
 
 No Miami-Dade County GIS geometry or county-derived values are used in these files.

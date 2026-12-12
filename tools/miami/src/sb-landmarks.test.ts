@@ -310,8 +310,9 @@ describe('South Beach additions: rights (#1333)', () => {
   it('credits the landmark footprint links as part of the OSM database', () => {
     const section = readFileSync(join(ROOT, 'CREDITS.md'), 'utf8').split('## Miami map data (assets/miami)')[1] ?? '';
     const osm = section.split('\n- ').find((b) => b.includes('© OpenStreetMap contributors')) ?? '';
-    expect(osm).toMatch(/footprint links in landmarks\.json/);
-    expect(osm).toMatch(/sb-landmarks\.json/);
+    expect(osm).toMatch(/landmark footprint links and positions/);
+    expect(osm).toMatch(/`landmarks\.json`/);
+    expect(osm).toMatch(/`sb-landmarks\.json`/);
     const inGame = readFileSync(join(ROOT, 'packages/client/src/credits-data.json'), 'utf8');
     expect(inGame).toMatch(/landmark footprint links and positions/);
     expect(existsSync(join(MIAMI_DATA_DIR, 'sb-landmarks.json'))).toBe(true);
