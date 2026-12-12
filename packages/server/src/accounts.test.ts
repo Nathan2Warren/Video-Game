@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { WebSocket } from 'ws';
-import { CloseCode, decode, encode, MessageType, PROTOCOL_VERSION, type HelloMessage, type Message } from '@game/shared';
+import { CloseCode, createMessageDecoder, encode, MessageType, PROTOCOL_VERSION, type HelloMessage, type Message } from '@game/shared';
 import { SessionTokens } from './accounts/auth';
 import { AccountService } from './accounts/service';
 import { MemoryStore } from './accounts/store';
@@ -37,6 +37,7 @@ function enter(ticket: string) {
   const ws = new WebSocket(`${server!.url.replace('http', 'ws')}/ws?v=${PROTOCOL_VERSION}`);
   ws.binaryType = 'arraybuffer';
   const messages: Message[] = [];
+  const decode = createMessageDecoder();
   ws.on('message', (data) => messages.push(decode(data as ArrayBuffer)));
   ws.on('open', () => ws.send(encode({ type: MessageType.Join, room: '', mode: 'free', resume: '', ticket })));
   const closed = new Promise<{ code: number; reason: string }>((resolve) => ws.once('close', (code, reason) => resolve({ code, reason: reason.toString() })));

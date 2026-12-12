@@ -2,7 +2,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { createAccessGate } from './access-code';
 import { WebSocketServer, WebSocket, type RawData } from 'ws';
 import { randomBytes, randomInt } from 'node:crypto';
-import { MIAMI_DATA_HASH, ACCESS_CODE_CLOSE, BASE_SPAWN, seesCamp, seesProtest, type DogSnapshot, CITY_WITH_BASE, withMiamiTestBlock, DAY_LENGTH_S, hourOfEpoch, wireDayClock, type DayClock, CloseCode, decode, encode, initPhysics, MessageType, PROTOCOL_VERSION, ProtocolError, SNAPSHOT_EVERY_TICKS, TICK_DT, type JoinMessage, type BankStateMessage, type CasinoStateMessage, type MarketStateMessage, type EstateStateMessage, type SpearStateMessage, type Armory, type SkateRunMessage, type SkydiveStateMessage, type ZombieStateMessage, type BarricadesMessage, type InfectedStateMessage, type GearStateMessage, type GunStoreStateMessage, type DrinkStateMessage, type LooksMessage, type BirdStateMessage, type PropStateMessage, type WallStateMessage, type RebuildMessage, type ToppleMessage, type PedSnapshot, type Role, GAME_MODES, type GameMode, type BuildingFireMessage, type BountyStateMessage, type DeathMessage, type StuntEventMessage, type RaceStateMessage, type GearItem, type FishMarketStateMessage, type TruckStateMessage, type SmuggleStateMessage, type FishingStateMessage, type FishingLinesMessage, type FortGunsMessage } from '@game/shared';
+import { MIAMI_DATA_HASH, VehicleFrame, ACCESS_CODE_CLOSE, BASE_SPAWN, seesCamp, seesProtest, type DogSnapshot, CITY_WITH_BASE, withMiamiTestBlock, DAY_LENGTH_S, hourOfEpoch, wireDayClock, type DayClock, CloseCode, decode, encode, initPhysics, MessageType, PROTOCOL_VERSION, ProtocolError, SNAPSHOT_EVERY_TICKS, TICK_DT, type JoinMessage, type BankStateMessage, type CasinoStateMessage, type MarketStateMessage, type EstateStateMessage, type SpearStateMessage, type Armory, type SkateRunMessage, type SkydiveStateMessage, type ZombieStateMessage, type BarricadesMessage, type InfectedStateMessage, type GearStateMessage, type GunStoreStateMessage, type DrinkStateMessage, type LooksMessage, type BirdStateMessage, type PropStateMessage, type WallStateMessage, type RebuildMessage, type ToppleMessage, type PedSnapshot, type Role, GAME_MODES, type GameMode, type BuildingFireMessage, type BountyStateMessage, type DeathMessage, type StuntEventMessage, type RaceStateMessage, type GearItem, type FishMarketStateMessage, type TruckStateMessage, type SmuggleStateMessage, type FishingStateMessage, type FishingLinesMessage, type FortGunsMessage } from '@game/shared';
 import { FixedLoop, systemClock, type Clock } from './loop';
 import { seededDecks, seededRandom } from './casino';
 import { primePhysicsStep, warmUp } from './warmup';
@@ -166,6 +166,9 @@ interface RoomNet {
   roster: Roster;
   /** The account behind each signed-in player. */
   accounts: Map<number, string>;
+  /** Only this room's previous frame is needed. A new or resumed socket starts with no baseline. */
+  vehicleFrame?: VehicleFrame;
+  sentVehicles: WeakMap<WebSocket, number>;
   ticksSinceSnapshot: number;
   /** Rolling mean tick cost of this room, ms. */
   meanTickMs: number;
@@ -231,16 +234,18 @@ export async function startGameServer(options: GameServerOptions): Promise<GameS
         ws.send(encode(message));
       });
       // Rooms send snapshots on different ticks, so two rooms' sends don't land together.
-      net = { sockets, voice, away: new Map(), tokens: new Map(), names: new Map(), roster: new Roster(), accounts: new Map(), ticksSinceSnapshot: slot.index % SNAPSHOT_EVERY_TICKS, meanTickMs: 0 };
+      net = { sockets, voice, away: new Map(), tokens: new Map(), names: new Map(), roster: new Roster(), accounts: new Map(), sentVehicles: new WeakMap(), ticksSinceSnapshot: slot.index % SNAPSHOT_EVERY_TICKS, meanTickMs: 0 };
       nets.set(slot.id, net);
     }
     return net;
   };
 
   const isleScratch: number[] = [];
-  const publish = (room: Room, sockets: Map<number, WebSocket>): void => {
+  const publish = (room: Room, net: RoomNet): void => {
+    const { sockets } = net;
     const players = room.snapshotPlayers();
-    const vehicles = room.snapshotVehicles();
+    const frame = new VehicleFrame(room.tick, room.snapshotVehicles(), net.vehicleFrame);
+    net.vehicleFrame = frame;
     // Shots are cosmetic (tracers, hit markers): a client that skips this snapshot misses them.
     const shots = room.combat.takeShots();
     const blasts = room.combat.takeBlasts();
@@ -307,7 +312,9 @@ export async function startGameServer(options: GameServerOptions): Promise<GameS
     for (const [id, ws] of sockets) {
       if (ws.readyState !== WebSocket.OPEN || ws.bufferedAmount > MAX_BUFFERED) continue;
       const ack = room.players.get(id)?.ack ?? 0;
+      const vehicles = frame.forRecipient(net.sentVehicles.get(ws));
       ws.send(encode({ type: MessageType.Snapshot, tick: room.tick, ack, players, vehicles, chunks: room.takeChunks(id), shots, blasts, peds: pedsFor(id), drops: room.dropsFor(id), swings, pickups, marine: room.snapshotMarine(id), helis, treasures: room.treasuresFor(id), bridges: room.sim.bridgeStates, glass: room.takeGlass(id), rockets: room.combat.rocketList(), flares: room.combat.flareList(), burning, flaming, squashed, splatted, ...(ejected.length ? { ejected } : {}), threats: room.combat.threatList(room.tick), smoke: room.combat.smokeList(), charges: room.combat.charges.snapshot(), thrown: room.combat.throwables.thrownList(), fires: room.combat.throwables.fireList(), winding: room.combat.windingList(), dogs: dogsFor(id), drones: room.combat.drones.snapshot(), mags: room.magsFor(id) }));
+      net.sentVehicles.set(ws, room.tick);
     }
   };
 
@@ -398,7 +405,7 @@ export async function startGameServer(options: GameServerOptions): Promise<GameS
       net.ticksSinceSnapshot += ran;
       if (net.ticksSinceSnapshot >= SNAPSHOT_EVERY_TICKS) {
         net.ticksSinceSnapshot -= SNAPSHOT_EVERY_TICKS * Math.floor(net.ticksSinceSnapshot / SNAPSHOT_EVERY_TICKS);
-        publish(room, net.sockets);
+        publish(room, net);
       }
     }
   }, clock);

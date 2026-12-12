@@ -10,7 +10,7 @@
  *   CHURN=20 ...   # each bot leaves and rejoins every 20 s (a leak check)
  */
 import { WebSocket } from 'ws';
-import { Buttons, decode, encode, MessageType, MoveMode, WEAPONS, type InputCommand, type SnapshotMessage } from '@game/shared';
+import { Buttons, createMessageDecoder, encode, MessageType, MoveMode, WEAPONS, type InputCommand, type SnapshotMessage } from '@game/shared';
 
 const SERVER = process.env.SERVER ?? 'http://127.0.0.1:8787';
 const BOTS = Number(process.env.BOTS ?? 3);
@@ -62,6 +62,7 @@ function startBot(index: number): { stop(): void; stats(): string } {
   let deaths = 0;
   let wasDead = false;
   let n = 0;
+  const decode = createMessageDecoder();
   ws.on('message', (data: ArrayBuffer) => {
     bytesIn += data.byteLength;
     const m = decode(data);

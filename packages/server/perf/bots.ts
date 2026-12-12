@@ -1,6 +1,6 @@
 import { performance } from 'node:perf_hooks';
 import { WebSocket } from 'ws';
-import { Buttons, decode, encode, MessageType, type InputCommand, type SnapshotMessage } from '@game/shared';
+import { Buttons, createMessageDecoder, encode, MessageType, type InputCommand, type SnapshotMessage } from '@game/shared';
 
 import { CAFE_AT, CRASH_CAR, GAP_AT, MISSED, RUN_IN, runInBlocked, SWING } from './run-in';
 
@@ -63,6 +63,7 @@ export function startBot(wsUrl: string, role: 'driver' | number, onSnapshot?: (m
   /** Where the driver was each half second over the last 20 s, printed by describe() when a run fails. */
   const trail: string[] = [];
   let trailAt = 0;
+  const decode = createMessageDecoder();
   ws.on('message', (data: ArrayBuffer) => {
     const m = decode(data);
     if (m.type === MessageType.Hello) id = m.playerId;
