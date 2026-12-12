@@ -1,6 +1,7 @@
 import { buildViaduct, VIADUCT_STEP, type BarrierGap, type Viaduct } from '../../viaduct';
 import { FLOOR_DEPTH, WATER_LEVEL } from '../../water';
 import { navd88ToGameY } from './frame';
+export { crossingAxis, crossingLookup, deckNavd88At, loadCrossingProfiles, readCrossingProfiles, type CrossingProfiles } from './crossing-profiles';
 
 /**
  * Miami's crossings (docs/MIAMI-ISLAND.md MI4, docs/miami/ARCHITECTURE.md §5): the MacArthur and Venetian causeways, the

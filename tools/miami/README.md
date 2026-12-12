@@ -111,5 +111,25 @@ under `dist-assets/miami/` with a manifest id, and the server (`MiamiTables`) an
 5. Read it with `tables.load('miami/<name>')` (server: from the zone, on wake; client: from the lazy chunk). A decoder
    that turns sections into game structures goes in `packages/shared/src/world/miami/` and stays pure.
 
-Users to come: crossings (#1339), street furniture (#1340), waterfront/port (#1341), places/civic (#1342), islands
+Users to come: street furniture (#1340), waterfront/port (#1341), places/civic (#1342), islands
 (#1336), nightlife (#1334), island land and realm (#1336, packet-local JSON, not yet a table), bathymetry's reader (#1344), the road graph (#1450).
+
+## Physical bridge profiles (#1339)
+
+From `tools/miami/py`, install `requirements.txt` and run `python3 crossings.py --profiles-only`. This preserves the MI4 route bake. The regular LiDAR rebuild also writes the profiles. `python3 -m unittest test_bridge_profiles` checks rejected input frames, NOAA raster heights and a deterministic rerun. Additional 2 ft DEM tiles download once into `../.cache/profile-dem` and must match the URLs and SHA-256 digests in `profile-dem.json`. Use `--nbi /path/to/FL26.geojson` to refresh the small, public-field-only extract from the [FHWA inventory](https://www.fhwa.dot.gov/bridge/nbi/2026/GeoJSON/FL26.geojson). The remaining OSM lane controls in `bridge_profiles.py` cite way versions. After regenerating, run `python3 grid.py --check`, `python3 blockout.py --check`, then `pnpm miami:hash` and `pnpm assets` at the root.
+
+The OSM intervals below combine by physical structure. A suffix after the Overture prefix identifies the span. Primary stationing follows the travel direction of the selected axis. Intervals on another lane retain their projected start and end distances. Each source row is keyed by span or island bridge ID, station and median. The 2021 survey and the 2026 SNBI structural dimensions have independent boundaries.
+
+| Profile ID | Merged span IDs |
+| --- | --- |
+| 874663 | a49587bf-1, 1b56fef7-1/2/3, 8fbc754b-1 |
+| 874664 | 49015227-1/2/3 |
+| 874545 | ad99eeca-2, e19a93c4-1 |
+| 874544 | osm-w11129363-1, osm-w42690329-1 |
+| brickell-key-drive | 2513baa6-1, e81f70fe-1 |
+| macarthur-eb | 2a5772ca-1, 0f4a79b8-1, 434b78ca-1 |
+| macarthur-wb | dcfe07e1-1, ee5fd767-1, 8643da6b-1 |
+| macarthur-east | 93bfc772-1, 87885114-1, 367ad5ce-1 |
+| port-east-ramp | cd7063df-1, 7764b4b7-1 |
+
+For review, install matplotlib and run `python3 profile_plots.py OUTPUT_DIR /path/to/tiles/*.tif` with [NOAA 2023 imagery](https://www.fisheries.noaa.gov/inport/item/71599). The plan uses 579000e2853000n, 582000e2853000n, 585000e2853000n, 579000e2850000n, 582000e2850000n and 582000e2847000n. Transparent regions have no coverage. See [the approximations register](../../docs/miami/approximations.md#physical-bridge-profiles-1339) for the treatment of overlapping estimated ramps, water and unsampled intervals.

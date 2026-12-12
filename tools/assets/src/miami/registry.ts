@@ -9,6 +9,7 @@ import { MIAMI_TREE_SOURCES, MIAMI_TREE_SPECIES } from '../../../../packages/sha
 import { tileAt } from '../../../../packages/shared/src/world/miami/grid';
 import { groundOriginTile } from '../../../../packages/shared/src/world/miami/ground-pack';
 import { MIAMI_ORIGIN } from '../../../../packages/shared/src/world/miami/frame';
+import { CROSSING_COLUMNS } from '../../../../packages/shared/src/world/miami/crossing-profiles';
 import { encodeColumns, sourcesSha256, type TableIn } from './container';
 
 /**
@@ -25,7 +26,7 @@ import { encodeColumns, sourcesSha256, type TableIn } from './container';
  * metres, tiles in packet-local tile indices, so a whole-tile move of MIAMI_ORIGIN changes no table.
  *
  * Users to come (each registers here when its runtime wiring lands): the DEM ground (#1338, here), bathymetry (#1344,
- * here), crossings (#1339), street furniture (#1340), waterfront/seawalls and the port (#1341), places and civic
+ * here), street furniture (#1340), waterfront/seawalls and the port (#1341), places and civic
  * landmarks (#1342), islands (#1336), nightlife (#1334), the road graph (#1450).
  */
 export interface MiamiTableSpec {
@@ -61,6 +62,27 @@ interface GroundIndex {
 }
 
 export const MIAMI_TABLES: readonly MiamiTableSpec[] = [
+  {
+    // Physical profiles (#1339), distinct from the eased, drivable MI4 geometry.
+    // Consumers need two polylines per structure. Keep research fields out of the game.
+    id: 'miami/crossings',
+    sources: ['assets/miami/crossings.json'],
+    schemaVersion: 1,
+    shipped: ['columns', 'ids'],
+    build(repo) {
+      const { crossings } = json(repo, this.sources[0]!) as unknown as {
+        crossings: { id: string; axis: number[][]; deck: { s: number; deckTopNavd88: number }[] }[];
+      };
+      const rows = crossings.map((r) => ({ axis: r.axis, profile: r.deck.map((p) => [p.s, p.deckTopNavd88]) }));
+      return {
+        schemaVersion: this.schemaVersion,
+        records: rows.length,
+        sourceSha256: sourcesSha256(this.sources.map((f) => read(repo, f))),
+        meta: { columns: CROSSING_COLUMNS, ids: crossings.map((r) => r.id) },
+        sections: encodeColumns(rows, CROSSING_COLUMNS, (r, c) => (r as Record<string, unknown>)[c.name]).sections,
+      };
+    },
+  },
   {
     // The NOAA 2021 4 m bare-earth DEMs (#1338, tools/miami/py/ground.py): one section a 256 m tile, packet-local tile
     // indices, each the generator's raw-deflate blob of 65 x 65 zigzag-varint residuals (decoded by ground-pack.ts).

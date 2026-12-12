@@ -21,10 +21,38 @@ import { MIAMI_PREDICT_REACH, MIAMI_TILE_SLACK } from './residency';
 import CROSSINGS_JSON from '../../../../../assets/miami/crossings.json';
 import { MIAMI_LANDS } from './lands';
 import { provideMiamiCoast } from './coast-provide';
+import { crossingLookup } from './crossings';
+
+describe('physical deck lookups (#1339)', () => {
+  const records = new Map(CROSSINGS_JSON.crossings.map((c) => [c.id, {
+    axis: new Float32Array(c.axis.flatMap(([x, z]) => miamiPlaceExact(x!, z!))),
+    profile: new Float32Array(c.deck.flatMap((p) => [p.s, p.deckTopNavd88])),
+  }]));
+  const { crossingAxis, deckNavd88At } = crossingLookup(records);
+
+  it('queries the same world line without allocating, and interpolates three MacArthur stations', () => {
+    const id = 'macarthur-wb';
+    expect(crossingAxis(id)).toBe(records.get(id)!.axis);
+    const deck = CROSSINGS_JSON.crossings.find((c) => c.id === id)!.deck;
+    for (const i of [1, 17, 33]) {
+      const a = deck[i]!, b = deck[i + 1]!;
+      expect(deckNavd88At(id, (a.s + b.s) / 2)).toBeCloseTo((a.deckTopNavd88 + b.deckTopNavd88) / 2, 4);
+    }
+    expect(deckNavd88At(id, -1)).toBeCloseTo(deck[0]!.deckTopNavd88);
+    expect(deckNavd88At(id, 10_000)).toBeCloseTo(deck.at(-1)!.deckTopNavd88);
+    expect(deckNavd88At('missing', 1)).toBeUndefined();
+    expect(crossingAxis('missing')).toBeUndefined();
+  });
+
+  it('retains the William Powell peak in NAVD88 metres', () => {
+    const peak = CROSSINGS_JSON.crossings.find((c) => c.id === '874545')!.deck.reduce((a, b) => a.deckTopNavd88 > b.deckTopNavd88 ? a : b);
+    expect(deckNavd88At('874545', peak.s)).toBeCloseTo(26.97, 2);
+  });
+});
 
 /** The shipped data with everything (crossings.json: the controls the runtime copy leaves out). */
 // crossings.json is packet-local (#1644); the runtime copy is placed through the frame (crossings_bake.py).
-const FULL = placeCrossings(CROSSINGS_JSON as unknown as CrossingsData);
+const FULL = placeCrossings(CROSSINGS_JSON.drivable as unknown as CrossingsData);
 const DATA = decodeCrossings(MIAMI_CROSSINGS_DATA);
 
 /** crossings.json's carriageway centrelines placed in the world, as crossings_bake.py places them (miamiPlaceExact). */

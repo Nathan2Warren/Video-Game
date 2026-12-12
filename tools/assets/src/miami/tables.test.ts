@@ -12,17 +12,61 @@ import { readMiamiTrees } from '../../../../packages/shared/src/world/miami/tree
 import { MIAMI_TREE_SPECIES } from '../../../../packages/shared/src/world/miami/street-trees';
 import { readMiamiLamps } from '../../../../packages/shared/src/world/miami/lamps-table';
 import { MIAMI_LAMP_TINTS, MIAMI_LAMP_TYPES } from '../../../../packages/shared/src/world/miami/street-lights';
-import { MIAMI_ORIGIN, miamiToWorld } from '../../../../packages/shared/src/world/miami/frame';
+import { miamiGroundY } from '../../../../packages/shared/src/world/miami/ground';
+import { MIAMI_ORIGIN, miamiToWorld, navd88ToGameY } from '../../../../packages/shared/src/world/miami/frame';
 import { EXTRA_SHIPPED_DATA } from '../../../miami/src/data-hash';
 import { encodeColumns, sourcesSha256, writeMiamiTable } from './container';
 import { MIAMI_TABLES } from './registry';
 import { buildMiamiTables } from './build';
+import { readCrossingProfiles } from '../../../../packages/shared/src/world/miami/crossing-profiles';
 
 const repo = resolve(import.meta.dirname, '../../../..');
 const inflate: Inflate = async (b) => new Uint8Array(inflateRawSync(b));
 const built = new Map(MIAMI_TABLES.map((s) => [s.id, readMiamiTable(writeMiamiTable(s.build(repo)))]));
 
 describe('Miami tables (#1551)', () => {
+  it('anchors the packed approach controls to the same bilinear field as physics', async () => {
+    const store = new MiamiGroundStore(built.get('miami/ground')!, inflate);
+    const holder = {};
+    await store.want(holder, store.keys());
+    const field = { ...store.field, cut: () => { throw new Error('no mesh in a height query'); } };
+    type Ramp = { outer: [number, number]; groundSource: string; groundNavd88: number };
+    const survey = JSON.parse(readFileSync(join(repo, 'assets/miami/crossings.json'), 'utf8')) as {
+      crossings: { approachControls: Ramp[]; approaches: Ramp[] }[];
+    };
+    const packed = (key: 'approachControls' | 'approaches') =>
+      survey.crossings.flatMap((c) => c[key]).filter((r) => r.groundSource === 'ground.bin');
+    const originals = packed('approachControls');
+    const landings = packed('approaches');
+    expect(originals).toHaveLength(43);
+    expect(landings).toHaveLength(48);
+    for (const r of [...originals, ...landings]) {
+      const { x, z } = miamiToWorld(...r.outer);
+      expect(Math.abs(miamiGroundY(x, z, field) - navd88ToGameY(r.groundNavd88))).toBeLessThan(0.001);
+    }
+    store.release(holder);
+  });
+
+  it('miami/crossings decodes once and preserves every axis and profile within 1 mm', async () => {
+    const file = built.get('miami/crossings')!;
+    const lookup = await readCrossingProfiles(file, inflate);
+    expect(await readCrossingProfiles(file, inflate)).toBe(lookup);
+    expect(file.bytes.byteLength).toBeLessThan(150_000);
+    const survey = JSON.parse(readFileSync(join(repo, 'assets/miami/crossings.json'), 'utf8')) as {
+      crossings: { id: string; axis: [number, number][]; deck: { s: number; deckTopNavd88: number }[] }[];
+    };
+    expect(file.records).toBe(survey.crossings.length);
+    for (const c of survey.crossings) {
+      const axis = lookup.crossingAxis(c.id)!;
+      expect(axis.length).toBe(c.axis.length * 2);
+      c.axis.forEach(([x, z], i) => {
+        const p = miamiToWorld(x, z);
+        expect(Math.hypot(axis[2 * i]! - p.x, axis[2 * i + 1]! - p.z)).toBeLessThan(0.001);
+      });
+      for (const p of c.deck) expect(Math.abs(lookup.deckNavd88At(c.id, p.s)! - p.deckTopNavd88), c.id).toBeLessThan(0.001);
+    }
+  });
+
   it('registers every id the game may ask for, and only those', () => {
     expect(MIAMI_TABLES.map((s) => s.id).sort()).toEqual([...MIAMI_TABLE_IDS].sort());
   });

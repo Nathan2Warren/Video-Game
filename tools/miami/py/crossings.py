@@ -497,10 +497,19 @@ def read_approaches(path):
 # ---------------------------------------------------------------- main
 
 def main():
+    import bridge_profiles
     ap = argparse.ArgumentParser()
+    ap.add_argument("--profiles-only", action="store_true", help="refresh #1339 controls, preserving the MI4 route bake")
+    ap.add_argument("--nbi", help="refresh the FHWA extract from FL26.geojson")
     ap.add_argument("--approaches", help="CSV of approach/deck elevations to override the LiDAR profile near its rows")
     ap.add_argument("--only", help="comma-separated crossing ids (others are kept from the existing output)")
     a = ap.parse_args()
+    if a.profiles_only:
+        previous = json.loads(OUT.read_text())
+        frame.require_local(previous, OUT)
+        doc = bridge_profiles.build(previous.get("drivable", previous), a.nbi)
+        OUT.write_text(json.dumps(doc, separators=(",", ":")) + "\n")
+        return
 
     # Routed and measured in world metres on the placed data; written back packet-local (#1644).
     manifest = frame.load_placed(MANIFEST)
@@ -508,7 +517,7 @@ def main():
     deck_rows = packet_rows()
     approaches = read_approaches(a.approaches) if a.approaches else None
     only = set(a.only.split(",")) if a.only else None
-    previous = {c["id"]: c for c in frame.load_placed(OUT)["crossings"]} if OUT.exists() and only else {}
+    previous = {c["id"]: c for c in frame.load_placed(OUT)["drivable"]["crossings"]} if OUT.exists() and only else {}
 
     crossings = []
     report = []
@@ -590,7 +599,8 @@ def main():
             if cw["controls"]:
                 err = max(abs(height_at(cw["profile"], s) - h) for s, h in cw["controls"])
                 print(f"  controls {cw['id']:18s} {len(cw['controls']):3d} max err {err:.3f} m", file=sys.stderr)
-    OUT.write_text(json.dumps(frame.unplace({"meta": meta, "crossings": crossings}, OUT), separators=(",", ":")) + "\n")
+    drivable = frame.unplace({"meta": meta, "crossings": crossings}, OUT)
+    OUT.write_text(json.dumps(bridge_profiles.build(drivable, a.nbi), separators=(",", ":")) + "\n")
     print(f"wrote {OUT} ({OUT.stat().st_size / 1024:.0f} KB)", file=sys.stderr)
     # What the game reads of it, against the shipped coast (sections, road heights, the seawall's gaps; F2 #1570).
     import crossings_bake

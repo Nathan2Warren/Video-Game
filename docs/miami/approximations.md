@@ -1655,3 +1655,22 @@ Decks are OSM's pier polygons as mapped (assets/miami/landuse.json, ODbL: Miamar
 | Riverwalk | Public Riverwalk landings are not told apart from private quays (no data for them in assets/miami). | To do. |
 | Night | Dock lamps along every deck face every 24 m (emissive heads, no lights). | Estimate. |
 
+## Physical bridge profiles (#1339)
+
+The survey in `assets/miami/crossings.json` and the MI4 roads serve different purposes. The survey carries 2021 deck elevations in NAVD88 and 2026 inventory dimensions. The game still uses the eased roads under `drivable`. The nine groups of combined spans are listed in [the ingest guide](../../tools/miami/README.md#physical-bridge-profiles-1339).
+
+| Structures | Approximation or unresolved control |
+| --- | --- |
+| All | OSM positions are in packet-local metres. The primary road supplies the station axis for a shared deck. The other carriageway can have a different crown. Inventory width and length describe the entire structure. The sampled extent is `axisSpanM`. |
+| All | A 7.8% grade limit reconciles nearby medians from different transects. The survey keeps the original class-17 returns in `measurements`. Two South Miami Avenue fallback medians share one station. One 19-return point on Venetian 9 is used only to check the fitted profile. |
+| South Miami Avenue 874663 | Interpolate MI4 survey controls over the five gaps 1b56fef7 spans 1–3, 8fbc754b span 1 and a49587bf span 1. The short fork at the south end uses the primary lane’s profile. |
+| Rickenbacker West 874541 and 874542 | Interpolate MI4 controls over ad99eeca span 1 and 8a42bd61 span 1 and their end transitions. The proposed soffits came from a restricted drawing and are withheld. |
+| Terminal Island | Six deck observations remain measured. The landward ramps lack survey returns and use interpolation. |
+| All approaches | The 62 supplied outer controls are estimates. Where absent, the tangent normally extends 25 m. Three steep joins instead follow OSM roads to estimated terrain controls to keep the mean approach grade below 7.8%. Rickenbacker 874541 follows w801315868 for 40 m and South Miami 874664 follows w756212657 for 35 m. Brickell follows the w293375992 bend past its original control and continues 15 m along SE 4th Street (w11130903). The open end of fishing pier 874543 has no landward ramp. The ground value is from the 4 m bare-earth pack, a supplemental terrain raster or the source 2 ft NOAA DEM. Real grade breaks remain uncertain. |
+| Venetian pairs 874461/3, 874465/6 and 874471/2 | The projected ends cross. Each pair uses one estimated midpoint. The first two have water beneath the gap, so interpolate the deck between the measured ends. The third has a land control. Retain the original endpoints in `approachControls`. Four internal controls under the South Miami Avenue spans also fall in the river and never become landings. |
+| Star and Hibiscus links, Terminal Island, Port east and west ramps | Native OSM bridge lane counts of 2, 2, 1, 2 and 1. No width tags. Allow 3.3 m per lane with a 0.2 m margin on each side. Fishing pier 874543 has no current highway inventory width or lane count. |
+| All marine openings | The screened register supplies the named passage and local MHW reference. Transferring a charted clearance to NAVD88 assumes that local datum. Unknown pier widths, spacing, clearances and soffits remain null. |
+| Venetian | Fixed clearances apply at the middle-span centre only. The middle bay represents spacing and the individual lengths remain available for all 37 drawn bays. Bridges 9 and 11 have only a relative beam drop. Draw West and East have 27.432 m and 21.946 m horizontal openings. East uses the existing closed span from USCG D07 PN 02-26, February 6, 2026. |
+| South Miami Avenue | The charted 21 ft above MHW applies to the charted opening. The lower 19 ft FHWA screening figure has an unresolved restriction point and reference plane. |
+| I-395 | The 5c roadway minimum is 7.620 m east of FEC and 5.791 m west. The December 9 update in 7c still has no finished structure IDs, clearance survey or absolute soffit. The old MI4 scenery uses its separate 7.5 m estimate. |
+| Bear Cut 874544 | Beyond the playable sea and outside the valid NOAA 2023 imagery footprint. Only the source road and elevation controls are shown there. |
