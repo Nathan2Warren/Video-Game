@@ -611,6 +611,25 @@ export class PedestrianView {
     return this.views.get(id)?.infected?.fit ?? null;
   }
 
+  /** Follow a confirmed hit on the animated body, even as it lunges, crawls or falls. */
+  infectedImpact(id: number, partName: string, height: number, out: THREE.Vector3): boolean {
+    const view = this.views.get(id);
+    if (!this.group.visible || !view?.root.visible || !view.root.children.length || !isInfected(view.look)) return false;
+    const rig = this.ragdolls?.rigOf(`n${id}`);
+    const part = rig?.parts.find((p) => p.def.name === partName);
+    if (rig && part) {
+      const rotation = part.bone.getWorldQuaternion(this.hitRotation).multiply(part.restInv);
+      out.copy(part.capsule.center).multiplyScalar(rig.model.getWorldScale(this.tmp).x)
+        .applyQuaternion(rotation).add(part.bone.getWorldPosition(this.tmp));
+    } else {
+      // The lightweight placeholder has no bones. Use the impact height on its interpolated body.
+      out.copy(view.root.position);
+      out.y += height;
+    }
+    return true;
+  }
+  private readonly hitRotation = new THREE.Quaternion();
+
   /** Someone hit by a punch or a melee blow: a flinch from the waist up. */
   flinch(id: number): void {
     this.views.get(id)?.loco?.flinch();
