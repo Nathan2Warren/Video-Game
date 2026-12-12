@@ -3383,6 +3383,9 @@
      "license": "ODbL 1.0",
      "url": "https://www.openstreetmap.org/copyright",
      "files": [
+      "hero-footprints.json",
+      "street-furniture-poses.json",
+      "deck-links.json",
       "buildings.json",
       "buildings-beyond.json",
       "streets.json",
@@ -3412,6 +3415,11 @@
      "license": "CC0 1.0",
      "url": "https://www.fisheries.noaa.gov/inport/item/76028",
      "files": [
+      "facades/breakwater.json",
+      "facades/cardozo.json",
+      "facades/clevelander.json",
+      "facades/colony.json",
+      "deck-links.json",
       "buildings.json",
       "buildings-beyond.json",
       "civic.json",
@@ -3430,6 +3438,7 @@
      "license": "CC0 1.0",
      "url": "https://www.fisheries.noaa.gov/inport/item/76039",
      "files": [
+      "crossings.json",
       "ground/ground.json",
       "ground/ground.bin",
       "islands.json",
@@ -3560,11 +3569,12 @@
      ]
     },
     {
-     "title": "National Bridge Inventory 2026 (bridge clearances, spans and lanes)",
+     "title": "National Bridge Inventory 2026 (bridge dimensions, clearances, spans and lanes)",
      "author": "Federal Highway Administration",
      "license": "Public domain",
      "url": "https://www.fhwa.dot.gov/bridge/nbi.cfm",
      "files": [
+      "crossings.json",
       "water/bridges.json"
      ]
     },
@@ -3629,6 +3639,7 @@
      "license": "Facts, not copyrightable",
      "url": "https://www.miami.gov/",
      "files": [
+      "street-furniture-poses.json",
       "water/marinas.json",
       "water/seawalls.json",
       "water/bridges.json",
@@ -3644,6 +3655,10 @@
      "license": "Facts, not copyrightable",
      "url": "https://github.com/BigOleHealz/Video-Game/tree/main/docs/miami-recreation",
      "files": [
+      "facades/breakwater.json",
+      "facades/cardozo.json",
+      "facades/clevelander.json",
+      "facades/colony.json",
       "appearance.json",
       "transit.json",
       "photo-register.json",

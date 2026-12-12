@@ -1,15 +1,17 @@
 import * as THREE from 'three/webgpu';
 import { float, materialColor, mix, mx_noise_float, positionWorld, vec3 } from 'three/tsl';
 import { BlockoutColliders } from '@game/shared/miami-blockout-physics';
-import { decodeBlockout, groundFieldOf, type MiamiGroundField, MIAMI_BANK_BOUNDS, MIAMI_CHANNEL, MIAMI_LANDS, MIAMI_SEA, MIAMI_VIEW_MARGIN, seabedY, WATER_LEVEL, type BlockLayout, type MiamiBlockout } from '@game/shared';
+import { decodeBlockout, groundFieldOf, type Destruction, type MiamiGroundField, MIAMI_BANK_BOUNDS, MIAMI_CHANNEL, MIAMI_LANDS, MIAMI_SEA, MIAMI_VIEW_MARGIN, seabedY, WATER_LEVEL, type BlockLayout, type MiamiBlockout } from '@game/shared';
 import { shoreMaterial } from '../beach-shore';
 import { apronCells, LOW_SEA_BOX, type SkyMeshData } from '../skyline-plan';
 import { MiamiAmbience } from './ambience';
+import { DecoHeroesView, type DecoContext } from './deco-heroes-view';
 import { provideCoast } from './coast';
 import { miamiTestHill } from '@game/shared/miami-ground';
 import { drain, miamiGroundBuild, stepFor } from './miami-ground';
-import { MASSING_AO, MiamiBlockoutView } from './miami-blockout-view';
+import { MASSING_AO, massingTone, MiamiBlockoutView } from './miami-blockout-view';
 import { MiamiFar } from './miami-far';
+import { MiamiPolyView } from './miami-poly-view';
 import { CrossingsView } from './crossings-view';
 import { browserInflate, MiamiTablesClient, type MiamiTableLookup } from './miami-tables';
 import { MiamiLampsView } from './miami-lamps-view';
@@ -19,7 +21,11 @@ import { MiamiTreesView, type MiamiTreesOptions } from './miami-trees-view';
 import { MarinaView } from './marina-view';
 import { StationsView } from './stations-view';
 import { RescueHqView } from './rescue-hq-view';
+import { MiamiFurnitureView, type FurnitureViewQuality } from './furniture-view';
+import { readMiamiFurniture } from '@game/shared/miami-tables';
+import { FurnitureColliders } from '@game/shared/miami-furniture-physics';
 import type { AssetLibrary } from '../assets';
+import type { PolySource } from '@game/shared/miami-poly';
 
 /**
  * Real Miami's client view (docs/MIAMI-ISLAND.md, MI1 and MI3): a lazy chunk, imported and built only once the camera
@@ -37,6 +43,8 @@ import type { AssetLibrary } from '../assets';
 const BED_STEP = 60;
 /** What the view builds a frame (ms): its ground, bed, blockout and far view, a step at a time. */
 const BUILD_MS = 3;
+/** What cut buildings' meshes may take a frame (ms), beside BUILD_MS (miami-poly-view.ts). */
+const POLY_MS = 2;
 /** The bed's tiles (m): each its own mesh, culled on its own. */
 const BED_TILE = 1500;
 /** How far past the Miami sea's walls (m) Low's added far sea runs. */
@@ -49,6 +57,8 @@ export interface MiamiMaterials {
   sand: THREE.Material;
   grass: THREE.Material;
   seawall?: THREE.Material;
+  /** The city kit's surfaces and the tier, for the hero hotels (deco-heroes-view.ts). Absent: no heroes. */
+  deco?: DecoContext;
 }
 
 /**
@@ -58,12 +68,25 @@ export interface MiamiMaterials {
 export interface MiamiBlockoutLoaded {
   data: MiamiBlockout;
   colliders: BlockoutColliders;
+  /** A building's massing tone (sRGB hex) from its id and its roof's height: its debris and its mound take it. */
+  tone(id: string, top: number): number;
 }
 
 export async function loadMiamiBlockout(): Promise<MiamiBlockoutLoaded> {
-  const { MIAMI_BLOCKOUT_DATA } = await import('@game/shared/miami-blockout');
+  // The heroes' collider parts too: their colliders are their own (the server's zone loads the same).
+  const [{ MIAMI_BLOCKOUT_DATA }, heroes] = await Promise.all([import('@game/shared/miami-blockout'), import('@game/shared/miami-heroes')]);
   const data = decodeBlockout(MIAMI_BLOCKOUT_DATA);
-  return { data, colliders: new BlockoutColliders(data, groundFieldOf(MIAMI_LANDS)) };
+  return { data, colliders: new BlockoutColliders(data, heroes.shippedHeroParts(), groundFieldOf(MIAMI_LANDS)), tone: (id, top) => massingTone(id, top).getHex(THREE.SRGBColorSpace) };
+}
+
+/**
+ * What cuts Miami's buildings into chunks (F6 #1574: `@game/shared/miami-poly`, a chunk of its own, fetched only in a
+ * room whose Hello says Miami's buildings can be destroyed), for Simulation.setMiamiPoly: the source of this decode,
+ * on the ground its colliders stand on.
+ */
+export async function loadMiamiPoly(data: MiamiBlockout): Promise<PolySource> {
+  const { polySource } = await import('@game/shared/miami-poly');
+  return polySource(data, groundFieldOf(MIAMI_LANDS));
 }
 
 /**
@@ -101,10 +124,14 @@ export class MiamiView {
   private readonly geometries: THREE.BufferGeometry[] = [];
   private readonly materials: THREE.Material[] = [];
   private readonly apron: { dispose(): void } | null;
+  /** The hero hotels (MI5), built over a few frames. */
+  readonly heroes: DecoHeroesView | null;
   /** The blockout over the ground, once attached (attachBlockout: within MIAMI_ZONE_REACH, its data loaded). */
   blockout: MiamiBlockoutView | null = null;
   /** The ground and massing past the far plane (miami-far.ts), with the blockout. Register it as a far layer. */
   far: MiamiFar | null = null;
+  /** The buildings cut into chunks (miami-poly-view.ts, F6 #1574), with the blockout: a skin of the debris view. */
+  poly: MiamiPolyView | null = null;
   private readonly kit: MiamiMaterials;
   /** The ground's build while it runs (update). */
   private job: Generator<void, void> | null;
@@ -138,6 +165,12 @@ export class MiamiView {
   /** The beach's lifeguard stations and the Ocean Rescue headquarters (#1447), once attached (attachStations). */
   stations: StationsView | null = null;
   rescueHq: RescueHqView | null = null;
+  /** The small street furniture (#1442, furniture-view.ts), once its table is in (attachFurniture). */
+  furniture: MiamiFurnitureView | null = null;
+  /** Its solid items for the prediction world (furniture-physics.ts), as the server's zone makes them. */
+  furnitureColliders: FurnitureColliders | null = null;
+  private furnitureAsked = false;
+  private furnitureFailed = false;
 
   /** `fine`: the crossings' close detail (Medium up). `testHill`: draw it on a hill this many metres high (`?groundtest`; the drawing only, the physics stay on Miami's own). `tables`: Miami's data tables by manifest id. */
   constructor(layout: BlockLayout, materials: MiamiMaterials, apron?: (sea: SkyMeshData) => { dispose(): void }, fine = false, testHill?: number, tables?: MiamiTableLookup, lampNear = fine ? 300 : 150, trees?: MiamiTreesOptions) {
@@ -177,6 +210,8 @@ export class MiamiView {
     this.group.add(this.crossings.group);
     this.job = this.build(layout);
     const m = MIAMI_APRON_MARGIN;
+    this.heroes = materials.deco ? new DecoHeroesView(materials.deco) : null;
+    if (this.heroes) this.group.add(this.heroes.group);
     this.apron = apron ? apron(apronCells({ west: MIAMI_SEA.west - m, east: MIAMI_SEA.east + m, north: MIAMI_SEA.north - m, south: MIAMI_CHANNEL.south }, LOW_SEA_BOX)) : null;
   }
 
@@ -208,6 +243,7 @@ export class MiamiView {
     if (this.job) drain(this.job);
     this.job = null;
     this.blockout?.buildAll();
+    this.poly?.buildAll();
     this.far?.buildAll();
   }
 
@@ -216,10 +252,14 @@ export class MiamiView {
     return m;
   }
 
-  /** Adds the blockout (streets, parks and beaches, the buildings' massing), built a few tiles a frame from here on. */
-  attachBlockout(data: MiamiBlockout): MiamiBlockoutView {
+  /**
+   * Adds the blockout (streets, parks and beaches, the buildings' massing), built a few tiles a frame from here on.
+   * `destruction`: the world's, so the buildings cut into chunks are drawn chunk by chunk (`poly`).
+   */
+  attachBlockout(data: MiamiBlockout, destruction?: Destruction): MiamiBlockoutView {
     if (this.blockout) return this.blockout;
     const materials = this.kit;
+    const massing = this.own(massingMaterial());
     this.blockout = new MiamiBlockoutView(data, {
       asphalt: this.own(layered(materials.asphalt.clone(), -2, -4)),
       // Footways and paths in the ground's own mottled paving (both take world-metre uvs): OSM traces where people walk, not
@@ -228,9 +268,14 @@ export class MiamiView {
       paving: this.own(layered(mottled(materials.sidewalk.clone() as THREE.MeshStandardNodeMaterial), -1.5, -3)),
       grass: this.own(layered(materials.grass.clone(), -1, -2)),
       sand: this.own(layered(shoreMaterial(materials.sand), -1, -2)),
-      massing: this.own(massingMaterial()),
+      massing,
     }, this.field);
     this.group.add(this.blockout.group);
+    if (destruction) {
+      // (Its chunks stand on the ground the prediction's colliders do, whatever hill a test draws.)
+      this.poly = new MiamiPolyView(data, massing, destruction, this.blockout, groundFieldOf(MIAMI_LANDS));
+      this.group.add(this.poly.group);
+    }
     this.far = new MiamiFar(data, MIAMI_LANDS, this.field);
     this.group.add(this.far.group);
     return this.blockout;
@@ -258,6 +303,37 @@ export class MiamiView {
     this.group.add(this.stations.group, this.rescueHq.group);
   }
 
+  /**
+   * Fetches the street furniture's table (`miami/furniture`) and adds its view (and the prediction world's colliders
+   * for it) once it's in. Called once with the view; a build without the table has none.
+   */
+  attachFurniture(assets: AssetLibrary | null, quality: FurnitureViewQuality): void {
+    if (this.furnitureAsked || !this.tables) return;
+    this.furnitureAsked = true;
+    this.tables
+      .load('miami/furniture')
+      .then((file) => readMiamiFurniture(file, browserInflate))
+      .then((records) => {
+        if (this.disposed) return;
+        this.furnitureColliders = new FurnitureColliders(records, groundFieldOf(MIAMI_LANDS));
+        this.furniture = new MiamiFurnitureView(records, this.field, assets, quality);
+        this.furniture.setNight(this.night);
+        this.group.add(this.furniture.group);
+      })
+      .catch((error: unknown) => {
+        this.furnitureFailed = true;
+        console.warn('Miami furniture', error);
+      });
+  }
+
+  /**
+   * Whether the furniture's solid items are still on their way (asked for, not in, not failed): main.ts holds a player
+   * starting in Miami until they're in, as the server's zone does (a spawn by a hydrant would otherwise mispredict).
+   */
+  get furnitureWaiting(): boolean {
+    return this.furnitureAsked && !this.furnitureColliders && !this.furnitureFailed && !this.disposed;
+  }
+
   private mesh(g: THREE.BufferGeometry, material: THREE.Material, name: string): void {
     this.geometries.push(g);
     const mesh = new THREE.Mesh(g, material);
@@ -271,6 +347,8 @@ export class MiamiView {
    * view ~250 ms), and picks the far squares to draw.
    */
   update(camera: THREE.PerspectiveCamera): void {
+    // Cut buildings' meshes first, on their own budget: a hole that is there on the server should show.
+    this.poly?.update(POLY_MS, camera.position.x, camera.position.z, camera.position.y);
     const start = performance.now();
     if (this.job && stepFor(this.job, BUILD_MS)) this.job = null;
     const left = () => Math.max(0, BUILD_MS - (performance.now() - start));
@@ -278,12 +356,15 @@ export class MiamiView {
     // Only the tiles out to the far plane and a margin (past it the far proxy draws Miami): F4 #1572.
     if (!this.job && this.blockout && left() > 0) this.blockout.update(camera.position.x, camera.position.z, left(), camera.far + MIAMI_VIEW_MARGIN);
     if (!this.job && this.far && left() > 0) this.far.step(left());
+    // The hero hotels' detail range (MI5).
+    this.heroes?.update(camera.position.x, camera.position.z);
     this.far?.update(camera);
     this.tables?.update(camera.position.x, camera.position.z);
     this.marina?.update(camera);
     this.lamps?.update(camera.position.x, camera.position.z);
     this.trees?.update(camera);
     this.stations?.update(camera.position);
+    this.furniture?.update(camera.position.x, camera.position.z);
   }
 
   private night = 0;
@@ -291,6 +372,7 @@ export class MiamiView {
   setNight(night: number): void {
     this.night = night;
     this.lamps?.setNight(night);
+    this.furniture?.setNight(night);
     this.far?.setNight(night);
     this.crossings.setNight(night);
     this.marina?.setNight(night);
@@ -301,13 +383,19 @@ export class MiamiView {
     this.disposed = true;
     this.ambience.dispose();
     this.group.removeFromParent();
+    this.heroes?.dispose();
     this.lamps?.dispose();
     this.lamps = null;
     this.trees?.dispose();
     this.trees = null;
     this.treeColliders = null;
     this.lampRecords = null;
+    this.furniture?.dispose();
+    this.furniture = null;
+    this.furnitureColliders = null;
     this.tables?.dispose();
+    this.poly?.dispose();
+    this.poly = null;
     this.blockout?.dispose();
     this.blockout = null;
     this.far?.dispose();

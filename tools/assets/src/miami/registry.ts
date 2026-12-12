@@ -6,9 +6,12 @@ import { MIAMI_LAMP_COLUMNS, MIAMI_LAMP_SOURCES } from '../../../../packages/sha
 import { MIAMI_LAMP_TINTS, MIAMI_LAMP_TYPES } from '../../../../packages/shared/src/world/miami/street-lights';
 import { MIAMI_TREE_COLUMNS, MIAMI_TREE_SOLID } from '../../../../packages/shared/src/world/miami/trees-table';
 import { MIAMI_TREE_SOURCES, MIAMI_TREE_SPECIES } from '../../../../packages/shared/src/world/miami/street-trees';
+import { MIAMI_FURNITURE_COLUMNS, MIAMI_FURNITURE_SOURCES, MIAMI_FURNITURE_VARIANTS } from '../../../../packages/shared/src/world/miami/furniture-table';
+import { MIAMI_FURNITURE_KINDS } from '../../../../packages/shared/src/world/miami/street-furniture';
 import { tileAt } from '../../../../packages/shared/src/world/miami/grid';
 import { groundOriginTile } from '../../../../packages/shared/src/world/miami/ground-pack';
 import { MIAMI_ORIGIN } from '../../../../packages/shared/src/world/miami/frame';
+import { CROSSING_COLUMNS } from '../../../../packages/shared/src/world/miami/crossing-profiles';
 import { encodeColumns, sourcesSha256, type TableIn } from './container';
 
 /**
@@ -25,7 +28,7 @@ import { encodeColumns, sourcesSha256, type TableIn } from './container';
  * metres, tiles in packet-local tile indices, so a whole-tile move of MIAMI_ORIGIN changes no table.
  *
  * Users to come (each registers here when its runtime wiring lands): the DEM ground (#1338, here), bathymetry (#1344,
- * here), crossings (#1339), street furniture (#1340), waterfront/seawalls and the port (#1341), places and civic
+ * here), street furniture (#1340), waterfront/seawalls and the port (#1341), places and civic
  * landmarks (#1342), islands (#1336), nightlife (#1334), the road graph (#1450).
  */
 export interface MiamiTableSpec {
@@ -61,6 +64,27 @@ interface GroundIndex {
 }
 
 export const MIAMI_TABLES: readonly MiamiTableSpec[] = [
+  {
+    // Physical profiles (#1339), distinct from the eased, drivable MI4 geometry.
+    // Consumers need two polylines per structure. Keep research fields out of the game.
+    id: 'miami/crossings',
+    sources: ['assets/miami/crossings.json'],
+    schemaVersion: 1,
+    shipped: ['columns', 'ids'],
+    build(repo) {
+      const { crossings } = json(repo, this.sources[0]!) as unknown as {
+        crossings: { id: string; axis: number[][]; deck: { s: number; deckTopNavd88: number }[] }[];
+      };
+      const rows = crossings.map((r) => ({ axis: r.axis, profile: r.deck.map((p) => [p.s, p.deckTopNavd88]) }));
+      return {
+        schemaVersion: this.schemaVersion,
+        records: rows.length,
+        sourceSha256: sourcesSha256(this.sources.map((f) => read(repo, f))),
+        meta: { columns: CROSSING_COLUMNS, ids: crossings.map((r) => r.id) },
+        sections: encodeColumns(rows, CROSSING_COLUMNS, (r, c) => (r as Record<string, unknown>)[c.name]).sections,
+      };
+    },
+  },
   {
     // The NOAA 2021 4 m bare-earth DEMs (#1338, tools/miami/py/ground.py): one section a 256 m tile, packet-local tile
     // indices, each the generator's raw-deflate blob of 65 x 65 zigzag-varint residuals (decoded by ground-pack.ts).
@@ -212,6 +236,47 @@ export const MIAMI_TABLES: readonly MiamiTableSpec[] = [
         sourceSha256: sourcesSha256(this.sources.map((f) => read(repo, f))),
         meta: { columns: MIAMI_TREE_COLUMNS, enums, tiles },
         sections: encodeColumns(order, MIAMI_TREE_COLUMNS, get, enums).sections,
+      };
+    },
+  },
+  {
+    // Miami's small street furniture (#1442, tools/miami/src/street-furniture.ts: the shared miamiFurniturePoses run
+    // offline): one table, records grouped by packet-local tile (listed in the meta, like miami/places) so a reader can
+    // take the tiles near it. Ships position, yaw, kind, colour variant and whether the item is a mapped stop's.
+    id: 'miami/furniture',
+    sources: ['assets/miami/street-furniture-poses.json'],
+    schemaVersion: 1,
+    shipped: ['columns', 'enums', 'tiles'],
+    build(repo) {
+      const src = json(repo, this.sources[0]!) as unknown as { items: [number, number, number, number, number, number][] };
+      // Packet-local tiles: the world tile minus the one holding MIAMI_ORIGIN (every Miami table, ARCHITECTURE.md section 2).
+      const o = groundOriginTile();
+      const tileOf = (r: readonly number[]): [number, number] => {
+        const t = tileAt(r[0]! + MIAMI_ORIGIN.x, r[1]! + MIAMI_ORIGIN.z);
+        return [t.tx - o.tx, t.tz - o.tz];
+      };
+      const order = src.items.map((r, i) => ({ r, i, t: tileOf(r) })).sort((a, b) => a.t[0] - b.t[0] || a.t[1] - b.t[1] || a.i - b.i);
+      const tiles: [number, number, number][] = [];
+      for (const { t } of order) {
+        const last = tiles[tiles.length - 1];
+        if (last && last[0] === t[0] && last[1] === t[1]) last[2]++;
+        else tiles.push([t[0], t[1], 1]);
+      }
+      const enums = { kind: [...MIAMI_FURNITURE_KINDS], variant: [...MIAMI_FURNITURE_VARIANTS], source: [...MIAMI_FURNITURE_SOURCES] };
+      const at = { x: 0, z: 1, yaw: 2 } as const;
+      const get = (o: unknown, c: { name: string }): unknown => {
+        const r = (o as { r: number[] }).r;
+        if (c.name === 'kind') return MIAMI_FURNITURE_KINDS[r[3]!];
+        if (c.name === 'variant') return MIAMI_FURNITURE_VARIANTS[r[4]!];
+        if (c.name === 'source') return MIAMI_FURNITURE_SOURCES[r[5]!];
+        return r[at[c.name as keyof typeof at]];
+      };
+      return {
+        schemaVersion: this.schemaVersion,
+        records: order.length,
+        sourceSha256: sourcesSha256(this.sources.map((f) => read(repo, f))),
+        meta: { columns: MIAMI_FURNITURE_COLUMNS, enums, tiles },
+        sections: encodeColumns(order, MIAMI_FURNITURE_COLUMNS, get, enums).sections,
       };
     },
   },
