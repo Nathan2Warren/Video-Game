@@ -1,8 +1,16 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { CITY_WITH_BASE, initPhysics, onBoardwalk, isSwimming, MoveMode, PLACES, placeStart, POCKET_ZONE, WATER_LEVEL } from '@game/shared';
+import { CITY_WITH_BASE, initPhysics, onBoardwalk, isSwimming, MoveMode, PLACES, placeStart, POCKET_ZONE, TICK_DT, WATER_LEVEL } from '@game/shared';
+import { miamiZoneCrossings } from './miami-zone';
 import { Room } from './room';
 
 beforeAll(() => initPhysics());
+
+// South Miami's east deck runs north even though the baked carriageway id ends in "sb".
+const crests = [
+  { id: 'south-miami-avenue-bridge', deck: 's-miami-ave-sb', toward: 'north' },
+  { id: 'brickell-avenue-bridge', deck: 'brickell-ave-bridge', toward: 'north' },
+  { id: 'brickell-key-bridge', deck: 'brickell-key-in', toward: 'east' },
+];
 
 describe('place links (?at=)', () => {
   let room: Room;
@@ -25,7 +33,13 @@ describe('place links (?at=)', () => {
       if (!got!.sea) {
         // On the ground, a deck or a mound: never under the water's surface by more than a wade, nor up on a roof.
         expect(got!.y, spec.id).toBeGreaterThan(WATER_LEVEL - 0.5);
-        expect(got!.y, spec.id).toBeLessThan(8);
+        const bridge = crests.find((c) => c.id === spec.id);
+        if (bridge) {
+          const deck = miamiZoneCrossings().viaducts.find((v) => v.id === `miami:${bridge.deck}`)!;
+          const crest = deck.points.reduce((high, p) => p.h > high.h ? p : high);
+          expect(Math.hypot(got!.x - crest.x, got!.z - crest.z), spec.id).toBeLessThan(1);
+          expect(Math.abs(got!.y - crest.h), spec.id).toBeLessThan(0.2);
+        } else expect(got!.y, spec.id).toBeLessThan(8);
         expect(room.sim.physics.standingAt(got!.x, got!.z).clear, spec.id).toBe(true);
         // Not inside a building's footprint.
         for (const b of layout.buildings) {
@@ -33,6 +47,24 @@ describe('place links (?at=)', () => {
           expect(inside, `${spec.id} in ${b.id}`).toBe(false);
         }
       }
+    }
+  });
+
+  it('keeps new arrivals on the bridge crests facing Downtown or Brickell Key', async () => {
+    for (const { id, toward } of crests) {
+      await room.prepareStart(id);
+      const at = room.startAt(id)!;
+      expect(at, id).not.toBeNull();
+      // Forward is (-sin yaw, -cos yaw). North is -Z, east is +X.
+      const forward = toward === 'north' ? Math.cos(at.yaw) : -Math.sin(at.yaw);
+      expect(forward, id).toBeGreaterThan(0.98);
+      const player = room.addPlayer(at);
+      for (let i = 0; i < Math.round(1 / TICK_DT); i++) room.step();
+      const state = room.sim.players.get(player.id)!;
+      expect(isSwimming(state), id).toBe(false);
+      expect(Math.hypot(state.x - at.x, state.z - at.z), id).toBeLessThan(0.5);
+      expect(Math.abs(state.y - at.y), id).toBeLessThan(0.2);
+      room.removePlayer(player.id);
     }
   });
 
