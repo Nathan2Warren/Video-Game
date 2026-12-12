@@ -1,3 +1,6 @@
+/** Reserved select value (255 on the wire). Resolve against the last accepted equip, even between snapshots. */
+export const SELECT_PREVIOUS = 254;
+
 /** One fixed-rate input sample from a client. */
 export interface InputCommand {
   /** Increments by one per sample; wraps at 2^32. */
@@ -18,7 +21,7 @@ export interface InputCommand {
    * the wings (the camera's pitch then follows the jet instead). Quantised to 1/127. Defaults to 0.
    */
   stick?: number;
-  /** Edge event: switch straight to this weapon (an index into WEAPONS) if you carry it. */
+  /** Edge event: an index into WEAPONS, or SELECT_PREVIOUS to swap on foot. */
   select?: number;
 }
 

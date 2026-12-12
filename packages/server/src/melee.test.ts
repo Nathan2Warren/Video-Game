@@ -10,6 +10,7 @@ import {
   PICKUP_SPOTS,
   RESPAWN_TICKS,
   STARTING_WEAPONS,
+  SELECT_PREVIOUS,
   VEHICLE_HEALTH,
   Weapon,
   weaponBit,
@@ -177,6 +178,30 @@ describe('melee', () => {
 });
 
 describe('weapon inventory', () => {
+  it('swaps only accepted distinct equips, including purchases and touch cycles', () => {
+    const { room, a, send } = scuffle(1.4, Weapon.Carbine);
+    const arms = room.combat.arms.get(a.id)!;
+    const pick = (select: number) => {
+      send(a.id, 0, { select });
+      return arms.weapon;
+    };
+    expect(pick(SELECT_PREVIOUS)).toBe(Weapon.Carbine);
+    expect(pick(Weapon.Sidearm)).toBe(Weapon.Sidearm);
+    expect(pick(Weapon.Sidearm)).toBe(Weapon.Sidearm);
+    expect(pick(Weapon.Sword)).toBe(Weapon.Sidearm); // Not owned.
+    expect(pick(SELECT_PREVIOUS)).toBe(Weapon.Carbine);
+    expect(pick(SELECT_PREVIOUS)).toBe(Weapon.Sidearm);
+    expect(room.combat.buy(a.id, Weapon.Sword, room.tick)).toBe(true);
+    expect(pick(SELECT_PREVIOUS)).toBe(Weapon.Sidearm);
+    expect(pick(SELECT_PREVIOUS)).toBe(Weapon.Sword);
+    send(a.id, Buttons.Switch);
+    expect(arms.weapon).toBe(Weapon.Fists);
+    expect(pick(SELECT_PREVIOUS)).toBe(Weapon.Sword);
+    arms.owned &= ~weaponBit(Weapon.Fists);
+    expect(pick(SELECT_PREVIOUS)).toBe(Weapon.Sword);
+    room.dispose();
+  });
+
   it('select picks a weapon you carry and ignores one you do not; switch cycles what you carry', () => {
     const { room, a, send } = scuffle(1.4, Weapon.Carbine);
     const arms = room.combat.arms.get(a.id)!;
