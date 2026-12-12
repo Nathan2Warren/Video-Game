@@ -151,6 +151,34 @@ describe('Marine model loading', () => {
     return { asked, assets: assets as unknown as ConstructorParameters<typeof Marine>[0] };
   };
 
+  it('shares one far hull batch on Low, keeps the near model intact and frees the batch on disposal', async () => {
+    const paint = new THREE.MeshStandardMaterial();
+    paint.name = 'paint';
+    const source = new THREE.Group();
+    source.add(new THREE.Mesh(new THREE.BoxGeometry(4, 4, 4), paint), new THREE.Mesh(new THREE.BoxGeometry(4, 4, 4), paint));
+    source.children[0]!.name = 'unmerged-hull';
+    const assets = { has: () => true, lods: () => 4, instantiate: async () => source.clone() };
+    const marine = new Marine(assets as unknown as ConstructorParameters<typeof Marine>[0], 2, new THREE.MeshBasicNodeMaterial(), undefined, false, 35);
+    const update = (x: number) => marine.update([cruiser(x), { ...cruiser(170), id: 10 }], 1 / 60, { x: 0, z: 0 });
+    update(165);
+    await Promise.resolve();
+    const batches = marine.group.getObjectsByProperty('name', 'far-cruiser-paint') as THREE.Mesh[];
+    expect(batches).toHaveLength(2);
+    expect(batches[0]!.geometry).toBe(batches[1]!.geometry);
+    let disposed = 0;
+    batches[0]!.geometry.addEventListener('dispose', () => { disposed++; });
+    update(5);
+    await Promise.resolve();
+    update(5);
+    expect(marine.group.getObjectByName('boat 9')!.getObjectByName('unmerged-hull')).toBeDefined();
+    expect(marine.group.getObjectByName('boat 9')!.getObjectByName('far-cruiser-paint')).toBeUndefined();
+    expect(marine.group.getObjectByName('boat 10')!.getObjectByName('far-cruiser-paint')).toBeDefined();
+    expect(source.children).toHaveLength(2);
+    expect(disposed).toBe(0);
+    marine.dispose();
+    expect(disposed).toBe(1);
+  });
+
   it('fetches only the far LOD for a cruiser in sight but past the far range, and the near one once it closes in', () => {
     const { asked, assets } = library();
     const marine = new Marine(assets, 2, new THREE.MeshBasicNodeMaterial(), undefined, false, 70);
