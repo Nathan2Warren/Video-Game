@@ -1,4 +1,4 @@
-import { CastMode, FISH, FISHING_NOTICES, FishingActionCode, FishingPhase, fishWeightKg, GROUND_NAMES, type FishingFightView, type FishingStateMessage } from '@game/shared';
+import { CastMode, ROD_FISH, FISHING_NOTICES, FishingActionCode, FishingPhase, rodWeightKg, GROUND_NAMES, type RodKind, type FishingFightView, type FishingStateMessage } from '@game/shared';
 import { holdHint, keyTag, pressHint } from './input-hints';
 
 const CSS = `
@@ -56,8 +56,8 @@ export const rigLabel = (mode: number, touch: boolean): string => (touch ? (mode
 
 /** A landing's banner: the species, its size and weight, and what it's worth. */
 export function landedLine(l: NonNullable<FishingStateMessage['landed']>): { title: string; detail: string } {
-  const f = FISH[l.kind]!;
-  const kg = fishWeightKg(l.kind as never, l.lengthCm);
+  const f = ROD_FISH[l.kind]!;
+  const kg = rodWeightKg(l.kind as RodKind, l.lengthCm);
   return { title: f.name, detail: `${l.lengthCm} cm · ${kg.toFixed(1)} kg · ${l.kept ? `+$${l.value.toLocaleString('en-US')}` : 'let go: bag full'}` };
 }
 

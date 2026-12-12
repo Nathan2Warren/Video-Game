@@ -1,13 +1,44 @@
 import { describe, expect, it } from 'vitest';
 import { bagFishKg, bagHauling, bagKg, bagRefusal, DEMAND_FLOOR, DEMAND_STEP, FISH_BAG_COUNT, FISH_BAG_KG, FISH_NOTICES, fishStallAt, fishStallStatics, fishValue, isHaul, priceSale, FISH_STALL, FISHMONGER, type BagFish } from './fish-market';
-import { FISH, FishKind, TROPHY_SCALE } from './spearfish';
+import { FISH, FishKind, TROPHY_SCALE, bountyKind, BOUNTY_TICKS, fishWeightKg } from './spearfish';
+import { RodKind, ROD_FISH } from './rod-fish';
 import { initPhysics, PhysicsWorld } from './physics';
 import { CITY_WITH_BASE } from './world/military';
 
-const fish = (kind: FishKind, lengthCm: number, trophy = false, bounty = false): BagFish => ({ kind, lengthCm, trophy, bounty });
+const fish = (kind: RodKind, lengthCm: number, trophy = false, bounty = false): BagFish => ({ kind, lengthCm, trophy, bounty });
 const typical = (kind: FishKind): BagFish => fish(kind, Math.round(FISH[kind]!.length * 100 * 0.96));
 
 describe('fish prices', () => {
+  it('keeps the original eleven IDs, rates, weights and bounty rotation when the rod adds catches', () => {
+    expect(ROD_FISH.map((s) => s.id)).toEqual([
+      'coral-fish', 'atlantic-spadefish', 'great-barracuda', 'yellowfin-tuna', 'bluefin-tuna', 'marlin',
+      'spanish-mackerel', 'amberjack', 'giant-trevally', 'grouper', 'snapper', 'snook', 'tarpon',
+    ]);
+    expect(FISH.map((s) => s.pricePerKg)).toEqual([4, 6, 9, 22, 40, 30, 11, 13, 10, 18, 14]);
+    for (const kind of Object.values(FishKind)) {
+      expect(ROD_FISH[kind]).toBe(FISH[kind]);
+      expect(bagFishKg(fish(kind, 100))).toBe(fishWeightKg(kind, 100));
+      expect(bountyKind(kind * BOUNTY_TICKS)).toBe(kind);
+    }
+    expect(bountyKind(11 * BOUNTY_TICKS)).toBe(FishKind.Coral);
+  });
+
+  it('prices Sawgrass catches independently and carries the heaviest tarpon alone', () => {
+    const snook = fish(RodKind.Snook, 100);
+    const tarpon = fish(RodKind.Tarpon, 140);
+    const heavy = fish(RodKind.Tarpon, 190, true);
+    expect([bagFishKg(snook), bagFishKg(tarpon)]).toEqual([9, 31.6]);
+    expect([fishValue(snook), fishValue(tarpon)]).toEqual([21, 40]);
+    expect(bagRefusal([snook], tarpon)).toBeNull();
+    expect(isHaul(heavy)).toBe(true);
+    expect(bagRefusal([snook], heavy)).toBe('heavy');
+    const sale = priceSale([snook, tarpon, snook], FISH.map(() => 1), false);
+    expect(sale.sold.map((line) => line.price)).toEqual([21, 40, 19]);
+    expect(sale.demand[RodKind.Snook]).toBeCloseTo(DEMAND_STEP ** 2);
+    expect(sale.demand[RodKind.Tarpon]).toBeCloseTo(DEMAND_STEP);
+    expect(sale.demand.slice(0, FISH.length)).toEqual(FISH.map(() => 1));
+  });
+
   it('pay more for a longer fish and more for a trophy and a bounty', () => {
     for (const [kind] of FISH.entries()) {
       const k = kind as FishKind;

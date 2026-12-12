@@ -32,7 +32,7 @@ import {
   type FishingLinesMessage,
   type FishingNotice,
   type FishingStateMessage,
-  type FishKind,
+  type RodKind,
   type Rng,
   type Simulation,
 } from '@game/shared';
@@ -45,7 +45,7 @@ export interface FishingHooks {
    * A fish landed: put it in the catch bag (or pay for it). Returns whether it was kept (false: the bag is full and it
    * was let go) and what it is worth.
    */
-  store(id: number, fish: { kind: FishKind; lengthCm: number; record: boolean }): { kept: boolean; value: number };
+  store(id: number, fish: { kind: RodKind; lengthCm: number; record: boolean }): { kept: boolean; value: number };
 }
 
 /** The private state goes out this often while a fish is on (ticks), and the lines to everyone at most this often. */
@@ -71,7 +71,7 @@ interface Angler {
   castAt: number;
   strikeUntil: number;
   /** The fish that bit, waiting for the hook to be set. */
-  bite: { kind: FishKind; lengthCm: number } | null;
+  bite: { kind: RodKind; lengthCm: number } | null;
   fight: Fight | null;
   notice: number;
   noticeSeq: number;

@@ -1,7 +1,7 @@
 import {
   bagHauling,
   bagRefusal,
-  FISH,
+  ROD_FISH,
   FISH_MARKET_STATE_TYPE,
   FISHMONGER,
   fishNotice,
@@ -15,7 +15,7 @@ import {
   priceSale,
   TICK_HZ,
   type BagFish,
-  type FishKind,
+  type RodKind,
   type FishMarketStateMessage,
   type Hauler,
   type FishNotice,
@@ -68,7 +68,7 @@ export class FishMarket {
   }
 
   join(id: number): void {
-    this.divers.set(id, { bag: [], demand: FISH.map(() => 1), notice: 0, noticeSeq: 0, receiptSeq: 0, receipt: [], dirty: true });
+    this.divers.set(id, { bag: [], demand: ROD_FISH.map(() => 1), notice: 0, noticeSeq: 0, receiptSeq: 0, receipt: [], dirty: true });
   }
 
   remove(id: number): void {
@@ -88,7 +88,7 @@ export class FishMarket {
   }
 
   /** Whether `id`'s bag takes this fish now. A refusal is told to the diver. */
-  canStore(id: number, kind: FishKind, lengthCm: number): boolean {
+  canStore(id: number, kind: RodKind, lengthCm: number): boolean {
     const d = this.divers.get(id);
     if (!d) return false;
     const why = bagRefusal(d.bag, { kind, lengthCm });

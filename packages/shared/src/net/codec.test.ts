@@ -5,6 +5,7 @@ import { MAX_BURNING, STARTING_WEAPONS } from '../combat';
 import { VehicleModel } from '../boat';
 import { MAX_ROCKETS, RocketKind, rocketDirection } from '../rockets';
 import { MarinePhase, Species } from '../marine';
+import { ROD_FISH, RodKind } from '../rod-fish';
 import type { FishMarketStateMessage } from './fish-market-codec';
 import { BankActionCode, CasinoActionCode, CasinoNotice, decode, encode, MessageType, ProtocolError, quantizeInput, SpearHit, STUCK_STEP, WRECK_AGE_MAX, type CasinoStateMessage, type SnapshotMessage, type SpearStateMessage, type BirdStateMessage, type PropStateMessage, type WallStateMessage, type RebuildMessage, type ToppleMessage, type BuildingFireMessage, type DeathMessage, DeathCause, NO_WEAPON } from './codec';
 import { FISH_TOTAL, FishKind, SCHOOLS, FISH } from '../spearfish';
@@ -1116,13 +1117,17 @@ describe('fish market messages', () => {
       type: MessageType.FishMarketState,
       haulers: [{ id: 3, kind: 5, lengthCm: 312 }, { id: 9, kind: 4, lengthCm: 160 }],
       bag: [{ kind: 5, lengthCm: 312, trophy: true, bounty: false }, { kind: 0, lengthCm: 50, trophy: false, bounty: true }],
-      demand: Array.from({ length: 11 }, (_, i) => (i === 3 ? 0.5 : 1)),
+      demand: ROD_FISH.map((_, i) => (i === 3 ? 0.5 : i === RodKind.Snook ? 0.6 : i === RodKind.Tarpon ? 0.8 : 1)),
       notice: 2,
       noticeSeq: 250,
       receiptSeq: 7,
       receipt: [{ fish: { kind: 4, lengthCm: 160, trophy: false, bounty: false }, price: 4669 }],
     };
+    m.bag.push({ kind: RodKind.Snook, lengthCm: 90, trophy: false, bounty: false });
+    m.haulers.push({ id: 14, kind: RodKind.Tarpon, lengthCm: 192 });
+    m.receipt.push({ fish: { kind: RodKind.Tarpon, lengthCm: 192, trophy: true, bounty: false }, price: 154 });
     const back = decode(encode(m)) as FishMarketStateMessage;
+    expect(back.demand).toHaveLength(13);
     expect(back).toMatchObject({ ...m, demand: expect.any(Array) });
     back.demand.forEach((d, i) => expect(d).toBeCloseTo(m.demand[i]!, 2));
   });
