@@ -84,13 +84,13 @@ const SAWGRASS_RUN: RaceRoute = {
   targetSeconds: 265,
   waypoints: [
     // Off the dock, through the mangrove opening to the lagoon.
-    skim(1747, -975, 10), skim(1734, -1050, 7), skim(1723, -1100, 8), skim(1663, -1220, 8), skim(1600, -1280),
+    skim(1734, -975, 10), skim(1734, -1050, 7), skim(1723, -1100, 8), skim(1663, -1220, 8), skim(1600, -1280),
     // Long Slough and the open prairie west of the tower, then across the marsh into the north-east arm.
     skim(1550, -1380), skim(1560, -1500), skim(1570, -1600), skim(1600, -1740),
     skim(1740, -1830), skim(1830, -1970), skim(1880, -2100), skim(1950, -2250),
     // Round the south tip of Pond Apple Hammock and back along Arm Creek.
-    skim(1990, -2380), skim(1990, -2460), skim(2020, -2500), skim(2060, -2495),
-    skim(2080, -2440), skim(2080, -2300), skim(2105, -2130), skim(2050, -1990),
+    skim(2000, -2380), skim(2010, -2460), skim(2030, -2500), skim(2060, -2495),
+    skim(2070, -2440), skim(2060, -2300), skim(2105, -2130), skim(2050, -1990),
     // North of the boardwalk, between Tower Hammock and the slough, then back out through Station Creek.
     skim(2020, -1840), skim(1930, -1730), skim(1790, -1690), skim(1660, -1645),
     skim(1590, -1570), skim(1605, -1430), skim(1630, -1300), skim(1667, -1200, 8),
