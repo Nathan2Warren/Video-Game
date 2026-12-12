@@ -14,7 +14,7 @@ interface Sector { id: string; capNavd88: number; capAboveGradeM: number; flanki
 interface Berth { berth: number; stations: (number | string)[][]; stationsKept: number; capP50Navd88: number; capP50FromStations: number; uncertaintyM: number; physicalCapOpen: boolean; cap?: string }
 interface Crane { id: string; wharf: string }
 type Point = [number, number];
-type Feature = { id: string; observedDate: string; assetStatus: string; type: string } & (
+type Feature = { id: string; observedDate: string; assetStatus: string; type: string; uncertaintyM: number } & (
   | { kind: 'cruise_terminal'; terminal: string; rings: Point[][] }
   | { kind: 'berth_edge'; berthId: string; pts: Point[]; lengthM: number }
   | { kind: 'gantry_crane' | 'gantry_rail' | 'container_yard' | 'parking_garage' | 'bridge_landing' | 'tunnel_portal' }
@@ -49,8 +49,9 @@ describe('dated PortMiami features (#1347)', () => {
       expect(f, f.id).toMatchObject({
         basis: expect.stringMatching(/\S/), geometryBasis: expect.stringMatching(/\S/),
         geometryLicense: expect.stringMatching(/^(US public domain|ODbL-1\.0)$/),
-        confidence: expect.stringMatching(/^(low|med|high)$/), uncertaintyM: expect.any(Number),
+        confidence: expect.stringMatching(/^(low|med|high)$/),
       });
+      expect(f.uncertaintyM, f.id).toBeGreaterThan(0);
     }
   });
 
@@ -68,6 +69,10 @@ describe('dated PortMiami features (#1347)', () => {
     expect(byId.get('port-terminal-aa')).toMatchObject({
       kind: 'cruise_terminal', terminal: 'AA', observedDate: '2025-11-17', assetStatus: 'existing',
       heightM: 29, heightBasis: 'published', uncertaintyM: 5,
+    });
+    expect(byId.get('port-garage-aa')).toMatchObject({
+      kind: 'parking_garage', terminal: 'AA', observedDate: '2025-11-17', assetStatus: 'existing',
+      heightM: 31, heightBasis: 'published', uncertaintyM: 5,
     });
     const g = byId.get(port.terminalG.featureId);
     expect(g).toMatchObject({
