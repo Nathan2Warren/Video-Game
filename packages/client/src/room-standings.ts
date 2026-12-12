@@ -3,10 +3,12 @@ import type { GameMode, HelloMessage, PlayerSnapshot, RosterRow, ZombieStateMess
 type Health = Pick<PlayerSnapshot, 'id' | 'health'>;
 const MODES: Record<GameMode, string> = { free: 'Free roam', military: 'Military', zombies: 'Zombie Survival' };
 
-export function rankPlayers(players: readonly RosterRow[], health: readonly Health[], local: number) {
+export function rankPlayers(players: readonly RosterRow[], health: readonly Health[], local: number, mode: GameMode) {
   const hp = new Map(health.map((p) => [p.id, p.health]));
   return players.map((p) => ({
-    ...p, self: p.id === local, hp: hp.get(p.id),
+    ...p, self: p.id === local,
+    // After respawning outside a survival run, a spectator can have full world HP while still out.
+    hp: mode === 'zombies' && !p.survivor ? 0 : hp.get(p.id),
     difference: p.kills - p.deaths, ratio: (p.kills / Math.max(1, p.deaths)).toFixed(2),
   })).sort((a, b) => b.kills - a.kills || a.deaths - b.deaths || a.id - b.id);
 }
@@ -107,13 +109,13 @@ export class RoomStandings {
   private render(): void {
     if (this.root.hidden || !this.room) return;
     const { mode, roomName, playerId } = this.room;
-    const rows = rankPlayers(this.players, this.health, playerId);
+    const rows = rankPlayers(this.players, this.health, playerId, mode);
     const compact = this.compact.getAttribute('aria-pressed') === 'true';
     const key = JSON.stringify([rows, compact, this.wave]);
     if (key === this.previous) return;
     this.previous = key;
     const coop = mode === 'zombies';
-    const alive = rows.filter((r) => (r.hp ?? 0) > 0 && (!coop || r.survivor)).length;
+    const alive = rows.filter((r) => (r.hp ?? 0) > 0).length;
     this.summary.textContent = [roomName, MODES[mode], this.wave, `${alive}/${rows.length} alive`].filter(Boolean).join(' · ');
     const table = document.createElement('table');
     table.setAttribute('aria-label', 'Room standings');
