@@ -895,8 +895,10 @@ export class Combat {
     const selection = input.select === SELECT_PREVIOUS
       ? (p.vehicle || p.down || inWater(p) ? undefined : arms.previousWeapon)
       : input.select;
-    if (selection !== undefined && selection !== arms.weapon && WEAPONS[selection] && arms.owned & weaponBit(selection)) this.equip(arms, selection, tick);
-    else if (input.buttons & Buttons.Switch) this.equip(arms, nextWeapon(arms.owned, arms.weapon), tick);
+    if (selection !== undefined && selection !== arms.weapon && WEAPONS[selection] && arms.owned & weaponBit(selection)) {
+      this.equip(arms, selection, tick);
+      if (input.select === SELECT_PREVIOUS) arms.fireHeld = !!(input.buttons & Buttons.Fire);
+    } else if (input.buttons & Buttons.Switch) this.equip(arms, nextWeapon(arms.owned, arms.weapon), tick);
     // At the wheel the only gun is the sidearm, out of the window while aiming (drive-by.ts).
     const seat = p.vehicle ? this.sim.vehicles.get(p.vehicle) : undefined;
     // A tank's driver works its guns: the main gun on the trigger, the coax machine gun on aim.

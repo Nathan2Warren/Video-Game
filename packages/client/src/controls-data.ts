@@ -58,7 +58,7 @@ export const CONTROL_GROUPS: readonly ControlGroup[] = [
       row(['Mouse0'], ['FIRE'], 'Fire, swing or throw'),
       row(['Mouse2'], ['AIM'], 'Aim down the sights (hold)', 'Aim down the sights. Tap again to lower'),
       row(['KeyR'], ['RELOAD'], 'Reload'),
-      row(['KeyQ'], ['WEAPON'], 'Swap between the last two items equipped on foot', 'Cycle through your weapons'),
+      row(['KeyQ'], ['WEAPON'], 'On foot, swap between your last two items', 'Cycle through your weapons'),
       row(['Tab'], ['⋯'], 'Weapon menu: hold, pick a column then a weapon (numbers or mouse flicks), let go to draw', 'Tap the WEAPONS chip, then tap a weapon (or drag to it and let go)'),
       row(['Digit1'], null, 'Weapon columns: 1 Pistols, 2 SMGs, 3 Rifles, 4 Heavy, 5 Melee, 6 Throwables, 7 Gear. Press again to cycle'),
       row(['KeyF'], ['⋯'], 'Throw a grenade, then a Molotov', 'Open ⋯ to throw a grenade or Molotov'),

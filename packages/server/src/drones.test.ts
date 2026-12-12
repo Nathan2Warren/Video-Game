@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Buttons, CITY, DRONE_SPECS, DroneKind, DroneState, MAX_HEALTH, Weapon, initPhysics, isDead, stepDrone, type Drone, type InputCommand } from '@game/shared';
+import { Buttons, SELECT_PREVIOUS, CITY, DRONE_SPECS, DroneKind, DroneState, MAX_HEALTH, Weapon, initPhysics, isDead, stepDrone, type Drone, type InputCommand } from '@game/shared';
 import { Room } from './room';
 
 beforeAll(() => initPhysics());
@@ -24,6 +24,21 @@ function field(at = { x: -2, z: 10 }) {
 }
 
 describe('camera drone', () => {
+  it('swapping to a remote with the button held waits for a fresh press before launching', () => {
+    const { room, a, send, drones } = field();
+    const arms = room.combat.arms.get(a.id)!;
+    arms.previousWeapon = Weapon.CameraDrone;
+    send(a.id, Buttons.Fire);
+    send(a.id, Buttons.Fire, { select: SELECT_PREVIOUS });
+    expect(arms.weapon).toBe(Weapon.CameraDrone);
+    send(a.id, Buttons.Fire);
+    expect(drones()).toHaveLength(0);
+    send(a.id);
+    send(a.id, Buttons.Fire);
+    expect(drones()).toHaveLength(1);
+    room.dispose();
+  });
+
   it('goes up from the hands on J, flies on the inputs while the body stands still, and lets itself down on J again', () => {
     const { room, a, send, drones } = field();
     send(a.id, 0, { select: Weapon.CameraDrone });
