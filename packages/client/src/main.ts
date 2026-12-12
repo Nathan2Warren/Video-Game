@@ -168,6 +168,7 @@ import { StuntUi } from './stunt-ui';
 import { StuntCam, StuntFlight, STUNT_FOV, STUNT_PULL } from './stunt-cam';
 import { SquadUi } from './squad-ui';
 import { ZombieUi } from './zombie-ui';
+import { ZombieHits } from './zombie-hits';
 import { heldInput, InfectedView } from './infected-signals';
 import { RaceUi } from './race-ui';
 import { RacesView } from './races-view';
@@ -2173,6 +2174,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   const zombieUi = new ZombieUi((spot) => connection.sendZombieBuy(spot), touchUi, squadUi.bar);
   /** Whether this room plays Zombie Survival (from Hello): only then does the overlay show. */
   let zombieRoom = false;
+  let zombieHits: ZombieHits | undefined;
   let infected: InfectedView | null = null;
   /** Ocean Deco Arms, the Free Roam gun store: its counter prompt, buy menu and replies (gun-store-ui.ts). */
   const storeUi = new GunStoreUi((action, item, seq) => connection.sendGunStore(action, item, seq), touchUi, gunStoreCounter(layout), true);
@@ -3504,6 +3506,8 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       zombieRoom = hello.mode === 'zombies';
       allySwitch.lock(zombieRoom ? null : 'Available in Zombie Survival.');
       voice.room(zombieRoom);
+      zombieHits?.dispose();
+      zombieHits = zombieRoom ? new ZombieHits(pedView) : undefined;
       if (zombieRoom) pedView.warmInfected();
       storeUi.enabled = !zombieRoom;
       if (killCamUnchosen) {
@@ -3585,6 +3589,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       for (const shot of snapshot.shots) {
         shotsSeen++;
         if (shot.target) {
+          zombieHits?.record(shot, playerId, snapshot.peds, lastSnapshotAt);
           debug.hits.push({ shooter: shot.shooter, target: shot.target, head: shot.head, zone: shot.zone ?? 0, sever: !!shot.sever });
           if (debug.hits.length > 30) debug.hits.shift();
         }
@@ -3752,7 +3757,10 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
           if (at) audio.swing(weapon, at, false);
           continue;
         }
-        if (s.attacker === playerId && s.kind === 'person') hud.marker(false);
+        if (s.attacker === playerId && s.kind === 'person') {
+          hud.marker(false);
+          zombieHits?.record(s, playerId, snapshot.peds, lastSnapshotAt);
+        }
         const at = whereIs(s.target, snapshot, s.kind === 'vehicle');
         // A killing sword cut: off with a head or a limb, swung across from the attacker.
         const cutPart = s.sever !== undefined ? zonePart(s.sever) : null;
@@ -4015,6 +4023,8 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     onClose(reason, code) {
       standings.reset();
       allies.roster([], playerId);
+      zombieHits?.dispose();
+      zombieHits = undefined;
       voice.team(false);
       squadUi.update(null);
       if (infected) {
@@ -7451,6 +7461,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     };
     // Ephue Bank's protesters hold their placards up over their heads (until they cower).
     pedView.update(holdPeople ? [] : shown, camera, frameDt, viewTick, bankDown, (id, look) => (look !== undefined && protesterOf(look) >= 0 ? 'handsUp' : bankAct(id, hostagesDown, managerHanding)));
+    zombieHits?.frame(now, !!zombieUi.latest?.joined && !!selfSnap?.health && !killFrame && !photo.active && !droneNow, camera, sim.physics);
     infected?.frame(estimatedTick, zombieUi.latest?.joined && selfSnap && selfSnap.health > 0 ? playerId : 0, shown);
     // The dogs after their walkers, so each leash runs to the hand as it was just posed.
     debug.dogs = dogs;
@@ -7767,6 +7778,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     settings.dispose();
     standings.dispose();
     allies.dispose();
+    zombieHits?.dispose();
     friendsUi.dispose();
     renderer.domElement.remove();
     delete (window as unknown as { __game?: unknown }).__game;
