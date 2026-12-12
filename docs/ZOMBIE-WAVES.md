@@ -16,6 +16,8 @@ The server counts living survivors when the countdown or breather ends. Each add
 
 Wave 1 sends two enemies at a time solo and four at a time for four survivors, every 0.7 seconds when there is room. The server holds the rest in a queue. Converted bystanders can bring the live total to 32. The HUD shows 255+ when the remaining count reaches the one-byte limit, then counts down exactly below that.
 
+If the squad moves too far from the streets, pending infected stay in the queue and the wave gives no clear bonus. Return to a street with a connected sidewalk corner 28–70 metres from the nearest survivor. Spawning resumes at the usual pace.
+
 Solo waves add 12 arrivals each round through wave 8. After that they add four per wave before squad scaling. Health levels off at 2.75 times base health on wave 8. Normal bite damage tops out at 30 on wave 7.
 
 ## Who spawns

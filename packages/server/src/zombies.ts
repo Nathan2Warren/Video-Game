@@ -487,7 +487,13 @@ export class Zombies {
     const out = this.waves.step(tick, this.living.length, up.length, this.joined.size);
     if (this.lastPhase === 'wave' && this.waves.phase !== 'wave') this.special.reset();
     if (this.waves.phase === 'wave') this.special.advance(tick);
-    for (let i = 0; i < out.spawn && this.living.length < ZOMBIE_CAP; i++) this.spawn(up, tick);
+    for (let i = 0; i < out.spawn; i++) {
+      if (this.living.length < ZOMBIE_CAP && this.spawn(up, tick)) continue;
+      // The wave already reserved this batch. Every survivor is still in the same place,
+      // so one failed search puts the rest back in the queue until the next spawn tick.
+      this.waves.toSpawn += out.spawn - i;
+      break;
+    }
     // A small team bonus in points (not cash: account cash can't be banked from a mode where it buys nothing).
     if (out.cleared) {
       this.squad.clearWave();
@@ -844,9 +850,9 @@ export class Zombies {
     return out;
   }
 
-  private spawn(up: { x: number; z: number }[], tick: number): void {
+  private spawn(up: { x: number; z: number }[], tick: number): boolean {
     const count = this.nodes.length;
-    if (!up.length || !count) return;
+    if (!up.length || !count) return false;
     // Keep the random draws first. If all miss, walk once around the remaining
     // corners from the last draw so sparse streets don't silently shrink a wave.
     let index = 0;
@@ -876,8 +882,9 @@ export class Zombies {
       this.special.spawn(z, tick);
       this.zombies.set(id, z);
       this.living.push(z);
-      return;
+      return true;
     }
+    return false;
   }
 
   private specialClear(a: Pick<Zombie, 'x' | 'y' | 'z'>, b: Pick<Zombie, 'x' | 'y' | 'z'>): boolean {
