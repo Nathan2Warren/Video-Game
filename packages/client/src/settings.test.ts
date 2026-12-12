@@ -1,5 +1,22 @@
-import { describe, expect, it } from 'vitest';
-import { policeSyncPress, killCamAllowed } from './settings';
+import { describe, expect, it, vi } from 'vitest';
+import { policeSyncPress, killCamAllowed, loadQuietHud, saveQuietHud } from './settings';
+
+it('starts with a quiet HUD and remembers a choice to show shortcuts', () => {
+  const store = new Map<string, string>();
+  vi.stubGlobal('localStorage', {
+    getItem: (key: string) => store.get(key) ?? null,
+    setItem: (key: string, value: string) => store.set(key, value),
+  });
+  try {
+    expect(loadQuietHud()).toBe(true);
+    saveQuietHud(false);
+    expect(loadQuietHud()).toBe(false);
+    saveQuietHud(true);
+    expect(loadQuietHud()).toBe(true);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
 
 describe('carrying the saved police choice to a new player', () => {
   it('does nothing without a saved choice or when the server already matches', () => {

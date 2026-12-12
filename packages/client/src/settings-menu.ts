@@ -1,4 +1,7 @@
-const CSS = `.sm{position:fixed;inset:0;z-index:30;display:none;align-items:center;justify-content:center;padding:calc(env(safe-area-inset-top) + 12px) calc(env(safe-area-inset-right) + 12px) calc(env(safe-area-inset-bottom) + 12px) calc(env(safe-area-inset-left) + 12px);background:rgba(4,8,10,.62);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);font:15px/1.4 system-ui,sans-serif;color:#f2f4f0}
+// Keep the map, vitals, live alerts, sound controls and the menu button available even on touch.
+const CSS = `body.quiet-hud .mm-hint,body.quiet-hud .hud-slots,body.quiet-hud .hud-wanted.off,body.quiet-hud .rb-help,
+body.quiet-hud .rb span:not(:has(em:not(:empty))),body.quiet-hud .ch{display:none}
+.sm{position:fixed;inset:0;z-index:30;display:none;align-items:center;justify-content:center;padding:calc(env(safe-area-inset-top) + 12px) calc(env(safe-area-inset-right) + 12px) calc(env(safe-area-inset-bottom) + 12px) calc(env(safe-area-inset-left) + 12px);background:rgba(4,8,10,.62);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);font:15px/1.4 system-ui,sans-serif;color:#f2f4f0}
 .sm.open{display:flex}
 .sm-card{width:min(420px,100%);max-height:100%;overflow-y:auto;-webkit-overflow-scrolling:touch;border-radius:18px;background:linear-gradient(180deg,rgba(30,40,46,.96),rgba(14,18,21,.97));border:1px solid rgba(255,255,255,.12);box-shadow:0 24px 60px rgba(0,0,0,.55);padding:20px 18px 18px}
 .sm-head{display:flex;align-items:baseline;justify-content:space-between;margin:0 2px 14px}
@@ -202,6 +205,7 @@ export class SettingsMenu {
   }
 
   dispose(): void {
+    document.body.classList.remove('quiet-hud');
     window.removeEventListener('keydown', this.onKey, true);
     document.removeEventListener('pointerlockchange', this.onLock);
     window.removeEventListener('blur', this.onBlur);

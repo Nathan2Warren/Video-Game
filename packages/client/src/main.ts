@@ -270,7 +270,7 @@ import { KillCam, killCamShot } from './kill-cam';
 import { KillCamUi } from './kill-cam-ui';
 import { InGameFriends } from './friends-ingame';
 import { showCredits } from './credits';
-import { loadPolicePreference, policeSyncPress, savePolicePreference, loadKillCamPreference, saveKillCamPreference, killCamAllowed } from './settings';
+import { loadQuietHud, saveQuietHud, loadPolicePreference, policeSyncPress, savePolicePreference, loadKillCamPreference, saveKillCamPreference, killCamAllowed } from './settings';
 import { clearRejoin, rejoinFor, saveRejoin, takeRejoin } from './rejoin';
 import { FrameGuard, type FrameError } from './frame-guard';
 import { SCREEN_ONLY_LAYER } from './screen-only';
@@ -3266,6 +3266,19 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   });
   // Friends (signed-in players): a Friends row in the menu, and invites as a toast whose Join moves us to that room.
   const friendsUi = new InGameFriends({ settings, onJoin: (room) => end(undefined, room), here: () => roomId });
+  const quietSwitch = settings.addToggle({
+    id: 'quiet-hud',
+    title: 'Quiet HUD',
+    detail: 'Hide room details and idle shortcuts. Keep the map, vitals, prompts and connection alerts.',
+    onChange: (on) => {
+      saveQuietHud(on);
+      document.body.classList.toggle('quiet-hud', on);
+      quietSwitch.set(on);
+    },
+  });
+  const quietHud = loadQuietHud();
+  quietSwitch.set(quietHud);
+  document.body.classList.toggle('quiet-hud', quietHud);
   const policeSwitch = settings.addToggle({
     id: 'police',
     title: 'Police',
