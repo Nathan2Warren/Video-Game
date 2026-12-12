@@ -2,7 +2,7 @@ import { expect, test } from './fixtures';
 
 test('room standings show both guests, retain Tab for equipment and track departure', async ({ browser }) => {
   test.setTimeout(150_000);
-  const a = await browser.newPage();
+  const a = await browser.newPage({ viewport: { width: 800, height: 450 } });
   const b = await browser.newPage({ hasTouch: true, viewport: { width: 740, height: 390 } });
   for (const page of [a, b]) {
     await page.goto('http://127.0.0.1:5173/?play&quality=low');
@@ -22,6 +22,14 @@ test('room standings show both guests, retain Tab for equipment and track depart
   expect(await board.locator('tbody th').allTextContents()).toEqual(await mobile.locator('tbody th').allTextContents());
   await a.keyboard.up('F2');
   await expect(board).toBeHidden();
+  await a.keyboard.down('Shift');
+  await a.keyboard.down('F2');
+  await expect(board.locator('thead th')).toHaveCount(4);
+  await a.keyboard.press('Escape');
+  await expect(board).toBeHidden();
+  await expect(a.locator('.sm')).toBeHidden();
+  await a.keyboard.up('F2');
+  await a.keyboard.up('Shift');
   await a.keyboard.down('Tab');
   await expect(board).toBeHidden();
   await a.keyboard.up('Tab');

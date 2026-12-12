@@ -63,8 +63,7 @@ export class RoomStandings {
     this.summary = this.root.querySelector('p')!;
     this.compact = this.root.querySelector('button')!;
     this.compact.onclick = () => {
-      const small = this.root.querySelector('section')!.classList.toggle('compact');
-      this.compact.setAttribute('aria-pressed', String(small));
+      this.setCompact(this.compact.getAttribute('aria-pressed') !== 'true');
       this.render();
     };
     this.root.querySelector<HTMLButtonElement>('button:last-child')!.onclick = this.close;
@@ -97,8 +96,14 @@ export class RoomStandings {
     this.render();
   }
 
-  open(held = false): void {
+  private setCompact(on: boolean): void {
+    this.root.querySelector('section')!.classList.toggle('compact', on);
+    this.compact.setAttribute('aria-pressed', String(on));
+  }
+
+  open(held = false, compact = false): void {
     if (!this.room || !this.root.hidden) return;
+    if (held) this.setCompact(compact);
     this.root.classList.toggle('held', held);
     this.root.hidden = false;
     this.render();
@@ -164,7 +169,7 @@ export class RoomStandings {
     if (e.target instanceof HTMLElement && (e.target.isContentEditable || e.target.matches('textarea,input,select'))) return;
     e.preventDefault();
     e.stopPropagation();
-    this.open(true);
+    this.open(true, e.shiftKey);
   };
   private keyUp = (e: KeyboardEvent): void => {
     if (e.code === 'F2' && this.root.classList.contains('held')) this.close();
