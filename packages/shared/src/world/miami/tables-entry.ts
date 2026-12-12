@@ -3,6 +3,7 @@
  * pulls them only into its lazy Miami chunk (the entry-chunk guard, F10). The server imports it the same way.
  */
 export * from './tables';
+export * from './bathymetry';
 export * from './ground-pack';
 export * from './ground-store';
 export * from './places';
