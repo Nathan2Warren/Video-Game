@@ -98,7 +98,7 @@ describe('Miami district audio (#1516)', () => {
   it('makes room for a distant district promptly when all three slots are occupied', async () => {
     const { tick, gains } = audio();
     const mix = new MiamiAmbience();
-    for (let i = 0; i < 65; i++) await tick(mix, MIAMI_SPOTS.lummusPark);
+    for (let i = 0; i < 65; i++) await tick(mix, MIAMI_SPOTS.lummusPark, 20);
     expect(gains.size).toBe(3);
     for (let i = 0; i < 20; i++) await tick(mix, MIAMI_SPOTS.brickell);
     expect(mix.playing).toContain('towers');

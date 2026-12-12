@@ -56,24 +56,26 @@ export class MiamiZones {
         lawn = along * blend(east - 35);
       }
     }
-    this.beach = left * (sand + Math.min(town, 1 - sand) * lawn);
-    this.drive = left * Math.min(town, 1 - sand) * (1 - lawn) * street;
-    const residential = Math.min(town, 1 - sand) * (1 - lawn) * (1 - street);
+    // Leave inland streets to the existing city bed. Only open water receives the bay loop.
+    const inland = Math.min(town, 1 - sand);
+    this.beach = left * (sand + inland * lawn);
+    this.drive = left * inland * Math.min(1 - lawn, street);
+    let land = sand + inland;
     let towers = 0;
     let islands = 0;
     for (const l of MIAMI_LANDS) {
       if (l === MIAMI_BEACH || l === MIAMI_BEACH_SAND) continue;
       const weight = landWeight(l, x, z);
       if (!weight) continue;
+      land += weight;
       if (l === BRICKELL || l === DOWNTOWN_MIAMI) {
         const area = BRICKELL_AREA;
         const city = blend(Math.min(x - area.west, area.east - x, z - area.north, area.south - z));
         towers += weight * city;
-        islands += weight * (1 - city);
-      } else islands += weight;
+      } else if (l.name.endsWith('Island') || l.name === 'Belle Isle') islands += weight;
     }
     this.towers = Math.min(left - this.beach - this.drive, left * towers);
-    this.islands = Math.min(left - this.beach - this.drive - this.towers, left * (residential + islands));
-    this.bay = left - this.beach - this.drive - this.towers - this.islands;
+    this.islands = Math.min(left - this.beach - this.drive - this.towers, left * islands);
+    this.bay = left * Math.max(0, 1 - land);
   }
 }

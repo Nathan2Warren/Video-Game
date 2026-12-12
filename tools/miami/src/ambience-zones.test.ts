@@ -35,3 +35,17 @@ it('mixes the beach, the Drive, the bay, the towers, marina docks and residentia
   zones.sample(0, 0);
   expect(Object.values(zones).every((w) => w === 0)).toBe(true);
 });
+
+it('keeps the city on Washington Avenue and hears the bay on the open MacArthur spans', () => {
+  const zones = new MiamiZones();
+  const washington = miamiToWorld(-115, -536);
+  zones.sample(washington.x, washington.z);
+  expect(Object.values(zones).every((w) => w === 0)).toBe(true);
+  zones.sample(MIAMI_SPOTS.lummusPark.x, MIAMI_SPOTS.lummusPark.z);
+  expect(zones.islands).toBe(0);
+  // Westbound carriageway, 300 m and 4600 m from the eastern landing.
+  for (const p of [miamiToWorld(-1248, 117), miamiToWorld(-4953, -1383)]) {
+    zones.sample(p.x, p.z);
+    expect(zones.bay).toBe(1);
+  }
+});
