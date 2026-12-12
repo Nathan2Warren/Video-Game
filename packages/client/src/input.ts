@@ -1,4 +1,4 @@
-import { Buttons, type InputCommand, TICK_DT, Weapon } from '@game/shared';
+import { Buttons, type InputCommand, SELECT_PREVIOUS, TICK_DT, Weapon } from '@game/shared';
 import { TouchState } from './touch-controls';
 import { wheelFactor } from './camera-zoom';
 
@@ -407,7 +407,11 @@ export class InputSampler {
       if (code === 'KeyC') this.crouchPressed = true;
       if (code === 'KeyZ') this.pronePressed = true;
       if (code === 'KeyR') this.reloadPressed = true;
-      if (code === 'KeyQ') this.switchPressed = true;
+      if (code === 'KeyQ') {
+        // Keep the vehicle action (including seat changes) and the phone's full cycle separate.
+        if (this.touch.driving) this.switchPressed = true;
+        else if (this.droneKey === null && !this.mortarLaid) this.select = SELECT_PREVIOUS;
+      }
       if (code === 'Tab') this.onWeaponMenu?.(true);
       if (code === 'KeyX') this.flarePressed = true;
       if (code === 'KeyG') this.detonatePressed = true;

@@ -1,6 +1,7 @@
 import { COASTAL_GUN_RACK, coastalGunFire, coastalGunMuzzle, coastalGunReady, isCoastalGun, newCoastalGunRack, type CoastalGunRack } from '@game/shared';
 import {
   BODY_HEIGHTS,
+  SELECT_PREVIOUS,
   isDogId,
   PERSON_RADIUS,
   Stance,
@@ -317,6 +318,8 @@ import {
 
 export interface Arms {
   weapon: number;
+  /** Last distinct item actually held this life. Picking the current item again leaves it alone. */
+  previousWeapon?: number;
   /** Rounds in each weapon's magazine. */
   ammo: number[];
   /**
@@ -888,7 +891,11 @@ export class Combat {
       this.drones.launch(id, DRONE_REMOTES.indexOf(input.select) as DroneKind, tick);
       return;
     }
-    if (input.select !== undefined && input.select !== arms.weapon && arms.owned & weaponBit(input.select)) this.equip(arms, input.select, tick);
+    // Swapping back to a remote only equips it. Launching is a separate, explicit action.
+    const selection = input.select === SELECT_PREVIOUS
+      ? (p.vehicle || p.down || inWater(p) ? undefined : arms.previousWeapon)
+      : input.select;
+    if (selection !== undefined && selection !== arms.weapon && WEAPONS[selection] && arms.owned & weaponBit(selection)) this.equip(arms, selection, tick);
     else if (input.buttons & Buttons.Switch) this.equip(arms, nextWeapon(arms.owned, arms.weapon), tick);
     // At the wheel the only gun is the sidearm, out of the window while aiming (drive-by.ts).
     const seat = p.vehicle ? this.sim.vehicles.get(p.vehicle) : undefined;
@@ -1131,6 +1138,7 @@ export class Combat {
 
   /** Puts a weapon in hand. Switching drops a reload or a swing in progress and takes a moment. */
   private equip(arms: Arms, weapon: number, tick: number): void {
+    if (weapon !== arms.weapon) arms.previousWeapon = arms.weapon;
     arms.weapon = weapon;
     arms.reloadUntil = 0;
     arms.swing = null;
@@ -2753,6 +2761,7 @@ export class Combat {
     const kept = start.owned | arms.bought;
     if (!(kept & weaponBit(arms.weapon))) this.onDrop?.(arms.weapon, p.x, p.y, p.z, tick);
     arms.owned = kept;
+    unset(arms, 'previousWeapon');
     if (!(arms.owned & weaponBit(arms.weapon))) arms.weapon = start.weapon;
     arms.downUntil = 0;
     p.down = false;
