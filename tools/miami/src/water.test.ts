@@ -28,7 +28,11 @@ interface BathyHeader {
   tidal: { mhwNavd88: number; mslNavd88: number; mllwNavd88: number };
   quantisation: { stepM: number; maxErrorM: number };
   stats: { waterCells: number; aboveMhwCells: number; above1mCells: number; waterAreaKm2: number };
-  accuracy: { all: { n: number; biasM: number; medianAbsErrorM: number; maxAbsErrorM: number; over1m: number } };
+  accuracy: {
+    all: { n: number; biasM: number; medianAbsErrorM: number; p90AbsErrorM: number; maxAbsErrorM: number; within0p5m: number; over1m: number };
+    enc: { n: number; biasM: number; medianAbsErrorM: number };
+    usace2012River: { n: number };
+  };
   holdoutOutliers: [number, number, number, number][];
 }
 
@@ -55,13 +59,18 @@ const header = read<BathyHeader>('bathymetry.json');
 const bin = readFileSync(join(WATER, header.file));
 const grid = new Int16Array(bin.buffer, bin.byteOffset, bin.byteLength / 2);
 
-/** Containing-cell elevation (m NAVD88) at packet-local (x, z), or null on land / outside. */
-function elevationAt(x: number, z: number): number | null {
+/** Containing water cell at packet-local (x, z), or null on land / outside. */
+function waterCell(x: number, z: number): number | null {
   const c = Math.floor((x - header.originLocal[0]) / header.cellM);
   const r = Math.floor((z - header.originLocal[1]) / header.cellM);
   if (c < 0 || r < 0 || c >= header.cols || r >= header.rows) return null;
-  const v = grid[r * header.cols + c]!;
-  return v === header.nodata ? null : v / 100;
+  const i = r * header.cols + c;
+  return grid[i] === header.nodata ? null : i;
+}
+
+function elevationAt(x: number, z: number): number | null {
+  const i = waterCell(x, z);
+  return i === null ? null : grid[i]! / 100;
 }
 
 const len = (p: Pt[]) => p.slice(1).reduce((s, q, i) => s + Math.hypot(q[0] - p[i]![0], q[1] - p[i]![1]), 0);
@@ -83,7 +92,7 @@ describe('Miami bathymetry grid (#1344)', () => {
     expect(header.generated).toMatch(/codex_water\.py/);
   });
 
-  it('keeps every water cell and the REPORT counts (344,980 water, 1,377 above MHW, 294 above +1 m)', () => {
+  it('keeps above-MHW cells in the water mask and distinguishes source counts from cm rounding', () => {
     let water = 0;
     let aboveMhw = 0;
     let above1 = 0;
@@ -93,21 +102,70 @@ describe('Miami bathymetry grid (#1344)', () => {
       if (v / 100 > header.tidal.mhwNavd88) aboveMhw++;
       if (v / 100 > 1) above1++;
     }
-    expect(water).toBe(344980);
-    expect(header.stats.waterCells).toBe(344980);
-    // 1 cm rounding could move a cell across a threshold; the 5c masks match the float grid exactly (checked in the tool).
-    expect(Math.abs(aboveMhw - 1377)).toBeLessThanOrEqual(10);
-    expect(Math.abs(above1 - 294)).toBeLessThanOrEqual(10);
+    // The +1 m set is a subset of the MHW set. The header counts precede centimetre quantisation.
+    expect(header.stats).toMatchObject({ waterCells: 344980, aboveMhwCells: 1377, above1mCells: 294 });
+    expect({ water, aboveMhw, above1 }).toEqual({ water: 344980, aboveMhw: 1382, above1: 293 });
     expect(header.tidal).toMatchObject({ mllwNavd88: -0.614, mslNavd88: -0.272, mhwNavd88: 0.047 });
   });
 
   it('carries the holdout accuracy disclosure (median 0.25 m, bias -0.23 m, 100 over 1 m)', () => {
     const a = header.accuracy.all;
     expect(a.n).toBe(2472);
+    expect(a.n).toBe(header.accuracy.enc.n + header.accuracy.usace2012River.n);
     expect(a.medianAbsErrorM).toBeCloseTo(0.253, 3);
     expect(a.biasM).toBeCloseTo(-0.226, 3);
+    expect(a.within0p5m).toBe(2222); // 89.9% before rounding to a whole percent.
+    expect(a.p90AbsErrorM).toBeCloseTo(0.504, 3);
+    expect(a.maxAbsErrorM).toBeCloseTo(4.464, 3);
     expect(a.over1m).toBe(100);
-    expect(header.holdoutOutliers).toHaveLength(100);
+    expect(header.holdoutOutliers).toHaveLength(a.over1m);
+    expect(new Set(header.holdoutOutliers.map(([x, z]) => `${x},${z}`)).size).toBe(a.over1m);
+  });
+
+  it('reproduces the NOAA holdout statistics and flags every ENC error over 1 m', () => {
+    const file = join(MIAMI_DATA_DIR, '../../docs/miami-recreation/handoff-3/water/bathymetry/soundings.csv');
+    const [columns, ...rows] = readFileSync(file, 'utf8').trim().split(/\r?\n/);
+    // Only the four unquoted leading fields are needed. Later descriptive fields can contain commas.
+    expect(columns).toMatch(/^sounding_id,x_m,z_m,depth_m_mllw,/);
+    expect(rows).toHaveLength(2406);
+    const outliers = new Set(header.holdoutOutliers.map(([x, z]) => `${x},${z}`));
+    const errors = new Map<number, number>();
+    for (const row of rows) {
+      const [, x, z, depth] = row.split(',', 4).map(Number);
+      const i = waterCell(x!, z!);
+      if (i === null || errors.has(i)) continue; // One ENC sounding per wet cell.
+      const observed = header.tidal.mllwNavd88 - depth!;
+      const error = grid[i]! / 100 - observed;
+      errors.set(i, error);
+      if (Math.abs(error) > 1) expect(outliers.has(`${x},${z}`), row).toBe(true);
+    }
+    const enc = header.accuracy.enc;
+    expect(errors.size).toBe(2351);
+    expect(errors.size).toBe(enc.n);
+    const residuals = [...errors.values()];
+    const absolute = residuals.map(Math.abs).sort((a, b) => a - b);
+    expect(absolute.filter((v) => v > 1)).toHaveLength(81);
+    const bias = residuals.reduce((sum, v) => sum + v, 0) / errors.size;
+    expect(Math.abs(bias - enc.biasM)).toBeLessThanOrEqual(header.quantisation.maxErrorM);
+    expect(Math.abs(absolute[Math.floor(errors.size / 2)]! - enc.medianAbsErrorM)).toBeLessThanOrEqual(header.quantisation.maxErrorM);
+  });
+
+  it('checks the Atlantic shelf out to 200 m along all 51 surveyed beach profiles', () => {
+    const { profiles } = read<{ profiles: { id: string; waterlineX: number; z: number }[] }>('beach.json');
+    expect(profiles).toHaveLength(51);
+    // AC9 assumes <4 m throughout. From the 2023 waterline the first exceptions occur at 150 m.
+    const deepCounts: number[] = [];
+    for (let east = header.cellM; east <= 200; east += header.cellM) {
+      const depths = profiles.map(({ id, waterlineX, z }) => {
+        const elevation = elevationAt(waterlineX + east, z);
+        expect(elevation, `${id} +${east} m`).not.toBeNull();
+        return header.tidal.mslNavd88 - elevation!;
+      });
+      expect(Math.min(...depths)).toBeGreaterThan(0);
+      deepCounts.push(depths.filter((d) => d >= 4).length);
+    }
+    expect(deepCounts.slice(0, 14)).toEqual(Array(14).fill(0));
+    expect(deepCounts.slice(14)).toEqual([4, 21, 31, 39, 47, 46]); // 150 to 200 m at 10 m steps.
   });
 
   it.each([
