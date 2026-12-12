@@ -1,5 +1,6 @@
 const CSS = `.rb{position:absolute;left:calc(env(safe-area-inset-left) + 138px);top:calc(env(safe-area-inset-top) + 10px);display:flex;align-items:center;gap:8px;z-index:12;font:600 13px system-ui,sans-serif;color:#f2f4f0}
 .rb button{width:40px;height:40px;border:0;border-radius:10px;background:rgba(8,14,16,.6);color:#f2f4f0;font-size:18px;line-height:40px;padding:0;cursor:pointer;touch-action:manipulation}
+.rb .rb-mic{width:auto;padding:0 10px;white-space:nowrap;font:700 13px system-ui,sans-serif;color:#ffdfa1;background:rgba(8,14,16,.85)}
 .rb span{background:rgba(8,14,16,.45);border-radius:999px;padding:4px 10px;white-space:nowrap}
 .rb em{font-style:normal;color:#ffd27a;margin-left:6px}
 .rb .rb-help{width:auto;min-width:40px;padding:0 12px;font-size:14px;font-weight:800;background:linear-gradient(90deg,rgba(255,122,46,.9),rgba(255,92,140,.9));color:#1a0612}

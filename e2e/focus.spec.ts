@@ -72,6 +72,7 @@ test('after leaving the window and coming back, the player walks, looks and shoo
   // Away mid-stride (W still down: its keyup goes to the other app), and back.
   await page.keyboard.down('KeyW');
   await leave(page);
+  await expect(page.locator('.sm')).toBeHidden();
   await page.keyboard.up('KeyW');
   // Nothing stays held: standing still while away.
   const parked = (await game(page, (g) => g.self))!;
@@ -96,9 +97,12 @@ test('after leaving the window and coming back, the player walks, looks and shoo
   await expect.poll(() => game(page, (g) => g.ammo)).toBeLessThan(ammo);
   await page.mouse.up();
 
-  // Letting go on purpose (Esc while the window has focus) leaves the mouse free: keys don't grab it back.
+  // Letting go on purpose (Esc while focused) opens settings. After Resume, walking still leaves the mouse free.
   await page.evaluate(() => document.exitPointerLock());
   await expect.poll(() => locked(page)).toBeNull();
+  await expect(page.locator('.sm')).toBeVisible();
+  await page.locator('.sm-resume').click();
+  await expect(page.locator('.sm')).toBeHidden();
   await walks(page);
   expect(await locked(page)).toBeNull();
 

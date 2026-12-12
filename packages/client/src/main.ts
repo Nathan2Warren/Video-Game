@@ -259,6 +259,7 @@ import { AllyLabels } from './ally-labels';
 import { RoomStandings } from './room-standings';
 import { RoomBadge } from './room-badge';
 import { SettingsMenu } from './settings-menu';
+import { VoiceControl } from './voice-control';
 import { ControlsScreen, requestControls } from './controls-screen';
 import { loadControlsHintSeen, saveControlsHintSeen, loadSpeedUnit, saveSpeedUnit, loadAllyNames, saveAllyNames } from './settings';
 import { showControlsHint } from './controls-hint';
@@ -3230,9 +3231,25 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   let holdReconnect = 0;
   let ended = false;
   // The menu button opens the settings card (Resume, Leave room); the police switch there is the same one P flips.
-  const settings = new SettingsMenu(() => end());
+  const settings = new SettingsMenu(() => end(), {
+    canvas: renderer.domElement,
+    blocked: (): boolean => ended || !selfSnap || mapUi.isOpen || controlsScreen.isOpen || storeUi.isOpen ||
+      friendsUi.isOpen || bankUi.dialing.open || casinoUi.playingRoulette || casinoUi.seat >= 0 ||
+      photo.active || input.droneKey !== null ||
+      Array.from(document.querySelectorAll('dialog[open], [role="dialog"]')).some((el) => el.getClientRects().length > 0),
+    cancelSelection: () => {
+      if (!selectUi.open) return false;
+      selectUi.cancel();
+      return true;
+    },
+    release: () => {
+      selectUi.cancel();
+      input.releaseForMenu();
+    },
+  });
   const controlsScreen = new ControlsScreen(() => touchUi);
   const badge = new RoomBadge(() => settings.toggle(), () => requestControls());
+  const voice = new VoiceControl(settings, badge.root, (message) => connection.sendVoice(message));
   if (!loadControlsHintSeen()) {
     saveControlsHintSeen();
     disposers.push(showControlsHint(touchUi));
@@ -3286,11 +3303,11 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     },
   });
   unitSwitch.set(speedUnit === 'kmh');
-  const standings = new RoomStandings();
+  const standings = new RoomStandings(voice, () => input.releaseForMenu());
   settings.addAction({
     id: 'standings',
     title: 'Room standings',
-    detail: touchUi ? 'Scores, health and ping for this room.' : 'Scores, health and ping for this room. Hold F2 to view during play.',
+    detail: touchUi ? 'Scores, ping and individual voice mutes.' : 'Press F2 for scores, ping and individual voice mutes.',
     onClick: () => {
       settings.close();
       standings.open();
@@ -3414,6 +3431,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     policeSwitch.set(server);
   };
   const events: ConnectionEvents = {
+    onVoice: (message) => voice.receive(message),
     onHello(id, _tick, hello) {
       // The CDN client and the server deploy apart: a different Miami data build means different colliders, so take
       // the new page (as for a protocol mismatch), unless we just did and it didn't help.
@@ -3453,6 +3471,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       // Zombie notices belong to zombie rooms; a Free Roam room's (an idle game nobody plays) would sit on screen for good.
       zombieRoom = hello.mode === 'zombies';
       allySwitch.lock(zombieRoom ? null : 'Available in Zombie Survival.');
+      voice.room(zombieRoom);
       storeUi.enabled = !zombieRoom;
       if (killCamUnchosen) {
         killCamOn = !zombieRoom;
@@ -3860,8 +3879,11 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       if (zombieRoom) allies.roster(message.players, playerId);
     },
     onZombie(state) {
-      if (zombieRoom) standings.survival(state);
-      if (zombieRoom) zombieUi.update(state);
+      if (zombieRoom) {
+        standings.survival(state);
+        zombieUi.update(state);
+        voice.team(state.joined);
+      }
     },
     onStunt(event) {
       lastStunt = event;
@@ -3946,6 +3968,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     onClose(reason, code) {
       standings.reset();
       allies.roster([], playerId);
+      voice.team(false);
       status = `disconnected: ${reason}`;
       if (ended) return;
       // A deploy: the new server is already taking joins. A new build: this page is stale. Either way reload into
@@ -5805,7 +5828,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     wasSeated = seatedNow;
     input.dragLook = !!stoolNow;
     // The map and a casino seat free the mouse on purpose: a key press after coming back to the window leaves it free.
-    input.freeMouse = mapUi.isOpen || seatedNow || storeUi.isOpen;
+    input.freeMouse = settings.isOpen || standings.interactive || mapUi.isOpen || seatedNow || storeUi.isOpen;
     const onBoat = !!inside && !!predictor?.vehicle && isBoat(predictor.vehicle);
     const flying = !!inside && !!predictor?.vehicle && isAircraft(predictor.vehicle);
     // Aiming down the sights (right-click toggles it on foot, the touch AIM button on a phone). The camera moves to the
@@ -7055,7 +7078,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     {
       const me = predictor?.state;
       const seat = me?.vehicle ? predictor?.vehicle : undefined;
-      const busy = !selfSnap || selfSnap.health <= 0 || !!selfSnap.down || !me || flying || !!droneNow || isWing(me) || seatedNow || mapUi.isOpen || input.mortarLaid || (!!seat && (isTank(seat) || isHimars(seat)) && seat.driver === playerId);
+      const busy = settings.isOpen || standings.interactive || !selfSnap || selfSnap.health <= 0 || !!selfSnap.down || !me || flying || !!droneNow || isWing(me) || seatedNow || mapUi.isOpen || input.mortarLaid || (!!seat && (isTank(seat) || isHimars(seat)) && seat.driver === playerId);
       const mode = busy ? 'off' : me.vehicle ? 'compact' : 'body';
       selectNow = { mode, owned: selfSnap?.owned ?? 0, inHand: selfSnap?.weapon ?? -1, ammo: selectUi.open ? cardAmmo(ownMags, selfSnap, zombieRoom ? (w) => zombieUi.reserve(w) : (w) => spareOf(storeUi.latest, w) ?? undefined) : [], hasJetpack: gearUi.owns('jetpack'), jetpackOn: gearUi.wears('jetpack') };
       selectUi.frame(selectNow, frameDt);
@@ -7676,6 +7699,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     removeEventListener('pagehide', onPageHide);
     renderer.setAnimationLoop(null);
     // Closing the tab or leaving for the menu frees our slot at once; a page being discarded can still resume.
+    voice.dispose();
     connection.dispose(leave);
     badge.dispose();
     controlsScreen.dispose();

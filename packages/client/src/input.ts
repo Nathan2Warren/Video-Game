@@ -524,6 +524,22 @@ export class InputSampler {
     this.rightDownAt = 0;
     this.sightsOn = false;
   }
+  /** Discard both continuous controls and taps made before the menu took focus. */
+  releaseForMenu(): void {
+    this.releaseAll();
+    this.touch.reset();
+    this.touch.taps.length = 0;
+    this.touch.pick = this.select = undefined;
+    this.touch.takeLook();
+    this.touch.usePressed = this.touch.reloadPressed = this.touch.switchPressed = this.touch.flarePressed = this.touch.detonatePressed = false;
+    this.touch.jumpPressed = this.touch.crouchPressed = this.touch.pronePressed = false;
+    this.usePressed = this.reloadPressed = this.switchPressed = this.flarePressed = this.detonatePressed = false;
+    this.jumpPressed = this.crouchPressed = this.pronePressed = false;
+    this.dragging = false;
+    this.ready = this.stick = this.stickUp = 0;
+    this.relock = false;
+    clearTimeout(this.retryTimer);
+  }
   private onBlur = (): void => {
     this.releaseAll();
     // Leaving the window drops the pointer (just before or after this event): take it back on return.

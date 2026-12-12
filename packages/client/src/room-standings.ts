@@ -17,13 +17,14 @@ const pingText = (p: RosterRow): string => p.pingMs === undefined ? '–' : Stri
 
 const CSS = `
 .room-standings:not([hidden]){position:fixed;inset:0;display:grid;place-items:center;z-index:32;background:#050a116e;color:#f5f9fa;font:15px system-ui,sans-serif}
-.room-standings.held{pointer-events:none}
-.room-standings.held button{display:none}
 .room-standings section{width:min(740px,94vw);max-height:88dvh;display:flex;flex-direction:column;background:#10191ff5;border-radius:18px;overflow:hidden;box-shadow:0 16px 60px #0007;border:1px solid #ffffff24}
 .room-standings header{padding:16px;display:flex;align-items:center;gap:10px}
 .room-standings h2{font-size:18px;flex:1;margin:0;overflow-wrap:anywhere}
 .room-standings button{height:44px;min-width:44px;border:none;color:inherit;background:#ffffff19;border-radius:10px;font:600 14px system-ui;padding:0 12px;touch-action:manipulation}
 .room-standings header button{background:#ffd27a;color:#15181b;cursor:pointer}
+.room-standings td button{width:82px;cursor:pointer;font-size:13px}
+.room-standings button:focus-visible{outline:2px solid #ffd27a;outline-offset:2px}
+.room-standings td button[aria-pressed=true]{background:#50302b;color:#ffd7c5}
 .room-standings p{margin:0;padding:0 16px 12px;font-size:13px;color:#a6ccdf}
 .room-standings .list{overflow:auto;overscroll-behavior:contain;touch-action:pan-x pan-y}
 .room-standings table{width:100%;border-collapse:collapse;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -39,7 +40,7 @@ const CSS = `
 @media(max-width:675px){.room-standings{font-size:12px}.room-standings header{padding:10px;gap:5px}.room-standings h2{font-size:15px}.room-standings :is(td,th){padding:9px 5px}.room-standings button{padding:0 9px}}
 `;
 
-/** Hold to glance without leaving movement, or open from the menu to scroll on touch. */
+/** F2 and the settings menu open the same interactive scoreboard. */
 export class RoomStandings {
   private readonly root = document.createElement('div');
   private readonly style = document.createElement('style');
@@ -52,7 +53,10 @@ export class RoomStandings {
   private wave = '';
   private previous = '';
 
-  constructor() {
+  constructor(private readonly voice: {
+    isPlayerMuted(id: number): boolean;
+    setPlayerMuted(id: number, muted: boolean): void;
+  }, private readonly release: () => void) {
     this.style.textContent = CSS;
     this.root.hidden = true;
     this.root.className = 'room-standings';
@@ -67,9 +71,7 @@ export class RoomStandings {
     document.head.append(this.style);
     document.body.append(this.root);
     window.addEventListener('keydown', this.keyDown, true);
-    window.addEventListener('keyup', this.keyUp, true);
     window.addEventListener('blur', this.close);
-    window.addEventListener('wheel', this.scroll, { capture: true, passive: false });
   }
 
   joined(room: HelloMessage): void {
@@ -92,13 +94,18 @@ export class RoomStandings {
     this.render();
   }
 
-  open(held = false): void {
+  get interactive(): boolean {
+    return !this.root.hidden;
+  }
+
+  open(): void {
     if (!this.room || !this.root.hidden) return;
-    this.root.classList.toggle('held', held);
     this.root.hidden = false;
     this.render(true);
     this.list.scrollTop = this.list.scrollLeft = 0;
-    if (!held) this.done.focus({ preventScroll: true });
+    this.release();
+    document.exitPointerLock?.();
+    this.done.focus({ preventScroll: true });
   }
 
   private render(refreshPing = false): void {
@@ -122,7 +129,7 @@ export class RoomStandings {
     table.setAttribute('aria-label', 'Room standings');
     const head = table.createTHead().insertRow();
     const stats = coop ? ['Points', 'Status'] : ['Deaths', '+/−', 'K/D'];
-    for (const label of ['#', 'Player', 'HP', 'Kills', ...stats, 'Ping (ms)']) {
+    for (const label of ['#', 'Player', 'Voice', 'HP', 'Kills', ...stats, 'Ping (ms)']) {
       const th = document.createElement('th');
       th.textContent = label;
       th.scope = 'col';
@@ -138,6 +145,25 @@ export class RoomStandings {
       name.scope = 'row';
       name.title = name.textContent;
       row.append(name);
+      const cell = row.insertCell();
+      if (p.self) cell.textContent = '–';
+      else {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.dataset.mutePlayer = String(p.id);
+        const sync = (): void => {
+          const muted = this.voice.isPlayerMuted(p.id);
+          button.textContent = muted ? 'Unmute' : 'Mute';
+          button.setAttribute('aria-label', `${button.textContent} ${name.textContent}`);
+          button.setAttribute('aria-pressed', String(muted));
+        };
+        button.onclick = () => {
+          this.voice.setPlayerMuted(p.id, !this.voice.isPlayerMuted(p.id));
+          sync();
+        };
+        sync();
+        cell.append(button);
+      }
       const hp = row.insertCell();
       hp.textContent = p.hp === undefined ? '–' : p.hp === 0 ? 'Out' : String(Math.round(p.hp));
       if (p.hp !== undefined && p.hp < 30) hp.className = 'low';
@@ -154,7 +180,9 @@ export class RoomStandings {
       ping.className = 'ping';
       ping.textContent = pingText(p);
     }
+    const focused = document.activeElement instanceof HTMLElement ? document.activeElement.dataset.mutePlayer : undefined;
     this.list.replaceChildren(table);
+    if (focused) this.list.querySelector<HTMLButtonElement>(`[data-mute-player="${focused}"]`)?.focus({ preventScroll: true });
   }
 
   private keyDown = (e: KeyboardEvent): void => {
@@ -162,21 +190,26 @@ export class RoomStandings {
       e.preventDefault();
       e.stopImmediatePropagation();
       this.close();
+      return;
+    }
+    if (this.interactive) {
+      e.stopImmediatePropagation();
+      if (e.code === 'F2' && !e.repeat) {
+        e.preventDefault();
+        this.close();
+      } else if (e.code === 'Tab') {
+        e.preventDefault();
+        const buttons = Array.from(this.root.querySelectorAll('button'));
+        const at = buttons.findIndex((b) => b === document.activeElement);
+        buttons[(at + (e.shiftKey ? -1 : 1) + buttons.length) % buttons.length]?.focus();
+      }
+      return;
     }
     if (e.code !== 'F2' || e.ctrlKey || e.metaKey || e.altKey || e.repeat || e.defaultPrevented) return;
     if (e.target instanceof HTMLElement && (e.target.isContentEditable || e.target.matches('textarea,input,select'))) return;
     e.preventDefault();
     e.stopPropagation();
-    this.open(true);
-  };
-  private keyUp = (e: KeyboardEvent): void => {
-    if (e.code === 'F2' && this.root.classList.contains('held')) this.close();
-  };
-  private scroll = (e: WheelEvent): void => {
-    if (this.root.hidden || !this.root.classList.contains('held')) return;
-    e.preventDefault();
-    e.stopPropagation();
-    this.list.scrollTop += e.deltaY;
+    this.open();
   };
   private close = (): void => { this.root.hidden = true; };
 
@@ -191,9 +224,7 @@ export class RoomStandings {
 
   dispose(): void {
     window.removeEventListener('keydown', this.keyDown, true);
-    window.removeEventListener('keyup', this.keyUp, true);
     window.removeEventListener('blur', this.close);
-    window.removeEventListener('wheel', this.scroll, true);
     this.root.remove();
     this.style.remove();
   }

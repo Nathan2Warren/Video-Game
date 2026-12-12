@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { WebSocket } from 'ws';
-import { ACCESS_CODE_CLOSE, BASE_SPAWN, CloseCode, hasBase, modeOfRoomId, onBase, decode, encode, MessageType, PROTOCOL_VERSION, type GameMode, type HelloMessage, type Message } from '@game/shared';
+import { ACCESS_CODE_CLOSE, BASE_SPAWN, CloseCode, hasBase, modeOfRoomId, onBase, decode, encode, MessageType, PROTOCOL_VERSION, type GameMode, type HelloMessage, type Message, type VoiceMessage } from '@game/shared';
 import { startGameServer, type GameServer } from './game-server';
 
 let server: GameServer | null = null;
@@ -573,5 +573,138 @@ describe('rooms', () => {
     await waitFor(() => !server!.rooms.slots.has('bay-2'), 4000);
     expect(disposed).toHaveBeenCalledOnce();
     expect([...server.rooms.slots.keys()]).toEqual(['bay-1']);
+  });
+});
+
+describe('room voice on the game socket', () => {
+  type Client = ReturnType<typeof enter>;
+  const voices = (client: Client) => client.messages.filter((m): m is VoiceMessage => m.type === MessageType.Voice);
+  const send = (client: Client, kind: VoiceMessage['kind'], peer = 0, data = '') =>
+    client.ws.send(encode({ type: MessageType.Voice, kind, peer, data }));
+
+  async function pair() {
+    server = await startGameServer({ port: 0, host: '127.0.0.1', maxRooms: 3 });
+    const a = enter(server.url, '', '', PROTOCOL_VERSION, 'zombies');
+    const first = await a.hello();
+    const b = enter(server.url, first.room);
+    const second = await b.hello();
+    const room = server.rooms.slots.get(first.room)!.room;
+    await waitFor(() => room.zombies.isPlaying(first.playerId) && room.zombies.isPlaying(second.playerId));
+    send(a, 'join');
+    send(b, 'join');
+    await waitFor(() => voices(a).length > 0 && voices(b).length > 0);
+    expect(voices(a)).toMatchObject([{ kind: 'joined', peer: first.playerId }]);
+    expect(voices(b)).toMatchObject([{ kind: 'joined', peer: second.playerId }]);
+    return { a, b, first, second, room, url: server.url };
+  }
+
+  it('connects Free Roam guests including players starting at the military base', async () => {
+    server = await startGameServer({ port: 0, host: '127.0.0.1' });
+    const a = enter(server.url);
+    const first = await a.hello();
+    const b = enter(server.url, '', '', PROTOCOL_VERSION, 'military');
+    const second = await b.hello();
+    expect(second).toMatchObject({ room: first.room, mode: 'free' });
+    for (const client of [a, b]) {
+      send(client, 'join');
+      send(client, 'ready');
+    }
+    await waitFor(() => voices(a).some((m) => m.kind === 'peer'));
+    send(a, 'offer', second.playerId, 'description');
+    await waitFor(() => voices(b).some((m) => m.kind === 'offer'));
+    expect(voices(b)).toMatchObject([
+      { kind: 'joined', peer: second.playerId },
+      { kind: 'peer', peer: first.playerId },
+      { kind: 'offer', peer: first.playerId, data: 'description' },
+    ]);
+  });
+
+  it('isolates rooms and only relays for two ready survivors until elimination', async () => {
+    const { a, b, first, second, room, url } = await pair();
+    const outsider = enter(url);
+    const free = await outsider.hello();
+    send(outsider, 'join');
+    send(outsider, 'ready');
+    send(outsider, 'ice', second.playerId, 'wrong room');
+    await waitFor(() => voices(outsider).length > 0);
+    expect(voices(outsider)).toMatchObject([{ kind: 'joined', peer: free.playerId }]);
+    // An opted-in survivor in another room can even have the same numeric ID.
+    const other = enter(url, 'zombies-2');
+    const guest = await other.hello();
+    const otherRoom = server!.rooms.slots.get(guest.room)!.room;
+    await waitFor(() => otherRoom.zombies.isPlaying(guest.playerId));
+    send(other, 'join');
+    send(other, 'ready');
+    await waitFor(() => voices(other).length > 0);
+    send(a, 'ready');
+    send(a, 'offer', second.playerId, 'before consent');
+    send(a, 'join'); // The reply guarantees that the early signal has been processed.
+    await waitFor(() => voices(a).length === 2);
+    send(b, 'ready');
+    await waitFor(() => voices(a).some((m) => m.kind === 'peer'));
+    send(other, 'offer', second.playerId, 'different survival room');
+    send(a, 'ready');
+    send(a, 'peer', second.playerId);
+    send(a, 'leave', second.playerId);
+    send(a, 'offer', first.playerId, 'self');
+    send(a, 'offer', second.playerId, 'description');
+    await waitFor(() => voices(b).some((m) => m.kind === 'offer' && m.data === 'description'));
+    expect(voices(b).slice(1)).toMatchObject([{ kind: 'peer', peer: first.playerId }, { kind: 'offer', peer: first.playerId, data: 'description' }]);
+    send(b, 'answer', first.playerId, 'answer');
+    send(b, 'ice', first.playerId, 'candidate');
+    await waitFor(() => voices(a).some((m) => m.kind === 'ice'));
+    expect(voices(a).slice(2)).toMatchObject([
+      { kind: 'peer', peer: second.playerId },
+      { kind: 'answer', peer: second.playerId, data: 'answer' },
+      { kind: 'ice', peer: second.playerId, data: 'candidate' },
+    ]);
+    // Peers can be silent indefinitely. No further signaling should be needed for revocation.
+    room.combat.hurt(second.playerId, 999, room.tick);
+    await waitFor(() => voices(b).at(-1)?.kind === 'unavailable' && voices(a).at(-1)?.kind === 'leave');
+    expect(voices(a).at(-1)?.peer).toBe(second.playerId);
+    const replies = voices(b).length;
+    send(b, 'join');
+    await waitFor(() => voices(b).length === replies + 1);
+    expect(voices(b).at(-1)).toMatchObject({ kind: 'unavailable', peer: 0 });
+    expect(voices(outsider)).toHaveLength(1);
+    expect(voices(other)).toMatchObject([{ kind: 'joined', peer: guest.playerId }]);
+  });
+
+  it('forgets consent on takeover and announces dropped sockets before reconnect grace expires', async () => {
+    const { a, b, first, second, room, url } = await pair();
+    send(a, 'ready');
+    send(b, 'ready');
+    await waitFor(() => voices(a).some((m) => m.kind === 'peer'));
+    const back = enter(url, first.room, first.resume);
+    expect(await back.hello()).toMatchObject({ resumed: true, playerId: first.playerId });
+    await waitFor(() => voices(b).at(-1)?.kind === 'leave');
+    send(back, 'ready');
+    send(back, 'offer', second.playerId, 'stale');
+    send(back, 'join');
+    send(back, 'ready');
+    await waitFor(() => voices(b).length >= 4);
+    expect(voices(b).slice(1).map((m) => m.kind)).toEqual(['peer', 'leave', 'peer']);
+    back.ws.terminate();
+    await waitFor(() => voices(b).at(-1)?.kind === 'leave');
+    expect(room.players.has(first.playerId)).toBe(true);
+  });
+
+  it('limits a burst of signaling without interrupting game traffic or blocking leave', async () => {
+    const { a, b, second } = await pair();
+    send(a, 'ready');
+    send(b, 'ready');
+    await waitFor(() => voices(a).some((m) => m.kind === 'peer'));
+    for (let i = 0; i < 160; i++) send(a, 'ice', second.playerId, 'candidate');
+    send(a, 'leave');
+    await waitFor(() => voices(b).at(-1)?.kind === 'leave');
+    const count = voices(b).filter((m) => m.kind === 'ice').length;
+    expect(count).toBeGreaterThan(0);
+    expect(count).toBeLessThan(160);
+    const before = a.messages.length;
+    await waitFor(() => a.messages.slice(before).some((m) => m.type === MessageType.Snapshot));
+    const replies = voices(a).length;
+    for (let i = 0; i < 8; i++) send(a, 'join');
+    await waitFor(() => voices(a).length === replies + 8);
+    expect(voices(a).at(-1)).toMatchObject({ kind: 'unavailable', peer: 0 });
   });
 });
