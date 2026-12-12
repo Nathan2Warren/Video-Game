@@ -1,10 +1,11 @@
-import { ALL_SUPPLIES, SUPPLY_SCRAP, SUPPLY_SITES, supplyAt, supplyBonus, REGEN_DELAY_TICKS, SUPPLIES, supplyOffer, TICK_HZ, ZombieNotice, type SquadStatus, type Supply } from '@game/shared';
+import { ALL_SUPPLIES, SUPPLY_SCRAP, SUPPLY_SITES, supplyAt, supplyBonus, REGEN_DELAY_TICKS, SUPPLIES, supplyOffer, TICK_HZ, ZombieNotice, type SquadStatus, type SupplyChannel, type Supply } from '@game/shared';
 
 /** One run, one balance. Individual points, equipment and account cash never enter the fund. */
 export class SquadFund {
   scrap = 0;
   private searched = 0;
-  private fullPower = false;
+  private upgraded = 0;
+  channel: SupplyChannel | null = null;
   private flawless = true;
   private runId = 0;
   purchases = 0;
@@ -17,7 +18,8 @@ export class SquadFund {
   start(): void {
     this.scrap = 120;
     this.searched = 0;
-    this.fullPower = false;
+    this.upgraded = 0;
+    this.channel = null;
     this.runId++;
     this.purchases = this.guard = this.recovery = this.salvage = this.shelterUntil = 0;
     this.shelterWave = -1;
@@ -30,7 +32,6 @@ export class SquadFund {
     const index = supplyAt(x, z, this.searched);
     if (index < 0) return null;
     this.searched |= 1 << index;
-    if (this.searched === ALL_SUPPLIES) this.fullPower = true;
     this.scrap += SUPPLY_SCRAP;
     return SUPPLY_SITES[index]!.kind;
   }
@@ -40,8 +41,17 @@ export class SquadFund {
     if (this.searched === ALL_SUPPLIES) this.searched = 0;
   }
 
+  available(site: number): boolean {
+    return !!(this.searched & ~this.upgraded & (1 << site));
+  }
+
+  completeUpgrade(): void {
+    if (this.channel) this.upgraded |= 1 << this.channel.site;
+    this.channel = null;
+  }
+
   get shotBonus(): number {
-    return supplyBonus({ searched: this.searched, fullPower: this.fullPower });
+    return supplyBonus({ upgraded: this.upgraded });
   }
 
   defeat(bonus = 0): void {
@@ -49,7 +59,7 @@ export class SquadFund {
   }
 
   status(wave: number, injured: boolean): SquadStatus {
-    return { runId: this.runId, purchases: this.purchases, searched: this.searched, fullPower: this.fullPower, guard: this.guard, recovery: this.recovery,
+    return { runId: this.runId, purchases: this.purchases, searched: this.searched, upgraded: this.upgraded, channel: this.channel, guard: this.guard, recovery: this.recovery,
       salvage: this.salvage, shelterUntil: this.shelterUntil, shelterUsed: this.shelterWave === wave, injured };
   }
 

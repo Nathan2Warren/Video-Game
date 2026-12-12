@@ -56,10 +56,12 @@ export interface LiveMarker {
 }
 
 type SupplySite = (typeof SUPPLY_SITES)[number];
+const SUPPLY_LABEL = { aid: 'Health', ammo: 'Ammo', upgrade: 'Upgrade' };
 
 const LIVE_STYLE = {
   aid: { colour: '#008e82', glyph: '✚' },
   ammo: { colour: '#c56a11', glyph: 'Ⅲ' },
+  upgrade: { colour: '#1775bd', glyph: '↑' },
   zone: { colour: '#ff7a1a', glyph: '📦' },
   plane: { colour: '#5a6470', glyph: '✈' },
   buyer: { colour: '#1f9d55', glyph: '💰' },
@@ -160,27 +162,34 @@ export class MapUi {
   /** The live markers drawn over the places (setLive). */
   live: readonly LiveMarker[] = [];
   private searched = ALL_SUPPLIES;
+  private upgraded = ALL_SUPPLIES;
   private supplies: readonly SupplySite[] = [];
   private readonly supplyButtons = new Map<SupplySite, HTMLButtonElement>();
-  private supplyPin: (Waypoint & { site: SupplySite }) | null = null;
+  private supplyPin: (Waypoint & { site: SupplySite; upgrade: boolean }) | null = null;
 
   get supplyTarget(): SupplySite | undefined {
     return this.waypoint === this.supplyPin ? this.supplyPin?.site : undefined;
   }
 
+  private supplyKind(site: SupplySite) {
+    return this.searched & (1 << SUPPLY_SITES.indexOf(site)) ? 'upgrade' : site.kind;
+  }
+
   private selectSupply(site: SupplySite): void {
-    const name = site.name + (site.kind === 'aid' ? ' · Health' : ' · Ammo');
-    this.supplyPin = this.supplyTarget === site ? null : { x: site.x, z: site.z, name, site };
+    const kind = this.supplyKind(site);
+    const name = site.name + ' · ' + SUPPLY_LABEL[kind];
+    this.supplyPin = this.supplyTarget === site ? null : { x: site.x, z: site.z, name, site, upgrade: kind === 'upgrade' };
     this.setWaypoint(this.supplyPin);
   }
 
-  /** Keep the player's own pin if a teammate takes a case. Only retire a route set by tapping that case. */
-  setSupplies(searched: number): void {
-    if (this.searched === searched) return;
+  /** A case pin ends on search. An upgrade pin survives a restock until the squad finishes that upgrade. */
+  setSupplies(searched: number, upgraded = ALL_SUPPLIES): void {
+    if (this.searched === searched && this.upgraded === upgraded) return;
     this.searched = searched;
-    this.supplies = SUPPLY_SITES.filter((_, i) => !(searched & (1 << i)));
+    this.upgraded = upgraded;
+    this.supplies = SUPPLY_SITES.filter((_, i) => !(searched & upgraded & (1 << i)));
     const pin = this.supplyPin;
-    if (pin && !this.supplies.includes(pin.site)) {
+    if (pin && ((pin.upgrade ? upgraded : searched) & (1 << SUPPLY_SITES.indexOf(pin.site)))) {
       if (this.waypoint === pin) this.setWaypoint(null);
       this.supplyPin = null;
     }
@@ -320,8 +329,8 @@ export class MapUi {
   }
 
   /** A live marker's disc and glyph at (x, y), `r` the disc's radius. */
-  private liveIcon(c: CanvasRenderingContext2D, m: LiveMarker, x: number, y: number, r: number): void {
-    const st = LIVE_STYLE[m.kind];
+  private liveIcon(c: CanvasRenderingContext2D, kind: keyof typeof LIVE_STYLE, x: number, y: number, r: number): void {
+    const st = LIVE_STYLE[kind];
     this.disc(c, x, y, r, st.colour);
     c.font = `${r * 1.25}px ${GLYPH_FONT}`;
     c.fillStyle = '#fff';
@@ -410,11 +419,12 @@ export class MapUi {
   /** Chips nearest first, each with its distance from the player. */
   private updateChips(): void {
     const f = this.frame;
-    // Put the remaining cases first, so they can be selected even where several shops overlap.
+    // Put remaining cases and upgrades first, even where several shops overlap.
     for (const site of this.supplies) {
       const el = this.supplyButtons.get(site)!;
+      const kind = this.supplyKind(site);
       const distance = f ? ' · ' + formatDistance(Math.hypot(site.x - f.x, site.z - f.z)) : '';
-      el.textContent = (site.kind === 'aid' ? '✚ Health · ' : 'Ⅲ Ammo · ') + site.name + distance;
+      el.textContent = LIVE_STYLE[kind].glyph + ' ' + SUPPLY_LABEL[kind] + ' · ' + site.name + distance;
       this.chips.appendChild(el);
     }
     const list = this.pois.map((p) => ({ p, d: f ? Math.hypot(p.x - f.x, p.z - f.z) : 0 }));
@@ -655,16 +665,16 @@ export class MapUi {
       if (m.kind === 'zone' && m.r) {
         const r = m.r * px;
         if (Math.hypot(s.x, s.z) - r < rim) this.zoneRing(c, s.x, s.z, r, 2 * this.dpr);
-        if (clamped) this.liveIcon(c, m, pt.x, pt.z, 6 * this.dpr);
+        if (clamped) this.liveIcon(c, m.kind, pt.x, pt.z, 6 * this.dpr);
         continue;
       }
       if (m.kind === 'plane' && clamped) continue;
-      this.liveIcon(c, m, pt.x, pt.z, (clamped ? 6 : 7) * this.dpr);
+      this.liveIcon(c, m.kind, pt.x, pt.z, (clamped ? 6 : 7) * this.dpr);
     }
     // Distant shops would all crowd the same point on the rim. The HUD indicates the closest.
     for (const site of this.supplies) {
       const s = project(site.x, site.z);
-      if (s.x * s.x + s.z * s.z < rim * rim) this.liveIcon(c, site, s.x, s.z, 7 * this.dpr);
+      if (s.x * s.x + s.z * s.z < rim * rim) this.liveIcon(c, this.supplyKind(site), s.x, s.z, 7 * this.dpr);
     }
     // The waypoint, pinned to the rim when it is out of sight.
     if (this.waypoint) {
@@ -889,12 +899,12 @@ export class MapUi {
     }
     for (const site of this.supplies) {
       const s = worldToScreen(v, w, h, site.x, site.z);
-      this.liveIcon(c, site, s.x, s.z, Math.min(12, Math.max(8, v.scale * 4)));
+      this.liveIcon(c, this.supplyKind(site), s.x, s.z, Math.min(12, Math.max(8, v.scale * 4)));
     }
     for (const m of this.live) {
       const s = worldToScreen(v, w, h, m.x, m.z);
       if (m.kind === 'zone' && m.r) this.zoneRing(c, s.x, s.z, Math.max(10, m.r * v.scale), 2.5);
-      this.liveIcon(c, m, s.x, s.z, m.kind === 'zone' ? 12 : 13);
+      this.liveIcon(c, m.kind, s.x, s.z, m.kind === 'zone' ? 12 : 13);
     }
     if (this.waypoint) {
       const s = worldToScreen(v, w, h, this.waypoint.x, this.waypoint.z);

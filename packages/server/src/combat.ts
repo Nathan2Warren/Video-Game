@@ -2758,6 +2758,7 @@ export class Combat {
     if (this.armory === 'zombies' && this.zombies?.isPlaying(id)) {
       amount = this.zombies.squad.damage(amount, tick);
       if (amount <= 0) return false;
+      this.zombies.interruptUpgrade(id);
     }
     p.health = Math.max(0, (p.health ?? MAX_HEALTH) - amount);
     arms.lastHit = tick;

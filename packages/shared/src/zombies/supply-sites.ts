@@ -1,3 +1,8 @@
+import { TICK_HZ } from '../constants';
+import { Buttons } from '../movement';
+import type { InputCommand } from '../input';
+import type { SimPlayer } from '../sim';
+
 /**
  * Harbor Key's ground-floor supply cases. Order is the bit position on the wire.
  * Cases face the door, several metres inside so the sidewalk can't trigger them.
@@ -17,19 +22,38 @@ export const SUPPLY_HEAL = 30;
 export const SUPPLY_SCRAP = 15;
 export const SUPPLY_BOOST = 5;
 
+export const SUPPLY_CHANNEL_SECONDS = 30;
+export const SUPPLY_CHANNEL_TICKS = SUPPLY_CHANNEL_SECONDS * TICK_HZ;
+
+export interface SupplyChannel {
+  player: number;
+  site: number;
+  /** Server tick, so every teammate can animate the same countdown between updates. */
+  endsAt: number;
+}
+
 export interface SupplyProgress {
   /** The buildings searched since the last restock. */
   searched: number;
-  /** The squad has cleared every building at least once this game. */
-  fullPower: boolean;
+  /** Upgrades completed in this run, independent of loot restocks. */
+  upgraded: number;
+  channel: SupplyChannel | null;
 }
 
 /** Percentage added to the squad's shots against infected. Restocks never stack more power. */
-export function supplyBonus(progress: SupplyProgress): number {
-  if (progress.fullPower) return SUPPLY_SITES.length * SUPPLY_BOOST;
+export function supplyBonus(progress: Pick<SupplyProgress, 'upgraded'>): number {
   let bonus = 0;
-  for (let bits = progress.searched; bits; bits &= bits - 1) bonus += SUPPLY_BOOST;
+  for (let bits = progress.upgraded; bits; bits &= bits - 1) bonus += SUPPLY_BOOST;
   return bonus;
+}
+
+/** Both the case and its console are accessible only on foot at ground level. */
+export function atSupplyFloor(p: SimPlayer): boolean {
+  return !p.vehicle && !p.down && !p.ride && !p.mode && !p.jack && !p.pilot && !p.airborne && Math.abs(p.y) < 0.6;
+}
+
+export function breaksUpgrade(input: InputCommand): boolean {
+  return !!(input.moveX || input.moveZ || input.buttons & (Buttons.Fire | Buttons.Jump | Buttons.Use | Buttons.Detonate | Buttons.Flare));
 }
 
 export function supplyAt(x: number, z: number, searched: number): number {

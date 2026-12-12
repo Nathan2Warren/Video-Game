@@ -1,4 +1,4 @@
-import { SUPPLY_BOOST, SUPPLY_HEAL, SUPPLY_SCRAP, SUPPLY_SITES, supplyBonus, BARRICADE_COST, BARRICADE_HP, REPAIR_COST, type Barricade, SUPPLIES, supplyOffer, ZOMBIE_NOTICES, type SquadOrder, type ZombieStateMessage } from '@game/shared';
+import { SUPPLY_CHANNEL_SECONDS, SUPPLY_BOOST, SUPPLY_HEAL, SUPPLY_SCRAP, SUPPLY_SITES, supplyBonus, BARRICADE_COST, BARRICADE_HP, REPAIR_COST, type Barricade, SUPPLIES, supplyOffer, ZOMBIE_NOTICES, type SquadOrder, type ZombieStateMessage } from '@game/shared';
 
 const STYLE = `
 .sq-bar{display:flex;justify-content:center;gap:5px;margin-top:5px}
@@ -86,7 +86,7 @@ export class SquadUi {
     caseRow.className = 'sq-row';
     const info = element('div', caseRow);
     this.progress = element('b', info);
-    element('small', info, `Walk up to cases inside marked shops. Each gives the squad ${SUPPLY_SCRAP} scrap and up to ${SUPPLY_HEAL} HP or a spare magazine. Each new building adds ${SUPPLY_BOOST}% shot damage against infected. Clear all ${SUPPLY_SITES.length} to restock next wave.`);
+    element('small', info, `Walk up to cases inside marked shops. Each gives the squad ${SUPPLY_SCRAP} scrap and up to ${SUPPLY_HEAL} HP or a spare magazine. Hold the console for ${SUPPLY_CHANNEL_SECONDS}s to add ${SUPPLY_BOOST}% squad damage against infected once per building. Moving, firing or taking damage interrupts the upgrade. Clear all ${SUPPLY_SITES.length} to restock next wave.`);
     for (const item of SUPPLIES) {
       const row = element('div', this.panel);
       row.className = 'sq-row';

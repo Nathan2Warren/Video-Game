@@ -3,7 +3,7 @@ import { ALL_SUPPLIES, SUPPLY_SITES, MessageType, TICK_HZ, type ZombieStateMessa
 import { Weapon, weaponBit, ZOMBIE_SHOP } from '@game/shared';
 import { gunName, shopPrompt, supplyGuide, supplyNews, zombieHud } from './zombie-ui';
 
-const state = (over: Partial<ZombieStateMessage> = {}): ZombieStateMessage => ({ type: MessageType.ZombieState, phase: 'idle', wave: 0, left: 0, nextAt: 0, kills: 0, joined: false, board: [], scrap: 120, squad: { searched: 0, fullPower: false, runId: 0, purchases: 0, guard: 0, recovery: 0, salvage: 0, injured: false, shelterUsed: false, shelterUntil: 0 }, points: 0, myKills: 0, armor: 0, reserve: [], roll: { weapon: -1, at: 0 }, notice: 0, noticeSeq: 0, ...over });
+const state = (over: Partial<ZombieStateMessage> = {}): ZombieStateMessage => ({ type: MessageType.ZombieState, phase: 'idle', wave: 0, left: 0, nextAt: 0, kills: 0, joined: false, board: [], scrap: 120, squad: { searched: 0, upgraded: 0, channel: null, runId: 0, purchases: 0, guard: 0, recovery: 0, salvage: 0, injured: false, shelterUsed: false, shelterUntil: 0 }, points: 0, myKills: 0, armor: 0, reserve: [], roll: { weapon: -1, at: 0 }, notice: 0, noticeSeq: 0, ...over });
 
 describe('Zombie Survival overlay', () => {
   it('says nothing outside a Zombie Survival room (no game state)', () => {
@@ -80,13 +80,17 @@ describe('Squad supply guide', () => {
   });
 
   it('groups simultaneous finds without replaying rewards for late joins, new games or restocks', () => {
-    const at = (searched: number, fullPower = false, runId = 1) =>
-      state({ joined: true, phase: 'wave', squad: { ...state().squad, runId, searched, fullPower } });
+    const at = (searched: number, upgraded = 0, runId = 1) =>
+      state({ joined: true, phase: 'wave', squad: { ...state().squad, runId, searched, upgraded } });
     expect(supplyNews(null, at(3))).toBe('');
-    expect(supplyNews(at(0), at(3, false, 2))).toBe('');
-    expect(supplyNews(at(0), at(3))).toBe('Heal up to 30 HP · Up to 1 spare mag · +30 scrap · +10% shot damage');
-    expect(supplyNews(at(ALL_SUPPLIES, true), at(0, true))).toBe('Buildings restocked');
-    expect(supplyNews(at(ALL_SUPPLIES, true), at(1, true))).toBe('Up to 1 spare mag · +15 scrap');
-    expect(supplyNews(at(0, true), at(1, true))).not.toContain('damage');
+    expect(supplyNews(at(0), at(3, 0, 2))).toBe('');
+    expect(supplyNews(at(0), at(3))).toBe('Heal up to 30 HP · Up to 1 spare mag · +30 scrap');
+    expect(supplyNews(at(ALL_SUPPLIES, 1), at(0, 1))).toBe('Buildings restocked');
+    expect(supplyNews(at(ALL_SUPPLIES, 1), at(1, 1))).toBe('Up to 1 spare mag · +15 scrap');
+    expect(supplyNews(at(0, 1), at(1, 1))).not.toContain('damage');
+    expect(supplyNews(at(1), at(1, 1))).toBe('Squad upgraded · +5% shot damage');
+    const active = at(1);
+    active.squad.channel = { player: 1, site: 0, endsAt: 1234 };
+    expect(supplyNews(active, at(1))).toBe('Upgrade interrupted');
   });
 });

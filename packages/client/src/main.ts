@@ -2173,7 +2173,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     touchControls?.release();
     input.releaseForMenu();
   }, () => standings.interactive || settings.isOpen || controlsScreen.isOpen || mapUi.isOpen || photo.active || selectUi.open);
-  const zombieUi = new ZombieUi((spot) => connection.sendZombieBuy(spot), touchUi, squadUi.bar);
+  const zombieUi = new ZombieUi((spot) => connection.sendZombieBuy(spot), touchUi, squadUi.bar, (site) => connection.sendZombieUpgrade(site));
   /** Whether this room plays Zombie Survival (from Hello): only then does the overlay show. */
   let zombieRoom = false;
   let infected: InfectedView | null = null;
@@ -3940,9 +3940,11 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
           supplyCases = new SupplyCases();
           world.scene.add(supplyCases.group);
         }
-        const mask = state.joined && state.phase !== 'over' && state.phase !== 'idle' ? state.squad.searched : ALL_SUPPLIES;
-        supplyCases.setMask(mask);
-        mapUi.setSupplies(mask);
+        const active = state.joined && state.phase !== 'over' && state.phase !== 'idle';
+        const mask = active ? state.squad.searched : ALL_SUPPLIES;
+        const upgraded = active ? state.squad.upgraded : ALL_SUPPLIES;
+        supplyCases.setMask(mask, upgraded);
+        mapUi.setSupplies(mask, upgraded);
         voice.team(state.joined);
         squadUi.update(state);
       }
@@ -5231,6 +5233,8 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       const bent = drunkInput.bend(input.sample(), drunkShown, localTick, predictor.state?.vehicle !== 0 && !!predictor.state?.vehicle);
       // A fish heavier than the bag is carried at half pace, with no sprint and no diving (the server sees only this input).
       const raw = fishUi.hauling && !predictor.state?.vehicle ? haulInput(bent) : bent;
+      if (zombieRoom) zombieUi.upgrade.sample(zombieUi.latest, playerId, predictor.state, estimatedTick, raw, input.useHeld,
+        settings.isOpen || squadUi.isOpen || mapUi.isOpen || standings.interactive || photo.active || selectUi.open);
       // A quick swap supersedes a recent number-key pick, even before that pick's snapshot reaches us.
       if (raw.select === SELECT_PREVIOUS) numberPick = null;
       // X beside a dog starts the head-stomp: the press goes to the server, and from then we stand still (as the server holds us) until it's over.

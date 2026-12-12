@@ -710,7 +710,10 @@ describe('codec', () => {
       joined: true,
       board: [{ wave: 6, kills: 140, players: 3 }, { wave: 4, kills: 51, players: 1 }],
       scrap: 73500,
-      squad: { searched: 37, fullPower: true, runId: 70135, purchases: 125, guard: 2, recovery: 1, salvage: 3, injured: true, shelterUsed: true, shelterUntil: 400123 },
+      squad: {
+        searched: 37, upgraded: 10, channel: { player: 71000, site: 5, endsAt: 400900 },
+        runId: 70135, purchases: 125, guard: 2, recovery: 1, salvage: 3, injured: true, shelterUsed: true, shelterUntil: 400123,
+      },
       points: 4310,
       myKills: 22,
       armor: 38,
@@ -720,16 +723,27 @@ describe('codec', () => {
       noticeSeq: 9,
     };
     expect(decode(encode(state))).toEqual(state);
-    const empty = { type: MessageType.ZombieState, phase: 'idle' as const, wave: 0, left: 0, nextAt: 0, kills: 0, joined: false, board: [], scrap: 0, squad: { searched: 0, fullPower: false, runId: 0, purchases: 0, guard: 0, recovery: 0, salvage: 0, injured: false, shelterUsed: false, shelterUntil: 0 }, points: 0, myKills: 0, armor: 0, reserve: [], roll: { weapon: -1, at: 0 }, notice: 0, noticeSeq: 0 };
+    const empty = {
+      type: MessageType.ZombieState, phase: 'idle' as const, wave: 0, left: 0, nextAt: 0, kills: 0, joined: false, board: [], scrap: 0,
+      squad: { searched: 0, upgraded: 0, channel: null, runId: 0, purchases: 0, guard: 0, recovery: 0, salvage: 0, injured: false, shelterUsed: false, shelterUntil: 0 },
+      points: 0, myKills: 0, armor: 0, reserve: [], roll: { weapon: -1, at: 0 }, notice: 0, noticeSeq: 0,
+    };
     expect(decode(encode(empty))).toEqual(empty);
     const bytes = new Uint8Array(encode(state));
+    for (const [searched, upgraded] of [[63, 0], [0, 63]] as const) {
+      const idle = { ...state, squad: { ...state.squad, searched, upgraded, channel: null } };
+      expect(decode(encode(idle))).toEqual(idle);
+      expect(encode(idle).byteLength).toBe(bytes.length - 9);
+    }
     expect(() => decode(bytes.slice(0, bytes.length - 2))).toThrow(ProtocolError);
-    // A spare bit or a completed circuit with no upgrade is invalid.
-    const sites = bytes.length - state.reserve.length * 3 - 15 - state.board.length * 4 - 2;
-    expect(bytes[sites]).toBe(128 | 37);
-    for (const value of [64, 63]) {
+    // Header, room state and squad ranks/timer precede the masks and optional hold.
+    const sites = 2 + 14 + 13;
+    expect([...bytes.slice(sites, sites + 3)]).toEqual([37, 128 | 10, 5]);
+    expect(() => decode(bytes.slice(0, sites + 10))).toThrow(ProtocolError);
+    // Reserved mask bits, nonexistent or already completed site, missing player or end tick.
+    for (const [offset, value, size] of [[0, 64, 1], [1, 192, 1], [2, 6, 1], [2, 1, 1], [3, 0, 4], [7, 0, 4]] as const) {
       const invalid = bytes.slice();
-      invalid[sites] = value;
+      invalid.fill(value, sites + offset, sites + offset + size);
       expect(() => decode(invalid)).toThrow(ProtocolError);
     }
     // The phase is the first body byte: after the 2-byte header.
@@ -744,6 +758,20 @@ describe('codec', () => {
     const bytes = new Uint8Array(encode(buy));
     bytes[2] = 200;
     expect(() => decode(bytes)).toThrow(ProtocolError);
+  });
+
+  it('round-trips each upgrade site and release, rejecting invalid sites and lengths', () => {
+    for (let upgrade = -1; upgrade <= 5; upgrade++) {
+      const action = { type: MessageType.ZombieAction, upgrade };
+      expect(decode(encode(action))).toEqual(action);
+    }
+    const bytes = new Uint8Array(encode({ type: MessageType.ZombieAction, upgrade: 0 }));
+    expect(() => decode(bytes.slice(0, -1))).toThrow(ProtocolError);
+    expect(() => decode(new Uint8Array([...bytes, 0]))).toThrow(ProtocolError);
+    for (const upgrade of [-2, 6]) {
+      bytes[3] = upgrade;
+      expect(() => decode(bytes)).toThrow(ProtocolError);
+    }
   });
 
   it('round-trips a squad order and rejects truncated, overlong and unknown supplies', () => {

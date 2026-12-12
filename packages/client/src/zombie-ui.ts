@@ -1,3 +1,4 @@
+import { SupplyUpgradeUi } from './supply-upgrade';
 import { ALL_SUPPLIES, SUPPLY_BOOST, SUPPLY_HEAL, SUPPLY_SCRAP, SUPPLY_SITES, supplyBonus, bruteWave, shopAt, shopOffer, TICK_HZ, WEAPONS, ZOMBIE_NOTICES, ZOMBIE_SHOP, type ZombieStateMessage } from '@game/shared';
 import { keyTag } from './input-hints';
 
@@ -99,6 +100,9 @@ export function supplyGuide(searched: number, x: number, z: number, yaw: number,
 
 export function supplyNews(before: ZombieStateMessage | null, after: ZombieStateMessage): string {
   if (!before?.joined || !after.joined || before.squad.runId !== after.squad.runId) return '';
+  const gained = supplyBonus(after.squad) - supplyBonus(before.squad);
+  if (gained > 0) return 'Squad upgraded · +' + gained + '% shot damage';
+  if (before.squad.channel && !after.squad.channel) return 'Upgrade interrupted';
   const restocked = before.squad.searched === ALL_SUPPLIES && after.squad.searched !== ALL_SUPPLIES;
   const found = after.squad.searched & (restocked ? ALL_SUPPLIES : ~before.squad.searched);
   if (!found) return restocked ? 'Buildings restocked' : '';
@@ -106,7 +110,6 @@ export function supplyNews(before: ZombieStateMessage | null, after: ZombieState
   const aid = sites.filter((s) => s.kind === 'aid').length;
   const ammo = sites.length - aid;
   const items = [aid && `Heal up to ${SUPPLY_HEAL * aid} HP`, ammo && `Up to ${ammo} spare mag${ammo === 1 ? '' : 's'}`, `+${SUPPLY_SCRAP * sites.length} scrap`];
-  if (!before.squad.fullPower) items.push(`+${SUPPLY_BOOST * sites.length}% shot damage`);
   return items.filter(Boolean).join(' · ');
 }
 
@@ -117,7 +120,12 @@ const CSS = `
 .zb span{display:block;opacity:.9;font-size:12px}
 .zb .zb-guide{display:flex;align-items:center;justify-content:center;gap:6px;background:#0d1818c9;border-radius:6px;margin:5px 0 0;padding:4px 7px;white-space:nowrap;font-size:12px;color:#ffcb78;font-variant-numeric:tabular-nums}
 .zb .zb-guide[data-kind=aid]{color:#71f5d8}
-.zb .zb-guide[hidden]{display:none}
+.zb .zb-guide[hidden],.zb-channel[hidden],.zb-upgrade[hidden]{display:none}
+.zb .zb-guide[data-kind=upgrade]{color:#8edaff}
+.zb-channel{min-width:165px;margin:4px 0 0;color:#a2e1ff}
+.zb-channel progress{display:block;width:100%;height:9px;accent-color:#54c8ff;margin:2px 0}
+.zb-upgrade{position:fixed;z-index:28;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom) + 84px);border:1px solid #60caff;background:#102a3bf0;color:#b6eaff;border-radius:12px;padding:8px 12px;max-width:85vw;width:max-content;min-height:44px;font:700 13px system-ui,sans-serif;touch-action:none;user-select:none;-webkit-touch-callout:none}
+.zb-upgrade:active{background:#24536c}
 .zb .zb-guide strong{border-left:1px solid #ffffff45;padding-left:6px;color:#f7f7e9;font-size:11px}
 .zb .zb-guide span{font-size:inherit}
 @media(max-height:480px),(max-width:540px){.zb .zb-guide{font-size:10px;padding:2px 4px;gap:4px;margin-top:2px}.zb .zb-guide strong{font-size:10px}}
@@ -133,6 +141,7 @@ export class ZombieUi {
   private readonly root = document.createElement('div');
   private readonly summary = document.createElement('div');
   private readonly shop = document.createElement('div');
+  readonly upgrade: SupplyUpgradeUi;
   private readonly guide = document.createElement('div');
   private readonly direction = document.createElement('span');
   private readonly bonus = document.createElement('strong');
@@ -148,6 +157,7 @@ export class ZombieUi {
     private readonly send: (spot: number) => void = () => {},
     private readonly touch = false,
     private readonly actions?: HTMLElement,
+    sendUpgrade: (site: number) => void = () => {},
   ) {
     this.style.textContent = CSS;
     document.head.appendChild(this.style);
@@ -155,11 +165,12 @@ export class ZombieUi {
     this.guide.className = 'zb-guide';
     this.guide.hidden = true;
     this.guide.append(this.direction, this.bonus);
-    this.root.append(this.summary, this.guide);
+    this.upgrade = new SupplyUpgradeUi(touch, sendUpgrade);
+    this.root.append(this.summary, this.guide, this.upgrade.channel);
     if (this.actions) this.root.append(this.actions);
     this.shop.className = 'zs';
     this.toast.className = 'zt';
-    document.body.append(this.root, this.shop, this.toast);
+    document.body.append(this.root, this.shop, this.toast, this.upgrade.prompt);
     window.addEventListener('keydown', this.onKey);
   }
 
@@ -214,11 +225,12 @@ export class ZombieUi {
     const first = this.lastSeq < 0;
     const news = state ? supplyNews(this.state, state) : '';
     this.state = state;
+    if (!state?.joined) this.upgrade.prompt.hidden = true;
     const active = state && state.joined && state.phase !== 'idle' && state.phase !== 'over';
-    this.guide.hidden = !active;
+    this.guide.hidden = !active || !!state?.squad.channel;
     if (active) {
       const power = supplyBonus(state.squad);
-      const text = power ? `+${power}% damage` : `+${SUPPLY_BOOST}% per case`;
+      const text = power ? `+${power}% damage` : `+${SUPPLY_BOOST}% per upgrade`;
       if (this.bonus.textContent !== text) this.bonus.textContent = text;
     }
     if (news) this.announce(news);
@@ -242,11 +254,14 @@ export class ZombieUi {
 
   /** Each frame. Rewrites the text only when it changes. */
   frame(tick: number, x: number, z: number, yaw: number, target?: typeof SUPPLY_SITES[number]): void {
+    this.upgrade.frame(this.state?.squad.channel, tick);
     if (this.state && !this.guide.hidden) {
-      const next = supplyGuide(this.state.squad.searched, x, z, yaw, target);
-      const text = next ? (next.site.kind === 'aid' ? '✚ Health ' : 'Ⅲ Ammo ') + next.text : 'All clear · Restock next wave';
+      const { searched, upgraded } = this.state.squad;
+      const next = supplyGuide(searched & upgraded, x, z, yaw, target);
+      const isUpgrade = next && (searched & (1 << SUPPLY_SITES.indexOf(next.site)));
+      const text = next ? (isUpgrade ? '↑ Upgrade ' : next.site.kind === 'aid' ? '✚ Health ' : 'Ⅲ Ammo ') + next.text : 'All clear · Restock next wave';
       if (this.direction.textContent !== text) {
-        this.guide.dataset.kind = next?.site.kind ?? '';
+        this.guide.dataset.kind = isUpgrade ? 'upgrade' : next?.site.kind ?? '';
         this.direction.textContent = text;
       }
     }
@@ -269,6 +284,7 @@ export class ZombieUi {
 
   dispose(): void {
     window.removeEventListener('keydown', this.onKey);
+    this.upgrade.dispose();
     this.root.remove();
     this.shop.remove();
     this.toast.remove();

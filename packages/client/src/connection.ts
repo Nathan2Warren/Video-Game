@@ -149,6 +149,10 @@ export class Connection {
     if (this.open) this.ws!.send(encode({ type: MessageType.ZombieAction, spot }));
   }
 
+  sendZombieUpgrade(upgrade: number): void {
+    if (this.open) this.ws!.send(encode({ type: MessageType.ZombieAction, upgrade }));
+  }
+
   /** The look this player wants everyone to see (character customization). */
   sendLook(look: Look): void {
     if (this.open) this.ws!.send(encode({ type: MessageType.SetLook, look }));

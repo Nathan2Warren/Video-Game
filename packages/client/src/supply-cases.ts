@@ -2,14 +2,23 @@ import * as THREE from 'three/webgpu';
 import { attribute, vertexColor } from 'three/tsl';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { SUPPLY_SITES } from '@game/shared';
+import { ALL_SUPPLIES, SUPPLY_SITES } from '@game/shared';
 import { paint } from './rental-shack-view';
 
-/** A field case, with the same stencil on the lid and both faces so it reads from the street and up close. */
-function caseGeometry(aid: boolean): THREE.BufferGeometry {
-  const shell = aid ? 0x069d92 : 0xeb8522;
-  const lid = aid ? 0x1bc5ae : 0xffb532;
-  const glow = aid ? 0x44ffe3 : 0xffc143;
+/** Solid arrows read from both sides of a shop, with normal depth testing against walls. */
+function chevron(): THREE.BufferGeometry {
+  const v = new THREE.Shape();
+  v.moveTo(-0.14, 0.09);
+  v.lineTo(-0.14, 0.15);
+  v.lineTo(0, 0.06);
+  v.lineTo(0.14, 0.15);
+  v.lineTo(0.14, 0.09);
+  v.lineTo(0, 0);
+  v.closePath();
+  return new THREE.ExtrudeGeometry(v, { depth: 0.023, bevelEnabled: false }).translate(0, 0, -0.0115);
+}
+
+function siteGeometry(kind: 'aid' | 'ammo' | 'upgrade'): THREE.BufferGeometry {
   const rubber = 0x17232b;
   const strap = 0x293644;
   const steel = 0xa5b8bd;
@@ -23,8 +32,38 @@ function caseGeometry(aid: boolean): THREE.BufferGeometry {
   };
   const box = (w: number, h: number, d: number, x: number, y: number, z: number, color: number, emission?: number) =>
     add(new THREE.BoxGeometry(w, h, d).translate(x, y, z), color, emission);
+  const finish = () => {
+    const merged = mergeGeometries(parts)!;
+    for (const part of parts) part.dispose();
+    return merged;
+  };
+
+  if (kind === 'upgrade') {
+    // A twin-sided standing console, with blue status strips and a pair of rising chevrons.
+    const blue = 0x4ebfff;
+    const gold = 0xffbd49;
+    add(new RoundedBoxGeometry(0.64, 0.11, 0.43, 1, 0.03).translate(0, 0.055, 0), rubber);
+    box(0.55, 0.025, 0.35, 0, 0.117, 0, blue, 1.8);
+    add(new RoundedBoxGeometry(0.5, 0.71, 0.28, 1, 0.035).translate(0, 0.48, 0), 0x194067, 0.32);
+    for (const sign of [-1, 1]) {
+      box(0.05, 0.62, 0.31, sign * 0.218, 0.48, 0, gold, 0.42);
+      box(0.016, 0.42, 0.065, sign * 0.25, 0.53, 0, blue, 1.8);
+      box(0.35, 0.36, 0.022, 0, 0.57, sign * 0.146, rubber);
+      add(chevron().rotateZ(Math.PI).translate(0, 0.65, sign * 0.163), gold, 1.8);
+      for (const i of [-1, 0, 1]) box(0.17, 0.018, 0.02, 0, 0.27 + i * 0.043, sign * 0.144, rubber);
+    }
+    box(0.55, 0.028, 0.345, 0, 0.832, 0, blue, 1.8);
+    add(new RoundedBoxGeometry(0.57, 0.07, 0.37, 1, 0.022).translate(0, 0.878, 0), strap);
+    box(0.32, 0.012, 0.126, 0, 0.913, 0, blue, 2.4);
+    for (const y of [1.16, 1.3]) add(chevron().rotateZ(Math.PI).translate(0, y, 0), blue, 2.4);
+    return finish();
+  }
 
   // Rubber foot, moulded body, gasket and lid. The luminous seam stays visible in a dark storefront.
+  const aid = kind === 'aid';
+  const shell = aid ? 0x069d92 : 0xeb8522;
+  const lid = aid ? 0x1bc5ae : 0xffb532;
+  const glow = aid ? 0x44ffe3 : 0xffc143;
   add(new RoundedBoxGeometry(0.908, 0.07, 0.55, 1, 0.024).translate(0, 0.035, 0), rubber);
   add(new RoundedBoxGeometry(0.89, 0.31, 0.52, 1, 0.035).translate(0, 0.205, 0), shell, 0.23);
   box(0.9, 0.026, 0.536, 0, 0.356, 0, rubber);
@@ -66,49 +105,44 @@ function caseGeometry(aid: boolean): THREE.BufferGeometry {
     mark(side === 1 ? 0 : Math.PI, 0.188, 0.207, side * 0.276);
   }
 
-  // A solid chevron so both approaches see the pickup, with normal depth testing against walls.
-  const v = new THREE.Shape();
-  v.moveTo(-0.14, 0.09);
-  v.lineTo(-0.14, 0.15);
-  v.lineTo(0, 0.06);
-  v.lineTo(0.14, 0.15);
-  v.lineTo(0.14, 0.09);
-  v.lineTo(0, 0);
-  v.closePath();
-  add(new THREE.ExtrudeGeometry(v, { depth: 0.023, bevelEnabled: false }).translate(0, 0.62, -0.0115), glow, 2.4);
-  const merged = mergeGeometries(parts)!;
-  for (const part of parts) part.dispose();
-  return merged;
+  add(chevron().translate(0, 0.62, 0), glow, 2.4);
+  return finish();
 }
 
-/** Two draws for all unopened sites. Repack only on a search or a new run. */
+/** At most one draw per model. Restocks hide the console until its case is searched again. */
 export class SupplyCases {
   readonly group = new THREE.Group();
   private readonly material = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.62 });
-  private readonly aid = new THREE.InstancedMesh(caseGeometry(true), this.material, SUPPLY_SITES.length);
-  private readonly ammo = new THREE.InstancedMesh(caseGeometry(false), this.material, SUPPLY_SITES.length);
+  private readonly aid = new THREE.InstancedMesh(siteGeometry('aid'), this.material, SUPPLY_SITES.length);
+  private readonly ammo = new THREE.InstancedMesh(siteGeometry('ammo'), this.material, SUPPLY_SITES.length);
+  private readonly upgrade = new THREE.InstancedMesh(siteGeometry('upgrade'), this.material, SUPPLY_SITES.length);
+  private readonly meshes = [this.aid, this.ammo, this.upgrade];
   private mask = -1;
+  private upgraded = -1;
 
   constructor() {
     this.group.name = 'supply-cases';
     this.aid.name = 'aid';
     this.ammo.name = 'ammo';
+    this.upgrade.name = 'upgrade';
     this.material.emissiveNode = vertexColor().rgb.mul(attribute('glow', 'float'));
-    this.group.add(this.aid, this.ammo);
+    this.group.add(...this.meshes);
     this.setMask(0);
   }
 
-  setMask(searched: number): void {
-    if (this.mask === searched) return;
+  setMask(searched: number, upgraded = ALL_SUPPLIES): void {
+    if (this.mask === searched && this.upgraded === upgraded) return;
     this.mask = searched;
+    this.upgraded = upgraded;
     const pose = new THREE.Matrix4();
-    this.aid.count = this.ammo.count = 0;
+    for (const mesh of this.meshes) mesh.count = 0;
     SUPPLY_SITES.forEach((site, i) => {
-      if (searched & (1 << i)) return;
-      const mesh = site.kind === 'aid' ? this.aid : this.ammo;
+      const bit = 1 << i;
+      if (searched & upgraded & bit) return;
+      const mesh = searched & bit ? this.upgrade : this[site.kind];
       mesh.setMatrixAt(mesh.count++, pose.makeRotationY(site.yaw).setPosition(site.x, 0, site.z));
     });
-    for (const mesh of [this.aid, this.ammo]) {
+    for (const mesh of this.meshes) {
       mesh.visible = mesh.count > 0;
       mesh.instanceMatrix.needsUpdate = true;
       mesh.computeBoundingSphere();
@@ -117,7 +151,7 @@ export class SupplyCases {
 
   dispose(): void {
     this.group.removeFromParent();
-    for (const mesh of [this.aid, this.ammo]) {
+    for (const mesh of this.meshes) {
       mesh.geometry.dispose();
       mesh.dispose();
     }

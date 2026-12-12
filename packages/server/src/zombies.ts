@@ -3,6 +3,10 @@ import { Barricades } from './barricades';
 import {
   MAX_HEALTH,
   SUPPLY_HEAL,
+  SUPPLY_CHANNEL_TICKS,
+  atSupplyFloor,
+  breaksUpgrade,
+  supplyAt,
   type SquadOrder,
   aimedZone,
   HitZone,
@@ -281,6 +285,7 @@ export class Zombies {
   private sent = -1;
   private injured = false;
   private lastPhase = this.waves.phase;
+  private lastHold = 0;
   /** Each player's points, kills and armor this game (never saved: points are not cash). */
   private readonly purses = new Map<number, Purse>();
   /** What each player was last sent of their own side, so it goes again only when it changes. */
@@ -306,7 +311,9 @@ export class Zombies {
   }
 
   input(id: number, input: InputCommand, tick: number): InputCommand {
-    return this.special.input(id, input, tick);
+    const result = this.special.input(id, input, tick);
+    if (this.squad.channel?.player === id && (breaksUpgrade(input) || breaksUpgrade(result))) this.interruptUpgrade(id);
+    return result;
   }
 
   flushInfected(ids: Iterable<number>, send: (id: number, m: InfectedStateMessage) => void): void {
@@ -322,6 +329,7 @@ export class Zombies {
   }
 
   remove(id: number): void {
+    this.interruptUpgrade(id);
     this.special.removePlayer(id);
     this.joiners.delete(id);
     this.purses.delete(id);
@@ -530,6 +538,8 @@ export class Zombies {
     this.hittable.length = 0;
     for (const z of this.living) this.hittable.push(z);
     for (const a of this.allies.values()) if (a.health > 0) this.hittable.push(a);
+    // A hit on the last tick still interrupts the attempt.
+    this.advanceUpgrade(tick);
   }
 
   private forget(id: number): void {
@@ -585,6 +595,7 @@ export class Zombies {
     const purse = this.purses.get(id);
     const soaked = purse ? Math.min(purse.armor, amount) : 0;
     if (purse) purse.armor -= soaked;
+    if (soaked) this.interruptUpgrade(id);
     if (soaked < amount) this.host.hurt(id, amount - soaked, tick);
     if (isDead(p)) this.rising.push({ x: p.x, y: p.y, z: p.z, yaw: p.yaw, at: tick + ZOMBIE_PLAYER_RISE_TICKS });
   }
@@ -831,6 +842,44 @@ export class Zombies {
     }
   }
 
+  /** One channel per squad. A held control sends a small renewal twice a second, never progress. */
+  holdUpgrade(id: number, site: number, tick: number): void {
+    if (site === -1) return this.interruptUpgrade(id);
+    const active = this.squad.channel;
+    if (active && (active.player !== id || active.site !== site)) return;
+    if (!this.atConsole(id, site)) return;
+    if (!active) {
+      if (!this.squad.available(site)) return;
+      this.squad.channel = { player: id, site, endsAt: tick + SUPPLY_CHANNEL_TICKS };
+      this.waves.revision++;
+    }
+    this.lastHold = tick;
+  }
+
+  interruptUpgrade(id: number): void {
+    if (this.squad.channel?.player !== id) return;
+    this.squad.channel = null;
+    this.waves.revision++;
+  }
+
+  private atConsole(id: number, site: number): boolean {
+    const p = this.sim.players.get(id);
+    return !!p && this.on && this.joined.has(id) && !isDead(p) && this.waves.phase !== 'over' && this.waves.phase !== 'idle' &&
+      atSupplyFloor(p) && p.vx * p.vx + p.vz * p.vz < 0.01 && supplyAt(p.x, p.z, 0) === site;
+  }
+
+  private advanceUpgrade(tick: number): void {
+    const active = this.squad.channel;
+    if (!active) return;
+    // A suspended tab cannot keep earning progress without fresh input.
+    if (tick - this.lastHold > TICK_HZ * 1.5 || !this.atConsole(active.player, active.site)) {
+      this.interruptUpgrade(active.player);
+    } else if (tick >= active.endsAt) {
+      this.squad.completeUpgrade();
+      this.waves.revision++;
+    }
+  }
+
   /** The server checks actual feet, never the camera or a client-supplied site. */
   private collectSupply(x: number, z: number): void {
     const kind = this.squad.search(x, z);
@@ -860,8 +909,7 @@ export class Zombies {
         this.dirty.add(id);
         continue;
       }
-      if (this.waves.phase !== 'idle' && this.waves.phase !== 'over' &&
-          !p.vehicle && !p.down && !p.ride && !p.mode && !p.jack && !p.pilot && !p.airborne && Math.abs(p.y) < 0.6) {
+      if (this.waves.phase !== 'idle' && this.waves.phase !== 'over' && atSupplyFloor(p)) {
         this.collectSupply(p.x, p.z);
       }
       out.push({ id, x: p.x, z: p.z, vehicle: p.vehicle !== 0 });

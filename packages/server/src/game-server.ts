@@ -531,6 +531,7 @@ export async function startGameServer(options: GameServerOptions): Promise<GameS
         else if (message.type === MessageType.FishMarketAction) room.fishMarket.sell(id, message.sale);
         else if (message.type === MessageType.ZombieAction) {
           if ('spot' in message) room.zombies.buy(id, message.spot, room.tick);
+          else if ('upgrade' in message) room.zombies.holdUpgrade(id, message.upgrade, room.tick);
           else room.zombies.order(id, message, room.tick);
         }
         else if (message.type === MessageType.OwnerUnlock) room.looks.unlock(id, message.code, options.ownerCode);
@@ -545,6 +546,7 @@ export async function startGameServer(options: GameServerOptions): Promise<GameS
       // Replaced by a resume on another socket: the player carries on there.
       if (net.sockets.get(id) !== ws || !rooms.slots.has(slot.id)) return;
       net.voice.leave(id);
+      room.zombies.interruptUpgrade(id);
       net.sockets.delete(id);
       net.roster.changed();
       if (LEAVE_CODES.has(code) || draining || graceMs <= 0) removePlayer(slot, id);
