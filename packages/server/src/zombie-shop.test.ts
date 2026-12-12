@@ -65,7 +65,7 @@ describe('Zombie Survival progression', () => {
     expect(arms().reloadUntil).toBe(0);
   });
 
-  it('a wall buy sells its gun for points, then its ammo at half price; short of points it says so', () => {
+  it('sells a gun at its listed price and wall refills at 40% of that price', () => {
     const { room, player, run, arms, spot, goTo } = setup();
     run(ZOMBIE_COUNTDOWN_TICKS + 2);
     const shotgun = spot((s) => s.weapon === Weapon.Shotgun);
@@ -77,16 +77,37 @@ describe('Zombie Survival progression', () => {
     expect(arms().owned & weaponBit(Weapon.Shotgun)).toBeTruthy();
     expect(arms().weapon).toBe(Weapon.Shotgun);
     expect(room.zombies.points(player.id)).toBe(500);
-    // Full of ammo: no sale. Spent some: half price.
+    // Refusing a refill when the reserve is full leaves the balance untouched.
     expect(room.zombies.buy(player.id, shotgun, room.tick)).toBe(false);
     expect(room.zombies.stateFor(player.id).notice).toBe(ZombieNotice.AmmoFull);
+    expect(room.zombies.points(player.id)).toBe(500);
     arms().reserve![Weapon.Shotgun] = 3;
     expect(room.zombies.buy(player.id, shotgun, room.tick)).toBe(true);
     expect(arms().reserve![Weapon.Shotgun]).toBe(reserveFull(Weapon.Shotgun));
-    expect(room.zombies.points(player.id)).toBe(250);
+    expect(room.zombies.points(player.id)).toBe(300);
     // Out of reach: refused without a word.
     room.sim.setPlayer(player.id, { ...room.state(player.id)!, x: ZOMBIE_ZONE.x, z: ZOMBIE_ZONE.z });
     expect(room.zombies.buy(player.id, shotgun, room.tick)).toBe(false);
+  });
+
+  it.each([
+    [199, 'wall', false], [200, 'wall', true],
+    [399, 'crate', false], [400, 'crate', true],
+  ] as const)('checks a %i-point balance for a sidearm refill at the %s', (points, source, enough) => {
+    const spot = ZOMBIE_SHOP.findIndex((s) => source === 'wall' ? s.weapon === Weapon.Sidearm : s.kind === 'ammo');
+    const { x, z } = ZOMBIE_SHOP[spot]!;
+    const room = new Room(CITY, { mode: 'zombies', peds: 0, zombieStartPoints: points });
+    try {
+      const { id } = room.addPlayer({ x, z, yaw: 0 });
+      room.step();
+      expect(room.zombies.buy(id, spot, room.tick)).toBe(enough);
+      const result = room.zombies.stateFor(id);
+      expect(result.notice).toBe(enough ? ZombieNotice.Refilled : ZombieNotice.Poor);
+      expect(result.points).toBe(enough ? 0 : points);
+      expect(result.reserve).toContainEqual({ weapon: Weapon.Sidearm, rounds: enough ? reserveFull(Weapon.Sidearm) : reserveStart(Weapon.Sidearm) });
+    } finally {
+      room.dispose();
+    }
   });
 
   it('armor soaks zombie bites before health, and a bought gun is lost when you go down', () => {
