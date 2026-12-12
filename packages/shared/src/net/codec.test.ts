@@ -709,6 +709,7 @@ describe('codec', () => {
       kills: 63,
       joined: true,
       board: [{ wave: 6, kills: 140, players: 3 }, { wave: 4, kills: 51, players: 1 }],
+      scrap: 73500,
       points: 4310,
       myKills: 22,
       armor: 38,
@@ -718,7 +719,7 @@ describe('codec', () => {
       noticeSeq: 9,
     };
     expect(decode(encode(state))).toEqual(state);
-    const empty = { type: MessageType.ZombieState, phase: 'idle' as const, wave: 0, left: 0, nextAt: 0, kills: 0, joined: false, board: [], points: 0, myKills: 0, armor: 0, reserve: [], roll: { weapon: -1, at: 0 }, notice: 0, noticeSeq: 0 };
+    const empty = { type: MessageType.ZombieState, phase: 'idle' as const, wave: 0, left: 0, nextAt: 0, kills: 0, joined: false, board: [], scrap: 0, points: 0, myKills: 0, armor: 0, reserve: [], roll: { weapon: -1, at: 0 }, notice: 0, noticeSeq: 0 };
     expect(decode(encode(empty))).toEqual(empty);
     const bytes = new Uint8Array(encode(state));
     expect(() => decode(bytes.slice(0, bytes.length - 2))).toThrow(ProtocolError);

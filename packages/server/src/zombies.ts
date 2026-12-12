@@ -1,3 +1,4 @@
+import { SquadFund } from './squad-fund';
 import {
   aimedZone,
   HitZone,
@@ -240,6 +241,7 @@ function baseHealth(runner: boolean, brute = false): number {
  */
 export class Zombies {
   readonly waves = new ZombieWaves();
+  readonly squad = new SquadFund();
   readonly zombies = new Map<number, Zombie>();
   private readonly joined = new Set<number>();
   /** Went down in this game: they sit it out (respawned) and play the next one. */
@@ -386,6 +388,8 @@ export class Zombies {
     z.biteAt = 0;
     z.downUntil = 0;
     z.wore = -1;
+    // Every defeat pays once, including a kill assisted by the outbreak officers.
+    if (this.waves.phase === 'wave') this.squad.defeat();
     this.waves.kill();
     return true;
   }
@@ -435,7 +439,10 @@ export class Zombies {
     const out = this.waves.step(tick, this.living.length, up.length, this.joined.size);
     for (let i = 0; i < out.spawn && this.living.length < ZOMBIE_CAP; i++) this.spawn(up);
     // A small team bonus in points (not cash: account cash can't be banked from a mode where it buys nothing).
-    if (out.cleared) for (const p of up) this.purse(p.id).points += ZOMBIE_WAVE_POINTS * out.cleared;
+    if (out.cleared) {
+      this.squad.clearWave();
+      for (const p of up) this.purse(p.id).points += ZOMBIE_WAVE_POINTS * out.cleared;
+    }
     this.settleRolls(tick);
     this.riseFallen(tick);
     this.callAllies(up, tick);
@@ -668,6 +675,7 @@ export class Zombies {
       kills: w.kills,
       joined: this.joined.has(id),
       board: w.results.slice(),
+      scrap: w.phase === 'idle' ? 0 : this.squad.scrap,
       points: this.purses.get(id)?.points ?? 0,
       myKills: this.purses.get(id)?.kills ?? 0,
       armor: this.purses.get(id)?.armor ?? 0,
@@ -701,7 +709,7 @@ export class Zombies {
       this.joined.add(id);
       this.dirty.add(id);
       this.waves.revision++;
-      this.waves.start(tick, this.joined.size);
+      if (this.waves.start(tick, this.joined.size)) this.squad.start();
     }
   }
 
@@ -713,7 +721,10 @@ export class Zombies {
       // Down for good: no respawning back into the fight; they play the next game.
       if (!p || isDead(p)) {
         this.joined.delete(id);
-        if (p) this.fallen.add(id);
+        if (p) {
+          this.fallen.add(id);
+          this.squad.lostSurvivor();
+        }
         this.dirty.add(id);
         continue;
       }
