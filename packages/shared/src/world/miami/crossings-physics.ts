@@ -2,6 +2,7 @@ import { CROSSING_BOX, type ZonePiece, type ZoneCrossings } from '../../physics'
 import { runQuat, viaductColliders } from '../../viaduct-physics';
 import { crossingBoxes, type MiamiCrossing } from './crossings';
 import { mooringPieces } from './harbour';
+import { marinaLayout } from './marina';
 import { stationPieces } from './stations';
 
 /**
@@ -67,6 +68,6 @@ export function zoneCrossings(crossings: readonly MiamiCrossing[]): ZoneCrossing
   let z = ZONE_CROSSINGS.get(crossings);
   // With them every mooring's docks, fingers, gangways and pier decks (marina.ts, harbour.ts) and the beach's lifeguard
   // stations (stations.ts), loaded and freed per tile.
-  if (!z) ZONE_CROSSINGS.set(crossings, (z = { pieces: [...crossingPieces(crossings), ...mooringPieces(), ...stationPieces()], viaducts: crossings.map((m) => m.viaduct) }));
+  if (!z) ZONE_CROSSINGS.set(crossings, (z = { pieces: [...crossingPieces(crossings), ...mooringPieces(), ...stationPieces()], viaducts: crossings.map((m) => m.viaduct), ladders: marinaLayout().ladders }));
   return z;
 }

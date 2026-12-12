@@ -141,6 +141,9 @@ export const PLACES: readonly PlaceSpec[] = [
   // The Miami River (#1511): on the Downtown quay at the head of a river pier, looking upriver round the bend past the
   // working boats moored along both banks.
   { id: 'miami-river-boats', name: 'Miami: the Miami River, on the Downtown quay', ...mi(-6078, 474), look: mi(-6190, 600) },
+  // Its two boats players can take (#1510 AC4, MarinaLayout.berths): on the dock behind the cabin cruiser's stern, the
+  // speedboat in the next slip (Press E to take the helm).
+  { id: 'miami-marina-boats', name: 'Miami: Miami Beach Marina, the boats you can take', ...mi(-838.8, 504.2), look: mi(-842.9, 497.7) },
   // South Beach's lifeguard stations (#1447, world/miami/stations.ts): on the sand south-west of the 10th Street tower,
   // looking at it with the beach's towers north behind it; and on the sand facing the Ocean Rescue headquarters.
   { id: 'lifeguards', name: 'Miami: the 10th Street lifeguard tower on the beach', ...mi(318, -585), look: mi(356, -611) },
