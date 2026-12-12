@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -34,6 +34,29 @@ describe('Miami data tables on the server (#1551)', () => {
     expect(ground.records).toBeGreaterThan(400);
     expect(ground.meta['stepM']).toBe(4);
     await expect(new MiamiTables(join(staticDir, 'nowhere')).load('miami/ground')).rejects.toThrow();
+  });
+
+  it.each(['missing', 'malformed'])('recovers from a %s manifest on the next wake, then keeps sharing it', async (fault) => {
+    const dir = mkdtempSync(join(staticDir, 'retry-'));
+    const manifest = join(dir, 'manifest.json');
+    cpSync(join(assets, 'miami'), join(dir, 'miami'), { recursive: true });
+    if (fault === 'malformed') writeFileSync(manifest, '{');
+    const tables = new MiamiTables(dir);
+
+    // Concurrent room requests share the failed attempt, without permanently losing any table.
+    const failed = await Promise.allSettled([tables.groundStore(), tables.groundStore(), tables.lamps(), tables.has('miami/trees')]);
+    expect(failed.map((r) => r.status)).toEqual(['rejected', 'rejected', 'rejected', 'rejected']);
+    expect(tables.reads).toBe(0);
+
+    copyFileSync(join(assets, 'manifest.json'), manifest);
+    const [a, b] = await Promise.all([tables.groundStore(), tables.groundStore()]);
+    expect(a).toBe(b);
+    expect(tables.reads).toBe(1);
+    // A different table should reuse the recovered manifest, even with the file gone.
+    rmSync(manifest);
+    expect(await tables.has('miami/trees')).toBe(true);
+    expect(await tables.lamps()).toBe(await tables.lamps());
+    expect(tables.reads).toBe(2);
   });
 
   it('two rooms waking Miami read and decode each table once, and share the ground tiles', async () => {
