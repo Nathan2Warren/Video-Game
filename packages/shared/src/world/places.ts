@@ -168,6 +168,8 @@ export const PLACES: readonly PlaceSpec[] = [
   { id: 'brickell-key', name: 'Miami: Brickell Key, facing Brickell', ...mi(-5478, 811), look: mi(-5850, 830) },
   // Brickell Avenue at SE 8th Street, looking north up the avenue towards the river.
   { id: 'brickell-ave', name: 'Miami: Brickell Avenue at SE 8th Street', ...MIAMI_SPOTS.brickell, look: mi(-5892, 800) },
+  // Biscayne Boulevard's west sidewalk (OSM w1060301532), facing north under the I-395 approach to the MacArthur.
+  { id: 'i-395', name: 'Miami: I-395 over Biscayne Boulevard', ...mi(-5765.4, -1176.25), look: mi(-5756.4, -1206) },
   // Brickell Key's south-west seawall (its open south end), looking west across the water at Brickell's bayfront
   // towers (Panorama ahead, the Four Seasons to the left).
   { id: 'bay-skyline', name: 'Miami: the Brickell skyline across the water from Brickell Key', ...mi(-5346, 1143), look: mi(-5830, 1230) },
