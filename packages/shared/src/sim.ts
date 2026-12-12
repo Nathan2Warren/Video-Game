@@ -937,7 +937,7 @@ export class Simulation {
     if ((isJumping(p) || (isFalling(p) && !isJetting(p) && !isChute(p) && !isWing(p))) && canIgnite(p, input)) ignite(p);
     if (isJetting(p)) return this.jet(id, p, dt, input);
     // In the air: no getting into cars, no new jumps, until the landing.
-    if (isJumping(p)) return stepJump(id, p, this.layout.lands, this.physics, dt);
+    if (isJumping(p)) return stepJump(id, p, input, this.layout.lands, this.physics, dt);
     if (isFalling(p)) return this.fall(id, p, dt, input);
     // Climbing or vaulting a ledge: scripted to the end (ledge.ts).
     if (onLedge(p)) return stepLedge(id, p, this.physics, dt);
@@ -1097,7 +1097,7 @@ export class Simulation {
       ignite(p);
       return this.jet(id, p, dt, walk);
     }
-    if (tryJump(p, walk, this.layout.lands)) return isJumping(p) ? stepJump(id, p, this.layout.lands, this.physics, dt) : stepVault(id, p, this.water, dt);
+    if (tryJump(p, walk, this.layout.lands)) return isJumping(p) ? stepJump(id, p, walk, this.layout.lands, this.physics, dt) : stepVault(id, p, this.water, dt);
     if (!p.stance && !stanceBusy(p) && tryVault(p, walk, this.water)) return stepVault(id, p, this.water, dt);
     breathe(p, dt);
     refillJet(p);
