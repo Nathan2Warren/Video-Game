@@ -80,6 +80,14 @@ Coverage (the primary test, `src/lidar-trace.test.ts`): per island, the share of
 
 **Blockout (`py/blockout.py`, MI3):** the buildings of the four districts and the mainland and Miami Beach `outer` ones whose centroid is on a built land (Miami Beach and its sand and north end, Downtown, Spring Garden, Brickell, Brickell Key; never the bay's islands), each as prisms (outline and holes, ground to `roofM`; with OSM parts, the base to the lowest part's roof and each part above it); streets cut at their `bridgeAt`/`tunnelAt` ranges and clipped to those lands; parks and grass clipped to them less the beach, beach and sand to them. Quantised to 0.1 m, varint steps in base64 strings (the format is in the script's docstring and `shared/world/miami/blockout.ts`, which decodes it). Deterministic. `pnpm test -- tools/miami` checks it against the sources (outlines within 0.1 m, the right buildings in, streets on land). The client loads it as its own chunk inside the lazy Miami view; the server's Miami zone imports it (`@game/shared/miami-blockout`).
 
+## South Beach sand widths (#1218)
+
+Run `pnpm --filter @game/assets exec tsx ../miami/src/beach-sections.ts` from the repository root. Add `--check` to exit with status 1 if any width differs by more than 5 m from [the three 2023 controls](../../docs/miami-recreation/data/coastal-section-controls.csv).
+
+The report cuts the decoded `MIAMI_BEACH_SAND` polygon at each control's latitude. Its western edge includes dunes. The target starts farther east at the vegetation edge. The eastern edge follows NOAA CUSP. The two edge deltas compare the polygon with the controls, while `cuspDelta` compares its eastern edge with `assets/miami/shoreline.json`. Positive deltas point east.
+
+For context, `photo` interpolates the estimated vegetation line and the imaged waterline in `assets/miami/water/beach.json` (2023-10-21 imagery). It never replaces the built width. The Vitest checks cover the measurement and the CUSP fit. The separate `--check` comparison still flags all three widths until the dune and exposed sand are distinguished.
+
 ## Codex research drops (ingest)
 
 `py/codex_sources.py` resolves the newest file per name from the `codex/miami-specs-*` branches (`LANES` lists the branch per lane; newest handoff folder, then highest `-vN`, wins). Three re-runnable ingests read it and write `assets/miami/`:
