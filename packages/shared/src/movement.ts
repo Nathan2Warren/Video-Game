@@ -73,8 +73,8 @@ export interface PlayerState {
 export const MoveMode = { Walk: 0, Swim: 1, Vault: 2, Climb: 3, Jump: 4, Dive: 5, Fall: 6, Ledge: 7 } as const;
 
 export const WALK_SPEED = 1.6;
-export const RUN_SPEED = 3.4;
-export const SPRINT_SPEED = 7.14;
+export const RUN_SPEED = 3.74;
+export const SPRINT_SPEED = 7.85;
 /** How quickly velocity reaches its target up to a run, and while aiming or firing, per second. Higher feels snappier. */
 const ACCELERATION = 12;
 

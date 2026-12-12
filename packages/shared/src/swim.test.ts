@@ -44,7 +44,12 @@ describe('getting into the water', () => {
     let p = run(east(), 25);
     expect(p.mode ?? 0).toBe(MoveMode.Walk);
     expect(p.x).toBeLessThan(EAST);
-    p = run(east(), PUSH_TICKS + 6);
+    // Account for the ticks already spent pushing so the whole vault arc is observed.
+    expect(p.push).toBeGreaterThan(0);
+    p = run(east(), PUSH_TICKS - p.push! - 1);
+    expect(p.mode ?? 0).toBe(MoveMode.Walk);
+    expect(p.push).toBe(PUSH_TICKS - 1);
+    p = run(east(), 1);
     expect(p.mode).toBe(MoveMode.Vault);
     // Up over the parapet on the way.
     let highest = p.y;
