@@ -182,6 +182,10 @@ export const PLACES: readonly PlaceSpec[] = [
   // Out on the water.
   { id: 'shipwreck', name: 'Shipwreck dive (43 m down)', poi: 'shipwreck', sea: true },
   { id: 'whales', name: 'Humpback whales', x: HUMPBACK_ROUTE.x + HUMPBACK_ROUTE.rx + 15, z: HUMPBACK_ROUTE.z, look: HUMPBACK_ROUTE, sea: true },
+  // Deck crests in the baked Miami crossings. Keep the crossing data itself out of the client's entry chunk.
+  { id: 'south-miami-avenue-bridge', name: 'Miami: South Miami Avenue Bridge toward Downtown', ...mi(-6166.78, 578.23), look: mi(-6169, 525) },
+  { id: 'brickell-avenue-bridge', name: 'Miami: Brickell Avenue Bridge toward Downtown', ...mi(-5817.14, 580.58), look: mi(-5820, 523) },
+  { id: 'brickell-key-bridge', name: 'Miami: Brickell Key Drive Bridge toward the island', ...mi(-5529.45, 1050.27), look: mi(-5480, 1045) },
 ];
 
 /** A named place's start in `layout`, or null when there's no such place or the layout lacks it. */
