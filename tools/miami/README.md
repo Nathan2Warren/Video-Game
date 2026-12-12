@@ -39,6 +39,8 @@ python3 handfix.py apply                # patch the shipped files without a full
 python3 coast.py                        # Miami lands -> shared coast-data.ts; also lists buildings and streets over water; --plot out.png draws it
 python3 codex_sb_landmarks.py           # #1333: South Beach additions (after codex_civic.py); then places.py
 python3 nightlife.py                    # #1334: nightlife table (after codex_sb_landmarks.py); then places.py
+python3 facades.py                      # #1332: refresh the facade fields and report after partial landmark updates
+python3 facades.py --check              # offline check of both generated files against the handoff-2 v3 pair
 python3 grid.py                         # owner points + cells into buildings.json (build.py does it too); --check to verify
 python3 blockout.py                     # MI3 blockout -> shared blockout-data.ts + tiles/index.json (run after coast.py); --check to verify
 python3 crossings.py                    # MI4 decks (needs the LiDAR cache); runs crossings_bake.py

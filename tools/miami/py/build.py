@@ -36,6 +36,7 @@ from datetime import datetime, timezone
 from shapely.geometry import Point, Polygon
 from shapely.strtree import STRtree
 
+import facades
 import footprint_source
 import frame
 import grid
@@ -427,6 +428,7 @@ def main(argv=None):
         for sh in lm.get("shafts") or []:
             if sh.get("site"):
                 sh["site"] = [round(v, 2) for v in sh["site"]]
+    facades.apply(ship)
     write(OUT / "landmarks.json", ship, pretty=True)
     meta = {
         "generated": now,
@@ -450,6 +452,8 @@ def main(argv=None):
     write_register(register_est, register_changed, register_flags, landmarks, unresolved, msl, counts, now, spots,
                    conflicts, shared_notes, part_missing)
     islands.report()                               # the island block of the register (#1335), from what was written
+    path = DOCS / "approximations.md"
+    path.write_text(facades.register(ship, {b["id"]: b for b in out}, path.read_text("utf-8")), encoding="utf-8")
     print(json.dumps(meta["counts"], indent=1))
 
 

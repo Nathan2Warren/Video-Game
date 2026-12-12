@@ -603,6 +603,9 @@ def merge(doc: dict) -> dict:
     lm_doc["meta"]["sources"]["southBeachAdditions"] = (
         "Codex handoff-2 South Beach additions (#1333, assets/miami/sb-landmarks.json): OSM footprints via Overture "
         "(ODbL), our NOAA 2021 LiDAR roofs, Overture places and the handoff-3 stand positions as locators only")
+    # Refresh the handoff-2 fields on replaced South Beach records, just like a full build.
+    import facades
+    facades.apply(lm_doc)
     LANDMARKS_FILE.write_text(json.dumps(lm_doc, indent=1, ensure_ascii=False) + "\n", "utf-8")
     # buildings.json: `landmark` on each new main footprint that no other landmark claims (one item per line).
     lines = BUILDINGS_FILE.read_text("utf-8").split("\n")
