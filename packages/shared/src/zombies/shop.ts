@@ -51,7 +51,7 @@ export interface ShopSpot {
   kind: ShopKind;
   /** The gun a wall buy sells. */
   weapon?: number;
-  /** Points: the gun's price at a wall buy (its ammo is half), a plate of armor, a refill, a roll of the crate. */
+  /** Price in points for the gun, armor, ammo crate refill or mystery crate roll. */
   price: number;
   x: number;
   z: number;
@@ -78,7 +78,7 @@ export const ZOMBIE_SHOP: readonly ShopSpot[] = [
   { kind: 'armor', price: 1000, x: 18, z: -207.25, face: NORTH },
   { kind: 'gun', weapon: Weapon.Flamethrower, price: 3000, x: 22.25, z: -251, face: EAST },
   { kind: 'crate', price: 950, x: 37.2, z: -220, face: WEST },
-  { kind: 'ammo', price: 500, x: 37.2, z: -226, face: WEST },
+  { kind: 'ammo', price: 400, x: 37.2, z: -226, face: WEST },
 ];
 
 /** Guns the mystery crate gives, weighted toward the better ones (the RPG only comes from it). */
@@ -126,12 +126,17 @@ export interface ShopOffer {
   price: number;
 }
 
+/** A wall refill costs 40% of the gun's price, both on the sign and at checkout. */
+export function wallAmmoPrice(gunPrice: number): number {
+  return Math.round(gunPrice * 0.4);
+}
+
 export function shopOffer(spot: number, owned: number, inHand: number): ShopOffer | null {
   const s = ZOMBIE_SHOP[spot];
   if (!s) return null;
   if (s.kind === 'gun') {
     const weapon = s.weapon!;
-    return owned & weaponBit(weapon) ? { what: 'ammo', weapon, price: Math.round(s.price / 2) } : { what: 'gun', weapon, price: s.price };
+    return owned & weaponBit(weapon) ? { what: 'ammo', weapon, price: wallAmmoPrice(s.price) } : { what: 'gun', weapon, price: s.price };
   }
   if (s.kind === 'ammo') return reserveFull(inHand) > 0 ? { what: 'ammo', weapon: inHand, price: s.price } : null;
   if (s.kind === 'armor') return { what: 'armor', weapon: -1, price: s.price };

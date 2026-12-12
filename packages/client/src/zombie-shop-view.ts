@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { CRATE_ROLL_TICKS, CRATE_TABLE, TICK_DT, ZOMBIE_SHOP, type ShopSpot } from '@game/shared';
+import { CRATE_ROLL_TICKS, CRATE_TABLE, TICK_DT, wallAmmoPrice, ZOMBIE_SHOP, type ShopSpot } from '@game/shared';
 import { releaseClone } from './release';
 import { gunName } from './zombie-ui';
 import type { WeaponModels } from './pickups-view';
@@ -25,7 +25,7 @@ interface Board {
 }
 
 function label(spot: ShopSpot): { title: string; sub: string } {
-  if (spot.kind === 'gun') return { title: gunName(spot.weapon!).toUpperCase(), sub: `${spot.price}  ·  AMMO ${Math.round(spot.price / 2)}` };
+  if (spot.kind === 'gun') return { title: gunName(spot.weapon!).toUpperCase(), sub: `${spot.price}  ·  AMMO ${wallAmmoPrice(spot.price)}` };
   if (spot.kind === 'armor') return { title: 'BODY ARMOR', sub: `${spot.price}` };
   if (spot.kind === 'ammo') return { title: 'AMMO', sub: `${spot.price}` };
   return { title: '?', sub: `${spot.price}` };

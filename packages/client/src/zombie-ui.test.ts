@@ -54,12 +54,19 @@ describe('Zombie Survival overlay', () => {
     const live = state({ phase: 'wave', joined: true, points: 300 });
     const sidearm = weaponBit(Weapon.Sidearm) | weaponBit(Weapon.Bat);
     expect(shopPrompt(live, spot.x, spot.z, true, sidearm, Weapon.Sidearm, false)).toEqual({ spot: at, title: 'Shotgun on the wall', label: 'Buy Shotgun · 500 · you have 300 (E)' });
-    const ammo = shopPrompt(state({ phase: 'wave', joined: true, points: 900 }), spot.x, spot.z, true, sidearm | weaponBit(Weapon.Shotgun), Weapon.Sidearm, true)!;
-    expect(ammo.label).toBe('Refill Shotgun ammo · 250');
+    const ammo = shopPrompt(state({ phase: 'wave', joined: true, points: 200 }), spot.x, spot.z, true, sidearm | weaponBit(Weapon.Shotgun), Weapon.Sidearm, true)!;
+    expect(ammo.label).toBe('Refill Shotgun ammo · 200');
     // In a car, out of the game, or away from every board: nothing.
     expect(shopPrompt(live, spot.x, spot.z, false, sidearm, Weapon.Sidearm, false)).toBeNull();
     expect(shopPrompt(state({ phase: 'wave', joined: false }), spot.x, spot.z, true, sidearm, Weapon.Sidearm, false)).toBeNull();
     expect(shopPrompt(live, spot.x + 20, spot.z, true, sidearm, Weapon.Sidearm, false)).toBeNull();
+  });
+
+  it('quotes the flat ammo crate price and warns only below it', () => {
+    const { x, z } = ZOMBIE_SHOP.find((s) => s.kind === 'ammo')!;
+    const refill = (points: number) => shopPrompt(state({ phase: 'wave', joined: true, points }), x, z, true, weaponBit(Weapon.Shotgun), Weapon.Shotgun, false);
+    expect(refill(399)?.label).toBe('Refill Shotgun ammo · 400 · you have 399 (E)');
+    expect(refill(400)?.label).toBe('Refill Shotgun ammo · 400 (E)');
   });
 
   it('names the guns for the shop', () => {
