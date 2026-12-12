@@ -16,6 +16,7 @@ What goes in (docs/miami/approximations.md, "Phase notes", lists what this appro
   the built lands (LANDS below) is dropped and listed. A landmark whose appearance is 'omit' or 'cleared-lot' is dropped.
 - Each building is one prism (its outline and holes, from the ground to roofM); one with OSM building parts is the
   base outline up to min(roofM, the lowest part's roof) and each part from max(its minHeightM, that) to its roof.
+- 1428 Brickell's construction massing uses the documented frame in appearance.json. Its source roof stays planned.
 - A landmark with a LiDAR roof window (measuredRoofM, the packet's 6x6 m sample of the main roof) builds the prism it
   names to it: its part (partId), else the building's tallest prism (unless the window is below that prism's foot; a row
   that only copies the footprint's own roof, as the #1333 South Beach additions do, is no window). The footprint P90 can catch a crown or rooftop
@@ -63,6 +64,7 @@ BUILDINGS = ROOT / "assets" / "miami" / "buildings.json"
 STREETS = ROOT / "assets" / "miami" / "streets.json"
 LANDUSE = ROOT / "assets" / "miami" / "landuse.json"
 LANDMARKS = ROOT / "assets" / "miami" / "landmarks.json"
+APPEARANCE = ROOT / "assets" / "miami" / "appearance.json"
 COAST = ROOT / "packages" / "shared" / "src" / "world" / "miami" / "coast-data.ts"
 OUT = ROOT / "packages" / "shared" / "src" / "world" / "miami" / "blockout-data.ts"
 TILE_INDEX = ROOT / "assets" / "miami" / "tiles" / "index.json"
@@ -173,6 +175,14 @@ def main(check: bool = False) -> int:
     data = frame.load_placed(BUILDINGS)
     marks = frame.load_placed(LANDMARKS)["items"]
     appear = {it["key"]: it.get("appearance") for it in marks}
+    # #1223 AC8: 1428 is the sole construction-stage tower with a footprint. The 3.92 m floor pitch is the
+    # estimate in handoff-2/facades/landmark-facades-v3.csv. Keep future-complete towers at their planned roofs.
+    frame_roofs = {}
+    for it in marks:
+        if it["key"] == "1428-brickell" and it.get("appearance") == "construction":
+            stage = frame.load_placed(APPEARANCE)["constructionStages"][it["key"]]
+            pitch = (it.get("facade") or {}).get("floorToFloorM") or 3.92
+            frame_roofs[it["buildingId"]] = stage["framedFloor"] * pitch
     # Roof windows: building id -> [(part id or None for the tallest prism, roof m)].
     windows = {}
     for it in marks:
@@ -222,7 +232,7 @@ def main(check: bool = False) -> int:
         box = tile["box"]
         rings = [b["outline"], *(b.get("holes") or [])]
         out = []
-        roof = b["roofM"]
+        roof = frame_roofs.get(b["id"], b["roofM"])
         ps = parts_of.get(b["id"], [])
         base = min([roof, *(p["roofM"] for p in ps)])
         out.append((0, base, rings))

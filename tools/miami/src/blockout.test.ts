@@ -12,7 +12,7 @@ import { segDistance } from '../../../packages/shared/src/world/miami/street-lig
 import { SUPERCAR_SPOT_PLACES } from '../../../packages/shared/src/world/supercar-spots';
 import { MIAMI_LANDS } from '../../../packages/shared/src/world/miami/lands';
 import { insideLand } from '../../../packages/shared/src/world/block';
-import { MIAMI_ORIGIN, readPlaced, type Pt } from './data';
+import { loadLandmarks, MIAMI_ORIGIN, readLocal, readPlaced, type Pt } from './data';
 
 /** Packet-local metres (Ocean Drive and 5th Street origin) to world metres. */
 const world = ([x, z]: readonly [number, number]): Pt => [x + MIAMI_ORIGIN[0], z + MIAMI_ORIGIN[1]];
@@ -33,10 +33,14 @@ interface Part {
   minHeightM?: number | null;
 }
 const source = readPlaced('buildings.json') as { items: Building[]; parts: Part[] };
+const marks = loadLandmarks().items;
+const mark = (key: string) => marks.find((m) => m.key === key)!;
+const framed = mark('1428-brickell');
+const frameRoofM = 30 * 3.92; // #1223 AC8, October 2026 framing and the estimated facade pitch.
 const d = decodeBlockout(MIAMI_BLOCKOUT_DATA);
 /** Landmarks' LiDAR roof windows (py/blockout.py builds the prism a window names to it): building id -> [part id or null (the tallest prism), roof]. */
 const windows = new Map<string, [string | null, number][]>();
-for (const m of (readPlaced('landmarks.json') as { items: { buildingId: string | null; partId?: string; measuredRoofM: number | null }[] }).items) {
+for (const m of marks) {
   if (m.buildingId && m.measuredRoofM !== null) (windows.get(m.buildingId) ?? windows.set(m.buildingId, []).get(m.buildingId)!).push([m.partId ?? null, m.measuredRoofM]);
 }
 
@@ -98,7 +102,7 @@ describe("Miami's blockout data (MI3) against its sources", () => {
         expect(ring.length).toBeGreaterThanOrEqual(want[k]!.length - 2);
       });
       const parts = source.parts.filter((q) => q.buildingId === id);
-      const base = Math.min(src.roofM, ...parts.map((q) => q.roofM));
+      const base = Math.min(id === framed.buildingId ? frameRoofM : src.roofM, ...parts.map((q) => q.roofM));
       // A building without parts built to its landmark's roof window (the tallest prism is the base).
       const window = parts.length ? undefined : windows.get(id)?.find(([part]) => part === null)?.[1];
       expect(Math.abs(d.prismTop[p]! - (window ?? base)), id).toBeLessThanOrEqual(0.051);
@@ -172,8 +176,6 @@ describe("Miami's blockout data (MI3) against its sources", () => {
  * the open pool deck, about 5 m from any roof: docs/miami/approximations.md, Known spot-check misses).
  */
 describe("Miami's blockout massing against the spec's spot checks (MI3)", () => {
-  const marks = readPlaced('landmarks.json') as { items: { key: string; buildingId: string | null; site: Pt | null; shafts?: { key: string; site: Pt; measuredRoofM: number }[] }[] };
-  const mark = (key: string) => marks.items.find((m) => m.key === key)!;
   const index = new Map(d.ids.map((id, i) => [id, i]));
   const inRing = (ring: readonly Pt[], [x, z]: Pt) => {
     let c = false;
@@ -233,6 +235,20 @@ describe("Miami's blockout massing against the spec's spot checks (MI3)", () => 
     expect(Math.abs(top(id) - 184.1)).toBeLessThanOrEqual(0.5);
     expect(top(id)).toBeLessThanOrEqual(190.5);
     expect(offFootprint(id, world([-5959.72, 313.2]))).toBeLessThanOrEqual(3);
+  });
+
+  it('builds 1428 Brickell to the October frame while keeping its plan and future-complete neighbors intact', () => {
+    const { constructionStages } = readLocal<{ constructionStages: Record<string, unknown> }>('appearance.json');
+    expect(constructionStages[framed.key]).toMatchObject({ evidenceDate: '2026-10', framedFloor: 30, toppedOut: false });
+    expect(framed).toMatchObject({ appearance: 'construction', status2026: 'under_construction', plannedHeightM: 262.59 });
+    expect(source.items.find((b) => b.id === framed.buildingId)?.roofM).toBe(framed.plannedHeightM);
+    expect(roofAt(framed.buildingId!, framed.site!)).toBeCloseTo(frameRoofM, 1);
+    expect(top(framed.buildingId!)).toBeCloseTo(frameRoofM, 1);
+    for (const key of ['waldorf-astoria', 'baccarat']) {
+      const tower = mark(key);
+      expect(tower.appearance).toBe('future-complete');
+      expect(top(tower.buildingId!)).toBeCloseTo(tower.plannedHeightM!, 1);
+    }
   });
 
   it('Brickell City Centre: three shafts, each roof within 0.5 m of its LiDAR window at its own roof sample', () => {
