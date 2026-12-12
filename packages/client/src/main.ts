@@ -168,6 +168,7 @@ import { StuntUi } from './stunt-ui';
 import { StuntCam, StuntFlight, STUNT_FOV, STUNT_PULL } from './stunt-cam';
 import { SquadUi } from './squad-ui';
 import { ZombieUi } from './zombie-ui';
+import { heldInput, InfectedView } from './infected-signals';
 import { RaceUi } from './race-ui';
 import { RacesView } from './races-view';
 import { ZombieShopView } from './zombie-shop-view';
@@ -2172,6 +2173,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   const zombieUi = new ZombieUi((spot) => connection.sendZombieBuy(spot), touchUi, squadUi.bar);
   /** Whether this room plays Zombie Survival (from Hello): only then does the overlay show. */
   let zombieRoom = false;
+  let infected: InfectedView | null = null;
   /** Ocean Deco Arms, the Free Roam gun store: its counter prompt, buy menu and replies (gun-store-ui.ts). */
   const storeUi = new GunStoreUi((action, item, seq) => connection.sendGunStore(action, item, seq), touchUi, gunStoreCounter(layout), true);
   let wasSeated = false;
@@ -3502,6 +3504,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       zombieRoom = hello.mode === 'zombies';
       allySwitch.lock(zombieRoom ? null : 'Available in Zombie Survival.');
       voice.room(zombieRoom);
+      if (zombieRoom) pedView.warmInfected();
       storeUi.enabled = !zombieRoom;
       if (killCamUnchosen) {
         killCamOn = !zombieRoom;
@@ -3909,6 +3912,14 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     onBarricades(state) {
       if (zombieRoom) barricades.update(state.panels);
     },
+    onInfected(state) {
+      if (!zombieRoom) return;
+      pedView.setInfectedRoles(state.infected);
+      if (state.infected.length || state.marks.length || state.zones.length) {
+        infected ??= new InfectedView(pedView.group, (id) => pedView.infectedFit(id), (id) => drawnAt(id) ?? (id === playerId ? selfSnap : null));
+        infected.state = state;
+      } else if (infected) infected.state = null;
+    },
     onRoster(message) {
       standings.roster(message.players);
       if (zombieRoom) allies.roster(message.players, playerId);
@@ -4006,6 +4017,10 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       allies.roster([], playerId);
       voice.team(false);
       squadUi.update(null);
+      if (infected) {
+        infected.state = null;
+        pedView.setInfectedRoles([]);
+      }
       status = `disconnected: ${reason}`;
       if (ended) return;
       // A deploy: the new server is already taking joins. A new build: this page is stale. Either way reload into
@@ -5247,7 +5262,10 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       const body = predictor.vehicle;
       previousBody = { pitch: body?.pitch ?? 0, roll: body?.roll ?? 0, air: body?.vy !== undefined };
       previousDrone = predictor.drone ? { x: predictor.drone.x, y: predictor.drone.y, z: predictor.drone.z } : null;
-      predictor.apply(cmd);
+      // Predict the hold, but send the player's intent. A teammate can free us while the command is in flight.
+      const actor = predictor.state;
+      predictor.apply(infected?.state && zombieUi.latest?.joined && actor && !actor.vehicle && !actor.ride && !actor.mode && !actor.down && !actor.pilot && !actor.jack
+        ? heldInput(infected.state, playerId, Math.floor(estimatedTick), cmd) : cmd);
       driveThrottle = -cmd.moveZ;
       connection.sendInput(cmd);
       localTick++;
@@ -7433,6 +7451,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     };
     // Ephue Bank's protesters hold their placards up over their heads (until they cower).
     pedView.update(holdPeople ? [] : shown, camera, frameDt, viewTick, bankDown, (id, look) => (look !== undefined && protesterOf(look) >= 0 ? 'handsUp' : bankAct(id, hostagesDown, managerHanding)));
+    infected?.frame(estimatedTick, zombieUi.latest?.joined && selfSnap && selfSnap.health > 0 ? playerId : 0, shown);
     // The dogs after their walkers, so each leash runs to the hand as it was just posed.
     debug.dogs = dogs;
     dogView.update(holdPeople ? [] : dogs, camera, frameDt, viewTick);
@@ -7772,6 +7791,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     stuntUi.dispose();
     stuntRamps.dispose();
     squadUi.dispose();
+    infected?.dispose();
     zombieUi.dispose();
     storeUi.dispose();
     raceUi.dispose();

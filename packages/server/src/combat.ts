@@ -1750,6 +1750,7 @@ export class Combat {
    * catch, and no more than MAX_BURNING burn at once. `attacker` is credited with what the fire does (0 for nobody).
    */
   ignite(id: number, tick: number, attacker: number): void {
+    if (this.zombies?.zombies.get(id)?.strain === 'cinder') return;
     const p = this.sim.players.get(id);
     if (p && inWater(p)) return;
     if (!this.alive(id)) return;

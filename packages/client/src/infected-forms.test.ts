@@ -1,0 +1,54 @@
+import { describe, expect, it } from 'vitest';
+import * as THREE from 'three/webgpu';
+import { INFECTED_STRAINS, ZOMBIE_CAP } from '@game/shared';
+import { buildForms } from './infected-forms';
+import { fitInfected, InfectedOutfits } from './infected-outfits';
+
+describe('special infected models', () => {
+  it('keeps each forearm on the wrist after the elbow moves', () => {
+    const model = new THREE.Group();
+    const joint = (name: string, parent: THREE.Object3D, x: number, y: number) => {
+      const bone = new THREE.Bone();
+      bone.name = 'Bip01_' + name;
+      bone.position.set(x, y, 0);
+      parent.add(bone);
+      return bone;
+    };
+    const spine = joint('Spine2', model, 0, 1);
+    joint('Head', spine, 0, .35);
+    const upper = joint('R_UpperArm', spine, .2, .1);
+    const elbow = joint('R_Forearm', upper, .2, -.2);
+    const wrist = joint('R_Hand', elbow, .17, -.19);
+    const fit = fitInfected(model, 'characters/civilian-1')!;
+    expect(fit.leftForearm).toBeUndefined();
+    model.position.set(7, 2, 9);
+    upper.rotation.z = .85;
+    elbow.rotation.y = -1.2;
+    const tip = fit.rightForearm!.localToWorld(new THREE.Vector3(0, .28, 0));
+    expect(tip.distanceTo(wrist.getWorldPosition(new THREE.Vector3()))).toBeLessThan(1e-6);
+  });
+
+  it('draws a mixed horde with arm pieces in a single shared batch', () => {
+    const scene = new THREE.Group();
+    const outfits = new InfectedOutfits(scene);
+    const joint = new THREE.Object3D();
+    const fit = { head: joint, chest: joint, leftArm: joint, leftForearm: joint, rightArm: joint, rightForearm: joint };
+    const sections = buildForms();
+    outfits.begin();
+    for (const strain of INFECTED_STRAINS) outfits.dress(strain, fit);
+    outfits.end();
+    expect(scene.children).toHaveLength(1);
+    const mesh = scene.children[0] as THREE.InstancedMesh;
+    expect(mesh.count).toBe(sections.length);
+    const rows = mesh.geometry.getAttribute('form');
+    expect(new Set(Array.from({ length: mesh.count }, (_, i) => rows.getX(i))).size).toBe(sections.length);
+    for (const strain of INFECTED_STRAINS) {
+      outfits.begin();
+      for (let i = 0; i < ZOMBIE_CAP; i++) outfits.dress(strain, fit);
+      outfits.end();
+      expect(mesh.count).toBeLessThanOrEqual(mesh.instanceMatrix.count);
+    }
+    outfits.dispose();
+    expect(scene.children).toHaveLength(0);
+  });
+});

@@ -1,4 +1,5 @@
 import { loadQualitySetting, loadResolutionSetting, saveQualitySetting, saveResolutionSetting, type QualitySetting, type ResolutionSetting } from './quality';
+import { showInfectedGuide } from './infected-guide';
 import { showCredits } from './credits';
 import { ControlsScreen } from './controls-screen';
 import { detectTouch } from './touch-controls';
@@ -72,6 +73,8 @@ const CSS = `@font-face{font-family:'Saira SC';font-weight:600;font-display:swap
 .home .home-play:not(:disabled):hover{filter:brightness(1.1);transform:translateY(-1px)}
 .home .home-new{width:150px;flex:none;background:rgba(20,6,28,.5);border:2px solid rgba(255,120,150,.45);font:600 13px/1.2 var(--mono);letter-spacing:.12em;text-transform:uppercase}
 .home-play:disabled,.home .home-new:disabled,.home-row button:disabled{opacity:.4;cursor:default;box-shadow:none}
+.home .home-guide{margin-top:10px;min-height:44px;padding:0 14px;width:100%;background:var(--panel);border:1px solid rgba(184,245,201,.52);color:#b8f5c9;font:600 13px/1 var(--mono);letter-spacing:.06em;text-transform:uppercase}
+.home .home-guide:hover{border-color:#b8f5c9}
 .home-as{margin:10px 2px 0;font:12px/1.4 var(--mono);opacity:.7}
 .home-as b{opacity:1;color:var(--hot);font-weight:600}
 .home-notice{margin:0;padding:12px 14px;background:rgba(255,122,46,.16);border-left:3px solid var(--hot);font-size:14px}
@@ -190,6 +193,7 @@ export function showHome(options: HomeOptions): () => void {
                 <div class="home-modes" role="group" aria-label="Game mode"></div>
         <button type="button" class="home-listen" hidden>Tap to listen</button>
         <div class="home-actions"><button type="button" class="home-play">Play</button><button type="button" class="home-new">New room</button></div>
+        <button type="button" class="home-guide" hidden>Infected field guide</button>
         <p class="home-as"></p>
       </div>
     </section>
@@ -320,6 +324,8 @@ export function showHome(options: HomeOptions): () => void {
   try { stored = localStorage.getItem(MODE_KEY); } catch { /* storage off */ }
   let mode = initialMode(stored);
   const modes = root.querySelector<HTMLDivElement>('.home-modes')!;
+  const guide = root.querySelector<HTMLButtonElement>('.home-guide')!;
+  guide.addEventListener('click', () => showInfectedGuide(root));
   const cards = new Map<GameMode, HTMLButtonElement>();
   for (const m of HOME_MODES) {
     const card = document.createElement('button');
@@ -436,6 +442,7 @@ export function showHome(options: HomeOptions): () => void {
   const render = (): void => {
     for (const [m, card] of cards) card.setAttribute('aria-pressed', String(m === mode));
     play.textContent = `Play ${MODE_CARDS[mode].title}`;
+    guide.hidden = mode !== 'zombies';
     const view = lobbyView(latest, mode);
     play.disabled = !view.canPlay || !accountOk;
     createId = view.create;

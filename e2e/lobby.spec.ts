@@ -119,6 +119,17 @@ test('picking Zombie Survival on the home screen joins a zombie room, where the 
   await page.locator('.home-mode[data-mode="zombies"]').click();
   await expect(page.locator('.home-mode[data-mode="zombies"]')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('.home-play')).toHaveText('Play Zombie Survival');
+  const guide = page.getByRole('button', { name: 'Infected field guide' });
+  await guide.click();
+  const dialog = page.getByRole('dialog', { name: 'Infected field guide' });
+  await expect(dialog.getByRole('listitem')).toHaveCount(17);
+  await expect(dialog).toContainText('Collector');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(guide).toBeFocused();
+  await guide.click();
+  await dialog.getByRole('button', { name: 'Close' }).click();
+  await expect(dialog).toHaveCount(0);
   // Every room is listed, the picked mode's first: the always-open free-roam room drops below, marked as another mode.
   await expect(page.locator('.home-row[data-room="bay-1"]')).toHaveClass(/other/);
   await expect(page.locator('.home-row[data-room="bay-1"]')).toContainText('Free Roam');
