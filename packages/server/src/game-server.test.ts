@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { WebSocket } from 'ws';
-import { ACCESS_CODE_CLOSE, BASE_SPAWN, CloseCode, hasBase, modeOfRoomId, onBase, decode, encode, MessageType, PROTOCOL_VERSION, type GameMode, type HelloMessage, type Message, type VoiceMessage } from '@game/shared';
+import { ACCESS_CODE_CLOSE, BASE_SPAWN, CloseCode, hasBase, modeOfRoomId, onBase, createMessageDecoder, encode, MessageType, PROTOCOL_VERSION, type GameMode, type HelloMessage, type Message, type VoiceMessage } from '@game/shared';
 import { startGameServer, type GameServer } from './game-server';
 
 let server: GameServer | null = null;
@@ -16,6 +16,7 @@ function connect(url: string, origin?: string, autoPong = true) {
   const ws = new WebSocket(url.replace('http', 'ws') + '/ws', { autoPong, ...(origin ? { origin } : {}) });
   ws.binaryType = 'arraybuffer';
   const messages: Message[] = [];
+  const decode = createMessageDecoder();
   ws.on('message', (data) => messages.push(decode(data as ArrayBuffer)));
   const opened = new Promise<void>((resolve, reject) => { ws.once('open', () => resolve()); ws.once('error', reject); });
   return { ws, messages, opened };
@@ -26,6 +27,7 @@ function enter(url: string, room = '', resume = '', version = PROTOCOL_VERSION, 
   const ws = new WebSocket(`${url.replace('http', 'ws')}/ws?v=${version}`);
   ws.binaryType = 'arraybuffer';
   const messages: Message[] = [];
+  const decode = createMessageDecoder();
   ws.on('message', (data) => messages.push(decode(data as ArrayBuffer)));
   ws.on('open', () => ws.send(encode({ type: MessageType.Join, room, mode, resume, ticket: '', ...(at ? { at } : {}) })));
   const closed = new Promise<{ code: number; reason: string }>((resolve) => ws.once('close', (code, reason) => resolve({ code, reason: reason.toString() })));
@@ -205,6 +207,7 @@ describe('game server', () => {
         const ws = new WebSocket(`${base}/ws${query}`);
         ws.binaryType = 'arraybuffer';
         const messages: Message[] = [];
+        const decode = createMessageDecoder();
         ws.on('message', (data) => messages.push(decode(data as ArrayBuffer)));
         const closed = new Promise<number>((resolve) => ws.once('close', (code) => resolve(code)));
         return { ws, messages, closed };
@@ -567,12 +570,22 @@ describe('rooms', () => {
     expect(server.room.players.has(hello.playerId)).toBe(true);
 
     const back = enter(server.url, 'bay-1', hello.resume);
+    // A resumed socket must begin with all cars and then switch back to carrying only changes.
+    let sawDelta = false;
+    back.ws.on('message', (data) => {
+      const last = back.messages.at(-1);
+      if (last?.type === MessageType.Snapshot && (data as ArrayBuffer).byteLength < encode(last).byteLength) sawDelta = true;
+    });
     const again = await back.hello();
     expect(again).toMatchObject({ playerId: hello.playerId, room: 'bay-1', resumed: true, resume: hello.resume });
     expect(server.room.state(again.playerId)!.z).toBeCloseTo(moved.z, 5);
     // The new socket starts its input sequence over, and is acknowledged from there.
     back.ws.send(encode({ type: MessageType.Input, inputs: [{ seq: 1, moveX: 0, moveZ: -1, yaw: 0, buttons: 0 }] }));
     await waitFor(() => back.messages.some((m) => m.type === MessageType.Snapshot && m.ack === 1));
+    await waitFor(() => sawDelta);
+    for (const m of back.messages) {
+      if (m.type === MessageType.Snapshot) expect(m.vehicles.map((v) => v.id)).toEqual([...server.room.sim.vehicles.keys()]);
+    }
     back.ws.close();
   });
 

@@ -1,5 +1,5 @@
 import { ROSTER_TYPE, readRoster, writeRoster, rosterSize, type RosterMessage } from './roster-codec';
-import { PROTOCOL_VERSION } from '../constants';
+import { PROTOCOL_VERSION, TICK_HZ } from '../constants';
 import { fuelTenths } from '../fuel';
 import { JET_FUEL_FULL, JET_SIDE } from '../jetpack';
 import { WING } from '../wingsuit';
@@ -702,7 +702,121 @@ function readSwim(view: DataView, o: number, p: PlayerSnapshot): [number, boolea
   return [o, (bits & RIDING) !== 0];
 }
 
-export function encode(message: Message): ArrayBuffer {
+// Four-byte base tick (zero for a full list), then the number of records actually carried.
+const VEHICLE_HEADER = 5;
+
+/** Pack once per room. The optional offsets delimit complete variable-length wire records, including their ids. */
+function packVehicles(vehicles: VehicleSnapshot[], offsets?: Uint16Array): Uint8Array {
+  if (vehicles.length > 255) throw new ProtocolError('too many vehicles in one snapshot');
+  const size = VEHICLE_HEADER + vehicles.length * VEHICLE_BYTES + vehicles.filter(dented).length * DENT_BYTES + vehicles.filter((v) => v.vy !== undefined).length * 4 + vehicles.filter((v) => aimed(v.model)).length * TURRET_BYTES + vehicles.filter((v) => v.model === VehicleModel.Destroyer).length * (MOUNT_BYTES + MAGAZINE_BYTES) + vehicles.filter((v) => flying(v.model)).length * FLARE_COUNT_BYTES + vehicles.filter((v) => loaded(v.model)).length * BAG_COUNT_BYTES + vehicles.filter(boatWreck).length * WRECK_AGE_BYTES + vehicles.filter(glazed).length * 2 + vehicles.filter((v) => v.crushed).length * CRUSH_BYTES;
+  const bytes = new Uint8Array(size);
+  const view = new DataView(bytes.buffer);
+  view.setUint8(4, vehicles.length);
+  let o = VEHICLE_HEADER;
+  for (let i = 0; i < vehicles.length; i++) {
+    if (offsets) offsets[i] = o;
+    const v = vehicles[i]!;
+    view.setUint16(o, v.id); o += 2;
+    view.setFloat32(o, v.x); o += 4;
+    view.setFloat32(o, v.y); o += 4;
+    view.setFloat32(o, v.z); o += 4;
+    view.setUint16(o, quantYaw(v.yaw)); o += 2;
+    view.setInt16(o, quantVel(v.speed)); o += 2;
+    view.setInt16(o, quantVel(v.lateral)); o += 2;
+    view.setInt16(o, quant16(v.spin, SPIN_SCALE)); o += 2;
+    view.setInt8(o++, quantAxis(v.steer));
+    view.setInt16(o, quant16(v.pitch, ATTITUDE_SCALE)); o += 2;
+    view.setInt16(o, quant16(v.pitchRate, ATTITUDE_RATE_SCALE)); o += 2;
+    view.setInt16(o, quant16(v.roll, ATTITUDE_SCALE)); o += 2;
+    view.setInt16(o, quant16(v.rollRate, ATTITUDE_RATE_SCALE)); o += 2;
+    view.setUint16(o, v.driver); o += 2;
+    view.setUint8(o++, Math.min(255, Math.round(v.shift * 100)));
+    view.setUint8(o++, Math.max(0, Math.min(255, Math.ceil(v.health))));
+    const dent = dented(v);
+    view.setUint8(o++, (v.wrecked ? 1 : 0) | (v.police ? 2 : 0) | (v.siren ? 4 : 0) | (v.horn ? 8 : 0) | (Math.round(clamp01(v.wheelspin ?? 0) * 15) << 4));
+    view.setUint8(o++, ((v.model ?? 0) & MODEL_MASK) | (dent ? DENTED_BIT : 0) | (v.vy !== undefined ? AIRBORNE_BIT : 0) | (glazed(v) ? GLASS_BIT : 0));
+    view.setUint8(o++, Math.max(0, Math.min(255, v.occupant)));
+    // Fuel needs 10 bits (0..1000 tenths); bit 11 is a crushed car, and the top 4 carry the flat tyres.
+    view.setUint16(o, fuelTenths(v) | (v.crushed ? CRUSHED_BIT : 0) | (((v.flats ?? 0) & ALL_WHEELS) << FLATS_SHIFT)); o += 2;
+    if (dent) for (let z = 0; z < DENT_BYTES; z++) view.setUint8(o++, Math.max(0, Math.min(255, Math.round(v.dents![z] ?? 0))));
+    if (v.vy !== undefined) {
+      view.setFloat32(o, v.vy); o += 4;
+    }
+    if (glazed(v)) {
+      view.setUint16(o, ((v.glass ?? 0) & 0xfff) | (v.slumped ? SLUMPED_BIT : 0)); o += 2;
+    }
+    if (v.crushed) for (const b of crushBytes(v.crush)) view.setUint8(o++, b);
+    if (aimed(v.model)) {
+      view.setUint16(o, quantYaw(v.turret ?? 0)); o += 2;
+      view.setInt16(o, quantPitch(v.gun ?? 0)); o += 2;
+    }
+    if (v.model === VehicleModel.Destroyer) {
+      for (let k = 0; k < MOUNTS_AT_REST.length; k += 2) {
+        view.setUint16(o, quantYaw(v.mounts?.[k] ?? MOUNTS_AT_REST[k]!)); o += 2;
+        view.setInt16(o, quantPitch(v.mounts?.[k + 1] ?? 0)); o += 2;
+      }
+      for (let k = 0; k < 3; k++) view.setUint8(o++, Math.max(0, Math.min(255, Math.round(v.magazine?.[k] ?? 0))));
+      view.setUint8(o++, Math.max(0, Math.min(255, Math.round((v.magazine?.[3] ?? 0) * 255))));
+    }
+    if (flying(v.model)) view.setUint8(o++, Math.max(0, Math.min(255, Math.round(v.flares ?? 0))));
+    if (loaded(v.model)) view.setUint8(o++, Math.max(0, Math.min(255, Math.round(v.bags ?? 0))));
+    if (boatWreck(v)) view.setUint8(o++, Math.max(0, Math.min(255, Math.round((v.wreckAge ?? 0) * WRECK_AGE_STEP))));
+  }
+  if (offsets) offsets[vehicles.length] = o;
+  return bytes;
+}
+
+/**
+ * A room's vehicle list is identical for all players. Compare the packed records, so quantization and optional
+ * fields need no second set of rules, and mutable damage arrays can't change the baseline behind our back.
+ * A roster change sends a full ordered list (including removals), as does one snapshot each second.
+ */
+export class VehicleFrame {
+  private readonly full: Uint8Array;
+  private readonly offsets: Uint16Array;
+  private readonly delta?: Uint8Array;
+  private readonly baseTick?: number;
+  private readonly fullTick: number;
+
+  constructor(readonly tick: number, vehicles: VehicleSnapshot[], previous?: VehicleFrame) {
+    this.offsets = new Uint16Array(vehicles.length + 1);
+    this.full = packVehicles(vehicles, this.offsets);
+    this.fullTick = tick;
+    if (!previous || !previous.tick || tick <= previous.tick || tick - previous.fullTick >= TICK_HZ || previous.offsets.length !== this.offsets.length) return;
+
+    const delta = new Uint8Array(this.full.length);
+    let o = VEHICLE_HEADER;
+    for (let i = 0; i < vehicles.length; i++) {
+      const start = this.offsets[i]!, end = this.offsets[i + 1]!;
+      const old = previous.offsets[i]!;
+      // A new, removed or reordered id needs a new baseline, even when the list length stayed the same.
+      if (this.full[start] !== previous.full[old] || this.full[start + 1] !== previous.full[old + 1]) return;
+      let same = end - start === previous.offsets[i + 1]! - old;
+      for (let j = 2; same && j < end - start; j++) same = this.full[start + j] === previous.full[old + j];
+      if (same) continue;
+      delta[4]!++;
+      delta.set(this.full.subarray(start, end), o);
+      o += end - start;
+    }
+    if (o === this.full.length) return;
+    this.fullTick = previous.fullTick;
+    this.baseTick = previous.tick;
+    new DataView(delta.buffer).setUint32(0, previous.tick);
+    this.delta = delta.subarray(0, o);
+  }
+
+  /** Ordered sockets can only use the delta if they were actually sent the previous frame. */
+  forRecipient(lastTick: number | undefined): Uint8Array {
+    return this.delta && lastTick === this.baseTick ? this.delta : this.full;
+  }
+}
+
+type PackedSnapshot = Omit<SnapshotMessage, 'vehicles'> & { vehicles: Uint8Array };
+
+export function encode(message: Message | PackedSnapshot): ArrayBuffer {
+  const vehicleBytes = message.type === MessageType.Snapshot
+    ? message.vehicles instanceof Uint8Array ? message.vehicles : packVehicles(message.vehicles)
+    : undefined;
   let size = HEADER;
   if (message.type === MessageType.Hello) size += helloSize(message);
   else if (message.type === MessageType.Join) size += joinSize(message);
@@ -742,7 +856,7 @@ export function encode(message: Message): ArrayBuffer {
   else if (message.type === MessageType.FortGuns) size += fortGunsSize(message);
   else if (message.type === MessageType.FishingAction || message.type === MessageType.FishingState || message.type === MessageType.FishingLines) size += fishingSize(message);
   else if (message.type === MessageType.SetLook || message.type === MessageType.Looks || message.type === MessageType.OwnerUnlock) size += lookSize(message);
-  else size += 4 + 4 + 2 + message.players.length * PLAYER_BYTES + message.players.filter((p) => p.ride).length * RIDE_BYTES + message.players.filter((p) => p.driveBy !== undefined).length * DRIVE_BY_BYTES + message.players.filter(hasLedge).length * LEDGE_BYTES + message.players.filter((p) => p.jetpack).length * JET_FUEL_BYTES + message.players.filter(hasScooter).length * SCOOTER_BYTES + message.players.filter(jetFlying).length * JET_VY_BYTES + message.players.filter(plainFall).length * THROW_VY_BYTES + message.players.filter(hasWing).length * (WING_BYTES + WING_JET_FLAG_BYTES) + message.players.filter(hasJet).length * WING_JET_BYTES + 1 + message.vehicles.length * VEHICLE_BYTES + message.vehicles.filter(dented).length * DENT_BYTES + message.vehicles.filter((v) => v.vy !== undefined).length * 4 + message.vehicles.filter((v) => aimed(v.model)).length * TURRET_BYTES + message.vehicles.filter((v) => v.model === VehicleModel.Destroyer).length * (MOUNT_BYTES + MAGAZINE_BYTES) + message.vehicles.filter((v) => flying(v.model)).length * FLARE_COUNT_BYTES + message.vehicles.filter((v) => loaded(v.model)).length * BAG_COUNT_BYTES + message.vehicles.filter(boatWreck).length * WRECK_AGE_BYTES + message.vehicles.filter(glazed).length * 2 + message.vehicles.filter((v) => v.crushed).length * CRUSH_BYTES + 2 + message.chunks.length * 4 + 1 + message.shots.length * SHOT_BYTES + message.shots.filter((s) => s.car !== undefined).length * 2 + 1 + message.blasts.length * BLAST_BYTES + 1 + message.peds.length * PED_BYTES + 1 + (message.drops?.length ?? 0) * DROP_BYTES + 1 + (message.swings?.length ?? 0) * SWING_BYTES + 1 + (message.pickups?.length ?? 0) * PICKUP_BYTES + 1 + (message.marine?.length ?? 0) * MARINE_BYTES + 1 + (message.helis?.length ?? 0) * HELI_BYTES + 1 + (message.treasures?.length ?? 0) * TREASURE_BYTES + 1 + (message.bridges?.length ?? 0) * BRIDGE_BYTES + 2 + (message.glass?.length ?? 0) * 4 + 1 + (message.rockets?.length ?? 0) * ROCKET_BYTES + 1 + (message.burning?.length ?? 0) * 2 + 1 + (message.flaming?.length ?? 0) * 2 + 1 + (message.squashed?.length ?? 0) * 2 + 1 + (message.splatted?.length ?? 0) * 2 + 1 + (message.ejected?.length ?? 0) * EJECT_BYTES + 1 + (message.flares?.length ?? 0) * SALVO_BYTES + 1 + (message.threats?.length ?? 0) * THREAT_BYTES + 1 + (message.smoke?.length ?? 0) * SMOKE_BYTES + 1 + (message.charges?.length ?? 0) * CHARGE_BYTES + throwBytes(message) + 1 + (message.dogs?.length ?? 0) * DOG_BYTES + droneBytes(message.drones) + magBytes(message.mags);
+  else size += 4 + 4 + 2 + message.players.length * PLAYER_BYTES + message.players.filter((p) => p.ride).length * RIDE_BYTES + message.players.filter((p) => p.driveBy !== undefined).length * DRIVE_BY_BYTES + message.players.filter(hasLedge).length * LEDGE_BYTES + message.players.filter((p) => p.jetpack).length * JET_FUEL_BYTES + message.players.filter(hasScooter).length * SCOOTER_BYTES + message.players.filter(jetFlying).length * JET_VY_BYTES + message.players.filter(plainFall).length * THROW_VY_BYTES + message.players.filter(hasWing).length * (WING_BYTES + WING_JET_FLAG_BYTES) + message.players.filter(hasJet).length * WING_JET_BYTES + vehicleBytes!.length + 2 + message.chunks.length * 4 + 1 + message.shots.length * SHOT_BYTES + message.shots.filter((s) => s.car !== undefined).length * 2 + 1 + message.blasts.length * BLAST_BYTES + 1 + message.peds.length * PED_BYTES + 1 + (message.drops?.length ?? 0) * DROP_BYTES + 1 + (message.swings?.length ?? 0) * SWING_BYTES + 1 + (message.pickups?.length ?? 0) * PICKUP_BYTES + 1 + (message.marine?.length ?? 0) * MARINE_BYTES + 1 + (message.helis?.length ?? 0) * HELI_BYTES + 1 + (message.treasures?.length ?? 0) * TREASURE_BYTES + 1 + (message.bridges?.length ?? 0) * BRIDGE_BYTES + 2 + (message.glass?.length ?? 0) * 4 + 1 + (message.rockets?.length ?? 0) * ROCKET_BYTES + 1 + (message.burning?.length ?? 0) * 2 + 1 + (message.flaming?.length ?? 0) * 2 + 1 + (message.squashed?.length ?? 0) * 2 + 1 + (message.splatted?.length ?? 0) * 2 + 1 + (message.ejected?.length ?? 0) * EJECT_BYTES + 1 + (message.flares?.length ?? 0) * SALVO_BYTES + 1 + (message.threats?.length ?? 0) * THREAT_BYTES + 1 + (message.smoke?.length ?? 0) * SMOKE_BYTES + 1 + (message.charges?.length ?? 0) * CHARGE_BYTES + throwBytes(message) + 1 + (message.dogs?.length ?? 0) * DOG_BYTES + droneBytes(message.drones) + magBytes(message.mags);
   const buffer = new ArrayBuffer(size);
   const view = new DataView(buffer);
   view.setUint8(0, PROTOCOL_VERSION);
@@ -900,55 +1014,8 @@ export function encode(message: Message): ArrayBuffer {
         view.setUint16(o, Math.max(0, Math.min(0xffff, p.wingFuel ?? 0))); o += 2;
       }
     }
-    if (message.vehicles.length > 255) throw new ProtocolError('too many vehicles in one snapshot');
-    view.setUint8(o++, message.vehicles.length);
-    for (const v of message.vehicles) {
-      view.setUint16(o, v.id); o += 2;
-      view.setFloat32(o, v.x); o += 4;
-      view.setFloat32(o, v.y); o += 4;
-      view.setFloat32(o, v.z); o += 4;
-      view.setUint16(o, quantYaw(v.yaw)); o += 2;
-      view.setInt16(o, quantVel(v.speed)); o += 2;
-      view.setInt16(o, quantVel(v.lateral)); o += 2;
-      view.setInt16(o, quant16(v.spin, SPIN_SCALE)); o += 2;
-      view.setInt8(o++, quantAxis(v.steer));
-      view.setInt16(o, quant16(v.pitch, ATTITUDE_SCALE)); o += 2;
-      view.setInt16(o, quant16(v.pitchRate, ATTITUDE_RATE_SCALE)); o += 2;
-      view.setInt16(o, quant16(v.roll, ATTITUDE_SCALE)); o += 2;
-      view.setInt16(o, quant16(v.rollRate, ATTITUDE_RATE_SCALE)); o += 2;
-      view.setUint16(o, v.driver); o += 2;
-      view.setUint8(o++, Math.min(255, Math.round(v.shift * 100)));
-      view.setUint8(o++, Math.max(0, Math.min(255, Math.ceil(v.health))));
-      const dent = dented(v);
-      view.setUint8(o++, (v.wrecked ? 1 : 0) | (v.police ? 2 : 0) | (v.siren ? 4 : 0) | (v.horn ? 8 : 0) | (Math.round(clamp01(v.wheelspin ?? 0) * 15) << 4));
-      view.setUint8(o++, ((v.model ?? 0) & MODEL_MASK) | (dent ? DENTED_BIT : 0) | (v.vy !== undefined ? AIRBORNE_BIT : 0) | (glazed(v) ? GLASS_BIT : 0));
-      view.setUint8(o++, Math.max(0, Math.min(255, v.occupant)));
-      // Fuel needs 10 bits (0..1000 tenths); bit 11 is a crushed car, and the top 4 carry the flat tyres.
-      view.setUint16(o, fuelTenths(v) | (v.crushed ? CRUSHED_BIT : 0) | (((v.flats ?? 0) & ALL_WHEELS) << FLATS_SHIFT)); o += 2;
-      if (dent) for (let z = 0; z < DENT_BYTES; z++) view.setUint8(o++, Math.max(0, Math.min(255, Math.round(v.dents![z] ?? 0))));
-      if (v.vy !== undefined) {
-        view.setFloat32(o, v.vy); o += 4;
-      }
-      if (glazed(v)) {
-        view.setUint16(o, ((v.glass ?? 0) & 0xfff) | (v.slumped ? SLUMPED_BIT : 0)); o += 2;
-      }
-      if (v.crushed) for (const b of crushBytes(v.crush)) view.setUint8(o++, b);
-      if (aimed(v.model)) {
-        view.setUint16(o, quantYaw(v.turret ?? 0)); o += 2;
-        view.setInt16(o, quantPitch(v.gun ?? 0)); o += 2;
-      }
-      if (v.model === VehicleModel.Destroyer) {
-        for (let k = 0; k < MOUNTS_AT_REST.length; k += 2) {
-          view.setUint16(o, quantYaw(v.mounts?.[k] ?? MOUNTS_AT_REST[k]!)); o += 2;
-          view.setInt16(o, quantPitch(v.mounts?.[k + 1] ?? 0)); o += 2;
-        }
-        for (let k = 0; k < 3; k++) view.setUint8(o++, Math.max(0, Math.min(255, Math.round(v.magazine?.[k] ?? 0))));
-        view.setUint8(o++, Math.max(0, Math.min(255, Math.round((v.magazine?.[3] ?? 0) * 255))));
-      }
-      if (flying(v.model)) view.setUint8(o++, Math.max(0, Math.min(255, Math.round(v.flares ?? 0))));
-      if (loaded(v.model)) view.setUint8(o++, Math.max(0, Math.min(255, Math.round(v.bags ?? 0))));
-      if (boatWreck(v)) view.setUint8(o++, Math.max(0, Math.min(255, Math.round((v.wreckAge ?? 0) * WRECK_AGE_STEP))));
-    }
+    new Uint8Array(buffer, o, vehicleBytes!.length).set(vehicleBytes!);
+    o += vehicleBytes!.length;
     if (message.chunks.length > MAX_CHUNKS_PER_SNAPSHOT) throw new ProtocolError('too many chunks in one snapshot');
     view.setUint16(o, message.chunks.length); o += 2;
     // 32-bit: a lazy district's chunk ids carry its slot over the low 16 bits (destruction.ts DISTRICT_ID_SHIFT).
@@ -1184,15 +1251,44 @@ export function encode(message: Message): ArrayBuffer {
  * that one socket instead of letting the error escape and kill the process. Never trust client bytes.
  */
 export function decode(data: ArrayBuffer | Uint8Array): Message {
+  return checkedDecode(data);
+}
+
+interface VehicleBaseline {
+  tick: number;
+  vehicles: VehicleSnapshot[];
+}
+
+/** One decoder per ordered socket. Never expose the baseline to prediction or share it with a resumed connection. */
+export function createMessageDecoder(): typeof decode {
+  let previous: VehicleBaseline | undefined;
+  return (data) => {
+    const message = checkedDecode(data, previous);
+    if (message.type === MessageType.Hello) previous = undefined;
+    if (message.type === MessageType.Snapshot) {
+      previous = { tick: message.tick, vehicles: message.vehicles };
+      message.vehicles = message.vehicles.map((v) => {
+        const copy = { ...v };
+        if (v.dents) copy.dents = v.dents.slice();
+        if (v.mounts) copy.mounts = v.mounts.slice();
+        if (v.magazine) copy.magazine = v.magazine.slice();
+        return copy;
+      });
+    }
+    return message;
+  };
+}
+
+function checkedDecode(data: ArrayBuffer | Uint8Array, previous?: VehicleBaseline): Message {
   try {
-    return decodeMessage(data);
+    return decodeMessage(data, previous);
   } catch (error) {
     if (error instanceof ProtocolError) throw error;
     throw new ProtocolError(error instanceof Error ? `malformed message: ${error.message}` : 'malformed message');
   }
 }
 
-function decodeMessage(data: ArrayBuffer | Uint8Array): Message {
+function decodeMessage(data: ArrayBuffer | Uint8Array, previous?: VehicleBaseline): Message {
   const view = data instanceof Uint8Array ? new DataView(data.buffer, data.byteOffset, data.byteLength) : new DataView(data);
   if (view.byteLength < HEADER) throw new ProtocolError('message too short');
   const version = view.getUint8(0);
@@ -1336,10 +1432,12 @@ function decodeMessage(data: ArrayBuffer | Uint8Array): Message {
       }
       players.push(player);
     }
-    need(1);
+    need(VEHICLE_HEADER);
+    const baseTick = view.getUint32(o); o += 4;
+    if (baseTick && baseTick !== previous?.tick) throw new ProtocolError('missing vehicle baseline');
     const vehicleCount = view.getUint8(o++);
     need(vehicleCount * VEHICLE_BYTES);
-    const vehicles: VehicleSnapshot[] = [];
+    let vehicles: VehicleSnapshot[] = [];
     for (let i = 0; i < vehicleCount; i++) {
       const id = view.getUint16(o); o += 2;
       const x = view.getFloat32(o); o += 4;
@@ -1429,6 +1527,16 @@ function decodeMessage(data: ArrayBuffer | Uint8Array): Message {
         wreckAge = view.getUint8(o++) / WRECK_AGE_STEP;
       }
       vehicles.push({ id, x, y, z, yaw, speed, lateral, spin, steer, pitch, pitchRate, roll, rollRate, driver, shift, health, wrecked, occupant, police, siren, horn, fuel, ...(wheelspin ? { wheelspin } : {}), ...(model ? { model } : {}), ...(dents ? { dents } : {}), ...(vy !== undefined ? { vy } : {}), ...(flats ? { flats } : {}), ...(crushed ? { crushed } : {}), ...(crush ? { crush } : {}), ...(aim ?? {}), ...(mounts ? { mounts } : {}), ...(magazine ? { magazine } : {}), ...(glass ? { glass } : {}), ...(slumped ? { slumped } : {}), ...(flares !== undefined ? { flares } : {}), ...(bags !== undefined ? { bags } : {}), ...(wreckAge !== undefined ? { wreckAge } : {}) });
+    }
+    if (baseTick) {
+      // Changed records follow the baseline order. Never patch arrays belonging to older interpolation frames.
+      const full = previous!.vehicles.slice();
+      let j = 0;
+      for (let i = 0; i < full.length && j < vehicles.length; i++) {
+        if (full[i]!.id === vehicles[j]!.id) full[i] = vehicles[j++]!;
+      }
+      if (j !== vehicles.length) throw new ProtocolError('unexpected vehicle in delta');
+      vehicles = full;
     }
     need(2);
     const chunkCount = view.getUint16(o); o += 2;
