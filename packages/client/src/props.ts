@@ -275,8 +275,7 @@ export class StreetProps {
       });
     };
     parts(gltf, this.palms.near, this.quality.propShadows);
-    // The lighter palms stand past `palmNear` (70 m on Medium, 110 m on High), beyond where a palm's shadow can reach
-    // the sun's shadow box (40 m round the player): drawing them into the shadow map only cost triangles.
+    // Only the full model casts shadows. Medium switches to the lighter palms at the shadow box's 40 m range.
     // Each lighter model is one draw (palm-merge.ts), not one per sub-mesh: on Low the spawn sees all three sets at once.
     const merged = (model: GLTF, into: PalmPart[]): void => {
       const palm = mergePalm(model.scene);

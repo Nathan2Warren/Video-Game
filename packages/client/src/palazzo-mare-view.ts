@@ -8,6 +8,7 @@ import type { AssetLibrary } from './assets';
 import { disposeInstances, instanceModel, InteriorMaterials, MergeBuilder, metreBox, metreCylinder, worldUvBox, type Placement } from './interior-kit';
 import { concatRuns, drawnShare, hideFallenInstances, KeyedIndex, type KeyedRuns } from './keyed-mesh';
 import { addCourtyardStone, PalazzoCourtyardView } from './palazzo-courtyard';
+import { PalazzoFurniture } from './palazzo-furniture';
 import { PalazzoParterreView } from './palazzo-parterre';
 import { drawPalazzoKitchen, kitchenBuilder, type PalazzoKitchenMaterials } from './palazzo-kitchen';
 import { shadowProxy, type CasterPart } from './shadow-casters';
@@ -83,6 +84,8 @@ interface Interior {
   slots: { at: number; fade: number }[];
   owned: { dispose(): void }[];
   instances: THREE.Group[];
+  furniture: PalazzoFurniture | null;
+  intact: boolean;
   safeGroup: THREE.Object3D;
   /** Interior meshes keyed by chunk (the kitchen goes with the ceiling over it). */
   keyed: KeyedIndex[];
@@ -921,7 +924,7 @@ export class PalazzoMareView {
     return this.palette.mats.get(surface as MareMat);
   }
 
-  update(dt: number, camera: { x: number; z: number }, people: readonly { x: number; y?: number; z: number }[]): void {
+  update(dt: number, camera: { x: number; y: number; z: number }, people: readonly { x: number; y?: number; z: number }[]): void {
     this.lastCamera.x = camera.x;
     this.lastCamera.z = camera.z;
     const lot = boxDistance(MARE_LOT.west, MARE_LOT.east, MARE_DOCK.headNorth, MARE_LOT.south, camera.x, camera.z);
@@ -952,6 +955,7 @@ export class PalazzoMareView {
     if (moved) this.placeLeaves();
     const it = this.interior;
     if (it) {
+      if (it.intact) it.furniture?.update(camera);
       const wanted = this.nearestLights(camera.x, camera.z).slice(0, it.slots.length);
       const taken = new Set(it.slots.map((sl) => sl.at));
       for (const [i, slot] of it.slots.entries()) {
@@ -1052,7 +1056,8 @@ export class PalazzoMareView {
       lights.push(light);
       slots.push({ at: wanted[i] ?? i, fade: 1 });
     }
-    const it: Interior = { group, safeDoor: safe.door, painting: safe.painting, cash: safe.cash, open: 0, target: 0, lights, slots, owned, instances: [], safeGroup: safe.group, keyed: [] };
+    const furniture = this.opts.shadows && this.opts.lod === 1 ? new PalazzoFurniture() : null;
+    const it: Interior = { group, furniture, intact: true, safeDoor: safe.door, painting: safe.painting, cash: safe.cash, open: 0, target: 0, lights, slots, owned, instances: [], safeGroup: safe.group, keyed: [] };
     this.showSafe(it);
     group.add(buildPaintings(MARE_PAINTINGS, owned, (p) => this.ownerAt(p.x - Math.sin(p.yaw) * 0.2, p.y, p.z - Math.cos(p.yaw) * 0.2)));
     // The kitchen's cabinetry, range, hood, floor and styling: one draw per finish (about 18; 11 on Low), only while
@@ -1120,6 +1125,7 @@ export class PalazzoMareView {
             mesh.receiveShadow = true;
           }
         });
+        furniture?.add(g);
         it.instances.push(g);
         group.add(g);
       }
@@ -1157,6 +1163,9 @@ export class PalazzoMareView {
 
   private hideFallen(it: Interior): void {
     if (!this.destruction) return;
+    // Destruction addresses instances in their original order. Restore it before applying any fallen floors.
+    it.intact = this.chunks.every((c) => this.alive(c.id));
+    if (!it.intact) it.furniture?.update(null);
     hideFallenInstances(it.group, this.alive);
     for (const k of it.keyed) k.write(this.alive);
   }
