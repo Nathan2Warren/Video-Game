@@ -3276,7 +3276,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   settings.addAction({
     id: 'standings',
     title: 'Room standings',
-    detail: touchUi ? 'Players, health and scores for this room.' : 'Players, health and scores for this room. Hold F2 for full standings or Shift+F2 for compact.',
+    detail: touchUi ? 'Players, health and scores for this room.' : 'Players, health and scores for this room. Hold F2 to view during play.',
     onClick: () => {
       settings.close();
       standings.open();

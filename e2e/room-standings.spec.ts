@@ -13,8 +13,8 @@ test('room standings show both guests, retain Tab for equipment and track depart
   await b.locator('.rb button').first().tap();
   await b.locator('[data-setting="standings"]').tap();
   await expect(mobile.locator('tbody tr')).toHaveCount(2);
-  await mobile.getByText('Compact', { exact: true }).tap();
-  await expect(mobile.locator('thead th')).toHaveCount(4);
+  await expect(mobile.getByRole('button', { name: 'Compact' })).toHaveCount(0);
+  await expect(mobile.locator('thead th')).toHaveCount(7);
   await a.keyboard.down('F2');
   await expect(board.locator('tbody tr')).toHaveCount(2);
   await expect(board.locator('tr.self')).toHaveCount(1);
@@ -24,7 +24,7 @@ test('room standings show both guests, retain Tab for equipment and track depart
   await expect(board).toBeHidden();
   await a.keyboard.down('Shift');
   await a.keyboard.down('F2');
-  await expect(board.locator('thead th')).toHaveCount(4);
+  await expect(board.locator('thead th')).toHaveCount(7);
   await a.keyboard.press('Escape');
   await expect(board).toBeHidden();
   await expect(a.locator('.sm')).toBeHidden();

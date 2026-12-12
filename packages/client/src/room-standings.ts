@@ -21,8 +21,7 @@ const CSS = `
 .room-standings header{padding:16px;display:flex;align-items:center;gap:10px}
 .room-standings h2{font-size:18px;flex:1;margin:0;overflow-wrap:anywhere}
 .room-standings button{height:44px;min-width:44px;border:none;color:inherit;background:#ffffff19;border-radius:10px;font:600 14px system-ui;padding:0 12px;touch-action:manipulation}
-.room-standings button[aria-pressed=true]{background:#006354;color:#defff8}
-.room-standings button:last-child{background:#ffd27a;color:#15181b}
+.room-standings header button{background:#ffd27a;color:#15181b;cursor:pointer}
 .room-standings p{margin:0;padding:0 16px 12px;font-size:13px;color:#a6ccdf}
 .room-standings .list{overflow:auto;overscroll-behavior:contain;touch-action:pan-x pan-y}
 .room-standings table{width:100%;border-collapse:collapse;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -34,8 +33,6 @@ const CSS = `
 .room-standings .self th:after{content:' • You';font-size:11px}
 .room-standings td:first-child{opacity:.72}
 .room-standings .low{color:#ff9987}
-.room-standings .compact{width:min(410px,94vw)}
-.room-standings .compact :is(td,th){padding:6px 9px}
 @media(max-width:580px){.room-standings{font-size:12px}.room-standings header{padding:10px;gap:5px}.room-standings h2{font-size:15px}.room-standings :is(td,th){padding:9px 5px}.room-standings button{padding:0 9px}}
 `;
 
@@ -45,7 +42,7 @@ export class RoomStandings {
   private readonly style = document.createElement('style');
   private readonly summary: HTMLElement;
   private readonly list: HTMLElement;
-  private readonly compact: HTMLButtonElement;
+  private readonly done: HTMLButtonElement;
   private room: Pick<HelloMessage, 'playerId' | 'mode' | 'roomName'> | null = null;
   private health: readonly Health[] = [];
   private players: readonly RosterRow[] = [];
@@ -57,16 +54,12 @@ export class RoomStandings {
     this.root.hidden = true;
     this.root.className = 'room-standings';
     this.root.innerHTML = `<section role="dialog" aria-label="Room standings">
-      <header><h2>Room standings</h2><button type="button" aria-pressed="false">Compact</button><button type="button">Done</button></header>
+      <header><h2>Room standings</h2><button type="button">Done</button></header>
       <p></p><div class="list" tabindex="0"></div></section>`;
     this.list = this.root.querySelector('.list')!;
     this.summary = this.root.querySelector('p')!;
-    this.compact = this.root.querySelector('button')!;
-    this.compact.onclick = () => {
-      this.setCompact(this.compact.getAttribute('aria-pressed') !== 'true');
-      this.render();
-    };
-    this.root.querySelector<HTMLButtonElement>('button:last-child')!.onclick = this.close;
+    this.done = this.root.querySelector('button')!;
+    this.done.onclick = this.close;
     this.root.onpointerdown = (e) => { if (e.target === this.root) this.close(); };
     document.head.append(this.style);
     document.body.append(this.root);
@@ -96,27 +89,20 @@ export class RoomStandings {
     this.render();
   }
 
-  private setCompact(on: boolean): void {
-    this.root.querySelector('section')!.classList.toggle('compact', on);
-    this.compact.setAttribute('aria-pressed', String(on));
-  }
-
-  open(held = false, compact = false): void {
+  open(held = false): void {
     if (!this.room || !this.root.hidden) return;
-    if (held) this.setCompact(compact);
     this.root.classList.toggle('held', held);
     this.root.hidden = false;
     this.render();
     this.list.scrollTop = this.list.scrollLeft = 0;
-    if (!held) this.compact.focus({ preventScroll: true });
+    if (!held) this.done.focus({ preventScroll: true });
   }
 
   private render(): void {
     if (this.root.hidden || !this.room) return;
     const { mode, roomName, playerId } = this.room;
     const rows = rankPlayers(this.players, this.health, playerId, mode);
-    const compact = this.compact.getAttribute('aria-pressed') === 'true';
-    const key = JSON.stringify([rows, compact, this.wave]);
+    const key = JSON.stringify([rows, this.wave]);
     if (key === this.previous) return;
     this.previous = key;
     const coop = mode === 'zombies';
@@ -125,7 +111,7 @@ export class RoomStandings {
     const table = document.createElement('table');
     table.setAttribute('aria-label', 'Room standings');
     const head = table.createTHead().insertRow();
-    const stats = compact ? [] : coop ? ['Points', 'Status'] : ['Deaths', '+/−', 'K/D'];
+    const stats = coop ? ['Points', 'Status'] : ['Deaths', '+/−', 'K/D'];
     for (const label of ['#', 'Player', 'HP', 'Kills', ...stats]) {
       const th = document.createElement('th');
       th.textContent = label;
@@ -146,7 +132,6 @@ export class RoomStandings {
       hp.textContent = p.hp === undefined ? '–' : p.hp === 0 ? 'Out' : String(Math.round(p.hp));
       if (p.hp !== undefined && p.hp < 30) hp.className = 'low';
       row.insertCell().textContent = String(p.kills);
-      if (compact) continue;
       if (coop) {
         row.insertCell().textContent = p.points.toLocaleString('en-US');
         row.insertCell().textContent = p.survivor ? 'Playing' : 'Waiting';
@@ -169,7 +154,7 @@ export class RoomStandings {
     if (e.target instanceof HTMLElement && (e.target.isContentEditable || e.target.matches('textarea,input,select'))) return;
     e.preventDefault();
     e.stopPropagation();
-    this.open(true, e.shiftKey);
+    this.open(true);
   };
   private keyUp = (e: KeyboardEvent): void => {
     if (e.code === 'F2' && this.root.classList.contains('held')) this.close();

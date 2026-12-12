@@ -12,7 +12,7 @@ it('ranks by kills, fewer deaths then id; joins health by id without mutating th
   expect(rows.map((p) => p.id)).toEqual([8, 7, 3, 4]);
 });
 
-it('shows eliminated players as out after a respawn outside the run, including in compact standings', () => {
+it('shows eliminated players as out after a respawn outside the run', () => {
   const player = { id: 2, name: 'Guest1234', kills: 1, deaths: 0, points: 40, survivor: false };
   const rows = [player, { ...player, id: 3, survivor: true }];
   const health = [{ id: 2, health: 100 }, { id: 3, health: 87 }];
