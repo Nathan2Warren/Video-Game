@@ -69,13 +69,17 @@ test('a second player\'s gunfire is heard after the first tap', async ({ browser
   await b.waitForTimeout(300);
   expect((await audio(b))?.muted).toBe(false);
   await b.keyboard.press('KeyM');
-  // N mutes and unmutes, and so does the sound button.
+  // N and the settings switch share the same saved preference.
   await b.keyboard.press('KeyN');
   await expect.poll(async () => (await audio(b))?.muted, { timeout: 30_000 }).toBe(true);
-  await expect(b.locator('.snd:not(.radio)')).toHaveText(/SOUND OFF/);
-  await b.locator('.snd:not(.radio)').click();
+  await b.locator('.rb button').first().click();
+  const sound = b.locator('.sm-row[data-setting=sound]');
+  await expect(sound).toHaveAttribute('aria-checked', 'false');
+  await sound.click();
   await expect.poll(async () => (await audio(b))?.muted, { timeout: 30_000 }).toBe(false);
-  await expect(b.locator('.snd:not(.radio)')).toHaveText(/SOUND ON/);
+  await expect(sound).toHaveAttribute('aria-checked', 'true');
+  await b.locator('.sm-resume').click();
+  await expect(sound).toBeHidden();
 
   // Leaving the page frees the audio context.
   await b.evaluate(() => dispatchEvent(new Event('pagehide')));

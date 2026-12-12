@@ -61,12 +61,18 @@ describe('gear switches', () => {
 describe('GearUi keys', () => {
   afterEach(() => vi.unstubAllGlobals());
   /** Just enough DOM for the panel, and the keydown listener it adds. */
-  const keys = (): { press: (code: string) => void } => {
-    const el = (): object => ({ style: {}, append() {}, appendChild() {}, replaceChildren() {}, remove() {}, addEventListener() {} });
+  const keys = () => {
+    let labels: string[] = [];
+    const el = () => ({
+      className: '', style: {}, append() {}, appendChild() {}, remove() {}, addEventListener() {},
+      replaceChildren(...buttons: { textContent: string }[]) {
+        if (this.className === 'gr-toggle') labels = buttons.map((b) => b.textContent);
+      },
+    });
     vi.stubGlobal('document', { createElement: el, head: el(), body: el() });
     let onKey: ((e: { code: string; repeat: boolean }) => void) | null = null;
     vi.stubGlobal('window', { addEventListener: (type: string, f: typeof onKey) => { if (type === 'keydown') onKey = f; }, removeEventListener() {} });
-    return { press: (code) => onKey!({ code, repeat: false }) };
+    return { press: (code: string) => onKey!({ code, repeat: false }), sideLabels: () => labels };
   };
 
   it('buys what the desk offers now when U comes before the next frame (a purchase just landed)', () => {
@@ -80,6 +86,32 @@ describe('GearUi keys', () => {
     ui.update(state(SCUBA, 0));
     press('KeyU');
     expect(sent.map(([action, item]) => [action, GEAR[item]])).toEqual([[GearActionCode.Buy, 'scuba'], [GearActionCode.Buy, 'scooter']]);
+    ui.dispose();
+  });
+
+  it('keeps the other side buttons when a jetpack is owned or worn, and V still toggles it', () => {
+    const { press, sideLabels } = keys();
+    const send = vi.fn();
+    const ui = new GearUi(send, false);
+    for (const worn of [0, JET]) {
+      ui.update(state(JET | SCUBA | SCOOTER | ROD, worn));
+      ui.frame(0, 0, true, 0);
+      expect(sideLabels()).toEqual(['Scuba off (U)', 'Scooter off (Y)', 'Rod away (H)']);
+      press('KeyV');
+      expect(send).toHaveBeenLastCalledWith(worn ? GearActionCode.TakeOff : GearActionCode.Wear, GEAR.indexOf('jetpack'));
+    }
+    ui.dispose();
+  });
+
+  it('still switches the jetpack from the touch holster selector', () => {
+    keys();
+    const send = vi.fn();
+    const ui = new GearUi(send, true);
+    ui.update(state(JET, 0));
+    ui.switchItem('jetpack');
+    ui.update(state(JET, JET));
+    ui.switchItem('jetpack');
+    expect(send.mock.calls).toEqual([[GearActionCode.Wear, GEAR.indexOf('jetpack')], [GearActionCode.TakeOff, GEAR.indexOf('jetpack')]]);
     ui.dispose();
   });
 

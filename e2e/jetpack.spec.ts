@@ -61,10 +61,13 @@ test('a player puts the jetpack on and flies; the other sees them in the air wit
   for (const page of [a, b]) page.on('pageerror', (e) => errors.push(e.message));
   const [id] = await Promise.all([join(a), join(b)]);
 
+  const sideButton = a.locator('.gr-toggle button').filter({ hasText: /^Jetpack\b/ });
+  await expect(sideButton).toHaveCount(0);
   // V puts the pack on (everyone owns one in the testing armory).
   // (The gear switches listen for real key presses, not the game's input hook.)
   await a.keyboard.press('v');
   await expect.poll(() => game(a, (g) => !!g.self?.jetpack)).toBe(true);
+  await expect(sideButton).toHaveCount(0);
 
   // Space lifts off and, held, climbs.
   await game(a, (g) => g.press('Space', true));

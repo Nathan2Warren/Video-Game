@@ -2049,7 +2049,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   // The minimap and the full map (M, or the MAP button on a phone), drawn from the layout.
   const mapUi = new MapUi(layout);
   disposers.push(() => mapUi.dispose());
-  const unmountTouch = touchUi ? mountTouchControls(input.touch) : null;
+  const touchControls = touchUi ? mountTouchControls(input.touch) : null;
   // 48 frames is 3.2 s at 15 Hz: the kill cam replays the last 2.5 s of them (kill-cam.ts), and interpolation needs only the newest few.
   // `?buffer=N` keeps N snapshots instead (screenshots replaying a stretch of play in slow time: debug.replay).
   const buffer = new SnapshotBuffer(Math.max(48, Math.min(20_000, Number(params.get('buffer')) || 48)));
@@ -3233,7 +3233,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   // The menu button opens the settings card (Resume, Leave room); the police switch there is the same one P flips.
   const settings = new SettingsMenu(() => end(), {
     canvas: renderer.domElement,
-    blocked: (): boolean => ended || !selfSnap || mapUi.isOpen || controlsScreen.isOpen || storeUi.isOpen ||
+    blocked: (): boolean => ended || !selfSnap || killShown || mapUi.isOpen || controlsScreen.isOpen || storeUi.isOpen ||
       friendsUi.isOpen || bankUi.dialing.open || casinoUi.playingRoulette || casinoUi.seat >= 0 ||
       photo.active || input.droneKey !== null ||
       Array.from(document.querySelectorAll('dialog[open], [role="dialog"]')).some((el) => el.getClientRects().length > 0),
@@ -3244,6 +3244,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     },
     release: () => {
       selectUi.cancel();
+      touchControls?.release();
       input.releaseForMenu();
     },
   });
@@ -3257,8 +3258,8 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   settings.addAction({
     id: 'controls',
     title: 'Controls',
-    detail: touchUi ? 'Every button, by what you are doing.' : 'Every key and button, by what you are doing. F1 opens it any time.',
-    feature: true,
+    detail: touchUi ? 'Browse touch controls.' : 'Browse keys and buttons.',
+    key: 'F1',
     onClick: () => {
       settings.close();
       controlsScreen.open();
@@ -3282,7 +3283,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   const policeSwitch = settings.addToggle({
     id: 'police',
     title: 'Police',
-    detail: 'Off: officers and patrol cars carry on as bystanders. On: crimes give you a wanted level and they come after you.',
+    detail: 'Let police chase you for crimes.',
     key: 'P',
     onChange: (on) => {
       if (on === policeOn) return;
@@ -3308,7 +3309,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   const unitSwitch = settings.addToggle({
     id: 'speed-unit',
     title: 'Speed in km/h',
-    detail: 'The speedometer shows km/h instead of mph.',
+    detail: 'Use metric speed instead of mph.',
     onChange: (on) => {
       speedUnit = on ? 'kmh' : 'mph';
       saveSpeedUnit(speedUnit);
@@ -3316,11 +3317,19 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     },
   });
   unitSwitch.set(speedUnit === 'kmh');
+  audio.bindSoundSwitch(settings.addToggle({
+    id: 'sound',
+    title: 'Game sound',
+    detail: 'Music and sound effects',
+    key: 'N',
+    onChange: (on) => audio.setMuted(!on),
+  }));
   const standings = new RoomStandings(voice, () => input.releaseForMenu());
   settings.addAction({
     id: 'standings',
     title: 'Room standings',
-    detail: touchUi ? 'Scores, ping and individual voice mutes.' : 'Press F2 for scores, ping and individual voice mutes.',
+    detail: 'Scores, ping and individual voice mutes.',
+    key: 'F2',
     onClick: () => {
       settings.close();
       standings.open();
@@ -3329,7 +3338,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   settings.addAction({
     id: 'credits',
     title: 'Credits',
-    detail: 'The artists and projects behind the game’s models, sounds and code.',
+    detail: 'Meet the people behind the game.',
     onClick: () => {
       settings.close();
       showCredits();
@@ -3385,7 +3394,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   settings.addAction({
     id: 'photo',
     title: 'Photo mode',
-    detail: 'Freeze your view, fly a camera and take a picture to save or share. The world carries on, so stay somewhere safe.',
+    detail: 'Take photos while the game continues.',
     onClick: () => {
       settings.close();
       photo.enter();
@@ -3405,7 +3414,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   const killSwitch = killCamEnabled ? settings.addToggle({
     id: 'killcam',
     title: 'Kill cam',
-    detail: 'After you die, replay your last seconds from behind you and see who did it.',
+    detail: 'Replay your final moments after death.',
     onChange: (on) => {
       killCamOn = on;
       saveKillCamPreference(on);
@@ -7650,7 +7659,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       zombieUi.frame(estimatedTick);
       raceUi.frame(estimatedTick);
       zombieUi.shopFrame(predictor.state.x, predictor.state.z, !car && !predictor.state.down, selfSnap?.owned ?? 0, selfSnap?.weapon ?? 0);
-      if (selfSnap) storeUi.frame(predictor.state.x, predictor.state.y, predictor.state.z, !car && !predictor.state.down, selfSnap.health, selfSnap.cash ?? 0, selfSnap.owned ?? 0);
+      if (selfSnap) storeUi.frame(predictor.state.x, predictor.state.y, predictor.state.z, !settings.isOpen && !car && !predictor.state.down, selfSnap.health, selfSnap.cash ?? 0, selfSnap.owned ?? 0);
     }
     frame.setNight(world.night);
     lamps.update(target);
@@ -7727,7 +7736,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     renderer.domElement.remove();
     delete (window as unknown as { __game?: unknown }).__game;
     input.dispose();
-    unmountTouch?.();
+    touchControls?.dispose();
     unmountStats?.();
     aircraftPanel.dispose();
     hud.dispose();
