@@ -1,4 +1,4 @@
-import { SUPPLIES, supplyOffer, ZOMBIE_NOTICES, type SquadOrder, type ZombieStateMessage } from '@game/shared';
+import { BARRICADE_COST, BARRICADE_HP, REPAIR_COST, type Barricade, SUPPLIES, supplyOffer, ZOMBIE_NOTICES, type SquadOrder, type ZombieStateMessage } from '@game/shared';
 
 const STYLE = `
 .sq-bar{display:flex;justify-content:center;gap:5px;margin-top:5px}
@@ -6,7 +6,8 @@ const STYLE = `
 .sq-bar button,.sq-panel button{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation;border:1px solid #c4ed9f45;background:#26382af5;border-radius:8px}
 .sq-bar button{pointer-events:auto;padding:5px 11px;color:#dcf8c1;white-space:nowrap}
 .sq-bar kbd{font:bold 11px system-ui;color:#aeed7b;margin-right:6px}
-.sq-bar button:hover,.sq-panel button:hover:not(:disabled){background:#354d39}
+.sq-bar button:disabled{cursor:default;color:#baccb5}
+.sq-bar button:hover:not(:disabled),.sq-panel button:hover:not(:disabled){background:#354d39}
 .sq-bar.sq-touch button{min-height:44px}
 .sq-panel{box-sizing:border-box;color:#f5f6e9;background:linear-gradient(150deg,#1a2c24,#101a18 60%);border:1px solid #587264;border-radius:18px;box-shadow:0 24px 84px #03090799;padding:0;width:min(480px,94vw);max-height:92dvh;overscroll-behavior:contain;font:500 14px/1.35 system-ui,sans-serif}
 .sq-panel::backdrop{background:#020b0a6b}
@@ -45,9 +46,12 @@ export class SquadUi {
   private readonly feedback: HTMLElement;
   private readonly rows: { button: HTMLButtonElement; rank: HTMLElement }[] = [];
   private state: ZombieStateMessage | null = null;
+  private readonly buildButton: HTMLButtonElement;
+  private readonly buildLabel: Text;
+  private panelId = -1;
 
   constructor(
-    touch: boolean, label: string, private readonly send: (order: SquadOrder) => void,
+    touch: boolean, label: string, private readonly buildName: string, private readonly send: (order: SquadOrder) => void,
     private readonly release: () => void, private readonly busy: () => boolean,
   ) {
     this.bar.className = touch ? 'sq-bar sq-touch' : 'sq-bar';
@@ -56,6 +60,17 @@ export class SquadUi {
     if (!touch) element('kbd', open, 'F3');
     open.append(label);
     open.onclick = () => this.show();
+    this.buildButton = element('button', this.bar);
+    if (!touch) element('kbd', this.buildButton, 'F4');
+    this.buildLabel = document.createTextNode('');
+    this.buildButton.append(this.buildLabel);
+    let pressedId = 0;
+    this.buildButton.onpointerdown = () => { pressedId = this.panelId; };
+    this.buildButton.onclick = (e) => {
+      // A panel can break between touch-down and release. Don't replace it at the higher price.
+      if (!e.detail || this.panelId === pressedId) this.build();
+    };
+    this.repairTarget = undefined;
 
     this.panel.className = 'sq-panel';
     this.panel.setAttribute('aria-label', 'Squad shop');
@@ -110,8 +125,30 @@ export class SquadUi {
     if (this.bar.contains(document.activeElement)) (document.activeElement as HTMLElement).blur();
   }
 
+  /** A stale repair never turns into a more expensive new panel. */
+  set repairTarget(panel: Barricade | undefined) {
+    const id = panel?.id ?? 0;
+    const full = panel?.hp === BARRICADE_HP;
+    if (id === this.panelId && full === this.buildButton.disabled) return;
+    this.panelId = id;
+    this.buildButton.disabled = full;
+    this.buildLabel.data = full ? 'Full strength' : id ? `Repair · ${REPAIR_COST}` : `${this.buildName} · ${BARRICADE_COST}`;
+  }
+
+  private build(): void {
+    if (this.buildButton.disabled || this.bar.hidden || this.busy() || this.isOpen || !this.state) return;
+    const { runId, purchases } = this.state.squad;
+    this.send({ runId, purchases, supply: 'build', repairId: this.panelId });
+  }
+
   private onKey = (e: KeyboardEvent): void => {
     if (e.ctrlKey || e.metaKey || e.altKey || this.bar.hidden) return;
+    if (e.code === 'F4' && !this.busy()) {
+      e.stopImmediatePropagation();
+      e.preventDefault();
+      if (!e.repeat) this.build();
+      return;
+    }
     if (!this.isOpen && (e.code !== 'F3' || this.busy())) return;
     // Leave native dialog tab order and button activation intact. Don't pass the same key to game controls.
     e.stopImmediatePropagation();

@@ -31,7 +31,7 @@ import { accessoryGeometries, disposeAccessories, dressBody } from './accessorie
 import { bodyOf, clipsOf, loadLook, loadOwnerCode, stripOwnerCodeFlag } from './player-look';
 import { RemoteLooks } from './remote-looks';
 import { BARS, CAFE, inLucero, ownDrawn, LUCERO, LUCERO_PARTITION, luceroPlan, luceroRoomAt } from '@game/shared';
-import { ACCESS_CODE_CLOSE, ZOMBIE_ARMOR_MAX, gunStoreCounter, GUN_STORE } from '@game/shared';
+import { ACCESS_CODE_CLOSE, facingBarricade, ZOMBIE_ARMOR_MAX, gunStoreCounter, GUN_STORE } from '@game/shared';
 import { GunStoreUi, spareOf } from './gun-store-ui';
 import { FORT_MOAT, tyreSurface, poolFloorAt, poolSurfaceAt, COURT, DOOR_SWING, JACK_EJECT, jackEject, jackPull, JACK_TICKS, PUNCH_WINDUP, towerRoomAt, VOLLEY_COURT, Weapon, ESTATES, houseAt, housesIn, roomCeiling, SPEAR_HEIGHT, spearRay, SPEAR_RANGE, SPEAR_RELOAD_TICKS, canSpearfish, RIDE_SPECS, RideKind, type PlayerState, isThrown, ejectsOccupants, BELT_STILL_SPEED, BELT_TICKS, RESORT_TOWER, LANTERN_POINT, walkInRoomAt, SAFE_SITES, WRECK_STRONGBOX } from '@game/shared';
 import { MessageType, TICK_HZ, type ToppleMessage, type WallStateMessage } from '@game/shared';
@@ -171,6 +171,7 @@ import { ZombieUi } from './zombie-ui';
 import { RaceUi } from './race-ui';
 import { RacesView } from './races-view';
 import { ZombieShopView } from './zombie-shop-view';
+import { BarricadeView } from './barricade-view';
 import { BankUi } from './bank-ui';
 import { TruckUi } from './truck-ui';
 import { ArmoredTruckView } from './armored-truck-view';
@@ -1498,6 +1499,8 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   pickupsView.onSplash = (x, z) => fx.waterImpact(x, z, 3, 4);
   const zombieShop = new ZombieShopView(weapons, (w) => lateGuns.get(w)?.());
   world.scene.add(zombieShop.group);
+  const barricades = new BarricadeView();
+  world.scene.add(barricades.group);
   // Treasure on the East Quay reef.
   const treasureView = new TreasureView();
   world.scene.add(treasureView.group);
@@ -2162,7 +2165,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   const racesView = new RacesView();
   world.scene.add(racesView.group);
   const raceUi = new RaceUi(() => playerId, (action) => connection.sendRaceAction(action), touchUi);
-  const squadUi = new SquadUi(touchUi, 'Shop', (order) => connection.sendSquadOrder(order), () => {
+  const squadUi = new SquadUi(touchUi, 'Shop', 'Build', (order) => connection.sendSquadOrder(order), () => {
     touchControls?.release();
     input.releaseForMenu();
   }, () => standings.interactive || settings.isOpen || controlsScreen.isOpen || mapUi.isOpen || photo.active || selectUi.open);
@@ -3505,6 +3508,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
         killSwitch.set(killCamOn);
       }
       zombieShop.show(zombieRoom);
+      barricades.update([]);
       if (!zombieRoom) zombieUi.update(null);
       squadUi.update(null);
       // ?military starts a fresh character at the base: look the way it faces, across the motor pool to the helipads.
@@ -3902,6 +3906,9 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       estateHouses.show(state.safes);
       palazzo?.show(state.safes);
     },
+    onBarricades(state) {
+      if (zombieRoom) barricades.update(state.panels);
+    },
     onRoster(message) {
       standings.roster(message.players);
       if (zombieRoom) allies.roster(message.players, playerId);
@@ -4245,7 +4252,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     /** Checkpoint races: the room's state for us, the overlay's wording, and the rings drawn. Quit or reset as the buttons do. */
     get race() { return { state: raceUi.latest, hud: raceUi.showing, rings: racesView.count }; },
     raceAction: (action: number) => connection.sendRaceAction(action),
-    get zombies() { return { state: zombieUi.latest, prompt: zombieUi.prompting, notice: zombieUi.notice }; },
+    get zombies() { return { barricades: barricades.panels, state: zombieUi.latest, prompt: zombieUi.prompting, notice: zombieUi.notice }; },
     /** Use a buy point (an index into ZOMBIE_SHOP), as E or the BUY button does. */
     zombieBuy: (spot: number) => connection.sendZombieBuy(spot),
     get gear() { return { state: gearUi.latest, desk: gearUi.prompting, notice: gearUi.notice, wearers: scubaView.wearers }; },
@@ -7665,6 +7672,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       skydiveView.frame(predictor.state.x, predictor.state.y, predictor.state.z);
       skydiveUi.frame(estimatedTick);
       zombieUi.frame(estimatedTick);
+      if (zombieRoom) squadUi.repairTarget = facingBarricade(barricades.panels, predictor.state, input.yaw);
       raceUi.frame(estimatedTick);
       zombieUi.shopFrame(predictor.state.x, predictor.state.z, !car && !predictor.state.down, selfSnap?.owned ?? 0, selfSnap?.weapon ?? 0);
       if (selfSnap) storeUi.frame(predictor.state.x, predictor.state.y, predictor.state.z, !settings.isOpen && !car && !predictor.state.down, selfSnap.health, selfSnap.cash ?? 0, selfSnap.owned ?? 0);
@@ -7846,6 +7854,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     dogView.dispose();
     pickupsView.dispose();
     zombieShop.dispose();
+    barricades.dispose();
     ragdolls.dispose();
     weapons.dispose();
     scubaView.dispose();

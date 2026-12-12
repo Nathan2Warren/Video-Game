@@ -8,9 +8,10 @@ export const ZOMBIE_STATE_TYPE = 17;
 export const ZOMBIE_ACTION_TYPE = 26;
 
 /** Only the run and the last accepted purchase identify a quote. Earning scrap never invalidates it. */
-export type SquadOrder = { runId: number; purchases: number; supply: Supply };
+export type SquadOrder = { runId: number; purchases: number } & ({ supply: Supply } | { supply: 'build'; repairId: number });
 export type ZombieActionMessage = { type: typeof ZOMBIE_ACTION_TYPE } & ({ spot: number } | SquadOrder);
 const SQUAD_ORDER = 255;
+const BUILD = 254;
 const ORDER_BYTES = 1 + 1 + 4 + 4;
 
 /** Spare rounds held for one gun (zombie rooms only: elsewhere reloads are free). */
@@ -61,7 +62,7 @@ const RESERVE_BYTES = 1 + 2;
 export class ZombieCodecError extends Error {}
 
 export function zombieSize(m: ZombieStateMessage | ZombieActionMessage): number {
-  if (m.type === ZOMBIE_ACTION_TYPE) return 'spot' in m ? 1 : ORDER_BYTES;
+  if (m.type === ZOMBIE_ACTION_TYPE) return 'spot' in m ? 1 : ORDER_BYTES + (m.supply === 'build' ? 2 : 0);
   return BODY_BYTES + Math.min(m.board.length, ZOMBIE_BOARD_SIZE) * ENTRY_BYTES + OWN_BYTES + Math.min(m.reserve.length, 255) * RESERVE_BYTES;
 }
 
@@ -71,9 +72,10 @@ export function writeZombie(m: ZombieStateMessage | ZombieActionMessage, view: D
     if ('spot' in m) view.setUint8(o, m.spot);
     else {
       view.setUint8(o++, SQUAD_ORDER);
-      view.setUint8(o++, SUPPLIES.findIndex((item) => item.id === m.supply));
+      view.setUint8(o++, m.supply === 'build' ? BUILD : SUPPLIES.findIndex((item) => item.id === m.supply));
       view.setUint32(o, m.runId); o += 4;
       view.setUint32(o, m.purchases);
+      if (m.supply === 'build') view.setUint16(o + 4, m.repairId);
     }
     return;
   }
@@ -118,7 +120,13 @@ export function readZombieAction(view: DataView, start: number, need: (bytes: nu
   const spot = view.getUint8(start);
   if (spot === SQUAD_ORDER) {
     need(ORDER_BYTES);
-    const item = SUPPLIES[view.getUint8(start + 1)];
+    const kind = view.getUint8(start + 1);
+    if (kind === BUILD) {
+      if (view.byteLength !== start + ORDER_BYTES + 2) throw new ZombieCodecError('bad build order');
+      return { type: ZOMBIE_ACTION_TYPE, runId: view.getUint32(start + 2), purchases: view.getUint32(start + 6),
+        supply: 'build', repairId: view.getUint16(start + ORDER_BYTES) };
+    }
+    const item = SUPPLIES[kind];
     if (!item || view.byteLength !== start + ORDER_BYTES) throw new ZombieCodecError('bad squad order');
     return { type: ZOMBIE_ACTION_TYPE, runId: view.getUint32(start + 2), purchases: view.getUint32(start + 6), supply: item.id };
   }

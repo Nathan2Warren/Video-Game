@@ -13,6 +13,7 @@ import { HIT_ZONES, MAX_BURNING, STARTING_WEAPONS, type HitZone } from '../comba
 import { CASINO_ACTION_TYPE, CASINO_STATE_TYPE, casinoSize, CasinoCodecError, readCasino, writeCasino, type CasinoActionMessage, type CasinoStateMessage } from './casino-codec';
 
 import { BANK_ACTION_TYPE, BANK_STATE_TYPE, bankSize, BankCodecError, readBank, writeBank, type BankActionMessage, type BankStateMessage } from './bank-codec';
+import { BARRICADES_TYPE, barricadesSize, readBarricades, writeBarricades, type BarricadesMessage } from './barricade-codec';
 import { readZombie, readZombieAction, writeZombie, zombieSize, ZOMBIE_ACTION_TYPE, ZOMBIE_STATE_TYPE, ZombieCodecError, type ZombieActionMessage, type ZombieStateMessage } from './zombie-codec';
 import { STUNT_EVENT_TYPE, stuntSize, StuntCodecError, readStunt, writeStunt, type StuntEventMessage } from './stunt-codec';
 import { SKYDIVE_STATE_TYPE, skydiveSize, SkydiveCodecError, readSkydive, writeSkydive, type SkydiveStateMessage } from './skydive-codec';
@@ -50,6 +51,7 @@ export * from './market-codec';
 export * from './skydive-codec';
 export * from './stunt-codec';
 export * from './zombie-codec';
+export * from './barricade-codec';
 export * from './race-codec';
 export * from './estate-codec';
 export * from './court-codec';
@@ -117,6 +119,7 @@ export const MessageType = {
   Topple: TOPPLE_TYPE,
   BuildingFire: BUILDING_FIRE_TYPE,
   SmuggleState: SMUGGLE_STATE_TYPE,
+  Barricades: BARRICADES_TYPE,
   ZombieState: ZOMBIE_STATE_TYPE,
   ZombieAction: ZOMBIE_ACTION_TYPE,
   SpearState: SPEAR_STATE_TYPE,
@@ -463,7 +466,7 @@ export interface SnapshotMessage {
   mags?: readonly Mag[];
 }
 
-export type Message = HelloMessage | JoinMessage | VoiceMessage | InputMessage | SnapshotMessage | CasinoActionMessage | CasinoStateMessage | BankActionMessage | BankStateMessage | MarketActionMessage | MarketStateMessage | CourtStateMessage | EstateActionMessage | EstateStateMessage | VolleyStateMessage | SpearStateMessage | RidesMessage | SkateRunMessage | SkydiveStateMessage | GearActionMessage | GearStateMessage | GunStoreActionMessage | GunStoreStateMessage | DrinkActionMessage | DrinkStateMessage | ZombieStateMessage | ZombieActionMessage | SetLookMessage | LooksMessage | BirdStateMessage | PropStateMessage | WallStateMessage | RebuildMessage | ToppleMessage | BuildingFireMessage | OwnerUnlockMessage | RosterMessage | BountyStateMessage | DeathMessage | StuntEventMessage | RaceStateMessage | RaceActionMessage | FishMarketActionMessage | FishMarketStateMessage | TruckStateMessage | TruckActionMessage | SmuggleStateMessage | FishingActionMessage | FishingStateMessage | FishingLinesMessage | FortGunsMessage;
+export type Message = HelloMessage | JoinMessage | VoiceMessage | InputMessage | SnapshotMessage | CasinoActionMessage | CasinoStateMessage | BankActionMessage | BankStateMessage | MarketActionMessage | MarketStateMessage | CourtStateMessage | EstateActionMessage | EstateStateMessage | VolleyStateMessage | SpearStateMessage | RidesMessage | SkateRunMessage | SkydiveStateMessage | GearActionMessage | GearStateMessage | GunStoreActionMessage | GunStoreStateMessage | DrinkActionMessage | DrinkStateMessage | ZombieStateMessage | ZombieActionMessage | SetLookMessage | LooksMessage | BirdStateMessage | PropStateMessage | WallStateMessage | RebuildMessage | ToppleMessage | BuildingFireMessage | OwnerUnlockMessage | RosterMessage | BarricadesMessage | BountyStateMessage | DeathMessage | StuntEventMessage | RaceStateMessage | RaceActionMessage | FishMarketActionMessage | FishMarketStateMessage | TruckStateMessage | TruckActionMessage | SmuggleStateMessage | FishingActionMessage | FishingStateMessage | FishingLinesMessage | FortGunsMessage;
 
 const HEADER = 2;
 /** Swim state: mode and flags, vault/climb ticks, push ticks, and breath. */
@@ -710,6 +713,7 @@ export function encode(message: Message): ArrayBuffer {
   else if (message.type === MessageType.StuntEvent) size += stuntSize();
   else if (message.type === MessageType.RaceState) size += raceStateSize(message);
   else if (message.type === MessageType.RaceAction) size += raceActionSize();
+  else if (message.type === MessageType.Barricades) size += barricadesSize(message);
   else if (message.type === MessageType.ZombieState || message.type === MessageType.ZombieAction) size += zombieSize(message);
   else if (message.type === MessageType.CourtState) size += courtSize(message);
   else if (message.type === MessageType.VolleyState) size += volleySize(message);
@@ -774,6 +778,8 @@ export function encode(message: Message): ArrayBuffer {
     writeRaceState(message, view, o);
   } else if (message.type === MessageType.RaceAction) {
     writeRaceAction(message, view, o);
+  } else if (message.type === MessageType.Barricades) {
+    writeBarricades(message, view, o);
   } else if (message.type === MessageType.ZombieState || message.type === MessageType.ZombieAction) {
     writeZombie(message, view, o);
   } else if (message.type === MessageType.EstateAction || message.type === MessageType.EstateState) {
@@ -1764,6 +1770,7 @@ function decodeMessage(data: ArrayBuffer | Uint8Array): Message {
       throw error;
     }
   }
+  if (type === MessageType.Barricades) return readBarricades(view, o);
   if (type === MessageType.ZombieState || type === MessageType.ZombieAction) {
     try {
       return type === MessageType.ZombieAction ? readZombieAction(view, o, need) : readZombie(view, o, need);

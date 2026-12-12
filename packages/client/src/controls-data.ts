@@ -56,6 +56,7 @@ export const CONTROL_GROUPS: readonly ControlGroup[] = [
     title: 'Zombie Survival',
     rows: [
       row(['F3'], ['Shop'], 'Open the squad shop to spend shared scrap'),
+      row(['F4'], ['Build'], 'Build a barricade for 40 scrap or face one to repair it for 15'),
     ],
   },
   {

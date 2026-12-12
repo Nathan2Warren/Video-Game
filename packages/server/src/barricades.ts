@@ -1,0 +1,143 @@
+import {
+  BARRICADE_COST,
+  BARRICADE_DISTANCE,
+  BARRICADE_HALF_SPAN,
+  BARRICADE_HP,
+  BARRICADE_LIMIT,
+  crossingBarricade,
+  facingBarricade,
+  MessageType,
+  poolSurfaceAt,
+  REPAIR_COST,
+  WATER_LEVEL,
+  ZOMBIE_REACH,
+  ZOMBIE_SHOP,
+  type Barricade,
+  type BarricadesMessage,
+  type Simulation,
+} from '@game/shared';
+
+type Feet = Pick<Barricade, 'x' | 'y' | 'z'>;
+type Attacker = Feet & { yaw: number; biteAt: number; nextBite: number };
+type Send = (id: number, message: BarricadesMessage) => void;
+
+/** The thickness of the timber and its feet, plus enough space to keep adjacent panels distinct. */
+const DEPTH = 0.27;
+
+/** Reject panel overlaps on both local axes of both panels, including thin end-on crossings. */
+function separated(a: Barricade, b: Barricade): boolean {
+  const c = Math.cos(a.yaw);
+  const s = Math.sin(a.yaw);
+  const along = Math.abs(Math.cos(a.yaw - b.yaw));
+  const across = Math.abs(Math.sin(a.yaw - b.yaw));
+  const x = a.x - b.x;
+  const z = a.z - b.z;
+  return Math.abs(x * c - z * s) > BARRICADE_HALF_SPAN * (1 + along) + DEPTH * across ||
+    Math.abs(x * s + z * c) > DEPTH * (1 + along) + BARRICADE_HALF_SPAN * across;
+}
+
+/** Require supported, level ground along the whole panel, a clear path to it and no intersection with scenery or cars. */
+function clearSite(sim: Simulation, p: Feet, panel: Barricade): boolean {
+  const { x, z, yaw } = panel;
+  const c = Math.cos(yaw);
+  const s = Math.sin(yaw);
+  const world = sim.physics;
+  if (world.raycast(p.x, p.y + 0.9, p.z, -s, 0, -c, BARRICADE_DISTANCE)) return false;
+  const y = world.roadAt(x, z, p.y);
+  panel.y = y;
+  if (Math.abs(y - p.y) > 0.3) return false;
+  for (let i = -4; i <= 4; i++) {
+    const offset = i * BARRICADE_HALF_SPAN / 4;
+    const px = x + c * offset;
+    const pz = z - s * offset;
+    const hit = world.raycast(px, y + 0.5, pz, 0, -1, 0, 0.65);
+    if (!hit || Math.abs(hit.t - 0.5) > 0.14 || y + 0.5 - hit.t < (poolSurfaceAt(px, pz) ?? WATER_LEVEL)) return false;
+  }
+  // Like the existing rotor clearance test, ignore players but include static walls and parked vehicles.
+  return !world.airBlocked(-1, { x: BARRICADE_HALF_SPAN, y: 0.6, z: DEPTH }, x, y + 0.76, z,
+    { x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) });
+}
+
+export class Barricades {
+  readonly panels: Barricade[] = [];
+  private next = 1;
+  private changed = false;
+  private readonly newcomers = new Set<number>();
+
+  /** First connection and resume both need the baseline, even if nothing else has changed. */
+  join(id: number): void {
+    this.newcomers.add(id);
+  }
+
+  flush(ids: Iterable<number>, send: Send): void {
+    if (!this.changed && !this.newcomers.size) return;
+    const event = { type: MessageType.Barricades, panels: this.panels } as const;
+    for (const id of this.changed ? ids : this.newcomers) send(id, event);
+    this.newcomers.clear();
+    this.changed = false;
+  }
+
+  reset(): void {
+    if (this.panels.length) this.changed = true;
+    this.panels.length = 0;
+  }
+
+  /** The request names a panel to repair or zero to build. Never turn a stale 15-scrap repair into a 40-scrap build. */
+  build(sim: Simulation, p: Feet, yaw: number, repairId: number, infected: Iterable<Feet & { health: number }>, fund: { spend(cost: number): boolean }) {
+    const front = facingBarricade(this.panels, p, yaw);
+    if ((front?.id ?? 0) !== repairId) return 'BarricadeMoved';
+    const c = Math.cos(yaw);
+    const s = Math.sin(yaw);
+    if (front) {
+      if (front.hp === BARRICADE_HP) return 'BarricadeFull';
+      const distance = ((p.x - front.x) * Math.sin(front.yaw) + (p.z - front.z) * Math.cos(front.yaw)) / Math.cos(yaw - front.yaw);
+      if (sim.physics.raycast(p.x, p.y + 0.9, p.z, -s, 0, -c, distance)) return 'BarricadeBlocked';
+      if (!fund.spend(REPAIR_COST)) return 'ScrapPoor';
+      front.hp = BARRICADE_HP;
+      this.changed = true;
+      return 'Repaired';
+    }
+    const panel: Barricade = { id: this.next, x: p.x - s * BARRICADE_DISTANCE, y: p.y, z: p.z - c * BARRICADE_DISTANCE, yaw, hp: BARRICADE_HP };
+    if (!clearSite(sim, p, panel)) return 'BarricadeBlocked';
+    if (this.panels.some((b) => Math.abs(panel.y - b.y) < 1.4 && !separated(panel, b) && !separated(b, panel))) return 'BarricadeBlocked';
+    const overlaps = (pt: { x: number; z: number }, pad: number): boolean => {
+      const x = pt.x - panel.x;
+      const z = pt.z - panel.z;
+      return Math.abs(x * c - z * s) < BARRICADE_HALF_SPAN + pad && Math.abs(x * s + z * c) < DEPTH + pad;
+    };
+    if (ZOMBIE_SHOP.some((spot) => overlaps(spot, 0.9))) return 'BarricadeBlocked';
+    for (const z of infected) {
+      if (z.health > 0 && Math.abs(panel.y - z.y) < 1.4 && overlaps(z, 0.25)) return 'BarricadeOccupied';
+    }
+    if (!fund.spend(BARRICADE_COST)) return 'ScrapPoor';
+    const retire = this.panels.length === BARRICADE_LIMIT;
+    if (retire) this.panels.shift();
+    this.panels.push(panel);
+    // A quiet panel could outlive the 16-bit counter if a squad spends a long time in the same run.
+    do { this.next = this.next === 65535 ? 1 : this.next + 1; } while (this.panels.some((p) => p.id === this.next));
+    this.changed = true;
+    return retire ? 'Rebuilt' : 'Built';
+  }
+
+  blocked(a: Feet, b: Feet): boolean {
+    return this.panels.length > 0 && !!crossingBarricade(this.panels, a, b.x, b.y, b.z, Infinity);
+  }
+
+  /** Stop a charge or lunge at the nearest panel and chew through it on the attacker's own cooldown. */
+  attack(z: Attacker, tx: number, tz: number, tick: number, wave: number, brute = false): boolean {
+    if (!this.panels.length) return false;
+    const close = (tx - z.x) ** 2 + (tz - z.z) ** 2 <= ZOMBIE_REACH ** 2;
+    const reach = z.biteAt ? ZOMBIE_REACH * 1.5 : close ? ZOMBIE_REACH : 0.8;
+    const panel = crossingBarricade(this.panels, z, tx, z.y, tz, reach);
+    if (!panel) return false;
+    z.yaw = Math.atan2(z.x - tx, z.z - tz);
+    z.biteAt = 0;
+    if (tick >= z.nextBite) {
+      z.nextBite = tick + 26;
+      panel.hp -= (14 + Math.min(wave, 16)) * (brute ? 3 : 1);
+      if (panel.hp <= 0) this.panels.splice(this.panels.indexOf(panel), 1);
+      this.changed = true;
+    }
+    return true;
+  }
+}

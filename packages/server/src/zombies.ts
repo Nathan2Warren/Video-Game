@@ -1,4 +1,5 @@
 import { SquadFund } from './squad-fund';
+import { Barricades } from './barricades';
 import {
   MAX_HEALTH,
   type SquadOrder,
@@ -81,6 +82,8 @@ import { PED_LOOKS } from './pedestrians';
 export interface ZombieHost {
   /** Damage to a player (credited to nobody); the room's combat applies it. */
   hurt(id: number, amount: number, tick: number): void;
+  /** Camera heading from the last applied input. Standing still does not turn the body. */
+  lookYaw?(id: number): number | undefined;
   /** What a player carries, the weapon in hand, and their spare rounds (null where reloads are free). */
   kit?(id: number): { owned: number; weapon: number; reserve: readonly number[] | null } | null;
   /** Gives a player a gun (and draws it); false if they can't take it. */
@@ -124,6 +127,7 @@ interface Purse {
   roll: { weapon: number; at: number };
   notice: number;
   noticeSeq: number;
+  lastBuild?: number;
 }
 
 interface Zombie {
@@ -244,6 +248,7 @@ function baseHealth(runner: boolean, brute = false): number {
 export class Zombies {
   readonly waves = new ZombieWaves();
   readonly squad = new SquadFund();
+  readonly barricades = new Barricades();
   readonly zombies = new Map<number, Zombie>();
   private readonly joined = new Set<number>();
   /** Went down in this game: they sit it out (respawned) and play the next one. */
@@ -423,6 +428,7 @@ export class Zombies {
       // so the room starts the next game on a clean street.
       for (const id of this.zombies.keys()) this.routes.delete(id);
       this.zombies.clear();
+      this.barricades.reset();
       this.living = [];
       this.turned = { wave: 0, count: 0 };
       this.lastBruteWave = 0;
@@ -675,12 +681,29 @@ export class Zombies {
     return false;
   }
 
+  private build(id: number, tick: number, repairId: number): boolean {
+    const p = this.sim.players.get(id)!;
+    if (p.vehicle || p.down || p.ride || p.mode || p.jack || p.pilot || p.airborne) return this.squadNotice(id, ZombieNotice.BarricadeOnFoot);
+    // Bound placement queries even if a client repeats an invalid request before the next tick.
+    const purse = this.purse(id);
+    if (purse.lastBuild === tick) return false;
+    purse.lastBuild = tick;
+    const result = this.barricades.build(this.sim, p, this.host.lookYaw?.(id) ?? p.yaw, repairId, this.zombies.values(), this.squad);
+    this.squadNotice(id, ZombieNotice[result]);
+    return result === 'Built' || result === 'Repaired' || result === 'Rebuilt';
+  }
+
   /** One synchronous transaction per quote. Reject stale orders before applying any effect. */
   order(id: number, order: SquadOrder, tick: number): boolean {
     const p = this.sim.players.get(id);
     const w = this.waves;
     if (!this.on || !this.joined.has(id) || !p || isDead(p) || w.phase === 'over' || w.phase === 'idle') return false;
     if (!this.squad.current(order.runId, order.purchases)) return this.squadNotice(id, ZombieNotice.StaleOrder);
+    if (order.supply === 'build') {
+      if (!this.build(id, tick, order.repairId)) return false;
+      w.revision++;
+      return true;
+    }
     const notice = this.squad.buy(order.supply, w.wave, tick, this.anyInjured());
     this.squadNotice(id, notice);
     if (this.squad.purchases === order.purchases) return false;
@@ -853,6 +876,7 @@ export class Zombies {
       tx = node.x;
       tz = node.z;
     }
+    if (this.barricades.attack(z, tx, tz, tick, this.waves.wave)) return;
     const dx = tx - z.x;
     const dz = tz - z.z;
     const len = Math.hypot(dx, dz);

@@ -414,6 +414,38 @@ describe('rooms', () => {
     z.ws.close();
   });
 
+  it('shares one barricade purchase and sends a baseline to a late join and a resumed socket', async () => {
+    server = await startGameServer({ port: 0, host: '127.0.0.1' });
+    const owner = enter(server.url, '', '', PROTOCOL_VERSION, 'zombies');
+    const hello = await owner.hello();
+    const peer = enter(server.url, hello.room, '', PROTOCOL_VERSION, 'zombies');
+    await peer.hello();
+    const baselines = (c: typeof owner) => c.messages.filter((m) => m.type === MessageType.Barricades);
+    await waitFor(() => baselines(peer).length > 0 && owner.messages.some((m) => m.type === MessageType.ZombieState && m.joined));
+    const state = owner.messages.find((m) => m.type === MessageType.ZombieState && m.joined);
+    if (state?.type !== MessageType.ZombieState) throw new Error('missing survival state');
+    const order = encode({ type: MessageType.ZombieAction, supply: 'build', repairId: 0, runId: state.squad.runId, purchases: state.squad.purchases });
+    owner.ws.send(order);
+    owner.ws.send(order);
+    await waitFor(() => baselines(peer).length === 2 && baselines(owner).length === 2);
+    const shared = baselines(peer).at(-1)!;
+    expect(shared.panels).toMatchObject([{ hp: 120, x: 30, z: -218.25 }]);
+    expect(baselines(owner).at(-1)).toEqual(shared);
+    expect(peer.messages.some((m) => m.type === MessageType.ZombieState && m.scrap === 80)).toBe(true);
+    const late = enter(server.url, hello.room, '', PROTOCOL_VERSION, 'zombies');
+    await late.hello();
+    await waitFor(() => baselines(late).length > 0);
+    expect(baselines(late)).toEqual([shared]);
+    owner.ws.terminate();
+    await owner.closed;
+    const back = enter(server.url, hello.room, hello.resume, PROTOCOL_VERSION, 'zombies');
+    expect((await back.hello()).resumed).toBe(true);
+    await waitFor(() => baselines(back).length > 0);
+    expect(baselines(back)).toEqual([shared]);
+    expect(baselines(peer)).toHaveLength(2);
+    for (const c of [peer, late, back]) c.ws.close();
+  });
+
   it('gives every room the military island, and starts ?military players at the base in a free-roam room', async () => {
     server = await startGameServer({ port: 0, host: '127.0.0.1', traffic: 0, peds: 0 });
     const free = enter(server.url);

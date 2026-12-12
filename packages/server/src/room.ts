@@ -625,6 +625,7 @@ export class Room {
     // Only a Zombie Survival room runs waves, and everyone in it plays.
     // The infected go for anyone near them: a pedestrian or officer they bite rises as one of them.
     this.zombies = new Zombies(this.sim, this.peds.nodes, createRng((options.seed ?? 1) + 31), {
+      lookYaw: (id) => this.combat.arms.get(id)?.aim,
       hurt: (id, amount, tick) => this.combat.hurt(id, amount, tick, 0, 'other', DeathCause.Zombie),
       kit: (id) => this.combat.kit(id),
       arm: (id, weapon, tick) => {
