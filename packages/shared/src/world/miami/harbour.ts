@@ -120,7 +120,7 @@ class Water {
 }
 
 /** A slab's footprint (world). */
-function slabQuad(s: MarinaSlab): [number, number][] {
+export function slabQuad(s: MarinaSlab): [number, number][] {
   const len = Math.hypot(s.x1 - s.x0, s.z1 - s.z0) || 1;
   const [ux, uz] = [(s.x1 - s.x0) / len, (s.z1 - s.z0) / len];
   const [nx, nz] = [-uz * (s.width / 2), ux * (s.width / 2)];

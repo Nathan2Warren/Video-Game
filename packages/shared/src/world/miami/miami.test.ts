@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { initPhysics, PhysicsWorld } from '../../physics';
 import { CITY_WITH_BASE } from '../military';
 import { buildingLadders } from '../building-ladders';
+import { FERRY_DOCKS, MIAMI_FERRY_LANDS } from '../ferries';
 import { dockLadders } from '../dock-ladders';
 import { groundPalmPoses, lawnRects, openGround, promenadeBenchPoses } from '../ground-zones';
 import { buildLanes } from '../lanes';
@@ -74,10 +75,13 @@ describe('real Miami (docs/MIAMI-ISLAND.md, MI1)', () => {
     expect(signalPoses(layout)).toEqual(signalPoses(without));
     expect(buildLanes(layout)).toEqual(buildLanes(without));
     expect(buildSidewalks(layout)).toEqual(buildSidewalks(without));
-    expect(dockLadders(layout.lands)).toEqual(dockLadders(without.lands));
+    const ferryLadders = FERRY_DOCKS.filter((d) => d.zone).map(({ deck: [, head] }) => ({
+      x: (head.west + head.east) / 2, z: head.north, nx: 0, nz: -1,
+    }));
+    expect(dockLadders(layout.lands)).toEqual([...dockLadders(without.lands), ...ferryLadders]);
     expect(buildingLadders(layout.lands)).toEqual(buildingLadders(without.lands));
     // The map adds Miami's own places (map.ts, MI3) and moves none of the city's.
-    expect(mapPois(layout).filter((p) => !p.id.startsWith('miami-'))).toEqual(mapPois(without));
+    expect(mapPois(layout).filter((p) => !p.id.startsWith('miami-') && p.id !== 'bayside-ferry')).toEqual(mapPois(without));
     expect(mapRoadGraph(layout)).toEqual(mapRoadGraph(without));
   });
 
@@ -362,18 +366,21 @@ describe('real Miami: its zone made a share at a time (Physics.openZone, fillZon
 });
 
 describe('real Miami on the map (docs/MIAMI-ISLAND.md, MI3)', () => {
-  const pois = mapPois(layout).filter((p) => p.id.startsWith('miami-'));
+  const pois = mapPois(layout).filter((p) => p.id.startsWith('miami-') || p.id === 'bayside-ferry');
 
   it('marks its districts, parks and islands by their real names, once each', () => {
     const names = pois.map((p) => p.name).sort();
     expect(names).toEqual(
-      ['Bayfront Park', 'Brickell', 'Brickell Key', 'Downtown Miami', 'Fisher Island', 'Lummus Park', 'Miami River', 'Ocean Drive', 'PortMiami', 'South Beach', 'Venetian Islands', 'Watson Island'].sort(),
+      ['Bayfront Park', 'Bayside', 'Brickell', 'Brickell Key', 'Downtown Miami', 'Fisher Island', 'Lummus Park', 'Miami Beach Marina', 'Miami River', 'Ocean Drive', 'PortMiami', 'South Beach', 'Venetian Islands', 'Watson Island'].sort(),
     );
     expect(new Set(mapPois(layout).map((p) => p.id)).size).toBe(mapPois(layout).length);
   });
 
   it('puts every one of them on Miami land, the islands on their own', () => {
-    for (const p of pois) expect(MIAMI_LANDS.some((l) => insideLand(l, p.x, p.z)), p.id).toBe(true);
+    for (const p of pois) {
+      const lands = p.kind === 'ferry' ? MIAMI_FERRY_LANDS : MIAMI_LANDS;
+      expect(lands.some((l) => insideLand(l, p.x, p.z)), p.id).toBe(true);
+    }
     const on = (id: string, name: string) => expect(insideLand(MIAMI_LANDS.find((l) => l.name === name)!, pois.find((p) => p.id === id)!.x, pois.find((p) => p.id === id)!.z), id).toBe(true);
     on('miami-port', 'Dodge Island');
     on('miami-fisher-island', 'Fisher Island');

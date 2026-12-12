@@ -78,6 +78,7 @@ import { WingsuitView } from './wingsuit-view';
 import { JetWingView } from './jet-wing-view';
 import { chutePrompt, underCanopy, flared } from './chute-prompt';
 import { buildDocks } from './dock-view';
+import { ferryCells } from './ferry-cells';
 import { HighwayView, NEAR_RANGE } from './highway-view';
 import { CaysView } from './cays-view';
 import { GladesView } from './glades-view';
@@ -813,6 +814,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   let airportView: AirportView | null = null;
   /** The marina's timber textures download once the camera comes within drawing range of it (see Kit.wake). */
   let houseRoofs: HouseRoofs | null = null;
+  let ferries: ReturnType<typeof ferryCells> | null = null;
   let dockWake: { decks: readonly { west: number; east: number; north: number; south: number }[]; wake: () => void } | null = null;
   /** Shared by every cell, so the debug hook (and later a settings change) can move the switch. */
   const lod = { distance: profile.lodDistance };
@@ -1020,6 +1022,8 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     const dockMaterials = { deck: kit.material('deck'), timber: kit.material('piling') };
     // The piles stand in the sea: the timber takes the growth on the kit's own material (only the docks use it).
     growth.apply(kit.material('piling') as THREE.MeshStandardNodeMaterial, 'timber', PILE_FOOT);
+    ferries = ferryCells(layout.lands, world.scene, haveAssets ? assets : null, dockMaterials, profile.drawDistance);
+    disposers.push(() => ferries?.dispose());
     const docks = buildDocks(layout, dockMaterials, DOCK_LANDS.filter((l) => !CAY_LANDINGS.includes(l) && l !== GLADE_DOCK && l !== NORTH_POINT_LANDING));
     const jetties: ReturnType<typeof buildDocks>[] = [];
     world.scene.add(streets.group, docks.group);
@@ -7616,6 +7620,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       miamiView?.setNight(world.night);
       miamiView?.update(camera);
     }
+    ferries?.update(cx, cz, now / 1000, world.night, miamiView?.group ?? null);
     gladesCamp?.frame(camera.position);
     gladesWorks?.setNight(world.night);
     northPointWorks?.setNight(world.night);

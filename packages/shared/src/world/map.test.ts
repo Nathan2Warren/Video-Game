@@ -12,6 +12,17 @@ describe('map places', () => {
   const pois = mapPois(CITY);
   const find = (id: string) => pois.find((p) => p.id === id)!;
 
+  it('marks only installed water taxis on their boarding platforms', () => {
+    const city = pois.filter((p) => p.kind === PoiKind.Ferry);
+    expect(city.map((p) => p.name)).toEqual(['Isla Larga town', 'City waterfront']);
+    const all = mapPois(CITY_WITH_BASE).filter((p) => p.kind === PoiKind.Ferry);
+    expect(all.map((p) => p.name)).toEqual(['Isla Larga town', 'City waterfront', 'Miami Beach Marina', 'Bayside']);
+    for (const p of all) {
+      const lands = CITY_WITH_BASE.lands.filter((l) => l.name === p.name + ' ferry platform');
+      expect(onLand({ lands }, p.x, p.z), p.id).toBe(true);
+    }
+  });
+
   it('marks the military base only in its own rooms, on the island', () => {
     expect(pois.some((p) => p.kind === PoiKind.Base)).toBe(false);
     const base = mapPois(CITY_WITH_BASE).find((p) => p.kind === PoiKind.Base)!;

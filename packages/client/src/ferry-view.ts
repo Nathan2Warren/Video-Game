@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { attribute, mix, positionGeometry, step, uniform, vec3, vertexColor } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { DOCK_LADDER_OUT, DOCK_LADDER_RAIL_HALF, DOCK_LADDER_RAIL_Y, DOCK_LADDER_TREADS, SPEEDBOAT, WATER_LEVEL, type FerryDock } from '@game/shared';
+import { DOCK_LADDER_OUT, DOCK_LADDER_RAIL_HALF, DOCK_LADDER_RAIL_Y, DOCK_LADDER_TREADS, SPEEDBOAT, WATER_LEVEL, ferryBooth, type FerryDock } from '@game/shared';
 import type { AssetLibrary } from './assets';
 import { toFloatGeometry } from './car-fleet';
 import { DECK_TOP } from './dock-plan';
@@ -74,7 +74,10 @@ function shelter(dock: FerryDock, out: number, centreZ: number) {
   }
 
   // Ticket window against the seaward edge. A slatted apron, a shelf and a striped sun shade.
-  slab(1.52, 1.06, 0, 1.10, 2.12, 1.38, TEAL);
+  const booth = ferryBooth(dock);
+  const boothU = (booth.x - dock.boarding[0].x) * out;
+  const bodyHeight = booth.height - 0.2;
+  slab(boothU, bodyHeight / 2, 0, booth.width, bodyHeight, booth.depth, TEAL);
   slab(0.95, 1.44, 0, 0.06, 0.88, 1.32, CREAM);
   slab(0.91, 1.44, 0, 0.045, 0.79, 1.2, NAVY);
   slab(0.88, 1.46, 0, 0.04, 0.8, 0.038, STEEL);
@@ -83,7 +86,7 @@ function shelter(dock: FerryDock, out: number, centreZ: number) {
     slab(0.95, 0.5, i * 0.15, 0.045, 0.92, 0.034, 0x115961);
     slab(0.8, 1.96, i * 0.16, 0.49, 0.12, 0.16, i % 2 ? CREAM : GOLD);
   }
-  slab(1.48, 2.18, 0, 1.26, 0.28, 1.46, NAVY);
+  slab(boothU - 0.04, booth.height - 0.14, 0, booth.width + 0.16, 0.28, booth.depth + 0.08, NAVY);
   face('Tickets', 0.836, 2.18, 0, 1.28, 0.24, CREAM);
 
   for (const [index, spot] of dock.boarding.entries()) {

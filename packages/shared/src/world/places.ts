@@ -1,3 +1,4 @@
+import { FERRY_DOCKS } from './ferries';
 import { inBay } from '../water';
 import { PLACE_TEXT } from '../net/session-codec';
 import { yawTowards } from '../heli';
@@ -121,6 +122,9 @@ export const PLACES: readonly PlaceSpec[] = [
   { id: 'casa-luma', name: 'Casa Luma', poi: 'estate-casa-luma', from: [31, 6] },
   { id: 'casino', name: 'Casino', poi: 'casino', from: [15, 0] },
   { id: 'bank', name: 'Bank', poi: 'bank', from: [12, 0] },
+  ...FERRY_DOCKS.map(({ place, name, arrival, boarding }) => ({
+    id: place, name: name + ' water taxi', poi: place, from: [arrival.x - boarding[0].x, 0] as const, yaw: arrival.yaw,
+  })),
   { id: 'marina', name: 'East Quay Marina', poi: 'marina', from: [-1, 4], look: { x: 89, z: -451 } },
   { id: 'military', name: 'Naval Air Station (same as ?military)', x: BASE_SPAWN.x, z: BASE_SPAWN.z, yaw: BASE_SPAWN.yaw },
   // Real Miami at 1:1, north of the map (docs/MIAMI-ISLAND.md; every spot in packet-local metres, placed by the frame's
