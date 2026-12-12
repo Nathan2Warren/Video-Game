@@ -255,11 +255,12 @@ import { clearAccessCode } from './access';
 import { isPreviewPath } from './preview';
 import { joinTicket, prefetchTicket } from './account';
 import type { HomeNotice } from './lobby';
+import { AllyLabels } from './ally-labels';
 import { RoomStandings } from './room-standings';
 import { RoomBadge } from './room-badge';
 import { SettingsMenu } from './settings-menu';
 import { ControlsScreen, requestControls } from './controls-screen';
-import { loadControlsHintSeen, saveControlsHintSeen, loadSpeedUnit, saveSpeedUnit } from './settings';
+import { loadControlsHintSeen, saveControlsHintSeen, loadSpeedUnit, saveSpeedUnit, loadAllyNames, saveAllyNames } from './settings';
 import { showControlsHint } from './controls-hint';
 import { PhotoMode } from './photo-mode';
 import { grabFrame } from './photo-capture';
@@ -3259,6 +3260,19 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       input.pressPolice();
     },
   });
+  const allies = new AllyLabels();
+  let showAllyNames = loadAllyNames();
+  const allySwitch = settings.addToggle({
+    id: 'ally-names',
+    title: 'Show teammate names',
+    detail: 'Show names above nearby survivors in view.',
+    onChange: (on) => {
+      showAllyNames = on;
+      saveAllyNames(on);
+      allySwitch.set(on);
+    },
+  });
+  allySwitch.set(showAllyNames);
   // The speedometer's unit (speedometer.ts): mph unless switched to km/h, saved in this browser.
   let speedUnit = loadSpeedUnit();
   const unitSwitch = settings.addToggle({
@@ -3438,6 +3452,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       policeOn = false;
       // Zombie notices belong to zombie rooms; a Free Roam room's (an idle game nobody plays) would sit on screen for good.
       zombieRoom = hello.mode === 'zombies';
+      allySwitch.lock(zombieRoom ? null : 'Available in Zombie Survival.');
       storeUi.enabled = !zombieRoom;
       if (killCamUnchosen) {
         killCamOn = !zombieRoom;
@@ -3842,6 +3857,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     },
     onRoster(message) {
       standings.roster(message.players);
+      if (zombieRoom) allies.roster(message.players, playerId);
     },
     onZombie(state) {
       if (zombieRoom) standings.survival(state);
@@ -3929,6 +3945,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     },
     onClose(reason, code) {
       standings.reset();
+      allies.roster([], playerId);
       status = `disconnected: ${reason}`;
       if (ended) return;
       // A deploy: the new server is already taking joins. A new build: this page is stale. Either way reload into
@@ -7215,6 +7232,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     // Big hulls are drawn just inside the far plane; past it their squeezed silhouette takes over.
     marine.bigRange = camera.far * 0.78;
     camera.updateMatrixWorld();
+    if (zombieRoom) allies.show(showAllyNames && !!selfSnap?.health && !killFrame && !photo.active && !droneNow, remotes, avatars, camera, sim.physics);
     boatSight.setFromProjectionMatrix(boatSightMatrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem);
     marine.ownThrottle = driving ? { id: driving, throttle: driveThrottle } : null;
     marine.update(withBoatPose(boatPoses), frameDt * debug.fxSpeed, debug.view ? { x: debug.view[3]!, z: debug.view[5]! } : target, camera.position);
@@ -7665,6 +7683,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     killUi.dispose();
     settings.dispose();
     standings.dispose();
+    allies.dispose();
     friendsUi.dispose();
     renderer.domElement.remove();
     delete (window as unknown as { __game?: unknown }).__game;
