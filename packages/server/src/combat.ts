@@ -3326,6 +3326,7 @@ export class Combat {
         this.keepCorpse(id, p);
         if (tick - arms.diedAt >= RESPAWN_TICKS) {
           this.dropCorpse(id, p, false);
+          if (this.zombies?.awaitingNextRun(id)) continue;
           const at = this.respawn(id);
           this.sim.setPlayer(id, { x: at.x, y: 0, z: at.z, vx: 0, vz: 0, yaw: at.yaw, vehicle: 0, health: MAX_HEALTH, down: false });
           arms.ammo = WEAPONS.map((w) => w.magazine);
