@@ -1,0 +1,93 @@
+corridor,span_id,source_end,structure,station_m,physical_end,source_x,source_z,source_top_navd88,source_dem_navd88,source_delta_m,source_result,x,z,top_navd88,dem_navd88,delta_m,result
+rickenbacker-causeway,8a42bd61-e2c9-4114-9199-ac62f10f0213-span-1,start,874542,0.0,start,-6810.51,3113.41,3.359,,,outside packed DEM,-6810.51,3113.41,3.359,,,outside packed DEM
+rickenbacker-causeway,8a42bd61-e2c9-4114-9199-ac62f10f0213-span-1,end,874542,194.8461,end,-7028.84,2918.82,4.464,4.46365,0.00035,within tolerance,-7028.84,2918.82,4.464,4.46365,0.00035,within tolerance
+south-miami-avenue,a49587bf-7942-49c8-8c77-3569761ae98b-span-1,start,874663,161.7377,interior,,,,,,no original outer,,,,,,internal deck join
+south-miami-avenue,a49587bf-7942-49c8-8c77-3569761ae98b-span-1,end,874663,191.2347,end,-6195.09,748.78,1.905,1.90466,0.00034,within tolerance,-6195.09,748.78,1.905,1.90466,0.00034,within tolerance
+south-miami-avenue,1b56fef7-5480-48e6-b8bc-f62f6dd7eba2-span-1,start,874663,0.0,start,-6182.19,461.67,3.406,3.40613,-0.00013,within tolerance,-6182.19,461.67,3.406,3.40613,-0.00013,within tolerance
+south-miami-avenue,1b56fef7-5480-48e6-b8bc-f62f6dd7eba2-span-1,end,874663,51.9805,interior,-6179.29,613.51,,-0.25,,no landing height,,,,,,internal deck join
+south-miami-avenue,1b56fef7-5480-48e6-b8bc-f62f6dd7eba2-span-2,start,874663,63.137,interior,-6182.57,524.73,1.232,1.23175,0.00025,within tolerance,,,,,,internal deck join
+south-miami-avenue,1b56fef7-5480-48e6-b8bc-f62f6dd7eba2-span-2,end,874663,115.6702,interior,-6176.87,673.22,1.089,1.089,0.0,within tolerance,,,,,,internal deck join
+south-miami-avenue,1b56fef7-5480-48e6-b8bc-f62f6dd7eba2-span-3,start,874663,127.2293,interior,-6180.29,588.78,,-0.25,,no landing height,,,,,,internal deck join
+south-miami-avenue,1b56fef7-5480-48e6-b8bc-f62f6dd7eba2-span-3,end,874663,161.7377,interior,,,,,,no original outer,,,,,,internal deck join
+south-miami-avenue,8fbc754b-6185-425d-8c18-15386aae711e-span-1,start,874663,161.7377,interior,,,,,,no original outer,,,,,,internal deck join
+south-miami-avenue,8fbc754b-6185-425d-8c18-15386aae711e-span-1,end,874663,190.8832,end,-6180.2,739.82,2.951,2.95139,-0.00039,within tolerance,-6195.09,748.78,1.905,1.90466,0.00034,within tolerance
+south-miami-avenue,49015227-ea38-4a5c-8aa9-66f4707d8625-span-1,start,874664,0.0,start,,,,,,no original outer,-6161.217,736.94,3.149,3.14864,0.00036,within tolerance
+south-miami-avenue,49015227-ea38-4a5c-8aa9-66f4707d8625-span-1,end,874664,77.0586,interior,-6166.92,575.06,,-0.25,,no landing height,,,,,,internal deck join
+south-miami-avenue,49015227-ea38-4a5c-8aa9-66f4707d8625-span-2,start,874664,88.8388,interior,-6163.2,663.2,1.26,1.26,-0.0,within tolerance,,,,,,internal deck join
+south-miami-avenue,49015227-ea38-4a5c-8aa9-66f4707d8625-span-2,end,874664,140.8753,interior,-6169.6,511.29,5.807,5.80745,-0.00045,within tolerance,,,,,,internal deck join
+south-miami-avenue,49015227-ea38-4a5c-8aa9-66f4707d8625-span-3,start,874664,152.3653,interior,-6165.87,599.73,,-0.25,,no landing height,,,,,,internal deck join
+south-miami-avenue,49015227-ea38-4a5c-8aa9-66f4707d8625-span-3,end,874664,190.7595,end,-6169.6,461.43,3.392,3.3915,0.0005,within tolerance,-6169.6,461.43,3.392,3.3915,0.0005,within tolerance
+brickell-avenue,30ce2b2a-775c-434e-9ad1-39200411b78a-span-1,start,brickell-avenue,0.0,start,-5815.97,683.57,4.516,4.51613,-0.00013,within tolerance,-5815.97,683.57,4.516,4.51613,-0.00013,within tolerance
+brickell-avenue,30ce2b2a-775c-434e-9ad1-39200411b78a-span-1,end,brickell-avenue,140.0139,end,-5805.41,453.43,4.066,4.06573,0.00027,within tolerance,-5790.418,452.949,3.56,3.56045,-0.00045,within tolerance
+rickenbacker-causeway,ad99eeca-705e-419f-a6ef-a18d25c3fcba-span-1,start,874541,0.0,start,,,,,,no original outer,-7052.746,2954.093,4.476,4.47616,-0.00016,within tolerance
+rickenbacker-causeway,ad99eeca-705e-419f-a6ef-a18d25c3fcba-span-1,end,874541,203.7823,end,-6824.35,3135.04,3.35,,,outside packed DEM,-6824.35,3135.04,3.35,,,outside packed DEM
+rickenbacker-causeway,ad99eeca-705e-419f-a6ef-a18d25c3fcba-span-2,start,874545,0.0,start,-5844.81,3176.57,4.691,,,outside packed DEM,-5844.81,3176.57,4.691,,,outside packed DEM
+rickenbacker-causeway,ad99eeca-705e-419f-a6ef-a18d25c3fcba-span-2,end,874545,1099.8782,end,-4645.21,3150.94,3.596,3.59563,0.00037,within tolerance,-4645.21,3150.94,3.596,3.59563,0.00037,within tolerance
+brickell-key-drive,2513baa6-1955-4036-ab6f-a676d3e4e3c6-span-1,start,brickell-key-drive,0.0,start,-5697.96,1026.92,0.896,0.89561,0.00039,within tolerance,-5697.96,1026.92,0.896,0.89561,0.00039,within tolerance
+brickell-key-drive,2513baa6-1955-4036-ab6f-a676d3e4e3c6-span-1,end,brickell-key-drive,246.601,end,-5379.42,1007.75,2.15,2.15,0.0,within tolerance,-5379.42,1007.75,2.15,2.15,0.0,within tolerance
+brickell-key-drive,e81f70fe-3f56-4f60-9982-ca7d6fdccdea-span-1,start,brickell-key-drive,246.601,end,-5386.38,991.15,2.016,2.01595,5e-05,within tolerance,-5379.42,1007.75,2.15,2.15,0.0,within tolerance
+brickell-key-drive,e81f70fe-3f56-4f60-9982-ca7d6fdccdea-span-1,end,brickell-key-drive,0.6214,start,-5695.2,1017.4,0.841,0.8415,-0.0005,within tolerance,-5697.96,1026.92,0.896,0.89561,0.00039,within tolerance
+macarthur-causeway,2a5772ca-752e-413f-b32e-27dcd787483a-span-1,start,macarthur-eb,0.0,start,-5444.51,-1329.84,4.209,4.20918,-0.00018,within tolerance,-5444.51,-1329.84,4.209,4.20918,-0.00018,within tolerance
+macarthur-causeway,2a5772ca-752e-413f-b32e-27dcd787483a-span-1,end,macarthur-eb,32.0868,interior,,,,,,no original outer,,,,,,internal deck join
+rickenbacker-causeway,e19a93c4-e246-405b-ba71-67208331474f-span-1,start,874545,1099.8782,end,-4645.38,3139.26,3.841,3.84056,0.00044,within tolerance,-4645.21,3150.94,3.596,3.59563,0.00037,within tolerance
+rickenbacker-causeway,e19a93c4-e246-405b-ba71-67208331474f-span-1,end,874545,0.0,start,-5845.37,3165.49,4.831,,,outside packed DEM,-5844.81,3176.57,4.691,,,outside packed DEM
+port-boulevard,4a6a2f5f-9aa3-4af7-9712-29830f2a8ed2-span-1,start,port-blvd-s,0.0,start,-5438.71,-581.36,3.882,3.88238,-0.00038,within tolerance,-5438.71,-581.36,3.882,3.88238,-0.00038,within tolerance
+port-boulevard,4a6a2f5f-9aa3-4af7-9712-29830f2a8ed2-span-1,end,port-blvd-s,763.8354,end,-4637.06,-301.09,6.841,6.84101,-1e-05,within tolerance,-4637.06,-301.09,6.841,6.84101,-1e-05,within tolerance
+macarthur-causeway,0f4a79b8-8719-4eae-afa8-f8c399cc5332-span-1,start,macarthur-eb,32.0868,interior,,,,,,no original outer,,,,,,internal deck join
+macarthur-causeway,0f4a79b8-8719-4eae-afa8-f8c399cc5332-span-1,end,macarthur-eb,638.1729,interior,,,,,,no original outer,,,,,,internal deck join
+port-boulevard,6da373e9-17e3-4f77-bd67-d1628353b82e-span-1,start,port-blvd-n,0.0,start,-4634.6,-316.8,7.658,7.6585,-0.0005,within tolerance,-4634.6,-316.8,7.658,7.6585,-0.0005,within tolerance
+port-boulevard,6da373e9-17e3-4f77-bd67-d1628353b82e-span-1,end,port-blvd-n,772.0892,end,-5439.44,-595.42,4.065,4.06477,0.00023,within tolerance,-5439.44,-595.42,4.065,4.06477,0.00023,within tolerance
+macarthur-causeway,8643da6b-2090-431c-979d-986ba0e7a3b9-span-1,start,macarthur-wb,226.6115,interior,,,,,,no original outer,,,,,,internal deck join
+macarthur-causeway,8643da6b-2090-431c-979d-986ba0e7a3b9-span-1,end,macarthur-wb,755.2035,end,,,,,,no original outer,-5420.7,-1347.45,5.018,5.01755,0.00045,within tolerance
+venetian-causeway,87b95f1d-8b23-4d9e-9764-96498ccc148d-span-1,start,874459,0.0,start,,,,,,no original outer,-5403.47,-1626.37,1.539,1.53895,5e-05,within tolerance
+venetian-causeway,87b95f1d-8b23-4d9e-9764-96498ccc148d-span-1,end,874459,610.3802,end,-4719.26,-1666.56,1.644,1.64408,-8e-05,within tolerance,-4719.26,-1666.56,1.644,1.64408,-8e-05,within tolerance
+macarthur-causeway,ee5fd767-9321-4733-9a0a-32dfbfac5db4-span-1,start,macarthur-wb,32.3044,interior,,,,,,no original outer,,,,,,internal deck join
+macarthur-causeway,ee5fd767-9321-4733-9a0a-32dfbfac5db4-span-1,end,macarthur-wb,226.6115,interior,,,,,,no original outer,,,,,,internal deck join
+macarthur-causeway,dcfe07e1-2ebf-4238-a93c-8cdd349c0df4-span-1,start,macarthur-wb,0.0,start,-4595.26,-1374.0,8.132,8.1315,0.0005,within tolerance,-4595.26,-1374.0,8.132,8.1315,0.0005,within tolerance
+macarthur-causeway,dcfe07e1-2ebf-4238-a93c-8cdd349c0df4-span-1,end,macarthur-wb,32.3044,interior,,,,,,no original outer,,,,,,internal deck join
+macarthur-causeway,434b78ca-fb07-45a3-aa74-fdda1bd9e4f1-span-1,start,macarthur-eb,638.1729,interior,,,,,,no original outer,,,,,,internal deck join
+macarthur-causeway,434b78ca-fb07-45a3-aa74-fdda1bd9e4f1-span-1,end,macarthur-eb,744.4986,end,-4606.24,-1338.4,6.736,6.736,0.0,within tolerance,-4606.24,-1338.4,6.736,6.736,0.0,within tolerance
+port-boulevard,4255525f-9d53-4069-ab87-4059be27eb21-span-1,start,port-west-ramp,0.0,start,-4214.14,-120.01,9.522,9.52196,4e-05,within tolerance,-4214.14,-120.01,9.522,9.52196,4e-05,within tolerance
+port-boulevard,4255525f-9d53-4069-ab87-4059be27eb21-span-1,end,port-west-ramp,87.0669,end,-4385.33,-194.75,8.154,8.15438,-0.00038,within tolerance,-4385.33,-194.75,8.154,8.15438,-0.00038,within tolerance
+venetian-causeway,55136d43-5044-492b-b2fb-9534f3d93a53-span-1,start,874460,0.0,start,-4043.04,-1707.82,1.201,1.20054,0.00046,within tolerance,-4043.04,-1707.82,1.201,1.20054,0.00046,within tolerance
+venetian-causeway,55136d43-5044-492b-b2fb-9534f3d93a53-span-1,end,874460,62.9273,end,-3895.89,-1715.01,1.199,1.19897,3e-05,within tolerance,-3895.89,-1715.01,1.199,1.19897,3e-05,within tolerance
+port-boulevard,7764b4b7-8bef-4973-a325-1c678908c8a3-span-1,start,port-east-ramp,17.8022,interior,,,,,,no original outer,,,,,,internal deck join
+port-boulevard,7764b4b7-8bef-4973-a325-1c678908c8a3-span-1,end,port-east-ramp,78.09,end,-3922.54,11.89,6.822,6.8225,-0.0005,within tolerance,-3922.54,11.89,6.822,6.8225,-0.0005,within tolerance
+port-boulevard,cd7063df-6408-40e8-b4f2-b3c7d865326d-span-1,start,port-east-ramp,0.0,start,-3760.2,83.86,7.291,7.29095,5e-05,within tolerance,-3760.2,83.86,7.291,7.29095,5e-05,within tolerance
+port-boulevard,cd7063df-6408-40e8-b4f2-b3c7d865326d-span-1,end,port-east-ramp,17.8022,interior,,,,,,no original outer,,,,,,internal deck join
+venetian-causeway,ea5e4f7d-1d87-4f17-8f67-fe6222b4d5f3-span-1,start,874463,0.0,start,,,,,,no original outer,-3200.28,-1756.03,1.6,1.59962,0.00038,within tolerance
+venetian-causeway,ea5e4f7d-1d87-4f17-8f67-fe6222b4d5f3-span-1,end,874463,61.2864,end,-3336.34,-1748.01,,-0.25,,no landing height,-3321.505,-1748.88,1.835,-0.25,,over water
+venetian-causeway,ea5e4f7d-1d87-4f17-8f67-fe6222b4d5f3-span-2,start,874461,0.0,start,-3306.68,-1749.76,,-0.25,,no landing height,-3321.505,-1748.88,1.835,-0.25,,over water
+venetian-causeway,ea5e4f7d-1d87-4f17-8f67-fe6222b4d5f3-span-2,end,874461,61.7268,end,-3442.28,-1741.76,1.284,1.28404,-4e-05,within tolerance,-3442.28,-1741.76,1.284,1.28404,-4e-05,within tolerance
+island-spurs,0ac3d6af-cfbd-46a6-b9cb-19e16cb19b45-span-1,start,palm-link,0.0,start,-3181.04,-291.75,1.219,1.21925,-0.00025,within tolerance,-3181.04,-291.75,1.219,1.21925,-0.00025,within tolerance
+island-spurs,0ac3d6af-cfbd-46a6-b9cb-19e16cb19b45-span-1,end,palm-link,180.5389,end,,,,,,no original outer,-3088.86,-489.26,0.75,0.75,0.0,within tolerance
+island-spurs,a72f3c6a-caed-46cd-b068-a9095df5a87a-span-1,start,hibiscus-link,0.0,start,,,,,,no original outer,-3019.99,-637.98,1.1,1.10013,-0.00013,within tolerance
+island-spurs,a72f3c6a-caed-46cd-b068-a9095df5a87a-span-1,end,hibiscus-link,185.8266,end,-2912.69,-860.01,1.283,1.28275,0.00025,within tolerance,-2912.69,-860.01,1.283,1.28275,0.00025,within tolerance
+venetian-causeway,7401d676-28f8-45a7-8fec-5d3151ac288a-span-1,start,874466,0.0,start,-2815.89,-1778.21,1.499,1.49862,0.00038,within tolerance,-2815.89,-1778.21,1.499,1.49862,0.00038,within tolerance
+venetian-causeway,7401d676-28f8-45a7-8fec-5d3151ac288a-span-1,end,874466,57.8377,end,-2941.98,-1771.25,,-0.25,,no landing height,-2926.25,-1772.165,1.761,-0.25,,over water
+venetian-causeway,7401d676-28f8-45a7-8fec-5d3151ac288a-span-2,start,874465,0.0,start,-2910.52,-1773.08,,-0.25,,no landing height,-2926.25,-1772.165,1.761,-0.25,,over water
+venetian-causeway,7401d676-28f8-45a7-8fec-5d3151ac288a-span-2,end,874465,61.8668,end,-3072.09,-1763.31,1.2,1.2,-0.0,within tolerance,-3072.09,-1763.31,1.2,1.2,-0.0,within tolerance
+venetian-causeway,ce1814a6-ac15-43c9-a0c5-990339347422-span-1,start,874472,0.0,start,-2421.73,-1801.41,1.386,1.38563,0.00037,within tolerance,-2421.73,-1801.41,1.386,1.38563,0.00037,within tolerance
+venetian-causeway,ce1814a6-ac15-43c9-a0c5-990339347422-span-1,end,874472,50.0817,end,-2539.2,-1794.68,1.588,-0.25,1.838,step,-2530.535,-1795.175,1.53,-0.25,1.78,step
+venetian-causeway,ce1814a6-ac15-43c9-a0c5-990339347422-span-2,start,874471,0.0,start,-2521.87,-1795.67,1.497,-0.25,1.747,step,-2530.535,-1795.175,1.53,-0.25,1.78,step
+venetian-causeway,ce1814a6-ac15-43c9-a0c5-990339347422-span-2,end,874471,49.5714,end,-2671.16,-1786.59,1.124,1.12442,-0.00042,within tolerance,-2671.16,-1786.59,1.124,1.12442,-0.00042,within tolerance
+venetian-causeway,36673968-9089-4875-bdf2-497ad45f7d8e-span-1,start,874477,0.0,start,,,,,,no original outer,-1830.68,-1836.36,1.062,1.0625,-0.0005,within tolerance
+venetian-causeway,36673968-9089-4875-bdf2-497ad45f7d8e-span-1,end,874477,59.469,end,-1964.92,-1828.61,2.344,,,outside packed DEM,-1964.92,-1828.61,2.344,,,outside packed DEM
+venetian-causeway,36673968-9089-4875-bdf2-497ad45f7d8e-span-2,start,874474,0.0,start,-1947.42,-1829.62,2.192,,,outside packed DEM,-1947.42,-1829.62,2.192,,,outside packed DEM
+venetian-causeway,36673968-9089-4875-bdf2-497ad45f7d8e-span-2,end,874474,96.02,end,-2143.1,-1818.12,2.009,,,outside packed DEM,-2143.1,-1818.12,2.009,,,outside packed DEM
+venetian-causeway,36673968-9089-4875-bdf2-497ad45f7d8e-span-3,start,874473,0.0,start,-2123.09,-1819.35,2.134,,,outside packed DEM,-2123.09,-1819.35,2.134,,,outside packed DEM
+venetian-causeway,36673968-9089-4875-bdf2-497ad45f7d8e-span-3,end,874473,58.3412,end,-2281.13,-1809.58,1.244,1.24442,-0.00042,within tolerance,-2281.13,-1809.58,1.244,1.24442,-0.00042,within tolerance
+island-spurs,f2c79789-3b66-4073-a718-0c8c3219d4a2-span-1,start,terminal-link,0.0,start,,,,,,no original outer,-1584.98,324.03,1.563,1.56262,0.00038,within tolerance
+island-spurs,f2c79789-3b66-4073-a718-0c8c3219d4a2-span-1,end,terminal-link,95.1011,end,,,,,,no original outer,-1448.16,275.74,1.987,1.98708,-8e-05,within tolerance
+macarthur-causeway,93bfc772-210b-4fee-a081-3ed83943d4ed-span-1,start,macarthur-east,0.0,start,-1646.01,301.97,2.324,2.32413,-0.00013,within tolerance,-1646.01,301.97,2.324,2.32413,-0.00013,within tolerance
+macarthur-causeway,93bfc772-210b-4fee-a081-3ed83943d4ed-span-1,end,macarthur-east,561.6315,interior,,,,,,no original outer,,,,,,internal deck join
+venetian-causeway,94701e96-2eec-402a-b096-8c2ace126fff-span-1,start,874481,0.0,start,-1279.52,-1876.56,1.113,-0.25,1.363,step,-1279.52,-1876.56,1.113,-0.25,1.363,step
+venetian-causeway,94701e96-2eec-402a-b096-8c2ace126fff-span-1,end,874481,144.882,end,,,,,,no original outer,-1498.18,-1855.61,0.971,0.97053,0.00047,within tolerance
+macarthur-causeway,87885114-d894-402a-a1e4-6a889775bcda-span-1,start,macarthur-east,653.7513,end,-966.12,21.48,1.193,1.1932,-0.0002,within tolerance,-944.43,38.37,1.233,1.23338,-0.00038,within tolerance
+macarthur-causeway,87885114-d894-402a-a1e4-6a889775bcda-span-1,end,macarthur-east,0.0224,start,-1651.66,289.55,1.943,1.943,-0.0,within tolerance,-1646.01,301.97,2.324,2.32413,-0.00013,within tolerance
+macarthur-causeway,367ad5ce-3a61-400d-9033-4bdb87efec28-span-1,start,macarthur-east,561.6315,interior,,,,,,no original outer,,,,,,internal deck join
+macarthur-causeway,367ad5ce-3a61-400d-9033-4bdb87efec28-span-1,end,macarthur-east,653.7713,end,-944.43,38.37,1.233,1.23338,-0.00038,within tolerance,-944.43,38.37,1.233,1.23338,-0.00038,within tolerance
+rickenbacker-causeway,osm-w11129363-span-1,start,874544,637.3236,end,,,,,,no original outer,-2420.61,5157.99,2.898,,,outside packed DEM
+rickenbacker-causeway,osm-w11129363-span-1,end,874544,0.3597,start,,,,,,no original outer,-2913.1,4678.29,2.915,2.91463,0.00037,within tolerance
+rickenbacker-causeway,osm-w42690329-span-1,start,874544,0.0,start,,,,,,no original outer,-2913.1,4678.29,2.915,2.91463,0.00037,within tolerance
+rickenbacker-causeway,osm-w42690329-span-1,end,874544,637.5048,end,,,,,,no original outer,-2420.61,5157.99,2.898,,,outside packed DEM

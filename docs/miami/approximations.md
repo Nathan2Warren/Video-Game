@@ -1836,3 +1836,9 @@ Decks are OSM's pier polygons as mapped (assets/miami/landuse.json, ODbL: Miamar
 | Riverwalk | Public Riverwalk landings are not told apart from private quays (no data for them in assets/miami). | To do. |
 | Night | Dock lamps along every deck face every 24 m (emissive heads, no lights). | Estimate. |
 
+
+## Bridge and wall seams (#1217)
+
+The [offline seam register](ground-seams/README.md) compares the #1339 proposed ramps with the packed DEM. Venetian 874471 start and 874472 end share a landing 1.780 m above the field. The 874481 start is 1.363 m higher. Each point samples the flat water value of a shoreline cell. Check the land mask before moving the ramp. [All 92 ends](ground-seams/approaches.csv) preserve coverage gaps, continuous decks and original controls.
+
+At 2 m inland, 681 of 5,546 hard-edge vertices have a crest below packed ground. The [full list of wall gaps](ground-seams/walls.csv) includes signed deficits and 712 uncheckable vertices. Neither the packed field nor a strip-derived crest resolves the missing survey. Repeat the in-game comparison once the runtime field and final bridge decks are available.

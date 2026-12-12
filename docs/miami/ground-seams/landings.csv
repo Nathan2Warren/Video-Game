@@ -1,0 +1,64 @@
+structure,end,basis,height_source,x,z,top_navd88,dem_navd88,delta_m,result
+macarthur-east,start,estimated,ground.bin,-1646.01,301.97,2.324,2.32413,-0.00013,within tolerance
+macarthur-east,end,estimated,ground.bin,-944.43,38.37,1.233,1.23338,-0.00038,within tolerance
+brickell-avenue,start,estimated,ground.bin,-5815.97,683.57,4.516,4.51613,-0.00013,within tolerance
+brickell-avenue,end,estimated,ground.bin,-5790.418,452.949,3.56,3.56045,-0.00045,within tolerance
+macarthur-wb,start,estimated,ground.bin,-4595.26,-1374.0,8.132,8.1315,0.0005,within tolerance
+macarthur-wb,end,estimated,ground.bin,-5420.7,-1347.45,5.018,5.01755,0.00045,within tolerance
+macarthur-eb,start,estimated,ground.bin,-5444.51,-1329.84,4.209,4.20918,-0.00018,within tolerance
+macarthur-eb,end,estimated,ground.bin,-4606.24,-1338.4,6.736,6.736,0.0,within tolerance
+874459,start,estimated,ground.bin,-5403.47,-1626.37,1.539,1.53895,5e-05,within tolerance
+874459,end,estimated,ground.bin,-4719.26,-1666.56,1.644,1.64408,-8e-05,within tolerance
+874460,start,estimated,ground.bin,-4043.04,-1707.82,1.201,1.20054,0.00046,within tolerance
+874460,end,estimated,ground.bin,-3895.89,-1715.01,1.199,1.19897,3e-05,within tolerance
+874461,start,continuous-deck,318153M.tif,-3321.505,-1748.88,1.835,-0.25,,over water
+874461,end,estimated,ground.bin,-3442.28,-1741.76,1.284,1.28404,-4e-05,within tolerance
+874463,start,estimated,ground.bin,-3200.28,-1756.03,1.6,1.59962,0.00038,within tolerance
+874463,end,continuous-deck,318153M.tif,-3321.505,-1748.88,1.835,-0.25,,over water
+874465,start,continuous-deck,318153N.tif,-2926.25,-1772.165,1.761,-0.25,,over water
+874465,end,estimated,ground.bin,-3072.09,-1763.31,1.2,1.2,-0.0,within tolerance
+874466,start,estimated,ground.bin,-2815.89,-1778.21,1.499,1.49862,0.00038,within tolerance
+874466,end,continuous-deck,318153N.tif,-2926.25,-1772.165,1.761,-0.25,,over water
+874471,start,shared-fill,318153O.tif,-2530.535,-1795.175,1.53,-0.25,1.78,step
+874471,end,estimated,ground.bin,-2671.16,-1786.59,1.124,1.12442,-0.00042,within tolerance
+874472,start,estimated,ground.bin,-2421.73,-1801.41,1.386,1.38563,0.00037,within tolerance
+874472,end,shared-fill,318153O.tif,-2530.535,-1795.175,1.53,-0.25,1.78,step
+874473,start,estimated,318153P.tif,-2123.09,-1819.35,2.134,,,outside packed DEM
+874473,end,estimated,ground.bin,-2281.13,-1809.58,1.244,1.24442,-0.00042,within tolerance
+874474,start,estimated,318154M.tif,-1947.42,-1829.62,2.192,,,outside packed DEM
+874474,end,estimated,318153P.tif,-2143.1,-1818.12,2.009,,,outside packed DEM
+874477,start,estimated,ground.bin,-1830.68,-1836.36,1.062,1.0625,-0.0005,within tolerance
+874477,end,estimated,318154M.tif,-1964.92,-1828.61,2.344,,,outside packed DEM
+874481,start,estimated,318154O.tif,-1279.52,-1876.56,1.113,-0.25,1.363,step
+874481,end,estimated,ground.bin,-1498.18,-1855.61,0.971,0.97053,0.00047,within tolerance
+874541,start,interpolated,ground.bin,-7052.746,2954.093,4.476,4.47616,-0.00016,within tolerance
+874541,end,interpolated,319350D.tif,-6824.35,3135.04,3.35,,,outside packed DEM
+874542,start,interpolated,319350D.tif,-6810.51,3113.41,3.359,,,outside packed DEM
+874542,end,interpolated,ground.bin,-7028.84,2918.82,4.464,4.46365,0.00035,within tolerance
+874543,start,estimated,ground.bin,-4659.01,3167.92,3.279,3.27925,-0.00025,within tolerance
+874544,start,estimated,ground.bin,-2913.1,4678.29,2.915,2.91463,0.00037,within tolerance
+874544,end,estimated,terrain-biscayne-4m.tif,-2420.61,5157.99,2.898,,,outside packed DEM
+874545,start,estimated,319351C.tif,-5844.81,3176.57,4.691,,,outside packed DEM
+874545,end,estimated,ground.bin,-4645.21,3150.94,3.596,3.59563,0.00037,within tolerance
+874663,start,estimated,ground.bin,-6182.19,461.67,3.406,3.40613,-0.00013,within tolerance
+874663,end,estimated,ground.bin,-6195.09,748.78,1.905,1.90466,0.00034,within tolerance
+874664,start,estimated,ground.bin,-6161.217,736.94,3.149,3.14864,0.00036,within tolerance
+874664,end,estimated,ground.bin,-6169.6,461.43,3.392,3.3915,0.0005,within tolerance
+port-blvd-n,start,estimated,ground.bin,-4634.6,-316.8,7.658,7.6585,-0.0005,within tolerance
+port-blvd-n,end,estimated,ground.bin,-5439.44,-595.42,4.065,4.06477,0.00023,within tolerance
+port-blvd-s,start,estimated,ground.bin,-5438.71,-581.36,3.882,3.88238,-0.00038,within tolerance
+port-blvd-s,end,estimated,ground.bin,-4637.06,-301.09,6.841,6.84101,-1e-05,within tolerance
+brickell-key-drive,start,estimated,ground.bin,-5697.96,1026.92,0.896,0.89561,0.00039,within tolerance
+brickell-key-drive,end,estimated,ground.bin,-5379.42,1007.75,2.15,2.15,0.0,within tolerance
+palm-link,start,estimated,ground.bin,-3181.04,-291.75,1.219,1.21925,-0.00025,within tolerance
+palm-link,end,estimated,ground.bin,-3088.86,-489.26,0.75,0.75,0.0,within tolerance
+hibiscus-link,start,estimated,ground.bin,-3019.99,-637.98,1.1,1.10013,-0.00013,within tolerance
+hibiscus-link,end,estimated,ground.bin,-2912.69,-860.01,1.283,1.28275,0.00025,within tolerance
+port-east-ramp,start,estimated,ground.bin,-3760.2,83.86,7.291,7.29095,5e-05,within tolerance
+port-east-ramp,end,estimated,ground.bin,-3922.54,11.89,6.822,6.8225,-0.0005,within tolerance
+port-west-ramp,start,estimated,ground.bin,-4214.14,-120.01,9.522,9.52196,4e-05,within tolerance
+port-west-ramp,end,estimated,ground.bin,-4385.33,-194.75,8.154,8.15438,-0.00038,within tolerance
+star-link,start,estimated,ground.bin,-1995.2,272.47,1.847,1.84705,-5e-05,within tolerance
+star-link,end,estimated,ground.bin,-1892.49,49.05,1.063,1.06313,-0.00013,within tolerance
+terminal-link,start,interpolated,ground.bin,-1584.98,324.03,1.563,1.56262,0.00038,within tolerance
+terminal-link,end,interpolated,ground.bin,-1448.16,275.74,1.987,1.98708,-8e-05,within tolerance

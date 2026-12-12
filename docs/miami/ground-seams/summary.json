@@ -1,0 +1,38 @@
+{
+  "datum": "NAVD88 metres",
+  "effective_landings": {
+    "outside packed DEM": 8,
+    "over water": 4,
+    "step": 3,
+    "within tolerance": 48
+  },
+  "frame": "packet-local",
+  "original_controls": {
+    "no landing height": 8,
+    "no original outer": 30,
+    "outside packed DEM": 8,
+    "step": 3,
+    "within tolerance": 43
+  },
+  "profiles_sha256": "ee06c275f03950bfdc65b661bc84c290dc4757541558d34a11ec4eac14a23ebe",
+  "source_ends": {
+    "internal deck join": 23,
+    "outside packed DEM": 10,
+    "over water": 4,
+    "step": 3,
+    "within tolerance": 52
+  },
+  "wall_exceptions": {
+    "below": 681,
+    "no-dem": 474,
+    "outside-land": 12,
+    "sea-fill": 226
+  },
+  "wall_vertices": {
+    "below": 681,
+    "edges": 1984,
+    "passed": 4153,
+    "unchecked": 712,
+    "vertices": 5546
+  }
+}
