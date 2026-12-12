@@ -139,8 +139,14 @@ export function shopOffer(spot: number, owned: number, inHand: number): ShopOffe
 }
 
 /** The reply to a buy, shown to the buyer (index on the wire). */
-export const ZOMBIE_NOTICES = ['', 'Not enough points', 'Ammo is full', 'Armor is full', 'Bought', 'Armor on', 'Ammo refilled', 'The crate is rolling', 'You have every gun in the crate'] as const;
-export const ZombieNotice = { None: 0, Poor: 1, AmmoFull: 2, ArmorFull: 3, Bought: 4, Armored: 5, Refilled: 6, Rolling: 7, CrateEmpty: 8 } as const;
+export const ZOMBIE_NOTICES = ['', 'Not enough points', 'Ammo is full', 'Armor is full', 'Bought', 'Armor on', 'Ammo refilled', 'The crate is rolling', 'You have every gun in the crate',
+  'Squad funds changed. Try again.', 'Not enough squad scrap', 'Already at max rank', 'Everyone is at full health',
+  'Shield already used this wave', 'Guard upgraded', 'Recovery upgraded', 'Salvage upgraded', 'Squad healed', 'Squad shield active',
+] as const;
+export const ZombieNotice = { None: 0, Poor: 1, AmmoFull: 2, ArmorFull: 3, Bought: 4, Armored: 5, Refilled: 6, Rolling: 7, CrateEmpty: 8,
+  StaleOrder: 9, ScrapPoor: 10, MaxRank: 11, Healthy: 12, ShieldUsed: 13,
+  Guard: 14, Recovery: 15, Salvage: 16, Aid: 17, Shelter: 18,
+} as const;
 
 /** Points a late joiner starts with: half the room's median, rounded down to 50, so joining wave 6 isn't hopeless. */
 export function catchUpPoints(others: readonly number[]): number {

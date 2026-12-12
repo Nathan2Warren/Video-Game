@@ -2752,6 +2752,10 @@ export class Combat {
     const p = this.sim.players.get(id);
     const arms = this.arms.get(id);
     if (!p || !arms || isDead(p)) return false;
+    if (this.armory === 'zombies' && this.zombies?.isPlaying(id)) {
+      amount = this.zombies.squad.damage(amount, tick);
+      if (amount <= 0) return false;
+    }
     p.health = Math.max(0, (p.health ?? MAX_HEALTH) - amount);
     arms.lastHit = tick;
     if (p.health > 0) return false;
@@ -3347,7 +3351,10 @@ export class Combat {
         } else arms.ammo[slot] = WEAPONS[slot]!.magazine;
         arms.reloadUntil = 0;
       }
-      if (p.health !== undefined && p.health < MAX_HEALTH && tick - arms.lastHit >= REGEN_DELAY_TICKS) p.health = Math.min(MAX_HEALTH, p.health + REGEN_PER_SECOND * TICK_DT);
+      if (p.health !== undefined && p.health < MAX_HEALTH) {
+        const delay = this.armory === 'zombies' && this.zombies?.isPlaying(id) ? this.zombies.squad.regenDelay : REGEN_DELAY_TICKS;
+        if (tick - arms.lastHit >= delay) p.health = Math.min(MAX_HEALTH, p.health + REGEN_PER_SECOND * TICK_DT);
+      }
     }
     this.record(tick);
     // A dead driver's weight on the horn, for a while; their health is forgotten with the car.

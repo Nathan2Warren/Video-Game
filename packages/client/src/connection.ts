@@ -138,6 +138,10 @@ export class Connection {
     if (this.open) this.ws!.send(encode({ type: MessageType.RaceAction, action }));
   }
 
+  sendSquadOrder(order: import('@game/shared').SquadOrder): void {
+    if (this.open) this.ws!.send(encode({ type: MessageType.ZombieAction, ...order }));
+  }
+
   sendZombieBuy(spot: number): void {
     if (this.open) this.ws!.send(encode({ type: MessageType.ZombieAction, spot }));
   }
