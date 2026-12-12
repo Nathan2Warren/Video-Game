@@ -36,6 +36,7 @@ from datetime import datetime, timezone
 from shapely.geometry import Point, Polygon
 from shapely.strtree import STRtree
 
+import blockout
 import facades
 import footprint_source
 import frame
@@ -509,18 +510,22 @@ def spot_checks(buildings, parts, landmarks):
             b = by_b.get(lm.get("buildingId")) or {}
             got = b.get(field) if field != "roofTopM" else (b.get("roofTopM") or b.get("roofM"))
         err = None if got is None else round(got - exp, 2)
-        res.append((name, exp, got, err, err is not None and abs(err) <= tol, note))
+        # MI0 compares the footprint (or part) against the control. MI3 uses the landmark's roof
+        # window when present and encodes the prism in decimetres. blockout.test.ts checks the result.
+        roof = lm.get("measuredRoofM") if lm.get("measuredRoofM") is not None else got
+        built = f"{round(roof / blockout.QUANT) * blockout.QUANT:.1f}" if roof is not None and got is not None else "—"
+        res.append((name, exp, got, err, err is not None and abs(err) <= tol, built, note))
     ox, oz = frame.MIAMI_ORIGIN
     for name, key, (ax, az), note in POSITIONS:
         b = by_b.get((lms.get(key) or {}).get("buildingId"))
         if not b:
-            res.append((name, "3 m", None, None, False, "not located"))
+            res.append((name, "3 m", None, None, False, "—", "not located"))
             continue
         poly = Polygon(b["outline"])
         p = Point(ax + ox, az + oz)
         dc = round(poly.centroid.distance(p), 2)
         de = round(poly.distance(p), 2)
-        res.append((name, "centroid ≤ 3 m", f"centroid {dc} m, edge {de} m", dc, dc <= 3.0, note))
+        res.append((name, "centroid ≤ 3 m", f"centroid {dc} m, edge {de} m", dc, dc <= 3.0, "—", note))
     return res
 
 
@@ -554,14 +559,15 @@ def spot_lines(spots):
     L = []
     L.append("## Spot checks (spec section 6)")
     L.append("")
-    L.append("Built from the shipping data (OSM outlines, our LiDAR heights). Tolerance: roof within 0.5 m of a LiDAR "
-             "value, position within 3 m. `tools/miami/src/miami-data.test.ts` runs every row: a row that fails must "
-             "be listed under **Known spot-check misses** below with its reason, or the test fails.")
+    L.append("MI0 checks each footprint or part against the reference, allowing 0.5 m for roof height and 3 m for "
+             "position. `tools/miami/src/miami-data.test.ts` checks that **Known spot-check misses** explains each "
+             "failure. MI3 uses the landmark's LiDAR roof window where available and rounds to the nearest 0.1 m. "
+             "`tools/miami/src/blockout.test.ts` checks the MI3 column against the decoded game geometry.")
     L.append("")
-    L.append("| Check | Expected | Built | Error | Pass | Note |")
-    L.append("| --- | ---: | ---: | ---: | --- | --- |")
-    for name, exp, got, err, ok, note in spots:
-        L.append(f"| {name} | {exp} | {got} | {err} | {'yes' if ok else '**no**'} | {md(note)} |")
+    L.append("| Check | Expected | MI0 source | MI0 error | MI0 pass | MI3 built (m) | Note |")
+    L.append("| --- | ---: | ---: | ---: | --- | ---: | --- |")
+    for name, exp, got, err, ok, built, note in spots:
+        L.append(f"| {name} | {exp} | {got} | {err} | {'yes' if ok else '**no**'} | {built} | {md(note)} |")
     L.append("")
     L.append("### Known spot-check misses")
     L.append("")

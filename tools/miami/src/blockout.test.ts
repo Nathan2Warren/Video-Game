@@ -4,6 +4,7 @@
  * Miami Beach outer ones whose centroid is on the built lands; none on the bay's islands waiting for their research),
  * each outline within 0.1 m of its source vertex for vertex, heights as built, and every street point on the lands.
  */
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { MIAMI_BLOCKOUT_DATA } from '../../../packages/shared/src/world/miami/blockout-data';
 import { decodeBlockout, prismRings } from '../../../packages/shared/src/world/miami/blockout';
@@ -207,6 +208,34 @@ describe("Miami's blockout massing against the spec's spot checks (MI3)", () => 
     const id = mark('brickell-city-centre-rise').buildingId!;
     for (const s of bcc.shafts!) {
       expect(Math.abs(roofAt(id, s.site) - s.measuredRoofM), s.key).toBeLessThanOrEqual(0.5);
+    }
+  });
+
+  it('reports the built roof of each spot check separately from the MI0 footprint measurement', () => {
+    const register = readFileSync(new URL('../../../docs/miami/approximations.md', import.meta.url), 'utf8');
+    const table = register.split('## Spot checks')[1]!.split('### Known spot-check misses')[0]!;
+    const rows = table.split('\n').filter((line) => line.startsWith('| ')).map((line) => line.split('|').map((s) => s.trim()));
+    const built = rows[0]!.indexOf('MI3 built (m)');
+    expect(built).toBeGreaterThan(0);
+    for (const [name, key] of [
+      ['Clevelander main roof', 'clevelander'],
+      ['Breakwater main roof', 'breakwater'],
+      ['Carlyle roof', 'carlyle'],
+      ['Miami Tower roof', 'miami-tower'],
+      ['Four Seasons upper roof', 'four-seasons'],
+      ['Panorama roof', 'panorama-tower'],
+      ['Park Central roof', 'park-central'],
+      ['Delano main mass roof', 'delano'],
+      ['Congress roof', 'congress'],
+      ['Brickell City Centre Rise', 'brickell-city-centre-rise'],
+      ['Brickell City Centre EAST', 'brickell-city-centre-east'],
+      ['Brickell City Centre Reach', 'brickell-city-centre-reach'],
+    ] as const) {
+      const m = mark(key);
+      // Each Brickell shaft shares the complex's footprint. Its own roof is above its sample.
+      const shaft = mark('brickell-city-centre').shafts?.find((s) => s.key === key);
+      const height = shaft ? roofAt(m.buildingId!, shaft.site) : top(m.buildingId!);
+      expect(rows.find((r) => r[1] === name)?.[built], name).toBe(height.toFixed(1));
     }
   });
 });
