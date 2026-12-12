@@ -1,10 +1,11 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { CITY_WITH_BASE, createVehicle, gatesToTake, initPhysics, MessageType, RACE_COUNTDOWN_TICKS, RACE_FINISH_PAY, RACE_LOBBY_TICKS, RACE_OUT_TICKS, RACE_PURSE, RACE_RESET_COOLDOWN_TICKS, RACE_TRIAL_PAY, RaceActionCode, RacePhase, RACE_ROUTES, routeGates, routesIn, Simulation, VehicleModel, type RaceStateMessage } from '@game/shared';
+import { AIRBOAT_BERTHS, CITY_WITH_BASE, createBoat, createVehicle, gatesToTake, initPhysics, MessageType, RACE_COUNTDOWN_TICKS, RACE_FINISH_PAY, RACE_JOIN_RADIUS, RACE_LIMIT_TICKS, RACE_LOBBY_TICKS, RACE_OUT_TICKS, RACE_PURSE, RACE_RESET_COOLDOWN_TICKS, RACE_TRIAL_PAY, RaceActionCode, RacePhase, RACE_ROUTES, routeGates, routesIn, Simulation, TICK_DT, TICK_HZ, VehicleModel, type RaceStateMessage } from '@game/shared';
 import { Races } from './races';
 
 beforeAll(() => initPhysics());
 
 const loop = RACE_ROUTES.find((r) => r.id === 'harbor-loop')!;
+const sawgrass = RACE_ROUTES.find((r) => r.id === 'sawgrass-run')!;
 const start = loop.waypoints[0]!;
 const gates = routeGates(loop);
 
@@ -163,6 +164,91 @@ describe('checkpoint races', () => {
     step();
     expect(races.phaseOf('harbor-loop')).toBe(RacePhase.Idle);
     expect(races.racerOf(1)).toBeUndefined();
+  });
+
+  it('keeps an ordinary race in progress through a brief reboarding', () => {
+    const { sim, races, driver, goRacing, step, through } = setup();
+    driver(1);
+    goRacing();
+    through(1, 0);
+    sim.players.get(1)!.vehicle = 0;
+    step(RACE_OUT_TICKS - 1);
+    sim.players.get(1)!.vehicle = 801;
+    through(1, 1);
+    expect(races.racerOf(1)).toMatchObject({ gate: 2, out: 0, dnf: false });
+    sim.dispose();
+  });
+
+  it('restricts Sawgrass to airboats through entry, reboarding and reset without excluding them from Bay Dash', () => {
+    const { races, driver, sim, put, goRacing, step, paid, states } = setup();
+    const line = sawgrass.waypoints[0]!;
+    const first = routeGates(sawgrass)[0]!;
+    const bay = RACE_ROUTES.find((r) => r.id === 'bay-dash')!.waypoints[0]!;
+    driver(1, line.x, line.z, VehicleModel.JetSki);
+    driver(2, line.x, line.z, VehicleModel.Rib);
+    driver(3, bay.x, bay.z, VehicleModel.Airboat);
+    step();
+    expect(races.phaseOf(sawgrass.id)).toBe(RacePhase.Idle);
+    expect(races.phaseOf('bay-dash')).toBe(RacePhase.Lobby);
+    driver(4, line.x, line.z, VehicleModel.Airboat);
+    goRacing();
+    expect(states.get(4)).toMatchObject({ route: RACE_ROUTES.indexOf(sawgrass), phase: RacePhase.Running, racers: 1 });
+    const boat = sim.vehicles.get(804)!;
+    boat.model = VehicleModel.JetSki;
+    put(4, first.x + first.nx, first.z + first.nz);
+    step();
+    races.action(4, RaceActionCode.Reset);
+    expect(boat.z).toBeCloseTo(first.z + first.nz);
+    boat.model = VehicleModel.Airboat;
+    step();
+    expect(races.racerOf(4)!.gate).toBe(0);
+    boat.model = VehicleModel.Rib;
+    step(RACE_OUT_TICKS);
+    expect(races.racerOf(4)!.dnf).toBe(true);
+    expect(paid).toEqual([]);
+    sim.dispose();
+  });
+
+  it('can drive an airboat from the ranger berth through every Sawgrass gate within the solo target', () => {
+    const { sim, races, states, paid, tick, step } = setup();
+    const berth = AIRBOAT_BERTHS[0]!;
+    const line = sawgrass.waypoints[0]!;
+    const course = routeGates(sawgrass);
+    sim.setVehicle({ ...createBoat(801, berth.x, berth.z, berth.yaw, VehicleModel.Airboat), driver: 1 });
+    const v = sim.vehicles.get(801)!;
+    sim.setPlayer(1, { x: v.x, y: v.y, z: v.z, vx: 0, vz: 0, yaw: v.yaw, vehicle: v.id });
+    // Include the lazy hammock colliders. Use normal helm input, hull sweeps, fuel burn and the server's gate tests.
+    for (const g of course) sim.physics.buildIslesNear(g.x, g.z, 180);
+    const drive = (x: number, z: number, throttle: number) => {
+      const error = v.yaw - Math.atan2(v.x - x, v.z - z);
+      const steer = 2.5 * Math.atan2(Math.sin(error), Math.cos(error)) - 0.5 * v.spin;
+      sim.applyInput(1, { seq: tick(), moveX: Math.max(-1, Math.min(1, steer)), moveZ: -throttle, yaw: v.yaw, buttons: 0 }, TICK_DT);
+      step();
+    };
+    expect(Math.hypot(v.x - line.x, v.z - line.z)).toBeGreaterThan(RACE_JOIN_RADIUS);
+    while (tick() < 20 * TICK_HZ && races.phaseOf(sawgrass.id) === RacePhase.Idle) {
+      if (v.z < -1007) drive(1774, -990, 0.45);
+      else drive(line.x, line.z, 0.45);
+    }
+    expect(races.phaseOf(sawgrass.id)).toBe(RacePhase.Lobby);
+    step(RACE_LOBBY_TICKS + RACE_COUNTDOWN_TICKS);
+    // A reset also proves the starting gate faces back up the creek. Its penalty is part of the time trial.
+    races.action(1, RaceActionCode.Reset);
+    const racer = races.racerOf(1)!;
+    expect(racer.penalty).toBeGreaterThan(0);
+    for (let t = 0; t < RACE_LIMIT_TICKS && !racer.finish; t++) {
+      const gate = course[racer.gate]!;
+      const next = course[(racer.gate + 1) % course.length]!;
+      // Lead turns a little to allow for the flat hull's sideways slide.
+      const lead = Math.max(0, 26 - Math.hypot(v.x - gate.x, v.z - gate.z));
+      const fraction = lead / Math.hypot(next.x - gate.x, next.z - gate.z);
+      drive(gate.x + fraction * (next.x - gate.x), gate.z + fraction * (next.z - gate.z), 1);
+    }
+    expect(racer.gate, `stopped at ${v.x},${v.z}`).toBe(course.length);
+    expect(states.get(1)).toMatchObject({ phase: RacePhase.Done, cash: RACE_TRIAL_PAY });
+    expect(racer.finish * TICK_DT).toBeLessThanOrEqual(sawgrass.targetSeconds);
+    expect(paid).toHaveLength(1);
+    sim.dispose();
   });
 
   it('someone not at the wheel, or far from the line, does not join', () => {

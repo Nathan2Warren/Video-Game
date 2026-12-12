@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { RACE_ROUTES, RacePhase, type RaceStateMessage } from '@game/shared';
-import { raceHud, raceKeysLine } from './race-ui';
+import { createBoat, RACE_JOIN_RADIUS, RACE_ROUTES, RacePhase, VehicleModel, type RaceStateMessage } from '@game/shared';
+import { raceEntryHint, raceHud, raceKeysLine } from './race-ui';
 import { raceDraws } from './races-view';
 
 const base: RaceStateMessage = { type: 52, route: 0, phase: RacePhase.Running, wait: 0, goTick: 100, gate: 2, lap: 1, place: 2, racers: 4, penalty: 0, finish: 0, cash: 0, best: 0, results: [] };
@@ -9,6 +9,16 @@ describe('race overlay', () => {
   it('says nothing when not racing', () => {
     expect(raceHud(null, 0, 1)).toBeNull();
     expect(raceHud({ ...base, phase: RacePhase.Idle }, 0, 1)).toBeNull();
+  });
+  it('directs a wrong-boat driver to the ranger dock only at the Sawgrass line', () => {
+    const route = RACE_ROUTES.find((r) => r.id === 'sawgrass-run')!;
+    const line = route.waypoints[0]!;
+    const boat = { ...createBoat(7, line.x, line.z, 0, VehicleModel.JetSki), driver: 1 };
+    expect(raceEntryHint(route, boat, 1)).toMatchObject({ title: 'Sawgrass Run needs an airboat', lines: ['Take one from the ranger dock.'], canReset: false });
+    expect(raceEntryHint(route, boat, 2)).toBeNull();
+    expect(raceEntryHint(route, { ...boat, model: VehicleModel.Airboat }, 1)).toBeNull();
+    expect(raceEntryHint(route, { ...boat, z: line.z + RACE_JOIN_RADIUS + 1 }, 1)).toBeNull();
+    expect(raceEntryHint(undefined, boat, 1)).toBeNull();
   });
   it('shows the lobby wait and the countdown', () => {
     expect(raceHud({ ...base, phase: RacePhase.Lobby, wait: 300, racers: 1 }, 0, 1)!.title).toContain('starts in 10');
@@ -49,6 +59,16 @@ describe('race rings', () => {
     expect(raceDraws({ ...base, phase: RacePhase.Done })).toEqual([]);
     expect(raceDraws(null)).toEqual([]);
   });
+  it('keeps Sawgrass on the three-ring budget and offers the usual reset and touch controls', () => {
+    const route = RACE_ROUTES.findIndex((r) => r.id === 'sawgrass-run');
+    const state = { ...base, route, gate: 0 };
+    expect(raceDraws(state).map((d) => d.style)).toEqual(['next', 'later', 'later']);
+    const hud = raceHud(state, 150, 1);
+    expect(hud?.canReset).toBe(true);
+    expect(hud?.title).toContain(`gate 1/${RACE_ROUTES[route]!.waypoints.length}`);
+    expect(raceKeysLine(hud, RacePhase.Running, true)).toBeNull();
+  });
+
   it('lights the finish on the last gate and stops there', () => {
     const route = RACE_ROUTES[0]!;
     const total = route.waypoints.length * route.laps;

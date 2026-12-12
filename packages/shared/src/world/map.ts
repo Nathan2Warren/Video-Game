@@ -143,7 +143,8 @@ export function mapPois(layout: BlockLayout): MapPoi[] {
   // Where each checkpoint race starts, for the routes this layout has (the sky race only with the base).
   for (const r of routesIn(lands)) {
     const at = r.waypoints[0]!;
-    out.push({ id: `race-${r.id}`, kind: PoiKind.Race, name: `${r.name} start`, note: r.class === 'car' ? 'checkpoint race, any car' : r.class === 'boat' ? 'checkpoint race, any boat' : 'checkpoint race, any aircraft', x: at.x, z: at.z, ...(r.class === 'boat' ? { sea: true } : {}) });
+    const entry = r.airboatOnly ? 'airboats only' : r.class === 'car' ? 'any car' : r.class === 'boat' ? 'any boat' : 'any aircraft';
+    out.push({ id: `race-${r.id}`, kind: PoiKind.Race, name: `${r.name} start`, note: `checkpoint race, ${entry}`, x: at.x, z: at.z, ...(r.class === 'boat' ? { sea: true } : {}) });
   }
 
   // Skydiving ring courses (skydive/rules.ts): marked where the jump starts. The first two need the mainland, the third

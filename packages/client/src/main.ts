@@ -2166,7 +2166,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   /** Checkpoint races: the rings on the course and the clock, place and buttons. */
   const racesView = new RacesView();
   world.scene.add(racesView.group);
-  const raceUi = new RaceUi(() => playerId, (action) => connection.sendRaceAction(action), touchUi);
+  const raceUi = new RaceUi(() => playerId, (action) => connection.sendRaceAction(action), layout.lands, touchUi);
   const squadUi = new SquadUi(touchUi, 'Shop', 'Build', (order) => connection.sendSquadOrder(order), () => {
     touchControls?.release();
     input.releaseForMenu();
@@ -7703,7 +7703,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       skydiveUi.frame(estimatedTick);
       zombieUi.frame(estimatedTick);
       if (zombieRoom) squadUi.repairTarget = facingBarricade(barricades.panels, predictor.state, input.yaw);
-      raceUi.frame(estimatedTick);
+      raceUi.frame(estimatedTick, car);
       zombieUi.shopFrame(predictor.state.x, predictor.state.z, !car && !predictor.state.down, selfSnap?.owned ?? 0, selfSnap?.weapon ?? 0);
       if (selfSnap) storeUi.frame(predictor.state.x, predictor.state.y, predictor.state.z, !settings.isOpen && !car && !predictor.state.down, selfSnap.health, selfSnap.cash ?? 0, selfSnap.owned ?? 0);
     }

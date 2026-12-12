@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { crossedGate } from '../gate';
 import { onLand } from './block';
 import { CITY } from './city';
+import { gladeZoneAt, GladeZone } from './glades-bank';
 import { CITY_WITH_BASE } from './military';
 import { gatesToTake, RACE_ROUTES, routeGates, routesIn, startGate, type RaceRoute } from './races';
 
@@ -10,7 +11,7 @@ const onRoad = (x: number, z: number): boolean => CITY_WITH_BASE.roads.some((r) 
 
 describe('race routes', () => {
   it('each room has the routes whose land it has', () => {
-    expect(routesIn(CITY.lands).map((r) => r.id)).toEqual(['harbor-loop', 'bay-dash']);
+    expect(routesIn(CITY.lands).map((r) => r.id)).toEqual(['harbor-loop', 'bay-dash', 'sawgrass-run']);
     expect(routesIn(CITY_WITH_BASE.lands)).toHaveLength(RACE_ROUTES.length);
     expect(new Set(RACE_ROUTES.map((r) => r.id)).size).toBe(RACE_ROUTES.length);
   });
@@ -62,6 +63,19 @@ describe('race routes', () => {
         expect(onLand(CITY, p.x, p.z, 0), `${r.id} ${p.x},${p.z} is water`).toBe(false);
         // 12 m of water round each ring.
         for (const [dx, dz] of [[12, 0], [-12, 0], [0, 12], [0, -12]]) expect(onLand(CITY, p.x + dx!, p.z + dz!, 0), `${r.id} ${p.x},${p.z} clear`).toBe(false);
+      }
+    }
+  });
+
+  it('keeps the line between Sawgrass rings clear of mangrove and cypress stands', () => {
+    const points = RACE_ROUTES.find((r) => r.id === 'sawgrass-run')!.waypoints;
+    for (let i = 0; i < points.length; i++) {
+      const a = points[i]!;
+      const b = points[(i + 1) % points.length]!;
+      const metres = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z));
+      for (let j = 0; j < metres; j++) {
+        const zone = gladeZoneAt(a.x + (b.x - a.x) * j / metres, a.z + (b.z - a.z) * j / metres);
+        if (zone === GladeZone.Mangrove || zone === GladeZone.Cypress) throw new Error(`Trees on Sawgrass leg ${i}, metre ${j}`);
       }
     }
   });

@@ -2,10 +2,11 @@ import {
   crossedGate,
   formatRaceTime,
   gatesToTake,
+  isAirboat,
   MessageType,
+  nearRaceStart,
   RACE_COUNTDOWN_TICKS,
   RACE_GRACE_TICKS,
-  RACE_JOIN_HEIGHT,
   RACE_JOIN_RADIUS,
   RACE_LIMIT_TICKS,
   RACE_LOBBY_MIN_TICKS,
@@ -121,12 +122,8 @@ export class Races {
   private raceVehicle(run: Run, id: number): VehicleState | undefined {
     const p = this.sim.players.get(id);
     const v = p?.vehicle ? this.sim.vehicles.get(p.vehicle) : undefined;
-    return v && v.driver === id && !v.wrecked && raceClassOf(v) === run.route.class ? v : undefined;
-  }
-
-  private nearStart(run: Run, v: VehicleState, within: number): boolean {
-    const s = run.route.waypoints[0]!;
-    return Math.hypot(v.x - s.x, v.z - s.z) <= within && Math.abs(v.y - s.y) <= RACE_JOIN_HEIGHT;
+    if (!v || v.driver !== id || v.wrecked || (run.route.airboatOnly && !isAirboat(v))) return undefined;
+    return raceClassOf(v) === run.route.class ? v : undefined;
   }
 
   /** Someone driving up to the start line joins the lobby (opening it, if it was idle). */
@@ -136,7 +133,7 @@ export class Races {
       if (this.byPlayer.has(id) || (this.sulk.get(id) ?? 0) > tick) continue;
       const v = this.raceVehicle(run, id);
       // A car idling at the kerb is not an entry: only one driven up to the line joins.
-      if (!v || Math.abs(v.speed) < RACE_JOIN_SPEED || !this.nearStart(run, v, RACE_JOIN_RADIUS)) continue;
+      if (!v || Math.abs(v.speed) < RACE_JOIN_SPEED || !nearRaceStart(run.route, v)) continue;
       if (run.phase === RacePhase.Idle) {
         run.phase = RacePhase.Lobby;
         run.lobbyEnd = tick + RACE_LOBBY_TICKS;
@@ -153,7 +150,7 @@ export class Races {
   private lobby(run: Run, tick: number): void {
     for (const racer of [...run.racers.values()]) {
       const v = this.raceVehicle(run, racer.id);
-      if (!v || !this.nearStart(run, v, WANDER)) this.leave(run, racer.id);
+      if (!v || !nearRaceStart(run.route, v, WANDER)) this.leave(run, racer.id);
     }
     if (run.racers.size === 0) {
       run.phase = RacePhase.Idle;
@@ -208,13 +205,14 @@ export class Races {
         if (!this.sim.players.has(racer.id) || ++racer.out >= RACE_OUT_TICKS) this.drop(run, racer);
         continue;
       }
-      racer.out = 0;
       const now = { x: v.x, y: v.y + this.lift(v), z: v.z };
-      if (crossedGate(racer.prev, now, run.gates[racer.gate % n]!)) {
+      // On the marsh course, swapping back into an airboat must not credit a crossing in an ordinary boat.
+      if ((!run.route.airboatOnly || !racer.out) && crossedGate(racer.prev, now, run.gates[racer.gate % n]!)) {
         racer.gate++;
         run.dirty = true;
         if (racer.gate >= total) this.finish(run, racer, tick);
       }
+      racer.out = 0;
       racer.prev = now;
     }
     const open = [...run.racers.values()].some((r) => !r.finish && !r.dnf);
