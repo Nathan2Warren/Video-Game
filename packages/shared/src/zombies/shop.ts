@@ -142,10 +142,14 @@ export function shopOffer(spot: number, owned: number, inHand: number): ShopOffe
 export const ZOMBIE_NOTICES = ['', 'Not enough points', 'Ammo is full', 'Armor is full', 'Bought', 'Armor on', 'Ammo refilled', 'The crate is rolling', 'You have every gun in the crate',
   'Squad funds changed. Try again.', 'Not enough squad scrap', 'Already at max rank', 'Everyone is at full health',
   'Shield already used this wave', 'Guard upgraded', 'Recovery upgraded', 'Salvage upgraded', 'Squad healed', 'Squad shield active',
+  'Barricade built. Face it to repair.', 'Barricade repaired', 'Built a barricade and retired the oldest',
+  'Stand on foot to build', 'Find clear, level ground', 'Infected in the way', 'Aim at the damaged barricade again', 'Barricade at full strength',
 ] as const;
 export const ZombieNotice = { None: 0, Poor: 1, AmmoFull: 2, ArmorFull: 3, Bought: 4, Armored: 5, Refilled: 6, Rolling: 7, CrateEmpty: 8,
   StaleOrder: 9, ScrapPoor: 10, MaxRank: 11, Healthy: 12, ShieldUsed: 13,
   Guard: 14, Recovery: 15, Salvage: 16, Aid: 17, Shelter: 18,
+  Built: 19, Repaired: 20, Rebuilt: 21, BarricadeOnFoot: 22, BarricadeBlocked: 23,
+  BarricadeOccupied: 24, BarricadeMoved: 25, BarricadeFull: 26,
 } as const;
 
 /** Points a late joiner starts with: half the room's median, rounded down to 50, so joining wave 6 isn't hopeless. */
