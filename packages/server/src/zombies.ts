@@ -35,7 +35,7 @@ import {
   zombieLook,
   bodyFromLook,
   ZOMBIE_REACH,
-  ZOMBIE_RUN_SPEED,
+  zombieRunSpeed,
   ZOMBIE_RUNNER_HEALTH,
   ZOMBIE_SPAWN_FAR,
   ZOMBIE_SPAWN_NEAR,
@@ -939,7 +939,7 @@ export class Zombies {
     } else if (z.lure && tick >= z.lureUntil) z.lure = 0;
     if (!target) return;
     if (z.strain !== 'ordinary' && this.special.act(z, target, best, tick, this.waves.wave)) return;
-    const speed = z.crawling ? ZOMBIE_CRAWL_SPEED : (z.runner ? ZOMBIE_RUN_SPEED : zombieWalkSpeed(this.waves.wave)) * this.special.speed(z, target.id);
+    const speed = z.crawling ? ZOMBIE_CRAWL_SPEED : (z.runner ? zombieRunSpeed(this.waves.wave) : zombieWalkSpeed(this.waves.wave)) * this.special.speed(z, target.id);
     let tx = target.x;
     let tz = target.z;
     if (best > STRAIGHT_RANGE && target.kind === 'player') {
