@@ -1,0 +1,31 @@
+import { describe, expect, it } from 'vitest';
+import { SUPPLY_CHANNEL_TICKS, TICK_HZ } from '@game/shared';
+import { UpgradeHold } from './supply-upgrade';
+
+describe('Supply upgrade input', () => {
+  it('renews a held button twice per second and releases immediately without sending client progress', () => {
+    const commands: number[] = [];
+    const control = new UpgradeHold((site) => commands.push(site));
+    for (let tick = 0; tick < SUPPLY_CHANNEL_TICKS; tick++) control.sample(tick, true, 2, tick > 4);
+    expect(commands).toEqual(Array(60).fill(2));
+    control.sample(SUPPLY_CHANNEL_TICKS, false, 2, true);
+    control.sample(SUPPLY_CHANNEL_TICKS + 1, false, 2, false);
+    expect(commands.slice(60)).toEqual([-1]);
+  });
+
+  it('requires a fresh press after the server interrupts or the player leaves the console', () => {
+    const commands: number[] = [];
+    const control = new UpgradeHold((site) => commands.push(site));
+    control.sample(0, true, -1, false);
+    control.sample(1, true, 3, false);
+    control.sample(2, true, 3, true);
+    control.sample(3, true, 3, false);
+    control.sample(TICK_HZ, true, 3, false);
+    expect(commands).toEqual([3, -1]);
+    control.sample(40, false, 3, false);
+    control.sample(41, true, 3, false);
+    control.sample(42, true, -1, false);
+    control.sample(43, true, 4, false);
+    expect(commands).toEqual([3, -1, 3, -1]);
+  });
+});

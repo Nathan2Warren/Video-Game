@@ -2,6 +2,11 @@ import { SquadFund } from './squad-fund';
 import { Barricades } from './barricades';
 import {
   MAX_HEALTH,
+  SUPPLY_HEAL,
+  SUPPLY_CHANNEL_TICKS,
+  atSupplyFloor,
+  breaksUpgrade,
+  supplyAt,
   type SquadOrder,
   aimedZone,
   HitZone,
@@ -108,8 +113,8 @@ export interface ZombieHost {
   maul?(id: number, amount: number, tick: number): void;
   /** Pedestrians within `radius` of (x, z) run from it. */
   scare?(x: number, z: number, radius: number, tick: number): void;
-  /** A kill dropped ammo: some rounds for the killer's gun in hand (or another carried gun short of spare rounds). */
-  scavenge?(id: number): void;
+  /** Add spare rounds to a carried gun, capped at its usual reserve. */
+  scavenge?(id: number, source?: 'drop' | 'case'): void;
 }
 
 /** Someone the infected bit, as they stood when they fell. */
@@ -281,6 +286,7 @@ export class Zombies {
   private sent = -1;
   private injured = false;
   private lastPhase = this.waves.phase;
+  private lastHold = 0;
   /** Each player's points, kills and armor this game (never saved: points are not cash). */
   private readonly purses = new Map<number, Purse>();
   /** What each player was last sent of their own side, so it goes again only when it changes. */
@@ -306,7 +312,9 @@ export class Zombies {
   }
 
   input(id: number, input: InputCommand, tick: number): InputCommand {
-    return this.special.input(id, input, tick);
+    const result = this.special.input(id, input, tick);
+    if (this.squad.channel?.player === id && (breaksUpgrade(input) || breaksUpgrade(result))) this.interruptUpgrade(id);
+    return result;
   }
 
   flushInfected(ids: Iterable<number>, send: (id: number, m: InfectedStateMessage) => void): void {
@@ -322,6 +330,7 @@ export class Zombies {
   }
 
   remove(id: number): void {
+    this.interruptUpgrade(id);
     this.special.removePlayer(id);
     this.joiners.delete(id);
     this.purses.delete(id);
@@ -403,6 +412,8 @@ export class Zombies {
     if (a) return this.hurtAlly(a, amount, tick);
     const z = this.zombies.get(id);
     if (!z || z.health <= 0) return false;
+    // A squad's finds only improve its shots against infected. Allies and other damage keep their usual rules.
+    if ((how === 'body' || how === 'head') && this.joined.has(attacker)) amount *= (100 + this.squad.shotBonus) / 100;
     // Headshots grow with the wave's toughness, so a head drops one as fast in wave 8 as in wave 1.
     const brute = z.body === ZOMBIE_BRUTE_BODY;
     if (how === 'head') amount = amount * z.maxHealth / (baseHealth(z.runner, brute) * infectedHealth(z.strain));
@@ -418,7 +429,7 @@ export class Zombies {
       if (z.health <= 0) {
         purse.points += ZOMBIE_KILL_POINTS[how] * (brute ? 10 : 1);
         purse.kills++;
-        // Ammo is scarce in a zombie game: kills are where it comes from.
+        // Kills can still drop spare rounds between supply runs.
         if (this.rng.next() < ZOMBIE_AMMO_DROP) this.host.scavenge?.(attacker);
       }
     }
@@ -490,6 +501,8 @@ export class Zombies {
     this.lastPhase = this.waves.phase;
     this.enrol(tick);
     this.living = this.living.filter((z) => z.health > 0);
+    // Restock before checking positions, so a final pickup on the wave boundary can't pay twice.
+    if (this.waves.phase === 'breather' && tick >= this.waves.nextAt) this.squad.restock();
     const up = this.upPlayers();
     const out = this.waves.step(tick, this.living.length, up.length, this.joined.size);
     if (this.lastPhase === 'wave' && this.waves.phase !== 'wave') this.special.reset();
@@ -538,6 +551,8 @@ export class Zombies {
     this.hittable.length = 0;
     for (const z of this.living) this.hittable.push(z);
     for (const a of this.allies.values()) if (a.health > 0) this.hittable.push(a);
+    // A hit on the last tick still interrupts the attempt.
+    this.advanceUpgrade(tick);
   }
 
   private forget(id: number): void {
@@ -596,6 +611,7 @@ export class Zombies {
     const purse = this.purses.get(id);
     const soaked = purse ? Math.min(purse.armor, amount) : 0;
     if (purse) purse.armor -= soaked;
+    if (soaked) this.interruptUpgrade(id);
     if (soaked < amount) this.host.hurt(id, amount - soaked, tick);
     if (isDead(p)) {
       this.purse(id).turned = true;
@@ -772,12 +788,7 @@ export class Zombies {
     const notice = this.squad.buy(order.supply, w.wave, tick, this.anyInjured());
     this.squadNotice(id, notice);
     if (this.squad.purchases === order.purchases) return false;
-    if (notice === ZombieNotice.Aid) {
-      for (const member of this.joined) {
-        const player = this.sim.players.get(member);
-        if (player && !isDead(player)) player.health = Math.min(MAX_HEALTH, (player.health ?? MAX_HEALTH) + 40);
-      }
-    }
+    if (notice === ZombieNotice.Aid) this.healSquad(40);
     w.revision++;
     return true;
   }
@@ -842,6 +853,65 @@ export class Zombies {
     }
   }
 
+  private healSquad(amount: number): void {
+    for (const member of this.joined) {
+      const p = this.sim.players.get(member);
+      if (p && !isDead(p)) p.health = Math.min(MAX_HEALTH, (p.health ?? MAX_HEALTH) + amount);
+    }
+  }
+
+  /** One channel per squad. A held control sends a small renewal twice a second, never progress. */
+  holdUpgrade(id: number, site: number, tick: number): void {
+    if (site === -1) return this.interruptUpgrade(id);
+    const active = this.squad.channel;
+    if (active && (active.player !== id || active.site !== site)) return;
+    if (!this.atConsole(id, site)) return;
+    if (!active) {
+      if (!this.squad.available(site)) return;
+      this.squad.channel = { player: id, site, endsAt: tick + SUPPLY_CHANNEL_TICKS };
+      this.waves.revision++;
+    }
+    this.lastHold = tick;
+  }
+
+  interruptUpgrade(id: number): void {
+    if (this.squad.channel?.player !== id) return;
+    this.squad.channel = null;
+    this.waves.revision++;
+  }
+
+  private atConsole(id: number, site: number): boolean {
+    const p = this.sim.players.get(id);
+    return !!p && this.on && this.joined.has(id) && !isDead(p) && this.waves.phase !== 'over' && this.waves.phase !== 'idle' &&
+      atSupplyFloor(p) && p.vx * p.vx + p.vz * p.vz < 0.01 && supplyAt(p.x, p.z, 0) === site;
+  }
+
+  private advanceUpgrade(tick: number): void {
+    const active = this.squad.channel;
+    if (!active) return;
+    // A suspended tab cannot keep earning progress without fresh input.
+    if (tick - this.lastHold > TICK_HZ * 1.5 || !this.atConsole(active.player, active.site)) {
+      this.interruptUpgrade(active.player);
+    } else if (tick >= active.endsAt) {
+      this.squad.completeUpgrade();
+      this.waves.revision++;
+    }
+  }
+
+  /** The server checks actual feet, never the camera or a client-supplied site. */
+  private collectSupply(x: number, z: number): void {
+    const kind = this.squad.search(x, z);
+    if (!kind) return;
+    if (kind === 'aid') this.healSquad(SUPPLY_HEAL);
+    else {
+      for (const member of this.joined) {
+        const p = this.sim.players.get(member);
+        if (p && !isDead(p)) this.host.scavenge?.(member, 'case');
+      }
+    }
+    this.waves.revision++;
+  }
+
   /** Joined players still on their feet (in a car counts: the zombies just can't reach them). */
   private upPlayers(): { id: number; x: number; z: number; vehicle: boolean }[] {
     const out: { id: number; x: number; z: number; vehicle: boolean }[] = [];
@@ -856,6 +926,9 @@ export class Zombies {
         }
         this.dirty.add(id);
         continue;
+      }
+      if (this.waves.phase !== 'idle' && this.waves.phase !== 'over' && atSupplyFloor(p)) {
+        this.collectSupply(p.x, p.z);
       }
       out.push({ id, x: p.x, z: p.z, vehicle: p.vehicle !== 0 });
     }

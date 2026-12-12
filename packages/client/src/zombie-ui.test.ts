@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { MessageType, TICK_HZ, type ZombieStateMessage } from '@game/shared';
+import { ALL_SUPPLIES, SUPPLY_SITES, MessageType, TICK_HZ, type ZombieStateMessage } from '@game/shared';
 import { Weapon, weaponBit, ZOMBIE_SHOP } from '@game/shared';
-import { gunName, shopPrompt, zombieHud } from './zombie-ui';
+import { gunName, shopPrompt, supplyGuide, supplyNews, zombieHud } from './zombie-ui';
 
-const state = (over: Partial<ZombieStateMessage> = {}): ZombieStateMessage => ({ type: MessageType.ZombieState, phase: 'idle', wave: 0, left: 0, nextAt: 0, kills: 0, joined: false, board: [], scrap: 120, squad: { runId: 0, purchases: 0, guard: 0, recovery: 0, salvage: 0, injured: false, shelterUsed: false, shelterUntil: 0 }, points: 0, myKills: 0, armor: 0, reserve: [], roll: { weapon: -1, at: 0 }, notice: 0, noticeSeq: 0, ...over });
+const state = (over: Partial<ZombieStateMessage> = {}): ZombieStateMessage => ({ type: MessageType.ZombieState, phase: 'idle', wave: 0, left: 0, nextAt: 0, kills: 0, joined: false, board: [], scrap: 120, squad: { searched: 0, upgraded: 0, channel: null, runId: 0, purchases: 0, guard: 0, recovery: 0, salvage: 0, injured: false, shelterUsed: false, shelterUntil: 0 }, points: 0, myKills: 0, armor: 0, reserve: [], roll: { weapon: -1, at: 0 }, notice: 0, noticeSeq: 0, ...over });
 
 describe('Zombie Survival overlay', () => {
   it('says nothing outside a Zombie Survival room (no game state)', () => {
@@ -76,5 +76,33 @@ describe('Zombie Survival overlay', () => {
 
   it('names the guns for the shop', () => {
     expect([gunName(Weapon.Smg), gunName(Weapon.Lmg), gunName(Weapon.Launcher), gunName(Weapon.Rifle), gunName(Weapon.Shotgun)]).toEqual(['SMG', 'LMG', 'RPG', 'Sniper rifle', 'Shotgun']);
+  });
+});
+
+describe('Squad supply guide', () => {
+  it('rotates the nearest unsearched case with the camera and retires completed sites', () => {
+    const first = SUPPLY_SITES[0];
+    expect(supplyGuide(0, first.x, first.z + 4, 0)?.text).toBe('↑ Low Tide · 4 m');
+    expect(supplyGuide(0, first.x, first.z + 4, Math.PI)?.text).toBe('↓ Low Tide · 4 m');
+    expect(supplyGuide(1, first.x, first.z, 0)?.site).not.toBe(first);
+    const pinned = SUPPLY_SITES[4];
+    expect(supplyGuide(0, first.x, first.z, 0, pinned)?.site).toBe(pinned);
+    expect(supplyGuide(1 << 4, first.x, first.z, 0, pinned)?.site).toBe(first);
+    expect(supplyGuide(ALL_SUPPLIES, first.x, first.z, 0)).toBeNull();
+  });
+
+  it('groups simultaneous finds without replaying rewards for late joins, new games or restocks', () => {
+    const at = (searched: number, upgraded = 0, runId = 1) =>
+      state({ joined: true, phase: 'wave', squad: { ...state().squad, runId, searched, upgraded } });
+    expect(supplyNews(null, at(3))).toBe('');
+    expect(supplyNews(at(0), at(3, 0, 2))).toBe('');
+    expect(supplyNews(at(0), at(3))).toBe('Heal up to 30 HP · Up to 1 spare mag · +30 scrap');
+    expect(supplyNews(at(ALL_SUPPLIES, 1), at(0, 1))).toBe('Buildings restocked');
+    expect(supplyNews(at(ALL_SUPPLIES, 1), at(1, 1))).toBe('Up to 1 spare mag · +15 scrap');
+    expect(supplyNews(at(0, 1), at(1, 1))).not.toContain('damage');
+    expect(supplyNews(at(1), at(1, 1))).toBe('Squad upgraded · +5% shot damage');
+    const active = at(1);
+    active.squad.channel = { player: 1, site: 0, endsAt: 1234 };
+    expect(supplyNews(active, at(1))).toBe('Upgrade interrupted');
   });
 });

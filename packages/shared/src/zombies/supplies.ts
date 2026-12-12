@@ -1,3 +1,5 @@
+import type { SupplyProgress } from './supply-sites';
+
 /** Prices and labels are shared so the server and the live squad panel quote the same next rank. */
 export const SUPPLIES = [
   { id: 'guard', name: 'Guard', prices: [80, 160, 280], detail: 'Take 10% less damage per rank.' },
@@ -8,7 +10,7 @@ export const SUPPLIES = [
 ] as const;
 export type Supply = (typeof SUPPLIES)[number]['id'];
 
-export interface SquadStatus {
+export interface SquadStatus extends SupplyProgress {
   runId: number;
   purchases: number;
   guard: number;

@@ -646,7 +646,7 @@ export class Room {
       },
       maul: (id, amount, tick) => this.combat.hurt(id, amount, tick),
       scare: (x, z, radius, tick) => this.peds.alarm(x, z, radius, tick),
-      scavenge: (id) => this.combat.scavenge(id),
+      scavenge: (id, source) => this.combat.scavenge(id, source),
     }, this.mode === 'zombies', options.zombieStartPoints ?? 0);
     this.combat.zombies = this.zombies;
     if (this.mode === 'zombies') {
@@ -1055,6 +1055,8 @@ export class Room {
     this.smuggling.join(id);
     this.looks.resend(id);
     this.bounties.join(id);
+    // A resume can replace a live socket before its close event. A held control cannot transfer.
+    this.zombies.interruptUpgrade(id);
     this.zombies.join(id); // Resend survival membership so a reconnected player can opt back in to voice.
   }
 
