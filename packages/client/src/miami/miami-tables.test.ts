@@ -43,7 +43,7 @@ describe("Miami's data tables on the client (#1551)", () => {
   });
 
   it('holds the ground tiles round the camera and drops everything on dispose', async () => {
-    const { c } = client();
+    const { c, urls } = client();
     const at = miamiToWorld(80, -335);
     c.update(at.x, at.z);
     await c.groundStore();
@@ -55,13 +55,45 @@ describe("Miami's data tables on the client (#1551)", () => {
     c.dispose();
     expect(c.groundField).toBeNull();
     expect(c.counts).toEqual({ fetched: [], groundTiles: 0 });
+    expect(await c.groundStore()).toBeNull();
+    expect(urls).toHaveLength(1);
   });
 
-  it('ignores a fetch that lands after dispose', async () => {
-    const { c } = client();
+  it('starts no work from a late frame or request after the view closes', async () => {
+    const { c, urls } = client();
+    c.dispose();
+    const at = miamiToWorld(80, -335);
+    c.update(at.x, at.z);
+    await expect(c.load('miami/lamps')).rejects.toThrow(/dropped/);
+    expect(await c.groundStore()).toBeNull();
+    expect(urls).toEqual([]);
+  });
+
+  it('cancels a pending fetch and skips its body even if the response still arrives', async () => {
+    let signal: AbortSignal | undefined;
+    let reads = 0;
+    const c = new MiamiTablesClient(lookup, async (_url, options) => {
+      signal = options.signal;
+      return { ok: true, arrayBuffer: async () => { reads++; return new ArrayBuffer(0); } };
+    });
     const p = c.load('miami/bathymetry');
     c.dispose();
     await expect(p).rejects.toThrow(/dropped/);
+    expect(signal?.aborted).toBe(true);
+    expect(reads).toBe(0);
+    expect(c.counts.fetched).toEqual([]);
+  });
+
+  it('skips decoding a body that finishes after the view closes', async () => {
+    const c = new MiamiTablesClient(lookup, async () => ({
+      ok: true,
+      arrayBuffer: async () => {
+        c.dispose();
+        return new ArrayBuffer(0); // Would fail to parse if the late response were still decoded.
+      },
+    }));
+    await expect(c.load('miami/trees')).rejects.toThrow(/dropped/);
+    expect(c.counts.fetched).toEqual([]);
   });
 
   it('reads nothing from a build without the table', async () => {

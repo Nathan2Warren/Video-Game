@@ -23,29 +23,38 @@ export class MiamiTablesClient {
   private ground: MiamiGroundStore | null = null;
   private groundLoad: Promise<MiamiGroundStore | null> | null = null;
   private groundAt = Number.NaN;
-  private disposed = false;
+  private readonly lifetime = new AbortController();
+
+  private get disposed(): boolean {
+    return this.lifetime.signal.aborted;
+  }
+
   /** Table ids fetched so far (__game.miami.tables). */
   readonly fetched: MiamiTableId[] = [];
 
   constructor(
     private readonly lookup: MiamiTableLookup,
-    private readonly fetchImpl: (url: string) => Promise<{ ok: boolean; arrayBuffer(): Promise<ArrayBuffer> }> = (url) => fetch(url),
+    private readonly fetchImpl: (url: string, options: { signal: AbortSignal }) => Promise<{ ok: boolean; arrayBuffer(): Promise<ArrayBuffer> }> = (url, options) => fetch(url, options),
     private readonly inflate: Inflate = browserInflate,
   ) {}
 
   /** A table by manifest id: fetched and read once. Rejects when the build lacks it or after dispose. */
   load(id: MiamiTableId): Promise<MiamiTableFile> {
+    const { signal } = this.lifetime;
+    if (signal.aborted) return Promise.reject(signal.reason);
     let p = this.files.get(id);
     if (!p) {
       const found = this.lookup(id);
       p = !found
         ? Promise.reject(new Error(`Miami table ${id} is not in the asset manifest`))
-        : this.fetchImpl(found.url)
+        : this.fetchImpl(found.url, { signal })
             .then(async (res) => {
+              signal.throwIfAborted();
               if (!res.ok) throw new Error(`Miami table ${id}: HTTP error`);
-              const file = readMiamiTable(new Uint8Array(await res.arrayBuffer()));
+              const bytes = await res.arrayBuffer();
+              signal.throwIfAborted();
+              const file = readMiamiTable(new Uint8Array(bytes));
               if (file.schemaVersion !== found.entry.schemaVersion || file.sourceSha256 !== found.entry.sourceSha256) throw new Error(`Miami table ${id} doesn't match its manifest entry`);
-              if (this.disposed) throw new Error('Miami tables were dropped');
               this.fetched.push(id);
               return file;
             });
@@ -56,10 +65,11 @@ export class MiamiTablesClient {
 
   /** The real ground's store (miami/ground), or null when the build has no ground table. */
   groundStore(): Promise<MiamiGroundStore | null> {
+    if (this.disposed) return Promise.resolve(null);
     this.groundLoad ??= this.load('miami/ground').then(
       (file) => (this.disposed ? null : (this.ground = new MiamiGroundStore(file, this.inflate))),
       (error: unknown) => {
-        console.warn('Miami ground table', error);
+        if (!this.disposed) console.warn('Miami ground table', error);
         return null;
       },
     );
@@ -74,7 +84,7 @@ export class MiamiTablesClient {
   /** Each frame: keeps the ground tiles round (x, z) decoded (worked out again only when the camera crosses a tile). */
   update(x: number, z: number): void {
     if (!this.ground) {
-      void this.groundStore();
+      if (!this.disposed) void this.groundStore();
       return;
     }
     const t = tileAt(x, z);
@@ -92,9 +102,10 @@ export class MiamiTablesClient {
 
   /** Drops every table and decoded tile (the view's dispose). */
   dispose(): void {
-    this.disposed = true;
+    this.lifetime.abort(new Error('Miami tables were dropped'));
     this.ground?.release(this);
     this.ground = null;
+    this.groundLoad = null; // A fulfilled promise also retains the store and its compressed table.
     this.files.clear();
     this.fetched.length = 0;
   }
