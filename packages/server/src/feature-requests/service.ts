@@ -172,7 +172,8 @@ export interface CheckoutContext {
 // A sponsor covers the full price even when the request waits for manual review. A board request
 // approved for a full-price checkout also leaves the pledge drive, whoever completes that checkout.
 function releasesPledges(r: FrRecord): boolean {
-  const manualCheckout = r.votingOpenedAt !== null && r.approvedAt !== null && r.funding === null && !r.free;
+  // Hiding a veto-window winner keeps its funding label. Only release() records an automatic approval.
+  const manualCheckout = r.votingOpenedAt !== null && r.approvedAt !== null && r.approvedBy !== 'community' && !r.free;
   return r.funding === 'sponsor' || manualCheckout || r.status === 'closed' || r.status === 'rejected' || r.status === 'failed' || r.status === 'cancelled';
 }
 

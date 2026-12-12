@@ -170,6 +170,30 @@ describe('ship charges, other endings release', () => {
     expect(t.payments.charges).toEqual([]);
   });
 
+  it.each(['pledge', 'community'])('releases pledges when a hidden %s winner switches to manual checkout', async (funding) => {
+    const t = setup({ vetoHours: 24, communityBudgetCents: 300 });
+    const id = await t.onBoard();
+    const requester = (await t.store.account((await t.get(id)).accountId!))!;
+    const owner = await t.account({ owner: true });
+    const backer = await t.account();
+    await t.pledge(backer, id, funding === 'pledge' ? 500 : 300);
+    await t.fr.vote(backer, id, { ip: '', installId: null });
+    await t.fr.idle();
+    expect(await t.get(id)).toMatchObject({ status: 'pending_veto', funding });
+
+    await t.fr.hide(owner, id, 'Review the scope');
+    await t.fr.approve(owner, id, { spec: 'Add a fishing pier to Harbor Key. Acceptance: players can fish there.', tier: 'small' });
+    const { url } = await t.fr.checkout(requester, id, true, CTX);
+    const sessionId = new URL(url).searchParams.get('session')!;
+    await t.fr.applyPaymentEvent({ id: 'evt_paid', type: 'paid', sessionId, amountCents: 500, paymentIntent: 'pi_checkout' });
+    await t.settle();
+    await t.fr.ship(owner, id);
+    await t.fr.idle();
+    expect(t.payments.charges).toEqual([]);
+    expect((await t.pledges(id))[0]!.status).toBe('released');
+    expect((await t.fr.inbox(backer)).items.filter((i) => i.kind === 'pledge_released')).toHaveLength(1);
+  });
+
   it('a declined card gets a retry link for 7 days, is charged once saved again, and a big shortfall alerts the owner', async () => {
     const t = setup();
     const id = await t.onBoard();
