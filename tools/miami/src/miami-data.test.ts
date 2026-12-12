@@ -5,7 +5,9 @@
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { loadBuildings, loadLandmarks, MIAMI_DATA_DIR, MIAMI_ORIGIN, type MiamiBuilding, type Pt } from './data';
+import { loadBuildings, loadLandmarks, MIAMI_DATA_DIR, MIAMI_ORIGIN, readLocal, type MiamiBuilding, type Pt } from './data';
+import profiles from '../../../assets/miami/crossings.json';
+import { crossingLookup } from '../../../packages/shared/src/world/miami/crossings';
 
 const buildings = loadBuildings();
 const landmarks = loadLandmarks().items;
@@ -367,9 +369,16 @@ describe('Miami landmarks', () => {
 
 describe('Miami data rights', () => {
   it('ships no county-derived fields or county services in assets/miami', () => {
-    for (const f of readdirSync(MIAMI_DATA_DIR).filter((n) => statSync(join(MIAMI_DATA_DIR, n)).isFile() && n.endsWith('.json'))) {
-      // The Courthouse's landmark id is a public building's name, not a county field.
-      const text = readFileSync(join(MIAMI_DATA_DIR, f), 'utf8').replaceAll('miami-dade-county-courthouse', 'courthouse');
+    // Every JSON file, the facade records' folder and water/ included (a directory read as a file failed this test).
+    for (const f of readdirSync(MIAMI_DATA_DIR, { recursive: true, encoding: 'utf8' })) {
+      if (!statSync(join(MIAMI_DATA_DIR, f)).isFile() || !f.endsWith('.json')) continue;
+      // The Courthouse's landmark id is a public building's name, not a county field; water/sources.json's
+      // `countyRejections` and water/delta-7c.json's `countyDropped` count the county values the ingests dropped (logs,
+      // not county data).
+      const text = readFileSync(join(MIAMI_DATA_DIR, f), 'utf8')
+        .replaceAll('miami-dade-county-courthouse', 'courthouse')
+        .replaceAll('"countyRejections":', '"rejections":')
+        .replaceAll('"countyDropped":', '"dropped":');
       expect(text, f).not.toMatch(/arcgis\.com|gisweb\.miamidade|county_?2d|county_?3d|county2015|county_folio/i);
       // No county record keys or ids in any field name.
       expect(text, f).not.toMatch(/"[^"]*(county|footprint_?id|objectid|ubid|folio|globalid)[^"]*":/i);
@@ -394,5 +403,193 @@ describe('Miami data rights', () => {
     }
     const sources = (buildings.meta as { sources: Record<string, string> }).sources;
     expect(sources.lidarTraces).toMatch(/NOAA OCM dataset 10338.*InPort 76028.*CC0/);
+  });
+});
+
+// #1339: independent checks against the original survey rows. Read only the fixed,
+// unquoted measurement columns (the free-text notes at the end can contain commas).
+
+describe('Miami physical crossings (#1339)', () => {
+  const packet = join(MIAMI_DATA_DIR, '../../docs/miami-recreation');
+  const h2 = 'handoff-2/crossings/';
+  const islands = 'data/islands/';
+  const csv = (name: string) => readFileSync(join(packet, name), 'utf8').trim().split(/\r?\n/).slice(1).map((row) => row.split(','));
+  const geo = (name: string) => JSON.parse(readFileSync(join(packet, name), 'utf8')) as {
+    metadata: { coordinate_frame: { utm_origin_easting_m: number; utm_origin_northing_m: number } };
+    features: { id: string; geometry: { coordinates: Pt[] }; properties: { kind: string; source_urls: string[] } }[];
+  };
+  const cs = profiles.crossings;
+  type Structure = typeof cs[number];
+  const structure = (id: string) => cs.find((c) => c.id === id)!;
+  const { deckNavd88At } = crossingLookup(new Map(cs.map((c) => [c.id, {
+    axis: Float32Array.from(c.axis.flat()),
+    profile: Float32Array.from(c.deck.flatMap((p) => [p.s, p.deckTopNavd88])),
+  }])));
+  function project(line: readonly number[][], x: number, z: number) {
+    let best = Infinity, station = 0, walked = 0;
+    for (let i = 1; i < line.length; i++) {
+      const a = line[i - 1]!, b = line[i]!;
+      const dx = b[0]! - a[0]!, dz = b[1]! - a[1]!, len = Math.hypot(dx, dz);
+      if (!len) continue;
+      const u = x - a[0]!, v = z - a[1]!;
+      const t = Math.min(1, Math.max(0, (u * dx + v * dz) / (len * len)));
+      const distance = Math.hypot(u - dx * t, v - dz * t);
+      if (distance < best) { best = distance; station = walked + t * len; }
+      walked += len;
+    }
+    return { distance: best, station };
+  }
+
+  it('holds both input frames at the declared UTM origin and carries every OSM interval once', () => {
+    const roads = geo(h2 + 'causeways.geojson');
+    for (const source of [roads, geo(islands + 'island-bridge-axes.geojson')]) {
+      const f = source.metadata.coordinate_frame;
+      expect([f.utm_origin_easting_m, f.utm_origin_northing_m]).toEqual(profiles.meta.packetFrame.originUtm17n);
+    }
+    const spans = roads.features.filter((f) => f.properties.kind === 'bridge_span').map((f) => f.id.slice(5));
+    expect(spans).toHaveLength(46);
+    expect(cs.flatMap((c) => c.intervals.map((p) => p.id)).sort()).toEqual([...spans, '874543', 'star-link'].sort());
+    expect(new Set(cs.map((c) => c.id)).size).toBe(cs.length);
+    expect(profiles.meta.frame).toBe('packet-local');
+  });
+
+  it('uses listed OSM ways only, including Star and the Bear Cut extension, and flags every outlying axis', () => {
+    const streets = readLocal<{ items: { osm: string; osmWays?: [string, number[]][]; points: Pt[] }[] }>('streets.json');
+    const bear = geo(h2 + 'causeways.geojson').features.filter((f) => f.id.startsWith('span-osm-w'));
+    for (const c of cs) {
+      expect(c.osmWays.length).toBeGreaterThan(0);
+      for (const way of c.osmWays) expect(way).toMatch(/^w\d+$/);
+      const lines = streets.items.filter((r) => c.osmWays.includes(r.osm) || r.osmWays?.some(([w]) => c.osmWays.includes(w))).map((r) => r.points);
+      for (const f of bear) if (f.properties.source_urls.some((u) => c.osmWays.includes('w' + u.split('/').at(-1)))) lines.push(f.geometry.coordinates);
+      expect(c.axis.length).toBeGreaterThan(1);
+      for (const pt of c.axis) expect(Math.min(...lines.map((l) => project(l, pt[0]!, pt[1]!).distance)), c.id).toBeLessThan(0.5);
+      expect(c.beyondSea).toBe(c.axis.some(([x, z]) => x! < -8100 || x! > 860 || z! < -2200 || z! > 3400));
+    }
+    expect(structure('star-link').osmWays).toContain('w34440368');
+    expect(structure('star-link').deck).toHaveLength(8);
+    expect(structure('874544').beyondSea).toBe(true);
+  });
+
+  it('checks every one of the 538 + 219 medians independently within 0.3 m, including the 19-return holdout', () => {
+    const packetRows = csv(h2 + 'bridge-deck-samples.csv');
+    const islandRows = csv(islands + 'island-bridge-decks.csv');
+    expect([packetRows.length, islandRows.length]).toEqual([538, 219]);
+    let fallback = 0, holdout = 0;
+    function check(c: Structure, row: string[], source: string) {
+      const { station } = project(c.axis, Number(row[3]), Number(row[4]));
+      const median = Number(row[5]);
+      expect(Math.abs(deckNavd88At(c.id, station)! - median), source).toBeLessThan(0.3);
+      const knot = c.measurements.find((p) => p.source === source);
+      if (Number(row[8]) < 25) {
+        expect(knot).toBeUndefined();
+        holdout++;
+        return;
+      }
+      expect(knot?.s).toBeCloseTo(station, 3);
+      expect(knot?.deckTopNavd88).toBe(median);
+      if (row[16] === 'county_reference_only') {
+        expect(knot?.lineage).toBe('reference-only-fallback');
+        fallback++;
+      }
+    }
+    packetRows.forEach((row) => check(cs.find((c) => c.intervals.some((p) => p.id === row[0]))!, row, [row[0], row[2], row[5]].join(':')));
+    islandRows.forEach((row) => check(structure(row[0]!), row, [row[0], row[1], row[5]].join(':')));
+    expect([fallback, holdout]).toEqual([20, 1]);
+    for (const [id, peak] of [['port-blvd-n', 23.32], ['port-blvd-s', 23.29], ['874545', 26.97]] as const) {
+      expect(Math.abs(Math.max(...structure(id).deck.map((p) => p.deckTopNavd88)) - peak)).toBeLessThan(0.3);
+    }
+  });
+
+  it('gives each structure a monotone profile, separate dimensions, traceable ramps and only named gaps', () => {
+    const inventory = JSON.parse(readFileSync(join(MIAMI_DATA_DIR, '../../tools/miami/py/crossings-nbi.json'), 'utf8')) as {
+      structures: Record<string, { lengthFt: number; widthFt: number; lanes: number; types: string[] }>;
+    };
+    const gaps: string[] = [];
+    for (const c of cs) {
+      expect(c.deck.length).toBeGreaterThan(1);
+      c.deck.forEach((p, i) => {
+        if (i) {
+          const prev = c.deck[i - 1]!;
+          expect(p.s).toBeGreaterThan(prev.s);
+          expect(Math.abs(p.deckTopNavd88 - prev.deckTopNavd88) / (p.s - prev.s)).toBeLessThan(0.079);
+        }
+        if (p.basis === 'measured') {
+          expect(p.points).toBeGreaterThanOrEqual(25);
+          expect(p.q75Navd88! - p.q25Navd88!).toBeLessThanOrEqual(1.3);
+        } else {
+          expect(p.points).toBeNull();
+          expect(c.estimate).toBe(true);
+        }
+        expect(p.confidence).toBeTruthy();
+      });
+      for (const p of c.intervals) if (p.basis === 'interpolated') gaps.push(p.id.slice(0, 8) + p.id.slice(-2));
+      const nbi = inventory.structures[c.nbi[0]!];
+      if (nbi) {
+        expect(c.widthSource).toBe('fhwa');
+        expect(c.widthM).toBeCloseTo(nbi.widthFt * 0.3048, 2);
+        expect(c.lengthM).toBeCloseTo(nbi.lengthFt * 0.3048, 2);
+        expect(c.lanes).toBe(nbi.lanes);
+        expect(c.movable).toBe(nbi.types.includes('M02') ? 'bascule' : null);
+      } else if (c.id === '874543') {
+        expect(c.widthM).toBeNull();
+        expect(c.lanes).toBeNull();
+      } else {
+        expect(c.lanesBasis).toBe('osm');
+        expect(c.laneTag).toContain('openstreetmap.org/way/');
+        expect(c.widthM).toBeCloseTo(3.3 * c.lanes! + 0.4);
+      }
+      for (const a of c.approaches) {
+        expect(a.points[0]).toEqual(a.join);
+        expect(a.points.at(-1)).toEqual(a.outer);
+        let run = 0;
+        for (let i = 1; i < a.points.length; i++) {
+          const p = a.points[i - 1]!, q = a.points[i]!;
+          run += Math.hypot(q[0]! - p[0]!, q[1]! - p[1]!);
+        }
+        const h = a.groundNavd88 ?? ('continuationNavd88' in a ? a.continuationNavd88 : NaN);
+        expect(Math.abs(a.deckTopNavd88 - h!) / run, c.id).toBeLessThanOrEqual(0.078);
+      }
+      for (const ramp of [...c.approachControls, ...c.approaches]) {
+        if (ramp.demNavd88 <= -0.25) expect(ramp.groundNavd88).toBeNull();
+        else expect(ramp.groundNavd88).toBe(ramp.demNavd88);
+        expect(ramp.outerBasis).toBe('estimated');
+        expect(['estimated', 'interpolated']).toContain(ramp.rampBasis);
+      }
+    }
+    expect(cs.flatMap((c) => c.approachControls)).toHaveLength(62);
+    for (const [west, east] of [['874461', '874463'], ['874465', '874466'], ['874471', '874472']] as const) {
+      const a = structure(west).approaches[0]!, b = structure(east).approaches[1]!;
+      expect(a.outer).toEqual(b.outer);
+      if (west !== '874471') {
+        expect(a).toMatchObject({ joinKind: 'continuous-deck', groundNavd88: null });
+        expect(b).toMatchObject({ joinKind: 'continuous-deck', groundNavd88: null });
+      }
+    }
+    const sourceEnds = cs.flatMap<Structure['intervals'][number]>((c) => c.intervals).filter((p) => p.nearestDeckNavd88.length);
+    expect(sourceEnds.flatMap((p) => p.nearestDeckNavd88).filter((h) => h !== null)).toHaveLength(78);
+    expect(['published', 'estimated', 'open-osm-fallback'].map((basis) => sourceEnds.filter((p) => p.lanesBasis === basis).length * 2)).toEqual([64, 8, 20]);
+    expect(gaps.sort()).toEqual(['1b56fef7-1', '1b56fef7-2', '1b56fef7-3', '8fbc754b-1', 'a49587bf-1', '8a42bd61-1', 'ad99eeca-1'].sort());
+    expect(cs.filter((c) => c.approaches.some((p) => p.rampBasis === 'interpolated')).map((c) => c.id).sort()).toEqual(['874541', '874542', 'terminal-link']);
+    expect(cs.filter((c) => c.movable).flatMap((c) => c.nbi).sort()).toEqual(['870759', '874459', '874474', '874663', '874664']);
+    expect(JSON.stringify(cs)).not.toMatch(/arcgis|gisweb|county|globalid|objectid/i);
+  });
+
+  it('uses the screened 22-row marine register without conflating passage, design and deck heights', () => {
+    const water = readLocal<{ bridges: { id: string; nbi?: string[]; soffitNavd88?: number; clearanceM?: number }[] }>('water/bridges.json');
+    const rows = [...cs, profiles.meta.signature];
+    expect(water.bridges).toHaveLength(22);
+    for (const b of water.bridges) {
+      const matches = rows.filter((c) => 'openingSource' in c && c.openingSource === b.id);
+      expect(matches.length, b.id).toBeGreaterThan(0);
+      for (const r of matches) {
+        expect(r.navClearanceM).toEqual(b.clearanceM ?? null);
+        if (b.soffitNavd88 == null) expect(r.soffitNavd88).toBeNull();
+        else expect(Math.abs(r.soffitNavd88! - b.soffitNavd88)).toBeLessThan(0.01);
+      }
+    }
+    expect(cs.filter((c) => c.corridor === 'venetian-causeway')).toHaveLength(12);
+    expect(profiles.meta.signature.roadDesignMinimumM.eastOfFec).toBe(7.62);
+    expect(profiles.meta.signature.roadClearanceM).toBeNull();
+    expect(structure('874663')).toMatchObject({ navClearanceM: 6.401, screeningClearanceM: 5.791 });
   });
 });
