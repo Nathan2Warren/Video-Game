@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { MIAMI_BLOCKOUT_DATA } from '@game/shared/miami-blockout';
 import { BlockoutColliders } from '@game/shared/miami-blockout-physics';
-import { CITY_WITH_BASE, decodeBlockout, initPhysics, MIAMI_CHANNEL, MIAMI_LANDS, MIAMI_RANGE, MIAMI_RANGE_SLACK, MIAMI_ZONE_LINGER, MIAMI_ZONE_REACH, miamiDistance, resolvePlace, TICK_DT, tileAt, tileKey, boxDistance2, MIAMI_SEA, MIAMI_SERVER_REACH, MIAMI_TILE_SLACK } from '@game/shared';
+import { CITY_WITH_BASE, decodeBlockout, initPhysics, MIAMI_CHANNEL, MIAMI_LANDS, MIAMI_RANGE, MIAMI_RANGE_SLACK, MIAMI_ZONE_LINGER, MIAMI_ZONE_REACH, miamiDistance, miamiToWorld, resolvePlace, TICK_DT, tileAt, tileKey, boxDistance2, MIAMI_SEA, MIAMI_SERVER_REACH, MIAMI_TILE_SLACK } from '@game/shared';
 
 const tileKeyAt = (x: number, z: number): number => {
   const t = tileAt(x, z);
@@ -89,6 +89,37 @@ describe('the Miami zone (docs/MIAMI-ISLAND.md, MI1)', () => {
     }
     expect(room.sim.physics.zoneMeshCount('miami')).toBeGreaterThan(4);
     room.dispose();
+  }, 120_000);
+
+  it('walks north from the i-395 link on Biscayne Boulevard to the street under the overpass (#1233)', async () => {
+    const room = new Room(CITY_WITH_BASE, quiet);
+    try {
+      await room.prepareStart('i-395');
+      const start = room.startAt('i-395')!;
+      expect(start).not.toBeNull();
+      // Centre of the 2.5 m west sidewalk (streets.json w1060301532) at the starting cross-section.
+      const path = miamiToWorld(-5766, -1176.25);
+      expect(Math.hypot(start.x - path.x, start.z - path.z)).toBeLessThan(1.25);
+      expect(start.sea).toBe(false);
+      expect(Math.abs(start.yaw)).toBeLessThan(Math.PI / 9);
+      const { id } = room.addPlayer(start);
+      const body = room.sim.players.get(id)!;
+      const decks = room.sim.physics.viaducts;
+      expect(decks.surfaceAt(start.x, start.z)).toBeUndefined();
+      for (let i = 1; i <= 12 / TICK_DT && Math.hypot(body.x - start.x, body.z - start.z) < 30; i++) {
+        room.sim.applyInput(id, { seq: i, moveX: 0, moveZ: -1, yaw: start.yaw, buttons: 0 }, TICK_DT);
+        room.step();
+      }
+      expect(start.z - body.z).toBeGreaterThan(27);
+      // The I-395 continuation over Biscayne is part of the MacArthur carriageway in the baked crossings.
+      const deck = decks.surfaceAt(body.x, body.z)!;
+      expect(deck).toBeDefined();
+      expect(decks.viaducts[deck.viaduct]!.id).toBe('miami:macarthur-eb');
+      expect(deck.h - body.y).toBeGreaterThan(4);
+      expect(body.y).toBeCloseTo(room.sim.physics.carGround(body.x, body.z, start.y).y, 1);
+    } finally {
+      room.dispose();
+    }
   }, 120_000);
 
   it('never lets a player fall through or be pushed: started at each place link, they stand still for 5 s (F4 #1572)', async () => {
