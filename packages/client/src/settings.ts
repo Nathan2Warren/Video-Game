@@ -97,3 +97,15 @@ export function saveSpeedUnit(unit: 'mph' | 'kmh'): void {
     /* storage off */
   }
 }
+
+const ALLY_NAMES_KEY = 'survival-ally-names';
+
+export function loadAllyNames(): boolean {
+  try { return localStorage.getItem(ALLY_NAMES_KEY) === 'on'; }
+  catch { return false; }
+}
+
+export function saveAllyNames(on: boolean): void {
+  try { localStorage.setItem(ALLY_NAMES_KEY, on ? 'on' : 'off'); }
+  catch { /* storage off */ }
+}
