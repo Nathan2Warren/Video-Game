@@ -3365,6 +3365,7 @@
      "license": "ODbL 1.0",
      "url": "https://www.openstreetmap.org/copyright",
      "files": [
+      "deck-links.json",
       "buildings.json",
       "buildings-beyond.json",
       "streets.json",
@@ -3394,6 +3395,7 @@
      "license": "CC0 1.0",
      "url": "https://www.fisheries.noaa.gov/inport/item/76028",
      "files": [
+      "deck-links.json",
       "buildings.json",
       "buildings-beyond.json",
       "civic.json",
