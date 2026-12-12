@@ -79,7 +79,7 @@ export function zombieHud(state: ZombieStateMessage | null, tick: number): Zombi
 const arrows = ['↑', '↗', '→', '↘', '↓', '↙', '←', '↖'];
 
 /** Camera-relative like the minimap. The nearest open building is a suggestion, never a forced waypoint. */
-export function supplyGuide(searched: number, x: number, z: number, yaw: number) {
+export function supplyGuide(searched: number, x: number, z: number, yaw: number, target?: typeof SUPPLY_SITES[number]) {
   let best = Infinity;
   let next: typeof SUPPLY_SITES[number] | undefined;
   for (let i = 0; i < SUPPLY_SITES.length; i++) {
@@ -88,6 +88,7 @@ export function supplyGuide(searched: number, x: number, z: number, yaw: number)
     const dx = site.x - x;
     const dz = site.z - z;
     const d = dx * dx + dz * dz;
+    if (site === target) { best = d; next = site; break; }
     if (d < best) { best = d; next = site; }
   }
   if (!next) return null;
@@ -240,9 +241,9 @@ export class ZombieUi {
   }
 
   /** Each frame. Rewrites the text only when it changes. */
-  frame(tick: number, x: number, z: number, yaw: number): void {
+  frame(tick: number, x: number, z: number, yaw: number, target?: typeof SUPPLY_SITES[number]): void {
     if (this.state && !this.guide.hidden) {
-      const next = supplyGuide(this.state.squad.searched, x, z, yaw);
+      const next = supplyGuide(this.state.squad.searched, x, z, yaw, target);
       const text = next ? (next.site.kind === 'aid' ? '✚ Health ' : 'Ⅲ Ammo ') + next.text : 'All clear · Restock next wave';
       if (this.direction.textContent !== text) {
         this.guide.dataset.kind = next?.site.kind ?? '';

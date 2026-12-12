@@ -73,6 +73,9 @@ describe('Squad supply guide', () => {
     expect(supplyGuide(0, first.x, first.z + 4, 0)?.text).toBe('↑ Low Tide · 4 m');
     expect(supplyGuide(0, first.x, first.z + 4, Math.PI)?.text).toBe('↓ Low Tide · 4 m');
     expect(supplyGuide(1, first.x, first.z, 0)?.site).not.toBe(first);
+    const pinned = SUPPLY_SITES[4];
+    expect(supplyGuide(0, first.x, first.z, 0, pinned)?.site).toBe(pinned);
+    expect(supplyGuide(1 << 4, first.x, first.z, 0, pinned)?.site).toBe(first);
     expect(supplyGuide(ALL_SUPPLIES, first.x, first.z, 0)).toBeNull();
   });
 

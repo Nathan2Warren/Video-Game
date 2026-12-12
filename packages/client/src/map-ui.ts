@@ -55,6 +55,8 @@ export interface LiveMarker {
   r?: number;
 }
 
+type SupplySite = (typeof SUPPLY_SITES)[number];
+
 const LIVE_STYLE = {
   aid: { colour: '#008e82', glyph: '✚' },
   ammo: { colour: '#c56a11', glyph: 'Ⅲ' },
@@ -158,8 +160,19 @@ export class MapUi {
   /** The live markers drawn over the places (setLive). */
   live: readonly LiveMarker[] = [];
   private searched = ALL_SUPPLIES;
-  private supplies: readonly (typeof SUPPLY_SITES)[number][] = [];
-  private supplyPin: Waypoint | null = null;
+  private supplies: readonly SupplySite[] = [];
+  private readonly supplyButtons = new Map<SupplySite, HTMLButtonElement>();
+  private supplyPin: (Waypoint & { site: SupplySite }) | null = null;
+
+  get supplyTarget(): SupplySite | undefined {
+    return this.waypoint === this.supplyPin ? this.supplyPin?.site : undefined;
+  }
+
+  private selectSupply(site: SupplySite): void {
+    const name = site.name + (site.kind === 'aid' ? ' · Health' : ' · Ammo');
+    this.supplyPin = this.supplyTarget === site ? null : { x: site.x, z: site.z, name, site };
+    this.setWaypoint(this.supplyPin);
+  }
 
   /** Keep the player's own pin if a teammate takes a case. Only retire a route set by tapping that case. */
   setSupplies(searched: number): void {
@@ -167,10 +180,22 @@ export class MapUi {
     this.searched = searched;
     this.supplies = SUPPLY_SITES.filter((_, i) => !(searched & (1 << i)));
     const pin = this.supplyPin;
-    if (pin && !this.supplies.some((s) => s.x === pin.x && s.z === pin.z)) {
+    if (pin && !this.supplies.includes(pin.site)) {
       if (this.waypoint === pin) this.setWaypoint(null);
       this.supplyPin = null;
     }
+    for (const [site, button] of this.supplyButtons) {
+      if (this.supplies.includes(site)) continue;
+      button.remove();
+      this.supplyButtons.delete(site);
+    }
+    for (const site of this.supplies) {
+      if (this.supplyButtons.has(site)) continue;
+      const button = document.createElement('button');
+      button.onclick = () => this.selectSupply(site);
+      this.supplyButtons.set(site, button);
+    }
+    if (this.isOpen) this.updateChips();
   }
 
   constructor(private readonly layout: BlockLayout) {
@@ -323,7 +348,9 @@ export class MapUi {
       document.exitPointerLock?.();
       this.sizeCanvas();
       const f = this.frame;
-      this.view = f ? { cx: f.x, cz: f.z, scale: 1.1 } : fitView(this.layout.bounds, this.canvas.clientWidth, this.canvas.clientHeight);
+      // On a supply run, show the nearby storefronts at a readable scale.
+      const scale = this.supplies.length ? Math.max(1.1, Math.min(4, this.canvas.clientWidth / 145, (this.canvas.clientHeight - 110) / 155)) : 1.1;
+      this.view = f ? { cx: f.x, cz: f.z, scale } : fitView(this.layout.bounds, this.canvas.clientWidth, this.canvas.clientHeight);
       if (this.waypoint) this.fitBoth();
       this.updateChips();
     }
@@ -336,6 +363,7 @@ export class MapUi {
     this.routeClock = ROUTE_EVERY;
     this.clearBtn.hidden = !w;
     for (const [id, el] of this.chipEls) el.classList.toggle('on', !!w && w.poi === id);
+    for (const [site, el] of this.supplyButtons) el.classList.toggle('on', this.supplyTarget === site);
     if (w && this.isOpen) this.fitBoth();
     this.refreshRoute();
   }
@@ -382,6 +410,13 @@ export class MapUi {
   /** Chips nearest first, each with its distance from the player. */
   private updateChips(): void {
     const f = this.frame;
+    // Put the remaining cases first, so they can be selected even where several shops overlap.
+    for (const site of this.supplies) {
+      const el = this.supplyButtons.get(site)!;
+      const distance = f ? ' · ' + formatDistance(Math.hypot(site.x - f.x, site.z - f.z)) : '';
+      el.textContent = (site.kind === 'aid' ? '✚ Health · ' : 'Ⅲ Ammo · ') + site.name + distance;
+      this.chips.appendChild(el);
+    }
     const list = this.pois.map((p) => ({ p, d: f ? Math.hypot(p.x - f.x, p.z - f.z) : 0 }));
     if (f) list.sort((a, b) => a.d - b.d);
     for (const { p, d } of list) {
@@ -456,9 +491,7 @@ export class MapUi {
     const h = this.canvas.clientHeight;
     const site = hitPoi(this.supplies, this.view, w, h, sx, sy, 16);
     if (site) {
-      const selected = this.waypoint === this.supplyPin && this.supplyPin?.x === site.x && this.supplyPin.z === site.z;
-      this.supplyPin = selected ? null : { x: site.x, z: site.z, name: site.name + (site.kind === 'aid' ? ' · Health' : ' · Ammo') };
-      this.setWaypoint(this.supplyPin);
+      this.selectSupply(site);
       return;
     }
     const poi = hitPoi(this.pois, this.view, w, h, sx, sy, 24);
@@ -497,7 +530,7 @@ export class MapUi {
       this.routeClock += dt;
       const moved = this.routeFrom ? Math.hypot(f.x - this.routeFrom.x, f.z - this.routeFrom.z) : Infinity;
       if (this.routeClock >= ROUTE_EVERY && moved > (this.route ? ROUTE_MOVED : 0)) { this.routeClock = 0; this.refreshRoute(); }
-      if (inside && Math.hypot(f.x - this.waypoint.x, f.z - this.waypoint.z) < ARRIVE) this.setWaypoint(null);
+      if (inside && !this.supplyTarget && Math.hypot(f.x - this.waypoint.x, f.z - this.waypoint.z) < ARRIVE) this.setWaypoint(null);
     }
     const label = this.waypoint && f ? `${this.waypoint.name} · ${formatDistance(Math.hypot(f.x - this.waypoint.x, f.z - this.waypoint.z))}` : '';
     if (this.miniLabel.textContent !== label) this.miniLabel.textContent = label;
@@ -856,7 +889,7 @@ export class MapUi {
     }
     for (const site of this.supplies) {
       const s = worldToScreen(v, w, h, site.x, site.z);
-      this.liveIcon(c, site, s.x, s.z, Math.min(12, Math.max(5, v.scale * 4)));
+      this.liveIcon(c, site, s.x, s.z, Math.min(12, Math.max(8, v.scale * 4)));
     }
     for (const m of this.live) {
       const s = worldToScreen(v, w, h, m.x, m.z);

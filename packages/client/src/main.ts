@@ -7705,7 +7705,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       estateUi.frame(playerId, predictor.state.x, predictor.state.z, !car, predictor.state.y);
       skydiveView.frame(predictor.state.x, predictor.state.y, predictor.state.z);
       skydiveUi.frame(estimatedTick);
-      zombieUi.frame(estimatedTick, predictor.state.x, predictor.state.z, input.yaw);
+      zombieUi.frame(estimatedTick, predictor.state.x, predictor.state.z, input.yaw, mapUi.supplyTarget);
       if (zombieRoom) squadUi.repairTarget = facingBarricade(barricades.panels, predictor.state, input.yaw);
       raceUi.frame(estimatedTick);
       zombieUi.shopFrame(predictor.state.x, predictor.state.z, !car && !predictor.state.down, selfSnap?.owned ?? 0, selfSnap?.weapon ?? 0);
