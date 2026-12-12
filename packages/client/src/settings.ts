@@ -3,6 +3,14 @@
  * setting just doesn't stick between visits.
  */
 
+export function loadQuietHud(): boolean {
+  try { return localStorage.getItem('quietHud') !== 'off'; } catch { return true; }
+}
+
+export function saveQuietHud(on: boolean): void {
+  try { localStorage.setItem('quietHud', on ? 'on' : 'off'); } catch { /* private mode */ }
+}
+
 const POLICE_KEY = 'police';
 
 /** What the player last chose for the police, or null when they never did (the server's default stands: off). */
