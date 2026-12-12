@@ -485,8 +485,11 @@ describe('Zombie Survival in a Room', () => {
     const ped = [...room.peds.peds.values()].find((q) => !q.posted)!;
     put2(room, p.id, ped.x, ped.z + 25);
     const z = [...room.zombies.zombies.values()][0]!;
-    const filler = { ...z };
-    for (let i = 0; living() < ZOMBIE_CAP && i < 100; i++) room.zombies.zombies.set(0xe000 + i, { ...filler, id: 0xe000 + i, x: ped.x + 50, z: ped.z + 50, downUntil: room.tick + 9999 });
+    // Park the rest of the opening batch too. Left at the plaza, they can despawn
+    // after the player moves to the pedestrian and free a slot before the bite.
+    const parked = { x: ped.x + 50, z: ped.z + 50, downUntil: room.tick + 9999 };
+    for (const other of room.zombies.zombies.values()) if (other !== z) Object.assign(other, parked);
+    for (let i = 0; living() < ZOMBIE_CAP && i < 100; i++) room.zombies.zombies.set(0xe000 + i, { ...z, ...parked, id: 0xe000 + i });
     // The cap holds through a stretch of the game; the bite only hurts.
     Object.assign(z, { x: ped.x + 1, z: ped.z, y: ped.y });
     for (let i = 0; i < 30 * 3 && ped.health === 40; i++) {
@@ -499,7 +502,7 @@ describe('Zombie Survival in a Room', () => {
     }
     expect(room.peds.isPed(ped.id)).toBe(true);
     expect(ped.health).toBeLessThan(40);
-    expect(living()).toBeLessThanOrEqual(ZOMBIE_CAP);
+    expect(living()).toBe(ZOMBIE_CAP);
   });
 
   it('once a wave has turned its share of bystanders, a bite mauls instead of turning, and the next wave has a fresh share', () => {

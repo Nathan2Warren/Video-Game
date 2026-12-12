@@ -845,12 +845,21 @@ export class Zombies {
   }
 
   private spawn(up: { x: number; z: number }[], tick: number): void {
-    if (!up.length) return;
-    for (let tries = 0; tries < SPAWN_TRIES; tries++) {
-      const node = this.nodes[this.rng.int(0, this.nodes.length)]!;
-      let nearest = Infinity;
-      for (const p of up) nearest = Math.min(nearest, Math.hypot(p.x - node.x, p.z - node.z));
-      if (nearest < ZOMBIE_SPAWN_NEAR || nearest > ZOMBIE_SPAWN_FAR || !node.edges.length) continue;
+    const count = this.nodes.length;
+    if (!up.length || !count) return;
+    // Keep the random draws first. If all miss, walk once around the remaining
+    // corners from the last draw so sparse streets don't silently shrink a wave.
+    let index = 0;
+    for (let tries = 0; tries < SPAWN_TRIES + count - 1; tries++) {
+      index = tries < SPAWN_TRIES ? this.rng.int(0, count) : (index + 1) % count;
+      const node = this.nodes[index]!;
+      if (!node.edges.length) continue;
+      let nearestSq = Infinity;
+      for (const p of up) {
+        nearestSq = Math.min(nearestSq, (p.x - node.x) ** 2 + (p.z - node.z) ** 2);
+        if (nearestSq < ZOMBIE_SPAWN_NEAR ** 2) break;
+      }
+      if (nearestSq < ZOMBIE_SPAWN_NEAR ** 2 || nearestSq > ZOMBIE_SPAWN_FAR ** 2) continue;
       const id = this.nextId++;
       if (this.nextId >= ZOMBIE_ID_END) this.nextId = ZOMBIE_ID_BASE;
       // Failed placement and a bitten bystander never consume a special slot.
