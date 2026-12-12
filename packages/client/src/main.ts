@@ -2794,7 +2794,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   let threats: readonly Threat[] = [];
   let smokeScreens: readonly SmokeSalvo[] = [];
   // Sharks, dolphins and manatees, and the blood a bite leaves in the water.
-  const seaLife = new SeaLife(haveAssets ? assets : null, profile.marine);
+  const seaLife = new SeaLife(haveAssets ? assets : null, { ...profile.marine, sawgrass: glades !== null });
   world.scene.add(seaLife.group);
   seaLife.onBlood = (x, y, z, amount) => {
     if (goreSetting !== 'off') fx.blood(x, y, z, amount, BAY_CURRENT);
