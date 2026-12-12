@@ -49,13 +49,15 @@ export function bakeMiamiTile(zone: readonly Land[], area: Bounds, canvas = docu
   ctx.lineJoin = 'round';
   const coast = (l: Land) => {
     ctx.beginPath();
-    l.outline!.forEach(([x, z], i) => (i ? ctx.lineTo(x, z) : ctx.moveTo(x, z)));
+    if (l.outline) l.outline.forEach(([x, z], i) => (i ? ctx.lineTo(x, z) : ctx.moveTo(x, z)));
+    else ctx.rect(l.west, l.north, l.east - l.west, l.south - l.north);
     ctx.closePath();
   };
   // The shallows' band round every shore, then the land (the Atlantic beach in sand).
   ctx.strokeStyle = MAP_COLOURS.shore;
   ctx.lineWidth = 16;
   for (const l of lands) {
+    if (l.piled) continue; // Water runs under the ferry piers. They have no band of shallows.
     coast(l);
     ctx.stroke();
   }

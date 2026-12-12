@@ -11,14 +11,15 @@ import { provideCoast } from './miami/coast';
 
 /** A canvas that counts what's drawn and can track destination rectangles without a DOM. */
 function fakeCanvas(onDraw?: (source: unknown, x: number, z: number, w: number, h: number) => void): {
-  width: number; height: number; strokes: number; fills: number; getContext: () => unknown;
+  width: number; height: number; strokes: number; fills: number; rects: number[][]; getContext: () => unknown;
 } {
-  const c = { width: 0, height: 0, strokes: 0, fills: 0, getContext: () => ctx };
+  const c = { width: 0, height: 0, strokes: 0, fills: 0, rects: [] as number[][], getContext: () => ctx };
   const ctx: unknown = new Proxy({}, {
     get: (_t, k) => {
       if (k === 'createImageData') return (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) });
       if (k === 'measureText') return () => ({ width: 10 });
       if (k === 'drawImage' && onDraw) return onDraw;
+      if (k === 'rect') return (...rect: number[]) => c.rects.push(rect);
       if (k === 'stroke') return () => void c.strokes++;
       if (k === 'fill') return () => void c.fills++;
       return () => undefined;
@@ -83,6 +84,18 @@ describe("real Miami's map image (docs/MIAMI-ISLAND.md section 8, MI3)", () => {
       expect((image.canvas as unknown as { fills: number }).fills, land.name).toBe(1);
       disposeBake(image);
     }
+  });
+
+  it('fills a rectangular ferry dock without adding a shoreline around its piles (#1508)', () => {
+    const area = cell(1, 1);
+    const west = area.west + 100, north = area.north + 100;
+    const image = bakeMiamiTile([
+      { name: 'Shore', kind: 'land', west, north, east: west + 20, south: north + 20,
+        outline: [[west, north], [west, north + 20], [west + 20, north]] },
+      { name: 'Ferry dock', kind: 'land', piled: true, west: west - 12, north, east: west, south: north + 4.5 },
+    ], area);
+    expect(image.canvas).toMatchObject({ rects: [[west - 12, north, 12, 4.5]], fills: 2, strokes: 1 });
+    disposeBake(image);
   });
 
   it('draws the main and side streets from the lazy blockout, not its walks or lanes', () => {
