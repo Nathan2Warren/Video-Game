@@ -725,6 +725,29 @@ describe('Zombie Survival leaderboard', () => {
     await waitFor(() => room.players.size === 0);
     expect(await read()).toEqual({ runs: [{ wave: 1, kills: 1, players: 1, names: [hello.name], finishedAt: expect.any(Number) }] });
   });
+
+  it('forgets the first squad when everyone leaves during the countdown and the next squad reuses its room', async () => {
+    server = await startGameServer({ port: 0, host: '127.0.0.1' });
+    const a = enter(server.url, 'zombies-1');
+    const first = await a.hello();
+    const b = enter(server.url, first.room);
+    const second = await b.hello();
+    const room = server.rooms.slots.get(first.room)!.room;
+    await waitFor(() => room.zombies.isPlaying(second.playerId));
+    expect(room.zombies.waves.phase).toBe('countdown');
+    a.ws.close(CloseCode.Leave);
+    b.ws.close(CloseCode.Leave);
+    await waitFor(() => room.players.size === 0);
+    expect(await read()).toEqual({ runs: [] });
+
+    const next = enter(server.url, first.room);
+    const solo = await next.hello();
+    await startWave(solo);
+    room.zombies.damage([...room.zombies.zombies.keys()][0]!, 999, room.tick, solo.playerId);
+    room.combat.hurt(solo.playerId, 999, room.tick);
+    await waitFor(() => room.zombies.waves.phase === 'over');
+    expect(await read()).toEqual({ runs: [{ wave: 1, kills: 1, players: 1, names: [solo.name], finishedAt: expect.any(Number) }] });
+  });
 });
 
 describe('room voice on the game socket', () => {
