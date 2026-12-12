@@ -55,6 +55,27 @@ describe('the Stinger hold', () => {
 });
 
 describe('HOLDS', () => {
+  it('only attaches the Survival model on equip and shares one mesh geometry across players', () => {
+    const weapons = new Weapons({ light: false });
+    const players = [rig().avatar, rig().avatar];
+    const models = players.map((avatar, index) => {
+      weapons.pose(index, avatar, Weapon.Sidearm, 0, false, 1 / 60);
+      expect(avatar.getObjectByName('survival-knife')).toBeUndefined();
+      weapons.pose(index, avatar, Weapon.Knife, 0, false, 1 / 60);
+      const model = avatar.getObjectByName('survival-knife')!;
+      expect(model.visible).toBe(true);
+      expect(model.children).toHaveLength(1);
+      weapons.pose(index, avatar, Weapon.Bat, 0, false, 1 / 60);
+      expect(model.visible).toBe(false);
+      return (model.children[0] as THREE.Mesh).geometry;
+    });
+    expect(models[0]).toBe(models[1]);
+    let disposed = 0;
+    models[0]!.addEventListener('dispose', () => disposed++);
+    weapons.dispose();
+    expect(disposed).toBe(1);
+  });
+
   it('puts every muzzle ahead of both hands', () => {
     for (const h of HOLDS) {
       expect(h.muzzle[2]).toBeLessThan(h.right[2]);

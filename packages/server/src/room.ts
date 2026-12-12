@@ -479,7 +479,7 @@ export class Room {
     });
     this.combat.onOccupantCrash = (v, incoming, nx, nz) => this.ejections.crash(v, incoming, nx, nz);
     this.peds.onLand = (id, damage, tick) => void this.combat.hurt(id, damage, tick, 0, 'other', DeathCause.Fall);
-    // A Zombie Survival room earns its guns: the sidearm and a bat to start, whatever the server's armory.
+    // Zombie Survival uses its own starting kit regardless of the server's armory.
     this.combat.armory = this.mode === 'zombies' ? 'zombies' : options.armory ?? 'testing';
     this.combat.dogs = this.dogs;
     this.glass = new Glass(layout);
@@ -1511,6 +1511,8 @@ export class Room {
     const sent = player.magsSent;
     const out: Mag[] = [];
     for (let weapon = 0; weapon < ammo.length; weapon++) {
+      // Skip empty rows for melee cards on every join and reconnect.
+      if (!WEAPONS[weapon]?.magazine) continue;
       const rounds = Math.max(0, Math.min(255, Math.round(ammo[weapon] ?? 0)));
       if (sent[weapon] === rounds) continue;
       sent[weapon] = rounds;

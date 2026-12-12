@@ -38,7 +38,7 @@ export const CATEGORIES: readonly Category[] = [
     name: 'Heavy',
     items: [w(Weapon.Shotgun, 'shotgun', 'Shotgun'), w(Weapon.Lmg, 'lmg', 'LMG'), w(Weapon.Launcher, 'rpg', 'RPG'), w(Weapon.Stinger, 'stinger', 'Stinger'), w(Weapon.Flamethrower, 'flamethrower', 'Flamethrower'), w(Weapon.Mortar, 'mortar', 'Mortar')],
   },
-  { id: 'melee', name: 'Melee', items: [w(Weapon.Fists, 'fists', 'Fists'), w(Weapon.Bat, 'bat', 'Bat'), w(Weapon.Sword, 'sword', 'Sword')] },
+  { id: 'melee', name: 'Melee', items: [w(Weapon.Fists, 'fists', 'Fists'), w(Weapon.Bat, 'bat', 'Bat'), w(Weapon.Sword, 'sword', 'Sword'), w(Weapon.Knife, 'knife', 'Knife')] },
   { id: 'throwables', name: 'Throwables', short: 'Throw', items: [w(Weapon.Grenade, 'grenade', 'Grenade'), w(Weapon.Molotov, 'molotov', 'Molotov'), w(Weapon.C4, 'c4', 'C4'), w(Weapon.Mine, 'mine', 'Mine')] },
   { id: 'gear', name: 'Gear', items: [{ kind: 'jetpack', icon: 'jetpack', name: 'Jetpack' }, w(Weapon.CameraDrone, 'cameraDrone', 'Camera drone'), w(Weapon.BombDrone, 'bombDrone', 'Bomb drone'), w(Weapon.RobotDog, 'robotDog', 'Robot dog')] },
 ];
@@ -63,10 +63,14 @@ export type SelectMode = 'body' | 'compact' | 'off';
 /** Weapons usable from a seat (shared drive-by.ts DRIVE_BY_WEAPONS). */
 export const SEATED: readonly number[] = [Weapon.Sidearm, Weapon.Grenade, Weapon.Molotov];
 
-/** What the grid shows where you are: on foot every column, in a seat only the window weapons (and their columns). */
-export function shownCategories(mode: SelectMode): { index: number; items: SelectItem[] }[] {
+/** Keep the Survival-only knife out of other rooms' menus. A seat allows only the window items. */
+export function shownCategories(mode: SelectMode, owned = 0): { index: number; items: SelectItem[] }[] {
   if (mode === 'off') return [];
-  return CATEGORIES.map((c, index) => ({ index, items: mode === 'body' ? [...c.items] : c.items.filter((i) => i.kind === 'weapon' && SEATED.includes(i.weapon)) })).filter((c) => c.items.length > 0);
+  const shown = (item: SelectItem): boolean => {
+    if (mode === 'compact') return item.kind === 'weapon' && SEATED.includes(item.weapon);
+    return item.kind !== 'weapon' || item.weapon !== Weapon.Knife || !!(owned & weaponBit(Weapon.Knife));
+  };
+  return CATEGORIES.map((c, index) => ({ index, items: c.items.filter(shown) })).filter((c) => c.items.length > 0);
 }
 
 /** Whether an item can be drawn now: a weapon you carry (usable from a seat in compact), or the jetpack you own, on foot. */

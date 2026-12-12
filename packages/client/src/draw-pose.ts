@@ -20,6 +20,7 @@ const WORN_ON: Partial<Record<number, WornAt>> = {
   [Weapon.Fists]: 'hands',
   [Weapon.Bat]: 'hands',
   [Weapon.Sword]: 'hands',
+  [Weapon.Knife]: 'hands',
   [Weapon.CameraDrone]: 'wrist',
   [Weapon.BombDrone]: 'wrist',
   [Weapon.RobotDog]: 'wrist',
