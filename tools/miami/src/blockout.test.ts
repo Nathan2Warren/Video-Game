@@ -8,6 +8,8 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { MIAMI_BLOCKOUT_DATA } from '../../../packages/shared/src/world/miami/blockout-data';
 import { decodeBlockout, prismRings } from '../../../packages/shared/src/world/miami/blockout';
+import { segDistance } from '../../../packages/shared/src/world/miami/street-lights';
+import { SUPERCAR_SPOT_PLACES } from '../../../packages/shared/src/world/supercar-spots';
 import { MIAMI_LANDS } from '../../../packages/shared/src/world/miami/lands';
 import { insideLand } from '../../../packages/shared/src/world/block';
 import { MIAMI_ORIGIN, readPlaced, type Pt } from './data';
@@ -114,6 +116,37 @@ describe("Miami's blockout data (MI3) against its sources", () => {
       const tops = Array.from({ length: d.buildingPrism[b + 1]! - d.buildingPrism[b]! - 1 }, (_, k) => d.prismTop[d.buildingPrism[b]! + 1 + k]!);
       const want = [...source.parts.filter((q) => q.buildingId === id).map((q) => q.roofM), ...(windows.get(id) ?? []).map(([, roof]) => roof)];
       for (const t of tops) expect(want.some((w) => Math.abs(w - t) <= 0.051), id).toBe(true);
+    }
+  });
+
+  it('parks the street-link cars with the one-way traffic on their own carriageways', () => {
+    type Street = { name: string; oneway: string | null; widthM: number; points: Pt[] };
+    const { items } = readPlaced<{ items: Street[] }>('streets.json');
+    const minAlignment = Math.cos((3 * Math.PI) / 180); // Same 3° tolerance as the crossing cars.
+    const roads = {
+      'ocean-drive': 'Ocean Drive',
+      'lummus-park': 'Ocean Drive',
+      'south-beach': 'Washington Avenue',
+      'brickell-ave': 'Brickell Avenue',
+      // The hotel presets become active when their places are in the layout.
+      brooklyner: 'Ocean Drive',
+      coloni: 'Ocean Drive',
+      breakwaiter: 'Ocean Drive',
+      cardoza: 'Ocean Drive',
+    };
+    for (const [place, name] of Object.entries(roads)) {
+      const drive = items.filter((s) => s.name === name && s.oneway === 'forward');
+      const { x, z, yaw } = SUPERCAR_SPOT_PLACES.find((s) => s.place === place)!.at!;
+      // A car's forward vector (-sin yaw, -cos yaw) must follow the way at its own block.
+      const aligned = drive.some(({ points, widthM }) =>
+        points.some(([bx, bz], i) => {
+          if (!i) return false;
+          const [ax, az] = points[i - 1]!;
+          if (segDistance(x, z, ax, az, bx, bz) > widthM / 2) return false;
+          return -Math.sin(yaw) * (bx - ax) - Math.cos(yaw) * (bz - az) > minAlignment * Math.hypot(bx - ax, bz - az);
+        }),
+      );
+      expect.soft(aligned, place).toBe(true);
     }
   });
 

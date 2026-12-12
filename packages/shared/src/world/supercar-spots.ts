@@ -29,19 +29,20 @@ export const SUPERCAR_SPOT_PLACES: readonly { place: string; id: number; at?: Po
   // blockout's street data, or 8 m ahead of the place's start on a causeway), skipped while the place isn't in the layout,
   // so each appears when its branch merges. A rebuilt street moves its car: redo the pose. Poses are packet-local
   // metres placed by the Miami frame, so they follow a move of the origin.
-  { place: 'ocean-drive', id: 25, at: { ...mi(69.4, -343.2), yaw: -0.19 } },
+  // Ocean Drive (Miami Beach LTC 409-2025) and the selected carriageways of Washington and Brickell run south.
+  { place: 'ocean-drive', id: 25, at: { ...mi(69.4, -343.2), yaw: 2.95 } },
   { place: 'lummus-park', id: 26, at: { ...mi(107.2, -541.1), yaw: 2.95 } },
-  { place: 'south-beach', id: 27, at: { ...mi(-227.7, -8.8), yaw: -0.19 } },
+  { place: 'south-beach', id: 27, at: { ...mi(-227.7, -8.8), yaw: 2.95 } },
   { place: 'miami-river', id: 28 },
-  { place: 'brickell-ave', id: 29, at: { ...mi(-5900.9, 984.7), yaw: -0.2 } },
+  { place: 'brickell-ave', id: 29, at: { ...mi(-5900.9, 984.7), yaw: 2.94 } },
   { place: 'macarthur', id: 42, at: { ...mi(-4587.1, -1329.1), yaw: 1.1 } },
   { place: 'venetian', id: 43, at: { ...mi(-5069.0, -1643.5), yaw: -1.51 } },
   { place: 'brickell-bridge', id: 44, at: { ...mi(-5813.7, 685.4), yaw: -0.16 } },
   { place: 'rickenbacker', id: 45, at: { ...mi(-5861.0, 3177.8), yaw: -1.55 } },
-  { place: 'brooklyner', id: 46, at: { ...mi(132.0, -671.6), yaw: -0.19 } },
-  { place: 'coloni', id: 47, at: { ...mi(63.3, -311.3), yaw: -0.19 } },
+  { place: 'brooklyner', id: 46, at: { ...mi(132.0, -671.6), yaw: 2.95 } },
+  { place: 'coloni', id: 47, at: { ...mi(63.3, -311.3), yaw: 2.95 } },
   { place: 'breakwaiter', id: 48, at: { ...mi(114.0, -576.8), yaw: 2.95 } },
-  { place: 'cardoza', id: 49, at: { ...mi(195.7, -1053.8), yaw: -0.13 } },
+  { place: 'cardoza', id: 49, at: { ...mi(195.7, -1053.8), yaw: 3.01 } },
 ];
 
 export { isSupercarSpot };
