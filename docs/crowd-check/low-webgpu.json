@@ -1,0 +1,1 @@
+{"tier":"low","backend":"webgpu","candidates":300,"baseline":{"skinned":6,"drawCalls":15,"triangles":17661,"frames":120,"intervalP95ms":16.799999999999272,"updateP95ms":0.4000000059604645},"stress":{"skinned":50,"drawCalls":130,"triangles":156203,"frames":120,"intervalP95ms":16.799999999999272,"updateP95ms":1.9000000059604645}}

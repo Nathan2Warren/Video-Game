@@ -1,0 +1,1 @@
+{"tier":"medium","backend":"webgl2","candidates":300,"baseline":{"skinned":12,"drawCalls":65,"triangles":49902,"frames":120,"intervalP95ms":16.700000000000728,"updateP95ms":0.6000000089406967},"stress":{"skinned":120,"drawCalls":652,"triangles":501133,"frames":120,"intervalP95ms":16.700000000000728,"updateP95ms":4}}
