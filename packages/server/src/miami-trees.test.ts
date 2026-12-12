@@ -27,11 +27,12 @@ describe("Miami's solid tree trunks (#1445)", () => {
   it('makes only the solid trunks round the players beside the lamp posts, and frees every one at sleep', async () => {
     const trees = shippedTrees();
     const lamps = shippedLamps();
-    const physics = new Room(CITY_WITH_BASE, quiet).sim.physics;
+    const sim = new Room(CITY_WITH_BASE, quiet).sim;
+    const physics = sim.physics;
     const idle = physics.colliderCount;
     const brickell = resolvePlace(CITY_WITH_BASE, 'brickell-ave')!;
     // Lamps alone first: how many posts they make round Brickell.
-    const lampsOnly = new MiamiZone(physics, { lingerSeconds: 1, lamps: () => Promise.resolve(lamps) });
+    const lampsOnly = new MiamiZone(sim, null, { lingerSeconds: 1, lamps: () => Promise.resolve(lamps) });
     lampsOnly.wakeFor(brickell.x, brickell.z);
     await lampsOnly.ready();
     for (let i = 0; i < 1500 && !lampsOnly.filled; i++) lampsOnly.update([brickell]);
@@ -39,7 +40,7 @@ describe("Miami's solid tree trunks (#1445)", () => {
     lampsOnly.dispose();
     expect(physics.colliderCount).toBe(idle);
 
-    const zone = new MiamiZone(physics, { lingerSeconds: 1, lamps: () => Promise.resolve(lamps), trees: () => Promise.resolve(trees) });
+    const zone = new MiamiZone(sim, null, { lingerSeconds: 1, lamps: () => Promise.resolve(lamps), trees: () => Promise.resolve(trees) });
     zone.wakeFor(brickell.x, brickell.z);
     await zone.ready();
     for (let i = 0; i < 2000 && !zone.filled; i++) zone.update([brickell]);

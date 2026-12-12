@@ -4,12 +4,22 @@ import { MIAMI_BLOCKOUT_DATA } from './blockout-data';
 import { blockoutTiles, decodeBlockout } from './blockout';
 import { BLOCKOUT_PARTS_A_TILE, blockoutColliderParts } from './blockout-physics';
 import { miamiToWorld } from './frame';
-import { cellInTile, cellPlace, districtOfTile, MIAMI_CELL, MIAMI_TILE, miamiCellKey, squareIndex, squareSize, tileAt, tileCentre, tileKey, tileOf, tileOfCell } from './grid';
+import { cellInTile, cellPlace, districtOfTile, isMiamiDistrict, MIAMI_CELL, MIAMI_DISTRICT_SLOT_MAX, MIAMI_DISTRICT_SLOTS, MIAMI_DISTRICTS, MIAMI_TILE, miamiCellKey, squareIndex, squareSize, tileAt, tileCentre, tileKey, tileOf, tileOfCell } from './grid';
+import { MIAMI_HERO_IDS } from './heroes';
 import { MIAMI_STATION_BUILDINGS } from './stations';
 
 const d = decodeBlockout(MIAMI_BLOCKOUT_DATA);
 
 describe("Miami's grid (F1 #1569, docs/miami/ARCHITECTURE.md section 4)", () => {
+  it("keeps an eager table of the canonical districts equal to the one the blockout ships (MI2's destruction slots, F6 #1574)", () => {
+    expect(MIAMI_DISTRICTS).toEqual(d.districts);
+    expect(MIAMI_DISTRICT_SLOTS).toEqual({ 'south-beach': 1, brickell: 2, downtown: 3, islands: 4, crossings: 5 });
+    expect(MIAMI_DISTRICT_SLOT_MAX).toBe(5);
+    for (const x of d.districts) expect(isMiamiDistrict(x.id)).toBe(true);
+    for (const name of ['miami-test-north', 'toString', 'constructor', '']) expect(isMiamiDistrict(name), name).toBe(false);
+  });
+
+
   it('is the world cell, four by four cells a tile, and squares of whole tiles', () => {
     expect(MIAMI_CELL).toBe(CELL_SIZE);
     expect(MIAMI_TILE).toBe(4 * CELL_SIZE);
@@ -50,8 +60,9 @@ describe("Miami's grid (F1 #1569, docs/miami/ARCHITECTURE.md section 4)", () => 
     // The buildings come a tile at a time (the encoding's promise, and what a per-tile decode will lean on).
     for (let b = 1; b < d.ids.length; b++) if (d.buildingTile[b] !== d.buildingTile[b - 1]) expect(tiles.get(d.buildingTile[b]!)![0]).toBe(b);
     // Every collider part holds prisms of its own tile's buildings only, and every prism is in exactly one part (a big
-    // building is split between its blocks: F4 #1572), but a lifeguard stand's, in none (its station's boxes stand
-    // there: stations.ts, #1447).
+    // building is split between its blocks: F4 #1572), but the heroes', whose colliders are parts of their own
+    // (heroPartsOf, from their facade records), and a lifeguard stand's, in none (its station's boxes stand there:
+    // stations.ts, #1447).
     const parted = new Uint8Array(d.prismTop.length);
     const inSome = new Uint8Array(d.ids.length);
     for (const part of blockoutColliderParts(d)) {
@@ -62,7 +73,7 @@ describe("Miami's grid (F1 #1569, docs/miami/ARCHITECTURE.md section 4)", () => 
       }
       for (const p of part.prisms) parted[p]!++;
     }
-    const station = (b: number) => MIAMI_STATION_BUILDINGS.has(d.ids[b]!);
+    const station = (b: number) => MIAMI_STATION_BUILDINGS.has(d.ids[b]!) || MIAMI_HERO_IDS.has(d.ids[b]!);
     for (let b = 0; b < d.ids.length; b++) {
       for (let p = d.buildingPrism[b]!; p < d.buildingPrism[b + 1]!; p++) if (parted[p] !== (station(b) ? 0 : 1)) expect(`prism ${p} of ${d.ids[b]} in ${parted[p]} parts`).toBe('');
       if (inSome[b] !== (station(b) ? 0 : 1)) expect(`${d.ids[b]} in parts: ${inSome[b]}`).toBe('');

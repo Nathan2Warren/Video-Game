@@ -1,3 +1,4 @@
+import { CROSSING_BOX } from '../../physics';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { WATER_LEVEL, coastWalls } from '../../water';
 import { insideLand, polygonInside } from '../block';
@@ -129,8 +130,15 @@ describe('Miamarina and the Miami River (#1511)', () => {
       expect(p.tile).toBeTypeOf('number');
       expect(p.ground!.indices.length % 3).toBe(0);
     }
-    const boxes = pieces.filter((p) => p.boxes).reduce((t, p) => t + p.cost, 0);
-    expect(boxes).toBe(miamiMoorings().slabs.filter((s) => Math.hypot(s.x1 - s.x0, s.z1 - s.z0) >= 0.05).length);
+    let deckBoxes = 0;
+    for (const piece of pieces) {
+      const boxes = piece.boxes;
+      if (!boxes) continue;
+      for (let i = 0; i < boxes.length; i += CROSSING_BOX) {
+        if (boxes[i + 10] === 1) deckBoxes++;
+      }
+    }
+    expect(deckBoxes).toBe(miamiMoorings().slabs.filter((s) => Math.hypot(s.x1 - s.x0, s.z1 - s.z0) >= 0.05).length);
     expect(marinaLayout().decks).toEqual([]);
   });
 });
