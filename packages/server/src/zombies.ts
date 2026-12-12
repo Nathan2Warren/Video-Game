@@ -15,6 +15,10 @@ import {
   ZOMBIE_ALLY_RANGE,
   ZOMBIE_ALLY_RESPAWN_TICKS,
   ZOMBIE_ALLY_SHOT_TICKS,
+  bruteWave,
+  ZOMBIE_BRUTE_BODY,
+  ZOMBIE_STOMP_RADIUS,
+  ZOMBIE_STOMP_TICKS,
   ZOMBIE_CRAWL_BELOW,
   ZOMBIE_CRAWL_SPEED,
   ZOMBIE_HIT_TICKS,
@@ -130,7 +134,7 @@ interface Zombie {
   /** The sidewalk node it is heading for. */
   to: number;
   nextBite: number;
-  /** The tick a lunge in progress lands, 0 when not lunging. */
+  /** Tick the pending bite or stomp lands. Zero between attacks. */
   biteAt: number;
   /** A legless one: it has been hurt below ZOMBIE_CRAWL_BELOW of its health and crawls from now on. */
   crawling: boolean;
@@ -193,6 +197,8 @@ const NODE_ARRIVE = 0.8;
 const CORPSE_TICKS = 6 * TICK_HZ;
 const KNOCK_TICKS = Math.round(0.6 * TICK_HZ);
 const SPAWN_TRIES = 40;
+const STOMP_TRIGGER = 2.8;
+const STOMP_RECOVERY = Math.round(2.5 * TICK_HZ);
 const TURN_RATE = 6;
 const ALLY_SENSE_TICKS = 6;
 const ALLY_WALK_SPEED = 1.5;
@@ -213,6 +219,12 @@ const ALLY_SEPARATE = 2;
 /** Eye and chest heights for an officer's sight line and aim. */
 const EYE = 1.4;
 const CHEST = 1.0;
+
+/** Spawning and critical hits must apply the same wave multiplier to each kind. */
+function baseHealth(runner: boolean, brute = false): number {
+  if (brute) return 6 * ZOMBIE_WALKER_HEALTH;
+  return runner ? ZOMBIE_RUNNER_HEALTH : ZOMBIE_WALKER_HEALTH;
+}
 
 /**
  * Zombie Survival on the server: one game per room (rules in shared/zombies), in rooms whose mode is Zombie Survival.
@@ -238,6 +250,8 @@ export class Zombies {
   /** Pedestrians and officers turned in the current wave (see zombieTurnBudget), and the wave that count is for. */
   private turned = { wave: 0, count: 0 };
   private nextId = ZOMBIE_ID_BASE;
+  /** Mark a Brute as sent only once we find a valid spawn, even if the first attempt misses. */
+  private lastBruteWave = 0;
   readonly allies = new Map<number, Ally>();
   /** Ticks at which a replacement officer is due. */
   private allyDue: number[] = [];
@@ -346,12 +360,15 @@ export class Zombies {
     const z = this.zombies.get(id);
     if (!z || z.health <= 0) return false;
     // Headshots grow with the wave's toughness, so a head drops one as fast in wave 8 as in wave 1.
-    if (how === 'head') amount *= z.maxHealth / (z.runner ? ZOMBIE_RUNNER_HEALTH : ZOMBIE_WALKER_HEALTH);
+    const brute = z.body === ZOMBIE_BRUTE_BODY;
+    if (how === 'head') amount *= z.maxHealth / baseHealth(z.runner, brute);
     z.health = Math.max(0, z.health - amount);
     const purse = attacker && this.joined.has(attacker) ? this.purse(attacker) : null;
     if (purse) {
-      purse.points += ZOMBIE_HIT_POINTS + (z.health > 0 ? 0 : ZOMBIE_KILL_POINTS[how]);
+      purse.points += ZOMBIE_HIT_POINTS;
+      // One real kill on both boards. Only its finishing bonus is multiplied.
       if (z.health <= 0) {
+        purse.points += ZOMBIE_KILL_POINTS[how] * (brute ? 10 : 1);
         purse.kills++;
         // Ammo is scarce in a zombie game: kills are where it comes from.
         if (this.rng.next() < ZOMBIE_AMMO_DROP) this.host.scavenge?.(attacker);
@@ -359,12 +376,14 @@ export class Zombies {
     }
     if (z.health > 0) {
       if (!z.crawling && z.health < z.maxHealth * ZOMBIE_CRAWL_BELOW) {
+        if (brute) z.biteAt = 0;
         z.crawling = true;
         z.stance = 2;
       }
       return false;
     }
     z.diedAt = tick;
+    z.biteAt = 0;
     z.downUntil = 0;
     z.wore = -1;
     this.waves.kill();
@@ -384,7 +403,10 @@ export class Zombies {
   /** A shove or a bump staggers it (or knocks an officer off their feet for a moment). */
   knockDown(id: number, tick: number): void {
     const z = this.zombies.get(id) ?? this.allies.get(id);
-    if (z && z.health > 0) z.downUntil = tick + KNOCK_TICKS;
+    if (z && z.health > 0) {
+      z.downUntil = tick + KNOCK_TICKS;
+      if ('body' in z && z.body === ZOMBIE_BRUTE_BODY) z.biteAt = 0;
+    }
   }
 
   /** Once per server tick, after movement and combat. */
@@ -396,6 +418,7 @@ export class Zombies {
       this.zombies.clear();
       this.living = [];
       this.turned = { wave: 0, count: 0 };
+      this.lastBruteWave = 0;
       this.rising = [];
       this.allies.clear();
       this.allyDue = [];
@@ -484,8 +507,9 @@ export class Zombies {
   /** One of the infected getting up where `from` fell, with `id`: it lies ZOMBIE_TURN_TICKS first. */
   private rise(id: number, from: Turned, tick: number): void {
     const runner = this.rng.next() < runnerShare(this.waves.wave);
-    const health = Math.round((runner ? ZOMBIE_RUNNER_HEALTH : ZOMBIE_WALKER_HEALTH) * zombieHealthScale(this.waves.wave));
-    const z: Zombie = { lure: 0, lureUntil: 0, id, x: from.x, y: from.y, z: from.z, yaw: from.yaw, health, runner, maxHealth: health, crawling: false, to: this.nearestNode(from.x, from.z), nextBite: 0, biteAt: 0, downUntil: tick + ZOMBIE_TURN_TICKS, diedAt: 0, wore: from.look, body: from.look >= 0 ? bodyFromLook(from.look) : id % PED_LOOKS };
+    const health = Math.round(baseHealth(runner) * zombieHealthScale(this.waves.wave));
+    const body = from.look >= 0 ? bodyFromLook(from.look) : id % PED_LOOKS;
+    const z: Zombie = { lure: 0, lureUntil: 0, id, x: from.x, y: from.y, z: from.z, yaw: from.yaw, health, runner, maxHealth: health, crawling: false, to: this.nearestNode(from.x, from.z), nextBite: 0, biteAt: 0, downUntil: tick + ZOMBIE_TURN_TICKS, diedAt: 0, wore: from.look, body: body === ZOMBIE_BRUTE_BODY ? id % PED_LOOKS : body };
     this.zombies.set(id, z);
     this.living.push(z);
   }
@@ -494,8 +518,8 @@ export class Zombies {
    * A bite landed on a pedestrian, a police officer or an officer on duty: under the cap they fall and rise as one of
    * the infected; at it, the bite just hurts (it may kill).
    */
-  private bite(target: Prey, tick: number): void {
-    const bite = zombieBite(this.waves.wave);
+  private bite(target: Prey, tick: number, power = 1): void {
+    const bite = zombieBite(this.waves.wave) * power;
     if (target.kind === 'player') {
       // Armor takes the bite first; what it can't hold goes through to health.
       const purse = this.purses.get(target.id);
@@ -707,9 +731,12 @@ export class Zombies {
       if (nearest < ZOMBIE_SPAWN_NEAR || nearest > ZOMBIE_SPAWN_FAR || !node.edges.length) continue;
       const id = this.nextId++;
       if (this.nextId >= ZOMBIE_ID_END) this.nextId = ZOMBIE_ID_BASE;
-      const runner = this.rng.next() < runnerShare(this.waves.wave);
-      const health = Math.round((runner ? ZOMBIE_RUNNER_HEALTH : ZOMBIE_WALKER_HEALTH) * zombieHealthScale(this.waves.wave));
-      const z: Zombie = { lure: 0, lureUntil: 0, id, x: node.x, y: 0, z: node.z, yaw: this.rng.next() * Math.PI * 2, health, runner, maxHealth: health, crawling: false, to: node.id, nextBite: 0, biteAt: 0, downUntil: 0, diedAt: 0, wore: -1, body: id % PED_LOOKS };
+      // The first street spawn leads the normal wave. Conversions go through rise() and can never add a Brute.
+      const brute = bruteWave(this.waves.wave) && this.lastBruteWave !== this.waves.wave;
+      if (brute) this.lastBruteWave = this.waves.wave;
+      const runner = !brute && this.rng.next() < runnerShare(this.waves.wave);
+      const health = Math.round(baseHealth(runner, brute) * zombieHealthScale(this.waves.wave));
+      const z: Zombie = { lure: 0, lureUntil: 0, id, x: node.x, y: 0, z: node.z, yaw: this.rng.next() * Math.PI * 2, health, runner, maxHealth: health, crawling: false, to: node.id, nextBite: 0, biteAt: 0, downUntil: 0, diedAt: 0, wore: -1, body: brute ? ZOMBIE_BRUTE_BODY : id % PED_LOOKS };
       this.zombies.set(id, z);
       this.living.push(z);
       return;
@@ -723,11 +750,28 @@ export class Zombies {
       // Up on its feet: whoever it was, it is one of them now.
       z.wore = -1;
     }
+    const brute = z.body === ZOMBIE_BRUTE_BODY;
+    const stomp = brute && !z.crawling;
+    // A Brute uses the existing lunge flag for its wind-up. Stay put so the warning never follows a dodging player.
+    if (stomp && z.biteAt) {
+      if (tick >= z.biteAt) {
+        z.biteAt = 0;
+        z.nextBite = tick + STOMP_RECOVERY;
+        for (const p of prey) {
+          if (p.kind !== 'player' || p.vehicle || Math.abs(p.y - z.y) > PREY_LEVEL) continue;
+          const distance = Math.hypot(p.x - z.x, p.z - z.z);
+          if (distance > ZOMBIE_STOMP_RADIUS || !this.clear(z.x, z.y + CHEST, z.z, p.x, p.y + CHEST, p.z)) continue;
+          this.bite(p, tick, distance <= ZOMBIE_REACH ? 2 : 1);
+        }
+      }
+      return;
+    }
     // The nearest player wherever they are; a pedestrian or officer only when nearer still and close.
     let target: Prey | undefined;
     let best = Infinity;
     for (const p of prey) {
-      if (p.id === z.id) continue;
+      // A planted stomp threatens players only. A passer-by cannot bait the leader away.
+      if (p.id === z.id || (stomp && p.kind !== 'player')) continue;
       const d = Math.hypot(p.x - z.x, p.z - z.z);
       if (d >= best) continue;
       if (p.kind !== 'player' && (d > ZOMBIE_PREY_SENSE || Math.abs(p.y - z.y) > PREY_LEVEL)) continue;
@@ -743,7 +787,7 @@ export class Zombies {
       }
     } else if (z.lure && tick >= z.lureUntil) z.lure = 0;
     if (!target) return;
-    const speed = z.crawling ? ZOMBIE_CRAWL_SPEED : z.runner ? ZOMBIE_RUN_SPEED : zombieWalkSpeed(this.waves.wave);
+    const speed = z.crawling ? ZOMBIE_CRAWL_SPEED : z.runner ? ZOMBIE_RUN_SPEED : zombieWalkSpeed(this.waves.wave) * (brute ? 0.8 : 1);
     let tx = target.x;
     let tz = target.z;
     if (best > STRAIGHT_RANGE && target.kind === 'player') {
@@ -769,12 +813,16 @@ export class Zombies {
       turn = Math.atan2(Math.sin(turn), Math.cos(turn));
       z.yaw += Math.max(-TURN_RATE * TICK_DT, Math.min(TURN_RATE * TICK_DT, turn));
     }
-    if (z.biteAt) {
+    if (stomp) {
+      if (best <= STOMP_TRIGGER && !target.vehicle && tick >= z.nextBite && Math.abs(target.y - z.y) <= PREY_LEVEL) {
+        z.biteAt = tick + ZOMBIE_STOMP_TICKS;
+      }
+    } else if (z.biteAt) {
       // The lunge lands if its victim is still about; it is no use stepping back only after the bite.
       if (tick >= z.biteAt) {
         z.biteAt = 0;
         z.nextBite = tick + ZOMBIE_HIT_TICKS;
-        if (best <= ZOMBIE_REACH * 1.5 && !target.vehicle) this.bite(target, tick);
+        if (best <= ZOMBIE_REACH * 1.5 && !target.vehicle) this.bite(target, tick, brute ? 2 : 1);
       }
     } else if (best <= ZOMBIE_REACH && !target.vehicle && tick >= z.nextBite) {
       z.biteAt = tick + ZOMBIE_LUNGE_TICKS;
@@ -976,7 +1024,7 @@ export class Zombies {
     const dy = by - ay;
     const dz = bz - az;
     const len = Math.hypot(dx, dy, dz);
-    if (len < 0.05) return true;
+    if (len <= 0.3) return true;
     return !this.sim.physics.raycast(ax, ay, az, dx / len, dy / len, dz / len, len - 0.3);
   }
 

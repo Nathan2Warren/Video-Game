@@ -34,6 +34,13 @@ export const ZOMBIE_LOOK = 192;
  * biting ride in the snapshot's own flags (PedSnapshot.crawl and .bite).
  */
 export const ZOMBIE_POLICE_BODY = 32;
+/** Reserve the last street-body slot for the Brute. A late arrival can identify it from the usual look byte. */
+export const ZOMBIE_BRUTE_BODY = ZOMBIE_POLICE_BODY - 1;
+export const ZOMBIE_BRUTE_LOOK = ZOMBIE_LOOK + ZOMBIE_BRUTE_BODY;
+export const bruteWave = (wave: number): boolean => wave > 0 && wave % 5 === 0;
+/** A standing Brute plants its feet and raises its arms before striking everyone inside the marked circle. */
+export const ZOMBIE_STOMP_RADIUS = 3.2;
+export const ZOMBIE_STOMP_TICKS = Math.round(1.25 * TICK_HZ);
 export const zombieLook = (body: number): number => ZOMBIE_LOOK + Math.max(0, Math.min(255 - ZOMBIE_LOOK, body));
 /** The body of an infected look (see zombieLook). */
 export const zombieBody = (look: number): number => look - ZOMBIE_LOOK;

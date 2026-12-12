@@ -1,4 +1,4 @@
-import { shopAt, shopOffer, TICK_HZ, WEAPONS, ZOMBIE_NOTICES, ZOMBIE_SHOP, type ZombieStateMessage } from '@game/shared';
+import { bruteWave, shopAt, shopOffer, TICK_HZ, WEAPONS, ZOMBIE_NOTICES, ZOMBIE_SHOP, type ZombieStateMessage } from '@game/shared';
 import { keyTag } from './input-hints';
 
 export interface ZombieHud {
@@ -57,14 +57,18 @@ export function zombieHud(state: ZombieStateMessage | null, tick: number): Zombi
   const mine = `You: ${points(state.points)} · ${state.myKills} ${state.myKills === 1 ? 'kill' : 'kills'} (room ${state.kills})`;
   if (state.phase === 'idle') return { title: 'Zombie Survival', lines: ['The next game is starting', ...best] };
   if (state.phase === 'over') return { title: `Game over: wave ${state.wave}`, lines: [`Room: ${state.kills} kills · you: ${state.myKills}`, ...best] };
-  if (!state.joined) return { title: `Wave ${state.wave}: ${state.left} left`, lines: ['You’re down. You’re back in the next game.'] };
+  const title = `${bruteWave(state.wave) ? 'Brute wave' : 'Wave'} ${state.wave}: ${state.left} left`;
+  if (!state.joined) return { title, lines: ['You’re down. You’re back in the next game.'] };
   switch (state.phase) {
     case 'countdown':
       return { title: `Zombies in ${seconds(state.nextAt - tick)}`, lines: ['Stay together. Wave 1 is coming.'] };
     case 'wave':
-      return { title: `Wave ${state.wave}: ${state.left} left`, lines: [mine] };
+      return { title, lines: [mine] };
     case 'breather':
-      return { title: `Wave ${state.wave} cleared`, lines: [`Next wave in ${seconds(state.nextAt - tick)}`, mine] };
+      return { title: `Wave ${state.wave} cleared`, lines: [
+        bruteWave(state.wave + 1) ? `Brute in ${seconds(state.nextAt - tick)} · Get out of the orange ring` : `Next wave in ${seconds(state.nextAt - tick)}`,
+        mine,
+      ] };
     default:
       return null;
   }
