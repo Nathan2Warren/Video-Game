@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { CayFlora } from './cays-flora';
 import * as THREE from 'three/webgpu';
 import { CAY_ISLES, CAYS, CITY, isleField, isleFieldAt, NORTH_POINT, NORTH_POINT_ISLE, STRIP_BEACH, STRIP_BLOCKS, WATER_LEVEL } from '@game/shared';
 import { bankGeometry, CaysView, coverAt, groundBuild, trailRibbon } from './cays-view';
@@ -10,6 +11,20 @@ const run = <T>(g: Generator<void, T>): T => {
 };
 
 describe('the keys drawn', () => {
+  it('passes camera altitude to the vegetation when flying over a key (#968)', () => {
+    const view = new CaysView(CITY.lands, { sand: new THREE.MeshStandardNodeMaterial(), grass: new THREE.MeshStandardNodeMaterial() }, 'low');
+    const update = vi.spyOn(CayFlora.prototype, 'update');
+    try {
+      const camera = new THREE.PerspectiveCamera();
+      camera.position.set(1200, 70, -300);
+      view.update(camera.position.x, camera.position.z, false, camera);
+      expect(update).toHaveBeenCalledWith(camera.position);
+    } finally {
+      update.mockRestore();
+      view.dispose();
+    }
+  });
+
   it("builds a key's proxy only as the camera nears its range, the coarse proxy standing in from the spawn", () => {
     const mat = () => new THREE.MeshStandardNodeMaterial();
     const view = new CaysView(CITY.lands, { sand: mat(), grass: mat() }, 'low');

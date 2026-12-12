@@ -965,7 +965,7 @@ export class CaysView {
       this.pointBank.visible = Math.hypot(ndx, ndz) < BANK_SEEN[this.tier] && (submerged || this.tier !== 'low');
     }
     if (this.spurGround) this.spurGround.mesh.visible = this.bank.visible;
-    this.flora.update(this.eye.set(cameraX, 0, cameraZ));
+    this.flora.update(this.eye.set(cameraX, cameraY, cameraZ));
     if (camera) this.mangrove?.update(camera);
     if (camera && this.battery.group.parent?.visible) this.battery.update(camera);
   }
