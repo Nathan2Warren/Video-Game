@@ -14,6 +14,7 @@ import { decodeBlockout } from '../../../packages/shared/src/world/miami/blockou
 import { MIAMI_BLOCKOUT_DATA } from '../../../packages/shared/src/world/miami/blockout-data';
 import type { MiamiStreetFurnitureTable } from '../../../packages/shared/src/world/miami/furniture';
 import { miamiToLocal } from '../../../packages/shared/src/world/miami/frame';
+import { heroKeepOut } from '../../../packages/shared/src/world/miami/hero-solids';
 import { MIAMI_LAMP_TINTS, MIAMI_LAMP_TYPES, miamiLampPoses, type MiamiLampStreet } from '../../../packages/shared/src/world/miami/street-lights';
 import { MIAMI_DATA_DIR, readPlaced } from './data';
 
@@ -42,7 +43,7 @@ const r3 = (v: number): number => Math.round(v * 1000) / 1000;
 export function computeStreetLights(): StreetLightsDoc {
   const streets = readPlaced<{ items: MiamiLampStreet[] }>('streets.json').items;
   const furniture = JSON.parse(readFileSync(join(MIAMI_DATA_DIR, 'street-furniture.json'), 'utf8')) as MiamiStreetFurnitureTable;
-  const lamps = miamiLampPoses({ streets, furniture, blockout: decodeBlockout(MIAMI_BLOCKOUT_DATA) });
+  const lamps = miamiLampPoses({ streets, furniture, blockout: decodeBlockout(MIAMI_BLOCKOUT_DATA), keepOut: heroKeepOut() });
   const counts: Record<string, number> = {};
   for (const l of lamps) counts[l.type] = (counts[l.type] ?? 0) + 1;
   const rows: LampRow[] = lamps.map((l) => {
@@ -53,7 +54,7 @@ export function computeStreetLights(): StreetLightsDoc {
     meta: {
       generator: 'tools/miami/src/street-lights.ts (packages/shared/src/world/miami/street-lights.ts miamiLampPoses)',
       frame: 'packet-local',
-      sources: ['assets/miami/streets.json', 'assets/miami/street-furniture.json', 'packages/shared/src/world/miami/blockout-data.ts'],
+      sources: ['assets/miami/streets.json', 'assets/miami/street-furniture.json', 'packages/shared/src/world/miami/blockout-data.ts', 'packages/shared/src/world/miami/hero-data.ts (hero hotels kept clear)'],
       note: 'Placement by rule (#1440): the 22 mapped OpenStreetMap lamps at their places, defaults per street section or class elsewhere. Estimates: docs/miami/approximations.md, Street lights.',
       columns: ['x', 'z', 'yaw', 'type', 'tint', 'span', 'mapped'],
       types: [...MIAMI_LAMP_TYPES],

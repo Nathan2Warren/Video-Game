@@ -141,6 +141,9 @@ export const PLACES: readonly PlaceSpec[] = [
   // The Miami River (#1511): on the Downtown quay at the head of a river pier, looking upriver round the bend past the
   // working boats moored along both banks.
   { id: 'miami-river-boats', name: 'Miami: the Miami River, on the Downtown quay', ...mi(-6078, 474), look: mi(-6190, 600) },
+  // Its two boats players can take (#1510 AC4, MarinaLayout.berths): on the dock behind the cabin cruiser's stern, the
+  // speedboat in the next slip (Press E to take the helm).
+  { id: 'miami-marina-boats', name: 'Miami: Miami Beach Marina, the boats you can take', ...mi(-838.8, 504.2), look: mi(-842.9, 497.7) },
   // South Beach's lifeguard stations (#1447, world/miami/stations.ts): on the sand south-west of the 10th Street tower,
   // looking at it with the beach's towers north behind it; and on the sand facing the Ocean Rescue headquarters.
   { id: 'lifeguards', name: 'Miami: the 10th Street lifeguard tower on the beach', ...mi(318, -585), look: mi(356, -611) },
@@ -157,6 +160,12 @@ export const PLACES: readonly PlaceSpec[] = [
   { id: 'espanola-way', name: 'Miami: Española Way', ...mi(-108, -1357), look: mi(0, -1357) },
   // Lincoln Road mall west of Washington Avenue, looking east along its pedestrian lamps (#1440).
   { id: 'lincoln-road', name: 'Miami: Lincoln Road mall', ...mi(-450, -1745), look: mi(-100, -1748) },
+  // A mapped bus shelter on Washington Avenue's west side, south of Española Way, from the street, with the avenue's small street
+  // furniture round it (#1442: benches, bins, newspaper boxes, bike racks, pay stations, hydrants).
+  { id: 'bus-shelter', name: 'Miami: a bus shelter on Washington Avenue (street furniture)', ...mi(-57, -873), look: mi(-70, -867) },
+  // Biscayne Boulevard at Flagler Street, on the boulevard's west side, looking across at Bayfront Park's side and its
+  // bus stops (#1442).
+  { id: 'biscayne-flagler', name: 'Miami: Biscayne Boulevard at Flagler Street', ...mi(-5575, 60), look: mi(-5532, 88) },
   // The Riverwalk on the Miami River's south (Brickell) bank by its mouth, at the wall, looking upriver along the
   // water with Downtown's towers on the right bank and Brickell's on the left.
   // MI2's lazy-destruction test block (world/miami/test-block.ts), on Flamingo Park's grass west of it, facing it. The
@@ -175,11 +184,30 @@ export const PLACES: readonly PlaceSpec[] = [
   { id: 'bay-skyline', name: 'Miami: the Brickell skyline across the water from Brickell Key', ...mi(-5346, 1143), look: mi(-5830, 1230) },
   // Out on Biscayne Bay south-east of Brickell Key, looking north-west at Brickell Key, Brickell and Downtown.
   { id: 'bay', name: 'Miami: Biscayne Bay, the skyline from the water', ...mi(-4950, 1550), look: mi(-5750, 900), sea: true },
+  // Miami's first four hero hotels (MI5, assets/miami/facades): across Ocean Drive from each front, looking at it. In
+  // packet-local metres (from Ocean Drive and 5th), placed by the frame's miamiToWorld.
+  { id: 'coloni', name: 'Miami: The Coloni (Colony Hotel, 736 Ocean Drive)', ...mi(80, -302), look: mi(49, -308) },
+  { id: 'breakwaiter', name: 'Miami: The Breakwaiter (Breakwater, 940 Ocean Drive)', ...mi(140, -578), look: mi(102, -585) },
+  { id: 'brooklyner', name: 'Miami: The Brooklyner pool deck (Clevelander, 1020 Ocean Drive)', ...mi(145, -663), look: mi(100, -674) },
+  { id: 'cardoza', name: 'Miami: The Cardoza (Cardozo, 1300 Ocean Drive)', ...mi(194, -1048), look: mi(182, -1051) },
   // Miami's crossings (MI4). Face along the baked carriageway, with a Cheetah ahead at the same level.
   { id: 'macarthur', name: 'Miami: MacArthur Causeway, west bridge crest facing South Beach', ...mi(-4936.2, -1363), look: mi(-4856.4, -1368.5) },
   { id: 'venetian', name: 'Miami: Venetian Way, mainland landing facing east', ...mi(-5360, -1629), look: mi(-5280, -1633.7) },
   { id: 'brickell-bridge', name: 'Miami: Brickell Avenue Bridge over the river, from its south end', ...mi(-5820, 701), look: mi(-5817, 564) },
   { id: 'rickenbacker', name: 'Miami: Rickenbacker Causeway, southeast from Brickell Avenue', ...mi(-7205.4, 2754.6), look: mi(-7156.6, 2818) },
+  // The river's low bascule bridges (F7 #1575): on the Brickell riverwalk south of SW 1st Street, facing north along it,
+  // the SW 1st Street bascule ahead (West Flagler's behind it) and the river on the right.
+  { id: 'miami-river-bridges', name: 'Miami: the river\'s bascule bridges, SW 1st Street and Flagler, from the Brickell riverwalk', ...mi(-6890, 283), look: mi(-6888, 224) },
+  // Real Miami's destructible buildings (F6 #1574, docs/DESTRUCTION.md "Miami's polygon buildings"): each 22 m out in
+  // the open, facing a wall to blow open (the screenshots' buildings; BLAST_AT and TOPPLE_AT set them off locally).
+  // A Brickell low-rise of two storeys standing turned 21 degrees to the axes (bk-w255188229), facing its 30 m side.
+  { id: 'miami-blast-lowrise', name: 'Miami: a turned two-storey low-rise in Brickell to blow open', ...mi(-6204.6, 1776.2), look: mi(-6225.1, 1768.3) },
+  // A South Pointe low-rise with diagonal walls (sp-w433295688), facing its 14 m diagonal wall.
+  { id: 'miami-blast-diagonal', name: 'Miami: a South Pointe low-rise with diagonal walls to blow open', ...mi(-190.9, 434.4), look: mi(-209.7, 445.9) },
+  // A 20 m South Beach mid-rise (sb-w828252891), facing its 40 m west front.
+  { id: 'miami-blast-midrise', name: 'Miami: a South Beach mid-rise to blow open', ...mi(-193.1, -166.5), look: mi(-215.1, -165.6) },
+  // The 30 m Brickell tower the topple and storey-drop screenshots bring down (bk-w294683622), from 45 m off its long side.
+  { id: 'miami-blast-tower', name: 'Miami: a 30 m Brickell tower to topple', ...mi(-6871.5, 1640.4), look: mi(-6907.5, 1667.4) },
   // Out on the water.
   { id: 'shipwreck', name: 'Shipwreck dive (43 m down)', poi: 'shipwreck', sea: true },
   { id: 'whales', name: 'Humpback whales', x: HUMPBACK_ROUTE.x + HUMPBACK_ROUTE.rx + 15, z: HUMPBACK_ROUTE.z, look: HUMPBACK_ROUTE, sea: true },
