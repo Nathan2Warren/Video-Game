@@ -1,3 +1,4 @@
+import { FERRY_DOCKS } from './ferries';
 import { JET_CENTER } from './private-aviation';
 import { DESTROYER_ANCHORAGE } from '../warship';
 import { OVERLOOK, PARK_CENTRE } from './lantern-park';
@@ -66,6 +67,7 @@ export const PoiKind = {
   Casino: 'casino',
   Estate: 'estate',
   Marina: 'marina',
+  Ferry: 'ferry',
   Rental: 'rental',
   Jetty: 'jetty',
   Dive: 'dive',
@@ -155,6 +157,9 @@ export function mapPois(layout: BlockLayout): MapPoi[] {
     out.push({ id: `skydive-${c.id}`, kind: PoiKind.Dive, name: c.name, note: c.note, x: c.start.x, z: c.start.z });
   }
 
+  for (const { deck, place, name } of FERRY_DOCKS) {
+    if (lands.includes(deck[1])) out.push({ id: place, kind: PoiKind.Ferry, name, note: 'Water taxi', ...centre(deck[1]) });
+  }
   const quay = spine(lands);
   if (quay) {
     out.push({ id: 'marina', kind: PoiKind.Marina, name: 'East Quay Marina', ...centre(quay) });

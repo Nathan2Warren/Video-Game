@@ -63,6 +63,7 @@ import { TileResidency, type TileBox } from './world/miami/residency';
 import { basinField, buildViaductIndex, isleField, isleFieldAt, isleSurfaceAt, viaductColliders } from './viaduct-physics';
 import { ViaductIndex, type Viaduct, type ViaductSurface } from './viaduct';
 import { highwayStructureColliders, highwayTerminalHulls } from './world/isla-highway';
+import { FERRY_DOCKS, ferryBooth } from './world/ferries';
 import { ISLA_LARGA } from './world/isla-larga';
 import { islaDressing, islaStatics, islaTrunks } from './world/isla-dressing';
 import { stripDressing } from './world/strip-dressing';
@@ -556,6 +557,7 @@ export class PhysicsWorld {
       if (l.kind === 'bridge') continue;
       // A zone's lands (Miami's) wait for buildZone.
       if (l.zone) continue;
+      if (l.piled) this.addFerryBooth(l);
       // An isle's ground and beaches are one heightfield over its coast (isleGround).
       if (l.outline) {
         atIsle(l, () => {
@@ -629,7 +631,7 @@ export class PhysicsWorld {
     if (this.tunnel) for (const c of tunnelStatics()) this.world.createCollider(RAPIER.ColliderDesc.cuboid(c.hx, c.hy, c.hz).setTranslation(c.x, c.y, c.z).setRotation(c.q));
     for (let i = 0; i < this.bridges.length; i++) this.bridgeAngles.push(0);
     // Seawalls round every land but a zone's (those come with buildZone).
-    this.addSeawalls(layout.lands.filter((l) => !l.zone), layout.lands);
+    this.addSeawalls(shoreEdges(layout.lands.filter((l) => !l.zone)), layout.lands);
     for (const l of layout.lands) if (l.zone) (this.zoneLands.get(l.zone) ?? this.zoneLands.set(l.zone, []).get(l.zone)!).push(l);
     this.lands = layout.lands;
     this.miamiGround = this.zoneLands.has('miami') ? groundFieldOf(layout.lands) : null;
@@ -1426,11 +1428,19 @@ export class PhysicsWorld {
     return built;
   }
 
+  /** A booth lives and streams with its platform. The adjoining walkway stays clear. */
+  private addFerryBooth(platform: Land): RAPIER.Collider | undefined {
+    const dock = FERRY_DOCKS.find((d) => d.deck[1] === platform);
+    if (!dock) return;
+    const { x, z, width, height, depth } = ferryBooth(dock);
+    return this.world.createCollider(RAPIER.ColliderDesc.cuboid(width / 2, height / 2, depth / 2).setTranslation(x, height / 2, z));
+  }
+
   /**
-   * The seawall along every shore edge of `lands` (beaches and bridges, judged among `all`, left open): the parapet, and
+   * The seawall along each exposed edge (beaches and bridges, judged among `all`, left open): the parapet, and
    * the invisible rail over it. Returns the colliders made.
    */
-  private addSeawalls(lands: readonly Land[], all: readonly Land[]): RAPIER.Collider[] {
+  private addSeawalls(edges: readonly ShoreEdge[], all: readonly Land[]): RAPIER.Collider[] {
     const made: RAPIER.Collider[] = [];
     const foot = WATER_LEVEL - FLOOR_DEPTH - 0.5;
     const t = SEAWALL_THICKNESS / 2;
@@ -1438,7 +1448,7 @@ export class PhysicsWorld {
     const bridgeLands = all.filter((l) => l.kind === 'bridge');
     // Where the Mudshark Tunnel's tube passes through a seawall, the wall stands only over its roof.
     const gaps = this.tunnel ? tunnelSeawallGaps() : [];
-    for (const edge of shoreEdges(lands)) {
+    for (const edge of edges) {
       // Beaches have no seawall: people walk into the water there (water.ts beachGround). Bridges have their own parapets.
       if (sands.some((l) => edgeOf(edge, l)) || bridgeLands.some((l) => edgeOf(edge, l))) continue;
       for (const e of seawallPieces(edge, gaps, foot)) {
@@ -1677,15 +1687,14 @@ export class PhysicsWorld {
         made.push(collider);
       }
     }
-    if (piece.slabs) {
-      // A zone's plain rectangles (none of Miami's today): a slab each, and the seawalls round them.
-      for (const l of piece.slabs) {
-        const [cx, cz, hx, hz] = [(l.west + l.east) / 2, (l.north + l.south) / 2, (l.east - l.west) / 2, (l.south - l.north) / 2];
-        const slab = this.world.createCollider(RAPIER.ColliderDesc.cuboid(hx, 0.5, hz).setTranslation(cx, -0.5, cz));
-        this.addGround(slab.handle);
-        made.push(slab);
-      }
-      made.push(...this.addSeawalls(piece.slabs, this.lands));
+    if (piece.slab) {
+      const { land: l, edges } = piece.slab;
+      const [cx, cz, hx, hz] = [(l.west + l.east) / 2, (l.north + l.south) / 2, (l.east - l.west) / 2, (l.south - l.north) / 2];
+      const slab = this.world.createCollider(RAPIER.ColliderDesc.cuboid(hx, 0.5, hz).setTranslation(cx, -0.5, cz));
+      this.addGround(slab.handle);
+      made.push(slab, ...this.addSeawalls(edges, this.lands));
+      const booth = this.addFerryBooth(l);
+      if (booth) made.push(booth);
     }
   }
 
@@ -3287,7 +3296,7 @@ export function seawallPieces(e: ShoreEdge, gaps: readonly { at: number; from: n
 
 /**
  * A piece of a zone's ground (Physics.fillZone): one outlined land's flat ground, the seawalls of one ZONE_WALL_BIN
- * square of its coast, or the zone's plain rectangles. Worked out once a process (zonePieces), made as often as the zone
+ * square of its coast, or a rectangular pier. Worked out once a process (zonePieces), made as often as the zone
  * wakes.
  */
 export interface ZonePiece {
@@ -3304,8 +3313,8 @@ export interface ZonePiece {
   walls?: Float32Array;
   /** Boxes (a crossing's stretch, crossings-physics.ts crossingPieces), CROSSING_BOX numbers each: centre, half sizes, rotation quaternion, flags (1 ground, ViaductCollider.joined << 1). */
   boxes?: Float32Array;
-  /** Plain rectangles (a zone land without an outline): slab and seawalls, as the city's lands have them. */
-  slabs?: Land[];
+  /** A rectangular slab and its exposed edges after clipping against the rest of the zone. */
+  slab?: { land: Land; edges: ShoreEdge[] };
   /**
    * The 256 m tile it loads and frees with (world/miami/grid.ts tileKey); without one, the tile holding its box's
    * centre (zonePieceTile).
@@ -3389,7 +3398,16 @@ export function zonePieces(all: readonly Land[], zone: NonNullable<Land['zone']>
 function makeZonePieces(all: readonly Land[], lands: readonly Land[]): ZonePiece[] {
   const out: ZonePiece[] = [];
   const rects = lands.filter((l) => l.kind !== 'bridge' && !l.outline);
-  if (rects.length) out.push({ ...boundsOf(rects), cost: rects.length * 9, slabs: rects });
+  // Clip against the coast as well as other rectangles, or an invisible end wall blocks each shore tie.
+  // Keep each slab with its own tile. Miami's two piers are kilometres apart.
+  if (rects.length) {
+    const coast = shoreEdges(lands);
+    for (const land of rects) {
+      const { west, east, north, south } = land;
+      const edges = coast.filter((e) => edgeOf(e, land));
+      out.push({ west, east, north, south, cost: 1 + 2 * edges.length, slab: { land, edges } });
+    }
+  }
   const field = groundFieldOf(lands);
   for (const l of lands) {
     if (l.kind === 'bridge' || !l.outline) continue;
@@ -3488,11 +3506,6 @@ function polygonArea(poly: readonly [number, number][]): number {
   let a = 0;
   for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) a += poly[j]![0] * poly[i]![1] - poly[i]![0] * poly[j]![1];
   return a / 2;
-}
-
-/** The union of lands' boxes. */
-function boundsOf(lands: readonly Land[]): Bounds {
-  return { west: Math.min(...lands.map((l) => l.west)), east: Math.max(...lands.map((l) => l.east)), north: Math.min(...lands.map((l) => l.north)), south: Math.max(...lands.map((l) => l.south)) };
 }
 
 /**

@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { CAYO_PILAR, CAYO_PILAR_ROADS, PILAR_RAMP_ROADS, STRIP_LANDS, AIRPORT_APRON_Z, AIRPORT_ISLAND, AIRPORT_ORIGIN, AIRPORT_RUNWAY, GATE_CROSSING, GATE_STAND, jetCenterPavement, jetStandMarkings, highwayMouth, INNER_SHOULDER, LANE_WIDTH, MEDIAN, ISLA_ROADS, bridgeBounds, bridgesOf, lawnEdges, lawnRects, CUL_DE_SAC_RADIUS, frameTurn, deckAt, deckStations, DOCK_LANDS, edgeOf, shoreEdges, SWIM_POOLS, basinInner, basinPolygon, type BlockLayout, type Bridge, type Land, type Road, type ShoreEdge } from '@game/shared';
+import { CAYO_PILAR, CAYO_PILAR_ROADS, PILAR_RAMP_ROADS, STRIP_LANDS, AIRPORT_APRON_Z, AIRPORT_ISLAND, AIRPORT_ORIGIN, AIRPORT_RUNWAY, GATE_CROSSING, GATE_STAND, jetCenterPavement, jetStandMarkings, highwayMouth, INNER_SHOULDER, LANE_WIDTH, MEDIAN, ISLA_ROADS, bridgeBounds, bridgesOf, lawnEdges, lawnRects, CUL_DE_SAC_RADIUS, frameTurn, deckAt, deckStations, edgeOf, shoreEdges, SWIM_POOLS, basinInner, basinPolygon, type BlockLayout, type Bridge, type Land, type Road, type ShoreEdge } from '@game/shared';
 import { hasTunnel, TUNNEL_CUTS, TUNNEL_MOUTH, APRON_CUT_LENGTH, AIRPORT_UNDERPASS_EAST } from '@game/shared';
 import { isDockEdge } from './dock-plan';
 import { apronConcrete, variedGrass } from './ground-variation';
@@ -222,7 +222,7 @@ export function buildStreets(
     mesh.receiveShadow = true;
     into.add(mesh);
   };
-  // The decks on piles (DOCK_LANDS) are dock-view.ts's, not paving.
+  // The decks on piles are dock-view.ts's, not paving.
   // Pools sunk into a land (Palazzo Mare's and Casa Luma's on Lantern Point, the casino terrace's) are cut out of its
   // paving, so the basin under each shows.
   // The Mudshark Tunnel's open cuts (shared world/mudshark-tunnel.ts) are taken out of the ground the same way: its
@@ -256,7 +256,7 @@ export function buildStreets(
   // The tropical keys (an outline with a relief) are cays-view.ts's: hills, rock and scrub, not a flat lawn.
   const isles = layout.lands.filter((l) => l.outline && !l.relief);
   const airport = layout.lands.includes(AIRPORT_ISLAND);
-  const paved = layout.lands.filter((l) => l.kind !== 'sand' && !l.outline && l !== AIRPORT_ISLAND && !DOCK_LANDS.includes(l));
+  const paved = layout.lands.filter((l) => l.kind !== 'sand' && !l.outline && l !== AIRPORT_ISLAND && !l.piled);
   const grass = variedGrass(materials.grass);
   const apron = airport ? apronConcrete(materials.concrete) : null;
   if (apron) add(cutOut(airportApron(), cuts).map(([w, e, n, s]) => rect(w, e, n, s, 0.01)), apron, 'airport-apron');
@@ -312,13 +312,14 @@ export function buildStreets(
   // and not along a bridge, whose own deck and parapets stand over open water (water/causeway.ts).
   const bridges = layout.lands.filter((l) => l.kind === 'bridge');
   const alongBridge = (e: ShoreEdge) => bridges.some((l) => (e.axis === 'z' ? (e.at === l.west || e.at === l.east) && e.from >= l.north && e.to <= l.south : (e.at === l.north || e.at === l.south) && e.from >= l.west && e.to <= l.east));
-  const walls = shoreEdges(layout.lands).filter((e) => !alongBridge(e) && !sands.some((l) => edgeOf(e, l)) && !isDockEdge(e, DOCK_LANDS)).map((e) => {
+  const piled = layout.lands.filter((l) => l.piled);
+  const walls = shoreEdges(layout.lands).filter((e) => !alongBridge(e) && !sands.some((l) => edgeOf(e, l)) && !isDockEdge(e, piled)).map((e) => {
     const [a0, a1] = [e.from - t, e.to + t];
     const [b0, b1] = e.out > 0 ? [e.at, e.at + t] : [e.at - t, e.at];
     return e.axis === 'x' ? wall(a0, a1, b0, b1) : wall(b0, b1, a0, a1);
   });
   // A coping along the top: a slightly wider, heavier stone that reads as a finished edge, not a box.
-  const coping = shoreEdges(layout.lands).filter((e) => !alongBridge(e) && !sands.some((l) => edgeOf(e, l)) && !isDockEdge(e, DOCK_LANDS)).map((e) => {
+  const coping = shoreEdges(layout.lands).filter((e) => !alongBridge(e) && !sands.some((l) => edgeOf(e, l)) && !isDockEdge(e, piled)).map((e) => {
     const [a0, a1] = [e.from - t - COPING_LIP, e.to + t + COPING_LIP];
     const [b0, b1] = e.out > 0 ? [e.at - COPING_LIP, e.at + t + COPING_LIP] : [e.at - t - COPING_LIP, e.at + COPING_LIP];
     return e.axis === 'x' ? slab(a0, a1, b0, b1, SEAWALL_TOP - 0.02, SEAWALL_TOP + COPING_HEIGHT) : slab(b0, b1, a0, a1, SEAWALL_TOP - 0.02, SEAWALL_TOP + COPING_HEIGHT);

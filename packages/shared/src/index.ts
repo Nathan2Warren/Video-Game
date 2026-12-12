@@ -92,6 +92,7 @@ export * from './world/venues';
 export * from './world/shop-clerks';
 export * from './world/mainland';
 export * from './world/city';
+export * from './world/ferries';
 export * from './world/regions';
 export * from './world/military';
 export * from './world/stunts';

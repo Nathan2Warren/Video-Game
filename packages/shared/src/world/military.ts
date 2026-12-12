@@ -1,3 +1,4 @@
+import { MIAMI_FERRY_LANDS } from './ferries';
 import { CROSSING_ROADS } from './isla-larga';
 import type { StaticBox } from '../casino/geometry';
 import { MIAMI_LANDS } from './miami/lands';
@@ -119,7 +120,7 @@ ROADS.push(...SPINE_ROADS);
 
 const LANDS: Land[] = [...CITY.lands, MILITARY_BRIDGE, ...BASE_LANDS];
 /** Every land a room has: the city's, the base's, and last (so no other index moves) real Miami's, north of the map. */
-const ROOM_LANDS: Land[] = [...LANDS, ...MIAMI_LANDS];
+const ROOM_LANDS: Land[] = [...LANDS, ...MIAMI_FERRY_LANDS, ...MIAMI_LANDS];
 const BUILDINGS: Footprint[] = [...CITY.buildings, ...BASE_BUILDINGS];
 
 /** The fence line: FENCE_INSET in from the shore all round the island and the airfield, open at the gate. */

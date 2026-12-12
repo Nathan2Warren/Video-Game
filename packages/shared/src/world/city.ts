@@ -1,3 +1,4 @@
+import { CITY_FERRY_LANDS } from './ferries';
 import { clearOfLuceroDoor, LUCERO_CARS } from './club-lucero';
 import { CAFE } from './lantern-cafe';
 import { AIRBOAT, boatSpec, JET_SKI, SUB, VehicleModel } from '../boat';
@@ -224,7 +225,7 @@ const PILAR_ROADS: Road[] = [...CAYO_PILAR_ROADS, ...PILAR_RAMP_ROADS];
 const ROADS: Road[] = [...CORE_ROADS, ...CROSSING_ROADS, ...AIRPORT_FORECOURT_ROADS, ...STRIP_ROADS, ...PILAR_ROADS];
 /** Ephue Bank (shared/bank/sites.ts) last, on the lot Cayo Pilar's town keeps for it (PILAR_RESERVED): no earlier building's index moves. */
 const BUILDINGS: Footprint[] = [...MAINLAND_BUILDINGS, ...HARBOR_BUILDINGS, ...LANTERN_BUILDINGS, ...RESORT_BUILDINGS, ...ISLA_BUILDINGS, ...STRIP_BUILDINGS, ...PILAR_BUILDINGS, EPHUE_BANK_FOOTPRINT];
-const LANDS: Land[] = [MAINLAND_LAND, CAUSEWAY, HARBOR_KEY, HARBOR_BEACH, LANTERN_BRIDGE, LANTERN_POINT, LANTERN_NORTH, LANTERN_LANDING, OVERLOOK, ...EAST_QUAY, ...MARE_DOCK_LANDS, ...CASA_DOCK, PALMA_QUAY, ...CROSSING_LANDS, ...CAY_LANDS, ...GLADES_LANDS, GLADE_DOCK, ...NORTH_POINT_LANDS, ...STRIP_LANDS, ...TUNNEL_PORTAL_LANDS, ...CAYO_PILAR_LANDS];
+const LANDS: Land[] = [MAINLAND_LAND, CAUSEWAY, HARBOR_KEY, HARBOR_BEACH, LANTERN_BRIDGE, LANTERN_POINT, LANTERN_NORTH, LANTERN_LANDING, OVERLOOK, ...EAST_QUAY, ...MARE_DOCK_LANDS, ...CASA_DOCK, PALMA_QUAY, ...CROSSING_LANDS, ...CAY_LANDS, ...GLADES_LANDS, GLADE_DOCK, ...NORTH_POINT_LANDS, ...STRIP_LANDS, ...TUNNEL_PORTAL_LANDS, ...CAYO_PILAR_LANDS, ...CITY_FERRY_LANDS];
 
 /** The playable world: the mainland, the causeway, Harbor Key, the Lantern Bridge, Lantern Point and East Quay. */
 export const CITY: BlockLayout = {

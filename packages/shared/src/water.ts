@@ -6,6 +6,7 @@ import { NORTH_POINT_BANK_BOUNDS, northPointBankY } from './world/north-point-ba
 import { MIAMI_BANK_BOUNDS, miamiBankY } from './world/miami/bank';
 import { MIAMI_CHANNEL, MIAMI_SEA } from './world/miami/frame';
 import { miamiGroundY } from './world/miami/ground';
+import { isFerryDeck } from './world/ferries';
 
 /**
  * The bay: one flat water level (the swell is a few centimetres and stays visual), a seawall along
@@ -675,8 +676,8 @@ export function seabedY(lands: readonly Land[], x: number, z: number): number {
   let d = Infinity;
   let beach = -Infinity;
   for (const l of nearLands(lands, x, z)) {
-    // A bridge stands over the water on its piers: the bay goes on under it.
-    if (l.kind === 'bridge') continue;
+    // Bridges and ferry decks stand over the water on piers. The bay goes on under them.
+    if (l.kind === 'bridge' || isFerryDeck(l)) continue;
     if (l.kind === 'sand' || l.kind === 'isle') {
       beach = Math.max(beach, isleGroundY(l, x, z));
       continue;
