@@ -132,6 +132,7 @@ interface Purse {
   notice: number;
   noticeSeq: number;
   lastBuild?: number;
+  turned?: boolean;
 }
 
 export interface Zombie {
@@ -329,6 +330,11 @@ export class Zombies {
     this.fallen.delete(id);
     this.routes.delete(id);
     this.dirty.delete(id);
+  }
+
+  /** The normal respawn and the infected rising share a timer. Only the infected returns this run. */
+  awaitingNextRun(id: number): boolean {
+    return this.waves.phase !== 'idle' && !!this.purses.get(id)?.turned;
   }
 
   isPlaying(id: number): boolean {
@@ -533,9 +539,12 @@ export class Zombies {
     this.routes.delete(id);
   }
 
-  /** Further than ZOMBIE_DESPAWN_FAR from every player (true with nobody in the room: nobody to see it). */
+  /** A turned player's body stays put all run. It must not keep an unreachable horde on another island. */
   private farFromPlayers(z: Zombie): boolean {
-    for (const p of this.sim.players.values()) if (Math.hypot(p.x - z.x, p.z - z.z) < ZOMBIE_DESPAWN_FAR) return false;
+    for (const [id, p] of this.sim.players) {
+      if (isDead(p) && this.awaitingNextRun(id)) continue;
+      if (Math.hypot(p.x - z.x, p.z - z.z) < ZOMBIE_DESPAWN_FAR) return false;
+    }
     return true;
   }
 
@@ -581,7 +590,10 @@ export class Zombies {
     const soaked = purse ? Math.min(purse.armor, amount) : 0;
     if (purse) purse.armor -= soaked;
     if (soaked < amount) this.host.hurt(id, amount - soaked, tick);
-    if (isDead(p)) this.rising.push({ x: p.x, y: p.y, z: p.z, yaw: p.yaw, at: tick + ZOMBIE_PLAYER_RISE_TICKS });
+    if (isDead(p)) {
+      this.purse(id).turned = true;
+      this.rising.push({ x: p.x, y: p.y, z: p.z, yaw: p.yaw, at: tick + ZOMBIE_PLAYER_RISE_TICKS });
+    }
   }
 
   /**

@@ -536,8 +536,8 @@ describe('Zombie Survival in a Room', () => {
     expect(new Room(CITY, { peds: 0, mode: 'free' }).beachClub).not.toBeNull();
   });
 
-  it('a player the infected kill rises as one of them where they fell, once their body goes', () => {
-    const { room, run, mine } = setup();
+  it('a turned player rises once as infected and only respawns as a human in the next game', () => {
+    const { room, run, mine, player } = setup();
     const other = room.addPlayer();
     run(ZOMBIE_COUNTDOWN_TICKS + 5);
     const z = [...room.zombies.zombies.values()][0]!;
@@ -553,7 +553,39 @@ describe('Zombie Survival in a Room', () => {
     // Waves bring more meanwhile, but only one comes up where the player fell.
     const risen = [...room.zombies.zombies.values()].filter((q) => !before.has(q.id) && Math.hypot(q.x - at.x, q.z - at.z) < 1.5);
     expect(risen.length).toBe(1);
-    expect(other.id).toBeGreaterThan(0);
+    expect(mine().health).toBe(0);
+    expect(room.zombies.isPlaying(other.id)).toBe(true);
+    room.resetConnection(player.id);
+    run(10);
+    expect(mine().health).toBe(0);
+    // The next run restores the same connected player alongside the former survivor.
+    room.combat.hurt(other.id, 999, room.tick);
+    run(30 * 11);
+    expect(room.zombies.waves.phase).toBe('countdown');
+    expect(mine().health).toBe(MAX_HEALTH);
+    expect(room.zombies.isPlaying(player.id)).toBe(true);
+  });
+
+  it('a turned player cannot strand the last infected on a separate sidewalk network', () => {
+    const { room, run, mine, put, player } = setup();
+    const survivor = room.addPlayer();
+    run(ZOMBIE_COUNTDOWN_TICKS + 5);
+    // The survivor stays at the plaza. The other player falls across the water.
+    put(355.5, -53.5);
+    mine().health = 1;
+    const attacker = [...room.zombies.zombies.values()][0]!;
+    Object.assign(attacker, { x: mine().x + 0.8, z: mine().z });
+    run(ZOMBIE_LUNGE_TICKS + 2);
+    expect(room.zombies.awaitingNextRun(player.id)).toBe(true);
+    run(ZOMBIE_PLAYER_RISE_TICKS);
+    const risen = [...room.zombies.zombies.values()].find((z) => z.downUntil > room.tick && Math.hypot(z.x - mine().x, z.z - mine().z) < 1.5);
+    expect(risen).toBeDefined();
+    // Only the conversion remains. It cannot walk back to the survivor.
+    room.zombies.waves.toSpawn = 0;
+    for (const z of room.zombies.zombies.values()) if (z !== risen) room.combat.hurt(z.id, 999, room.tick, survivor.id);
+    run(ZOMBIE_TURN_TICKS + 3);
+    expect(room.zombies.waves.phase).toBe('breather');
+    expect(mine().health).toBe(0);
   });
 
   it('lets go of the infected far from every player', () => {
