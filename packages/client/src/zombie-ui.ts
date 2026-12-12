@@ -54,6 +54,7 @@ export function zombieHud(state: ZombieStateMessage | null, tick: number): Zombi
   const best = board.length ? ['Best games in this room', ...board] : [];
   // Points and kills are the player's own; the room's total is labelled as such, so a player who never fired doesn't
   // read the whole room's kills as theirs (#958).
+  const fund = `Squad · ${state.scrap.toLocaleString('en-US')} scrap`;
   const mine = `You: ${points(state.points)} · ${state.myKills} ${state.myKills === 1 ? 'kill' : 'kills'} (room ${state.kills})`;
   if (state.phase === 'idle') return { title: 'Zombie Survival', lines: ['The next game is starting', ...best] };
   if (state.phase === 'over') return { title: `Game over: wave ${state.wave}`, lines: [`Room: ${state.kills} kills · you: ${state.myKills}`, ...best] };
@@ -61,13 +62,13 @@ export function zombieHud(state: ZombieStateMessage | null, tick: number): Zombi
   if (!state.joined) return { title, lines: ['You’re down. You’re back in the next game.'] };
   switch (state.phase) {
     case 'countdown':
-      return { title: `Zombies in ${seconds(state.nextAt - tick)}`, lines: ['Stay together. Wave 1 is coming.'] };
+      return { title: `Zombies in ${seconds(state.nextAt - tick)}`, lines: ['Stay together. Wave 1 is coming.', fund] };
     case 'wave':
-      return { title, lines: [mine] };
+      return { title, lines: [mine, fund] };
     case 'breather':
       return { title: `Wave ${state.wave} cleared`, lines: [
         bruteWave(state.wave + 1) ? `Brute in ${seconds(state.nextAt - tick)} · Get out of the orange ring` : `Next wave in ${seconds(state.nextAt - tick)}`,
-        mine,
+        mine, fund,
       ] };
     default:
       return null;

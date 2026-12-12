@@ -32,6 +32,8 @@ export interface ZombieStateMessage {
   /** Whether the receiving player has joined this game. */
   joined: boolean;
   board: ZombieResult[];
+  /** Shared for the duration of the run, separate from personal points. */
+  scrap: number;
   /** The receiving player's points this game, and their own kills. */
   points: number;
   myKills: number;
@@ -46,7 +48,7 @@ export interface ZombieStateMessage {
   noticeSeq: number;
 }
 
-const BODY_BYTES = 1 + 1 + 1 + 4 + 2 + 1 + 1;
+const BODY_BYTES = 1 + 1 + 1 + 4 + 2 + 1 + 4 + 1;
 const ENTRY_BYTES = 1 + 2 + 1;
 /** points, myKills, armor, roll weapon, roll at, notice, noticeSeq, reserve count. */
 const OWN_BYTES = 4 + 2 + 1 + 1 + 4 + 1 + 1 + 1;
@@ -73,6 +75,7 @@ export function writeZombie(m: ZombieStateMessage | ZombieActionMessage, view: D
   view.setUint32(o, m.nextAt >>> 0); o += 4;
   view.setUint16(o, Math.min(0xffff, m.kills)); o += 2;
   view.setUint8(o++, m.joined ? 1 : 0);
+  view.setUint32(o, Math.min(m.scrap, 0xffffffff)); o += 4;
   const board = m.board.slice(0, ZOMBIE_BOARD_SIZE);
   view.setUint8(o++, board.length);
   for (const e of board) {
@@ -113,6 +116,7 @@ export function readZombie(view: DataView, start: number, need: (bytes: number) 
   const nextAt = view.getUint32(o); o += 4;
   const kills = view.getUint16(o); o += 2;
   const joined = view.getUint8(o++) === 1;
+  const scrap = view.getUint32(o); o += 4;
   const count = view.getUint8(o++);
   if (count > ZOMBIE_BOARD_SIZE) throw new ZombieCodecError('bad zombie board');
   if (o + count * ENTRY_BYTES > view.byteLength) throw new ZombieCodecError('message truncated');
@@ -140,5 +144,5 @@ export function readZombie(view: DataView, start: number, need: (bytes: number) 
     o += RESERVE_BYTES;
   }
   if (rollWeapon !== 255 && rollWeapon >= WEAPONS.length) throw new ZombieCodecError('bad roll weapon');
-  return { type: ZOMBIE_STATE_TYPE, phase, wave, left, nextAt, kills, joined, board, points, myKills, armor, reserve, roll: { weapon: rollWeapon === 255 ? -1 : rollWeapon, at: rollAt }, notice, noticeSeq };
+  return { type: ZOMBIE_STATE_TYPE, phase, wave, left, nextAt, kills, joined, board, scrap, points, myKills, armor, reserve, roll: { weapon: rollWeapon === 255 ? -1 : rollWeapon, at: rollAt }, notice, noticeSeq };
 }

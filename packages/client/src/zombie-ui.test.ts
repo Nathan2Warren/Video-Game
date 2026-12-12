@@ -3,7 +3,7 @@ import { MessageType, TICK_HZ, type ZombieStateMessage } from '@game/shared';
 import { Weapon, weaponBit, ZOMBIE_SHOP } from '@game/shared';
 import { gunName, shopPrompt, zombieHud } from './zombie-ui';
 
-const state = (over: Partial<ZombieStateMessage> = {}): ZombieStateMessage => ({ type: MessageType.ZombieState, phase: 'idle', wave: 0, left: 0, nextAt: 0, kills: 0, joined: false, board: [], points: 0, myKills: 0, armor: 0, reserve: [], roll: { weapon: -1, at: 0 }, notice: 0, noticeSeq: 0, ...over });
+const state = (over: Partial<ZombieStateMessage> = {}): ZombieStateMessage => ({ type: MessageType.ZombieState, phase: 'idle', wave: 0, left: 0, nextAt: 0, kills: 0, joined: false, board: [], scrap: 120, points: 0, myKills: 0, armor: 0, reserve: [], roll: { weapon: -1, at: 0 }, notice: 0, noticeSeq: 0, ...over });
 
 describe('Zombie Survival overlay', () => {
   it('says nothing outside a Zombie Survival room (no game state)', () => {
@@ -20,7 +20,7 @@ describe('Zombie Survival overlay', () => {
     expect(zombieHud(state({ phase: 'countdown', joined: true, nextAt: 100 + 4 * TICK_HZ }), 100)?.title).toBe('Zombies in 4');
     const wave = zombieHud(state({ phase: 'wave', joined: true, wave: 3, left: 14, kills: 22, myKills: 8, points: 1250 }), 0)!;
     expect(wave.title).toBe('Wave 3: 14 left');
-    expect(wave.lines).toEqual(['You: 1,250 points · 8 kills (room 22)']);
+    expect(wave.lines).toEqual(['You: 1,250 points · 8 kills (room 22)', 'Squad · 120 scrap']);
   });
 
   it('announces a cleared wave with the time to the next, and the game over screen to everyone', () => {
