@@ -383,15 +383,16 @@ export class MarinaView {
   private readonly byModel = new Map<MooredModel, MarinaBoat[]>();
   private readonly reach: { near: number; far: number };
   private lastPick = { x: Infinity, z: Infinity, t: -Infinity };
+  readonly ready: Promise<void>;
   private disposed = false;
   /** The fixtures' night glow (0 by day, 1 at night: setNight). */
   private readonly night: Night = nightUniform();
   /** Boats drawn near and far at the last pick (tests, the debug readout). */
   counts = { near: 0, far: 0, boats: 0, slips: 0 };
 
-  constructor(assets: AssetLibrary | null, concrete: THREE.Material, tier: string) {
+  constructor(assets: AssetLibrary | null, concrete: THREE.Material, tier: string, layout: MarinaLayout = miamiMoorings(), district = 'combined') {
     this.group.name = 'miami-marina';
-    this.layout = miamiMoorings();
+    this.layout = layout;
     this.reach = REACH[tier] ?? REACH.medium!;
     // The decks and the piles under them in one concrete mesh: one draw.
     const deck = mergeAll([deckGeometry(this.layout), deckPolygonGeometry(this.layout), pileGeometry(this.layout, DECK_TOP - DECK_THICK)]);
@@ -405,6 +406,7 @@ export class MarinaView {
     const fixtures = fixturesGeometry(this.layout);
     this.geometries.push(fixtures);
     const sign = fuelSignTexture();
+    sign.name = 'miami-owned/' + district + '/fixtures';
     this.textures.push(sign);
     const fm = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.1, name: 'miami-marina-fixtures' });
     const face = texture(sign, uv());
@@ -422,7 +424,7 @@ export class MarinaView {
     }
     this.counts.boats = this.layout.boats.length;
     this.counts.slips = this.layout.slips.length;
-    if (assets) void this.load(assets);
+    this.ready = assets ? this.load(assets) : Promise.resolve();
   }
 
   private async load(assets: AssetLibrary): Promise<void> {

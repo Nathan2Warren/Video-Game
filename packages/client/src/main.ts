@@ -13,7 +13,6 @@ import { CAYO_PILAR, CAYO_PILAR_NAME, CAYO_PILAR_ROADS, PILAR_RAMP_ROADS } from 
 import { miamiDataMismatch, MIAMI_PREDICT_REACH, MIAMI_RANGE, MIAMI_RANGE_SLACK, MIAMI_TILE_SLACK, MIAMI_ZONE_REACH, miamiCoastReady, miamiDistance, type ZoneCrossings } from '@game/shared';
 import type { BlockoutColliders } from '@game/shared/miami-blockout-physics';
 import type { PolySource } from '@game/shared/miami-poly';
-import type { LampColliders, TreeColliders } from '@game/shared/miami-lamp-physics';
 import type { MiamiBlockoutLoaded, MiamiMaterials, MiamiView } from './miami/miami-view';
 import { MiamiHold } from './miami/hold';
 import { type Road, lawnRects, lawnEdges, STRIP_LANDS, STRIP_ROADS, STRIP_BEACH, stripDressing, STRIP_X, STRIP_NORTH, STRIP_SOUTH, hasAirport, ISLA_LARGA, shopClerks, CAY_LANDINGS, CAYS, cayOf, NATURAL_ISLES, NORTH_POINT_ISLE, NORTH_POINT_LANDING, mangroveStands, DOCK_LANDS, GLADE_DOCK, GLADE_MOUND_LAND, gladeZoneAt, GladeZone, isAirboat, GLADES_LANDS, SCUBA_TANK, tankOf, AIM_HEIGHT, BASE_SPAWN, doorGun, doorGunAim, doorGunRay, doorGuns, MINIGUN, seatKeys, LeafPhase, aimHeight, flareSalvo, aimRay, airborne, aircraftGun, aircraftGunRay, aircraftLauncher, aircraftSpec, airVelocity, bailVelocity, BANK_DESK, BANK_MANAGER_INDEX, BANK_PEOPLE, bankRoomAt, type BankStateMessage, BLACKJACK_STOOLS, BREATH, bridgesOf, bridgeSurface, buildingsByCell, Buttons, cabinHead, carCabin, DRIVE_BY_ROOF_CLEAR, carTilt, CASINO_ARRIVE, CASINO_BOUNDS, CASINO_DOOR_EXIT, CASINO_ROOM, type CasinoStateMessage, cellKey, CHEETAH, CITY_WITH_BASE, DIVE_TOWER, DRIVE_BY_WEAPON, DRIVE_BY_WEAPONS, driveByEye, driveByExit, driveByRay, driveByThrowFrom, driveByWeapon, flameOrigin, fromCarFrame, fuelOf, fuelSiteAt, gearUp, GlassMap, glassEntry, hasBase, type HeliSnapshot, hoverSet, inBankRoom, inCasinoRoom, initPhysics, inWater, isAircraft, isBoat, isFalling, isWing, isChute, sinkSpeed, isHelicopter, isJet, isJumping, ledgeTicks, lockTargets, MarinePhase, type MarineSnapshot, MoveMode, nozzle, onLandOrWall, onLedge, type PedSnapshot, pelletRays, type PlayerSnapshot, power, PANE_GONE, Predictor, quantizeInput, roadTilt, viaductTilt, seabedY, seabedOutcrops, swimFloor, inCave, inSunbreakFlood, seekerFrame, SHOULDER_OFFSET, SIGHT_EYE_FORWARD, SIGHT_EYE_LIFT, SIGHT_EYE_RIGHT, sightsAtEye, Simulation, Species, STALL_SPEED, stanceBusy, stanceOf, SWIM_DRAFT, SWIM_REST_Y, TICK_DT, VAULT_DOOR, VEHICLE_HEALTH, vehicleEye, VehicleModel, type VehicleSnapshot, type VehicleState, weaponBit, WEAPONS, wheelAngle, type HouseDoor, isJetting, atJetPump, jetFuelOf, isJetWing, pathAngle, throttleShare, CRUISE_THROTTLE, wantsJetWing, flyerTargets, batteryShare, type TruckStateMessage, TruckPhase, TruckActionCode, isSub, isDestroyer, telegraphNotch, destroyerFloor, DESTROYER_KEEL, DESTROYER_BEAM, DESTROYER_LENGTH, subSubmerged, subDepth, ViaductIndex, isDestroyerGunner, DESTROYER_GUN_SEAT, MK45_MOUNT, isNavalShell, mk45Fall, mk45Fire, mk45Muzzle, mk45Ready, MK45_INTERVAL_TICKS, newMk45Loader, shipMount, mountRay, mountPose, PHALANX, newPhalanxHeat, phalanxTick, isMissileStation, shipPoint, STATION_EYE, MISSILE_MODES, MissileMode, AIR_MISSILE_LOCK_RANGE, LAND_MISSILE_RANGE, aimPoint, isLandMissile, isAirMissile, isTorpedo, onDeck } from '@game/shared';
@@ -283,7 +282,7 @@ import { KillCamUi } from './kill-cam-ui';
 import { InGameFriends } from './friends-ingame';
 import { showCredits } from './credits';
 import { loadQuietHud, saveQuietHud, loadPolicePreference, policeSyncPress, savePolicePreference, loadKillCamPreference, saveKillCamPreference, killCamAllowed } from './settings';
-import { clearRejoin, rejoinFor, saveRejoin, takeRejoin } from './rejoin';
+import { clearRejoin, joinTarget, rejoinFor, saveRejoin, takeRejoin } from './rejoin';
 import { FrameGuard, type FrameError } from './frame-guard';
 import { SCREEN_ONLY_LAYER } from './screen-only';
 import { InputSampler } from './input';
@@ -630,6 +629,13 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
    */
   const smallCull = new SmallFeatureCull(world.scene, profile.minFeatureSize, 4, profile.detailScale, true);
   const frame = createFrame(renderer, world.scene, camera, profile);
+  // A direct render to the screen during debug warm-up can cache a one-output
+  // pipeline for a mesh that also needs a normal target in the WebGPU AO pass.
+  // Compile it against the same render targets as a normal gameplay frame.
+  const buildTestView = (): Promise<void> => shaderBuilds.hurry(async () => {
+    if (profile.ssao && debug.backend === 'webgpu') frame.render();
+    else await renderer.renderAsync(world.scene, camera);
+  });
   await initPhysics();
   // Far isles' ground (the keys, Sawgrass Island, Isla Larga) is built for prediction as we near them (gameFrame).
   const sim = new Simulation(layout, { deferIsles: true });
@@ -810,6 +816,8 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   let miamiBlockout: MiamiBlockoutLoaded | null = null;
   let miamiBlockoutLoading = false;
   let miamiPlayerNear = false;
+  // A development build without dist-assets has no post records or rendered MiamiView.
+  const miamiHasPostTables = !!assets.miamiTable('miami/districts');
   /**
    * In Miami's zone before the prediction world has its colliders round the player (its coast's rings or the blockout
    * still downloading: a place link straight into Miami): movement is held, sent and predicted alike, so the player
@@ -859,10 +867,6 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     miamiView.dispose();
     miamiView = null;
   };
-  /** Miami's lamp posts for the prediction world (lamp-physics.ts, #1440): from the view's lamps table once it's in. */
-  let miamiLampColliders: LampColliders | null = null;
-  /** Miami's solid tree trunks for the prediction world (lamp-physics.ts TreeColliders, #1445), as the server's. */
-  let miamiTreeColliders: TreeColliders | null = null;
   /** Miami's crossing colliders (world/miami/crossings-physics.ts), from the coast's chunk: the prediction world's zone opens with them. */
   let miamiCrossings: ZoneCrossings | null = null;
   /** Brings in Miami's coast rings and its crossings (miami/coast.ts, a lazy chunk; kept for the page once in). */
@@ -4210,14 +4214,16 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       holdReconnect = 0;
       reconnectTimer = window.setTimeout(() => {
         if (ended) return;
-        connection = new Connection(serverUrl(), events, { room: roomId, mode: join.mode, resume, ticket: joinTicket, ownerCode: loadOwnerCode() });
+        connection = createConnection();
         connection.connect();
       }, wait);
     },
   };
-  // Opened after the first frame (below).
-  // A place link (?at=) rides only on this first Join: a reconnect resumes the character wherever it got to.
-  let connection = new Connection(serverUrl(), events, { room: roomId, mode: join.mode, resume, ...(join.at ? { at: join.at } : {}), ticket: joinTicket, ownerCode: loadOwnerCode() });
+  // Read the latest room and resume token for each socket, including retries before Hello.
+  const createConnection = () => new Connection(serverUrl(), events, {
+    room: roomId, mode: join.mode, ...joinTarget(resume, join.at), ticket: joinTicket, ownerCode: loadOwnerCode(),
+  });
+  let connection = createConnection();
   /** Leaves the room for the home screen, saying why (nothing when the player chose to). */
   const end = (notice?: HomeNotice, next?: string): void => {
     if (ended) return;
@@ -4925,7 +4931,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
         // A shader met mid-game builds in the background and its mesh skips drawing (and isn't counted) until it's done
         // (deferred-builds.ts): build everything this frame meets at once, so every loaded mesh is on the GPU when this
         // returns. Counting while builds waited read a late first draw as a leak.
-        await shaderBuilds.hurry(() => renderer.renderAsync(world.scene, camera));
+        await buildTestView();
       } finally {
         for (const o of culled) o.frustumCulled = true;
       }
@@ -4936,11 +4942,12 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
      */
     buildMiami: () => {
       if (!miamiView?.blockout) return false;
-      miamiView.buildAll();
-      return true;
+      return miamiView.buildAll();
     },
+    /** Debug: count each district's owned palm atlases even when no instance currently uses a band. */
+    warmMiamiTrees: () => miamiView?.districts.warmTrees(renderer),
     /** Debug: draws the view once with every shader in it built at once (deferred-builds.ts), so counts taken next see it whole. */
-    buildView: () => shaderBuilds.hurry(() => renderer.renderAsync(world.scene, camera)),
+    buildView: buildTestView,
     /** Moves the kit/shell switch distance (metres), e.g. 0 to see every cell as shells. */
     setLodDistance: (d: number) => { lod.distance = d; },
     /** Pins the hour (0..24) for screenshots and tests; null goes back to the room's clock. */
@@ -5112,7 +5119,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
      */
     get miami() {
       const heroes = miamiView?.heroes;
-      return { view: miamiView !== null, coast: miamiCoastReady(), hold: miamiHold, holdGaveUp: miamiHoldTimer.gaveUp, tiles: sim.physics.zoneTiles('miami'), buildingTilesLoaded: miamiColliders?.tileCounts ?? null, blockoutLoaded: miamiView?.blockout?.loaded ?? 0, building: miamiView?.building ?? false, colliders: sim.physics.zoneBuilt('miami'), buildingTiles: sim.physics.zoneMeshCount('miami'), blockout: miamiView?.blockout ? { ...miamiView.blockout.counts, pending: miamiView.blockout.pending } : null, far: miamiView?.far ? { ...miamiView.far.counts } : null, tables: miamiView?.tables?.counts ?? null, lamps: miamiView?.lamps ? { ...miamiView.lamps.counts } : null, trees: miamiView?.trees ? { ...miamiView.trees.counts } : null, lampPosts: sim.physics.zonePostCount('miami'), stations: miamiView?.stations ? { ready: miamiView.stations.ready, drawn: miamiView.stations.count } : null, marina: miamiView?.marina ? { ...miamiView.marina.counts } : null, furniture: miamiView?.furniture ? { ready: miamiView.furniture.ready, drawn: miamiView.furniture.drawn, draws: miamiView.furniture.draws, triangles: miamiView.furniture.triangles, kinds: { ...miamiView.furniture.counts } } : null, heroes: heroes?.heroes ?? 0, heroProblems: heroes ? [...heroes.problems] : [] };
+      return { districts: miamiView?.districts.counts ?? null, view: miamiView !== null, coast: miamiCoastReady(), hold: miamiHold, holdGaveUp: miamiHoldTimer.gaveUp, tiles: sim.physics.zoneTiles('miami'), buildingTilesLoaded: miamiColliders?.tileCounts ?? null, blockoutLoaded: miamiView?.blockout?.loaded ?? 0, building: miamiView?.building ?? false, colliders: sim.physics.zoneBuilt('miami'), buildingTiles: sim.physics.zoneMeshCount('miami'), blockout: miamiView?.blockout ? { ...miamiView.blockout.counts, pending: miamiView.blockout.pending } : null, far: miamiView?.far ? { ...miamiView.far.counts } : null, tables: miamiView?.tables?.counts ?? null, lamps: miamiView?.lamps ? { ...miamiView.lamps.counts } : null, trees: miamiView?.trees ? { ...miamiView.trees.counts } : null, lampPosts: sim.physics.zonePostCount('miami'), stations: miamiView?.stations ? { ready: miamiView.stations.ready, drawn: miamiView.stations.count } : null, marina: miamiView?.marina ? { ...miamiView.marina.counts } : null, furniture: miamiView?.furniture ? { ready: miamiView.furniture.ready, drawn: miamiView.furniture.drawn, draws: miamiView.furniture.draws, triangles: miamiView.furniture.triangles, kinds: { ...miamiView.furniture.counts } } : null, heroes: heroes?.heroes ?? 0, heroProblems: heroes ? [...heroes.problems] : [] };
     },
     get shaderBuilds() { return { pending: shaderBuilds.pending, redraws: shaderBuilds.redraws, log: shaderBuilds.log }; },
     /** Screenshots: a fixed frame time (s) instead of the real one, so a slow software renderer still steps in 60 fps frames. */
@@ -5215,7 +5222,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   const unmountStats = params.has('stats')
     ? mountStatsOverlay(frameStats, () => {
         const i = renderer.info.render;
-        return `${profile.tier} ${debug.backend}  ${i.drawCalls} draws  ${(i.triangles / 1000).toFixed(0)}k tris`;
+        return `${profile.tier} ${debug.backend}  ${i.drawCalls} draws  ${(i.triangles / 1000).toFixed(0)}k tris\n${(renderer.info.memory.texturesSize / 1e6).toFixed(1)} MB textures`;
       })
     : undefined;
 
@@ -5260,6 +5267,86 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     badge.status('Graphics reset, reloading…');
     window.setTimeout(() => location.reload(), 500);
   };
+  // A direct arrival may need the district index for prediction before the first camera draw.
+  let firstDistrictAt = 0;
+  function updateMiamiRange(d: number, now: number): void {
+    miamiWanted = miamiPlayerNear || d < MIAMI_RANGE || (miamiWanted && d < MIAMI_RANGE + MIAMI_RANGE_SLACK);
+    if (miamiWanted && !miamiView && !miamiLoading && miamiMaterials) {
+      miamiLoading = true;
+      const materials = miamiMaterials;
+      void import('./miami/miami-core')
+        .then(({ MiamiView }) => {
+          if (!miamiGone && miamiWanted && !miamiView) {
+            // ?groundtest (or ?groundtest=6, its height in m): Miami drawn on a test hill (world/miami/ground-mesh.ts
+            // miamiTestHill; the drawing only, not the physics).
+            const hill = new URLSearchParams(location.search).get('groundtest');
+            miamiView = new MiamiView(layout, materials, profile.skylineFill ? undefined : (sea) => skyline.addApron(sea), hill === null ? undefined : Number(hill) || 2, (id) => assets.miamiTable(id), Math.min(profile.drawDistance, profile.tier === 'low' ? 150 : 300), { gltf: (id, lod) => (assets.has(id) ? assets.gltf(id, Math.min(lod ?? 0, Math.max(0, assets.lods(id) - 1))).catch(() => null) : Promise.resolve(null)), profile }, haveAssets ? assets : null);
+            world.scene.add(miamiView.group);
+          }
+        })
+        .catch((e: unknown) => console.warn('Miami view failed to load', e))
+        .finally(() => {
+          miamiLoading = false;
+        });
+    } else if (!miamiWanted && miamiView) dropMiamiView();
+    // (Fetched from MIAMI_RANGE, well before the player can reach the zone, so its colliders are ready when they do.)
+    const blockoutNear = d < MIAMI_RANGE || miamiPlayerNear;
+    if (blockoutNear && !miamiBlockout && !miamiBlockoutLoading) {
+      miamiBlockoutLoading = true;
+      void import('./miami/miami-core')
+        .then(({ loadMiamiBlockout }) => loadMiamiBlockout())
+        .then((loaded) => {
+          if (miamiGone) return;
+          miamiBlockout = loaded;
+          mapUi.addMiamiBlockout(loaded.data);
+          miamiColliders = loaded.colliders;
+        })
+        .catch((e: unknown) => console.warn('Miami blockout failed to load', e))
+        .finally(() => {
+          miamiBlockoutLoading = false;
+        });
+    }
+    if (miamiView && miamiBlockout && !miamiView.blockout && (miamiPlayerNear || d < MIAMI_ZONE_REACH)) {
+      miamiView.attachBlockout(miamiBlockout.data, sim.destruction);
+      // Its far proxy hides under water with the other far layers.
+      if (miamiView.far) farLayers.add(miamiView.far.group);
+      // The buildings cut into chunks are drawn chunk by chunk (miami-poly-view.ts), the ones cut already included.
+      if (miamiView.poly) {
+        destructionView.addSkin(miamiView.poly);
+        for (const b of sim.destruction.polyBuilt()) miamiView.poly.wake(b);
+      }
+    }
+    {
+      // Miami's polygon buildings in the prediction (F6 #1574): while the room allows it and Miami is loaded (its
+      // prediction zone held round the player, or its blockout drawn). Past that they are taken out again, what was
+      // down kept aside in the simulation, so nothing of them is held from the rest of the map.
+      const wanted = miamiDestruction === true && !!miamiBlockout && (miamiZoneHeld || !!miamiView?.blockout);
+      if (wanted && !miamiPoly && !miamiPolyLoading) {
+        miamiPolyLoading = true;
+        const data = miamiBlockout!.data;
+        void import('./miami/miami-core')
+          .then(({ loadMiamiPoly }) => loadMiamiPoly(data))
+          .then((source) => {
+            if (!miamiGone) miamiPoly = source;
+          })
+          .catch((e: unknown) => console.warn('Miami polygon source failed to load', e))
+          .finally(() => {
+            miamiPolyLoading = false;
+          });
+      }
+      if (wanted) {
+        installMiamiPoly();
+        // Old damage handed over at once (a few frames for a big backlog), live damage's slices nearest us first.
+        polySession.catchUp(predictor?.state ?? null);
+      } else dropMiamiPoly();
+      // Buildings something cut here and didn't break go back to their prisms, as the server's zone sweeps its own.
+      if (now - miamiPolySwept > 5000) {
+        miamiPolySwept = now;
+        polySession.sweep();
+      }
+    }
+  }
+
   function gameFrame(render: () => void): void {
     // Joining: the first frame has drawn (every shader in view compiled) and the Join is out, but no snapshot has come
     // yet. Nothing changes under the loading screen until one does, so draw nothing: each step of the handshake (the
@@ -5287,6 +5374,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       const miami = miamiDistance(predictor.state.x, predictor.state.z, MIAMI_ZONE_REACH + MIAMI_RANGE_SLACK + 1);
       miamiPlayerNear = miami <= MIAMI_ZONE_REACH;
       miamiZoneHeld = miami <= MIAMI_ZONE_REACH + MIAMI_RANGE_SLACK;
+      if (miamiPlayerNear && !loading.finished) updateMiamiRange(miami, now);
       // (Not before the coast's rings are in: until then its lands are stand-in hulls, miami/coast.ts.)
       const miamiCoast = miamiCoastReady() && miamiCrossings !== null;
       if (miamiPlayerNear && !miamiCoast) loadMiamiCoast();
@@ -5294,7 +5382,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       // link straight into Miami (the server's zone waits for the same before it starts one there). A hold that outlasts
       // 15 s (the coast, blockout or furniture table failed to load, and keeps failing) gives up and says so, rather
       // than standing the player there for good. (No view yet: its furniture table hasn't been asked for.)
-      miamiHold = miamiHoldTimer.update(miamiPlayerNear && (!miamiCoast || !miamiColliders || miamiView === null || miamiView.furnitureWaiting || polySession.catchingUp), now);
+      let postsReady = false;
       if (miamiPlayerNear && miamiCoast) {
         // Its ground, seawalls and crossings, then its buildings once the data is in: a share a frame, nearest the player first
         // (all at once within 40 m), in the tiles within MIAMI_PREDICT_REACH of the player, freed a tile's width past it
@@ -5304,16 +5392,17 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
         sim.physics.trimZone('miami', [predictor.state], MIAMI_PREDICT_REACH + MIAMI_TILE_SLACK, 2);
         miamiColliders?.build(sim.physics, [predictor.state], 600, 40, MIAMI_PREDICT_REACH);
         miamiColliders?.trim(sim.physics, [predictor.state], MIAMI_PREDICT_REACH + MIAMI_TILE_SLACK, 2);
-        miamiLampColliders ??= miamiView?.lampColliders ?? null;
-        miamiLampColliders?.build(sim.physics, [predictor.state], 200, 40, MIAMI_PREDICT_REACH);
-        miamiLampColliders?.trim(sim.physics, [predictor.state], MIAMI_PREDICT_REACH + MIAMI_TILE_SLACK, 2);
-        miamiTreeColliders ??= miamiView?.treeColliders ?? null;
-        miamiTreeColliders?.build(sim.physics, [predictor.state], 200, 40, MIAMI_PREDICT_REACH);
-        miamiTreeColliders?.trim(sim.physics, [predictor.state], MIAMI_PREDICT_REACH + MIAMI_TILE_SLACK, 2);
-        // The solid street furniture (#1442: shelters, hydrants, posts, pay stations, meters), as the server's zone.
-        miamiView?.furnitureColliders?.build(sim.physics, [predictor.state], 400, 40, MIAMI_PREDICT_REACH);
-        miamiView?.furnitureColliders?.trim(sim.physics, [predictor.state], MIAMI_PREDICT_REACH + MIAMI_TILE_SLACK, 2);
-      } else if (miami > MIAMI_ZONE_REACH + MIAMI_RANGE_SLACK) sim.physics.freeZone('miami');
+        // The district index implies a view and street records. Without assets the
+        // client still builds ground and building colliders but has no district view.
+        postsReady = !miamiHasPostTables || !!miamiView?.districts.predict(sim.physics, predictor.state);
+      } else if (miami > MIAMI_ZONE_REACH + MIAMI_RANGE_SLACK) {
+        miamiView?.districts.predict(sim.physics, null);
+        sim.physics.freeZone('miami');
+      }
+      miamiHold = miamiHoldTimer.update(miamiPlayerNear && (!miamiCoast || !miamiColliders || !postsReady || polySession.catchingUp), now);
+      // On a fresh join, expensive empty frames can starve the very downloads the hold needs.
+      // Range loading and the network keep running while the loading screen covers the view.
+      if (!loading.finished && miamiHold) return;
       // Lazy destruction districts, as the server's: built near the player or the camera, freed once well clear and whole
       // (one with damage stays until the server's rebuild stands it up).
       for (const d of sim.destruction.districts) {
@@ -7780,89 +7869,15 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       // Real Miami's ground and bay bed: imported and built as the camera comes within MIAMI_RANGE of its land, freed
       // when it's MIAMI_RANGE_SLACK past that. Its blockout (streets, parks, buildings) only within MIAMI_ZONE_REACH.
       const d = miamiDistance(camera.position.x, camera.position.z, MIAMI_RANGE + MIAMI_RANGE_SLACK + 1);
-      miamiWanted = d < MIAMI_RANGE || (miamiWanted && d < MIAMI_RANGE + MIAMI_RANGE_SLACK);
-      if (miamiWanted && !miamiView && !miamiLoading && miamiMaterials) {
-        miamiLoading = true;
-        const materials = miamiMaterials;
-        void import('./miami/miami-view')
-          .then(({ MiamiView }) => {
-            if (!miamiGone && miamiWanted && !miamiView) {
-              // ?groundtest (or ?groundtest=6, its height in m): Miami drawn on a test hill (world/miami/ground-mesh.ts
-              // miamiTestHill; the drawing only, not the physics).
-              const hill = new URLSearchParams(location.search).get('groundtest');
-              miamiView = new MiamiView(layout, materials, profile.skylineFill ? undefined : (sea) => skyline.addApron(sea), profile.tier !== 'low', hill === null ? undefined : Number(hill) || 2, (id) => assets.miamiTable(id), Math.min(profile.drawDistance, profile.tier === 'low' ? 150 : 300), { gltf: (id, lod) => (assets.has(id) ? assets.gltf(id, Math.min(lod ?? 0, Math.max(0, assets.lods(id) - 1))).catch(() => null) : Promise.resolve(null)), profile });
-              // Miami Beach Marina's docks and moored boats (#1510).
-              miamiView.attachMarina(haveAssets ? assets : null, profile.tier);
-              // South Beach's lifeguard stations (the beach's reused stand) and the Ocean Rescue headquarters (#1447).
-              miamiView.attachStations(haveAssets ? assets : null, profile);
-              // The small street furniture (#1442): stops, shelters, benches, bins, meters, hydrants and the rest.
-              miamiView.attachFurniture(haveAssets ? assets : null, profile);
-              world.scene.add(miamiView.group);
-            }
-          })
-          .catch((e: unknown) => console.warn('Miami view failed to load', e))
-          .finally(() => {
-            miamiLoading = false;
-          });
-      } else if (!miamiWanted && miamiView) dropMiamiView();
-      // (Fetched from MIAMI_RANGE, well before the player can reach the zone, so its colliders are ready when they do.)
-      const blockoutNear = d < MIAMI_RANGE || miamiPlayerNear;
-      if (blockoutNear && !miamiBlockout && !miamiBlockoutLoading) {
-        miamiBlockoutLoading = true;
-        void import('./miami/miami-view')
-          .then(({ loadMiamiBlockout }) => loadMiamiBlockout())
-          .then((loaded) => {
-            if (miamiGone) return;
-            miamiBlockout = loaded;
-            mapUi.addMiamiBlockout(loaded.data);
-            miamiColliders = loaded.colliders;
-          })
-          .catch((e: unknown) => console.warn('Miami blockout failed to load', e))
-          .finally(() => {
-            miamiBlockoutLoading = false;
-          });
-      }
-      if (miamiView && miamiBlockout && !miamiView.blockout && d < MIAMI_ZONE_REACH) {
-        miamiView.attachBlockout(miamiBlockout.data, sim.destruction);
-        // Its far proxy hides under water with the other far layers.
-        if (miamiView.far) farLayers.add(miamiView.far.group);
-        // The buildings cut into chunks are drawn chunk by chunk (miami-poly-view.ts), the ones cut already included.
-        if (miamiView.poly) {
-          destructionView.addSkin(miamiView.poly);
-          for (const b of sim.destruction.polyBuilt()) miamiView.poly.wake(b);
-        }
-      }
-      {
-        // Miami's polygon buildings in the prediction (F6 #1574): while the room allows it and Miami is loaded (its
-        // prediction zone held round the player, or its blockout drawn). Past that they are taken out again, what was
-        // down kept aside in the simulation, so nothing of them is held from the rest of the map.
-        const wanted = miamiDestruction === true && !!miamiBlockout && (miamiZoneHeld || !!miamiView?.blockout);
-        if (wanted && !miamiPoly && !miamiPolyLoading) {
-          miamiPolyLoading = true;
-          const data = miamiBlockout!.data;
-          void import('./miami/miami-view')
-            .then(({ loadMiamiPoly }) => loadMiamiPoly(data))
-            .then((source) => {
-              if (!miamiGone) miamiPoly = source;
-            })
-            .catch((e: unknown) => console.warn('Miami polygon source failed to load', e))
-            .finally(() => {
-              miamiPolyLoading = false;
-            });
-        }
-        if (wanted) {
-          installMiamiPoly();
-          // Old damage handed over at once (a few frames for a big backlog), live damage's slices nearest us first.
-          polySession.catchUp(predictor?.state ?? null);
-        } else dropMiamiPoly();
-        // Buildings something cut here and didn't break go back to their prisms, as the server's zone sweeps its own.
-        if (now - miamiPolySwept > 5000) {
-          miamiPolySwept = now;
-          polySession.sweep();
-        }
-      }
+      updateMiamiRange(d, now);
       miamiView?.setNight(world.night);
       miamiView?.update(camera);
+      // The first district still builds in small slices. Avoid submitting partial scenes
+      // behind the loading screen while those imports and the ground are in flight.
+      if (!loading.finished && miamiPlayerNear && miamiView && (miamiView.building || !miamiView.districts.ready)) {
+        firstDistrictAt ||= now;
+        if (now - firstDistrictAt < 15_000) return;
+      }
     }
     ferries?.update(cx, cz, now / 1000, world.night, miamiView?.group ?? null);
     gladesCamp?.frame(camera.position);

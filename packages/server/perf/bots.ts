@@ -2,12 +2,11 @@ import { performance } from 'node:perf_hooks';
 import { WebSocket } from 'ws';
 import { Buttons, createMessageDecoder, encode, MessageType, type InputCommand, type SnapshotMessage } from '@game/shared';
 
-import { CAFE_AT, CRASH_CAR, GAP_AT, MISSED, RUN_IN, runInBlocked, SWING, wayTracker } from './run-in';
+import { backingYaw, CAFE_AT, CRASH_CAR, gapOccupied, MISSED, RETRY_LINE, retryAim, retryFrom, RUN_IN, runInBlocked, SWING, wayTracker } from './run-in';
 
 const car = CRASH_CAR;
-/** Metres along the run in: how far ahead of itself the car aims, and how far short of the gap it backs out to for another go. */
+/** How far ahead along the run in the car aims (metres). */
 const LOOK_AHEAD = 8;
-const BACK_OUT = 9;
 /** Longest the bot waits for the run in to clear before going anyway (seconds): the server perf gives it 20 s in all. */
 const MAX_WAIT = 6;
 /** How far short of SWING the bot waits, so it reaches the turn at speed (metres). */
@@ -51,6 +50,7 @@ export function startBot(wsUrl: string, role: 'driver' | number, onSnapshot?: (m
   let phase: 'walk' | 'board' | 'drive' = 'walk';
   let pressedAt = -1;
   let leg = 0;
+  let wide = false;
   /** When the car last made way, and until when it is backing out of a jam. */
   let movingAt = performance.now() / 1000;
   /** Whether the car covers ground (run-in.ts): its speed alone reads high while it is pinned against a standing car. */
@@ -58,6 +58,8 @@ export function startBot(wsUrl: string, role: 'driver' | number, onSnapshot?: (m
   let reverseUntil = 0;
   /** When the car got stuck on the run in and began backing out for another go, or -1. */
   let backingSince = -1;
+  // Store once per stop. Recomputing from the reversing car would move the target.
+  let retryAt = RETRY_LINE;
   /** When the bot began waiting short of the run in for traffic to clear it, or -1. */
   let waitingSince = -1;
   /** Rams on this run in that broke nothing (each ends in a back-out). */
@@ -88,31 +90,40 @@ export function startBot(wsUrl: string, role: 'driver' | number, onSnapshot?: (m
       if (blocked && waitingSince < 0) waitingSince = t;
       const hold = blocked && t - waitingSince < MAX_WAIT;
       if (!blocked) waitingSince = -1;
-      if (phase === 'drive' && leg === 0 && !hold && Math.hypot(me.x - SWING.x, me.z - SWING.z) < 4) leg = 1;
+      if (phase === 'drive' && leg === 0 && !hold && Math.hypot(me.x - SWING.x, me.z - SWING.z) < 4) {
+        leg = 1;
+        wide = blocked && gapOccupied(vehicles, me.vehicle);
+      }
       // On the run in, aim at the point LOOK_AHEAD along the line from wherever the car is, so it settles onto the line.
       const along = (me.x - SWING.x) * RUN_IN.x + (me.z - SWING.z) * RUN_IN.z;
       // Past the café without breaking it, or knocked well off the line: go round to SWING and start the run in again.
       const across = Math.abs((me.x - SWING.x) * RUN_IN.z - (me.z - SWING.z) * RUN_IN.x);
-      if (leg === 1 && backingSince < 0 && (along > CAFE_AT + MISSED || across > OFF_LINE)) leg = 0;
+      // The alternate approach finishes four metres east of the usual one.
+      const retry = wide || rams > 0;
+      if (leg === 1 && backingSince < 0 && (along > CAFE_AT + MISSED || across > OFF_LINE + (retry ? 4 : 0))) leg = 0;
       const ahead = { x: SWING.x + RUN_IN.x * (along + LOOK_AHEAD), z: SWING.z + RUN_IN.z * (along + LOOK_AHEAD) };
-      const target = phase === 'walk' ? car : leg === 0 ? SWING : ahead;
+      const target = phase === 'walk' ? car : leg === 0 ? SWING : retry ? retryAim(me.x, me.z) : ahead;
       const dx = target.x - me.x;
       const dz = target.z - me.z;
       if (phase === 'walk' && Math.hypot(dx, dz) < 3.5) phase = 'board';
       if (phase === 'board' && me.vehicle) phase = 'drive';
-      const want = Math.atan2(-dx, -dz);
+      const want = backingSince >= 0 ? backingYaw(me.x, me.z) : Math.atan2(-dx, -dz);
       if (phase === 'drive') {
         // Positive steer turns right (yaw decreases). Ease off the throttle in tight turns.
         const err = Math.atan2(Math.sin(want - me.yaw), Math.cos(want - me.yaw));
         const speed = Math.abs(last.vehicles.find((v) => v.id === me.vehicle)?.speed ?? 0);
         const way = makingWay(me.x, me.z, t);
         if ((speed > 2 && way) || t < reverseUntil || backingSince >= 0) movingAt = t;
-        if (leg === 1 && (backingSince >= 0 || along > GAP_AT - BACK_OUT)) {
-          // Stuck near the end of the run in (a lamp, a traffic car, the café's wall): back straight out along the line and
+        if (leg === 1 && (backingSince >= 0 || along > RETRY_LINE)) {
+          // Stuck near the end of the run in (a lamp, a traffic car, the café's wall): back out towards the avenue and
           // go again, since nudging forward from a standstill never has the speed to break anything.
-          if (backingSince < 0 && t - movingAt > 2) { backingSince = t; rams++; }
+          if (backingSince < 0 && t - movingAt > 2) {
+            backingSince = t;
+            retryAt = retryFrom(along);
+            rams++;
+          }
           const retreat = rams >= RAMS_BEFORE_RETREAT;
-          if (backingSince >= 0 && (along < (retreat ? RETREAT_TO : GAP_AT - BACK_OUT) || t - backingSince > (retreat ? 12 : 5))) {
+          if (backingSince >= 0 && (along < (retreat ? RETREAT_TO : retryAt) || t - backingSince > (retreat ? 12 : 5))) {
             backingSince = -1;
             movingAt = t;
             if (retreat) { rams = 0; leg = 0; }

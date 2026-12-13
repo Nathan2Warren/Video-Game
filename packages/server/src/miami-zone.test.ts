@@ -3,7 +3,8 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { MIAMI_BLOCKOUT_DATA } from '@game/shared/miami-blockout';
 import { shippedHeroParts } from '@game/shared/miami-heroes';
 import { BlockoutColliders } from '@game/shared/miami-blockout-physics';
-import { CITY_WITH_BASE, decodeBlockout, initPhysics, MIAMI_CHANNEL, MIAMI_LANDS, MIAMI_RANGE, MIAMI_RANGE_SLACK, MIAMI_ZONE_LINGER, MIAMI_ZONE_REACH, miamiDistance, miamiToWorld, resolvePlace, TICK_DT, tileAt, tileKey, boxDistance2, MIAMI_SEA, MIAMI_SERVER_REACH, MIAMI_TILE_SLACK } from '@game/shared';
+import { decodeBlockout } from '@game/shared/miami-blockout-code';
+import { CITY_WITH_BASE, initPhysics, MIAMI_CHANNEL, MIAMI_LANDS, MIAMI_RANGE, MIAMI_RANGE_SLACK, MIAMI_ZONE_LINGER, MIAMI_ZONE_REACH, miamiDistance, miamiToWorld, resolvePlace, TICK_DT, tileAt, tileKey, boxDistance2, MIAMI_SEA, MIAMI_SERVER_REACH, MIAMI_TILE_SLACK } from '@game/shared';
 
 const tileKeyAt = (x: number, z: number): number => {
   const t = tileAt(x, z);

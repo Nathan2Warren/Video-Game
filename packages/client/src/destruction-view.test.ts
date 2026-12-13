@@ -1,6 +1,7 @@
+import { decodeBlockout } from '@game/shared/miami-blockout-code';
 import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three/webgpu';
-import { CITY_WITH_BASE, decodeBlockout, Destruction, POLY_INDEX, rubbleBox, RUBBLE_HEIGHT, type DestructibleBuilding } from '@game/shared';
+import { CITY_WITH_BASE, Destruction, POLY_INDEX, rubbleBox, RUBBLE_HEIGHT, type DestructibleBuilding } from '@game/shared';
 import { MIAMI_BLOCKOUT_DATA } from '@game/shared/miami-blockout';
 import { polySource } from '@game/shared/miami-poly';
 import { brokenBlock, DestructionView, HEAP_TRIANGLES, lumpyHeap, lumpyTriangles, plainHeap } from './destruction-view';

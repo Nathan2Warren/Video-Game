@@ -1,8 +1,41 @@
 import { describe, expect, it } from 'vitest';
-import { GAP, runInBlocked, SWING, wayTracker } from '../perf/run-in';
+import { backingYaw, CAFE_AT, GAP, GAP_AT, gapOccupied, RETRY_LINE, retryAim, retryFrom, RUN_IN, runInBlocked, SWING, wayTracker } from '../perf/run-in';
 
 describe("the crash bot's run in at the café", () => {
   const mine = 1;
+  it('leaves room to accelerate when the queue stops the driver before the gap', () => {
+    // Soak on #1726: vehicle 121 stopped at the crossing. The old line gave
+    // the driver just 2.5 m to accelerate before hitting it again.
+    const stoppedAt = (7.2 - SWING.x) * RUN_IN.x + (27.6 - SWING.z) * RUN_IN.z;
+    expect(stoppedAt).toBeGreaterThan(RETRY_LINE);
+    expect(stoppedAt - RETRY_LINE).toBeLessThan(3);
+    expect(stoppedAt - retryFrom(stoppedAt)).toBeCloseTo(14);
+    expect(retryFrom(CAFE_AT)).toBeCloseTo(GAP_AT - 9);
+  });
+  it('points the rear west of the signal at the near corner when reversing from the queue', () => {
+    const yaw = backingYaw(7.2, 27.6);
+    expect(7.2 + Math.tan(yaw) * (32.7 - 27.6)).toBeLessThan(5.7 - 2);
+    expect(backingYaw(SWING.x, SWING.z)).toBe(0);
+  });
+  it('takes the other side of the lamp when a stopped car fills the gap', () => {
+    // The driver reached the same vehicle at the same speed on every retry.
+    const queue = { id: 103, x: 9.5, z: 20.1, speed: 0 };
+    expect(runInBlocked([queue], mine)).toBe(true);
+    expect(gapOccupied([queue], mine)).toBe(true);
+    expect(gapOccupied([queue], queue.id)).toBe(false);
+    expect(gapOccupied([{ ...queue, speed: 3 }], mine)).toBe(false);
+    expect(gapOccupied([{ ...queue, z: 27.6 }], mine)).toBe(false);
+    expect(backingYaw(18, 21.5)).toBe(0); // straight back once east of the lamp
+    const first = retryAim(3.6, 34.4);
+    expect(first.x).toBeLessThan(5.7 - 2); // near signal
+    expect(first.z).toBeLessThan(32.7);
+    const entry = retryAim(first.x, first.z);
+    expect(entry.x).toBeGreaterThan(14 + 2); // lamp east of queue
+    expect(entry.x).toBeLessThan(23); // end of the café wall
+    const finish = retryAim(15, 23);
+    expect(finish.x).toBeGreaterThan(14);
+    expect(finish.z).toBeLessThan(entry.z);
+  });
   it('is clear with only the bot and traffic far away', () => {
     expect(runInBlocked([{ id: mine, x: SWING.x, z: SWING.z, speed: 3 }, { id: 104, x: 40, z: 27, speed: 8 }, { id: 105, x: -3, z: 60, speed: 8 }], mine)).toBe(false);
   });

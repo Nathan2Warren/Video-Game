@@ -63,6 +63,29 @@ export class MiamiTablesClient {
     return p;
   }
 
+  /** An advertised district file may not have reached the edge yet. Keep the
+   * prediction hold until the file decodes, or the session hold times out.
+   * A source checkout without an asset manifest never takes this path. */
+  async districtData<T>(id: MiamiTableId, decode: (file: MiamiTableFile) => Promise<T>): Promise<T | undefined> {
+    if (!this.lookup(id)) return undefined;
+    let delay = 500;
+    while (!this.disposed) {
+      try {
+        const rows = await decode(await this.load(id));
+        return this.disposed ? undefined : rows;
+      } catch (e) {
+        if (this.disposed) return undefined;
+        if (delay === 500) console.warn('Retrying Miami district data', id, e);
+        this.files.delete(id);
+        const i = this.fetched.indexOf(id);
+        if (i >= 0) this.fetched.splice(i, 1);
+        await new Promise((resolve) => setTimeout(resolve, delay));
+        delay = Math.min(delay * 2, 5000);
+      }
+    }
+    return undefined;
+  }
+
   /** The real ground's store (miami/ground), or null when the build has no ground table. */
   groundStore(): Promise<MiamiGroundStore | null> {
     if (this.disposed) return Promise.resolve(null);

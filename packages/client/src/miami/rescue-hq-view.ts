@@ -192,6 +192,7 @@ export class RescueHqView {
       letters.colorNode = texture(tex).rgb;
       letters.opacityNode = texture(tex).a;
       letters.emissiveNode = vec3(0.95, 0.92, 0.85).mul(this.night.mul(0.45));
+      tex.name = 'miami-owned/south-beach/letters';
       this.textures.push(tex);
       this.add(sign, letters, place, 'miami-hq-letters', false);
     }

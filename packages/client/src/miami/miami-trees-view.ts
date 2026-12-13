@@ -149,6 +149,7 @@ export class MiamiTreesView {
     private readonly r: MiamiTreeRecords,
     field: MiamiGroundField | null,
     private readonly options: MiamiTreesOptions,
+    private readonly district = 'combined',
   ) {
     this.group.name = 'miami-trees';
     this.tier = options.profile.tier;
@@ -161,6 +162,11 @@ export class MiamiTreesView {
 
   /** Settles once the models are in and the view draws (tests). */
   readonly ready: Promise<void>;
+
+  /** The unload soak counts even invisible bands. A band with no trees in view has no draw to upload its map. */
+  warmTextures(renderer: THREE.WebGPURenderer): void {
+    for (const item of this.owned) if (item instanceof THREE.Texture) renderer.initTexture(item);
+  }
 
   private async load(): Promise<void> {
     const { gltf, profile } = this.options;
@@ -201,6 +207,7 @@ export class MiamiTreesView {
       if (!model) return [];
       const one = mergePalm(model.scene);
       if (!one) return parts(model, name, capacity, false);
+      one.map.name = 'miami-owned/' + this.district + '/' + name;
       this.owned.push(one.geometry, one.material, one.map);
       return [this.instanced(one.geometry, one.material, capacity, name, false, new THREE.Matrix4())];
     };
@@ -219,6 +226,7 @@ export class MiamiTreesView {
     const cardGeometry = palmCardGeometry(cardHeight * 0.5, cardHeight);
     // (No 2D canvas outside a browser, or in a test DOM without one: the cards are blank there.)
     const map = canPaint() ? paintPalmCard() : new THREE.Texture();
+    map.name = 'miami-owned/' + this.district + '/palm-card';
     const cardMaterial = new THREE.MeshStandardNodeMaterial({ map, alphaTest: 0.4, side: THREE.DoubleSide, roughness: 1, metalness: 0 });
     cardMaterial.name = 'miami-palm-cards';
     this.owned.push(cardGeometry, map, cardMaterial);

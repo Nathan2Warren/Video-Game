@@ -216,9 +216,13 @@ jobs:
             args: "-g 'low views:'"
           - name: medium tier
             args: "-g 'medium: first download'"
+          - name: Miami districts, low
+            args: "-g 'miami districts (production|low)'"
+          - name: Miami districts, medium
+            args: "-g 'miami districts medium'"
           # Everything the entries above don't match, so a new perf test always runs somewhere.
           - name: soak
-            args: "--grep-invert 'low:|low views:|medium: first download'"
+            args: "--grep-invert 'low:|low views:|medium: first download|miami districts'"
     steps:
       - uses: actions/checkout@v5
       - uses: pnpm/action-setup@v4

@@ -5,7 +5,7 @@ export * from './ground';
 export * from './lands';
 export * from './bank';
 export * from './test-block';
-export * from './blockout';
+export type { MiamiBlockout, MiamiBlockoutData } from './blockout';
 export * from './heroes';
 export * from './map-points';
 export * from './residency';

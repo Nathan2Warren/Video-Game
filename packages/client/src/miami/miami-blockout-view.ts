@@ -2,7 +2,8 @@ import * as THREE from 'three/webgpu';
 import { blockoutTileBoxes } from '@game/shared/miami-blockout-physics';
 import { groundPieces } from '@game/shared/miami-ground';
 import { MIAMI_STATION_BUILDINGS } from '@game/shared/miami-stations';
-import { blockoutTiles, boxDistance2, groundFieldTouches, isMiamiHero, MASSING_FOOT, miamiBaseY, MIAMI_GROUND_FIELD, MIAMI_TILE_SLACK, prismCap, prismRings, squareIndex, tileKey, TileResidency, type MiamiBlockout, type MiamiGroundField, type TileBox } from '@game/shared';
+import { blockoutTiles, MASSING_FOOT, prismCap, prismRings } from '@game/shared/miami-blockout-code';
+import { boxDistance2, groundFieldTouches, isMiamiHero, miamiBaseY, MIAMI_GROUND_FIELD, MIAMI_TILE_SLACK, squareIndex, tileKey, TileResidency, type MiamiBlockout, type MiamiGroundField, type TileBox } from '@game/shared';
 
 /**
  * Real Miami's blockout (docs/MIAMI-ISLAND.md, MI3, "every building as plain solid massing at its height"): the streets

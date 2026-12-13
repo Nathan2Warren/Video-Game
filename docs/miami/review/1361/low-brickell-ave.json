@@ -1,0 +1,172 @@
+{
+  "network": [
+    "/assets/miami-core-BeuZbkIy.js",
+    "/game-assets/miami/districts.f14061c6c2.bin",
+    "/game-assets/miami/brickell-downtown-lamps.6bfa1e4e85.bin",
+    "/game-assets/miami/brickell-downtown-trees.6e70780fcb.bin",
+    "/game-assets/miami/ground.4d16043938.bin",
+    "/assets/miami-brickell-downtown-BdNXYgG3.js"
+  ],
+  "captures": [
+    {
+      "name": "brickell-downtown",
+      "tier": "low",
+      "time": 14,
+      "drawCalls": 112,
+      "triangles": 170379,
+      "texturesSize": 135053925,
+      "lights": 0,
+      "districts": {
+        "loaded": [
+          "brickell-downtown"
+        ],
+        "pending": [],
+        "tables": [
+          "miami/brickell-downtown-trees",
+          "miami/brickell-downtown-lamps"
+        ],
+        "predictionTables": [
+          "miami/brickell-downtown-trees",
+          "miami/brickell-downtown-lamps"
+        ],
+        "children": [
+          {
+            "id": "brickell-downtown",
+            "count": 4,
+            "building": false
+          }
+        ]
+      },
+      "x": -1396.5,
+      "z": -7212.6
+    },
+    {
+      "name": "brickell-downtown",
+      "tier": "low",
+      "time": 22,
+      "drawCalls": 122,
+      "triangles": 202761,
+      "texturesSize": 135053925,
+      "lights": 0,
+      "districts": {
+        "loaded": [
+          "brickell-downtown"
+        ],
+        "pending": [],
+        "tables": [
+          "miami/brickell-downtown-trees",
+          "miami/brickell-downtown-lamps"
+        ],
+        "predictionTables": [
+          "miami/brickell-downtown-trees",
+          "miami/brickell-downtown-lamps"
+        ],
+        "children": [
+          {
+            "id": "brickell-downtown",
+            "count": 4,
+            "building": false
+          }
+        ]
+      },
+      "x": -1396.5,
+      "z": -7212.6
+    },
+    {
+      "name": "crossings",
+      "tier": "low",
+      "time": 14,
+      "drawCalls": 77,
+      "triangles": 137782,
+      "texturesSize": 135053925,
+      "lights": 0,
+      "districts": {
+        "loaded": [
+          "brickell-downtown",
+          "islands",
+          "crossings"
+        ],
+        "pending": [],
+        "tables": [
+          "miami/brickell-downtown-trees",
+          "miami/brickell-downtown-lamps",
+          "miami/islands-lamps",
+          "miami/islands-trees",
+          "miami/crossings-lamps",
+          "miami/crossings-trees"
+        ],
+        "predictionTables": [
+          "miami/brickell-downtown-trees",
+          "miami/brickell-downtown-lamps"
+        ],
+        "children": [
+          {
+            "id": "brickell-downtown",
+            "count": 4,
+            "building": false
+          },
+          {
+            "id": "islands",
+            "count": 2,
+            "building": false
+          },
+          {
+            "id": "crossings",
+            "count": 3,
+            "building": false
+          }
+        ]
+      },
+      "x": -69,
+      "z": -9507
+    },
+    {
+      "name": "crossings",
+      "tier": "low",
+      "time": 22,
+      "drawCalls": 84,
+      "triangles": 152728,
+      "texturesSize": 135053925,
+      "lights": 0,
+      "districts": {
+        "loaded": [
+          "brickell-downtown",
+          "islands",
+          "crossings"
+        ],
+        "pending": [],
+        "tables": [
+          "miami/brickell-downtown-trees",
+          "miami/brickell-downtown-lamps",
+          "miami/islands-lamps",
+          "miami/islands-trees",
+          "miami/crossings-lamps",
+          "miami/crossings-trees"
+        ],
+        "predictionTables": [
+          "miami/brickell-downtown-trees",
+          "miami/brickell-downtown-lamps"
+        ],
+        "children": [
+          {
+            "id": "brickell-downtown",
+            "count": 4,
+            "building": false
+          },
+          {
+            "id": "islands",
+            "count": 2,
+            "building": false
+          },
+          {
+            "id": "crossings",
+            "count": 3,
+            "building": false
+          }
+        ]
+      },
+      "x": -69,
+      "z": -9507
+    }
+  ]
+}

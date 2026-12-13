@@ -26,6 +26,10 @@ test.afterAll(async () => {
 });
 
 interface GameDebug {
+  camera: { x: number; y: number; z: number };
+  view: number[] | null;
+  pedsWarm: boolean;
+  compileInFlight: number;
   snapshots: number;
   room: string;
   playerId: number;
@@ -114,7 +118,15 @@ test('a supply case pays once and both players see the scout interrupt and finis
       return true;
     }, undefined, { timeout: 20_000 });
     await expect.poll(() => game(scout, (g) => g.zombies.state?.squad.searched), { intervals: [100] }).toBe(1);
+    // Keep the input loop and both HUDs running. As in the soak, look up
+    // from the same spot while the two SwiftShader clients share the GPU.
+    const lookUp = (page: Page) => game(page, (g) => {
+      const { x, y, z } = g.camera;
+      g.view = [x, y, z, x + 0.01, y + 100, z];
+    });
+    await lookUp(scout);
     const teammate = await join();
+    await lookUp(teammate);
     const team = [scout, teammate];
     expect(await game(teammate, (g) => g.room)).toBe(await game(scout, (g) => g.room));
     expect(await game(teammate, (g) => g.playerId)).not.toBe(player);
@@ -127,19 +139,31 @@ test('a supply case pays once and both players see the scout interrupt and finis
       await expect(page.locator('.zb-guide strong')).not.toHaveText(`+${SUPPLY_BOOST}% damage`);
     }
 
+    // Background shader builds at join can block a whole 1.5 s heartbeat
+    // window. Both clients must finish warming before we press the key.
+    await Promise.all(team.map((page) => expect.poll(() => game(page, (g) =>
+      g.pedsWarm && g.compileInFlight === 0)).toBe(true)));
+
     const start = async () => {
       await expect(scout.locator('.zb-upgrade')).toBeVisible();
       await expect(teammate.locator('.zb-upgrade')).toBeHidden();
       const pressedAt = room.tick;
       await game(scout, (g) => g.press('KeyE', true));
-      await expect.poll(() => squad(scout)).toMatchObject({ upgraded: 0, channel: { player, site: 0 } });
-      const channel = (await squad(scout)).channel!;
+      // Keep the exact snapshot the assertion matched. A later network
+      // update can have interrupted that channel by the time a second read runs.
+      let matched!: ZombieStateMessage['squad'];
+      await expect.poll(async () => {
+        matched = await squad(scout);
+        return matched;
+      }).toMatchObject({ upgraded: 0, channel: { player, site: 0 } });
+      const channel = matched.channel!;
       expect(channel.endsAt).toBeGreaterThanOrEqual(pressedAt + 30 * TICK_HZ);
       expect(channel.endsAt).toBeLessThanOrEqual(room.tick + 30 * TICK_HZ);
       await expect.poll(() => squad(teammate)).toMatchObject({ upgraded: 0, channel });
       for (const page of team) await expect(page.locator('.zb-channel')).toBeVisible();
       await expect(scout.locator('.zb-channel')).toContainText('Upgrading · Low Tide');
       await expect(teammate.locator('.zb-channel')).toContainText('Cover · Low Tide');
+      expect(room.zombies.squad.channel, 'the same hold is still live on the server').toEqual(channel);
       return channel.endsAt;
     };
     const interrupted = await start();

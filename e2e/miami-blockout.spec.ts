@@ -8,7 +8,7 @@ interface GameDebug {
   snapshots: number;
   self: { x: number; y: number; z: number } | null;
   remotes: { id: number; x: number; z: number }[];
-  miami: { view: boolean; coast: boolean; hold: boolean; colliders: number; buildingTiles: number };
+  miami: { view: boolean; coast: boolean; hold: boolean; holdGaveUp: boolean; colliders: number; buildingTiles: number };
   press(code: string, down: boolean): void;
   setYaw(v: number): void;
 }
@@ -39,7 +39,7 @@ test('two players start on Ocean Drive, Miami wakes, and a hotel wall stops a wa
   await join(b);
 
   for (const p of [a, b]) {
-    await expect.poll(() => game(p, (g) => g.miami), { timeout: 90_000 }).toMatchObject({ coast: true, hold: false });
+    await expect.poll(() => game(p, (g) => g.miami), { timeout: 90_000 }).toMatchObject({ coast: true, hold: false, holdGaveUp: false });
     await expect.poll(() => game(p, (g) => Math.min(g.miami.colliders, g.miami.buildingTiles)), { timeout: 90_000 }).toBeGreaterThan(0);
   }
   const start = (await game(a, (g) => g.self))!;

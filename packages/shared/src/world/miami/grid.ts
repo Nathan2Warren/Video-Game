@@ -81,7 +81,7 @@ export interface MiamiDistrict {
 }
 
 /** The canonical districts by slot (ARCHITECTURE.md §4), eager: kit destruction ids need a slot before the blockout loads. The two grid.test.ts hold it to the blockout's table and tiles/index.json. */
-export const MIAMI_DISTRICTS: readonly MiamiDistrict[] = ['south-beach', 'brickell', 'downtown', 'islands', 'crossings'].map((id, i) => ({ id, slot: i + 1, chunk: `miami-${id}` }));
+export const MIAMI_DISTRICTS: readonly MiamiDistrict[] = ['south-beach', 'brickell', 'downtown', 'islands', 'crossings'].map((id, i) => ({ id, slot: i + 1, chunk: id === 'brickell' || id === 'downtown' ? 'miami-brickell-downtown' : `miami-${id}` }));
 /** A canonical district's slot by its id. */
 export const MIAMI_DISTRICT_SLOTS: Readonly<Record<string, number>> = Object.fromEntries(MIAMI_DISTRICTS.map((d) => [d.id, d.slot]));
 /** Their highest slot: any other district takes the next free one above. */

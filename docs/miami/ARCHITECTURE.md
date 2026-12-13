@@ -49,7 +49,7 @@ packages/shared/src/world/miami/
 packages/server/src/miami-tables.ts MiamiTables: one per process (game-server.ts), passed to every Room; reads tables on wake
 tools/assets/src/miami/             the asset step: registry.ts (one entry a table), container.ts (writer), build.ts
 packages/server/src/miami-zone.ts   MiamiZone: owned by Room, wakes/sleeps, owns every Miami server allocation
-packages/client/src/miami/          everything here is in the lazy Miami chunk (imported by miami-view.ts)
+packages/client/src/miami/          miami-core.ts and four lazy district entry points (#1361)
 ```
 
 **Rules**
@@ -61,9 +61,9 @@ packages/client/src/miami/          everything here is in the lazy Miami chunk (
 **Data tables (#1551, built).** Two ways ship generated data, and new data takes the second:
 - *TS modules* (MI3's `blockout-data.ts`, `coast-data.ts`): imported through subpath exports. They stay until a phase moves them over; nothing new is added this way.
 - *Binary tables through `pnpm assets`*: each table in `tools/assets/src/miami/registry.ts` (its sources, a schema version, the meta fields it ships, a `build`) becomes `dist-assets/miami/<name>.<hash>.bin` with the manifest id `miami/<name>` (`Manifest.miami`: file, bytes, records, schemaVersion, sourceSha256). The container (`MIAT`, `shared/world/miami/tables.ts`) is a header, the shipped meta as JSON, and a directory of sections, one per column per **packet-local tile** (or `WHOLE_TABLE`), each 4-byte aligned and optionally raw deflate: one tile is read without the rest. Columnar tables use `f32` metres, `cm16` heights, `u8` enums, `u32`, `str` (one deduplicated string table) and `line` (offsets + flat x, z) columns (`encodeColumns`). Research-only fields never ship: `build` lists what it keeps.
-- Registered today: `miami/ground` (#1338's 505 DEM tiles, 521 KB) `miami/bathymetry` (#1344's 10 m bed, 443 KB), `miami/places`, `miami/lamps`, `miami/trees` and the physical bridge survey in `miami/crossings` (#1339). Next to register when their runtime lands: remaining street furniture (#1340), seawalls/waterfront/port (#1341), islands (#1336), nightlife (#1334), the road graph (#1450). The how-to is in `tools/miami/README.md`.
+- Registered today: `miami/ground` (#1338's 505 DEM tiles, 521 KB) `miami/bathymetry` (#1344's 10 m bed, 443 KB), `miami/places`, `miami/lamps`, `miami/trees` the district directory and per-district detail (#1361), street furniture and the physical bridge survey in `miami/crossings` (#1339). Next to register when their runtime lands: seawalls/waterfront/port (#1341), islands (#1336), nightlife (#1334), the road graph (#1450). The how-to is in `tools/miami/README.md`.
 - **Server:** `MiamiTables` (one per process, made by the game server and handed to each `Room`, never to the warm-up's) reads a table from its own built files (`STATIC_DIR/game-assets/` in the image, `dist-assets/` in development), never over HTTP, the first time a zone wakes, and every room shares it. Nothing is read at start-up.
-- **Client:** `MiamiTablesClient` (lazy chunk, made by `MiamiView`) fetches by manifest id from `game-assets/` (immutable) and drops everything with the view.
+- **Client:** The core loads ground and the small `miami/districts` directory. Each active district has a `MiamiTablesClient` for its own `miami/<district>-lamps`, `-trees` and `-places` entries. It fetches by manifest id on demand and drops the tables after the last reader leaves. The server still uses the original full tables.
 - **Ground:** `MiamiGroundStore` keeps the ground table's tiles compressed and decodes a tile (17 KB) only while a holder wants it; each zone holds the tiles within 600 m of its players, the view those within 600 m of the camera, and the store keeps the union. `zone.groundField` / `view.tables.groundField` is a `MiamiGroundField` whose tiles come and go. **Not read yet:** the physics and the drawn ground take it when the DEM ground goes live (#1338 runtime, after #1341's seawall crests), since that is a visible change.
 - **Guards:** no code under `packages/` names `assets/miami/` or imports a Miami JSON (`read-by-id.test.ts`); every table source is in `MIAMI_DATA_HASH` (`EXTRA_SHIPPED_DATA`, a test checks), so regenerated data reloads clients; round trips per table in `tools/assets/src/miami/tables.test.ts`.
 
@@ -122,13 +122,13 @@ Mean vertex and area centroid put 330 buildings in different 64 m cells and 71 i
 | **fabric tile** | street-band tiles (#1362 rule, `tools/miami/src/fabric-tiles.ts` with its test) | **tools and tickets only**: never a runtime partition |
 
 - **Owner point:** each building's area centroid. If that falls outside the footprint (L shapes, courtyards: 241 of 9,412), its pole of inaccessibility. Rounded to 0.1 m and always inside the footprint (test). `py/grid.py` works it out once (build.py and `handfix.py apply` call it) and ships `owner` and `cell` per building in `buildings.json`; the blockout ships the cell. No runtime code recomputes ownership, and a building lives in exactly one cell, tile and district for every system (colliders, massing, district: test).
-- **Districts** are assigned per tile by `py/grid.py` `district_of_tiles`: the district most of the tile's buildings come from (`south-pointe` and Miami Beach `outer` count as `south-beach`); a tile of mainland `outer` buildings only takes the nearest Brickell or Downtown tile's. Slots: south-beach 1, brickell 2, downtown 3, islands 4, crossings 5. `islands` and `crossings` hold no tiles yet (the islands aren't built; MI4's decks are rebuilt by #1570): their slots are reserved so nothing renumbers. Runtime: `districtOfTile(blockout, tx, tz)`.
+- **Districts** are assigned per tile by `py/grid.py` `district_of_tiles`: the district most of the tile's buildings come from (`south-pointe` and Miami Beach `outer` count as `south-beach`); a tile of mainland `outer` buildings only takes the nearest Brickell or Downtown tile's. Slots: south-beach 1, brickell 2, downtown 3, islands 4, crossings 5. `tiles` holds building ownership (`districtOfTile`). `viewTiles` also covers tiles with only crossings, islands or street and place records. A building tile keeps its owner. For the remaining tiles, bay roads take priority, then island land, then the nearest building tile. Brickell and Downtown share one import. River bridges load with the surrounding mainland. `miami/districts` maps packet-local tiles to the four import ids.
 - **Not tiles:** the bay bed's 1,500 m mesh squares (`miami-view.ts` `BED_TILE`, water only) and the far proxy's 128 m ground-clipping cells are geometry splits, not ownership; they own no building.
 - **Big buildings:** 485 footprints are wider than 64 m. They are still owned by one cell. Residency radii are padded by the tile's `bounds` so nothing pops.
 - **`assets/miami/tiles/index.json`** (generated by `py/blockout.py` with the blockout, in world metres, so a move re-runs it; it records the `worldOrigin` it was placed at, one tile a line; `python3 blockout.py --check` fails if it or the blockout is stale):
 ```json
 { "version": 1, "cell": 64, "tile": 256, "worldOrigin": [4500.0, -8188.0],
-  "districts": [ { "id": "south-beach", "slot": 1, "chunk": "miami-south-beach", "tiles": [[12, -41]] } ],
+  "districts": [ { "id": "south-beach", "slot": 1, "chunk": "miami-south-beach", "tiles": [[12, -41]], "viewTiles": [[12, -41]] } ],
   "tiles": [ { "t": [17, 8], "district": 0, "bounds": [x0, z0, x1, z1, yMax], "buildings": 42, "colliderTris": 3120 } ] }
 ```
 
@@ -142,8 +142,9 @@ Mean vertex and area centroid put 330 buildings in different 64 m cells and 71 i
 - **`assets/miami/buildings-beyond.json`** (#1335): the same schema plus `beyondSea: true`, for island buildings centred south of `MIAMI_SEA` (Key Biscayne, southern Virginia Key); packet-local like `buildings.json`. Nothing reads it in game yet (#1310, #1492). Both files carry `meta.footprints` (`{"source": "osm"}`: the footprint source switch, `tools/miami/py/footprint_source.py`). The base height is not a field here: it is `miamiBaseY` (§3, #1571), derived from the ground field.
 
 **Blockout encoding** (`blockout-data.ts`, MI3):
-- base64 varints of prisms, rings, heights and street lines, all with a global building index. Buildings come a tile at a time; the `cells` stream gives each tile's step, district and count, then each building's cell in its tile (`cellPlace`), and `districts` the district table (#1569). The `flags` stream (#1574) is one varint per building in blockout order, bit 0 = destructible.
-- It is decoded whole today. **TARGET #1569/#1361:** per-tile byte offsets, so one tile can be decoded alone. The far and collider data stay in a core chunk of about 380 KB brotli, and the kit fields go to the district chunks, keyed by building id.
+- The `offsets` stream stores the tile count, then delta column, delta row, district index, building count and byte lengths for prisms and ASCII ids (LEB128). Coordinate deltas restart at tile boundaries. The `cells` stream contains one owner-cell byte per building.
+- `decodeBlockoutTile` reads a single tile by slicing the corresponding base64 ranges and preserves its global starting building index. The core still decodes the compact far massing and collider data for the whole zone. District detail uses the same building ids.
+- The `flags` stream (#1574) stores one byte per building in the same order as `cells`. Bit 0 marks a destructible building.
 
 **Coast** (`coast-data.ts`, MI3):
 - CUSP land/sand rings, gated on `zone: 'miami'`.
@@ -217,7 +218,8 @@ Mean vertex and area centroid put 330 buildings in different 64 m cells and 71 i
 - MI4 alone built 5,601 colliders in one tick (70–183 ms). #1570 puts them through the fill (before #1572, dev box: wake tick 4.3 ms, fill p99 4.46 ms vs 4.25 without); since #1572 they load per tile with the rest. The decoded crossings, viaducts, boxes and pieces are per process (WeakMaps on the data): about +3.5 MB heap once per process, nothing per room.
 
 **Client**
-- `miami-view.ts` is the lazy chunk. It loads within `MIAMI_RANGE` and frees on leaving.
+- The lazy `miami-core` loads within `MIAMI_RANGE` and frees on leaving. It keeps the distant skyline, collision prediction and shared materials available while districts stream.
+- `DistrictStream` measures from the camera to the nearest tile of each district. `quality.ts` sets the entry distance to 800 m on Low and 1,200 m on Medium and High. A district leaves 300 m beyond its entry distance. Its plan owns its scene group, queued work and local materials. The prediction ring follows the player even with a detached camera. Camera and player share the decoded lamp and tree records until the last reader leaves. Late imports and downloads cannot repopulate a dropped group.
 - **TARGET:** views build per tile, merged per material per tile, with a detail range per tile:
   - #1573 for heroes; today all heroes are one mesh;
   - #1577 for massing and the Low draw batch;

@@ -1,6 +1,7 @@
+import { decodeBlockout } from '@game/shared/miami-blockout-code';
 import { MIAMI_BLOCKOUT_DATA } from '@game/shared/miami-blockout';
 import { polySource, type PolySource } from '@game/shared/miami-poly';
-import { decodeBlockout, POLY_INDEX, type MiamiBlockout } from '@game/shared';
+import { POLY_INDEX, type MiamiBlockout } from '@game/shared';
 import type { Room } from './room';
 
 /**

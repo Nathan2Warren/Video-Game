@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three/webgpu';
 import { DECK_TOP, harbourLayout, marinaLayout } from '@game/shared/miami-crossings-code';
 import { provideCoast } from './coast';
@@ -20,7 +20,13 @@ describe('Miami Beach Marina view (#1510)', () => {
     const geometries = meshes.map((m) => m.geometry);
     let freed = 0;
     for (const g of geometries) g.addEventListener('dispose', () => freed++);
-    view.dispose();
+    const textures = vi.spyOn(THREE.Texture.prototype, 'dispose');
+    try {
+      view.dispose();
+      expect(textures).toHaveBeenCalledOnce();
+    } finally {
+      textures.mockRestore();
+    }
     expect(freed).toBe(geometries.length);
     expect(view.group.parent).toBeNull();
     material.dispose();

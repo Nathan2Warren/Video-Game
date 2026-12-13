@@ -1,8 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { rejoinFor } from './rejoin';
+import { joinTarget, rejoinFor } from './rejoin';
 
 const bay = { room: 'bay-1', resume: '0123456789abcdef0123456789abcdef' };
 const q = (s: string): URLSearchParams => new URLSearchParams(s);
+
+describe('joinTarget', () => {
+  it('retains a place on a retry before Hello, then only resumes the character', () => {
+    const first = joinTarget('', 'ocean-drive');
+    expect(first).toEqual({ resume: '', at: 'ocean-drive' });
+    expect(joinTarget('', 'ocean-drive')).toEqual(first);
+    expect(joinTarget(bay.resume, 'ocean-drive')).toEqual({ resume: bay.resume });
+    expect(joinTarget('')).toEqual({ resume: '' });
+  });
+});
 
 describe('rejoinFor', () => {
   it('keeps the saved room on a plain reload', () => {

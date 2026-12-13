@@ -111,6 +111,28 @@ describe("Miami's crossings drawn (docs/MIAMI-ISLAND.md, MI4)", () => {
     }
   });
 
+  it('can pause inside a single long carriageway and resume without losing geometry', () => {
+    const material = new THREE.MeshStandardNodeMaterial();
+    const make = () => new CrossingsView(byId('macarthur-eb'), lands,
+      { asphalt: material, concrete: material, grass: material, seawall: material }, true);
+    const view = make();
+    const whole = make().buildAll();
+    try {
+      const job = view.build();
+      let steps = 0;
+      while (!job.next().done && view.group.children.length === 0) steps++;
+      expect(steps).toBeGreaterThan(1);
+      while (!job.next().done);
+      expect(view.triangles).toBeGreaterThan(0);
+      expect(view.triangles).toBe(whole.triangles);
+      expect(view.group.children.map((o) => o.name)).toEqual(whole.group.children.map((o) => o.name));
+    } finally {
+      view.dispose();
+      whole.dispose();
+      material.dispose();
+    }
+  });
+
   it('builds every square in a bounded number of triangles, and frees it all', () => {
     const mat = () => new THREE.MeshStandardNodeMaterial();
     for (const [fine, cap] of [[false, 120_000], [true, 170_000]] as const) {

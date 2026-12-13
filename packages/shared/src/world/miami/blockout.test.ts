@@ -4,7 +4,8 @@ import { CITY_WITH_BASE } from '../military';
 import { insideLand } from '../block';
 import { placeStart } from '../places';
 import { MIAMI_BLOCKOUT_DATA } from './blockout-data';
-import { blockoutBuildingAt, bridgeHoles, decodeBlockout, prismCap, prismRings, ringArea2 } from './blockout';
+import { blockoutBuildingAt, blockoutTiles, bridgeHoles, decodeBlockout, decodeBlockoutTile, prismCap, prismRings, ringArea2 } from './blockout';
+import { tileOf } from './grid';
 import { BlockoutColliders, blockoutMeshes } from './blockout-physics';
 import { MIAMI_HERO_FOOTPRINTS, MIAMI_HERO_RECORDS } from './hero-data';
 import { isMiamiHero, MIAMI_HERO_IDS } from './heroes';
@@ -39,6 +40,47 @@ describe("real Miami's blockout (docs/MIAMI-ISLAND.md, MI3)", () => {
     const heroesIn = d.ids.filter((id) => MIAMI_HERO_IDS.has(id));
     for (const id of heroesIn) expect(d.destructible[d.ids.indexOf(id)]).toBe(0);
     expect(d.destructible.reduce((n, v) => n + v, 0)).toBe(d.ids.length - heroesIn.length);
+  });
+
+  it('reads every tile independently in reverse order with the full decode’s global ids, cells and geometry', () => {
+    const relative = (column: Uint32Array, first: number, end: number) =>
+      column.slice(first, end + 1).map((v) => v - column[first]!);
+    for (const [key, buildings] of [...blockoutTiles(d)].reverse()) {
+      const { tx, tz } = tileOf(key);
+      const tile = decodeBlockoutTile(MIAMI_BLOCKOUT_DATA, tx, tz)!;
+      const b = buildings[0]!, end = b + buildings.length;
+      expect(tile.firstBuilding).toBe(b);
+      expect(tile.destructible).toEqual(d.destructible.subarray(b, end));
+      expect(tile.ids).toEqual(d.ids.slice(b, end));
+      expect(tile.buildingCell).toEqual(d.buildingCell.subarray(b, end));
+      expect(tile.buildingTile).toEqual(d.buildingTile.subarray(b, end));
+      expect([...tile.tileDistrict]).toEqual([[key, d.tileDistrict.get(key)]]);
+      expect(tile.buildingPrism).toEqual(relative(d.buildingPrism, b, end));
+      const p = d.buildingPrism[b]!, pe = d.buildingPrism[end]!;
+      expect(tile.prismBottom).toEqual(d.prismBottom.subarray(p, pe));
+      expect(tile.prismTop).toEqual(d.prismTop.subarray(p, pe));
+      expect(tile.prismRing).toEqual(relative(d.prismRing, p, pe));
+      const r = d.prismRing[p]!, re = d.prismRing[pe]!;
+      expect(tile.ringStart).toEqual(relative(d.ringStart, r, re));
+      expect(tile.xz).toEqual(d.xz.subarray(2 * d.ringStart[r]!, 2 * d.ringStart[re]!));
+    }
+  });
+
+  it('needs neither earlier tiles nor street or land-use bytes for a single tile', () => {
+    const { tx, tz } = tileOf(d.buildingTile.at(-1)!);
+    const data = {
+      ...MIAMI_BLOCKOUT_DATA,
+      buildings: '////////' + MIAMI_BLOCKOUT_DATA.buildings.slice(8),
+      cells: '////' + MIAMI_BLOCKOUT_DATA.cells.slice(4),
+      streets: '', landuse: '',
+    };
+    expect(() => decodeBlockout(data)).toThrow(/Miami blockout/);
+    const tile = decodeBlockoutTile(data, tx, tz)!;
+    expect(tile.ids.at(-1)).toBe(d.ids.at(-1));
+    expect(tile.streetKind).toHaveLength(0);
+    expect(tile.useKind).toHaveLength(0);
+    expect(decodeBlockoutTile(data, tx, tz + 1)).toBeUndefined();
+    expect(() => decodeBlockoutTile({ ...data, buildings: data.buildings.slice(0, -4) }, tx, tz)).toThrow(/invalid varint/);
   });
 
   it('roofs every footprint, courtyards cut out (holes bridged into one ring)', () => {

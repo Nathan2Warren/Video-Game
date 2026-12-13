@@ -9,14 +9,15 @@ import { cellInTile, miamiCellKey, parseDistricts, tileKey, tileOfCell, type Mia
  *
  * Encoding (each stream base64 of unsigned LEB128 varints; signed values zigzagged; coordinates in decimetres, each a
  * step from the previous coordinate of the same stream):
- * - buildings: count; per building: prisms; per prism: bottom dm, top dm, rings; per ring: vertices, then the steps.
+ * - buildings: per building: prisms; per prism: bottom dm, top dm, rings; per ring: vertices, then the steps. Each
+ *   tile starts at (0, 0), independent of the previous tile.
  * - streets: count; per line: kind (0 asphalt, 1 paving), width dm, points, then the steps.
  * - landuse: count; per polygon: kind (0 grass, 1 sand), rings; per ring: vertices, then the steps.
  * - ids: the buildings' ids, comma-separated, in order.
- * - cells (F1, grid.ts): tiles; per tile (the buildings come a tile at a time, in this order): its column and row as
- *   steps from the previous tile's, its district (into `districts`), its buildings' count, then each one's cell in it
- *   (grid.ts cellPlace). The cell is the building's owner point's, worked out offline (tools/miami/py/grid.py).
- * - flags (#1574): one varint per building, in order; bit 0 = destructible (every building but the heroes, heroes.ts).
+ * - offsets: tile count, then per tile the column and row steps, district index, building count, building byte
+ *   length and ASCII id byte length. The cumulative lengths give each tile's independent byte ranges.
+ * - cells (F1, grid.ts): the owner cell within the tile (cellPlace), one byte per building, in id order.
+ * - flags (#1574): one byte per building, in order; bit 0 = destructible (every building but the heroes, heroes.ts).
  * - districts: `id:slot:chunk`, comma-separated, in slot order.
  */
 
@@ -27,6 +28,7 @@ export interface MiamiBlockoutData {
   readonly ids: string;
   readonly cells: string;
   readonly flags: string;
+  readonly offsets: string;
   readonly districts: string;
 }
 
@@ -90,17 +92,29 @@ function fromBase64(s: string): Uint8Array {
   return out;
 }
 
+/** Decode only the base64 quartets intersecting the requested byte range. */
+function byteRange(stream: string, start: number, length: number): Uint8Array {
+  const from = Math.floor(start / 3);
+  const to = Math.ceil((start + length) / 3);
+  const skip = start - from * 3;
+  return fromBase64(stream.slice(from * 4, to * 4)).subarray(skip, skip + length);
+}
+
 /** Reads a stream of varints, with a running coordinate for the point steps. */
 class Reader {
   private at = 0;
   private x = 0;
   private z = 0;
   constructor(private readonly bytes: Uint8Array) {}
+  startTile(): void {
+    this.x = this.z = 0;
+  }
   uint(): number {
     let v = 0;
     let scale = 1;
     for (;;) {
-      const b = this.bytes[this.at++]!;
+      const b = this.bytes[this.at++];
+      if (b === undefined || scale > 0x10000000) throw new Error('Miami blockout: invalid varint');
       v += (b & 0x7f) * scale;
       if (b < 0x80) return v;
       scale *= 128;
@@ -127,6 +141,50 @@ class Reader {
 
 const DECODED = new WeakMap<MiamiBlockoutData, MiamiBlockout>();
 
+interface BlockoutRange {
+  tx: number;
+  tz: number;
+  district: number;
+  first: number;
+  count: number;
+  offset: number;
+  bytes: number;
+  idOffset: number;
+  idBytes: number;
+}
+
+const DIRECTORIES = new WeakMap<MiamiBlockoutData, ReadonlyMap<number, BlockoutRange>>();
+
+/** Only the directory is shared across independent tile reads. Tile arrays belong to their callers. */
+function directory(data: MiamiBlockoutData): ReadonlyMap<number, BlockoutRange> {
+  const cached = DIRECTORIES.get(data);
+  if (cached) return cached;
+  const ranges = new Map<number, BlockoutRange>();
+  const r = new Reader(fromBase64(data.offsets));
+  const n = r.uint();
+  let tx = 0, tz = 0, first = 0, offset = 0, idOffset = 0;
+  for (let i = 0; i < n; i++) {
+    tx += r.sint();
+    tz += r.sint();
+    const key = tileKey(tx, tz);
+    const district = r.uint(), count = r.uint(), bytes = r.uint(), idBytes = r.uint();
+    if (ranges.has(key) || !count || !bytes || !idBytes) throw new Error(`Miami blockout: invalid tile ${tx},${tz}`);
+    ranges.set(key, { tx, tz, district, first, count, offset, bytes, idOffset, idBytes });
+    first += count;
+    offset += bytes;
+    idOffset += idBytes + 1; // Comma between the tiles' id runs.
+  }
+  if (!r.done) throw new Error('Miami blockout: trailing tile offsets');
+  DIRECTORIES.set(data, ranges);
+  return ranges;
+}
+
+/** One owner tile's buildings and cells. Local building b has global index firstBuilding + b. No streets or parks. */
+export function decodeBlockoutTile(data: MiamiBlockoutData, tx: number, tz: number): (MiamiBlockout & { firstBuilding: number }) | undefined {
+  const range = directory(data).get(tileKey(tx, tz));
+  return range && Object.assign(decode(data, range), { firstBuilding: range.first });
+}
+
 /** The blockout, decoded once per data object (a pure function of constant data, cached like coast-grid.ts). */
 export function decodeBlockout(data: MiamiBlockoutData): MiamiBlockout {
   let d = DECODED.get(data);
@@ -134,31 +192,50 @@ export function decodeBlockout(data: MiamiBlockoutData): MiamiBlockout {
   return d;
 }
 
-function decode(data: MiamiBlockoutData): MiamiBlockout {
-  const ids = data.ids.split(',');
-  const r = new Reader(fromBase64(data.buildings));
-  const nb = r.uint();
+function decode(data: MiamiBlockoutData, tile?: BlockoutRange): MiamiBlockout {
+  const ids = (tile ? data.ids.slice(tile.idOffset, tile.idOffset + tile.idBytes) : data.ids).split(',');
+  const r = new Reader(tile ? byteRange(data.buildings, tile.offset, tile.bytes) : fromBase64(data.buildings));
+  const cells = tile ? byteRange(data.cells, tile.first, tile.count) : fromBase64(data.cells);
+  const nb = cells.length;
   if (nb !== ids.length) throw new Error(`Miami blockout: ${nb} buildings, ${ids.length} ids`);
+  const buildingCell = new Uint32Array(nb);
+  const buildingTile = new Uint32Array(nb);
+  const districts = parseDistricts(data.districts);
+  const tileDistrict = new Map<number, number>();
   const buildingPrism: number[] = [];
   const bottom: number[] = [];
   const top: number[] = [];
   const prismRing: number[] = [];
   const ringStart: number[] = [];
   const xz: number[] = [];
-  for (let b = 0; b < nb; b++) {
-    buildingPrism.push(bottom.length);
-    const np = r.uint();
-    for (let p = 0; p < np; p++) {
-      bottom.push(r.uint() / 10);
-      top.push(r.uint() / 10);
-      prismRing.push(ringStart.length);
-      const nr = r.uint();
-      for (let k = 0; k < nr; k++) {
-        ringStart.push(xz.length / 2);
-        r.points(xz);
+  let at = 0;
+  for (const { tx, tz, district, count } of tile ? [tile] : directory(data).values()) {
+    const key = tileKey(tx, tz);
+    if (district >= districts.length) throw new Error(`Miami blockout: tile ${tx},${tz} (district ${district})`);
+    tileDistrict.set(key, district);
+    r.startTile();
+    for (let b = 0; b < count; b++, at++) {
+      const v = cells[at]!;
+      const { cx, cz } = cellInTile(tx, tz, v);
+      const own = tileOfCell(cx, cz);
+      if (v > 15 || own.tx !== tx || own.tz !== tz || at >= nb) throw new Error(`Miami blockout: cell ${v} of tile ${tx},${tz}`);
+      buildingCell[at] = miamiCellKey(cx, cz);
+      buildingTile[at] = key;
+      buildingPrism.push(bottom.length);
+      const np = r.uint();
+      for (let p = 0; p < np; p++) {
+        bottom.push(r.uint() / 10);
+        top.push(r.uint() / 10);
+        prismRing.push(ringStart.length);
+        const nr = r.uint();
+        for (let k = 0; k < nr; k++) {
+          ringStart.push(xz.length / 2);
+          r.points(xz);
+        }
       }
     }
   }
+  if (at !== nb) throw new Error(`Miami blockout: ${at} buildings, ${nb} cells`);
   buildingPrism.push(bottom.length);
   prismRing.push(ringStart.length);
   ringStart.push(xz.length / 2);
@@ -166,38 +243,13 @@ function decode(data: MiamiBlockoutData): MiamiBlockout {
   const ring = Uint32Array.from(ringStart);
   const prisms = Uint32Array.from(prismRing);
   const firsts = Uint32Array.from(buildingPrism);
-  // Each building's cell and tile, as shipped (the buildings come a tile at a time).
-  const buildingCell = new Uint32Array(nb);
-  const buildingTile = new Uint32Array(nb);
-  const districts = parseDistricts(data.districts);
-  const tileDistrict = new Map<number, number>();
-  const c = new Reader(fromBase64(data.cells));
-  const nt = c.uint();
-  let [tx, tz, at] = [0, 0, 0];
-  for (let t = 0; t < nt; t++) {
-    tx += c.sint();
-    tz += c.sint();
-    const key = tileKey(tx, tz);
-    const district = c.uint();
-    if (district >= districts.length || tileDistrict.has(key)) throw new Error(`Miami blockout: tile ${tx},${tz} (district ${district})`);
-    tileDistrict.set(key, district);
-    const n = c.uint();
-    for (let k = 0; k < n; k++, at++) {
-      const v = c.uint();
-      const { cx, cz } = cellInTile(tx, tz, v);
-      const own = tileOfCell(cx, cz);
-      if (v > 15 || own.tx !== tx || own.tz !== tz || at >= nb) throw new Error(`Miami blockout: cell ${v} of tile ${tx},${tz}`);
-      buildingCell[at] = miamiCellKey(cx, cz);
-      buildingTile[at] = key;
-    }
-  }
-  if (at !== nb) throw new Error(`Miami blockout: ${at} cells, ${nb} buildings`);
+  // The generator writes one flag byte per building, in owner-cell order.
+  const destructible = tile ? byteRange(data.flags, tile.first, tile.count) : fromBase64(data.flags);
+  if (destructible.length !== nb) throw new Error('Miami blockout: invalid flag count');
+  for (let b = 0; b < nb; b++) destructible[b] = destructible[b]! & 1;
 
-  const f = new Reader(fromBase64(data.flags));
-  const destructible = new Uint8Array(nb);
-  for (let b = 0; b < nb; b++) destructible[b] = f.uint() & 1;
-
-  const s = new Reader(fromBase64(data.streets));
+  // Streets and ground polygons cross ownership boundaries. Only the full decode reads these shared streams.
+  const s = new Reader(tile ? Uint8Array.of(0) : fromBase64(data.streets));
   const ns = s.uint();
   const streetKind = new Uint8Array(ns);
   const streetWidth = new Float32Array(ns);
@@ -211,7 +263,7 @@ function decode(data: MiamiBlockoutData): MiamiBlockout {
   }
   streetStart[ns] = sxz.length / 2;
 
-  const u = new Reader(fromBase64(data.landuse));
+  const u = new Reader(tile ? Uint8Array.of(0) : fromBase64(data.landuse));
   const nu = u.uint();
   const useKind = new Uint8Array(nu);
   const useRing: number[] = [];
@@ -228,7 +280,7 @@ function decode(data: MiamiBlockoutData): MiamiBlockout {
   }
   useRing.push(useRingStart.length);
   useRingStart.push(uxz.length / 2);
-  if (!r.done || !s.done || !u.done || !c.done || !f.done) throw new Error('Miami blockout: trailing data');
+  if (!r.done || !s.done || !u.done) throw new Error('Miami blockout: trailing data');
   return {
     ids,
     buildingPrism: firsts,

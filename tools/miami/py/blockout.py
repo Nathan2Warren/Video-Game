@@ -32,14 +32,15 @@ What goes in (docs/miami/approximations.md, "Phase notes", lists what this appro
 
 Encoding (decoded by shared world/miami/blockout.ts): each stream is unsigned LEB128 varints, signed values zigzagged,
 coordinates in decimetres as steps from the previous coordinate written to the same stream.
-- buildings: count, then per building: prisms, then per prism: bottom dm, top dm, rings, then per ring: vertices, steps.
+- buildings: in tile order, per building: prisms, then per prism: bottom dm, top dm, rings, then per ring: vertices,
+  steps. Each tile starts at (0, 0) so it can be read independently.
 - streets: count, then per line: kind (0 asphalt, 1 paving), width dm, points, steps.
 - landuse: count, then per polygon: kind (0 grass, 1 sand), rings, then per ring: vertices, steps.
 - ids: the buildings' ids, comma-separated, in order.
-- cells (F1, #1569, grid.py): the buildings come a 256 m tile at a time (their owner cell's tile, from buildings.json's
-  `cell`); count of tiles, then per tile: its column and row as steps from the previous tile's, its district (index
-  into `districts`), its buildings' count, then each building's cell in the tile as (cz & 3) * 4 + (cx & 3).
-- flags (#1574): one varint per building in this order, bit 0 = destructible (grid.py: every building but the heroes, which carry `destructible: false`).
+- offsets (#1361): tile count, then per tile its column and row as steps from the previous tile's, district index,
+  building count, and byte lengths of the tile's building and ASCII id streams. Lengths encode successive offsets.
+- cells (F1, #1569, grid.py): one byte per building in id order, its owner cell within the tile as (cz & 3) * 4 + (cx & 3).
+- flags (#1574): one byte per building in this order, bit 0 = destructible (grid.py: every building but the heroes, which carry `destructible: false`).
 - districts: `id:slot:chunk`, comma-separated, in slot order (grid.DISTRICTS).
 
 Also writes assets/miami/tiles/index.json (tile_index): the districts as tile sets, and per tile its box, building count
@@ -217,7 +218,6 @@ def main(check: bool = False) -> int:
     picked.sort(key=lambda cb: (tile_of[cb[1]["id"]][1], tile_of[cb[1]["id"]][0], cb[1]["id"]))
 
     bs = Stream()
-    bs.uint(len(picked))
     ids = []
     prisms = 0
     vertices = 0
@@ -229,6 +229,9 @@ def main(check: bool = False) -> int:
     for _, b in picked:
         ids.append(b["id"])
         tile = tiles.setdefault(tile_of[b["id"]], {"buildings": [], "box": [math.inf, math.inf, -math.inf, -math.inf, 0.0], "tris": 0})
+        if not tile["buildings"]:
+            tile["offset"] = len(bs.buf)
+            bs.x = bs.z = 0
         tile["buildings"].append(b)
         box = tile["box"]
         rings = [b["outline"], *(b.get("holes") or [])]
@@ -353,18 +356,20 @@ def main(check: bool = False) -> int:
         for r in rings:
             ls.points(r)
 
-    # The grid (F1, #1569): per tile, in the buildings' order, its step from the previous tile, its district and its
-    # buildings' count, then each building's cell within it ((cz & 3) * 4 + (cx & 3)).
+    # Each stream is contiguous in tile order. The compact directory is all a random read needs before the tile.
     district = grid.district_of_tiles({t: v["buildings"] for t, v in tiles.items()})
-    cs = Stream()
-    cs.uint(len(tiles))
+    directory, cs = Stream(), Stream()
+    directory.uint(len(tiles))
     ptx = ptz = 0
-    for (tx, tz), v in tiles.items():
-        cs.sint(tx - ptx)
-        cs.sint(tz - ptz)
+    ends = [v["offset"] for v in tiles.values()][1:] + [len(bs.buf)]
+    for ((tx, tz), v), end in zip(tiles.items(), ends):
+        directory.sint(tx - ptx)
+        directory.sint(tz - ptz)
         ptx, ptz = tx, tz
-        cs.uint(district[(tx, tz)])
-        cs.uint(len(v["buildings"]))
+        directory.uint(district[(tx, tz)])
+        directory.uint(len(v["buildings"]))
+        directory.uint(end - v["offset"])
+        directory.uint(len(",".join(b["id"] for b in v["buildings"]).encode("ascii")))
         for b in v["buildings"]:
             cx, cz = b["cell"]
             cs.uint((cz & 3) * 4 + (cx & 3))
@@ -372,7 +377,8 @@ def main(check: bool = False) -> int:
     for _, b in picked:
         fs.uint(1 if b.get("destructible", True) else 0)
     districts = ",".join(f"{d['id']}:{d['slot']}:{d['chunk']}" for d in grid.DISTRICTS)
-    streams = {"buildings": bs.b64(), "streets": ss.b64(), "landuse": ls.b64(), "ids": ",".join(ids), "cells": cs.b64(), "flags": fs.b64(), "districts": districts}
+    streams = {"buildings": bs.b64(), "streets": ss.b64(), "landuse": ls.b64(), "ids": ",".join(ids),
+               "cells": cs.b64(), "flags": fs.b64(), "offsets": directory.b64(), "districts": districts}
     index = tile_index(tiles, district)
     lines_out = [
         "/**",
@@ -424,9 +430,12 @@ def tile_index(tiles, district) -> str:
         b = v["box"]
         rows.append(f'{{"t":[{tx},{tz}],"district":{district[(tx, tz)]},"bounds":[{",".join(num(n) for n in b)}],"buildings":{len(v["buildings"])},"colliderTris":{v["tris"]}}}')
     ds = []
+    views = grid.view_tiles(district)
     for i, d in enumerate(grid.DISTRICTS):
         ts = sorted((t for t in tiles if district[t] == i), key=lambda t: (t[1], t[0]))
-        ds.append(f'{{"id":"{d["id"]}","slot":{d["slot"]},"chunk":"{d["chunk"]}","tiles":[{",".join(f"[{x},{z}]" for x, z in ts)}]}}')
+        view = sorted((t for t in views if views[t] == i), key=lambda t: (t[1], t[0]))
+        ds.append(f'{{"id":"{d["id"]}","slot":{d["slot"]},"chunk":"{d["chunk"]}","tiles":[{",".join(f"[{x},{z}]" for x, z in ts)}],'
+                  f'"viewTiles":[{",".join(f"[{x},{z}]" for x, z in view)}]}}')
     return (
         f'{{"version":1,"cell":{grid.CELL},"tile":{grid.TILE},"worldOrigin":[{frame.MIAMI_ORIGIN[0]!r},{frame.MIAMI_ORIGIN[1]!r}],\n'
         '"districts":[\n' + ",\n".join(ds) + '\n],\n"tiles":[\n' + ",\n".join(rows) + "\n]}\n"

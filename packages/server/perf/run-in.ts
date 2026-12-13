@@ -38,6 +38,44 @@ export const GAP_AT = (GAP.x - SWING.x) * RUN_IN.x + (GAP.z - SWING.z) * RUN_IN.
 export const CAFE_AT = (cafe.x - SWING.x) * RUN_IN.x + (cafe.z - SWING.z) * RUN_IN.z;
 export const MISSED = 6;
 
+/**
+ * The normal retry starts 9 m before the gap. If stopped by traffic well before
+ * the gap, measure from the obstruction too. Leave a full acceleration run
+ * instead of backing up only a car length and crawling into the same queue.
+ */
+export const RETRY_LINE = GAP_AT - 9;
+export function retryFrom(stoppedAt: number): number {
+  return Math.min(RETRY_LINE, stoppedAt - 14);
+}
+
+// On the return, aim the rear wheels down the avenue before reaching SWING.
+// Simply reversing on the diagonal leaves the back of the car against the
+// traffic signal on the near corner. Straighten once west of SWING to avoid a second turn in reverse.
+export function backingYaw(x: number, z: number): number {
+  // On the alternate side of the lamp, line up for a square second try
+  // rather than reversing diagonally back into the blocked gap.
+  if (x >= cafe.x - 2) return Math.atan2(cafe.x + 2 - x, Math.max(8, SWING.z - z));
+  return Math.atan2(Math.min(0, SWING.x - x), Math.max(6, SWING.z - 5 - z));
+}
+
+/** A car still in the gap once the wait expires needs a different approach. */
+export function gapOccupied(vehicles: readonly { id: number; x: number; z: number; speed: number }[], mine: number): boolean {
+  return vehicles.some((v) => v.id !== mine && Math.abs(v.speed) < 1 && Math.hypot(v.x - GAP.x, v.z - GAP.z) < 3);
+}
+
+// A stopped car can fill the whole gap (9.5, 20.1 in the soak). Clear
+// the near signal before turning past the other side of the lamp. Aim
+// through the face once the front wheels are close.
+const signalX = nearest(PropKind.Signal).x;
+const clearSignal = { x: signalX - 2.7, z: SWING.z - 7 };
+const wideEntry = { x: cafe.x + 4, z: corner.z };
+const through = { x: cafe.x + 3, z: cafe.z + 1 };
+
+export function retryAim(x: number, z: number): { x: number; z: number } {
+  if (z > SWING.z - 4 && x < signalX) return clearSignal;
+  return z < corner.z + 5 || x > cafe.x ? through : wideEntry;
+}
+
 /** A car standing within this many metres of the run in (SWING to just past the gap) blocks it. */
 const LANE_HALF_WIDTH = 4;
 /** A moving car on the cross street (within this many metres of the crossing along it, and of its middle across it) may cross the run in. */

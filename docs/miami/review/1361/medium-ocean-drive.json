@@ -1,0 +1,172 @@
+{
+  "network": [
+    "/assets/miami-core-BeuZbkIy.js",
+    "/game-assets/miami/districts.f14061c6c2.bin",
+    "/game-assets/miami/south-beach-lamps.892097ea66.bin",
+    "/game-assets/miami/south-beach-trees.41d7d88456.bin",
+    "/game-assets/miami/ground.4d16043938.bin",
+    "/assets/miami-south-beach-B5mwDrTE.js"
+  ],
+  "captures": [
+    {
+      "name": "south-beach",
+      "tier": "medium",
+      "time": 14,
+      "drawCalls": 141,
+      "triangles": 467078,
+      "texturesSize": 429941484,
+      "lights": 0,
+      "districts": {
+        "loaded": [
+          "south-beach"
+        ],
+        "pending": [],
+        "tables": [
+          "miami/south-beach-lamps",
+          "miami/south-beach-trees"
+        ],
+        "predictionTables": [
+          "miami/south-beach-lamps",
+          "miami/south-beach-trees"
+        ],
+        "children": [
+          {
+            "id": "south-beach",
+            "count": 5,
+            "building": false
+          }
+        ]
+      },
+      "x": 4616.8,
+      "z": -8823.9
+    },
+    {
+      "name": "south-beach",
+      "tier": "medium",
+      "time": 22,
+      "drawCalls": 149,
+      "triangles": 486136,
+      "texturesSize": 430028843,
+      "lights": 0,
+      "districts": {
+        "loaded": [
+          "south-beach"
+        ],
+        "pending": [],
+        "tables": [
+          "miami/south-beach-lamps",
+          "miami/south-beach-trees"
+        ],
+        "predictionTables": [
+          "miami/south-beach-lamps",
+          "miami/south-beach-trees"
+        ],
+        "children": [
+          {
+            "id": "south-beach",
+            "count": 5,
+            "building": false
+          }
+        ]
+      },
+      "x": 4616.8,
+      "z": -8823.9
+    },
+    {
+      "name": "islands",
+      "tier": "medium",
+      "time": 14,
+      "drawCalls": 142,
+      "triangles": 383277,
+      "texturesSize": 434064506,
+      "lights": 0,
+      "districts": {
+        "loaded": [
+          "south-beach",
+          "islands",
+          "crossings"
+        ],
+        "pending": [],
+        "tables": [
+          "miami/south-beach-lamps",
+          "miami/south-beach-trees",
+          "miami/islands-lamps",
+          "miami/islands-trees",
+          "miami/crossings-lamps",
+          "miami/crossings-trees"
+        ],
+        "predictionTables": [
+          "miami/south-beach-lamps",
+          "miami/south-beach-trees"
+        ],
+        "children": [
+          {
+            "id": "south-beach",
+            "count": 5,
+            "building": false
+          },
+          {
+            "id": "islands",
+            "count": 2,
+            "building": false
+          },
+          {
+            "id": "crossings",
+            "count": 3,
+            "building": false
+          }
+        ]
+      },
+      "x": 2639,
+      "z": -8423
+    },
+    {
+      "name": "islands",
+      "tier": "medium",
+      "time": 22,
+      "drawCalls": 151,
+      "triangles": 398767,
+      "texturesSize": 434064506,
+      "lights": 0,
+      "districts": {
+        "loaded": [
+          "south-beach",
+          "islands",
+          "crossings"
+        ],
+        "pending": [],
+        "tables": [
+          "miami/south-beach-lamps",
+          "miami/south-beach-trees",
+          "miami/islands-lamps",
+          "miami/islands-trees",
+          "miami/crossings-lamps",
+          "miami/crossings-trees"
+        ],
+        "predictionTables": [
+          "miami/south-beach-lamps",
+          "miami/south-beach-trees"
+        ],
+        "children": [
+          {
+            "id": "south-beach",
+            "count": 5,
+            "building": false
+          },
+          {
+            "id": "islands",
+            "count": 2,
+            "building": false
+          },
+          {
+            "id": "crossings",
+            "count": 3,
+            "building": false
+          }
+        ]
+      },
+      "x": 2639,
+      "z": -8423
+    }
+  ]
+}

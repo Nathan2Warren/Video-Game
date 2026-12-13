@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { attribute, cameraFar, cameraPosition, cameraViewMatrix, float, mix, positionGeometry, select, smoothstep, uniform, vec4 } from 'three/tsl';
-import { groundFieldOf, MASSING_FOOT, type MiamiGroundField, miamiBaseY, miamiGroundY, prismRings, squareIndex, triangulate, type Land, type MiamiBlockout } from '@game/shared';
+import { MASSING_FOOT, prismRings } from '@game/shared/miami-blockout-code';
+import { groundFieldOf, type MiamiGroundField, miamiBaseY, miamiGroundY, squareIndex, triangulate, type Land, type MiamiBlockout } from '@game/shared';
 import { squeezePastFar } from '../far-layers';
 import { AERIAL_FAR, AERIAL_MAX, AERIAL_NEAR, HAZE_DAY_COLOR, HAZE_NIGHT_COLOR } from '../skyline';
 import { clipToBox, drain, stepFor } from './miami-ground';

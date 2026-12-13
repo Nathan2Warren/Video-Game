@@ -1,6 +1,7 @@
+import { decodeBlockout } from '@game/shared/miami-blockout-code';
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three/webgpu';
-import { decodeBlockout, Destruction, MAINLAND, miamiBaseY, POLY_INDEX, type Chunk, type DestructibleBuilding } from '@game/shared';
+import { Destruction, MAINLAND, miamiBaseY, POLY_INDEX, type Chunk, type DestructibleBuilding } from '@game/shared';
 import { MIAMI_BLOCKOUT_DATA } from '@game/shared/miami-blockout';
 import { polySource } from '@game/shared/miami-poly';
 import { MiamiBlockoutView } from './miami-blockout-view';

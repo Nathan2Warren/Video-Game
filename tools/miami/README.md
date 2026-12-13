@@ -144,3 +144,18 @@ The OSM intervals below combine by physical structure. A suffix after the Overtu
 | port-east-ramp | cd7063df-1, 7764b4b7-1 |
 
 For review, install matplotlib and run `python3 profile_plots.py OUTPUT_DIR /path/to/tiles/*.tif` with [NOAA 2023 imagery](https://www.fisheries.noaa.gov/inport/item/71599). The plan uses 579000e2853000n, 582000e2853000n, 585000e2853000n, 579000e2850000n, 582000e2850000n and 582000e2847000n. Transparent regions have no coverage. See [the approximations register](../../docs/miami/approximations.md#physical-bridge-profiles-1339) for the treatment of overlapping estimated ramps, water and unsampled intervals.
+
+### District tables (#1361)
+
+`py/blockout.py` writes the per-tile byte directory and both sets of tiles in
+`assets/miami/tiles/index.json`. Building ownership stays in `tiles`. The wider
+`viewTiles` set includes causeways, island outlines and street or place records
+in otherwise empty tiles. The island coverage rule keeps a tile if the island
+covers at least 1% of it or contains the island centroid. This threshold only
+controls when to start a download. It never clips a coastline or a collider.
+
+After changing any of those inputs, run `python3 grid.py --check`, `python3 blockout.py`
+and `python3 blockout.py --check` from `tools/miami/py`, then `pnpm miami:hash`
+and `pnpm assets` from the root. The asset registry emits one directory and
+four sets of lamp, tree, furniture and place tables. Keep the complete tables for the server.
+The production load and release test lives in `perf/miami-districts.spec.ts`.

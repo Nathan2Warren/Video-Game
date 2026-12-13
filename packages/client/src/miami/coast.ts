@@ -24,3 +24,8 @@ export function provideCoastZone(): ZoneCrossings {
 export function coastCrossings(): readonly MiamiCrossing[] {
   return miamiCrossings(decodeCrossings(MIAMI_CROSSINGS_DATA));
 }
+
+/** Crossings that can be approached over the bay without seeing either downtown.
+ * The river bridges and downtown overpasses belong to the surrounding mainland. */
+const bayRoads = new Set(['macarthur', 'venetian', 'port-blvd', 'rickenbacker-stub']);
+export const isBayRoad = (road: MiamiCrossing): boolean => bayRoads.has(road.crossing.id);

@@ -12,7 +12,7 @@ import { CITY_WITH_BASE } from '../military';
 import { SUPERCAR_SPOT_PLACES } from '../supercar-spots';
 import { COAST_PIECES } from './coast-data';
 import { COAST_LANDINGS, MIAMI_CROSSINGS_DATA } from './crossings-data';
-import { decodeBlockout } from './index';
+import { decodeBlockout } from './blockout';
 import { BlockoutColliders } from './blockout-physics';
 import { shippedHeroParts } from './hero-solids';
 import { MIAMI_BLOCKOUT_DATA } from './blockout-data';

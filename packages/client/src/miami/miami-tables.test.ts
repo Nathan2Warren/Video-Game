@@ -1,10 +1,18 @@
 import { resolve } from 'node:path';
 import { inflateRawSync } from 'node:zlib';
-import { describe, expect, it } from 'vitest';
-import { miamiToWorld, tileAt, tileKey } from '@game/shared';
-import { readMiamiTable, type MiamiTableEntry, type MiamiTableId } from '@game/shared/miami-tables';
+import { describe, expect, it, vi } from 'vitest';
+import * as THREE from 'three/webgpu';
+import { decodeBlockout } from '@game/shared/miami-blockout-code';
+import { MIAMI_BLOCKOUT_DATA } from '@game/shared/miami-blockout';
+import type { ZoneMeshHost } from '@game/shared/miami-blockout-physics';
+import type { ZonePostHost } from '@game/shared/miami-lamp-physics';
+import { CITY_WITH_BASE, miamiToWorld, tileAt, tileKey } from '@game/shared';
+import { districtTableId, DISTRICT_TABLES, groundOriginTile, MIAMI_DISTRICT_CHUNKS, readMiamiTable, type MiamiTableEntry, type MiamiTableId } from '@game/shared/miami-tables';
 import { writeMiamiTable } from '../../../../tools/assets/src/miami/container';
 import { MIAMI_TABLES } from '../../../../tools/assets/src/miami/registry';
+import { provideCoast } from './coast';
+import { DistrictStream, viewIndex, wantedDistricts } from './district-stream';
+import { PROFILES } from '../quality';
 import { MiamiTablesClient, type MiamiTableLookup } from './miami-tables';
 
 const repo = resolve(import.meta.dirname, '../../../..');
@@ -96,9 +104,136 @@ describe("Miami's data tables on the client (#1551)", () => {
     expect(c.counts.fetched).toEqual([]);
   });
 
+  it('retries an advertised district after a failed fetch and a decode failure before reporting readiness', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.useFakeTimers();
+    const id = 'miami/south-beach-trees';
+    let reads = 0, decodes = 0;
+    const tables = new MiamiTablesClient(lookup, async () => ({
+      ok: ++reads > 1, arrayBuffer: async () => bytes.get(id)!.slice().buffer,
+    }));
+    try {
+      let ready = false;
+      const rows = tables.districtData(id, async (file) => {
+        if (++decodes === 1) throw new Error('bad response');
+        return file.records;
+      }).then((n) => { ready = true; return n; });
+      await vi.advanceTimersByTimeAsync(1499);
+      expect(ready).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(await rows).toBeGreaterThan(0);
+      expect(reads).toBe(3);
+      expect(tables.fetched).toEqual([id]);
+    } finally {
+      tables.dispose();
+      vi.useRealTimers();
+      warn.mockRestore();
+    }
+  });
+
   it('reads nothing from a build without the table', async () => {
     const c = new MiamiTablesClient(() => null, () => Promise.reject(new Error('no fetch')));
     await expect(c.load('miami/ground')).rejects.toThrow(/manifest/);
     expect(await c.groundStore()).toBeNull();
+    expect(await c.districtData('miami/districts', viewIndex)).toBeUndefined();
+  });
+});
+
+describe('Miami district ownership (#1361)', () => {
+  it('keeps each table record in exactly one chunk with its original tile and field count', async () => {
+    const index = await viewIndex(readMiamiTable(bytes.get('miami/districts')!));
+    const { tx, tz } = groundOriginTile();
+    for (const kind of DISTRICT_TABLES) {
+      const full = readMiamiTable(bytes.get(`miami/${kind}`)!);
+      const wanted = new Map((full.meta.tiles as number[][]).map(([x, z, n]) => [tileKey(x! + tx, z! + tz), n]));
+      let records = 0;
+      for (const name of MIAMI_DISTRICT_CHUNKS) {
+        const part = readMiamiTable(bytes.get(districtTableId(name, kind))!);
+        expect(part.meta.columns).toEqual(full.meta.columns);
+        expect(part.meta.enums).toEqual(full.meta.enums);
+        records += part.records;
+        for (const [x, z, n] of part.meta.tiles as number[][]) {
+          const key = tileKey(x! + tx, z! + tz);
+          expect(index.get(key)).toBe(name);
+          expect(wanted.get(key)).toBe(n);
+          wanted.delete(key);
+        }
+      }
+      expect(wanted.size).toBe(0);
+      expect(records).toBe(full.records);
+    }
+  });
+
+  it('keeps the predicted player solid after a detached camera leaves, releasing the last reader on departure', async () => {
+    const posts = new Set<number>();
+    const furniture = new Set<number>();
+    const host: ZonePostHost & ZoneMeshHost = {
+      zoneMeshCount: () => furniture.size,
+      addZoneMesh: (_, mesh) => { furniture.add(mesh.key); return true; },
+      removeZoneMesh: (_, key) => furniture.delete(key),
+      hasZoneMesh: (_, key) => furniture.has(key),
+      zoneOpen: () => true, zoneEpoch: () => 1, zonePostCount: () => posts.size,
+      addZonePosts: (_, key) => { posts.add(key); return true; },
+      removeZonePosts: (_, key) => posts.delete(key),
+    };
+    const root = new THREE.Group();
+    const kit = new THREE.MeshStandardMaterial();
+    const camera = new THREE.PerspectiveCamera();
+    const move = (x: number, z: number) => {
+      const p = miamiToWorld(x, z);
+      camera.position.set(p.x, 2, p.z);
+      stream.update(camera, () => 0);
+    };
+    const stream = new DistrictStream({
+      root, layout: CITY_WITH_BASE, lookup, assets: null, field: null, lampNear: 0,
+      trees: { profile: PROFILES.low, gltf: async () => null },
+      kit: { sand: kit, asphalt: kit, grass: kit, sidewalk: kit, concrete: kit },
+    }, PROFILES.low.miamiDistrict);
+    const fetch = vi.fn(async (url: string) => new Response(bytes.get(url.split('#')[1] as MiamiTableId)!.slice().buffer));
+    vi.stubGlobal('fetch', fetch);
+    try {
+      provideCoast();
+      stream.attach(decodeBlockout(MIAMI_BLOCKOUT_DATA), null);
+      const player = miamiToWorld(80, -335);
+      expect(stream.predict(host, player)).toBe(false);
+      move(80, -335);
+      await vi.waitFor(() => {
+        expect(stream.predict(host, player)).toBe(true);
+        expect(stream.counts.loaded).toContain('south-beach');
+      }, { timeout: 5000 });
+      expect(posts.size).toBeGreaterThan(0);
+      expect(furniture.size).toBeGreaterThan(0);
+      const solids = new Set(furniture);
+      const before = new Set(posts);
+      move(-5905, 990);
+      expect(root.getObjectByName('miami-south-beach')).toBeUndefined();
+      expect(stream.predict(host, player)).toBe(true);
+      for (const key of before) expect(posts.has(key)).toBe(true);
+      for (const key of solids) expect(furniture.has(key)).toBe(true);
+      expect(fetch.mock.calls.filter(([url]) => url.includes('south-beach-'))).toHaveLength(3);
+      expect(stream.counts.predictionTables.length).toBe(3);
+      stream.predict(host, null);
+      expect(stream.counts.predictionTables).toEqual([]);
+      const calls = fetch.mock.calls.length;
+      expect(stream.predict(host, player)).toBe(false);
+      expect(furniture.size).toBe(0);
+      expect(fetch.mock.calls.length).toBe(calls + 3);
+      expect(posts.size).toBe(0);
+    } finally {
+      stream.dispose();
+      kit.dispose();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('loads only the local district on both mainland and beach joins, and finds islands and causeways', async () => {
+    const index = await viewIndex(readMiamiTable(bytes.get('miami/districts')!));
+    for (const profile of Object.values(PROFILES)) {
+      const want = (x: number, z: number) => [...wantedDistricts(index, miamiToWorld(x, z), profile.miamiDistrict, new Set())];
+      expect(want(80, -335)).toEqual(['south-beach']);
+      expect(want(-5905, 990)).toEqual(['brickell-downtown']);
+      expect(want(-1861, -235)).toContain('islands');
+      expect(want(-4569, -1319)).toContain('crossings');
+    }
   });
 });

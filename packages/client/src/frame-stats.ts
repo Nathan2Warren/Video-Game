@@ -29,7 +29,8 @@ export class FrameStats {
 /** A small fixed readout in the corner. Returns its unmount. */
 export function mountStatsOverlay(stats: FrameStats, extra: () => string): () => void {
   const el = document.createElement('pre');
-  el.style.cssText = 'position:fixed;top:8px;left:8px;margin:0;padding:6px 8px;background:rgba(0,0,0,.6);color:#fff;font:12px/1.35 ui-monospace,monospace;border-radius:4px;pointer-events:none;z-index:10';
+  el.style.cssText = 'position:fixed;top:calc(var(--mm, 0px) + 22px);left:8px;margin:0;padding:6px 8px;background:rgba(0,0,0,.6);color:#fff;font:12px/1.35 ui-monospace,monospace;border-radius:4px;pointer-events:none;z-index:10';
+  el.id = 'frame-stats';
   document.body.append(el);
   const timer = setInterval(() => {
     const s = stats.summary();

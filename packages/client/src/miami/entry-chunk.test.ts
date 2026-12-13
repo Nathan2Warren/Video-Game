@@ -9,11 +9,12 @@ import { describe, expect, it } from 'vitest';
  */
 const SRC = resolve(__dirname, '..');
 const SHARED = resolve(SRC, '../../shared/src');
-const FORBIDDEN = [/\/miami\/(blockout|coast)-data\.ts$/, /miami\/miami-(view|blockout-view|far|ground|poly-view|poly-mesh)\.ts$/, /\/miami\/coast\.ts$/, /deco-kit/, /facade[^/]*\.json$/, /\/miami\/[^/]*-data\.ts$/, /\/miami\/poly-(source|fracture)\.ts$/];
+const FORBIDDEN = [/\/miami\/(blockout|coast)-data\.ts$/, /miami\/miami-(core|south-beach|brickell-downtown|islands|crossings|view|blockout-view|far|ground|poly-view|poly-mesh)\.ts$/, /\/miami\/coast\.ts$/, /miami\/district[^/]*\.ts$/, /deco-kit/, /facade[^/]*\.json$/, /\/miami\/[^/]*-data\.ts$/, /\/miami\/poly-(source|fracture)\.ts$/];
 const STATIC_IMPORT = /(?:^|\n)\s*(?:import|export)\s+(?!type\b)(?:[^'"\n;]*?\sfrom\s*)?['"]([^'"]+)['"]/g;
 
 function resolveSpec(spec: string, from: string): string | null {
   if (spec === '@game/shared') return join(SHARED, 'index.ts');
+  if (spec === '@game/shared/miami-blockout-code') return join(SHARED, 'world/miami/blockout.ts');
   if (spec === '@game/shared/miami-blockout') return join(SHARED, 'world/miami/blockout-data.ts');
   if (spec === '@game/shared/miami-blockout-physics') return join(SHARED, 'world/miami/blockout-physics.ts');
   if (spec === '@game/shared/miami-coast') return join(SHARED, 'world/miami/coast-data.ts');

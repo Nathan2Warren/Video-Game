@@ -75,12 +75,18 @@ const HOOP = { x: 48.5, z: -263.7 };
 
 test('two players take a side each on the Harbor Key court (three a side), pass with their regulars, guard, and both see the same shot and score', async ({ browser }) => {
   test.setTimeout(300_000);
-  const viewport = { width: 480, height: 270 };
-  const a = await (await browser.newContext({ viewport })).newPage();
-  const b = await (await browser.newContext({ viewport })).newPage();
+  // Both clients need to see a short-lived pass on the same software GPU.
+  const options = { viewport: { width: 480, height: 270 }, deviceScaleFactor: 0.5 };
+  const a = await (await browser.newContext(options)).newPage();
+  const b = await (await browser.newContext(options)).newPage();
   const errors: string[] = [];
   for (const page of [a, b]) page.on('pageerror', (e) => errors.push(e.message));
-  await Promise.all([join(a), join(b)]);
+  // The room staggers spawns south by 1.2 m in join order. A faces north.
+  // If B joins first they stand in A's passing lane and intercept the ball
+  // before the teammate gets it. Put the passer on the hoop side every time.
+  await join(a);
+  await join(b);
+  expect(await game(a, (g) => g.self!.z)).toBeLessThan(await game(b, (g) => g.self!.z));
   const idA = await game(a, (g) => g.playerId);
   const idB = await game(b, (g) => g.playerId);
   // Both stand on the court: the prompt offers a game, and the regulars are playing each other.
@@ -104,12 +110,36 @@ test('two players take a side each on the Harbor Key court (three a side), pass 
   const mates = await game(a, (g) => g.court!.regulars.slice(1, 3));
   let serial = 0;
   await expect(async () => {
-    await expect.poll(() => game(a, (g) => g.court?.holder), { timeout: 60_000 }).toBe(idA);
-    const before = await game(a, (g) => g.court?.pass?.serial ?? 0);
-    await tap(a, 'KeyR');
-    await tap(a, 'KeyR');
-    await expect.poll(() => game(a, (g) => g.court?.pass), { timeout: 5_000 }).toMatchObject({ serial: before + 2, to: idA });
-    expect(mates).toContain(await game(a, (g) => g.court!.pass!.from));
+    // Act on the frame that sees possession. With a round trip for each
+    // press and release the regular can shoot before the call reaches them.
+    const before = await a.evaluate(async (id) => {
+      const g = (window as unknown as { __game: GameDebug }).__game;
+      const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      // Check possession in the page. An async waitForFunction predicate
+      // returns a truthy Promise even on a frame without the ball.
+      const deadline = performance.now() + 60_000;
+      while (g.court?.holder !== id) {
+        if (performance.now() >= deadline) throw new Error('A never held the ball');
+        await frame();
+      }
+      const serial = g.court.pass?.serial ?? 0;
+      const start = performance.now();
+      g.press('KeyR', true);
+      await frame();
+      g.press('KeyR', false);
+      // Two distinct input edges with a released sample between them.
+      do { await frame(); } while (performance.now() - start < 150);
+      g.press('KeyR', true);
+      await frame();
+      g.press('KeyR', false);
+      return serial;
+    }, idA);
+    let pass!: Court['pass'];
+    await expect.poll(async () => {
+      pass = await game(a, (g) => g.court!.pass);
+      return pass;
+    }, { timeout: 5_000 }).toMatchObject({ serial: before + 2, to: idA });
+    expect(mates).toContain(pass!.from);
     serial = before + 2;
   }).toPass({ timeout: 150_000 });
   // The other client sees it too.

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three/webgpu';
-import { decodeBlockout, MIAMI_LANDS, miamiToWorld } from '@game/shared';
+import { decodeBlockout } from '@game/shared/miami-blockout-code';
+import { MIAMI_LANDS, miamiToWorld } from '@game/shared';
 import { MIAMI_BLOCKOUT_DATA } from '@game/shared/miami-blockout';
 import { MiamiFar, minAreaRect } from './miami-far';
 

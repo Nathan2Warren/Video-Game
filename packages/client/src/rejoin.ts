@@ -10,6 +10,13 @@ export interface Rejoin {
   resume?: string;
 }
 
+/** A socket can close before its first Hello (e.g. slow shader compilation).
+ * Until the server gives us a resume token we still need the requested spawn.
+ * Once we have a character, reconnect at its current position. */
+export function joinTarget(resume: string, at?: string): { resume: string; at?: string } {
+  return at && !resume ? { resume, at } : { resume };
+}
+
 const KEY = 'rejoin';
 /** A saved rejoin older than this is stale (the server's grace and any deploy are long over). */
 const MAX_AGE_MS = 10 * 60_000;

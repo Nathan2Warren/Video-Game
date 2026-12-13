@@ -1,6 +1,7 @@
+import { decodeBlockout } from '@game/shared/miami-blockout-code';
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three/webgpu';
-import { CITY_WITH_BASE, decodeBlockout, Destruction, frameToWorld, POLY_INDEX } from '@game/shared';
+import { CITY_WITH_BASE, Destruction, frameToWorld, POLY_INDEX } from '@game/shared';
 import { MIAMI_BLOCKOUT_DATA } from '@game/shared/miami-blockout';
 import { polySource } from '@game/shared/miami-poly';
 import { CollapseView, moundGeometry, SMOULDER_SECONDS, smoulderStrength, smoulderVents } from './collapse-view';

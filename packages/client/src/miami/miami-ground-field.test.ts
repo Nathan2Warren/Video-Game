@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three/webgpu';
-import { blockoutTiles, CITY_WITH_BASE, decodeBlockout, MASSING_FOOT, miamiBaseY, miamiGroundY, MIAMI_LANDS, MIAMI_TILE, tileOf } from '@game/shared';
+import { blockoutTiles, decodeBlockout, MASSING_FOOT } from '@game/shared/miami-blockout-code';
+import { CITY_WITH_BASE, miamiBaseY, miamiGroundY, MIAMI_LANDS, MIAMI_TILE, tileOf } from '@game/shared';
 import { miamiTestHill } from '@game/shared/miami-ground';
 import { MIAMI_BLOCKOUT_DATA } from '@game/shared/miami-blockout';
 import { MiamiBlockoutView } from './miami-blockout-view';

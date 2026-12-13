@@ -138,5 +138,5 @@ export default defineConfig({
     proxy: { '/ws': { target: 'ws://127.0.0.1:8787', ws: true }, '/api': { target: 'http://127.0.0.1:8787' } },
   },
   // admin.html: the owner's feature-request page (src/admin.ts), its own small bundle.
-  build: { target: 'es2023', chunkSizeWarningLimit: 1500, rollupOptions: { input: { main: resolve(root, 'index.html'), admin: resolve(root, 'admin.html') } } },
+  build: { manifest: true, target: 'es2023', chunkSizeWarningLimit: 1500, rollupOptions: { input: { main: resolve(root, 'index.html'), admin: resolve(root, 'admin.html') } } },
 });

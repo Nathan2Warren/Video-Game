@@ -166,7 +166,10 @@ async function sampleFrames(page: Page, ms: number, withGroups: boolean): Promis
       }
     }
     try {
-      let worst = g.renderInfo();
+      // buildView() draws a second time outside the animation loop. Three resets
+      // counters at the start of a frame, so a read here can include two renders.
+      // Sample every complete frame with the group hooks installed, including the first.
+      let worst: RenderInfo | undefined;
       let groups: Counts = {};
       let groupsDraws = -1;
       const end = performance.now() + ms;
@@ -175,7 +178,8 @@ async function sampleFrames(page: Page, ms: number, withGroups: boolean): Promis
       do {
         await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
         const i = g.renderInfo();
-        if (i.drawCalls > worst.drawCalls) worst = { ...i, triangles: Math.max(i.triangles, worst.triangles) };
+        if (!worst) worst = i;
+        else if (i.drawCalls > worst.drawCalls) worst = { ...i, triangles: Math.max(i.triangles, worst.triangles) };
         else worst = { ...worst, triangles: Math.max(i.triangles, worst.triangles) };
         if (i.drawCalls > groupsDraws) {
           groupsDraws = i.drawCalls;
@@ -378,6 +382,7 @@ for (const tier of ['low', 'medium'] as const) {
     mark('frame times');
     const result = {
       backend,
+      firstDownloadBytes: lowFirstDownload ?? bytes(),
       firstDownloadMb: +((lowFirstDownload ?? bytes()) / MB).toFixed(2),
       loadMs,
       noon: frames[12],
@@ -454,6 +459,13 @@ test('low views: draws and triangles in real Miami', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   const { bytes } = await open(page, 'low');
+  const viewport = page.viewportSize()!;
+  const target = await game<number[]>(page, 'const c = g.renderer.domElement; return [innerWidth, innerHeight, c.width, c.height]');
+  // SwiftShader ran out of time rasterizing the 80 warm-up frames. Keep
+  // all ten per direction and the same aspect ratio. Restore the original
+  // drawing buffer for shader completion and the entire measured window.
+  const warm = { width: viewport.width / 2, height: viewport.height / 2 };
+  await page.setViewportSize(warm);
   await settle(page, bytes);
   await game(page, 'g.hideTraffic = true; g.setTime(21.5)');
   const views: Record<string, { triangles: number; drawCalls: number; groups: Groups }> = {};
@@ -465,13 +477,20 @@ test('low views: draws and triangles in real Miami', async ({ page }) => {
     for (const [k, turn] of ['ahead', 'left', 'behind', 'right'].entries()) {
       const a = yaw + (k * Math.PI) / 2;
       const view = [place.x, 3, place.z, place.x + Math.sin(a) * 25, 2, place.z + Math.cos(a) * 25];
+      await page.setViewportSize(warm);
       await game(page, `g.view = ${JSON.stringify(view)}`);
       // Miami's view comes in with the camera (its chunk and blockout data), then is built whole at once.
       await expect.poll(() => game<boolean>(page, 'return g.buildMiami()'), { timeout: 120_000 }).toBe(true);
       await page.evaluate(async () => { for (let i = 0; i < 10; i++) await new Promise((r) => requestAnimationFrame(() => r(null))); });
       await page.waitForTimeout(2000);
+      await page.setViewportSize(viewport);
+      // Let the game's resize handler run before forcing shader builds.
+      await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
+      expect(await game<number[]>(page, 'const c = g.renderer.domElement; return [innerWidth, innerHeight, c.width, c.height]')).toEqual(target);
       await game<void>(page, 'return g.buildView()');
       const { worst, groups } = await worstFrameAndGroups(page, 1500);
+      expect(worst.drawCalls, `drawn view at ${id} ${turn}`).toBeGreaterThan(0);
+      expect(worst.triangles).toBeGreaterThan(0);
       views[`${id} ${turn}`] = { triangles: worst.triangles, drawCalls: worst.drawCalls, groups };
     }
   }

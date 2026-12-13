@@ -1,5 +1,6 @@
+import { decodeBlockout } from '@game/shared/miami-blockout-code';
 import { describe, expect, it } from 'vitest';
-import { BLAST_CHUNK_RADIUS, decodeBlockout, Destruction, frameToWorld, HIMARS_REACH, MAINLAND, POLY_INDEX, type DestructibleBuilding } from '@game/shared';
+import { BLAST_CHUNK_RADIUS, Destruction, frameToWorld, HIMARS_REACH, MAINLAND, POLY_INDEX, type DestructibleBuilding } from '@game/shared';
 import { MIAMI_BLOCKOUT_DATA } from '@game/shared/miami-blockout';
 import { polySource } from '@game/shared/miami-poly';
 import { polyScarChunk, WallScars, type ScarWorld } from './wall-scars';

@@ -48,7 +48,7 @@ interface Context {
 }
 
 /** One crossing's parts, into the buckets of the square each station falls in. */
-function crossingParts(m: MiamiCrossing, c: Context): void {
+function* crossingParts(m: MiamiCrossing, c: Context): Generator<void, void> {
   const { lands, fine, bucket } = c;
   const st = c.stations.get(m)!;
   const v = m.viaduct;
@@ -102,6 +102,7 @@ function crossingParts(m: MiamiCrossing, c: Context): void {
   const bridges = runs(st, (a, b) => kindOf(a, b) === 'bridge');
   for (const run of pieces(bridges)) into(run, (b) => b.concrete, toned(sweepSection(run, girder), girder, TONE.deck, TONE.soffit));
   for (const run of bridges) capEnds(run, 'concrete', TONE.soffit, () => girder);
+  yield;
 
   // On land: a kerb-deep edge either side so the road's side doesn't show a raw edge where it stands above the street;
   // where it stands on its embankment, retaining walls down to the ground (and across its end at a bridge, or either
@@ -117,6 +118,7 @@ function crossingParts(m: MiamiCrossing, c: Context): void {
     ]);
   }
   for (const run of banks) capEnds(run, 'concrete', TONE.wall, (q) => [[-w, WALL_FOOT], [w, WALL_FOOT], [w, q.h - 0.4], [-w, q.h - 0.4]], true, openBeyond);
+  yield;
 
   // Causeway fill: a verge each side, then the bank down to the bed: grass down to just over the water, riprap below.
   // Where it meets a bridge, the abutment: a concrete face across the whole fill.
@@ -146,6 +148,7 @@ function crossingParts(m: MiamiCrossing, c: Context): void {
       const r = Math.min(y, ripY);
       return [[-foot, toeY(q, -1)], [foot, toeY(q, 1)], [e + toRip, r], [e, y], [-e, y], [-(e + toRip), r]];
     }, true, bridgeBeyond);
+    yield;
   }
 
   // Barriers: a concrete parapet where the side has one (plain wall on Low, the F-shape's lean on Medium and High).
@@ -159,6 +162,7 @@ function crossingParts(m: MiamiCrossing, c: Context): void {
     for (const run of pieces(walls)) into(run, (b) => b.concrete, sweepSection(run, [...section].reverse()).map((p) => tint(p, TONE.barrier)));
     // Its ends rounded off square, not left open (a step down where the barrier stops at a street).
     for (const run of walls) capEnds(run, 'concrete', TONE.barrier, () => section);
+    yield;
   }
 
   // Lane paint from the first structure to the last (paintedSpan), kept off the drawbridges' steel leaves.
@@ -166,6 +170,7 @@ function crossingParts(m: MiamiCrossing, c: Context): void {
   const leaves = draws.map(leafSpan);
   const span = paintedSpan(m, st);
   if (span) markings(m, st, pieces(runs(st, (a, b) => a.s >= span[0] - 0.01 && b.s <= span[1] + 0.01)), leaves, (run, parts) => into(run, (b) => b.paint, parts));
+  yield;
 
   // The drawbridges' leaves, and the tender's house (one per river crossing; one per draw on the two-way Venetian).
   const siblings = m.crossing.carriageways.length > 1 ? [...c.stations].filter(([o]) => o !== m && o.crossing === m.crossing).map(([, s]) => s) : [];
@@ -177,6 +182,7 @@ function crossingParts(m: MiamiCrossing, c: Context): void {
 
   // Street lamps on the outer barrier (the side away from the twin carriageway).
   lamps(m, st, siblings, fine, (x, z, parts) => at(x, z, 'concrete', parts), c.night);
+  yield;
 
   // Piers: columns or pile bents on the colliders' boxes, and their caps; walls across closed ends.
   pierParts(m, st, lands, fine, at);
@@ -225,7 +231,7 @@ export class CrossingsView {
     return this;
   }
 
-  /** The parts, a carriageway a step, then the meshes, a merge square a step (each step a few milliseconds). */
+  /** Give the frame scheduler a turn between paths, layers of a carriageway and merge squares. */
   *build(): Generator<void, void> {
     const { crossings, lands, fine, kit: materials } = this;
     const squares = new Map<string, Buckets>();
@@ -235,9 +241,16 @@ export class CrossingsView {
       if (!b) squares.set(key, (b = { road: [], concrete: [], wet: [], grass: [], paint: [] }));
       return b;
     };
-    const context = { lands, fine, bucket, stations: new Map(crossings.map((m) => [m, stationsOf(m, 0.05)])), night: { lens: [] as Part[], pools: [] as Part[] }, housed: new Set<string>() };
+    // A single step used to prepare every path plus the entire eastbound
+    // MacArthur deck. Keep both paths of a twin available when placing lamps.
+    const stations = new Map<MiamiCrossing, Station[]>();
     for (const m of crossings) {
-      crossingParts(m, context);
+      stations.set(m, stationsOf(m, 0.05));
+      yield;
+    }
+    const context: Context = { lands, fine, bucket, stations, night: { lens: [], pools: [] }, housed: new Set() };
+    for (const m of crossings) {
+      yield* crossingParts(m, context);
       yield;
     }
 

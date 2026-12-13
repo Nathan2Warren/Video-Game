@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
-import { MASSING_FOOT, prismCap, prismRings, type Chunk, type DestructibleBuilding, type MiamiBlockout } from '@game/shared';
+import { MASSING_FOOT, prismCap, prismRings } from '@game/shared/miami-blockout-code';
+import { type Chunk, type DestructibleBuilding, type MiamiBlockout } from '@game/shared';
 import { massingTone, ROOF_SHADE, wallShade } from './miami-blockout-view';
 
 /**

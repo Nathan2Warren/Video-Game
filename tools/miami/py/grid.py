@@ -21,13 +21,14 @@ Worked out in world metres on the data placed through the frame (frame.load_plac
 """
 from __future__ import annotations
 
+import json
 import math
 import re
 import sys
 from pathlib import Path
 
 import shapely
-from shapely.geometry import Point, Polygon
+from shapely.geometry import LineString, Point, Polygon, box
 from shapely.ops import polylabel
 
 import frame
@@ -38,13 +39,11 @@ TILE_CELLS = TILE // CELL
 # The owner point's precision (m): the blockout's quantum.
 OWNER_QUANT = 0.1
 
-# The districts, in slot order (slot = position + 1; slot 0 is the core city's in MI2). `islands` (the bay's islands,
-# bare until their research arrives) and `crossings` (bridge and causeway tiles over the water, #1570) hold no tiles
-# yet: their slots are reserved so adding them later renumbers nothing.
+# Slots stay stable. The two mainland slots share a download.
 DISTRICTS = [
     {"id": "south-beach", "chunk": "miami-south-beach"},
-    {"id": "brickell", "chunk": "miami-brickell"},
-    {"id": "downtown", "chunk": "miami-downtown"},
+    {"id": "brickell", "chunk": "miami-brickell-downtown"},
+    {"id": "downtown", "chunk": "miami-brickell-downtown"},
     {"id": "islands", "chunk": "miami-islands"},
     {"id": "crossings", "chunk": "miami-crossings"},
 ]
@@ -153,6 +152,57 @@ def district_of_tiles(members: dict[tuple[int, int], list]) -> dict[tuple[int, i
         near = min(mainland, key=lambda m: ((m[0] - t[0]) ** 2 + (m[1] - t[1]) ** 2, m[1], m[0]))
         out[t] = out[near]
     return out
+
+
+def view_tiles(buildings):
+    """Extra district tiles without towers. Ownership of established buildings always wins.
+    The river, Brickell Key and downtown overpasses live with the mainland. The
+    exposed causeways have their own stream. Never use world rectangles as districts.
+    """
+    owners = buildings.copy()
+
+    def at(x, z):
+        return tile_of_cell(*cell_of(x, z))
+
+    def cover(shape, district):
+        x0, z0, x1, z1 = shape.bounds
+        a, b = at(x0, z0)
+        c, d = at(x1, z1)
+        for tx in range(a, c + 1):
+            for tz in range(b, d + 1):
+                square = box(tx * TILE, tz * TILE, (tx + 1) * TILE, (tz + 1) * TILE)
+                # A few metres of an island's coastline in an otherwise open
+                # water tile must not make that whole tile an island arrival.
+                if (shape.intersects(square) if district == "crossings"
+                        else shape.intersection(square).area >= TILE * TILE * 0.01 or square.contains(shape.centroid)):
+                    owners.setdefault((tx, tz), DISTRICT_INDEX[district])
+
+    data = frame.load_placed(frame.OUT / "crossings.json")
+    for road in data.get("drivable", data)["crossings"]:
+        if road["id"] in ("macarthur", "venetian", "port-blvd", "rickenbacker-stub"):
+            for lane in road["carriageways"]:
+                cover(LineString(lane["points"]), "crossings")
+    islands = json.loads((frame.OUT / "islands.json").read_text())
+    frame.require_local(islands, "islands")
+    for island in islands["items"]:
+        if island["id"] not in ("brickell-key", "key-biscayne"):
+            cover(Polygon([frame.local_to_world(x, z) for x, z in island["outline"]]), "islands")
+
+    # The tables also contain road-only tiles. Resolve each once in the same
+    # grid as the building owners rather than guessing a district at runtime.
+    extra = set()
+    for file, key in [("street-lights", "lamps"), ("street-trees", "trees"), ("street-furniture-poses", "items")]:
+        rows = json.loads((frame.OUT / f"{file}.json").read_text())[key]
+        extra.update(at(*frame.local_to_world(x, z)) for x, z, *_ in rows)
+    ox, oz = at(*frame.MIAMI_ORIGIN)
+    for place in json.loads((frame.OUT / "places.json").read_text())["places"]:
+        x, z = place["tile"]
+        extra.add((x + ox, z + oz))
+    anchors = sorted(buildings)
+    for x, z in sorted(extra - owners.keys()):
+        near = min(anchors, key=lambda t: (t[0] - x)**2 + (t[1] - z)**2)
+        owners[x, z] = owners[near]
+    return owners
 
 
 def main(argv: list[str]) -> int:

@@ -1,29 +1,21 @@
 import * as THREE from 'three/webgpu';
 import { float, materialColor, mix, mx_noise_float, positionWorld, vec3 } from 'three/tsl';
 import { BlockoutColliders } from '@game/shared/miami-blockout-physics';
-import { decodeBlockout, groundFieldOf, type Destruction, type MiamiGroundField, MIAMI_BANK_BOUNDS, MIAMI_CHANNEL, MIAMI_LANDS, MIAMI_SEA, MIAMI_VIEW_MARGIN, seabedY, WATER_LEVEL, type BlockLayout, type MiamiBlockout } from '@game/shared';
+import { decodeBlockout } from '@game/shared/miami-blockout-code';
+import { groundFieldOf, type Destruction, type MiamiGroundField, MIAMI_BANK_BOUNDS, MIAMI_CHANNEL, MIAMI_LANDS, MIAMI_SEA, MIAMI_VIEW_MARGIN, seabedY, WATER_LEVEL, type BlockLayout, type MiamiBlockout } from '@game/shared';
 import { shoreMaterial } from '../beach-shore';
 import { apronCells, LOW_SEA_BOX, type SkyMeshData } from '../skyline-plan';
 import { MiamiAmbience } from './ambience';
-import { DecoHeroesView, type DecoContext } from './deco-heroes-view';
+import type { DecoContext } from './deco-heroes-view';
 import { provideCoast } from './coast';
 import { miamiTestHill } from '@game/shared/miami-ground';
 import { drain, miamiGroundBuild, stepFor } from './miami-ground';
 import { MASSING_AO, massingTone, MiamiBlockoutView } from './miami-blockout-view';
 import { MiamiFar } from './miami-far';
 import { MiamiPolyView } from './miami-poly-view';
-import { CrossingsView } from './crossings-view';
-import { browserInflate, MiamiTablesClient, type MiamiTableLookup } from './miami-tables';
-import { MiamiLampsView } from './miami-lamps-view';
-import { readMiamiLamps, readMiamiTrees, type MiamiLampRecords } from '@game/shared/miami-tables';
-import { LampColliders, TreeColliders } from '@game/shared/miami-lamp-physics';
-import { MiamiTreesView, type MiamiTreesOptions } from './miami-trees-view';
-import { MarinaView } from './marina-view';
-import { StationsView } from './stations-view';
-import { RescueHqView } from './rescue-hq-view';
-import { MiamiFurnitureView, type FurnitureViewQuality } from './furniture-view';
-import { readMiamiFurniture } from '@game/shared/miami-tables';
-import { FurnitureColliders } from '@game/shared/miami-furniture-physics';
+import { DistrictStream } from './district-stream';
+import { MiamiTablesClient, type MiamiTableLookup } from './miami-tables';
+import type { MiamiTreesOptions } from './miami-trees-view';
 import type { AssetLibrary } from '../assets';
 import type { PolySource } from '@game/shared/miami-poly';
 
@@ -125,7 +117,8 @@ export class MiamiView {
   private readonly materials: THREE.Material[] = [];
   private readonly apron: { dispose(): void } | null;
   /** The hero hotels (MI5), built over a few frames. */
-  readonly heroes: DecoHeroesView | null;
+  get heroes() { return this.districts.first('heroes'); }
+  get furniture() { return this.districts.first('furniture'); }
   /** The blockout over the ground, once attached (attachBlockout: within MIAMI_ZONE_REACH, its data loaded). */
   blockout: MiamiBlockoutView | null = null;
   /** The ground and massing past the far plane (miami-far.ts), with the blockout. Register it as a far layer. */
@@ -135,83 +128,26 @@ export class MiamiView {
   private readonly kit: MiamiMaterials;
   /** The ground's build while it runs (update). */
   private job: Generator<void, void> | null;
-  /** The causeways and bridges (MI4, crossings-view.ts): built after the ground, before the bay's bed. */
-  private readonly crossings: CrossingsView;
+  readonly tables: MiamiTablesClient;
+  readonly districts: DistrictStream;
+  get lamps() { return this.districts.first('lamps'); }
+  get trees() { return this.districts.first('trees'); }
+  get marina() { return this.districts.first('marina'); }
+  get stations() { return this.districts.first('stations'); }
 
-  /**
-   * Miami's data tables (#1551), fetched by manifest id and dropped with the view. The ground's tiles round the camera
-   * are held decoded; nothing draws them yet (the DEM ground goes live with #1338's runtime half).
-   */
-  readonly tables: MiamiTablesClient | null;
-
-  /** The street lights (#1440, miami-lamps-view.ts), once the `miami/lamps` table is in; and its records (the prediction world's posts). */
-  lamps: MiamiLampsView | null = null;
-  lampRecords: MiamiLampRecords | null = null;
-  /** The posts for the prediction world (lamp-physics.ts), as the server's zone makes them: made here, in the lazy chunk. */
-  lampColliders: LampColliders | null = null;
-  /** The street trees and palms (#1445, miami-trees-view.ts), once the `miami/trees` table is in, and their solid trunks for the prediction world. */
-  trees: MiamiTreesView | null = null;
-  treeColliders: TreeColliders | null = null;
-  private disposed = false;
-
-  /**
-   * `apron` (Low only): adds far sea to the skyline's (Skyline.addApron). Low's far sea stops at its reach round the
-   * bay, about 4.6 km north of the bay's middle (just short of the Miami sea); in Miami, past the water's own 1.5 km round the camera, it would end in haze.
-   */
   /** The ground heights it's drawn on (world/miami/ground.ts): Miami's own, or the test hill. */
   private readonly field: MiamiGroundField | null;
-  /** Miami Beach Marina's docks and moored boats (#1510), once attached (attachMarina). */
-  marina: MarinaView | null = null;
-  /** The beach's lifeguard stations and the Ocean Rescue headquarters (#1447), once attached (attachStations). */
-  stations: StationsView | null = null;
-  rescueHq: RescueHqView | null = null;
-  /** The small street furniture (#1442, furniture-view.ts), once its table is in (attachFurniture). */
-  furniture: MiamiFurnitureView | null = null;
-  /** Its solid items for the prediction world (furniture-physics.ts), as the server's zone makes them. */
-  furnitureColliders: FurnitureColliders | null = null;
-  private furnitureAsked = false;
-  private furnitureFailed = false;
-
-  /** `fine`: the crossings' close detail (Medium up). `testHill`: draw it on a hill this many metres high (`?groundtest`; the drawing only, the physics stay on Miami's own). `tables`: Miami's data tables by manifest id. */
-  constructor(layout: BlockLayout, materials: MiamiMaterials, apron?: (sea: SkyMeshData) => { dispose(): void }, fine = false, testHill?: number, tables?: MiamiTableLookup, lampNear = fine ? 300 : 150, trees?: MiamiTreesOptions) {
+  constructor(layout: BlockLayout, materials: MiamiMaterials, apron: ((sea: SkyMeshData) => { dispose(): void }) | undefined,
+    testHill: number | undefined, lookup: MiamiTableLookup, lampNear: number, trees: MiamiTreesOptions, assets: AssetLibrary | null) {
     this.field = testHill === undefined ? groundFieldOf(MIAMI_LANDS) : miamiTestHill(testHill);
     this.group.name = 'miami';
-    this.tables = tables ? new MiamiTablesClient(tables) : null;
-    // The street lights: their table, fetched with the view (a build without it has none).
-    this.tables
-      ?.load('miami/lamps')
-      .then((file) => readMiamiLamps(file, browserInflate))
-      .then((records) => {
-        if (this.disposed) return;
-        this.lampRecords = records;
-        this.lampColliders = new LampColliders(records, groundFieldOf(MIAMI_LANDS));
-        this.lamps = new MiamiLampsView(records, this.field, { near: lampNear });
-        this.lamps.setNight(this.night);
-        this.group.add(this.lamps.group);
-      })
-      .catch((error: unknown) => console.warn('Miami lamps', error));
-    // The street trees and palms: their table, then the existing palm and oak models (a build without either has none).
-    if (trees) {
-      this.tables
-        ?.load('miami/trees')
-        .then((file) => readMiamiTrees(file, browserInflate))
-        .then((records) => {
-          if (this.disposed) return;
-          this.treeColliders = new TreeColliders(records, groundFieldOf(MIAMI_LANDS));
-          this.trees = new MiamiTreesView(records, this.field, trees);
-          this.group.add(this.trees.group);
-        })
-        .catch((error: unknown) => console.warn('Miami trees', error));
-    }
+    this.tables = new MiamiTablesClient(lookup);
     this.kit = materials;
-    // The coast's rings and the crossings, if the page hasn't them yet (this chunk carries them: miami/coast.ts).
-    const crossings = provideCoast();
-    this.crossings = new CrossingsView(crossings, layout.lands, { asphalt: materials.asphalt, concrete: materials.concrete, grass: materials.grass, ...(materials.seawall ? { seawall: materials.seawall } : {}) }, fine);
-    this.group.add(this.crossings.group);
+    provideCoast(); // the same immutable road axes as the prediction world
+    this.districts = new DistrictStream({ root: this.group, layout, kit: materials, field: this.field,
+      lookup, trees, lampNear, assets }, trees.profile.miamiDistrict);
     this.job = this.build(layout);
     const m = MIAMI_APRON_MARGIN;
-    this.heroes = materials.deco ? new DecoHeroesView(materials.deco) : null;
-    if (this.heroes) this.group.add(this.heroes.group);
     this.apron = apron ? apron(apronCells({ west: MIAMI_SEA.west - m, east: MIAMI_SEA.east + m, north: MIAMI_SEA.north - m, south: MIAMI_CHANNEL.south }, LOW_SEA_BOX)) : null;
   }
 
@@ -225,7 +161,6 @@ export class MiamiView {
     for (const g of parts.sand) this.mesh(g, beach, 'miami-beach');
     for (const g of parts.seawall) this.mesh(g, materials.seawall ?? materials.concrete, 'miami-seawall');
     yield;
-    yield* this.crossings.build();
     const bed = bedBuild();
     for (let r = bed.next(); !r.done; r = bed.next()) {
       if (r.value) this.mesh(r.value, materials.sand, 'miami-bay-bed');
@@ -239,12 +174,16 @@ export class MiamiView {
   }
 
   /** Builds the ground, bed, blockout and far view now (tests, the perf check's Miami views). */
-  buildAll(): void {
+  buildAll(): boolean {
     if (this.job) drain(this.job);
     this.job = null;
+    // Between polls, camera streaming frees distant tiles. Build the whole city
+    // only on the final pass, after this district's async work has finished.
+    if (!this.districts.buildAll()) return false;
     this.blockout?.buildAll();
     this.poly?.buildAll();
     this.far?.buildAll();
+    return true;
   }
 
   private own<T extends THREE.Material>(m: T): T {
@@ -276,62 +215,10 @@ export class MiamiView {
       this.poly = new MiamiPolyView(data, massing, destruction, this.blockout, groundFieldOf(MIAMI_LANDS));
       this.group.add(this.poly.group);
     }
+    this.districts.attach(data, this.tables);
     this.far = new MiamiFar(data, MIAMI_LANDS, this.field);
     this.group.add(this.far.group);
     return this.blockout;
-  }
-
-  /** Adds Miami Beach Marina (marina-view.ts): its docks now, its moored boats once their models load. Called once with the view. */
-  attachMarina(assets: AssetLibrary | null, tier: string): void {
-    if (this.marina) return;
-    // The docks' concrete a shade darker and warmer than the kit's (weathered, wet at the edges): bright white read as plastic.
-    const deck = this.own(this.kit.concrete.clone() as THREE.MeshStandardMaterial);
-    deck.color.multiply(new THREE.Color(0.78, 0.76, 0.72));
-    this.marina = new MarinaView(assets, deck, tier);
-    this.group.add(this.marina.group);
-  }
-
-  /**
-   * Adds the lifeguard stations (the reused stand, fetched once the camera nears one: stations-view.ts) and the Ocean
-   * Rescue headquarters (rescue-hq-view.ts). Called once with the view.
-   */
-  attachStations(assets: AssetLibrary | null, quality: { propShadows: boolean; tier: string }): void {
-    if (this.stations) return;
-    this.stations = new StationsView(assets, quality);
-    this.rescueHq = new RescueHqView();
-    this.rescueHq.setNight(this.night);
-    this.group.add(this.stations.group, this.rescueHq.group);
-  }
-
-  /**
-   * Fetches the street furniture's table (`miami/furniture`) and adds its view (and the prediction world's colliders
-   * for it) once it's in. Called once with the view; a build without the table has none.
-   */
-  attachFurniture(assets: AssetLibrary | null, quality: FurnitureViewQuality): void {
-    if (this.furnitureAsked || !this.tables) return;
-    this.furnitureAsked = true;
-    this.tables
-      .load('miami/furniture')
-      .then((file) => readMiamiFurniture(file, browserInflate))
-      .then((records) => {
-        if (this.disposed) return;
-        this.furnitureColliders = new FurnitureColliders(records, groundFieldOf(MIAMI_LANDS));
-        this.furniture = new MiamiFurnitureView(records, this.field, assets, quality);
-        this.furniture.setNight(this.night);
-        this.group.add(this.furniture.group);
-      })
-      .catch((error: unknown) => {
-        this.furnitureFailed = true;
-        console.warn('Miami furniture', error);
-      });
-  }
-
-  /**
-   * Whether the furniture's solid items are still on their way (asked for, not in, not failed): main.ts holds a player
-   * starting in Miami until they're in, as the server's zone does (a spawn by a hydrant would otherwise mispredict).
-   */
-  get furnitureWaiting(): boolean {
-    return this.furnitureAsked && !this.furnitureColliders && !this.furnitureFailed && !this.disposed;
   }
 
   private mesh(g: THREE.BufferGeometry, material: THREE.Material, name: string): void {
@@ -356,57 +243,27 @@ export class MiamiView {
     // Only the tiles out to the far plane and a margin (past it the far proxy draws Miami): F4 #1572.
     if (!this.job && this.blockout && left() > 0) this.blockout.update(camera.position.x, camera.position.z, left(), camera.far + MIAMI_VIEW_MARGIN);
     if (!this.job && this.far && left() > 0) this.far.step(left());
-    // The hero hotels' detail range (MI5).
-    this.heroes?.update(camera.position.x, camera.position.z);
     this.far?.update(camera);
-    this.tables?.update(camera.position.x, camera.position.z);
-    this.marina?.update(camera);
-    this.lamps?.update(camera.position.x, camera.position.z);
-    this.trees?.update(camera);
-    this.stations?.update(camera.position);
-    this.furniture?.update(camera.position.x, camera.position.z);
+    this.tables.update(camera.position.x, camera.position.z);
+    this.districts.update(camera, left);
   }
 
-  private night = 0;
-
   setNight(night: number): void {
-    this.night = night;
-    this.lamps?.setNight(night);
-    this.furniture?.setNight(night);
     this.far?.setNight(night);
-    this.crossings.setNight(night);
-    this.marina?.setNight(night);
-    this.rescueHq?.setNight(night);
+    this.districts.setNight(night);
   }
 
   dispose(): void {
-    this.disposed = true;
     this.ambience.dispose();
     this.group.removeFromParent();
-    this.heroes?.dispose();
-    this.lamps?.dispose();
-    this.lamps = null;
-    this.trees?.dispose();
-    this.trees = null;
-    this.treeColliders = null;
-    this.lampRecords = null;
-    this.furniture?.dispose();
-    this.furniture = null;
-    this.furnitureColliders = null;
-    this.tables?.dispose();
     this.poly?.dispose();
     this.poly = null;
+    this.districts.dispose();
+    this.tables.dispose();
     this.blockout?.dispose();
     this.blockout = null;
     this.far?.dispose();
     this.far = null;
-    this.crossings.dispose();
-    this.marina?.dispose();
-    this.marina = null;
-    this.stations?.dispose();
-    this.stations = null;
-    this.rescueHq?.dispose();
-    this.rescueHq = null;
     this.apron?.dispose();
     for (const g of this.geometries) g.dispose();
     this.geometries.length = 0;

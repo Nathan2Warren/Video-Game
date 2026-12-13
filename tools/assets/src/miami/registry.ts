@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { WHOLE_TABLE, type MiamiTableId } from '../../../../packages/shared/src/world/miami/tables';
+import { DISTRICT_TABLES, MIAMI_DISTRICT_CHUNKS, WHOLE_TABLE, districtTableId, type MiamiDistrictChunk, type MiamiTableId } from '../../../../packages/shared/src/world/miami/tables';
 import { MIAMI_PLACE_COLUMNS, MIAMI_PLACE_FLOORS, MIAMI_STOREFRONTS } from '../../../../packages/shared/src/world/miami/places';
 import { MIAMI_LAMP_COLUMNS, MIAMI_LAMP_SOURCES } from '../../../../packages/shared/src/world/miami/lamps-table';
 import { MIAMI_LAMP_TINTS, MIAMI_LAMP_TYPES } from '../../../../packages/shared/src/world/miami/street-lights';
@@ -8,7 +8,7 @@ import { MIAMI_TREE_COLUMNS, MIAMI_TREE_SOLID } from '../../../../packages/share
 import { MIAMI_TREE_SOURCES, MIAMI_TREE_SPECIES } from '../../../../packages/shared/src/world/miami/street-trees';
 import { MIAMI_FURNITURE_COLUMNS, MIAMI_FURNITURE_SOURCES, MIAMI_FURNITURE_VARIANTS } from '../../../../packages/shared/src/world/miami/furniture-table';
 import { MIAMI_FURNITURE_KINDS } from '../../../../packages/shared/src/world/miami/street-furniture';
-import { tileAt } from '../../../../packages/shared/src/world/miami/grid';
+import { tileAt, tileKey } from '../../../../packages/shared/src/world/miami/grid';
 import { groundOriginTile } from '../../../../packages/shared/src/world/miami/ground-pack';
 import { MIAMI_ORIGIN } from '../../../../packages/shared/src/world/miami/frame';
 import { CROSSING_COLUMNS } from '../../../../packages/shared/src/world/miami/crossing-profiles';
@@ -63,7 +63,53 @@ interface GroundIndex {
   tiles: { tx: number; tz: number; offset: number; bytes: number }[];
 }
 
-export const MIAMI_TABLES: readonly MiamiTableSpec[] = [
+const INDEX = 'assets/miami/tiles/index.json';
+
+/** The generator assigns all buildings and detail to whole world tiles.
+ * Convert them to the packet-local tile keys used by MIAT once, at build time. */
+function ownership(repo: string): Map<number, MiamiDistrictChunk> {
+  const { districts } = json(repo, INDEX) as unknown as { districts: { chunk: string; viewTiles: [number, number][] }[] };
+  const origin = groundOriginTile();
+  const out = new Map<number, MiamiDistrictChunk>();
+  for (const d of districts) {
+    const id = MIAMI_DISTRICT_CHUNKS.find((k) => d.chunk === `miami-${k}`);
+    if (!id) throw new Error(`Unknown Miami district ${d.chunk}`);
+    for (const [tx, tz] of d.viewTiles) {
+      const key = tileKey(tx - origin.tx, tz - origin.tz);
+      if (out.has(key)) throw new Error(`Duplicate Miami view tile ${key}`);
+      out.set(key, id);
+    }
+  }
+  return out;
+}
+
+function districtFilter(repo: string, id: MiamiTableId): (t: readonly number[]) => boolean {
+  const district = MIAMI_DISTRICT_CHUNKS.find((d) => id.startsWith(`miami/${d}-`));
+  if (!district) return () => true;
+  const owners = ownership(repo);
+  return ([x, z]) => {
+    const owner = owners.get(tileKey(x!, z!));
+    if (!owner) throw new Error(`Unassigned Miami tile ${x},${z}. Regenerate blockout.py.`);
+    return owner === district;
+  };
+}
+
+const base: readonly MiamiTableSpec[] = [
+  {
+    id: 'miami/districts',
+    sources: [INDEX],
+    schemaVersion: 1,
+    shipped: ['chunks'],
+    build(repo) {
+      const tiles = ownership(repo);
+      const rows = Uint32Array.from([...tiles].flatMap(([key, name]) => [key, MIAMI_DISTRICT_CHUNKS.indexOf(name)]));
+      return {
+        schemaVersion: this.schemaVersion, records: tiles.size, sourceSha256: sourcesSha256([read(repo, INDEX)]),
+        meta: { chunks: MIAMI_DISTRICT_CHUNKS },
+        sections: [{ tx: WHOLE_TABLE, tz: WHOLE_TABLE, column: 0, bytes: new Uint8Array(rows.buffer) }],
+      };
+    },
+  },
   {
     // Physical profiles (#1339), distinct from the eased, drivable MI4 geometry.
     // Consumers need two polylines per structure. Keep research fields out of the game.
@@ -137,7 +183,8 @@ export const MIAMI_TABLES: readonly MiamiTableSpec[] = [
     shipped: ['release', 'columns', 'enums', 'tiles'],
     build(repo) {
       const src = json(repo, this.sources[0]!) as unknown as PlacesSource;
-      const order = src.places.map((p, i) => ({ p, i })).sort((a, b) => a.p.tile[0] - b.p.tile[0] || a.p.tile[1] - b.p.tile[1] || a.i - b.i).map(({ p }) => p);
+      const owns = districtFilter(repo, this.id);
+      const order = src.places.map((p, i) => ({ p, i })).filter(({ p }) => owns(p.tile)).sort((a, b) => a.p.tile[0] - b.p.tile[0] || a.p.tile[1] - b.p.tile[1] || a.i - b.i).map(({ p }) => p);
       const tiles: [number, number, number][] = [];
       for (const p of order) {
         const last = tiles[tiles.length - 1];
@@ -174,7 +221,8 @@ export const MIAMI_TABLES: readonly MiamiTableSpec[] = [
         const t = tileAt(r[0]! + MIAMI_ORIGIN.x, r[1]! + MIAMI_ORIGIN.z);
         return [t.tx - o.tx, t.tz - o.tz];
       };
-      const order = src.lamps.map((r, i) => ({ r, i, t: tileOf(r) })).sort((a, b) => a.t[0] - b.t[0] || a.t[1] - b.t[1] || a.i - b.i);
+      const owns = districtFilter(repo, this.id);
+      const order = src.lamps.map((r, i) => ({ r, i, t: tileOf(r) })).filter(({ t }) => owns(t)).sort((a, b) => a.t[0] - b.t[0] || a.t[1] - b.t[1] || a.i - b.i);
       const tiles: [number, number, number][] = [];
       for (const { t } of order) {
         const last = tiles[tiles.length - 1];
@@ -214,7 +262,8 @@ export const MIAMI_TABLES: readonly MiamiTableSpec[] = [
         const t = tileAt(r[0]! + MIAMI_ORIGIN.x, r[1]! + MIAMI_ORIGIN.z);
         return [t.tx - o.tx, t.tz - o.tz];
       };
-      const order = src.trees.map((r, i) => ({ r, i, t: tileOf(r) })).sort((a, b) => a.t[0] - b.t[0] || a.t[1] - b.t[1] || a.i - b.i);
+      const owns = districtFilter(repo, this.id);
+      const order = src.trees.map((r, i) => ({ r, i, t: tileOf(r) })).filter(({ t }) => owns(t)).sort((a, b) => a.t[0] - b.t[0] || a.t[1] - b.t[1] || a.i - b.i);
       const tiles: [number, number, number][] = [];
       for (const { t } of order) {
         const last = tiles[tiles.length - 1];
@@ -255,7 +304,8 @@ export const MIAMI_TABLES: readonly MiamiTableSpec[] = [
         const t = tileAt(r[0]! + MIAMI_ORIGIN.x, r[1]! + MIAMI_ORIGIN.z);
         return [t.tx - o.tx, t.tz - o.tz];
       };
-      const order = src.items.map((r, i) => ({ r, i, t: tileOf(r) })).sort((a, b) => a.t[0] - b.t[0] || a.t[1] - b.t[1] || a.i - b.i);
+      const owns = districtFilter(repo, this.id);
+      const order = src.items.map((r, i) => ({ r, i, t: tileOf(r) })).filter(({ t }) => owns(t)).sort((a, b) => a.t[0] - b.t[0] || a.t[1] - b.t[1] || a.i - b.i);
       const tiles: [number, number, number][] = [];
       for (const { t } of order) {
         const last = tiles[tiles.length - 1];
@@ -280,4 +330,13 @@ export const MIAMI_TABLES: readonly MiamiTableSpec[] = [
       };
     },
   },
+];
+
+/** The server keeps its complete tables. Each view fetches the same encoding for just its owned tiles. */
+export const MIAMI_TABLES: readonly MiamiTableSpec[] = [
+  ...base,
+  ...MIAMI_DISTRICT_CHUNKS.flatMap((d) => DISTRICT_TABLES.map((kind) => {
+    const whole = base.find((s) => s.id === `miami/${kind}`)!;
+    return { ...whole, id: districtTableId(d, kind), sources: [...whole.sources, INDEX] };
+  })),
 ];
