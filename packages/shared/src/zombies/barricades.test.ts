@@ -1,10 +1,21 @@
 import { describe, expect, it } from 'vitest';
-import { crossingBarricade, facingBarricade, type Barricade } from './barricades';
+import { crossingBarricade, facingBarricade, slideBarricades, type Barricade } from './barricades';
 
 describe('Finite barricade intersections', () => {
   const front: Barricade = { id: 1, x: 5, y: 0, z: -1, yaw: 0, hp: 45 };
   const panels = [{ ...front, id: 2, z: -2 }, front];
   const p = { x: 5, y: 0, z: 0 };
+
+  it('slides along the face, stops at the end and permits a detour around it', () => {
+    const slide = (x: number, z: number, tx: number, tz: number, y = 0) => slideBarricades([front], x, y, z, tx, tz, 0.3, 1.8);
+    const [x, z] = slide(5, 0, 6, -3);
+    expect(x).toBe(6);
+    expect(z).toBeCloseTo(-0.43);
+    expect(slide(x, Math.fround(z), 5, Math.fround(z))[0]).toBe(5);
+    expect(slide(7, -1, 5, -1)[0]).toBeCloseTo(6.85);
+    expect(slide(7, 0, 7, -3)).toEqual([7, -3]);
+    expect(slide(5, 0, 5, -3, 2)).toEqual([5, -3]);
+  });
 
   it('selects the nearest crossing from either side without reaching through the far edge or another floor', () => {
     expect(facingBarricade(panels, p, 0)).toBe(front);

@@ -1,12 +1,15 @@
 import {
   BARRICADE_COST,
   BARRICADE_DISTANCE,
+  BARRICADE_HALF_DEPTH as DEPTH,
   BARRICADE_HALF_SPAN,
   BARRICADE_HP,
   BARRICADE_LIMIT,
   crossingBarricade,
   facingBarricade,
+  isDead,
   MessageType,
+  PLAYER_RADIUS,
   poolSurfaceAt,
   REPAIR_COST,
   WATER_LEVEL,
@@ -20,9 +23,6 @@ import {
 type Feet = Pick<Barricade, 'x' | 'y' | 'z'>;
 type Attacker = Feet & { yaw: number; biteAt: number; nextBite: number };
 type Send = (id: number, message: BarricadesMessage) => void;
-
-/** The thickness of the timber and its feet, plus enough space to keep adjacent panels distinct. */
-const DEPTH = 0.27;
 
 /** Reject panel overlaps on both local axes of both panels, including thin end-on crossings. */
 function separated(a: Barricade, b: Barricade): boolean {
@@ -97,8 +97,10 @@ export class Barricades {
       this.changed = true;
       return 'Repaired';
     }
-    const panel: Barricade = { id: this.next, x: p.x - s * BARRICADE_DISTANCE, y: p.y, z: p.z - c * BARRICADE_DISTANCE, yaw, hp: BARRICADE_HP };
+    // Match the float32 transform used for client movement prediction.
+    const panel: Barricade = { id: this.next, x: Math.fround(p.x - s * BARRICADE_DISTANCE), y: p.y, z: Math.fround(p.z - c * BARRICADE_DISTANCE), yaw: Math.fround(yaw), hp: BARRICADE_HP };
     if (!clearSite(sim, p, panel)) return 'BarricadeBlocked';
+    panel.y = Math.fround(panel.y);
     if (this.panels.some((b) => Math.abs(panel.y - b.y) < 1.4 && !separated(panel, b) && !separated(b, panel))) return 'BarricadeBlocked';
     const overlaps = (pt: { x: number; z: number }, pad: number): boolean => {
       const x = pt.x - panel.x;
@@ -106,6 +108,9 @@ export class Barricades {
       return Math.abs(x * c - z * s) < BARRICADE_HALF_SPAN + pad && Math.abs(x * s + z * c) < DEPTH + pad;
     };
     if (ZOMBIE_SHOP.some((spot) => overlaps(spot, 0.9))) return 'BarricadeBlocked';
+    for (const player of sim.players.values()) {
+      if (!isDead(player) && Math.abs(player.y - panel.y) < 1.5 && overlaps(player, PLAYER_RADIUS)) return 'BarricadeBlocked';
+    }
     for (const z of infected) {
       if (z.health > 0 && Math.abs(panel.y - z.y) < 1.4 && overlaps(z, 0.25)) return 'BarricadeOccupied';
     }

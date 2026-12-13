@@ -1,4 +1,5 @@
 import RAPIER from '@dimforge/rapier3d-compat';
+import { slideBarricades, type Barricade } from './zombies/barricades';
 import { moundHull, rubbleBox, rubbleHull, type Chunk, type ChunkFixture, type Mound } from './destruction';
 import { cutPanel, type PanelBox, type WallHole } from './window-holes';
 import { LUCERO, LUCERO_STATICS } from './world/club-lucero';
@@ -380,6 +381,8 @@ function morton(x: number, z: number): number {
 }
 
 export class PhysicsWorld {
+  /** Room-owned list on the server, mirrored from barricade events in prediction. */
+  barricades: readonly Barricade[] = [];
   readonly world: RAPIER.World;
   private controller: RAPIER.KinematicCharacterController;
   /**
@@ -1078,6 +1081,7 @@ export class PhysicsWorld {
       const move = this.sweep(this.swimController, t, dx, dz, undefined, SLOPE_QUERY);
       let x = t.x + move.x;
       let z = t.z + move.z;
+      if (this.barricades.length) [x, z] = slideBarricades(this.barricades, t.x, feet0, t.z, x, z, PLAYER_RADIUS, height);
       // Not off a raised leaf's end into the gap, unless leaping: the jump clears it (a jump that falls short is put on the tip next move).
       if (!leaping && deckHeight(this.bridges, x, z, this.bridgeAngles) === null) [x, z] = [t.x, t.z];
       const slope = this.slopeAt(x, z, feet0) ?? 0;
@@ -1102,6 +1106,7 @@ export class PhysicsWorld {
     let nx = t.x + move.x;
     let nz = t.z + move.z;
     if (this.hulls.size) [nx, nz] = this.clearOfHulls(t.x, t.z, nx, nz, t.y - CAPSULE_LIFT, height);
+    if (this.barricades.length) [nx, nz] = slideBarricades(this.barricades, t.x, feet0, t.z, nx, nz, PLAYER_RADIUS, height);
     // Stepping off the sand's edge onto a beach's slope, or onto a bridge's ramp.
     // (Not down in the Sunbreak Caves' flooded level, where the key's ground is far overhead.)
     const beach = feet0 < WATER_LEVEL - 2 && this.slopeAt(nx, nz, feet0) === undefined ? undefined : this.slopeAt(nx, nz);
@@ -1202,7 +1207,10 @@ export class PhysicsWorld {
     const t0 = this.character(id);
     const at = Math.abs(t0.y - (y + CAPSULE_LIFT)) > 1e-4 ? centre(t0.x, y, t0.z) : t0;
     const move = this.sweep(this.swimController, at, dx, dz, (other) => !this.vehicleNotDeck(other.handle));
-    const next = centre(at.x + move.x, y, at.z + move.z);
+    let x = at.x + move.x;
+    let z = at.z + move.z;
+    if (this.barricades.length) [x, z] = slideBarricades(this.barricades, at.x, y, at.z, x, z, PLAYER_RADIUS, STANDING_HEIGHT);
+    const next = centre(x, y, z);
     this.characters.set(id, next);
     return { x: next.x, z: next.z };
   }

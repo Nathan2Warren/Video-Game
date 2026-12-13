@@ -3630,6 +3630,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       }
       zombieShop.show(zombieRoom);
       barricades.update([]);
+      sim.physics.barricades = [];
       if (!zombieRoom) {
         zombieUi.update(null);
         supplyCases?.dispose();
@@ -4039,7 +4040,9 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       palazzo?.show(state.safes);
     },
     onBarricades(state) {
-      if (zombieRoom) barricades.update(state.panels);
+      if (!zombieRoom) return;
+      sim.physics.barricades = state.panels;
+      barricades.update(state.panels);
     },
     onInfected(state) {
       if (!zombieRoom) return;

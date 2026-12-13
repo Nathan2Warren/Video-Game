@@ -305,6 +305,7 @@ export class Zombies {
     /** Points everyone starts a game with (0 in play; local testing sets more with ZOMBIE_START_POINTS). */
     private readonly startPoints = 0,
   ) {
+    if (on) sim.physics.barricades = this.barricades.panels;
     this.special = new InfectedAbilities({
       players: sim.players,
       playing: (id, tick) => this.joined.has(id) && !this.squad.protected(tick),

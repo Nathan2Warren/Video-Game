@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { BARRICADE_HP, BARRICADE_LIMIT, CITY, createVehicle, MAX_HEALTH, ZOMBIE_COUNTDOWN_TICKS, ZOMBIE_ZONE, ZombieNotice, type BarricadesMessage } from '@game/shared';
+import { BARRICADE_HP, BARRICADE_LIMIT, Buttons, CITY, createVehicle, MAX_HEALTH, MoveMode, ZOMBIE_COUNTDOWN_TICKS, ZOMBIE_ZONE, ZombieNotice, type BarricadesMessage } from '@game/shared';
 import { Barricades } from './barricades';
 import { Room } from './room';
 
@@ -93,19 +93,60 @@ describe('Zombie Survival barricades', () => {
     expect(game.stateFor(player.id)).toMatchObject({ scrap: 80, points: 0, squad: { purchases: 1 }, notice: ZombieNotice.StaleOrder });
   });
 
-  it('allows a teammate to run through without the panel taking damage', () => {
+  it('blocks the builder and a teammate from opposite sides until the panel breaks', () => {
     const a = room.addPlayer();
     const b = room.addPlayer();
     room.step();
     const game = room.zombies;
     expect(game.order(a.id, { supply: 'build', repairId: 0, runId: 1, purchases: 0 }, room.tick)).toBe(true);
     const panel = game.barricades.panels[0]!;
-    expect(room.state(b.id)!.z).toBeGreaterThan(panel.z);
-    for (let seq = 1; seq <= 35; seq++) {
-      room.receiveInputs(b.id, [{ seq, yaw: 0, buttons: 0, moveX: 0, moveZ: -1 }]);
+    room.sim.setPlayer(b.id, { ...room.state(b.id)!, x: panel.x, z: panel.z - 2 });
+    const advance = () => {
+      const seq = room.tick;
+      room.receiveInputs(a.id, [{ seq, yaw: 0, buttons: Buttons.Sprint, moveX: 0, moveZ: -1 }]);
+      room.receiveInputs(b.id, [{ seq, yaw: Math.PI, buttons: 0, moveX: 0, moveZ: -1 }]);
       room.step();
-    }
+    };
+    for (let i = 0; i < 30; i++) advance();
+    expect(room.state(a.id)!.z).toBeGreaterThan(panel.z);
     expect(room.state(b.id)!.z).toBeLessThan(panel.z);
+    expect(panel.hp).toBe(BARRICADE_HP);
+    panel.hp = 1;
+    const attacker = { ...p, z: panel.z - 0.6, yaw: 0, biteAt: 0, nextBite: 0 };
+    expect(game.barricades.attack(attacker, p.x, p.z, room.tick, 1)).toBe(true);
+    for (let i = 0; i < 15; i++) advance();
+    expect(room.state(a.id)!.z).toBeLessThan(panel.z);
+    expect(room.state(b.id)!.z).toBeGreaterThan(panel.z);
+  });
+
+  it('does not place a solid panel on a teammate or spend the scrap', () => {
+    const { id } = room.addPlayer();
+    room.sim.setPlayer(id, { ...room.state(id)!, x: p.x, z: p.z - 2.25 });
+    expect(walls.build(room.sim, p, 0, 0, [], fund)).toBe('BarricadeBlocked');
+    expect(walls.panels).toHaveLength(0);
+    expect(balance).toBe(120);
+  });
+
+  it('keeps a single held jump on the near side and vaults on a second press', () => {
+    const { id } = room.addPlayer();
+    room.step();
+    const game = room.zombies;
+    expect(game.order(id, { supply: 'build', repairId: 0, runId: 1, purchases: 0 }, room.tick)).toBe(true);
+    const panel = game.barricades.panels[0]!;
+    const forward = (buttons = 0) => {
+      room.receiveInputs(id, [{ seq: room.tick, yaw: 0, buttons, moveX: 0, moveZ: -1 }]);
+      room.step();
+      return room.state(id)!;
+    };
+    room.sim.setPlayer(id, { ...room.state(id)!, z: panel.z + 0.7 });
+    expect(forward(Buttons.Jump | Buttons.Handbrake).mode).toBe(MoveMode.Jump);
+    for (let i = 0; i < 30; i++) expect(forward(Buttons.Handbrake).z).toBeGreaterThan(panel.z);
+    expect(forward(Buttons.Jump).mode).toBe(MoveMode.Jump);
+    for (let i = 0; i < 4; i++) forward();
+    expect(forward(Buttons.Jump).mode).toBe(MoveMode.Ledge);
+    for (let i = 0; i < 40; i++) forward();
+    expect(room.state(id)!.z).toBeLessThan(panel.z);
+    expect(room.state(id)!.y).toBeCloseTo(panel.y);
     expect(panel.hp).toBe(BARRICADE_HP);
   });
 
