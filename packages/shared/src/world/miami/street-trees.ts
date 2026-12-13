@@ -4,6 +4,8 @@ import { MiamiFurnitureIndex, type MiamiStreetFurnitureTable } from './furniture
 import { miamiToWorld } from './frame';
 import { MIAMI_CELL, miamiCellKey, miamiCellOf, tileAt, tileKey, tileOf } from './grid';
 import { compassOf, Footprints, lampSeed, Line, MIAMI_DRIVABLE, PointGrid, SegGrid, type MiamiLampStreet } from './street-lights';
+import type { MiamiDeckIndex } from './deck-clear';
+import { MIAMI_GROUND_DATUM } from './ground';
 
 /**
  * Real Miami's street trees and palms (#1445, docs/MIAMI-ISLAND.md MI7): where every tree stands, what species it reads
@@ -203,7 +205,21 @@ export interface MiamiTreeInput {
   readonly shore?: readonly (readonly (readonly [number, number])[])[];
   /** Lamp posts (world metres): no tree within MIAMI_TREE_LAMP_CLEAR. */
   readonly lamps: readonly (readonly [number, number])[];
+  /**
+   * The crossings' decks and ramps (MI4: causeways, bridges, I-395, I-95; deck-clear.ts), which the blockout's streets
+   * don't draw: no tree stands on or under one, nor where its crown would reach through or over its edge.
+   */
+  readonly decks?: Pick<MiamiDeckIndex, 'clash'>;
+  /** The ground's game y at (x, z) (what the client stands the trees on); the datum where missing. */
+  readonly groundY?: (x: number, z: number) => number;
 }
+
+/** A crown's reach from its trunk (m) per model: no crown reaches over a deck it rises above the soffit of. */
+export const MIAMI_TREE_CROWN: Readonly<Record<MiamiTreeModel, number>> = { palm: 4.5, oak: 5.5, scrub: 1.8 };
+/** No trunk within this of a raised deck's edge (m): a pit needs a footway, not a barrier or a retaining wall. */
+export const MIAMI_TREE_DECK_MARGIN = 1;
+/** Nor this far inside a crossing's road where it is down on the street (m, negative: inside its edge). */
+export const MIAMI_TREE_ON_ROAD = -0.5;
 
 /** Picks a species from a mix with a 0..1 draw. */
 function pick(mix: Mix, u: number): MiamiTreeSpecies {
@@ -585,7 +601,13 @@ export function miamiTreePoses(input: MiamiTreeInput): MiamiTree[] {
       }
     }
   }
-  return out;
+  // Off the crossings' decks and ramps, and out from under them where the crown would reach the deck (every source,
+  // the mapped trees too: an OpenStreetMap point under a viaduct is a tree at street level whose crown would show
+  // through the road above). Last, so every rule above places the same trees it did before.
+  const decks = input.decks;
+  if (!decks) return out;
+  const groundY = input.groundY ?? (() => MIAMI_GROUND_DATUM);
+  return out.filter((t) => !decks.clash(t.x, t.z, t.height, groundY(t.x, t.z), MIAMI_TREE_DECK_MARGIN, MIAMI_TREE_CROWN[MIAMI_TREE_SPECS[t.species].model], MIAMI_TREE_ON_ROAD));
 }
 
 /** Trees in a 256 m tile (grid.ts), by tile key: what a reader takes near it. */

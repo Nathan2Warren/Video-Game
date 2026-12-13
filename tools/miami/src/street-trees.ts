@@ -19,6 +19,7 @@ import type { MiamiLampStreet } from '../../../packages/shared/src/world/miami/s
 import { heroKeepOut } from '../../../packages/shared/src/world/miami/hero-solids';
 import { MIAMI_PLANTING, MIAMI_TREE_SOURCES, MIAMI_TREE_SPECIES, miamiTreePoses, type MiamiTreeArea, type MiamiTreeInput } from '../../../packages/shared/src/world/miami/street-trees';
 import { MIAMI_DATA_DIR, readPlaced } from './data';
+import { deckClear } from './decks';
 
 export const STREET_TREES_FILE = join(MIAMI_DATA_DIR, 'street-trees.json');
 
@@ -75,7 +76,8 @@ export function streetTreesInput(): MiamiTreeInput {
     const w = miamiToWorld(r[0]!, r[1]!);
     return [w.x, w.z] as const;
   });
-  return { streets, furniture, blockout: decodeBlockout(MIAMI_BLOCKOUT_DATA), mapped, areas, wet, density, lamps, shore, keepOut: heroKeepOut() };
+  // The crossings' decks and ramps (MI4), as the game builds them: no tree on, under or poking through one.
+  return { streets, furniture, blockout: decodeBlockout(MIAMI_BLOCKOUT_DATA), mapped, areas, wet, density, lamps, shore, keepOut: heroKeepOut(), ...deckClear() };
 }
 
 const r2 = (v: number): number => Math.round(v * 100) / 100;
@@ -97,7 +99,7 @@ export function computeStreetTrees(): StreetTreesDoc {
     meta: {
       generator: 'tools/miami/src/street-trees.ts (packages/shared/src/world/miami/street-trees.ts miamiTreePoses)',
       frame: 'packet-local',
-      sources: ['assets/miami/landuse.json', 'assets/miami/streets.json', 'assets/miami/street-furniture.json', 'assets/miami/vegetation-density.json', 'assets/miami/street-lights.json', 'assets/miami/shoreline.json', 'packages/shared/src/world/miami/blockout-data.ts', 'packages/shared/src/world/miami/hero-data.ts (hero hotels kept clear)'],
+      sources: ['assets/miami/landuse.json', 'assets/miami/streets.json', 'assets/miami/street-furniture.json', 'assets/miami/vegetation-density.json', 'assets/miami/street-lights.json', 'assets/miami/shoreline.json', 'packages/shared/src/world/miami/blockout-data.ts', 'packages/shared/src/world/miami/hero-data.ts (hero hotels kept clear)', 'packages/shared/src/world/miami/crossings-data.ts (decks and ramps kept clear)'],
       note: 'Placement by rule (#1445): the OpenStreetMap trees at their places, street trees per section or class default, planted areas by the vegetation-density hint. Estimates: docs/miami/approximations.md, Street trees.',
       columns: ['x', 'z', 'yaw', 'species', 'height', 'lean', 'leanYaw', 'source', 'solid'],
       species: [...MIAMI_TREE_SPECIES],

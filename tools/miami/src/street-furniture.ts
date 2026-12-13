@@ -25,6 +25,7 @@ import { miamiToLocal, miamiToWorld } from '../../../packages/shared/src/world/m
 import { MIAMI_LANDS } from '../../../packages/shared/src/world/miami/lands';
 import { MIAMI_FURNITURE_KINDS, miamiFurniturePoses, type MiamiFurnitureLayout, type MiamiFurnitureStreet } from '../../../packages/shared/src/world/miami/street-furniture';
 import { MIAMI_DATA_DIR, MIAMI_DATA_FRAME, readLocal, readPlaced } from './data';
+import { deckClear } from './decks';
 
 export const STREET_FURNITURE_POSES_FILE = join(MIAMI_DATA_DIR, 'street-furniture-poses.json');
 /** Keep-clear sources, read when present (packet-local rows starting x, z). */
@@ -75,7 +76,7 @@ export function runFurniture(): { layout: MiamiFurnitureLayout; keepSources: str
   provideMiamiCoast(COAST_PIECES, COAST_LANDINGS);
   const { keepSources, ...input } = furnitureInputs();
   const lands = { lands: [...MIAMI_LANDS] };
-  const layout = miamiFurniturePoses({ ...input, onLand: (x, z) => onLand(lands, x, z) });
+  const layout = miamiFurniturePoses({ ...input, onLand: (x, z) => onLand(lands, x, z), ...deckClear() });
   return { layout, keepSources };
 }
 
@@ -92,7 +93,7 @@ export function computeStreetFurniture(): StreetFurniturePosesDoc {
     meta: {
       generator: 'tools/miami/src/street-furniture.ts (packages/shared/src/world/miami/street-furniture.ts miamiFurniturePoses)',
       frame: MIAMI_DATA_FRAME,
-      sources: ['assets/miami/streets.json', 'assets/miami/street-furniture.json', 'packages/shared/src/world/miami/blockout-data.ts', 'packages/shared/src/world/miami/coast-data.ts', ...keepSources],
+      sources: ['assets/miami/streets.json', 'assets/miami/street-furniture.json', 'packages/shared/src/world/miami/blockout-data.ts', 'packages/shared/src/world/miami/coast-data.ts', 'packages/shared/src/world/miami/crossings-data.ts (decks and ramps kept clear)', ...keepSources],
       note: 'Packet-local metres (world = local + MIAMI_ORIGIN). Placement by rule (#1442): the 114 mapped OpenStreetMap bus stops and shelters at their places, benches, bins, newspaper boxes, bike racks, pay stations, meters and hydrants by class defaults. Estimates: docs/miami/approximations.md, Small street furniture.',
       columns: ['x', 'z', 'yaw', 'kind', 'variant', 'mapped'],
       kinds: [...MIAMI_FURNITURE_KINDS],

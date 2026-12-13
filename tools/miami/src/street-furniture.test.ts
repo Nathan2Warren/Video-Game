@@ -36,6 +36,7 @@ import {
   type MiamiFurniturePose,
 } from '../../../packages/shared/src/world/miami/street-furniture';
 import { computeStreetFurniture, formatStreetFurniture, furnitureInputs, runFurniture, STREET_FURNITURE_POSES_FILE } from './street-furniture';
+import { deckClear } from './decks';
 
 const { layout } = runFurniture();
 const items = layout.items;
@@ -388,7 +389,10 @@ describe('Miami street furniture (#1442)', () => {
   it('gives every commercial junction a corner bin, and about one in four a row of 2 to 4 newspaper boxes at one corner', () => {
     const commercial = layout.junctions.filter((j) => j.commercial);
     expect(commercial.length).toBeGreaterThan(500);
-    const lacking = commercial.filter((j) => !j.connectors.some(([x, z]) => near(x, z, 20).some((i) => items[i]!.kind === 'bin' && !items[i]!.mapped && Math.hypot(items[i]!.x - x, items[i]!.z - z) <= 20)));
+    // A junction at a crossing's ramp foot or under its deck (deck-clear.ts keeps bins off those) isn't held to it.
+    const { decks, groundY } = deckClear();
+    const byDeck = (j: (typeof commercial)[number]): boolean => j.connectors.some(([x, z]) => decks.clash(x, z, 30, groundY(x, z), 20));
+    const lacking = commercial.filter((j) => !byDeck(j) && !j.connectors.some(([x, z]) => near(x, z, 20).some((i) => items[i]!.kind === 'bin' && !items[i]!.mapped && Math.hypot(items[i]!.x - x, items[i]!.z - z) <= 20)));
     // Every one, but for the very few whose corners are all medians or otherwise fail the never list (listed).
     console.log(`commercial junctions without a corner bin: ${lacking.map((j) => `${j.x.toFixed(1)},${j.z.toFixed(1)}`).join(' ')}`);
     expect(lacking.length).toBeLessThanOrEqual(Math.ceil(commercial.length * 0.01));

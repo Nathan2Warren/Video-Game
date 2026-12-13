@@ -1,4 +1,6 @@
 import { createRng } from '../../rng';
+import type { MiamiDeckIndex } from './deck-clear';
+import { MIAMI_GROUND_DATUM } from './ground';
 import type { MiamiBlockout } from './blockout';
 import { MiamiFurnitureIndex, type MiamiCompassSide, type MiamiFurnitureSection, type MiamiStreetFurnitureTable } from './furniture';
 import { miamiToWorld } from './frame';
@@ -227,6 +229,10 @@ export interface MiamiFurnitureInput {
   readonly keepClear?: readonly { readonly x: number; readonly z: number }[];
   /** Single-space meters on Brickell's and Downtown's commercial block faces in place of pay stations (default MIAMI_SINGLE_SPACE_METERS). */
   readonly singleSpaceMeters?: boolean;
+  /** The crossings' decks and ramps (deck-clear.ts): nothing stands in one's embankment or fill, nor under one it would reach. */
+  readonly decks?: Pick<MiamiDeckIndex, 'clash'>;
+  /** The ground's game y at (x, z); the datum where missing. */
+  readonly groundY?: (x: number, z: number) => number;
 }
 
 /** A 32-bit FNV-1a of a string (a street's seed). */
@@ -679,6 +685,8 @@ export function miamiFurniturePoses(input: MiamiFurnitureInput): MiamiFurnitureL
 
   const keep = new PointGrid(8);
   for (const p of input.keepClear ?? []) keep.add(p.x, p.z);
+  const decks = input.decks;
+  const groundY = input.groundY ?? (() => MIAMI_GROUND_DATUM);
   // The paths other tickets dress (the Beachwalk, #1446): no item of any street stands on them.
   const excludedPaths = new SegGrid(16);
   for (const section of furniture.sections) {
@@ -749,6 +757,9 @@ export function miamiFurniturePoses(input: MiamiFurnitureInput): MiamiFurnitureL
     const spec = MIAMI_FURNITURE_SPECS[t.kind];
     const r = furnitureRect(t.x, t.z, t.yaw, spec.halfX, spec.halfZ);
     const pts = samples(r);
+    // Not in a crossing's embankment or fill, nor under a deck it would reach (deck-clear.ts; the mapped stops stand
+    // where they are mapped).
+    if (decks && !t.stop && decks.clash(t.x, t.z, spec.height, groundY(t.x, t.z))) return false;
     for (const [x, z] of pts) {
       if (asphalt.least(x, z) < CARRIAGEWAY_MARGIN) return false;
       if (footprints.inside(x, z)) return false;

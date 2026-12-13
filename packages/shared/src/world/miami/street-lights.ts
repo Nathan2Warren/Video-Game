@@ -1,4 +1,6 @@
 import { createRng } from '../../rng';
+import type { MiamiDeckIndex } from './deck-clear';
+import { MIAMI_GROUND_DATUM } from './ground';
 import type { MiamiBlockout } from './blockout';
 import { MiamiFurnitureIndex, type MiamiCompassSide, type MiamiStreetFurnitureTable } from './furniture';
 import { miamiToWorld } from './frame';
@@ -106,6 +108,13 @@ export interface MiamiLampInput {
   readonly blockout: MiamiBlockout;
   /** Points no placed post may stand on (world metres): the hero hotels and their sites (hero-solids.ts heroKeepOut). */
   readonly keepOut?: (x: number, z: number) => boolean;
+  /**
+   * The crossings' decks and ramps (deck-clear.ts): no post stands in one's embankment or fill, nor under one it would
+   * reach the deck of (the decks carry their own cobra lamps, crossings-dress.ts).
+   */
+  readonly decks?: Pick<MiamiDeckIndex, 'clash'>;
+  /** The ground's game y at (x, z) (what the client stands the posts on); the datum where missing. */
+  readonly groundY?: (x: number, z: number) => number;
 }
 
 /** Which type a section (#1340 street-furniture.json `sections[].id`) lights its street with (the ticket's table). */
@@ -593,7 +602,11 @@ export function miamiLampPoses(input: MiamiLampInput): MiamiLamp[] {
       }
     }
   }
-  return out;
+  // Off the crossings' decks and ramps (deck-clear.ts), last so every rule above places what it did.
+  const decks = input.decks;
+  if (!decks) return out;
+  const groundY = input.groundY ?? (() => MIAMI_GROUND_DATUM);
+  return out.filter((l) => !decks.clash(l.x, l.z, MIAMI_LAMP_SPECS[l.type].height, groundY(l.x, l.z), 0, MIAMI_LAMP_SPECS[l.type].arm));
 }
 
 /** Lamps in a 64 m cell (grid.ts), by cell key: what a cell draws and makes solid. */

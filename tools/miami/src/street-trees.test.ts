@@ -12,6 +12,8 @@ import {
   MIAMI_DEFAULT_DENSITY,
   MIAMI_PLANTING,
   MIAMI_TREE_CROSSWALK_CLEAR,
+  MIAMI_TREE_DECK_MARGIN,
+  MIAMI_TREE_ON_ROAD,
   MIAMI_TREE_KERB_SETBACK,
   MIAMI_TREE_LAMP_CLEAR,
   MIAMI_TREE_MAPPED_CLEAR,
@@ -35,10 +37,21 @@ describe('Miami street trees (#1445)', () => {
     expect(again.every((t, i) => t.x === trees[i]!.x && t.z === trees[i]!.z && t.species === trees[i]!.species && t.height === trees[i]!.height && t.yaw === trees[i]!.yaw)).toBe(true);
   });
 
-  it('stands all 3,542 OpenStreetMap trees within 0.1 m of their places, with no default tree within 4 m of one', () => {
+  it('stands every OpenStreetMap tree clear of the crossings within 0.1 m of its place, with no default tree within 4 m of one', () => {
     expect(input.mapped.length).toBe(3542);
-    expect(mapped.length).toBe(3542);
-    input.mapped.forEach(([x, z], i) => expect(Math.hypot(mapped[i]!.x - x, mapped[i]!.z - z)).toBeLessThan(0.1));
+    // In file order; the ones left out stand under or by a crossing's deck or ramp (deck-clear.ts: their crowns would
+    // come through it), so even the tallest, widest tree there would clash.
+    let j = 0;
+    const dropped: string[] = [];
+    for (const [x, z] of input.mapped) {
+      if (j < mapped.length && Math.hypot(mapped[j]!.x - x, mapped[j]!.z - z) < 0.1) j++;
+      else {
+        dropped.push(`${x.toFixed(1)},${z.toFixed(1)}`);
+        expect(input.decks!.clash(x, z, 22, input.groundY!(x, z), MIAMI_TREE_DECK_MARGIN, 5.5, MIAMI_TREE_ON_ROAD), `${x},${z}`).toBe(true);
+      }
+    }
+    expect(j).toBe(mapped.length);
+    expect(dropped.length).toBeLessThan(150);
     const grid = new PointGrid(8);
     for (const m of mapped) grid.add(m.x, m.z);
     const near = trees.filter((t) => t.source !== 'mapped' && grid.any(t.x, t.z, MIAMI_TREE_MAPPED_CLEAR));
