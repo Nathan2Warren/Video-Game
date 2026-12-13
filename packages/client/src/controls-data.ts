@@ -55,8 +55,9 @@ export const CONTROL_GROUPS: readonly ControlGroup[] = [
     id: 'survival',
     title: 'Zombie Survival',
     rows: [
-      row(['F3'], ['Shop'], 'Open the squad shop to spend shared scrap'),
-      row(['F4'], ['Build'], 'Build a barricade for 40 scrap or face one to repair it for 15'),
+      row(['F6'], null, 'Show or hide wave details, supply directions and squad actions'),
+      row(['F3'], ['Shop'], 'Open the squad shop to spend shared scrap', 'Tap the wave at the top, then Shop to spend shared scrap'),
+      row(['F4'], ['Build'], 'Build a barricade for 40 scrap or face one to repair it for 15', 'Tap the wave, then Build for 40 scrap or face a barricade to repair it for 15'),
     ],
   },
   {
