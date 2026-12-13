@@ -17,6 +17,13 @@ export class UpgradeHold {
 
   constructor(private readonly send: (site: number) => void) {}
 
+  /** Snapshots still arrive during a slow draw. They can renew a server-confirmed hold, never start one. */
+  snapshot(tick: number, held: boolean, ownedSite: number): void {
+    if (this.site < 0) return;
+    if (held && !this.confirmed && ownedSite < 0) return; // The start request is still in flight.
+    this.sample(tick, held, ownedSite, ownedSite === this.site);
+  }
+
   sample(tick: number, held: boolean, available: number, mine: boolean): void {
     if (!held) this.blocked = false;
     if (this.site >= 0 && (!held || this.site !== available || (this.confirmed && !mine))) {
@@ -89,6 +96,12 @@ export class SupplyUpgradeUi {
       const hint = this.hold.needsRelease ? 'Release to retry' : mine ? 'Keep holding · Stay still' : this.hint;
       if (this.prompt.textContent !== hint) this.prompt.textContent = hint;
     }
+  }
+
+  snapshot(tick: number, active: SupplyChannel | null | undefined, key: boolean, busy: boolean): void {
+    if (document.hidden) return this.release();
+    const site = !busy && active?.player === this.id ? active.site : -1;
+    this.hold.snapshot(tick, key || this.pointer !== null, site);
   }
 
   frame(active: SupplyChannel | null | undefined, tick: number): void {

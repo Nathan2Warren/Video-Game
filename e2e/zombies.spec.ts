@@ -28,6 +28,7 @@ test.afterAll(async () => {
 interface GameDebug {
   camera: { x: number; y: number; z: number };
   view: number[] | null;
+  holdFrames: boolean;
   pedsWarm: boolean;
   frameBudget: number | null;
   compileInFlight: number;
@@ -109,6 +110,8 @@ test('a supply case pays once and both players see the scout interrupt and finis
     const before = await game(scout, (g) => g.zombies.state!);
     expect(before.squad.searched).toBe(0);
     await expect(scout.locator('.zb-guide')).toContainText('Low Tide');
+    // Wait out the initial shader build before timing movement on a software renderer.
+    await expect.poll(() => game(scout, (g) => g.pedsWarm && g.compileInFlight === 0), { timeout: 60_000 }).toBe(true);
     await setYaw(scout, Math.PI);
     await game(scout, (g) => g.press('KeyW', true));
     // Stop on the case in the browser, without waiting for a server round trip to release the movement key.
@@ -178,6 +181,17 @@ test('a supply case pays once and both players see the scout interrupt and finis
     const finish = await start();
     expect(finish).toBeGreaterThan(interrupted);
     const snapshots = await Promise.all(team.map((page) => game(page, (g) => g.snapshots)));
+    // Hold the scout's renderer beyond the 1.5 s expiry. The live connection and held key must
+    // keep the original deadline, without a new press or any direct calls into the server.
+    await game(scout, (g) => { g.holdFrames = true; });
+    try {
+      const until = room.tick + 2 * TICK_HZ;
+      await expect.poll(() => room.tick).toBeGreaterThanOrEqual(until);
+      expect(await game(scout, (g) => g.snapshots)).toBeGreaterThan(snapshots[0]!);
+      expect(room.zombies.squad.channel?.endsAt).toBe(finish);
+    } finally {
+      await game(scout, (g) => { g.holdFrames = false; });
+    }
     // The two software renderers still compete for the same CPU. Pace the
     // observer to the renewal cadence during the hold. The scout's input loop,
     // server clock and both sockets run normally. Check live progress on B too.
