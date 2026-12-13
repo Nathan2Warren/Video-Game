@@ -102,6 +102,7 @@ const icons: Record<string, string> = {
   police: 'M12 2 3 6v5q0 7 9 11 9-4 9-11V6z M9 12l2 2 4-5',
   'speed-unit': 'M3 18a10 10 0 1 1 18 0H3z M11 15l6-6 M6 12h1m5-6v1m6 5h-1',
   'quiet-hud': 'M3 8V4h5m8 0h5v4m0 8v4h-5M8 20H3v-4M9 12h6',
+  'first-person': 'M2 12Q12 -3 22 12Q12 27 2 12Z M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
   controls: 'M3 9q1-5 6-3 3 1 6 0 5-2 6 3l1 7q0 5-4 2l-3-3H9l-3 3q-4 3-4-2z M6 11h4M8 9v4m7-1h.2M18 10h.2',
   friends: 'M15 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0z M3 20a8 6 0 0 1 16 0 M18 6q5 2 0 5m1 4q3 1 3 4',
   credits: 'M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18zM12 11v5m0-9v.5',

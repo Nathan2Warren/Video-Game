@@ -11,6 +11,16 @@ export function saveQuietHud(on: boolean): void {
   try { localStorage.setItem('quietHud', on ? 'on' : 'off'); } catch { /* private mode */ }
 }
 
+const FIRST_PERSON_KEY = 'first-person';
+
+export function loadFirstPerson(): boolean {
+  try { return localStorage.getItem(FIRST_PERSON_KEY) === 'on'; } catch { return false; }
+}
+
+export function saveFirstPerson(on: boolean): void {
+  try { localStorage.setItem(FIRST_PERSON_KEY, on ? 'on' : 'off'); } catch { /* private mode */ }
+}
+
 const POLICE_KEY = 'police';
 
 /** What the player last chose for the police, or null when they never did (the server's default stands: off). */
