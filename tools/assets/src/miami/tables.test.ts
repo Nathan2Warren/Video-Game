@@ -12,17 +12,63 @@ import { readMiamiTrees } from '../../../../packages/shared/src/world/miami/tree
 import { MIAMI_TREE_SPECIES } from '../../../../packages/shared/src/world/miami/street-trees';
 import { readMiamiLamps } from '../../../../packages/shared/src/world/miami/lamps-table';
 import { MIAMI_LAMP_TINTS, MIAMI_LAMP_TYPES } from '../../../../packages/shared/src/world/miami/street-lights';
-import { MIAMI_ORIGIN, miamiToWorld } from '../../../../packages/shared/src/world/miami/frame';
+import { miamiGroundY } from '../../../../packages/shared/src/world/miami/ground';
+import { MIAMI_ORIGIN, miamiToWorld, navd88ToGameY } from '../../../../packages/shared/src/world/miami/frame';
+import { readMiamiFurniture } from '../../../../packages/shared/src/world/miami/furniture-table';
+import { MIAMI_FURNITURE_KINDS } from '../../../../packages/shared/src/world/miami/street-furniture';
 import { EXTRA_SHIPPED_DATA } from '../../../miami/src/data-hash';
 import { encodeColumns, sourcesSha256, writeMiamiTable } from './container';
 import { MIAMI_TABLES } from './registry';
 import { buildMiamiTables } from './build';
+import { readCrossingProfiles } from '../../../../packages/shared/src/world/miami/crossing-profiles';
 
 const repo = resolve(import.meta.dirname, '../../../..');
 const inflate: Inflate = async (b) => new Uint8Array(inflateRawSync(b));
 const built = new Map(MIAMI_TABLES.map((s) => [s.id, readMiamiTable(writeMiamiTable(s.build(repo)))]));
 
 describe('Miami tables (#1551)', () => {
+  it('anchors the packed approach controls to the same bilinear field as physics', async () => {
+    const store = new MiamiGroundStore(built.get('miami/ground')!, inflate);
+    const holder = {};
+    await store.want(holder, store.keys());
+    const field = { ...store.field, cut: () => { throw new Error('no mesh in a height query'); } };
+    type Ramp = { outer: [number, number]; groundSource: string; groundNavd88: number };
+    const survey = JSON.parse(readFileSync(join(repo, 'assets/miami/crossings.json'), 'utf8')) as {
+      crossings: { approachControls: Ramp[]; approaches: Ramp[] }[];
+    };
+    const packed = (key: 'approachControls' | 'approaches') =>
+      survey.crossings.flatMap((c) => c[key]).filter((r) => r.groundSource === 'ground.bin');
+    const originals = packed('approachControls');
+    const landings = packed('approaches');
+    expect(originals).toHaveLength(43);
+    expect(landings).toHaveLength(48);
+    for (const r of [...originals, ...landings]) {
+      const { x, z } = miamiToWorld(...r.outer);
+      expect(Math.abs(miamiGroundY(x, z, field) - navd88ToGameY(r.groundNavd88))).toBeLessThan(0.001);
+    }
+    store.release(holder);
+  });
+
+  it('miami/crossings decodes once and preserves every axis and profile within 1 mm', async () => {
+    const file = built.get('miami/crossings')!;
+    const lookup = await readCrossingProfiles(file, inflate);
+    expect(await readCrossingProfiles(file, inflate)).toBe(lookup);
+    expect(file.bytes.byteLength).toBeLessThan(150_000);
+    const survey = JSON.parse(readFileSync(join(repo, 'assets/miami/crossings.json'), 'utf8')) as {
+      crossings: { id: string; axis: [number, number][]; deck: { s: number; deckTopNavd88: number }[] }[];
+    };
+    expect(file.records).toBe(survey.crossings.length);
+    for (const c of survey.crossings) {
+      const axis = lookup.crossingAxis(c.id)!;
+      expect(axis.length).toBe(c.axis.length * 2);
+      c.axis.forEach(([x, z], i) => {
+        const p = miamiToWorld(x, z);
+        expect(Math.hypot(axis[2 * i]! - p.x, axis[2 * i + 1]! - p.z)).toBeLessThan(0.001);
+      });
+      for (const p of c.deck) expect(Math.abs(lookup.deckNavd88At(c.id, p.s)! - p.deckTopNavd88), c.id).toBeLessThan(0.001);
+    }
+  });
+
   it('registers every id the game may ask for, and only those', () => {
     expect(MIAMI_TABLES.map((s) => s.id).sort()).toEqual([...MIAMI_TABLE_IDS].sort());
   });
@@ -237,5 +283,35 @@ describe('Miami tables (#1551)', () => {
     lookup.dropTile(placesTileKey(t[0], t[1]));
     expect(lookup.placesForFootprint('bk-w301824363')).toEqual([]);
     expect(lookup.tileCount).toBe(meta.tiles.length - 1);
+  });
+
+  it('miami/furniture round-trips every item, filed by tile and 64 m cell (#1442)', async () => {
+    const src = (JSON.parse(readFileSync(join(repo, 'assets/miami/street-furniture-poses.json'), 'utf8')) as { items: [number, number, number, number, number, number][] }).items;
+    const file = built.get('miami/furniture')!;
+    expect(file.records).toBe(src.length);
+    const r = await readMiamiFurniture(file, inflate);
+    expect(r.count).toBe(src.length);
+    // Every source row is in the records (world = local + origin), with its kind, variant and source.
+    const key = (x: number, z: number, k: number) => `${Math.round(x * 100)},${Math.round(z * 100)},${k}`;
+    const have = new Map<string, number>();
+    for (let i = 0; i < r.count; i++) have.set(key(r.x[i]! - MIAMI_ORIGIN.x, r.z[i]! - MIAMI_ORIGIN.z, r.kind[i]!), i);
+    for (const row of src) {
+      const i = have.get(key(row[0], row[1], row[3]));
+      expect(i, JSON.stringify(row)).toBeDefined();
+      expect([r.variant[i!], r.mapped[i!]]).toEqual([row[4], row[5]]);
+      expect(Math.abs(r.yaw[i!]! - row[2])).toBeLessThan(1e-4);
+    }
+    expect(MIAMI_FURNITURE_KINDS[r.kind[0]!]).toBeDefined();
+    // The tile and cell ranges cover the records once each, and every record lies in its cell.
+    let inTiles = 0;
+    for (const [a, b] of r.tiles.values()) inTiles += b - a;
+    let inCells = 0;
+    for (const [k, [a, b]] of r.cells) {
+      inCells += b - a;
+      for (let i = a; i < b; i++) expect(tileKey(Math.floor(r.x[i]! / 64), Math.floor(r.z[i]! / 64))).toBe(k);
+    }
+    expect([inTiles, inCells]).toEqual([r.count, r.count]);
+    const t = tileAt(r.x[0]!, r.z[0]!);
+    expect(r.tiles.get(tileKey(t.tx, t.tz))![0]).toBe(0);
   });
 });

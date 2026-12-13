@@ -13,6 +13,7 @@ import { COAST_PIECES } from './miami/coast-data';
 import { provideMiamiCoast } from './miami/coast-provide';
 import { decodeCrossings, miamiCrossings, zoneCrossings } from './miami/crossings-code';
 import { COAST_LANDINGS, MIAMI_CROSSINGS_DATA } from './miami/crossings-data';
+import { shippedHeroParts } from './miami/hero-solids';
 import { DOWNTOWN_MIAMI } from './miami/lands';
 
 beforeAll(async () => {
@@ -23,7 +24,7 @@ beforeAll(async () => {
 it('walks from shore onto each boarding platform and back without climbing or swimming', () => {
   const sim = new Simulation(CITY_WITH_BASE);
   try {
-    const buildings = new BlockoutColliders(decodeBlockout(MIAMI_BLOCKOUT_DATA));
+    const buildings = new BlockoutColliders(decodeBlockout(MIAMI_BLOCKOUT_DATA), shippedHeroParts());
     sim.physics.openZone('miami', zoneCrossings(miamiCrossings(decodeCrossings(MIAMI_CROSSINGS_DATA))));
     for (const dock of FERRY_DOCKS) {
       if (dock.zone) {

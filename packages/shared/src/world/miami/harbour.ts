@@ -386,14 +386,14 @@ function buildHarbour(): MarinaLayout {
     const [ux, uz] = [(s.x1 - s.x0) / len, (s.z1 - s.z0) / len];
     for (let t = 1; t < len; t += PILE_STEP) for (const side of [-1, 1]) piles.push({ x: s.x0 + ux * t - uz * side * (s.width / 2 - 0.15), z: s.z0 + uz * t + ux * side * (s.width / 2 - 0.15) });
   }
-  return { slabs, slips: [], boats, landings, piles, lamps, fuel: null, decks };
+  return { slabs, slips: [], boats, landings, piles, lamps, fuel: null, decks, ladders: [], berths: [] };
 }
 
 /** Every Miami mooring: Miami Beach Marina's (marina.ts) and Downtown's (Miamarina and the river). */
 export function miamiMoorings(): MarinaLayout {
   const a = marinaLayout();
   const b = harbourLayout();
-  return { slabs: [...a.slabs, ...b.slabs], slips: a.slips, boats: [...a.boats, ...b.boats], landings: [...a.landings, ...b.landings], piles: [...a.piles, ...b.piles], lamps: [...a.lamps, ...b.lamps], fuel: a.fuel, decks: [...a.decks, ...b.decks] };
+  return { slabs: [...a.slabs, ...b.slabs], slips: a.slips, boats: [...a.boats, ...b.boats], landings: [...a.landings, ...b.landings], piles: [...a.piles, ...b.piles], lamps: [...a.lamps, ...b.lamps], fuel: a.fuel, ladders: a.ladders, berths: a.berths, decks: [...a.decks, ...b.decks] };
 }
 
 /** A deck polygon's triangles (indices into its ring), land triangles left out (the walk is there already; `land` says where). */
@@ -415,8 +415,8 @@ const DECK_TRIANGLE_COST = 0.1;
  * Every mooring's colliders for Physics.openZone: the slabs as ground boxes per tile (marinaPieces), and each deck
  * polygon as one flat triangle mesh at DECK_TOP (its land triangles left out), loaded and freed with its middle's tile.
  */
-export function mooringPieces(layout = miamiMoorings()): readonly ZonePiece[] {
-  const out: ZonePiece[] = [...marinaPieces(layout)];
+export function mooringPieces(layout = harbourLayout()): readonly ZonePiece[] {
+  const out: ZonePiece[] = [...marinaPieces(), ...marinaPieces(layout, false)];
   for (const d of layout.decks) {
     const indices = deckTriangles(d.ring);
     if (!indices.length) continue;
