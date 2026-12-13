@@ -229,6 +229,18 @@ describe("Miami's map canvas lifetime (#1513)", () => {
     return { idle, queued };
   }
 
+  it('keeps the map table off the network until a call allows it (#1799)', () => {
+    idleQueue();
+    vi.stubGlobal('document', { createElement: () => fakeCanvas() });
+    const lookup = vi.fn(() => ({ hash: 'x' }) as never);
+    const cache = new MiamiMapTiles(MIAMI_LANDS, null, lookup);
+    cache.images(cell(0, 0), 0, false);
+    cache.images(cell(0, 0), 0, false);
+    expect(lookup).not.toHaveBeenCalled();
+    cache.images(cell(0, 0));
+    expect(lookup).toHaveBeenCalledWith('miami/map');
+  });
+
   it('evicts the least recently used canvas before allocating a seventh and cancels stale work', () => {
     const { idle, queued } = idleQueue();
     const created: ReturnType<typeof fakeCanvas>[] = [];

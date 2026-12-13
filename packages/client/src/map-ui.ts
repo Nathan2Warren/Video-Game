@@ -87,6 +87,8 @@ export interface Waypoint {
   sea?: boolean;
 }
 
+/** How long the minimap shows Miami before it fetches the map table on its own (the full map fetches at once). */
+const MINIMAP_DETAIL_DELAY_MS = 120_000;
 const ARRIVE = 10;
 const ROUTE_EVERY = 0.5;
 const ROUTE_MOVED = 6;
@@ -132,6 +134,7 @@ export class MapUi {
   private readonly miamiBox: Bounds | null;
   private miami: MiamiMapTiles | null = null;
   private miamiLoad: Promise<typeof import('./miami/map-tiles')> | null = null;
+  private miamiSeen = -1;
   private miamiBlockout: MiamiBlockout | null = null;
   private miamiVisible = false;
   /** The original city and islands. Miami's tiles have a separate lifetime. */
@@ -299,6 +302,7 @@ export class MapUi {
 
   private freeMiamiTiles(): void {
     this.miamiLoad = null;
+    this.miamiSeen = -1;
     this.miami?.clear();
     this.miami = null;
   }
@@ -565,11 +569,14 @@ export class MapUi {
   }
 
   /** Only a view over Miami asks for the tile baker, coast rings and crossings. */
-  private miamiImages(view: Bounds, pixelsPerMetre: number): readonly BakedMap[] {
+  private miamiImages(view: Bounds, pixelsPerMetre: number, fetchDetail = true): readonly BakedMap[] {
     this.miamiVisible = !!this.miamiBox && [MIAMI_SEA, MIAMI_CHANNEL].some((b) =>
       view.east > b.west && view.west < b.east && view.south > b.north && view.north < b.south);
     if (!this.miamiVisible) return [];
-    if (this.miami) return this.miami.images(view, pixelsPerMetre);
+    if (this.miamiSeen < 0) this.miamiSeen = performance.now();
+    // The minimap alone waits out the first MINIMAP_DETAIL_DELAY_MS over Miami so the map table
+    // (a ~MB download) never competes with the start; opening the full map loads it at once (#1799).
+    if (this.miami) return this.miami.images(view, pixelsPerMetre, fetchDetail || performance.now() - this.miamiSeen > MINIMAP_DETAIL_DELAY_MS);
     if (!this.miamiLoad) {
       const load = this.miamiLoad = import('./miami/map-tiles');
       void load.then(({ MiamiMapTiles }) => {
@@ -599,7 +606,7 @@ export class MapUi {
     c.imageSmoothingQuality = 'high';
     // Only the images under the minimap (its view's radius, turned any way: up to √2 of the half-width).
     const reach = (half * Math.SQRT2) / px;
-    const miami = this.miamiImages({ west: f.x - reach, east: f.x + reach, north: f.z - reach, south: f.z + reach }, px / this.dpr);
+    const miami = this.miamiImages({ west: f.x - reach, east: f.x + reach, north: f.z - reach, south: f.z + reach }, px / this.dpr, false);
     this.mini.classList.toggle('miami', this.miamiVisible);
     for (const b of miami.length ? this.images.concat(miami) : this.images) {
       if (b.x0 > f.x + reach || b.z0 > f.z + reach || b.x0 + b.canvas.width / b.scale < f.x - reach || b.z0 + b.canvas.height / b.scale < f.z - reach) continue;
