@@ -30,12 +30,15 @@ describe('controls screen data', () => {
     }
   });
 
-  it('every phone control is a button that exists in touch-ui.ts', () => {
+  it('every phone control has a matching touch target in the UI', () => {
+    const map = readFileSync(join(SRC, 'map-ui.ts'), 'utf8');
+    expect(map).toContain("on(this.mini, 'pointerdown'");
+    expect(map).toContain('this.toggle(true)');
     for (const g of CONTROL_GROUPS) {
       for (const r of g.rows) {
         for (const t of r.touch ?? []) {
           if (PHONE_GESTURES.has(t)) continue;
-          expect(ui, `${g.id}: ${t}`).toMatch(new RegExp(`'${t}'`));
+          expect(t === 'MAP' ? map : ui, `${g.id}: ${t}`).toMatch(new RegExp(`'${t}'`));
         }
       }
     }

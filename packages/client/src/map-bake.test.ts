@@ -1,3 +1,6 @@
+import { createHash } from 'node:crypto';
+import { bayLands } from './water/lands';
+import { bakeShoreField } from './water/shore';
 import { readFileSync, existsSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -54,6 +57,38 @@ describe("real Miami's map image (docs/MIAMI-ISLAND.md section 8, MI3)", () => {
   it('is never drawn on the city map or its islands\' images (they would stretch over 10 km)', () => {
     const baked = bakeMap(CITY_WITH_BASE, 2);
     for (const b of [baked, ...baked.tiles]) expect(overlaps(box(b), miami)).toBe(false);
+  });
+
+  it('keeps the city paint commands, image bytes and shore texture identical with and without Miami', () => {
+    provideCoast();
+    const without = { ...CITY_WITH_BASE, lands: CITY_WITH_BASE.lands.filter((land) => land.zone !== 'miami') };
+    function signature(layout: typeof CITY_WITH_BASE) {
+      const hash = createHash('sha256');
+      const ctx = new Proxy({}, {
+        get(_t, key) {
+          if (key === 'createImageData') return (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) });
+          if (key === 'putImageData') return (img: ImageData, x: number, y: number) => hash.update(JSON.stringify([x, y])).update(img.data);
+          return (...args: unknown[]) => hash.update(JSON.stringify([key, ...args]));
+        },
+        set(_t, key, value) {
+          hash.update(JSON.stringify([key, value]));
+          return true;
+        },
+      });
+      vi.stubGlobal('document', { createElement: () => ({ getContext: () => ctx }) });
+      try {
+        const image = bakeMap(layout, 2);
+        const shore = bakeShoreField(bayLands(layout.lands, 0.5).lands, 512, 40);
+        return {
+          bounds: [image, ...image.tiles].map(box),
+          paint: hash.digest('hex'),
+          field: { ...shore, data: createHash('sha256').update(shore.data).digest('hex') },
+        };
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    }
+    expect(signature(CITY_WITH_BASE)).toEqual(signature(without));
   });
 
   it('covers every land outline and the channel with aligned 2 m/px tiles (#1513)', () => {
@@ -255,6 +290,19 @@ describe("Miami's map canvas lifetime (#1513)", () => {
     return { ...idleQueue(), ui, tick, initial, canvases, crossings, draws, browse: () => buttons.find((b) => b.textContent === 'Miami')!.onclick() };
   }
 
+  it('removes distant city icons and their touch targets only in the Miami overview', () => {
+    const { ui, browse } = openWorld();
+    expect(ui['fullMapPois']).toBe(ui.pois);
+    browse();
+    expect(ui['miamiOverview']).toBe(true);
+    expect(ui['fullMapPois'].length).toBeGreaterThan(0);
+    expect(ui['fullMapPois'].length).toBeLessThan(ui.pois.length);
+    expect(ui['fullMapPois'].every(p => p.z <= MIAMI_CHANNEL.south)).toBe(true);
+    ui['view'].scale = 1;
+    expect(ui['fullMapPois']).toBe(ui.pois);
+    ui.dispose();
+  });
+
   it('does no Miami work in a layout without the zone', async () => {
     const { ui, tick, canvases, queued } = openWorld({ ...CITY_WITH_BASE, lands: CITY_WITH_BASE.lands.filter((l) => !l.zone) });
     tick(ocean);
@@ -393,6 +441,7 @@ describe("the client's first download", () => {
     const graph = staticGraph(resolve(here, 'main.ts'));
     // The walk reached the map and the shared index.
     expect(graph.has(resolve(here, 'map-ui.ts'))).toBe(true);
+    expect(graph.has(resolve(here, 'map-labels.ts'))).toBe(false);
     expect(graph.has(resolve(shared, 'world/miami/lands.ts'))).toBe(true);
     expect([...graph].filter((f) => f.includes('miami-blockout') || f.endsWith('blockout-data.ts') || f.includes('miami-coast') || f.endsWith('coast-data.ts'))).toEqual([]);
     expect(graph.has(resolve(here, 'miami/coast.ts'))).toBe(false);

@@ -1,7 +1,8 @@
-import { ALL_SUPPLIES, SUPPLY_SITES, CHANNEL, MIAMI_CHANNEL, MIAMI_RANGE, MIAMI_RANGE_SLACK, MIAMI_SEA, POCKET_ZONE, landBounds, mapPois, miamiDistance, mapRoadGraph, routeTo, type BlockLayout, type Bounds, type Land, type MapPoi, type MiamiBlockout, type Route } from '@game/shared';
+import { ALL_SUPPLIES, SUPPLY_SITES, MIAMI_CHANNEL, MIAMI_RANGE, MIAMI_RANGE_SLACK, MIAMI_SEA, POCKET_ZONE, landBounds, mapPois, miamiDistance, mapRoadGraph, routeTo, type BlockLayout, type Bounds, type Land, type MapPoi, type MiamiBlockout, type Route } from '@game/shared';
+import type { MiamiTableLookup } from './miami/miami-tables';
 import type { MiamiMapTiles } from './miami/map-tiles';
 import { bakeMap, disposeBake, MAP_COLOURS, type BakedMap } from './map-bake';
-import { clampToRim, fitView, formatDistance, hitPoi, minimapPoint, minimapShown, minimapRadius, poiStyle, screenToWorld, worldToScreen, zoomAt, type MapView } from './map-math';
+import { MAP_SCALE_MIN, clampToRim, fitMiamiView, fitView, formatDistance, hitPoi, minimapPoint, minimapShown, minimapRadius, poiStyle, screenToWorld, worldToScreen, zoomAt, type MapView } from './map-math';
 
 const CSS = `
 .mm{position:fixed;left:calc(env(safe-area-inset-left) + 12px);top:calc(env(safe-area-inset-top) + 12px);z-index:11;font:600 11px system-ui,sans-serif;color:#fff;text-shadow:0 0 2px rgba(0,0,0,.9),0 0 2px rgba(0,0,0,.9),0 1px 3px rgba(0,0,0,.8),0 0 12px rgba(0,0,0,.35);transition:opacity .2s;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:none}
@@ -11,18 +12,28 @@ const CSS = `
 .mm-hint{margin-top:3px;color:rgba(255,255,255,.82);letter-spacing:.06em}
 @media (pointer:coarse){.mm-hint{display:none}}
 @media (max-width:420px){.mm{display:none}}
+@media (orientation:portrait) and (pointer:coarse){
+  .mm.miami{display:block;z-index:21}
+  .mm.miami .mm-hint{display:block;text-align:center}
+  body:has(.mm.miami:not(.off)) .tc-rotate{background:linear-gradient(transparent 55%,rgba(9,17,23,.82));align-items:flex-end;padding-bottom:calc(env(safe-area-inset-bottom) + 32px);font-size:15px}
+}
 .mp{position:fixed;inset:0;z-index:25;display:none;background:#0d2433;font:600 14px system-ui,sans-serif;color:#fff;touch-action:none;user-select:none;-webkit-user-select:none}
 .mp.on{display:block}
 .mp canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
-.mp-bar{position:absolute;left:0;right:0;top:0;display:flex;gap:8px;align-items:center;padding:calc(env(safe-area-inset-top) + 8px) calc(env(safe-area-inset-right) + 12px) 8px calc(env(safe-area-inset-left) + 12px);background:linear-gradient(rgba(5,14,20,.85),rgba(5,14,20,0));pointer-events:none}
+.mp-bar{position:absolute;left:0;right:0;top:0;display:flex;gap:8px;align-items:center;padding:calc(env(safe-area-inset-top) + 8px) calc(env(safe-area-inset-right) + 12px) 8px calc(env(safe-area-inset-left) + 12px);pointer-events:none}
 .mp-bar b{font-size:15px;letter-spacing:.1em;margin-right:auto}
-.mp-bar button,.mp-chips button{pointer-events:auto;font:inherit;color:#fff;background:rgba(20,34,44,.85);border:1px solid rgba(255,255,255,.35);border-radius:16px;min-height:34px;padding:0 12px;cursor:pointer;touch-action:manipulation}
-.mp-bar button.go{background:#b72a52;border-color:#ff8aa8}
+.mp-bar button,.mp-chips button{pointer-events:auto;font:inherit;min-height:34px;padding:0 12px;touch-action:manipulation}
 .mp-bar button[hidden]{display:none}
-.mp-chips{position:absolute;left:0;right:0;bottom:0;display:flex;gap:8px;overflow-x:auto;padding:24px calc(env(safe-area-inset-right) + 12px) calc(env(safe-area-inset-bottom) + 10px) calc(env(safe-area-inset-left) + 12px);background:linear-gradient(rgba(5,14,20,0),rgba(5,14,20,.88));-webkit-overflow-scrolling:touch;scrollbar-width:none}
-.mp-chips::-webkit-scrollbar{display:none}
+.mp-chips{position:absolute;left:0;right:0;bottom:0;display:flex;gap:8px;overflow-x:auto;padding:24px calc(env(safe-area-inset-right) + 12px) calc(env(safe-area-inset-bottom) + 10px) calc(env(safe-area-inset-left) + 12px)}
 .mp-chips button{flex:none;white-space:nowrap}
-.mp-chips button.on{background:#b72a52;border-color:#ff8aa8}
+@media (pointer:coarse){.mp-bar button,.mp-chips button{min-height:44px;min-width:44px}}
+@media (max-width:480px){
+  .mp-bar{gap:5px;flex-wrap:wrap}
+  .mp-bar button{padding:0 9px;font-size:13px}
+  .mp-bar b{display:none}
+  .mp-bar button[aria-label]{margin-left:auto}
+  .mp-bar .go{order:1}
+}
 `;
 
 export interface MapFrame {
@@ -141,6 +152,7 @@ export class MapUi {
   private routeFrom: { x: number; z: number } | null = null;
   private speed = 0;
   private radius = 70;
+  private labels?: typeof import('./map-labels');
   isOpen = false;
   waypoint: Waypoint | null = null;
   /** The player bounty's target, when there is one (set each frame by main): a gold pin on both maps. */
@@ -199,7 +211,7 @@ export class MapUi {
     if (this.isOpen) this.updateChips();
   }
 
-  constructor(private readonly layout: BlockLayout) {
+  constructor(private readonly layout: BlockLayout, private readonly lookup?: MiamiTableLookup) {
     this.style.textContent = CSS;
     document.head.appendChild(this.style);
     this.baked = bakeMap(layout, 2);
@@ -215,7 +227,8 @@ export class MapUi {
     this.miniLabel.className = 'mm-label';
     const hint = document.createElement('div');
     hint.className = 'mm-hint';
-    hint.textContent = 'M · MAP';
+    hint.textContent = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches ? 'MAP' : 'M · MAP';
+    this.mini.setAttribute('aria-label', 'Open the full map');
     this.mini.append(this.miniCanvas, this.miniLabel, hint);
     this.sizeMini();
 
@@ -235,7 +248,9 @@ export class MapUi {
     bar.append(title, me, fit);
     if (this.miamiBox) {
       const box = this.miamiBox;
-      bar.append(this.button('Miami', () => { this.view = fitView(box, this.canvas.clientWidth, this.canvas.clientHeight); }));
+      bar.append(this.button('Miami', () => {
+        this.view = fitMiamiView(box, this.canvas.clientWidth, this.canvas.clientHeight);
+      }));
     }
     bar.append(this.clearBtn, close);
     this.chips.className = 'mp-chips';
@@ -326,6 +341,8 @@ export class MapUi {
     if (!open) this.miniClock = 1 / MINI_FPS;
     this.overlay.classList.toggle('on', open);
     if (open) {
+      // Controls and icons stay usable during the first full-map label download.
+      if (!this.labels) void import('./map-labels').then((m) => { this.labels = m; this.style.textContent = CSS + m.panelSkin; }).catch((e) => console.warn('Map labels unavailable', e));
       document.exitPointerLock?.();
       this.sizeCanvas();
       const f = this.frame;
@@ -468,6 +485,15 @@ export class MapUi {
     }, { passive: false });
   }
 
+  // At phone fit the original city can be only a few pixels across. Keep hidden icons out of hit testing too.
+  private get miamiOverview(): boolean {
+    return this.view.minScale !== undefined && this.view.scale < MAP_SCALE_MIN && this.view.cz < MIAMI_CHANNEL.south;
+  }
+
+  private get fullMapPois(): readonly MapPoi[] {
+    return this.miamiOverview ? this.pois.filter((p) => p.z <= MIAMI_CHANNEL.south) : this.pois;
+  }
+
   private tap(sx: number, sy: number): void {
     const w = this.canvas.clientWidth;
     const h = this.canvas.clientHeight;
@@ -476,7 +502,7 @@ export class MapUi {
       this.selectSupply(site);
       return;
     }
-    const poi = hitPoi(this.pois, this.view, w, h, sx, sy, 24);
+    const poi = hitPoi(this.fullMapPois, this.view, w, h, sx, sy, 24);
     if (poi) {
       if (this.waypoint?.poi === poi.id) this.setWaypoint(null);
       else this.setWaypointTo(poi.id);
@@ -539,16 +565,16 @@ export class MapUi {
   }
 
   /** Only a view over Miami asks for the tile baker, coast rings and crossings. */
-  private miamiImages(view: Bounds): readonly BakedMap[] {
+  private miamiImages(view: Bounds, pixelsPerMetre: number): readonly BakedMap[] {
     this.miamiVisible = !!this.miamiBox && [MIAMI_SEA, MIAMI_CHANNEL].some((b) =>
       view.east > b.west && view.west < b.east && view.south > b.north && view.north < b.south);
     if (!this.miamiVisible) return [];
-    if (this.miami) return this.miami.images(view);
+    if (this.miami) return this.miami.images(view, pixelsPerMetre);
     if (!this.miamiLoad) {
       const load = this.miamiLoad = import('./miami/map-tiles');
       void load.then(({ MiamiMapTiles }) => {
         if (this.miamiLoad !== load) return; // Disposed or left range while loading.
-        this.miami = new MiamiMapTiles(this.miamiLands, this.miamiBlockout);
+        this.miami = new MiamiMapTiles(this.miamiLands, this.miamiBlockout, this.lookup);
       }).catch((e: unknown) => {
         if (this.miamiLoad !== load) return;
         this.miamiLoad = null;
@@ -573,7 +599,8 @@ export class MapUi {
     c.imageSmoothingQuality = 'high';
     // Only the images under the minimap (its view's radius, turned any way: up to √2 of the half-width).
     const reach = (half * Math.SQRT2) / px;
-    const miami = this.miamiImages({ west: f.x - reach, east: f.x + reach, north: f.z - reach, south: f.z + reach });
+    const miami = this.miamiImages({ west: f.x - reach, east: f.x + reach, north: f.z - reach, south: f.z + reach }, px / this.dpr);
+    this.mini.classList.toggle('miami', this.miamiVisible);
     for (const b of miami.length ? this.images.concat(miami) : this.images) {
       if (b.x0 > f.x + reach || b.z0 > f.z + reach || b.x0 + b.canvas.width / b.scale < f.x - reach || b.z0 + b.canvas.height / b.scale < f.z - reach) continue;
       const k = px / b.scale;
@@ -747,7 +774,7 @@ export class MapUi {
     }
     // Snap both sides of each shared boundary to the same device pixel at fractional zooms.
     const snap = (n: number) => Math.round(n * this.dpr) / this.dpr;
-    for (const b of this.miamiImages({ west: tl.x, east: br.x, north: tl.z, south: br.z })) {
+    for (const b of this.miamiImages({ west: tl.x, east: br.x, north: tl.z, south: br.z }, v.scale)) {
       const from = worldToScreen(v, w, h, b.x0, b.z0);
       const to = worldToScreen(v, w, h, b.x0 + b.canvas.width / b.scale, b.z0 + b.canvas.height / b.scale);
       c.drawImage(b.canvas, snap(from.x), snap(from.z), snap(to.x) - snap(from.x), snap(to.z) - snap(from.z));
@@ -757,75 +784,28 @@ export class MapUi {
       c.save();
       c.translate(o.x, o.z);
       c.scale(v.scale, v.scale);
-      // The cruise channel the high bridge spans: a dashed band across the bay, labelled once the map is near enough.
-      if (this.layout.highways?.length) {
-        c.setLineDash([12, 9]);
-        c.lineWidth = 1.5 / v.scale;
-        c.strokeStyle = 'rgba(160,210,240,.55)';
-        for (const x of [CHANNEL.west, CHANNEL.east]) {
-          c.beginPath();
-          c.moveTo(x, CHANNEL_REACH.north);
-          c.lineTo(x, CHANNEL_REACH.south);
-          c.stroke();
-        }
-        c.setLineDash([]);
-      }
+      if (this.layout.highways?.length) this.labels?.drawChannel(c, v.scale);
       strokeDecks(c, this.decks, 1 / v.scale);
       c.restore();
-      if (this.layout.highways?.length && v.scale > 0.12) {
-        const s = worldToScreen(v, w, h, (CHANNEL.west + CHANNEL.east) / 2, CHANNEL_REACH.north + 40);
-        c.save();
-        c.textAlign = 'center';
-        c.textBaseline = 'middle';
-        c.font = '600 11px system-ui,sans-serif';
-        c.fillStyle = 'rgba(190,225,245,.75)';
-        c.fillText('CRUISE CHANNEL', s.x, s.z);
-        c.restore();
-      }
+      if (this.layout.highways?.length) this.labels?.drawChannelName(c, v, w, h);
     }
 
-    // District names, down each island's west shore.
-    c.textAlign = 'right';
-    c.textBaseline = 'middle';
-    c.font = '700 12px system-ui,sans-serif';
-    c.fillStyle = 'rgba(255,255,255,.55)';
-    for (const l of this.layout.lands) {
-      if (l.zone || l.kind === 'bridge' || l.west - l.east > -60 || l.south - l.north < 60 || l.name.includes('beach') || l.name.includes('lawn') || l.name.includes('landing')) continue;
-      const s = worldToScreen(v, w, h, l.west - 5, (l.north + l.south) / 2);
-      c.fillText(l.name.toUpperCase(), s.x, s.z);
-    }
+    if (!this.miamiOverview) this.labels?.drawDistricts(c, v, w, h, this.layout.lands);
 
     if (this.route && this.route.points.length > 1) this.strokeRoute(c, this.route, (x, z) => { const s = worldToScreen(v, w, h, x, z); return { x: s.x, z: s.z }; }, 4, 1.5);
 
     c.textAlign = 'center';
     c.textBaseline = 'middle';
-    const placed: { x: number; y: number; w: number; h: number }[] = [];
     // The picked place first, so its label is never the one that gives way.
-    const order = [...this.pois].sort((a, b) => Number(this.waypoint?.poi === b.id) - Number(this.waypoint?.poi === a.id));
+    const order = [...this.fullMapPois].sort((a, b) => Number(this.waypoint?.poi === b.id) - Number(this.waypoint?.poi === a.id));
     const icons: { p: MapPoi; x: number; z: number }[] = [];
     const ir = v.scale < 0.8 ? 11 : 15;
-    const discs = this.pois.map((p) => { const s = worldToScreen(v, w, h, p.x, p.z); return { id: p.id, x: s.x - ir, y: s.z - ir, w: 2 * ir, h: 2 * ir }; });
     for (const p of order) {
       const s = worldToScreen(v, w, h, p.x, p.z);
       if (s.x < -30 || s.x > w + 30 || s.z < -30 || s.z > h + 30) continue;
       icons.push({ p, x: s.x, z: s.z });
-      const picked = this.waypoint?.poi === p.id;
-      if (v.scale < 1 && !picked) continue;
-      c.font = '600 12px system-ui,sans-serif';
-      const lines = picked && p.note ? [p.name, p.note] : [p.name];
-      const width = Math.max(...lines.map((t) => c.measureText(t).width));
-      const box = { x: s.x - width / 2, y: s.z + 18, w: width, h: lines.length * 14 + 4 };
-      const hit = (q: { x: number; y: number; w: number; h: number }) => box.x < q.x + q.w && q.x < box.x + box.w && box.y < q.y + q.h && q.y < box.y + box.h;
-      if (!picked && (placed.some(hit) || discs.some((d) => d.id !== p.id && hit(d)))) continue;
-      placed.push(box);
-      c.strokeStyle = 'rgba(0,0,0,.8)';
-      c.lineWidth = 3;
-      lines.forEach((t, i) => {
-        c.strokeText(t, s.x, s.z + 27 + i * 14);
-        c.fillStyle = i ? '#cfe3f0' : '#fff';
-        c.fillText(t, s.x, s.z + 27 + i * 14);
-      });
     }
+    this.labels?.drawLabels(c, icons, ir, v.scale, this.waypoint?.poi);
     // Icons over the labels, so a crowd of places still shows each one.
     const r = ir;
     for (const { p, x, z } of icons) {
@@ -913,9 +893,6 @@ interface MapDeck {
   points: { x: number; z: number }[];
   width: number;
 }
-
-/** How far north and south of the highway the map's channel band runs (m). */
-const CHANNEL_REACH = { north: -420, south: 400 } as const;
 
 /** The layout's viaducts as map lines: a point every few metres where they bend, the straights in one piece. */
 function mapDecks(layout: BlockLayout): MapDeck[] {

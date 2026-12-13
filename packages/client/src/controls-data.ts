@@ -44,7 +44,7 @@ export const CONTROL_GROUPS: readonly ControlGroup[] = [
       row(['KeyE'], ['ENTER'], 'Take the water taxi (at a ferry dock)'),
       row(['KeyE'], ['ENTER'], 'Use: get in a vehicle, open doors, buy, sit, talk'),
       row(['Escape'], null, 'Open settings or resume play'),
-      row(['KeyM'], null, 'Open the full map'),
+      row(['KeyM'], ['MAP'], 'Open the full map', 'Tap the minimap to open the full map'),
       row(['F2'], null, 'Room standings, ping and voice mutes'),
       row(['KeyP'], null, 'Police on / off for you (also in the menu)'),
       row(['KeyN'], null, 'Mute the sound'),

@@ -195,6 +195,10 @@ export const PLACES: readonly PlaceSpec[] = [
   { id: 'breakwaiter', name: 'Miami: The Breakwaiter (Breakwater, 940 Ocean Drive)', ...mi(140, -578), look: mi(102, -585) },
   { id: 'brooklyner', name: 'Miami: The Brooklyner pool deck (Clevelander, 1020 Ocean Drive)', ...mi(145, -663), look: mi(100, -674) },
   { id: 'cardoza', name: 'Miami: The Cardoza (Cardozo, 1300 Ocean Drive)', ...mi(194, -1048), look: mi(182, -1051) },
+  { id: 'watson-island', name: 'Miami: Watson Island', ...MIAMI_SPOTS.watsonIsland },
+  { id: 'star-island', name: 'Miami: Star Island', ...mi(-1870, -314) },
+  { id: 'di-lido', name: 'Miami: Di Lido Island', ...mi(-2720, -1800) },
+  { id: 'fisher-island', name: 'Miami: Fisher Island', ...mi(-980, 1460) },
   // Miami's crossings (MI4). Face along the baked carriageway, with a Cheetah ahead at the same level.
   { id: 'macarthur', name: 'Miami: MacArthur Causeway, west bridge crest facing South Beach', ...mi(-4936.2, -1363), look: mi(-4856.4, -1368.5) },
   { id: 'venetian', name: 'Miami: Venetian Way, mainland landing facing east', ...mi(-5360, -1629), look: mi(-5280, -1633.7) },

@@ -2,6 +2,9 @@ import { MIAMI_CHANNEL, MIAMI_SEA, type Bounds, type Land, type MiamiBlockout } 
 import type { MiamiCrossing } from '@game/shared/miami-crossings-code';
 import { disposeBake, MAP_COLOURS, type BakedMap } from '../map-bake';
 import { provideCoast } from './coast';
+import { readMiamiMap, type MiamiMapData } from '@game/shared/miami-tables';
+import { browserInflate, MiamiTablesClient, type MiamiTableLookup } from './miami-tables';
+import { paintMiamiLayers } from './map-layers';
 
 export const MIAMI_MAP_PX = 1024;
 const MAX_TILES = 6;
@@ -183,17 +186,52 @@ export class MiamiMapTiles {
   private wanted: Bounds[] = [];
   private cancel: (() => void) | null = null;
 
-  constructor(private readonly lands: readonly Land[], private blockout: MiamiBlockout | null) {}
+  private tables: MiamiTablesClient | null = null;
+  private data: MiamiMapData | null = null;
+  private readonly painting = new Map<Bounds, Generator<void, void>>();
+  private buildings = false;
+  private worstSlice = 0;
+
+  constructor(private readonly lands: readonly Land[], private blockout: MiamiBlockout | null, private readonly lookup?: MiamiTableLookup) {}
+
+  private requestLayers(): void {
+    if (!this.lookup?.('miami/map')) return;
+    const tables = this.tables = new MiamiTablesClient(this.lookup);
+    void tables.load('miami/map').then((file) => readMiamiMap(file, browserInflate)).then((data) => {
+      if (this.tables !== tables) return;
+      this.data = data;
+      this.invalidate();
+    }).catch((error: unknown) => {
+      if (this.tables === tables) console.warn('Miami map detail unavailable', error);
+    });
+  }
+
+  private invalidate(): void {
+    for (const job of this.painting.values()) job.return();
+    this.painting.clear();
+    for (const tile of this.cache.keys()) this.dirty.add(tile);
+  }
+
+  get stats() {
+    return {
+      detailed: !!this.data, buildings: this.buildings, maxSliceMs: this.worstSlice, resident: this.cache.size,
+      ready: this.wanted.length > 0 && this.wanted.every((t) => this.cache.has(t) && !this.dirty.has(t)),
+    };
+  }
 
   setBlockout(data: MiamiBlockout): void {
     if (this.blockout === data) return;
     this.blockout = data;
-    // Keep the coast visible until the tile can be repainted in place, streets then crossings.
-    for (const tile of this.cache.keys()) this.dirty.add(tile);
+    if (!this.data) this.invalidate();
   }
 
-  images(view: Bounds): BakedMap[] {
+  images(view: Bounds, pixelsPerMetre = 0): BakedMap[] {
     const wanted = visibleMiamiTiles(view);
+    if (wanted.length && !this.tables) this.requestLayers();
+    if (this.buildings !== (pixelsPerMetre > 1)) {
+      this.buildings = pixelsPerMetre > 1;
+      if (this.data) this.invalidate();
+    }
     this.wanted = wanted;
     const result: BakedMap[] = [];
     for (const tile of wanted) {
@@ -220,19 +258,41 @@ export class MiamiMapTiles {
     this.cancel = null;
     const tile = this.wanted.find((t) => !this.cache.has(t)) ?? this.wanted.find((t) => this.dirty.has(t));
     if (!tile) return;
+    const start = performance.now();
     const prior = this.cache.get(tile);
     if (!prior && this.cache.size >= MAX_TILES) {
       // Every visible hit was touched above. The least recently used entry is outside this view.
       const [oldest, bitmap] = this.cache.entries().next().value!;
+      this.painting.get(oldest)?.return();
+      this.painting.delete(oldest);
       disposeBake(bitmap);
       this.cache.delete(oldest);
       this.dirty.delete(oldest);
     }
-    const image = bakeMiamiTile(this.lands, tile, prior?.canvas);
-    if (this.blockout) drawMiamiBlockout(image, this.blockout);
-    drawMiamiCrossings(image, this.crossings);
-    this.cache.set(tile, image);
-    this.dirty.delete(tile);
+    let job = this.painting.get(tile);
+    if (!job) {
+      const image = bakeMiamiTile(this.lands, tile, prior?.canvas);
+      this.cache.set(tile, image);
+      if (this.data) {
+        job = paintMiamiLayers(image, this.data, this.buildings);
+        this.painting.set(tile, job);
+      } else if (this.blockout) drawMiamiBlockout(image, this.blockout);
+    }
+    let finished = !job;
+    if (job) {
+      while (performance.now() - start < 5) {
+        if (job.next().done) {
+          finished = true;
+          break;
+        }
+      }
+    }
+    if (finished) {
+      drawMiamiCrossings(this.cache.get(tile)!, this.crossings);
+      this.painting.delete(tile);
+      this.dirty.delete(tile);
+    } else this.dirty.add(tile);
+    this.worstSlice = Math.max(this.worstSlice, performance.now() - start);
   };
 
   pause(): void {
@@ -243,6 +303,10 @@ export class MiamiMapTiles {
 
   clear(): void {
     this.pause();
+    this.invalidate();
+    this.tables?.dispose();
+    this.tables = null;
+    this.data = null;
     for (const image of this.cache.values()) disposeBake(image);
     this.cache.clear();
     this.dirty.clear();

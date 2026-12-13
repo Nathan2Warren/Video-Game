@@ -1,0 +1,37 @@
+{
+  "metrics": [
+    {
+      "place": "watson-island",
+      "drawCalls": 69,
+      "triangles": 268590,
+      "texturesSize": 383077454,
+      "lights": 0,
+      "x": 223,
+      "z": -9284,
+      "status": "connected",
+      "id": 1,
+      "hour": 14,
+      "tiles": {
+        "detailed": true,
+        "buildings": false,
+        "maxSliceMs": 5.300000000046566,
+        "resident": 1,
+        "ready": true
+      }
+    },
+    {
+      "label": "all",
+      "detailed": true,
+      "buildings": false,
+      "maxSliceMs": 6.400000000023283,
+      "resident": 6,
+      "ready": true,
+      "cx": 804.1500000000001,
+      "cz": -7588,
+      "scale": 0.04064348398669437,
+      "minScale": 0.04064348398669437
+    }
+  ],
+  "same": true,
+  "errors": []
+}

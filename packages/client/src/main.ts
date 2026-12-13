@@ -2157,7 +2157,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   const input = new InputSampler(renderer.domElement);
   const touchUi = detectTouch(location.search);
   // The minimap and the full map (M, or the MAP button on a phone), drawn from the layout.
-  const mapUi = new MapUi(layout);
+  const mapUi = new MapUi(layout, (id) => assets.miamiTable(id));
   disposers.push(() => mapUi.dispose());
   const touchControls = touchUi ? mountTouchControls(input.touch) : null;
   // 48 frames is 3.2 s at 15 Hz: the kill cam replays the last 2.5 s of them (kill-cam.ts), and interpolation needs only the newest few.

@@ -117,6 +117,8 @@ function bakeArea(layout: BlockLayout, area: Area, scale: number): BakedMap {
  * own, so the open water between doesn't cost a canvas of tens of millions of pixels (more than a phone allows).
  */
 export function bakeMap(layout: BlockLayout, scale = 2): BakedMap & { tiles: BakedMap[] } {
+  // Exclude Miami from the paint passes too, including after a lazy coast load.
+  layout = { ...layout, lands: layout.lands.filter((l) => l.zone !== 'miami') };
   // Sawgrass Island's hammocks are drawn on the island's own image (bakeGlade), with its marsh and creeks.
   const isles = layout.lands.filter((l) => l.outline && !l.zone && !GLADES_LANDS.includes(l));
   // A key's landing jetty (cays.ts) is drawn on its key's tile, not stretching the city's image out to it.

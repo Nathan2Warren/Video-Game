@@ -16,3 +16,4 @@ export * from './street-trees';
 export * from './trees-table';
 export * from './street-furniture';
 export * from './furniture-table';
+export * from './map-table';

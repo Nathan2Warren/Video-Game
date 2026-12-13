@@ -1920,6 +1920,12 @@ The [offline seam register](ground-seams/README.md) compares the #1339 proposed 
 
 At 2 m inland, 681 of 5,546 hard-edge vertices have a crest below packed ground. The [full list of wall gaps](ground-seams/walls.csv) includes signed deficits and 712 uncheckable vertices. Neither the packed field nor a strip-derived crest resolves the missing survey. Repeat the in-game comparison once the runtime field and final bridge decks are available.
 
+### Island and mainland map detail (#1513)
+
+The map uses the shipped drivable street widths and classes until #1450 supplies the road graph. These are class defaults. Five clipped streets use the bridge fractions on their shipped centreline. Linear piers use a 2 m map stroke. Pier areas follow their polygons. Three beach point records have no area to fill. Footprints use the packet outlines clipped at the sea wall, with courtyards left open.
+
+Virginia Key is shoreline only. Three land polygons with two lagoon holes come from CUSP record 28613 and stop at the southern sea wall. They supply no collision or terrain. The map omits Key Biscayne. Other islands use the same coast geometry as the world. Watson, Fisher, Star and Di Lido links are viewing positions for checking the map. Close zoom shows building outlines with a light fill above one CSS pixel per metre.
+
 ## Water taxis (#1509)
 
 Both Miami landings serve Isla Larga town and the city waterfront. The routes, instant crossing behind a 400 ms fade each way, 24-tick crossing, 60-second wait from arrival and refusal with any police stars are gameplay choices. The last rule awaits owner review. There is no timetabled sailing. Riders leave vehicles and carried items behind before boarding.

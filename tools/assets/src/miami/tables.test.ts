@@ -13,9 +13,10 @@ import { MIAMI_TREE_SPECIES } from '../../../../packages/shared/src/world/miami/
 import { readMiamiLamps } from '../../../../packages/shared/src/world/miami/lamps-table';
 import { MIAMI_LAMP_TINTS, MIAMI_LAMP_TYPES } from '../../../../packages/shared/src/world/miami/street-lights';
 import { miamiGroundY } from '../../../../packages/shared/src/world/miami/ground';
-import { MIAMI_ORIGIN, miamiToWorld, navd88ToGameY } from '../../../../packages/shared/src/world/miami/frame';
+import { MIAMI_ORIGIN, MIAMI_SEA, miamiToWorld, navd88ToGameY } from '../../../../packages/shared/src/world/miami/frame';
 import { readMiamiFurniture } from '../../../../packages/shared/src/world/miami/furniture-table';
 import { MIAMI_FURNITURE_KINDS } from '../../../../packages/shared/src/world/miami/street-furniture';
+import { MIAMI_MAP_ROADS, MIAMI_MAP_USES, readMiamiMap, type MiamiMapLayer } from '../../../../packages/shared/src/world/miami/map-table';
 import { EXTRA_SHIPPED_DATA } from '../../../miami/src/data-hash';
 import { encodeColumns, sourcesSha256, writeMiamiTable } from './container';
 import { MIAMI_TABLES } from './registry';
@@ -71,6 +72,92 @@ describe('Miami tables (#1551)', () => {
 
   it('registers every id the game may ask for, and only those', () => {
     expect(MIAMI_TABLES.map((s) => s.id).sort()).toEqual([...MIAMI_TABLE_IDS].sort());
+  });
+
+  it('miami/map preserves road centres, carriageway widths and bridge casing boundaries (#1513)', async () => {
+    const { roads } = await readMiamiMap(built.get('miami/map')!, inflate);
+    type Road = { class: string; widthM: number; bridge?: boolean; bridgeAt?: number[][]; points: [number, number][] };
+    const source = JSON.parse(readFileSync(join(repo, 'assets/miami/streets.json'), 'utf8')) as { items: Road[] };
+    const asphalt = source.items.filter((s) => !['footway', 'cycleway', 'path', 'steps', 'pedestrian', 'track'].includes(s.class));
+    let sampled = 0;
+    let worst = 0;
+    let i = 0;
+    let bridges = 0;
+    for (const s of asphalt) {
+      // Check every uncut centreline (well over the 200 requested), sampling all vertices in pixel space.
+      const pieces = new Set([0, 1, ...(s.bridgeAt ?? []).flat()]).size - 1;
+      if (pieces === 1) {
+        const start = roads.start[i]!;
+        if (roads.start[i + 1]! - start !== s.points.length) throw new Error(`road ${i} lost a vertex`);
+        for (let v = 0; v < s.points.length; v++) {
+          const p = miamiToWorld(...s.points[v]!);
+          const k = (start + v) * 2;
+          worst = Math.max(worst, Math.hypot(roads.xz[k]! - p.x, roads.xz[k + 1]! - p.z) / 2);
+        }
+        sampled++;
+      }
+      let deck = 0;
+      for (let j = 0; j < pieces; j++, i++) {
+        if (MIAMI_MAP_ROADS[roads.kind[i]!] !== s.class || Math.abs(roads.width[i]! - s.widthM) > 0.001) throw new Error(`road ${i} class or width`);
+        if (j > 0) {
+          const k = 2 * roads.start[i]!;
+          expect(roads.xz[k]).toBe(roads.xz[k - 2]);
+          expect(roads.xz[k + 1]).toBe(roads.xz[k - 1]);
+        }
+        deck += roads.bridge[i]!;
+      }
+      if (!!deck !== !!s.bridge) throw new Error(`road ${i} bridge mismatch`);
+      bridges += deck;
+    }
+    expect(sampled).toBeGreaterThanOrEqual(200);
+    expect(worst).toBeLessThan(0.001); // 1 mm per metre, well inside the 2 px map tolerance.
+    expect(bridges).toBeGreaterThan(0);
+    expect(i).toBe(roads.count);
+  });
+
+  it('miami/map keeps island footprints, pier types, Virginia Key coast and lagoon holes inside the sea (#1513)', async () => {
+    const data = await readMiamiMap(built.get('miami/map')!, inflate);
+    const { islands, landuse, buildings } = data;
+    type Shape = { island?: string; outline: [number, number][]; holes?: unknown[] };
+    const src = JSON.parse(readFileSync(join(repo, 'assets/miami/buildings.json'), 'utf8')) as { items: Shape[] };
+    expect(buildings.count).toBe(src.items.length);
+    const covered = new Set<string>();
+    src.items.forEach((b, i) => {
+      if (!b.island) return;
+      covered.add(b.island);
+      const p = miamiToWorld(...b.outline[0]!);
+      const k = i * 4;
+      if (p.z >= MIAMI_SEA.north && p.z <= MIAMI_SEA.south) {
+        if (p.x < buildings.bounds[k]! - 0.002 || p.z < buildings.bounds[k + 1]! - 0.002 || p.x > buildings.bounds[k + 2]! + 0.002 || p.z > buildings.bounds[k + 3]! + 0.002) {
+          throw new Error(`missing ${b.island} footprint ${i}`);
+        }
+      }
+      expect(buildings.ring[i + 1]! - buildings.ring[i]!).toBe(1 + (b.holes?.length ?? 0));
+    });
+    expect([...covered]).toEqual(expect.arrayContaining(['watson-causeway', 'palm-island', 'hibiscus-island', 'star-island', 'biscayne-island', 'san-marco', 'san-marino', 'di-lido', 'rivo-alto', 'belle-isle', 'brickell-key', 'fisher-island', 'portmiami', 'virginia-key']));
+    const uses = [...landuse.kind].map((kind) => MIAMI_MAP_USES[kind]);
+    for (const kind of MIAMI_MAP_USES) expect(uses).toContain(kind);
+    expect(uses.filter((k) => k === 'pier')).toHaveLength(236);
+    expect(uses.filter((k) => k === 'marina')).toHaveLength(9);
+    expect(uses.filter((k, i) => k === 'pier' && landuse.width[i]! > 0)).toHaveLength(194);
+    for (const layer of Object.values(data) as MiamiMapLayer[]) {
+      for (let i = 0; i < layer.xz.length; i += 2) {
+        const x = layer.xz[i]!;
+        const z = layer.xz[i + 1]!;
+        if (!(x >= MIAMI_SEA.west && x <= MIAMI_SEA.east && z >= MIAMI_SEA.north && z <= MIAMI_SEA.south)) throw new Error(`outside Miami at ${x},${z}`);
+      }
+    }
+    // Every clipped CUSP vertex, including the holes, stays identical at source precision.
+    const coast = JSON.parse(readFileSync(join(repo, 'assets/miami/shoreline.json'), 'utf8')) as { items: { sourceShpRecord: number; points: [number, number][] }[] };
+    const key = (x: number, z: number) => x.toFixed(2) + ',' + z.toFixed(2);
+    const vertices = new Set<string>();
+    for (let i = 0; i < islands.xz.length; i += 2) vertices.add(key(islands.xz[i]!, islands.xz[i + 1]!));
+    for (const c of coast.items.filter((c) => c.sourceShpRecord === 28613)) for (const pt of c.points) {
+      const { x, z } = miamiToWorld(...pt);
+      expect(vertices.has(key(x, z))).toBe(true);
+    }
+    expect(islands.count).toBe(3);
+    expect(islands.start.length - 1 - islands.count).toBe(2);
   });
 
   it('miami/ground round-trips: every tile decodes to exactly what the generator wrote', async () => {

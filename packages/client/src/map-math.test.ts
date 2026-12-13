@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAP_SCALE_MIN, clampToRim, fitView, formatDistance, hitPoi, minimapPoint, minimapRadius, screenToWorld, worldToScreen, zoomAt, minimapShown } from './map-math';
+import { MAP_SCALE_MIN, clampToRim, fitMiamiView, fitView, formatDistance, hitPoi, minimapPoint, minimapRadius, screenToWorld, worldToScreen, zoomAt, minimapShown } from './map-math';
 import { POCKET_ZONE } from '@game/shared';
 
 describe('minimap projection', () => {
@@ -45,6 +45,17 @@ describe('full map view', () => {
     expect(after.z).toBeCloseTo(before.z, 9);
     expect(zoomAt(v, 800, 400, 0, 0, 100).scale).toBe(6);
     expect(zoomAt(v, 800, 400, 0, 0, 0.001).scale).toBe(MAP_SCALE_MIN);
+  });
+
+  it('pinches smoothly in both directions from the portrait Miami fit', () => {
+    const fit = fitMiamiView({ west: 0, east: 8960, north: 0, south: 5600 }, 390, 844);
+    expect(fit.scale * 8960).toBeCloseTo(358);
+    const pinch = (v: typeof fit, factor: number) => zoomAt(v, 390, 844, 88, 304, factor);
+    expect(pinch(fit, 0.99).scale).toBe(fit.scale);
+    const closer = pinch(fit, 1.01);
+    expect(closer.scale).toBeCloseTo(fit.scale * 1.01, 8);
+    expect(pinch(closer, 0.9).scale).toBe(fit.scale);
+    expect(screenToWorld(closer, 390, 844, 88, 304).x).toBeCloseTo(screenToWorld(fit, 390, 844, 88, 304).x, 8);
   });
 
   it('fits a tall world into a wide screen', () => {

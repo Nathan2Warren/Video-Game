@@ -1,4 +1,4 @@
-import type { MapPoi, Pt } from '@game/shared';
+import type { Bounds, MapPoi, Pt } from '@game/shared';
 
 /** What each place looks like on the map: a glyph in a coloured disc. Keyed by place id first, then by kind. */
 export interface PoiStyle {
@@ -76,6 +76,8 @@ export interface MapView {
   cx: number;
   cz: number;
   scale: number;
+  /** Keep the full region reachable by pinching back out from a narrow-screen fit. */
+  minScale?: number;
 }
 
 /** The full map's furthest zoom (px per metre): far enough out to see the city and real Miami, 5 to 10 km north, on one screen. */
@@ -87,15 +89,23 @@ export const screenToWorld = (v: MapView, w: number, h: number, sx: number, sy: 
 
 /** Zooms by `factor` keeping the world point under screen (sx, sy) where it is. */
 export function zoomAt(v: MapView, w: number, h: number, sx: number, sy: number, factor: number): MapView {
-  const scale = Math.min(MAP_SCALE_MAX, Math.max(MAP_SCALE_MIN, v.scale * factor));
+  const scale = Math.min(MAP_SCALE_MAX, Math.max(v.minScale ?? MAP_SCALE_MIN, v.scale * factor));
   const at = screenToWorld(v, w, h, sx, sy);
-  return { scale, cx: at.x - (sx - w / 2) / scale, cz: at.z - (sy - h / 2) / scale };
+  return { ...v, scale, cx: at.x - (sx - w / 2) / scale, cz: at.z - (sy - h / 2) / scale };
 }
 
 /** A view that shows the whole rectangle with a margin. */
 export function fitView(bounds: { west: number; east: number; north: number; south: number }, w: number, h: number, margin = 24): MapView {
   const scale = Math.min(MAP_SCALE_MAX, Math.max(MAP_SCALE_MIN * 0.5, Math.min((w - margin * 2) / (bounds.east - bounds.west), (h - margin * 2) / (bounds.south - bounds.north))));
   return { cx: (bounds.west + bounds.east) / 2, cz: (bounds.north + bounds.south) / 2, scale };
+}
+
+/** Both coasts must fit between the phone controls, even below the normal zoom floor. */
+export function fitMiamiView(box: Bounds, w: number, h: number): MapView {
+  const v = fitView(box, w, h);
+  v.scale = Math.min(v.scale, Math.max(1, w - 32) / (box.east - box.west), Math.max(1, h - 122) / (box.south - box.north));
+  v.minScale = Math.min(MAP_SCALE_MIN, v.scale);
+  return v;
 }
 
 /** The place under a tap, nearest first, within `reach` px of its icon. */

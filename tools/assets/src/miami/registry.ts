@@ -12,6 +12,7 @@ import { tileAt, tileKey } from '../../../../packages/shared/src/world/miami/gri
 import { groundOriginTile } from '../../../../packages/shared/src/world/miami/ground-pack';
 import { MIAMI_ORIGIN } from '../../../../packages/shared/src/world/miami/frame';
 import { CROSSING_COLUMNS } from '../../../../packages/shared/src/world/miami/crossing-profiles';
+import { MIAMI_MAP_TABLE } from './map';
 import { encodeColumns, sourcesSha256, type TableIn } from './container';
 
 /**
@@ -330,6 +331,7 @@ const base: readonly MiamiTableSpec[] = [
       };
     },
   },
+  MIAMI_MAP_TABLE,
 ];
 
 /** The server keeps its complete tables. Each view fetches the same encoding for just its owned tiles. */
