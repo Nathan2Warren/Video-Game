@@ -101,7 +101,10 @@ export function viaductColliders(viaducts: readonly Viaduct[], maxTurn?: number,
           const [cx, cz] = [a.x + (b.x - a.x) * fm - dz * off, a.z + (b.z - a.z) * fm + dx * off];
           const ch = a.h + (b.h - a.h) * fm;
           const bh = VIADUCT_BARRIER / 2;
-          const joined = (m0 === undefined ? 0 : 1) | (m1 === undefined ? 0 : 2);
+          // At an end that runs on into another viaduct's (Viaduct.joins), its barrier glances on to the next one's.
+          const joinsStart = k === 0 && r === 0 && v.joins?.[0] === true;
+          const joinsEnd = k + 2 === cuts.length && r + 1 === runs.length && v.joins?.[1] === true;
+          const joined = (m0 === undefined && !joinsStart ? 0 : 1) | (m1 === undefined && !joinsEnd ? 0 : 2);
           out.push({ kind: 'barrier', ...(joined ? { joined } : {}), x: cx + ux * bh, y: ch + uy * bh, z: cz + uz * bh, hx: ((t1 - t0) * slope) / 2, hy: bh, hz: (VIADUCT_BARRIER_WIDTH + back) / 2, q });
         }
       }

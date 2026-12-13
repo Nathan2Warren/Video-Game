@@ -23,6 +23,7 @@ import CROSSINGS_JSON from '../../../../../assets/miami/crossings.json';
 import { MIAMI_LANDS } from './lands';
 import { provideMiamiCoast } from './coast-provide';
 import { crossingLookup } from './crossings';
+import { ViaductIndex } from '../../viaduct';
 
 describe('physical deck lookups (#1339)', () => {
   const records = new Map(CROSSINGS_JSON.crossings.map((c) => [c.id, {
@@ -220,6 +221,67 @@ describe('Miami crossings data (MI4, baked F2 #1570)', () => {
     }
     // MacArthur runs on into I-395 both ways (regression: westbound dropped 5.5 m onto it).
     expect(joints).toBe(4);
+  });
+
+  it('closes the joint where two carriageways meet end to end: no slit to see or drop through (MacArthur into I-395)', () => {
+    // Regression: MacArthur westbound met I-395 westbound 0.3 m short and 5 degrees round, each deck cut square to its
+    // own line, which left a wedge open across the road (up to 1.5 m wide at one barrier) with the ground 8 m below.
+    const all = crossings();
+    const index = new ViaductIndex(all.map((m) => m.viaduct));
+    let joints = 0;
+    for (const m of all) {
+      const v = m.viaduct;
+      const last = v.points.length - 1;
+      const p = v.points[last]!;
+      for (const o of all) {
+        if (o === m || Math.hypot(o.viaduct.points[0]!.x - p.x, o.viaduct.points[0]!.z - p.z) > 1) continue;
+        joints++;
+        const q = o.viaduct.points[0]!;
+        expect(Math.hypot(q.x - p.x, q.z - p.z), `${m.data.id} meets ${o.data.id}`).toBeLessThan(0.01);
+        // Across the whole road, a few centimetres to a metre either side of the joint, a deck at the joint's height.
+        const into = crossingPose(o.viaduct, 0.5);
+        const from = crossingPose(v, v.s[last]! - 0.5);
+        const [dx, dz] = [into.dx + from.dx, into.dz + from.dz];
+        const l = Math.hypot(dx, dz);
+        const w = Math.min(v.width, o.viaduct.width) / 2;
+        for (const along of [-1, -0.3, -0.05, -0.01, 0.01, 0.05, 0.3, 1])
+          for (let f = -0.97; f <= 0.97; f += 0.097) {
+            const [x, z] = [p.x + (dx / l) * along - (dz / l) * w * f, p.z + (dz / l) * along + (dx / l) * w * f];
+            const road = index.surfaceAt(x, z, p.h + 0.5);
+            expect(road && Math.abs(road.h - p.h), `${m.data.id} into ${o.data.id}: ${along} m along, ${(f * w).toFixed(1)} m across`).toBeLessThan(0.05);
+          }
+      }
+    }
+    expect(joints).toBe(2);
+  });
+
+  it('eases each road round onto a joint\'s line: no kink in the road, its barriers or its lane lines', () => {
+    const all = crossings();
+    const turns = (v: MiamiCrossing['viaduct'], from: number, to: number): number[] => {
+      const out: number[] = [];
+      for (let i = Math.max(1, from); i < Math.min(v.points.length - 1, to); i++) {
+        const [a, b, c] = [v.points[i - 1]!, v.points[i]!, v.points[i + 1]!];
+        out.push(Math.abs(Math.atan2((b.x - a.x) * (c.z - b.z) - (b.z - a.z) * (c.x - b.x), (b.x - a.x) * (c.x - b.x) + (b.z - a.z) * (c.z - b.z))));
+      }
+      return out;
+    };
+    let joints = 0;
+    for (const m of all) {
+      const v = m.viaduct;
+      const p = v.points[v.points.length - 1]!;
+      const o = all.find((r) => r !== m && Math.hypot(r.viaduct.points[0]!.x - p.x, r.viaduct.points[0]!.z - p.z) < 0.01);
+      if (!o) continue;
+      joints++;
+      // Over the last and first 40 m either side, and across the joint itself (one road's last stretch to the other's
+      // first), no station turns more than 1.4 degrees (a rounded corner's stations turn up to ARC_STEP, 1.1 degrees);
+      // the two lines' ends meet 5 degrees round from each other.
+      const near = v.s.findIndex((s) => s > v.s[v.s.length - 1]! - 40);
+      const far = o.viaduct.s.findIndex((s) => s > 40);
+      const [a, b] = [v.points[v.points.length - 2]!, o.viaduct.points[1]!];
+      const across = Math.abs(Math.atan2((p.x - a.x) * (b.z - p.z) - (p.z - a.z) * (b.x - p.x), (p.x - a.x) * (b.x - p.x) + (p.z - a.z) * (b.z - p.z)));
+      for (const turn of [...turns(v, near, v.points.length), ...turns(o.viaduct, 0, far), across]) expect(turn, `${m.data.id} into ${o.data.id}`).toBeLessThan(0.025);
+    }
+    expect(joints).toBe(2);
   });
 
   it("carries the lane counts the bridges' records publish (assets/miami/water/bridges.json)", () => {
@@ -819,6 +881,33 @@ describe('driving the crossings end to end (AC5)', () => {
     expect(report.length).toBe(27);
     expect(open().filter(isLow).length).toBe(15);
   }, 300_000);
+
+  it('drives a car across the MacArthur\'s joints with I-395 along either barrier: no gap to drop into, no end to catch on', () => {
+    // Regression: the wedge left open where MacArthur westbound met I-395 (1.5 m wide at one barrier) left the car with
+    // no road under it; eastbound, MacArthur's barrier stands 5 cm inside I-395's (13.1 m wide against 13.2) and a car
+    // brushing the barrier stopped dead on its end.
+    for (const [from, to] of [['macarthur-wb', 'i-395-wb'], ['i-395-eb', 'macarthur-eb']] as const) {
+      const [a, b] = [byId(from), byId(to)];
+      const len = a.viaduct.s[a.viaduct.s.length - 1]!;
+      for (const side of [-1, 1]) {
+        const off = side * (a.viaduct.width / 2 - 1.5);
+        const p = crossingPose(a.viaduct, len - 25);
+        const car = { ...createVehicle(902, p.x - p.dz * off, p.z + p.dx * off, Math.atan2(-p.dx, -p.dz)), y: p.h, speed: 20 };
+        sim.setVehicle(car);
+        const v = sim.vehicles.get(902)!;
+        let past = 0;
+        for (let t = 0; t < 75; t++) {
+          sim.driveAI(v, { throttle: 0.3, steer: 0 }, TICK_DT);
+          const road = sim.physics.viaducts.surfaceAt(v.x, v.z, v.y + 0.5);
+          expect(road, `${from} side ${side} tick ${t}: a road under the car`).toBeDefined();
+          expect(Math.abs(v.y - road!.h), `${from} side ${side} tick ${t}`).toBeLessThan(0.3);
+          if (road!.viaduct === sim.physics.viaducts.viaducts.indexOf(b.viaduct)) past++;
+        }
+        sim.removeVehicle(902);
+        expect(past, `${from} side ${side} reached ${to}`).toBeGreaterThan(10);
+      }
+    }
+  }, 120_000);
 
   it('slides a car pressed into the barrier round the bends without catching on a joint', () => {
     // The bends: Port Boulevard westbound's S at the port bridge, the MacArthur's curve down to the Venetian, I-395's

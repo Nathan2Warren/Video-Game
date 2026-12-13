@@ -42,8 +42,10 @@ export function stationsOf(m: MiamiCrossing, tol: number): Station[] {
   }
   keep.push(p.length - 1);
   return keep.map((i, k) => {
-    const prev = p[keep[Math.max(0, k - 1)]!]!;
-    const next = p[keep[Math.min(keep.length - 1, k + 1)]!]!;
+    // Each end square to the road's own last stretch, as the wheels' surface and the deck colliders stop: where a road
+    // runs on into another (shared crossings.ts joinEnds) both then stop on one cut, with no sliver open between them.
+    const prev = k === keep.length - 1 ? p[i - 1]! : p[keep[Math.max(0, k - 1)]!]!;
+    const next = k === 0 ? p[1]! : p[keep[Math.min(keep.length - 1, k + 1)]!]!;
     const [dx, dz] = [next.x - prev.x, next.z - prev.z];
     const l = Math.hypot(dx, dz) || 1;
     // Right of travel (x east, z south): (-dz, dx).

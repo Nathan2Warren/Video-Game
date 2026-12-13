@@ -58,6 +58,12 @@ export interface Viaduct {
   backing?: { side: -1 | 1; width: number };
   /** A tunnel's bore (world/mudshark-tunnel.ts): under the ground and the sea, with no piers and nothing to sail under. */
   tunnel?: true;
+  /**
+   * Whether its start and end run on into another viaduct's end (Miami's MacArthur into I-395): the barrier pieces there
+   * are joined (ViaductCollider.joined), so a car sliding along one glances past the next road's barrier where the two
+   * widths differ by a few centimetres instead of catching on its end.
+   */
+  joins?: readonly [boolean, boolean];
 }
 
 /** A road under the wheels: which viaduct, where along it, its height and the slope along it. */
@@ -174,6 +180,7 @@ export interface ViaductSpec {
   gaps?: readonly BarrierGap[];
   closed?: boolean;
   backing?: { side: -1 | 1; width: number };
+  joins?: readonly [boolean, boolean];
   /**
    * The distance along at each path point, when it isn't the path's own (a road moved sideways off the line its data
    * is measured along keeps that line's distances): rising, and within a fraction of a percent of the plan distances.
@@ -190,7 +197,7 @@ export function buildViaduct(spec: ViaductSpec): Viaduct {
     s.push(run);
     return { x: p.x, z: p.z, h: spec.height(run, p.x, p.z) };
   });
-  return { id: spec.id, points, s, width: spec.width, depth: spec.depth, gaps: spec.gaps ?? [], ...(spec.closed ? { closed: true } : {}), ...(spec.backing ? { backing: spec.backing } : {}) };
+  return { id: spec.id, points, s, width: spec.width, depth: spec.depth, gaps: spec.gaps ?? [], ...(spec.closed ? { closed: true } : {}), ...(spec.backing ? { backing: spec.backing } : {}), ...(spec.joins ? { joins: spec.joins } : {}) };
 }
 
 /** The index's cell size (m). */

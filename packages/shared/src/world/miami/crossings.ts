@@ -343,6 +343,71 @@ export function piersOf(sections: readonly CrossingSection[], spanM: number, cle
 
 const CROSSINGS = new WeakMap<CrossingsData, readonly MiamiCrossing[]>();
 
+/** Ends of two carriageways closer than this in plan (m) are one road joined end to end (crossings_bake.py JOINT). */
+const JOINT = 1.0;
+/** How far back from a joint (m) each road eases round onto the joint's shared line. */
+const JOINT_EASE = 60;
+
+/**
+ * Closes the joint where one carriageway runs on into another (the MacArthur into I-395): their OSM lines stop a few
+ * tenths of a metre apart and a few degrees round from each other, and each deck stops square to its own line, which
+ * left a wedge open across the road. Both ends move to the point between them and turn onto the line bisecting their
+ * two last stretches, so the two decks stop on one cut, edge to edge: the view's road and barriers, the wheels'
+ * surfaces and the deck colliders all end square to their last stretch. The move fades out over JOINT_EASE metres
+ * (the end's shift and turn about it, weighted by a smoothstep: flat at the joint, so the last stretches stay on the
+ * line), a bend of about a degree per station at most: no kink in the road, its barriers or its lane lines. Distances along stay as they were
+ * (heights are keyed on them; the stations move a few tenths of a metre at most). Returns which ends of each path are joined.
+ */
+function joinEnds(paths: { x: number; z: number; s: number }[][]): [boolean, boolean][] {
+  const joins = paths.map((): [boolean, boolean] => [false, false]);
+  const unit = (x: number, z: number): [number, number] => {
+    const l = Math.hypot(x, z) || 1;
+    return [x / l, z / l];
+  };
+  for (const [i, a] of paths.entries()) {
+    const n = a.length;
+    if (n < 2) continue;
+    const p = a[n - 1]!;
+    const k = paths.findIndex((o) => o !== a && o.length >= 2 && Math.hypot(o[0]!.x - p.x, o[0]!.z - p.z) < JOINT);
+    if (k < 0) continue;
+    const b = paths[k]!;
+    const q = b[0]!;
+    // Each deck's cut is square to its last stretch: the joint's line bisects the two.
+    const da = unit(p.x - a[n - 2]!.x, p.z - a[n - 2]!.z);
+    const db = unit(b[1]!.x - q.x, b[1]!.z - q.z);
+    const [ux, uz] = unit(da[0] + db[0], da[1] + db[1]);
+    const [jx, jz] = [(p.x + q.x) / 2, (p.z + q.z) / 2];
+    /** Moves path's stations within JOINT_EASE of its end at `end` (d its distance from it) to meet the joint. */
+    const ease = (path: typeof a, end: { x: number; z: number }, dir: readonly [number, number], dist: (r: { s: number }) => number): void => {
+      const turn = Math.atan2(dir[0] * uz - dir[1] * ux, dir[0] * ux + dir[1] * uz);
+      const [c, sn] = [Math.cos(turn), Math.sin(turn)];
+      const [sx, sz] = [jx - end.x, jz - end.z];
+      path.forEach((r, m) => {
+        const d = dist(r);
+        if (d >= JOINT_EASE) return;
+        const f = 1 - d / JOINT_EASE;
+        const w = f * f * (3 - 2 * f);
+        const [ox, oz] = [r.x - end.x, r.z - end.z];
+        path[m] = { x: r.x + (sx + ox * c - oz * sn - ox) * w, z: r.z + (sz + ox * sn + oz * c - oz) * w, s: r.s };
+      });
+    };
+    ease(a, p, da, (r) => p.s - r.s);
+    ease(b, q, db, (r) => r.s - q.s);
+    // Each road's last stretch exactly on the line (the fade leaves its far station a centimetre or two off it).
+    const onLine = (r: { x: number; z: number; s: number }): { x: number; z: number; s: number } => {
+      const along = (r.x - jx) * ux + (r.z - jz) * uz;
+      return { x: jx + ux * along, z: jz + uz * along, s: r.s };
+    };
+    a[n - 1] = { x: jx, z: jz, s: p.s };
+    b[0] = { x: jx, z: jz, s: q.s };
+    a[n - 2] = onLine(a[n - 2]!);
+    b[1] = onLine(b[1]!);
+    joins[i]![1] = true;
+    joins[k]![0] = true;
+  }
+  return joins;
+}
+
 /**
  * Every carriageway of the data as a crossing: its viaduct, sections and piers. Worked out once a process for the data
  * (a pure function of it, no lands): every room's zone, the client's prediction world and its view share the objects.
@@ -351,18 +416,17 @@ export function miamiCrossings(data: CrossingsData): readonly MiamiCrossing[] {
   let out = CROSSINGS.get(data);
   if (out) return out;
   const made: MiamiCrossing[] = [];
-  for (const crossing of data.crossings) {
+  const lines = data.crossings.flatMap((crossing) => crossing.carriageways.map((c) => ({ crossing, c, path: carriagewayPath(c) })));
+  const joins = joinEnds(lines.map((l) => l.path));
+  for (const [i, { crossing, c, path }] of lines.entries()) {
     const span = spanOf(crossing);
-    for (const c of crossing.carriageways) {
-      const path = carriagewayPath(c);
-      const sections = c.sections.map(([s0, s1, kind]) => ({ s0, s1, kind }));
-      const gaps = barrierGaps(
-        c,
-        path.map((p) => ({ s: p.s, h: roadY(c, p.s) })),
-      );
-      const viaduct = buildViaduct({ id: `miami:${c.id}`, path, along: path.map((p) => p.s), height: (s) => roadY(c, s), width: c.widthM, depth: GIRDER_DEPTH[span.girder], gaps });
-      made.push({ crossing, data: c, viaduct, sections, piers: piersOf(sections, span.spanM, c.pierClear), span });
-    }
+    const sections = c.sections.map(([s0, s1, kind]) => ({ s0, s1, kind }));
+    const gaps = barrierGaps(
+      c,
+      path.map((p) => ({ s: p.s, h: roadY(c, p.s) })),
+    );
+    const viaduct = buildViaduct({ id: `miami:${c.id}`, path, along: path.map((p) => p.s), height: (s) => roadY(c, s), width: c.widthM, depth: GIRDER_DEPTH[span.girder], gaps, ...(joins[i]!.some(Boolean) ? { joins: joins[i] } : {}) });
+    made.push({ crossing, data: c, viaduct, sections, piers: piersOf(sections, span.spanM, c.pierClear), span });
   }
   CROSSINGS.set(data, (out = made));
   return out;

@@ -33,6 +33,23 @@ describe("Miami's crossings drawn (docs/MIAMI-ISLAND.md, MI4)", () => {
     expect(drawsOf(byId('macarthur-eb')[0]!)).toHaveLength(0);
   });
 
+  it('stops two roads that run on into each other on one cut (regression: a see-through slit where MacArthur meets I-395)', () => {
+    let joints = 0;
+    for (const m of crossings) {
+      const a = stationsOf(m, 0.05).at(-1)!;
+      for (const o of crossings) {
+        const b = stationsOf(o, 0.05)[0]!;
+        if (o === m || Math.hypot(b.x - a.x, b.z - a.z) > 1) continue;
+        joints++;
+        // The same point and the same square across: the road, its barriers and its paint end edge to edge.
+        expect(Math.hypot(b.x - a.x, b.z - a.z), `${m.data.id} into ${o.data.id}`).toBeLessThan(1e-6);
+        expect(Math.hypot(b.rx - a.rx, b.rz - a.rz), `${m.data.id} into ${o.data.id}`).toBeLessThan(1e-6);
+        expect(Math.abs(b.h - a.h), `${m.data.id} into ${o.data.id}`).toBeLessThan(0.01);
+      }
+    }
+    expect(joints).toBe(2);
+  });
+
   it('paints a causeway all the way from its first structure to its last, across the islands between', () => {
     const eb = crossings.find((m) => m.data.id === 'macarthur-eb')!;
     const span = paintedSpan(eb, stationsOf(eb, 0.05));
