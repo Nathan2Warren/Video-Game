@@ -5,6 +5,7 @@ import { fetchZombieRuns } from './zombie-leaderboard';
 
 export interface ZombieHud {
   title: string;
+  stat?: string;
   lines: string[];
 }
 
@@ -50,29 +51,42 @@ export function shopPrompt(state: ZombieStateMessage | null, x: number, z: numbe
  * Everyone in the room plays; a player who went down sits out until the next game. `tick` is the server tick as the
  * client estimates it. Pure, so the wording is unit-tested.
  */
-export function zombieHud(state: ZombieStateMessage | null, tick: number): ZombieHud | null {
+export function zombieHud(state: ZombieStateMessage | null, tick: number, compact = false): ZombieHud | null {
   if (!state) return null;
-  const board = state.board.slice(0, 3).map((r, i) => `${i + 1}. wave ${r.wave}, ${r.kills} kills${r.players > 1 ? `, ${r.players} players` : ''}`);
-  const best = board.length ? ['Best games in this room', ...board] : [];
-  // Points and kills are the player's own; the room's total is labelled as such, so a player who never fired doesn't
-  // read the whole room's kills as theirs (#958).
-  const shield = state.squad.shelterUntil > tick ? ` · Shield ${seconds(state.squad.shelterUntil - tick)}s` : '';
-  const fund = `Squad · ${state.scrap.toLocaleString('en-US')} scrap${shield}`;
-  const mine = `You: ${points(state.points)} · ${state.myKills} ${state.myKills === 1 ? 'kill' : 'kills'} (room ${state.kills})`;
-  if (state.phase === 'idle') return { title: 'Zombie Survival', lines: ['The next game is starting', ...best] };
-  if (state.phase === 'over') return { title: `Game over: wave ${state.wave}`, lines: [`Room: ${state.kills} kills · you: ${state.myKills}`, ...best] };
+  if (state.phase === 'idle' || state.phase === 'over') {
+    const board = state.board.slice(0, 3).map((r, i) => `${i + 1}. wave ${r.wave}, ${r.kills} kills${r.players > 1 ? `, ${r.players} players` : ''}`);
+    const best = board.length ? ['Best games in this room', ...board] : [];
+    if (state.phase === 'idle') return { title: 'Zombie Survival', lines: ['The next game is starting', ...best] };
+    return { title: `Game over: wave ${state.wave}`, lines: [`Room: ${state.kills} kills · you: ${state.myKills}`, ...best] };
+  }
   // The remaining count is a saturated byte. Large co-op waves count down exactly once below 255.
   const left = state.left >= 255 ? '255+' : state.left;
   const title = `${bruteWave(state.wave) ? 'Brute wave' : 'Wave'} ${state.wave}: ${left} left`;
   if (!state.joined) return { title, lines: ['You’re down. You’re back in the next game.'] };
+  const wait = seconds(state.nextAt - tick);
+  const countdown = `Zombies in ${wait}`;
+  const brute = state.phase === 'breather' && bruteWave(state.wave + 1);
+  const shield = state.squad.shelterUntil > tick ? `Shield ${seconds(state.squad.shelterUntil - tick)}s` : '';
+  if (compact) {
+    const next = `${brute ? 'Brute' : 'Wave'} ${state.wave + 1} in ${wait}s`;
+    return {
+      title: state.phase === 'countdown' ? countdown : state.phase === 'breather' ? next : title,
+      stat: shield || `${state.points.toLocaleString('en-US')} pts`,
+      lines: brute ? ['Get out of the orange ring'] : [],
+    };
+  }
+  // Points and kills are the player's own; the room's total is labelled as such, so a player who never fired doesn't
+  // read the whole room's kills as theirs (#958).
+  const fund = `Squad · ${state.scrap.toLocaleString('en-US')} scrap${shield ? ' · ' + shield : ''}`;
+  const mine = `You: ${points(state.points)} · ${state.myKills} ${state.myKills === 1 ? 'kill' : 'kills'} (room ${state.kills})`;
   switch (state.phase) {
     case 'countdown':
-      return { title: `Zombies in ${seconds(state.nextAt - tick)}`, lines: ['Stay together. Wave 1 is coming.', fund] };
+      return { title: countdown, lines: ['Stay together. Wave 1 is coming.', fund] };
     case 'wave':
       return { title, lines: [mine, fund] };
     case 'breather':
       return { title: `Wave ${state.wave} cleared`, lines: [
-        bruteWave(state.wave + 1) ? `Brute in ${seconds(state.nextAt - tick)} · Get out of the orange ring` : `Next wave in ${seconds(state.nextAt - tick)}`,
+        brute ? `Brute in ${wait} · Get out of the orange ring` : `Next wave in ${wait}`,
         mine, fund,
       ] };
     default:
@@ -118,11 +132,30 @@ export function supplyNews(before: ZombieStateMessage | null, after: ZombieState
 
 const CSS = `
 .zb{position:fixed;top:calc(env(safe-area-inset-top) + 56px);left:50%;transform:translateX(-50%);z-index:20;pointer-events:none;text-align:center;font:600 13px system-ui,sans-serif;color:#f4efe2;text-shadow:0 1px 2px rgba(0,0,0,.7);background:rgba(20,28,16,.65);border:1px solid rgba(140,200,90,.55);border-radius:10px;padding:6px 12px;display:none;max-width:calc(100vw - 24px)}
-@media (max-height:360px){.zb{top:calc(env(safe-area-inset-top) + 50px);display:flex;max-width:90vw;padding:4px 8px}.zb:has(.sq-bar:not([hidden])){display:flex!important;align-items:center;gap:7px}.zb:has(.sq-bar:not([hidden])) b{font-size:13px}.zb:has(.sq-bar:not([hidden])) span{font-size:10px}.zb:has(.sq-bar:not([hidden])) .sq-bar{margin:0}.zb:has(.sq-bar:not([hidden])) button{padding-inline:6px}}
+.zb{width:max-content;box-sizing:border-box}
 .zb .record{color:#ffd27a;margin-top:4px}
 .zb .record:empty{display:none}
 .zb b{display:block;font-size:17px;color:#b8e986}
 .zb span{display:block;opacity:.9;font-size:12px}
+.zb-compact{padding:3px 9px;border-radius:8px;background:#101c16d9;border-color:#a6de804d}
+.zb-compact .sq-bar{display:none}
+.zb-toggle{position:relative;display:flex;align-items:center;justify-content:center;gap:9px;min-height:22px;width:100%;padding:0;background:none;border:0;font:inherit;color:inherit;font-variant-numeric:tabular-nums}
+.zb-toggle:enabled{pointer-events:auto;cursor:pointer;touch-action:manipulation}
+.zb-toggle:enabled:after{content:'';width:6px;height:6px;border:solid #c5e8ac;border-width:0 2px 2px 0;transform:translateY(-2px) rotate(45deg)}
+.zb-toggle[aria-expanded=true]:after{transform:translateY(2px) rotate(225deg)}
+.zb-toggle kbd{color:#c5e8ac;font:700 11px system-ui}
+.zb-toggle:disabled kbd,.zb-toggle span:empty{display:none}
+.zb-compact b{font-size:13px}
+.zb-compact .zb-toggle span{padding-left:9px;border-left:1px solid #ffffff45;color:#ffda98}
+@media(max-width:360px){.zb-compact .zb-toggle{gap:6px}.zb-compact b{font-size:12px}.zb-compact .zb-toggle span{font-size:11px;padding-left:6px}}
+@media (pointer:coarse){.zb-toggle:enabled:before{content:'';position:absolute;inset:-11px -8px}}
+@media (max-height:360px) and (min-width:520px){
+  .zb{top:calc(env(safe-area-inset-top) + 50px)}
+  .zb:not(.zb-compact):has(.sq-bar:not([hidden])){display:grid!important;align-items:center;column-gap:8px;padding:4px 8px}
+  .zb b{font-size:13px}.zb span{font-size:10px}
+  .zb .sq-bar{margin:0;grid-column:2;grid-row:1/4}
+  .zb .sq-bar button{padding-inline:6px}
+}
 .zb .zb-guide{display:flex;align-items:center;justify-content:center;gap:6px;background:#0d1818c9;border-radius:6px;margin:5px 0 0;padding:4px 7px;white-space:nowrap;font-size:12px;color:#ffcb78;font-variant-numeric:tabular-nums}
 .zb .zb-guide[data-kind=aid]{color:#71f5d8}
 .zb .zb-guide[hidden],.zb-channel[hidden],.zb-upgrade[hidden]{display:none}
@@ -133,17 +166,21 @@ const CSS = `
 .zb-upgrade:active{background:#24536c}
 .zb .zb-guide strong{border-left:1px solid #ffffff45;padding-left:6px;color:#f7f7e9;font-size:11px}
 .zb .zb-guide span{font-size:inherit}
-@media(max-height:480px),(max-width:540px){.zb .zb-guide{font-size:10px;padding:2px 4px;gap:4px;margin-top:2px}.zb .zb-guide strong{font-size:10px}}
+@media(max-height:480px),(max-width:540px){.zb .zb-guide{font-size:10px;padding:2px 4px;gap:4px;margin-top:2px;white-space:normal}.zb .zb-guide strong{font-size:10px}}
 .zs{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 84px);transform:translateX(-50%);z-index:28;display:none;flex-direction:column;align-items:center;gap:6px;max-width:calc(100vw - 24px);pointer-events:none;font:600 13px system-ui,sans-serif;color:#f4efe2;text-shadow:0 1px 2px rgba(0,0,0,.6)}
 .zs div{background:rgba(20,28,16,.74);border:1px solid rgba(140,200,90,.6);border-radius:999px;padding:8px 16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 .zs button{pointer-events:auto;font:inherit;color:#122008;background:#b8e986;border:0;border-radius:8px;padding:8px 14px;min-height:44px;touch-action:manipulation;cursor:pointer;text-shadow:none}
 .zt{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 226px);transform:translateX(-50%);z-index:20;pointer-events:none;background:rgba(20,28,16,.78);border-radius:10px;padding:6px 12px;font:600 13px system-ui,sans-serif;color:#f4efe2;display:none}
 `;
 
-/** The Zombie Survival overlay: wave, zombies left and kills, and the best games between games. Plain DOM, no taps. */
+/** One line during play. Expand for squad actions and stats, or pin a supply site to keep its directions. */
 export class ZombieUi {
   private readonly style = document.createElement('style');
   private readonly root = document.createElement('div');
+  private readonly toggle = document.createElement('button');
+  private readonly title = document.createElement('b');
+  private readonly stat = document.createElement('span');
+  private expanded = false;
   private readonly summary = document.createElement('div');
   private readonly record = document.createElement('span');
   private recordRequest?: AbortController;
@@ -165,15 +202,28 @@ export class ZombieUi {
     private readonly touch = false,
     private readonly actions?: HTMLElement,
     sendUpgrade: (site: number) => void = () => {},
+    private readonly busy = () => false,
   ) {
     this.style.textContent = CSS;
     document.head.appendChild(this.style);
     this.root.className = 'zb';
+    this.toggle.className = 'zb-toggle';
+    this.toggle.title = 'Zombie Survival details' + keyTag('F6', touch);
+    this.toggle.append(this.title, this.stat);
+    if (!touch) {
+      const key = document.createElement('kbd');
+      key.textContent = 'F6';
+      this.toggle.append(key);
+    }
+    this.toggle.onclick = () => {
+      if (!this.busy()) this.expanded = !this.expanded;
+      this.toggle.blur();
+    };
     this.guide.className = 'zb-guide';
     this.guide.hidden = true;
     this.guide.append(this.direction, this.bonus);
     this.upgrade = new SupplyUpgradeUi(touch, sendUpgrade);
-    this.root.append(this.summary, this.guide, this.upgrade.channel);
+    this.root.append(this.toggle, this.summary, this.guide, this.upgrade.channel);
     if (this.actions) this.root.append(this.actions);
     this.record.className = 'record';
     this.root.append(this.record);
@@ -222,12 +272,21 @@ export class ZombieUi {
   }
 
   private onKey = (e: KeyboardEvent): void => {
+    if (e.code === 'F6' && this.active && !e.ctrlKey && !e.metaKey && !e.altKey && !e.defaultPrevented && !this.busy()) {
+      e.preventDefault();
+      if (!e.repeat) this.expanded = !this.expanded;
+      return;
+    }
     if (e.repeat || e.code !== 'KeyE' || !this.offer) return;
     this.send(this.offer.spot);
   };
 
   get latest(): ZombieStateMessage | null {
     return this.state;
+  }
+
+  private get active(): boolean {
+    return !!this.state?.joined && this.state.phase !== 'idle' && this.state.phase !== 'over';
   }
 
   update(state: ZombieStateMessage | null): void {
@@ -246,9 +305,7 @@ export class ZombieUi {
     const news = state ? supplyNews(this.state, state) : '';
     this.state = state;
     if (!state?.joined) this.upgrade.prompt.hidden = true;
-    const active = state && state.joined && state.phase !== 'idle' && state.phase !== 'over';
-    this.guide.hidden = !active || !!state?.squad.channel;
-    if (active) {
+    if (this.active && state) {
       const power = supplyBonus(state.squad);
       const text = power ? `+${power}% damage` : `+${SUPPLY_BOOST}% per upgrade`;
       if (this.bonus.textContent !== text) this.bonus.textContent = text;
@@ -275,7 +332,11 @@ export class ZombieUi {
   /** Each frame. Rewrites the text only when it changes. */
   frame(tick: number, x: number, z: number, yaw: number, target?: typeof SUPPLY_SITES[number]): void {
     this.upgrade.frame(this.state?.squad.channel, tick);
-    if (this.state && !this.guide.hidden) {
+    const active = this.active;
+    const compact = active && !this.expanded;
+    const guide = active && !this.state?.squad.channel && (!compact || !!target || this.state?.phase === 'countdown');
+    if (this.guide.hidden === guide) this.guide.hidden = !guide;
+    if (this.state && guide) {
       const { searched, upgraded } = this.state.squad;
       const next = supplyGuide(searched & upgraded, x, z, yaw, target);
       const isUpgrade = next && (searched & (1 << SUPPLY_SITES.indexOf(next.site)));
@@ -285,16 +346,19 @@ export class ZombieUi {
         this.direction.textContent = text;
       }
     }
-    const hud = zombieHud(this.state, tick);
-    const text = hud ? `${hud.title}\n${hud.lines.join('\n')}` : '';
+    const hud = zombieHud(this.state, tick, compact);
+    const text = hud ? `${hud.title}\n${hud.stat ?? ''}\n${hud.lines.join('\n')}` : '';
     if (text === this.shown) return;
     this.shown = text;
     this.root.style.display = hud ? 'block' : 'none';
     this.summary.replaceChildren();
     if (!hud) return;
-    const title = document.createElement('b');
-    title.textContent = hud.title;
-    this.summary.append(title);
+    this.root.classList.toggle('zb-compact', compact);
+    this.toggle.disabled = !active;
+    if (active) this.toggle.setAttribute('aria-expanded', String(this.expanded));
+    else this.toggle.removeAttribute('aria-expanded');
+    this.title.textContent = hud.title;
+    this.stat.textContent = hud.stat ?? '';
     for (const line of hud.lines) {
       const el = document.createElement('span');
       el.textContent = line;

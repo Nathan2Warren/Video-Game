@@ -2243,11 +2243,12 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   const racesView = new RacesView();
   world.scene.add(racesView.group);
   const raceUi = new RaceUi(() => playerId, (action) => connection.sendRaceAction(action), layout.lands, touchUi);
+  const squadBusy = () => standings.interactive || settings.isOpen || controlsScreen.isOpen || mapUi.isOpen || photo.active || selectUi.open;
   const squadUi = new SquadUi(touchUi, 'Shop', 'Build', (order) => connection.sendSquadOrder(order), () => {
     touchControls?.release();
     input.releaseForMenu();
-  }, () => standings.interactive || settings.isOpen || controlsScreen.isOpen || mapUi.isOpen || photo.active || selectUi.open);
-  const zombieUi = new ZombieUi((spot) => connection.sendZombieBuy(spot), touchUi, squadUi.bar, (site) => connection.sendZombieUpgrade(site));
+  }, squadBusy);
+  const zombieUi = new ZombieUi((spot) => connection.sendZombieBuy(spot), touchUi, squadUi.bar, (site) => connection.sendZombieUpgrade(site), squadBusy);
   /** Whether this room plays Zombie Survival (from Hello): only then does the overlay show. */
   let zombieRoom = false;
   let zombieHits: ZombieHits | undefined;

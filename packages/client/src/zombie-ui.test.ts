@@ -6,6 +6,24 @@ import { gunName, shopPrompt, supplyGuide, supplyNews, zombieHud } from './zombi
 const state = (over: Partial<ZombieStateMessage> = {}): ZombieStateMessage => ({ type: MessageType.ZombieState, phase: 'idle', wave: 0, left: 0, nextAt: 0, kills: 0, joined: false, board: [], scrap: 120, squad: { searched: 0, upgraded: 0, channel: null, runId: 0, purchases: 0, guard: 0, recovery: 0, salvage: 0, injured: false, shelterUsed: false, shelterUntil: 0 }, points: 0, myKills: 0, armor: 0, reserve: [], roll: { weapon: -1, at: 0 }, notice: 0, noticeSeq: 0, ...over });
 
 describe('Zombie Survival overlay', () => {
+  it('keeps the wave and points on one line, with active shields taking priority over points', () => {
+    const live = state({ phase: 'wave', joined: true, wave: 7, left: 255, points: 1250 });
+    expect(zombieHud(live, 0, true)).toEqual({ title: 'Wave 7: 255+ left', stat: '1,250 pts', lines: [] });
+    live.squad.shelterUntil = TICK_HZ * 6;
+    expect(zombieHud(live, 1, true)?.stat).toBe('Shield 6s');
+    expect(zombieHud(live, TICK_HZ * 6, true)?.stat).toBe('1,250 pts');
+    expect(zombieHud(live, 0)?.lines[1]).toContain('120 scrap · Shield 6s');
+  });
+
+  it('counts down in place between waves and retains the Brute warning and results', () => {
+    const rest = state({ phase: 'breather', joined: true, wave: 3, nextAt: 10 * TICK_HZ });
+    expect(zombieHud(rest, TICK_HZ, true)).toMatchObject({ title: 'Wave 4 in 9s', lines: [] });
+    expect(zombieHud({ ...rest, wave: 4 }, 1, true)).toMatchObject({ title: 'Brute 5 in 10s', lines: ['Get out of the orange ring'] });
+    for (const s of [null, state(), state({ phase: 'over' }), state({ phase: 'wave', joined: false })]) {
+      expect(zombieHud(s, 0, true)).toEqual(zombieHud(s, 0));
+    }
+  });
+
   it('says nothing outside a Zombie Survival room (no game state)', () => {
     expect(zombieHud(null, 0)).toBeNull();
   });
