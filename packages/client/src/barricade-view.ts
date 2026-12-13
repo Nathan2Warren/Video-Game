@@ -3,8 +3,8 @@ import { BARRICADE_HALF_SPAN, BARRICADE_HP, BARRICADE_LIMIT, type Barricade } fr
 
 const width = 2 * BARRICADE_HALF_SPAN;
 
-/** Slatted timber on steel feet, with a high-contrast hazard stripe and inset durability strip on both faces. */
-function panelParts() {
+/** The first hit splits a slat. Another gives way at each quarter mark. */
+function panelParts(broken: number) {
   const parts: { pose: THREE.Matrix4; color: THREE.Color }[] = [];
   const box = (x: number, y: number, z: number, w: number, h: number, d: number, tint: number, angle = 0) => {
     const pose = new THREE.Matrix4().makeRotationZ(angle).scale(new THREE.Vector3(w, h, d)).setPosition(x, y, z);
@@ -14,15 +14,36 @@ function panelParts() {
     const post = side * (BARRICADE_HALF_SPAN - 0.24);
     box(post, 0.055, 0, 0.24, 0.11, 0.54, 0x35404a);
     box(post, 0.68, 0, 0.145, 1.33, 0.17, 0x4b5355);
-    box(post, 1.29, 0, 0.16, 0.085, 0.19, 0xe39b2d);
+    // A pair of warning plates stays visible even when the fill is down to a sliver.
+    if (broken === 4) {
+      box(post, 1.34, 0, 0.2, 0.36, 0.19, 0xd82918);
+      box(post, 1.39, 0, 0.055, 0.16, 0.2, 0xfff8dd);
+      box(post, 1.245, 0, 0.055, 0.055, 0.2, 0xfff8dd);
+    } else box(post, 1.32, 0, 0.16, 0.22, 0.19, 0xe39b2d);
     box(0, 0.58, 0.119 * side, 2.83, 0.13, 0.05, 0x573723, side * 0.28);
   }
-  for (const [i, color] of [0x805333, 0x96673f, 0xa57848, 0x865931].entries()) {
-    box(0, 0.265 + i * 0.216, 0, width, 0.192, 0.134, color);
+  // Leave the ends nailed to the posts. Stagger the gaps and expose pale splinters on both faces.
+  for (const [i, color, stage, split] of [
+    [0, 0x805333, 4, -0.1], [1, 0x96673f, 2, 0.28], [2, 0xa57848, 1, -0.32], [3, 0x865931, 3, 0.08],
+  ] as const) {
+    const y = 0.265 + i * 0.216;
+    if (broken < stage) {
+      box(0, y, 0, width, 0.192, 0.134, color);
+      continue;
+    }
+    for (const side of [-1, 1]) {
+      const end = split + side * (0.28 + 0.09 * broken);
+      const length = BARRICADE_HALF_SPAN - side * end;
+      box(end + side * length / 2, y - 0.038, 0, length, 0.19, 0.134, color, side * 0.076 / length);
+      const strand = stage % 2 ? side : -side;
+      box(end - side * 0.034, y - 0.08, 0, 0.1, 0.098, 0.126, 0xbb7941, strand * 0.28);
+      box(end - side * 0.074, y - 0.08 + strand * 0.062, 0, 0.184, 0.035, 0.112, 0xe9b474, strand * -0.27);
+    }
   }
   box(0, 1.119, 0, width, 0.171, 0.13, 0x2e3031);
   for (let i = -6; i <= 6; i++) box(0.228 * i, 1.119, 0, 0.099, 0.158, 0.135, 0xffb423, 0.54);
-  box(0, 1.279, 0, 2.46, 0.126, 0.08, 0x172226);
+  box(0, 1.32, 0, 2.46, 0.228, 0.14, 0x11181c);
+  for (const x of [-0.6, 0, 0.6]) box(x, 1.32, 0, 0.032, 0.18, 0.18, 0x11181c);
   return parts;
 }
 
@@ -30,7 +51,7 @@ function panelParts() {
 export class BarricadeView {
   readonly group = new THREE.Group();
   panels: readonly Barricade[] = [];
-  private parts?: ReturnType<typeof panelParts>;
+  private stages?: ReturnType<typeof panelParts>[];
   private mesh?: THREE.InstancedMesh;
 
   dispose(): void {
@@ -42,9 +63,10 @@ export class BarricadeView {
     this.panels = panels;
     this.group.visible = panels.length > 0;
     if (!panels.length) return;
-    const parts = this.parts ??= panelParts();
+    const stages = this.stages ??= [0, 1, 2, 3, 4].map(panelParts);
     if (!this.mesh) {
-      this.mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial({ roughness: 0.86 }), BARRICADE_LIMIT * (parts.length + 1));
+      const capacity = BARRICADE_LIMIT * (Math.max(...stages.map((parts) => parts.length)) + 2);
+      this.mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial({ roughness: 0.86 }), capacity);
       this.mesh.name = 'Squad barricades';
       this.group.add(this.mesh);
     }
@@ -55,14 +77,19 @@ export class BarricadeView {
     let i = 0;
     for (const panel of panels) {
       origin.makeRotationY(panel.yaw).setPosition(panel.x, panel.y, panel.z);
-      for (const piece of parts) {
+      const health = panel.hp / BARRICADE_HP;
+      const broken = health === 1 ? 0 : Math.min(4, 1 + Math.floor(4 * (1 - health)));
+      for (const piece of stages[broken]!) {
         mesh.setMatrixAt(i, part.multiplyMatrices(origin, piece.pose));
         mesh.setColorAt(i++, piece.color);
       }
-      const health = panel.hp / BARRICADE_HP;
-      part.makeScale(2.4 * health, 0.076, 0.087).setPosition(-1.2 * (1 - health), 1.279, 0).premultiply(origin);
-      mesh.setMatrixAt(i, part);
-      mesh.setColorAt(i++, color.setHex(health > 0.55 ? 0xa6ed6b : health > 0.25 ? 0xffb32c : 0xff5221));
+      // Mirror the fill so each side reads left to right, between the backing and its quarter marks.
+      color.setHex(health > 0.5 ? 0xa6ed6b : health > 0.25 ? 0xffb32c : 0xff4526);
+      for (const side of [-1, 1]) {
+        part.makeScale(2.4 * health, 0.166, 0.012).setPosition(-side * 1.2 * (1 - health), 1.32, side * 0.078).premultiply(origin);
+        mesh.setMatrixAt(i, part);
+        mesh.setColorAt(i++, color);
+      }
     }
     mesh.count = i;
     mesh.instanceMatrix.needsUpdate = true;
