@@ -115,6 +115,12 @@ export class InfectedAbilities {
     return action === 'rush' || action === 'rage' || action === 'leap' || action === 'carry' || action === 'flee';
   }
 
+  /** Neighbours yield to sleepers and to a committed warning, flight, charge or hold. */
+  committed(id: number): boolean {
+    const role = this.roles.get(id);
+    return !!role && (role.action === 'rest' || role.action === 'windup' || !!role.victim);
+  }
+
   /** The existing Brute animation and impact stay on the normal bite timer. */
   stomp(z: Zombie, victim: number): void {
     const role = this.roles.get(z.id);
