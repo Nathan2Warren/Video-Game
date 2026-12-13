@@ -96,6 +96,23 @@ describe('codec', () => {
     expect(decoded).toEqual({ type: MessageType.Input, inputs: inputs.map(quantizeInput) });
   });
 
+  it('keeps the first-person flag independent of signed pitch and every control in an input batch', () => {
+    const controls = { moveX: 1, moveZ: -1, yaw: 0, view: 0xffffffff, buttons: 0xffff, stick: -1, select: 254 };
+    const inputs = [-Math.PI / 2, -0.0001, 0, 0.0001, Math.PI / 2].flatMap((pitch, i) => [
+      { ...controls, seq: 2 * i, pitch, firstPerson: true },
+      { ...controls, seq: 2 * i + 1, pitch, firstPerson: false },
+    ]);
+    const bytes = encode({ type: MessageType.Input, inputs });
+    expect(bytes.byteLength).toBe(3 + inputs.length * 18);
+    const decoded = decode(bytes);
+    if (decoded.type !== MessageType.Input) throw new Error('wrong type');
+    expect(decoded.inputs).toEqual(inputs.map(quantizeInput));
+    for (const [i, pitch] of [-1.5708, -0.0001, 0, 0.0001, 1.5708].entries()) {
+      expect(decoded.inputs[2 * i]).toEqual({ ...controls, seq: 2 * i, pitch, firstPerson: true });
+      expect(decoded.inputs[2 * i + 1]).toEqual({ ...controls, seq: 2 * i + 1, pitch });
+    }
+  });
+
   it("carries the jet's stick (pull and push), and leaves it off when centred", () => {
     const decoded = decode(encode({ type: MessageType.Input, inputs: [{ seq: 1, moveX: 0, moveZ: 0, yaw: 0, buttons: 0, stick: 0.5 }, { seq: 2, moveX: 0, moveZ: 0, yaw: 0, buttons: 0, stick: -1.4 }, { seq: 3, moveX: 0, moveZ: 0, yaw: 0, buttons: 0, stick: 0.001 }] }));
     if (decoded.type !== MessageType.Input) throw new Error('wrong type');

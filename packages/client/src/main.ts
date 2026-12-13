@@ -218,7 +218,8 @@ import { castCharacterShadows, ViewShadowTest } from './shadow-casters';
 import { DESTROYER_SUPERSTRUCTURE, enterBoxFraction, insideBoxFraction, MIN_DISTANCE, NAVAL_EYE, orbitPosition, SHIP_ORBIT_LIFT } from './orbit-camera';
 import { CameraCollision, HIDE_BODY_WITHIN, seabedClearance, withCaveStone, type SphereCast } from './camera-collision';
 import { CameraZoom, ZOOM_RANGES, type ZoomMode } from './camera-zoom';
-import { firstPersonCrosshair, footCameraEye, vehicleCameraEye } from './first-person-camera';
+import { footCameraEye, vehicleCameraEye } from './first-person-camera';
+import { footViewRay } from '@game/shared';
 import { cabinFor, driverFit, policeFleetIndex, styleFor, stylesFor, styleIndexFor } from './car-styles';
 import { carToWorld, doorReach, EntryBlend, JackClock, JackThrows, pullDoorShut, thiefPose } from './carjack-view';
 import { GUARD_CAST, POLICE_CAST, PedestrianView, tierCast, type PedAct } from './pedestrians-view';
@@ -5391,6 +5392,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       const bent = drunkInput.bend(input.sample(), drunkShown, localTick, predictor.state?.vehicle !== 0 && !!predictor.state?.vehicle);
       // A fish heavier than the bag is carried at half pace, with no sprint and no diving (the server sees only this input).
       const raw = fishUi.hauling && !predictor.state?.vehicle ? haulInput(bent) : bent;
+      if (alwaysFirstPerson && predictor.state && !predictor.state.vehicle && !inWater(predictor.state) && !photo.active) raw.firstPerson = true;
       if (zombieRoom) zombieUi.upgrade.sample(zombieUi.latest, playerId, predictor.state, estimatedTick, raw, input.useHeld,
         settings.isOpen || squadUi.isOpen || mapUi.isOpen || standings.interactive || photo.active || selectUi.open);
       // A quick swap supersedes a recent number-key pick, even before that pick's snapshot reaches us.
@@ -5600,7 +5602,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
         // muzzle flash (the readout says why, above).
       } else if (armed && me && selfSnap && selfSnap.health > 0 && !me.vehicle && !stanceBusy(me) && !onLedge(me) && !selfSnap.reloading && selfSnap.ammo > 0) {
         nextLocalShot = localTick + weapon.interval;
-        const aim = aimRay(me.x, me.y, me.z, cmd.yaw, cmd.pitch ?? 0, aimHeight(me), (cmd.buttons & Buttons.Sights) !== 0 && sightsAtEye(selfSnap.weapon));
+        const aim = footViewRay(me, cmd, (cmd.buttons & Buttons.Sights) !== 0 && sightsAtEye(selfSnap.weapon));
         weapons.fire(playerId);
         if (selfSnap.weapon === Weapon.Rifle) scope.shot();
         audio.localShot(selfSnap.weapon);
@@ -7510,11 +7512,6 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     // Big hulls are drawn just inside the far plane; past it their squeezed silhouette takes over.
     marine.bigRange = camera.far * 0.78;
     camera.updateMatrixWorld();
-    if (firstPerson && self && !inside && !swimmer && held?.kind === 'gun' && !(atEye && adsK > 0)) {
-      const ray = aimRay(self.x, self.y, self.z, input.yaw, input.pitch, aimHeight(self));
-      const wall = sim.physics.raycast(ray.ox, ray.oy, ray.oz, ray.dx, ray.dy, ray.dz, held.range);
-      hud.placeCrosshair(firstPersonCrosshair(camera, ray, wall?.t, remotes, peds, gunPoint));
-    } else hud.placeCrosshair(null);
     if (zombieRoom) allies.show(showAllyNames && !!selfSnap?.health && !killFrame && !photo.active && !droneNow, remotes, avatars, camera, sim.physics);
     boatSight.setFromProjectionMatrix(boatSightMatrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem);
     marine.ownThrottle = driving ? { id: driving, throttle: driveThrottle } : null;

@@ -36,20 +36,35 @@ test('Escape opens Settings, keeps keys in the menu and resumes play', async ({ 
   await expect(menu).toBeHidden();
 });
 
-test('Always first person persists on foot and leaves the third-person zoom intact', async ({ page }) => {
-  test.setTimeout(150_000);
+test('Always first person persists on foot, centers the crosshair and leaves the third-person zoom intact', async ({ page }) => {
+  test.setTimeout(180_000);
   const menu = page.getByRole('dialog', { name: 'Settings' });
   const toggle = menu.getByRole('switch', { name: 'Always first person' });
+  const crosshair = page.locator('.hud-cross');
+  type Point = { x: number; y: number; z: number };
+  type CameraDebug = {
+    snapshots: number; avatar: Point | null; camera: Point; adsView: number; framesDrawn: number;
+    setPitch(pitch: number): void; sights: boolean;
+  };
   const view = () => page.evaluate(() => {
-    type Point = { x: number; y: number; z: number };
-    const g = (window as unknown as { __game?: { snapshots: number; avatar: Point | null; camera: Point; adsView: number; framesDrawn: number } }).__game;
+    const g = (window as unknown as { __game?: CameraDebug }).__game;
     if (!g?.avatar || g.snapshots < 3) return null;
     const { camera, avatar } = g;
     const distance = Math.hypot(camera.x - avatar.x, camera.z - avatar.z);
     const atEye = distance < 0.35 && Math.abs(camera.y - avatar.y - 1.55) < 0.25 && g.adsView === 0;
-    return { atEye, distance, frame: g.framesDrawn };
+    return { atEye, distance, frame: g.framesDrawn, ads: g.adsView };
   });
   const expectEye = () => expect.poll(async () => (await view())?.atEye, { timeout: 60_000 }).toBe(true);
+  const afterRender = (frame: number) => expect.poll(async () => (await view())?.frame ?? 0, { timeout: 20_000 }).toBeGreaterThan(frame + 1);
+  const setSights = (on: boolean) => page.evaluate((on) => { (window as unknown as { __game: CameraDebug }).__game.sights = on; }, on);
+  const expectCentered = async () => {
+    await expect(crosshair).toBeVisible();
+    const offset = await crosshair.evaluate((el) => {
+      const rect = el.getBoundingClientRect();
+      return Math.hypot(rect.left + rect.width / 2 - innerWidth / 2, rect.top + rect.height / 2 - innerHeight / 2);
+    });
+    expect(offset).toBeLessThanOrEqual(1);
+  };
 
   await join(page);
   await expect.poll(async () => (await view())?.distance ?? 0, { timeout: 20_000 }).toBeGreaterThan(1.5);
@@ -60,6 +75,24 @@ test('Always first person persists on foot and leaves the third-person zoom inta
   await expect(toggle).toHaveAttribute('aria-checked', 'true');
   await menu.locator('.sm-resume').click();
   await expectEye();
+
+  // Look at the pavement at two distances. Empty sky can mask a shifting crosshair.
+  for (const pitch of [-0.35, -0.9]) {
+    const frame = await page.evaluate((pitch) => {
+      const g = (window as unknown as { __game: CameraDebug }).__game;
+      g.setPitch(pitch);
+      return g.framesDrawn;
+    }, pitch);
+    await afterRender(frame);
+    await expectCentered();
+  }
+  await setSights(true);
+  await expect.poll(async () => (await view())?.ads, { timeout: 40_000 }).toBe(1);
+  await expect(crosshair).toBeHidden();
+  await setSights(false);
+  await expectEye();
+  await expectCentered();
+
   await page.reload();
   await expectEye();
 
@@ -67,7 +100,7 @@ test('Always first person persists on foot and leaves the third-person zoom inta
   await page.mouse.move(400, 300);
   const frame = (await view())!.frame;
   await page.mouse.wheel(0, -300);
-  await expect.poll(async () => (await view())?.frame ?? 0, { timeout: 20_000 }).toBeGreaterThan(frame + 1);
+  await afterRender(frame);
   await expectEye();
   await page.keyboard.press('Escape');
   await expect(toggle).toHaveAttribute('aria-checked', 'true');

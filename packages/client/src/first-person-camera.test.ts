@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three/webgpu';
-import { aimRay, aircraftSpec, ARMORED_TRUCK_ID_BASE, cabinHead, seatPoint, VehicleModel } from '@game/shared';
+import { aircraftSpec, AIM_HEIGHTS, ARMORED_TRUCK_ID_BASE, cabinHead, footViewRay, seatPoint, VehicleModel } from '@game/shared';
 import { CarFleet } from './car-fleet';
 import { cabinFor, STYLES, styleIndexFor, stylesFor } from './car-styles';
 import { AIRCRAFT_ROOF, pilotSeat } from './vehicle-seat';
-import { firstPersonCrosshair, footCameraEye, vehicleCameraEye } from './first-person-camera';
+import { footCameraEye, vehicleCameraEye } from './first-person-camera';
 
 const pose = { x: -17, y: 4, z: 33, yaw: 1.2, pitch: 0.12, roll: -0.21, wrecked: false };
 const carStyles = STYLES.length;
@@ -29,22 +29,23 @@ it('keeps the eyes clear of the shoulder at each stance and follows the view hea
   }
 });
 
-it('projects the usual crosshair from the eyes, respecting nearer scenery and returning to centre for sky', () => {
+it('keeps the game view line at screen centre across stances, orientations and distances', () => {
   const camera = new THREE.PerspectiveCamera(60, 1.6, 0.03, 500);
-  footCameraEye(new THREE.Vector3(0, 1.5, 0), 1.5, 0, camera.position);
-  camera.updateMatrixWorld();
-  const ray = aimRay(0, 0, 0, 0, 0);
-  const person = { id: 3, x: ray.ox, y: 0, z: -6, health: 100, down: false };
-  const out = new THREE.Vector3();
-  const wall = firstPersonCrosshair(camera, ray, 3, [person], [], out);
-  expect(wall).toEqual(new THREE.Vector3(ray.ox, ray.oy, -3).project(camera));
-  const near = wall!.x;
-  const player = firstPersonCrosshair(camera, ray, 14, [person], [], out)!.x;
-  expect(player).toBeLessThan(near);
-  expect(player).toBeGreaterThan(firstPersonCrosshair(camera, ray, 14, [], [], out)!.x);
-  expect(firstPersonCrosshair(camera, ray, undefined, [], [person], out)!.x).toEqual(player);
-  expect(firstPersonCrosshair(camera, ray, undefined, [{ ...person, health: 0 }], [], out)).toBeNull();
-  expect(firstPersonCrosshair(camera, ray, 0.01, [], [], out)).toBeNull();
+  for (const [stance, height] of AIM_HEIGHTS.entries()) {
+    const player = { x: 7, y: 2, z: -3, stance };
+    for (const [yaw, pitch] of [[0, 0], [0.7, -0.9], [-1.4, 0.25]] as const) {
+      const head = new THREE.Vector3(player.x, player.y + height, player.z);
+      footCameraEye(head, height, yaw, camera.position);
+      camera.rotation.set(pitch, yaw, 0, 'YXZ');
+      camera.updateMatrixWorld();
+      const r = footViewRay(player, { yaw, pitch, firstPerson: true }, false);
+      for (const d of [1, 8, 100]) {
+        const screen = new THREE.Vector3(r.ox + d * r.dx, r.oy + d * r.dy, r.oz + d * r.dz).project(camera);
+        expect(screen.x).toBeCloseTo(0, 8);
+        expect(screen.y).toBeCloseTo(0, 8);
+      }
+    }
+  }
 });
 
 describe('first-person vehicle camera', () => {

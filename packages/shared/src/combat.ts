@@ -1,5 +1,8 @@
 import { PLAYER_RADIUS } from './physics';
 import { TICK_HZ } from './constants';
+import type { InputCommand } from './input';
+import type { PlayerState } from './movement';
+import { AIM_HEIGHTS, aimHeight } from './stance';
 
 /**
  * Guns fire hitscan rounds; melee weapons swing at whoever is in front of you. A launcher fires a rocket the server
@@ -343,6 +346,35 @@ export interface Ray {
   dx: number;
   dy: number;
   dz: number;
+}
+
+/** The crouch and crawl animations lean forward and right. The client and server share
+ * these offsets. The renderer can pass an interpolated height while changing stance. */
+export function firstPersonOffset(height: number, yaw: number): { x: number; y: number; z: number } {
+  const [stand, crouch, crawl] = AIM_HEIGHTS;
+  const low = stanceBlend(height, stand, crouch);
+  const prone = stanceBlend(height, crouch, crawl);
+  const forward = SIGHT_EYE_FORWARD + 0.21 * low + 0.09 * prone;
+  const lift = SIGHT_EYE_LIFT + 0.1 * (low - prone);
+  const right = 0.11 * low;
+  const c = Math.cos(yaw);
+  const s = Math.sin(yaw);
+  return { x: c * right - s * forward, y: lift, z: -s * right - c * forward };
+}
+
+function stanceBlend(height: number, high: number, low: number): number {
+  const t = Math.max(0, Math.min(1, (high - height) / (high - low)));
+  return t * t * (3 - 2 * t);
+}
+
+/** On foot, the server and local prediction use the active camera's centre line.
+ * The client supplies only the mode. Position and stance come from the player state. */
+export function footViewRay(p: Pick<PlayerState, 'x' | 'y' | 'z' | 'stance'>, input: Pick<InputCommand, 'yaw' | 'pitch' | 'firstPerson'>, sights: boolean): Ray {
+  const height = aimHeight(p);
+  const { yaw, pitch = 0 } = input;
+  if (sights || !input.firstPerson) return aimRay(p.x, p.y, p.z, yaw, pitch, height, sights);
+  const eye = firstPersonOffset(height, yaw);
+  return aimRay(p.x + eye.x, p.y + eye.y, p.z + eye.z, yaw, pitch, height, false, 0);
 }
 
 /**

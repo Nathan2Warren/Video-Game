@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { AIM_HEIGHTS, SIGHT_EYE_FORWARD, SIGHT_EYE_LIFT, cabinHead, doorGun, DRIVE_BY_EYE_LIFT, DRIVE_BY_ROOF_CLEAR, isBoat, isDestroyer, isSub, SEATED_HEAD, seatCount, traceTargets, type Ray, type Target, type VehicleSnapshot } from '@game/shared';
+import { firstPersonOffset, cabinHead, doorGun, DRIVE_BY_EYE_LIFT, DRIVE_BY_ROOF_CLEAR, isBoat, isDestroyer, isSub, SEATED_HEAD, seatCount, type VehicleSnapshot } from '@game/shared';
 import { AircraftView, type AircraftPose } from './aircraft-view';
 import type { CarFleet, CarPose } from './car-fleet';
 import { cabinFor, styleIndexFor } from './car-styles';
@@ -11,38 +11,7 @@ import { AIRCRAFT_ROOF, aircraftSeatShown, BLACK_HAWK_CABIN_ROOF, boatRoof, boat
  * The caller sweeps from the centre of the player to this point to stay clear of walls.
  */
 export function footCameraEye(head: THREE.Vector3, height: number, yaw: number, out: THREE.Vector3): THREE.Vector3 {
-  const [stand, crouch, crawl] = AIM_HEIGHTS;
-  const low = 1 - THREE.MathUtils.smoothstep(height, crouch, stand);
-  const prone = 1 - THREE.MathUtils.smoothstep(height, crawl, crouch);
-  const forward = SIGHT_EYE_FORWARD + 0.21 * low + 0.09 * prone;
-  const lift = SIGHT_EYE_LIFT + 0.1 * (low - prone);
-  const right = 0.11 * low;
-  const c = Math.cos(yaw);
-  const s = Math.sin(yaw);
-  return out.set(head.x + c * right - s * forward, head.y + lift, head.z - s * right - c * forward);
-}
-
-type Person = Target & { health: number; down: boolean; cower?: boolean; crawl?: boolean };
-
-function* visiblePeople(people: readonly Person[]): Iterable<Target> {
-  for (const p of people) {
-    if (!p.health || p.down) continue;
-    if (p.cower || p.crawl) yield { ...p, stance: p.crawl ? 2 : 1 };
-    else yield p;
-  }
-}
-
-/** The ordinary crosshair follows the shoulder view. Project that same point from the eyes,
- * so switching views doesn't change where the game points. Keep the centre when looking at sky. */
-export function firstPersonCrosshair(camera: THREE.PerspectiveCamera, ray: Ray, wall: number | undefined,
-  players: readonly Person[], peds: readonly Person[], out: THREE.Vector3): THREE.Vector3 | null {
-  const limit = wall ?? camera.far;
-  const player = traceTargets(ray, visiblePeople(players), limit);
-  const ped = traceTargets(ray, visiblePeople(peds), player?.t ?? limit);
-  const t = ped?.t ?? player?.t ?? wall;
-  if (t === undefined) return null;
-  out.set(ray.ox + ray.dx * t, ray.oy + ray.dy * t, ray.oz + ray.dz * t).project(camera);
-  return out.z < 1 && out.z >= -1 && Math.abs(out.x) < 1 && Math.abs(out.y) < 1 ? out : null;
+  return out.copy(head).add(firstPersonOffset(height, yaw));
 }
 
 interface VehicleCameraFrame {
