@@ -78,7 +78,8 @@ for i, (fid, a, b) in enumerate([(575283, 0.05, 0.75), (575283, 2.55, 3.55), (57
     write(shot(hp(x, sr, 300), sr, 0.002, 0.25), sr, f'out/impacts/car-glass-{i}', kbps=48)
 
 # Heavier crashes to sit beside the three qubodup takes: a real car crash, and a truck into a car.
-for i, (fid, a, b) in enumerate([(346301, 3.55, 6.0), (438335, 1.08, 2.9)], 4):
+# (438335, 1.08, 2.9) was crash-5: a voice is audible in it, so it is not used.
+for i, (fid, a, b) in enumerate([(346301, 3.55, 6.0)], 4):
     x, sr = read(fid, a, b)
     write(shot(hp(x, sr, 40), sr, 0.002, 0.4), sr, f'out/vehicles/crash-{i}')
 print('built')

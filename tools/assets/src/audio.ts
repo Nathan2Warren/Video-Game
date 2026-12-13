@@ -91,8 +91,8 @@ export const SOUNDS: Record<string, SoundSource> = {
   'casing-wood': { files: n('weapons', 'casing-wood', 3), gain: 1.4 },
   'casing-soft': { files: n('weapons', 'casing-soft', 4), gain: 1.6 },
   crash: { files: n('vehicles', 'crash', 3) },
-  /** A heavier crash over the crunch from about 30 km/h, a side-swipe's scrape, and the windows going in a hard hit (CC0, see sfx/CREDITS.md). Fetched the first time one plays. */
-  'crash-heavy': { files: ['vehicles/crash-4', 'vehicles/crash-5'], gain: 1.3 },
+  /** A heavier crash over the crunch from about 30 km/h, a side-swipe's scrape, and the windows going in a hard hit (CC0, see sfx/CREDITS.md). The truck-crash take (crash-5) was dropped: a voice is audible in it. Fetched the first time one plays. */
+  'crash-heavy': { files: ['vehicles/crash-4'], gain: 1.3 },
   'car-scrape': { files: n('impacts', 'car-scrape', 2), gain: 1.2 },
   'car-glass': { files: n('impacts', 'car-glass', 4), gain: 1.1 },
   /** Car doors (Nox_Sound, CC0): opening and slamming as people get in and out, and in a carjack. Fetched the first time one plays. */

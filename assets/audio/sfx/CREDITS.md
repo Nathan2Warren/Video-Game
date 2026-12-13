@@ -314,6 +314,5 @@ All CC0 1.0, read from the LAION Freesound mirror. Built by `reference/tools/sfx
 | `impacts/car-glass-1` to `-3` (windows going in a hard crash) | [various window breaks smashes by TRP](https://freesound.org/people/TRP/sounds/575283/) (CC0 1.0) | three breaks cut out |
 | `impacts/car-glass-4` | [006 by gevaroy](https://freesound.org/people/gevaroy/sounds/173576/) (CC0 1.0) | the first 1.4 s |
 | `vehicles/crash-4` | [Car Crash M-S by PauliusI](https://freesound.org/people/PauliusI/sounds/346301/) (CC0 1.0) | the impact and its tail, 3.55 to 6 s |
-| `vehicles/crash-5` | [G26-16-Truck Crash into Car by craigsmith](https://freesound.org/people/craigsmith/sounds/438335/) (CC0 1.0) | the impact, 1.08 to 2.9 s |
 
 The car doors (`vehicles/door-open-*`, `door-close-*`, Nox_Sound) and the Dodge Charger's two short honks (`vehicles/horn-1`, `-2`) were already here, listed under Vehicles and ambience.

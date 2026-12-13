@@ -7,6 +7,12 @@ import { buildAudio, missingSources, mp3Seconds, SOUNDS } from './audio';
 const repo = resolve(import.meta.dirname, '../../..');
 
 describe('audio build', () => {
+  it('keeps the truck-crash take with a voice in it out of the crash sounds', () => {
+    // crash-5 had someone speaking in it ("number 16"): it played whenever a car hit a lamp post hard.
+    expect(JSON.stringify(SOUNDS)).not.toContain('crash-5');
+    expect(existsSync(join(repo, 'assets/audio/sfx/vehicles/crash-5.ogg'))).toBe(false);
+  });
+
   it('finds every recording the sound table names', () => {
     expect(missingSources(repo)).toEqual([]);
   });
