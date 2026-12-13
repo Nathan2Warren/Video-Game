@@ -90,6 +90,8 @@ import { InfectedAbilities, infectedHealth } from './infected-abilities';
 export interface ZombieHost {
   /** The result screen is over. Restore the city's population for the next game. */
   resetPopulation?(): void;
+  /** The result screen is over. Stand the whole map up again (buildings, fires, glass, walls, props) for the next game. */
+  resetWorld?(): void;
   /** Damage to a player (credited to nobody); the room's combat applies it. */
   hurt(id: number, amount: number, tick: number): void;
   /** Camera heading from the last applied input. Standing still does not turn the body. */
@@ -496,6 +498,7 @@ export class Zombies {
       this.allies.clear();
       this.alliesSent = 0;
       this.host.resetPopulation?.();
+      this.host.resetWorld?.();
       this.joined.clear();
       this.fallen.clear();
       this.routes.clear();

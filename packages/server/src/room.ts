@@ -651,6 +651,7 @@ export class Room {
         this.peds.resetPopulation();
         this.police.resetPopulation();
       },
+      resetWorld: () => this.resetWorld(),
       maul: (id, amount, tick) => this.combat.hurt(id, amount, tick),
       scare: (x, z, radius, tick) => this.peds.alarm(x, z, radius, tick),
       scavenge: (id, source) => this.combat.scavenge(id, source),
@@ -879,6 +880,27 @@ export class Room {
   private policeDefault: boolean;
   /** A drop forced at this tick over this spot (a test and screenshot knob, SMUGGLE_AT). */
   private smuggleAt: { x: number; z: number; tick: number } | undefined;
+
+  /**
+   * The city as it was before anyone touched it (a Zombie Survival game ending, so the next starts on a whole map):
+   * every damaged building stands up (lazy districts' and Miami's polygon buildings too), every fire is out and its
+   * soot gone, every window mended, every mansion wall and knocked prop stood up again. Clients hear it through the
+   * usual Rebuild, BuildingFire, glass, WallState and PropState messages; a newcomer gets the clean state on join.
+   * Anyone standing where a building rose is put back at the spawn, out of its walls. Once a game, never in a hot path.
+   */
+  resetWorld(): void {
+    const restored = this.rebuilds.restoreAll();
+    this.buildingFire.reset();
+    this.glass.mendAll();
+    for (const id of [...this.sim.walls.broken.keys()]) this.sim.restoreWall(id);
+    for (const id of [...this.sim.props.knocked.keys()]) this.sim.restoreProp(id);
+    if (!restored.length) return;
+    for (const [id, p] of this.sim.players) {
+      if (isDead(p) || p.vehicle || !restored.some((b) => this.rebuilds.inFootprint(b, p.x, p.y, p.z))) continue;
+      const at = this.spawnPoint(id);
+      this.sim.setPlayer(id, { x: at.x, y: this.spawn?.y ?? 0, z: at.z, vx: 0, vz: 0, yaw: at.yaw, vehicle: 0, health: p.health ?? MAX_HEALTH, down: false });
+    }
+  }
 
   /** Spawns spread along the sidewalk so two joiners don't stand inside each other. */
   spawnPoint(id: number): { x: number; z: number; yaw: number } {

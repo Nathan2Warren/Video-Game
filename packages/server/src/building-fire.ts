@@ -291,6 +291,19 @@ export class BuildingFire {
     if (b) for (let i = this.giving.length - 1; i >= 0; i--) if (this.giving[i]! >= b.first && this.giving[i]! < b.first + b.count) this.giving.splice(i, 1);
   }
 
+  /** Every fire out and every burnt cell forgotten (a Zombie Survival game ending). Everyone is sent the clean state. */
+  reset(): void {
+    const changed = this.lit.size > 0 || this.burnt.size > 0;
+    this.lit.clear();
+    this.burnt.clear();
+    this.by.clear();
+    this.blown.clear();
+    this.heated.clear();
+    this.fireDown.clear();
+    this.giving.length = 0;
+    if (changed) this.revision++;
+  }
+
   join(id: number): void {
     this.joined.add(id);
   }

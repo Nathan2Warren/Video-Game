@@ -192,6 +192,13 @@ export class Glass {
     return n;
   }
 
+  /** Mends every damaged pane (a Zombie Survival game ending). Returns how many. */
+  mendAll(): number {
+    const ids = [...this.panes.keys()];
+    for (const id of ids) this.set(id, 0);
+    return ids.length;
+  }
+
   /** Mends glass whose last hit was GLASS_REPAIR_TICKS ago, where nobody is near enough to see it come back. */
   step(tick: number, players: Iterable<{ x: number; z: number }>): void {
     this.now = tick;

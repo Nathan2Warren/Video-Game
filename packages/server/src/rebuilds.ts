@@ -91,6 +91,33 @@ export class Rebuilds {
   }
 
   /**
+   * Every damaged building stands up now, whatever its timer, whoever watches and whoever stands in it (a Zombie
+   * Survival game ending: the next one starts on a whole city). Everyone is told as for any rebuild. Returns the
+   * buildings it stood up, so the room can move anyone caught inside one out of its walls.
+   */
+  restoreAll(): DestructibleBuilding[] {
+    const d = this.sim.destruction;
+    // Damage logged since the last step counts too.
+    for (; this.seen < d.order.length; this.seen++) this.lastHit.set(d.buildingOf(d.order[this.seen]!).index, 0);
+    const restored: DestructibleBuilding[] = [];
+    for (const index of [...this.lastHit.keys()].sort((a, b) => a - b)) {
+      const b = d.building(index);
+      if (b) {
+        restored.push(b);
+        this.restore(b);
+      } else this.lastHit.delete(index);
+    }
+    return restored;
+  }
+
+  /** Whether a person (with `reach` metres to spare) stands in a building's footprint. */
+  inFootprint(b: DestructibleBuilding, x: number, y: number, z: number, reach = 1): boolean {
+    const f = b.footprint;
+    const p = footprintPoint(b, x, z);
+    return y > -2 && Math.abs(p.x - f.x) < f.w / 2 + reach && Math.abs(p.z - f.z) < f.d / 2 + reach;
+  }
+
+  /**
    * Past the cap on damaged polygon buildings (MIAMI_POLY_CAP), the ones damaged longest ago stand up now, whoever is
    * near to watch; one a person or a vehicle stands in is passed over for the next oldest (it would close round them).
    */
@@ -148,11 +175,7 @@ export class Rebuilds {
 
   /** A person or a vehicle in the footprint, where a wall or a shelf would rise round them. */
   private occupied(b: DestructibleBuilding): boolean {
-    const f = b.footprint;
-    const inside = (wx: number, y: number, wz: number, reach: number) => {
-      const { x, z } = footprintPoint(b, wx, wz);
-      return y > -2 && Math.abs(x - f.x) < f.w / 2 + reach && Math.abs(z - f.z) < f.d / 2 + reach;
-    };
+    const inside = (x: number, y: number, z: number, reach: number) => this.inFootprint(b, x, y, z, reach);
     for (const p of this.sim.players.values()) if (inside(p.x, p.y, p.z, 1)) return true;
     for (const v of this.sim.vehicles.values()) if (inside(v.x, v.y, v.z, 3)) return true;
     return false;
