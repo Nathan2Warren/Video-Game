@@ -699,7 +699,7 @@ export class Combat {
 
   constructor(
     private sim: Simulation,
-    private respawn: (id: number) => { x: number; z: number; yaw: number },
+    private respawn: (id: number, waited: number) => { x: number; z: number; yaw: number; y?: number } | null,
     private clock: () => number = () => 0,
     private peds?: Pedestrians,
   ) {
@@ -3337,10 +3337,14 @@ export class Combat {
         p.down = false;
         this.keepCorpse(id, p);
         if (tick - arms.diedAt >= RESPAWN_TICKS) {
+          if (this.zombies?.awaitingNextRun(id)) {
+            this.dropCorpse(id, p, false);
+            continue;
+          }
+          const at = this.respawn(id, tick - arms.diedAt - RESPAWN_TICKS);
+          if (!at) continue; // The destination's immediate colliders are still loading.
           this.dropCorpse(id, p, false);
-          if (this.zombies?.awaitingNextRun(id)) continue;
-          const at = this.respawn(id);
-          this.sim.setPlayer(id, { x: at.x, y: 0, z: at.z, vx: 0, vz: 0, yaw: at.yaw, vehicle: 0, health: MAX_HEALTH, down: false });
+          this.sim.setPlayer(id, { x: at.x, y: at.y ?? 0, z: at.z, vx: 0, vz: 0, yaw: at.yaw, vehicle: 0, health: MAX_HEALTH, down: false });
           arms.ammo = WEAPONS.map((w) => w.magazine);
           // A bought gun comes back loaded with nothing spare: dying costs the ammo, not the gun.
           arms.reserve = this.startReserve(arms.owned).reserve;

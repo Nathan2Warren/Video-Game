@@ -1,4 +1,4 @@
-import { addPrecisionStatics, inBay, isCoastalGun, isMiamiDistrict, MIAMI_SEA, MIAMI_ZONE_REACH, miamiDistance, POLY_INDEX, resolvePlace, startSwimming, SWIM_REST_Y, withPrecisionIslands } from '@game/shared';
+import { addPrecisionStatics, inBay, inMiamiExtent, isCoastalGun, isMiamiDistrict, MIAMI_SEA, MIAMI_SPAWNS, MIAMI_ZONE_REACH, miamiDistance, POLY_INDEX, resolvePlace, startSwimming, SWIM_REST_Y, withPrecisionIslands } from '@game/shared';
 import { provideMiamiCoast } from '@game/shared/miami-crossings-code';
 import { COAST_PIECES } from '@game/shared/miami-coast';
 import { COAST_LANDINGS } from '@game/shared/miami-crossings';
@@ -469,7 +469,7 @@ export class Room {
     this.mode = options.mode ?? 'free';
     // Zombie Survival starts everyone at the plaza its waves were laid out around.
     this.spawn = options.spawn ?? (this.mode === 'zombies' ? { x: ZOMBIE_ZONE.x, z: ZOMBIE_ZONE.z, yaw: 0 } : undefined);
-    this.combat = new Combat(this.sim, (id) => this.spawnPoint(id), () => this.tick, this.peds);
+    this.combat = new Combat(this.sim, (id, waited) => this.respawnPoint(id, waited), () => this.tick, this.peds);
     this.ejections = new Ejections(this.sim, {
       hurt: (id, amount, tick) => void this.combat.hurt(id, amount, tick, 0, 'other', DeathCause.Fall),
       hold: (id, ticks, tick) => this.combat.holdFor(id, ticks, tick),
@@ -549,6 +549,11 @@ export class Room {
       const player = this.sim.players.get(id);
       if (player) {
         if (this.players.has(id)) this.tallyOf(id).deaths++;
+        // Open water can be outside the wake radius. Start the cold import during the death delay,
+        // without choosing a destination yet. A body aboard a boat may still change regions.
+        if (this.mode !== 'zombies' && inMiamiExtent(player) && !this.miami.active) {
+          void this.miami.ready().catch(() => { /* wakeFor retries a failed import */ });
+        }
         this.gunStore.died(id);
         for (const bank of this.banks) bank.playerDied(id);
         this.truck?.playerDied(id);
@@ -910,12 +915,22 @@ export class Room {
     return { x: spawn.x, z: spawn.z + ((id - 1) % 8) * 1.2, yaw: spawn.yaw };
   }
 
-  /**
-   * Where a place link (`?at=`, world/places.ts) starts a fresh player in this room: the place or spot, on top of what
-   * stands there (ground, a deck, a roof: never under anything) and clear of every solid, else the nearest clear spot
-   * a few metres round it; swimming over water. Null (the room's own spawn) for an unknown place, a spot off the map or
-   * in the pocket rooms' fence, or nowhere clear near it. Asked once per join, never in the tick.
-   */
+  /** Choose once, from the body's current location. No region is stored on the player or room. */
+  respawnPoint(id: number, waited = 0): { x: number; z: number; yaw: number; y?: number } | null {
+    const body = this.sim.players.get(id);
+    if (!body || this.mode === 'zombies' || !inMiamiExtent(body)) return this.spawnPoint(id);
+    const [beach, park] = MIAMI_SPAWNS;
+    const distance = (p: { x: number; z: number }) => Math.hypot(body.x - p.x, body.z - p.z);
+    const nearest = distance(beach) <= distance(park) ? beach : park;
+    const z = nearest.z + ((id - 1) % 8) * 1.2;
+    // Stay dead if a cold import or this tick's cap held up the stand. A broken import
+    // gets the same 15 s grace as the client, then the safe room spawn.
+    if (!this.miami.wakeFor(nearest.x, z, true)) return waited * TICK_DT < 15 ? null : this.spawnPoint(id);
+    const spot = this.clearStart({ x: nearest.x, z, yaw: nearest.yaw }, false)
+      ?? this.clearStart(nearest, false);
+    return spot ?? this.spawnPoint(id);
+  }
+
   /**
    * What a place link's join must wait for before startAt, or null for nothing: a start in Miami's reach waits for its
    * buildings' data the first time (miami-zone.ts loadMiamiBlockout), so the spot is checked against them.
@@ -925,6 +940,12 @@ export class Room {
     return at && this.miami.needsLoad(at.x, at.z) ? this.miami.ready() : null;
   }
 
+  /**
+   * Where a place link (`?at=`, world/places.ts) starts a fresh player in this room: the place or spot, on top of what
+   * stands there (ground, a deck, a roof: never under anything) and clear of every solid, else the nearest clear spot
+   * a few metres round it; swimming over water. Null (the room's own spawn) for an unknown place, a spot off the map or
+   * in the pocket rooms' fence, or nowhere clear near it. Asked once per join, never in the tick.
+   */
   startAt(text: string): PlaceSpawn | null {
     const at = resolvePlace(this.sim.layout, text);
     if (!at) return null;
@@ -938,13 +959,27 @@ export class Room {
 
   /** Place links can start in water. A ferry admits only safe points on its own deck. */
   clearSpot(at: { x: number; z: number; yaw: number }, onDeck?: (x: number, z: number) => boolean): PlaceSpawn | null {
+    return this.clearStart(at, true, onDeck);
+  }
+
+  // Character capsules are deliberately excluded from standingAt. The ID spread repeats every eight players.
+  private occupiedStart(x: number, z: number): boolean {
+    for (const p of this.sim.players.values()) if (!isDead(p) && (p.x - x) ** 2 + (p.z - z) ** 2 < 1) return true;
+    return false;
+  }
+
+  private clearStart(at: { x: number; z: number; yaw: number }, allowSwimming: boolean, onDeck?: (x: number, z: number) => boolean): PlaceSpawn | null {
     for (const [dx, dz] of PLACE_SEARCH) {
       const [x, z] = [at.x + dx, at.z + dz];
       if (!inBay(x, z, 2) || (onDeck && !onDeck(x, z))) continue;
       const stand = this.sim.physics.standingAt(x, z);
       if (onDeck && (stand.feet === null || Math.abs(stand.feet) > 0.3)) continue;
-      if (stand.feet === null || stand.feet < SWIM_REST_Y) return { x, z, yaw: at.yaw, y: SWIM_REST_Y, sea: true, exact: true };
-      if (stand.clear) return { x, z, yaw: at.yaw, y: stand.feet, sea: false, exact: true };
+      if (stand.feet === null || stand.feet < SWIM_REST_Y) {
+        if (allowSwimming) return { x, z, yaw: at.yaw, y: SWIM_REST_Y, sea: true, exact: true };
+        continue;
+      }
+      if (!stand.clear || (!allowSwimming && (stand.feet <= WATER_LEVEL || this.occupiedStart(x, z)))) continue;
+      return { x, z, yaw: at.yaw, y: stand.feet, sea: false, exact: true };
     }
     return null;
   }

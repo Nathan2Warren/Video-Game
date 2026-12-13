@@ -1347,10 +1347,17 @@ export class PhysicsWorld {
   private walk(at: { x: number; y: number; z: number }, dx: number, dz: number, unsnapped: boolean): { x: number; y: number; z: number } {
     const r = SWEEP_REACH + Math.abs(dx) + Math.abs(dz);
     this.flushNear(at.x - r, at.y - r, at.z - r, at.x + r, at.y + r, at.z + r);
-    const step = this.mayStep(at, Math.abs(dx) + Math.abs(dz));
+    const reach = Math.abs(dx) + Math.abs(dz);
+    const step = this.mayStep(at, reach);
     const controller = step ? (unsnapped ? this.unsnapped : this.controller) : unsnapped ? this.bare : this.stepless;
     // With no step and no snap over a floor nothing presses into, the floor's ground can only stand there: left out.
     const groups = !step && unsnapped && this.stepFloorOnly ? WALKER_OVER_FLOOR : WALKER_QUERY;
+    // The step query already covered the whole move. With the ground filtered
+    // out and no other walking collider in reach, Rapier returns the requested
+    // float32 delta. Keep tiny moves on its own path for its movement epsilon.
+    if (groups === WALKER_OVER_FLOOR && this.stepGroundAlone && reach >= 0.001) {
+      return { x: Math.fround(dx), y: 0, z: Math.fround(dz) };
+    }
     this.probe.setTranslation(at);
     this.moveProbe(controller, dx, dz, groups);
     const move = controller.computedMovement();
@@ -1373,6 +1380,7 @@ export class PhysicsWorld {
     this.stepTall = feet + STEP_TALL;
     this.stepClimbs = false;
     this.stepFloorOnly = true;
+    this.stepGroundAlone = true;
     const c = (this.stepCentre ??= RAPIER.VectorOps.intoRaw({ x: 0, y: 0, z: 0 }));
     const h = (this.stepHalf ??= RAPIER.VectorOps.intoRaw({ x: 0, y: 0, z: 0 }));
     c.x = at.x;
@@ -1390,6 +1398,8 @@ export class PhysicsWorld {
   private stepTall = 0;
   private stepClimbs = false;
   private stepFloorOnly = true;
+  // Unlike stepFloorOnly (which permits upright walls), no non-ground candidates.
+  private stepGroundAlone = true;
   private stepCentre: ReturnType<typeof RAPIER.VectorOps.intoRaw> | undefined;
   private stepHalf: ReturnType<typeof RAPIER.VectorOps.intoRaw> | undefined;
   /**
@@ -1410,6 +1420,7 @@ export class PhysicsWorld {
       }
     }
     if (top.skip) return true;
+    if (!top.ground) this.stepGroundAlone = false;
     // Floor-level ground, and nothing else hanging over the floor (an upright box stands on it): the sweep can't press
     // into the floor (floorOnly).
     if (top.ground ? top.top > this.stepLow : top.top > this.stepLow && !(top.upright && top.bottom <= this.stepLow)) this.stepFloorOnly = false;
@@ -3153,9 +3164,14 @@ export class PhysicsWorld {
       const b = l[i]!;
       const r = b.reach + MOVED_SLACK;
       if (b.id !== skip && b.ux0 <= x1 && b.ux1 >= x0 && b.uz0 <= z1 && b.uz1 >= z0 && ((b.x - r <= x1 && b.x + r >= x0 && b.y - r <= y1 && b.y + r >= y0 && b.z - r <= z1 && b.z + r >= z0) || (b.ax - r <= x1 && b.ax + r >= x0 && b.ay - r <= y1 && b.ay + r >= y0 && b.az - r <= z1 && b.az + r >= z0))) this.apply(b);
-      else l[kept++] = b;
+      else {
+        // Most local sweeps reach none of the pending vehicles. Only compact
+        // the tail after the first removal, preserving collider update order.
+        if (kept !== i) l[kept] = b;
+        kept++;
+      }
     }
-    l.length = kept;
+    if (kept !== l.length) l.length = kept;
     if (this.dirty) return this.refresh();
     const m = this.moved;
     for (let i = 0; i < m.length; i += 7) {

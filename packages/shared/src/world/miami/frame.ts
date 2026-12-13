@@ -121,7 +121,14 @@ export function navd88ToGameY(navd88: number): number {
  * -3600..5360, z -10388..-4788). Everything inside it is a real Land (never a far region), and nothing of it goes through
  * regions.ts moveIn.
  */
-export const MIAMI_SEA: Bounds = placed(-8100, 860, -2200, 3400);
+const core = { west: -8100, east: 860, north: -2200, south: 3400 };
+export const MIAMI_EXTENT: readonly Bounds[] = [core];
+export const MIAMI_SEA: Bounds = placed(core.west, core.east, core.north, core.south);
+
+export function inMiamiExtent(p: { x: number; z: number }): boolean {
+  const { x, z } = miamiToLocal(p.x, p.z);
+  return MIAMI_EXTENT.some((b) => x >= b.west && x <= b.east && z >= b.north && z <= b.south);
+}
 
 /**
  * The channel joining the Miami sea to the rest: open water from the sea's north wall past Sawgrass Island and North
@@ -161,6 +168,6 @@ export const MIAMI_RANGE_SLACK = 200;
 export function fromFirstMiamiFrame(x: number, z: number): { x: number; z: number } | null {
   const nx = x - MIAMI_FIRST_ORIGIN.x + MIAMI_ORIGIN.x;
   const nz = z - MIAMI_FIRST_ORIGIN.z + MIAMI_ORIGIN.z;
-  const inside = nx >= MIAMI_SEA.west && nx <= MIAMI_SEA.east && nz >= MIAMI_SEA.north && nz <= MIAMI_SEA.south;
-  return inside ? { x: nx, z: nz } : null;
+  const point = { x: nx, z: nz };
+  return inMiamiExtent(point) ? point : null;
 }

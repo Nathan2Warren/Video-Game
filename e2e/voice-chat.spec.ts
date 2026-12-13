@@ -18,8 +18,11 @@ const state = (page: Page) => page.evaluate(() => {
 
 test('Esc opts in to room voice, F2 mutes only the selected player and leaving releases both ends', async ({ browser }) => {
   test.setTimeout(180_000);
-  const a = await browser.newPage();
-  const b = await browser.newPage();
+  // Both games share one software renderer on CI. Keep the desktop layout
+  // and both peer connections live while reducing the pixels drawn per frame.
+  const display = { deviceScaleFactor: 0.5 };
+  const a = await browser.newPage(display);
+  const b = await browser.newPage(display);
   for (const page of [a, b]) {
     // Exercise real peer negotiation and playback without requesting any device or sending sound to a speaker.
     await page.addInitScript(() => {
@@ -55,6 +58,8 @@ test('Esc opts in to room voice, F2 mutes only the selected player and leaving r
     await page.locator('.sm-resume').click();
   }
   for (const page of [a, b]) await expect.poll(() => state(page), { timeout: 20_000 }).toMatchObject({ mic: 'live', playing: 1 });
+  expect((await state(a)).attempts).toBe(2); // denied, then granted
+  expect((await state(b)).attempts).toBe(1);
   await a.keyboard.press('F2');
   const mute = a.locator('[data-mute-player]');
   await mute.click();

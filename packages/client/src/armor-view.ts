@@ -139,7 +139,9 @@ export class ArmorView {
       }
       if (!d.built) {
         if (kind === 'tank' && this.tank) this.buildTank(d, this.tank);
-        else if (kind === 'humvee' && this.humvee) this.buildWheeled(d, this.humvee, TYRE);
+        // One nearby vehicle can populate the cache for the entire motor pool.
+        // On Low, defer each copy beyond the loader radius (past the draw distance).
+        else if (kind === 'humvee' && this.humvee && (near || this.lod !== 2)) this.buildWheeled(d, this.humvee, TYRE);
         else if (kind === 'himars' && this.himars) this.buildHimars(d, this.himars);
         else if (kind === 'bus' && this.bus) this.buildWheeled(d, this.bus, BUS_TYRE);
         else if (kind === 'baggage' && this.baggage) this.buildBaggage(d, p.id);

@@ -13,6 +13,7 @@ const ID = 1;
 interface Shortcuts {
   mayStep(at: { x: number; y: number; z: number }, reach: number): boolean;
   stepFloorOnly: boolean;
+  stepGroundAlone: boolean;
 }
 
 /** The yard's boxes (x, z, hx, hz, top), standing on the floor round AT. */
@@ -51,6 +52,40 @@ function walk(physics: PhysicsWorld, x: number, z: number, dx: number, dz: numbe
 }
 
 describe('the walking sweep shortcuts (no step up, snap or floor where they cannot matter)', () => {
+  it('matches the empty Rapier sweep exactly and still stops at a new full-height wall', () => {
+    const quick = new PhysicsWorld(CITY);
+    const reference = new PhysicsWorld(CITY);
+    const ref = reference as unknown as Shortcuts;
+    const query = ref.mayStep.bind(reference);
+    ref.mayStep = (at, reach) => {
+      const step = query(at, reach);
+      ref.stepGroundAlone = false;
+      return step;
+    };
+    try {
+      const rng = createRng(37);
+      for (const w of [quick, reference]) w.addCharacter(ID, AT.x, 0, AT.z);
+      for (let i = 0; i < 80; i++) {
+        const dx = i === 0 ? 0.000005 : rng.next() * 0.4 - 0.2;
+        const dz = i === 0 ? 0 : rng.next() * 0.4 - 0.2;
+        for (const w of [quick, reference]) w.placeCharacter(ID, AT.x, 0, AT.z);
+        expect(quick.moveCharacter(ID, dx, dz)).toEqual(reference.moveCharacter(ID, dx, dz));
+      }
+      expect((quick as unknown as Shortcuts).stepGroundAlone).toBe(true);
+      for (const w of [quick, reference]) {
+        w.addStatic({ x: AT.x + 1, y: 2, z: AT.z, hx: 0.1, hy: 2, hz: 2 });
+        w.placeCharacter(ID, AT.x, 0, AT.z);
+      }
+      const stopped = quick.moveCharacter(ID, 1.2, 0);
+      expect(stopped).toEqual(reference.moveCharacter(ID, 1.2, 0));
+      expect(stopped.x).toBeLessThan(AT.x + 0.9);
+      expect((quick as unknown as Shortcuts).stepGroundAlone).toBe(false);
+    } finally {
+      quick.dispose();
+      reference.dispose();
+    }
+  });
+
   it('still step up onto a kerb-high block and down off a ledge', () => {
     const physics = yard();
     // West onto the 0.2 m block.

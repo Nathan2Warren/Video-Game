@@ -1,4 +1,5 @@
 import { resolve } from 'node:path';
+import { PERF_PORT, SOAK_PORT } from './perf/servers';
 import { CRASH_CAR } from './packages/server/perf/run-in';
 import { defineConfig, devices } from '@playwright/test';
 
@@ -11,7 +12,19 @@ import { defineConfig, devices } from '@playwright/test';
  * GPU only when one first sets out, and on a slow runner that landed mid-way through the streaming check as "growth"
  * (+5 geometries after the third unload). `TRUCK_FIRST=70` reproduces it locally.
  */
-export const PERF_PORT = 8788;
+function server(port: number, carAt = '') {
+  return {
+    command: 'pnpm --filter @game/server exec tsx src/main.ts',
+    url: `http://127.0.0.1:${port}/healthz`,
+    env: {
+      PORT: String(port), CAR_AT: carAt, DAY_START_HOUR: '21.5', DAY_MINUTES: '0',
+      SMUGGLING: '0', TRUCK_FIRST: String(24 * 3600), STATIC_DIR: resolve(import.meta.dirname, 'packages/client/dist'),
+    },
+    reuseExistingServer: false,
+    stdout: 'pipe' as const,
+    timeout: 120_000,
+  };
+}
 
 export default defineConfig({
   testDir: 'perf',
@@ -20,12 +33,8 @@ export default defineConfig({
   workers: 1,
   reporter: 'list',
   use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 720 } },
-  webServer: {
-    command: 'pnpm --filter @game/server exec tsx src/main.ts',
-    url: `http://127.0.0.1:${PERF_PORT}/healthz`,
-    env: { PORT: String(PERF_PORT), CAR_AT: `${CRASH_CAR.x},${CRASH_CAR.z},${CRASH_CAR.yaw},${CRASH_CAR.model}`, DAY_START_HOUR: '21.5', DAY_MINUTES: '0', SMUGGLING: '0', TRUCK_FIRST: String(24 * 3600), STATIC_DIR: resolve(import.meta.dirname, 'packages/client/dist') },
-    reuseExistingServer: false,
-    stdout: 'pipe',
-    timeout: 120_000,
-  },
+  webServer: [
+    server(PERF_PORT),
+    server(SOAK_PORT, `${CRASH_CAR.x},${CRASH_CAR.z},${CRASH_CAR.yaw},${CRASH_CAR.model}`),
+  ],
 });

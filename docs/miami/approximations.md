@@ -985,7 +985,8 @@ Every building whose height is not measured or published.
 
 ## Phase notes
 
-- MI12 (#1311) uses the existing Bayfront Park map point at packet-local (−5443, −25) for the Downtown spawn. The lawn position inside OSM park relation r17832054 and the eastward heading across the bay (yaw −π/2) are gameplay choices. The lobby uses the existing South Beach place. Downtown is reserved for respawn in #1312.
+- MI12 (#1311) uses the existing Bayfront Park map point at packet-local (−5443, −25) for the Downtown spawn. The lawn position inside OSM park relation r17832054 and the eastward heading across the bay (yaw −π/2) are gameplay choices. The lobby uses the existing South Beach place.
+- MI12 (#1312) keeps South Beach at the established sand position, packet-local (185, 40), looking up the beach toward (200, −400). Both respawn poses use the usual gameplay spread of 1.2 m per slot along the local z axis, up to eight slots. These are chosen player positions on sand and lawn. No new street or shoreline measurements were inferred.
 
 - MI0: streets have no lane counts in Overture 2026-11-18, so almost every width is a class default (see `assets/miami/streets.json` meta). MI3 should re-derive lanes from OSM when a lane source is reachable.
 - MI1: **`MSL_NAVD88` = -0.25 m, an estimate** (`shared/world/miami/frame.ts`). NOAA's 1960-1978 datum sheet for Virginia Key (8723214) gives MSL 0.352 m and NAVD88 0.683 m over MLLW (MSL 0.33 m below NAVD88); about 0.08 m of rise since puts it near -0.25 m. The current sheet (2020) is unread: tidesandcurrents.noaa.gov is blocked from cloud sessions. Replace when read.

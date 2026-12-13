@@ -4,6 +4,7 @@ import { FERRY_DOCKS } from './ferries';
 import { PLACES, placeStart, resolvePlace } from './places';
 import { mapPois } from './map';
 import { BASE_SPAWN, CITY_WITH_BASE } from './military';
+import { MIAMI_SPAWNS } from './miami/spawns';
 import { fromFirstMiamiFrame, miamiToWorld } from './miami/frame';
 
 describe('place links', () => {
@@ -13,6 +14,11 @@ describe('place links', () => {
       expect(resolvePlace(CITY_WITH_BASE, d.place)).toMatchObject({ ...d.arrival, sea: false });
       if (d.zone) expect(resolvePlace(CITY, d.place)).toBeNull();
     }
+  });
+
+  it('lands at the Downtown respawn facing the bay', () => {
+    const { x, z, yaw } = MIAMI_SPAWNS[1];
+    expect(resolvePlace(CITY_WITH_BASE, 'bayfront-park')).toMatchObject({ x, z, yaw, sea: false });
   });
 
   it('resolves every place in the city with the base, and the pinned ones from their map pins', () => {

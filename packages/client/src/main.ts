@@ -10,7 +10,7 @@ import { releaseClone } from './release';
 import { bleedsOnGround, HIT_REACTION_TIME, pushInCar, seatReaction, type SeatReaction } from './seat-reaction';
 import { addPrecisionStatics, parsePrecisionIslands, withPrecisionIslands, withMiamiTestBlock, DISTRICT_REACH, DISTRICT_SLACK, districtDistance, type DestructibleBuilding } from '@game/shared';
 import { CAYO_PILAR, CAYO_PILAR_NAME, CAYO_PILAR_ROADS, PILAR_RAMP_ROADS } from '@game/shared';
-import { miamiDataMismatch, MIAMI_PREDICT_REACH, MIAMI_RANGE, MIAMI_RANGE_SLACK, MIAMI_TILE_SLACK, MIAMI_ZONE_REACH, miamiCoastReady, miamiDistance, type ZoneCrossings } from '@game/shared';
+import { inMiamiExtent, miamiDataMismatch, MIAMI_PREDICT_REACH, MIAMI_RANGE, MIAMI_RANGE_SLACK, MIAMI_TILE_SLACK, MIAMI_ZONE_REACH, miamiCoastReady, miamiDistance, type ZoneCrossings } from '@game/shared';
 import type { BlockoutColliders } from '@game/shared/miami-blockout-physics';
 import type { PolySource } from '@game/shared/miami-poly';
 import type { MiamiBlockoutLoaded, MiamiMaterials, MiamiView } from './miami/miami-view';
@@ -3981,6 +3981,23 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
         miamiFrameConfirmed = true;
         loading.done();
       }
+      if (!zombieRoom && selfSnap && selfSnap.health <= 0 && self.health > 0 && inMiamiExtent(self)) {
+        // The server moved us, possibly across the whole bay. Discard inputs from the old life
+        // before reconcile can replay them against unloaded tiles. The join hold fills the new ring.
+        sim.setPlayer(playerId, { ...self });
+        predictor = new Predictor(sim, playerId);
+        previous = null;
+        previousY = self.y;
+        input.yaw = self.yaw;
+        waitingForSand = 0;
+        cameraCollision.reset();
+        showingRespawn = true;
+        miamiHoldTimer.update(false, 0);
+        miamiStartPending = true;
+        miamiStartReady = null;
+        loadMiamiCoast();
+        loadBlockout();
+      }
       selfSnap = self;
       if (ferryUi.passage.snapshot(self, snapshot.tick)) {
         // Old inputs, interpolation and smoothing all belong to the departure dock.
@@ -5155,7 +5172,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     /** Real Miami's lazy view is built, and how many of its colliders the prediction world holds (docs/MIAMI-ISLAND.md). */
     get miamiStart() {
       const p = predictor?.state;
-      return { confirmed: miamiFrameConfirmed, ready: miamiStartReady, shown: loading.finished, feet: p && miamiPlayerNear && miamiCoastReady() ? sim.physics.standingAt(p.x, p.z).feet : null };
+      return { confirmed: miamiFrameConfirmed, ready: showingRespawn ? null : miamiStartReady, shown: loading.finished, feet: p && miamiPlayerNear && miamiCoastReady() ? sim.physics.standingAt(p.x, p.z).feet : null };
     },
     /**
      * Real Miami's lazy view is built, and how many of its colliders the prediction world holds (docs/MIAMI-ISLAND.md);
@@ -5281,6 +5298,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   let firstSnapshotAt = 0;
   let completeSpawnFrames = 0;
   let waitingForSand = 0;
+  let showingRespawn = false;
   // A subsystem that throws is logged and skipped for that frame; the frame is still drawn (frame-guard.ts).
   const frameGuard = new FrameGuard();
   debug.frameErrors = frameGuard.errors;
@@ -5568,6 +5586,8 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
         miamiStartReady = !!miamiColliders && sim.physics.zoneBuilt('miami') > 0;
         miamiStartPending = false;
       }
+      // Keep held keys and the touch stick from moving the player behind a cold ground build.
+      if (showingRespawn) continue;
       const bent = drunkInput.bend(input.sample(), drunkShown, localTick, predictor.state?.vehicle !== 0 && !!predictor.state?.vehicle);
       // A fish heavier than the bag is carried at half pace, with no sprint and no diving (the server sees only this input).
       const raw = fishUi.hauling && !predictor.state?.vehicle ? haulInput(bent) : bent;
@@ -6139,7 +6159,8 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
         target.set(eye.x, eye.y, eye.z);
       }
       // Down or dead, the camera watches the body wherever it was thrown.
-      const body = !inside && ragdolls.mode(`p${playerId}`) === 'limp' ? ragdolls.pelvis(`p${playerId}`, pelvis) : null;
+      // The old ragdoll is retired later in this frame. Aim at the new shoulder immediately.
+      const body = !showingRespawn && !inside && ragdolls.mode(`p${playerId}`) === 'limp' ? ragdolls.pelvis(`p${playerId}`, pelvis) : null;
       if (body) target.set(body.x, body.y + 0.9, body.z);
       // On foot the camera orbits a point over the right shoulder, matching the server's aim ray.
       else if (!inside) {
@@ -7936,11 +7957,15 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       updateMiamiRange(d, now);
       miamiView?.setNight(world.night);
       miamiView?.update(camera);
-      if (!loading.finished && miamiStartReady && miamiWanted && miamiMaterials && (!miamiView || miamiView.building)) {
+      // Finish the incremental ground build behind the loading screen. Drawing the water alone first
+      // exposes a floating player and can take seconds per frame on a slow device.
+      if (showingRespawn && !miamiStartReady) return;
+      if ((!loading.finished || showingRespawn) && miamiStartReady && miamiWanted && miamiMaterials && (!miamiView || miamiView.building)) {
         waitingForSand ||= now;
         if (now - waitingForSand > 15_000) return end({ kind: 'error' });
         return;
       }
+      if (miamiStartReady) showingRespawn = false;
       // The first district still builds in small slices. Avoid submitting partial scenes
       // behind the loading screen while those imports and the ground are in flight.
       if (!loading.finished && miamiPlayerNear && miamiView && (miamiView.building || !miamiView.districts.ready)) {

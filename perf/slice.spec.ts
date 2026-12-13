@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { expect, test, type CDPSession, type Page } from '@playwright/test';
+import { PERF_PORT, SOAK_PORT } from './servers';
 import { PLACES } from '../packages/shared/src/world/places';
 
 /**
@@ -9,7 +10,8 @@ import { PLACES } from '../packages/shared/src/world/places';
  * a car crash, a collapse and debris. Frame time is reported, not gated: CI renders with
  * SwiftShader on the CPU, so its frame time says nothing about a laptop GPU.
  */
-const ORIGIN = 'http://127.0.0.1:8788';
+const ORIGIN = `http://127.0.0.1:${PERF_PORT}`;
+const SOAK_ORIGIN = `http://127.0.0.1:${SOAK_PORT}`;
 const MB = 1e6;
 const BUDGETS = {
   medium: { drawCalls: 800, triangles: 3_000_000, textureMb: 600 },
@@ -59,7 +61,14 @@ interface RenderInfo {
 const results: Record<string, unknown> = {};
 const game = <T>(page: Page, body: string) => page.evaluate(`(() => { const g = window.__game; ${body} })()`) as Promise<T>;
 
-async function open(page: Page, tier: 'low' | 'medium'): Promise<{ cdp: CDPSession; bytes: () => number; loadMs: number }> {
+// Catch eager requests even when the car happens to be outside the camera's view.
+function watchCrashCar(page: Page): () => boolean {
+  let requested = false;
+  page.on('request', (r) => { if (r.url().includes('military__humvee-m998.lod')) requested = true; });
+  return () => requested;
+}
+
+async function open(page: Page, tier: 'low' | 'medium', origin = ORIGIN): Promise<{ cdp: CDPSession; bytes: () => number; loadMs: number }> {
   const cdp = await page.context().newCDPSession(page);
   let bytes = 0;
   await cdp.send('Network.enable');
@@ -68,7 +77,7 @@ async function open(page: Page, tier: 'low' | 'medium'): Promise<{ cdp: CDPSessi
   const started = Date.now();
   // Pinned to full night: the room's clock would otherwise put each run at a different hour, and night is the costly
   // end of the day (lamp lights, light pools, headlights).
-  await page.goto(`${ORIGIN}/?play&quality=${tier}&time=21.5`);
+  await page.goto(`${origin}/?play&quality=${tier}&time=21.5`);
   // A wait for the join, not a budget (none is set on load time; loadMs is reported). Main's green Medium runs on CI took
   // 45 to 66 s to their third snapshot (SwiftShader building the first frame's ~120 programs, first-load-profile), so a
   // 60 s wait failed on the slower runners with nothing wrong. A hang still fails here.
@@ -326,6 +335,7 @@ for (const tier of ['low', 'medium'] as const) {
     // Seconds into the test at each step, printed: where the time went when a run runs long (the soak prints the same).
     const t0 = Date.now();
     const mark = (step: string): void => console.log(`${tier} ${step}: ${Math.round((Date.now() - t0) / 1000)} s`);
+    const requestedCar = watchCrashCar(page);
     const { bytes, loadMs } = await open(page, tier);
     mark('loaded');
     // A mesh whose shader is still building in the background isn't drawn, so its draws, triangles and textures went
@@ -404,6 +414,7 @@ for (const tier of ['low', 'medium'] as const) {
       expect(worldTriangles + trafficWorst, 'triangles: the world without traffic, plus the most capped traffic can add').toBeLessThan(budget.triangles);
       // The motor pool's vehicles sit ~250 m from the spawn, just outside BASE_MODEL_RANGE: they load only once a player
       // goes near. They used to load at random while the camera still sat at the origin before the spawn (+16k triangles).
+      expect(requestedCar(), 'Low should defer the distant motor pool at spawn').toBe(false);
       expect(worldGroups?.armor?.triangles ?? 0, 'military vehicles built at the spawn').toBeLessThan(1000);
     }
     expect(result.textureMb, 'texture memory (MB)').toBeLessThan(budget.textureMb);
@@ -590,7 +601,8 @@ test('medium: no growth in heap or GPU resources over repeated laps after a cras
   const phases: Record<string, number> = {};
   const mark = (step: string): void => { phases[step] = Math.round((Date.now() - t0) / 1000); console.log(`soak ${step}: ${phases[step]} s`); };
   await page.setViewportSize({ width: 480, height: 270 });
-  const { cdp } = await open(page, 'medium');
+  const requestedCar = watchCrashCar(page);
+  const { cdp } = await open(page, 'medium', SOAK_ORIGIN);
   mark('loaded');
   // Car styles load on first sight, and the police cruiser's (10 geometries, 6 textures) arrives with the first patrol, which
   // the crash can bring in any lap. Load them all before counting so a late patrol isn't read as a leak. Started here, so
@@ -641,11 +653,12 @@ test('medium: no growth in heap or GPU resources over repeated laps after a cras
   const heapStart = await heapWithoutPeople(page, cdp);
   mark('heap start');
 
-  // A bot on its own socket drives the Cheetah into the café while this page watches and walks. It has two minutes: a
+  // A bot on its own socket drives the extra car into the café while this page watches and walks. It has two minutes: a
   // car shoved into the gap by the café (crossing traffic it rammed) takes it about 33 s of rams to wreck and get past
   // on an idle machine, and under SwiftShader on CI the 60 s it had ran out (#594's run, 2026-12-03). The test waits for
   // it only after lap 1 (about 40 s on CI), so a clean run costs no more time.
-  const crash = spawn('pnpm', ['--filter', '@game/server', 'exec', 'tsx', 'perf/crash.ts', ORIGIN.replace('http', 'ws') + '/ws', '120'], { stdio: 'pipe' });
+  expect(requestedCar(), 'soak loaded the extra car beside the player').toBe(true);
+  const crash = spawn('pnpm', ['--filter', '@game/server', 'exec', 'tsx', 'perf/crash.ts', SOAK_ORIGIN.replace('http', 'ws') + '/ws', '120'], { stdio: 'pipe' });
   let crashLog = '';
   crash.stdout.on('data', (d: Buffer) => { crashLog += d.toString(); });
   const crashed = new Promise<number>((resolve) => crash.on('exit', (code) => {

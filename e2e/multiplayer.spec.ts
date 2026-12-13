@@ -670,50 +670,60 @@ test('a player gets into the Cheetah and the other player sees it drive off', as
   // Two joins (the first on a cold shard compiles the client), up to 45 s for a wreck to clear, a walk of up to 45 s
   // and a 15 s drive: together they run past the default 60 s.
   test.setTimeout(180_000);
-  const a = await (await browser.newContext()).newPage();
-  const b = await secondPlayer(browser);
+  // Keep the viewport and both clients' input loops, with fewer pixels for
+  // SwiftShader to rasterize while A approaches and B watches the drive.
+  const options = { deviceScaleFactor: 0.5 };
+  const a = await (await browser.newContext(options)).newPage();
+  const b = await secondPlayer(browser, options);
   const errors: string[] = [];
   for (const page of [a, b]) page.on('pageerror', (e) => errors.push(e.message));
-  await Promise.all([join(a), join(b)]);
+  const [idA, idB] = await Promise.all([join(a), join(b)]);
+  expect(idA).not.toBe(idB);
+  // A first snapshot does not establish that both clients are drawing the
+  // same room. Wait for the observer to see A and finish shader warm-up.
+  type Observer = GameDebug & { pedsWarm: boolean; compileInFlight: number };
+  await b.waitForFunction((id) => {
+    const g = (window as unknown as { __game: Observer }).__game;
+    return g.remotes.some((p) => p.id === id) && g.pedsWarm && g.compileInFlight === 0;
+  }, idA);
 
   // Walk A to the car, parked behind the spawn (back from its wreck by now; wait if not).
-  type Car = { id: number; x: number; z: number; wrecked: boolean };
+  type Car = { id: number; x: number; z: number; wrecked: boolean; driver: number };
   const cheetah = () => game(b, (g) => (g as unknown as { vehicles: Car[] }).vehicles.find((v) => v.id === 1));
   await expect.poll(async () => (await cheetah())?.wrecked, { timeout: 45_000 }).toBe(false);
   const car = (await cheetah())!;
   const self = (await game(a, (g) => g.self))!;
-  await a.evaluate(([dx, dz]) => {
-    const g = (window as unknown as { __game: { setYaw?: (y: number) => void } }).__game;
-    g.setYaw?.(Math.atan2(-dx!, -dz!));
-  }, [car.x - self.x, car.z - self.z]);
-  await game(a, (g) => g.press('KeyW', true));
   // Re-aim at the car while walking, so we round the car's corner instead of pushing into it. The car is wherever
   // earlier tests on this shard's server left it (traffic can shunt it tens of metres up the road), and walking
   // (1.6 m/s) covers only 32 m in 20 s, so sprint until close and steer at where it is now, with time for the distance
   // at a conservative 4 m/s (a sprint is about 5.6) on top of 20 s for rounding the car (it was found 64 m off once).
   const walkMs = 20_000 + Math.min(25_000, (Math.hypot(car.x - self.x, car.z - self.z) / 4) * 1000);
-  let last = { me: self, car };
-  await expect.poll(async () => {
-    const s = (await game(a, (g) => g.self))!;
-    const c = (await cheetah()) ?? car;
-    last = { me: s, car: c };
+  // Read and steer in A's frame. Waiting on A, then B, then A again for
+  // each adjustment left the keys pointed at a position several frames old.
+  type Driver = GameDebug & { vehicles: Car[]; setYaw(yaw: number): void };
+  const reached = await a.waitForFunction(() => {
+    const g = (window as unknown as { __game: Driver }).__game;
+    const s = g.self;
+    const c = g.vehicles.find((v) => v.id === 1);
+    if (!s || !c) return false;
     const d = Math.hypot(s.x - c.x, s.z - c.z);
-    // On-foot momentum (#230) carves a sprint's turns wide: sprinting to within 6 m left A circling the car at 4.6 m on
-    // a slow runner. Sprint only while far off, and take the last few metres at a walk (Alt).
-    await a.evaluate(([dx, dz, far, near]) => {
-      const g = (window as unknown as { __game: { setYaw(y: number): void; press(code: string, down: boolean): void } }).__game;
-      g.setYaw(Math.atan2(-dx!, -dz!));
-      g.press('ShiftLeft', far === 1);
-      g.press('AltLeft', near === 1);
-    }, [c.x - s.x, c.z - s.z, d > 14 ? 1 : 0, d < 7 ? 1 : 0]);
-    return d;
-  }, { timeout: walkMs, intervals: [200], message: 'A never reached the Cheetah' }).toBeLessThan(4).catch((e: Error) => {
-    throw new Error(`${e.message}\n${JSON.stringify(last)}`);
+    const moving = d >= 4;
+    if (moving) g.setYaw(Math.atan2(s.x - c.x, s.z - c.z));
+    // Sprint only in the distance. At walking speed the last metre
+    // leaves time to stop without circling the car on a slow renderer.
+    g.press('ShiftLeft', d > 14);
+    g.press('AltLeft', moving && d < 5);
+    g.press('KeyW', moving);
+    return moving ? false : { x: s.x, z: s.z, distance: d };
+  }, undefined, { timeout: walkMs }).catch(async (e: Error) => {
+    const last = { me: await game(a, (g) => g.self), car: await cheetah() };
+    throw new Error(`A never reached the Cheetah: ${e.message}\n${JSON.stringify(last)}`);
   });
-  await game(a, (g) => g.press('KeyW', false));
-  await game(a, (g) => g.press('ShiftLeft', false));
-  await game(a, (g) => g.press('AltLeft', false));
+  const stop = await reached.jsonValue();
+  if (!stop) throw new Error('Missing approach distance');
+  expect(stop.distance).toBeLessThan(4);
   const parked = (await cheetah())!;
+  expect(Math.hypot(stop.x - parked.x, stop.z - parked.z), 'distance to the car B sees').toBeLessThan(4);
 
   // Tap E again while A is still on foot, as drive-by.spec does: a busy runner can draw no frame inside a 100 ms tap,
   // so the client never sends it, and Use is ignored mid-stumble (failed this way on CI with A 4 m from the car, #1154).
@@ -727,6 +737,8 @@ test('a player gets into the Cheetah and the other player sees it drive off', as
     return false;
   }, { timeout: 15_000, intervals: [2_000] }).toBe(true);
   expect(await driving()).toBe(1);
+  // Require the seat change on the other client before measuring movement.
+  await expect.poll(async () => (await cheetah())?.driver).toBe(idA);
 
   // Hold the throttle until A's own car has gone 12 m (a launch is traction-limited, about
   // 8 m/s², and a slow headless runner steps fewer ticks per wall-clock second).

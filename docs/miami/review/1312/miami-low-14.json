@@ -1,0 +1,24 @@
+{
+  "drawCalls": 78,
+  "triangles": 131030,
+  "texturesSize": 160215068,
+  "lights": 0,
+  "at": {
+    "x": 4685,
+    "y": 0,
+    "z": -8148
+  },
+  "first": {
+    "x": 4685,
+    "y": 0,
+    "z": -8148,
+    "visualX": 4685,
+    "visualZ": -8148,
+    "cameraX": 4685.549681472193,
+    "cameraZ": -8147.981284254556
+  },
+  "frames": 7,
+  "worst": 0,
+  "feet": 0,
+  "errors": []
+}

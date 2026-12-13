@@ -132,6 +132,7 @@ export const PLACES: readonly PlaceSpec[] = [
   // miamiToWorld): on Miami Beach's sand by Ocean Drive and 5th, looking
   // north up the beach (on the sand east of the hotels: the MI3 blockout's buildings stand where MI1's slab was bare).
   { ...MIAMI_SPAWNS[0], id: 'miami', name: 'Miami (South Beach, Ocean Drive and 5th)', look: MIAMI_START_LOOK },
+  { ...MIAMI_SPAWNS[1], id: 'bayfront-park', name: 'Miami (Downtown, Bayfront Park)' },
   // MI3's true-scale blockout (every building as plain massing at its real height; docs/MIAMI-ISLAND.md phase MI3).
   // Ocean Drive at 8th Street, on the Lummus Park side, looking north up the drive past the hotels.
   { id: 'ocean-drive', name: 'Miami: Ocean Drive at 8th Street', ...MIAMI_SPOTS.oceanDrive, look: mi(103, -500) },
