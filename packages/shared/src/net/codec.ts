@@ -876,7 +876,8 @@ export function encode(message: Message | PackedSnapshot): ArrayBuffer {
       view.setInt8(o++, quantAxis(input.moveX));
       view.setInt8(o++, quantAxis(input.moveZ));
       view.setUint16(o, quantYaw(input.yaw)); o += 2;
-      view.setInt16(o, quantPitch(input.pitch ?? 0)); o += 2;
+      // Pitch fits in 15 signed bits (±15708). Keep the low bit for the camera choice.
+      view.setInt16(o, (quantPitch(input.pitch ?? 0) << 1) | (input.firstPerson ? 1 : 0)); o += 2;
       view.setUint32(o, (input.view ?? 0) >>> 0); o += 4;
       view.setUint16(o, input.buttons & 0xffff); o += 2;
       view.setUint8(o++, quantSelect(input.select));
@@ -1317,12 +1318,14 @@ function decodeMessage(data: ArrayBuffer | Uint8Array, previous?: VehicleBaselin
       const moveX = view.getInt8(o++) / 127;
       const moveZ = view.getInt8(o++) / 127;
       const yaw = yawFrom(view.getUint16(o)); o += 2;
-      const pitch = view.getInt16(o) / 10000; o += 2;
+      const packedPitch = view.getInt16(o); o += 2;
+      const pitch = (packedPitch >> 1) / 10000;
       const viewTick = view.getUint32(o); o += 4;
       const buttons = view.getUint16(o); o += 2;
       const select = view.getUint8(o++);
       const stick = view.getInt8(o++) / 127;
       const input: InputCommand = { seq, moveX, moveZ, yaw, pitch, view: viewTick, buttons };
+      if (packedPitch & 1) input.firstPerson = true;
       if (select) input.select = select - 1;
       if (stick) input.stick = stick;
       inputs.push(input);
@@ -2106,6 +2109,7 @@ export function quantizeInput(input: InputCommand): InputCommand {
     moveZ: quantAxis(input.moveZ) / 127,
     yaw: yawFrom(quantYaw(input.yaw)),
     pitch: quantPitch(input.pitch ?? 0) / 10000,
+    ...(input.firstPerson ? { firstPerson: true } : {}),
     view: (input.view ?? 0) >>> 0,
     buttons: input.buttons & 0xffff,
     ...(input.select !== undefined && quantSelect(input.select) ? { select: quantSelect(input.select) - 1 } : {}),

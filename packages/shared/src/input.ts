@@ -13,6 +13,8 @@ export interface InputCommand {
   yaw: number;
   /** Camera pitch, radians (up is +), for aiming. Quantised to 1/10000 rad. Defaults to 0. */
   pitch?: number;
+  /** The player's first-person camera preference, independent of movement and other controls. */
+  firstPerson?: boolean;
   /** The server tick this client was drawing other players at, for lag-compensated hits. Defaults to 0 (no rewind). */
   view?: number;
   buttons: number;
