@@ -1,0 +1,29 @@
+{
+  "drawCalls": 142,
+  "triangles": 346559,
+  "texturesSize": 450591264,
+  "ready": {
+    "confirmed": true,
+    "ready": true,
+    "shown": true,
+    "feet": 0
+  },
+  "self": [
+    4685,
+    0,
+    -8148
+  ],
+  "status": "connected",
+  "hold": false,
+  "gaveUp": false,
+  "lights": 0,
+  "errors": [],
+  "lazy": [
+    "http://127.0.0.1:8788/assets/coast-BFci6Lwk.js",
+    "http://127.0.0.1:8788/assets/miami-view-B3KzUjZ4.js",
+    "http://127.0.0.1:8788/assets/blockout-data-CVtCcQFA.js",
+    "http://127.0.0.1:8788/game-assets/miami/lamps.94e17faef5.bin",
+    "http://127.0.0.1:8788/game-assets/miami/trees.f8a090ef19.bin",
+    "http://127.0.0.1:8788/game-assets/miami/ground.4d16043938.bin"
+  ]
+}

@@ -58,7 +58,7 @@ describe('codec', () => {
   });
 
   it('round-trips a join with a place link (?at=), and refuses a bad or overlong one', () => {
-    for (const at of ['sawgrass', 'north-point', '1810,-1070', '-1234.56,-2345.67,3.14']) {
+    for (const at of ['miami', 'sawgrass', 'north-point', '1810,-1070', '-1234.56,-2345.67,3.14']) {
       const join = { type: MessageType.Join, room: '', mode: 'free', resume: '', ticket: '', at } as const;
       expect(decode(encode(join))).toEqual(join);
     }

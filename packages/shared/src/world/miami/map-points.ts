@@ -2,12 +2,7 @@ import type { Land } from '../block';
 import { miamiToWorld as at } from './frame';
 import { MIAMI_LANDS, miamiCentroid } from './lands';
 
-/**
- * Real Miami's named spots (docs/MIAMI-ISLAND.md, MI3): the street-level points the map marks and the `?at=` places start
- * from. Each one is written in packet-local metres (the frame's projection, tools/miami/py/frame.py lonlat_to_local, of
- * a public point on the ground, its WGS84 position given beside it) and placed by frame.ts miamiToWorld; the islands are marked from their own lands
- * (miamiLandMark). Real public names only: brands get parody names (section 8, Names).
- */
+// Public map and arrival points. Packet-local metres from frame.py, with source WGS84 coordinates below.
 export const MIAMI_SPOTS = {
   /** Washington Avenue and 5th Street (25.7747 N, 80.1343 W). */
   southBeach: at(-235, -4),
@@ -27,14 +22,13 @@ export const MIAMI_SPOTS = {
   watsonIsland: at(-4277, -1096),
 } as const;
 
-/** Area-weighted centroid of a land's outline (its box's centre for a plain rectangle; a Miami land's from its table, ring or not). */
+/** Prefer the baked centroid, then the polygon, then its bounds. */
 export function landCentroid(l: Land): { x: number; z: number } {
   const known = miamiCentroid(l);
   if (known) return known;
   const o = l.outline;
-  if (!o || o.length < 3) return { x: (l.west + l.east) / 2, z: (l.north + l.south) / 2 };
   let [a, cx, cz] = [0, 0, 0];
-  for (let i = 0; i < o.length; i++) {
+  for (let i = 0; o && i < o.length; i++) {
     const [x0, z0] = o[i]!;
     const [x1, z1] = o[(i + 1) % o.length]!;
     const k = x0 * z1 - x1 * z0;
@@ -42,17 +36,17 @@ export function landCentroid(l: Land): { x: number; z: number } {
     cx += (x0 + x1) * k;
     cz += (z0 + z1) * k;
   }
-  return a ? { x: cx / (3 * a), z: cz / (3 * a) } : { x: (l.west + l.east) / 2, z: (l.north + l.south) / 2 };
+  return o && o.length >= 3 && a ? { x: cx / (3 * a), z: cz / (3 * a) } : { x: (l.west + l.east) / 2, z: (l.north + l.south) / 2 };
 }
 
-/** A Miami land by name (throws on a name the coast data lacks, so a renamed land fails its test, not silently). */
+/** Reject stale place names. */
 export function miamiLand(name: string): Land {
   const l = MIAMI_LANDS.find((k) => k.name === name);
   if (!l) throw new Error(`no Miami land ${name}`);
   return l;
 }
 
-/** The island lands the map marks by their own shape: PortMiami's Dodge Island, Fisher Island, and Di Lido, the middle of the Venetians. */
+// Island labels use the land centroids.
 export const PORT_MIAMI_LAND = 'Dodge Island';
 export const FISHER_ISLAND_LAND = 'Fisher Island';
 export const VENETIANS_LAND = 'Di Lido Island';

@@ -283,7 +283,8 @@ One agent per phase, one PR per phase (landmark phases fan out further, see Proc
 - **Lands with a `zone` are skipped by everything city-wide** (`ground-zones.ts` filters, core streets, map bake and labels, grass tufts): `ROOM_LANDS` appends them and a test checks every city-derived output is unchanged. Physics builds them only through `buildZone`/`freeZone`; the server's `MiamiZone` (owned by `Room`) wakes within `MIAMI_ZONE_REACH` of a player or their vehicle and sleeps after `MIAMI_ZONE_LINGER`; the client's prediction world does the same round the local player.
 - **Far sea:** Medium and High extend the planned far sea south and east; Low draws its far sea past Miami only inside the lazy `miami-view` chunk (`apronCells`), so Low's city counts are unchanged.
 - **Bay bed:** `shared/world/miami/bank.ts` gives Biscayne Bay's 3 m flats, the Atlantic shelf and the fall into the channel (approximate depths, `docs/miami/approximations.md`).
-- **Not yet:** map tile (MI3), respawn in Miami (MI12), lobby choice (MI12). `?at=miami` drops you on the placeholder at Ocean Drive and 5th.
+- **Lobby choice (#1311)** lets Free Roam players pick **Start in Miami** beside Play or Join. A fresh arrival uses the same checked spot as `?at=miami` on the sand at Ocean Drive and 5th. The server prepares the zone before placing the player. The client checks the Hello data hash and waits for local colliders before predicting input.
+- **Not yet:** map tile (MI3), respawn in Miami (MI12).
 - Measured (`pnpm --filter @game/server perf:miami`): idle-room heap +0.1 to 0.3 MB with Miami's lands, tick unchanged within noise; the awake zone is 51 colliders and frees them all.
 
 **MI3 as built (2026-12-11, branch `miami-blockout`, review fixes on `miami-blockout-fixes`):** differences from the row above, for later phases.

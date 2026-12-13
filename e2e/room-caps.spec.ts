@@ -73,7 +73,7 @@ test('two players join the same room from the list; a third finds it full and is
 
   // Two players Join the same room from the list.
   for (const page of [a, b]) {
-    await row(page).locator('button').click();
+    await row(page).getByRole('button', { name: 'Join', exact: true }).click();
     await expect.poll(async () => (await debug(page))?.snapshots ?? 0).toBeGreaterThan(2);
     expect((await debug(page))!.room).toBe('bay-1');
   }
@@ -85,8 +85,9 @@ test('two players join the same room from the list; a third finds it full and is
   // The third's list catches up (it refreshes every 5 s): full, and nothing to press.
   await expect(row(c)).toContainText('2/2', { timeout: 15_000 });
   await expect(row(c)).toHaveClass(/full/);
-  await expect(row(c).locator('button')).toHaveText('Full');
-  await expect(row(c).locator('button')).toBeDisabled();
+  await expect(row(c).getByRole('button', { name: 'Full', exact: true })).toBeDisabled();
+  await expect(row(c).locator('.home-miami')).toBeDisabled();
+  await expect(c.locator('.home-actions .home-miami')).toBeDisabled();
   await expect(c.locator('.home-play')).toBeDisabled();
   await expect(c.locator('.home-notice')).toContainText('Every Free Roam room is full');
 

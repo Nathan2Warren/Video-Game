@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { initialMode, lobbyView, nameOfNewRoom, noticeText, parseLobby } from './lobby';
-import { saveRejoin, takeRejoin } from './rejoin';
+import { rejoinFor, saveRejoin, takeRejoin } from './rejoin';
 
 const lobby = (rooms: { id: string; players: number; mode?: string }[], extra: Record<string, unknown> = {}) =>
   parseLobby({ protocol: 40, capacity: 10, maxRooms: 3, draining: false, rooms: rooms.map((r, i) => ({ name: `Bay ${i + 1}`, mode: 'free', capacity: 10, ...r })), ...extra });
@@ -10,6 +10,13 @@ describe('the home screen', () => {
     const view = lobbyView(lobby([{ id: 'bay-1', players: 10 }, { id: 'bay-2', players: 4 }]), 'free', 40);
     expect(view.rooms.map((r) => [r.id, r.full])).toEqual([['bay-1', true], ['bay-2', false]]);
     expect(view).toMatchObject({ stale: false, canPlay: true, note: '' });
+  });
+
+  it('offers a Miami start on Free Roam rows even when another mode is selected', () => {
+    const state = lobby([{ id: 'bay-1', players: 2 }, { id: 'zombies-1', mode: 'zombies', players: 1 }]);
+    expect(lobbyView(state, 'zombies', 40).rooms.map(({ id, miami }) => [id, miami])).toEqual([
+      ['zombies-1', false], ['bay-1', true],
+    ]);
   });
 
   it('turns Play off when every room is full and no more can open, or the server is restarting', () => {
@@ -76,6 +83,24 @@ describe('rejoin after a reload', () => {
     saveRejoin({ room: 'bay-2', resume: '0123456789abcdef0123456789abcdef' });
     expect(takeRejoin()).toEqual({ room: 'bay-2', resume: '0123456789abcdef0123456789abcdef' });
     expect(takeRejoin()).toBeNull();
+  });
+
+  it('retries a fresh Miami start once, never over a resume, another mode or an explicit place link', () => {
+    stubStorage();
+    for (const room of ['', 'bay-2']) {
+      saveRejoin({ room, start: 'miami' });
+      const retry = takeRejoin();
+      expect(retry).toEqual({ room, start: 'miami' });
+      expect(rejoinFor(retry, new URLSearchParams('at=park'))).toBeNull();
+      expect(takeRejoin()).toBeNull();
+    }
+    const resume = '0123456789abcdef0123456789abcdef';
+    saveRejoin({ room: 'bay-2', resume, start: 'miami' });
+    expect(takeRejoin()).toEqual({ room: 'bay-2', resume });
+    saveRejoin({ room: 'zombies-1', start: 'miami' });
+    expect(takeRejoin()).toEqual({ room: 'zombies-1' });
+    sessionStorage.setItem('rejoin', JSON.stringify({ room: 'bay-2', start: 'other', at: Date.now() }));
+    expect(takeRejoin()).toEqual({ room: 'bay-2' });
   });
 
   it('drops a stale or malformed rejoin', () => {

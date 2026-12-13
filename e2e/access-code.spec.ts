@@ -1,3 +1,4 @@
+import { MIAMI_SPAWNS } from '../packages/shared/src/world/miami/spawns';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { createServer } from 'node:net';
 import { expect as baseExpect, test, type Page } from './fixtures';
@@ -75,6 +76,24 @@ test('a changed code sends the player back to the prompt instead of into the gam
   await expect(page.locator('.home-gate')).toBeVisible({ timeout: 60_000 });
   await expect(page.locator('.home-notice')).toContainText('invite-only');
   expect(await page.evaluate(() => localStorage.getItem('access-code'))).toBeNull();
+});
+
+test('correcting a saved code preserves a named Bay room and its Miami start', async ({ page }) => {
+  test.setTimeout(180_000);
+  await page.addInitScript(() => localStorage.setItem('access-code', 'stale-code'));
+  await page.goto(`http://127.0.0.1:5173/?quality=low&server=${encodeURIComponent(url)}`);
+  await page.locator('.home-mode[data-mode="zombies"]').click();
+  await page.locator('.home-row[data-room="bay-1"] .home-miami').click();
+  await page.locator('.home-gate input').fill(CODE, { timeout: 60_000 });
+  await page.locator('.home-gate button[type=submit]').click();
+  await expect.poll(() => snapshots(page), { timeout: 90_000 }).toBeGreaterThan(2);
+  const { room, self } = await page.evaluate(() => {
+    const game = (window as unknown as { __game: { room: string; self: { x: number; z: number } } }).__game;
+    return { room: game.room, self: game.self };
+  });
+  expect(room).toBe('bay-1');
+  const beach = MIAMI_SPAWNS[0];
+  expect(Math.hypot(self.x - beach.x, self.z - beach.z)).toBeLessThan(3);
 });
 
 test('/preview shows the lobby with Coming soon, offers the music, and never connects', async ({ page }) => {

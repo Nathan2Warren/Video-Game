@@ -7,6 +7,7 @@ import { BASE_SPAWN } from './military';
 import { mapPois } from './map';
 import { fromFirstMiamiFrame, miamiToWorld as mi } from './miami/frame';
 import { MIAMI_SPOTS } from './miami/map-points';
+import { MIAMI_SPAWNS, MIAMI_START_LOOK } from './miami/spawns';
 import { MIAMI_TEST_LOOK, MIAMI_TEST_SPOT } from './miami/test-block';
 import { AIRBOAT_BERTHS } from './city';
 import { GLADE_DOCK } from './glades';
@@ -130,7 +131,7 @@ export const PLACES: readonly PlaceSpec[] = [
   // Real Miami at 1:1, north of the map (docs/MIAMI-ISLAND.md; every spot in packet-local metres, placed by the frame's
   // miamiToWorld): on Miami Beach's sand by Ocean Drive and 5th, looking
   // north up the beach (on the sand east of the hotels: the MI3 blockout's buildings stand where MI1's slab was bare).
-  { id: 'miami', name: 'Miami (South Beach, Ocean Drive and 5th)', ...mi(185, 40), look: mi(200, -400) },
+  { ...MIAMI_SPAWNS[0], id: 'miami', name: 'Miami (South Beach, Ocean Drive and 5th)', look: MIAMI_START_LOOK },
   // MI3's true-scale blockout (every building as plain massing at its real height; docs/MIAMI-ISLAND.md phase MI3).
   // Ocean Drive at 8th Street, on the Lummus Park side, looking north up the drive past the hotels.
   { id: 'ocean-drive', name: 'Miami: Ocean Drive at 8th Street', ...MIAMI_SPOTS.oceanDrive, look: mi(103, -500) },

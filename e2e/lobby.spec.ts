@@ -49,7 +49,7 @@ test('the home screen lists rooms, Play joins one, and the menu leaves for home 
   expect(await page.evaluate(() => (window as unknown as { marker?: number }).marker)).toBe(7);
 
   // And a room's Join goes back in, as a new player.
-  await page.locator('.home-row[data-room="bay-1"] button').click();
+  await page.locator('.home-row[data-room="bay-1"]').getByRole('button', { name: 'Join', exact: true }).click();
   await expect.poll(async () => (await debug(page))?.snapshots ?? 0, { timeout: 60_000 }).toBeGreaterThan(2);
   const second = (await debug(page))!;
   expect(second.room).toBe('bay-1');

@@ -824,6 +824,10 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
    * can't walk through a wall the server has and snap back. Seconds at most; the blockout is fetched from MIAMI_RANGE.
    */
   let miamiHold = false;
+  let miamiStartPending = false;
+  let miamiFrameAck: number | null = null;
+  let miamiFrameConfirmed = false;
+  let miamiStartReady: boolean | null = null;
   /** Gives the hold up after 15 s (a coast or blockout that never loads, F4 #1572). */
   const miamiHoldTimer = new MiamiHold(15_000);
   /** Miami's buildings for the prediction world (blockout-physics.ts): ready once the blockout's data is in. */
@@ -866,6 +870,22 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     if (miamiView.far) farLayers.remove(miamiView.far.group);
     miamiView.dispose();
     miamiView = null;
+  };
+  const loadBlockout = (): void => {
+    if (miamiBlockout || miamiBlockoutLoading) return;
+    miamiBlockoutLoading = true;
+    void import('./miami/miami-core')
+      .then(({ loadMiamiBlockout }) => loadMiamiBlockout())
+      .then((loaded) => {
+        if (miamiGone) return;
+        miamiBlockout = loaded;
+        mapUi.addMiamiBlockout(loaded.data);
+        miamiColliders = loaded.colliders;
+      })
+      .catch((e: unknown) => console.warn('Miami blockout failed to load', e))
+      .finally(() => {
+        miamiBlockoutLoading = false;
+      });
   };
   /** Miami's crossing colliders (world/miami/crossings-physics.ts), from the coast's chunk: the prediction world's zone opens with them. */
   let miamiCrossings: ZoneCrossings | null = null;
@@ -3341,6 +3361,12 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   /** The room we're in and the token that takes our player back after a drop. */
   let roomId = join.room;
   let resume = join.resume ?? '';
+  // Until the first usable Hello there is no character to resume. Keep the requested start through a retry.
+  const freshMiami = () => !playerId && !resume && join.at === 'miami';
+  // A slow first render can outlast the resume grace. A valid token still wins on the server.
+  // Only a replacement character created before play begins inherits the original destination.
+  const startingMiami = () => join.at === 'miami' && !loading.finished;
+  const saveRetry = (room: string) => saveRejoin(freshMiami() ? { room, start: 'miami' } : { room, resume });
   let reconnectTries = 0;
   let reconnectTimer = 0;
   /** Tests: how long the next reconnect waits at least (ms), standing in for a page frozen that long. */
@@ -3591,9 +3617,17 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       if (miamiDataMismatch(hello)) {
         if (sessionStorage.getItem('reloadedForMiamiData')) return end({ kind: 'version' });
         sessionStorage.setItem('reloadedForMiamiData', '1');
-        saveRejoin({ room: hello.room });
+        saveRetry(hello.room);
         location.reload();
         return;
+      }
+      // Only after validating the Hello. A resume has its own pose.
+      if (!hello.resumed) miamiStartPending = startingMiami();
+      // A previous socket cannot confirm a frame for this player.
+      miamiFrameAck = null;
+      if (miamiStartPending) {
+        loadMiamiCoast();
+        loadBlockout();
       }
       dayClock = hello.day;
       // Whether Miami's polygon buildings can be destroyed here (the room's option): the prediction does as the server.
@@ -3942,6 +3976,11 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       audio.snapshot(gunners || coaxGunners || robotGunners ? { ...snapshot, ...(gunners && { gunners }), ...(coaxGunners && { coaxGunners }), ...(robotGunners && { robotGunners }) } : snapshot, playerId);
       const self = snapshot.players.find((p) => p.id === playerId);
       if (!self) return;
+      if (miamiFrameAck !== null && snapshot.ack === miamiFrameAck && connection.open) {
+        miamiFrameAck = null;
+        miamiFrameConfirmed = true;
+        loading.done();
+      }
       selfSnap = self;
       if (ferryUi.passage.snapshot(self, snapshot.tick)) {
         // Old inputs, interpolation and smoothing all belong to the departure dock.
@@ -4191,7 +4230,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       if (code === CloseCode.Restarting || code === CloseCode.Version) {
         if (code === CloseCode.Version && sessionStorage.getItem('reloadedForVersion')) return end({ kind: 'version' });
         if (code === CloseCode.Version) sessionStorage.setItem('reloadedForVersion', '1');
-        saveRejoin({ room: roomId, resume });
+        saveRetry(roomId);
         badge.status('Server restarting…');
         window.setTimeout(() => location.reload(), code === CloseCode.Restarting ? 1500 : 0);
         return;
@@ -4204,7 +4243,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       // The saved code was missing or has changed: forget it, and the home screen asks again.
       if (code === ACCESS_CODE_CLOSE) {
         clearAccessCode();
-        return end({ kind: 'access' });
+        return end(freshMiami() ? { kind: 'access', miamiRoom: roomId } : { kind: 'access' });
       }
       // Anything else is a drop (lost signal, a backgrounded tab): keep trying while the server holds our player.
       if (reconnectTries >= RECONNECT_TRIES) return end({ kind: 'lost' });
@@ -4221,7 +4260,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   };
   // Read the latest room and resume token for each socket, including retries before Hello.
   const createConnection = () => new Connection(serverUrl(), events, {
-    room: roomId, mode: join.mode, ...joinTarget(resume, join.at), ticket: joinTicket, ownerCode: loadOwnerCode(),
+    room: roomId, mode: join.mode, ...joinTarget(resume, join.at), ...(startingMiami() ? { at: 'miami' } : {}), ticket: joinTicket, ownerCode: loadOwnerCode(),
   });
   let connection = createConnection();
   /** Leaves the room for the home screen, saying why (nothing when the player chose to). */
@@ -5113,6 +5152,11 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     },
     /** Times the world scene's light set changed mid-game (each rebuilt every lit shader in view); should stay 0. */
     get lightKeyChanges() { return pointLights.keyChanges; },
+    /** Real Miami's lazy view is built, and how many of its colliders the prediction world holds (docs/MIAMI-ISLAND.md). */
+    get miamiStart() {
+      const p = predictor?.state;
+      return { confirmed: miamiFrameConfirmed, ready: miamiStartReady, shown: loading.finished, feet: p && miamiPlayerNear && miamiCoastReady() ? sim.physics.standingAt(p.x, p.z).feet : null };
+    },
     /**
      * Real Miami's lazy view is built, and how many of its colliders the prediction world holds (docs/MIAMI-ISLAND.md);
      * the hero hotels built so far (MI5) and what went wrong building them (bad records, missing footprints, signs left out).
@@ -5236,6 +5280,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   let framesSinceSnapshot = 0;
   let firstSnapshotAt = 0;
   let completeSpawnFrames = 0;
+  let waitingForSand = 0;
   // A subsystem that throws is logged and skipped for that frame; the frame is still drawn (frame-guard.ts).
   const frameGuard = new FrameGuard();
   debug.frameErrors = frameGuard.errors;
@@ -5263,7 +5308,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       return;
     }
     try { sessionStorage.setItem('reloadedForDeviceLoss', String(Date.now())); } catch { /* storage off */ }
-    saveRejoin({ room: roomId, resume });
+    saveRetry(roomId);
     badge.status('Graphics reset, reloading…');
     window.setTimeout(() => location.reload(), 500);
   };
@@ -5358,6 +5403,9 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
         connection.connect();
       } else if (connection.started) return;
     }
+    // A drop while compiling the first beach frame must leave time to rejoin. Never uncover
+    // a disconnected view, or predict the old player while waiting for the replacement's snapshot.
+    if (startingMiami() && snapshotCount && (miamiFrameAck !== null || !connection.open || status !== 'connected' || !predictor?.state)) return;
     // Screenshots: with a frame budget set, only that many more frames run (a film steps one frame per picture).
     if (debug.frameBudget !== null) {
       if (debug.frameBudget <= 0) return;
@@ -5400,6 +5448,15 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
         sim.physics.freeZone('miami');
       }
       miamiHold = miamiHoldTimer.update(miamiPlayerNear && (!miamiCoast || !miamiColliders || !postsReady || polySession.catchingUp), now);
+      // A slow first draw can starve the downloads. Leave the loading screen up and yield to them.
+      // If the data really failed, offer a retry from home instead of predicting on missing ground.
+      if (miamiStartPending && miamiPlayerNear) {
+        if (miamiHold) {
+          updateMiamiRange(miami, now);
+          return;
+        }
+        if (miamiHoldTimer.gaveUp) return end({ kind: 'error' });
+      }
       // On a fresh join, expensive empty frames can starve the very downloads the hold needs.
       // Range loading and the network keep running while the loading screen covers the view.
       if (!loading.finished && miamiHold) return;
@@ -5503,6 +5560,13 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       if (ferryUi.passage.holding) {
         input.sample(); // Discard one-shot presses during the crossing.
         continue;
+      }
+      // The immediate zone and building tiles above must be in the prediction
+      // world before the very first input, even an input with no movement.
+      if (miamiStartPending) {
+        if (!predictor.state) continue;
+        miamiStartReady = !!miamiColliders && sim.physics.zoneBuilt('miami') > 0;
+        miamiStartPending = false;
       }
       const bent = drunkInput.bend(input.sample(), drunkShown, localTick, predictor.state?.vehicle !== 0 && !!predictor.state?.vehicle);
       // A fish heavier than the bag is carried at half pace, with no sprint and no diving (the server sees only this input).
@@ -7872,6 +7936,11 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       updateMiamiRange(d, now);
       miamiView?.setNight(world.night);
       miamiView?.update(camera);
+      if (!loading.finished && miamiStartReady && miamiWanted && miamiMaterials && (!miamiView || miamiView.building)) {
+        waitingForSand ||= now;
+        if (now - waitingForSand > 15_000) return end({ kind: 'error' });
+        return;
+      }
       // The first district still builds in small slices. Avoid submitting partial scenes
       // behind the loading screen while those imports and the ground are in flight.
       if (!loading.finished && miamiPlayerNear && miamiView && (miamiView.building || !miamiView.districts.ready)) {
@@ -8023,7 +8092,16 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       // Reflections alternate frames. Require two consecutive complete draws so a skipped reflection frame alone
       // cannot uncover a partial view. Compiles only needed by an earlier view may finish in the background.
       completeSpawnFrames = spawnReady ? completeSpawnFrames + 1 : 0;
-      if ((framesSinceSnapshot > 3 && completeSpawnFrames >= 2) || now - firstSnapshotAt > 30_000) loading.done();
+      if ((framesSinceSnapshot > 3 && completeSpawnFrames >= 2) || now - firstSnapshotAt > 30_000) {
+        if (startingMiami() && miamiStartReady) {
+          // Shader compilation can block longer than a heartbeat. Let the event loop
+          // catch up and require a round trip *after* drawing, before revealing the beach.
+          // While waiting we send no further input, so this ack cannot be skipped.
+          const { seq, yaw } = input.sample();
+          miamiFrameAck = seq;
+          connection.sendInput({ seq, yaw, moveX: 0, moveZ: 0, buttons: 0 });
+        } else loading.done();
+      }
     }
   }
 
@@ -8035,6 +8113,8 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   };
   addEventListener('orientationchange', onOrientation);
   addEventListener('resize', onResize);
+  // The phone may have turned while the world was loading, before these listeners existed.
+  if (renderer.domElement.clientWidth !== innerWidth || renderer.domElement.clientHeight !== innerHeight) onResize();
 
   /** Frees everything the world loaded. Leaving a room runs it too, so the home screen comes back without a reload. */
   const teardown = (leave: boolean): void => {
@@ -8262,7 +8342,7 @@ function boot(): void {
   let hideHome: (() => void) | null = null;
   const home = (notice?: HomeNotice): void => {
     hideHome?.();
-    hideHome = showHome({ onPlay: (room, mode) => enter(room, mode), ...(notice ? { notice } : {}) });
+    hideHome = showHome({ onPlay: (room, mode, at) => enter(room, mode, undefined, at), ...(notice ? { notice } : {}) });
   };
   // A named room (a rejoin, ?room=) has its own mode, read from its id. `?military` quick-joins free roam and starts
   // at the military base.
@@ -8271,7 +8351,7 @@ function boot(): void {
   const rejoin = rejoinFor(takeRejoin(), params);
   // /preview: the lobby and its music for anyone, with no way into the game (a link to show friends).
   if (isPreviewPath(location.pathname)) hideHome = showHome({ preview: true, onPlay: () => {} });
-  else if (rejoin) enter(rejoin.room, modeOfRoomId(rejoin.room), rejoin.resume);
+  else if (rejoin) enter(rejoin.room, modeOfRoomId(rejoin.room), rejoin.resume, rejoin.start);
   else if (params.has('room')) enter(params.get('room')!, modeOfRoomId(params.get('room')!));
   else if (params.has('military')) enter('', 'military');
   // ?at=<place> (or x,z[,yaw]) quick-joins free roam and starts there; ?at=list lists the places as links.

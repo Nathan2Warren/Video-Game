@@ -8,6 +8,8 @@ import { isGameMode, modeOfRoomId } from '@game/shared';
 export interface Rejoin {
   room: string;
   resume?: string;
+  /** A deploy interrupted a fresh join before its first usable Hello. */
+  start?: 'miami';
 }
 
 /** A socket can close before its first Hello (e.g. slow shader compilation).
@@ -48,11 +50,13 @@ export function takeRejoin(now = Date.now()): Rejoin | null {
   }
   if (!raw) return null;
   try {
-    const value = JSON.parse(raw) as { room?: unknown; resume?: unknown; at?: unknown };
+    const value = JSON.parse(raw) as { room?: unknown; resume?: unknown; start?: unknown; at?: unknown };
     if (typeof value.room !== 'string' || typeof value.at !== 'number' || now - value.at > MAX_AGE_MS) return null;
     if (value.room !== '' && !/^[a-z0-9-]{1,32}$/.test(value.room)) return null;
     const resume = typeof value.resume === 'string' && /^[0-9a-f]{32}$/.test(value.resume) ? value.resume : undefined;
-    return resume ? { room: value.room, resume } : { room: value.room };
+    if (resume) return { room: value.room, resume };
+    if (value.start === 'miami' && modeOfRoomId(value.room) === 'free') return { room: value.room, start: 'miami' };
+    return { room: value.room };
   } catch {
     return null;
   }

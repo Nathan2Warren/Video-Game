@@ -8,4 +8,5 @@ export * from './test-block';
 export type { MiamiBlockout, MiamiBlockoutData } from './blockout';
 export * from './heroes';
 export * from './map-points';
+export * from './spawns';
 export * from './residency';

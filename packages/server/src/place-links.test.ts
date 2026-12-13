@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { CITY_WITH_BASE, initPhysics, onBoardwalk, isSwimming, MoveMode, PLACES, placeStart, POCKET_ZONE, TICK_DT, WATER_LEVEL } from '@game/shared';
+import { CITY_WITH_BASE, initPhysics, MIAMI_SPAWNS, miamiGroundY, miamiToWorld, yawTowards, onBoardwalk, isSwimming, MoveMode, PLACES, placeStart, POCKET_ZONE, TICK_DT, WATER_LEVEL } from '@game/shared';
 import { miamiZoneCrossings } from './miami-zone';
 import { Room } from './room';
 
@@ -16,6 +16,24 @@ describe('place links (?at=)', () => {
   let room: Room;
   beforeAll(() => {
     room = new Room(CITY_WITH_BASE, { traffic: 0, peds: 0 });
+  });
+
+  it('uses the South Beach lobby pose for ?at=miami and checks both Miami starts against resident ground', async () => {
+    const [beach, downtown] = MIAMI_SPAWNS;
+    const north = miamiToWorld(200, -400);
+    expect(beach.id).toBe('south-beach');
+    expect(beach).toMatchObject(miamiToWorld(185, 40));
+    expect(beach.yaw).toBeCloseTo(yawTowards(beach.x, beach.z, north.x, north.z), 8);
+    expect(downtown.id).toBe('downtown');
+    for (const pose of MIAMI_SPAWNS) {
+      const at = pose === beach ? 'miami' : `${pose.x},${pose.z},${pose.yaw}`;
+      await room.prepareStart(at);
+      const start = room.startAt(at)!;
+      expect(start, pose.id).toMatchObject({ x: pose.x, z: pose.z, sea: false, exact: true });
+      expect(start.yaw).toBeCloseTo(pose.yaw, 6);
+      expect(start.y).toBeCloseTo(miamiGroundY(pose.x, pose.z), 1);
+      expect(room.sim.physics.standingAt(pose.x, pose.z).clear).toBe(true);
+    }
   });
 
   it('starts every named place on safe ground or a deck, clear of every solid, swimming only at sea spots', async () => {

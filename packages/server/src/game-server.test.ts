@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { WebSocket } from 'ws';
-import { ACCESS_CODE_CLOSE, BASE_SPAWN, Buttons, FERRY_DOCKS, CloseCode, hasBase, modeOfRoomId, onBase, createMessageDecoder, encode, MessageType, PROTOCOL_VERSION, SUPPLY_SITES, type GameMode, type HelloMessage, type Message, type VoiceMessage } from '@game/shared';
+import { ACCESS_CODE_CLOSE, BASE_SPAWN, Buttons, FERRY_DOCKS, CloseCode, MIAMI_DATA_HASH, MIAMI_SPAWNS, POCKET_ZONE, hasBase, modeOfRoomId, onBase, createMessageDecoder, encode, MessageType, PROTOCOL_VERSION, SUPPLY_SITES, type GameMode, type HelloMessage, type Message, type VoiceMessage } from '@game/shared';
 import { startGameServer, type GameServer } from './game-server';
 import { accountsFromEnv } from './accounts/setup';
 import { FileSurvivalRecords } from './survival-records';
@@ -530,6 +530,60 @@ describe('rooms', () => {
     expect(await z.hello()).toMatchObject({ room: 'zombies-1' });
     expect(hasBase(server.rooms.slots.get('zombies-1')!.room.sim.layout)).toBe(true);
     for (const c of [free, m, old, z]) c.ws.close();
+  });
+
+  it('uses the beach fallback only if a loading player can no longer resume', async () => {
+    server = await startGameServer({ port: 0, host: '127.0.0.1', traffic: 0, peds: 0 });
+    const guest = enter(server.url);
+    const original = await guest.hello();
+    const room = server.room;
+    const { x, z } = room.state(original.playerId)!;
+    guest.ws.terminate();
+    await expect.poll(async () => {
+      const health = await (await fetch(server!.url + '/healthz')).json() as { rooms: { away: number }[] };
+      return health.rooms[0]?.away;
+    }, { timeout: 3000 }).toBe(1);
+    const back = enter(server.url, original.room, original.resume, PROTOCOL_VERSION, 'free', 'miami');
+    expect(await back.hello()).toMatchObject({ resumed: true, playerId: original.playerId });
+    expect(room.state(original.playerId)).toMatchObject({ x, z });
+    back.ws.close();
+    const expired = enter(server.url, original.room, '0'.repeat(32), PROTOCOL_VERSION, 'free', 'miami');
+    const join = await expired.hello();
+    expect(join.resumed).toBe(false);
+    const beach = MIAMI_SPAWNS[0];
+    const p = room.state(join.playerId)!;
+    expect(Math.hypot(p.x - beach.x, p.z - beach.z)).toBeLessThan(3);
+    expired.ws.close();
+  });
+
+  it('makes Miami resident before adding a lobby player and keeps invalid starts at the room spawn', async () => {
+    server = await startGameServer({ port: 0, host: '127.0.0.1', traffic: 0, peds: 0 });
+    const room = server.room;
+    expect(room.miami.active).toBe(false);
+    const add = room.addPlayer.bind(room);
+    const beforeAdd = vi.fn();
+    vi.spyOn(room, 'addPlayer').mockImplementationOnce((start) => {
+      beforeAdd(room.miami.active, room.sim.physics.zoneBuilt('miami'), room.players.size);
+      return add(start);
+    });
+    const lobby = enter(server.url, 'bay-1', '', PROTOCOL_VERSION, 'free', 'miami');
+    const hello = await lobby.hello();
+    expect(hello).toMatchObject({ room: 'bay-1', mode: 'free', resumed: false, miamiData: MIAMI_DATA_HASH });
+    expect(beforeAdd).toHaveBeenCalledWith(true, expect.any(Number), 0);
+    expect(beforeAdd.mock.calls[0]![1]).toBeGreaterThan(0);
+    const player = room.state(hello.playerId)!;
+    const [beach] = MIAMI_SPAWNS;
+    expect(Math.hypot(player.x - beach.x, player.z - beach.z)).toBeLessThan(3);
+    lobby.ws.close();
+    const pocket = `${(POCKET_ZONE.west + POCKET_ZONE.east) / 2},${(POCKET_ZONE.north + POCKET_ZONE.south) / 2}`;
+    for (const at of ['nowhere', '99999,0', pocket]) {
+      const guest = enter(server.url, 'bay-1', '', PROTOCOL_VERSION, 'free', at);
+      const { playerId } = await guest.hello();
+      const got = room.state(playerId)!;
+      const home = room.spawnPoint(playerId);
+      expect(Math.hypot(got.x - home.x, got.z - home.z), at).toBeLessThan(0.1);
+      guest.ws.close();
+    }
   });
 
   it('starts a ?at= place link at the place, and an unknown place or a resume at the usual spot', async () => {

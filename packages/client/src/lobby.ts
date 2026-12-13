@@ -1,7 +1,8 @@
 import { GAME_MODES, isGameMode, PROTOCOL_VERSION, ROOM_ID_PATTERN, type GameMode } from '@game/shared';
 
 /** Why the home screen came back, when it wasn't the player's choice. */
-export type HomeNotice = { kind: 'full' | 'gone' | 'version' | 'replaced' | 'lost' | 'error' | 'signin' | 'saves' | 'access' };
+export type HomeNotice = { kind: 'full' | 'gone' | 'version' | 'replaced' | 'lost' | 'error' | 'signin' | 'saves' }
+  | { kind: 'access'; miamiRoom?: string };
 
 /** One row of the room browser, as GET /api/rooms sends it. */
 export interface LobbyRoom {
@@ -75,7 +76,10 @@ export function parseLobby(value: unknown): LobbyState | null {
   return { protocol: v.protocol, capacity: typeof v.capacity === 'number' ? v.capacity : 0, maxRooms: typeof v.maxRooms === 'number' ? v.maxRooms : rooms.length, draining: v.draining === true, rooms, open };
 }
 
+export const allowsMiami = (mode: GameMode): boolean => mode === 'free';
+
 export interface LobbyRow extends LobbyRoom {
+  miami: boolean;
   full: boolean;
   /** Whether the row plays the mode picked on the home screen (those come first). */
   picked: boolean;
@@ -103,7 +107,7 @@ export function lobbyView(state: LobbyState | null, mode: GameMode = 'free', pro
   if (!state) return { stale: false, canPlay: true, create: '', rooms: [], note: '', load: '' };
   const stale = state.protocol !== protocol;
   const rooms = state.rooms
-    .map((r) => ({ ...r, full: r.players >= r.capacity, picked: r.mode === mode }))
+    .map((r) => ({ ...r, miami: allowsMiami(r.mode), full: r.players >= r.capacity, picked: r.mode === mode }))
     .sort((a, b) => Number(b.picked) - Number(a.picked));
   const mine = rooms.filter((r) => r.picked);
   const everyFull = state.rooms.length >= state.maxRooms && mine.every((r) => r.full);

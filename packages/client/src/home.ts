@@ -5,7 +5,7 @@ import { showCredits } from './credits';
 import { ControlsScreen } from './controls-screen';
 import { detectTouch } from './touch-controls';
 import { serverOrigin } from './connection';
-import type { GameMode } from '@game/shared';
+import { modeOfRoomId, type GameMode } from '@game/shared';
 import { ACCOUNT_CSS, mountAccountPanel } from './account-panel';
 import { mountFriendsPanel } from './friends-panel';
 import { accounts } from './account';
@@ -19,7 +19,7 @@ import { MixChannel } from './audio/mix-channel';
 import { loadMenuFiles, mountBackdrop } from './home-backdrop';
 import { MenuMusic } from './menu-music';
 import { accessRequired, codeProblem, saveAccessCode, storedAccessCode, verifyAccessCode } from './access';
-import { HOME_MODES, initialMode, lobbyView, MODE_CARDS, nameOfNewRoom, noticeText, parseLobby, type HomeNotice, type LobbyState } from './lobby';
+import { allowsMiami, HOME_MODES, initialMode, lobbyView, MODE_CARDS, nameOfNewRoom, noticeText, parseLobby, type HomeNotice, type LobbyState } from './lobby';
 
 export type { HomeNotice } from './lobby';
 
@@ -128,6 +128,18 @@ const CSS = `@font-face{font-family:'Saira SC';font-weight:600;font-display:swap
 @media (max-width:820px) and (min-height:501px){.home{overflow-y:auto;-webkit-overflow-scrolling:touch}.home-bg{position:fixed}.home-in{display:block;height:auto;padding:calc(env(safe-area-inset-top) + 84px) 16px calc(env(safe-area-inset-bottom) + 32px)}.home-top{position:fixed;padding-left:16px;padding-right:16px}.home-main{overflow:visible}.home-hero{margin-bottom:20px}.home h1{font-size:min(46px,12vw);line-height:.95;white-space:nowrap}.home h1 span{display:inline;margin-right:.24em}.home-side{overflow:visible;margin-top:28px}.home-radar{left:70%;top:34%;width:120vw}.home-shade{background:linear-gradient(180deg,rgba(20,6,28,.55) 0%,rgba(20,6,28,.88) 55%)}}
 @media (max-width:420px) and (min-height:501px){.home .home-play{font-size:clamp(16px,5.5vw,25px);white-space:nowrap;padding:0 12px}.home-modes{grid-template-columns:1fr}.home .home-mode{min-height:0}.home .home-new{width:116px}}
 @media (max-height:500px){.home-top{height:calc(env(safe-area-inset-top) + 46px);gap:12px}.home-brand{display:block;font-size:19px}.home .home-music{margin-left:auto;height:36px}.home-in{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px;padding:calc(env(safe-area-inset-top) + 58px) max(16px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}.home-stage{display:none}.home-main{justify-content:flex-start;gap:10px}.home-hero,.home-label{display:none}.home-modes{gap:8px;margin-bottom:8px}.home .home-mode{min-height:0;padding:9px 12px}.home-mode b{font-size:21px}.home-mode span{margin-top:3px;font-size:11px;line-height:1.3;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}.home .home-play{min-height:54px;font-size:21px;white-space:nowrap}.home .home-new{width:110px}.home-as{margin-top:6px}.home h2{margin:14px 0 8px}.home-row{padding:8px 10px 8px 20px;margin-bottom:6px}.home-row::before{top:8px;bottom:8px}.home-room b{font-size:17px}.home-radar{left:50%;width:120vh}.home-shade{background:linear-gradient(90deg,rgba(20,6,28,.9) 0%,rgba(20,6,28,.55) 45%,rgba(20,6,28,.78) 100%)}}
+.home-actions:has(.home-miami:not([hidden])){display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.home-actions:has(.home-miami:not([hidden])) .home-new{grid-column:1/-1;width:100%;min-height:44px}
+.home-actions:has(.home-miami:not([hidden])) .home-play,.home-actions .home-miami{min-height:60px;padding:0 4px;font:800 clamp(16px,4.7vw,24px)/1.05 var(--disp);text-transform:uppercase;letter-spacing:.01em;white-space:normal}
+.home-actions .home-miami,.home-row .home-miami,.home-actions.prefer-miami .home-play{background:var(--panel);box-shadow:none;border:2px solid var(--hot);color:var(--ink)}
+.home-actions.prefer-miami .home-miami{background:linear-gradient(90deg,var(--hot),#ff3d86);color:var(--deep);border:0}
+.home .home-miami:disabled{cursor:default;opacity:.4}
+.home .home-miami:enabled:hover{background:var(--hot);color:var(--deep)}
+.home-row:has(.home-miami){grid-template-columns:1fr 1.4fr;gap:10px}
+.home-row:has(.home-miami) .home-fill{justify-self:end}
+.home-row:has(.home-miami) button{min-height:44px;padding:0 5px;font:700 16px/1.1 var(--disp);letter-spacing:.02em}
+@media (max-width:420px) and (min-height:501px){.home-main{gap:12px}.home-hero{margin-bottom:4px}.home .home-mode{padding:10px 12px}.home-side{margin-top:16px}}
+@media (max-height:500px){.home-actions:has(.home-miami:not([hidden])) button{min-height:44px;font-size:16px}}
 ${ACCOUNT_CSS}
 .home .acct{background:var(--panel);border:1px solid var(--line);border-radius:0}
 .home .acct-who .acct-cash{color:var(--calm)}
@@ -163,7 +175,7 @@ const REFRESH_MS = 5000;
 
 export interface HomeOptions {
   /** Start a room: '' for quick join into `mode`, else a room id (whose mode is its own). */
-  onPlay(room: string, mode: GameMode): void;
+  onPlay(room: string, mode: GameMode, at?: 'miami'): void;
   notice?: HomeNotice;
   /** The lobby alone (/preview): the look and the music, with Play replaced by "Coming soon" and no connection to the server. */
   preview?: boolean;
@@ -196,7 +208,7 @@ export function showHome(options: HomeOptions): () => void {
         <div class="home-invites"></div>
                 <div class="home-modes" role="group" aria-label="Game mode"></div>
         <button type="button" class="home-listen" hidden>Tap to listen</button>
-        <div class="home-actions"><button type="button" class="home-play">Play</button><button type="button" class="home-new">New room</button></div>
+        <div class="home-actions"><button type="button" class="home-play">Play</button><button type="button" class="home-miami" hidden>Start in Miami</button><button type="button" class="home-new">New room</button></div>
         <div class="home-survival" hidden>
           <button type="button" class="home-guide">Infected field guide</button>
           <button type="button" class="home-records">All-time top 10</button>
@@ -269,6 +281,7 @@ export function showHome(options: HomeOptions): () => void {
     showListen();
   });
   const play = root.querySelector<HTMLButtonElement>('.home-play')!;
+  const miami = root.querySelector<HTMLButtonElement>('.home-miami')!;
   if (preview) {
     // Nothing here talks to the server: no rooms, accounts or friends, and Play can't be pressed.
     play.textContent = 'Coming soon';
@@ -331,6 +344,8 @@ export function showHome(options: HomeOptions): () => void {
   let stored: string | null = null;
   try { stored = localStorage.getItem(MODE_KEY); } catch { /* storage off */ }
   let mode = initialMode(stored);
+  let lastMiami = false;
+  try { lastMiami = localStorage.getItem('free-start') === 'miami'; } catch { /* storage off */ }
   const modes = root.querySelector<HTMLDivElement>('.home-modes')!;
   const survival = root.querySelector<HTMLDivElement>('.home-survival')!;
   const records = new ZombieLeaderboard();
@@ -368,11 +383,14 @@ export function showHome(options: HomeOptions): () => void {
   let createId = '';
 
   let picked = false;
-  const start = (room: string): void => {
+  const start = (room: string, target: GameMode, at?: 'miami'): void => {
     if (picked) return;
     picked = true;
     music?.stop();
-    options.onPlay(room, mode);
+    if (allowsMiami(target)) {
+      try { localStorage.setItem('free-start', at ?? 'usual'); } catch { /* storage off */ }
+    }
+    options.onPlay(room, target, at);
   };
   // The invite gate: when the server wants a code and this browser has none saved, Play asks for it first. The server
   // checks it again on the socket, so this prompt is a courtesy, not the lock.
@@ -410,14 +428,17 @@ export function showHome(options: HomeOptions): () => void {
     root.append(gate);
     input.focus();
   });
-  const go = (room: string): void => {
+  const go = (room: string, at?: 'miami'): void => {
     if (picked || asking) return;
+    const target = room ? modeOfRoomId(room) : at ? 'free' : mode;
+    if (at && !allowsMiami(target)) return;
     void needsCode.then((needed) => {
-      if (!needed || storedAccessCode()) return start(room);
-      return askForCode().then((ok) => { if (ok) start(room); });
+      if (!needed || storedAccessCode()) return start(room, target, at);
+      return askForCode().then((ok) => { if (ok) start(room, target, at); });
     });
   };
   play.addEventListener('click', () => go(''));
+  miami.addEventListener('click', () => go('', 'miami'));
   create.addEventListener('click', () => { if (createId) go(createId); });
 
   const showNotice = (text: string, reload: boolean): void => {
@@ -433,7 +454,10 @@ export function showHome(options: HomeOptions): () => void {
   };
   const initial = options.notice ? noticeText(options.notice) : '';
   // Sent back for a missing or changed code: ask at once, so the player isn't left to find Play again.
-  if (options.notice?.kind === 'access') window.setTimeout(() => go(''), 0);
+  if (options.notice?.kind === 'access') {
+    const { miamiRoom } = options.notice;
+    window.setTimeout(() => miamiRoom === undefined ? go('') : go(miamiRoom, 'miami'), 0);
+  }
   showNotice(initial, options.notice?.kind === 'version');
 
   let latest: LobbyState | null = null;
@@ -456,6 +480,9 @@ export function showHome(options: HomeOptions): () => void {
     survival.hidden = mode !== 'zombies';
     const view = lobbyView(latest, mode);
     play.disabled = !view.canPlay || !accountOk;
+    miami.hidden = !allowsMiami(mode);
+    miami.disabled = play.disabled;
+    play.parentElement!.classList.toggle('prefer-miami', lastMiami && !miami.hidden);
     createId = view.create;
     create.disabled = !createId || !accountOk;
     create.title = createId ? `Opens ${nameOfNewRoom(createId)}` : latest ? `The server runs ${latest.maxRooms} rooms at most, and they're all open` : '';
@@ -513,9 +540,18 @@ export function showHome(options: HomeOptions): () => void {
       const join = document.createElement('button');
       join.type = 'button';
       join.textContent = room.full ? 'Full' : 'Join';
-      join.disabled = room.full || view.stale || !accountOk;
+      join.disabled = room.full || view.stale || !!latest?.draining || !accountOk;
       join.addEventListener('click', () => go(room.id));
       row.append(info, fill, join);
+      if (room.miami) {
+        const beach = document.createElement('button');
+        beach.type = 'button';
+        beach.className = 'home-miami';
+        beach.textContent = miami.textContent;
+        beach.disabled = join.disabled;
+        beach.addEventListener('click', () => go(room.id, 'miami'));
+        row.append(beach);
+      }
       list.append(row);
     }
   };
