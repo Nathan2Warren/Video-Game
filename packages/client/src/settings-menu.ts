@@ -1,3 +1,5 @@
+import type { MixChannel } from './audio/mix-channel';
+
 const horizon = new URL('./menu-horizon.svg', import.meta.url).href;
 
 // Friends also uses the base dialog, card and footer.
@@ -38,6 +40,15 @@ body.quiet-hud .rb span:not(:has(em:not(:empty))),body.quiet-hud .ch{display:non
 .sm-switch::after{content:'';position:absolute;top:3px;left:3px;width:17px;height:17px;border-radius:50%;background:#fff;transition:transform .15s}
 .sm-row[aria-checked=true] .sm-switch{background:#ffd27a}
 .sm-row[aria-checked=true] .sm-switch::after{transform:translateX(17px);background:#251b14}
+.sm-row.sm-volume{box-sizing:border-box;cursor:default;padding-block:7px}
+.sm-volume label{display:flex;justify-content:space-between;align-items:center;font-weight:650}
+.sm-volume label span{font-size:13px;font-variant-numeric:tabular-nums;color:#ffd27a}
+.sm-volume input{display:block;width:100%;height:30px;margin:0;accent-color:#ffd27a;cursor:pointer;touch-action:pan-y}
+.sm-volume button{flex:none;width:74px;min-height:44px;border-radius:10px;border:1px solid #ffffff30;background:#ffffff08;color:inherit;font:650 13px system-ui,sans-serif;cursor:pointer;touch-action:manipulation}
+.sm-volume button:hover{background:#ffffff15}
+.sm-volume.muted button{border-color:#ffd27a77;color:#ffd27a;background:#ffd27a12}
+.sm-volume:has(input:disabled){opacity:.65}
+.sm-volume :focus-visible{outline:2px solid #ffd27a;outline-offset:2px}
 .sm-links .sm-items{display:grid;gap:10px;background:none;box-shadow:none}
 .sm-links .sm-row{background:#202434;box-shadow:inset 0 0 0 1px #ffffff0c;min-height:70px}
 .sm-links .sm-row::before{display:none}
@@ -84,6 +95,8 @@ body.quiet-hud .rb span:not(:has(em:not(:empty))),body.quiet-hud .ch{display:non
 
 const icons: Record<string, string> = {
   sound: 'M3 9h4l5-4v14l-5-4H3z M16 9q3 3 0 6 M19 6q6 6 0 12',
+  music: 'M9 17V5l12-2v12 M9 9l12-2 M9 17a3.5 3 0 1 1-7 0 3.5 3 0 1 1 7 0 M21 15a3.5 3 0 1 1-7 0 3.5 3 0 1 1 7 0',
+  fx: 'M3 12h4l3-9 4 18 3-9h4',
   'team-voice': 'M3 10v4m4-8v12m5-15v18m5-15v12m4-8v4',
   'mute-mic': 'M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0z M5 11v1a7 7 0 0 0 14 0v-1M12 19v3',
   police: 'M12 2 3 6v5q0 7 9 11 9-4 9-11V6z M9 12l2 2 4-5',
@@ -254,6 +267,47 @@ export class SettingsMenu {
     this.links.append(row);
   }
 
+  addVolume(title: string, channel: MixChannel): void {
+    const row = document.createElement('div');
+    row.className = 'sm-row sm-volume';
+    row.dataset.setting = channel.id + '-volume';
+    const text = document.createElement('div');
+    text.className = 'sm-text';
+    const label = document.createElement('label');
+    const value = document.createElement('span');
+    value.setAttribute('aria-hidden', 'true');
+    label.append(title, value);
+    const slider = document.createElement('input');
+    slider.type = 'range';
+    slider.id = label.htmlFor = row.dataset.setting;
+    slider.setAttribute('aria-label', title + ' volume');
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.disabled = slider.disabled = !channel.available;
+    const draw = (): void => {
+      const action = channel.muted ? 'Unmute' : 'Mute';
+      row.classList.toggle('muted', channel.muted);
+      slider.value = String(channel.percent);
+      value.textContent = channel.percent + '%';
+      slider.setAttribute('aria-valuetext', value.textContent);
+      button.textContent = action;
+      button.setAttribute('aria-label', action + ' ' + title);
+      button.title = channel.muted ? 'Restore ' + channel.volume + '%' : 'Mute ' + title;
+    };
+    slider.addEventListener('input', () => {
+      channel.setVolume(slider.valueAsNumber);
+      draw();
+    });
+    button.addEventListener('click', () => {
+      channel.setMuted(!channel.muted);
+      draw();
+    });
+    draw();
+    text.append(label, slider);
+    row.append(icon(channel.id), text, button);
+    this.audio.append(row);
+  }
+
   addToggle(spec: ToggleSpec): ToggleHandle {
     const { row, small } = this.makeRow(spec);
     row.setAttribute('role', 'switch');
@@ -330,10 +384,10 @@ export class SettingsMenu {
         e.preventDefault();
         if (!e.repeat) this.close();
       } else if (e.code === 'Tab') {
-        const buttons = Array.from(this.root.querySelectorAll<HTMLButtonElement>('button:enabled')).filter((b) => b.getClientRects().length);
-        const i = buttons.findIndex((b) => b === document.activeElement);
+        const controls = Array.from(this.root.querySelectorAll<HTMLElement>('button:enabled,input:enabled')).filter((b) => b.getClientRects().length);
+        const i = controls.findIndex((b) => b === document.activeElement);
         e.preventDefault();
-        buttons[(i + (e.shiftKey ? -1 : 1) + buttons.length) % buttons.length]?.focus();
+        controls[(i + (e.shiftKey ? -1 : 1) + controls.length) % controls.length]?.focus();
       } else if (!e.ctrlKey && !e.altKey && !e.metaKey) {
         const row = this.shortcuts.get(e.code);
         if (row && !row.disabled && row.getClientRects().length) {

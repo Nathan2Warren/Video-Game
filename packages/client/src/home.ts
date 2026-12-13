@@ -14,7 +14,8 @@ import { lookToHex } from '@game/shared';
 import { friendsByRoom, hereText, onlineCount, type FriendsState } from './friends';
 import sairaSemi from './fonts/saira-semi-condensed-latin-600-normal.woff2?url';
 import sairaHeavy from './fonts/saira-semi-condensed-latin-800-normal.woff2?url';
-import { readMuted, saveMuted } from './audio/game-audio';
+import { readMuted } from './audio/game-audio';
+import { MixChannel } from './audio/mix-channel';
 import { loadMenuFiles, mountBackdrop } from './home-backdrop';
 import { MenuMusic } from './menu-music';
 import { accessRequired, codeProblem, saveAccessCode, storedAccessCode, verifyAccessCode } from './access';
@@ -238,8 +239,9 @@ export function showHome(options: HomeOptions): () => void {
       ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/></svg>'
       : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="m16 9 6 6M22 9l-6 6"/></svg>';
   };
-  // The preview ignores the game's saved mute (a visitor has never touched it) and doesn't change it.
+  // The preview ignores the game's saved mix and doesn't change it.
   const preview = !!options.preview;
+  const theme = preview ? null : new MixChannel('music');
   if (preview) root.classList.add('home-preview');
   const listen = root.querySelector<HTMLButtonElement>('.home-listen')!;
   // Browsers won't start sound before a tap: until the music is audibly playing, a big prompt asks for one.
@@ -252,7 +254,7 @@ export function showHome(options: HomeOptions): () => void {
   musicButton.addEventListener('click', () => {
     if (!music) return;
     music.setMuted(!music.isMuted);
-    if (!preview) saveMuted(music.isMuted);
+    theme?.setMuted(music.isMuted);
     drawMusicButton();
     showListen();
   });
@@ -260,7 +262,7 @@ export function showHome(options: HomeOptions): () => void {
   void loadMenuFiles().then((files) => {
     if (!files || closed) return;
     stopBackdrop = mountBackdrop(media, files);
-    music = new MenuMusic(files.music, preview ? false : readMuted());
+    music = new MenuMusic(files.music, !!theme && (readMuted() || theme.muted), (theme?.volume ?? 100) / 100);
     for (const type of ['playing', 'pause'] as const) music.audio.addEventListener(type, showListen);
     musicButton.hidden = false;
     drawMusicButton();

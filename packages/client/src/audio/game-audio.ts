@@ -2,6 +2,7 @@ import { FROZEN_DAY_HOUR, carSpec, isAircraft, isBoat, CLUB_DJ, CLUB_TEMPO, FLAR
 import type { ToggleHandle } from '../settings-menu';
 import type { MiamiAmbience } from '../miami/ambience';
 import { Chain, type Bus } from './chain';
+import { MixChannel } from './mix-channel';
 import { robotSlot } from './robot-cadence';
 import { ClubMusic } from './club-music';
 import { FireSounds } from './fires';
@@ -271,7 +272,7 @@ export const LOOP_SOUNDS = ['rotor', 'rocket', 'flamethrower', 'fire'];
  */
 const MUTE_KEY = 'audio.muted.v2';
 
-/** Whether the player muted the game (shared with the home screen's music button). */
+/** Master mute also keeps the home screen quiet on return. */
 export function readMuted(): boolean {
   try { return localStorage.getItem(MUTE_KEY) === '1'; } catch { return false; }
 }
@@ -286,9 +287,12 @@ export function saveMuted(muted: boolean): void {
  * nothing until the first tap (browsers, iOS Safari above all, keep audio locked until then).
  */
 export class GameAudio {
+  readonly music = new MixChannel('music');
+  readonly fx = new MixChannel('fx');
   private ctx: AudioContext | null = null;
   private bank: SoundBank | null = null;
   private bus: Bus | null = null;
+  private musicBus: Bus | null = null;
   private master: GainNode | null = null;
   private engines: EngineSounds | null = null;
   private fires: FireSounds | null = null;
@@ -399,6 +403,8 @@ export class GameAudio {
       convolver.connect(this.master);
       reverb = convolver;
     }
+    this.bus = this.fx.connect(ctx, this.master, reverb);
+    this.musicBus = this.music.connect(ctx, this.master, reverb);
     // Inside a building gunfire and blasts also feed a short room reverb (every tier: it is a small impulse).
     const [rl, rr] = roomImpulse(ctx.sampleRate, options.reverb ? 0.7 : 0.4);
     const roomImpulseBuffer = ctx.createBuffer(2, rl.length, ctx.sampleRate);
@@ -408,8 +414,8 @@ export class GameAudio {
     room.buffer = roomImpulseBuffer;
     const roomOut = ctx.createGain();
     roomOut.gain.value = 0.9;
-    room.connect(roomOut).connect(this.master);
-    this.bus = { ctx, dry: this.master, reverb, room };
+    room.connect(roomOut).connect(this.bus.dry);
+    this.bus.room = room;
     this.mountRadio();
     for (const e of this.unlockEvents) window.addEventListener(e, this.onGesture, { capture: true, passive: true });
     window.addEventListener('keydown', this.onKey);
@@ -421,7 +427,7 @@ export class GameAudio {
   /** Fetches the manifest and decodes the sounds. Decoding works while the context is still locked. */
   private async prepare(): Promise<void> {
     const manifest = await loadAudioManifest();
-    if (!manifest || this.disposed || !this.ctx || !this.bus) return;
+    if (!manifest || this.disposed || !this.ctx || !this.bus || !this.musicBus) return;
     this.bank = new SoundBank(this.ctx, manifest);
     this.engines = new EngineSounds(this.bus, this.bank, { layered: this.options.layeredCars ?? true });
     this.fires = new FireSounds(this.bus, this.bank);
@@ -447,9 +453,9 @@ export class GameAudio {
     this.sirens = new SirenSounds(this.bus);
     // The club streams the same songs as the car radio, scheduled from the world clock; no durations means the house loop.
     const playlist = manifest.music.every((m) => m.duration && m.duration > 0) ? manifest.music.map((m) => ({ url: AUDIO_BASE + m.file, duration: m.duration! })) : [];
-    this.club = new ClubMusic(this.bus, CLUB_TEMPO, CLUB_DJ, 0.9, playlist);
+    this.club = new ClubMusic(this.musicBus, CLUB_TEMPO, CLUB_DJ, 0.9, playlist);
     this.horns = new HornSounds(this.bus, this.bank);
-    this.radio = new Radio(this.ctx, this.master!, manifest.music.map((m) => ({ id: m.id, url: AUDIO_BASE + m.file })));
+    this.radio = new Radio(this.ctx, this.musicBus.dry, manifest.music.map((m) => ({ id: m.id, url: AUDIO_BASE + m.file })));
     await this.bank.load(SOUND_NAMES);
     if (this.running) this.startAmbience();
   }
@@ -480,13 +486,13 @@ export class GameAudio {
 
   private startAmbience(): void {
     const buffer = this.bank?.loop('amb/neighborhood');
-    if (this.ambience || !buffer || !this.ctx || !this.master) return;
+    if (this.ambience || !buffer || !this.ctx || !this.bus) return;
     const gain = this.ctx.createGain();
     gain.gain.value = 0;
     const src = this.ctx.createBufferSource();
     src.buffer = buffer;
     src.loop = true;
-    src.connect(gain).connect(this.master);
+    src.connect(gain).connect(this.bus.dry);
     src.start();
     gain.gain.setTargetAtTime(CITY_AMBIENCE * (1 - this.miamiShare), this.ctx.currentTime, 1.5);
     this.ambience = { src, gain };
@@ -495,7 +501,7 @@ export class GameAudio {
   /** Cross-fades the town's hum and the marsh's insects and birds as the listener heads out (the marsh loads on the way). */
   private blendWild(wild: number, miami: number): void {
     const ctx = this.ctx;
-    if (!ctx || !this.bank || !this.master) return;
+    if (!ctx || !this.bank || !this.bus) return;
     if (wild > 0 && !this.marsh) {
       const buffer = this.bank.loop('amb/marsh');
       if (!buffer) {
@@ -507,7 +513,7 @@ export class GameAudio {
       const src = ctx.createBufferSource();
       src.buffer = buffer;
       src.loop = true;
-      src.connect(gain).connect(this.master);
+      src.connect(gain).connect(this.bus.dry);
       src.start();
       this.marsh = { src, gain };
       this.wild = -1;
@@ -1550,6 +1556,8 @@ export class GameAudio {
     this.marsh?.gain.disconnect();
     this.marsh = null;
     this.bank?.dispose();
+    this.fx.dispose();
+    this.music.dispose();
     this.master?.disconnect();
     void this.ctx?.close().catch(() => undefined);
     this.ctx = null;
