@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three/webgpu';
 import { MIAMI_LANDS, groundFieldOf, miamiToWorld } from '@game/shared';
 import { MIAMI_LAMP_TINTS, MIAMI_LAMP_TYPES, lampRecordsOf } from '@game/shared/miami-tables';
-import { MiamiLampsView, lampTriangles } from './miami-lamps-view';
+import { MiamiLampsView, lampGeometry, lampTriangles } from './miami-lamps-view';
 
 const repo = resolve(import.meta.dirname, '../../../..');
 const rows = (JSON.parse(readFileSync(join(repo, 'assets/miami/street-lights.json'), 'utf8')) as { lamps: number[][] }).lamps;
@@ -62,5 +62,62 @@ describe("real Miami's street lights view (#1440)", () => {
     });
     expect(lights).toBe(0);
     view.dispose();
+  });
+
+  // The owner's report of 2026-12-13: the cobra and mast heads hung in the air half a metre off the ends of their arms (the
+  // arm sloped down, the head was placed as if it rose), and the globe was a 20-sided ball.
+  it("builds every lamp as one piece: no head floats off its arm, no lens off its head", () => {
+    const CELL = 0.08;
+    for (const type of MIAMI_LAMP_TYPES) {
+      const g = lampGeometry(type);
+      const pos = g.attributes.position!;
+      // The cells its surface passes through (each triangle sampled finer than a cell).
+      const cells = new Set<string>();
+      const a = new THREE.Vector3();
+      const b = new THREE.Vector3();
+      const c = new THREE.Vector3();
+      for (let i = 0; i < pos.count; i += 3) {
+        a.fromBufferAttribute(pos, i);
+        b.fromBufferAttribute(pos, i + 1);
+        c.fromBufferAttribute(pos, i + 2);
+        const n = Math.max(1, Math.ceil(Math.max(a.distanceTo(b), b.distanceTo(c), c.distanceTo(a)) / (CELL / 2)));
+        for (let u = 0; u <= n; u++) {
+          for (let v = 0; v <= n - u; v++) {
+            const w = n - u - v;
+            const x = (a.x * u + b.x * v + c.x * w) / n;
+            const y = (a.y * u + b.y * v + c.y * w) / n;
+            const z = (a.z * u + b.z * v + c.z * w) / n;
+            cells.add(`${Math.floor(x / CELL)},${Math.floor(y / CELL)},${Math.floor(z / CELL)}`);
+          }
+        }
+      }
+      g.dispose();
+      // Flood from one cell through touching cells: all of the lamp must be reached.
+      const first = cells.values().next().value as string;
+      const seen = new Set([first]);
+      const queue = [first];
+      while (queue.length) {
+        const [x, y, z] = queue.pop()!.split(',').map(Number) as [number, number, number];
+        for (let dx = -1; dx <= 1; dx++) {
+          for (let dy = -1; dy <= 1; dy++) {
+            for (let dz = -1; dz <= 1; dz++) {
+              const k = `${x + dx},${y + dy},${z + dz}`;
+              if (cells.has(k) && !seen.has(k)) {
+                seen.add(k);
+                queue.push(k);
+              }
+            }
+          }
+        }
+      }
+      expect(seen.size, `${type} is in ${seen.size === cells.size ? 'one piece' : 'pieces'}`).toBe(cells.size);
+    }
+  });
+
+  it('gives the globe lamp a round globe', () => {
+    // A sphere of at least a dozen sides, not an icosahedron's twenty flat faces.
+    expect(lampTriangles('ped-pole')).toBeGreaterThan(200);
+    expect(lampTriangles('ped-pole')).toBeLessThan(400);
+    for (const type of ['cobra', 'highway', 'mast-twin'] as const) expect(lampTriangles(type)).toBeLessThan(260);
   });
 });

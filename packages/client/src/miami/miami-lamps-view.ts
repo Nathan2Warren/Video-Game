@@ -1,13 +1,14 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { attribute, instancedBufferAttribute, uniform, vec3 } from 'three/tsl';
+import { attribute, float, instancedBufferAttribute, mix, uniform, vec3 } from 'three/tsl';
 import { miamiGroundY, type MiamiGroundField } from '@game/shared';
 import { MIAMI_LAMP_SPECS, MIAMI_LAMP_TINT_COLOURS, MIAMI_LAMP_TINTS, MIAMI_LAMP_TYPES, type MiamiLampRecords, type MiamiLampType } from '@game/shared/miami-tables';
 import { litPoolMaterial } from '../lit-pool';
 
 /**
  * Real Miami's street lights (#1440): the `miami/lamps` table's ~14k posts drawn round the camera. Every type is built in
- * code from a few primitives (no model files), one instanced mesh a type with its post and its head in one geometry: the
+ * code (no model files: a tapered pole, a swept tube arm, a shaped luminaire housing, a round globe on its fitter), one
+ * instanced mesh a type with its post and its head in one geometry, and every part of a lamp touching the next: the
  * head's glass carries a `glow` attribute, lit by the night uniform in each lamp's own colour (3000 K in South Beach,
  * 4000 K in Brickell and Downtown, amber on Española Way). No real light joins the scene (DECO-N1; the fixed light pool
  * stays the city's): the light on the ground is a painted pool (lit-pool.ts, one instanced draw), and past the post range
@@ -59,11 +60,67 @@ interface Part {
   colour: number;
 }
 
-const GLASS = 0xd9d4c8;
+/** Opal glass and lens panels by day (sRGB): milky white, not the posts' metal. */
+const GLASS = 0xece8dc;
 const DARK = 0x1b1b1b;
+/** A roadway luminaire's cast housing on a galvanised pole (sRGB). */
+const HOUSING = 0xa9adb0;
 
 function part(g: THREE.BufferGeometry, colour: number, glow = 0): Part {
   return { g, glow, colour };
+}
+
+/** How an arm-mounted type (cobra, highway, mast) is put together, in its local frame (-z at the street, m). */
+interface ArmedLayout {
+  /** The pole's radius at the ground. */
+  radius: number;
+  /** Where the arm leaves the pole, and the pole's top just above it. */
+  joint: number;
+  top: number;
+  /** The luminaire: its length along the arm, its width, its depth, and where its rear (the arm's end) is. */
+  length: number;
+  width: number;
+  depth: number;
+  rear: number;
+}
+
+export function armedLayout(type: 'cobra' | 'highway' | 'mast-twin'): ArmedLayout {
+  const s = MIAMI_LAMP_SPECS[type];
+  const big = type !== 'cobra';
+  const length = big ? 0.86 : 0.72;
+  return {
+    radius: big ? 0.14 : 0.1,
+    joint: s.height - (big ? 1.15 : 0.9),
+    top: s.height - (big ? 0.8 : 0.62),
+    length,
+    width: big ? 0.38 : 0.32,
+    depth: big ? 0.13 : 0.11,
+    // The light's centre hangs `arm` out from the pole, plus a little: the housing starts where the arm ends.
+    rear: -(s.arm - length * 0.3),
+  };
+}
+
+/**
+ * A roadway luminaire's housing (an LED "cobra head"): `length` long toward -z from its rear at z = 0, flat underneath at
+ * y = 0, narrow at the rear where it takes the arm, widening to its full width, with a crowned top and a blunt nose.
+ */
+function housingGeometry(width: number, depth: number, length: number): THREE.BufferGeometry {
+  const g = new THREE.BoxGeometry(1, 1, 1, 2, 1, 4);
+  const pos = g.attributes.position!;
+  const smooth = (t: number) => t * t * (3 - 2 * t);
+  for (let i = 0; i < pos.count; i++) {
+    const u = pos.getX(i);
+    const v = pos.getY(i);
+    // 0 at the rear (the arm), 1 at the nose.
+    const t = 0.5 - pos.getZ(i);
+    const swell = smooth(Math.min(1, t / 0.45));
+    const nose = t > 0.99 ? 0.8 : 1;
+    const w = width * (0.36 + 0.64 * swell) * nose;
+    const crown = depth * (0.8 + 0.2 * swell) * (t > 0.99 ? 0.55 : 1) * (Math.abs(u) < 0.01 ? 1.18 : 1);
+    pos.setXYZ(i, u * w, v > 0 ? crown : 0, -t * length);
+  }
+  g.computeVertexNormals();
+  return g;
 }
 
 /** One type's geometry: post, arm and head merged, with a per-vertex colour and glow. Local -z points at the street. */
@@ -74,6 +131,8 @@ export function lampGeometry(type: MiamiLampType): THREE.BufferGeometry {
   const cyl = (r0: number, r1: number, h: number, y: number, seg: number, colour: number, glow = 0, open = true) => parts.push(part(new THREE.CylinderGeometry(r1, r0, h, seg, 1, open).translate(0, y + h / 2, 0), colour, glow));
   const box = (w: number, h: number, d: number, x: number, y: number, z: number, colour: number, glow = 0) => parts.push(part(new THREE.BoxGeometry(w, h, d).translate(x, y, z), colour, glow));
   const cone = (r: number, h: number, y: number, seg: number, colour: number) => parts.push(part(new THREE.ConeGeometry(r, h, seg, 1, true).translate(0, y + h / 2, 0), colour));
+  /** A flat cap looking up (a pole's top). */
+  const cap = (r: number, y: number, seg: number, colour: number) => parts.push(part(new THREE.CircleGeometry(r, seg).rotateX(-Math.PI / 2).translate(0, y, 0), colour));
   switch (type) {
     case 'deco-lantern': {
       // A fluted cast post on a plinth, a six-sided lantern with a dark cap (Ocean Drive's west sidewalk).
@@ -92,28 +151,57 @@ export function lampGeometry(type: MiamiLampType): THREE.BufferGeometry {
       break;
     }
     case 'ped-pole': {
-      cyl(0.08, 0.06, 3.75, 0, 6, post);
-      parts.push(part(new THREE.IcosahedronGeometry(0.2, 0).translate(0, 3.92, 0), GLASS, 1));
+      // A post-top globe: a flared cast base, a slim tapered shaft, a spun fitter cupping a round opal globe.
+      const centre = s.height - 0.1;
+      const globe = 0.23;
+      const seat = centre - globe * 0.82;
+      cyl(0.15, 0.1, 0.5, 0, 8, post);
+      cyl(0.115, 0.1, 0.06, 0.5, 8, post);
+      cyl(0.07, 0.05, seat - 0.7, 0.56, 8, post);
+      cyl(0.05, 0.125, 0.14, seat - 0.14, 12, post);
+      cyl(0.135, 0.135, 0.03, seat - 0.005, 12, post, 0, false);
+      parts.push(part(new THREE.SphereGeometry(globe, 12, 8).translate(0, centre, 0), GLASS, 1));
       break;
     }
     case 'cobra':
     case 'highway':
     case 'mast-twin': {
-      // A tapered pole, an arm out over the street rising a little, a flat head with its lens underneath.
-      const h = s.height;
-      const r = type === 'cobra' ? 0.1 : 0.14;
-      cyl(r, r * 0.55, h - 0.1, 0, 6, post);
-      // A base collar (a mast's cast base is taller).
-      cyl(r * 1.5, r * 1.35, type === 'mast-twin' ? 0.7 : 0.35, 0, 6, post);
-      const arm = s.arm;
-      const armG = new THREE.BoxGeometry(0.07, 0.07, arm).translate(0, 0, -arm / 2);
-      armG.rotateX(-0.12).translate(0, h - 0.3, 0);
-      parts.push(part(armG, post));
-      const tip = -arm * Math.cos(0.12);
-      const ty = h - 0.3 + arm * Math.sin(0.12);
-      const len = type === 'cobra' ? 0.75 : 0.8;
-      box(0.32, 0.14, len, 0, ty, tip - len / 2 + 0.1, post);
-      box(0.26, 0.02, len - 0.15, 0, ty - 0.08, tip - len / 2 + 0.1, GLASS, 1);
+      // A tapered pole on a flanged base, an arm sweeping up and out over the street to end level, and at its end a flat
+      // luminaire (an LED cobra head) taking the arm in its narrow rear, its lens underneath.
+      const a = armedLayout(type);
+      const mast = type === 'mast-twin';
+      const r = a.radius;
+      const tip = r * 0.6;
+      cyl(r, tip, a.top, 0, 8, post);
+      cap(tip, a.top, 8, post);
+      if (mast) {
+        // A cast decorative base: a tall flared skirt under a collar.
+        cyl(r * 2, r * 1.3, 0.9, 0, 8, post);
+        cyl(r * 1.45, r * 1.45, 0.07, 0.9, 8, post, 0, false);
+      } else {
+        // A square flange plate and the bolt cover over it.
+        box(r * 3.4, 0.04, r * 3.4, 0, 0.02, 0, post);
+        cyl(r * 1.55, r * 1.2, 0.3, 0.04, 8, post);
+      }
+      // The arm: out of the pole below its top, up in an arc, level where it enters the luminaire.
+      const armR = mast ? 0.05 : 0.04;
+      const y = s.height + a.depth * 0.4;
+      const curve = new THREE.QuadraticBezierCurve3(new THREE.Vector3(0, a.joint, 0), new THREE.Vector3(0, y, a.rear * 0.3), new THREE.Vector3(0, y, a.rear - 0.1));
+      parts.push(part(new THREE.TubeGeometry(curve, 6, armR, 6, false), post));
+      if (mast) {
+        // A straight brace under the arm, from lower on the pole.
+        const from = new THREE.Vector3(0, a.joint - 0.85, 0);
+        const to = curve.getPoint(0.42);
+        const brace = new THREE.CylinderGeometry(0.025, 0.025, from.distanceTo(to), 5, 1, true);
+        brace.translate(0, from.distanceTo(to) / 2, 0).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), to.clone().sub(from).normalize())).translate(from.x, from.y, from.z);
+        parts.push(part(brace, post));
+      }
+      // A clamp where the arm leaves the pole.
+      cyl(tip * 1.35, tip * 1.35, 0.22, a.joint - 0.11, 8, post);
+      parts.push(part(housingGeometry(a.width, a.depth, a.length).translate(0, s.height, a.rear), mast ? post : HOUSING));
+      // The lens: a panel just under the housing's flat underside, over its wide front part.
+      const lens = a.length * 0.6;
+      parts.push(part(new THREE.PlaneGeometry(a.width * 0.74, lens).rotateX(Math.PI / 2).translate(0, s.height - 0.015, a.rear - a.length * 0.36 - lens / 2), GLASS, 1));
       break;
     }
     case 'wall-lantern': {
@@ -172,7 +260,11 @@ export function lampTriangles(type: MiamiLampType): number {
 function bulbOffset(type: MiamiLampType): { y: number; z: number } {
   const s = MIAMI_LAMP_SPECS[type];
   if (type === 'wall-lantern') return { y: s.height, z: -0.35 };
-  return { y: s.height, z: -s.arm * Math.cos(0.12) - (type === 'cobra' ? 0.3 : 0.32) };
+  if (type === 'cobra' || type === 'highway' || type === 'mast-twin') {
+    const a = armedLayout(type);
+    return { y: s.height, z: a.rear - a.length * 0.62 };
+  }
+  return { y: s.height, z: -0.32 };
 }
 
 class TypeMesh {
@@ -189,7 +281,11 @@ class TypeMesh {
     // Posts and heads: the vertex colour by day, the head's glass glowing in the lamp's own tint at night.
     const m = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.5 });
     const tint = instancedBufferAttribute(this.tint, 'vec3') as unknown as ReturnType<typeof vec3>;
-    m.emissiveNode = tint.mul(attribute('glow', 'float')).mul(night).mul(GLOW);
+    const glass = attribute('glow', 'float');
+    m.emissiveNode = tint.mul(glass).mul(night).mul(GLOW);
+    // Glass and lens panels are smooth opal, not the posts' painted metal.
+    m.metalnessNode = mix(float(0.5), float(0), glass);
+    m.roughnessNode = mix(float(0.55), float(0.3), glass);
     m.name = `miami-lamps-${type}`;
     this.material = m;
     this.mesh = new THREE.InstancedMesh(g, m, capacity);
