@@ -1,11 +1,12 @@
 /**
  * The home screen's theme. Streamed by an <audio> element (never decoded whole), looped, and started by the first tap
  * or key if the browser won't autoplay it (most won't before the page has been touched; iOS never does).
- * Muting here is the game's own mute (N in game), so a player who silenced the game isn't greeted by music.
+ * The lobby button only changes Music. Entering the lobby also respects the game's master mute.
  */
 export class MenuMusic {
   readonly audio: HTMLAudioElement;
   private muted: boolean;
+  private readonly volume: number;
   private fade = 0;
   private disposed = false;
   private readonly unlock = (): void => this.tryPlay();
@@ -13,13 +14,14 @@ export class MenuMusic {
   constructor(
     url: string,
     muted: boolean,
-    private readonly volume = 0.55,
+    musicLevel = 1,
   ) {
     this.muted = muted;
+    this.volume = 0.55 * musicLevel;
     this.audio = new Audio();
     this.audio.loop = true;
     this.audio.preload = 'auto';
-    this.audio.volume = volume;
+    this.audio.volume = this.volume;
     this.audio.src = url;
     for (const type of ['pointerdown', 'keydown', 'touchend'] as const) window.addEventListener(type, this.unlock, { capture: true, passive: true });
     this.tryPlay();

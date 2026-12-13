@@ -3355,6 +3355,8 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   });
   const controlsScreen = new ControlsScreen(() => touchUi);
   const badge = new RoomBadge(() => settings.toggle(), () => requestControls());
+  settings.addVolume('Music', audio.music);
+  settings.addVolume('Game FX', audio.fx);
   const voice = new VoiceControl(settings, badge.root, (message) => connection.sendVoice(message));
   if (!loadControlsHintSeen()) {
     saveControlsHintSeen();
