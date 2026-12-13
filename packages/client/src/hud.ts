@@ -501,6 +501,13 @@ export class Hud {
     document.body.appendChild(this.root);
   }
 
+  /** Normalized screen position from the active camera, or centre for the usual view. */
+  placeCrosshair(point: { x: number; y: number } | null): void {
+    if (!point && !this.cross.style.translate) return;
+    const offset = point ? `${Math.round(point.x * window.innerWidth / 2)}px ${Math.round(-point.y * window.innerHeight / 2)}px` : '';
+    this.cross.style.translate = this.hit.style.translate = offset;
+  }
+
   update(s: HudState): void {
     const dead = s.health <= 0;
     this.bar.style.width = `${Math.max(0, Math.min(100, (s.health / MAX_HEALTH) * 100))}%`;

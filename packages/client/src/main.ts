@@ -218,7 +218,7 @@ import { castCharacterShadows, ViewShadowTest } from './shadow-casters';
 import { DESTROYER_SUPERSTRUCTURE, enterBoxFraction, insideBoxFraction, MIN_DISTANCE, NAVAL_EYE, orbitPosition, SHIP_ORBIT_LIFT } from './orbit-camera';
 import { CameraCollision, HIDE_BODY_WITHIN, seabedClearance, withCaveStone, type SphereCast } from './camera-collision';
 import { CameraZoom, ZOOM_RANGES, type ZoomMode } from './camera-zoom';
-import { footCameraEye, vehicleCameraEye } from './first-person-camera';
+import { firstPersonCrosshair, footCameraEye, vehicleCameraEye } from './first-person-camera';
 import { cabinFor, driverFit, policeFleetIndex, styleFor, stylesFor, styleIndexFor } from './car-styles';
 import { carToWorld, doorReach, EntryBlend, JackClock, JackThrows, pullDoorShut, thiefPose } from './carjack-view';
 import { GUARD_CAST, POLICE_CAST, PedestrianView, tierCast, type PedAct } from './pedestrians-view';
@@ -7510,6 +7510,11 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     // Big hulls are drawn just inside the far plane; past it their squeezed silhouette takes over.
     marine.bigRange = camera.far * 0.78;
     camera.updateMatrixWorld();
+    if (firstPerson && self && !inside && !swimmer && held?.kind === 'gun' && !(atEye && adsK > 0)) {
+      const ray = aimRay(self.x, self.y, self.z, input.yaw, input.pitch, aimHeight(self));
+      const wall = sim.physics.raycast(ray.ox, ray.oy, ray.oz, ray.dx, ray.dy, ray.dz, held.range);
+      hud.placeCrosshair(firstPersonCrosshair(camera, ray, wall?.t, remotes, peds, gunPoint));
+    } else hud.placeCrosshair(null);
     if (zombieRoom) allies.show(showAllyNames && !!selfSnap?.health && !killFrame && !photo.active && !droneNow, remotes, avatars, camera, sim.physics);
     boatSight.setFromProjectionMatrix(boatSightMatrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem);
     marine.ownThrottle = driving ? { id: driving, throttle: driveThrottle } : null;

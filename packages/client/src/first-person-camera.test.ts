@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three/webgpu';
-import { aircraftSpec, ARMORED_TRUCK_ID_BASE, cabinHead, seatPoint, VehicleModel } from '@game/shared';
+import { aimRay, aircraftSpec, ARMORED_TRUCK_ID_BASE, cabinHead, seatPoint, VehicleModel } from '@game/shared';
 import { CarFleet } from './car-fleet';
 import { cabinFor, STYLES, styleIndexFor, stylesFor } from './car-styles';
 import { AIRCRAFT_ROOF, pilotSeat } from './vehicle-seat';
-import { footCameraEye, vehicleCameraEye } from './first-person-camera';
+import { firstPersonCrosshair, footCameraEye, vehicleCameraEye } from './first-person-camera';
 
 const pose = { x: -17, y: 4, z: 33, yaw: 1.2, pitch: 0.12, roll: -0.21, wrecked: false };
 const carStyles = STYLES.length;
@@ -27,6 +27,24 @@ it('keeps the eyes clear of the shoulder at each stance and follows the view hea
     expect(eye.x).toBeCloseTo(2 - forward);
     expect(eye.z).toBeCloseTo(3 - right);
   }
+});
+
+it('projects the usual crosshair from the eyes, respecting nearer scenery and returning to centre for sky', () => {
+  const camera = new THREE.PerspectiveCamera(60, 1.6, 0.03, 500);
+  footCameraEye(new THREE.Vector3(0, 1.5, 0), 1.5, 0, camera.position);
+  camera.updateMatrixWorld();
+  const ray = aimRay(0, 0, 0, 0, 0);
+  const person = { id: 3, x: ray.ox, y: 0, z: -6, health: 100, down: false };
+  const out = new THREE.Vector3();
+  const wall = firstPersonCrosshair(camera, ray, 3, [person], [], out);
+  expect(wall).toEqual(new THREE.Vector3(ray.ox, ray.oy, -3).project(camera));
+  const near = wall!.x;
+  const player = firstPersonCrosshair(camera, ray, 14, [person], [], out)!.x;
+  expect(player).toBeLessThan(near);
+  expect(player).toBeGreaterThan(firstPersonCrosshair(camera, ray, 14, [], [], out)!.x);
+  expect(firstPersonCrosshair(camera, ray, undefined, [], [person], out)!.x).toEqual(player);
+  expect(firstPersonCrosshair(camera, ray, undefined, [{ ...person, health: 0 }], [], out)).toBeNull();
+  expect(firstPersonCrosshair(camera, ray, 0.01, [], [], out)).toBeNull();
 });
 
 describe('first-person vehicle camera', () => {
