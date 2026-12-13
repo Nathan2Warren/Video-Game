@@ -168,9 +168,13 @@ export const POCKET_ZONE: Bounds = { west: -112, east: 112, north: 125, south: 2
 
 /** True when (x, z) is in the sea's bounds by at least `pad`, and clear of the pocket-room zone by `pad`. */
 export function inBay(x: number, z: number, pad = 0): boolean {
-  if (!SEA_BOUNDS.some((b) => x >= b.west + pad && x <= b.east - pad && z >= b.north + pad && z <= b.south - pad)) return false;
   const k = POCKET_ZONE;
-  return x < k.west - pad || x > k.east + pad || z < k.north - pad || z > k.south + pad;
+  if (x >= k.west - pad && x <= k.east + pad && z >= k.north - pad && z <= k.south + pad) return false;
+  // Most queries are on the first sheet. No callback allocation per swim probe.
+  for (const b of SEA_BOUNDS) {
+    if (x >= b.west + pad && x <= b.east - pad && z >= b.north + pad && z <= b.south - pad) return true;
+  }
+  return false;
 }
 
 /**
@@ -205,6 +209,10 @@ export function outsideShelf(x: number, z: number): number {
 /** The open seabed at (x, z), ignoring shores: the flat bay floor on the plateau, the reef wall and the deep past it. */
 export function deepSeabedY(x: number, z: number): number {
   // North of the keys, Sawgrass Island's flats and marsh (world/glades-bank.ts).
+  // All the banks and the Arches are outside the plateau. Its open floor is
+  // flat, so an animal over it needs neither the offshore profile nor the banks.
+  const b = SHELF_BOUNDS;
+  if (x >= b.west && x <= b.east && z >= b.north && z <= b.south) return WATER_LEVEL - FLOOR_DEPTH;
   return Math.max(openSeabedY(x, z), gladesBedY(x, z));
 }
 

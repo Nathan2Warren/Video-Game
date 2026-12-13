@@ -2,7 +2,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { createAccessGate } from './access-code';
 import { WebSocketServer, WebSocket, type RawData } from 'ws';
 import { randomBytes, randomInt } from 'node:crypto';
-import { MIAMI_DATA_HASH, VehicleFrame, ACCESS_CODE_CLOSE, BASE_SPAWN, seesCamp, seesProtest, type DogSnapshot, CITY_WITH_BASE, withMiamiTestBlock, DAY_LENGTH_S, hourOfEpoch, wireDayClock, type DayClock, CloseCode, decode, encode, initPhysics, MessageType, PROTOCOL_VERSION, ProtocolError, SNAPSHOT_EVERY_TICKS, TICK_DT, type JoinMessage, type BankStateMessage, type CasinoStateMessage, type MarketStateMessage, type EstateStateMessage, type SpearStateMessage, type Armory, type SkateRunMessage, type SkydiveStateMessage, type ZombieStateMessage, type BarricadesMessage, type InfectedStateMessage, type GearStateMessage, type GunStoreStateMessage, type DrinkStateMessage, type LooksMessage, type BirdStateMessage, type PropStateMessage, type WallStateMessage, type RebuildMessage, type ToppleMessage, type PedSnapshot, type Role, GAME_MODES, type GameMode, type BuildingFireMessage, type BountyStateMessage, type DeathMessage, type StuntEventMessage, type RaceStateMessage, type GearItem, type FishMarketStateMessage, type TruckStateMessage, type SmuggleStateMessage, type FishingStateMessage, type FishingLinesMessage, type FortGunsMessage } from '@game/shared';
+import { MIAMI_DATA_HASH, VehicleFrame, ACCESS_CODE_CLOSE, BASE_SPAWN, seesCamp, seesProtest, type DogSnapshot, CITY_WITH_BASE, withMiamiTestBlock, DAY_LENGTH_S, hourOfEpoch, wireDayClock, type DayClock, CloseCode, decode, encode, initPhysics, MessageType, PROTOCOL_VERSION, ProtocolError, SNAPSHOT_EVERY_TICKS, TICK_DT, type JoinMessage, type BankStateMessage, type CasinoStateMessage, type MarketStateMessage, type EstateStateMessage, type SpearStateMessage, type Armory, type SkateRunMessage, type SkydiveStateMessage, type ZombieStateMessage, type BarricadesMessage, type InfectedStateMessage, type GearStateMessage, type GunStoreStateMessage, type DrinkStateMessage, type LooksMessage, type BirdStateMessage, type PropStateMessage, type WallStateMessage, type RebuildMessage, type ToppleMessage, type PedSnapshot, type Role, GAME_MODES, type GameMode, type BuildingFireMessage, type BountyStateMessage, type DeathMessage, type StuntEventMessage, type RaceStateMessage, type GearItem, type FishMarketStateMessage, type TruckStateMessage, type SmuggleStateMessage, type FishingStateMessage, type FishingLinesMessage, type FortGunsMessage, type FerryTripMessage } from '@game/shared';
 import { FixedLoop, systemClock, type Clock } from './loop';
 import { seededDecks, seededRandom } from './casino';
 import { primePhysicsStep, warmUp } from './warmup';
@@ -183,7 +183,7 @@ interface RoomNet {
   meanTickMs: number;
 }
 
-type StateMessage = GunStoreStateMessage | CasinoStateMessage | BankStateMessage | MarketStateMessage | EstateStateMessage | SpearStateMessage | SkateRunMessage | SkydiveStateMessage | GearStateMessage | DrinkStateMessage | LooksMessage | ZombieStateMessage | BarricadesMessage | InfectedStateMessage | BirdStateMessage | PropStateMessage | WallStateMessage | RebuildMessage | ToppleMessage | BuildingFireMessage | BountyStateMessage | DeathMessage | StuntEventMessage | RaceStateMessage | FishMarketStateMessage | TruckStateMessage | SmuggleStateMessage | FishingStateMessage | FishingLinesMessage | FortGunsMessage;
+type StateMessage = GunStoreStateMessage | CasinoStateMessage | BankStateMessage | MarketStateMessage | EstateStateMessage | SpearStateMessage | SkateRunMessage | SkydiveStateMessage | GearStateMessage | DrinkStateMessage | LooksMessage | ZombieStateMessage | BarricadesMessage | InfectedStateMessage | BirdStateMessage | PropStateMessage | WallStateMessage | RebuildMessage | ToppleMessage | BuildingFireMessage | BountyStateMessage | DeathMessage | StuntEventMessage | RaceStateMessage | FishMarketStateMessage | TruckStateMessage | SmuggleStateMessage | FishingStateMessage | FishingLinesMessage | FortGunsMessage | FerryTripMessage;
 
 export async function startGameServer(options: GameServerOptions): Promise<GameServer> {
   await initPhysics();
@@ -386,6 +386,7 @@ export async function startGameServer(options: GameServerOptions): Promise<GameS
         ws.send(encode(message));
       };
       // Table changes go out at once (they are events, not a stream); costs nothing when nobody is inside.
+      if (room.ferries.active) room.ferries.flush(sendEvent);
       room.casino.flush(sendEvent);
       for (const bank of room.banks) bank.flush(room.players.keys(), sendEvent);
       room.truck?.flush(sendEvent);
@@ -553,7 +554,8 @@ export async function startGameServer(options: GameServerOptions): Promise<GameS
           voiceBudget ??= new VoiceBudget(now);
           if (voiceBudget.allow(message.kind, now)) net.voice.receive(id, message);
           else if (message.kind === 'join') net.voice.unavailable(id);
-        } else if (message.type === MessageType.CasinoAction) room.casino.action(id, message.action, message.arg, room.tick);
+        } else if (room.ferries.riding(id)) return;
+        else if (message.type === MessageType.CasinoAction) room.casino.action(id, message.action, message.arg, room.tick);
         else if (message.type === MessageType.BankAction) room.banks[message.site]?.action(id, message.action, message.item, room.tick);
         else if (message.type === MessageType.TruckAction) room.truck?.action(id, message.action, room.tick);
         else if (message.type === MessageType.EstateAction) room.estates.action(id, message.item, room.tick);

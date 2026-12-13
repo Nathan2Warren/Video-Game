@@ -378,6 +378,11 @@ export class MiamiZone {
    * the ground must keep it), nearest first, and frees the tiles nobody is near any more.
    */
   update(watchers: Iterable<ZoneWatcher>, holders: Iterable<ZoneWatcher> = []): void {
+    this.groundLeft = NOW_CAP_GROUND;
+    this.trianglesLeft = NOW_CAP_TRIANGLES;
+    this.postsLeft = NOW_CAP_POSTS;
+    this.trunksLeft = NOW_CAP_TRUNKS;
+    this.furnitureLeft = NOW_CAP_FURNITURE;
     const near = this.near;
     near.length = 0;
     for (const w of watchers) if (miamiDistance(w.x, w.z, MIAMI_ZONE_REACH + 1) <= MIAMI_ZONE_REACH) near.push(w);
@@ -407,27 +412,46 @@ export class MiamiZone {
   /** update's list of points, kept between ticks. */
   private readonly near: ZoneWatcher[] = [];
 
-  /** A player is about to appear at (x, z) (a place link's start): wakes the zone first if that's near it. */
-  wakeFor(x: number, z: number): void {
-    if (miamiDistance(x, z, MIAMI_ZONE_REACH + 1) > MIAMI_ZONE_REACH) return;
+  // Respawns run after update and share its immediate-build caps, even for simultaneous deaths.
+  private groundLeft = NOW_CAP_GROUND;
+  private trianglesLeft = NOW_CAP_TRIANGLES;
+  private postsLeft = NOW_CAP_POSTS;
+  private trunksLeft = NOW_CAP_TRUNKS;
+  private furnitureLeft = NOW_CAP_FURNITURE;
+
+  /** Joins run outside the tick. A respawn waits for a complete bounded pass over the stand. */
+  wakeFor(x: number, z: number, respawn = false): boolean {
+    if (miamiDistance(x, z, MIAMI_ZONE_REACH + 1) > MIAMI_ZONE_REACH) return false;
     this.idle = 0;
     if (!this.awake) this.wake();
-    // The ground, seawalls and buildings round the start, so the spot is checked against them (uncapped: it runs
-    // in the join, not the tick).
-    this.fill([{ x, z }], 0, 0, 0, START_REACH, false, 0);
-    if (this.awake) this.districts.wakeFor(x, z);
+    if (!this.awake) return false;
+    // The shared ground promise remains cached after it resolves. Only a missing store means it is still loading.
+    if (respawn && (!this.colliders || (this.groundLoad && !this.ground) || this.lampLoad || this.treeLoad || this.furnitureLoad)) {
+      if (!this.loading) void this.ready().catch(() => { /* retry while the player waits */ });
+      return false;
+    }
+    if (!this.fill([{ x, z }], 0, 0, 0, START_REACH, respawn, 0)) return false;
+    this.districts.wakeFor(x, z);
+    return true;
   }
 
-  private fill(points: readonly ZoneWatcher[], ground: number, triangles: number, posts: number, now: number, capped = true, trunks = posts, furniture = 0): void {
-    if (!this.awake) return;
-    this.physics.fillZone('miami', points, ground, now, MIAMI_SERVER_REACH, capped ? NOW_CAP_GROUND : Infinity);
-    this.colliders?.build(this.physics, points, triangles, now, MIAMI_SERVER_REACH, capped ? NOW_CAP_TRIANGLES : Infinity);
-    this.lamps?.build(this.physics, points, posts, now, MIAMI_SERVER_REACH, capped ? NOW_CAP_POSTS : Infinity);
-    this.trees?.build(this.physics, points, trunks, now, MIAMI_SERVER_REACH, capped ? NOW_CAP_TRUNKS : Infinity);
-    this.furniture?.build(this.physics, points, furniture, now, MIAMI_SERVER_REACH, capped ? NOW_CAP_FURNITURE : Infinity);
-    this.holdGround(points);
-    // The buildings can be destroyed from the first tick their data is in.
+  private fill(points: readonly ZoneWatcher[], ground: number, triangles: number, posts: number, now: number, capped = true, trunks = posts, furniture = 0): boolean {
+    if (!this.awake) return false;
+    const cost = this.physics.fillZone('miami', points, ground, now, MIAMI_SERVER_REACH, capped ? this.groundLeft : Infinity);
+    const mesh = this.colliders?.build(this.physics, points, triangles, now, MIAMI_SERVER_REACH, capped ? this.trianglesLeft : Infinity) ?? 0;
+    const lamps = this.lamps?.build(this.physics, points, posts, now, MIAMI_SERVER_REACH, capped ? this.postsLeft : Infinity) ?? 0;
+    const trees = this.trees?.build(this.physics, points, trunks, now, MIAMI_SERVER_REACH, capped ? this.trunksLeft : Infinity) ?? 0;
+    const street = this.furniture?.build(this.physics, points, furniture, now, MIAMI_SERVER_REACH, capped ? this.furnitureLeft : Infinity) ?? 0;
+    if (ground || !capped) this.holdGround(points);
     if (this.colliders && this.source && !this.sim.miamiPolyOn) this.sim.setMiamiPoly({ source: this.source, colliders: this.colliders });
+    if (!capped) return true;
+    this.groundLeft -= cost;
+    this.trianglesLeft -= mesh;
+    this.postsLeft -= lamps;
+    this.trunksLeft -= trees;
+    this.furnitureLeft -= street;
+    // With zero background budget, only exhausting a cap can leave an immediate piece unbuilt.
+    return this.groundLeft > 0 && this.trianglesLeft > 0 && this.postsLeft > 0 && this.trunksLeft > 0 && this.furnitureLeft > 0;
   }
 
   /**
@@ -473,7 +497,7 @@ export class MiamiZone {
   private wake(): void {
     if (!this.present) return;
     this.physics.openZone('miami', miamiZoneCrossings());
-    void this.ready();
+    void this.ready().catch((error: unknown) => console.error('Miami buildings', error));
     this.loadGround();
     this.loadLamps();
     this.loadTrees();

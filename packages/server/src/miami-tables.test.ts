@@ -88,6 +88,8 @@ describe('Miami data tables on the server (#1551)', () => {
       await new Promise((r) => setTimeout(r, 50));
       expect(a.miami.groundField?.tiles.has(key)).toBe(true);
       expect(b.miami.groundField).toBe(a.miami.groundField);
+      // A bounded arrival must not wait forever on the successfully cached ground promise.
+      expect(a.miami.wakeFor(at.x, at.z, true)).toBe(true);
       const decoded = store.decoded;
       expect(decoded).toBe(store.size);
       // The Ocean Drive tile is real ground: about 1 to 2 m above the sea.

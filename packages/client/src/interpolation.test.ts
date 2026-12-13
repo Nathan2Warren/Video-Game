@@ -29,6 +29,14 @@ describe('SnapshotBuffer', () => {
     expect(buffer.sample(12, 1 / 30)[0]?.x).toBe(2);
   });
 
+  it('keeps a remote rider at the old dock until the landing snapshot', () => {
+    const buffer = new SnapshotBuffer();
+    buffer.push(10, [p(0)]);
+    buffer.push(12, [p(1000)]);
+    expect(buffer.sample(11, 1 / 30)[0]?.x).toBe(0);
+    expect(buffer.sample(12, 1 / 30)[0]?.x).toBe(1000);
+  });
+
   it('interpolates between snapshots', () => {
     const buffer = new SnapshotBuffer();
     buffer.push(10, [p(0)]);

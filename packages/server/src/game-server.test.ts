@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { WebSocket } from 'ws';
-import { ACCESS_CODE_CLOSE, BASE_SPAWN, CloseCode, hasBase, modeOfRoomId, onBase, createMessageDecoder, encode, MessageType, PROTOCOL_VERSION, SUPPLY_SITES, type GameMode, type HelloMessage, type Message, type VoiceMessage } from '@game/shared';
+import { ACCESS_CODE_CLOSE, BASE_SPAWN, Buttons, FERRY_DOCKS, CloseCode, hasBase, modeOfRoomId, onBase, createMessageDecoder, encode, MessageType, PROTOCOL_VERSION, SUPPLY_SITES, type GameMode, type HelloMessage, type Message, type VoiceMessage } from '@game/shared';
 import { startGameServer, type GameServer } from './game-server';
 import { accountsFromEnv } from './accounts/setup';
 import { FileSurvivalRecords } from './survival-records';
@@ -574,6 +574,34 @@ describe('rooms', () => {
     // Both rooms are full now.
     expect((await enter(server.url).closed).code).toBe(CloseCode.Full);
     a.ws.close();
+    b.ws.close();
+  });
+
+  it('sends the ferry event only to the rider and finishes the crossing through a lost socket', async () => {
+    server = await startGameServer({ port: 0, host: '127.0.0.1', reconnectGraceMs: 10_000 });
+    // Load the modules before timing the sockets. The trip itself must wake and fill
+    // an inactive zone. ferries.test.ts also covers a cold import outlasting the fade.
+    await server.room.miami.ready();
+    expect(server.room.miami.active).toBe(false);
+    const spot = FERRY_DOCKS[0]!.boarding[0];
+    const dest = FERRY_DOCKS[2]!;
+    const a = enter(server.url, '', '', PROTOCOL_VERSION, 'free', `${spot.x},${spot.z}`);
+    const first = await a.hello();
+    const b = enter(server.url, first.room);
+    await b.hello();
+    a.ws.send(encode({ type: MessageType.Input, inputs: [{ seq: 1, buttons: Buttons.Use, moveX: 0, moveZ: 0, yaw: 0 }] }));
+    await waitFor(() => a.messages.some((m) => m.type === MessageType.FerryTrip));
+    a.ws.terminate();
+    await a.closed;
+    const back = enter(server.url, first.room, first.resume);
+    expect(await back.hello()).toMatchObject({ playerId: first.playerId, resumed: true });
+    const arrived = (c: ReturnType<typeof enter>) => c.messages.some((m) => m.type === MessageType.Snapshot &&
+      m.players.some((p) => p.id === first.playerId && Math.hypot(p.x - dest.arrival.x, p.z - dest.arrival.z) <= 3));
+    await waitFor(() => arrived(back) && arrived(b));
+    expect(server.room.miami.active).toBe(true);
+    expect(server.room.sim.physics.zoneBuilt('miami')).toBeGreaterThan(0);
+    expect(b.messages.some((m) => m.type === MessageType.FerryTrip)).toBe(false);
+    back.ws.close();
     b.ws.close();
   });
 

@@ -16,6 +16,7 @@ import { BANK_ACTION_TYPE, BANK_STATE_TYPE, bankSize, BankCodecError, readBank, 
 import { BARRICADES_TYPE, barricadesSize, readBarricades, writeBarricades, type BarricadesMessage } from './barricade-codec';
 import { INFECTED_STATE_TYPE, infectedSize, readInfected, writeInfected, type InfectedStateMessage } from './infected-codec';
 import { readZombie, readZombieAction, writeZombie, zombieSize, ZOMBIE_ACTION_TYPE, ZOMBIE_STATE_TYPE, ZombieCodecError, type ZombieActionMessage, type ZombieStateMessage } from './zombie-codec';
+import { FERRY_TRIP_TYPE, FERRY_TRIP_BYTES, writeFerryTrip, readFerryTrip, type FerryTripMessage } from './ferry-codec';
 import { STUNT_EVENT_TYPE, stuntSize, StuntCodecError, readStunt, writeStunt, type StuntEventMessage } from './stunt-codec';
 import { SKYDIVE_STATE_TYPE, skydiveSize, SkydiveCodecError, readSkydive, writeSkydive, type SkydiveStateMessage } from './skydive-codec';
 import { RACE_ACTION_TYPE, RACE_STATE_TYPE, raceActionSize, raceStateSize, RaceCodecError, readRaceAction, readRaceState, writeRaceAction, writeRaceState, type RaceActionMessage, type RaceStateMessage } from './race-codec';
@@ -51,6 +52,7 @@ export * from './bank-codec';
 export * from './market-codec';
 export * from './skydive-codec';
 export * from './stunt-codec';
+export * from './ferry-codec';
 export * from './infected-codec';
 export * from './zombie-codec';
 export * from './barricade-codec';
@@ -112,6 +114,7 @@ export const MessageType = {
   VolleyState: VOLLEY_STATE_TYPE,
   SkydiveState: SKYDIVE_STATE_TYPE,
   StuntEvent: STUNT_EVENT_TYPE,
+  FerryTrip: FERRY_TRIP_TYPE,
   RaceState: RACE_STATE_TYPE,
   RaceAction: RACE_ACTION_TYPE,
   BirdState: BIRD_STATE_TYPE,
@@ -469,7 +472,7 @@ export interface SnapshotMessage {
   mags?: readonly Mag[];
 }
 
-export type Message = HelloMessage | JoinMessage | VoiceMessage | InputMessage | SnapshotMessage | CasinoActionMessage | CasinoStateMessage | BankActionMessage | BankStateMessage | MarketActionMessage | MarketStateMessage | CourtStateMessage | EstateActionMessage | EstateStateMessage | VolleyStateMessage | SpearStateMessage | RidesMessage | SkateRunMessage | SkydiveStateMessage | GearActionMessage | GearStateMessage | GunStoreActionMessage | GunStoreStateMessage | DrinkActionMessage | DrinkStateMessage | ZombieStateMessage | BarricadesMessage | InfectedStateMessage | ZombieActionMessage | SetLookMessage | LooksMessage | BirdStateMessage | PropStateMessage | WallStateMessage | RebuildMessage | ToppleMessage | BuildingFireMessage | OwnerUnlockMessage | RosterMessage | BountyStateMessage | DeathMessage | StuntEventMessage | RaceStateMessage | RaceActionMessage | FishMarketActionMessage | FishMarketStateMessage | TruckStateMessage | TruckActionMessage | SmuggleStateMessage | FishingActionMessage | FishingStateMessage | FishingLinesMessage | FortGunsMessage;
+export type Message = HelloMessage | JoinMessage | VoiceMessage | InputMessage | SnapshotMessage | CasinoActionMessage | CasinoStateMessage | BankActionMessage | BankStateMessage | MarketActionMessage | MarketStateMessage | CourtStateMessage | EstateActionMessage | EstateStateMessage | VolleyStateMessage | SpearStateMessage | RidesMessage | SkateRunMessage | SkydiveStateMessage | GearActionMessage | GearStateMessage | GunStoreActionMessage | GunStoreStateMessage | DrinkActionMessage | DrinkStateMessage | ZombieStateMessage | BarricadesMessage | InfectedStateMessage | ZombieActionMessage | SetLookMessage | LooksMessage | BirdStateMessage | PropStateMessage | WallStateMessage | RebuildMessage | ToppleMessage | BuildingFireMessage | OwnerUnlockMessage | RosterMessage | BountyStateMessage | DeathMessage | StuntEventMessage | FerryTripMessage | RaceStateMessage | RaceActionMessage | FishMarketActionMessage | FishMarketStateMessage | TruckStateMessage | TruckActionMessage | SmuggleStateMessage | FishingActionMessage | FishingStateMessage | FishingLinesMessage | FortGunsMessage;
 
 const HEADER = 2;
 /** Swim state: mode and flags, vault/climb ticks, push ticks, and breath. */
@@ -828,6 +831,7 @@ export function encode(message: Message | PackedSnapshot): ArrayBuffer {
   else if (message.type === MessageType.EstateAction || message.type === MessageType.EstateState) size += estateSize(message);
   else if (message.type === MessageType.SkydiveState) size += skydiveSize(message);
   else if (message.type === MessageType.StuntEvent) size += stuntSize();
+  else if (message.type === MessageType.FerryTrip) size += FERRY_TRIP_BYTES;
   else if (message.type === MessageType.RaceState) size += raceStateSize(message);
   else if (message.type === MessageType.RaceAction) size += raceActionSize();
   else if (message.type === MessageType.Barricades) size += barricadesSize(message);
@@ -893,6 +897,8 @@ export function encode(message: Message | PackedSnapshot): ArrayBuffer {
     writeSkydive(message, view, o);
   } else if (message.type === MessageType.StuntEvent) {
     writeStunt(message, view, o);
+  } else if (message.type === MessageType.FerryTrip) {
+    writeFerryTrip(message, view, o);
   } else if (message.type === MessageType.RaceState) {
     writeRaceState(message, view, o);
   } else if (message.type === MessageType.RaceAction) {
@@ -1896,6 +1902,11 @@ function decodeMessage(data: ArrayBuffer | Uint8Array, previous?: VehicleBaselin
       if (error instanceof ZombieCodecError) throw new ProtocolError(error.message);
       throw error;
     }
+  }
+  if (type === MessageType.FerryTrip) {
+    const trip = readFerryTrip(view, o);
+    if (!trip) throw new ProtocolError('invalid ferry trip');
+    return trip;
   }
   if (type === MessageType.StuntEvent) {
     try {

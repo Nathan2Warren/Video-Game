@@ -4,6 +4,7 @@ import { CROSSING_LANDS } from './world/isla-larga';
 import { FERRY_DOCKS, MIAMI_FERRY_LANDS } from './world/ferries';
 import { CAY_LANDS } from './world/cays';
 import { NORTH_POINT_ISLE, NORTH_POINT_LANDS } from './world/north-point';
+import { gladesBedY } from './world/glades-bank';
 import { GLADE_COAST_POINTS, GLADE_DOCK, GLADES_LANDS } from './world/glades';
 import { CASINO_STATICS } from './casino/geometry';
 import { TOWER_STATICS } from './towers/geometry';
@@ -24,6 +25,7 @@ import {
   SEA_BOUNDS,
   DEEP_WRECK_SITE,
   deepSeabedY,
+  openSeabedY,
   FLOOR_DEPTH,
   inBay,
   LAND_REACH,
@@ -57,6 +59,15 @@ describe('the open sea past the islands', () => {
       const bounds = MIAMI_FERRY_LANDS.includes(l) ? MIAMI_SEA : islaDeck.includes(l) ? BAY_BOUNDS : SHELF_BOUNDS;
       expect(inside(bounds, l.west, l.north, LAND_REACH + 10), `${l.west},${l.north}`).toBe(true);
       expect(inside(bounds, l.east, l.south, LAND_REACH + 10), `${l.east},${l.south}`).toBe(true);
+    }
+  });
+
+  it('matches the complete open floor across the plateau, its rim and the drop beyond', () => {
+    const b = SHELF_BOUNDS;
+    for (const x of [b.west - 36, b.west, b.west + 1, 0, b.east - 1, b.east, b.east + 35]) {
+      for (const z of [b.north - 60, b.north, -400, 0, b.south, b.south + 60]) {
+        expect(deepSeabedY(x, z)).toBe(Math.max(openSeabedY(x, z), gladesBedY(x, z)));
+      }
     }
   });
 

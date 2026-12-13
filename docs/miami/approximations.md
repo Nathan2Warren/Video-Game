@@ -1917,3 +1917,9 @@ The shelter, booth, lamps, painted boarding marks and ten-minute timetable are i
 The [offline seam register](ground-seams/README.md) compares the #1339 proposed ramps with the packed DEM. Venetian 874471 start and 874472 end share a landing 1.780 m above the field. The 874481 start is 1.363 m higher. Each point samples the flat water value of a shoreline cell. Check the land mask before moving the ramp. [All 92 ends](ground-seams/approaches.csv) preserve coverage gaps, continuous decks and original controls.
 
 At 2 m inland, 681 of 5,546 hard-edge vertices have a crest below packed ground. The [full list of wall gaps](ground-seams/walls.csv) includes signed deficits and 712 uncheckable vertices. Neither the packed field nor a strip-derived crest resolves the missing survey. Repeat the in-game comparison once the runtime field and final bridge decks are available.
+
+## Water taxis (#1509)
+
+Both Miami landings serve Isla Larga town and the city waterfront. The routes, instant crossing behind a 400 ms fade each way, 24-tick crossing, 60-second wait from arrival and refusal with any police stars are gameplay choices. The last rule awaits owner review. There is no timetabled sailing. Riders leave vehicles and carried items behind before boarding.
+
+Eight slots at 1.2 m intervals in a straight line would put the eighth rider 8.4 m away. To keep every landing within 3 m, the server wraps the slots into three short rows on the walkway, with 1.1 m between rows. A blocked slot uses the place-link clear-spot search, keeping a metre from other riders and waiting players. Collision loading can delay a trip. The screen releases after at most 10 seconds and a failed crossing costs no cooldown.

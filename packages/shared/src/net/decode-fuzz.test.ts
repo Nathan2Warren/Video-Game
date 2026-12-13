@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PROTOCOL_VERSION } from '../constants';
-import { decode, ProtocolError } from './codec';
+import { decode, MessageType, ProtocolError } from './codec';
 import { OWNER_UNLOCK_TYPE } from './look-codec';
 
 /** Small seeded generator so a failure reproduces from its seed. */
@@ -25,6 +25,14 @@ function decodeOrProtocolError(bytes: Uint8Array): void {
 }
 
 describe('decode on hostile bytes', () => {
+  it('accepts only opposite-shore ferry indices, including at tick wrap', () => {
+    for (const from of [0, 1, 2, 3, 4, 255]) for (const to of [0, 1, 2, 3, 4, 255]) {
+      const bytes = new Uint8Array([PROTOCOL_VERSION, MessageType.FerryTrip, from, to, 255, 255, 255, 255]);
+      if (from < 4 && to < 4 && (from < 2) !== (to < 2)) expect(decode(bytes)).toMatchObject({ from, to, arriveTick: 0xffff_ffff });
+      else expect(() => decode(bytes)).toThrow(ProtocolError);
+    }
+  });
+
   it('turns a short OwnerUnlock into a ProtocolError instead of a RangeError (one packet used to crash the server)', () => {
     // Length byte says 5, four bytes follow.
     const bytes = new Uint8Array([PROTOCOL_VERSION, OWNER_UNLOCK_TYPE, 5, 65, 65, 65, 65]);

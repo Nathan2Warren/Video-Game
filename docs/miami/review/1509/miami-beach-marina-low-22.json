@@ -1,0 +1,60 @@
+{
+  "prompt": {
+    "id": 1,
+    "status": "connected",
+    "ferry": {
+      "prompt": "Tap ENTER: Ferry to Miami Beach",
+      "holding": false,
+      "arrived": false
+    },
+    "x": 4575,
+    "y": 0,
+    "z": -62.150001525878906,
+    "drawCalls": 63,
+    "triangles": 210110,
+    "texturesSize": 152702225,
+    "lights": 0,
+    "hour": 22,
+    "coast": false,
+    "colliders": 0
+  },
+  "first": {
+    "id": 1,
+    "status": "connected",
+    "ferry": {
+      "prompt": null,
+      "holding": false,
+      "arrived": true
+    },
+    "x": 3499.25,
+    "y": 0,
+    "z": -8123,
+    "drawCalls": 47,
+    "triangles": 113948,
+    "texturesSize": 167203959,
+    "lights": 0,
+    "hour": 22,
+    "coast": true,
+    "colliders": 1120
+  },
+  "settled": {
+    "id": 1,
+    "status": "connected",
+    "ferry": {
+      "prompt": null,
+      "holding": false,
+      "arrived": true
+    },
+    "x": 3499.25,
+    "y": 0,
+    "z": -8123,
+    "drawCalls": 72,
+    "triangles": 275149,
+    "texturesSize": 185025294,
+    "lights": 0,
+    "hour": 22,
+    "coast": true,
+    "colliders": 1120
+  },
+  "errors": []
+}

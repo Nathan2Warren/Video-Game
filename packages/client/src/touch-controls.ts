@@ -112,6 +112,7 @@ export class TouchState {
   charges = false;
   /** Set by the game each frame: what the use and fire buttons do here, when not their usual job ('' for usual). */
   useLabel = '';
+  ferryDeck = false;
   fireLabel = '';
   /** Set (e.g. PASS on the basketball court) to show the reload button under that name whatever is held. */
   reloadLabel = '';

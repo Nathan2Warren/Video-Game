@@ -41,6 +41,7 @@ export const CONTROL_GROUPS: readonly ControlGroup[] = [
       row(['Space'], ['JUMP'], 'Jump, or climb a ledge'),
       row(['KeyC'], ['CROUCH'], 'Crouch', 'Tap to crouch, hold to go prone'),
       row(['KeyZ'], null, 'Go prone'),
+      row(['KeyE'], ['ENTER'], 'Take the water taxi (at a ferry dock)'),
       row(['KeyE'], ['ENTER'], 'Use: get in a vehicle, open doors, buy, sit, talk'),
       row(['Escape'], null, 'Open settings or resume play'),
       row(['KeyM'], null, 'Open the full map'),

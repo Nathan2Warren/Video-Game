@@ -28,6 +28,7 @@ import {
   KNOCKDOWN_TICKS,
   TICK_DT,
   type PedSnapshot,
+  type VehicleState,
   type Rng,
   type Simulation,
   type Target,
@@ -1189,6 +1190,9 @@ export class Pedestrians {
     if (p.posted) this.posts--;
   }
 
+  // Reused each tick. Keep vehicle order so overlapping cars still nudge in sequence.
+  private readonly slowCars: VehicleState[] = [];
+
   /**
    * Nobody stands inside a car: collision ignores people, so a car stopped on the pavement, or one that knocked
    * someone down and stopped over them, would have them walk, cower or get up inside its body. Walkers on their feet
@@ -1196,16 +1200,22 @@ export class Pedestrians {
    * tick so a deep one walks out rather than jumping. The offset rides on their path offset, so they skirt the car.
    */
   private keepOutOfCars(): void {
-    const cars = this.sim.vehicles;
-    if (!cars.size) return;
+    const cars = this.slowCars;
+    let count = 0;
+    // Only a slow ground vehicle can nudge a pedestrian. Filter the fleet once
+    // for the whole crowd, including wrecks that still have a body.
+    for (const v of this.sim.vehicles.values()) {
+      if (!isBoat(v) && !isAircraft(v) && Math.abs(v.speed) < RUNOVER_SPEED) cars[count++] = v;
+    }
+    cars.length = count;
+    if (!count) return;
     for (const p of this.peds.values()) {
       if (p.health <= 0 || p.posted || p.downUntil || p.knockAt) continue;
-      for (const v of cars.values()) {
+      for (const v of cars) {
         const dx = p.x - v.x;
         const dz = p.z - v.z;
         if (dx > CAR_REACH || dx < -CAR_REACH || dz > CAR_REACH || dz < -CAR_REACH) continue;
-        // A car fast enough to run them over does that instead (Combat.runOver), and one gone to wreck still has a body.
-        if (isBoat(v) || isAircraft(v) || Math.abs(v.speed) >= RUNOVER_SPEED || Math.abs(p.y - v.y) > 1.5) continue;
+        if (Math.abs(p.y - v.y) > 1.5) continue;
         const out = carFootprintExit(v, p.x, p.z, PERSON_RADIUS, Math.abs(v.speed) < 0.5);
         if (!out) continue;
         const len = Math.hypot(out.x, out.z);

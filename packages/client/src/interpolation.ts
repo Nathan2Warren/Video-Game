@@ -201,6 +201,11 @@ export class SnapshotBuffer {
     for (const [id, ea] of a[key] as unknown as Map<number, T>) {
       const eb = b ? (b[key] as unknown as Map<number, T>).get(id) : undefined;
       if (eb && b) {
+        // A teleport between docks is discontinuous. Never draw a rider racing across open water.
+        if (key === 'players' && (Math.abs(eb.x - ea.x) > 512 || Math.abs(eb.z - ea.z) > 512)) {
+          out.push({ ...ea });
+          continue;
+        }
         const t = Math.min(1, Math.max(0, (renderTick - a.tick) / (b.tick - a.tick)));
         out.push({ ...eb, x: lerp(ea.x, eb.x, t), y: lerp(ea.y, eb.y, t), z: lerp(ea.z, eb.z, t), yaw: lerpAngle(ea.yaw, eb.yaw, t) });
       } else {

@@ -79,3 +79,20 @@ export function ferryBooth(dock: FerryDock) {
   const z = (platform.north + platform.south) / 2;
   return { x: x + Math.sign(dock.berth.x - x) * 1.52, z, width: 1.1, height: 2.32, depth: 1.38 };
 }
+
+export const FERRY_FADE_TICKS = 24;
+export const FERRY_COOLDOWN_S = 60;
+
+/** Use the same deck and painted circles for prompts and authoritative boarding.
+ * The four piled platforms have their walking surface at y = 0. */
+export function ferryBoarding(p: { x: number; y: number; z: number }): { dock: FerryDock; spot: FerrySpot } | null {
+  if (!(Math.abs(p.y) <= 0.3)) return null;
+  for (const dock of FERRY_DOCKS) {
+    const platform = dock.deck[1];
+    if (p.x < platform.west || p.x > platform.east || p.z < platform.north || p.z > platform.south) continue;
+    for (const spot of dock.boarding) {
+      if ((p.x - spot.x) ** 2 + (p.z - spot.z) ** 2 <= spot.radius ** 2) return { dock, spot };
+    }
+  }
+  return null;
+}

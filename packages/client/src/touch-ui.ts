@@ -41,7 +41,10 @@ html body .snd.radio{top:calc(env(safe-area-inset-top,0px) + 84px)}
 .tc-chip.on small{opacity:.6}
 .tc-rotate{position:fixed;inset:0;z-index:20;background:#0b0d10;color:#fff;font:600 18px system-ui,sans-serif;display:none;align-items:center;justify-content:center;text-align:center;padding:24px}
 @keyframes tc-ping{0%,100%{box-shadow:0 0 0 0 rgba(150,200,255,.55)}50%{box-shadow:0 0 0 8px rgba(150,200,255,0)}}
-@media (orientation:portrait){.tc-rotate{display:flex}}
+@media (orientation:portrait){
+  .tc-rotate:not(.tc-dock){display:flex}
+  .pl-prompt.tc-ferry{bottom:calc(env(safe-area-inset-bottom) + 224px)}
+}
 `;
 
 type LockableOrientation = ScreenOrientation & { lock?: (o: string) => Promise<void> };
@@ -314,6 +317,7 @@ export function mountTouchControls(state: TouchState): { release(): void; dispos
       shown = sig;
       apply(key, ids);
     }
+    rotate.classList.toggle('tc-dock', state.ferryDeck);
     layer.classList.toggle('tc-car', state.driving);
     layer.classList.toggle('tc-fly', state.flying);
     layer.classList.toggle('tc-foot', !state.driving && !state.riding);

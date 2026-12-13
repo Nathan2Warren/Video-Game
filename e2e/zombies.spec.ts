@@ -79,7 +79,11 @@ test('a supply case pays once and both players see the scout interrupt and finis
   const errors: string[] = [];
   const outbreak = () => [...world.rooms.slots.values()].find((slot) => slot.mode === 'zombies')?.room;
   const join = async (first = false) => {
-    const page = await (await browser.newContext({ viewport: { width: 640, height: 400 } })).newPage();
+    // The scout must renew a real hold from the input loop every half second.
+    // Both views share SwiftShader on CI. Rasterize fewer pixels per CSS pixel
+    // so a slow observer frame doesn't starve the scout past the 1.5 s expiry.
+    // Keep both clients rendering with the same HUD layout and server clock.
+    const page = await (await browser.newContext({ viewport: { width: 640, height: 400 }, deviceScaleFactor: 0.5 })).newPage();
     page.on('pageerror', (e) => errors.push(e.message));
     await page.goto(`${baseURL ?? 'http://127.0.0.1:5173'}/?play=zombies&quality=low&server=${encodeURIComponent(world.url)}`);
     if (first) {
@@ -148,11 +152,13 @@ test('a supply case pays once and both players see the scout interrupt and finis
 
     const finish = await start();
     expect(finish).toBeGreaterThan(interrupted);
+    const snapshots = await Promise.all(team.map((page) => game(page, (g) => g.snapshots)));
     await expect.poll(async () => (await squad(scout)).upgraded, { timeout: 60_000 }).toBe(1);
     expect(room.tick).toBeGreaterThanOrEqual(finish);
     await game(scout, (g) => g.press('KeyE', false));
-    for (const page of team) {
+    for (const [i, page] of team.entries()) {
       await expect.poll(() => squad(page)).toMatchObject({ searched: 1, upgraded: 1, channel: null });
+      expect(await game(page, (g) => g.snapshots)).toBeGreaterThan(snapshots[i]!);
       expect(await game(page, (g) => g.zombies.state!.scrap)).toBe(before.scrap + SUPPLY_SCRAP);
       await expect(page.locator('.zb-guide strong')).toHaveText(`+${SUPPLY_BOOST}% damage`);
       await expect(page.locator('.zb-channel')).toBeHidden();

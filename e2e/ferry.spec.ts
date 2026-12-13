@@ -1,0 +1,123 @@
+import { expect, test, type Page } from './fixtures';
+import { startGameServer } from '../packages/server/src/game-server';
+import { FERRY_DOCKS, type FerryDock } from '../packages/shared/src/world/ferries';
+
+type Point = { x: number; y: number; z: number };
+type Client = {
+  playerId: number; self: Point; snapshots: number;
+  shownRemotes: number[];
+  remotes: (Point & { id: number })[];
+  ferry: { prompt: string | null; holding: boolean; arrived: boolean };
+  corrections: { tick: number; dx: number; dz: number }[];
+  bufferTicks: { latest: number }; holdFrames: boolean;
+  sample?: { start: number; low: number; high: number; tick: number; worst: number; done: boolean; frames: number };
+};
+const read = <T>(page: Page, fn: (g: Client) => T) => page.evaluate(`(${fn.toString()})(window.__game)`) as Promise<T>;
+
+// Two clients stay connected for each return journey. Only their initial walk to
+// each painted circle is arranged. Both trips use real input and the full cooldown.
+for (const mainland of FERRY_DOCKS.filter((d) => !d.zone)) {
+  for (const miami of FERRY_DOCKS.filter((d) => d.zone)) {
+    const phone = mainland.id === 'isla' && miami.id === 'miami-beach-marina';
+    test(`${mainland.id} to ${miami.id} and back${phone ? ' by touch' : ''}`, async ({ browser }) => {
+      test.setTimeout(330000);
+      const server = await startGameServer({ host: '127.0.0.1', port: 0, traffic: 0, peds: 0, police: false });
+      const rider = await browser.newPage(phone ? { viewport: { width: 390, height: 844 }, hasTouch: true } : { viewport: { width: 640, height: 360 } });
+      const errors: string[] = [];
+      const join = async (page: Page, dock: FerryDock) => {
+        page.on('pageerror', (e) => errors.push(e.message));
+        await page.goto('http://127.0.0.1:5173/?play&look=0&quality=low&at=' + dock.place + '&server=' + encodeURIComponent(server.url), { waitUntil: 'domcontentloaded' });
+        await expect.poll(() => read(page, (g) => !!g?.self && g.snapshots > 2), { timeout: 90000 }).toBe(true);
+        const p = await read(page, (g) => g.self);
+        expect(Math.hypot(p.x - dock.arrival.x, p.z - dock.arrival.z)).toBeLessThan(10);
+      };
+      try {
+        await join(rider, mainland);
+        const id = await read(rider, (g) => g.playerId);
+        const leg = async (from: FerryDock, to: FerryDock) => {
+          const spot = from.boarding.find((s) => s.to === to.id)!;
+          const witness = await browser.newPage({ viewport: { width: 480, height: 270 } });
+          await join(witness, to);
+          const p = server.room.state(id)!;
+          server.room.sim.setPlayer(id, { ...p, x: spot.x, y: 0, z: spot.z, vx: 0, vz: 0 });
+          await expect.poll(() => read(rider, (g) => g.ferry.prompt), { timeout: 90000 }).toBe((phone ? 'Tap ENTER: ' : 'Press E: ') + spot.label);
+          if (phone) {
+            await expect(rider.locator('.tc-rotate')).toBeHidden();
+            await expect(rider.locator('.tc-use')).toHaveText('ENTER');
+            await expect(rider.locator('.tc-use')).toBeInViewport({ ratio: 1 });
+            const label = rider.locator('.pl-prompt.tc-ferry');
+            await expect(label).toBeInViewport({ ratio: 1 });
+            await expect(label).toHaveText('Tap ENTER: ' + spot.label);
+            const rect = (await label.boundingBox())!;
+            for (const selector of ['.tc-scope', '.tc-use']) {
+              const control = (await rider.locator(selector).boundingBox())!;
+              expect(rect.y + rect.height).toBeLessThan(control.y);
+            }
+          }
+          await rider.evaluate(() => {
+            const g = (window as unknown as { __game: Client }).__game;
+            const sample = () => {
+              // The previous leg may also be marked arrived. Reset at this departure.
+              if (g.ferry.holding) {
+                const s: NonNullable<Client['sample']> = { start: 0, low: Infinity, high: -Infinity, tick: 0, worst: 0, done: false, frames: 0 };
+                g.sample = s;
+                const watch = () => {
+                  if (g.ferry.arrived) {
+                    if (!s.start && !g.ferry.holding) {
+                      s.start = performance.now();
+                      s.tick = g.bufferTicks.latest;
+                    }
+                    s.low = Math.min(s.low, g.self.y);
+                    s.high = Math.max(s.high, g.self.y);
+                    s.frames++;
+                    if (s.start) for (const c of g.corrections) {
+                      if (c.tick >= s.tick) s.worst = Math.max(s.worst, Math.hypot(c.dx, c.dz));
+                    }
+                    if (s.start && performance.now() - s.start >= 5400) {
+                      s.done = true;
+                      return;
+                    }
+                  }
+                  requestAnimationFrame(watch);
+                };
+                requestAnimationFrame(watch);
+              } else requestAnimationFrame(sample);
+            };
+            Reflect.deleteProperty(g, 'sample');
+            requestAnimationFrame(sample);
+          });
+          // Time from the actual keyboard/touch event to the first remote pose drawn on B.
+          await rider.evaluate((touch) => {
+            document.addEventListener(touch ? 'pointerdown' : 'keydown', () => performance.mark('board'), { capture: true, once: true });
+          }, phone);
+          const seen = witness.waitForFunction(({ id, x, z }) => {
+            const g = (window as unknown as { __game: Client }).__game;
+            return g.shownRemotes.includes(id) && g.remotes.some((r) => r.id === id && Math.hypot(r.x - x, r.z - z) <= 10) && performance.timeOrigin + performance.now();
+          }, { id, ...to.arrival }, { timeout: 15000 });
+          if (phone) await rider.locator('.tc-use').tap();
+          else await rider.keyboard.press('e');
+          const first = await (await seen).jsonValue();
+          const start = await rider.evaluate(() => performance.timeOrigin + performance.getEntriesByName('board').at(-1)!.startTime);
+          expect(Number(first) - start).toBeGreaterThan(0);
+          expect(Number(first) - start).toBeLessThanOrEqual(3000);
+          expect(await read(witness, (g) => g.ferry.arrived || g.ferry.holding)).toBe(false);
+          await witness.close();
+          await expect.poll(() => read(rider, (g) => g.sample?.done), { timeout: 60000 }).toBe(true);
+          const { self, sample, corrections, playerId } = await read(rider, (g) => ({ self: g.self, sample: g.sample!, corrections: g.corrections, playerId: g.playerId }));
+          expect(playerId).toBe(id);
+          if (phone) await expect(rider.locator('.tc-rotate')).toBeHidden();
+          expect(Math.hypot(self.x - to.arrival.x, self.z - to.arrival.z)).toBeLessThanOrEqual(3);
+          expect(sample.frames).toBeGreaterThan(1);
+          expect(sample.worst).toBeLessThanOrEqual(0.5);
+          expect(Math.max(Math.abs(sample.low), Math.abs(sample.high), sample.high - sample.low)).toBeLessThan(0.3);
+          for (const c of corrections.filter((c) => c.tick >= sample.tick)) expect(Math.hypot(c.dx, c.dz)).toBeLessThanOrEqual(0.5);
+        };
+        await leg(mainland, miami);
+        await leg(miami, mainland);
+        expect(errors).toEqual([]);
+      } finally {
+        await server.close();
+      }
+    });
+  }
+}

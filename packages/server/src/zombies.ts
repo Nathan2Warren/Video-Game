@@ -1102,11 +1102,16 @@ export class Zombies {
     for (const p of prey) {
       // A planted stomp threatens players only. A passer-by cannot bait the leader away.
       if (p.id === z.id || (huntPlayers && p.kind !== 'player')) continue;
-      const d = Math.hypot(p.x - z.x, p.z - z.z);
+      const dx = p.x - z.x;
+      const dz = p.z - z.z;
+      // Players can be followed across the city. For everyone else reject the
+      // distant crowd first. Keep the exact distance for ties and the boundary.
+      if (p.kind !== 'player' && (Math.abs(dx) > ZOMBIE_PREY_SENSE || Math.abs(dz) > ZOMBIE_PREY_SENSE || Math.abs(p.y - z.y) > PREY_LEVEL)) continue;
+      const d = Math.hypot(dx, dz);
       // A mark changes the chase priority, never reach or damage distance.
       const rank = responsive && p.kind === 'player' && this.special.marked(p.id) ? d * 0.25 : d;
       if (rank >= priority) continue;
-      if (p.kind !== 'player' && (d > ZOMBIE_PREY_SENSE || Math.abs(p.y - z.y) > PREY_LEVEL)) continue;
+      if (p.kind !== 'player' && d > ZOMBIE_PREY_SENSE) continue;
       best = d;
       priority = rank;
       target = p;

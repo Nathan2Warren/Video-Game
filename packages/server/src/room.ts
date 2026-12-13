@@ -118,6 +118,7 @@ import { Casino, type CasinoOptions } from './casino';
 import { Rebuilds } from './rebuilds';
 import { BuildingFire } from './building-fire';
 import { Towers } from './towers';
+import { Ferries } from './ferries';
 import { FortGuns } from './fort-guns';
 import { Estates } from './estates';
 import { Skydive } from './skydive';
@@ -280,6 +281,7 @@ export class Room {
   readonly skatePark: SkatePark | null;
   /** The hero towers' doors and lifts. */
   readonly towers: Towers;
+  readonly ferries = new Ferries(this);
   /** Fort Boomer's guns, where the layout has the fort (fort-guns.ts). */
   readonly fortGuns: FortGuns | null;
   /** Lantern Point's estate safes. */
@@ -931,10 +933,16 @@ export class Room {
     this.districts.wakeFor(at.x, at.z);
     // The place's supercar, wherever it was left, is back at its spot for whoever arrives by the link.
     this.spotCars.recall(at.x, at.z);
+    return this.clearSpot(at);
+  }
+
+  /** Place links can start in water. A ferry admits only safe points on its own deck. */
+  clearSpot(at: { x: number; z: number; yaw: number }, onDeck?: (x: number, z: number) => boolean): PlaceSpawn | null {
     for (const [dx, dz] of PLACE_SEARCH) {
       const [x, z] = [at.x + dx, at.z + dz];
-      if (!inBay(x, z, 2)) continue;
+      if (!inBay(x, z, 2) || (onDeck && !onDeck(x, z))) continue;
       const stand = this.sim.physics.standingAt(x, z);
+      if (onDeck && (stand.feet === null || Math.abs(stand.feet) > 0.3)) continue;
       if (stand.feet === null || stand.feet < SWIM_REST_Y) return { x, z, yaw: at.yaw, y: SWIM_REST_Y, sea: true, exact: true };
       if (stand.clear) return { x, z, yaw: at.yaw, y: stand.feet, sea: false, exact: true };
     }
@@ -1025,6 +1033,7 @@ export class Room {
   }
 
   removePlayer(id: number): void {
+    this.ferries.remove(id);
     this.dogs.leave(id, this.tick);
     this.players.delete(id);
     this.tallies.delete(id);
@@ -1072,6 +1081,7 @@ export class Room {
   resetConnection(id: number): void {
     const player = this.players.get(id);
     if (!player) return;
+    this.ferries.resume(id);
     player.queue.length = 0;
     player.ack = 0;
     player.chunksSent = 0;
@@ -1099,6 +1109,7 @@ export class Room {
     this.fishing.dispose();
     this.ejections.dispose();
     this.miamiBoats.dispose();
+    this.ferries.dispose();
     this.miami.dispose();
     this.districts.dispose();
     this.sim.dispose();
@@ -1111,7 +1122,8 @@ export class Room {
     for (const v of this.sim.vehicles.values()) if (v.x >= b.west && v.x <= b.east && v.z >= b.north && v.z <= b.south) yield v;
   }
 
-  private *zoneWatchers(): Generator<{ x: number; z: number }> {
+  private *zoneWatchers(miami = false): Generator<{ x: number; z: number }> {
+    if (miami && this.ferries.active) yield* this.ferries.destinations();
     for (const id of this.players.keys()) {
       const p = this.sim.players.get(id);
       if (!p) continue;
@@ -1158,7 +1170,7 @@ export class Room {
   step(): void {
     this.tick++;
     // Real Miami's colliders (and later its streets and people) exist only while a player is near it (miami-zone.ts).
-    this.miami.update(this.zoneWatchers(), this.zoneHolders());
+    this.miami.update(this.zoneWatchers(true), this.zoneHolders());
     this.miamiBoats.step(this.miami.active);
     this.districts.update(this.zoneWatchers());
     this.glass.now = this.tick;
@@ -1185,7 +1197,7 @@ export class Room {
       // replays precisely what the client predicted.
       const backlog = player.queue.length;
       player.quiet = backlog === 0 ? (player.quiet ?? 0) + 1 : 0;
-      if (player.quiet >= QUIET_STEP_TICKS) {
+      if (player.quiet >= QUIET_STEP_TICKS && !this.ferries.riding(player.id)) {
         this.quietStep(player);
         this.ejections.flush(this.tick);
       }
@@ -1198,6 +1210,13 @@ export class Room {
         const queued = player.queue.shift()!;
         // Mid-stomp they're held where they stand: nothing moves, nothing is pressed (the client holds itself the same way).
         const input: InputCommand = this.combat.stomping(player.id) ? { seq: queued.seq, moveX: 0, moveZ: 0, yaw: queued.yaw, buttons: 0 } : this.mode === 'zombies' ? this.zombies.input(player.id, queued, this.tick) : queued;
+        // Test Use before simulation can put the rider in a vehicle (or let them out and board on the same press).
+        // Acknowledge the whole frozen backlog so none of it can be replayed at the other end.
+        if (this.ferries.riding(player.id) || ((input.buttons & Buttons.Use) && this.ferries.use(player.id))) {
+          player.ack = player.queue.at(-1)?.seq ?? queued.seq;
+          player.queue.length = 0;
+          break;
+        }
         const was = this.sim.players.get(player.id)?.vehicle ?? 0;
         this.sim.applyInput(player.id, input, TICK_DT);
         // A hard head-on crash in that step throws the unbelted out now, before the next input drives on.
@@ -1334,6 +1353,7 @@ export class Room {
     this.buildingFire.step(this.tick);
     this.rebuilds.step(this.tick);
     this.glass.step(this.tick, this.sim.players.values());
+    if (this.ferries.active) this.ferries.step();
   }
 
   /** A chunk coming down takes the glass round it with it. */

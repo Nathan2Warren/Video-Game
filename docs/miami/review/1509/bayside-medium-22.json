@@ -1,0 +1,61 @@
+{
+  "errors": [],
+  "note": "Transcribed from job 150863741056. The final sample records a timeout waiting 120 s for background scenery after arrival.",
+  "prompt": {
+    "id": 1,
+    "status": "connected",
+    "ferry": {
+      "prompt": "Press E: Ferry to Downtown Miami",
+      "holding": false,
+      "arrived": false
+    },
+    "x": 4575,
+    "y": 0,
+    "z": -57.849998474121094,
+    "drawCalls": 217,
+    "triangles": 803147,
+    "texturesSize": 324240798,
+    "lights": 0,
+    "hour": 22,
+    "coast": false,
+    "colliders": 0
+  },
+  "first": {
+    "id": 1,
+    "status": "connected",
+    "ferry": {
+      "prompt": null,
+      "holding": false,
+      "arrived": true
+    },
+    "x": -929.25,
+    "y": 0,
+    "z": -8552,
+    "drawCalls": 70,
+    "triangles": 257881,
+    "texturesSize": 450414364,
+    "lights": 0,
+    "hour": 22,
+    "coast": true,
+    "colliders": 311
+  },
+  "timeout": {
+    "id": 1,
+    "status": "connected",
+    "ferry": {
+      "prompt": null,
+      "holding": false,
+      "arrived": true
+    },
+    "x": -929.25,
+    "y": 0,
+    "z": -8552,
+    "drawCalls": 135,
+    "triangles": 504362,
+    "texturesSize": 498200003,
+    "lights": 0,
+    "hour": 22,
+    "coast": true,
+    "colliders": 311
+  }
+}

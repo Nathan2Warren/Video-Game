@@ -175,9 +175,11 @@ export function nearDebris(x: number, z: number, pad = 0): boolean {
   return Math.hypot(x - DEBRIS_SITE.x, z - DEBRIS_SITE.z) < DEBRIS_SITE.radius + pad;
 }
 
+export const DEBRIS_TOP = WATER_LEVEL - 6;
+
 /** Whether a ball of radius `r` at (x, y, z) touches a container or the plane (sea life keeps clear). */
 export function debrisTouches(lands: readonly Land[], x: number, y: number, z: number, r: number): boolean {
-  if (!nearDebris(x, z, r + 8) || y > WATER_LEVEL - 6) return false;
+  if (y > DEBRIS_TOP || !nearDebris(x, z, r + 8)) return false;
   for (const b of debrisSolidsFor(lands)) {
     if (y < b.bottom - r || y > b.top + r) continue;
     const dx = x - b.x;

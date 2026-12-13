@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { Buttons, CITY, reserveFull, reserveStart, Weapon, POLICE_LOOK, ZOMBIE_ALLIES, ZOMBIE_CAP, zombieTurnBudget, ZOMBIE_DESPAWN_FAR, ZOMBIE_PLAYER_RISE_TICKS, ZOMBIE_TURN_TICKS, ZOMBIE_ALLY_HEALTH, TICK_HZ, initPhysics, MAX_HEALTH, HitZone, severs, type ShotEvent, ZOMBIE_POLICE_BODY, zombieBody, ZOMBIE_DAMAGE, ZOMBIE_LUNGE_TICKS, MessageType, ZOMBIE_COUNTDOWN_TICKS, ZOMBIE_LOOK, ZOMBIE_SPAWN_NEAR, ZOMBIE_RUNNER_HEALTH, ZOMBIE_WALKER_HEALTH, ZOMBIE_ZONE, type ZombieStateMessage } from '@game/shared';
-import { decode, encode, TICK_DT, ZOMBIE_BRUTE_BODY, ZOMBIE_BRUTE_LOOK, ZOMBIE_HIT_POINTS, ZOMBIE_KILL_POINTS, ZOMBIE_STOMP_RADIUS, ZOMBIE_STOMP_TICKS, zombieBite, zombieHealthScale, zombiesInWave, zombieWalkSpeed } from '@game/shared';
+import { decode, encode, TICK_DT, ZOMBIE_BRUTE_BODY, ZOMBIE_PREY_SENSE, ZOMBIE_BRUTE_LOOK, ZOMBIE_HIT_POINTS, ZOMBIE_KILL_POINTS, ZOMBIE_STOMP_RADIUS, ZOMBIE_STOMP_TICKS, zombieBite, zombieHealthScale, zombiesInWave, zombieWalkSpeed } from '@game/shared';
 import { PED_LOOKS } from './pedestrians';
 import { Room } from './room';
 
@@ -341,6 +341,25 @@ describe('Zombie Survival in a Room', () => {
     expect(mine).toBeGreaterThan(0);
     // The killing round takes off whatever it hit, unless that was the torso.
     expect(last!.sever ?? false).toBe(severs(last!.zone!));
+  });
+
+  it('senses a passer-by right on the radius, but not outside the circle or on another floor', () => {
+    const { room, run } = setup();
+    try {
+      run(ZOMBIE_COUNTDOWN_TICKS + 2);
+      const first = [...room.zombies.zombies.values()][0]!;
+      const move = (dx: number, dz: number, dy = 0) => {
+        const z = { ...first, x: 0, y: 0, z: 0 };
+        room.zombies['move'](z, [{ id: -1, kind: 'npc', x: dx, y: dy, z: dz, vehicle: false }], room.tick);
+        return Math.hypot(z.x, z.z);
+      };
+      expect(move(ZOMBIE_PREY_SENSE, 0)).toBeGreaterThan(0);
+      expect(move(-ZOMBIE_PREY_SENSE, 1)).toBe(0);
+      expect(move(0, -ZOMBIE_PREY_SENSE - 1)).toBe(0);
+      expect(move(2, 0, 10)).toBe(0);
+    } finally {
+      room.dispose();
+    }
   });
 
   it('a bitten officer rises as one of the infected and is not replaced', () => {

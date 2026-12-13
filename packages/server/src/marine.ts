@@ -34,6 +34,9 @@ import {
   wreckTouches,
   archTouches,
   ARCH_CENTRE,
+  ARCH_BOUNDS,
+  DEBRIS_TOP,
+  PLACED_WRECK_BOXES,
   debrisTouches,
   DEBRIS_SITE,
   VENT_SITE,
@@ -293,6 +296,9 @@ interface Pod {
   boat: number;
 }
 
+// All three probes of a swimmer have the same height. A single vertical
+// rejection avoids projecting the nose and tail when even the top is below it.
+const ROCK_AND_STEEL_TOP = PLACED_WRECK_BOXES.reduce((y, b) => Math.max(y, b.top), ARCH_BOUNDS.y1);
 const TAU = Math.PI * 2;
 /** An angle brought into [-π, π] by whole turns (cheaper than atan2(sin, cos), and the same angle). */
 const wrap = (a: number): number => a - TAU * Math.round(a / TAU);
@@ -1077,6 +1083,7 @@ export class Marine {
   /** Whether an animal at (x, y, z) would be in the shipwreck's steel or the Arches' rock: its middle, nose or tail. */
   private inWreck(a: Animal, x: number, y: number, z: number): boolean {
     const r = this.girth(a);
+    if (y > DEBRIS_TOP && y > ROCK_AND_STEEL_TOP + r) return false;
     const half = (SPECIES[a.species].length * a.scale) / 2;
     const fx = -Math.sin(a.yaw) * half;
     const fz = -Math.cos(a.yaw) * half;

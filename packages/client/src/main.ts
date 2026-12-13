@@ -138,6 +138,8 @@ const palmGround = (x: number, z: number): number => cayNaturalHeight(PALM_CAY, 
 import { SmuggleView } from './smuggle-view';
 import { alertVisible } from './alerts';
 import { POLICE_HELD_NOTE, REFUSED_NOTE, smuggleNotes, sold, soldNote, stashPrompt } from './smuggle-hud';
+import { atFerryDeck, FerryUi } from './ferry-ui';
+import { FERRY_DOCKS } from '@game/shared';
 import { DockUi, rentalBerths } from './dock-ui';
 import { CHUTE_LOOK } from './chute-prompt';
 import { jumpInPrompt } from './jump-prompt';
@@ -2431,6 +2433,8 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   const courtView = new CourtView(profile.tier !== 'low');
   world.scene.add(courtView.group);
   // The East Quay rental dock's hire prompt.
+  const ferryUi = new FerryUi(touchUi);
+  disposers.push(() => ferryUi.dispose());
   const dockUi = new DockUi(detectTouch(location.search));
   disposers.push(() => dockUi.dispose());
   /** At the seawall looking out: how to get into the bay. */
@@ -3935,6 +3939,14 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       const self = snapshot.players.find((p) => p.id === playerId);
       if (!self) return;
       selfSnap = self;
+      if (ferryUi.passage.snapshot(self, snapshot.tick)) {
+        // Old inputs, interpolation and smoothing all belong to the departure dock.
+        sim.setPlayer(playerId, { ...self });
+        predictor = new Predictor(sim, playerId);
+        previous = null;
+        previousY = self.y;
+        input.yaw = self.yaw;
+      }
       predictor ??= new Predictor(sim, playerId);
       const was = predictor.state ? { x: predictor.state.x, z: predictor.state.z } : null;
       predictor.reconcile({ ...self }, snapshot.vehicles, snapshot.ack, snapshot.bridges && { states: snapshot.bridges, tick: snapshot.tick }, snapshot.drones);
@@ -4072,6 +4084,10 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
         voice.team(state.joined);
         squadUi.update(state);
       }
+    },
+    onFerryTrip(event) {
+      ferryUi.begin(event);
+      if (FERRY_DOCKS[event.to]!.zone) loadMiamiCoast();
     },
     onStunt(event) {
       lastStunt = event;
@@ -4436,6 +4452,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     get court() { return hoops.latest; },
     get courtCharge() { return hoops.localCharge; },
     get courtPrompt() { return hoops.prompting; },
+    get ferry() { return { prompt: ferryUi.prompting, holding: ferryUi.passage.holding, arrived: ferryUi.passage.arrived }; },
     get divePrompt() { return divePromptLine.text; },
     get dive() { const s = predictor?.state; return s ? { mode: s.mode ?? 0, phase: s.side ?? 0, y: s.y } : null; },
     get courtToast() { return hoops.toast; },
@@ -5374,6 +5391,8 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     input.touch.sub = input.touch.driving && !!predictor?.vehicle && isSub(predictor.vehicle) && !predictor.state?.seat;
     input.touch.ship = input.touch.driving && !!predictor?.vehicle && isDestroyer(predictor.vehicle) && !predictor.state?.seat;
     // A Black Hawk's door gunner fires the minigun with the same SHOOT button.
+    ferryUi.update(selfSnap?.health && !selfSnap.down ? predictor?.state : undefined, estimatedTick, now,
+      miamiPlayerNear && !miamiHold && !!miamiColliders && sim.physics.zoneBuilt('miami') > 0 && (!miamiMaterials || (!!miamiView?.blockout && !miamiView.building)));
     const touchGunner = !!predictor?.vehicle && (!!doorGun(predictor.vehicle, predictor.state?.seat) || isDestroyerGunner(predictor.vehicle, predictor.state?.seat) || !!shipMount(predictor.vehicle, predictor.state?.seat) || isCoastalGun(predictor.vehicle));
     input.touch.aboard = input.touch.driving && !!predictor?.vehicle && isDestroyer(predictor.vehicle);
     input.touch.station = input.touch.aboard && !input.touch.ship;
@@ -5392,6 +5411,10 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     while (accumulator >= TICK_DT) {
       accumulator -= TICK_DT;
       if (!predictor || !connection.open) continue;
+      if (ferryUi.passage.holding) {
+        input.sample(); // Discard one-shot presses during the crossing.
+        continue;
+      }
       const bent = drunkInput.bend(input.sample(), drunkShown, localTick, predictor.state?.vehicle !== 0 && !!predictor.state?.vehicle);
       // A fish heavier than the bag is carried at half pace, with no sprint and no diving (the server sees only this input).
       const raw = fishUi.hauling && !predictor.state?.vehicle ? haulInput(bent) : bent;
@@ -7366,7 +7389,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       dogLine.show(dive || !selfSnap || selfSnap.health <= 0 || selfSnap.down ? null : dogPrompt(me, debug.dogs, playerId, touchUi));
       stashLine.show(!selfSnap || selfSnap.health <= 0 || selfSnap.down ? null : stashPrompt(me ?? null, smuggleView.state, estimatedTick, touchUi));
       fortGunLine.show(dive || !selfSnap || selfSnap.health <= 0 || selfSnap.down ? null : fortGunPrompt(me, fortGunsManned, playerId, touchUi));
-      jumpLine.show(me && !dive && !dockUi.prompting ? jumpInPrompt(me, !inside, touchUi, layout.lands, beenInWater) : null);
+      jumpLine.show(me && !dive && !dockUi.prompting && !ferryUi.prompting ? jumpInPrompt(me, !inside, touchUi, layout.lands, beenInWater) : null);
       {
         const alive = !!selfSnap && selfSnap.health > 0 && !selfSnap.down;
         const vid = me?.vehicle ?? 0;
@@ -7379,7 +7402,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
           const v = sim.vehicles.get(vid);
           const armed = driveByWeapon(selfSnap!.weapon, selfSnap!.owned ?? 0) !== null;
           if (v && !v.wrecked && aboardFor < ABOARD_HINT_SECONDS) line = aboardPrompt(v, !me.seat, armed, touchUi);
-        } else if (me && alive && !dive && !dockUi.prompting && !jumpLine.text && !me.ride) {
+        } else if (me && alive && !dive && !dockUi.prompting && !ferryUi.prompting && !jumpLine.text && !me.ride) {
           const v = sim.boardableVehicle(me);
           const taken = v ? remotes.filter((r) => r.vehicle === v.id && r.seat).length : 0;
           line = boardPrompt(v, taken, touchUi, v !== null && v.model === VehicleModel.Destroyer && onDeck(v, me.x, me.y, me.z));
@@ -7915,7 +7938,8 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       const playing = hoops.isPlaying(playerId) || volley.isPlaying(playerId);
       const dive = divePromptLine.text ? (me.mode ? 'JUMP' : 'CLIMB') : '';
       // The ENTER button shows only with something to use in reach: a car to get into, or one of the prompts that ends in E.
-      input.touch.usable = !car && !me.ride && (!!sim.boardableVehicle(me) || !!(estateUi.prompting || bankUi.prompting?.action || marketUi.prompting || gearUi.prompting || drunkUi.prompting || dockUi.prompting || spearUi.prompting || casinoUi.nearRoulette || casinoUi.seat >= 0 || dogLine.text || stashLine.text || fortGunLine.text || chuteLine.text || jumpLine.text || divePromptLine.text));
+      input.touch.ferryDeck = touchUi && (ferryUi.passage.holding || atFerryDeck(me));
+      input.touch.usable = !car && !me.ride && (!!sim.boardableVehicle(me) || !!(estateUi.prompting || bankUi.prompting?.action || marketUi.prompting || gearUi.prompting || drunkUi.prompting || dockUi.prompting || ferryUi.prompting || spearUi.prompting || casinoUi.nearRoulette || casinoUi.seat >= 0 || dogLine.text || stashLine.text || fortGunLine.text || chuteLine.text || jumpLine.text || divePromptLine.text));
       input.touch.useLabel = me.ride ? 'OFF' : playing ? 'LEAVE' : hoops.prompting || volley.prompting ? 'PLAY' : skateUi.prompting ? 'RIDE' : dive;
       const charge = !car && selfSnap?.weapon === Weapon.C4 ? 'THROW' : !car && selfSnap?.weapon === Weapon.Mine ? 'LAY' : '';
       // On the basketball court: SHOOT and PASS with the ball, CALL for it off the ball, STEAL and BLOCK on defence.

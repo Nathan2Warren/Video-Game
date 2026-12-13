@@ -141,13 +141,18 @@ export function openWater(lands: readonly Land[], x: number, z: number, depth: n
   let beach = false;
   // nearLands leaves out only lands past LAND_REACH, which can't be within `pad` either.
   for (const l of pad <= LAND_REACH ? nearLands(lands, x, z) : lands) {
-    const d = l.outline ? distanceOut(l, x, z) : Math.max(l.west - x, 0, x - l.east, l.north - z, z - l.south);
+    const box = Math.max(l.west - x, 0, x - l.east, l.north - z, z - l.south);
+    // A beach needs the full seabed calculation below. Its outline can only
+    // disqualify a point for clearance if the padded box already reaches it.
+    if (l.kind === 'sand' || l.kind === 'isle') {
+      if (box <= pad && (!l.outline || distanceOut(l, x, z) <= pad)) return false;
+      beach = true;
+      continue;
+    }
+    const d = l.outline ? distanceOut(l, x, z) : box;
     if (d <= pad) return false;
-    // Keep clear of the deck itself but use the existing depth next to it (seabedY).
-    if (l.kind === 'bridge' || isFerryDeck(l)) continue;
-    // A beach shelves in its own way: answered from seabedY below.
-    if (l.kind === 'sand' || l.kind === 'isle') beach = true;
-    else if (d < near) near = d;
+    // Decks exclude swimmers but leave the water below them unchanged.
+    if (d < near && l.kind !== 'bridge' && !isFerryDeck(l)) near = d;
   }
   if (beach) return WATER_LEVEL - seabedY(lands, x, z) >= depth;
   const t = Math.min(1, Math.max(near - SEAWALL_THICKNESS, 0) / SHELF_REACH);
