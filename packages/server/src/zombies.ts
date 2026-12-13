@@ -84,6 +84,7 @@ import {
   type ZombieStateMessage,
 } from '@game/shared';
 import { PED_LOOKS } from './pedestrians';
+import { ZombiePursuit } from './zombie-pursuit';
 import { InfectedAbilities, infectedHealth } from './infected-abilities';
 
 /** What the zombies need from the rest of the room. */
@@ -152,8 +153,6 @@ export interface Zombie {
   yaw: number;
   health: number;
   runner: boolean;
-  /** The sidewalk node it is heading for. */
-  to: number;
   nextBite: number;
   /** Tick the pending bite or stomp lands. Zero between attacks. */
   biteAt: number;
@@ -212,7 +211,7 @@ interface Route {
 }
 
 const ROUTE_REFRESH_TICKS = 15;
-/** Within this many metres of a player a zombie walks straight at them instead of by the sidewalks. */
+/** Close enough to keep pursuing the immediate prey despite a lure. Also the officers' direct approach range. */
 const STRAIGHT_RANGE = 9;
 const NODE_ARRIVE = 0.8;
 const CORPSE_TICKS = 6 * TICK_HZ;
@@ -254,11 +253,10 @@ function baseHealth(runner: boolean, brute = false): number {
  * Everyone in such a room plays: a game starts as soon as someone is there, a player who goes down sits out the rest
  * of its scoring, and the next game takes everyone in again. The rest of the city goes on around it.
  *
- * The infected go for the nearest player (by the sidewalk graph: a breadth-first table per player, refreshed twice a
- * second, and straight at them once close), unless a pedestrian or officer is nearer and within ZOMBIE_PREY_SENSE. A
- * pedestrian or officer they bite falls and rises as one of them (same id, so clients turn the body they already
- * draw); a player they kill rises as one where they fell. ZOMBIE_CAP bounds the lot, and those far from every player
- * are let go. A few officers on outbreak duty patrol near the players and shoot the infected. Zombies take hits through
+ * The infected go straight for the nearest player, detouring around solid obstacles, unless a pedestrian or officer
+ * is visible, nearer and within ZOMBIE_PREY_SENSE. A pedestrian or officer they bite falls and rises with the same
+ * id so clients turn the body they already draw. A player they kill rises where they fell. ZOMBIE_CAP bounds the lot.
+ * Those far from every player are let go. A few officers patrol near the players and shoot the infected. Zombies take hits through
  * the room's combat like pedestrians. Motion rides the pedestrian snapshot, roles and cues travel only on change.
  */
 export class Zombies {
@@ -270,6 +268,7 @@ export class Zombies {
   /** Went down in this game: they sit it out (respawned) and play the next one. */
   private readonly fallen = new Set<number>();
   private readonly routes = new Map<number, Route>();
+  private readonly pursuit: ZombiePursuit | undefined;
   private readonly dirty = new Set<number>();
   private living: Zombie[] = [];
   private readonly crowd = Array.from({ length: ZOMBIE_CAP }, () => ({ x: 0, y: 0, z: 0, radius: 0, fixed: false }));
@@ -308,7 +307,10 @@ export class Zombies {
     /** Points everyone starts a game with (0 in play; local testing sets more with ZOMBIE_START_POINTS). */
     private readonly startPoints = 0,
   ) {
-    if (on) sim.physics.barricades = this.barricades.panels;
+    if (on) {
+      sim.physics.barricades = this.barricades.panels;
+      this.pursuit = new ZombiePursuit(sim.physics);
+    }
     this.special = new InfectedAbilities({
       players: sim.players,
       playing: (id, tick) => this.joined.has(id) && !this.squad.protected(tick),
@@ -608,7 +610,7 @@ export class Zombies {
     const runner = this.rng.next() < runnerShare(this.waves.wave);
     const health = Math.round(baseHealth(runner) * zombieHealthScale(this.waves.wave));
     const body = from.look >= 0 ? bodyFromLook(from.look) : id % PED_LOOKS;
-    const z: Zombie = { strain: 'ordinary', lure: 0, lureUntil: 0, id, x: from.x, y: from.y, z: from.z, yaw: from.yaw, health, runner, maxHealth: health, crawling: false, to: this.nearestNode(from.x, from.z), nextBite: 0, biteAt: 0, downUntil: tick + ZOMBIE_TURN_TICKS, diedAt: 0, wore: from.look, body: body === ZOMBIE_BRUTE_BODY ? id % PED_LOOKS : body };
+    const z: Zombie = { strain: 'ordinary', lure: 0, lureUntil: 0, id, x: from.x, y: from.y, z: from.z, yaw: from.yaw, health, runner, maxHealth: health, crawling: false, nextBite: 0, biteAt: 0, downUntil: tick + ZOMBIE_TURN_TICKS, diedAt: 0, wore: from.look, body: body === ZOMBIE_BRUTE_BODY ? id % PED_LOOKS : body };
     this.zombies.set(id, z);
     this.living.push(z);
   }
@@ -978,7 +980,7 @@ export class Zombies {
       const brute = strain === 'brute';
       const runner = strain === 'ordinary' && this.rng.next() < runnerShare(this.waves.wave);
       const health = Math.round(baseHealth(runner, brute) * infectedHealth(strain) * zombieHealthScale(this.waves.wave));
-      const z: Zombie = { strain, lure: 0, lureUntil: 0, id, x: node.x, y: 0, z: node.z, yaw: this.rng.next() * Math.PI * 2, health, runner, maxHealth: health, crawling: strain === 'mire', to: node.id, nextBite: 0, biteAt: 0, downUntil: 0, diedAt: 0, wore: -1, body: brute ? ZOMBIE_BRUTE_BODY : id % PED_LOOKS };
+      const z: Zombie = { strain, lure: 0, lureUntil: 0, id, x: node.x, y: 0, z: node.z, yaw: this.rng.next() * Math.PI * 2, health, runner, maxHealth: health, crawling: strain === 'mire', nextBite: 0, biteAt: 0, downUntil: 0, diedAt: 0, wore: -1, body: brute ? ZOMBIE_BRUTE_BODY : id % PED_LOOKS };
       if (z.crawling) z.stance = 2;
       this.special.spawn(z, tick);
       this.zombies.set(id, z);
@@ -993,12 +995,9 @@ export class Zombies {
     return Math.abs(a.y - b.y) <= PREY_LEVEL && this.clear(a.x, a.y + CHEST, a.z, b.x, b.y + CHEST, b.z);
   }
 
-  /** Check a short distance ahead too, so even a one-tick step cannot reach through a wall. */
+  /** Ordinary movement, special charges and crowd separation all have to fit through the same opening. */
   private tryStep(z: Zombie, x: number, depth: number): boolean {
-    const dx = x - z.x;
-    const dz = depth - z.z;
-    const d = Math.hypot(dx, dz);
-    if (d > 0 && this.sim.physics.raycast(z.x, z.y + CHEST, z.z, dx / d, 0, dz / d, d + 0.2)) return false;
+    if (!this.sim.physics.walkerClear(z.x, z.y, z.z, x, depth)) return false;
     z.x = x;
     z.z = depth;
     return true;
@@ -1119,7 +1118,8 @@ export class Zombies {
       // A mark changes the chase priority, never reach or damage distance.
       const rank = responsive && p.kind === 'player' && this.special.marked(p.id) ? d * 0.25 : d;
       if (rank >= priority) continue;
-      if (p.kind !== 'player' && d > ZOMBIE_PREY_SENSE) continue;
+      // A clerk behind a shop wall must not pull a passing horde off its chase.
+      if (p.kind !== 'player' && (d > ZOMBIE_PREY_SENSE || !this.specialClear(z, p))) continue;
       best = d;
       priority = rank;
       target = p;
@@ -1135,31 +1135,24 @@ export class Zombies {
     if (!target) return;
     if (z.strain !== 'ordinary' && this.special.act(z, target, best, tick, this.waves.wave)) return;
     const speed = z.crawling ? ZOMBIE_CRAWL_SPEED : (z.runner ? zombieRunSpeed(this.waves.wave) : zombieWalkSpeed(this.waves.wave)) * this.special.speed(z, target.id);
-    let tx = target.x;
-    let tz = target.z;
-    if (best > STRAIGHT_RANGE && target.kind === 'player') {
-      const route = this.routeTo(target.id, target.x, target.z, tick);
-      let node = this.nodes[z.to]!;
-      if (Math.hypot(node.x - z.x, node.z - z.z) < NODE_ARRIVE) {
-        const next = route.next[z.to]!;
-        if (next >= 0) z.to = next;
-        node = this.nodes[z.to]!;
-      }
-      tx = node.x;
-      tz = node.z;
-    }
+    const aim = this.pursuit!.aim(z, target, tick);
+    const { x: tx, z: tz } = aim;
     if (this.barricades.attack(z, tx, tz, tick, this.waves.wave, brute)) return;
     const dx = tx - z.x;
     const dz = tz - z.z;
     const len = Math.hypot(dx, dz);
-    if (best > ZOMBIE_REACH * 0.8 && len > 1e-6) {
+    if ((aim !== target || best > ZOMBIE_REACH * 0.8) && len > 1e-6) {
       const step = Math.min(len, speed * TICK_DT);
-      z.x += (dx / len) * step;
-      z.z += (dz / len) * step;
+      if (!this.tryStep(z, z.x + (dx / len) * step, z.z + (dz / len) * step)) this.pursuit!.blocked(z, target, tick);
       const want = Math.atan2(-dx, -dz);
       let turn = want - z.yaw;
       turn = Math.atan2(Math.sin(turn), Math.cos(turn));
       z.yaw += Math.max(-TURN_RATE * TICK_DT, Math.min(TURN_RATE * TICK_DT, turn));
+    } else if (!target.vehicle && tick >= z.nextBite && !z.biteAt && !this.specialClear(z, target)) {
+      // Already within bite distance across a wall. A direct step would never be requested.
+      this.pursuit!.blocked(z, target, tick);
+      z.nextBite = tick + ZOMBIE_LUNGE_TICKS;
+      return;
     }
     if (stomp) {
       if (best <= STOMP_TRIGGER && !target.vehicle && tick >= z.nextBite && Math.abs(target.y - z.y) <= PREY_LEVEL) {
