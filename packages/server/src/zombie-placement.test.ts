@@ -31,6 +31,7 @@ describe('Survival wave placement', () => {
   it('places all 24 in pairs even when every random attempt misses, pausing at 16 alive', () => {
     const { game } = firstWave(false);
     const { waves, zombies } = game;
+    const previous = new Map<number, { x: number; z: number }>();
     expect(zombieTurnBudget(1)).toBe(2);
     let tick = waves.nextAt;
     for (let placed = 2; placed <= 24; placed += 2) {
@@ -40,7 +41,14 @@ describe('Survival wave placement', () => {
       expect(waves.toSpawn).toBe(24 - placed);
       const alive = [...zombies.values()].filter((z) => z.health > 0);
       expect(alive.length + waves.kills).toBe(placed);
-      for (const enemy of alive) expect(enemy.x).toBeCloseTo(ZOMBIE_ZONE.x + 70, 0);
+      // Every arrival must start at the only safe corner. Once spawned, the pair should
+      // leave it, so check each subsequent step from its last position on both axes.
+      for (const enemy of alive) {
+        const from = previous.get(enemy.id) ?? { x: ZOMBIE_ZONE.x + 70, z: ZOMBIE_ZONE.z };
+        expect(Math.hypot(enemy.x - from.x, enemy.z - from.z)).toBeLessThan(0.5);
+        previous.set(enemy.id, { x: enemy.x, z: enemy.z });
+      }
+      if (placed === 2) expect(Math.hypot(alive[0]!.x - alive[1]!.x, alive[0]!.z - alive[1]!.z)).toBeGreaterThan(0.5);
       if (placed === 16) {
         // The next pair waits for room, without spending any of the remaining eight.
         game.step(tick);
@@ -50,6 +58,59 @@ describe('Survival wave placement', () => {
       }
     }
     expect(waves.kills).toBe(16);
+  });
+
+  it('fans out a queue of fast runners and keeps the front row in reach of the survivor', () => {
+    const { game } = firstWave(false);
+    const { waves, zombies } = game;
+    const start = waves.nextAt;
+    game.step(start);
+    game.allies.clear();
+    waves.toSpawn = 0;
+    waves.wave = 8;
+    const template = [...zombies.values()][0]!;
+    const { x, z } = ZOMBIE_ZONE;
+    for (let i = 0; i < 24; i++) {
+      const id = template.id + i;
+      zombies.set(id, { ...template, id, x, y: 0, z: z + 3 + i * 0.24, runner: true });
+    }
+    const crowd = [...zombies.values()];
+    for (let tick = 1; tick <= 3 * TICK_HZ; tick++) {
+      game.step(start + tick);
+      if (tick < 2 * TICK_HZ) continue;
+      let closest = Infinity;
+      for (const [i, a] of crowd.entries()) {
+        for (let j = i + 1; j < crowd.length; j++) {
+          const b = crowd[j]!;
+          closest = Math.min(closest, Math.hypot(a.x - b.x, a.z - b.z));
+        }
+      }
+      expect(closest).toBeGreaterThan(0.5);
+    }
+    expect(crowd.some((a) => a.nextBite > 0)).toBe(true);
+  });
+
+  it('keeps a planted Brute fixed and never nudges its neighbour through a barricade', () => {
+    const { game } = firstWave(false);
+    const { waves, zombies } = game;
+    waves.wave = 5;
+    const start = waves.nextAt;
+    game.step(start);
+    game.allies.clear();
+    const [brute, other] = zombies.values();
+    const { x, z } = ZOMBIE_ZONE;
+    Object.assign(brute!, { x, y: 0, z: z + 1.1 });
+    Object.assign(other!, { x, y: 0, z: z + 1, runner: false });
+    const panel = { id: 1, x, z: z + 0.9, y: 0, yaw: 0, hp: 120 };
+    // First start the stomp without a panel between the Brute and its target.
+    game.step(start + 1);
+    expect(brute!.biteAt).toBeGreaterThan(start + 1);
+    Object.assign(other!, { x, z: z + 1, nextBite: start + 10 });
+    game.barricades.panels.push(panel);
+    game.step(start + 2);
+    expect(brute).toMatchObject({ x, z: z + 1.1 });
+    expect(other!.z).toBeGreaterThan(panel.z);
+    expect(panel.hp).toBe(120);
   });
 
   it('holds the whole quota without rewards until a corner is safe, then resumes at the normal cadence and cap', () => {

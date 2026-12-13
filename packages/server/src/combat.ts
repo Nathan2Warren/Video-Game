@@ -12,6 +12,7 @@ import {
   FALL_GIB_DROP,
   fallDamage,
   aimRay,
+  footViewRay,
   sightsAtEye,
   driveByRay,
   driveByClear,
@@ -991,7 +992,7 @@ export class Combat {
     // From a seat, only within its arc (drive-by.ts): never through a seat-mate, the seats in front, the dash or the roof.
     const exit = seat ? driveByExit(seat, p.seat ?? 0, input.yaw, input.pitch ?? 0, this.seatsList(seat)) : null;
     if (exit?.blocked) return;
-    const ray = seat ? driveByRay(p.x, p.y, p.z, seat, input.yaw, input.pitch ?? 0, p.seat ?? 0) : aimRay(p.x, p.y, p.z, input.yaw, input.pitch ?? 0, aimHeight(p), arms.sights && sightsAtEye(slot));
+    const ray = seat ? driveByRay(p.x, p.y, p.z, seat, input.yaw, input.pitch ?? 0, p.seat ?? 0) : footViewRay(p, input, arms.sights && sightsAtEye(slot));
     if (!seat) this.fromBody(p, ray);
     if (arms.ammo[slot]! <= 0) {
       this.reload(arms, slot, tick);

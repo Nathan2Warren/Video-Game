@@ -24,6 +24,22 @@ function scene() {
 }
 
 describe('aiming down the sights', () => {
+  it('uses the selected first-person view without enabling sights and returns to third person on the next sample', () => {
+    const { room, send, me } = scene();
+    const sample = { moveX: 0, moveZ: 0, yaw: 0, pitch: 0, buttons: Buttons.Fire };
+    send({ ...sample, firstPerson: true });
+    const eye = room.combat.takeShots()[0]!.from;
+    expect(me().sights).toBeUndefined();
+    expect(eye[0]).toBeCloseTo(me().x);
+    expect(eye[1]).toBeCloseTo(me().y + 1.58);
+    expect(eye[2]).toBeCloseTo(me().z - 0.1);
+    send({ ...sample, buttons: 0 }, 10);
+    send(sample);
+    const shoulder = room.combat.takeShots()[0]!.from;
+    expect(shoulder[0]).toBeCloseTo(me().x + 0.55);
+    expect(shoulder[1]).toBeCloseTo(me().y + AIM_HEIGHT);
+  });
+
   it('tells everyone a player is aiming down the sights, and stops when they let go', () => {
     const { send, me } = scene();
     send({ moveX: 0, moveZ: 0, yaw: 0, pitch: 0, buttons: Buttons.Aim | Buttons.Sights });

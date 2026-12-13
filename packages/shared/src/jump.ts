@@ -2,9 +2,10 @@ import { unset } from './shape';
 import type { InputCommand } from './input';
 import { Buttons, MoveMode, type PlayerState } from './movement';
 import { quantVel } from './net/codec';
-import type { PhysicsWorld } from './physics';
+import { PLAYER_RADIUS, STANDING_HEIGHT, type PhysicsWorld } from './physics';
 import { STEP_DOWN } from './fall';
-import { grabInAir } from './ledge';
+import { grabInAir, LedgeKind, startLedge, stepLedge } from './ledge';
+import { BARRICADE_HALF_DEPTH, BARRICADE_HALF_SPAN, BARRICADE_HEIGHT, crossingBarricade, slideBarricades } from './zombies/barricades';
 import { startVault, stick } from './swim';
 import { nearestShore } from './water';
 import type { Land } from './world/block';
@@ -30,6 +31,9 @@ export const JUMP_SHORE_REACH = 1.6;
 const TOWARD_WATER = 0.5;
 /** A walker against the seawall's rail stands this far in from the land's edge (the capsule's radius, and a little). */
 const WALL_TOUCH = 0.45;
+/** A second Jump edge during the first third of a second of a jump. */
+const DOUBLE_TAP_TICKS = 10;
+const PANEL_REACH = 1.25;
 /** New movement in the air is slower than walking. Neither sprint nor another jump raises this cap. */
 const AIR_SPEED = 1.4; // m/s
 const AIR_ACCEL = 4; // m/s²
@@ -107,6 +111,38 @@ function steer(p: PlayerState, input: InputCommand, dt: number): void {
   }
 }
 
+/** Use the normal ledge animation, facing straight across the panel. The jump tick is already
+ * in snapshots so replaying an input after a correction recognises the same second press. */
+function vaultBarricade(p: PlayerState, input: InputCommand, ground: number, physics: PhysicsWorld): boolean {
+  const dir = stick(input);
+  const forwardX = dir.amount > 0.3 ? dir.dx : -Math.sin(input.yaw);
+  const forwardZ = dir.amount > 0.3 ? dir.dz : -Math.cos(input.yaw);
+  const panel = crossingBarricade(physics.barricades, p, p.x + forwardX * PANEL_REACH, p.y, p.z + forwardZ * PANEL_REACH, PANEL_REACH);
+  if (!panel || Math.abs(ground - panel.y) > 0.4) return false;
+  const s = Math.sin(panel.yaw);
+  const c = Math.cos(panel.yaw);
+  const side = (panel.x - p.x) * s + (panel.z - p.z) * c;
+  if (Math.abs((p.x - panel.x) * c - (p.z - panel.z) * s) > BARRICADE_HALF_SPAN) return false;
+  const dx = Math.sign(side) * s;
+  const dz = Math.sign(side) * c;
+  const beyond = BARRICADE_HALF_DEPTH + PLAYER_RADIUS + 0.15;
+  const length = Math.abs(side) + beyond;
+  const x = Math.fround(p.x + dx * length);
+  const z = Math.fround(p.z + dz * length);
+  const top = Math.fround(panel.y + BARRICADE_HEIGHT + 0.1);
+  // A scripted ledge move places the body directly. Check the whole corridor, including
+  // overhead clearance and the landing, before committing to it.
+  const [clearX, clearZ] = slideBarricades(physics.barricades, p.x, ground, p.z, x, z, PLAYER_RADIUS, STANDING_HEIGHT, panel);
+  if (x !== clearX || z !== clearZ) return false;
+  const floor = physics.raycast(x, panel.y + 0.45, z, 0, -1, 0, 0.9);
+  if (!floor || Math.abs(floor.t - 0.45) > 0.35) return false;
+  const half = { x: PLAYER_RADIUS, y: (top + STANDING_HEIGHT - panel.y - 0.15) / 2, z: length / 2 + PLAYER_RADIUS };
+  if (physics.airBlocked(-1, half, (p.x + x) / 2, panel.y + 0.15 + half.y, (p.z + z) / 2,
+    { x: 0, y: Math.sin(panel.yaw / 2), z: 0, w: Math.cos(panel.yaw / 2) })) return false;
+  startLedge(p, { kind: LedgeKind.Over, ledge: { x, z, top, reach: Math.fround(beyond + BARRICADE_HALF_DEPTH) } }, dx, dz);
+  return true;
+}
+
 /**
  * One tick in the air: the steered velocity slides along walls, the height follows the arc
  * from wherever the player left the ground. Lands after JUMP_TICKS; meets a seawall heading for the
@@ -118,6 +154,8 @@ export function stepJump(pid: number, p: PlayerState, input: InputCommand, lands
   if (before > 0) steer(p, input, dt);
   // Where the ground was at take-off: the arc so far, taken back off the height now.
   const ground = p.y - jumpArc(before);
+  if (before > 0 && before <= DOUBLE_TAP_TICKS && (input.buttons & Buttons.Jump) && physics.barricades.length &&
+      vaultBarricade(p, input, ground, physics)) return stepLedge(pid, p, physics, dt);
   const speed = Math.hypot(p.vx, p.vz);
   if (speed > 0.5) {
     // Touching the wall, or reaching it this tick: straight over, with no stop at the rail.

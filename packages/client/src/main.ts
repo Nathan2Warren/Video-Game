@@ -218,6 +218,8 @@ import { castCharacterShadows, ViewShadowTest } from './shadow-casters';
 import { DESTROYER_SUPERSTRUCTURE, enterBoxFraction, insideBoxFraction, MIN_DISTANCE, NAVAL_EYE, orbitPosition, SHIP_ORBIT_LIFT } from './orbit-camera';
 import { CameraCollision, HIDE_BODY_WITHIN, seabedClearance, withCaveStone, type SphereCast } from './camera-collision';
 import { CameraZoom, ZOOM_RANGES, type ZoomMode } from './camera-zoom';
+import { footCameraEye, vehicleCameraEye } from './first-person-camera';
+import { footViewRay } from '@game/shared';
 import { cabinFor, driverFit, policeFleetIndex, styleFor, stylesFor, styleIndexFor } from './car-styles';
 import { carToWorld, doorReach, EntryBlend, JackClock, JackThrows, pullDoorShut, thiefPose } from './carjack-view';
 import { GUARD_CAST, POLICE_CAST, PedestrianView, tierCast, type PedAct } from './pedestrians-view';
@@ -269,7 +271,7 @@ import { RoomBadge } from './room-badge';
 import { SettingsMenu } from './settings-menu';
 import { VoiceControl } from './voice-control';
 import { ControlsScreen, requestControls } from './controls-screen';
-import { loadControlsHintSeen, saveControlsHintSeen, loadSpeedUnit, saveSpeedUnit, loadAllyNames, saveAllyNames } from './settings';
+import { loadControlsHintSeen, saveControlsHintSeen, loadSpeedUnit, saveSpeedUnit, loadAllyNames, saveAllyNames, loadFirstPerson, saveFirstPerson } from './settings';
 import { showControlsHint } from './controls-hint';
 import { PhotoMode } from './photo-mode';
 import { grabFrame } from './photo-capture';
@@ -3375,6 +3377,19 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   });
   // Friends (signed-in players): a Friends row in the menu, and invites as a toast whose Join moves us to that room.
   const friendsUi = new InGameFriends({ settings, onJoin: (room) => end(undefined, room), here: () => roomId });
+  let alwaysFirstPerson = loadFirstPerson();
+  const firstPersonSwitch = settings.addToggle({
+    id: 'first-person',
+    title: 'Always first person',
+    detail: 'See through your character’s eyes on foot and in supported vehicles.',
+    onChange: (on) => {
+      alwaysFirstPerson = on;
+      cameraCollision.reset();
+      firstPersonSwitch.set(on);
+      saveFirstPerson(on);
+    },
+  });
+  firstPersonSwitch.set(alwaysFirstPerson);
   const quietSwitch = settings.addToggle({
     id: 'quiet-hud',
     title: 'Quiet HUD',
@@ -3615,6 +3630,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       }
       zombieShop.show(zombieRoom);
       barricades.update([]);
+      sim.physics.barricades = [];
       if (!zombieRoom) {
         zombieUi.update(null);
         supplyCases?.dispose();
@@ -4024,7 +4040,9 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       palazzo?.show(state.safes);
     },
     onBarricades(state) {
-      if (zombieRoom) barricades.update(state.panels);
+      if (!zombieRoom) return;
+      sim.physics.barricades = state.panels;
+      barricades.update(state.panels);
     },
     onInfected(state) {
       if (!zombieRoom) return;
@@ -5129,6 +5147,8 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   const target = new THREE.Vector3();
   /** On foot, the head the shoulder point sits beside this frame (shoulderCam), and the camera's walls and ceilings. */
   const headPoint = new THREE.Vector3();
+  const seatEye = new THREE.Vector3();
+  const faceScale = new THREE.Vector3();
   let shoulderCam = false;
   const cameraCollision = new CameraCollision();
   const camTarget = new THREE.Vector3();
@@ -5375,6 +5395,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       const bent = drunkInput.bend(input.sample(), drunkShown, localTick, predictor.state?.vehicle !== 0 && !!predictor.state?.vehicle);
       // A fish heavier than the bag is carried at half pace, with no sprint and no diving (the server sees only this input).
       const raw = fishUi.hauling && !predictor.state?.vehicle ? haulInput(bent) : bent;
+      if (alwaysFirstPerson && predictor.state && !predictor.state.vehicle && !inWater(predictor.state) && !photo.active) raw.firstPerson = true;
       if (zombieRoom) zombieUi.upgrade.sample(zombieUi.latest, playerId, predictor.state, estimatedTick, raw, input.useHeld,
         settings.isOpen || squadUi.isOpen || mapUi.isOpen || standings.interactive || photo.active || selectUi.open);
       // A quick swap supersedes a recent number-key pick, even before that pick's snapshot reaches us.
@@ -5584,7 +5605,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
         // muzzle flash (the readout says why, above).
       } else if (armed && me && selfSnap && selfSnap.health > 0 && !me.vehicle && !stanceBusy(me) && !onLedge(me) && !selfSnap.reloading && selfSnap.ammo > 0) {
         nextLocalShot = localTick + weapon.interval;
-        const aim = aimRay(me.x, me.y, me.z, cmd.yaw, cmd.pitch ?? 0, aimHeight(me), (cmd.buttons & Buttons.Sights) !== 0 && sightsAtEye(selfSnap.weapon));
+        const aim = footViewRay(me, cmd, (cmd.buttons & Buttons.Sights) !== 0 && sightsAtEye(selfSnap.weapon));
         weapons.fire(playerId);
         if (selfSnap.weapon === Weapon.Rifle) scope.shot();
         audio.localShot(selfSnap.weapon);
@@ -6145,8 +6166,15 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       if (Math.abs(camera.fov - fov) < 0.05) camera.fov = fov;
       camera.updateProjectionMatrix();
     }
-    // At the eye the gun's rear sight is a hand's width away: the near plane comes in so it isn't clipped.
-    const near = (atEye && adsK > 0) || seatedNow ? 0.03 : 0.1;
+    // Keep dedicated views and the downed player's camera. The saved choice resumes when control returns.
+    const useEyes = alwaysFirstPerson && !!self && (selfSnap?.health ?? 0) > 0 && !self.down &&
+      !seatedNow && !droneNow && !photo.active && !killFrame && !debug.view && !debug.follow && !pinnedCamera;
+    const cabinEye = useEyes && inside ? vehicleCameraEye({
+      id: inside, seat: self.seat ?? 0, carPoses, boatPoses, aircraftPoses, fleets, carStyles: profile.carStyles,
+    }, seatEye) : null;
+    const firstPerson = !!cabinEye || (useEyes && !inside && shoulderCam);
+    // At eye level, keep nearby hands and the dashboard in view.
+    const near = firstPerson || (atEye && adsK > 0) || seatedNow ? 0.03 : 0.1;
     if (camera.near !== near) {
       camera.near = near;
       camera.updateProjectionMatrix();
@@ -6189,7 +6217,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     const zoomMode: ZoomMode | null = seatedNow ? null : gunning ? 'gunner' : flying ? (isHelicopter(predictor!.vehicle!) ? 'heli' : 'jet') : onBoat ? (navalGunner ? 'naval' : atHelmOfShip ? 'ship' : isAirboat(predictor!.vehicle!) ? 'airboat' : 'boat') : inTank ? 'tank' : inArmor ? 'armor' : inside ? 'car' : caveCam ? 'cave' : casino || indoors || sunbreakRoof !== null ? 'indoor' : 'foot';
     // With the mortar laid the wheel or a pinch zooms the spotter's view instead.
     if (mortarAimer.laid) mortarAimer.zoomBy(zoomAsked);
-    else if (zoomMode && !mapUi.isOpen) cameraZoom.zoom(zoomMode, zoomAsked);
+    else if (zoomMode && !mapUi.isOpen && !firstPerson) cameraZoom.zoom(zoomMode, zoomAsked);
     const zoomDistance = zoomMode ? cameraZoom.distance(zoomMode, frameDt) : 3.2;
     // Swimming into or out of the caves the distance glides (about half a second) instead of jumping between zooms.
     swimBase = swimmer && swimBase > 0 ? swimBase + (zoomDistance - swimBase) * Math.min(1, frameDt * 4) : zoomDistance;
@@ -6224,7 +6252,16 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     // On foot the orbit's point comes in off a wall at the right shoulder (camera-collision.ts).
     const onFootCam = !inside;
     const camCast = caveCam ? caveSphereCast : sphereCast;
-    if (onFootCam && shoulderCam) cameraCollision.shoulderPoint(camCast, headPoint, target, frameDt, camTarget);
+    if (firstPerson) {
+      if (cabinEye) {
+        camTarget.copy(cabinEye);
+        if (driveByRoof < Infinity) camTarget.lerp(driveByAt, driveByCamK);
+      } else if (swimmer) camTarget.copy(headPoint);
+      else {
+        footCameraEye(headPoint, eyeHeight, input.yaw, camWanted);
+        cameraCollision.shoulderPoint(camCast, headPoint, camWanted, frameDt, camTarget);
+      }
+    } else if (onFootCam && shoulderCam) cameraCollision.shoulderPoint(camCast, headPoint, target, frameDt, camTarget);
     else camTarget.copy(target);
     if (!onFootCam) cameraCollision.reset();
     shoulderCam = false;
@@ -6237,10 +6274,10 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     // On foot, indoors or out, a ball swept from the aim point pulls the camera in short of any wall, slab, window or
     // piece of furniture behind, and lets it back out smoothly once clear.
     let boomLength = Infinity;
-    if (onFootCam) boomLength = cameraCollision.boomPoint(camCast, camTarget, camWanted.copy(camera.position), frameDt, camera.position);
+    if (onFootCam && !firstPerson) boomLength = cameraCollision.boomPoint(camCast, camTarget, camWanted.copy(camera.position), frameDt, camera.position);
     // A diver's camera never ends up inside the seabed behind them (the reef wall's cliffs and ledges): in along the view
     // to the last point of the boom clear of the rock.
-    if ((swimmer || subUnder) && !inPool && !caveCam && !subCave) {
+    if (!firstPerson && (swimmer || subUnder) && !inPool && !caveCam && !subCave) {
       const clear = seabedClearance(layout.lands, camTarget, camera.position);
       if (clear < 1) camera.position.lerpVectors(camTarget, camera.position, clear);
     }
@@ -6264,7 +6301,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       const t = enterBoxFraction(from, offset, DESTROYER_SUPERSTRUCTURE.min, DESTROYER_SUPERSTRUCTURE.max);
       if (t < 1 && length > 0) camera.position.lerpVectors(camTarget, camera.position, Math.max(MIN_DISTANCE / length, t - 0.8 / length));
     }
-    if (!onFootCam && (flying || zoomedOut)) {
+    if (!firstPerson && !onFootCam && (flying || zoomedOut)) {
       // Pull in along the same line to just short of the first wall, glass or piece of furniture behind.
       const dx = camera.position.x - target.x;
       const dy = camera.position.y - target.y;
@@ -6282,7 +6319,10 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       camera.position.z = Math.max(CASINO_BOUNDS.north + 0.4, Math.min(CASINO_BOUNDS.south - 0.4, camera.position.z));
       camera.position.y = Math.min(CASINO_ROOM.height - 0.4, camera.position.y);
     }
-    camera.lookAt(camTarget);
+    if (firstPerson) {
+      camera.position.copy(camTarget);
+      camera.rotation.set(input.pitch, input.yaw, 0, 'YXZ');
+    } else camera.lookAt(camTarget);
     // With the camera that close, the player's own body would fill the screen.
     if (boomLength < HIDE_BODY_WITHIN && adsK < 0.5 && body) body.visible = false;
     if (ads?.view === 'mortar' && adsK > 0 && mortarAimNow) {
@@ -6360,7 +6400,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     }
     // The head-stomp finisher's cut: a low three-quarter shot, over the shoulder as the boot rises, pushed in on the head as it lands.
     const ownStomp = stomps.timeOf(playerId);
-    const stomper = ownStomp !== null && !debug.view ? avatars.get(playerId) : undefined;
+    const stomper = ownStomp !== null && !debug.view && !firstPerson ? avatars.get(playerId) : undefined;
     if (stomper && ownStomp !== null) {
       const shot = stompShot(ownStomp);
       if (shot.weight > 0.001) {
@@ -7912,8 +7952,20 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       bay.reflectionUnseen = !waterSight.update(camera, WATER_LEVEL, camera.far);
     }
     let spawnReady = false;
-    if (loading.finished) render();
-    else spawnReady = backgroundPipelines.drawReady(render);
+    // Hide only the local face for this draw. Preserve any existing seat or sight pose, even on a camera change.
+    const face = firstPerson && body?.visible ? body.getObjectByName('Bip01_Head') : undefined;
+    const hideCapsule = firstPerson && body?.visible && !body.userData.body;
+    if (face) {
+      faceScale.copy(face.scale);
+      face.scale.setScalar(0.001);
+    } else if (hideCapsule) body.visible = false;
+    try {
+      if (loading.finished) render();
+      else spawnReady = backgroundPipelines.drawReady(render);
+    } finally {
+      if (face) face.scale.copy(faceScale);
+      else if (hideCapsule) body.visible = true;
+    }
     if (!connection.started) {
       loading.step('join');
       connection.connect();

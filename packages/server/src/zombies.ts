@@ -216,6 +216,8 @@ const NODE_ARRIVE = 0.8;
 const CORPSE_TICKS = 6 * TICK_HZ;
 const KNOCK_TICKS = Math.round(0.6 * TICK_HZ);
 const SPAWN_TRIES = 40;
+/** Allow enough movement to offset even a boosted runner's approach in a single tick. */
+const MAX_CROWD_STEP = 0.31;
 const STOMP_TRIGGER = 2.8;
 const STOMP_RECOVERY = Math.round(2.5 * TICK_HZ);
 const TURN_RATE = 6;
@@ -268,6 +270,7 @@ export class Zombies {
   private readonly routes = new Map<number, Route>();
   private readonly dirty = new Set<number>();
   private living: Zombie[] = [];
+  private readonly crowd = Array.from({ length: ZOMBIE_CAP }, () => ({ x: 0, y: 0, z: 0, radius: 0, fixed: false }));
   /** Pedestrians and officers turned in the current wave (see zombieTurnBudget), and the wave that count is for. */
   private turned = { wave: 0, count: 0 };
   private nextId = ZOMBIE_ID_BASE;
@@ -302,11 +305,12 @@ export class Zombies {
     /** Points everyone starts a game with (0 in play; local testing sets more with ZOMBIE_START_POINTS). */
     private readonly startPoints = 0,
   ) {
+    if (on) sim.physics.barricades = this.barricades.panels;
     this.special = new InfectedAbilities({
       players: sim.players,
       playing: (id, tick) => this.joined.has(id) && !this.squad.protected(tick),
       clear: (a, b) => this.specialClear(a, b),
-      move: (z, x, depth, tick) => !this.barricades.attack(z, x, depth, tick, this.waves.wave) && this.specialStep(z, x, depth),
+      move: (z, x, depth, tick) => !this.barricades.attack(z, x, depth, tick, this.waves.wave) && this.tryStep(z, x, depth),
       strike: (id, amount, tick) => this.strike(id, amount, tick),
     });
   }
@@ -548,6 +552,7 @@ export class Zombies {
     }
     this.living.length = 0;
     for (const z of this.zombies.values()) if (z.health > 0) this.living.push(z);
+    if (this.living.length > 1) this.separateCrowd();
     this.hittable.length = 0;
     for (const z of this.living) this.hittable.push(z);
     for (const a of this.allies.values()) if (a.health > 0) this.hittable.push(a);
@@ -978,7 +983,7 @@ export class Zombies {
   }
 
   /** Check a short distance ahead too, so even a one-tick step cannot reach through a wall. */
-  private specialStep(z: Zombie, x: number, depth: number): boolean {
+  private tryStep(z: Zombie, x: number, depth: number): boolean {
     const dx = x - z.x;
     const dz = depth - z.z;
     const d = Math.hypot(dx, dz);
@@ -986,6 +991,79 @@ export class Zombies {
     z.x = x;
     z.z = depth;
     return true;
+  }
+
+  /** Resolve nearby pairs after pursuit. Work on scratch positions so only the final adjustment
+   * needs a world query, even when several infected converge on the same corner. */
+  private separateCrowd(): void {
+    const { living, crowd } = this;
+    for (let i = 0; i < living.length; i++) {
+      const z = living[i]!;
+      const p = crowd[i]!;
+      p.x = z.x;
+      p.y = z.y;
+      p.z = z.z;
+      p.radius = z.strain === 'brute' ? 0.54 : 0.38;
+      p.fixed = !!z.downUntil || (z.strain !== 'ordinary' && this.special.committed(z.id));
+    }
+    // Follow-up passes handle neighbours displaced by the first. At most 32 living infected.
+    for (let pass = 0; pass < 3; pass++) {
+      let moved = false;
+      for (let i = 0; i < living.length; i++) {
+        const a = crowd[i]!;
+        for (let j = i + 1; j < living.length; j++) {
+          const b = crowd[j]!;
+          const gap = a.radius + b.radius;
+          let dx = a.x - b.x;
+          let dz = a.z - b.z;
+          const d2 = dx * dx + dz * dz;
+          if (d2 >= gap * gap || Math.abs(a.y - b.y) > 0.8 || (a.fixed && b.fixed)) continue;
+          const d = Math.sqrt(d2);
+          if (d < 0.0001) {
+            // Two arrivals can share the only valid spawn. Give them a stable direction without consuming game RNG.
+            const angle = (living[i]!.id + living[j]!.id) * 2.4;
+            dx = Math.cos(angle);
+            dz = Math.sin(angle);
+          } else {
+            dx /= d;
+            dz /= d;
+          }
+          const push = (gap - d) * (a.fixed || b.fixed ? 1 : 0.5);
+          // A little sideways give lets a straight queue fan out instead of shoving its leader forward.
+          const side = ((living[i]!.id ^ living[j]!.id) & 1) ? 0.2 : -0.2;
+          const x = (dx - side * dz) * push;
+          const z = (dz + side * dx) * push;
+          if (!a.fixed) { a.x += x; a.z += z; }
+          if (!b.fixed) { b.x -= x; b.z -= z; }
+          moved = true;
+        }
+        // Don't let the back row push the front through a survivor.
+        if (a.fixed || (a.x === living[i]!.x && a.z === living[i]!.z)) continue;
+        for (const p of this.sim.players.values()) {
+          const dx = a.x - p.x;
+          const dz = a.z - p.z;
+          const d2 = dx * dx + dz * dz;
+          if (d2 >= 0.8 ** 2 || d2 < 1e-8 || Math.abs(a.y - p.y) > 0.8 || isDead(p)) continue;
+          const scale = 0.8 / Math.sqrt(d2);
+          a.x = p.x + dx * scale;
+          a.z = p.z + dz * scale;
+        }
+      }
+      if (!moved) break;
+    }
+    for (let i = 0; i < living.length; i++) {
+      const z = living[i]!;
+      const p = crowd[i]!;
+      const dx = p.x - z.x;
+      const dz = p.z - z.z;
+      const d2 = dx * dx + dz * dz;
+      if (d2 < 1e-8) continue;
+      // Ease out of a pile. A nudge never attacks a panel.
+      const scale = Math.min(1, MAX_CROWD_STEP / Math.sqrt(d2));
+      p.x = z.x + dx * scale;
+      p.z = z.z + dz * scale;
+      if (!this.barricades.blocked(z, p) && this.tryStep(z, p.x, p.z)) z.y = this.sim.physics.roadAt(z.x, z.z);
+    }
   }
 
   private move(z: Zombie, prey: readonly Prey[], tick: number): void {
