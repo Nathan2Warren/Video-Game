@@ -262,6 +262,12 @@ export class DriversView {
     this.pushed.set(id, { ...push, at: performance.now() });
   }
 
+  /** The last server-confirmed push and whether it triggered the graphic presentation. */
+  reaction(id: number) {
+    const push = this.pushed.get(id);
+    return push ? { x: push.x, z: push.z, headless: this.headless.has(id) } : null;
+  }
+
   /** Screenshots: drops car `id`'s drawn driver, so the next frame seats a fresh one (upright again after a slump). */
   forget(id: number): void {
     this.remove(id);

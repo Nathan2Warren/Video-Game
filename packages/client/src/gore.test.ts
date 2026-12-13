@@ -1,8 +1,58 @@
 import * as THREE from 'three/webgpu';
-import { describe, expect, it } from 'vitest';
-import { GORE, Gore, goreProfile, loadGoreSetting, markAlpha, poolRadius, Ring, runPixels } from './gore';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { GorePreference } from './gore-setting';
+import { resolveQuality } from './quality';
+import { GORE, Gore, goreProfile, loadGoreSetting, markAlpha, poolRadius, Ring, runPixels, resolveGore } from './gore';
 
 describe('gore settings', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  describe.each(['low', 'medium', 'high'] as const)('%s graphics', (tier) => {
+    it.each(['off', 'reduced', 'full', 'extreme'] as const)('honours %s independently of graphics', (setting) => {
+      const full = setting === 'full' || setting === 'extreme';
+      const policy = resolveGore(tier, '?damagePreview=1&gore=' + setting);
+      expect(policy).toMatchObject({
+        tier, setting, source: 'url', legacy: full ? 'full' : setting === 'reduced' ? 'reduced' : null,
+        cabinBlood: full, wounds: full, cuts: full, infectedWounds: full,
+      });
+      if (setting === 'off') expect(policy.profile).toBeNull();
+      else if (setting === 'reduced') {
+        expect(policy.profile).toMatchObject({ wallDecals: false, fade: 15, pools: 1, decals: { low: 8, medium: 24, high: 64 }[tier] });
+        expect(policy.profile!.spray).toBeLessThan(GORE[tier].spray);
+      } else expect(policy.profile).toEqual(GORE[tier]);
+    });
+  });
+
+  it('applies the Auto resolution before the content cap', () => {
+    const graphics = resolveQuality('auto', { mobile: true, webgpu: true });
+    expect(resolveGore(graphics.tier, '?gore=extreme')).toMatchObject({ tier: 'low', profile: GORE.low });
+  });
+
+  it('prefers a valid override, then memory, storage and Full, ignoring invalid choices', () => {
+    const preference = new GorePreference();
+    const storage = { getItem: vi.fn(() => 'invalid'), setItem: vi.fn() };
+    vi.stubGlobal('localStorage', storage);
+    expect(preference.read('?gore=unknown')).toEqual({ setting: 'full', source: 'default' });
+    storage.getItem.mockReturnValue('off');
+    expect(preference.read('?gore=bad')).toEqual({ setting: 'off', source: 'storage' });
+    preference.choose('extreme', '?gore=bad');
+    expect(storage.setItem).toHaveBeenCalledWith('gore', 'extreme');
+    preference.choose('off', '?gore=full');
+    preference.choose('bad', '');
+    expect(storage.setItem).toHaveBeenCalledTimes(1);
+    expect(preference.read('?gore=reduced')).toEqual({ setting: 'reduced', source: 'url' });
+    expect(preference.read('')).toEqual({ setting: 'extreme', source: 'memory' });
+  });
+
+  it('keeps an unsaved choice when reads and writes are blocked', () => {
+    const blocked = () => { throw new Error('blocked'); };
+    vi.stubGlobal('localStorage', { getItem: blocked, setItem: blocked });
+    const preference = new GorePreference();
+    expect(preference.read('').setting).toBe('full');
+    preference.choose('off', '');
+    expect(preference.read('')).toEqual({ setting: 'off', source: 'memory' });
+  });
+
   it('scales by tier and cuts down for reduced, none for off', () => {
     expect(GORE.low.decals).toBeLessThan(GORE.medium.decals);
     expect(GORE.medium.decals).toBeLessThan(GORE.high.decals);
@@ -17,6 +67,7 @@ describe('gore settings', () => {
   it('reads ?gore= and defaults to full', () => {
     expect(loadGoreSetting('?gore=off')).toBe('off');
     expect(loadGoreSetting('?gore=reduced')).toBe('reduced');
+    expect(loadGoreSetting('?gore=extreme')).toBe('extreme');
     expect(loadGoreSetting('')).toBe('full');
   });
 });
@@ -174,6 +225,15 @@ describe('Gore', () => {
   it('marks discard their clear pixels, so the quad never reaches the normal buffer (dark squares past ledges)', () => {
     const gore = new Gore(GORE.medium, cast);
     for (const c of gore.group.children) expect(((c as THREE.Mesh).material as THREE.Material).alphaTest).toBeGreaterThan(0);
+    gore.dispose();
+  });
+
+  it('keeps diagnostic marks on the ground in Reduced', () => {
+    const gore = new Gore(goreProfile('high', 'reduced')!, cast);
+    gore.mark(1, 1.3, 0, -1, 0, 0, 0.6);
+    gore.mark(-3, 0.8, 0, 0, 1, 0, 0.6);
+    gore.update(0.016, []);
+    expect(gore.marks).toEqual({ splats: 1, pools: 0, drops: 0, runs: 0 });
     gore.dispose();
   });
 

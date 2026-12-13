@@ -3,6 +3,7 @@ import { CAMP_LOOK, isCampLook, deepWater, EXTRAS, EYEWEAR, HATS, isGuardLook, L
 import { Placards, protesterCast, protesterLook, protesterScale } from './protest-placards';
 import { dyeBody } from './outfit-dye';
 import { UndeadHeads } from './undead-heads';
+import type { GorePolicy } from './gore';
 import { fitInfected, type InfectedFit } from './infected-outfits';
 import { dropInfectedPose, infect, unposeInfected, poseInfected } from './infected';
 import { dropBurnPose, poseBurning, unposeBurning } from './burn-pose';
@@ -119,6 +120,7 @@ const isInfected = (look: number): boolean => look >= ZOMBIE_LOOK;
 const SHADOW_MARGIN = 6;
 
 interface View {
+  calfCuts?: boolean;
   root: THREE.Group;
   loco: Locomotion | null;
   look: number;
@@ -200,8 +202,7 @@ export class PedestrianView {
   launch?: (id: number, x: number, z: number) => Launch | null;
   /** Whether someone is on fire (the snapshot): they flail as they run. */
   burning?: (id: number) => boolean;
-  /** Full gore: a crawling zombie has really lost its legs below the knee (stumps and all). */
-  legless = false;
+  private readonly crawlers = new CrawlerHistory();
   /** The world clock (s), which picks each partier's dance so every client sees the same. */
   seconds = 0;
   private partySets = new Map<string, Promise<Map<string, THREE.AnimationClip> | null>>();
@@ -230,6 +231,7 @@ export class PedestrianView {
     private crowdShadows = true,
     /** Whether a person's alpha-card mesh (lashes, fringes) casts a sun shadow (off on Low: castCharacterShadows). */
     private cardShadows = true,
+    private readonly policy: Pick<GorePolicy, 'infectedWounds' | 'cuts'> = { infectedWounds: true, cuts: false },
   ) {
     this.group.name = 'pedestrians';
     this.castSize = Math.max(1, Math.min(PED_CAST.length, castSize));
@@ -356,6 +358,12 @@ export class PedestrianView {
   setInfectedRoles(roles: readonly InfectedRole[]): void {
     this.roles.clear();
     for (const role of roles) this.roles.set(role.id, role);
+    if (this.policy.cuts) this.crawlers.roles(roles);
+  }
+
+  resetInfectedRoles(): void {
+    this.roles.clear();
+    this.crawlers.reset();
   }
 
   /**
@@ -460,7 +468,7 @@ export class PedestrianView {
 
   /** Gives a drawn body the infected skin, pose and crawl clips (a new zombie, or someone bitten who rises as one). */
   private infectView(id: number, view: View, model: THREE.Object3D, modelId?: string): void {
-    infect(model, view.look === ZOMBIE_BRUTE_LOOK ? this.bruteSkins : undefined);
+    infect(model, view.look === ZOMBIE_BRUTE_LOOK ? this.bruteSkins : undefined, this.policy.infectedWounds);
     this.heads.dress(model, id, view.look === ZOMBIE_BRUTE_LOOK, this.lod);
     // Infected on Low cast no shadows: a horde of them would double the shadow pass.
     if (!this.infectedShadows) {
@@ -676,9 +684,11 @@ export class PedestrianView {
         this.stompRing.visible = true;
         this.stompRing.position.set(p.x, p.y + 0.08, p.z);
       }
+      if (this.policy.cuts) this.crawlers.observe(p, this.roles.get(p.id));
       this.seen.add(p.id);
       if (p.act || isMarchLook(p.look)) this.partiers.add(p.id);
     }
+    if (this.policy.cuts) this.crawlers.prune(this.seen);
     for (const id of this.partiers) if (!this.seen.has(id)) this.partiers.delete(id);
     let crowd = 0;
     let others = 0;
@@ -709,10 +719,12 @@ export class PedestrianView {
         ? this.ragdolls.track(key, view.root, { id: p.id, x: p.x, y: p.y, z: p.z, yaw: p.yaw, alive: p.health > 0, down: p.down, tick, launch: p.down ? (this.launch?.(p.id, p.x, p.z) ?? null) : null }, dt, () => view.loco?.getUp() ?? null)
         : p.health <= 0 ? 'limp' : 'anim';
       const role = isInfected(p.look) ? this.roles.get(p.id) : undefined;
+      if (!p.crawl) view.calfCuts = false;
       // Mire crawls even when unharmed. Only injured walkers lose their legs.
-      if (this.legless && p.crawl && role?.strain !== 'mire') {
-        this.ragdolls?.sever(key, 'Lcalf', true);
-        this.ragdolls?.sever(key, 'Rcalf', true);
+      if (this.policy.cuts && p.crawl && !view.calfCuts && this.crawlers.injured(p.id) && this.ragdolls?.rigOf(key)) {
+        view.calfCuts = true;
+        this.ragdolls.sever(key, 'Lcalf', true);
+        this.ragdolls.sever(key, 'Rcalf', true);
       }
       // A protester's placard is up while they stand their ground (and their hands are up to hold it).
       if (view.placard) view.placard.visible = mode !== 'limp' && p.health > 0 && !p.down && !p.cower && !p.running && !isInfected(p.look) && !!view.loco;
@@ -824,4 +836,34 @@ export function framesDrawn(renderer: THREE.WebGPURenderer, n: number): Promise<
     const check = (): void => { if (renderer.info.frame >= until) resolve(); else requestAnimationFrame(check); };
     requestAnimationFrame(check);
   });
+}
+
+/** Crawl is a locomotion flag. A first sighting alone cannot distinguish an injured walker from a Mire. */
+export class CrawlerHistory {
+  private ready = false;
+  private readonly evidence = new Map<number, 'walker' | 'mire'>();
+
+  roles(roles: readonly Pick<InfectedRole, 'id' | 'strain'>[]): void {
+    this.ready = true;
+    for (const role of roles) if (role.strain === 'mire') this.evidence.set(role.id, 'mire');
+  }
+
+  observe(p: Pick<PedSnapshot, 'id' | 'look' | 'health' | 'crawl'>, role?: Pick<InfectedRole, 'strain'>): void {
+    if (!isInfected(p.look) || p.health <= 0) this.evidence.delete(p.id);
+    else if (role?.strain === 'mire') this.evidence.set(p.id, 'mire');
+    else if (this.evidence.get(p.id) !== 'mire' && (!p.crawl || (role && role.strain !== 'ordinary'))) this.evidence.set(p.id, 'walker');
+  }
+
+  injured(id: number): boolean {
+    return this.ready && this.evidence.get(id) === 'walker';
+  }
+
+  prune(seen: ReadonlySet<number>): void {
+    for (const id of this.evidence.keys()) if (!seen.has(id)) this.evidence.delete(id);
+  }
+
+  reset(): void {
+    this.ready = false;
+    this.evidence.clear();
+  }
 }

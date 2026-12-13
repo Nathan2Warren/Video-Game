@@ -1,9 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three/webgpu';
-import { infect } from './infected';
+import { infect, infectedMaterial } from './infected';
 import { infectedWear } from './infected-wear';
 
 describe('infected materials', () => {
+  it('never reuses a stained material for an intact world or changes civilian sources', () => {
+    const source = new THREE.MeshStandardMaterial({ name: 'm017_body', map: new THREE.Texture() });
+    const full = infectedMaterial(source);
+    const intact = infectedMaterial(source, undefined, false);
+    expect(intact).not.toBe(full);
+    expect(intact).not.toBe(source);
+    expect(infectedMaterial(source, undefined, false)).toBe(intact);
+    expect(infectedMaterial(source)).toBe(full);
+    expect(source.color.getHex()).toBe(0xffffff);
+  });
+
   it('shares the replacements, keeps head and cutout identities, and leaves civilian materials intact', () => {
     const map = new THREE.Texture();
     const sources = ['m017_body', 'm017_head', 'm017_opacity'].map((name, i) =>

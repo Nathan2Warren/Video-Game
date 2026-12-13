@@ -205,7 +205,7 @@ import { PickupsView } from './pickups-view';
 import { Effects } from './fx';
 import { Burns, CORPSE_FLAME, type BurnBody } from './burn-view';
 import type { Screamer } from './audio/screams';
-import { Gore, goreProfile, loadGoreSetting } from './gore';
+import { Gore, resolveGore } from './gore';
 import { blastParts, Dismember, DISMEMBER, zonePart } from './dismember';
 import { crushGore, splatGore } from './crush-gore';
 import { MESS_PELLETS, MESS_RANGE, Wounds, WOUNDS } from './wounds';
@@ -577,6 +577,8 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   /** The look this browser plays as (the editor's save, or ?look=). */
   let myLook = loadLook(location.search);
   const profile = resolveQuality((params.get('quality') as ReturnType<typeof loadQualitySetting> | null) ?? loadQualitySetting(), deviceHints());
+  const policy = resolveGore(profile.tier, location.search);
+  const goreSettings = policy.profile;
   const scale = renderScale(profile, (params.get('resolution') as ResolutionSetting | null) ?? loadResolutionSetting(), devicePixelRatio);
   // The canvas' MSAA and the scene pass' (which inherits the renderer's samples) follow the drawn pixel ratio; SMAA follows the tier (post.ts).
   const renderer = new THREE.WebGPURenderer({ antialias: scale.msaa, forceWebGL: params.has('webgl') });
@@ -1980,7 +1982,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   const pedCast = profile.tier === 'low' ? 5 : profile.tier === 'high' ? 25 : 10;
   // The Beach Club's party is drawn on top of the street's people: a phone draws the nearest few, without shadows.
   const partyLimit = profile.tier === 'low' ? 18 : profile.tier === 'high' ? 34 : 24;
-  const pedView = new PedestrianView(haveAssets ? assets : null, placeholderMaterial, pedLimit, pedRange, pedCast, personLod, profile.offscreenCharacterShadows, partyLimit, profile.tier !== 'low', profile.cardShadows);
+  const pedView = new PedestrianView(haveAssets ? assets : null, placeholderMaterial, pedLimit, pedRange, pedCast, personLod, profile.offscreenCharacterShadows, partyLimit, profile.tier !== 'low', profile.cardShadows, policy);
   pedView.venueLight = async () => ({ env: await interiorLight.load('music-hall'), intensity: profile.tier === 'low' ? CLUB_ENV_LOW : CLUB_ENV });
   pedView.infectedShadows = profile.tier !== 'low';
   // Passers-by dress for where they first appear: no sunglasses or hats under a roof, holiday colours by the sand.
@@ -2035,7 +2037,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   // Car windows: bullet holes and spider webs on the glass, blood behind someone shot at the wheel, pebbles when a pane goes.
   /** The vehicles in the latest snapshot. */
   let lastVehicles: readonly VehicleSnapshot[] = [];
-  const carGlass = new CarGlassView(profile.tier, (car, out) => fleet.bodyMatrix(car, out), (car) => cabinFor(styleFor(car.id, !!car.police, profile.carStyles)));
+  const carGlass = new CarGlassView(profile.tier, (car, out) => fleet.bodyMatrix(car, out), (car) => cabinFor(styleFor(car.id, !!car.police, profile.carStyles)), policy);
   world.scene.add(carGlass.group);
   // The officers in police boats: two to a boat, carried with the hull marine.ts draws (a crew pose's id is its boat's, or its negation for the second officer).
   const boatCrewView = new DriversView(haveAssets ? assets : null, placeholderMaterial, 6, driverRange, pedCast, personLod, (crew, out) => marine.matrixOf(Math.abs(crew.id), out), profile.carStyles, () => Infinity, boatCrewSeat);
@@ -2618,13 +2620,14 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     const hit = whales.trace(from, to);
     // Blood clouds the water: a hit on a back above the surface bleeds into the sea just under it, not into the air.
     if (!hit) return false;
+    if (!goreSettings) return true;
     fx.blood(hit.x, Math.min(hit.y, WATER_LEVEL - 0.4), hit.z, 1.2);
     // Above the surface a spatter flies back off the skin too.
     if (hit.y > WATER_LEVEL) {
       const dx = from[0]! - hit.x;
       const dz = from[2]! - hit.z;
       const flat = Math.hypot(dx, dz) || 1;
-      fx.spray(hit.x, hit.y, hit.z, dx / flat, dz / flat, 1);
+      fx.spray(hit.x, hit.y, hit.z, dx / flat, dz / flat, goreSettings.spray);
     }
     return true;
   };
@@ -2920,13 +2923,10 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   // Sharks, dolphins and manatees, and the blood a bite leaves in the water.
   const seaLife = new SeaLife(haveAssets ? assets : null, { ...profile.marine, sawgrass: glades !== null });
   world.scene.add(seaLife.group);
-  seaLife.onBlood = (x, y, z, amount) => {
-    if (goreSetting !== 'off') fx.blood(x, y, z, amount, BAY_CURRENT);
-  };
-  seaLife.onBite = (x, y, z, amount) => {
-    if (goreSetting === 'off') return;
-    fx.biteBlood(x, y, z, goreSetting === 'reduced' ? amount * 0.6 : amount, BAY_CURRENT);
-  };
+  if (goreSettings) {
+    seaLife.onBlood = (x, y, z, amount) => fx.blood(x, y, z, amount, BAY_CURRENT);
+    seaLife.onBite = (x, y, z, amount) => fx.biteBlood(x, y, z, policy.legacy === 'reduced' ? amount * 0.6 : amount, BAY_CURRENT);
+  }
   seaLife.onBreath = (x, z, size) => fx.breath(x, z, size);
   /** The reef's fish schools and the speargun's overlay. */
   // Fish are a few thousand triangles each with no LODs: Low draws a school within 40 m (about 2 px a fish beyond).
@@ -2964,7 +2964,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     if (dead) spears.carry(dead.mount, dead.at.toArray(), dead.dir.toArray(), delay, 24);
   };
   // Gulls over the water: posed from the tick; the server says which were shot (they burst in feathers) and when a flock is scared.
-  const birds = new BirdsView(profile.tier === 'low' ? 110 : 170, profile.tier !== 'low', (x, y, z) => fx.spatter(x, y, z));
+  const birds = new BirdsView(profile.tier === 'low' ? 110 : 170, profile.tier !== 'low', goreSettings ? (x, y, z) => fx.spatter(x, y, z) : undefined);
   birds.onCall = (x, y, z, alarm) => audio.gull({ x, y, z }, alarm);
   if (profile.tier !== 'low') void birds.useModel(assets);
   world.scene.add(birds.group);
@@ -2988,21 +2988,19 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   const gripAt = new THREE.Matrix4();
   const jaw = new THREE.Vector3();
   world.scene.add(fx.group);
-  // Blood: splats where shots hit people and pools under bodies, client-only, per tier (?gore=reduced|off).
-  const goreSetting = loadGoreSetting(location.search);
-  const goreSettings = goreProfile(profile.tier, goreSetting);
   // Blood lands only on the fixed world (never a car: it drives off and leaves the mark hanging in the air).
   const gore = goreSettings ? new Gore(goreSettings, (ox, oy, oz, dx, dy, dz, max) => sim.physics.surfaceRay(ox, oy, oz, dx, dy, dz, max)) : null;
   if (gore) world.scene.add(gore.group);
   // Bullet holes where each round went in (full gore), bleeding drops that fall and mark the ground, a torn chest from
   // a close shotgun blast; pools spread from the worst wounds and from stumps once the body lies still.
-  const wounds = gore && goreSetting === 'full'
+  const seatedBodies = new Set<string>();
+  const wounds = gore && policy.wounds
     ? new Wounds(WOUNDS[profile.tier], {
         drip: (x, y, z, dx, dy, dz, amount) => {
           const floor = gore.drop(x, y, z, 0.05 + amount * 0.1);
           fx.gush(x, y, z, dx, dy, dz, amount * gore.profile.spray, floor ?? y - 1.3);
         },
-      })
+      }, (key) => seatedBodies.has(key))
     : null;
   if (wounds) {
     world.scene.add(wounds.group);
@@ -3023,7 +3021,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   destructionView.onSplash = (x, z) => fx.splash(x, z, 0.3);
   // Dismemberment (full gore only): the server says which part a killing round or sword cut took; the limb flies, a
   // head bursts into bone and brain, and the stump pumps blood. Shooting the dead, and blasts, take parts off too.
-  const dismember = gore && goreSetting === 'full'
+  const dismember = gore && policy.cuts
     ? new Dismember(DISMEMBER[profile.tier], (ox, oy, oz, dx, dy, dz, max) => sim.physics.raycast(ox, oy, oz, dx, dy, dz, max)?.t ?? null, {
         gush: (x, y, z, dx, dy, dz, amount, floor) => fx.gush(x, y, z, dx, dy, dz, amount * gore.profile.spray, floor),
         burst: (x, y, z, dx, dz, amount, floor) => fx.burst(x, y, z, dx, dz, amount * gore.profile.spray, floor),
@@ -3034,7 +3032,6 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   if (dismember) {
     world.scene.add(dismember.group);
     ragdolls.stumps = (radius, part) => dismember.stump(radius, part);
-    pedView.legless = true;
     dismember.onCut = (key) => gore?.bleedOut(key);
     ragdolls.onBlastDeath = (key, b, tick) => {
       const at = ragdolls.pelvis(key, new THREE.Vector3());
@@ -3045,9 +3042,8 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   }
   // Crushed under falling rubble (the server's word, snapshot `squashed`): the head bursts, limbs tear off and fly out
   // from under the weight, blood blows out all round and pools, chunks scatter, and what's left is flattened
-  // (ragdolls). With gore off they just fall.
-  ragdolls.onCrushDeath = (key) => {
-    if (!gore) return;
+  // (ragdolls). Off and Reduced keep the ordinary fall.
+  if (gore && policy.cuts) ragdolls.onCrushDeath = (key) => {
     const at = ragdolls.pelvis(key, new THREE.Vector3());
     if (!at) return;
     const ground = gore.ground(at.x, at.y + 0.4, at.z, 3)?.y ?? at.y - 0.15;
@@ -3060,8 +3056,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     }, profile.tier === 'low');
   };
   // Killed by a fall (snapshot `splatted`): flattened where they land in a burst of blood and a spreading pool.
-  ragdolls.onSplatDeath = (key) => {
-    if (!gore) return;
+  if (gore && policy.cuts) ragdolls.onSplatDeath = (key) => {
     const at = ragdolls.pelvis(key, new THREE.Vector3());
     if (!at) return;
     const ground = gore.ground(at.x, at.y + 0.4, at.z, 3)?.y ?? at.y - 0.15;
@@ -3073,10 +3068,10 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   };
   // Shark kills: blood pulses, limbs torn off and gibs drifting down (full gore), the same on every client.
   // A dog thrown to the sharks: its body held in a frenzied shark's jaws, torn apart, the blood spreading.
-  const maul = new MaulDirector(goreSetting === 'off' ? null : goreSetting === 'reduced' ? 'reduced' : 'full');
-  const kills = new KillDirector(goreSetting === 'off' ? null : goreSetting === 'reduced' ? 'reduced' : 'full');
+  const maul = new MaulDirector(policy.legacy);
+  const kills = new KillDirector(policy.legacy);
   // (Room enough for a sea animal blown apart too: its guts float up and lie at the surface.)
-  const gibs = goreSetting === 'full' ? new Gibs(profile.tier === 'low' ? 36 : 90, (x, y, z, amount) => fx.blood(x, y, z, amount, BAY_CURRENT)) : null;
+  const gibs = policy.cuts ? new Gibs(profile.tier === 'low' ? 36 : 90, (x, y, z, amount) => fx.blood(x, y, z, amount, BAY_CURRENT)) : null;
   if (gibs) world.scene.add(gibs.mesh);
   /** A boot-crushed head throws more than a round's worth of skull and brain. */
   const STOMP_BURST_FORCE = 2.4;
@@ -3090,6 +3085,10 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     audio.bodySplat({ x, y, z });
     if (!gore) return;
     const ground = gore.ground(x, y + 0.4, z, 3)?.y ?? y - 0.1;
+    if (!policy.cuts) {
+      gore.mark(x, ground, z, 0, 1, 0, 0.55);
+      return;
+    }
     const away = Math.atan2(dz, dx);
     // Out from under the boot in a ring, weighted away from the stomper.
     for (let i = 0; i < 7; i++) {
@@ -3104,7 +3103,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   };
   // Sharks, dolphins and manatees blown apart by guns and blasts: blood, guts floating up, the same on every client.
   const seaGore = new SeaGore();
-  const seaGoreLevel: SeaGoreLevel = goreSetting === 'off' ? null : goreSetting === 'reduced' ? 'reduced' : 'full';
+  const seaGoreLevel: SeaGoreLevel = policy.legacy;
   const seaGoreSinks: SeaGoreSinks = {
     blood: (x, y, z, amount) => fx.blood(x, y, z, amount, BAY_CURRENT),
     chunks: (x, y, z, count, size, look) => gibs?.burst(x, y, z, count, size, look),
@@ -3113,7 +3112,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   // A feeding frenzy: white water where a shark thrashes at the surface, and its jaws take what floats in the blood.
   seaLife.onChurn = (x, z, size) => {
     fx.thrash(x, z, size);
-    if (goreSetting !== 'off') fx.blood(x, WATER_LEVEL - 0.12, z, size, BAY_CURRENT);
+    if (goreSettings) fx.blood(x, WATER_LEVEL - 0.12, z, size, BAY_CURRENT);
   };
   seaLife.onGatorCall = (at, kind) => audio.gatorCall(at, kind);
   seaLife.onGatorWater = (kind, x, y, z, yaw, size, dt) => {
@@ -3123,7 +3122,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     else if (kind === 'churn') {
       fx.whitewater(x, z, Math.min(0.75, size));
       // Blood clouding up round it as it rolls (a little each time: it builds up).
-      if (goreSetting !== 'off' && Math.random() < 0.3) fx.blood(x, WATER_LEVEL - 0.15, z, 0.25, BAY_CURRENT);
+      if (goreSettings && Math.random() < 0.3) fx.blood(x, WATER_LEVEL - 0.15, z, 0.25, BAY_CURRENT);
     } else fx.bubbles(x, y, z, size, 0.8);
   };
   seaLife.onSnap = (x, y, z) => {
@@ -3733,7 +3732,10 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       // A shotgun's pellets in someone's torso from close by tear one bloody mess instead of a pattern of holes.
       const messes = new Map<string, { from: readonly number[]; to: number[]; n: number }>();
       if (wounds) {
+        seatedBodies.clear();
+        for (const p of snapshot.players) if (p.vehicle) seatedBodies.add(`p${p.id}`);
         for (const shot of snapshot.shots) {
+          if (shot.seated && shot.target) seatedBodies.add(bodyKey(shot.target, snapshot));
           if (!shot.target || shot.head || (shot.zone ?? 0) !== 0) continue;
           const id = `${shot.shooter}:${shot.target}`;
           const m = messes.get(id) ?? { from: shot.from, to: [0, 0, 0], n: 0 };
@@ -3754,7 +3756,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
         shotsSeen++;
         if (shot.target) {
           zombieHits?.record(shot, playerId, snapshot.peds, lastSnapshotAt);
-          debug.hits.push({ shooter: shot.shooter, target: shot.target, head: shot.head, zone: shot.zone ?? 0, sever: !!shot.sever });
+          debug.hits.push({ tick: snapshot.tick, shooter: shot.shooter, target: shot.target, head: shot.head, zone: shot.zone ?? 0, sever: !!shot.sever });
           if (debug.hits.length > 30) debug.hits.shift();
         }
         ragdolls.shot({ tick: snapshot.tick, target: shot.target, from: shot.from, to: shot.to, head: shot.head });
@@ -3772,21 +3774,22 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
         }
         // A round that comes down on the bay (not into a person or a car): a small spout and a plop where it meets the surface.
         if (!shot.target && !shot.seated && shot.car === undefined) shotSplash(shot.from, shot.to);
-        if (gore && shot.target) {
+        if (gore && (shot.target || shot.seated)) {
           fx.spray(shot.to[0], shot.to[1], shot.to[2], dir[0] / flat, dir[2] / flat, (shot.head ? 1.8 : 1) * gore.profile.spray);
+        }
+        if (gore && shot.target) {
           // Someone hit in their seat bleeds in the cabin (car-glass-view.ts), not on the road under the door (#783).
           if (bleedsOnGround(shot)) gore.hit(shot.to, dir, shot.head);
           if (wounds && !messes.has(`${shot.shooter}:${shot.target}`)) wounds.hit(ragdolls, bodyKey(shot.target, snapshot), shot.from, shot.to);
           // A killing round to a head or a limb: it comes off once the body goes down here.
           const part = shot.sever && shot.zone ? zonePart(shot.zone) : null;
           if (dismember && part) dismember.call(bodyKey(shot.target, snapshot), part, dir, part === 'head' ? 1 : 1.2);
-        } else if (gore && shot.seated) {
-          // A traffic driver shot through the glass: blood in the cabin, and a head gone with a killing headshot.
-          fx.spray(shot.to[0], shot.to[1], shot.to[2], dir[0] / flat, dir[2] / flat, (shot.head ? 1.8 : 1) * gore.profile.spray);
-          if (shot.car !== undefined && shot.sever && shot.head) drivers.behead(shot.car);
+        } else if (shot.seated && !shot.target) {
+          // Target zero belongs to traffic. The driver still reacts with blood and cuts disabled.
+          if (policy.cuts && shot.car !== undefined && shot.sever && shot.head) drivers.behead(shot.car);
           // Which way the round was flying in the car's frame: the driver goes down that way.
           const hitCar = shot.car !== undefined ? sim.vehicles.get(shot.car) : undefined;
-          if (hitCar) drivers.push(hitCar.id, { x: dir[0] * Math.cos(hitCar.yaw) - dir[2] * Math.sin(hitCar.yaw), z: dir[0] * Math.sin(hitCar.yaw) + dir[2] * Math.cos(hitCar.yaw) });
+          if (hitCar) drivers.push(hitCar.id, pushInCar(dir, hitCar.yaw));
         } else if (gore && !shot.target && bleedWhale(shot.from, shot.to)) {
           // Into a whale or the giant squid: a puff of blood where it went in, nothing more (they can't be killed).
         } else if (gore && !shot.target && waterBlood.bullet(shot.to[0], shot.to[1], shot.to[2], drawnAnimals)) {
@@ -3858,7 +3861,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
         ragdolls.blast({ tick: snapshot.tick, x: b.x, y: b.y, z: b.z });
       }
       for (const id of snapshot.squashed ?? []) {
-        if (gore) ragdolls.crush(id, snapshot.tick);
+        if (policy.cuts) ragdolls.crush(id, snapshot.tick);
         const at = whereIs(id, snapshot);
         if (at) audio.bodyCrush(at);
       }
@@ -3871,7 +3874,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
         if (at) audio.windscreenThrow({ x: at.x, y: at.y + 1, z: at.z });
       }
       for (const id of snapshot.splatted ?? []) {
-        if (gore) ragdolls.splat(id, snapshot.tick);
+        if (policy.cuts) ragdolls.splat(id, snapshot.tick);
         const at = whereIs(id, snapshot);
         if (at) audio.bodySplat(at);
       }
@@ -4120,7 +4123,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       if (!zombieRoom) return;
       pedView.setInfectedRoles(state.infected);
       if (state.infected.length || state.marks.length || state.zones.length) {
-        infected ??= new InfectedView(pedView.group, (id) => pedView.infectedFit(id), (id) => drawnAt(id) ?? (id === playerId ? selfSnap : null));
+        infected ??= new InfectedView(pedView.group, (id) => pedView.infectedFit(id), (id) => drawnAt(id) ?? (id === playerId ? selfSnap : null), policy.infectedWounds);
         infected.state = state;
       } else if (infected) infected.state = null;
     },
@@ -4236,10 +4239,8 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       zombieHits = undefined;
       voice.team(false);
       squadUi.update(null);
-      if (infected) {
-        infected.state = null;
-        pedView.setInfectedRoles([]);
-      }
+      if (infected) infected.state = null;
+      pedView.resetInfectedRoles();
       status = `disconnected: ${reason}`;
       if (ended) return;
       // A deploy: the new server is already taking joins. A new build: this page is stale. Either way reload into
@@ -4750,7 +4751,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
      * The vehicles and people of the snapshot of this server tick, as a frame drawing that tick shows them (null if the
      * buffer doesn't hold it). Tests compare two clients here: each page's last drawn frame is at a tick of its own.
      */
-    worldAt: (tick: number) => (buffer.hasTick(tick) ? { vehicles: buffer.sampleVehicles(tick, TICK_DT), peds: buffer.samplePeds(tick, TICK_DT) } : null),
+    worldAt: (tick: number) => (buffer.hasTick(tick) ? { players: buffer.sample(tick, TICK_DT), vehicles: buffer.sampleVehicles(tick, TICK_DT), peds: buffer.samplePeds(tick, TICK_DT) } : null),
     get pedsDrawn() { return pedView.drawn; },
     /** Quads of the march's placards and banner drawn this frame (pilar-march-view.ts). */
     get marchSigns() { return marchView.shown; },
@@ -4758,6 +4759,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     get dogsDrawn() { return dogView.drawn; },
     /** A drawn dog's root (screenshots and tests). */
     dogRoot: (id: number) => dogView.drawnAs(id),
+    driverReaction: (id: number) => drivers.reaction(id),
     get driversDrawn() { return drivers.drawn; },
     /** For tests and screenshots: where the head of whoever sits at car `id`'s wheel is, as this client last heard of the car. */
     seatHead(id: number): [number, number, number] | null {
@@ -4767,7 +4769,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       return fromCarFrame(v, ...cabinHead(c));
     },
     /** Car windows: marks on the glass and pebbles in the road. */
-    get carGlass() { return { marks: carGlass.markCount, pebbles: carGlass.livePebbles }; },
+    get carGlass() { return { marks: carGlass.markCount, blood: carGlass.bloodCount, pebbles: carGlass.livePebbles }; },
     get boatCrewDrawn() { return boatCrewView.drawn; },
     /** Police helicopters as drawn (interpolated), and how many have a model in the scene. */
     get helis() { return helis; },
@@ -4904,8 +4906,9 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     goreWound: (key: string, from: number[], to: number[], big = false) => wounds?.hit(ragdolls, key, from, to, big) ?? false,
     goreBody: (x: number, y: number, z: number, on = true) => {
       debugBodies.length = 0;
-      if (on) debugBodies.push({ key: 'debug', x, y, z });
+      if (gore && on) debugBodies.push({ key: 'debug', x, y, z });
     },
+    get goreChoice() { return { setting: policy.setting, source: policy.source, tier: policy.tier }; },
     get gore() { return gore ? { ...gore.marks, hits: gore.hits } : null; },
     /** Dismemberment counts (limbs lying about, chunks, bleeding stumps, heads burst, limbs cut); null below full gore. */
     get dismember() { return dismember?.counts ?? null; },
@@ -5092,11 +5095,10 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     /** Screenshots: a round flying along (x, z) in car `id`'s frame went through its driver (the next slump goes that way); `forgetDriver` seats a fresh one. */
     pushDriver: (id: number, x: number, z: number) => drivers.push(id, { x, z }),
     forgetDriver: (id: number) => drivers.forget(id),
-    /** Screenshots: a round from `from` to `to` through the driver of car `id` (the blood and the push), as the server would report it. */
+    /** Replay the glass portion of a seated hit without removing the other cars' marks. */
     seatedShot: (id: number, from: number[], to: number[]) => {
-      const v = sim.vehicles.get(id);
-      if (!v) return;
-      carGlass.sync([v], [{ shooter: 0, from: from as [number, number, number], to: to as [number, number, number], target: 0, head: false, car: id, seated: true }], true);
+      if (!sim.vehicles.has(id)) return;
+      carGlass.sync(lastVehicles.filter((car) => !isBoat(car)), [{ shooter: 0, from: from as [number, number, number], to: to as [number, number, number], target: 0, head: false, car: id, seated: true }], true);
     },
     /** Screenshots: a small-arms hit now, `metal` (a car's body: pale sparks) or a wall's (dust and chips), at a point struck along (dx, dy, dz). */
     bulletHit(x: number, y: number, z: number, dx: number, dy: number, dz: number, metal: boolean) {
@@ -5108,7 +5110,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     /** Screenshot camera following our own body: [right, up, back] (m) in its heading's frame, or null. */
     follow: null as number[] | null,
     /** The last hits on people the server reported (who, which part, whether it came off), for tests. */
-    hits: [] as { shooter: number; target: number; head: boolean; zone: number; sever: boolean }[],
+    hits: [] as { tick: number; shooter: number; target: number; head: boolean; zone: number; sever: boolean }[],
     /** For screenshots: seat a street-cast driver (1 + look) in a car by id. */
     occupants: {} as Record<number, number>,
     /** For screenshots: draws these cars at these poses instead of where the server has them (replaying a recorded tumble frame by frame). */
@@ -6920,7 +6922,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     ragdolls.step(frameDt);
     if (gore) {
       // A body that burnt doesn't bleed out on the ground: the fire seared it.
-      const still = ragdolls.bodies().filter((b) => !b.simulating && !burns.has(Number(b.key.slice(1))));
+      const still = ragdolls.bodies().filter((b) => !b.simulating && !seatedBodies.has(b.key) && !burns.has(Number(b.key.slice(1))));
       const bleeding: { key: string; x: number; y: number; z: number }[] = [...still, ...debugBodies];
       if (wounds) {
         wounds.update(frameDt, (key) => ragdolls.aliveOf(key));
@@ -7233,7 +7235,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       const lowTier = profile.tier === 'low';
       if (e.kind === 'start') {
         gibs?.burst(d.x, WATER_LEVEL - 0.3, d.z, lowTier ? 4 : 8, 1.4);
-        fx.blood(d.x, WATER_LEVEL - 0.4, d.z, 2.6, BAY_CURRENT);
+        if (goreSettings) fx.blood(d.x, WATER_LEVEL - 0.4, d.z, 2.6, BAY_CURRENT);
         fx.thrash(d.x, d.z, 1.2);
       } else if (e.kind === 'pulse') {
         // A spreading cloud: more with each pulse the longer it goes, a little off the body each time.

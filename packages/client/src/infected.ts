@@ -5,10 +5,11 @@ import { solveElbow } from './weapons';
 import { infectedWear } from './infected-wear';
 
 const cache = new WeakMap<THREE.Material, THREE.Material>();
+const intact = new WeakMap<THREE.Material, THREE.Material>();
 
 /** One stained, threadbare version of each street body, shared by the horde. */
-export function infectedMaterial(source: THREE.Material, bruteSkins?: Map<THREE.Material, THREE.Material>): THREE.Material {
-  const skins = bruteSkins ?? cache;
+export function infectedMaterial(source: THREE.Material, bruteSkins?: Map<THREE.Material, THREE.Material>, wounds = true): THREE.Material {
+  const skins = bruteSkins ?? (wounds ? cache : intact);
   const hit = skins.get(source);
   if (hit) return hit;
   const src = source as THREE.MeshStandardMaterial;
@@ -37,8 +38,6 @@ export function infectedMaterial(source: THREE.Material, bruteSkins?: Map<THREE.
   const grain = texture(mask, uv().mul(1.08).add(variation.w));
   const mottling = texture(mask, uv().mul(0.076).add(variation.w));
   const noise = grain.b.sub(0.5).add(mottling.b.sub(0.5).mul(0.65));
-  const xy = vec2(p.x.mul(variation.x).add(p.z.mul(0.18)), p.y.add(p.z.mul(0.27)));
-  const wear = texture(mask, xy.mul(0.25).add(variation.yz).add(noise.mul(0.0029)));
 
   // The original atlases bake cloth and skin together. Pick out the warm complexion and count the
   // outstretched hands even in deep shadow. Veins interrupt a waxy, bruised pallor.
@@ -53,6 +52,15 @@ export function infectedMaterial(source: THREE.Material, bruteSkins?: Map<THREE.
   // Dirt accumulates in the lower hems. An old stain darkens the weave around the red, wetter centre.
   const mud = smoothstep(0.22, 0.97, p.y.negate().add(noise.mul(0.5)));
   out = mix(out, out.mul(0.34).add(vec3(0.038, 0.026, 0.015)), mud);
+  // The intact variant keeps the pallor, dirt and role tint, without the stain or torn fabric layers.
+  if (!wounds) {
+    m.colorNode = vec4(out.mul(tint), texel.a);
+    m.roughnessNode = float(0.94).sub(skin.mul(0.136));
+    skins.set(source, m);
+    return m;
+  }
+  const xy = vec2(p.x.mul(variation.x).add(p.z.mul(0.18)), p.y.add(p.z.mul(0.27)));
+  const wear = texture(mask, xy.mul(0.25).add(variation.yz).add(noise.mul(0.0029)));
   const wet = smoothstep(0.43, 0.9, wear.r.add(noise.mul(0.32)));
   const sweat = smoothstep(0.23, 0.6, p.y).mul(float(1).sub(mottling.b));
   out = out.mul(float(1).sub(wear.r.mul(0.67)).sub(sweat.mul(0.31)));
@@ -74,10 +82,10 @@ export function infectedMaterial(source: THREE.Material, bruteSkins?: Map<THREE.
 }
 
 /** Gives a body the infected skin in place (the materials are shared, so nothing is cloned or needs freeing per body). */
-export function infect(model: THREE.Object3D, bruteSkins?: Map<THREE.Material, THREE.Material>): void {
+export function infect(model: THREE.Object3D, bruteSkins?: Map<THREE.Material, THREE.Material>, wounds = true): void {
   // Broaden the silhouette while keeping the head at normal height and the rig planted.
   if (bruteSkins) model.scale.multiply(new THREE.Vector3(1.3, 1, 1.15));
-  const skin = (m: THREE.Material) => infectedMaterial(m, bruteSkins);
+  const skin = (m: THREE.Material) => infectedMaterial(m, bruteSkins, wounds);
   model.traverse((o) => {
     const mesh = o as THREE.Mesh;
     if (!mesh.isMesh) return;
@@ -87,7 +95,10 @@ export function infect(model: THREE.Object3D, bruteSkins?: Map<THREE.Material, T
 
 /** Frees the shared skins (when the pedestrian view goes). */
 export function disposeInfected(sources: Iterable<THREE.Material>): void {
-  for (const s of sources) cache.get(s)?.dispose();
+  for (const s of sources) {
+    cache.get(s)?.dispose();
+    intact.get(s)?.dispose();
+  }
 }
 
 const SIDES = ['L', 'R'] as const;

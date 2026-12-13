@@ -234,7 +234,7 @@ export class Wounds {
   private wounds: Wound[] = [];
   private rng = createRng(77);
 
-  constructor(readonly profile: WoundProfile, private sinks: WoundSinks) {
+  constructor(readonly profile: WoundProfile, private sinks: WoundSinks, private readonly seated: (key: string) => boolean = () => false) {
     const material = (map: THREE.Texture): THREE.MeshStandardNodeMaterial => {
       // Cut out, not blended: wet, so it catches the light; drawn over the skin it sits on.
       const m = new THREE.MeshStandardNodeMaterial({ map, alphaTest: 0.35, roughness: 0.3, metalness: 0, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 });
@@ -294,7 +294,8 @@ export class Wounds {
       extra.push(this.stick(place, at, n, material as THREE.MeshStandardNodeMaterial, size));
     }
     this.wounds.push({ key, mesh, extra, part: place.part, age: 0, dead: -1, big, next: this.rng.next() * 0.3 });
-    // The shell's worth of blood at once.
+    // Keep the attachment in the cabin without dropping blood onto the road.
+    if (this.seated(key)) return true;
     for (let i = 0; i < 3; i++) this.sinks.drip(place.at.x, place.at.y, place.at.z, place.normal.x, place.normal.y + 0.3, place.normal.z, 2.2);
     return true;
   }
@@ -334,7 +335,7 @@ export class Wounds {
       if (!alive && w.dead < 0) w.dead = 0;
       else if (!alive) w.dead += dt;
       const strength = alive ? Math.max(0, 1 - w.age / BLEED_SECONDS) : Math.max(0, 1 - w.dead / POUR_SECONDS);
-      if (strength <= 0) continue;
+      if (strength <= 0 || this.seated(w.key)) continue;
       w.next -= dt;
       if (w.next > 0) continue;
       const rate = this.profile.drips * (alive ? 1 : 2) * (w.big ? 2.5 : 1);

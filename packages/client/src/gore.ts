@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { instancedDynamicBufferAttribute, texture } from 'three/tsl';
 import { createRng } from '@game/shared';
+import { gorePreference, type GoreChoice, type GoreSetting } from './gore-setting';
 import type { QualityTier } from './quality';
 
 /**
@@ -11,7 +12,7 @@ import type { QualityTier } from './quality';
  * ragdolls already on screen. Four instanced draws, recycled oldest first.
  */
 
-export type GoreSetting = 'full' | 'reduced' | 'off';
+export { loadGoreSetting, type GoreSetting } from './gore-setting';
 
 export interface GoreProfile {
   /** Splats on the ground and walls alive at once. */
@@ -39,17 +40,26 @@ export function goreProfile(tier: QualityTier, setting: GoreSetting): GoreProfil
   return setting === 'reduced' ? { decals: Math.max(8, Math.round(p.decals / 4)), pools: 1, spray: p.spray * 0.4, wallDecals: false, fade: Math.min(p.fade, 15) } : p;
 }
 
-/** `?gore=off|reduced` (for players who want less) wins over the saved setting; full by default. */
-export function loadGoreSetting(search: string): GoreSetting {
-  const flag = new URLSearchParams(search).get('gore');
-  if (flag === 'off' || flag === 'reduced' || flag === 'full') return flag;
-  try {
-    const saved = localStorage.getItem('gore');
-    if (saved === 'off' || saved === 'reduced' || saved === 'full') return saved;
-  } catch {
-    // Storage can be blocked: full.
-  }
-  return 'full';
+export interface GorePolicy extends GoreChoice {
+  tier: QualityTier;
+  profile: GoreProfile | null;
+  legacy: 'full' | 'reduced' | null;
+  cabinBlood: boolean;
+  wounds: boolean;
+  cuts: boolean;
+  infectedWounds: boolean;
+}
+
+/** Resolve once per world. Extreme uses Full's existing effects and caps until it has its own detail. */
+export function resolveGore(tier: QualityTier, search: string): GorePolicy {
+  const choice = gorePreference.read(search);
+  const { setting } = choice;
+  const full = setting === 'full' || setting === 'extreme';
+  return {
+    ...choice, tier, profile: goreProfile(tier, setting),
+    legacy: full ? 'full' : setting === 'reduced' ? 'reduced' : null,
+    cabinBlood: full, wounds: full, cuts: full, infectedWounds: full,
+  };
 }
 
 /** Opacity of a mark `age` seconds old that lasts `fade` seconds: full, then gone over the last quarter. */
@@ -464,7 +474,7 @@ export class Gore {
    */
   mark(x: number, y: number, z: number, nx: number, ny: number, nz: number, size: number): void {
     if (ny > 0.5) this.onGround(this.splats, x, y + 0.5, z, size, SPLAT_EXTENT);
-    else this.onWall(x, y, z, nx, nz, size);
+    else if (this.profile.wallDecals) this.onWall(x, y, z, nx, nz, size);
   }
 
   /**

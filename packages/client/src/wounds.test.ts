@@ -115,6 +115,25 @@ describe('bullet wounds', () => {
     r.dispose();
   });
 
+  it('attaches a seated wound without the initial burst or ongoing drops on the street', () => {
+    const r = new Ragdolls(physics, 8);
+    const { root } = avatar(7);
+    run(r, root, person(), 0.05);
+    const chest = partAt(r, 'chest');
+    let drips = 0;
+    let seated = true;
+    const wounds = new Wounds(WOUNDS.medium, { drip: () => drips++ }, () => seated);
+    wounds.hit(r, 'p7', [chest.x, chest.y, chest.z - 3], [chest.x, chest.y, chest.z], true);
+    expect(wounds.count).toBe(1);
+    for (let i = 0; i < 20; i++) wounds.update(0.05, () => true);
+    expect(drips).toBe(0);
+    seated = false;
+    for (let i = 0; i < 20; i++) wounds.update(0.05, () => true);
+    expect(drips).toBeGreaterThan(0);
+    wounds.dispose();
+    r.dispose();
+  });
+
   it('a close shotgun blast leaves one big torn wound and throws blood at once; the cap drops the oldest', () => {
     const r = new Ragdolls(physics, 8);
     const { root } = avatar(7);

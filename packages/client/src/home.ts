@@ -1,4 +1,5 @@
 import { loadQualitySetting, loadResolutionSetting, saveQualitySetting, saveResolutionSetting, type QualitySetting, type ResolutionSetting } from './quality';
+import { gorePreference, type GoreSetting } from './gore-setting';
 import { showInfectedGuide } from './infected-guide';
 import { ZombieLeaderboard } from './zombie-leaderboard';
 import { showCredits } from './credits';
@@ -114,6 +115,9 @@ const CSS = `@font-face{font-family:'Saira SC';font-weight:600;font-display:swap
 .home-hint{margin:6px 2px 0;font-size:12px;opacity:.55}
 .home-empty{padding:12px 14px;background:var(--panel);border:1px solid var(--line);font:13px/1.4 var(--mono);opacity:.75}
 .home-set{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:52px;padding:8px 14px;margin-bottom:8px;background:var(--panel);border:1px solid var(--line)}
+.home-gore-row{flex-wrap:wrap;gap:5px 12px}
+.home-gore-row small{flex-basis:100%;color:var(--ink);opacity:.8;font:13px/1.4 var(--mono)}
+.home-gore-row select:disabled{opacity:.85;cursor:default}
 .home-set select{font:inherit;color:var(--ink);background:var(--deep);border:1px solid rgba(255,120,150,.3);padding:6px 8px;min-height:36px}
 .home .home-controls{display:block;width:100%;margin-bottom:8px;padding:12px 14px;text-align:left;background:linear-gradient(90deg,rgba(255,122,46,.3),rgba(255,92,140,.24));border:1px solid var(--hot);color:var(--ink)}
 .home-controls small{display:block;opacity:.75;font-size:13px}
@@ -226,6 +230,11 @@ export function showHome(options: HomeOptions): () => void {
       <div class="home-friends-sec"><div class="home-head"><h2>Friends</h2><span class="home-online"></span></div><div class="home-friends"></div></div>
       <h2>Settings</h2>
       <label class="home-set">Graphics <select class="home-quality"><option value="auto">Auto</option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label>
+      <div class="home-set home-gore-row">
+        <label for="home-gore">Gore</label>
+        <select class="home-gore" id="home-gore" aria-describedby="home-gore-help"><option value="off">Off</option><option value="reduced">Reduced</option><option value="full">Full</option><option value="extreme">Extreme</option></select>
+        <small id="home-gore-help" aria-live="polite"></small>
+      </div>
       <label class="home-set">Resolution <select class="home-resolution"><option value="auto">Auto</option><option value="sharp">Sharp</option><option value="balanced">Balanced</option><option value="fast">Fast</option></select></label>
       <button type="button" class="home-controls"><b>Controls</b><small>Every key and button, by what you are doing</small></button>
       <button type="button" class="home-credits"><b>Credits</b><small>The artists and projects behind the game’s models, sounds and code</small></button>
@@ -335,6 +344,25 @@ export function showHome(options: HomeOptions): () => void {
   });
   quality.value = loadQualitySetting();
   quality.addEventListener('change', () => saveQualitySetting(quality.value as QualitySetting));
+  const gore = root.querySelector<HTMLSelectElement>('.home-gore')!;
+  const help = root.querySelector<HTMLElement>('#home-gore-help')!;
+  const descriptions: Record<GoreSetting, string> = {
+    off: 'No blood or visible wounds.',
+    reduced: 'Light spray and brief ground stains.',
+    full: 'Blood, persistent wounds and dismemberment.',
+    extreme: 'Currently shows the same effects as Full.',
+  };
+  const showGore = () => {
+    const choice = gorePreference.read(location.search);
+    gore.value = choice.setting;
+    gore.disabled = choice.source === 'url';
+    help.textContent = descriptions[choice.setting] + (gore.disabled ? ' Locked by this link. Your saved choice is unchanged.' : '');
+  };
+  showGore();
+  gore.addEventListener('change', () => {
+    gorePreference.choose(gore.value, location.search);
+    showGore();
+  });
   // How sharp the 3D view is drawn on high-density screens (Auto: the graphics tier's own cap). Read when a world starts.
   const resolution = root.querySelector<HTMLSelectElement>('.home-resolution')!;
   resolution.value = loadResolutionSetting();
