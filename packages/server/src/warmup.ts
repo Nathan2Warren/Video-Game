@@ -1,4 +1,4 @@
-import { Buttons, MAINLAND, MAX_HEAT, physicsStepProbe, type InputCommand } from '@game/shared';
+import { BELT_TICKS, Buttons, MAINLAND, MAX_HEAT, physicsStepProbe, type InputCommand } from '@game/shared';
 import { setFlagsFromString } from 'node:v8';
 import type { MiamiPolyModule } from './miami-zone';
 import type { Room } from './room';
@@ -99,8 +99,9 @@ function play(room: Room, ticks: number): { room: Room; step(t: number): void; r
     room,
     step(t: number): void {
       const seq = t;
-      // Into the car at once, then round in wide circles, hitting what it hits.
-      const drive: InputCommand = t < 15
+      // Into the car at once, sitting still until the belt clicks on (eject.ts: a hard head-on crash doesn't throw a belted
+      // driver out through the windscreen, ending the drive), then round in wide circles, hitting what it hits.
+      const drive: InputCommand = t < BELT_TICKS + 5
         ? { seq, moveX: 0, moveZ: 0, yaw: car.yaw, buttons: t === 2 ? Buttons.Use : 0 }
         : { seq, moveX: Math.sin(t / 90) * 0.6, moveZ: -1, yaw: 0, buttons: 0 };
       room.receiveInputs(driver, [drive]);

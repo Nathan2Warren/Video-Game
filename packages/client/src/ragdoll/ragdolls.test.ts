@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import * as THREE from 'three/webgpu';
-import { Axle, beachGround, CHEETAH, CITY, HARBOR_BEACH, initPhysics, KNOCKDOWN_TICKS, MAINLAND, PhysicsWorld, TICK_DT, WATER_LEVEL } from '@game/shared';
+import { Axle, beachGround, carThrow, CHEETAH, CITY, HARBOR_BEACH, initPhysics, KNOCKBACK_DECEL, KNOCKDOWN_TICKS, THROW_LIE_TICKS, MAINLAND, PhysicsWorld, TICK_DT, WATER_LEVEL } from '@game/shared';
 import { buildRig, PARTS } from './rig';
 import { CRUSH_FLAT, CRUSH_SECONDS, CRUSH_SPREAD, crushSquash, GETUP_SECONDS, GRIP_EASE, Ragdolls, type PersonState } from './ragdolls';
 import { chooseImpact, shotPush } from './impact';
@@ -587,6 +587,60 @@ describe('hit by a car as drawn', () => {
       // Thrown on the way the car was going, once.
       expect(at(bones.get('Pelvis')!).z).toBeLessThan(s.z - 1);
       expect(hits).toEqual([5]);
+      r.dispose();
+    });
+  }
+
+  for (const speed of [10, 18]) {
+    it(`hit at ${speed} m/s, the body flies along the server's throw and gets up where it lands, not pulled back to the hit`, () => {
+      const r = new Ragdolls(physics, 8);
+      const { root, bones } = avatar(34);
+      const s0 = person({ z: spawn.z + 20 });
+      run(r, root, s0, 0.1, 'p7');
+      const car = { id: 5, x: s0.x + 0.3, z: s0.z + CHEETAH.halfLength + 1, yaw: 0, speed, lateral: 0 };
+      // The server's path (shared knock-throw.ts): the arc for its air ticks, then the slide to a stop. Its word comes
+      // 150 ms after the bumper touches, with the server's position as far along the throw by then.
+      const thrown = carThrow(car, CHEETAH.halfWidth, s0.x, s0.z);
+      const server = { x: s0.x, z: s0.z, vx: 0, vz: 0, ticks: -1 };
+      let touched = -1;
+      let lying = -1;
+      let rose = -1;
+      let stoppedAt = -1;
+      for (let f = 0; f < 60 * 7; f++) {
+        if (touched < 0) {
+          car.z -= speed / 60;
+          r.setCars([{ ...car }]);
+          if (car.z - CHEETAH.halfLength < s0.z + 0.3) {
+            touched = f;
+            [server.vx, server.vz, server.ticks] = [thrown.vx, thrown.vz, 0];
+          }
+        } else r.setCars([]);
+        if (server.ticks >= 0) {
+          // Two frames a tick: the air carries the throw on, the ground slows it.
+          const speedNow = Math.hypot(server.vx, server.vz);
+          if (server.ticks / 2 >= thrown.air && speedNow > 0) {
+            const k = Math.max(0, speedNow - KNOCKBACK_DECEL / 60) / speedNow;
+            server.vx *= k;
+            server.vz *= k;
+          }
+          server.x += server.vx / 60;
+          server.z += server.vz / 60;
+          server.ticks++;
+        }
+        // Down until KNOCKDOWN_TICKS after the hit and THROW_LIE_TICKS after the throw stops, as the server has it.
+        if (server.ticks > 0 && stoppedAt < 0 && server.vx === 0 && server.vz === 0) stoppedAt = f;
+        const down = touched >= 0 && f >= touched + 9 && (f < touched + KNOCKDOWN_TICKS * 2 || stoppedAt < 0 || f < stoppedAt + THROW_LIE_TICKS * 2);
+        const pelvis = at(bones.get('Pelvis')!);
+        const mode = run(r, root, { ...s0, x: touched >= 0 && f >= touched + 9 ? server.x : s0.x, z: touched >= 0 && f >= touched + 9 ? server.z : s0.z, down, tick: 100 + f }, 1 / 60, 'p7');
+        if (mode === 'limp') lying = Math.hypot(pelvis.x - server.x, pelvis.z - server.z);
+        else if (touched >= 0 && rose < 0) rose = lying;
+      }
+      // The get-up starts from the body as it lies, close to the server's spot: nothing to drag back over.
+      expect(rose).toBeGreaterThanOrEqual(0);
+      expect(rose).toBeLessThan(1.5);
+      // Thrown well clear of where they stood, and standing where the throw ended.
+      expect(server.z).toBeLessThan(s0.z - speed * 0.6);
+      expect(Math.hypot(root.position.x - server.x, root.position.z - server.z)).toBeLessThan(0.05);
       r.dispose();
     });
   }

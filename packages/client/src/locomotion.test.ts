@@ -131,6 +131,18 @@ describe('Locomotion get-up', () => {
     expect(at(1)).toBeCloseTo(1, 2);
   });
 
+  it('running off before the stand-up is over cuts it short: standing within the hand-back, not crouched on the move', () => {
+    const { root, bone, loco } = rig(true);
+    loco.update(1 / 60, root.position);
+    loco.getUp();
+    for (let s = 0; s < 0.1; s += 1 / 60) loco.update(1 / 60, root.position);
+    // Still crouched, and then the sim has them running.
+    expect(bone.position.y).toBeCloseTo(0.4, 2);
+    loco.travel = { yaw: 0, vx: 0, vz: -4 };
+    for (let s = 0; s < 0.3; s += 1 / 60) loco.update(1 / 60, root.position);
+    expect(bone.position.y).toBeCloseTo(1, 2);
+  });
+
   it('says so when the clip set has no stand-up', () => {
     expect(rig(false).loco.getUp()).toBeNull();
   });

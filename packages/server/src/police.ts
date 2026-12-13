@@ -44,6 +44,7 @@ import {
   type Target,
   type WalkNode,
   type WantedView,
+  THROW_LIE_TICKS,
 } from '@game/shared';
 
 import { slide } from './knockback';
@@ -100,6 +101,8 @@ interface Officer {
   /** Knockback velocity while down. */
   kvx: number;
   kvz: number;
+  /** Ticks still in the air after a throw (a car hit, a blast): sliding without friction, over the cars (knockback.ts). */
+  fly?: number | undefined;
   /** Sidewalk nodes still to walk when the suspect isn't in a straight line. */
   route: number[];
   /** Where to stand when the suspect is in view and the spot has a clear line to them, else null (go straight at them). */
@@ -299,10 +302,11 @@ export class Police {
     return true;
   }
 
-  /** Knocks a living officer to the ground for `ticks` (hit again, it restarts), sliding at (vx, vz); they resume when up. */
-  knockDown(id: number, tick: number, vx = 0, vz = 0, ticks = KNOCKDOWN_TICKS): void {
+  /** Knocks a living officer to the ground for `ticks` (hit again, it restarts), sliding at (vx, vz), in the air over the cars for `fly` ticks first (knock-throw.ts); they resume when up. */
+  knockDown(id: number, tick: number, vx = 0, vz = 0, ticks = KNOCKDOWN_TICKS, fly?: number): void {
     const o = this.officers.get(id);
     if (!o || o.health <= 0) return;
+    o.fly = fly || undefined;
     o.downUntil = tick + ticks;
     o.speed = 0;
     o.kvx = vx;
@@ -328,10 +332,15 @@ export class Police {
       }
       if (o.downUntil) {
         if (tick < o.downUntil) {
-          if (o.kvx || o.kvz) slide(this.sim, o);
+          if (o.kvx || o.kvz) {
+            // Thrown: down until a while after the throw stops (knock-throw.ts), however long it is.
+            if (o.fly !== undefined) o.downUntil = Math.max(o.downUntil, tick + THROW_LIE_TICKS);
+            slide(this.sim, o);
+          }
           continue;
         }
         o.downUntil = 0;
+        o.fly = undefined;
       }
       if (this.burning?.(o.id)) {
         o.speed = PANIC_SPEED * (0.9 + (o.id % 5) * 0.05);

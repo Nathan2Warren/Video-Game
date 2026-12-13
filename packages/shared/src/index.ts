@@ -164,6 +164,8 @@ export * from './jet-wing';
 export * from './jetpack';
 export * from './bail';
 export * from './eject';
+export * from './knock-throw';
+export * from './crash-test';
 export * from './stance';
 export * from './ledge';
 export * from './swim';

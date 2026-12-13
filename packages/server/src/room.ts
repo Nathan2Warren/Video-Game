@@ -1,10 +1,11 @@
-import { addPrecisionStatics, inBay, inMiamiExtent, isCoastalGun, isMiamiDistrict, MIAMI_SEA, MIAMI_SPAWNS, MIAMI_ZONE_REACH, miamiDistance, POLY_INDEX, resolvePlace, startSwimming, SWIM_REST_Y, withPrecisionIslands } from '@game/shared';
+import { addPrecisionStatics, CRASH_TEST_PLACE, inBay, inMiamiExtent, isCoastalGun, isMiamiDistrict, MIAMI_SEA, MIAMI_SPAWNS, MIAMI_ZONE_REACH, miamiDistance, POLY_INDEX, resolvePlace, startSwimming, SWIM_REST_Y, withPrecisionIslands } from '@game/shared';
 import { provideMiamiCoast } from '@game/shared/miami-crossings-code';
 import { COAST_PIECES } from '@game/shared/miami-coast';
 import { COAST_LANDINGS } from '@game/shared/miami-crossings';
 import { supercarSpots } from '@game/shared';
 import { MiamiZone } from './miami-zone';
 import { MiamiBoats } from './miami-boats';
+import { CrashTest } from './crash-test';
 import type { MiamiTables } from './miami-tables';
 import type { MiamiFurnitureRecords, MiamiLampRecords, MiamiTreeRecords } from '@game/shared/miami-tables';
 import { Districts } from './districts';
@@ -225,6 +226,8 @@ export interface PlaceSpawn {
   y: number;
   sea: boolean;
   exact: true;
+  /** Came by the crash-test link (shared crash-test.ts): driverless cars are sent at them. */
+  crashTest?: boolean;
 }
 
 /** Where startAt looks for a clear spot: the spot itself, then rings 1.5 to 6 m out, eight ways round. */
@@ -256,6 +259,8 @@ export class Room {
   readonly showroom: Showroom;
   /** The supercars parked by the `?at=` places (shared/world/supercar-spots.ts): back at their spot once abandoned. */
   readonly spotCars: Showroom;
+  /** The crash-test link's driverless cars (crash-test.ts). */
+  readonly crashTest: CrashTest;
   /** Treasure on the East Quay reef. */
   readonly treasure: ReefTreasure;
   readonly caveLoot: CaveLoot;
@@ -723,6 +728,7 @@ export class Room {
     }
     this.showroom = new Showroom(this.sim);
     this.spotCars = new Showroom(this.sim, supercarSpots(this.sim.layout), true);
+    this.crashTest = new CrashTest(this.sim);
     this.marina = new Marina(this.sim, {
       post: (x, z, yaw, look) => this.peds.post(x, z, yaw, look),
       isAlive: (id) => this.peds.isAlive(id),
@@ -954,7 +960,8 @@ export class Room {
     this.districts.wakeFor(at.x, at.z);
     // The place's supercar, wherever it was left, is back at its spot for whoever arrives by the link.
     this.spotCars.recall(at.x, at.z);
-    return this.clearSpot(at);
+    const spot = this.clearSpot(at);
+    return spot && at.id === CRASH_TEST_PLACE && !spot.sea ? { ...spot, crashTest: true } : spot;
   }
 
   /** Place links can start in water. A ferry admits only safe points on its own deck. */
@@ -1022,6 +1029,7 @@ export class Room {
     this.fishMarket.join(id);
     this.looks.join(id);
     this.bounties.join(id);
+    if (exact?.crashTest) this.crashTest.join(id);
     const player: RoomPlayer = { id, ack: 0, queue: [], chunksSent: 0, magsSent: [] };
     this.players.set(id, player);
     return player;
@@ -1068,6 +1076,7 @@ export class Room {
   }
 
   removePlayer(id: number): void {
+    this.crashTest.remove(id);
     this.ferries.remove(id);
     this.dogs.leave(id, this.tick);
     this.players.delete(id);
@@ -1192,6 +1201,7 @@ export class Room {
   receiveInputs(id: number, inputs: readonly InputCommand[]): void {
     const player = this.players.get(id);
     if (!player) return;
+    this.crashTest.input(id, inputs.at(-1));
     let newest = player.queue.at(-1)?.seq ?? player.ack;
     for (const input of inputs) {
       if (((input.seq - newest) | 0) <= 0) continue;
@@ -1380,6 +1390,7 @@ export class Room {
     this.marina.step(this.tick);
     this.showroom.step(this.tick);
     this.spotCars.step(this.tick);
+    this.crashTest.step(this.tick);
     this.treasure.step(this.tick);
     this.caveLoot.step(this.tick);
     if (this.smuggleAt && this.tick === this.smuggleAt.tick) this.smuggling.start(this.tick, this.smuggleAt, gladeInland(this.smuggleAt.x, this.smuggleAt.z) > 0);

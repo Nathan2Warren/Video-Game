@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { BLAST_RADIUS, Buttons, initPhysics, isDead, isDown, KNOCKDOWN_BLAST_FRACTION, KNOCKDOWN_TICKS, MAINLAND, MAX_HEALTH, MAX_REWIND_TICKS, REGEN_DELAY_TICKS, RESPAWN_TICKS, WEAPONS, type InputCommand } from '@game/shared';
+import { BLAST_RADIUS, Buttons, initPhysics, isDead, isDown, isThrown, THROW_LIE_TICKS, KNOCKDOWN_BLAST_FRACTION, KNOCKDOWN_TICKS, MAINLAND, MAX_HEALTH, MAX_REWIND_TICKS, REGEN_DELAY_TICKS, RESPAWN_TICKS, WEAPONS, type InputCommand } from '@game/shared';
 import { HitZone, type ShotEvent } from '@game/shared';
 import { MarinePhase, Species } from '@game/shared';
 import { carSubmerged, CITY, createVehicle, HARBOR_BEACH, isBoat, seabedY } from '@game/shared';
@@ -220,6 +220,46 @@ describe('combat', () => {
       expect(room.combat.takeShots().filter((s) => s.shooter === b.id)).toHaveLength(0);
       for (let i = 0; i < KNOCKDOWN_TICKS + 2; i++) room.step();
       expect(isDown(room.state(b.id)!)).toBe(false);
+    });
+
+    it('a car throws a surviving player over its bonnet and on down the road, down until they have lain still a while', () => {
+      const { room, b } = duel(30);
+      const z0 = -20;
+      room.sim.setPlayer(b.id, { x: -2, y: 0, z: z0, vx: 0, vz: 0, yaw: 0, vehicle: 0, health: MAX_HEALTH });
+      const car = room.sim.vehicles.get(1)!;
+      room.sim.setVehicle({ ...car, x: -2, z: z0 + 6, yaw: 0, speed: 12 });
+      let seq = 0;
+      const idle = () => {
+        room.receiveInputs(b.id, [{ seq: ++seq, moveX: 0, moveZ: 0, yaw: 0, buttons: 0, view: room.tick }]);
+        room.step();
+      };
+      for (let i = 0; i < 40 && !isDown(room.state(b.id)!); i++) idle();
+      expect(isDown(room.state(b.id)!)).toBe(true);
+      const hitAt = room.tick;
+      // In the air over the car: a thrown fall the snapshot carries, which prediction follows.
+      expect(isThrown(room.state(b.id)!)).toBe(true);
+      // The car is parked out of the way, or it rolls on into them again once the cooldown ends.
+      room.sim.setVehicle({ ...room.sim.vehicles.get(1)!, x: 20, z: -14, speed: 0, lateral: 0, spin: 0 });
+      let top = 0;
+      let stoppedAt = 0;
+      let upAt = 0;
+      for (let i = 0; i < 200 && !upAt; i++) {
+        idle();
+        const s = room.state(b.id)!;
+        top = Math.max(top, s.y);
+        if (!stoppedAt && s.vx === 0 && s.vz === 0 && !isThrown(s)) stoppedAt = room.tick;
+        if (!isDown(s)) upAt = room.tick;
+      }
+      const s = room.state(b.id)!;
+      expect(top).toBeGreaterThan(0.2);
+      // Carried well down the road: the arc and then the slide (a slide on the ground alone was stopped by the car's body).
+      expect(z0 - s.z).toBeGreaterThan(10);
+      expect(Math.abs(s.x + 2)).toBeLessThan(1);
+      // Never up mid-slide: a while after they stop, and no sooner than an ordinary knockdown.
+      expect(stoppedAt).toBeGreaterThan(0);
+      expect(upAt).toBeGreaterThanOrEqual(stoppedAt + THROW_LIE_TICKS - 1);
+      expect(upAt).toBeGreaterThanOrEqual(hitAt + KNOCKDOWN_TICKS);
+      expect(isDead(s)).toBe(false);
     });
 
     it('a fatal blast leaves the player dead, not down; a far one does not knock down', () => {

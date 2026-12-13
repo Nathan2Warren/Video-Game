@@ -35,6 +35,7 @@ import {
   type WalkNode,
   type BlockLayout,
   type FootprintKind,
+  THROW_LIE_TICKS,
 } from '@game/shared';
 
 import { slide } from './knockback';
@@ -781,10 +782,16 @@ export class Pedestrians {
     return { x: p.x, y: p.y, z: p.z, yaw: p.yaw, look: p.look };
   }
 
-  /** Knocks a living person to the ground for `ticks` (hit again, it restarts), sliding at (vx, vz) until friction stops them. They run when they get up. */
-  knockDown(id: number, tick: number, vx = 0, vz = 0, ticks = KNOCKDOWN_TICKS): void {
+  /**
+   * Knocks a living person to the ground for `ticks` (hit again, it restarts), sliding at (vx, vz) until friction stops
+   * them; thrown (a car hit, a blast: knock-throw.ts), they're in the air over the cars for `fly` ticks first. They run
+   * when they get up.
+   */
+  knockDown(id: number, tick: number, vx = 0, vz = 0, ticks = KNOCKDOWN_TICKS, fly?: number): void {
     const p = this.peds.get(id);
     if (!p || p.health <= 0) return;
+    // A throw (fly, possibly 0 once it lands) keeps them down until it's over; a plain knockdown has none.
+    p.fly = fly || undefined;
     p.downUntil = tick + ticks;
     p.speed = 0;
     p.cowerUntil = 0;
@@ -964,6 +971,8 @@ export class Pedestrians {
       if (p.downUntil) {
         if (tick < p.downUntil) {
           if (p.kvx || p.kvz) {
+            // Thrown: down until a while after the throw stops (knock-throw.ts), however long it is.
+            if (p.fly !== undefined) p.downUntil = Math.max(p.downUntil, tick + THROW_LIE_TICKS);
             const ax = p.x;
             const az = p.z;
             slide(this.sim, p);
@@ -979,6 +988,7 @@ export class Pedestrians {
           continue;
         }
         p.downUntil = 0;
+        p.fly = undefined;
         if (p.fight) {
           p.fightUntil = tick + FIGHT_TICKS;
           p.nextPunch = tick + PUNCH_TICKS;

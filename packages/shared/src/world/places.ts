@@ -1,3 +1,4 @@
+import { CRASH_TEST, CRASH_TEST_PLACE } from '../crash-test';
 import { FERRY_DOCKS } from './ferries';
 import { inBay } from '../water';
 import { PLACE_TEXT } from '../net/session-codec';
@@ -97,6 +98,8 @@ export const PLACES: readonly PlaceSpec[] = [
   { id: 'strip-avenue', name: 'The Strip (Isla Larga): Atlantic Avenue crossroads', x: ATLANTIC_AVE_X - 8, z: STRIP_STREETS[3]! + 8, look: { x: ATLANTIC_AVE_X, z: STRIP_STREETS[3]! - 60 } },
   // The city.
   // The mainland seawall, where the bay gulls perch and wheel (shared/birds.ts FLOCKS[0]); look out at the parapet.
+  // A driverless car sent at whoever stands on the mark (crash-test.ts), to see a car hit from the victim's side.
+  { id: CRASH_TEST_PLACE, name: 'Crash test: a driverless car comes down the runway at you every 10 s (move or look round to start it)', x: CRASH_TEST.x, z: CRASH_TEST.z, yaw: CRASH_TEST.yaw },
   { id: 'gulls', name: 'Seagulls on the mainland seawall', x: 27, z: -57.4, look: { x: 26, z: -60.25 } },
   // The mainland's west shore, looking across the bay at the Westshore downtown skyline (client skyline.ts); add &time=22 for night.
   { id: 'skyline', name: 'Westshore skyline across the bay', x: -150, z: 50, look: { x: -900, z: -120 } },

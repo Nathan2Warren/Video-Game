@@ -1,6 +1,6 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import * as THREE from 'three/webgpu';
-import { Axle, axlesCrossed, beachSlabs, BLAST_RADIUS, BODY_BUMP_MIN_SPEED, CHEETAH, KNOCKDOWN_TICKS, TICK_DT, WATER_LEVEL, type PhysicsWorld } from '@game/shared';
+import { Axle, axlesCrossed, beachSlabs, BLAST_RADIUS, BODY_BUMP_MIN_SPEED, CHEETAH, KNOCKDOWN_TICKS, THROW_LIE_TICKS, TICK_DT, WATER_LEVEL, type PhysicsWorld } from '@game/shared';
 import { buildRig, GROUP, groups, type Rig } from './rig';
 import { CAUSE_WINDOW, carContact, carDistance, chooseImpact, contactPoint, SHOT_WINDOW, shotPush, standClear, type BlastRecord, type CarPoseLite, type Impact, type ShotRecord } from './impact';
 
@@ -64,6 +64,15 @@ const BAIL_LIFT = 1.2;
 const FOLLOW_GAIN = 1.5;
 const FOLLOW_TIME = 0.35;
 const FOLLOW_MAX = 3;
+/**
+ * Drawn movement faster than this (m/s) is a teleport, not speed to carry into a fall or to steer a body by. Above the
+ * fastest throw (a windscreen's, shared eject.ts EJECT_MAX_SPEED), so a body thrown by a car at speed is followed.
+ */
+const MAX_TRACKED_SPEED = 40;
+/** Drawn moving faster than this (m/s) once on their feet, someone getting up is up and away (locomotion.ts GETUP_ABORT_SPEED). */
+const GETUP_MOVE_SPEED = 1.5;
+/** Drawn slower than this (m/s), a knocked-down person's slide is over. */
+const STOPPED_SPEED = 0.3;
 /** Seconds down before a body starts settling. */
 const SETTLE_AFTER = 1.6;
 /** A body still moving this long after its last throw freezes anyway. */
@@ -168,6 +177,8 @@ interface Limp {
   still: number;
   /** Seconds it has been asleep: then it freezes. */
   asleep: number;
+  /** Seconds the server's position has stood still (the throw or slide is over): the get-up waits for it. */
+  stopped: number;
   rootY: number;
   rootYaw: number;
   /** Bones need one write (restored from cache onto a fresh model). */
@@ -175,7 +186,10 @@ interface Limp {
   groupsOn: boolean;
   /** A knockdown with no cause seen here (a shove the server gave): where they were, to read the shove off the server's slide. */
   shove: { t: number; x: number; z: number } | null;
-  /** A bail: steer the body softly along the server's slide so it ends up (and gets up) where the server has it. */
+  /**
+   * Steer the body softly along the server's path so it ends up (and gets up) where the server has it: a bail's slide,
+   * or the throw of someone a car or a blast knocked flying (shared knock-throw.ts).
+   */
   follow: boolean;
   /** Crushed under rubble: seconds since, for flattening the body (null for any other death). */
   squash: number | null;
@@ -521,7 +535,7 @@ export class Ragdolls {
       const vx = (s.x - p.lastX) / dt;
       const vz = (s.z - p.lastZ) / dt;
       const k = 1 - Math.exp(-dt / 0.1);
-      if (Math.hypot(vx, vz) < 15) {
+      if (Math.hypot(vx, vz) < MAX_TRACKED_SPEED) {
         p.vx += (vx - p.vx) * k;
         p.vz += (vz - p.vz) * k;
       }
@@ -608,13 +622,15 @@ export class Ragdolls {
     } else if (!falls && p.limp) {
       if (respawned) this.release(p);
       else this.startGetUp(p, s, getUp);
-    } else if (p.limp && s.down && p.limp.age > KNOCKDOWN_TICKS * TICK_DT - GETUP_EARLY) {
-      // Start getting up a little before the server lets them go, so they're on their feet when it does.
+    } else if (p.limp && s.down && p.limp.age > KNOCKDOWN_TICKS * TICK_DT - GETUP_EARLY && p.limp.stopped > THROW_LIE_TICKS * TICK_DT - GETUP_EARLY) {
+      // Start getting up a little before the server lets them go, so they're on their feet when it does. The server
+      // keeps a thrown body down until it has lain still a while (knock-throw.ts), so this waits for that too.
       this.startGetUp(p, s, getUp);
     }
     if (p.limp) {
       p.mode = 'limp';
       const limp = p.limp;
+      limp.stopped = Math.hypot(p.vx, p.vz) < STOPPED_SPEED ? limp.stopped + dt : 0;
       if (limp.shove && limp.bodies) {
         limp.shove.t += dt;
         if (limp.shove.t >= SHOVE_READ) {
@@ -652,7 +668,10 @@ export class Ragdolls {
       const a = smooth(p.blend.t / p.blend.into);
       root.position.x += p.blend.offX * (1 - a);
       root.position.z += p.blend.offZ * (1 - a);
-      if (p.blend.t >= p.blend.total) {
+      // Up and moving off (the stand-up clip is cut short the same way, locomotion.ts): the get-up is over once the
+      // body is out of how it lay.
+      const away = p.blend.t >= p.blend.into && s.alive && !s.down && Math.hypot(p.vx, p.vz) > GETUP_MOVE_SPEED;
+      if (p.blend.t >= p.blend.total || away) {
         p.blend = null;
         p.mode = 'anim';
       }
@@ -813,7 +832,7 @@ export class Ragdolls {
         pose.q.premultiply(tip);
       }
     }
-    const limp: Limp = { bodies: null, scales, poses, age: lying ? 1 : 0, still: 0, asleep: 0, rootY: s.y, rootYaw: s.yaw, dirty: true, groupsOn: false, shove: !lying && !launch && impact.kind === 'none' && s.alive ? { t: 0, x: s.x, z: s.z } : null, follow: !!launch && s.alive, squash: null };
+    const limp: Limp = { bodies: null, scales, poses, age: lying ? 1 : 0, still: 0, asleep: 0, stopped: 0, rootY: s.y, rootYaw: s.yaw, dirty: true, groupsOn: false, shove: !lying && !launch && impact.kind === 'none' && s.alive ? { t: 0, x: s.x, z: s.z } : null, follow: s.alive && (!!launch || impact.kind === 'car' || impact.kind === 'blast'), squash: null };
     p.limp = limp;
     this.makeRoom();
     limp.bodies = this.createBodies(rig, poses);
@@ -870,7 +889,7 @@ export class Ragdolls {
   }
 
   private restore(p: Person, cached: { poses: Pose[]; scales: THREE.Vector3[]; rootY: number; rootYaw: number; torn: string[]; squash?: boolean }): void {
-    p.limp = { bodies: null, scales: cached.scales.map((s) => s.clone()), poses: cached.poses.map(clonePose), age: 1e3, still: 1e3, asleep: 0, rootY: cached.rootY, rootYaw: cached.rootYaw, dirty: true, groupsOn: true, shove: null, follow: false, squash: cached.squash ? 1e3 : null };
+    p.limp = { bodies: null, scales: cached.scales.map((s) => s.clone()), poses: cached.poses.map(clonePose), age: 1e3, still: 1e3, asleep: 0, stopped: 1e3, rootY: cached.rootY, rootYaw: cached.rootYaw, dirty: true, groupsOn: true, shove: null, follow: false, squash: cached.squash ? 1e3 : null };
     this.cache.delete(p.key);
     // Whatever was cut off stays off when they come back into view.
     for (const part of cached.torn) this.cut(p, part);

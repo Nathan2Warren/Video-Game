@@ -86,7 +86,14 @@ import {
   WEAPONS,
   isDead,
   KNOCKBACK_BLAST_SPEED,
-  KNOCKBACK_CAR_FRACTION,
+  CAR_THROW_CARRY,
+  carThrow,
+  blastThrow,
+  startThrow,
+  isJumping,
+  isFalling,
+  THROW_LIE_TICKS,
+  type KnockThrow,
   KNOCKDOWN_BLAST_FRACTION,
   KNOCKDOWN_TICKS,
   ZOMBIE_CALM_RANGE,
@@ -2718,24 +2725,41 @@ export class Combat {
     this.hurtKnock(id, amount, tick, 0, kvx, kvz);
   }
 
-  /** Damage from a car or blast: the victim, if they survive on foot, is knocked down. */
-  private hurtKnock(id: number, amount: number, tick: number, attacker: number, kvx: number, kvz: number): void {
+  /**
+   * Damage from a car or blast: the victim, if they survive on foot, is knocked down. With `fly` (knock-throw.ts) they
+   * are thrown: up in an arc over the car that hit them and on along the ground from where they land, so they get up
+   * where the clients' ragdolls came down (a slide along the ground was stopped short by the car's own body).
+   */
+  private hurtKnock(id: number, amount: number, tick: number, attacker: number, kvx: number, kvz: number, fly?: KnockThrow): void {
     this.hurt(id, amount, tick, attacker);
     if (!this.alive(id)) return;
-    if (this.peds?.isPed(id)) this.peds.knockDown(id, tick, kvx, kvz);
+    const [vx, vz] = fly ? [fly.vx, fly.vz] : [kvx, kvz];
+    if (this.peds?.isPed(id)) this.peds.knockDown(id, tick, vx, vz, KNOCKDOWN_TICKS, fly?.air);
     else if (this.dogs?.owns(id)) this.dogs.knockDown(id, tick, kvx, kvz);
     else if (this.zombies?.owns(id)) this.zombies.knockDown(id, tick);
-    else if (this.police?.isOfficer(id)) this.police.knockDown(id, tick, kvx, kvz);
+    else if (this.police?.isOfficer(id)) this.police.knockDown(id, tick, vx, vz, KNOCKDOWN_TICKS, fly?.air);
     else {
       const p = this.sim.players.get(id)!;
       // Swimmers aren't knocked off their feet (the water takes the shove), nor is anyone on the high-dive's
       // ladder or board, where the move is scripted: a blast hurts them but doesn't knock them off it.
       if (inWater(p) || isDiving(p)) return;
       p.down = true;
-      p.vx = kvx;
-      p.vz = kvz;
+      p.vx = vx;
+      p.vz = vz;
+      // Off their feet into the air: a thrown fall (fall.ts), which the clients' prediction follows from the snapshot.
+      // (Someone already in the air, on a wall or a ride keeps that; the knockdown takes them down out of it.)
+      if (fly && fly.vy > 0 && !p.vehicle && (p.mode === undefined || isJumping(p))) {
+        startThrow(p, fly.vy);
+        this.sim.physics.placeCharacter(id, p.x, p.y, p.z);
+      }
       this.arms.get(id)!.downUntil = tick + KNOCKDOWN_TICKS;
     }
+  }
+
+  /** Knocked flying by a blast at distance d in direction (kx, kz): thrown up and away (knock-throw.ts blastThrow). */
+  private hurtKnockBlast(id: number, amount: number, tick: number, attacker: number, kx: number, kz: number, d: number): void {
+    const [vx, vz] = this.away(kx, kz, d);
+    this.hurtKnock(id, amount, tick, attacker, vx, vz, blastThrow(vx, vz));
   }
 
   /** Knockback velocity away from a blast: horizontal direction (kx, kz), speed falling off with the 3D distance d. */
@@ -2861,7 +2885,7 @@ export class Combat {
       const kz = p.z - z;
       if (d >= radius) continue;
       const amount = power * BLAST_PLAYER_DAMAGE * (1 - d / radius);
-      if (d < radius * KNOCKDOWN_BLAST_FRACTION) this.hurtKnock(id, amount, tick, attacker, ...this.away(kx, kz, d));
+      if (d < radius * KNOCKDOWN_BLAST_FRACTION) this.hurtKnockBlast(id, amount, tick, attacker, kx, kz, d);
       else this.hurt(id, amount, tick, attacker);
       if (d < radius * BLAST_IGNITE_FRACTION && this.alive(id)) this.ignite(id, tick, attacker);
     }
@@ -2873,7 +2897,7 @@ export class Combat {
       const kz = t.z - z;
       if (d >= radius) continue;
       const amount = power * BLAST_PLAYER_DAMAGE * (1 - d / radius);
-      if (d < radius * KNOCKDOWN_BLAST_FRACTION) this.hurtKnock(t.id, amount, tick, attacker, ...this.away(kx, kz, d));
+      if (d < radius * KNOCKDOWN_BLAST_FRACTION) this.hurtKnockBlast(t.id, amount, tick, attacker, kx, kz, d);
       else this.hurt(t.id, amount, tick, attacker);
       if (d < radius * BLAST_IGNITE_FRACTION && this.alive(t.id)) this.ignite(t.id, tick, attacker);
     }
@@ -3093,7 +3117,7 @@ export class Combat {
         const dx = p.x - v.x;
         const dz = p.z - v.z;
         if (Math.abs(dx * fx + dz * fz) > reachAlong || Math.abs(dx * -fz + dz * fx) > reachSide) continue;
-        if (this.runOverHit(v, id, pace, fx, fz, tick)) stale = true;
+        if (this.runOverHit(v, id, p.x, p.z, pace, fx, fz, tick)) stale = true;
       }
       if (stale) {
         others.length = 0;
@@ -3117,18 +3141,21 @@ export class Combat {
         const dx = (hit ? p.x : at[i * 2]!) - v.x;
         const dz = (hit ? p.z : at[i * 2 + 1]!) - v.z;
         if (Math.abs(dx * fx + dz * fz) > reachAlong || Math.abs(dx * -fz + dz * fx) > reachSide) continue;
-        if (this.runOverHit(v, p.id, pace, fx, fz, tick)) stale = hit = true;
+        if (this.runOverHit(v, p.id, dx + v.x, dz + v.z, pace, fx, fz, tick)) stale = hit = true;
       }
     }
   }
 
-  /** Car `v` (facing fx, fz) running down person `id` under it: false while they're still in the cooldown from a hit. */
-  private runOverHit(v: VehicleState, id: number, pace: number, fx: number, fz: number, tick: number): boolean {
+  /** Car `v` (facing fx, fz) running down person `id` standing at (x, z) under it: false while they're still in the cooldown from a hit. */
+  private runOverHit(v: VehicleState, id: number, x: number, z: number, pace: number, fx: number, fz: number, tick: number): boolean {
     if (tick - (this.runover.get(id) ?? -Infinity) < RUNOVER_COOLDOWN_TICKS) return false;
     // Thrown out through a windscreen and still in the air: over the cars, not under them.
     if (this.peds?.flying(id)) return false;
     this.runover.set(id, tick);
-    this.hurtKnock(id, pace * RUNOVER_DAMAGE_PER_MS, tick, v.driver, fx * v.speed * KNOCKBACK_CAR_FRACTION, fz * v.speed * KNOCKBACK_CAR_FRACTION);
+    // Thrown ahead of the car in a low arc (knock-throw.ts), over its bonnet rather than under its wheels.
+    const shape = isBoat(v) ? boatSpec(v) : isAircraft(v) ? aircraftSpec(v) : landShape(v);
+    const thrown = isBoat(v) ? undefined : carThrow(v, shape.halfWidth, x, z);
+    this.hurtKnock(id, pace * RUNOVER_DAMAGE_PER_MS, tick, v.driver, fx * v.speed * CAR_THROW_CARRY, fz * v.speed * CAR_THROW_CARRY, thrown);
     // The hit takes some of the car's speed and dents it a little. (Boats shoulder swimmers aside.)
     if (!isBoat(v) && !isAircraft(v)) {
       hitPerson(v, Math.abs(v.speed));
@@ -3358,6 +3385,8 @@ export class Combat {
         this.land(id, arms, tick);
         arms.swing = null;
       }
+      // Still flying or sliding: down until a while after they stop (knock-throw.ts), however long the throw.
+      if (p.down && (p.vx || p.vz || isFalling(p))) arms.downUntil = Math.max(arms.downUntil, tick + THROW_LIE_TICKS);
       if (p.down && tick >= arms.downUntil) p.down = false;
       if (arms.reloadUntil && tick >= arms.reloadUntil) {
         const slot = arms.reloadSlot ?? arms.weapon;

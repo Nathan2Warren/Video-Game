@@ -209,6 +209,7 @@ describe('pedestrians', () => {
     clearPoles(room);
     const car = room.sim.vehicles.get(1)!;
     room.sim.setVehicle({ ...car, x: ped.x, z: ped.z + 6, yaw: 0, speed: 8 });
+    const stood = { x: ped.x, z: ped.z };
     let hitTick = 0;
     run(room, 20, () => {
       ped.speed = ped.downUntil ? ped.speed : 0;
@@ -217,8 +218,11 @@ describe('pedestrians', () => {
     expect(ped.health).toBeGreaterThan(0);
     expect(hitTick).toBeGreaterThan(0);
     expect(room.snapshotPeds().find((p) => p.id === id)!.down).toBe(true);
+    // Thrown on ahead of the car (knock-throw.ts), then still where the throw ends.
+    run(room, 45);
+    expect(stood.z - ped.z).toBeGreaterThan(1.5);
     const at = { x: ped.x, z: ped.z };
-    run(room, 30);
+    run(room, 20);
     expect({ x: ped.x, z: ped.z }).toEqual(at);
     expect(room.combat.hurt(id, 1, room.tick)).toBe(false);
     expect(ped.health).toBeLessThan(PED_HEALTH);

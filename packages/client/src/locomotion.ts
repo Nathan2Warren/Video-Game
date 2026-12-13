@@ -322,6 +322,8 @@ export function upperWeight(share: number): number {
   return s / (1 - s);
 }
 const GETUP_HANDBACK = 0.25;
+/** Moving faster than this (m/s, the sim's own velocity) cuts a get-up short: they're up and away. */
+export const GETUP_ABORT_SPEED = 1.5;
 
 /**
  * Basketball, from CMU motion capture (subject 86, free for any use), retargeted onto Bip01 by tools/rig: `dribble`
@@ -1053,6 +1055,9 @@ export class Locomotion {
       this.rising += dt;
       const out = this.rise.out;
       const length = out.getClip().duration;
+      // Already on the move (up before the stand-up is over, and running off): straight to its hand-back to the gaits,
+      // rather than crouched and rising while they run.
+      if (this.travel && Math.hypot(this.travel.vx, this.travel.vz) > GETUP_ABORT_SPEED) this.rising = Math.max(this.rising, GETUP_INTO_CROUCH + length - GETUP_HANDBACK);
       const into = this.rising < GETUP_INTO_CROUCH;
       out.paused = into;
       if (!into) out.time = Math.min(length, this.rising - GETUP_INTO_CROUCH);

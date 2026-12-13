@@ -2110,19 +2110,23 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   const ragdolls = new Ragdolls(sim.physics, profile.tier === 'low' ? 3 : profile.tier === 'high' ? 10 : 6);
   /** Each player's last seat: the slide they'd bail out with (shared bailVelocity, as the server gives it) and when. */
   const lastSeat = new Map<number, { launch: { vx: number; vz: number } | null; at: number }>();
-  /** The bail slide for a player on foot who left a car within the last second and a half, else null. */
-  const bailLaunch = (id: number, now: number): { vx: number; vz: number } | null => {
+  /** How long a seat is remembered after leaving it (ms): past a bail's slide, and past the longest windscreen throw's flight. */
+  const SEAT_MEMORY_MS = 4000;
+  /** Whether player `id` sat in a vehicle within the last `ms` milliseconds. */
+  const seatedWithin = (id: number, now: number, ms: number): boolean => {
     const seat = lastSeat.get(id);
-    if (!seat) return null;
-    if (now - seat.at > 1500) {
-      lastSeat.delete(id);
-      return null;
-    }
-    return seat.launch;
+    if (seat && now - seat.at > SEAT_MEMORY_MS) lastSeat.delete(id);
+    return !!seat && now - seat.at <= ms;
   };
-  /** A player thrown out through a windscreen (shared fall.ts isThrown): the server's launch, which the ragdoll flies with. */
-  const throwLaunch = (p: Pick<PlayerState, 'mode' | 'side' | 'vy' | 'vx' | 'vz'> & { down?: boolean }): Launch | null =>
-    p.down && isThrown(p) ? { vx: p.vx, vz: p.vz, vy: p.vy ?? 0, eject: true } : null;
+  /** The bail slide for a player on foot who left a car within the last second and a half, else null. */
+  const bailLaunch = (id: number, now: number): { vx: number; vz: number } | null => (seatedWithin(id, now, 1500) ? lastSeat.get(id)!.launch : null);
+  /**
+   * A player thrown out through a windscreen (shared fall.ts isThrown, straight out of a seat): the server's launch, which
+   * the ragdoll flies with. A throw on foot (knocked flying by a car or a blast, knock-throw.ts) isn't one: the ragdoll
+   * takes that hit as it sees it and follows the server's arc.
+   */
+  const throwLaunch = (p: Pick<PlayerState, 'mode' | 'side' | 'vy' | 'vx' | 'vz'> & { down?: boolean }, id: number, now: number): Launch | null =>
+    p.down && isThrown(p) && seatedWithin(id, now, SEAT_MEMORY_MS) ? { vx: p.vx, vz: p.vz, vy: p.vy ?? 0, eject: true } : null;
   /** Who we've seen thrown through a windscreen and not yet landed (for the glass sound, once each). */
   const thrownOut = new Set<number>();
   /** Traffic drivers the server just threw through a windscreen (snapshot `ejected`): their launch, by person, for a few seconds. */
@@ -6955,19 +6959,19 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     }
     // Anyone thrown out through a windscreen just now: the glass tearing where they went through.
     for (const p of predictor?.state ? [...remotes, { ...predictor.state, id: playerId, down: selfSnap?.down ?? false }] : remotes) {
-      const out = !!throwLaunch(p);
+      const out = !!throwLaunch(p, p.id, now);
       if (out && !thrownOut.has(p.id)) audio.windscreenThrow({ x: p.x, y: p.y + 0.4, z: p.z });
       if (out) thrownOut.add(p.id);
       else thrownOut.delete(p.id);
     }
     for (const p of remotes) {
       const avatar = avatars.get(p.id);
-      if (avatar?.visible && p.vehicle === 0) modes.set(p.id, ragdolls.track(`p${p.id}`, avatar, { id: p.id, x: p.x, y: p.y, z: p.z, yaw: p.yaw, alive: p.health > 0, down: p.down, tick: viewTick, launch: throwLaunch(p) ?? bailLaunch(p.id, now) }, frameDt, () => locomotion.get(p.id)?.getUp() ?? null));
+      if (avatar?.visible && p.vehicle === 0) modes.set(p.id, ragdolls.track(`p${p.id}`, avatar, { id: p.id, x: p.x, y: p.y, z: p.z, yaw: p.yaw, alive: p.health > 0, down: p.down, tick: viewTick, launch: throwLaunch(p, p.id, now) ?? bailLaunch(p.id, now) }, frameDt, () => locomotion.get(p.id)?.getUp() ?? null));
     }
     const mine = avatars.get(playerId);
     if (mine?.visible && self && selfSnap && !self.vehicle) {
       // A bail is predicted (the slide starts at once), so go down with the prediction rather than a round trip later.
-      const launch = (predictor?.state && throwLaunch(predictor.state)) || bailLaunch(playerId, now);
+      const launch = (predictor?.state && throwLaunch(predictor.state, playerId, now)) || bailLaunch(playerId, now);
       const down = selfSnap.down || (!!launch && !!predictor?.state?.down);
       modes.set(playerId, ragdolls.track(`p${playerId}`, mine, { id: playerId, x: mine.position.x, y: mine.position.y, z: mine.position.z, yaw: mine.rotation.y, alive: selfSnap.health > 0, down, tick: buffer.latestTick, launch }, frameDt, () => locomotion.get(playerId)?.getUp() ?? null));
     }
@@ -7195,9 +7199,14 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       jetPose.unpose(id);
       scooterView.unpose(id);
       if (!avatar?.visible || modes.get(id) === 'limp') loco.reset();
-      // A get-up blend writes over the clips each frame: the clips must write every bone again once it's done.
-      else if (modes.get(id) === 'blend') loco.resync();
-      else loco.update(frameDt, avatar.position, swimmers.has(id) && !seating, riderFrames.has(id) || !!seating, swimmers.has(id) ? swimPitch.climbSpeed(id) : 0, swimmers.has(id) && !!jumper?.scooter);
+      else {
+        // A get-up blend writes over the clips each frame, so the clips write every bone each frame while it runs. They
+        // still run under it: the get-up's crouch and stand-up play, and the blend eases the body from how it lay into
+        // them. (Skipping the clips here held the lying pose through the whole get-up, sliding along the ground under a
+        // player already up and running, and then played the stand-up after it.)
+        if (modes.get(id) === 'blend') loco.resync();
+        loco.update(frameDt, avatar.position, swimmers.has(id) && !seating, riderFrames.has(id) || !!seating, swimmers.has(id) ? swimPitch.climbSpeed(id) : 0, swimmers.has(id) && !!jumper?.scooter);
+      }
       // Flying on the jetpack: the body leans into its flight, before the pack and the guns are placed from the bones.
       if (avatar?.visible && jumper && (modes.get(id) ?? 'anim') === 'anim') jetPose.apply(id, avatar, isJetting(jumper), jumper.vx, jumper.vz, frameDt);
       // Climbing a ledge: the hands go onto its top while it takes the weight.
