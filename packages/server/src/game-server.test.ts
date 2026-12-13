@@ -533,6 +533,9 @@ describe('rooms', () => {
   });
 
   it('uses the beach fallback only if a loading player can no longer resume', async () => {
+    // Transform the generated modules before the socket deadline, as in the
+    // bundled server. Leave the room cold: only the expired token may load it.
+    await Promise.all([import('@game/shared/miami-blockout'), import('@game/shared/miami-heroes')]);
     server = await startGameServer({ port: 0, host: '127.0.0.1', traffic: 0, peds: 0 });
     const guest = enter(server.url);
     const original = await guest.hello();
@@ -546,11 +549,15 @@ describe('rooms', () => {
     const back = enter(server.url, original.room, original.resume, PROTOCOL_VERSION, 'free', 'miami');
     expect(await back.hello()).toMatchObject({ resumed: true, playerId: original.playerId });
     expect(room.state(original.playerId)).toMatchObject({ x, z });
+    const beach = MIAMI_SPAWNS[0];
+    expect(room.miami.needsLoad(beach.x, beach.z)).toBe(true);
+    expect(room.miami.active).toBe(false);
     back.ws.close();
     const expired = enter(server.url, original.room, '0'.repeat(32), PROTOCOL_VERSION, 'free', 'miami');
     const join = await expired.hello();
     expect(join.resumed).toBe(false);
-    const beach = MIAMI_SPAWNS[0];
+    expect(room.miami.needsLoad(beach.x, beach.z)).toBe(false);
+    expect(room.miami.active).toBe(true);
     const p = room.state(join.playerId)!;
     expect(Math.hypot(p.x - beach.x, p.z - beach.z)).toBeLessThan(3);
     expired.ws.close();

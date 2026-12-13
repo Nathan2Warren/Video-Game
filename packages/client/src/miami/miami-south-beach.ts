@@ -2,7 +2,7 @@ import { marinaLayout } from '@game/shared/miami-crossings-code';
 import { LIFEGUARD_MODEL } from '../beach-view';
 import { buildMarina } from './district-marina';
 import type { DistrictPlan } from './district';
-import { DecoHeroesView } from './deco-heroes-view';
+import { HeroDistricts } from './hero-districts';
 import { StationsView } from './stations-view';
 import { RescueHqView } from './rescue-hq-view';
 
@@ -12,9 +12,8 @@ export const plan: DistrictPlan = {
   *build(d) {
     d.addStreets();
     if (d.options.kit.deco) {
-      d.heroes = new DecoHeroesView(d.options.kit.deco);
+      d.heroes = new HeroDistricts(d.options.kit.deco, undefined, (work) => d.track(work));
       d.group.add(d.heroes.group);
-      d.track(d.heroes.ready);
       yield;
     }
     d.stations = new StationsView(d.options.assets, d.options.trees.profile);

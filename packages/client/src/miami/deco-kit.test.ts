@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three/webgpu';
 import { uniform } from 'three/tsl';
 import { miamiToWorld } from '@game/shared';
+import { HERO_DISTRICTS } from '@game/shared/miami-hero-records';
 import { checkFacade, faceFrames, placeFacade, placeFootprint, recordRoofM, type FacadeRecord, type Feature, type WindowKind } from '@game/shared/miami-heroes';
 import { buildDeco, DecoBuilder, DECO_SLOTS, defaultDayPaint, frontFace, SHOP_LIT, type DecoPart } from './deco-kit';
 import { DecoHeroesView, layoutAtlas, loadFacadeRecords, loadHeroFootprints, partGeometry, SignAtlas, type HeroFootprint } from './deco-heroes-view';
@@ -307,8 +308,8 @@ describe('the hero view (deco-heroes-view.ts)', () => {
     expect(asked).toEqual(['marina-palm-far', 'marina-palm']);
   });
 
-  it('loads only hero records from assets/miami/facades', () => {
-    for (const r of loadFacadeRecords()) expect(r.key).not.toBe('deco-sample');
+  it('loads only hero records from assets/miami/facades', async () => {
+    for (const r of await loadFacadeRecords()) expect(r.key).not.toBe('deco-sample');
   });
 });
 
@@ -558,8 +559,9 @@ describe('the Deco kit, MI5 review 2 (day look, neon, dressing)', () => {
 
 describe('the shipped hero records (assets/miami/facades) through the kit', () => {
   it('builds each on its footprint: finite, wound to its normals, inside the triangle budget, its signs packed', async () => {
-    const records = loadFacadeRecords();
-    expect(records.length).toBeGreaterThanOrEqual(4);
+    const original = ['colony', 'breakwater', 'clevelander', 'cardozo'];
+    const records = (await loadFacadeRecords()).filter(r => original.includes(r.key));
+    expect(records.map(r => r.key).sort()).toEqual(original.sort());
     const shippedFootprints = await loadHeroFootprints(records.map((r) => r.buildingId));
     const atlas = new SignAtlas();
     const b = new DecoBuilder();
@@ -604,6 +606,24 @@ describe('the shipped hero records (assets/miami/facades) through the kit', () =
     expect(layout.dropped).toEqual([]);
 
     expect(layout.scale).toBe(1);
+  });
+
+  it('packs every shipped sign at full size in its own district atlas', async () => {
+    for (const district of HERO_DISTRICTS) {
+      const atlas = new SignAtlas();
+      const builder = new DecoBuilder();
+      for (const { record, footprint, tile } of await district.load()) {
+        expect(district.tiles).toContain(tile);
+        expect(record.buildingId).toBe(footprint.id);
+        const r = placeFacade(record);
+        const fp = placeFootprint(footprint);
+        expect(checkFacade(r, fp.outline, fp.roofM)).toEqual([]);
+        builder.add(r, fp.outline, { atlas, halos: true });
+      }
+      const layout = atlas.layout();
+      expect(layout.dropped, district.id).toEqual([]);
+      expect(layout.scale, district.id).toBe(1);
+    }
   });
 
   it('shrinks the signs to fit the atlas, and past that leaves out only the signs that still do not fit', () => {

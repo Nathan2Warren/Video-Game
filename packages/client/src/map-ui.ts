@@ -87,7 +87,7 @@ export interface Waypoint {
   sea?: boolean;
 }
 
-/** How long the minimap shows Miami before it fetches the map table on its own (the full map fetches at once). */
+/** Delay the citywide fallback on the minimap. The full map can fetch it immediately. */
 const MINIMAP_DETAIL_DELAY_MS = 120_000;
 const ARRIVE = 10;
 const ROUTE_EVERY = 0.5;
@@ -569,14 +569,15 @@ export class MapUi {
   }
 
   /** Only a view over Miami asks for the tile baker, coast rings and crossings. */
-  private miamiImages(view: Bounds, pixelsPerMetre: number, fetchDetail = true): readonly BakedMap[] {
+  private miamiImages(view: Bounds, pixelsPerMetre: number, fullMap = true): readonly BakedMap[] {
     this.miamiVisible = !!this.miamiBox && [MIAMI_SEA, MIAMI_CHANNEL].some((b) =>
       view.east > b.west && view.west < b.east && view.south > b.north && view.north < b.south);
     if (!this.miamiVisible) return [];
     if (this.miamiSeen < 0) this.miamiSeen = performance.now();
-    // The minimap alone waits out the first MINIMAP_DETAIL_DELAY_MS over Miami so the map table
-    // (a ~MB download) never competes with the start; opening the full map loads it at once (#1799).
-    if (this.miami) return this.miami.images(view, pixelsPerMetre, fetchDetail || performance.now() - this.miamiSeen > MINIMAP_DETAIL_DELAY_MS);
+    if (this.miami) {
+      const allowFallback = performance.now() - this.miamiSeen > MINIMAP_DETAIL_DELAY_MS;
+      return this.miami.images(view, pixelsPerMetre, fullMap ? 'full' : allowFallback ? 'district-or-full' : 'district');
+    }
     if (!this.miamiLoad) {
       const load = this.miamiLoad = import('./miami/map-tiles');
       void load.then(({ MiamiMapTiles }) => {

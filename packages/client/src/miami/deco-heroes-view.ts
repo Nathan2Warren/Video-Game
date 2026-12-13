@@ -1,18 +1,14 @@
 import * as THREE from 'three/webgpu';
 import { attribute, color, cos, dot, exp, float, fract, max, mix, normalWorld, positionWorld, smoothstep, texture, uv, vec2, vec3, vertexColor } from 'three/tsl';
-import { checkFacade, MIAMI_HERO_FOOTPRINTS, MIAMI_HERO_RECORDS, placeFacade, placeFootprint, type FacadeShape } from '@game/shared/miami-heroes';
+import { checkFacade, placeFacade, placeFootprint, type FacadeShape } from '@game/shared/miami-heroes';
+import { HERO_DISTRICTS } from '@game/shared/miami-hero-records';
 import { DecoBuilder, DECO_EXTRA, DECO_SLOTS, PLAIN_ATLAS, SHOP_LIT, type DecoAtlas, type DecoPalm, type DecoPart, type DecoSignArt, type DecoSlot } from './deco-kit';
 import { PALM_FAR_MODEL, PALM_MODEL } from '../props';
 
 /**
  * Real Miami's hero hotels (docs/MIAMI-ISLAND.md MI5, docs/miami/facades.md): every facade record in
- * assets/miami/facades/*.json built by the Deco kit on its real footprint, all heroes merged into one mesh per material
- * (8 draws for every hero, plus the palms: two on Low). Part of MiamiView's lazy chunk: built near Miami, freed with it.
- *
- * Adding a hero is adding its JSON (and its id to MIAMI_HEROES, then `pnpm --filter @game/miami hero-footprints`): no
- * code change. The records and the heroes' footprints come from the generated hero-data.ts (`@game/shared/miami-heroes`,
- * the same data the colliders are made from), never the JSON files (read-by-id.test.ts). Both are in packet-local metres
- * as shipped; the build places each (placeFacade, placeFootprint) and works in the world.
+ * assets/miami/facades/*.json built on its footprint. Each district shares one sign texture and one set
+ * of materials, each owner tile has independent bounds and detail. The grid is baked offline with hero-footprints.
  *
  * Neon is emissive, never a light. By day the tubes read as coloured glass and signs as painted channel letters; at night
  * they glow in their own colour, with additive halo cards on every tier (and bloom on Medium and High). A share of windows light up at night (the record's litShare), the ground
@@ -53,9 +49,8 @@ export interface DecoContext {
 }
 
 export interface DecoHeroesOptions {
-  /** Records to build, as shipped: packet-local (default: every shipped record, hero-data.ts). */
-  records?: readonly FacadeShape[];
-  /** Footprints by id, as shipped: packet-local (default: hero-data.ts's). */
+  records: readonly FacadeShape[];
+  tileById?: ReadonlyMap<string, number>;
   footprints?: (ids: readonly string[]) => Promise<Map<string, HeroFootprint>>;
   groundY?: (x: number, z: number) => number;
   /** Paints signs on a canvas (default when there's a DOM). Off: a plain stand-in texture (tests). */
@@ -64,28 +59,15 @@ export interface DecoHeroesOptions {
   pause?: () => Promise<void>;
 }
 
-/**
- * Every facade record shipped (hero-data.ts, generated from assets/miami/facades/<key>.json without their provenance and
- * photo links; the same records the colliders are made from), in this lazy chunk. Never the JSON itself: game code reads
- * no Miami source file (read-by-id.test.ts). In dev only, records set on `window.__decoRecords` before the page loads
- * replace (by key) or join them: the screenshot script (tools/miami/deco-shots.mjs --record) previews a record that isn't
- * shipped yet.
- */
-export function loadFacadeRecords(): FacadeShape[] {
-  const records = [...MIAMI_HERO_RECORDS].sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
-  const extra = import.meta.env.DEV ? (globalThis as { __decoRecords?: FacadeShape[] }).__decoRecords : undefined;
-  if (!Array.isArray(extra)) return records;
-  const keys = new Set(extra.map((r) => r.key));
-  const ids = new Set(extra.map((r) => r.buildingId));
-  return [...records.filter((r) => !keys.has(r.key) && !ids.has(r.buildingId)), ...extra];
+// Test tools can ask for the complete inventory. The game requests only a resident district.
+export async function loadFacadeRecords(): Promise<FacadeShape[]> {
+  return (await Promise.all(HERO_DISTRICTS.map((d) => d.load()))).flat().map((e) => e.record);
 }
 
-/** The hero footprints by id (those of `ids` in hero-data.ts, about 1 KB), as shipped (packet-local metres). */
-export function loadHeroFootprints(ids: readonly string[]): Promise<Map<string, HeroFootprint>> {
-  const out = new Map<string, HeroFootprint>();
+export async function loadHeroFootprints(ids: readonly string[]): Promise<Map<string, HeroFootprint>> {
   const want = new Set(ids);
-  for (const b of MIAMI_HERO_FOOTPRINTS) if (want.has(b.id)) out.set(b.id, { id: b.id, outline: b.outline, roofM: b.roofM });
-  return Promise.resolve(out);
+  const entries = (await Promise.all(HERO_DISTRICTS.map((d) => d.load()))).flat();
+  return new Map(entries.filter((e) => want.has(e.footprint.id)).map((e) => [e.footprint.id, e.footprint]));
 }
 
 /** Detail (frames, rails, furniture, rooftop units) drawn within this far of a hero (m). */
@@ -587,17 +569,19 @@ export function partGeometry(slot: DecoSlot, p: DecoPart): THREE.BufferGeometry 
 /** Slots that cast shadows (the masonry and the solid furniture; not glass, neon, halos or water). */
 const CASTS = new Set<DecoSlot>(['wall', 'metal', 'paint', 'tile']);
 
+interface HeroBatch {
+  centres: [number, number][];
+  detail: boolean;
+  meshes: { mesh: THREE.Mesh; base: number; all: number }[];
+}
+
 export class DecoHeroesView {
   readonly group = new THREE.Group();
   /** Resolves when every hero is built (or the view was disposed first). */
   readonly ready: Promise<void>;
   private readonly owned: { dispose(): void }[] = [];
-  private readonly meshes = new Map<DecoSlot, { mesh: THREE.Mesh; base: number; all: number }>();
-  /** The site's palms: one instanced mesh per sub-mesh of the game's palm model. */
+  private readonly batches = new Map<number, HeroBatch>();
   private readonly palms: THREE.InstancedMesh[] = [];
-  /** Hero centres in x/z, for the detail range. */
-  private centres: [number, number][] = [];
-  private detail = true;
   private disposed = false;
   /** Problems found building (bad records, missing footprints), for tests and the console. */
   readonly problems: string[] = [];
@@ -606,23 +590,25 @@ export class DecoHeroesView {
 
   constructor(
     private readonly ctx: DecoContext,
-    opts: DecoHeroesOptions = {},
+    opts: DecoHeroesOptions,
   ) {
     this.group.name = 'miami-heroes';
     this.ready = this.build(opts).catch((e: unknown) => {
+      this.problems.push(String(e));
       console.warn('Miami heroes failed to build', e);
     });
   }
 
   private async build(opts: DecoHeroesOptions): Promise<void> {
-    const records = opts.records ?? loadFacadeRecords();
+    const records = opts.records;
     if (!records.length) return;
     const footprints = await (opts.footprints ?? loadHeroFootprints)(records.map((r) => r.buildingId));
     if (this.disposed) return;
     const pause = opts.pause ?? (() => new Promise<void>((r) => setTimeout(r, 0)));
     const useCanvas = opts.canvas ?? typeof document !== 'undefined';
     const atlas = useCanvas ? new SignAtlas() : null;
-    const builder = new DecoBuilder();
+    const builders = new Map<number, DecoBuilder>();
+    let count = 0;
     /** The lowest ground under the heroes (the night wash fades up from it). */
     let ground = opts.groundY ? Infinity : 0;
     for (const shipped of records) {
@@ -634,6 +620,13 @@ export class DecoHeroesView {
       const [r, fp] = [placeFacade(shipped), placeFootprint(local)];
       const errs = checkFacade(r, fp.outline, fp.roofM);
       if (errs.length) this.problems.push(...errs);
+      const tile = opts.tileById?.get(shipped.buildingId) ?? 0;
+      let builder = builders.get(tile);
+      if (!builder) {
+        builder = new DecoBuilder();
+        builders.set(tile, builder);
+        this.batches.set(tile, { centres: [], detail: true, meshes: [] });
+      }
       // A face at a time, pausing whenever a slice has run 6 ms, so no frame waits on a whole hotel.
       let slice = performance.now();
       const steps = builder.addSteps(r, fp.outline, { atlas: atlas ?? PLAIN_ATLAS, halos: true, haloGain: this.ctx.bloom ? 0.6 : 1, ...(opts.groundY ? { groundY: opts.groundY } : {}) });
@@ -645,8 +638,8 @@ export class DecoHeroesView {
       }
       if (opts.groundY) for (const [x, z] of fp.outline) ground = Math.min(ground, opts.groundY(x, z));
       const c = fp.outline.reduce((s, [x, z]) => [s[0] + x / fp.outline.length, s[1] + z / fp.outline.length], [0, 0]);
-      this.centres.push([c[0]!, c[1]!]);
-      this.heroes++;
+      this.batches.get(tile)!.centres.push([c[0]!, c[1]!]);
+      count++;
       await pause();
       if (this.disposed) return;
     }
@@ -654,15 +647,10 @@ export class DecoHeroesView {
     // join the scene only once their shaders are built (ctx.compile), so Miami coming into range never holds a frame.
     await pause();
     if (this.disposed) return;
-    const parts = builder.finish();
     let tex: THREE.Texture;
     if (atlas) {
       tex = new THREE.CanvasTexture(atlas.bake());
       for (const text of atlas.dropped) this.problems.push(`sign "${text}" left out: no room in the sign atlas`);
-      for (const slot of ['neon', 'halo'] as const) {
-        const p = parts.get(slot);
-        if (p) atlas.remap(p.uv);
-      }
     } else tex = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.anisotropy = 4;
@@ -688,36 +676,57 @@ export class DecoHeroesView {
       water: () => own(waterMaterial(kit.night)),
     };
     const holder = new THREE.Group();
-    for (const slot of DECO_SLOTS) {
-      const p = parts.get(slot);
-      if (!p) continue;
-      const geo = partGeometry(slot, p);
-      this.owned.push(geo);
-      const mesh = new THREE.Mesh(geo, materials[slot]());
-      mesh.name = `miami-heroes:${slot}`;
-      mesh.castShadow = CASTS.has(slot);
-      mesh.receiveShadow = slot !== 'halo' && slot !== 'neon';
-      mesh.matrixAutoUpdate = false;
-      if (slot === 'halo') mesh.renderOrder = 3;
-      if (slot === 'water') mesh.renderOrder = 1;
-      this.meshes.set(slot, { mesh, base: p.baseCount, all: p.index.length });
-      this.triangles += p.index.length / 3;
-      holder.add(mesh);
+    const shared = new Map<DecoSlot, THREE.Material>();
+    for (const [tile, builder] of builders) {
+      const batch = this.batches.get(tile)!;
+      const parts = builder.finish();
+      for (const slot of DECO_SLOTS) {
+        const p = parts.get(slot);
+        if (!p) continue;
+        if (atlas && (slot === 'neon' || slot === 'halo')) atlas.remap(p.uv);
+        const geo = partGeometry(slot, p);
+        this.owned.push(geo);
+        let material = shared.get(slot);
+        if (!material) {
+          material = materials[slot]();
+          shared.set(slot, material);
+        }
+        const mesh = new THREE.Mesh(geo, material);
+        mesh.userData.miamiTile = tile;
+        mesh.name = `miami-heroes:${slot}`;
+        mesh.castShadow = CASTS.has(slot);
+        mesh.receiveShadow = slot !== 'halo' && slot !== 'neon';
+        mesh.matrixAutoUpdate = false;
+        if (slot === 'halo') mesh.renderOrder = 3;
+        if (slot === 'water') mesh.renderOrder = 1;
+        batch.meshes.push({ mesh, base: p.baseCount, all: p.index.length });
+        this.triangles += p.index.length / 3;
+        holder.add(mesh);
+      }
+      await pause();
+      if (this.disposed) return;
     }
     if (this.ctx.compile) {
       await this.ctx.compile(holder).catch((e: unknown) => console.warn('Miami heroes warm-up failed', e));
       if (this.disposed) return;
     }
-    for (const { mesh } of this.meshes.values()) this.group.add(mesh);
-    this.setDetail(this.detail);
-    if (builder.palms.length && this.ctx.models) await this.plantPalms(builder.palms, this.ctx.models);
+    for (const [tile, builder] of builders) {
+      const batch = this.batches.get(tile)!;
+      for (const { mesh, base, all } of batch.meshes) {
+        mesh.geometry.setDrawRange(0, batch.detail ? all : base);
+        this.group.add(mesh);
+      }
+      if (builder.palms.length && this.ctx.models) await this.plantPalms(tile, builder.palms, this.ctx.models);
+      if (this.disposed) return;
+    }
+    this.heroes = count;
   }
 
   /**
    * The site's palms, from the game's own palm (props.ts: the street palm; on Low its lighter cut, trunk and fronds
    * only): one instanced mesh per sub-mesh it draws. The model is the library's, shared: only the instances are ours.
    */
-  private async plantPalms(palms: DecoPalm[], models: DecoModelSource): Promise<void> {
+  private async plantPalms(tile: number, palms: DecoPalm[], models: DecoModelSource): Promise<void> {
     const low = this.ctx.tier === 'low';
     const id = low && models.has(PALM_FAR_MODEL) ? PALM_FAR_MODEL : PALM_MODEL;
     if (!models.has(id)) return;
@@ -743,6 +752,7 @@ export class DecoHeroesView {
     const Y = new THREE.Vector3(0, 1, 0);
     for (const src of parts) {
       const inst = new THREE.InstancedMesh(src.geometry, src.material, palms.length);
+      inst.userData.miamiTile = tile;
       inst.name = `miami-heroes:palm-${src.name}`;
       palms.forEach((p, i) => {
         const k = p.h / height;
@@ -758,24 +768,24 @@ export class DecoHeroesView {
     }
   }
 
-  private setDetail(on: boolean): void {
-    this.detail = on;
-    for (const m of this.meshes.values()) m.mesh.geometry.setDrawRange(0, on ? m.all : m.base);
-  }
-
-  /** Per frame (cheap): detail on within the tier's range of any hero. */
   update(camX: number, camZ: number): void {
-    if (!this.centres.length) return;
-    const range = DETAIL_RANGE[this.ctx.tier];
-    let near = Infinity;
-    for (const [x, z] of this.centres) near = Math.min(near, Math.hypot(x - camX, z - camZ));
-    const want = near < range;
-    if (want !== this.detail) this.setDetail(want);
+    const limit = DETAIL_RANGE[this.ctx.tier] ** 2;
+    for (const batch of this.batches.values()) {
+      let near = false;
+      for (const [x, z] of batch.centres) {
+        if ((x - camX) ** 2 + (z - camZ) ** 2 < limit) {
+          near = true;
+          break;
+        }
+      }
+      if (near === batch.detail) continue;
+      batch.detail = near;
+      for (const m of batch.meshes) m.mesh.geometry.setDrawRange(0, near ? m.all : m.base);
+    }
   }
 
-  /** Draw calls this view adds (one per slot mesh, and per palm part). */
   get drawCalls(): number {
-    return this.meshes.size + this.palms.length;
+    return this.group.children.length;
   }
 
   dispose(): void {
@@ -786,7 +796,7 @@ export class DecoHeroesView {
     // The palms' instance buffers are ours; their geometry and material are the model's (the library's).
     for (const p of this.palms) p.dispose();
     this.palms.length = 0;
-    this.meshes.clear();
+    this.batches.clear();
     this.group.clear();
   }
 }

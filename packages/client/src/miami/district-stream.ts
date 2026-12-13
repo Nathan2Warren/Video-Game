@@ -1,10 +1,11 @@
 import { DistrictStreets } from './district-streets';
-import { MIAMI_PREDICT_REACH, MIAMI_TILE_SLACK, MIAMI_LANDS, miamiCentroid, MIAMI_TILE, tileAt, tileKey, tileOf, type MiamiBlockout } from '@game/shared';
-import { findSection, groundOriginTile, MIAMI_DISTRICT_CHUNKS, sectionData, WHOLE_TABLE, type MiamiDistrictChunk, type MiamiTableFile } from '@game/shared/miami-tables';
+import { MIAMI_PREDICT_REACH, MIAMI_TILE_SLACK, MIAMI_LANDS, miamiCentroid, MIAMI_TILE, tileAt, tileKey, type MiamiBlockout } from '@game/shared';
+import { MIAMI_DISTRICT_CHUNKS, type MiamiDistrictChunk } from '@game/shared/miami-tables';
 import type { ZoneMeshHost } from '@game/shared/miami-blockout-physics';
 import type { ZonePostHost } from '@game/shared/miami-lamp-physics';
 import type * as THREE from 'three/webgpu';
-import { browserInflate, type MiamiTablesClient } from './miami-tables';
+import type { MiamiTablesClient } from './miami-tables';
+import { viewIndex, type ViewIndex } from './district-index';
 import { District, type DistrictOptions, type DistrictPlan } from './district';
 import { coastCrossings, isBayRoad } from './coast';
 
@@ -19,27 +20,6 @@ const imports: Record<Name, Importer> = {
   islands: () => import('./miami-islands'),
   crossings: () => import('./miami-crossings'),
 };
-
-export type ViewIndex = Map<number, Name>;
-
-export async function viewIndex(file: MiamiTableFile): Promise<ViewIndex> {
-  const section = findSection(file, WHOLE_TABLE, WHOLE_TABLE);
-  if (!section || file.schemaVersion !== 1 || JSON.stringify(file.meta.chunks) !== JSON.stringify(MIAMI_DISTRICT_CHUNKS)) {
-    throw new Error('Unknown Miami district index');
-  }
-  const bytes = await sectionData(file, section, browserInflate);
-  if (bytes.byteLength !== file.records * 8) throw new Error('Invalid Miami district count');
-  const data = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  const origin = groundOriginTile();
-  const owners: ViewIndex = new Map();
-  for (let i = 0; i < bytes.byteLength; i += 8) {
-    const { tx, tz } = tileOf(data.getUint32(i, true));
-    const name = MIAMI_DISTRICT_CHUNKS[data.getUint32(i + 4, true)];
-    if (!name) throw new Error('Invalid Miami district slot');
-    owners.set(tileKey(tx + origin.tx, tz + origin.tz), name);
-  }
-  return owners;
-}
 
 /** A checkout without dist-assets still has the blockout and the road collider axes. */
 function fallbackIndex(data: MiamiBlockout): ViewIndex {

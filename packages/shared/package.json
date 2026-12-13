@@ -11,6 +11,7 @@
     "./miami-lamp-physics": "./src/world/miami/lamp-physics.ts",
     "./miami-furniture-physics": "./src/world/miami/furniture-physics.ts",
     "./miami-coast": "./src/world/miami/coast-data.ts",
+    "./miami-hero-records": "./src/world/miami/hero-records/index.ts",
     "./miami-heroes": "./src/world/miami/hero-solids.ts",
     "./miami-crossings": "./src/world/miami/crossings-data.ts",
     "./miami-crossings-code": "./src/world/miami/crossings-code.ts",

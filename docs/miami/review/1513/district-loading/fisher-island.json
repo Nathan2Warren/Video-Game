@@ -1,0 +1,33 @@
+{
+  "at": "fisher-island",
+  "files": [
+    "/game-assets/miami/islands-map.cd2721dfc0.bin",
+    "/game-assets/miami/map.3ff2a66a15.bin"
+  ],
+  "start": {
+    "stats": {
+      "source": "miami/islands-map",
+      "detailed": true,
+      "buildings": false,
+      "maxSliceMs": 3.6999998092651367,
+      "resident": 1,
+      "ready": true
+    },
+    "backend": "webgpu",
+    "id": 1,
+    "frames": 112
+  },
+  "end": {
+    "stats": {
+      "source": "miami/map",
+      "detailed": true,
+      "buildings": false,
+      "maxSliceMs": 3.6999998092651367,
+      "resident": 5,
+      "ready": false
+    },
+    "backend": "webgpu",
+    "id": 1,
+    "frames": 132
+  }
+}

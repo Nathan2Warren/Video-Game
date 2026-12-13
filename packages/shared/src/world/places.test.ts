@@ -21,6 +21,10 @@ describe('place links', () => {
     expect(resolvePlace(CITY_WITH_BASE, 'bayfront-park')).toMatchObject({ x, z, yaw, sea: false });
   });
 
+  it('accepts the short Brickell perf link at the same position and heading', () => {
+    expect(resolvePlace(CITY_WITH_BASE, 'brickell')).toEqual(placeStart(CITY_WITH_BASE, 'brickell-ave'));
+  });
+
   it('resolves every place in the city with the base, and the pinned ones from their map pins', () => {
     const pois = mapPois(CITY_WITH_BASE);
     for (const p of PLACES) {

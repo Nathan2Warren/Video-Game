@@ -5,7 +5,8 @@
  * generator (blockout.py, coast.py, ...) and commit data-hash.ts with it; a test fails while the two disagree.
  *
  * Shipped data = every `*-data.ts` and `*.json` file in world/miami (the generated modules and, later, crossings, tile
- * index, facades and the road graph) plus anything listed in EXTRA_SHIPPED_DATA. Add a new shipped data directory there.
+ * index, facades and the road graph), all generated hero-record modules (including tile and district ownership),
+ * plus anything listed in EXTRA_SHIPPED_DATA. Add a new shipped data directory there.
  */
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
@@ -39,10 +40,11 @@ function collect(dir: string, out: string[]): void {
     out.push(dir);
     return;
   }
+  const heroModules = dir === join(MIAMI_SHARED_DIR, 'hero-records');
   for (const e of readdirSync(dir, { withFileTypes: true })) {
     const p = join(dir, e.name);
     if (e.isDirectory()) collect(p, out);
-    else if (e.name.endsWith('-data.ts') || e.name.endsWith('.json') || e.name.endsWith('.bin')) out.push(p);
+    else if ((heroModules && e.name.endsWith('.ts')) || e.name.endsWith('-data.ts') || e.name.endsWith('.json') || e.name.endsWith('.bin')) out.push(p);
   }
 }
 

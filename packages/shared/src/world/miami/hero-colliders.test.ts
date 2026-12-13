@@ -165,6 +165,19 @@ describe('walking into the hero hotels from Ocean Drive (issue #1573)', () => {
     const r = record(key);
     return heroColliders(r, footprint(r.buildingId)).filter((s) => s.kind === 'mass').map((s) => s.rings[0]!);
   };
+  it('walks north along the Breakwaiter terrace, past the entrance without an invisible wall', () => {
+    const start = mi(103.5, -580);
+    const hotel = record('breakwater');
+    const terrace = heroColliders(hotel, footprint(hotel.buildingId)).find((s) => s.kind === 'porch')!;
+    put(start.x, start.z, terrace.y1);
+    for (let i = 0; i < 22; i++) {
+      walk(-0.2, 0.1);
+      expect(insideRing(terrace.rings[0]!, me().x, me().z)).toBe(true);
+      expect(me().y).toBeCloseTo(terrace.y1, 1);
+    }
+    expect(me().z).toBeLessThan(start.z - 6);
+  });
+
   /** The Brooklyner's pool deck (seated), with its top. */
   const deck = () => {
     const r = record('clevelander');

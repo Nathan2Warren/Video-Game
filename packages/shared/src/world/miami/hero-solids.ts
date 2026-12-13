@@ -1,25 +1,25 @@
 import type { ZoneFloor } from '../../physics';
 import { prismCap, ringArea2 } from './blockout';
 import type { BlockoutPart, ZoneMesh } from './blockout-physics';
-import { HERO_FOOT, heroColliders, insideRing, placeFacade, placeFootprint, ringCentroid, ringDistance, type FacadeShape, type HeroFootprint, type HeroSolid } from './deco-facade';
-import { tileAt, tileCentre, tileKey } from './grid';
-import { MIAMI_HERO_FOOTPRINTS, MIAMI_HERO_RECORDS } from './hero-data';
+import { HERO_FOOT, heroColliders, insideRing, placeFacade, placeFootprint, ringDistance, type FacadeGeometry, type HeroFootprint, type HeroSolid } from './deco-facade';
+import { tileCentre } from './grid';
+import { HERO_TILES, MIAMI_HERO_FOOTPRINTS, MIAMI_HERO_RECORDS } from './hero-records/collision';
 import { MIAMI_HEROES } from './hero-list';
 
 /**
  * The hero hotels' colliders and everything they're made from: the facade code (deco-facade.ts), the shipped records
- * and footprints (hero-data.ts) and their collider parts (issue #1573). Subpath export `@game/shared/miami-heroes`,
+ * and footprints (hero-records/collision.ts) and their collider parts (issue #1573). Subpath export `@game/shared/miami-heroes`,
  * imported lazily by the server's MiamiZone, the client's prediction world and the Miami view, so none of it is in the
  * first download (F10, entry-chunk.test.ts): the shared barrel exports only the hero ids (heroes.ts);
  * the table is hero-list.ts.
  */
 export * from './deco-facade';
-export * from './hero-data';
+export { tileCentre, MIAMI_TILE } from './grid';
 export * from './hero-list';
 
-/** The hero records and footprints as shipped (hero-data.ts: packet-local metres; heroPartsOf places them). */
+/** The hero records and footprints as shipped (hero-records/collision.ts: packet-local metres; heroPartsOf places them). */
 export interface MiamiHeroData {
-  records: readonly FacadeShape[];
+  records: readonly FacadeGeometry[];
   footprints: readonly HeroFootprint[];
 }
 
@@ -120,9 +120,8 @@ export function heroPartsOf(heroes: MiamiHeroData): readonly BlockoutPart[] {
     const local = heroes.footprints.find((f) => f.id === h.buildingId);
     if (!shipped || !local) throw new Error(`Miami hero ${h.key}: no facade record or footprint in the hero data (run pnpm --filter @game/miami hero-footprints)`);
     const [record, fp] = [placeFacade(shipped), placeFootprint(local)];
-    const [cx, cz] = ringCentroid(fp.outline);
-    const { tx, tz } = tileAt(cx, cz);
-    const tile = tileKey(tx, tz);
+    const tile = HERO_TILES.get(h.buildingId);
+    if (tile === undefined) throw new Error(`Missing hero owner tile for ${h.buildingId}`);
     const { x, z } = tileCentre(tile);
     // Its solids in parts of about HERO_PART_TRIANGLES (in the record's order: the building, then its site), each with
     // the raised floors of its own solids.

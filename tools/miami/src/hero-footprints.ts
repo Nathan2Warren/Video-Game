@@ -1,23 +1,17 @@
 /**
- * Writes assets/miami/hero-footprints.json: the footprint (outline, measured roof, ground height) of every MIAMI_HEROES
- * id, copied from buildings.json, its outline in packet-local metres (world less MIAMI_ORIGIN, rounded to the micrometre;
- * readers place it with deco-facade.ts placeFootprint), so moving Miami (tools/miami/py/reframe.py) leaves this file
- * and hero-data.ts as they are, like the facade records. The client's hero view (packages/client/src/miami/deco-heroes-view.ts) reads this small
- * file instead of the whole 3.4 MB buildings.json, which as a module would stay in the heap after Miami is freed.
- *
- * It also writes packages/shared/src/world/miami/hero-data.ts (subpath export `@game/shared/miami-heroes`): every facade
- * record in assets/miami/facades and those footprints, which the server's Miami zone and the client's prediction world
- * import lazily to make the heroes' colliders (deco-facade.ts heroColliders, issue #1573).
- *
- * Run after buildings.json changes (py/build.py, py/handfix.py apply), a hero joins MIAMI_HEROES or a record changes:
+ * Writes the packet-local hero footprints and full offline reference (hero-data.ts), then the runtime modules in
+ * hero-records/: common geometry for prediction, server and street placement, and lazy district and art modules for
+ * the view. Only tile keys depend on the world frame. Run after buildings, tile ownership, heroes or facades change:
  *
  *   pnpm --filter @game/miami hero-footprints
  *
- * facades.test.ts fails while either file differs from what this would write.
+ * facades.test.ts checks the generated files against the sources and both sets of colliders against one another.
  */
-import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import type { FacadeShape, FaceSpec } from '../../../packages/shared/src/world/miami/deco-facade.ts';
+import { tileKey, tileOfCell } from '../../../packages/shared/src/world/miami/grid.ts';
 import { miamiToLocal } from '../../../packages/shared/src/world/miami/frame.ts';
 import { MIAMI_HEROES } from '../../../packages/shared/src/world/miami/hero-list.ts';
 import { loadBuildings, MIAMI_DATA_DIR, MIAMI_DATA_FRAME, type MiamiBuilding, type Pt } from './data.ts';
@@ -25,6 +19,7 @@ import { loadBuildings, MIAMI_DATA_DIR, MIAMI_DATA_FRAME, type MiamiBuilding, ty
 export const HERO_FOOTPRINTS_FILE = join(MIAMI_DATA_DIR, 'hero-footprints.json');
 export const HERO_FOOTPRINTS_COMMAND = 'pnpm --filter @game/miami hero-footprints';
 export const HERO_DATA_FILE = resolve(MIAMI_DATA_DIR, '../../packages/shared/src/world/miami/hero-data.ts');
+export const HERO_RECORDS_DIR = resolve(MIAMI_DATA_DIR, '../../packages/shared/src/world/miami/hero-records');
 const FACADES_DIR = join(MIAMI_DATA_DIR, 'facades');
 
 /** A world point in packet-local metres, rounded to the micrometre (so a whole-tile move gives the same text). */
@@ -55,24 +50,22 @@ export function heroFootprintsText(doc: HeroFootprintDoc = heroFootprints()): st
   return `{\n  "meta": ${JSON.stringify(doc.meta)},\n  "items": [\n${items}\n  ]\n}\n`;
 }
 
-/**
- * hero-data.ts's text: the facade records (by file name) and the hero footprints, one item a line. Generated data,
- * dynamically imported only (never from the shared index).
- */
-export function heroDataText(doc: HeroFootprintDoc = heroFootprints()): string {
-  const files = readdirSync(FACADES_DIR)
+function facadeShapes(): FacadeShape[] {
+  return readdirSync(FACADES_DIR)
     .filter((f) => f.endsWith('.json'))
-    .sort();
-  // Without their provenance and photo links (notes for people, not geometry).
-  const records = files
+    .sort()
     .map((f) => {
-      const shape = JSON.parse(readFileSync(join(FACADES_DIR, f), 'utf8')) as Record<string, unknown>;
+      const shape = JSON.parse(readFileSync(join(FACADES_DIR, f), 'utf8')) as FacadeShape & { provenance?: unknown; refs?: unknown; frame?: unknown };
       delete shape.provenance;
       delete shape.refs;
       delete shape.frame;
-      return `  ${JSON.stringify(shape)},`;
-    })
-    .join('\n');
+      return shape;
+    });
+}
+
+/** The existing offline reference for tests and the data hash. Never imported by the runtime. */
+export function heroDataText(doc: HeroFootprintDoc = heroFootprints()): string {
+  const records = facadeShapes().map((shape) => `  ${JSON.stringify(shape)},`).join('\n');
   const footprints = doc.items.map((it) => `  ${JSON.stringify({ id: it.id, outline: it.outline, roofM: it.roofM })},`).join('\n');
   return [
     '/**',
@@ -97,9 +90,142 @@ export function heroDataText(doc: HeroFootprintDoc = heroFootprints()): string {
   ].join('\n');
 }
 
+// Only fields read by heroColliders and heroKeepOut. The whitelist also applies inside nested block, rooftop, bay,
+// sign support and site records. Heights on palms and umbrellas and their turns are purely decorative.
+const COLLISION_FIELDS = [
+  'key', 'buildingId', 'floors', 'groundM', 'floorToFloorM', 'parapetM', 'corners', 'at', 'radius',
+  'rooftop', 'units', 'bulkhead', 'volumes', 'from', 'to', 'outline', 'faces', 'defaultFace', 'edge',
+  'bays', 'w', 'top', 'features', 'type', 'u', 'u0', 'u1', 'out', 'y', 'y0', 'y1', 'shape', 'depth',
+  'steps', 'inset', 'h', 'thick', 'rail', 'columns', 'wrap', 'site', 'points', 'x', 'z', 'd', 'yaw', 'r', 'table',
+];
+
+function collisionText(r: FacadeShape): string {
+  const face = ({ bays, features }: Omit<FaceSpec, 'edge'>) => {
+    const solid = features?.filter((f) => ['pylon', 'fin', 'crown', 'canopy', 'porch', 'rail'].includes(f.type));
+    // Keep all widths on a face with a projecting or tower bay. The others determine where that bay starts.
+    const widths = bays?.some((b) => (b.out ?? 0) > 0 || b.top !== undefined) ? bays : undefined;
+    return { bays: widths, features: solid?.length ? solid : undefined };
+  };
+  const fallback = r.defaultFace && face(r.defaultFace);
+  const defaultFace = fallback?.bays || fallback?.features ? fallback : undefined;
+  // A bare override still suppresses a default porch.
+  const faces = r.faces?.map((f) => ({ edge: f.edge, ...face(f) })).filter((f) => defaultFace || f.bays || f.features);
+  const site = r.site?.map((it) => {
+    if (it.type === 'palm') return { type: it.type, x: it.x, z: it.z };
+    if (it.type === 'umbrella') return { type: it.type, x: it.x, z: it.z, r: it.r, table: it.table };
+    return it;
+  });
+  return JSON.stringify({ ...r, faces, defaultFace, site }, COLLISION_FIELDS);
+}
+
+const GENERATED = `// GENERATED by ${HERO_FOOTPRINTS_COMMAND}. Do not edit.\n`;
+
+interface District {
+  id: string;
+  tiles: Pt[];
+}
+
+/** One import boundary per district and per record. The registry names only occupied tiles and district loaders. */
+export function heroModules(buildings: readonly MiamiBuilding[] = loadBuildings().items): Map<string, string> {
+  const { districts } = JSON.parse(readFileSync(join(MIAMI_DATA_DIR, 'tiles', 'index.json'), 'utf8')) as { districts: District[] };
+  const districtByTile = new Map(districts.flatMap((d) => d.tiles.map(([tx, tz]) => [tileKey(tx, tz), d.id] as const)));
+  const cells = new Map(buildings.map((b) => [b.id, b.cell]));
+  const footprints = heroFootprints(buildings).items.map(({ id, outline, roofM }) => ({ id, outline, roofM }));
+  const byId = new Map(footprints.map((f) => [f.id, f]));
+  const records = facadeShapes();
+  const modules = new Map<string, string>();
+  const owners = new Map<string, number>();
+  const groups = new Map<string, { key: string; tile: number }[]>();
+  for (const record of records) {
+    const { buildingId, key } = record;
+    const footprint = byId.get(buildingId);
+    const cell = cells.get(buildingId);
+    if (!footprint || !cell || owners.has(buildingId)) throw new Error(`hero ${key}: missing or duplicate owner for ${buildingId}`);
+    const { tx, tz } = tileOfCell(...cell);
+    const tile = tileKey(tx, tz);
+    const district = districtByTile.get(tile);
+    if (!district) throw new Error(`hero ${key}: tile ${tx},${tz} missing in tiles/index.json`);
+    if (!/^[a-z0-9_-]+$/.test(key) || !/^[a-z0-9_-]+$/.test(district)) throw new Error(`invalid hero module name: ${district}/${key}`);
+    owners.set(buildingId, tile);
+    const group = groups.get(district) ?? [];
+    group.push({ key, tile });
+    groups.set(district, group);
+    modules.set(`record-${key}.ts`, GENERATED + `import type { HeroEntry } from './index';
+
+export const hero: HeroEntry = {
+  record: ${JSON.stringify(record)},
+  footprint: ${JSON.stringify(footprint)},
+  tile: ${tile},
+};
+`);
+  }
+  if (owners.size !== footprints.length) throw new Error('every Miami hero needs a facade record');
+
+  const registry: string[] = [];
+  for (const [id, group] of groups) {
+    const tiles = [...new Set(group.map((h) => h.tile))].sort((a, b) => a - b);
+    registry.push(`  { id: '${id}', tiles: ${JSON.stringify(tiles)}, load: () => import('./district-${id}').then((m) => m.load()) },`);
+    modules.set(`district-${id}.ts`, GENERATED + `export function load() {
+  return Promise.all([
+${group.map(({ key }) => `    import('./record-${key}').then((m) => m.hero),`).join('\n')}
+  ]);
+}
+`);
+  }
+
+  modules.set('index.ts', GENERATED + `import type { FacadeShape, HeroFootprint } from '../deco-facade';
+
+export interface HeroEntry {
+  record: FacadeShape;
+  footprint: HeroFootprint;
+  tile: number;
+}
+
+export interface HeroDistrict {
+  id: string;
+  tiles: readonly number[];
+  load: () => Promise<readonly HeroEntry[]>;
+}
+
+export const HERO_DISTRICTS: readonly HeroDistrict[] = [
+${registry.join('\n')}
+];
+`);
+  modules.set('collision.ts', GENERATED + `import type { FacadeGeometry, HeroFootprint } from '../deco-facade';
+
+export const MIAMI_HERO_RECORDS: readonly FacadeGeometry[] = [
+${records.map((r) => `  ${collisionText(r)},`).join('\n')}
+];
+
+export const MIAMI_HERO_FOOTPRINTS: readonly HeroFootprint[] = [
+${footprints.map((f) => `  ${JSON.stringify(f)},`).join('\n')}
+];
+
+export const HERO_TILES: ReadonlyMap<string, number> = new Map([
+${[...owners].map(([id, tile]) => `  [${JSON.stringify(id)}, ${tile}],`).join('\n')}
+]);
+`);
+  return modules;
+}
+
+function writeChanged(path: string, text: string): void {
+  if (existsSync(path) && readFileSync(path, 'utf8') === text) return;
+  writeFileSync(path, text);
+  console.log(`wrote ${path}`);
+}
+
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
-  writeFileSync(HERO_FOOTPRINTS_FILE, heroFootprintsText());
-  console.log(`wrote ${HERO_FOOTPRINTS_FILE}`);
-  writeFileSync(HERO_DATA_FILE, heroDataText());
-  console.log(`wrote ${HERO_DATA_FILE}`);
+  const buildings = loadBuildings().items;
+  const doc = heroFootprints(buildings);
+  const modules = heroModules(buildings);
+  writeChanged(HERO_FOOTPRINTS_FILE, heroFootprintsText(doc));
+  writeChanged(HERO_DATA_FILE, heroDataText(doc));
+  mkdirSync(HERO_RECORDS_DIR, { recursive: true });
+  for (const [name, text] of modules) writeChanged(join(HERO_RECORDS_DIR, name), text);
+  // A rename or a move out of the last occupied tile retires a generated module.
+  for (const name of readdirSync(HERO_RECORDS_DIR)) {
+    if (!/^(district|record)-[a-z0-9_-]+\.ts$/.test(name) || modules.has(name)) continue;
+    const path = join(HERO_RECORDS_DIR, name);
+    if (readFileSync(path, 'utf8').startsWith(GENERATED)) unlinkSync(path);
+  }
 }

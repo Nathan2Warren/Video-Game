@@ -5,6 +5,7 @@ import { FERRY_DOCKS, type FerryDock } from '../packages/shared/src/world/ferrie
 type Point = { x: number; y: number; z: number };
 type Client = {
   playerId: number; self: Point; snapshots: number;
+  miamiStart: { shown: boolean }; pedsWarm: boolean; compileInFlight: number;
   shownRemotes: number[];
   remotes: (Point & { id: number })[];
   ferry: { prompt: string | null; holding: boolean; arrived: boolean };
@@ -27,16 +28,23 @@ for (const mainland of FERRY_DOCKS.filter((d) => !d.zone)) {
       const join = async (page: Page, dock: FerryDock) => {
         page.on('pageerror', (e) => errors.push(e.message));
         await page.goto('http://127.0.0.1:5173/?play&look=0&quality=low&at=' + dock.place + '&server=' + encodeURIComponent(server.url), { waitUntil: 'domcontentloaded' });
-        await expect.poll(() => read(page, (g) => !!g?.self && g.snapshots > 2), { timeout: 90000 }).toBe(true);
+        // Snapshots start behind the loading screen. Both the rider and the
+        // observer need a playable view before we time input to the first pose.
+        await expect.poll(() => read(page, (g) => !!g?.self && g.snapshots > 2 &&
+          g.miamiStart.shown && g.pedsWarm && g.compileInFlight === 0), { timeout: 90000 }).toBe(true);
         const p = await read(page, (g) => g.self);
         expect(Math.hypot(p.x - dock.arrival.x, p.z - dock.arrival.z)).toBeLessThan(10);
       };
       try {
         await join(rider, mainland);
         const id = await read(rider, (g) => g.playerId);
+        // Give the witness its own renderer. Otherwise its first view of the
+        // rider queues behind the rider loading Miami on the same software GPU.
+        // The fixture closes the browser, even if a crossing fails.
+        const observer = await browser.browserType().launch();
         const leg = async (from: FerryDock, to: FerryDock) => {
           const spot = from.boarding.find((s) => s.to === to.id)!;
-          const witness = await browser.newPage({ viewport: { width: 480, height: 270 } });
+          const witness = await observer.newPage({ viewport: { width: 480, height: 270 } });
           await join(witness, to);
           const p = server.room.state(id)!;
           server.room.sim.setPlayer(id, { ...p, x: spot.x, y: 0, z: spot.z, vx: 0, vz: 0 });

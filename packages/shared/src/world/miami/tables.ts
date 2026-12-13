@@ -39,8 +39,11 @@ export type MiamiDistrictChunk = (typeof MIAMI_DISTRICT_CHUNKS)[number];
 export const DISTRICT_TABLES = ['lamps', 'trees', 'places', 'furniture'] as const;
 export type DistrictTable = (typeof DISTRICT_TABLES)[number];
 export const districtTableId = (district: MiamiDistrictChunk, kind: DistrictTable) => `miami/${district}-${kind}` as const;
+// Minimap rows overlap district edges, unlike the single-owner scenery tables.
+export const districtMapId = (district: MiamiDistrictChunk) => `miami/${district}-map` as const;
 export const MIAMI_TABLE_IDS = [
   'miami/ground', 'miami/bathymetry', 'miami/places', 'miami/lamps', 'miami/trees', 'miami/crossings', 'miami/furniture', 'miami/districts', 'miami/map',
+  ...MIAMI_DISTRICT_CHUNKS.map(districtMapId),
   ...MIAMI_DISTRICT_CHUNKS.flatMap((d) => DISTRICT_TABLES.map((t) => districtTableId(d, t))),
 ] as const;
 export type MiamiTableId = (typeof MIAMI_TABLE_IDS)[number];

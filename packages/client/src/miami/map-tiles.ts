@@ -1,10 +1,13 @@
-import { MIAMI_CHANNEL, MIAMI_SEA, type Bounds, type Land, type MiamiBlockout } from '@game/shared';
+import { MIAMI_CHANNEL, MIAMI_SEA, tileAt, tileKey, type Bounds, type Land, type MiamiBlockout } from '@game/shared';
 import type { MiamiCrossing } from '@game/shared/miami-crossings-code';
 import { disposeBake, MAP_COLOURS, type BakedMap } from '../map-bake';
 import { provideCoast } from './coast';
-import { readMiamiMap, type MiamiMapData } from '@game/shared/miami-tables';
+import { viewIndex, type ViewIndex } from './district-index';
+import { districtMapId, readMiamiMap, type MiamiMapData, type MiamiTableId } from '@game/shared/miami-tables';
 import { browserInflate, MiamiTablesClient, type MiamiTableLookup } from './miami-tables';
 import { paintMiamiLayers } from './map-layers';
+
+type MapDetail = 'full' | 'district' | 'district-or-full';
 
 export const MIAMI_MAP_PX = 1024;
 const MAX_TILES = 6;
@@ -188,17 +191,40 @@ export class MiamiMapTiles {
 
   private tables: MiamiTablesClient | null = null;
   private data: MiamiMapData | null = null;
+  private owners: ViewIndex | null = null;
+  private source: MiamiTableId | null = null;
+  private loaded: MiamiTableId | null = null;
   private readonly painting = new Map<Bounds, Generator<void, void>>();
   private buildings = false;
   private worstSlice = 0;
 
   constructor(private readonly lands: readonly Land[], private blockout: MiamiBlockout | null, private readonly lookup?: MiamiTableLookup) {}
 
-  private requestLayers(): void {
-    if (!this.lookup?.('miami/map')) return;
+  private requestLayers(view: Bounds, detail: MapDetail): void {
+    if (!this.lookup || this.source === 'miami/map') return;
+    const mini = detail !== 'full';
+    // Wait for the baked ownership grid, never guess a district by bounds.
+    // The full map can supersede a pending minimap load at any point.
+    if (mini && !this.owners && this.lookup('miami/districts')) {
+      if (this.tables) return;
+      const tables = this.tables = new MiamiTablesClient(this.lookup);
+      void tables.districtData('miami/districts', viewIndex).then((index) => {
+        if (this.tables === tables && index) this.owners = index;
+      });
+      return;
+    }
+    const { tx, tz } = tileAt((view.west + view.east) / 2, (view.north + view.south) / 2);
+    const owner = mini && this.owners?.get(tileKey(tx, tz));
+    // Backdrop tiles have no owner. Avoid the citywide download during the minimap startup delay.
+    if (!owner && detail === 'district') return;
+    const id = owner ? districtMapId(owner) : 'miami/map';
+    if (this.source === id || !this.lookup(id)) return;
+    this.tables?.dispose();
+    this.source = id;
     const tables = this.tables = new MiamiTablesClient(this.lookup);
-    void tables.load('miami/map').then((file) => readMiamiMap(file, browserInflate)).then((data) => {
+    void tables.load(id).then((file) => readMiamiMap(file, browserInflate)).then((data) => {
       if (this.tables !== tables) return;
+      this.loaded = id;
       this.data = data;
       this.invalidate();
     }).catch((error: unknown) => {
@@ -214,8 +240,8 @@ export class MiamiMapTiles {
 
   get stats() {
     return {
-      detailed: !!this.data, buildings: this.buildings, maxSliceMs: this.worstSlice, resident: this.cache.size,
-      ready: this.wanted.length > 0 && this.wanted.every((t) => this.cache.has(t) && !this.dirty.has(t)),
+      source: this.loaded, detailed: !!this.data, buildings: this.buildings, maxSliceMs: this.worstSlice, resident: this.cache.size,
+      ready: this.loaded === this.source && this.wanted.length > 0 && this.wanted.every((t) => this.cache.has(t) && !this.dirty.has(t)),
     };
   }
 
@@ -225,10 +251,10 @@ export class MiamiMapTiles {
     if (!this.data) this.invalidate();
   }
 
-  /** `fetchDetail` false keeps the map table off the network: the bare tiles draw and the table loads on the first call that allows it. */
-  images(view: Bounds, pixelsPerMetre = 0, fetchDetail = true): BakedMap[] {
+  /** A bare tile request (false) never initiates a download. */
+  images(view: Bounds, pixelsPerMetre = 0, detail: MapDetail | false = 'full'): BakedMap[] {
     const wanted = visibleMiamiTiles(view);
-    if (fetchDetail && wanted.length && !this.tables) this.requestLayers();
+    if (detail && wanted.length) this.requestLayers(view, detail);
     if (this.buildings !== (pixelsPerMetre > 1)) {
       this.buildings = pixelsPerMetre > 1;
       if (this.data) this.invalidate();
@@ -307,6 +333,8 @@ export class MiamiMapTiles {
     this.invalidate();
     this.tables?.dispose();
     this.tables = null;
+    this.source = this.loaded = null;
+    this.owners = null;
     this.data = null;
     for (const image of this.cache.values()) disposeBake(image);
     this.cache.clear();

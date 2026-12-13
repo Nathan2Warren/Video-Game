@@ -29,6 +29,7 @@ interface GameDebug {
   camera: { x: number; y: number; z: number };
   view: number[] | null;
   pedsWarm: boolean;
+  frameBudget: number | null;
   compileInFlight: number;
   snapshots: number;
   room: string;
@@ -83,11 +84,11 @@ test('a supply case pays once and both players see the scout interrupt and finis
   const errors: string[] = [];
   const outbreak = () => [...world.rooms.slots.values()].find((slot) => slot.mode === 'zombies')?.room;
   const join = async (first = false) => {
-    // The scout must renew a real hold from the input loop every half second.
-    // Both views share SwiftShader on CI. Rasterize fewer pixels per CSS pixel
-    // so a slow observer frame doesn't starve the scout past the 1.5 s expiry.
-    // Keep both clients rendering with the same HUD layout and server clock.
-    const page = await (await browser.newContext({ viewport: { width: 640, height: 400 }, deviceScaleFactor: 0.5 })).newPage();
+    // A second browser gives the observer its own SwiftShader queue. Its
+    // frames must not stall the scout's real half-second hold renewals.
+    // The fixture closes the extra browser. Both HUDs and clocks stay live.
+    const owner = first ? browser : await browser.browserType().launch();
+    const page = await (await owner.newContext({ viewport: { width: 640, height: 400 }, deviceScaleFactor: 0.5 })).newPage();
     page.on('pageerror', (e) => errors.push(e.message));
     await page.goto(`${baseURL ?? 'http://127.0.0.1:5173'}/?play=zombies&quality=low&server=${encodeURIComponent(world.url)}`);
     if (first) {
@@ -177,7 +178,22 @@ test('a supply case pays once and both players see the scout interrupt and finis
     const finish = await start();
     expect(finish).toBeGreaterThan(interrupted);
     const snapshots = await Promise.all(team.map((page) => game(page, (g) => g.snapshots)));
-    await expect.poll(async () => (await squad(scout)).upgraded, { timeout: 60_000 }).toBe(1);
+    // The two software renderers still compete for the same CPU. Pace the
+    // observer to the renewal cadence during the hold. The scout's input loop,
+    // server clock and both sockets run normally. Check live progress on B too.
+    const timer = await game(teammate, (g) => window.setInterval(() => { g.frameBudget = 1; }, 500));
+    try {
+      await Promise.all([
+        expect.poll(async () => (await squad(scout)).upgraded, { timeout: 60_000 }).toBe(1),
+        expect.poll(() => teammate.locator('.zb-channel progress').evaluate((el: HTMLProgressElement) =>
+          el.value >= el.max / 4 && el.value < el.max && !el.closest('[hidden]'))).toBe(true),
+      ]);
+    } finally {
+      await teammate.evaluate((id) => {
+        window.clearInterval(id);
+        (window as unknown as { __game: GameDebug }).__game.frameBudget = null;
+      }, timer);
+    }
     expect(room.tick).toBeGreaterThanOrEqual(finish);
     await game(scout, (g) => g.press('KeyE', false));
     for (const [i, page] of team.entries()) {

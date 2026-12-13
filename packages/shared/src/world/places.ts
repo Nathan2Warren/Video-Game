@@ -232,6 +232,7 @@ export const PLACES: readonly PlaceSpec[] = [
 
 /** A named place's start in `layout`, or null when there's no such place or the layout lacks it. */
 export function placeStart(layout: BlockLayout, id: string, pois = mapPois(layout)): PlaceStart | null {
+  if (id === 'brickell') id = 'brickell-ave';
   const spec = PLACES.find((p) => p.id === id);
   if (!spec) return null;
   let x = spec.x;

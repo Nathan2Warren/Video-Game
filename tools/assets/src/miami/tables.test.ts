@@ -3,11 +3,11 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { inflateRawSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
-import { columnView, findSection, MIAMI_TABLE_IDS, readMiamiTable, readStrings, sectionData, STRINGS_COLUMN, WHOLE_TABLE, type Inflate, type MiamiColumn } from '../../../../packages/shared/src/world/miami/tables';
+import { columnView, districtMapId, findSection, MIAMI_DISTRICT_CHUNKS, MIAMI_TABLE_IDS, readMiamiTable, readStrings, sectionData, STRINGS_COLUMN, WHOLE_TABLE, type Inflate, type MiamiColumn } from '../../../../packages/shared/src/world/miami/tables';
 import { decodeGroundTile } from '../../../../packages/shared/src/world/miami/ground-pack';
 import { MiamiGroundStore } from '../../../../packages/shared/src/world/miami/ground-store';
 import { MiamiPlaces, MiamiPlacesTable, placesMeta, placesTileKey } from '../../../../packages/shared/src/world/miami/places';
-import { tileAt, tileKey } from '../../../../packages/shared/src/world/miami/grid';
+import { MIAMI_TILE, tileAt, tileCentre, tileKey } from '../../../../packages/shared/src/world/miami/grid';
 import { readMiamiTrees } from '../../../../packages/shared/src/world/miami/trees-table';
 import { MIAMI_TREE_SPECIES } from '../../../../packages/shared/src/world/miami/street-trees';
 import { readMiamiLamps } from '../../../../packages/shared/src/world/miami/lamps-table';
@@ -72,6 +72,35 @@ describe('Miami tables (#1551)', () => {
 
   it('registers every id the game may ask for, and only those', () => {
     expect(MIAMI_TABLES.map((s) => s.id).sort()).toEqual([...MIAMI_TABLE_IDS].sort());
+  });
+
+  it('keeps each minimap smaller than the full table and preserves all nearby features at district edges', async () => {
+    const full = built.get('miami/map')!;
+    const data = await readMiamiMap(full, inflate);
+    const { districts } = JSON.parse(readFileSync(join(repo, 'assets/miami/tiles/index.json'), 'utf8')) as {
+      districts: { chunk: string; viewTiles: [number, number][] }[];
+    };
+    for (const name of MIAMI_DISTRICT_CHUNKS) {
+      const file = built.get(districtMapId(name))!;
+      expect(file.bytes.byteLength).toBeLessThan(full.bytes.byteLength);
+      const part = await readMiamiMap(file, inflate);
+      const tiles = districts.find((d) => d.chunk === 'miami-' + name)!.viewTiles;
+      const centres = tiles.map(([x, z]) => tileCentre(tileKey(x, z)));
+      for (const key of ['roads', 'buildings', 'islands', 'landuse'] as const) {
+        const layer = data[key];
+        const features = (source: MiamiMapLayer, i: number) => {
+          const a = source.ring[i]!, b = source.ring[i + 1]!;
+          return [source.kind[i], source.width[i], source.bridge[i], b - a, ...source.xz.subarray(2 * source.start[a]!, 2 * source.start[b]!)].join(',');
+        };
+        const present = new Set(Array.from({ length: part[key].count }, (_, i) => features(part[key], i)));
+        for (let i = 0; i < layer.count; ++i) {
+          const [x0, z0, x1, z1] = layer.bounds.subarray(4 * i, 4 * i + 4);
+          const reach = MIAMI_TILE / 2 + 160 * Math.SQRT2;
+          if (centres.some(({ x, z }) => x + reach >= x0! && x - reach <= x1! && z + reach >= z0! && z - reach <= z1!)
+            && !present.has(features(layer, i))) throw new Error(name + ' missing ' + key + ' ' + i);
+        }
+      }
+    }
   });
 
   it('miami/map preserves road centres, carriageway widths and bridge casing boundaries (#1513)', async () => {

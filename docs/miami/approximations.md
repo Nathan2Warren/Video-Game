@@ -1932,3 +1932,7 @@ Virginia Key is shoreline only. Three land polygons with two lagoon holes come f
 Both Miami landings serve Isla Larga town and the city waterfront. The routes, instant crossing behind a 400 ms fade each way, 24-tick crossing, 60-second wait from arrival and refusal with any police stars are gameplay choices. The last rule awaits owner review. There is no timetabled sailing. Riders leave vehicles and carried items behind before boarding.
 
 Eight slots at 1.2 m intervals in a straight line would put the eighth rider 8.4 m away. To keep every landing within 3 m, the server wraps the slots into three short rows on the walkway, with 1.1 m between rows. A blocked slot uses the place-link clear-spot search, keeping a metre from other riders and waiting players. Collision loading can delay a trip. The screen releases after at most 10 seconds and a failed crossing costs no cooldown.
+
+### Hero loading distances (#1573)
+
+The view requests a district within 800 m on Low or 1,200 m on Medium and High of any of its hero owner tiles. The extra 300 m on departure prevents repeated rebuilds at the boundary. These are rendering choices. The existing models, survey heights and collider shapes are unchanged. The shipped Breakwaiter front terrace is its 0.45 m porch. The older audit’s 11.33 m roof wing is absent from this record.

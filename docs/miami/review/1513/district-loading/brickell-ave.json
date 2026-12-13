@@ -1,0 +1,33 @@
+{
+  "at": "brickell-ave",
+  "files": [
+    "/game-assets/miami/brickell-downtown-map.e91d790fe6.bin",
+    "/game-assets/miami/map.3ff2a66a15.bin"
+  ],
+  "start": {
+    "stats": {
+      "source": "miami/brickell-downtown-map",
+      "detailed": true,
+      "buildings": false,
+      "maxSliceMs": 3.5,
+      "resident": 1,
+      "ready": true
+    },
+    "backend": "webgpu",
+    "id": 1,
+    "frames": 144
+  },
+  "end": {
+    "stats": {
+      "source": "miami/map",
+      "detailed": true,
+      "buildings": false,
+      "maxSliceMs": 4.099999904632568,
+      "resident": 6,
+      "ready": true
+    },
+    "backend": "webgpu",
+    "id": 1,
+    "frames": 162
+  }
+}

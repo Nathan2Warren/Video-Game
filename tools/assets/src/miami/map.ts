@@ -1,7 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { MIAMI_MAP_COLUMNS, MIAMI_MAP_ENUMS, MIAMI_MAP_ROADS, MIAMI_MAP_USES } from '../../../../packages/shared/src/world/miami/map-table';
-import { MIAMI_SEA, miamiToLocal } from '../../../../packages/shared/src/world/miami/frame';
+import { districtMapId, MIAMI_DISTRICT_CHUNKS } from '../../../../packages/shared/src/world/miami/tables';
+import { MIAMI_TILE, tileAt, tileKey } from '../../../../packages/shared/src/world/miami/grid';
+import { MIAMI_SEA, miamiToWorld, miamiToLocal } from '../../../../packages/shared/src/world/miami/frame';
 import { clipToBox } from '../../../../packages/shared/src/world/miami/ground-mesh';
 import { ringArea2 } from '../../../../packages/shared/src/world/miami/blockout';
 import { insideRing } from '../../../../packages/shared/src/world/miami/street-lights';
@@ -115,6 +117,38 @@ function virginiaKey(rows: Row[], coast: Coast[]): void {
   }
 }
 
+// Keep whole features, including their holes. The largest rotating minimap
+// reaches 160 * sqrt(2) m, so one grid tile of overlap covers its corners.
+// A long road may run through the district without a vertex inside it.
+function minimapRows(rows: Row[], tiles: [number, number][]): Row[] {
+  const owned = new Set(tiles.map(([x, z]) => tileKey(x, z)));
+  let keep = false;
+  return rows.filter(({ kind, path, width }) => {
+    if (kind === 'hole') return keep;
+    let west = Infinity, east = -Infinity, north = Infinity, south = -Infinity;
+    for (const [x, z] of path) {
+      const p = miamiToWorld(x, z);
+      west = Math.min(west, p.x);
+      east = Math.max(east, p.x);
+      north = Math.min(north, p.z);
+      south = Math.max(south, p.z);
+    }
+    const pad = MIAMI_TILE + width / 2;
+    const min = tileAt(west - pad, north - pad);
+    const max = tileAt(east + pad, south + pad);
+    for (let tx = min.tx; tx <= max.tx; tx++) {
+      for (let tz = min.tz; tz <= max.tz; tz++) {
+        if (owned.has(tileKey(tx, tz))) {
+          keep = true;
+          return true;
+        }
+      }
+    }
+    keep = false;
+    return false;
+  });
+}
+
 /** Map-only data. This is independent of physics residency and intentionally includes the backdrop. */
 export const MIAMI_MAP_TABLE: MiamiTableSpec = {
   id: 'miami/map',
@@ -138,10 +172,18 @@ export const MIAMI_MAP_TABLE: MiamiTableSpec = {
     }
     for (const b of items<Polygon>(2)) polygon(rows, 'building', b.outline, b.holes);
     virginiaKey(rows, items<Coast>(3));
-    const { sections } = encodeColumns(rows, MIAMI_MAP_COLUMNS, (r, c) => (r as Row)[c.name as keyof Row], MIAMI_MAP_ENUMS);
+    const district = MIAMI_DISTRICT_CHUNKS.find((name) => districtMapId(name) === this.id);
+    let selected = rows;
+    if (district) {
+      const index = JSON.parse(files.at(-1)!.toString('utf8')) as { districts: { chunk: string; viewTiles: [number, number][] }[] };
+      const owner = index.districts.find((d) => d.chunk === 'miami-' + district);
+      if (!owner) throw new Error('Missing map district ' + district);
+      selected = minimapRows(rows, owner.viewTiles);
+    }
+    const { sections } = encodeColumns(selected, MIAMI_MAP_COLUMNS, (r, c) => (r as Row)[c.name as keyof Row], MIAMI_MAP_ENUMS);
     return {
       schemaVersion: this.schemaVersion,
-      records: rows.length,
+      records: selected.length,
       sourceSha256: sourcesSha256(files),
       meta: { columns: MIAMI_MAP_COLUMNS, enums: MIAMI_MAP_ENUMS },
       sections,

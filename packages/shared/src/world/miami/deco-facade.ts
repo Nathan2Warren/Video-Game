@@ -288,6 +288,10 @@ export interface FacadeRecord {
 /** A record's look without its notes for people (provenance, photo links) and file label: what the kit and the colliders read. */
 export type FacadeShape = Omit<FacadeRecord, 'provenance' | 'refs' | 'frame'>;
 
+/** The collision and street-placement pass needs the shapes, without sign artwork or finishes. */
+type SiteGeometry = Exclude<SiteItem, { type: 'umbrella' }> | Omit<Extract<SiteItem, { type: 'umbrella' }>, 'colour'>;
+export type FacadeGeometry = Omit<FacadeShape, 'gameName' | 'windowPattern' | 'colours' | 'site'> & { site?: SiteGeometry[] };
+
 const placePt = ([x, z]: readonly [number, number]): [number, number] => {
   const w = miamiToWorld(x, z);
   return [w.x, w.z];
@@ -298,11 +302,11 @@ const placePt = ([x, z]: readonly [number, number]): [number, number] => {
  * through `miamiToWorld`, nothing else changed. The one door from a record's frame into the world's: the kit, the
  * checks and the colliders read what this returns.
  */
-export function placeFacade<R extends FacadeShape>(r: R): R {
+export function placeFacade<R extends FacadeGeometry>(r: R): R {
   const out: R = { ...r };
   if (r.volumes) out.volumes = r.volumes.map((v) => (v.outline ? { ...v, outline: v.outline.map(placePt) } : v));
   if (r.site)
-    out.site = r.site.map((it): SiteItem => {
+    out.site = r.site.map((it): SiteGeometry => {
       switch (it.type) {
         case 'pool':
         case 'deck':
@@ -354,11 +358,11 @@ export function ringDistance(ring: readonly (readonly [number, number])[], x: nu
  * hollow inside (the Brooklyner's deck against its west wing, from 10th Street). The kit draws and the colliders
  * solidify the same seated site; the part inside the building is hidden by its walls. Placed record and footprint.
  */
-export function seatFacade<R extends FacadeShape>(r: R, outline: readonly (readonly [number, number])[]): R {
+export function seatFacade<R extends FacadeGeometry>(r: R, outline: readonly (readonly [number, number])[]): R {
   if (!r.site?.some((it) => it.type === 'deck' || it.type === 'wall')) return r;
   const ring = layoutRing(facadeLayout(r, outline), outline);
   const into = (x: number, z: number) => insideRing(ring, x, z);
-  const site = r.site.map((it): SiteItem => {
+  const site = r.site.map((it): SiteGeometry => {
     if (it.type === 'deck') return { ...it, outline: seatOutline(it.outline, ring, into) };
     if (it.type === 'wall') return { ...it, points: seatWall(it.points, ring, into) };
     return it;
@@ -481,17 +485,17 @@ export function faceFrames(outline: readonly (readonly [number, number])[]): Fac
 }
 
 /** Height of the main roof (top of parapet) a record builds, metres above ground. */
-export function recordRoofM(r: FacadeShape): number {
+export function recordRoofM(r: FacadeGeometry): number {
   return r.groundM + (r.floors - 1) * r.floorToFloorM + r.parapetM;
 }
 
 /** Height of a volume's roof (top of its parapet), metres above ground. */
-export function volumeRoofM(r: FacadeShape, v: Volume): number {
+export function volumeRoofM(r: FacadeGeometry, v: Volume): number {
   return r.groundM + (v.floors - 1) * r.floorToFloorM + (v.parapetM ?? r.parapetM);
 }
 
 /** The tallest roof a record builds, main or volume (towers aside): what the footprint's measured roof is checked against. */
-export function tallestRoofM(r: FacadeShape): number {
+export function tallestRoofM(r: FacadeGeometry): number {
   return Math.max(recordRoofM(r), ...(r.volumes ?? []).filter((v) => !v.tower).map((v) => volumeRoofM(r, v)));
 }
 
@@ -516,7 +520,7 @@ export function insideRing(ring: readonly (readonly [number, number])[], x: numb
 }
 
 /** Bottom of storey `s` (0 is the ground floor), metres above ground. */
-export function storeyBase(r: FacadeShape, s: number): number {
+export function storeyBase(r: FacadeGeometry, s: number): number {
   return s === 0 ? 0 : r.groundM + (s - 1) * r.floorToFloorM;
 }
 
@@ -715,7 +719,7 @@ export interface FacadeLayout {
   wingEnds: Set<number>;
 }
 
-export function facadeLayout(r: FacadeShape, outline: readonly (readonly [number, number])[]): FacadeLayout {
+export function facadeLayout(r: FacadeGeometry, outline: readonly (readonly [number, number])[]): FacadeLayout {
   const n = outline.length;
   const frames = faceFrames(outline);
   const sign: 1 | -1 = outlineArea(outline) > 0 ? 1 : -1;
@@ -865,7 +869,7 @@ export interface RoofBox {
  * (1.3 x 1.6 m, 2.5 m tall) and AC units, inside `inner` (the deck inside the parapet), off `blocks`, squared to the
  * footprint's longest face (`yaw`, wbox's: u along (cos, -sin), depth along (sin, cos)).
  */
-export function rooftopLayout(r: FacadeShape, L: FacadeLayout, inner: readonly (readonly [number, number])[], spec: RooftopSpec, seed: string, blocks: readonly (readonly (readonly [number, number])[])[]): { yaw: number; bulkhead: RoofBox | null; units: RoofBox[] } {
+export function rooftopLayout(r: FacadeGeometry, L: FacadeLayout, inner: readonly (readonly [number, number])[], spec: RooftopSpec, seed: string, blocks: readonly (readonly (readonly [number, number])[])[]): { yaw: number; bulkhead: RoofBox | null; units: RoofBox[] } {
   const rng = createRng(facadeHash(`${r.buildingId}:${seed}`));
   const xs = inner.map((p) => p[0]);
   const zs = inner.map((p) => p[1]);
@@ -965,7 +969,7 @@ type Pt = [number, number];
  * solid. Pure and deterministic; each hero's is worked out once a process (blockout-physics.ts heroPartsOf). The record and
  * footprint are placed ones (placeFacade, placeFootprint): the solids are in world metres.
  */
-export function heroColliders(record: FacadeShape, footprint: Pick<HeroFootprint, 'outline'>): HeroSolid[] {
+export function heroColliders(record: FacadeGeometry, footprint: Pick<HeroFootprint, 'outline'>): HeroSolid[] {
   const outline = footprint.outline;
   // The site as drawn: decks and low walls run into the building (no slot to be squeezed through the wall from).
   const r = seatFacade(record, outline);
@@ -1292,7 +1296,7 @@ export function layoutBays(L: FacadeLayout, e: number, spec: Omit<FaceSpec, 'edg
  * edge (u from points[0] to points[1], `o` out away from the deck), the height it climbs, and each tread below the
  * deck's own level (its depth range out from the edge and its top).
  */
-export function deckStepFlight(r: FacadeShape, it: Extract<SiteItem, { type: 'steps' }>): { frame: FaceFrame; h: number; treads: { o0: number; o1: number; top: number }[] } {
+export function deckStepFlight(r: FacadeGeometry, it: Extract<SiteItem, { type: 'steps' }>): { frame: FaceFrame; h: number; treads: { o0: number; o1: number; top: number }[] } {
   const [[ax, az], [bx, bz]] = it.points;
   const length = Math.hypot(bx - ax, bz - az) || 1;
   const [ux, uz] = [(bx - ax) / length, (bz - az) / length];

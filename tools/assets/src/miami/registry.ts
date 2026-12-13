@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { DISTRICT_TABLES, MIAMI_DISTRICT_CHUNKS, WHOLE_TABLE, districtTableId, type MiamiDistrictChunk, type MiamiTableId } from '../../../../packages/shared/src/world/miami/tables';
+import { DISTRICT_TABLES, MIAMI_DISTRICT_CHUNKS, WHOLE_TABLE, districtMapId, districtTableId, type MiamiDistrictChunk, type MiamiTableId } from '../../../../packages/shared/src/world/miami/tables';
 import { MIAMI_PLACE_COLUMNS, MIAMI_PLACE_FLOORS, MIAMI_STOREFRONTS } from '../../../../packages/shared/src/world/miami/places';
 import { MIAMI_LAMP_COLUMNS, MIAMI_LAMP_SOURCES } from '../../../../packages/shared/src/world/miami/lamps-table';
 import { MIAMI_LAMP_TINTS, MIAMI_LAMP_TYPES } from '../../../../packages/shared/src/world/miami/street-lights';
@@ -337,6 +337,9 @@ const base: readonly MiamiTableSpec[] = [
 /** The server keeps its complete tables. Each view fetches the same encoding for just its owned tiles. */
 export const MIAMI_TABLES: readonly MiamiTableSpec[] = [
   ...base,
+  ...MIAMI_DISTRICT_CHUNKS.map((d) => ({
+    ...MIAMI_MAP_TABLE, id: districtMapId(d), sources: [...MIAMI_MAP_TABLE.sources, INDEX],
+  })),
   ...MIAMI_DISTRICT_CHUNKS.flatMap((d) => DISTRICT_TABLES.map((kind) => {
     const whole = base.find((s) => s.id === `miami/${kind}`)!;
     return { ...whole, id: districtTableId(d, kind), sources: [...whole.sources, INDEX] };

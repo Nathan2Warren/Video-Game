@@ -1,0 +1,33 @@
+{
+  "at": "ocean-drive",
+  "files": [
+    "/game-assets/miami/south-beach-map.d678e1db2b.bin",
+    "/game-assets/miami/map.3ff2a66a15.bin"
+  ],
+  "start": {
+    "stats": {
+      "source": "miami/south-beach-map",
+      "detailed": true,
+      "buildings": false,
+      "maxSliceMs": 4,
+      "resident": 2,
+      "ready": true
+    },
+    "backend": "webgpu",
+    "id": 1,
+    "frames": 156
+  },
+  "end": {
+    "stats": {
+      "source": "miami/map",
+      "detailed": true,
+      "buildings": false,
+      "maxSliceMs": 4,
+      "resident": 6,
+      "ready": true
+    },
+    "backend": "webgpu",
+    "id": 1,
+    "frames": 183
+  }
+}

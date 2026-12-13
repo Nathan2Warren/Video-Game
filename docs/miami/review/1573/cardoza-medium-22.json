@@ -1,0 +1,21 @@
+{
+  "drawCalls": 214,
+  "triangles": 725050,
+  "texturesSize": 438070456,
+  "heroDraws": 7,
+  "tiles": [
+    2148696027
+  ],
+  "heroes": 4,
+  "batches": 33,
+  "loaded": 34,
+  "issues": [],
+  "hour": 22,
+  "id": 1,
+  "status": "connected",
+  "x": 4694,
+  "y": 0,
+  "z": -9236,
+  "lights": 0,
+  "errors": []
+}

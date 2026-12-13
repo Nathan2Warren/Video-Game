@@ -11,7 +11,10 @@ import { districtTableId, DISTRICT_TABLES, groundOriginTile, MIAMI_DISTRICT_CHUN
 import { writeMiamiTable } from '../../../../tools/assets/src/miami/container';
 import { MIAMI_TABLES } from '../../../../tools/assets/src/miami/registry';
 import { provideCoast } from './coast';
-import { DistrictStream, viewIndex, wantedDistricts } from './district-stream';
+import { DistrictStream, wantedDistricts } from './district-stream';
+import { viewIndex } from './district-index';
+import { MiamiMapTiles } from './map-tiles';
+import { MIAMI_SPOTS } from '../../../shared/src/world/miami/map-points';
 import { PROFILES } from '../quality';
 import { MiamiTablesClient, type MiamiTableLookup } from './miami-tables';
 
@@ -140,6 +143,64 @@ describe("Miami's data tables on the client (#1551)", () => {
 });
 
 describe('Miami district ownership (#1361)', () => {
+  it('loads only the local minimap before the full map and drops both on exit', async () => {
+    const fetched: MiamiTableId[] = [];
+    const cache = new MiamiMapTiles([], null, lookup);
+    vi.stubGlobal('fetch', async (url: string) => {
+      const id = url.split('#')[1] as MiamiTableId;
+      fetched.push(id);
+      return { ok: true, arrayBuffer: async () => bytes.get(id)!.slice().buffer };
+    });
+    // Network selection is independent of the idle canvas paint.
+    vi.stubGlobal('requestIdleCallback', () => 1);
+    vi.stubGlobal('cancelIdleCallback', () => {});
+    try {
+      for (const [spot, name] of [[MIAMI_SPOTS.oceanDrive, 'south-beach'], [MIAMI_SPOTS.brickell, 'brickell-downtown']] as const) {
+        const view = { west: spot.x - 100, east: spot.x + 100, north: spot.z - 100, south: spot.z + 100 };
+        const id = 'miami/' + name + '-map';
+        await vi.waitFor(() => {
+          cache.images(view, 1, 'district');
+          expect(cache.stats.source).toBe(id);
+        }, { timeout: 5000 });
+        cache.images(view, 1, 'district-or-full');
+        expect(fetched).toEqual(['miami/districts', id]);
+        cache.clear();
+        expect(cache.stats.source).toBeNull();
+        fetched.length = 0;
+      }
+      const { x, z } = MIAMI_SPOTS.oceanDrive;
+      const area = { west: x - 200, east: x + 200, north: z - 200, south: z + 200 };
+      cache.images(area, 1, 'district');
+      cache.images(area, 1);
+      await vi.waitFor(() => expect(cache.stats.source).toBe('miami/map'), { timeout: 5000 });
+      cache.images(area, 1, 'district');
+      expect(fetched).toEqual(['miami/districts', 'miami/map']);
+    } finally {
+      cache.clear();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('defers the full map when the minimap has no district index until fallback is allowed', async () => {
+    const cache = new MiamiMapTiles([], null, (id) => id === 'miami/districts' ? null : lookup(id));
+    const { x, z } = MIAMI_SPOTS.oceanDrive;
+    const view = { west: x - 100, east: x + 100, north: z - 100, south: z + 100 };
+    const fetch = vi.fn(async () => ({ ok: true, arrayBuffer: async () => bytes.get('miami/map')!.slice().buffer }));
+    vi.stubGlobal('fetch', fetch);
+    vi.stubGlobal('requestIdleCallback', () => 1);
+    vi.stubGlobal('cancelIdleCallback', () => {});
+    try {
+      cache.images(view, 1, 'district');
+      expect(fetch).not.toHaveBeenCalled();
+      cache.images(view, 1, 'district-or-full');
+      await vi.waitFor(() => expect(cache.stats.source).toBe('miami/map'), { timeout: 5000 });
+      expect(fetch).toHaveBeenCalledOnce();
+    } finally {
+      cache.clear();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('keeps each table record in exactly one chunk with its original tile and field count', async () => {
     const index = await viewIndex(readMiamiTable(bytes.get('miami/districts')!));
     const { tx, tz } = groundOriginTile();

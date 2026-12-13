@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { MIAMI_DATA_HASH, miamiDataMismatch, MIAMI_RANGE, MIAMI_RANGE_SLACK, MIAMI_ZONE_REACH } from '../../../packages/shared/src';
 import { computeMiamiDataHash, shippedDataFiles } from './data-hash';
@@ -8,6 +8,13 @@ describe('MIAMI_DATA_HASH (F10 guards)', () => {
     const files = shippedDataFiles();
     expect(files).toContain('packages/shared/src/world/miami/blockout-data.ts');
     expect(files).toContain('packages/shared/src/world/miami/coast-data.ts');
+  });
+
+  it('includes the district routing, owners and every lazy hotel in the Hello digest', () => {
+    const root = 'packages/shared/src/world/miami/hero-records/';
+    const generated = readdirSync(new URL('../../../' + root, import.meta.url)).filter(f => f.endsWith('.ts'));
+    expect(generated).toEqual(expect.arrayContaining(['index.ts', 'district-south-beach.ts', 'record-colony.ts']));
+    expect(shippedDataFiles().filter(path => path.startsWith(root))).toEqual(generated.map(f => root + f).sort());
   });
 
   it('matches the shipped data: regenerated data needs `pnpm miami:hash` and a commit of data-hash.ts', () => {

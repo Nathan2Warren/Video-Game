@@ -5,7 +5,7 @@ import type { DistrictStreets } from './district-streets';
 import type { AssetLibrary } from '../assets';
 import type { MiamiMaterials } from './miami-view';
 import type { CrossingsView } from './crossings-view';
-import type { DecoHeroesView } from './deco-heroes-view';
+import type { HeroDistricts } from './hero-districts';
 import { MiamiFurnitureView } from './furniture-view';
 import type { MarinaView } from './marina-view';
 import type { StationsView } from './stations-view';
@@ -37,7 +37,7 @@ export interface DistrictPlan {
 export class District {
   readonly group = new THREE.Group();
   furniture: MiamiFurnitureView | null = null;
-  heroes: DecoHeroesView | null = null;
+  heroes: HeroDistricts | null = null;
   lamps: MiamiLampsView | null = null;
   trees: MiamiTreesView | null = null;
   stations: StationsView | null = null;

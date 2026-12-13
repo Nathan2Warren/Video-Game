@@ -137,7 +137,7 @@ async function compare(r: FacadeShape, fp: HeroFootprint, drop: readonly HeroSol
 }
 
 // Placed in the world as the hero view places them (records and footprints are packet-local as shipped).
-const records = loadFacadeRecords().map((r) => placeFacade(r));
+const records = (await loadFacadeRecords()).map((r) => placeFacade(r));
 const footprints = new Map([...(await loadHeroFootprints(records.map((r) => r.buildingId)))].map(([id, fp]) => [id, placeFootprint(fp)]));
 
 describe("Miami's hero colliders match what is drawn (issue #1573)", () => {
