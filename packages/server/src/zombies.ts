@@ -967,7 +967,7 @@ export class Zombies {
       out.push({ id: a.id, x: a.x, y: a.y, z: a.z, yaw: a.yaw, health: a.health, running: a.health > 0 && !a.downUntil && a.speed > ALLY_WALK_SPEED * 1.5, look: POLICE_LOOK + (a.id & 1), down: a.health > 0 && a.downUntil > 0 });
     }
     for (const z of this.zombies.values()) {
-      out.push({ id: z.id, x: z.x, y: z.y, z: z.z, yaw: z.yaw, health: z.health, running: z.health > 0 && !z.downUntil && !z.crawling && (z.runner || this.special.running(z.id)), look: z.wore >= 0 ? z.wore : zombieLook(z.body), down: z.health > 0 && z.downUntil > 0, crawl: z.crawling, bite: z.biteAt > 0 });
+      out.push({ id: z.id, x: z.x, y: z.y, serverHeight: true, z: z.z, yaw: z.yaw, health: z.health, running: z.health > 0 && !z.downUntil && !z.crawling && (z.runner || this.special.running(z.id)), look: z.wore >= 0 ? z.wore : zombieLook(z.body), down: z.health > 0 && z.downUntil > 0, crawl: z.crawling, bite: z.biteAt > 0 });
     }
     return out;
   }
