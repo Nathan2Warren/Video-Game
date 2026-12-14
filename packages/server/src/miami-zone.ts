@@ -1,3 +1,4 @@
+import { withQuayLadders } from '@game/shared/miami-quay';
 import { BlockoutColliders, type BlockoutPart } from '@game/shared/miami-blockout-physics';
 import { FurnitureColliders } from '@game/shared/miami-furniture-physics';
 import type { PolySource } from '@game/shared/miami-poly';
@@ -33,7 +34,7 @@ export function loadMiamiHeroes(): Promise<readonly BlockoutPart[]> {
  * into viaducts and collider pieces the first time any room's zone wakes (or the warm-up primes it), then shared by every
  * room (each makes only its own Rapier colliders, a share a tick with the ground).
  */
-export const miamiZoneCrossings = (): ZoneCrossings => zoneCrossings(miamiCrossings(decodeCrossings(MIAMI_CROSSINGS_DATA)));
+export const miamiZoneCrossings = (): ZoneCrossings => withQuayLadders(zoneCrossings(miamiCrossings(decodeCrossings(MIAMI_CROSSINGS_DATA))));
 
 /**
  * The polygon source of Miami's buildings (`@game/shared/miami-poly`: the fracture's code and a view of the blockout,

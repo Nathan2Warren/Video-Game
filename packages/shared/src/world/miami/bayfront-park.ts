@@ -4,10 +4,11 @@ import type { MiamiGroundField } from './ground';
 import { miamiToWorld, navd88ToGameY } from './frame';
 import { BayfrontBuilder, siteParts, type Plan, type Point3 } from './bayfront-shapes';
 import { DECK_TOP } from './marina';
+import { marketSteps } from './bayside-market';
 import { buildStages } from './bayfront-stages';
 import { BAYFRONT_BUILDINGS } from './bayfront-ids';
 
-export { BAYFRONT_BUILDINGS, BayfrontBuilder };
+export { BAYFRONT_BUILDINGS, BayfrontBuilder, marketSteps };
 export type { BayfrontBatch, Plan, Point3 } from './bayfront-shapes';
 
 // OSM w587693059. The surveyed centre is slightly north of the POI (n5613530547).
@@ -370,7 +371,10 @@ export function bayfrontParts(d: MiamiBlockout, field: MiamiGroundField | null):
   if (![...BAYFRONT_BUILDINGS].every((id) => d.ids.includes(id))) return [];
   const b = new BayfrontBuilder(d, field, false);
   buildPark(b);
-  const parts = siteParts(b, -100000);
+  const market = new BayfrontBuilder(d, field, false);
+  const steps = marketSteps(market);
+  while (!steps.next().done) { /* drain */ }
+  const parts = [...siteParts(b, -100000), ...siteParts(market, -110000)];
   if (field === null) cache.set(d, parts);
   return parts;
 }

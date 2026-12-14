@@ -24,6 +24,7 @@ import { districtMapId, MIAMI_MAP_USES, readMiamiMap, type MiamiMapLayer } from 
 import { arcMesh, geyserMesh, GRAVITY, mirrorWaterMaterial, type Arc, type Geyser } from '../fountain-water';
 import { MarineGrowth } from '../water/marine-growth';
 import { lampGeometry } from './miami-lamps-view';
+import { marketView } from './bayside-market-view';
 import { browserInflate } from './miami-tables';
 import type { District } from './district';
 
@@ -84,6 +85,7 @@ export class BayfrontParkView {
   private readonly group = new THREE.Group();
   private readonly range: { mesh: THREE.Mesh; distance: number }[] = [];
   private disposed = false;
+  private lettering?: THREE.Texture;
 
   constructor(d: District) {
     this.growth = new MarineGrowth(d.options.assets);
@@ -123,6 +125,9 @@ export class BayfrontParkView {
     this.water(b, low);
     yield;
     this.flame(b);
+    yield;
+    this.lettering = yield* marketView(d, this.night, this.growth, bayfrontGeometry, (mesh, range) => this.add(mesh, range));
+    yield;
     d.track(
       d.streets.tables
         .districtData(districtMapId('brickell-downtown'), (f) => readMiamiMap(f, browserInflate))
@@ -256,6 +261,7 @@ export class BayfrontParkView {
     for (const m of materials) m.dispose();
     this.range.length = 0;
     this.group.clear();
+    this.lettering?.dispose();
     this.growth.dispose();
   }
 }

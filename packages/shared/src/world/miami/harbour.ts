@@ -1,3 +1,4 @@
+import { QUAY_LADDERS } from './bayside-quay';
 import { miamiToWorld } from './frame';
 import { type ZonePiece } from '../../physics';
 import { polygonInside } from '../block';
@@ -261,6 +262,12 @@ export function mooringGaps(rings: (name: string) => Ring | undefined): Map<stri
     // The park's coping sits above the parapet. Its rails have openings at
     // the pier heads, so drop the standard rail over just those bank edges.
     if (land === DOWNTOWN_MIAMI) {
+      for (const p of QUAY_LADDERS) {
+        for (let i = 0; i < ring.length; i++) {
+          const a = ring[(i + ring.length - 1) % ring.length]!, b = ring[i]!;
+          if (segDistance(p.x, p.z, a[0], a[1], b[0], b[1]) < 0.65) m.set(i, 2);
+        }
+      }
       for (const [x, z] of [[-5277, -161], [-5292, -129], [-5322, 229], [-5391, -298.4]] as const) {
         const p = miamiToWorld(x, z);
         for (let i = 0; i < ring.length; i++) {
@@ -398,14 +405,14 @@ function buildHarbour(): MarinaLayout {
     const [ux, uz] = [(s.x1 - s.x0) / len, (s.z1 - s.z0) / len];
     for (let t = 1; t < len; t += PILE_STEP) for (const side of [-1, 1]) piles.push({ x: s.x0 + ux * t - uz * side * (s.width / 2 - 0.15), z: s.z0 + uz * t + ux * side * (s.width / 2 - 0.15) });
   }
-  return { slabs, slips: [], boats, landings, piles, lamps, fuel: null, decks, ladders: [], berths: [] };
+  return { slabs, slips: [], boats, landings, piles, lamps, fuel: null, decks, ladders: QUAY_LADDERS, berths: [] };
 }
 
 /** Every Miami mooring: Miami Beach Marina's (marina.ts) and Downtown's (Miamarina and the river). */
 export function miamiMoorings(): MarinaLayout {
   const a = marinaLayout();
   const b = harbourLayout();
-  return { slabs: [...a.slabs, ...b.slabs], slips: a.slips, boats: [...a.boats, ...b.boats], landings: [...a.landings, ...b.landings], piles: [...a.piles, ...b.piles], lamps: [...a.lamps, ...b.lamps], fuel: a.fuel, ladders: a.ladders, berths: a.berths, decks: [...a.decks, ...b.decks] };
+  return { slabs: [...a.slabs, ...b.slabs], slips: a.slips, boats: [...a.boats, ...b.boats], landings: [...a.landings, ...b.landings], piles: [...a.piles, ...b.piles], lamps: [...a.lamps, ...b.lamps], fuel: a.fuel, ladders: [...a.ladders, ...b.ladders], berths: a.berths, decks: [...a.decks, ...b.decks] };
 }
 
 /** A deck polygon's triangles (indices into its ring), land triangles left out (the walk is there already; `land` says where). */

@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { attribute, float, materialColor, positionLocal, sin, texture, time, uniform, uv, vec3 } from 'three/tsl';
 import { DECK_THICK, DECK_TOP, deckTriangles, FUEL_HEAD, miamiMoorings, MOORED_MODELS, type MarinaBoat, type MarinaLayout, type MooredModel } from '@game/shared/miami-crossings-code';
+import { BaysideBoats } from './bayside-boats';
 import { DOCK_LADDER_OUT, DOCK_LADDER_RAIL_HALF, DOCK_LADDER_RAIL_Y, DOCK_LADDER_TREADS, WATER_LEVEL } from '@game/shared';
 import type { AssetLibrary } from '../assets';
 
@@ -387,12 +388,14 @@ export class MarinaView {
   private disposed = false;
   /** The fixtures' night glow (0 by day, 1 at night: setNight). */
   private readonly night: Night = nightUniform();
+  private readonly market?: BaysideBoats;
   /** Boats drawn near and far at the last pick (tests, the debug readout). */
   counts = { near: 0, far: 0, boats: 0, slips: 0 };
 
   constructor(assets: AssetLibrary | null, concrete: THREE.Material, tier: string, layout: MarinaLayout = miamiMoorings(), district = 'combined') {
     this.group.name = 'miami-marina';
     this.layout = layout;
+    if (district === 'brickell-downtown') this.market = new BaysideBoats(layout.boats, tier === 'low');
     this.reach = REACH[tier] ?? REACH.medium!;
     // The decks and the piles under them in one concrete mesh: one draw.
     const deck = mergeAll([deckGeometry(this.layout), deckPolygonGeometry(this.layout), pileGeometry(this.layout, DECK_TOP - DECK_THICK)]);
@@ -477,6 +480,7 @@ export class MarinaView {
   /** Puts each boat in its model's near or far set by distance from (x, z). */
   pick(x: number, z: number): void {
     let [near, far] = [0, 0];
+    this.market?.pick(x, z);
     for (const [model, boats] of this.byModel) {
       const ns = this.sets.get(`${model}:near`);
       const fs = this.sets.get(`${model}:far`);
@@ -485,7 +489,9 @@ export class MarinaView {
       for (const b of boats) {
         const d = Math.hypot(b.x - x, b.z - z);
         if (d > this.reach.far) continue;
-        const set: BoatSet = d <= this.reach.near ? ns : fs;
+        const level = this.market?.level(b, d, this.reach.near) ?? (d <= this.reach.near ? 'near' : 'far');
+        if (level === 'skip') continue;
+        const set: BoatSet = level === 'near' ? ns : fs;
         const k = set === ns ? n++ : f++;
         this.q.setFromAxisAngle(this.up, b.yaw);
         this.m.compose(new THREE.Vector3(b.x, b.y, b.z), this.q, new THREE.Vector3(b.scale, b.scale, b.scale));
@@ -496,6 +502,7 @@ export class MarinaView {
       const counted: [BoatSet, number][] = [[ns, n], [fs, f]];
       for (const [s, count] of counted) {
         s.mesh.count = count;
+        if (this.market) s.mesh.visible = count > 0;
         s.mesh.instanceMatrix.needsUpdate = true;
         if (s.mesh.instanceColor) s.mesh.instanceColor.needsUpdate = true;
         s.phase.needsUpdate = true;
