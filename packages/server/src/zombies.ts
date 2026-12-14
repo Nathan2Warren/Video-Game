@@ -289,6 +289,7 @@ export class Zombies {
   private rising: { x: number; y: number; z: number; yaw: number; at: number }[] = [];
   private prey: Prey[] = [];
   private sent = -1;
+  private sentLeft = -1;
   private injured = false;
   private lastPhase = this.waves.phase;
   private lastHold = 0;
@@ -659,6 +660,10 @@ export class Zombies {
     } else this.host.maul?.(target.id, bite, tick);
   }
 
+  private get left(): number {
+    return this.living.length + this.waves.toSpawn;
+  }
+
   /** Sends a player the room's state when it changed or they are new. */
   flush(ids: Iterable<number>, send: Send): void {
     // A Free Roam room never plays, so it has nothing to say: its idle state would show players a game that never starts.
@@ -667,7 +672,9 @@ export class Zombies {
       return;
     }
     const injured = this.anyInjured();
-    const changed = this.waves.revision !== this.sent || this.injured !== injured;
+    // Conversions and distant despawns change the count without a wave event or a kill.
+    const changed = this.waves.revision !== this.sent || this.injured !== injured || this.sentLeft !== this.left;
+    this.sentLeft = this.left;
     this.injured = injured;
     this.sent = this.waves.revision;
     for (const id of ids) {
@@ -817,7 +824,7 @@ export class Zombies {
       type: MessageType.ZombieState,
       phase: w.phase,
       wave: w.wave,
-      left: this.living.length + w.toSpawn,
+      left: this.left,
       nextAt: w.phase === 'wave' || w.phase === 'idle' ? 0 : w.nextAt,
       kills: w.kills,
       joined: this.joined.has(id),

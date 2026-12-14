@@ -370,6 +370,9 @@ describe('Zombie Survival in a Room', () => {
     const ally = [...room.zombies.allies.values()][0]!;
     expect(room.zombies.targets().some((t) => t.id === ally.id)).toBe(true);
     const z = [...room.zombies.zombies.values()][0]!;
+    const counts: number[] = [];
+    const flush = () => room.zombies.flush(room.players.keys(), (_, state) => counts.push(state.left));
+    flush();
     for (let i = 0; i < 30 * 10 && room.zombies.isAlly(ally.id); i++) {
       z.x = ally.x;
       z.z = ally.z + 1;
@@ -378,6 +381,8 @@ describe('Zombie Survival in a Room', () => {
     }
     expect(room.zombies.isAlly(ally.id)).toBe(false);
     expect(room.zombies.isZombie(ally.id)).toBe(true);
+    flush();
+    expect(counts).toEqual([zombiesInWave(1), zombiesInWave(1) + 1]);
     // Lying there in uniform while they turn, then up as one of the infected.
     const seen = () => room.snapshotPeds().find((p) => p.id === ally.id)!;
     expect(seen().look).toBeGreaterThanOrEqual(POLICE_LOOK);
@@ -607,13 +612,20 @@ describe('Zombie Survival in a Room', () => {
     expect(mine().health).toBe(0);
   });
 
-  it('lets go of the infected far from every player', () => {
+  it('updates the wave count once when a distant infected leaves without a kill', () => {
     const { room, run } = setup();
     run(ZOMBIE_COUNTDOWN_TICKS + 5);
+    const counts: number[] = [];
+    const flush = () => room.zombies.flush(room.players.keys(), (_, state) => counts.push(state.left));
+    flush();
     const z = [...room.zombies.zombies.values()][0]!;
     Object.assign(z, { x: ZOMBIE_ZONE.x + ZOMBIE_DESPAWN_FAR + 20, z: ZOMBIE_ZONE.z });
     run(1);
     expect(room.zombies.zombies.has(z.id)).toBe(false);
+    flush();
+    flush();
+    expect(counts).toEqual([zombiesInWave(1), zombiesInWave(1) - 1]);
+    room.dispose();
   });
 
   it('a free-roam room has no officers on outbreak duty', () => {

@@ -1,11 +1,32 @@
 import { describe, expect, it } from 'vitest';
 import { ALL_SUPPLIES, SUPPLY_SITES, MessageType, TICK_HZ, type ZombieStateMessage } from '@game/shared';
-import { Weapon, weaponBit, ZOMBIE_SHOP } from '@game/shared';
-import { gunName, shopPrompt, supplyGuide, supplyNews, zombieHud } from './zombie-ui';
+import { Weapon, weaponBit, ZOMBIE_LOOK, ZOMBIE_SHOP } from '@game/shared';
+import { gunName, infectedGuide, shopPrompt, supplyGuide, supplyNews, zombieHud } from './zombie-ui';
 
 const state = (over: Partial<ZombieStateMessage> = {}): ZombieStateMessage => ({ type: MessageType.ZombieState, phase: 'idle', wave: 0, left: 0, nextAt: 0, kills: 0, joined: false, board: [], scrap: 120, squad: { searched: 0, upgraded: 0, channel: null, runId: 0, purchases: 0, guard: 0, recovery: 0, salvage: 0, injured: false, shelterUsed: false, shelterUntil: 0 }, points: 0, myKills: 0, armor: 0, reserve: [], roll: { weapon: -1, at: 0 }, notice: 0, noticeSeq: 0, ...over });
 
 describe('Zombie Survival overlay', () => {
+  it('points from the camera to the closest living infected as the wave winds down', () => {
+    const wave = state({ joined: true, phase: 'wave', left: 3 });
+    const near = { x: 6, z: -1, look: ZOMBIE_LOOK, health: 1 };
+    const crowd = [
+      { ...near, x: 2, look: ZOMBIE_LOOK - 1 }, { ...near, x: 3, health: 0 },
+      { ...near, x: -10 }, near,
+    ];
+    expect(infectedGuide(wave, crowd, 1, -1, 0)).toBe('→ 5 m');
+    expect(infectedGuide(wave, crowd, 1, -1, -Math.PI / 2)).toBe('↑ 5 m');
+    expect(infectedGuide({ ...wave, left: 1 }, [near], 6, -1, 0)).toBe('<1 m');
+    expect(infectedGuide(wave, crowd.slice(0, 2), 1, -1, 0)).toBe('');
+  });
+
+  it('hides the bearing outside the last three, on death, between waves and outside survival', () => {
+    const wave = state({ joined: true, phase: 'wave', left: 1 });
+    const crowd = [{ x: 1, z: 10, look: ZOMBIE_LOOK, health: 50 }];
+    for (const s of [null, { ...wave, left: 0 }, { ...wave, left: 4 }, { ...wave, joined: false }, { ...wave, phase: 'breather' as const }]) {
+      expect(infectedGuide(s, crowd, 0, 0, 0)).toBe('');
+    }
+  });
+
   it('keeps the wave and points on one line, with active shields taking priority over points', () => {
     const live = state({ phase: 'wave', joined: true, wave: 7, left: 255, points: 1250 });
     expect(zombieHud(live, 0, true)).toEqual({ title: 'Wave 7: 255+ left', stat: '1,250 pts', lines: [] });
