@@ -79,8 +79,15 @@ export const SNIPER_MODEL = 'sniper-rifle';
 export const SMG_MODEL = 'smg-mp5';
 /** The LMG: "Low-Poly M249 SAW" by TastyTony (CC BY, see CREDITS.md), 1.04 m, muzzle along -Z, centred on its bounds, colour-only materials. */
 export const LMG_MODEL = 'lmg-m249';
-/** Where the SMG and LMG sit in the gun root: the butt at the shoulder and the bore on the root's axis (measured off the models). */
-const SMG_OFFSET = new THREE.Matrix4().makeTranslation(0, -0.1, -0.33);
+// The SMG mesh's front post sits lower than the rear notch. Level those two model points along the
+// view's -Z once at load time, then use the same transform for the eye line and the flash.
+const SMG_NOTCH = new THREE.Vector3(0.00193, 0.1335, 0.0524);
+const SMG_POST = new THREE.Vector3(0.00193, 0.1276, -0.2955);
+const SMG_OFFSET = new THREE.Matrix4()
+  .makeRotationX(Math.atan2(SMG_NOTCH.y - SMG_POST.y, SMG_NOTCH.z - SMG_POST.z))
+  .setPosition(-SMG_NOTCH.x, -0.1, -0.33);
+const SMG_SIGHT = SMG_NOTCH.clone().applyMatrix4(SMG_OFFSET).toArray();
+const SMG_MUZZLE = new THREE.Vector3(0.00193, 0.0722, -0.35).applyMatrix4(SMG_OFFSET).toArray();
 const LMG_OFFSET = new THREE.Matrix4().makeTranslation(0, -0.04, -0.47);
 /** How much of the sky's light (indirect: ambient and reflections) the SMG and LMG keep; see setFlatGun. */
 const FLAT_GUN_SKY = 0.4;
@@ -232,9 +239,8 @@ export const HOLDS: readonly Hold[] = [
   REMOTE_HOLD,
   // The robot dog's remote, held like the drones'.
   REMOTE_HOLD,
-  // SMG: shouldered like the carbine but shorter, the left hand under the handguard. Down the sights: the rear drum to
-  // the hooded front post, about 50 mm over the bore.
-  { pivot: [0.13, 1.4, 0.02], right: [0, -0.07, -0.22], left: [-0.01, -0.05, -0.42], muzzle: [0, 0, -0.68], grip: [[-0.25, -0.55, -0.8], [0, 1, 0], [0.35, 0.1, -0.93], [-0.6, 0.8, 0]], curl: [0.95, 0.75], flash: 0.16, sight: { at: [0, 0.05, -0.17], relief: 0.2 }, blade: BLADE_SMG },
+  // Keep the SMG at its original reach as it comes up to the eye (the hands move 3 cm forward).
+  { pivot: [0.13, 1.4, 0.02], right: [0, -0.07, -0.22], left: [-0.01, -0.05, -0.42], muzzle: SMG_MUZZLE, grip: [[-0.25, -0.55, -0.8], [0, 1, 0], [0.35, 0.1, -0.93], [-0.6, 0.8, 0]], curl: [0.95, 0.75], flash: 0.16, sight: { at: SMG_SIGHT, relief: 0.305 }, blade: BLADE_SMG },
   // LMG: shouldered, the right hand on the pistol grip and the left forward on the handguard over the box. Down the
   // sights: the peep in the rear sight's leaf on the back of the feed cover (LMG_PEEP) to the front post, whose tip
   // sits in the middle of the peep, the cheek on the stock behind it.

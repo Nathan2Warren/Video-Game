@@ -1,7 +1,10 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three/webgpu';
 import { CARBINE_SIGHT_MODEL, GUN_AT, STINGER_LENGTH, Weapons, aimedHold, bendBone, boneBend, driveByHand, driveByReach, driveByReadyDir, HOLDS, type Hold, sightEye, settleShoulder, solveElbow, SQUARE_MAX, squareTwist } from './weapons';
-import { Weapon, WEAPONS } from '@game/shared';
+import { AIM_HEIGHT, footViewRay, Weapon, WEAPONS } from '@game/shared';
 
 const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 
@@ -175,6 +178,27 @@ describe('aiming down the sights', () => {
     expect(GUN_AT[Weapon.C4]![0]).toBeCloseTo(HOLDS[Weapon.C4]!.muzzle[0], 5);
     expect(GUN_AT[Weapon.Mine]![0]).toBeCloseTo(HOLDS[Weapon.Mine]!.muzzle[0], 5);
     expect(GUN_AT[Weapon.RobotDog]).toEqual(GUN_AT[Weapon.CameraDrone]);
+  });
+
+  it('centres the raised SMG model on the shot, with the front post just below it', async () => {
+    const bytes = readFileSync(resolve(import.meta.dirname, '../../../assets/models/smg-mp5.glb'));
+    const { scene } = await new GLTFLoader().parseAsync(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), '');
+    const weapons = new Weapons({ light: false });
+    weapons.setFlatGun(Weapon.Smg, scene);
+    const avatar = new THREE.Group();
+    const yaw = 0.7;
+    const pitch = -0.25;
+    avatar.rotation.y = yaw;
+    weapons.pose(1, avatar, Weapon.Smg, pitch, false, 1, false, { on: true, aimHeight: AIM_HEIGHT, firstPerson: true });
+    avatar.updateMatrixWorld(true);
+    const smg = avatar.getObjectByName('gun-root')!.children[Weapon.Smg]!;
+    const ray = footViewRay({ x: 0, y: 0, z: 0 }, { yaw, pitch }, true);
+    const up = v(0, 1, 0).applyEuler(new THREE.Euler(pitch, yaw, 0, 'YXZ'));
+    // Sample either side of the centre line. The rear notch must leave the front post visible.
+    const cast = (dy: number) => new THREE.Raycaster(v(ray.ox, ray.oy, ray.oz).addScaledVector(up, dy), v(ray.dx, ray.dy, ray.dz)).intersectObject(smg);
+    expect(cast(0.0003)).toHaveLength(0);
+    expect(cast(-0.0003)[0]?.distance).toBeCloseTo(0.65, 2);
+    weapons.dispose();
   });
 
   it('looks through the LMG\'s rear peep, not along the top of its feed cover', () => {
