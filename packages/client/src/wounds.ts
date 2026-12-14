@@ -2,6 +2,9 @@ import * as THREE from 'three/webgpu';
 import { createRng } from '@game/shared';
 import type { QualityTier } from './quality';
 import type { Rig } from './ragdoll/rig';
+import type { WoundArt } from './wound-art';
+import type { Site } from './wound-site';
+import type { Patch } from './wound-surface';
 
 /**
  * Bullet wounds on bodies. Every round the server says hit someone (ShotEvent target and `to`) leaves a hole where it
@@ -52,7 +55,10 @@ export interface WoundBodies {
   severed(key: string): string[];
 }
 
-interface Wound {
+export interface Wound {
+  site?: Site;
+  patch?: Patch | undefined;
+  rim?: THREE.Mesh | undefined;
   id: number;
   source: string;
   spec: Rig['spec'];
@@ -242,7 +248,8 @@ export class Wounds {
   private nextId = 0;
   private rng = createRng(77);
 
-  constructor(readonly profile: WoundProfile, private sinks: WoundSinks, private readonly seated: (key: string) => boolean = () => false) {
+  constructor(readonly profile: WoundProfile, private sinks: WoundSinks, private readonly seated: (key: string) => boolean = () => false,
+    private readonly art?: WoundArt) {
     const material = (map: THREE.Texture): THREE.MeshStandardNodeMaterial => {
       // Cut out, not blended: wet, so it catches the light; drawn over the skin it sits on.
       const m = new THREE.MeshStandardNodeMaterial({ map, alphaTest: 0.35, roughness: 0.3, metalness: 0, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 });
@@ -255,6 +262,13 @@ export class Wounds {
 
   get count(): number {
     return this.wounds.length;
+  }
+
+  get sites() {
+    return this.wounds.flatMap((w) => w.site ? [{
+      key: w.key, id: w.id, source: w.source, part: w.part, stage: w.site.stage, spread: w.site.spread,
+      stain: w.site.stain, fitted: !!w.patch, detailed: w.site.detailed,
+    }] : []);
   }
 
   /** The wounds on one body (part names), for tests and debugging. */
@@ -272,7 +286,14 @@ export class Wounds {
     if (!rig || this.profile.max < 1) return false;
     const place = placeHit(rig, bodies.severed(key), from, to, options.strict ?? false);
     if (!place) return false;
-    while (this.wounds.length >= this.profile.max) this.remove(0);
+    const art = key.startsWith('d') ? undefined : this.art;
+    if (art?.burned(key)) return false;
+    const location = art?.locate(this.wounds, key, place, big);
+    if (location?.match) {
+      this.burst(place, key, big, options);
+      return true;
+    }
+    while (this.wounds.length >= this.profile.max) this.remove(this.art?.eviction(this.wounds) ?? 0);
     const id = this.nextId++;
     const seed = options.seed ?? id;
     const rng = options.seed === undefined ? this.rng : createRng(seed);
@@ -280,6 +301,14 @@ export class Wounds {
       id, key, seed, source: (options.source ?? key) + '~' + id, spec: rig.spec, bone: place.bone.name,
       radius: place.radius, part: place.part, age: 0, dead: options.corpse ? POUR_SECONDS : -1, big,
     };
+    if (location && art) {
+      const mesh = this.stick(place, place.at, place.normal, this.holeMaterials[Math.abs(seed % 3)]!, Math.min(2 * place.radius, HOLE_SIZE));
+      const w = { ...record, site: location.site, mesh, extra: [], next: rng.next() * 0.3 };
+      art.bind(w, rig);
+      this.wounds.push(w);
+      this.burst(place, key, big, options);
+      return true;
+    }
     // Never wider than the part it's on (a flat quad wider than an arm sticks out past it).
     const fit = 2.2 * place.radius;
     if (!big) {
@@ -310,10 +339,13 @@ export class Wounds {
       extra.push(this.stick(place, at, n, material as THREE.MeshStandardNodeMaterial, size));
     }
     this.wounds.push({ ...record, mesh, extra, next: rng.next() * 0.3 });
-    // Keep the attachment in the cabin without dropping blood onto the road.
-    if (this.seated(key) || options.delayed || options.corpse) return true;
-    for (let i = 0; i < 3; i++) this.sinks.drip(place.at.x, place.at.y, place.at.z, place.normal.x, place.normal.y + 0.3, place.normal.z, 2.2);
+    this.burst(place, key, big, options);
     return true;
+  }
+
+  private burst(place: HitPlace, key: string, big: boolean, options: { delayed?: boolean; corpse?: boolean }): void {
+    if (!big || this.seated(key) || options.delayed || options.corpse || this.art?.immersed(key)) return;
+    for (let i = 0; i < 3; i++) this.sinks.drip(place.at.x, place.at.y, place.at.z, place.normal.x, place.normal.y + 0.3, place.normal.z, 2.2);
   }
 
   /** A wound quad on the skin at `at` facing `normal`, its blood run turned down the world, stuck to the part's bone. */
@@ -343,6 +375,12 @@ export class Wounds {
    * pour for a few seconds.
    */
   update(dt: number, state: (key: string) => boolean | null): void {
+    if (this.art && dt > 0 && this.wounds.length) {
+      for (let i = this.wounds.length - 1; i >= 0; i--) {
+        if (this.art.burned(this.wounds[i]!.key)) this.remove(i);
+      }
+      this.art.update(this.wounds, dt);
+    }
     for (let i = 0; i < this.wounds.length; i++) {
       const w = this.wounds[i]!;
       const alive = state(w.key);
@@ -351,7 +389,7 @@ export class Wounds {
       if (!alive && w.dead < 0) w.dead = 0;
       else if (!alive) w.dead += dt;
       const strength = alive ? Math.max(0, 1 - w.age / BLEED_SECONDS) : Math.max(0, 1 - w.dead / POUR_SECONDS);
-      if (!w.mesh.parent || strength <= 0 || this.seated(w.key)) continue;
+      if (!w.mesh.parent || strength <= 0 || this.seated(w.key) || this.art?.immersed(w.key)) continue;
       w.next -= dt;
       if (w.next > 0) continue;
       const rate = this.profile.drips * (alive ? 1 : 2) * (w.big ? 2.5 : 1);
@@ -373,7 +411,7 @@ export class Wounds {
     // Big ones first, then the oldest.
     const order = [...this.wounds].sort((a, b) => Number(b.big) - Number(a.big) || b.age - a.age);
     for (const w of order) {
-      if (!w.mesh.parent || w.dead < 0 || !still(w.key)) continue;
+      if (!w.mesh.parent || w.dead < 0 || !still(w.key) || this.art?.immersed(w.key)) continue;
       const n = per.get(w.key) ?? 0;
       if (n >= this.profile.pools) continue;
       per.set(w.key, n + 1);
@@ -386,6 +424,7 @@ export class Wounds {
   /** Keep the local transforms on the meshes, without retaining a reference to a pooled skeleton. */
   detach(key: string): void {
     for (const w of this.wounds) if (w.key === key) {
+      this.art?.detach(w);
       w.mesh.removeFromParent();
       for (const m of w.extra) m.removeFromParent();
     }
@@ -405,6 +444,7 @@ export class Wounds {
         continue;
       }
       part.bone.add(w.mesh, ...w.extra);
+      this.art?.bind(w, rig);
     }
   }
 
@@ -427,6 +467,7 @@ export class Wounds {
     const w = this.wounds[i]!;
     w.mesh.removeFromParent();
     for (const m of w.extra) m.removeFromParent();
+    this.art?.detach(w);
     this.sinks.retire?.(w.source);
     this.wounds.splice(i, 1);
   }
@@ -437,6 +478,7 @@ export class Wounds {
 
   dispose(): void {
     this.clear();
+    this.art?.dispose();
     this.geometry.dispose();
     for (const m of this.holeMaterials) m.dispose();
     this.messMaterial.dispose();

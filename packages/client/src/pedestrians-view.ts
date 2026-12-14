@@ -120,6 +120,7 @@ const isInfected = (look: number): boolean => look >= ZOMBIE_LOOK;
 const SHADOW_MARGIN = 6;
 
 interface View {
+  swimming?: boolean;
   calfCuts?: boolean;
   root: THREE.Group;
   loco: Locomotion | null;
@@ -616,6 +617,10 @@ export class PedestrianView {
     return v?.loco ? { root: v.root, loco: v.loco, female: v.clips === 'rocketbox/female' } : null;
   }
 
+  swimming(id: number): boolean {
+    return !!this.views.get(id)?.swimming;
+  }
+
   infectedFit(id: number): InfectedFit | null {
     return this.views.get(id)?.infected?.fit ?? null;
   }
@@ -721,6 +726,7 @@ export class PedestrianView {
       // A partier swimming (or running out of the deep end) floats with the waterline at the root, like a player.
       const partier = this.partiers.has(p.id);
       const swimming = partier && (p.act === PartyAct.Swim || deepWater(p.x, p.z)) && p.health > 0 && !p.down;
+      view.swimming = swimming;
       view.root.position.set(p.x, swimming ? SWIMMER_ROOT_Y : p.y, p.z);
       view.root.rotation.set(0, p.yaw, 0);
       if (partier && !this.crowdShadows) setCasting(view.casters, false);

@@ -227,7 +227,7 @@ export class Burns {
       c.root.traverse((o) => {
         const mesh = o as THREE.Mesh;
         const original = mesh.material as THREE.MeshStandardMaterial | undefined;
-        if (!mesh.isMesh || Array.isArray(original) || !original) return;
+        if (!mesh.isMesh || mesh.name === 'injury' || Array.isArray(original) || !original) return;
         const standard = original.isMeshStandardMaterial || (original as unknown as { isMeshStandardNodeMaterial?: boolean }).isMeshStandardNodeMaterial;
         if (!standard || !original.color || !original.emissive) return;
         const copy = original.clone();

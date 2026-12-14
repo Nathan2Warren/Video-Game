@@ -209,6 +209,7 @@ import { DamagePreview } from './damage-preview';
 import { Gore, resolveGore } from './gore';
 import { blastParts, Dismember, DISMEMBER, zonePart } from './dismember';
 import { crushGore, splatGore } from './crush-gore';
+import { WoundArt } from './wound-art';
 import { MESS_PELLETS, MESS_RANGE, Wounds, WOUNDS } from './wounds';
 import { BAY_CURRENT, WaterBlood } from './water-blood';
 import { propMass, surfaceCrossing } from './water-impact';
@@ -1902,7 +1903,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   // Humpbacks, the sperm whale and the giant squid he fights about once an hour (shared/whales.ts, on the room's clock).
   const whales = new WhalesView(whaleQuality(profile.tier), assets);
   world.scene.add(whales.group);
-  const wetness = new Wetness();
+  const wetness = new Wetness(previewEnabled);
   const boatPoses: VehicleSnapshot[] = [];
   /** The boats as drawn: the snapshot's, with any screenshot override (debug.boatPose) on top. */
   const withBoatPose = (poses: VehicleSnapshot[]): VehicleSnapshot[] => (Object.keys(debug.boatPose).length ? poses.map((b) => (debug.boatPose[b.id] ? { ...b, ...debug.boatPose[b.id] } : b)) : poses);
@@ -3013,7 +3014,10 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
           const floor = gore.drop(x, y, z, 0.05 + amount * 0.1);
           fx.gush(x, y, z, dx, dy, dz, amount * gore.profile.spray, floor ?? y - 1.3);
         },
-      }, (key) => seatedBodies.has(key))
+      }, (key) => seatedBodies.has(key), previewEnabled ? new WoundArt(profile.tier, camera,
+        (key) => key.startsWith('n') ? pedView.swimming(Number(key.slice(1))) : wetness.level(Number(key.slice(1))) === 1,
+        (key) => wetness.level(Number(key.slice(1))),
+        (key) => burns.has(Number(key.slice(1)))) : undefined)
     : null;
   if (wounds) {
     world.scene.add(wounds.group);
@@ -5017,7 +5021,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       debugBodies.length = 0;
       if (gore && on) debugBodies.push({ key: 'debug', x, y, z });
     },
-    get damagePreview() { return preview?.counts ?? null; },
+    get damagePreview() { return preview ? { ...preview.counts, sites: wounds?.sites ?? [] } : null; },
     get goreChoice() { return { setting: policy.setting, source: policy.source, tier: policy.tier }; },
     get gore() { return gore ? { ...gore.marks, hits: gore.hits } : null; },
     /** Dismemberment counts (limbs lying about, chunks, bleeding stumps, heads burst, limbs cut); null below full gore. */

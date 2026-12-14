@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wound preview · Character review</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--accent:#f8c981;--border:#ffffff29}
+body{height:100dvh;margin:0;color:#f7faf9;background:radial-gradient(ellipse at 50% 41%,#68797a 0,#34474b 49%,#0c191d 100%);font:14px system-ui,sans-serif;overflow:hidden;user-select:none}
+body.side{background:radial-gradient(ellipse at 25% 50%,#514641,#1b2533 60%,#080e16)}
+canvas{display:block;position:absolute;inset:0;touch-action:none;cursor:grab}
+canvas:active{cursor:grabbing}
+header,footer{position:absolute;left:0;right:0;display:flex;justify-content:space-between;z-index:1;pointer-events:none}
+header{top:0;padding:26px 30px 56px;background:linear-gradient(#0912129e,transparent);align-items:flex-start}
+h1{font-size:clamp(19px,2.4vw,32px);font-weight:560;letter-spacing:-.045em;margin:5px 0;line-height:1.05}
+small{font:600 11px ui-monospace,monospace;letter-spacing:.13em;text-transform:uppercase;color:var(--accent)}
+button,select,.segment{pointer-events:auto;cursor:pointer;color:inherit;display:inline-flex;align-items:center;justify-content:center;border:1px solid transparent;background:transparent;font:inherit;font-weight:550;line-height:1.1;border-radius:7px;padding:10px 13px;white-space:nowrap}
+button:focus-visible,select:focus-visible{outline:2px solid white}
+button:hover,select:hover{background:#ffffff22}
+button[aria-pressed=true]{background:#e9f3f1;color:#101d20}
+.segment,nav{background:#101a1deb;box-shadow:0 4px 14px #0002;border:1px solid var(--border);border-radius:12px;padding:4px}
+aside{display:grid;justify-items:end;gap:10px;pointer-events:auto}
+#distance{font:12px ui-monospace,monospace;color:#f5f9fa}
+#status{position:absolute;top:45%;left:50%;transform:translate(-50%,-50%);font-size:18px;text-align:center;z-index:2;max-width:85%;background:#0b181ce8;padding:20px;border-radius:12px}
+footer{bottom:0;flex-direction:column;align-items:center;gap:13px;background:linear-gradient(transparent,#060d10ce 88%);padding:66px 10px 19px}
+nav{display:flex;gap:2px;align-items:center;flex-wrap:wrap;justify-content:center;pointer-events:auto}
+#replay{background:var(--accent);color:#1a1611;font-weight:650}
+#replay:hover{filter:brightness(1.1)}
+#hit,select{border-color:var(--border)}
+select{background:#192529}
+#hint{color:#d0dbdd;font-size:12px;text-shadow:0 1px 3px black;letter-spacing:.02em}
+.tag{position:absolute;font-size:13px;transform:translate(-50%,-100%);z-index:1;pointer-events:none;border-left:3px solid var(--accent);background:#0b151bd9;padding:8px 14px 9px;border-radius:0 6px 6px 0;white-space:nowrap}
+.tag strong{display:block;font-size:16px;font-weight:550;margin-bottom:3px}
+.tag span{color:#d4e1e3;font:12px ui-monospace,monospace}
+#infected{border-color:#9fdad1}
+[hidden]{display:none!important}
+@media(max-width:760px),(max-height:540px){
+ header{padding:14px}footer{padding:25px 8px 12px;gap:8px}button,select{font-size:12px;padding:9px 7px}small{font-size:9px}.tag{padding:5px 8px}.tag strong{font-size:14px}.tag span{font-size:11px}#hint{font-size:11px}
+}
+@media(max-height:500px){#hint,small{display:none}h1{font-size:17px}.tag strong{font-size:12px;display:inline;margin-right:6px}}
+</style>
+</head>
+<body>
+<header>
+  <div><small>Character review &nbsp;/&nbsp; 01</small><h1>Wound preview</h1></div>
+  <aside>
+    <div class="segment" aria-label="Rendering"><button id="baseline" aria-pressed="false">Original</button><button id="preview" aria-pressed="true">Preview</button></div>
+    <span id="distance"></span>
+  </aside>
+</header>
+<div id="status" role="status">Loading characters…</div>
+<div class="tag" id="human" hidden><strong>Human</strong><span></span></div>
+<div class="tag" id="infected" hidden><strong>Infected</strong><span></span></div>
+<footer hidden>
+  <nav aria-label="Review controls">
+    <button id="replay">↻&nbsp; Replay</button>
+    <select id="target" aria-label="Apply to"><option value="both">Both</option><option value="human">Human</option><option value="infected">Infected</option></select>
+    <button id="hit">+ Hit</button><button id="wash">Wash</button>
+    <button id="walk" aria-pressed="false">Walk</button>
+    <button id="light" aria-pressed="false">Side light</button>
+    <button id="range">Far view</button>
+    <button id="reset">Reset</button>
+  </nav>
+  <div id="hint">Drag to orbit &nbsp; · &nbsp; Scroll or pinch to zoom &nbsp; · &nbsp; Double-click to center</div>
+</footer>
+<script type="module" src="/src/damage-review.ts"></script>
+</body>
+</html>

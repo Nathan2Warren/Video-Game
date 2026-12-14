@@ -307,3 +307,45 @@ test('preview and normal clients receive the same room event once and reset thei
     await world.close();
   }
 });
+
+test('the clothed pair keeps one fitted wound through motion, wash and detail re-entry', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  const route = home + 'damage-review.html?damagePreview=1&webgl&gore=';
+  for (const setting of ['off', 'reduced']) {
+    await page.goto(route + setting);
+    await expect(page.locator('#status')).toContainText('disabled');
+    await expect(page.locator('canvas')).toHaveCount(0);
+  }
+  await page.goto(route + 'full');
+  type Review = { sites: { key: string; id: number; stage: number; fitted: boolean; detailed: boolean; stain: number }[] };
+  const read = () => page.evaluate(() => (window as Window & { __woundReview: Review }).__woundReview.sites);
+  await expect(page.locator('#human')).toBeVisible({ timeout: 30_000 });
+  await expect.poll(read).toMatchObject([
+    { key: 'n1', stage: 3, fitted: true, detailed: true },
+    { key: 'n2', stage: 3, fitted: true, detailed: true },
+  ]);
+  await page.locator('#baseline').click();
+  await expect(page.locator('#distance')).toContainText('Original');
+  await page.locator('#preview').click();
+  await page.locator('#reset').click();
+  await page.locator('#target').selectOption('human');
+  await page.locator('#hit').click();
+  const [first] = await read();
+  expect(first).toMatchObject({ key: 'n1', stage: 1, fitted: true, detailed: false });
+  await page.locator('#walk').click();
+  for (const stage of [2, 3, 3]) {
+    await page.locator('#hit').click();
+    await expect.poll(read).toMatchObject([{ key: 'n1', id: first!.id, stage, detailed: true }]);
+  }
+  await expect(page.locator('#infected span')).toHaveText('Clean');
+  await page.locator('#wash').click();
+  await expect.poll(read, { timeout: 20_000 }).toMatchObject([{ stain: 0, stage: 3 }]);
+  for (const detailed of [false, true]) {
+    await page.locator('#range').click();
+    await expect.poll(read).toMatchObject([{ key: 'n1', id: first!.id, stain: 0, stage: 3, fitted: true, detailed }]);
+  }
+  await page.locator('#reset').click();
+  expect(await read()).toEqual([]);
+  expect(errors).toEqual([]);
+});
