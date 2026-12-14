@@ -1939,12 +1939,12 @@ export class Effects {
   gunImpact(x: number, y: number, z: number, dx: number, dy: number, dz: number, ground: number, metal: boolean): void {
     if (metal) {
       // A few thin pale flecks of steel, gone in a blink: never an ember burst (#782).
-      for (let i = 0, n = this.count(4); i < n; i++) {
+      for (let i = 0, n = this.count(2); i < n; i++) {
         const a = this.r() * Math.PI * 2;
         const up = this.r() * 0.9 - 0.1;
         const flat = Math.sqrt(1 - up * up);
-        const speed = 3 + this.r() * 5;
-        this.sparks.spawn(x, y, z, Math.cos(a) * flat * speed - dx * 2, up * speed, Math.sin(a) * flat * speed - dz * 2, 0.1 + this.r() * 0.12, ground, true);
+        const speed = 2 + this.r() * 3;
+        this.sparks.spawn(x, y, z, Math.cos(a) * flat * speed - dx * 1.5, up * speed, Math.sin(a) * flat * speed - dz * 1.5, 0.06 + this.r() * 0.08, ground, true);
       }
       return;
     }

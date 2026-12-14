@@ -48,7 +48,8 @@ function sparkColour(t: number, out: THREE.Color): THREE.Color {
  */
 export function steelSparkColour(t: number, out: THREE.Color): THREE.Color {
   const k = 1 - t;
-  return out.setRGB(1.5 * k + 0.1, 1.35 * k + 0.1, 1.0 * k + 0.1);
+  // Dim on purpose: a hand gun's fleck is a faint glint, not a flare (#782).
+  return out.setRGB(0.6 * k + 0.04, 0.54 * k + 0.04, 0.4 * k + 0.04);
 }
 
 const GRAVITY = 9.8;
@@ -177,8 +178,8 @@ export class SparkLayer extends Layer<Spark> {
       if (this.right.lengthSq() < 1e-6) this.right.set(1, 0, 0);
       this.right.normalize();
       this.normal.crossVectors(this.right, this.dir);
-      const length = s.steel ? Math.min(0.3, Math.max(0.06, speed * 0.02)) : Math.min(1.1, Math.max(0.12, speed * 0.045));
-      const width = (s.steel ? 0.025 : 0.06) * (1 - t * 0.5);
+      const length = s.steel ? Math.min(0.14, Math.max(0.04, speed * 0.012)) : Math.min(1.1, Math.max(0.12, speed * 0.045));
+      const width = (s.steel ? 0.012 : 0.06) * (1 - t * 0.5);
       this.m.makeBasis(this.right.multiplyScalar(width), this.dir.multiplyScalar(length), this.normal);
       // The streak trails behind the spark's head.
       this.m.setPosition(s.x - this.dir.x * 0.5, s.y - this.dir.y * 0.5, s.z - this.dir.z * 0.5);
