@@ -1,3 +1,4 @@
+import { POPULATION, populationLimit } from './city-population';
 import { SquadFund } from './squad-fund';
 import { Barricades } from './barricades';
 import {
@@ -565,6 +566,11 @@ export class Zombies {
         if (tick - a.diedAt > CORPSE_TICKS) this.allies.delete(a.id);
         continue;
       }
+      if (tick % 20 === 0 && this.waves.city && !POPULATION[this.waves.city.stage].police &&
+          !a.downUntil && this.farFromPlayers(a)) {
+        this.allies.delete(a.id);
+        continue;
+      }
       this.actAlly(a, up, tick);
       a.y = this.sim.physics.roadAt(a.x, a.z);
     }
@@ -598,7 +604,7 @@ export class Zombies {
   }
 
   /** A turned player's body stays put all run. It must not keep an unreachable horde on another island. */
-  private farFromPlayers(z: Zombie): boolean {
+  private farFromPlayers(z: { x: number; z: number }): boolean {
     for (const [id, p] of this.sim.players) {
       if (isDead(p) && this.awaitingNextRun(id)) continue;
       if (Math.hypot(p.x - z.x, p.z - z.z) < ZOMBIE_DESPAWN_FAR) return false;
@@ -1231,7 +1237,8 @@ export class Zombies {
   private callAllies(up: readonly { x: number; z: number }[]): void {
     const phase = this.waves.phase;
     if (phase === 'idle' || phase === 'over' || !up.length) return;
-    while (this.alliesSent < ZOMBIE_ALLIES && this.spawnAlly(up)) this.alliesSent++;
+    const limit = populationLimit(ZOMBIE_ALLIES, POPULATION[this.waves.city?.stage ?? 'outbreak'].police);
+    while (this.alliesSent < limit && this.spawnAlly(up)) this.alliesSent++;
   }
 
   private spawnAlly(up: readonly { x: number; z: number }[]): boolean {

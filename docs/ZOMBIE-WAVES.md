@@ -33,3 +33,18 @@ The server records the wave 5 warning at 40%, each stage’s start tick and the 
 Wave 1 has only ordinary walkers and runners. From wave 2, each group of five has one specialist and one uncommon infected. After wave 8, an extra specialist replaces an ordinary spawn in selected groups. The increase reaches five extra specialists per hundred arrivals on wave 17. These slots rotate among Vault, Reeler, Hitch and Ram.
 
 The percentages describe the rotation over 100 spawns. Actual waves can end partway through a group. A Brute takes the first specialist slot every fifth wave. A Collector takes an ordinary slot every sixth wave. Neither adds to the scheduled total. The runner roll applies only to ordinary spawns.
+
+## Evacuation
+
+The server limits moving traffic, walkers and fresh police responses to these percentages of the configured pools, rounding down. An empty pool stays empty. Casualties still count against the finite roster. Street and island pools drain separately as cars drive away and pedestrians flee.
+
+| Stage | Moving traffic | Walkers | Fresh police |
+| --- | ---: | ---: | ---: |
+| Outbreak | 100 | 100 | 100 |
+| Evacuation | 70 | 75 | 75 |
+| Rolling blackouts | 35 | 40 | 40 |
+| Grid failure | 10 | 15 | 0 |
+| Storm | 0 | 5 | 0 |
+| Isolation | 0 | 0 | 0 |
+
+Parked transport remains available. Crime still generates heat. Existing pursuers keep their orders and the outbreak squad can withdraw out of sight from Grid failure onward. Normal recruitment resumes after results.

@@ -29,7 +29,7 @@ Not done yet: one session per account across several game servers (needs the dir
 2. **Google Cloud**: create a project, then in Google Auth Platform set up the consent screen (app name, user support email, External audience) and create an OAuth client of type **Web application** with authorized JavaScript origins `https://goy-theft-auto.onrender.com` and `http://localhost:5173`. No redirect URI is needed (the button signs in in a popup). Basic scopes only, so no sensitive-scope review.
 3. **Render** (the game service's Environment): `DATABASE_URL` (the internal URL), `GOOGLE_CLIENT_ID`, `AUTH_SECRET` (a random string of 32+ characters; changing it signs everyone out) and `OWNER_EMAIL` (the owner's Gmail address). The deploy creates the tables.
 
-Rooms have a game mode (`GAME_MODES` in `shared/net/session-codec.ts`): Free Roam (`bay-N`) or Zombie Survival (`zombies-N`). The home screen picks the mode, quick join keeps to it and the room list filters by it. A zombie room plays waves for everyone in it, with no police, traffic or pedestrians; there is no map marker. All modes share `MAX_ROOMS`.
+Rooms have a game mode (`GAME_MODES` in `shared/net/session-codec.ts`): Free Roam (`bay-N`) or Zombie Survival (`zombies-N`). The home screen picks the mode, quick join keeps to it and the room list filters by it. Zombie Survival starts with the configured traffic, pedestrians and police. The [city stages](ZOMBIE-WAVES.md) progressively reduce those populations for that room only. All modes share `MAX_ROOMS`.
 
 ## Where the server was before O1
 

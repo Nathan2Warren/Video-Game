@@ -1,3 +1,4 @@
+import { POPULATION, populationLimit } from './city-population';
 import {
   SearchHeap,
   SegmentGrid,
@@ -136,6 +137,12 @@ export class Police {
   private alive: Officer[] = [];
   private nextId = OFFICER_ID_BASE;
   private losses = 0;
+  population = POPULATION.outbreak;
+
+  /** Only dispatch is scaled. Existing units keep their normal pursuit and recall rules. */
+  responseLimit(count: number): number {
+    return populationLimit(count, this.population.police);
+  }
   /** Fires an officer's shot at `player` (who may be in a car): the room damages them or the car and shows the tracer. */
   shoot?: (officer: number, player: number, shot: ShotEvent, damage: number, tick: number) => void;
   /**
@@ -211,6 +218,7 @@ export class Police {
 
   /** Reinforcements for a higher wanted level are possible, but fallen officers keep their slots. */
   canReinforce(target: number, stars: number): boolean {
+    if (!this.population.police) return false;
     if (!this.losses) return true;
     const lost = this.sessions.get(target)?.losses ?? 0;
     return this.living() + this.losses < MAX_OFFICERS && (!lost || this.crewSize(target) + lost < officersFor(stars));
@@ -373,7 +381,7 @@ export class Police {
         }
         while (crew.length > officersFor(stars)) this.officers.delete(crew.pop()!.id);
       }
-      if (crew.length + (this.seated?.(id) ?? 0) + s.losses < officersFor(stars) && this.living() + this.losses < MAX_OFFICERS && tick >= s.nextDispatch && tick - s.lastContact < PURSUIT_TICKS) {
+      if (crew.length + (this.seated?.(id) ?? 0) + s.losses < this.responseLimit(officersFor(stars)) && this.living() + this.losses < this.responseLimit(MAX_OFFICERS) && tick >= s.nextDispatch && tick - s.lastContact < PURSUIT_TICKS) {
         s.nextDispatch = tick + DISPATCH_TICKS;
         const at = this.locate?.(id) ?? p;
         this.dispatch(id, at.x, at.z, tick);

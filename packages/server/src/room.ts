@@ -1,3 +1,4 @@
+import { POPULATION } from './city-population';
 import { addPrecisionStatics, CRASH_TEST_PLACE, inBay, inMiamiExtent, isCoastalGun, isFreeRoam, isMiamiDistrict, MIAMI_SEA, MIAMI_SPAWNS, MIAMI_ZONE_REACH, miamiDistance, POLY_INDEX, resolvePlace, startSwimming, SWIM_REST_Y, withPrecisionIslands } from '@game/shared';
 import { MIAMI_LISTED_PLACES } from '@game/shared/miami-places';
 import { provideMiamiCoast } from '@game/shared/miami-crossings-code';
@@ -660,7 +661,11 @@ export class Room {
         for (const o of this.police.targets()) out.push({ id: o.id, x: o.x, y: o.y, z: o.z, vehicle: false, kind: 'npc' });
       },
       take: (id) => this.peds.take(id, true) ?? this.police.take(id),
+      cityChanged: ({ stage }) => {
+        this.peds.population = this.traffic.population = this.police.population = POPULATION[stage];
+      },
       resetPopulation: () => {
+        this.peds.population = this.traffic.population = this.police.population = POPULATION.outbreak;
         this.peds.resetPopulation();
         this.police.resetPopulation();
       },
