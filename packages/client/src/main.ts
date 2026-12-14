@@ -3695,7 +3695,20 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       if (join.at && !hello.resumed) {
         const place = resolvePlace(layout, join.at);
         if (place) input.yaw = place.yaw;
-        else console.warn(`?at=${join.at}: no such place (try ?at=list); starting at the usual spot`);
+        else {
+          // Real Miami's listed places (landmarks, venues, marinas, parks) load with their own chunk.
+          // Turn only if the player hasn't looked round meanwhile and is still in this world (no late camera snap).
+          const at = join.at;
+          const [yaw, conn] = [input.yaw, connection];
+          void import('@game/shared/miami-places').then(({ MIAMI_LISTED_PLACES }) => {
+            if (connection !== conn) return;
+            const listed = resolvePlace(layout, at, MIAMI_LISTED_PLACES);
+            if (listed) {
+              if (input.yaw === yaw) input.yaw = listed.yaw;
+            }
+            else console.warn(`?at=${at}: no such place (try ?at=list); starting at the usual spot`);
+          }).catch((e: unknown) => console.warn('Miami places unavailable', e));
+        }
       }
       // Remembered for this tab only, so a reload (or iOS discarding the tab) comes back to the same player.
       saveRejoin({ room: hello.room, resume: hello.resume });

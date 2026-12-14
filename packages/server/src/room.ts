@@ -1,4 +1,5 @@
 import { addPrecisionStatics, CRASH_TEST_PLACE, inBay, inMiamiExtent, isCoastalGun, isFreeRoam, isMiamiDistrict, MIAMI_SEA, MIAMI_SPAWNS, MIAMI_ZONE_REACH, miamiDistance, POLY_INDEX, resolvePlace, startSwimming, SWIM_REST_Y, withPrecisionIslands } from '@game/shared';
+import { MIAMI_LISTED_PLACES } from '@game/shared/miami-places';
 import { provideMiamiCoast } from '@game/shared/miami-crossings-code';
 import { COAST_PIECES } from '@game/shared/miami-coast';
 import { COAST_LANDINGS } from '@game/shared/miami-crossings';
@@ -942,7 +943,7 @@ export class Room {
    * buildings' data the first time (miami-zone.ts loadMiamiBlockout), so the spot is checked against them.
    */
   prepareStart(text: string): Promise<void> | null {
-    const at = resolvePlace(this.sim.layout, text);
+    const at = resolvePlace(this.sim.layout, text, MIAMI_LISTED_PLACES);
     return at && this.miami.needsLoad(at.x, at.z) ? this.miami.ready() : null;
   }
 
@@ -953,7 +954,7 @@ export class Room {
    * in the pocket rooms' fence, or nowhere clear near it. Asked once per join, never in the tick.
    */
   startAt(text: string): PlaceSpawn | null {
-    const at = resolvePlace(this.sim.layout, text);
+    const at = resolvePlace(this.sim.layout, text, MIAMI_LISTED_PLACES);
     if (!at) return null;
     // Miami's ground is only there while its zone is awake.
     this.miami.wakeFor(at.x, at.z);

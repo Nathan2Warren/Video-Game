@@ -6,6 +6,7 @@ import { mapPois, mapRoadGraph, PoiKind } from './map';
 import { CITY_WITH_BASE, MILITARY_ISLAND } from './military';
 import { DIVE_TOWER } from '../dive';
 import { REEF } from '../reef';
+import { miamiListedPois } from './miami/place-list';
 import { buildRoadGraph, routeAlongRoads, routeTo, straightRoute } from './route';
 
 describe('map places', () => {
@@ -45,6 +46,8 @@ describe('map places', () => {
   it('marks every activity the map promises, once each', () => {
     const kinds = new Set(pois.map((p) => p.kind));
     // The base is only in the military rooms' layout (tested above).
+    // Real Miami's hotels and landmarks are its listed places' pins (world/miami/place-list.ts, a lazy chunk).
+    for (const k of miamiListedPois(CITY_WITH_BASE)) kinds.add(k.kind);
     for (const k of Object.values(PoiKind)) if (k !== PoiKind.Base && k !== PoiKind.Stunt) expect(kinds.has(k), k).toBe(true);
     expect(new Set(pois.map((p) => p.id)).size).toBe(pois.length);
     expect(find('jetty').name).toContain('Jetty');

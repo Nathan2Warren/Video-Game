@@ -193,12 +193,22 @@ export const PLACES: readonly PlaceSpec[] = [
   { id: 'bay-skyline', name: 'Miami: the Brickell skyline across the water from Brickell Key', ...mi(-5346, 1143), look: mi(-5830, 1230) },
   // Out on Biscayne Bay south-east of Brickell Key, looking north-west at Brickell Key, Brickell and Downtown.
   { id: 'bay', name: 'Miami: Biscayne Bay, the skyline from the water', ...mi(-4950, 1550), look: mi(-5750, 900), sea: true },
+  // The night views (docs/MIAMI-ISLAND.md section 10, MI6 and MI11): the same spots as Ocean Drive and the bay skyline;
+  // the room's clock is the night (a Night room, or add &time=22 to the link).
+  { id: 'ocean-drive-night', name: 'Miami: Ocean Drive at 8th Street at night (add &time=22)', ...MIAMI_SPOTS.oceanDrive, look: mi(103, -500) },
+  { id: 'bay-night', name: 'Miami: the Brickell skyline from Brickell Key at night (add &time=22)', ...mi(-5346, 1143), look: mi(-5830, 1230) },
+  // The construction sites (MI9): from Brickell Key's south-west seawall, the cranes of Okan Tower (Downtown, right),
+  // The Residences at 1428 Brickell and Mercedes-Benz Places (Brickell, left) all in one look west.
+  { id: 'crane-sites', name: 'Miami: the tower cranes over Brickell and Downtown, from Brickell Key', ...mi(-5346, 1143), look: mi(-6250, 850) },
+  // By Flagler Street and SE 2nd Avenue, the old downtown's middle (the map's Downtown Miami pin stands on the block
+  // there), on the sidewalk south of it, looking west along the street.
+  { id: 'downtown', name: 'Miami: Downtown, by Flagler Street and SE 2nd Avenue', ...mi(-6073.2, 82.5), look: mi(-6300, 82.5) },
   // Miami's first four hero hotels (MI5, assets/miami/facades): across Ocean Drive from each front, looking at it. In
   // packet-local metres (from Ocean Drive and 5th), placed by the frame's miamiToWorld.
-  { id: 'coloni', name: 'Miami: The Coloni (Colony Hotel, 736 Ocean Drive)', ...mi(80, -302), look: mi(49, -308) },
-  { id: 'breakwaiter', name: 'Miami: The Breakwaiter (Breakwater, 940 Ocean Drive)', ...mi(140, -578), look: mi(102, -585) },
-  { id: 'brooklyner', name: 'Miami: The Brooklyner pool deck (Clevelander, 1020 Ocean Drive)', ...mi(145, -663), look: mi(100, -674) },
-  { id: 'cardoza', name: 'Miami: The Cardoza (Cardozo, 1300 Ocean Drive)', ...mi(194, -1048), look: mi(182, -1051) },
+  { id: 'coloni', name: 'Miami: The Coloni, 736 Ocean Drive', ...mi(80, -302), look: mi(49, -308) },
+  { id: 'breakwaiter', name: 'Miami: The Breakwaiter, 940 Ocean Drive', ...mi(140, -578), look: mi(102, -585) },
+  { id: 'brooklyner', name: 'Miami: The Brooklyner pool deck, 1020 Ocean Drive', ...mi(145, -663), look: mi(100, -674) },
+  { id: 'cardoza', name: 'Miami: The Cardoza, 1300 Ocean Drive', ...mi(194, -1048), look: mi(182, -1051) },
   { id: 'watson-island', name: 'Miami: Watson Island', ...MIAMI_SPOTS.watsonIsland },
   { id: 'star-island', name: 'Miami: Star Island', ...mi(-1870, -314) },
   { id: 'di-lido', name: 'Miami: Di Lido Island', ...mi(-2720, -1800) },
@@ -230,10 +240,14 @@ export const PLACES: readonly PlaceSpec[] = [
   { id: 'brickell-key-bridge', name: 'Miami: Brickell Key Drive Bridge toward the island', ...mi(-5529.45, 1050.27), look: mi(-5480, 1045) },
 ];
 
-/** A named place's start in `layout`, or null when there's no such place or the layout lacks it. */
-export function placeStart(layout: BlockLayout, id: string, pois = mapPois(layout)): PlaceStart | null {
+/**
+ * A named place's start in `layout`, or null when there's no such place or the layout lacks it. `extra`: more places to
+ * look in after PLACES (real Miami's listed places, world/miami/place-list.ts, which the server passes and the client
+ * loads lazily).
+ */
+export function placeStart(layout: BlockLayout, id: string, pois = mapPois(layout), extra: readonly PlaceSpec[] = []): PlaceStart | null {
   if (id === 'brickell') id = 'brickell-ave';
-  const spec = PLACES.find((p) => p.id === id);
+  const spec = PLACES.find((p) => p.id === id) ?? extra.find((p) => p.id === id);
   if (!spec) return null;
   let x = spec.x;
   let z = spec.z;
@@ -258,9 +272,9 @@ const EDGE = 4;
  * place, or a spot outside the playable world (past the sea's walls, or in the pocket rooms' fenced zone, which holds
  * the sealed interiors). Whether the spot is clear to stand on is the server's physics question (room.ts startAt).
  */
-export function resolvePlace(layout: BlockLayout, text: string): PlaceStart | null {
+export function resolvePlace(layout: BlockLayout, text: string, extra: readonly PlaceSpec[] = []): PlaceStart | null {
   if (!PLACE_TEXT.test(text) || text === '') return null;
-  if (/^[a-z]/.test(text)) return placeStart(layout, text);
+  if (/^[a-z]/.test(text)) return placeStart(layout, text, undefined, extra);
   const parts = text.split(',');
   if (parts.length < 2 || parts.length > 3) return null;
   const nums = parts.map((p) => (/^-?\d+(\.\d+)?$/.test(p) ? Number(p) : NaN));

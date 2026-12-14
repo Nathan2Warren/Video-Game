@@ -84,6 +84,9 @@ export const PoiKind = {
   Town: 'town',
   Ship: 'ship',
   Guns: 'guns',
+  /** Real Miami's hotels and landmarks (world/miami/place-list.ts). */
+  Hotel: 'hotel',
+  Landmark: 'landmark',
 } as const;
 export type PoiKind = (typeof PoiKind)[keyof typeof PoiKind];
 
@@ -97,7 +100,15 @@ export interface MapPoi {
   z: number;
   /** On or over the water (a boat's berth, the reef): reached by boat or swimming, so the map says so. */
   sea?: boolean;
+  /**
+   * One of a crowd of small places (real Miami's hotels, venues and landmarks): the full map draws it only once zoomed
+   * in to DETAIL_SCALE px per metre; the minimap and the place list always have it.
+   */
+  detail?: boolean;
 }
+
+/** The full map's zoom (px per metre) from which `detail` places are drawn. */
+export const DETAIL_SCALE = 1.2;
 
 const spine = (lands: readonly Land[]): Land | undefined => lands.find((l) => l.name === 'East Quay spine');
 

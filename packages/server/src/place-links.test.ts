@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { CITY_WITH_BASE, initPhysics, MIAMI_SPAWNS, miamiGroundY, miamiToWorld, yawTowards, onBoardwalk, isSwimming, MoveMode, PLACES, placeStart, POCKET_ZONE, TICK_DT, WATER_LEVEL } from '@game/shared';
+import { MIAMI_LISTED_PLACES } from '@game/shared/miami-places';
 import { miamiZoneCrossings } from './miami-zone';
 import { Room } from './room';
 
@@ -71,6 +72,23 @@ describe('place links (?at=)', () => {
         }
       }
     }
+  });
+
+  it('starts every listed Miami place (#1515) on its own spot on the ground, clear of every solid, facing what it names', async () => {
+    const layout = room.sim.layout;
+    const misses: string[] = [];
+    for (const spec of MIAMI_LISTED_PLACES) {
+      const want = placeStart(layout, spec.id, undefined, MIAMI_LISTED_PLACES)!;
+      expect(want, spec.id).not.toBeNull();
+      await room.prepareStart(spec.id);
+      const got = room.startAt(spec.id);
+      if (!got || Math.hypot(got.x - want.x, got.z - want.z) > 0.01 || got.sea || got.y > 8 || got.y < WATER_LEVEL - 0.5 || !room.sim.physics.standingAt(got.x, got.z).clear) {
+        misses.push(`${spec.id} ${got ? `(${(got.x - want.x).toFixed(1)}, ${(got.z - want.z).toFixed(1)}) y ${got.y.toFixed(1)}${got.sea ? ' sea' : ''}` : 'null'}`);
+        continue;
+      }
+      expect(got.yaw, spec.id).toBeCloseTo(want.yaw, 6);
+    }
+    expect(misses).toEqual([]);
   });
 
   it('keeps new arrivals on the bridge crests facing Downtown or Brickell Key', async () => {

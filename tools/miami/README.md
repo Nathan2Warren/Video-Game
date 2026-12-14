@@ -40,6 +40,7 @@ python3 handfix.py apply                # patch the shipped files without a full
 python3 coast.py                        # Miami lands -> shared coast-data.ts; also lists buildings and streets over water; --plot out.png draws it
 python3 codex_sb_landmarks.py           # #1333: South Beach additions (after codex_civic.py); then places.py
 python3 nightlife.py                    # #1334: nightlife table (after codex_sb_landmarks.py); then places.py
+python3 name_rules.py                   # #1515: nameRule on every landmark row; run after every step that writes landmarks.json
 python3 facades.py                      # #1332: refresh the facade fields and report after partial landmark updates
 python3 facades.py --check              # offline check of both generated files against the handoff-2 v3 pair
 python3 grid.py                         # owner points + cells into buildings.json (build.py does it too); --check to verify
@@ -52,7 +53,8 @@ python3 island_realm.py                 # #1336: island land, streets, public re
 python3 lidar_trace.py                  # #1337: LiDAR-traced island footprints (after islands.py); --check, --plot DIR
 python3 county_check.py                 # optional, local report
 python3 lidar.py spot                   # optional: the method against the packet's LiDAR controls
-cd ../../.. && pnpm test -- tools/miami # spot checks, register coverage, appearance vs status, rights
+cd ../../.. && pnpm --filter @game/miami place-list   # #1515: the place list (links and map pins) from the tables above
+pnpm test -- tools/miami                # spot checks, register coverage, appearance vs status, rights
 ```
 
 **Credits (#1558):** every file in `assets/miami/` and every source it names must be credited. Add the file to the `Files:` of each source bullet it reads in `CREDITS.md`'s `## Miami map data (assets/miami)` section (or add a bullet, shape `- **Title**: Author. Licence, url. Files: `a`, `b`.`; `Files: (pending #NNNN)` for data not shipped yet), run `pnpm assets:credits` and commit `packages/client/src/credits-data.json`. `tools/assets/src/credits.test.ts` fails on an uncredited file, an uncredited source family in `water/sources.json` or a table's `meta`, a stale `credits-data.json` and any image under `assets/miami/`.

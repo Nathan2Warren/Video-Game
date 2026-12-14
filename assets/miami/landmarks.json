@@ -33,6 +33,7 @@
    "realAddress": "1020 Ocean Drive",
    "gameName": "The Brooklyner",
    "gameNamePending": null,
+   "nameRule": "brand",
    "status2026": null,
    "statusEvidenceDate": null,
    "statusSources": [],
@@ -115,6 +116,7 @@
    "realAddress": "940 Ocean Drive",
    "gameName": "The Breakwaiter",
    "gameNamePending": null,
+   "nameRule": "brand",
    "status2026": null,
    "statusEvidenceDate": null,
    "statusSources": [],
@@ -195,6 +197,7 @@
    "realAddress": "736 Ocean Drive",
    "gameName": "The Coloni",
    "gameNamePending": null,
+   "nameRule": "brand",
    "status2026": null,
    "statusEvidenceDate": null,
    "statusSources": [],
@@ -278,6 +281,7 @@
    "realAddress": "1250 Ocean Drive",
    "gameName": "The Carlysle",
    "gameNamePending": null,
+   "nameRule": "brand",
    "status2026": null,
    "statusEvidenceDate": null,
    "statusSources": [],
@@ -360,6 +364,7 @@
    "realAddress": "1300 Ocean Drive",
    "gameName": "The Cardoza",
    "gameNamePending": null,
+   "nameRule": "brand",
    "status2026": null,
    "statusEvidenceDate": null,
    "statusSources": [],
@@ -441,6 +446,7 @@
    "realAddress": "700 Ocean Drive",
    "gameName": "The Avalone",
    "gameNamePending": null,
+   "nameRule": "brand",
    "status2026": null,
    "statusEvidenceDate": null,
    "statusSources": [],
@@ -522,6 +528,7 @@
    "realAddress": "1144 Ocean Drive",
    "gameName": "Hotel Vector",
    "gameNamePending": null,
+   "nameRule": "brand",
    "status2026": null,
    "statusEvidenceDate": null,
    "statusSources": [],
@@ -603,6 +610,7 @@
    "realAddress": "1001 Collins Avenue",
    "gameName": "Essix House",
    "gameNamePending": null,
+   "nameRule": "brand",
    "status2026": null,
    "statusEvidenceDate": null,
    "statusSources": [],
@@ -684,6 +692,7 @@
    "realAddress": "1116 Ocean Drive",
    "gameName": "Casa Casualina",
    "gameNamePending": null,
+   "nameRule": "brand",
    "status2026": null,
    "statusEvidenceDate": null,
    "statusSources": [],
@@ -765,6 +774,7 @@
    "realAddress": "1220 Ocean Drive",
    "gameName": "The Tydes",
    "gameNamePending": null,
+   "nameRule": "brand",
    "status2026": null,
    "statusEvidenceDate": null,
    "statusSources": [],
@@ -849,6 +859,7 @@
    "realAddress": "640 Ocean Drive",
    "gameName": "Park Centrale",
    "gameNamePending": null,
+   "nameRule": "brand",
    "status2026": null,
    "statusEvidenceDate": null,
    "statusSources": [],
@@ -938,6 +949,7 @@
    "realAddress": "1244 Ocean Drive",
    "gameName": "The Lesley",
    "gameNamePending": null,
+   "nameRule": "brand",
    "status2026": null,
    "statusEvidenceDate": null,
    "statusSources": [],
@@ -1019,6 +1031,7 @@
    "realAddress": "1685 Collins Avenue",
    "gameName": "The Delayno",
    "gameNamePending": null,
+   "nameRule": "brand",
    "status2026": null,
    "statusEvidenceDate": null,
    "statusSources": [],
@@ -1105,6 +1118,7 @@
    "realAddress": "1677 Collins Avenue",
    "gameName": "The Nationale",
    "gameNamePending": null,
+   "nameRule": "brand",
    "status2026": null,
    "statusEvidenceDate": null,
    "statusSources": [],
@@ -1188,6 +1202,7 @@
    "realAddress": "1775 Collins Avenue",
    "gameName": "The Rally",
    "gameNamePending": null,
+   "nameRule": "brand",
    "status2026": null,
    "statusEvidenceDate": null,
    "statusSources": [],
@@ -1271,6 +1286,7 @@
    "realAddress": "1220 Collins Avenue",
    "gameName": "The Wobster",
    "gameNamePending": null,
+   "nameRule": "brand",
    "status2026": null,
    "statusEvidenceDate": null,
    "statusSources": [],
@@ -1354,6 +1370,7 @@
    "realAddress": "1131 Collins Avenue",
    "gameName": null,
    "gameNamePending": "MI6",
+   "nameRule": "brand",
    "status2026": null,
    "statusEvidenceDate": null,
    "statusSources": [],
@@ -1435,6 +1452,7 @@
    "realAddress": "1200 Collins Avenue",
    "gameName": "The Marlon",
    "gameNamePending": null,
+   "nameRule": "brand",
    "status2026": null,
    "statusEvidenceDate": null,
    "statusSources": [],
@@ -1516,6 +1534,7 @@
    "realAddress": "720 Ocean Drive",
    "gameName": "The Deacon",
    "gameNamePending": null,
+   "nameRule": "brand",
    "status2026": null,
    "statusEvidenceDate": null,
    "statusSources": [],
@@ -1597,6 +1616,7 @@
    "realAddress": "1036 Ocean Drive",
    "gameName": "The Congrats",
    "gameNamePending": null,
+   "nameRule": "brand",
    "status2026": null,
    "statusEvidenceDate": null,
    "statusSources": [],
@@ -1681,6 +1701,7 @@
    "realAddress": "900 Ocean Drive",
    "gameName": "Mangle's Tropical Café",
    "gameNamePending": null,
+   "nameRule": "brand",
    "status2026": "open",
    "statusEvidenceDate": "2026-12-10",
    "statusSources": [
@@ -1725,6 +1746,7 @@
    "realAddress": "1235 Washington Avenue",
    "gameName": "M3",
    "gameNamePending": null,
+   "nameRule": "brand",
    "status2026": "open",
    "statusEvidenceDate": "2026-12-10",
    "statusSources": [
@@ -1769,6 +1791,7 @@
    "realAddress": "1057 Washington Avenue",
    "gameName": "Twirl",
    "gameNamePending": null,
+   "nameRule": "brand",
    "status2026": "open",
    "statusEvidenceDate": "2026-12-10",
    "statusSources": [
@@ -1813,6 +1836,7 @@
    "realAddress": "1052 Ocean Drive",
    "gameName": "The Palais",
    "gameNamePending": null,
+   "nameRule": "brand",
    "status2026": "open",
    "statusEvidenceDate": "2026-12-10",
    "statusSources": [
@@ -1857,6 +1881,7 @@
    "realAddress": "222 Española Way",
    "gameName": "Kill Your Idle",
    "gameNamePending": null,
+   "nameRule": "brand",
    "status2026": "open",
    "statusEvidenceDate": "2026-12-10",
    "statusSources": [
@@ -1901,6 +1926,7 @@
    "realAddress": "218 Española Way",
    "gameName": "Lost Weakend",
    "gameNamePending": null,
+   "nameRule": "brand",
    "status2026": "open",
    "statusEvidenceDate": "2026-12-10",
    "statusSources": [
@@ -1945,6 +1971,7 @@
    "realAddress": "1020 Ocean Drive",
    "gameName": "The Brooklyner Pool Deck",
    "gameNamePending": null,
+   "nameRule": "brand",
    "status2026": "open",
    "statusEvidenceDate": "2026-12-10",
    "statusSources": [
@@ -1990,6 +2017,7 @@
    "realAddress": "222 14th Street",
    "gameName": "Mack's Club Douce",
    "gameNamePending": null,
+   "nameRule": "brand",
    "status2026": "open",
    "statusEvidenceDate": "2026-12-10",
    "statusSources": [
@@ -2034,6 +2062,7 @@
    "realAddress": "1115-1117 16th Street",
    "gameName": "The Abbot Brewing Company",
    "gameNamePending": null,
+   "nameRule": "brand",
    "status2026": "open",
    "statusEvidenceDate": "2026-12-10",
    "statusSources": [
@@ -2078,6 +2107,7 @@
    "realAddress": "1220 16th Street",
    "gameName": "Botega Taqueria y Mezcal",
    "gameNamePending": null,
+   "nameRule": "brand",
    "status2026": "open",
    "statusEvidenceDate": "2026-12-10",
    "statusSources": [
@@ -2122,6 +2152,7 @@
    "realAddress": "100 SE 2nd Street",
    "gameName": null,
    "gameNamePending": "MI8",
+   "nameRule": "brand",
    "status2026": "completed",
    "statusEvidenceDate": "2026-12-10",
    "statusSources": [
@@ -2209,6 +2240,7 @@
    "realAddress": "200 S Biscayne Boulevard",
    "gameName": null,
    "gameNamePending": "MI8",
+   "nameRule": "brand",
    "status2026": "completed",
    "statusEvidenceDate": "2026-12-10",
    "statusSources": [
@@ -2296,6 +2328,7 @@
    "realAddress": "333 SE 2nd Avenue",
    "gameName": null,
    "gameNamePending": "MI10",
+   "nameRule": "brand",
    "status2026": "completed",
    "statusEvidenceDate": "2026-12-10",
    "statusSources": [
@@ -2383,6 +2416,7 @@
    "realAddress": "1435 Brickell Avenue",
    "gameName": null,
    "gameNamePending": "MI8",
+   "nameRule": "brand",
    "status2026": "completed",
    "statusEvidenceDate": "2026-12-10",
    "statusSources": [
@@ -2473,6 +2507,7 @@
    "realAddress": "1100 Brickell Bay Drive",
    "gameName": null,
    "gameNamePending": "MI8",
+   "nameRule": "brand",
    "status2026": "completed",
    "statusEvidenceDate": "2026-12-10",
    "statusSources": [
@@ -2563,6 +2598,7 @@
    "realAddress": "701 S Miami Avenue",
    "gameName": null,
    "gameNamePending": "MI8",
+   "nameRule": "brand",
    "status2026": "completed",
    "statusEvidenceDate": "2026-12-10",
    "statusSources": [
@@ -2680,6 +2716,7 @@
    "realAddress": "SE 6th Street (CVU project address)",
    "gameName": null,
    "gameNamePending": "MI10",
+   "nameRule": "brand",
    "status2026": "proposed",
    "statusEvidenceDate": "2026-12-10",
    "statusSources": [
@@ -2761,6 +2798,7 @@
    "realAddress": "88 SW 7th Street",
    "gameName": null,
    "gameNamePending": "MI8",
+   "nameRule": "brand",
    "status2026": "completed",
    "statusEvidenceDate": "2026-12-10",
    "statusSources": [
@@ -2852,6 +2890,7 @@
    "realAddress": "788 Brickell Plaza",
    "gameName": null,
    "gameNamePending": "MI8",
+   "nameRule": "brand",
    "status2026": "completed",
    "statusEvidenceDate": "2026-12-10",
    "statusSources": [
@@ -2943,6 +2982,7 @@
    "realAddress": "68 SE 6th Street",
    "gameName": null,
    "gameNamePending": "MI8",
+   "nameRule": "brand",
    "status2026": "completed",
    "statusEvidenceDate": "2026-12-10",
    "statusSources": [
@@ -3034,6 +3074,7 @@
    "realAddress": "851 NE 1st Avenue",
    "gameName": null,
    "gameNamePending": "MI10",
+   "nameRule": "brand",
    "status2026": "completed",
    "statusEvidenceDate": "2026-12-10",
    "statusSources": [
@@ -3121,6 +3162,7 @@
    "realAddress": "555 N Miami Avenue",
    "gameName": null,
    "gameNamePending": "MI9",
+   "nameRule": "brand",
    "status2026": "under_construction",
    "statusEvidenceDate": "2026-04-23",
    "statusSources": [
@@ -3215,6 +3257,7 @@
    "realAddress": "300 Biscayne Boulevard Way",
    "gameName": null,
    "gameNamePending": "MI10",
+   "nameRule": "brand",
    "status2026": "completed",
    "statusEvidenceDate": "2026-12-10",
    "statusSources": [
@@ -3302,6 +3345,7 @@
    "realAddress": "1000 Biscayne Boulevard",
    "gameName": null,
    "gameNamePending": "MI10",
+   "nameRule": "brand",
    "status2026": "completed",
    "statusEvidenceDate": "2026-12-10",
    "statusSources": [
@@ -3389,6 +3433,7 @@
    "realAddress": "1000 Brickell Plaza",
    "gameName": null,
    "gameNamePending": "MI10",
+   "nameRule": "brand",
    "status2026": "completed",
    "statusEvidenceDate": "2026-12-10",
    "statusSources": [
@@ -3479,6 +3524,7 @@
    "realAddress": "830 Brickell Plaza",
    "gameName": null,
    "gameNamePending": "MI10",
+   "nameRule": "plain",
    "status2026": "completed",
    "statusEvidenceDate": "2026-12-10",
    "statusSources": [
@@ -3566,6 +3612,7 @@
    "realAddress": "600 Biscayne Boulevard",
    "gameName": "Freedom Tower",
    "gameNamePending": null,
+   "nameRule": "public",
    "status2026": "completed",
    "statusEvidenceDate": "2026-12-10",
    "statusSources": [
@@ -3653,6 +3700,7 @@
    "realAddress": "801 S Miami Avenue",
    "gameName": null,
    "gameNamePending": "MI10",
+   "nameRule": "brand",
    "status2026": "completed",
    "statusEvidenceDate": "2026-12-10",
    "statusSources": [
@@ -3740,6 +3788,7 @@
    "realAddress": "1451 Brickell Avenue",
    "gameName": null,
    "gameNamePending": "MI10",
+   "nameRule": "brand",
    "status2026": "completed",
    "statusEvidenceDate": "2026-12-10",
    "statusSources": [
@@ -3830,6 +3879,7 @@
    "realAddress": "40 SW 13th Street",
    "gameName": null,
    "gameNamePending": "MI10",
+   "nameRule": "brand",
    "status2026": "completed",
    "statusEvidenceDate": "2026-12-10",
    "statusSources": [
@@ -3917,6 +3967,7 @@
    "realAddress": "1450 Brickell Avenue",
    "gameName": null,
    "gameNamePending": "MI10",
+   "nameRule": "plain",
    "status2026": "completed",
    "statusEvidenceDate": "2026-12-10",
    "statusSources": [
@@ -4008,6 +4059,7 @@
    "realAddress": "1331 Brickell Bay Drive",
    "gameName": null,
    "gameNamePending": "MI10",
+   "nameRule": "brand",
    "status2026": "completed",
    "statusEvidenceDate": "2026-12-10",
    "statusSources": [
@@ -4096,6 +4148,7 @@
    "realAddress": "465 / 475 Brickell Avenue",
    "gameName": null,
    "gameNamePending": "MI8",
+   "nameRule": "brand",
    "status2026": "completed",
    "statusEvidenceDate": "2026-12-10",
    "statusSources": [
@@ -4187,6 +4240,7 @@
    "realAddress": "495 Brickell Avenue",
    "gameName": null,
    "gameNamePending": "MI8",
+   "nameRule": "brand",
    "status2026": "completed",
    "statusEvidenceDate": "2026-12-10",
    "statusSources": [
@@ -4274,6 +4328,7 @@
    "realAddress": "485 Brickell Avenue",
    "gameName": null,
    "gameNamePending": "MI8",
+   "nameRule": "brand",
    "status2026": "completed",
    "statusEvidenceDate": "2026-12-10",
    "statusSources": [
@@ -4361,6 +4416,7 @@
    "realAddress": "1420 S Miami Avenue",
    "gameName": null,
    "gameNamePending": "MI9",
+   "nameRule": "brand",
    "status2026": "structurally_topped_out",
    "statusEvidenceDate": "2026-07-29",
    "statusSources": [
@@ -4455,6 +4511,7 @@
    "realAddress": "300 Biscayne Boulevard",
    "gameName": null,
    "gameNamePending": "MI9",
+   "nameRule": "brand",
    "status2026": "under_construction",
    "statusEvidenceDate": "2026-10-19",
    "statusSources": [
@@ -4546,6 +4603,7 @@
    "realAddress": "1428 Brickell Avenue",
    "gameName": null,
    "gameNamePending": "MI9",
+   "nameRule": "brand",
    "status2026": "under_construction",
    "statusEvidenceDate": "2026-11",
    "statusSources": [
@@ -4637,6 +4695,7 @@
    "realAddress": "99 SE 5th Street",
    "gameName": null,
    "gameNamePending": "MI9",
+   "nameRule": "brand",
    "status2026": "under_construction",
    "statusEvidenceDate": "2026-11-11",
    "statusSources": [
@@ -4728,6 +4787,7 @@
    "realAddress": "191 SW 12th Street",
    "gameName": null,
    "gameNamePending": "MI9",
+   "nameRule": "brand",
    "status2026": "under_construction",
    "statusEvidenceDate": "2026-12-10",
    "statusSources": [
@@ -4816,6 +4876,7 @@
    "realAddress": "1401 Brickell Avenue",
    "gameName": null,
    "gameNamePending": "MI10",
+   "nameRule": "brand",
    "status2026": "under_construction",
    "statusEvidenceDate": "2026-12-10",
    "statusSources": [
@@ -4895,6 +4956,7 @@
    "realAddress": "1100 Biscayne Boulevard",
    "gameName": null,
    "gameNamePending": "MI10",
+   "nameRule": "brand",
    "status2026": "completed",
    "statusEvidenceDate": "2026-12-10",
    "statusSources": [
@@ -4979,6 +5041,7 @@
    "realAddress": "20 Northeast 11th Street",
    "gameName": null,
    "gameNamePending": "MI10",
+   "nameRule": "brand",
    "status2026": "completed",
    "statusEvidenceDate": "2026-12-10",
    "statusSources": [
@@ -5055,6 +5118,7 @@
    "realAddress": "90 Northeast 11th Street",
    "gameName": null,
    "gameNamePending": "MI10",
+   "nameRule": "brand",
    "status2026": "under_construction_status_detail_pending",
    "statusEvidenceDate": "2026-12-10",
    "statusSources": [
@@ -5134,6 +5198,7 @@
    "realAddress": "942 NE 1st Avenue",
    "gameName": null,
    "gameNamePending": "MI10",
+   "nameRule": "brand",
    "status2026": "construction_progress_unconfirmed",
    "statusEvidenceDate": "2026-12-10",
    "statusSources": [
@@ -5213,6 +5278,7 @@
    "realAddress": "900 Biscayne Boulevard",
    "gameName": null,
    "gameNamePending": "MI10",
+   "nameRule": "plain",
    "status2026": "completed",
    "statusEvidenceDate": "2026-12-10",
    "statusSources": [
@@ -5297,6 +5363,7 @@
    "realAddress": "265 Southwest 6th Street",
    "gameName": null,
    "gameNamePending": "MI10",
+   "nameRule": "brand",
    "status2026": "completed",
    "statusEvidenceDate": "2026-12-10",
    "statusSources": [
@@ -5373,6 +5440,7 @@
    "realAddress": "92 SW 3rd Street",
    "gameName": null,
    "gameNamePending": "MI10",
+   "nameRule": "brand",
    "status2026": "completed",
    "statusEvidenceDate": "2026-12-10",
    "statusSources": [
@@ -5454,6 +5522,7 @@
    "realAddress": "888 Biscayne Boulevard",
    "gameName": null,
    "gameNamePending": "MI10",
+   "nameRule": "brand",
    "status2026": "completed",
    "statusEvidenceDate": "2026-12-10",
    "statusSources": [
@@ -5535,6 +5604,7 @@
    "realAddress": "175 Southeast 25th Road",
    "gameName": null,
    "gameNamePending": "MI10",
+   "nameRule": "brand",
    "status2026": "completed",
    "statusEvidenceDate": "2026-12-10",
    "statusSources": [
@@ -5611,6 +5681,7 @@
    "realAddress": "851 Brickell Avenue",
    "gameName": null,
    "gameNamePending": "MI10",
+   "nameRule": "brand",
    "status2026": "completed",
    "statusEvidenceDate": "2026-12-10",
    "statusSources": [
@@ -5692,6 +5763,7 @@
    "realAddress": "200 Biscayne Boulevard Way",
    "gameName": null,
    "gameNamePending": "MI10",
+   "nameRule": "brand",
    "status2026": "completed",
    "statusEvidenceDate": "2026-12-10",
    "statusSources": [
@@ -5773,6 +5845,7 @@
    "realAddress": "1300 South Miami Avenue",
    "gameName": null,
    "gameNamePending": "MI10",
+   "nameRule": "brand",
    "status2026": "completed",
    "statusEvidenceDate": "2026-12-10",
    "statusSources": [
@@ -5857,6 +5930,7 @@
    "realAddress": "159 Northeast 6th Street",
    "gameName": null,
    "gameNamePending": "MI10",
+   "nameRule": "brand",
    "status2026": "completed",
    "statusEvidenceDate": "2026-12-10",
    "statusSources": [
@@ -5938,6 +6012,7 @@
    "realAddress": "46 Northeast 6th Street",
    "gameName": null,
    "gameNamePending": "MI10",
+   "nameRule": "brand",
    "status2026": "under_construction",
    "statusEvidenceDate": "2026-12-10",
    "statusSources": [
@@ -6014,6 +6089,7 @@
    "realAddress": "99 Southwest 7th Street",
    "gameName": null,
    "gameNamePending": "MI10",
+   "nameRule": "brand",
    "status2026": "under_construction",
    "statusEvidenceDate": "2026-12-10",
    "statusSources": [
@@ -6093,6 +6169,7 @@
    "realAddress": "398 Northeast 5th Street",
    "gameName": null,
    "gameNamePending": "MI10",
+   "nameRule": "brand",
    "status2026": "completed",
    "statusEvidenceDate": "2026-12-10",
    "statusSources": [
@@ -6174,6 +6251,7 @@
    "realAddress": "34 Southwest 1st Street",
    "gameName": null,
    "gameNamePending": "MI10",
+   "nameRule": "brand",
    "status2026": "completed",
    "statusEvidenceDate": "2026-12-10",
    "statusSources": [
@@ -6255,6 +6333,7 @@
    "realAddress": "700 NE 1st Avenue",
    "gameName": null,
    "gameNamePending": "MI10",
+   "nameRule": "brand",
    "status2026": "completed",
    "statusEvidenceDate": "2026-12-10",
    "statusSources": [
@@ -6331,6 +6410,7 @@
    "realAddress": "50 Biscayne Boulevard",
    "gameName": null,
    "gameNamePending": "MI10",
+   "nameRule": "plain",
    "status2026": "completed",
    "statusEvidenceDate": "2026-12-10",
    "statusSources": [
@@ -6412,6 +6492,7 @@
    "realAddress": "80 SW Eighth Street",
    "gameName": null,
    "gameNamePending": "MI10",
+   "nameRule": "brand",
    "status2026": "completed",
    "statusEvidenceDate": "2026-12-10",
    "statusSources": [
@@ -6493,6 +6574,7 @@
    "realAddress": "850 South Miami Avenue",
    "gameName": null,
    "gameNamePending": "MI10",
+   "nameRule": "brand",
    "status2026": "completed",
    "statusEvidenceDate": "2026-12-10",
    "statusSources": [
@@ -6569,6 +6651,7 @@
    "realAddress": "1010 Brickell Plaza",
    "gameName": null,
    "gameNamePending": "MI10",
+   "nameRule": "plain",
    "status2026": "completed",
    "statusEvidenceDate": "2026-12-10",
    "statusSources": [
@@ -6645,6 +6728,7 @@
    "realAddress": "244 Biscayne Boulevard",
    "gameName": null,
    "gameNamePending": "MI10",
+   "nameRule": "brand",
    "status2026": "completed",
    "statusEvidenceDate": "2026-12-10",
    "statusSources": [
@@ -6721,6 +6805,7 @@
    "realAddress": "251-265 NE 2nd Street",
    "gameName": null,
    "gameNamePending": "MI10",
+   "nameRule": "brand",
    "status2026": "completed",
    "statusEvidenceDate": "2026-12-10",
    "statusSources": [
@@ -6797,6 +6882,7 @@
    "realAddress": "340 SE 3rd Street",
    "gameName": null,
    "gameNamePending": "MI10",
+   "nameRule": "brand",
    "status2026": "completed",
    "statusEvidenceDate": "2026-12-10",
    "statusSources": [
@@ -6873,6 +6959,7 @@
    "realAddress": "1040 Biscayne Boulevard",
    "gameName": null,
    "gameNamePending": "MI10",
+   "nameRule": "brand",
    "status2026": "completed",
    "statusEvidenceDate": "2026-12-10",
    "statusSources": [
@@ -6954,6 +7041,7 @@
    "realAddress": "850 South Miami Avenue",
    "gameName": null,
    "gameNamePending": "MI10",
+   "nameRule": "brand",
    "status2026": "completed",
    "statusEvidenceDate": "2026-12-10",
    "statusSources": [
@@ -7030,6 +7118,7 @@
    "realAddress": "901 Brickell Avenue",
    "gameName": null,
    "gameNamePending": "MI10",
+   "nameRule": "brand",
    "status2026": "completed",
    "statusEvidenceDate": "2026-12-10",
    "statusSources": [
@@ -7111,6 +7200,7 @@
    "realAddress": "1643 Brickell Avenue",
    "gameName": null,
    "gameNamePending": "MI10",
+   "nameRule": "brand",
    "status2026": "completed",
    "statusEvidenceDate": "2026-12-10",
    "statusSources": [
@@ -7187,6 +7277,7 @@
    "realAddress": "90 SW 3rd Street",
    "gameName": null,
    "gameNamePending": "MI10",
+   "nameRule": "brand",
    "status2026": "completed",
    "statusEvidenceDate": "2026-12-10",
    "statusSources": [
@@ -7263,6 +7354,7 @@
    "realAddress": "111 NW 1st Street",
    "gameName": "Stephen P. Clark Center",
    "gameNamePending": null,
+   "nameRule": "public",
    "status2026": "completed",
    "statusEvidenceDate": "2026-12-10",
    "statusSources": [
@@ -7339,6 +7431,7 @@
    "realAddress": "1300 Brickell Bay Drive",
    "gameName": null,
    "gameNamePending": "MI10",
+   "nameRule": "brand",
    "status2026": "completed",
    "statusEvidenceDate": "2026-12-10",
    "statusSources": [
@@ -7415,6 +7508,7 @@
    "realAddress": "250 NW 1st Avenue",
    "gameName": null,
    "gameNamePending": "MI10",
+   "nameRule": "brand",
    "status2026": "completed",
    "statusEvidenceDate": "2026-12-10",
    "statusSources": [
@@ -7491,6 +7585,7 @@
    "realAddress": "255 Biscayne Boulevard Way",
    "gameName": null,
    "gameNamePending": "MI10",
+   "nameRule": "brand",
    "status2026": "completed",
    "statusEvidenceDate": "2026-12-10",
    "statusSources": [
@@ -7567,6 +7662,7 @@
    "realAddress": "330-350 South Miami Avenue",
    "gameName": null,
    "gameNamePending": "MI10",
+   "nameRule": "brand",
    "status2026": "completed",
    "statusEvidenceDate": "2026-12-10",
    "statusSources": [
@@ -7643,6 +7739,7 @@
    "realAddress": "Northeast 5th Street",
    "gameName": null,
    "gameNamePending": "MI10",
+   "nameRule": "brand",
    "status2026": "completed",
    "statusEvidenceDate": "2026-12-10",
    "statusSources": [
@@ -7719,6 +7816,7 @@
    "realAddress": "501 North Miami Avenue",
    "gameName": null,
    "gameNamePending": "MI10",
+   "nameRule": "brand",
    "status2026": "completed",
    "statusEvidenceDate": "2026-12-10",
    "statusSources": [
@@ -7795,6 +7893,7 @@
    "realAddress": "1060 Brickell Avenue",
    "gameName": null,
    "gameNamePending": "MI10",
+   "nameRule": "brand",
    "status2026": "completed",
    "statusEvidenceDate": "2026-12-10",
    "statusSources": [
@@ -7871,6 +7970,7 @@
    "realAddress": "Northeast 2nd Avenue & 7th Street",
    "gameName": null,
    "gameNamePending": "MI10",
+   "nameRule": "brand",
    "status2026": "completed",
    "statusEvidenceDate": "2026-12-10",
    "statusSources": [
@@ -7947,6 +8047,7 @@
    "realAddress": "500 Brickell Key Drive",
    "gameName": null,
    "gameNamePending": "MI10",
+   "nameRule": "brand",
    "status2026": "demolished",
    "statusEvidenceDate": "2026-04-12",
    "statusSources": [
@@ -7991,6 +8092,7 @@
    "realAddress": "1300 Washington Avenue",
    "gameName": "Miami Beach Main Post Office",
    "gameNamePending": null,
+   "nameRule": "public",
    "status2026": "operating",
    "statusEvidenceDate": "2026-12-11",
    "statusSources": [],
@@ -8069,6 +8171,7 @@
    "realAddress": "800 Ocean Drive",
    "gameName": "Views Cafe",
    "gameNamePending": null,
+   "nameRule": "brand",
    "status2026": "operating; reopened 2023",
    "statusEvidenceDate": "2026-12-11",
    "statusSources": [
@@ -8125,6 +8228,7 @@
    "realAddress": "1100 Washington Avenue",
    "gameName": "Miami Beach Police Department Headquarters",
    "gameNamePending": null,
+   "nameRule": "public",
    "status2026": "operating facility; exact phasing of renovations unverified",
    "statusEvidenceDate": "2026-12-11",
    "statusSources": [
@@ -8181,6 +8285,7 @@
    "realAddress": "1901 Convention Center Drive",
    "gameName": "Miami Beach Convention Center",
    "gameNamePending": null,
+   "nameRule": "public",
    "status2026": "operating",
    "statusEvidenceDate": "2026-12-11",
    "statusSources": [
@@ -8241,6 +8346,7 @@
    "realAddress": "500 17th Street",
    "gameName": "New World Center",
    "gameNamePending": null,
+   "nameRule": "public",
    "status2026": "operating",
    "statusEvidenceDate": "2026-12-11",
    "statusSources": [
@@ -8301,6 +8407,7 @@
    "realAddress": "17th Street and Washington Avenue",
    "gameName": "SoundScape Park",
    "gameNamePending": null,
+   "nameRule": "public",
    "status2026": "open public park",
    "statusEvidenceDate": "2026-12-11",
    "statusSources": [
@@ -8356,6 +8463,7 @@
    "realAddress": "1933 Meridian Avenue",
    "gameName": "Holocaust Memorial Miami Beach",
    "gameNamePending": null,
+   "nameRule": "public",
    "status2026": "active memorial; education center opened by May 2026",
    "statusEvidenceDate": "2026-12-11",
    "statusSources": [
@@ -8415,6 +8523,7 @@
    "realAddress": "2000 Convention Center Drive",
    "gameName": "Miami Beach Botanical Garden",
    "gameNamePending": null,
+   "nameRule": "public",
    "status2026": "open public garden",
    "statusEvidenceDate": "2026-12-11",
    "statusSources": [
@@ -8473,6 +8582,7 @@
    "realAddress": "1700 Convention Center Drive",
    "gameName": "Miami Beach City Hall",
    "gameNamePending": null,
+   "nameRule": "public",
    "status2026": "operating",
    "statusEvidenceDate": "2026-12-11",
    "statusSources": [
@@ -8523,6 +8633,7 @@
    "realAddress": "1130 Washington Avenue",
    "gameName": "Old City Hall",
    "gameNamePending": null,
+   "nameRule": "public",
    "status2026": "historic building in use",
    "statusEvidenceDate": "2026-12-11",
    "statusSources": [
@@ -8579,6 +8690,7 @@
    "realAddress": "1111 Lincoln Road",
    "gameName": "1111 Lincoln Road",
    "gameNamePending": null,
+   "nameRule": "public",
    "status2026": "built and operating; contemporary retail roster unverified",
    "statusEvidenceDate": "2026-12-11",
    "statusSources": [
@@ -8642,6 +8754,7 @@
    "realAddress": "601 Biscayne Boulevard",
    "gameName": "Kasaya Center",
    "gameNamePending": null,
+   "nameRule": "brand",
    "status2026": "operating",
    "statusEvidenceDate": "2026-12-11",
    "statusSources": [
@@ -8710,6 +8823,7 @@
    "realAddress": "1101 Biscayne Boulevard",
    "gameName": "Phillip and Patricia Frost Museum of Science",
    "gameNamePending": null,
+   "nameRule": "public",
    "status2026": "operating",
    "statusEvidenceDate": "2026-12-11",
    "statusSources": [
@@ -8776,6 +8890,7 @@
    "realAddress": "1075 Biscayne Boulevard",
    "gameName": "Maurice A. Ferré Park",
    "gameNamePending": null,
+   "nameRule": "public",
    "status2026": "open public park",
    "statusEvidenceDate": "2026-12-11",
    "statusSources": [
@@ -8829,6 +8944,7 @@
    "realAddress": "1103 Biscayne Boulevard",
    "gameName": "Pérez Art Museum Miami",
    "gameNamePending": null,
+   "nameRule": "public",
    "status2026": "operating",
    "statusEvidenceDate": "2026-12-11",
    "statusSources": [
@@ -8895,6 +9011,7 @@
    "realAddress": "401 Biscayne Boulevard",
    "gameName": "Baysight Marketplace",
    "gameNamePending": null,
+   "nameRule": "brand",
    "status2026": "market operating; point Hard Rock closed 2026-08-19; successor unverified",
    "statusEvidenceDate": "2026-12-11",
    "statusSources": [
@@ -8961,6 +9078,7 @@
    "realAddress": "169 E Flagler Street",
    "gameName": "Alfred I. duPont Building",
    "gameNamePending": null,
+   "nameRule": "public",
    "status2026": "completed historic building; current tenant mix unverified",
    "statusEvidenceDate": "2026-12-11",
    "statusSources": [
@@ -9017,6 +9135,7 @@
    "realAddress": "73 W Flagler Street",
    "gameName": "Historic Miami-Dade County Courthouse",
    "gameNamePending": null,
+   "nameRule": "public",
    "status2026": "unverified",
    "statusEvidenceDate": "2026-12-11",
    "statusSources": [],
@@ -9074,6 +9193,7 @@
    "realAddress": "174 E Flagler Street",
    "gameName": "Olympia Theater and Office Building",
    "gameNamePending": null,
+   "nameRule": "public",
    "status2026": "restoration initiative published; current work stage and performance schedule unverified",
    "statusEvidenceDate": "2026-12-11",
    "statusSources": [
@@ -9137,6 +9257,7 @@
    "realAddress": "1300 Biscayne Boulevard",
    "gameName": "Adrienne Arsht Center for the Performing Arts",
    "gameNamePending": null,
+   "nameRule": "public",
    "status2026": "operating",
    "statusEvidenceDate": "2026-12-11",
    "statusSources": [
@@ -9203,6 +9324,7 @@
    "realAddress": "1420 Ocean Drive",
    "gameName": "The Cressent",
    "gameNamePending": null,
+   "nameRule": "brand",
    "status2026": null,
    "statusEvidenceDate": null,
    "statusSources": [],
@@ -9285,6 +9407,7 @@
    "realAddress": "860 Ocean Drive",
    "gameName": "Wallsdorf Towers",
    "gameNamePending": null,
+   "nameRule": "brand",
    "status2026": null,
    "statusEvidenceDate": null,
    "statusSources": [],
@@ -9367,6 +9490,7 @@
    "realAddress": "960 Ocean Drive",
    "gameName": "The Addison",
    "gameNamePending": null,
+   "nameRule": "brand",
    "status2026": null,
    "statusEvidenceDate": null,
    "statusSources": [],
@@ -9453,6 +9577,7 @@
    "realAddress": "1330 Ocean Drive",
    "gameName": "Netherland Condominium",
    "gameNamePending": null,
+   "nameRule": "public",
    "status2026": null,
    "statusEvidenceDate": null,
    "statusSources": [],
@@ -9528,6 +9653,7 @@
    "realAddress": "1801 Collins Avenue",
    "gameName": "The Shellborne",
    "gameNamePending": null,
+   "nameRule": "brand",
    "status2026": null,
    "statusEvidenceDate": null,
    "statusSources": [],
@@ -9610,6 +9736,7 @@
    "realAddress": "1671 Collins Avenue",
    "gameName": "The Sagamoor",
    "gameNamePending": null,
+   "nameRule": "brand",
    "status2026": null,
    "statusEvidenceDate": null,
    "statusSources": [],
@@ -9692,6 +9819,7 @@
    "realAddress": "1001 Washington Avenue",
    "gameName": "The Wolfsonia",
    "gameNamePending": null,
+   "nameRule": "brand",
    "status2026": null,
    "statusEvidenceDate": null,
    "statusSources": [],
@@ -9774,6 +9902,7 @@
    "realAddress": "541 Lincoln Road",
    "gameName": "Lincoln Theatre",
    "gameNamePending": null,
+   "nameRule": "public",
    "status2026": null,
    "statusEvidenceDate": null,
    "statusSources": [],
@@ -9858,6 +9987,7 @@
    "realAddress": "1700 Washington Avenue",
    "gameName": "The Fillmoor at the Jackie Gleason Theater",
    "gameNamePending": null,
+   "nameRule": "brand",
    "status2026": null,
    "statusEvidenceDate": null,
    "statusSources": [],
@@ -9931,6 +10061,7 @@
    "realAddress": "Española Way between Washington Avenue and Drexel Avenue",
    "gameName": "Española Way",
    "gameNamePending": null,
+   "nameRule": "public",
    "status2026": null,
    "statusEvidenceDate": null,
    "statusSources": [],
@@ -10018,6 +10149,7 @@
    "realAddress": "1440 Pennsylvania Avenue",
    "gameName": "Hispaniola Apartments",
    "gameNamePending": null,
+   "nameRule": "public",
    "status2026": null,
    "statusEvidenceDate": null,
    "statusSources": [],
@@ -10102,6 +10234,7 @@
    "realAddress": "660 Ocean Drive",
    "gameName": "The Majestique",
    "gameNamePending": null,
+   "nameRule": "brand",
    "status2026": null,
    "statusEvidenceDate": null,
    "statusSources": [],
@@ -10184,6 +10317,7 @@
    "realAddress": "826 Ocean Drive",
    "gameName": "The Pelicano",
    "gameNamePending": null,
+   "nameRule": "brand",
    "status2026": null,
    "statusEvidenceDate": null,
    "statusSources": [],
@@ -10266,6 +10400,7 @@
    "realAddress": "801 Collins Avenue",
    "gameName": "The Tiffeny",
    "gameNamePending": null,
+   "nameRule": "brand",
    "status2026": null,
    "statusEvidenceDate": null,
    "statusSources": [],
@@ -10342,6 +10477,7 @@
    "realAddress": "1400 Ocean Drive",
    "gameName": "Winter Heaven",
    "gameNamePending": null,
+   "nameRule": "brand",
    "status2026": null,
    "statusEvidenceDate": null,
    "statusSources": [],
@@ -10424,6 +10560,7 @@
    "realAddress": "1001 Ocean Drive, Lummus Park",
    "gameName": "Deco Welcome Center",
    "gameNamePending": null,
+   "nameRule": "brand",
    "status2026": null,
    "statusEvidenceDate": null,
    "statusSources": [],
@@ -10506,6 +10643,7 @@
    "realAddress": "1001 Ocean Drive, 10th Street beach access",
    "gameName": "Miami Beach Ocean Rescue Headquarters",
    "gameNamePending": null,
+   "nameRule": "public",
    "status2026": null,
    "statusEvidenceDate": null,
    "statusSources": [],
@@ -10590,6 +10728,7 @@
    "realAddress": "5th Street beach access",
    "gameName": "5th Street Lifeguard Tower",
    "gameNamePending": null,
+   "nameRule": "public",
    "status2026": null,
    "statusEvidenceDate": null,
    "statusSources": [],
@@ -10669,6 +10808,7 @@
    "realAddress": "6th Street beach access",
    "gameName": "6th Street Lifeguard Tower",
    "gameNamePending": null,
+   "nameRule": "public",
    "status2026": null,
    "statusEvidenceDate": null,
    "statusSources": [],
@@ -10748,6 +10888,7 @@
    "realAddress": "8th Street beach access",
    "gameName": "8th Street Lifeguard Tower",
    "gameNamePending": null,
+   "nameRule": "public",
    "status2026": null,
    "statusEvidenceDate": null,
    "statusSources": [],
@@ -10834,6 +10975,7 @@
    "realAddress": "10th Street beach access",
    "gameName": "10th Street Lifeguard Tower",
    "gameNamePending": null,
+   "nameRule": "public",
    "status2026": null,
    "statusEvidenceDate": null,
    "statusSources": [],
@@ -10918,6 +11060,7 @@
    "realAddress": "12th Street beach access",
    "gameName": "12th Street Lifeguard Tower",
    "gameNamePending": null,
+   "nameRule": "public",
    "status2026": null,
    "statusEvidenceDate": null,
    "statusSources": [],
@@ -11005,6 +11148,7 @@
    "realAddress": "13th Street beach access",
    "gameName": "13th Street Lifeguard Tower",
    "gameNamePending": null,
+   "nameRule": "public",
    "status2026": null,
    "statusEvidenceDate": null,
    "statusSources": [],
@@ -11084,6 +11228,7 @@
    "realAddress": "14th Street beach access",
    "gameName": "14th Street Lifeguard Tower",
    "gameNamePending": null,
+   "nameRule": "public",
    "status2026": null,
    "statusEvidenceDate": null,
    "statusSources": [],
@@ -11163,6 +11308,7 @@
    "realAddress": "15th Street beach access",
    "gameName": "15th Street Lifeguard Tower",
    "gameNamePending": null,
+   "nameRule": "public",
    "status2026": null,
    "statusEvidenceDate": null,
    "statusSources": [],
@@ -11245,6 +11391,7 @@
    "realAddress": "Lincoln Road beach access",
    "gameName": "Lincoln Road Lifeguard Tower",
    "gameNamePending": null,
+   "nameRule": "public",
    "status2026": null,
    "statusEvidenceDate": null,
    "statusSources": [],
@@ -11324,6 +11471,7 @@
    "realAddress": "17th Street beach access",
    "gameName": "17th Street Lifeguard Tower",
    "gameNamePending": null,
+   "nameRule": "public",
    "status2026": null,
    "statusEvidenceDate": null,
    "statusSources": [],

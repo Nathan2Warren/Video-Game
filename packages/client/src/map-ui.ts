@@ -1,4 +1,4 @@
-import { ALL_SUPPLIES, SUPPLY_SITES, MIAMI_CHANNEL, MIAMI_RANGE, MIAMI_RANGE_SLACK, MIAMI_SEA, POCKET_ZONE, landBounds, mapPois, miamiDistance, mapRoadGraph, routeTo, type BlockLayout, type Bounds, type Land, type MapPoi, type MiamiBlockout, type Route } from '@game/shared';
+import { ALL_SUPPLIES, DETAIL_SCALE, SUPPLY_SITES, MIAMI_CHANNEL, MIAMI_RANGE, MIAMI_RANGE_SLACK, MIAMI_SEA, POCKET_ZONE, landBounds, mapPois, miamiDistance, mapRoadGraph, routeTo, type BlockLayout, type Bounds, type Land, type MapPoi, type MiamiBlockout, type Route } from '@game/shared';
 import type { MiamiTableLookup } from './miami/miami-tables';
 import type { MiamiMapTiles } from './miami/map-tiles';
 import { bakeMap, disposeBake, MAP_COLOURS, type BakedMap } from './map-bake';
@@ -145,7 +145,9 @@ export class MapUi {
   private readonly graph;
   /** Roads on structure (the highway and its ramps), drawn over the baked images: they cross open water. */
   private readonly decks: readonly MapDeck[];
-  readonly pois: readonly MapPoi[];
+  /** Every pin: the layout's, then real Miami's listed places once their chunk has loaded (loadMiamiPlaces). */
+  pois: readonly MapPoi[];
+  private miamiPlaces: Promise<unknown> | null = null;
   private readonly cleanups: (() => void)[] = [];
   private readonly chipEls = new Map<string, HTMLButtonElement>();
   private readonly dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -509,7 +511,26 @@ export class MapUi {
   }
 
   private get fullMapPois(): readonly MapPoi[] {
-    return this.miamiOverview ? this.pois.filter((p) => p.z <= MIAMI_CHANNEL.south) : this.pois;
+    const overview = this.miamiOverview;
+    // Real Miami's hotels, venues and landmarks crowd each other until zoomed in (the picked one always shows).
+    const detail = this.view.scale >= DETAIL_SCALE;
+    if (!overview && (detail || !this.pois.some((p) => p.detail))) return this.pois;
+    return this.pois.filter((p) => (!overview || p.z <= MIAMI_CHANNEL.south) && (detail || !p.detail || this.waypoint?.poi === p.id));
+  }
+
+  /** Real Miami's listed places (landmarks, venues, marinas, parks, islands) come with their own chunk, once Miami is in view. */
+  private loadMiamiPlaces(): void {
+    if (this.miamiPlaces) return;
+    this.miamiPlaces = import('@game/shared/miami-places').then(({ miamiListedPois }) => {
+      if (this.disposed) return;
+      const known = new Set(this.pois.map((p) => p.id));
+      this.pois = [...this.pois, ...miamiListedPois(this.layout).filter((p) => !known.has(p.id))];
+      this.buildChips();
+      this.updateChips();
+    }).catch((e: unknown) => {
+      this.miamiPlaces = null;
+      console.warn('Miami places unavailable', e);
+    });
   }
 
   private tap(sx: number, sy: number): void {
@@ -587,6 +608,7 @@ export class MapUi {
     this.miamiVisible = !!this.miamiBox && [MIAMI_SEA, MIAMI_CHANNEL].some((b) =>
       view.east > b.west && view.west < b.east && view.south > b.north && view.north < b.south);
     if (!this.miamiVisible) return [];
+    this.loadMiamiPlaces();
     if (this.miamiSeen < 0) this.miamiSeen = performance.now();
     if (this.miami) {
       const allowFallback = performance.now() - this.miamiSeen > MINIMAP_DETAIL_DELAY_MS;

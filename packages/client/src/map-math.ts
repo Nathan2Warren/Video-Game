@@ -28,6 +28,8 @@ const BY_KIND: Record<string, PoiStyle> = {
   town: { glyph: '🏝️', colour: '#3f8f8a' },
   ship: { glyph: '🚢', colour: '#4a5a6a' },
   guns: { glyph: '🔫', colour: '#8a5a2b' },
+  hotel: { glyph: '🏨', colour: '#c0607a' },
+  landmark: { glyph: '🏛️', colour: '#7a6a9a' },
 };
 const BY_ID: Record<string, PoiStyle> = {
   // Real Miami (shared world/map.ts, MI3).
