@@ -49,6 +49,16 @@ function skinned(parent: Skin, geometry: THREE.BufferGeometry, material: THREE.M
   return mesh;
 }
 
+// Front cloth panels checked on the matching civilian pairs in damage-review. The base hoodie
+// also covers the broadened Brute. Unlisted outfits and seams retain the weighted surface mark.
+const chestPanels = new Map<string, readonly [number, number, number]>([
+  ['m023_body', [0.155, 0.29, 0.59]], // 37, hoodie
+  ['f003_body', [0.1, 0.42, 0.52]], // 1, player
+  ['m017_body', [0.13, 0.35, 0.52]], // 2, T-shirt
+  ['m172_body', [0.11, 0.34, 0.46]], // 6, uniform
+  ['m022_body', [0.13, 0.36, 0.53]], // 38, blue hoodie
+]);
+
 /** Map the capsule point back through the joint's inverse bind. Never modify the wearer's mesh.
  * Copy only facing triangles near the hit, retaining exactly their authored skin weights. */
 export function projectSkin(rig: Rig, site: Site, bone: THREE.Bone, material: THREE.Material): Patch | null {
@@ -124,9 +134,9 @@ export function projectSkin(rig: Rig, site: Site, bone: THREE.Bone, material: TH
     const Attribute = name === 'skinIndex' ? THREE.Uint16BufferAttribute : THREE.Float32BufferAttribute;
     geom.setAttribute(name, new Attribute(values, a.itemSize));
   }
-  // Only this hoodie chest has been checked at grazing angles. Other regions use the conforming mark alone.
-  const tailored = skin.material.name === 'm023_body' && site.part === 'chest'
-    && Math.abs(centre.x) < 0.155 && centre.y > 0.29 && centre.y < 0.59 && normal.z < -0.48;
+  const panel = chestPanels.get(skin.material.name);
+  const tailored = !!panel && site.part === 'chest' && normal.z < -0.48
+    && Math.abs(centre.x) < panel[0] && centre.y > panel[1] && centre.y < panel[2];
   const anchor = centre.clone().applyMatrix4(bind.invert());
   return { mesh: skinned(skin, geom, material), faces: tailored ? accepted : [], anchor, centre, normal, right, up, scale, tailored };
 }

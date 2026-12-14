@@ -1,10 +1,13 @@
-/** Development-only review fixture. Both renderers are the same ones used by the world. */
+/** Development-only comparison using the world's clips, overlays, wound renderers and physics. */
 import * as THREE from 'three/webgpu';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { initPhysics, TICK_DT } from '@game/shared';
 import { AssetLibrary } from './assets';
 import { resolveGore } from './gore';
-import { infect } from './infected';
+import { HitReactions } from './hit-reactions';
+import { dropInfectedPose, infect, poseInfected, unposeInfected } from './infected';
 import { buildRig } from './ragdoll/rig';
+import { ReviewStage } from './review-stage';
 import { Wetness } from './wetness';
 import { WoundArt } from './wound-art';
 import { WOUNDS, Wounds } from './wounds';
@@ -16,17 +19,17 @@ const tier = params.get('quality');
 const policy = resolveGore(tier === 'low' || tier === 'high' ? tier : 'medium', location.search);
 
 async function review(): Promise<void> {
-  if (!import.meta.env.DEV || params.get('damagePreview') !== '1' || !policy.wounds) {
-    status.textContent = policy.wounds ? 'Open this development scene with ?damagePreview=1.' :
-      'Body wounds are disabled by your current Gore setting. Choose Full or Extreme to review this scene.';
+  if (!import.meta.env.DEV || params.get('damagePreview') !== '1') {
+    status.textContent = 'Open this development scene with ?damagePreview=1.';
     find('aside').hidden = true;
     return;
   }
   const renderer = new THREE.WebGPURenderer({ antialias: true, alpha: true, forceWebGL: params.has('webgl') });
   renderer.setPixelRatio(Math.min(2, devicePixelRatio));
   document.body.prepend(renderer.domElement);
-  await renderer.init();
+  await Promise.all([renderer.init(), initPhysics()]);
   renderer.setClearColor(0, 0);
+  renderer.shadowMap.enabled = true;
   const assets = new AssetLibrary(renderer);
   await assets.init();
   const scene = new THREE.Scene();
@@ -34,18 +37,23 @@ async function review(): Promise<void> {
   const orbit = new OrbitControls(camera, renderer.domElement);
   orbit.minDistance = 0.55;
   orbit.maxDistance = 17;
-  orbit.maxPolarAngle = Math.PI * 0.82;
+  orbit.maxPolarAngle = Math.PI * 0.52;
   const distance = find('#distance');
-  const home = (far = false) => {
-    orbit.target.set(0, far ? 0.94 : 1.265, 0);
-    camera.position.copy(orbit.target).add(new THREE.Vector3(0, 0.02, far ? 14 : Math.max(2, 2.34 / camera.aspect)));
+  let view = 2;
+  let tracking = true;
+  const home = (range = 2) => {
+    tracking = true;
+    view = range;
+    orbit.target.set(0, range > 2 ? 0.98 : 1.265, 0);
+    camera.position.copy(orbit.target).add(new THREE.Vector3(0, 0.02, Math.max(range, 2.34 / camera.aspect)));
     orbit.update();
   };
+  orbit.addEventListener('start', () => { tracking = false; });
   const resize = () => {
     renderer.setSize(innerWidth, innerHeight);
     camera.aspect = innerWidth / innerHeight;
     camera.updateProjectionMatrix();
-    home();
+    home(view);
   };
   addEventListener('resize', resize);
   renderer.domElement.ondblclick = () => home();
@@ -54,84 +62,185 @@ async function review(): Promise<void> {
   const sky = new THREE.HemisphereLight('#fffef5', '#c6c8d2', 1.83);
   const key = new THREE.DirectionalLight('#fff2de', 2.5);
   key.position.set(-3, 4, 4);
+  key.castShadow = true;
+  key.shadow.normalBias = 0.012;
+  key.shadow.mapSize.set(1024, 1024);
   const edge = new THREE.DirectionalLight('#c6eeff', 2.8);
   edge.position.set(2, 2, -3);
   scene.add(sky, key, edge);
-  const clips = await assets.clipSet('rocketbox/male');
+  const stage = new ReviewStage(scene, assets);
+  const physics = stage.physics;
+  const reactions = new HitReactions(policy.wounds, policy.tier === 'low');
+  const cast = find<HTMLSelectElement>('#cast');
+  if (Array.from(cast.options).some(o => o.value === params.get('body'))) cast.value = params.get('body')!;
+  cast.onchange = () => { params.set('body', cast.value); location.search = params.toString(); };
+  const brute = cast.value === 'brute';
+  const clips = await assets.clipSet(cast.value === '1' ? 'rocketbox/female' : 'rocketbox/male');
   if (!clips) throw Error('Missing Rocketbox clips');
   const actors = await Promise.all(['human', 'infected'].map(async (name, i) => {
-    const model = await assets.instantiate('characters/civilian-37');
-    model.rotation.y = Math.PI;
-    model.position.x = i ? 0.365 : -0.365;
-    if (i) infect(model, undefined, policy.infectedWounds);
-    scene.add(model);
+    const model = await assets.instantiate('characters/civilian-' + (brute ? '37' : cast.value));
+    const root = new THREE.Group();
+    root.rotation.y = Math.PI;
+    root.position.x = (i ? 1 : -1) * (brute ? 0.5 : 0.434);
+    if (i) infect(model, brute ? new Map() : undefined, policy.infectedWounds);
+    root.add(model);
+    scene.add(root);
+    const bind: { bone: THREE.Object3D; q: THREE.Quaternion; p: THREE.Vector3 }[] = [];
+    model.traverse((bone) => {
+      if (bone instanceof THREE.Bone) bind.push({ bone, q: bone.quaternion.clone(), p: bone.position.clone() });
+      if (bone instanceof THREE.Mesh) {
+        bone.castShadow = true;
+        // Both actors remain in the review. A standing head's cached bounds miss it after a fall.
+        bone.frustumCulled = false;
+      }
+    });
     const mixer = new THREE.AnimationMixer(model);
-    const idle = mixer.clipAction(clips.clips.get('idle')!).play();
-    const walk = mixer.clipAction(clips.clips.get('walk')!);
+    const actions = ['idle', 'walk', 'jog'].map(clip => mixer.clipAction(clips.clips.get(clip)!).play());
+    actions[1]!.enabled = actions[2]!.enabled = false;
     mixer.setTime(0.65);
-    model.updateMatrixWorld(true);
+    root.updateMatrixWorld(true);
     const rig = buildRig(model);
     if (!rig) throw Error('Character rig unavailable');
-    const x = model.position.x - 0.065;
-    return { id: i + 1, key: 'n' + (i + 1), name, model, rig, idle, walk, mixer, tag: find('#' + name),
-      from: [x, 1.304, 2], to: [x, 1.304, 0], hits: 0, wash: 0 };
+    return { id: i + 1, key: 'n' + (i + 1), name, model, root, rig, chest: model.getObjectByName('Bip01_Spine2')!, bind, actions, mixer, tag: find('#' + name),
+      hits: 0, wash: 0, dead: false, pending: false, fallAt: Infinity, impactAt: Infinity, running: false };
   }));
+  type Actor = (typeof actors)[number];
   const byKey = (key: string) => actors.find((a) => a.key === key)!;
   const bodies = { rigOf: (key: string) => byKey(key).rig, severed: () => [] };
   const wet = new Wetness(true);
-  const art = new WoundArt(policy.tier, camera, (key) => byKey(key).wash > 0, (key) => wet.level(byKey(key).id));
   const sinks = { drip: () => {} };
-  const preview = new Wounds(WOUNDS[policy.tier], sinks, undefined, art);
-  const original = new Wounds(WOUNDS[policy.tier], sinks);
+  const preview = policy.wounds ? new Wounds(WOUNDS[policy.tier], sinks, undefined,
+    new WoundArt(policy.tier, camera, (key) => byKey(key).wash > 0, (key) => wet.level(byKey(key).id))) : null;
+  const original = policy.wounds ? new Wounds(WOUNDS[policy.tier], sinks) : null;
   const target = find<HTMLSelectElement>('#target');
   const selected = () => actors.filter((a) => target.value === 'both' || a.name === target.value);
   let comparing = false;
   let walking = false;
   let elapsed = 0;
   let schedule: number[] = [];
-  function pose(actor: (typeof actors)[number], reviewing: boolean) {
-    actor.idle.enabled = reviewing || !walking;
-    actor.walk.enabled = !actor.idle.enabled;
-    actor.mixer.setTime(reviewing ? 0.65 : elapsed + 0.65);
-    actor.model.updateMatrixWorld(true);
+  let demoEnd = Infinity;
+  let speed = 1;
+  let paused = false;
+  let frames = 0;
+  function pose(a: Actor, placement: boolean) {
+    const clip = placement ? 0 : a.running ? 2 : walking ? 1 : 0;
+    a.actions.forEach((action, i) => { action.enabled = i === clip; });
+    a.mixer.setTime(placement ? 0.65 : elapsed + 0.65);
+    a.root.updateMatrixWorld(true);
   }
-  // Return to the identical impact pose for placement, then resume animation before drawing.
-  function hit(group = selected()) {
-    for (const a of group) {
-      pose(a, true);
-      preview.hit(bodies, a.key, a.from, a.to, false, { seed: 91 + a.hits });
-      original.hit(bodies, a.key, a.from, a.to, false, { seed: 91 + a.hits });
-      (comparing ? preview : original).detach(a.key);
-      a.hits++;
-      pose(a, false);
-    }
+  // Use a repeatable contact on the outfit, even halfway through an asymmetric stride.
+  function hit(a: Actor, animate = true) {
+    pose(a, true);
+    const x = a.root.position.x - 0.065;
+    const z = a.root.position.z;
+    const from: [number, number, number] = [x, 1.304, z + 2];
+    const to: [number, number, number] = [x, 1.304, z];
+    const seed = 91 + a.hits++;
+    preview?.hit(bodies, a.key, from, to, false, { seed });
+    original?.hit(bodies, a.key, from, to, false, { seed });
+    (comparing ? preview : original)?.detach(a.key);
+    if (animate) reactions.hit(a.key, a.root, a.id === 2, 'chest', to, [0, 0, -1]);
+    if (animate && a.impactAt <= elapsed) physics.shot({ tick: Math.round(elapsed / TICK_DT), target: a.id, from, to, head: false });
+    a.pending = false;
   }
   const toggle = (id: string, on: boolean) => find(id).setAttribute('aria-pressed', String(on));
+  function overlay(a: Actor) {
+    if (!comparing) reactions.apply(a.key, a.root, false, cast.value === '6' && a.id === 1);
+  }
   function compare(showOriginal: boolean) {
     comparing = showOriginal;
+    // Let a paused frame flip back and forth without advancing either clip or the reaction clock.
+    for (const a of actors) {
+      if (a.dead) continue;
+      reactions.beforeClips(a.key, 'anim');
+      overlay(a);
+      a.root.updateMatrixWorld(true);
+    }
     toggle('#baseline', comparing);
     toggle('#preview', !comparing);
-    for (const a of actors) (comparing ? preview : original).detach(a.key);
-    (comparing ? original : preview).rebind(bodies);
+    for (const a of actors) (comparing ? preview : original)?.detach(a.key);
+    (comparing ? original : preview)?.rebind(bodies);
   }
-  function reset() {
+  function reset(group = selected()) {
     schedule = [];
-    for (const a of selected()) {
-      preview.forget(a.key);
-      original.forget(a.key);
+    demoEnd = Infinity;
+    for (const a of group) {
+      reactions.stop(a.key);
+      dropInfectedPose(a.root);
+      physics.retire(a.key);
+      preview?.forget(a.key);
+      original?.forget(a.key);
       wet.remove(a.id);
-      a.hits = a.wash = 0;
+      a.mixer.stopAllAction();
+      for (const { bone, q, p } of a.bind) {
+        bone.quaternion.copy(q);
+        bone.position.copy(p);
+      }
+      for (const action of a.actions) action.reset().play();
+      a.root.position.z = a.hits = a.wash = 0;
+      a.dead = a.pending = a.running = false;
+      a.impactAt = a.fallAt = Infinity;
+      pose(a, false);
     }
+    if (tracking) home(view);
+  }
+  function pause(value: boolean) {
+    paused = value;
+    find('#pause').textContent = paused ? 'Resume' : 'Pause';
+    toggle('#pause', paused);
+  }
+  document.addEventListener('pointerdown', () => { demoEnd = Infinity; });
+  function queueHit() {
+    for (const a of selected()) {
+      if (a.dead) reset([a]);
+      a.pending = true;
+    }
+  }
+  function replay() {
+    reset();
+    schedule = [0.25, 1.35, 2.45];
+    pause(false);
+  }
+  const support = find<HTMLSelectElement>('#support');
+  support.onchange = () => {
+    reset(actors);
+    void stage.support(support.value);
+  };
+  function fall(run: boolean) {
+    // Supports are behind the standing pair, in the run-up lane.
+    if (run && support.value !== 'floor') {
+      support.value = 'floor';
+      void stage.support('floor');
+    }
+    reset();
+    const delay = run ? 0.48 : 0.25;
+    for (const a of selected()) {
+      a.running = run;
+      if (run) a.root.position.z = -1.45;
+      a.impactAt = elapsed + delay;
+      for (let i = 0; i < 2; i++) hit(a, false);
+    }
+    pause(false);
   }
   find('#baseline').onclick = () => compare(true);
   find('#preview').onclick = () => compare(false);
-  find('#reset').onclick = reset;
-  find('#hit').onclick = () => { schedule = []; hit(); };
-  find('#replay').onclick = () => {
-    reset();
-    schedule = [0.35, 1.6, 2.85];
+  find('#reset').onclick = () => reset();
+  find('#hit').onclick = () => {
+    schedule = [];
+    queueHit();
+    advance(0); // A manual hit lands even while paused, before a second click or a single step.
+  };
+  find('#replay').onclick = replay;
+  find('#fall').onclick = () => fall(false);
+  find('#run').onclick = () => fall(true);
+  find('#pause').onclick = () => pause(!paused);
+  find('#step').onclick = () => { pause(true); frames++; };
+  find('#speed').onclick = () => {
+    speed = speed === 1 ? 0.5 : speed === 0.5 ? 0.25 : 1;
+    find('#speed').textContent = speed + '×';
   };
   target.onchange = () => { schedule = []; };
+  find<HTMLButtonElement>('#wash').disabled = !preview;
   find('#wash').onclick = () => {
     schedule = [];
     for (const a of selected()) a.wash = 5;
@@ -147,53 +256,103 @@ async function review(): Promise<void> {
   find('#walk').onclick = () => {
     walking = !walking;
     toggle('#walk', walking);
-    for (const a of actors) a.walk.play();
   };
   const range = find('#range');
-  range.onclick = () => home(orbit.getDistance() < 9);
+  range.onclick = () => home(orbit.getDistance() < 9 ? 14 : 2);
+  find('#play').onclick = () => home(view === 4.5 ? 2 : 4.5);
   camera.updateMatrixWorld();
-  for (let i = 0; i < 3; i++) hit();
-  preview.update(8, () => true);
+  for (const a of actors) for (let i = 0; i < 3; i++) hit(a, false);
+  preview?.update(8, () => true);
   const footer = find('footer');
   const screen = new THREE.Vector3();
+  const focus = new THREE.Vector3();
   let readout = '';
   let last = performance.now();
-  function draw(now: number) {
-    const dt = Math.min(0.1, Math.max(0, (now - last) / 1000));
-    last = now;
+  function advance(dt: number) {
     elapsed += dt;
     schedule = schedule.map((t) => t - dt);
     if (schedule.length && schedule[0]! <= 0) {
       schedule.shift();
-      hit();
+      queueHit();
+    }
+    reactions.step(dt);
+    physics.step(dt);
+    for (const a of actors) {
+      if (a.running && !a.dead) a.root.position.z += dt * 2.5;
+      if (elapsed >= a.impactAt) a.pending = true;
+      a.dead = elapsed >= a.fallAt;
+      const { x, z } = a.root.position;
+      const mode = physics.track(a.key, a.root, { id: a.id, x, y: 0, z, yaw: Math.PI, alive: !a.dead,
+        down: false, tick: Math.round(elapsed / TICK_DT) }, dt);
+      reactions.beforeClips(a.key, mode);
+      if (mode === 'limp') {
+        dropInfectedPose(a.root);
+      } else {
+        unposeInfected(a.root);
+        if (a.pending) {
+          hit(a);
+          if (elapsed >= a.impactAt) {
+            a.impactAt = Infinity;
+            a.fallAt = elapsed + 0.1;
+          }
+        }
+        pose(a, false);
+        if (a.id === 2) poseInfected(a.root, { time: elapsed, yaw: Math.PI, seed: 2, running: a.running,
+          lunge: 0, strain: brute ? 'brute' : 'ordinary', action: 'idle' });
+        overlay(a);
+        physics.afterAnimation(a.key);
+      }
+      a.root.updateMatrixWorld(true);
+      if (preview) wet.update(a.id, a.model, a.wash > 0, dt);
+    }
+    physics.sweep();
+  }
+  function draw(now: number) {
+    const dt = paused ? (frames > 0 ? 1 / 60 : 0) : Math.min(0.06, Math.max(0, (now - last) / 1000)) * speed;
+    frames = paused ? Math.max(0, frames - 1) : 0;
+    last = now;
+    if (dt) advance(dt);
+    if (elapsed >= demoEnd) {
+      pause(true);
+      demoEnd = Infinity;
+    }
+    const fallAge = elapsed - Math.min(...actors.map(a => a.fallAt));
+    if (tracking && actors.some(a => a.fallAt !== Infinity || a.running)) {
+      const blend = THREE.MathUtils.smoothstep(fallAge, 0, 1.05);
+      focus.set(0, 0, 0);
+      for (const a of actors) focus.add(a.chest.getWorldPosition(screen));
+      focus.divideScalar(actors.length);
+      const pair = actors.every(a => a.dead);
+      const angle = blend * (pair ? 1.16 : 0.55);
+      const d = Math.max(2.34 / camera.aspect, view + (!pair && view === 2 ? 2 * blend : 0));
+      if (view > 2) focus.y -= 0.1;
+      orbit.target.set(0, view > 2 ? 0.98 : 1.265, focus.z).lerp(focus, blend);
+      camera.position.copy(orbit.target).add(screen.set(0, d * Math.sin(angle) + 0.02, d * Math.cos(angle)));
     }
     orbit.update();
     camera.updateMatrixWorld();
-    for (const a of actors) {
-      pose(a, false);
-      wet.update(a.id, a.model, a.wash > 0, dt);
-    }
-    preview.update(dt, () => true);
-    original.update(dt, () => true);
-    const sites = preview.sites;
+    preview?.update(dt, key => !byKey(key).dead);
+    original?.update(dt, key => !byKey(key).dead);
+    const sites = preview?.sites ?? [];
     for (const a of actors) {
       a.wash = Math.max(0, a.wash - dt);
       const site = sites.find((s) => s.key === a.key);
-      const left = screen.set(a.model.position.x, 1.2, 0).project(camera).x;
-      const folded = Math.abs(left) < 0.16;
-      const x = folded ? (a.id === 1 ? 0.32 : 0.68) : 0.5 + left * 0.5;
+      const side = (a.id === 1 ? -1 : 1) * (camera.position.z < orbit.target.z ? -1 : 1);
+      const x = 0.5 + side * (innerWidth > 700 ? 0.365 : 0.27);
       a.tag.hidden = false;
       a.tag.style.left = Math.max(68, Math.min(innerWidth - 68, innerWidth * x)) + 'px';
       a.tag.style.bottom = footer.offsetHeight - (innerHeight > 540 ? 50 : 14) + 'px';
       const label = a.tag.querySelector('span')!;
-      const info = !site ? 'Clean' : comparing ? 'Original' : 'Stage ' + site.stage + ' / 3';
+      const info = !preview ? 'Motion only' : !site ? 'Clean' : comparing ? 'Original' : 'Stage ' + site.stage + ' / 3';
       const text = info + (a.wash > 0 ? ' · ' + Math.ceil(a.wash) + 's' : site?.stain === 0 && !comparing ? ' · Washed' : '');
       if (label.textContent !== text) label.textContent = text;
     }
     const far = orbit.getDistance() >= 9;
     if (range.textContent !== (far ? 'Close view' : 'Far view')) range.textContent = far ? 'Close view' : 'Far view';
+    const age = reactions.age('n1') ?? reactions.age('n2');
+    const time = age === undefined ? '' : '  /  ' + Math.round(age * 1000) + ' ms';
     const summary = orbit.getDistance().toFixed(1) + ' m  /  ' + (comparing ? 'Original' :
-      sites.some((s) => s.detailed) ? 'Detailed' : 'Basic');
+      !preview ? 'Motion' : sites.some((s) => s.detailed) ? 'Detailed' : 'Basic') + time;
     if (summary !== readout) distance.textContent = readout = summary;
     renderer.render(scene, camera);
     status.hidden = true;
@@ -201,9 +360,17 @@ async function review(): Promise<void> {
     requestAnimationFrame(draw);
   }
   Object.defineProperty(window, '__woundReview', { get: () => ({
-    sites: preview.sites, original: comparing, backend: renderer.backend.constructor.name,
+    sites: preview?.sites ?? [], original: comparing, backend: renderer.backend.constructor.name,
+    actors: actors.map(a => ({ name: a.name, age: reactions.age(a.key), dead: a.dead,
+      head: a.root.getObjectByName('Bip01_Head')?.getWorldPosition(new THREE.Vector3()).toArray() })),
+    bodies: physics.bodies(), elapsed, paused, speed,
     draws: renderer.info.render.drawCalls, geometries: renderer.info.memory.geometries,
   }) });
+  if (params.has('demo')) {
+    find('#speed').click();
+    replay();
+    demoEnd = 2.74;
+  }
   requestAnimationFrame(draw);
 }
 

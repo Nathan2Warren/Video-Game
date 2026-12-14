@@ -4,7 +4,8 @@ import { buildRig, type Rig } from './ragdoll/rig';
 import type { Ragdolls } from './ragdoll/ragdolls';
 import type { WoundBodies, Wounds } from './wounds';
 import type { Gore } from './gore';
-import type { Dismember } from './dismember';
+import { zonePart, type Dismember } from './dismember';
+import type { HitReactions } from './hit-reactions';
 
 type Direction = readonly [number, number, number];
 
@@ -25,14 +26,21 @@ export class DamagePreview implements WoundBodies {
     private seatedModel: (id: number) => Object3D | undefined,
     release: (life: DamageLife) => void,
     stopReaction?: (life: DamageLife) => void,
+    readonly reactions?: HitReactions,
   ) {
     this.events = new DamageEvents((life) => {
+      this.reactions?.stop(life.key);
       this.wounds?.forget(life.key);
       this.gore?.retire(life.source);
       this.cuts?.forget(life.key);
       this.ragdolls.retire(life.key);
       release(life);
-    }, stopReaction);
+    }, (life, converted) => {
+      // Retain the displayed joints until track() takes ownership on death. A conversion
+      // keeps the same skeleton, so the old human layer must come off immediately.
+      if (converted) this.reactions?.stop(life.key);
+      stopReaction?.(life);
+    });
     ragdolls.onReset = (key) => this.detach(key);
     ragdolls.beforeSever = (key, rig, part) => {
       const life = this.events.find(key);
@@ -42,7 +50,7 @@ export class DamagePreview implements WoundBodies {
   }
 
   get counts() {
-    return { ...this.events.counts, groups: this.groups, contacts: this.contacts, cutsPending: this.cuts?.waiting ?? 0,
+    return { ...this.events.counts, reactions: this.reactions?.count ?? 0, groups: this.groups, contacts: this.contacts, cutsPending: this.cuts?.waiting ?? 0,
       wounds: this.wounds?.count ?? 0, sources: this.gore?.resources.sources ?? 0, falling: this.gore?.resources.falling ?? 0 };
   }
 
@@ -54,6 +62,7 @@ export class DamagePreview implements WoundBodies {
   }
 
   detach(key: string): void {
+    this.reactions?.stop(key);
     this.events.detach(key);
     this.wounds?.detach(key);
     this.cuts?.detach(key);
@@ -80,9 +89,14 @@ export class DamagePreview implements WoundBodies {
   }
 
   hit(life: DamageLife, group: DamageGroup, dir: Direction, spray: (group: DamageGroup) => void): void {
+    const { shot, seed } = group;
+    if (this.reactions && life.alive && life.kind !== 'dog' && !life.seated && !shot.seated && !this.paused) {
+      const rig = this.ragdolls.rigOf(life.key);
+      const part = shot.head ? 'head' : shot.zone ? zonePart(shot.zone) : 'chest';
+      if (rig && part) this.reactions.hit(life.key, rig.model, life.kind === 'infected', part, shot.to, dir);
+    }
     if (!this.gore) return;
     this.groups++;
-    const { shot, seed } = group;
     if (!shot.seated && !life.seated) {
       spray(group);
       this.gore.hit(shot.to, dir, shot.head, seed);
@@ -121,6 +135,7 @@ export class DamagePreview implements WoundBodies {
   }
 
   reset(): void {
+    this.reactions?.clear();
     this.events.reset();
     this.ragdolls.resetHistory();
     this.wounds?.clear();

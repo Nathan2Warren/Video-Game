@@ -540,6 +540,7 @@ export class Locomotion {
    */
   private overlay: { action: THREE.AnimationAction; elapsed: number; time: number; fadeIn: number; fadeOut: number } | null = null;
   private overlays = new Map<string, THREE.AnimationAction>();
+  get handsBusy(): boolean { return !!this.overlay || !!this.party || !!this.surrender || !!this.seated; }
   private punchCount = 0;
   private hitCount = 0;
   /** Players punch from the waist up, so their legs keep walking; pedestrians plant their feet to fight. */

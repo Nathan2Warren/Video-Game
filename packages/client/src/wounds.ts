@@ -375,10 +375,14 @@ export class Wounds {
    * pour for a few seconds.
    */
   update(dt: number, state: (key: string) => boolean | null): void {
-    if (this.art && dt > 0 && this.wounds.length) {
-      for (let i = this.wounds.length - 1; i >= 0; i--) {
-        if (this.art.burned(this.wounds[i]!.key)) this.remove(i);
+    if (this.art && this.wounds.length) {
+      if (dt > 0) {
+        for (let i = this.wounds.length - 1; i >= 0; i--) {
+          if (this.art.burned(this.wounds[i]!.key)) this.remove(i);
+        }
       }
+      // Orbit and renderer changes can rebind a patch while time is paused. Keep its detail
+      // and wetness current without advancing soak, bleed or death timers.
       this.art.update(this.wounds, dt);
     }
     for (let i = 0; i < this.wounds.length; i++) {

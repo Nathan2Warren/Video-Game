@@ -141,6 +141,12 @@ test('Off and Full see the same driver reaction, confirmed hit and movement. Ext
       return { room: g.room, reaction: g.driverReaction(id), glass: g.carGlass, ground: g.gore };
     }, car);
     await b.waitForFunction((id) => (window as GameWindow).__game.vehicles.some((v) => v.id === id && v.slumped), car, { timeout: 25_000 });
+    // Both sockets can see the slump before the last held input has arrived. Compare glass
+    // after both have received the later snapshot, or one may still show a now shattered pane.
+    const latestTick = (page: Page) => page.evaluate(() => (window as GameWindow).__game.bufferTicks.latest);
+    const afterRelease = Math.max(...await Promise.all([latestTick(a), latestTick(b)])) + 2;
+    await Promise.all([a, b].map(page => page.waitForFunction(tick =>
+      (window as GameWindow).__game.bufferTicks.latest >= tick, afterRelease)));
     const [off, full] = await Promise.all([cabin(a), cabin(b)]);
     console.log('Confirmed driver event', { off, full });
     expect(off.room).toBe(full.room);
@@ -314,8 +320,18 @@ test('the clothed pair keeps one fitted wound through motion, wash and detail re
   const route = home + 'damage-review.html?damagePreview=1&webgl&gore=';
   for (const setting of ['off', 'reduced']) {
     await page.goto(route + setting);
-    await expect(page.locator('#status')).toContainText('disabled');
-    await expect(page.locator('canvas')).toHaveCount(0);
+    await expect(page.locator('#human')).toBeVisible({ timeout: 30_000 });
+    await expect(page.locator('#wash')).toBeDisabled();
+    await page.locator('#pause').click();
+    await page.locator('#hit').click();
+    await expect(page.locator('#distance')).toContainText('0 ms');
+    await page.locator('#step').click();
+    await expect(page.locator('#distance')).toContainText('17 ms');
+    const state = await page.evaluate(() => (window as Window & { __woundReview: {
+      sites: unknown[]; actors: { age: number }[];
+    } }).__woundReview);
+    expect(state.sites).toEqual([]);
+    expect(state.actors.map(a => a.age)).toEqual([1 / 60, 1 / 60]);
   }
   await page.goto(route + 'full');
   type Review = { sites: { key: string; id: number; stage: number; fitted: boolean; detailed: boolean; stain: number }[] };
@@ -347,5 +363,47 @@ test('the clothed pair keeps one fitted wound through motion, wash and detail re
   }
   await page.locator('#reset').click();
   expect(await read()).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+test('the human protects the hit while the infected follows through, then both hand off to physics', async ({ page }) => {
+  test.setTimeout(120_000);
+  const errors: string[] = [];
+  page.on('pageerror', e => errors.push(e.message));
+  await page.goto(home + 'damage-review.html?damagePreview=1&webgl&gore=full&demo');
+  type Review = {
+    actors: { age?: number; head: number[]; dead: boolean }[];
+    bodies: { simulating: boolean; y: number }[];
+    sites: { id: number; fitted: boolean; detailed: boolean }[];
+  };
+  const read = () => page.evaluate(() => (window as Window & { __woundReview: Review }).__woundReview);
+  await expect(page.locator('#pause')).toHaveText('Resume', { timeout: 45_000 });
+  const pose = await read();
+  expect(pose.actors[0]!.age).toBeCloseTo(0.29, 1);
+  expect(pose.actors[0]!.age).toBe(pose.actors[1]!.age);
+  await page.locator('#baseline').click();
+  const baseline = await read();
+  for (const [i, actor] of pose.actors.entries()) {
+    const original = baseline.actors[i]!;
+    expect(actor.age).toBe(original.age);
+    expect(Math.hypot(...actor.head.map((x, j) => x - original.head[j]!))).toBeGreaterThan(0.01);
+  }
+  await page.locator('#preview').click();
+  await expect.poll(read).toMatchObject({ actors: pose.actors, sites: pose.sites });
+  await page.locator('#light').click();
+  await page.locator('#play').click();
+  await page.locator('#run').click();
+  await expect.poll(async () => (await read()).bodies.length, { timeout: 15_000 }).toBe(2);
+  const falling = await read();
+  expect(falling.actors.every(a => a.dead && a.age === undefined)).toBe(true);
+  expect(falling.sites).toHaveLength(2);
+  expect(falling.sites.every(s => s.fitted && s.detailed)).toBe(true);
+  await expect.poll(async () => (await read()).bodies.every(b => !b.simulating), { timeout: 50_000 }).toBe(true);
+  const rest = await read();
+  expect(rest.sites.map(s => s.id)).toEqual(falling.sites.map(s => s.id));
+  expect(rest.bodies.every(b => b.y < 0.6 && b.y > 0)).toBe(true);
+  await page.locator('#reset').click();
+  await expect.poll(async () => (await read()).bodies).toEqual([]);
+  expect((await read()).actors.every(a => !a.dead && a.head[1]! > 1.4)).toBe(true);
   expect(errors).toEqual([]);
 });

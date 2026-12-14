@@ -199,6 +199,7 @@ export class PedestrianView {
   volley?: (id: number) => VolleyPose | null | undefined;
   private volleySets = new Map<string, Promise<Map<string, THREE.AnimationClip> | null>>();
   ragdolls?: Ragdolls;
+  reactions?: import('./hit-reactions').HitReactions;
   /** The shove of a driver just thrown out of a car (person `id`, or anyone near (x, z)), if any: they go down tumbling out with it. */
   launch?: (id: number, x: number, z: number) => Launch | null;
   /** Whether someone is on fire (the snapshot): they flail as they run. */
@@ -735,6 +736,7 @@ export class PedestrianView {
       const mode = this.ragdolls
         ? this.ragdolls.track(key, view.root, { id: p.id, x: p.x, y: p.y, z: p.z, yaw: p.yaw, alive: p.health > 0, down: p.down, tick, launch: p.down ? (this.launch?.(p.id, p.x, p.z) ?? null) : null }, dt, () => view.loco?.getUp() ?? null)
         : p.health <= 0 ? 'limp' : 'anim';
+      this.reactions?.beforeClips(key, mode);
       const role = isInfected(p.look) ? this.roles.get(p.id) : undefined;
       if (!p.crawl) view.calfCuts = false;
       // Mire crawls even when unharmed. Only injured walkers lose their legs.
@@ -816,6 +818,13 @@ export class PedestrianView {
       // On fire and on their feet: flailing as they run (the infected keep coming, fire or no fire).
       if (!inf && mode === 'anim' && view.loco && this.burning?.(p.id)) poseBurning(view.root, p.yaw, this.seconds + p.id, p.id % 11);
       if (this.marchers && view.model && mode === 'anim' && isMarchLook(p.look) && !p.cower && !this.burning?.(p.id)) this.marchers.pose(p.id, p.look, view.root);
+      if (this.reactions?.count) {
+        const committed = !!role && role.until > tick && role.action !== 'idle';
+        const blocked = !view.loco || mode !== 'anim' || swimming || !!p.crawl || !!p.bite || committed ||
+          !!inf?.lunge || !!this.burning?.(p.id) || !!view.heldAct || !!view.loco.sitWeight || !!view.loco.party ||
+          !!view.loco.hoop || !!view.loco.volley || !!view.placard?.visible || !!p.down;
+        this.reactions.apply(key, view.root, blocked, isOfficer(view.look) || !!view.loco?.handsBusy);
+      }
       if (isOfficer(view.look)) {
         if (view.loco && mode === 'anim' && !this.burning?.(p.id)) this.armed?.pose(p.id, view.root, dt);
         else if (this.burning?.(p.id)) this.armed?.remove(p.id);

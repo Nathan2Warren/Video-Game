@@ -298,7 +298,7 @@ export class Ragdolls {
   /** Ragdolls created since start, for tests. */
   spawned = 0;
 
-  constructor(private source: PhysicsWorld, private maxActive: number) {
+  constructor(private source: Pick<PhysicsWorld, 'lands' | 'forEachStaticNear' | 'hasCollider'>, private maxActive: number) {
     this.world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
     this.world.timestep = RAGDOLL_STEP;
     this.warm();

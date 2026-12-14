@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Wound preview · Character review</title>
+<title>Hit reactions · Character review</title>
 <style>
 *{box-sizing:border-box}
 :root{color-scheme:dark;--accent:#f8c981;--border:#ffffff29}
@@ -23,10 +23,14 @@ button[aria-pressed=true]{background:#e9f3f1;color:#101d20}
 aside{display:grid;justify-items:end;gap:10px;pointer-events:auto}
 #distance{font:12px ui-monospace,monospace;color:#f5f9fa}
 #status{position:absolute;top:45%;left:50%;transform:translate(-50%,-50%);font-size:18px;text-align:center;z-index:2;max-width:85%;background:#0b181ce8;padding:20px;border-radius:12px}
-footer{bottom:0;flex-direction:column;align-items:center;gap:13px;background:linear-gradient(transparent,#060d10ce 88%);padding:66px 10px 19px}
+footer{bottom:0;flex-direction:column;align-items:center;gap:7px;background:linear-gradient(transparent,#060d10ce 88%);padding:66px 10px 19px}
 nav{display:flex;gap:2px;align-items:center;flex-wrap:wrap;justify-content:center;pointer-events:auto}
 #replay{background:var(--accent);color:#1a1611;font-weight:650}
 #replay:hover{filter:brightness(1.1)}
+#distance{min-height:1.2em}
+button:disabled{opacity:.44;cursor:default}
+#speed{min-width:70px;font-variant-numeric:tabular-nums}
+#pause{min-width:82px}
 #hit,select{border-color:var(--border)}
 select{background:#192529}
 #hint{color:#d0dbdd;font-size:12px;text-shadow:0 1px 3px black;letter-spacing:.02em}
@@ -35,7 +39,7 @@ select{background:#192529}
 .tag span{color:#d4e1e3;font:12px ui-monospace,monospace}
 #infected{border-color:#9fdad1}
 [hidden]{display:none!important}
-@media(max-width:760px),(max-height:540px){
+@media(max-width:960px),(max-height:540px){
  header{padding:14px}footer{padding:25px 8px 12px;gap:8px}button,select{font-size:12px;padding:9px 7px}small{font-size:9px}.tag{padding:5px 8px}.tag strong{font-size:14px}.tag span{font-size:11px}#hint{font-size:11px}
 }
 @media(max-height:500px){#hint,small{display:none}h1{font-size:17px}.tag strong{font-size:12px;display:inline;margin-right:6px}}
@@ -43,7 +47,7 @@ select{background:#192529}
 </head>
 <body>
 <header>
-  <div><small>Character review &nbsp;/&nbsp; 01</small><h1>Wound preview</h1></div>
+  <div><small>Character review &nbsp;/&nbsp; 02</small><h1>Hit reactions</h1></div>
   <aside>
     <div class="segment" aria-label="Rendering"><button id="baseline" aria-pressed="false">Original</button><button id="preview" aria-pressed="true">Preview</button></div>
     <span id="distance"></span>
@@ -53,14 +57,22 @@ select{background:#192529}
 <div class="tag" id="human" hidden><strong>Human</strong><span></span></div>
 <div class="tag" id="infected" hidden><strong>Infected</strong><span></span></div>
 <footer hidden>
-  <nav aria-label="Review controls">
+  <nav aria-label="Playback">
     <button id="replay">↻&nbsp; Replay</button>
+    <button id="hit">+ Hit</button>
+    <button id="fall">Fall</button><button id="run" title="Run forward on the clear floor">Run + fall</button>
+    <button id="pause" aria-pressed="false">Pause</button><button id="step" title="Advance one frame (1/60 s)">Step</button>
+    <button id="speed" title="Change playback speed">1×</button>
+    <button id="reset">Reset</button>
+  </nav>
+  <nav aria-label="Scene">
     <select id="target" aria-label="Apply to"><option value="both">Both</option><option value="human">Human</option><option value="infected">Infected</option></select>
-    <button id="hit">+ Hit</button><button id="wash">Wash</button>
+    <select id="cast" aria-label="Character pair"><option value="37">Hoodie</option><option value="1">Player</option><option value="2">T-shirt</option><option value="6">Officer</option><option value="38">Blue hoodie</option><option value="brute">Brute</option></select>
+    <select id="support" aria-label="Fall support"><option value="floor">Floor</option><option value="wall">Wall</option><option value="curb">Curb</option><option value="bench">Bench</option><option value="hood">Car hood</option></select>
+    <button id="wash">Wash</button>
     <button id="walk" aria-pressed="false">Walk</button>
     <button id="light" aria-pressed="false">Side light</button>
-    <button id="range">Far view</button>
-    <button id="reset">Reset</button>
+    <button id="play">Play distance</button><button id="range">Far view</button>
   </nav>
   <div id="hint">Drag to orbit &nbsp; · &nbsp; Scroll or pinch to zoom &nbsp; · &nbsp; Double-click to center</div>
 </footer>

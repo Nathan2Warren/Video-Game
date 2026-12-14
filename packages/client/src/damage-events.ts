@@ -79,7 +79,7 @@ export class DamageEvents {
 
   constructor(
     private release: (life: DamageLife) => void = () => {},
-    private stopReaction: (life: DamageLife) => void = () => {},
+    private stopReaction: (life: DamageLife, converted: boolean) => void = () => {},
   ) {}
 
   get counts() {
@@ -129,7 +129,7 @@ export class DamageEvents {
         life = { key, id: serial, source: key + '@' + serial, kind, look, alive, witnessed: alive, seated, model: 0, cuts: new Set() };
         this.lives.set(id, life);
       }
-      if (turn || (life.alive && !alive)) this.stopReaction(life);
+      if (turn || (life.alive && !alive)) this.stopReaction(life, !!turn);
       if (turn || life.seated !== seated) this.pending.delete(life);
       life.kind = kind;
       life.look = look;

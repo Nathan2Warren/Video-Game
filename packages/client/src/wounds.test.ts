@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three/webgpu';
 import { initPhysics, MAINLAND, PhysicsWorld, type ShotEvent } from '@game/shared';
+import { HitReactions } from './hit-reactions';
 import { DamagePreview } from './damage-preview';
 import { groupShots } from './damage-events';
 import { DISMEMBER, Dismember } from './dismember';
@@ -173,6 +174,38 @@ describe('bullet wounds', () => {
     expect(sizes.length).toBeGreaterThan(0);
     for (const size of sizes) expect(size).toBeLessThanOrEqual(2.2 * radius + 1e-6);
     wounds.dispose();
+    r.dispose();
+  });
+
+  it('reacts once with gore off and leaves seated, paused and dead bodies to their own controllers', () => {
+    const r = new Ragdolls(physics, 8);
+    const { root } = avatar();
+    const motions = new HitReactions(false);
+    const preview = new DamagePreview(r, null, null, null, () => undefined, () => {}, undefined, motions);
+    preview.events.accept({ tick: 1, players: [{ id: 7, vehicle: 0, health: 100 }], peds: [], shots: [] });
+    const life = preview.events.body(7)!;
+    run(r, root, person(), 0.05);
+    const c = partAt(r, 'chest');
+    const shot: ShotEvent = { target: 7, shooter: 8, from: [c.x, c.y, c.z - 3], to: c.toArray(), head: false };
+    const spray = vi.fn();
+    const play = (event: ShotEvent) => preview.hit(life, groupShots(2, [event])[0]!, [0, 0, 1], spray);
+    play({ ...shot, seated: true });
+    preview.paused = true;
+    play(shot);
+    expect(motions.count).toBe(0);
+    preview.paused = false;
+    play(shot);
+    expect(preview.counts).toMatchObject({ reactions: 1, wounds: 0, pending: 0, groups: 0 });
+    motions.step(0.08);
+    motions.apply('p7', root);
+    preview.events.accept({ tick: 3, players: [{ id: 7, vehicle: 0, health: 0 }], peds: [], shots: [] });
+    play(shot);
+    expect(motions.age('p7')).toBe(0.08);
+    run(r, root, person({ alive: false }), 1 / 60);
+    motions.beforeClips('p7', 'limp');
+    expect(motions.count).toBe(0);
+    expect(spray).not.toHaveBeenCalled();
+    preview.dispose();
     r.dispose();
   });
 

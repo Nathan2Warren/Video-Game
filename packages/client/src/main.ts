@@ -209,6 +209,7 @@ import { DamagePreview } from './damage-preview';
 import { Gore, resolveGore } from './gore';
 import { blastParts, Dismember, DISMEMBER, zonePart } from './dismember';
 import { crushGore, splatGore } from './crush-gore';
+import { HitReactions } from './hit-reactions';
 import { WoundArt } from './wound-art';
 import { MESS_PELLETS, MESS_RANGE, Wounds, WOUNDS } from './wounds';
 import { BAY_CURRENT, WaterBlood } from './water-blood';
@@ -3047,6 +3048,11 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       }, (x, z) => !onLandOrWall(layout.lands, x, z))
     : null;
   if (previewEnabled) {
+    const reactions = new HitReactions(policy.wounds, profile.tier === 'low');
+    pedView.reactions = reactions;
+    if (dismember && policy.setting === 'extreme' && profile.tier !== 'low') {
+      dismember.canTwitch = (key) => preview?.events.find(key)?.kind === 'infected';
+    }
     preview = new DamagePreview(ragdolls, wounds, gore, dismember, (id) => {
       const avatar = avatars.get(id);
       return avatar?.visible ? avatar.userData.body : undefined;
@@ -3059,7 +3065,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       const id = Number(life.key.slice(1));
       if (life.kind === 'player') locomotion.get(id)?.cancelFlinch();
       else if (life.kind === 'ped' || life.kind === 'infected') pedView.cancelFlinch(id);
-    });
+    }, reactions);
   }
   const poolSource = (key: string) => preview?.events.find(key)?.source ?? key;
   if (dismember) {
@@ -3871,9 +3877,9 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
           fx.spray(shot.to[0], shot.to[1], shot.to[2], dir[0] / flat, dir[2] / flat, (shot.head ? 1.8 : 1) * gore.profile.spray);
         }
         if (preview && shot.target) {
-          if (group && life && gore) {
+          if (group && life) {
             preview.hit(life, group, dir, ({ shot: impact }) => {
-              fx.spray(...impact.to, dir[0] / flat, dir[2] / flat, (impact.head ? 1.8 : 1) * gore.profile.spray);
+              if (gore) fx.spray(...impact.to, dir[0] / flat, dir[2] / flat, (impact.head ? 1.8 : 1) * gore.profile.spray);
             });
           }
           // Raw flags are authoritative even if this index was consumed by a torso group.
@@ -5631,7 +5637,11 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       killUi.hide();
       killShown = false;
     }
-    if (preview) preview.paused = photo.active || !!killFrame || debug.replayTick !== null;
+    if (preview) {
+      preview.paused = photo.active || !!killFrame || debug.replayTick !== null;
+      if (killFrame || debug.replayTick !== null) preview.reactions?.clear();
+      else if (!preview.paused) preview.reactions?.step(frameDt);
+    }
     if (debug.replayTick !== null) debug.replayTick += frameDt / TICK_DT;
     const estimatedTick = debug.replayTick ?? (killFrame ? killFrame.tick + INTERP_DELAY_TICKS : photo.active ? photoTick : buffer.latestTick + (now - lastSnapshotAt) / 1000 / TICK_DT);
     lastEstimatedTick = estimatedTick;
@@ -7238,6 +7248,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     jetWingSounds = [];
     for (const [id, loco] of locomotion) {
       const avatar = avatars.get(id);
+      preview?.reactions?.beforeClips('p' + id, modes.get(id) ?? 'anim');
       loco.hoop = hoops.poseFor(id, estimatedTick - INTERP_DELAY_TICKS, playerId);
       // A dunker rises to the rim and comes back down where they took off.
       const lift = avatar && loco.hoop?.dunk != null ? hoops.dunkOffset(id, avatar.position, estimatedTick - INTERP_DELAY_TICKS, playerId) : null;
@@ -7317,6 +7328,16 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       // The jet wing on the back of the posed body, its turbines lit by the throttle; kept on under the canopy after.
       jetWingFor(id, avatar, jumper, (modes.get(id) ?? 'anim') === 'anim');
       if (modes.has(id)) ragdolls.afterAnimation(`p${id}`);
+      if (preview?.reactions?.count && avatar?.visible) {
+        const body = 'p' + id;
+        const busy = (id === playerId ? selfSnap?.weapon : remotes.find((p) => p.id === id)?.weapon) !== Weapon.Fists ||
+          fishingView.has(id) || loco.handsBusy || (id === playerId && firstPerson);
+        const blocked = modes.get(id) !== 'anim' || !!seating || swimmers.has(id) || riderFrames.has(id) ||
+          gripped.has(body) || jawHeld.has(body) || jackers.has(id) || stomps.timeOf(id) !== null || !!loco.ledge ||
+          !!loco.dive || !!loco.doorPull || loco.ladderWeight > 0 || !!loco.hoop || !!loco.volley ||
+          !!jumper && (onLadder(jumper) || isWing(jumper) || isJetting(jumper));
+        preview.reactions.apply(body, avatar, blocked, busy);
+      }
       const rider = riderFrames.get(id);
       if (avatar && rider && (modes.get(id) ?? 'anim') === 'anim') poseRider(avatar, rider);
     }
