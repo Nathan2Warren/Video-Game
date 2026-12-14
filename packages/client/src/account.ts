@@ -99,7 +99,7 @@ export class AccountClient {
    * Puts the sign-in button in `parent`: Google's own (it signs in in a popup, and the page stays put), or a plain one
    * for dev sign-in. `onSignedIn` gets the account; `onError` a message for the player.
    */
-  async renderSignIn(parent: HTMLElement, onSignedIn: (account: AccountView) => void, onError: (message: string) => void): Promise<void> {
+  async renderSignIn(parent: HTMLElement, onSignedIn: (account: AccountView) => void, onError: (message: string) => void, onPopup: () => void): Promise<void> {
     const signedIn = (account: AccountView): void => {
       if (account.token) writeToken(account.token);
       onSignedIn(account);
@@ -124,11 +124,13 @@ export class AccountClient {
     google.initialize({
       client_id: this.googleClientId,
       ux_mode: 'popup',
-      use_fedcm_for_button: true,
+      // With an empty Google account list the browser chooser can stop silently.
+      // The popup also lets a signed-out player enter their email.
+      use_fedcm_for_button: false,
       callback: ({ credential }) => { this.post<AccountView>('/api/auth/google', { credential }).then(signedIn, (error: unknown) => onError(error instanceof Error ? error.message : 'Sign-in failed')); },
     });
     parent.replaceChildren();
-    google.renderButton(parent, { type: 'standard', theme: 'outline', size: 'large', text: 'signin_with', shape: 'pill', logo_alignment: 'left' });
+    google.renderButton(parent, { type: 'standard', theme: 'outline', size: 'large', text: 'signin_with', shape: 'pill', logo_alignment: 'left', click_listener: onPopup });
   }
 
   async signOut(): Promise<void> {

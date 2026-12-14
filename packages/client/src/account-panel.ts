@@ -125,7 +125,7 @@ export function mountAccountPanel(box: HTMLElement, onReady: (canPlay: boolean, 
     b.addEventListener('click', onClick);
     return b;
   };
-  const msg = (): HTMLDivElement => el('div', { className: `acct-msg ${messageKind}`, textContent: message });
+  const msg = (): HTMLDivElement => el('div', { className: `acct-msg ${messageKind}`, role: 'status', textContent: message });
 
   /** A username field that checks as the player types, and saves on submit. */
   const nameForm = (initial: string, submitLabel: string, onSaved: () => void): HTMLFormElement => {
@@ -197,7 +197,9 @@ export function mountAccountPanel(box: HTMLElement, onReady: (canPlay: boolean, 
           view = account.username ? 'signed' : 'name';
           say('');
           render();
-        }, (text) => say(text, 'bad')).catch(() => say('Google sign-in couldn’t load. You can still play as a guest.', 'bad'));
+        }, (text) => say(text, 'bad'), () => {
+          say('Continue in the Google window. If it didn’t open, allow pop-ups for this site and try again.');
+        }).catch(() => say('Google sign-in couldn’t load. You can still play as a guest.', 'bad'));
         gate(true);
         return;
       }
