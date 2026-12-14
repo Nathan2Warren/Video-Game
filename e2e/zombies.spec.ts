@@ -29,6 +29,7 @@ interface GameDebug {
   camera: { x: number; y: number; z: number };
   view: number[] | null;
   pedsWarm: boolean;
+  drawnPeople(): number[];
   frameBudget: number | null;
   compileInFlight: number;
   snapshots: number;
@@ -307,6 +308,10 @@ test('Harbor Key shares live stages but gives a late join and a resumed socket s
     for (const page of [first, second]) {
       await expect.poll(() => game(page, (g) => g.peds.filter((p) => p.health > 0 && p.look >= 192)
         .map((p) => p.id).sort((a, b) => a - b))).toEqual(expected);
+      await expect.poll(() => game(page, (g) => {
+        const drawn = new Set(g.drawnPeople());
+        return g.peds.filter((p) => p.health > 0 && p.look >= 192 && drawn.has(p.id)).length;
+      })).toBe(50);
     }
     for (const id of room.players.keys()) room.combat.hurt(id, 999, room.tick);
     await expect.poll(() => waves.phase).toBe('over');
