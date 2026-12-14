@@ -2,14 +2,18 @@ import * as THREE from 'three/webgpu';
 import { abs, color, dot, float, materialColor, max, mix, positionGeometry, smoothstep, texture, uniform, uv, vec2, vec3, vec4 } from 'three/tsl';
 import { aimBone, turnBone } from './seated-pose';
 import { solveElbow } from './weapons';
-import { infectedWear } from './infected-wear';
+import type { Decay } from './damage-events';
+import { decayAmount, infectedWear } from './infected-wear';
 
 const cache = new WeakMap<THREE.Material, THREE.Material>();
+type Grade = 'palette' | 'detail';
+const palette = new WeakMap<THREE.Material, THREE.Material>();
+const progressive = new WeakMap<THREE.Material, THREE.Material>();
 const intact = new WeakMap<THREE.Material, THREE.Material>();
 
 /** One stained, threadbare version of each street body, shared by the horde. */
-export function infectedMaterial(source: THREE.Material, bruteSkins?: Map<THREE.Material, THREE.Material>, wounds = true): THREE.Material {
-  const skins = bruteSkins ?? (wounds ? cache : intact);
+export function infectedMaterial(source: THREE.Material, bruteSkins?: Map<THREE.Material, THREE.Material>, wounds = true, graded?: Grade): THREE.Material {
+  const skins = bruteSkins ?? (!wounds ? intact : graded === 'palette' ? palette : graded ? progressive : cache);
   const hit = skins.get(source);
   if (hit) return hit;
   const src = source as THREE.MeshStandardMaterial;
@@ -21,7 +25,11 @@ export function infectedMaterial(source: THREE.Material, bruteSkins?: Map<THREE.
   // second time, hiding details on dark fabrics. Preserve its cutout alpha on the hair cards.
   const tint = materialColor.rgb;
   const texel = src.map ? texture(src.map) : vec4(1);
-  const base = texel.rgb.mul(color(src.color));
+  // A civilian's garment dye lives in the node graph, not the glTF atlas.
+  // Reuse its existing uniforms when turning the dressed model in place.
+  const dye = graded && src.name.endsWith('_body') && source instanceof THREE.MeshStandardNodeMaterial
+    ? source.colorNode as THREE.Node<'vec3'> | null : null;
+  const base = dye ?? texel.rgb.mul(color(src.color));
   const grey = dot(base, vec3(0.3, 0.59, 0.11));
   if (src.name.endsWith('_opacity')) {
     m.colorNode = vec4(mix(base, vec3(grey), 0.68).mul(vec3(0.58, 0.62, 0.48)).mul(tint), texel.a);
@@ -59,6 +67,7 @@ export function infectedMaterial(source: THREE.Material, bruteSkins?: Map<THREE.
     skins.set(source, m);
     return m;
   }
+  const clean = out;
   const xy = vec2(p.x.mul(variation.x).add(p.z.mul(0.18)), p.y.add(p.z.mul(0.27)));
   const wear = texture(mask, xy.mul(0.25).add(variation.yz).add(noise.mul(0.0029)));
   const wet = smoothstep(0.43, 0.9, wear.r.add(noise.mul(0.32)));
@@ -75,20 +84,48 @@ export function infectedMaterial(source: THREE.Material, bruteSkins?: Map<THREE.
   // Short strands of light-coloured weft still bridge parts of the opening.
   const fibres = smoothstep(0.725, 0.92, texture(mask, vec2(uv().x.mul(0.062), uv().y.mul(1.15))).b);
   out = out.add(vec3(0.194, 0.161, 0.102).mul(fibres).mul(split).mul(float(1).sub(skin)));
+  if (graded === 'palette') {
+    // Low uses only the original samples, with a different colour balance per life.
+    const age = decayAmount();
+    out = mix(mix(base, clean, max(skin, 0.34)), out, age.mul(0.84).add(0.16));
+  } else if (graded) {
+    // Keep fresh fabric legible. The same authored splits grow darker and spread
+    // through the weave with age. The shiny, newly wet layer belongs to wound art.
+    const age = decayAmount();
+    const heavy = smoothstep(0.5, 1, age);
+    const speckle = mottling.b.add(noise.mul(0.22));
+    const edge = smoothstep(0.54, 0.68, speckle);
+    const flake = smoothstep(0.64, 0.7, speckle);
+    const peeling = mix(clean.mul(0.29), vec3(0.26, 0.216, 0.142).mul(grain.b), flake);
+    const fresh = mix(base, clean, max(skin, age.add(0.26).min(1)));
+    const faded = mix(fresh, peeling, edge.mul(skin).mul(age));
+    const old = texture(mask, xy.mul(vec2(-0.28, 0.30)).add(variation.yz).add(noise.mul(0.006)));
+    const stain = smoothstep(0.15, 0.85, old.r.add(speckle.mul(0.48)));
+    out = mix(faded, out, age.mul(0.76).add(0.16));
+    out = mix(out, out.mul(vec3(0.4, 0.16, 0.12)).add(vec3(0.024, 0.008, 0.004)), stain.mul(heavy));
+    out = mix(out, vec3(0.026, 0.006, 0.004), smoothstep(0.21, 0.55, old.g).mul(heavy));
+    out = out.add(fibres.mul(old.g).mul(heavy).mul(vec3(0.18, 0.13, 0.087)));
+  }
   m.colorNode = vec4(out.mul(tint), texel.a);
-  m.roughnessNode = float(0.94).sub(skin.mul(0.136)).sub(sweat.mul(0.11)).sub(wet.mul(0.27));
+  const dry = float(0.94).sub(skin.mul(0.136));
+  m.roughnessNode = graded ? dry : dry.sub(sweat.mul(0.11)).sub(wet.mul(0.27));
   skins.set(source, m);
   return m;
 }
 
 /** Gives a body the infected skin in place (the materials are shared, so nothing is cloned or needs freeing per body). */
-export function infect(model: THREE.Object3D, bruteSkins?: Map<THREE.Material, THREE.Material>, wounds = true): void {
+export function infect(model: THREE.Object3D, bruteSkins?: Map<THREE.Material, THREE.Material>, wounds = true, appearance?: { decay: Decay; low?: boolean }): void {
   // Broaden the silhouette while keeping the head at normal height and the rig planted.
   if (bruteSkins) model.scale.multiply(new THREE.Vector3(1.3, 1, 1.15));
-  const skin = (m: THREE.Material) => infectedMaterial(m, bruteSkins, wounds);
+  const grade = wounds && appearance ? (appearance.low ? 'palette' : 'detail') : undefined;
+  const skin = (m: THREE.Material) => infectedMaterial(m, bruteSkins, wounds, grade);
   model.traverse((o) => {
     const mesh = o as THREE.Mesh;
-    if (!mesh.isMesh) return;
+    if (!mesh.isMesh || mesh.userData.gore) return;
+    if (grade && appearance) {
+      mesh.userData.decay = appearance.decay;
+      mesh.userData.paletteOnly = grade === 'palette';
+    }
     mesh.material = Array.isArray(mesh.material) ? mesh.material.map(skin) : skin(mesh.material);
   });
 }
@@ -97,6 +134,8 @@ export function infect(model: THREE.Object3D, bruteSkins?: Map<THREE.Material, T
 export function disposeInfected(sources: Iterable<THREE.Material>): void {
   for (const s of sources) {
     cache.get(s)?.dispose();
+    progressive.get(s)?.dispose();
+    palette.get(s)?.dispose();
     intact.get(s)?.dispose();
   }
 }

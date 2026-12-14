@@ -4,6 +4,24 @@ import { infect, infectedMaterial } from './infected';
 import { infectedWear } from './infected-wear';
 
 describe('infected materials', () => {
+  it('shares the graded material while keeping decay, civilian clothes and wound meshes separate', () => {
+    const src = new THREE.MeshStandardMaterial({ name: 'm023_body' });
+    const a = new THREE.Mesh(new THREE.BufferGeometry(), src);
+    const b = a.clone();
+    const clean = a.clone();
+    const wound = a.clone();
+    wound.userData.gore = true;
+    b.add(wound);
+    infect(a, undefined, true, { decay: 'fresh' });
+    infect(b, undefined, true, { decay: 'heavy' });
+    infect(clean, undefined, false, { decay: 'heavy' });
+    expect(a.material).toBe(b.material);
+    expect(a.material).not.toBe(infectedMaterial(src));
+    expect(clean.material).toBe(infectedMaterial(src, undefined, false));
+    expect([a, b, clean, wound].map(m => m.userData.decay)).toEqual(['fresh', 'heavy', undefined, undefined]);
+    expect(wound.material).toBe(src);
+  });
+
   it('never reuses a stained material for an intact world or changes civilian sources', () => {
     const source = new THREE.MeshStandardMaterial({ name: 'm017_body', map: new THREE.Texture() });
     const full = infectedMaterial(source);

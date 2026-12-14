@@ -322,6 +322,7 @@ test('the clothed pair keeps one fitted wound through motion, wash and detail re
     await page.goto(route + setting);
     await expect(page.locator('#human')).toBeVisible({ timeout: 30_000 });
     await expect(page.locator('#wash')).toBeDisabled();
+    await expect(page.locator('#decay')).toBeHidden();
     await page.locator('#pause').click();
     await page.locator('#hit').click();
     await expect(page.locator('#distance')).toContainText('0 ms');
@@ -334,7 +335,7 @@ test('the clothed pair keeps one fitted wound through motion, wash and detail re
     expect(state.actors.map(a => a.age)).toEqual([1 / 60, 1 / 60]);
   }
   await page.goto(route + 'full');
-  type Review = { sites: { key: string; id: number; stage: number; fitted: boolean; detailed: boolean; stain: number }[] };
+  type Review = { sites: { key: string; id: number; stage: number; fitted: boolean; detailed: boolean; stain: number; angle?: number; detail?: string }[] };
   const read = () => page.evaluate(() => (window as Window & { __woundReview: Review }).__woundReview.sites);
   await expect(page.locator('#human')).toBeVisible({ timeout: 30_000 });
   await expect.poll(read).toMatchObject([
@@ -344,6 +345,8 @@ test('the clothed pair keeps one fitted wound through motion, wash and detail re
   await page.locator('#baseline').click();
   await expect(page.locator('#distance')).toContainText('Original');
   await page.locator('#preview').click();
+  await expect.poll(async () => (await read())[1]?.detail).toBe('ribs');
+  expect((await read()).every(s => s.angle === undefined)).toBe(true);
   await page.locator('#reset').click();
   await page.locator('#target').selectOption('human');
   await page.locator('#hit').click();
@@ -405,5 +408,53 @@ test('the human protects the hit while the infected follows through, then both h
   await page.locator('#reset').click();
   await expect.poll(async () => (await read()).bodies).toEqual([]);
   expect((await read()).actors.every(a => !a.dead && a.head[1]! > 1.4)).toBe(true);
+  expect(errors).toEqual([]);
+});
+
+test('infected surface detail follows the chosen region and tiers without adding a second piece', async ({ page }) => {
+  test.setTimeout(150_000);
+  const errors: string[] = [];
+  page.on('pageerror', e => errors.push(e.message));
+  type Review = {
+    sites: { key: string; id: number; detail?: string; angle?: number; stage: number }[];
+    strain: string; decay: string;
+  };
+  const read = () => page.evaluate(() => (window as Window & { __woundReview: Review }).__woundReview);
+  const open = async (extra: string) => {
+    await page.goto(home + 'damage-review.html?damagePreview=1&webgl&gore=extreme' + extra);
+    await expect(page.locator('#human')).toBeVisible({ timeout: 30_000 });
+    await page.locator('#pause').click();
+  };
+  await open('');
+  const initial = await read();
+  expect(initial.sites.map(s => s.detail)).toEqual([undefined, 'ribs']);
+  for (const choice of ['fresh', 'mottled', 'heavy']) {
+    await page.locator('#decay').selectOption(choice);
+    expect((await read()).decay).toBe(choice);
+    expect((await read()).sites).toEqual(initial.sites);
+  }
+  for (const [region, detail] of [['face', 'teeth'], ['arm', 'tear'], ['chest', 'ribs']] as const) {
+    await page.locator('#region').selectOption(region);
+    await expect.poll(async () => (await read()).sites.map(s => s.detail)).toEqual([undefined, detail]);
+    const owners = (await read()).sites.filter(s => s.angle !== undefined);
+    expect(owners.map(s => s.key)).toEqual(['n2']);
+    await page.locator('#range').click();
+    await expect.poll(async () => (await read()).sites.some(s => s.angle !== undefined)).toBe(false);
+    await page.locator('#range').click();
+    await expect.poll(async () => (await read()).sites.filter(s => s.angle !== undefined).map(s => s.id)).toEqual([owners[0]!.id]);
+  }
+  await open('&body=converted');
+  await expect(page.locator('#decay')).toBeDisabled();
+  expect(await read()).toMatchObject({ decay: 'fresh', sites: [] });
+  await open('&body=mire');
+  await page.locator('#walk').click();
+  await page.locator('#step').click();
+  expect(await read()).toMatchObject({ strain: 'mire', sites: [] });
+  await open('&body=brute');
+  expect(await read()).toMatchObject({ strain: 'brute', sites: [{ stage: 3 }, { detail: 'ribs' }] });
+  await page.locator('#region').selectOption('face');
+  await expect.poll(async () => (await read()).sites[1]?.detail).toBe('teeth');
+  await open('&quality=low');
+  expect((await read()).sites.every(s => !s.detail && s.angle === undefined)).toBe(true);
   expect(errors).toEqual([]);
 });

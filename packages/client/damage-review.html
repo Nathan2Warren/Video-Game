@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Hit reactions · Character review</title>
+<title>Infected · Character review</title>
 <style>
 *{box-sizing:border-box}
 :root{color-scheme:dark;--accent:#f8c981;--border:#ffffff29}
@@ -39,6 +39,7 @@ select{background:#192529}
 .tag span{color:#d4e1e3;font:12px ui-monospace,monospace}
 #infected{border-color:#9fdad1}
 [hidden]{display:none!important}
+@media(max-width:1180px){button,select{font-size:13px;padding:9px 8px}}
 @media(max-width:960px),(max-height:540px){
  header{padding:14px}footer{padding:25px 8px 12px;gap:8px}button,select{font-size:12px;padding:9px 7px}small{font-size:9px}.tag{padding:5px 8px}.tag strong{font-size:14px}.tag span{font-size:11px}#hint{font-size:11px}
 }
@@ -47,9 +48,9 @@ select{background:#192529}
 </head>
 <body>
 <header>
-  <div><small>Character review &nbsp;/&nbsp; 02</small><h1>Hit reactions</h1></div>
+  <div><small>Character review &nbsp;/&nbsp; 03A &nbsp; · &nbsp; <span id="mode"></span></small><h1>Infected</h1></div>
   <aside>
-    <div class="segment" aria-label="Rendering"><button id="baseline" aria-pressed="false">Original</button><button id="preview" aria-pressed="true">Preview</button></div>
+    <div class="segment" aria-label="Rendering"><button id="baseline" aria-pressed="false" title="Compare the original marks and reactions on the same outfit">Original hits</button><button id="preview" aria-pressed="true">Preview hits</button></div>
     <span id="distance"></span>
   </aside>
 </header>
@@ -58,6 +59,7 @@ select{background:#192529}
 <div class="tag" id="infected" hidden><strong>Infected</strong><span></span></div>
 <footer hidden>
   <nav aria-label="Playback">
+    <select id="region" aria-label="Impact region"><option value="chest">Chest</option><option value="face">Face</option><option value="arm">Arm</option></select>
     <button id="replay">↻&nbsp; Replay</button>
     <button id="hit">+ Hit</button>
     <button id="fall">Fall</button><button id="run" title="Run forward on the clear floor">Run + fall</button>
@@ -67,12 +69,13 @@ select{background:#192529}
   </nav>
   <nav aria-label="Scene">
     <select id="target" aria-label="Apply to"><option value="both">Both</option><option value="human">Human</option><option value="infected">Infected</option></select>
-    <select id="cast" aria-label="Character pair"><option value="37">Hoodie</option><option value="1">Player</option><option value="2">T-shirt</option><option value="6">Officer</option><option value="38">Blue hoodie</option><option value="brute">Brute</option></select>
+    <select id="cast" aria-label="Character pair"><option value="37">Hoodie</option><option value="1">Player</option><option value="2">T-shirt</option><option value="6">Officer</option><option value="38">Blue hoodie</option><option value="converted">Converted</option><option value="mire">Mire</option><option value="brute">Brute</option></select>
+    <select id="decay" aria-label="Infected appearance"><option value="fresh">Fresh</option><option value="mottled">Mottled</option><option value="heavy">Decayed</option></select>
     <select id="support" aria-label="Fall support"><option value="floor">Floor</option><option value="wall">Wall</option><option value="curb">Curb</option><option value="bench">Bench</option><option value="hood">Car hood</option></select>
     <button id="wash">Wash</button>
     <button id="walk" aria-pressed="false">Walk</button>
     <button id="light" aria-pressed="false">Side light</button>
-    <button id="play">Play distance</button><button id="range">Far view</button>
+    <button id="focus">Inspect</button><button id="play">Play distance</button><button id="range">Far view</button>
   </nav>
   <div id="hint">Drag to orbit &nbsp; · &nbsp; Scroll or pinch to zoom &nbsp; · &nbsp; Double-click to center</div>
 </footer>

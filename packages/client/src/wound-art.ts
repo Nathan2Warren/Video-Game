@@ -24,7 +24,8 @@ export class WoundArt {
   constructor(private tier: QualityTier, private camera: THREE.Camera,
     readonly immersed: (key: string) => boolean = () => false,
     private wetness: (key: string) => number = () => 0,
-    readonly burned: (key: string) => boolean = () => false) {
+    readonly burned: (key: string) => boolean = () => false,
+    private extreme = false) {
     this.noise = tier === 'low' ? null : clothNoise();
     this.material = injuryMaterial(this.noise);
   }
@@ -62,6 +63,9 @@ export class WoundArt {
   }
 
   private dropRim(w: Wound): void {
+    // Retain only a scalar when culling. Re-entry while paused must not
+    // move the strip or keep the old skeleton and vertex buffer alive.
+    if (w.rim?.strip) w.stripAngle = w.rim.strip.angle;
     release(w.rim);
     w.rim = undefined;
     if (w.site) w.site.detailed = false;
@@ -100,17 +104,33 @@ export class WoundArt {
       }
     }
     const selected = selectDetail(this.tier, near);
+    const owners = new Map<string, number>();
+    if (this.extreme) {
+      for (const w of wounds) {
+        if (selected.has(w.id) && w.site?.stage === 3 && w.patch?.detail) {
+          owners.set(w.key, Math.max(w.id, owners.get(w.key) ?? 0));
+        }
+      }
+    }
     for (const w of wounds) {
       if (!w.site || !w.patch) continue;
-      if (!selected.has(w.id)) {
-        if (w.rim) this.dropRim(w);
-      } else if (!w.rim) {
-        const rim = sewRim(w.patch, w.site.stage, w.seed % 337, this.rim);
+      const loose = owners.get(w.key) === w.id;
+      if (w.rim && (!selected.has(w.id) || !!w.rim.strip !== loose)) this.dropRim(w);
+      if (selected.has(w.id) && !w.rim) {
+        const rim = sewRim(w.patch, w.site.stage, w.seed % 337, this.rim, loose);
         if (!rim) w.patch.tailored = false;
         else {
+          if (rim.strip && w.stripAngle !== undefined) {
+            rim.strip.angle = w.stripAngle;
+            rim.strip.pose(rim);
+          }
           w.rim = rim;
           w.site.detailed = true;
         }
+      }
+      if (w.rim?.strip && w.mesh.parent) {
+        const tilt = this.sphere.center.copy(w.site.normal).transformDirection(w.mesh.parent.matrixWorld).y;
+        w.rim.strip.update(w.rim, tilt, dt);
       }
     }
   }

@@ -19,6 +19,19 @@ describe('infected crawl presentation', () => {
     expect(history.injured(p.id)).toBe(true);
   });
 
+  it('remembers a specialist even if its role row disappears before the first rendered frame', () => {
+    const history = new CrawlerHistory();
+    history.roles([{ id: p.id, strain: 'ram' }]);
+    history.roles([]);
+    history.observe(p);
+    expect(history.injured(p.id)).toBe(true);
+    history.observe({ ...p, health: 0 });
+    expect(history.injured(p.id)).toBe(false);
+    history.forget(p.id);
+    history.observe(p);
+    expect(history.injured(p.id)).toBe(false);
+  });
+
   it('requires an upright sighting or a known specialist and forgets old lives', () => {
     const history = new CrawlerHistory();
     history.roles([]);

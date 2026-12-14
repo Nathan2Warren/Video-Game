@@ -10,6 +10,28 @@ const frame = (tick: number, shots: ShotEvent[] = [], health = 40, look = 4) => 
 });
 
 describe('damage intake', () => {
+  it('keeps seeded decay per life and preserves the civilian outfit only through conversion', () => {
+    const events = new DamageEvents();
+    const peds = Array.from({ length: 40 }, (_, i) => ({ id: i + 7, health: 40, look: ZOMBIE_LOOK }));
+    const choices = () => peds.map(({ id }) => events.body(id)?.decay);
+    events.accept({ ...frame(1), peds });
+    const first = choices();
+    expect(new Set(first)).toEqual(new Set(['fresh', 'mottled', 'heavy']));
+    events.reset();
+    events.accept({ ...frame(2), peds: [...peds].reverse() });
+    expect(choices()).toEqual(first);
+    events.accept(frame(3));
+    const human = events.body(7);
+    events.accept(frame(4, [], 40, ZOMBIE_LOOK));
+    events.accept(frame(5, [], 30, ZOMBIE_LOOK));
+    expect(events.body(7)).toBe(human);
+    expect(human).toMatchObject({ decay: 'fresh', convertedFrom: 4 });
+    events.accept(frame(6, [], 0, ZOMBIE_LOOK));
+    events.accept(frame(7, [], 40, ZOMBIE_LOOK));
+    expect(events.body(7)?.convertedFrom).toBeUndefined();
+    expect(events.body(7)?.decay).toBe(first[0]);
+  });
+
   it('consumes only the original indices in a close torso group, retaining head, limb, other shooter and raw feedback', () => {
     const shots = [shot(), shot({ head: true }), shot(), shot({ zone: HitZone.LCalf, sever: true }),
       shot({ shooter: 2 }), shot(), shot({ to: [0, 1, 4] })];

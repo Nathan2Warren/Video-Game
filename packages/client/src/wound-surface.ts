@@ -1,8 +1,11 @@
 import * as THREE from 'three/webgpu';
+import { LooseStrip } from './loose-strip';
 import type { Rig } from './ragdoll/rig';
 import type { Site } from './wound-site';
 
 type Skin = THREE.SkinnedMesh<THREE.BufferGeometry, THREE.Material>;
+
+export type Rim = Skin & { strip?: LooseStrip };
 
 interface Face {
   triangle: THREE.Triangle;
@@ -20,6 +23,7 @@ export interface Patch {
   up: THREE.Vector3;
   scale: number;
   tailored: boolean;
+  detail: 'ribs' | 'teeth' | 'tear' | undefined;
 }
 
 function facing(faces: Face[], point: THREE.Vector3, direction: THREE.Vector3, limit: number) {
@@ -66,7 +70,8 @@ export function projectSkin(rig: Rig, site: Site, bone: THREE.Bone, material: TH
   const suffix = site.part === 'head' ? '_head' : '_body';
   rig.model.traverse((o) => {
     const mesh = o as Skin;
-    if (mesh.isSkinnedMesh && !mesh.userData.gore && mesh.material.name?.endsWith(suffix)
+    if (mesh.isSkinnedMesh && !mesh.userData.gore && (mesh.material.name?.endsWith(suffix)
+        || (site.part === 'head' && mesh.userData.undead && mesh.userData.decay))
         && mesh.skeleton.bones.includes(bone)) source = mesh;
   });
   if (!source) return null;
@@ -111,7 +116,7 @@ export function projectSkin(rig: Rig, site: Site, bone: THREE.Bone, material: TH
   for (const f of faces) {
     const near = f.triangle.closestPointToPoint(centre, v).sub(centre);
     if (Math.abs(near.dot(normal)) * scale > 0.066 || near.length() * scale > 0.19) continue;
-    if (near.length() * scale < 0.061) accepted.push(f);
+    if (near.length() * scale < 0.09) accepted.push(f);
     for (const id of f.vertices) {
       let idx = lookup.get(id);
       if (idx === undefined) {
@@ -135,15 +140,36 @@ export function projectSkin(rig: Rig, site: Site, bone: THREE.Bone, material: TH
     geom.setAttribute(name, new Attribute(values, a.itemSize));
   }
   const panel = chestPanels.get(skin.material.name);
-  const tailored = !!panel && site.part === 'chest' && normal.z < -0.48
+  const chest = !!panel && site.part === 'chest' && normal.z < -0.48
     && Math.abs(centre.x) < panel[0] && centre.y > panel[1] && centre.y < panel[2];
+  let detail: Patch['detail'];
+  if (skin.userData.decay) {
+    if (chest) detail = 'ribs';
+    else if (site.part === 'head' && skin.userData.undead && normal.z < -0.42 &&
+        centre.y > -0.014 && centre.y < 0.068 && Math.abs(centre.x) < 0.065) detail = 'teeth';
+    else if (/(arm|thigh|calf)$/.test(site.part)) detail = 'tear';
+  }
+  if (detail) {
+    // Project detail along the garment itself. A capsule normal is often
+    // almost tangent to the folds at a shoulder or the side of the chest.
+    normal.lerp(hit.face.normal, detail === 'teeth' ? 0.22 : 0.84).normalize();
+    right.crossVectors(up, normal).normalize();
+    up.crossVectors(normal, right);
+  }
+  const tailored = chest || !!detail;
   const anchor = centre.clone().applyMatrix4(bind.invert());
-  return { mesh: skinned(skin, geom, material), faces: tailored ? accepted : [], anchor, centre, normal, right, up, scale, tailored };
+  return { mesh: skinned(skin, geom, material), faces: tailored ? accepted : [], anchor, centre, normal, right, up, scale, tailored, detail };
 }
 
 /** A closed, dark inset with a lifted, broken cloth lip. Each sample borrows weights
  * barycentrically from the actual triangle beneath it. Drop the detail at unsupported seams. */
-export function sewRim(patch: Patch, stage: number, seed: number, material: THREE.Material): Skin | null {
+export function sewRim(patch: Patch, stage: number, seed: number, material: THREE.Material, loose = false): Rim | null {
+  // A narrow panel may only take a smaller opening. Never bridge an unsupported seam.
+  return fitRim(patch, stage, seed, material, loose, 1)
+    ?? (patch.detail ? fitRim(patch, stage, seed, material, loose, 0.68) : null);
+}
+
+function fitRim(patch: Patch, stage: number, seed: number, material: THREE.Material, loose: boolean, size: number): Rim | null {
   const { mesh, faces, centre, normal, right, up, scale } = patch;
   const parent = mesh.parent as Skin;
   const joints = parent.geometry.getAttribute('skinIndex');
@@ -151,7 +177,42 @@ export function sewRim(patch: Patch, stage: number, seed: number, material: THRE
   const pos: number[] = [], colors: number[] = [], idx: number[] = [], bones: number[] = [], influence: number[] = [];
   const segments = 43;
   const bary = new THREE.Vector3();
-  const radius = (stage * 0.0105 - 0.0036) / scale;
+  const kind = stage === 3 ? patch.detail : undefined;
+  const radius = size * (kind === 'ribs' ? 0.045 : kind === 'teeth' ? 0.021 : kind === 'tear' ? 0.024 : stage * 0.0105 - 0.0036);
+  const height = kind === 'ribs' ? 1.53 : kind === 'tear' ? 1.23 : 1;
+  function sampleAt(x: number, y: number) {
+    const p = centre.clone().addScaledVector(right, x * radius / scale).addScaledVector(up, y * radius * height / scale);
+    return facing(faces, p, normal, (kind === 'ribs' ? 0.039 : 0.025) / scale);
+  }
+  function vertex(sample: NonNullable<ReturnType<typeof facing>>, lift: number, color: THREE.Color) {
+    const { at, face } = sample;
+    face.triangle.getBarycoord(at, bary);
+    const skin = new Map<number, number>();
+    for (let n = 0; n < 3; n++) {
+      const vi = face.vertices[n]!;
+      for (let k = 0; k < sourceWeights.itemSize; k++) {
+        const id = joints.getComponent(vi, k);
+        const w = sourceWeights.getComponent(vi, k) * bary.getComponent(n);
+        skin.set(id, (skin.get(id) ?? 0) + w);
+      }
+    }
+    const sorted = [...skin].sort((a, b) => b[1] - a[1]).slice(0, 4);
+    const total = sorted.reduce((sum, [, w]) => sum + w, 0);
+    if (!total) return false;
+    for (let k = 0; k < 4; k++) {
+      bones.push(sorted[k]?.[0] ?? 0);
+      influence.push((sorted[k]?.[1] ?? 0) / total);
+    }
+    const v = at.clone().addScaledVector(normal, lift / scale);
+    pos.push(v.x, v.y, v.z);
+    colors.push(color.r, color.g, color.b);
+    return true;
+  }
+  function joinGrid(start: number, columns: number, row: number, col: number) {
+    if (!row || !col) return;
+    const i = start + row * columns + col;
+    idx.push(i - columns - 1, i - 1, i, i - columns - 1, i, i - columns);
+  }
   const phase = seed;
   const rings = [0, 0.64, 0.86, 1, 1.11];
   for (let j = 0; j < rings.length; j++) {
@@ -159,41 +220,61 @@ export function sewRim(patch: Patch, stage: number, seed: number, material: THRE
       const a = i / segments * Math.PI * 2;
       const fray = Math.sin(3 * a + phase) * 0.16 + Math.cos(8 * a + phase) * 0.096 + Math.sin(18 * a + phase * 5) * 0.064;
       const thread = Math.sin(13 * a + phase * 3) > 0.77;
-      const r = rings[j]! * radius * (1 + fray + (j === 4 && thread ? 0.21 : 0));
+      const r = rings[j]! * (1 + fray + (j === 4 && thread ? 0.21 : 0));
       const y = (Math.sin(a) * 0.55 + Math.sin(a * 3) * 0.12) * r;
       const x = Math.cos(a) * r / 0.85 - y * Math.sin(seed) * 0.39;
-      const p = centre.clone().addScaledVector(right, x).addScaledVector(up, y);
-      const sample = facing(faces, p, normal, 0.025 / scale);
+      const sample = sampleAt(x, y);
       if (!sample) return null;
-      const { at, face } = sample;
-      face.triangle.getBarycoord(at, bary);
-      const skin = new Map<number, number>();
-      for (let n = 0; n < 3; n++) {
-        const vi = face.vertices[n]!;
-        for (let k = 0; k < sourceWeights.itemSize; k++) {
-          const id = joints.getComponent(vi, k);
-          const w = sourceWeights.getComponent(vi, k) * bary.getComponent(n);
-          skin.set(id, (skin.get(id) ?? 0) + w);
-        }
-      }
-      const sorted = [...skin].sort((a, b) => b[1] - a[1]).slice(0, 4);
-      const total = sorted.reduce((sum, [, w]) => sum + w, 0);
-      if (!total) return null;
-      for (let k = 0; k < 4; k++) {
-        bones.push(sorted[k]?.[0] ?? 0);
-        influence.push((sorted[k]?.[1] ?? 0) / total);
-      }
       const lift = [0.0004, 0.001, 0.0016 + fray * 0.003, 0.0035 + fray * 0.006, 0.0004][j]!;
-      at.addScaledVector(normal, lift / scale);
-      pos.push(at.x, at.y, at.z);
       const tint = [0x0b0204, 0x240203, 0x6c060a, thread ? 0xbe7960 : 0x651313, 0x47080d][j]!;
       const color = new THREE.Color(tint).multiplyScalar(0.86 + fray);
-      colors.push(color.r, color.g, color.b);
+      if (!vertex(sample, lift, color)) return null;
       if (!j) continue;
       const a0 = (j - 1) * segments + i;
       const a1 = (j - 1) * segments + (i + 1) % segments;
       idx.push(a0, a0 + segments, a1 + segments);
       if (j > 1) idx.push(a0, a1 + segments, a1);
+    }
+  }
+  // Relief and torn edges share a draw and the same surface projection. Taper
+  // the ends into the opening and shade the sides of each rounded ridge.
+  if (kind) {
+    const teeth = kind === 'teeth';
+    const count = teeth ? 5 : 3;
+    const columns = teeth ? 5 : 13;
+    for (let j = 0; j < count; j++) {
+      const start = pos.length / 3;
+      for (let row = 0; row < 5; row++) {
+        const v = row / 2 - 1;
+        for (let col = 0; col < columns; col++) {
+          const u = 2 * col / (columns - 1) - 1;
+          const ridge = 1 - (teeth ? u : v) ** 2;
+          const x = teeth ? (j - 2) * 0.29 + u * (0.13 + 0.014 * v) : u * 0.73;
+          const y = teeth ? 0.064 + v * (0.21 + 0.035 * Math.cos(j * 4)) + x * x * 0.16
+            : (j - 1) * 0.218 + v * 0.068 - 0.11 * u * u + 0.065 * u;
+          const sample = sampleAt(x, y);
+          const color = new THREE.Color(kind === 'tear' ? 0xb53c2d : teeth ? 0xe1c592 : 0xd1a477);
+          const edge = teeth ? Math.max(0, v) : u * u;
+          color.multiplyScalar((0.28 + ridge * 0.72) * (1 - edge * 0.82));
+          if (!sample || !vertex(sample, 0.002 + ridge * 0.003 - edge * 0.001, color)) return null;
+          joinGrid(start, columns, row, col);
+        }
+      }
+    }
+  }
+  let strip: LooseStrip | undefined;
+  if (loose && kind) {
+    const sample = sampleAt(0.25, -0.41);
+    if (!sample) return null;
+    const start = pos.length / 3;
+    const pivot = sample.at.clone().addScaledVector(normal, 0.003 / scale);
+    strip = new LooseStrip(start, pivot, up, normal, scale, radius * 1.86);
+    for (let row = 0; row < 8; row++) {
+      for (let col = 0; col < 3; col++) {
+        const tint = new THREE.Color(col === 1 ? 0x842427 : col ? 0x491113 : 0xa54c33);
+        if (!vertex(sample, 0.003, tint.multiplyScalar(0.88 - row / 14 + 0.15 * Math.sin(row * 3 + seed)))) return null;
+        joinGrid(start, 3, row, col);
+      }
     }
   }
   const g = new THREE.BufferGeometry();
@@ -202,6 +283,11 @@ export function sewRim(patch: Patch, stage: number, seed: number, material: THRE
   g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
   g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(influence, 4));
   g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(bones, 4));
+  const rim: Rim = skinned(parent, g, material);
+  if (strip) {
+    rim.strip = strip;
+    strip.pose(rim);
+  }
   g.computeVertexNormals();
-  return skinned(parent, g, material);
+  return rim;
 }

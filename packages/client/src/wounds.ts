@@ -4,7 +4,7 @@ import type { QualityTier } from './quality';
 import type { Rig } from './ragdoll/rig';
 import type { WoundArt } from './wound-art';
 import type { Site } from './wound-site';
-import type { Patch } from './wound-surface';
+import type { Patch, Rim } from './wound-surface';
 
 /**
  * Bullet wounds on bodies. Every round the server says hit someone (ShotEvent target and `to`) leaves a hole where it
@@ -58,7 +58,8 @@ export interface WoundBodies {
 export interface Wound {
   site?: Site;
   patch?: Patch | undefined;
-  rim?: THREE.Mesh | undefined;
+  rim?: Rim | undefined;
+  stripAngle?: number;
   id: number;
   source: string;
   spec: Rig['spec'];
@@ -161,7 +162,7 @@ export interface HitPlace {
   radius: number;
 }
 
-export function placeHit(rig: Rig, skip: readonly string[], from: readonly number[], to: readonly number[], strict = false): HitPlace | null {
+export function placeHit(rig: Rig, skip: readonly string[], from: readonly number[], to: readonly number[], strict = false, confirmedHead = false): HitPlace | null {
   const a = new THREE.Vector3(from[0], from[1], from[2]);
   const target = new THREE.Vector3(to[0], to[1], to[2]);
   const dir = target.clone().sub(a);
@@ -174,6 +175,9 @@ export function placeHit(rig: Rig, skip: readonly string[], from: readonly numbe
   let nearest: { i: number; d: number } | null = null;
   for (let i = 0; i < rig.parts.length; i++) {
     const part = rig.parts[i]!;
+    // The Brute's broad chest overlaps the jaw. Respect a confirmed head
+    // contact even when a different visual capsule is closer to the camera.
+    if (confirmedHead && part.def.name !== 'head') continue;
     if (skip.some((name) => rig.isBelow(i, name))) continue;
     const c = part.capsule;
     part.bone.getWorldPosition(tmp.p);
@@ -267,6 +271,7 @@ export class Wounds {
   get sites() {
     return this.wounds.flatMap((w) => w.site ? [{
       key: w.key, id: w.id, source: w.source, part: w.part, stage: w.site.stage, spread: w.site.spread,
+      detail: w.rim && w.site.stage === 3 ? w.patch?.detail : undefined, angle: w.rim?.strip?.angle,
       stain: w.site.stain, fitted: !!w.patch, detailed: w.site.detailed,
     }] : []);
   }
@@ -281,10 +286,10 @@ export class Wounds {
    * False if the body isn't drawn (or has no rig).
    */
   hit(bodies: WoundBodies, key: string, from: readonly number[], to: readonly number[], big = false,
-    options: { source?: string; seed?: number; strict?: boolean; corpse?: boolean; delayed?: boolean } = {}): boolean {
+    options: { source?: string; seed?: number; strict?: boolean; confirmedHead?: boolean; corpse?: boolean; delayed?: boolean } = {}): boolean {
     const rig = bodies.rigOf(key);
     if (!rig || this.profile.max < 1) return false;
-    const place = placeHit(rig, bodies.severed(key), from, to, options.strict ?? false);
+    const place = placeHit(rig, bodies.severed(key), from, to, options.strict, options.confirmedHead);
     if (!place) return false;
     const art = key.startsWith('d') ? undefined : this.art;
     if (art?.burned(key)) return false;

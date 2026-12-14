@@ -17,12 +17,22 @@ export interface DamageGroup {
   seed: number;
 }
 
+export type Decay = 'fresh' | 'mottled' | 'heavy';
+
+// A late join or a different ordering of the crowd must give the same base.
+function decayFor(id: number, look: number): Decay {
+  const hash = Math.imul(id ^ Math.imul(look, 0x85ebca6b), 0x9e3779b1) >>> 0;
+  return hash < 0x55555555 ? 'fresh' : hash < 0xaaaaaaaa ? 'mottled' : 'heavy';
+}
+
 export interface DamageLife {
   key: string;
   id: number;
   source: string;
   kind: 'player' | 'ped' | 'infected' | 'dog';
   look: number;
+  decay?: Decay;
+  convertedFrom?: number;
   alive: boolean;
   witnessed: boolean;
   seated: boolean;
@@ -127,10 +137,15 @@ export class DamageEvents {
         const key = (kind === 'player' ? 'p' : kind === 'dog' ? 'd' : 'n') + id;
         const serial = ++this.serial;
         life = { key, id: serial, source: key + '@' + serial, kind, look, alive, witnessed: alive, seated, model: 0, cuts: new Set() };
+        if (kind === 'infected') life.decay = decayFor(id, look);
         this.lives.set(id, life);
       }
       if (turn || (life.alive && !alive)) this.stopReaction(life, !!turn);
       if (turn || life.seated !== seated) this.pending.delete(life);
+      if (turn) {
+        life.convertedFrom = life.look;
+        life.decay = 'fresh';
+      }
       life.kind = kind;
       life.look = look;
       life.alive = alive;

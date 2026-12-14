@@ -1,6 +1,9 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three/webgpu';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { initPhysics, MAINLAND, PhysicsWorld, type ShotEvent } from '@game/shared';
+import { WoundArt } from './wound-art';
+import { infect } from './infected';
 import { HitReactions } from './hit-reactions';
 import { DamagePreview } from './damage-preview';
 import { groupShots } from './damage-events';
@@ -84,6 +87,7 @@ describe('bullet wounds', () => {
     run(r, root, person(), 0.05);
     const head = partAt(r, 'head');
     expect(placeHit(r.rigOf('p7')!, [], [head.x - 5, head.y, head.z], [head.x, head.y, head.z])!.part).toBe('head');
+    expect(placeHit(r.rigOf('p7')!, ['head'], [head.x - 5, head.y, head.z], head.toArray(), false, true)).toBeNull();
     const calf = partAt(r, 'Lcalf');
     expect(placeHit(r.rigOf('p7')!, [], [calf.x, calf.y, calf.z - 5], [calf.x, calf.y, calf.z])!.part).toMatch(/calf|thigh/);
     expect(placeHit(r.rigOf('p7')!, ['head'], [head.x - 5, head.y, head.z], [head.x, head.y, head.z])!.part).not.toBe('head');
@@ -247,6 +251,77 @@ describe('bullet wounds', () => {
     expect(root.getObjectByName('wound')).toBeUndefined();
     wounds.dispose();
     gore.dispose();
+    r.dispose();
+  });
+
+  it('moves just one Extreme strip, releases it before the cut and clears the reused model', () => {
+    const r = new Ragdolls(physics, 8);
+    const { root, model, bones } = avatar(5);
+    // Two flat sleeve panels on the stand-in, weighted to the corresponding arms.
+    const source = model.children.find(o => o instanceof THREE.SkinnedMesh) as THREE.SkinnedMesh;
+    const sleeves = ['L', 'R'].map(side => {
+      const x = side === 'L' ? -0.265 : 0.265;
+      const g = new THREE.PlaneGeometry(0.19, 0.19).rotateY(Math.PI).translate(x, 1.295, 0.014);
+      const joint = source.skeleton.bones.indexOf(bones.get(side + '_UpperArm')!);
+      g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(Array(4).fill([joint, 0, 0, 0]).flat(), 4));
+      g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(Array(4).fill([1, 0, 0, 0]).flat(), 4));
+      return g;
+    });
+    // A Rocketbox outfit has one indexed body mesh.
+    source.geometry = mergeGeometries(sleeves);
+    source.material = new THREE.MeshStandardMaterial({ name: 'sleeves_body' });
+    infect(model, undefined, true, { decay: 'mottled' });
+    const camera = new THREE.PerspectiveCamera(45, 1, 0.01, 50);
+    camera.position.set(spawn.x, 1.3, spawn.z - 2);
+    camera.lookAt(spawn.x, 1.3, spawn.z);
+    camera.updateMatrixWorld();
+    const art = new WoundArt('medium', camera, undefined, undefined, undefined, true);
+    const wounds = new Wounds(WOUNDS.medium, { drip: () => {} }, undefined, art);
+    const preview = new DamagePreview(r, wounds, null, null, () => undefined, () => {});
+    run(r, root, person(), 0.05);
+    const tick = (dt = 0) => wounds.update(dt, () => true);
+    for (const side of ['L', 'R']) {
+      const at = partAt(r, side + 'upperarm');
+      for (let i = 0; i < 3; i++) {
+        expect(wounds.hit(r, 'p7', [at.x, at.y, at.z - 2], at.toArray())).toBe(true);
+        tick();
+        expect(wounds.sites.at(-1)!.stage).toBe(i + 1);
+      }
+    }
+    const active = () => wounds.sites.filter(s => s.angle !== undefined);
+    expect(wounds.sites.map(s => s.detail)).toEqual(['tear', 'tear']);
+    expect(active().map(s => s.part)).toEqual(['Rupperarm']);
+    const angle = active()[0]!.angle;
+    tick();
+    expect(active()[0]!.angle).toBe(angle);
+    tick(1 / 30);
+    expect(active()[0]!.angle).not.toBe(angle);
+    const moved = active()[0]!.angle;
+    camera.position.z -= 13;
+    camera.updateMatrixWorld();
+    tick();
+    expect(active()).toHaveLength(0);
+    camera.position.z += 13;
+    camera.updateMatrixWorld();
+    tick();
+    expect(active()[0]!.angle).toBe(moved);
+    wounds.detach('p7');
+    expect(active()).toHaveLength(0);
+    wounds.rebind(r);
+    tick();
+    expect(active()[0]!.angle).toBe(moved);
+    r.stumps = () => {
+      expect(active()).toHaveLength(0);
+      expect(wounds.on('p7').map(w => w.part)).toEqual(['Lupperarm']);
+      return new THREE.Group();
+    };
+    expect(r.sever('p7', 'Rupperarm', true)).not.toBeNull();
+    tick();
+    expect(active().map(s => s.part)).toEqual(['Lupperarm']);
+    wounds.forget('p7');
+    expect(model.getObjectByName('injury')).toBeUndefined();
+    preview.dispose();
+    wounds.dispose();
     r.dispose();
   });
 

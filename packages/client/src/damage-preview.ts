@@ -108,7 +108,7 @@ export class DamagePreview implements WoundBodies {
     if (!this.wounds || !this.rigOf(life.key)) return null;
     const { shot, big, seed } = group;
     return this.wounds.hit(this, life.key, shot.from, shot.to, big,
-      { source: life.source, seed, strict: delayed || life.cuts.size > 0, delayed });
+      { source: life.source, seed, strict: delayed || life.cuts.size > 0, delayed, confirmedHead: life.kind === 'infected' && shot.head });
   }
 
   /** A zero-target trace is local contact only. The shot may end far beyond the visible body. */

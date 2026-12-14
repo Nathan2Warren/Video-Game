@@ -6,6 +6,11 @@ import { AssetLibrary } from './assets';
 import { resolveGore } from './gore';
 import { HitReactions } from './hit-reactions';
 import { dropInfectedPose, infect, poseInfected, unposeInfected } from './infected';
+import type { Decay } from './damage-events';
+import { fitInfected, InfectedOutfits } from './infected-outfits';
+import { dyeModel } from './outfit-dye';
+import { groundIdleClip } from './locomotion';
+import { UndeadHeads } from './undead-heads';
 import { buildRig } from './ragdoll/rig';
 import { ReviewStage } from './review-stage';
 import { Wetness } from './wetness';
@@ -39,13 +44,22 @@ async function review(): Promise<void> {
   orbit.maxDistance = 17;
   orbit.maxPolarAngle = Math.PI * 0.52;
   const distance = find('#distance');
-  let view = 2;
+  const mire = params.get('body') === 'mire';
+  const region = find<HTMLSelectElement>('#region');
+  const decay = find<HTMLSelectElement>('#decay');
+  const converted = params.get('body') === 'converted';
+  if (['chest', 'face', 'arm'].includes(params.get('region')!)) region.value = params.get('region')!;
+  decay.value = converted ? 'fresh' : params.get('decay') === 'fresh' ? 'fresh' : params.get('decay') === 'mottled' ? 'mottled' : 'heavy';
+  decay.disabled = converted || !policy.infectedWounds;
+  decay.hidden = !policy.infectedWounds;
+  const base = () => decay.value as Decay;
+  let view = mire ? 4.5 : 2;
   let tracking = true;
-  const home = (range = 2) => {
+  const home = (range = mire ? 4.5 : 2) => {
     tracking = true;
     view = range;
-    orbit.target.set(0, range > 2 ? 0.98 : 1.265, 0);
-    camera.position.copy(orbit.target).add(new THREE.Vector3(0, 0.02, Math.max(range, 2.34 / camera.aspect)));
+    orbit.target.set(0, mire ? 0.7 : range > 2 ? 0.98 : region.value === 'face' ? 1.42 : 1.265, 0);
+    camera.position.copy(orbit.target).add(new THREE.Vector3(mire ? 1.7 : 0, mire ? 0.95 : 0.02, Math.max(mire ? range * 0.84 : range, 2.34 / camera.aspect)));
     orbit.update();
   };
   orbit.addEventListener('start', () => { tracking = false; });
@@ -75,14 +89,26 @@ async function review(): Promise<void> {
   if (Array.from(cast.options).some(o => o.value === params.get('body'))) cast.value = params.get('body')!;
   cast.onchange = () => { params.set('body', cast.value); location.search = params.toString(); };
   const brute = cast.value === 'brute';
+  const strain = mire ? 'mire' : brute ? 'brute' : 'ordinary';
+  const outfits = mire || brute ? new InfectedOutfits(scene, policy.infectedWounds) : null;
+  const modelId = 'characters/civilian-' + (mire || brute || converted ? '37' : cast.value);
+  const crawl = mire ? (await assets.clipSet('rocketbox/male-zombie'))?.clips : null;
+  if (mire && !crawl) throw Error('Missing crawl clips');
+  find('#infected strong').textContent = mire ? 'Mire' : brute ? 'Brute' : converted ? 'Converted' : 'Infected';
+  find('#mode').textContent = policy.setting + ' · ' + policy.tier;
   const clips = await assets.clipSet(cast.value === '1' ? 'rocketbox/female' : 'rocketbox/male');
   if (!clips) throw Error('Missing Rocketbox clips');
   const actors = await Promise.all(['human', 'infected'].map(async (name, i) => {
-    const model = await assets.instantiate('characters/civilian-' + (brute ? '37' : cast.value));
+    const model = await assets.instantiate(modelId);
     const root = new THREE.Group();
     root.rotation.y = Math.PI;
     root.position.x = (i ? 1 : -1) * (brute ? 0.5 : 0.434);
-    if (i) infect(model, brute ? new Map() : undefined, policy.infectedWounds);
+    if (converted) dyeModel(model, modelId, { first: '#485f77', second: '#768951', hair: null, hat: null });
+    if (i) {
+      infect(model, brute ? new Map() : undefined, policy.infectedWounds, { decay: base(), low: policy.tier === 'low' });
+      new UndeadHeads().dress(model, 2, brute);
+    }
+    const fit = i && outfits ? fitInfected(model, modelId) : null;
     root.add(model);
     scene.add(root);
     const bind: { bone: THREE.Object3D; q: THREE.Quaternion; p: THREE.Vector3 }[] = [];
@@ -97,11 +123,16 @@ async function review(): Promise<void> {
     const mixer = new THREE.AnimationMixer(model);
     const actions = ['idle', 'walk', 'jog'].map(clip => mixer.clipAction(clips.clips.get(clip)!).play());
     actions[1]!.enabled = actions[2]!.enabled = false;
+    if (i && crawl) {
+      const idle = groundIdleClip(crawl.get('crawlIdle')!, crawl.get('crawl')!);
+      actions.push(mixer.clipAction(idle).play(), mixer.clipAction(crawl.get('crawl')!).play());
+      actions[3]!.enabled = actions[4]!.enabled = false;
+    }
     mixer.setTime(0.65);
     root.updateMatrixWorld(true);
     const rig = buildRig(model);
     if (!rig) throw Error('Character rig unavailable');
-    return { id: i + 1, key: 'n' + (i + 1), name, model, root, rig, chest: model.getObjectByName('Bip01_Spine2')!, bind, actions, mixer, tag: find('#' + name),
+    return { id: i + 1, fit, crawling: !!i && mire, key: 'n' + (i + 1), name, model, root, rig, chest: model.getObjectByName('Bip01_Spine2')!, bind, actions, mixer, tag: find('#' + name),
       hits: 0, wash: 0, dead: false, pending: false, fallAt: Infinity, impactAt: Infinity, running: false };
   }));
   type Actor = (typeof actors)[number];
@@ -110,7 +141,7 @@ async function review(): Promise<void> {
   const wet = new Wetness(true);
   const sinks = { drip: () => {} };
   const preview = policy.wounds ? new Wounds(WOUNDS[policy.tier], sinks, undefined,
-    new WoundArt(policy.tier, camera, (key) => byKey(key).wash > 0, (key) => wet.level(byKey(key).id))) : null;
+    new WoundArt(policy.tier, camera, (key) => byKey(key).wash > 0, (key) => wet.level(byKey(key).id), undefined, policy.setting === 'extreme')) : null;
   const original = policy.wounds ? new Wounds(WOUNDS[policy.tier], sinks) : null;
   const target = find<HTMLSelectElement>('#target');
   const selected = () => actors.filter((a) => target.value === 'both' || a.name === target.value);
@@ -123,7 +154,7 @@ async function review(): Promise<void> {
   let paused = false;
   let frames = 0;
   function pose(a: Actor, placement: boolean) {
-    const clip = placement ? 0 : a.running ? 2 : walking ? 1 : 0;
+    const clip = placement ? 0 : a.crawling ? (walking || a.running ? 4 : 3) : a.running ? 2 : walking ? 1 : 0;
     a.actions.forEach((action, i) => { action.enabled = i === clip; });
     a.mixer.setTime(placement ? 0.65 : elapsed + 0.65);
     a.root.updateMatrixWorld(true);
@@ -131,16 +162,26 @@ async function review(): Promise<void> {
   // Use a repeatable contact on the outfit, even halfway through an asymmetric stride.
   function hit(a: Actor, animate = true) {
     pose(a, true);
-    const x = a.root.position.x - 0.065;
-    const z = a.root.position.z;
-    const from: [number, number, number] = [x, 1.304, z + 2];
-    const to: [number, number, number] = [x, 1.304, z];
+    const face = region.value === 'face';
+    const arm = region.value === 'arm';
+    const contact = new THREE.Vector3(a.root.position.x - 0.065, 1.304, a.root.position.z);
+    if (face) {
+      a.model.getObjectByName('Bip01_Head')!.getWorldPosition(contact);
+      contact.x += 0.019;
+      contact.y += 0.026;
+    } else if (arm) {
+      a.model.getObjectByName('Bip01_L_UpperArm')!.getWorldPosition(contact);
+      contact.lerp(a.model.getObjectByName('Bip01_L_Forearm')!.getWorldPosition(new THREE.Vector3()), cast.value === '2' ? 0.36 : 0.51);
+    }
+    const { x, y, z } = contact;
+    const from: [number, number, number] = [x, y, z + 2];
+    const to: [number, number, number] = [x, y, z];
     const seed = 91 + a.hits++;
-    preview?.hit(bodies, a.key, from, to, false, { seed });
+    preview?.hit(bodies, a.key, from, to, false, { seed, confirmedHead: a.id === 2 && face });
     original?.hit(bodies, a.key, from, to, false, { seed });
     (comparing ? preview : original)?.detach(a.key);
-    if (animate) reactions.hit(a.key, a.root, a.id === 2, 'chest', to, [0, 0, -1]);
-    if (animate && a.impactAt <= elapsed) physics.shot({ tick: Math.round(elapsed / TICK_DT), target: a.id, from, to, head: false });
+    if (animate && !a.crawling) reactions.hit(a.key, a.root, a.id === 2, face ? 'head' : arm ? 'Lupperarm' : 'chest', to, [0, 0, -1]);
+    if (animate && a.impactAt <= elapsed) physics.shot({ tick: Math.round(elapsed / TICK_DT), target: a.id, from, to, head: face });
     a.pending = false;
   }
   const toggle = (id: string, on: boolean) => find(id).setAttribute('aria-pressed', String(on));
@@ -222,6 +263,18 @@ async function review(): Promise<void> {
     }
     pause(false);
   }
+  decay.onchange = () => {
+    actors[1]!.model.traverse(o => { if (o.userData.decay) o.userData.decay = base(); });
+    params.set('decay', base());
+  };
+  region.onchange = () => {
+    params.set('region', region.value);
+    reset();
+    for (const a of selected()) {
+      for (let i = 0; i < 3; i++) hit(a, false);
+    }
+    advance(0);
+  };
   find('#baseline').onclick = () => compare(true);
   find('#preview').onclick = () => compare(false);
   find('#reset').onclick = () => reset();
@@ -260,8 +313,13 @@ async function review(): Promise<void> {
   const range = find('#range');
   range.onclick = () => home(orbit.getDistance() < 9 ? 14 : 2);
   find('#play').onclick = () => home(view === 4.5 ? 2 : 4.5);
+  const close = find('#focus');
+  close.onclick = () => {
+    if (view === 0.9) home();
+    else { view = 0.9; tracking = true; }
+  };
   camera.updateMatrixWorld();
-  for (const a of actors) for (let i = 0; i < 3; i++) hit(a, false);
+  if (!mire && !converted) for (const a of actors) for (let i = 0; i < 3; i++) hit(a, false);
   preview?.update(8, () => true);
   const footer = find('footer');
   const screen = new THREE.Vector3();
@@ -297,8 +355,8 @@ async function review(): Promise<void> {
           }
         }
         pose(a, false);
-        if (a.id === 2) poseInfected(a.root, { time: elapsed, yaw: Math.PI, seed: 2, running: a.running,
-          lunge: 0, strain: brute ? 'brute' : 'ordinary', action: 'idle' });
+        if (a.id === 2 && !a.crawling) poseInfected(a.root, { time: elapsed, yaw: Math.PI, seed: 2, running: a.running,
+          lunge: 0, strain, action: 'idle' });
         overlay(a);
         physics.afterAnimation(a.key);
       }
@@ -317,7 +375,18 @@ async function review(): Promise<void> {
       demoEnd = Infinity;
     }
     const fallAge = elapsed - Math.min(...actors.map(a => a.fallAt));
-    if (tracking && actors.some(a => a.fallAt !== Infinity || a.running)) {
+    const infected = actors[1]!;
+    if (outfits && infected.fit) {
+      outfits.begin();
+      outfits.dress(strain, infected.fit);
+      outfits.end();
+    }
+    if (tracking && view === 0.9) {
+      const part = region.value === 'face' ? 'Bip01_Head' : region.value === 'arm' ? 'Bip01_L_UpperArm' : 'Bip01_Spine2';
+      infected.model.getObjectByName(part)!.getWorldPosition(orbit.target);
+      orbit.target.y += region.value === 'arm' ? -0.14 : region.value === 'face' ? 0.03 : -0.05;
+      camera.position.copy(orbit.target).add(screen.set(0, infected.dead || mire ? 0.8 : 0.03, 0.9));
+    } else if (tracking && actors.some(a => a.fallAt !== Infinity || a.running)) {
       const blend = THREE.MathUtils.smoothstep(fallAge, 0, 1.05);
       focus.set(0, 0, 0);
       for (const a of actors) focus.add(a.chest.getWorldPosition(screen));
@@ -339,7 +408,7 @@ async function review(): Promise<void> {
       const site = sites.find((s) => s.key === a.key);
       const side = (a.id === 1 ? -1 : 1) * (camera.position.z < orbit.target.z ? -1 : 1);
       const x = 0.5 + side * (innerWidth > 700 ? 0.365 : 0.27);
-      a.tag.hidden = false;
+      a.tag.hidden = view === 0.9 && a.id === 1;
       a.tag.style.left = Math.max(68, Math.min(innerWidth - 68, innerWidth * x)) + 'px';
       a.tag.style.bottom = footer.offsetHeight - (innerHeight > 540 ? 50 : 14) + 'px';
       const label = a.tag.querySelector('span')!;
@@ -347,6 +416,8 @@ async function review(): Promise<void> {
       const text = info + (a.wash > 0 ? ' · ' + Math.ceil(a.wash) + 's' : site?.stain === 0 && !comparing ? ' · Washed' : '');
       if (label.textContent !== text) label.textContent = text;
     }
+    const focusText = view === 0.9 ? 'Show both' : 'Inspect';
+    if (close.textContent !== focusText) close.textContent = focusText;
     const far = orbit.getDistance() >= 9;
     if (range.textContent !== (far ? 'Close view' : 'Far view')) range.textContent = far ? 'Close view' : 'Far view';
     const age = reactions.age('n1') ?? reactions.age('n2');
@@ -363,10 +434,12 @@ async function review(): Promise<void> {
     sites: preview?.sites ?? [], original: comparing, backend: renderer.backend.constructor.name,
     actors: actors.map(a => ({ name: a.name, age: reactions.age(a.key), dead: a.dead,
       head: a.root.getObjectByName('Bip01_Head')?.getWorldPosition(new THREE.Vector3()).toArray() })),
+    strain, decay: policy.infectedWounds ? base() : undefined, region: region.value,
     bodies: physics.bodies(), elapsed, paused, speed,
     draws: renderer.info.render.drawCalls, geometries: renderer.info.memory.geometries,
   }) });
-  if (params.has('demo')) {
+  if (params.has('inspect')) close.click();
+  if (params.has('demo') && !mire && !converted) {
     find('#speed').click();
     replay();
     demoEnd = 2.74;

@@ -200,6 +200,9 @@ export class PedestrianView {
   private volleySets = new Map<string, Promise<Map<string, THREE.AnimationClip> | null>>();
   ragdolls?: Ragdolls;
   reactions?: import('./hit-reactions').HitReactions;
+  infectedLife?: (id: number) => import('./damage-events').DamageLife | undefined;
+  beforeTurn?: (id: number) => void;
+  private readonly wardrobe = new Map<number, ReturnType<typeof pedStyle>>();
   /** The shove of a driver just thrown out of a car (person `id`, or anyone near (x, z)), if any: they go down tumbling out with it. */
   launch?: (id: number, x: number, z: number) => Launch | null;
   /** Whether someone is on fire (the snapshot): they flail as they run. */
@@ -233,7 +236,7 @@ export class PedestrianView {
     private crowdShadows = true,
     /** Whether a person's alpha-card mesh (lashes, fringes) casts a sun shadow (off on Low: castCharacterShadows). */
     private cardShadows = true,
-    private readonly policy: Pick<GorePolicy, 'infectedWounds' | 'cuts'> = { infectedWounds: true, cuts: false },
+    private readonly policy: Pick<GorePolicy, 'infectedWounds' | 'cuts'> & Partial<Pick<GorePolicy, 'tier'>> = { infectedWounds: true, cuts: false },
   ) {
     this.group.name = 'pedestrians';
     this.castSize = Math.max(1, Math.min(PED_CAST.length, castSize));
@@ -383,7 +386,9 @@ export class PedestrianView {
   /** Gives a street-cast body its own colours and accessories (before any clip plays: accessories ride the bind pose). */
   private style(id: number, model: THREE.Object3D, modelId: string, female: boolean, x: number, z: number, swappedHead = false): void {
     if (!this.setting) return;
-    const st = pedStyle(id, modelId, female, this.setting(x, z), this.role?.(id, x, z) ?? null);
+    // A converted civilian can re-enter view in a different neighbourhood.
+    const st = this.wardrobe.get(id) ?? pedStyle(id, modelId, female, this.setting(x, z), this.role?.(id, x, z) ?? null);
+    if (this.infectedLife?.(id)) this.wardrobe.set(id, st);
     // A swapped head's hair and fit are its donor's: leave its hair colour and anything worn on the head alone.
     const dye = swappedHead || !this.accessories ? { ...st.dye, hat: null, ...(swappedHead ? { hair: null } : {}) } : st.dye;
     dyeModel(model, modelId, dye);
@@ -406,9 +411,10 @@ export class PedestrianView {
     // The infected wear the body the server names (the bitten person's own: a street body, or an officer's), sickly and tinted.
     // The Brute wears civilian-37, a broad male scan already loaded on every tier.
     const body = look === ZOMBIE_BRUTE_LOOK ? 16 : isInfected(look) ? zombieBody(look) : -1;
-    const cast = isInfected(look)
+    const outfit = this.infectedLife?.(id)?.convertedFrom ?? look;
+    const cast = isInfected(outfit)
       ? body >= ZOMBIE_POLICE_BODY ? POLICE_CAST[(body - ZOMBIE_POLICE_BODY) % POLICE_CAST.length]! : streetCast(body, this.castSize)
-      : isOfficer(look) ? officerCast(look) : isClubLook(look) ? clubCast(look) : isCampLook(look) ? streetCast(look - CAMP_LOOK, this.castSize) : protesterOf(look) >= 0 ? protesterCast(protesterOf(look)) : isMarchLook(look) ? marchCast(look, this.castSize) : (this.uniform?.(id) ?? streetCast(look, this.castSize));
+      : isOfficer(outfit) ? officerCast(outfit) : isClubLook(outfit) ? clubCast(outfit) : isCampLook(outfit) ? streetCast(outfit - CAMP_LOOK, this.castSize) : protesterOf(outfit) >= 0 ? protesterCast(protesterOf(outfit)) : isMarchLook(outfit) ? marchCast(outfit, this.castSize) : (this.uniform?.(id) ?? streetCast(outfit, this.castSize));
     const view: View = { root, loco: null, look, loading: true, clips: cast.clips, casters: [] };
     const protester = protesterOf(look);
     if (protester >= 0) {
@@ -419,7 +425,7 @@ export class PedestrianView {
     this.views.set(id, view);
     this.group.add(root);
     if (this.assets?.has(cast.model)) {
-      const street = !isInfected(look) && !isOfficer(look) && !isClubLook(look) && !this.uniform?.(id);
+      const street = !isInfected(outfit) && !isOfficer(outfit) && !isClubLook(outfit) && !this.uniform?.(id);
       // Some of the street's women wear another woman's head (head-swap.ts), from a body this tier already holds.
       const donorId = street && this.setting ? headDonor(id, cast.model, this.heldModels) : null;
       void Promise.all([this.assets.instantiate(cast.model, this.lod), this.clips(cast.clips), donorId ? this.assets.instantiate(donorId, this.lod).catch(() => null) : null])
@@ -471,7 +477,9 @@ export class PedestrianView {
 
   /** Gives a drawn body the infected skin, pose and crawl clips (a new zombie, or someone bitten who rises as one). */
   private infectView(id: number, view: View, model: THREE.Object3D, modelId?: string): void {
-    infect(model, view.look === ZOMBIE_BRUTE_LOOK ? this.bruteSkins : undefined, this.policy.infectedWounds);
+    const decay = this.infectedLife?.(id)?.decay;
+    infect(model, view.look === ZOMBIE_BRUTE_LOOK ? this.bruteSkins : undefined, this.policy.infectedWounds,
+      decay ? { decay, low: this.policy.tier === 'low' } : undefined);
     this.heads.dress(model, id, view.look === ZOMBIE_BRUTE_LOOK, this.lod);
     // Infected on Low cast no shadows: a horde of them would double the shadow pass.
     if (!this.infectedShadows) {
@@ -496,6 +504,7 @@ export class PedestrianView {
    * the infected. The body they wear is kept, clothes and all, and turned in place; one still loading is drawn afresh.
    */
   private turn(id: number, view: View, look: number): View {
+    this.beforeTurn?.(id);
     if (!view.model) {
       this.remove(id);
       return this.create(id, look, view.root.position.x, view.root.position.z);
@@ -661,6 +670,7 @@ export class PedestrianView {
 
   retire(id: number): void {
     this.crawlers.forget(id);
+    this.wardrobe.delete(id);
     this.roles.delete(id);
     this.remove(id);
   }
@@ -705,7 +715,8 @@ export class PedestrianView {
       this.seen.add(p.id);
       if (p.act || isMarchLook(p.look)) this.partiers.add(p.id);
     }
-    if (this.policy.cuts) this.crawlers.prune(this.seen);
+    // The preview retires life evidence explicitly. A hidden crowd is still alive.
+    if (this.policy.cuts && !this.infectedLife) this.crawlers.prune(this.seen);
     for (const id of this.partiers) if (!this.seen.has(id)) this.partiers.delete(id);
     let crowd = 0;
     let others = 0;
@@ -847,6 +858,7 @@ export class PedestrianView {
     for (const m of this.bruteSkins.values()) m.dispose();
     this.bruteSkins.clear();
     this.heads.dispose();
+    this.wardrobe.clear();
     this.placards.dispose();
   }
 }
@@ -871,7 +883,10 @@ export class CrawlerHistory {
 
   roles(roles: readonly Pick<InfectedRole, 'id' | 'strain'>[]): void {
     this.ready = true;
-    for (const role of roles) if (role.strain === 'mire') this.evidence.set(role.id, 'mire');
+    for (const { id, strain } of roles) {
+      if (strain === 'mire') this.evidence.set(id, 'mire');
+      else if (strain !== 'ordinary' && this.evidence.get(id) !== 'mire') this.evidence.set(id, 'walker');
+    }
   }
 
   observe(p: Pick<PedSnapshot, 'id' | 'look' | 'health' | 'crawl'>, role?: Pick<InfectedRole, 'strain'>): void {

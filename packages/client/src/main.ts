@@ -3018,7 +3018,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       }, (key) => seatedBodies.has(key), previewEnabled ? new WoundArt(profile.tier, camera,
         (key) => key.startsWith('n') ? pedView.swimming(Number(key.slice(1))) : wetness.level(Number(key.slice(1))) === 1,
         (key) => wetness.level(Number(key.slice(1))),
-        (key) => burns.has(Number(key.slice(1)))) : undefined)
+        (key) => burns.has(Number(key.slice(1))), policy.setting === 'extreme') : undefined)
     : null;
   if (wounds) {
     world.scene.add(wounds.group);
@@ -3050,6 +3050,10 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   if (previewEnabled) {
     const reactions = new HitReactions(policy.wounds, profile.tier === 'low');
     pedView.reactions = reactions;
+    if (policy.infectedWounds) {
+      pedView.infectedLife = (id) => preview?.events.body(id);
+      pedView.beforeTurn = (id) => wounds?.detach('n' + id);
+    }
     if (dismember && policy.setting === 'extreme' && profile.tier !== 'low') {
       dismember.canTwitch = (key) => preview?.events.find(key)?.kind === 'infected';
     }
