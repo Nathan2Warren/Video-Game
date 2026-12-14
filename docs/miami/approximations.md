@@ -2032,6 +2032,234 @@ Every footprint (9,982, the 570 LiDAR traces included) and part (447) gets a kit
 
 The view requests a district within 800 m on Low or 1,200 m on Medium and High of any of its hero owner tiles. The extra 300 m on departure prevents repeated rebuilds at the boundary. These are rendering choices. The existing models, survey heights and collider shapes are unchanged. The shipped Breakwaiter front terrace is its 0.45 m porch. The older audit’s 11.33 m roof wing is absent from this record.
 
+## Ocean Drive landmarks (MI6, `assets/miami/facades/`)
+
+Each MI6 hotel was rebuilt against Wikimedia Commons photographs (side-by-sides in the project files, `miami-island/MI6/<place>/compare-*.png`; photos are references only, never bundled). Order of authority: the measured footprint and LiDAR roof, then the photos, then the ticket and the handoff-2 research row (which were wrong about several signature features: fins, storey counts, colours sampled from sunset photos). Every departure from the ticket is a row below. Kit changes made with these records: `docs/miami/facades.md`. Since these registers were written, the kit's glass became a dielectric that mirrors the street (it read sky blue), white stucco takes a stronger warm fill in shade, and café umbrellas hang sagging cloth with a scalloped valance (the Deacon's are square, white with an orange valance, from the 2014 photo); rows that blame the kit for those are kept as the record of why.
+
+### Park Centrale (#1240, `park-central.json`)
+
+Seven Commons photos were read (credits in the record's `refs` and in `pass2/photo-study.md`). "photo" means read
+off one of them; the square-on 2012 view (Elisa.rolle) is the elevation and colour reference, the 2011 P. Hughes and
+2014 Visitor7 views give the corner, the porch and the south wall. The rear and the night look are in no photo.
+Authority: measured data (footprint, 22.23 m LiDAR roof), then photos, then the ticket.
+
+#### Departures from the ticket (the photos win)
+
+| item | what was built | basis | confidence |
+| --- | --- | --- | --- |
+| Storeys (ticket: 6, published) | 7 levels: street level, the sun-room level, five bedroom storeys | every photo; counted on the corner windows and on the centre | high |
+| Storey pitch (ticket: 3.71 m gross) | ground 4.3 m, six storeys of 2.83 m, parapet 0.95 m = 22.23 m | fitted to the measured roof from photo proportions | medium (the ground / upper split is +/- 0.3 m) |
+| Wall colour (ticket `#E3E3D9` pale grey) | white `#f8f8f4` | photo (2011 sunlit white, 2012 overcast white) | high |
+| Trim colour (ticket `#9386A5` violet) | no violet trim. Accents: blue `#416cc2`, lavender `#9299c9` (centre) and `#8c8fc0` (sun room), mint `#62b5a6`, sea green `#4f957c`, royal-blue awnings `#123f8f` | photo; paints tuned on the rendered look against the overcast photo | medium-high |
+| Vertical neon fin with the name (ticket) | none. The name is mint capitals painted down the south wall beside the SE corner window (unlit) and metal letters on the door canopy | photos of 2003, 2011, 2012, 2014, 2017 show no fin | high |
+| Central raised bay / frontispiece (ticket) | the centre and the two blue stripes stand 1.0 m above the corner blocks as a flat parapet; no stepped crown | photo (square-on) | medium for the 1.0 m |
+| Night neon (ticket) | no neon tubes. Canopy letters with lit faces, the sun rooms and octagons lit from inside, a cool white wash | no night photo: an estimate that follows the unlit daytime signs | low |
+| Destruction chunks (ticket criterion 12) | not built here | superseded: heroes are solid until MI14 | - |
+
+#### Estimates and stand-ins
+
+| item | what was built | basis | confidence |
+| --- | --- | --- | --- |
+| Front widths | corner block 4.1 m (corner window bay 2.25 + plain pier 1.85), stripe 0.85 m, centre 5.25 m; window columns 0.42 / 0.9 / 0.42 m wide | photo (square-on: 990 px = 15.15 m; the 55 / 45 split of the block from the 2014 photo) | medium-high (+/- 0.1 m) |
+| Corner windows | glass from the corner on both faces (`corner` windows on both end bays), 1.95 m long and 1.8 m tall, a mullion in the middle from the kit, white bars making four panes by four | photo (2011 crop, 2014: the window is about 0.65 of the storey pitch) | medium-high; the kit's corner post and mullion are thicker than the steel ones |
+| Corner window bay | flush with the pier beside it | photo shows it about 0.3 m proud on both faces; the kit's `crown` backdrop and the parapet discs cannot follow a proud bay, so it stayed flush | low for the relief |
+| Spandrel ribs | three sea-green ribs 5.6 cm thick, 0.14 m apart, centred in each spandrel, 2.3 m long from the corner | photo | medium-high |
+| Blue stripes | 0.85 m wide from the spandrel over the first bedroom tier to 23.2 m; three sea-green lines down the middle; a pale 0.48 x 0.8 m box with three slots at the foot, 0.26 m proud | photo (square-on) | medium-high |
+| Blue backdrop over the corner blocks | 0.5 m above the parapet, three sea-green lines along it | photo | medium |
+| Parapet discs | white painted discs 0.62 m across with a rim (`motif` discs), at 1.9 and 3.6 m from the corner on the front, 1.9 and 4.1 m on the sides | photo for size and place | medium |
+| Centre panels | white panels between the windows of each column, 5 cm proud; a mint line down the narrow ones; three beads and a head 0.1 m past the parapet | photo | medium-high |
+| Chevrons | a mint chevron and a pale embossed one on each white panel of the middle column (0.56 x 0.34 m) | photo (square-on); size by eye | medium |
+| Sun room (level 2) | a lavender box 0.85 m proud of the tower on the front and both sides, 4.1 m along the front and 4.95 m along each side, from 4.15 m to 6.90 m, with a soffit, a sea-green eyebrow on top (1.0 m out) | photo; the real one stands about 1.2 m proud. Kept to 0.85 m so the box stays inside the kit's 1 m limit past a corner and well inside the lot | medium for the look, low for the depth |
+| Sun-room glass | drawn on the box: a white frame, a dark-blue panel `#41607c` that lights warm at night, white bars (lights of three panes by five) | photo for the pane rhythm; it is paint, not kit glass, so it has no reflection or parallax interior | medium by day, low at night |
+| Porch piers | white blocks 0.77 m deep attached to the wall under each end of the sun room (0.5 m wide at the corner, 0.5 m at the inner end, and one at the side's west end), blue dado to 1.4 m, a plain capital | photo shows free-standing piers with an open loggia behind; the kit cannot recess a storey | medium for the street view, low for the depth |
+| Street-level wall behind the piers | white wall with shopfront glass in the pier bay and a 0.7 m window by the corner | photo (2011, 2014: white wall with windows behind the terrace) | medium |
+| Awnings | royal blue, 1.8 m wide between the piers of each sun room, 2.0 m out from the wall, valance bottom 3.2 m above the pavement | photo (2011, 2014: over the inner bay only; 2012 shows them across the band) | medium |
+| Door wall | blue from the pavement to the first bedroom sills, 6.95 m wide, three-part glazed lobby front | photo | high |
+| Octagonal windows | three octagons 0.98 m across at 1.9 m centres over the door, two of 0.7 m at the south entrance: white frame, dark glass panel, a dim lit room at night | photo for size and place; the kit has no octagonal opening, so they are panels on the wall | medium |
+| Door canopy | a pale slab 7.4 m wide, 2.5 m deep, 0.36 m thick, underside 3.5 m above the pavement (2.95 m above the terrace), two thin ledges on its edge for the stepped fascia, no hanger rods | photo (width from the square-on view) | medium |
+| Canopy letters | PARK CENTRALE HOTEL, 6.6 m long, capitals about 0.45 m tall standing on the canopy's front edge, pale steel by day, lit faces at night | photo: separate chrome-outline capitals with dark faces, about 6.4 m long and 0.7 m tall in a condensed face; they read darker than the wall by day, and pale was chosen here so the name reads. The kit's font is wider, so the letters are lower for the same length | medium by day, low at night |
+| Wall name | PARK over CENTRALE (two signs with a gap), mint `#35a48f`, letters on a 0.85 m pitch, from 10.1 m to 20.7 m, unlit; each word is drawn twice 3.6 cm apart to give the kit's light letters the weight of the real bold ones | photo (the real name spans about 9.5 m; the parody name is two letters longer, so it runs about 1 m lower) | medium-high |
+| Terrace | 0.55 m high, 2.8 m deep, rail, six tables; three steps of 0.3 m at the centre (four risers of 0.1375 m) | photo shows about 0.7 m (five risers). Lowered so that no step top is above 0.45 m (the collider rule) and each riser is under 0.17 m; depth chosen to stay short of the mapped footway | medium |
+| South entrance block | blue paint 5 m wide to 7.4 m with a sea-green ledge, a mint frame round a lavender panel, two octagons, a door | photo (2011, 2017); flat, where the real block stands a little proud | medium |
+| South wall | eight bays of paired casements (1.5 m) with a narrow one in every third, six storeys over tall ground-floor windows and a sea-green ledge; three blue discs at the top storey; a slit column and a paired column over the entrance block | photo (oblique: the column count is +/- 1) | medium |
+| North wall | the mirror of the south without the entrance block, the name or ground-floor windows (the next building is 2.9 m away) | one distant photo from the NE | low |
+| Rear wall | four bays (single, pair, pair, single), a service door with a sea-green ledge | no photo | low |
+| Rear third a storey lower | not built | 1937 postcard and 2017 photo show it; the footprint is one four-vertex outline | - |
+| Roof | five AC units; the stair bulkhead at a point about 10 m behind the front, on the centre line | a roof house set back from the front shows in the NE photo; its size is the kit's | low |
+| Flagpole | not built | on the 1937 postcard and the 2003 photo, gone in 2011 to 2017 | - |
+| Site | nothing added: no palms, lantern pedestals, planters, umbrellas or car | the lot has palms in the south garden and by the terrace; left out because this tile has no palm instances yet (extra draw calls) and the tree placement would need a re-run. No car for this hotel | - |
+| Night | 40% of rooms lit, restaurant glow at street level, canopy letters lit (glow 2), sun rooms (glow 0.5) and octagons (0.4) lit warm, cool white wash `#e9eeff` at 0.8 | no night photo | low |
+| Glass colour | kit glass `#46525c`; painted glass `#41607c` chosen to match how the kit's glass renders in shade | measured on the Medium render | medium |
+
+#### Colours
+
+The front is in open shade at 14:00 in the game, so the overcast square-on photo is the target. Pass 2 measured the
+paints as ratios to the rendered white; pass 3 deepened the blue (`#4a6cb8` to `#416cc2`) and the centre (`#9aa1cf` to
+`#9299c9`) by eye against the same photo in a side-by-side. The rendered blue channel runs high on every paint (sky
+light), so the blues read a little more saturated than the overcast photo and close to the sunlit ones.
+
+### The Majestique (#1241, `majestic.json`)
+
+Complete register for this hotel after the third pass (it replaces `../approximations.md` and `../pass2/approximations.md`).
+Built from seven Wikimedia Commons photos (listed with their credits in the record's `refs`). Rows marked **departure**
+leave the ticket for the photos; rows marked **kit** are stand-ins for something the kit cannot build.
+
+| item | what was built | basis | confidence |
+| --- | --- | --- | --- |
+| Storey count | 3 | Photos (2012, 2017, 2020); agrees with the ticket | high |
+| Storey split | Ground 4.3 m, two storeys of 2.85 m (third-floor ceiling 10.0 m), front parapet 2.12 m = 12.12 m | Column profile of the 2012 oblique photo (verticals upright): sills 5.16 and 8.01 m, heads 6.63 and 9.48 m, with the parapet at the measured 12.12 m and the awning head at about 3.85 m (people and kerb in the 2020 photo). **Departure**: the ticket's 4.04 m floor-to-floor is the gross ratio 12.12 / 3 | medium (ratios measured; the absolute scale rests on the awning head's height, about plus or minus 0.2 m) |
+| What the LiDAR 12.12 m is | The top of the front block's parapet (raised bays, 12.12 m). The roof block inside it is 11.95 m, its deck at 10.0 m | Brief: the measured roof is the record's top of parapet. The value is a P90 over the whole footprint and the front block is a quarter of it, so it could be the front block's deck instead; no photo can tell | medium |
+| Rear wing lower than the front block | Main roof 10.4 m (0.4 m parapet over the 10.0 m ceiling); the front block stands 1.72 m above it | 2020 photo (1.7 m on the south-wall crop, measured where the two meet); the 1945 postcard draws the same step. **Departure** from a single 12.12 m box | medium for the step, low for its exact size |
+| How the two heights are built | Main record = rear wing; front block = raised bays (`top` 12.12) on edges 7, 6, 5 and the first 9.78 m of edge 0, plus a `block` volume as its roof | **Kit**: a `wing` volume needs outline vertices at both ends of the step; edge 0 (7th Street) is one straight 38.5 m edge | n/a (workaround) |
+| Front block walls 0.07 m proud of the footprint | Every front-block bay has `out` 0.07 (the frontispiece 0.27) | **Kit**: the main roof's coping runs round the whole outline, raised bays included, and showed as a ledge across the white front at 10.4 m. Proud bays stand in front of it. The front therefore oversails the measured footprint by 7 cm (inside the ticket's 0.5 m) | n/a (workaround) |
+| Front bay widths | Wings 4.14 m, centre 4.64 m | Row profiles of the 2012 head-on photo with its perspective solved from the four verticals (two rows: 4.17 / 4.57 and 4.11 / 4.70); the 2012 oblique photo's gap-to-frame ratio (1.57) fits these. The second pass built 4.37 / 4.18 | high (about plus or minus 0.1 m) |
+| Wing windows | Three single windows per storey, 0.8, 0.76 and 0.8 m wide, 1.45 m tall | Same row profile: 0.76 to 0.83 m wide, with the two ribs between them at 1.54 and 2.60 m from the corner. The kit caps a window at its bay less 0.3 m | high |
+| Centre | Proud 0.2 m of the wings, pale grey; piers 1.37 m; fluted panel 1.9 m with one 1.8 m two-light window per storey | Row profile for the widths; the 0.2 m projection estimated from the return visible in the 2020 photo | medium |
+| Fluted panel | Three white ribs (0.24, 0.48, 0.24 m) with 0.47 m grey flutes, 0.1 m proud of the grey bay, from the awning to 12.1 m, broken at the windows | Row profile (0.26, 0.47, 0.48, 0.49, 0.21). The real relief is folded, with a zigzag foot over each window: built as flat ribs. **Kit** (no folded relief) | medium (pattern), low (relief) |
+| Window hoods on the centre | A 0.28 m ledge over each centre window | The real hood is the zigzag foot of the fluted relief | low-medium |
+| Frontispiece top | Shoulders 0.5 m wide at 12.4 m, the rest 12.65 m (plus 0.1 m copings) | 2012 photos: the step is 0.5 m in from each side; the slanting line the second pass read as a gable is the side return's top edge. Heights 0.22 to 0.33 m and 0.38 to 0.8 m above the wings on different photos | medium |
+| Yellow frames | Legs 0.33 m, 0.22 m in from the corner and from the centre; inner leg from the second-floor sill, outer from the awning; head a flattened gable: outside flat 0.9 m at 11.58 m sloping to 11.34 m at the corners, inside flat 0.8 m at 11.05 m sloping to 10.77 m at the legs | Row and column profiles of the two 2012 photos (legs 0.30 to 0.34 m; head 0.53 m thick in the middle; outer edge 0.14 to 0.2 m lower a metre off centre). **Kit**: slopes are stepped bands under `motif` diamonds whose visible quarters are the fillets | medium-high |
+| Pink ribs | Two per wing, 0.09 m wide, from the awning to the frame's head | Row profile (0.08 to 0.1 m) | high |
+| Frieze under the parapet | Grey band 3.15 m long, 0.22 m tall, centred over the frame, with a run of ten paler diamonds | 2012 head-on photo (0.65 to 3.8 m of the wing; a lattice of X relief). Diamonds stand in for the lattice | medium |
+| Wall colour | `#fbf8f2` (white, a breath warm); ribs `#ffffff` | Sampled: sunlit white `#fcf1ef` (2020), overcast `#acaba6` (2012). The second pass's `#f5f0e6` rendered light grey (198 of 255 in the shaded front). **Departure** from the ticket's cream `#F2E8D7` | high that it is white |
+| Yellow | `#e4ae48` | Sampled `#e1bd83` to `#ebc47d` sunlit, `#af915b` overcast. More saturated than the samples because the shaded front washes it out; in the render its ratio to the wall (0.97, 0.84, 0.59) is near the overcast photo's (1.02, 0.84, 0.53). **Departure**: the ticket's accent `#739B9B` (grey-teal) is not on the building | medium |
+| Pink | `#c4526a` | Sampled `#b66b77` (shade), `#854a51` (overcast); deepened for the render | medium |
+| Centre grey | `#c2bfbd`; frieze `#a9a7a8` with `#d3d1cf` diamonds | Centre sampled at 0.88 of the white in both 2012 photos (0.89 in the render), the frieze at 0.78 | medium |
+| Awning green | `#1f3b15` | Sampled (45, 58, 42) overcast, `#5d7c65` sunlit valance. The awning renders paler and bluer than its hex, so the hex is a dark olive | medium (rendered look), n/a (hex) |
+| Glass and frames | Glass `#b7bab7`, frames `#ece8e1` | Most windows show pale blinds, a few are open and black; one glass colour for all. The render still reads sky blue | low |
+| Sign | MAJESTIQUE, the kit's sans capitals about 0.55 m tall in a 5.8 by 1.0 m quad, centred on the front, standing on the awning's head 0.23 m off the frontispiece; flat steel grey `#4d4a46` by day (`tube: false`), green `#35e874` at night, glow 5 | Real: MAJESTIC, serif brushed-steel capitals about 0.73 m tall and 4.95 m long, centred (its apparent offset to one side on each photo is parallax: it stands off the wall), green-white at night (2018). Ten letters for eight, so the cap height is under the real one and the run 0.85 m longer. **Departure** from the ticket's vertical neon name on a stepped fin: there is no fin. **Kit**: no serif face | high (place, colour), medium (size) |
+| Awning | Canvas slope from 3.85 m at the wall to 3.0 m at 3.3 m out, 0.25 m valance, over a green slab 2.6 to 3.0 m with no rods; 1 m returns along the south wall (6 m) and 7th Street (6 m); front awning and slab run 1 m past both corners | 2020, 2017 photos (front and south return). Depth = terrace depth. The 7th Street return is a guess (the 1945 canopy wrapped that corner). The slab stands in for the real awning's boxed head | medium (front), low (7th Street return) |
+| Terrace | 3.3 m deep, 0.34 m high (two 0.17 m risers), across the front and 1 m past each corner; tubular rail; ten tables; steps 3.2 m wide on the door's axis | Photos: a raised terrace full of tables, with a white lattice balustrade from 2012 to 2018. Depth from the room to the sidewalk; the 1 m past the north corner is for symmetry (the steps sit on the porch's middle). **Kit**: the rail stands in for the lattice | medium |
+| Ground floor of the front | A glazed double door in every window bay and in the fluted panel | Photos (2018 night, 2020): the restaurant front is glazed from end to end. **Kit**: a bay keeps one width for its whole height, so the three-window wings cannot have one wide shopfront below | low-medium |
+| Yellow umbrellas | Not built | They stand on the public sidewalk café band in front of the terrace (ticket #1449's ground), and the kit puts no umbrella under an awning | n/a |
+| South wall of the front block | Two columns of two-light windows; yellow blocks between and beside them; a yellow bar by the corner | 2020, 2017, 2014 photos; positions by eye (the palm hides part). The real east column is a stair window half a storey off the others | medium-low |
+| 7th Street face, front block | Two yellow-framed two-window panels (the front's frames at 3.0 m) either side of a proud grey fluted pier with windows and a restaurant window under the awning return | 1945 postcard only (it draws exactly this, in 1945 colours, with windows on the ground floor); today's paint assumed to follow the front | low |
+| 7th Street face, rear wing | Nine bays of two-light windows 3.2 m apart, a thin eyebrow over each upper storey, two side doors (dim at night: `service`) | 1945 postcard (eyebrows, window rhythm); doors guessed | low |
+| South side of the rear wing, alley | Plain: two-light windows every 3.3 m; one alley door (dim at night) | 2020 photo shows two window columns of the rear wing; the rest guessed | low |
+| Roof | Five AC units and a stair bulkhead on the rear wing, one unit on the front block's sunk deck | Nothing visible above the parapets in any photo | low |
+| Night | Green-white sign (glow 5) with its halo, restaurant-lit ground floor, 8 % of upper windows lit, a weak cool facade wash (`#c9d6e8`, strength 0.3) | 2018 night photo: sign and terrace bright, upper windows dark, facade a dim blue-grey | medium |
+| Palms, flagpole, parked car | None | The one palm in the photos stands in the public sidewalk; no flagpole in any photo; no car for this hotel | n/a |
+| Sidewalk clearance | Terrace 3.3 m, steps to 3.6 m from the front wall | Ocean Drive's centreline is 11.18 m from the wall and the drawn carriageway 5.0 m wide: 5.08 m of pavement stays between the steps and the carriageway (the ticket's café band and clear path need 4.42 m). Measured the same way (from the foot of the steps), the shipped Coloni leaves 5.04 m and the Breakwaiter 4.72 m | measured |
+
+### The Avalone (#1242, `avalon.json`)
+
+This replaces the first- and second-pass registers. Sources, in order of authority: the measured footprint (OSM way
+380861898, 12 vertices) and LiDAR roof (11.8 m); the photographs (Visitor7 2014, CC BY-SA 3.0; Codera23 2019,
+CC BY-SA 4.0; P. Hughes 2020, CC BY-SA 4.0; ABIJXY mid 2000s, CC BY 3.0; a c.1950 postcard, public domain); the
+ticket and research row only where the photographs are silent. Every departure from the ticket is a row.
+
+Positions: `u` is metres along the Ocean Drive front (edge 11) from the 7th Street corner; `out` is metres in front of
+that wall.
+
+| item | what was built | basis | confidence |
+| --- | --- | --- | --- |
+| Footprint | The 12-vertex footprint, unchanged | measured (OSM) | high |
+| Roof height | 4.2 + 2.9 + 2.9 + 1.8 m parapet = 11.80 m | measured (LiDAR 11.8 m) | high |
+| Storeys | 3 | photos (all five) | high |
+| Storey split (ticket: 3 at about 3.93 m) | Ground 4.2 m, upper storeys 2.9 m, parapet zone 1.8 m. Departure from the ticket's even split: the photos show a tall ground floor, two short bedroom floors and a tall attic parapet with vents | proportions on the 2014 and 2020 photos against the 11.8 m roof | medium (each level within about 0.2 m) |
+| Paint scheme (which year) | The 2020 scheme: white walls, yellow tower, emerald green edges and green sill courses. The 2014 photo shows the scheme before the repaint: tower a paler buff yellow, edges mint, **sill courses pink**, a window in the tower top. 2020 is built because it is the photo in full neutral sun (BRIEF2's colour rule), the building as it stands, and the state the tower's geometry was read from. To switch to 2014: sill courses (the `eyebrow` features 0.085 thick) to `#d294ac`, `accent` to `#58aa92`, `accent2` to `#f0d6a2` | P. Hughes 2020 against Visitor7 2014 | high that it was repainted; medium on exact hues |
+| Wall colour (ticket: `#F1E9D6` cream) | `#ffffff`, the whitest the kit takes. Departure: every photo shows white walls. The game still renders them about `#c5c9cc` on the shaded east front at 14:00 (Low) against `#e7e5e4` sunlit in the 2020 photo: the lighting, not the paint | sampled on the 2014 and 2020 photos and on the game shots | medium |
+| Accent colour (ticket: `#5A9CA0` teal) | `#1f9a7a` green on ledge edges, sill courses, vent louvres, the sign's rail. Departure: no teal in the photos (the 2014 mint is nearest to it) | sampled on the 2020 photo | medium |
+| Tower colour | `#f6c452` yellow, more saturated than the sample (`#eec373`) because the game's light renders it paler | 2020 photo, checked in the side-by-side | medium |
+| Strips beside the upper windows | Pale grey paint `#b4bac6`, 0.43 m wide each side of every window pair, sill to eyebrow, 4 cm proud | 2014 photo (`#a6abb5` against `#babbbf` wall) and 2020 photo (`#c3c4c6` against `#e7e5e4`) | medium |
+| Glass and frames | Glass `#748a93`, frames `#e6e8ea`. The real windows read lighter still (white blinds) and have horizontal glazing bars | photos; the kit's glass mirrors the sky | low |
+| Corner (ticket: rounded corner) | A square corner tower, 4.3 m on each street face. Departure: no photo shows a rounded corner | 2014, 2020 photos and the postcard | high |
+| Tower height | Top of the flat roof slab at 13.8 m (2.0 m above the main parapet). Three measures on the 2020 photo gave 13.8 to 14.7 m, so it may be 0.3 to 0.6 m short | proportion on the 2020 photo | medium to low |
+| Tower depth | 4.3 m square in plan | widths from the photos; depth assumed equal | medium |
+| Corner window bay | Glazed round the corner on both upper storeys (the kit's square glazed corner: two lights each side of a slim post), 2.3 m each way, 1.64 m high, between proud grooved white spandrels (0.35 m). The glass stands in the tower's plane, 0.35 m behind the spandrels' face; the real glass is flush with them (a bay cannot be proud on some storeys only) | 2020 photo | medium |
+| Corner slabs | Green-edged white slabs 0.9 m out over each corner window, wrapped 2.75 m round the corner, three stacked at the top (11.75, 12.15, 12.55 m); a green sill slab at 4.95 m. The real slabs' triangular gussets are not built | count and position from the 2020 photo; depths estimated | medium (count high, depths low) |
+| Tower roof | Yellow fascia 0.55 m deep from 13.25 m, oversailing 0.5 m, white cap. The real fascia looks thinner and flares | 2020 photo | medium to low |
+| Flagpole | On a bracket of three stepped green slabs on the tower's front at u 3.6 m; the pole's foot at 12.9 m, 5.8 m tall (top 18.7 m), passing the roof slab's edge | 2020 and 2019 photos (about 5 m of pole over the tower roof) | medium |
+| Flag | A plain green flag. The real pole flies the US flag (the postcard shows a white AVALON pennant); the kit's flag is one colour | photos; kit limit | low |
+| Bay rhythm, Ocean Drive | Tower 4.3 m, then five window pairs per upper storey at 3.31 m centres (5.46, 8.77, 12.08, 15.39, 18.68 m) | projective fit to the window centres in the 2014 photo over the 20.32 m face | high (plus or minus 0.15 m) |
+| Windows | Pairs 1.75 m wide, 1.7 m high, sills at 5.07 and 7.97 m | photos | medium |
+| Eyebrows | White ledges with a green edge, 0.65 m out, undersides at 6.88 and 9.78 m, from the tower to the north end with a short return | photos; depth from shadows | medium |
+| Sill courses | Thin green courses under each upper window row (pink in 2014: see the paint scheme row) | 2020 photo | high for 2020 |
+| Parapet (ticket: stepped cap) | Flat parapet. Four square louvred vents (0.72 m, yellow surround, green louvre) over the piers and a row of five small slots over each window. Departure: no photo shows a stepped cap | 2014 and 2020 photos | high on the layout, medium on sizes |
+| Rooftop sign (ticket: rooftop sign AVALONE) | None. Departure: no photo, 1950 to 2020, shows a rooftop sign; the name stands on the entrance canopy | all photos | high |
+| Name sign | One sign: separate letters "A V A L O N E", about 0.64 m tall over 6.2 m, standing on a 0.16 m green rail on the canopy, centred 10.6 m from the corner; flat deep green letters by day (`#1b7f55`, no tube outline), pale green-white glow at night. The real name has six letters about 0.85 m tall over about 5.2 m: the seventh letter and the kit's fixed letter spacing make ours lower and wider | 2014 photo (day), 2019 photo (night) | medium |
+| Canopy | Flat slab, underside 3.4 m, 0.28 m thick with a green edge, 2.2 m out, from the corner to 16.0 m, wrapped 4.3 m onto 7th Street; built as a ledge (no rods, as the real one) | 2014 and 2020 photos | medium (depth plus or minus 0.4 m) |
+| Entrance | A glazed double door in the bay centred 12.08 m from the corner, between two white pilasters. The real door is about 0.6 m further south, in a recessed loggia behind two free-standing columns (the kit centres a door in its bay and cannot recess one storey) | 2014 photo | low |
+| Ground-floor openings | Glazed double doors (1.8 m wide, 3.0 m high) as the dining room's tall windows in the tower and the two bays south of the entrance and on 7th Street; one framed picture window (2.3 by 1.7 m) north of the canopy. They replace the second pass's full-bay shopfronts, which read larger and darker than the photos. The kit lights `door` openings as the restaurant at night; a plain window kind would stay dark | 2014 and 2020 photos (tall glazing from near the terrace floor to about 2.8 m, 1.7 to 1.9 m wide, white wall between) | medium |
+| Terrace | Raised 0.30 m (two risers in the photos), 3.0 m deep, from the corner to u 9.5 m, four café tables, no rail. The real terrace runs to about 10.3 m (the door's south jamb); it stops 0.8 m short here so the entrance steps sit in front of the kit's centred door and the `?at=avalone` walk line meets the steps, not the wall's end | 2014 photo; walk line | medium |
+| Entrance steps | One flight the whole width of the landing (u 9.55 to 14.2 m): two risers of 0.15 m, one 0.3 m tread, reaching 3.3 m out | 2020 photo (broad red-tiled steps); risers by the kit's rule | medium |
+| Terrace wall | White wall 0.98 m high round the terrace with a row of dark square openings (0.26 m at 0.56 m centres, 0.62 m up), white coping. The real openings are see-through (a splayed infill in 2020); the coping was mint in 2014 | 2014 and 2020 photos; the kit's openings are painted insets | medium |
+| Terrace on 7th Street | Not built. The real terrace and wall turn the corner onto 7th Street; the public footway there is 0.5 m from the wall | 2020 photo against the map | high that it is missing |
+| Palms | Four small palms (3.3 to 3.7 m): two on the terrace by the entrance (u 7.0 and 8.75 m, 2.55 m out), two in front of the north window (u 16.6 and 19.3 m, 0.95 m out). The real ones are potted areca-type palms; ours are the game's coconut palm scaled down | 2014 photo (four small palms in those places) | medium |
+| Parked car (ticket: classic car at the entrance) | The game's sedan in yellow `#e8b530`, nose south, centred u 17.3 m and 3.08 m out (2.08 to 4.08 m: inside the 4.18 m lot, clear of the steps by 0.68 m). The real one is a yellow and white 1950s convertible at the kerb, in the parking lane. The game has no period model and one paint colour; no new model was sourced | 2014 photo; the integrator's placement rule | low as a likeness |
+| 7th Street face (corner block) | Tower 4.3 m at the corner, then three window-pair bays over 9.26 m with the same eyebrows, sill courses, strips, two vents and slots; a canopy-level ledge; glazed doors on the ground floor | 2020 photo (two or three bays show between palms) | medium on the dress, low on the count |
+| Court, alley and party walls | Plain white walls: pairs with shallow ledges on the set-back south wall, singles on the return, alley and north party wall, one alley door (a service door: dim at night) | no photo shows them | low |
+| Court walls | Two low walls along the 7th Street lot line, kept from the first pass | estimated | low |
+| Night look (ticket: neon estimate) | Green tubes along both eyebrow edges and the canopy edge (their day colour is the ledge's green), the name glowing green-white, lit share 0.25, the wash set to a pale green at 0.3 strength. The 2019 photo's walls are darker, with green only on the spandrels and the sign band; one wash covers the whole building | 2019 night photo | medium on the tubes, low on the wash |
+| Roof plant | Four units and a bulkhead, out of sight from the street | estimated | low |
+| Ticket hex colours | Superseded by the photos (rows above) | photos | n/a |
+| Destruction chunks (ticket criterion 13) | Not done: heroes are solid until MI14 | brief | n/a |
+
+### The Deacon (#1243, `beacon.json`)
+
+The complete register for this hotel after the finishing pass; it replaces the earlier ones.
+
+Sources, in the order they win: measured data (the OSM footprint, the 14.67 m NOAA 2021 LiDAR roof), then two Wikimedia
+Commons photos, then the ticket. The photos, both taken from the south-east (the Colony is beyond the hotel's right end):
+`Beacon Hotel (Miami Beach)-1.jpg` by Visitor7, 16 March 2014, CC BY-SA 3.0 (day, low warm sun) and
+`Beacon Hotel at Night.jpg` by Sandor Photography, May 2006, public domain (dusk, neon on). "Photo" below means read
+off those two. Nothing shows the north side, the back, the roof from above or the ground floor behind the terrace.
+"u" is metres along the front from its south end.
+
+#### Departures from the ticket (the photos win)
+
+| item | what was built | basis | confidence |
+| --- | --- | --- | --- |
+| Storey count (ticket: facade row 3 at 4.89 m, estimated; OSM 5) | 5 on the tower, 3 on the south wing; 3 at 4.89 m rejected | counted on both photos | high |
+| Sign (ticket: a raised vertical neon sign reading DEACON, same six-letter stack) | no vertical sign: DEACON over HOTEL in separate horizontal letters on the proud band over the porch roof | both photos: the real building has no blade, fin or roof sign; its name is BEACON over HOTEL in metal letters there | high |
+| Wall colour (ticket: `#EDE2CB`) | white `#f8f7f3` | the 2014 photo is in orange low sun (sunlit wall about `#ffe9c2`, the same wall in shadow `#9a98a2`, at dusk `#848e99`): the paint is neutral white, and the ticket's hex matches the sunlit part | high |
+| Band colour (ticket: pastel bands `#79A7A1`) | no coloured bands: the bands between the window rows are relief in the wall's white; the accents are royal blue lines `#1e3791` and turquoise ornament `#3fa7c9` | both photos | high |
+| Night colours (ticket: saturated neon blue and red) | cyan `#19b4ff` scallops and arcs, a blue-washed centre bay, white-burning pilasters, the name dark on a white-lit band; no red | 2006 photo: the only red in it is car tail-light trails | high |
+| Massing (ticket: raised sign bay with low side wings) | a five-level tower on the north 13.24 m of the front and one three-level wing on the south 7.36 m; nothing lower on the north | both photos | high for the front |
+| Corner frontage (landmarks.json features) | not a corner building: a party wall each side | buildings.json: The Avalone holds the 7th Street corner, a CVS stands to the north | high |
+| Sign lighting (ticket: neon sign) | letters unlit (`glow: 0`), steel grey `#6a7076`; a flat panel behind them glows white at night | photos: brushed-metal letters by day; at night they stand dark in a white halo | high |
+| Destruction (criterion 12) | built solid | superseded by the brief: heroes are solid until MI14 | n/a |
+
+#### Estimates
+
+| item | what was built | basis | confidence |
+| --- | --- | --- | --- |
+| Roof height | tower parapet top at 15.10 m: 0.43 m over the LiDAR's 14.67 m, inside the 0.5 m tolerance; the centre and the V piers rise to 15.25 and 15.30 m as ornament | the photo's proportions put the real parapet top near 16.3 m and the roof deck near 14.5 m, so the LiDAR figure reads as the deck; the kit's roof is the parapet top, so the elevation is compressed about 7% and the tolerance is used | medium |
+| Storey split | ground 3.4 m, four storeys of 2.525 m (tower deck 13.5 m), parapet 1.6 m; wing 3.4 + 2 x 2.525 + 1.6 = 10.05 m | fitted to the roof height above; photo proportions | medium |
+| Tower and wing widths | tower 13.24 m, wing 7.36 m | projective fit on the night photo on the measured 20.60 m front (second pass); it agrees with my fit on the day photo | medium (plus or minus 0.5 m) |
+| Bay rhythm of the tower | flank 2.5, disc strip 0.7, pilaster 0.8, V pier 1.15, centre 2.94, mirrored | between two projective fits of the day photo: mine (2.59, 0.65, 0.85 + 1.16, 2.76) and the second pass's (2.3, 0.82, 1.9, 3.2) | medium (plus or minus 0.2 m) |
+| Windows | flanks and wing: two-light pairs 1.5 m wide, 1.42 m tall; centre: two singles 0.78 m wide on storeys 3 to 5; none on the tower front at the second storey (behind the sign band); glass `#46545c` | photo | high for kind and place, medium for size |
+| Depth of the tower and the wing | both run the whole 40 m depth: the tower along the north side, the wing along the south | the day photo shows the tower's south wall and its roof rail receding a long way; no aerial view | low |
+| How the tower is built | the main volume is three storeys over the whole footprint; the tower's two upper storeys are one block on its roof, and on the front the tower's bays are raised to its parapet with their own fourth and fifth storey windows | kit: a volume's wings must follow outline vertices, so the split is made this way; the look is the photo's | n/a (method) |
+| Sign band | the tower front's second storey stands 0.32 m proud from 3.4 m to a ledge at 5.4 to 5.49 m and runs 0.3 m past the tower's south corner | photo (the piers stand on its ledge; its top is level with the wing's second-storey window heads); the projection is a guess | medium; low for the projection |
+| Relief panels on the sign band | four plain raised panels (a wide one under each flank with two bars, a narrow one each side of HOTEL with one bar), each bar with a cap and a foot | photo shows bas-reliefs of fluted columns and fountain sprays; the kit has no figured relief | low: a stand-in |
+| Name | DEACON about 4.2 m wide with 0.66 m capitals over HOTEL about 3.0 m wide with 0.55 m capitals, centred on the tower's axis | photo: BEACON about 4.1 m wide with 0.7 m capitals, HOTEL about 3 m; the kit sets the letter size from the sign's box | medium |
+| Lit panel behind the name | a two-tier flat panel (4.8 m wide behind DEACON, 3.0 m behind HOTEL) that glows white at night; by day it is drawn in a colour calibrated to render as the stucco does | 2006 photo: a white halo round the dark letters; the kit has no soft back-glow, so a hard-edged panel stands in | low: a stand-in |
+| Piers | each side: a pilaster 0.8 m wide, 0.2 m proud, to 14.95 m, with two royal-blue lines 0.26 m apart; a V pier 1.15 m wide, 0.27 m proud, to 15.3 m, with a blue V 0.9 m wide at its head | photo; projections and rises estimated | medium |
+| Pier and centre lines | neon tubes on a 0.1 m painted line, royal blue by day; at night the pilasters' burn white and the centre's two burn blue. The centre's two stand 7 to 9 cm proud so the main roof's coping lip does not cut them | both photos | high for the look, medium for the sizes |
+| Night wash | the centre bay between its two edge lines is flat panels round the windows that glow blue `#1088ff` at night (the photo's wash samples near `#6ca1da`; the game's renders `#7296d6` on Low and `#7a9dd9` on Medium); each pilaster carries a panel that glows white and the V pier beside it one that glows dimmer | 2006 photo: the centre is washed saturated blue and both piers burn white, brightest at the pilaster's tubes; the kit's tube halo is a fixed 0.8 m card, so flat lit panels stand in. By day the panels are drawn in a white calibrated in the game (`#f2d6bf` in the lit slot renders within 3 levels of 255 of the shaded stucco at 14:00, Low and Medium), and stay smoother than the stucco round them | medium for the look; a stand-in |
+| Disc strips | each strip 0.7 m wide, 0.06 m proud, to 14.75 m: ten sunk discs 0.3 m across alternating with nine diamonds, drawn darker than the wall (`#bfbcb4`), under a cap of four fluted ribs | photo (count and sizes estimated; the real ones are pierced or sunk) | medium |
+| Centre reliefs | a U outline 0.34 m wide, 0.55 m tall between the centre's two windows on each of its three storeys, lit pale at night, the panel's white by day (so hardly seen) | 2006 photo shows a U-shaped relief there on each storey; size estimated | low |
+| Scallop row | five U's of turquoise tube 0.36 m wide, 0.9 m tall, joined at their heads, under the centre parapet; cyan at night | both photos | medium |
+| Parapet arcs | a turquoise half-ring 1.45 m wide, 0.15 m thick on each flank's parapet and on the wing's; cyan at night | both photos | medium |
+| Parapet shoulders | square | photo shows rounded shoulders on the flanks; the kit has no curved parapet | not built |
+| Spandrel bands | three flat raised bands 0.2 m tall, 45 mm proud, between each row of windows on the flanks, the centre and the wing | photo | medium |
+| Wing parapet | the main volume's 0.69 m parapet with a 0.91 m, 0.8 m thick crown on it along the front, the south side and the back | so that the main roof's coping lands on the tower's fourth-storey sill line (behind a spandrel band) instead of crossing its windows; from above the wing's parapet is thicker than real | medium |
+| Flagpole | a 4.4 m pole behind the centre parapet with a one-colour royal blue flag | 2014 photo shows a pole with a United States flag; the kit's flag is one colour | medium; the flag is a stand-in |
+| Roof rail | a pipe rail along the tower's south roof edge, `#9c4a40` | 2014 photo (thin, red-brown) | medium |
+| Tower's south wall | pair windows every 4.4 m on the two storeys above the wing | photo shows pairs and singles at irregular spacing | low |
+| Wing's south wall | a single window every 5 m on the upper two storeys, blank at the ground | hardly visible in the photos (the Avalone's side yard) | low |
+| North wall | blank | not in any photo; it faces the CVS 0.9 m away | low |
+| Back | pairs and singles, one service door | not in any photo | low |
+| Ground floor | shopfronts behind the terrace, a pair of glazed doors on the tower's axis | hidden by umbrellas in both photos | low |
+| Terrace | 2.5 m deep, 0.45 m high, a 1.23 m wall (0.78 m above the terrace floor) round it with pale square insets every 1.9 m, seven café tables | photo shows a raised terrace behind a low striped wall with round grilles; depth set by the lot (3.14 to 3.35 m between the front wall and the public walking band); the stripes are not built and the grilles are square | medium |
+| Steps | one flight of three risers of 0.15 m with 0.3 m treads, 8.76 m wide (u 9.6 to 18.36), centred on the tower's axis; it reaches 3.1 m from the wall | not visible in either photo. The width is set by the game: the `?at=deacon` place looks at the footprint's centre and its line meets the front at u 10.6 to 11, so a narrow flight on the axis left a walker facing the terrace wall | low |
+| Umbrellas | six white octagonal umbrellas 3.5 m across, their rims 2.8 m above the pavement, the outer edges up to 0.4 m over the public band | photo: five large square market umbrellas, white (2006), white with an orange valance (2014); the kit's are one-colour octagons. Six, so that none stands on the walk from the steps to the doors | low: a stand-in |
+| Porch roof slab | a 0.9 m deep, 0.14 m thin slab along the whole front at 3.26 m | photo shows a thin roof edge over the ground floor behind the umbrellas; depth guessed | low |
+| Rooftop plant | three AC units and a stair bulkhead on the tower, two units on the wing | not visible | low |
+| Lit windows | 30% of rooms | 2006 photo shows about a fifth lit at dusk | low |
+| Wash | cool white `#e3ebff`, strength 0.85 | 2006 photo: the front is floodlit a cool white | low |
+| Colours | wall `#f8f7f3`, trim `#ffffff`, royal blue `#1e3791` (tubes `#12277a` by day, which the lit slot renders lighter), turquoise `#3fa7c9`, night cyan `#19b4ff`, night white `#f2f6ff` | sampled from the photos and adjusted by eye in the game (the day photo's light is orange, the night photo's is dusk blue) | medium |
 ## Tower podiums (#1422, `assets/miami/towers/*.json` -> `assets/miami/tower-table.json` -> the tables `miami/<district>-towers`)
 
 The tower kit's first step: the foot of every tower in the blockout is drawn by the podium kit instead of grey massing. 301 entries: 253 towers and flagged podium polygons, and 48 lower polygons that adjoin a tower as its podium (heroes, towers shown under construction, and civic landmarks such as the Freedom Tower, the courthouse, the duPont Building and the Clark Center left out: their own landmark tickets build them). What is measured, what is estimated and what is a visual guess:
@@ -2148,7 +2376,7 @@ Above its podium every kit tower is now drawn by the tower kit: 248 shafts on 24
 - Parks under 4,000 m² are left out, and so are the island sights that duplicate a marina or island row and the basins and breakwater arms. No spot is found on the game's land for Yacht Haven Grande at Island Gardens, Rickenbacker Marina, Hobie Island Beach Park, Virginia Key Beach North Point Park, Monument Island and the Flagler Memorial, so they have no link or pin yet: `NO_LAND_YET` in the generator lists them with the ticket that builds their land, and the generator fails on any other miss.
 - Rows whose pins share one point (a hotel and its pool club, clubs in one building) get one pin carrying every name ("Club Void · Lloyd · The Bedrock"); each keeps its own link.
 
-Hand-placed spots in `places.ts` keep their coordinates (#1515 AC8). Where a generated row has the same id (`brooklyner`, `breakwaiter`, `coloni`, `cardoza`, `star-island`, `watson-island`, `fisher-island`, `miami-marina`, `miamarina`, `lummus-park`, `bayfront-park`, `brickell-key`), the hand spot is the link and the row gives only the pin. Four new hand spots: `ocean-drive-night` and `bay-night` share the Ocean Drive and bay-skyline spots, since the link can't set the clock (add `&time=22`). `crane-sites` stands on Brickell Key's south-west seawall facing west, so the three crane sites fall within one view, though 1.4 to 2 km off. `downtown` stands on the sidewalk 26 m south of the map's Downtown pin, which sits on a block.
+Hand-placed spots in `places.ts` keep their coordinates (#1515 AC8). Where a generated row has the same id (`brooklyner`, `breakwaiter`, `coloni`, `cardoza`, `star-island`, `watson-island`, `fisher-island`, `miami-marina`, `miamarina`, `lummus-park`, `bayfront-park`, `brickell-key`, and MI6's `park-centrale`, `majestique`, `avalone`, `deacon`), the hand spot is the link and the row gives only the pin. Four new hand spots: `ocean-drive-night` and `bay-night` share the Ocean Drive and bay-skyline spots, since the link can't set the clock (add `&time=22`). `crane-sites` stands on Brickell Key's south-west seawall facing west, so the three crane sites fall within one view, though 1.4 to 2 km off. `downtown` stands on the sidewalk 26 m south of the map's Downtown pin, which sits on a block.
 
 Name rules (`nameRule` in `landmarks.json`, `tools/miami/py/name_rules.py`): every named tower counts as a brand until the owner says otherwise. Only towers named by their address (830 Brickell, 1450 Brickell, 1010 Brickell, 50 Biscayne, 900 Biscayne Bay) are `plain`.
 

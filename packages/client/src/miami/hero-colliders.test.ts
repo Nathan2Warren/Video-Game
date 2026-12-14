@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { facadeLayout, heroColliderMesh, HERO_POOL_STEP, heroColliders, insideRing, layoutRing, placeFacade, placeFootprint, recordRoofM, type FacadeShape, type HeroSolidKind } from '@game/shared/miami-heroes';
 import { buildDeco, type DecoSlot } from './deco-kit';
 import { loadFacadeRecords, loadHeroFootprints, type HeroFootprint } from './deco-heroes-view';
+import sample from './__fixtures__/deco-sample.json';
 
 /**
  * The hero hotels' colliders against what the Deco kit draws (issue #1573, acceptance 3): vertical rays on a 0.5 m grid
@@ -13,7 +14,9 @@ import { loadFacadeRecords, loadHeroFootprints, type HeroFootprint } from './dec
  *
  * What is too thin to be on the grid's scale is left out on both sides: the drawn furniture (café tables and chairs,
  * umbrellas), rails and their posts, mullions, sills and window frames (a point within 0.3 m of a rail or post line, or
- * of a café table, isn't compared), and the city's palm model isn't in the kit's buffers (its planter is).
+ * of a café table, isn't compared), and the city's palm model isn't in the kit's buffers (its planter is). Nor is a
+ * parked car's model (the view instances the game's sedan): its box is left out of the collider side here, and
+ * deco-kit.test.ts holds it to the car's size.
  */
 
 /** Slots that are solid surfaces (glass sits in the wall's reveals; neon, halos and water aren't solid). */
@@ -94,7 +97,7 @@ interface Compared {
 }
 
 async function compare(r: FacadeShape, fp: HeroFootprint, drop: readonly HeroSolidKind[] = []): Promise<Compared> {
-  const solids = heroColliders(r, fp).filter((s) => !drop.includes(s.kind));
+  const solids = heroColliders(r, fp).filter((s) => !drop.includes(s.kind) && s.kind !== 'car');
   const mesh = heroColliderMesh(solids, -1, 0, 0);
   const coll = new Columns(mesh.vertices, mesh.indices);
   const draw = drawn(r, fp.outline);
@@ -115,13 +118,18 @@ async function compare(r: FacadeShape, fp: HeroFootprint, drop: readonly HeroSol
   const roof = recordRoofM(r) + 20;
   // The drawn outline: rounded corners swept (a point outside the arc but inside the sharp footprint is outside).
   const ring = layoutRing(facadeLayout(r, fp.outline), fp.outline);
+  // A pylon standing on the ground outside the walls (Park Centrale's corner piers) reaches past LOW_RAY, so a ray from
+  // there would start inside it and meet whatever the kit tucks into it: over one, both are cast from just over its top
+  // (under anything wider above it, like the piers' upper pylon), so the pier itself is what they compare.
+  const tall = solids.filter((s) => s.kind === 'pylon' && s.y0 < LOW_RAY && s.y1 > LOW_RAY).map((s) => ({ ring: s.rings[0]!, top: s.y1 }));
   for (let x = Math.min(...xs) - pad + STEP / 2; x < Math.max(...xs) + pad; x += STEP)
     for (let z = Math.min(...zs) - pad + STEP / 2; z < Math.max(...zs) + pad; z += STEP) {
       if (thin.some((f) => f(x, z))) continue;
       // Within 0.3 m of the footprint's outline the wall's reveals, sills and plinth are finer than the grid.
       if (ring.some((p, i) => segDist(x, z, ...p, ...ring[(i + 1) % ring.length]!) < 0.3)) continue;
       const inside = insideRing(ring, x, z);
-      const from = inside ? roof : LOW_RAY;
+      const pier = inside ? [] : tall.filter((t) => insideRing(t.ring, x, z));
+      const from = inside ? roof : pier.length ? Math.max(...pier.map((t) => t.top)) + 0.05 : LOW_RAY;
       const a = draw.top(x, z, from);
       const b = coll.top(x, z, from);
       out.points++;
@@ -151,11 +159,26 @@ describe("Miami's hero colliders match what is drawn (issue #1573)", () => {
     });
   }
 
+  // The kit's fixture: every feature type on the Cardozo's footprint, with what the shipped records don't have yet (a
+  // projecting corner bay, a fin standing on a proud bay, a raised bay's extra storey, a bulkhead stood at a point).
+  const fixture = placeFacade(sample as unknown as FacadeShape);
+  it('the kit fixture: the same grid of rays, over every feature type', async () => {
+    const fp = footprints.get(fixture.buildingId)!;
+    const c = await compare(fixture, fp);
+    expect(c.inside).toBeGreaterThan(200);
+    expect(c.outside).toBeGreaterThan(400);
+    expect(c.bad, `${c.bad.length} of ${c.points} rays disagree by more than ${TOL} m`).toEqual([]);
+    // Not blind there either: without its bays (the corner bay's fill among them) or its roof boxes, rays disagree.
+    expect((await compare(fixture, fp, ['roofbox'])).bad.length).toBeGreaterThan(10);
+    expect((await compare(fixture, fp, ['bay'])).bad.length).toBeGreaterThan(10);
+  });
+
   it('catches a collider that leaves out what is drawn (the comparison is not blind)', async () => {
-    for (const [key, drop] of [['colony', ['porch']], ['clevelander', ['deck']], ['breakwater', ['bay', 'pylon']], ['cardozo', ['roofbox']]] as const) {
+    // Park Centrale's ground piers are small (six of about 1.3 x 0.8 m, most of their rays within 0.3 m of the walls).
+    for (const [key, drop, least] of [['colony', ['porch'], 10], ['clevelander', ['deck'], 10], ['breakwater', ['bay', 'pylon'], 10], ['cardozo', ['roofbox'], 10], ['park-central', ['pylon'], 5]] as const) {
       const r = records.find((x) => x.key === key)!;
       const c = await compare(r, footprints.get(r.buildingId)!, drop);
-      expect(c.bad.length, `${key} without ${drop.join(', ')}`).toBeGreaterThan(10);
+      expect(c.bad.length, `${key} without ${drop.join(', ')}`).toBeGreaterThan(least);
     }
   });
 

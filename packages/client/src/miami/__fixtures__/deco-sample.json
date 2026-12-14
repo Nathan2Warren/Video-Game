@@ -33,7 +33,11 @@
   "groundUse": "cafe",
   "litShare": 0.4,
   "rooftop": {
-    "units": 4
+    "units": 4,
+    "bulkhead": [
+      150,
+      -1058
+    ]
   },
   "faces": [
     {
@@ -64,7 +68,9 @@
           "w": 0,
           "windows": [
             "door",
-            "triple"
+            "triple",
+            "triple",
+            "pair"
           ],
           "out": 0.35,
           "top": 15.2,
@@ -124,7 +130,10 @@
             "text": "Sample",
             "colour": "neon2"
           },
-          "signFace": "both"
+          "signFace": "both",
+          "from": "bay",
+          "closed": true,
+          "neonDay": "#e9f3f1"
         },
         {
           "type": "canopy",
@@ -138,7 +147,9 @@
           "sign": {
             "text": "The Sample",
             "colour": "neon"
-          }
+          },
+          "rods": false,
+          "neonDay": "#e9f3f1"
         },
         {
           "type": "porch",
@@ -167,7 +178,8 @@
           "u0": 3.4,
           "u1": 10.9,
           "y": 3.55,
-          "colour": "neon2"
+          "colour": "neon2",
+          "day": "#e9f3f1"
         },
         {
           "type": "sign",
@@ -178,8 +190,11 @@
           "mount": "roof",
           "sign": {
             "text": "Hotel",
-            "colour": "neon2"
-          }
+            "colour": "neon2",
+            "tube": false,
+            "day": "#c9ccd0"
+          },
+          "board": false
         },
         {
           "type": "eyebrow",
@@ -197,6 +212,30 @@
           "u1": 24.5,
           "y": 7.2,
           "out": 0.9
+        },
+        {
+          "type": "stripe",
+          "u": 11.6,
+          "y0": 4.5,
+          "y1": 14.8,
+          "w": 0.14,
+          "colour": "#2f5fd0"
+        },
+        {
+          "type": "stripe",
+          "u": 16.1,
+          "y0": 4.5,
+          "y1": 14.8,
+          "colour": "neon2",
+          "neon": true,
+          "day": "#e8eef2"
+        },
+        {
+          "type": "flagpole",
+          "u": 21.0,
+          "out": -1.2,
+          "h": 4.5,
+          "flag": "neon2"
         }
       ]
     },
@@ -272,29 +311,143 @@
           "r": 0.35,
           "lit": false,
           "colour": "accent"
+        },
+        {
+          "type": "motif",
+          "shape": "scallop",
+          "u0": 2.5,
+          "y0": 10.9,
+          "u1": 13.5,
+          "y1": 10.9,
+          "count": 8,
+          "size": 0.9,
+          "colour": "neon",
+          "glow": 2,
+          "day": "#5fb7c9"
+        },
+        {
+          "type": "motif",
+          "shape": [
+            "octagon",
+            "square"
+          ],
+          "u0": 25.6,
+          "y0": 10.9,
+          "u1": 28.6,
+          "y1": 10.9,
+          "count": 4,
+          "size": 0.5,
+          "colour": "#33404c",
+          "out": 0.05
+        },
+        {
+          "type": "motif",
+          "shape": "chevron",
+          "u0": 31,
+          "y0": 11.6,
+          "u1": 31,
+          "y1": 13.2,
+          "count": 3,
+          "size": 1.1,
+          "h": 0.5,
+          "colour": "accent2"
+        },
+        {
+          "type": "porthole",
+          "u": 31,
+          "y": 10.4,
+          "r": 0.3,
+          "lit": false,
+          "colour": "accent"
         }
       ]
     },
     {
       "edge": 1,
-      "windows": [
-        "none",
-        "single"
-      ],
-      "spacing": 4,
       "features": [
         {
           "type": "glassblock",
-          "u0": 11.5,
-          "u1": 12.7,
+          "u0": 11.2,
+          "u1": 12.4,
           "y0": 1.0,
           "y1": 10.4
+        },
+        {
+          "type": "sign",
+          "u": 1.5,
+          "y": 4.6,
+          "w": 0.95,
+          "h": 6.2,
+          "sign": {
+            "text": "Sample",
+            "colour": "#1f7a6c",
+            "vertical": true,
+            "glow": 0
+          }
+        },
+        {
+          "type": "motif",
+          "shape": [
+            "disc",
+            "diamond"
+          ],
+          "u0": 2.6,
+          "y0": 4.8,
+          "u1": 2.6,
+          "y1": 10.4,
+          "count": 9,
+          "size": 0.32,
+          "colour": "trim"
+        }
+      ],
+      "bays": [
+        {
+          "w": 3,
+          "windows": "none"
+        },
+        {
+          "w": 0,
+          "windows": [
+            "none",
+            "single"
+          ]
+        },
+        {
+          "w": 0,
+          "windows": [
+            "none",
+            "single"
+          ]
+        },
+        {
+          "w": 0,
+          "windows": [
+            "none",
+            "single"
+          ]
+        },
+        {
+          "w": 0,
+          "windows": [
+            "none",
+            "single"
+          ]
+        },
+        {
+          "w": 2.4,
+          "out": 0.2,
+          "windows": "corner"
         }
       ]
     },
     {
       "edge": 2,
       "bays": [
+        {
+          "w": 2.4,
+          "out": 0.2,
+          "windows": "corner"
+        },
         {
           "w": 0,
           "windows": [
@@ -421,7 +574,13 @@
           -1038.0
         ]
       ],
-      "h": 1.6
+      "h": 1.6,
+      "coping": "accent",
+      "holes": {
+        "size": 0.4,
+        "spacing": 0.9,
+        "y": 0.9
+      }
     },
     {
       "type": "palm",
@@ -462,6 +621,19 @@
       ],
       "h": 2.8,
       "colour": "awning"
+    },
+    {
+      "type": "car",
+      "x": 189.6,
+      "z": -1050.0,
+      "yaw": 1.433,
+      "colour": "#1c1d20"
+    },
+    {
+      "type": "flagpole",
+      "x": 171.0,
+      "z": -1033.5,
+      "h": 6
     }
   ],
   "provenance": {
@@ -472,5 +644,9 @@
       "https://commons.wikimedia.org/wiki/Category:Cardozo_Hotel"
     ],
     "notes": "Test fixture: exercises every feature and window kind on the Cardozo's footprint. Not a real hotel's look."
+  },
+  "wash": {
+    "colour": "#e6ecff",
+    "strength": 0.85
   }
 }

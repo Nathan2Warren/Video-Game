@@ -66,7 +66,11 @@ export type WindowKind =
 /** A vertical strip of a face, left to right. Widths are metres; a `w` of 0 shares out what the others leave. */
 export interface Bay {
   w: number;
-  /** Window per storey from the ground up; a single value means every storey; a short list repeats its last value. */
+  /**
+   * Window per storey from the ground up; a single value means every storey; a short list repeats its last value. On
+   * a raised bay (`top` above the roof) a list LONGER than the face's storeys adds the storeys above the roof, one per
+   * extra entry, as far as they fit under `top` (`bayStoreys`): a tower bay's upper windows.
+   */
   windows?: WindowKind | WindowKind[];
   /** Window width override (m) for single/pair/triple/wide. */
   windowW?: number;
@@ -82,6 +86,11 @@ export interface Bay {
    * roof slab still covers the terrace (it reads as a loggia); a true stepped massing needs separate volumes.
    */
   setback?: number;
+  /**
+   * Whether this bay's ground-floor door is a service door (a dim room behind it at night) or glows with the café.
+   * Default: the face's (`FaceSpec.service`).
+   */
+  service?: boolean;
 }
 
 /** A sign's lettering. Text is the parody name, never the real one. */
@@ -101,7 +110,16 @@ export interface SignSpec {
    * of `colour` (a pale tint on a panel), so the name reads on a pale wall by day; unlit lettering (`glow` 0) is `colour`.
    */
   day?: ColourRef;
+  /**
+   * `false` leaves the neon tube's outline off lit letters: by day they are flat letters in `day` (brushed steel, a
+   * painted name), at night their faces glow in `colour`. Default true (channel letters with the tube round them).
+   */
+  tube?: boolean;
 }
+
+/** A small relief shape in a `motif` run. */
+export type MotifShape = 'disc' | 'diamond' | 'chevron' | 'scallop' | 'octagon' | 'square';
+export const MOTIF_SHAPES: readonly MotifShape[] = ['disc', 'diamond', 'chevron', 'scallop', 'octagon', 'square'];
 
 export type Feature =
   /** Thin projecting ledge over a storey's windows (Deco "eyebrow"). `wrap` carries it this far round each end's corner. */
@@ -122,7 +140,13 @@ export type Feature =
       colour?: ColourRef;
       sign?: SignSpec;
       neon?: ColourRef;
+      /** The edge tubes' colour unlit, by day (default: their lit colour all day). */
+      neonDay?: ColourRef;
       signFace?: 'flanks' | 'front' | 'both';
+      /** Builds its back face too: a fin that rises above the roof is solid seen from behind. Default false. */
+      closed?: boolean;
+      /** What `out` is measured from: the face's plane (default), or the surface of the proud bay it stands on. */
+      from?: 'face' | 'bay';
     }
   /**
    * A raised frontispiece in the plane of the face (or proud of it), rising above the roof. `depth` is how far it runs
@@ -130,9 +154,11 @@ export type Feature =
    */
   | { type: 'pylon'; u0: number; u1: number; y0?: number; y1: number; out?: number; colour?: ColourRef; depth?: number; steps?: { inset: number; h: number }[] }
   /** A flat sign on the wall, on a parapet or standing on the roof (`mount: 'roof'` stands it on posts at the roof edge). `u` is its centre, `y` its bottom. */
-  | { type: 'sign'; u: number; y: number; w: number; h: number; out?: number; mount?: 'face' | 'roof'; sign: SignSpec }
+  /** `sign.vertical` stacks the letters top to bottom (give it a tall `h`); `sign.glow: 0` is painted lettering. `board: false` (roof mount) leaves out the backing board: open letters on their posts, readable from both sides. */
+  | { type: 'sign'; u: number; y: number; w: number; h: number; out?: number; mount?: 'face' | 'roof'; sign: SignSpec; board?: boolean }
   /** Flat entrance canopy / marquee slab out over the sidewalk, with an optional neon edge and sign on its fascia. */
-  | { type: 'canopy'; u0: number; u1: number; y: number; out: number; thick?: number; colour?: ColourRef; neon?: ColourRef; sign?: SignSpec }
+  /** `rods: false` leaves out the diagonal hanger rods (a cantilevered slab). `neonDay`: the edge tube's colour unlit, by day. */
+  | { type: 'canopy'; u0: number; u1: number; y: number; out: number; thick?: number; colour?: ColourRef; neon?: ColourRef; neonDay?: ColourRef; sign?: SignSpec; rods?: boolean }
   /** Sloped canvas awning. */
   | { type: 'awning'; u0: number; u1: number; y: number; out: number; drop?: number; colour: ColourRef; stripe?: ColourRef }
   /**
@@ -159,11 +185,49 @@ export type Feature =
   | { type: 'porthole'; u: number; y: number; r: number; colour?: ColourRef; lit?: boolean }
   | { type: 'glassblock'; u0: number; u1: number; y0: number; y1: number }
   /** A neon tube run horizontally along the face (under a ledge, round a canopy). */
-  | { type: 'neonLine'; u0: number; u1: number; y: number; out?: number; colour: ColourRef }
+  /** `day`: the unlit tube's colour by day (pale glass) instead of its lit colour. */
+  | { type: 'neonLine'; u0: number; u1: number; y: number; out?: number; colour: ColourRef; day?: ColourRef }
   /** Stepped (ziggurat) parapet crown on top of the roof line, centred on u0..u1; each step is narrower than the last. */
   | { type: 'crown'; u0: number; u1: number; steps: { inset: number; h: number }[]; colour?: ColourRef }
   /** Balcony / roof-terrace rail. */
-  | { type: 'rail'; u0: number; u1: number; y: number; out?: number; colour?: ColourRef };
+  | { type: 'rail'; u0: number; u1: number; y: number; out?: number; colour?: ColourRef }
+  /**
+   * A vertical stripe up the wall at `u` from `y0` to `y1`: painted, `w` wide (default 0.12 m), lying `out` proud of
+   * the surface it is on (default 0.015 m; over 0.03 it is a relief rib with flanks), or with `neon: true` a neon tube
+   * (emissive with a halo, like `neonLine`; `w` is the tube's diameter, `glow` its strength, default 3; `day` its
+   * unlit colour by day). It sits on the surface there: a proud bay's or a pylon's, not the face plane behind it.
+   */
+  | { type: 'stripe'; u: number; y0: number; y1: number; w?: number; colour: ColourRef; out?: number; neon?: boolean; glow?: number; day?: ColourRef }
+  /**
+   * A run of small relief shapes: `count` of them (default 1) evenly from (`u0`, `y0`) to (`u1`, `y1`) (their
+   * centres; one shape sits at the first point), each `size` wide and `h` tall (default `size`), `out` proud of the
+   * surface they are on (default 0.02 m; from 0.04 the convex shapes get a rim). `shape` may be a list, cycled along
+   * the run. A chevron (V) and a scallop (U, a half ring `thick` wide) point down unless `point` says otherwise.
+   * `glow` over 0 makes them lit (emissive, in the neon slot) instead of painted stucco: all day like a neon tube, or
+   * with `day` (their colour unlit) only at night, as a sign's letter faces are.
+   */
+  | {
+      type: 'motif';
+      shape: MotifShape | MotifShape[];
+      u0: number;
+      y0: number;
+      u1?: number;
+      y1?: number;
+      count?: number;
+      size: number;
+      h?: number;
+      colour: ColourRef;
+      out?: number;
+      point?: 'down' | 'up' | 'left' | 'right';
+      thick?: number;
+      glow?: number;
+      day?: ColourRef;
+    }
+  /**
+   * A slim flagpole with a small static flag: its foot at `u`, `out` from the face's plane (negative: back on the
+   * roof; default -1), at height `y` (default the face's roof deck), `h` tall (default 5 m). No collider.
+   */
+  | { type: 'flagpole'; u: number; out?: number; y?: number; h?: number; colour?: ColourRef; flag?: ColourRef };
 
 /** How one face (or several, by edge index) is dressed. Faces with no spec get the record's `defaultFace`. */
 export interface FaceSpec {
@@ -177,14 +241,19 @@ export interface FaceSpec {
   windowH?: number;
   features?: Feature[];
   colour?: ColourRef;
+  /**
+   * Whether the face's ground-floor doors are service doors: dim at night instead of glowing like the café. Default:
+   * true on a face with no shopfront, corner glazing or arcade on its ground floor and no porch (a side or rear wall).
+   */
+  service?: boolean;
 }
 
 /** What stands on the main roof besides the parapet: AC units and a stair bulkhead, placed from the building id. */
 export interface RooftopSpec {
   /** AC / plant boxes (default 3; 0 for none). */
   units?: number;
-  /** A stucco stair bulkhead (default true). */
-  bulkhead?: boolean;
+  /** A stucco stair bulkhead (default true: placed from the building id); a `[x, z]` point (packet-local metres, on the roof) stands it there. */
+  bulkhead?: boolean | [number, number];
   colour?: ColourRef;
 }
 
@@ -233,14 +302,15 @@ export type SiteItem =
   | { type: 'deck'; outline: [number, number][]; h?: number; colour?: ColourRef }
   /** A bar counter; `front: 'glassblock'` builds its sides of lit glass block (the Brooklyner's). */
   | { type: 'bar'; x: number; z: number; w: number; d: number; yaw: number; colour?: ColourRef; neon?: ColourRef; front?: 'stucco' | 'glassblock' }
-  | { type: 'wall'; points: [number, number][]; h: number; colour?: ColourRef }
+  /** `coping`: its cap's colour (default trim). `holes`: a row of square openings `size` across every `spacing` m, centred `y` up (default mid-height), drawn as dark painted insets on both sides (the wall stays solid). */
+  | { type: 'wall'; points: [number, number][]; h: number; colour?: ColourRef; coping?: ColourRef; holes?: { size: number; spacing: number; y?: number; colour?: ColourRef } }
   /** The game's own coconut palm (the city's street palm model), `h` metres tall (default 9), turned `yaw`. */
   | { type: 'palm'; x: number; z: number; h?: number; yaw?: number }
   /**
-   * A café or pool umbrella: an eight-panel canopy `r` across (default 1.3 m) on a pole `h` tall (default 2.4),
-   * alternating `stripe`; `table` sets a café table and two chairs under it, along `yaw` (radians, 0 = along x).
+   * A café or pool umbrella: an eight-panel canopy (four with `square`: a market umbrella) `r` from pole to rib tip
+   * (default 1.3 m) on a pole `h` tall (default 2.4), alternating `stripe`, its scalloped valance in `trim`; `table` sets a café table and two chairs under it, along `yaw` (radians, 0 = along x).
    */
-  | { type: 'umbrella'; x: number; z: number; r?: number; h?: number; colour: ColourRef; stripe?: ColourRef; table?: boolean; yaw?: number }
+  | { type: 'umbrella'; x: number; z: number; r?: number; h?: number; colour: ColourRef; stripe?: ColourRef; trim?: ColourRef; square?: boolean; table?: boolean; yaw?: number }
   /** A flat roof on posts over `outline` (a bar's shade roof), its underside `h` above the ground or deck. */
   | { type: 'canopy'; outline: [number, number][]; h: number; thick?: number; colour?: ColourRef }
   /**
@@ -248,7 +318,18 @@ export type SiteItem =
    * away from the deck to the ground, risers of at most 0.17 m (a deck higher than a step is climbed by these).
    * `h` overrides the height it climbs (default: the deck's beside it).
    */
-  | { type: 'steps'; points: [[number, number], [number, number]]; h?: number; colour?: ColourRef };
+  | { type: 'steps'; points: [[number, number], [number, number]]; h?: number; colour?: ColourRef }
+  /**
+   * A parked car (the game's own sedan model, instanced; not a vehicle anyone can drive): its centre at `x, z`, its
+   * nose along `yaw` (radians about +y like a bar's: 0 points it along +x), painted `colour` (default a dark grey).
+   * Solid: a box HERO_CAR long, wide and high.
+   */
+  | { type: 'car'; x: number; z: number; yaw: number; colour?: ColourRef }
+  /** A flagpole standing at a point: its foot `y` above the ground (default 0, or the deck it is on), `h` tall (default 5 m). No collider. */
+  | { type: 'flagpole'; x: number; z: number; y?: number; h?: number; colour?: ColourRef; flag?: ColourRef };
+
+/** A parked car's solid (m): the sedan's length and width, and a height a little under its roof. */
+export const HERO_CAR = { length: 4.84, width: 2.0, height: 1.35 } as const;
 
 export interface FacadeRecord {
   /** Landmark key in assets/miami/landmarks.json (e.g. 'breakwater'). */
@@ -276,6 +357,11 @@ export interface FacadeRecord {
   litShare?: number;
   /** Roof furniture (default: 3 AC units and a stair bulkhead). */
   rooftop?: RooftopSpec;
+  /**
+   * The night's floodlight wash on the stucco: its `colour` (default a warm white tinted by the accent) and
+   * `strength` (0 to 1, default 1; 0 leaves the walls unlit at night).
+   */
+  wash?: { colour?: ColourRef; strength?: number };
   /** Stacked massing: wings of another height and blocks on the roof (see Volume). Without it the footprint is one volume. */
   volumes?: Volume[];
   provenance: Record<string, 'measured' | 'published' | 'photo' | 'estimated'>;
@@ -304,7 +390,10 @@ const placePt = ([x, z]: readonly [number, number]): [number, number] => {
  */
 export function placeFacade<R extends FacadeGeometry>(r: R): R {
   const out: R = { ...r };
-  if (r.volumes) out.volumes = r.volumes.map((v) => (v.outline ? { ...v, outline: v.outline.map(placePt) } : v));
+  // A stair bulkhead stood at a point is a position too.
+  const roof = <T extends RooftopSpec | undefined>(t: T): T => (t && Array.isArray(t.bulkhead) ? { ...t, bulkhead: placePt(t.bulkhead) } : t);
+  if (r.rooftop) out.rooftop = roof(r.rooftop);
+  if (r.volumes) out.volumes = r.volumes.map((v) => ({ ...v, ...(v.outline ? { outline: v.outline.map(placePt) } : {}), ...(v.rooftop ? { rooftop: roof(v.rooftop) } : {}) }));
   if (r.site)
     out.site = r.site.map((it): SiteGeometry => {
       switch (it.type) {
@@ -318,6 +407,8 @@ export function placeFacade<R extends FacadeGeometry>(r: R): R {
           return { ...it, points: [placePt(it.points[0]), placePt(it.points[1])] };
         case 'bar':
         case 'palm':
+        case 'car':
+        case 'flagpole':
         case 'umbrella': {
           const [x, z] = placePt([it.x, it.z]);
           return { ...it, x, z };
@@ -563,9 +654,11 @@ export function checkFacade(r: FacadeShape & { refs?: FacadeRecord['refs'] }, ou
         for (const u of us) if (u !== undefined && (u < -1 || u > len + 1)) errs.push(`${r.key}: edge ${e} ${ft.type} at u ${u} is off a ${len.toFixed(2)} m wall`);
         if (ft.type === 'porch' && ((ft.wrap ?? 0) < 0 || (ft.umbrellas ?? 0) < 0)) errs.push(`${r.key}: edge ${e} porch has a negative wrap or umbrella count`);
         if (ft.type === 'pylon' && ((ft.depth ?? 1) <= 0 || (ft.steps ?? []).some((st) => !(st.h > 0) || st.inset < 0))) errs.push(`${r.key}: edge ${e} pylon has a depth or step that isn't positive`);
+        errs.push(...checkFeature(ft).map((m) => `${r.key}: edge ${e} ${m}`));
       }
     }
   }
+  errs.push(...checkBays(r, outline));
   for (const c of r.corners ?? []) {
     if (!Number.isInteger(c.at) || c.at < 0 || c.at >= n) errs.push(`${r.key}: rounded corner at vertex ${c.at} is not on the outline`);
     else {
@@ -577,6 +670,9 @@ export function checkFacade(r: FacadeShape & { refs?: FacadeRecord['refs'] }, ou
     if (it.type === 'palm' && !((it.h ?? 9) >= 3 && (it.h ?? 9) <= 25)) errs.push(`${r.key}: a palm ${it.h} m tall (3 to 25)`);
     if (it.type === 'umbrella' && !((it.r ?? 1.3) > 0.3 && (it.r ?? 1.3) <= 4 && (it.h ?? 2.4) >= 1.5 && (it.h ?? 2.4) <= 4)) errs.push(`${r.key}: an umbrella ${it.r} m across on a ${it.h} m pole (0.3 to 4 m, 1.5 to 4 m)`);
     if (it.type === 'canopy' && (it.outline.length < 3 || !(it.h > 0))) errs.push(`${r.key}: a canopy needs 3 or more points and a height`);
+    if (it.type === 'car' && !Number.isFinite(it.x + it.z + it.yaw)) errs.push(`${r.key}: a car needs x, z and yaw`);
+    if (it.type === 'flagpole' && !((it.h ?? 5) >= 1 && (it.h ?? 5) <= 15)) errs.push(`${r.key}: a flagpole ${it.h} m tall (1 to 15)`);
+    if (it.type === 'wall' && it.holes && !(it.holes.size > 0.05 && it.holes.size < it.h && it.holes.spacing > it.holes.size)) errs.push(`${r.key}: a wall's holes need a size under its height (${it.h} m) and a spacing over their size`);
     if (it.type === 'steps') {
       const f = deckStepFlight(r, it);
       if (it.points.length !== 2 || f.frame.length < 0.6) errs.push(`${r.key}: steps need two points at least 0.6 m apart`);
@@ -585,9 +681,95 @@ export function checkFacade(r: FacadeShape & { refs?: FacadeRecord['refs'] }, ou
   }
   if (!(r.floors >= 1) || !Number.isInteger(r.floors)) errs.push(`${r.key}: floors ${r.floors} is not a whole number of storeys`);
   if (r.litShare !== undefined && !(r.litShare >= 0 && r.litShare <= 1)) errs.push(`${r.key}: litShare ${r.litShare} is not 0..1`);
+  if (r.wash?.strength !== undefined && !(r.wash.strength >= 0 && r.wash.strength <= 1)) errs.push(`${r.key}: wash strength ${r.wash.strength} is not 0..1`);
+  // A wing with its own outline stands its bulkhead on that outline's roof; a wing over a run of the footprint's
+  // edges, on the footprint.
+  for (const [name, top, ring] of [['the rooftop', r.rooftop, outline] as const, ...(r.volumes ?? []).map((v, i) => [`volume ${i}'s rooftop`, v.rooftop, v.outline ?? outline] as const)]) {
+    const at = top?.bulkhead;
+    if (Array.isArray(at) && !(at.length === 2 && insideRing(ring, at[0], at[1]))) errs.push(`${r.key}: ${name} stands its bulkhead at (${at.join(', ')}), off ${ring === outline ? 'the footprint' : 'its outline'}`);
+  }
   for (const ref of colourRefs(r)) if (!HEX.test(ref) && r.colours[ref as keyof FacadeColours] === undefined) errs.push(`${r.key}: colour '${ref}' is neither #rrggbb nor one of the record's colours`);
   // A full record (an authored JSON) needs its photo links; the shipped shapes (hero-data.ts) leave them out.
   if (r.refs && !r.refs.photos.length) errs.push(`${r.key}: no reference photo links`);
+  return errs;
+}
+
+/** Problems with one of the newer features' own fields (stripe, motif, flagpole, sign, wall lettering). */
+function checkFeature(ft: Feature): string[] {
+  const errs: string[] = [];
+  switch (ft.type) {
+    case 'stripe':
+      if (!(ft.y1 > ft.y0)) errs.push(`stripe at u ${ft.u} runs from y ${ft.y0} to ${ft.y1} (y1 must be above y0)`);
+      if (!((ft.w ?? 0.12) > 0 && (ft.w ?? 0.12) <= (ft.neon ? 0.2 : 3))) errs.push(`stripe at u ${ft.u} is ${ft.w} m wide (${ft.neon ? 'a tube up to 0.2' : 'up to 3'})`);
+      if (!ft.neon && (ft.day !== undefined || ft.glow !== undefined)) errs.push(`stripe at u ${ft.u} has a day colour or glow but is not neon`);
+      if ((ft.out ?? 0) < 0 || (ft.glow ?? 0) < 0) errs.push(`stripe at u ${ft.u} has a negative out or glow`);
+      break;
+    case 'motif': {
+      const shapes = Array.isArray(ft.shape) ? ft.shape : [ft.shape];
+      const count = ft.count ?? 1;
+      if (!shapes.length || shapes.some((sh) => !MOTIF_SHAPES.includes(sh))) errs.push(`motif shape ${JSON.stringify(ft.shape)} is not one of ${MOTIF_SHAPES.join(', ')}`);
+      if (!Number.isInteger(count) || count < 1 || count > 200) errs.push(`motif count ${count} is not 1 to 200`);
+      if (!(ft.size > 0 && ft.size <= 12 && (ft.h ?? ft.size) > 0 && (ft.h ?? ft.size) <= 12)) errs.push(`motif size ${ft.size} by ${ft.h ?? ft.size} m (over 0, up to 12)`);
+      if (count > 1 && (ft.u1 === undefined || ft.y1 === undefined)) errs.push(`motif run of ${count} needs its far end (u1, y1)`);
+      if (ft.day !== undefined && !((ft.glow ?? 0) > 0)) errs.push(`motif at u ${ft.u0} has a day colour but no glow (its colour is its paint)`);
+      if (ft.point !== undefined && !['down', 'up', 'left', 'right'].includes(ft.point)) errs.push(`motif at u ${ft.u0} points '${ft.point}' (down, up, left or right)`);
+      if ((ft.out ?? 0) < 0 || (ft.glow ?? 0) < 0 || (ft.thick ?? 0) < 0) errs.push(`motif at u ${ft.u0} has a negative out, glow or thick`);
+      break;
+    }
+    case 'fin': {
+      if (ft.from !== undefined && !['face', 'bay'].includes(ft.from)) errs.push(`fin at u ${ft.u} stands from '${ft.from}' (face or bay)`);
+      break;
+    }
+    case 'flagpole':
+      if (!((ft.h ?? 5) >= 1 && (ft.h ?? 5) <= 15)) errs.push(`flagpole ${ft.h} m tall (1 to 15)`);
+      break;
+    case 'sign':
+      if (!(ft.w > 0 && ft.h > 0)) errs.push(`sign "${ft.sign.text}" is ${ft.w} by ${ft.h} m`);
+      else if (ft.sign.vertical && ft.h < ft.w) errs.push(`vertical sign "${ft.sign.text}" is wider (${ft.w} m) than tall (${ft.h} m): stacked letters need a tall sign`);
+      if (ft.board === false && ft.mount !== 'roof') errs.push(`sign "${ft.sign.text}" has board: false but is not roof-mounted`);
+      break;
+    default:
+      break;
+  }
+  return errs;
+}
+
+/**
+ * Problems with bays that need the layout: a raised bay's `windows` list naming storeys that do not fit under its
+ * `top` (they would be dropped), and `corner` windows meeting at a sharp corner the kit cannot wrap.
+ */
+function checkBays(r: FacadeShape, outline: readonly (readonly [number, number])[]): string[] {
+  const errs: string[] = [];
+  const L = facadeLayout(r, outline);
+  const specs: (FaceSpec | undefined)[] = [];
+  for (const f of r.faces ?? []) for (const e of Array.isArray(f.edge) ? f.edge : [f.edge]) if (Number.isInteger(e) && e >= 0 && e < L.n) specs[e] = f;
+  const specOf = (e: number) => specs[e] ?? r.defaultFace;
+  for (let e = 0; e < L.n; e++) {
+    const spec = specOf(e);
+    const floors = L.edgeVol[e]?.floors ?? r.floors;
+    (spec?.bays ?? []).forEach((bay, i) => {
+      const listed = Array.isArray(bay.windows) ? bay.windows.length : 0;
+      const built = bayStoreys(r, floors, bay);
+      if (listed > built)
+        errs.push(
+          `${r.key}: edge ${e} bay ${i} lists windows for ${listed} storeys but builds ${built}: ` +
+            (bay.top === undefined ? `the face has ${floors} and the bay has no raised top` : `storey ${built} tops out at ${(storeyBase(r, built) + r.floorToFloorM).toFixed(2)} m, over the bay's top (${bay.top} m)`),
+        );
+    });
+    // Corner windows at this face's right end (each sharp corner is some face's right end).
+    const corner = layoutSquareCorner(L, e, 'R');
+    // The vertex at this face's right end: its second when u runs from its first.
+    const vertex = L.uStart[e] === 0 ? (e + 1) % L.n : e;
+    const other = vertex === e ? (e - 1 + L.n) % L.n : (e + 1) % L.n;
+    if (L.arcs.has(vertex)) continue;
+    const [a, b] = [layoutEndBay(L, e, spec, vertex), layoutEndBay(L, other, specOf(other), vertex)];
+    if (!a || !b) continue;
+    const kinds = (bay: Bay) => (Array.isArray(bay.windows) ? bay.windows : bay.windows ? [bay.windows] : []);
+    if (!kinds(a).includes('corner') || !kinds(b).includes('corner')) continue;
+    if (!corner) errs.push(`${r.key}: corner windows meet at vertex ${vertex} (edges ${e} and ${other}), which is not a square convex corner of one volume: they cannot wrap it`);
+    else if (Math.abs((a.out ?? 0) - (b.out ?? 0)) > 1e-3) errs.push(`${r.key}: corner windows at vertex ${vertex}: the end bays of edges ${e} and ${other} are out by ${a.out ?? 0} and ${b.out ?? 0} m (they must match to wrap the corner)`);
+    else if ((a.out ?? 0) < -0.005) errs.push(`${r.key}: corner windows at vertex ${vertex}: recessed end bays cannot wrap a corner`);
+  }
   return errs;
 }
 
@@ -657,8 +839,11 @@ export function colourRefs(r: FacadeShape): ColourRef[] {
     for (const ft of f.features ?? []) {
       if ('colour' in ft) add(ft.colour);
       if ('stripe' in ft) add(ft.stripe);
-      if ('neon' in ft) add(ft.neon);
+      if ('neon' in ft && typeof ft.neon === 'string') add(ft.neon);
       if ('umbrella' in ft) add(ft.umbrella);
+      if ('day' in ft) add(ft.day);
+      if ('neonDay' in ft) add(ft.neonDay);
+      if ('flag' in ft) add(ft.flag);
       if ('sign' in ft) sign(ft.sign);
     }
   }
@@ -668,7 +853,11 @@ export function colourRefs(r: FacadeShape): ColourRef[] {
     if ('deck' in it) add(it.deck);
     if ('neon' in it) add(it.neon);
     if ('stripe' in it) add(it.stripe);
+    if ('trim' in it) add(it.trim);
+    if ('flag' in it) add(it.flag);
+    if ('holes' in it) add(it.holes?.colour);
   }
+  add(r.wash?.colour);
   add(r.rooftop?.colour);
   for (const v of r.volumes ?? []) {
     add(v.colour);
@@ -799,6 +988,57 @@ export function layoutArcAt(L: FacadeLayout, e: number, end: 'L' | 'R'): CornerA
   return L.arcs.get(atStart ? e : (e + 1) % L.n);
 }
 
+/**
+ * The face that meets edge e at its left or right end in a sharp, convex, square corner (within 3 degrees) of one
+ * volume, and the vertex they share; undefined at any other corner (rounded, concave, skewed, a wing's end).
+ */
+export function layoutSquareCorner(L: FacadeLayout, e: number, end: 'L' | 'R'): { vertex: number; other: number } | undefined {
+  const vertex = (L.uStart[e] === 0) === (end === 'L') ? e : (e + 1) % L.n;
+  if (L.arcs.has(vertex) || L.wingEnds.has(vertex)) return undefined;
+  const other = vertex === e ? (e - 1 + L.n) % L.n : (e + 1) % L.n;
+  if (L.edgeVol[e] !== L.edgeVol[other]) return undefined;
+  const [f, g] = [L.frames[e]!, L.frames[other]!];
+  // Convex and square: the next face looks along this one's u at its right end, against it at its left.
+  const along = (g.nx * f.ux + g.nz * f.uz) * (end === 'R' ? 1 : -1);
+  return along > 0.9986 ? { vertex, other } : undefined;
+}
+
+/** The bay of face e (a spec with bays) that reaches outline vertex v, if any. */
+export function layoutEndBay(L: FacadeLayout, e: number, spec: Omit<FaceSpec, 'edge'> | undefined, v: number): (Bay & { u0: number; u1: number }) | undefined {
+  const bays = layoutBays(L, e, spec);
+  if (!bays.length) return undefined;
+  if (layoutUAtVertex(L, e, v) === 0) return bays[0]!.u0 < 1e-6 ? bays[0] : undefined;
+  const last = bays[bays.length - 1]!;
+  return last.u1 > L.frames[e]!.length - 1e-6 ? last : undefined;
+}
+
+/**
+ * How far the corner at edge e's left or right end is filled out: where the two faces meet in a square corner and
+ * their end bays are proud by the same `out` and have the same `top`, the bays run on to meet at the corner (a
+ * projecting corner bay) and this is that `out`; otherwise 0 (each proud bay ends at the face's end, as it always did).
+ * The Deco kit draws the fill and heroColliders makes it solid.
+ */
+export function layoutCornerFill(L: FacadeLayout, e: number, end: 'L' | 'R', specOf: (e: number) => Omit<FaceSpec, 'edge'> | undefined): number {
+  const corner = layoutSquareCorner(L, e, end);
+  if (!corner) return 0;
+  const [a, b] = [layoutEndBay(L, e, specOf(e), corner.vertex), layoutEndBay(L, corner.other, specOf(corner.other), corner.vertex)];
+  if (!a || !b) return 0;
+  const out = a.out ?? 0;
+  const sameTop = a.top === undefined || b.top === undefined ? a.top === b.top : Math.abs(a.top - b.top) < 1e-3;
+  return out > 0.005 && Math.abs(out - (b.out ?? 0)) < 1e-3 && sameTop ? out : 0;
+}
+
+/**
+ * The storeys a bay builds windows on: the face's own (`floors`), plus, on a raised bay whose `windows` list is longer
+ * than that, each listed storey above the roof that fits whole under the bay's `top`.
+ */
+export function bayStoreys(r: FacadeGeometry, floors: number, bay: Pick<Bay, 'windows' | 'top'>): number {
+  const listed = Array.isArray(bay.windows) ? bay.windows.length : 0;
+  let n = floors;
+  while (n < listed && bay.top !== undefined && storeyBase(r, n) + r.floorToFloorM <= bay.top + 1e-6) n++;
+  return n;
+}
+
 /** The roof ring through outline vertices `verts` (default all), rounded corners swept (none at a wing's ends). */
 export function layoutRing(L: FacadeLayout, outline: readonly (readonly [number, number])[], verts: readonly number[] = Array.from({ length: L.n }, (_, i) => i)): [number, number][] {
   const out: [number, number][] = [];
@@ -901,7 +1141,14 @@ export function rooftopLayout(r: FacadeGeometry, L: FacadeLayout, inner: readonl
       yaw = Math.atan2(-f.uz, f.ux);
     }
   let bulkhead: RoofBox | null = null;
-  if (spec.bulkhead ?? true) {
+  if (Array.isArray(spec.bulkhead)) {
+    // Stood at a point (if it is on this roof): the units keep off it.
+    const [x, z] = spec.bulkhead;
+    if (clear(x, z)) {
+      placed.push([x, z, 1.9]);
+      bulkhead = { x, z, hw: 1.3, hd: 1.6, h: 2.5 };
+    }
+  } else if (spec.bulkhead ?? true) {
     const at = place(1.9);
     if (at) bulkhead = { x: at[0], z: at[1], hw: 1.3, hd: 1.6, h: 2.5 };
   }
@@ -928,7 +1175,7 @@ export interface HeroFootprint {
 }
 
 /** What a hero collider solid is (tests and the debug view; the physics world treats them all alike). */
-export type HeroSolidKind = 'mass' | 'parapet' | 'roofbox' | 'bay' | 'pylon' | 'fin' | 'crown' | 'canopy' | 'porch' | 'step' | 'rail' | 'column' | 'deck' | 'pool' | 'bar' | 'wall' | 'palm' | 'post';
+export type HeroSolidKind = 'mass' | 'parapet' | 'roofbox' | 'bay' | 'pylon' | 'fin' | 'crown' | 'canopy' | 'porch' | 'step' | 'rail' | 'column' | 'deck' | 'pool' | 'bar' | 'wall' | 'palm' | 'post' | 'car';
 
 /**
  * One solid of a hero's collider: a vertical prism over `rings` (the outline, then any holes, world x/z), from `y0` to
@@ -1026,21 +1273,26 @@ export function heroColliders(record: FacadeGeometry, footprint: Pick<HeroFootpr
   // --- Faces: proud and tower bays, then the features a player can reach or stand on.
   const specs: (FaceSpec | undefined)[] = [];
   for (const f of r.faces ?? []) for (const e of Array.isArray(f.edge) ? f.edge : [f.edge]) if (e >= 0 && e < L.n) specs[e] = f;
+  const specOf = (k: number) => specs[k] ?? (r.defaultFace as FaceSpec | undefined);
   for (let e = 0; e < L.n; e++) {
     const f = L.frames[e]!;
-    const spec = specs[e] ?? (r.defaultFace as FaceSpec | undefined);
+    const spec = specOf(e);
     const v = L.edgeVol[e];
     const [rf, dk] = [roofOf(v), deckOf(v)];
-    for (const bay of layoutBays(L, e, spec)) {
+    const bays = layoutBays(L, e, spec);
+    bays.forEach((bay, i) => {
       const top = bay.top ?? rf;
       const o = bay.out ?? 0;
+      // A projecting corner bay runs on past the face's end to meet the next face's (layoutCornerFill).
+      const u0 = bay.u0 - (i === 0 ? layoutCornerFill(L, e, 'L', specOf) : 0);
+      const u1 = bay.u1 + (i === bays.length - 1 ? layoutCornerFill(L, e, 'R', specOf) : 0);
       // A proud bay to its top (a lower one's coping is a hair over the roof's), then a tower bay's box with its coping.
       if (o > 0.005) {
-        if (top > rf + 0.05) box('bay', f, bay.u0, bay.u1, HERO_FOOT, top, 0, o);
-        else box('bay', f, bay.u0, bay.u1, HERO_FOOT, Math.abs(top - rf) <= 0.05 ? rf + 0.082 : top, 0, o + 0.05);
+        if (top > rf + 0.05) box('bay', f, u0, u1, HERO_FOOT, top, 0, o);
+        else box('bay', f, u0, u1, HERO_FOOT, Math.abs(top - rf) <= 0.05 ? rf + 0.082 : top, 0, o + 0.05);
       }
-      if (top > rf + 0.05) box('bay', f, bay.u0 - 0.05, bay.u1 + 0.05, dk, top + 0.1, -Math.min(4, Math.max(1.2, (bay.u1 - bay.u0) * 0.6)) - 0.05, Math.max(o, 0) + 0.06);
-    }
+      if (top > rf + 0.05) box('bay', f, u0 - 0.05, u1 + 0.05, dk, top + 0.1, -Math.min(4, Math.max(1.2, (bay.u1 - bay.u0) * 0.6)) - 0.05, Math.max(o, 0) + 0.06);
+    });
     for (const ft of spec?.features ?? []) {
       switch (ft.type) {
         case 'pylon': {
@@ -1062,11 +1314,13 @@ export function heroColliders(record: FacadeGeometry, footprint: Pick<HeroFootpr
         case 'fin': {
           const [u0, u1] = [ft.u - ft.w / 2, ft.u + ft.w / 2];
           const H = ft.y1 - ft.y0;
+          // Standing on a proud bay (`from: 'bay'`): from that bay's surface.
+          const base = finBase(ft, bays);
           if (ft.shape === 'stepped') {
-            box('fin', f, u0, u1, foot(ft.y0), ft.y0 + H * 0.62, -0.05, ft.out);
-            box('fin', f, u0, u1, ft.y0 + H * 0.62, ft.y0 + H * 0.84, -0.05, ft.out * 0.78);
-            box('fin', f, u0, u1, ft.y0 + H * 0.84, ft.y1, -0.05, ft.out * 0.56);
-          } else box('fin', f, u0, u1, foot(ft.y0), ft.y1, -0.05, ft.out);
+            box('fin', f, u0, u1, foot(ft.y0), ft.y0 + H * 0.62, base - 0.05, base + ft.out);
+            box('fin', f, u0, u1, ft.y0 + H * 0.62, ft.y0 + H * 0.84, base - 0.05, base + ft.out * 0.78);
+            box('fin', f, u0, u1, ft.y0 + H * 0.84, ft.y1, base - 0.05, base + ft.out * 0.56);
+          } else box('fin', f, u0, u1, foot(ft.y0), ft.y1, base - 0.05, base + ft.out);
           break;
         }
         case 'crown': {
@@ -1221,6 +1475,11 @@ export function heroColliders(record: FacadeGeometry, footprint: Pick<HeroFootpr
           wbox('wall', (ax + cx) / 2, (az + cz) / 2, len / 2 + 0.16, 0.17, yaw, it.h, it.h + 0.08);
         }
         break;
+      case 'car': {
+        const base = baseAt(it.x, it.z);
+        wbox('car', it.x, it.z, HERO_CAR.length / 2, HERO_CAR.width / 2, it.yaw, foot(base), base + HERO_CAR.height);
+        break;
+      }
       case 'palm': {
         const base = baseAt(it.x, it.z);
         wbox('palm', it.x, it.z, 0.55, 0.55, 0, foot(base - 0.05), base + 0.25);
@@ -1245,6 +1504,16 @@ export function heroColliders(record: FacadeGeometry, footprint: Pick<HeroFootpr
     for (const t of flight.treads) box('step', flight.frame, 0, flight.frame.length, HERO_FOOT, t.top, t.o0, t.o1);
   }
   return out;
+}
+
+/**
+ * How far out of its face's plane a fin's foot is: 0, or with `from: 'bay'` the `out` of the proud bay at its `u`
+ * (the Deco kit draws it there and the collider stands it there).
+ */
+export function finBase(ft: Extract<Feature, { type: 'fin' }>, bays: readonly (Bay & { u0: number; u1: number })[]): number {
+  if (ft.from !== 'bay') return 0;
+  const bay = bays.find((b) => ft.u >= b.u0 - 1e-6 && ft.u <= b.u1 + 1e-6);
+  return Math.max(0, bay?.out ?? 0);
 }
 
 /** Mean of a ring's points (the Deco kit's `centroid`). */

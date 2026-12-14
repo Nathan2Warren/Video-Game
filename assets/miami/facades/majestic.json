@@ -1,0 +1,1638 @@
+{
+ "key": "majestic",
+ "buildingId": "sb-w255394287",
+ "frame": "packet-local",
+ "gameName": "The Majestique",
+ "floors": 3,
+ "groundM": 4.3,
+ "floorToFloorM": 2.85,
+ "parapetM": 0.4,
+ "windowPattern": "punched",
+ "colours": {
+  "wall": "#fbf8f2",
+  "trim": "#fbf8f2",
+  "accent": "#e4ae48",
+  "accent2": "#c4526a",
+  "glass": "#b7bab7",
+  "frame": "#ece8e1",
+  "neon": "#35e874",
+  "awning": "#1f3b15",
+  "porch": "#d9d2c4"
+ },
+ "wash": {
+  "colour": "#c9d6e8",
+  "strength": 0.3
+ },
+ "groundUse": "restaurant",
+ "litShare": 0.08,
+ "rooftop": {
+  "units": 5,
+  "bulkhead": true
+ },
+ "volumes": [
+  {
+   "outline": [
+    [
+     31.27,
+     -212.5
+    ],
+    [
+     33.72,
+     -224.37
+    ],
+    [
+     24.61,
+     -226.24
+    ],
+    [
+     22.16,
+     -214.38
+    ]
+   ],
+   "floors": 3,
+   "parapetM": 1.95,
+   "windows": "none",
+   "rooftop": {
+    "units": 1,
+    "bulkhead": false
+   }
+  }
+ ],
+ "faces": [
+  {
+   "edge": 7,
+   "bays": [
+    {
+     "w": 0.44,
+     "windows": "none",
+     "out": 0.07,
+     "top": 12.12
+    },
+    {
+     "w": 1.1,
+     "windows": [
+      "door",
+      "single",
+      "single"
+     ],
+     "windowW": 0.78,
+     "windowH": 1.45,
+     "out": 0.07,
+     "top": 12.12
+    },
+    {
+     "w": 1.06,
+     "windows": [
+      "door",
+      "single",
+      "single"
+     ],
+     "windowW": 0.76,
+     "windowH": 1.45,
+     "out": 0.07,
+     "top": 12.12
+    },
+    {
+     "w": 1.1,
+     "windows": [
+      "door",
+      "single",
+      "single"
+     ],
+     "windowW": 0.78,
+     "windowH": 1.45,
+     "out": 0.07,
+     "top": 12.12
+    },
+    {
+     "w": 0.44,
+     "windows": "none",
+     "out": 0.07,
+     "top": 12.12
+    },
+    {
+     "w": 0.5,
+     "windows": "none",
+     "out": 0.27,
+     "colour": "#c2bfbd",
+     "top": 12.4
+    },
+    {
+     "w": 0.77,
+     "windows": "none",
+     "out": 0.27,
+     "colour": "#c2bfbd",
+     "top": 12.65
+    },
+    {
+     "w": 2.1,
+     "windows": [
+      "door",
+      "pair",
+      "pair"
+     ],
+     "windowW": 1.8,
+     "windowH": 1.45,
+     "out": 0.27,
+     "colour": "#c2bfbd",
+     "top": 12.65
+    },
+    {
+     "w": 0.77,
+     "windows": "none",
+     "out": 0.27,
+     "colour": "#c2bfbd",
+     "top": 12.65
+    },
+    {
+     "w": 0.5,
+     "windows": "none",
+     "out": 0.27,
+     "colour": "#c2bfbd",
+     "top": 12.4
+    },
+    {
+     "w": 0.44,
+     "windows": "none",
+     "out": 0.07,
+     "top": 12.12
+    },
+    {
+     "w": 1.1,
+     "windows": [
+      "door",
+      "single",
+      "single"
+     ],
+     "windowW": 0.78,
+     "windowH": 1.45,
+     "out": 0.07,
+     "top": 12.12
+    },
+    {
+     "w": 1.06,
+     "windows": [
+      "door",
+      "single",
+      "single"
+     ],
+     "windowW": 0.76,
+     "windowH": 1.45,
+     "out": 0.07,
+     "top": 12.12
+    },
+    {
+     "w": 1.1,
+     "windows": [
+      "door",
+      "single",
+      "single"
+     ],
+     "windowW": 0.78,
+     "windowH": 1.45,
+     "out": 0.07,
+     "top": 12.12
+    },
+    {
+     "w": 0.44,
+     "windows": "none",
+     "out": 0.07,
+     "top": 12.12
+    }
+   ],
+   "features": [
+    {
+     "type": "band",
+     "u0": 0.22,
+     "u1": 0.55,
+     "y0": 4.0,
+     "y1": 11.34,
+     "colour": "accent",
+     "out": 0.115
+    },
+    {
+     "type": "band",
+     "u0": 3.59,
+     "u1": 3.92,
+     "y0": 5.05,
+     "y1": 11.34,
+     "colour": "accent",
+     "out": 0.115
+    },
+    {
+     "type": "band",
+     "u0": 0.55,
+     "u1": 3.59,
+     "y0": 11.05,
+     "y1": 11.34,
+     "colour": "accent",
+     "out": 0.115
+    },
+    {
+     "type": "band",
+     "u0": 1.62,
+     "u1": 2.52,
+     "y0": 11.34,
+     "y1": 11.58,
+     "colour": "accent",
+     "out": 0.115
+    },
+    {
+     "type": "motif",
+     "shape": "diamond",
+     "u0": 1.62,
+     "y0": 11.34,
+     "size": 2.4,
+     "h": 0.48,
+     "colour": "accent",
+     "out": 0.045
+    },
+    {
+     "type": "motif",
+     "shape": "diamond",
+     "u0": 2.52,
+     "y0": 11.34,
+     "size": 2.4,
+     "h": 0.48,
+     "colour": "accent",
+     "out": 0.045
+    },
+    {
+     "type": "band",
+     "u0": 0.55,
+     "u1": 1.39,
+     "y0": 10.98,
+     "y1": 11.05,
+     "colour": "accent",
+     "out": 0.115
+    },
+    {
+     "type": "band",
+     "u0": 0.55,
+     "u1": 1.11,
+     "y0": 10.91,
+     "y1": 10.98,
+     "colour": "accent",
+     "out": 0.115
+    },
+    {
+     "type": "band",
+     "u0": 0.55,
+     "u1": 0.83,
+     "y0": 10.84,
+     "y1": 10.91,
+     "colour": "accent",
+     "out": 0.115
+    },
+    {
+     "type": "motif",
+     "shape": "diamond",
+     "u0": 0.55,
+     "y0": 10.84,
+     "size": 0.56,
+     "h": 0.14,
+     "colour": "accent",
+     "out": 0.045
+    },
+    {
+     "type": "motif",
+     "shape": "diamond",
+     "u0": 0.83,
+     "y0": 10.91,
+     "size": 0.56,
+     "h": 0.14,
+     "colour": "accent",
+     "out": 0.045
+    },
+    {
+     "type": "motif",
+     "shape": "diamond",
+     "u0": 1.11,
+     "y0": 10.98,
+     "size": 0.56,
+     "h": 0.14,
+     "colour": "accent",
+     "out": 0.045
+    },
+    {
+     "type": "motif",
+     "shape": "diamond",
+     "u0": 1.39,
+     "y0": 11.05,
+     "size": 0.56,
+     "h": 0.14,
+     "colour": "accent",
+     "out": 0.045
+    },
+    {
+     "type": "band",
+     "u0": 2.75,
+     "u1": 3.59,
+     "y0": 10.98,
+     "y1": 11.05,
+     "colour": "accent",
+     "out": 0.115
+    },
+    {
+     "type": "band",
+     "u0": 3.03,
+     "u1": 3.59,
+     "y0": 10.91,
+     "y1": 10.98,
+     "colour": "accent",
+     "out": 0.115
+    },
+    {
+     "type": "band",
+     "u0": 3.31,
+     "u1": 3.59,
+     "y0": 10.84,
+     "y1": 10.91,
+     "colour": "accent",
+     "out": 0.115
+    },
+    {
+     "type": "motif",
+     "shape": "diamond",
+     "u0": 3.59,
+     "y0": 10.84,
+     "size": 0.56,
+     "h": 0.14,
+     "colour": "accent",
+     "out": 0.045
+    },
+    {
+     "type": "motif",
+     "shape": "diamond",
+     "u0": 3.31,
+     "y0": 10.91,
+     "size": 0.56,
+     "h": 0.14,
+     "colour": "accent",
+     "out": 0.045
+    },
+    {
+     "type": "motif",
+     "shape": "diamond",
+     "u0": 3.03,
+     "y0": 10.98,
+     "size": 0.56,
+     "h": 0.14,
+     "colour": "accent",
+     "out": 0.045
+    },
+    {
+     "type": "motif",
+     "shape": "diamond",
+     "u0": 2.75,
+     "y0": 11.05,
+     "size": 0.56,
+     "h": 0.14,
+     "colour": "accent",
+     "out": 0.045
+    },
+    {
+     "type": "band",
+     "u0": 1.495,
+     "u1": 1.585,
+     "y0": 4.0,
+     "y1": 11.008,
+     "colour": "accent2",
+     "out": 0.13
+    },
+    {
+     "type": "band",
+     "u0": 2.555,
+     "u1": 2.645,
+     "y0": 4.0,
+     "y1": 11.008,
+     "colour": "accent2",
+     "out": 0.13
+    },
+    {
+     "type": "band",
+     "u0": 9.0,
+     "u1": 9.33,
+     "y0": 5.05,
+     "y1": 11.34,
+     "colour": "accent",
+     "out": 0.115
+    },
+    {
+     "type": "band",
+     "u0": 12.37,
+     "u1": 12.7,
+     "y0": 4.0,
+     "y1": 11.34,
+     "colour": "accent",
+     "out": 0.115
+    },
+    {
+     "type": "band",
+     "u0": 9.33,
+     "u1": 12.37,
+     "y0": 11.05,
+     "y1": 11.34,
+     "colour": "accent",
+     "out": 0.115
+    },
+    {
+     "type": "band",
+     "u0": 10.4,
+     "u1": 11.3,
+     "y0": 11.34,
+     "y1": 11.58,
+     "colour": "accent",
+     "out": 0.115
+    },
+    {
+     "type": "motif",
+     "shape": "diamond",
+     "u0": 10.4,
+     "y0": 11.34,
+     "size": 2.4,
+     "h": 0.48,
+     "colour": "accent",
+     "out": 0.045
+    },
+    {
+     "type": "motif",
+     "shape": "diamond",
+     "u0": 11.3,
+     "y0": 11.34,
+     "size": 2.4,
+     "h": 0.48,
+     "colour": "accent",
+     "out": 0.045
+    },
+    {
+     "type": "band",
+     "u0": 9.33,
+     "u1": 10.17,
+     "y0": 10.98,
+     "y1": 11.05,
+     "colour": "accent",
+     "out": 0.115
+    },
+    {
+     "type": "band",
+     "u0": 9.33,
+     "u1": 9.89,
+     "y0": 10.91,
+     "y1": 10.98,
+     "colour": "accent",
+     "out": 0.115
+    },
+    {
+     "type": "band",
+     "u0": 9.33,
+     "u1": 9.61,
+     "y0": 10.84,
+     "y1": 10.91,
+     "colour": "accent",
+     "out": 0.115
+    },
+    {
+     "type": "motif",
+     "shape": "diamond",
+     "u0": 9.33,
+     "y0": 10.84,
+     "size": 0.56,
+     "h": 0.14,
+     "colour": "accent",
+     "out": 0.045
+    },
+    {
+     "type": "motif",
+     "shape": "diamond",
+     "u0": 9.61,
+     "y0": 10.91,
+     "size": 0.56,
+     "h": 0.14,
+     "colour": "accent",
+     "out": 0.045
+    },
+    {
+     "type": "motif",
+     "shape": "diamond",
+     "u0": 9.89,
+     "y0": 10.98,
+     "size": 0.56,
+     "h": 0.14,
+     "colour": "accent",
+     "out": 0.045
+    },
+    {
+     "type": "motif",
+     "shape": "diamond",
+     "u0": 10.17,
+     "y0": 11.05,
+     "size": 0.56,
+     "h": 0.14,
+     "colour": "accent",
+     "out": 0.045
+    },
+    {
+     "type": "band",
+     "u0": 11.53,
+     "u1": 12.37,
+     "y0": 10.98,
+     "y1": 11.05,
+     "colour": "accent",
+     "out": 0.115
+    },
+    {
+     "type": "band",
+     "u0": 11.81,
+     "u1": 12.37,
+     "y0": 10.91,
+     "y1": 10.98,
+     "colour": "accent",
+     "out": 0.115
+    },
+    {
+     "type": "band",
+     "u0": 12.09,
+     "u1": 12.37,
+     "y0": 10.84,
+     "y1": 10.91,
+     "colour": "accent",
+     "out": 0.115
+    },
+    {
+     "type": "motif",
+     "shape": "diamond",
+     "u0": 12.37,
+     "y0": 10.84,
+     "size": 0.56,
+     "h": 0.14,
+     "colour": "accent",
+     "out": 0.045
+    },
+    {
+     "type": "motif",
+     "shape": "diamond",
+     "u0": 12.09,
+     "y0": 10.91,
+     "size": 0.56,
+     "h": 0.14,
+     "colour": "accent",
+     "out": 0.045
+    },
+    {
+     "type": "motif",
+     "shape": "diamond",
+     "u0": 11.81,
+     "y0": 10.98,
+     "size": 0.56,
+     "h": 0.14,
+     "colour": "accent",
+     "out": 0.045
+    },
+    {
+     "type": "motif",
+     "shape": "diamond",
+     "u0": 11.53,
+     "y0": 11.05,
+     "size": 0.56,
+     "h": 0.14,
+     "colour": "accent",
+     "out": 0.045
+    },
+    {
+     "type": "band",
+     "u0": 10.275,
+     "u1": 10.365,
+     "y0": 4.0,
+     "y1": 11.008,
+     "colour": "accent2",
+     "out": 0.13
+    },
+    {
+     "type": "band",
+     "u0": 11.335,
+     "u1": 11.425,
+     "y0": 4.0,
+     "y1": 11.008,
+     "colour": "accent2",
+     "out": 0.13
+    },
+    {
+     "type": "band",
+     "u0": 0.65,
+     "u1": 3.8,
+     "y0": 11.78,
+     "y1": 12.0,
+     "colour": "#a9a7a8",
+     "out": 0.085
+    },
+    {
+     "type": "motif",
+     "shape": "diamond",
+     "u0": 0.875,
+     "y0": 11.89,
+     "u1": 3.575,
+     "y1": 11.89,
+     "count": 10,
+     "size": 0.3,
+     "h": 0.2,
+     "colour": "#d3d1cf",
+     "out": 0.03
+    },
+    {
+     "type": "band",
+     "u0": 9.12,
+     "u1": 12.27,
+     "y0": 11.78,
+     "y1": 12.0,
+     "colour": "#a9a7a8",
+     "out": 0.085
+    },
+    {
+     "type": "motif",
+     "shape": "diamond",
+     "u0": 9.345,
+     "y0": 11.89,
+     "u1": 12.045,
+     "y1": 11.89,
+     "count": 10,
+     "size": 0.3,
+     "h": 0.2,
+     "colour": "#d3d1cf",
+     "out": 0.03
+    },
+    {
+     "type": "band",
+     "u0": 5.51,
+     "u1": 5.75,
+     "y0": 4.0,
+     "y1": 5.095,
+     "colour": "#ffffff",
+     "out": 0.37
+    },
+    {
+     "type": "band",
+     "u0": 5.51,
+     "u1": 5.75,
+     "y0": 6.745,
+     "y1": 7.945,
+     "colour": "#ffffff",
+     "out": 0.37
+    },
+    {
+     "type": "band",
+     "u0": 5.51,
+     "u1": 5.75,
+     "y0": 9.595,
+     "y1": 12.1,
+     "colour": "#ffffff",
+     "out": 0.37
+    },
+    {
+     "type": "band",
+     "u0": 6.22,
+     "u1": 6.7,
+     "y0": 4.0,
+     "y1": 5.095,
+     "colour": "#ffffff",
+     "out": 0.37
+    },
+    {
+     "type": "band",
+     "u0": 6.22,
+     "u1": 6.7,
+     "y0": 6.745,
+     "y1": 7.945,
+     "colour": "#ffffff",
+     "out": 0.37
+    },
+    {
+     "type": "band",
+     "u0": 6.22,
+     "u1": 6.7,
+     "y0": 9.595,
+     "y1": 12.1,
+     "colour": "#ffffff",
+     "out": 0.37
+    },
+    {
+     "type": "band",
+     "u0": 7.17,
+     "u1": 7.41,
+     "y0": 4.0,
+     "y1": 5.095,
+     "colour": "#ffffff",
+     "out": 0.37
+    },
+    {
+     "type": "band",
+     "u0": 7.17,
+     "u1": 7.41,
+     "y0": 6.745,
+     "y1": 7.945,
+     "colour": "#ffffff",
+     "out": 0.37
+    },
+    {
+     "type": "band",
+     "u0": 7.17,
+     "u1": 7.41,
+     "y0": 9.595,
+     "y1": 12.1,
+     "colour": "#ffffff",
+     "out": 0.37
+    },
+    {
+     "type": "eyebrow",
+     "y": [
+      6.645,
+      9.495
+     ],
+     "u0": 5.48,
+     "u1": 7.44,
+     "out": 0.55,
+     "thick": 0.09,
+     "colour": "#c2bfbd"
+    },
+    {
+     "type": "canopy",
+     "u0": -0.98,
+     "u1": 13.9,
+     "y": 2.6,
+     "out": 3.24,
+     "thick": 0.4,
+     "colour": "awning",
+     "rods": false
+    },
+    {
+     "type": "awning",
+     "u0": -0.98,
+     "u1": 13.9,
+     "y": 3.85,
+     "out": 3.3,
+     "drop": 0.85,
+     "colour": "awning"
+    },
+    {
+     "type": "sign",
+     "u": 6.46,
+     "y": 3.5,
+     "w": 5.8,
+     "h": 1.0,
+     "out": 0.5,
+     "sign": {
+      "text": "MAJESTIQUE",
+      "colour": "neon",
+      "day": "#4d4a46",
+      "style": "letters",
+      "tube": false,
+      "glow": 5
+     }
+    },
+    {
+     "type": "porch",
+     "u0": -0.98,
+     "u1": 13.9,
+     "out": 3.3,
+     "h": 0.34,
+     "rail": true,
+     "steps": true,
+     "cafe": 10
+    }
+   ]
+  },
+  {
+   "edge": 0,
+   "bays": [
+    {
+     "w": 0.55,
+     "windows": "none",
+     "out": 0.07,
+     "top": 12.12
+    },
+    {
+     "w": 1.05,
+     "windows": [
+      "single",
+      "single",
+      "single"
+     ],
+     "windowW": 0.9,
+     "windowH": 1.45,
+     "out": 0.07,
+     "top": 12.12
+    },
+    {
+     "w": 1.05,
+     "windows": [
+      "single",
+      "single",
+      "single"
+     ],
+     "windowW": 0.9,
+     "windowH": 1.45,
+     "out": 0.07,
+     "top": 12.12
+    },
+    {
+     "w": 0.55,
+     "windows": "none",
+     "out": 0.07,
+     "top": 12.12
+    },
+    {
+     "w": 0.3,
+     "windows": "none",
+     "out": 0.07,
+     "top": 12.12
+    },
+    {
+     "w": 1.75,
+     "windows": [
+      "shopfront",
+      "pair",
+      "pair"
+     ],
+     "windowW": 1.7,
+     "windowH": 1.45,
+     "out": 0.22,
+     "colour": "#c2bfbd",
+     "top": 12.37
+    },
+    {
+     "w": 0.3,
+     "windows": "none",
+     "out": 0.07,
+     "top": 12.12
+    },
+    {
+     "w": 0.55,
+     "windows": "none",
+     "out": 0.07,
+     "top": 12.12
+    },
+    {
+     "w": 1.05,
+     "windows": [
+      "single",
+      "single",
+      "single"
+     ],
+     "windowW": 0.9,
+     "windowH": 1.45,
+     "out": 0.07,
+     "top": 12.12
+    },
+    {
+     "w": 1.05,
+     "windows": [
+      "single",
+      "single",
+      "single"
+     ],
+     "windowW": 0.9,
+     "windowH": 1.45,
+     "out": 0.07,
+     "top": 12.12
+    },
+    {
+     "w": 0.55,
+     "windows": "none",
+     "out": 0.07,
+     "top": 12.12
+    },
+    {
+     "w": 1.03,
+     "windows": "none",
+     "out": 0.07,
+     "top": 12.12
+    },
+    {
+     "w": 0,
+     "windows": [
+      "single",
+      "pair",
+      "pair"
+     ],
+     "windowW": 1.5,
+     "windowH": 1.45
+    },
+    {
+     "w": 0,
+     "windows": [
+      "single",
+      "pair",
+      "pair"
+     ],
+     "windowW": 1.5,
+     "windowH": 1.45
+    },
+    {
+     "w": 0,
+     "windows": [
+      "door",
+      "pair",
+      "pair"
+     ],
+     "windowW": 1.5,
+     "windowH": 1.45,
+     "service": true
+    },
+    {
+     "w": 0,
+     "windows": [
+      "single",
+      "pair",
+      "pair"
+     ],
+     "windowW": 1.5,
+     "windowH": 1.45
+    },
+    {
+     "w": 0,
+     "windows": [
+      "single",
+      "pair",
+      "pair"
+     ],
+     "windowW": 1.5,
+     "windowH": 1.45
+    },
+    {
+     "w": 0,
+     "windows": [
+      "single",
+      "pair",
+      "pair"
+     ],
+     "windowW": 1.5,
+     "windowH": 1.45
+    },
+    {
+     "w": 0,
+     "windows": [
+      "door",
+      "pair",
+      "pair"
+     ],
+     "windowW": 1.5,
+     "windowH": 1.45,
+     "service": true
+    },
+    {
+     "w": 0,
+     "windows": [
+      "single",
+      "pair",
+      "pair"
+     ],
+     "windowW": 1.5,
+     "windowH": 1.45
+    },
+    {
+     "w": 0,
+     "windows": [
+      "single",
+      "pair",
+      "pair"
+     ],
+     "windowW": 1.5,
+     "windowH": 1.45
+    }
+   ],
+   "features": [
+    {
+     "type": "band",
+     "u0": 0.1,
+     "u1": 0.43,
+     "y0": 4.0,
+     "y1": 11.34,
+     "colour": "accent",
+     "out": 0.115
+    },
+    {
+     "type": "band",
+     "u0": 2.77,
+     "u1": 3.1,
+     "y0": 4.0,
+     "y1": 11.34,
+     "colour": "accent",
+     "out": 0.115
+    },
+    {
+     "type": "band",
+     "u0": 0.43,
+     "u1": 2.77,
+     "y0": 11.05,
+     "y1": 11.34,
+     "colour": "accent",
+     "out": 0.115
+    },
+    {
+     "type": "band",
+     "u0": 1.25,
+     "u1": 1.95,
+     "y0": 11.34,
+     "y1": 11.53,
+     "colour": "accent",
+     "out": 0.115
+    },
+    {
+     "type": "motif",
+     "shape": "diamond",
+     "u0": 1.25,
+     "y0": 11.34,
+     "size": 1.9,
+     "h": 0.38,
+     "colour": "accent",
+     "out": 0.045
+    },
+    {
+     "type": "motif",
+     "shape": "diamond",
+     "u0": 1.95,
+     "y0": 11.34,
+     "size": 1.9,
+     "h": 0.38,
+     "colour": "accent",
+     "out": 0.045
+    },
+    {
+     "type": "band",
+     "u0": 0.43,
+     "u1": 1.01,
+     "y0": 10.978,
+     "y1": 11.05,
+     "colour": "accent",
+     "out": 0.115
+    },
+    {
+     "type": "band",
+     "u0": 0.43,
+     "u1": 0.72,
+     "y0": 10.905,
+     "y1": 10.978,
+     "colour": "accent",
+     "out": 0.115
+    },
+    {
+     "type": "motif",
+     "shape": "diamond",
+     "u0": 0.43,
+     "y0": 10.905,
+     "size": 0.58,
+     "h": 0.145,
+     "colour": "accent",
+     "out": 0.045
+    },
+    {
+     "type": "motif",
+     "shape": "diamond",
+     "u0": 0.72,
+     "y0": 10.978,
+     "size": 0.58,
+     "h": 0.145,
+     "colour": "accent",
+     "out": 0.045
+    },
+    {
+     "type": "motif",
+     "shape": "diamond",
+     "u0": 1.01,
+     "y0": 11.05,
+     "size": 0.58,
+     "h": 0.145,
+     "colour": "accent",
+     "out": 0.045
+    },
+    {
+     "type": "band",
+     "u0": 2.19,
+     "u1": 2.77,
+     "y0": 10.978,
+     "y1": 11.05,
+     "colour": "accent",
+     "out": 0.115
+    },
+    {
+     "type": "band",
+     "u0": 2.48,
+     "u1": 2.77,
+     "y0": 10.905,
+     "y1": 10.978,
+     "colour": "accent",
+     "out": 0.115
+    },
+    {
+     "type": "motif",
+     "shape": "diamond",
+     "u0": 2.77,
+     "y0": 10.905,
+     "size": 0.58,
+     "h": 0.145,
+     "colour": "accent",
+     "out": 0.045
+    },
+    {
+     "type": "motif",
+     "shape": "diamond",
+     "u0": 2.48,
+     "y0": 10.978,
+     "size": 0.58,
+     "h": 0.145,
+     "colour": "accent",
+     "out": 0.045
+    },
+    {
+     "type": "motif",
+     "shape": "diamond",
+     "u0": 2.19,
+     "y0": 11.05,
+     "size": 0.58,
+     "h": 0.145,
+     "colour": "accent",
+     "out": 0.045
+    },
+    {
+     "type": "band",
+     "u0": 1.555,
+     "u1": 1.645,
+     "y0": 4.0,
+     "y1": 11.04,
+     "colour": "accent2",
+     "out": 0.13
+    },
+    {
+     "type": "band",
+     "u0": 5.65,
+     "u1": 5.98,
+     "y0": 4.0,
+     "y1": 11.34,
+     "colour": "accent",
+     "out": 0.115
+    },
+    {
+     "type": "band",
+     "u0": 8.32,
+     "u1": 8.65,
+     "y0": 4.0,
+     "y1": 11.34,
+     "colour": "accent",
+     "out": 0.115
+    },
+    {
+     "type": "band",
+     "u0": 5.98,
+     "u1": 8.32,
+     "y0": 11.05,
+     "y1": 11.34,
+     "colour": "accent",
+     "out": 0.115
+    },
+    {
+     "type": "band",
+     "u0": 6.8,
+     "u1": 7.5,
+     "y0": 11.34,
+     "y1": 11.53,
+     "colour": "accent",
+     "out": 0.115
+    },
+    {
+     "type": "motif",
+     "shape": "diamond",
+     "u0": 6.8,
+     "y0": 11.34,
+     "size": 1.9,
+     "h": 0.38,
+     "colour": "accent",
+     "out": 0.045
+    },
+    {
+     "type": "motif",
+     "shape": "diamond",
+     "u0": 7.5,
+     "y0": 11.34,
+     "size": 1.9,
+     "h": 0.38,
+     "colour": "accent",
+     "out": 0.045
+    },
+    {
+     "type": "band",
+     "u0": 5.98,
+     "u1": 6.56,
+     "y0": 10.978,
+     "y1": 11.05,
+     "colour": "accent",
+     "out": 0.115
+    },
+    {
+     "type": "band",
+     "u0": 5.98,
+     "u1": 6.27,
+     "y0": 10.905,
+     "y1": 10.978,
+     "colour": "accent",
+     "out": 0.115
+    },
+    {
+     "type": "motif",
+     "shape": "diamond",
+     "u0": 5.98,
+     "y0": 10.905,
+     "size": 0.58,
+     "h": 0.145,
+     "colour": "accent",
+     "out": 0.045
+    },
+    {
+     "type": "motif",
+     "shape": "diamond",
+     "u0": 6.27,
+     "y0": 10.978,
+     "size": 0.58,
+     "h": 0.145,
+     "colour": "accent",
+     "out": 0.045
+    },
+    {
+     "type": "motif",
+     "shape": "diamond",
+     "u0": 6.56,
+     "y0": 11.05,
+     "size": 0.58,
+     "h": 0.145,
+     "colour": "accent",
+     "out": 0.045
+    },
+    {
+     "type": "band",
+     "u0": 7.74,
+     "u1": 8.32,
+     "y0": 10.978,
+     "y1": 11.05,
+     "colour": "accent",
+     "out": 0.115
+    },
+    {
+     "type": "band",
+     "u0": 8.03,
+     "u1": 8.32,
+     "y0": 10.905,
+     "y1": 10.978,
+     "colour": "accent",
+     "out": 0.115
+    },
+    {
+     "type": "motif",
+     "shape": "diamond",
+     "u0": 8.32,
+     "y0": 10.905,
+     "size": 0.58,
+     "h": 0.145,
+     "colour": "accent",
+     "out": 0.045
+    },
+    {
+     "type": "motif",
+     "shape": "diamond",
+     "u0": 8.03,
+     "y0": 10.978,
+     "size": 0.58,
+     "h": 0.145,
+     "colour": "accent",
+     "out": 0.045
+    },
+    {
+     "type": "motif",
+     "shape": "diamond",
+     "u0": 7.74,
+     "y0": 11.05,
+     "size": 0.58,
+     "h": 0.145,
+     "colour": "accent",
+     "out": 0.045
+    },
+    {
+     "type": "band",
+     "u0": 7.105,
+     "u1": 7.195,
+     "y0": 4.0,
+     "y1": 11.04,
+     "colour": "accent2",
+     "out": 0.13
+    },
+    {
+     "type": "band",
+     "u0": 3.5,
+     "u1": 3.721,
+     "y0": 4.0,
+     "y1": 5.095,
+     "colour": "#ffffff",
+     "out": 0.32
+    },
+    {
+     "type": "band",
+     "u0": 3.5,
+     "u1": 3.721,
+     "y0": 6.745,
+     "y1": 7.945,
+     "colour": "#ffffff",
+     "out": 0.32
+    },
+    {
+     "type": "band",
+     "u0": 3.5,
+     "u1": 3.721,
+     "y0": 9.595,
+     "y1": 12.0,
+     "colour": "#ffffff",
+     "out": 0.32
+    },
+    {
+     "type": "band",
+     "u0": 4.154,
+     "u1": 4.596,
+     "y0": 4.0,
+     "y1": 5.095,
+     "colour": "#ffffff",
+     "out": 0.32
+    },
+    {
+     "type": "band",
+     "u0": 4.154,
+     "u1": 4.596,
+     "y0": 6.745,
+     "y1": 7.945,
+     "colour": "#ffffff",
+     "out": 0.32
+    },
+    {
+     "type": "band",
+     "u0": 4.154,
+     "u1": 4.596,
+     "y0": 9.595,
+     "y1": 12.0,
+     "colour": "#ffffff",
+     "out": 0.32
+    },
+    {
+     "type": "band",
+     "u0": 5.029,
+     "u1": 5.25,
+     "y0": 4.0,
+     "y1": 5.095,
+     "colour": "#ffffff",
+     "out": 0.32
+    },
+    {
+     "type": "band",
+     "u0": 5.029,
+     "u1": 5.25,
+     "y0": 6.745,
+     "y1": 7.945,
+     "colour": "#ffffff",
+     "out": 0.32
+    },
+    {
+     "type": "band",
+     "u0": 5.029,
+     "u1": 5.25,
+     "y0": 9.595,
+     "y1": 12.0,
+     "colour": "#ffffff",
+     "out": 0.32
+    },
+    {
+     "type": "eyebrow",
+     "y": [
+      6.655,
+      9.505
+     ],
+     "u0": 9.9,
+     "u1": 38.48,
+     "out": 0.35,
+     "thick": 0.1,
+     "colour": "trim"
+    },
+    {
+     "type": "canopy",
+     "u0": 0.0,
+     "u1": 5.0,
+     "y": 2.6,
+     "out": 0.94,
+     "thick": 0.4,
+     "colour": "awning",
+     "rods": false
+    },
+    {
+     "type": "awning",
+     "u0": -0.98,
+     "u1": 5.0,
+     "y": 3.85,
+     "out": 1.0,
+     "drop": 0.85,
+     "colour": "awning"
+    }
+   ]
+  },
+  {
+   "edge": 6,
+   "bays": [
+    {
+     "w": 1.2,
+     "windows": "none",
+     "out": 0.07,
+     "top": 12.12
+    },
+    {
+     "w": 1.9,
+     "windows": [
+      "none",
+      "pair",
+      "pair"
+     ],
+     "windowW": 1.5,
+     "windowH": 1.45,
+     "out": 0.07,
+     "top": 12.12
+    },
+    {
+     "w": 2.9,
+     "windows": "none",
+     "out": 0.07,
+     "top": 12.12
+    },
+    {
+     "w": 1.9,
+     "windows": [
+      "single",
+      "pair",
+      "pair"
+     ],
+     "windowW": 1.5,
+     "windowH": 1.45,
+     "out": 0.07,
+     "top": 12.12
+    },
+    {
+     "w": 1.88,
+     "windows": "none",
+     "out": 0.07,
+     "top": 12.12
+    }
+   ],
+   "features": [
+    {
+     "type": "band",
+     "u0": 8.95,
+     "u1": 9.4,
+     "y0": 4.0,
+     "y1": 9.55,
+     "colour": "accent",
+     "out": 0.115
+    },
+    {
+     "type": "band",
+     "u0": 3.3,
+     "u1": 5.8,
+     "y0": 5.05,
+     "y1": 6.7,
+     "colour": "accent",
+     "out": 0.115
+    },
+    {
+     "type": "band",
+     "u0": 3.3,
+     "u1": 4.5,
+     "y0": 7.91,
+     "y1": 9.55,
+     "colour": "accent",
+     "out": 0.115
+    },
+    {
+     "type": "band",
+     "u0": 0.35,
+     "u1": 1.0,
+     "y0": 5.05,
+     "y1": 9.55,
+     "colour": "accent",
+     "out": 0.115
+    },
+    {
+     "type": "canopy",
+     "u0": 4.78,
+     "u1": 9.78,
+     "y": 2.6,
+     "out": 0.94,
+     "thick": 0.4,
+     "colour": "awning",
+     "rods": false
+    },
+    {
+     "type": "awning",
+     "u0": 4.78,
+     "u1": 10.74,
+     "y": 3.85,
+     "out": 1.0,
+     "drop": 0.85,
+     "colour": "awning"
+    }
+   ]
+  },
+  {
+   "edge": 5,
+   "bays": [
+    {
+     "w": 0.95,
+     "windows": "none",
+     "out": 0.07,
+     "top": 12.12
+    }
+   ]
+  },
+  {
+   "edge": 1,
+   "bays": [
+    {
+     "w": 0,
+     "windows": [
+      "none",
+      "single",
+      "single"
+     ],
+     "windowH": 1.45
+    },
+    {
+     "w": 2.2,
+     "windows": [
+      "door",
+      "single",
+      "single"
+     ],
+     "windowH": 1.45
+    },
+    {
+     "w": 0,
+     "windows": [
+      "single",
+      "single",
+      "single"
+     ],
+     "windowH": 1.45
+    },
+    {
+     "w": 0,
+     "windows": [
+      "single",
+      "single",
+      "single"
+     ],
+     "windowH": 1.45
+    }
+   ]
+  }
+ ],
+ "defaultFace": {
+  "windows": [
+   "single",
+   "pair",
+   "pair"
+  ],
+  "spacing": 3.3,
+  "windowW": 1.5,
+  "windowH": 1.45
+ },
+ "provenance": {
+  "roof": "measured (NOAA 2021 LiDAR 12.12 m: built as the front block's parapet; the roof block inside it is 11.95 m)",
+  "footprint": "measured",
+  "massing": "photo (a tall front block one edge-6 deep and a rear wing about 1.7 m lower: 2020 photo, 1945 postcard); the rear wing's 10.4 m is estimated from the photo",
+  "floors": "photo (3)",
+  "storeyHeights": "photo (4.3 m ground, 2.85 m upper storeys, 2.1 m front parapet, windows 1.45 m tall: a column profile of the 2012 oblique photo fitted to the measured roof and the awning head at 3.85 m)",
+  "bays": "photo (wings 4.14 m, centre 4.64 m: row profiles of the 2012 frontal photo corrected for its perspective, checked on the 2012 oblique photo; three windows about 0.8 m wide per wing storey; fluted panel 1.9 m)",
+  "colours": "photo (sampled: white walls, pale grey centre, golden-yellow frames, rose-pink ribs, dark green awning), then tuned against the game's render",
+  "frontispiece": "photo (proud grey centre, shoulders 0.5 m wide 0.3 m above the wings, top 0.55 m above them: two flat tiers, as the photos show once the side return's top edge is read as depth)",
+  "sign": "photo (horizontal steel letters on the awning's head, green-white at night; parody name)",
+  "frames": "photo (legs 0.33 m, 0.22 m in from the corner and from the centre; head about 0.53 m thick, a flattened gable outside and inside)",
+  "awning": "photo (one dark-green awning over the terrace, returning round the south corner); its return on 7th Street is estimated",
+  "porch": "photo (raised terrace under the awning, light balustrade, tables); depth 3.3 m set by the room to the sidewalk",
+  "southWall": "photo (two window columns, yellow painted blocks: 2020, 2017, 2014 photos); sizes estimated",
+  "seventhStreetFace": "estimated (only the 1945 postcard shows it: two framed window panels either side of a fluted pier on the front block, then a plain wing with eyebrows; today's paint assumed to follow the front)",
+  "rear": "estimated",
+  "rooftop": "estimated",
+  "night": "photo (2018: green-white sign, lit terrace, dark upper windows, a dim blue-grey facade: a weak cool wash)"
+ },
+ "refs": {
+  "photos": [
+   "https://commons.wikimedia.org/wiki/File:Miami_Beach_-_Majestic_Hotel_(2020).jpg",
+   "https://commons.wikimedia.org/wiki/File:3)_Majestic_(1940)_2.jpg",
+   "https://commons.wikimedia.org/wiki/File:3)_Majestic_(1940).jpg",
+   "https://commons.wikimedia.org/wiki/File:1)_Park_Central_(1937)_2)_Imperial_(1939)_3)_Majestic_(1940).jpg",
+   "https://commons.wikimedia.org/wiki/File:Majestic_Hotel_(Miami_Beach).jpg",
+   "https://commons.wikimedia.org/wiki/File:Casablanca_and_Majestic.jpg",
+   "https://commons.wikimedia.org/wiki/File:Miami_Beach_-_Majestic_Hotel.jpg"
+  ],
+  "notes": "Built from the photos (all Wikimedia Commons; none is in the repository), in three passes: the second rebuilt a blind first draft against the photos, the third re-measured the front and added the kit's MI6 features. Credits: 'Miami Beach - Majestic Hotel (2020).jpg' by P. Hughes, 2020, CC BY-SA 4.0 (front and south wall from the south-east); '3) Majestic (1940) 2.jpg' by Elisa.rolle, 2012, CC BY-SA 4.0 (the front, head-on from below: the source of the widths on the front); '3) Majestic (1940).jpg' by Elisa.rolle, 2017, CC BY-SA 4.0 (front and terrace from the south-east); '1) Park Central (1937) 2) Imperial (1939) 3) Majestic (1940).jpg' by Elisa.rolle, 2012, CC BY-SA 4.0 (front from the north-east, overcast: paint colours and heights); 'Majestic Hotel (Miami Beach).jpg' by Tamanoeconomico, 2018, CC BY-SA 4.0 (night); 'Casablanca and Majestic.jpg' by Visitor7, 2014, CC BY-SA 3.0 (south wall in context); 'Miami Beach - Majestic Hotel.jpg', postcard by Colourpicture Publishers, about 1945, public domain (PD-US-not renewed): the only view of the 7th Street side. Real building: Majestic Hotel, 660 Ocean Drive at 7th Street, Albert Anis, 1940. What the photos show and the record builds: a white three-storey front in three parts; each wing (4.14 m) has a golden-yellow frame with a flattened-gable head round a panel of three single windows per storey, two rose-pink ribs between the windows and a grey lattice frieze under the parapet; the centre (4.64 m) is a proud pale-grey frontispiece with a fluted panel (white ribs) and one hooded two-light window per storey, a little taller than the wings; the name is horizontal steel letters standing on the head of one long dark-green awning over the raised terrace (no blade or fin today: the 1945 postcard's vertical sign is gone); at night only the letters (green-white) and the terrace are bright, the facade is dim. Massing: the front block (as deep as edge 6) has a 2.1 m parapet and stands about 1.7 m above the rear wing. The kit's wings need outline vertices at both ends of the step and edge 0 has none, so the record's main roof is the rear wing (10.4 m), the front block's walls are raised bays to the measured 12.12 m on edges 7, 6, 5 and the first 9.78 m of edge 0, and a 'block' volume (11.95 m) roofs the front block inside them. Those bays stand 0.07 m proud of the footprint: the kit runs the main roof's coping round the whole outline, and flush bays let it show as a ledge across the front at 10.4 m. Kit stand-ins: the frames' sloping heads are bands stepped under 'motif' diamonds (each diamond's visible quarter is one step's fillet); the letters are the kit's sans capitals (the real ones are serif); the lattice balustrade is the tubular rail; the awning is a canvas slope over a green canopy slab; the restaurant's glazed ground floor is a row of glazed doors (a bay is one width for its whole height). Not built: the yellow cafe umbrellas (they stand on the public sidewalk cafe band in front of the terrace, ticket #1449) and the street palm. The ticket's cream #F2E8D7 and grey-teal #739B9B, its stepped fin and its eyebrows are not on the building and were dropped for the photos. Sign text is the parody name MAJESTIQUE."
+ }
+}

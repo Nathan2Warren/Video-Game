@@ -1,9 +1,18 @@
 import * as THREE from 'three/webgpu';
-import { attribute, color, cos, dot, exp, float, fract, max, mix, normalWorld, positionWorld, smoothstep, texture, uv, vec2, vec3, vertexColor } from 'three/tsl';
+import { attribute, color, cos, dot, exp, float, fract, max, mix, normalWorld, positionWorld, reflectVector, smoothstep, texture, uv, vec2, vec3, vertexColor } from 'three/tsl';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { checkFacade, placeFacade, placeFootprint, type FacadeShape } from '@game/shared/miami-heroes';
 import { HERO_DISTRICTS } from '@game/shared/miami-hero-records';
-import { DecoBuilder, DECO_EXTRA, DECO_SLOTS, PLAIN_ATLAS, SHOP_LIT, type DecoAtlas, type DecoPalm, type DecoPart, type DecoSignArt, type DecoSlot } from './deco-kit';
+import { DecoBuilder, DECO_EXTRA, DECO_SLOTS, FACE_GLOW, PLAIN_ATLAS, SHOP_LIT, type DecoAtlas, type DecoCar, type DecoPalm, type DecoPart, type DecoSignArt, type DecoSlot } from './deco-kit';
 import { PALM_FAR_MODEL, PALM_MODEL } from '../props';
+import { toFloatGeometry } from '../car-fleet';
+
+/**
+ * The parked car a record's site may stand (SiteItem 'car'): the game's own traffic sedan (car-styles.ts; every tier
+ * already draws it in traffic, so it is no new download), its paint the material that takes the record's colour.
+ */
+export const HERO_CAR_MODEL = 'traffic-sedan';
+export const HERO_CAR_PAINT = 'Sedan_Body';
 
 /**
  * Real Miami's hero hotels (docs/MIAMI-ISLAND.md MI5, docs/miami/facades.md): every facade record in
@@ -93,7 +102,7 @@ export interface AtlasLayout {
 
 /**
  * The sign atlas: a white patch for tubes, a soft bar and spot for halos and light pools, and each sign's lettering.
- * One 1024 px canvas texture for every hero. Signs are collected while the heroes build (each gets a provisional uv
+ * One canvas texture for a district's heroes (1024 px, grown to 2048 x 1024 or 2048 px when their signs need it). Signs are collected while the heroes build (each gets a provisional uv
  * rect: u in [2 id, 2 id + 1]), then packed largest first and painted, and the neon and halo uvs remapped (`remap`).
  * A tall sign (a fin's) is packed on its side. If they don't fit they are all shrunk (to MIN_SIGN_SCALE at most); a sign that still doesn't fit is left out (its
  * quads map to a blank cell and the alpha test drops them) and named in `dropped`, so one sign too many never costs the
@@ -111,8 +120,12 @@ export class SignAtlas implements DecoAtlas {
   private turned: boolean[] = [];
   /** The signs left out (their text), once laid out. */
   readonly dropped: string[] = [];
+  /** The canvas's size in px, once laid out: `size` square, grown to 2x1 and then 2x2 of it while the signs don't fit. */
+  width: number;
+  height: number;
 
   constructor(private readonly size = ATLAS) {
+    this.width = this.height = size;
     // Big enough that the tubes' texel stays white (and opaque) down the mip chain.
     this.items.push({
       w: 32,
@@ -140,7 +153,7 @@ export class SignAtlas implements DecoAtlas {
     const k = Math.min(1, 960 / Math.max(pw, ph));
     pw = Math.round(pw * k);
     ph = Math.round(ph * k);
-    const key = `${art.text}|${art.colour}|${art.style}|${art.glow}|${art.vertical}|${art.panel}|${art.day}|${pw}x${ph}`;
+    const key = `${art.text}|${art.colour}|${art.style}|${art.glow}|${art.vertical}|${art.panel}|${art.day}|${art.tube}|${pw}x${ph}`;
     let id = this.ids.get(key);
     if (id === undefined) {
       id = this.items.length;
@@ -150,15 +163,47 @@ export class SignAtlas implements DecoAtlas {
     return [2 * id, 0, 2 * id + 1, 1];
   }
 
+  /**
+   * A flat patch of `hex`, painted as a sign's letter face is (PAINT_ALPHA: unlit by day, lit at night): a neon tube
+   * with a day colour maps to its middle. 32 px, like the white patch, so it holds its colour down the mip chain.
+   */
+  swatch(hex: string): [number, number] {
+    const key = `swatch|${hex}`;
+    let id = this.ids.get(key);
+    if (id === undefined) {
+      id = this.items.length;
+      this.ids.set(key, id);
+      this.items.push({
+        w: 32,
+        h: 32,
+        text: `swatch ${hex}`,
+        paint: (g, x, y, w, h) => {
+          g.fillStyle = hexRgba(hex, PAINT_ALPHA);
+          g.fillRect(x, y, w, h);
+        },
+      });
+    }
+    return [2 * id + 0.5, 0.5];
+  }
+
   /** Places every item (no canvas needed): see the class comment. Sets the uv rects `remap` uses. */
   layout(): AtlasLayout {
-    const out = layoutAtlas(this.items.map((it) => [it.w, it.h]), FIXED_ITEMS, this.size);
-    const blank = out.rects[FIXED_ITEMS - 1]!;
+    const items = this.items.map((it): [number, number] => [it.w, it.h]);
+    // The smallest canvas that holds every sign at full size: one district's heroes fit 1024 px until about eight
+    // hotels' signs (Ocean Drive's), then 2048 x 1024 (8 MB, not 16); past 2048 px square they shrink, then drop.
     const S = this.size;
+    let out!: AtlasLayout;
+    for (const [w, h] of [[S, S], [2 * S, S], [2 * S, 2 * S]] as const) {
+      out = layoutAtlas(items, FIXED_ITEMS, w, h);
+      [this.width, this.height] = [w, h];
+      if (out.scale === 1 && !out.dropped.length) break;
+    }
+    const blank = out.rects[FIXED_ITEMS - 1]!;
+    const [W, H] = [this.width, this.height];
     this.rects = out.rects.map((r) => {
       const [x, y, w, h] = r ?? blank;
       // Inset half a texel so filtering never reaches the neighbour.
-      return [(x + 0.5) / S, 1 - (y + h - 0.5) / S, (x + w - 0.5) / S, 1 - (y + 0.5) / S];
+      return [(x + 0.5) / W, 1 - (y + h - 0.5) / H, (x + w - 0.5) / W, 1 - (y + 0.5) / H];
     });
     this.turned = out.turned;
     this.dropped.length = 0;
@@ -171,7 +216,8 @@ export class SignAtlas implements DecoAtlas {
     const out = this.layout();
     if (out.scale < 1) console.warn(`deco signs: atlas shrunk to ${Math.round(out.scale * 100)}%`);
     const canvas = document.createElement('canvas');
-    canvas.width = canvas.height = this.size;
+    canvas.width = this.width;
+    canvas.height = this.height;
     const g = canvas.getContext('2d')!;
     out.rects.forEach((r, i) => {
       if (!r) return;
@@ -204,11 +250,11 @@ export class SignAtlas implements DecoAtlas {
 }
 
 /**
- * Lays items (w, h px) out in a `size` square: the first `fixed` at full size, the rest (signs; a tall one on its side,
+ * Lays items (w, h px) out in a `size` x `height` canvas: the first `fixed` at full size, the rest (signs; a tall one on its side,
  * so the long strips stack as rows instead of fighting for the full height) shrunk together until
  * they all fit, down to MIN_SIGN_SCALE; past that the signs that still don't fit are dropped (null), largest first.
  */
-export function layoutAtlas(given: readonly (readonly [number, number])[], fixed: number, size = ATLAS): AtlasLayout {
+export function layoutAtlas(given: readonly (readonly [number, number])[], fixed: number, size = ATLAS, height = size): AtlasLayout {
   const turned = given.map(([w, h], i) => i >= fixed && h > w);
   const sizes = given.map(([w, h], i): [number, number] => (turned[i] ? [h, w] : [w, h]));
   const big = (i: number) => Math.max(sizes[i]![0], sizes[i]![1]);
@@ -217,7 +263,7 @@ export function layoutAtlas(given: readonly (readonly [number, number])[], fixed
   const at = (scale: number) => order.map((i): [number, number] => (i < fixed ? [sizes[i]![0], sizes[i]![1]] : [Math.ceil(sizes[i]![0] * scale), Math.ceil(sizes[i]![1] * scale)]));
   let scale = 1;
   for (;;) {
-    const placed = packGuillotine(at(scale), size);
+    const placed = packGuillotine(at(scale), size, height);
     if (placed.every((r) => r !== null)) return { rects: unorder(order, placed), turned, scale, dropped: [] };
     if (scale * 0.85 < MIN_SIGN_SCALE) break;
     scale *= 0.85;
@@ -227,7 +273,7 @@ export function layoutAtlas(given: readonly (readonly [number, number])[], fixed
   const smallest = new Map(at(scale).map((wh, k) => [order[k]!, wh]));
   const kept = [...order];
   for (;;) {
-    const placed = packGuillotine(kept.map((i) => smallest.get(i)!), size);
+    const placed = packGuillotine(kept.map((i) => smallest.get(i)!), size, height);
     const missed = kept.filter((_, k) => placed[k] === null);
     if (!missed.length) {
       const rects: ([number, number, number, number] | null)[] = sizes.map(() => null);
@@ -247,9 +293,9 @@ function unorder<T>(order: readonly number[], placed: readonly T[]): T[] {
   return out;
 }
 
-/** Places rects (w, h) in a `size` square with a 4 px gutter, in the order given; null for any that don't fit. */
-export function packGuillotine(sizes: readonly (readonly [number, number])[], size = ATLAS): ([number, number, number, number] | null)[] {
-  let free: [number, number, number, number][] = [[0, 0, size, size]];
+/** Places rects (w, h) in a `size` x `height` canvas with a 4 px gutter, in the order given; null for any that don't fit. */
+export function packGuillotine(sizes: readonly (readonly [number, number])[], size = ATLAS, height = size): ([number, number, number, number] | null)[] {
+  let free: [number, number, number, number][] = [[0, 0, size, height]];
   const out: ([number, number, number, number] | null)[] = [];
   for (const [w, h] of sizes) {
     const [gw, gh] = [w + 4, h + 4];
@@ -333,7 +379,7 @@ function paintSign(g: CanvasRenderingContext2D, art: DecoSignArt, x: number, y: 
     g.lineJoin = 'round';
     g.fillStyle = paint(art.day);
     g.fillText(ch, cx, cy);
-    if (art.glow > 0) {
+    if (art.glow > 0 && art.tube) {
       // The tube: the neon's own colour (opaque: it is what lights), a little paler down its middle.
       g.strokeStyle = art.colour;
       g.lineWidth = Math.max(2, px * 0.075);
@@ -383,6 +429,12 @@ const STUCCO_TILE = 2.5;
 const STUCCO_MEAN = 0.66;
 /** The warm bounce's strength (a fraction of the wall's own colour). */
 const BOUNCE = 0.7;
+/**
+ * The stucco's own bounce, stronger than the decks': under AgX at the day's exposure a white wall in shade came out a
+ * cool 190 grey and in the sun about 228, so painted white read as grey concrete. The warm fill lifts the shade to a
+ * warm off-white and the sun to nearly white, without touching the shadows' direction (it is emissive: no light).
+ */
+const STUCCO_BOUNCE = 1.1;
 /** How much of the sky's image light a hero's wall takes (the rest of its view is street, sand and the building opposite). */
 const SKY_SEEN = 0.5;
 /**
@@ -432,7 +484,7 @@ function stuccoMaterial(base: THREE.Material, night: THREE.UniformNode<'float', 
   // scales indirect light; the sun is untouched) and give the lower half back as the warm bounce off the pavement.
   m.aoNode = float(SKY_SEEN);
   const facing = float(0.75).sub(normalWorld.y.mul(0.25));
-  const bounce = vertexColor().mul(paint).mul(color(0xffdcb0)).mul(max(facing, 0.4)).mul(float(1).sub(night)).mul(BOUNCE);
+  const bounce = vertexColor().mul(paint).mul(color(0xffdcb0)).mul(max(facing, 0.4)).mul(float(1).sub(night)).mul(STUCCO_BOUNCE);
   const wash = attribute<'vec4'>('wash', 'vec4');
   const h = positionWorld.y.sub(ground).max(0);
   const fade = exp(h.div(-4)).mul(0.65).add(exp(h.div(-14)).mul(0.35));
@@ -490,7 +542,13 @@ function glassMaterial(night: THREE.UniformNode<'float', number>): THREE.MeshSta
   const cafe = back.add(ceilingBand).add(shades).mul(float(1).sub(people)).mul(float(1).sub(across.sub(0.5).abs().mul(0.3)));
   const shopBulb = mix(color(0xff9a48), color(0xffbe78), fract(along.mul(0.071)));
   const glow = shop.select(shopBulb.mul(cafe).mul(lit.min(1).mul(SHOP_GLOW)), bulb.mul(lit.mul(lit)).mul(room).mul(1.1));
-  const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.08, metalness: 0.2 });
+  // Glass is a dielectric (4% straight on, a mirror only at a glance): the old 0.2 metalness mirrored the sky into
+  // every pane, and the panes read as flat sky-blue paint.
+  const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.08, metalness: 0 });
+  // The image light is sky all round, but a window on a street mirrors the street, the palms and the building opposite
+  // at and below the horizon, and the sky it does mirror is the pale sky near the horizon (the image light is a deeper
+  // blue than the drawn sky): reflections that climb into the sky take about half its light, those level or lower a fifth.
+  m.aoNode = mix(float(0.18), float(0.55), smoothstep(-0.05, 0.55, reflectVector.y));
   const tint = attribute<'vec3'>('tint', 'vec3');
   // Darker low in the pane, where the room behind shows (blinds, furniture), lighter up it where it mirrors more sky, so
   // a window doesn't read as one flat painted blue tone.
@@ -523,7 +581,7 @@ function neonMaterial(atlas: THREE.Texture, night: THREE.UniformNode<'float', nu
   // off, where the mips blur its thin tubes into the paint); never a panel (alpha PANEL_ALPHA).
   const tube = mix(float(1), smoothstep(0.88, 0.97, art.a), onSign);
   const letter = mix(float(1), smoothstep(PANEL_ALPHA + 0.03, PAINT_ALPHA - 0.02, art.a), onSign);
-  const lit = night.mul(NEON_NIGHT).mul(letter).mul(tube.mul(0.45).add(0.55)).add(tube.mul(NEON_DAY));
+  const lit = night.mul(NEON_NIGHT).mul(letter).mul(tube.mul(1 - FACE_GLOW).add(FACE_GLOW)).add(tube.mul(NEON_DAY));
   m.emissiveNode = hue.mul(glow.x).mul(lit);
   m.name = 'deco-neon';
   return m;
@@ -582,6 +640,8 @@ export class DecoHeroesView {
   private readonly owned: { dispose(): void }[] = [];
   private readonly batches = new Map<number, HeroBatch>();
   private readonly palms: THREE.InstancedMesh[] = [];
+  /** The parked cars' instanced parts: the instances and their merged geometry are ours, the materials the model's. */
+  private readonly cars: THREE.InstancedMesh[] = [];
   private disposed = false;
   /** Problems found building (bad records, missing footprints), for tests and the console. */
   readonly problems: string[] = [];
@@ -718,6 +778,8 @@ export class DecoHeroesView {
       }
       if (builder.palms.length && this.ctx.models) await this.plantPalms(tile, builder.palms, this.ctx.models);
       if (this.disposed) return;
+      if (builder.cars.length && this.ctx.models) await this.parkCars(tile, builder.cars, this.ctx.models);
+      if (this.disposed) return;
     }
     this.heroes = count;
   }
@@ -768,6 +830,56 @@ export class DecoHeroesView {
     }
   }
 
+  /**
+   * The site's parked cars, from the game's own sedan (its far cut on Low, its middle one otherwise), instanced like
+   * the palms: the model's parts merged by material (its fifteen meshes share eight), so a tile's cars cost one draw
+   * per material however many there are. The paint takes each car's colour (the instance colour); the model and its
+   * materials are the library's, shared: only the merged geometry and the instances are ours.
+   */
+  private async parkCars(tile: number, cars: DecoCar[], models: DecoModelSource): Promise<void> {
+    if (!models.has(HERO_CAR_MODEL)) return;
+    const gltf = await models.gltf(HERO_CAR_MODEL, this.ctx.tier === 'low' ? 2 : 1).catch(() => null);
+    if (!gltf || this.disposed) return;
+    gltf.scene.updateMatrixWorld(true);
+    const byMaterial = new Map<THREE.Material, THREE.BufferGeometry[]>();
+    gltf.scene.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (!mesh.isMesh || Array.isArray(mesh.material)) return;
+      // Plain floats first: the pipeline's quantized vertices can't take the node's matrix (car-fleet.ts).
+      const g = toFloatGeometry(mesh.geometry, true).applyMatrix4(mesh.matrixWorld);
+      (byMaterial.get(mesh.material) ?? byMaterial.set(mesh.material, []).get(mesh.material)!).push(g);
+    });
+    // The model's nose is to -z; a car's yaw turns its nose from +x (as a bar's width axis).
+    const place = new THREE.Matrix4();
+    const turn = new THREE.Quaternion();
+    const Y = new THREE.Vector3(0, 1, 0);
+    const one = new THREE.Vector3(1, 1, 1);
+    const paint = new THREE.Color();
+    for (const [material, geos] of byMaterial) {
+      // Parts merge only if all are indexed or none is.
+      const parts = geos.every((g) => g.index) ? geos : geos.map((g) => (g.index ? g.toNonIndexed() : g));
+      const merged = parts.length === 1 ? parts[0]! : mergeGeometries(parts);
+      for (const g of new Set([...geos, ...parts])) if (g !== merged) g.dispose();
+      if (!merged) continue;
+      const inst = new THREE.InstancedMesh(merged, material, cars.length);
+      inst.userData.miamiTile = tile;
+      inst.name = `miami-heroes:car-${material.name}`;
+      const body = material.name === HERO_CAR_PAINT;
+      cars.forEach((c, i) => {
+        place.compose(new THREE.Vector3(c.x, c.y, c.z), turn.setFromAxisAngle(Y, c.yaw - Math.PI / 2), one);
+        inst.setMatrixAt(i, place);
+        if (body) inst.setColorAt(i, paint.setRGB(c.colour[0], c.colour[1], c.colour[2]));
+      });
+      inst.instanceMatrix.needsUpdate = true;
+      if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
+      inst.computeBoundingSphere();
+      inst.castShadow = this.ctx.tier !== 'low' && !material.transparent;
+      inst.receiveShadow = true;
+      this.cars.push(inst);
+      this.group.add(inst);
+    }
+  }
+
   update(camX: number, camZ: number): void {
     const limit = DETAIL_RANGE[this.ctx.tier] ** 2;
     for (const batch of this.batches.values()) {
@@ -796,6 +908,12 @@ export class DecoHeroesView {
     // The palms' instance buffers are ours; their geometry and material are the model's (the library's).
     for (const p of this.palms) p.dispose();
     this.palms.length = 0;
+    // The cars' merged geometry and instance buffers are ours; their materials are the model's.
+    for (const c of this.cars) {
+      c.geometry.dispose();
+      c.dispose();
+    }
+    this.cars.length = 0;
     this.batches.clear();
     this.group.clear();
   }

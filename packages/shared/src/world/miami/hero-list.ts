@@ -17,4 +17,8 @@ export const MIAMI_HEROES: readonly MiamiHero[] = [
   { key: 'breakwater', buildingId: 'sb-w380875541', place: 'breakwaiter' },
   { key: 'clevelander', buildingId: 'sb-w688392280', place: 'brooklyner' },
   { key: 'cardozo', buildingId: 'sb-w380861903', place: 'cardoza' },
+  { key: 'park-central', buildingId: 'sb-w255394411', place: 'park-centrale' },
+  { key: 'majestic', buildingId: 'sb-w255394287', place: 'majestique' },
+  { key: 'avalon', buildingId: 'sb-w380861898', place: 'avalone' },
+  { key: 'beacon', buildingId: 'sb-w380861901', place: 'deacon' },
 ];

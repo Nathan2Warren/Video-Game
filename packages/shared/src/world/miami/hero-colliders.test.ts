@@ -155,7 +155,12 @@ describe('walking into the hero hotels from Ocean Drive (issue #1573)', () => {
       } else {
         // At the wall: the body's radius (0.3 m) and a proud bay's depth (up to 0.3 m) from the drawn face.
         expect(gap, `${h.key}: stopped ${gap.toFixed(2)} m from its wall`).toBeLessThan(0.7);
-        expect(me().y, `${h.key}: up its porch steps`).toBeGreaterThan(0.4);
+        // Up its porch steps: standing on the record's own porch top (0.30 m at the Avalone to 0.6 m and more at others).
+        const r = record(h.key);
+        const porch = heroColliders(r, footprint(r.buildingId)).find((s) => s.kind === 'porch');
+        expect(porch, `${h.key}: has a porch`).toBeDefined();
+        expect(porch!.y1, `${h.key}: a porch you step up onto`).toBeGreaterThan(0.2);
+        expect(me().y, `${h.key}: up its porch steps`).toBeCloseTo(porch!.y1, 1);
       }
     });
   }
