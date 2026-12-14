@@ -564,6 +564,10 @@ export async function startGameServer(options: GameServerOptions): Promise<GameS
           voiceBudget ??= new VoiceBudget(now);
           if (voiceBudget.allow(message.kind, now)) net.voice.receive(id, message);
           else if (message.kind === 'join') net.voice.unavailable(id);
+        } else if (room.mode === 'zombies' && message.type !== MessageType.ZombieAction &&
+          (room.zombies.care.pending(id) || room.zombies.awaitingNextRun(id) || room.zombies.care.busy(id))) {
+          room.zombies.care.cancel(id);
+          return;
         } else if (room.ferries.riding(id)) return;
         else if (message.type === MessageType.CasinoAction) room.casino.action(id, message.action, message.arg, room.tick);
         else if (message.type === MessageType.BankAction) room.banks[message.site]?.action(id, message.action, message.item, room.tick);
@@ -577,9 +581,10 @@ export async function startGameServer(options: GameServerOptions): Promise<GameS
         else if (message.type === MessageType.DrinkAction) room.drinks.order(id, message.bar, room.tick);
         else if (message.type === MessageType.FishMarketAction) room.fishMarket.sell(id, message.sale);
         else if (message.type === MessageType.ZombieAction) {
-          if ('spot' in message) room.zombies.buy(id, message.spot, room.tick);
+          if (net.sockets.get(id) !== ws || ws.readyState !== WebSocket.OPEN || room.mode !== 'zombies') return;
+          if ('care' in message) room.zombies.care.request(id, message, room.tick);
+          else if ('spot' in message) room.zombies.buy(id, message.spot, room.tick);
           else if ('upgrade' in message) {
-            if (net.sockets.get(id) !== ws || ws.readyState !== WebSocket.OPEN) return;
             room.zombies.holdUpgrade(id, message.upgrade, room.tick);
           } else room.zombies.order(id, message, room.tick);
         }
@@ -595,6 +600,7 @@ export async function startGameServer(options: GameServerOptions): Promise<GameS
       // Replaced by a resume on another socket: the player carries on there.
       if (net.sockets.get(id) !== ws || !rooms.slots.has(slot.id)) return;
       net.voice.leave(id);
+      room.zombies.care.disconnect(id);
       room.zombies.interruptUpgrade(id);
       net.sockets.delete(id);
       net.roster.changed();

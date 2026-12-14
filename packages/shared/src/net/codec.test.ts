@@ -747,6 +747,24 @@ describe('codec', () => {
       noticeSeq: 9,
     };
     expect(decode(encode(state))).toEqual(state);
+    const rescue = { ...state, care: {
+      infection: 85, terminalAt: 401000, used: true, protectedUntil: 400010, backup: true,
+      patients: [{ id: 70001, bleedAt: 400500, pingUntil: 400100 }],
+      holds: [{ player: 70002, action: 'revive' as const, target: 70001, endsAt: 400120 }],
+    } };
+    const packed = new Uint8Array(encode(rescue));
+    expect(decode(packed)).toEqual(rescue);
+    expect(packed.byteLength - encode(state).byteLength).toBe(37);
+    expect(() => decode(packed.slice(0, -1))).toThrow(ProtocolError);
+    packed[packed.length - 13] = 9;
+    expect(() => decode(packed)).toThrow(ProtocolError);
+    const action = { type: MessageType.ZombieAction, care: 'drag' as const, runId: 70135, purchases: 1,
+      target: 70001, generation: 400500, renew: true };
+    const request = new Uint8Array(encode(action));
+    expect(decode(request)).toEqual(action);
+    expect(() => decode(request.slice(0, -1))).toThrow(ProtocolError);
+    request[3] = 255;
+    expect(() => decode(request)).toThrow(ProtocolError);
     const empty = {
       type: MessageType.ZombieState, revision: 0, phase: 'idle' as const, wave: 0, left: 0, nextAt: 0, kills: 0, joined: false, board: [], scrap: 0,
       squad: { searched: 0, upgraded: 0, channel: null, runId: 0, purchases: 0, guard: 0, recovery: 0, salvage: 0, injured: false, shelterUsed: false, shelterUntil: 0 },

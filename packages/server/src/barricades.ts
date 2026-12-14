@@ -7,8 +7,8 @@ import {
   BARRICADE_LIMIT,
   crossingBarricade,
   facingBarricade,
-  isDead,
   MessageType,
+  PLAZA_MEDIC,
   PLAYER_RADIUS,
   poolSurfaceAt,
   REPAIR_COST,
@@ -69,7 +69,14 @@ function supported(sim: Simulation, panel: Barricade): boolean {
 
 export class Barricades {
   readonly panels: Barricade[] = [];
+  revision = 0;
   private next = 1;
+
+  overlaps(x: number, y: number, z: number): boolean {
+    return this.panels.some(p => Math.abs(y - p.y) < 1.5 &&
+      Math.abs((x - p.x) * Math.cos(p.yaw) - (z - p.z) * Math.sin(p.yaw)) < BARRICADE_HALF_SPAN + PLAYER_RADIUS &&
+      Math.abs((x - p.x) * Math.sin(p.yaw) + (z - p.z) * Math.cos(p.yaw)) < DEPTH + PLAYER_RADIUS);
+  }
   private changed = false;
   private readonly newcomers = new Set<number>();
 
@@ -91,12 +98,12 @@ export class Barricades {
     for (let i = this.panels.length - 1; i >= 0; i--) {
       if (supported(sim, this.panels[i]!)) continue;
       this.panels.splice(i, 1);
-      this.changed = true;
+      this.changed = true; this.revision++;
     }
   }
 
   reset(): void {
-    if (this.panels.length) this.changed = true;
+    if (this.panels.length) { this.changed = true; this.revision++; }
     this.panels.length = 0;
   }
 
@@ -112,7 +119,7 @@ export class Barricades {
       if (sim.physics.raycast(p.x, p.y + 0.9, p.z, -s, 0, -c, distance)) return 'BarricadeBlocked';
       if (!fund.spend(REPAIR_COST)) return 'ScrapPoor';
       front.hp = BARRICADE_HP;
-      this.changed = true;
+      this.changed = true; this.revision++;
       return 'Repaired';
     }
     // Match the float32 transform used for client movement prediction.
@@ -125,9 +132,9 @@ export class Barricades {
       const z = pt.z - panel.z;
       return Math.abs(x * c - z * s) < BARRICADE_HALF_SPAN + pad && Math.abs(x * s + z * c) < DEPTH + pad;
     };
-    if (ZOMBIE_SHOP.some((spot) => overlaps(spot, 0.9))) return 'BarricadeBlocked';
+    if (overlaps(PLAZA_MEDIC, 1.65) || ZOMBIE_SHOP.some((spot) => overlaps(spot, 0.9))) return 'BarricadeBlocked';
     for (const player of sim.players.values()) {
-      if (!isDead(player) && Math.abs(player.y - panel.y) < 1.5 && overlaps(player, PLAYER_RADIUS)) return 'BarricadeBlocked';
+      if (Math.abs(player.y - panel.y) < 1.5 && overlaps(player, PLAYER_RADIUS)) return 'BarricadeBlocked';
     }
     for (const z of infected) {
       if (z.health > 0 && Math.abs(panel.y - z.y) < 1.4 && overlaps(z, 0.25)) return 'BarricadeOccupied';
@@ -138,7 +145,7 @@ export class Barricades {
     this.panels.push(panel);
     // A quiet panel could outlive the 16-bit counter if a squad spends a long time in the same run.
     do { this.next = this.next === 65535 ? 1 : this.next + 1; } while (this.panels.some((p) => p.id === this.next));
-    this.changed = true;
+    this.changed = true; this.revision++;
     return retire ? 'Rebuilt' : 'Built';
   }
 
@@ -159,7 +166,7 @@ export class Barricades {
       z.nextBite = tick + 26;
       panel.hp -= (14 + Math.min(wave, 16)) * (brute ? 3 : 1);
       if (panel.hp <= 0) this.panels.splice(this.panels.indexOf(panel), 1);
-      this.changed = true;
+      this.changed = true; this.revision++;
     }
     return true;
   }

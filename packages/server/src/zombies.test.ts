@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Buttons, CITY, reserveFull, reserveStart, Weapon, POLICE_LOOK, ZOMBIE_ALLIES, ZOMBIE_CAP, zombieTurnBudget, ZOMBIE_DESPAWN_FAR, ZOMBIE_PLAYER_RISE_TICKS, ZOMBIE_TURN_TICKS, ZOMBIE_ALLY_HEALTH, TICK_HZ, initPhysics, MAX_HEALTH, HitZone, severs, type ShotEvent, ZOMBIE_POLICE_BODY, zombieBody, ZOMBIE_DAMAGE, ZOMBIE_LUNGE_TICKS, MessageType, ZOMBIE_COUNTDOWN_TICKS, ZOMBIE_LOOK, ZOMBIE_SPAWN_NEAR, ZOMBIE_RUNNER_HEALTH, ZOMBIE_WALKER_HEALTH, ZOMBIE_ZONE, type ZombieStateMessage } from '@game/shared';
+import { BLEED_TICKS, Buttons, CITY, reserveFull, reserveStart, Weapon, POLICE_LOOK, ZOMBIE_ALLIES, ZOMBIE_CAP, zombieTurnBudget, ZOMBIE_DESPAWN_FAR, ZOMBIE_PLAYER_RISE_TICKS, ZOMBIE_TURN_TICKS, ZOMBIE_ALLY_HEALTH, TICK_HZ, initPhysics, MAX_HEALTH, HitZone, severs, type ShotEvent, ZOMBIE_POLICE_BODY, zombieBody, ZOMBIE_DAMAGE, ZOMBIE_LUNGE_TICKS, MessageType, ZOMBIE_COUNTDOWN_TICKS, ZOMBIE_LOOK, ZOMBIE_SPAWN_NEAR, ZOMBIE_RUNNER_HEALTH, ZOMBIE_WALKER_HEALTH, ZOMBIE_ZONE, type ZombieStateMessage } from '@game/shared';
 import { decode, encode, TICK_DT, ZOMBIE_BRUTE_BODY, ZOMBIE_PREY_SENSE, ZOMBIE_BRUTE_LOOK, ZOMBIE_HIT_POINTS, ZOMBIE_KILL_POINTS, ZOMBIE_STOMP_RADIUS, ZOMBIE_STOMP_TICKS, zombieBite, zombieHealthScale, zombiesInWave, zombieWalkSpeed } from '@game/shared';
 import { PED_LOOKS } from './pedestrians';
 import { Room } from './room';
@@ -576,6 +576,9 @@ describe('Zombie Survival in a Room', () => {
       room.step();
     }
     expect(mine().health).toBeLessThanOrEqual(0);
+    expect(room.zombies.care.patients.has(player.id)).toBe(true);
+    room.tick += BLEED_TICKS - 1;
+    run(1);
     const before = new Set(room.zombies.zombies.keys());
     run(ZOMBIE_PLAYER_RISE_TICKS + 2);
     // Waves bring more meanwhile, but only one comes up where the player fell.
@@ -616,15 +619,18 @@ describe('Zombie Survival in a Room', () => {
         Object.assign(enemies[i]!, { x: x + 0.8, y: 0, z: z + 5 * i, biteAt: start + 1 });
       }
       game.step(start + 1);
+      expect(game.care.patients.size).toBe(2);
+      game.waves.nextAt += BLEED_TICKS;
+      game.step(start + 1 + BLEED_TICKS);
       expect(game.awaitingNextRun(first.id)).toBe(true);
       expect(game.awaitingNextRun(second.id)).toBe(true);
       const queued = game.waves.toSpawn;
       // Supply 49 held bodies before the two timers expire together.
-      for (const enemy of enemies) enemy.downUntil = start + 999;
+      for (const enemy of enemies) enemy.downUntil = start + BLEED_TICKS + 999;
       for (let i = enemies.length; i < 49; i++) {
         game.zombies.set(0xe000 + i, { ...enemies[0]!, scheduled: false, id: 0xe000 + i });
       }
-      const at = start + 1 + ZOMBIE_PLAYER_RISE_TICKS;
+      const at = start + 1 + BLEED_TICKS + ZOMBIE_PLAYER_RISE_TICKS;
       game.step(at - 1);
       expect(game.stateFor(survivor.id).left).toBe(queued + 51);
       game.step(at);
@@ -647,6 +653,10 @@ describe('Zombie Survival in a Room', () => {
     Object.assign(attacker, { x: mine().x + 0.8, z: mine().z, biteAt: room.tick + 1 });
     put2(room, survivor.id, mine().x + 10, mine().z);
     mine().health = 1;
+    run(1);
+    expect(game.stateFor(survivor.id).left).toBe(30);
+    room.tick += BLEED_TICKS - 1;
+    game.waves.nextAt += BLEED_TICKS;
     run(1);
     expect(game.awaitingNextRun(player.id)).toBe(true);
     expect(game.stateFor(survivor.id).left).toBe(31);
@@ -697,6 +707,11 @@ describe('Zombie Survival in a Room', () => {
     const attacker = [...room.zombies.zombies.values()][0]!;
     Object.assign(attacker, { x: mine().x + 0.8, z: mine().z });
     run(ZOMBIE_LUNGE_TICKS + 2);
+    const patient = room.zombies.care.patients.get(player.id);
+    if (patient) {
+      room.tick = patient.bleedAt - 1;
+      run(1);
+    }
     expect(room.zombies.awaitingNextRun(player.id)).toBe(true);
     run(ZOMBIE_PLAYER_RISE_TICKS);
     const risen = [...room.zombies.zombies.values()].find((z) => z.downUntil > room.tick && Math.hypot(z.x - mine().x, z.z - mine().z) < 1.5);

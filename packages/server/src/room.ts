@@ -127,6 +127,7 @@ import { FortGuns } from './fort-guns';
 import { Estates } from './estates';
 import { Skydive } from './skydive';
 import { Stunts } from './stunts';
+import { nearMedicineRoute } from './rescue-ground';
 import { Zombies } from './zombies';
 import { Evacuation } from './evacuation';
 import { Spearfishing } from './spearfish';
@@ -654,6 +655,19 @@ export class Room {
     this.zombies = new Zombies(this.sim, this.peds.nodes, createRng((options.seed ?? 1) + 31), {
       lookYaw: (id) => this.combat.arms.get(id)?.aim,
       hurt: (id, amount, tick) => this.combat.hurt(id, amount, tick, 0, 'other', DeathCause.Zombie),
+      death: (id, tick, attacker, cause) => this.combat.finishSurvivalDeath(id, tick, attacker, cause),
+      revive: (id, tick) => this.combat.wound(id, tick),
+      hazard: tick => {
+        if (this.buildingFire.burningCount) {
+          const pharmacy = this.sim.destruction.buildings.find(b => b.id === 'deco-e1');
+          if (pharmacy && this.buildingFire.buildingBurning(pharmacy.index)) return true;
+        }
+        for (const id of this.combat.burning.keys()) {
+          const v = this.sim.vehicles.get(id);
+          if (v && nearMedicineRoute(v.x, v.z, 3)) return true;
+        }
+        return this.combat.throwables.fireList().some(f => tick >= f.tick && nearMedicineRoute(f.x, f.z, fireRadius(f, tick)));
+      },
       kit: (id) => this.combat.kit(id),
       arm: (id, weapon, tick) => {
         if (!this.combat.give(id, weapon, tick)) return false;
@@ -1155,6 +1169,7 @@ export class Room {
     this.looks.resend(id);
     this.bounties.join(id);
     // A resume can replace a live socket before its close event. A held control cannot transfer.
+    this.zombies.care.disconnect(id);
     this.zombies.interruptUpgrade(id);
     this.zombies.join(id); // Resend survival membership so a reconnected player can opt back in to voice.
   }
@@ -1724,6 +1739,12 @@ export class Room {
       const driveBy = !!arms?.driveBy && !!s.vehicle;
       const weapon = (driveBy ? driveByWeapon(arms!.weapon, arms!.owned) : null) ?? arms?.weapon ?? 0;
       const snap: PlayerSnapshot = { id, x: s.x, y: s.y, z: s.z, vx: s.vx, vz: s.vz, yaw: s.yaw, vehicle: s.vehicle, health: s.health ?? MAX_HEALTH, weapon, ammo: arms?.ammo[weapon] ?? 0, reloading: !!arms?.reloadUntil, down: isDown(s), wanted: this.police.view(id, this.tick), cash: this.economy.cash(id), owned: arms?.owned ?? LOADOUTS[this.combat.armory].owned, ...(arms?.pitch ? { aim: arms.pitch } : {}) };
+      // Reuse the living, prone animation in snapshots. The care state, not
+      // the temporary knockdown flag, controls recovery and actions.
+      if (this.mode === 'zombies' && this.zombies.care.patients.has(id)) {
+        snap.health = 1;
+        snap.down = true;
+      }
       if (driveBy) snap.driveBy = arms!.aim;
       if (s.seat) snap.seat = s.seat;
       if (arms?.sights && !s.vehicle && !snap.down && snap.health > 0) snap.sights = true;
