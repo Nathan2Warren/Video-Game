@@ -59,7 +59,7 @@ import { GearUi } from './gear-ui';
 import { FishingUi } from './fishing-ui';
 import { FishingView } from './fishing-view';
 import { WeaponSelectUi, type SelectFrame } from './weapon-select-ui';
-import { categoryOf, cycleIn, type CardAmmo } from './weapon-select';
+import { categoryOf, cycleIn, tossSelection, type CardAmmo } from './weapon-select';
 import { DrunkUi } from './drunk-ui';
 import { DrinkView } from './drink-view';
 import { PilarMarchView } from './pilar-march-view';
@@ -2341,6 +2341,12 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   const gearUi = new GearUi((action, item) => connection.sendGear(action, item), detectTouch(location.search), hasBase(layout));
   // Tab (or the phone's weapon chip): the weapon grid, numbers or flicks to pick, let go to draw (weapon-select-ui.ts).
   const selectUi = new WeaponSelectUi({ equip: (weapon) => { input.touch.pick = weapon; }, toggleJetpack: () => gearUi.switchItem('jetpack') }, touchUi);
+  input.tossPrimary = () => {
+    if (!selfSnap || !selectNow) return undefined;
+    const toss = tossSelection(!!zombieUi.latest?.joined, selectNow.mode, selfSnap.weapon);
+    if (toss !== undefined) selectUi.cancel();
+    return toss;
+  };
   input.onWeaponMenu = (down) => selectUi.key(down);
   const selectLook = (dx: number, dy: number): void => selectUi.look(dx, dy);
   /** What the selector saw last frame, for the number keys with the menu closed. */
@@ -7572,7 +7578,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       const seat = me?.vehicle ? predictor?.vehicle : undefined;
       const busy = settings.isOpen || standings.interactive || !selfSnap || selfSnap.health <= 0 || !!selfSnap.down || !me || flying || !!droneNow || isWing(me) || seatedNow || mapUi.isOpen || input.mortarLaid || (!!seat && (isTank(seat) || isHimars(seat)) && seat.driver === playerId);
       const mode = busy ? 'off' : me.vehicle ? 'compact' : 'body';
-      selectNow = { mode, owned: selfSnap?.owned ?? 0, inHand: selfSnap?.weapon ?? -1, ammo: selectUi.open ? cardAmmo(ownMags, selfSnap, zombieRoom ? (w) => zombieUi.reserve(w) : (w) => spareOf(storeUi.latest, w) ?? undefined) : [], hasJetpack: gearUi.owns('jetpack'), jetpackOn: gearUi.wears('jetpack') };
+      selectNow = { mode, survival: !!zombieUi.latest?.joined, owned: selfSnap?.owned ?? 0, inHand: selfSnap?.weapon ?? -1, ammo: selectUi.open ? cardAmmo(ownMags, selfSnap, zombieRoom ? (w) => zombieUi.reserve(w) : (w) => spareOf(storeUi.latest, w) ?? undefined) : [], hasJetpack: gearUi.owns('jetpack'), jetpackOn: gearUi.wears('jetpack') };
       selectUi.frame(selectNow, frameDt);
       input.lookSink = selectUi.open && !touchUi ? selectLook : null;
     }
@@ -8320,6 +8326,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     gearUi.dispose();
     selectUi.dispose();
     input.onWeaponMenu = input.lookSink = null;
+    input.tossPrimary = null;
     input.onNumber = null;
     drunkUi.dispose();
     drinkView.dispose();

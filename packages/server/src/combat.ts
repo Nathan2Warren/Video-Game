@@ -2,6 +2,9 @@ import { COASTAL_GUN_RACK, coastalGunFire, coastalGunMuzzle, coastalGunReady, is
 import {
   BODY_HEIGHTS,
   SELECT_PREVIOUS,
+  SELECT_TOSS_BASE,
+  PRIMARY_WEAPONS,
+  canAddWeapon,
   isDogId,
   PERSON_RADIUS,
   Stance,
@@ -640,6 +643,7 @@ export class Combat {
   /** Aircraft (the police helicopter): shootable, traced after people and before walls. */
   aircraft?: { trace(ray: Ray, reach: number, view: number): { id: number; t: number } | null; damage(id: number, amount: number, tick: number, attacker: number): void; snapshot?(): readonly { id: number; x: number; y: number; z: number; down?: boolean }[] };
   private swings: SwingEvent[] = [];
+  onToss?: (id: number, weapon: number, ammo: number, reserve: number, yaw: number, tick: number) => boolean;
   /** Someone died holding a weapon they had picked up: it falls where they stood. */
   onDrop?: (weapon: number, x: number, y: number, z: number, tick: number) => void;
   /** Body armor (the gun store's, gun-store.ts): takes a round's damage to a player and returns what gets through. */
@@ -891,6 +895,18 @@ export class Combat {
     }
     // In the Black Hawk's cabin Q and the number keys move seats (sim.ts), so they don't switch weapons.
     if (flying && isAircraft(flying) && p.seat && (input.buttons & Buttons.Switch || (input.select !== undefined && seatKeys(flying)))) return;
+    if (input.select === SELECT_TOSS_BASE + arms.weapon) {
+      const w = arms.weapon;
+      if (this.armory !== 'zombies' || !this.zombies?.isPlaying(id) || p.down || p.vehicle || inWater(p) || !PRIMARY_WEAPONS.includes(w) || !(arms.owned & weaponBit(w))) return;
+      if (!this.onToss?.(id, w, arms.ammo[w]!, arms.reserve?.[w] ?? 0, input.yaw, tick)) return;
+      arms.owned &= ~weaponBit(w);
+      arms.ammo[w] = 0;
+      if (arms.reserve) arms.reserve[w] = 0;
+      this.equip(arms, PRIMARY_WEAPONS.find((other) => arms.owned & weaponBit(other)) ?? Weapon.Sidearm, tick);
+      unset(arms, 'previousWeapon');
+      unset(arms, 'reloadSlot');
+      return;
+    }
     // The remote's key (J or K): out comes the remote, and the drone goes up from the hands (or the one left out is flown again).
     if (input.select !== undefined && WEAPONS[input.select]?.kind === 'drone' && arms.owned & weaponBit(input.select)) {
       if (p.vehicle || p.down || inWater(p)) return;
@@ -1163,13 +1179,14 @@ export class Combat {
    * so walking over a pickup never swaps out the gun someone is shooting with. False if they already carry it (or
    * can't take it).
    */
-  give(id: number, weapon: number, tick: number): boolean {
+  give(id: number, weapon: number, tick: number, transfer?: { ammo: number; reserve: number }): boolean {
     const arms = this.arms.get(id);
     const p = this.sim.players.get(id);
     if (!arms || !p || isDead(p) || p.vehicle || !WEAPONS[weapon] || arms.owned & weaponBit(weapon)) return false;
+    if (this.armory === 'zombies' && !canAddWeapon(arms.owned, weapon, this.zombies?.pendingWeapon(id))) return false;
     arms.owned |= weaponBit(weapon);
-    arms.ammo[weapon] = WEAPONS[weapon]!.magazine;
-    if (arms.reserve) arms.reserve[weapon] = this.cap(weapon);
+    arms.ammo[weapon] = transfer?.ammo ?? WEAPONS[weapon]!.magazine;
+    if (arms.reserve) arms.reserve[weapon] = transfer?.reserve ?? this.cap(weapon);
     if (arms.weapon === Weapon.Fists) this.equip(arms, weapon, tick);
     return true;
   }
@@ -1184,6 +1201,7 @@ export class Combat {
     const p = this.sim.players.get(id);
     if (!arms || !p || isDead(p) || p.vehicle || !WEAPONS[weapon] || arms.owned & weaponBit(weapon)) return false;
     const def = WEAPONS[weapon]!;
+    if (this.armory === 'zombies') return false;
     arms.owned |= weaponBit(weapon);
     arms.bought |= weaponBit(weapon);
     arms.ammo[weapon] = def.magazine;

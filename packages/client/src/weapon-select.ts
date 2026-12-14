@@ -1,4 +1,4 @@
-import { Weapon, weaponBit, WEAPONS } from '@game/shared';
+import { PRIMARY_WEAPONS, SELECT_TOSS_BASE, Weapon, weaponBit, WEAPONS } from '@game/shared';
 import type { WeaponIcon } from './weapon-icons';
 
 /**
@@ -63,6 +63,10 @@ export function itemOf(weapon: number): SelectItem | undefined {
  * mean something else or the hands are busy (flying, a drone, a wingsuit, a tank's guns).
  */
 export type SelectMode = 'body' | 'compact' | 'off';
+
+export function tossSelection(survival: boolean, mode: SelectMode, inHand: number): number | undefined {
+  return survival && mode === 'body' && PRIMARY_WEAPONS.includes(inHand) ? SELECT_TOSS_BASE + inHand : undefined;
+}
 
 /** Weapons usable from a seat (shared drive-by.ts DRIVE_BY_WEAPONS). */
 export const SEATED: readonly number[] = [Weapon.Sidearm, Weapon.Grenade, Weapon.Molotov];

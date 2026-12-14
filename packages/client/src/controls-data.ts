@@ -57,6 +57,7 @@ export const CONTROL_GROUPS: readonly ControlGroup[] = [
     id: 'survival',
     title: 'Zombie Survival',
     rows: [
+      row(['KeyG'], ['WEAPON'], 'Toss the primary in hand. Carry up to two. Walk over a teammate’s toss to collect it.', 'Open the Weapons menu and tap Toss with a primary in hand. Carry up to two. Walk over a tossed weapon to collect it.'),
       row(['F6'], null, 'Show or hide wave details, supply directions and squad actions'),
       row(['F3'], ['Shop'], 'Open the squad shop to spend shared scrap', 'Tap the wave at the top, then Shop to spend shared scrap'),
       row(['F4'], ['Build'], 'Build a barricade for 40 scrap or face one to repair it for 15', 'Tap the wave, then Build for 40 scrap or face a barricade to repair it for 15'),
@@ -74,7 +75,7 @@ export const CONTROL_GROUPS: readonly ControlGroup[] = [
       row(['Tab'], ['⋯'], 'Weapon menu: hold, pick a column then a weapon (numbers or mouse flicks), let go to draw', 'Tap the WEAPONS chip, then tap a weapon (or drag to it and let go)'),
       row(['Digit1'], null, `${CATEGORIES.map((c, i) => `${i + 1} ${c.name}`).join(', ')}. Press again to cycle. 1 remembers your last primary.`),
       row(['KeyF'], ['⋯'], 'Throw a grenade, then a Molotov', 'Open ⋯ to throw a grenade or Molotov'),
-      row(['KeyG'], ['BOOM'], 'Detonate planted C4'),
+      row(['KeyG'], ['BOOM'], 'Detonate planted C4 unless holding a primary in Survival'),
       row(['KeyJ'], ['⋯'], 'Camera drone', 'Open ⋯ for the camera drone'),
       row(['KeyK'], ['⋯'], 'Bomb drone', 'Open ⋯ for the bomb drone'),
       row(['KeyL'], ['⋯'], 'Robot dog', 'Open ⋯ for the robot dog'),

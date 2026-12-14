@@ -20,6 +20,12 @@ If the squad moves too far from the streets, pending infected stay in the queue 
 
 Solo waves add 12 arrivals each round through wave 8. After that they add four per wave before squad scaling. Health levels off at 2.75 times base health on wave 8. Normal bite damage tops out at 30 on wave 7.
 
+## Sharing primaries
+
+Each survivor can carry two weapons from the **1** column. The pistol and heavy weapons have separate slots. Wall buys keep your points when both primary slots are full. You can still refill a gun you carry. The mystery crate only rolls weapons that fit and reserves the slot until the roll finishes.
+
+Equip a primary on foot and press **G**, or open **Weapons** and tap **Toss** on a phone. It lands up to three metres ahead. Walk over it to collect it with its remaining magazine and spare rounds. You need an open primary slot and cannot carry two copies of the same gun. The thrower switches to their other primary or pistol and can reclaim the drop after three seconds. Unclaimed drops disappear after a minute or when the run resets.
+
 ## Who spawns
 
 Wave 1 has only ordinary walkers and runners. From wave 2, each group of five has one specialist and one uncommon infected. After wave 8, an extra specialist replaces an ordinary spawn in selected groups. The increase reaches five extra specialists per hundred arrivals on wave 17. These slots rotate among Vault, Reeler, Hitch and Ram.

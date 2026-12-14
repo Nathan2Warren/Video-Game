@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { LOADOUTS, STARTING_WEAPONS, Weapon, WEAPONS, weaponBit } from '@game/shared';
+import { LOADOUTS, PRIMARY_WEAPONS, SELECT_TOSS_BASE, STARTING_WEAPONS, Weapon, WEAPONS, weaponBit } from '@game/shared';
 import { weaponPanel } from './hud';
-import { ammoBadge, ammoDetail, CATEGORIES, categoryOf, cycleIn, FLICK_OUT, FLICK_RELAX, FlickStick, shownCategories, startCell, stepCell, usable } from './weapon-select';
+import { tossSelection, ammoBadge, ammoDetail, CATEGORIES, categoryOf, cycleIn, FLICK_OUT, FLICK_RELAX, FlickStick, shownCategories, startCell, stepCell, usable } from './weapon-select';
 import { WEAPON_ICONS } from './weapon-icons';
 import { wornAt } from './draw-pose';
 
@@ -18,6 +18,18 @@ describe('weapon selector grid', () => {
     expect(cycleIn(3, owned, Weapon.Bat, 'compact')).toBeNull();
     expect(ammoBadge(Weapon.Knife, { rounds: 0 })).toBeNull();
     expect(weaponPanel({ weapon: Weapon.Knife, ammo: 0, reserve: 0, reloading: false })).toEqual({ html: '<span>KNIFE</span>', out: false });
+  });
+
+  it('offers G only on foot in Survival for the exact same primaries counted by the server', () => {
+    const column = CATEGORIES[col('primary')]!;
+    expect(column.items.map((item) => item.kind === 'weapon' && item.weapon)).toEqual(PRIMARY_WEAPONS);
+    for (const w of PRIMARY_WEAPONS) {
+      expect(tossSelection(true, 'body', w)).toBe(SELECT_TOSS_BASE + w);
+      expect(tossSelection(false, 'body', w)).toBeUndefined();
+      expect(tossSelection(true, 'compact', w)).toBeUndefined();
+      expect(tossSelection(true, 'off', w)).toBeUndefined();
+    }
+    for (const w of [Weapon.Sidearm, Weapon.Knife, Weapon.Grenade, Weapon.Launcher]) expect(tossSelection(true, 'body', w)).toBeUndefined();
   });
 
   it('puts every weapon in exactly one column, each with an icon', () => {

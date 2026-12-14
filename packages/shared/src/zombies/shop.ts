@@ -81,6 +81,21 @@ export const ZOMBIE_SHOP: readonly ShopSpot[] = [
   { kind: 'ammo', price: 400, x: 37.2, z: -226, face: WEST },
 ];
 
+export const PRIMARY_WEAPONS: readonly number[] = [Weapon.Carbine, Weapon.Smg, Weapon.Shotgun, Weapon.Rifle, Weapon.Lmg];
+export const PRIMARY_LIMIT = 2;
+
+export function primaryCount(owned: number): number {
+  let count = 0;
+  for (const w of PRIMARY_WEAPONS) if (owned & weaponBit(w)) count++;
+  return count;
+}
+
+/** A paid crate roll holds its slot until it lands. Buying ammo never needs a new slot. */
+export function canAddWeapon(owned: number, weapon: number, pending = -1): boolean {
+  if (weapon === pending || (owned & weaponBit(weapon))) return false;
+  return !PRIMARY_WEAPONS.includes(weapon) || primaryCount(owned) + Number(PRIMARY_WEAPONS.includes(pending)) < PRIMARY_LIMIT;
+}
+
 /** Guns the mystery crate gives, weighted toward the better ones (the RPG only comes from it). */
 export const CRATE_TABLE: readonly { weapon: number; weight: number }[] = [
   { weapon: Weapon.Shotgun, weight: 2 },
@@ -92,9 +107,9 @@ export const CRATE_TABLE: readonly { weapon: number; weight: number }[] = [
   { weapon: Weapon.Lmg, weight: 4 },
 ];
 
-/** A roll of the crate: a gun from the table that the player doesn't carry, or -1 when they carry them all. */
+/** A roll of the crate: a gun from the table that the player doesn't carry, or -1 when nothing fits. */
 export function crateRoll(rng: Rng, owned: number): number {
-  const open = CRATE_TABLE.filter((e) => !(owned & weaponBit(e.weapon)));
+  const open = CRATE_TABLE.filter((e) => canAddWeapon(owned, e.weapon));
   if (!open.length) return -1;
   let r = rng.next() * open.reduce((s, e) => s + e.weight, 0);
   for (const e of open) {
@@ -144,7 +159,7 @@ export function shopOffer(spot: number, owned: number, inHand: number): ShopOffe
 }
 
 /** The reply to a buy, shown to the buyer (index on the wire). */
-export const ZOMBIE_NOTICES = ['', 'Not enough points', 'Ammo is full', 'Armor is full', 'Bought', 'Armor on', 'Ammo refilled', 'The crate is rolling', 'You have every gun in the crate',
+export const ZOMBIE_NOTICES = ['', 'Not enough points', 'Ammo is full', 'Armor is full', 'Bought', 'Armor on', 'Ammo refilled', 'The crate is rolling', 'No crate weapon fits your inventory',
   'Squad funds changed. Try again.', 'Not enough squad scrap', 'Already at max rank', 'Everyone is at full health',
   'Shield already used this wave', 'Guard upgraded', 'Recovery upgraded', 'Salvage upgraded', 'Squad healed', 'Squad shield active',
   'Barricade built. Face it to repair.', 'Barricade repaired', 'Built a barricade and retired the oldest',
