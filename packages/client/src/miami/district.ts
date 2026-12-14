@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu';
 import type { BlockLayout, MiamiGroundField } from '@game/shared';
 import type { MiamiDistrictChunk } from '@game/shared/miami-tables';
 import type { DistrictStreets } from './district-streets';
+import type { ViewIndex } from './district-index';
 import type { AssetLibrary } from '../assets';
 import type { MiamiMaterials } from './miami-view';
 import type { CrossingsView } from './crossings-view';
@@ -24,6 +25,8 @@ export interface DistrictOptions {
   trees: MiamiTreesOptions;
   lampNear: number;
   lookup: MiamiTableLookup;
+  /** Which district owns each tile (the stream's index), or none yet: the river and canal bridges go by it (district-roads.ts). */
+  owners?: ViewIndex | null;
 }
 
 export interface DistrictPlan {

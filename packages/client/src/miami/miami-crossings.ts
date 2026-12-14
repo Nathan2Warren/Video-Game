@@ -6,6 +6,6 @@ export const plan: DistrictPlan = {
   models: [],
   *build(d) {
     d.addStreets();
-    yield* buildRoads(d, true);
+    yield* buildRoads(d);
   },
 };

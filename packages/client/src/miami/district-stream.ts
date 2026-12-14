@@ -22,7 +22,7 @@ const imports: Record<Name, Importer> = {
 };
 
 /** A checkout without dist-assets still has the blockout and the road collider axes. */
-function fallbackIndex(data: MiamiBlockout): ViewIndex {
+export function fallbackIndex(data: MiamiBlockout): ViewIndex {
   const owners: ViewIndex = new Map();
   for (const [key, slot] of data.tileDistrict) {
     const name = MIAMI_DISTRICT_CHUNKS.find((n) => data.districts[slot]!.chunk === 'miami-' + n);
@@ -105,7 +105,7 @@ export class DistrictStream {
     const pending = this.loaders[id]().then(({ plan }) => {
       if (this.disposed || this.loading.get(id) !== pending) return;
       if (plan.id !== id) throw new Error('Miami district manifest mismatch');
-      const district = new District(plan, this.options, this.records(id));
+      const district = new District(plan, { ...this.options, owners: this.owners }, this.records(id));
       this.active.set(id, district);
       district.setNight(this.night);
       this.loading.delete(id);

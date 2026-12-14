@@ -10,6 +10,6 @@ export const plan: DistrictPlan = {
     d.addStreets();
     buildMarina(d, harbourLayout());
     yield;
-    yield* buildRoads(d, false);
+    yield* buildRoads(d);
   },
 };

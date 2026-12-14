@@ -1,6 +1,7 @@
 import { marinaLayout } from '@game/shared/miami-crossings-code';
 import { LIFEGUARD_MODEL } from '../beach-view';
 import { buildMarina } from './district-marina';
+import { buildRoads } from './district-roads';
 import type { DistrictPlan } from './district';
 import { HeroDistricts } from './hero-districts';
 import { StationsView } from './stations-view';
@@ -23,5 +24,8 @@ export const plan: DistrictPlan = {
     d.group.add(d.rescue.group);
     yield;
     buildMarina(d, marinaLayout());
+    yield;
+    // Miami Beach's canal bridges and the Alton Road flyover (district-roads.ts roadDistrict).
+    yield* buildRoads(d);
   },
 };
