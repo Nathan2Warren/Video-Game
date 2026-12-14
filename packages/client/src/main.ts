@@ -172,6 +172,9 @@ import { StuntCam, StuntFlight, STUNT_FOV, STUNT_PULL } from './stunt-cam';
 import { SquadUi } from './squad-ui';
 import { ZombieUi } from './zombie-ui';
 import { ZombieHits } from './zombie-hits';
+import { HarborRain } from './harbor-rain';
+import { StormClock } from './storm-clock';
+import { StormSound } from './storm-sound';
 import { HarborRadio } from './harbor-radio';
 import { HarborLighting, ShoulderLight, powerAt } from './harbor-lighting';
 import { ZombieCity } from './zombie-city';
@@ -2291,6 +2294,13 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   const zombieCity = new ZombieCity();
   const harbor = new HarborLighting();
   let dispatch: HarborRadio | undefined;
+  const storm = new StormClock();
+  const stormSound = new StormSound();
+  let rain: HarborRain | undefined;
+  const roofHeight = (x: number, z: number, top: number) => {
+    const hit = sim.physics.raycast(x, top, z, 0, -1, 0, 128, -1);
+    return hit ? top - hit.t : -Infinity;
+  };
   const shoulderLight = new ShoulderLight(world.scene, profile.tier === 'low');
   let zombieHits: ZombieHits | undefined;
   let infected: InfectedView | null = null;
@@ -3440,6 +3450,23 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     },
   });
   firstPersonSwitch.set(alwaysFirstPerson);
+  let reducedFlash = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  try {
+    const saved = localStorage.getItem('reduced-flash');
+    if (saved !== null) reducedFlash = saved === 'true';
+  } catch { /* The device default also works without storage. */ }
+  const flashSwitch = settings.addToggle({
+    id: 'reduced-flash',
+    title: 'Reduce lightning flashes',
+    detail: 'Hide lightning and cloud flashes. Keep thunder and captions.',
+    onChange: (on) => {
+      reducedFlash = on;
+      flashSwitch.set(on);
+      try { localStorage.setItem('reduced-flash', String(on)); } catch { /* Session only. */ }
+    },
+  });
+  flashSwitch.set(reducedFlash);
+  flashSwitch.show(false);
   const quietSwitch = settings.addToggle({
     id: 'quiet-hud',
     title: 'Quiet HUD',
@@ -3679,6 +3706,12 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       zombieRoom = hello.mode === 'zombies';
       dispatch?.dispose();
       dispatch = zombieRoom ? new HarborRadio() : undefined;
+      flashSwitch.show(zombieRoom);
+      rain?.dispose();
+      rain = zombieRoom ? new HarborRain(world.scene, profile.rainStreaks, roofHeight) : undefined;
+      stormSound.stop();
+      storm.update(undefined, 'idle', 0);
+      world.setCloudCover(0);
       allySwitch.lock(zombieRoom ? null : 'Available in Zombie Survival.');
       voice.room(zombieRoom);
       zombieHits?.dispose();
@@ -4216,6 +4249,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       onSmuggle(message);
     },
     onRebuild(message) {
+      rain?.cover.invalidate();
       // Buildings standing whole again: chunks, collision and furniture back, rubble gone.
       for (const index of message.buildings) rebuild(index);
     },
@@ -4263,6 +4297,9 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     },
     onClose(reason, code) {
       dispatch?.reset();
+      stormSound.stop();
+      storm.update(undefined, 'idle', 0);
+      world.setCloudCover(0);
       zombieCity.reset();
       standings.reset();
       allies.roster([], playerId);
@@ -4522,6 +4559,11 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     /** Checkpoint races: the room's state for us, the overlay's wording, and the rings drawn. Quit or reset as the buttons do. */
     get race() { return { state: raceUi.latest, hud: raceUi.showing, rings: racesView.count }; },
     raceAction: (action: number) => connection.sendRaceAction(action),
+    get weather() { return {
+      rain: storm.rain, cloud: storm.cloud, wind: storm.wind, streaks: rain?.drops.count ?? 0,
+      flash: reducedFlash || underwater.submerged ? 0 : storm.flash, reducedFlash, thunder: storm.thunder, submerged: underwater.submerged,
+      fog: underwater.fog.density,
+    }; },
     get zombies() { return { city: zombieCity.state, radio: dispatch?.caption.textContent, banks: harbor.banks.toArray(), shoulder: shoulderLight.pool.visible, warningTick: zombieCity.warningTick, barricades: barricades.panels, state: zombieUi.latest, prompt: zombieUi.prompting, notice: zombieUi.notice }; },
     /** Use a buy point (an index into ZOMBIE_SHOP), as E or the BUY button does. */
     zombieBuy: (spot: number) => connection.sendZombieBuy(spot),
@@ -6869,6 +6911,12 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     {
       const was = hour;
       harbor.update(zombieCity.state, estimatedTick, zombieCity.warningTick);
+      if (rain) {
+        storm.update(zombieCity.state, zombieUi.latest?.phase ?? 'idle', estimatedTick);
+        rain.update(storm, camera, estimatedTick * TICK_DT, frameDt, sim.destruction.order.length, underwater.submerged, reducedFlash,
+          inside && !onBoat && predictor?.vehicle && !isAircraft(predictor.vehicle) ? predictor.vehicle : undefined);
+        world.setCloudCover(underwater.submerged ? 0 : storm.cloud);
+      }
       if (zombieRoom) hour = harbor.hour;
       else if (params.has('cycle')) hour = (hour + frameDt / 10) % 24;
       else if (pinnedHour !== null) hour = pinnedHour;
@@ -7672,7 +7720,14 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     const listener = droneNow ? { x: droneNow.x, y: droneNow.y, z: droneNow.z, yaw: input.yaw } : { x: target.x, y: self?.y ?? 0, z: target.z, yaw: input.yaw };
     const liveCity = zombieUi.latest?.phase === 'over' ? undefined : zombieCity.state;
     dispatch?.update(audio.harborOutput, liveCity, estimatedTick, zombieCity.warningTick, powerAt(harbor.banks, listener),
-      listener, infected?.state?.infected ?? [], selfSnap?.health && !holdPeople ? peds : []);
+      listener, infected?.state?.infected ?? [], selfSnap?.health && !holdPeople ? peds : [], storm.caption);
+    if (rain) {
+      const cabin = !!inside && !onBoat && Math.abs(predictor?.vehicle?.speed ?? 0) < 1;
+      const covered = cabin || !!indoors || (storm.rain > 0 && rain.cover.at(listener.x, listener.z) > listener.y + 1.8);
+      const duck = dispatch?.transmitting || voice.connected || !!infected?.warning || dispatch?.ambience !== 1;
+      stormSound.update(audio.harborOutput?.bus, storm, zombieCity.state?.stageTick ?? -1, covered, underwater.submerged,
+        duck, zombieUi.latest?.phase === 'over');
+    }
     pedView.sleeper = dispatch?.sleeper ?? -1;
     pedView.inhale = dispatch?.lift ?? 0;
     audio.harborAmbience = dispatch?.ambience ?? 1;
@@ -8347,6 +8402,8 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     haulView.dispose();
     fishStall?.dispose();
     dispatch?.dispose();
+    stormSound.stop();
+    rain?.dispose();
     audio.dispose();
     for (const id of [...avatars.keys()]) removeAvatar(id);
     placeholder.dispose();

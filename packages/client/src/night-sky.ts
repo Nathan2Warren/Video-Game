@@ -14,6 +14,7 @@ import { cameraPosition, dot, exp, float, floor, fract, Fn, If, max, mix, normal
 export interface NightSkyUniforms {
   /** 0 by day, 1 at full dark. */
   night: { value: number };
+  cloud: { value: number };
   /** 0 outside dusk and dawn, 1 at the peak of the afterglow. */
   dusk: { value: number };
   /** Toward the moon, unit length. */
@@ -41,6 +42,7 @@ const cellHash = (cell: any, salt: number) => fract(sin(dot(cell, vec3(12.9898 +
 
 export function addNightSky(sky: SkyMesh): NightSkyUniforms {
   const night = uniform(0);
+  const cloud = uniform(0);
   const dusk = uniform(0);
   const moonDir = uniform(new THREE.Vector3(0, 1, 0));
   const sunDir = uniform(new THREE.Vector3(0, 1, 0));
@@ -110,8 +112,16 @@ export function addNightSky(sky: SkyMesh): NightSkyUniforms {
     If(night.greaterThan(0.001), () => {
       color.addAssign(nightTerm(dir, up));
     });
+    If(cloud.greaterThan(0.001), () => {
+      // A cool bank arrives from the bay, spreading overhead and dimming the horizon.
+      const front = smoothstep(float(0), float(0.55), cloud.mul(1.8).sub(dir.z.mul(0.33)).sub(up.mul(0.7)));
+      const bands = sin(dir.x.mul(11).add(dir.z.mul(6)).add(time.mul(0.025))).mul(0.045);
+      const veil = front.mul(cloud).mul(float(1).sub(smoothstep(0.06, 0.72, up.add(bands)).mul(0.35)));
+      const grey = mix(vec3(0.105, 0.135, 0.18), vec3(0.006, 0.009, 0.016), night);
+      color.assign(mix(color, grey, veil.mul(0.8)));
+    });
     return vec4(color, 1);
   })();
   material.needsUpdate = true;
-  return { night, dusk, moonDir, sunDir } as unknown as NightSkyUniforms;
+  return { night, dusk, moonDir, sunDir, cloud } as unknown as NightSkyUniforms;
 }

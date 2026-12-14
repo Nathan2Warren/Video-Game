@@ -138,6 +138,7 @@ export class InfectedView {
   private readonly reduced = matchMedia('(prefers-reduced-motion: reduce)');
   private readonly alert = document.createElement('div');
   state: InfectedStateMessage | null = null;
+  get warning(): boolean { return !this.alert.hidden; }
 
   constructor(parent: THREE.Object3D, private readonly fit: (id: number) => InfectedFit | null, private readonly locate: (id: number) => Point | null) {
     this.signals = new InfectedSignals(parent);

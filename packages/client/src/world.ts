@@ -53,6 +53,13 @@ export class World {
   /** 0 by day and night, 1 in the golden hour (low sun, still up). */
   golden = 0;
   private nightSky: NightSkyUniforms;
+
+  setCloudCover(value: number): void {
+    this.nightSky.cloud.value = value;
+    this.sky.cloudCoverage.value = 0.4 + 0.52 * value;
+    this.sky.cloudDensity.value = 0.4 + 0.48 * value;
+    this.sky.turbidity.value = 6 + 5 * value;
+  }
   private moonDirection = new THREE.Vector3(0, 1, 0);
   /** In a pocket interior (the casino): the room lights itself, so no sun, sky light or night exposure gets in. */
   private indoors = false;

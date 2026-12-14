@@ -34,7 +34,8 @@ interface GameDebug {
   snapshots: number;
   room: string;
   playerId: number;
-  zombies: { state: ZombieStateMessage | null; city?: ZombieStateMessage['city']; warningTick?: number };
+  zombies: { state: ZombieStateMessage | null; city?: ZombieStateMessage['city']; warningTick?: number; radio?: string; banks: number[] };
+  weather: { rain: number; streaks: number; cloud: number; reducedFlash: boolean };
   dropConnection(): void;
   self: { x: number; z: number } | null;
   health: number;
@@ -217,6 +218,10 @@ test('Harbor Key shares live stages but gives a late join and a resumed socket s
   const outbreak = () => [...world.rooms.slots.values()].find((s) => s.mode === 'zombies')?.room;
   const join = async (first: boolean) => {
     const page = await browser.newPage({ viewport: { width: 640, height: 360 }, deviceScaleFactor: 0.5, hasTouch: !first });
+    if (!first) await page.addInitScript(() => {
+      localStorage.setItem('reduced-flash', 'true');
+      localStorage.setItem('audio.fx', JSON.stringify({ level: 100, muted: true }));
+    });
     await page.goto(`${baseURL ?? 'http://127.0.0.1:5173'}/?play=zombies&quality=low&server=${encodeURIComponent(world.url)}`);
     if (first) {
       await expect.poll(() => outbreak()?.zombies.waves.phase, { timeout: 90_000 }).toBe('countdown');
@@ -250,11 +255,14 @@ test('Harbor Key shares live stages but gives a late join and a resumed socket s
     await expect.poll(() => read(first)).toEqual({ ...evacuation, baseline: false });
     const second = await join(false);
     await expect.poll(() => read(second)).toEqual({ ...evacuation, baseline: true });
+    expect(await game(second, (g) => g.weather.reducedFlash)).toBe(true);
+    expect(await game(second, (g) => g.zombies.radio)).toBe('');
     expect(waves.quota).toBe(36);
     const player = await game(first, (g) => g.playerId);
     await game(first, (g) => g.dropConnection());
     await expect.poll(() => read(first)).toEqual({ ...evacuation, baseline: true });
     expect(await game(first, (g) => g.playerId)).toBe(player);
+    expect(await game(first, (g) => g.zombies.radio)).toBe('');
 
     const both = (expected: unknown) => Promise.all([first, second].map((page) => expect.poll(() => read(page)).toEqual(expected)));
     start(4);
@@ -269,6 +277,9 @@ test('Harbor Key shares live stages but gives a late join and a resumed socket s
     await both({ ...waves.city, baseline: false });
     start(7);
     await both({ ...waves.city, baseline: false });
+    for (const page of [first, second]) {
+      await expect.poll(() => game(page, (g) => g.weather.rain)).toBeGreaterThan(0);
+    }
     start(8);
     resolveTo(Math.ceil(waves.quota / 2));
     await both({ ...waves.city, baseline: false });
@@ -278,6 +289,11 @@ test('Harbor Key shares live stages but gives a late join and a resumed socket s
     await both({ ...waves.city, baseline: false });
     await expect.poll(() => waves.phase).toBe('countdown');
     await both(undefined);
+    for (const page of [first, second]) {
+      await expect.poll(() => game(page, (g) => [
+        g.weather.rain, g.weather.streaks, g.weather.cloud, g.zombies.radio, g.zombies.banks,
+      ])).toEqual([0, 0, 0, '', [1, 1, 1, 1]]);
+    }
     start(1);
     await both({ ...waves.city, baseline: false });
     expect(waves.city!.runId).toBe(evacuation.runId + 1);
