@@ -31,6 +31,27 @@ export class ReviewStage {
     if (!permanent) this.supports.push({ box, collider });
   }
 
+  ground(x: number, y: number, z: number, max = 2) {
+    if (Math.abs(x) > 12 || Math.abs(z) > 12) return null;
+    let top = 0;
+    for (const { box } of this.supports) {
+      const { height, depth, width } = (box.geometry as THREE.BoxGeometry).parameters;
+      const h = box.position.y + height / 2;
+      if (h < y && Math.abs(z - box.position.z) <= depth / 2 && Math.abs(x) <= width / 2) top = Math.max(top, h);
+    }
+    return y > top && y - top < max ? { y: top, nx: 0, ny: 1, nz: 0 } : null;
+  }
+
+  /** A review-only roll applied to the falling pair, independent of content and injuries. */
+  roll(side: number): void {
+    this.physics.world.forEachRigidBody(body => {
+      if (!body.isDynamic() || Math.sign(body.translation().x) !== side) return;
+      const vel = body.linvel();
+      body.setLinvel({ x: side * 0.65, y: vel.y + 0.7, z: vel.z }, true);
+      body.setAngvel({ x: 0, y: 0, z: -side * 8 }, true);
+    });
+  }
+
   async support(kind: string): Promise<void> {
     this.current = kind;
     for (const { box, collider } of this.supports) {

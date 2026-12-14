@@ -262,18 +262,25 @@ export class Wounds {
     this.holeMaterials = this.holeMaps.map(material);
     this.messMaterial = material(this.messMap);
     this.group.name = 'wounds';
+    if (art) this.group.add(art.viscera.group);
   }
 
   get count(): number {
     return this.wounds.length;
   }
 
+  get spills() { return this.art?.viscera.counts; }
+
   get sites() {
-    return this.wounds.flatMap((w) => w.site ? [{
-      key: w.key, id: w.id, source: w.source, part: w.part, stage: w.site.stage, spread: w.site.spread,
-      detail: w.rim && w.site.stage === 3 ? w.patch?.detail : undefined, angle: w.rim?.strip?.angle,
-      stain: w.site.stain, fitted: !!w.patch, detailed: w.site.detailed,
-    }] : []);
+    return this.wounds.flatMap((w) => {
+      const organs = this.art?.viscera.status(w.key);
+      return w.site ? [{
+        key: w.key, id: w.id, source: w.source, part: w.part, stage: w.site.stage, spread: w.site.spread,
+        detail: w.rim && w.site.stage === 3 ? w.patch?.detail : undefined, angle: w.rim?.strip?.angle,
+        organs: organs?.id === w.id ? organs : undefined,
+        stain: w.site.stain, fitted: !!w.patch, detailed: w.site.detailed,
+      }] : [];
+    });
   }
 
   /** The wounds on one body (part names), for tests and debugging. */
@@ -379,7 +386,7 @@ export class Wounds {
    * Per frame. `state(key)`: true alive, false dead, null not drawn. Fresh wounds drip on the living; on the dead they
    * pour for a few seconds.
    */
-  update(dt: number, state: (key: string) => boolean | null): void {
+  update(dt: number, state: (key: string) => boolean | null, settled?: ReadonlySet<string>): void {
     if (this.art && this.wounds.length) {
       if (dt > 0) {
         for (let i = this.wounds.length - 1; i >= 0; i--) {
@@ -388,7 +395,7 @@ export class Wounds {
       }
       // Orbit and renderer changes can rebind a patch while time is paused. Keep its detail
       // and wetness current without advancing soak, bleed or death timers.
-      this.art.update(this.wounds, dt);
+      this.art.update(this.wounds, dt, state, settled);
     }
     for (let i = 0; i < this.wounds.length; i++) {
       const w = this.wounds[i]!;
@@ -469,6 +476,7 @@ export class Wounds {
 
   /** The body was reset (respawned whole, or its model goes back for someone else): its wounds go. */
   forget(key: string): void {
+    this.art?.viscera.forget(key);
     for (let i = this.wounds.length - 1; i >= 0; i--) if (this.wounds[i]!.key === key) this.remove(i);
   }
 
@@ -477,11 +485,13 @@ export class Wounds {
     w.mesh.removeFromParent();
     for (const m of w.extra) m.removeFromParent();
     this.art?.detach(w);
+    this.art?.viscera.retire(w.key, w.id);
     this.sinks.retire?.(w.source);
     this.wounds.splice(i, 1);
   }
 
   clear(): void {
+    this.art?.viscera.clear();
     for (let i = this.wounds.length - 1; i >= 0; i--) this.remove(i);
   }
 

@@ -44,7 +44,8 @@ export function injuryMaterial(noise: THREE.Texture | null): THREE.MeshStandardN
   const bias = sin(seed).mul(0.39);
   const u = x.add(y.mul(bias));
   const ragged = length(vec2(u.mul(0.85), y.mul(1.5))).add(grain.mul(0.44)).add(sin(u.mul(19).add(seed)).mul(0.036));
-  const radius = stage.mul(0.105).sub(0.036);
+  const basic = smoothstep(0, 1, style.w);
+  const radius = stage.mul(0.105).sub(0.036).add(basic.mul(0.23));
   const edge = ragged.sub(radius);
   const cut = float(1).sub(smoothstep(-0.035, 0.039, edge));
   const threads = float(1).sub(smoothstep(0.012, 0.071, abs(edge)));
@@ -69,7 +70,11 @@ export function injuryMaterial(noise: THREE.Texture | null): THREE.MeshStandardN
   const stain = crimson.mul(float(0.97).sub(bleed.mul(0.54)).add(grain.mul(1.5)).add(fibre.mul(0.12)));
   const interior = mix(vec3(0.009, 0.001, 0.002), crimson, smoothstep(-0.16, 0.03, edge).mul(0.88));
   const thread = mix(vec3(0.21, 0.043, 0.022), vec3(0.39, 0.21, 0.13), hash);
-  const albedo = mix(mix(stain, interior, cut), thread, fringe.mul(0.57));
+  // Nonresident anatomy shares the original skinned mark and adds no draw on Low.
+  const furrow = sin(y.mul(32).add(sin(u.mul(11)).mul(style.w)).add(grain));
+  const folds = mix(vec3(0.066, 0.002, 0.005), vec3(0.41, 0.081, 0.062), smoothstep(-0.83, 1, furrow));
+  const shade = mix(interior, folds, basic.mul(float(1).sub(smoothstep(-0.18, -0.05, edge))));
+  const albedo = mix(mix(stain, shade, cut), thread, fringe.mul(0.57));
   mat.colorNode = vec4(albedo.mul(float(1).sub(style.z.mul(0.28))), 1);
   mat.opacityNode = max(max(cut, fringe), soaked.mul(0.98));
   mat.roughnessNode = float(0.88).sub(wet.mul(max(threads, bleed.mul(state.z))).mul(0.62)).sub(style.z.mul(0.13));

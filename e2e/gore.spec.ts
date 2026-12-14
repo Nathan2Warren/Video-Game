@@ -458,3 +458,48 @@ test('infected surface detail follows the chosen region and tiers without adding
   expect((await read()).sites.every(s => !s.detail && s.angle === undefined)).toBe(true);
   expect(errors).toEqual([]);
 });
+
+test('abdominal detail follows the wound through a crawl, release, sleep and range changes', async ({ page }) => {
+  test.setTimeout(180_000);
+  await page.setViewportSize({ width: 720, height: 480 });
+  const errors: string[] = [];
+  page.on('pageerror', e => errors.push(e.message));
+  type Review = {
+    sites: { stage: number; organs?: { state: string; releases: number; asleep: boolean; touching: boolean; points: number } }[];
+    spills: { assemblies: number; loose: number; queries: number };
+  };
+  const read = () => page.evaluate(() => (window as Window & { __woundReview: Review }).__woundReview);
+  const open = async (choice: string) => {
+    await page.goto(home + 'damage-review.html?damagePreview=1&region=abdomen&webgl&gore=' + choice);
+    await expect(page.locator('#human')).toBeVisible({ timeout: 30_000 });
+    await page.locator('#pause').click();
+  };
+  await open('full');
+  await expect.poll(read).toMatchObject({ sites: [{ organs: { points: 6 } }, { organs: { points: 6 } }] });
+  await page.locator('#reset').click();
+  await page.locator('#hit').click();
+  expect((await read()).sites.every(s => !s.organs)).toBe(true);
+  await page.locator('#hit').click();
+  await expect.poll(read).toMatchObject({ sites: [{ organs: { state: 'exposed', points: 0 } }, { organs: { state: 'exposed' } }] });
+  await page.locator('#crawl').click();
+  await expect.poll(async () => (await read()).sites[1]?.organs?.touching, { timeout: 30_000 }).toBe(true);
+  expect((await read()).spills.loose).toBe(0);
+  await open('extreme&quality=high');
+  await page.locator('#fall').click();
+  await expect.poll(async () => (await read()).sites.every(s => s.organs?.asleep && s.organs.releases === 1),
+    { timeout: 80_000 }).toBe(true);
+  await page.locator('#pause').click();
+  const rest = await read();
+  expect(rest.spills.queries).toBeLessThanOrEqual(24);
+  expect(rest.spills.loose).toBe(2);
+  await page.locator('#range').click();
+  await expect.poll(read).toMatchObject({ spills: { assemblies: 0, loose: 0 } });
+  await page.locator('#range').click();
+  await page.locator('#pause').click();
+  await expect.poll(async () => (await read()).sites.every(s => s.organs?.touching), { timeout: 30_000 }).toBe(true);
+  expect(await read()).toMatchObject({ spills: { assemblies: 2, loose: 0 },
+    sites: [{ organs: { releases: 1 } }, { organs: { releases: 1 } }] });
+  await page.locator('#reset').click();
+  expect(await read()).toMatchObject({ sites: [], spills: { assemblies: 0, loose: 0 } });
+  expect(errors).toEqual([]);
+});

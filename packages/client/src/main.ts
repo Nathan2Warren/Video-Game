@@ -334,6 +334,7 @@ import { archGrowth } from './reef/arches-view';
 import { debrisGrowth } from './reef/debris-view';
 import { Wetness } from './wetness';
 import { SeaLife } from './sea-life/sea-life';
+import { carDistance } from './ragdoll/impact';
 import { Ragdolls, type Launch, type Mode } from './ragdoll/ragdolls';
 import { BreakableWallsView, type WallLook } from './breakable-walls-view';
 import { downloadWorld, setupOfflineCache } from './offline/register';
@@ -3018,7 +3019,13 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       }, (key) => seatedBodies.has(key), previewEnabled ? new WoundArt(profile.tier, camera,
         (key) => key.startsWith('n') ? pedView.swimming(Number(key.slice(1))) : wetness.level(Number(key.slice(1))) === 1,
         (key) => wetness.level(Number(key.slice(1))),
-        (key) => burns.has(Number(key.slice(1))), policy.setting === 'extreme') : undefined)
+        (key) => burns.has(Number(key.slice(1))) || ragdolls.crushed(key), policy.setting === 'extreme', {
+          ground: (x, y, z, max) => gore.ground(x, y, z, max),
+          blocked: (key, at) => seatedBodies.has(key) || gripped.has(key) || jawHeld.has(key) ||
+            carPoses.some(c => at.y >= c.y && at.y < c.y + 1.7 && Math.abs(c.x - at.x) < 3 &&
+              carDistance({ x: c.x, z: c.z, yaw: c.yaw, speed: c.speed ?? 0 }, at.x, at.z) < 0.06),
+          chunkSlots: (): number => DISMEMBER[profile.tier].chunks - (dismember?.counts.chunks ?? 0),
+        }) : undefined)
     : null;
   if (wounds) {
     world.scene.add(wounds.group);
@@ -3087,6 +3094,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   // from under the weight, blood blows out all round and pools, chunks scatter, and what's left is flattened
   // (ragdolls). Off and Reduced keep the ordinary fall.
   if (gore && policy.cuts) ragdolls.onCrushDeath = (key) => {
+    if (preview) wounds?.forget(key);
     const at = ragdolls.pelvis(key, new THREE.Vector3());
     if (!at) return;
     const ground = gore.ground(at.x, at.y + 0.4, at.z, 3)?.y ?? at.y - 0.15;
@@ -3100,6 +3108,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   };
   // Killed by a fall (snapshot `splatted`): flattened where they land in a burst of blood and a spreading pool.
   if (gore && policy.cuts) ragdolls.onSplatDeath = (key) => {
+    if (preview) wounds?.forget(key);
     const at = ragdolls.pelvis(key, new THREE.Vector3());
     if (!at) return;
     const ground = gore.ground(at.x, at.y + 0.4, at.z, 3)?.y ?? at.y - 0.15;
@@ -3665,8 +3674,8 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       }
       bleeding.push(...debugBodies);
       if (wounds) {
-        wounds.update(dt, (key) => preview?.events.find(key)?.alive ?? ragdolls.aliveOf(key));
         const lying = new Set(still.map((b) => b.key));
+        wounds.update(dt, (key) => preview?.events.find(key)?.alive ?? ragdolls.aliveOf(key), lying);
         bleeding.push(...wounds.pools((key) => lying.has(key)));
         // Stumps bleed out onto the ground too.
         for (const b of still) {
@@ -5031,7 +5040,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       debugBodies.length = 0;
       if (gore && on) debugBodies.push({ key: 'debug', x, y, z });
     },
-    get damagePreview() { return preview ? { ...preview.counts, sites: wounds?.sites ?? [] } : null; },
+    get damagePreview() { return preview ? { ...preview.counts, spills: wounds?.spills, sites: wounds?.sites ?? [] } : null; },
     get goreChoice() { return { setting: policy.setting, source: policy.source, tier: policy.tier }; },
     get gore() { return gore ? { ...gore.marks, hits: gore.hits } : null; },
     /** Dismemberment counts (limbs lying about, chunks, bleeding stumps, heads burst, limbs cut); null below full gore. */

@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { Viscera, type SpillWorld } from './viscera';
 import type { QualityTier } from './quality';
 import type { Rig } from './ragdoll/rig';
 import type { HitPlace, Wound } from './wounds';
@@ -14,6 +15,7 @@ function release(mesh: THREE.Mesh | undefined): void {
 
 /** Shared render resources for the development preview. Wounds owns all per-life state. */
 export class WoundArt {
+  readonly viscera: Viscera;
   private noise: THREE.DataTexture | null;
   private material: THREE.MeshStandardNodeMaterial;
   private rim = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.69, side: THREE.DoubleSide });
@@ -25,7 +27,8 @@ export class WoundArt {
     readonly immersed: (key: string) => boolean = () => false,
     private wetness: (key: string) => number = () => 0,
     readonly burned: (key: string) => boolean = () => false,
-    private extreme = false) {
+    private extreme = false, world?: SpillWorld) {
+    this.viscera = new Viscera(tier, extreme, world);
     this.noise = tier === 'low' ? null : clothNoise();
     this.material = injuryMaterial(this.noise);
   }
@@ -45,6 +48,7 @@ export class WoundArt {
       match.age = 0;
       match.big ||= big;
       if (previous !== match.site?.stage) this.dropRim(match);
+      this.viscera.consider(key, match.id, match.patch?.opening, match.site!.stage, match.dead >= 0);
     }
     return { site, match };
   }
@@ -56,6 +60,7 @@ export class WoundArt {
     w.mesh.visible = !patch;
     if (!patch) return;
     w.patch = patch;
+    this.viscera.consider(w.key, w.id, patch.opening, w.site.stage, w.dead >= 0);
     w.mesh.position.copy(patch.anchor);
     const cloth = !['head', 'Lforearm', 'Rforearm'].includes(w.part);
     patch.mesh.userData.fabric = new THREE.Vector4(+cloth, w.seed % 337, 0, 0);
@@ -72,6 +77,7 @@ export class WoundArt {
   }
 
   detach(w: Wound): void {
+    this.viscera.detach(w.id);
     this.dropRim(w);
     release(w.patch?.mesh);
     w.patch = undefined;
@@ -86,7 +92,7 @@ export class WoundArt {
     return i < 0 ? 0 : i;
   }
 
-  update(wounds: Wound[], dt: number): void {
+  update(wounds: Wound[], dt: number, alive: (key: string) => boolean | null, settled?: ReadonlySet<string>): void {
     this.frustum.setFromProjectionMatrix(this.view.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse), this.camera.coordinateSystem);
     const near = [];
     for (const w of wounds) {
@@ -96,6 +102,7 @@ export class WoundArt {
       const patch = w.patch;
       if (!patch) continue;
       patch.mesh.userData.injury.set(site.stage, site.spread, site.stain, Math.max(0, 1 - w.age / 32));
+      patch.mesh.userData.fabric.w = 0;
       patch.mesh.userData.fabric.z = this.wetness(w.key);
       if (this.tier === 'low' || !patch.tailored || site.stage < 2) continue;
       w.mesh.getWorldPosition(this.sphere.center);
@@ -104,10 +111,11 @@ export class WoundArt {
       }
     }
     const selected = selectDetail(this.tier, near);
+    const spills = this.viscera.prepare(wounds, selected, alive, settled);
     const owners = new Map<string, number>();
     if (this.extreme) {
       for (const w of wounds) {
-        if (selected.has(w.id) && w.site?.stage === 3 && w.patch?.detail) {
+        if (!spills.has(w.key) && selected.has(w.id) && w.site?.stage === 3 && w.patch?.detail) {
           owners.set(w.key, Math.max(w.id, owners.get(w.key) ?? 0));
         }
       }
@@ -115,11 +123,14 @@ export class WoundArt {
     for (const w of wounds) {
       if (!w.site || !w.patch) continue;
       const loose = owners.get(w.key) === w.id;
-      if (w.rim && (!selected.has(w.id) || !!w.rim.strip !== loose)) this.dropRim(w);
+      const interior = this.viscera.admitted(w.id);
+      if (w.rim && (!selected.has(w.id) || !!w.rim.strip !== loose || !!w.rim.interior !== interior)) this.dropRim(w);
       if (selected.has(w.id) && !w.rim) {
-        const rim = sewRim(w.patch, w.site.stage, w.seed % 337, this.rim, loose);
-        if (!rim) w.patch.tailored = false;
-        else {
+        const rim = sewRim(w.patch, w.site.stage, w.seed % 337, this.rim, loose, interior);
+        if (!rim) {
+          w.patch.tailored = false;
+          this.viscera.detach(w.id);
+        } else {
           if (rim.strip && w.stripAngle !== undefined) {
             rim.strip.angle = w.stripAngle;
             rim.strip.pose(rim);
@@ -128,6 +139,7 @@ export class WoundArt {
           w.site.detailed = true;
         }
       }
+      this.viscera.update(w, dt, alive(w.key) === false, this.immersed(w.key));
       if (w.rim?.strip && w.mesh.parent) {
         const tilt = this.sphere.center.copy(w.site.normal).transformDirection(w.mesh.parent.matrixWorld).y;
         w.rim.strip.update(w.rim, tilt, dt);
@@ -139,5 +151,6 @@ export class WoundArt {
     this.noise?.dispose();
     this.material.dispose();
     this.rim.dispose();
+    this.viscera.dispose();
   }
 }

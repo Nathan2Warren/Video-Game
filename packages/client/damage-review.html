@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Infected · Character review</title>
+<title>Torso damage · Character review</title>
 <style>
 *{box-sizing:border-box}
 :root{color-scheme:dark;--accent:#f8c981;--border:#ffffff29}
@@ -43,14 +43,15 @@ select{background:#192529}
 @media(max-width:960px),(max-height:540px){
  header{padding:14px}footer{padding:25px 8px 12px;gap:8px}button,select{font-size:12px;padding:9px 7px}small{font-size:9px}.tag{padding:5px 8px}.tag strong{font-size:14px}.tag span{font-size:11px}#hint{font-size:11px}
 }
+@media(max-width:640px){header{padding:8px}h1{display:none}header small{display:none}aside{width:100%}.tag{padding:4px}.tag span{font-size:10px;white-space:normal}#hint{display:none}button,select{padding:7px 5px}footer{padding:14px 5px 6px}}
 @media(max-height:500px){#hint,small{display:none}h1{font-size:17px}.tag strong{font-size:12px;display:inline;margin-right:6px}}
 </style>
 </head>
 <body>
 <header>
-  <div><small>Character review &nbsp;/&nbsp; 03A &nbsp; · &nbsp; <span id="mode"></span></small><h1>Infected</h1></div>
+  <div><small>Character review &nbsp;/&nbsp; 03B &nbsp; · &nbsp; <span id="mode"></span></small><h1>Torso damage</h1></div>
   <aside>
-    <div class="segment" aria-label="Rendering"><button id="baseline" aria-pressed="false" title="Compare the original marks and reactions on the same outfit">Original hits</button><button id="preview" aria-pressed="true">Preview hits</button></div>
+    <div class="segment" aria-label="Rendering"><select id="level" aria-label="Gore for this review" title="Reload the review at this level"><option value="off">Off</option><option value="reduced">Reduced</option><option value="full">Full</option><option value="extreme">Extreme</option></select><button id="baseline" aria-pressed="false" title="Compare the original marks and reactions on the same outfit">Original hits</button><button id="preview" aria-pressed="true">Preview hits</button></div>
     <span id="distance"></span>
   </aside>
 </header>
@@ -59,10 +60,12 @@ select{background:#192529}
 <div class="tag" id="infected" hidden><strong>Infected</strong><span></span></div>
 <footer hidden>
   <nav aria-label="Playback">
-    <select id="region" aria-label="Impact region"><option value="chest">Chest</option><option value="face">Face</option><option value="arm">Arm</option></select>
+    <select id="region" aria-label="Impact region"><option value="chest">Chest</option><option value="abdomen">Abdomen</option><option value="face">Face</option><option value="arm">Arm</option></select>
     <button id="replay">↻&nbsp; Replay</button>
     <button id="hit">+ Hit</button>
     <button id="fall">Fall</button><button id="run" title="Run forward on the clear floor">Run + fall</button>
+    <button id="roll" title="Fall and roll on the floor">Roll</button>
+    <button id="crawl" title="Compare a standing human and injured crawling infected">Crawl</button>
     <button id="pause" aria-pressed="false">Pause</button><button id="step" title="Advance one frame (1/60 s)">Step</button>
     <button id="speed" title="Change playback speed">1×</button>
     <button id="reset">Reset</button>
