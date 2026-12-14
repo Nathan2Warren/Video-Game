@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { infectedStrain } from './infected';
+import { TICK_HZ } from '../constants';
+import { zombieCityStage, zombieRainAt, type ZombieCityState } from './city';
 import { bodyFromLook, runnerShare, zombieTurnBudget, ZOMBIE_DAMAGE, zombieBite, zombieHealthScale, zombieMaxAlive, zombieSpawnEvery, zombieWalkSpeed, ZOMBIE_BREATHER_TICKS, ZOMBIE_COUNTDOWN_TICKS, ZOMBIE_LOOK, ZOMBIE_MAX_ALIVE, ZOMBIE_OVER_TICKS, ZOMBIE_POLICE_BODY, zombieBody, zombieLook, zombiesInWave, ZombieWaves } from './rules';
 import { GUARD_LOOK, isGuardLook, officerBody, POLICE_LOOK } from '../net/codec';
 
@@ -158,6 +160,107 @@ describe('Zombie Survival waves', () => {
       tick++;
     }
     expect(w.results.map((r) => [r.wave, r.kills])).toEqual([[5, 9], [5, 3], [4, 4], [3, 3], [2, 10]]);
+  });
+});
+
+describe('Harbor Key city clock', () => {
+  function fight(wave: number, survivors: number) {
+    const w = new ZombieWaves();
+    w.start(0, survivors);
+    w.wave = wave;
+    w.step(ZOMBIE_COUNTDOWN_TICKS, 0, survivors, survivors);
+    return w;
+  }
+
+  it.each([
+    [2, 1, 36, 18, 'outbreak', 'evacuation'],
+    [2, 4, 63, 32, 'outbreak', 'evacuation'],
+    [5, 1, 72, 36, 'rolling-blackouts', 'grid-failure'],
+    [5, 4, 126, 63, 'rolling-blackouts', 'grid-failure'],
+    [8, 1, 108, 54, 'storm', 'isolation'],
+    [8, 4, 189, 95, 'storm', 'isolation'],
+    [8, 10, 351, 176, 'storm', 'isolation'],
+  ] as const)('locks wave %i for %i survivors at %i and crosses at %i', (wave, players, quota, half, before, after) => {
+    const w = fight(wave, players);
+    expect(w.quota).toBe(quota);
+    expect(zombieCityStage(wave, quota, half)).toBe(after);
+    // Kills alone, elapsed time, a full street and a changed roster cannot advance the clock.
+    for (let i = 0; i < quota; i++) w.kill();
+    for (let i = 0; i < half - 1; i++) w.resolveScheduled();
+    const tick = 90 * TICK_HZ;
+    w.step(tick, ZOMBIE_MAX_ALIVE, 2, 2);
+    expect(w).toMatchObject({ quota, resolved: half - 1, city: { stage: before } });
+    const revision = w.revision;
+    w.resolveScheduled();
+    w.resolveScheduled();
+    w.step(tick + 1, ZOMBIE_MAX_ALIVE, 2, 2);
+    expect(w.city).toMatchObject({ stage: after, stageTick: tick + 1, runId: w.runId });
+    expect(w.revision).toBe(revision + 1);
+    const transition = w.city;
+    w.resolveScheduled();
+    w.step(tick + 2, ZOMBIE_MAX_ALIVE, 2, 2);
+    expect(w.city).toBe(transition);
+    expect(w.revision).toBe(revision + 1);
+  });
+
+  it('warns at 40%, including a single batch taking the grid down on the clearing tick', () => {
+    const w = fight(5, 4);
+    for (let i = 0; i < 50; i++) w.resolveScheduled();
+    w.endTick(300, 10, 4);
+    expect(w.blackoutWarningTick).toBeNull();
+    w.resolveScheduled();
+    w.endTick(301, 9, 4);
+    expect(w.blackoutWarningTick).toBe(301);
+    expect(w.city?.stage).toBe('rolling-blackouts');
+
+    const fast = fight(5, 1);
+    fast.toSpawn = 0;
+    for (let i = 0; i < fast.quota; i++) fast.resolveScheduled();
+    expect(fast.step(400, 0, 1, 1).cleared).toBe(5);
+    expect(fast).toMatchObject({ blackoutWarningTick: 400, city: { stage: 'grid-failure', stageTick: 400 } });
+    const city = fast.city;
+    fast.step(400 + ZOMBIE_BREATHER_TICKS - 1, 0, 1, 1);
+    expect(fast.phase).toBe('breather');
+    expect(fast.city).toBe(city);
+    fast.step(400 + ZOMBIE_BREATHER_TICKS, 0, 1, 1);
+    expect(fast).toMatchObject({ wave: 6, resolved: 0, blackoutWarningTick: 400 });
+    expect(fast.city).toBe(city);
+  });
+
+  it('gives a wipe priority over the warning, midpoint and clear, then resets before enrollment', () => {
+    const w = fight(5, 1);
+    const before = w.city;
+    w.toSpawn = 0;
+    for (let i = 0; i < w.quota; i++) w.resolveScheduled();
+    expect(w.step(400, 0, 0, 1).cleared).toBe(0);
+    expect(w.city).toBe(before);
+    expect(w.blackoutWarningTick).toBeNull();
+    expect(w.phase).toBe('over');
+    const reset = 400 + ZOMBIE_OVER_TICKS;
+    w.step(reset, 0, 0, 0);
+    expect(w).toMatchObject({ phase: 'idle', city: null, resolved: 0, quota: 0 });
+    w.start(reset + 1, 1);
+    expect(w.city).toBeNull();
+    w.step(w.nextAt, 0, 1, 1);
+    expect(w.city).toMatchObject({ stage: 'outbreak', rainStart: 0, runId: before!.runId + 1 });
+  });
+
+  it('continues rain from a single byte at a fast transition and eases to persistent drizzle', () => {
+    const w = fight(5, 1);
+    const cut = ZOMBIE_COUNTDOWN_TICKS + 10 * TICK_HZ;
+    const light = w.city!;
+    expect(zombieRainAt(light, cut)).toBeCloseTo(0.2 * 0.352);
+    for (let i = 0; i < 36; i++) w.resolveScheduled();
+    w.endTick(cut, 1, 1);
+    expect(w.city).toMatchObject({ stage: 'grid-failure', rainStart: 18 });
+    expect(zombieRainAt(w.city!, cut - 1)).toBeCloseTo(18 / 255);
+    expect(zombieRainAt(w.city!, cut + 30 * TICK_HZ)).toBeCloseTo(0.6);
+    const storm: ZombieCityState = { runId: 1, stage: 'storm', stageTick: cut, rainStart: 153 };
+    expect(zombieRainAt(storm, cut + 25 * TICK_HZ)).toBe(1);
+    const drizzle: ZombieCityState = { ...storm, stage: 'isolation', rainStart: 255 };
+    expect(zombieRainAt(drizzle, cut + 17.5 * TICK_HZ)).toBeCloseTo(0.56);
+    expect(zombieRainAt(drizzle, cut + 35 * TICK_HZ)).toBeCloseTo(0.12);
+    expect(zombieRainAt(drizzle, cut + 1000 * TICK_HZ)).toBeCloseTo(0.12);
   });
 });
 

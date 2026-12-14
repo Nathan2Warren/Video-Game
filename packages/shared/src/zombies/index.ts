@@ -1,4 +1,5 @@
 export * from './rules';
+export * from './city';
 export * from './shop';
 export * from './supplies';
 export * from './barricades';

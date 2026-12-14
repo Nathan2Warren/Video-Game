@@ -106,6 +106,7 @@ describe('Zombie Survival in a Room', () => {
     for (let i = 0; i < ZOMBIE_COUNTDOWN_TICKS + 30 * 20; i++) room.step();
     expect(room.zombies.waves.phase).toBe('idle');
     expect(room.zombies.isPlaying(p.id)).toBe(false);
+    expect(room.zombies.waves).toMatchObject({ city: null, quota: 0, resolved: 0, runId: 0 });
     expect(room.zombies.zombies.size).toBe(0);
     // Regression: it sent its idle state on join, and the client showed "the next game is starting" for good.
     const sent: number[] = [];
@@ -381,6 +382,7 @@ describe('Zombie Survival in a Room', () => {
     }
     expect(room.zombies.isAlly(ally.id)).toBe(false);
     expect(room.zombies.isZombie(ally.id)).toBe(true);
+    expect(room.zombies.zombies.get(ally.id)?.scheduled).toBe(false);
     flush();
     expect(counts).toEqual([zombiesInWave(1), zombiesInWave(1) + 1]);
     // Lying there in uniform while they turn, then up as one of the infected.
@@ -433,7 +435,9 @@ describe('Zombie Survival in a Room', () => {
     expect(zombieBody(seen()[0]!.look)).toBe(look);
     expect(seen()[0]!.health).toBeGreaterThan(0);
     // Killing what they became is no crime.
+    const resolved = room.zombies.waves.resolved;
     room.combat.hurt(ped.id, 999, room.tick, p.id);
+    expect(room.zombies.waves.resolved).toBe(resolved);
     expect(room.police.heat(p.id)).toBe(0);
   });
 
@@ -577,6 +581,7 @@ describe('Zombie Survival in a Room', () => {
     // Waves bring more meanwhile, but only one comes up where the player fell.
     const risen = [...room.zombies.zombies.values()].filter((q) => !before.has(q.id) && Math.hypot(q.x - at.x, q.z - at.z) < 1.5);
     expect(risen.length).toBe(1);
+    expect(risen[0]!.scheduled).toBe(false);
     expect(mine().health).toBe(0);
     expect(room.zombies.isPlaying(other.id)).toBe(true);
     room.resetConnection(player.id);
@@ -588,6 +593,56 @@ describe('Zombie Survival in a Room', () => {
     expect(room.zombies.waves.phase).toBe('countdown');
     expect(mine().health).toBe(MAX_HEALTH);
     expect(room.zombies.isPlaying(player.id)).toBe(true);
+  });
+
+  it('waits for a pending rise before clearing and excludes the conversion from the quota', () => {
+    const { room, run, mine, player } = setup();
+    const survivor = room.addPlayer();
+    const game = room.zombies;
+    run(ZOMBIE_COUNTDOWN_TICKS + 1);
+    game.allies.clear();
+    const attacker = [...game.zombies.values()][0]!;
+    Object.assign(attacker, { x: mine().x + 0.8, z: mine().z, biteAt: room.tick + 1 });
+    put2(room, survivor.id, mine().x + 10, mine().z);
+    mine().health = 1;
+    run(1);
+    expect(game.awaitingNextRun(player.id)).toBe(true);
+    expect(game.stateFor(survivor.id).left).toBe(31);
+    // The final group falls before the four-second delay expires.
+    game.waves.toSpawn = 0;
+    for (const z of game.zombies.values()) game.damage(z.id, z.health, room.tick);
+    const resolved = game.waves.resolved;
+    run(ZOMBIE_PLAYER_RISE_TICKS - 1);
+    expect(game.stateFor(survivor.id)).toMatchObject({ phase: 'wave', left: 1 });
+    run(1);
+    const risen = [...game.zombies.values()].find((z) => z.health > 0)!;
+    expect(risen.scheduled).toBe(false);
+    expect(game.stateFor(survivor.id).left).toBe(1);
+    game.damage(risen.id, risen.health, room.tick);
+    run(1);
+    expect(game.waves).toMatchObject({ phase: 'breather', resolved, kills: resolved + 1 });
+    room.dispose();
+  });
+
+  it('suppresses a midpoint when a bite wipes the squad after combat in the same tick', () => {
+    const { room, run, mine } = setup();
+    const { waves } = room.zombies;
+    run(1);
+    waves.wave = 2;
+    waves.nextAt = room.tick;
+    run(1);
+    waves.resolved = 17;
+    const [victim, attacker] = room.zombies.zombies.values();
+    room.zombies.damage(victim!.id, 999, room.tick);
+    mine().health = 1;
+    Object.assign(attacker!, { x: mine().x + 0.8, z: mine().z, biteAt: room.tick + 1 });
+    run(1);
+    expect(waves).toMatchObject({ phase: 'over', resolved: 18, city: { stage: 'outbreak' } });
+    const result = waves.result;
+    run(2);
+    expect(waves.result).toBe(result);
+    expect(waves.results).toHaveLength(1);
+    room.dispose();
   });
 
   it('a turned player cannot strand the last infected on a separate sidewalk network', () => {

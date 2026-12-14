@@ -20,6 +20,14 @@ If the squad moves too far from the streets, pending infected stay in the queue 
 
 Solo waves add 12 arrivals each round through wave 8. After that they add four per wave before squad scaling. Health levels off at 2.75 times base health on wave 8. Normal bite damage tops out at 30 on wave 7.
 
+## Harbor Key city clock
+
+The server starts Outbreak at wave 1, Evacuation halfway through wave 2, Rolling blackouts at wave 4, Grid failure halfway through wave 5, Storm at wave 7 and Isolation halfway through wave 8. Isolation lasts for the rest of the run. Survival stays endless.
+
+Halfway means the first tick with at least half the original arrivals resolved, rounding up. A scheduled infected resolves once on death or permanent distance removal. A failed placement stays queued. Converted civilians, officers and fallen players never advance the city. The remaining count includes pending arrivals, living infected of every origin and pending player rises. A pending rise can hold a clear until its four-second deadline.
+
+The server records the wave 5 warning at 40%, each stage’s start tick and the rain intensity carried over from the previous stage. Breaks preserve the stage. A wipe takes priority over a transition or clear. Results preserve the final stage until reset. Client delivery, lighting, sound and weather effects are separate work.
+
 ## Who spawns
 
 Wave 1 has only ordinary walkers and runners. From wave 2, each group of five has one specialist and one uncommon infected. After wave 8, an extra specialist replaces an ordinary spawn in selected groups. The increase reaches five extra specialists per hundred arrivals on wave 17. These slots rotate among Vault, Reeler, Hitch and Ram.

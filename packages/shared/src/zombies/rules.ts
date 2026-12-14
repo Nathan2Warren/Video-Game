@@ -1,4 +1,5 @@
 import { TICK_HZ } from '../constants';
+import { zombieCityStage, zombieRainAt, type ZombieCityState } from './city';
 import { isMarchLook, MARCH_LOOK, MARCHER_LOOKS } from '../world/pilar-march';
 import { KNOCKDOWN_TICKS } from '../combat';
 import { CAMP_LOOK, isCampLook, LUCERO_LOOK, officerBody, POLICE_LOOK } from '../net/codec';
@@ -165,6 +166,13 @@ export interface ZombieStep {
 export class ZombieWaves {
   phase: ZombiePhase = 'idle';
   wave = 0;
+  runId = 0;
+  /** Original scheduled arrivals and permanent resolutions for this fight only. */
+  quota = 0;
+  resolved = 0;
+  city: ZombieCityState | null = null;
+  /** First tick at 40% of wave five, including a batch that also cuts the grid. */
+  blackoutWarningTick: number | null = null;
   /** Zombies of this wave still to come on to the street. */
   toSpawn = 0;
   /** The tick the current countdown, breather or spawn gap ends, or the over screen goes. */
@@ -183,6 +191,7 @@ export class ZombieWaves {
   start(tick: number, players: number): boolean {
     if (this.phase !== 'idle') return false;
     this.phase = 'countdown';
+    this.runId++;
     this.wave = 1;
     this.kills = 0;
     this.players = players;
@@ -197,42 +206,72 @@ export class ZombieWaves {
     this.revision++;
   }
 
-  /** `alive` zombies on the street; `up` players of the game still on their feet; `joined` of them in all. */
+  /** Called only on the first death or permanent distance retirement of a scheduled body. */
+  resolveScheduled(): void {
+    if (this.phase === 'wave' && this.resolved < this.quota) this.resolved++;
+  }
+
+  /** Standalone step when every requested spawn succeeds and no combat intervenes. */
   step(tick: number, alive: number, up: number, joined: number): ZombieStep {
-    const out: ZombieStep = { spawn: 0, cleared: 0 };
-    this.players = Math.max(this.players, joined);
-    if (this.phase === 'idle') return out;
+    const spawn = this.beginTick(tick, alive, up, joined);
+    return { spawn, cleared: this.endTick(tick, alive + spawn, up) };
+  }
+
+  /** Reserve arrivals before movement. The host returns failed placements to toSpawn. */
+  beginTick(tick: number, alive: number, up: number, joined: number): number {
+    if (this.phase === 'idle') return 0;
     if (this.phase === 'over') {
       if (tick >= this.nextAt) this.reset();
-      return out;
+      return 0;
     }
+    this.players = Math.max(this.players, joined);
     if (up === 0) {
       this.finish(tick);
-      return out;
+      return 0;
     }
     if (this.phase === 'countdown' || this.phase === 'breather') {
-      if (tick < this.nextAt) return out;
+      if (tick < this.nextAt) return 0;
       if (this.phase === 'breather') this.wave++;
       this.phase = 'wave';
       // Lock the roster here. A late arrival or a death cannot add or erase enemies mid-wave.
-      this.toSpawn = zombiesInWave(this.wave, up);
+      this.quota = zombiesInWave(this.wave, up);
+      this.resolved = 0;
+      this.toSpawn = this.quota;
       this.batch = Math.round(Math.max(2, 1 + Math.floor(this.wave / 3)) * squadScale(up));
       this.nextAt = tick;
       this.revision++;
     }
     const most = zombieMaxAlive(this.wave);
-    if (this.toSpawn > 0 && tick >= this.nextAt && alive < most) {
-      out.spawn = Math.min(this.toSpawn, most - alive, this.batch);
-      this.toSpawn -= out.spawn;
-      this.nextAt = tick + zombieSpawnEvery(this.wave);
-      this.revision++;
-    } else if (this.toSpawn === 0 && alive === 0) {
-      out.cleared = this.wave;
-      this.phase = 'breather';
-      this.nextAt = tick + ZOMBIE_BREATHER_TICKS;
+    if (this.toSpawn === 0 || tick < this.nextAt || alive >= most) return 0;
+    const spawn = Math.min(this.toSpawn, most - alive, this.batch);
+    this.toSpawn -= spawn;
+    this.nextAt = tick + zombieSpawnEvery(this.wave);
+    this.revision++;
+    return spawn;
+  }
+
+  /** Settle all hits and retirements together. Pending rises block a clear but never fill a scheduled slot. */
+  endTick(tick: number, aliveOrRising: number, up: number): number {
+    if (this.phase !== 'wave') return 0;
+    if (up === 0) {
+      this.finish(tick);
+      return 0;
+    }
+    if (this.wave === 5 && this.blackoutWarningTick === null && this.resolved >= Math.ceil(0.4 * this.quota)) {
+      this.blackoutWarningTick = tick;
       this.revision++;
     }
-    return out;
+    const stage = zombieCityStage(this.wave, this.quota, this.resolved);
+    if (this.city?.stage !== stage) {
+      const rainStart = this.city ? Math.round(zombieRainAt(this.city, tick) * 255) : 0;
+      this.city = { runId: this.runId, stage, stageTick: tick, rainStart };
+      this.revision++;
+    }
+    if (this.toSpawn || aliveOrRising) return 0;
+    this.phase = 'breather';
+    this.nextAt = tick + ZOMBIE_BREATHER_TICKS;
+    this.revision++;
+    return this.wave;
   }
 
   /** Everyone who joined is down or gone: the game is over, and it goes on the board. */
@@ -253,6 +292,10 @@ export class ZombieWaves {
     this.phase = 'idle';
     this.result = null;
     this.wave = 0;
+    this.quota = 0;
+    this.resolved = 0;
+    this.city = null;
+    this.blackoutWarningTick = null;
     this.toSpawn = 0;
     this.kills = 0;
     this.players = 0;
