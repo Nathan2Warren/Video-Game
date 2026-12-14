@@ -10,7 +10,8 @@ const RAIN = {
   isolation: { target: 0.12, seconds: 35 },
 } as const;
 
-export type ZombieCityStage = keyof typeof RAIN;
+export const ZOMBIE_CITY_STAGES = ['outbreak', 'evacuation', 'rolling-blackouts', 'grid-failure', 'storm', 'isolation'] as const;
+export type ZombieCityStage = typeof ZOMBIE_CITY_STAGES[number];
 
 /** Retain this baseline for late arrivals. Only a live change starts a transmission. */
 export interface ZombieCityState {

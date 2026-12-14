@@ -2,6 +2,7 @@ import { ZOMBIE_BOARD_SIZE, ZOMBIE_PHASES, type ZombiePhase, type ZombieResult }
 import { ZOMBIE_NOTICES, ZOMBIE_SHOP } from '../zombies/shop';
 import { SUPPLIES, type SquadStatus, type Supply } from '../zombies/supplies';
 import { ALL_SUPPLIES, SUPPLY_SITES, type SupplyChannel } from '../zombies/supply-sites';
+import { ZOMBIE_CITY_STAGES, type ZombieCityState } from '../zombies/city';
 import { WEAPONS } from '../combat';
 
 /** Wire bodies for Zombie Survival. codec.ts owns the header and dispatches here. */
@@ -26,6 +27,10 @@ export interface ZombieReserve {
 /** Server → client: the room's game and the room's best results. Sent when either changes, and once to a newcomer (about 30 bytes). */
 export interface ZombieStateMessage {
   type: typeof ZOMBIE_STATE_TYPE;
+  revision: number;
+  /** Only on entry, resume or a new stage. The run ID is carried once in squad. */
+  city?: ZombieCityState & { baseline: boolean };
+  blackoutWarningTick?: number;
   phase: ZombiePhase;
   wave: number;
   /** Zombies left in this wave: on the street and still to come (capped at 255). */
@@ -58,7 +63,13 @@ export interface ZombieStateMessage {
 const SQUAD_BYTES = 4 + 4 + 1 + 4 + 1 + 1;
 const HAS_CHANNEL = 128;
 const CHANNEL_BYTES = 1 + 4 + 4;
-const BODY_BYTES = 1 + 1 + 1 + 4 + 2 + 1 + 4 + SQUAD_BYTES + 1;
+// Reuse the joined byte. Append the revision and optional fields after the reserves.
+const JOINED = 1;
+const HAS_CITY = 2;
+const BASELINE = 4;
+const WARNING = 8;
+const CITY_BYTES = 6;
+const BODY_BYTES = 4 + 1 + 1 + 1 + 4 + 2 + 1 + 4 + SQUAD_BYTES + 1;
 const ENTRY_BYTES = 1 + 2 + 1;
 /** points, myKills, armor, roll weapon, roll at, notice, noticeSeq, reserve count. */
 const OWN_BYTES = 4 + 2 + 1 + 1 + 4 + 1 + 1 + 1;
@@ -86,6 +97,7 @@ export function zombieSize(m: ZombieStateMessage | ZombieActionMessage): number 
     return ORDER_BYTES + (m.supply === 'build' ? 2 : 0);
   }
   return BODY_BYTES + (m.squad.channel ? CHANNEL_BYTES : 0)
+    + (m.city ? CITY_BYTES : 0) + (m.blackoutWarningTick !== undefined ? 4 : 0)
     + Math.min(m.board.length, ZOMBIE_BOARD_SIZE) * ENTRY_BYTES + OWN_BYTES + Math.min(m.reserve.length, 255) * RESERVE_BYTES;
 }
 
@@ -113,7 +125,8 @@ export function writeZombie(m: ZombieStateMessage | ZombieActionMessage, view: D
   view.setUint8(o++, Math.min(255, m.left));
   view.setUint32(o, m.nextAt >>> 0); o += 4;
   view.setUint16(o, Math.min(0xffff, m.kills)); o += 2;
-  view.setUint8(o++, m.joined ? 1 : 0);
+  view.setUint8(o++, (m.joined ? JOINED : 0) | (m.city ? HAS_CITY : 0) | (m.city?.baseline ? BASELINE : 0) |
+    (m.blackoutWarningTick !== undefined ? WARNING : 0));
   view.setUint32(o, Math.min(m.scrap, 0xffffffff)); o += 4;
   const s = m.squad;
   view.setUint32(o, s.runId); o += 4;
@@ -148,6 +161,16 @@ export function writeZombie(m: ZombieStateMessage | ZombieActionMessage, view: D
     view.setUint8(o++, r.weapon);
     view.setUint16(o, Math.max(0, Math.min(0xffff, r.rounds))); o += 2;
   }
+  view.setUint32(o, m.revision); o += 4;
+  if (m.city) {
+    const index = ZOMBIE_CITY_STAGES.indexOf(m.city.stage);
+    if (index < 0 || m.city.runId !== s.runId || !s.runId || !m.city.stageTick ||
+      m.city.rainStart !== (m.city.rainStart & 255)) throw new ZombieCodecError('bad city transition');
+    view.setUint8(o++, index);
+    view.setUint32(o, m.city.stageTick); o += 4;
+    view.setUint8(o++, m.city.rainStart);
+  }
+  if (m.blackoutWarningTick !== undefined) view.setUint32(o, m.blackoutWarningTick);
 }
 
 export function readZombieAction(view: DataView, start: number, need: (bytes: number) => void): ZombieActionMessage {
@@ -185,7 +208,11 @@ export function readZombie(view: DataView, start: number, need: (bytes: number) 
   const left = view.getUint8(o++);
   const nextAt = view.getUint32(o); o += 4;
   const kills = view.getUint16(o); o += 2;
-  const joined = view.getUint8(o++) === 1;
+  const status = view.getUint8(o++);
+  const joined = !!(status & JOINED);
+  if ((status & ~(JOINED | HAS_CITY | BASELINE | WARNING)) || ((status & BASELINE) && !(status & HAS_CITY))) {
+    throw new ZombieCodecError('bad city flags');
+  }
   const scrap = view.getUint32(o); o += 4;
   const runId = view.getUint32(o); o += 4;
   const purchases = view.getUint32(o); o += 4;
@@ -221,7 +248,8 @@ export function readZombie(view: DataView, start: number, need: (bytes: number) 
   if (notice >= ZOMBIE_NOTICES.length) throw new ZombieCodecError('bad zombie notice');
   const noticeSeq = view.getUint8(o++);
   const n = view.getUint8(o++);
-  if (o + n * RESERVE_BYTES !== view.byteLength) throw new ZombieCodecError('bad zombie state length');
+  const extra = 4 + (status & HAS_CITY ? CITY_BYTES : 0) + (status & WARNING ? 4 : 0);
+  if (o + n * RESERVE_BYTES + extra !== view.byteLength) throw new ZombieCodecError('bad zombie state length');
   const reserve: ZombieReserve[] = [];
   for (let i = 0; i < n; i++) {
     const weapon = view.getUint8(o);
@@ -230,5 +258,19 @@ export function readZombie(view: DataView, start: number, need: (bytes: number) 
     o += RESERVE_BYTES;
   }
   if (rollWeapon !== 255 && rollWeapon >= WEAPONS.length) throw new ZombieCodecError('bad roll weapon');
-  return { type: ZOMBIE_STATE_TYPE, phase, wave, left, nextAt, kills, joined, board, scrap, squad, points, myKills, armor, reserve, roll: { weapon: rollWeapon === 255 ? -1 : rollWeapon, at: rollAt }, notice, noticeSeq };
+  const revision = view.getUint32(o); o += 4;
+  const message: ZombieStateMessage = { type: ZOMBIE_STATE_TYPE, revision, phase, wave, left, nextAt, kills, joined, board, scrap, squad, points, myKills, armor, reserve, roll: { weapon: rollWeapon === 255 ? -1 : rollWeapon, at: rollAt }, notice, noticeSeq };
+  if (status & HAS_CITY) {
+    const stage = ZOMBIE_CITY_STAGES[view.getUint8(o++)];
+    const stageTick = view.getUint32(o); o += 4;
+    const rainStart = view.getUint8(o++);
+    if (!runId || !stage || !stageTick || phase === 'idle' || phase === 'countdown') throw new ZombieCodecError('bad city transition');
+    message.city = { runId, stage, stageTick, rainStart, baseline: !!(status & BASELINE) };
+  }
+  if (status & WARNING) {
+    const warning = view.getUint32(o);
+    if (!warning || !runId || wave < 5) throw new ZombieCodecError('bad blackout warning');
+    message.blackoutWarningTick = warning;
+  }
+  return message;
 }

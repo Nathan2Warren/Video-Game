@@ -295,6 +295,8 @@ export class Zombies {
   private prey: Prey[] = [];
   private sent = -1;
   private sentLeft = -1;
+  private sentCity: ZombieCityState | null = null;
+  private sentWarning: number | null = null;
   private injured = false;
   private lastHold = 0;
   /** Each player's points, kills and armor this game (never saved: points are not cash). */
@@ -337,6 +339,7 @@ export class Zombies {
   /** A newcomer gets the room's state once. */
   join(id: number): void {
     if (this.on) this.joiners.add(id);
+    this.ownSent.delete(id); // A fresh socket needs a baseline even when its player is unchanged.
     this.dirty.add(id);
   }
 
@@ -705,9 +708,11 @@ export class Zombies {
     for (const id of ids) {
       const own = this.ownSig(id);
       if (!changed && !this.dirty.has(id) && this.ownSent.get(id) === own) continue;
+      send(id, this.stateFor(id, !this.ownSent.has(id)));
       this.ownSent.set(id, own);
-      send(id, this.stateFor(id));
     }
+    this.sentCity = this.waves.city;
+    this.sentWarning = this.waves.blackoutWarningTick;
     this.dirty.clear();
   }
 
@@ -843,10 +848,14 @@ export class Zombies {
     }
   }
 
-  stateFor(id: number): ZombieStateMessage {
+  stateFor(id: number, baseline = true): ZombieStateMessage {
     const w = this.waves;
     return {
       type: MessageType.ZombieState,
+      revision: w.revision,
+      ...(w.city && (baseline || w.city !== this.sentCity) ? { city: { ...w.city, baseline } } : {}),
+      ...(w.blackoutWarningTick !== null && (baseline || w.blackoutWarningTick !== this.sentWarning)
+        ? { blackoutWarningTick: w.blackoutWarningTick } : {}),
       phase: w.phase,
       wave: w.wave,
       left: this.left,

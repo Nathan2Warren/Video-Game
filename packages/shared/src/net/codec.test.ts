@@ -725,7 +725,7 @@ describe('codec', () => {
 
   it('round-trips the Zombie Survival state and refuses a bad one', () => {
     const state = {
-      type: MessageType.ZombieState,
+      type: MessageType.ZombieState, revision: 123456,
       phase: 'wave' as const,
       wave: 4,
       left: 17,
@@ -748,7 +748,7 @@ describe('codec', () => {
     };
     expect(decode(encode(state))).toEqual(state);
     const empty = {
-      type: MessageType.ZombieState, phase: 'idle' as const, wave: 0, left: 0, nextAt: 0, kills: 0, joined: false, board: [], scrap: 0,
+      type: MessageType.ZombieState, revision: 0, phase: 'idle' as const, wave: 0, left: 0, nextAt: 0, kills: 0, joined: false, board: [], scrap: 0,
       squad: { searched: 0, upgraded: 0, channel: null, runId: 0, purchases: 0, guard: 0, recovery: 0, salvage: 0, injured: false, shelterUsed: false, shelterUntil: 0 },
       points: 0, myKills: 0, armor: 0, reserve: [], roll: { weapon: -1, at: 0 }, notice: 0, noticeSeq: 0,
     };
@@ -762,6 +762,26 @@ describe('codec', () => {
     expect(() => decode(bytes.slice(0, bytes.length - 2))).toThrow(ProtocolError);
     // Header, room state and squad ranks/timer precede the masks and optional hold.
     const sites = 2 + 14 + 13;
+    for (const baseline of [false, true]) {
+      const city = { runId: state.squad.runId, stage: 'grid-failure' as const, stageTick: 401000, rainStart: 51, baseline };
+      const transition = { ...state, wave: 5, city, blackoutWarningTick: 400800 };
+      const packet = new Uint8Array(encode(transition));
+      expect(packet.length).toBe(bytes.length + 10);
+      expect(decode(packet)).toEqual(transition);
+      expect(() => decode(packet.slice(0, -1))).toThrow(ProtocolError);
+      const invalid = packet.slice();
+      invalid[invalid.length - 10] = 255;
+      expect(() => decode(invalid)).toThrow(ProtocolError);
+      invalid.set(packet);
+      invalid.fill(0, invalid.length - 9, invalid.length - 5);
+      expect(() => decode(invalid)).toThrow(ProtocolError);
+      invalid.set(packet);
+      invalid.fill(0, invalid.length - 4);
+      expect(() => decode(invalid)).toThrow(ProtocolError);
+    }
+    const orphan = bytes.slice();
+    orphan[11] = 4; // Baseline without a city.
+    expect(() => decode(orphan)).toThrow(ProtocolError);
     expect([...bytes.slice(sites, sites + 3)]).toEqual([37, 128 | 10, 5]);
     expect(() => decode(bytes.slice(0, sites + 10))).toThrow(ProtocolError);
     // Reserved mask bits, nonexistent or already completed site, missing player or end tick.

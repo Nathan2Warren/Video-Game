@@ -34,7 +34,8 @@ interface GameDebug {
   snapshots: number;
   room: string;
   playerId: number;
-  zombies: { state: ZombieStateMessage | null };
+  zombies: { state: ZombieStateMessage | null; city?: ZombieStateMessage['city']; warningTick?: number };
+  dropConnection(): void;
   self: { x: number; z: number } | null;
   health: number;
   wanted: { stars: number } | null;
@@ -204,6 +205,83 @@ test('a supply case pays once and both players see the scout interrupt and finis
       await expect(page.locator('.zb-channel')).toBeHidden();
     }
     expect(errors).toEqual([]);
+  } finally {
+    await world.close();
+  }
+});
+
+test('Harbor Key shares live stages but gives a late join and a resumed socket silent baselines', async ({ browser, baseURL }) => {
+  test.setTimeout(240_000);
+  const { startGameServer } = await import('../packages/server/src/game-server');
+  const world = await startGameServer({ host: '127.0.0.1', port: 0, traffic: 0, peds: 0 });
+  const outbreak = () => [...world.rooms.slots.values()].find((s) => s.mode === 'zombies')?.room;
+  const join = async (first: boolean) => {
+    const page = await browser.newPage({ viewport: { width: 640, height: 360 }, deviceScaleFactor: 0.5, hasTouch: !first });
+    await page.goto(`${baseURL ?? 'http://127.0.0.1:5173'}/?play=zombies&quality=low&server=${encodeURIComponent(world.url)}`);
+    if (first) {
+      await expect.poll(() => outbreak()?.zombies.waves.phase, { timeout: 90_000 }).toBe('countdown');
+      outbreak()!.zombies.waves.nextAt += 300 * TICK_HZ;
+    }
+    await expect.poll(() => game(page, (g) => g?.zombies.state?.joined), { timeout: 90_000 }).toBe(true);
+    return page;
+  };
+  const read = (page: Page) => game(page, (g) => g.zombies.city);
+  try {
+    const first = await join(true);
+    const room = outbreak()!;
+    const { waves } = room.zombies;
+    // Fast-forward only the isolated server's fights. Both sockets use real state messages.
+    const start = (wave: number) => {
+      Object.assign(waves, { phase: 'breather', wave: wave - 1, nextAt: room.tick });
+      room.step();
+      waves.nextAt += 300 * TICK_HZ;
+      for (const z of room.zombies.zombies.values()) if (z.health > 0) room.zombies.damage(z.id, z.health, room.tick);
+    };
+    const resolveTo = (count: number) => {
+      for (let n = waves.resolved; n < count; n++) waves.resolveScheduled();
+      room.step();
+    };
+    start(1);
+    await expect.poll(() => read(first)).toEqual({ ...waves.city, baseline: false });
+    start(2);
+    resolveTo(18);
+    const evacuation = waves.city!;
+    expect(evacuation.stage).toBe('evacuation');
+    await expect.poll(() => read(first)).toEqual({ ...evacuation, baseline: false });
+    const second = await join(false);
+    await expect.poll(() => read(second)).toEqual({ ...evacuation, baseline: true });
+    expect(waves.quota).toBe(36);
+    const player = await game(first, (g) => g.playerId);
+    await game(first, (g) => g.dropConnection());
+    await expect.poll(() => read(first)).toEqual({ ...evacuation, baseline: true });
+    expect(await game(first, (g) => g.playerId)).toBe(player);
+
+    const both = (expected: unknown) => Promise.all([first, second].map((page) => expect.poll(() => read(page)).toEqual(expected)));
+    start(4);
+    await both({ ...waves.city, baseline: false });
+    start(5);
+    resolveTo(Math.ceil(0.4 * waves.quota));
+    for (const page of [first, second]) {
+      await expect.poll(() => game(page, (g) => g.zombies.warningTick)).toBe(waves.blackoutWarningTick);
+      expect((await read(page))?.stage).toBe('rolling-blackouts');
+    }
+    resolveTo(Math.ceil(waves.quota / 2));
+    await both({ ...waves.city, baseline: false });
+    start(7);
+    await both({ ...waves.city, baseline: false });
+    start(8);
+    resolveTo(Math.ceil(waves.quota / 2));
+    await both({ ...waves.city, baseline: false });
+    expect(waves.city?.stage).toBe('isolation');
+    for (const id of room.players.keys()) room.combat.hurt(id, 999, room.tick);
+    await expect.poll(() => waves.phase).toBe('over');
+    await both({ ...waves.city, baseline: false });
+    await expect.poll(() => waves.phase).toBe('countdown');
+    await both(undefined);
+    start(1);
+    await both({ ...waves.city, baseline: false });
+    expect(waves.city!.runId).toBe(evacuation.runId + 1);
+    expect(waves.city!.rainStart).toBe(0);
   } finally {
     await world.close();
   }

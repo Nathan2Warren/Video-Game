@@ -172,6 +172,7 @@ import { StuntCam, StuntFlight, STUNT_FOV, STUNT_PULL } from './stunt-cam';
 import { SquadUi } from './squad-ui';
 import { ZombieUi } from './zombie-ui';
 import { ZombieHits } from './zombie-hits';
+import { ZombieCity } from './zombie-city';
 import { heldInput, InfectedView } from './infected-signals';
 import { RaceUi } from './race-ui';
 import { RacesView } from './races-view';
@@ -2285,6 +2286,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   const zombieUi = new ZombieUi((spot) => connection.sendZombieBuy(spot), touchUi, squadUi.bar, (site) => connection.sendZombieUpgrade(site), squadBusy);
   /** Whether this room plays Zombie Survival (from Hello): only then does the overlay show. */
   let zombieRoom = false;
+  const zombieCity = new ZombieCity();
   let zombieHits: ZombieHits | undefined;
   let infected: InfectedView | null = null;
   /** Ocean Deco Arms, the Free Roam gun store: its counter prompt, buy menu and replies (gun-store-ui.ts). */
@@ -3668,6 +3670,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       policeSynced = false;
       policeOn = false;
       // Zombie notices belong to zombie rooms; a Free Roam room's (an idle game nobody plays) would sit on screen for good.
+      zombieCity.reset();
       zombieRoom = hello.mode === 'zombies';
       allySwitch.lock(zombieRoom ? null : 'Available in Zombie Survival.');
       voice.room(zombieRoom);
@@ -4151,7 +4154,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       if (zombieRoom) allies.roster(message.players, playerId);
     },
     onZombie(state) {
-      if (zombieRoom) {
+      if (zombieRoom && zombieCity.accept(state)) {
         standings.survival(state);
         zombieUi.update(state);
         if (!supplyCases) {
@@ -4252,6 +4255,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       skateUi.update(run, performance.now());
     },
     onClose(reason, code) {
+      zombieCity.reset();
       standings.reset();
       allies.roster([], playerId);
       zombieHits?.dispose();
@@ -4510,7 +4514,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     /** Checkpoint races: the room's state for us, the overlay's wording, and the rings drawn. Quit or reset as the buttons do. */
     get race() { return { state: raceUi.latest, hud: raceUi.showing, rings: racesView.count }; },
     raceAction: (action: number) => connection.sendRaceAction(action),
-    get zombies() { return { barricades: barricades.panels, state: zombieUi.latest, prompt: zombieUi.prompting, notice: zombieUi.notice }; },
+    get zombies() { return { city: zombieCity.state, warningTick: zombieCity.warningTick, barricades: barricades.panels, state: zombieUi.latest, prompt: zombieUi.prompting, notice: zombieUi.notice }; },
     /** Use a buy point (an index into ZOMBIE_SHOP), as E or the BUY button does. */
     zombieBuy: (spot: number) => connection.sendZombieBuy(spot),
     get gear() { return { state: gearUi.latest, desk: gearUi.prompting, notice: gearUi.notice, wearers: scubaView.wearers }; },

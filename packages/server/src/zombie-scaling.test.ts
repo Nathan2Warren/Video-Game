@@ -78,6 +78,30 @@ describe('Zombie Survival squad scaling', () => {
     expect(game.waves.quota).toBe(45);
   });
 
+  it('sends the rain byte only for a transition or a joining socket, including on resume', () => {
+    const game = room.zombies;
+    const flush = () => {
+      const sent = new Map<number, ReturnType<typeof game.stateFor>>();
+      game.flush(room.players.keys(), (id, msg) => sent.set(id, msg));
+      return sent;
+    };
+    expect(flush().get(first)?.city).toBeUndefined();
+    advance();
+    const start = flush().get(first)!.city!;
+    expect(start).toMatchObject({ stage: 'outbreak', baseline: false, rainStart: 0, stageTick: room.tick });
+    expect(flush().size).toBe(0);
+    const second = room.addPlayer().id;
+    room.step();
+    const joined = flush();
+    expect(joined.get(first)?.city).toBeUndefined();
+    expect(joined.get(second)?.city).toEqual({ ...start, baseline: true });
+    room.resetConnection(first);
+    const resumed = flush();
+    expect([...resumed.keys()]).toEqual([first]);
+    expect(resumed.get(first)?.city).toEqual({ ...start, baseline: true });
+    expect(flush().size).toBe(0);
+  });
+
   it('queues larger waves for four survivors while keeping only 24 infected on the street', () => {
     const game = room.zombies;
     for (let i = 0; i < 3; i++) room.addPlayer();

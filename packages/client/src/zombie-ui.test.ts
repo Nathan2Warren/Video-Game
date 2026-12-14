@@ -1,9 +1,10 @@
+import { ZombieCity } from './zombie-city';
 import { describe, expect, it } from 'vitest';
 import { ALL_SUPPLIES, SUPPLY_SITES, MessageType, TICK_HZ, type ZombieStateMessage } from '@game/shared';
 import { Weapon, weaponBit, ZOMBIE_LOOK, ZOMBIE_SHOP } from '@game/shared';
 import { gunName, infectedGuide, shopPrompt, supplyGuide, supplyNews, zombieHud } from './zombie-ui';
 
-const state = (over: Partial<ZombieStateMessage> = {}): ZombieStateMessage => ({ type: MessageType.ZombieState, phase: 'idle', wave: 0, left: 0, nextAt: 0, kills: 0, joined: false, board: [], scrap: 120, squad: { searched: 0, upgraded: 0, channel: null, runId: 0, purchases: 0, guard: 0, recovery: 0, salvage: 0, injured: false, shelterUsed: false, shelterUntil: 0 }, points: 0, myKills: 0, armor: 0, reserve: [], roll: { weapon: -1, at: 0 }, notice: 0, noticeSeq: 0, ...over });
+const state = (over: Partial<ZombieStateMessage> = {}): ZombieStateMessage => ({ type: MessageType.ZombieState, revision: 1, phase: 'idle', wave: 0, left: 0, nextAt: 0, kills: 0, joined: false, board: [], scrap: 120, squad: { searched: 0, upgraded: 0, channel: null, runId: 0, purchases: 0, guard: 0, recovery: 0, salvage: 0, injured: false, shelterUsed: false, shelterUntil: 0 }, points: 0, myKills: 0, armor: 0, reserve: [], roll: { weapon: -1, at: 0 }, notice: 0, noticeSeq: 0, ...over });
 
 describe('Zombie Survival overlay', () => {
   it('points from the camera to the closest living infected as the wave winds down', () => {
@@ -144,4 +145,24 @@ describe('Squad supply guide', () => {
     active.squad.channel = { player: 1, site: 0, endsAt: 1234 };
     expect(supplyNews(active, at(1))).toBe('Upgrade interrupted');
   });
+});
+
+it('retains city baselines across deltas, drops stale updates and forgets cues on reset', () => {
+  const feed = new ZombieCity();
+  const live = state({ phase: 'wave', revision: 8, city: { runId: 1, stage: 'storm', stageTick: 2000, rainStart: 153, baseline: false } });
+  live.squad.runId = 1;
+  expect(feed.accept(live)).toBe(true);
+  feed.accept({ ...live, revision: 9, city: { ...live.city! }, blackoutWarningTick: 1000 });
+  expect(feed.state).toBe(live.city);
+  feed.accept(state({ phase: 'breather', squad: live.squad, revision: 10 }));
+  expect(feed.warningTick).toBe(1000);
+  expect(feed.state).toBe(live.city);
+  expect(feed.accept(live)).toBe(false);
+  feed.reset();
+  feed.accept({ ...live, city: { ...live.city!, baseline: true } });
+  expect(feed.state?.baseline).toBe(true);
+  feed.accept(state({ phase: 'countdown', squad: { ...live.squad, runId: 2 } }));
+  expect(feed.state).toBeUndefined();
+  expect(feed.warningTick).toBeUndefined();
+  expect(feed.accept(live)).toBe(false);
 });
