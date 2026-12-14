@@ -1,0 +1,292 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { createRng } from '@game/shared';
+import { decodeBlockout } from '@game/shared/miami-blockout-code';
+import { MIAMI_BLOCKOUT_DATA } from '@game/shared/miami-blockout';
+import { SHAFT_MULLION_M, SHAFT_PROV_FIELDS, SHAFT_SLAB_MIN_M, TOWER_TYPE_IDS, type ShaftSkin, type TowerEntry, type TowerShaft, type TowerUseName } from '@game/shared/miami-towers';
+import { activityFor, packUse, TOWER_TYPES, TowerUse, type TowerPiece } from '../skyline-towers';
+import { DetailKind, fitPitch, packColour, RAIL_M, SHAFT_USE, ShaftBuilder, ShaftDetailBuilder, ShaftStyle, slabLevels, type ShaftDetailStats, type ShaftPrism, type ShaftSkinPart } from './shaft-kit';
+
+/** The towers as they ship: the tower tables' source (tests may read it; game code reads the built tables by id). */
+const MIAMI_TOWERS = (JSON.parse(readFileSync(resolve(import.meta.dirname, '../../../../assets/miami/tower-table.json'), 'utf8')) as { towers: TowerEntry[] }).towers;
+const LANDMARKS = (JSON.parse(readFileSync(resolve(import.meta.dirname, '../../../../assets/miami/landmarks.json'), 'utf8')) as { items: { key: string; buildingId?: string | null; nightNotes?: string | null }[] }).items;
+const d = decodeBlockout(MIAMI_BLOCKOUT_DATA);
+const index = new Map(d.ids.map((id, b) => [id, b]));
+
+/** A test footprint: a 42 m by 24 m slab from 20 m (its podium's roof) to 120 m, its long faces the ones with depth. */
+const RING: [number, number][] = [[0, 0], [42, 0], [42, 24], [0, 24]];
+const prism = (faces = 'FPFP'): ShaftPrism => ({ rings: [RING], from: 20, top: 120, raised: false, faces });
+const shaft = (skin: ShaftSkin, over: Partial<TowerShaft> = {}): TowerShaft => ({
+  prisms: [[0, 20]],
+  faces: ['FPFP'],
+  type: 'blade-slab',
+  use: 'residential',
+  skin,
+  floors: 32,
+  floorM: 3.125,
+  floorBasis: 'floors',
+  fromM: 20,
+  roofM: 120,
+  mullionM: SHAFT_MULLION_M,
+  bandM: skin === 'ribbon' ? 0.2 : 1.1,
+  depthM: skin === 'ribbon' ? 1.8 : skin === 'punched' ? 0.3 : skin === 'fins' ? 0.6 : 0,
+  rail: skin === 'ribbon' ? 'glass' : 'none',
+  finM: skin === 'fins' ? 1.5 : 0,
+  colours: { frame: '#e8e6e0', spandrel: '#3a4a55', glass: '#5a7d8c' },
+  prov: 'e'.repeat(SHAFT_PROV_FIELDS.length),
+  ...over,
+});
+const built = (s: TowerShaft, prisms: ShaftPrism[] = [prism(s.faces[0])], seed = 'test:0') => {
+  const b = new ShaftBuilder();
+  const stats = b.shaft(prisms, s, 2, seed);
+  return { stats, part: b.finish()! };
+};
+const detailOf = (s: TowerShaft, prisms: ShaftPrism[] = [prism(s.faces[0])], coarse = false) => {
+  const b = new ShaftDetailBuilder({ coarse });
+  const stats: ShaftDetailStats = { triangles: 0, slabs: 0, slabDepthM: 0, slabEdgeM: 0, fins: 0, finDepthM: 0, finPitches: [] };
+  b.shaft(prisms, s, 2, stats);
+  return { stats, part: b.finish() };
+};
+/** The wall vertices of a skin part (those whose normal is level), as [x, y, z, u, v, look..., look2..., look3...]. */
+const wallVertices = (p: ShaftSkinPart) => {
+  const out: { x: number; y: number; z: number; u: number; v: number; look: number[]; look2: number[]; look3: number[] }[] = [];
+  for (let i = 0; i < p.position.length / 3; i++) {
+    if (Math.abs(p.normal[i * 3 + 1]!) > 0.5) continue;
+    out.push({ x: p.position[i * 3]!, y: p.position[i * 3 + 1]!, z: p.position[i * 3 + 2]!, u: p.uv[i * 2]!, v: p.uv[i * 2 + 1]!, look: [...p.look.subarray(i * 4, i * 4 + 4)], look2: [...p.look2.subarray(i * 4, i * 4 + 4)], look3: [...p.look3.subarray(i * 4, i * 4 + 4)] });
+  }
+  return out;
+};
+
+describe("the tower kit's shaft skins (MI8, #1385)", () => {
+  it('builds each of the four skins on a test footprint: mullions, spandrels, slabs with rails, recessed openings, fins (AC2)', () => {
+    // A curtain wall: a mullion grid at the record's pitch (1.5 m by default) fitted to each face, a spandrel band a floor.
+    const cw = built(shaft('curtain'));
+    expect(cw.stats.walls.length).toBe(4);
+    for (const w of cw.stats.walls) {
+      expect(w.style).toBe(ShaftStyle.Curtain);
+      expect(w.mullionM).toBeCloseTo(SHAFT_MULLION_M, 5);
+      // A whole number of panes a face: none ends short at a corner.
+      expect(w.len / w.mullionM).toBeCloseTo(Math.round(w.len / w.mullionM), 6);
+    }
+    for (const v of wallVertices(cw.part)) {
+      expect(v.look[0]).toBe(ShaftStyle.Curtain);
+      expect(v.look2[0]).toBeCloseTo(1.1, 5);
+      expect(v.look2[0]).toBeLessThan(v.look[2]!);
+    }
+    // A pitch the record gives is the pitch drawn (fitted to the face).
+    expect(built(shaft('curtain', { mullionM: 2 })).stats.walls[0]!.mullionM).toBeCloseTo(2, 5);
+    expect(fitPitch(40, 1.5)).toBeCloseTo(40 / 27, 6);
+    // No geometry stands proud of a curtain wall.
+    expect(detailOf(shaft('curtain')).part).toBeNull();
+
+    // Ribbon: a slab edge a floor, at least 0.15 m (it reads from 50 m), a slab 1.8 m deep under a glass rail.
+    const rb = shaft('ribbon');
+    const ribbon = built(rb);
+    const railed = wallVertices(ribbon.part).filter((v) => v.look2[2]! > 0);
+    expect(railed.length).toBe(8);
+    for (const v of railed) expect(v.look2.slice(0, 3)).toEqual([expect.closeTo(0.2, 5), expect.closeTo(1.8, 5), 1]);
+    const balconies = detailOf(rb);
+    const levels = slabLevels(rb, 20, 120);
+    expect(balconies.stats.slabs).toBe(2 * levels.length);
+    expect(balconies.stats.slabEdgeM).toBeGreaterThanOrEqual(SHAFT_SLAB_MIN_M);
+    expect(balconies.stats.slabDepthM).toBe(1.8);
+    const dp = balconies.part!;
+    // Every slab reaches 1.8 m out of its face (the long faces lie on z = 0 and z = 24), and every front carries a rail.
+    let [zMin, zMax, fronts] = [Infinity, -Infinity, 0];
+    for (let i = 0; i < dp.position.length / 3; i++) {
+      [zMin, zMax] = [Math.min(zMin, dp.position[i * 3 + 2]!), Math.max(zMax, dp.position[i * 3 + 2]!)];
+      if (dp.uv[i * 2] === DetailKind.GlassFront) fronts++;
+    }
+    expect(zMin).toBeCloseTo(-1.8, 5);
+    expect(zMax).toBeCloseTo(25.8, 5);
+    // Medium: a front a slab, and the two ends of each run (its faces either side have no balcony).
+    expect(fronts).toBe(4 * 3 * balconies.stats.slabs);
+    const railTop = Math.max(...Array.from({ length: dp.uv.length / 2 }, (_, i) => dp.uv[i * 2 + 1]!));
+    expect(railTop).toBeCloseTo(0.2 + RAIL_M, 5);
+    // Low drops the end caps: two quads a slab, four triangles.
+    const low = detailOf(rb, undefined, true);
+    expect(low.part!.index.length / 3).toBe(4 * low.stats.slabs);
+    expect(dp.index.length / 3).toBe(8 * balconies.stats.slabs);
+    // A solid rail is a different front; an office's ribbon (no rail) has strip windows and no balconies at all.
+    expect(detailOf(shaft('ribbon', { rail: 'solid' })).part!.uv.includes(DetailKind.SolidFront)).toBe(true);
+    expect(detailOf(shaft('ribbon', { rail: 'none', depthM: 0, bandM: 1.3 })).part).toBeNull();
+
+    // Punched: every wall carries its reveal's depth (the material sets the glass that far back in each opening).
+    const punched = built(shaft('punched', { mullionM: 3.6 }));
+    for (const v of wallVertices(punched.part)) {
+      expect(v.look[0]).toBe(ShaftStyle.Punched);
+      expect(v.look2[1]).toBeCloseTo(0.3, 5);
+    }
+    // (42 m of 3.6 m bays: twelve of 3.5 m.)
+    expect(punched.stats.walls[0]!.mullionM).toBeCloseTo(3.5, 5);
+    expect(detailOf(shaft('punched')).part).toBeNull();
+
+    // Fins: on the F faces, one at every fitted pitch, standing 0.6 m out of the face.
+    const fn = shaft('fins');
+    const fins = built(fn);
+    expect(fins.stats.walls.filter((w) => w.finM > 0).map((w) => w.face)).toEqual(['F', 'F']);
+    expect(fins.stats.walls.find((w) => w.face === 'F')!.finM).toBeCloseTo(1.5, 5);
+    const blades = detailOf(fn);
+    expect(blades.stats.finDepthM).toBe(0.6);
+    expect(blades.stats.finPitches).toEqual([expect.closeTo(1.5, 5), expect.closeTo(1.5, 5)]);
+    // (The two ends of a face included: 28 bays, 29 fins.)
+    expect(blades.stats.fins).toBe(2 * 29);
+    const fp = blades.part!;
+    let [fMin, fMax] = [Infinity, -Infinity];
+    for (let i = 0; i < fp.position.length / 3; i++) [fMin, fMax] = [Math.min(fMin, fp.position[i * 3 + 2]!), Math.max(fMax, fp.position[i * 3 + 2]!)];
+    expect(fMin).toBeCloseTo(-0.6, 5);
+    expect(fMax).toBeCloseTo(24.6, 5);
+    // The blades of one face stand a pitch apart along it.
+    const xs = [...new Set(Array.from({ length: fp.position.length / 3 }, (_, i) => (fp.position[i * 3 + 2]! < -0.59 && fp.uv[i * 2] === DetailKind.Fin ? Math.round(fp.position[i * 3]! * 1000) / 1000 : NaN)).filter((x) => !Number.isNaN(x)))].sort((a, b) => a - b);
+    const middles = xs.filter((_, i) => i % 3 === 1);
+    expect(middles.length).toBe(29);
+    for (let i = 1; i < middles.length; i++) expect(middles[i]! - middles[i - 1]!).toBeCloseTo(1.5, 2);
+  });
+
+  it('lines the floors up: every wall of a shaft counts its storeys from the same datum, and they land on the roof (AC3)', () => {
+    // Two prisms of one shaft, one starting higher: both carry the shaft's floor height and datum.
+    const s = shaft('ribbon', { prisms: [[0, 20], [1, 32.5]], faces: ['FPFP', 'FPFP'] });
+    const two = built(s, [prism(), { ...prism(), rings: [[[60, 0], [80, 0], [80, 24], [60, 24]]], from: 32.5, top: 95 }]);
+    for (const v of wallVertices(two.part)) {
+      expect(v.look[2]).toBeCloseTo(3.125, 5);
+      expect(v.look[3]).toBe(20);
+      // The facade metres' height is the height over the base, so the material's lines are level across the shaft.
+      expect(v.v).toBeCloseTo(v.y - 2, 4);
+    }
+    expect(two.stats.floors).toEqual({ fromM: 20, floorM: 3.125, count: 32, roofM: 120 });
+    // Balconies stand on the floor lines of both prisms: the same heights wherever both have one.
+    const [a, b] = [slabLevels(s, 20, 120), slabLevels(s, 32.5, 95)];
+    for (const y of [...a, ...b]) expect((y - 20) / 3.125).toBeCloseTo(Math.round((y - 20) / 3.125), 6);
+    for (const y of b) expect(a.some((x) => Math.abs(x - y) < 1e-6)).toBe(true);
+    // Every shipped shaft: storeys of floorM from fromM land on roofM, and the count the material draws from the
+    // ground is within one of the building's own where the record gives one.
+    let checked = 0;
+    for (const e of MIAMI_TOWERS) {
+      for (const sh of e.shafts ?? []) {
+        expect(sh.fromM + sh.floors * sh.floorM, e.id).toBeCloseTo(sh.roofM, 1);
+        checked++;
+      }
+    }
+    expect(checked).toBeGreaterThan(200);
+  });
+
+  it('builds all 13 skyline types with a skin, their silhouettes unchanged (AC4)', () => {
+    expect(TOWER_TYPES.map((t) => t.id).sort()).toEqual([...TOWER_TYPE_IDS].sort());
+    const styles = { glass: 1, condo: 2, crown: 3, plant: 4, beacon: 5 };
+    const spec = () => ({ w: 46, d: 34, h: 180, y0: 24, front: 0, rng: createRng(7), coarse: false, styles });
+    const skins: ShaftSkin[] = ['curtain', 'ribbon', 'punched', 'fins'];
+    for (const [ti, type] of TOWER_TYPES.entries()) {
+      const before: TowerPiece[] = type.build(spec());
+      const skin = type.use === TowerUse.Residential ? 'ribbon' : skins[ti % skins.length]!;
+      const use = (Object.keys(SHAFT_USE) as TowerUseName[]).find((u) => SHAFT_USE[u] === type.use)!;
+      // Each piece as a prism: its outline, from its foot to its top, tapering where the type tapers.
+      const prisms: ShaftPrism[] = before.map((p) => ({
+        rings: [p.outline.map(([x, z]) => [x, z] as [number, number])],
+        ...(p.taper !== undefined && p.taper !== 1 ? { topRing: p.outline.map(([x, z]) => [x * p.taper!, z * p.taper!] as [number, number]) } : {}),
+        from: p.y0,
+        top: p.y0 + p.h,
+        raised: false,
+        faces: 'P'.repeat(p.outline.length),
+      }));
+      const s = shaft(skin, { use, type: type.id as TowerShaft['type'], prisms: prisms.map((_, k) => [k, 0]), faces: prisms.map((p) => p.faces), fromM: 24, roofM: 204, floors: 45, floorM: 4 });
+      const b = new ShaftBuilder();
+      const stats = b.shaft(prisms, s, 0, type.id);
+      const part = b.finish()!;
+      expect(stats.walls.length, type.id).toBeGreaterThan(0);
+      // The type's own output is what it was: skinning read it and changed nothing.
+      expect(type.build(spec()), type.id).toEqual(before);
+      // And the skin stands exactly on it: every wall vertex is a vertex of a piece's outline at its foot, or of its
+      // (tapered) outline at its top; and every outline vertex of every piece is in the skin.
+      const want = new Set<string>();
+      const at = (x: number, y: number, z: number) => `${x.toFixed(3)},${y.toFixed(3)},${z.toFixed(3)}`;
+      for (const p of before) {
+        const k = p.taper ?? 1;
+        const n = p.outline.length;
+        for (let i = 0; i < n; i++) {
+          const [x, z] = p.outline[i]!;
+          const [nx, nz] = p.outline[(i + 1) % n]!;
+          // A zero-length edge builds no wall.
+          if (Math.hypot(nx - x, nz - z) < 1e-3 && Math.hypot(x - p.outline[(i + n - 1) % n]![0], z - p.outline[(i + n - 1) % n]![1]) < 1e-3) continue;
+          want.add(at(x, p.y0, z));
+          want.add(at(x * k, p.y0 + p.h, z * k));
+        }
+      }
+      const got = new Set(wallVertices(part).map((v) => at(v.x, v.y, v.z)));
+      expect([...got].filter((v) => !want.has(v)), type.id).toEqual([]);
+      expect([...want].filter((v) => !got.has(v)), type.id).toEqual([]);
+      // Its height is the type's.
+      let top = -Infinity;
+      for (let i = 1; i < part.position.length; i += 3) top = Math.max(top, part.position[i]!);
+      expect(top, type.id).toBeCloseTo(Math.max(...before.map((p) => p.y0 + p.h)), 3);
+    }
+  });
+
+  it('lights windows by who uses the tower, and never by a colour or facade program (AC5)', () => {
+    // look3.y is the use and tonight's activity, as the far skyline packs them: nothing else of the night is in a skin.
+    const seedOf = (s: TowerShaft) => wallVertices(built(s, undefined, 'bk-w1:0').part)[0]!.look3[1]!;
+    for (const use of ['office', 'residential', 'hotel'] as const) {
+      const night = seedOf(shaft('curtain', { use }));
+      expect(Math.floor(night)).toBe(SHAFT_USE[use]);
+      const act = night - Math.floor(night);
+      // One of the activities activityFor gives that use.
+      const [lo, hi] = use === 'office' ? [0.02, 0.65] : use === 'hotel' ? [0.3, 0.5] : [0.05, 0.4];
+      expect(act).toBeGreaterThanOrEqual(lo - 1e-6);
+      expect(act).toBeLessThanOrEqual(hi + 1e-6);
+    }
+    expect(packUse(TowerUse.Hotel, activityFor(TowerUse.Hotel, 0.5, 0.5))).toBeCloseTo(2.4, 6);
+    // Miami over: most office towers have most of their floors dark (the material lights a floor where a roll is
+    // under 1.25 x the activity), and homes and hotels are lit by the flat and the room, never past half.
+    const acts: Record<TowerUseName, number[]> = { office: [], residential: [], hotel: [] };
+    const builder = new ShaftBuilder();
+    for (const e of MIAMI_TOWERS) {
+      if (!e.shafts) continue;
+      const stats = builder.add(d, index.get(e.id)!, e, 0);
+      for (const s of stats.shafts) {
+        expect(Math.floor(s.night), e.id).toBe(SHAFT_USE[s.use]);
+        acts[s.use].push(s.night - Math.floor(s.night));
+      }
+    }
+    expect(acts.office.length).toBeGreaterThan(40);
+    expect(acts.office.filter((a) => a * 1.25 < 0.5).length / acts.office.length).toBeGreaterThan(0.9);
+    for (const a of [...acts.residential, ...acts.hotel]) expect(a).toBeLessThanOrEqual(0.5);
+    // No programs: a landmark's night notes (and anything #1423 will keep under `night` or `crown`) change nothing the
+    // skin builder makes. Every landmark the kit skins is built with and without them: the same arrays to the byte.
+    const noted = LANDMARKS.filter((l) => l.buildingId && l.nightNotes && MIAMI_TOWERS.some((e) => e.id === l.buildingId && e.shafts));
+    expect(noted.length).toBeGreaterThan(20);
+    expect(noted.some((l) => l.key === 'miami-tower' || l.key === 'freedom-tower')).toBe(true);
+    for (const l of noted) {
+      const e = MIAMI_TOWERS.find((x) => x.id === l.buildingId)!;
+      const b = index.get(e.id)!;
+      const [plain, programmed] = [new ShaftBuilder(), new ShaftBuilder()];
+      plain.add(d, b, e, 0);
+      programmed.add(d, b, { ...e, night: { notes: l.nightNotes, program: 'colour-wash', colours: ['#ff00aa', '#00ffee'] }, crown: { lit: true } }, 0);
+      const [p, q] = [plain.finish()!, programmed.finish()!];
+      for (const k of ['position', 'normal', 'uv', 'color', 'look', 'look2', 'look3'] as const) expect(q[k], `${l.key} ${k}`).toEqual(p[k]);
+      // And a skin has no channel a program could ride in: seven attributes, the night in one float of one of them.
+      expect(Object.keys(p).sort()).toEqual(['color', 'index', 'look', 'look2', 'look3', 'normal', 'position', 'runs', 'uv']);
+    }
+  });
+
+  it('packs a colour so that it survives a value a hair off, and gives every shipped shaft its own skin from the record', () => {
+    expect(packColour('#ffffff')).toBe(127 * 16384 + 127 * 128 + 127);
+    expect(packColour('#000000')).toBe(0);
+    expect(packColour('#804020')).toBe(64 * 16384 + 32 * 128 + 16);
+    // Each skin the record names is the style its walls paint (a slab's end walls punched, plant on a roof solid).
+    const styleOf: Record<ShaftSkin, number> = { curtain: ShaftStyle.Curtain, ribbon: ShaftStyle.Ribbon, punched: ShaftStyle.Punched, fins: ShaftStyle.Fins };
+    const seen = new Set<ShaftSkin>();
+    for (const e of MIAMI_TOWERS) {
+      if (!e.shafts) continue;
+      const stats = new ShaftBuilder().add(d, index.get(e.id)!, e, 0);
+      stats.shafts.forEach((s, i) => {
+        seen.add(s.skin);
+        for (const w of s.walls) {
+          if (w.face === 'S') expect(w.style, e.id).toBe(ShaftStyle.Solid);
+          else if (w.face === 'W') expect(w.style, e.id).toBe(ShaftStyle.Punched);
+          else expect(w.style, e.id).toBe(styleOf[e.shafts![i]!.skin]);
+        }
+      });
+    }
+    expect([...seen].sort()).toEqual(['curtain', 'fins', 'punched', 'ribbon']);
+  });
+});

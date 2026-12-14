@@ -145,13 +145,7 @@ export class Signs {
     ctx.textAlign = 'center';
     const widths = keys.map((k, r) => {
       const [label, paint] = unkey(k);
-      ctx.font = FONT(92);
-      const fit = ctx.measureText(label).width;
-      const size = fit > ROW_W - 24 ? Math.floor((92 * (ROW_W - 24)) / fit) : 92;
-      ctx.font = FONT(size);
-      ctx.fillStyle = paint;
-      ctx.fillText(label, ROW_W / 2, r * ROW_H + ROW_H / 2 + 4);
-      return Math.min(ROW_W - 8, ctx.measureText(label).width + 16);
+      return drawSignLabel(ctx, label, paint, ROW_W / 2, r * ROW_H + ROW_H / 2 + 4, ROW_W, 92);
     });
     const quads = poses.map((p): Quad => {
       const r = keys.indexOf(key(p));
@@ -292,6 +286,30 @@ export class Signs {
   dispose(): void {
     for (const d of this.disposables) d.dispose();
   }
+}
+
+/**
+ * One sign's lettering on a sign atlas: `label` centred at (cx, cy) in `paint`, `px` tall, shrunk to fit a cell `cellW`
+ * wide. Returns the width it took (px, with its margin). The name signs' rows use it, and real Miami's podium signs
+ * (miami/podium-view.ts) paint theirs with it, so every sign in the game is the same lettering.
+ */
+export function drawSignLabel(ctx: CanvasRenderingContext2D, label: string, paint: string, cx: number, cy: number, cellW: number, px: number): number {
+  const margin = Math.round((px * 24) / 92);
+  ctx.font = FONT(px);
+  const fit = ctx.measureText(label).width;
+  const size = fit > cellW - margin ? Math.floor((px * (cellW - margin)) / fit) : px;
+  ctx.font = FONT(size);
+  ctx.fillStyle = paint;
+  ctx.fillText(label, cx, cy);
+  return Math.min(cellW - Math.round(margin / 3), ctx.measureText(label).width + Math.round((margin * 2) / 3));
+}
+
+/** A canvas set up as the sign atlases are (middle baseline, the letter spacing the signs use, scaled to `px` lettering). */
+export function signCanvas(w: number, h: number, px = 92): { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D } {
+  const made = makeCanvas(w, h);
+  made.ctx.textAlign = 'center';
+  if ('letterSpacing' in made.ctx) (made.ctx as CanvasRenderingContext2D & { letterSpacing: string }).letterSpacing = `${Math.max(1, Math.round((6 * px) / 92))}px`;
+  return made;
 }
 
 function key(p: SignPose): string {

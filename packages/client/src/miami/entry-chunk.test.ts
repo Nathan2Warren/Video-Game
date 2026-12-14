@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vitest';
  */
 const SRC = resolve(__dirname, '..');
 const SHARED = resolve(SRC, '../../shared/src');
-const FORBIDDEN = [/\/miami\/(blockout|coast)-data\.ts$/, /miami\/miami-(core|south-beach|brickell-downtown|islands|crossings|view|blockout-view|far|ground|poly-view|poly-mesh)\.ts$/, /\/miami\/coast\.ts$/, /miami\/district[^/]*\.ts$/, /deco-kit/, /facade[^/]*\.json$/, /\/miami\/[^/]*-data\.ts$/, /\/miami\/poly-(source|fracture)\.ts$/, /\/miami\/kit-map\.ts$/];
+const FORBIDDEN = [/\/miami\/(blockout|coast)-data\.ts$/, /miami\/miami-(core|south-beach|brickell-downtown|islands|crossings|view|blockout-view|far|ground|poly-view|poly-mesh)\.ts$/, /\/miami\/coast\.ts$/, /miami\/district[^/]*\.ts$/, /deco-kit/, /facade[^/]*\.json$/, /\/miami\/[^/]*-data\.ts$/, /\/miami\/poly-(source|fracture)\.ts$/, /\/miami\/(towers-entry|tower-record|tower-table)\.ts$/, /miami\/(podium-(view|kit)|shaft-(view|kit)|tower-source)\.ts$/, /\/miami\/kit-map\.ts$/];
 const STATIC_IMPORT = /(?:^|\n)\s*(?:import|export)\s+(?!type\b)(?:[^'"\n;]*?\sfrom\s*)?['"]([^'"]+)['"]/g;
 
 function resolveSpec(spec: string, from: string): string | null {
@@ -20,6 +20,8 @@ function resolveSpec(spec: string, from: string): string | null {
   if (spec === '@game/shared/miami-coast') return join(SHARED, 'world/miami/coast-data.ts');
   // The polygon fracture (F6 #1574): 44 KB with poly-fracture.ts, fetched beside the blockout, never eagerly.
   if (spec === '@game/shared/miami-poly') return join(SHARED, 'world/miami/poly-source.ts');
+  // The tower kit's records and its generated table (MI8 #1422): about 175 KB, fetched with the lazy Miami chunk.
+  if (spec === '@game/shared/miami-towers') return join(SHARED, 'world/miami/towers-entry.ts');
   if (!spec.startsWith('.')) return null;
   const base = resolve(dirname(from), spec);
   for (const c of [base, `${base}.ts`, join(base, 'index.ts')]) if (existsSync(c) && statSync(c).isFile()) return c;
@@ -71,6 +73,18 @@ describe('Miami stays out of the entry chunk', () => {
     // The session's wiring of it (poly-session.ts, in the entry chunk) only names its types.
     const wiring = [...staticGraph(join(SRC, 'poly-session.ts'))].map(rel);
     expect(wiring.filter((f) => FORBIDDEN.some((re) => re.test(f)))).toEqual([]);
+  });
+
+  it('would catch an eager import of the tower kit (the walker knows `@game/shared/miami-towers`)', () => {
+    // The podium view imports the subpath statically: the walk reaches the entry, the record module and the generated
+    // table through it, so the same import from the entry chunk would fail the first test.
+    const probe = [...staticGraph(join(SRC, 'miami/podium-view.ts'))].map(rel);
+    for (const file of ['towers-entry', 'tower-record', 'tower-table']) expect(probe.some((f) => f.endsWith(`world/miami/${file}.ts`)), file).toBe(true);
+    expect(probe.some((f) => f.endsWith('miami/podium-kit.ts'))).toBe(true);
+    const caught = probe.filter((f) => FORBIDDEN.some((re) => re.test(f)));
+    for (const file of ['towers-entry', 'tower-record', 'tower-table', 'podium-kit', 'podium-view', 'shaft-kit', 'shaft-view', 'tower-source']) expect(caught.some((f) => f.endsWith(`/${file}.ts`)), file).toBe(true);
+    // And nothing in the entry chunk reaches any of them today.
+    expect([...graph].map(rel).filter((f) => /miami\/(tower|podium)/.test(f))).toEqual([]);
   });
 
   it('would catch an eager import of a Miami data module (the walker follows it)', () => {

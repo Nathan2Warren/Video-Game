@@ -620,9 +620,11 @@ describe("real Miami's polygon buildings cut into chunks (docs/miami/ARCHITECTUR
     expect(counts[n >> 1]!).toBeGreaterThan(60);
     expect(counts[n >> 1]!).toBeLessThan(200);
     expect(counts[Math.floor(n * 0.99)]!).toBeLessThanOrEqual(POLY_MAX_CHUNKS);
-    // The last resort: one megablock (13 prisms, 67 x 465 m, 153 m tall) is 1,017 pieces at the coarsest cut, no partitions.
-    expect(over).toEqual(['dt-w583609776']);
-    expect(bare).toEqual(['dt-w583609776']);
+    // The last resort (the coarsest cut, no partitions) is no real building's now. It was one megablock's, MiamiCentral
+    // (dt-w583609776: 13 prisms, 67 x 465 m): its station podium carried a tower's 138 m LiDAR roof across the whole
+    // block, 1,017 pieces, until the blockout built that part to its three storeys (#1422's contamination rule).
+    expect(over).toEqual([]);
+    expect(bare).toEqual([]);
     expect(counts[n - 1]!).toBeLessThan(1.05 * POLY_MAX_CHUNKS);
     expect(shaped / tiles).toBeLessThan(0.2);
     expect(time).toBeLessThan(15_000);

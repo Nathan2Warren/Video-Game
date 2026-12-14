@@ -436,6 +436,39 @@ export const loadBuildings = (): Doc<MiamiBuilding> & { parts: MiamiBuildingPart
 export const loadBuildingsBeyond = (): Doc<MiamiBuilding> & { parts: MiamiBuildingPart[] } =>
   read<Doc<MiamiBuilding> & { parts: MiamiBuildingPart[] }>('buildings-beyond.json');
 export const loadLandmarks = (): Doc<MiamiLandmarkRecord> => read<Doc<MiamiLandmarkRecord>>('landmarks.json');
+
+/**
+ * MI8 (#1422 AC2): the measured roof of each podium part the contamination rule fires on (tools/miami/py/podium_roofs.py
+ * writes tools/miami/py/podium-roofs.json from the NOAA 2021 LiDAR: the class-6 P50 on the part's plan clear of every
+ * taller part). Heights only, so there is no frame to place.
+ */
+export interface PodiumRoofRecord {
+  buildingId: string;
+  name: string | null;
+  levels: number;
+  /** The rule's first answer: storeys x meta.levelM. */
+  storeysM: number;
+  /** The part's roof in buildings.json: the class-6 P90 over the whole part (the tower's). */
+  partRoofM: number;
+  partAreaM2: number;
+  tallerParts: string[];
+  /** How much of the part lies under those taller parts (0: it only shares an edge with its tower). */
+  overlapM2: number;
+  clearAreaM2: number;
+  points: number;
+  /** The measured roof and its spread; absent where the clear plan had too few points. */
+  roofM?: number;
+  p10M?: number;
+  p90M?: number;
+  /** Share of the clear plan's roof points over 60 m. */
+  over60?: number;
+  /** The same share over the whole part, tower and all: over a tenth, so the part's P90 was the tower's. */
+  partOver60: number | null;
+}
+export const PODIUM_ROOFS_FILE = join(REPO, 'tools/miami/py/podium-roofs.json');
+export const loadPodiumRoofDoc = (): { meta: Record<string, unknown>; parts: Record<string, PodiumRoofRecord> } => JSON.parse(readFileSync(PODIUM_ROOFS_FILE, 'utf8')) as { meta: Record<string, unknown>; parts: Record<string, PodiumRoofRecord> };
+/** Part id -> measured podium roof (m), for the parts that have one. */
+export const loadPodiumRoofs = (): Record<string, number> => Object.fromEntries(Object.entries(loadPodiumRoofDoc().parts).flatMap(([id, r]) => (r.roofM === undefined ? [] : [[id, r.roofM]])));
 export const loadCivic = (): MiamiCivic => read<MiamiCivic>('civic.json');
 export const loadSbLandmarks = (): MiamiSbLandmarks => read<MiamiSbLandmarks>('sb-landmarks.json');
 export const loadNightlife = (): MiamiNightlife => read<MiamiNightlife>('nightlife.json');

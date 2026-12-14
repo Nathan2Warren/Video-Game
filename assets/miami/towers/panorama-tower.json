@@ -1,0 +1,17 @@
+{
+ "key": "panorama-tower",
+ "buildingId": "bk-w676817045",
+ "frame": "packet-local",
+ "podium": {
+  "kind": "parking",
+  "screen": "louvres",
+  "colours": { "wall": "#ebe9e2", "trim": "#f3f2ed", "glass": "#5f7d8c", "screen": "#c9cdcb", "canopy": "#f4f3ef" },
+  "tiers": [
+   { "part": "base", "roof": "pool" }
+  ]
+ },
+ "provenance": {
+  "heights": "pt-r13333747 covers the footprint: 58.66 m LiDAR roof, 18 storeys in OSM. The facade row's podium_height_m (31.5, estimated) is not used: the measured part wins (#1422 AC1).",
+  "look": "A parking podium with screens (#1422). Louvre screens, pale cladding and the pool deck's layout are guesses: the photo register's files could not be opened from the build machine."
+ }
+}

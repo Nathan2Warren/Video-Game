@@ -118,6 +118,16 @@ export class DistrictStream {
     this.loading.set(id, pending);
   }
 
+  /** Whether the camera wants `name` streamed in (loading or loaded). */
+  wants(name: string): boolean {
+    return this.wanted.has(name as Name);
+  }
+
+  /** The districts the camera wants now. */
+  get wantedNames(): ReadonlySet<Name> {
+    return this.wanted;
+  }
+
   update(camera: THREE.PerspectiveCamera, left: () => number): void {
     if (!this.owners || this.disposed) return;
     const p = camera.position;

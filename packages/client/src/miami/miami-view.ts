@@ -13,6 +13,8 @@ import { drain, miamiGroundBuild, stepFor } from './miami-ground';
 import { MASSING_AO, massingTone, MiamiBlockoutView } from './miami-blockout-view';
 import { MiamiFar } from './miami-far';
 import { MiamiPolyView } from './miami-poly-view';
+import { PodiumView } from './podium-view';
+import { TableTowers } from './tower-source';
 import { DistrictStream } from './district-stream';
 import { MiamiTablesClient, type MiamiTableLookup } from './miami-tables';
 import type { MiamiTreesOptions } from './miami-trees-view';
@@ -51,6 +53,8 @@ export interface MiamiMaterials {
   seawall?: THREE.Material;
   /** The city kit's surfaces and the tier, for the hero hotels (deco-heroes-view.ts). Absent: no heroes. */
   deco?: DecoContext;
+  /** The small-feature cull's detail ranges (small-cull.ts), for views that register their own (the tower podiums' signs and furniture). */
+  detail?: { add(object: THREE.Object3D, range: number): void; remove(object: THREE.Object3D): void };
 }
 
 /**
@@ -125,6 +129,10 @@ export class MiamiView {
   far: MiamiFar | null = null;
   /** The buildings cut into chunks (miami-poly-view.ts, F6 #1574), with the blockout: a skin of the debris view. */
   poly: MiamiPolyView | null = null;
+  /** The towers' podiums (MI8, podium-view.ts), with the blockout: they take their prisms over from its massing. */
+  podiums: PodiumView | null = null;
+  /** The towers' tables, fetched a district at a time once DistrictStream wants it. */
+  private towers: TableTowers | null = null;
   private readonly kit: MiamiMaterials;
   /** The ground's build while it runs (update). */
   private job: Generator<void, void> | null;
@@ -181,6 +189,8 @@ export class MiamiView {
     // only on the final pass, after this district's async work has finished.
     if (!this.districts.buildAll()) return false;
     this.blockout?.buildAll();
+    // The towers of the tiles just built may still be on their way (a district's table, a tile's read): asked again.
+    if (this.podiums && !this.podiums.buildAll()) return false;
     this.poly?.buildAll();
     this.far?.buildAll();
     return true;
@@ -210,6 +220,13 @@ export class MiamiView {
       massing,
     }, this.field);
     this.group.add(this.blockout.group);
+    if (materials.deco) {
+      // The towers' podiums: built tile by tile after the massing, which is then merged again without them.
+      const blockout = this.blockout;
+      this.podiums = new PodiumView(data, { kit: materials.deco.kit, tier: materials.deco.tier, ...(materials.deco.compile ? { compile: materials.deco.compile } : {}), ...(materials.detail ? { detail: materials.detail } : {}) }, this.field, { source: this.towers = new TableTowers(data, this.tables, undefined, (district) => this.districts.wants(district)), restale: (tile) => blockout.rebuild(tile) });
+      blockout.setTakeover(this.podiums);
+      this.group.add(this.podiums.group, this.podiums.shafts.group);
+    }
     if (destruction) {
       // (Its chunks stand on the ground the prediction's colliders do, whatever hill a test draws.)
       this.poly = new MiamiPolyView(data, massing, destruction, this.blockout, groundFieldOf(MIAMI_LANDS));
@@ -242,10 +259,13 @@ export class MiamiView {
     // Then the blockout's tiles nearest the camera, then the far view (only seen past the far plane) with what's left.
     // Only the tiles out to the far plane and a margin (past it the far proxy draws Miami): F4 #1572.
     if (!this.job && this.blockout && left() > 0) this.blockout.update(camera.position.x, camera.position.z, left(), camera.far + MIAMI_VIEW_MARGIN);
+    if (!this.job && this.podiums && left() > 0) this.podiums.update(camera.position.x, camera.position.z, left());
     if (!this.job && this.far && left() > 0) this.far.step(left());
     this.far?.update(camera);
     this.tables.update(camera.position.x, camera.position.z);
     this.districts.update(camera, left);
+    // Tiles of a district that was not wanted when their massing was built got no towers: ask again now it is.
+    if (this.towers && this.podiums) for (const name of this.districts.wantedNames) for (const key of this.towers.takeDeferred(name)) this.podiums.retile(key);
   }
 
   setNight(night: number): void {
@@ -258,6 +278,8 @@ export class MiamiView {
     this.group.removeFromParent();
     this.poly?.dispose();
     this.poly = null;
+    this.podiums?.dispose();
+    this.podiums = null;
     this.districts.dispose();
     this.tables.dispose();
     this.blockout?.dispose();

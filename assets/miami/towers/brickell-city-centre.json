@@ -1,0 +1,34 @@
+{
+ "key": "brickell-city-centre",
+ "buildingId": "bk-w813418718",
+ "frame": "packet-local",
+ "podium": {
+  "kind": "retail",
+  "colours": { "wall": "#d6d0c4", "trim": "#ece8df", "glass": "#4d6470", "screen": "#b9bcb8", "canopy": "#f2f1ec" },
+  "ribbon": { "topM": 14.0, "basis": "estimated" },
+  "tiers": [
+   { "part": "pt-w813418715", "canopy": true }
+  ]
+ },
+ "shaft": {
+  "parts": [
+   {
+    "partId": "pt-w813418712",
+    "use": { "value": "hotel", "provenance": "published", "note": "EAST Miami is the complex's hotel (landmarks.json brickell-city-centre-east)." },
+    "skin": {
+     "pattern": { "value": "fins", "provenance": "estimated", "note": "The facade row reads 'closely spaced pale fins on a narrow face'. The reference photo could not be opened from the build machine." },
+     "finM": { "value": 1.5, "provenance": "estimated" },
+     "depthM": { "value": 0.6, "provenance": "estimated" },
+     "facing": { "value": [88, 269], "provenance": "estimated", "note": "The slab's two narrow ends." }
+    },
+    "colours": { "value": { "frame": "#cdced0" }, "provenance": "estimated", "note": "The facade row's pale colour (illustrative)." }
+   }
+  ]
+ },
+ "provenance": {
+  "heights": "The three block podiums (pt-w1472210259, -260, -261) are 10, 9 and 11 storeys in OSM but carry the towers' LiDAR roofs (154.77 to 158.19 m): the contamination rule fires on them, and podium_roofs.py measured their own roofs clear of the towers (class-6 P50, 5 m from every taller part): 32.66, 29.97 and 35.99 m, within 1.2 m of their storeys x 3.2 m (32.0, 28.8, 35.2 m). The footprint's own prism stops at the lowest of them (30.0 m). pt-w813418715 (37.35 m LiDAR, 3 storeys, 7,390 m2) is read as the Climate Ribbon over the shopping streets: drawn as an open steel-and-glass trellis, never a storey.",
+  "ribbon": "landmark-facades-v3.csv podium_height_m 14.0 (estimated, all four rows): the retail front's top, not the podium's roof.",
+  "shaft": "EAST (pt-w813418712) wears fins on its two narrow ends over a dark curtain wall (#1385); the two condo towers take the ribbon skin of their own facade rows. Fin pitch and depth are guesses.",
+  "look": "docs/miami-recreation/data/visual-specifications.md: 'broad dark retail podium' (EAST), 'the dark retail wall occupies the lower foreground' (Reach), 'keep the retail and canopy scale visibly below the tower' (Rise). Colours, shop names and the canopy's ribs are guesses."
+ }
+}

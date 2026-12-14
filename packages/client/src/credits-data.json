@@ -3660,7 +3660,13 @@
       "appearance.json",
       "transit.json",
       "photo-register.json",
-      "photo-credits.json"
+      "photo-credits.json",
+      "towers/brickell-city-centre.json",
+      "towers/four-seasons.json",
+      "towers/icon-brickell-viceroy.json",
+      "towers/miamicentral.json",
+      "towers/panorama-tower.json",
+      "tower-table.json"
      ]
     }
    ]

@@ -1,0 +1,203 @@
+{
+ "meta": {
+  "frame": "none (heights only)",
+  "source": "NOAA OCM dataset 10338, 2021 Miami-Dade ITD Lidar (CC0), class 6; OSM part outlines from assets/miami/buildings.json",
+  "rule": "parts of at most 12 storeys with a roof over 60 m",
+  "method": "class-6 P50 over the building's ground, on the part's plan 2 m inside its edge and 5 m clear of every taller part of the building; outlines moved by lidarShift [0.25, 0.75]",
+  "levelM": 3.2,
+  "tool": "tools/miami/py/podium_roofs.py derive"
+ },
+ "parts": {
+  "pt-w1105389936": {
+   "buildingId": "dt-w583609776",
+   "name": null,
+   "levels": 3,
+   "storeysM": 9.6,
+   "partRoofM": 138.01,
+   "partAreaM2": 27424.7,
+   "tallerParts": [
+    "pt-w996949776",
+    "pt-w996949777",
+    "pt-w996949778"
+   ],
+   "overlapM2": 4421.5,
+   "clearAreaM2": 19220.4,
+   "points": 1336844,
+   "partOver60": 0.1906,
+   "roofM": 21.82,
+   "p10M": 14.84,
+   "p90M": 40.75,
+   "over60": 0.0
+  },
+  "pt-w1416030973": {
+   "buildingId": "dt-w583609776",
+   "name": null,
+   "levels": 1,
+   "storeysM": 3.2,
+   "partRoofM": 75.77,
+   "partAreaM2": 6218.9,
+   "tallerParts": [
+    "pt-w996949776",
+    "pt-w996949777",
+    "pt-w996949778"
+   ],
+   "overlapM2": 1888.6,
+   "clearAreaM2": 3291.3,
+   "points": 256618,
+   "partOver60": 0.3215,
+   "roofM": 21.63,
+   "p10M": 14.82,
+   "p90M": 38.66,
+   "over60": 0.0
+  },
+  "pt-w1416030974": {
+   "buildingId": "dt-w583609776",
+   "name": null,
+   "levels": 1,
+   "storeysM": 3.2,
+   "partRoofM": 139.28,
+   "partAreaM2": 5321.1,
+   "tallerParts": [
+    "pt-w996949776",
+    "pt-w996949777",
+    "pt-w996949778"
+   ],
+   "overlapM2": 1275.8,
+   "clearAreaM2": 2738.9,
+   "points": 162373,
+   "partOver60": 0.3445,
+   "roofM": 40.71,
+   "p10M": 21.81,
+   "p90M": 41.21,
+   "over60": 0.0
+  },
+  "pt-w1416030975": {
+   "buildingId": "dt-w583609776",
+   "name": null,
+   "levels": 1,
+   "storeysM": 3.2,
+   "partRoofM": 147.14,
+   "partAreaM2": 12345.2,
+   "tallerParts": [
+    "pt-w996949776",
+    "pt-w996949777",
+    "pt-w996949778"
+   ],
+   "overlapM2": 1257.0,
+   "clearAreaM2": 9367.0,
+   "points": 650540,
+   "partOver60": 0.1294,
+   "roofM": 21.82,
+   "p10M": 14.86,
+   "p90M": 40.78,
+   "over60": 0.0
+  },
+  "pt-w1472210259": {
+   "buildingId": "bk-w813418718",
+   "name": "Brickell City Centre",
+   "levels": 10,
+   "storeysM": 32.0,
+   "partRoofM": 156.59,
+   "partAreaM2": 11822.0,
+   "tallerParts": [
+    "pt-w813418712",
+    "pt-w813418713",
+    "pt-w813418714",
+    "pt-w813418716",
+    "pt-w813418717"
+   ],
+   "overlapM2": 3820.6,
+   "clearAreaM2": 6067.3,
+   "points": 309631,
+   "partOver60": 0.4156,
+   "roofM": 32.66,
+   "p10M": 26.9,
+   "p90M": 34.11,
+   "over60": 0.0
+  },
+  "pt-w1472210260": {
+   "buildingId": "bk-w813418718",
+   "name": "Brickell City Centre",
+   "levels": 9,
+   "storeysM": 28.8,
+   "partRoofM": 154.77,
+   "partAreaM2": 8032.8,
+   "tallerParts": [
+    "pt-w813418712",
+    "pt-w813418713",
+    "pt-w813418714",
+    "pt-w813418716",
+    "pt-w813418717"
+   ],
+   "overlapM2": 3130.9,
+   "clearAreaM2": 3505.0,
+   "points": 131271,
+   "partOver60": 0.4385,
+   "roofM": 29.97,
+   "p10M": 23.16,
+   "p90M": 35.22,
+   "over60": 0.0005
+  },
+  "pt-w1472210261": {
+   "buildingId": "bk-w813418718",
+   "name": "Brickell City Centre",
+   "levels": 11,
+   "storeysM": 35.2,
+   "partRoofM": 158.19,
+   "partAreaM2": 8682.3,
+   "tallerParts": [
+    "pt-w813418712",
+    "pt-w813418713",
+    "pt-w813418714",
+    "pt-w813418716",
+    "pt-w813418717"
+   ],
+   "overlapM2": 2312.2,
+   "clearAreaM2": 4753.4,
+   "points": 193775,
+   "partOver60": 0.4053,
+   "roofM": 35.99,
+   "p10M": 25.91,
+   "p90M": 37.72,
+   "over60": 0.0
+  },
+  "pt-w301421814": {
+   "buildingId": "dt-w995059089",
+   "name": "Epic Residences & Hotel",
+   "levels": 12,
+   "storeysM": 38.4,
+   "partRoofM": 163.81,
+   "partAreaM2": 991.2,
+   "tallerParts": [
+    "pt-w301421477"
+   ],
+   "overlapM2": 0.0,
+   "clearAreaM2": 536.2,
+   "points": 25901,
+   "partOver60": 0.1938,
+   "roofM": 45.86,
+   "p10M": 45.82,
+   "p90M": 45.98,
+   "over60": 0.0
+  },
+  "pt-w994074734": {
+   "buildingId": "dt-w375937493",
+   "name": "One Biscayne Tower",
+   "levels": 10,
+   "storeysM": 32.0,
+   "partRoofM": 132.22,
+   "partAreaM2": 534.1,
+   "tallerParts": [
+    "pt-w994074733"
+   ],
+   "overlapM2": 0.0,
+   "clearAreaM2": 106.8,
+   "points": 6484,
+   "partOver60": 0.166,
+   "roofM": 31.38,
+   "p10M": 6.29,
+   "p90M": 34.98,
+   "over60": 0.0
+  }
+ }
+}

@@ -16,6 +16,7 @@ import { boxDistance2, groundFieldTouches, isMiamiHero, miamiBaseY, MIAMI_GROUND
  * (residency.ts, F4 #1572: the far plane and a margin; past it the far proxy, miami-far.ts, draws them), freed again
  * once the camera is a tile's width further off.
  * A hero building (heroes.ts) gets no massing here: its own view draws it (its collider stays).
+ * A kit that draws part of a building (a tower's podium: podium-view.ts) takes those prisms over through MassingTakeover.
  */
 
 /** The flat layers' square (grid.ts squareIndex: tiles a side): streets, grass and sand are few triangles, so bigger squares keep their draws down. */
@@ -73,6 +74,27 @@ function hash(id: string): number {
   let h = 2166136261;
   for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 16777619);
   return h >>> 0;
+}
+
+/**
+ * A kit that draws some of a building's prisms itself (docs/miami/ARCHITECTURE.md "Kit replaces massing"). The massing
+ * never draws under it and is never split for it: a tile's massing is merged without the prisms the kit has taken, in
+ * the frame the kit's own meshes for that tile join the scene (rebuild). Until the kit has a tile's pieces ready it
+ * answers `undefined` and the massing draws whole, so a building is never drawn twice and never missing.
+ */
+export interface MassingTakeover {
+  /**
+   * Prism `k` of building `b` (its place among the building's prisms): `null` when the kit draws all of it (left out of
+   * the massing), a height (m over the building's base) when the kit draws it up to there and the massing starts its
+   * walls from there (a shaft standing in a podium), `undefined` when it is the massing's.
+   */
+  prism(b: number, k: number): number | null | undefined;
+  /** A tile's massing has just been merged (first built, or rebuilt after `rebuild`). */
+  tileBuilt(key: number, buildings: readonly number[]): void;
+  /** A tile's massing has been freed: the kit frees its pieces there too. */
+  tileFreed(key: number): void;
+  /** Building `b` is left out of the drawing (cut into chunks: setCut), or put back. */
+  cut(b: number, cut: boolean): void;
 }
 
 /** A tile (buildings) or square (flat layers) the view builds and frees as one. */
@@ -138,6 +160,8 @@ export class MiamiBlockoutView {
    * merged), and a copy of the whole index made at its first cut-out, to put a building's triangles back from.
    */
   private readonly massed = new Map<number, { mesh: THREE.Mesh; runs: Map<number, readonly [number, number]>; whole: ArrayLike<number> | null }>();
+  /** The kit that draws some prisms itself (setTakeover): asked as each tile is merged. */
+  private takeover: MassingTakeover | null = null;
 
   constructor(
     private readonly d: MiamiBlockout,
@@ -249,11 +273,36 @@ export class MiamiBlockoutView {
     this.units.get(key)!.build();
   }
 
+  /** The kit that takes prisms over from here on (one; tiles already built stay as they are until it asks for a rebuild). */
+  setTakeover(takeover: MassingTakeover | null): void {
+    this.takeover = takeover;
+    // What is built already: the kit hears of each tile as if it had just been merged.
+    if (takeover) for (const key of this.built.keys()) if (this.massingTiles.has(key)) takeover.tileBuilt(key, this.massingTiles.get(key)!);
+  }
+
+  /**
+   * Merges a built tile's massing again, now (the kit's pieces for it are ready: MassingTakeover): the old mesh goes and
+   * the new one comes in the same call, so no frame draws both or neither. A tile that isn't built is left alone (it
+   * asks the kit when it is).
+   */
+  rebuild(key: number): void {
+    if (!this.massingTiles.has(key) || !this.built.has(key)) return;
+    this.drop(key);
+    this.buildUnit(key);
+  }
+
   /** Frees a unit: its meshes and their geometry, and its counts. */
   private free(key: number): void {
     this.residency.remove(key);
     const q = this.queue.indexOf(key);
     if (q >= 0) this.queue.splice(q, 1);
+    if (!this.built.has(key)) return;
+    this.drop(key);
+    if (this.massingTiles.has(key)) this.takeover?.tileFreed(key);
+  }
+
+  /** Takes a built unit's meshes out and frees them (free, rebuild). */
+  private drop(key: number): void {
     const meshes = this.built.get(key);
     if (!meshes) return;
     for (const m of meshes) {
@@ -279,6 +328,7 @@ export class MiamiBlockoutView {
     if (cut === this.cut.has(b)) return;
     if (cut) this.cut.add(b);
     else this.cut.delete(b);
+    this.takeover?.cut(b, cut);
     const tile = this.massed.get(this.tileOf[b] ?? -1);
     const run = tile?.runs.get(b);
     if (!tile || !run) return;
@@ -357,8 +407,13 @@ export class MiamiBlockoutView {
       // Its base on Miami's ground (ground.ts miamiBaseY): the prisms' heights are over it, as its collider's are.
       const base = miamiBaseY(d, b, this.field);
       for (let p = d.buildingPrism[b]!; p < d.buildingPrism[b + 1]!; p++) {
-        const raised = d.prismBottom[p]! > 0;
-        const above = raised ? d.prismBottom[p]! : MASSING_FOOT;
+        // A prism a kit draws (a tower's podium) is left out; a shaft standing in one starts at its roof, with no
+        // underside (it sits on the kit's roof there).
+        const taken = this.takeover?.prism(b, p - d.buildingPrism[b]!);
+        if (taken === null) continue;
+        const from = taken !== undefined && taken > d.prismBottom[p]! && taken < d.prismTop[p]! ? taken : undefined;
+        const raised = from === undefined && d.prismBottom[p]! > 0;
+        const above = from ?? (raised ? d.prismBottom[p]! : MASSING_FOOT);
         const bottom = base + above;
         const top = base + d.prismTop[p]!;
         const rings = prismRings(d, p);
@@ -421,6 +476,7 @@ export class MiamiBlockoutView {
         index.fill(0, run[0], run[0] + run[1]);
       }
     }
+    this.takeover?.tileBuilt(this.building, buildings);
   }
 
   /** One flat tile: its street segments (asphalt, paving) and its land use (grass, sand). */

@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "hero-footprints": "tsx src/hero-footprints.ts",
+    "towers": "tsx src/towers.ts",
     "place-list": "tsx src/place-list.ts",
     "typecheck": "tsc -p tsconfig.json",
     "hash": "node --experimental-strip-types --no-warnings src/data-hash.ts",

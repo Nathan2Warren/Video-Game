@@ -20,7 +20,8 @@
     "./miami-ground": "./src/world/miami/ground-mesh.ts",
     "./miami-ocean-drive": "./src/world/miami/ocean-drive.ts",
     "./miami-poly": "./src/world/miami/poly-source.ts",
-    "./miami-stations": "./src/world/miami/stations.ts"
+    "./miami-stations": "./src/world/miami/stations.ts",
+    "./miami-towers": "./src/world/miami/towers-entry.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json"

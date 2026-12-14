@@ -12,6 +12,8 @@ import { tileAt, tileKey } from '../../../../packages/shared/src/world/miami/gri
 import { groundOriginTile } from '../../../../packages/shared/src/world/miami/ground-pack';
 import { MIAMI_ORIGIN } from '../../../../packages/shared/src/world/miami/frame';
 import { CROSSING_COLUMNS } from '../../../../packages/shared/src/world/miami/crossing-profiles';
+import { TOWER_TABLE_SCHEMA, towerTileJson } from '../../../../packages/shared/src/world/miami/tower-table';
+import { PODIUM_LEVEL_M, podiumRoofOf, type TowerEntry } from '../../../../packages/shared/src/world/miami/tower-record';
 import { KIT_ERAS, KIT_ID_FORMS, KIT_RULES, KIT_TILES_COLUMN, KIT_STOREFRONTS, KIT_TYPES, KIT_VARIANTS, kitIdKey, kitPartPrisms, MIAMI_KIT_COLUMNS, MIAMI_KIT_OUTLINE_COLUMNS } from '../../../../packages/shared/src/world/miami/kit';
 import { decodeBlockout } from '../../../../packages/shared/src/world/miami/blockout';
 import { MIAMI_BLOCKOUT_DATA } from '../../../../packages/shared/src/world/miami/blockout-data';
@@ -74,7 +76,8 @@ interface KitSource {
 }
 interface KitBuildings {
   items: { id: string; owner: [number, number]; outline: [number, number][] }[];
-  parts: { id: string; buildingId: string | null; outline: [number, number][]; roofM: number; minHeightM?: number | null }[];
+  parts: { id: string; buildingId: string | null; outline: [number, number][]; roofM: number; minHeightM?: number | null; levels?: number | null }[];
+  meta?: { levelM?: number };
 }
 
 /** A packet-local point's packet-local 256 m tile (the world tile less the one holding MIAMI_ORIGIN, as every table). */
@@ -365,6 +368,37 @@ const base: readonly MiamiTableSpec[] = [
     },
   },
   {
+    // Miami's towers for the tower kit (MI8 #1422 and #1385, tools/miami/src/towers.ts): one section a packet-local
+    // tile holding that tile's TowerEntry list as JSON, deflated (the records are nested: tower-table.ts). The meta
+    // lists the tiles and every sign text, so the kit paints its sign atlas once a district. Only the per-district
+    // tables are fetched (a player in South Beach never reads Brickell's towers); the whole table is the split's source.
+    id: 'miami/towers',
+    sources: ['assets/miami/tower-table.json'],
+    schemaVersion: TOWER_TABLE_SCHEMA,
+    shipped: ['tiles', 'texts'],
+    build(repo) {
+      const src = json(repo, this.sources[0]!) as unknown as { towers: (TowerEntry & { tile: [number, number] })[] };
+      const owns = districtFilter(repo, this.id);
+      const order = src.towers.map((t, i) => ({ t, i })).filter(({ t }) => owns(t.tile)).sort((a, b) => a.t.tile[0] - b.t.tile[0] || a.t.tile[1] - b.t.tile[1] || a.i - b.i).map(({ t }) => t);
+      const groups: { tile: [number, number]; entries: TowerEntry[] }[] = [];
+      const texts = new Set<string>();
+      for (const { tile, ...entry } of order) {
+        const last = groups[groups.length - 1];
+        if (last && last.tile[0] === tile[0] && last.tile[1] === tile[1]) last.entries.push(entry);
+        else groups.push({ tile, entries: [entry] });
+        for (const s of entry.podium.signs) texts.add(s.text);
+        for (const c of entry.podium.canopies) if (c.text) texts.add(c.text);
+      }
+      return {
+        schemaVersion: this.schemaVersion,
+        records: order.length,
+        sourceSha256: sourcesSha256(this.sources.map((f) => read(repo, f))),
+        meta: { tiles: groups.map((g) => [g.tile[0], g.tile[1], g.entries.length]), texts: [...texts].sort() },
+        sections: groups.map((g) => ({ tx: g.tile[0], tz: g.tile[1], column: 0, bytes: new TextEncoder().encode(towerTileJson(g.entries)), deflate: true })),
+      };
+    },
+  },
+  {
     // Every footprint's kit type, era, variant and rule (#1348, tools/miami/src/kit-classify.ts -> assets/miami/kit.json;
     // reader shared/world/miami/kit.ts MiamiKitTable): buildings and their parts, grouped by packet-local tile (a part in
     // its building's tile) and listed per tile in a deflated tile-list section. Keyed by building id: an id is a form
@@ -373,7 +407,7 @@ const base: readonly MiamiTableSpec[] = [
     // override colours and storefront ride along (0 / '' where unset). The kit modules (#1349 to #1354) and the
     // `?kitmap` overlay read it.
     id: 'miami/kit',
-    sources: ['assets/miami/kit.json', 'assets/miami/buildings.json'],
+    sources: ['assets/miami/kit.json', 'assets/miami/buildings.json', 'tools/miami/py/podium-roofs.json'],
     schemaVersion: 3,
     shipped: ['columns', 'enums'],
     build(repo) {
@@ -382,9 +416,20 @@ const base: readonly MiamiTableSpec[] = [
       // Which blockout prism each part is (shared kitPartPrisms mirrors blockout.py), for the blockout's buildings only.
       // blockout.py lowers one roof to a construction stage (1428 Brickell, no parts); tables.test.ts checks every
       // building's prism count against the decoded blockout, so a new case fails there.
+      // blockout.py first builds a contaminated podium part to its own roof (#1422 podium_roof, mirrored by
+      // podiumRoofOf), which can change the base and so which parts get a prism: apply it the same way.
       const blockout = new Set(decodeBlockout(MIAMI_BLOCKOUT_DATA).ids);
+      const measured = Object.fromEntries(
+        Object.entries((json(repo, this.sources[2]!) as unknown as { parts: Record<string, { roofM?: number }> }).parts).flatMap(([id, r]) => (r.roofM === undefined ? [] : [[id, r.roofM]])),
+      ) as Record<string, number>;
+      const levelM = Number(b.meta?.levelM ?? PODIUM_LEVEL_M);
       const partsOf = new Map<string, KitBuildings['parts']>();
-      for (const p of b.parts) if (p.buildingId && blockout.has(p.buildingId)) partsOf.set(p.buildingId, [...(partsOf.get(p.buildingId) ?? []), p]);
+      for (const raw of b.parts) {
+        if (!raw.buildingId || !blockout.has(raw.buildingId)) continue;
+        const fixed = podiumRoofOf(raw, levelM, measured);
+        const p = fixed === null ? raw : { ...raw, roofM: fixed };
+        partsOf.set(raw.buildingId, [...(partsOf.get(raw.buildingId) ?? []), p]);
+      }
       const partPrism = new Map<string, { building: string; prism: number }>();
       for (const x of b.items) {
         const ps = partsOf.get(x.id);

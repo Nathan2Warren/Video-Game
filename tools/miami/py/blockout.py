@@ -16,6 +16,9 @@ What goes in (docs/miami/approximations.md, "Phase notes", lists what this appro
   the built lands (LANDS below) is dropped and listed. A landmark whose appearance is 'omit' or 'cleared-lot' is dropped.
 - Each building is one prism (its outline and holes, from the ground to roofM); one with OSM building parts is the
   base outline up to min(roofM, the lowest part's roof) and each part from max(its minHeightM, that) to its roof.
+  A part of at most 12 storeys with a roof over 60 m is a podium whose roof sample is the tower's above it: it is built
+  to its own roof as podium_roofs.py measured it clear of the tower (py/podium-roofs.json), else to its storeys at
+  meta.levelM (podium_roof, #1422 AC2).
 - 1428 Brickell's construction massing uses the documented frame in appearance.json. Its source roof stays planned.
 - A landmark with a LiDAR roof window (measuredRoofM, the packet's 6x6 m sample of the main roof) builds the prism it
   names to it: its part (partId), else the building's tallest prism (unless the window is below that prism's foot; a row
@@ -60,6 +63,7 @@ from shapely.ops import substring, unary_union
 
 import frame
 import grid
+import podium_roofs
 
 ROOT = Path(__file__).resolve().parents[3]
 BUILDINGS = ROOT / "assets" / "miami" / "buildings.json"
@@ -168,6 +172,26 @@ def valid(points):
     return p if p.is_valid else shapely.make_valid(p)
 
 
+# MI8 (#1422 AC2): a building part of at most this many storeys whose measured roof is over CONTAMINATED_ROOF_M is a
+# podium whose P90 roof sample is the tower's or a canopy's above it (Brickell City Centre's three retail blocks read
+# 155 to 158 m at 9 to 11 storeys).
+CONTAMINATED_LEVELS = 12
+CONTAMINATED_ROOF_M = 60.0
+
+
+def podium_roof(part, level_m, measured=None):
+    """The roof (m) a part is built to where the contamination rule fires, else None: its own roof measured on the plan
+    clear of the tower (podium_roofs.py: the class-6 P50 5 m from every taller part, `measured` by part id), else its
+    storeys at the data's storey height (an estimate). Both are listed in docs/miami/approximations.md.
+    tower-record.ts podiumRoofOf repeats it (a test lists every part it fires on and checks the blockout against it)."""
+    levels = part.get("levels")
+    if levels is None or levels > CONTAMINATED_LEVELS or part["roofM"] <= CONTAMINATED_ROOF_M:
+        return None
+    if measured and part.get("id") in measured:
+        return measured[part["id"]]
+    return round(levels * level_m, 2)
+
+
 def main(check: bool = False) -> int:
     land = lands()
     built = unary_union([land[n][1] for n in LANDS])
@@ -191,8 +215,12 @@ def main(check: bool = False) -> int:
         if it.get("measuredRoofM") is not None and it.get("buildingId"):
             windows.setdefault(it["buildingId"], []).append((it.get("partId"), float(it["measuredRoofM"])))
     parts_of = {}
+    level_m = float(data["meta"]["levelM"])
+    measured_roofs = podium_roofs.load_podium_roofs()
     for p in data["parts"]:
-        parts_of.setdefault(p["buildingId"], []).append(p)
+        # MI8 (#1422 AC2): a podium part whose P90 roof is the tower's or a canopy's over it is built to its own storeys.
+        fixed = podium_roof(p, level_m, measured_roofs)
+        parts_of.setdefault(p["buildingId"], []).append(p if fixed is None else {**p, "roofM": fixed})
 
     picked, dropped, skipped = [], [], {"district": 0, "landmark": 0, "trace": 0}
     for b in data["items"]:

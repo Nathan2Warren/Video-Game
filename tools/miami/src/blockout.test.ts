@@ -11,9 +11,10 @@ import { decodeBlockout, prismRings } from '../../../packages/shared/src/world/m
 import { segDistance } from '../../../packages/shared/src/world/miami/street-lights';
 import { SUPERCAR_SPOT_PLACES } from '../../../packages/shared/src/world/supercar-spots';
 import { MIAMI_HERO_IDS } from '../../../packages/shared/src/world/miami/heroes';
+import { podiumRoofOf } from '../../../packages/shared/src/world/miami/tower-record';
 import { MIAMI_LANDS } from '../../../packages/shared/src/world/miami/lands';
 import { insideLand } from '../../../packages/shared/src/world/block';
-import { loadLandmarks, MIAMI_ORIGIN, readLocal, readPlaced, type Pt } from './data';
+import { loadLandmarks, loadPodiumRoofs, MIAMI_ORIGIN, readLocal, readPlaced, type Pt } from './data';
 
 /** Packet-local metres (Ocean Drive and 5th Street origin) to world metres. */
 const world = ([x, z]: readonly [number, number]): Pt => [x + MIAMI_ORIGIN[0], z + MIAMI_ORIGIN[1]];
@@ -29,12 +30,21 @@ interface Building {
   destructible?: boolean;
 }
 interface Part {
+  id: string;
   buildingId: string;
   outline: Pt[];
   roofM: number;
   minHeightM?: number | null;
+  levels?: number | null;
 }
 const source = readPlaced('buildings.json') as { items: Building[]; parts: Part[] };
+/**
+ * The roof a part is built to: its own, or where the contamination rule fires (#1422: a podium part carrying its
+ * tower's LiDAR roof) its roof measured clear of the tower (py/podium-roofs.json), else its storeys; blockout.py
+ * podium_roof, listed part by part in towers.test.ts.
+ */
+const podiumRoofs = loadPodiumRoofs();
+const builtRoof = (q: Part): number => podiumRoofOf({ id: q.id, levels: q.levels ?? null, roofM: q.roofM }, undefined, podiumRoofs) ?? q.roofM;
 const marks = loadLandmarks().items;
 const mark = (key: string) => marks.find((m) => m.key === key)!;
 const framed = mark('1428-brickell');
@@ -116,7 +126,7 @@ describe("Miami's blockout data (MI3) against its sources", () => {
         expect(ring.length).toBeGreaterThanOrEqual(want[k]!.length - 2);
       });
       const parts = source.parts.filter((q) => q.buildingId === id);
-      const base = Math.min(id === framed.buildingId ? frameRoofM : src.roofM, ...parts.map((q) => q.roofM));
+      const base = Math.min(id === framed.buildingId ? frameRoofM : src.roofM, ...parts.map(builtRoof));
       // A building without parts built to its landmark's roof window (the tallest prism is the base).
       const window = parts.length ? undefined : windows.get(id)?.find(([part]) => part === null)?.[1];
       expect(Math.abs(d.prismTop[p]! - (window ?? base)), id).toBeLessThanOrEqual(0.051);
@@ -132,7 +142,7 @@ describe("Miami's blockout data (MI3) against its sources", () => {
     for (const id of withParts) {
       const b = index.get(id)!;
       const tops = Array.from({ length: d.buildingPrism[b + 1]! - d.buildingPrism[b]! - 1 }, (_, k) => d.prismTop[d.buildingPrism[b]! + 1 + k]!);
-      const want = [...source.parts.filter((q) => q.buildingId === id).map((q) => q.roofM), ...(windows.get(id) ?? []).map(([, roof]) => roof)];
+      const want = [...source.parts.filter((q) => q.buildingId === id).map(builtRoof), ...(windows.get(id) ?? []).map(([, roof]) => roof)];
       for (const t of tops) expect(want.some((w) => Math.abs(w - t) <= 0.051), id).toBe(true);
     }
   });

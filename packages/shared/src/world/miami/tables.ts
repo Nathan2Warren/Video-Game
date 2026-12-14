@@ -36,13 +36,13 @@ export const SECTION_ENTRY_BYTES = 16;
 /** The tables `pnpm assets` builds (tools/assets/src/miami/registry.ts). Game code names a table only by its id. */
 export const MIAMI_DISTRICT_CHUNKS = ['south-beach', 'brickell-downtown', 'islands', 'crossings'] as const;
 export type MiamiDistrictChunk = (typeof MIAMI_DISTRICT_CHUNKS)[number];
-export const DISTRICT_TABLES = ['lamps', 'trees', 'places', 'furniture'] as const;
+export const DISTRICT_TABLES = ['lamps', 'trees', 'places', 'furniture', 'towers'] as const;
 export type DistrictTable = (typeof DISTRICT_TABLES)[number];
 export const districtTableId = (district: MiamiDistrictChunk, kind: DistrictTable) => `miami/${district}-${kind}` as const;
 // Minimap rows overlap district edges, unlike the single-owner scenery tables.
 export const districtMapId = (district: MiamiDistrictChunk) => `miami/${district}-map` as const;
 export const MIAMI_TABLE_IDS = [
-  'miami/ground', 'miami/bathymetry', 'miami/places', 'miami/lamps', 'miami/trees', 'miami/crossings', 'miami/furniture', 'miami/districts', 'miami/map', 'miami/kit', 'miami/kit-outlines',
+  'miami/ground', 'miami/bathymetry', 'miami/places', 'miami/lamps', 'miami/trees', 'miami/crossings', 'miami/furniture', 'miami/towers', 'miami/districts', 'miami/map', 'miami/kit', 'miami/kit-outlines',
   ...MIAMI_DISTRICT_CHUNKS.map(districtMapId),
   ...MIAMI_DISTRICT_CHUNKS.flatMap((d) => DISTRICT_TABLES.map((t) => districtTableId(d, t))),
 ] as const;

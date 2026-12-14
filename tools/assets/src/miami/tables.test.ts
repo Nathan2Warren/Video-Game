@@ -22,6 +22,8 @@ import { encodeColumns, sourcesSha256, writeMiamiTable } from './container';
 import { MIAMI_TABLES } from './registry';
 import { buildMiamiTables } from './build';
 import { readCrossingProfiles } from '../../../../packages/shared/src/world/miami/crossing-profiles';
+import { readTowerTile, TOWER_TABLE_MAX_BYTES, towerTableMeta } from '../../../../packages/shared/src/world/miami/tower-table';
+import type { TowerEntry } from '../../../../packages/shared/src/world/miami/tower-record';
 import { KIT_ERAS, KIT_RULES, KIT_TYPES, KIT_VARIANTS, MIAMI_KIT_OUTLINE_COLUMNS, MiamiKitTable } from '../../../../packages/shared/src/world/miami/kit';
 import { decodeBlockout, prismRings } from '../../../../packages/shared/src/world/miami/blockout';
 import { MIAMI_BLOCKOUT_DATA } from '../../../../packages/shared/src/world/miami/blockout-data';
@@ -438,6 +440,45 @@ describe('Miami tables (#1551)', () => {
     expect([inTiles, inCells]).toEqual([r.count, r.count]);
     const t = tileAt(r.x[0]!, r.z[0]!);
     expect(r.tiles.get(tileKey(t.tx, t.tz))![0]).toBe(0);
+  });
+  it('miami/towers round-trips every tower, a tile a section, and splits by district with nothing lost (#1385)', async () => {
+    const src = (JSON.parse(readFileSync(join(repo, 'assets/miami/tower-table.json'), 'utf8')) as { towers: (TowerEntry & { tile: [number, number] })[] }).towers;
+    const whole = built.get('miami/towers')!;
+    expect(whole.records).toBe(src.length);
+    const meta = towerTableMeta(whole);
+    expect(meta.tiles.reduce((n, t) => n + t[2], 0)).toBe(src.length);
+    // Every tile gives back exactly its towers, as the source has them (less the tile they are filed under).
+    const strip = (t: TowerEntry & { tile?: [number, number] }): TowerEntry => {
+      const e = { ...t };
+      delete e.tile;
+      return e;
+    };
+    for (const [tx, tz, n] of meta.tiles) {
+      const got = await readTowerTile(whole, tx, tz, inflate);
+      expect(got.length).toBe(n);
+      expect(got).toEqual(src.filter((e) => e.tile[0] === tx && e.tile[1] === tz).map(strip));
+    }
+    expect(await readTowerTile(whole, 30000, 30000, inflate)).toEqual([]);
+    // Every sign text is in the meta, so the kit paints its atlas once a table.
+    const texts = new Set(src.flatMap((e) => [...e.podium.signs.map((x) => x.text), ...e.podium.canopies.flatMap((c) => (c.text ? [c.text] : []))]));
+    expect([...meta.texts]).toEqual([...texts].sort());
+    // The per-district tables the game fetches: each tower in exactly one, most in Brickell and Downtown's, and the
+    // whole of it small (the ceiling that replaces the generated module's: tower-table.ts).
+    const ids = new Set<string>();
+    let bytes = 0;
+    for (const district of MIAMI_DISTRICT_CHUNKS) {
+      const part = built.get(`miami/${district}-towers`)!;
+      bytes += part.bytes.byteLength;
+      for (const [tx, tz] of towerTableMeta(part).tiles) for (const e of await readTowerTile(part, tx, tz, inflate)) {
+        expect(ids.has(e.id), e.id).toBe(false);
+        ids.add(e.id);
+      }
+    }
+    expect(ids.size).toBe(src.length);
+    expect(built.get('miami/brickell-downtown-towers')!.records).toBeGreaterThan(src.length * 0.8);
+    expect(built.get('miami/south-beach-towers')!.records).toBeLessThan(40);
+    expect(bytes, `the district tower tables are ${bytes} bytes`).toBeLessThanOrEqual(TOWER_TABLE_MAX_BYTES);
+    expect(TOWER_TABLE_MAX_BYTES).toBe(120_000);
   });
 
   it('miami/kit round-trips every footprint and part by id, filed in its building\'s tile, under 40 KB (#1348)', async () => {

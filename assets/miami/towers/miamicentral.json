@@ -1,0 +1,30 @@
+{
+ "key": "miamicentral",
+ "buildingId": "dt-w583609776",
+ "frame": "packet-local",
+ "podium": {
+  "kind": "retail",
+  "groundM": 8.0,
+  "colours": { "wall": "#d9d6cd", "trim": "#eceae3", "glass": "#4a6470", "screen": "#b7bcba", "canopy": "#f0efea" },
+  "tiers": [
+   { "part": "base", "kind": "retail", "upper": "glazed" },
+   { "part": "pt-w1105389937", "kind": "office", "upper": "glazed" },
+   { "part": "pt-w1105389938", "kind": "office", "upper": "glazed" },
+   { "part": "pt-w1105389939", "kind": "office", "upper": "glazed" },
+   { "part": "pt-w1105389940", "kind": "office", "upper": "glazed" },
+   { "part": "pt-w1416029835", "kind": "office", "upper": "glazed" },
+   { "part": "pt-w1416029836", "kind": "office", "upper": "glazed" },
+   { "part": "pt-w1416030974", "kind": "office", "upper": "glazed" }
+  ],
+  "faces": [
+   { "facing": 90, "ground": "L" }
+  ],
+  "features": [
+   { "type": "canopy", "facing": 90, "w": 36, "y": 6.2, "out": 4.5, "thick": 0.5, "shape": "flat" }
+  ]
+ },
+ "provenance": {
+  "heights": "The station block's whole-footprint part (pt-w1105389936, 3 storeys in OSM) and three one-storey deck parts carry the towers' LiDAR roofs (75.77 to 147.14 m): the contamination rule fires on all four. podium_roofs.py measured their own roofs clear of the towers (class-6 P50, 5 m from every taller part): 21.82, 21.63, 40.71 and 21.82 m, so the block stands 21.6 m (the lowest) with pt-w1416030974 at 40.7 m, not the 9.6 and 3.2 m their storeys gave. The block is stepped (P10 14.8 m, P90 40.8 m): one prism stands to its median.",
+  "look": "A glazed station concourse over shops at the street, and glazed blocks on its deck, instead of the garage screens the defaults gave (review of #1834). Which of the eight-storey blocks are offices and which are the towers' garages is not in the data: all are drawn glazed. The entrance front on NW 1st Avenue (the face looking east), its 36 m canopy and the colours are guesses."
+ }
+}

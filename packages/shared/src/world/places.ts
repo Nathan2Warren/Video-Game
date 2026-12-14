@@ -186,6 +186,13 @@ export const PLACES: readonly PlaceSpec[] = [
   { id: 'brickell-key', name: 'Miami: Brickell Key, facing Brickell', ...mi(-5478, 811), look: mi(-5850, 830) },
   // Brickell Avenue at SE 8th Street, looking north up the avenue towards the river.
   { id: 'brickell-ave', name: 'Miami: Brickell Avenue at SE 8th Street', ...MIAMI_SPOTS.brickell, look: mi(-5892, 800) },
+  // The tower kit's reference podiums (MI8, #1422), each from the pavement across its street.
+  { id: 'brickell-city-centre', name: "Miami: Brickell City Centre's shop fronts on SE 8th Street", ...mi(-6093, 957), look: mi(-6096, 934) },
+  { id: 'panorama-tower', name: 'Miami: the parking podium and lobby at 1101 Brickell Avenue', ...mi(-5806, 1290), look: mi(-5822, 1336) },
+  // Brickell Avenue's east sidewalk (the mapped footway, 9 m past the northbound carriageway's centre line), 16 m
+  // from the hotel's front and facing the drop-off.
+  { id: 'four-seasons', name: "Miami: Four Seasons' porte-cochère on Brickell Avenue", ...mi(-6059.2, 1794.5), look: mi(-6045, 1806) },
+  { id: 'icon-brickell', name: "Miami: Icon Brickell's shared podium and entrance court", ...mi(-5741, 628), look: mi(-5738, 666) },
   // Biscayne Boulevard's west sidewalk (OSM w1060301532), facing north under the I-395 approach to the MacArthur.
   { id: 'i-395', name: 'Miami: I-395 over Biscayne Boulevard', ...mi(-5765.4, -1176.25), look: mi(-5756.4, -1206) },
   // Brickell Key's south-west seawall (its open south end), looking west across the water at Brickell's bayfront

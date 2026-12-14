@@ -1,0 +1,20 @@
+{
+ "key": "icon-brickell-viceroy",
+ "buildingId": "bk-w300220079",
+ "frame": "packet-local",
+ "podium": {
+  "kind": "parking",
+  "screen": "ribs",
+  "colours": { "wall": "#d9dad5", "trim": "#eceeea", "glass": "#5d7f90", "screen": "#bcc2c2", "canopy": "#eeeeea" },
+  "tiers": [
+   { "part": "base", "roof": "pool" }
+  ],
+  "features": [
+   { "type": "porte-cochere", "facing": 0, "w": 22, "y": 6.6, "out": 8, "thick": 0.5, "shape": "flat", "columns": 6, "text": "485" }
+  ]
+ },
+ "provenance": {
+  "heights": "bk-w300220079 has no parts: its 43.63 m LiDAR roof (P90 of a tower-in-podium polygon whose top is 170.11 m) is the shared podium's deck. The towers on it are separate buildings.",
+  "look": "docs/miami-recreation/data/visual-specifications.md: 'keep their shared podium and pool landscape below the separate vertical profiles'. The columned entrance court is a plain colonnade (its carved columns are not modelled); ribbed screens and colours are guesses."
+ }
+}

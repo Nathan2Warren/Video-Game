@@ -1,0 +1,24 @@
+{
+ "key": "four-seasons",
+ "buildingId": "bk-w933174532",
+ "frame": "packet-local",
+ "podium": {
+  "kind": "parking",
+  "screen": "perforated",
+  "colours": { "wall": "#ddd6c8", "trim": "#ebe6db", "glass": "#5a7d8c", "screen": "#c4c1b6", "canopy": "#f1eee7" },
+  "tiers": [
+   { "part": "base", "roof": "pool" },
+   { "part": "pt-w933174533", "kind": "hotel", "upper": "glazed" },
+   { "part": "pt-w933174534", "roof": "terrace" },
+   { "part": "pt-w933174535", "roof": "terrace" }
+  ],
+  "features": [
+   { "type": "porte-cochere", "facing": 281, "w": 19, "y": 5.4, "out": 9.5, "thick": 0.6, "shape": "sweep", "columns": 4, "text": "1435" }
+  ]
+ },
+ "provenance": {
+  "heights": "pt-w300241286 (27.63 m LiDAR, 5 storeys) is the podium and its pool deck; pt-w933174535 (28.59 m, from 21.0 m) and pt-w933174534 (28.33 m, from 12 m) are raised terraces on it; pt-w933174533 (56.67 m) the low block on Brickell Avenue. The facade row's podium_height_m (24.5, estimated) is not used: the measured parts win.",
+  "porte-cochere": "On the Brickell Avenue front (#1422 AC3). Its width, reach, height, sweep and four columns are guesses; the lettering is the street number of the address (1435), not a name.",
+  "look": "Perforated screens, limestone-toned cladding and the pool's place on the deck are guesses."
+ }
+}
