@@ -4,6 +4,7 @@
  * everything back when it sleeps. Each case is a fresh room with the production population, two players at the spawn.
  *
  *   pnpm --filter @game/server perf:miami          # 30 s of ticks per phase
+ *   pnpm --filter @game/server perf:miami --night  # same workload in a Night room
  *   PERF_SECONDS=10 pnpm --filter @game/server perf:miami
  *   PERF_LAYOUT=without pnpm --filter @game/server perf:miami   # the same room before Miami, to compare
  *   PERF_PRIME=0 pnpm --filter @game/server perf:miami         # without the warm-up's prime (a cold first wake)
@@ -19,7 +20,7 @@
  *     node --v8-pool-size=1 --max-semi-space-size=16 --expose-gc --import tsx perf/miami-zone.ts
  */
 import { performance, PerformanceObserver } from 'node:perf_hooks';
-import { CITY_WITH_BASE, initPhysics, MIAMI_CHANNEL, MIAMI_ZONE_REACH, miamiDistance, miamiToWorld, type BlockLayout } from '@game/shared';
+import { CITY_WITH_BASE, NIGHT_DAY_HOUR, initPhysics, MIAMI_CHANNEL, MIAMI_ZONE_REACH, miamiDistance, miamiToWorld, type BlockLayout } from '@game/shared';
 import type { MiamiLampRecords, MiamiTreeRecords } from '@game/shared/miami-tables';
 import { MiamiTables, miamiTablesDir } from '../src/miami-tables';
 import { Room } from '../src/room';
@@ -57,7 +58,10 @@ const tables = furnitureEnabled || process.env.PERF_LAMPS === '1' || process.env
 const lamps: Promise<MiamiLampRecords> | null = tables && process.env.PERF_LAMPS === '1' ? tables.lamps() : null;
 const trees: Promise<MiamiTreeRecords> | null = tables && process.env.PERF_TREES === '1' ? tables.trees() : null;
 const make = (layout: BlockLayout) => {
-  const room = new Room(layout, { traffic: TRAFFIC_COUNT, peds: PED_COUNT, police: true, marine: true, seed: 7, miamiLingerSeconds: 5, ...(lamps ? { miamiLamps: () => lamps! } : {}), ...(trees ? { miamiTrees: () => trees! } : {}), ...(furnitureEnabled && tables ? { miamiFurniture: () => tables.furniture() } : {}) });
+  const room = new Room(layout, {
+    ...(process.argv.includes('--night') && { mode: 'night', day: { length: 0, start: NIGHT_DAY_HOUR } }),
+    traffic: TRAFFIC_COUNT, peds: PED_COUNT, police: true, marine: true, seed: 7, miamiLingerSeconds: 5, ...(lamps ? { miamiLamps: () => lamps! } : {}), ...(trees ? { miamiTrees: () => trees! } : {}), ...(furnitureEnabled && tables ? { miamiFurniture: () => tables.furniture() } : {}),
+  });
   room.addPlayer();
   room.addPlayer();
   return room;

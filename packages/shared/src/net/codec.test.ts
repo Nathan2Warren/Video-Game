@@ -41,6 +41,8 @@ describe('codec', () => {
     expect(decode(encode(zombies))).toEqual(zombies);
     const base = { ...hello, room: 'base-1', roomName: 'Base 1', mode: 'military' } as const;
     expect(decode(encode(base))).toEqual(base);
+    const night = { ...hello, room: 'night-1', roomName: 'Night 1', mode: 'night', day: { length: 0, start: 22 } } as const;
+    expect(decode(encode(night))).toEqual(night);
     const stopped = { ...hello, day: { length: 0, start: 23.99 } } as const;
     expect(decode(encode(stopped))).toEqual(stopped);
     // Out-of-range clocks are clamped to what the wire carries, never refused.
@@ -53,6 +55,8 @@ describe('codec', () => {
     expect(decode(encode(quick))).toEqual(quick);
     const zombies = { ...quick, mode: 'zombies' } as const;
     expect(decode(encode(zombies))).toEqual(zombies);
+    const night = { ...quick, mode: 'night', at: 'miami' } as const;
+    expect(decode(encode(night))).toEqual(night);
     const named = { type: MessageType.Join, room: 'bay-3', mode: 'free', resume: 'abcdef0123456789abcdef0123456789', ticket: 'eyJhIjoxfQ.sig-_' } as const;
     expect(decode(encode(named))).toEqual(named);
   });

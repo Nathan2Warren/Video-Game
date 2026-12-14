@@ -1,0 +1,18 @@
+{
+  "drawCalls": 192,
+  "triangles": 616884,
+  "texturesSize": 452236127,
+  "stats": "0 fps  p95 2210.3 ms  worst 2210 ms\nmedium webgl2  193 draws  470k tris",
+  "room": "night-1",
+  "hour": 22,
+  "day": {
+    "length": 0,
+    "start": 22
+  },
+  "status": "connected",
+  "id": 1,
+  "x": 4685,
+  "z": -8148,
+  "lights": 0,
+  "errors": []
+}

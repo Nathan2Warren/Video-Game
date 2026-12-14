@@ -3,13 +3,15 @@
  * a backgrounded tab. Session storage, so it is per tab and never in a URL. Taking it clears it, so a page that
  * fails to rejoin falls back to the home screen instead of looping.
  */
-import { isGameMode, modeOfRoomId } from '@game/shared';
+import { isFreeRoam, isGameMode, modeOfRoomId } from '@game/shared';
 
 export interface Rejoin {
   room: string;
   resume?: string;
   /** A deploy interrupted a fresh join before its first usable Hello. */
   start?: 'miami';
+  /** A night quick join interrupted before the server assigned a room. */
+  mode?: 'night';
 }
 
 /** A socket can close before its first Hello (e.g. slow shader compilation).
@@ -50,13 +52,15 @@ export function takeRejoin(now = Date.now()): Rejoin | null {
   }
   if (!raw) return null;
   try {
-    const value = JSON.parse(raw) as { room?: unknown; resume?: unknown; start?: unknown; at?: unknown };
+    const value = JSON.parse(raw) as { room?: unknown; resume?: unknown; start?: unknown; mode?: unknown; at?: unknown };
     if (typeof value.room !== 'string' || typeof value.at !== 'number' || now - value.at > MAX_AGE_MS) return null;
     if (value.room !== '' && !/^[a-z0-9-]{1,32}$/.test(value.room)) return null;
     const resume = typeof value.resume === 'string' && /^[0-9a-f]{32}$/.test(value.resume) ? value.resume : undefined;
     if (resume) return { room: value.room, resume };
-    if (value.start === 'miami' && modeOfRoomId(value.room) === 'free') return { room: value.room, start: 'miami' };
-    return { room: value.room };
+    const retry: Rejoin = { room: value.room };
+    if (!value.room && value.mode === 'night') retry.mode = 'night';
+    if (value.start === 'miami' && isFreeRoam(retry.mode ?? modeOfRoomId(value.room))) retry.start = 'miami';
+    return retry;
   } catch {
     return null;
   }
@@ -78,6 +82,6 @@ export function rejoinFor(rejoin: Rejoin | null, params: URLSearchParams): Rejoi
   if (room !== null) return room === rejoin.room ? rejoin : null;
   const play = params.get('play');
   const mode = params.has('military') ? 'free' : play !== null ? (isGameMode(play) ? play : 'free') : null;
-  if (mode !== null && (rejoin.room === '' || modeOfRoomId(rejoin.room) !== mode)) return null;
+  if (mode !== null && (rejoin.mode ?? (rejoin.room ? modeOfRoomId(rejoin.room) : null)) !== mode) return null;
   return rejoin;
 }

@@ -3,8 +3,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { WebSocket } from 'ws';
-import { ACCESS_CODE_CLOSE, BASE_SPAWN, Buttons, FERRY_DOCKS, CloseCode, MIAMI_DATA_HASH, MIAMI_SPAWNS, POCKET_ZONE, hasBase, modeOfRoomId, onBase, createMessageDecoder, encode, MessageType, PROTOCOL_VERSION, SUPPLY_SITES, type GameMode, type HelloMessage, type Message, type VoiceMessage } from '@game/shared';
-import { startGameServer, type GameServer } from './game-server';
+import { ACCESS_CODE_CLOSE, BASE_SPAWN, Buttons, FERRY_DOCKS, CloseCode, FROZEN_DAY_HOUR, hourAt, WARSHIP_ID_BASE, MIAMI_DATA_HASH, MIAMI_SPAWNS, POCKET_ZONE, hasBase, modeOfRoomId, onBase, createMessageDecoder, encode, MessageType, PROTOCOL_VERSION, SUPPLY_SITES, type GameMode, type HelloMessage, type Message, type VoiceMessage } from '@game/shared';
+import { gameRoomOptions, startGameServer, type GameServer } from './game-server';
 import { accountsFromEnv } from './accounts/setup';
 import { FileSurvivalRecords } from './survival-records';
 
@@ -372,6 +372,61 @@ describe('rooms', () => {
     expect(ha.room).toBe(hb.room);
     expect(ha.day).toEqual({ length: 1200, start: 20.5 });
     expect(hb.day).toEqual(ha.day);
+  });
+
+  it('uses identical city settings for Free Roam and Night except for the mode and clock', () => {
+    // The default configuration passed by main.ts and a custom running cycle (DAYNIGHT=1).
+    for (const day of [{ length: 0, start: FROZEN_DAY_HOUR }, { length: 1200, start: 9.5 }]) {
+      const options = { port: 0, dayLength: day.length, dayStartHour: day.start, traffic: 4, peds: 4, police: true, policeOn: false, warships: 1 };
+      const free = gameRoomOptions(options, 'free');
+      expect(free.day).toEqual(day);
+      expect(gameRoomOptions({ ...options, miamiDestruction: false, rebuildAfter: 120 }, 'night'))
+        .toMatchObject({ miamiDestruction: false, rebuildAfter: 120 });
+      expect(gameRoomOptions(options, 'night')).toEqual({ ...free, mode: 'night', day: { length: 0, start: 22 } });
+    }
+    expect(gameRoomOptions({ port: 0 }, 'night').day).toEqual({ length: 0, start: 22 });
+  });
+
+  it('holds Night at 22:00 while the daytime room cycles, including a named Miami join', async () => {
+    // Keep Vitest's first transform of the large data modules outside the socket
+    // deadline. The room itself must still load its data and wake on the Join.
+    await Promise.all([import('@game/shared/miami-blockout'), import('@game/shared/miami-heroes'), import('@game/shared/miami-poly')]);
+    server = await startGameServer({
+      port: 0, host: '127.0.0.1', traffic: 4, peds: 4, police: true, policeOn: false, warships: 1,
+      dayLength: 1200, dayStartHour: 9.5,
+    });
+    const lobby = await (await fetch(server.url + '/api/rooms')).json();
+    expect(lobby).toMatchObject({ open: { night: 'night-1' } });
+    const bay = enter(server.url);
+    expect(await bay.hello()).toMatchObject({ room: 'bay-1', mode: 'free', day: { length: 1200, start: 9.5 } });
+    const first = enter(server.url, '', '', PROTOCOL_VERSION, 'night');
+    const a = await first.hello();
+    expect(a).toMatchObject({ room: 'night-1', roomName: 'Night 1', mode: 'night', day: { length: 0, start: 22 } });
+    const night = server.rooms.slots.get(a.room)!.room;
+    const [beach] = MIAMI_SPAWNS;
+    expect(night.miami.active).toBe(false);
+    expect(night.miami.needsLoad(beach.x, beach.z)).toBe(true);
+    const second = enter(server.url, a.room, '', PROTOCOL_VERSION, 'night', 'miami');
+    const b = await second.hello();
+    expect(b).toMatchObject({ room: a.room, mode: 'night', day: a.day, miamiData: MIAMI_DATA_HASH });
+    expect(hourAt(night.day, 1_000_000)).toBe(22);
+    for (const city of [night, server.room]) {
+      expect(city.traffic.drivers.size).toBeGreaterThan(0);
+      expect(city.peds.count).toBe(4);
+      expect(city.truck).not.toBeNull();
+      expect(city.sim.vehicles.has(WARSHIP_ID_BASE)).toBe(true);
+    }
+    night.police.toggle(a.playerId);
+    expect(night.police.sessions.get(a.playerId)?.enabled).toBe(true);
+    expect(night.police.sessions.get(b.playerId)?.enabled).toBe(false);
+    const p = night.state(b.playerId)!;
+    expect(night.miami.active).toBe(true);
+    expect(night.miami.needsLoad(beach.x, beach.z)).toBe(false);
+    expect(night.sim.physics.zoneBuilt('miami')).toBeGreaterThan(0);
+    expect(Math.hypot(p.x - beach.x, p.z - beach.z)).toBeLessThan(3);
+    const list = await (await fetch(server.url + '/api/rooms')).json();
+    expect(list).toMatchObject({ rooms: [{ id: 'bay-1', mode: 'free', players: 1 }, { id: 'night-1', mode: 'night', players: 2 }] });
+    for (const client of [bay, first, second]) client.ws.close();
   });
 
   it('quick join fills a room to its soft cap, then opens the next; the room list shows both', async () => {

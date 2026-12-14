@@ -62,13 +62,13 @@ const CSS = `@font-face{font-family:'Saira SC';font-weight:600;font-display:swap
 .home h1 span{display:block}
 .home h1{background:linear-gradient(180deg,#fff0e6 20%,#ff9a52 62%,#ff3d86 100%);-webkit-background-clip:text;background-clip:text;color:transparent;text-shadow:none;filter:drop-shadow(0 6px 30px rgba(0,0,0,.5))}
 .home-label,.home h2{margin:0 0 10px;font:600 12px/1.2 var(--mono);letter-spacing:.22em;text-transform:uppercase;opacity:.72}
-.home-modes{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:0 0 12px}
-.home .home-mode{position:relative;display:flex;flex-direction:column;justify-content:flex-start;min-height:112px;padding:14px 16px;text-align:left;background:rgba(20,6,28,.62);border:2px solid rgba(255,120,150,.2);transition:border-color .2s,background .2s}
+.home-modes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0 0 12px}
+.home .home-mode{position:relative;display:flex;flex-direction:column;justify-content:flex-start;min-height:112px;padding:12px;text-align:left;background:rgba(20,6,28,.62);border:2px solid rgba(255,120,150,.2);transition:border-color .2s,background .2s}
 .home .home-mode:hover{border-color:rgba(255,120,150,.5)}
 .home .home-mode[aria-pressed=true]{border-color:var(--hot);background:rgba(255,122,46,.14)}
 .home-mode small{display:block;font:600 11px/1.2 var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--calm)}
 .home-mode[data-mode=free] small{color:var(--hot)}
-.home-mode b{display:block;margin-top:4px;font:800 26px/1 var(--disp);text-transform:uppercase}
+.home-mode b{display:block;margin-top:4px;font:800 21px/1 var(--disp);text-transform:uppercase}
 .home-mode span{display:block;margin-top:6px;font-size:12.5px;line-height:1.4;opacity:.8}
 .home-actions{display:flex;gap:12px;container-type:inline-size}
 .home .home-play{flex:1;min-width:0;min-height:72px;padding:0 20px;background:linear-gradient(90deg,#ff7a2e,#ff3d86);color:var(--deep);font:800 32px/1 var(--disp);letter-spacing:.04em;text-transform:uppercase;box-shadow:0 10px 40px rgba(255,122,46,.3);transition:filter .15s,transform .15s}
@@ -101,6 +101,8 @@ const CSS = `@font-face{font-family:'Saira SC';font-weight:600;font-display:swap
 .home-room{min-width:0}
 .home-room b{display:block;font:700 20px/1.1 var(--disp);text-transform:uppercase;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .home-row[data-mode=zombies] .home-room b{color:#b8f5c9}
+.home-mode[data-mode=night] small,.home-room .moon{color:#a8dcff}
+.home-mode[data-mode=night] small::before,.home-room .moon::before{content:'';display:inline-block;width:.86em;height:.86em;border-radius:50%;box-shadow:inset .33em -.14em currentColor;margin-right:.45em;vertical-align:-.04em}
 .home-room small{display:block;font:11px/1.4 var(--mono);opacity:.6}
 .home-room .home-here{display:block;margin-top:2px;font-size:12px;color:var(--calm);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .home-online{font:12px/1 var(--mono);opacity:.7;white-space:nowrap}
@@ -109,7 +111,7 @@ const CSS = `@font-face{font-family:'Saira SC';font-weight:600;font-display:swap
 .home-fill i{display:block;font:normal 13px/1 var(--mono);opacity:.85;font-variant-numeric:tabular-nums}
 .home-bar{display:block;height:4px;margin-top:6px;background:rgba(255,120,150,.14);overflow:hidden}
 .home-bar span{display:block;height:100%;background:var(--hot)}
-.home-row button{min-height:40px;padding:0 16px;background:var(--ink);color:var(--deep);font:600 12px/1 var(--mono);letter-spacing:.12em;text-transform:uppercase;min-width:64px}
+.home-row button{min-height:44px;padding:0 16px;background:var(--ink);color:var(--deep);font:600 12px/1 var(--mono);letter-spacing:.12em;text-transform:uppercase;min-width:64px}
 .home-row:not(.full) button:not(:disabled):hover{background:var(--hot)}
 .home-hint{margin:6px 2px 0;font-size:12px;opacity:.55}
 .home-empty{padding:12px 14px;background:var(--panel);border:1px solid var(--line);font:13px/1.4 var(--mono);opacity:.75}
@@ -138,7 +140,13 @@ const CSS = `@font-face{font-family:'Saira SC';font-weight:600;font-display:swap
 .home-row:has(.home-miami){grid-template-columns:1fr 1.4fr;gap:10px}
 .home-row:has(.home-miami) .home-fill{justify-self:end}
 .home-row:has(.home-miami) button{min-height:44px;padding:0 5px;font:700 16px/1.1 var(--disp);letter-spacing:.02em}
-@media (max-width:420px) and (min-height:501px){.home-main{gap:12px}.home-hero{margin-bottom:4px}.home .home-mode{padding:10px 12px}.home-side{margin-top:16px}}
+@media (max-width:540px),(min-width:821px) and (max-width:1120px),(max-height:500px){
+.home-modes{grid-template-columns:1fr;gap:6px}
+.home .home-mode{min-height:44px;padding:9px 12px;flex-direction:row-reverse;justify-content:space-between;align-items:center}
+.home-mode b{margin:0}
+.home-mode span{display:none}
+}
+@media (max-width:420px) and (min-height:501px){.home-main{gap:12px}.home-hero{margin-bottom:4px}.home-side{margin-top:16px}}
 @media (max-height:500px){.home-actions:has(.home-miami:not([hidden])) button{min-height:44px;font-size:16px}}
 ${ACCOUNT_CSS}
 .home .acct{background:var(--panel);border:1px solid var(--line);border-radius:0}
@@ -175,7 +183,7 @@ const REFRESH_MS = 5000;
 
 export interface HomeOptions {
   /** Start a room: '' for quick join into `mode`, else a room id (whose mode is its own). */
-  onPlay(room: string, mode: GameMode, at?: 'miami'): void;
+  onPlay(room: string, mode: GameMode, at?: string): void;
   notice?: HomeNotice;
   /** The lobby alone (/preview): the look and the music, with Play replaced by "Coming soon" and no connection to the server. */
   preview?: boolean;
@@ -184,7 +192,7 @@ export interface HomeOptions {
 const MODE_KEY = 'mode';
 
 /** The tag line over each mode's name. */
-const MODE_TAGS: Record<GameMode, string> = { free: 'Open world', zombies: 'Survival', military: 'Restricted zone' };
+const MODE_TAGS: Record<GameMode, string> = { free: 'Open world', night: '22:00', zombies: 'Survival', military: 'Restricted zone' };
 
 /**
  * The home screen: the game modes, Play (quick join into the picked mode), New room, every room, and settings. Plain DOM over an empty page, so it shows at
@@ -343,7 +351,7 @@ export function showHome(options: HomeOptions): () => void {
   // The mode cards. The pick is remembered in this browser (a convenience: without storage it starts on Free Roam).
   let stored: string | null = null;
   try { stored = localStorage.getItem(MODE_KEY); } catch { /* storage off */ }
-  let mode = initialMode(stored);
+  let mode = (options.notice?.kind === 'access' && options.notice.mode) || initialMode(stored);
   let lastMiami = false;
   try { lastMiami = localStorage.getItem('free-start') === 'miami'; } catch { /* storage off */ }
   const modes = root.querySelector<HTMLDivElement>('.home-modes')!;
@@ -383,11 +391,11 @@ export function showHome(options: HomeOptions): () => void {
   let createId = '';
 
   let picked = false;
-  const start = (room: string, target: GameMode, at?: 'miami'): void => {
+  const start = (room: string, target: GameMode, at?: string): void => {
     if (picked) return;
     picked = true;
     music?.stop();
-    if (allowsMiami(target)) {
+    if (allowsMiami(target) && (!at || at === 'miami')) {
       try { localStorage.setItem('free-start', at ?? 'usual'); } catch { /* storage off */ }
     }
     options.onPlay(room, target, at);
@@ -428,9 +436,9 @@ export function showHome(options: HomeOptions): () => void {
     root.append(gate);
     input.focus();
   });
-  const go = (room: string, at?: 'miami'): void => {
+  const go = (room: string, at?: string): void => {
     if (picked || asking) return;
-    const target = room ? modeOfRoomId(room) : at ? 'free' : mode;
+    const target = room ? modeOfRoomId(room) : mode;
     if (at && !allowsMiami(target)) return;
     void needsCode.then((needed) => {
       if (!needed || storedAccessCode()) return start(room, target, at);
@@ -455,8 +463,8 @@ export function showHome(options: HomeOptions): () => void {
   const initial = options.notice ? noticeText(options.notice) : '';
   // Sent back for a missing or changed code: ask at once, so the player isn't left to find Play again.
   if (options.notice?.kind === 'access') {
-    const { miamiRoom } = options.notice;
-    window.setTimeout(() => miamiRoom === undefined ? go('') : go(miamiRoom, 'miami'), 0);
+    const { room = '', at } = options.notice;
+    window.setTimeout(() => go(room, at), 0);
   }
   showNotice(initial, options.notice?.kind === 'version');
 
@@ -475,7 +483,7 @@ export function showHome(options: HomeOptions): () => void {
   let unreachable = false;
   const render = (): void => {
     for (const [m, card] of cards) card.setAttribute('aria-pressed', String(m === mode));
-    play.textContent = `Play ${MODE_CARDS[mode].title}`;
+    play.textContent = mode === 'night' ? 'Play Night' : `Play ${MODE_CARDS[mode].title}`;
     play.dataset.mode = mode;
     survival.hidden = mode !== 'zombies';
     const view = lobbyView(latest, mode);
@@ -526,7 +534,7 @@ export function showHome(options: HomeOptions): () => void {
       row.dataset.level = room.full || share >= 0.8 ? 'full' : share >= 0.4 ? 'busy' : 'calm';
       const info = document.createElement('div');
       info.className = 'home-room';
-      info.append(Object.assign(document.createElement('b'), { textContent: room.name }), Object.assign(document.createElement('small'), { textContent: MODE_CARDS[room.mode].title }));
+      info.append(Object.assign(document.createElement('b'), { className: room.moon ? 'moon' : '', textContent: room.name }), Object.assign(document.createElement('small'), { textContent: MODE_CARDS[room.mode].title }));
       const mates = here.get(room.id);
       if (mates) info.append(Object.assign(document.createElement('span'), { className: 'home-here', textContent: hereText(mates) }));
       const fill = document.createElement('div');

@@ -1,3 +1,4 @@
+import { PLACES } from '../packages/shared/src/world/places';
 import { MIAMI_SPAWNS } from '../packages/shared/src/world/miami/spawns';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { createServer } from 'node:net';
@@ -94,6 +95,23 @@ test('correcting a saved code preserves a named Bay room and its Miami start', a
   expect(room).toBe('bay-1');
   const beach = MIAMI_SPAWNS[0];
   expect(Math.hypot(self.x - beach.x, self.z - beach.z)).toBeLessThan(3);
+});
+
+test('a corrected code keeps the Night clock and the requested skyline start', async ({ page }) => {
+  test.setTimeout(180_000);
+  await page.addInitScript(() => localStorage.setItem('access-code', 'stale-code'));
+  await page.goto(`http://127.0.0.1:5173/?play=night&at=bay-skyline&quality=low&server=${encodeURIComponent(url)}`);
+  await page.locator('.home-gate input').fill(CODE, { timeout: 60_000 });
+  await page.locator('.home-gate button[type=submit]').click();
+  await expect.poll(() => snapshots(page), { timeout: 90_000 }).toBeGreaterThan(2);
+  const result = await page.evaluate(() => {
+    const g = (window as unknown as { __game: { room: string; dayClock: { start: number }; self: { x: number; z: number } } }).__game;
+    return { room: g.room, hour: g.dayClock.start, x: g.self.x, z: g.self.z };
+  });
+  expect(result.room).toMatch(/^night-\d+$/);
+  expect(result.hour).toBe(22);
+  const place = PLACES.find((p) => p.id === 'bay-skyline')!;
+  expect(Math.hypot(result.x - place.x!, result.z - place.z!)).toBeLessThan(7);
 });
 
 test('/preview shows the lobby with Coming soon, offers the music, and never connects', async ({ page }) => {

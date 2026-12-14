@@ -108,9 +108,9 @@ const positive = (value: string | undefined): number | undefined => (value && Nu
 const roomCapacity = positive(process.env.ROOM_CAPACITY);
 const maxRooms = positive(process.env.MAX_ROOMS);
 const roomName = process.env.ROOM_NAME || undefined;
-// Time of day. The day-night cycle is OFF by default (it cost frame time in constant sky and shadow re-lighting): every
-// room is held at FROZEN_DAY_HOUR, or DAY_START_HOUR if set. DAYNIGHT=1 turns the cycle back on: DAY_MINUTES real
-// minutes per in-game day (default 48; 0 stops it), DAY_START_HOUR pins where every room starts.
+// All modes except Night use these settings. The default is a frozen afternoon to avoid relighting every frame.
+// DAYNIGHT=1 enables the cycle, DAY_MINUTES sets a day's real duration (default 48, 0 stops it), and
+// DAY_START_HOUR sets the first hour. The game server always holds Night rooms at 22:00.
 const cycleOn = process.env.DAYNIGHT === '1';
 const dayMinutes = process.env.DAY_MINUTES === undefined ? undefined : Number(process.env.DAY_MINUTES);
 const dayLength = !cycleOn ? 0 : dayMinutes !== undefined && Number.isFinite(dayMinutes) && dayMinutes >= 0 ? dayMinutes * 60 : undefined;

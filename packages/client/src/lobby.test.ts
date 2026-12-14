@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { initialMode, lobbyView, nameOfNewRoom, noticeText, parseLobby } from './lobby';
+import { HOME_MODES, initialMode, lobbyView, MODE_CARDS, nameOfNewRoom, noticeText, parseLobby } from './lobby';
 import { rejoinFor, saveRejoin, takeRejoin } from './rejoin';
 
 const lobby = (rooms: { id: string; players: number; mode?: string }[], extra: Record<string, unknown> = {}) =>
@@ -17,6 +17,20 @@ describe('the home screen', () => {
     expect(lobbyView(state, 'zombies', 40).rooms.map(({ id, miami }) => [id, miami])).toEqual([
       ['zombies-1', false], ['bay-1', true],
     ]);
+  });
+
+  it('lists Night with a moon and the same Miami option as Free Roam', () => {
+    expect(HOME_MODES).toEqual(['free', 'night', 'zombies']);
+    expect(initialMode('night')).toBe('night');
+    expect(MODE_CARDS.night.title).toBe('Free Roam: Night');
+    const state = parseLobby({ protocol: 40, capacity: 10, maxRooms: 3, draining: false, open: { night: 'night-2' }, rooms: [
+      { id: 'bay-1', name: 'Bay 1', mode: 'free', players: 4, capacity: 10 },
+      { id: 'night-1', name: 'Night 1', mode: 'night', players: 2, capacity: 10 },
+    ] });
+    expect(lobbyView(state, 'night', 40)).toMatchObject({ create: 'night-2', canPlay: true, rooms: [
+      { id: 'night-1', name: 'Night 1', moon: true, miami: true, picked: true },
+      { id: 'bay-1', moon: false, miami: true, picked: false },
+    ] });
   });
 
   it('turns Play off when every room is full and no more can open, or the server is restarting', () => {
@@ -101,6 +115,18 @@ describe('rejoin after a reload', () => {
     expect(takeRejoin()).toEqual({ room: 'zombies-1' });
     sessionStorage.setItem('rejoin', JSON.stringify({ room: 'bay-2', start: 'other', at: Date.now() }));
     expect(takeRejoin()).toEqual({ room: 'bay-2' });
+  });
+
+  it('retains Night on a fresh Miami retry and keeps a named room authoritative', () => {
+    stubStorage();
+    saveRejoin({ room: '', mode: 'night', start: 'miami' });
+    const join = takeRejoin();
+    expect(rejoinFor(join, new URLSearchParams('play=night'))).toEqual({ room: '', mode: 'night', start: 'miami' });
+    expect(rejoinFor(join, new URLSearchParams('play'))).toBeNull();
+    saveRejoin({ room: 'night-2', start: 'miami' });
+    expect(takeRejoin()).toEqual({ room: 'night-2', start: 'miami' });
+    saveRejoin({ room: 'zombies-1', mode: 'night', start: 'miami' });
+    expect(takeRejoin()).toEqual({ room: 'zombies-1' });
   });
 
   it('drops a stale or malformed rejoin', () => {

@@ -2,7 +2,7 @@ import type { GameMode, HelloMessage, PlayerSnapshot, RosterRow, ZombieStateMess
 import { ZombieLeaderboard } from './zombie-leaderboard';
 
 type Health = Pick<PlayerSnapshot, 'id' | 'health'>;
-const MODES: Record<GameMode, string> = { free: 'Free roam', military: 'Military', zombies: 'Zombie Survival' };
+const MODES: Record<GameMode, string> = { free: 'Free roam', night: 'Free Roam: Night', military: 'Military', zombies: 'Zombie Survival' };
 
 export function rankPlayers(players: readonly RosterRow[], health: readonly Health[], local: number, mode: GameMode) {
   const hp = new Map(health.map((p) => [p.id, p.health]));

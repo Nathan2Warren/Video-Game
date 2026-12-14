@@ -23,22 +23,25 @@ async function join(page: Page): Promise<void> {
   await expect.poll(() => page.evaluate(() => (window as unknown as { __game?: GameDebug }).__game?.snapshots ?? 0), { timeout: 60_000 }).toBeGreaterThan(2);
 }
 
-/** Walks to a point, steering each step (CI renders a frame or two a second, so no fixed timings). */
+// Steer and release the movement keys in the same browser frame as the
+// position read. A pair of Playwright round trips can take several frames
+// on a shared software GPU. A missed waypoint must fail here, not 20 s later.
 async function walkTo(page: Page, x: number, z: number, within = 0.5): Promise<void> {
-  const deadline = Date.now() + 40_000;
-  while (Date.now() < deadline) {
-    const me = (await game(page, (g) => g.self))!;
-    const d = Math.hypot(x - me.x, z - me.z);
-    if (d < within) break;
-    await page.evaluate(([yaw, walk]) => {
+  try {
+    await page.waitForFunction(({ x, z, within }) => {
       const g = (window as unknown as { __game: GameDebug }).__game;
-      g.setYaw(yaw!);
-      g.press('KeyW', true);
-      g.press('AltLeft', walk === 1);
-    }, [Math.atan2(-(x - me.x), -(z - me.z)), d < 2 ? 1 : 0]);
-    await page.waitForTimeout(d < 2 ? 80 : 200);
+      const me = g.self;
+      if (!me) return false;
+      const distance = Math.hypot(x - me.x, z - me.z);
+      const moving = distance >= within;
+      if (moving) g.setYaw(Math.atan2(me.x - x, me.z - z));
+      g.press('AltLeft', moving && distance < 2);
+      g.press('KeyW', moving);
+      return !moving;
+    }, { x, z, within }, { timeout: 40_000 });
+  } finally {
+    await game(page, (g) => { g.press('KeyW', false); g.press('AltLeft', false); });
   }
-  await game(page, (g) => { g.press('KeyW', false); g.press('AltLeft', false); });
 }
 
 // The bat lies on the sidewalk a few steps south of the spawn (PICKUP_SPOTS in shared/pickups.ts).
@@ -48,8 +51,10 @@ const BAT_BIT = 1 << 3;
 test('a player picks up the bat, switches weapons, and a swing hurts another player', async ({ browser }) => {
   // Two walks across the sidewalk at a frame or two a second on CI, and maybe a wait for the bat to come back.
   test.setTimeout(180_000);
-  const a = await (await browser.newContext()).newPage();
-  const b = await (await browser.newContext()).newPage();
+  // Both clients keep the desktop layout while sharing the software GPU.
+  const context = { viewport: { width: 960, height: 540 }, deviceScaleFactor: 0.5 };
+  const a = await (await browser.newContext(context)).newPage();
+  const b = await (await browser.newContext(context)).newPage();
   const errors: string[] = [];
   for (const page of [a, b]) page.on('pageerror', (e) => errors.push(e.message));
   await Promise.all([join(a), join(b)]);

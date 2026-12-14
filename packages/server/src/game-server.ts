@@ -2,7 +2,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { createAccessGate } from './access-code';
 import { WebSocketServer, WebSocket, type RawData } from 'ws';
 import { randomBytes, randomInt } from 'node:crypto';
-import { MIAMI_DATA_HASH, VehicleFrame, ACCESS_CODE_CLOSE, BASE_SPAWN, seesCamp, seesProtest, type DogSnapshot, CITY_WITH_BASE, withMiamiTestBlock, DAY_LENGTH_S, hourOfEpoch, wireDayClock, type DayClock, CloseCode, decode, encode, initPhysics, MessageType, PROTOCOL_VERSION, ProtocolError, SNAPSHOT_EVERY_TICKS, TICK_DT, type JoinMessage, type BankStateMessage, type CasinoStateMessage, type MarketStateMessage, type EstateStateMessage, type SpearStateMessage, type Armory, type SkateRunMessage, type SkydiveStateMessage, type ZombieStateMessage, type BarricadesMessage, type InfectedStateMessage, type GearStateMessage, type GunStoreStateMessage, type DrinkStateMessage, type LooksMessage, type BirdStateMessage, type PropStateMessage, type WallStateMessage, type RebuildMessage, type ToppleMessage, type PedSnapshot, type Role, GAME_MODES, type GameMode, type BuildingFireMessage, type BountyStateMessage, type DeathMessage, type StuntEventMessage, type RaceStateMessage, type GearItem, type FishMarketStateMessage, type TruckStateMessage, type SmuggleStateMessage, type FishingStateMessage, type FishingLinesMessage, type FortGunsMessage, type FerryTripMessage } from '@game/shared';
+import { MIAMI_DATA_HASH, VehicleFrame, ACCESS_CODE_CLOSE, BASE_SPAWN, seesCamp, seesProtest, type DogSnapshot, CITY_WITH_BASE, withMiamiTestBlock, DAY_LENGTH_S, NIGHT_DAY_HOUR, hourOfEpoch, wireDayClock, type DayClock, CloseCode, decode, encode, initPhysics, MessageType, PROTOCOL_VERSION, ProtocolError, SNAPSHOT_EVERY_TICKS, TICK_DT, type JoinMessage, type BankStateMessage, type CasinoStateMessage, type MarketStateMessage, type EstateStateMessage, type SpearStateMessage, type Armory, type SkateRunMessage, type SkydiveStateMessage, type ZombieStateMessage, type BarricadesMessage, type InfectedStateMessage, type GearStateMessage, type GunStoreStateMessage, type DrinkStateMessage, type LooksMessage, type BirdStateMessage, type PropStateMessage, type WallStateMessage, type RebuildMessage, type ToppleMessage, type PedSnapshot, type Role, GAME_MODES, type GameMode, type BuildingFireMessage, type BountyStateMessage, type DeathMessage, type StuntEventMessage, type RaceStateMessage, type GearItem, type FishMarketStateMessage, type TruckStateMessage, type SmuggleStateMessage, type FishingStateMessage, type FishingLinesMessage, type FortGunsMessage, type FerryTripMessage } from '@game/shared';
 import { FixedLoop, systemClock, type Clock } from './loop';
 import { seededDecks, seededRandom } from './casino';
 import { primePhysicsStep, warmUp } from './warmup';
@@ -120,7 +120,7 @@ export interface GameServerOptions {
   armory?: Armory | undefined;
   /** Real seconds per in-game day (DAY_MINUTES; default 48 minutes). 0 stops the clock. */
   dayLength?: number | undefined;
-  /** Every room starts at this hour (DAY_START_HOUR). Default: the hour a wall-clock-driven day shows now, so every room and every instance after a deploy share one sky. */
+  /** Rooms other than Night start at this hour (DAY_START_HOUR). Default: the hour a wall-clock-driven day shows now, so every room and every instance after a deploy share one sky. */
   dayStartHour?: number | undefined;
   /** Directory holding the built client. When set, the server also serves the page and assets. */
   staticDir?: string | undefined;
@@ -185,14 +185,19 @@ interface RoomNet {
 
 type StateMessage = GunStoreStateMessage | CasinoStateMessage | BankStateMessage | MarketStateMessage | EstateStateMessage | SpearStateMessage | SkateRunMessage | SkydiveStateMessage | GearStateMessage | DrinkStateMessage | LooksMessage | ZombieStateMessage | BarricadesMessage | InfectedStateMessage | BirdStateMessage | PropStateMessage | WallStateMessage | RebuildMessage | ToppleMessage | BuildingFireMessage | BountyStateMessage | DeathMessage | StuntEventMessage | RaceStateMessage | FishMarketStateMessage | TruckStateMessage | SmuggleStateMessage | FishingStateMessage | FishingLinesMessage | FortGunsMessage | FerryTripMessage;
 
+// Resolve the clock once, at room creation. Night leaves all the other city options alone.
+export function gameRoomOptions(options: GameServerOptions, mode: GameMode) {
+  const length = options.dayLength ?? DAY_LENGTH_S;
+  const day: DayClock = mode === 'night'
+    ? { length: 0, start: NIGHT_DAY_HOUR }
+    : wireDayClock({ length, start: options.dayStartHour ?? hourOfEpoch(Date.now(), length) });
+  return { mode, day, traffic: options.traffic ?? 0, peds: options.peds ?? 0, police: options.police ?? false, ...(options.policeOn === undefined ? {} : { policeOn: options.policeOn }), startingCash: options.startingCash ?? 0, startingHeat: options.startingHeat ?? 0, marine: options.marine ?? false, ...(options.dogs ? { dogs: options.dogs } : {}), ...(options.dogAt ? { dogAt: options.dogAt } : {}), drawbridges: options.drawbridges ?? true, ...(options.spawn ? { spawn: options.spawn } : {}), ...(options.carAt ? { carAt: options.carAt } : {}), ...(options.pedAt ? { pedAt: options.pedAt } : {}), ...(options.blastAt ? { blastAt: options.blastAt } : {}), ...(options.toppleAt ? { toppleAt: options.toppleAt } : {}), ...(options.glassAt ? { glassAt: options.glassAt } : {}), ...(options.fireAt ? { fireAt: options.fireAt } : {}), ...(options.armory ? { armory: options.armory } : {}), ...(options.zombieStartPoints ? { zombieStartPoints: options.zombieStartPoints } : {}), ...(options.startingGear?.length ? { startingGear: options.startingGear } : {}), ...(options.truckFirstSeconds !== undefined ? { truckFirstSeconds: options.truckFirstSeconds } : {}), ...(options.truckOpen ? { truckOpen: true } : {}), ...(options.precisionIslands?.length ? { precisionIslands: options.precisionIslands } : {}), smuggling: options.smuggling ?? false, ...(options.smuggleAt ? { smuggleAt: options.smuggleAt } : {}), warships: options.warships ?? 0, ...(options.shipHits ? { shipHits: options.shipHits } : {}), ...(options.miamiDestruction === undefined ? {} : { miamiDestruction: options.miamiDestruction }), ...(options.rebuildAfter ? { rebuildAfter: options.rebuildAfter } : {}), truck: (options.traffic ?? 0) > 0 || options.truckFirstSeconds !== undefined };
+}
+
 export async function startGameServer(options: GameServerOptions): Promise<GameServer> {
   await initPhysics();
   const clock = options.clock ?? systemClock;
-  const roomOptions = { traffic: options.traffic ?? 0, peds: options.peds ?? 0, police: options.police ?? false, ...(options.policeOn === undefined ? {} : { policeOn: options.policeOn }), startingCash: options.startingCash ?? 0, startingHeat: options.startingHeat ?? 0, marine: options.marine ?? false, ...(options.dogs ? { dogs: options.dogs } : {}), ...(options.dogAt ? { dogAt: options.dogAt } : {}), drawbridges: options.drawbridges ?? true, ...(options.spawn ? { spawn: options.spawn } : {}), ...(options.carAt ? { carAt: options.carAt } : {}), ...(options.pedAt ? { pedAt: options.pedAt } : {}), ...(options.blastAt ? { blastAt: options.blastAt } : {}), ...(options.toppleAt ? { toppleAt: options.toppleAt } : {}), ...(options.glassAt ? { glassAt: options.glassAt } : {}), ...(options.fireAt ? { fireAt: options.fireAt } : {}), ...(options.armory ? { armory: options.armory } : {}), ...(options.zombieStartPoints ? { zombieStartPoints: options.zombieStartPoints } : {}), ...(options.startingGear?.length ? { startingGear: options.startingGear } : {}), ...(options.truckFirstSeconds !== undefined ? { truckFirstSeconds: options.truckFirstSeconds } : {}), ...(options.truckOpen ? { truckOpen: true } : {}), ...(options.precisionIslands?.length ? { precisionIslands: options.precisionIslands } : {}), smuggling: options.smuggling ?? false, ...(options.smuggleAt ? { smuggleAt: options.smuggleAt } : {}), warships: options.warships ?? 0, ...(options.shipHits ? { shipHits: options.shipHits } : {}), ...(options.miamiDestruction === undefined ? {} : { miamiDestruction: options.miamiDestruction }), ...(options.rebuildAfter ? { rebuildAfter: options.rebuildAfter } : {}), truck: (options.traffic ?? 0) > 0 || options.truckFirstSeconds !== undefined };
-  const dayLength = options.dayLength ?? DAY_LENGTH_S;
   const layout = options.miamiTestBlock ? withMiamiTestBlock(CITY_WITH_BASE) : CITY_WITH_BASE;
-  // Server-side, at room creation only (never in the tick): a room made now picks up where the shared sky is.
-  const dayClockNow = (): DayClock => wireDayClock({ length: dayLength, start: options.dayStartHour ?? hourOfEpoch(Date.now(), dayLength) });
   // Before the first room: V8 compiles the tick's code (a chase, a crash, gunfire) on a room nobody is in.
   if (options.warmUpTicks) {
     // First, while the process is small, V8's compile of Rapier's step (its biggest single allocation, warmup.ts).
@@ -201,7 +206,7 @@ export async function startGameServer(options: GameServerOptions): Promise<GameS
     const start = performance.now();
     // The polygon buildings' code (no Miami data: that loads at a room's first wake), for the warm-up's made-up first hit.
     const miamiPoly = options.miamiDestruction === false ? undefined : await import('@game/shared/miami-poly');
-    const w = warmUp((extra) => new Room(CITY_WITH_BASE, { ...roomOptions, ...extra, mode: 'free', day: dayClockNow() }), options.warmUpTicks, undefined, miamiPoly);
+    const w = warmUp((extra) => new Room(CITY_WITH_BASE, { ...gameRoomOptions(options, 'free'), ...extra }), options.warmUpTicks, undefined, miamiPoly);
     console.log(`Warmed up: ${w.ticks} ticks in ${Math.round(performance.now() - start)} ms (${w.cruisers} cruisers, ${w.officers} officers, ${w.chunks} chunks down)`);
   }
   // Real Miami's data tables: one loader for the process, handed to every room (never to the warm-up's), read from the
@@ -211,7 +216,7 @@ export async function startGameServer(options: GameServerOptions): Promise<GameS
   const rooms = new RoomManager(
     // Every room plays the whole world, the military island included. Zombie Survival is the same living city
     // (pedestrians, traffic, police) with an outbreak on top.
-    (_index, mode) => new Room(layout, { ...roomOptions, mode, day: dayClockNow(), miamiTables, ...(options.casinoSeed === undefined ? {} : { casino: { makeDeck: seededDecks(options.casinoSeed), random: seededRandom(options.casinoSeed) } }) }),
+    (_index, mode) => new Room(layout, { ...gameRoomOptions(options, mode), miamiTables, ...(options.casinoSeed === undefined ? {} : { casino: { makeDeck: seededDecks(options.casinoSeed), random: seededRandom(options.casinoSeed) } }) }),
     {
       capacity: options.roomCapacity ?? DEFAULT_ROOM_OPTIONS.capacity,
       maxRooms: options.maxRooms ?? DEFAULT_ROOM_OPTIONS.maxRooms,

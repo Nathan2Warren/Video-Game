@@ -1,8 +1,8 @@
-import { GAME_MODES, isGameMode, PROTOCOL_VERSION, ROOM_ID_PATTERN, type GameMode } from '@game/shared';
+import { GAME_MODES, isFreeRoam, isGameMode, PROTOCOL_VERSION, ROOM_ID_PATTERN, type GameMode } from '@game/shared';
 
 /** Why the home screen came back, when it wasn't the player's choice. */
 export type HomeNotice = { kind: 'full' | 'gone' | 'version' | 'replaced' | 'lost' | 'error' | 'signin' | 'saves' }
-  | { kind: 'access'; miamiRoom?: string };
+  | { kind: 'access'; room?: string; mode?: GameMode; at?: string };
 
 /** One row of the room browser, as GET /api/rooms sends it. */
 export interface LobbyRoom {
@@ -23,15 +23,16 @@ export interface LobbyState {
   open: Partial<Record<GameMode, string>>;
 }
 
-/** The home screen's mode cards, in GAME_MODES order. */
+/** The home screen's mode cards. */
 export const MODE_CARDS: Record<GameMode, { title: string; blurb: string }> = {
-  free: { title: 'Free Roam', blurb: 'The open city: cars, heists, the casino, and the police on your tail.' },
-  zombies: { title: 'Zombie Survival', blurb: 'An outbreak in the living city. Anyone bitten turns. The police fight them too. Last as long as you can.' },
+  free: { title: 'Free Roam', blurb: 'Cars, heists and the casino in the open city.' },
+  night: { title: 'Free Roam: Night', blurb: 'The same city, always at 10 PM.' },
+  zombies: { title: 'Zombie Survival', blurb: 'Anyone bitten turns. Stay alive as long as you can.' },
   military: { title: 'Free Roam + Base', blurb: 'The open city with the military island, while it is being built.' },
 };
 
 /** The modes the home screen offers. The military island's rooms are reached only by `?military` while it is built. */
-export const HOME_MODES: readonly GameMode[] = GAME_MODES.filter((m) => m !== 'military');
+export const HOME_MODES: readonly GameMode[] = ['free', 'night', 'zombies'];
 
 /** The mode a home screen opens on: the one this browser played last, if it's one we know. */
 export function initialMode(stored: string | null): GameMode {
@@ -76,10 +77,11 @@ export function parseLobby(value: unknown): LobbyState | null {
   return { protocol: v.protocol, capacity: typeof v.capacity === 'number' ? v.capacity : 0, maxRooms: typeof v.maxRooms === 'number' ? v.maxRooms : rooms.length, draining: v.draining === true, rooms, open };
 }
 
-export const allowsMiami = (mode: GameMode): boolean => mode === 'free';
+export const allowsMiami = isFreeRoam;
 
 export interface LobbyRow extends LobbyRoom {
   miami: boolean;
+  moon: boolean;
   full: boolean;
   /** Whether the row plays the mode picked on the home screen (those come first). */
   picked: boolean;
@@ -107,7 +109,7 @@ export function lobbyView(state: LobbyState | null, mode: GameMode = 'free', pro
   if (!state) return { stale: false, canPlay: true, create: '', rooms: [], note: '', load: '' };
   const stale = state.protocol !== protocol;
   const rooms = state.rooms
-    .map((r) => ({ ...r, miami: allowsMiami(r.mode), full: r.players >= r.capacity, picked: r.mode === mode }))
+    .map((r) => ({ ...r, moon: r.mode === 'night', miami: allowsMiami(r.mode), full: r.players >= r.capacity, picked: r.mode === mode }))
     .sort((a, b) => Number(b.picked) - Number(a.picked));
   const mine = rooms.filter((r) => r.picked);
   const everyFull = state.rooms.length >= state.maxRooms && mine.every((r) => r.full);

@@ -40,7 +40,7 @@ test.afterAll(() => {
   }
 });
 
-interface GameDebug { room: string; snapshots: number; status: string; remotes: unknown[] }
+interface GameDebug { room: string; snapshots: number; status: string; remotes: unknown[]; holdFrames: boolean }
 const debug = (page: Page) => page.evaluate(() => {
   const g = (window as unknown as { __game?: GameDebug }).__game;
   return g ? { room: g.room, snapshots: g.snapshots, status: g.status } : null;
@@ -71,11 +71,22 @@ test('two players join the same room from the list; a third finds it full and is
   await expect(a.locator('.home-new')).toBeDisabled();
   await expect(a.locator('.home-as')).toContainText('guest');
 
-  // Two players Join the same room from the list.
-  for (const page of [a, b]) {
+  const join = async (page: Page) => {
     await row(page).getByRole('button', { name: 'Join', exact: true }).click();
     await expect.poll(async () => (await debug(page))?.snapshots ?? 0).toBeGreaterThan(2);
     expect((await debug(page))!.room).toBe('bay-1');
+  };
+  await join(a);
+  // A room-list click bypasses the ?play navigation hook in fixtures.ts.
+  // Give the second join the same CPU headroom while A stays connected.
+  const holdFirst = (hold: boolean) => a.evaluate((value) => {
+    (window as unknown as { __game: GameDebug }).__game.holdFrames = value;
+  }, hold);
+  await holdFirst(true);
+  try {
+    await join(b);
+  } finally {
+    await holdFirst(false);
   }
   // Each sees the other.
   for (const page of [a, b]) {

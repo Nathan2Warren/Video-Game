@@ -700,43 +700,50 @@ test('a player gets into the Cheetah and the other player sees it drive off', as
   const walkMs = 20_000 + Math.min(25_000, (Math.hypot(car.x - self.x, car.z - self.z) / 4) * 1000);
   // Read and steer in A's frame. Waiting on A, then B, then A again for
   // each adjustment left the keys pointed at a position several frames old.
-  type Driver = GameDebug & { vehicles: Car[]; setYaw(yaw: number): void };
-  const reached = await a.waitForFunction(() => {
+  type Driver = GameDebug & {
+    vehicles: Car[]; setYaw(yaw: number): void;
+    driving: number; boardable: number; lastUseAt?: number;
+  };
+  // Traffic can shunt the car again between the two distance measurements
+  // and the Use input. Keep steering until the game offers the correct car.
+  const approach = (board: boolean) => {
     const g = (window as unknown as { __game: Driver }).__game;
+    if (g.driving) return true;
     const s = g.self;
     const c = g.vehicles.find((v) => v.id === 1);
     if (!s || !c) return false;
     const d = Math.hypot(s.x - c.x, s.z - c.z);
-    const moving = d >= 4;
+    const moving = d >= 3.5 || g.boardable !== c.id;
     if (moving) g.setYaw(Math.atan2(s.x - c.x, s.z - c.z));
     // Sprint only in the distance. At walking speed the last metre
     // leaves time to stop without circling the car on a slow renderer.
     g.press('ShiftLeft', d > 14);
     g.press('AltLeft', moving && d < 5);
     g.press('KeyW', moving);
-    return moving ? false : { x: s.x, z: s.z, distance: d };
-  }, undefined, { timeout: walkMs }).catch(async (e: Error) => {
+    if (moving) return false;
+    if (!board) return { x: s.x, z: s.z, distance: d };
+    // Use is edge-triggered, like a touch tap. Check the seat and emit the
+    // edge in one browser frame. A stumble can consume the first press.
+    const now = performance.now();
+    if (g.lastUseAt === undefined || now - g.lastUseAt >= 2_000) {
+      g.press('KeyE', true);
+      g.press('KeyE', false);
+      g.lastUseAt = now;
+    }
+    return false;
+  };
+  const reached = await a.waitForFunction(approach, false, { timeout: walkMs }).catch(async (e: Error) => {
     const last = { me: await game(a, (g) => g.self), car: await cheetah() };
     throw new Error(`A never reached the Cheetah: ${e.message}\n${JSON.stringify(last)}`);
   });
   const stop = await reached.jsonValue();
-  if (!stop) throw new Error('Missing approach distance');
+  if (!stop || stop === true) throw new Error('Missing approach distance');
   expect(stop.distance).toBeLessThan(4);
   const parked = (await cheetah())!;
   expect(Math.hypot(stop.x - parked.x, stop.z - parked.z), 'distance to the car B sees').toBeLessThan(4);
 
-  // Tap E again while A is still on foot, as drive-by.spec does: a busy runner can draw no frame inside a 100 ms tap,
-  // so the client never sends it, and Use is ignored mid-stumble (failed this way on CI with A 4 m from the car, #1154).
-  // Never while seated: E gets out.
-  const driving = () => game(a, (g) => (g as unknown as { driving: number }).driving);
-  await expect.poll(async () => {
-    if ((await driving()) !== 0) return true;
-    await game(a, (g) => g.press('KeyE', true));
-    await a.waitForTimeout(100);
-    await game(a, (g) => g.press('KeyE', false));
-    return false;
-  }, { timeout: 15_000, intervals: [2_000] }).toBe(true);
-  expect(await driving()).toBe(1);
+  await a.waitForFunction(approach, true, { timeout: 15_000 });
+  expect(await game(a, (g) => (g as Driver).driving)).toBe(1);
   // Require the seat change on the other client before measuring movement.
   await expect.poll(async () => (await cheetah())?.driver).toBe(idA);
 

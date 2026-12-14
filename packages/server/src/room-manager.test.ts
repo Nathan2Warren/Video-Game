@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { CloseCode } from '@game/shared';
+import { CloseCode, GAME_MODES, isFreeRoam, modeOfRoomId } from '@game/shared';
 import type { Room } from './room';
 import { RoomManager, type RoomManagerOptions } from './room-manager';
 
@@ -151,7 +151,29 @@ describe('RoomManager', () => {
     expect(rooms.named('zombie-1')).toBe(CloseCode.NoRoom);
   });
 
+  it('keeps night rooms on their own numbers and counts them against the shared maximum', () => {
+    const { rooms, fill } = setup({ maxRooms: 3 });
+    expect(GAME_MODES).toEqual(['free', 'zombies', 'military', 'night']);
+    expect(GAME_MODES.filter(isFreeRoam)).toEqual(['free', 'night']);
+    expect(modeOfRoomId('night-13')).toBe('night');
+    expect(modeOfRoomId('night-bay-1')).toBe('free');
+    expect(rooms.list().map((slot) => slot.id)).toEqual(['bay-1']);
+    expect(rooms.nextId('night')).toBe('night-1');
+    const first = rooms.quick('night')!;
+    expect(first).toMatchObject({ id: 'night-1', name: 'Night 1', mode: 'night' });
+    fill(first.id, 1);
+    expect(rooms.quick('night')).toBe(first);
+    expect(rooms.quick('free')).toBe(rooms.first);
+    fill(first.id, 3);
+    expect(rooms.quick('night')).toMatchObject({ id: 'night-2', name: 'Night 2', mode: 'night' });
+    expect(rooms.quick('zombies')).toBeNull();
+    expect(rooms.nextId('free')).toBeNull();
+    expect(rooms.named('night-3')).toBe(CloseCode.NoRoom);
+    expect(setup().rooms.named('night-2')).toMatchObject({ id: 'night-2', mode: 'night' });
+  });
+
   it('refuses a free-roam name that would clash with another mode\'s rooms', () => {
     expect(() => setup({ baseName: 'Zombies' })).toThrow(/clashes/);
+    expect(() => setup({ baseName: 'Night' })).toThrow(/clashes/);
   });
 });

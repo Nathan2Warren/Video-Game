@@ -3370,7 +3370,10 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   // A slow first render can outlast the resume grace. A valid token still wins on the server.
   // Only a replacement character created before play begins inherits the original destination.
   const startingMiami = () => join.at === 'miami' && !loading.finished;
-  const saveRetry = (room: string) => saveRejoin(freshMiami() ? { room, start: 'miami' } : { room, resume });
+  const saveRetry = (room: string) => saveRejoin({
+    room, ...(!room && join.mode === 'night' && { mode: 'night' }),
+    ...(freshMiami() ? { start: 'miami' } : { resume }),
+  });
   let reconnectTries = 0;
   let reconnectTimer = 0;
   /** Tests: how long the next reconnect waits at least (ms), standing in for a page frozen that long. */
@@ -4264,7 +4267,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       // The saved code was missing or has changed: forget it, and the home screen asks again.
       if (code === ACCESS_CODE_CLOSE) {
         clearAccessCode();
-        return end(freshMiami() ? { kind: 'access', miamiRoom: roomId } : { kind: 'access' });
+        return end({ kind: 'access', room: roomId, mode: join.mode, ...(!playerId && !resume && join.at && { at: join.at }) });
       }
       // Anything else is a drop (lost signal, a backgrounded tab): keep trying while the server holds our player.
       if (reconnectTries >= RECONNECT_TRIES) return end({ kind: 'lost' });
@@ -8385,11 +8388,11 @@ function boot(): void {
   const rejoin = rejoinFor(takeRejoin(), params);
   // /preview: the lobby and its music for anyone, with no way into the game (a link to show friends).
   if (isPreviewPath(location.pathname)) hideHome = showHome({ preview: true, onPlay: () => {} });
-  else if (rejoin) enter(rejoin.room, modeOfRoomId(rejoin.room), rejoin.resume, rejoin.start);
+  else if (rejoin) enter(rejoin.room, rejoin.mode ?? modeOfRoomId(rejoin.room), rejoin.resume, rejoin.start);
   else if (params.has('room')) enter(params.get('room')!, modeOfRoomId(params.get('room')!));
   else if (params.has('military')) enter('', 'military');
   // ?at=<place> (or x,z[,yaw]) quick-joins free roam and starts there; ?at=list lists the places as links.
-  else if (placeLink !== null && placeLink !== 'list') enter('', 'free', undefined, placeLink);
+  else if (placeLink !== null && placeLink !== 'list') enter('', playMode === 'night' ? 'night' : 'free', undefined, placeLink);
   else if (placeLink === 'list') {
     home();
     hidePlaces = showPlaceList();

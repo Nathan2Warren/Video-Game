@@ -1,4 +1,4 @@
-import { addPrecisionStatics, CRASH_TEST_PLACE, inBay, inMiamiExtent, isCoastalGun, isMiamiDistrict, MIAMI_SEA, MIAMI_SPAWNS, MIAMI_ZONE_REACH, miamiDistance, POLY_INDEX, resolvePlace, startSwimming, SWIM_REST_Y, withPrecisionIslands } from '@game/shared';
+import { addPrecisionStatics, CRASH_TEST_PLACE, inBay, inMiamiExtent, isCoastalGun, isFreeRoam, isMiamiDistrict, MIAMI_SEA, MIAMI_SPAWNS, MIAMI_ZONE_REACH, miamiDistance, POLY_INDEX, resolvePlace, startSwimming, SWIM_REST_Y, withPrecisionIslands } from '@game/shared';
 import { provideMiamiCoast } from '@game/shared/miami-crossings-code';
 import { COAST_PIECES } from '@game/shared/miami-coast';
 import { COAST_LANDINGS } from '@game/shared/miami-crossings';
@@ -386,6 +386,7 @@ export class Room {
   private fireAt: { x: number; y: number; z: number; tick: number } | null;
 
   constructor(layout: BlockLayout = CITY_WITH_BASE, options: { traffic?: number; peds?: number; seed?: number; police?: boolean; policeOn?: boolean; cruisers?: boolean; startingCash?: number; startingHeat?: number; marine?: boolean | 'gators'; dogs?: number; dogAt?: { x: number; z: number; yaw: number }; wallet?: Wallet; casino?: CasinoOptions; spawn?: { x: number; z: number; yaw: number; y?: number }; carAt?: { x: number; z: number; yaw: number; model?: number; driver?: number; police?: boolean }; pedAt?: { x: number; z: number; yaw: number }; armory?: Armory; zombieStartPoints?: number; startingGear?: readonly GearItem[]; truck?: boolean; truckFirstSeconds?: number; truckOpen?: boolean; drawbridges?: boolean; mode?: GameMode; day?: DayClock; rebuildAfter?: number; blastAt?: { x: number; y: number; z: number; tick: number } | readonly { x: number; y: number; z: number; tick: number }[]; toppleAt?: { building: string; dir: 0 | 1 | 2 | 3 | 4; tick: number }; fireAt?: { x: number; y: number; z: number; tick: number }; glassAt?: { x: number; y: number; z: number; r: number }; k9s?: boolean; smuggling?: boolean; smuggleAt?: { x: number; z: number; tick: number }; warships?: number; shipHits?: { count: number; tick: number }; miamiLingerSeconds?: number; districtLingerSeconds?: number; miamiDestruction?: boolean; miamiPolyCap?: number; miamiTables?: MiamiTables | null; precisionIslands?: readonly { x: number; z: number }[]; miamiLamps?: () => Promise<MiamiLampRecords>; miamiTrees?: () => Promise<MiamiTreeRecords>; miamiFurniture?: () => Promise<MiamiFurnitureRecords> } = {}) {
+    this.mode = options.mode ?? 'free';
     this.day = options.day ?? { length: DAY_LENGTH_S, start: DEFAULT_START_HOUR };
     // Real Miami's coast rings (25 KB, kept out of the client's first download: world/miami/lands.ts), with the seawall's
     // gaps where the crossings land. The server holds them from its first room on, before anything works out a ground,
@@ -415,7 +416,7 @@ export class Room {
     this.districts = new Districts(this.sim, (name, force) => this.rebuilds.restoreDistrict(name, force), { only: (d) => !isMiamiDistrict(d.name), ...(options.districtLingerSeconds === undefined ? {} : { lingerSeconds: options.districtLingerSeconds }) });
     this.sim.spawnVehicles();
     // The destroyer at her anchorage (warship.ts), Free Roam only: zombies can't reach a ship, so it'd be a safe haven.
-    if ((options.warships ?? 0) > 0 && (options.mode ?? 'free') === 'free') this.sim.spawnWarships(WARSHIP_ANCHORAGES.slice(0, options.warships));
+    if ((options.warships ?? 0) > 0 && isFreeRoam(this.mode)) this.sim.spawnWarships(WARSHIP_ANCHORAGES.slice(0, options.warships));
     // Turtle Rocks battery's guns (coastal-guns.ts), where the layout has the key.
     this.sim.spawnCoastalGuns();
     if (options.carAt) {
@@ -471,7 +472,6 @@ export class Room {
     this.dogs.populate(0);
     // A dog tied up at a fixed spot (end-to-end tests that need one that stays put).
     if (options.dogAt) this.dogs.tie(options.dogAt.x, options.dogAt.z, options.dogAt.yaw, 0);
-    this.mode = options.mode ?? 'free';
     // Zombie Survival starts everyone at the plaza its waves were laid out around.
     this.spawn = options.spawn ?? (this.mode === 'zombies' ? { x: ZOMBIE_ZONE.x, z: ZOMBIE_ZONE.z, yaw: 0 } : undefined);
     this.combat = new Combat(this.sim, (id, waited) => this.respawnPoint(id, waited), () => this.tick, this.peds);
@@ -706,7 +706,7 @@ export class Room {
       })
       : null;
     // The cash truck: rooms that ask for it (the game server does in rooms with traffic); never in zombie rooms.
-    this.truck = this.mode !== 'zombies' && (options.truck ?? options.truckFirstSeconds !== undefined)
+    this.truck = isFreeRoam(this.mode) && (options.truck ?? options.truckFirstSeconds !== undefined)
       ? new ArmoredTruck(this.sim, this.traffic, createRng((options.seed ?? 1) + 47), {
         record: (id, crime, tick) => this.police.record(id, crime, tick),
         give: (id, amount, reason) => this.economy.give(id, amount, reason),

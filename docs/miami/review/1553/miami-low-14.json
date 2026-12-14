@@ -1,0 +1,18 @@
+{
+  "drawCalls": 77,
+  "triangles": 131482,
+  "texturesSize": 162311696,
+  "stats": "1 fps  p95 1213.4 ms  worst 1213 ms\nlow webgl2  77 draws  131k tris",
+  "room": "bay-1",
+  "hour": 14,
+  "day": {
+    "length": 0,
+    "start": 14
+  },
+  "status": "connected",
+  "id": 1,
+  "x": 4685,
+  "z": -8148,
+  "lights": 0,
+  "errors": []
+}

@@ -23,6 +23,8 @@ export const DEFAULT_START_HOUR = 16.5;
  * the cycle back on). Bright afternoon, sun well up: the look the daytime colour grade was tuned for.
  */
 export const FROZEN_DAY_HOUR = 14;
+/** Free Roam Night holds this hour even when the other rooms have a running clock. */
+export const NIGHT_DAY_HOUR = 22;
 
 const wrap24 = (h: number): number => ((h % 24) + 24) % 24;
 

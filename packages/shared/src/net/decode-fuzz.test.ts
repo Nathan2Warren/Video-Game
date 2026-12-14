@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PROTOCOL_VERSION } from '../constants';
-import { decode, MessageType, ProtocolError } from './codec';
+import { decode, encode, MessageType, ProtocolError } from './codec';
 import { OWNER_UNLOCK_TYPE } from './look-codec';
 
 /** Small seeded generator so a failure reproduces from its seed. */
@@ -42,6 +42,23 @@ describe('decode on hostile bytes', () => {
   it('still decodes a whole OwnerUnlock', () => {
     const bytes = new Uint8Array([PROTOCOL_VERSION, OWNER_UNLOCK_TYPE, 4, 65, 66, 67, 68]);
     expect(decode(bytes)).toEqual({ type: OWNER_UNLOCK_TYPE, code: 'ABCD' });
+  });
+
+  it('accepts Night at byte 3 in both session messages and rejects the next unknown mode', () => {
+    const join = { type: MessageType.Join, room: '', mode: 'night', resume: '', ticket: '' } as const;
+    const hello = {
+      type: MessageType.Hello, playerId: 1, tick: 2, room: 'night-1', roomName: 'Night 1', mode: 'night', capacity: 10,
+      resume: 'ab'.repeat(16), resumed: false, day: { length: 0, start: 22 }, name: 'Guest', account: false, miamiData: 0, miamiDestruction: true,
+    } as const;
+    // Skip the two-byte header, Hello's player id and tick, and each length-prefixed ASCII field.
+    for (const [message, index] of [[join, 2 + 1], [hello, 2 + 8 + 1 + hello.room.length + 1 + hello.roomName.length]] as const) {
+      const bytes = new Uint8Array(encode(message));
+      expect(bytes[index]).toBe(3);
+      for (let n = index + 1; n < bytes.length; n++) decodeOrProtocolError(bytes.subarray(0, n));
+      expect(decode(bytes)).toEqual(message);
+      bytes[index] = 4;
+      expect(() => decode(bytes)).toThrow(ProtocolError);
+    }
   });
 
   it('throws only ProtocolError for random bodies of every message type and every short length', () => {

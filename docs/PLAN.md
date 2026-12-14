@@ -2148,7 +2148,7 @@ Chunk count goes with footprint area times height. A rough count from the destru
 
 The owner took every recommended pick ("Yeah, that's fine"). Still spec only: nothing is built until they say go.
 
-1. **Night:** a "Free Roam: Night" choice in the lobby, its rooms held at 22:00. Other rooms stay at 14:00.
+1. **Night** is built in #1553. Choose "Free Roam: Night" in the lobby or use `?play=night`. Its rooms hold at 22:00. The other rooms default to 14:00.
 2. **Destruction:** the Ocean Drive hotels, the clubs and the Washington Avenue heroes are destructible through lazy destruction tables per district (D0); filler is solid.
 3. **Crowds:** build the instanced crowd tier (about 120 people in view on Medium, 50 on Low).
 4. **The brother's south side:** the Deco District is ours; if he supplies South Pointe, it meets this slice at z -170.
