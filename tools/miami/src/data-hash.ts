@@ -32,6 +32,9 @@ export const EXTRA_SHIPPED_DATA: readonly string[] = [
   'assets/miami/streets.json',
   'assets/miami/landuse.json',
   'assets/miami/buildings.json',
+  'assets/miami/kit.json',
+  // miami/kit-outlines picks the footprints the blockout lacks (already hashed with the shared directory).
+  'packages/shared/src/world/miami/blockout-data.ts',
 ];
 
 function collect(dir: string, out: string[]): void {
@@ -52,7 +55,7 @@ export function shippedDataFiles(): string[] {
   const out: string[] = [];
   collect(MIAMI_SHARED_DIR, out);
   for (const extra of EXTRA_SHIPPED_DATA) collect(join(ROOT, extra), out);
-  return out.map((p) => relative(ROOT, p).split('\\').join('/')).sort();
+  return [...new Set(out.map((p) => relative(ROOT, p).split('\\').join('/')))].sort();
 }
 
 /** 8 hex digits (32 bits: it rides the Hello as a u32) of a SHA-256 over every shipped file's path and bytes. */

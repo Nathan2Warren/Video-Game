@@ -42,7 +42,7 @@ export const districtTableId = (district: MiamiDistrictChunk, kind: DistrictTabl
 // Minimap rows overlap district edges, unlike the single-owner scenery tables.
 export const districtMapId = (district: MiamiDistrictChunk) => `miami/${district}-map` as const;
 export const MIAMI_TABLE_IDS = [
-  'miami/ground', 'miami/bathymetry', 'miami/places', 'miami/lamps', 'miami/trees', 'miami/crossings', 'miami/furniture', 'miami/districts', 'miami/map',
+  'miami/ground', 'miami/bathymetry', 'miami/places', 'miami/lamps', 'miami/trees', 'miami/crossings', 'miami/furniture', 'miami/districts', 'miami/map', 'miami/kit', 'miami/kit-outlines',
   ...MIAMI_DISTRICT_CHUNKS.map(districtMapId),
   ...MIAMI_DISTRICT_CHUNKS.flatMap((d) => DISTRICT_TABLES.map((t) => districtTableId(d, t))),
 ] as const;
@@ -158,7 +158,8 @@ export async function sectionData(file: MiamiTableFile, s: MiamiTableSection, in
  * - `str`: Uint32Array indexing the string table (meta `strings`: deduplicated, in the strings section)
  * - `line`: a polyline per record: Uint32Array offsets (records + 1, in points) then Float32Array x, z pairs
  */
-export type MiamiColumnType = 'f32' | 'cm16' | 'u8' | 'u32' | 'str' | 'line';
+/** `varint`: unsigned LEB128, one a record, read as a Uint32Array (small counts and steps pack to a byte or two). */
+export type MiamiColumnType = 'f32' | 'cm16' | 'u8' | 'u32' | 'str' | 'line' | 'varint';
 export interface MiamiColumn {
   readonly name: string;
   readonly type: MiamiColumnType;
@@ -182,6 +183,19 @@ export function columnView(type: MiamiColumnType, data: Uint8Array, records: num
     case 'u32':
     case 'str':
       return new Uint32Array(buffer, byteOffset, records);
+    case 'varint': {
+      const out = new Uint32Array(records);
+      for (let i = 0, at = 0; i < records; i++) {
+        let v = 0;
+        for (let shift = 0; ; shift += 7) {
+          const b = data[at++]!;
+          v += (b & 127) * 2 ** shift;
+          if (b < 128) break;
+        }
+        out[i] = v;
+      }
+      return out;
+    }
     case 'line': {
       const offsets = new Uint32Array(buffer, byteOffset, records + 1);
       const points = new Float32Array(buffer, byteOffset + (records + 1) * 4, offsets[records]! * 2);

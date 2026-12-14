@@ -7,6 +7,7 @@ export * from './bathymetry';
 export * from './ground-pack';
 export * from './ground-store';
 export * from './places';
+export * from './kit';
 export * from './furniture';
 export * from './waterfront';
 export * from './street-lights';

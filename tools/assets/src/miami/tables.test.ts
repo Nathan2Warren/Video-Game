@@ -22,6 +22,9 @@ import { encodeColumns, sourcesSha256, writeMiamiTable } from './container';
 import { MIAMI_TABLES } from './registry';
 import { buildMiamiTables } from './build';
 import { readCrossingProfiles } from '../../../../packages/shared/src/world/miami/crossing-profiles';
+import { KIT_ERAS, KIT_RULES, KIT_TYPES, KIT_VARIANTS, MIAMI_KIT_OUTLINE_COLUMNS, MiamiKitTable } from '../../../../packages/shared/src/world/miami/kit';
+import { decodeBlockout, prismRings } from '../../../../packages/shared/src/world/miami/blockout';
+import { MIAMI_BLOCKOUT_DATA } from '../../../../packages/shared/src/world/miami/blockout-data';
 
 const repo = resolve(import.meta.dirname, '../../../..');
 const inflate: Inflate = async (b) => new Uint8Array(inflateRawSync(b));
@@ -225,11 +228,11 @@ describe('Miami tables (#1551)', () => {
 
   it('columnar tables round-trip (floats within 1 mm, heights within 0.5 cm, enums, strings, polylines)', async () => {
     const rows = [
-      { x: 1234.5678, h: 12.345, kind: 'seawall', name: 'Venetian', line: [[0, 0], [10.25, -3.5]] },
-      { x: -8100.001, h: -3.004, kind: 'pier', name: 'Venetian', line: [] },
-      { x: 0, h: 0, kind: 'seawall', name: 'Café Ñ', line: [[1, 2], [3, 4], [5, 6]] },
+      { x: 1234.5678, h: 12.345, kind: 'seawall', name: 'Venetian', line: [[0, 0], [10.25, -3.5]], n: 0 },
+      { x: -8100.001, h: -3.004, kind: 'pier', name: 'Venetian', line: [], n: 0xffffffff },
+      { x: 0, h: 0, kind: 'seawall', name: 'Café Ñ', line: [[1, 2], [3, 4], [5, 6]], n: 300 },
     ];
-    const columns: MiamiColumn[] = [ { name: 'x', type: 'f32' }, { name: 'h', type: 'cm16' }, { name: 'kind', type: 'u8' }, { name: 'name', type: 'str' }, { name: 'line', type: 'line' } ];
+    const columns: MiamiColumn[] = [ { name: 'x', type: 'f32' }, { name: 'h', type: 'cm16' }, { name: 'kind', type: 'u8' }, { name: 'name', type: 'str' }, { name: 'line', type: 'line' }, { name: 'n', type: 'varint' } ];
     const enums = { kind: ['seawall', 'pier'] };
     const { sections, strings } = encodeColumns(rows, columns, (r, c) => (r as Record<string, unknown>)[c.name], enums);
     expect(strings).toEqual(['Venetian', 'Café Ñ']);
@@ -241,6 +244,7 @@ describe('Miami tables (#1551)', () => {
     const kind = (await col(2)) as Uint8Array;
     const name = (await col(3)) as Uint32Array;
     const line = (await col(4)) as { offsets: Uint32Array; points: Float32Array };
+    const n = (await col(5)) as Uint32Array;
     const table = readStrings(await sectionData(file, findSection(file, WHOLE_TABLE, WHOLE_TABLE, STRINGS_COLUMN)!, inflate));
     rows.forEach((r, i) => {
       expect(Math.abs(x[i]! - r.x)).toBeLessThan(0.001);
@@ -249,7 +253,9 @@ describe('Miami tables (#1551)', () => {
       expect(table[name[i]!]).toBe(r.name);
       const pts = [...line.points.subarray(line.offsets[i]! * 2, line.offsets[i + 1]! * 2)];
       expect(pts).toEqual(r.line.flat());
+      expect(n[i]).toBe(r.n);
     });
+    expect(() => encodeColumns([{ n: -1 }], [{ name: 'n', type: 'varint' }], (r) => (r as { n: number }).n)).toThrow(/u32/);
   });
 
   it('refuses a value its column can\'t hold', () => {
@@ -429,5 +435,95 @@ describe('Miami tables (#1551)', () => {
     expect([inTiles, inCells]).toEqual([r.count, r.count]);
     const t = tileAt(r.x[0]!, r.z[0]!);
     expect(r.tiles.get(tileKey(t.tx, t.tz))![0]).toBe(0);
+  });
+
+  it('miami/kit round-trips every footprint and part by id, filed in its building\'s tile, under 40 KB (#1348)', async () => {
+    type Row = [string, number, number, number, number];
+    const src = JSON.parse(readFileSync(join(repo, 'assets/miami/kit.json'), 'utf8')) as { items: Row[]; parts: Row[]; extras: Record<string, { tint?: string; accent?: string; storefront?: string }> };
+    const b = JSON.parse(readFileSync(join(repo, 'assets/miami/buildings.json'), 'utf8')) as { items: { id: string; owner: [number, number] }[]; parts: { id: string; buildingId: string | null; outline: [number, number][] }[] };
+    const file = built.get('miami/kit')!;
+    const bytes = writeMiamiTable(MIAMI_TABLES.find((s) => s.id === 'miami/kit')!.build(repo)).byteLength;
+    expect(bytes, `miami/kit is ${bytes} bytes`).toBeLessThanOrEqual(40 * 1024);
+    const table = await MiamiKitTable.read(file, inflate);
+    expect(table.size).toBe(src.items.length + src.parts.length);
+    for (const [id, t, e, v, r] of [...src.items, ...src.parts]) {
+      const k = table.get(id);
+      expect(k, id).toBeDefined();
+      expect([k!.type, k!.era, k!.variant ?? '', k!.rule], id).toEqual([KIT_TYPES[t], KIT_ERAS[e], KIT_VARIANTS[v], KIT_RULES[r]]);
+      const x = src.extras[id];
+      expect(k!.tint, id).toBe(x?.tint ? parseInt(x.tint.slice(1), 16) : null);
+      expect(k!.storefront, id).toBe(x?.storefront ?? null);
+    }
+    expect(table.get('no-such-footprint')).toBeUndefined();
+    // Each id is filed in the tile of its building's owner point (a part in its building's).
+    const owner = new Map(b.items.map((x) => [x.id, x.owner]));
+    const parent = new Map(b.parts.map((p) => [p.id, p.buildingId]));
+    for (const p of b.parts) if (!p.buildingId) owner.set(p.id, p.outline[0]!); // a part with no building: its first vertex's tile
+    let seen = 0;
+    for (const key of table.tileKeys()) {
+      for (const id of table.tileIds(key)) {
+        const [x, z] = owner.get(id) ?? owner.get(parent.get(id) ?? '')!;
+        const o = miamiToWorld(x, z);
+        const t = tileAt(o.x, o.z);
+        expect(tileKey(t.tx, t.tz), id).toBe(key);
+        seen++;
+      }
+    }
+    expect(seen).toBe(table.size);
+  });
+
+  it('miami/kit maps every blockout prism to its building part, so a tower part gets its own kit (#1348 review)', async () => {
+    const b = JSON.parse(readFileSync(join(repo, 'assets/miami/buildings.json'), 'utf8')) as { parts: { id: string; buildingId: string | null; outline: [number, number][] }[] };
+    const table = await MiamiKitTable.read(built.get('miami/kit')!, inflate);
+    const d = decodeBlockout(MIAMI_BLOCKOUT_DATA);
+    const partById = new Map(b.parts.map((p) => [p.id, p]));
+    const centroid = (pts: readonly (readonly [number, number])[]) => [pts.reduce((s, q) => s + q[0], 0) / pts.length, pts.reduce((s, q) => s + q[1], 0) / pts.length];
+    let mapped = 0;
+    let towers = 0;
+    for (let k = 0; k < d.ids.length; k++) {
+      const id = d.ids[k]!;
+      const n = d.buildingPrism[k + 1]! - d.buildingPrism[k]!;
+      expect(table.partAt(id, 0), id).toBeUndefined();
+      expect(table.prismKit(id, 0), id).toEqual(table.get(id));
+      // Every prism past the base is exactly one part, and none past the last prism.
+      for (let p = 1; p < n; p++) {
+        const part = table.partAt(id, p);
+        expect(part, `${id} prism ${p}`).toBeDefined();
+        const src = partById.get(part!)!;
+        expect(src.buildingId).toBe(id);
+        expect(table.prismKit(id, p)).toEqual(table.get(part!));
+        // The prism's outline is the part's (blockout rings are world metres, quantised; parts packet-local).
+        const ring = prismRings(d, d.buildingPrism[k]! + p)[0]!;
+        const [px, pz] = centroid(src.outline.map(([x, z]) => [x + MIAMI_ORIGIN.x, z + MIAMI_ORIGIN.z] as const));
+        const [rx, rz] = centroid(ring);
+        expect(Math.hypot(px! - rx!, pz! - rz!), `${id} prism ${p} is ${part}`).toBeLessThan(1.5);
+        mapped++;
+        if (table.get(part!)!.type === 'glass-tower' && table.get(id)!.type !== 'glass-tower') towers++;
+      }
+      expect(table.partAt(id, n), id).toBeUndefined();
+    }
+    expect(mapped).toBeGreaterThan(200);
+    expect(towers).toBeGreaterThan(0);
+    expect(table.partAt('no-such-footprint', 1)).toBeUndefined();
+  });
+
+  it('miami/kit-outlines holds exactly the footprints the blockout lacks, packet-local (#1348, ?kitmap only)', async () => {
+    const b = JSON.parse(readFileSync(join(repo, 'assets/miami/buildings.json'), 'utf8')) as { items: { id: string; outline: [number, number][] }[] };
+    const file = built.get('miami/kit-outlines')!;
+    const n = file.records;
+    const ids = columnView('str', await sectionData(file, findSection(file, WHOLE_TABLE, WHOLE_TABLE, 0)!, inflate), n) as Uint32Array;
+    const strings = readStrings(await sectionData(file, findSection(file, WHOLE_TABLE, WHOLE_TABLE, STRINGS_COLUMN)!, inflate));
+    const lines = columnView('line', await sectionData(file, findSection(file, WHOLE_TABLE, WHOLE_TABLE, 1)!, inflate), n) as { offsets: Uint32Array; points: Float32Array };
+    expect(file.meta).toEqual({ columns: MIAMI_KIT_OUTLINE_COLUMNS });
+    const byId = new Map(b.items.map((x) => [x.id, x]));
+    expect(n).toBeGreaterThan(1500);
+    expect(n).toBeLessThan(b.items.length);
+    for (let i = 0; i < n; i++) {
+      const src = byId.get(strings[ids[i]!]!)!;
+      expect(lines.offsets[i + 1]! - lines.offsets[i]!).toBe(src.outline.length);
+      const [x, z] = src.outline[0]!;
+      expect(Math.abs(lines.points[lines.offsets[i]! * 2]! - x)).toBeLessThan(0.001);
+      expect(Math.abs(lines.points[lines.offsets[i]! * 2 + 1]! - z)).toBeLessThan(0.001);
+    }
   });
 });

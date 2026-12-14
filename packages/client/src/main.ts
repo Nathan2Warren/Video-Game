@@ -2163,6 +2163,8 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   // The minimap and the full map (M, or the MAP button on a phone), drawn from the layout.
   const mapUi = new MapUi(layout, (id) => assets.miamiTable(id));
   disposers.push(() => mapUi.dispose());
+  // ?kitmap (#1348): the full map colours real Miami's footprints by kit type (a lazy chunk, fetched only with the flag).
+  if (new URLSearchParams(location.search).has('kitmap')) mapUi.enableKitMap((id) => assets.miamiTable(id));
   const touchControls = touchUi ? mountTouchControls(input.touch) : null;
   // 48 frames is 3.2 s at 15 Hz: the kill cam replays the last 2.5 s of them (kill-cam.ts), and interpolation needs only the newest few.
   // `?buffer=N` keeps N snapshots instead (screenshots replaying a stretch of play in slow time: debug.replay).

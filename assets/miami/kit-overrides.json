@@ -1,0 +1,34 @@
+{
+  "meta": {
+    "frame": "packet-local",
+    "description": "Hand inputs to the kit classifier (#1348, tools/miami/src/kit-classify.ts). `reserved`: footprints a hand-built ticket owns that no landmark table names yet; they are typed `landmark` by R01 (remove an entry when its ticket adds the footprint to landmarks.json: a test fails while an id is both). `overrides`: footprint id to any of type, era, variant, tint (#rrggbb), accent (#rrggbb), storefront (a places.json storefront type) and note; applied after the rules, with rule `override`. The fabric tiles (#1362 on) add their misfits here. No positions: nothing here moves with the frame.",
+    "format": {
+      "reserved": "[{ id, ticket, owner, note? }]",
+      "overrides": "{ <footprint id>: { type?, era?, variant?, tint?, accent?, storefront?, note? } }"
+    }
+  },
+  "reserved": [
+    { "id": "sb-w589360337", "ticket": 1275, "owner": "Colony Theatre, 1040 Lincoln Road", "note": "OSM name 'Colony Theatre / Miami New Drama'; matched by name and address, not yet in landmarks.json" },
+    { "id": "sb-r12268481", "ticket": 1435, "owner": "1111 Lincoln Road", "note": "The relation's main outer, the ticket's own id (landmarks.json names its garage way sb-w297682282 and the auxiliary outer sb-r12268481-1)" }
+  ],
+  "overrides": {
+    "sb-w590909927": {"type": "mimo", "era": "1946-69", "variant": "hotel", "note": "Nautilus Sonesta, 1825 Collins: the Nautilus Hotel (Morris Lapidus, about 1950), a post-war MiMo hotel. R13 no longer reaches Collins south of about 23rd Street (the Deco district), so the present data's MiMo hotels are typed here. Architect and year from memory, not checked against a source."},
+    "sb-w207799793": {"type": "mimo", "era": "1946-69", "variant": "hotel", "note": "The Ritz-Carlton South Beach, 1 Lincoln Road: the former DiLido Hotel (Morris Lapidus, 1953), MiMo. Typed here since R13 moved north of the data. Year from memory, not checked."},
+    "sb-w263592317": {"type": "deco-lowrise", "era": "1920-45", "variant": "deco", "note": "The Richmond, 1757 Collins: a 1941 Deco hotel (L. Murray Dixon, from memory); the 25.2 m LiDAR roof is its later rear addition, which put it over R15's 22 m line into R16."},
+    "sb-w263592318": {"type": "deco-lowrise", "era": "1920-45", "variant": "deco", "note": "South Seas, 1751 Collins: a 1941 Deco hotel (Henry Hohauser, from memory); its 22.6 m LiDAR roof is just over R15's 22 m line."},
+    "sb-w435733155": {"type": "deco-lowrise", "era": "1920-45", "variant": "deco", "note": "Iberostar Berkeley Shore, 1610 Collins: the 1940 Berkeley Shore Deco hotel (Albert Anis, from memory) with a modern tower behind it, which gives the 31.3 m roof. The street front is Deco."},
+    "sb-w255437899": {"type": "deco-lowrise", "era": "1946-69", "variant": "deco", "note": "Marseilles, 1741 Collins: built about 1948 (Roy France, from memory) in the late Deco/Streamline manner; the 35 m roof put it in R16. Era uncertain: post-war by date, Deco by style."},
+    "sb-w258423133": {"type": "big-box", "note": "Fifth & Alton, 1100 5th Street: a shopping centre of big stores (a grocery, discount and electronics stores) over its parking decks, 10,989 m^2, 22.6 m; no clean rule catches it (R10's big-box roof is 14 m, and only store brands reach 25 m), so R16 had it as a condo slab."},
+    "ot-w117926314": {"type": "big-box", "note": "Jungle Island: a theme park's main pavilion (5.3 m, 10,044 m^2, no places). Not a store, but a big low hall is the closest kit massing; kept as R10 had it, decided here so a later rule change can't move it silently."},
+    "ot-w192637335": {"type": "mimo", "era": "1946-69", "variant": "hotel", "note": "The Standard Spa, Belle Isle: the former Lido Spa Hotel, a 1950s resort (year from memory). A hotel, not a big box (R10) or a condo slab (R16)."},
+    "sb-w1180320017": {"type": "condo-slab", "era": "2000-", "variant": "balcony-band", "note": "Five Park, 5th Street and Alton: a residential tower finished after the 2021 LiDAR, so its 10 m roof is a construction stage. Typed as the beach tower it is (R09 makes beach towers condo slabs); the height disagrees with the type (register)."},
+    "sb-w276999175": {"type": "deco-lowrise", "era": "1920-45", "variant": "deco", "note": "The Albion, 1650 James Avenue: a 1939 Streamline Moderne hotel (Igor Polevitzky); its 23.1 m LiDAR roof (the tower block) put it over R15's 22 m line into R16. From general knowledge, not verified against a source (#1830 second review)."},
+    "sp-w828252898": {"type": "condo-slab", "era": "2000-", "variant": "balcony-band", "note": "Louver House, South Pointe: a boutique condominium finished about 2018, not a Deco hotel; its name carries no condo word, so R15a misses it. From general knowledge, not verified against a source (#1830 second review)."},
+    "dt-w170175390": {"type": "retail-strip", "note": "Bayside Marketplace (north pavilion): a waterfront festival market of shops, restaurants and tour booths, not a big-box store; R10 types it by area and retail land. From general knowledge, not verified against a source (#1830 second review)."},
+    "dt-w170175386": {"type": "retail-strip", "note": "Bayside Marketplace (south pavilion): a festival market of shops and restaurants, not a big-box store (R10 by area and retail land). From general knowledge, not verified against a source (#1830 second review)."},
+    "dt-w435883368": {"type": "civic", "variant": "generic", "note": "The downtown post office (Overture post_office among its tenants), 6.1 m, 3,147 m²: a federal building, not a big box (R10 by area and commercial land). From general knowledge, not verified against a source (#1830 second review)."},
+    "bk-w1033893768": {"type": "office-midrise", "era": "1970-99", "variant": "punched", "note": "A 13.9 m block of law offices (its places are legal services and real estate), not a big box (R10 by area and commercial land). From general knowledge, not verified against a source (#1830 second review)."},
+    "sb-w564987068": {"type": "deco-lowrise", "era": "1920-45", "variant": "commercial", "note": "Lincoln-Drexel Building, Lincoln Road at Drexel: two-storey shopfronts with offices above, a Deco commercial block (was R14 MiMo apartment; R15 gives it the residential Deco look since its 12.5 m roof is over the shopfront line). From general knowledge, not verified against a source (#1830 second review)."},
+    "sb-w120106698": {"type": "deco-lowrise", "era": "1920-45", "variant": "commercial", "note": "Lincoln Road shopfronts beside the Lincoln-Drexel Building, two storeys on retail land (was R14 MiMo apartment; its 10 m roof is over R15's shopfront line). From general knowledge, not verified against a source (#1830 second review)."}
+  }
+}

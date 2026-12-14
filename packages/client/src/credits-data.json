@@ -3400,7 +3400,9 @@
       "water/marinas.json",
       "water/port.json",
       "water/beach.json",
-      "water/seawalls.json"
+      "water/seawalls.json",
+      "kit.json",
+      "kit-overrides.json"
      ]
     },
     {
@@ -3423,7 +3425,8 @@
       "water/seawalls.json",
       "water/port.json",
       "water/delta-7c.json",
-      "water/grade-breaks.json"
+      "water/grade-breaks.json",
+      "kit.json"
      ]
     },
     {
@@ -3497,7 +3500,8 @@
      "url": "https://cdla.dev/permissive-2-0/",
      "files": [
       "places.json",
-      "nightlife.json"
+      "nightlife.json",
+      "kit.json"
      ]
     },
     {

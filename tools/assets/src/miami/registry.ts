@@ -12,6 +12,9 @@ import { tileAt, tileKey } from '../../../../packages/shared/src/world/miami/gri
 import { groundOriginTile } from '../../../../packages/shared/src/world/miami/ground-pack';
 import { MIAMI_ORIGIN } from '../../../../packages/shared/src/world/miami/frame';
 import { CROSSING_COLUMNS } from '../../../../packages/shared/src/world/miami/crossing-profiles';
+import { KIT_ERAS, KIT_ID_FORMS, KIT_RULES, KIT_TILES_COLUMN, KIT_STOREFRONTS, KIT_TYPES, KIT_VARIANTS, kitIdKey, kitPartPrisms, MIAMI_KIT_COLUMNS, MIAMI_KIT_OUTLINE_COLUMNS } from '../../../../packages/shared/src/world/miami/kit';
+import { decodeBlockout } from '../../../../packages/shared/src/world/miami/blockout';
+import { MIAMI_BLOCKOUT_DATA } from '../../../../packages/shared/src/world/miami/blockout-data';
 import { MIAMI_MAP_TABLE } from './map';
 import { encodeColumns, sourcesSha256, type TableIn } from './container';
 
@@ -63,6 +66,32 @@ interface GroundIndex {
   meta: Record<string, unknown> & { bytes: number; samplesPerSide: number };
   tiles: { tx: number; tz: number; offset: number; bytes: number }[];
 }
+
+interface KitSource {
+  items: [string, number, number, number, number][];
+  parts: [string, number, number, number, number][];
+  extras: Record<string, { tint?: string; accent?: string; storefront?: string }>;
+}
+interface KitBuildings {
+  items: { id: string; owner: [number, number]; outline: [number, number][] }[];
+  parts: { id: string; buildingId: string | null; outline: [number, number][]; roofM: number; minHeightM?: number | null }[];
+}
+
+/** A packet-local point's packet-local 256 m tile (the world tile less the one holding MIAMI_ORIGIN, as every table). */
+function localTile(x: number, z: number): [number, number] {
+  const o = groundOriginTile();
+  const t = tileAt(x + MIAMI_ORIGIN.x, z + MIAMI_ORIGIN.z);
+  return [t.tx - o.tx, t.tz - o.tz];
+}
+
+/** A kit record's `building` and `prism` columns: a drawn part's building (1 + its index in the tile) and prism, else 0, 0. */
+function partColumns(p: { building: string; prism: number } | undefined, inTile: ReadonlyMap<string, number>): { building: number; prism: number } {
+  if (!p) return { building: 0, prism: 0 };
+  const k = inTile.get(p.building);
+  if (k === undefined) throw new Error(`miami/kit: part's building ${p.building} is not in the table`);
+  return { building: k + 1, prism: p.prism };
+}
+const colour = (c: string | undefined): number => (c ? 0x1000000 | parseInt(c.slice(1), 16) : 0);
 
 const INDEX = 'assets/miami/tiles/index.json';
 
@@ -328,6 +357,105 @@ const base: readonly MiamiTableSpec[] = [
         sourceSha256: sourcesSha256(this.sources.map((f) => read(repo, f))),
         meta: { columns: MIAMI_FURNITURE_COLUMNS, enums, tiles },
         sections: encodeColumns(order, MIAMI_FURNITURE_COLUMNS, get, enums).sections,
+      };
+    },
+  },
+  {
+    // Every footprint's kit type, era, variant and rule (#1348, tools/miami/src/kit-classify.ts -> assets/miami/kit.json;
+    // reader shared/world/miami/kit.ts MiamiKitTable): buildings and their parts, grouped by packet-local tile (a part in
+    // its building's tile) and listed per tile in a deflated tile-list section. Keyed by building id: an id is a form
+    // (`sb-w`, `bk-r`...) and its OSM number stored as the step from the tile's previous record (they sort by number),
+    // so ten thousand ids pack to a few bytes each; LiDAR traces and other ids go whole in the string column. The
+    // override colours and storefront ride along (0 / '' where unset). The kit modules (#1349 to #1354) and the
+    // `?kitmap` overlay read it.
+    id: 'miami/kit',
+    sources: ['assets/miami/kit.json', 'assets/miami/buildings.json'],
+    schemaVersion: 3,
+    shipped: ['columns', 'enums'],
+    build(repo) {
+      const kit = json(repo, this.sources[0]!) as unknown as KitSource;
+      const b = json(repo, this.sources[1]!) as unknown as KitBuildings & { items: { roofM: number }[] };
+      // Which blockout prism each part is (shared kitPartPrisms mirrors blockout.py), for the blockout's buildings only.
+      // blockout.py lowers one roof to a construction stage (1428 Brickell, no parts); tables.test.ts checks every
+      // building's prism count against the decoded blockout, so a new case fails there.
+      const blockout = new Set(decodeBlockout(MIAMI_BLOCKOUT_DATA).ids);
+      const partsOf = new Map<string, KitBuildings['parts']>();
+      for (const p of b.parts) if (p.buildingId && blockout.has(p.buildingId)) partsOf.set(p.buildingId, [...(partsOf.get(p.buildingId) ?? []), p]);
+      const partPrism = new Map<string, { building: string; prism: number }>();
+      for (const x of b.items) {
+        const ps = partsOf.get(x.id);
+        if (ps) for (const [id, prism] of kitPartPrisms(x.roofM, ps)) partPrism.set(id, { building: x.id, prism });
+      }
+      const tileOf = new Map(b.items.map((x) => [x.id, localTile(x.owner[0], x.owner[1])]));
+      // A part in its building's tile; the few parts with no building in its own first vertex's.
+      for (const p of b.parts) tileOf.set(p.id, (p.buildingId && tileOf.get(p.buildingId)) || localTile(p.outline[0]![0], p.outline[0]![1]));
+      const rows = [...kit.items, ...kit.parts].map((r) => {
+        const t = tileOf.get(r[0]);
+        if (!t) throw new Error(`miami/kit: ${r[0]} is in kit.json but not in buildings.json (re-run the classifier)`);
+        return { r, t, key: kitIdKey(r[0]) };
+      });
+      rows.sort((a, c) => a.t[0] - c.t[0] || a.t[1] - c.t[1] || a.key.num - c.key.num || (a.r[0] < c.r[0] ? -1 : a.r[0] > c.r[0] ? 1 : 0));
+      const tiles: [number, number, number][] = [];
+      // Each record's index within its tile (for a part's `building` column).
+      const inTile = new Map<string, number>();
+      {
+        let tile = '';
+        let k = 0;
+        for (const { r, t } of rows) {
+          const tk = `${t[0]},${t[1]}`;
+          if (tk !== tile) { tile = tk; k = 0; }
+          inTile.set(r[0], k++);
+        }
+      }
+      let prev = 0;
+      const records = rows.map(({ r, t, key }) => {
+        const last = tiles[tiles.length - 1];
+        if (last && last[0] === t[0] && last[1] === t[1]) last[2]++;
+        else {
+          tiles.push([t[0], t[1], 1]);
+          prev = 0;
+        }
+        const step = key.num - prev;
+        prev = key.num;
+        const x = kit.extras[r[0]] ?? {};
+        return {
+          form: key.form, step, other: key.other,
+          type: KIT_TYPES[r[1]], era: KIT_ERAS[r[2]], variant: KIT_VARIANTS[r[3]], rule: KIT_RULES[r[4]],
+          tint: colour(x.tint), accent: colour(x.accent), storefront: x.storefront ?? '',
+          ...partColumns(partPrism.get(r[0]), inTile),
+        };
+      });
+      const enums = { form: [...KIT_ID_FORMS], type: [...KIT_TYPES], era: [...KIT_ERAS], variant: [...KIT_VARIANTS], rule: [...KIT_RULES], storefront: [...KIT_STOREFRONTS] };
+      return {
+        schemaVersion: this.schemaVersion,
+        records: records.length,
+        sourceSha256: sourcesSha256(this.sources.map((f) => read(repo, f))),
+        meta: { columns: MIAMI_KIT_COLUMNS, enums },
+        sections: [
+          ...encodeColumns(records, MIAMI_KIT_COLUMNS, (o, c) => (o as Record<string, unknown>)[c.name], enums).sections,
+          { tx: WHOLE_TABLE, tz: WHOLE_TABLE, column: KIT_TILES_COLUMN, bytes: new Uint8Array(Int16Array.from(tiles.flat()).buffer), deflate: true },
+        ],
+      };
+    },
+  },
+  {
+    // The `?kitmap` overlay's outlines (#1348, a dev flag: nothing else loads this table): packet-local outlines of the
+    // footprints the blockout doesn't draw (the bay's islands, PortMiami, the LiDAR traces), so the overlay can colour
+    // every footprint; the blockout's own buildings come from the blockout the map already holds.
+    id: 'miami/kit-outlines',
+    sources: ['assets/miami/buildings.json', 'packages/shared/src/world/miami/blockout-data.ts'],
+    schemaVersion: 1,
+    shipped: ['columns'],
+    build(repo) {
+      const b = json(repo, this.sources[0]!) as unknown as KitBuildings;
+      const inBlockout = new Set(decodeBlockout(MIAMI_BLOCKOUT_DATA).ids);
+      const rows = b.items.filter((x) => !inBlockout.has(x.id));
+      return {
+        schemaVersion: this.schemaVersion,
+        records: rows.length,
+        sourceSha256: sourcesSha256(this.sources.map((f) => read(repo, f))),
+        meta: { columns: MIAMI_KIT_OUTLINE_COLUMNS },
+        sections: encodeColumns(rows, MIAMI_KIT_OUTLINE_COLUMNS, (o, c) => (c.name === 'id' ? (o as { id: string }).id : (o as { outline: unknown }).outline)).sections,
       };
     },
   },

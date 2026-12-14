@@ -5,7 +5,8 @@
   "scripts": {
     "hero-footprints": "tsx src/hero-footprints.ts",
     "typecheck": "tsc -p tsconfig.json",
-    "hash": "node --experimental-strip-types --no-warnings src/data-hash.ts"
+    "hash": "node --experimental-strip-types --no-warnings src/data-hash.ts",
+    "kit": "tsx src/kit-classify.ts"
   },
   "devDependencies": {
     "@types/node": "^22.19.0",

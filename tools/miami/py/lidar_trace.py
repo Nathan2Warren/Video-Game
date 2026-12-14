@@ -1800,6 +1800,10 @@ def main(argv: list[str]) -> int:
         import islands as islands_mod
 
         islands_mod.report(write=True)        # its coverage table counts the traces
+    if not a.check and "buildings.json" in stale:
+        import kit_step
+
+        kit_step.run()                        # MI7 kit types (#1348): the traces take a type too
     if a.check:
         if stale:
             print("stale: " + "; ".join(stale) + ". Run python3 lidar_trace.py", file=sys.stderr)

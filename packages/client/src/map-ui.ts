@@ -137,6 +137,9 @@ export class MapUi {
   private miamiSeen = -1;
   private miamiBlockout: MiamiBlockout | null = null;
   private miamiVisible = false;
+  /** `?kitmap` (#1348): the kit-type overlay, loaded on demand (enableKitMap); null without the flag. */
+  kitMap: import('./miami/kit-map').KitMapOverlay | null = null;
+  private disposed = false;
   /** The original city and islands. Miami's tiles have a separate lifetime. */
   private readonly images: BakedMap[];
   private readonly graph;
@@ -298,6 +301,17 @@ export class MapUi {
     if (!this.miamiBox) return;
     this.miamiBlockout = d;
     this.miami?.setBlockout(d);
+    this.kitMap?.setBlockout(d);
+  }
+
+  /** `?kitmap` (#1348): colour real Miami's footprints by kit type. The module is fetched only when this is called. */
+  enableKitMap(lookup: import('./miami/miami-tables').MiamiTableLookup): void {
+    if (!this.miamiBox || this.kitMap) return;
+    void import('./miami/kit-map').then(({ KitMapOverlay }) => {
+      if (this.disposed || this.kitMap) return;
+      this.kitMap = new KitMapOverlay(lookup, this.overlay, this.canvas, () => this.view);
+      this.kitMap.setBlockout(this.miamiBlockout);
+    });
   }
 
   private freeMiamiTiles(): void {
@@ -787,6 +801,7 @@ export class MapUi {
       const to = worldToScreen(v, w, h, b.x0 + b.canvas.width / b.scale, b.z0 + b.canvas.height / b.scale);
       c.drawImage(b.canvas, snap(from.x), snap(from.z), snap(to.x) - snap(from.x), snap(to.z) - snap(from.z));
     }
+    this.kitMap?.draw(c, v, w, h);
     if (this.decks.length) {
       const o = worldToScreen(v, w, h, 0, 0);
       c.save();
@@ -884,6 +899,9 @@ export class MapUi {
   }
 
   dispose(): void {
+    this.disposed = true;
+    this.kitMap?.dispose();
+    this.kitMap = null;
     for (const f of this.cleanups) f();
     this.mini.remove();
     this.overlay.remove();

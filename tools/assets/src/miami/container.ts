@@ -136,6 +136,20 @@ export function encodeColumns(records: readonly unknown[], columns: readonly Mia
         bytes = new Uint8Array(a.buffer);
         break;
       }
+      case 'varint': {
+        const out: number[] = [];
+        records.forEach((r) => {
+          let v = num(get(r, c), c);
+          if (!Number.isInteger(v) || v < 0 || v > 0xffffffff) throw new Error(`column ${c.name}: ${v} is not a u32`);
+          while (v > 127) {
+            out.push((v & 127) | 128);
+            v = Math.floor(v / 128);
+          }
+          out.push(v);
+        });
+        bytes = Uint8Array.from(out);
+        break;
+      }
       case 'line': {
         const lines = records.map((r) => get(r, c) as readonly (readonly [number, number])[]);
         const offsets = new Uint32Array(n + 1);

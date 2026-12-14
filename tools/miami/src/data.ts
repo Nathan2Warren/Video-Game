@@ -161,6 +161,8 @@ export interface MiamiBuilding {
   name?: string;
   levels?: number;
   landmark?: string;
+  /** `false` on the heroes only (absent: destructible; tools/miami/py/grid.py from MIAMI_HERO_IDS, #1574). */
+  destructible?: false;
   /** Owner point and its 64 m cell (world once placed; packet-local on disk) (#1569, tools/miami/py/grid.py). */
   owner?: Pt;
   cell?: Pt;

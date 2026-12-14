@@ -456,6 +456,9 @@ def main(argv=None):
     path = DOCS / "approximations.md"
     path.write_text(facades.register(ship, {b["id"]: b for b in out}, path.read_text("utf-8")), encoding="utf-8")
     print(json.dumps(meta["counts"], indent=1))
+    import kit_step
+
+    kit_step.run()                                 # MI7 kit types (#1348), from the buildings just written
 
 
 SPOTS = [
