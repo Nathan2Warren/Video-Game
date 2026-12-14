@@ -25,7 +25,7 @@ import { arcMesh, geyserMesh, GRAVITY, mirrorWaterMaterial, type Arc, type Geyse
 import { MarineGrowth } from '../water/marine-growth';
 import { lampGeometry } from './miami-lamps-view';
 import { marketView } from './bayside-market-view';
-import { browserInflate } from './miami-tables';
+import { browserInflate, MiamiTablesClient } from './miami-tables';
 import type { District } from './district';
 
 export function bayfrontGeometry(batch: BayfrontBatch): THREE.BufferGeometry {
@@ -86,6 +86,11 @@ export class BayfrontParkView {
   private readonly range: { mesh: THREE.Mesh; distance: number }[] = [];
   private disposed = false;
   private lettering?: THREE.Texture;
+  /**
+   * The paving's map table, read through a client of the park's own: the district's shared tables (DistrictStreets)
+   * outlive the view while the player stands there, and hold only the collision tables the prediction needs.
+   */
+  private tables: MiamiTablesClient | null = null;
 
   constructor(d: District) {
     this.growth = new MarineGrowth(d.options.assets);
@@ -128,8 +133,9 @@ export class BayfrontParkView {
     yield;
     this.lettering = yield* marketView(d, this.night, this.growth, bayfrontGeometry, (mesh, range) => this.add(mesh, range));
     yield;
+    if (this.disposed) return;
     d.track(
-      d.streets.tables
+      (this.tables = new MiamiTablesClient(d.options.lookup))
         .districtData(districtMapId('brickell-downtown'), (f) => readMiamiMap(f, browserInflate))
         .then((map) => {
           if (!map || this.disposed) return;
@@ -245,12 +251,19 @@ export class BayfrontParkView {
     }
   }
 
+  /** Debug capture only. The market's distance cutoff still applies when drawAll disables frustum culling. */
+  warmTextures(renderer: THREE.WebGPURenderer): void {
+    if (this.lettering && !this.disposed) renderer.initTexture(this.lettering);
+  }
+
   setNight(value: number): void {
     this.night.value = value;
   }
 
   dispose(): void {
     this.disposed = true;
+    this.tables?.dispose();
+    this.tables = null;
     this.group.removeFromParent();
     const materials = new Set<THREE.Material>();
     for (const { mesh } of this.range) {

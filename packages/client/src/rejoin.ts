@@ -14,11 +14,18 @@ export interface Rejoin {
   mode?: 'night';
 }
 
-/** A socket can close before its first Hello (e.g. slow shader compilation).
+/**
+ * A socket can close before its first Hello (e.g. slow shader compilation).
  * Until the server gives us a resume token we still need the requested spawn.
- * Once we have a character, reconnect at its current position. */
-export function joinTarget(resume: string, at?: string): { resume: string; at?: string } {
-  return at && !resume ? { resume, at } : { resume };
+ * Once we have a character, reconnect at its current position: the token alone.
+ *
+ * `starting` (the first load is still on screen) sends the place with the token. A slow first render can outlast the
+ * server's resume grace, as a Miami start's first frames did on software rendering: the socket dropped, the retry came
+ * after the 30 s, and the replacement character began at the room's spawn instead of the linked place. A valid token
+ * still wins on the server; only a character replaced before play began takes the place again.
+ */
+export function joinTarget(resume: string, at?: string, starting = false): { resume: string; at?: string } {
+  return at && (!resume || starting) ? { resume, at } : { resume };
 }
 
 const KEY = 'rejoin';

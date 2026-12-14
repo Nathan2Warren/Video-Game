@@ -12,6 +12,16 @@ describe('joinTarget', () => {
     expect(joinTarget(bay.resume, 'ocean-drive')).toEqual({ resume: bay.resume });
     expect(joinTarget('')).toEqual({ resume: '' });
   });
+
+  // Regression: perf/miami-districts "medium from brickell-ave" found the player at the room's spawn. Its first frames
+  // outlasted the resume grace, and the retry carried the dead token without the place.
+  it('sends the place with the token while the first load is on screen, and never invents one', () => {
+    expect(joinTarget(bay.resume, 'brickell-ave', true)).toEqual({ resume: bay.resume, at: 'brickell-ave' });
+    expect(joinTarget(bay.resume, 'miami', true)).toEqual({ resume: bay.resume, at: 'miami' });
+    expect(joinTarget(bay.resume, 'brickell-ave', false)).toEqual({ resume: bay.resume });
+    expect(joinTarget(bay.resume, undefined, true)).toEqual({ resume: bay.resume });
+    expect(joinTarget(bay.resume, '', true)).toEqual({ resume: bay.resume });
+  });
 });
 
 describe('rejoinFor', () => {

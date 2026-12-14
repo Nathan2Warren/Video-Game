@@ -36,7 +36,7 @@ type Debug = {
   miami: { lampPosts: number; districts: Counts | null; hold: boolean; holdGaveUp: boolean };
   buildMiami(): boolean;
   buildView(): Promise<void>;
-  warmMiamiTrees(): void;
+  warmMiamiTextures(): void;
   drawAll(): Promise<void>;
   setTime(h: number): void;
   view: number[];
@@ -205,10 +205,10 @@ for (const tier of ['low', 'medium'] as const) {
         return { present: !!g.scene.getObjectByName('miami-' + id), posts: g.miami.lampPosts,
           labels: textures.map((t) => t.label).sort(), count: textures.length, bytes: textures.reduce((n, t) => n + t.bytes, 0) };
       }, home);
-      // A nearby palm can upload its atlas on the spawn frame. On return, a band with zero instances
-      // is invisible even to drawAll. Warm every owned atlas at both ends, then compare the full lists.
+      // The spawn can upload signs and palms that are out of range or have no instances on return.
+      // Warm them after normal frame measurements at both ends, then compare the full lists.
       const warm = () => game(page, async (g) => {
-        g.warmMiamiTrees();
+        g.warmMiamiTextures();
         await g.drawAll();
       });
       let baseline: Awaited<ReturnType<typeof ownership>> | undefined;
@@ -285,6 +285,7 @@ for (const tier of ['low', 'medium'] as const) {
           baseline = await ownership();
           expect(baseline.present).toBe(true);
           expect(baseline.count).toBeGreaterThan(0);
+          if (home === 'brickell-downtown') expect(baseline.labels).toContain('miami-owned/brickell-downtown/market-lettering');
         }
       }
       expect(failures).toEqual([]);

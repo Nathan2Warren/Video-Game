@@ -107,6 +107,33 @@ test('back after the grace ran out, the page carries on as a new player without 
   }, { timeout: 15_000 }).toBeGreaterThan(1);
 });
 
+test('a place link whose socket drops past the grace during its first load still starts at the place', async ({ page }) => {
+  // Regression: perf/miami-districts "medium from brickell-ave" found its player at the room's spawn. The first frames
+  // outlasted the heartbeat and the 30 s grace, the loading screen went while the socket was dead, and the replacement
+  // character joined without the link's place. Here the socket drops at the first Hello, for longer than the grace.
+  test.setTimeout(150_000);
+  const place = { x: 1290, z: -1722 }; // world/places.ts 'hammock'
+  await page.addInitScript(() => {
+    const w = window as unknown as { __game?: GameDebug; firstId?: number };
+    const timer = setInterval(() => {
+      if (!w.__game?.playerId) return;
+      clearInterval(timer);
+      w.firstId = w.__game.playerId;
+      w.__game.dropConnection(33_000);
+    }, 5);
+  });
+  await page.goto('http://127.0.0.1:5173/?at=hammock&quality=low');
+  await expect.poll(() => page.evaluate(() => (window as unknown as { firstId?: number }).firstId ?? 0), { timeout: 60_000 }).toBeGreaterThan(0);
+  const first = await page.evaluate(() => (window as unknown as { firstId: number }).firstId);
+  await expect.poll(async () => {
+    const now = await debug(page);
+    return now?.status === 'connected' && now.playerId !== first && now.snapshots > 2;
+  }, { timeout: 90_000 }).toBe(true);
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __game: GameDebug }).__game.self), { timeout: 15_000 }).not.toBeNull();
+  const self = (await page.evaluate(() => (window as unknown as { __game: GameDebug }).__game.self))!;
+  expect(Math.hypot(self.x - place.x, self.z - place.z), `started at ${self.x.toFixed(0)}, ${self.z.toFixed(0)}`).toBeLessThan(12);
+});
+
 test('picking Zombie Survival on the home screen joins a zombie room, where the waves start with no marker to find', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));

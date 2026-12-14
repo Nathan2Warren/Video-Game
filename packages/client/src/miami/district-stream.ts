@@ -153,8 +153,11 @@ export class DistrictStream {
     }
   }
 
-  warmTrees(renderer: THREE.WebGPURenderer): void {
-    for (const d of this.active.values()) d.trees?.warmTextures(renderer);
+  warmTextures(renderer: THREE.WebGPURenderer): void {
+    for (const d of this.active.values()) {
+      d.trees?.warmTextures(renderer);
+      d.park?.warmTextures(renderer);
+    }
   }
 
   /** Has the first view's budgeted work finished, including its table and model reads? */

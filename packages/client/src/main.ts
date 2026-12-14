@@ -3371,8 +3371,12 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   // Until the first usable Hello there is no character to resume. Keep the requested start through a retry.
   const freshMiami = () => !playerId && !resume && join.at === 'miami';
   // A slow first render can outlast the resume grace. A valid token still wins on the server.
-  // Only a replacement character created before play begins inherits the original destination.
+  // Only a replacement character created before play begins inherits the original destination
+  // (any place link's, not only Miami's: joinTarget in rejoin.ts).
   const startingMiami = () => join.at === 'miami' && !loading.finished;
+  // Any place link's first load, Miami's included: its first frames are confirmed by a round trip before the loading
+  // screen goes (below), so a socket that died while they compiled is replaced while the place still applies.
+  const startingPlace = () => !!join.at && !loading.finished;
   const saveRetry = (room: string) => saveRejoin({
     room, ...(!room && join.mode === 'night' && { mode: 'night' }),
     ...(freshMiami() ? { start: 'miami' } : { resume }),
@@ -4308,7 +4312,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   };
   // Read the latest room and resume token for each socket, including retries before Hello.
   const createConnection = () => new Connection(serverUrl(), events, {
-    room: roomId, mode: join.mode, ...joinTarget(resume, join.at), ...(startingMiami() ? { at: 'miami' } : {}), ticket: joinTicket, ownerCode: loadOwnerCode(),
+    room: roomId, mode: join.mode, ...joinTarget(resume, join.at, !loading.finished), ticket: joinTicket, ownerCode: loadOwnerCode(),
   });
   let connection = createConnection();
   /** Leaves the room for the home screen, saying why (nothing when the player chose to). */
@@ -5031,8 +5035,8 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       if (!miamiView?.blockout) return false;
       return miamiView.buildAll();
     },
-    /** Debug: count each district's owned palm atlases even when no instance currently uses a band. */
-    warmMiamiTrees: () => miamiView?.districts.warmTrees(renderer),
+    /** Debug: include district textures hidden by distance limits or empty instance bands. */
+    warmMiamiTextures: () => miamiView?.districts.warmTextures(renderer),
     /** Debug: draws the view once with every shader in it built at once (deferred-builds.ts), so counts taken next see it whole. */
     buildView: buildTestView,
     /** Moves the kit/shell switch distance (metres), e.g. 0 to see every cell as shells. */
@@ -5454,7 +5458,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     }
     // A drop while compiling the first beach frame must leave time to rejoin. Never uncover
     // a disconnected view, or predict the old player while waiting for the replacement's snapshot.
-    if (startingMiami() && snapshotCount && (miamiFrameAck !== null || !connection.open || status !== 'connected' || !predictor?.state)) return;
+    if (startingPlace() && snapshotCount && (miamiFrameAck !== null || !connection.open || status !== 'connected' || !predictor?.state)) return;
     // Screenshots: with a frame budget set, only that many more frames run (a film steps one frame per picture).
     if (debug.frameBudget !== null) {
       if (debug.frameBudget <= 0) return;
@@ -8168,9 +8172,9 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       // cannot uncover a partial view. Compiles only needed by an earlier view may finish in the background.
       completeSpawnFrames = spawnReady ? completeSpawnFrames + 1 : 0;
       if ((framesSinceSnapshot > 3 && completeSpawnFrames >= 2) || now - firstSnapshotAt > 30_000) {
-        if (startingMiami() && miamiStartReady) {
+        if (startingPlace() && (join.at !== 'miami' || miamiStartReady)) {
           // Shader compilation can block longer than a heartbeat. Let the event loop
-          // catch up and require a round trip *after* drawing, before revealing the beach.
+          // catch up and require a round trip *after* drawing, before revealing the place.
           // While waiting we send no further input, so this ack cannot be skipped.
           const { seq, yaw } = input.sample();
           miamiFrameAck = seq;
