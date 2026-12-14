@@ -1,10 +1,11 @@
 import {
   BLEED_TICKS, Buttons, CARE_REACH, CARE_TIMEOUT, DeathCause, dragInput, EXPOSURE_TICKS,
-  FIRST_BITE, helping, idleInput, IMMUNITY_TICKS, isDead, PHARMACY, PLAZA_MEDIC, REPEAT_BITE,
+  FIRST_BITE, fortAction, fortTicks, helping, idleInput, IMMUNITY_TICKS, isDead, PHARMACY, PLAZA_MEDIC, REPEAT_BITE,
   REVIVE_HP, REVIVE_TICKS, TICK_HZ, unset, TREAT_COST, TREAT_TICKS, ZombieNotice,
   type CareHold, type CareOrder, type CareState, type DeathCauseId, type InputCommand, type Patient,
   type Simulation, type ZombieWaves,
 } from '@game/shared';
+import type { Fortifications } from './fortifications';
 import type { SquadFund } from './squad-fund';
 import type { Barricades } from './barricades';
 import { floor, MedicineRoute, placePatient, reachable, sweepDrag, type Feet } from './rescue-ground';
@@ -40,7 +41,7 @@ export class SurvivorCare {
   private now = 0;
 
   constructor(private readonly sim: Simulation, private readonly panels: Barricades, private readonly waves: ZombieWaves,
-    private readonly squad: SquadFund, private readonly host: CareHost) {
+    private readonly squad: SquadFund, private readonly fort: Fortifications, private readonly host: CareHost) {
     this.route = new MedicineRoute(sim, panels);
   }
 
@@ -67,8 +68,8 @@ export class SurvivorCare {
 
   disconnect(id: number): void {
     this.cancel(id);
-    for (const [helper, h] of this.holds) if (h.target === id) this.cancel(helper);
-    for (const [helper, q] of this.requests) if (q.target === id) this.requests.delete(helper);
+    for (const [helper, h] of this.holds) if (helping(h.action) && h.target === id) this.cancel(helper);
+    for (const [helper, q] of this.requests) if (helping(q.care) && q.target === id) this.requests.delete(helper);
   }
 
   protected(id: number, tick: number): boolean {
@@ -199,11 +200,12 @@ export class SurvivorCare {
     if (!p || !this.host.standing.has(id) || isDead(p) || p.vehicle || p.mode || p.ride || p.pilot || p.down ||
         p.jack || p.airborne || floor(this.sim, p) === null) return ZombieNotice.OutOfReach;
     if (q.care !== 'drag' && (Math.hypot(p.vx, p.vz) >= 0.1 || (start && gap(p, start) > 0.035))) return ZombieNotice.Moving;
+    if (fortAction(q.care)) return this.fort.validate(p, q);
     const target = q.target ? this.sim.players.get(q.target) : q.care === 'cabinet' ? PHARMACY : PLAZA_MEDIC;
     if (!target || gap(p, target) > CARE_REACH || !reachable(this.sim, this.panels, p, target)) return ZombieNotice.OutOfReach;
     if (helping(q.care)) {
       if (this.patients.get(q.target)?.bleedAt !== q.generation) return ZombieNotice.OutOfReach;
-      for (const h of this.holds.values()) if (h.target === q.target && h.player !== id) return ZombieNotice.Busy;
+      for (const h of this.holds.values()) if (helping(h.action) && h.target === q.target && h.player !== id) return ZombieNotice.Busy;
     } else {
       const used = this.medicine.get(id) === this.waves.wave;
       if (!this.infected.has(id) || q.generation !== this.waves.wave ||
@@ -251,7 +253,7 @@ export class SurvivorCare {
       if (q.care === 'ping' || q.care === 'release') continue;
       const notice = this.validate(id, q);
       if (notice) { this.cancel(id, notice); continue; }
-      const endsAt = q.care === 'drag' ? 0 : tick + (q.care === 'revive' ? REVIVE_TICKS : TREAT_TICKS);
+      const endsAt = q.care === 'drag' ? 0 : tick + (fortAction(q.care) ? fortTicks(q.care) : q.care === 'revive' ? REVIVE_TICKS : TREAT_TICKS);
       const p = this.sim.players.get(id)!;
       if (!endsAt) p.vx = p.vz = 0;
       this.holds.set(id, { player: id, action: q.care, target: q.target, endsAt, quote: q, renewed: tick, start: feet(p) });
@@ -268,7 +270,8 @@ export class SurvivorCare {
       if (notice) { this.cancel(id, notice); continue; }
       if (!h.endsAt || tick < h.endsAt) continue;
       this.cancel(id);
-      if (h.action === 'revive') {
+      if (fortAction(h.action)) this.host.notice(id, this.fort.complete(h.quote));
+      else if (h.action === 'revive') {
         const patient = this.sim.players.get(h.target)!;
         this.hits.delete(h.target);
         this.patients.delete(h.target);

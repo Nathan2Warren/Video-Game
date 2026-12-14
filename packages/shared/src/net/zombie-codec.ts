@@ -4,6 +4,8 @@ import { SUPPLIES, type SquadStatus, type Supply } from '../zombies/supplies';
 import { ALL_SUPPLIES, SUPPLY_SITES, type SupplyChannel } from '../zombies/supply-sites';
 import { ZOMBIE_CITY_STAGES, type ZombieCityState } from '../zombies/city';
 import { CARE_ACTIONS, helping, type CareOrder, type CareState } from '../zombies/rescue';
+import { fortAction, type FortState } from '../zombies/fortifications';
+import { fortSize, readFort, writeFort } from './fort-codec';
 import { WEAPONS } from '../combat';
 
 /** Wire bodies for Zombie Survival. codec.ts owns the header and dispatches here. */
@@ -20,6 +22,7 @@ const UPGRADE = 253;
 const CARE = 252;
 const CARE_BYTES = 18;
 const HAS_CARE = 16;
+const HAS_FORT = 32;
 const ORDER_BYTES = 1 + 1 + 4 + 4;
 
 /** Spare rounds held for one gun (zombie rooms only: elsewhere reloads are free). */
@@ -33,6 +36,7 @@ export interface ZombieStateMessage {
   type: typeof ZOMBIE_STATE_TYPE;
   revision: number;
   care?: CareState;
+  fort?: FortState;
   /** Only on entry, resume or a new stage. The run ID is carried once in squad. */
   city?: ZombieCityState & { baseline: boolean };
   blackoutWarningTick?: number;
@@ -102,7 +106,7 @@ export function zombieSize(m: ZombieStateMessage | ZombieActionMessage): number 
     if ('upgrade' in m) return 2;
     return ORDER_BYTES + (m.supply === 'build' ? 2 : 0);
   }
-  return BODY_BYTES + (m.care ? 12 + 12 * m.care.patients.length + 13 * m.care.holds.length : 0) + (m.squad.channel ? CHANNEL_BYTES : 0)
+  return BODY_BYTES + (m.fort ? fortSize(m.fort) : 0) + (m.care ? 12 + 12 * m.care.patients.length + 13 * m.care.holds.length : 0) + (m.squad.channel ? CHANNEL_BYTES : 0)
     + (m.city ? CITY_BYTES : 0) + (m.blackoutWarningTick !== undefined ? 4 : 0)
     + Math.min(m.board.length, ZOMBIE_BOARD_SIZE) * ENTRY_BYTES + OWN_BYTES + Math.min(m.reserve.length, 255) * RESERVE_BYTES;
 }
@@ -140,7 +144,7 @@ export function writeZombie(m: ZombieStateMessage | ZombieActionMessage, view: D
   view.setUint8(o++, Math.min(255, m.left));
   view.setUint32(o, m.nextAt >>> 0); o += 4;
   view.setUint16(o, Math.min(0xffff, m.kills)); o += 2;
-  view.setUint8(o++, (m.care ? HAS_CARE : 0) | (m.joined ? JOINED : 0) | (m.city ? HAS_CITY : 0) | (m.city?.baseline ? BASELINE : 0) |
+  view.setUint8(o++, (m.fort ? HAS_FORT : 0) | (m.care ? HAS_CARE : 0) | (m.joined ? JOINED : 0) | (m.city ? HAS_CITY : 0) | (m.city?.baseline ? BASELINE : 0) |
     (m.blackoutWarningTick !== undefined ? WARNING : 0));
   view.setUint32(o, Math.min(m.scrap, 0xffffffff)); o += 4;
   const s = m.squad;
@@ -186,6 +190,7 @@ export function writeZombie(m: ZombieStateMessage | ZombieActionMessage, view: D
     view.setUint8(o++, m.city.rainStart);
   }
   if (m.blackoutWarningTick !== undefined) { view.setUint32(o, m.blackoutWarningTick); o += 4; }
+  if (m.fort) o = writeFort(m.fort, view, o);
   if (m.care) {
     const c = m.care;
     view.setUint8(o++, Number(c.backup) | (Number(c.used) << 1));
@@ -207,7 +212,7 @@ export function writeZombie(m: ZombieStateMessage | ZombieActionMessage, view: D
 }
 
 function checkCareOrder(m: CareOrder): void {
-  if (!CARE_ACTIONS.includes(m.care) || !m.runId || helping(m.care) !== !!m.target ||
+  if (!CARE_ACTIONS.includes(m.care) || !m.runId || (helping(m.care) || fortAction(m.care)) !== !!m.target ||
       (!m.generation && m.care !== 'release') || (m.renew && (m.care === 'release' || m.care === 'ping'))) {
     throw new ZombieCodecError('bad care request');
   }
@@ -225,11 +230,11 @@ function checkCare(c: CareState): void {
   for (const h of c.holds) {
     if (!h.player || ids.has(h.player) || !CARE_ACTIONS.includes(h.action) ||
         (h.action === 'drag') === !!h.endsAt ||
-        (helping(h.action) ? helped.has(h.target) || !c.patients.some(p => p.id === h.target) : !!h.target)) {
+        (helping(h.action) ? helped.has(h.target) || !c.patients.some(p => p.id === h.target) : fortAction(h.action) !== !!h.target)) {
       throw new ZombieCodecError('bad care hold');
     }
     ids.add(h.player);
-    helped.add(h.target);
+    if (helping(h.action)) helped.add(h.target);
   }
 }
 
@@ -280,7 +285,7 @@ export function readZombie(view: DataView, start: number, need: (bytes: number) 
   const kills = view.getUint16(o); o += 2;
   const status = view.getUint8(o++);
   const joined = !!(status & JOINED);
-  if ((status & ~(JOINED | HAS_CITY | BASELINE | WARNING | HAS_CARE)) || ((status & BASELINE) && !(status & HAS_CITY))) {
+  if ((status & ~(JOINED | HAS_CITY | BASELINE | WARNING | HAS_CARE | HAS_FORT)) || ((status & BASELINE) && !(status & HAS_CITY))) {
     throw new ZombieCodecError('bad city flags');
   }
   const scrap = view.getUint32(o); o += 4;
@@ -342,6 +347,12 @@ export function readZombie(view: DataView, start: number, need: (bytes: number) 
     if (!warning || !runId || wave < 5) throw new ZombieCodecError('bad blackout warning');
     message.blackoutWarningTick = warning;
     o += 4;
+  }
+  if (status & HAS_FORT) {
+    try { message.fort = readFort(view, o); }
+    catch { throw new ZombieCodecError('bad fortification state'); }
+    o += fortSize(message.fort);
+    if (status & HAS_CARE && o + 12 > view.byteLength) throw new ZombieCodecError('short care state');
   }
   if (status & HAS_CARE) {
     const flags = view.getUint8(o++);

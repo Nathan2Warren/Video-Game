@@ -101,7 +101,7 @@ export class MedicineRoute {
       const a = path[i - 1]!, b = path[i]!;
       const len = Math.hypot(b.x - a.x, b.z - a.z);
       const dx = (b.x - a.x) / len, dz = (b.z - a.z) / len;
-      const [tx, tz] = slideBarricades(this.panels.panels, a.x, 0, a.z, b.x, b.z, PLAYER_RADIUS, 1.6);
+      const [tx, tz] = slideBarricades(this.panels.panels.filter(p => !p.socket), a.x, 0, a.z, b.x, b.z, PLAYER_RADIUS, 1.6);
       if (Math.abs(tx - b.x) + Math.abs(tz - b.z) > 0.001) return false;
       for (const offset of [-PLAYER_RADIUS, 0, PLAYER_RADIUS]) {
         if (this.sim.physics.raycast(a.x - dz * offset, 0.85, a.z + dx * offset, dx, 0, dz, len, () => true)) return false;

@@ -756,10 +756,18 @@ describe('codec', () => {
     expect(decode(packed)).toEqual(rescue);
     expect(packed.byteLength - encode(state).byteLength).toBe(37);
     expect(() => decode(packed.slice(0, -1))).toThrow(ProtocolError);
-    packed[packed.length - 13] = 9;
+    const fortified = { ...rescue, fort: { power: [3, 0, 7], missing: 8, offer: { id: 50000, generation: 77, health: 240 },
+      cars: [{ id: 50000, guard: 0, buffer: 12.5 }, { id: 1, guard: 60, buffer: -1 }] } };
+    const reinforced = new Uint8Array(encode(fortified));
+    expect(decode(reinforced)).toEqual(fortified);
+    expect(() => decode(reinforced.slice(0, -1))).toThrow(ProtocolError);
+    expect(() => encode({ ...fortified, fort: { ...fortified.fort, cars: [{ id: 1, guard: 61, buffer: 0 }] } })).toThrow();
+    packed[packed.length - 13] = 127;
     expect(() => decode(packed)).toThrow(ProtocolError);
     const action = { type: MessageType.ZombieAction, care: 'drag' as const, runId: 70135, purchases: 1,
       target: 70001, generation: 400500, renew: true };
+    const fortify = { ...action, care: 'plate' as const };
+    expect(decode(encode(fortify))).toEqual(fortify);
     const request = new Uint8Array(encode(action));
     expect(decode(request)).toEqual(action);
     expect(() => decode(request.slice(0, -1))).toThrow(ProtocolError);

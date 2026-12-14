@@ -13,6 +13,12 @@ describe('Survival barricade event', () => {
     expect(() => encode({ type, panels: [...panels, panel] })).toThrow();
   });
 
+  it('carries an open door and permanent board hit flag but rejects flags on the wrong mount', () => {
+    const panels = [{ ...panel, socket: 1, hp: 150, open: true }, { ...panel, id: 5, socket: 2, hp: 90, hit: true }];
+    expect(decode(encode({ type, panels }))).toEqual({ type, panels });
+    expect(() => decode(encode({ type, panels: [{ ...panels[0]!, hit: true }] }))).toThrow(ProtocolError);
+  });
+
   it('preserves repair intent alongside the quote, refusing a truncated or padded order', () => {
     for (const repairId of [0, 1, 65535]) {
       const order = { type: MessageType.ZombieAction, runId: 39, purchases: 278, supply: 'build', repairId } as const;

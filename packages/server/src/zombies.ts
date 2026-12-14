@@ -1,3 +1,4 @@
+import { Fortifications } from './fortifications';
 import { SurvivorCare } from './survivor-care';
 import { POPULATION, populationLimit } from './city-population';
 import { SquadFund } from './squad-fund';
@@ -102,6 +103,8 @@ export interface ZombieHost {
   hurt(id: number, amount: number, tick: number): void;
   death?(id: number, tick: number, attacker: number, cause: DeathCauseId): void;
   revive?(id: number, tick: number): void;
+  burning?(id: number): boolean;
+  carImpact?(id: number, amount: number, tick: number): void;
   hazard?(tick: number): boolean;
   /** Camera heading from the last applied input. Standing still does not turn the body. */
   lookYaw?(id: number): number | undefined;
@@ -273,6 +276,7 @@ function baseHealth(runner: boolean, brute = false): number {
  */
 export class Zombies {
   readonly care: SurvivorCare;
+  readonly fort: Fortifications;
   readonly waves: ZombieWaves;
   readonly squad = new SquadFund();
   readonly barricades = new Barricades();
@@ -323,7 +327,10 @@ export class Zombies {
   ) {
     this.waves = new ZombieWaves(largerHordes);
     if (on) sim.physics.barricades = this.barricades.panels;
-    this.care = new SurvivorCare(sim, this.barricades, this.waves, this.squad, {
+    this.fort = new Fortifications(sim, this.barricades, this.waves, this.squad, host, () =>
+      [...this.gather(), ...Array.from(this.zombies.values()).filter(z => z.health > 0)]);
+    if (on) sim.onVehicleRemoved = id => this.fort.cars.remove(id);
+    this.care = new SurvivorCare(sim, this.barricades, this.waves, this.squad, this.fort, {
       standing: this.joined,
       interruptUpgrade: id => this.interruptUpgrade(id),
       incapacitate: id => {
@@ -371,6 +378,7 @@ export class Zombies {
   }
 
   remove(id: number): void {
+    this.fort.cars.offers.delete(id);
     this.care.remove(id);
     this.interruptUpgrade(id);
     this.special.removePlayer(id);
@@ -513,6 +521,7 @@ export class Zombies {
     if (z && z.health > 0) {
       z.downUntil = tick + KNOCK_TICKS;
       if ('body' in z) {
+        this.fort.cars.forget(id);
         this.special.interrupt(id, tick, true);
         // Getting back up must start a fresh warning, not land an overdue bite.
         z.biteAt = 0;
@@ -524,6 +533,7 @@ export class Zombies {
   private resetRun(): void {
     this.zombies.clear();
     this.care.reset();
+    this.fort.reset();
     this.barricades.reset();
     this.living.length = 0;
     this.hittable.length = 0;
@@ -559,6 +569,8 @@ export class Zombies {
     // Settle a hit from any source before the roster can lock. A breather's final
     // tick still belongs to the cleared wave for medicine and rescue completions.
     if (phase === 'wave' || phase === 'breather') {
+      this.fort.checkMounts();
+      this.fort.cars.update(tick, this.joined);
       this.care.settle(tick, phase === 'wave');
       if (phase === 'breather') this.care.advance(tick);
     }
@@ -650,6 +662,7 @@ export class Zombies {
   }
 
   private forget(id: number): void {
+    this.fort.cars.forget(id);
     this.zombies.delete(id);
     this.special.forget(id);
     this.routes.delete(id);
@@ -780,7 +793,8 @@ export class Zombies {
   private ownSig(id: number): string {
     const p = this.purses.get(id);
     const kit = this.host.kit?.(id);
-    let reserve = '';
+    const car = this.fort.cars.offers.get(id);
+    let reserve = car ? 'v' + car.generation + '/' + car.health + '|' : '';
     if (kit?.reserve) for (let w = 0; w < kit.reserve.length; w++) if (kit.owned & (1 << w) && reserveFull(w)) reserve += `${w}:${kit.reserve[w]},`;
     return p ? `${p.points}|${p.kills}|${p.armor}|${p.roll.weapon}|${p.noticeSeq}|${reserve}` : `|${reserve}`;
   }
@@ -877,7 +891,7 @@ export class Zombies {
     purse.lastBuild = tick;
     const result = this.barricades.build(this.sim, p, this.host.lookYaw?.(id) ?? p.yaw, repairId, this.zombies.values(), this.squad);
     this.squadNotice(id, ZombieNotice[result]);
-    return result === 'Built' || result === 'Repaired' || result === 'Rebuilt';
+    return result === 'Built' || result === 'Repaired';
   }
 
   /** One synchronous transaction per quote. Reject stale orders before applying any effect. */
@@ -913,9 +927,11 @@ export class Zombies {
   stateFor(id: number, baseline = true): ZombieStateMessage {
     const w = this.waves;
     const care = this.care.state(id);
+    const fort = this.fort.state(id);
     return {
       type: MessageType.ZombieState,
       ...(care ? { care } : {}),
+      ...(fort ? { fort } : {}),
       revision: w.revision,
       ...(w.city && (baseline || w.city !== this.sentCity) ? { city: { ...w.city, baseline } } : {}),
       ...(w.blackoutWarningTick !== null && (baseline || w.blackoutWarningTick !== this.sentWarning)
@@ -1186,6 +1202,7 @@ export class Zombies {
     const brute = z.body === ZOMBIE_BRUTE_BODY;
     const stomp = brute && !z.crawling;
     // A Brute uses the existing lunge flag for its wind-up. Stay put so the warning never follows a dodging player.
+    if (z.biteAt && this.fort.cars.resolve(z, tick, id => this.strike(id, zombieBite(this.waves.wave) * (brute ? 2 : 1), tick, true))) return;
     if (stomp && z.biteAt) {
       if (tick >= z.biteAt) {
         z.biteAt = 0;
@@ -1231,7 +1248,20 @@ export class Zombies {
         best = Math.hypot(lured.x - z.x, lured.z - z.z);
       }
     } else if (z.lure && tick >= z.lureUntil) z.lure = 0;
+    if (best > STRAIGHT_RANGE && !z.biteAt && z.strain === 'ordinary' &&
+        (!target || (!this.special.marked(target.id) && tick >= z.lureUntil))) {
+      const pad = this.fort.lure(z);
+      if (pad) {
+        const d = Math.hypot(pad.x - z.x, pad.z - z.z);
+        if (d < 1 || this.barricades.attack(z, pad.x, pad.z, tick, this.waves.wave, brute)) return;
+        const k = zombieWalkSpeed(this.waves.wave) * TICK_DT / d;
+        z.yaw = Math.atan2(z.x - pad.x, z.z - pad.z);
+        this.tryStep(z, z.x + k * (pad.x - z.x), z.z + k * (pad.z - z.z));
+        return;
+      }
+    }
     if (!target) return;
+    if (target.vehicle && target.kind === 'player' && best < 5 && !z.biteAt && this.fort.cars.approach(z, target.id, tick)) return;
     if (z.strain !== 'ordinary' && this.special.act(z, target, best, tick, this.waves.wave)) return;
     const speed = z.crawling ? ZOMBIE_CRAWL_SPEED : (z.runner ? zombieRunSpeed(this.waves.wave) : zombieWalkSpeed(this.waves.wave)) * this.special.speed(z, target.id);
     let tx = target.x;

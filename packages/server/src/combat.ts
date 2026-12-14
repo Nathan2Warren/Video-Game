@@ -2851,6 +2851,7 @@ export class Combat {
     const v = this.sim.vehicles.get(id);
     if (!v || v.wrecked) return;
     // Armour (armor.ts): the Humvee shrugs off most of it, the tank all but explosions.
+    if (kind === 'crash' && this.armory === 'zombies' && this.zombies) amount = this.zombies.fort.cars.absorb(id, amount);
     amount *= armorFactor(v, kind);
     if (isDestroyer(v)) {
       // A warship floods where she's hit and goes down when her health is gone, rather than burning (warship-damage.ts).

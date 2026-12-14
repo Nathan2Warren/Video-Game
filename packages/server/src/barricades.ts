@@ -1,4 +1,6 @@
+import { blocksShop } from './fortifications';
 import {
+  panelHP, panelSpan, SOCKETS, type Socket,
   BARRICADE_COST,
   BARRICADE_DISTANCE,
   BARRICADE_HALF_DEPTH as DEPTH,
@@ -73,8 +75,8 @@ export class Barricades {
   private next = 1;
 
   overlaps(x: number, y: number, z: number): boolean {
-    return this.panels.some(p => Math.abs(y - p.y) < 1.5 &&
-      Math.abs((x - p.x) * Math.cos(p.yaw) - (z - p.z) * Math.sin(p.yaw)) < BARRICADE_HALF_SPAN + PLAYER_RADIUS &&
+    return this.panels.some(p => !p.open && Math.abs(y - p.y) < 1.5 &&
+      Math.abs((x - p.x) * Math.cos(p.yaw) - (z - p.z) * Math.sin(p.yaw)) < panelSpan(p) + PLAYER_RADIUS &&
       Math.abs((x - p.x) * Math.sin(p.yaw) + (z - p.z) * Math.cos(p.yaw)) < DEPTH + PLAYER_RADIUS);
   }
   private changed = false;
@@ -96,10 +98,31 @@ export class Barricades {
   /** Recheck only when chunks fell, never on a timer or just because nobody is nearby. */
   checkSupport(sim: Simulation): void {
     for (let i = this.panels.length - 1; i >= 0; i--) {
-      if (supported(sim, this.panels[i]!)) continue;
+      if (this.panels[i]!.socket || supported(sim, this.panels[i]!)) continue;
       this.panels.splice(i, 1);
       this.changed = true; this.revision++;
     }
+  }
+
+  change(): void { this.changed = true; this.revision++; }
+
+  remove(piece: Barricade): void {
+    const i = this.panels.indexOf(piece);
+    if (i < 0) return;
+    this.panels.splice(i, 1);
+    this.change();
+  }
+
+  private add(panel: Barricade): void {
+    this.panels.push(panel);
+    do { this.next = this.next === 65535 ? 1 : this.next + 1; } while (this.panels.some(p => p.id === this.next));
+    this.change();
+  }
+
+  mount(s: Socket): void {
+    const panel = { id: this.next, x: Math.fround(s.x), y: 0, z: Math.fround(s.z), yaw: Math.fround(s.yaw), socket: s.id, hp: 0 };
+    panel.hp = panelHP(panel);
+    this.add(panel);
   }
 
   reset(): void {
@@ -114,6 +137,7 @@ export class Barricades {
     const c = Math.cos(yaw);
     const s = Math.sin(yaw);
     if (front) {
+      if (front.socket) return 'BarricadeMoved';
       if (front.hp === BARRICADE_HP) return 'BarricadeFull';
       const distance = ((p.x - front.x) * Math.sin(front.yaw) + (p.z - front.z) * Math.cos(front.yaw)) / Math.cos(yaw - front.yaw);
       if (sim.physics.raycast(p.x, p.y + 0.9, p.z, -s, 0, -c, distance)) return 'BarricadeBlocked';
@@ -139,18 +163,17 @@ export class Barricades {
     for (const z of infected) {
       if (z.health > 0 && Math.abs(panel.y - z.y) < 1.4 && overlaps(z, 0.25)) return 'BarricadeOccupied';
     }
+    if (blocksShop(panel)) return 'RouteBlocked';
+    if (this.panels.length >= BARRICADE_LIMIT) return 'PanelLimit';
     if (!fund.spend(BARRICADE_COST)) return 'ScrapPoor';
-    const retire = this.panels.length === BARRICADE_LIMIT;
-    if (retire) this.panels.shift();
-    this.panels.push(panel);
-    // A quiet panel could outlive the 16-bit counter if a squad spends a long time in the same run.
-    do { this.next = this.next === 65535 ? 1 : this.next + 1; } while (this.panels.some((p) => p.id === this.next));
-    this.changed = true; this.revision++;
-    return retire ? 'Rebuilt' : 'Built';
+    this.add(panel);
+    return 'Built';
   }
 
-  blocked(a: Feet, b: Feet): boolean {
-    return this.panels.length > 0 && !!crossingBarricade(this.panels, a, b.x, b.y, b.z, Infinity);
+  blocked(a: Feet, b: Feet, ignore?: Barricade): boolean {
+    if (!this.panels.length) return false;
+    return !!crossingBarricade(ignore ? this.panels.filter(p => p !== ignore) : this.panels, a, b.x, b.y, b.z, Infinity);
+
   }
 
   /** Stop a charge or lunge at the nearest panel and chew through it on the attacker's own cooldown. */
@@ -164,6 +187,7 @@ export class Barricades {
     z.biteAt = 0;
     if (tick >= z.nextBite) {
       z.nextBite = tick + 26;
+      if (panel.socket && SOCKETS[panel.socket - 1]?.kind === 'board') panel.hit = true;
       panel.hp -= (14 + Math.min(wave, 16)) * (brute ? 3 : 1);
       if (panel.hp <= 0) this.panels.splice(this.panels.indexOf(panel), 1);
       this.changed = true; this.revision++;

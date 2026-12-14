@@ -1,3 +1,4 @@
+import { crossingBarricade } from './zombies/barricades';
 import { unset } from './shape';
 import type { InputCommand } from './input';
 import { Buttons, MoveMode, type PlayerState } from './movement';
@@ -76,6 +77,7 @@ function heading(p: PlayerState, input: InputCommand): { dx: number; dz: number 
  * same on the server and in prediction): cars and people are left out.
  */
 export function findLedge(physics: PhysicsWorld, x: number, y: number, z: number, dx: number, dz: number, reach = LEDGE_REACH, min = LEDGE_MIN): { ledge: Ledge; kind: number } | null {
+  if (physics.barricades.length && crossingBarricade(physics.barricades, { x, y, z }, x + dx * 2, y, z + dz * 2, 2)?.socket) return null;
   // The face: the nearest of three rays at shin, waist and chest height.
   let face = Infinity;
   for (const h of [0.4, 0.85, 1.3]) {

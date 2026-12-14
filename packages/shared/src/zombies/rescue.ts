@@ -1,3 +1,4 @@
+import { FORT_ACTIONS } from './fortifications';
 import { TICK_HZ } from '../constants';
 import { Buttons } from '../movement';
 import type { InputCommand } from '../input';
@@ -16,7 +17,7 @@ export const CARE_TIMEOUT = 1.5 * TICK_HZ;
 export const PHARMACY = { x: 21.15, y: 0, z: -249.35 };
 export const PLAZA_MEDIC = { x: 19.25, y: 0, z: -208.15 };
 
-export const CARE_ACTIONS = ['revive', 'drag', 'cabinet', 'backup', 'emergency', 'release', 'ping'] as const;
+export const CARE_ACTIONS = ['revive', 'drag', 'cabinet', 'backup', 'emergency', 'release', 'ping', ...FORT_ACTIONS] as const;
 export type CareAction = typeof CARE_ACTIONS[number];
 export type CareTask = Exclude<CareAction, 'release' | 'ping'>;
 export const helping = (action: CareAction): boolean => action === 'revive' || action === 'drag';
@@ -25,7 +26,7 @@ export interface CareOrder {
   care: CareAction;
   runId: number;
   purchases: number;
-  /** Patient id and bleed deadline for rescues. Zero and the quoted wave for medicine. */
+  /** Patient id and bleed deadline for rescues. Zero and the quoted wave for medicine. Fortifications quote a vehicle, panel or socket and its generation. */
   target: number;
   generation: number;
   renew: boolean;

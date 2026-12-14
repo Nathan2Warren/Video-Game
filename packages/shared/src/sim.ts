@@ -238,6 +238,8 @@ export class Simulation {
   readonly destruction: Destruction;
   /** Server only: vehicle crash impacts, for damage. The client's prediction leaves it unset. */
   onCrash?: CrashHandler;
+  /** A vehicle ID can be reused in place. Invalidate server-owned attachments before replacing it. */
+  onVehicleRemoved?: (id: number) => void;
   /** Chunks fell: `fallen` is all of them, `broken` the ones hit directly (the rest lost their support), `by` who did it. */
   onChunksFallen?: (fallen: readonly number[], broken: readonly number[], by: number) => void;
   /** Server only: one car hitting another (traffic lets go of a car that's knocked hard). */
@@ -1063,6 +1065,7 @@ export class Simulation {
   setVehicle(v: VehicleState): void {
     const existing = this.vehicles.get(v.id);
     if (existing) {
+      if (existing !== v) this.onVehicleRemoved?.(v.id);
       Object.assign(existing, v);
       // On the ground in this copy (the wire leaves vy out then).
       if (v.vy === undefined) unset(existing, 'vy');
@@ -1117,6 +1120,7 @@ export class Simulation {
       this.setVehicle(v);
       return;
     }
+    this.onVehicleRemoved?.(v.id);
     Object.assign(existing, VEHICLE_FIELDS, v);
     this.physics.setBoxLift(v.id, 0);
     // On a bridge or a beach: on its deck or the sand, as when it first spawned.
@@ -1143,6 +1147,7 @@ export class Simulation {
     if (!v) return;
     if (v.driver) this.exitVehicle(v.driver);
     for (const pid of this.passengers(id)) this.exitVehicle(pid);
+    this.onVehicleRemoved?.(id);
     this.vehicles.delete(id);
     this.physics.removeBox(id);
   }

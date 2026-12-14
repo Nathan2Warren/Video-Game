@@ -657,6 +657,8 @@ export class Room {
       hurt: (id, amount, tick) => this.combat.hurt(id, amount, tick, 0, 'other', DeathCause.Zombie),
       death: (id, tick, attacker, cause) => this.combat.finishSurvivalDeath(id, tick, attacker, cause),
       revive: (id, tick) => this.combat.wound(id, tick),
+      carImpact: (id, amount, tick) => this.combat.damageVehicle(id, amount, tick, 0, 'crash'),
+      burning: id => this.combat.burning.has(id),
       hazard: tick => {
         if (this.buildingFire.burningCount) {
           const pharmacy = this.sim.destruction.buildings.find(b => b.id === 'deco-e1');
