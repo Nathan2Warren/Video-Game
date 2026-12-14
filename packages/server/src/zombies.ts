@@ -1,6 +1,7 @@
 import { SquadFund } from './squad-fund';
 import { Barricades } from './barricades';
 import {
+  fallDistance, STEP_DOWN,
   MAX_HEALTH, Buttons, RESCUE_WINDOW, REVIVE_HEALTH, REVIVE_REACH, REVIVE_TICKS, type Rescue,
   SUPPLY_HEAL,
   SUPPLY_CHANNEL_TICKS,
@@ -153,6 +154,10 @@ export interface Zombie {
   yaw: number;
   health: number;
   runner: boolean;
+  /** Separate the special leap animation from the feet used for collision. */
+  lift?: number;
+  falling?: number;
+  debrisVersion?: number;
   /** The sidewalk node it is heading for. */
   to: number;
   nextBite: number;
@@ -540,7 +545,7 @@ export class Zombies {
       if (amount > 0 && z.strain !== 'ordinary') this.special.interrupt(id, tick, z.crawling);
       return false;
     }
-    if (z.strain === 'vault' || z.strain === 'hitch') z.y = this.sim.physics.roadAt(z.x, z.z);
+    z.y -= z.lift ?? 0;
     z.diedAt = tick;
     z.biteAt = 0;
     z.downUntil = 0;
@@ -635,8 +640,22 @@ export class Zombies {
         this.forget(z.id);
         continue;
       }
+      const physics = this.sim.physics;
+      z.y -= z.lift ?? 0;
+      if (z.debrisVersion !== physics.debrisVersion) {
+        z.y = physics.aboveDebris(z.x, z.y, z.z);
+        z.debrisVersion = physics.debrisVersion;
+      }
       this.move(z, prey, tick);
-      z.y = this.sim.physics.roadAt(z.x, z.z) + this.special.lift(z.id, tick);
+      // A missing slab can leave a stationary infected unsupported. Catch the first
+      // floor below it, including an intermediate storey, with the player's foot probe.
+      const falling = Math.min(255, (z.falling ?? 0) + 1);
+      const drop = fallDistance(falling) - fallDistance(falling - 1);
+      const gap = physics.npcGap(z.x, z.y, z.z, STEP_DOWN + drop);
+      z.falling = gap > Math.max(drop, STEP_DOWN) ? falling : 0;
+      z.y -= z.falling ? drop : gap;
+      z.lift = this.special.lift(z.id, tick);
+      z.y += z.lift;
       if (scare && !z.downUntil) this.host.scare?.(z.x, z.z, ZOMBIE_SCARE_RANGE, tick);
     }
     for (const a of this.allies.values()) {
@@ -1079,7 +1098,7 @@ export class Zombies {
       const brute = strain === 'brute';
       const runner = strain === 'ordinary' && this.rng.next() < runnerShare(this.waves.wave);
       const health = Math.round(baseHealth(runner, brute) * infectedHealth(strain) * zombieHealthScale(this.waves.wave));
-      const z: Zombie = { strain, lure: 0, lureUntil: 0, id, x: node.x, y: 0, z: node.z, yaw: this.rng.next() * Math.PI * 2, health, runner, maxHealth: health, crawling: strain === 'mire', to: node.id, nextBite: 0, biteAt: 0, downUntil: 0, diedAt: 0, wore: -1, body: brute ? ZOMBIE_BRUTE_BODY : id % PED_LOOKS };
+      const z: Zombie = { strain, lure: 0, lureUntil: 0, id, x: node.x, y: this.sim.physics.roadAt(node.x, node.z), z: node.z, yaw: this.rng.next() * Math.PI * 2, health, runner, maxHealth: health, crawling: strain === 'mire', to: node.id, nextBite: 0, biteAt: 0, downUntil: 0, diedAt: 0, wore: -1, body: brute ? ZOMBIE_BRUTE_BODY : id % PED_LOOKS };
       if (z.crawling) z.stance = 2;
       this.special.spawn(z, tick);
       this.zombies.set(id, z);
@@ -1094,15 +1113,15 @@ export class Zombies {
     return Math.abs(a.y - b.y) <= PREY_LEVEL && this.clear(a.x, a.y + CHEST, a.z, b.x, b.y + CHEST, b.z);
   }
 
-  /** Check a short distance ahead too, so even a one-tick step cannot reach through a wall. */
+  /** Pursuit, special moves and crowd separation all sweep the full body. */
   private tryStep(z: Zombie, x: number, depth: number): boolean {
-    const dx = x - z.x;
-    const dz = depth - z.z;
-    const d = Math.hypot(dx, dz);
-    if (d > 0 && this.sim.physics.raycast(z.x, z.y + CHEST, z.z, dx / d, 0, dz / d, d + 0.2)) return false;
-    z.x = x;
-    z.z = depth;
-    return true;
+    const dx = x - z.x, dz = depth - z.z;
+    const to = this.sim.physics.walkNpc(z.x, z.y, z.z, dx, dz);
+    const advanced = (to.x - z.x) * dx + (to.z - z.z) * dz;
+    z.x = to.x;
+    z.y = to.y;
+    z.z = to.z;
+    return advanced > 0.1 * (dx * dx + dz * dz);
   }
 
   /** Resolve nearby pairs after pursuit. Work on scratch positions so only the final adjustment
@@ -1174,7 +1193,7 @@ export class Zombies {
       const scale = Math.min(1, MAX_CROWD_STEP / Math.sqrt(d2));
       p.x = z.x + dx * scale;
       p.z = z.z + dz * scale;
-      if (!this.barricades.blocked(z, p) && this.tryStep(z, p.x, p.z)) z.y = this.sim.physics.roadAt(z.x, z.z);
+      if (!this.barricades.blocked(z, p)) this.tryStep(z, p.x, p.z);
     }
   }
 
@@ -1255,8 +1274,7 @@ export class Zombies {
     const len = Math.hypot(dx, dz);
     if (best > ZOMBIE_REACH * 0.8 && len > 1e-6) {
       const step = Math.min(len, speed * TICK_DT);
-      z.x += (dx / len) * step;
-      z.z += (dz / len) * step;
+      this.tryStep(z, z.x + (dx / len) * step, z.z + (dz / len) * step);
       const want = Math.atan2(-dx, -dz);
       let turn = want - z.yaw;
       turn = Math.atan2(Math.sin(turn), Math.cos(turn));
