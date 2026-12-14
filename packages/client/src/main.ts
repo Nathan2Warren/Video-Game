@@ -172,7 +172,8 @@ import { StuntCam, StuntFlight, STUNT_FOV, STUNT_PULL } from './stunt-cam';
 import { SquadUi } from './squad-ui';
 import { ZombieUi } from './zombie-ui';
 import { ZombieHits } from './zombie-hits';
-import { HarborLighting, ShoulderLight } from './harbor-lighting';
+import { HarborRadio } from './harbor-radio';
+import { HarborLighting, ShoulderLight, powerAt } from './harbor-lighting';
 import { ZombieCity } from './zombie-city';
 import { heldInput, InfectedView } from './infected-signals';
 import { RaceUi } from './race-ui';
@@ -2289,6 +2290,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   let zombieRoom = false;
   const zombieCity = new ZombieCity();
   const harbor = new HarborLighting();
+  let dispatch: HarborRadio | undefined;
   const shoulderLight = new ShoulderLight(world.scene, profile.tier === 'low');
   let zombieHits: ZombieHits | undefined;
   let infected: InfectedView | null = null;
@@ -3675,6 +3677,8 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       // Zombie notices belong to zombie rooms; a Free Roam room's (an idle game nobody plays) would sit on screen for good.
       zombieCity.reset();
       zombieRoom = hello.mode === 'zombies';
+      dispatch?.dispose();
+      dispatch = zombieRoom ? new HarborRadio() : undefined;
       allySwitch.lock(zombieRoom ? null : 'Available in Zombie Survival.');
       voice.room(zombieRoom);
       zombieHits?.dispose();
@@ -4258,6 +4262,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       skateUi.update(run, performance.now());
     },
     onClose(reason, code) {
+      dispatch?.reset();
       zombieCity.reset();
       standings.reset();
       allies.roster([], playerId);
@@ -4517,7 +4522,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     /** Checkpoint races: the room's state for us, the overlay's wording, and the rings drawn. Quit or reset as the buttons do. */
     get race() { return { state: raceUi.latest, hud: raceUi.showing, rings: racesView.count }; },
     raceAction: (action: number) => connection.sendRaceAction(action),
-    get zombies() { return { city: zombieCity.state, banks: harbor.banks.toArray(), shoulder: shoulderLight.pool.visible, warningTick: zombieCity.warningTick, barricades: barricades.panels, state: zombieUi.latest, prompt: zombieUi.prompting, notice: zombieUi.notice }; },
+    get zombies() { return { city: zombieCity.state, radio: dispatch?.caption.textContent, banks: harbor.banks.toArray(), shoulder: shoulderLight.pool.visible, warningTick: zombieCity.warningTick, barricades: barricades.panels, state: zombieUi.latest, prompt: zombieUi.prompting, notice: zombieUi.notice }; },
     /** Use a buy point (an index into ZOMBIE_SHOP), as E or the BUY button does. */
     zombieBuy: (spot: number) => connection.sendZombieBuy(spot),
     get gear() { return { state: gearUi.latest, desk: gearUi.prompting, notice: gearUi.notice, wearers: scubaView.wearers }; },
@@ -7664,13 +7669,21 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     volleyView.setCue(volleyCueNow);
     for (const p of volley.puffs.splice(0)) volleyView.kick(p.x, p.z, p.size);
     volleyView.tick(frameDt);
+    const listener = droneNow ? { x: droneNow.x, y: droneNow.y, z: droneNow.z, yaw: input.yaw } : { x: target.x, y: self?.y ?? 0, z: target.z, yaw: input.yaw };
+    const liveCity = zombieUi.latest?.phase === 'over' ? undefined : zombieCity.state;
+    dispatch?.update(audio.harborOutput, liveCity, estimatedTick, zombieCity.warningTick, powerAt(harbor.banks, listener),
+      listener, infected?.state?.infected ?? [], selfSnap?.health && !holdPeople ? peds : []);
+    pedView.sleeper = dispatch?.sleeper ?? -1;
+    pedView.inhale = dispatch?.lift ?? 0;
+    audio.harborAmbience = dispatch?.ambience ?? 1;
+    audio.quietGulls = !!liveCity && liveCity.stage !== 'outbreak';
     audio.update({
       dt: frameDt,
       miami: miamiView?.ambience,
       hour,
       clock: (estimatedTick - INTERP_DELAY_TICKS) * TICK_DT,
       // Flying a drone, we hear what its camera would: the world from where it is.
-      listener: droneNow ? { x: droneNow.x, y: droneNow.y, z: droneNow.z, yaw: input.yaw } : { x: target.x, y: self?.y ?? 0, z: target.z, yaw: input.yaw },
+      listener,
       drones: dronesView.sounding(droneNow?.id, droneSignalNow),
       plane: smuggleView.planePose,
       wind: windOf(self),
@@ -8333,6 +8346,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     fishUi.dispose();
     haulView.dispose();
     fishStall?.dispose();
+    dispatch?.dispose();
     audio.dispose();
     for (const id of [...avatars.keys()]) removeAvatar(id);
     placeholder.dispose();

@@ -351,6 +351,8 @@ export class PedestrianView {
   /** Whether infected bodies cast sun shadows (off on Low). */
   infectedShadows = true;
   /** One entry per live variant. Rebuild on a change event, never per frame. */
+  sleeper = -1;
+  inhale = 0;
   private readonly roles = new Map<number, InfectedRole>();
 
   setInfectedRoles(roles: readonly InfectedRole[]): void {
@@ -780,6 +782,7 @@ export class PedestrianView {
         const striking = role && role.until > tick && (role.action === 'leap' || role.action === 'rush' || role.action === 'pull');
         inf.lunge = p.bite || striking ? Math.min(1, inf.lunge + dt / duration) : Math.max(0, inf.lunge - dt * 6);
         poseInfected(view.root, {
+          inhale: p.id === this.sleeper ? this.inhale : 0,
           yaw: p.yaw, time: inf.clock, seed: inf.seed, lunge: inf.lunge, running: p.running, stomp,
           strain: role?.strain ?? 'ordinary', action: role && role.until > tick ? role.action : 'idle',
         });
