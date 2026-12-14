@@ -820,12 +820,12 @@ export class Traffic {
   private exitObstructed(turn: TurnPath): boolean {
     const exit = this.lanes[turn.to]!;
     for (const o of this.sim.vehicles.values()) {
-      if (this.drivers.has(o.id) || Math.abs(o.speed) > 0.5 || isBoat(o)) continue;
+      if (Math.abs(o.speed) > 0.5) continue;
       const dx = o.x - exit.ax;
       const dz = o.z - exit.az;
       const along = dx * exit.dx + dz * exit.dz;
       if (along < -CHEETAH.halfLength || along > OBSTRUCTED_REACH) continue;
-      if (Math.abs(dx * exit.dz - dz * exit.dx) < CHEETAH.halfWidth * 2) return true;
+      if (Math.abs(dx * exit.dz - dz * exit.dx) < CHEETAH.halfWidth * 2 && !this.drivers.has(o.id) && !isBoat(o)) return true;
     }
     return false;
   }
@@ -1551,7 +1551,6 @@ export class Traffic {
   private overtake(v: VehicleState, d: Driver, lane: Lane, turn: TurnPath | null, ahead: { gap: number; id: number }): number {
     const turning = !!turn;
     const toStop = turning ? 0 : lane.length - d.s;
-    const along = (o: VehicleState) => (o.x - v.x) * -Math.sin(v.yaw) + (o.z - v.z) * -Math.cos(v.yaw);
     // Room to get round before the next stop line, or going straight through a junction with the
     // car parked just beyond it (waiting there would block the junction for good).
     // After waiting a while, go round anyway: a car left by the stop line would jam the lane for good.
@@ -1568,10 +1567,11 @@ export class Traffic {
     }
     if (d.passing) {
       const blocker = this.sim.vehicles.get(d.passing);
-      const past = !blocker || along(blocker) < -(CHEETAH.halfLength * 2 + 1.5);
+      const along = blocker ? (blocker.x - v.x) * -Math.sin(v.yaw) + (blocker.z - v.z) * -Math.cos(v.yaw) : -Infinity;
+      const past = along < -(CHEETAH.halfLength * 2 + 1.5);
       // Too close to the junction, or something coming the other way: wait behind it instead
       // (only while it's still ahead, so we never swing back into its side).
-      const stillAhead = !!blocker && along(blocker) > CHEETAH.halfLength * 2;
+      const stillAhead = along > CHEETAH.halfLength * 2;
       const headOn = ahead.id !== 0 && ahead.id !== d.passing && ahead.gap < 14;
       if (past || (stillAhead && ((toStop < 8 && !turning && !d.committed) || headOn))) d.passing = 0;
     }
@@ -1590,6 +1590,7 @@ export class Traffic {
 
   /** A police car with its siren on, closing on this car within YIELD_RANGE, or right by it. */
   private sirenNear(v: VehicleState): boolean {
+    if (!this.sirens.length) return false;
     const vx = -Math.sin(v.yaw) * v.speed;
     const vz = -Math.cos(v.yaw) * v.speed;
     for (const o of this.sirens) {
@@ -1597,6 +1598,7 @@ export class Traffic {
       if (!o.siren || o.id === v.id || o.wrecked || this.sim.vehicles.get(o.id) !== o) continue;
       const dx = o.x - v.x;
       const dz = o.z - v.z;
+      if (Math.abs(dx) > YIELD_RANGE || Math.abs(dz) > YIELD_RANGE) continue;
       const d = Math.hypot(dx, dz);
       if (d > YIELD_RANGE) continue;
       // A cruiser parked at a scene is passed like any stopped car, not waited for.
@@ -1613,7 +1615,12 @@ export class Traffic {
   private laneFree(v: VehicleState, offset: number): boolean {
     const x = v.x + Math.cos(v.yaw) * offset;
     const z = v.z - Math.sin(v.yaw) * offset;
-    for (const o of this.sim.vehicles.values()) if (o.id !== v.id && Math.hypot(o.x - x, o.z - z) < CHEETAH.halfLength * 2 + 0.6) return false;
+    const reach = CHEETAH.halfLength * 2 + 0.6;
+    for (const o of this.sim.vehicles.values()) {
+      const dx = o.x - x;
+      const dz = o.z - z;
+      if (Math.abs(dx) < reach && Math.abs(dz) < reach && o.id !== v.id && Math.hypot(dx, dz) < reach) return false;
+    }
     return true;
   }
 
@@ -1622,12 +1629,12 @@ export class Traffic {
     const fx = -Math.sin(v.yaw);
     const fz = -Math.cos(v.yaw);
     for (const o of this.sim.vehicles.values()) {
-      if (o.id === v.id || o.speed < 1 || Math.cos(o.yaw - v.yaw) > -0.9) continue;
+      if (o.id === v.id || o.speed < 1) continue;
       const dx = o.x - v.x;
       const dz = o.z - v.z;
       const along = dx * fx + dz * fz;
       const left = -(dx * -fz + dz * fx);
-      if (along > 0 && along < 34 && left > 2 && left < 8) return true;
+      if (along > 0 && along < 34 && left > 2 && left < 8 && Math.cos(o.yaw - v.yaw) <= -0.9) return true;
     }
     return false;
   }
@@ -1813,10 +1820,12 @@ export class Traffic {
     let id = 0;
     // Anything further than this on either axis is out of the corridor (beyond its reach or wider than its side
     // limit), so it is passed over before the projections; a metre's margin keeps rounding from cutting anything.
-    const carFar = range + ARMORED_TRUCK_SHAPE.halfLength + CHEETAH.halfWidth * 2 + 1.3;
+    const carReach = range + ARMORED_TRUCK_SHAPE.halfLength;
     const carSide = CHEETAH.halfWidth * 2 + 0.3;
-    // Only the grid cells the corridor's square can reach, with room for a car's drift since the grid was made. Of
-    // equal gaps the first in the vehicles' map order wins (`first`), as it did when every vehicle was walked in turn.
+    const carFar = carReach + carSide + 1;
+    // Bound the forward segment from here to the farthest possible centre. Pad both axes by the side
+    // clearance plus a metre for rounding, and allow for drift since the grid was built. The projections
+    // below still decide the gap. Ties go to the first car in map order, regardless of bucket order.
     const vehicles = this.sim.vehicles;
     if (this.carGridSize !== vehicles.size) this.gridCars();
     const list = this.carList;
@@ -1825,11 +1834,11 @@ export class Traffic {
     const seen = this.peopleSeen;
     let stamp = this.nextStamp();
     let first = -1;
-    const near = carFar + CAR_DRIFT;
-    const ax0 = Math.floor((x - near) / CAR_CELL);
-    const ax1 = Math.floor((x + near) / CAR_CELL);
-    const az0 = Math.floor((z - near) / CAR_CELL);
-    const az1 = Math.floor((z + near) / CAR_CELL);
+    const carPad = carSide + 1 + CAR_DRIFT;
+    const ax0 = Math.floor((x + Math.min(0, fx * carReach) - carPad) / CAR_CELL);
+    const ax1 = Math.floor((x + Math.max(0, fx * carReach) + carPad) / CAR_CELL);
+    const az0 = Math.floor((z + Math.min(0, fz * carReach) - carPad) / CAR_CELL);
+    const az1 = Math.floor((z + Math.max(0, fz * carReach) + carPad) / CAR_CELL);
     for (let cx = ax0; cx <= ax1; cx++) {
       for (let cz = az0; cz <= az1; cz++) {
         const b = peopleBucket(cx, cz);
@@ -1843,7 +1852,7 @@ export class Traffic {
           // Aircraft in the sky are no obstacle on the road.
           if (o.id === self || o.id === skip || (ignoreTraffic && this.drivers.has(o.id)) || (isAircraft(o) && airborne(o))) continue;
           const along = dx * fx + dz * fz;
-          if (along <= 0 || along > range + ARMORED_TRUCK_SHAPE.halfLength) continue;
+          if (along <= 0 || along > carReach) continue;
           if (Math.abs(dx * -fz + dz * fx) > carSide) continue;
           const gap = along - own - landShape(o).halfLength;
           if ((gap < best || (gap === best && k < first)) && vehicles.get(o.id) === o) {
@@ -1856,13 +1865,15 @@ export class Traffic {
     }
     // People are 0.4 m long and 0.5 m wide.
     const people = this.people;
-    const personFar = range + 0.4 + CHEETAH.halfWidth + 0.5 + 1.3;
+    const personReach = range + 0.4;
     const personSide = CHEETAH.halfWidth + 0.5 + 0.3;
-    // Only the cells the corridor's square can reach (a person's gap is all that counts, so the order seen is no matter).
-    const cx0 = Math.floor((x - personFar) / PEOPLE_CELL);
-    const cx1 = Math.floor((x + personFar) / PEOPLE_CELL);
-    const cz0 = Math.floor((z - personFar) / PEOPLE_CELL);
-    const cz1 = Math.floor((z + personFar) / PEOPLE_CELL);
+    // Nobody walks while the traffic moves, so this segment needs no drift allowance.
+    const personPad = personSide + 1;
+    const personFar = personReach + personPad;
+    const cx0 = Math.floor((x + Math.min(0, fx * personReach) - personPad) / PEOPLE_CELL);
+    const cx1 = Math.floor((x + Math.max(0, fx * personReach) + personPad) / PEOPLE_CELL);
+    const cz0 = Math.floor((z + Math.min(0, fz * personReach) - personPad) / PEOPLE_CELL);
+    const cz1 = Math.floor((z + Math.max(0, fz * personReach) + personPad) / PEOPLE_CELL);
     const pHead = this.peopleHead;
     const next = this.peopleNext;
     stamp = this.nextStamp();
@@ -1876,7 +1887,7 @@ export class Traffic {
           const dz = people[k * 2 + 1]! - z;
           if (dx > personFar || dx < -personFar || dz > personFar || dz < -personFar) continue;
           const along = dx * fx + dz * fz;
-          if (along <= 0 || along > range + 0.4) continue;
+          if (along <= 0 || along > personReach) continue;
           if (Math.abs(dx * -fz + dz * fx) > personSide) continue;
           const gap = along - own - 0.4;
           if (gap < best) {

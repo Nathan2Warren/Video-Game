@@ -24,6 +24,44 @@ const until = (room: Room, group: 0 | 1, light: string) => {
 };
 
 describe('traffic', () => {
+  it('sees the edges of the forward lane across grid cells, even after an earlier driver moved', () => {
+    const room = new Room(CITY);
+    const traffic = room.traffic;
+    const self = 9001;
+    const other = 9002;
+    // Away from the parked cars, with the far end of each look beside a cell boundary.
+    const x = -2048.25;
+    const z = -2048.25;
+    room.sim.setVehicle(createVehicle(self, x, z, 0));
+    room.sim.setVehicle(createVehicle(other, x, z, 0));
+    const car = room.sim.vehicles.get(other)!;
+    try {
+      for (let i = 0; i < 8; i++) {
+        const yaw = i * Math.PI / 4;
+        const fx = -Math.sin(yaw);
+        const fz = -Math.cos(yaw);
+        for (const side of [-1, 1]) {
+          const offset = side * (CHEETAH.halfWidth * 2 + 0.29);
+          car.x = x + fx * 34 - fz * offset;
+          car.z = z + fz * 34 + fx * offset;
+          traffic['gridCars']();
+          car.x -= fx * 3.9;
+          car.z -= fz * 3.9;
+          const look = () => traffic['ahead'](x, z, yaw, self, false, 0, 30);
+          expect(look().id).toBe(other);
+          const edge = side * (CHEETAH.halfWidth + 0.79);
+          traffic['people'].push(x + fx * 24 - fz * edge, z + fz * 24 + fx * edge);
+          traffic['gridPeople']();
+          expect(look().gap).toBeCloseTo(24 - CHEETAH.halfLength - 0.4, 8);
+          traffic['people'].length = 0;
+          traffic['gridPeople']();
+        }
+      }
+    } finally {
+      room.dispose();
+    }
+  });
+
   it('scales with the road network: one car per TRAFFIC_SPACING metres of lane, capped for the server', () => {
     expect(TRAFFIC_COUNT).toBe(trafficFor(CITY));
     expect(TRAFFIC_COUNT).toBeGreaterThan(25);
