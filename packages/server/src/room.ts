@@ -134,7 +134,7 @@ import { Props } from './props';
 import { Walls } from './walls';
 import { Looks } from './looks';
 import { Bounties } from './bounties';
-import { GUN_STORE_BUILDING, gunStoreCounter, BOUNTY_MIN_PLAYERS, DeathCause, lookFromHex, lookToHex, NO_WEAPON, warmRocks, type DeathMessage, type Mag, MessageType, type GearItem, MAX_TREASURES_PER_SNAPSHOT, SWIM_DRAFT, MOUNTS_AT_REST, gladeInland, FORT_MOAT } from '@game/shared';
+import { GUN_STORE_BUILDING, gunStoreCounter, BOUNTY_MIN_PLAYERS, DeathCause, lookToHex, NO_WEAPON, warmRocks, type DeathMessage, type Mag, MessageType, type GearItem, MAX_TREASURES_PER_SNAPSHOT, SWIM_DRAFT, MOUNTS_AT_REST, gladeInland, FORT_MOAT } from '@game/shared';
 import { Gear } from './gear';
 import { GunStore } from './gun-store';
 import { Drinks } from './drinks';
@@ -1003,7 +1003,7 @@ export class Room {
    * A new player, at the room's spawn or at `start` (`?military` starts at the base), spread the same way, or exactly
    * there for a place link's start (startAt), swimming when it's over water.
    */
-  addPlayer(start?: { x: number; z: number; yaw: number } | PlaceSpawn): RoomPlayer {
+  addPlayer(start?: { x: number; z: number; yaw: number } | PlaceSpawn, ownerCharacter = false): RoomPlayer {
     const id = this.nextId++;
     const exact = start && 'exact' in start ? start : undefined;
     const at = exact ? exact : start ? { x: start.x, z: start.z + ((id - 1) % 8) * 1.2, yaw: start.yaw } : this.spawnPoint(id);
@@ -1035,7 +1035,7 @@ export class Room {
     this.gunStore.join(id);
     this.drinks.join(id);
     this.fishMarket.join(id);
-    this.looks.join(id);
+    this.looks.join(id, undefined, ownerCharacter);
     this.bounties.join(id);
     if (exact?.crashTest) this.crashTest.join(id);
     const player: RoomPlayer = { id, ack: 0, queue: [], chunksSent: 0, magsSent: [] };
@@ -1053,8 +1053,7 @@ export class Room {
   /** A signed-in player's saved cash and unlocks ("gear:scuba"), on joining: replaces what a new player starts with. */
   restoreSaved(id: number, saved: { cash: number; unlocks: readonly string[]; look?: string | null }): void {
     this.economy.restore(id, saved.cash);
-    const look = lookFromHex(saved.look);
-    if (look) this.looks.restore(id, look);
+    if (saved.look) this.looks.restore(id, saved.look);
     for (const item of GEAR) if (saved.unlocks.includes(`gear:${item}`)) this.gear.restore(id, item);
   }
 

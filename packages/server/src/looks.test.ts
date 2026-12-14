@@ -53,6 +53,22 @@ describe('Looks', () => {
 });
 
 describe('owner unlock', () => {
+  it('keeps the owner character separate from code unlocks, stale saves and reused player IDs', () => {
+    const looks = new Looks();
+    const body = PLAYER_BODIES.findIndex((b) => b.style === 'biscayne');
+    looks.join(1, DEFAULT_LOOK, true);
+    expect(looks.set(1, look(body), 1)).toBe(true);
+    looks.join(2);
+    expect(looks.unlock(2, 'code', 'code')).toBe(true);
+    looks.restore(2, '1800000000000000');
+    expect(looks.get(2)).toEqual(DEFAULT_LOOK);
+    expect(looks.set(2, look(body), 1)).toBe(false);
+    expect(sent(looks, [1, 2]).get(2)?.looks).toContainEqual({ id: 1, look: look(body) });
+    looks.remove(1);
+    looks.join(1, look(body));
+    expect(looks.get(1)).toEqual(DEFAULT_LOOK);
+  });
+
   const HIDDEN = PLAYER_BODIES.findIndex((b) => b.hidden);
   const hidden = (body: number): Look => ({ ...DEFAULT_LOOK, body });
 
