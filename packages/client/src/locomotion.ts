@@ -920,6 +920,14 @@ export class Locomotion {
     this.play(names[this.hitCount++ % names.length]!, true, 0, HIT_FADE_IN, HIT_FADE_OUT);
   }
 
+  /** Leave the current bone pose intact for the fall. Drop only the outstanding hit overlay. */
+  cancelFlinch(): void {
+    const active = this.overlay;
+    if (!active || !HIT_CLIPS.some((name) => this.overlays.get(name + ':upper') === active.action)) return;
+    active.action.setEffectiveWeight(0);
+    this.overlay = null;
+  }
+
   private play(name: string, upper: boolean, time: number, fadeIn: number, fadeOut: number): void {
     const key = upper ? `${name}:upper` : name;
     let action = this.overlays.get(key);

@@ -19,6 +19,7 @@ import { puffAtlas } from './fx-textures';
  */
 
 interface Puff {
+  damage?: boolean;
   x: number; y: number; z: number;
   vx: number; vy: number; vz: number;
   age: number; life: number;
@@ -139,6 +140,7 @@ class PuffLayer {
       if (this.puffs.length >= this.capacity) puff = this.puffs.shift()!;
       else puff = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, age: 0, life: 1, s0: 1, s1: 1, c0: new THREE.Color(), c1: new THREE.Color(), alpha: 1, lift: 0, drag: 0, spin: 0, floor: 0.1, wx: 0, wz: 0, e0: 0, e1: 0, cell: 0, rot: 0, ramp: false, heat: 1 };
     }
+    puff.damage = false;
     puff.age = 0;
     puff.floor = 0.1;
     puff.wx = 0;
@@ -153,6 +155,12 @@ class PuffLayer {
     puff.rot = (this.born * 2.39996) % (Math.PI * 2);
     this.puffs.push(puff);
     return puff;
+  }
+
+  clearDamage(): void {
+    for (let i = this.puffs.length - 1; i >= 0; i--) {
+      if (this.puffs[i]!.damage) this.free.push(this.puffs.splice(i, 1)[0]!);
+    }
   }
 
   /** The first renders draw one invisible puff so the material compiles at load, not on the first explosion. */
@@ -2025,6 +2033,7 @@ export class Effects {
       const a = this.r() * Math.PI * 2;
       const speed = 0.4 + this.r() * 1.2;
       const s = this.smoke.spawn();
+      s.damage = true;
       Object.assign(s, { x: x + (this.r() - 0.5) * 0.5, y: y + (this.r() - 0.5) * 0.4, z: z + (this.r() - 0.5) * 0.5, vx: Math.cos(a) * speed, vy: 0.1 + this.r() * 0.3, vz: Math.sin(a) * speed, life: 4 + this.r() * 4, s0: 0.5, s1: (2 + this.r() * 2) * Math.sqrt(amount), alpha: 0.7, lift: 0, drag: 0.8, spin: (this.r() - 0.5) * 0.4, floor: -30 });
       s.c0.set(i % 2 ? 0x5a0608 : 0x7a0c0c);
       s.c1.set(0x3a1612);
@@ -2064,6 +2073,7 @@ export class Effects {
       const a = this.r() * Math.PI * 2;
       const speed = 0.5 + this.r() * 1.5;
       const s = this.smoke.spawn();
+      s.damage = true;
       Object.assign(s, { x: x + (this.r() - 0.5) * 0.6, y: Math.min(top, y + (this.r() - 0.5) * 0.5), z: z + (this.r() - 0.5) * 0.6, vx: Math.cos(a) * speed, vy: 0.1 + this.r() * 0.4, vz: Math.sin(a) * speed, life: 5 + this.r() * 4, s0: 0.5, s1: (1.8 + this.r() * 1.8) * Math.pow(amount, 0.35), alpha: 0.66, lift: 0, drag: 0.9, spin: (this.r() - 0.5) * 0.4, floor: -30 });
       s.c0.set(i % 3 ? 0xc4141c : 0xe0242c);
       s.c1.set(0x7a1014);
@@ -2077,6 +2087,7 @@ export class Effects {
       const a = this.r() * Math.PI * 2;
       const speed = 0.4 + this.r() * 1.1;
       const s = this.smoke.spawn();
+      s.damage = true;
       Object.assign(s, { x: x + Math.cos(a) * 0.3, y: top, z: z + Math.sin(a) * 0.3, vx: Math.cos(a) * speed, vy: 0, vz: Math.sin(a) * speed, life: 7 + this.r() * 5, s0: 0.7, s1: (1.6 + this.r() * 1.4) * Math.sqrt(amount), alpha: 0.6, lift: 0, drag: 1.4, spin: (this.r() - 0.5) * 0.3, floor: top - 0.02 });
       s.c0.set(i % 2 ? 0xd01c24 : 0xb81018);
       s.c1.set(0x8a1218);
@@ -2091,6 +2102,7 @@ export class Effects {
         const a = this.r() * Math.PI * 2;
         const out = 0.6 + this.r() * 1.8;
         const s = this.smoke.spawn();
+        s.damage = true;
         Object.assign(s, { x, y: WATER_LEVEL + 0.05, z, vx: Math.cos(a) * out, vy: 2.2 + this.r() * 3.2 * Math.sqrt(amount), vz: Math.sin(a) * out, life: 0.6 + this.r() * 0.5, s0: 0.1 + this.r() * 0.07, s1: 0.2 + this.r() * 0.14, alpha: 0.97, lift: -9.8, drag: 0.7, spin: 0, floor: WATER_LEVEL - 0.05 });
         s.c0.set(i % 3 ? 0xc0121a : 0xe42a30);
         s.c1.set(0x7a0c10);
@@ -2108,6 +2120,7 @@ export class Effects {
     for (let i = 0, n = this.count(8 * amount); i < n; i++) {
       const speed = 1.5 + this.r() * 3;
       const s = this.smoke.spawn();
+      s.damage = true;
       Object.assign(s, { x, y, z, vx: dx * speed + (this.r() - 0.5) * 1.6, vy: 0.4 + this.r() * 1.6, vz: dz * speed + (this.r() - 0.5) * 1.6, life: 0.35 + this.r() * 0.35, s0: 0.05 + this.r() * 0.06, s1: 0.12 + this.r() * 0.12, alpha: 0.95, lift: -9.8, drag: 1.5, spin: 0, floor: y - 1.3 });
       s.c0.set(0x6a0508);
       s.c1.set(0x3a0204);
@@ -2115,6 +2128,7 @@ export class Effects {
     // A fine mist that hangs a moment where the round came out.
     for (let i = 0, n = this.count(3 * amount); i < n; i++) {
       const s = this.smoke.spawn();
+      s.damage = true;
       Object.assign(s, { x: x + dx * 0.15, y, z: z + dz * 0.15, vx: dx * (0.6 + this.r()), vy: (this.r() - 0.3) * 0.4, vz: dz * (0.6 + this.r()), life: 0.4 + this.r() * 0.3, s0: 0.12, s1: 0.45 * Math.sqrt(amount), alpha: 0.55, lift: -0.5, drag: 3, spin: (this.r() - 0.5) * 2, floor: y - 1.3 });
       s.c0.set(0x7a0a0c);
       s.c1.set(0x4a1210);
@@ -2129,6 +2143,7 @@ export class Effects {
     for (let i = 0, n = this.count(7 * amount); i < n; i++) {
       const speed = (1.6 + this.r() * 2.2) * Math.sqrt(amount);
       const s = this.smoke.spawn();
+      s.damage = true;
       Object.assign(s, { x, y, z, vx: dx * speed + (this.r() - 0.5) * 0.5, vy: dy * speed + (this.r() - 0.2) * 0.6, vz: dz * speed + (this.r() - 0.5) * 0.5, life: 0.45 + this.r() * 0.4, s0: 0.03 + this.r() * 0.04, s1: 0.07 + this.r() * 0.08, alpha: 0.97, lift: -9.8, drag: 0.8, spin: 0, floor });
       s.c0.set(i % 3 ? 0x5e0407 : 0x7a0609);
       s.c1.set(0x350204);
@@ -2145,12 +2160,14 @@ export class Effects {
       const spread = 1 + this.r() * 3.2;
       const on = 1.5 + this.r() * 5.5;
       const s = this.smoke.spawn();
+      s.damage = true;
       Object.assign(s, { x, y, z, vx: dx * on + Math.cos(a) * spread, vy: 0.6 + this.r() * 3.8, vz: dz * on + Math.sin(a) * spread, life: 0.5 + this.r() * 0.6, s0: 0.04 + this.r() * 0.06, s1: 0.1 + this.r() * 0.16, alpha: 0.97, lift: -9.8, drag: 1.1, spin: 0, floor });
       s.c0.set(i % 4 ? 0x5e0407 : 0x7e0a0c);
       s.c1.set(0x320204);
     }
     for (let i = 0, n = this.count(12 * amount); i < n; i++) {
       const s = this.smoke.spawn();
+      s.damage = true;
       const k = this.r();
       Object.assign(s, { x: x + dx * 0.25 * k, y: y + (this.r() - 0.4) * 0.2, z: z + dz * 0.25 * k, vx: dx * (0.8 + this.r() * 1.6) + (this.r() - 0.5), vy: (this.r() - 0.2) * 0.8, vz: dz * (0.8 + this.r() * 1.6) + (this.r() - 0.5), life: 0.9 + this.r() * 0.9, s0: 0.2, s1: 0.8 + this.r() * 0.7, alpha: 0.6, lift: -0.8, drag: 2.4, spin: (this.r() - 0.5) * 2, floor });
       s.c0.set(i % 3 ? 0x7a0a0c : 0x8a3a38);
@@ -2164,6 +2181,7 @@ export class Effects {
       const a = this.r() * Math.PI * 2;
       const speed = 0.6 + this.r() * 1.4;
       const s = this.smoke.spawn();
+      s.damage = true;
       Object.assign(s, { x, y, z, vx: Math.cos(a) * speed, vy: (this.r() - 0.3) * 1.2, vz: Math.sin(a) * speed, life: 0.7 + this.r() * 0.6, s0: 0.12, s1: 0.45 + this.r() * 0.3, alpha: 0.75, lift: -3, drag: 2.5, spin: (this.r() - 0.5) * 2, floor: -30 });
       s.c0.set(i % 2 ? 0x7a0a0c : 0x6a0508);
       s.c1.set(0x4a1210);
@@ -3127,6 +3145,10 @@ export class Effects {
     camera.rotateY(n(41, 97, 4) * k * SHAKE_TURN);
     camera.rotateZ(n(29, 71, 5) * k * SHAKE_TURN * 0.6);
     this.shake = Math.max(0, this.shake - dt * SHAKE_DECAY);
+  }
+
+  clearDamage(): void {
+    this.smoke.clearDamage();
   }
 
   dispose(): void {

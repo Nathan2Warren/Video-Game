@@ -663,13 +663,14 @@ export class CarGlassView {
    * A snapshot: the rounds that went through glass, and every car's glass word. `fresh` is false for the snapshots a
    * joiner catches up on (no shards or sound for those). Returns where glass broke this snapshot, for the sound.
    */
-  sync(cars: readonly GlassCar[], shots: readonly ShotEvent[], fresh: boolean): { x: number; y: number; z: number; shattered: boolean }[] {
+  sync(cars: readonly GlassCar[], shots: readonly ShotEvent[], fresh: boolean, cabinHit?: (index: number) => boolean): { x: number; y: number; z: number; shattered: boolean }[] {
     const sounds: { x: number; y: number; z: number; shattered: boolean }[] = [];
     // Where this snapshot's rounds went in (and, for one that hit someone at the wheel, where their blood went).
     const traced = new Map<string, [number, number, number][]>();
     const byId = new Map<number, GlassCar>();
     for (const car of cars) byId.set(car.id, car);
-    for (const shot of shots) {
+    for (let i = 0; i < shots.length; i++) {
+      const shot = shots[i]!;
       if (shot.car === undefined) continue;
       const car = byId.get(shot.car);
       if (!car) continue;
@@ -689,7 +690,7 @@ export class CarGlassView {
           traced.set(out, [...(traced.get(out) ?? []), at(hit.out)]);
         }
       }
-      if (!shot.seated || !this.bloodMesh) continue;
+      if (!shot.seated || !this.bloodMesh || (cabinHit && !cabinHit(i))) continue;
       // Blood over the glass behind someone shot in their seat: the big smear on the pane the round leaves by, smeared
       // the way it was flying, a few drops beside it, and a fine back-spray on the glass it came in through. In through
       // the door (under the glass) it's the pane the round's line leaves the glasshouse by from their head.
@@ -921,6 +922,12 @@ export class CarGlassView {
       this.pebbles.length = 0;
       this.nextPebble = 0;
     }
+  }
+
+  reset(): void {
+    this.marks.length = this.nextMark = this.pebbles.length = this.nextPebble = 0;
+    this.known.clear();
+    for (const mesh of [this.holes, this.webs, this.bloodMesh, this.tornMesh, this.pebbleMesh]) if (mesh) mesh.count = 0;
   }
 
   dispose(): void {

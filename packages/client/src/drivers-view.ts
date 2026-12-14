@@ -138,8 +138,10 @@ export class DriversView {
       void this.assets
         .instantiate(cast.model, this.lod)
         .then((model) => {
-          if (this.seated.get(id) !== seat) return;
-          if (!seatBody(model)) return;
+          if (this.seated.get(id) !== seat || !seatBody(model)) {
+            releaseClone(model);
+            return;
+          }
           model.userData.rigged = true;
           // No shadow: the car body around the driver already casts one that covers it, so it would be a draw for nothing.
           seat.body = model;
@@ -344,8 +346,14 @@ export class DriversView {
     this.spareCount = 0;
   }
 
-  dispose(): void {
+  reset(): void {
     for (const id of [...this.seated.keys()]) this.remove(id);
+    this.headless.clear();
+    this.pushed.clear();
+  }
+
+  dispose(): void {
+    this.reset();
     this.dropSpares();
     this.capsule.dispose();
   }

@@ -3,6 +3,10 @@ import { devices, expect, test, type Page } from './fixtures';
 type Actor = { id: number; x: number; z: number; health: number };
 interface Debug {
   snapshots: number;
+  view: number[] | null;
+  renderInfo(): { geometries: number; textures: number };
+  dropConnection(): void;
+  damagePreview: { tick: number; groups: number; generation: number; pending: number; wounds: number } | null;
   playerId: number;
   room: string;
   bufferTicks: { latest: number };
@@ -59,7 +63,7 @@ test('touch selection survives blocked storage, Auto resolution, room entry and 
   await page.addInitScript(() => {
     Object.defineProperty(window, 'localStorage', { get() { throw new DOMException('Blocked', 'SecurityError'); } });
   });
-  await page.goto(home + '?webgl');
+  await page.goto(home + '?webgl&damagePreview=1');
   const select = page.getByRole('combobox', { name: 'Gore' });
   await select.tap();
   await select.selectOption('reduced');
@@ -67,6 +71,7 @@ test('touch selection survives blocked storage, Auto resolution, room entry and 
   // Portrait shows the game's rotate prompt over the in-room controls.
   await page.setViewportSize({ width: 844, height: 390 });
   await ready(page);
+  expect(await page.evaluate(() => (window as GameWindow).__game.damagePreview)).not.toBeNull();
   expect(await choice(page)).toEqual({ setting: 'reduced', source: 'memory', tier: 'low' });
   const effects = await page.evaluate(() => {
     const g = (window as GameWindow).__game;
@@ -82,13 +87,14 @@ test('touch selection survives blocked storage, Auto resolution, room entry and 
   await expect(select).toHaveValue('reduced');
 });
 
-async function join(page: Page, server: string, setting: string) {
-  await page.goto(home + '?play&quality=low&webgl&server=' + encodeURIComponent(server) + '&gore=' + setting);
+async function join(page: Page, server: string, setting: string, preview = false) {
+  await page.goto(home + '?play&quality=low&webgl&server=' + encodeURIComponent(server) + '&gore=' + setting + (preview ? '&damagePreview=1' : ''));
   await ready(page);
   await page.waitForFunction(() => {
     const g = (window as GameWindow).__game;
     return g.pedsWarm && g.peds.some((p) => p.x === 8.5 && p.z === 30);
   }, undefined, { timeout: 60_000 });
+  expect(await page.evaluate(() => !!(window as GameWindow).__game.damagePreview)).toBe(preview);
   expect(await choice(page)).toMatchObject({ setting, source: 'url' });
 }
 
@@ -114,7 +120,7 @@ test('Off and Full see the same driver reaction, confirmed hit and movement. Ext
   const errors: string[] = [];
   for (const page of [a, b]) page.on('pageerror', (e) => errors.push(e.message));
   try {
-    await join(a, world.url, 'off');
+    await join(a, world.url, 'off', true);
     await join(b, world.url, 'full');
     const { id, car, target, health } = await a.evaluate(() => {
       const g = (window as GameWindow).__game;
@@ -197,7 +203,7 @@ test('Off and Full see the same driver reaction, confirmed hit and movement. Ext
     await ready(b);
     expect(await effects(b)).toEqual({ hits: 0, wounds: 0, cuts: 0, severed: [] });
     expect((await cabin(b)).glass.blood).toBe(0);
-    await join(a, world.url, 'extreme');
+    await join(a, world.url, 'extreme', true);
     expect((await choice(b)).setting).toBe('full');
     for (const page of [a, b]) {
       const state = await page.evaluate((id) => {
@@ -218,6 +224,86 @@ test('Off and Full see the same driver reaction, confirmed hit and movement. Ext
     expect(errors).toEqual([]);
   } finally {
     await Promise.all([a.context().close(), b.context().close()]);
+    await world.close();
+  }
+});
+
+test('preview and normal clients receive the same room event once and reset their local effects', async ({ browser }, info) => {
+  test.setTimeout(360_000);
+  const { startGameServer } = await import('../packages/server/src/game-server');
+  const world = await startGameServer({
+    host: '127.0.0.1', port: 0, spawn: { x: 6.5, z: 36, yaw: 0 },
+    pedAt: { x: 6.5, z: 30, yaw: Math.PI }, dayStartHour: 14, dayLength: 0,
+  });
+  world.room.peds.post(8.5, 30, Math.PI, 0);
+  const open = async () => (await browser.newContext({ viewport: { width: 800, height: 450 }, deviceScaleFactor: 1 })).newPage();
+  const normal = await open();
+  const preview = await open();
+  const errors: string[] = [];
+  for (const page of [normal, preview]) page.on('pageerror', (e) => errors.push(e.message));
+  try {
+    await join(normal, world.url, 'full');
+    await join(preview, world.url, 'full', true);
+    const counts = (page: Page) => page.evaluate(() => (window as GameWindow).__game.damagePreview);
+    expect(await counts(normal)).toBeNull();
+    const before = await counts(preview);
+    expect(before).toMatchObject({ groups: 0, pending: 0, wounds: 0, cutsPending: 0 });
+    const target = await normal.evaluate(() => (window as GameWindow).__game.peds.find((p) => p.x === 6.5 && p.z === 30)!.id);
+    await normal.evaluate(() => {
+      const g = (window as GameWindow).__game;
+      g.aim(6.5, 1.2, 30);
+      g.press('Mouse0', true);
+    });
+    const read = (page: Page) => page.evaluate((id) => {
+      const g = (window as GameWindow).__game;
+      return { hits: g.hits.filter((h) => h.target === id), wounds: g.woundsOn('n' + id).length, ground: g.gore?.hits };
+    }, target);
+    await expect.poll(async () => (await read(normal)).hits.length, { timeout: 25_000 }).toBeGreaterThan(0)
+      .finally(() => normal.evaluate(() => (window as GameWindow).__game.press('Mouse0', false)));
+    await expect.poll(async () => (await read(preview)).wounds, { timeout: 10_000 }).toBeGreaterThan(0);
+    await normal.evaluate(() => (window as GameWindow).__game.view = [6.35, 2.4, 32.5, 6.5, 0.55, 30]);
+    await preview.evaluate(() => (window as GameWindow).__game.view = [6.35, 2.4, 32.5, 6.5, 0.55, 30]);
+    await expect.poll(async () => (await read(preview)).hits).toEqual((await read(normal)).hits);
+    const state = await read(preview);
+    expect(state.wounds).toBe(state.hits.length);
+    expect((await counts(preview))?.groups).toBe(state.hits.length);
+    expect((await counts(preview))?.pending).toBe(0);
+    console.log('Same room', { normal: await read(normal), preview: state, first: state.hits[0], counts: await counts(preview) });
+    await Promise.all([normal, preview].map(async (page) => {
+      await page.evaluate(async () => {
+        for (let n = 0; n < 12; n++) await new Promise(requestAnimationFrame);
+      });
+      await page.screenshot({ path: info.outputPath(page === normal ? 'normal.jpg' : 'preview.jpg'), quality: 90 });
+    }));
+    await normal.context().close();
+    await preview.evaluate(() => (window as GameWindow).__game.dropConnection());
+    await expect.poll(async () => (await counts(preview))?.generation, { timeout: 30_000 }).toBeGreaterThan(before!.generation);
+    await expect.poll(async () => (await counts(preview))?.tick).toBeGreaterThan(0);
+    expect(await counts(preview)).toMatchObject({ groups: 0, pending: 0, wounds: 0, cutsPending: 0, falling: 0 });
+    for (let pass = 0; pass < 3; pass++) {
+      await preview.waitForFunction(() => (window as GameWindow).__game.pedsWarm, undefined, { timeout: 60_000 });
+      const sample = await preview.evaluate(() => {
+        const g = (window as GameWindow).__game;
+        const { geometries, textures } = g.renderInfo();
+        g.goreHit(6.5, 1.2, 30, 0, -1);
+        return { geometries, textures, counts: g.damagePreview, hits: g.gore?.hits };
+      });
+      expect(sample.hits).toBeGreaterThan(0);
+      const old = await preview.evaluateHandle(() => (window as GameWindow).__game);
+      await leave(preview);
+      const retired = await old.evaluate((g) => g.damagePreview);
+      await old.dispose();
+      console.log('Room cycle', { pass, sample, retired });
+      expect(retired).toMatchObject({ lives: 0, pending: 0, groups: 0, contacts: 0, wounds: 0, sources: 0, falling: 0, cutsPending: 0 });
+      if (pass === 2) break;
+      await preview.locator('.home-play').click();
+      await ready(preview);
+      expect(await counts(preview)).toMatchObject({ groups: 0, pending: 0, wounds: 0, cutsPending: 0 });
+      expect(await preview.evaluate(() => (window as GameWindow).__game.gore?.hits)).toBe(0);
+    }
+    expect(errors).toEqual([]);
+  } finally {
+    await Promise.all([normal.context().close(), preview.context().close()]);
     await world.close();
   }
 });

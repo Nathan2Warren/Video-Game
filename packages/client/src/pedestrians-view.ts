@@ -423,6 +423,7 @@ export class PedestrianView {
       void Promise.all([this.assets.instantiate(cast.model, this.lod), this.clips(cast.clips), donorId ? this.assets.instantiate(donorId, this.lod).catch(() => null) : null])
         .then(([model, set, donor]) => {
           if (this.views.get(id) !== view) {
+            releaseClone(model);
             if (donor) releaseClone(donor);
             return;
           }
@@ -643,9 +644,19 @@ export class PedestrianView {
     this.views.get(id)?.loco?.flinch();
   }
 
+  cancelFlinch(id: number): void {
+    this.views.get(id)?.loco?.cancelFlinch();
+  }
+
   /** A fighter throwing a punch that lands `lead` seconds from now. */
   punch(id: number, lead: number): void {
     this.views.get(id)?.loco?.punch(lead);
+  }
+
+  retire(id: number): void {
+    this.crawlers.forget(id);
+    this.roles.delete(id);
+    this.remove(id);
   }
 
   private remove(id: number): void {
@@ -856,6 +867,10 @@ export class CrawlerHistory {
 
   injured(id: number): boolean {
     return this.ready && this.evidence.get(id) === 'walker';
+  }
+
+  forget(id: number): void {
+    this.evidence.delete(id);
   }
 
   prune(seen: ReadonlySet<number>): void {

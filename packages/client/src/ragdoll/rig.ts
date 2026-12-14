@@ -144,6 +144,7 @@ export interface Rig {
   model: THREE.Object3D;
   parts: RigPart[];
   spec: RigSpec;
+  isBelow(index: number, above: string): boolean;
 }
 
 const UP = new THREE.Vector3(0, 1, 0);
@@ -228,5 +229,11 @@ export function buildRig(model: THREE.Object3D): Rig | null {
     }
     parts.push(part);
   }
-  return { model, parts, spec };
+  return { model, parts, spec, isBelow };
+}
+
+/** Whether part `index` hangs below the part named `above` (or is it). */
+function isBelow(this: Rig, index: number, above: string): boolean {
+  for (let i = index; i >= 0; i = this.parts[i]!.parent) if (this.parts[i]!.def.name === above) return true;
+  return false;
 }

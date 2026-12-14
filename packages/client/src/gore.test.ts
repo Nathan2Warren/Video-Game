@@ -260,6 +260,42 @@ describe('Gore', () => {
     gore.dispose();
   });
 
+  it('preview pools expire under a still body and stay spent across eviction until a new settling episode', () => {
+    const gore = new Gore({ ...GORE.medium, pools: 1 }, cast, true);
+    const body = { key: 'n7@1', x: -3, y: 0.15, z: 2 };
+    const other = { ...body, key: 'n8@2', x: -4 };
+    gore.update(0.1, [body, other]);
+    gore.update(1, [body]);
+    expect(drawn(gore, 0)[0]!.p.x).toBe(-4);
+    gore.update(61, [body]);
+    gore.update(0.1, [body]);
+    expect(gore.marks.pools).toBe(0);
+    gore.update(0.1, []);
+    gore.update(0.1, [{ ...body, x: -2.6 }]);
+    expect(gore.marks.pools).toBe(0);
+    gore.update(0.1, []);
+    gore.update(0.1, [{ ...body, x: -2.5 }]);
+    expect(gore.marks.pools).toBe(1);
+    gore.dispose();
+  });
+
+  it('detaches a retired source and removes the settled mark if its support is destroyed', () => {
+    const gore = new Gore(GORE.medium, cast, true);
+    const source = { key: 'n7@1~8', x: -3, y: 0.15, z: 2 };
+    gore.update(0.1, [source]);
+    expect(gore.resources.sources).toBe(1);
+    gore.retire('n7@1');
+    expect(gore.resources.sources).toBe(0);
+    const box = { x: -3, y: 0, z: 2, hx: 1, hy: 0.2, hz: 1, yaw: 0.8 };
+    gore.invalidateSupport([{ ...box, y: 3 }]);
+    expect(gore.marks.pools).toBe(1);
+    gore.invalidateSupport([box]);
+    expect(gore.marks.pools).toBe(0);
+    gore.reset();
+    expect(gore.resources).toEqual({ sources: 0, falling: 0 });
+    gore.dispose();
+  });
+
   it('a pool under a body by a ledge stops spreading at the edge', () => {
     const gore = new Gore(GORE.medium, cast);
     for (let i = 0; i < 60; i++) gore.update(1, [{ key: 'p1', x: 4.5, y: 0.15, z: 0 }]);

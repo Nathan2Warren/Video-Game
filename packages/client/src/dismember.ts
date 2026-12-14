@@ -628,7 +628,12 @@ class Chunks {
     if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
   }
 
+  reset(): void {
+    this.mesh.count = this.list.length = this.colors.length = 0;
+  }
+
   dispose(): void {
+    this.reset();
     this.geometry.dispose();
     this.material.dispose();
     this.mesh.dispose();
@@ -637,6 +642,7 @@ class Chunks {
 
 /** A stump pumping blood: weaker each beat until it stops. */
 interface Bleeder {
+  key: string;
   cap: THREE.Object3D;
   age: number;
   life: number;
@@ -752,13 +758,33 @@ export class Dismember {
   /** Cuts `part` off a dead body now: the limb flies (or the head bursts), the stump bleeds. False if it couldn't. */
   cut(bodies: Bodies, key: string, part: string, dir: readonly [number, number, number], force = 1): boolean {
     const rig = bodies.rigOf(key);
-    if (!rig || !bodies.isLimpDead(key) || bodies.severed(key).includes(part)) return false;
+    if (!rig || !bodies.isLimpDead(key)) return false;
+    const at = rig.parts.find((p) => p.def.name === part);
+    if (!at || bodies.severed(key).some((cut) => rig.isBelow(at.index, cut))) return false;
     this.before(rig, part, dir[0], dir[1], dir[2], force);
     const cut = bodies.sever(key, part);
     if (!cut) return false;
-    this.bleed(cut.cap, part === 'head' ? 1.3 : 1);
+    this.bleed(cut.cap, part === 'head' ? 1.3 : 1, key);
     this.onCut?.(key);
     return true;
+  }
+
+  get waiting(): number { return this.pending.length; }
+
+  detach(key: string): void {
+    for (let i = this.bleeders.length - 1; i >= 0; i--) if (this.bleeders[i]!.key === key) this.bleeders.splice(i, 1);
+  }
+
+  forget(key: string): void {
+    this.detach(key);
+    for (let i = this.pending.length - 1; i >= 0; i--) if (this.pending[i]!.key === key) this.pending.splice(i, 1);
+  }
+
+  reset(): void {
+    this.limbs.dispose();
+    this.chunks.reset();
+    this.bleeders.length = this.pending.length = 0;
+    this.heads = this.cuts = 0;
   }
 
   /** Called cuts whose bodies have gone limp: do them; drop the ones that waited too long. */
@@ -775,10 +801,10 @@ export class Dismember {
   }
 
   /** The stump left by a cut (its wound): it pumps blood for a few seconds. `strength` 1 is a fresh arterial bleed. */
-  bleed(cap: THREE.Object3D | null, strength = 1): void {
+  bleed(cap: THREE.Object3D | null, strength = 1, key = ''): void {
     if (!cap) return;
     while (this.bleeders.length >= this.profile.bleeders) this.bleeders.shift();
-    this.bleeders.push({ cap, age: 0, life: PUMP_SECONDS * (0.8 + this.rng.next() * 0.4), beat: 0, strength });
+    this.bleeders.push({ key, cap, age: 0, life: PUMP_SECONDS * (0.8 + this.rng.next() * 0.4), beat: 0, strength });
   }
 
   private groundUnder(p: THREE.Vector3): number {
