@@ -28,7 +28,7 @@ function firstWave(secondPlayer: boolean) {
 }
 
 describe('Survival wave placement', () => {
-  it('places all 24 in pairs even when every random attempt misses, pausing at 16 alive', () => {
+  it('places all 24 in pairs even when every random attempt misses, pausing at 18 alive', () => {
     const { game } = firstWave(false);
     const { waves, zombies } = game;
     const previous = new Map<number, { x: number; z: number }>();
@@ -49,15 +49,15 @@ describe('Survival wave placement', () => {
         previous.set(enemy.id, { x: enemy.x, z: enemy.z });
       }
       if (placed === 2) expect(Math.hypot(alive[0]!.x - alive[1]!.x, alive[0]!.z - alive[1]!.z)).toBeGreaterThan(0.5);
-      if (placed === 16) {
-        // The next pair waits for room, without spending any of the remaining eight.
+      if (placed === 18) {
+        // The next pair waits for room, without spending any of the remaining six.
         game.step(tick);
-        expect(waves.toSpawn).toBe(8);
+        expect(waves.toSpawn).toBe(6);
         for (const enemy of alive) game.damage(enemy.id, enemy.health, tick);
         tick++;
       }
     }
-    expect(waves.kills).toBe(16);
+    expect(waves.kills).toBe(18);
   });
 
   it('fans out a queue of fast runners and keeps the front row in reach of the survivor', () => {
@@ -133,9 +133,9 @@ describe('Survival wave placement', () => {
     expect(game.zombies.size).toBe(3);
     expect(waves.toSpawn).toBe(27);
     for (let i = 1; i <= 5; i++) game.step(resume + i * gap);
-    expect(game.zombies.size).toBe(16);
-    expect(waves.toSpawn).toBe(14);
-    for (let i = 0; i < 6; i++) {
+    expect(game.zombies.size).toBe(18);
+    expect(waves.toSpawn).toBe(12);
+    for (let i = 0; i < 5; i++) {
       const tick = waves.nextAt;
       for (const enemy of game.zombies.values()) if (enemy.health > 0) game.damage(enemy.id, enemy.health, tick);
       game.step(tick);

@@ -227,6 +227,11 @@ export class Throwables {
     }
   }
 
+  reset(): void {
+    this.thrown.length = 0;
+    this.fires.length = 0;
+  }
+
   /** Thrown things in the air or lying live, for the snapshot. */
   thrownList(): readonly Thrown[] {
     return this.thrown;
@@ -238,7 +243,6 @@ export class Throwables {
   }
 
   dispose(): void {
-    this.thrown = [];
-    this.fires = [];
+    this.reset();
   }
 }

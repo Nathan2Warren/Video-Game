@@ -62,6 +62,11 @@ export function zombieHud(state: ZombieStateMessage | null, tick: number, compac
   // The remaining count is a saturated byte. Large co-op waves count down exactly once below 255.
   const left = state.left >= 255 ? '255+' : state.left;
   const title = `${bruteWave(state.wave) ? 'Brute wave' : 'Wave'} ${state.wave}: ${left} left`;
+  if (!state.joined && state.rescue) {
+    const r = state.rescue;
+    return { title: r.helper ? `Being revived · ${seconds(r.endsAt - tick)}s` : `Down · ${seconds(r.until - tick)}s to rescue`,
+      lines: ['A teammate can help you up.'] };
+  }
   if (!state.joined) return { title, lines: ['You’re down. You’re back in the next game.'] };
   const wait = seconds(state.nextAt - tick);
   const countdown = `Zombies in ${wait}`;
@@ -226,6 +231,7 @@ export class ZombieUi {
     private readonly actions?: HTMLElement,
     sendUpgrade: (site: number) => void = () => {},
     private readonly busy = () => false,
+    sendRevive: (patient: number) => void = () => {},
   ) {
     this.style.textContent = CSS;
     document.head.appendChild(this.style);
@@ -247,7 +253,7 @@ export class ZombieUi {
     this.guide.className = 'zb-guide';
     this.guide.hidden = true;
     this.guide.append(this.direction, this.bonus);
-    this.upgrade = new SupplyUpgradeUi(touch, sendUpgrade);
+    this.upgrade = new SupplyUpgradeUi(touch, sendUpgrade, sendRevive);
     this.root.append(this.toggle, this.summary, this.guide, this.upgrade.channel);
     if (this.actions) this.root.append(this.actions);
     this.record.className = 'record';

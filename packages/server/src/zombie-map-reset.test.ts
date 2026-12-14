@@ -70,13 +70,38 @@ describe('Zombie Survival map reset between games', () => {
     expect(room.glass.count).toBe(0);
     expect(room.sim.walls.broken.size).toBe(0);
     expect(room.sim.props.knocked.size).toBe(0);
-    // Whoever stood in the ruin is out of the walls that rose round them; the one outside stays put.
+    // Both players return to the lobby, clear of rising walls.
     const p = room.sim.players.get(inside.id)!;
     expect(room.rebuilds.inFootprint(house, p.x, p.y, p.z)).toBe(false);
-    expect(room.sim.players.get(watcher.id)!.z).toBeCloseTo(house.footprint.z + house.footprint.d / 2 + 6, 0);
+    expect(room.sim.players.get(watcher.id)!.z).toBeCloseTo(room.spawnPoint(watcher.id).z, 0);
     // A newcomer hears of no losses.
     const late = room.addPlayer();
     expect(room.takeChunks(late.id)).toEqual([]);
+  });
+
+  it('resets the squad, bought equipment and damaged vehicles even without a collapsed building', () => {
+    room = new Room(CITY_WITH_BASE, { mode: 'zombies', traffic: 0, peds: 0 });
+    const { id } = room.addPlayer();
+    room.step();
+    const kit = room.combat.kit(id);
+    const [car, home] = [...room.sim.spawns][0]!;
+    const vehicle = room.sim.vehicles.get(car)!;
+    Object.assign(vehicle, { x: home.x + 15, health: 0, wrecked: true });
+    room.combat.wrecks.set(car, room.tick);
+    room.combat.arms.get(id)!.bought = 8;
+    room.sim.players.get(id)!.x += 22;
+    room.combat.hurt(id, 999, room.tick);
+    room.step();
+    expect(room.zombies.waves.phase).toBe('over');
+    expect(vehicle.wrecked).toBe(true);
+    endGame(room);
+    expect(room.combat.wrecks.has(car)).toBe(false);
+    expect(vehicle.wrecked).toBeFalsy();
+    expect(vehicle.x).toBeCloseTo(home.x, 0);
+    expect(room.sim.players.get(id)!.health).toBe(MAX_HEALTH);
+    expect(room.sim.players.get(id)!.x).toBeCloseTo(room.spawnPoint(id).x, 0);
+    expect(room.combat.kit(id)).toEqual(kit);
+    expect(room.zombies.isPlaying(id)).toBe(true);
   });
 
   it('leaves a free roam room to its usual 10-minute rebuild', () => {

@@ -665,6 +665,7 @@ export class Room {
         this.police.resetPopulation();
       },
       resetWorld: () => this.resetWorld(),
+      revived: (id, tick) => this.combat.wound(id, tick),
       maul: (id, amount, tick) => this.combat.hurt(id, amount, tick),
       scare: (x, z, radius, tick) => this.peds.alarm(x, z, radius, tick),
       scavenge: (id, source) => this.combat.scavenge(id, source),
@@ -900,20 +901,26 @@ export class Room {
    * every damaged building stands up (lazy districts' and Miami's polygon buildings too), every fire is out and its
    * soot gone, every window mended, every mansion wall and knocked prop stood up again. Clients hear it through the
    * usual Rebuild, BuildingFire, glass, WallState and PropState messages; a newcomer gets the clean state on join.
-   * Anyone standing where a building rose is put back at the spawn, out of its walls. Once a game, never in a hot path.
+   * Return the squad to the lobby spawn with fresh kits and their connections intact. Once a game, never in a hot path.
    */
   resetWorld(): void {
-    const restored = this.rebuilds.restoreAll();
+    this.rebuilds.restoreAll();
     this.buildingFire.reset();
     this.glass.mendAll();
     for (const id of [...this.sim.walls.broken.keys()]) this.sim.restoreWall(id);
     for (const id of [...this.sim.props.knocked.keys()]) this.sim.restoreProp(id);
-    if (!restored.length) return;
-    for (const [id, p] of this.sim.players) {
-      if (isDead(p) || p.vehicle || !restored.some((b) => this.rebuilds.inFootprint(b, p.x, p.y, p.z))) continue;
+    this.skatePark?.reset();
+    for (const [id, player] of this.players) {
+      this.combat.remove(id);
+      this.sim.exitVehicle(id);
       const at = this.spawnPoint(id);
-      this.sim.setPlayer(id, { x: at.x, y: this.spawn?.y ?? 0, z: at.z, vx: 0, vz: 0, yaw: at.yaw, vehicle: 0, health: p.health ?? MAX_HEALTH, down: false });
+      this.sim.setPlayer(id, { ...at, y: this.spawn?.y ?? 0, vx: 0, vz: 0, vehicle: 0, health: MAX_HEALTH, down: false });
+      this.combat.add(id);
+      player.ack = player.queue.at(-1)?.seq ?? player.ack;
+      player.queue.length = 0;
+      player.magsSent.length = 0;
     }
+    this.combat.resetSurvival();
   }
 
   /** Spawns spread along the sidewalk so two joiners don't stand inside each other. */
@@ -1141,6 +1148,7 @@ export class Room {
     this.bounties.join(id);
     // A resume can replace a live socket before its close event. A held control cannot transfer.
     this.zombies.interruptUpgrade(id);
+    this.zombies.interruptRevive(id);
     this.zombies.join(id); // Resend survival membership so a reconnected player can opt back in to voice.
   }
 

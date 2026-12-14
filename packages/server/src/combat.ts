@@ -788,6 +788,21 @@ export class Combat {
     if (arms) arms.downUntil = Math.max(arms.downUntil, tick + ticks);
   }
 
+  /** A new survival run must not inherit hazards, vehicle damage or stale hit history. */
+  resetSurvival(): void {
+    this.throwables.reset();
+    this.rockets.length = this.smoke.length = this.salvos.length = 0;
+    this.history.length = 0;
+    for (const map of [this.wrecks, this.burning, this.burningPeople, this.falling, this.flipped, this.sunk,
+      this.driverHealth, this.slumpHorn, this.lastPose, this.vehicleAttacker, this.smokeReload,
+      this.magazines, this.mk45, this.coastalRacks, this.phalanxHeat]) map.clear();
+    for (const id of this.sim.spawns.keys()) {
+      if (!this.sim.vehicles.has(id)) continue;
+      const fresh = this.sim.respawnVehicle(id);
+      if (fresh) this.sim.replaceVehicle(fresh);
+    }
+  }
+
   add(id: number): void {
     const start = LOADOUTS[this.armory];
     this.arms.set(id, { weapon: start.weapon, ammo: WEAPONS.map((w) => w.magazine), ...this.startReserve(start.owned), bought: 0, reloadUntil: 0, nextShot: 0, nextShotClock: 0, clock: 0, lastHit: -Infinity, diedAt: 0, downUntil: 0, owned: start.owned, aim: 0, pitch: 0, swing: null });
@@ -2659,7 +2674,7 @@ export class Combat {
       crime = 'officer';
       // Under the street armory, an officer who goes down drops their sidearm: the way to a gun is through the police.
       if (killed && at && this.armory === 'street') this.onDrop?.(OFFICER_DROP, at.x, 0, at.z, tick);
-    } else killed = this.damage(id, amount, tick);
+    } else killed = this.damage(id, amount, tick, attacker, cause);
     if (killed && this.burningPeople.has(id)) {
       // Burnt to death: the body lies charred for a while (the client keeps it burning, then blackened).
       this.peds?.char(id);
@@ -2776,7 +2791,7 @@ export class Combat {
   }
 
   /** Damage to a player. Returns true when it killed them. */
-  damage(id: number, amount: number, tick: number): boolean {
+  damage(id: number, amount: number, tick: number, attacker = 0, cause: DeathCauseId = DeathCause.Other): boolean {
     const p = this.sim.players.get(id);
     const arms = this.arms.get(id);
     if (!p || !arms || isDead(p)) return false;
@@ -2784,6 +2799,7 @@ export class Combat {
       amount = this.zombies.squad.damage(amount, tick);
       if (amount <= 0) return false;
       this.zombies.interruptUpgrade(id);
+      this.zombies.interruptRevive(id);
     }
     p.health = Math.max(0, (p.health ?? MAX_HEALTH) - amount);
     arms.lastHit = tick;
@@ -2791,6 +2807,20 @@ export class Combat {
     arms.diedAt = tick;
     arms.reloadUntil = 0;
     arms.swing = null;
+    if (this.zombies?.down(id, tick, (at) => {
+      this.dropLoadout(id, arms, p, at);
+      this.onDeath?.(id, at, attacker, cause);
+    })) {
+      p.vx = p.vz = 0;
+      p.down = false;
+      arms.downUntil = 0;
+      return false;
+    }
+    this.dropLoadout(id, arms, p, tick);
+    return true;
+  }
+
+  private dropLoadout(id: number, arms: Arms, p: SimPlayer, tick: number): void {
     // Picked-up weapons are lost on death; the one in hand falls where they stood. Bought ones are kept.
     const start = LOADOUTS[this.armory];
     const kept = start.owned | arms.bought;
@@ -2809,7 +2839,6 @@ export class Combat {
       this.slumpHorn.set(v.id, tick + SLUMP_HORN_TICKS);
     } else if (!(v && p.seat && hasGlass(v) && !v.wrecked)) this.sim.exitVehicle(id);
     p.vx = p.vz = 0;
-    return true;
   }
 
   /**

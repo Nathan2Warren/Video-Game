@@ -573,7 +573,9 @@ export async function startGameServer(options: GameServerOptions): Promise<GameS
         else if (message.type === MessageType.FishMarketAction) room.fishMarket.sell(id, message.sale);
         else if (message.type === MessageType.ZombieAction) {
           if ('spot' in message) room.zombies.buy(id, message.spot, room.tick);
-          else if ('upgrade' in message) {
+          else if ('revive' in message) {
+            if (net.sockets.get(id) === ws && ws.readyState === WebSocket.OPEN) room.zombies.holdRevive(id, message.revive, room.tick);
+          } else if ('upgrade' in message) {
             if (net.sockets.get(id) !== ws || ws.readyState !== WebSocket.OPEN) return;
             room.zombies.holdUpgrade(id, message.upgrade, room.tick);
           } else room.zombies.order(id, message, room.tick);
@@ -591,6 +593,7 @@ export async function startGameServer(options: GameServerOptions): Promise<GameS
       if (net.sockets.get(id) !== ws || !rooms.slots.has(slot.id)) return;
       net.voice.leave(id);
       room.zombies.interruptUpgrade(id);
+      room.zombies.interruptRevive(id);
       net.sockets.delete(id);
       net.roster.changed();
       if (LEAVE_CODES.has(code) || draining || graceMs <= 0) removePlayer(slot, id);

@@ -145,3 +145,13 @@ describe('Squad supply guide', () => {
     expect(supplyNews(active, at(1))).toBe('Upgrade interrupted');
   });
 });
+
+it('shows the downed player their rescue window and server-confirmed hold even with compact HUD', () => {
+  const rescue = { patient: 2, until: 30 * TICK_HZ, helper: 0, endsAt: 0 };
+  const down = state({ phase: 'wave', rescue });
+  expect(zombieHud(down, 2 * TICK_HZ, true)?.title).toContain('28s to rescue');
+  rescue.helper = 1;
+  rescue.endsAt = 6 * TICK_HZ;
+  expect(zombieHud(down, 3 * TICK_HZ, true)?.title).toBe('Being revived · 3s');
+  expect(zombieHud({ ...down, phase: 'over' }, 4 * TICK_HZ)?.title).toContain('Game over');
+});

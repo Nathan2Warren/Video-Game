@@ -53,7 +53,19 @@ describe('Zombie Survival waves', () => {
     expect(w.step(start + 20, 0, 1, 1).spawn).toBe(0);
     expect(w.step(start + 21, 0, 1, 1).spawn).toBe(2);
     expect(play(w, start + 22, start + 240).spawned).toBe(20);
-    expect(zombieMaxAlive(1)).toBe(16);
+    expect(zombieMaxAlive(1)).toBe(18);
+  });
+
+  it('adds live slots every round until the shared room ceiling, without losing queued spawns', () => {
+    expect(Array.from({ length: 11 }, (_, i) => zombieMaxAlive(i + 1))).toEqual([18, 22, 25, 26, 27, 28, 29, 30, 31, 32, 32]);
+    for (let wave = 1; wave <= 12; wave++) {
+      const w = new ZombieWaves();
+      Object.assign(w, { phase: 'wave', wave, toSpawn: 10, batch: 5 });
+      const limit = zombieMaxAlive(wave);
+      expect(w.step(10, limit, 1, 1).spawn).toBe(0);
+      expect(w.step(11, limit - 1, 1, 1).spawn).toBe(1);
+      expect(w.toSpawn).toBe(9);
+    }
   });
 
   it('adds four per solo wave after eight and 25% per extra survivor without increasing late health or bites', () => {

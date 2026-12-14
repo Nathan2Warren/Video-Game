@@ -29,3 +29,16 @@ describe('Supply upgrade input', () => {
     expect(commands).toEqual([3, -1, 3, -1]);
   });
 });
+
+it('maintains a confirmed rescue across slow frames but never starts one on a snapshot', () => {
+  const sent: number[] = [];
+  const hold = new UpgradeHold((id) => sent.push(id));
+  hold.maintain(0, true, 3);
+  expect(sent).toEqual([]);
+  hold.sample(1, true, 3, false);
+  for (let tick = 2; tick <= 62; tick += 2) hold.maintain(tick, true, 3);
+  expect(sent).toEqual([3, 3, 3, 3]);
+  hold.maintain(63, false, 3);
+  hold.maintain(100, true, 3);
+  expect(sent).toEqual([3, 3, 3, 3, -1]);
+});
