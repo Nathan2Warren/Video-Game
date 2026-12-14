@@ -30,4 +30,4 @@ The percentages describe the rotation over 100 spawns. Actual waves can end part
 
 When a teammate falls on foot, reach them within 30 seconds. Stand still within 1.6 metres with a clear path and hold **E** or the **Revive** button for four seconds. Only one teammate can help at a time. Moving, taking damage, losing sight, attacking or releasing cancels the hold. The countdown keeps running between waves, and the rescue must finish before time runs out.
 
-A revived player keeps their kit and returns with 35 health. They have two seconds of protection from infected hits, ending early if they attack. A fatal bite can only turn them after the rescue window expires. If the last standing survivor falls, the run ends immediately.
+A revived player keeps their kit and returns with 35 health. Infected can damage them immediately. A fatal bite can only turn them after the rescue window expires. If the last standing survivor falls, the run ends immediately.

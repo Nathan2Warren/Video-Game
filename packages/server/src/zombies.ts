@@ -269,7 +269,6 @@ export class Zombies {
   readonly zombies = new Map<number, Zombie>();
   private readonly joined = new Set<number>();
   private readonly rescues = new Map<number, Rescue & { renewed: number; finish: (at: number) => void }>();
-  private readonly grace = new Map<number, number>();
   private readonly fallen = new Set<number>();
   private readonly routes = new Map<number, Route>();
   private readonly dirty = new Set<number>();
@@ -322,7 +321,6 @@ export class Zombies {
 
   input(id: number, input: InputCommand, tick: number): InputCommand {
     const result = this.special.input(id, input, tick);
-    if (input.buttons & Buttons.Fire) this.grace.delete(id);
     if (this.rescues.size && (breaksUpgrade(input) || breaksUpgrade(result) || input.select !== undefined || input.buttons & (Buttons.Reload | Buttons.Switch))) this.interruptRevive(id);
     if (this.squad.channel?.player === id && (breaksUpgrade(input) || breaksUpgrade(result))) this.interruptUpgrade(id);
     return result;
@@ -344,7 +342,6 @@ export class Zombies {
     this.interruptUpgrade(id);
     this.interruptRevive(id);
     this.rescues.delete(id);
-    this.grace.delete(id);
     this.special.removePlayer(id);
     this.joiners.delete(id);
     this.purses.delete(id);
@@ -363,7 +360,6 @@ export class Zombies {
     for (const peer of this.joined) {
       const other = this.sim.players.get(peer);
       if (peer === id || !other || isDead(other)) continue;
-      this.grace.delete(id);
       this.rescues.set(id, { patient: id, until: tick + RESCUE_WINDOW, helper: 0, endsAt: 0, renewed: 0, finish });
       this.waves.revision++;
       return true;
@@ -434,7 +430,6 @@ export class Zombies {
         this.purse(id).turned = false;
         this.sim.setPlayer(id, { x: p.x, y: p.y, z: p.z, yaw: p.yaw, vx: 0, vz: 0, vehicle: 0, down: false, health: REVIVE_HEALTH });
         this.host.revived?.(id, tick);
-        this.grace.set(id, tick + 2 * TICK_HZ);
         this.waves.revision++;
       }
     }
@@ -600,7 +595,6 @@ export class Zombies {
       this.joined.clear();
       this.fallen.clear();
       this.rescues.clear();
-      this.grace.clear();
       this.routes.clear();
       this.purses.clear();
       for (const id of this.sim.players.keys()) this.dirty.add(id);
@@ -714,7 +708,7 @@ export class Zombies {
 
   /** Armor applies to bites and specials alike. A fatal hit queues one conversion. */
   private strike(id: number, amount: number, tick: number): void {
-    if ((this.grace.get(id) ?? 0) > tick || (this.isPlaying(id) && this.squad.protected(tick))) return;
+    if (this.isPlaying(id) && this.squad.protected(tick)) return;
     const p = this.sim.players.get(id);
     if (!p || isDead(p)) return;
     const purse = this.purses.get(id);

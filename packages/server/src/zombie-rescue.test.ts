@@ -48,6 +48,13 @@ describe('Survival rescues', () => {
     expect(room.tallyOf(patient).deaths).toBe(0);
   });
 
+  it('takes infected damage on the very tick of revival without attacking first', () => {
+    hold(REVIVE_TICKS);
+    expect(room.sim.players.get(patient)!.health).toBe(REVIVE_HEALTH);
+    room.zombies['strike'](patient, 7, room.tick);
+    expect(room.sim.players.get(patient)!.health).toBe(REVIVE_HEALTH - 7);
+  });
+
   it('cancels on movement, damage, release, disconnect, blocked sight, range or missing renewals', () => {
     const z = room.zombies;
     const idle = () => expect(z.stateFor(patient).rescue?.helper).toBe(0);
