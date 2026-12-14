@@ -578,6 +578,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   const params = new URLSearchParams(location.search);
   /** The look this browser plays as (the editor's save, or ?look=). */
   let myLook = loadLook(location.search);
+  let pendingCodeLook: Look | undefined;
   const profile = resolveQuality((params.get('quality') as ReturnType<typeof loadQualitySetting> | null) ?? loadQualitySetting(), deviceHints());
   const scale = renderScale(profile, (params.get('resolution') as ResolutionSetting | null) ?? loadResolutionSetting(), devicePixelRatio);
   // The canvas' MSAA and the scene pass' (which inherits the renderer's samples) follow the drawn pixel ratio; SMAA follows the tier (post.ts).
@@ -1741,7 +1742,12 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       // These looks were authorized by the room. Everyone can see the owner's character.
       const next = normalizeLook(look, { code: true, owner: true });
       looks.set(id, next);
-      if (id === playerId) myLook = next;
+      if (id === playerId) {
+        // A browser can still have a code-unlocked outfit from before the owner chose Biscayne.
+        if (pendingCodeLook && bodyOf(next).hidden !== 'owner') connection.sendLook(pendingCodeLook);
+        pendingCodeLook = undefined;
+        myLook = next;
+      }
       const avatar = avatars.get(id);
       if (avatar && haveAssets && assets.has(PLAYER_MODEL) && builtBody.get(id) !== lookToHex(next)) buildBody(id, avatar);
     }
@@ -3724,7 +3730,9 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       saveRejoin({ room: hello.room, resume: hello.resume });
       try { sessionStorage.removeItem('reloadedForVersion'); } catch { /* storage off */ }
       // A signed-in player's saved character comes from the room, even on a direct link or reload.
-      if (!hello.account || params.has('look') || bodyOf(myLook).hidden === 'code') connection.sendLook(myLook);
+      pendingCodeLook = undefined;
+      if (!hello.account || params.has('look')) connection.sendLook(myLook);
+      else if (bodyOf(myLook).hidden === 'code') pendingCodeLook = myLook;
       status = 'connected';
     },
     onSnapshot(snapshot) {

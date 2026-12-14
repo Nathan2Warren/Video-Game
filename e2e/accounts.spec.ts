@@ -128,6 +128,11 @@ test('only the owner can pick Biscayne, and guests see the owner wearing him', a
   await shot(page, 'biscayne');
   await page.locator('.look-save').click();
   await expect(page.locator('.home-look')).toContainText('Biscayne');
+  // Another device with an old code-unlocked outfit must still load the account's choice.
+  await page.evaluate(() => {
+    localStorage.setItem('owner-code', 'old-code');
+    localStorage.setItem('look', '1700000000000000');
+  });
   await page.reload();
   await expect(page.locator('.home-look')).toContainText('Biscayne');
   await page.locator('.home-play').click();
