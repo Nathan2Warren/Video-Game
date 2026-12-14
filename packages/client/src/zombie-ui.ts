@@ -1,5 +1,5 @@
 import { SupplyUpgradeUi } from './supply-upgrade';
-import { ALL_SUPPLIES, SUPPLY_BOOST, SUPPLY_HEAL, SUPPLY_SCRAP, SUPPLY_SITES, supplyBonus, bruteWave, shopAt, shopOffer, TICK_HZ, WEAPONS, ZOMBIE_LOOK, ZOMBIE_NOTICES, ZOMBIE_SHOP, type PedSnapshot, type ZombieStateMessage } from '@game/shared';
+import { ALL_SUPPLIES, SUPPLY_BOOST, SUPPLY_HEAL, SUPPLY_SCRAP, SUPPLY_SITES, supplyBonus, bruteWave, shopAt, shopOffer, TICK_HZ, WEAPONS, ZOMBIE_LOOK, ZOMBIE_NOTICES, ZOMBIE_SHOP, ZombieNotice, type PedSnapshot, type ZombieStateMessage } from '@game/shared';
 import { keyTag } from './input-hints';
 import { fetchZombieRuns } from './zombie-leaderboard';
 
@@ -96,7 +96,7 @@ export function zombieHud(state: ZombieStateMessage | null, tick: number, compac
 
 const arrows = ['↑', '↗', '→', '↘', '↓', '↙', '←', '↖'];
 
-function bearingArrow(dx: number, dz: number, yaw: number): string {
+export function bearingArrow(dx: number, dz: number, yaw: number): string {
   const bearing = Math.atan2(dx, -dz) + yaw;
   return arrows[Math.round(bearing * 4 / Math.PI) & 7]!;
 }
@@ -314,7 +314,10 @@ export class ZombieUi {
     return !!this.state?.joined && this.state.phase !== 'idle' && this.state.phase !== 'over';
   }
 
-  update(state: ZombieStateMessage | null): void {
+  private patient = false;
+
+  update(state: ZombieStateMessage | null, id = 0): void {
+    this.patient = !!state?.care?.patients.some(a => a.id === id);
     // Once on entering the result screen. The room's own scores remain available offline.
     if (state?.phase !== this.state?.phase) {
       this.recordRequest?.abort();
@@ -334,6 +337,11 @@ export class ZombieUi {
       const power = supplyBonus(state.squad);
       const text = power ? `+${power}% damage` : `+${SUPPLY_BOOST}% per upgrade`;
       if (this.bonus.textContent !== text) this.bonus.textContent = text;
+    }
+    if (this.toastUntil && this.toast.textContent === ZOMBIE_NOTICES[ZombieNotice.Interrupted] &&
+      state?.care?.holds.some(h => h.player === id)) {
+      this.toastUntil = 0;
+      this.toast.style.display = 'none';
     }
     if (news) this.announce(news);
     if (!state || state.noticeSeq === this.lastSeq) return;
@@ -360,7 +368,7 @@ export class ZombieUi {
     const nearest = infectedGuide(this.state, peds, x, z, yaw);
     if (this.nearest.textContent !== nearest) this.nearest.textContent = nearest;
     const active = this.active;
-    const compact = active && !this.expanded;
+    const compact = this.patient || (active && !this.expanded);
     const guide = active && !this.state?.squad.channel && (!compact || !!target || this.state?.phase === 'countdown');
     if (this.guide.hidden === guide) this.guide.hidden = !guide;
     if (this.state && guide) {
@@ -374,6 +382,7 @@ export class ZombieUi {
       }
     }
     const hud = zombieHud(this.state, tick, compact);
+    if (hud && this.patient && this.state?.phase !== 'over') hud.lines = [];
     const text = hud ? `${hud.title}\n${hud.stat ?? ''}\n${hud.lines.join('\n')}` : '';
     if (text === this.shown) return;
     this.shown = text;

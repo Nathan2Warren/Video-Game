@@ -150,6 +150,10 @@ export class Connection {
     if (this.open) this.ws!.send(encode({ type: MessageType.ZombieAction, spot }));
   }
 
+  sendCare(order: import('@game/shared').CareOrder): void {
+    if (this.open) this.ws!.send(encode({ type: MessageType.ZombieAction, ...order }));
+  }
+
   sendZombieUpgrade(upgrade: number): void {
     if (this.open) this.ws!.send(encode({ type: MessageType.ZombieAction, upgrade }));
   }

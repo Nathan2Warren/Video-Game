@@ -1,4 +1,4 @@
-import { SUPPLY_CHANNEL_SECONDS, SUPPLY_BOOST, SUPPLY_HEAL, SUPPLY_SCRAP, SUPPLY_SITES, supplyBonus, BARRICADE_COST, BARRICADE_HP, REPAIR_COST, type Barricade, SUPPLIES, supplyOffer, ZOMBIE_NOTICES, type SquadOrder, type ZombieStateMessage } from '@game/shared';
+import { TREAT_COST, SUPPLY_CHANNEL_SECONDS, SUPPLY_BOOST, SUPPLY_HEAL, SUPPLY_SCRAP, SUPPLY_SITES, supplyBonus, BARRICADE_COST, BARRICADE_HP, REPAIR_COST, type Barricade, SUPPLIES, supplyOffer, ZOMBIE_NOTICES, type SquadOrder, type ZombieStateMessage } from '@game/shared';
 
 const STYLE = `
 .sq-bar{display:flex;justify-content:center;gap:5px;margin-top:5px}
@@ -45,6 +45,7 @@ export class SquadUi {
   private readonly amount: HTMLElement;
   private readonly feedback: HTMLElement;
   private readonly progress: HTMLElement;
+  private readonly medical: HTMLElement;
   private readonly rows: { button: HTMLButtonElement; rank: HTMLElement }[] = [];
   private state: ZombieStateMessage | null = null;
   private readonly buildButton: HTMLButtonElement;
@@ -87,6 +88,7 @@ export class SquadUi {
     const info = element('div', caseRow);
     this.progress = element('b', info);
     element('small', info, `Walk up to cases inside marked shops. Each gives the squad ${SUPPLY_SCRAP} scrap and up to ${SUPPLY_HEAL} HP or a spare magazine. Hold the console for ${SUPPLY_CHANNEL_SECONDS}s to add ${SUPPLY_BOOST}% squad damage against infected once per building. Moving, firing or taking damage interrupts the upgrade. Clear all ${SUPPLY_SITES.length} to restock next wave.`);
+    this.medical = element('small', info);
     for (const item of SUPPLIES) {
       const row = element('div', this.panel);
       row.className = 'sq-row';
@@ -181,6 +183,10 @@ export class SquadUi {
   private refresh(): void {
     const s = this.state;
     if (!s) return;
+    const c = s.care;
+    const source = c?.used ? 'Plaza armor rack · ' + TREAT_COST + ' scrap' : (c?.backup ? 'Plaza armor rack' : 'Bayside Pharmacy') + ' · Free this wave';
+    this.medical.textContent = 'Rescue within 30s · ' + (c?.patients.length ?? 0) + ' down. Revive for 4s or drag to cover. Infection ' +
+      (c?.infection ?? 0) + '% · ' + source + '. Hold for 2s to treat. Healing does not cure infection.';
     const count = SUPPLY_SITES.filter((_, i) => s.squad.searched & (1 << i)).length;
     this.progress.textContent = `Supply run · ${count}/${SUPPLY_SITES.length} · +${supplyBonus(s.squad)}% shot damage`;
     this.amount.textContent = `${s.scrap.toLocaleString('en-US')} shared scrap · Wave ${s.wave}`;

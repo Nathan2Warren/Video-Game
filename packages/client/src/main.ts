@@ -52,7 +52,7 @@ import { ROBOT_CAM_BACK, ROBOT_CAM_UP, ROBOT_LOOK_MAX, ROBOT_LOOK_MIN, robotLook
 import { dogPrompt, stompable } from './dog-prompt';
 import { fortGunPrompt } from './fort-gun-prompt';
 import { StompDirector, stompShot } from './stomp-view';
-import { dropStompPose, poseStomp, unposeStomp } from './stomp-pose';
+import { dropStompPose, poseRescue, poseStomp, unposeStomp } from './stomp-pose';
 import { holdsSpeargun, Spears, SPEAR_SPEED } from './speargun';
 import { FISH, fishOf, fishPose, SCHOOLS, SpearHit, TICK_HZ as SPEAR_TICK_HZ, WATER_LEVEL as SPEAR_WATER_LEVEL, type FishPose } from '@game/shared';
 import { GearUi } from './gear-ui';
@@ -170,6 +170,8 @@ import type { StuntEventMessage } from '@game/shared';
 import { StuntUi } from './stunt-ui';
 import { StuntCam, StuntFlight, STUNT_FOV, STUNT_PULL } from './stunt-cam';
 import { SquadUi } from './squad-ui';
+import { RescueUi } from './rescue-ui';
+import { dragInput } from '@game/shared';
 import { ZombieUi } from './zombie-ui';
 import { ZombieHits } from './zombie-hits';
 import { HarborRain } from './harbor-rain';
@@ -2292,6 +2294,8 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   /** Whether this room plays Zombie Survival (from Hello): only then does the overlay show. */
   let zombieRoom = false;
   const zombieCity = new ZombieCity();
+  const rescue = new RescueUi(touchUi, { revive: 'Revive', drag: 'Drag', ping: 'Ping', treat: 'Treat', next: 'Next' },
+    order => connection.sendCare(order));
   const harbor = new HarborLighting();
   let dispatch: HarborRadio | undefined;
   const storm = new StormClock();
@@ -3704,6 +3708,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       policeOn = false;
       // Zombie notices belong to zombie rooms; a Free Roam room's (an idle game nobody plays) would sit on screen for good.
       zombieCity.reset();
+      rescue.reset();
       zombieRoom = hello.mode === 'zombies';
       dispatch?.dispose();
       dispatch = zombieRoom ? new HarborRadio() : undefined;
@@ -4192,12 +4197,13 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     },
     onRoster(message) {
       standings.roster(message.players);
+      if (zombieRoom) rescue.roster(message.players);
       if (zombieRoom) allies.roster(message.players, playerId);
     },
     onZombie(state) {
       if (zombieRoom && zombieCity.accept(state)) {
         standings.survival(state);
-        zombieUi.update(state);
+        zombieUi.update(state, playerId);
         if (!supplyCases) {
           supplyCases = new SupplyCases();
           world.scene.add(supplyCases.group);
@@ -4206,6 +4212,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
         const mask = active ? state.squad.searched : ALL_SUPPLIES;
         const upgraded = active ? state.squad.upgraded : ALL_SUPPLIES;
         supplyCases.setMask(mask, upgraded);
+        supplyCases.treatment(active && !!state.care?.infection, !!(state.care?.backup || state.care?.used));
         mapUi.setSupplies(mask, upgraded);
         voice.team(state.joined);
         squadUi.update(state);
@@ -4302,6 +4309,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       storm.update(undefined, 'idle', 0);
       world.setCloudCover(0);
       zombieCity.reset();
+      rescue.reset();
       standings.reset();
       allies.roster([], playerId);
       zombieHits?.dispose();
@@ -5669,8 +5677,11 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       // A fish heavier than the bag is carried at half pace, with no sprint and no diving (the server sees only this input).
       const raw = fishUi.hauling && !predictor.state?.vehicle ? haulInput(bent) : bent;
       if (alwaysFirstPerson && predictor.state && !predictor.state.vehicle && !inWater(predictor.state) && !photo.active) raw.firstPerson = true;
-      if (zombieRoom) zombieUi.upgrade.sample(zombieUi.latest, playerId, predictor.state, estimatedTick, raw, input.useHeld,
-        settings.isOpen || squadUi.isOpen || mapUi.isOpen || standings.interactive || photo.active || selectUi.open);
+      if (zombieRoom) {
+        const busy = squadBusy() || squadUi.isOpen;
+        const care = rescue.sample(zombieUi.latest, playerId, predictor.state, estimatedTick, raw, input.useHeld, busy);
+        zombieUi.upgrade.sample(zombieUi.latest, playerId, predictor.state, estimatedTick, raw, input.useHeld, busy || care);
+      }
       // A quick swap supersedes a recent number-key pick, even before that pick's snapshot reaches us.
       if (raw.select === SELECT_PREVIOUS) numberPick = null;
       // X beside a dog starts the head-stomp: the press goes to the server, and from then we stand still (as the server holds us) until it's over.
@@ -5719,7 +5730,8 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       previousDrone = predictor.drone ? { x: predictor.drone.x, y: predictor.drone.y, z: predictor.drone.z } : null;
       // Predict the hold, but send the player's intent. A teammate can free us while the command is in flight.
       const actor = predictor.state;
-      predictor.apply(infected?.state && zombieUi.latest?.joined && actor && !actor.vehicle && !actor.ride && !actor.mode && !actor.down && !actor.pilot && !actor.jack
+      const dragging = zombieRoom && zombieUi.latest?.care?.holds.some(h => h.action === 'drag' && h.player === playerId);
+      predictor.apply(dragging ? dragInput(cmd) : infected?.state && zombieUi.latest?.joined && actor && !actor.vehicle && !actor.ride && !actor.mode && !actor.down && !actor.pilot && !actor.jack
         ? heldInput(infected.state, playerId, Math.floor(estimatedTick), cmd) : cmd);
       driveThrottle = -cmd.moveZ;
       connection.sendInput(cmd);
@@ -7051,16 +7063,17 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       if (out) thrownOut.add(p.id);
       else thrownOut.delete(p.id);
     }
+    const care = zombieUi.latest?.care;
     for (const p of remotes) {
       const avatar = avatars.get(p.id);
-      if (avatar?.visible && p.vehicle === 0) modes.set(p.id, ragdolls.track(`p${p.id}`, avatar, { id: p.id, x: p.x, y: p.y, z: p.z, yaw: p.yaw, alive: p.health > 0, down: p.down, tick: viewTick, launch: throwLaunch(p, p.id, now) ?? bailLaunch(p.id, now) }, frameDt, () => locomotion.get(p.id)?.getUp() ?? null));
+      if (avatar?.visible && p.vehicle === 0) modes.set(p.id, ragdolls.track(`p${p.id}`, avatar, { id: p.id, x: p.x, y: p.y, z: p.z, yaw: p.yaw, alive: p.health > 0, down: p.down, patient: !!care?.patients.some(a => a.id === p.id), dragged: !!care?.holds.some(h => h.action === 'drag' && h.target === p.id), tick: viewTick, launch: throwLaunch(p, p.id, now) ?? bailLaunch(p.id, now) }, frameDt, () => locomotion.get(p.id)?.getUp() ?? null));
     }
     const mine = avatars.get(playerId);
     if (mine?.visible && self && selfSnap && !self.vehicle) {
       // A bail is predicted (the slide starts at once), so go down with the prediction rather than a round trip later.
       const launch = (predictor?.state && throwLaunch(predictor.state, playerId, now)) || bailLaunch(playerId, now);
       const down = selfSnap.down || (!!launch && !!predictor?.state?.down);
-      modes.set(playerId, ragdolls.track(`p${playerId}`, mine, { id: playerId, x: mine.position.x, y: mine.position.y, z: mine.position.z, yaw: mine.rotation.y, alive: selfSnap.health > 0, down, tick: buffer.latestTick, launch }, frameDt, () => locomotion.get(playerId)?.getUp() ?? null));
+      modes.set(playerId, ragdolls.track(`p${playerId}`, mine, { id: playerId, x: mine.position.x, y: mine.position.y, z: mine.position.z, yaw: mine.rotation.y, alive: selfSnap.health > 0, down, patient: !!care?.patients.some(a => a.id === playerId), dragged: !!care?.holds.some(h => h.action === 'drag' && h.target === playerId), tick: buffer.latestTick, launch }, frameDt, () => locomotion.get(playerId)?.getUp() ?? null));
     }
     // Carjack door pull: progress through the pull from the ticks left (ours from prediction, so it starts on time).
     // The walk round to the door is ordinary locomotion; the pull layer covers only the time at the door.
@@ -7103,7 +7116,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
         for (const loco of locomotion.values()) loco.addLedgeClips(set.clips);
       }).catch((e: unknown) => console.warn('ledge clips failed to load', e));
     }
-    if (haveAssets && !stanceAnimsRequested && (jumpAnimsRequested || predictor?.state?.stance || remotes.some((p) => p.stance))) {
+    if (haveAssets && !stanceAnimsRequested && (jumpAnimsRequested || care?.patients.length || predictor?.state?.stance || remotes.some((p) => p.stance))) {
       stanceAnimsRequested = true;
       void assets.clipSet(STANCE_CLIPS).then((set) => {
         if (!set) return;
@@ -7272,7 +7285,12 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       // The legs pick their strafe from the heading the body is drawn at, so they turn with it.
       loco.travel = jumper ? { yaw: avatar?.rotation.y ?? jumper.yaw, vx: jumper.vx, vz: jumper.vz } : null;
       loco.stance = jumper ? stanceOf(jumper) : 0;
-      if (laidMortars.has(id)) loco.stance = Stance.Crouch;
+      const aid = care?.holds.find(h => h.player === id);
+      if (laidMortars.has(id) || aid?.target) loco.stance = Stance.Crouch;
+      if (aid?.target && avatar && jumper) {
+        const patient = aid.target === playerId ? predictor?.state : remotes.find(p => p.id === aid.target);
+        if (patient) avatar.rotation.y = Math.atan2(jumper.x - patient.x, jumper.z - patient.z);
+      }
       loco.ledge = jumper && onLedge(jumper) && !wallLadder ? { t: Math.min(1, (jumper.move ?? 0) / ledgeTicks(jumper)), kind: jumper.side ?? 0 } : null;
       const seating = seatings.get(id);
       // At a wheel or the bars the driving take; riding along, sat with the hands free.
@@ -7375,6 +7393,10 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     };
     for (const p of remotes) {
       const avatar = avatars.get(p.id);
+      if (care?.holds.some(h => h.player === p.id)) {
+        weapons.remove(p.id);
+        continue;
+      }
       const ball = holding(p.id);
       // Swimmers holster: no gun, and no arm IK fighting the stroke. A diver with their head under holds the speargun instead.
       if (avatar && locomotion.has(p.id) && swimmers.has(p.id) && holdsSpeargun(p) && (modes.get(p.id) ?? 'anim') === 'anim') weapons.speargun(p.id, avatar, null, frameDt);
@@ -7391,7 +7413,8 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       } else if (!seatings.has(p.id)) weapons.remove(p.id);
     }
     const myBall = holding(playerId);
-    if (mine && locomotion.has(playerId) && swimmers.has(playerId) && predictor?.state && !predictor.state.vehicle && canSpearfish(predictor.state) && (modes.get(playerId) ?? 'anim') === 'anim') weapons.speargun(playerId, mine, input.pitch, frameDt);
+    if (care?.holds.some(h => h.player === playerId)) weapons.remove(playerId);
+    else if (mine && locomotion.has(playerId) && swimmers.has(playerId) && predictor?.state && !predictor.state.vehicle && canSpearfish(predictor.state) && (modes.get(playerId) ?? 'anim') === 'anim') weapons.speargun(playerId, mine, input.pitch, frameDt);
     else if (mine && rodReady() && !seatings.has(playerId) && (modes.get(playerId) ?? 'anim') === 'anim') weapons.rod(playerId, mine, fishingView.rodPose(playerId, mine.position.x, mine.position.z, mine.rotation.y, castFrom >= 0 ? Math.min(1, (localTick - castFrom) / (CAST_CHARGE_SECONDS * TICK_HZ)) : null));
     else if (mine && locomotion.has(playerId) && !swimmers.has(playerId) && !riderFrames.has(playerId) && !seatings.has(playerId) && !onLedge(predictor?.state ?? {}) && !isWing(predictor?.state ?? {}) && !(predictor?.state && onLadder(predictor.state)) && (modes.get(playerId) ?? 'anim') === 'anim') {
       const cradle = cradling(playerId);
@@ -7405,6 +7428,13 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     // Both hands on the dog, a boot on its head: no gun.
     for (const id of stomps.players) weapons.remove(id);
     weapons.update(frameDt);
+    if (care) for (const h of care.holds) {
+      if (!h.target || stomps.timeOf(h.player) !== null) continue;
+      const helper = avatars.get(h.player);
+      if (!helper?.visible || (modes.get(h.player) ?? 'anim') !== 'anim') continue;
+      const patient = ragdolls.pelvis(`p${h.target}`, pelvis) ?? avatars.get(h.target)?.position;
+      if (patient) poseRescue(helper, patient, h.action === 'drag');
+    }
     // The head-stomp's body, over the clips and the guns' arms.
     for (const id of stomps.players) {
       const avatar = avatars.get(id);
@@ -7823,6 +7853,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     // Big hulls are drawn just inside the far plane; past it their squeezed silhouette takes over.
     marine.bigRange = camera.far * 0.78;
     camera.updateMatrixWorld();
+    if (zombieRoom) rescue.frame(zombieUi.latest, playerId, predictor?.state, estimatedTick, input.yaw, remotes, camera, ragdolls);
     if (zombieRoom) allies.show(showAllyNames && !!selfSnap?.health && !killFrame && !photo.active && !droneNow, remotes, avatars, camera, sim.physics);
     boatSight.setFromProjectionMatrix(boatSightMatrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem);
     marine.ownThrottle = driving ? { id: driving, throttle: driveThrottle } : null;
@@ -8176,7 +8207,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       zombieUi.frame(estimatedTick, predictor.state.x, predictor.state.z, input.yaw, peds, mapUi.supplyTarget);
       if (zombieRoom) squadUi.repairTarget = facingBarricade(barricades.panels, predictor.state, input.yaw);
       raceUi.frame(estimatedTick, car);
-      zombieUi.shopFrame(predictor.state.x, predictor.state.z, !car && !predictor.state.down, selfSnap?.owned ?? 0, selfSnap?.weapon ?? 0);
+      zombieUi.shopFrame(predictor.state.x, predictor.state.z, !rescue.focused && !car && !predictor.state.down, selfSnap?.owned ?? 0, selfSnap?.weapon ?? 0);
       if (selfSnap) storeUi.frame(predictor.state.x, predictor.state.y, predictor.state.z, !settings.isOpen && !car && !predictor.state.down, selfSnap.health, selfSnap.cash ?? 0, selfSnap.owned ?? 0);
     }
     frame.setNight(world.night);
@@ -8299,6 +8330,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     stuntRamps.dispose();
     squadUi.dispose();
     infected?.dispose();
+    rescue.dispose();
     zombieUi.dispose();
     storeUi.dispose();
     raceUi.dispose();

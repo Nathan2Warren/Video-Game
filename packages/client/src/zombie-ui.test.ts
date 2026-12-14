@@ -1,3 +1,5 @@
+import { careChoices } from './rescue-ui';
+import { PLAZA_MEDIC, PHARMACY } from '@game/shared';
 import { ZombieCity } from './zombie-city';
 import { describe, expect, it } from 'vitest';
 import { ALL_SUPPLIES, SUPPLY_SITES, MessageType, TICK_HZ, type ZombieStateMessage } from '@game/shared';
@@ -7,6 +9,25 @@ import { gunName, infectedGuide, shopPrompt, supplyGuide, supplyNews, zombieHud 
 const state = (over: Partial<ZombieStateMessage> = {}): ZombieStateMessage => ({ type: MessageType.ZombieState, revision: 1, phase: 'idle', wave: 0, left: 0, nextAt: 0, kills: 0, joined: false, board: [], scrap: 120, squad: { searched: 0, upgraded: 0, channel: null, runId: 0, purchases: 0, guard: 0, recovery: 0, salvage: 0, injured: false, shelterUsed: false, shelterUntil: 0 }, points: 0, myKills: 0, armor: 0, reserve: [], roll: { weapon: -1, at: 0 }, notice: 0, noticeSeq: 0, ...over });
 
 describe('Zombie Survival overlay', () => {
+  it('cycles revive, drag, treatment and the rack without quoting another player’s allowance', () => {
+    const care = { patients: [{ id: 8, bleedAt: 1000, pingUntil: 0 }], infection: 80, terminalAt: 500,
+      backup: true, used: false, protectedUntil: 0, holds: [] };
+    const me = { ...PLAZA_MEDIC, yaw: 0, vx: 0, vz: 0, vehicle: 0 };
+    const s = state({ care, joined: true, phase: 'wave', wave: 5 });
+    const targets = [{ ...me, id: 8 }];
+    const choices = () => careChoices(s, 1, me, targets).map(q => q.action);
+    expect(choices()).toEqual(['revive', 'drag', 'backup', 'site']);
+    expect(careChoices(s, 8, me, targets)).toEqual([{ action: 'ping', generation: 1000, target: 0 }]);
+    care.used = true;
+    expect(choices()).toEqual(['revive', 'drag', 'emergency', 'site']);
+    care.used = false;
+    care.backup = false;
+    expect(choices()).toEqual(['revive', 'drag', 'site']);
+    expect(careChoices(s, 1, { ...me, ...PHARMACY }, targets)[0]).toMatchObject({ action: 'cabinet', generation: 5 });
+    s.phase = 'over';
+    expect(choices()).toEqual([]);
+  });
+
   it('points from the camera to the closest living infected as the wave winds down', () => {
     const wave = state({ joined: true, phase: 'wave', left: 3 });
     const near = { x: 6, z: -1, look: ZOMBIE_LOOK, health: 1 };

@@ -6,6 +6,8 @@ A squad ranks by the highest wave reached, then by total infected kills. The ear
 
 The public board credits participants, including fallen teammates, up to room capacity. Guests appear as “Guest” without saving their room aliases. Signed-in players appear under their current username. Deleting an account replaces its credit with “Former player”, even if the squad finishes later. The server supplies the score, player count and finish time. The read-only endpoint is `GET /api/zombies/leaderboard`. Only ten results are retained.
 
+A rescue keeps the original participant and score. Downed survivors receive no wave-clear points. The last standing survivor falling ends the run immediately, even with rescue time left. Only co-op runs qualify for this board. Playable infected remain reserved for explicitly opted-in Turned rooms with local results.
+
 The larger-horde trial uses the same scores and ranking rules. Keep trial servers on an isolated records store so trial runs do not enter the public standings.
 
 ## Hosting

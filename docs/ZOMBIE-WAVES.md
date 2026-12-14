@@ -1,6 +1,6 @@
 # Zombie Survival waves
 
-The server counts living survivors when the countdown or breather ends. Each additional survivor adds 25% of the solo wave. A late join or a loss changes the following round. The current wave keeps its count.
+The server counts standing survivors when the countdown or breather ends. Each additional survivor adds 25% of the solo wave. A late join or a loss changes the following round. The current wave keeps its count.
 
 | Wave | Solo | Two players | Four players | Regular spawn limit on the street | Specialist share |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -20,9 +20,19 @@ If the squad moves too far from the streets, pending infected stay in the queue 
 
 Solo waves add 12 arrivals each round through wave 8. After that they add four per wave before squad scaling. Health levels off at 2.75 times base health on wave 8. Normal bite damage tops out at 30 on wave 7.
 
+## Rescue and infection
+
+A lethal hit on recoverable ground gives teammates 30 seconds to help. A passenger or driver needs clear ground within 3 m. The run ends immediately if nobody is standing. Someone downed can look around and ping with **E** or **Ping**. They keep their kit and miss clear rewards until revived. The first down or death costs the squad its flawless bonus for that fight.
+
+Approach within 1.6 m with a clear path. Hold **E** or **Revive** for four seconds to restore 35 HP. Use **F7** or **Next** before holding to select **Drag**, then walk at half speed. Release to stop. Both bodies need clear, supported ground. A rescue can cross a break. Movement during a revive, damage, lost contact or a disconnected helper interrupts it. Bleed-out wins a tie. Protection against infected lasts two seconds after revival or until attacking.
+
+Only bites that remove health transmit infection. The first adds 15%, later bites add 10% each. Each two seconds standing in a fight adds another point. The clock pauses during breaks and while downed. At 50% follow the marker to medicine. At 80% the timer shows active seconds left without another bite. At 100% death is final. A fatal infected attack or terminal infection can produce one rise after four seconds while the team survives. A rise due during a break waits for the next fight.
+
+Hold **E** or **Treat** for two seconds at the Bayside Pharmacy cabinet for one free dose per infected survivor per wave. Searching the separate case leaves the cabinet available. A blocked, destroyed or unsafe pharmacy moves the free dose to the plaza armor rack. Once used, an emergency dose at the rack costs 60 shared scrap. Breaks use the wave just cleared. Healing, new armor and revives leave infection intact.
+
 ## Larger hordes on test servers
 
-Set `ZOMBIE_HORDES=1` on an isolated test server to exercise the expanded crowd. The default stays at 24 scheduled and 32 total pending the performance gate. Clients on every graphics tier use the same server limits. Protocol 163 allows up to 50 simultaneous infected roles.
+Set `ZOMBIE_HORDES=1` on an isolated test server to exercise the expanded crowd. The default stays at 24 scheduled and 32 total pending the performance gate. Clients on every graphics tier use the same server limits. Protocol 164 allows up to 50 simultaneous infected roles.
 
 | Wave | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12+ |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
