@@ -63,6 +63,8 @@ export class DamagePreview implements WoundBodies {
 
   detach(key: string): void {
     this.reactions?.stop(key);
+    const life = this.events.find(key);
+    if (life) this.gore?.transfer?.retire(life.source);
     this.events.detach(key);
     this.wounds?.detach(key);
     this.cuts?.detach(key);

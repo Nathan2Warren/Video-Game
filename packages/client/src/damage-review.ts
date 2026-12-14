@@ -3,6 +3,7 @@ import * as THREE from 'three/webgpu';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { initPhysics, TICK_DT } from '@game/shared';
 import { AssetLibrary } from './assets';
+import { ContactReview } from './contact-review';
 import { resolveGore } from './gore';
 import { HitReactions } from './hit-reactions';
 import { dropInfectedPose, infect, poseInfected, unposeInfected } from './infected';
@@ -155,6 +156,11 @@ async function review(): Promise<void> {
       blocked: key => support.value === 'hood' && byKey(key).dead,
     })) : null;
   if (preview) scene.add(preview.group);
+  const contact = find<HTMLSelectElement>('#contact');
+  const shatter = find<HTMLButtonElement>('#shatter');
+  const reviewContacts = preview && policy.tier !== 'low' ? new ContactReview(scene, policy, stage, actors) : null;
+  contact.hidden = !reviewContacts;
+  if (policy.setting !== 'extreme') contact.querySelector('option[value=panel]')?.remove();
   const original = policy.wounds ? new Wounds(WOUNDS[policy.tier], sinks) : null;
   const target = find<HTMLSelectElement>('#target');
   const selected = () => actors.filter((a) => target.value === 'both' || a.name === target.value);
@@ -167,7 +173,7 @@ async function review(): Promise<void> {
   let paused = false;
   let frames = 0;
   function pose(a: Actor, placement: boolean) {
-    const clip = placement ? 0 : a.crawling ? (walking || a.running || a.crawlUntil > elapsed ? 4 : 3) : a.running ? 2 : walking ? 1 : 0;
+    const clip = placement ? 0 : a.crawling ? (walking || a.running || a.crawlUntil > elapsed ? 4 : 3) : a.running ? 2 : walking || reviewContacts?.walking ? 1 : 0;
     a.actions.forEach((action, i) => { action.enabled = i === clip; });
     a.mixer.setTime(placement ? 0.65 : elapsed + 0.65);
     a.root.updateMatrixWorld(true);
@@ -220,6 +226,13 @@ async function review(): Promise<void> {
   function reset(group = selected()) {
     schedule = [];
     demoEnd = Infinity;
+    if (reviewContacts?.active) {
+      group = actors;
+      if (reviewContacts.active === 'tires') void stage.support('floor');
+    }
+    reviewContacts?.start('');
+    contact.value = '';
+    shatter.hidden = true;
     for (const a of group) {
       reactions.stop(a.key);
       dropInfectedPose(a.root);
@@ -301,7 +314,22 @@ async function review(): Promise<void> {
     queueHit();
     advance(0); // A manual hit lands even while paused, before a second click or a single step.
   };
-  find('#replay').onclick = replay;
+  function testContact(mode: string) {
+    if (!reviewContacts) return;
+    reset(actors);
+    support.value = 'floor';
+    void stage.support('floor');
+    contact.value = mode;
+    reviewContacts.start(mode);
+    shatter.hidden = mode !== 'panel';
+    shatter.disabled = false;
+    tracking = true;
+    home();
+    pause(false);
+  }
+  contact.onchange = () => testContact(contact.value);
+  shatter.onclick = () => { reviewContacts?.shatter(); shatter.disabled = true; };
+  find('#replay').onclick = () => reviewContacts?.active ? testContact(reviewContacts.active) : replay();
   find('#fall').onclick = () => fall(false);
   find('#roll').onclick = () => fall(false, true);
   find('#crawl').onclick = () => {
@@ -347,7 +375,7 @@ async function review(): Promise<void> {
     toggle('#walk', walking);
   };
   const range = find('#range');
-  range.onclick = () => home(orbit.getDistance() < 9 ? 14 : 2);
+  range.onclick = () => home((reviewContacts?.active ? view : orbit.getDistance()) < 9 ? 14 : 2);
   find('#play').onclick = () => home(view === 4.5 ? 2 : 4.5);
   const close = find('#focus');
   close.onclick = () => {
@@ -364,6 +392,7 @@ async function review(): Promise<void> {
   let last = performance.now();
   function advance(dt: number) {
     elapsed += dt;
+    reviewContacts?.advance(dt);
     schedule = schedule.map((t) => t - dt);
     if (schedule.length && schedule[0]! <= 0) {
       schedule.shift();
@@ -409,6 +438,7 @@ async function review(): Promise<void> {
   function draw(now: number) {
     const dt = paused ? (frames > 0 ? 1 / 60 : 0) : Math.min(0.06, Math.max(0, (now - last) / 1000)) * speed;
     frames = paused ? Math.max(0, frames - 1) : 0;
+    if (now - last > 250 && !paused) reviewContacts?.transfer.breakPaths();
     last = now;
     if (dt) advance(dt);
     if (elapsed >= demoEnd) {
@@ -427,9 +457,18 @@ async function review(): Promise<void> {
       infected.model.getObjectByName(part)!.getWorldPosition(orbit.target);
       orbit.target.y += abdomen() ? (infected.dead ? -0.085 : infected.crawling ? -0.11 : -0.19) : region.value === 'arm' ? -0.14 : region.value === 'face' ? 0.03 : -0.05;
       camera.position.copy(orbit.target).add(screen.set(infected.crawling ? 1.03 : 0, infected.crawling ? 0.13 : infected.dead ? 0.8 : 0.03, infected.crawling ? -0.27 : 0.9));
+    } else if (tracking && reviewContacts?.active && view < 9) {
+      const mode = reviewContacts.active;
+      const tires = mode === 'tires';
+      const panel = mode === 'panel';
+      const along = mode === 'steps';
+      orbit.target.set(0, panel ? 0.77 : 0.16, panel || mode === 'overlap' ? 0.5 : tires ? reviewContacts.carZ * 0.51 - 0.58 : 0.58);
+      const size = Math.max(1, 1.4 / camera.aspect) * view / 2;
+      camera.position.copy(orbit.target).add(screen.set(panel ? 0.24 : 1, panel ? 0.42 : 2.4, panel ? 3.46 : 0.34)
+        .multiplyScalar(size * (tires ? 5.18 : along ? 3.58 : 1)));
     } else if (tracking && infected.crawlUntil && view < 9) {
-      orbit.target.set(0, 0.56, 0.23);
-      camera.position.copy(orbit.target).add(screen.set(view * 0.76, view * 0.12, view * 0.65));
+      orbit.target.set(0.29, 0.29, 0.19);
+      camera.position.copy(orbit.target).add(screen.set(view * 0.84, view * 0.58, view * 0.38));
     } else if (tracking && actors.some(a => a.fallAt !== Infinity || a.running)) {
       const blend = THREE.MathUtils.smoothstep(fallAge, 0, 1.05);
       focus.set(0, 0, 0);
@@ -448,13 +487,14 @@ async function review(): Promise<void> {
     const settled = new Set(physics.bodies().filter(b => !b.simulating).map(b => b.key));
     preview?.update(dt, key => !byKey(key).dead, settled);
     original?.update(dt, key => !byKey(key).dead);
+    if (preview) reviewContacts?.update(dt, preview, comparing, settled);
     const sites = preview?.sites ?? [];
     for (const a of actors) {
       a.wash = Math.max(0, a.wash - dt);
       const site = sites.find((s) => s.key === a.key);
       const side = (a.id === 1 ? -1 : 1) * (camera.position.z < orbit.target.z ? -1 : 1);
       const x = 0.5 + side * (innerWidth > 700 ? (abdomen() ? 0.408 : 0.365) : 0.27);
-      a.tag.hidden = view === 0.9 && a.id === 1;
+      a.tag.hidden = reviewContacts?.active === 'tires' || (view === 0.9 && a.id === 1);
       a.tag.style.left = Math.max(68, Math.min(innerWidth - 68, innerWidth * x)) + 'px';
       a.tag.style.bottom = footer.offsetHeight - (innerHeight > 540 ? 50 : 14) + 'px';
       const label = a.tag.querySelector('span')!;
@@ -467,12 +507,18 @@ async function review(): Promise<void> {
     }
     const focusText = view === 0.9 ? 'Show both' : 'Inspect';
     if (close.textContent !== focusText) close.textContent = focusText;
-    const far = orbit.getDistance() >= 9;
+    const far = reviewContacts?.active ? view >= 9 : orbit.getDistance() >= 9;
     if (range.textContent !== (far ? 'Close view' : 'Far view')) range.textContent = far ? 'Close view' : 'Far view';
     const age = reactions.age('n1') ?? reactions.age('n2');
     const time = age === undefined ? '' : '  /  ' + Math.round(age * 1000) + ' ms';
+    const marks = reviewContacts?.transfer.counts;
+    const details = !marks || comparing ? '' : reviewContacts?.active === 'panel' ?
+      '  /  ' + marks.hands + ' hand · ' + marks.splashes + ' glass' :
+      reviewContacts?.active === 'steps' ? '  /  ' + marks.soles + ' prints' :
+      reviewContacts?.active === 'tires' ? '  /  ' + marks.tracks + ' treads' :
+      marks.smears ? '  /  ' + marks.smears + ' smears' : '';
     const summary = orbit.getDistance().toFixed(1) + ' m  /  ' + (comparing ? 'Original' :
-      !preview ? 'Motion' : sites.some((s) => s.detailed) ? 'Detailed' : 'Basic') + time;
+      !preview ? 'Motion' : sites.some((s) => s.detailed) ? 'Detailed' : 'Basic') + time + details;
     if (summary !== readout) distance.textContent = readout = summary;
     renderer.render(scene, camera);
     status.hidden = true;
@@ -484,9 +530,12 @@ async function review(): Promise<void> {
     actors: actors.map(a => ({ name: a.name, age: reactions.age(a.key), dead: a.dead,
       head: a.root.getObjectByName('Bip01_Head')?.getWorldPosition(new THREE.Vector3()).toArray() })),
     strain, decay: policy.infectedWounds ? base() : undefined, region: region.value,
+    transfer: reviewContacts?.transfer.counts, contact: reviewContacts?.active, pools: reviewContacts?.gore.marks.pools,
     bodies: physics.bodies(), elapsed, paused, speed,
     triangles: renderer.info.render.triangles, draws: renderer.info.render.drawCalls, geometries: renderer.info.memory.geometries,
   }) });
+  const mode = params.get('contact');
+  if (mode && Array.from(contact.options).some(o => o.value === mode)) testContact(mode);
   if (params.has('inspect')) close.click();
   if (params.has('demo') && !mire && !converted) {
     find('#speed').click();

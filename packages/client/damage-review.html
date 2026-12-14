@@ -49,7 +49,7 @@ select{background:#192529}
 </head>
 <body>
 <header>
-  <div><small>Character review &nbsp;/&nbsp; 03B &nbsp; · &nbsp; <span id="mode"></span></small><h1>Torso damage</h1></div>
+  <div><small>Character review &nbsp;/&nbsp; 04 &nbsp; · &nbsp; <span id="mode"></span></small><h1>Torso damage</h1></div>
   <aside>
     <div class="segment" aria-label="Rendering"><select id="level" aria-label="Gore for this review" title="Reload the review at this level"><option value="off">Off</option><option value="reduced">Reduced</option><option value="full">Full</option><option value="extreme">Extreme</option></select><button id="baseline" aria-pressed="false" title="Compare the original marks and reactions on the same outfit">Original hits</button><button id="preview" aria-pressed="true">Preview hits</button></div>
     <span id="distance"></span>
@@ -75,6 +75,8 @@ select{background:#192529}
     <select id="cast" aria-label="Character pair"><option value="37">Hoodie</option><option value="1">Player</option><option value="2">T-shirt</option><option value="6">Officer</option><option value="38">Blue hoodie</option><option value="converted">Converted</option><option value="mire">Mire</option><option value="brute">Brute</option></select>
     <select id="decay" aria-label="Infected appearance"><option value="fresh">Fresh</option><option value="mottled">Mottled</option><option value="heavy">Decayed</option></select>
     <select id="support" aria-label="Fall support"><option value="floor">Floor</option><option value="wall">Wall</option><option value="curb">Curb</option><option value="bench">Bench</option><option value="hood">Car hood</option></select>
+    <select id="contact" aria-label="Contact test" hidden><option value="">Contact tests</option><option value="steps">Footprints</option><option value="tires">Tire tracks</option><option value="overlap">Overlapping pools</option><option value="panel">Moving door</option></select>
+    <button id="shatter" hidden>Break glass</button>
     <button id="wash">Wash</button>
     <button id="walk" aria-pressed="false">Walk</button>
     <button id="light" aria-pressed="false">Side light</button>

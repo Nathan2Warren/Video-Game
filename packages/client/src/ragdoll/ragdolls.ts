@@ -983,6 +983,11 @@ export class Ragdolls {
     return p ? p.alive : null;
   }
 
+  forEachStump(key: string, visit: (part: string, cap: THREE.Object3D) => void) {
+    const p = this.people.get(key);
+    if (p) for (const t of p.torn) if (t.cap) visit(t.part, t.cap);
+  }
+
   /** Where the wounds on someone's stumps are now (world), one per part cut off. */
   stumpsOf(key: string): { part: string; at: THREE.Vector3 }[] {
     const p = this.people.get(key);

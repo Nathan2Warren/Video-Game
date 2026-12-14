@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { createRng } from '@game/shared';
 import type { QualityTier } from './quality';
+import type { BloodTransfer } from './blood-transfer';
 import type { Rig } from './ragdoll/rig';
 import type { WoundArt } from './wound-art';
 import type { Site } from './wound-site';
@@ -435,6 +436,19 @@ export class Wounds {
       out.push({ key: w.source, x: tmp.p.x, y: tmp.p.y, z: tmp.p.z });
     }
     return out;
+  }
+
+  contacts(transfer: BloodTransfer, touches: THREE.Vector3[]) {
+    if (!this.art) return;
+    for (const w of this.wounds) {
+      if (!w.mesh.parent || this.seated(w.key) || this.art.immersed(w.key)) continue;
+      const fresh = (w.site?.stain ?? 1) > 0 && (w.dead < 0 ? w.age < BLEED_SECONDS : w.dead < POUR_SECONDS);
+      w.mesh.getWorldPosition(tmp.p);
+      if (fresh && transfer.extreme) touches.push(tmp.p.clone());
+      const contact = this.art.viscera.groundContact(w.id);
+      if (contact) transfer.drag(w.source + '/spill', contact, fresh);
+      else transfer.drag(w.source, tmp.p, fresh);
+    }
   }
 
   /** Keep the local transforms on the meshes, without retaining a reference to a pooled skeleton. */

@@ -12,6 +12,9 @@ export class ReviewStage {
   private supports: { box: THREE.Mesh; collider: RAPIER.Collider }[] = [];
   private surface = new THREE.MeshStandardMaterial({ color: 0x485b60, roughness: 0.86 });
   private car?: Promise<THREE.Group>;
+  private driving?: THREE.Group | undefined;
+  get currentSupport() { return this.current; }
+  drive(z: number) { if (this.driving) this.driving.position.z = z; }
   private current = '';
 
   constructor(private scene: THREE.Scene, private assets: AssetLibrary) {
@@ -54,6 +57,7 @@ export class ReviewStage {
 
   async support(kind: string): Promise<void> {
     this.current = kind;
+    this.driving = undefined;
     for (const { box, collider } of this.supports) {
       this.scene.remove(box);
       box.geometry.dispose();
@@ -68,6 +72,15 @@ export class ReviewStage {
     if (kind === 'bench') {
       this.box(2.6, 0.12, 0.6, 0.42, -0.64);
       for (const z of [-0.42, -0.86]) this.box(2.3, 0.36, 0.08, 0.18, z);
+    }
+    if (kind === 'tires') {
+      this.car ??= this.fitCar();
+      const car = await this.car;
+      if (this.current !== kind) return;
+      this.driving = car;
+      car.position.z = -4.6;
+      car.rotation.y = Math.PI;
+      this.scene.add(car);
     }
     if (kind === 'hood') {
       const z = -CHEETAH.halfLength - 0.32;

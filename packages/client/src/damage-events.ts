@@ -100,6 +100,8 @@ export class DamageEvents {
     return this.lives.get(id);
   }
 
+  residents() { return this.lives.values(); }
+
   find(key: string): DamageLife | undefined {
     const life = this.body(Number(key.slice(1)));
     return life?.key === key ? life : undefined;

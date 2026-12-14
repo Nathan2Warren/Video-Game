@@ -121,6 +121,13 @@ export class Viscera {
     return spills;
   }
 
+  groundContact(id: number) {
+    const a = this.active.get(id);
+    const motion = a?.motion;
+    if (!motion?.touching || !a?.floor || motion.compact) return;
+    return a.floor.projectPoint(motion.contact, sample);
+  }
+
   admitted(id: number) { return this.detailed.has(id); }
 
   private support(at: THREE.Vector3): THREE.Plane | null {

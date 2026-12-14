@@ -4,7 +4,7 @@ import type { Matrix4 } from 'three/webgpu';
 export interface DamageReceiver {
   owner: string;
   generation: number;
-  material: 'concrete' | 'metal' | 'glass' | 'sand' | 'wood';
+  material: 'asphalt' | 'concrete' | 'metal' | 'glass' | 'sand' | 'wood';
   localToWorld: Matrix4 | null;
   wet?: boolean;
 }

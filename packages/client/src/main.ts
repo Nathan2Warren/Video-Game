@@ -206,6 +206,8 @@ import { Effects } from './fx';
 import { Burns, CORPSE_FLAME, type BurnBody } from './burn-view';
 import type { Screamer } from './audio/screams';
 import { DamagePreview } from './damage-preview';
+import { BodyContacts, carContacts, enableContact } from './damage-contacts';
+import { BridgeSupports, groundTags } from './contact-receivers';
 import { Gore, resolveGore } from './gore';
 import { blastParts, Dismember, DISMEMBER, zonePart } from './dismember';
 import { crushGore, splatGore } from './crush-gore';
@@ -870,7 +872,10 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     landTopples();
   };
   /** Takes them away again (Miami unloaded, or the world ending): before the colliders are dropped. */
-  const dropMiamiPoly = (): void => polySession.drop();
+  const dropMiamiPoly = (): void => {
+    if (polySession.on && previewEnabled) gore?.resetSurface();
+    polySession.drop();
+  };
   /** Frees Miami's view: its cut buildings' skin leaves the debris view first. */
   const dropMiamiView = (): void => {
     if (!miamiView) return;
@@ -3003,9 +3008,14 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   const gripAt = new THREE.Matrix4();
   const jaw = new THREE.Vector3();
   world.scene.add(fx.group);
-  // Blood lands only on the fixed world (never a car: it drives off and leaves the mark hanging in the air).
+  // Fixed-world splats remain separate from the preview's receiver-local transfers.
   const gore = goreSettings ? new Gore(goreSettings, (ox, oy, oz, dx, dy, dz, max) => sim.physics.surfaceRay(ox, oy, oz, dx, dy, dz, max), previewEnabled) : null;
   if (gore) world.scene.add(gore.group);
+  const bridges = import.meta.env.DEV && previewEnabled && gore && policy.wounds && profile.tier !== 'low'
+    ? new BridgeSupports(decks, sim.physics.bridgeAngles) : null;
+  const bodyContacts = bridges ? new BodyContacts() : null;
+  if (bridges && gore) enableContact(gore, policy, groundTags(layout.lands, layout.roads, (x, y, z) =>
+    inSea(x, y, z) || y < (poolSurfaceAt(x, z) ?? -Infinity) || bridges.moving(x, z)));
   // Bullet holes where each round went in (full gore), bleeding drops that fall and mark the ground, a torn chest from
   // a close shotgun blast; pools spread from the worst wounds and from stumps once the body lies still.
   const seatedBodies = new Set<string>();
@@ -3683,7 +3693,34 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
           for (const s of ragdolls.stumpsOf(b.key)) bleeding.push({ key: `${poolSource(b.key)}^${s.part}`, x: s.at.x, y: s.at.y, z: s.at.z });
         }
       }
-      gore.update(dt, bleeding);
+      if (!bridges || !bodyContacts) {
+        gore.update(dt, bleeding);
+        return;
+      }
+      gore.invalidateSupport(bridges.changes());
+      gore.update(dt, bleeding, t => {
+        if (!preview) return;
+        const fresh = bodyContacts.fresh;
+        fresh.length = 0;
+        wounds?.contacts(t, fresh);
+        const sample = t.active || fresh.length > 0;
+        if (!sample && !dismember?.counts.bleeders) return;
+        for (const life of preview.events.residents()) {
+          const { key, source, kind } = life;
+          if (life.seated || kind === 'dog' || seatedBodies.has(key) || gripped.has(key)) continue;
+          const id = Number(key.slice(1));
+          if (kind === 'player' ? wetness.level(id) === 1 : pedView.swimming(id)) continue;
+          if (dismember && life.cuts.size) ragdolls.forEachStump(key, (part, cap) => {
+            t.drag(source + '^' + part, cap.getWorldPosition(new THREE.Vector3()), dismember.bleeding(cap));
+          });
+          if (!sample) continue;
+          const rig = preview.rigOf(key);
+          if (rig) bodyContacts.sample(t, source, rig, life.alive, preview.severed(key), dt);
+        }
+        if (sample) fleetCars.forEach((cars, i) => {
+          for (const car of cars) carContacts(t, fleets[i]!, car);
+        });
+      }, wounds?.spills?.queries);
     }
   };
   const resetDamage = () => {
@@ -5040,7 +5077,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       debugBodies.length = 0;
       if (gore && on) debugBodies.push({ key: 'debug', x, y, z });
     },
-    get damagePreview() { return preview ? { ...preview.counts, spills: wounds?.spills, sites: wounds?.sites ?? [] } : null; },
+    get damagePreview() { return preview ? { ...preview.counts, transfer: gore?.transfer?.counts, spills: wounds?.spills, sites: wounds?.sites ?? [] } : null; },
     get goreChoice() { return { setting: policy.setting, source: policy.source, tier: policy.tier }; },
     get gore() { return gore ? { ...gore.marks, hits: gore.hits } : null; },
     /** Dismemberment counts (limbs lying about, chunks, bleeding stumps, heads burst, limbs cut); null below full gore. */
@@ -5631,6 +5668,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       shaderBuilds.enable(world.scene);
     }
     // Allow catching up a few input samples after a slow frame, but not a long stall (tab in background).
+    if (gore?.transfer && now - last > 250) gore.transfer.breakPaths();
     const realDt = debug.fixedDt ?? Math.min(0.25, (now - last) / 1000);
     // Photo mode stops the world's clock (every system moves by frameDt) but not the input loop's, which keeps the
     // character standing still and acknowledged.

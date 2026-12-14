@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three/webgpu';
-import { CHEETAH } from '@game/shared';
+import { CHEETAH, Pane, SHATTERED, withPane } from '@game/shared';
+import { carContacts, enableContact } from './damage-contacts';
+import { Gore, resolveGore } from './gore';
 import { CarFleet, CRUMPLE, crumplePush, CRUSHED_TOE, mountOf, nearestCars, roofTop, toFloatGeometry, wheelToe, type CarPose } from './car-fleet';
 
 /** A box mesh stored the way the asset pipeline writes it: int16 normalized positions, int8 normals, the node scale undoing the quantization. */
@@ -48,6 +50,41 @@ describe('car fleet', () => {
     expect(g.getAttribute('position').array).toBeInstanceOf(Float32Array);
     g.computeBoundingBox();
     expect(g.boundingBox!.max.x).toBeCloseTo(1, 3); // 2 m half-length over a node scale of 2
+  });
+
+  it('keeps a contact on the rendered driver door and retires a side pane on shatter or stream loss', () => {
+    const model = new THREE.Group();
+    model.add(quantizedBox('Cheetah_Body', 4.4, 1.1, 1.9, new THREE.Vector3(0, 0.75, 0)));
+    model.add(quantizedBox('Cheetah_Glass', 1.6, 0.4, 1.7, new THREE.Vector3(0, 1, 0)));
+    const fleet = new CarFleet(4, new THREE.MeshBasicMaterial());
+    fleet.setModel(model);
+    const car: CarPose = { id: 2, x: 0, y: 0, z: 0, yaw: 0, wrecked: false };
+    for (let i = 0; i < 6; i++) fleet.update([car]);
+    const policy = resolveGore('high', '?gore=extreme');
+    const gore = new Gore(policy.profile!, () => null, true);
+    const t = enableContact(gore, policy, () => null)!;
+    const draw = () => {
+      fleet.update([car]);
+      gore.update(1 / 30, [], () => carContacts(t, fleet, car));
+    };
+    for (const y of [0.58, 0.93]) t.splash([-1.5, y, -0.2], [1, 0, 0]);
+    draw();
+    expect(t.counts.splashes).toBe(2);
+    const matrix = new THREE.Matrix4();
+    t.marks.mesh.getMatrixAt(0, matrix);
+    const closed = new THREE.Vector3().setFromMatrixPosition(matrix);
+    car.door = 1;
+    car.glass = withPane(0, Pane.FrontLeft, SHATTERED);
+    draw();
+    expect(t.counts.splashes).toBe(1);
+    expect(t.marks.items[0]!.receiver.material).toBe('metal');
+    t.marks.mesh.getMatrixAt(0, matrix);
+    expect(new THREE.Vector3().setFromMatrixPosition(matrix).distanceTo(closed)).toBeGreaterThan(0.1);
+    fleet.update([]);
+    gore.update(1 / 30, [], () => carContacts(t, fleet, car));
+    expect(t.counts).toMatchObject({ marks: 0, panels: 0 });
+    gore.dispose();
+    fleet.dispose();
   });
 
   it('draws one copy out of sight for a few frames after loading, so the style is on the GPU before its first car', () => {

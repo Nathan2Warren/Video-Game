@@ -503,3 +503,35 @@ test('abdominal detail follows the wound through a crawl, release, sleep and ran
   expect(await read()).toMatchObject({ sites: [], spills: { assemblies: 0, loose: 0 } });
   expect(errors).toEqual([]);
 });
+
+test('ground transfer follows contact, wheeled travel and the lifetime of the moving pane', async ({ page }) => {
+  test.setTimeout(180_000);
+  await page.setViewportSize({ width: 940, height: 600 });
+  const errors: string[] = [];
+  page.on('pageerror', e => errors.push(e.message));
+  type Review = { pools: number; transfer?: { marks: number; soles: number; smears: number; tracks: number; loads: number; queries: number } };
+  const read = () => page.evaluate(() => (window as Window & { __woundReview: Review }).__woundReview);
+  const route = home + 'damage-review.html?damagePreview=1&region=abdomen&webgl&quality=high&gore=';
+  await page.goto(route + 'extreme&contact=panel');
+  const contact = page.locator('#contact');
+  await expect(contact).toBeVisible({ timeout: 40_000 });
+  await expect.poll(read, { timeout: 30_000 }).toMatchObject({ transfer: { hands: 1, splashes: 1 } });
+  await page.locator('#shatter').click();
+  await expect.poll(read).toMatchObject({ transfer: { hands: 1, splashes: 0 } });
+  await contact.selectOption('tires');
+  await expect.poll(async () => (await read()).transfer?.tracks, { timeout: 60_000 }).toBe(64);
+  await contact.selectOption('steps');
+  await expect.poll(async () => (await read()).transfer?.soles, { timeout: 30_000 }).toBeGreaterThan(0);
+  await page.locator('#crawl').click();
+  await expect.poll(async () => (await read()).transfer?.smears, { timeout: 40_000 }).toBeGreaterThan(0);
+  expect((await read()).transfer!.queries).toBeLessThanOrEqual(24);
+  await page.locator('#wash').click();
+  await expect.poll(read).toMatchObject({ transfer: { loads: 0 } });
+  await page.locator('#reset').click();
+  await expect.poll(read).toMatchObject({ pools: 0, transfer: { marks: 0, loads: 0, panels: 0 } });
+  await page.goto(route + 'reduced&contact=steps');
+  await expect(page.locator('#human')).toBeVisible({ timeout: 40_000 });
+  await expect(contact).toBeHidden();
+  expect((await read()).transfer).toBeUndefined();
+  expect(errors).toEqual([]);
+});

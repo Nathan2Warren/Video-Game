@@ -710,6 +710,10 @@ export class Dismember {
     this.group.add(this.chunks.mesh);
   }
 
+  bleeding(cap: THREE.Object3D) {
+    return this.bleeders.some(b => b.cap === cap && b.age < b.life);
+  }
+
   get counts(): { limbs: number; chunks: number; bleeders: number; heads: number; cuts: number } {
     return { limbs: this.limbs.active, chunks: this.chunks.active, bleeders: this.bleeders.length, heads: this.heads, cuts: this.cuts };
   }
