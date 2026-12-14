@@ -3,7 +3,7 @@ import { columnView, findSection, sectionData, WHOLE_TABLE, type Inflate, type M
 
 /** The road classes that MI3 treats as asphalt, and the map's visible land uses (#1513). */
 export const MIAMI_MAP_ROADS = ['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'unclassified', 'residential', 'living_street', 'service', 'unknown'] as const;
-export const MIAMI_MAP_USES = ['park', 'grass', 'garden', 'pitch', 'golf_course', 'fairway', 'beach', 'sand', 'pier', 'marina'] as const;
+export const MIAMI_MAP_USES = ['park', 'grass', 'garden', 'pitch', 'golf_course', 'fairway', 'beach', 'sand', 'pier', 'marina', 'pedestrian'] as const;
 
 // One row per ring. Holes immediately follow their shell, with no copied feature attributes.
 export const MIAMI_MAP_ENUMS = { kind: [...MIAMI_MAP_ROADS, ...MIAMI_MAP_USES, 'building', 'island', 'hole'], bridge: ['no', 'yes'] } as const;
@@ -41,7 +41,7 @@ export interface MiamiMapData {
 export async function readMiamiMap(file: MiamiTableFile, inflate: Inflate): Promise<MiamiMapData> {
   const n = file.records;
   const { columns, enums } = file.meta;
-  if (file.schemaVersion !== 1 || JSON.stringify(columns) !== JSON.stringify(MIAMI_MAP_COLUMNS) || JSON.stringify(enums) !== JSON.stringify(MIAMI_MAP_ENUMS)) {
+  if (file.schemaVersion !== 2 || JSON.stringify(columns) !== JSON.stringify(MIAMI_MAP_COLUMNS) || JSON.stringify(enums) !== JSON.stringify(MIAMI_MAP_ENUMS)) {
     throw new Error('Miami map: unexpected schema');
   }
   const [kind, bridge, width, path] = (await Promise.all(MIAMI_MAP_COLUMNS.map(async (c, i) => {

@@ -6,6 +6,7 @@ type Layer = MiamiMapData['roads'];
 const major = MIAMI_MAP_ROADS.map((kind) => ['motorway', 'trunk', 'primary', 'secondary', 'tertiary'].includes(kind));
 const uses = MIAMI_MAP_USES.map((kind) => {
   switch (kind) {
+    case 'pedestrian': return '#b9ab98';
     case 'pier': return MAP_COLOURS.bridge;
     case 'marina': return MAP_COLOURS.shore;
     case 'sand':

@@ -382,7 +382,7 @@ describe('real Miami on the map (docs/MIAMI-ISLAND.md, MI3)', () => {
   it('marks its districts, parks and islands by their real names, once each', () => {
     const names = pois.map((p) => p.name).sort();
     expect(names).toEqual(
-      ['Bayfront Park', 'Bayside', 'Brickell', 'Brickell Key', 'Downtown Miami', 'Fisher Island', 'Lummus Park', 'Miami Beach Marina', 'Miami River', 'Ocean Drive', 'PortMiami', 'South Beach', 'Venetian Islands', 'Watson Island'].sort(),
+      ['Bayfront Park', 'Bayfront Park Amphitheater', 'Mildred and Claude Pepper Fountain', 'Torch of Friendship', 'Bayside', 'Brickell', 'Brickell Key', 'Downtown Miami', 'Fisher Island', 'Lummus Park', 'Miami Beach Marina', 'Miami River', 'Ocean Drive', 'PortMiami', 'South Beach', 'Venetian Islands', 'Watson Island'].sort(),
     );
     expect(new Set(mapPois(layout).map((p) => p.id)).size).toBe(mapPois(layout).length);
   });

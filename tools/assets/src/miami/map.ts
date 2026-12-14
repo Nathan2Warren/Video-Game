@@ -24,6 +24,7 @@ interface Polygon {
   holes?: Ring[];
 }
 interface Use extends Partial<Polygon> {
+  osm: string;
   class: string;
   points?: Ring;
 }
@@ -120,11 +121,17 @@ function virginiaKey(rows: Row[], coast: Coast[]): void {
 // Keep whole features, including their holes. The largest rotating minimap
 // reaches 160 * sqrt(2) m, so one grid tile of overlap covers its corners.
 // A long road may run through the district without a vertex inside it.
-function minimapRows(rows: Row[], tiles: [number, number][]): Row[] {
+function minimapRows(rows: Row[], tiles: [number, number][], downtown: boolean): Row[] {
   const owned = new Set(tiles.map(([x, z]) => tileKey(x, z)));
   let keep = false;
   return rows.filter(({ kind, path, width }) => {
     if (kind === 'hole') return keep;
+    // The Brickell/Downtown chunk has two tile owners. The park renderer
+    // needs the complete plaza rings even outside the Brickell minimap crop.
+    if (kind === 'pedestrian') {
+      keep = downtown;
+      return keep;
+    }
     let west = Infinity, east = -Infinity, north = Infinity, south = -Infinity;
     for (const [x, z] of path) {
       const p = miamiToWorld(x, z);
@@ -153,7 +160,7 @@ function minimapRows(rows: Row[], tiles: [number, number][]): Row[] {
 export const MIAMI_MAP_TABLE: MiamiTableSpec = {
   id: 'miami/map',
   sources: ['assets/miami/streets.json', 'assets/miami/landuse.json', 'assets/miami/buildings.json', 'assets/miami/shoreline.json'],
-  schemaVersion: 1,
+  schemaVersion: 2,
   shipped: ['columns', 'enums'],
   build(repo) {
     const files = this.sources.map((f) => readFileSync(join(repo, f)));
@@ -165,6 +172,8 @@ export const MIAMI_MAP_TABLE: MiamiTableSpec = {
     const rows: Row[] = [];
     for (const r of items<Road>(0)) if (MIAMI_MAP_ROADS.some((c) => r.class === c)) road(rows, r);
     for (const u of items<Use>(1)) {
+      // Downtown's mapped public plazas (#1468), holes intact for the lawn islands.
+      if (u.class === 'pedestrian' && !['r10091151', 'w730272243', 'w730272244'].includes(u.osm)) continue;
       if (!MIAMI_MAP_USES.some((c) => u.class === c)) continue;
       if (u.outline) polygon(rows, u.class, u.outline, u.holes);
       // Line piers have no mapped width. Point-only beach labels have no area.
@@ -178,7 +187,7 @@ export const MIAMI_MAP_TABLE: MiamiTableSpec = {
       const index = JSON.parse(files.at(-1)!.toString('utf8')) as { districts: { chunk: string; viewTiles: [number, number][] }[] };
       const owner = index.districts.find((d) => d.chunk === 'miami-' + district);
       if (!owner) throw new Error('Missing map district ' + district);
-      selected = minimapRows(rows, owner.viewTiles);
+      selected = minimapRows(rows, owner.viewTiles, district === 'brickell-downtown');
     }
     const { sections } = encodeColumns(selected, MIAMI_MAP_COLUMNS, (r, c) => (r as Row)[c.name as keyof Row], MIAMI_MAP_ENUMS);
     return {

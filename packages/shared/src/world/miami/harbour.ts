@@ -1,3 +1,4 @@
+import { miamiToWorld } from './frame';
 import { type ZonePiece } from '../../physics';
 import { polygonInside } from '../block';
 import { coastWalls } from '../../water';
@@ -257,6 +258,17 @@ export function mooringGaps(rings: (name: string) => Ring | undefined): Map<stri
     const ring = rings(land.name);
     if (!ring) continue;
     const m = new Map<number, 0 | 2>(deckLandings(ring, DECKS).map((l) => [l.edge, 2 as const]));
+    // The park's coping sits above the parapet. Its rails have openings at
+    // the pier heads, so drop the standard rail over just those bank edges.
+    if (land === DOWNTOWN_MIAMI) {
+      for (const [x, z] of [[-5277, -161], [-5292, -129], [-5322, 229], [-5391, -298.4]] as const) {
+        const p = miamiToWorld(x, z);
+        for (let i = 0; i < ring.length; i++) {
+          const a = ring[(i + ring.length - 1) % ring.length]!, b = ring[i]!;
+          if (segDistance(p.x, p.z, a[0], a[1], b[0], b[1]) < 2) m.set(i, 2);
+        }
+      }
+    }
     if (m.size) out.set(land.name, m);
   }
   return out;

@@ -1,14 +1,28 @@
+import { miamiToWorld, polygonInside } from '@game/shared';
+import { BAYWALK, walkWidth } from '@game/shared/miami-bayfront';
 import { harbourLayout, MOORED_MODELS } from '@game/shared/miami-crossings-code';
+import { BayfrontParkView } from './bayfront-park-view';
 import { buildMarina } from './district-marina';
 import { buildRoads } from './district-roads';
 import type { DistrictPlan } from './district';
 
+// Both edges follow the same bend points and kiosk widening as the paved baywalk.
+const edge = (inland: boolean) => BAYWALK.map(([x, z]) => {
+  const p = miamiToWorld(inland ? x - walkWidth(z) : x, z);
+  return [p.x, p.z] as const;
+});
+const baywalk = [...edge(false), ...edge(true).reverse()];
+
 export const plan: DistrictPlan = {
   id: 'brickell-downtown',
   models: MOORED_MODELS,
+  pavedAt: (x, z) => polygonInside(baywalk, x, z),
   *build(d) {
     d.addStreets();
     buildMarina(d, harbourLayout());
+    yield; // Keep the park footprint decode in a separate build step from marina setup.
+    d.park = new BayfrontParkView(d);
+    yield* d.park.build(d);
     yield;
     yield* buildRoads(d);
   },

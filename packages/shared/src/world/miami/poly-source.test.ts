@@ -6,6 +6,7 @@ import { MIAMI_GROUND_DATUM, MIAMI_GROUND_FIELD, miamiBaseY } from './ground';
 import { miamiTestHill } from './ground-mesh';
 import { MIAMI_HERO_IDS } from './heroes';
 import { polySource } from './poly-source';
+import { BAYFRONT_BUILDINGS } from './bayfront-ids';
 import { MIAMI_STATION_BUILDINGS } from './stations';
 
 const d = decodeBlockout(MIAMI_BLOCKOUT_DATA);
@@ -44,7 +45,7 @@ describe("Miami's polygon source (F6 #1574, docs/miami/ARCHITECTURE.md section 9
     expect(source.count).toBe(d.ids.length);
     expect(source.ids).toBe(d.ids);
     for (let b = 0; b < source.count; b++) {
-      expect(source.destructible[b]).toBe(MIAMI_HERO_IDS.has(d.ids[b]!) || MIAMI_STATION_BUILDINGS.has(d.ids[b]!) ? 0 : 1);
+      expect(source.destructible[b]).toBe(MIAMI_HERO_IDS.has(d.ids[b]!) || BAYFRONT_BUILDINGS.has(d.ids[b]!) || MIAMI_STATION_BUILDINGS.has(d.ids[b]!) ? 0 : 1);
       const [x0, z0, x1, z1] = source.bounds.subarray(b * 4, b * 4 + 4);
       let top = 0;
       for (let p = d.buildingPrism[b]!; p < d.buildingPrism[b + 1]!; p++) {

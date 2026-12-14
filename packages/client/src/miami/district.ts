@@ -8,6 +8,7 @@ import type { MiamiMaterials } from './miami-view';
 import type { CrossingsView } from './crossings-view';
 import type { HeroDistricts } from './hero-districts';
 import { MiamiFurnitureView } from './furniture-view';
+import type { BayfrontParkView } from './bayfront-park-view';
 import type { MarinaView } from './marina-view';
 import type { StationsView } from './stations-view';
 import type { RescueHqView } from './rescue-hq-view';
@@ -31,6 +32,8 @@ export interface DistrictOptions {
 
 export interface DistrictPlan {
   id: MiamiDistrictChunk;
+  /** Paved areas in world metres where generated shoreline hedges would cover the walk. */
+  pavedAt?: (x: number, z: number) => boolean;
   /** Model ids used by this district, in addition to the shared tree kit. */
   models: readonly string[];
   build: (district: District) => Generator<void, void>;
@@ -45,6 +48,7 @@ export class District {
   trees: MiamiTreesView | null = null;
   stations: StationsView | null = null;
   rescue: RescueHqView | null = null;
+  park: BayfrontParkView | null = null;
   marina: MarinaView | null = null;
   roads: CrossingsView | null = null;
   deck: THREE.Material | null = null;
@@ -87,7 +91,7 @@ export class District {
       yield;
     }
     if (trees) {
-      this.trees = new MiamiTreesView(trees, this.options.field, this.options.trees, this.plan.id);
+      this.trees = new MiamiTreesView(trees, this.options.field, this.options.trees, this.plan);
       this.group.add(this.trees.group);
       this.track(this.trees.ready);
     }
@@ -111,6 +115,7 @@ export class District {
     }
     this.heroes?.update(camera.position.x, camera.position.z);
     this.furniture?.update(camera.position.x, camera.position.z);
+    this.park?.update(camera);
     this.marina?.update(camera);
     this.lamps?.update(camera.position.x, camera.position.z);
     this.trees?.update(camera);
@@ -122,6 +127,7 @@ export class District {
     this.furniture?.setNight(value);
     this.lamps?.setNight(value);
     this.roads?.setNight(value);
+    this.park?.setNight(value);
     this.marina?.setNight(value);
     this.rescue?.setNight(value);
   }
@@ -136,6 +142,7 @@ export class District {
     this.lamps?.dispose();
     this.trees?.dispose();
     this.roads?.dispose();
+    this.park?.dispose();
     this.marina?.dispose();
     this.deck?.dispose();
     this.stations?.dispose();

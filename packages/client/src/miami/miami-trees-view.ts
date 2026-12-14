@@ -2,13 +2,14 @@ import * as THREE from 'three/webgpu';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { float, vec3 } from 'three/tsl';
 import { miamiGroundY, type MiamiGroundField } from '@game/shared';
-import { MIAMI_TREE_SPECIES, MIAMI_TREE_SPECS, type MiamiTreeModel, type MiamiTreeRecords } from '@game/shared/miami-tables';
+import { MIAMI_TREE_SOURCES, MIAMI_TREE_SPECIES, MIAMI_TREE_SPECS, type MiamiTreeModel, type MiamiTreeRecords } from '@game/shared/miami-tables';
 import { OAK_FAR_MODEL, OAK_MODEL, treeMaterial } from '../glades-flora';
 import { SCRUB_MODEL, scrubCardMaterial } from '../cays-flora';
 import { paintPalmCard, palmCardGeometry, PALM_CARD_RANGE } from '../palm-card';
 import { mergePalm } from '../palm-merge';
 import { PALM_DISTANT_MODEL, PALM_FAR_MODEL, PALM_MODEL } from '../props';
 import type { QualityProfile } from '../quality';
+import type { DistrictPlan } from './district';
 
 /**
  * Real Miami's street trees and palms (#1445): the `miami/trees` table's ~30k trees drawn round the camera with the
@@ -149,7 +150,7 @@ export class MiamiTreesView {
     private readonly r: MiamiTreeRecords,
     field: MiamiGroundField | null,
     private readonly options: MiamiTreesOptions,
-    private readonly district = 'combined',
+    private readonly district?: DistrictPlan,
   ) {
     this.group.name = 'miami-trees';
     this.tier = options.profile.tier;
@@ -207,7 +208,7 @@ export class MiamiTreesView {
       if (!model) return [];
       const one = mergePalm(model.scene);
       if (!one) return parts(model, name, capacity, false);
-      one.map.name = 'miami-owned/' + this.district + '/' + name;
+      one.map.name = 'miami-owned/' + (this.district?.id ?? 'combined') + '/' + name;
       this.owned.push(one.geometry, one.material, one.map);
       return [this.instanced(one.geometry, one.material, capacity, name, false, new THREE.Matrix4())];
     };
@@ -226,7 +227,7 @@ export class MiamiTreesView {
     const cardGeometry = palmCardGeometry(cardHeight * 0.5, cardHeight);
     // (No 2D canvas outside a browser, or in a test DOM without one: the cards are blank there.)
     const map = canPaint() ? paintPalmCard() : new THREE.Texture();
-    map.name = 'miami-owned/' + this.district + '/palm-card';
+    map.name = 'miami-owned/' + (this.district?.id ?? 'combined') + '/palm-card';
     const cardMaterial = new THREE.MeshStandardNodeMaterial({ map, alphaTest: 0.4, side: THREE.DoubleSide, roughness: 1, metalness: 0 });
     cardMaterial.name = 'miami-palm-cards';
     this.owned.push(cardGeometry, map, cardMaterial);
@@ -349,6 +350,8 @@ export class MiamiTreesView {
           this.m.compose(this.p.set(r.x[i]!, y - 0.15, r.z[i]!), this.q, this.s.set(s, s, s));
           band.put(this.m, this.scratch);
         } else if (b.scrub && seen && d <= SCRUB_RANGE[tier]) {
+          // Only decorative hedge fill yields to paving. Preserve surveyed plants and every physical trunk.
+          if (!r.solid[i] && MIAMI_TREE_SOURCES[r.source[i]!] === 'hedge' && this.district?.pavedAt?.(r.x[i]!, r.z[i]!)) continue;
           const s = h / this.native.scrub;
           this.q.setFromAxisAngle(UP, r.yaw[i]!);
           // A hedge: wider than tall.

@@ -1,0 +1,376 @@
+import type { MiamiBlockout } from './blockout';
+import type { BlockoutPart } from './blockout-physics';
+import type { MiamiGroundField } from './ground';
+import { miamiToWorld, navd88ToGameY } from './frame';
+import { BayfrontBuilder, siteParts, type Plan, type Point3 } from './bayfront-shapes';
+import { DECK_TOP } from './marina';
+import { buildStages } from './bayfront-stages';
+import { BAYFRONT_BUILDINGS } from './bayfront-ids';
+
+export { BAYFRONT_BUILDINGS, BayfrontBuilder };
+export type { BayfrontBatch, Plan, Point3 } from './bayfront-shapes';
+
+// OSM w587693059. The surveyed centre is slightly north of the POI (n5613530547).
+export const PEPPER: Plan = [-5369.86, 62.1];
+export const TORCH: Plan = [-5589.08, -295.8]; // OSM n4595581949
+export const BASIN_RADIUS = 24.37;
+const cream = 0xe2d4b9;
+const bronze = 0x965731;
+const iron = 0x3a5555;
+const concrete = 0xcbbda7;
+
+function fountain(b: BayfrontBuilder): void {
+  const [x, z] = PEPPER;
+  const base = b.ground(x, z);
+  const arc = (i: number, r: number, h: number): Point3 => [
+    x + Math.cos((i * Math.PI) / 48) * r,
+    base + h,
+    z + Math.sin((i * Math.PI) / 48) * r,
+  ];
+  const band = (r: number, h: number, end: number, top: number, tint: number, solid = true) => {
+    if (!solid && !b.visual) return;
+    for (let i = 0; i < 96; i++) {
+      b.quad(arc(i, r, h), arc(i + 1, r, h), arc(i + 1, end, top), arc(i, end, top), tint, solid);
+    }
+  };
+  band(BASIN_RADIUS, -0.1, BASIN_RADIUS, 0.48, concrete);
+  band(BASIN_RADIUS, 0.48, 23.43, 0.48, cream);
+  band(23.43, 0.48, 23.43, 0.06, 0x398487);
+  if (!b.visual) return;
+  // Travertine coping and a dark inset tile course above the waterline.
+  band(24.42, 0.34, 24.42, 0.47, 0xefe2c8, false);
+  band(23.41, 0.33, 23.41, 0.44, 0x247883, false);
+  for (let i = 0; i < 96; i++) {
+    b.quad(arc(i, 23.41, 0.485), arc(i + 0.022, 23.41, 0.485), arc(i + 0.022, 24.4, 0.485), arc(i, 24.4, 0.485), 0x958872, false);
+  }
+  // Water and running jets live on a separate moving surface. Sunken rings show through it.
+  for (const r of [5.2, 13.6, 21.2]) {
+    b.glow = 3.8;
+    band(r, 0.29, r + 0.32, 0.29, 0x47e8ea, false);
+    b.glow = 0;
+    band(r - 0.09, 0.28, r, 0.3, 0x1b6e77, false);
+  }
+}
+
+function memorial(b: BayfrontBuilder): void {
+  const [x, z] = TORCH;
+  const base = b.ground(x, z);
+  const wall = (i: number): Plan => [x + 3.6 - 0.038 * i * i, z + i];
+  for (let i = -6; i < 6; i++) {
+    b.beam(wall(i), wall(i + 1), base + 1.22, 2.44, 0.48, concrete);
+    b.beam(wall(i), wall(i + 1), base + 2.46, 0.08, 0.57, cream, false);
+  }
+  for (let i = -9.5; i < 10; i++) {
+    const [px, pz] = wall(i * 0.57);
+    b.box(px - 0.26, base + 1.65, pz, 0.09, 0.48, 0.42, Math.atan(0.043 * i), bronze, false);
+    b.box(px - 0.314, base + 1.66, pz, 0.05, 0.31, 0.27, Math.atan(0.043 * i), 0xd2aa63, false);
+  }
+  b.box(x, base + 0.16, z, 2, 0.32, 2, 0, cream);
+  b.box(x, base + 2.88, z, 0.85, 5.22, 0.85, 0, 0xe5caa3);
+  b.box(x - 0.43, base + 1.46, z, 0.052, 0.8, 0.6, 0, bronze, false);
+  for (let i = 0; i < 5; i++) b.box(x, base + 5.56 + 0.12 * i, z, 0.56 + i * 0.17, 0.12, 0.56 + i * 0.17, 0, bronze, false);
+}
+
+// Control vertices of the NOAA CUSP bank, north to south. The last kink is
+// smoothed across the landing. The ramp ties each coping height back to grade.
+export const BAYWALK: Plan[] = [
+  [-5272.57, -171.02],
+  [-5304.37, -103.12],
+  [-5306.93, -93.7],
+  [-5328.6, -44.91],
+  [-5330.04, -40.04],
+  [-5330.5, -24.02],
+  [-5328.4, 14.08],
+  [-5324.33, 56.69],
+  [-5323.84, 82.41],
+  [-5325.97, 90.4],
+  [-5341.25, 125.81],
+  [-5343.11, 132.69],
+  [-5343.38, 140.22],
+  [-5342.84, 150.49],
+  [-5339.01, 163.05],
+  [-5334.02, 173.4],
+  [-5323.86, 190.77],
+  [-5321.36, 202.19],
+  [-5320.55, 249.04],
+];
+// Estimated NAVD88 metres, #1341 controls 5c-bayfront-092-008 and -029.
+const crest = (z: number) => navd88ToGameY(1.352 - 0.019 * Math.min(1, Math.max(0, (z + 160) / 395)));
+
+function along(a: Plan, b: Plan, t: number): Plan {
+  return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+}
+
+export function railing(b: BayfrontBuilder, a: Plan, end: Plan, y: number, color = iron): void {
+  const length = Math.hypot(a[0] - end[0], a[1] - end[1]);
+  const count = Math.ceil(length / 2.1);
+  for (let i = 0; i < count; i++) {
+    const [x, z] = along(a, end, i / count);
+    b.box(x, y + 0.545, z, 0.085, 1.09, 0.085, 0, color, false);
+  }
+  b.beam(a, end, y + 1.08, 0.073, 0.085, color);
+  b.beam(a, end, y + 0.51, 0.049, 0.053, color, false);
+  b.beam(a, end, y + 0.25, 0.049, 0.053, color, false);
+}
+
+/** The north promenade passes behind two 5 m-deep waterfront kiosks. */
+export const walkWidth = (z: number) => 5 + 7 * Math.min(1, Math.max(0, (-90 - z) / 13));
+
+function baywalk(b: BayfrontBuilder): void {
+  // The same shared corners on adjacent strips prevent cracks at every bend.
+  let lamp = 8;
+  for (let i = 1; i < BAYWALK.length; i++) {
+    const a = BAYWALK[i - 1]!,
+      end = BAYWALK[i]!;
+    const point = ([x, z]: Plan, d: number, h = 0): Point3 => [
+      x + (d <= -5 ? d + 5 - walkWidth(z) : d),
+      (d < -5.35 ? b.ground(x - 4 - walkWidth(z), z) + 0.058 : crest(z)) + h,
+      z,
+    ];
+    b.finish = 'concrete';
+    b.quad(point(a, 0.62, -4), point(end, 0.62, -4), point(end, 0.62), point(a, 0.62), 0xb6a991);
+    b.finish = 'stone';
+    for (const [u, v, color] of [
+      [0.62, -0.32, cream],
+      [-0.32, -0.6, 0x926747],
+      [-0.6, -5, 0xd2c3ae],
+      [-5, -5.35, 0x9f7658],
+      [-5.35, -9, concrete],
+    ] as const) {
+      b.quad(point(a, v), point(end, v), point(end, u), point(a, u), color);
+    }
+    const len = Math.hypot(a[0] - end[0], a[1] - end[1]);
+    const n = Math.ceil(len / 2.5);
+    for (let j = 0; j < n; j++) {
+      const p = along(a, end, j / n),
+        q = along(a, end, (j + 1) / n);
+      const z = (p[1] + q[1]) / 2;
+      if (![-161, -150, -129, -118, 218, 229, 240].some((gate) => Math.abs(z - gate) < 2.4)) {
+        railing(b, p, q, crest(z));
+      }
+      b.quad(
+        point(p, -0.6, 0.008),
+        point(along(p, q, 0.014), -0.6, 0.008),
+        point(along(p, q, 0.014), -5, 0.008),
+        point(p, -5, 0.008),
+        0x92836d,
+        false
+      );
+    }
+    for (; lamp < len; lamp += 22) {
+      const [x, z] = along(a, end, lamp / len);
+      if ([-161, -150, -129, -118, 218, 229, 240].some((gate) => Math.abs(z - gate) < 2.5)) continue;
+      const p = miamiToWorld(x - 0.86, z);
+      b.lamps.push([p.x, crest(z), p.z]);
+      if (!b.visual) b.box(x - 0.86, crest(z) + 1.5, z, 0.14, 3, 0.14, 0, iron, true);
+    }
+    lamp -= len;
+  }
+}
+
+// OSM centre lines. The seventh, w484563418, is already a Miamarina deck in harbour.ts.
+export const PARK_PIERS: Record<string, Plan[]> = {
+  w925596949: [
+    [-5327.96, 218.34],
+    [-5310.28, 218.09],
+    [-5309.33, 239.84],
+    [-5325.47, 240.14],
+  ],
+  w925596950: [
+    [-5309.82, 228.69],
+    [-5326.59, 229.08],
+  ],
+  w484563419: [
+    [-5286.42, -112.63],
+    [-5298.15, -118.13],
+  ],
+  w301237011: [
+    [-5277.92, -161.3],
+    [-5264.67, -155.38],
+    [-5269.71, -144.25],
+    [-5283.15, -150.26],
+  ],
+  w301237031: [
+    [-5293.16, -129.09],
+    [-5281.26, -123.51],
+    [-5292.41, -99.99],
+  ],
+  w301237033: [
+    [-5261.15, -167.36],
+    [-5266.25, -156.09],
+  ],
+};
+
+// Leave open passages through the two pier-head shelters. The original
+// solid massing blocked all four approaches between the walk and the slips.
+function pierShelters(b: BayfrontBuilder): void {
+  for (const id of ['dt-w301237018', 'dt-w301237028']) {
+    const { ring, base, height } = b.building(id);
+    const roof = base + height;
+    b.slab(ring, roof - 0.18, roof, 0x468685);
+    b.slab(ring, roof - 0.25, roof - 0.18, cream);
+    for (let i = 0; i < ring.length; i++) {
+      const a = ring[i]!,
+        q = ring[(i + 1) % ring.length]!;
+      if (Math.hypot(q[0] - a[0], q[1] - a[1]) < 10) continue;
+      for (const t of [0.23, 0.5, 0.77]) {
+        const [x, z] = along(a, q, t);
+        b.box(x, base + height / 2 - 0.12, z, 0.14, height - 0.24, 0.14, 0.42, iron);
+      }
+      b.beam(a, q, roof - 0.32, 0.16, 0.14, iron);
+    }
+  }
+  b.site();
+}
+
+// The three mapped southern approaches start partway up the paved slope.
+// Keep their bearings, but begin the level timber at the inside edge of the
+// coping. Otherwise the beam and its piles form a step across the ramp.
+function pierEnd(p: Plan, other: Plan): Plan {
+  const [x, z] = BAYWALK.at(-2)!;
+  const [u, v] = BAYWALK.at(-1)!;
+  if (p[1] < z || p[1] > v) return p;
+  const offset = ([px, pz]: Plan) => px - (x + ((pz - z) * (u - x)) / (v - z) - 0.32);
+  const a = offset(p), b = offset(other);
+  return a < 0 && b > 0 ? along(p, other, -a / (b - a)) : p;
+}
+
+function piers(b: BayfrontBuilder): void {
+  pierShelters(b);
+  // Short approach to the existing w484563418 deck, just above its lip.
+  const ramp = (d: number, side: number): Point3 => {
+    const x = -5392.98 + 0.408 * d + 0.913 * side,
+      z = -294.16 - 0.913 * d + 0.408 * side;
+    return [x, d < 0 ? b.ground(x, z) + 0.02 : DECK_TOP + 0.025, z];
+  };
+  b.quad(ramp(-3, -1), ramp(-3, 1), ramp(0.15, 1), ramp(0.15, -1), concrete);
+  for (const path of Object.values(PARK_PIERS)) {
+    for (let i = 1; i < path.length; i++) {
+      const a = pierEnd(path[i - 1]!, path[i]!),
+        end = pierEnd(path[i]!, path[i - 1]!);
+      const y = crest(a[1]) + 0.025;
+      const yaw = Math.atan2(end[1] - a[1], end[0] - a[0]);
+      const length = Math.hypot(a[0] - end[0], a[1] - end[1]);
+      b.finish = 'timber';
+      b.beam(a, end, y - 0.15, 0.3, 2.6, 0x9c7d62);
+      for (let j = 0, n = Math.ceil(length / 5); j <= n; j++) {
+        const [x, z] = along(a, end, j / n);
+        for (const sign of [-1, 1])
+          b.box(x - sign * Math.sin(yaw) * 1.07, y - 2.5, z + sign * Math.cos(yaw) * 1.07, 0.24, 5, 0.24, yaw, 0x725744);
+      }
+      if (b.visual)
+        for (let j = 0, n = Math.ceil(length / 0.24); j < n; j++) {
+          const [x, z] = along(a, end, (j + 0.5) / n);
+          b.box(x, y + 0.011, z, length / n - 0.014, 0.022, 2.59, yaw, [0xbe9f7d, 0xc6a27e, 0xb79573][j % 3]!, false);
+        }
+    }
+  }
+  b.finish = 'stone';
+}
+
+// Gate gaps on the west side of the two recreation compounds, OSM w441835954 and w1161844915.
+const playground: Plan[] = [
+  [-5404.8, 167.6],
+  [-5407.2, 172.8],
+  [-5407.4, 176.1],
+  [-5406.5, 179.2],
+  [-5404.6, 181.8],
+  [-5402, 183.7],
+  [-5398.8, 184.6],
+  [-5395.6, 184.4],
+  [-5392.5, 183.2],
+  [-5390.1, 181],
+  [-5388.5, 178.2],
+  [-5388, 175],
+  [-5388.5, 171.8],
+  [-5390.1, 168.9],
+  [-5395.6, 164.8],
+  [-5396.5, 163.2],
+  [-5395.9, 158.3],
+  [-5396.4, 156.5],
+  [-5399.2, 154.1],
+  [-5401, 153.6],
+  [-5402.8, 153.8],
+  [-5404.5, 154.6],
+  [-5405.9, 155.8],
+  [-5406.7, 157.5],
+  [-5407, 159.3],
+  [-5406.7, 161.1],
+  [-5404.5, 165.1],
+];
+const dogRun: Plan[] = [
+  [-5377.2, 214.3],
+  [-5368.1, 217.8],
+  [-5334.4, 216.2],
+  [-5335.9, 203.9],
+  [-5342.6, 190.9],
+  [-5352.1, 184.8],
+  [-5359.4, 182.9],
+  [-5360.9, 189.4],
+  [-5367.1, 189.4],
+];
+
+function play(b: BayfrontBuilder): void {
+  for (const ring of [playground, dogRun]) {
+    for (let i = 0; i < ring.length; i++) {
+      const a = ring[i]!,
+        end = ring[(i + 1) % ring.length]!;
+      const y = b.ground(...a);
+      if (i !== 0) railing(b, a, end, y);
+      else {
+        const d = 1.1 / Math.hypot(end[0] - a[0], end[1] - a[1]);
+        railing(b, a, along(a, end, 0.5 - d), y);
+        railing(b, along(a, end, 0.5 + d), end, y);
+      }
+    }
+  }
+  const y = b.ground(-5399, 174);
+  b.slab(playground, y - 0.04, y + 0.065, 0xaa7150, false);
+  for (const x of [-5401, -5396]) {
+    for (const dx of [-1, 1]) for (const dz of [-1, 1]) b.box(x + dx, y + 1.6, 174 + dz, 0.11, 3.2, 0.11, 0, iron);
+    b.box(x, y + 1.2, 174, 2.2, 0.16, 2.2, 0, 0xd9b670);
+    for (const side of [-1, 1])
+      b.quad(
+        [x - 1.45, y + 3.12, 174 + 1.45 * side],
+        [x + 1.45, y + 3.12, 174 + 1.45 * side],
+        [x + 1.45, y + 3.91, 174],
+        [x - 1.45, y + 3.91, 174],
+        0x16898f
+      );
+    b.quad([x - 0.54, y + 1.27, 175], [x + 0.54, y + 1.27, 175], [x + 0.54, y + 0.12, 178], [x - 0.54, y + 0.12, 178], 0xf4b646);
+  }
+  b.box(-5398.5, y + 1.2, 174, 3, 0.15, 1.2, 0, 0x8a6342);
+  for (let j = 0; j < 6; j++) b.box(-5352 + j * 1.25, b.ground(-5352, 203) + 0.48, 203, 0.1, 0.96, 0.1, 0, j % 2 ? cream : 0x227879);
+}
+
+export function* parkSteps(b: BayfrontBuilder): Generator<void> {
+  yield* buildStages(b);
+  yield;
+  b.site();
+  memorial(b);
+  yield;
+  fountain(b);
+  yield;
+  baywalk(b);
+  yield;
+  piers(b);
+  yield;
+  play(b);
+}
+
+export function buildPark(b: BayfrontBuilder): void {
+  // Physics needs the completed mesh before indexing it by tile.
+  const steps = parkSteps(b);
+  while (!steps.next().done) { /* drain */ }
+}
+
+const cache = new WeakMap<MiamiBlockout, readonly BlockoutPart[]>();
+export function bayfrontParts(d: MiamiBlockout, field: MiamiGroundField | null): readonly BlockoutPart[] {
+  if (field === null && cache.has(d)) return cache.get(d)!;
+  if (![...BAYFRONT_BUILDINGS].every((id) => d.ids.includes(id))) return [];
+  const b = new BayfrontBuilder(d, field, false);
+  buildPark(b);
+  const parts = siteParts(b, -100000);
+  if (field === null) cache.set(d, parts);
+  return parts;
+}

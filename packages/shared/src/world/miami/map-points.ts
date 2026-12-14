@@ -16,8 +16,11 @@ export const MIAMI_SPOTS = {
   brickell: at(-5905, 990),
   /** Flagler Street and SE 2nd Avenue, the old downtown's middle (25.7745 N, 80.1925 W). */
   downtown: at(-6074, 56),
-  /** Bayfront Park's lawn on Biscayne Bay (25.7752 N, 80.1862 W). */
-  bayfrontPark: at(-5443, -25),
+  /** Bayfront Park's east-facing approach from Flagler. */
+  bayfrontPark: at(-5500, 63),
+  pepperFountain: at(-5369.86, 62.1),
+  friendshipTorch: at(-5589.08, -295.8),
+  parkStage: at(-5429.8, -136.7),
   /** Watson Island's middle, by the MacArthur Causeway (25.7848 N, 80.1745 W). */
   watsonIsland: at(-4277, -1096),
 } as const;

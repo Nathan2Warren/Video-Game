@@ -3,6 +3,7 @@ import { tileAt, tileKey } from './grid';
 import { miamiBaseY, MIAMI_GROUND_FIELD, type MiamiGroundField } from './ground';
 import { blockoutPrisms, polyFracture, type PolyFracture, type PolyPrism } from './poly-fracture';
 import { MIAMI_HERO_IDS } from './heroes';
+import { BAYFRONT_BUILDINGS } from './bayfront-ids';
 import { MIAMI_STATION_BUILDINGS } from './stations';
 
 /**
@@ -115,7 +116,7 @@ function makeSource(d: SourceData, field: MiamiGroundField | null): PolySource {
     base[b] = miamiBaseY(d, b, field);
     top[b] = h;
     // A way the blockout doesn't build is in no tile: a blast never finds it and a topple never lands on its prism.
-    if (MIAMI_STATION_BUILDINGS.has(d.ids[b]!) || MIAMI_HERO_IDS.has(d.ids[b]!)) continue;
+    if (BAYFRONT_BUILDINGS.has(d.ids[b]!) || MIAMI_STATION_BUILDINGS.has(d.ids[b]!) || MIAMI_HERO_IDS.has(d.ids[b]!)) continue;
     destructible[b] = d.destructible[b]!;
     const lo = tileAt(x0, z0);
     const hi = tileAt(x1, z1);

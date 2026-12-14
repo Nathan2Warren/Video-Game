@@ -6,6 +6,7 @@
     ".": "./src/index.ts",
     "./miami-ambience": "./src/world/miami/ambience-zones.ts",
     "./miami-blockout-code": "./src/world/miami/blockout.ts",
+    "./miami-bayfront": "./src/world/miami/bayfront-park.ts",
     "./miami-blockout": "./src/world/miami/blockout-data.ts",
     "./miami-blockout-physics": "./src/world/miami/blockout-physics.ts",
     "./miami-lamp-physics": "./src/world/miami/lamp-physics.ts",

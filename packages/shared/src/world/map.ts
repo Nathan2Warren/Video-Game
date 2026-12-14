@@ -248,6 +248,9 @@ export function mapPois(layout: BlockLayout): MapPoi[] {
   if (lands.includes(DOWNTOWN_MIAMI)) {
     out.push({ id: 'miami-downtown', kind: PoiKind.Town, name: 'Downtown Miami', ...S.downtown });
     out.push({ id: 'miami-bayfront-park', kind: PoiKind.Park, name: 'Bayfront Park', note: 'on Biscayne Bay', ...S.bayfrontPark });
+    out.push({ id: 'miami-pepper-fountain', kind: PoiKind.Park, name: 'Mildred and Claude Pepper Fountain', ...S.pepperFountain });
+    out.push({ id: 'miami-friendship-torch', kind: PoiKind.Park, name: 'Torch of Friendship', ...S.friendshipTorch });
+    out.push({ id: 'miami-bayfront-amphitheater', kind: PoiKind.Park, name: 'Bayfront Park Amphitheater', ...S.parkStage });
     out.push({ id: 'miami-river', kind: PoiKind.Jetty, name: 'Miami River', note: 'the Riverwalk at its mouth', ...S.miamiRiver });
   }
   if (lands.includes(BRICKELL)) out.push({ id: 'miami-brickell', kind: PoiKind.Town, name: 'Brickell', note: 'the financial district\'s towers', ...S.brickell });

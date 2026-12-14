@@ -6,6 +6,7 @@ import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { MIAMI_LANDS, groundFieldOf, miamiToWorld, resolvePlace, CITY_WITH_BASE } from '@game/shared';
 import { MIAMI_TREE_SOURCES, MIAMI_TREE_SPECIES, treeRecordsOf } from '@game/shared/miami-tables';
 import { PROFILES } from '../quality';
+import { plan as downtown } from './miami-brickell-downtown';
 import { MiamiTreesView } from './miami-trees-view';
 
 const repo = resolve(import.meta.dirname, '../../../..');
@@ -62,6 +63,33 @@ function cameraAt(x: number, z: number, yaw: number): THREE.PerspectiveCamera {
 }
 
 describe("real Miami's street trees view (#1445)", () => {
+  it('keeps generated sea grapes off both paved Bayfront pier approaches', async () => {
+    const view = new MiamiTreesView(records, field, { gltf, profile: PROFILES.medium }, downtown);
+    await view.ready;
+    for (const [x, z] of [[-5331, 218.34], [-5299, -141.65]] as const) {
+      const eye = miamiToWorld(x, z);
+      view.update(cameraAt(eye.x, eye.z, -Math.PI / 2));
+      expect(view.counts.scrub).toBe(0);
+    }
+    view.dispose();
+  });
+
+  it('retains mapped and solid plants and hedge fill outside the walk', async () => {
+    const shrub = { ...miamiToWorld(-5324.63, 218.65), yaw: 0, species: 'seagrape', height: 2, lean: 0, leanYaw: 0, source: 'hedge', solid: false };
+    const rows = treeRecordsOf([
+      shrub,
+      { ...shrub, source: 'mapped' },
+      { ...shrub, solid: true },
+      { ...shrub, ...miamiToWorld(-5334, 218.65) },
+    ]);
+    const view = new MiamiTreesView(rows, field, { gltf, profile: PROFILES.low }, downtown);
+    await view.ready;
+    const eye = miamiToWorld(-5340, 218.65);
+    view.update(cameraAt(eye.x, eye.z, -Math.PI / 2));
+    expect(view.counts.scrub).toBe(3);
+    view.dispose();
+  });
+
   it('draws Ocean Drive, Brickell Avenue and the islands within Low’s flora budget (8 draws, 80k triangles), one mesh per model per level', async () => {
     const view = new MiamiTreesView(records, field, { gltf, profile: PROFILES.low });
     await view.ready;
