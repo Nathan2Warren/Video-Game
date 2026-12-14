@@ -66,9 +66,9 @@ test("a Stinger locks onto another player's tank, the crew are warned, and both 
   await join(a);
   const STINGER = 9;
   await expect.poll(() => game(a, (g) => g.owned & (1 << 9))).not.toBe(0);
-  // 4 is the heavy column: each press draws the next carried there (shotgun, RPG, then the Stinger just picked up).
-  for (const next of [6, 7, STINGER]) {
-    await game(a, (g) => { g.press('Digit4', true); g.press('Digit4', false); });
+  // 6 cycles through the RPG and the newly picked up Stinger.
+  for (const next of [7, STINGER]) {
+    await game(a, (g) => { g.press('Digit6', true); g.press('Digit6', false); });
     await expect.poll(() => game(a, (g) => g.weapon)).toBe(next);
   }
   const tank = (await game(a, (g) => g.vehicles.find((v) => v.model === 6)!))!;

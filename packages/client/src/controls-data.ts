@@ -1,3 +1,4 @@
+import { CATEGORIES } from './weapon-select';
 import { controlsFor, type AircraftKind } from './aircraft-controls';
 
 /**
@@ -71,7 +72,7 @@ export const CONTROL_GROUPS: readonly ControlGroup[] = [
       row(['KeyR'], ['RELOAD'], 'Reload'),
       row(['KeyQ'], ['WEAPON'], 'On foot, swap between your last two items', 'Cycle through your weapons'),
       row(['Tab'], ['⋯'], 'Weapon menu: hold, pick a column then a weapon (numbers or mouse flicks), let go to draw', 'Tap the WEAPONS chip, then tap a weapon (or drag to it and let go)'),
-      row(['Digit1'], null, 'Weapon columns: 1 Pistols, 2 SMGs, 3 Rifles, 4 Heavy, 5 Melee, 6 Throwables, 7 Gear. Press again to cycle'),
+      row(['Digit1'], null, `${CATEGORIES.map((c, i) => `${i + 1} ${c.name}`).join(', ')}. Press again to cycle. 1 remembers your last primary.`),
       row(['KeyF'], ['⋯'], 'Throw a grenade, then a Molotov', 'Open ⋯ to throw a grenade or Molotov'),
       row(['KeyG'], ['BOOM'], 'Detonate planted C4'),
       row(['KeyJ'], ['⋯'], 'Camera drone', 'Open ⋯ for the camera drone'),

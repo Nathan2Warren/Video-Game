@@ -10,7 +10,7 @@ import type { WeaponIcon } from './weapon-icons';
  * Pure, for tests.
  */
 
-export type CategoryId = 'pistols' | 'smgs' | 'rifles' | 'heavy' | 'melee' | 'throwables' | 'gear';
+export type CategoryId = 'primary' | 'pistols' | 'melee' | 'throwables' | 'devices' | 'heavy' | 'gear';
 
 /** Something in the grid: a weapon (its WEAPONS index) or the jetpack, which goes on and off instead of into the hands. */
 export type SelectItem = { kind: 'weapon'; weapon: number; icon: WeaponIcon; name: string } | { kind: 'jetpack'; icon: WeaponIcon; name: string };
@@ -30,16 +30,20 @@ const w = (weapon: number, icon: WeaponIcon, name: string): SelectItem => ({ kin
  * column of its type, at the end so the numbers players learned don't move.
  */
 export const CATEGORIES: readonly Category[] = [
-  { id: 'pistols', name: 'Pistols', items: [w(Weapon.Sidearm, 'sidearm', 'Sidearm')] },
-  { id: 'smgs', name: 'SMGs', items: [w(Weapon.Smg, 'smg', 'SMG')] },
-  { id: 'rifles', name: 'Rifles', items: [w(Weapon.Carbine, 'carbine', 'Carbine'), w(Weapon.Rifle, 'sniper', 'Sniper')] },
+  {
+    id: 'primary',
+    name: 'Primary',
+    items: [w(Weapon.Carbine, 'carbine', 'Carbine'), w(Weapon.Smg, 'smg', 'SMG'), w(Weapon.Shotgun, 'shotgun', 'Shotgun'), w(Weapon.Rifle, 'sniper', 'Sniper'), w(Weapon.Lmg, 'lmg', 'LMG')],
+  },
+  { id: 'pistols', name: 'Pistol', items: [w(Weapon.Sidearm, 'sidearm', 'Sidearm')] },
+  { id: 'melee', name: 'Melee', items: [w(Weapon.Knife, 'knife', 'Knife'), w(Weapon.Bat, 'bat', 'Bat'), w(Weapon.Sword, 'sword', 'Sword'), w(Weapon.Fists, 'fists', 'Fists')] },
+  { id: 'throwables', name: 'Throwables', short: 'Throw', items: [w(Weapon.Grenade, 'grenade', 'Grenade'), w(Weapon.Molotov, 'molotov', 'Molotov')] },
+  { id: 'devices', name: 'Devices', items: [w(Weapon.C4, 'c4', 'C4'), w(Weapon.Mine, 'mine', 'Mine')] },
   {
     id: 'heavy',
     name: 'Heavy',
-    items: [w(Weapon.Shotgun, 'shotgun', 'Shotgun'), w(Weapon.Lmg, 'lmg', 'LMG'), w(Weapon.Launcher, 'rpg', 'RPG'), w(Weapon.Stinger, 'stinger', 'Stinger'), w(Weapon.Flamethrower, 'flamethrower', 'Flamethrower'), w(Weapon.Mortar, 'mortar', 'Mortar')],
+    items: [w(Weapon.Launcher, 'rpg', 'RPG'), w(Weapon.Stinger, 'stinger', 'Stinger'), w(Weapon.Flamethrower, 'flamethrower', 'Flamethrower'), w(Weapon.Mortar, 'mortar', 'Mortar')],
   },
-  { id: 'melee', name: 'Melee', items: [w(Weapon.Fists, 'fists', 'Fists'), w(Weapon.Bat, 'bat', 'Bat'), w(Weapon.Sword, 'sword', 'Sword'), w(Weapon.Knife, 'knife', 'Knife')] },
-  { id: 'throwables', name: 'Throwables', short: 'Throw', items: [w(Weapon.Grenade, 'grenade', 'Grenade'), w(Weapon.Molotov, 'molotov', 'Molotov'), w(Weapon.C4, 'c4', 'C4'), w(Weapon.Mine, 'mine', 'Mine')] },
   { id: 'gear', name: 'Gear', items: [{ kind: 'jetpack', icon: 'jetpack', name: 'Jetpack' }, w(Weapon.CameraDrone, 'cameraDrone', 'Camera drone'), w(Weapon.BombDrone, 'bombDrone', 'Bomb drone'), w(Weapon.RobotDog, 'robotDog', 'Robot dog')] },
 ];
 
@@ -83,14 +87,15 @@ export function usable(item: SelectItem, owned: number, mode: SelectMode, hasJet
 /**
  * A number key with the menu closed: the weapon to draw from column `n` (1-based). The first press takes the first
  * thing you carry there (or, holding something from that column, the next one), and each further press the next,
- * round and round. Null when you carry nothing there. The jetpack isn't cycled to (it has its own key).
+ * round and round. Returning to Primary recalls the last one if still carried. Null when you carry nothing there. The jetpack isn't cycled to (it has its own key).
  */
-export function cycleIn(n: number, owned: number, inHand: number, mode: SelectMode): number | null {
+export function cycleIn(n: number, owned: number, inHand: number, mode: SelectMode, lastPrimary = -1): number | null {
   const c = CATEGORIES[n - 1];
   if (!c || mode === 'off') return null;
   const carried = c.items.filter((i): i is Extract<SelectItem, { kind: 'weapon' }> => i.kind === 'weapon' && usable(i, owned, mode, false)).map((i) => i.weapon);
   if (carried.length === 0) return null;
   const held = carried.indexOf(inHand);
+  if (held < 0 && c.id === 'primary' && carried.includes(lastPrimary)) return lastPrimary;
   return carried[(held + 1) % carried.length]!;
 }
 
