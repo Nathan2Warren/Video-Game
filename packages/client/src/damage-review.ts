@@ -3,6 +3,8 @@ import * as THREE from 'three/webgpu';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { initPhysics, TICK_DT } from '@game/shared';
 import { AssetLibrary } from './assets';
+import { SurfaceReview } from './surface-review';
+import { poolLifetime } from './pool-aging';
 import { ContactReview } from './contact-review';
 import { resolveGore } from './gore';
 import { HitReactions } from './hit-reactions';
@@ -52,7 +54,22 @@ async function review(): Promise<void> {
   const abdomen = () => region.value === 'abdomen';
   const level = find<HTMLSelectElement>('#level');
   level.value = policy.setting;
-  level.onchange = () => { params.set('gore', level.value); location.search = params.toString(); };
+  const surface = find<HTMLSelectElement>('#surface');
+  const quality = find<HTMLSelectElement>('#tier');
+  const slider = find<HTMLInputElement>('#age');
+  let surfaces: SurfaceReview | undefined;
+  surface.hidden = !policy.wounds;
+  function reload() {
+    params.set('gore', level.value);
+    params.set('quality', quality.value);
+    if (surfaces?.mode) {
+      params.set('surface', surfaces.mode);
+      const next = poolLifetime({ tier: quality.value as typeof policy.tier, setting: level.value as typeof policy.setting });
+      params.set('age', String(surfaces.mode === 'water' ? surfaces.seconds : surfaces.seconds * next / surfaces.lifetime));
+    }
+    location.search = params.toString();
+  }
+  level.onchange = reload;
   if (['chest', 'abdomen', 'face', 'arm'].includes(params.get('region')!)) region.value = params.get('region')!;
   decay.value = converted ? 'fresh' : params.get('decay') === 'fresh' ? 'fresh' : params.get('decay') === 'mottled' ? 'mottled' : 'heavy';
   decay.disabled = converted || !policy.infectedWounds;
@@ -104,6 +121,7 @@ async function review(): Promise<void> {
   const crawl = (await assets.clipSet('rocketbox/male-zombie'))?.clips;
   if (!crawl) throw Error('Missing crawl clips');
   find('#infected strong').textContent = mire ? 'Mire' : brute ? 'Brute' : converted ? 'Converted' : 'Infected';
+  const infectedLabel = find('#infected strong').textContent;
   find('#mode').textContent = policy.setting + ' · ' + policy.tier;
   const clips = await assets.clipSet(cast.value === '1' ? 'rocketbox/female' : 'rocketbox/male');
   if (!clips) throw Error('Missing Rocketbox clips');
@@ -160,7 +178,7 @@ async function review(): Promise<void> {
   const shatter = find<HTMLButtonElement>('#shatter');
   const reviewContacts = preview && policy.tier !== 'low' ? new ContactReview(scene, policy, stage, actors) : null;
   contact.hidden = !reviewContacts;
-  if (policy.setting !== 'extreme') contact.querySelector('option[value=panel]')?.remove();
+  if (policy.setting !== 'extreme') contact.querySelectorAll('option[value=panel],option[value=paint]').forEach(o => o.remove());
   const original = policy.wounds ? new Wounds(WOUNDS[policy.tier], sinks) : null;
   const target = find<HTMLSelectElement>('#target');
   const selected = () => actors.filter((a) => target.value === 'both' || a.name === target.value);
@@ -229,6 +247,15 @@ async function review(): Promise<void> {
     if (reviewContacts?.active) {
       group = actors;
       if (reviewContacts.active === 'tires') void stage.support('floor');
+    }
+    if (surfaces?.mode) {
+      surfaces.start('');
+      surface.value = '';
+      params.delete('surface');
+      params.delete('age');
+      surfaceControls(false);
+      group = actors;
+      pause(false);
     }
     reviewContacts?.start('');
     contact.value = '';
@@ -314,6 +341,77 @@ async function review(): Promise<void> {
     queueHit();
     advance(0); // A manual hit lands even while paused, before a second click or a single step.
   };
+  function surfaceControls(active: boolean) {
+    document.body.classList.toggle('surfaces', active);
+    if (active) edge.position.set(0, 2.64, -1.91);
+    else edge.position.set(2, 2, -3);
+    edge.intensity = active ? 1.4 : 2.8;
+    find('#timeline').hidden = quality.hidden = find('#splash').hidden = !active;
+    find('h1').textContent = active ? 'Blood on surfaces' : 'Torso damage';
+    find('#phase').textContent = active ? '05' : '04';
+    find('#baseline').textContent = active ? 'Clean surface' : 'Original hits';
+    find('#preview').textContent = active ? 'Deposits' : 'Preview hits';
+    find('#infected strong').textContent = active ? 'Infected' : infectedLabel;
+    for (const a of actors) a.root.visible = !active;
+    speed = 1;
+    find('#speed').textContent = '1×';
+    tracking = true;
+    home();
+    compare(false);
+  }
+  function seek(seconds: number) {
+    surfaces?.seek(seconds);
+    pause(true);
+  }
+  function testSurface(mode: string) {
+    reset(actors);
+    if (!mode || !preview) return;
+    support.value = 'floor';
+    void stage.support('floor');
+    surfaces ??= new SurfaceReview(scene, policy);
+    surfaces.start(mode);
+    surface.value = mode;
+    surfaceControls(true);
+    const { end, lifetime } = surfaces;
+    slider.max = String(end);
+    const stops = mode === 'water' ? [0, 0.25, 1, 2, 4, 6, 8] :
+      [0, 5, 30, 120, 300, 360, 420].map(t => t * lifetime / 420);
+    if (mode === 'overlap') stops.push(lifetime / 7, end);
+    if (mode === 'sand' && !stops.includes(5)) stops.push(5);
+    find('#stops').replaceChildren(...stops.sort((a, b) => a - b).map(t => {
+      const button = document.createElement('button');
+      button.textContent = Number(t.toFixed(2)) + 's';
+      button.value = String(t);
+      button.onclick = () => seek(t);
+      return button;
+    }));
+    pause(false);
+  }
+  function surfaceSummary(sample: SurfaceReview) {
+    const { seconds, stage, pickup, coverage, pools, wet, mode, end } = sample.state;
+    slider.value = String(seconds);
+    find('#clock').textContent = seconds.toFixed(2) + ' s';
+    for (const button of find('#stops').querySelectorAll('button')) {
+      button.setAttribute('aria-pressed', String(Math.abs(+button.value - seconds) < 0.001));
+    }
+    if (seconds >= end && !paused) pause(true);
+    if (comparing) return 'Clean surface';
+    if (mode === 'water') return stage + ' · No ground contact';
+    const status = wet === undefined ? 'Low · No transfer' : pickup ? 'Pickup active' : 'No pickup';
+    return stage + ' · ' + status + ' · ' + pools + ' pools' + (coverage?.joined ? ' · ' + coverage.joined + ' joined' : '');
+  }
+  surface.onchange = () => testSurface(surface.value);
+  slider.oninput = () => seek(slider.valueAsNumber);
+  find('#splash').onclick = () => {
+    if (!surfaces) return;
+    if (surfaces.seconds === surfaces.end) surfaces.start(surfaces.mode);
+    else surfaces.splash();
+    speed = 1;
+    find('#speed').textContent = '1×';
+    pause(false);
+  };
+  quality.value = policy.tier;
+  quality.onchange = reload;
   function testContact(mode: string) {
     if (!reviewContacts) return;
     reset(actors);
@@ -321,7 +419,7 @@ async function review(): Promise<void> {
     void stage.support('floor');
     contact.value = mode;
     reviewContacts.start(mode);
-    shatter.hidden = mode !== 'panel';
+    shatter.hidden = !reviewContacts.panelActive;
     shatter.disabled = false;
     tracking = true;
     home();
@@ -329,7 +427,7 @@ async function review(): Promise<void> {
   }
   contact.onchange = () => testContact(contact.value);
   shatter.onclick = () => { reviewContacts?.shatter(); shatter.disabled = true; };
-  find('#replay').onclick = () => reviewContacts?.active ? testContact(reviewContacts.active) : replay();
+  find('#replay').onclick = () => surfaces?.mode ? testSurface(surfaces.mode) : reviewContacts?.active ? testContact(reviewContacts.active) : replay();
   find('#fall').onclick = () => fall(false);
   find('#roll').onclick = () => fall(false, true);
   find('#crawl').onclick = () => {
@@ -347,10 +445,14 @@ async function review(): Promise<void> {
     pause(false);
   };
   find('#run').onclick = () => fall(true);
-  find('#pause').onclick = () => pause(!paused);
+  find('#pause').onclick = () => {
+    if (paused && surfaces?.mode && surfaces.seconds === surfaces.end) surfaces.start(surfaces.mode);
+    pause(!paused);
+  };
   find('#step').onclick = () => { pause(true); frames++; };
   find('#speed').onclick = () => {
-    speed = speed === 1 ? 0.5 : speed === 0.5 ? 0.25 : 1;
+    const speeds = surfaces?.mode ? [1, 10, 30, 60, 0.5, 0.25] : [1, 0.5, 0.25];
+    speed = speeds[(speeds.indexOf(speed) + 1) % speeds.length]!;
     find('#speed').textContent = speed + '×';
   };
   target.onchange = () => {
@@ -440,7 +542,7 @@ async function review(): Promise<void> {
     frames = paused ? Math.max(0, frames - 1) : 0;
     if (now - last > 250 && !paused) reviewContacts?.transfer.breakPaths();
     last = now;
-    if (dt) advance(dt);
+    if (dt && !surfaces?.mode) advance(dt);
     if (elapsed >= demoEnd) {
       pause(true);
       demoEnd = Infinity;
@@ -449,10 +551,13 @@ async function review(): Promise<void> {
     const infected = actors[1]!;
     if (outfits && infected.fit) {
       outfits.begin();
-      outfits.dress(strain, infected.fit);
+      if (!surfaces?.mode) outfits.dress(strain, infected.fit);
       outfits.end();
     }
-    if (tracking && view === 0.9) {
+    if (tracking && surfaces?.mode) {
+      orbit.target.set(0, surfaces.height, innerHeight < 620 ? 0.23 : 0.105);
+      camera.position.copy(orbit.target).add(screen.set(0, 2.64, 1.91).multiplyScalar(Math.max(1, 1.61 / camera.aspect) * (surfaces.mode === 'water' ? 1.36 : 1)));
+    } else if (tracking && view === 0.9) {
       const part = abdomen() ? 'Bip01_Spine' : region.value === 'face' ? 'Bip01_Head' : region.value === 'arm' ? 'Bip01_L_UpperArm' : 'Bip01_Spine2';
       infected.model.getObjectByName(part)!.getWorldPosition(orbit.target);
       orbit.target.y += abdomen() ? (infected.dead ? -0.085 : infected.crawling ? -0.11 : -0.19) : region.value === 'arm' ? -0.14 : region.value === 'face' ? 0.03 : -0.05;
@@ -460,7 +565,7 @@ async function review(): Promise<void> {
     } else if (tracking && reviewContacts?.active && view < 9) {
       const mode = reviewContacts.active;
       const tires = mode === 'tires';
-      const panel = mode === 'panel';
+      const panel = reviewContacts.panelActive;
       const along = mode === 'steps';
       orbit.target.set(0, panel ? 0.77 : 0.16, panel || mode === 'overlap' ? 0.5 : tires ? reviewContacts.carZ * 0.51 - 0.58 : 0.58);
       const size = Math.max(1, 1.4 / camera.aspect) * view / 2;
@@ -487,17 +592,22 @@ async function review(): Promise<void> {
     const settled = new Set(physics.bodies().filter(b => !b.simulating).map(b => b.key));
     preview?.update(dt, key => !byKey(key).dead, settled);
     original?.update(dt, key => !byKey(key).dead);
-    if (preview) reviewContacts?.update(dt, preview, comparing, settled);
+    if (surfaces?.mode) surfaces.update(dt, camera, comparing);
+    else if (preview) reviewContacts?.update(dt, preview, comparing, settled);
     const sites = preview?.sites ?? [];
     for (const a of actors) {
       a.wash = Math.max(0, a.wash - dt);
       const site = sites.find((s) => s.key === a.key);
       const side = (a.id === 1 ? -1 : 1) * (camera.position.z < orbit.target.z ? -1 : 1);
-      const x = 0.5 + side * (innerWidth > 700 ? (abdomen() ? 0.408 : 0.365) : 0.27);
+      const x = 0.5 + side * (surfaces?.mode ? 0.24 : innerWidth > 700 ? (abdomen() ? 0.408 : 0.365) : 0.27);
       a.tag.hidden = reviewContacts?.active === 'tires' || (view === 0.9 && a.id === 1);
       a.tag.style.left = Math.max(68, Math.min(innerWidth - 68, innerWidth * x)) + 'px';
       a.tag.style.bottom = footer.offsetHeight - (innerHeight > 540 ? 50 : 14) + 'px';
       const label = a.tag.querySelector('span')!;
+      if (surfaces?.mode) {
+        label.textContent = comparing ? 'Clean' : surfaces.mode === 'water' ? 'Water' : a.id === 1 ? 'Crimson' : 'Red-brown';
+        continue;
+      }
       const info = !preview ? 'Motion only' : !site ? 'Clean' : comparing ? 'Original' : 'Stage ' + site.stage + ' / 3';
       const organs = !comparing && site?.organs;
       const phase = !organs ? '' : !organs.detailed ? 'Basic' : organs.asleep ? 'Rest' : organs.loose ? 'Detached' :
@@ -512,12 +622,12 @@ async function review(): Promise<void> {
     const age = reactions.age('n1') ?? reactions.age('n2');
     const time = age === undefined ? '' : '  /  ' + Math.round(age * 1000) + ' ms';
     const marks = reviewContacts?.transfer.counts;
-    const details = !marks || comparing ? '' : reviewContacts?.active === 'panel' ?
-      '  /  ' + marks.hands + ' hand · ' + marks.splashes + ' glass' :
+    const details = !marks || comparing ? '' : reviewContacts?.panelActive ?
+      '  /  ' + marks.hands + ' hand · ' + marks.splashes + (reviewContacts.active === 'paint' ? ' paint' : ' glass') :
       reviewContacts?.active === 'steps' ? '  /  ' + marks.soles + ' prints' :
       reviewContacts?.active === 'tires' ? '  /  ' + marks.tracks + ' treads' :
       marks.smears ? '  /  ' + marks.smears + ' smears' : '';
-    const summary = orbit.getDistance().toFixed(1) + ' m  /  ' + (comparing ? 'Original' :
+    const summary = surfaces?.mode ? surfaceSummary(surfaces) : orbit.getDistance().toFixed(1) + ' m  /  ' + (comparing ? 'Original' :
       !preview ? 'Motion' : sites.some((s) => s.detailed) ? 'Detailed' : 'Basic') + time + details;
     if (summary !== readout) distance.textContent = readout = summary;
     renderer.render(scene, camera);
@@ -531,9 +641,17 @@ async function review(): Promise<void> {
       head: a.root.getObjectByName('Bip01_Head')?.getWorldPosition(new THREE.Vector3()).toArray() })),
     strain, decay: policy.infectedWounds ? base() : undefined, region: region.value,
     transfer: reviewContacts?.transfer.counts, contact: reviewContacts?.active, pools: reviewContacts?.gore.marks.pools,
-    bodies: physics.bodies(), elapsed, paused, speed,
+    surface: surfaces?.mode ? surfaces.state : undefined, bodies: physics.bodies(), elapsed, paused, speed,
     triangles: renderer.info.render.triangles, draws: renderer.info.render.drawCalls, geometries: renderer.info.memory.geometries,
   }) });
+  const sample = params.get('surface');
+  if (preview && sample && Array.from(surface.options).some(o => o.value === sample)) {
+    testSurface(sample);
+    const age = params.get('age');
+    if (age && Number.isFinite(+age)) seek(+age);
+    requestAnimationFrame(draw);
+    return;
+  }
   const mode = params.get('contact');
   if (mode && Array.from(contact.options).some(o => o.value === mode)) testContact(mode);
   if (params.has('inspect')) close.click();

@@ -1,6 +1,8 @@
 import * as THREE from 'three/webgpu';
 import { DOOR_SWING, offWheels, Pane, paneLevel, SHATTERED } from '@game/shared';
 import { strideFor } from './audio/footsteps';
+import { PoolAtlas } from './pool-atlas';
+import { poolLifetime } from './pool-aging';
 import { BloodTransfer } from './blood-transfer';
 import type { CarFleet, CarPose } from './car-fleet';
 import { cabinFor } from './car-styles';
@@ -10,7 +12,10 @@ import type { Gore, GorePolicy } from './gore';
 import type { Rig } from './ragdoll/rig';
 
 export function enableContact(gore: Gore, policy: GorePolicy, lookup: FixedLookup) {
-  if (!policy.wounds || policy.tier === 'low') return;
+  if (!policy.wounds) return;
+  const lifetime = poolLifetime(policy);
+  gore.enableSurfaces(lookup, lifetime, policy.tier === 'low' ? undefined : new PoolAtlas(gore.profile.pools, lookup, lifetime));
+  if (policy.tier === 'low') return;
   const transfer = new BloodTransfer(policy, gore.cast, lookup, gore.poolPixels);
   gore.transfer = transfer;
   gore.group.add(transfer.marks.mesh);

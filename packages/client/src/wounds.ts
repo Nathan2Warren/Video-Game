@@ -47,7 +47,7 @@ export const MESS_RANGE = 8;
 /** Where blood goes: drips and pours from a wound, a big burst from a torn chest. */
 export interface WoundSinks {
   retire?(source: string): void;
-  drip(x: number, y: number, z: number, dx: number, dy: number, dz: number, amount: number): void;
+  drip(x: number, y: number, z: number, dx: number, dy: number, dz: number, amount: number, key: string): void;
 }
 
 /** What wounds need from the ragdolls: the drawn rig of a body, and which parts are already off it. */
@@ -358,7 +358,7 @@ export class Wounds {
 
   private burst(place: HitPlace, key: string, big: boolean, options: { delayed?: boolean; corpse?: boolean }): void {
     if (!big || this.seated(key) || options.delayed || options.corpse || this.art?.immersed(key)) return;
-    for (let i = 0; i < 3; i++) this.sinks.drip(place.at.x, place.at.y, place.at.z, place.normal.x, place.normal.y + 0.3, place.normal.z, 2.2);
+    for (let i = 0; i < 3; i++) this.sinks.drip(place.at.x, place.at.y, place.at.z, place.normal.x, place.normal.y + 0.3, place.normal.z, 2.2, key);
   }
 
   /** A wound quad on the skin at `at` facing `normal`, its blood run turned down the world, stuck to the part's bone. */
@@ -414,7 +414,7 @@ export class Wounds {
       w.mesh.getWorldPosition(tmp.p);
       w.mesh.getWorldDirection(tmp.n);
       // Out of the hole a little, then down.
-      this.sinks.drip(tmp.p.x, tmp.p.y, tmp.p.z, tmp.n.x * 0.25, -0.2, tmp.n.z * 0.25, (w.big ? 0.8 : 0.3) * (0.4 + strength * 0.6));
+      this.sinks.drip(tmp.p.x, tmp.p.y, tmp.p.z, tmp.n.x * 0.25, -0.2, tmp.n.z * 0.25, (w.big ? 0.8 : 0.3) * (0.4 + strength * 0.6), w.key);
     }
   }
 

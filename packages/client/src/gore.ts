@@ -2,7 +2,10 @@ import * as THREE from 'three/webgpu';
 import { instancedDynamicBufferAttribute, texture } from 'three/tsl';
 import { createRng } from '@game/shared';
 import { gorePreference, type GoreChoice, type GoreSetting } from './gore-setting';
-import { containsAnchor, FixedSurface, PoolSources, type SurfaceStamp, type SupportBounds } from './damage-receiver';
+import { containsAnchor, FixedSurface, PoolSources, type DamageReceiver, type SurfaceStamp, type SupportBounds } from './damage-receiver';
+import type { FixedLookup } from './contact-receivers';
+import type { PoolAtlas } from './pool-atlas';
+import { poolPhase } from './pool-aging';
 import type { BloodTransfer } from './blood-transfer';
 import type { WetPools } from './wet-pools';
 import type { QualityTier } from './quality';
@@ -97,6 +100,8 @@ export class Ring {
 }
 
 interface Mark {
+  receiver?: DamageReceiver;
+  infected?: boolean;
   stamp?: SurfaceStamp;
   x: number; y: number; z: number;
   /** Plane normal: up for the ground, the wall's for a wall splat. */
@@ -117,6 +122,10 @@ interface Mark {
 class MarkLayer {
   readonly mesh: THREE.InstancedMesh;
   private marks: (Mark | null)[];
+  private atlas?: PoolAtlas;
+  private lookup?: FixedLookup;
+  private tint = new THREE.Color();
+  private washed = new THREE.Color(0.5, 3, 3);
   private ring: Ring;
   private fadeAttr: THREE.InstancedBufferAttribute;
   private material: THREE.MeshStandardNodeMaterial;
@@ -147,6 +156,15 @@ class MarkLayer {
     this.mesh.renderOrder = 1;
   }
 
+  style(lookup: FixedLookup, lifetime = this.fade, atlas?: PoolAtlas) {
+    this.lookup = lookup;
+    this.fade = lifetime;
+    if (atlas) {
+      this.atlas = atlas;
+      atlas.bind(this.material);
+    }
+  }
+
   /** Marks still showing. */
   get active(): number {
     return this.marks.reduce((n, m) => n + (m && m.age < this.fade ? 1 : 0), 0);
@@ -155,11 +173,22 @@ class MarkLayer {
   add(mark: Mark): void {
     // On the ground, ride over the road paint (3 cm up, block-view.ts) so crosswalks and lines don't hide it.
     if (mark.ny > 0.7) mark.y += GROUND_LIFT;
-    if (this.surface) mark.stamp = this.surface.stamp();
+    if (this.lookup) {
+      // Fixed marks keep their classification until the owning support is invalidated.
+      const lift = mark.ny > 0.7 ? GROUND_LIFT + 0.01 : 0;
+      const receiver = this.lookup(this.p.set(mark.x, mark.y - lift, mark.z));
+      if (!receiver || receiver.localToWorld) return;
+      mark.receiver = receiver;
+    }
+    if (this.surface) {
+      mark.stamp = this.surface.stamp();
+      mark.stamp.created -= mark.age;
+    }
     this.marks[this.ring.take()] = mark;
   }
 
   clear(): void {
+    this.atlas?.clear();
     this.marks.fill(null);
     this.mesh.count = 0;
     this.ring = new Ring(this.marks.length);
@@ -188,8 +217,9 @@ class MarkLayer {
     for (let i = 0; i < live.length - limit; i++) this.marks[this.marks.indexOf(live[i]!)] = null;
   }
 
-  update(dt: number, bleeding: (key: string) => boolean, wet?: WetPools): void {
+  update(dt: number, bleeding: (key: string) => boolean, wet?: WetPools, absorb?: WetPools): void {
     let n = 0;
+    this.atlas?.begin();
     for (let i = 0; i < this.marks.length; i++) {
       const mark = this.marks[i];
       if (!mark) continue;
@@ -203,12 +233,32 @@ class MarkLayer {
         }
         mark.age = this.surface.time - mark.stamp.created;
       } else if (mark.key === null) mark.age += dt;
-      const alpha = markAlpha(mark.age, wet?.lifetime ?? this.fade);
+      const lift = GROUND_LIFT + 0.01;
+      const { receiver } = mark;
+      if (absorb?.sample(this.p.set(mark.x, mark.y - GROUND_LIFT - 0.012, mark.z), receiver ?? undefined)) {
+        this.marks[i] = null;
+        continue;
+      }
+      const phase = mark.pool && receiver ? poolPhase(mark.age, this.fade, receiver) : null;
+      let alpha = phase ? phase.opacity : markAlpha(mark.age, this.fade);
+      if (!phase && receiver?.material === 'sand') alpha *= 0.72 - Math.min(1, mark.age / 5) * 0.34;
       if (alpha <= 0) {
         this.marks[i] = null;
         continue;
       }
-      const size = Math.min(mark.pool > 0 ? poolRadius(mark.pool) * 2 * mark.size : mark.size, mark.reach ?? Infinity);
+      if (this.atlas && wet && mark.stamp && receiver) {
+        this.atlas.include(mark, mark.stamp.id, receiver, lift, mark.age, wet);
+        continue;
+      }
+      if (receiver) {
+        this.tint.setRGB(mark.infected ? 0.56 : 1, mark.infected ? 2.8 : 1, mark.infected ? 1.15 : 1);
+        if (receiver.material === 'sand') this.tint.multiplyScalar(0.75);
+        if (receiver.wet) this.tint.lerp(this.washed, 0.4);
+        if (phase) this.tint.multiplyScalar(0.39 + 0.61 * phase.wet - 0.15 * phase.residue);
+        this.mesh.setColorAt(n, this.tint);
+      }
+      const growth = phase ? phase.spread * 0.98 : poolRadius(mark.pool);
+      const size = Math.min(mark.pool > 0 ? growth * 2 * mark.size : mark.size, mark.reach ?? Infinity);
       this.n.set(mark.nx, mark.ny, mark.nz);
       this.q.setFromUnitVectors(this.up, this.n).multiply(this.spin.setFromAxisAngle(this.up, mark.spin));
       this.m.compose(this.p.set(mark.x, mark.y, mark.z), this.q, this.s.set(size, size * (mark.sy ?? 1), 1));
@@ -217,12 +267,18 @@ class MarkLayer {
       this.fadeAttr.setX(n, alpha);
       n++;
     }
+    if (this.atlas) {
+      this.atlas.draw(this.mesh, GROUND_LIFT + 0.01);
+      return;
+    }
+    if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
     this.mesh.count = n;
     this.mesh.instanceMatrix.needsUpdate = true;
     this.fadeAttr.needsUpdate = true;
   }
 
   dispose(): void {
+    this.atlas?.dispose();
     this.material.dispose();
     this.mesh.dispose();
   }
@@ -381,7 +437,7 @@ export class Gore {
   private runs: MarkLayer;
   private rng = createRng(4242);
   /** Drops on their way down: they mark the ground when they land. */
-  private falling: { x: number; y: number; z: number; nx: number; ny: number; nz: number; size: number; at: number }[] = [];
+  private falling: { x: number; y: number; z: number; nx: number; ny: number; nz: number; size: number; infected: boolean; at: number }[] = [];
   private clock = 0;
   /** Hits seen, for tests. */
   hits = 0;
@@ -389,6 +445,19 @@ export class Gore {
   private heavy = new Set<string>();
 
   transfer?: BloodTransfer;
+  /** Consume an immersed impact with the existing water effect before it can reach a wall or floor. */
+  waterImpact?: (x: number, y: number, z: number) => boolean;
+  private atlas?: PoolAtlas;
+  private lookup?: FixedLookup;
+  private point = new THREE.Vector3();
+  enableSurfaces(lookup: FixedLookup, lifetime: number, atlas?: PoolAtlas) {
+    this.lookup = lookup;
+    if (atlas) this.atlas = atlas;
+    this.pools.style(lookup, lifetime, atlas);
+    for (const layer of [this.splats, this.drops, this.runs]) layer.style(lookup);
+  }
+
+  get coverage() { return this.atlas?.report; }
   get poolPixels() { return this.poolMap.image.data!; }
 
   private surface?: FixedSurface;
@@ -421,7 +490,7 @@ export class Gore {
    */
   ground(x: number, y: number, z: number, max = 4): { y: number; nx: number; ny: number; nz: number } | null {
     const hit = this.cast(x, y, z, 0, -1, 0, max);
-    if (!hit || hit.t <= 0 || this.transfer?.unsupported(x, y - hit.t, z)) return null;
+    if (!hit || hit.t <= 0 || (this.lookup && !this.lookup(this.point.set(x, y - hit.t, z)))) return null;
     const s = hit.ny < 0 ? -1 : 1;
     return { y: y - hit.t, nx: hit.nx * s, ny: hit.ny * s, nz: hit.nz * s };
   }
@@ -469,13 +538,13 @@ export class Gore {
    * A splat on the wall that faces (nx, 0, nz) at (x, y, z), if a fixed wall is really there, with blood running down
    * it from the splat towards the floor. Off a car or into the air, it falls to the ground instead.
    */
-  private onWall(x: number, y: number, z: number, nx: number, nz: number, size: number): void {
+  private onWall(x: number, y: number, z: number, nx: number, nz: number, size: number, infected = false): void {
     const h = Math.hypot(nx, nz) || 1;
     const wx = nx / h;
     const wz = nz / h;
     const hit = this.cast(x + wx * 0.25, y, z + wz * 0.25, -wx, 0, -wz, 0.5);
     if (!hit || hit.t <= 0 || Math.abs(hit.ny) > 0.5) {
-      this.drop(x + wx * 0.15, y, z + wz * 0.15, size * 0.5);
+      this.drop(x + wx * 0.15, y, z + wz * 0.15, size * 0.5, infected);
       return;
     }
     const hx = x + wx * (0.25 - hit.t);
@@ -483,7 +552,7 @@ export class Gore {
     const fh = Math.hypot(hit.nx, hit.nz) || 1;
     const fx = hit.nx / fh;
     const fz = hit.nz / fh;
-    this.splats.add({ x: hx + fx * 0.01, y, z: hz + fz * 0.01, nx: fx, ny: 0, nz: fz, spin: this.r() * Math.PI * 2, size, age: 0, pool: 0, key: null });
+    this.splats.add({ infected, x: hx + fx * 0.01, y, z: hz + fz * 0.01, nx: fx, ny: 0, nz: fz, spin: this.r() * Math.PI * 2, size, age: 0, pool: 0, key: null });
     // The run: down from the splat's middle as far as the wall goes (not past the floor or the wall's bottom edge).
     const floor = this.ground(hx + fx * 0.05, y, hz + fz * 0.05, 4);
     let len = Math.min(0.3 + this.r() * 1.1, floor ? y - floor.y - 0.02 : 1.4);
@@ -497,13 +566,14 @@ export class Gore {
     if (len < 0.1) return;
     const width = size * 0.55;
     const tall = len / 0.95;
-    this.runs.add({ x: hx + fx * 0.012, y: y - tall / 2 + size * 0.05, z: hz + fz * 0.012, nx: fx, ny: 0, nz: fz, spin: 0, size: width, age: 0, pool: 0, key: null, sy: tall / width });
+    this.runs.add({ infected, x: hx + fx * 0.012, y: y - tall / 2 + size * 0.05, z: hz + fz * 0.012, nx: fx, ny: 0, nz: fz, spin: 0, size: width, age: 0, pool: 0, key: null, sy: tall / width });
   }
 
   /** A bullet hit someone at `at`, travelling along `dir` (unit). */
-  hit(at: readonly [number, number, number], dir: readonly [number, number, number], head: boolean, seed?: number): void {
+  hit(at: readonly [number, number, number], dir: readonly [number, number, number], head: boolean, seed?: number, infected = false) {
     if (seed !== undefined) this.rng = createRng(seed);
     this.hits++;
+    if (this.waterImpact?.(...at)) return 'water';
     this.transfer?.splash(at, dir);
     const [x, y, z] = at;
     const h = Math.hypot(dir[0], dir[2]) || 1;
@@ -513,11 +583,11 @@ export class Gore {
     let d = 0.4 + this.r() * 0.8;
     const wall = this.cast(x, y, z, fx, 0, fz, d + 0.1);
     if (wall) d = Math.max(0, wall.t - 0.25);
-    this.onGround(this.splats, x + fx * d, y, z + fz * d, (head ? 1.1 : 0.7) + this.r() * 0.4, SPLAT_EXTENT);
+    this.onGround(this.splats, x + fx * d, y, z + fz * d, (head ? 1.1 : 0.7) + this.r() * 0.4, SPLAT_EXTENT, { infected });
     // And on a wall right behind them, at the height it came out.
     if (this.profile.wallDecals) {
       const t = this.cast(x, y, z, fx, 0, fz, 2.5);
-      if (t && t.t > 0.05 && Math.abs(t.ny) < 0.5) this.onWall(x + fx * t.t, y, z + fz * t.t, t.nx, t.nz, (head ? 0.9 : 0.6) + this.r() * 0.3);
+      if (t && t.t > 0.05 && Math.abs(t.ny) < 0.5) this.onWall(x + fx * t.t, y, z + fz * t.t, t.nx, t.nz, (head ? 0.9 : 0.6) + this.r() * 0.3, infected);
     }
   }
 
@@ -534,10 +604,10 @@ export class Gore {
    * A drop of blood let go at (x, y, z): it falls and marks the ground below when it lands. Returns the height of
    * that ground (for the particle's floor), or null if there's none.
    */
-  drop(x: number, y: number, z: number, size = 0.12): number | null {
+  drop(x: number, y: number, z: number, size = 0.12, infected = false): number | null {
     const g = this.ground(x, y, z, 5);
     if (!g || g.ny < FLAT) return g ? g.y : null;
-    if (this.falling.length < 64) this.falling.push({ x, y: g.y, z, nx: g.nx, ny: g.ny, nz: g.nz, size, at: this.clock + Math.sqrt((2 * Math.max(0, y - g.y)) / GRAVITY) });
+    if (this.falling.length < 64) this.falling.push({ x, y: g.y, z, nx: g.nx, ny: g.ny, nz: g.nz, size, infected, at: this.clock + Math.sqrt((2 * Math.max(0, y - g.y)) / GRAVITY) });
     return g.y;
   }
 
@@ -552,7 +622,7 @@ export class Gore {
    * Per frame: every body (or wound) bleeding onto the ground while it lies still (`key`, where it is). A pool starts
    * on the ground under each new one and spreads while it lies there, but no further than the ground goes.
    */
-  update(dt: number, bodies: Iterable<{ key: string; x: number; y: number; z: number }>,
+  update(dt: number, bodies: Iterable<{ key: string; x: number; y: number; z: number; infected?: boolean }>,
     contacts?: (transfer: BloodTransfer) => void, used = 0): void {
     dt = Math.max(0, dt);
     this.clock += dt;
@@ -561,7 +631,7 @@ export class Gore {
       const f = this.falling[i]!;
       if (f.at > this.clock) continue;
       this.falling.splice(i, 1);
-      this.drops.add({ x: f.x, y: f.y + 0.012, z: f.z, nx: f.nx, ny: f.ny, nz: f.nz, spin: this.r() * Math.PI * 2, size: f.size * (0.8 + this.r() * 0.5), age: 0, pool: 0, key: null });
+      this.drops.add({ infected: f.infected, x: f.x, y: f.y + 0.012, z: f.z, nx: f.nx, ny: f.ny, nz: f.nz, spin: this.r() * Math.PI * 2, size: f.size * (0.8 + this.r() * 0.5), age: this.lookup ? this.clock - f.at : 0, pool: 0, key: null });
     }
     const lying = new Set<string>();
     for (const b of bodies) {
@@ -576,7 +646,7 @@ export class Gore {
       // A wound's own pool (`key~n`) or a stump's (`key^part`) is smaller than the one under the body.
       const base = /[~^]/.test(b.key) ? 0.6 : this.heavy.has(b.key) ? 1.5 : 0.9;
       const size = base + this.r() * 0.3;
-      const pool = this.onGround(this.pools, b.x, b.y + 0.3, b.z, poolRadius(1e9) * 2 * size, POOL_EXTENT, { size, pool: 0.001, key: b.key });
+      const pool = this.onGround(this.pools, b.x, b.y + 0.3, b.z, poolRadius(1e9) * 2 * size, POOL_EXTENT, { size, pool: 0.001, key: b.key, infected: !!b.infected });
       if (pool) this.sources?.deposit(b);
     }
     this.sources?.finish(lying);
@@ -587,10 +657,11 @@ export class Gore {
     if (transfer) {
       contacts?.(transfer);
       transfer.finish();
+      this.atlas?.scan(transfer, this.cast);
       this.splats.trim(this.profile.decals - transfer.marks.items.length);
     }
     this.splats.update(dt, () => false);
-    this.drops.update(dt, () => false);
+    this.drops.update(dt, () => false, undefined, transfer?.pools);
     this.runs.update(dt, () => false);
   }
 
@@ -622,7 +693,8 @@ export class Gore {
     for (const layer of [this.splats, this.pools, this.runs, this.drops]) layer.clear();
   }
 
-  reset(): void {
+  reset(seed?: number): void {
+    if (seed !== undefined) this.rng = createRng(seed);
     this.resetSurface();
     this.sources?.clear();
     this.heavy.clear();

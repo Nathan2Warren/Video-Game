@@ -3011,19 +3011,27 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   // Fixed-world splats remain separate from the preview's receiver-local transfers.
   const gore = goreSettings ? new Gore(goreSettings, (ox, oy, oz, dx, dy, dz, max) => sim.physics.surfaceRay(ox, oy, oz, dx, dy, dz, max), previewEnabled) : null;
   if (gore) world.scene.add(gore.group);
-  const bridges = import.meta.env.DEV && previewEnabled && gore && policy.wounds && profile.tier !== 'low'
+  const bridges = import.meta.env.DEV && previewEnabled && gore && policy.wounds
     ? new BridgeSupports(decks, sim.physics.bridgeAngles) : null;
-  const bodyContacts = bridges ? new BodyContacts() : null;
-  if (bridges && gore) enableContact(gore, policy, groundTags(layout.lands, layout.roads, (x, y, z) =>
-    inSea(x, y, z) || y < (poolSurfaceAt(x, z) ?? -Infinity) || bridges.moving(x, z)));
+  const bodyContacts = bridges && profile.tier !== 'low' ? new BodyContacts() : null;
+  if (bridges && gore) {
+    enableContact(gore, policy, groundTags(layout.lands, layout.roads, (x, y, z) =>
+      inSea(x, y, z) || y < (poolSurfaceAt(x, z) ?? -Infinity) || bridges.moving(x, z)));
+    gore.waterImpact = (x, y, z) => {
+      const pool = poolSurfaceAt(x, z);
+      if (pool === undefined ? !inSea(x, y, z) : y > pool) return false;
+      fx.blood(x, y, z, 0.53 * gore.profile.spray, pool === undefined ? BAY_CURRENT : undefined);
+      return true;
+    };
+  }
   // Bullet holes where each round went in (full gore), bleeding drops that fall and mark the ground, a torn chest from
   // a close shotgun blast; pools spread from the worst wounds and from stumps once the body lies still.
   const seatedBodies = new Set<string>();
   const wounds = gore && policy.wounds
     ? new Wounds(WOUNDS[profile.tier], {
         retire: (source) => { if (preview) gore.retire(source); },
-        drip: (x, y, z, dx, dy, dz, amount) => {
-          const floor = gore.drop(x, y, z, 0.05 + amount * 0.1);
+        drip: (x, y, z, dx, dy, dz, amount, key) => {
+          const floor = gore.drop(x, y, z, 0.05 + amount * 0.1, preview?.events.find(key)?.kind === 'infected');
           fx.gush(x, y, z, dx, dy, dz, amount * gore.profile.spray, floor ?? y - 1.3);
         },
       }, (key) => seatedBodies.has(key), previewEnabled ? new WoundArt(profile.tier, camera,
@@ -3674,7 +3682,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     if (gore) {
       // A body that burnt doesn't bleed out on the ground: the fire seared it.
       const still = ragdolls.bodies().filter((b) => !b.simulating && !seatedBodies.has(b.key) && !burns.has(Number(b.key.slice(1))));
-      const bleeding: { key: string; x: number; y: number; z: number }[] = [];
+      const bleeding: { infected?: boolean; key: string; x: number; y: number; z: number }[] = [];
       for (const b of still) {
         if (!preview) bleeding.push(b);
         else {
@@ -3693,11 +3701,14 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
           for (const s of ragdolls.stumpsOf(b.key)) bleeding.push({ key: `${poolSource(b.key)}^${s.part}`, x: s.at.x, y: s.at.y, z: s.at.z });
         }
       }
-      if (!bridges || !bodyContacts) {
+      if (bridges && preview) {
+        gore.invalidateSupport(bridges.changes());
+        for (const b of bleeding) b.infected = preview.events.find(b.key.split('@')[0]!)?.kind === 'infected';
+      }
+      if (!bodyContacts) {
         gore.update(dt, bleeding);
         return;
       }
-      gore.invalidateSupport(bridges.changes());
       gore.update(dt, bleeding, t => {
         if (!preview) return;
         const fresh = bodyContacts.fresh;
@@ -3929,7 +3940,8 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
         if (preview && shot.target) {
           if (group && life) {
             preview.hit(life, group, dir, ({ shot: impact }) => {
-              if (gore) fx.spray(...impact.to, dir[0] / flat, dir[2] / flat, (impact.head ? 1.8 : 1) * gore.profile.spray);
+              if (gore) fx.spray(...impact.to, dir[0] / flat, dir[2] / flat, (impact.head ? 1.8 : 1) * gore.profile.spray,
+                policy.wounds ? life.kind === 'infected' ? 'infected' : 'human' : undefined);
             });
           }
           // Raw flags are authoritative even if this index was consumed by a torso group.
@@ -3953,7 +3965,8 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
         } else if (gore && !shot.target && waterBlood.bullet(shot.to[0], shot.to[1], shot.to[2], drawnAnimals)) {
           // Into a shark, dolphin or manatee: blood in the water, and a trail behind it.
         } else if (preview && group && gore) {
-          preview.corpse(group, dir, (at) => fx.spray(...at, dir[0] / flat, dir[2] / flat, gore.profile.spray), TORSO_PARTS);
+          preview.corpse(group, dir, (at, infected) => fx.spray(...at, dir[0] / flat, dir[2] / flat, gore.profile.spray,
+            policy.wounds ? infected ? 'infected' : 'human' : undefined), TORSO_PARTS);
         } else if (!batch && gore && !shot.target) {
           // The server traces only the living: a round through a body lying in the street is ours to find.
           const dead = ragdolls.traceDead(shot.from, shot.to);
@@ -5077,7 +5090,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       debugBodies.length = 0;
       if (gore && on) debugBodies.push({ key: 'debug', x, y, z });
     },
-    get damagePreview() { return preview ? { ...preview.counts, transfer: gore?.transfer?.counts, spills: wounds?.spills, sites: wounds?.sites ?? [] } : null; },
+    get damagePreview() { return preview ? { ...preview.counts, transfer: gore?.transfer?.counts, coverage: gore?.coverage, spills: wounds?.spills, sites: wounds?.sites ?? [] } : null; },
     get goreChoice() { return { setting: policy.setting, source: policy.source, tier: policy.tier }; },
     get gore() { return gore ? { ...gore.marks, hits: gore.hits } : null; },
     /** Dismemberment counts (limbs lying about, chunks, bleeding stumps, heads burst, limbs cut); null below full gore. */

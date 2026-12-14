@@ -6,7 +6,7 @@ interface Debug {
   view: number[] | null;
   renderInfo(): { geometries: number; textures: number };
   dropConnection(): void;
-  damagePreview: { tick: number; groups: number; generation: number; pending: number; wounds: number } | null;
+  damagePreview: { tick: number; groups: number; generation: number; pending: number; wounds: number; sites: { key: string; stage: number }[] } | null;
   playerId: number;
   room: string;
   bufferTicks: { latest: number };
@@ -262,19 +262,30 @@ test('preview and normal clients receive the same room event once and reset thei
     });
     const read = (page: Page) => page.evaluate((id) => {
       const g = (window as GameWindow).__game;
-      return { hits: g.hits.filter((h) => h.target === id), wounds: g.woundsOn('n' + id).length, ground: g.gore?.hits };
+      return { hits: g.hits.filter((h) => h.target === id), wounds: g.woundsOn('n' + id).length, ground: g.gore?.hits,
+        tick: g.bufferTicks.latest, counts: g.damagePreview };
     }, target);
     await expect.poll(async () => (await read(normal)).hits.length, { timeout: 25_000 }).toBeGreaterThan(0)
       .finally(() => normal.evaluate(() => (window as GameWindow).__game.press('Mouse0', false)));
     await expect.poll(async () => (await read(preview)).wounds, { timeout: 10_000 }).toBeGreaterThan(0);
     await normal.evaluate(() => (window as GameWindow).__game.view = [6.35, 2.4, 32.5, 6.5, 0.55, 30]);
     await preview.evaluate(() => (window as GameWindow).__game.view = [6.35, 2.4, 32.5, 6.5, 0.55, 30]);
-    await expect.poll(async () => (await read(preview)).hits).toEqual((await read(normal)).hits);
-    const state = await read(preview);
-    expect(state.wounds).toBe(state.hits.length);
-    expect((await counts(preview))?.groups).toBe(state.hits.length);
-    expect((await counts(preview))?.pending).toBe(0);
-    console.log('Same room', { normal: await read(normal), preview: state, first: state.hits[0], counts: await counts(preview) });
+    // Let the released input and any in-flight events reach both sockets. Read hits, sites
+    // and counters in the same frame on each client, including in the evidence log.
+    const settled = (await read(normal)).tick + 12;
+    for (const page of [normal, preview]) {
+      await expect.poll(async () => (await read(page)).tick, { timeout: 15_000 }).toBeGreaterThanOrEqual(settled);
+    }
+    const [baseline, state] = await Promise.all([read(normal), read(preview)]);
+    expect(state.hits).toEqual(baseline.hits);
+    // A second hit in the same fitted spot advances its stage without allocating a second wound.
+    const after = state.counts!;
+    const sites = after.sites.filter(site => site.key === 'n' + target);
+    expect(sites).toHaveLength(state.wounds);
+    expect(sites.reduce((sum, site) => sum + site.stage, 0)).toBe(state.hits.length);
+    expect(after.groups).toBe(state.hits.length);
+    expect(after.pending).toBe(0);
+    console.log('Same room', { normal: baseline, preview: state, first: state.hits[0], stages: sites.map(s => s.stage) });
     await Promise.all([normal, preview].map(async (page) => {
       await page.evaluate(async () => {
         for (let n = 0; n < 12; n++) await new Promise(requestAnimationFrame);
@@ -533,5 +544,63 @@ test('ground transfer follows contact, wheeled travel and the lifetime of the mo
   await expect(page.locator('#human')).toBeVisible({ timeout: 40_000 });
   await expect(contact).toBeHidden();
   expect((await read()).transfer).toBeUndefined();
+  expect(errors).toEqual([]);
+});
+
+test('surface review scrubs independent clocks and restores the character and contact views', async ({ page }) => {
+  test.setTimeout(120_000);
+  const errors: string[] = [];
+  page.on('pageerror', e => errors.push(e.message));
+  type Review = {
+    paused: boolean;
+    surface?: {
+      mode: string; seconds: number; pools: number; pickup: boolean; puffs: number;
+      coverage?: { joined: number; deposits: { age: number; id: number }[] };
+    };
+  };
+  const read = () => page.evaluate(() => (window as Window & { __woundReview: Review }).__woundReview);
+  const route = home + 'damage-review.html?damagePreview=1&webgl&quality=high&gore=extreme&surface=overlap&age=90';
+  await page.goto(route);
+  const surface = page.locator('#surface');
+  await expect(surface).toBeVisible({ timeout: 40_000 });
+  const sample = async () => (await read()).surface;
+  const jump = async (seconds: number) => {
+    await page.locator('#stops button').filter({ hasText: new RegExp('^' + seconds + 's$') }).click();
+    await expect.poll(read).toMatchObject({ paused: true, surface: { seconds } });
+  };
+  await expect.poll(async () => (await sample())?.coverage?.joined, { timeout: 15_000 }).toBeGreaterThan(0);
+  const ids = (await sample())!.coverage!.deposits.map(s => s.id);
+  expect(ids).toHaveLength(4);
+  await jump(120);
+  expect(await sample()).toMatchObject({ pools: 4, pickup: true });
+  await jump(300);
+  expect(await sample()).toMatchObject({ pools: 4, pickup: false });
+  await jump(420);
+  expect((await sample())!.coverage!.deposits.map(s => s.id)).toEqual(ids.slice(2));
+  await jump(480);
+  expect((await sample())!.pools).toBe(0);
+  await jump(30);
+  expect(await sample()).toMatchObject({ pools: 2, pickup: true });
+  await surface.selectOption('sand');
+  await jump(5);
+  expect(await sample()).toMatchObject({ pools: 2, pickup: false });
+  await surface.selectOption('water');
+  await jump(1);
+  expect(await sample()).toMatchObject({ pools: 0, pickup: false });
+  expect((await sample())!.puffs).toBeGreaterThan(0);
+  await jump(8);
+  expect((await sample())!.puffs).toBe(0);
+  await surface.selectOption('deck');
+  await jump(30);
+  expect(await sample()).toMatchObject({ pools: 2, pickup: true });
+  await page.locator('#contact').selectOption('steps');
+  await expect(page.locator('#timeline')).toBeHidden();
+  await page.locator('#reset').click();
+  await page.locator('#hit').click();
+  await expect.poll(read).toMatchObject({ sites: [{ stage: 1 }, { stage: 1 }] });
+  await page.goto(home + 'damage-review.html?damagePreview=1&webgl&gore=reduced&surface=sand');
+  await expect(page.locator('#human')).toBeVisible({ timeout: 40_000 });
+  await expect(surface).toBeHidden();
+  expect(await sample()).toBeUndefined();
   expect(errors).toEqual([]);
 });

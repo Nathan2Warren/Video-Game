@@ -2116,7 +2116,29 @@ export class Effects {
    * A bullet hitting someone: a burst of dark droplets thrown on along the shot (`dx`, `dz`, unit) that falls and
    * splashes out at the ground. `amount` 1 is a body hit; a headshot is bigger.
    */
-  spray(x: number, y: number, z: number, dx: number, dz: number, amount = 1): void {
+  spray(x: number, y: number, z: number, dx: number, dz: number, amount = 1, kind?: 'infected' | 'human'): void {
+    if (kind) {
+      // Share the existing sprite budget. Only the wound sink schedules physical landings.
+      const infected = kind === 'infected';
+      const drops = this.count((infected ? 5 : 7) * amount);
+      const clots = this.count((infected ? 2 : 1) * amount);
+      const mist = this.count((infected ? 1 : 3) * amount);
+      for (let i = 0; i < drops + mist; i++) {
+        const fog = i >= drops;
+        const heavy = i < clots;
+        const speed = (fog ? 0.6 : heavy ? 1.2 : 2.8) * (0.5 + this.r());
+        const size = fog ? 0.13 : (heavy ? 0.095 : 0.041) * (0.7 + this.r() * 0.65);
+        const s = this.smoke.spawn();
+        s.damage = true;
+        Object.assign(s, { x, y, z, vx: dx * speed + (this.r() - 0.5) * 1.6, vz: dz * speed + (this.r() - 0.5) * 1.6,
+          vy: fog ? this.r() * 0.4 : 0.4 + this.r() * 1.6, life: fog ? 0.16 + this.r() * 0.09 : 0.44 + this.r() * 0.22,
+          s0: size, s1: fog ? 0.49 : size * 1.12, alpha: fog ? 0.31 : 0.96, lift: fog ? 0 : -9.8,
+          drag: fog ? 3 : heavy ? 0.42 : 1.6, spin: (this.r() - 0.5) * 4, floor: y - 1.3 });
+        s.c0.set(infected ? (fog ? 0x662514 : 0x42170d) : fog ? 0xad2431 : heavy ? 0x590508 : 0x930921);
+        s.c1.set(infected ? 0x30130b : 0x490309);
+      }
+      return;
+    }
     for (let i = 0, n = this.count(8 * amount); i < n; i++) {
       const speed = 1.5 + this.r() * 3;
       const s = this.smoke.spawn();
@@ -3147,7 +3169,8 @@ export class Effects {
     this.shake = Math.max(0, this.shake - dt * SHAKE_DECAY);
   }
 
-  clearDamage(): void {
+  clearDamage(seed?: number): void {
+    if (seed !== undefined) this.rng = createRng(seed);
     this.smoke.clearDamage();
   }
 

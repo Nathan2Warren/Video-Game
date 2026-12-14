@@ -100,8 +100,7 @@ export class DamagePreview implements WoundBodies {
     if (!this.gore) return;
     this.groups++;
     if (!shot.seated && !life.seated) {
-      spray(group);
-      this.gore.hit(shot.to, dir, shot.head, seed);
+      if (this.gore.hit(shot.to, dir, shot.head, seed, life.kind === 'infected') !== 'water') spray(group);
     }
     if (this.wounds && this.attach(life, group, false) === null) this.events.defer(life, group);
   }
@@ -114,7 +113,7 @@ export class DamagePreview implements WoundBodies {
   }
 
   /** A zero-target trace is local contact only. The shot may end far beyond the visible body. */
-  corpse(group: DamageGroup, dir: Direction, spray: (point: [number, number, number]) => void, torso: ReadonlySet<string>): void {
+  corpse(group: DamageGroup, dir: Direction, spray: (point: [number, number, number], infected: boolean) => void, torso: ReadonlySet<string>): void {
     const { shot, seed } = group;
     if (!this.gore || shot.target || shot.seated) return;
     const hit = this.ragdolls.traceDead(shot.from, shot.to);
@@ -123,8 +122,7 @@ export class DamagePreview implements WoundBodies {
     if (!life || life.alive || life.seated) return;
     this.contacts++;
     const at: [number, number, number] = [hit.at.x, hit.at.y, hit.at.z];
-    spray(at);
-    this.gore.hit(at, dir, hit.part === 'head', seed);
+    if (this.gore.hit(at, dir, hit.part === 'head', seed, life.kind === 'infected') !== 'water') spray(at, life.kind === 'infected');
     this.wounds?.hit(this, hit.key, shot.from, at, false, { source: life.source, seed, strict: true, corpse: true });
     if (this.cuts && !torso.has(hit.part) && !life.cuts.has(hit.part)) this.cuts.cut(this.ragdolls, hit.key, hit.part, dir);
   }
