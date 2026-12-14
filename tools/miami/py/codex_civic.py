@@ -905,6 +905,10 @@ def merge(doc: dict) -> dict:
 
             supplement = json.loads(sb.OUT_FILE.read_text("utf-8"))
             sb._fill(row, next(s for s in supplement["rows"] if s["key"] == row["key"]))
+        # #1515's naming rule is derived from the row: recompute it, so a re-import keeps every row's `nameRule`.
+        from name_rules import name_rule
+
+        row["nameRule"] = name_rule(row)
     lm_doc["items"] = items + added
     lm_doc["meta"]["sources"]["civic"] = "Codex lane A civic research (assets/miami/civic.json); OSM outlines, NOAA 2021 LiDAR, venue and architect pages. No county data."
     LANDMARKS_FILE.write_text(json.dumps(lm_doc, indent=1, ensure_ascii=False) + "\n", "utf-8")
