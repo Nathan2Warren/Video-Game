@@ -478,7 +478,8 @@ export class Zombies {
       z.downUntil = tick + KNOCK_TICKS;
       if ('body' in z) {
         this.special.interrupt(id, tick, true);
-        if (z.body === ZOMBIE_BRUTE_BODY) z.biteAt = 0;
+        // Getting back up must start a fresh warning, not land an overdue bite.
+        z.biteAt = 0;
       }
     }
   }
@@ -1166,14 +1167,16 @@ export class Zombies {
         this.special.stomp(z, target.id);
       }
     } else if (z.biteAt) {
-      // The lunge lands if its victim is still about; it is no use stepping back only after the bite.
+      // Recheck at impact. The survivor can duck behind cover or move to another floor during the warning.
       if (tick >= z.biteAt) {
         z.biteAt = 0;
         z.nextBite = tick + ZOMBIE_HIT_TICKS;
-        if (best <= ZOMBIE_REACH * 1.5 && !target.vehicle) this.bite(target, tick, brute ? 2 : 1);
+        if (best <= ZOMBIE_REACH * 1.5 && !target.vehicle && this.specialClear(z, target)) this.bite(target, tick, brute ? 2 : 1);
       }
     } else if (best <= ZOMBIE_REACH && !target.vehicle && tick >= z.nextBite) {
-      z.biteAt = tick + ZOMBIE_LUNGE_TICKS;
+      // A blocked attacker retries at lunge cadence instead of casting through the same wall every tick.
+      if (this.specialClear(z, target)) z.biteAt = tick + ZOMBIE_LUNGE_TICKS;
+      else z.nextBite = tick + ZOMBIE_LUNGE_TICKS;
     }
   }
 

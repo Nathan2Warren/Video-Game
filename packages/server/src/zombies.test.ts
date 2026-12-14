@@ -675,6 +675,52 @@ describe('Zombie Survival difficulty', () => {
     return { ...s, z };
   }
 
+  it('keeps ordinary bites on the same floor, even when the survivor moves up during the lunge', () => {
+    const { room, mine, z } = oneZombie(1, 1);
+    room.zombies.waves.toSpawn = 0;
+    // Step only the outbreak so the movement system doesn't ground the survivor back on the plaza.
+    room.zombies.step(room.tick + 1);
+    expect(z.biteAt).toBeGreaterThan(0);
+    mine().y = 4;
+    room.zombies.step(z.biteAt);
+    expect(mine().health).toBe(MAX_HEALTH);
+    room.zombies.step(z.nextBite);
+    expect(z.biteAt).toBe(0);
+    room.dispose();
+  });
+
+  it('stops a bite at a solid café wall, even if the target was exposed at the start', () => {
+    const { room, mine, z, put } = oneZombie(1, 1);
+    room.zombies.waves.toSpawn = 0;
+    // Stand beside the west wall. The survivor takes cover on the other side during the wind-up.
+    put(8.4, 15);
+    Object.assign(z, { x: 8.4, y: 0, z: 16 });
+    room.zombies.step(room.tick + 1);
+    expect(z.biteAt).toBeGreaterThan(0);
+    expect(room.sim.physics.raycast(8.4, 1, 16, 1, 0, 0, 1.2)).not.toBeNull();
+    put(9.6, 16);
+    room.zombies.step(z.biteAt);
+    expect(mine().health).toBe(MAX_HEALTH);
+    room.zombies.step(z.nextBite);
+    expect(z.biteAt).toBe(0);
+    room.dispose();
+  });
+
+  it('requires a fresh lunge after a survivor knocks an attacker down', () => {
+    const { room, mine, z, run } = oneZombie(1, 1);
+    room.zombies.waves.toSpawn = 0;
+    run(1);
+    expect(z.biteAt).toBeGreaterThan(0);
+    room.zombies.knockDown(z.id, room.tick);
+    expect(z.biteAt).toBe(0);
+    run(z.downUntil - room.tick);
+    expect(mine().health).toBe(MAX_HEALTH);
+    expect(z.biteAt).toBe(room.tick + ZOMBIE_LUNGE_TICKS);
+    run(ZOMBIE_LUNGE_TICKS);
+    expect(mine().health).toBeLessThan(MAX_HEALTH);
+    room.dispose();
+  });
+
   it('sends one Brute in the existing wave budget every fifth wave, even if the leader is defeated at once', () => {
     const { room, run } = setup();
     const { waves, zombies } = room.zombies;
