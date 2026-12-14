@@ -2728,6 +2728,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   world.scene.add(sootView.mesh);
   buildingFireView = new BuildingFireView(fireCells, {
     cellFire: (key, x0, x1, y0, y1, z0, z1, heat, dt) => fx.cellFire(key, x0, x1, y0, y1, z0, z1, heat, dt, camera),
+    reflection: (key, x, y, z, heat, dt) => fx.fireReflection(key, x - 4, z - 3, 8, 6, y - 3, 6, heat, dt),
     column: (key, x, y, z, strength, spread, dt) => fx.fireColumn(key, x, y, z, strength, spread, dt),
   }, FIRE_BUDGET[profile.tier]);
   /** Which wall piece of cut polygon building `b` a scar at a point lies on (wall-scars.ts polyScarChunk): null if none standing. */
@@ -7998,7 +7999,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     looseTruckBags.update(frameDt);
     flames(frameDt * debug.fxSpeed);
     collapseView?.update(frameDt * debug.fxSpeed);
-    buildingFireView?.update(serverTick(), camera.position.x, camera.position.y, camera.position.z, frameDt * debug.fxSpeed);
+    buildingFireView?.update(serverTick(), camera.position.x, camera.position.y, camera.position.z, frameDt * debug.fxSpeed, zombieCity.state?.stage);
     if (buildingFireView) sootView?.update(buildingFireView.lit, buildingFireView.burnt, serverTick(), sim.destruction.order.length);
     wallScars.update();
     fx.update(frameDt * debug.fxSpeed, camera, 0.35 + 0.65 * (1 - world.night), world.night);

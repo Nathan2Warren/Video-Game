@@ -653,6 +653,15 @@ export class Traffic {
     }
   }
 
+  /** One takeable parked car, kept out of ordinary abandoned-car cleanup until the run ends. */
+  parkForRun(x: number, z: number, yaw: number, police: boolean): number {
+    const id = this.nextId++;
+    if (this.nextId >= this.idEnd) this.nextId = this.idBase;
+    this.owned.add(id);
+    this.sim.setVehicle({ ...createVehicle(id, x, z, yaw), health: VEHICLE_HEALTH, police });
+    return id;
+  }
+
   /** Whether `id` is one of Isla Larga's parked cars, still in its bay. */
   isParked(id: number): boolean {
     return id !== 0 && this.parkedIn.includes(id);

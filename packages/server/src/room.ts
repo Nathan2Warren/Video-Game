@@ -128,6 +128,7 @@ import { Estates } from './estates';
 import { Skydive } from './skydive';
 import { Stunts } from './stunts';
 import { Zombies } from './zombies';
+import { Evacuation } from './evacuation';
 import { Spearfishing } from './spearfish';
 import { Races } from './races';
 import { Fishing } from './fishing';
@@ -649,6 +650,7 @@ export class Room {
     this.stunts = new Stunts(this.sim, this.wallet);
     // Only a Zombie Survival room runs waves, and everyone in it plays.
     // The infected go for anyone near them: a pedestrian or officer they bite rises as one of them.
+    const evacuation = this.mode === 'zombies' ? new Evacuation() : null;
     this.zombies = new Zombies(this.sim, this.peds.nodes, createRng((options.seed ?? 1) + 31), {
       lookYaw: (id) => this.combat.arms.get(id)?.aim,
       hurt: (id, amount, tick) => this.combat.hurt(id, amount, tick, 0, 'other', DeathCause.Zombie),
@@ -667,13 +669,17 @@ export class Room {
       take: (id) => this.peds.take(id, true) ?? this.police.take(id),
       cityChanged: ({ stage }) => {
         this.peds.population = this.traffic.population = this.police.population = POPULATION[stage];
+        evacuation?.enter(this, stage);
       },
       resetPopulation: () => {
         this.peds.population = this.traffic.population = this.police.population = POPULATION.outbreak;
         this.peds.resetPopulation();
         this.police.resetPopulation();
       },
-      resetWorld: () => this.resetWorld(),
+      resetWorld: () => {
+        evacuation?.reset(this);
+        this.resetWorld();
+      },
       maul: (id, amount, tick) => this.combat.hurt(id, amount, tick),
       scare: (x, z, radius, tick) => this.peds.alarm(x, z, radius, tick),
       scavenge: (id, source) => this.combat.scavenge(id, source),

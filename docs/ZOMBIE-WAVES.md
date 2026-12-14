@@ -64,3 +64,15 @@ Parked transport remains available. Crime still generates heat. Existing pursuer
 ## Damage between waves
 
 On Harbor Key and its beach, damaged buildings and broken windows last through the result screen, even if everyone drives away. Fire still burns out. A panel remains until destroyed, replaced or deprived of its support. Other districts keep their repair and unloading rules. The server restores the map before the next squad starts, including when the last player leaves after reconnect grace.
+
+## Evacuation routes
+
+At Evacuation the west avenue can have a crosswise patrol car and two abandoned cars. Rolling blackouts and Grid failure add up to two each. The server tries each curb once, skipping visible or blocked spots. Drivers can take the cars. The opposing lane and sidewalks stay clear.
+
+Two west-side buildings away from the supply sites can catch fire, one at Evacuation and one at Rolling blackouts. Occupants, nearby survivors or nearby barricades prevent ignition. A missed ignition never retries. If neither fire takes hold, a distant smoke column and reflected glow across the water use the existing effects budget and cause no damage.
+
+| Evacuation | Rolling blackouts |
+| --- | --- |
+| ![West Avenue roadblock with a clear lane](screenshots/harbor-key/evacuation-roadblock.jpg) | ![Abandoned car and smoke on the west side](screenshots/harbor-key/blackouts-west.jpg) |
+
+Captured on Medium in local Chromium with a fixed camera and accelerated wave transitions. The survivor remained at the plaza. The server skipped the visible east curb and removed the unoccupied cars and fires after results.
