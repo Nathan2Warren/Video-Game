@@ -35,8 +35,8 @@ import { MIAMARINA_OUTLINE, MIAMARINA_PIERS, RIVER_BOX, RIVER_PIERS, RIVER_YARDS
 /**
  * Downtown's waterfront boats (#1511): Miamarina at Bayside (its OSM pier polygons as decks, fingers and all, with
  * yachts and tour boats alongside every finger and face) and the Miami River from its mouth west to Brickell's edge
- * (working boats along both banks' walled quays, rafted two or three abreast off the boatyard parcels, and at the
- * river's OSM pier polygons). Built on Miami Beach Marina's pieces (marina.ts): the same decks, boats, gangways and
+ * (working boats along both banks' walled quays, closer together off the boatyard parcels, and at the river's OSM pier
+ * polygons), one hull per berth. Built on Miami Beach Marina's pieces (marina.ts): the same decks, boats, gangways and
  * colliders, and `miamiMoorings` joins the two for the view and the zone. Pure layout from constants and the coast's
  * rings, the same everywhere; estimates in docs/miami/approximations.md.
  */
@@ -131,9 +131,10 @@ export function slabQuad(s: MarinaSlab): [number, number][] {
 
 /**
  * Boats alongside a face from a to b, on the side `out` points to (a unit normal): bow along the face, end to end, each
- * kept only where `water` takes it and the hash keeps the berth occupied. `raft` boats abreast at each berth.
+ * kept only where `water` takes it and the hash keeps the berth occupied. One hull per berth, never rafted abreast: with
+ * only the speedboat and RIB to draw, a raft read as every boat doubled (two near-identical hulls side by side).
  */
-function alongside(id: string, a: readonly [number, number], b: readonly [number, number], out: readonly [number, number], water: Water, opts: { cls: 'small' | 'large'; occupancy: number; raft?: number; lane?: number; keep?: (b: MarinaBoat) => boolean; freighter?: boolean }): MarinaBoat[] {
+function alongside(id: string, a: readonly [number, number], b: readonly [number, number], out: readonly [number, number], water: Water, opts: { cls: 'small' | 'large'; occupancy: number; lane?: number; keep?: (b: MarinaBoat) => boolean; freighter?: boolean }): MarinaBoat[] {
   const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
   if (len < FACE_MIN) return [];
   const [ux, uz] = [(b[0] - a[0]) / len, (b[1] - a[1]) / len];
@@ -146,27 +147,15 @@ function alongside(id: string, a: readonly [number, number], b: readonly [number
     const beam = MOORED_HULLS[proto.model].halfBeam * proto.scale;
     if (s + 2 * half > len) break;
     if (hashId(berth, 41) < opts.occupancy) {
+      // Bow toward b along the face; a third lie the other way.
+      const flip = hashId(berth, 43) < 0.33 ? Math.PI : 0;
       const mid = s + half;
-      let off = ALONGSIDE + beam;
-      const raft = opts.raft ?? 1;
-      for (let r = 0; r < raft; r++) {
-        const b0 = r === 0 ? proto : slipBoat(`${berth}:${r}`, opts.cls, 0, 0, 0);
-        const bh = MOORED_HULLS[b0.model].halfBeam * b0.scale;
-        if (r > 0) off += bh + 0.4;
-        // Bow toward b along the face; a third lie the other way.
-        const flip = hashId(berth, 43) < 0.33 ? Math.PI : 0;
-        const boat: MarinaBoat = { ...b0, x: a[0] + ux * mid + out[0] * off, z: a[1] + uz * mid + out[1] * off, yaw: Math.atan2(-ux, -uz) + flip, id: r === 0 ? berth : `${berth}:${r}` };
-        // The river's lane: open water for RIVER_LANE past the hull's outer side.
-        if (opts.lane) {
-          const edge = off + bh;
-          let clear = true;
-          for (let t = 1; t <= opts.lane && clear; t += 4) clear = water.open(boat.x + out[0] * (edge - off + t), boat.z + out[1] * (edge - off + t));
-          if (!clear) break;
-        }
-        if ((opts.keep && !opts.keep(boat)) || !water.take(boat)) break;
-        boats.push(boat);
-        off += bh;
-      }
+      const off = ALONGSIDE + beam;
+      const boat: MarinaBoat = { ...proto, x: a[0] + ux * mid + out[0] * off, z: a[1] + uz * mid + out[1] * off, yaw: Math.atan2(-ux, -uz) + flip, id: berth };
+      // The river's lane: open water for RIVER_LANE past the hull's outer side.
+      let clear = true;
+      for (let t = 1; opts.lane && t <= opts.lane && clear; t += 4) clear = water.open(boat.x + out[0] * (beam + t), boat.z + out[1] * (beam + t));
+      if (clear && (!opts.keep || opts.keep(boat)) && water.take(boat)) boats.push(boat);
     }
     s += 2 * half + END_GAP;
   }
@@ -334,7 +323,7 @@ function buildHarbour(): MarinaLayout {
       // A short face between two fingers is a slip's head: its boats lie alongside the fingers, not across the mouth.
       if (slipHead(d.ring, a, b, out)) continue;
       const cls = river ? 'small' : hashId(`${d.id}:${i}`, 47) < 0.6 ? 'large' : 'small';
-      boats.push(...alongside(`${d.id}:${i}`, a, b, out, water, { cls, occupancy: river ? 0.85 : OCCUPANCY, raft: river ? 2 : 1, ...(river ? { lane: RIVER_LANE } : { keep: inBayside }) }));
+      boats.push(...alongside(`${d.id}:${i}`, a, b, out, water, { cls, occupancy: river ? 0.85 : OCCUPANCY, ...(river ? { lane: RIVER_LANE } : { keep: inBayside }) }));
     }
   }
   // The river: both banks' walled quays in its stretch, where the far bank is within RIVER_ACROSS.
@@ -361,14 +350,13 @@ function buildHarbour(): MarinaLayout {
       }
       if (across > RIVER_ACROSS) continue;
       const yard = nearYard(mx, mz);
-      // About one boat per 40 m of quay: the occupancy that gives that at the hulls' length; rafts of 2 or 3 off a yard.
+      // About one boat per 40 m of quay: the occupancy that gives that at the hulls' length; most berths taken off a yard.
       const occ = yard ? 0.8 : 0.32;
-      const raft = yard ? 2 + (hashId(`${land.name}:${i}`, 53) < 0.4 ? 1 : 0) : 1;
       // Freighters first (a boatyard's quay, now and then a long one upriver), the small boats in the berths left.
       const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
       const freighters = yard ? FREIGHTER_YARD : len >= FREIGHTER_FACE ? FREIGHTER_QUAY : 0;
       if (freighters) boats.push(...alongside(`freighter:${land.name}:${i}`, a, b, out, water, { cls: 'large', occupancy: freighters, lane: RIVER_LANE, keep: inBox, freighter: true }));
-      boats.push(...alongside(`river:${land.name}:${i}`, a, b, out, water, { cls: 'small', occupancy: occ, raft, lane: RIVER_LANE, keep: inBox }));
+      boats.push(...alongside(`river:${land.name}:${i}`, a, b, out, water, { cls: 'small', occupancy: occ, lane: RIVER_LANE, keep: inBox }));
     }
   }
   // Dock lamps along the decks' long faces, every LAMP_STEP m.

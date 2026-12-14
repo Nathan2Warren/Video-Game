@@ -84,6 +84,26 @@ describe('Miamarina and the Miami River (#1511)', () => {
     expect(misses).toEqual([]);
   });
 
+  it('never rafts two hulls side by side (a raft read as every boat doubled)', () => {
+    const { boats } = harbourLayout();
+    const abreast: string[] = [];
+    for (let i = 0; i < boats.length; i++) {
+      for (let j = i + 1; j < boats.length; j++) {
+        const [a, b] = [boats[i]!, boats[j]!];
+        if (Math.abs(Math.sin(a.yaw - b.yaw)) > 0.2) continue;
+        // Offset along a's length and across its beam: rafted is touching beam to beam (with no deck between), overlapping
+        // end to end. Boats either side of a finger have the deck and two ALONGSIDE gaps between them.
+        const [dx, dz] = [b.x - a.x, b.z - a.z];
+        const along = Math.abs(-Math.sin(a.yaw) * dx - Math.cos(a.yaw) * dz);
+        const across = Math.abs(Math.cos(a.yaw) * dx - Math.sin(a.yaw) * dz);
+        const halfLength = Math.min(MOORED_HULLS[a.model].halfLength * a.scale, MOORED_HULLS[b.model].halfLength * b.scale);
+        const beams = (MOORED_HULLS[a.model].halfBeam * a.scale + MOORED_HULLS[b.model].halfBeam * b.scale);
+        if (along < halfLength && across < beams + 1) abreast.push(`${a.id} beside ${b.id}`);
+      }
+    }
+    expect(abreast).toEqual([]);
+  });
+
   it(`keeps the river's ${RIVER_LANE} m lane clear past every river boat's outer side`, () => {
     const misses: string[] = [];
     for (const b of harbourLayout().boats.filter((k) => isRiver(k.id))) {
