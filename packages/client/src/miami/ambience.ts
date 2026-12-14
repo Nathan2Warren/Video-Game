@@ -1,4 +1,4 @@
-import { MiamiZones } from '@game/shared/miami-ambience';
+import { diningReach, MiamiZones, surfReach } from '@game/shared/miami-ambience';
 import type { Bus } from '../audio/chain';
 import { GULL_GAP } from '../audio/gulls';
 import type { SoundBank } from '../audio/sound-bank';
@@ -90,8 +90,12 @@ export class MiamiAmbience {
     const z = this.zones;
     z.sample(at.x, at.z);
     const night = nightShare(hour);
+    // The recordings are district-wide, so how far each carries is decided here: surf thins out inland, and the
+    // Drive's restaurant chatter is only heard beside a venue (the street hum underneath stays).
+    const reach = { beach: z.beach ? surfReach(at.x, at.z) : 1, drive: z.drive ? diningReach(at.x, at.z) : 1 };
     for (const bed of this.beds) {
-      bed.weight = z[bed.zone] * (bed.time === 'both' ? 1 : bed.time === 'night' ? night : 1 - night);
+      const carry = bed.zone === 'beach' ? reach.beach : bed.zone === 'drive' ? reach.drive : 1;
+      bed.weight = z[bed.zone] * carry * (bed.time === 'both' ? 1 : bed.time === 'night' ? night : 1 - night);
     }
     if (z.beach > 0.5 && now >= this.gullAt && night < 0.5) {
       if (this.gullAt && volume) gull(at);

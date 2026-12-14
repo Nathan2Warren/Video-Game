@@ -4,6 +4,8 @@ import { BRICKELL_AREA, MIAMI_SEA, miamiToWorld } from './frame';
 import { BRICKELL, DOWNTOWN_MIAMI, MIAMI_BEACH, MIAMI_BEACH_SAND, MIAMI_LANDS } from './lands';
 import { MARINAS, OCEAN_DRIVE } from './ambience-data';
 
+export { diningReach, surfReach } from './ambience-reach';
+
 const drive = OCEAN_DRIVE.map(([x, z]) => miamiToWorld(x, z));
 const marinas = MARINAS.map((ring) => ring.map(([x, z]): [number, number] => {
   const p = miamiToWorld(x, z);

@@ -78,7 +78,7 @@ describe('Miami district audio (#1516)', () => {
     let max = 0;
     let last = 0;
     for (let i = 0; i <= 450; i++) {
-      const x = Math.min(212, 420 - i * 1.5);
+      const x = Math.min(375, 420 - i * 1.5);
       const share = await tick(mix, miamiToWorld(x, -540), i > 180 ? 20 : 14);
       const volume = [...gains].reduce((v, g) => v + g.gain.value, 0);
       expect(sources.size).toBeLessThanOrEqual(3);
@@ -98,7 +98,7 @@ describe('Miami district audio (#1516)', () => {
   it('makes room for a distant district promptly when all three slots are occupied', async () => {
     const { tick, gains } = audio();
     const mix = new MiamiAmbience();
-    for (let i = 0; i < 65; i++) await tick(mix, MIAMI_SPOTS.lummusPark, 20);
+    for (let i = 0; i < 65; i++) await tick(mix, { x: MIAMI_SPOTS.watsonIsland.x - 300, z: MIAMI_SPOTS.watsonIsland.z + 160 }, 20); // island shore: both island beds and the bay
     expect(gains.size).toBe(3);
     for (let i = 0; i < 20; i++) await tick(mix, MIAMI_SPOTS.brickell);
     expect(mix.playing).toContain('towers');

@@ -3,8 +3,9 @@ import { expect, it } from 'vitest';
 import { MIAMI_LANDS, miamiCentroid } from '../../../packages/shared/src/world/miami/lands';
 import { miamiToWorld } from '../../../packages/shared/src/world/miami/frame';
 import { MIAMI_SPOTS } from '../../../packages/shared/src/world/miami/map-points';
-import { MARINAS, OCEAN_DRIVE } from '../../../packages/shared/src/world/miami/ambience-data';
+import { DINING, MARINAS, OCEAN_DRIVE } from '../../../packages/shared/src/world/miami/ambience-data';
 import { MiamiZones } from '../../../packages/shared/src/world/miami/ambience-zones';
+import { DINING_HUM, diningReach, surfReach } from '../../../packages/shared/src/world/miami/ambience-reach';
 import { COAST_PIECES } from '../../../packages/shared/src/world/miami/coast-data';
 import { COAST_LANDINGS } from '../../../packages/shared/src/world/miami/crossings-data';
 import { provideMiamiCoast } from '../../../packages/shared/src/world/miami/coast-provide';
@@ -48,4 +49,39 @@ it('keeps the city on Washington Avenue and hears the bay on the open MacArthur 
     zones.sample(p.x, p.z);
     expect(zones.bay).toBe(1);
   }
+});
+
+it('lists every ground-floor eating and drinking place beside Ocean Drive', () => {
+  const places = JSON.parse(readFileSync(new URL('../../../assets/miami/places.json', import.meta.url), 'utf8')).places as { x: number; z: number; storefront: string; floor: string }[];
+  const near = (x: number, z: number) => {
+    let best = Infinity;
+    for (let i = 0; i + 1 < OCEAN_DRIVE.length; i++) {
+      const [ax, az] = OCEAN_DRIVE[i]!;
+      const [bx, bz] = OCEAN_DRIVE[i + 1]!;
+      const t = Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / ((bx - ax) ** 2 + (bz - az) ** 2)));
+      best = Math.min(best, Math.hypot(x - ax - t * (bx - ax), z - az - t * (bz - az)));
+    }
+    return best;
+  };
+  const want = places
+    .filter((p) => ['cafe', 'restaurant', 'fast-food', 'bar', 'club'].includes(p.storefront) && p.floor === 'ground' && near(p.x, p.z) < 100)
+    .map((p) => [Math.round(p.x * 10) / 10, Math.round(p.z * 10) / 10] as [number, number])
+    .sort((a, b) => a[1] - b[1] || a[0] - b[0]);
+  expect(DINING).toEqual(want);
+});
+
+it('hears surf only near the water and dining only beside a venue (user report 2026-12-14)', () => {
+  // Lummus Park lawn is the surf's old reach; Ocean Drive is further inland still.
+  const drive = miamiToWorld(110, -540);
+  expect(surfReach(drive.x, drive.z)).toBe(0);
+  const lawn = miamiToWorld(200, -540);
+  expect(surfReach(lawn.x, lawn.z)).toBe(0);
+  const wet = miamiToWorld(390, -540);
+  expect(surfReach(wet.x, wet.z)).toBeGreaterThan(0.9);
+  const [vx, vz] = DINING[0]!;
+  const venue = miamiToWorld(vx, vz);
+  expect(diningReach(venue.x, venue.z)).toBe(1);
+  expect(diningReach(venue.x + 40, venue.z + 40)).toBeLessThanOrEqual(1);
+  const far = miamiToWorld(0, -3000);
+  expect(diningReach(far.x, far.z)).toBe(DINING_HUM);
 });
