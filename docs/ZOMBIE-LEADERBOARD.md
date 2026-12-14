@@ -6,6 +6,8 @@ A squad ranks by the highest wave reached, then by total infected kills. The ear
 
 The public board credits participants, including fallen teammates, up to room capacity. Guests appear as “Guest” without saving their room aliases. Signed-in players appear under their current username. Deleting an account replaces its credit with “Former player”, even if the squad finishes later. The server supplies the score, player count and finish time. The read-only endpoint is `GET /api/zombies/leaderboard`. Only ten results are retained.
 
+The larger-horde trial uses the same scores and ranking rules. Keep trial servers on an isolated records store so trial runs do not enter the public standings.
+
 ## Hosting
 
 With the PostgreSQL account store enabled, the existing migration runner creates `survival_records` and `survival_record_accounts`. Instances using the same database share one board. Server-side writes run after simulation work. No browser can submit a score.

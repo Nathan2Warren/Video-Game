@@ -4,7 +4,7 @@ import { Zombies } from './zombies';
 
 beforeAll(() => initPhysics());
 
-function firstWave(secondPlayer: boolean) {
+function firstWave(secondPlayer: boolean, largerHordes = false) {
   const sim = new Simulation(CITY);
   onTestFinished(() => sim.dispose());
   const { x, z } = ZOMBIE_ZONE;
@@ -23,12 +23,49 @@ function firstWave(secondPlayer: boolean) {
   const zombies = new Zombies(sim, nodes, {
     int: (min, max) => max === nodes.length ? 1 : min,
     next: () => 0.5,
-  }, { hurt: () => {}, shot: () => {}, cityChanged: (city) => changes.push(city) });
+  }, { hurt: () => {}, shot: () => {}, cityChanged: (city) => changes.push(city) }, true, 0, largerHordes);
   zombies.step(1);
   return { game: zombies, sim, changes };
 }
 
 describe('Survival wave placement', () => {
+  it('holds blocked arrivals and fills each new limit through wave twelve, down to the final three', () => {
+    const { game, sim } = firstWave(true, true);
+    const { waves, zombies } = game;
+    const limits = [16, 20, 24, 26, 28, 30, 32, 34, 36, 38, 40, 42, 42];
+    const live = () => [...zombies.values()].filter((z) => z.health > 0);
+    game.allies.clear();
+    for (const [i, limit] of limits.entries()) {
+      const quota = zombiesInWave(i + 1, 2);
+      const second = sim.players.get(2)!;
+      second.x = ZOMBIE_ZONE.x + 70;
+      game.step(waves.nextAt);
+      expect(waves).toMatchObject({ wave: i + 1, quota, resolved: 0, toSpawn: quota });
+      second.x = ZOMBIE_ZONE.x + 1;
+      for (let n = 0; n < limit && live().length < limit; n++) game.step(waves.nextAt);
+      expect(live()).toHaveLength(limit);
+      expect(waves.toSpawn).toBe(quota - limit);
+      game.step(waves.nextAt);
+      expect(live()).toHaveLength(limit);
+      let tick = waves.nextAt;
+      for (let n = 0; n < quota && waves.toSpawn; n++) {
+        for (const z of live()) game.damage(z.id, z.health, tick);
+        game.step(tick);
+        tick = waves.nextAt;
+      }
+      expect(waves.toSpawn).toBe(0);
+      // The final batch can contain fewer than three. All survivors must see exactly the same count.
+      const last = live();
+      for (const z of last.slice(0, -3)) game.damage(z.id, z.health, tick);
+      game.step(tick);
+      expect(game.stateFor(1).left).toBe(Math.min(last.length, 3));
+      expect(game.stateFor(2).left).toBe(game.stateFor(1).left);
+      for (const z of live()) game.damage(z.id, z.health, tick);
+      game.step(tick + 1);
+      expect(waves).toMatchObject({ phase: 'breather', resolved: quota, nextAt: tick + 1 + ZOMBIE_BREATHER_TICKS });
+    }
+  });
+
   it('places all 24 in pairs even when every random attempt misses, pausing at 16 alive', () => {
     const { game } = firstWave(false);
     const { waves, zombies } = game;

@@ -59,7 +59,7 @@ import {
   SHOP_REACH,
   type KillHow,
   type ZombieReserve,
-  ZOMBIE_CAP,
+  HORDE_CAP,
   zombieTurnBudget,
   ZOMBIE_DESPAWN_FAR,
   ZOMBIE_PLAYER_RISE_TICKS,
@@ -263,12 +263,12 @@ function baseHealth(runner: boolean, brute = false): number {
  * The infected go for the nearest player (by the sidewalk graph: a breadth-first table per player, refreshed twice a
  * second, and straight at them once close), unless a pedestrian or officer is nearer and within ZOMBIE_PREY_SENSE. A
  * pedestrian or officer they bite falls and rises as one of them (same id, so clients turn the body they already
- * draw); a player they kill rises as one where they fell. ZOMBIE_CAP bounds the lot, and those far from every player
+ * draw); a player they kill rises as one where they fell. The room cap bounds the lot, and those far from every player
  * are let go. A few officers on outbreak duty patrol near the players and shoot the infected. Zombies take hits through
  * the room's combat like pedestrians. Motion rides the pedestrian snapshot, roles and cues travel only on change.
  */
 export class Zombies {
-  readonly waves = new ZombieWaves();
+  readonly waves: ZombieWaves;
   readonly squad = new SquadFund();
   readonly barricades = new Barricades();
   readonly zombies = new Map<number, Zombie>();
@@ -277,8 +277,8 @@ export class Zombies {
   private readonly fallen = new Set<number>();
   private readonly routes = new Map<number, Route>();
   private readonly dirty = new Set<number>();
-  private living: Zombie[] = [];
-  private readonly crowd = Array.from({ length: ZOMBIE_CAP }, () => ({ x: 0, y: 0, z: 0, radius: 0, fixed: false }));
+  private readonly living: Zombie[] = [];
+  private readonly crowd = Array.from({ length: HORDE_CAP }, () => ({ x: 0, y: 0, z: 0, radius: 0, fixed: false }));
   /** Pedestrians and officers turned in the current wave (see zombieTurnBudget), and the wave that count is for. */
   private turned = { wave: 0, count: 0 };
   private nextId = ZOMBIE_ID_BASE;
@@ -314,7 +314,9 @@ export class Zombies {
     private readonly on = true,
     /** Points everyone starts a game with (0 in play; local testing sets more with ZOMBIE_START_POINTS). */
     private readonly startPoints = 0,
+    largerHordes = false,
   ) {
+    this.waves = new ZombieWaves(largerHordes);
     if (on) sim.physics.barricades = this.barricades.panels;
     this.special = new InfectedAbilities({
       players: sim.players,
@@ -514,12 +516,18 @@ export class Zombies {
     for (const id of this.sim.players.keys()) this.dirty.add(id);
   }
 
+  private refreshLiving(): void {
+    this.living.length = 0;
+    for (const z of this.zombies.values()) if (z.health > 0) this.living.push(z);
+  }
+
   /** Once per server tick, after movement and combat. */
   step(tick: number): void {
     if (!this.on) return;
     const phase = this.waves.phase;
     this.enrol(tick);
-    this.living = this.living.filter((z) => z.health > 0);
+    // Sampling the authoritative map before reservation also covers turns since the previous movement pass.
+    this.refreshLiving();
     // Restock before checking positions, so a final pickup on the wave boundary can't pay twice.
     if (this.waves.phase === 'breather' && tick >= this.waves.nextAt) this.squad.restock();
     const up = this.upPlayers();
@@ -535,7 +543,7 @@ export class Zombies {
     }
     if (this.waves.phase === 'wave') this.special.advance(tick);
     for (let i = 0; i < spawn; i++) {
-      if (this.living.length < ZOMBIE_CAP && this.spawn(up, tick)) continue;
+      if (this.living.length < this.waves.releaseLimit && this.spawn(up, tick)) continue;
       // The wave already reserved this batch. Every survivor is still in the same place,
       // so one failed search puts the rest back in the queue until the next spawn tick.
       this.waves.toSpawn += spawn - i;
@@ -574,8 +582,7 @@ export class Zombies {
       this.actAlly(a, up, tick);
       a.y = this.sim.physics.roadAt(a.x, a.z);
     }
-    this.living.length = 0;
-    for (const z of this.zombies.values()) if (z.health > 0) this.living.push(z);
+    this.refreshLiving();
     if (this.living.length > 1) this.separateCrowd();
     this.hittable.length = 0;
     for (const z of this.living) this.hittable.push(z);
@@ -628,7 +635,7 @@ export class Zombies {
       const r = this.rising[i]!;
       if (tick < r.at) continue;
       this.rising.splice(i--, 1);
-      if (this.living.length >= ZOMBIE_CAP) continue;
+      if (this.living.length >= this.waves.livingLimit) continue;
       const id = this.nextId++;
       if (this.nextId >= ZOMBIE_ID_END) this.nextId = ZOMBIE_ID_BASE;
       this.rise(id, { x: r.x, y: r.y, z: r.z, yaw: r.yaw, look: -1 }, tick);
@@ -672,7 +679,7 @@ export class Zombies {
       this.strike(target.id, bite, tick);
       return;
     }
-    const full = this.living.length >= ZOMBIE_CAP;
+    const full = this.living.length >= this.waves.livingLimit;
     if (target.kind === 'ally') {
       const a = this.allies.get(target.id);
       if (!a || a.health <= 0) return;
@@ -1060,7 +1067,7 @@ export class Zombies {
       p.radius = z.strain === 'brute' ? 0.54 : 0.38;
       p.fixed = !!z.downUntil || (z.strain !== 'ordinary' && this.special.committed(z.id));
     }
-    // Follow-up passes handle neighbours displaced by the first. At most 32 living infected.
+    // Follow-up passes handle neighbours displaced by the first. Scratch storage covers the largest supported horde.
     for (let pass = 0; pass < 3; pass++) {
       let moved = false;
       for (let i = 0; i < living.length; i++) {

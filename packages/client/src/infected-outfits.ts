@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { attribute, ivec2, normalLocal, positionLocal, texture, textureLoad, vertexIndex, mix, vec2, vec3 } from 'three/tsl';
 import { buildForms, type Mount, type Section } from './infected-forms';
-import { ZOMBIE_CAP, type InfectedStrain } from '@game/shared';
+import { HORDE_CAP, type InfectedStrain } from '@game/shared';
 import { tonesOf } from './outfit-dye';
 
 export const ACCENTS: Record<InfectedStrain, number> = {
@@ -206,7 +206,7 @@ export class InfectedOutfits {
     });
     this.atlas = new THREE.DataTexture(data, TEXELS, forms.length, THREE.RGBAFormat, THREE.HalfFloatType);
     this.atlas.needsUpdate = true;
-    const capacity = ZOMBIE_CAP * Math.max(...sizes.values());
+    const capacity = HORDE_CAP * Math.max(...sizes.values());
     this.rows = new THREE.InstancedBufferAttribute(new Float32Array(capacity), 1).setUsage(THREE.DynamicDrawUsage);
     geometry.setAttribute('form', this.rows);
     const mesh = this.mesh = new THREE.InstancedMesh(geometry, new FormMaterial(this.atlas), capacity);

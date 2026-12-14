@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Buttons, stepPlayer } from '../movement';
 import { INFECTED_STRAINS, infectedInput, infectedStrain } from '../zombies/infected';
-import { ZOMBIE_CAP, zombiesInWave } from '../zombies/rules';
+import { HORDE_CAP, zombiesInWave } from '../zombies/rules';
 import { decode, encode, MessageType, ProtocolError, type InfectedStateMessage } from './codec';
 
 describe('infected rotation and effects', () => {
@@ -25,6 +25,16 @@ describe('infected rotation and effects', () => {
     marks: [{ id: 5, kind: 'bloom', end: 122 }],
   };
 
+  it('round trips all fifty simultaneous roles and rejects an oversized count on receipt', () => {
+    const infected = Array.from({ length: HORDE_CAP }, (_, i) => ({ ...state.infected[0]!, id: 0xea00 + i }));
+    const packet = new Uint8Array(encode({ ...state, infected }));
+    expect(decode(packet)).toEqual({ ...state, infected });
+    // Two header bytes, then the three counts. Add a complete role so the length is valid.
+    const excess = new Uint8Array([...packet.slice(0, 5), ...packet.slice(5, 19), ...packet.slice(5)]);
+    excess[2] = HORDE_CAP + 1;
+    expect(() => decode(excess)).toThrow(ProtocolError);
+  });
+
   it('round trips static roles, timed areas, player afflictions and a wipe', () => {
     expect(decode(encode(state))).toEqual(state);
     const clear: InfectedStateMessage = { type: MessageType.InfectedState, infected: [], zones: [], marks: [] };
@@ -41,7 +51,7 @@ describe('infected rotation and effects', () => {
       expect(() => decode(bad)).toThrow(ProtocolError);
     }
     expect(() => decode(encode({ ...state, zones: [{ ...state.zones[0]!, x: NaN }] }))).toThrow(ProtocolError);
-    expect(() => encode({ ...state, infected: Array(ZOMBIE_CAP + 1).fill(state.infected[0]) })).toThrow();
+    expect(() => encode({ ...state, infected: Array(HORDE_CAP + 1).fill(state.infected[0]) })).toThrow();
   });
 
   it('a hold preserves aim and actions but movement follows a fixed world direction at any camera yaw', () => {

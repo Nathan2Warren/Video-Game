@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import {
-  infectedInput, MAX_INFECTED_ZONES, ZOMBIE_CAP, type InfectedRole, type InfectedStateMessage,
+  infectedInput, MAX_INFECTED_ZONES, HORDE_CAP, type InfectedRole, type InfectedStateMessage,
   type InfectedStrain, type InfectedZone, type InputCommand, type PedSnapshot,
 } from '@game/shared';
 import { ACCENTS, InfectedOutfits, type InfectedFit } from './infected-outfits';
@@ -52,9 +52,9 @@ const UP = new THREE.Vector3(0, 1, 0);
 /** Fixed-size batches reused across waves. The server supplies the footprint and expiry of each effect. */
 export class InfectedSignals {
   private readonly outfits: InfectedOutfits;
-  private readonly rings = layer(new THREE.RingGeometry(0.95, 1, 48).rotateX(-Math.PI / 2), MAX_INFECTED_ZONES * 2 + ZOMBIE_CAP, 0.94);
+  private readonly rings = layer(new THREE.RingGeometry(0.95, 1, 48).rotateX(-Math.PI / 2), MAX_INFECTED_ZONES * 2 + HORDE_CAP, 0.94);
   private readonly pools = layer(new THREE.CircleGeometry(1, 32).rotateX(-Math.PI / 2), MAX_INFECTED_ZONES, 0.36);
-  private readonly cords = layer(new THREE.CylinderGeometry(0.023, 0.023, 1, 6), ZOMBIE_CAP, 0.96);
+  private readonly cords = layer(new THREE.CylinderGeometry(0.023, 0.023, 1, 6), HORDE_CAP, 0.96);
   private readonly batches = [this.rings, this.pools, this.cords];
   private readonly tint = new THREE.Color();
   private readonly matrix = new THREE.Matrix4();

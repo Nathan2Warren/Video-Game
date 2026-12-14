@@ -214,7 +214,7 @@ test('a supply case pays once and both players see the scout interrupt and finis
 test('Harbor Key shares live stages but gives a late join and a resumed socket silent baselines', async ({ browser, baseURL }) => {
   test.setTimeout(240_000);
   const { startGameServer } = await import('../packages/server/src/game-server');
-  const world = await startGameServer({ host: '127.0.0.1', port: 0, traffic: 0, peds: 0 });
+  const world = await startGameServer({ host: '127.0.0.1', port: 0, traffic: 0, peds: 0, largerHordes: true });
   const outbreak = () => [...world.rooms.slots.values()].find((s) => s.mode === 'zombies')?.room;
   const join = async (first: boolean) => {
     const page = await browser.newPage({ viewport: { width: 640, height: 360 }, deviceScaleFactor: 0.5, hasTouch: !first });
@@ -284,6 +284,30 @@ test('Harbor Key shares live stages but gives a late join and a resumed socket s
     resolveTo(Math.ceil(waves.quota / 2));
     await both({ ...waves.city, baseline: false });
     expect(waves.city?.stage).toBe('isolation');
+
+    // Fill the scheduled street and model eight simultaneous conversions. Keep the
+    // bodies down long enough to compare the actual IDs on both rendering clients.
+    room.zombies.allies.clear();
+    Object.assign(waves, { phase: 'breather', wave: 11, nextAt: room.tick });
+    for (let batch = 0; batch < 12; batch++) {
+      waves.nextAt = room.tick;
+      room.step();
+      for (const z of room.zombies.zombies.values()) if (z.health > 0) z.downUntil = room.tick + 120 * TICK_HZ;
+    }
+    const alive = () => [...room.zombies.zombies.values()].filter((z) => z.health > 0);
+    expect(alive()).toHaveLength(42);
+    const body = alive().find((z) => z.strain === 'ordinary')!;
+    for (let i = 0; i < 8; i++) {
+      const id = 0xe100 + i;
+      room.zombies.zombies.set(id, { ...body, id, scheduled: false, x: body.x + i });
+    }
+    room.step();
+    const expected = alive().map((z) => z.id).sort((a, b) => a - b);
+    expect(expected).toHaveLength(50);
+    for (const page of [first, second]) {
+      await expect.poll(() => game(page, (g) => g.peds.filter((p) => p.health > 0 && p.look >= 192)
+        .map((p) => p.id).sort((a, b) => a - b))).toEqual(expected);
+    }
     for (const id of room.players.keys()) room.combat.hurt(id, 999, room.tick);
     await expect.poll(() => waves.phase).toBe('over');
     await both({ ...waves.city, baseline: false });

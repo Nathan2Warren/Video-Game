@@ -14,11 +14,23 @@ The server counts living survivors when the countdown or breather ends. Each add
 | 17 | 144 | 180 | 252 | 24 | 25% |
 | 20 | 156 | 195 | 273 | 24 | 25% |
 
-Wave 1 sends two enemies at a time solo and four at a time for four survivors, every 0.7 seconds when there is room. The server holds the rest in a queue. Converted bystanders can bring the live total to 32. The HUD shows 255+ when the remaining count reaches the one-byte limit, then counts down exactly below that.
+Wave 1 sends two enemies at a time solo and four at a time for four survivors, every 0.7 seconds when there is room. The server holds the rest in a queue. The default server allows up to 32 living infected including conversions. The HUD shows 255+ when the remaining count reaches the one-byte limit, then counts down exactly below that.
 
 If the squad moves too far from the streets, pending infected stay in the queue and the wave gives no clear bonus. Return to a street with a connected sidewalk corner 28–70 metres from the nearest survivor. Spawning resumes at the usual pace.
 
 Solo waves add 12 arrivals each round through wave 8. After that they add four per wave before squad scaling. Health levels off at 2.75 times base health on wave 8. Normal bite damage tops out at 30 on wave 7.
+
+## Larger hordes on test servers
+
+Set `ZOMBIE_HORDES=1` on an isolated test server to exercise the expanded crowd. The default stays at 24 scheduled and 32 total pending the performance gate. Clients on every graphics tier use the same server limits. Protocol 163 allows up to 50 simultaneous infected roles.
+
+| Wave | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12+ |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Trial release ceiling | 16 | 20 | 24 | 26 | 28 | 30 | 32 | 34 | 36 | 38 | 40 | 42 |
+
+All living infected count toward the release ceiling. Conversions may take the crowd to 50. Each simultaneous rise competes for one remaining slot. Failed conversions add nothing to the scheduled queue. The wave total, conversion budget, ten-second break, prices, rewards, health, boss rotation and spawn cadence stay the same.
+
+Run `PERF_SECONDS=1800 pnpm --filter @game/server perf:hordes` to compare both profiles over 30 simulated minutes each. The probe steers 16 bots, replenishes health, forces the wave 12 opening, supplies eight ordinary turns and restarts every five minutes. It times the room step and checks a representative encoded snapshot for missing IDs. Transport and rendering are separate measurements. The complete acceptance scene also requires storm effects and the powered safehouse from the fortifications milestone.
 
 ## Harbor Key city clock
 

@@ -595,6 +595,48 @@ describe('Zombie Survival in a Room', () => {
     expect(room.zombies.isPlaying(player.id)).toBe(true);
   });
 
+  it('admits just one of two simultaneous rises at 49 and never charges a turn to the queue', () => {
+    const room = new Room(CITY, { mode: 'zombies', largerHordes: true });
+    try {
+      const first = room.addPlayer();
+      const second = room.addPlayer();
+      const survivor = room.addPlayer();
+      const game = room.zombies;
+      const { x, z } = ZOMBIE_ZONE;
+      put2(room, first.id, x, z);
+      put2(room, second.id, x, z + 5);
+      put2(room, survivor.id, x, z + 10);
+      game.step(1);
+      game.allies.clear();
+      const start = game.waves.nextAt;
+      game.step(start);
+      const enemies = [...game.zombies.values()];
+      for (const [i, player] of [first, second].entries()) {
+        room.state(player.id)!.health = 1;
+        Object.assign(enemies[i]!, { x: x + 0.8, y: 0, z: z + 5 * i, biteAt: start + 1 });
+      }
+      game.step(start + 1);
+      expect(game.awaitingNextRun(first.id)).toBe(true);
+      expect(game.awaitingNextRun(second.id)).toBe(true);
+      const queued = game.waves.toSpawn;
+      // Supply 49 held bodies before the two timers expire together.
+      for (const enemy of enemies) enemy.downUntil = start + 999;
+      for (let i = enemies.length; i < 49; i++) {
+        game.zombies.set(0xe000 + i, { ...enemies[0]!, scheduled: false, id: 0xe000 + i });
+      }
+      const at = start + 1 + ZOMBIE_PLAYER_RISE_TICKS;
+      game.step(at - 1);
+      expect(game.stateFor(survivor.id).left).toBe(queued + 51);
+      game.step(at);
+      expect(game.zombies.size).toBe(50);
+      expect(game.stateFor(survivor.id).left).toBe(queued + 50);
+      expect(game.waves).toMatchObject({ toSpawn: queued, resolved: 0 });
+      expect(room.snapshotPeds().filter((p) => game.zombies.has(p.id))).toHaveLength(50);
+    } finally {
+      room.dispose();
+    }
+  });
+
   it('waits for a pending rise before clearing and excludes the conversion from the quota', () => {
     const { room, run, mine, player } = setup();
     const survivor = room.addPlayer();
