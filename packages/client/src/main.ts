@@ -172,6 +172,7 @@ import { StuntCam, StuntFlight, STUNT_FOV, STUNT_PULL } from './stunt-cam';
 import { SquadUi } from './squad-ui';
 import { ZombieUi } from './zombie-ui';
 import { ZombieHits } from './zombie-hits';
+import { HarborLighting, ShoulderLight } from './harbor-lighting';
 import { ZombieCity } from './zombie-city';
 import { heldInput, InfectedView } from './infected-signals';
 import { RaceUi } from './race-ui';
@@ -2287,6 +2288,8 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   /** Whether this room plays Zombie Survival (from Hello): only then does the overlay show. */
   let zombieRoom = false;
   const zombieCity = new ZombieCity();
+  const harbor = new HarborLighting();
+  const shoulderLight = new ShoulderLight(world.scene, profile.tier === 'low');
   let zombieHits: ZombieHits | undefined;
   let infected: InfectedView | null = null;
   /** Ocean Deco Arms, the Free Roam gun store: its counter prompt, buy menu and replies (gun-store-ui.ts). */
@@ -4514,7 +4517,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     /** Checkpoint races: the room's state for us, the overlay's wording, and the rings drawn. Quit or reset as the buttons do. */
     get race() { return { state: raceUi.latest, hud: raceUi.showing, rings: racesView.count }; },
     raceAction: (action: number) => connection.sendRaceAction(action),
-    get zombies() { return { city: zombieCity.state, warningTick: zombieCity.warningTick, barricades: barricades.panels, state: zombieUi.latest, prompt: zombieUi.prompting, notice: zombieUi.notice }; },
+    get zombies() { return { city: zombieCity.state, banks: harbor.banks.toArray(), shoulder: shoulderLight.pool.visible, warningTick: zombieCity.warningTick, barricades: barricades.panels, state: zombieUi.latest, prompt: zombieUi.prompting, notice: zombieUi.notice }; },
     /** Use a buy point (an index into ZOMBIE_SHOP), as E or the BUY button does. */
     zombieBuy: (spot: number) => connection.sendZombieBuy(spot),
     get gear() { return { state: gearUi.latest, desk: gearUi.prompting, notice: gearUi.notice, wearers: scubaView.wearers }; },
@@ -6860,11 +6863,19 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     }
     {
       const was = hour;
-      if (params.has('cycle')) hour = (hour + frameDt / 10) % 24;
+      harbor.update(zombieCity.state, estimatedTick, zombieCity.warningTick);
+      if (zombieRoom) hour = harbor.hour;
+      else if (params.has('cycle')) hour = (hour + frameDt / 10) % 24;
       else if (pinnedHour !== null) hour = pinnedHour;
       else if (dayClock) hour = hourAt(dayClock, estimatedTick);
       if (hour !== was) world.setTimeOfDay(hour);
       world.stepEnvironment();
+      if (zombieRoom && underwater.fog.density === 0 && harbor.fog > 0) {
+        underwater.fog.density = harbor.fog;
+        underwater.fog.color.setHex(0x202f40);
+      }
+      const walker = predictor?.state;
+      shoulderLight.update(harbor.shoulder && walker && !inside && !inWater(walker) && selfSnap?.health ? walker : undefined, input.yaw);
     }
     // Ragdolls: cars as drawn (ours where prediction puts it) push bodies; then each player on foot is tracked before their clips run.
     ragdolls.setCars(carPoses.map((c) => ({ id: c.id, x: c.x, y: c.y, z: c.z, yaw: c.yaw, wrecked: c.wrecked, speed: c.id === driving ? (sim.vehicles.get(driving)?.speed ?? 0) : (c.speed ?? 0) })));
@@ -7924,35 +7935,37 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     wallScars.update();
     fx.update(frameDt * debug.fxSpeed, camera, 0.35 + 0.65 * (1 - world.night), world.night);
     fx.shakeCamera(camera, frameDt);
-    lamps.setNight(world.night);
+    const banks = harbor.banks;
+    const publicNight = world.night * (banks.x + banks.y + banks.z + banks.w) * 0.25;
+    lamps.setNight(world.night, banks);
     setCausticSun(world.night);
-    kit?.setNight(world.night);
-    glassView.setNight(world.night);
-    estateHouses.setNight(world.night);
-    palazzo?.setNight(world.night);
-    lanternPark?.setNight(world.night);
-    islaDressingView?.setNight(world.night);
-    stripDressingView?.setNight(world.night);
-    for (const s of skins) s.setNight(world.night);
-    skyline.setNight(world.night);
+    kit?.setNight(world.night, banks);
+    glassView.setNight(world.night, banks);
+    estateHouses.setNight(publicNight);
+    palazzo?.setNight(publicNight);
+    lanternPark?.setNight(publicNight);
+    islaDressingView?.setNight(publicNight);
+    stripDressingView?.setNight(publicNight);
+    for (const s of skins) s.setNight(world.night, banks);
+    skyline.setNight(publicNight);
     skyline.update(camera.position.x, camera.position.z);
     warshipProxy.setNight(world.night);
     aircraftView.setNight(world.night);
     marine.setNight(world.night);
-    for (const view of bankViews.values()) view.setNight(world.night);
+    for (const view of bankViews.values()) view.setNight(publicNight);
     baseView?.approach(camera.position.x, camera.position.z);
     airportView?.approach(camera.position.x, camera.position.z);
     airportView?.update(camera.position, sampled, frameDt);
     laddersView?.update(camera.position);
     approachStinger(camera.position.x, camera.position.z);
-    bay?.setNight(world.night);
+    bay?.setNight(publicNight);
     bay?.update(camera);
     // Keep the bay out of the hulls afloat (a sinking one fills).
     bay?.setHulls(withBoatPose(boatPoses).filter((v) => (!v.wrecked || marine.afloatWreck(v.id)) && !(isSub(v) && subSubmerged(v))).flatMap((v) => marine.waterlines(v)), camera.position);
-    causeway?.setNight(world.night);
-    highway?.setNight(world.night);
-    baseView?.setNight(world.night);
-    airportView?.setNight(world.night);
+    causeway?.setNight(publicNight);
+    highway?.setNight(publicNight);
+    baseView?.setNight(publicNight);
+    airportView?.setNight(publicNight);
     // The drawbridges' leaves where the prediction has them (the own car drives on them), the gates on game time.
     if (debug.openBridges) sim.setBridges(sim.bridgeStates.map(() => ({ phase: LeafPhase.Open, since: 0 })), 1000);
     causeway?.update(sim.bridgeStates, sim.bridgeTick, sim.physics.bridgeAngles);
@@ -7986,7 +7999,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       // when it's MIAMI_RANGE_SLACK past that. Its blockout (streets, parks, buildings) only within MIAMI_ZONE_REACH.
       const d = miamiDistance(camera.position.x, camera.position.z, MIAMI_RANGE + MIAMI_RANGE_SLACK + 1);
       updateMiamiRange(d, now);
-      miamiView?.setNight(world.night);
+      miamiView?.setNight(publicNight);
       miamiView?.update(camera);
       // Finish the incremental ground build behind the loading screen. Drawing the water alone first
       // exposes a floating player and can take seconds per frame on a slow device.
@@ -8006,21 +8019,21 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     }
     ferries?.update(cx, cz, now / 1000, world.night, miamiView?.group ?? null);
     gladesCamp?.frame(camera.position);
-    gladesWorks?.setNight(world.night);
-    northPointWorks?.setNight(world.night);
-    stripWorks?.setNight(world.night);
-    stripPools?.setNight(world.night);
-    glades?.setNight(world.night);
-    cays?.setNight(world.night);
-    signs?.setNight(world.night);
-    resortLights?.setNight(world.night);
-    clubLucero.setNight(world.night);
-    lanternCafe?.setNight(world.night);
-    resortTower?.setNight(world.night);
-    terrace.setNight(world.night);
-    garden.setNight(world.night);
+    gladesWorks?.setNight(publicNight);
+    northPointWorks?.setNight(publicNight);
+    stripWorks?.setNight(publicNight);
+    stripPools?.setNight(publicNight);
+    glades?.setNight(publicNight);
+    cays?.setNight(publicNight);
+    signs?.setNight(world.night, banks);
+    resortLights?.setNight(publicNight);
+    clubLucero.setNight(publicNight);
+    lanternCafe?.setNight(publicNight);
+    resortTower?.setNight(publicNight);
+    terrace.setNight(publicNight);
+    garden.setNight(publicNight);
     garden.see(camera);
-    forecourt.setNight(world.night);
+    forecourt.setNight(publicNight);
     skydiveView.setNight(world.night);
     // The tower's glass mirrors the scene round it, captured from the tower: a few seconds into the session, on each new
     // in-game hour (so a noon capture never lights the glass at night), and again once the player has been near for a
@@ -8325,6 +8338,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     placeholder.dispose();
     for (const d of disposers) d();
     lamps.dispose();
+    shoulderLight.dispose();
     pointLights.dispose();
     destructionView.dispose();
     glassView.dispose();

@@ -1,3 +1,4 @@
+import { FULL_POWER, GridUniform, powerAt } from '../harbor-lighting';
 import * as THREE from 'three/webgpu';
 import { abs, attribute, color, dot, float, floor, fract, hash, mix, normalWorld, positionLocal, sin, smoothstep, step, texture, uniform, uv, vec3, vertexColor } from 'three/tsl';
 import type { Node } from 'three/webgpu';
@@ -54,6 +55,7 @@ export class Kit {
   private woken = new Map<string, Promise<void>>();
   private disposed = false;
   /** 0 by day, 1 at night: drives the window glow. */
+  readonly grid = new GridUniform();
   readonly night = uniform(0);
 
   private constructor(readonly pieces: KitPieces) {}
@@ -133,7 +135,7 @@ export class Kit {
     const fromLeft = fract(lit.mul(7.1)).greaterThan(0.5);
     const curtained = fromLeft.select(across.lessThan(drawn), across.greaterThan(float(1).sub(drawn)));
     const room = ceiling.mul(middle).mul(curtained.select(float(0.3), float(1)));
-    const glow = bulb.mul(lit.mul(lit)).mul(room).mul(this.night).mul(1.1);
+    const glow = bulb.mul(lit.mul(lit)).mul(room).mul(this.night).mul(this.grid.power).mul(1.1);
     const glass = new THREE.MeshStandardNodeMaterial({ color: 0x55707c, roughness: 0.06, metalness: 0.35 });
     glass.emissiveNode = glow;
     glass.name = 'glass';
@@ -184,7 +186,7 @@ export class Kit {
     const lit = step(hash(id), mix(float(0.4), float(0.55), glass));
     const brightness = hash(id.add(17.1)).mul(0.45).add(0.55);
     const bulb = mix(color(0xffb566), color(0xcfe0ff), hash(id.add(3.7)).pow(3));
-    m.emissiveNode = bulb.mul(brightness.mul(brightness)).mul(upperWin).mul(lit).mul(this.night).mul(1.1).mul(float(1).sub(roof));
+    m.emissiveNode = bulb.mul(brightness.mul(brightness)).mul(upperWin).mul(lit).mul(this.night).mul(this.grid.power).mul(1.1).mul(float(1).sub(roof));
     m.name = 'shell';
     this.shell = m;
     this.materials.set('shell', m);
@@ -247,8 +249,9 @@ export class Kit {
     return m;
   }
 
-  setNight(night: number): void {
+  setNight(night: number, banks = FULL_POWER): void {
     this.night.value = night;
+    this.grid.banks.value.copy(banks);
   }
 
   dispose(): void {
@@ -428,6 +431,7 @@ export class ChunkSkin {
   private ids: Set<number>;
   /** A warm light inside each building at night; it dims as the building comes down. */
   private lights: { light: THREE.PointLight; building: DestructibleBuilding }[] = [];
+  private banks = FULL_POWER.clone();
   private night = 0;
   private level: 0 | 1 = 0;
   /** Buildings whose rooms are drawn (near the camera), by index. */
@@ -605,8 +609,9 @@ export class ChunkSkin {
     return this.ids.has(index);
   }
 
-  setNight(night: number): void {
-    if (Math.abs(night - this.night) < 0.01) return;
+  setNight(night: number, banks = FULL_POWER): void {
+    if (Math.abs(night - this.night) < 0.01 && this.banks.equals(banks)) return;
+    this.banks.copy(banks);
     this.night = night;
     this.updateLights();
   }
@@ -614,7 +619,7 @@ export class ChunkSkin {
   private updateLights(): void {
     for (const { light, building } of this.lights) {
       const standing = 1 - this.destruction.downIn(building) / Math.max(1, building.count);
-      light.intensity = this.level === 0 ? CAFE_CANDELA * this.night * Math.max(0, standing * 2 - 1) : 0;
+      light.intensity = this.level === 0 ? CAFE_CANDELA * this.night * powerAt(this.banks, light.position) * Math.max(0, standing * 2 - 1) : 0;
     }
   }
 
