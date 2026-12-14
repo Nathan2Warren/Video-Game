@@ -20,6 +20,8 @@ If the squad moves too far from the streets, pending infected stay in the queue 
 
 Sidewalk corners are spawn points. Once an infected appears, it chases across open ground and follows solid edges when blocked. Broken panels open paths over the debris. Infected stand on the remaining floors and fall to the next supporting surface if a floor collapses.
 
+When ordinary infected spend two seconds making no progress toward a survivor above them, they look for an exposed edge. Two can brace for a third to climb onto a three-metre floor. More can follow while the pile holds. A larger group can reach up to seven metres. Knock down a supporting infected to bring the pile down. Crawlers and specialists stay out of the pile.
+
 Solo waves add 12 arrivals each round through wave 8. After that they add four per wave before squad scaling. Health levels off at 2.75 times base health on wave 8. Normal bite damage tops out at 30 on wave 7.
 
 ## Who spawns

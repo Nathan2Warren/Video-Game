@@ -1,3 +1,4 @@
+import { InfectedPiles, trackClimb } from './infected-piles';
 import { SquadFund } from './squad-fund';
 import { Barricades } from './barricades';
 import {
@@ -160,6 +161,7 @@ export interface Zombie {
   debrisVersion?: number;
   /** Keep to one side of an obstruction until the direct step clears it. */
   skirt?: number;
+  stranded?: { target: number; y: number; range: number; since: number } | undefined;
   nextBite: number;
   /** Tick the pending bite or stomp lands. Zero between attacks. */
   biteAt: number;
@@ -278,6 +280,7 @@ export class Zombies {
   private readonly routes = new Map<number, Route>();
   private readonly dirty = new Set<number>();
   private living: Zombie[] = [];
+  private readonly piles = new InfectedPiles();
   private readonly crowd = Array.from({ length: ZOMBIE_CAP }, () => ({ x: 0, y: 0, z: 0, radius: 0, fixed: false }));
   /** Pedestrians and officers turned in the current wave (see zombieTurnBudget), and the wave that count is for. */
   private turned = { wave: 0, count: 0 };
@@ -587,6 +590,7 @@ export class Zombies {
       // so the room starts the next game on a clean street.
       for (const id of this.zombies.keys()) this.routes.delete(id);
       this.zombies.clear();
+      this.piles.clear();
       this.barricades.reset();
       this.living = [];
       this.turned = { wave: 0, count: 0 };
@@ -630,6 +634,8 @@ export class Zombies {
     this.callAllies(up);
     // Only the infected hunt: with none on the street (any free-roam room), nobody needs gathering.
     const prey = this.zombies.size ? this.gather() : this.prey;
+    if (this.waves.phase === 'wave') this.piles.step(tick, this.living, prey, this.sim.physics, this.barricades);
+    else if (this.lastPhase === 'wave') this.piles.clear();
     const scare = tick % SCARE_EVERY === 0;
     for (const z of this.zombies.values()) {
       if (z.health <= 0) {
@@ -646,6 +652,7 @@ export class Zombies {
         z.y = physics.aboveDebris(z.x, z.y, z.z);
         z.debrisVersion = physics.debrisVersion;
       }
+      if (this.piles.held.has(z)) continue;
       this.move(z, prey, tick);
       // A missing slab can leave a stationary infected unsupported. Catch the first
       // floor below it, including an intermediate storey, with the player's foot probe.
@@ -967,7 +974,7 @@ export class Zombies {
       out.push({ id: a.id, x: a.x, y: a.y, z: a.z, yaw: a.yaw, health: a.health, running: a.health > 0 && !a.downUntil && a.speed > ALLY_WALK_SPEED * 1.5, look: POLICE_LOOK + (a.id & 1), down: a.health > 0 && a.downUntil > 0 });
     }
     for (const z of this.zombies.values()) {
-      out.push({ id: z.id, x: z.x, y: z.y, serverHeight: true, z: z.z, yaw: z.yaw, health: z.health, running: z.health > 0 && !z.downUntil && !z.crawling && (z.runner || this.special.running(z.id)), look: z.wore >= 0 ? z.wore : zombieLook(z.body), down: z.health > 0 && z.downUntil > 0, crawl: z.crawling, bite: z.biteAt > 0 });
+      out.push({ id: z.id, x: z.x, y: z.y, serverHeight: true, act: this.piles.held.get(z) || 0, z: z.z, yaw: z.yaw, health: z.health, running: z.health > 0 && !z.downUntil && !z.crawling && (z.runner || this.special.running(z.id)), look: z.wore >= 0 ? z.wore : zombieLook(z.body), down: z.health > 0 && z.downUntil > 0, crawl: z.crawling, bite: z.biteAt > 0 });
     }
     return out;
   }
@@ -1168,7 +1175,7 @@ export class Zombies {
       p.y = z.y;
       p.z = z.z;
       p.radius = z.strain === 'brute' ? 0.54 : 0.38;
-      p.fixed = !!z.downUntil || (z.strain !== 'ordinary' && this.special.committed(z.id));
+      p.fixed = this.piles.held.has(z) || !!z.downUntil || (z.strain !== 'ordinary' && this.special.committed(z.id));
     }
     // Follow-up passes handle neighbours displaced by the first. At most 32 living infected.
     for (let pass = 0; pass < 3; pass++) {
@@ -1285,6 +1292,7 @@ export class Zombies {
         best = Math.hypot(lured.x - z.x, lured.z - z.z);
       }
     } else if (z.lure && tick >= z.lureUntil) z.lure = 0;
+    trackClimb(z, target, best, tick);
     if (!target) return;
     if (z.strain !== 'ordinary' && this.special.act(z, target, best, tick, this.waves.wave)) return;
     const speed = z.crawling ? ZOMBIE_CRAWL_SPEED : (z.runner ? zombieRunSpeed(this.waves.wave) : zombieWalkSpeed(this.waves.wave)) * this.special.speed(z, target.id);

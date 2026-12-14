@@ -1,3 +1,4 @@
+import { PILE_BRACE, PILE_CLIMB } from '@game/shared';
 import * as THREE from 'three/webgpu';
 import { describe, expect, it } from 'vitest';
 import { dropInfectedPose, poseInfected, unposeInfected, type InfectedFrame } from './infected';
@@ -70,6 +71,19 @@ describe('infected posture on the street rigs', () => {
     poseInfected(root, { ...awake, time: frame.time + 0.25 });
     expect(at('R_Hand').y - start.y).toBeGreaterThan(0.15);
     expect(gaze().y).toBeGreaterThan(-0.2);
+  });
+
+  it('braces with both hands and alternates the high grip on the climb', async () => {
+    const { root, at } = await body(2);
+    poseInfected(root, { ...frame, pile: PILE_BRACE });
+    for (const side of ['L', 'R']) expect(at(side + '_Hand').y).toBeGreaterThan(at(side + '_UpperArm').y);
+    unposeInfected(root);
+    poseInfected(root, { ...frame, pile: PILE_CLIMB, time: 1.1 }); // begin the stance crossfade
+    for (const sign of [1, -1]) {
+      unposeInfected(root);
+      poseInfected(root, { ...frame, pile: PILE_CLIMB, time: (sign === 1 ? 4.5 : 5.5) * Math.PI / 7 });
+      expect((at('R_Hand').y - at('L_Hand').y) * sign).toBeGreaterThan(0.2);
+    }
   });
 
   it('raises both hands above the head only as the Brute winds up', async () => {

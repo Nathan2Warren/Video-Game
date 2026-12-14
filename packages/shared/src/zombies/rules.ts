@@ -3,6 +3,10 @@ import { isMarchLook, MARCH_LOOK, MARCHER_LOOKS } from '../world/pilar-march';
 import { KNOCKDOWN_TICKS } from '../combat';
 import { CAMP_LOOK, isCampLook, LUCERO_LOOK, officerBody, POLICE_LOOK } from '../net/codec';
 
+/** Infected use the pedestrian action field for their pose on a pile. */
+export const PILE_BRACE = 1;
+export const PILE_CLIMB = 2;
+
 /**
  * Zombie Survival: co-op waves in a living city. Pure and deterministic (the clock is the server tick), so the server
  * owns one `ZombieWaves` per room and tests drive it with plain numbers.
