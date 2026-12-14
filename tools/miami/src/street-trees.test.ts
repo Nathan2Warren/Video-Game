@@ -54,7 +54,8 @@ describe('Miami street trees (#1445)', () => {
     expect(dropped.length).toBeLessThan(150);
     const grid = new PointGrid(8);
     for (const m of mapped) grid.add(m.x, m.z);
-    const near = trees.filter((t) => t.source !== 'mapped' && grid.any(t.x, t.z, MIAMI_TREE_MAPPED_CLEAR));
+    // (Lummus Park's clump mates stand round their mapped palm by design: lummus.test.ts checks them.)
+    const near = trees.filter((t) => t.source !== 'mapped' && t.source !== 'lummus' && grid.any(t.x, t.z, MIAMI_TREE_MAPPED_CLEAR));
     expect(near.length).toBe(0);
   });
 

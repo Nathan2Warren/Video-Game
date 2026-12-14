@@ -23,6 +23,7 @@
     "./miami-ocean-drive": "./src/world/miami/ocean-drive.ts",
     "./miami-poly": "./src/world/miami/poly-source.ts",
     "./miami-stations": "./src/world/miami/stations.ts",
+    "./miami-lummus": "./src/world/miami/lummus-view-data.ts",
     "./miami-towers": "./src/world/miami/towers-entry.ts"
   },
   "scripts": {

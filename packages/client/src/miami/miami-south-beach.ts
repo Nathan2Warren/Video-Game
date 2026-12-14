@@ -6,6 +6,7 @@ import type { DistrictPlan } from './district';
 import { HeroDistricts } from './hero-districts';
 import { StationsView } from './stations-view';
 import { RescueHqView } from './rescue-hq-view';
+import { LummusView } from './lummus-view';
 
 export const plan: DistrictPlan = {
   id: 'south-beach',
@@ -22,6 +23,9 @@ export const plan: DistrictPlan = {
     yield;
     d.rescue = new RescueHqView();
     d.group.add(d.rescue.group);
+    yield;
+    d.lummus = new LummusView(d.options.field, d.options.trees.profile);
+    d.group.add(d.lummus.group);
     yield;
     buildMarina(d, marinaLayout());
     yield;

@@ -16,6 +16,7 @@
     "miami:hash": "pnpm --filter @game/miami hash",
     "miami:lamps": "pnpm --filter @game/assets exec tsx ../miami/src/street-lights.ts",
     "miami:trees": "pnpm --filter @game/assets exec tsx ../miami/src/street-trees.ts",
+    "miami:lummus": "pnpm --filter @game/assets exec tsx ../miami/src/lummus.ts",
     "miami:furniture": "pnpm --filter @game/assets exec tsx ../miami/src/street-furniture.ts",
     "assets:audit": "pnpm --filter @game/assets audit",
     "assets:credits": "pnpm --filter @game/assets credits",

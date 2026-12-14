@@ -26,7 +26,7 @@ export const MIAMI_TREE_SPECIES = ['coconut', 'royal', 'oak', 'ornamental', 'sea
 export type MiamiTreeSpecies = (typeof MIAMI_TREE_SPECIES)[number];
 
 /** Where a tree comes from, in the table's enum order. */
-export const MIAMI_TREE_SOURCES = ['mapped', 'street', 'park', 'yard', 'hedge'] as const;
+export const MIAMI_TREE_SOURCES = ['mapped', 'street', 'park', 'yard', 'hedge', 'lummus'] as const;
 export type MiamiTreeSource = (typeof MIAMI_TREE_SOURCES)[number];
 
 /** The model family a species is drawn with (the existing assets). */
@@ -159,8 +159,43 @@ const HEDGE_PARKS = new Set(['park', 'garden', 'grass', 'recreation_ground']);
 /** A mapped tree's species in a park, garden or lawn: mostly palms (Miami's parks are palm-planted), some shade trees. */
 const MAPPED_IN_AREA: Mix = { coconut: 0.65, royal: 0.1, oak: 0.25 };
 
-/** Parks this ticket leaves to another: Lummus Park's palm rows and dune (#1446). */
+/** Parks the general rules leave alone: Lummus Park, planted by its own pass (#1446, `lummusTrees`). */
 const PARKS_ELSEWHERE = /lummus/i;
+
+/**
+ * Lummus Park's planting (#1446): "recurrent clusters of tall coconut palms" over the lawn (the packet's visual
+ * specification) and the sea grape on its dune. Every mapped tree in the park is a clump's first palm with 1 to 3 more
+ * round it; clumps of 2 to 4 fill the lawn's open stretches about every `clumpGap` metres (the 2023 Ocean Drive photo:
+ * from the sidewalk they screen most of the sea); the dune's scrub is sea grape thicket and its heath sea grape in
+ * patches. Estimates from the photos, docs/miami/approximations.md "Lummus Park".
+ */
+export const LUMMUS_PLANTING = {
+  /** A mapped palm's clump mates: how many (inclusive range) and how far from it (m). */
+  mates: [1, 2] as const,
+  mateRing: [1.6, 3.4] as const,
+  /** Lawn clumps: palms each, their ring (m), and no clump within this of another or of a mapped palm (m). */
+  clump: [2, 3] as const,
+  clumpRing: [1.5, 3.2] as const,
+  clumpGap: 17,
+  /** Lawn darts per m² of the park's box (enough to fill every gap; the gap rule thins them). */
+  dartsPerM2: 1 / 40,
+  /** A palm's clearance from a drawn path's edge, and from another palm (m). */
+  pathClear: 1.5,
+  palmGap: 1.3,
+  /** Sea grape per m² in the dune's scrub (a closed thicket) and its heath (patches among dune grass). */
+  scrubPerM2: 1 / 9,
+  heathPerM2: 1 / 16,
+  /** No sea grape within this of another (m). */
+  grapeGap: 2.2,
+} as const;
+
+/** Lummus Park's OpenStreetMap way (OSM also names a Downtown park "Lummus Park"). */
+export const LUMMUS_PARK_OSM = 'w76677464';
+/** The dune east of the park reaches past its outline: sea grape is planted this far east of its box (m). */
+const LUMMUS_DUNE_REACH = 160;
+
+/** The dune's classes (OSM heath and scrub polygons on the park's seaward edge). */
+const DUNE_CLASSES = new Set(['heath', 'scrub']);
 
 /** One tree. World metres. */
 export interface MiamiTree {
@@ -183,6 +218,8 @@ export interface MiamiTree {
 export interface MiamiTreeArea {
   readonly class: string;
   readonly name?: string | null;
+  /** The OpenStreetMap way or relation (landuse.json `osm`). */
+  readonly osm?: string | null;
   readonly outline: readonly (readonly [number, number])[];
   readonly holes?: readonly (readonly (readonly [number, number])[])[];
 }
@@ -199,6 +236,8 @@ export interface MiamiTreeInput {
   readonly keepOut?: (x: number, z: number) => boolean;
   /** Pools, ponds and fountains: no tree in them. */
   readonly wet: readonly MiamiTreeArea[];
+  /** Sand, pitches and playgrounds (landuse.json): Lummus Park's lawn clumps stay off them (#1446). */
+  readonly bare?: readonly MiamiTreeArea[];
   /** The density hint per 64 m cell (grid.ts miamiCellKey), 0..1. */
   readonly density: ReadonlyMap<number, number>;
   /** The shoreline's lines (world metres, shoreline.json): sea grape hedges where a park meets the water. */
@@ -601,6 +640,9 @@ export function miamiTreePoses(input: MiamiTreeInput): MiamiTree[] {
       }
     }
   }
+  // Lummus Park (#1446), last of the placement rules so every tree above stays where it was.
+  lummusTrees(input, new AreaIndex(input.areas.filter((a) => a.osm === LUMMUS_PARK_OSM)), areas, (x, z) => clearOf(drawn, x, z), (x, z) => footprints.inside(x, z) || wet.at(x, z) >= 0 || lamps.any(x, z, MIAMI_TREE_LAMP_CLEAR) || !!input.keepOut?.(x, z), out);
+
   // Off the crossings' decks and ramps, and out from under them where the crown would reach the deck (every source,
   // the mapped trees too: an OpenStreetMap point under a viaduct is a tree at street level whose crown would show
   // through the road above). Last, so every rule above places the same trees it did before.
@@ -608,6 +650,92 @@ export function miamiTreePoses(input: MiamiTreeInput): MiamiTree[] {
   if (!decks) return out;
   const groundY = input.groundY ?? (() => MIAMI_GROUND_DATUM);
   return out.filter((t) => !decks.clash(t.x, t.z, t.height, groundY(t.x, t.z), MIAMI_TREE_DECK_MARGIN, MIAMI_TREE_CROWN[MIAMI_TREE_SPECS[t.species].model], MIAMI_TREE_ON_ROAD));
+}
+
+/**
+ * Lummus Park's palms and dune (#1446, LUMMUS_PLANTING): appended to `out`. `pathClear(x, z)` is the clearance from
+ * the nearest drawn street or path's edge; `blocked` a footprint, pool, lamp or hero site.
+ */
+function lummusTrees(
+  input: MiamiTreeInput,
+  park: AreaIndex,
+  areas: AreaIndex,
+  pathClear: (x: number, z: number) => number,
+  blocked: (x: number, z: number) => boolean,
+  out: MiamiTree[],
+): void {
+  if (!park.areas.length) return;
+  const P = LUMMUS_PLANTING;
+  const bare = new AreaIndex(input.bare ?? []);
+  const dune = (x: number, z: number): string | null => {
+    const k = areas.at(x, z);
+    if (k >= 0 && DUNE_CLASSES.has(areas.areas[k]!.class)) return areas.areas[k]!.class;
+    // The first area containing a point wins: look past a park to a dune polygon inside it.
+    const { cx, cz } = miamiCellOf(x, z);
+    for (const i of areas.inCell(miamiCellKey(cx, cz))) {
+      const a = areas.areas[i]!;
+      const b = areas.boxes[i]!;
+      if (DUNE_CLASSES.has(a.class) && x >= b.w && x <= b.e && z >= b.n && z <= b.s && inArea(a, x, z)) return a.class;
+    }
+    return null;
+  };
+  const palms = new PointGrid(8);
+  const grapes = new PointGrid(8);
+  for (const t of out) if (t.species === 'seagrape') grapes.add(t.x, t.z);
+  const lawn = (x: number, z: number): boolean => park.at(x, z) >= 0 && bare.at(x, z) < 0 && dune(x, z) === null && pathClear(x, z) >= P.pathClear && !blocked(x, z);
+  const plant = (x: number, z: number, from: number | undefined): void => {
+    out.push(grow(x, z, 'coconut', 'lummus', from));
+    palms.add(x, z);
+  };
+  // A clump round (cx, cz): n palms on a ring, leaning out from its middle.
+  const clump = (cx: number, cz: number, n: number, ring: readonly [number, number], salt: number): void => {
+    const turn = posHash(cx, cz, salt) * Math.PI * 2;
+    for (let i = 0; i < n; i++) {
+      const a = turn + (i * Math.PI * 2) / n + (posHash(cx, cz, salt + 1 + i) - 0.5) * 0.9;
+      const r = ring[0] + (ring[1] - ring[0]) * posHash(cx, cz, salt + 11 + i);
+      const x = cx + Math.sin(a) * r;
+      const z = cz + Math.cos(a) * r;
+      if (!lawn(x, z) || palms.any(x, z, P.palmGap)) continue;
+      plant(x, z, a);
+    }
+  };
+  const count = (range: readonly [number, number], u: number): number => range[0] + Math.min(range[1] - range[0], Math.floor(u * (range[1] - range[0] + 1)));
+
+  // The mapped palms (placed above as coconuts) each get their clump mates.
+  const mapped = input.mapped.filter(([x, z]) => park.at(x, z) >= 0);
+  for (const [x, z] of mapped) palms.add(x, z);
+  for (const [x, z] of mapped) clump(x, z, count(P.mates, posHash(x, z, 40)), P.mateRing, 41);
+
+  // Lawn clumps in the open stretches, by seeded darts over each park's box.
+  park.boxes.forEach((b, pi) => {
+    const rng = createRng(lampSeed(`lummus:${pi}`));
+    const darts = Math.round((b.e - b.w) * (b.s - b.n) * P.dartsPerM2);
+    for (let k = 0; k < darts; k++) {
+      const x = b.w + rng.next() * (b.e - b.w);
+      const z = b.n + rng.next() * (b.s - b.n);
+      if (!lawn(x, z) || palms.any(x, z, P.clumpGap)) continue;
+      plant(x, z, undefined);
+      clump(x, z, count(P.clump, posHash(x, z, 60)) - 1, P.clumpRing, 61);
+    }
+  });
+
+  // The dune: sea grape through its scrub (thicket) and heath (patches), in the park's box.
+  park.boxes.forEach((pb, pi) => {
+    const b = { ...pb, e: pb.e + LUMMUS_DUNE_REACH };
+    const rng = createRng(lampSeed(`lummus-dune:${pi}`));
+    const darts = Math.round((b.e - b.w) * (b.s - b.n) * P.scrubPerM2 * 3);
+    for (let k = 0; k < darts; k++) {
+      const x = b.w + rng.next() * (b.e - b.w);
+      const z = b.n + rng.next() * (b.s - b.n);
+      const cls = dune(x, z);
+      if (!cls) continue;
+      // Heath keeps its share by a second draw: its density over the scrub's.
+      if (cls === 'heath' && rng.next() > P.heathPerM2 / P.scrubPerM2) continue;
+      if (pathClear(x, z) < 1 || blocked(x, z) || grapes.any(x, z, P.grapeGap) || palms.any(x, z, 2)) continue;
+      out.push(grow(x, z, 'seagrape', 'lummus'));
+      grapes.add(x, z);
+    }
+  });
 }
 
 /** Trees in a 256 m tile (grid.ts), by tile key: what a reader takes near it. */

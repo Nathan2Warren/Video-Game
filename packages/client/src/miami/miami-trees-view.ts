@@ -42,6 +42,9 @@ const OAK_CARDS = { low: 420, medium: 600, high: 700 } as const;
 const SCRUB_RANGE = { low: 160, medium: 260, high: 340 } as const;
 /** Instances are picked again once the camera has moved this far (m) or turned this much (radians). */
 const REPICK = 4;
+/** Lummus Park's clump palms (#1446) on Low: every other one is left out and the rest go to the card past the lighter
+ * palm, since Low's flora budget (80k triangles along Ocean Drive) has no room for a few hundred more palm models. */
+const LUMMUS_SOURCE = MIAMI_TREE_SOURCES.indexOf('lummus');
 const RETURN = 0.12;
 /** The near palms out of view still draw within this of the view (their shadows can fall into it). */
 const SHADOW_REACH = 25;
@@ -327,11 +330,12 @@ export class MiamiTreesView {
         const y = this.footY[i]!;
         const seen = this.frustum.intersectsSphere(this.sphere.set(this.p.set(r.x[i]!, y + h * 0.55, r.z[i]!), h * 0.6 + 1));
         if (model === 'palm') {
+          if (tier === 'low' && r.source[i] === LUMMUS_SOURCE && i % 2 === 1) continue;
           let band: Band | null;
           if (d <= palmNear) band = seen || (prof.propShadows && d < SHADOW_REACH) ? b.palm[0]! : null;
           else if (!seen) band = null;
           else if (d <= Math.min(palmDistant, modelRange)) band = b.palm[1]!;
-          else if (d <= modelRange) band = b.palm[2]!;
+          else if (d <= modelRange && !(tier === 'low' && r.source[i] === LUMMUS_SOURCE)) band = b.palm[2]!;
           else if (d <= PALM_CARD_RANGE) band = b.card;
           else band = null;
           if (!band) continue;

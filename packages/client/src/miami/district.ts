@@ -11,6 +11,7 @@ import { MiamiFurnitureView } from './furniture-view';
 import type { BayfrontParkView } from './bayfront-park-view';
 import type { MarinaView } from './marina-view';
 import type { StationsView } from './stations-view';
+import type { LummusView } from './lummus-view';
 import type { RescueHqView } from './rescue-hq-view';
 import { drain, stepFor } from './miami-ground';
 import { MiamiLampsView } from './miami-lamps-view';
@@ -47,6 +48,7 @@ export class District {
   lamps: MiamiLampsView | null = null;
   trees: MiamiTreesView | null = null;
   stations: StationsView | null = null;
+  lummus: LummusView | null = null;
   rescue: RescueHqView | null = null;
   park: BayfrontParkView | null = null;
   marina: MarinaView | null = null;
@@ -120,6 +122,7 @@ export class District {
     this.lamps?.update(camera.position.x, camera.position.z);
     this.trees?.update(camera);
     this.stations?.update(camera.position);
+    this.lummus?.update(camera.position);
   }
 
   setNight(value: number): void {
@@ -130,6 +133,7 @@ export class District {
     this.park?.setNight(value);
     this.marina?.setNight(value);
     this.rescue?.setNight(value);
+    this.lummus?.setNight(value);
   }
 
   dispose(): void {
@@ -147,5 +151,6 @@ export class District {
     this.deck?.dispose();
     this.stations?.dispose();
     this.rescue?.dispose();
+    this.lummus?.dispose();
   }
 }

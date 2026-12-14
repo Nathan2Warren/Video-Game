@@ -2382,3 +2382,10 @@ Name rules (`nameRule` in `landmarks.json`, `tools/miami/py/name_rules.py`): eve
 
 Marinas and island sights whose data name is a business's own (`RENAMED` in the generator, vetoable like the parodies): EPIC Marina is River Mouth Marina, Vice City Marina is Brickell Bay Marina, the Fisher Island Club's marinas are Fisher Island marina and Fisher Island mansion marina, Venetian Marina & Yacht Club is Sea Isle Marina (its former name, which the ticket uses), Jungle Island is Watson Island gardens (`watson-gardens`), and Terminal B drops "Pearl of Miami".
 
+
+## Lummus Park (#1446)
+Estimates from photos (the 2011 Lummus Park and 2023 Ocean Drive photos); no source gives these numbers.
+- Palm clumps: each mapped palm in the park gets 1 to 3 mates 1.6 to 3.4 m off; clumps of 2 to 4 fill the lawn about every 15 m, off sand, pitches, the playground and 1.5 m clear of paths (`LUMMUS_PLANTING`, street-trees.ts).
+- Dune: sea grape one per 9 m² through the OSM scrub and one per 16 m² through the heath, with sea-oat tufts one per 5 m² on the heath; dressed only from 5th to 15th (the park's box, 160 m seaward). The 5th to 7th dune line is the OSM polygons as they are.
+- Walkovers: every path crossing the dune gets a shower 3 m to the side of its seaward end and a pair of low path lamps at each end; positions are ours.
+- Concessions: two rows of five umbrella sets (one umbrella, two loungers) either side of each stand, 9 m clear of it, 3 and 8 m seaward; one colour per stand (navy, yellow, royal blue, teal). No sunbathers or colliders yet (#1532).

@@ -43,6 +43,7 @@ export interface StreetTreesDoc {
 interface LanduseItem {
   class: string;
   name?: string | null;
+  osm?: string | null;
   point?: [number, number];
   outline?: [number, number][];
   holes?: [number, number][][];
@@ -50,6 +51,9 @@ interface LanduseItem {
 
 /** Land use classes no tree stands in. */
 const WET = new Set(['swimming_pool', 'pond', 'fountain', 'water', 'canal', 'river', 'drain', 'stream']);
+
+/** Land use classes Lummus Park's lawn clumps stay off (#1446; not `beach`, whose polygon runs under the park). */
+const BARE = new Set(['sand', 'pitch', 'playground']);
 
 /** The placement's inputs, read from the committed data. */
 export function streetTreesInput(): MiamiTreeInput {
@@ -59,9 +63,10 @@ export function streetTreesInput(): MiamiTreeInput {
   // landuse.json is packet-local, placed through the frame (#1644).
   const landuse = readPlaced<{ items: LanduseItem[] }>('landuse.json').items;
   const mapped = landuse.filter((i) => i.class === 'tree' && i.point).map((i) => i.point!);
-  const area = (i: LanduseItem): MiamiTreeArea => ({ class: i.class, name: i.name ?? null, outline: i.outline!, holes: i.holes ?? [] });
+  const area = (i: LanduseItem): MiamiTreeArea => ({ class: i.class, name: i.name ?? null, osm: i.osm ?? null, outline: i.outline!, holes: i.holes ?? [] });
   const areas = landuse.filter((i) => i.outline && i.outline.length >= 3 && i.class in MIAMI_PLANTING).map(area);
   const wet = landuse.filter((i) => i.outline && i.outline.length >= 3 && WET.has(i.class)).map(area);
+  const bare = landuse.filter((i) => i.outline && i.outline.length >= 3 && BARE.has(i.class)).map(area);
   // vegetation-density.json is packet-local (its meta): each cell's centre to the world, then its key.
   const density = new Map<number, number>();
   for (const c of (read('vegetation-density.json') as { items: { center: [number, number]; density: number }[] }).items) {
@@ -77,7 +82,7 @@ export function streetTreesInput(): MiamiTreeInput {
     return [w.x, w.z] as const;
   });
   // The crossings' decks and ramps (MI4), as the game builds them: no tree on, under or poking through one.
-  return { streets, furniture, blockout: decodeBlockout(MIAMI_BLOCKOUT_DATA), mapped, areas, wet, density, lamps, shore, keepOut: heroKeepOut(), ...deckClear() };
+  return { streets, furniture, blockout: decodeBlockout(MIAMI_BLOCKOUT_DATA), mapped, areas, wet, bare, density, lamps, shore, keepOut: heroKeepOut(), ...deckClear() };
 }
 
 const r2 = (v: number): number => Math.round(v * 100) / 100;

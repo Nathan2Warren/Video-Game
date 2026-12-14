@@ -103,7 +103,7 @@ export function canopy(tint: THREE.Color): THREE.BufferGeometry {
 }
 
 /** Dune grass blades on a transparent canvas: sea oats, green at the root and straw at the tips. */
-function grassTexture(): THREE.CanvasTexture {
+export function grassTexture(): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 128;
   canvas.height = 128;
