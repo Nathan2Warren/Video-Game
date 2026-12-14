@@ -22,6 +22,19 @@ describe('Zombie Survival barricades', () => {
   });
   afterEach(() => room.dispose());
 
+  it('removes an unsupported panel on a collapse and broadcasts the removal', () => {
+    expect(walls.build(room.sim, p, 0, 0, [], fund)).toBe('Built');
+    walls.flush([1], () => {});
+    walls.checkSupport(room.sim);
+    expect(walls.panels).toHaveLength(1);
+    // Model loss of the floor under a raised build without relying on a particular authored tower.
+    walls.panels[0]!.y += 5;
+    walls.checkSupport(room.sim);
+    const sent: BarricadesMessage[] = [];
+    walls.flush([1], (_, m) => sent.push(m));
+    expect(sent.map((m) => m.panels)).toEqual([[]]);
+  });
+
   it('prices placement, damage, a repair from the other side, a breach and a stale repair', () => {
     expect(walls.build(room.sim, p, 0, 0, [], fund)).toBe('Built');
     const panel = walls.panels[0]!;

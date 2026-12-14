@@ -48,3 +48,7 @@ The server limits moving traffic, walkers and fresh police responses to these pe
 | Isolation | 0 | 0 | 0 |
 
 Parked transport remains available. Crime still generates heat. Existing pursuers keep their orders and the outbreak squad can withdraw out of sight from Grid failure onward. Normal recruitment resumes after results.
+
+## Damage between waves
+
+On Harbor Key and its beach, damaged buildings and broken windows last through the result screen, even if everyone drives away. Fire still burns out. A panel remains until destroyed, replaced or deprived of its support. Other districts keep their repair and unloading rules. The server restores the map before the next squad starts, including when the last player leaves after reconnect grace.

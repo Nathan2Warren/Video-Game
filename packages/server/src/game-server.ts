@@ -463,7 +463,10 @@ export async function startGameServer(options: GameServerOptions): Promise<GameS
         observeRun(slot, net);
       }
       // Nobody is watching the result screen. Let the next squad start a fresh run right away.
-      waves.nextAt = slot.room.tick;
+      if (waves.phase === 'over') {
+        waves.nextAt = slot.room.tick;
+        slot.room.zombies.step(slot.room.tick);
+      }
     }
     rooms.touch(slot);
     // An empty server costs no CPU.

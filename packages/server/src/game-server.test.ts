@@ -900,13 +900,18 @@ describe('Zombie Survival leaderboard', () => {
     const hello = await survivor.hello();
     const room = await startWave(hello);
     room.zombies.damage([...room.zombies.zombies.keys()][0]!, 999, room.tick, hello.playerId);
+    room.glass.breakNear(-17, 3, -198, 30);
+    expect(room.glass.count).toBeGreaterThan(0);
     survivor.ws.terminate();
     await survivor.closed;
     expect(await read()).toEqual({ runs: [] });
     const back = enter(server.url, hello.room, hello.resume);
     expect((await back.hello()).resumed).toBe(true);
+    expect(room.glass.count).toBeGreaterThan(0);
     back.ws.close(CloseCode.Leave, 'menu');
     await waitFor(() => room.players.size === 0);
+    expect(room.glass.count).toBe(0);
+    expect(room.zombies.waves.phase).toBe('idle');
     expect(await read()).toEqual({ runs: [{ wave: 1, kills: 1, players: 1, names: ['Guest'], finishedAt: expect.any(Number) }] });
   });
 

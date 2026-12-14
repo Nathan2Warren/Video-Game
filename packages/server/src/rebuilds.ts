@@ -29,6 +29,8 @@ export class Rebuilds {
   private pending: number[] = [];
   /** Holds a building's rebuild while it says so (a building still on fire). */
   holdIf?: (b: DestructibleBuilding) => boolean;
+  /** Only the ordinary repair timer. Evictions, safety caps and explicit resets stay authoritative. */
+  keepDamage?: (x: number, z: number) => boolean;
 
   /** `onRestore` moves every reader of the destruction log to the same place in the shortened log (and mends the building's glass). */
   constructor(
@@ -60,7 +62,7 @@ export class Rebuilds {
     for (const index of [...this.lastHit.keys()].sort((a, b) => a - b)) {
       const b = d.building(index);
       const hit = this.lastHit.get(index)!;
-      if (!b || tick - hit < this.after || this.watched(b) || this.occupied(b) || this.holdIf?.(b)) continue;
+      if (!b || tick - hit < this.after || this.keepDamage?.(b.footprint.x, b.footprint.z) || this.watched(b) || this.occupied(b) || this.holdIf?.(b)) continue;
       this.restore(b);
     }
   }

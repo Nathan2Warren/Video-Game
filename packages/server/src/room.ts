@@ -13,6 +13,7 @@ import type { MiamiFurnitureRecords, MiamiLampRecords, MiamiTreeRecords } from '
 import { Districts } from './districts';
 import { ShopClerks } from './shop-clerks';
 import {
+  HARBOR_KEY, insideLand,
   severs,
   hasBase,
   jackEject,
@@ -502,6 +503,9 @@ export class Room {
     this.combat.glass = this.glass;
     // A shot-out window's hole is cut out of its wall, so people climb through it (window-holes.ts).
     this.sim.useGlass(this.glass.map);
+    if (this.mode === 'zombies') {
+      this.glass.keepDamage = this.rebuilds.keepDamage = (x, z) => insideLand(HARBOR_KEY, x, z) || insideLand(HARBOR_BEACH, x, z);
+    }
     this.glass.onChange = (id, level) => this.sim.setPaneGone(id, level === PANE_GONE);
     if (options.glassAt) this.glass.breakNear(options.glassAt.x, options.glassAt.y, options.glassAt.z, options.glassAt.r);
     this.buildingFire = new BuildingFire(this.sim, {
@@ -1412,6 +1416,7 @@ export class Room {
   private breakFallenGlass(): void {
     const d = this.sim.destruction;
     const { order } = d;
+    if (order.length > this.fallenSeen && this.mode === 'zombies') this.zombies.barricades.checkSupport(this.sim);
     if (order.length - this.fallenSeen > FALL_GLASS_BATCH) {
       // A big collapse: one pass over the panes near all its pieces.
       const boxes = [];

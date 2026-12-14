@@ -46,16 +46,25 @@ function clearSite(sim: Simulation, p: Feet, panel: Barricade): boolean {
   const y = world.roadAt(x, z, p.y);
   panel.y = y;
   if (Math.abs(y - p.y) > 0.3) return false;
+  if (!supported(sim, panel)) return false;
+  // Like the existing rotor clearance test, ignore players but include static walls and parked vehicles.
+  return !world.airBlocked(-1, { x: BARRICADE_HALF_SPAN, y: 0.6, z: DEPTH }, x, y + 0.76, z,
+    { x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) });
+}
+
+function supported(sim: Simulation, panel: Barricade): boolean {
+  const { x, y, z, yaw } = panel;
+  const c = Math.cos(yaw);
+  const s = Math.sin(yaw);
+  const world = sim.physics;
   for (let i = -4; i <= 4; i++) {
     const offset = i * BARRICADE_HALF_SPAN / 4;
     const px = x + c * offset;
     const pz = z - s * offset;
-    const hit = world.raycast(px, y + 0.5, pz, 0, -1, 0, 0.65);
+    const hit = world.raycast(px, y + 0.5, pz, 0, -1, 0, 0.65, () => true);
     if (!hit || Math.abs(hit.t - 0.5) > 0.14 || y + 0.5 - hit.t < (poolSurfaceAt(px, pz) ?? WATER_LEVEL)) return false;
   }
-  // Like the existing rotor clearance test, ignore players but include static walls and parked vehicles.
-  return !world.airBlocked(-1, { x: BARRICADE_HALF_SPAN, y: 0.6, z: DEPTH }, x, y + 0.76, z,
-    { x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) });
+  return true;
 }
 
 export class Barricades {
@@ -75,6 +84,15 @@ export class Barricades {
     for (const id of this.changed ? ids : this.newcomers) send(id, event);
     this.newcomers.clear();
     this.changed = false;
+  }
+
+  /** Recheck only when chunks fell, never on a timer or just because nobody is nearby. */
+  checkSupport(sim: Simulation): void {
+    for (let i = this.panels.length - 1; i >= 0; i--) {
+      if (supported(sim, this.panels[i]!)) continue;
+      this.panels.splice(i, 1);
+      this.changed = true;
+    }
   }
 
   reset(): void {

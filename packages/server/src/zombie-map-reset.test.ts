@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { CITY_WITH_BASE, initPhysics, MAX_HEALTH, MessageType, type RebuildMessage } from '@game/shared';
+import { CITY_WITH_BASE, GLASS_REPAIR_TICKS, initPhysics, MAX_HEALTH, TICK_HZ, ZOMBIE_ZONE, MessageType, type RebuildMessage } from '@game/shared';
 import { Room } from './room';
 
 beforeAll(() => initPhysics());
@@ -77,6 +77,60 @@ describe('Zombie Survival map reset between games', () => {
     // A newcomer hears of no losses.
     const late = room.addPlayer();
     expect(room.takeChunks(late.id)).toEqual([]);
+  });
+
+  it('keeps Harbor Key ruins, broken panes and supported panels through absence, a breather and results', () => {
+    room = new Room(CITY_WITH_BASE, { mode: 'zombies', rebuildAfter: 30 });
+    const free = new Room(CITY_WITH_BASE, { mode: 'free', rebuildAfter: 30 });
+    try {
+      const walls = room.zombies.barricades;
+      expect(walls.build(room.sim, { ...ZOMBIE_ZONE, y: 0 }, 0, 0, [], { spend: () => true })).toBe('Built');
+      for (const r of [room, free]) {
+        const id = r.addPlayer().id;
+        r.step();
+        const d = r.sim.destruction;
+        const damage = (name: string) => {
+          const b = d.buildings.find((site) => site.id === name)!;
+          const f = b.footprint;
+          r.sim.breakChunks(d.near(f.x + f.w / 2, 1, f.z, 3));
+          expect(d.downIn(b)).toBeGreaterThan(0);
+          return b;
+        };
+        const shop = damage('deco-w1');
+        const mainland = damage('shops-s1');
+        expect(r.glass.breakNear(-17, 3, -198, 20)).toBeGreaterThan(0);
+        r.step();
+        const p = r.state(id)!;
+        p.x = 1500;
+        p.z = 1500;
+        r.tick = Math.ceil(GLASS_REPAIR_TICKS / TICK_HZ + 700) * TICK_HZ - 1;
+        if (r === room) Object.assign(r.zombies.waves, { phase: 'breather', nextAt: r.tick + 10 });
+        r.step();
+        expect(d.downIn(mainland)).toBe(0);
+        if (r === free) {
+          expect(d.downIn(shop)).toBe(0);
+          expect(r.glass.count).toBe(0);
+          continue;
+        }
+        p.x = ZOMBIE_ZONE.x;
+        p.z = ZOMBIE_ZONE.z;
+        r.resetConnection(id);
+        expect(r.takeChunks(id).length).toBeGreaterThan(0);
+        expect(r.glass.take(id).length).toBeGreaterThan(0);
+        expect(walls.panels).toHaveLength(1);
+        p.health = 0;
+        r.zombies.step(++r.tick);
+        expect(r.zombies.waves.phase).toBe('over');
+        expect(d.downIn(shop)).toBeGreaterThan(0);
+        expect(r.glass.count).toBeGreaterThan(0);
+        r.zombies.step(r.zombies.waves.nextAt);
+        expect(d.downIn(shop)).toBe(0);
+        expect(r.glass.count).toBe(0);
+        expect(walls.panels).toHaveLength(0);
+      }
+    } finally {
+      free.dispose();
+    }
   });
 
   it('leaves a free roam room to its usual 10-minute rebuild', () => {
