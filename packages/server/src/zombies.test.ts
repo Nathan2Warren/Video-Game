@@ -123,9 +123,9 @@ describe('Zombie Survival in a Room', () => {
     room.combat.hurt(other.id, 999, room.tick);
     run(2);
     expect(room.zombies.isPlaying(other.id)).toBe(false);
-    // Back on their feet (respawned) while the game goes on: still sitting out.
-    room.sim.players.get(other.id)!.health = MAX_HEALTH;
-    run(5);
+    // The normal respawn timer must not put an unrescued player back in the fight.
+    run(5 * TICK_HZ);
+    expect(room.sim.players.get(other.id)!.health).toBe(0);
     expect(room.zombies.isPlaying(other.id)).toBe(false);
     expect(room.zombies.waves.phase).not.toBe('over');
     // The game ends when the last player goes down; the next one takes everyone in.
@@ -572,6 +572,9 @@ describe('Zombie Survival in a Room', () => {
       room.step();
     }
     expect(mine().health).toBeLessThanOrEqual(0);
+    // Skip the waiting time without exposing the helper to another 30 seconds of bites.
+    room.tick = room.zombies.stateFor(player.id).rescue!.until - 1;
+    room.step();
     const before = new Set(room.zombies.zombies.keys());
     run(ZOMBIE_PLAYER_RISE_TICKS + 2);
     // Waves bring more meanwhile, but only one comes up where the player fell.
@@ -601,7 +604,8 @@ describe('Zombie Survival in a Room', () => {
     Object.assign(attacker, { x: mine().x + 0.8, z: mine().z });
     run(ZOMBIE_LUNGE_TICKS + 2);
     expect(room.zombies.awaitingNextRun(player.id)).toBe(true);
-    run(ZOMBIE_PLAYER_RISE_TICKS);
+    room.tick = room.zombies.stateFor(player.id).rescue!.until - 1;
+    run(ZOMBIE_PLAYER_RISE_TICKS + 1);
     const risen = [...room.zombies.zombies.values()].find((z) => z.downUntil > room.tick && Math.hypot(z.x - mine().x, z.z - mine().z) < 1.5);
     expect(risen).toBeDefined();
     // Only the conversion remains. It cannot walk back to the survivor.

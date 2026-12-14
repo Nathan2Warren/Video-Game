@@ -51,7 +51,7 @@ describe('Zombie Survival squad scaling', () => {
     clearWave(48);
   });
 
-  it('queues larger waves for four survivors while keeping only 24 infected on the street', () => {
+  it('queues larger waves for four survivors while keeping 30 infected in wave eight on the street', () => {
     const game = room.zombies;
     for (let i = 0; i < 3; i++) room.addPlayer();
     Object.assign(game.waves, { phase: 'breather', wave: 7 });
@@ -63,8 +63,8 @@ describe('Zombie Survival squad scaling', () => {
       advance();
       peak = Math.max(peak, [...game.zombies.values()].filter((z) => z.health > 0).length);
     }
-    expect(peak).toBe(24);
-    expect(game.waves.toSpawn).toBe(165);
+    expect(peak).toBe(30);
+    expect(game.waves.toSpawn).toBe(159);
     clearWave(189);
     advance();
     expect(game.stateFor(first)).toMatchObject({ wave: 9, left: 196 });

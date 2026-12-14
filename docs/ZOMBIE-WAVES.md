@@ -4,17 +4,17 @@ The server counts living survivors when the countdown or breather ends. Each add
 
 | Wave | Solo | Two players | Four players | Regular spawn limit on the street | Specialist share |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| 1 | 24 | 30 | 42 | 16 | 0% |
-| 2 | 36 | 45 | 63 | 20 | 20% |
-| 3 | 48 | 60 | 84 | 24 | 20% |
-| 5 | 72 | 90 | 126 | 24 | 20% |
-| 8 | 108 | 135 | 189 | 24 | 20% |
-| 9 | 112 | 140 | 196 | 24 | 21% |
-| 12 | 124 | 155 | 217 | 24 | 22% |
-| 17 | 144 | 180 | 252 | 24 | 25% |
-| 20 | 156 | 195 | 273 | 24 | 25% |
+| 1 | 24 | 30 | 42 | 18 | 0% |
+| 2 | 36 | 45 | 63 | 22 | 20% |
+| 3 | 48 | 60 | 84 | 25 | 20% |
+| 5 | 72 | 90 | 126 | 27 | 20% |
+| 8 | 108 | 135 | 189 | 30 | 20% |
+| 9 | 112 | 140 | 196 | 31 | 21% |
+| 12 | 124 | 155 | 217 | 32 | 22% |
+| 17 | 144 | 180 | 252 | 32 | 25% |
+| 20 | 156 | 195 | 273 | 32 | 25% |
 
-Wave 1 sends two enemies at a time solo and four at a time for four survivors, every 0.7 seconds when there is room. The server holds the rest in a queue. Converted bystanders can bring the live total to 32. The HUD shows 255+ when the remaining count reaches the one-byte limit, then counts down exactly below that.
+Wave 1 sends two enemies at a time solo and four at a time for four survivors, every 0.7 seconds when there is room. The server holds the rest in a queue. After wave 3 the street gains one slot each wave until wave 10. All sources share the limit of 32, including converted bystanders. Later waves keep adding arrivals to the queue. The HUD shows 255+ when the remaining count reaches the one-byte limit, then counts down exactly below that.
 
 If the squad moves too far from the streets, pending infected stay in the queue and the wave gives no clear bonus. Return to a street with a connected sidewalk corner 28–70 metres from the nearest survivor. Spawning resumes at the usual pace.
 
@@ -25,3 +25,9 @@ Solo waves add 12 arrivals each round through wave 8. After that they add four p
 Wave 1 has only ordinary walkers and runners. From wave 2, each group of five has one specialist and one uncommon infected. After wave 8, an extra specialist replaces an ordinary spawn in selected groups. The increase reaches five extra specialists per hundred arrivals on wave 17. These slots rotate among Vault, Reeler, Hitch and Ram.
 
 The percentages describe the rotation over 100 spawns. Actual waves can end partway through a group. A Brute takes the first specialist slot every fifth wave. A Collector takes an ordinary slot every sixth wave. Neither adds to the scheduled total. The runner roll applies only to ordinary spawns.
+
+## Rescue a teammate
+
+When a teammate falls on foot, reach them within 30 seconds. Stand still within 1.6 metres with a clear path and hold **E** or the **Revive** button for four seconds. Only one teammate can help at a time. Moving, taking damage, losing sight, attacking or releasing cancels the hold. The countdown keeps running between waves, and the rescue must finish before time runs out.
+
+A revived player keeps their kit and returns with 35 health. They have two seconds of protection from infected hits, ending early if they attack. A fatal bite can only turn them after the rescue window expires. If the last standing survivor falls, the run ends immediately.

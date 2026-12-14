@@ -11,10 +11,20 @@ export const ZOMBIE_ACTION_TYPE = 26;
 /** Only the run and the last accepted purchase identify a quote. Earning scrap never invalidates it. */
 export type SquadOrder = { runId: number; purchases: number } & ({ supply: Supply } | { supply: 'build'; repairId: number });
 /** Upgrade starts a hold at a site, or releases it with -1. */
-export type ZombieActionMessage = { type: typeof ZOMBIE_ACTION_TYPE } & ({ spot: number } | { upgrade: number } | SquadOrder);
+export type ZombieActionMessage = { type: typeof ZOMBIE_ACTION_TYPE } & ({ spot: number } | { upgrade: number } | { revive: number } | SquadOrder);
 const SQUAD_ORDER = 255;
 const BUILD = 254;
 const UPGRADE = 253;
+const REVIVE = 252;
+const RESCUE_BYTES = 16;
+
+/** Only the patient and nearby helpers need this clock. Zero helper means unclaimed. */
+export interface Rescue {
+  patient: number;
+  until: number;
+  helper: number;
+  endsAt: number;
+}
 const ORDER_BYTES = 1 + 1 + 4 + 4;
 
 /** Spare rounds held for one gun (zombie rooms only: elsewhere reloads are free). */
@@ -36,6 +46,7 @@ export interface ZombieStateMessage {
   kills: number;
   /** Whether the receiving player has joined this game. */
   joined: boolean;
+  rescue?: Rescue;
   board: ZombieResult[];
   /** Shared for the duration of the run, separate from personal points. */
   scrap: number;
@@ -81,11 +92,12 @@ function checkProgress(searched: number, upgraded: number, channel: SupplyChanne
 
 export function zombieSize(m: ZombieStateMessage | ZombieActionMessage): number {
   if (m.type === ZOMBIE_ACTION_TYPE) {
+    if ('revive' in m) return 5;
     if ('spot' in m) return 1;
     if ('upgrade' in m) return 2;
     return ORDER_BYTES + (m.supply === 'build' ? 2 : 0);
   }
-  return BODY_BYTES + (m.squad.channel ? CHANNEL_BYTES : 0)
+  return BODY_BYTES + (m.rescue ? RESCUE_BYTES : 0) + (m.squad.channel ? CHANNEL_BYTES : 0)
     + Math.min(m.board.length, ZOMBIE_BOARD_SIZE) * ENTRY_BYTES + OWN_BYTES + Math.min(m.reserve.length, 255) * RESERVE_BYTES;
 }
 
@@ -93,7 +105,10 @@ export function writeZombie(m: ZombieStateMessage | ZombieActionMessage, view: D
   let o = start;
   if (m.type === ZOMBIE_ACTION_TYPE) {
     if ('spot' in m) view.setUint8(o, m.spot);
-    else if ('upgrade' in m) {
+    else if ('revive' in m) {
+      view.setUint8(o++, REVIVE);
+      view.setUint32(o, m.revive);
+    } else if ('upgrade' in m) {
       checkUpgrade(m.upgrade);
       view.setUint8(o++, UPGRADE);
       view.setInt8(o, m.upgrade);
@@ -113,7 +128,14 @@ export function writeZombie(m: ZombieStateMessage | ZombieActionMessage, view: D
   view.setUint8(o++, Math.min(255, m.left));
   view.setUint32(o, m.nextAt >>> 0); o += 4;
   view.setUint16(o, Math.min(0xffff, m.kills)); o += 2;
-  view.setUint8(o++, m.joined ? 1 : 0);
+  view.setUint8(o++, (m.joined ? 1 : 0) | (m.rescue ? 2 : 0));
+  if (m.rescue) {
+    const r = m.rescue;
+    for (const value of [r.patient, r.until, r.helper, r.endsAt]) {
+      view.setUint32(o, value);
+      o += 4;
+    }
+  }
   view.setUint32(o, Math.min(m.scrap, 0xffffffff)); o += 4;
   const s = m.squad;
   view.setUint32(o, s.runId); o += 4;
@@ -153,6 +175,10 @@ export function writeZombie(m: ZombieStateMessage | ZombieActionMessage, view: D
 export function readZombieAction(view: DataView, start: number, need: (bytes: number) => void): ZombieActionMessage {
   need(1);
   const spot = view.getUint8(start);
+  if (spot === REVIVE) {
+    if (view.byteLength !== start + 5) throw new ZombieCodecError('bad revive request');
+    return { type: ZOMBIE_ACTION_TYPE, revive: view.getUint32(start + 1) };
+  }
   if (spot === UPGRADE) {
     if (view.byteLength !== start + 2) throw new ZombieCodecError('bad upgrade action');
     const upgrade = view.getInt8(start + 1);
@@ -185,7 +211,18 @@ export function readZombie(view: DataView, start: number, need: (bytes: number) 
   const left = view.getUint8(o++);
   const nextAt = view.getUint32(o); o += 4;
   const kills = view.getUint16(o); o += 2;
-  const joined = view.getUint8(o++) === 1;
+  const status = view.getUint8(o++);
+  if (status > 3) throw new ZombieCodecError('bad survivor status');
+  const joined = !!(status & 1);
+  let rescue: Rescue | undefined;
+  if (status & 2) {
+    need(BODY_BYTES + RESCUE_BYTES);
+    const patient = view.getUint32(o), until = view.getUint32(o + 4);
+    const helper = view.getUint32(o + 8), endsAt = view.getUint32(o + 12);
+    if (!patient || !until || helper === patient || !!helper !== !!endsAt) throw new ZombieCodecError('bad rescue');
+    rescue = { patient, until, helper, endsAt };
+    o += RESCUE_BYTES;
+  }
   const scrap = view.getUint32(o); o += 4;
   const runId = view.getUint32(o); o += 4;
   const purchases = view.getUint32(o); o += 4;
@@ -196,7 +233,7 @@ export function readZombie(view: DataView, start: number, need: (bytes: number) 
   const upgraded = flags & ~HAS_CHANNEL;
   let channel: SupplyChannel | null = null;
   if (flags & HAS_CHANNEL) {
-    need(BODY_BYTES + CHANNEL_BYTES);
+    need(o - start + CHANNEL_BYTES + 1);
     channel = { site: view.getUint8(o), player: view.getUint32(o + 1), endsAt: view.getUint32(o + 5) };
     o += CHANNEL_BYTES;
   }
@@ -230,5 +267,5 @@ export function readZombie(view: DataView, start: number, need: (bytes: number) 
     o += RESERVE_BYTES;
   }
   if (rollWeapon !== 255 && rollWeapon >= WEAPONS.length) throw new ZombieCodecError('bad roll weapon');
-  return { type: ZOMBIE_STATE_TYPE, phase, wave, left, nextAt, kills, joined, board, scrap, squad, points, myKills, armor, reserve, roll: { weapon: rollWeapon === 255 ? -1 : rollWeapon, at: rollAt }, notice, noticeSeq };
+  return { type: ZOMBIE_STATE_TYPE, phase, wave, left, nextAt, kills, joined, ...(rescue && { rescue }), board, scrap, squad, points, myKills, armor, reserve, roll: { weapon: rollWeapon === 255 ? -1 : rollWeapon, at: rollAt }, notice, noticeSeq };
 }

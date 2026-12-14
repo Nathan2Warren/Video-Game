@@ -70,8 +70,14 @@ export const ZOMBIE_HIT_TICKS = Math.round(1.2 * TICK_HZ);
 /** Zombies appear this far from every player and no further than ZOMBIE_SPAWN_FAR from one. */
 export const ZOMBIE_SPAWN_NEAR = 28;
 export const ZOMBIE_SPAWN_FAR = 70;
+export const RESCUE_WINDOW = 30 * TICK_HZ;
+export const REVIVE_TICKS = 4 * TICK_HZ;
+export const REVIVE_REACH = 1.6;
+export const REVIVE_HEALTH = 35;
+
 /** Never more than this many alive at once; the rest of the wave waits its turn. */
-export const ZOMBIE_MAX_ALIVE = 24;
+export const ZOMBIE_CAP = 32;
+export const ZOMBIE_MAX_ALIVE = ZOMBIE_CAP;
 export const ZOMBIE_COUNTDOWN_TICKS = 6 * TICK_HZ;
 export const ZOMBIE_BREATHER_TICKS = 10 * TICK_HZ;
 export const ZOMBIE_OVER_TICKS = 10 * TICK_HZ;
@@ -79,8 +85,10 @@ export const ZOMBIE_OVER_TICKS = 10 * TICK_HZ;
 export const ZOMBIE_SPAWN_EVERY = Math.round(0.7 * TICK_HZ);
 /** The spawn gap of a wave: 0.7 s in wave 1, shorter by 0.1 s a wave, never under 0.25 s. */
 export const zombieSpawnEvery = (wave: number): number => Math.max(Math.round(0.25 * TICK_HZ), ZOMBIE_SPAWN_EVERY - Math.round(0.1 * TICK_HZ) * (wave - 1));
-/** How many of a wave may be up at once: 16 in wave 1, the full ZOMBIE_MAX_ALIVE by wave 3. */
-export const zombieMaxAlive = (wave: number): number => Math.min(ZOMBIE_MAX_ALIVE, 12 + wave * 4);
+/** Lift the opening limit, then add a slot per round until the room's tested budget.
+ * Conversions count against the same budget. Queued spawns never displace them. */
+export const zombieMaxAlive = (wave: number): number =>
+  Math.min(ZOMBIE_MAX_ALIVE, 14 + 4 * wave, 22 + wave);
 /** After wave eight, difficulty comes from the crowd. Health stops at 2.75 times the starting value. */
 export const LAST_HEALTH_WAVE = 8;
 export const zombieHealthScale = (wave: number): number => 1 + 0.25 * Math.max(0, Math.min(wave, LAST_HEALTH_WAVE) - 1);
@@ -103,11 +111,6 @@ export const ZOMBIE_ALLY_SHOT_TICKS = Math.round(1.2 * TICK_HZ);
 export const ZOMBIE_ALLY_DAMAGE = 15;
 /** The share of their shots that land. */
 export const ZOMBIE_ALLY_ACCURACY = 0.5;
-/**
- * Never more than this many of the infected alive at once, counting the bitten who rose (the waves alone stop at
- * ZOMBIE_MAX_ALIVE). At the cap a bite mauls instead of turning, so the outbreak can't outgrow the server.
- */
-export const ZOMBIE_CAP = 32;
 /**
  * Keep the original bystander conversion budget independent of the larger scheduled waves.
  * Once the budget runs out, a bite hurts the bystander without turning them.

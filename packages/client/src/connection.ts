@@ -150,6 +150,10 @@ export class Connection {
     if (this.open) this.ws!.send(encode({ type: MessageType.ZombieAction, spot }));
   }
 
+  sendRevive(revive: number): void {
+    if (this.open) this.ws!.send(encode({ type: MessageType.ZombieAction, revive }));
+  }
+
   sendZombieUpgrade(upgrade: number): void {
     if (this.open) this.ws!.send(encode({ type: MessageType.ZombieAction, upgrade }));
   }

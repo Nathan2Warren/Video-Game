@@ -84,6 +84,7 @@ const CSS = `
 `;
 
 export interface HudState {
+  survival?: boolean;
   health: number;
   weapon: number;
   ammo: number;
@@ -505,7 +506,7 @@ export class Hud {
     const dead = s.health <= 0;
     this.bar.style.width = `${Math.max(0, Math.min(100, (s.health / MAX_HEALTH) * 100))}%`;
     this.health.classList.toggle('low', s.health < 35);
-    this.dead.classList.toggle('on', dead);
+    this.dead.classList.toggle('on', dead && !s.survival);
     this.cross.style.display = crosshairShown(s) || (!dead && !!s.flight?.gun) ? '' : 'none';
     const flight = !dead && s.flight ? flightLines(s.flight) : null;
     this.flight.style.display = flight ? 'block' : 'none';

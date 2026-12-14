@@ -70,6 +70,13 @@ export class SkatePark {
     this.sign(this.signature);
   }
 
+  reset(): void {
+    this.runs.clear();
+    this.idle.clear();
+    for (const [id, ride] of this.homes) this.sim.rides.set(id, { ...ride });
+    this.revision++;
+  }
+
   /** The sim's report of a rider's landing, grind or bail. Runs only inside the park. */
   onRide(id: number, event: RideEvent, tick: number): void {
     const p = this.sim.players.get(id);
