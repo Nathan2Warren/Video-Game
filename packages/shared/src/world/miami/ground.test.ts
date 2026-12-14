@@ -45,7 +45,7 @@ for (let i = 1; i < 16; i++) {
 }
 
 describe("Miami's one ground height (F3 #1571, docs/miami/ARCHITECTURE.md section 3)", () => {
-  it('is the datum with no field, and the field bilinear where it has a tile', () => {
+  it('is the datum with no field, and the field\'s triangles where it has a tile', () => {
     expect(MIAMI_GROUND_FIELD).toBeNull();
     expect(MIAMI_GROUND_DATUM).toBe(0);
     expect(miamiGroundY(OCEAN_DRIVE.x, OCEAN_DRIVE.z)).toBe(0);
@@ -58,12 +58,14 @@ describe("Miami's one ground height (F3 #1571, docs/miami/ARCHITECTURE.md sectio
     // Off its tile: the datum.
     expect(miamiGroundY(X0 - 1, Z0 + 10, field)).toBe(0);
     expect(miamiGroundY(X0 + 10, Z0 + MIAMI_TILE + 1, field)).toBe(0);
-    // A bilinear patch: a saddle's middle is the mean of its corners.
+    // Two flat triangles a cell, split north-west to south-east: a saddle's diagonal is the line between its NW and SE.
     const h = new Float32Array((N + 1) * (N + 1));
     h[1] = 4;
     h[N + 1] = 2;
     const saddle = makeGroundField(STEP, new Map([[tileKey(0, 0), h]]));
-    expect(miamiGroundY(STEP / 2, STEP / 2, saddle)).toBeCloseTo(1.5, 6);
+    expect(miamiGroundY(STEP / 2, STEP / 2, saddle)).toBeCloseTo(0, 6);
+    expect(miamiGroundY(STEP * 0.75, STEP * 0.25, saddle)).toBeCloseTo(2, 6);
+    expect(miamiGroundY(STEP * 0.25, STEP * 0.75, saddle)).toBeCloseTo(1, 6);
     expect(() => makeGroundField(3, saddle.tiles)).toThrow();
     expect(() => makeGroundField(STEP, new Map([[0, new Float32Array(9)]]))).toThrow();
   });
@@ -88,6 +90,53 @@ describe("Miami's one ground height (F3 #1571, docs/miami/ARCHITECTURE.md sectio
     groundPieces(null, tri, (pts, ys) => whole.push([...pts.flat(), ...ys]));
     expect(whole).toEqual([[...tri.flat(), 0, 0, 0]]);
     expect(clipToBox(tri, X0, X0 + 4, Z0 + 10, Z0 + 14).length).toBeGreaterThanOrEqual(3);
+  });
+
+  it('cuts along leaves and their diagonals where the field has them: every piece on one plane of the surface', () => {
+    // A tile of four quadrants: the north-west one leaf (32 cells), the rest in 8-cell leaves; heights planar per leaf half.
+    const lv = new Uint8Array(N * N);
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) lv[j * N + i] = i < N / 2 && j < N / 2 ? 5 : 3;
+    const wavy = (i: number, j: number) => Math.sin(i * 0.37) * 1.5 + Math.cos(j * 0.21) * 2 + 0.01 * i * j;
+    // The small leaves' corners on the big one's east and south edges hang on them (no crack), as the shipped data's do.
+    const M = N / 2;
+    const corner = (i: number, j: number) =>
+      i === M && j < M ? wavy(M, 0) + ((wavy(M, M) - wavy(M, 0)) * j) / M : j === M && i < M ? wavy(0, M) + ((wavy(M, M) - wavy(0, M)) * i) / M : wavy(i, j);
+    const h = new Float32Array((N + 1) * (N + 1));
+    for (let j = 0; j <= N; j++) {
+      for (let i = 0; i <= N; i++) {
+        const k = 1 << lv[Math.min(j, N - 1) * N + Math.min(i, N - 1)]!;
+        const [si, sj] = [Math.min(i - (i % k), N - k), Math.min(j - (j % k), N - k)];
+        const [fu, fv] = [(i - si) / k, (j - sj) / k];
+        const [a, b, c, d] = [corner(si, sj), corner(si + k, sj), corner(si, sj + k), corner(si + k, sj + k)];
+        h[j * (N + 1) + i] = fu >= fv ? a + (b - a) * fu + (d - b) * fv : a + (c - a) * fv + (d - c) * fu;
+      }
+    }
+    const tiles = new Map([[tileKey(0, 0), h]]);
+    const leafy = makeGroundField(STEP, tiles, new Map([[tileKey(0, 0), lv]]));
+    const plain = makeGroundField(STEP, tiles);
+    const poly: [number, number][] = [[5, 7], [230, 15], [190, 250], [12, 180]];
+    const count = (f: typeof leafy) => {
+      let pieces = 0;
+      let area = 0;
+      f.cut(poly, (pts, ys) => {
+        pieces++;
+        for (let k = 1; k + 1 < pts.length; k++) {
+          const t = [pts[0]!, pts[k]!, pts[k + 1]!];
+          area += ((t[1]![0] - t[0]![0]) * (t[2]![1] - t[0]![1]) - (t[2]![0] - t[0]![0]) * (t[1]![1] - t[0]![1])) / 2;
+          const [cx, cz] = [(t[0]![0] + t[1]![0] + t[2]![0]) / 3, (t[0]![1] + t[1]![1] + t[2]![1]) / 3];
+          expect(Math.abs((ys[0]! + ys[k]! + ys[k + 1]!) / 3 - miamiGroundY(cx, cz, f))).toBeLessThan(1e-4);
+        }
+        pts.forEach(([x, z], k) => expect(ys[k]).toBeCloseTo(miamiGroundY(x, z, f), 4));
+      });
+      return { pieces, area };
+    };
+    const a = count(leafy);
+    const b = count(plain);
+    const want = Math.abs((5 * 15 - 230 * 7 + 230 * 250 - 190 * 15 + 190 * 180 - 12 * 250 + 12 * 7 - 5 * 180) / 2);
+    expect(Math.abs(a.area)).toBeCloseTo(want, 2);
+    expect(Math.abs(b.area)).toBeCloseTo(want, 2);
+    expect(a.pieces * 10).toBeLessThan(b.pieces);
+    expect(() => makeGroundField(STEP, tiles, new Map([[0, new Uint8Array(9)]]))).toThrow();
   });
 
   it('with no field, leaves the ground colliders and the building colliders exactly as they were', () => {

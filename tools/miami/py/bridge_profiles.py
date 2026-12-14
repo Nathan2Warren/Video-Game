@@ -184,7 +184,7 @@ def ramp(line, deck, end, control=None):
         outer = [round(a + 5 * (a - b), 2) for a, b in zip(join, inside.coords[0])]
     height, source = ground_sample(*outer)
     return dict(end=end, outer=outer, join=join, outerBasis="estimated", rampBasis="estimated",
-                groundNavd88=height if height > -0.25 else None, demNavd88=height, groundSource=source,
+                groundNavd88=height if height > frame.MSL_NAVD88 + 0.05 else None, demNavd88=height, groundSource=source,
                 deckTopNavd88=deck_height(deck, line.project(Point(join))), confidence="low",
                 control=control["span_id"] if control and control["outer_basis"] else None)
 
@@ -327,7 +327,7 @@ def build(drivable, refresh=None):
         a, b = index[west]["approaches"][0], index[east]["approaches"][1]
         midpoint = [round((x + z) / 2, 3) for x, z in zip(a["join"], b["join"])]
         height, source = ground_sample(*midpoint)
-        over_water = height <= -0.25
+        over_water = height <= frame.MSL_NAVD88 + 0.05
         for end in (a, b):
             end.update(outer=midpoint, demNavd88=height, groundSource=source, control=None,
                        groundNavd88=None if over_water else height,

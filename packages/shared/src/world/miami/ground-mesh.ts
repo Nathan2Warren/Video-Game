@@ -10,12 +10,17 @@ import { groundFieldTouches, MIAMI_GROUND_DATUM, sampleTile, type MiamiGroundFie
 
 type Pt = readonly [number, number];
 
-/** A field from its samples (ground.ts MiamiGroundField: per tileKey, (MIAMI_TILE / step + 1)² game-y heights). */
-export function makeGroundField(step: number, tiles: ReadonlyMap<number, Float32Array>): MiamiGroundField {
+/**
+ * A field from its samples (ground.ts MiamiGroundField: per tileKey, (MIAMI_TILE / step + 1)² game-y heights), and
+ * optionally each tile's leaf sizes (a log2 cell count per cell: ground-pack.ts decodeGroundLeaves), which a cut follows
+ * instead of every sample line. The maps may be live (ground-store.ts fills and empties them): checked as they stand.
+ */
+export function makeGroundField(step: number, tiles: ReadonlyMap<number, Float32Array>, leaves?: ReadonlyMap<number, Uint8Array>): MiamiGroundField {
   const n = MIAMI_TILE / step;
   if (!Number.isInteger(n) || n < 1) throw new Error(`Miami ground: a ${step} m step doesn't divide the tile`);
   for (const [key, h] of tiles) if (h.length !== (n + 1) * (n + 1)) throw new Error(`Miami ground: tile ${key} has ${h.length} samples`);
-  const field: MiamiGroundField = { step, tiles, cut: (poly, emit) => cutOnField(field, n, poly, emit) };
+  if (leaves) for (const [key, lv] of leaves) if (lv.length !== n * n) throw new Error(`Miami ground: tile ${key} has ${lv.length} leaf cells`);
+  const field: MiamiGroundField = { step, tiles, ...(leaves ? { leaves } : {}), cut: (poly, emit) => cutOnField(field, n, poly, emit) };
   return field;
 }
 
@@ -48,11 +53,28 @@ function area2(p: readonly Pt[]): number {
   return a;
 }
 
+/** A convex polygon (x, z) cut by the line dist = 0, keeping dist >= 0 (Sutherland-Hodgman, one side). */
+function clipHalf(poly: readonly Pt[], dist: (p: Pt) => number): [number, number][] {
+  const out: [number, number][] = [];
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i]!;
+    const b = poly[(i + 1) % poly.length]!;
+    const [da, db] = [dist(a), dist(b)];
+    if (da >= 0) out.push([a[0], a[1]]);
+    if (da >= 0 !== db >= 0) {
+      const t = da / (da - db);
+      out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
+    }
+  }
+  return out.length < 3 ? [] : out;
+}
+
 /**
  * A flat convex piece of ground (x, z, wound either way) laid on the field: `emit` gets each piece with every point's
- * height. With no field tile under it, the piece whole at the datum; over a tile with heights, cut along its sample
- * lines so each piece lies in one sample cell (exact where the surface is linear across a cell, within centimetres of
- * the bilinear one for real terrain at a few metres a sample). The pieces keep the polygon's winding.
+ * height. With no field tile under it, the piece whole at the datum; over a tile with heights, cut along the edges and
+ * the north-west to south-east diagonal of each square it crosses (each sample cell, or each leaf where the field has
+ * leaves), so every piece lies on one plane of the surface (ground.ts sampleTile) and a mesh of them is that surface
+ * exactly. The pieces keep the polygon's winding.
  */
 export function groundPieces(field: MiamiGroundField | null | undefined, poly: readonly Pt[], emit: (pts: readonly Pt[], ys: readonly number[]) => void): void {
   if (poly.length < 3) return;
@@ -75,23 +97,42 @@ function cutOnField(field: MiamiGroundField, n: number, poly: readonly Pt[], emi
       const [x0, z0] = [tx * MIAMI_TILE, tz * MIAMI_TILE];
       const inTile = clipToBox(poly, x0, x0 + MIAMI_TILE, z0, z0 + MIAMI_TILE);
       if (inTile.length < 3 || Math.abs(area2(inTile)) < 1e-6) continue;
-      const h = field.tiles.get(tileKey(tx, tz));
+      const key = tileKey(tx, tz);
+      const h = field.tiles.get(key);
       if (!h) {
         emit(inTile, inTile.map(() => MIAMI_GROUND_DATUM));
         continue;
       }
+      const lv = field.leaves?.get(key);
       let [w, e, no, so] = [Infinity, -Infinity, Infinity, -Infinity];
       for (const [x, z] of inTile) [w, e, no, so] = [Math.min(w, x), Math.max(e, x), Math.min(no, z), Math.max(so, z)];
       const [i0, i1] = [Math.max(0, Math.floor((w - x0) / s)), Math.min(n - 1, Math.floor((e - x0) / s))];
       const [j0, j1] = [Math.max(0, Math.floor((no - z0) / s)), Math.min(n - 1, Math.floor((so - z0) / s))];
-      for (let i = i0; i <= i1; i++) {
-        for (let j = j0; j <= j1; j++) {
-          const piece = clipToBox(inTile, x0 + i * s, x0 + (i + 1) * s, z0 + j * s, z0 + (j + 1) * s);
-          // (A sliver along a sample line has no area: nothing to stand on, and a degenerate triangle for the collider.)
-          if (piece.length < 3 || Math.abs(area2(piece)) < 1e-6) continue;
-          // Each point from this tile's own samples, held to this cell (a point on the tile's east or south edge is the
-          // next tile's to tileAt, which may hold no heights).
-          emit(piece, piece.map(([x, z]) => sampleTile(h, n, Math.min(i + 1, Math.max(i, (x - x0) / s)), Math.min(j + 1, Math.max(j, (z - z0) / s)))));
+      for (let j = j0; j <= j1; j++) {
+        for (let i = i0; i <= i1; i++) {
+          // The square this cell lies in: visit it once, from its first cell inside the range.
+          const k = lv ? 1 << lv[j * n + i]! : 1;
+          const [si, sj] = [i - (i % k), j - (j % k)];
+          if (i !== Math.max(si, i0) || j !== Math.max(sj, j0)) continue;
+          const [sx, sz] = [x0 + si * s, z0 + sj * s];
+          const square = clipToBox(inTile, sx, sx + k * s, sz, sz + k * s);
+          if (square.length < 3 || Math.abs(area2(square)) < 1e-6) continue;
+          // Its two planes: north-east of the diagonal (x - sx >= z - sz) and south-west of it.
+          for (const side of [1, -1]) {
+            const piece = clipHalf(square, (p) => side * (p[0] - sx - (p[1] - sz)));
+            // (A sliver along a line has no area: nothing to stand on, and a degenerate triangle for the collider.)
+            if (piece.length < 3 || Math.abs(area2(piece)) < 1e-6) continue;
+            // Each point from this tile's own samples, held to this square (a point on the tile's east or south edge is
+            // the next tile's to tileAt, which may hold no heights).
+            emit(
+              piece,
+              piece.map(([x, z]) => {
+                const u = Math.min(si + k, Math.max(si, (x - x0) / s));
+                const v = Math.min(sj + k, Math.max(sj, (z - z0) / s));
+                return sampleTile(h, n, u, v);
+              }),
+            );
+          }
         }
       }
     }

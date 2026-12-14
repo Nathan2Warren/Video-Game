@@ -64,7 +64,7 @@ interface PlacesSource {
 
 interface GroundIndex {
   meta: Record<string, unknown> & { bytes: number; samplesPerSide: number };
-  tiles: { tx: number; tz: number; offset: number; bytes: number }[];
+  tiles: { tx: number; tz: number; offset: number; bytes: number; leaves: string }[];
 }
 
 interface KitSource {
@@ -162,11 +162,12 @@ const base: readonly MiamiTableSpec[] = [
     },
   },
   {
-    // The NOAA 2021 4 m bare-earth DEMs (#1338, tools/miami/py/ground.py): one section a 256 m tile, packet-local tile
-    // indices, each the generator's raw-deflate blob of 65 x 65 zigzag-varint residuals (decoded by ground-pack.ts).
+    // The NOAA 2021 4 m bare-earth DEMs (#1338, tools/miami/py/ground.py), simplified to a quadtree of planar triangle
+    // pairs: two sections a 256 m tile, packet-local tile indices. Column 0 is the generator's raw-deflate blob of 65 x 65
+    // zigzag-varint residuals (decodeGroundTile), column 1 the tile's quadtree bits, raw (decodeGroundLeaves).
     id: 'miami/ground',
     sources: ['assets/miami/ground/ground.json', 'assets/miami/ground/ground.bin'],
-    schemaVersion: 1,
+    schemaVersion: 2,
     shipped: ['tileM', 'stepM', 'samplesPerSide', 'scale'],
     build(repo) {
       const index = json(repo, this.sources[0]!) as unknown as GroundIndex;
@@ -177,7 +178,10 @@ const base: readonly MiamiTableSpec[] = [
         records: index.tiles.length,
         sourceSha256: sourcesSha256(this.sources.map((f) => read(repo, f))),
         meta: pick(index.meta, this.shipped),
-        sections: index.tiles.map((t) => ({ tx: t.tx, tz: t.tz, column: 0, bytes: bin.subarray(t.offset, t.offset + t.bytes), deflated: true })),
+        sections: index.tiles.flatMap((t) => [
+          { tx: t.tx, tz: t.tz, column: 0, bytes: bin.subarray(t.offset, t.offset + t.bytes), deflated: true },
+          { tx: t.tx, tz: t.tz, column: 1, bytes: Uint8Array.from(Buffer.from(t.leaves, 'hex')) },
+        ]),
       };
     },
   },

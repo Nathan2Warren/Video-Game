@@ -44,7 +44,7 @@ class ProfileTests(unittest.TestCase):
                 feet = src.read(1, window=((row, row + 1), (col, col + 1)))[0, 0]
                 self.assertNotEqual(feet, src.nodata)
                 self.assertAlmostEqual(r["demNavd88"], float(feet) * 1200 / 3937, delta=0.001)
-                self.assertEqual(r["groundNavd88"] is None, r["demNavd88"] <= -0.25)
+                self.assertEqual(r["groundNavd88"] is None, r["demNavd88"] <= frame.MSL_NAVD88 + 0.05)
 
     def test_profiles_rebuild_exactly(self):
         doc = json.loads((frame.OUT / "crossings.json").read_text())

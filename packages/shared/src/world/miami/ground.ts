@@ -10,12 +10,14 @@ import { MIAMI_TILE, tileAt, tileKey, tileOf } from './grid';
 export const MIAMI_GROUND_DATUM = 0;
 
 /**
- * Heights per 256 m tile (ground-mesh.ts makeGroundField): by tileKey, (n + 1)² game-y samples (n = MIAMI_TILE / step)
- * row by row from the tile's north-west corner, shared edges equal. cut: lays a flat convex polygon on it, in pieces.
+ * Heights per 256 m tile: by tileKey, (n + 1)² game-y samples (n = MIAMI_TILE / step) from the north-west corner, shared
+ * edges equal; two flat triangles a cell (sampleTile). leaves (optional, n² a tile): each cell's log2 square size in cells
+ * (the shipped DEM is such a quadtree), which a cut follows. cut: lays a flat convex polygon on it, in pieces.
  */
 export interface MiamiGroundField {
   readonly step: number;
   readonly tiles: ReadonlyMap<number, Float32Array>;
+  readonly leaves?: ReadonlyMap<number, Uint8Array>;
   readonly cut: (poly: readonly Pt[], emit: (pts: readonly Pt[], ys: readonly number[]) => void) => void;
 }
 
@@ -24,7 +26,7 @@ type Pt = readonly [number, number];
 /** The shipped field: none until terrain data comes (#1217, #1338). */
 export const MIAMI_GROUND_FIELD: MiamiGroundField | null = null;
 
-/** Miami's ground at (x, z): bilinear between the field's four nearest samples, or the datum off its tiles. */
+/** Miami's ground at (x, z): on the field's triangles (sampleTile), or the datum off its tiles. */
 export function miamiGroundY(x: number, z: number, field: MiamiGroundField | null | undefined = MIAMI_GROUND_FIELD): number {
   if (!field) return MIAMI_GROUND_DATUM;
   const { tx, tz } = tileAt(x, z);
@@ -32,15 +34,21 @@ export function miamiGroundY(x: number, z: number, field: MiamiGroundField | nul
   return h ? sampleTile(h, MIAMI_TILE / field.step, (x - tx * MIAMI_TILE) / field.step, (z - tz * MIAMI_TILE) / field.step) : MIAMI_GROUND_DATUM;
 }
 
-/** A tile's heights (n samples a side) at (u, v) samples from its north-west corner, bilinear, held to the tile. */
+/** A tile's heights (n cells a side) at (u, v) samples from its NW corner, held to the tile: on the cell's NE or SW triangle (split NW-SE). */
 export function sampleTile(h: Float32Array, n: number, u: number, v: number): number {
   const i = Math.min(n - 1, Math.max(0, Math.floor(u)));
   const j = Math.min(n - 1, Math.max(0, Math.floor(v)));
   const fu = Math.min(1, Math.max(0, u - i));
   const fv = Math.min(1, Math.max(0, v - j));
   const r = n + 1;
-  const [a, b, c, d] = [h[j * r + i]!, h[j * r + i + 1]!, h[(j + 1) * r + i]!, h[(j + 1) * r + i + 1]!];
-  return a + (b - a) * fu + (c - a) * fv + (a - b - c + d) * fu * fv;
+  const a = h[j * r + i]!;
+  const d = h[(j + 1) * r + i + 1]!;
+  if (fu >= fv) {
+    const b = h[j * r + i + 1]!;
+    return a + (b - a) * fu + (d - b) * fv;
+  }
+  const c = h[(j + 1) * r + i]!;
+  return a + (c - a) * fv + (d - c) * fu;
 }
 
 /** Whether the field holds heights for any tile touching the box. */

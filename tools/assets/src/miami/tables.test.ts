@@ -31,7 +31,7 @@ const inflate: Inflate = async (b) => new Uint8Array(inflateRawSync(b));
 const built = new Map(MIAMI_TABLES.map((s) => [s.id, readMiamiTable(writeMiamiTable(s.build(repo)))]));
 
 describe('Miami tables (#1551)', () => {
-  it('anchors the packed approach controls to the same bilinear field as physics', async () => {
+  it('anchors the packed approach controls to the same ground as physics (the field\'s triangles)', async () => {
     const store = new MiamiGroundStore(built.get('miami/ground')!, inflate);
     const holder = {};
     await store.want(holder, store.keys());
@@ -193,15 +193,18 @@ describe('Miami tables (#1551)', () => {
   });
 
   it('miami/ground round-trips: every tile decodes to exactly what the generator wrote', async () => {
-    const index = JSON.parse(readFileSync(join(repo, 'assets/miami/ground/ground.json'), 'utf8')) as { meta: { samplesPerSide: number; scale: number }; tiles: { tx: number; tz: number; offset: number; bytes: number }[] };
+    const index = JSON.parse(readFileSync(join(repo, 'assets/miami/ground/ground.json'), 'utf8')) as { meta: { samplesPerSide: number; scale: number }; tiles: { tx: number; tz: number; offset: number; bytes: number; leaves: string }[] };
     const bin = readFileSync(join(repo, 'assets/miami/ground/ground.bin'));
     const file = built.get('miami/ground')!;
     expect(file.records).toBe(index.tiles.length);
-    expect(file.meta).toEqual({ tileM: 256, stepM: 4, samplesPerSide: 65, scale: 0.05 });
+    expect(file.meta).toEqual({ tileM: 256, stepM: 4, samplesPerSide: 65, scale: 0.001 });
     for (const t of index.tiles) {
       const s = findSection(file, t.tx, t.tz)!;
       const want = decodeGroundTile(inflateRawSync(bin.subarray(t.offset, t.offset + t.bytes)), index.meta);
       expect(decodeGroundTile(await sectionData(file, s, inflate), file.meta as never)).toEqual(want);
+      // Column 1: the tile's quadtree, byte for byte the index's hex.
+      const leaves = findSection(file, t.tx, t.tz, 1)!;
+      expect(Buffer.from(await sectionData(file, leaves, inflate)).toString('hex')).toBe(t.leaves);
     }
   });
 

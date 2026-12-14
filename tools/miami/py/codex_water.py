@@ -43,13 +43,13 @@ from pathlib import Path
 import numpy as np
 
 import codex_sources as cs
-from frame import DOCS, FRAME, ORIGIN_E, ORIGIN_N, OUT, ROOT
+from frame import DOCS, FRAME, MSL_NAVD88 as FRAME_MSL, ORIGIN_E, ORIGIN_N, OUT, ROOT
 
 OUT_DIR = OUT / "water"
 FDOT_HOST = re.compile(r"https?://(www\.)?fdotmiamidade\.com\S*", re.IGNORECASE)
 MHW_NAVD88 = 0.047        # Virginia Key 8723214, REPORT 4c
 MLLW_NAVD88 = -0.614
-MSL_NAVD88 = -0.272
+MSL_NAVD88 = FRAME_MSL   # Virginia Key 8723214 (py/msl.json)
 I16_NODATA = -32768
 
 
@@ -285,7 +285,7 @@ def build_bathymetry(S, local, screen, gen):
         "originLocal": [round(x0, 3), round(z0, 3)],
         "originNote": "outer north-west corner of cell (0,0); cell (c,r) centre = origin + ((c+0.5)*cellM, (r+0.5)*cellM)",
         "nodata": I16_NODATA, "nodataMeaning": "land under the NOAA CUSP shoreline mask (cell centre on land)",
-        "datum": "NAVD88 (GEOID18) metres x 100; Virginia Key 8723214: MLLW -0.614, MSL -0.272, MHW +0.047 m NAVD88",
+        "datum": "NAVD88 (GEOID18) metres x 100; Virginia Key 8723214: MLLW -0.614, MSL " + f"{MSL_NAVD88}" + ", MHW +0.047 m NAVD88",
         "tidal": {"station": "NOAA CO-OPS 8723214 Virginia Key", "mllwNavd88": MLLW_NAVD88, "mslNavd88": MSL_NAVD88, "mhwNavd88": MHW_NAVD88},
         "quantisation": {"stepM": 0.01, "maxErrorM": round(qerr, 4), "cropped": {"fromCols": m["width"], "fromRows": m["height"], "col0": c0, "row0": r0}},
         "stats": {"waterCells": int(vsub.sum()), "landCells": int((~vsub).sum()), "waterAreaKm2": round(int(vsub.sum()) * cell * cell / 1e6, 3),

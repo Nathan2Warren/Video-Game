@@ -47,6 +47,9 @@ ROOT = Path(__file__).resolve().parents[3]          # repo root
 TOOL = Path(__file__).resolve().parents[1]          # tools/miami
 CACHE = TOOL / ".cache"                              # downloads and intermediates, gitignored
 OUT = ROOT / "assets" / "miami"                      # shipping data (clean sources only)
+# Mean sea level relative to NAVD88 (m), NOAA Virginia Key 8723214: read from py/msl.json, the record that shared
+# frame.ts MSL_NAVD88 repeats (tools/miami/src/msl.test.ts ties the two). No other tool holds a sea-level number.
+MSL_NAVD88 = json.loads((TOOL / "py" / "msl.json").read_text("utf-8"))["MSL_NAVD88_m"]
 DOCS = ROOT / "docs" / "miami"
 
 # Everything Miami may hold: the Miami sea (world x -3600..5360, z -10388..-4788) in local metres.

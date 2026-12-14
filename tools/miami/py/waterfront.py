@@ -204,7 +204,7 @@ def osm_way(url: str | None) -> str | None:
 
 
 class Dem:
-    """The shipped 2021 bare-earth DEM (assets/miami/ground, #1338): 4 m samples, NAVD88, bilinear."""
+    """The shipped 2021 bare-earth DEM (assets/miami/ground, #1338): 4 m samples, NAVD88, the game's triangles."""
 
     def __init__(self):
         idx = load(frame.OUT / "ground" / "ground.json")
@@ -251,9 +251,11 @@ class Dem:
         fx, fz = (wx - tx * self.tile) / self.step, (wz - tz * self.tile) / self.step
         i, j = min(int(fx), self.side - 2), min(int(fz), self.side - 2)
         u, v = fx - i, fz - j
-        a = g[j, i] * (1 - u) + g[j, i + 1] * u
-        b = g[j + 1, i] * (1 - u) + g[j + 1, i + 1] * u
-        return float(a * (1 - v) + b * v)
+        # The game's sampling (shared ground.ts sampleTile): two flat triangles a cell, split north-west to south-east.
+        a, d = g[j, i], g[j + 1, i + 1]
+        if u >= v:
+            return float(a + (g[j, i + 1] - a) * u + (d - g[j, i + 1]) * v)
+        return float(a + (g[j + 1, i] - a) * v + (d - g[j + 1, i]) * u)
 
 
 # ---------------------------------------------------------------- geometry helpers

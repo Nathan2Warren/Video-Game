@@ -1,4 +1,4 @@
-import { decodeGroundTile, groundPackTileKey, type GroundPackMeta } from './ground-pack';
+import { decodeGroundLeaves, decodeGroundTile, groundPackTileKey, type GroundPackMeta } from './ground-pack';
 import { squareSize, tileAt, tileCentre, tileKey } from './grid';
 import { sectionData, WHOLE_TABLE, type Inflate, type MiamiTableFile } from './tables';
 
@@ -33,18 +33,22 @@ export function tilesWithin(x: number, z: number, reach: number): number[] {
   return out;
 }
 
-/** Structurally ground.ts's MiamiGroundField (step and tiles by grid.ts tileKey). */
+/** Structurally ground.ts's MiamiGroundField (step, tiles and their leaves by grid.ts tileKey); ground-mesh.ts makeGroundField adds the cut. */
 export interface GroundStoreField {
   readonly step: number;
   readonly tiles: ReadonlyMap<number, Float32Array>;
+  readonly leaves: ReadonlyMap<number, Uint8Array>;
 }
 
 export class MiamiGroundStore {
   /** The field Miami's lands carry: its `tiles` fill and empty as holders want them. */
   readonly field: GroundStoreField;
   private readonly tiles = new Map<number, Float32Array>();
-  /** Field key -> the tile's section index. Keys with no section are open water: the datum, nothing to load. */
+  private readonly leaves = new Map<number, Uint8Array>();
+  /** Field key -> the tile's heights section index (column 0). Keys with no section are open water: the datum, nothing to load. */
   private readonly sections = new Map<number, number>();
+  /** Field key -> the tile's quadtree section index (column 1). */
+  private readonly leafSections = new Map<number, number>();
   private readonly meta: Pick<GroundPackMeta, 'samplesPerSide' | 'scale'>;
   private readonly holders = new Map<object, ReadonlySet<number>>();
   private readonly loading = new Map<number, Promise<void>>();
@@ -59,9 +63,9 @@ export class MiamiGroundStore {
     if (!(m.stepM > 0) || !(m.samplesPerSide > 1) || !(m.scale > 0)) throw new Error('Miami ground: table meta is missing stepM, samplesPerSide or scale');
     this.meta = { samplesPerSide: m.samplesPerSide, scale: m.scale };
     file.sections.forEach((s, i) => {
-      if (s.tx !== WHOLE_TABLE) this.sections.set(groundPackTileKey(s), i);
+      if (s.tx !== WHOLE_TABLE) (s.column === 1 ? this.leafSections : this.sections).set(groundPackTileKey(s), i);
     });
-    this.field = { step: m.stepM, tiles: this.tiles };
+    this.field = { step: m.stepM, tiles: this.tiles, leaves: this.leaves };
   }
 
   /** Whether the table holds heights for the tile (grid.ts tileKey). */
@@ -106,19 +110,25 @@ export class MiamiGroundStore {
   }
 
   private trim(): void {
-    for (const k of [...this.tiles.keys()]) if (!this.wanted(k)) this.tiles.delete(k);
+    for (const k of [...this.tiles.keys()]) {
+      if (this.wanted(k)) continue;
+      this.tiles.delete(k);
+      this.leaves.delete(k);
+    }
   }
 
   private load(key: number): Promise<void> {
     let p = this.loading.get(key);
     if (!p) {
       const section = this.file.sections[this.sections.get(key)!]!;
-      p = sectionData(this.file, section, this.inflate)
-        .then((data) => {
-          // Wanted still (a holder may have moved on while it inflated)?
+      const leafAt = this.leafSections.get(key);
+      const leafSection = leafAt === undefined ? null : this.file.sections[leafAt]!;
+      p = Promise.all([sectionData(this.file, section, this.inflate), leafSection ? sectionData(this.file, leafSection, this.inflate) : null])
+        .then(([data, bits]) => {
+          // Wanted still (a holder may have moved on while it inflated)? Leaves first: a reader of the heights may cut.
           if (this.wanted(key) && !this.tiles.has(key)) {
-            const h = decodeGroundTile(data, this.meta);
-            this.tiles.set(key, h);
+            if (bits) this.leaves.set(key, decodeGroundLeaves(bits, this.meta.samplesPerSide - 1));
+            this.tiles.set(key, decodeGroundTile(data, this.meta));
             this.decoded++;
           }
         })

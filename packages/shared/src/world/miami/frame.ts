@@ -101,12 +101,10 @@ export function miamiToLocal(x: number, z: number): { x: number; z: number } {
 }
 
 /**
- * Local mean sea level above NAVD88 (m) at NOAA's Virginia Key station (8723214): a NAVD88 height is `navd88 - MSL_NAVD88`
- * above mean sea level (navd88ToGameY). ESTIMATE (docs/miami/approximations.md): NOAA's 1960-1978 datum
- * sheet gives MSL 0.352 m and NAVD88 0.683 m over MLLW (MSL 0.33 m below NAVD88); about 0.08 m of rise since puts
- * today's near -0.25 m. tidesandcurrents.noaa.gov is blocked from cloud sessions, so the current sheet is unread.
+ * Mean sea level relative to NAVD88 (m), NOAA Virginia Key 8723214 datums (1983-2001 epoch): navd88ToGameY. The record is
+ * tools/miami/py/msl.json; msl.test.ts ties them and bans a sea-level number anywhere else in Miami code.
  */
-export const MSL_NAVD88 = -0.25;
+export const MSL_NAVD88 = -0.272;
 
 /** The game's sea surface (water.ts WATER_LEVEL, repeated so this module stays import-free; a test ties them). */
 const SEA_Y = -0.9;

@@ -7,6 +7,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { MSL_NAVD88 } from '../../../packages/shared/src/world/miami/frame';
 import { MIAMI_DATA_DIR } from './data';
 
 const WATER = join(MIAMI_DATA_DIR, 'water');
@@ -105,7 +106,7 @@ describe('Miami bathymetry grid (#1344)', () => {
     // The +1 m set is a subset of the MHW set. The header counts precede centimetre quantisation.
     expect(header.stats).toMatchObject({ waterCells: 344980, aboveMhwCells: 1377, above1mCells: 294 });
     expect({ water, aboveMhw, above1 }).toEqual({ water: 344980, aboveMhw: 1382, above1: 293 });
-    expect(header.tidal).toMatchObject({ mllwNavd88: -0.614, mslNavd88: -0.272, mhwNavd88: 0.047 });
+    expect(header.tidal).toMatchObject({ mllwNavd88: -0.614, mslNavd88: MSL_NAVD88, mhwNavd88: 0.047 });
   });
 
   it('carries the holdout accuracy disclosure (median 0.25 m, bias -0.23 m, 100 over 1 m)', () => {

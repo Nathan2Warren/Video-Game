@@ -1,0 +1,17 @@
+{
+  "frame": "packet-local",
+  "station": 8723214,
+  "stationName": "Virginia Key, FL (NOAA CO-OPS, active)",
+  "epoch": "1983-2001 National Tidal Datum Epoch (accepted 2020-11-06; analysis periods through 2019-03)",
+  "units": "metres",
+  "aboveMLLW": { "MHW_m": 0.661, "MSL_m": 0.342, "NAVD88_m": 0.614 },
+  "MSL_m": 0.342,
+  "NAVD88_m": 0.614,
+  "MSL_NAVD88_m": -0.272,
+  "MHW_NAVD88": 0.047,
+  "MLLW_NAVD88": -0.614,
+  "stationValuesAboveSTND": { "MHW": 3.75, "MSL": 3.431, "MLLW": 3.089, "NAVD88": 3.703 },
+  "source_url": "https://api.tidesandcurrents.noaa.gov/mdapi/prod/webapi/stations/8723214/datums.json?units=metric",
+  "readVia": "docs/miami-recreation/geography/tidal-datum-controls.md (Codex, verified 2026-12-10 from the NOAA CO-OPS metadata API; the API is blocked from cloud threads, so the values are copied, not fetched)",
+  "note": "Station reference levels, not bay-wide water observations. shared/world/miami/frame.ts MSL_NAVD88 is the one game constant; tools/miami/src/msl.test.ts ties it to MSL_m - NAVD88_m here."
+}

@@ -51,11 +51,13 @@ def ground_sample(x, z):
         i, j = math.floor(u), math.floor(v)
         at = j * META["samplesPerSide"] + i
 
-        def row(n):
-            return data[n] + (data[n + 1] - data[n]) * (u - i)
-        packed = round((row(at) * (1 - (v - j)) + row(at + META["samplesPerSide"]) * (v - j)) * META["scale"], 3)
+        # The game's sampling (shared ground.ts sampleTile): two flat triangles a cell, split north-west to south-east.
+        fu, fv, side = u - i, v - j, META["samplesPerSide"]
+        a, d = data[at], data[at + side + 1]
+        y = a + (data[at + 1] - a) * fu + (d - data[at + 1]) * fv if fu >= fv else a + (data[at + side] - a) * fv + (d - data[at + side]) * fu
+        packed = round(y * META["scale"], 3)
         # The pack uses sea level for cells without any terrain. These need a source check.
-        if packed > -0.25:
+        if packed > frame.MSL_NAVD88 + 0.05:  # the pack holds sea level (MSL) where it has no terrain
             return packed, "ground.bin"
 
     import rasterio

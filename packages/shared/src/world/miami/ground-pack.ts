@@ -63,3 +63,35 @@ export function decodeGroundTile(inflated: Uint8Array, meta: Pick<GroundPackMeta
   for (let k = 0; k < q.length; k++) out[k] = navd88ToGameY(q[k]! * meta.scale);
   return out;
 }
+
+/**
+ * Decodes a tile's quadtree (ground.json `leaves`, the table's column 1; tools/miami/py/ground.py leaf_bits): pre-order
+ * from the whole tile, MSB first, 1 = split into north-west, north-east, south-west, south-east, 0 = a leaf; squares one
+ * cell across are leaves and take no bit. Returns per cell (n² of them, row by row) the log2 size in cells of its leaf.
+ */
+export function decodeGroundLeaves(bits: Uint8Array, n: number): Uint8Array {
+  const top = Math.round(Math.log2(n));
+  if (1 << top !== n) throw new Error(`Miami ground: ${n} cells a side is not a power of two`);
+  const out = new Uint8Array(n * n);
+  let at = 0;
+  const bit = (): number => {
+    const byte = bits[at >> 3];
+    if (byte === undefined) throw new Error('Miami ground: leaf data ends early');
+    return (byte >> (7 - (at++ & 7))) & 1;
+  };
+  const node = (level: number, i0: number, j0: number): void => {
+    const k = 1 << level;
+    if (level === 0 || !bit()) {
+      for (let j = j0; j < j0 + k; j++) out.fill(level, j * n + i0, j * n + i0 + k);
+      return;
+    }
+    const h = k >> 1;
+    node(level - 1, i0, j0);
+    node(level - 1, i0 + h, j0);
+    node(level - 1, i0, j0 + h);
+    node(level - 1, i0 + h, j0 + h);
+  };
+  node(top, 0, 0);
+  if (bits.length !== Math.ceil(at / 8)) throw new Error('Miami ground: leaf data has trailing bytes');
+  return out;
+}
