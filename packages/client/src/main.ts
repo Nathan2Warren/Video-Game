@@ -1938,7 +1938,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   }, (car) => {
     const f = fleets[styleIndexFor(car.id, car.police, profile.carStyles)];
     return (f?.loaded ? f : fleet).tailLamp;
-  }, profile.bloom);
+  }, profile.bloom, profile.tier !== 'low');
   world.scene.add(carLights.group);
   // Patrol boats carry a bar on the cabin roof. No real light from these: two more point lights would change every shader.
   const boatLights = new PoliceLights(4, (boat, out) => marine.matrixOf(boat.id, out), false, () => marine.roof);

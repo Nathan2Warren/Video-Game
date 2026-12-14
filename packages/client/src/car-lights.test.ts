@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three/webgpu';
-import { BrakeLamps, CarLights, carLit } from './car-lights';
+import { BEAM_LAMP_X, BEAM_LENGTH, BEAM_LIFT, BrakeLamps, CarLights, beamLight, carLit } from './car-lights';
+import { ASPHALT_Y } from './miami/miami-blockout-view';
 import { ARMORED_STYLE, POLICE_STYLE, STYLES } from './car-styles';
 
 const car = { id: 2, x: 0, y: 0, z: 0, yaw: 0, wrecked: false };
@@ -153,6 +154,66 @@ describe('tail lamp halos', () => {
     expect(lights.halos).toBe(0);
     lights.update([lit], camera(0, -12));
     expect(lights.halos).toBe(0);
+    lights.dispose();
+  });
+});
+
+// The headlamps' pool of light on the ground. It once came off one side at an angle (its shading read the trapezoid's
+// uv, which skews across its two triangles) and lay under Miami's asphalt, showing only on the paving (2026-12-14).
+describe('headlight pool', () => {
+  it('is the same either side of the car', () => {
+    for (const d of [1, 3, 6, 10, 18, 25]) for (const x of [0.3, 0.62, 1.5, 3, 6]) expect(beamLight(-x, d)).toBeCloseTo(beamLight(x, d), 6);
+  });
+
+  it("merges both lamps into one pool, brightest straight ahead a few metres out, with no dark gap between the lamps", () => {
+    const peak = Math.max(...Array.from({ length: 200 }, (_, i) => beamLight(0, i * 0.1 + 0.05)));
+    expect(peak).toBeGreaterThan(0.8);
+    expect(peak).toBeLessThan(1.2);
+    for (const d of [2, 4, 8, 12]) {
+      expect(beamLight(0, d)).toBeGreaterThanOrEqual(beamLight(BEAM_LAMP_X, d) * 0.97);
+      expect(beamLight(0, d)).toBeGreaterThan(beamLight(3, d));
+    }
+    // Wide enough to light a lane, a car width either side, a few metres out.
+    expect(beamLight(2, 8)).toBeGreaterThan(beamLight(0, 8) * 0.3);
+  });
+
+  it('lights nothing behind the bumper or past its reach, and fades out before its edge', () => {
+    expect(beamLight(0, -1)).toBe(0);
+    expect(beamLight(0, BEAM_LENGTH + 1)).toBe(0);
+    expect(beamLight(0, BEAM_LENGTH * 0.98)).toBeLessThan(0.01);
+    expect(beamLight(0, 25)).toBeLessThan(beamLight(0, 12));
+  });
+
+  it("lies above Miami's asphalt and its paint", () => {
+    expect(BEAM_LIFT).toBeGreaterThanOrEqual(ASPHALT_Y + 0.04);
+  });
+
+  it('is centred on the car and points the way it faces', () => {
+    const lights = new CarLights(
+      2,
+      (c, out) => out.makeRotationY(c.yaw).setPosition(c.x, c.y, c.z),
+      () => ({ length: 2.3, width: 0.9, height: 1.3 }),
+      false,
+      () => new THREE.Vector3(BEAM_LAMP_X, 0.7, -2.1),
+    );
+    lights.setNight(1);
+    const cam = new THREE.PerspectiveCamera();
+    cam.position.set(0, 10, 0);
+    cam.updateMatrixWorld();
+    const yaw = 0.7;
+    lights.update([{ ...car, id: 5, x: 10, z: -4, yaw, occupant: 1 }], cam);
+    const beams = lights.group.children.find((o): o is THREE.InstancedMesh => o instanceof THREE.InstancedMesh)!;
+    const m = new THREE.Matrix4();
+    beams.getMatrixAt(0, m);
+    const left = new THREE.Vector3(-1, 0, -5).applyMatrix4(m);
+    const right = new THREE.Vector3(1, 0, -5).applyMatrix4(m);
+    const mid = left.clone().add(right).multiplyScalar(0.5);
+    const forward = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
+    // The middle of the pool lies on the car's centre line, ahead of it.
+    const off = mid.clone().sub(new THREE.Vector3(10, mid.y, -4));
+    expect(Math.abs(off.x * forward.z - off.z * forward.x)).toBeLessThan(1e-4);
+    expect(off.dot(forward)).toBeGreaterThan(5);
+    expect(mid.y).toBeCloseTo(BEAM_LIFT, 5);
     lights.dispose();
   });
 });

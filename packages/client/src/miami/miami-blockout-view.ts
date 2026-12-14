@@ -26,7 +26,7 @@ const FLAT_TILES = 2;
 const GRASS_Y = 0.02;
 const SAND_Y = 0.025;
 const PAVING_Y = 0.035;
-const ASPHALT_Y = 0.05;
+export const ASPHALT_Y = 0.05;
 /** A street's mitre at a sharp turn is capped at this many half-widths. */
 const MITRE_CAP = 2.5;
 /** How long (ms) update may spend building tiles a frame (at least one tile is built). */
