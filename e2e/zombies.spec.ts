@@ -229,6 +229,52 @@ test('a supply case pays once and both players see the scout interrupt and finis
   }
 });
 
+test('a slow second street cannot consume the first countdown or take damage before its own playable frame', async ({ browser, baseURL }) => {
+  test.setTimeout(240_000);
+  const { startGameServer } = await import('../packages/server/src/game-server');
+  const world = await startGameServer({ host: '127.0.0.1', port: 0, traffic: 0, peds: 0 });
+  const url = `${baseURL ?? 'http://127.0.0.1:5173'}/?play=zombies&quality=low&server=${encodeURIComponent(world.url)}`;
+  try {
+    const first = await browser.newPage({ viewport: { width: 800, height: 450 } });
+    await first.goto(url);
+    await expect.poll(() => game(first, g => g?.zombies.state?.joined), { timeout: 90_000 }).toBe(true);
+    expect(await first.locator('.load:not(.done)').count()).toBe(0);
+    const room = [...world.rooms.slots.values()].find(s => s.mode === 'zombies')!.room;
+    const w = room.zombies.waves;
+    expect(w.phase).toBe('countdown');
+    expect(w.nextAt - room.tick).toBeGreaterThan(4 * TICK_HZ);
+    const second = await browser.newPage({ viewport: { width: 640, height: 360 }, hasTouch: true });
+    // Delay just this client's first playable draw. Snapshot and network traffic continue.
+    await second.addInitScript(() => {
+      const frame = window.requestAnimationFrame.bind(window);
+      let slow = true;
+      window.addEventListener('street-ready', () => { slow = false; });
+      window.requestAnimationFrame = cb => frame(function next(t) {
+        const g = (window as unknown as { __game?: GameDebug }).__game;
+        if (slow && g?.snapshots) frame(next);
+        else cb(t);
+      });
+    });
+    await second.goto(url);
+    await expect.poll(() => game(second, g => g?.snapshots ?? 0), { timeout: 90_000 }).toBeGreaterThan(2);
+    const id = await game(second, g => g.playerId);
+    await expect.poll(() => w.phase).toBe('wave');
+    expect(room.state(id)).toBeUndefined();
+    expect(room.zombies.isPlaying(id)).toBe(false);
+    expect(w.quota).toBe(24);
+    for (const z of room.zombies.zombies.values()) z.downUntil = room.tick + 120 * TICK_HZ;
+    w.nextAt += 120 * TICK_HZ;
+    await second.evaluate(() => window.dispatchEvent(new Event('street-ready')));
+    await expect.poll(() => game(second, g => g.zombies.state?.joined), { timeout: 90_000 }).toBe(true);
+    expect(await second.locator('.load:not(.done)').count()).toBe(0);
+    expect(await game(second, g => g.health)).toBe(100);
+    expect(w.quota).toBe(24);
+    expect(room.snapshotPlayers()).toHaveLength(2);
+  } finally {
+    await world.close();
+  }
+});
+
 test('moving out of range keeps the last four through a late join, reconnect and one real clear', async ({ browser, baseURL }) => {
   test.setTimeout(240_000);
   const { startGameServer } = await import('../packages/server/src/game-server');

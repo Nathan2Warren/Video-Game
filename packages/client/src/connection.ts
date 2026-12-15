@@ -147,6 +147,10 @@ export class Connection {
     if (this.open) this.ws!.send(encode({ type: MessageType.ZombieAction, ...order }));
   }
 
+  sendZombieReady(): void {
+    if (this.open) this.ws!.send(encode({ type: MessageType.ZombieAction, ready: true }));
+  }
+
   sendZombieBuy(spot: number): void {
     if (this.open) this.ws!.send(encode({ type: MessageType.ZombieAction, spot }));
   }

@@ -575,6 +575,7 @@ const RECONNECT_TRIES = 12;
 
 async function startWorld(join: WorldJoin): Promise<WorldSession> {
   const loading = new LoadScreen();
+  if (join.mode === 'zombies') loading.offerRetry(() => location.assign(location.pathname));
   try {
     return await buildWorld(join, loading);
   } catch (error) {
@@ -2353,6 +2354,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   const zombieUi = new ZombieUi((spot) => connection.sendZombieBuy(spot), touchUi, squadUi.bar, (site) => connection.sendZombieUpgrade(site), squadBusy);
   /** Whether this room plays Zombie Survival (from Hello): only then does the overlay show. */
   let zombieRoom = false;
+  let waitingForStreet = false;
   let arena: GunGameView | null = null;
   const zombieCity = new ZombieCity();
   const rescue = new RescueUi(touchUi, {
@@ -3947,6 +3949,8 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       forts.reset();
       delivery.reset();
       zombieRoom = hello.mode === 'zombies';
+      waitingForStreet = zombieRoom && !hello.resumed;
+      if (zombieRoom) loading.offerRetry(() => end());
       dispatch?.dispose();
       dispatch = zombieRoom ? new HarborRadio() : undefined;
       flashSwitch.show(zombieRoom);
@@ -5995,7 +5999,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     input.touch.jetpack = !!predictor?.state?.jetpack && !input.touch.driving;
     while (accumulator >= TICK_DT) {
       accumulator -= TICK_DT;
-      if (!predictor || !connection.open) continue;
+      if (!predictor || !connection.open || waitingForStreet) continue;
       if (ferryUi.passage.holding) {
         input.sample(); // Discard one-shot presses during the crossing.
         continue;
@@ -8629,8 +8633,8 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       // Reflections alternate frames. Require two consecutive complete draws so a skipped reflection frame alone
       // cannot uncover a partial view. Compiles only needed by an earlier view may finish in the background.
       completeSpawnFrames = spawnReady ? completeSpawnFrames + 1 : 0;
-      if ((framesSinceSnapshot > 3 && completeSpawnFrames >= 2) || now - firstSnapshotAt > 30_000) {
-        if (startingPlace() && (join.at !== 'miami' || miamiStartReady)) {
+      if ((framesSinceSnapshot > 3 && completeSpawnFrames >= 2) || (!zombieRoom && now - firstSnapshotAt > 30_000)) {
+        if (!waitingForStreet && startingPlace() && (join.at !== 'miami' || miamiStartReady)) {
           // Shader compilation can block longer than a heartbeat. Let the event loop
           // catch up and require a round trip *after* drawing, before revealing the place.
           // While waiting we send no further input, so this ack cannot be skipped.
@@ -8639,6 +8643,12 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
           connection.sendInput({ seq, yaw, moveX: 0, moveZ: 0, buttons: 0 });
         } else loading.done();
       }
+    }
+    // Signal once, only after rendering a playable street with a real self snapshot.
+    // A resumed connection already has its original survivor, gear and deadlines.
+    if (waitingForStreet && loading.finished && selfSnap?.id === playerId && predictor?.state && connection.open) {
+      waitingForStreet = false;
+      connection.sendZombieReady();
     }
   }
 

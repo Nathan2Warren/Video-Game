@@ -21,6 +21,7 @@ export class Roster {
     const coop = room.mode === 'zombies';
     let changed = !this.last;
     for (const [id, ws] of connected) {
+      if (coop && !room.sim.players.has(id)) continue;
       const pingMs = this.pingMs.get(ws);
       const name = names.get(id) ?? '';
       const kills = coop ? room.zombies.kills(id) : room.tallyOf(id).kills;

@@ -38,6 +38,7 @@ export class SurvivorCare {
   private readonly infected = new Map<number, Exposure>();
   private readonly medicine = new Map<number, number>();
   private readonly immunity = new Map<number, number>();
+  private readonly arrivals = new Set<number>();
   private readonly route: MedicineRoute;
   private backup = false;
   private now = 0;
@@ -56,6 +57,7 @@ export class SurvivorCare {
     this.infected.clear();
     this.medicine.clear();
     this.immunity.clear();
+    this.arrivals.clear();
     this.backup = false;
     this.route.reset();
   }
@@ -67,12 +69,22 @@ export class SurvivorCare {
     this.infected.delete(id);
     this.medicine.delete(id);
     this.immunity.delete(id);
+    this.arrivals.delete(id);
   }
 
   disconnect(id: number): void {
     this.cancel(id);
     for (const [helper, h] of this.holds) if (helping(h.action) && h.target === id) this.cancel(helper);
     for (const [helper, q] of this.requests) if (helping(q.care) && q.target === id) this.requests.delete(helper);
+  }
+
+  enter(id: number, tick: number): void {
+    this.arrivals.add(id);
+    this.immunity.set(id, tick + IMMUNITY_TICKS);
+  }
+
+  interact(id: number): void {
+    if (this.arrivals.delete(id) && this.immunity.delete(id)) this.waves.revision++;
   }
 
   protected(id: number, tick: number): boolean {
@@ -101,6 +113,7 @@ export class SurvivorCare {
   settle(tick: number, active: boolean): void {
     this.now = tick;
     for (const [id, end] of this.immunity) if (tick >= end) {
+      this.arrivals.delete(id);
       this.immunity.delete(id);
       this.waves.revision++;
     }
@@ -121,6 +134,7 @@ export class SurvivorCare {
       this.host.incapacitate(id);
       this.squad.lostSurvivor();
       this.immunity.delete(id);
+      this.arrivals.delete(id);
       this.cancel(id);
       this.waves.revision++;
     }
@@ -164,6 +178,7 @@ export class SurvivorCare {
 
   input(id: number, input: InputCommand): InputCommand {
     if (this.pending(id)) return idleInput(input.seq, input.yaw);
+    if (input.buttons & (Buttons.Use | Buttons.Fire | Buttons.Detonate | Buttons.Flare)) this.interact(id);
     if (input.buttons & (Buttons.Fire | Buttons.Detonate | Buttons.Flare) && this.immunity.delete(id)) this.waves.revision++;
     const action = this.holds.get(id)?.action ?? this.requests.get(id)?.care;
     if (!action) return input;
