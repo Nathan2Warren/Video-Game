@@ -1,0 +1,86 @@
+name: Casa Casualina owner review
+on:
+  push:
+    branches: [miami-casa-casualina-rebuild]
+    paths: ['.github/workflows/casa-review.yml', 'packages/client/src/miami/villa-view.ts', 'assets/miami/facades/casa-casuarina.json']
+permissions:
+  contents: read
+jobs:
+  review:
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [low, medium, perf]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      OUT: /mnt/project-files/miami-island/casa-casualina
+      MODE: ${{ matrix.mode }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/playwright-chromium
+      - name: Build source assets
+        run: |
+          sudo install -d -o "$USER" "$OUT"
+          ln -s ktx2.ts tools/assets/src/ktx2
+          pnpm assets > /tmp/assets.log 2>&1 || { tail -35 /tmp/assets.log; exit 1; }
+          unlink tools/assets/src/ktx2
+      - name: Low tier performance
+        if: matrix.mode == 'perf'
+        run: |
+          pnpm --filter @game/client build > /tmp/build.log || { tail -35 /tmp/build.log; exit 1; }
+          pnpm exec playwright test -c perf.config.ts --trace off -g 'low views: draws and triangles in real Miami|low: first download|medium: first download'
+      - name: Game screenshots from the Casa place
+        if: matrix.mode != 'perf'
+        run: |
+          pnpm --filter @game/server exec tsx src/main.ts > /tmp/game.log 2>&1 &
+          pnpm --filter @game/client exec vite --host 127.0.0.1 --port 5173 --strictPort > /tmp/vite.log 2>&1 &
+          curl -fsS --retry 40 --retry-delay 2 --retry-connrefused http://127.0.0.1:8787/healthz
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('tools/miami/deco-shots.mjs')
+          s = p.read_text().replace('${px.toFixed(1)},${pz.toFixed(1)},${yaw.toFixed(3)}','casa-casualina')
+          s = s.replace('await chromium.launch()', "await chromium.launch({args:['--enable-unsafe-swiftshader']})")
+          s = s.replace("const out = args.out", """
+          const camera = (name, u, y, o, target, ty, depth) => {
+            const [x,z] = at(u,o), [tx,tz] = at(target,depth);
+            return {name, view:[x,y,z,tx,ty,tz]};
+          };
+          shots.unshift(camera('warm', 10, 2, 14, 10, 6, 0),camera('photo', 9.9, 2.2, 14.6, 9.9, 6.9, 0));
+          shots.push(camera('gate',9.95,1.77,8.4,9.9,3.85,0),camera('court',6.32,2.3,-7.3,11.5,2.7,-17.3),
+            camera('pool',8,6.9,-7.2,12,0.1,-15.7),camera('roof',9.9,39,1,10,2,-15),camera('gallery',13.9,1.8,-8,7,3.7,-20));
+          const out = args.out""")
+          s = s.replace('let n = 0;', 'let n = 0;').replace('n = o.children.length;', 'n += o.children.length;')
+          s = s.replace('return n > 0;', 'return n > 0 && window.__game.miami.heroes > 0;')
+          s = s.replace('await page.screenshot({ path: file,', '''if (s.name === 'warm') continue;
+                  await page.screenshot({ path: file,''')
+          s = s.replace('const lightKeys =',"""if (quality === 'low' && time === '14') {
+                  await page.setViewportSize({width:390,height:844});
+                  await page.evaluate((v) => {window.__game.view=v;}, camera('phone',9.9,2,29,9.9,6.3,0).view);
+                  await page.waitForTimeout(4000);
+                  await page.screenshot({path:join(out,'phone.png'),timeout:300000});
+                }
+                const lightKeys =""")
+          p.with_name('review.mjs').write_text(s)
+          PY
+          node tools/miami/review.mjs --key casa-casuarina --quality "$MODE" --time 14,22 --url http://127.0.0.1:5173/ --out "$OUT" --settle 2600 | tee "$OUT/metrics-$MODE.log"
+        shell: bash
+      - if: failure()
+        run: tail -22 /tmp/game.log /tmp/vite.log || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: casa-${{ matrix.mode }}
+          path: |
+            /mnt/project-files/miami-island/casa-casualina/
+            perf-results/client.json
+          if-no-files-found: error
+          retention-days: 30
