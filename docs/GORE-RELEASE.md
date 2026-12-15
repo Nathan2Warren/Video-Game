@@ -1,5 +1,15 @@
 # Phase 6 review
 
+## Integration check
+
+[Draft #1862](https://github.com/BigOleHealz/Video-Game/pull/1862) contains the surface work and #1876. The [contact preview](https://github.com/BigOleHealz/Video-Game/pull/1905) is on main. Keep the separate development opt-in. See the [release handoff](GORE-RELEASE-HANDOFF.md) for commands.
+
+The integration at `d25a4ccec` has the same Git tree (`337934e5f`) as the local test checkout. Workspace typechecking, strict browser and performance harness compilation, targeted lint, 150 tests in eight files and all 12 damage browser scenarios passed locally. The browser run used installed Chrome with the 262-model asset build and separate local ports.
+
+**Memory still exceeds the 5% limit.** In a fresh Medium preview run on the same tree, the five-minute sample was 161,134,840 bytes. The 30-minute sample was 172,334,712 bytes, a 6.95% increase over 240 cycles. All 11 room exits passed the cleanup assertions. The unmodified final heap assertion failed. An earlier integration exceeded the limit in both preview (+7.75%) and the legacy control (+6.82%). That control used a different revision. Matched frame-time acceptance remains open.
+
+## Original Phase 6 review
+
 For the remaining work, start with the [Phase 6 handoff](GORE-RELEASE-HANDOFF.md). This change stacks on [Phase 5](https://github.com/BigOleHealz/Video-Game/pull/1862) at `6fcdacb1`. The [acceptance criteria](https://github.com/BigOleHealz/Video-Game/blob/73af81acf79ad4b2929f8ab71e2e1b532477e4eb/docs/GORE.md#8-build-order-and-acceptance) live in #1829.
 
 **Keep the draft open.** The controlled heap test exceeded 5%. The first final benchmark encountered a display cadence change. See the verification update for the visual and listening review, the initial checksum diagnosis and the Miami fix. Keep `?damagePreview=1` development-only until acceptance. No budget, network format or simulation rule changed.

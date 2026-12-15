@@ -1,14 +1,14 @@
 # Human and zombie damage effects · Phase 6 handoff
 
-**Resume release verification on [draft PR #1876](https://github.com/BigOleHealz/Video-Game/pull/1876).** Phases 0A through 5 and the Phase 6 implementation are in place. Release acceptance is open. Start with the [verification update](GORE-RELEASE.md#verification-update--14-december-2026). The original checkpoint and reproduction commands follow below.
+**Resume on [draft #1862](https://github.com/BigOleHealz/Video-Game/pull/1862) against main.** #1876 merged into this draft. #1905 brought the preceding phases into main. Keep the preview development-only. Start with the [integration check](GORE-RELEASE.md#integration-check) and address the 30-minute heap growth before release.
 
 ## Follow-up checkpoint · implementation 57a1b6d5
 
 The pinned 30-minute control grew 7.23% and preview grew 7.00%. Live and lobby snapshots at both endpoints attribute most growth to compiled code. All retired damage and audio controllers cleared. The 5% absolute limit still applies. High pair slowdown reproduced, and geometry and pool uploads were fixed. Both renderers passed the post-fall round trip. Street and bank audio, including ten printed steps, were reviewed. The unchanged checksum fails on arm64 in both worktrees and passes on x64. The isolated Miami fix from #1832 is included.
 
-Review the final timing on stable power at 60 Hz. Chrome switched to 30 Hz during the last pass. Verify the remaining workspace, browser and production gates. The full-ci label is already present. Keep the draft and all preview controls intact. The original instructions below document how to reproduce each measurement.
+Review the final timing on stable power at 60 Hz. Chrome switched to 30 Hz during the last pass. Verify the remaining workspace, browser and production gates. Check the full suite on the final candidate when ready. Keep the draft and all preview controls intact. The original instructions below document how to reproduce each measurement.
 
-## Original task
+## Original task on the earlier stack
 
 > Continue Phase 6 on the existing `codex/gore-release` worktree for draft #1876, stacked on #1862. Read `docs/GORE-HANDOFF.md`, `docs/GORE-RELEASE.md` and the complete `docs/GORE.md` in #1829 before coding. Inspect the current implementation and PR head. Follow the ordered checks below, fix verified regressions, add focused tests and update the evidence on #1876. Preserve the side-by-side viewer, all earlier effects, content settings and multiplayer behavior. Keep the development preview opt-in until acceptance. Keep all budgets and tests intact. Report any gaps, leave the PR in draft and do not merge or deploy.
 
@@ -35,17 +35,17 @@ Review the final timing on stable power at 60 Hz. Chrome switched to 30 Hz durin
 
 ### 1. Reopen the existing worktree
 
-From the existing repository, locate the worktree and verify the branch, remote head and base. If the path has moved, use the location listed for `codex/gore-release`. Preserve unrelated work and reconcile any divergence before editing. Keep #1876 based on the Phase 5 branch. Do not merge main into it.
+Locate the `codex/gore-surfaces` checkout and verify the current head of #1862. The local checkout may still be on the earlier Phase 5 commit. Preserve unrelated work and reconcile any divergence before editing. Use a fast-forward if the checkout is clean and only behind.
 
 ```sh
 rtk git worktree list
-cd "$HOME/.codex/worktrees/gore-release/goy-theft-auto"
+cd "$HOME/.codex/worktrees/gore-surfaces/goy-theft-auto"
 rtk git status -sb
-rtk git fetch origin codex/gore-release codex/gore-surfaces codex/gore-spec --no-tags
-gh pr view 1876 --json headRefName,headRefOid,baseRefName,isDraft,statusCheckRollup
+rtk git fetch origin main codex/gore-surfaces --no-tags
+gh pr view 1862 --json headRefName,headRefOid,baseRefName,isDraft,statusCheckRollup
 rtk git log -1 --oneline
-rtk git diff --stat origin/codex/gore-surfaces...HEAD
-rtk proxy git show 73af81acf79ad4b2929f8ab71e2e1b532477e4eb:docs/GORE.md
+rtk git diff --stat origin/main...origin/codex/gore-surfaces
+rtk git show origin/main:docs/GORE.md
 node --version
 pnpm --version
 ```
@@ -127,6 +127,6 @@ pnpm perf:client
 rtk git diff --check
 ```
 
-Confirm both client pairs still match at equal ticks, with no replay or cross-actor effects. Preserve Off/Reduced restrictions and normal gameplay cues. Record the tested SHA, commands, runtime, exceptions and before/after measurements in [GORE-RELEASE.md](GORE-RELEASE.md). Update this handoff with the next unresolved item. Commit the reviewed changes to `codex/gore-release`, push to #1876 and wait for `CI passed` on that SHA.
+Confirm both client pairs still match at equal ticks, with no replay or cross-actor effects. Preserve Off/Reduced restrictions and normal gameplay cues. Record the tested SHA, commands, runtime, exceptions and before/after measurements in [GORE-RELEASE.md](GORE-RELEASE.md). Update this handoff with the next unresolved item. Commit the reviewed changes to `codex/gore-surfaces`, push to #1862 and wait for `CI passed` on that SHA.
 
 The full browser suite and `full-ci` remain outstanding. This PR changes browser and performance tests. When it is ready for review, apply the repository's `full-ci` rule and wait for `Full suite passed`. Keep `?damagePreview=1` development-only until acceptance. Remove the switch only at release while retaining the comparison viewer. **Do not merge or deploy.**
