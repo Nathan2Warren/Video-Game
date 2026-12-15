@@ -57,6 +57,9 @@ export const CONTROL_GROUPS: readonly ControlGroup[] = [
     title: 'Zombie Survival',
     rows: [
       row(['KeyE'], ['Revive', 'Drag'], 'Hold to revive for four seconds or move a teammate at half walking speed', 'Hold Revive for four seconds or hold Drag while walking'),
+      row(['KeyE'], ['Fit window guards', 'Refit window guards', 'Reinforce body'], 'Hold to fortify an empty parked car', 'Hold Fit window guards or Reinforce body'),
+      row(['KeyE'], ['Reinforce door', 'Board window', 'Install generator'], 'Hold at a marked safehouse opening or generator pad', 'Hold the labeled action near a shop fixture'),
+      row(['KeyE'], ['Open door', 'Close door', 'Repair', 'Dismantle', 'Refuel'], 'Toggle a reinforced door or hold to repair, dismantle or refuel', 'Tap to operate a door or hold to repair, dismantle or refuel'),
       row(['F7'], ['Next'], 'Cycle nearby actions before holding', 'Tap Next to cycle nearby actions'),
       row(['KeyE'], ['Treat'], 'Hold for two seconds at the medicine cabinet or plaza rack', 'Hold Treat for two seconds at the medicine cabinet or plaza rack'),
       row(['KeyE'], ['Ping'], 'Call for help while downed', 'Tap Ping while downed to call for help'),

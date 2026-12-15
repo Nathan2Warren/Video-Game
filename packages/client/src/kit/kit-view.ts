@@ -2,6 +2,7 @@ import { FULL_POWER, GridUniform, powerAt } from '../harbor-lighting';
 import * as THREE from 'three/webgpu';
 import { abs, attribute, color, dot, float, floor, fract, hash, mix, normalWorld, positionLocal, sin, smoothstep, step, texture, uniform, uv, vec3, vertexColor } from 'three/tsl';
 import type { Node } from 'three/webgpu';
+import { SHOPS } from '@game/shared';
 import type { BlockLayout, DestructibleBuilding, Destruction, Stairwell } from '@game/shared';
 import type { AssetLibrary } from '../assets';
 import type { QualityProfile } from '../quality';
@@ -432,6 +433,7 @@ export class ChunkSkin {
   /** A warm light inside each building at night; it dims as the building comes down. */
   private lights: { light: THREE.PointLight; building: DestructibleBuilding }[] = [];
   private banks = FULL_POWER.clone();
+  private generators = 0;
   private night = 0;
   private level: 0 | 1 = 0;
   /** Buildings whose rooms are drawn (near the camera), by index. */
@@ -609,8 +611,9 @@ export class ChunkSkin {
     return this.ids.has(index);
   }
 
-  setNight(night: number, banks = FULL_POWER): void {
-    if (Math.abs(night - this.night) < 0.01 && this.banks.equals(banks)) return;
+  setNight(night: number, banks = FULL_POWER, generators = 0): void {
+    if (Math.abs(night - this.night) < 0.01 && this.banks.equals(banks) && this.generators === generators) return;
+    this.generators = generators;
     this.banks.copy(banks);
     this.night = night;
     this.updateLights();
@@ -619,7 +622,9 @@ export class ChunkSkin {
   private updateLights(): void {
     for (const { light, building } of this.lights) {
       const standing = 1 - this.destruction.downIn(building) / Math.max(1, building.count);
-      light.intensity = this.level === 0 ? CAFE_CANDELA * this.night * powerAt(this.banks, light.position) * Math.max(0, standing * 2 - 1) : 0;
+      const backup = this.generators && SHOPS.some((s, i) => s.building === building.id && (this.generators & (1 << i)));
+      const power = backup ? 1 : powerAt(this.banks, light.position);
+      light.intensity = this.level === 0 ? CAFE_CANDELA * this.night * power * Math.max(0, standing * 2 - 1) : 0;
     }
   }
 

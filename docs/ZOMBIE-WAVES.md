@@ -30,9 +30,31 @@ Only bites that remove health transmit infection. The first adds 15%, later bite
 
 Hold **E** or **Treat** for two seconds at the Bayside Pharmacy cabinet for one free dose per infected survivor per wave. Searching the separate case leaves the cabinet available. A blocked, destroyed or unsafe pharmacy moves the free dose to the plaza armor rack. Once used, an emergency dose at the rack costs 60 shared scrap. Breaks use the wave just cleared. Healing, new armor and revives leave infection intact.
 
+## Fortifications
+
+Use **E** or the labeled touch action at a marked opening, generator pad or parked car. **F7** or **Next** cycles overlapping actions before you hold. Revive, drag and medicine stay ahead of construction. The squad panel lists prices and powered shops. Moving, getting hurt or releasing the control cancels a build. If a teammate spends first, check the updated balance and try again. All prices are in shared scrap.
+
+| Action | Cost | Time | Result |
+| --- | ---: | ---: | --- |
+| Board a marked window | 30 | 2 s | 90 HP, even if the glass has broken |
+| Reinforce a doorway | 50 | 2 s | 150 HP shutter. Tap from either side to operate once the opening is clear. |
+| Repair | 15 | 2 s | Restore a damaged piece to full strength. Free-standing panels also keep their original quick repair. |
+| Dismantle | Free | 2 s | Remove one piece without a refund |
+| Install a generator | 120 | 3 s | Restore local power and attract idle infected within 25 m |
+| Refuel an expired generator | 40 | 3 s | Restart power through the displayed wave |
+| Fit window guards | 60 | 3 s | 60 HP shared across occupied windows |
+| Refit depleted guards | 30 | 3 s | Cover broken windows while the glass stays broken |
+| Reinforce a car body | 100 | 3 s | A one-time reserve of 40% of base vehicle health for collisions and infected impacts |
+
+Key Corner Deli, Bayside Pharmacy and Offshore Surf each have one marked window, a doorway and an interior generator pad. The squad can have twelve barriers in total, including free-standing panels. Dismantle one to make room. Only free-standing panels can be vaulted. Keep the entrance, supply case and medicine route clear. A destroyed mount takes its fitting and any fuel with it. Anyone inside within 12 m can hear the first hit scrape across the boards. Repairing or rejoining never resets that cue.
+
+Generators work even before a blackout. Pay during a fight to power the rest of that wave and the next one. Pay during a break to cover the next two fights. The local lamp, beacon and interior light follow the current grid again when fuel runs out. A fortified shop offers cover but no immunity.
+
+Stand within 2 m of an empty, stationary street car to preview a fitting. Infected can reach the adjacent occupied window below 3 m/s. A protected strike takes 15 guard HP and costs 5% of base vehicle health, drawing from plating first. A strike that exactly empties the guards leaves intact glass alone. A later unguarded hit breaks the pane. A subsequent attack through that opening can bite the occupant. Switching drivers keeps both fittings. Wrecking, replacing the vehicle or ending the run clears them.
+
 ## Larger hordes on test servers
 
-Set `ZOMBIE_HORDES=1` on an isolated test server to exercise the expanded crowd. The default stays at 24 scheduled and 32 total pending the performance gate. Clients on every graphics tier use the same server limits. Protocol 164 allows up to 50 simultaneous infected roles.
+Set `ZOMBIE_HORDES=1` on an isolated test server to exercise the expanded crowd. The default stays at 24 scheduled and 32 total pending the performance gate. Clients on every graphics tier use the same server limits. Protocol 165 allows up to 50 simultaneous infected roles.
 
 | Wave | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12+ |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |

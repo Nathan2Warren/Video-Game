@@ -1,5 +1,8 @@
+import { buildChoices, buildPrompt } from './fort-choices';
 import { Vector3, type Camera } from 'three/webgpu';
 import {
+  carAction, fortAction, fortTicks, helping, paneLevel, seatWindow, SHATTERED, streetCar,
+  type VehicleSnapshot, type Barricade, type FortAction,
   Buttons, CARE_REACH, PHARMACY, PLAZA_MEDIC, REVIVE_TICKS, TICK_HZ, TREAT_COST, TREAT_TICKS,
   atSupplyFloor, shopAt, supplyAt, type CareAction, type CareOrder, type InputCommand,
   type PlayerSnapshot, type SimPlayer, type ZombieStateMessage,
@@ -10,7 +13,10 @@ import { bearingArrow } from './zombie-ui';
 
 type Peer = Pick<PlayerSnapshot, 'id' | 'x' | 'y' | 'z'>;
 type Choice = { action: CareAction | 'site'; target: number; generation: number };
-type Labels = { revive: string; drag: string; treat: string; ping: string; next: string };
+type Labels = { revive: string; drag: string; treat: string; ping: string; next: string; build: Record<FortAction | 'close', string> };
+const healthy: NonNullable<ZombieStateMessage['care']> = {
+  holds: [], patients: [], infection: 0, terminalAt: 0, backup: false, used: false, protectedUntil: 0,
+};
 const seconds = (end: number, tick: number) => Math.max(0, Math.ceil((end - tick) / TICK_HZ));
 const css = `
 .care-hud,.care-buttons,.care-tag{position:fixed;left:50%;z-index:26;transform:translateX(-50%);font:700 13px/1.3 system-ui;color:#fff8eb;text-shadow:0 1px 3px #000;pointer-events:none;font-variant-numeric:tabular-nums}
@@ -20,7 +26,7 @@ const css = `
 .care-buttons{bottom:calc(env(safe-area-inset-bottom) + 82px);display:flex;align-items:center;gap:6px;width:max-content;max-width:70vw}
 body:has(.care-buttons:not([hidden])) .harbor-radio{top:auto!important;bottom:calc(env(safe-area-inset-bottom) + 138px)}
 body:has(.care-hud:empty + .care-buttons:not([hidden])) .harbor-radio{bottom:auto;top:calc(env(safe-area-inset-top) + 94px)!important}
-.care-buttons button{border:1px solid #73dbc2;color:#eefffa;border-radius:10px;background:#102b28f5;min-height:46px;min-width:48px;padding:6px 13px;pointer-events:auto;touch-action:none;user-select:none;-webkit-touch-callout:none;font:inherit;cursor:pointer}
+.care-buttons button{border:1px solid #73dbc2;color:#eefffa;border-radius:10px;background:#102b28f5;min-height:46px;min-width:48px;padding:6px 13px;pointer-events:auto;touch-action:none;user-select:none;-webkit-touch-callout:none;white-space:pre-line;font:inherit;cursor:pointer}
 .care-buttons button+button{background:#1c262cfa;border-color:#9aafb9}
 .care-buttons progress{display:block;width:100%;height:6px;accent-color:#75f5cd;margin:4px 0 0}
 .care-buttons progress[hidden]{display:none}
@@ -29,9 +35,9 @@ body:has(.care-hud:empty + .care-buttons:not([hidden])) .harbor-radio{bottom:aut
 @media(max-height:480px){.care-hud,.care-buttons,.care-tag{font-size:11px}.care-hud{top:82px}.care-buttons{bottom:54px}.care-buttons button{padding:5px 9px}}
 `;
 
-export function careChoices(state: ZombieStateMessage, id: number, p: SimPlayer, peers: readonly Peer[]): Choice[] {
-  const c = state.care;
-  if (!c || (state.phase !== 'wave' && state.phase !== 'breather')) return [];
+export function careChoices(state: ZombieStateMessage, id: number, p: SimPlayer, peers: readonly Peer[], panels: readonly Barricade[] = []): Choice[] {
+  const c = state.care ?? healthy;
+  if (state.phase !== 'wave' && state.phase !== 'breather') return [];
   const me = c.patients.find(a => a.id === id);
   if (me) return [{ action: 'ping', target: 0, generation: me.bleedAt }];
   if (!state.joined || p.vehicle || p.mode || p.down || p.ride || p.jack || p.pilot) return [];
@@ -39,14 +45,15 @@ export function careChoices(state: ZombieStateMessage, id: number, p: SimPlayer,
   const near = (at: Pick<Peer, 'x' | 'y' | 'z'>) => Math.hypot(p.x - at.x, p.z - at.z, p.y - at.y) <= CARE_REACH;
   for (const a of c.patients) {
     const peer = peers.find(b => b.id === a.id);
-    if (!peer || !near(peer) || c.holds.some(h => h.target === a.id && h.player !== id)) continue;
+    if (!peer || !near(peer) || c.holds.some(h => helping(h.action) && h.target === a.id && h.player !== id)) continue;
     choices.push({ action: 'revive', target: a.id, generation: a.bleedAt });
   }
   for (const q of choices.slice()) choices.push({ ...q, action: 'drag' });
   if (c.infection && near(c.backup || c.used ? PLAZA_MEDIC : PHARMACY)) {
     choices.push({ action: c.used ? 'emergency' : c.backup ? 'backup' : 'cabinet', target: 0, generation: state.wave });
   }
-  if (choices.length && (shopAt(p.x, p.z) >= 0 ||
+  choices.push(...buildChoices(state, p, panels));
+  if (choices.length && (state.fort?.offer || shopAt(p.x, p.z) >= 0 ||
     (atSupplyFloor(p) && supplyAt(p.x, p.z, ~state.squad.searched | state.squad.upgraded) >= 0))) {
     choices.push({ action: 'site', target: 0, generation: 0 });
   }
@@ -69,6 +76,15 @@ export class RescueUi {
   private choices: Choice[] = [];
   private index = 0;
   private pointer: number | null = null;
+  private tap = false;
+  private panels: readonly Barricade[] = [];
+
+  get preview(): FortAction | undefined {
+    const a = this.choices[this.index]?.action;
+    return a && fortAction(a) && carAction(a) ? a : undefined;
+  }
+
+  setPanels(value: readonly Barricade[]): void { this.panels = value; }
   private order: CareOrder | null = null;
   private renewed = 0;
   private confirmed = false;
@@ -91,6 +107,8 @@ export class RescueUi {
       e.preventDefault();
       e.stopPropagation();
       this.pointer = e.pointerId;
+      const action = this.choices[this.index]?.action;
+      this.tap = action === 'toggle' || action === 'ping';
       this.action.setPointerCapture(e.pointerId);
     };
     this.action.onpointerup = this.action.onpointercancel = this.action.onlostpointercapture = e => {
@@ -121,13 +139,15 @@ export class RescueUi {
 
   private release = (): void => {
     this.pointer = null;
-    if (this.order && this.order.care !== 'ping') this.send({ ...this.order, care: 'release', target: 0, renew: false });
+    this.tap = false;
+    if (this.order && this.order.care !== 'ping' && this.order.care !== 'toggle') this.send({ ...this.order, care: 'release', target: 0, renew: false });
     this.order = null;
   };
 
   reset(): void {
     this.order = null;
     this.pointer = null;
+    this.tap = false;
     this.choices = [];
     this.peers = [];
     this.index = 0;
@@ -141,7 +161,8 @@ export class RescueUi {
 
   sample(s: ZombieStateMessage | null, id: number, p: SimPlayer | undefined | null, tick: number,
     input: InputCommand, key: boolean, busy: boolean): boolean {
-    if (!s?.care && !this.choices.length && !this.order) return false;
+    if (!s?.care && !s?.fort && !this.choices.length && !this.order && !this.panels.length &&
+        (!p || p.x < 8 || p.x > 25 || p.z < -264 || p.z > -166)) return false;
     if (s && s.squad.runId !== this.run) {
       this.reset();
       this.run = s.squad.runId;
@@ -152,12 +173,14 @@ export class RescueUi {
     const active = this.order && mine && mine.action === this.order.care && mine.target === this.order.target;
     const choices: Choice[] = !s || !p || busy ? [] : active && this.order
       ? [{ action: mine.action, target: mine.target, generation: this.order.generation }]
-      : careChoices(s, id, p, this.peers);
+      : careChoices(s, id, p, this.peers, this.panels);
     if (choices.length !== this.choices.length || choices.some((q, i) => q.target !== this.choices[i]?.target ||
       q.action !== this.choices[i]?.action || q.generation !== this.choices[i]?.generation)) this.index = 0;
     this.choices = choices;
     const q = choices[this.index];
-    const held = key || this.pointer !== null;
+    const instant = q?.action === 'toggle' || q?.action === 'ping';
+    const held = key || this.pointer !== null || (instant && (this.tap || !!(input.buttons & Buttons.Use)));
+    this.tap = false;
     if (!held) this.released = true;
     if (this.order && (!held || !q || this.order.care !== q.action || this.order.target !== q.target ||
       this.order.generation !== q.generation)) this.release();
@@ -165,6 +188,8 @@ export class RescueUi {
     if (!s || !q) return false;
     this.cycle.hidden = choices.length < 2 || held;
     this.action.hidden = q.action === 'site';
+    const next = (q.action === 'site' && s.fort?.offer ? 'Enter car · ' : '') + this.labels.next + keyTag('F7', this.touch);
+    if (this.cycle.textContent !== next) this.cycle.textContent = next;
     if (q.action === 'site') return false;
     if (held) input.buttons &= ~Buttons.Use;
     if (held && this.released) {
@@ -177,21 +202,22 @@ export class RescueUi {
       this.renewed = tick;
     }
     if (mine) this.confirmed = true;
-    if (this.order && this.order.care !== 'ping') {
+    if (this.order && !instant) {
       if (!mine && (this.confirmed || this.notice !== s.noticeSeq)) this.release();
       else if (tick - this.renewed >= TICK_HZ / 2) {
         this.send({ ...this.order, renew: true });
         this.renewed = tick;
       }
     }
-    const verb = q.action === 'ping' ? this.labels.ping : q.action === 'revive' ? this.labels.revive :
+    const build = fortAction(q.action) ? buildPrompt({ ...q, action: q.action }, s, this.panels) : null;
+    const verb = build ? this.labels.build[build.verb] : q.action === 'ping' ? this.labels.ping : q.action === 'revive' ? this.labels.revive :
       q.action === 'drag' ? this.labels.drag : this.labels.treat;
-    const cost = q.action === 'emergency' ? ' · ' + TREAT_COST + ' scrap · ' + s.scrap + ' available' :
+    const cost = build ? (build.detail ? '\n' + build.detail : '') : q.action === 'emergency' ? ' · ' + TREAT_COST + ' scrap · ' + s.scrap + ' available' :
       !q.target && q.action !== 'ping' ? ' · Free' : '';
-    const duration = q.action === 'revive' ? REVIVE_TICKS : TREAT_TICKS;
-    const hint = q.action === 'ping' ? pressHint('use', this.touch, verb) : holdHint('use', this.touch, verb);
-    const prompt = hint + (this.touch ? '' : ' · ' + verb) + (q.target ? ' ' + this.name(q.target) : '') +
-      (q.action === 'drag' || q.action === 'ping' ? '' : ' · ' + duration / TICK_HZ + 's') + cost;
+    const duration = fortAction(q.action) ? fortTicks(q.action) : q.action === 'revive' ? REVIVE_TICKS : TREAT_TICKS;
+    const hint = instant ? pressHint('use', this.touch, verb) : holdHint('use', this.touch, verb);
+    const prompt = hint + (this.touch ? '' : ' · ' + verb) + (helping(q.action) ? ' ' + this.name(q.target) : '') +
+      (q.action === 'drag' || instant ? '' : ' · ' + duration / TICK_HZ + 's') + cost;
     const label = mine ? verb + (mine.endsAt ? ' · ' + seconds(mine.endsAt, tick) + 's' : ' · Release to stop') + cost :
       held && !this.order ? 'Release to retry' : prompt;
     if (this.label.data !== label) this.label.data = label;
@@ -201,10 +227,10 @@ export class RescueUi {
   }
 
   frame(s: ZombieStateMessage | null, id: number, p: SimPlayer | null | undefined, tick: number, yaw: number,
-    peers: readonly Peer[], camera: Camera, bodies: Ragdolls): void {
+    peers: readonly Peer[], camera: Camera, bodies: Ragdolls, car?: VehicleSnapshot): void {
     this.peers = peers;
-    const c = s?.care;
-    if (!p || !c || !s || s.phase === 'over') {
+    const c = s?.care ?? healthy;
+    if (!p || !s || s.phase === 'over') {
       if (this.status.textContent || this.tags.size || !this.buttons.hidden) this.reset();
       return;
     }
@@ -214,7 +240,7 @@ export class RescueUi {
       this.tags.delete(who);
     }
     for (const a of c.patients) {
-      const h = c.holds.find(h => h.target === a.id);
+      const h = c.holds.find(h => helping(h.action) && h.target === a.id);
       const left = seconds(a.bleedAt, tick) + 's';
       const help = h ? h.endsAt ? ' · Reviving ' + seconds(h.endsAt, tick) + 's' : ' · Dragging' : '';
       if (a.id === id) {
@@ -247,6 +273,13 @@ export class RescueUi {
       } else if (lines.length < 2) lines.push(text);
       if (tag.hidden === visible) tag.hidden = !visible;
     }
+    let breach = false;
+    if (car && streetCar(car)) {
+      const kit = s.fort?.cars.find(f => f.id === car.id);
+      breach = paneLevel(car.glass, seatWindow(p.seat ?? 0)) === SHATTERED && !(kit && kit.guard > 0);
+      if (breach) lines.push('Window breached · Exposed to bites');
+      if (kit) lines.push([kit.guard >= 0 && 'Guards ' + kit.guard + ' HP', kit.buffer >= 0 && 'Plating ' + kit.buffer + ' HP'].filter(Boolean).join(' · '));
+    }
     const urgent = c.infection >= 80;
     if (c.infection) {
       let infection = (urgent ? 'Critical · ' : '') + 'Infection ' + c.infection + '%';
@@ -260,7 +293,7 @@ export class RescueUi {
       }
     }
     if (c.protectedUntil > tick) lines.push('Bite protection · ' + seconds(c.protectedUntil, tick) + 's');
-    this.status.classList.toggle('urgent', urgent);
+    this.status.classList.toggle('urgent', urgent || breach);
     const message = lines.join('\n');
     if (this.status.textContent !== message) this.status.textContent = message;
   }

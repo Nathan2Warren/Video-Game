@@ -61,8 +61,8 @@ export class BarricadeView {
 
   update(panels: readonly Barricade[]): void {
     this.panels = panels;
-    this.group.visible = panels.length > 0;
-    if (!panels.length) return;
+    this.group.visible = panels.some(p => !p.socket);
+    if (!this.group.visible) return;
     const stages = this.stages ??= [0, 1, 2, 3, 4].map(panelParts);
     if (!this.mesh) {
       const capacity = BARRICADE_LIMIT * (Math.max(...stages.map((parts) => parts.length)) + 2);
@@ -76,6 +76,7 @@ export class BarricadeView {
     const color = new THREE.Color();
     let i = 0;
     for (const panel of panels) {
+      if (panel.socket) continue;
       origin.makeRotationY(panel.yaw).setPosition(panel.x, panel.y, panel.z);
       const health = panel.hp / BARRICADE_HP;
       const broken = health === 1 ? 0 : Math.min(4, 1 + Math.floor(4 * (1 - health)));

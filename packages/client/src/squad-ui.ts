@@ -1,4 +1,4 @@
-import { TREAT_COST, SUPPLY_CHANNEL_SECONDS, SUPPLY_BOOST, SUPPLY_HEAL, SUPPLY_SCRAP, SUPPLY_SITES, supplyBonus, BARRICADE_COST, BARRICADE_HP, REPAIR_COST, type Barricade, SUPPLIES, supplyOffer, ZOMBIE_NOTICES, type SquadOrder, type ZombieStateMessage } from '@game/shared';
+import { SHOPS, powered, TREAT_COST, SUPPLY_CHANNEL_SECONDS, SUPPLY_BOOST, SUPPLY_HEAL, SUPPLY_SCRAP, SUPPLY_SITES, supplyBonus, BARRICADE_COST, BARRICADE_HP, REPAIR_COST, type Barricade, SUPPLIES, supplyOffer, ZOMBIE_NOTICES, type SquadOrder, type ZombieStateMessage } from '@game/shared';
 
 const STYLE = `
 .sq-bar{display:flex;justify-content:center;gap:5px;margin-top:5px}
@@ -46,6 +46,7 @@ export class SquadUi {
   private readonly feedback: HTMLElement;
   private readonly progress: HTMLElement;
   private readonly medical: HTMLElement;
+  private readonly shelter: HTMLElement;
   private readonly rows: { button: HTMLButtonElement; rank: HTMLElement }[] = [];
   private state: ZombieStateMessage | null = null;
   private readonly buildButton: HTMLButtonElement;
@@ -89,6 +90,7 @@ export class SquadUi {
     this.progress = element('b', info);
     element('small', info, `Walk up to cases inside marked shops. Each gives the squad ${SUPPLY_SCRAP} scrap and up to ${SUPPLY_HEAL} HP or a spare magazine. Hold the console for ${SUPPLY_CHANNEL_SECONDS}s to add ${SUPPLY_BOOST}% squad damage against infected once per building. Moving, firing or taking damage interrupts the upgrade. Clear all ${SUPPLY_SITES.length} to restock next wave.`);
     this.medical = element('small', info);
+    this.shelter = element('small', info);
     for (const item of SUPPLIES) {
       const row = element('div', this.panel);
       row.className = 'sq-row';
@@ -136,11 +138,11 @@ export class SquadUi {
   /** A stale repair never turns into a more expensive new panel. */
   set repairTarget(panel: Barricade | undefined) {
     const id = panel?.id ?? 0;
-    const full = panel?.hp === BARRICADE_HP;
+    const full = !!panel?.socket || panel?.hp === BARRICADE_HP;
     if (id === this.panelId && full === this.buildButton.disabled) return;
     this.panelId = id;
     this.buildButton.disabled = full;
-    this.buildLabel.data = full ? 'Full strength' : id ? `Repair · ${REPAIR_COST}` : `${this.buildName} · ${BARRICADE_COST}`;
+    this.buildLabel.data = panel?.socket ? 'Use nearby action' : full ? 'Full strength' : id ? `Repair · ${REPAIR_COST}` : `${this.buildName} · ${BARRICADE_COST}`;
   }
 
   private build(): void {
@@ -187,6 +189,8 @@ export class SquadUi {
     const source = c?.used ? 'Plaza armor rack · ' + TREAT_COST + ' scrap' : (c?.backup ? 'Plaza armor rack' : 'Bayside Pharmacy') + ' · Free this wave';
     this.medical.textContent = 'Rescue within 30s · ' + (c?.patients.length ?? 0) + ' down. Revive for 4s or drag to cover. Infection ' +
       (c?.infection ?? 0) + '% · ' + source + '. Hold for 2s to treat. Healing does not cure infection.';
+    const power = s.fort?.power.map((n, i) => n ? SHOPS[i]!.name + (powered(n, s.wave, s.phase) ? ' through wave ' + n : ' needs fuel') : '').filter(Boolean) ?? [];
+    this.shelter.textContent = 'Fortify an empty car · Guards 60 / refit 30 · Plating 100. Deli, pharmacy & surf shop · Door 50 · Boards 30 · Repair 15 · Generator 120 / refuel 40. Power draws infected within 25 m. ' + power.join(' · ');
     const count = SUPPLY_SITES.filter((_, i) => s.squad.searched & (1 << i)).length;
     this.progress.textContent = `Supply run · ${count}/${SUPPLY_SITES.length} · +${supplyBonus(s.squad)}% shot damage`;
     this.amount.textContent = `${s.scrap.toLocaleString('en-US')} shared scrap · Wave ${s.wave}`;

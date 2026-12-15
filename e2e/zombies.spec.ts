@@ -35,7 +35,7 @@ interface GameDebug {
   snapshots: number;
   room: string;
   playerId: number;
-  zombies: { state: ZombieStateMessage | null; city?: ZombieStateMessage['city']; warningTick?: number; radio?: string; banks: number[] };
+  zombies: { backup: number; notice: string; barricades: import('../packages/shared/src/zombies/barricades').Barricade[]; state: ZombieStateMessage | null; city?: ZombieStateMessage['city']; warningTick?: number; radio?: string; banks: number[] };
   weather: { rain: number; streaks: number; cloud: number; reducedFlash: boolean };
   dropConnection(): void;
   self: { x: number; z: number } | null;
@@ -332,19 +332,23 @@ test('Harbor Key shares live stages but gives a late join and a resumed socket s
   }
 });
 
-test('a touch survivor and keyboard teammate share a drag, an interrupted revive across a clear and pharmacy fallback', async ({ browser, baseURL }) => {
-  test.setTimeout(240_000);
+async function survivorPair(browser: import('@playwright/test').Browser, baseURL: string | undefined, capture: string | undefined) {
   const { startGameServer } = await import('../packages/server/src/game-server');
   const world = await startGameServer({ host: '127.0.0.1', port: 0, peds: 0, traffic: 0, spawn: { x: 30, z: -216, yaw: 0 } });
   const outbreak = () => [...world.rooms.slots.values()].find(slot => slot.mode === 'zombies')?.room;
   const errors: string[] = [];
-  const capture = process.env.HARBOR_RESCUE_CAPTURE;
+  const guest = capture ? browser : await browser.browserType().launch();
+  const close = async () => {
+    if (guest !== browser) await guest.close();
+    await world.close();
+  };
   async function join(touch: boolean) {
-    const owner = touch && !capture ? await browser.browserType().launch() : browser;
+    const owner = touch ? guest : browser;
     const viewport = capture ? { width: 960, height: 540 } : { width: 640, height: 400 };
+    const quality = capture && !touch && process.env.HARBOR_FORT_CAPTURE ? 'medium' : 'low';
     const page = await owner.newPage({ viewport, deviceScaleFactor: capture ? 1 : 0.5, hasTouch: touch });
     page.on('pageerror', e => errors.push(e.message));
-    await page.goto(`${baseURL ?? 'http://127.0.0.1:5173'}/?play=zombies&quality=low&${touch ? 'touch' : 'notouch'}&server=${encodeURIComponent(world.url)}`);
+    await page.goto(`${baseURL ?? 'http://127.0.0.1:5173'}/?play=zombies&quality=${quality}&${touch ? 'touch' : 'notouch'}&server=${encodeURIComponent(world.url)}`);
     if (!touch) {
       await expect.poll(() => outbreak()?.zombies.waves.phase, { timeout: 90_000 }).toBe('countdown');
       outbreak()!.zombies.waves.nextAt += 240 * TICK_HZ;
@@ -363,6 +367,18 @@ test('a touch survivor and keyboard teammate share a drag, an interrupted revive
     const peers = [helper, patient];
     await Promise.all(peers.map(page => expect.poll(() => game(page, g => g.pedsWarm && !g.compileInFlight), { timeout: 90_000 }).toBe(true)));
     const room = outbreak()!;
+    return { helper, patient, peers, errors, room, close };
+  } catch (error) {
+    await close();
+    throw error;
+  }
+}
+
+test('a touch survivor and keyboard teammate share a drag, an interrupted revive across a clear and pharmacy fallback', async ({ browser, baseURL }) => {
+  test.setTimeout(240_000);
+  const capture = process.env.HARBOR_RESCUE_CAPTURE;
+  const { helper, patient, peers, errors, room, close } = await survivorPair(browser, baseURL, capture);
+  try {
     const { waves, zombies, allies } = room.zombies;
     const victim = await game(patient, g => g.playerId);
     const rescuer = await game(helper, g => g.playerId);
@@ -451,6 +467,112 @@ test('a touch survivor and keyboard teammate share a drag, an interrupted revive
     expect((await care(helper))?.used).toBeFalsy();
     expect(errors).toEqual([]);
   } finally {
-    await world.close();
+    await close();
+  }
+});
+
+test('fortifications synchronize keyboard builds, touch toggles, window damage, backup power and car fittings', async ({ browser, baseURL }) => {
+  test.setTimeout(240_000);
+  const { createVehicle } = await import('../packages/shared/src/vehicle');
+  const capture = process.env.HARBOR_FORT_CAPTURE;
+  const { room, helper: desk, patient: phone, peers, errors, close } = await survivorPair(browser, baseURL, capture);
+  try {
+    const { waves, zombies, allies, squad, barricades } = room.zombies;
+    const a = await game(desk, g => g.playerId);
+    const b = await game(phone, g => g.playerId);
+    const put = (id: number, x: number, z: number) => room.sim.setPlayer(id, { ...room.state(id)!, x, y: 0, z, vx: 0, vz: 0 });
+    put(a, 22.85, -247.75);
+    put(b, 20.85, -247.75);
+    await setYaw(desk, Math.PI / 2);
+    await setYaw(phone, -Math.PI / 2);
+    waves.nextAt = room.tick;
+    room.step();
+    waves.nextAt += 220 * TICK_HZ;
+    squad.scrap = 500;
+    waves.revision++;
+    allies.clear();
+    for (const z of zombies.values()) z.downUntil = room.tick + 240 * TICK_HZ;
+    const prompt = (page: Page) => page.locator('.care-buttons button').first();
+    const panels = (page: Page) => game(page, g => g.zombies.barricades);
+    const key = async (text: string, done: () => boolean) => {
+      await expect(prompt(desk)).toContainText(text);
+      await game(desk, g => g.press('KeyE', true));
+      await expect.poll(done, { intervals: [100] }).toBe(true);
+      await game(desk, g => g.press('KeyE', false));
+    };
+    await key('Reinforce door', () => barricades.panels.length === 1);
+    for (const p of peers) await expect.poll(() => panels(p)).toMatchObject([{ socket: 4, hp: 150 }]);
+    await expect(prompt(phone)).toContainText('Open door');
+    await prompt(phone).tap();
+    await expect.poll(() => panels(desk)).toMatchObject([{ open: true }]);
+    await key('Close door', () => !barricades.panels[0]!.open);
+    await expect(prompt(phone)).toContainText('Open door');
+    put(a, 22.85, -251.5);
+    await key('Board window', () => barricades.panels.length === 2);
+    await expect.poll(() => panels(phone)).toMatchObject([{}, { socket: 5, hp: 90 }]);
+    const attacker = { x: 22.6, y: 0, z: -251.5, yaw: 0, biteAt: 0, nextBite: 0 };
+    expect(barricades.attack(attacker, 21, -251.5, room.tick, 1)).toBe(true);
+    await expect.poll(() => game(phone, g => g.zombies.radio), { intervals: [80] }).toContain('Scraping');
+    await expect.poll(() => panels(desk)).toMatchObject([{}, { hit: true, hp: 75 }]);
+    await key('Repair', () => barricades.panels[1]!.hp === 90);
+    await expect.poll(() => panels(phone)).toMatchObject([{}, { hit: true, hp: 90 }]);
+    put(b, 19.95, -255.55);
+    await expect(prompt(phone)).toContainText('Through wave 2');
+    const cdp = await phone.context().newCDPSession(phone);
+    const rect = (await prompt(phone).boundingBox())!;
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 }] });
+    await expect.poll(() => game(desk, g => g.zombies.backup)).toBe(2);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    for (const p of peers) await expect.poll(() => game(p, g => g.zombies.state)).toMatchObject({ scrap: 285, fort: { power: [0, 2, 0] } });
+    room.sim.setVehicle(createVehicle(1555, 30, -216, 0));
+    put(a, 28, -216);
+    await setYaw(desk, -Math.PI / 2);
+    await expect(prompt(desk)).toContainText('60 scrap');
+    await desk.keyboard.press('F7');
+    await key('Reinforce body', () => room.zombies.fort.cars.fitted.has(1555));
+    await key('Fit window guards', () => room.zombies.fort.cars.fitted.get(1555)?.guard === 60);
+    for (const p of peers) await expect.poll(() => game(p, g => g.zombies.state)).toMatchObject({
+      scrap: 125, fort: { cars: [{ id: 1555, guard: 60 }] },
+    });
+    if (capture) {
+      put(a, 26, -211);
+      await game(desk, g => { g.view = [25.6, 1.85, -219, 30, 0.8, -216]; });
+      await expect.poll(() => game(desk, g => g.camera.x)).toBeCloseTo(25.6, 1);
+      await expect.poll(() => game(desk, g => g.zombies.notice)).toBe('');
+      await desk.screenshot({ path: capture + '/fort-car.jpg', quality: 90 });
+      await game(desk, g => { g.view = null; });
+    }
+
+    // Start a blackout fight with the paid waves exhausted. Refuelling lights only the shop.
+    Object.assign(waves, { phase: 'breather', wave: 5, nextAt: room.tick });
+    room.step();
+    waves.nextAt += 200 * TICK_HZ;
+    for (const z of zombies.values()) z.downUntil = room.tick + 200 * TICK_HZ;
+    put(b, 20.85, -247.75);
+    put(a, 19.95, -255.55);
+    for (const p of peers) await expect.poll(() => game(p, g => g.zombies.backup)).toBe(0);
+    await expect(prompt(desk)).toContainText('Through wave 7');
+    await key('Refuel', () => room.zombies.fort.power[1] === 7);
+    for (const p of peers) {
+      await expect.poll(() => game(p, g => g.zombies.backup)).toBe(2);
+      await expect.poll(() => game(p, g => g.zombies.banks)).toEqual([0, 0, 0, 0]);
+    }
+    await game(phone, g => g.dropConnection());
+    await expect.poll(() => game(phone, g => g.zombies.city?.baseline)).toBe(true);
+    await expect.poll(() => panels(phone)).toMatchObject([{}, { hit: true, hp: 90 }]);
+    expect(await game(phone, g => g.zombies.radio)).not.toContain('Scraping');
+    expect(await game(phone, g => g.zombies.backup)).toBe(2);
+    if (capture) {
+      put(a, 24, -241);
+      await game(desk, g => { g.view = [26.6, 1.7, -245.4, 21.7, 1.55, -249.5]; });
+      await expect.poll(() => game(desk, g => g.camera.x)).toBeCloseTo(26.6, 1);
+      await desk.screenshot({ path: capture + '/safehouse.jpg', quality: 90 });
+      await game(desk, g => { g.view = [18, 1.65, -249.5, 21.85, 1.3, -249.7]; });
+      await expect.poll(() => game(desk, g => g.camera.x)).toBeCloseTo(18, 1);
+      await desk.screenshot({ path: capture + '/safehouse-inside.jpg', quality: 90 });
+    }
+    expect(errors).toEqual([]);
+  } finally {
+    await close();
   }
 });
