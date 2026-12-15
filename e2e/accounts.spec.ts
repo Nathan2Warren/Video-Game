@@ -139,3 +139,39 @@ test('sign out everywhere ends the session on another device too', async ({ page
   await expect(second.locator('.acct')).toHaveAttribute('data-state', 'guest');
   await other.close();
 });
+
+test('Google sign-in uses a popup and lets a signed-out player retry a blocked click', async ({ page }) => {
+  await page.route('**/api/config', (route) => route.fulfill({ json: { auth: 'google', googleClientId: 'test-client' } }));
+  // Stand in for Google's button. The first click yields no credential, as with a blocked popup.
+  await page.route('https://accounts.google.com/gsi/client', (route) => route.fulfill({
+    contentType: 'application/javascript',
+    body: `let config;
+      window.google = { accounts: { id: {
+        initialize(options) { config = options; },
+        renderButton(parent, options) {
+          const button = document.createElement('button');
+          button.textContent = 'Sign in with Google';
+          let retry = false;
+          button.onclick = () => {
+            if (config.ux_mode !== 'popup' || config.use_fedcm_for_button !== false) return;
+            options.click_listener();
+            if (retry) config.callback({ credential: 'test-credential' });
+            retry = true;
+          };
+          parent.append(button);
+        }
+      } } };`,
+  }));
+  await page.route('**/api/auth/google', async (route) => {
+    expect(route.request().postDataJSON()).toEqual({ credential: 'test-credential' });
+    await route.fulfill({ json: { id: 'test', username: null, role: 'player', renameAt: 0, progress: { cash: 0, kills: 0, deaths: 0, secondsPlayed: 0, unlocks: [] } } });
+  });
+  await page.goto('http://127.0.0.1:5173/?quality=low');
+  const button = page.getByRole('button', { name: 'Sign in with Google' });
+  await button.click();
+  await expect(page.locator('.acct-msg')).toContainText('allow pop-ups');
+  await expect(page.locator('.home-play')).toBeEnabled();
+  await button.click();
+  await expect(page.locator('.acct')).toHaveAttribute('data-state', 'name');
+  await expect(page.locator('.acct-msg')).toBeEmpty();
+});
