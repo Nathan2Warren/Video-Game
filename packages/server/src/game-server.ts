@@ -657,21 +657,26 @@ export async function startGameServer(options: GameServerOptions): Promise<GameS
     if (draining) return ws.close(CloseCode.Restarting, 'restarting');
     const back = message.resume ? resumable.get(message.resume) : undefined;
     const home = back && rooms.slots.get(back.room);
+    // A tab can change accounts during reconnect grace. A resume token alone must not hand it the owner's player.
+    const who = message.ticket && tickets ? tickets.check(message.ticket, Date.now()) : null;
+    if (message.ticket && tickets && !who) return ws.close(CloseCode.Unauthorized, 'sign in again');
     if (back && home?.room.players.has(back.player)) {
+      const account = netOf(home).accounts.get(back.player);
+      if (account && sessions?.get(account)?.role === 'owner' && (who?.account !== account || who.role !== 'owner')) {
+        return ws.close(CloseCode.Unauthorized, 'sign in again');
+      }
       home.room.resetConnection(back.player);
       return attach(home, back.player, ws, true);
     }
     // A ticket on a server without accounts is ignored: the player joins as a guest.
-    const who = message.ticket && tickets ? tickets.check(message.ticket, Date.now()) : null;
-    if (message.ticket && tickets && !who) return ws.close(CloseCode.Unauthorized, 'sign in again');
-    if (!who || !sessions) return place(ws, message, null);
+    if (!who || !sessions || !service) return place(ws, message, null);
     // One session per account: signing in again moves you here, and the old session saves first.
     const old = sessionSlot(who.account);
     if (old) {
       netOf(old.slot).sockets.get(old.id)?.close(CloseCode.Replaced, 'signed in elsewhere');
       removePlayer(old.slot, old.id);
     }
-    sessions.load(who.account).then((progress) => {
+    Promise.all([sessions.load(who.account), service.canWearOwnerCharacter(who.account, who.role)]).then(([progress, ownerCharacter]) => {
       if (ws.readyState !== WebSocket.OPEN) return;
       if (draining) return ws.close(CloseCode.Restarting, 'restarting');
       // Another socket for the same account got in while this one loaded: the newest sign-in wins.
@@ -680,14 +685,15 @@ export async function startGameServer(options: GameServerOptions): Promise<GameS
         netOf(raced.slot).sockets.get(raced.id)?.close(CloseCode.Replaced, 'signed in elsewhere');
         removePlayer(raced.slot, raced.id);
       }
-      place(ws, message, { account: who.account, name: who.name, role: who.role, progress });
+      place(ws, message, { account: who.account, name: who.name, role: who.role, progress, ownerCharacter });
     }, (error: unknown) => {
       console.error('could not load a saved game', error);
       ws.close(CloseCode.Unavailable, 'saves unavailable');
     });
   };
 
-  const place = (ws: WebSocket, message: Pick<JoinMessage, 'room' | 'mode' | 'at'>, signedIn: { account: string; name: string; role: Role; progress: Progress } | null): void => {
+  type SignedIn = { account: string; name: string; role: Role; progress: Progress; ownerCharacter: boolean };
+  const place = (ws: WebSocket, message: Pick<JoinMessage, 'room' | 'mode' | 'at'>, signedIn: SignedIn | null): void => {
     const target = message.room ? rooms.named(message.room) : rooms.quick(message.mode);
     if (target === null || target === CloseCode.Full) return ws.close(CloseCode.Full, 'room full');
     if (target === CloseCode.NoRoom) return ws.close(CloseCode.NoRoom, 'no such room');
@@ -712,10 +718,10 @@ export async function startGameServer(options: GameServerOptions): Promise<GameS
     placeIn(ws, target, message, signedIn);
   };
 
-  const placeIn = (ws: WebSocket, target: RoomSlot, message: Pick<JoinMessage, 'room' | 'mode' | 'at'>, signedIn: { account: string; name: string; role: Role; progress: Progress } | null): void => {
+  const placeIn = (ws: WebSocket, target: RoomSlot, message: Pick<JoinMessage, 'room' | 'mode' | 'at'>, signedIn: SignedIn | null): void => {
     const linked = message.at && !target.room.arena ? target.room.startAt(message.at) : null;
     const start = linked ?? (!message.room && message.mode === 'military' && !options.spawn ? BASE_SPAWN : undefined);
-    const id = target.room.addPlayer(start).id;
+    const id = target.room.addPlayer(start, signedIn?.ownerCharacter).id;
     const net = netOf(target);
     if (signedIn && sessions) {
       // An account that has never played (at most a look saved from the home screen) starts like anyone else, with
