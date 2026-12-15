@@ -234,6 +234,7 @@ import { cabinFor, driverFit, policeFleetIndex, styleFor, stylesFor, styleIndexF
 import { carToWorld, doorReach, EntryBlend, JackClock, JackThrows, pullDoorShut, thiefPose } from './carjack-view';
 import { GUARD_CAST, POLICE_CAST, PedestrianView, tierCast, type PedAct } from './pedestrians-view';
 import { boatCrew, boatCrewSeat, DriversView } from './drivers-view';
+import { ZombieDelivery } from './zombie-delivery';
 import { HeliView } from './heli-view';
 import { AircraftPanel, type AircraftKind } from './aircraft-controls';
 import { AircraftView, type AircraftBlast, type AircraftPose, type WreckPiece } from './aircraft-view';
@@ -2053,7 +2054,8 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   world.scene.add(boatCrewView.group);
   /** Police helicopters, with a real searchlight on tiers that have lights. */
   const heliView = new HeliView(haveAssets ? assets : null, placeholderMaterial, profile.tier !== 'low', profile.tier === 'high' ? 0 : 1);
-  world.scene.add(heliView.group);
+  const delivery = new ZombieDelivery();
+  world.scene.add(heliView.group, delivery.group);
   const aircraftView = new AircraftView(haveAssets ? assets : null, placeholderMaterial, profile.tier === 'low' ? 1 : 0, profile.water.refraction);
   world.scene.add(aircraftView.group);
   /** The ground, a roof or the bay under (x, y, z), looking down past aircraft `skip`. */
@@ -2298,7 +2300,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   let zombieRoom = false;
   const zombieCity = new ZombieCity();
   const rescue = new RescueUi(touchUi, {
-    revive: 'Revive', drag: 'Drag', ping: 'Ping', treat: 'Treat', next: 'Next',
+    revive: 'Revive', drag: 'Drag', ping: 'Ping', treat: 'Treat', open: 'Open', next: 'Next',
     build: {
       guards: 'Fit window guards', refit: 'Refit window guards', plate: 'Reinforce body',
       door: 'Reinforce door', board: 'Board window', toggle: 'Open door', close: 'Close door',
@@ -3720,6 +3722,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       zombieCity.reset();
       rescue.reset();
       forts.reset();
+      delivery.reset();
       zombieRoom = hello.mode === 'zombies';
       dispatch?.dispose();
       dispatch = zombieRoom ? new HarborRadio() : undefined;
@@ -4232,7 +4235,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
         const upgraded = active ? state.squad.upgraded : ALL_SUPPLIES;
         supplyCases.setMask(mask, upgraded);
         supplyCases.treatment(active && !!state.care?.infection, !!(state.care?.backup || state.care?.used));
-        mapUi.setSupplies(mask, upgraded);
+        mapUi.setSupplies(mask, upgraded, active && !state.drop?.opened ? state.drop?.site : undefined);
         voice.team(state.joined);
         squadUi.update(state);
       }
@@ -4330,6 +4333,8 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       zombieCity.reset();
       rescue.reset();
       forts.reset();
+      delivery.reset();
+      mapUi.setSupplies(ALL_SUPPLIES);
       zombieUi.update(null);
       rescue.setPanels([]);
       barricades.update([]);
@@ -7773,11 +7778,13 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     for (const p of volley.puffs.splice(0)) volleyView.kick(p.x, p.z, p.size);
     volleyView.tick(frameDt);
     const listener = droneNow ? { x: droneNow.x, y: droneNow.y, z: droneNow.z, yaw: input.yaw } : { x: target.x, y: self?.y ?? 0, z: target.z, yaw: input.yaw };
+    // Only the renderer and rotor mixer see the supply flight. It never enters vehicle, target or NPC lists.
+    const flight = delivery.update(zombieRoom ? zombieUi.latest?.drop : undefined, estimatedTick, reducedFlash, listener, audio.harborOutput?.bus);
     const fortified = zombieRoom && forts.begin(zombieUi.latest);
     if (fortified) forts.sound.update(audio.harborOutput?.bus, forts.mask, estimatedTick, listener);
     const liveCity = zombieUi.latest?.phase === 'over' ? undefined : zombieCity.state;
     dispatch?.update(audio.harborOutput, liveCity, estimatedTick, zombieCity.warningTick, powerAt(harbor.banks, listener),
-      listener, infected?.state?.infected ?? [], selfSnap?.health && !holdPeople ? peds : [], [storm.caption, forts.sound.caption].filter(Boolean).join('\n'));
+      listener, infected?.state?.infected ?? [], selfSnap?.health && !holdPeople ? peds : [], [storm.caption, forts.sound.caption, delivery.caption].filter(Boolean).join('\n'));
     if (rain) {
       const cabin = !!inside && !onBoat && Math.abs(predictor?.vehicle?.speed ?? 0) < 1;
       const covered = cabin || !!indoors || (storm.rain > 0 && rain.cover.at(listener.x, listener.z) > listener.y + 1.8);
@@ -7812,7 +7819,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       cars: vehicles.filter((v) => !isAircraft(v)).map((v) => ({ id: v.id, x: v.x, y: v.y, z: v.z, yaw: v.yaw, speed: v.speed, lateral: v.lateral, wheelspin: v.wheelspin, surface: tyreSurface(layout, v.x, v.z), driver: v.driver, wrecked: v.wrecked, health: v.health, siren: v.siren, horn: !!v.horn, spin: v.spin, ...(v.police ? { police: true } : {}), ...(v.crushed ? { crushed: true } : {}), ...(v.driver || v.occupant ? { occupied: true } : {}), ...(v.model !== undefined ? { model: v.model } : {}), ...(marine.airborne(v.id) ? { air: true } : {}) })),
       aircraftFires: aircraftPoses.filter((a) => a.wrecked || a.health <= 0).map((a) => ({ id: a.id, x: a.x, y: a.y, z: a.z, yaw: a.yaw, speed: 0, lateral: 0, driver: 0, wrecked: !!a.wrecked, health: a.health })),
       driving,
-      helis: helis.map((h) => ({ id: h.id, x: h.x, y: h.y, z: h.z, stopped: h.down && h.y < 0.5 })).concat(aircraftPoses.filter((a) => isHelicopter(a)).map((a) => {
+      helis: (flight ? [...helis, flight] : helis).map((h) => ({ id: h.id, x: h.x, y: h.y, z: h.z, stopped: h.down && h.y < 0.5 })).concat(aircraftPoses.filter((a) => isHelicopter(a)).map((a) => {
         const v = a.id === driving && predictor?.vehicle ? predictor.vehicle : vehicles.find((x) => x.id === a.id);
         const vel = v ? airVelocity(v) : { x: 0, y: 0, z: 0 };
         const speed = Math.hypot(vel.x, vel.z);
@@ -7978,7 +7985,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     seatedLast.clear();
     for (const id of seatings.keys()) seatedLast.add(id);
     helis = buffer.sampleHelis(estimatedTick - INTERP_DELAY_TICKS, TICK_DT);
-    heliView.update(helis, frameDt, (id) => {
+    heliView.update(flight ? [...helis, flight] : helis, frameDt, (id) => {
       // The searchlight finds a suspect on foot by their avatar, or in a car by the car.
       const body = avatars.get(id);
       if (body?.visible) return { x: body.position.x, y: body.position.y + 1, z: body.position.z };
@@ -8443,6 +8450,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     supplyCases?.dispose();
     barricades.dispose();
     forts.dispose();
+    delivery.dispose();
     ragdolls.dispose();
     weapons.dispose();
     scubaView.dispose();

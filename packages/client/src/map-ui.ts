@@ -1,4 +1,4 @@
-import { ALL_SUPPLIES, DETAIL_SCALE, SUPPLY_SITES, MIAMI_CHANNEL, MIAMI_RANGE, MIAMI_RANGE_SLACK, MIAMI_SEA, POCKET_ZONE, landBounds, mapPois, miamiDistance, mapRoadGraph, routeTo, type BlockLayout, type Bounds, type Land, type MapPoi, type MiamiBlockout, type Route } from '@game/shared';
+import { dropSite, type DropSite, ALL_SUPPLIES, DETAIL_SCALE, SUPPLY_SITES, MIAMI_CHANNEL, MIAMI_RANGE, MIAMI_RANGE_SLACK, MIAMI_SEA, POCKET_ZONE, landBounds, mapPois, miamiDistance, mapRoadGraph, routeTo, type BlockLayout, type Bounds, type Land, type MapPoi, type MiamiBlockout, type Route } from '@game/shared';
 import type { MiamiTableLookup } from './miami/miami-tables';
 import type { MiamiMapTiles } from './miami/map-tiles';
 import { bakeMap, disposeBake, MAP_COLOURS, type BakedMap } from './map-bake';
@@ -70,6 +70,7 @@ type SupplySite = (typeof SUPPLY_SITES)[number];
 const SUPPLY_LABEL = { aid: 'Health', ammo: 'Ammo', upgrade: 'Upgrade' };
 
 const LIVE_STYLE = {
+  drop: { colour: '#a64a16', glyph: '↓' },
   aid: { colour: '#008e82', glyph: '✚' },
   ammo: { colour: '#c56a11', glyph: 'Ⅲ' },
   upgrade: { colour: '#1775bd', glyph: '↑' },
@@ -176,6 +177,7 @@ export class MapUi {
   private searched = ALL_SUPPLIES;
   private upgraded = ALL_SUPPLIES;
   private supplies: readonly SupplySite[] = [];
+  private delivery: DropSite | undefined;
   private readonly supplyButtons = new Map<SupplySite, HTMLButtonElement>();
   private supplyPin: (Waypoint & { site: SupplySite; upgrade: boolean }) | null = null;
 
@@ -195,7 +197,8 @@ export class MapUi {
   }
 
   /** A case pin ends on search. An upgrade pin survives a restock until the squad finishes that upgrade. */
-  setSupplies(searched: number, upgraded = ALL_SUPPLIES): void {
+  setSupplies(searched: number, upgraded = ALL_SUPPLIES, drop?: number): void {
+    this.delivery = drop ? dropSite(drop) : undefined;
     if (this.searched === searched && this.upgraded === upgraded) return;
     this.searched = searched;
     this.upgraded = upgraded;
@@ -707,6 +710,10 @@ export class MapUi {
       const s = project(site.x, site.z);
       if (s.x * s.x + s.z * s.z < rim * rim) this.liveIcon(c, this.supplyKind(site), s.x, s.z, 7 * this.dpr);
     }
+    if (this.delivery) {
+      const { pt } = clampToRim(project(this.delivery.x, this.delivery.z), rim);
+      this.liveIcon(c, 'drop', pt.x, pt.z, 9 * this.dpr);
+    }
     // The waypoint, pinned to the rim when it is out of sight.
     if (this.waypoint) {
       const { pt, clamped } = clampToRim(project(this.waypoint.x, this.waypoint.z), rim);
@@ -891,6 +898,10 @@ export class MapUi {
     for (const site of this.supplies) {
       const s = worldToScreen(v, w, h, site.x, site.z);
       this.liveIcon(c, this.supplyKind(site), s.x, s.z, Math.min(12, Math.max(8, v.scale * 4)));
+    }
+    if (this.delivery) {
+      const s = worldToScreen(v, w, h, this.delivery.x, this.delivery.z);
+      this.liveIcon(c, 'drop', s.x, s.z, 13);
     }
     for (const m of this.live) {
       const s = worldToScreen(v, w, h, m.x, m.z);

@@ -1,9 +1,10 @@
+import { deliveryText } from './drop-flight';
 import { buildChoices, buildPrompt } from './fort-choices';
 import { Vector3, type Camera } from 'three/webgpu';
 import {
   carAction, fortAction, fortTicks, helping, paneLevel, seatWindow, SHATTERED, streetCar,
   type VehicleSnapshot, type Barricade, type FortAction,
-  Buttons, CARE_REACH, PHARMACY, PLAZA_MEDIC, REVIVE_TICKS, TICK_HZ, TREAT_COST, TREAT_TICKS,
+  Buttons, CARE_REACH, DROP_OPEN, DROP_SCRAP, dropSite, PHARMACY, PLAZA_MEDIC, REVIVE_TICKS, TICK_HZ, TREAT_COST, TREAT_TICKS,
   atSupplyFloor, shopAt, supplyAt, type CareAction, type CareOrder, type InputCommand,
   type PlayerSnapshot, type SimPlayer, type ZombieStateMessage,
 } from '@game/shared';
@@ -13,7 +14,7 @@ import { bearingArrow } from './zombie-ui';
 
 type Peer = Pick<PlayerSnapshot, 'id' | 'x' | 'y' | 'z'>;
 type Choice = { action: CareAction | 'site'; target: number; generation: number };
-type Labels = { revive: string; drag: string; treat: string; ping: string; next: string; build: Record<FortAction | 'close', string> };
+type Labels = { open: string; revive: string; drag: string; treat: string; ping: string; next: string; build: Record<FortAction | 'close', string> };
 const healthy: NonNullable<ZombieStateMessage['care']> = {
   holds: [], patients: [], infection: 0, terminalAt: 0, backup: false, used: false, protectedUntil: 0,
 };
@@ -51,6 +52,10 @@ export function careChoices(state: ZombieStateMessage, id: number, p: SimPlayer,
   for (const q of choices.slice()) choices.push({ ...q, action: 'drag' });
   if (c.infection && near(c.backup || c.used ? PLAZA_MEDIC : PHARMACY)) {
     choices.push({ action: c.used ? 'emergency' : c.backup ? 'backup' : 'cabinet', target: 0, generation: state.wave });
+  }
+  const d = state.drop;
+  if (d?.landed && !d.opened && near(dropSite(d.site)!)) {
+    choices.push({ action: 'open', target: d.site, generation: d.landsAt });
   }
   choices.push(...buildChoices(state, p, panels));
   if (choices.length && (state.fort?.offer || shopAt(p.x, p.z) >= 0 ||
@@ -161,7 +166,7 @@ export class RescueUi {
 
   sample(s: ZombieStateMessage | null, id: number, p: SimPlayer | undefined | null, tick: number,
     input: InputCommand, key: boolean, busy: boolean): boolean {
-    if (!s?.care && !s?.fort && !this.choices.length && !this.order && !this.panels.length &&
+    if (!s?.drop && !s?.care && !s?.fort && !this.choices.length && !this.order && !this.panels.length &&
         (!p || p.x < 8 || p.x > 25 || p.z < -264 || p.z > -166)) return false;
     if (s && s.squad.runId !== this.run) {
       this.reset();
@@ -211,10 +216,11 @@ export class RescueUi {
     }
     const build = fortAction(q.action) ? buildPrompt({ ...q, action: q.action }, s, this.panels) : null;
     const verb = build ? this.labels.build[build.verb] : q.action === 'ping' ? this.labels.ping : q.action === 'revive' ? this.labels.revive :
-      q.action === 'drag' ? this.labels.drag : this.labels.treat;
+      q.action === 'drag' ? this.labels.drag : q.action === 'open' ? this.labels.open : this.labels.treat;
     const cost = build ? (build.detail ? '\n' + build.detail : '') : q.action === 'emergency' ? ' · ' + TREAT_COST + ' scrap · ' + s.scrap + ' available' :
+      q.action === 'open' ? ' · Free · +' + DROP_SCRAP + ' scrap (' + s.scrap + ' held)' :
       !q.target && q.action !== 'ping' ? ' · Free' : '';
-    const duration = fortAction(q.action) ? fortTicks(q.action) : q.action === 'revive' ? REVIVE_TICKS : TREAT_TICKS;
+    const duration = q.action === 'open' ? DROP_OPEN : fortAction(q.action) ? fortTicks(q.action) : q.action === 'revive' ? REVIVE_TICKS : TREAT_TICKS;
     const hint = instant ? pressHint('use', this.touch, verb) : holdHint('use', this.touch, verb);
     const prompt = hint + (this.touch ? '' : ' · ' + verb) + (helping(q.action) ? ' ' + this.name(q.target) : '') +
       (q.action === 'drag' || instant ? '' : ' · ' + duration / TICK_HZ + 's') + cost;
@@ -293,6 +299,10 @@ export class RescueUi {
       }
     }
     if (c.protectedUntil > tick) lines.push('Bite protection · ' + seconds(c.protectedUntil, tick) + 's');
+    if (s.drop && s.joined) {
+      const message = deliveryText(s.drop, tick, p.x, p.z, yaw);
+      if (message) lines.push(message);
+    }
     this.status.classList.toggle('urgent', urgent || breach);
     const message = lines.join('\n');
     if (this.status.textContent !== message) this.status.textContent = message;

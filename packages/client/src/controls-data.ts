@@ -61,6 +61,7 @@ export const CONTROL_GROUPS: readonly ControlGroup[] = [
       row(['KeyE'], ['Reinforce door', 'Board window', 'Install generator'], 'Hold at a marked safehouse opening or generator pad', 'Hold the labeled action near a shop fixture'),
       row(['KeyE'], ['Open door', 'Close door', 'Repair', 'Dismantle', 'Refuel'], 'Toggle a reinforced door or hold to repair, dismantle or refuel', 'Tap to operate a door or hold to repair, dismantle or refuel'),
       row(['F7'], ['Next'], 'Cycle nearby actions before holding', 'Tap Next to cycle nearby actions'),
+      row(['KeyE'], ['Open'], 'Hold for three seconds to open a landed supply drop', 'Hold Open for three seconds at a landed supply drop'),
       row(['KeyE'], ['Treat'], 'Hold for two seconds at the medicine cabinet or plaza rack', 'Hold Treat for two seconds at the medicine cabinet or plaza rack'),
       row(['KeyE'], ['Ping'], 'Call for help while downed', 'Tap Ping while downed to call for help'),
       row(['F6'], null, 'Show or hide wave details, supply directions and squad actions'),
