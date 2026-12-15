@@ -88,20 +88,28 @@ test('touch selection survives blocked storage, Auto resolution, room entry and 
   await expect(select).toHaveValue('reduced');
 });
 
-async function join(page: Page, server: string, setting: string, preview = false, peer?: Page) {
-  await page.goto(home + '?play&quality=low&webgl&server=' + encodeURIComponent(server) + '&gore=' + setting + (preview ? '&damagePreview=1' : ''));
-  await ready(page);
-  // Let the new client compile the full cast without blocking the peer's socket.
+// Both tabs use the same software renderer. Reserve it for the joining tab
+// through its first snapshots and cast warm-up, including joins from the menu.
+// The peer's socket continues to receive the live room state.
+async function whileJoining(peer: Page | undefined, enter: () => Promise<void>) {
   const hold = (on: boolean) => peer?.evaluate(v => { (window as GameWindow).__game.holdFrames = v; }, on);
   await hold(true);
   try {
+    await enter();
+  } finally {
+    await hold(false);
+  }
+}
+
+async function join(page: Page, server: string, setting: string, preview = false, peer?: Page) {
+  await whileJoining(peer, async () => {
+    await page.goto(home + '?play&quality=low&webgl&server=' + encodeURIComponent(server) + '&gore=' + setting + (preview ? '&damagePreview=1' : ''));
+    await ready(page);
     await page.waitForFunction(() => {
       const g = (window as GameWindow).__game;
       return g?.pedsWarm && g.peds.some((p) => p.x === 8.5 && p.z === 30);
     }, undefined, { timeout: 60_000 });
-  } finally {
-    await hold(false);
-  }
+  });
   expect(await page.evaluate(() => !!(window as GameWindow).__game.damagePreview)).toBe(preview);
   expect(await choice(page)).toMatchObject({ setting, source: 'url' });
 }
@@ -228,12 +236,14 @@ test('Off and Full see the same driver reaction, confirmed hit and movement. Ext
     expect(second).toEqual(first);
     console.log('Shared event and authoritative state', { event, first, second, effects: await effects(b) });
     // The same scene and IDs on a new world must start with no previous attachments or pending cuts.
-    await leave(b);
-    await b.locator('.home-play').click();
-    await ready(b);
+    await whileJoining(a, async () => {
+      await leave(b);
+      await b.locator('.home-play').click();
+      await ready(b);
+    });
     expect(await effects(b)).toEqual({ hits: 0, wounds: 0, cuts: 0, severed: [] });
     expect((await cabin(b)).glass.blood).toBe(0);
-    await join(a, world.url, 'extreme', true);
+    await join(a, world.url, 'extreme', true, b);
     expect((await choice(b)).setting).toBe('full');
     for (const page of [a, b]) {
       const state = await page.evaluate((id) => {
@@ -266,7 +276,7 @@ test('preview and normal clients receive the same room event once and reset thei
     pedAt: { x: 6.5, z: 30, yaw: Math.PI }, dayStartHour: 14, dayLength: 0,
   });
   world.room.peds.post(8.5, 30, Math.PI, 0);
-  const open = async () => (await browser.newContext({ viewport: { width: 800, height: 450 }, deviceScaleFactor: 1 })).newPage();
+  const open = async () => (await browser.newContext({ viewport: { width: 800, height: 450 }, deviceScaleFactor: 0.5 })).newPage();
   const normal = await open();
   const preview = await open();
   const errors: string[] = [];
