@@ -98,6 +98,13 @@ export class SupplyUpgradeUi {
     }
   }
 
+  snapshot(state: ZombieStateMessage | null, tick: number, key: boolean, busy: boolean): void {
+    if (document.hidden) return this.release();
+    const active = state?.squad.channel;
+    const held = !busy && (key || this.pointer !== null);
+    this.hold.maintain(tick, held, active?.player === this.id ? active.site : -1);
+  }
+
   frame(active: SupplyChannel | null | undefined, tick: number): void {
     if (this.channel.hidden !== !active) this.channel.hidden = !active;
     if (!active) return;

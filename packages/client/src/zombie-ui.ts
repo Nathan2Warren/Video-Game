@@ -1,6 +1,6 @@
 import { SupplyUpgradeUi } from './supply-upgrade';
-import { ALL_SUPPLIES, SUPPLY_BOOST, SUPPLY_HEAL, SUPPLY_SCRAP, SUPPLY_SITES, supplyBonus, bruteWave, shopAt, shopOffer, TICK_HZ, WEAPONS, ZOMBIE_LOOK, ZOMBIE_NOTICES, ZOMBIE_SHOP, ZombieNotice, type PedSnapshot, type ZombieStateMessage } from '@game/shared';
-import { keyTag } from './input-hints';
+import { canAddWeapon, PRIMARY_LIMIT, primaryCount, ALL_SUPPLIES, SUPPLY_BOOST, SUPPLY_HEAL, SUPPLY_SCRAP, SUPPLY_SITES, supplyBonus, bruteWave, shopAt, shopOffer, TICK_HZ, WEAPONS, ZOMBIE_LOOK, ZOMBIE_NOTICES, ZOMBIE_SHOP, ZombieNotice, type PedSnapshot, type ZombieStateMessage } from '@game/shared';
+import { deskKey, keyTag } from './input-hints';
 import { fetchZombieRuns } from './zombie-leaderboard';
 
 export interface ZombieHud {
@@ -24,7 +24,7 @@ export function gunName(weapon: number): string {
  * What the buy point a player stands at offers them, as a title and a button label (E on a keyboard, a BUY button on
  * touch), or null away from one, in a car or out of the game. Pure, for tests.
  */
-export function shopPrompt(state: ZombieStateMessage | null, x: number, z: number, onFoot: boolean, owned: number, inHand: number, touch: boolean): { spot: number; title: string; label: string } | null {
+export function shopPrompt(state: ZombieStateMessage | null, x: number, z: number, onFoot: boolean, owned: number, inHand: number, touch: boolean): { spot: number; title: string; label: string; blocked?: boolean } | null {
   if (!state || !state.joined || !onFoot || state.phase === 'idle' || state.phase === 'over') return null;
   const spot = shopAt(x, z);
   if (spot < 0) return null;
@@ -34,6 +34,10 @@ export function shopPrompt(state: ZombieStateMessage | null, x: number, z: numbe
   const price = offer ? offer.price.toLocaleString('en-US') : '';
   switch (offer?.what) {
     case 'gun':
+      if (!canAddWeapon(owned, offer.weapon, state.roll.weapon)) {
+        const label = primaryCount(owned) < PRIMARY_LIMIT ? 'Slot reserved by the crate' : touch ? 'Equip a primary, then tap Toss in Weapons' : `Equip a primary and press ${deskKey('G')} to toss it`;
+        return { spot, title: 'Primary slots full', label, blocked: true };
+      }
       return { spot, title: `${gunName(offer.weapon)} on the wall`, label: `Buy ${gunName(offer.weapon)} · ${price}${short}${key}` };
     case 'ammo':
       return { spot, title: ZOMBIE_SHOP[spot]!.kind === 'ammo' ? 'Ammo crate' : `${gunName(offer.weapon)} on the wall`, label: `Refill ${gunName(offer.weapon)} ammo · ${price}${short}${key}` };
@@ -286,9 +290,9 @@ export class ZombieUi {
       if (o) {
         const title = document.createElement('div');
         // A keyboard player reads the whole offer on one line; touch gets the title and a button.
-        title.textContent = this.touch ? o.title : `${o.title}: ${o.label}`;
+        title.textContent = this.touch && !o.blocked ? o.title : `${o.title}: ${o.label}`;
         this.shop.append(title);
-        if (this.touch && o.label !== 'Rolling…') {
+        if (this.touch && !o.blocked && o.label !== 'Rolling…') {
           const b = document.createElement('button');
           b.textContent = o.label;
           b.addEventListener('click', () => this.send(o.spot));
@@ -308,7 +312,7 @@ export class ZombieUi {
       if (!e.repeat) this.expanded = !this.expanded;
       return;
     }
-    if (e.repeat || e.code !== 'KeyE' || !this.offer) return;
+    if (e.repeat || e.code !== 'KeyE' || !this.offer || this.offer.blocked) return;
     this.send(this.offer.spot);
   };
 

@@ -66,11 +66,11 @@ test('a player picks up the bat, switches weapons, and a swing hurts another pla
   await expect.poll(() => game(a, (g) => g.owned & (1 << 3)), { timeout: 40_000 }).toBe(BAT_BIT);
   // Picked up with the carbine out, the bat goes in the bag: the carbine stays in hand until A switches.
   expect(await game(a, (g) => g.weapon)).toBe(0);
-  // 5 is the melee column: fists first, then the bat.
-  await game(a, (g) => { g.press('Digit5', true); g.press('Digit5', false); });
-  await expect.poll(() => game(a, (g) => g.weapon)).toBe(5);
-  await game(a, (g) => { g.press('Digit5', true); g.press('Digit5', false); });
-  await expect.poll(() => game(a, (g) => g.weapon)).toBe(3);
+  // Prefer the bat over bare hands, then cycle through both.
+  for (const weapon of [3, 5, 3]) {
+    await game(a, (g) => { g.press('Digit3', true); g.press('Digit3', false); });
+    await expect.poll(() => game(a, (g) => g.weapon)).toBe(weapon);
+  }
 
   // B comes and stands just north of A; A faces them and swings until one lands.
   await walkTo(b, BAT.x, BAT.z - 1.4);
@@ -93,11 +93,11 @@ test('a player picks up the bat, switches weapons, and a swing hurts another pla
   }, { timeout: 20_000, intervals: [300] }).toBeLessThan(100);
   await game(a, (g) => g.press('Mouse0', false));
 
-  // Number keys jump to a column of weapons you carry: 3 the rifles (the carbine first), 5 back to melee.
-  await game(a, (g) => { g.press('Digit3', true); g.press('Digit3', false); });
+  // Number keys jump to a column of weapons you carry: 1 for the last primary, 3 back to the bat.
+  await game(a, (g) => { g.press('Digit1', true); g.press('Digit1', false); });
   await expect.poll(() => game(a, (g) => g.weapon)).toBe(0);
-  await game(a, (g) => { g.press('Digit5', true); g.press('Digit5', false); });
-  await expect.poll(() => game(a, (g) => g.weapon)).toBe(5);
+  await game(a, (g) => { g.press('Digit3', true); g.press('Digit3', false); });
+  await expect.poll(() => game(a, (g) => g.weapon)).toBe(3);
   expect(errors).toEqual([]);
   await a.context().close();
   await b.context().close();

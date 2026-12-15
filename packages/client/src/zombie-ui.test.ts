@@ -131,6 +131,17 @@ describe('Zombie Survival overlay', () => {
     expect(hud.lines[0]).toMatch(/back in the next game/);
   });
 
+  it('explains how to free a primary slot on desktop and touch, while keeping refills available', () => {
+    const { x, z } = ZOMBIE_SHOP.find((s) => s.weapon === Weapon.Shotgun)!;
+    const live = state({ phase: 'wave', joined: true, points: 5000 });
+    const full = weaponBit(Weapon.Carbine) | weaponBit(Weapon.Rifle);
+    expect(shopPrompt(live, x, z, true, full, Weapon.Rifle, false)).toMatchObject({ blocked: true, label: expect.stringContaining('press G') });
+    expect(shopPrompt(live, x, z, true, full, Weapon.Rifle, true)).toMatchObject({ blocked: true, label: expect.stringContaining('tap Toss') });
+    const refill = shopPrompt(live, x, z, true, weaponBit(Weapon.Shotgun) | weaponBit(Weapon.Rifle), Weapon.Rifle, false);
+    expect(refill?.label).toContain('Refill');
+    expect(refill?.blocked).toBeFalsy();
+  });
+
   it('offers the gun on a wall buy, then its ammo once carried, and says when points are short', () => {
     const at = ZOMBIE_SHOP.findIndex((s) => s.weapon === Weapon.Shotgun);
     const spot = ZOMBIE_SHOP[at]!;
