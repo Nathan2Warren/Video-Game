@@ -22,6 +22,8 @@ test.afterAll(async () => {
 
 interface GameDebug {
   snapshots: number;
+  pedsWarm: boolean;
+  compileInFlight: number;
   status: string;
   self: { x: number; z: number } | null;
   yaw: number;
@@ -53,7 +55,8 @@ async function leave(page: Page): Promise<void> {
 
 test('after leaving the window and coming back, the player walks, looks and shoots again', async ({ browser }) => {
   test.setTimeout(150_000);
-  const context = await browser.newContext();
+  // Keep the CSS viewport and pointer coordinates stable on software renderers.
+  const context = await browser.newContext({ viewport: { width: 960, height: 540 }, deviceScaleFactor: 0.5 });
   contexts.push(context);
   const page = await context.newPage();
   // Pages share one browser window across the specs running at once, and only one has the real focus: this one acts
@@ -63,6 +66,9 @@ test('after leaving the window and coming back, the player walks, looks and shoo
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto(`http://127.0.0.1:5173/?play&quality=low&server=${encodeURIComponent(SERVER)}`);
   await expect.poll(() => page.evaluate(() => (window as unknown as { __game?: GameDebug }).__game?.snapshots ?? 0), { timeout: 90_000 }).toBeGreaterThan(2);
+
+  // The first snapshots can arrive while the renderer is still warming up.
+  await expect.poll(() => game(page, g => g.pedsWarm && g.compileInFlight === 0), { timeout: 60_000 }).toBe(true);
 
   // Into the game: a click takes the mouse.
   await page.mouse.click(480, 270);
