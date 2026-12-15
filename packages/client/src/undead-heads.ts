@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { abs, attribute, fract, materialColor, mix, smoothstep, texture, uv, vec2, vec3 } from 'three/tsl';
-import { infectedWear } from './infected-wear';
+import { decayAmount, infectedWear } from './infected-wear';
 import skinUrl from './undead-skin.webp?url';
 
 // Landmarks in each 512-unit quadrant, in the order they appear on the sheet.
@@ -154,14 +154,16 @@ export class UndeadHeads {
   private readonly shapes = new Map<string, THREE.BufferGeometry>();
   private atlas?: THREE.Texture;
   private skin?: THREE.MeshStandardNodeMaterial;
+  private aged?: THREE.MeshStandardNodeMaterial;
 
   warm(): void {
     this.material();
   }
 
-  private material(): THREE.MeshStandardNodeMaterial {
-    if (this.skin) return this.skin;
-    const map = new THREE.TextureLoader().load(skinUrl);
+  private material(graded = false): THREE.MeshStandardNodeMaterial {
+    const existing = graded ? this.aged : this.skin;
+    if (existing) return existing;
+    const map = this.atlas ?? new THREE.TextureLoader().load(skinUrl);
     map.colorSpace = THREE.SRGBColorSpace;
     this.atlas = map;
     const skin = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.78 });
@@ -171,9 +173,16 @@ export class UndeadHeads {
     const stubble = texture(infectedWear(), scalp.xy.mul(vec2(0.84, 0.16)));
     const hair = smoothstep(0.31, 0.67, stubble.b).mul(scalp.w);
     const flesh = mix(texture(map).rgb, texture(map, tile.add(quadrant)).rgb, scalp.z);
-    skin.colorNode = mix(flesh, flesh.mul(0.09), hair).mul(materialColor.rgb);
+    let weathered = flesh;
+    if (graded) {
+      const mottling = texture(infectedWear(), scalp.xy.mul(vec2(0.063, 0.024)));
+      const patches = smoothstep(0.56, 0.88, mottling.b.add(stubble.a.mul(0.32)).add(stubble.b.mul(0.15)));
+      weathered = mix(flesh, flesh.mul(vec3(0.48, 0.33, 0.27)), decayAmount().mul(patches));
+    }
+    skin.colorNode = mix(weathered, weathered.mul(0.09), hair).mul(materialColor.rgb);
     skin.emissiveNode = vec3(0.54, 0.61, 0.49).mul(attribute('glint', 'float'));
-    this.skin = skin;
+    if (graded) this.aged = skin;
+    else this.skin = skin;
     return skin;
   }
 
@@ -208,7 +217,8 @@ export class UndeadHeads {
     const size = scale * (female ? 0.95 : brute ? 0.96 : 1);
     headMesh.bindMatrix.makeScale(size, size, size).copyPosition(rest);
     headMesh.geometry = geometry;
-    headMesh.material = this.material();
+    headMesh.material = this.material(!!headMesh.userData.decay && !headMesh.userData.paletteOnly);
+    headMesh.userData.undead = true;
     if (headMesh.boundingBox) headMesh.computeBoundingBox();
     if (headMesh.boundingSphere) headMesh.computeBoundingSphere();
     for (const card of cards) card.visible = false;
@@ -219,5 +229,6 @@ export class UndeadHeads {
     this.shapes.clear();
     this.atlas?.dispose();
     this.skin?.dispose();
+    this.aged?.dispose();
   }
 }

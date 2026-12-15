@@ -247,6 +247,7 @@ interface Limb {
   radius: number;
   age: number;
   rest_t: number;
+  twitch: number;
   settled: boolean;
   landed: boolean;
   /** Gone into the bay: sinking, with no ground to land on. */
@@ -272,7 +273,7 @@ class Limbs {
   }
 
   /** Copies `part` (and what hangs below it) off `rig` as it is posed now and throws it with velocity `v`. Call before the body's part is cut. */
-  spawn(rig: Rig, part: string, v: THREE.Vector3): void {
+  spawn(rig: Rig, part: string, v: THREE.Vector3, twitch: boolean): void {
     const rigPart = rig.parts.find((p) => p.def.name === part);
     if (!rigPart) return;
     while (this.list.length >= this.profile.limbs) this.remove(this.list.shift()!);
@@ -335,7 +336,7 @@ class Limbs {
     limbBone.add(cap);
     const spin = new THREE.Vector3(this.rng.next() - 0.5, this.rng.next() - 0.5, this.rng.next() - 0.5).multiplyScalar(14);
     this.scene.add(holder);
-    const limb: Limb = { holder, clone, bone: limbBone, rest, scale, com, v: v.clone(), q, w: spin, joint: jointLocal, end: endLocal, radius: c.radius * k, age: 0, rest_t: 0, settled: false, landed: false, sunk: false, bleed: 0 };
+    const limb: Limb = { holder, clone, bone: limbBone, rest, scale, com, v: v.clone(), q, w: spin, joint: jointLocal, end: endLocal, radius: c.radius * k, age: 0, rest_t: 0, twitch: twitch ? 0 : 1, settled: false, landed: false, sunk: false, bleed: 0 };
     this.list.push(limb);
     this.pose(limb);
   }
@@ -350,6 +351,7 @@ class Limbs {
         continue;
       }
       if (!l.settled) this.step(l, Math.min(dt, 1 / 30));
+      else if (l.twitch < 1) l.twitch = Math.min(1, l.twitch + Math.max(0, dt) / 0.55);
       if (l.sunk && l.com.y < WATER_LEVEL - LIMB_SINK_DEPTH) {
         this.remove(l);
         this.list.splice(i--, 1);
@@ -449,6 +451,8 @@ class Limbs {
     const joint = this.tv.copy(l.joint).applyQuaternion(l.q).add(l.com);
     l.bone.position.copy(joint);
     l.bone.quaternion.copy(l.q);
+    // A single damped turn around the detached joint. Never wake the rigid body.
+    if (l.twitch > 0 && l.twitch < 1) l.bone.rotateX(0.14 * Math.sin(Math.PI * l.twitch) * (1 - l.twitch) ** 2);
     l.bone.scale.copy(l.scale);
     // Everything else collapses to a point in the cut.
     this.tm.compose(joint, l.q, this.tw.copy(l.scale).multiplyScalar(0.001));
@@ -628,7 +632,12 @@ class Chunks {
     if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
   }
 
+  reset(): void {
+    this.mesh.count = this.list.length = this.colors.length = 0;
+  }
+
   dispose(): void {
+    this.reset();
     this.geometry.dispose();
     this.material.dispose();
     this.mesh.dispose();
@@ -637,6 +646,7 @@ class Chunks {
 
 /** A stump pumping blood: weaker each beat until it stops. */
 interface Bleeder {
+  key: string;
   cap: THREE.Object3D;
   age: number;
   life: number;
@@ -691,12 +701,17 @@ export class Dismember {
   cuts = 0;
   /** Told when a body loses a part, by key (its pool spreads wider). */
   onCut?: (key: string) => void;
+  canTwitch?: (key: string) => boolean;
 
   constructor(readonly profile: DismemberProfile, private cast: CastRay, private sinks: GoreSinks, private isWater: IsWater = () => false) {
     this.group.name = 'dismember';
     this.limbs = new Limbs(this.group, this.stumps, profile, cast, sinks, isWater);
     this.chunks = new Chunks(profile, cast, sinks, isWater);
     this.group.add(this.chunks.mesh);
+  }
+
+  bleeding(cap: THREE.Object3D) {
+    return this.bleeders.some(b => b.cap === cap && b.age < b.life);
   }
 
   get counts(): { limbs: number; chunks: number; bleeders: number; heads: number; cuts: number } {
@@ -712,7 +727,7 @@ export class Dismember {
    * A part is about to come off `rig` (still whole), hit along (dx, dy, dz) (unit) by something of `force` (1 a
    * rifle round, more for a blast). Throws the limb, or bursts the head. Call ragdolls.sever after, then `bleed`.
    */
-  before(rig: Rig, part: string, dx: number, dy: number, dz: number, force = 1): void {
+  before(rig: Rig, part: string, dx: number, dy: number, dz: number, force = 1, twitch = false): void {
     const rigPart = rig.parts.find((p) => p.def.name === part);
     if (!rigPart) return;
     const at = rigPart.bone.getWorldPosition(this.v);
@@ -740,7 +755,7 @@ export class Dismember {
     // Knocked a metre or two clear, tumbling: a round has little push of its own; a blast throws it far.
     const speed = (1.4 + this.rng.next() * 1.8) * force;
     const v = new THREE.Vector3((dx / flat) * speed, 0.8 + this.rng.next() * 1.4 * force + Math.max(0, dy) * speed, (dz / flat) * speed);
-    this.limbs.spawn(rig, part, v);
+    this.limbs.spawn(rig, part, v, twitch);
     this.sinks.burst(at.x, at.y, at.z, dx / flat, dz / flat, 0.35 * force, ground);
   }
 
@@ -752,13 +767,33 @@ export class Dismember {
   /** Cuts `part` off a dead body now: the limb flies (or the head bursts), the stump bleeds. False if it couldn't. */
   cut(bodies: Bodies, key: string, part: string, dir: readonly [number, number, number], force = 1): boolean {
     const rig = bodies.rigOf(key);
-    if (!rig || !bodies.isLimpDead(key) || bodies.severed(key).includes(part)) return false;
-    this.before(rig, part, dir[0], dir[1], dir[2], force);
+    if (!rig || !bodies.isLimpDead(key)) return false;
+    const at = rig.parts.find((p) => p.def.name === part);
+    if (!at || bodies.severed(key).some((cut) => rig.isBelow(at.index, cut))) return false;
+    this.before(rig, part, dir[0], dir[1], dir[2], force, this.canTwitch?.(key) ?? false);
     const cut = bodies.sever(key, part);
     if (!cut) return false;
-    this.bleed(cut.cap, part === 'head' ? 1.3 : 1);
+    this.bleed(cut.cap, part === 'head' ? 1.3 : 1, key);
     this.onCut?.(key);
     return true;
+  }
+
+  get waiting(): number { return this.pending.length; }
+
+  detach(key: string): void {
+    for (let i = this.bleeders.length - 1; i >= 0; i--) if (this.bleeders[i]!.key === key) this.bleeders.splice(i, 1);
+  }
+
+  forget(key: string): void {
+    this.detach(key);
+    for (let i = this.pending.length - 1; i >= 0; i--) if (this.pending[i]!.key === key) this.pending.splice(i, 1);
+  }
+
+  reset(): void {
+    this.limbs.dispose();
+    this.chunks.reset();
+    this.bleeders.length = this.pending.length = 0;
+    this.heads = this.cuts = 0;
   }
 
   /** Called cuts whose bodies have gone limp: do them; drop the ones that waited too long. */
@@ -775,10 +810,10 @@ export class Dismember {
   }
 
   /** The stump left by a cut (its wound): it pumps blood for a few seconds. `strength` 1 is a fresh arterial bleed. */
-  bleed(cap: THREE.Object3D | null, strength = 1): void {
+  bleed(cap: THREE.Object3D | null, strength = 1, key = ''): void {
     if (!cap) return;
     while (this.bleeders.length >= this.profile.bleeders) this.bleeders.shift();
-    this.bleeders.push({ cap, age: 0, life: PUMP_SECONDS * (0.8 + this.rng.next() * 0.4), beat: 0, strength });
+    this.bleeders.push({ key, cap, age: 0, life: PUMP_SECONDS * (0.8 + this.rng.next() * 0.4), beat: 0, strength });
   }
 
   private groundUnder(p: THREE.Vector3): number {

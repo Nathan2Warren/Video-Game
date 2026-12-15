@@ -28,6 +28,12 @@ describe('special infected models', () => {
     expect(tip.distanceTo(wrist.getWorldPosition(new THREE.Vector3()))).toBeLessThan(1e-6);
   });
 
+  it('retains each specialist silhouette without wound colours or exposed cavities', () => {
+    const intact = buildForms(false);
+    expect(new Set(intact.map((part) => part.strain))).toEqual(new Set(buildForms().map((part) => part.strain)));
+    expect(intact.some((part) => [0xa85b4c, 0x742d2f, 0x421d25, 0x280e15].includes(part.color))).toBe(false);
+  });
+
   it('draws a mixed horde with arm pieces in a single shared batch', () => {
     const scene = new THREE.Group();
     const outfits = new InfectedOutfits(scene);

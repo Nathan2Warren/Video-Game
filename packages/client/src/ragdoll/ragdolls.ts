@@ -292,6 +292,7 @@ export class Ragdolls {
   stumps?: StumpFactory;
   /** Someone's model was made whole again or handed to someone else (respawned, reused, no longer drawn): what was stuck on it goes. */
   onReset?: (key: string) => void;
+  beforeSever?: (key: string, rig: Rig, part: string) => void;
   private statics = new Map<number, RAPIER.Collider>();
   private cars = new Map<number, { body: RAPIER.RigidBody; from: CarPoseLite; to: CarPoseLite }>();
   private carList: (CarPoseLite & { id: number })[] = [];
@@ -311,7 +312,7 @@ export class Ragdolls {
   /** Ragdolls created since start, for tests. */
   spawned = 0;
 
-  constructor(private source: PhysicsWorld, private maxActive: number) {
+  constructor(private source: Pick<PhysicsWorld, 'lands' | 'forEachStaticNear' | 'hasCollider'>, private maxActive: number) {
     this.world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
     this.world.timestep = RAGDOLL_STEP;
     this.warm();
@@ -754,10 +755,28 @@ export class Ragdolls {
     for (const [key, p] of this.people) if (p.seenAt !== this.clock) this.forget(key);
   }
 
-  dispose(): void {
+  /** A retired identity must not restore an earlier corpse or a cut queued outside draw range. */
+  retire(key: string): void {
+    this.forget(key);
+    this.cache.delete(key);
+    this.marks.delete(key);
+    const id = Number(key.slice(1));
+    this.crushes.delete(id);
+    this.splats.delete(id);
+    for (let i = this.shots.length - 1; i >= 0; i--) if (this.shots[i]!.target === id) this.shots.splice(i, 1);
+  }
+
+  resetHistory(): void {
     for (const key of [...this.people.keys()]) this.forget(key);
+    this.shots.length = this.blasts.length = 0;
+    this.crushes.clear();
+    this.splats.clear();
     this.cache.clear();
     this.marks.clear();
+  }
+
+  dispose(): void {
+    this.resetHistory();
     this.world.free();
   }
 
@@ -950,7 +969,8 @@ export class Ragdolls {
   private cut(p: Person, part: string): Severed | null {
     const rig = p.rig;
     const rigPart = rig?.parts.find((q) => q.def.name === part);
-    if (!rig || !rigPart || p.torn.some((t) => t.part === part || isBelow(rig, rigPart.index, t.part))) return null;
+    if (!rig || !rigPart || p.torn.some((t) => t.part === part || rig.isBelow(rigPart.index, t.part))) return null;
+    this.beforeSever?.(p.key, rig, part);
     const bone = rigPart.bone;
     const parent = bone.parent!;
     parent.updateWorldMatrix(true, false);
@@ -980,6 +1000,11 @@ export class Ragdolls {
   aliveOf(key: string): boolean | null {
     const p = this.people.get(key);
     return p ? p.alive : null;
+  }
+
+  forEachStump(key: string, visit: (part: string, cap: THREE.Object3D) => void) {
+    const p = this.people.get(key);
+    if (p) for (const t of p.torn) if (t.cap) visit(t.part, t.cap);
   }
 
   /** Where the wounds on someone's stumps are now (world), one per part cut off. */
@@ -1019,7 +1044,7 @@ export class Ragdolls {
       if (segmentPointDistance(a, b, pelvis) > 1.6) continue;
       const k = p.rig.model.getWorldScale(tmp.s).x;
       for (const part of p.rig.parts) {
-        if (p.torn.some((t) => t.part === part.def.name || isBelow(p.rig!, part.index, t.part))) continue;
+        if (p.torn.some((t) => t.part === part.def.name || p.rig!.isBelow(part.index, t.part))) continue;
         const pose = p.limp.poses[part.index]!;
         const c = part.capsule;
         const centre = c.center.clone().multiplyScalar(k).applyQuaternion(pose.q).add(pose.p);
@@ -1606,18 +1631,12 @@ function mend(p: Person): void {
   p.torn.length = 0;
 }
 
-/** Whether part `index` hangs below the part named `above` (or is it). */
-function isBelow(rig: Rig, index: number, above: string): boolean {
-  for (let i = index; i >= 0; i = rig.parts[i]!.parent) if (rig.parts[i]!.def.name === above) return true;
-  return false;
-}
-
 /** Cut-off parts' bodies stop taking part: nothing drawn is there to collide. */
 function cutBodies(p: Person): void {
   const bodies = p.limp?.bodies;
   if (!bodies || !p.rig || !p.torn.length) return;
   for (const part of p.rig.parts) {
-    if (p.torn.some((t) => isBelow(p.rig!, part.index, t.part)) && bodies[part.index]!.isEnabled()) bodies[part.index]!.setEnabled(false);
+    if (p.torn.some((t) => p.rig!.isBelow(part.index, t.part)) && bodies[part.index]!.isEnabled()) bodies[part.index]!.setEnabled(false);
   }
 }
 

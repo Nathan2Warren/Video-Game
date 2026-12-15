@@ -61,8 +61,8 @@ export class InfectedSignals {
   private readonly axis = new THREE.Vector3();
   private readonly turn = new THREE.Quaternion();
 
-  constructor(parent: THREE.Object3D) {
-    this.outfits = new InfectedOutfits(parent);
+  constructor(parent: THREE.Object3D, wounds = true) {
+    this.outfits = new InfectedOutfits(parent, wounds);
     parent.add(...this.batches);
   }
 
@@ -139,8 +139,8 @@ export class InfectedView {
   private readonly alert = document.createElement('div');
   state: InfectedStateMessage | null = null;
 
-  constructor(parent: THREE.Object3D, private readonly fit: (id: number) => InfectedFit | null, private readonly locate: (id: number) => Point | null) {
-    this.signals = new InfectedSignals(parent);
+  constructor(parent: THREE.Object3D, private readonly fit: (id: number) => InfectedFit | null, private readonly locate: (id: number) => Point | null, wounds = true) {
+    this.signals = new InfectedSignals(parent, wounds);
     this.alert.setAttribute('role', 'alert');
     this.alert.className = 'infected-warning';
     this.alert.style.cssText = 'position:fixed;left:50%;top:64%;transform:translate(-50%,-50%);width:max-content;max-width:80vw;z-index:21;pointer-events:none;color:#fff5e4;background:rgba(45,9,12,.91);border-left:4px solid #ff8150;padding:7px 12px;text-align:center;font:700 14px system-ui,sans-serif';
