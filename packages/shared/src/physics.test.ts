@@ -93,6 +93,33 @@ describe('refreshing the query structures', () => {
   });
 });
 
+describe('NPC steps past traffic', () => {
+  it('matches the player sweep inside the vehicle padding, then stops at the actual moving car', () => {
+    const sim = new Simulation(CITY);
+    sim.spawnVehicles();
+    const physics = sim.physics;
+    const car = [...sim.vehicles.values()][0]!;
+    physics.addCharacter(1, 30, 0, -216);
+    try {
+      for (const yaw of [0, 0.6, Math.PI / 2]) {
+        physics.placeBox(car.id, 30, -216, yaw);
+        let x = 26;
+        for (let i = 0; i < 32; i++) {
+          physics.placeCharacter(1, x, 0, -216);
+          const step = physics.walkNpc(x, 0, -216, 0.16, 0);
+          expect(step).toEqual(physics.moveCharacter(1, 0.16, 0));
+          x = step.x;
+        }
+        expect(x).toBeLessThan(30);
+        physics.placeBox(car.id, 30, -230, yaw);
+        expect(physics.walkNpc(x, 0, -216, 0.16, 0).x).toBeGreaterThan(x + 0.15);
+      }
+    } finally {
+      sim.dispose();
+    }
+  });
+});
+
 describe('placeBox', () => {
   // placeBox skips a box put back exactly where it already is (traffic waiting at a light): the queries must still see
   // it there after anything else has moved it, a flight (placeBoxAt) or a lift off the road.
