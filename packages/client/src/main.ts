@@ -30,6 +30,7 @@ import { CASINO_CAST } from './casino-cast';
 import { accessoryGeometries, disposeAccessories, dressBody } from './accessories';
 import { bodyOf, clipsOf, loadLook, loadOwnerCode, stripOwnerCodeFlag } from './player-look';
 import { RemoteLooks } from './remote-looks';
+import { BiscayneCape } from './biscayne-cape';
 import { BARS, CAFE, inLucero, ownDrawn, LUCERO, LUCERO_PARTITION, luceroPlan, luceroRoomAt } from '@game/shared';
 import { ACCESS_CODE_CLOSE, facingBarricade, ZOMBIE_ARMOR_MAX, gunStoreCounter, GUN_STORE } from '@game/shared';
 import { GunStoreUi, spareOf } from './gun-store-ui';
@@ -595,6 +596,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   const params = new URLSearchParams(location.search);
   /** The look this browser plays as (the editor's save, or ?look=). */
   let myLook = loadLook(location.search);
+  let pendingCodeLook: Look | undefined;
   const profile = resolveQuality((params.get('quality') as ReturnType<typeof loadQualitySetting> | null) ?? loadQualitySetting(), deviceHints());
   const scale = renderScale(profile, (params.get('resolution') as ResolutionSetting | null) ?? loadResolutionSetting(), devicePixelRatio);
   // The canvas' MSAA and the scene pass' (which inherits the renderer's samples) follow the drawn pixel ratio; SMAA follows the tier (post.ts).
@@ -1683,6 +1685,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   const tracerFrom = (id: number, fallback: [number, number, number]): [number, number, number] => (weapons.muzzle(id, muzzle) ? [muzzle.x, muzzle.y, muzzle.z] : fallback);
   /** Players' looks as the server last sent them (character customization); ours is `myLook` until it echoes back. */
   const looks = new RemoteLooks();
+  const capes = new WeakMap<Locomotion, BiscayneCape>();
   /** The look each avatar was built (or is being built) in, as hex, so only a changed look rebuilds a body. */
   const builtBody = new Map<number, string>();
   /** The kill cam draws our own body as a stand-in under this id (the real one is dead where it fell): it wears our look. */
@@ -1727,6 +1730,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       const gaits = gaitsOf(set);
       if (set && gaits) {
         const loco = new Locomotion(model, set.clips, gaits);
+        if (body.style === 'biscayne') capes.set(loco, new BiscayneCape(model));
         // The rest of the clip sets are the female ones for now: the rig's bones share their axes, so they play on a
         // male body too (proper male sets come with C5).
         if (diveAnims) loco.addDiveClips(diveAnims);
@@ -1767,9 +1771,15 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   /** A look arrived: rebuild the body of anyone drawn whose body changed. */
   const applyLooks = (entries: readonly { id: number; look: Look }[]): void => {
     for (const { id, look } of entries) {
-      const next = normalizeLook(look);
+      // These looks were authorized by the room. Everyone can see the owner's character.
+      const next = normalizeLook(look, { code: true, owner: true });
       looks.set(id, next);
-      if (id === playerId) myLook = next;
+      if (id === playerId) {
+        // A browser can still have a code-unlocked outfit from before the owner chose Biscayne.
+        if (pendingCodeLook && bodyOf(next).hidden !== 'owner') connection.sendLook(pendingCodeLook);
+        pendingCodeLook = undefined;
+        myLook = next;
+      }
       const avatar = avatars.get(id);
       if (avatar && haveAssets && assets.has(PLAYER_MODEL) && builtBody.get(id) !== lookToHex(next)) buildBody(id, avatar);
     }
@@ -3842,8 +3852,10 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       // Remembered for this tab only, so a reload (or iOS discarding the tab) comes back to the same player.
       saveRejoin({ room: hello.room, resume: hello.resume });
       try { sessionStorage.removeItem('reloadedForVersion'); } catch { /* storage off */ }
-      // Everyone sees the look this browser saved (the server checks it and sends it round).
-      connection.sendLook(myLook);
+      // A signed-in player's saved character comes from the room, even on a direct link or reload.
+      pendingCodeLook = undefined;
+      if (!hello.account || params.has('look')) connection.sendLook(myLook);
+      else if (bodyOf(myLook).hidden === 'code') pendingCodeLook = myLook;
       status = 'connected';
     },
     onSnapshot(snapshot) {
@@ -7432,6 +7444,11 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       const seating = seatings.get(id);
       // At a wheel or the bars the driving take; riding along, sat with the hands free.
       loco.seated = seating && seating.seat.kind !== SeatKind.Stand ? (seating.seat.free ? 'sit' : 'drive') : null;
+      const cape = capes.get(loco);
+      if (cape) {
+        const gear = !!jumper && (jumper.jetpack || jumper.scuba || isWing(jumper) || isChute(jumper));
+        cape.update(frameDt, loco.speed, !!seating || !!gear || swimmers.has(id) || !!loco.stance || modes.get(id) === 'limp');
+      }
       if (avatar) {
         unposeLedgeHands(avatar);
         unposeLadder(avatar);

@@ -155,6 +155,7 @@ The idea: a player describes a feature, Claude scopes it and estimates what it c
 - The monthly free quota defaults per role (for example 5 for testers) and can be overridden per account with a nullable `free_requests_per_month` column, for cost control. A request over quota falls back to paying.
 - Every role change is written to an audit log (who, whom, from, to, when).
 - The owner account is the Google account whose verified email is the `OWNER_EMAIL` env var, set as it signs in.
+- **Biscayne** appears under Character → Edit → Men for that account. The server checks the sole owner ID when saving the look and admitting a player. If previous owner roles still exist after an email change, the character stays locked until there is one owner. An owner reconnect needs a fresh join ticket for the same account. The legacy `OWNER_CODE` unlock is independent. Other players can see the character and its cape in a room, and the model ships with the public game assets.
 - Free requests still go through triage and owner approval; the role only waives payment.
 - No invite codes: friends sign in with Google, and the owner promotes their username.
 

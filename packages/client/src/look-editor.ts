@@ -1,8 +1,9 @@
 import * as THREE from 'three/webgpu';
-import { DEFAULT_LOOK, EXTRAS, EYEWEAR, HAIR_COLOURS, HATS, normalizeLook, OUTFIT_COLOURS, PLAYER_BODIES, type Accessory, type Look, type PlayerBody } from '@game/shared';
+import { canWearBody, DEFAULT_LOOK, EXTRAS, EYEWEAR, HAIR_COLOURS, HATS, normalizeLook, OUTFIT_COLOURS, PLAYER_BODIES, type Accessory, type Look, type PlayerBody } from '@game/shared';
 import { disposeAccessories, dressBody } from './accessories';
 import { disposeDyes, dyeBody, tonesOf } from './outfit-dye';
 import { AssetLibrary } from './assets';
+import { BiscayneCape } from './biscayne-cape';
 import { releaseClone } from './release';
 import { bodyNumber, bodyOf, clipsOf, lookLabel, ownerUnlockedHere } from './player-look';
 
@@ -65,20 +66,17 @@ const CSS = `.look-ed{--hot:#ff7a1a;--ink:#eef1f2;--deep:#0b1013;--panel:rgba(11
 
 export interface LookEditorOptions {
   initial: Look;
+  ownerCharacter: boolean;
   /** Saves the look (the browser, and the account when signed in). A rejection shows its message and keeps the editor open. */
   onSave(look: Look): Promise<void>;
   onClose(): void;
 }
 
-/** Bodies of one sex, with their place in PLAYER_BODIES. */
-const bodiesOf = (sex: PlayerBody['sex']): { index: number; body: PlayerBody }[] => {
-  // The hidden bodies are the owner's: offered only where this browser holds the owner code.
-  const allowHidden = ownerUnlockedHere();
-  return PLAYER_BODIES.map((body, index) => ({ index, body })).filter((b) => b.body.sex === sex && (allowHidden || !b.body.hidden));
-};
-
 /** Opens the editor; returns a function that closes it (without saving). */
 export function openLookEditor(options: LookEditorOptions): () => void {
+  const access = { code: ownerUnlockedHere(), owner: options.ownerCharacter };
+  const bodiesOf = (sex: PlayerBody['sex']) =>
+    PLAYER_BODIES.map((body, index) => ({ index, body })).filter((b) => b.body.sex === sex && canWearBody(b.body, access));
   const style = document.createElement('style');
   style.textContent = CSS;
   const root = document.createElement('div');
@@ -108,7 +106,7 @@ export function openLookEditor(options: LookEditorOptions): () => void {
   const colours = root.querySelector<HTMLDivElement>('.look-colours')!;
   const extras = root.querySelector<HTMLDivElement>('.look-extras')!;
   let page: 'body' | 'colours' | 'extras' = 'body';
-  let look = normalizeLook(options.initial, ownerUnlockedHere());
+  let look = normalizeLook(options.initial, access);
   let sex: PlayerBody['sex'] = bodyOf(look).sex;
   let closed = false;
 
@@ -207,7 +205,8 @@ export function openLookEditor(options: LookEditorOptions): () => void {
   };
 
   const pick = (index: number): void => {
-    look = { ...look, body: index };
+    // Start the signature outfit in its own colours, with its fitted jewelry.
+    look = { ...(PLAYER_BODIES[index]!.hidden === 'owner' ? DEFAULT_LOOK : look), body: index };
     sex = PLAYER_BODIES[index]!.sex;
     note.textContent = '';
     render();
@@ -278,6 +277,7 @@ export function openLookEditor(options: LookEditorOptions): () => void {
   let assets: AssetLibrary | null = null;
   let model: THREE.Object3D | null = null;
   let mixer: THREE.AnimationMixer | null = null;
+  let cape: BiscayneCape | null = null;
   /** Bumped by every pick, so a body that loads after another was picked is dropped. */
   let wanted = 0;
   const show = (l: Look): void => {
@@ -298,6 +298,8 @@ export function openLookEditor(options: LookEditorOptions): () => void {
         releaseClone(model);
       }
       model = next;
+      cape = body.style === 'biscayne' ? new BiscayneCape(next) : null;
+      if (cape) next.rotation.y = Math.PI;
       dyeBody(next, l);
       dressBody(next, l);
       turntable.add(next);
@@ -354,6 +356,7 @@ export function openLookEditor(options: LookEditorOptions): () => void {
         frameCamera();
       }
       mixer?.update(dt);
+      cape?.update(dt, 0, false);
       void renderer.render(scene, camera);
     });
   });

@@ -9,8 +9,8 @@ import { modeOfRoomId, type GameMode } from '@game/shared';
 import { ACCOUNT_CSS, mountAccountPanel } from './account-panel';
 import { mountFriendsPanel } from './friends-panel';
 import { accounts } from './account';
-import { loadLook, lookLabel, saveLook } from './player-look';
-import { lookToHex } from '@game/shared';
+import { bodyOf, loadLook, lookLabel, saveLook } from './player-look';
+import { lookFromHex, lookToHex, type Look } from '@game/shared';
 import { friendsByRoom, hereText, onlineCount, type FriendsState } from './friends';
 import sairaSemi from './fonts/saira-semi-condensed-latin-600-normal.woff2?url';
 import sairaHeavy from './fonts/saira-semi-condensed-latin-800-normal.woff2?url';
@@ -316,8 +316,11 @@ export function showHome(options: HomeOptions): () => void {
   root.querySelector<HTMLButtonElement>('.home-controls')!.addEventListener('click', () => controls.open());
   // The character: the saved look's name, and the editor (its own chunk, loaded on first open).
   const lookName = root.querySelector<HTMLElement>('.home-look-name')!;
+  // Keep the private look off this device's shared guest save.
+  let ownerCharacter = false;
+  let privateLook: Look | null = null;
   const showLookName = (): void => {
-    const look = loadLook();
+    const look = privateLook ?? loadLook();
     lookName.textContent = lookLabel(look.body);
   };
   showLookName();
@@ -328,11 +331,15 @@ export function showHome(options: HomeOptions): () => void {
     void import('./look-editor').then(({ openLookEditor }) => {
       if (stopped) return;
       closeEditor = openLookEditor({
-        initial: loadLook(),
+        initial: privateLook ?? loadLook(),
+        ownerCharacter,
         onSave: async (look) => {
-          saveLook(look);
           const client = await accounts();
+          const exclusive = bodyOf(look).hidden === 'owner';
+          if (exclusive && !client.signedIn()) throw new Error('Sign in to use this character');
           if (client.signedIn()) await client.saveLook(lookToHex(look));
+          privateLook = exclusive ? look : null;
+          saveLook(look);
         },
         onClose: () => {
           closeEditor = null;
@@ -589,7 +596,12 @@ export function showHome(options: HomeOptions): () => void {
     username = name;
     friends.setUser(canPlay ? name : null);
     render();
-  }, showLookName);
+  }, (account) => {
+    ownerCharacter = account?.ownerCharacter === true;
+    const saved = lookFromHex(account?.progress.look, { owner: ownerCharacter });
+    privateLook = saved && bodyOf(saved).hidden === 'owner' ? saved : null;
+    showLookName();
+  });
   document.head.append(style);
   document.body.append(root);
   render();

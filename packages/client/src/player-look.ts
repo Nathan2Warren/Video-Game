@@ -53,16 +53,16 @@ export function guestLook(random: () => number = Math.random): Look {
 }
 
 export function loadLook(search = '', storage: Pick<Storage, 'getItem'> | (Pick<Storage, 'getItem'> & Partial<Pick<Storage, 'setItem'>>) | null = safeStorage(), random: () => number = Math.random): Look {
-  // A browser with the owner code may wear the hidden bodies; the server checks the code itself.
-  const allowHidden = ownerUnlockedHere(storage);
+  // Neither a URL nor browser storage can grant access to the account-only character.
+  const access = { code: ownerUnlockedHere(storage) };
   const flag = new URLSearchParams(search).get('look');
   if (flag !== null) {
-    const fromHex = lookFromHex(flag, allowHidden);
+    const fromHex = lookFromHex(flag, access);
     if (fromHex) return fromHex;
-    if (/^\d{1,3}$/.test(flag)) return normalizeLook({ body: Number(flag) }, allowHidden);
+    if (/^\d{1,3}$/.test(flag)) return normalizeLook({ body: Number(flag) }, access);
   }
   try {
-    const saved = lookFromHex(storage?.getItem(LOOK_KEY), allowHidden);
+    const saved = lookFromHex(storage?.getItem(LOOK_KEY), access);
     if (saved) return saved;
     const fresh = guestLook(random);
     if (storage && 'setItem' in storage && storage.setItem) storage.setItem(LOOK_KEY, lookToHex(fresh));
@@ -74,7 +74,7 @@ export function loadLook(search = '', storage: Pick<Storage, 'getItem'> | (Pick<
 
 export function saveLook(look: Look, storage: Pick<Storage, 'getItem' | 'setItem'> | null = safeStorage()): void {
   try {
-    storage?.setItem(LOOK_KEY, lookToHex(normalizeLook(look, ownerUnlockedHere(storage))));
+    if (bodyOf(look).hidden !== 'owner') storage?.setItem(LOOK_KEY, lookToHex(normalizeLook(look, { code: ownerUnlockedHere(storage) })));
   } catch {
     /* storage off: the look lasts this session */
   }
@@ -124,7 +124,7 @@ export function syncAccountLook(
   saveToAccount: (hex: string) => Promise<unknown>,
   storage: Pick<Storage, 'getItem' | 'setItem'> | null = safeStorage(),
 ): 'account' | 'browser' | 'none' {
-  const saved = lookFromHex(accountLook);
+  const saved = lookFromHex(accountLook, { owner: true });
   if (saved) {
     saveLook(saved, storage);
     return 'account';
