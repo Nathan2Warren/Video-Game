@@ -20,7 +20,7 @@ import sample from './__fixtures__/deco-sample.json';
  */
 
 /** Slots that are solid surfaces (glass sits in the wall's reveals; neon, halos and water aren't solid). */
-const SOLID: readonly DecoSlot[] = ['wall', 'tile', 'metal', 'paint'];
+const SOLID: readonly DecoSlot[] = ['wall', 'tile', 'metal', 'paint', 'clay', 'foliage'];
 const TOL = 0.3;
 const STEP = 0.5;
 /** Rays outside the footprint start here: under every canopy and awning, over porches, rails, bars and walls. */

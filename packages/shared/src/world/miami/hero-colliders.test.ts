@@ -135,6 +135,31 @@ describe('walking into the hero hotels from Ocean Drive (issue #1573)', () => {
   const toward = (x: number, z: number) => Math.atan2(-(x - me().x), -(z - me().z));
 
   for (const h of MIAMI_FACADE_HEROES.filter((x) => x.place)) {
+    if (record(h.key).villa) {
+      it(`${h.place}: walks from the place through the gates and passage, across the pool, then stops at the rear wall`, () => {
+        const place = PLACES.find((p) => p.id === h.place)!;
+        const r = record(h.key);
+        const fp = footprint(r.buildingId);
+        const solids = heroColliders(r, fp);
+        const pool = solids.find((s) => s.kind === 'pool')!;
+        const rear = solids.filter((s) => s.kind === 'mass' && s.y0 < 0);
+        put(place.x!, place.z!);
+        const yaw = toward(place.look!.x, place.look!.z);
+        walk(yaw, 8);
+        expect(me().y).toBeCloseTo(0.3, 1);
+        walk(yaw, 4);
+        expect(insideRing(pool.rings[0]!, me().x, me().z)).toBe(true);
+        expect(me().y).toBeCloseTo(pool.y1, 1);
+        walk(yaw, 4);
+        const { x, z } = me();
+        expect(me().y).toBeCloseTo(0.3, 1);
+        expect(rear.every((s) => !insideRing(s.rings[0]!, x, z))).toBe(true);
+        expect(Math.min(...rear.map((s) => ringDistance(s.rings[0]!, x, z)))).toBeLessThan(0.42);
+        walk(yaw, 1);
+        expect((me().x - x) * -Math.sin(yaw) + (me().z - z) * -Math.cos(yaw)).toBeLessThan(0.05);
+      });
+      continue;
+    }
     it(`${h.place}: walks across the street and is stopped at the ${h.key}'s front, outside it`, () => {
       const place = PLACES.find((p) => p.id === h.place)!;
       put(place.x!, place.z!);

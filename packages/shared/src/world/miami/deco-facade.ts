@@ -1,3 +1,5 @@
+import { hipRing, villaPlan, type VillaSpec } from './villa-plan';
+export { hipRing, villaPlan, type Hip, type VillaSpec } from './villa-plan';
 import { createRng } from '../../rng';
 import { miamiToWorld } from './frame';
 
@@ -382,6 +384,8 @@ export interface FacadeRecord {
   wash?: { colour?: ColourRef; strength?: number };
   /** Stacked massing: wings of another height and blocks on the roof (see Volume). Without it the footprint is one volume. */
   volumes?: Volume[];
+  /** Courtyard house in the street face's frame, replacing the usual filled envelope. */
+  villa?: VillaSpec;
   provenance: Record<string, 'measured' | 'published' | 'photo' | 'estimated'>;
   /** The data-file frame label every committed Miami file carries (#1644): positions here are packet-local. */
   frame?: 'packet-local';
@@ -655,6 +659,18 @@ export function checkFacade(r: FacadeShape & { refs?: FacadeRecord['refs'] }, ou
   errs.push(...checkVolumes(r, outline));
   for (const [name, hex] of Object.entries(r.colours)) if (hex !== undefined && !HEX.test(hex)) errs.push(`${r.key}: colour ${name} '${hex}' is not #rrggbb`);
   const frames = faceFrames(outline);
+  if (r.villa) {
+    const v = r.villa;
+    const width = frames[v.edge]?.length ?? 0;
+    if (!(v.u0 > 2 && v.u0 + 2 < v.u - v.w / 2 && v.u + v.w / 2 < v.u1 - 2 && v.u1 < width - 2
+      && v.w >= 2 && v.from >= 4 && v.to > v.from + 8 && v.step > 0 && v.step <= 1.5 && v.rise >= 0.5
+      && v.rise <= 2 && v.h > roof + 1.5 && v.h < roof + 5 && r.floors === 3 && !r.volumes && !r.faces)) {
+      errs.push(r.key + ': invalid courtyard villa dimensions or conflicting envelope');
+    } else {
+      const plan = villaPlan(v, frames[v.edge]!, outline, roof);
+      if (plan.back >= plan.far - 2) errs.push(r.key + ': courtyard runs through the rear wing');
+    }
+  }
   const seen = new Set<number>();
   for (const f of r.faces ?? []) {
     for (const e of Array.isArray(f.edge) ? f.edge : [f.edge]) {
@@ -1264,6 +1280,20 @@ export function heroColliders(record: FacadeGeometry, footprint: Pick<HeroFootpr
     const f: FaceFrame = { edge: -1, x, z, ux: Math.cos(yaw), uz: -Math.sin(yaw), nx: Math.sin(yaw), nz: Math.cos(yaw), length: 0, facing: 0 };
     box(kind, f, -hw, hw, y0, y1, -hd, hd);
   };
+  if (r.villa) {
+    const f = L.frames[r.villa.edge]!;
+    const plan = villaPlan(r.villa, f, outline, recordRoofM(r));
+    for (const b of plan.boxes) box(b.kind, f, b.u0, b.u1, b.y0, b.y1, b.o0, b.o1);
+    for (const hip of plan.roofs) {
+      const steps = Math.ceil((hip.y1 - hip.y0) / 0.17);
+      for (let i = 0; i < steps; i++) {
+        const ring = hipRing(hip, i / steps).map(([u, o]) => P(f, u, o));
+        solid('mass', [ring], hip.y0 - 0.12, hip.y0 + (hip.y1 - hip.y0) * (i + 0.5) / steps);
+      }
+    }
+    return siteSolids();
+  }
+
   const roofOf = (v: Volume | undefined) => (v ? volumeRoofM(r, v) : recordRoofM(r));
   const deckOf = (v: Volume | undefined) => roofOf(v) - (v?.parapetM ?? r.parapetM);
 
@@ -1465,80 +1495,84 @@ export function heroColliders(record: FacadeGeometry, footprint: Pick<HeroFootpr
     porch(other, leg, fromLeft ? { L: true } : { R: true });
   }
 
-  // --- Site: decks (pools let in), pools, steps, bars, walls, palms and shade canopies.
-  const site = r.site ?? [];
-  const decks = site.filter((d): d is Extract<SiteItem, { type: 'deck' }> => d.type === 'deck');
-  const deckAt = (x: number, z: number) => decks.find((d) => insideRing(d.outline, x, z));
-  const baseAt = (x: number, z: number) => {
-    const d = deckAt(x, z);
-    return d ? (d.h ?? 0.3) : 0;
-  };
-  for (const it of site) {
-    switch (it.type) {
-      case 'deck': {
-        const pools = site.filter((p): p is Extract<SiteItem, { type: 'pool' }> => p.type === 'pool' && insideRing(it.outline, ...ringCentroid(p.outline)));
-        solid('deck', [it.outline.map(([x, z]): Pt => [x, z]), ...pools.map((p) => p.outline.map(([x, z]): Pt => [x, z]))], HERO_FOOT, it.h ?? 0.3);
-        break;
-      }
-      case 'pool': {
-        const deck = deckAt(...ringCentroid(it.outline));
-        const rim = deck ? (deck.h ?? 0.3) : 0.5;
-        const floor = Math.max(Math.max(0.04, rim - 1.3), rim - HERO_POOL_STEP);
-        const ring = it.outline.map(([x, z]): Pt => [x, z]);
-        solid('pool', [ring], HERO_FOOT, floor);
-        // A pool standing on the ground: its kerb, 0.35 m wide, to the coping.
-        if (!deck) {
-          const s = outlineArea(ring) > 0 ? 1 : -1;
-          solid('pool', [insetLayoutRing(ring, -0.35, s), ring], HERO_FOOT, rim + 0.05);
-        }
-        break;
-      }
-      case 'steps':
-        siteSteps(it);
-        break;
-      case 'bar':
-        wbox('bar', it.x, it.z, it.w / 2 + 0.15, it.d / 2 + 0.15, it.yaw, HERO_FOOT, 1.16);
-        break;
-      case 'wall':
-        for (let i = 0; i + 1 < it.points.length; i++) {
-          const [ax, az] = it.points[i]!;
-          const [cx, cz] = it.points[i + 1]!;
-          const len = Math.hypot(cx - ax, cz - az);
-          if (len < 0.05) continue;
-          const yaw = Math.atan2(-(cz - az), cx - ax);
-          wbox('wall', (ax + cx) / 2, (az + cz) / 2, len / 2 + 0.12, 0.12, yaw, HERO_FOOT, it.h);
-          wbox('wall', (ax + cx) / 2, (az + cz) / 2, len / 2 + 0.16, 0.17, yaw, it.h, it.h + 0.08);
-        }
-        break;
-      case 'car': {
-        const base = baseAt(it.x, it.z);
-        wbox('car', it.x, it.z, HERO_CAR.length / 2, HERO_CAR.width / 2, it.yaw, foot(base), base + HERO_CAR.height);
-        break;
-      }
-      case 'palm': {
-        const base = baseAt(it.x, it.z);
-        wbox('palm', it.x, it.z, 0.55, 0.55, 0, foot(base - 0.05), base + 0.25);
-        // The trunk (the city's palm model), solid to well over head height.
-        wbox('palm', it.x, it.z, 0.18, 0.18, 0, base, base + 4);
-        break;
-      }
-      case 'canopy': {
-        const [cx, cz] = ringCentroid(it.outline);
-        const base = baseAt(cx, cz);
-        solid('canopy', [it.outline.map(([x, z]): Pt => [x, z])], base + it.h, base + it.h + (it.thick ?? 0.22));
-        for (const [px, pz] of postRing(it.outline, 0.2)) wbox('post', px, pz, 0.05, 0.05, 0, base, base + it.h);
-        break;
-      }
-      default:
-        break;
-    }
-  }
+  return siteSolids();
 
-  function siteSteps(it: Extract<SiteItem, { type: 'steps' }>) {
-    const flight = deckStepFlight(r, it);
-    for (const t of flight.treads) box('step', flight.frame, 0, flight.frame.length, HERO_FOOT, t.top, t.o0, t.o1);
+  function siteSolids() {
+    // --- Site: decks (pools let in), pools, steps, bars, walls, palms and shade canopies.
+    const site = r.site ?? [];
+    const decks = site.filter((d): d is Extract<SiteItem, { type: 'deck' }> => d.type === 'deck');
+    const deckAt = (x: number, z: number) => decks.find((d) => insideRing(d.outline, x, z));
+    const baseAt = (x: number, z: number) => {
+      const d = deckAt(x, z);
+      return d ? (d.h ?? 0.3) : 0;
+    };
+    for (const it of site) {
+      switch (it.type) {
+        case 'deck': {
+          const pools = site.filter((p): p is Extract<SiteItem, { type: 'pool' }> => p.type === 'pool' && insideRing(it.outline, ...ringCentroid(p.outline)));
+          solid('deck', [it.outline.map(([x, z]): Pt => [x, z]), ...pools.map((p) => p.outline.map(([x, z]): Pt => [x, z]))], HERO_FOOT, it.h ?? 0.3);
+          break;
+        }
+        case 'pool': {
+          const deck = deckAt(...ringCentroid(it.outline));
+          const rim = deck ? (deck.h ?? 0.3) : 0.5;
+          const floor = Math.max(Math.max(0.04, rim - 1.3), rim - HERO_POOL_STEP);
+          const ring = it.outline.map(([x, z]): Pt => [x, z]);
+          solid('pool', [ring], HERO_FOOT, floor);
+          // A pool standing on the ground: its kerb, 0.35 m wide, to the coping.
+          if (!deck) {
+            const s = outlineArea(ring) > 0 ? 1 : -1;
+            solid('pool', [insetLayoutRing(ring, -0.35, s), ring], HERO_FOOT, rim + 0.05);
+          }
+          break;
+        }
+        case 'steps':
+          siteSteps(it);
+          break;
+        case 'bar':
+          wbox('bar', it.x, it.z, it.w / 2 + 0.15, it.d / 2 + 0.15, it.yaw, HERO_FOOT, 1.16);
+          break;
+        case 'wall':
+          for (let i = 0; i + 1 < it.points.length; i++) {
+            const [ax, az] = it.points[i]!;
+            const [cx, cz] = it.points[i + 1]!;
+            const len = Math.hypot(cx - ax, cz - az);
+            if (len < 0.05) continue;
+            const yaw = Math.atan2(-(cz - az), cx - ax);
+            wbox('wall', (ax + cx) / 2, (az + cz) / 2, len / 2 + 0.12, 0.12, yaw, HERO_FOOT, it.h);
+            wbox('wall', (ax + cx) / 2, (az + cz) / 2, len / 2 + 0.16, 0.17, yaw, it.h, it.h + 0.08);
+          }
+          break;
+        case 'car': {
+          const base = baseAt(it.x, it.z);
+          wbox('car', it.x, it.z, HERO_CAR.length / 2, HERO_CAR.width / 2, it.yaw, foot(base), base + HERO_CAR.height);
+          break;
+        }
+        case 'palm': {
+          const base = baseAt(it.x, it.z);
+          wbox('palm', it.x, it.z, 0.55, 0.55, 0, foot(base - 0.05), base + 0.25);
+          // The trunk (the city's palm model), solid to well over head height.
+          wbox('palm', it.x, it.z, 0.18, 0.18, 0, base, base + 4);
+          break;
+        }
+        case 'canopy': {
+          const [cx, cz] = ringCentroid(it.outline);
+          const base = baseAt(cx, cz);
+          solid('canopy', [it.outline.map(([x, z]): Pt => [x, z])], base + it.h, base + it.h + (it.thick ?? 0.22));
+          for (const [px, pz] of postRing(it.outline, 0.2)) wbox('post', px, pz, 0.05, 0.05, 0, base, base + it.h);
+          break;
+        }
+        default:
+          break;
+      }
+    }
+
+    function siteSteps(it: Extract<SiteItem, { type: 'steps' }>) {
+      const flight = deckStepFlight(r, it);
+      for (const t of flight.treads) box('step', flight.frame, 0, flight.frame.length, HERO_FOOT, t.top, t.o0, t.o1);
+    }
+    return out;
   }
-  return out;
 }
 
 /**
