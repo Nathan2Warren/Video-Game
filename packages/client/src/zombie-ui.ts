@@ -230,6 +230,7 @@ export class ZombieUi {
   private readonly toast = document.createElement('div');
   private state: ZombieStateMessage | null = null;
   private lastThree = new LastThree();
+  localResults = false;
   private shown = '';
   private shownShop = '';
   private offer: ReturnType<typeof shopPrompt> = null;
@@ -344,7 +345,7 @@ export class ZombieUi {
     if (state?.phase !== this.state?.phase) {
       this.recordRequest?.abort();
       this.record.textContent = '';
-      if (state?.phase === 'over') {
+      if (!this.localResults && state?.phase === 'over') {
         const { signal } = this.recordRequest = new AbortController();
         void fetchZombieRuns(signal).then(([best]) => {
           if (best && !signal.aborted) this.record.textContent = `All-time best · Wave ${best.wave} · ${best.kills} kills`;

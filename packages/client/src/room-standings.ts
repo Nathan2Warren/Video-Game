@@ -4,14 +4,14 @@ import { compareGunRows } from './gun-game-view';
 import { ZombieLeaderboard } from './zombie-leaderboard';
 
 type Health = Pick<PlayerSnapshot, 'id' | 'health'>;
-const MODES: Record<GameMode, string> = { gungame: 'Gun Game', free: 'Free roam', night: 'Free Roam: Night', military: 'Military', zombies: 'Zombie Survival' };
+const MODES: Record<GameMode, string> = { gungame: 'Gun Game', free: 'Free roam', night: 'Free Roam: Night', military: 'Military', zombies: 'Zombie Survival', crossing: 'Last Crossing' };
 
 export function rankPlayers(players: readonly RosterRow[], health: readonly Health[], local: number, mode: GameMode) {
   const hp = new Map(health.map((p) => [p.id, p.health]));
   return players.map((p) => ({
     ...p, self: p.id === local,
     // After respawning outside a survival run, a spectator can have full world HP while still out.
-    hp: mode === 'zombies' && !p.survivor ? 0 : hp.get(p.id),
+    hp: (mode === 'zombies' || mode === 'crossing') && !p.survivor ? 0 : hp.get(p.id),
     difference: p.kills - p.deaths, ratio: (p.kills / Math.max(1, p.deaths)).toFixed(2),
   })).sort((a, b) => b.kills - a.kills || a.deaths - b.deaths || a.id - b.id);
 }
@@ -145,7 +145,7 @@ export class RoomStandings {
       return;
     }
     this.previous = key;
-    const coop = mode === 'zombies';
+    const coop = (mode === 'zombies' || mode === 'crossing');
     const alive = rows.filter((r) => (r.hp ?? 0) > 0).length;
     this.summary.textContent = [roomName, MODES[mode], this.wave, `${alive}/${rows.length} alive`].filter(Boolean).join(' · ');
     const table = document.createElement('table');

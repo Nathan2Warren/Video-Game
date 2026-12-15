@@ -151,8 +151,19 @@ describe('RoomManager', () => {
     expect(rooms.named('zombie-1')).toBe(CloseCode.NoRoom);
   });
 
+  it('reserves a separate pool for Last Crossing and resolves its shared links', () => {
+    const { rooms } = setup({ maxRooms: 3 });
+    const ordinary = rooms.quick('zombies');
+    const crossing = rooms.quick('crossing');
+    expect(crossing?.id).toBe('last-crossing-1');
+    expect(modeOfRoomId(crossing!.id)).toBe('crossing');
+    expect(rooms.named(crossing!.id)).toBe(crossing);
+    expect(rooms.quick('zombies')).toBe(ordinary);
+    expect(rooms.quick('free')).toBe(rooms.first);
+  });
+
   it('keeps Gun Game joins together with two slots and caps larger arenas at ten', () => {
-    expect(GAME_MODES).toEqual(['free', 'zombies', 'military', 'night', 'gungame']);
+    expect(GAME_MODES).toEqual(['free', 'zombies', 'military', 'night', 'gungame', 'crossing']);
     expect(modeOfRoomId('gun-game-2')).toBe('gungame');
     const small = setup({ capacity: 2, reserve: 2 });
     small.rooms.quick('gungame');
