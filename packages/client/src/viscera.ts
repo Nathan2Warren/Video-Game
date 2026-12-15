@@ -16,6 +16,7 @@ export interface SpillWorld {
   ground: Gore['ground'];
   blocked?: (key: string, at: THREE.Vector3) => boolean;
   chunkSlots?: () => number;
+  onLanding?: (at: THREE.Vector3) => void;
 }
 
 interface Site {
@@ -28,6 +29,7 @@ interface Site {
 interface Assembly {
   frame: { at: THREE.Vector3; up: THREE.Vector3; right: THREE.Vector3; out: THREE.Vector3 };
   surface: Interior;
+  distant: boolean;
   shapes: ReturnType<typeof volumes>;
   motion?: SpillMotion;
   loose?: { at: THREE.Vector3; age: number; start: THREE.Vector3; end: THREE.Vector3 } | undefined;
@@ -50,7 +52,7 @@ export class Viscera {
   private detailed = new Set<number>();
   private queries = 0;
 
-  constructor(tier: QualityTier, private extreme: boolean, private world?: SpillWorld) {
+  constructor(tier: QualityTier, private extreme: boolean, private world?: SpillWorld, private camera?: THREE.Camera) {
     this.limits = SPILL_LIMITS[tier];
   }
 
@@ -149,7 +151,7 @@ export class Viscera {
     if (!a) {
       const surface = this.pool.pop() ?? new Interior(this.material);
       this.group.add(surface.mesh);
-      a = { surface, frame: { at: v(), up: v(), right: v(), out: v() }, shapes: volumes(w.patch.rig), floor: null };
+      a = { surface, distant: false, frame: { at: v(), up: v(), right: v(), out: v() }, shapes: volumes(w.patch.rig), floor: null };
       this.active.set(w.id, a);
     }
     const { frame } = a;
@@ -182,6 +184,7 @@ export class Viscera {
         if (!support || loose.age >= 20 || Math.abs(support.distanceToPoint(loose.end) - 0.017) > 0.015 ||
             this.looseCount > (this.world?.chunkSlots?.() ?? Infinity)) a.loose = undefined;
         else {
+          if (loose.age >= 0.29 && loose.age - dt < 0.29) this.world?.onLanding?.(loose.end);
           const t = Math.min(1, loose.age / 0.29);
           loose.at.lerpVectors(loose.start, loose.end, t);
           loose.at.y = THREE.MathUtils.lerp(loose.start.y, loose.end.y, t * t);
@@ -197,8 +200,13 @@ export class Viscera {
         }
       }
     }
-    if (sleeping && a.motion?.asleep && a.loose === previousLoose) return;
-    a.surface.draw(frame, !!w.patch.mesh.parent?.userData.decay, w.seed, a.floor, a.motion, body, site.released, a.loose?.at);
+    // Hysteresis prevents a camera bob from repeatedly rebuilding the same mesh.
+    // Crossing the boundary also redraws a sleeping body without waking its solver.
+    const distance = a.distant ? 3.25 : 3.75;
+    const distant = !!this.camera && frame.at.distanceToSquared(this.camera.position) > distance * distance;
+    if (sleeping && a.motion?.asleep && a.loose === previousLoose && a.distant === distant) return;
+    a.distant = distant;
+    a.surface.draw(frame, !!w.patch.mesh.parent?.userData.decay, w.seed, a.floor, a.motion, body, site.released, a.loose?.at, distant);
   }
 
   detach(id: number): void {

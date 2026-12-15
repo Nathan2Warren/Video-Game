@@ -1,0 +1,14 @@
+[
+  {"lap":1,"elapsed":150.167118167,"cycles":20,"heap":161559256,"backing":577597685,"room":"bay-1","cells":1,"geometries":397,"textures":204,"texturesSize":404660529,"programs":289,"renderTargets":22},
+  {"lap":2,"elapsed":300.145534833,"cycles":19,"heap":159456100,"backing":568401006,"room":"bay-2","cells":1,"geometries":397,"textures":204,"texturesSize":404660529,"programs":288,"renderTargets":22},
+  {"lap":3,"elapsed":450.12616333299997,"cycles":20,"heap":162941356,"backing":576490007,"room":"bay-1","cells":1,"geometries":396,"textures":204,"texturesSize":396275879,"programs":287,"renderTargets":22},
+  {"lap":4,"elapsed":600.173166667,"cycles":20,"heap":164545256,"backing":577492348,"room":"bay-2","cells":1,"geometries":397,"textures":204,"texturesSize":404660529,"programs":287,"renderTargets":22},
+  {"lap":5,"elapsed":750.1616790830001,"cycles":20,"heap":167360308,"backing":576761596,"room":"bay-1","cells":1,"geometries":396,"textures":204,"texturesSize":396275879,"programs":287,"renderTargets":22},
+  {"lap":6,"elapsed":900.1694445420001,"cycles":20,"heap":167096476,"backing":577452882,"room":"bay-2","cells":1,"geometries":397,"textures":204,"texturesSize":404660529,"programs":287,"renderTargets":22},
+  {"lap":7,"elapsed":1050.172437542,"cycles":20,"heap":168741916,"backing":576922305,"room":"bay-1","cells":1,"geometries":396,"textures":204,"texturesSize":396275879,"programs":287,"renderTargets":22},
+  {"lap":8,"elapsed":1200.1698099999999,"cycles":20,"heap":169513260,"backing":577407509,"room":"bay-2","cells":1,"geometries":397,"textures":204,"texturesSize":404660529,"programs":289,"renderTargets":22},
+  {"lap":9,"elapsed":1350.1863553749997,"cycles":20,"heap":170912780,"backing":576860715,"room":"bay-1","cells":1,"geometries":396,"textures":204,"texturesSize":396275879,"programs":290,"renderTargets":22},
+  {"lap":10,"elapsed":1500.163253917,"cycles":19,"heap":170708516,"backing":568472234,"room":"bay-2","cells":1,"geometries":397,"textures":204,"texturesSize":396275879,"programs":287,"renderTargets":22},
+  {"lap":11,"elapsed":1650.3326626249998,"cycles":19,"heap":172407708,"backing":567733997,"room":"bay-1","cells":1,"geometries":397,"textures":204,"texturesSize":396275879,"programs":289,"renderTargets":22},
+  {"lap":12,"elapsed":1800.229951417,"cycles":19,"heap":170708988,"backing":568444998,"room":"bay-2","cells":1,"geometries":397,"textures":204,"texturesSize":396275879,"programs":287,"renderTargets":22}
+]

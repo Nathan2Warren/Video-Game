@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu';
 import { containsAnchor, type DamageReceiver, type SupportBounds } from './damage-receiver';
 import { Panels, type FixedLookup } from './contact-receivers';
 import { TransferMarks, type Print } from './transfer-marks';
+import { poolLifetime } from './pool-aging';
 import { WetPools } from './wet-pools';
 import { SPILL_LIMITS } from './viscera';
 import { GROUND_LIFT, type CastRay, type GorePolicy } from './gore';
@@ -24,6 +25,7 @@ interface Contact { at: THREE.Vector3; normal: THREE.Vector3; receiver: DamageRe
 
 /** Render-independent contact state. Only originals in the pool layer can supply a carrier. */
 export class BloodTransfer {
+  onPrint?: (at: THREE.Vector3) => void;
   readonly pools: WetPools;
   readonly marks: TransferMarks;
   readonly panels = new Panels();
@@ -40,7 +42,7 @@ export class BloodTransfer {
     const high = policy.tier === 'high';
     this.extreme = policy.setting === 'extreme';
     this.limit = SPILL_LIMITS[policy.tier].queries;
-    this.pools = new WetPools(fixed, pixels, high ? (this.extreme ? 420 : 120) : (this.extreme ? 180 : 60));
+    this.pools = new WetPools(fixed, pixels, poolLifetime(policy));
     this.marks = new TransferMarks(high ? 80 : 32, policy.profile!.fade);
   }
 
@@ -66,13 +68,16 @@ export class BloodTransfer {
 
   redraw() { this.marks.draw(this.now, r => this.panels.owns(r)); }
 
-  private take() {
-    if (this.queries >= this.limit) {
-      this.skipped++;
-      return false;
-    }
+  reserveQuery() {
+    if (this.queries >= this.limit) return false;
     this.queries++;
     return true;
+  }
+
+  private take() {
+    if (this.reserveQuery()) return true;
+    this.skipped++;
+    return false;
   }
 
   get active() {
@@ -112,6 +117,7 @@ export class BloodTransfer {
     const center = at.clone().addScaledVector(normal, normal.y > 0.65 ? GROUND_LIFT + 0.012 : 0.006);
     const matrix = new THREE.Matrix4().makeBasis(right.multiplyScalar(width), along.multiplyScalar(length), normal).setPosition(center);
     this.marks.add({ kind, receiver, matrix, born: this.now, strength });
+    if (kind === 'sole') this.onPrint?.(at);
   }
 
   private load(c: Carrier, amount: number) {

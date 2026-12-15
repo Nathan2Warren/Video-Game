@@ -1,0 +1,6 @@
+[
+  {"lap":1,"elapsed":150.28876975,"cycles":20,"heap":161263204,"backing":578059214,"room":"bay-1","cells":1,"geometries":396,"textures":200,"texturesSize":392430087,"programs":287,"renderTargets":22},
+  {"lap":2,"elapsed":300.54819662500006,"cycles":17,"heap":192302744,"backing":725685804,"room":"bay-2","cells":1,"geometries":396,"textures":199,"texturesSize":392408247,"programs":288,"renderTargets":22},
+  {"lap":3,"elapsed":452.127149875,"cycles":18,"heap":231892744,"backing":908641201,"room":"bay-1","cells":1,"geometries":395,"textures":200,"texturesSize":392430087,"programs":289,"renderTargets":22},
+  {"lap":4,"elapsed":600.326104791,"cycles":16,"heap":262139244,"backing":1065488547,"room":"bay-2","cells":1,"geometries":396,"textures":200,"texturesSize":392430087,"programs":290,"renderTargets":22}
+]

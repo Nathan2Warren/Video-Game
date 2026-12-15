@@ -28,7 +28,7 @@ export class WoundArt {
     private wetness: (key: string) => number = () => 0,
     readonly burned: (key: string) => boolean = () => false,
     private extreme = false, world?: SpillWorld) {
-    this.viscera = new Viscera(tier, extreme, world);
+    this.viscera = new Viscera(tier, extreme, world, camera);
     this.noise = tier === 'low' ? null : clothNoise();
     this.material = injuryMaterial(this.noise);
   }

@@ -48,6 +48,7 @@ export class ContactReview {
     scene.add(this.door, gore.group);
   }
 
+  get panelActive() { return this.mode === 'panel' || this.mode === 'paint'; }
   get carZ() { return Math.min(6.45, -4.6 + this.time * 2.65); }
   get active() { return this.mode; }
   get walking() { return this.mode === 'steps' && this.time < 4.2; }
@@ -58,7 +59,7 @@ export class ContactReview {
     this.issued = false;
     this.gore.reset();
     this.pane.visible = true;
-    this.door.visible = mode === 'panel';
+    this.door.visible = this.panelActive;
     this.door.rotation.y = 0;
     this.door.position.set(0, 0, 0.55);
     for (const a of this.actors) {
@@ -85,7 +86,7 @@ export class ContactReview {
   advance(dt: number) {
     this.time += dt;
     if (this.mode === 'steps') for (const a of this.actors) a.root.position.z = -2.6 + Math.min(4.2, this.time) * 1.33;
-    if (this.mode === 'panel') {
+    if (this.panelActive) {
       const turn = Math.max(0, this.time - 0.65) * 1.3;
       this.door.rotation.y = Math.sin(turn) * 0.58;
       this.door.position.x = Math.sin(turn) * 0.47;
@@ -100,10 +101,10 @@ export class ContactReview {
       const frame = face.matrixWorld.clone().multiply(new THREE.Matrix4().makeTranslation(0, 0, 0.022));
       t.panels.register(glass ? 'pane' : 'paint', glass ? 'glass' : 'metal', frame, 1.25, glass ? 0.54 : 0.74);
     }
-    // A repeatable loaded hand moving into the door, and one impact group reaching the intact pane.
+    // A repeatable loaded hand moving into the door, and one impact group reaching the chosen panel.
     t.hand('fixture', this.at.set(0.17, 0.53, 0.73 - Math.min(this.time, 0.35) * 0.45), this.time < 0.16);
     if (!this.issued && this.time > 0.24) {
-      t.splash([-0.16, 1.18, 1], [0, 0, -1]);
+      t.splash([-0.16, this.mode === 'paint' ? 0.48 : 1.18, 1], [0, 0, -1]);
       this.issued = true;
     }
   }
@@ -111,9 +112,10 @@ export class ContactReview {
   update(dt: number, wounds: Wounds, comparing: boolean, settled: ReadonlySet<string>) {
     this.gore.group.visible = !comparing;
     if (!dt) return;
-    const sources = wounds.pools(key => settled.has(key) && this.stage.currentSupport !== 'hood');
+    const sources = wounds.pools(key => settled.has(key) && this.stage.currentSupport !== 'hood')
+      .map(p => ({ ...p, infected: p.key.startsWith('n2') }));
     this.gore.update(dt, sources, t => {
-      if (this.mode === 'panel') return this.panel(t);
+      if (this.panelActive) return this.panel(t);
       if (this.mode === 'tires') {
         const z = this.carZ;
         this.stage.drive(z);

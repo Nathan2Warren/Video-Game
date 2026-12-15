@@ -14,6 +14,7 @@ export class ReviewStage {
   private car?: Promise<THREE.Group>;
   private driving?: THREE.Group | undefined;
   get currentSupport() { return this.current; }
+  get carReady() { return !!this.driving; }
   drive(z: number) { if (this.driving) this.driving.position.z = z; }
   private current = '';
 
