@@ -1,4 +1,4 @@
-import { PILE_BRACE, PILE_CLIMB } from '@game/shared';
+import { PILE_BRACE, PILE_CLIMB, TICK_HZ, ZOMBIE_LUNGE_TICKS, type PedSnapshot } from '@game/shared';
 import * as THREE from 'three/webgpu';
 import { abs, color, dot, float, materialColor, max, mix, positionGeometry, smoothstep, texture, uniform, uv, vec2, vec3, vec4 } from 'three/tsl';
 import { aimBone, turnBone } from './seated-pose';
@@ -149,8 +149,10 @@ interface Rig {
   changedAt: number;
   spine: THREE.Object3D;
   chest: THREE.Object3D | null;
-  leftFoot: THREE.Object3D | null;
-  rightFoot: THREE.Object3D | null;
+  hips: THREE.Object3D | null;
+  hipStart: THREE.Vector3;
+  stepping: boolean;
+  legs: Record<Side, [THREE.Object3D, THREE.Object3D, THREE.Object3D] | null>;
   fingers: { joint: THREE.Object3D; curl: THREE.Quaternion }[];
   head: THREE.Object3D | null;
   arms: Record<Side, [THREE.Object3D, THREE.Object3D, THREE.Object3D] | null>;
@@ -180,8 +182,10 @@ function rigOf(avatar: THREE.Object3D): Rig | null {
     stance: null, previous: null, changedAt: 0,
     spine,
     chest: get('Bip01_Spine2'),
-    leftFoot: get('Bip01_L_Foot'),
-    rightFoot: get('Bip01_R_Foot'),
+    hips: get('Bip01'),
+    hipStart: new THREE.Vector3(),
+    stepping: false,
+    legs: { L: chain('Bip01_L_Thigh', 'Bip01_L_Calf', 'Bip01_L_Foot'), R: chain('Bip01_R_Thigh', 'Bip01_R_Calf', 'Bip01_R_Foot') },
     fingers: [],
     head: get('Bip01_Head'),
     arms: { L: chain('Bip01_L_UpperArm', 'Bip01_L_Forearm', 'Bip01_L_Hand'), R: chain('Bip01_R_UpperArm', 'Bip01_R_Forearm', 'Bip01_R_Hand') },
@@ -206,7 +210,8 @@ function rigOf(avatar: THREE.Object3D): Rig | null {
       }
     }
   }
-  for (const b of [rig.spine, rig.chest, rig.head, ...(rig.arms.L ?? []), ...(rig.arms.R ?? []), ...rig.fingers.map(f => f.joint)]) {
+  for (const b of [rig.spine, rig.chest, rig.head, ...(rig.arms.L ?? []), ...(rig.arms.R ?? []),
+    ...(rig.legs.L ?? []), ...(rig.legs.R ?? []), ...rig.fingers.map(f => f.joint)]) {
     if (!b) continue;
     rig.bones.push(b);
     rig.base.push(new THREE.Quaternion());
@@ -218,8 +223,48 @@ function rigOf(avatar: THREE.Object3D): Rig | null {
 const v = {
   z: new THREE.Vector3(0, 0, 1), up: new THREE.Vector3(0, 1, 0),
   fwd: new THREE.Vector3(), right: new THREE.Vector3(), a: new THREE.Vector3(), b: new THREE.Vector3(),
-  goal: new THREE.Vector3(), pole: new THREE.Vector3(), elbow: new THREE.Vector3(),
+  shift: new THREE.Vector3(), foot: new THREE.Quaternion(), parent: new THREE.Quaternion(),
+  goal: new THREE.Vector3(), grip: new THREE.Vector3(), pole: new THREE.Vector3(), elbow: new THREE.Vector3(),
 };
+
+const BITE_SECONDS = ZOMBIE_LUNGE_TICKS / TICK_HZ;
+const RECOVERY = 0.42;
+
+/** The bite flag times the warning. Only a confirmed pedestrian hit gives us a body to grab. */
+export class BiteMotion {
+  windup = 0;
+  release = 0;
+  target: Pick<PedSnapshot, 'x' | 'y' | 'z' | 'down'> | undefined;
+
+  reset(): void {
+    this.windup = this.release = 0;
+    this.target = undefined;
+  }
+
+  land(victim: PedSnapshot): void {
+    // The event can arrive before the interpolated bite flag drops, or after a missed frame.
+    this.target = { x: victim.x, y: victim.y, z: victim.z, down: victim.down || victim.health <= 0 };
+    this.windup = 1;
+    this.release = 0;
+  }
+
+  facing(p: Pick<PedSnapshot, 'x' | 'z' | 'yaw'>): number {
+    if (!this.target) return p.yaw;
+    const turn = Math.atan2(p.x - this.target.x, p.z - this.target.z) - p.yaw;
+    return p.yaw + Math.atan2(Math.sin(turn), Math.cos(turn)) * (1 - THREE.MathUtils.smoothstep(this.release, 0.12, RECOVERY));
+  }
+
+  step(biting: boolean, dt: number): void {
+    if (biting) {
+      this.windup = Math.min(1, this.windup + dt / BITE_SECONDS);
+    } else if (this.windup) {
+      if (this.windup < 0.5) return this.reset();
+      this.windup = 1;
+      this.release += dt;
+      if (this.release >= RECOVERY) this.reset();
+    }
+  }
+}
 
 /** What the pose needs each frame. */
 export interface InfectedFrame {
@@ -230,6 +275,7 @@ export interface InfectedFrame {
   seed: number;
   /** 0..1: how far into a lunge it is (0 when not lunging). */
   lunge: number;
+  bite?: BiteMotion;
   /** A runner stoops further and keeps its arms lower. */
   running: boolean;
   /** The Brute rears up and lifts both arms before the impact. */
@@ -249,6 +295,10 @@ export function unposeInfected(avatar: THREE.Object3D): void {
   const rig = rigs.get(avatar);
   if (!rig?.posed) return;
   rig.bones.forEach((b, i) => b.quaternion.copy(rig.base[i]!));
+  if (rig.stepping) {
+    rig.hips!.position.copy(rig.hipStart);
+    rig.stepping = false;
+  }
   rig.posed = false;
 }
 
@@ -256,7 +306,7 @@ export function unposeInfected(avatar: THREE.Object3D): void {
 export function dropInfectedPose(avatar: THREE.Object3D): void {
   const rig = rigs.get(avatar);
   if (rig) {
-    rig.posed = false;
+    rig.posed = rig.stepping = false;
     rig.stance = null;
   }
 }
@@ -290,6 +340,33 @@ function stanceFor(f: InfectedFrame): Stance {
   return f.seed % 4 < 2 ? shamble : clutch;
 }
 
+/** Drive weight over one advancing foot. Keep the trailing sole on its clip and the network root in place. */
+function biteStep(rig: Rig, lead: number, weight: number): void {
+  const hips = rig.hips;
+  if (!hips?.parent || !rig.legs.L || !rig.legs.R) return;
+  rig.stepping = true;
+  rig.hipStart.copy(hips.position);
+  v.shift.copy(v.fwd).multiplyScalar(0.34 * weight).addScaledVector(v.up, -0.11 * weight);
+  hips.position.copy(hips.parent.worldToLocal(hips.getWorldPosition(v.a).add(v.shift)));
+  hips.updateMatrixWorld(true);
+  for (const side of SIDES) {
+    const [thigh, calf, foot] = rig.legs[side]!;
+    const sign = side === 'L' ? -1 : 1;
+    const hip = v.a.setFromMatrixPosition(thigh.matrixWorld);
+    const knee = v.b.setFromMatrixPosition(calf.matrixWorld);
+    const goal = v.goal.setFromMatrixPosition(foot.matrixWorld);
+    const upper = hip.distanceTo(knee), lower = knee.distanceTo(goal);
+    foot.getWorldQuaternion(v.foot);
+    goal.sub(v.shift);
+    if (sign === lead) goal.addScaledVector(v.fwd, 0.48 * weight).addScaledVector(v.up, 0.10 * Math.sin(Math.PI * weight));
+    v.pole.copy(v.fwd).addScaledVector(v.right, sign * 0.16);
+    solveElbow(hip, goal, upper, lower, v.pole, v.elbow);
+    aimBone(thigh, knee, v.elbow);
+    aimBone(calf, v.b.setFromMatrixPosition(foot.matrixWorld), goal);
+    foot.quaternion.copy(calf.getWorldQuaternion(v.parent).invert().multiply(v.foot));
+  }
+}
+
 /** Layer a stagger and an asymmetric grasp over the current clip. Call unposeInfected before the next mixer update. */
 export function poseInfected(avatar: THREE.Object3D, f: InfectedFrame): void {
   const rig = rigOf(avatar);
@@ -315,12 +392,23 @@ export function poseInfected(avatar: THREE.Object3D, f: InfectedFrame): void {
   const sway = Math.sin(phase);
   const stagger = 0.62 * sway + 0.38 * Math.sin(2.4 * phase);
   // Follow the feet rather than inventing a second cadence for the upper body.
-  const stride = rig.leftFoot && rig.rightFoot
-    ? THREE.MathUtils.clamp(v.a.setFromMatrixPosition(rig.leftFoot.matrixWorld).sub(v.b.setFromMatrixPosition(rig.rightFoot.matrixWorld)).dot(v.fwd) * 1.6, -1, 1)
+  const stride = rig.legs.L && rig.legs.R
+    ? THREE.MathUtils.clamp(v.a.setFromMatrixPosition(rig.legs.L[2].matrixWorld).sub(v.b.setFromMatrixPosition(rig.legs.R[2].matrixWorld)).dot(v.fwd) * 1.6, -1, 1)
     : 0;
-  const loose = (1 - f.lunge) * lerp(from.sway ?? 1, stance.sway ?? 1, blend);
-  const roll = (lead * 0.115 + stagger * 0.13 + stride * 0.05) * loose;
-  const stoop = lerp(from.stoop, stance.stoop, blend) + 0.07 * stagger * loose + f.lunge * (f.stomp ? -0.47 : 0.18);
+  // Open the shoulders first. Hands catch ahead of the head, then rake down on the release.
+  const smooth = THREE.MathUtils.smoothstep;
+  const t = f.bite?.windup ?? 0;
+  const after = f.bite?.release ?? 0;
+  const victim = f.bite?.target;
+  const gather = t ? smooth(t, 0, 0.36) * (1 - smooth(t, 0.36, 0.78)) : 0;
+  const grasp = t ? smooth(t, 0.32, 0.88) * (1 - smooth(after, victim ? 0.14 : 0.04, RECOVERY)) : 0;
+  const snap = t ? smooth(t, 0.58, 1) * (1 - smooth(after, 0.09, 0.34)) : 0;
+  const drag = after ? smooth(after, 0, 0.16) * (1 - smooth(after, 0.16, RECOVERY)) : 0;
+  if (grasp) biteStep(rig, lead, grasp);
+  const loose = (1 - f.lunge) * (1 - gather) * (1 - grasp) * lerp(from.sway ?? 1, stance.sway ?? 1, blend);
+  const roll = (lead * 0.115 + stagger * 0.13 + stride * 0.05) * loose + lead * (0.15 * gather - 0.14 * snap);
+  const stoop = lerp(from.stoop, stance.stoop, blend) + 0.07 * stagger * loose + f.lunge * (f.stomp ? -0.47 : 0.18)
+    - 0.32 * gather + 0.32 * snap + (victim?.down ? 0.33 : 0.14) * drag;
   // Running and gathering for a leap already pitch the spine forward. Add only the missing bend.
   let lean = stoop - (f.action === 'rest' ? (f.inhale ?? 0) * 0.065 : 0);
   if (rig.head) {
@@ -329,7 +417,7 @@ export function poseInfected(avatar: THREE.Object3D, f: InfectedFrame): void {
   }
   turnBone(rig.spine, v.right, -lean * (rig.chest ? 0.65 : 1));
   turnBone(rig.spine, v.fwd, roll);
-  const twist = lead * (0.22 * loose + 0.09 * f.lunge) + stride * loose * 0.11;
+  const twist = lead * (0.22 * loose + 0.09 * f.lunge - 0.38 * gather + 0.26 * grasp - 0.36 * drag) + stride * loose * 0.11;
   if (rig.chest) {
     rig.chest.rotateX(twist);
     turnBone(rig.chest, v.right, -lean * 0.35);
@@ -337,7 +425,8 @@ export function poseInfected(avatar: THREE.Object3D, f: InfectedFrame): void {
   if (rig.head) {
     // The street heads look along local +Y, 9 degrees toward +X in bind pose. Keep their eyes on the target.
     const face = v.a.set(0.15, 0.989, 0).transformDirection(rig.head.matrixWorld);
-    const down = lerp(from.gaze ?? 0.07, stance.gaze ?? 0.07, blend) + sway * 0.05 * loose;
+    const down = lerp(from.gaze ?? 0.07, stance.gaze ?? 0.07, blend) + sway * 0.05 * loose
+      - 0.18 * gather + 0.21 * snap + (victim?.down ? 0.48 : 0.16) * drag;
     if (rig.chest) rig.head.rotateX(-twist);
     turnBone(rig.head, v.right, -Math.atan2(face.y, face.dot(v.fwd)) - down);
     turnBone(rig.head, v.fwd, -roll + loose * (lead * 0.22 + Math.sin(phase * 1.7) * 0.07));
@@ -366,14 +455,28 @@ export function poseInfected(avatar: THREE.Object3D, f: InfectedFrame): void {
     const width = lerp(start[2], end[2], blend);
     // Sweep the heavy hands out in front before raising them overhead.
     const arc = f.stomp ? 0.36 * Math.sin(Math.PI * f.lunge) : 0;
-    v.goal.copy(v.fwd).multiplyScalar(lerp(reach, f.stomp ? 0.25 : leading ? 0.94 : 0.82, f.lunge) + arc)
-      .addScaledVector(v.up, lerp(height, f.stomp ? 0.8 : leading ? 0.07 : -0.15, f.lunge))
-      .addScaledVector(v.right, sign * lerp(width, f.stomp ? 0.35 : -0.07, f.lunge))
-      .clampLength(0, 0.96).multiplyScalar(length).add(shoulder);
+    const extend = lerp(reach, f.stomp ? 0.25 : leading ? 0.94 : 0.82, f.lunge) + arc;
+    const raise = lerp(height, f.stomp ? 0.8 : leading ? 0.07 : -0.15, f.lunge);
+    const spread = lerp(width, f.stomp ? 0.35 : -0.07, f.lunge);
+    v.goal.copy(v.fwd).multiplyScalar(lerp(extend, leading ? 0.24 : 0.48, gather))
+      .addScaledVector(v.up, lerp(raise, leading ? 0.48 : 0.13, gather))
+      .addScaledVector(v.right, sign * lerp(spread, 0.58, gather)).multiplyScalar(length);
+    if (grasp) {
+      // Aim either side of the chest, even on a side-on grab. Keep elbows bent on a fleeing target.
+      if (victim) {
+        v.grip.set(victim.x, victim.y + (leading ? 1.41 : 1.22), victim.z).sub(shoulder)
+          .addScaledVector(v.right, sign * 0.16).addScaledVector(v.fwd, -0.14);
+      } else {
+        v.grip.copy(v.fwd).multiplyScalar(length).addScaledVector(v.up, leading ? 0.14 : -0.04);
+      }
+      v.goal.lerp(v.grip, grasp).addScaledVector(v.up, -(victim?.down ? 0.48 : 0.23) * drag)
+        .addScaledVector(v.fwd, -0.20 * drag);
+    }
+    v.goal.clampLength(0, 0.96 * length).add(shoulder);
     v.pole.copy(v.up).negate().addScaledVector(v.fwd, -0.65).addScaledVector(v.right, sign * 0.7);
     const { elbow } = solveElbow(shoulder, v.goal, upperLen, lowerLen, v.pole, v.elbow);
     const sag = leading ? 0.72 : 0.38;
-    hand.rotation.set(sign * (leading ? 0.5 : 1.17), 0, sag * loose + 0.12);
+    hand.rotation.set(sign * (leading ? 0.5 : 1.17), 0, sag * loose + 0.12 + 0.35 * drag);
     aimBone(upper, elbow0, elbow);
     aimBone(fore, v.b.setFromMatrixPosition(hand.matrixWorld), v.goal);
   }

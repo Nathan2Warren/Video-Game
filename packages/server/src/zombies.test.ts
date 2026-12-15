@@ -427,6 +427,7 @@ describe('Zombie Survival in a Room', () => {
     expect(room.zombies.isZombie(ped.id)).toBe(true);
     const seen = () => room.snapshotPeds().filter((q) => q.id === ped.id);
     expect(seen().length).toBe(1);
+    expect(room.combat.takeSwings()).toContainEqual({ attacker: z.id, kind: 'person', target: ped.id });
     expect(seen()[0]!.look).toBe(look);
     expect(seen()[0]!.down).toBe(true);
     run(room, ZOMBIE_TURN_TICKS + 2);
@@ -527,6 +528,7 @@ describe('Zombie Survival in a Room', () => {
     }
     expect(room.peds.isPed(ped.id)).toBe(true);
     expect(ped.health).toBeLessThan(40);
+    expect(room.combat.takeSwings()).toContainEqual({ attacker: z.id, kind: 'person', target: ped.id });
     expect(living()).toBe(ZOMBIE_CAP);
   });
 

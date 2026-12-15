@@ -35,7 +35,7 @@ import { bodyOf, clipsOf, loadLook, loadOwnerCode, stripOwnerCodeFlag } from './
 import { RemoteLooks } from './remote-looks';
 import { BiscayneCape } from './biscayne-cape';
 import { BARS, CAFE, inLucero, ownDrawn, LUCERO, LUCERO_PARTITION, luceroPlan, luceroRoomAt } from '@game/shared';
-import { ACCESS_CODE_CLOSE, facingBarricade, ZOMBIE_ARMOR_MAX, gunStoreCounter, GUN_STORE } from '@game/shared';
+import { ACCESS_CODE_CLOSE, facingBarricade, ZOMBIE_ARMOR_MAX, ZOMBIE_LOOK, gunStoreCounter, GUN_STORE } from '@game/shared';
 import { GunStoreUi, spareOf } from './gun-store-ui';
 import { FORT_MOAT, tyreSurface, poolFloorAt, poolSurfaceAt, COURT, DOOR_SWING, JACK_EJECT, jackEject, jackPull, JACK_TICKS, PUNCH_WINDUP, towerRoomAt, VOLLEY_COURT, Weapon, ESTATES, houseAt, housesIn, roomCeiling, SPEAR_HEIGHT, spearRay, SPEAR_RANGE, SPEAR_RELOAD_TICKS, canSpearfish, RIDE_SPECS, RideKind, type PlayerState, isThrown, ejectsOccupants, BELT_STILL_SPEED, BELT_TICKS, RESORT_TOWER, LANTERN_POINT, walkInRoomAt, SAFE_SITES, WRECK_STRONGBOX } from '@game/shared';
 import { frameToWorld, MessageType, TICK_HZ, type ToppleMessage, type WallStateMessage } from '@game/shared';
@@ -3629,8 +3629,8 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   } catch { /* The device default also works without storage. */ }
   const flashSwitch = settings.addToggle({
     id: 'reduced-flash',
-    title: 'Reduce lightning flashes',
-    detail: 'Hide lightning and cloud flashes. Keep thunder and captions.',
+    title: 'Reduce flashes',
+    detail: 'Hide lightning, cloud and damage flashes. Keep sounds and damage numbers.',
     onChange: (on) => {
       reducedFlash = on;
       flashSwitch.set(on);
@@ -3973,6 +3973,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       world.setCloudCover(0);
       allySwitch.lock(zombieRoom ? null : 'Available in Zombie Survival.');
       voice.room(zombieRoom);
+      hud.zombieDamage.reset();
       zombieHits?.dispose();
       zombieHits = zombieRoom ? new ZombieHits(pedView) : undefined;
       if (zombieRoom) pedView.warmInfected();
@@ -4262,8 +4263,17 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
           if (s.kind === 'person') flinch(s.target);
           continue;
         }
-        // A street fighter's punch: the swing as it's thrown (landing after the server's wind-up), the thud as it lands.
-        if (snapshot.peds.some((p) => p.id === s.attacker)) {
+        // Street punches and confirmed bites use the same attacker and victim IDs.
+        const attacker = snapshot.peds.find((p) => p.id === s.attacker);
+        if (attacker) {
+          if (attacker.look >= ZOMBIE_LOOK && s.kind === 'person') {
+            const victim = snapshot.peds.find(p => p.id === s.target);
+            if (victim) {
+              pedView.bitten(attacker, victim, snapshot.tick);
+              audio.punch(victim);
+            }
+            continue;
+          }
           if (s.kind === 'swing') pedView.punch(s.attacker, PUNCH_WINDUP * TICK_DT);
           const at = s.kind === 'person' ? whereIs(s.target, snapshot) : null;
           if (at) audio.punch(at);
@@ -4664,6 +4674,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       standings.reset();
       allies.roster([], playerId);
       spectator.roster([]);
+      hud.zombieDamage.reset();
       zombieHits?.dispose();
       zombieHits = undefined;
       voice.team(false);
@@ -8034,6 +8045,12 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
         : undefined;
     const tankLoad = tankNow && isTank(tankNow) ? 1 - Math.max(0, cannonLoaded - localTick) / CANNON_RELOAD_TICKS : undefined;
     arena?.frame(buffer.latestTick + (now - lastSnapshotAt) / 1000 / TICK_DT, selfSnap?.weapon ?? Weapon.Sidearm, remotes);
+    if (zombieRoom) {
+      const state = zombieUi.latest;
+      const playing = state?.joined && state.phase !== 'over' && state.phase !== 'idle' && !zombieUi.downed;
+      const cue = hud.zombieDamage.update(now, playing ? state.squad.runId : undefined, selfSnap?.health ?? 0, state?.armor ?? 0, reducedFlash);
+      if (cue) audio.survivorHit(cue);
+    }
     if (selfSnap) hud.update({ survival: zombieRoom, tank: tankLoad, naval, mount: mountHud, missiles: missilesHud, gunAt, smoke: tankNow && isTank(tankNow) ? tankNow.flares ?? 0 : undefined, doorGun: !!gunnerGun, health: selfSnap.health, weapon: selfSnap.weapon, ammo: selfSnap.ammo, reserve: zombieRoom ? zombieUi.reserve(selfSnap.weapon) : spareOf(storeUi.latest, selfSnap.weapon) ?? undefined, armor: zombieRoom ? (zombieUi.latest?.armor ?? 0) / ZOMBIE_ARMOR_MAX : storeUi.armorShare, reloading: selfSnap.reloading, driving: (driving !== 0 && !drivingBy()) || !!gunnerGun, car: ownSnap && !isCoastalGun(ownSnap) ? Math.max(0, Math.min(1, ownSnap.health / VEHICLE_HEALTH)) : undefined, wanted: selfSnap.wanted, fuel: own && !isSub(own) && !isDestroyer(own) && !isCoastalGun(own) ? fuelOf(own) : undefined, pump: own && !isSub(own) && !isDestroyer(own) && !isCoastalGun(own) ? fuelSiteAt(own, isBoat(own))?.name : undefined, helm: own && isDestroyer(own) ? helmView(own) : undefined, depth: own && isSub(own) ? subDepth(own) : undefined, owned: selfSnap.owned, scoped, scopeZoom: scoped && ads?.zooms ? scope.magnification : undefined, breath: scope.breath / BREATH_HOLD, winded: scope.winded > 0, touchScope: touchUi, sights: (atEye && !scoped && adsK > 0.85) || !!mortarAimNow || !!droneNow, detonate: input.detonateMode && input.touch.charges && !touchUi, mortar: mortarAimNow ? { range: mortarAimNow.range, flight: mortarAimNow.flight, blocked: !mortarAimNow.clear, ready: input.mortarReady, reloading: selfSnap.reloading || selfSnap.ammo <= 0, edge: mortarAimNow.edge, refused: !!mortarAimNow.warn && mortarAimNow.clear, touch: !!touchUi } : input.mortarMode ? { carried: true, range: 0, flight: 0, touch: !!touchUi } : undefined, himars: laying ? { state: !himarsAimNow ? 'stowed' : !himarsAimNow.clear ? 'blocked' : !himarsAimNow.laid ? 'laying' : 'ready', range: himarsAimNow?.range, flight: himarsAimNow?.flight, rounds: podRounds === 0 && localTick >= salvoLoaded ? SALVO_ROCKETS : podRounds, load: podRounds === 0 && localTick < salvoLoaded ? 1 - Math.max(0, salvoLoaded - localTick) / HIMARS_RELOAD_TICKS : (podRounds || SALVO_ROCKETS) / SALVO_ROCKETS } : undefined, cash: selfSnap.cash, sport: hoops.isPlaying(playerId) || volley.isPlaying(playerId), swimming: !!self && inWater(self), air: self?.air !== undefined ? self.air / BREATH : undefined, scooter: predictor?.state?.scooter ? batteryShare(predictor.state) : undefined, scuba: self?.scuba ? { left: tankOf(self) / SCUBA_TANK, seconds: tankOf(self) } : undefined, underwater: murk, spear: !!predictor?.state && !predictor.state.vehicle && canSpearfish(predictor.state), rod: rodReady(), speedo: own && !isAircraft(own) && !isDestroyer(own) && !isCoastalGun(own) ? { speed: own.speed, top: topSpeedOf(own), unit: speedUnit } : undefined, flight: own && isAircraft(own) ? { ...flightView(own, own.y - groundUnder(own.x, own.y, own.z, own.id)), ...(input.stickMode ? { stick: input.stick } : {}) } : undefined });
     // The weapon selector: on foot everything, in a seat the window weapons, off where the hands or keys are busy.
     {

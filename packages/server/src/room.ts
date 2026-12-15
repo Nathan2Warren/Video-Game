@@ -717,6 +717,7 @@ export class Room {
         this.resetWorld();
       },
       maul: (id, amount, tick) => this.combat.hurt(id, amount, tick),
+      bitten: (attacker, target) => this.combat.addSwing({ attacker, kind: 'person', target }),
       scare: (x, z, radius, tick) => this.peds.alarm(x, z, radius, tick),
       scavenge: (id, source) => this.combat.scavenge(id, source),
     }, this.mode === 'zombies', options.zombieStartPoints ?? 0, options.largerHordes);

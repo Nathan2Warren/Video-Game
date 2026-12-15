@@ -1,7 +1,7 @@
-import { PILE_BRACE, PILE_CLIMB } from '@game/shared';
+import { PILE_BRACE, PILE_CLIMB, TICK_HZ, ZOMBIE_LUNGE_TICKS } from '@game/shared';
 import * as THREE from 'three/webgpu';
 import { describe, expect, it } from 'vitest';
-import { dropInfectedPose, poseInfected, unposeInfected, type InfectedFrame } from './infected';
+import { BiteMotion, dropInfectedPose, poseInfected, unposeInfected, type InfectedFrame } from './infected';
 import { loadGlb } from './test/glb';
 
 const frame: InfectedFrame = { yaw: 0, time: 1, seed: 0, lunge: 0, running: false };
@@ -84,6 +84,49 @@ describe('infected posture on the street rigs', () => {
       poseInfected(root, { ...frame, pile: PILE_CLIMB, time: (sign === 1 ? 4.5 : 5.5) * Math.PI / 7 });
       expect((at('R_Hand').y - at('L_Hand').y) * sign).toBeGreaterThan(0.2);
     }
+  });
+
+  it.each([2, 5])('plants the back foot, steps in, grabs and follows the fall on civilian %i', async index => {
+    const { root, at, gaze } = await body(index);
+    const feet = [at('L_Foot'), at('R_Foot')];
+    const bite = new BiteMotion();
+    const pose = () => {
+      unposeInfected(root);
+      poseInfected(root, { ...frame, bite });
+      expect(at('L_Foot').distanceTo(feet[0]!)).toBeLessThan(1e-5);
+      return { head: at('Head'), left: at('L_Hand'), right: at('R_Hand'), gaze: gaze().y };
+    };
+    const rest = pose();
+    bite.step(true, 0.36 * ZOMBIE_LUNGE_TICKS / TICK_HZ);
+    const open = pose();
+    expect(open.head.z).toBeGreaterThan(rest.head.z + 0.06);
+    bite.land({ id: 1, x: 0.12, y: 0, z: -1.04, down: true, look: 1, yaw: 0, health: 40, running: false });
+    const grab = pose();
+    expect(bite.facing({ x: 0.12, z: 0, yaw: 0.5 })).toBeCloseTo(0);
+    expect(grab.head.z).toBeLessThan(open.head.z - 0.16);
+    expect(grab.left.distanceTo(grab.right)).toBeLessThan(open.left.distanceTo(open.right) - 0.2);
+    expect(at('R_Foot').z).toBeLessThan(feet[1]!.z - 0.4);
+    expect(at('R_Foot').y).toBeCloseTo(feet[1]!.y, 4);
+    for (const hand of [grab.left, grab.right]) expect(hand.z).toBeLessThan(-0.76);
+    bite.step(false, 0.16);
+    const pull = pose();
+    expect(pull.right.y).toBeLessThan(grab.right.y - 0.18);
+    expect(pull.gaze).toBeLessThan(grab.gaze);
+    bite.step(false, 0.3);
+    expect(bite.target).toBeUndefined();
+    expect(bite.facing({ x: 0.12, z: 0, yaw: 0.5 })).toBeCloseTo(0.5);
+    expect(pose().head.distanceTo(rest.head)).toBeLessThan(1e-5);
+    expect(at('R_Foot').distanceTo(feet[1]!)).toBeLessThan(1e-5);
+  });
+
+  it('releases a missed lunge without grabbing a nearby bystander', () => {
+    const bite = new BiteMotion();
+    bite.step(true, ZOMBIE_LUNGE_TICKS / TICK_HZ);
+    expect(bite.windup).toBe(1);
+    bite.step(false, 0.1);
+    expect(bite.target).toBeUndefined();
+    bite.step(false, 0.4);
+    expect(bite.windup).toBe(0);
   });
 
   it('raises both hands above the head only as the Brute winds up', async () => {

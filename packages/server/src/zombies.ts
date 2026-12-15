@@ -136,6 +136,8 @@ export interface ZombieHost {
   take?(id: number): Turned | null;
   /** Damage to a pedestrian or officer (a bite at the cap mauls instead of turning). */
   maul?(id: number, amount: number, tick: number): void;
+  /** A bite connected with a bystander or officer. Pair the bodies for the visible contact. */
+  bitten?(attacker: number, victim: number): void;
   /** Pedestrians within `radius` of (x, z) run from it. */
   scare?(x: number, z: number, radius: number, tick: number): void;
   /** Add spare rounds to a carried gun, capped at its usual reserve. */
@@ -1507,7 +1509,10 @@ export class Zombies {
         z.biteAt = 0;
         z.nextBite = tick + ZOMBIE_HIT_TICKS;
         const inReach = z.crawling ? crawlerTouches(z, target) : best <= ZOMBIE_REACH * 1.5;
-        if (inReach && !target.vehicle && this.specialClear(z, target, height)) this.bite(target, tick, brute ? 2 : 1);
+        if (inReach && !target.vehicle && this.specialClear(z, target, height)) {
+          if (target.kind !== 'player' && !this.zombies.has(target.id)) this.host.bitten?.(z.id, target.id);
+          this.bite(target, tick, brute ? 2 : 1);
+        }
       }
     } else if (best <= reach && !target.vehicle && tick >= z.nextBite) {
       // A blocked attacker retries at lunge cadence instead of casting through the same wall every tick.
