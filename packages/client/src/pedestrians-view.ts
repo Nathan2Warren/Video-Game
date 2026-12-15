@@ -4,6 +4,7 @@ import { Placards, protesterCast, protesterLook, protesterScale } from './protes
 import { dyeBody } from './outfit-dye';
 import { DistantInfected } from './distant-infected';
 import { UndeadHeads } from './undead-heads';
+import type { GorePolicy } from './gore';
 import { fitInfected, type InfectedFit } from './infected-outfits';
 import { dropInfectedPose, infect, unposeInfected, poseInfected } from './infected';
 import { dropBurnPose, poseBurning, unposeBurning } from './burn-pose';
@@ -120,6 +121,8 @@ const isInfected = (look: number): boolean => look >= ZOMBIE_LOOK;
 const SHADOW_MARGIN = 6;
 
 interface View {
+  swimming?: boolean;
+  calfCuts?: boolean;
   root: THREE.Group;
   loco: Locomotion | null;
   look: number;
@@ -198,12 +201,15 @@ export class PedestrianView {
   volley?: (id: number) => VolleyPose | null | undefined;
   private volleySets = new Map<string, Promise<Map<string, THREE.AnimationClip> | null>>();
   ragdolls?: Ragdolls;
+  reactions?: import('./hit-reactions').HitReactions;
+  infectedLife?: (id: number) => import('./damage-events').DamageLife | undefined;
+  beforeTurn?: (id: number) => void;
+  private readonly wardrobe = new Map<number, ReturnType<typeof pedStyle>>();
   /** The shove of a driver just thrown out of a car (person `id`, or anyone near (x, z)), if any: they go down tumbling out with it. */
   launch?: (id: number, x: number, z: number) => Launch | null;
   /** Whether someone is on fire (the snapshot): they flail as they run. */
   burning?: (id: number) => boolean;
-  /** Full gore: a crawling zombie has really lost its legs below the knee (stumps and all). */
-  legless = false;
+  private readonly crawlers = new CrawlerHistory();
   /** The world clock (s), which picks each partier's dance so every client sees the same. */
   seconds = 0;
   private partySets = new Map<string, Promise<Map<string, THREE.AnimationClip> | null>>();
@@ -232,6 +238,7 @@ export class PedestrianView {
     private crowdShadows = true,
     /** Whether a person's alpha-card mesh (lashes, fringes) casts a sun shadow (off on Low: castCharacterShadows). */
     private cardShadows = true,
+    private readonly policy: Pick<GorePolicy, 'infectedWounds' | 'cuts'> & Partial<Pick<GorePolicy, 'tier'>> = { infectedWounds: true, cuts: false },
   ) {
     this.group.name = 'pedestrians';
     this.castSize = Math.max(1, Math.min(PED_CAST.length, castSize));
@@ -360,6 +367,12 @@ export class PedestrianView {
   setInfectedRoles(roles: readonly InfectedRole[]): void {
     this.roles.clear();
     for (const role of roles) this.roles.set(role.id, role);
+    if (this.policy.cuts) this.crawlers.roles(roles);
+  }
+
+  resetInfectedRoles(): void {
+    this.roles.clear();
+    this.crawlers.reset();
   }
 
   /**
@@ -377,7 +390,9 @@ export class PedestrianView {
   /** Gives a street-cast body its own colours and accessories (before any clip plays: accessories ride the bind pose). */
   private style(id: number, model: THREE.Object3D, modelId: string, female: boolean, x: number, z: number, swappedHead = false): void {
     if (!this.setting) return;
-    const st = pedStyle(id, modelId, female, this.setting(x, z), this.role?.(id, x, z) ?? null);
+    // A converted civilian can re-enter view in a different neighbourhood.
+    const st = this.wardrobe.get(id) ?? pedStyle(id, modelId, female, this.setting(x, z), this.role?.(id, x, z) ?? null);
+    if (this.infectedLife?.(id)) this.wardrobe.set(id, st);
     // A swapped head's hair and fit are its donor's: leave its hair colour and anything worn on the head alone.
     const dye = swappedHead || !this.accessories ? { ...st.dye, hat: null, ...(swappedHead ? { hair: null } : {}) } : st.dye;
     dyeModel(model, modelId, dye);
@@ -400,9 +415,10 @@ export class PedestrianView {
     // The infected wear the body the server names (the bitten person's own: a street body, or an officer's), sickly and tinted.
     // The Brute wears civilian-37, a broad male scan already loaded on every tier.
     const body = look === ZOMBIE_BRUTE_LOOK ? 16 : isInfected(look) ? zombieBody(look) : -1;
-    const cast = isInfected(look)
+    const outfit = this.infectedLife?.(id)?.convertedFrom ?? look;
+    const cast = isInfected(outfit)
       ? body >= ZOMBIE_POLICE_BODY ? POLICE_CAST[(body - ZOMBIE_POLICE_BODY) % POLICE_CAST.length]! : streetCast(body, this.castSize)
-      : isOfficer(look) ? officerCast(look) : isClubLook(look) ? clubCast(look) : isCampLook(look) ? streetCast(look - CAMP_LOOK, this.castSize) : protesterOf(look) >= 0 ? protesterCast(protesterOf(look)) : isMarchLook(look) ? marchCast(look, this.castSize) : (this.uniform?.(id) ?? streetCast(look, this.castSize));
+      : isOfficer(outfit) ? officerCast(outfit) : isClubLook(outfit) ? clubCast(outfit) : isCampLook(outfit) ? streetCast(outfit - CAMP_LOOK, this.castSize) : protesterOf(outfit) >= 0 ? protesterCast(protesterOf(outfit)) : isMarchLook(outfit) ? marchCast(outfit, this.castSize) : (this.uniform?.(id) ?? streetCast(outfit, this.castSize));
     const view: View = { root, loco: null, look, loading: true, clips: cast.clips, casters: [] };
     const protester = protesterOf(look);
     if (protester >= 0) {
@@ -413,12 +429,13 @@ export class PedestrianView {
     this.views.set(id, view);
     this.group.add(root);
     if (this.assets?.has(cast.model)) {
-      const street = !isInfected(look) && !isOfficer(look) && !isClubLook(look) && !this.uniform?.(id);
+      const street = !isInfected(outfit) && !isOfficer(outfit) && !isClubLook(outfit) && !this.uniform?.(id);
       // Some of the street's women wear another woman's head (head-swap.ts), from a body this tier already holds.
       const donorId = street && this.setting ? headDonor(id, cast.model, this.heldModels) : null;
       void Promise.all([this.assets.instantiate(cast.model, this.lod), this.clips(cast.clips), donorId ? this.assets.instantiate(donorId, this.lod).catch(() => null) : null])
         .then(([model, set, donor]) => {
           if (this.views.get(id) !== view) {
+            releaseClone(model);
             if (donor) releaseClone(donor);
             return;
           }
@@ -464,7 +481,9 @@ export class PedestrianView {
 
   /** Gives a drawn body the infected skin, pose and crawl clips (a new zombie, or someone bitten who rises as one). */
   private infectView(id: number, view: View, model: THREE.Object3D, modelId?: string): void {
-    infect(model, view.look === ZOMBIE_BRUTE_LOOK ? this.bruteSkins : undefined);
+    const decay = this.infectedLife?.(id)?.decay;
+    infect(model, view.look === ZOMBIE_BRUTE_LOOK ? this.bruteSkins : undefined, this.policy.infectedWounds,
+      decay ? { decay, low: this.policy.tier === 'low' } : undefined);
     this.heads.dress(model, id, view.look === ZOMBIE_BRUTE_LOOK, this.lod);
     // Infected on Low cast no shadows: a horde of them would double the shadow pass.
     if (!this.infectedShadows) {
@@ -489,6 +508,7 @@ export class PedestrianView {
    * the infected. The body they wear is kept, clothes and all, and turned in place; one still loading is drawn afresh.
    */
   private turn(id: number, view: View, look: number): View {
+    this.beforeTurn?.(id);
     if (!view.model) {
       this.remove(id);
       return this.create(id, look, view.root.position.x, view.root.position.z);
@@ -611,6 +631,10 @@ export class PedestrianView {
     return v?.loco ? { root: v.root, loco: v.loco, female: v.clips === 'rocketbox/female' } : null;
   }
 
+  swimming(id: number): boolean {
+    return !!this.views.get(id)?.swimming;
+  }
+
   infectedFit(id: number): InfectedFit | null {
     return this.views.get(id)?.infected?.fit ?? this.distant?.fit(id) ?? null;
   }
@@ -645,9 +669,20 @@ export class PedestrianView {
     this.views.get(id)?.loco?.flinch();
   }
 
+  cancelFlinch(id: number): void {
+    this.views.get(id)?.loco?.cancelFlinch();
+  }
+
   /** A fighter throwing a punch that lands `lead` seconds from now. */
   punch(id: number, lead: number): void {
     this.views.get(id)?.loco?.punch(lead);
+  }
+
+  retire(id: number): void {
+    this.crawlers.forget(id);
+    this.wardrobe.delete(id);
+    this.roles.delete(id);
+    this.remove(id);
   }
 
   private remove(id: number): void {
@@ -688,9 +723,12 @@ export class PedestrianView {
         this.stompRing.visible = true;
         this.stompRing.position.set(p.x, p.y + 0.08, p.z);
       }
+      if (this.policy.cuts) this.crawlers.observe(p, this.roles.get(p.id));
       this.seen.add(p.id);
       if ((p.act && !isInfected(p.look)) || isMarchLook(p.look)) this.partiers.add(p.id);
     }
+    // The preview retires life evidence explicitly. A hidden crowd is still alive.
+    if (this.policy.cuts && !this.infectedLife) this.crawlers.prune(this.seen);
     for (const id of this.partiers) if (!this.seen.has(id)) this.partiers.delete(id);
     let crowd = 0;
     let others = 0;
@@ -717,6 +755,7 @@ export class PedestrianView {
       // A partier swimming (or running out of the deep end) floats with the waterline at the root, like a player.
       const partier = this.partiers.has(p.id);
       const swimming = partier && (p.act === PartyAct.Swim || deepWater(p.x, p.z)) && p.health > 0 && !p.down;
+      view.swimming = swimming;
       view.root.position.set(p.x, swimming ? SWIMMER_ROOT_Y : p.y, p.z);
       view.root.rotation.set(0, p.yaw, 0);
       if (partier && !this.crowdShadows) setCasting(view.casters, false);
@@ -725,11 +764,14 @@ export class PedestrianView {
       const mode = this.ragdolls
         ? this.ragdolls.track(key, view.root, { id: p.id, x: p.x, y: p.y, z: p.z, yaw: p.yaw, alive: p.health > 0, down: p.down, tick, launch: p.down ? (this.launch?.(p.id, p.x, p.z) ?? null) : null }, dt, () => view.loco?.getUp() ?? null)
         : p.health <= 0 ? 'limp' : 'anim';
+      this.reactions?.beforeClips(key, mode);
       const role = isInfected(p.look) ? this.roles.get(p.id) : undefined;
+      if (!p.crawl) view.calfCuts = false;
       // Mire crawls even when unharmed. Only injured walkers lose their legs.
-      if (this.legless && p.crawl && role?.strain !== 'mire') {
-        this.ragdolls?.sever(key, 'Lcalf', true);
-        this.ragdolls?.sever(key, 'Rcalf', true);
+      if (this.policy.cuts && p.crawl && !view.calfCuts && this.crawlers.injured(p.id) && this.ragdolls?.rigOf(key)) {
+        view.calfCuts = true;
+        this.ragdolls.sever(key, 'Lcalf', true);
+        this.ragdolls.sever(key, 'Rcalf', true);
       }
       // A protester's placard is up while they stand their ground (and their hands are up to hold it).
       if (view.placard) view.placard.visible = mode !== 'limp' && p.health > 0 && !p.down && !p.cower && !p.running && !isInfected(p.look) && !!view.loco;
@@ -805,6 +847,13 @@ export class PedestrianView {
       // On fire and on their feet: flailing as they run (the infected keep coming, fire or no fire).
       if (!inf && mode === 'anim' && view.loco && this.burning?.(p.id)) poseBurning(view.root, p.yaw, this.seconds + p.id, p.id % 11);
       if (this.marchers && view.model && mode === 'anim' && isMarchLook(p.look) && !p.cower && !this.burning?.(p.id)) this.marchers.pose(p.id, p.look, view.root);
+      if (this.reactions?.count) {
+        const committed = !!role && role.until > tick && role.action !== 'idle';
+        const blocked = !view.loco || mode !== 'anim' || swimming || !!p.crawl || !!p.bite || committed ||
+          !!inf?.lunge || !!this.burning?.(p.id) || !!view.heldAct || !!view.loco.sitWeight || !!view.loco.party ||
+          !!view.loco.hoop || !!view.loco.volley || !!view.placard?.visible || !!p.down;
+        this.reactions.apply(key, view.root, blocked, isOfficer(view.look) || !!view.loco?.handsBusy);
+      }
       if (isOfficer(view.look)) {
         if (view.loco && mode === 'anim' && !this.burning?.(p.id)) this.armed?.pose(p.id, view.root, dt);
         else if (this.burning?.(p.id)) this.armed?.remove(p.id);
@@ -828,6 +877,7 @@ export class PedestrianView {
     for (const m of this.bruteSkins.values()) m.dispose();
     this.bruteSkins.clear();
     this.heads.dispose();
+    this.wardrobe.clear();
     this.placards.dispose();
   }
 }
@@ -843,4 +893,41 @@ export function framesDrawn(renderer: THREE.WebGPURenderer, n: number): Promise<
     const check = (): void => { if (renderer.info.frame >= until) resolve(); else requestAnimationFrame(check); };
     requestAnimationFrame(check);
   });
+}
+
+/** Crawl is a locomotion flag. A first sighting alone cannot distinguish an injured walker from a Mire. */
+export class CrawlerHistory {
+  private ready = false;
+  private readonly evidence = new Map<number, 'walker' | 'mire'>();
+
+  roles(roles: readonly Pick<InfectedRole, 'id' | 'strain'>[]): void {
+    this.ready = true;
+    for (const { id, strain } of roles) {
+      if (strain === 'mire') this.evidence.set(id, 'mire');
+      else if (strain !== 'ordinary' && this.evidence.get(id) !== 'mire') this.evidence.set(id, 'walker');
+    }
+  }
+
+  observe(p: Pick<PedSnapshot, 'id' | 'look' | 'health' | 'crawl'>, role?: Pick<InfectedRole, 'strain'>): void {
+    if (!isInfected(p.look) || p.health <= 0) this.evidence.delete(p.id);
+    else if (role?.strain === 'mire') this.evidence.set(p.id, 'mire');
+    else if (this.evidence.get(p.id) !== 'mire' && (!p.crawl || (role && role.strain !== 'ordinary'))) this.evidence.set(p.id, 'walker');
+  }
+
+  injured(id: number): boolean {
+    return this.ready && this.evidence.get(id) === 'walker';
+  }
+
+  forget(id: number): void {
+    this.evidence.delete(id);
+  }
+
+  prune(seen: ReadonlySet<number>): void {
+    for (const id of this.evidence.keys()) if (!seen.has(id)) this.evidence.delete(id);
+  }
+
+  reset(): void {
+    this.ready = false;
+    this.evidence.clear();
+  }
 }

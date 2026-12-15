@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { cabinExit, cabinHead, createRng, paneLevel, PANES, Pane, SHATTERED, toCarFrame, traceCar, type CarCabin, type Ray, type ShotEvent } from '@game/shared';
 import type { CarPose } from './car-fleet';
+import type { GorePolicy } from './gore';
 import type { QualityTier } from './quality';
 
 /**
@@ -467,7 +468,7 @@ export class CarGlassView {
   private known = new Map<number, number>();
   private holes: THREE.InstancedMesh;
   private webs: THREE.InstancedMesh;
-  private bloodMesh: THREE.InstancedMesh;
+  private readonly bloodMesh?: THREE.InstancedMesh;
   private tornMesh: THREE.InstancedMesh;
   private pebbleMesh: THREE.InstancedMesh;
   private pebbles: Pebble[] = [];
@@ -490,6 +491,7 @@ export class CarGlassView {
     private bodyMatrix: (car: CarPose, out: THREE.Matrix4) => THREE.Matrix4,
     /** The glasshouse a car is drawn with (its style's). */
     private cabinOf: (car: { id: number; police?: boolean }) => CarCabin,
+    policy: Pick<GorePolicy, 'cabinBlood'> = { cabinBlood: true },
   ) {
     this.group.name = 'car-glass';
     this.fx = CAR_GLASS_FX[tier];
@@ -513,9 +515,10 @@ export class CarGlassView {
     };
     this.holes = decal(crackTexture(11, false), 'car-glass:holes', true);
     this.webs = decal(crackTexture(23, true), 'car-glass:webs', true);
-    this.bloodMesh = decal(bloodTexture(5), 'car-glass:blood', false);
-    // Cut out where the splat is clear (the dismemberment notes' normal-target gotcha: no soft edge writes there).
-    (this.bloodMesh.material as THREE.Material).alphaTest = 0.04;
+    if (policy.cabinBlood) {
+      this.bloodMesh = decal(bloodTexture(5), 'car-glass:blood', false);
+      (this.bloodMesh.material as THREE.Material).alphaTest = 0.04;
+    }
     this.tornMesh = decal(tornTexture(41), 'car-glass:torn', true);
     // Tempered glass breaks into small, flat, irregular nuggets. Nothing on them is self-lit: the glints come from the
     // sun and the street lights on a smooth, glassy surface, so at night they're dark specks with the odd sparkle.
@@ -537,6 +540,10 @@ export class CarGlassView {
     return this.marks.length;
   }
 
+  get bloodCount(): number {
+    return this.marks.filter((m) => m.blood).length;
+  }
+
   get livePebbles(): number {
     return this.pebbles.filter((p) => p.age >= 0).length;
   }
@@ -544,6 +551,7 @@ export class CarGlassView {
   private addMark(mark: Mark): void {
     // Blood has its own, smaller cap (per tier): past it the oldest splat goes, not a crack.
     if (mark.blood) {
+      if (!this.bloodMesh) return;
       let count = 0;
       let oldest = -1;
       for (let i = 0; i < this.marks.length; i++) {
@@ -640,7 +648,7 @@ export class CarGlassView {
     // Turned a half turn on the sloped glass, the texture stands upright (its top at the roof) with its hole, TORN_HOLE_U
     // in from its left edge, on the car's +x; mirrored (a negative stretch) for a hole on the -x side.
     this.addMark({ car: car.id, pane: Pane.Windscreen, blood: false, torn: true, p: lift(centre.p, centre.n, LIFT), n: centre.n, size: height * 0.96, stretch: (side > 0 ? 1 : -1) * (width / height), spin: Math.PI });
-    if (!blood) return;
+    if (!blood || !this.bloodMesh) return;
     const rng = createRng(car.id * 613 + 5);
     const holeU = side > 0 ? 1 - TORN_HOLE_U : TORN_HOLE_U;
     // On the torn rim (the texture's hole reaches about 0.13 across and 0.21 up), not over the hole itself.
@@ -655,13 +663,14 @@ export class CarGlassView {
    * A snapshot: the rounds that went through glass, and every car's glass word. `fresh` is false for the snapshots a
    * joiner catches up on (no shards or sound for those). Returns where glass broke this snapshot, for the sound.
    */
-  sync(cars: readonly GlassCar[], shots: readonly ShotEvent[], fresh: boolean): { x: number; y: number; z: number; shattered: boolean }[] {
+  sync(cars: readonly GlassCar[], shots: readonly ShotEvent[], fresh: boolean, cabinHit?: (index: number) => boolean): { x: number; y: number; z: number; shattered: boolean }[] {
     const sounds: { x: number; y: number; z: number; shattered: boolean }[] = [];
     // Where this snapshot's rounds went in (and, for one that hit someone at the wheel, where their blood went).
     const traced = new Map<string, [number, number, number][]>();
     const byId = new Map<number, GlassCar>();
     for (const car of cars) byId.set(car.id, car);
-    for (const shot of shots) {
+    for (let i = 0; i < shots.length; i++) {
+      const shot = shots[i]!;
       if (shot.car === undefined) continue;
       const car = byId.get(shot.car);
       if (!car) continue;
@@ -681,7 +690,7 @@ export class CarGlassView {
           traced.set(out, [...(traced.get(out) ?? []), at(hit.out)]);
         }
       }
-      if (!shot.seated) continue;
+      if (!shot.seated || !this.bloodMesh || (cabinHit && !cabinHit(i))) continue;
       // Blood over the glass behind someone shot in their seat: the big smear on the pane the round leaves by, smeared
       // the way it was flying, a few drops beside it, and a fine back-spray on the glass it came in through. In through
       // the door (under the glass) it's the pane the round's line leaves the glasshouse by from their head.
@@ -845,6 +854,7 @@ export class CarGlassView {
       const car = byId.get(mark.car);
       if (!car || car.wrecked) continue;
       const mesh = mark.torn ? this.tornMesh : mark.blood ? this.bloodMesh : mark.size > (HOLE_SIZE + WEB_SIZE) / 2 ? this.webs : this.holes;
+      if (!mesh) continue;
       this.bodyMatrix(car, this.m);
       this.n.set(mark.n[0], mark.n[1], mark.n[2]);
       this.q.setFromUnitVectors(this.z, this.n).multiply(this.q2.setFromAxisAngle(this.z, mark.spin));
@@ -854,6 +864,7 @@ export class CarGlassView {
       mesh.setMatrixAt(i, this.m);
     }
     for (const [mesh, count] of [[this.holes, holes], [this.webs, webs], [this.bloodMesh, blood], [this.tornMesh, torn]] as const) {
+      if (!mesh) continue;
       mesh.count = count;
       mesh.instanceMatrix.needsUpdate = true;
     }
@@ -913,8 +924,14 @@ export class CarGlassView {
     }
   }
 
+  reset(): void {
+    this.marks.length = this.nextMark = this.pebbles.length = this.nextPebble = 0;
+    this.known.clear();
+    for (const mesh of [this.holes, this.webs, this.bloodMesh, this.tornMesh, this.pebbleMesh]) if (mesh) mesh.count = 0;
+  }
+
   dispose(): void {
-    for (const mesh of [this.holes, this.webs, this.bloodMesh, this.tornMesh, this.pebbleMesh]) mesh.dispose();
+    for (const mesh of [this.holes, this.webs, this.bloodMesh, this.tornMesh, this.pebbleMesh]) mesh?.dispose();
     for (const o of this.owned) o.dispose();
     this.marks.length = 0;
     this.pebbles.length = 0;

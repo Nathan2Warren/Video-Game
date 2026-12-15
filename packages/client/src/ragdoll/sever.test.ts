@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import * as THREE from 'three/webgpu';
 import { HitZone, initPhysics, MAINLAND, PhysicsWorld } from '@game/shared';
 import { Ragdolls, segmentSegment, type PersonState } from './ragdolls';
+import { buildRig } from './rig';
 import { avatar } from './test-avatar';
 import { blastParts, Dismember, DISMEMBER, PUMP_SECONDS, spurtStrength, woundPixels, zonePart, type GoreSinks } from '../dismember';
 
@@ -231,6 +232,28 @@ describe('dismemberment', () => {
     d.dispose();
     expect(d.group.parent).toBeNull();
     r.dispose();
+  });
+
+  it('allows one short cosmetic twitch after landing without moving the detached joint', () => {
+    const { model } = avatar(11);
+    const rig = buildRig(model)!;
+    const copies = [false, true].map((twitch) => {
+      const fx = new Dismember(DISMEMBER.medium, cast, sinks());
+      fx.before(rig, 'Rthigh', 1, 0, 0, 1, twitch);
+      const limb = fx.group.getObjectByName('severed-limb')!;
+      return { fx, bone: limb.children.find(c => c instanceof THREE.Bone)! };
+    });
+    const [still, moving] = [copies[0]!.bone, copies[1]!.bone];
+    const changed: number[] = [];
+    for (let i = 0; i < 300; i++) {
+      for (const { fx } of copies) fx.update(1 / 60);
+      expect(still.position.distanceTo(moving.position)).toBeLessThan(1e-6);
+      if (still.quaternion.angleTo(moving.quaternion) > 1e-5) changed.push(i);
+    }
+    expect(changed.length).toBeGreaterThan(1);
+    expect(changed.at(-1)! - changed[0]!).toBeLessThan(36);
+    expect(still.quaternion.angleTo(moving.quaternion)).toBeLessThan(1e-5);
+    for (const { fx } of copies) fx.dispose();
   });
 
   it('a limb that comes down over the bay splashes and sinks out of sight instead of hovering at street height', () => {

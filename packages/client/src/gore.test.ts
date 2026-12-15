@@ -1,8 +1,58 @@
 import * as THREE from 'three/webgpu';
-import { describe, expect, it } from 'vitest';
-import { GORE, Gore, goreProfile, loadGoreSetting, markAlpha, poolRadius, Ring, runPixels } from './gore';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { GorePreference } from './gore-setting';
+import { resolveQuality } from './quality';
+import { GORE, Gore, goreProfile, loadGoreSetting, markAlpha, poolRadius, Ring, runPixels, resolveGore } from './gore';
 
 describe('gore settings', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  describe.each(['low', 'medium', 'high'] as const)('%s graphics', (tier) => {
+    it.each(['off', 'reduced', 'full', 'extreme'] as const)('honours %s independently of graphics', (setting) => {
+      const full = setting === 'full' || setting === 'extreme';
+      const policy = resolveGore(tier, '?damagePreview=1&gore=' + setting);
+      expect(policy).toMatchObject({
+        tier, setting, source: 'url', legacy: full ? 'full' : setting === 'reduced' ? 'reduced' : null,
+        cabinBlood: full, wounds: full, cuts: full, infectedWounds: full,
+      });
+      if (setting === 'off') expect(policy.profile).toBeNull();
+      else if (setting === 'reduced') {
+        expect(policy.profile).toMatchObject({ wallDecals: false, fade: 15, pools: 1, decals: { low: 8, medium: 24, high: 64 }[tier] });
+        expect(policy.profile!.spray).toBeLessThan(GORE[tier].spray);
+      } else expect(policy.profile).toEqual(GORE[tier]);
+    });
+  });
+
+  it('applies the Auto resolution before the content cap', () => {
+    const graphics = resolveQuality('auto', { mobile: true, webgpu: true });
+    expect(resolveGore(graphics.tier, '?gore=extreme')).toMatchObject({ tier: 'low', profile: GORE.low });
+  });
+
+  it('prefers a valid override, then memory, storage and Full, ignoring invalid choices', () => {
+    const preference = new GorePreference();
+    const storage = { getItem: vi.fn(() => 'invalid'), setItem: vi.fn() };
+    vi.stubGlobal('localStorage', storage);
+    expect(preference.read('?gore=unknown')).toEqual({ setting: 'full', source: 'default' });
+    storage.getItem.mockReturnValue('off');
+    expect(preference.read('?gore=bad')).toEqual({ setting: 'off', source: 'storage' });
+    preference.choose('extreme', '?gore=bad');
+    expect(storage.setItem).toHaveBeenCalledWith('gore', 'extreme');
+    preference.choose('off', '?gore=full');
+    preference.choose('bad', '');
+    expect(storage.setItem).toHaveBeenCalledTimes(1);
+    expect(preference.read('?gore=reduced')).toEqual({ setting: 'reduced', source: 'url' });
+    expect(preference.read('')).toEqual({ setting: 'extreme', source: 'memory' });
+  });
+
+  it('keeps an unsaved choice when reads and writes are blocked', () => {
+    const blocked = () => { throw new Error('blocked'); };
+    vi.stubGlobal('localStorage', { getItem: blocked, setItem: blocked });
+    const preference = new GorePreference();
+    expect(preference.read('').setting).toBe('full');
+    preference.choose('off', '');
+    expect(preference.read('')).toEqual({ setting: 'off', source: 'memory' });
+  });
+
   it('scales by tier and cuts down for reduced, none for off', () => {
     expect(GORE.low.decals).toBeLessThan(GORE.medium.decals);
     expect(GORE.medium.decals).toBeLessThan(GORE.high.decals);
@@ -17,6 +67,7 @@ describe('gore settings', () => {
   it('reads ?gore= and defaults to full', () => {
     expect(loadGoreSetting('?gore=off')).toBe('off');
     expect(loadGoreSetting('?gore=reduced')).toBe('reduced');
+    expect(loadGoreSetting('?gore=extreme')).toBe('extreme');
     expect(loadGoreSetting('')).toBe('full');
   });
 });
@@ -177,6 +228,15 @@ describe('Gore', () => {
     gore.dispose();
   });
 
+  it('keeps diagnostic marks on the ground in Reduced', () => {
+    const gore = new Gore(goreProfile('high', 'reduced')!, cast);
+    gore.mark(1, 1.3, 0, -1, 0, 0, 0.6);
+    gore.mark(-3, 0.8, 0, 0, 1, 0, 0.6);
+    gore.update(0.016, []);
+    expect(gore.marks).toEqual({ splats: 1, pools: 0, drops: 0, runs: 0 });
+    gore.dispose();
+  });
+
   it('skips wall splats on the low tier', () => {
     const gore = new Gore(GORE.low, cast);
     gore.hit([0, 1.3, 0], [1, 0, 0], false);
@@ -197,6 +257,42 @@ describe('Gore', () => {
     gore.update(2, []);
     gore.update(0.016, []);
     expect(gore.marks.pools).toBe(0);
+    gore.dispose();
+  });
+
+  it('preview pools expire under a still body and stay spent across eviction until a new settling episode', () => {
+    const gore = new Gore({ ...GORE.medium, pools: 1 }, cast, true);
+    const body = { key: 'n7@1', x: -3, y: 0.15, z: 2 };
+    const other = { ...body, key: 'n8@2', x: -4 };
+    gore.update(0.1, [body, other]);
+    gore.update(1, [body]);
+    expect(drawn(gore, 0)[0]!.p.x).toBe(-4);
+    gore.update(61, [body]);
+    gore.update(0.1, [body]);
+    expect(gore.marks.pools).toBe(0);
+    gore.update(0.1, []);
+    gore.update(0.1, [{ ...body, x: -2.6 }]);
+    expect(gore.marks.pools).toBe(0);
+    gore.update(0.1, []);
+    gore.update(0.1, [{ ...body, x: -2.5 }]);
+    expect(gore.marks.pools).toBe(1);
+    gore.dispose();
+  });
+
+  it('detaches a retired source and removes the settled mark if its support is destroyed', () => {
+    const gore = new Gore(GORE.medium, cast, true);
+    const source = { key: 'n7@1~8', x: -3, y: 0.15, z: 2 };
+    gore.update(0.1, [source]);
+    expect(gore.resources.sources).toBe(1);
+    gore.retire('n7@1');
+    expect(gore.resources.sources).toBe(0);
+    const box = { x: -3, y: 0, z: 2, hx: 1, hy: 0.2, hz: 1, yaw: 0.8 };
+    gore.invalidateSupport([{ ...box, y: 3 }]);
+    expect(gore.marks.pools).toBe(1);
+    gore.invalidateSupport([box]);
+    expect(gore.marks.pools).toBe(0);
+    gore.reset();
+    expect(gore.resources).toEqual({ sources: 0, falling: 0 });
     gore.dispose();
   });
 
