@@ -1,3 +1,4 @@
+import { categoryOf } from './weapon-select';
 import { COASTAL_GUN_RACK } from '@game/shared';
 import { SpeedGauge, type SpeedUnit } from './speedometer';
 import { control } from './input-hints';
@@ -159,9 +160,10 @@ export interface HudState {
   himars?: HimarsView | undefined;
 }
 
-/** The key that picks weapon `i` (input.ts): 1 to 9, then 0, minus, equals and the right bracket. */
+// The number keys match the Tab menu columns regardless of the weapon's network ID.
 export function slotKey(i: number): string {
-  return i < 9 ? String(i + 1) : (['0', '-', '=', ']'][i - 9] ?? '');
+  const column = categoryOf(i);
+  return column < 0 ? '' : String(column + 1);
 }
 
 /** What the mortar's readout is given: carried, setting up or laid, and why it won't fire. */

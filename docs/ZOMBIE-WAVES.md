@@ -18,6 +18,10 @@ Wave 1 sends two enemies at a time solo and four at a time for four survivors, e
 
 If the squad moves too far from the streets, pending infected stay in the queue and the wave gives no clear bonus. Return to a street with a connected sidewalk corner 28–70 metres from the nearest survivor. Spawning resumes at the usual pace.
 
+Sidewalk corners are spawn points. Once spawned, infected run straight across open ground. Walls and vehicles force them to look for a route around the obstacle or through an open doorway. They can take a shortcut if a vehicle moves or a wall breaks. A closer bystander can divert them only if they can see that person. Broken panels open paths over the debris. Infected stand on the remaining floors and fall to the next supporting surface if a floor collapses.
+
+When ordinary infected spend two seconds making no progress toward a survivor above them, they look for an exposed edge. Two can brace for a third to climb onto a three-metre floor. More can follow while the pile holds. A larger group can reach up to seven metres. Knock down a supporting infected to bring the pile down. Crawlers and specialists stay out of the pile.
+
 Solo waves add 12 arrivals each round through wave 8. After that they add four per wave before squad scaling. Health levels off at 2.75 times base health on wave 8. Normal bite damage tops out at 30 on wave 7.
 
 ## Rescue and infection
@@ -81,6 +85,12 @@ The server starts Outbreak at wave 1, Evacuation halfway through wave 2, Rolling
 Halfway means the first tick with at least half the original arrivals resolved, rounding up. A scheduled infected resolves once on death or permanent distance removal. A failed placement stays queued. Converted civilians, officers and fallen players never advance the city. The remaining count includes pending arrivals, living infected of every origin and pending player rises. A pending rise can hold a clear until its four-second deadline.
 
 The server records the wave 5 warning at 40%, each stage’s start tick and the rain intensity carried over from the previous stage. Breaks preserve the stage. A wipe takes priority over a transition or clear. Results preserve the final stage until reset. Client delivery, lighting, sound and weather effects are separate work.
+
+## Sharing primaries
+
+Each survivor can carry two weapons from the **1** column. The pistol and heavy weapons have separate slots. Wall buys keep your points when both primary slots are full. You can still refill a gun you carry. The mystery crate only rolls weapons that fit and reserves the slot until the roll finishes.
+
+Equip a primary on foot and press **G**, or open **Weapons** and tap **Toss** on a phone. It lands up to three metres ahead. Walk over it to collect it with its remaining magazine and spare rounds. You need an open primary slot and cannot carry two copies of the same gun. The thrower switches to their other primary or pistol and can reclaim the drop after three seconds. Unclaimed drops disappear after a minute or when the run resets.
 
 ## Who spawns
 

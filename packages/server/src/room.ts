@@ -962,6 +962,7 @@ export class Room {
     this.rebuilds.restoreAll();
     this.buildingFire.reset();
     this.glass.mendAll();
+    this.pickups.resetDrops();
     for (const id of [...this.sim.walls.broken.keys()]) this.sim.restoreWall(id);
     for (const id of [...this.sim.props.knocked.keys()]) this.sim.restoreProp(id);
     this.skatePark?.reset();

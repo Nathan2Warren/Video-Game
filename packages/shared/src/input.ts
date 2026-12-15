@@ -1,5 +1,8 @@
 /** Reserved select value (255 on the wire). Resolve against the last accepted equip, even between snapshots. */
 export const SELECT_PREVIOUS = 254;
+/** Survival tosses use an unused range of the existing select byte. Include the expected
+ * weapon so a delayed input can never toss a different primary after a switch. */
+export const SELECT_TOSS_BASE = 128;
 
 /** One fixed-rate input sample from a client. */
 export interface InputCommand {
@@ -23,7 +26,7 @@ export interface InputCommand {
    * the wings (the camera's pitch then follows the jet instead). Quantised to 1/127. Defaults to 0.
    */
   stick?: number;
-  /** Edge event: an index into WEAPONS, or SELECT_PREVIOUS to swap on foot. */
+  /** Edge event: an index into WEAPONS, SELECT_PREVIOUS to swap or SELECT_TOSS_BASE + weapon to toss. */
   select?: number;
 }
 

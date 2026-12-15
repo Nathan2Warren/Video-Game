@@ -33,9 +33,9 @@ test('holding Tab, a number picks a column, the next a weapon, and letting go dr
   await expect.poll(() => game(page, (g) => g.weaponSelect.open)).toBe(true);
   await expect(page.locator('.ws.open .ws-col[data-category="heavy"]')).toBeVisible();
   // Opens on what's in hand.
-  expect(await game(page, (g) => g.weaponSelect)).toMatchObject({ category: 'rifles', item: 'Carbine' });
-  // 4 (Heavy), then 3 (its third: the RPG); a flick down steps to the Stinger and one back up returns.
-  await game(page, (g) => { g.press('Digit4', true); g.press('Digit4', false); g.press('Digit3', true); g.press('Digit3', false); });
+  expect(await game(page, (g) => g.weaponSelect)).toMatchObject({ category: 'primary', item: 'Carbine' });
+  // 6 (Heavy), then 1 (RPG); a flick down steps to the Stinger and one back up returns.
+  await game(page, (g) => { g.press('Digit6', true); g.press('Digit6', false); g.press('Digit1', true); g.press('Digit1', false); });
   expect(await game(page, (g) => g.weaponSelect)).toMatchObject({ category: 'heavy', item: 'RPG' });
   await game(page, (g) => g.selectStep(0, 1));
   expect((await game(page, (g) => g.weaponSelect)).item).toBe('Stinger');
@@ -44,13 +44,11 @@ test('holding Tab, a number picks a column, the next a weapon, and letting go dr
   await expect.poll(() => game(page, (g) => g.weapon), { timeout: 10_000 }).toBe(LAUNCHER);
   expect(await game(page, (g) => g.weaponSelect.open)).toBe(false);
 
-  // Menu closed: 3 jumps to Rifles (the carbine), again to the sniper; 4 takes Heavy's first carried, the shotgun.
-  await game(page, (g) => { g.press('Digit3', true); g.press('Digit3', false); });
-  await expect.poll(() => game(page, (g) => g.weapon), { timeout: 10_000 }).toBe(CARBINE);
-  await game(page, (g) => { g.press('Digit3', true); g.press('Digit3', false); });
-  await expect.poll(() => game(page, (g) => g.weapon), { timeout: 10_000 }).toBe(RIFLE);
-  await game(page, (g) => { g.press('Digit4', true); g.press('Digit4', false); });
-  await expect.poll(() => game(page, (g) => g.weapon), { timeout: 10_000 }).toBe(SHOTGUN);
+  // Skip the unowned SMG, switch to the pistol, then recall the shotgun and continue cycling.
+  for (const [key, weapon] of [[1, CARBINE], [1, SHOTGUN], [2, SIDEARM], [1, SHOTGUN], [1, RIFLE]] as const) {
+    await page.keyboard.press(`Digit${key}`);
+    await expect.poll(() => game(page, (g) => g.weapon), { timeout: 10_000 }).toBe(weapon);
+  }
   expect(errors).toEqual([]);
 });
 
@@ -68,7 +66,7 @@ test('phone: the weapons chip opens the grid, a tap on a weapon draws it, and a 
   await page.waitForTimeout(500);
   expect(await game(page, (g) => ({ open: g.weaponSelect.open, weapon: g.weapon }))).toEqual({ open: true, weapon: CARBINE });
   // The SMG isn't carried: tapping it shows it, highlighted and still open, and draws nothing.
-  await page.locator('.ws-col[data-category="smgs"] .ws-tile').first().tap();
+  await page.locator('.ws-col[data-category="primary"] .ws-tile').filter({ hasText: 'SMG' }).tap();
   expect(await game(page, (g) => g.weaponSelect)).toMatchObject({ open: true, item: 'SMG' });
   await page.locator('.ws-col[data-category="pistols"] .ws-tile').first().tap();
   await expect.poll(() => game(page, (g) => g.weapon), { timeout: 10_000 }).toBe(SIDEARM);

@@ -213,6 +213,19 @@ describe('codec', () => {
     expect(decoded.peds[0]!.act).toBeUndefined();
   });
 
+  it('carries infected foot heights without growing ambient pedestrian records', () => {
+    const ped = { id: 1, x: 2, y: 0, z: 3, yaw: 0, health: 40, running: true, down: false, look: 7 };
+    const plain: SnapshotMessage = { type: MessageType.Snapshot, tick: 1, ack: 1, players: [], vehicles: [], chunks: [], shots: [], blasts: [], peds: [ped, ped, ped, ped] };
+    const peds = [{ ...ped, serverHeight: true, y: 5.12, bite: true }, { ...ped, id: 2, act: 6 }, { ...ped, id: 3, serverHeight: true, y: -1.25 }, { ...ped, id: 4, serverHeight: true }];
+    const bytes = encode({ ...plain, peds });
+    expect(bytes.byteLength).toBe(encode(plain).byteLength + 6);
+    const decoded = decode(bytes);
+    if (decoded.type !== MessageType.Snapshot) throw new Error('expected snapshot');
+    expect(decoded.peds).toMatchObject(peds);
+    expect(decoded.peds[1]!.serverHeight).toBeUndefined();
+    for (let i = 1; i < bytes.byteLength; i++) expect(() => decode(bytes.slice(0, i))).toThrow(ProtocolError);
+  });
+
   it('round-trips a carjack in progress, and leaves it off otherwise', () => {
     const base = { x: 1, y: 0, z: 2, vx: 0, vz: 0, yaw: 0, vehicle: 0, health: 100, weapon: 0, ammo: 30, reloading: false, down: false };
     const jacking = { ...base, id: 7, jack: 312, jackTicks: 104 };

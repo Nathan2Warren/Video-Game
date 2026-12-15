@@ -136,6 +136,10 @@ const HULL = 0x0008_ffff;
 const WALKER_QUERY = 0xffff_fff5;
 /** The walking sweep less the ground (GROUND), over a floor it can't press into (walk). */
 const WALKER_OVER_FLOOR = 0xffff_fff1;
+/** Ground-following infected step over kerbs. Sweep from shin to head. */
+const WALKER_STEP = 0.32;
+const WALKER_HALF = (STANDING_HEIGHT - WALKER_STEP) / 2;
+const WALKER_CENTRE = WALKER_STEP + WALKER_HALF;
 /** The sweep along a beach's slope or a bridge's deck: everything but CAR_ONLY and GROUND. */
 const SLOPE_QUERY = 0xffff_fff9;
 /**
@@ -452,6 +456,10 @@ export class PhysicsWorld {
   private chunkExtras = new Map<number, RAPIER.Collider[]>();
   /** Rubble slabs, by handle. Players stand on them; cars drive through (they are below the bumper). */
   private rubble = new Set<number>();
+  // Only slabs and collapse mounds. The car filter also includes furniture.
+  private readonly debris = new Set<number>();
+  private debrisTop = 0;
+  debrisVersion = 0;
   private rubbleKeys = new Set<string>();
   /** Each building's rubble heaps, so its rebuild can clear them. */
   private heapsByBuilding = new Map<string, { key: string; collider: RAPIER.Collider }[]>();
@@ -476,6 +484,7 @@ export class PhysicsWorld {
   private feeler = new RAPIER.Capsule(PLAYER_HALF_HEIGHT, FEELER_RADIUS);
   /** A standing player's capsule, for standingAt. */
   private standBody = new RAPIER.Capsule(PLAYER_HALF_HEIGHT, PLAYER_RADIUS);
+  private readonly walkerBody = new RAPIER.Capsule(WALKER_HALF - PLAYER_RADIUS, PLAYER_RADIUS);
   /** The invisible walls over the seawalls' parapets, by handle: shots and sight lines pass through them. */
   private rails = new Set<number>();
   /** Viaduct barrier pieces and crossing fill whose ends meet the next piece's face at a bend (ViaductCollider.joined, CrossingBox.joined), by handle. */
@@ -1066,7 +1075,15 @@ export class PhysicsWorld {
   /** `height`: how tall they stand (m; less crouched or prone), for ducking under an aircraft's wing (clearOfHulls). */
   /** `leaping`: in a jump's arc (jump.ts), which may carry them over the gap between raised leaves; on foot the gap is an edge. */
   moveCharacter(id: number, dx: number, dz: number, height = STANDING_HEIGHT, leaping = false): { x: number; y: number; z: number } {
-    let t = this.character(id);
+    return this.walkFrom(this.character(id), dx, dz, height, leaping, id);
+  }
+
+  /** NPCs share the player capsule and step/slide rules without registering a player. */
+  walkNpc(x: number, y: number, z: number, dx: number, dz: number): { x: number; y: number; z: number } {
+    return this.walkFrom(centre(x, y, z), dx, dz, STANDING_HEIGHT, false);
+  }
+
+  private walkFrom(t: { x: number; y: number; z: number }, dx: number, dz: number, height: number, leaping: boolean, id?: number): { x: number; y: number; z: number } {
     // Left in the gap as the leaves lifted: onto the nearer leaf's tip (not while a jump is carrying them across it).
     for (let i = 0; i < this.bridges.length && !leaping; i++) {
       const b = this.bridges[i]!;
@@ -1091,7 +1108,7 @@ export class PhysicsWorld {
       // Over a drop (the edge of a cave's open cut): left at this height, and the fall (fall.ts) takes them down.
       const feet = Math.fround(slope < feet0 - SLOPE_DROP ? feet0 : slope);
       const next = centre(x, feet, z);
-      this.characters.set(id, next);
+      if (id !== undefined) this.characters.set(id, next);
       return { x: next.x, y: feet, z: next.z };
     }
     // No downward push: the capsule rides CONTROLLER_OFFSET above the feet, and snap-to-ground
@@ -1127,7 +1144,7 @@ export class PhysicsWorld {
       feet = !snapped && move.y <= 0 ? floor : Math.max(floor, t.y + move.y - CAPSULE_LIFT);
     } else feet = Math.fround(feet);
     const next = centre(nx, feet, nz);
-    this.characters.set(id, next);
+    if (id !== undefined) this.characters.set(id, next);
     return { x: next.x, y: feet, z: next.z };
   }
 
@@ -1171,8 +1188,37 @@ export class PhysicsWorld {
    * vehicles (which move differently on the server and in prediction).
    */
   groundBelow(id: number, reach: number): number | null {
+    return this.walkerGap(this.character(id), reach);
+  }
+
+  /** New debris can form around a stationary body. Sweep onto those hulls alone,
+   * ignoring roofs and upper floors. Only needed on spawn or when debris changes. */
+  aboveDebris(x: number, y: number, z: number): number {
+    if (!this.debris.size) return y;
     this.flushStatics();
-    const t = this.character(id);
+    const top = Math.max(this.debrisTop, y, 0) + 1;
+    const hit = this.world.castShape(centre(x, top, z), IDENTITY, { x: 0, y: -1, z: 0 }, this.standBody, 0, top - y + CONTROLLER_OFFSET, false,
+      undefined, undefined, this.probe, undefined, (c) => this.debris.has(c.handle));
+    return hit ? Math.max(y, top - hit.time_of_impact + CONTROLLER_OFFSET) : y;
+  }
+
+  /** A full standing body must fit along the entire climb, including its start.
+   * Unlike walking, no sliding or stepping around a blocked segment is allowed. */
+  npcClimbClear(from: { x: number; y: number; z: number }, to: { x: number; y: number; z: number }): boolean {
+    this.flushStatics();
+    const at = centre(from.x, from.y, from.z);
+    const delta = { x: to.x - from.x, y: to.y - from.y, z: to.z - from.z };
+    return !this.world.castShape(at, IDENTITY, delta, this.standBody, 0, 1, true, undefined, WALKER_QUERY, this.probe);
+  }
+
+  npcGap(x: number, y: number, z: number, reach: number): number {
+    const gap = Math.max(0, y - this.floorAt(x, z, y));
+    if (gap <= FLOOR_SLACK) return 0;
+    return Math.min(gap, this.walkerGap(centre(x, y, z), reach) ?? reach);
+  }
+
+  private walkerGap(t: { x: number; y: number; z: number }, reach: number): number | null {
+    this.flushStatics();
     this.ensureSunbreak(t.x, t.z);
     // The feeler's bottom sits where the character's does, CONTROLLER_OFFSET above the feet: the gap to the ground is
     // the sweep's distance less that.
@@ -1317,6 +1363,35 @@ export class PhysicsWorld {
     if (!this.bridges.length || deckHeight(this.bridges, x, z, this.bridgeAngles) == null) return false;
     for (const reach of [0.3, 0.6, 0.9]) if (deckHeight(this.bridges, x + dx * reach, z + dz * reach, this.bridgeAngles) === null) return true;
     return false;
+  }
+
+  /** Test a whole ground-level step against the current world, including thin walls and moving vehicles. */
+  walkerClear(x: number, y: number, z: number, tx: number, tz: number): boolean {
+    const r = PLAYER_RADIUS + MOVED_SLACK;
+    this.flushNear(Math.min(x, tx) - r, y - r, Math.min(z, tz) - r, Math.max(x, tx) + r, y + STANDING_HEIGHT + r, Math.max(z, tz) + r);
+    return !this.world.castShape({ x, y: y + WALKER_CENTRE, z }, IDENTITY, { x: tx - x, y: 0, z: tz - z },
+      this.walkerBody, 0, 1, false, undefined, WALKER_OVER_FLOOR, this.probe);
+  }
+
+  /** Conservative footprints for local pedestrian detours. The live sweep still decides every step. */
+  walkerObstacles(x: number, y: number, z: number, reach: number, visit: (x: number, z: number, hx: number, hz: number) => void): void {
+    const r = reach + MOVED_SLACK;
+    this.flushNear(x - r, y - MOVED_SLACK, z - r, x + r, y + STANDING_HEIGHT + MOVED_SLACK, z + r);
+    const centre = y + WALKER_CENTRE;
+    this.world.collidersWithAabbIntersectingAabb({ x, y: centre, z }, { x: reach, y: WALKER_HALF, z: reach }, (c) => {
+      if (!c.isEnabled() || !((c.collisionGroups() >>> 16) & WALKER_OVER_FLOOR)) return true;
+      const t = c.translation();
+      const type = c.shapeType();
+      if (type === RAPIER.ShapeType.Cuboid || type === RAPIER.ShapeType.RoundCuboid) {
+        const e = boxExtents(c.halfExtents()!, c.rotation());
+        if (Math.abs(t.y - centre) <= e.y + WALKER_HALF) visit(t.x, t.z, e.x, e.z);
+      } else if (type === RAPIER.ShapeType.Cylinder || type === RAPIER.ShapeType.Capsule || type === RAPIER.ShapeType.Ball) {
+        const radius = c.radius();
+        const hh = type === RAPIER.ShapeType.Ball ? radius : c.halfHeight() + (type === RAPIER.ShapeType.Capsule ? radius : 0);
+        if (Math.abs(t.y - centre) <= hh + WALKER_HALF) visit(t.x, t.z, radius, radius);
+      }
+      return true;
+    });
   }
 
   /** Where a car's wheels (or a pedestrian's feet) stand at (x, z): a bridge's deck, a beach, else the street. */
@@ -2200,6 +2275,8 @@ export class PhysicsWorld {
       if (r.yaw !== undefined) heap.setRotation(yawQuat(r.yaw));
       const slab = this.world.createCollider(heap);
       this.rubble.add(slab.handle);
+      this.debris.add(slab.handle);
+      this.debrisVersion++;
       let heaps = this.heapsByBuilding.get(chunk.building);
       if (!heaps) this.heapsByBuilding.set(chunk.building, (heaps = []));
       heaps.push({ key, collider: slab });
@@ -2265,6 +2342,7 @@ export class PhysicsWorld {
     const had = this.mounds.get(building);
     if ((had?.key ?? '') === key) return;
     if (had) {
+      this.debris.delete(had.collider.handle);
       this.world.removeCollider(had.collider, false);
       // The street floor's furniture it buried stands again (its rebuild); a bigger mound buries it again below.
       for (const f of had.buried) this.raiseFixture(f);
@@ -2278,7 +2356,11 @@ export class PhysicsWorld {
       for (const f of buried) this.dropFixture(f);
       const hull = RAPIER.ColliderDesc.convexHull(new Float32Array(moundHull(m)))!.setTranslation(m.x, m.y, m.z);
       if (m.yaw !== undefined) hull.setRotation(yawQuat(m.yaw));
-      this.mounds.set(building, { key, mound: { ...m }, collider: this.world.createCollider(hull), buried });
+      const collider = this.world.createCollider(hull);
+      this.mounds.set(building, { key, mound: { ...m }, collider, buried });
+      this.debris.add(collider.handle);
+      this.debrisTop = Math.max(this.debrisTop, m.y + m.h);
+      this.debrisVersion++;
     }
     this.dirty = true;
   }
@@ -2330,6 +2412,7 @@ export class PhysicsWorld {
   /** Clears a building's rubble heaps (its rebuild); its chunks come back through addChunk. */
   clearRubble(building: string): void {
     for (const h of this.heapsByBuilding.get(building) ?? []) {
+      this.debris.delete(h.collider.handle);
       this.rubble.delete(h.collider.handle);
       this.rubbleKeys.delete(h.key);
       this.world.removeCollider(h.collider, false);

@@ -39,9 +39,11 @@ describe('the laid mortar', () => {
 describe('mortar HUD', () => {
   it('reads out the range and the flight time, and its key', () => {
     expect(mortarLine(182.4, 8.37)).toBe('RANGE 182 m · 8.4 s');
-    expect(slotKey(0)).toBe('1');
-    expect(slotKey(9)).toBe('0');
-    expect(slotKey(Weapon.Mortar)).toBe('-');
+    expect(slotKey(Weapon.Carbine)).toBe('1');
+    expect(slotKey(Weapon.Sidearm)).toBe('2');
+    expect(slotKey(Weapon.Stinger)).toBe('6');
+    expect(slotKey(Weapon.Mortar)).toBe('6');
+    expect(slotKey(-1)).toBe('');
   });
 
   it('setting it down runs from the shoulder (up, tube nearly level) to the ground (set-up animation)', () => {

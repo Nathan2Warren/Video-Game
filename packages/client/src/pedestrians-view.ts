@@ -689,7 +689,7 @@ export class PedestrianView {
         this.stompRing.position.set(p.x, p.y + 0.08, p.z);
       }
       this.seen.add(p.id);
-      if (p.act || isMarchLook(p.look)) this.partiers.add(p.id);
+      if ((p.act && !isInfected(p.look)) || isMarchLook(p.look)) this.partiers.add(p.id);
     }
     for (const id of this.partiers) if (!this.seen.has(id)) this.partiers.delete(id);
     let crowd = 0;
@@ -798,7 +798,7 @@ export class PedestrianView {
         inf.lunge = p.bite || striking ? Math.min(1, inf.lunge + dt / duration) : Math.max(0, inf.lunge - dt * 6);
         poseInfected(view.root, {
           inhale: p.id === this.sleeper ? this.inhale : 0,
-          yaw: p.yaw, time: inf.clock, seed: inf.seed, lunge: inf.lunge, running: p.running, stomp,
+          yaw: p.yaw, time: inf.clock, seed: inf.seed, pile: p.act ?? 0, lunge: inf.lunge, running: p.running, stomp,
           strain: role?.strain ?? 'ordinary', action: role && role.until > tick ? role.action : 'idle',
         });
       }

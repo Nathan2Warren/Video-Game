@@ -1,6 +1,7 @@
-import { ammoBadge, ammoDetail, CATEGORIES, FlickStick, itemOf, shownCategories, startCell, stepCell, usable, type CardAmmo, type Cell, type SelectItem, type SelectMode } from './weapon-select';
+import { primaryCount, PRIMARY_LIMIT } from '@game/shared';
+import { tossSelection, ammoBadge, ammoDetail, CATEGORIES, FlickStick, itemOf, shownCategories, startCell, stepCell, usable, type CardAmmo, type Cell, type SelectItem, type SelectMode } from './weapon-select';
 import { iconSvg } from './weapon-icons';
-import { control } from './input-hints';
+import { control, deskKey } from './input-hints';
 
 /**
  * The weapon selector on screen (rules in weapon-select.ts): a buy-menu grid that only selects. Hold Tab: numbered
@@ -17,6 +18,11 @@ const CSS = `
 .ws.touch.open{pointer-events:auto}
 .ws-panel{width:min(1040px,94vw);background:var(--panel);border:1px solid var(--line);border-top:3px solid var(--hot);padding:12px 14px 12px}
 .ws-top{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:10px}
+.ws-capacity{font:600 12px var(--mono);white-space:nowrap}
+.ws-toss{padding:7px 12px;border:1px solid var(--hot);color:var(--ink);background:rgba(255,122,26,.14);font:600 12px var(--mono)}
+.ws.touch .ws-toss,.ws.touch .ws-capacity{position:absolute;right:0;width:44px;padding:0;text-align:center}
+.ws.touch .ws-toss{top:56px;height:44px;background:var(--panel)}
+.ws.touch .ws-capacity{top:112px;font-size:10px;white-space:normal}
 .ws-title{font:800 22px/1 var(--disp);letter-spacing:.06em;text-transform:uppercase}
 .ws-x{margin-left:auto;width:44px;height:30px;display:flex;align-items:center;justify-content:center;border:1px solid var(--line);font:600 16px/1 system-ui,sans-serif}
 .ws-seat{font:600 11px/1 var(--mono);letter-spacing:.16em;text-transform:uppercase;background:var(--hot);color:var(--deep);padding:5px 8px;display:none}
@@ -73,6 +79,7 @@ const CSS = `
 
 export interface SelectFrame {
   mode: SelectMode;
+  survival?: boolean;
   owned: number;
   inHand: number;
   hasJetpack: boolean;
@@ -95,6 +102,8 @@ export class WeaponSelectUi {
   private readonly style = document.createElement('style');
   private readonly root = document.createElement('div');
   private readonly panel = document.createElement('div');
+  private readonly capacity = document.createElement('span');
+  private readonly toss = document.createElement('button');
   private readonly grid = document.createElement('div');
   private readonly what = document.createElement('div');
   private readonly chip = document.createElement('div');
@@ -125,6 +134,10 @@ export class WeaponSelectUi {
     const top = document.createElement('div');
     top.className = 'ws-top';
     top.innerHTML = `<span class="ws-title">Weapons</span><span class="ws-seat">In a seat: window weapons only</span>${touch ? '<span class="ws-x" role="button" aria-label="Close">✕</span>' : ''}`;
+    this.capacity.className = 'ws-capacity';
+    this.toss.className = 'ws-toss';
+    this.toss.tabIndex = -1;
+    top.querySelector('.ws-title')!.after(this.capacity, this.toss);
     this.grid.className = 'ws-grid';
     this.what.className = 'ws-what';
     const hint = document.createElement('div');
@@ -226,6 +239,16 @@ export class WeaponSelectUi {
       }
     }
     if (!this.isOpen) return;
+    this.capacity.hidden = !f.survival || f.mode !== 'body';
+    if (!this.capacity.hidden) {
+      const count = `Primary ${primaryCount(f.owned)}/${PRIMARY_LIMIT}`;
+      if (this.capacity.textContent !== count) this.capacity.textContent = count;
+    }
+    this.toss.hidden = tossSelection(!!f.survival, f.mode, f.inHand) === undefined;
+    if (!this.toss.hidden) {
+      const label = this.touch ? 'Toss' : `${deskKey('G')} · Toss ${itemOf(f.inHand)?.name}`;
+      if (this.toss.textContent !== label) this.toss.textContent = label;
+    }
     this.root.classList.toggle('compact', f.mode === 'compact');
     const cols = shownCategories(f.mode, f.owned);
     const shape = cols.map((c) => `${c.index}:${c.items.length}`).join(',');
@@ -359,6 +382,12 @@ export class WeaponSelectUi {
   private onRootDown = (e: PointerEvent): void => {
     if (!this.isOpen || this.finger !== -1) return;
     e.preventDefault();
+    if (e.target === this.toss && this.last) {
+      const toss = tossSelection(!!this.last.survival, this.last.mode, this.last.inHand);
+      this.hide();
+      if (toss !== undefined) this.actions.equip(toss);
+      return;
+    }
     if ((e.target as HTMLElement).closest('.ws-x')) {
       this.hide();
       return;

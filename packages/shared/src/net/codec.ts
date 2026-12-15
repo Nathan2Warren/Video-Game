@@ -355,6 +355,8 @@ export const isGuardLook = (look: number): boolean => look >= GUARD_LOOK && look
 export const officerBody = (look: number): number => look - (isGuardLook(look) ? GUARD_LOOK : POLICE_LOOK);
 
 export interface PedSnapshot {
+  /** Carry simulated foot height (infected on floors, rubble or in the air) instead of sampling local terrain. */
+  serverHeight?: boolean;
   id: number;
   x: number;
   y: number;
@@ -863,7 +865,7 @@ export function encode(message: Message | PackedSnapshot): ArrayBuffer {
   else if (message.type === MessageType.FortGuns) size += fortGunsSize(message);
   else if (message.type === MessageType.FishingAction || message.type === MessageType.FishingState || message.type === MessageType.FishingLines) size += fishingSize(message);
   else if (message.type === MessageType.SetLook || message.type === MessageType.Looks || message.type === MessageType.OwnerUnlock) size += lookSize(message);
-  else size += 4 + 4 + 2 + message.players.length * PLAYER_BYTES + message.players.filter((p) => p.ride).length * RIDE_BYTES + message.players.filter((p) => p.driveBy !== undefined).length * DRIVE_BY_BYTES + message.players.filter(hasLedge).length * LEDGE_BYTES + message.players.filter((p) => p.jetpack).length * JET_FUEL_BYTES + message.players.filter(hasScooter).length * SCOOTER_BYTES + message.players.filter(jetFlying).length * JET_VY_BYTES + message.players.filter(plainFall).length * THROW_VY_BYTES + message.players.filter(hasWing).length * (WING_BYTES + WING_JET_FLAG_BYTES) + message.players.filter(hasJet).length * WING_JET_BYTES + vehicleBytes!.length + 2 + message.chunks.length * 4 + 1 + message.shots.length * SHOT_BYTES + message.shots.filter((s) => s.car !== undefined).length * 2 + 1 + message.blasts.length * BLAST_BYTES + 1 + message.peds.length * PED_BYTES + 1 + (message.drops?.length ?? 0) * DROP_BYTES + 1 + (message.swings?.length ?? 0) * SWING_BYTES + 1 + (message.pickups?.length ?? 0) * PICKUP_BYTES + 1 + (message.marine?.length ?? 0) * MARINE_BYTES + 1 + (message.helis?.length ?? 0) * HELI_BYTES + 1 + (message.treasures?.length ?? 0) * TREASURE_BYTES + 1 + (message.bridges?.length ?? 0) * BRIDGE_BYTES + 2 + (message.glass?.length ?? 0) * 4 + 1 + (message.rockets?.length ?? 0) * ROCKET_BYTES + 1 + (message.burning?.length ?? 0) * 2 + 1 + (message.flaming?.length ?? 0) * 2 + 1 + (message.squashed?.length ?? 0) * 2 + 1 + (message.splatted?.length ?? 0) * 2 + 1 + (message.ejected?.length ?? 0) * EJECT_BYTES + 1 + (message.flares?.length ?? 0) * SALVO_BYTES + 1 + (message.threats?.length ?? 0) * THREAT_BYTES + 1 + (message.smoke?.length ?? 0) * SMOKE_BYTES + 1 + (message.charges?.length ?? 0) * CHARGE_BYTES + throwBytes(message) + 1 + (message.dogs?.length ?? 0) * DOG_BYTES + droneBytes(message.drones) + magBytes(message.mags);
+  else size += 4 + 4 + 2 + message.players.length * PLAYER_BYTES + message.players.filter((p) => p.ride).length * RIDE_BYTES + message.players.filter((p) => p.driveBy !== undefined).length * DRIVE_BY_BYTES + message.players.filter(hasLedge).length * LEDGE_BYTES + message.players.filter((p) => p.jetpack).length * JET_FUEL_BYTES + message.players.filter(hasScooter).length * SCOOTER_BYTES + message.players.filter(jetFlying).length * JET_VY_BYTES + message.players.filter(plainFall).length * THROW_VY_BYTES + message.players.filter(hasWing).length * (WING_BYTES + WING_JET_FLAG_BYTES) + message.players.filter(hasJet).length * WING_JET_BYTES + vehicleBytes!.length + 2 + message.chunks.length * 4 + 1 + message.shots.length * SHOT_BYTES + message.shots.filter((s) => s.car !== undefined).length * 2 + 1 + message.blasts.length * BLAST_BYTES + 1 + message.peds.reduce((n, p) => n + PED_BYTES + (p.serverHeight ? 2 : 0), 0) + 1 + (message.drops?.length ?? 0) * DROP_BYTES + 1 + (message.swings?.length ?? 0) * SWING_BYTES + 1 + (message.pickups?.length ?? 0) * PICKUP_BYTES + 1 + (message.marine?.length ?? 0) * MARINE_BYTES + 1 + (message.helis?.length ?? 0) * HELI_BYTES + 1 + (message.treasures?.length ?? 0) * TREASURE_BYTES + 1 + (message.bridges?.length ?? 0) * BRIDGE_BYTES + 2 + (message.glass?.length ?? 0) * 4 + 1 + (message.rockets?.length ?? 0) * ROCKET_BYTES + 1 + (message.burning?.length ?? 0) * 2 + 1 + (message.flaming?.length ?? 0) * 2 + 1 + (message.squashed?.length ?? 0) * 2 + 1 + (message.splatted?.length ?? 0) * 2 + 1 + (message.ejected?.length ?? 0) * EJECT_BYTES + 1 + (message.flares?.length ?? 0) * SALVO_BYTES + 1 + (message.threats?.length ?? 0) * THREAT_BYTES + 1 + (message.smoke?.length ?? 0) * SMOKE_BYTES + 1 + (message.charges?.length ?? 0) * CHARGE_BYTES + throwBytes(message) + 1 + (message.dogs?.length ?? 0) * DOG_BYTES + droneBytes(message.drones) + magBytes(message.mags);
   const buffer = new ArrayBuffer(size);
   const view = new DataView(buffer);
   view.setUint8(0, PROTOCOL_VERSION);
@@ -1064,7 +1066,10 @@ export function encode(message: Message | PackedSnapshot): ArrayBuffer {
       // Health in the low 7 bits (rounded up, so a sliver never reads as dead), running in the top bit.
       view.setUint8(o++, Math.max(0, Math.min(127, Math.ceil(p.health))) | (p.running ? 0x80 : 0));
       view.setUint8(o++, p.look & 0xff);
-      view.setUint8(o++, (p.down ? 1 : 0) | (p.cower ? 2 : 0) | (p.crawl ? 4 : 0) | (p.bite ? 8 : 0) | (((p.act ?? 0) & 7) << 4));
+      view.setUint8(o++, (p.down ? 1 : 0) | (p.cower ? 2 : 0) | (p.crawl ? 4 : 0) | (p.bite ? 8 : 0) | (((p.act ?? 0) & 7) << 4) | (p.serverHeight ? 0x80 : 0));
+      if (p.serverHeight) {
+        view.setInt16(o, quant16(p.y, 100)); o += 2;
+      }
     }
     const drops = message.drops ?? [];
     if (drops.length > MAX_DROPS_PER_SNAPSHOT) throw new ProtocolError('too many cash drops in one snapshot');
@@ -1600,9 +1605,9 @@ function decodeMessage(data: ArrayBuffer | Uint8Array, previous?: VehicleBaselin
     }
     need(1);
     const pedCount = view.getUint8(o++);
-    need(pedCount * PED_BYTES);
     const peds: PedSnapshot[] = [];
     for (let i = 0; i < pedCount; i++) {
+      need(PED_BYTES);
       const id = view.getUint16(o); o += 2;
       const x = view.getFloat32(o); o += 4;
       const z = view.getFloat32(o); o += 4;
@@ -1614,6 +1619,11 @@ function decodeMessage(data: ArrayBuffer | Uint8Array, previous?: VehicleBaselin
       const act = (state >> 4) & 7;
       const ped: PedSnapshot = { id, x, y: 0, z, yaw, health: bits & 0x7f, running: (bits & 0x80) !== 0, down, look, cower: (state & 2) !== 0, crawl: (state & 4) !== 0, bite: (state & 8) !== 0 };
       if (act) ped.act = act;
+      if (state & 0x80) {
+        need(2);
+        ped.serverHeight = true;
+        ped.y = view.getInt16(o) / 100; o += 2;
+      }
       peds.push(ped);
     }
     need(1);
