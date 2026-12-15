@@ -2306,6 +2306,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     input.releaseForMenu();
   }, squadBusy);
   const zombieUi = new ZombieUi((spot) => connection.sendZombieBuy(spot), touchUi, squadUi.bar, (site) => connection.sendZombieUpgrade(site), squadBusy, (patient) => connection.sendRevive(patient));
+  const upgradeBusy = () => squadBusy() || squadUi.isOpen;
   /** Whether this room plays Zombie Survival (from Hello): only then does the overlay show. */
   let zombieRoom = false;
   let arena: GunGameView | null = null;
@@ -3771,8 +3772,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       status = 'connected';
     },
     onSnapshot(snapshot) {
-      if (zombieRoom) zombieUi.upgrade.renewRescue(zombieUi.latest, snapshot.tick, input.useHeld,
-        settings.isOpen || squadUi.isOpen || mapUi.isOpen || standings.interactive || photo.active || selectUi.open);
+      if (zombieRoom) zombieUi.upgrade.snapshot(zombieUi.latest, snapshot.tick, input.useHeld, upgradeBusy());
       snapshotCount++;
       looks.keepOnly(snapshot.players);
       badge.players(snapshot.players.length);
@@ -5688,8 +5688,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       // A fish heavier than the bag is carried at half pace, with no sprint and no diving (the server sees only this input).
       const raw = arena ? arena.input(bent) : fishUi.hauling && !predictor.state?.vehicle ? haulInput(bent) : bent;
       if (alwaysFirstPerson && predictor.state && !predictor.state.vehicle && !inWater(predictor.state) && !photo.active) raw.firstPerson = true;
-      if (zombieRoom) zombieUi.upgrade.sample(zombieUi.latest, playerId, predictor.state, estimatedTick, raw, input.useHeld,
-        settings.isOpen || squadUi.isOpen || mapUi.isOpen || standings.interactive || photo.active || selectUi.open);
+      if (zombieRoom) zombieUi.upgrade.sample(zombieUi.latest, playerId, predictor.state, estimatedTick, raw, input.useHeld, upgradeBusy());
       // A quick swap supersedes a recent number-key pick, even before that pick's snapshot reaches us.
       if (raw.select === SELECT_PREVIOUS) numberPick = null;
       // X beside a dog starts the head-stomp: the press goes to the server, and from then we stand still (as the server holds us) until it's over.

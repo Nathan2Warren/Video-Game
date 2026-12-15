@@ -27,6 +27,7 @@ test.afterEach(() => {
 interface GameDebug {
   camera: { x: number; y: number; z: number };
   view: number[] | null;
+  holdFrames: boolean;
   pedsWarm: boolean;
   frameBudget: number | null;
   compileInFlight: number;
@@ -186,6 +187,17 @@ test('a supply case pays once and both players see the scout interrupt and finis
     try {
       const finish = await start();
       expect(finish).toBeGreaterThan(interrupted);
+      // Hold the scout's renderer beyond the 1.5 s expiry. The live connection and held key must
+      // keep the original deadline, without a new press or any direct calls into the server.
+      await game(scout, (g) => { g.holdFrames = true; });
+      try {
+        const until = room.tick + 2 * TICK_HZ;
+        await expect.poll(() => room.tick).toBeGreaterThanOrEqual(until);
+        expect(await game(scout, (g) => g.snapshots)).toBeGreaterThan(snapshots[0]!);
+        expect(room.zombies.squad.channel?.endsAt).toBe(finish);
+      } finally {
+        await game(scout, (g) => { g.holdFrames = false; });
+      }
       await Promise.all([
         expect.poll(async () => (await squad(scout)).upgraded, { timeout: 60_000 }).toBe(1),
         expect.poll(() => teammate.locator('.zb-channel progress').evaluate((el: HTMLProgressElement) =>
