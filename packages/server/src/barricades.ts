@@ -1,4 +1,6 @@
+import { blocksShop } from './fortifications';
 import {
+  panelHP, panelSpan, SOCKETS, type Socket,
   BARRICADE_COST,
   BARRICADE_DISTANCE,
   BARRICADE_HALF_DEPTH as DEPTH,
@@ -7,8 +9,8 @@ import {
   BARRICADE_LIMIT,
   crossingBarricade,
   facingBarricade,
-  isDead,
   MessageType,
+  PLAZA_MEDIC,
   PLAYER_RADIUS,
   poolSurfaceAt,
   REPAIR_COST,
@@ -46,21 +48,37 @@ function clearSite(sim: Simulation, p: Feet, panel: Barricade): boolean {
   const y = world.roadAt(x, z, p.y);
   panel.y = y;
   if (Math.abs(y - p.y) > 0.3) return false;
-  for (let i = -4; i <= 4; i++) {
-    const offset = i * BARRICADE_HALF_SPAN / 4;
-    const px = x + c * offset;
-    const pz = z - s * offset;
-    const hit = world.raycast(px, y + 0.5, pz, 0, -1, 0, 0.65);
-    if (!hit || Math.abs(hit.t - 0.5) > 0.14 || y + 0.5 - hit.t < (poolSurfaceAt(px, pz) ?? WATER_LEVEL)) return false;
-  }
+  if (!supported(sim, panel)) return false;
   // Like the existing rotor clearance test, ignore players but include static walls and parked vehicles.
   return !world.airBlocked(-1, { x: BARRICADE_HALF_SPAN, y: 0.6, z: DEPTH }, x, y + 0.76, z,
     { x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) });
 }
 
+function supported(sim: Simulation, panel: Barricade): boolean {
+  const { x, y, z, yaw } = panel;
+  const c = Math.cos(yaw);
+  const s = Math.sin(yaw);
+  const world = sim.physics;
+  for (let i = -4; i <= 4; i++) {
+    const offset = i * BARRICADE_HALF_SPAN / 4;
+    const px = x + c * offset;
+    const pz = z - s * offset;
+    const hit = world.raycast(px, y + 0.5, pz, 0, -1, 0, 0.65, () => true);
+    if (!hit || Math.abs(hit.t - 0.5) > 0.14 || y + 0.5 - hit.t < (poolSurfaceAt(px, pz) ?? WATER_LEVEL)) return false;
+  }
+  return true;
+}
+
 export class Barricades {
   readonly panels: Barricade[] = [];
+  revision = 0;
   private next = 1;
+
+  overlaps(x: number, y: number, z: number, radius = PLAYER_RADIUS): boolean {
+    return this.panels.some(p => !p.open && Math.abs(y - p.y) < 1.5 &&
+      Math.abs((x - p.x) * Math.cos(p.yaw) - (z - p.z) * Math.sin(p.yaw)) < panelSpan(p) + radius &&
+      Math.abs((x - p.x) * Math.sin(p.yaw) + (z - p.z) * Math.cos(p.yaw)) < DEPTH + radius);
+  }
   private changed = false;
   private readonly newcomers = new Set<number>();
 
@@ -77,8 +95,38 @@ export class Barricades {
     this.changed = false;
   }
 
+  /** Recheck only when chunks fell, never on a timer or just because nobody is nearby. */
+  checkSupport(sim: Simulation): void {
+    for (let i = this.panels.length - 1; i >= 0; i--) {
+      if (this.panels[i]!.socket || supported(sim, this.panels[i]!)) continue;
+      this.panels.splice(i, 1);
+      this.changed = true; this.revision++;
+    }
+  }
+
+  change(): void { this.changed = true; this.revision++; }
+
+  remove(piece: Barricade): void {
+    const i = this.panels.indexOf(piece);
+    if (i < 0) return;
+    this.panels.splice(i, 1);
+    this.change();
+  }
+
+  private add(panel: Barricade): void {
+    this.panels.push(panel);
+    do { this.next = this.next === 65535 ? 1 : this.next + 1; } while (this.panels.some(p => p.id === this.next));
+    this.change();
+  }
+
+  mount(s: Socket): void {
+    const panel = { id: this.next, x: Math.fround(s.x), y: 0, z: Math.fround(s.z), yaw: Math.fround(s.yaw), socket: s.id, hp: 0 };
+    panel.hp = panelHP(panel);
+    this.add(panel);
+  }
+
   reset(): void {
-    if (this.panels.length) this.changed = true;
+    if (this.panels.length) { this.changed = true; this.revision++; }
     this.panels.length = 0;
   }
 
@@ -89,12 +137,13 @@ export class Barricades {
     const c = Math.cos(yaw);
     const s = Math.sin(yaw);
     if (front) {
+      if (front.socket) return 'BarricadeMoved';
       if (front.hp === BARRICADE_HP) return 'BarricadeFull';
       const distance = ((p.x - front.x) * Math.sin(front.yaw) + (p.z - front.z) * Math.cos(front.yaw)) / Math.cos(yaw - front.yaw);
       if (sim.physics.raycast(p.x, p.y + 0.9, p.z, -s, 0, -c, distance)) return 'BarricadeBlocked';
       if (!fund.spend(REPAIR_COST)) return 'ScrapPoor';
       front.hp = BARRICADE_HP;
-      this.changed = true;
+      this.changed = true; this.revision++;
       return 'Repaired';
     }
     // Match the float32 transform used for client movement prediction.
@@ -107,25 +156,24 @@ export class Barricades {
       const z = pt.z - panel.z;
       return Math.abs(x * c - z * s) < BARRICADE_HALF_SPAN + pad && Math.abs(x * s + z * c) < DEPTH + pad;
     };
-    if (ZOMBIE_SHOP.some((spot) => overlaps(spot, 0.9))) return 'BarricadeBlocked';
+    if (overlaps(PLAZA_MEDIC, 1.65) || ZOMBIE_SHOP.some((spot) => overlaps(spot, 0.9))) return 'BarricadeBlocked';
     for (const player of sim.players.values()) {
-      if (!isDead(player) && Math.abs(player.y - panel.y) < 1.5 && overlaps(player, PLAYER_RADIUS)) return 'BarricadeBlocked';
+      if (Math.abs(player.y - panel.y) < 1.5 && overlaps(player, PLAYER_RADIUS)) return 'BarricadeBlocked';
     }
     for (const z of infected) {
       if (z.health > 0 && Math.abs(panel.y - z.y) < 1.4 && overlaps(z, 0.25)) return 'BarricadeOccupied';
     }
+    if (blocksShop(panel)) return 'RouteBlocked';
+    if (this.panels.length >= BARRICADE_LIMIT) return 'PanelLimit';
     if (!fund.spend(BARRICADE_COST)) return 'ScrapPoor';
-    const retire = this.panels.length === BARRICADE_LIMIT;
-    if (retire) this.panels.shift();
-    this.panels.push(panel);
-    // A quiet panel could outlive the 16-bit counter if a squad spends a long time in the same run.
-    do { this.next = this.next === 65535 ? 1 : this.next + 1; } while (this.panels.some((p) => p.id === this.next));
-    this.changed = true;
-    return retire ? 'Rebuilt' : 'Built';
+    this.add(panel);
+    return 'Built';
   }
 
-  blocked(a: Feet, b: Feet): boolean {
-    return this.panels.length > 0 && !!crossingBarricade(this.panels, a, b.x, b.y, b.z, Infinity);
+  blocked(a: Feet, b: Feet, ignore?: Barricade): boolean {
+    if (!this.panels.length) return false;
+    return !!crossingBarricade(ignore ? this.panels.filter(p => p !== ignore) : this.panels, a, b.x, b.y, b.z, Infinity);
+
   }
 
   /** Stop a charge or lunge at the nearest panel and chew through it on the attacker's own cooldown. */
@@ -139,9 +187,10 @@ export class Barricades {
     z.biteAt = 0;
     if (tick >= z.nextBite) {
       z.nextBite = tick + 26;
+      if (panel.socket && SOCKETS[panel.socket - 1]?.kind === 'board') panel.hit = true;
       panel.hp -= (14 + Math.min(wave, 16)) * (brute ? 3 : 1);
       if (panel.hp <= 0) this.panels.splice(this.panels.indexOf(panel), 1);
-      this.changed = true;
+      this.changed = true; this.revision++;
     }
     return true;
   }

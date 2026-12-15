@@ -10,6 +10,10 @@ const smooth = (a: number, b: number, x: number): number => {
 /** How dark it is (0 day .. 1 night): dark once the sun is well down. Lamps, windows and headlights follow it. */
 export const nightOf = (sunY: number): number => 1 - smooth(-0.05, 0.15, sunY);
 
+/** The storm diffuses moonlight. Ramp to zero before suspending shadow map updates. */
+export const moonContrast = (cloud: number, night: number): number =>
+  1 - smooth(0.68, 0.95, cloud) * smooth(0.6, 0.98, night);
+
 /** The afterglow (0..1): strongest just after sunset (before sunrise), gone by full night and by golden hour. */
 export const duskOf = (sunY: number): number => smooth(-0.22, -0.05, sunY) * (1 - smooth(0, 0.14, sunY));
 

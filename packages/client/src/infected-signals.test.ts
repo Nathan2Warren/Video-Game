@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three/webgpu';
 import {
-  INFECTED_STRAINS, MessageType, ZOMBIE_CAP, ZOMBIE_LOOK, type InfectedRole, type InfectedStateMessage,
+  INFECTED_STRAINS, MessageType, HORDE_CAP, ZOMBIE_LOOK, type InfectedRole, type InfectedStateMessage,
   type InfectedZone, type PedSnapshot,
 } from '@game/shared';
 import { fitInfected, InfectedOutfits } from './infected-outfits';
@@ -96,7 +96,7 @@ describe('infected silhouettes', () => {
     const outfits = new InfectedOutfits(scene);
     for (const strain of INFECTED_STRAINS) {
       outfits.begin();
-      for (let i = 0; i < ZOMBIE_CAP; i++) outfits.dress(strain, fit);
+      for (let i = 0; i < HORDE_CAP; i++) outfits.dress(strain, fit);
       outfits.end();
       const shown = visible(scene);
       expect(shown.length === 0).toBe(strain === 'ordinary');

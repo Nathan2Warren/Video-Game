@@ -1,4 +1,5 @@
-import { BARRICADE_HP, BARRICADE_LIMIT, type Barricade } from '../zombies/barricades';
+import { SOCKETS } from '../zombies/fortifications';
+import { panelHP, BARRICADE_LIMIT, type Barricade } from '../zombies/barricades';
 
 export const BARRICADES_TYPE = 77;
 
@@ -8,7 +9,7 @@ export interface BarricadesMessage {
   panels: readonly Barricade[];
 }
 
-const PANEL_BYTES = 2 + 4 * 4 + 1; // id, x, y, z, yaw, hp
+const PANEL_BYTES = 2 + 4 * 4 + 2; // id, x, y, z, yaw, hp, socket and flags
 
 export function barricadesSize(m: BarricadesMessage): number {
   if (m.panels.length > BARRICADE_LIMIT) throw new Error('too many barricades');
@@ -25,6 +26,7 @@ export function writeBarricades(m: BarricadesMessage, view: DataView, start: num
     view.setFloat32(o, p.z); o += 4;
     view.setFloat32(o, p.yaw); o += 4;
     view.setUint8(o++, p.hp);
+    view.setUint8(o++, (p.socket ?? 0) | (p.open ? 64 : 0) | (p.hit ? 128 : 0));
   }
 }
 
@@ -40,10 +42,16 @@ export function readBarricades(view: DataView, start: number): BarricadesMessage
     const z = view.getFloat32(o); o += 4;
     const yaw = view.getFloat32(o); o += 4;
     const hp = view.getUint8(o++);
-    if (!id || !hp || hp > BARRICADE_HP || !Number.isFinite(x + y + z + yaw) || panels.some((p) => p.id === id)) {
+    const flags = view.getUint8(o++);
+    const socket = flags & 63;
+    const mount = SOCKETS[socket - 1];
+    if ((socket && (!mount || mount.kind === 'generator' || panels.some(p => p.socket === socket))) ||
+        ((flags & 64) && mount?.kind !== 'door') || ((flags & 128) && mount?.kind !== 'board')) throw new Error('bad panel socket');
+    const panel = { id, x, y, z, yaw, hp, ...(socket ? { socket } : {}), ...(flags & 64 ? { open: true } : {}), ...(flags & 128 ? { hit: true } : {}) };
+    if (!id || !hp || hp > panelHP(panel) || !Number.isFinite(x + y + z + yaw) || panels.some((p) => p.id === id)) {
       throw new Error('bad barricade');
     }
-    panels.push({ id, x, y, z, yaw, hp });
+    panels.push(panel);
   }
   return { type: BARRICADES_TYPE, panels };
 }

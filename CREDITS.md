@@ -2,6 +2,10 @@
 
 CC BY 4.0 and CC BY 3.0 assets need visible attribution in the game.
 
+## Harbor Key dispatch
+
+The six original Harbor Key radio scenes use locally synthesized dialogue from [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) (Apache 2.0 weights) via [kokoro-onnx](https://github.com/thewh1teagle/kokoro-onnx). June uses af_heart and Twelve uses am_michael. We mixed the voices with original synthesized taps, radio noise and chair scrape. Only the mono audio clips ship in the game.
+
 ## barracuda-fish
 
 "Barracuda Fish" by BlueMesh (VapTor)

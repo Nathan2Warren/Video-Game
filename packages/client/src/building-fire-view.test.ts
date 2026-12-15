@@ -15,6 +15,22 @@ function view(rooms = 4, columns = 3) {
 }
 
 describe('building fire view', () => {
+  it('offers distant smoke only after both missed ignitions, within budget and away from the observer', () => {
+    const { v, flames, smoke } = view(1, 1);
+    v.update(100, 30, 2, -210, 0.1, 'evacuation');
+    expect(smoke.size).toBe(0);
+    v.update(101, 30, 2, -210, 0.1, 'rolling-blackouts');
+    expect(smoke.has(-1)).toBe(true);
+    expect(flames.size).toBe(0);
+    expect(v.sounds()).toHaveLength(0);
+    v.update(102, -19, 2, 50, 0.1, 'storm');
+    expect(smoke.size).toBe(0);
+    const b = cells.destruction.buildings.find((site) => site.id === 'house-1')!;
+    v.apply({ type: MessageType.BuildingFire, revision: 1, cells: [{ id: cells.inBuilding(b.index)[0]!, lit: 1, burnt: true }] });
+    v.update(103, 30, 2, -210, 0.1, 'storm');
+    expect(smoke.size).toBe(0);
+  });
+
   it('draws flames in the nearest burning rooms only, a column per burning building, and stops when they burn out', () => {
     const { v, flames, smoke } = view(4, 3);
     const lit = [...cells.inBuilding(0), ...cells.inBuilding(1)];

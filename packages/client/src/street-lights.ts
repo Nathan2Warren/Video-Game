@@ -1,8 +1,9 @@
+import { FULL_POWER, GridUniform, powerAt } from './harbor-lighting';
 import * as THREE from 'three/webgpu';
 import { RegionSlots } from './region-slots';
 import { litPoolMaterial } from './lit-pool';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { float, instancedBufferAttribute, uniform } from 'three/tsl';
+import { color, float, instancedBufferAttribute, uniform } from 'three/tsl';
 import type { Pose, PropPose } from '@game/shared';
 
 const POLE_HEIGHT = 7;
@@ -39,6 +40,7 @@ export class StreetLights {
   private night = 0;
   private pools: THREE.InstancedMesh;
   private poolMaterial: THREE.MeshBasicNodeMaterial;
+  private grid = new GridUniform();
   private poolNight = uniform(0);
   /** Per lamp: how much of its painted pool shows (0 down, POOL_UNDER_SPOT while a spot light covers it, else 1). */
   private poolStrength: THREE.InstancedBufferAttribute;
@@ -68,6 +70,7 @@ export class StreetLights {
     const headGeometry = new THREE.BoxGeometry(0.35, 0.12, 0.6).translate(0, POLE_HEIGHT - 0.2, -ARM + 0.1);
     const postMaterial = new THREE.MeshStandardNodeMaterial({ color: 0x4a4d50, roughness: 0.5, metalness: 0.8 });
     this.headMaterial = new THREE.MeshStandardNodeMaterial({ color: 0x222222, roughness: 0.4, emissive: 0xffc48a, emissiveIntensity: 0 });
+    this.headMaterial.emissiveNode = color(0xffc48a).mul(this.poolNight).mul(6).mul(this.grid.power);
     this.posts = new THREE.InstancedMesh(postGeometry, postMaterial, lamps.length);
     this.heads = new THREE.InstancedMesh(headGeometry, this.headMaterial, lamps.length);
     this.posts.castShadow = castShadows;
@@ -91,7 +94,7 @@ export class StreetLights {
     const poolGeometry = new THREE.PlaneGeometry(POOL_RADIUS * 2, POOL_RADIUS * 2).rotateX(-Math.PI / 2);
     this.poolStrength = new THREE.InstancedBufferAttribute(new Float32Array(lamps.length).fill(1), 1).setUsage(THREE.DynamicDrawUsage);
     const strength = instancedBufferAttribute(this.poolStrength, 'float' as const) as unknown as ReturnType<typeof float>;
-    this.poolMaterial = litPoolMaterial({ name: 'lamp-pools', warmth: new THREE.Color(1.0, 0.72, 0.46), strength: strength.mul(this.poolNight.mul(POOL_GLOW)) });
+    this.poolMaterial = litPoolMaterial({ name: 'lamp-pools', warmth: new THREE.Color(1.0, 0.72, 0.46), strength: strength.mul(this.poolNight.mul(POOL_GLOW)).mul(this.grid.power) });
     this.pools = new THREE.InstancedMesh(poolGeometry, this.poolMaterial, lamps.length);
     this.pools.name = 'lamp-pools';
     this.pools.renderOrder = 1;
@@ -183,11 +186,11 @@ export class StreetLights {
   private readonly one = new THREE.Vector3(1, 1, 1);
 
   /** night: 0 by day, 1 at full dark. Lamps fade in at dusk. */
-  setNight(night: number): void {
+  setNight(night: number, banks = FULL_POWER): void {
     this.night = night;
-    this.headMaterial.emissiveIntensity = 6 * night;
+    this.grid.banks.value.copy(banks);
     this.poolNight.value = night;
-    this.pools.visible = night > 0.01;
+    this.pools.visible = night > 0.01 && banks.lengthSq() > 0;
   }
 
   /** Moves the light pool onto the lamps nearest the camera. Cheap; call every frame. */
@@ -195,14 +198,14 @@ export class StreetLights {
     const intensity = LAMP_CANDELA * this.night;
     // By day the pool is switched off entirely, so shaders don't pay for it. That costs one
     // shader rebuild at dusk and dawn, which is cheaper than four idle lights all day.
-    const on = intensity > 0;
+    const on = intensity > 0 && this.grid.banks.value.lengthSq() > 0;
     for (const light of this.pool) light.visible = on;
     if (!on) {
       this.markSpotted([]);
       return;
     }
     const order = this.bulbs
-      .map((b, i) => ({ i, d: this.down.has(i) ? Infinity : (b.x - focus.x) ** 2 + (b.z - focus.z) ** 2 }))
+      .map((b, i) => ({ i, d: this.down.has(i) || !powerAt(this.grid.banks.value, b) ? Infinity : (b.x - focus.x) ** 2 + (b.z - focus.z) ** 2 }))
       .sort((a, b) => a.d - b.d);
     // The first lamp outside the pool sets the edge; pool lights fade out as they near it, so handoffs don't pop.
     const edge = Math.sqrt(order[this.pool.length]?.d ?? Infinity);
@@ -211,7 +214,7 @@ export class StreetLights {
       const bulb = this.bulbs[i]!;
       light.position.copy(bulb);
       light.target.position.set(bulb.x, 0, bulb.z);
-      light.intensity = Number.isFinite(d) ? intensity * Math.min(1, Math.max(0, (edge - Math.sqrt(d)) / 8)) : 0;
+      light.intensity = Number.isFinite(d) ? intensity * powerAt(this.grid.banks.value, bulb) * Math.min(1, Math.max(0, (edge - Math.sqrt(d)) / 8)) : 0;
     });
     this.markSpotted(order.slice(0, this.pool.length).filter((o) => Number.isFinite(o.d)).map((o) => o.i));
   }

@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Buttons, CITY, reserveFull, reserveStart, Weapon, POLICE_LOOK, ZOMBIE_ALLIES, ZOMBIE_CAP, zombieTurnBudget, ZOMBIE_DESPAWN_FAR, ZOMBIE_PLAYER_RISE_TICKS, ZOMBIE_TURN_TICKS, ZOMBIE_ALLY_HEALTH, TICK_HZ, initPhysics, MAX_HEALTH, HitZone, severs, type ShotEvent, ZOMBIE_POLICE_BODY, zombieBody, ZOMBIE_DAMAGE, ZOMBIE_LUNGE_TICKS, MessageType, ZOMBIE_COUNTDOWN_TICKS, ZOMBIE_LOOK, ZOMBIE_SPAWN_NEAR, ZOMBIE_RUNNER_HEALTH, ZOMBIE_WALKER_HEALTH, ZOMBIE_ZONE, type ZombieStateMessage } from '@game/shared';
+import { BLEED_TICKS, Buttons, CITY, reserveFull, reserveStart, Weapon, POLICE_LOOK, ZOMBIE_ALLIES, ZOMBIE_CAP, zombieTurnBudget, ZOMBIE_DESPAWN_FAR, ZOMBIE_PLAYER_RISE_TICKS, ZOMBIE_TURN_TICKS, ZOMBIE_ALLY_HEALTH, TICK_HZ, initPhysics, MAX_HEALTH, HitZone, severs, type ShotEvent, ZOMBIE_POLICE_BODY, zombieBody, ZOMBIE_DAMAGE, ZOMBIE_LUNGE_TICKS, MessageType, ZOMBIE_COUNTDOWN_TICKS, ZOMBIE_LOOK, ZOMBIE_SPAWN_NEAR, ZOMBIE_RUNNER_HEALTH, ZOMBIE_WALKER_HEALTH, ZOMBIE_ZONE, type ZombieStateMessage } from '@game/shared';
 import { decode, encode, TICK_DT, ZOMBIE_BRUTE_BODY, ZOMBIE_PREY_SENSE, ZOMBIE_BRUTE_LOOK, ZOMBIE_HIT_POINTS, ZOMBIE_KILL_POINTS, ZOMBIE_STOMP_RADIUS, ZOMBIE_STOMP_TICKS, zombieBite, zombieHealthScale, zombiesInWave, zombieWalkSpeed } from '@game/shared';
 import { PED_LOOKS } from './pedestrians';
 import { Room } from './room';
@@ -106,6 +106,7 @@ describe('Zombie Survival in a Room', () => {
     for (let i = 0; i < ZOMBIE_COUNTDOWN_TICKS + 30 * 20; i++) room.step();
     expect(room.zombies.waves.phase).toBe('idle');
     expect(room.zombies.isPlaying(p.id)).toBe(false);
+    expect(room.zombies.waves).toMatchObject({ city: null, quota: 0, resolved: 0, runId: 0 });
     expect(room.zombies.zombies.size).toBe(0);
     // Regression: it sent its idle state on join, and the client showed "the next game is starting" for good.
     const sent: number[] = [];
@@ -381,6 +382,7 @@ describe('Zombie Survival in a Room', () => {
     }
     expect(room.zombies.isAlly(ally.id)).toBe(false);
     expect(room.zombies.isZombie(ally.id)).toBe(true);
+    expect(room.zombies.zombies.get(ally.id)?.scheduled).toBe(false);
     flush();
     expect(counts).toEqual([zombiesInWave(1), zombiesInWave(1) + 1]);
     // Lying there in uniform while they turn, then up as one of the infected.
@@ -433,7 +435,9 @@ describe('Zombie Survival in a Room', () => {
     expect(zombieBody(seen()[0]!.look)).toBe(look);
     expect(seen()[0]!.health).toBeGreaterThan(0);
     // Killing what they became is no crime.
+    const resolved = room.zombies.waves.resolved;
     room.combat.hurt(ped.id, 999, room.tick, p.id);
+    expect(room.zombies.waves.resolved).toBe(resolved);
     expect(room.police.heat(p.id)).toBe(0);
   });
 
@@ -572,14 +576,15 @@ describe('Zombie Survival in a Room', () => {
       room.step();
     }
     expect(mine().health).toBeLessThanOrEqual(0);
-    // Skip the waiting time without exposing the helper to another 30 seconds of bites.
-    room.tick = room.zombies.stateFor(player.id).rescue!.until - 1;
-    room.step();
+    expect(room.zombies.care.patients.has(player.id)).toBe(true);
+    room.tick += BLEED_TICKS - 1;
+    run(1);
     const before = new Set(room.zombies.zombies.keys());
     run(ZOMBIE_PLAYER_RISE_TICKS + 2);
     // Waves bring more meanwhile, but only one comes up where the player fell.
     const risen = [...room.zombies.zombies.values()].filter((q) => !before.has(q.id) && Math.hypot(q.x - at.x, q.z - at.z) < 1.5);
     expect(risen.length).toBe(1);
+    expect(risen[0]!.scheduled).toBe(false);
     expect(mine().health).toBe(0);
     expect(room.zombies.isPlaying(other.id)).toBe(true);
     room.resetConnection(player.id);
@@ -593,6 +598,105 @@ describe('Zombie Survival in a Room', () => {
     expect(room.zombies.isPlaying(player.id)).toBe(true);
   });
 
+  it('admits just one of two simultaneous rises at 49 and never charges a turn to the queue', () => {
+    const room = new Room(CITY, { mode: 'zombies', largerHordes: true });
+    try {
+      const first = room.addPlayer();
+      const second = room.addPlayer();
+      const survivor = room.addPlayer();
+      const game = room.zombies;
+      const { x, z } = ZOMBIE_ZONE;
+      put2(room, first.id, x, z);
+      put2(room, second.id, x, z + 5);
+      put2(room, survivor.id, x, z + 10);
+      game.step(1);
+      game.allies.clear();
+      const start = game.waves.nextAt;
+      game.step(start);
+      const enemies = [...game.zombies.values()];
+      for (const [i, player] of [first, second].entries()) {
+        room.state(player.id)!.health = 1;
+        Object.assign(enemies[i]!, { x: x + 0.8, y: 0, z: z + 5 * i, biteAt: start + 1 });
+      }
+      game.step(start + 1);
+      expect(game.care.patients.size).toBe(2);
+      game.waves.nextAt += BLEED_TICKS;
+      game.step(start + 1 + BLEED_TICKS);
+      expect(game.awaitingNextRun(first.id)).toBe(true);
+      expect(game.awaitingNextRun(second.id)).toBe(true);
+      const queued = game.waves.toSpawn;
+      // Supply 49 held bodies before the two timers expire together.
+      for (const enemy of enemies) enemy.downUntil = start + BLEED_TICKS + 999;
+      for (let i = enemies.length; i < 49; i++) {
+        game.zombies.set(0xe000 + i, { ...enemies[0]!, scheduled: false, id: 0xe000 + i });
+      }
+      const at = start + 1 + BLEED_TICKS + ZOMBIE_PLAYER_RISE_TICKS;
+      game.step(at - 1);
+      expect(game.stateFor(survivor.id).left).toBe(queued + 51);
+      game.step(at);
+      expect(game.zombies.size).toBe(50);
+      expect(game.stateFor(survivor.id).left).toBe(queued + 50);
+      expect(game.waves).toMatchObject({ toSpawn: queued, resolved: 0 });
+      expect(room.snapshotPeds().filter((p) => game.zombies.has(p.id))).toHaveLength(50);
+    } finally {
+      room.dispose();
+    }
+  });
+
+  it('waits for a pending rise before clearing and excludes the conversion from the quota', () => {
+    const { room, run, mine, player } = setup();
+    const survivor = room.addPlayer();
+    const game = room.zombies;
+    run(ZOMBIE_COUNTDOWN_TICKS + 1);
+    game.allies.clear();
+    const attacker = [...game.zombies.values()][0]!;
+    Object.assign(attacker, { x: mine().x + 0.8, z: mine().z, biteAt: room.tick + 1 });
+    put2(room, survivor.id, mine().x + 10, mine().z);
+    mine().health = 1;
+    run(1);
+    expect(game.stateFor(survivor.id).left).toBe(30);
+    room.tick += BLEED_TICKS - 1;
+    game.waves.nextAt += BLEED_TICKS;
+    run(1);
+    expect(game.awaitingNextRun(player.id)).toBe(true);
+    expect(game.stateFor(survivor.id).left).toBe(31);
+    // The final group falls before the four-second delay expires.
+    game.waves.toSpawn = 0;
+    for (const z of game.zombies.values()) game.damage(z.id, z.health, room.tick);
+    const resolved = game.waves.resolved;
+    run(ZOMBIE_PLAYER_RISE_TICKS - 1);
+    expect(game.stateFor(survivor.id)).toMatchObject({ phase: 'wave', left: 1 });
+    run(1);
+    const risen = [...game.zombies.values()].find((z) => z.health > 0)!;
+    expect(risen.scheduled).toBe(false);
+    expect(game.stateFor(survivor.id).left).toBe(1);
+    game.damage(risen.id, risen.health, room.tick);
+    run(1);
+    expect(game.waves).toMatchObject({ phase: 'breather', resolved, kills: resolved + 1 });
+    room.dispose();
+  });
+
+  it('suppresses a midpoint when a bite wipes the squad after combat in the same tick', () => {
+    const { room, run, mine } = setup();
+    const { waves } = room.zombies;
+    run(1);
+    waves.wave = 2;
+    waves.nextAt = room.tick;
+    run(1);
+    waves.resolved = 17;
+    const [victim, attacker] = room.zombies.zombies.values();
+    room.zombies.damage(victim!.id, 999, room.tick);
+    mine().health = 1;
+    Object.assign(attacker!, { x: mine().x + 0.8, z: mine().z, biteAt: room.tick + 1 });
+    run(1);
+    expect(waves).toMatchObject({ phase: 'over', resolved: 18, city: { stage: 'outbreak' } });
+    const result = waves.result;
+    run(2);
+    expect(waves.result).toBe(result);
+    expect(waves.results).toHaveLength(1);
+    room.dispose();
+  });
+
   it('a turned player cannot strand the last infected on a separate sidewalk network', () => {
     const { room, run, mine, put, player } = setup();
     const survivor = room.addPlayer();
@@ -603,8 +707,12 @@ describe('Zombie Survival in a Room', () => {
     const attacker = [...room.zombies.zombies.values()][0]!;
     Object.assign(attacker, { x: mine().x + 0.8, z: mine().z });
     run(ZOMBIE_LUNGE_TICKS + 2);
+    const patient = room.zombies.care.patients.get(player.id);
+    if (patient) {
+      room.tick = patient.bleedAt - 1;
+      run(1);
+    }
     expect(room.zombies.awaitingNextRun(player.id)).toBe(true);
-    room.tick = room.zombies.stateFor(player.id).rescue!.until - 1;
     run(ZOMBIE_PLAYER_RISE_TICKS + 1);
     const risen = [...room.zombies.zombies.values()].find((z) => z.downUntil > room.tick && Math.hypot(z.x - mine().x, z.z - mine().z) < 1.5);
     expect(risen).toBeDefined();

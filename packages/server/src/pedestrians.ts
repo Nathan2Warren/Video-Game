@@ -1,3 +1,4 @@
+import { POPULATION, populationLimit } from './city-population';
 import {
   SearchHeap,
   SegmentGrid,
@@ -291,6 +292,8 @@ const PED_LATER = { passLane: undefined, sideX: 0, sideZ: 0, crossAt: 0, posted:
  * person per tick.
  */
 export class Pedestrians {
+  population = POPULATION.outbreak;
+
   readonly nodes: WalkNode[];
   /** The nodes people start at: the city's, not the far islands'. */
   private readonly homes: number[];
@@ -431,7 +434,7 @@ export class Pedestrians {
     if (isle) ped.isle = true;
     this.survival?.slots.set(ped, isle ? 'isle' : 'town');
     const beatRng = isle ? this.isleRng : this.beatRng;
-    if (this.beat && !force && beatRng.next() < this.beat) ped.look = POLICE_LOOK + beatRng.int(0, POLICE_LOOKS);
+    if (this.beat && !force && this.population.police && beatRng.next() < this.beat) ped.look = POLICE_LOOK + beatRng.int(0, POLICE_LOOKS);
     this.peds.set(id, ped);
     this.place(ped);
     this.alive.push(ped);
@@ -1248,6 +1251,7 @@ export class Pedestrians {
       }
       this.place(p, tick);
     }
+    if (tick % 20 === 0 && this.population.civilians < 100) this.evacuate(tick);
     this.keepOutOfCars();
     this.alive.length = 0;
     for (const p of this.peds.values()) {
@@ -1258,7 +1262,31 @@ export class Pedestrians {
     }
     if (tick % 20 === 0) {
       this.isleStep();
-      if (this.peds.size - this.posts - this.isleLive < this.count - (this.survival?.walkers ?? 0)) this.spawn(this.homes[this.rng.int(0, this.homes.length)]!, false);
+      if (this.peds.size - this.posts - this.isleLive < populationLimit(this.count, this.population.civilians, this.survival?.walkers)) this.spawn(this.homes[this.rng.int(0, this.homes.length)]!, false);
+    }
+  }
+
+  /** Only sidewalk slots belong to these pools. Posts, ejected drivers and conversions have their own owners. */
+  private evacuate(tick: number): void {
+    const roster = this.survival;
+    if (!roster) return;
+    let town = -populationLimit(this.count, this.population.civilians, roster.walkers);
+    let isle = -populationLimit(this.isleMax, this.population.civilians, roster.islanders);
+    for (const p of this.peds.values()) {
+      if (p.health <= 0) continue;
+      const slot = roster.slots.get(p);
+      if (slot === 'town') town++;
+      if (slot === 'isle') isle++;
+    }
+    for (const p of this.peds.values()) {
+      if (town <= 0 && isle <= 0) break;
+      const slot = roster.slots.get(p);
+      if (!(slot === 'town' && town > 0 || slot === 'isle' && isle > 0)) continue;
+      if (p.health <= 0 || p.downUntil || p.knockAt || p.calling || p.fight || this.burning?.(p.id)) continue;
+      if (this.nearestPlayer(p.x, p.z) > 100) this.clear(p);
+      else if (p.fleeUntil <= tick) this.scare(p, 0, 0, tick, false);
+      if (slot === 'town') town--;
+      else isle--;
     }
   }
 
@@ -1277,7 +1305,7 @@ export class Pedestrians {
     }
     this.isleLive = live;
     this.findVisitors();
-    const limit = this.isleMax - (this.survival?.islanders ?? 0);
+    const limit = populationLimit(this.isleMax, this.population.civilians, this.survival?.islanders);
     if (live >= limit || !this.nearIsles()) return;
     // Picked among the sidewalks near a player, so one island's don't thin out another's (Cayo Pilar's, by the city,
     // against Isla Larga's town 4 km out).

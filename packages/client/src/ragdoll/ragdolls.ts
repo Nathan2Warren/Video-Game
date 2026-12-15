@@ -119,6 +119,9 @@ export interface PersonState {
   yaw: number;
   alive: boolean;
   down: boolean;
+  /** A longer medical down must never anticipate a normal knockdown recovery. */
+  patient?: boolean;
+  dragged?: boolean;
   /** The server tick this state is drawn at, to match events against. */
   tick: number;
   /**
@@ -517,7 +520,7 @@ export class Ragdolls {
       p.vx = p.vz = 0;
     }
     p.seenAt = this.clock;
-    if (s.alive) p.hold = null;
+    if (!s.patient && (s.alive || p.alive)) p.hold = null;
     if (p.root !== root) {
       this.onReset?.(key);
       mend(p);
@@ -603,7 +606,7 @@ export class Ragdolls {
       return p.mode;
     }
 
-    if (!s.down) p.risen = false;
+    if (!s.down || s.patient) p.risen = false;
     if (falls && !p.limp && !(p.risen && s.alive)) {
       if (launching) {
         // Standing this frame (above).
@@ -622,7 +625,7 @@ export class Ragdolls {
     } else if (!falls && p.limp) {
       if (respawned) this.release(p);
       else this.startGetUp(p, s, getUp);
-    } else if (p.limp && s.down && p.limp.age > KNOCKDOWN_TICKS * TICK_DT - GETUP_EARLY && p.limp.stopped > THROW_LIE_TICKS * TICK_DT - GETUP_EARLY) {
+    } else if (p.limp && !s.patient && s.down && p.limp.age > KNOCKDOWN_TICKS * TICK_DT - GETUP_EARLY && p.limp.stopped > THROW_LIE_TICKS * TICK_DT - GETUP_EARLY) {
       // Start getting up a little before the server lets them go, so they're on their feet when it does. The server
       // keeps a thrown body down until it has lain still a while (knock-throw.ts), so this waits for that too.
       this.startGetUp(p, s, getUp);
@@ -631,6 +634,7 @@ export class Ragdolls {
       p.mode = 'limp';
       const limp = p.limp;
       limp.stopped = Math.hypot(p.vx, p.vz) < STOPPED_SPEED ? limp.stopped + dt : 0;
+      if (s.patient) limp.shove = null;
       if (limp.shove && limp.bodies) {
         limp.shove.t += dt;
         if (limp.shove.t >= SHOVE_READ) {
@@ -644,8 +648,17 @@ export class Ragdolls {
           limp.shove = null;
         }
       }
-      if (limp.follow && limp.bodies && s.down && s.alive) this.follow(p, limp.bodies, s, dt);
+      // Static friction can pin a sleeping casualty even with matching horizontal
+      // velocity. Lift the hips slightly and tow them with the existing damped joint.
       const pelvis = limp.poses[0]!.p;
+      if (s.patient && s.alive && s.down) {
+        // Let the limbs settle naturally. Correct excess drift after a fall or release
+        // so a teammate can always reach the body at the authoritative location.
+        const drift = Math.hypot(pelvis.x - s.x, pelvis.z - s.z);
+        if (s.dragged || drift > (p.hold ? 0.16 : 0.35)) {
+          this.hold(key, tmp.p.set(s.x, s.y + (s.dragged ? 0.52 : 0.28), s.z));
+        } else p.hold = null;
+      } else if (limp.follow && limp.bodies && s.down && s.alive) this.follow(p, limp.bodies, s, dt);
       root.position.set(pelvis.x, limp.rootY, pelvis.z);
       root.rotation.set(0, limp.rootYaw, 0);
       if (limp.squash !== null) limp.squash += dt;

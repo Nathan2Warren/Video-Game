@@ -22,6 +22,19 @@ describe('Zombie Survival barricades', () => {
   });
   afterEach(() => room.dispose());
 
+  it('removes an unsupported panel on a collapse and broadcasts the removal', () => {
+    expect(walls.build(room.sim, p, 0, 0, [], fund)).toBe('Built');
+    walls.flush([1], () => {});
+    walls.checkSupport(room.sim);
+    expect(walls.panels).toHaveLength(1);
+    // Model loss of the floor under a raised build without relying on a particular authored tower.
+    walls.panels[0]!.y += 5;
+    walls.checkSupport(room.sim);
+    const sent: BarricadesMessage[] = [];
+    walls.flush([1], (_, m) => sent.push(m));
+    expect(sent.map((m) => m.panels)).toEqual([[]]);
+  });
+
   it('prices placement, damage, a repair from the other side, a breach and a stale repair', () => {
     expect(walls.build(room.sim, p, 0, 0, [], fund)).toBe('Built');
     const panel = walls.panels[0]!;
@@ -61,7 +74,7 @@ describe('Zombie Survival barricades', () => {
     expect(balance).toBe(39);
   });
 
-  it('checks overlap and retires the oldest panel only on a successful 13th build', () => {
+  it('checks overlap and refuses the 13th build without retiring another piece or charging', () => {
     for (let id = 1; id <= BARRICADE_LIMIT; id++) walls.panels.push({ id, ...p, z: p.z + 4 * id, yaw: 0, hp: 50 });
     walls.panels[1]!.x = p.x + 2;
     walls.panels[1]!.z = p.z - 2.25;
@@ -69,10 +82,10 @@ describe('Zombie Survival barricades', () => {
     expect(walls.panels[0]!.id).toBe(1);
     expect(balance).toBe(120);
     walls.panels[1]!.z = p.z + 8;
-    expect(walls.build(room.sim, p, 0, 0, [], fund)).toBe('Rebuilt');
+    expect(walls.build(room.sim, p, 0, 0, [], fund)).toBe('PanelLimit');
     expect(walls.panels).toHaveLength(BARRICADE_LIMIT);
-    expect(walls.panels[0]!.id).toBe(2);
-    expect(balance).toBe(80);
+    expect(walls.panels[0]!.id).toBe(1);
+    expect(balance).toBe(120);
   });
 
   it('uses the last accepted look, rejects ineligible survivors, and leaves personal points alone', () => {

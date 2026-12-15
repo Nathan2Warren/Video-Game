@@ -1,3 +1,4 @@
+import { FULL_POWER, GridUniform } from './harbor-lighting';
 import * as THREE from 'three/webgpu';
 import { texture, uniform, uv, vertexColor } from 'three/tsl';
 import { venueOf, type BlockLayout } from '@game/shared';
@@ -124,6 +125,7 @@ type Quad = { corners: [number, number, number, number, number][]; normal: [numb
  */
 export class Signs {
   readonly group = new THREE.Group();
+  private grid = new GridUniform();
   private night = uniform(0);
   private disposables: { dispose(): void }[] = [];
   /** The face signs' index buffer, each quad's building, and the buildings whose signs are down. */
@@ -250,7 +252,7 @@ export class Signs {
     g.setIndex(new THREE.BufferAttribute(index, 1));
     g.computeBoundingSphere();
     const material = new THREE.MeshStandardNodeMaterial({ map: atlas, alphaTest: 0.5, roughness: 0.45, metalness: 0.1 });
-    material.emissiveNode = texture(atlas, uv()).rgb.mul(vertexColor().r).mul(this.night);
+    material.emissiveNode = texture(atlas, uv()).rgb.mul(vertexColor().r).mul(this.night).mul(this.grid.power);
     const mesh = new THREE.Mesh(g, material);
     mesh.name = name;
     mesh.receiveShadow = true;
@@ -279,8 +281,9 @@ export class Signs {
     this.disposables.push(g, material);
   }
 
-  setNight(night: number): void {
+  setNight(night: number, banks = FULL_POWER): void {
     this.night.value = night;
+    this.grid.banks.value.copy(banks);
   }
 
   dispose(): void {

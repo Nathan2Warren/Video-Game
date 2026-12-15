@@ -1,7 +1,8 @@
-import { cellHeat, type BuildingFireMessage, type FireCells } from '@game/shared';
+import { cellHeat, type BuildingFireMessage, type FireCells, type ZombieCityStage } from '@game/shared';
 
 /** What the view draws with (fx.ts cellFire and fireColumn). */
 export interface BuildingFireFx {
+  reflection?(key: number, x: number, y: number, z: number, strength: number, dt: number): void;
   cellFire(key: number, x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, heat: number, dt: number): void;
   column(key: number, x: number, y: number, z: number, strength: number, spread: number, dt: number): void;
 }
@@ -44,6 +45,8 @@ export class BuildingFireView {
   /** The rooms drawn in flames this frame and how hot, for the flame sheets (flames). */
   private readonly drawnHeat = new Map<number, number>();
   private readonly columns = new Set<number>();
+  private evacuationFire = false;
+  private distant = false;
 
   constructor(
     private readonly cells: FireCells,
@@ -55,8 +58,12 @@ export class BuildingFireView {
   apply(message: BuildingFireMessage): void {
     this.lit.clear();
     this.burnt.clear();
+    this.evacuationFire = false;
     for (const c of message.cells) {
       if (c.id >= this.cells.cells.length) continue;
+      // Burnt rooms persist on the island until reset, including on a late join.
+      const site = this.cells.destruction.buildings[this.cells.cells[c.id]!.building]?.id;
+      if (site === 'house-1' || site === 'house-4') this.evacuationFire = true;
       if (c.burnt) this.burnt.add(c.id);
       else this.lit.set(c.id, c.lit);
     }
@@ -75,7 +82,7 @@ export class BuildingFireView {
     }
   }
 
-  update(tick: number, cx: number, cy: number, cz: number, dt: number): void {
+  update(tick: number, cx: number, cy: number, cz: number, dt: number, stage?: ZombieCityStage): void {
     const rooms: { id: number; heat: number; d: number }[] = [];
     const byBuilding = new Map<number, Column & { heat: number; n: number; x0: number; x1: number; z0: number; z1: number }>();
     for (const [id, at] of this.lit) {
@@ -119,6 +126,14 @@ export class BuildingFireView {
       const z = (col.z0 + col.z1) / 2;
       columns.push({ building: col.building, x, y: col.y, z, strength, spread: Math.min(10, Math.max(3, Math.min(col.x1 - col.x0, col.z1 - col.z0) * 0.6)), d: Math.hypot(x - cx, z - cz) });
     }
+    // If both houses were unsafe, let the player see a distant plume across the bay.
+    // Reserve no slot over a real fire. No heat, local flames, sound or collision.
+    const pastEvacuation = stage && stage !== 'outbreak' && stage !== 'evacuation';
+    const distance = Math.hypot(cx + 19, cz - 50);
+    const fallback = !!pastEvacuation && !this.evacuationFire && columns.length < this.budget.columns && distance > 100 && distance < 360;
+    if (fallback) columns.push({ building: -1, x: -19, y: 8, z: 50, strength: 0.82, spread: 6, d: distance });
+    if (fallback || this.distant) this.fx.reflection?.(-1, -19, 7, 50, fallback ? 0.85 : 0, dt);
+    this.distant = fallback;
     columns.sort((a, b) => a.d - b.d);
     const shown = new Set<number>();
     for (const c of columns.slice(0, this.budget.columns)) {
@@ -169,6 +184,8 @@ export class BuildingFireView {
   }
 
   dispose(): void {
+    if (this.distant) this.fx.reflection?.(-1, -19, 7, 50, 0, 0);
+    this.distant = false;
     this.drawnHeat.clear();
     for (const id of this.drawn) this.fx.cellFire(id, 0, 0, 0, 0, 0, 0, 0, 0);
     for (const b of this.columns) this.fx.column(b, 0, 0, 0, 0, 0, 0);

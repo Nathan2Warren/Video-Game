@@ -1,7 +1,12 @@
+import { SupplyDrops } from './supply-drops';
+import { Fortifications } from './fortifications';
+import { SurvivorCare } from './survivor-care';
+import { POPULATION, populationLimit } from './city-population';
 import { SquadFund } from './squad-fund';
 import { Barricades } from './barricades';
 import {
-  MAX_HEALTH, Buttons, RESCUE_WINDOW, REVIVE_HEALTH, REVIVE_REACH, REVIVE_TICKS, type Rescue,
+  DeathCause, type DeathCauseId, type DropSite,
+  MAX_HEALTH,
   SUPPLY_HEAL,
   SUPPLY_CHANNEL_TICKS,
   atSupplyFloor,
@@ -58,7 +63,7 @@ import {
   SHOP_REACH,
   type KillHow,
   type ZombieReserve,
-  ZOMBIE_CAP,
+  HORDE_CAP,
   zombieTurnBudget,
   ZOMBIE_DESPAWN_FAR,
   ZOMBIE_PLAYER_RISE_TICKS,
@@ -81,6 +86,7 @@ import {
   type Simulation,
   type Target,
   type WalkNode,
+  type ZombieCityState,
   type ZombieStateMessage,
 } from '@game/shared';
 import { PED_LOOKS } from './pedestrians';
@@ -88,13 +94,20 @@ import { InfectedAbilities, infectedHealth } from './infected-abilities';
 
 /** What the zombies need from the rest of the room. */
 export interface ZombieHost {
+  /** Live transitions only. Join and resume read waves.city without firing this hook. */
+  cityChanged?(city: ZombieCityState): void;
   /** The result screen is over. Restore the city's population for the next game. */
   resetPopulation?(): void;
   /** The result screen is over. Stand the whole map up again (buildings, fires, glass, walls, props) for the next game. */
   resetWorld?(): void;
-  revived?(id: number, tick: number): void;
   /** Damage to a player (credited to nobody); the room's combat applies it. */
   hurt(id: number, amount: number, tick: number): void;
+  death?(id: number, tick: number, attacker: number, cause: DeathCauseId): void;
+  revive?(id: number, tick: number): void;
+  burning?(id: number): boolean;
+  carImpact?(id: number, amount: number, tick: number): void;
+  unsafeLanding?(site: DropSite, tick: number): boolean;
+  hazard?(tick: number): boolean;
   /** Camera heading from the last applied input. Standing still does not turn the body. */
   lookYaw?(id: number): number | undefined;
   /** What a player carries, the weapon in hand, and their spare rounds (null where reloads are free). */
@@ -141,10 +154,11 @@ interface Purse {
   notice: number;
   noticeSeq: number;
   lastBuild?: number;
-  turned?: boolean;
 }
 
 export interface Zombie {
+  /** Fixed at creation, independent of the current controller, strain or appearance. */
+  readonly scheduled: boolean;
   strain: InfectedStrain;
   id: number;
   x: number;
@@ -258,22 +272,25 @@ function baseHealth(runner: boolean, brute = false): number {
  * The infected go for the nearest player (by the sidewalk graph: a breadth-first table per player, refreshed twice a
  * second, and straight at them once close), unless a pedestrian or officer is nearer and within ZOMBIE_PREY_SENSE. A
  * pedestrian or officer they bite falls and rises as one of them (same id, so clients turn the body they already
- * draw); a player they kill rises as one where they fell. ZOMBIE_CAP bounds the lot, and those far from every player
+ * draw); a player they kill rises as one where they fell. The room cap bounds the lot, and those far from every player
  * are let go. A few officers on outbreak duty patrol near the players and shoot the infected. Zombies take hits through
  * the room's combat like pedestrians. Motion rides the pedestrian snapshot, roles and cues travel only on change.
  */
 export class Zombies {
-  readonly waves = new ZombieWaves();
+  readonly care: SurvivorCare;
+  readonly fort: Fortifications;
+  readonly drops: SupplyDrops;
+  readonly waves: ZombieWaves;
   readonly squad = new SquadFund();
   readonly barricades = new Barricades();
   readonly zombies = new Map<number, Zombie>();
   private readonly joined = new Set<number>();
-  private readonly rescues = new Map<number, Rescue & { renewed: number; finish: (at: number) => void }>();
+  /** Final fatalities only. A patient may rejoin immediately. */
   private readonly fallen = new Set<number>();
   private readonly routes = new Map<number, Route>();
   private readonly dirty = new Set<number>();
-  private living: Zombie[] = [];
-  private readonly crowd = Array.from({ length: ZOMBIE_CAP }, () => ({ x: 0, y: 0, z: 0, radius: 0, fixed: false }));
+  private readonly living: Zombie[] = [];
+  private readonly crowd = Array.from({ length: HORDE_CAP }, () => ({ x: 0, y: 0, z: 0, radius: 0, fixed: false }));
   /** Pedestrians and officers turned in the current wave (see zombieTurnBudget), and the wave that count is for. */
   private turned = { wave: 0, count: 0 };
   private nextId = ZOMBIE_ID_BASE;
@@ -291,8 +308,9 @@ export class Zombies {
   private prey: Prey[] = [];
   private sent = -1;
   private sentLeft = -1;
+  private sentCity: ZombieCityState | null = null;
+  private sentWarning: number | null = null;
   private injured = false;
-  private lastPhase = this.waves.phase;
   private lastHold = 0;
   /** Each player's points, kills and armor this game (never saved: points are not cash). */
   private readonly purses = new Map<number, Purse>();
@@ -308,11 +326,37 @@ export class Zombies {
     private readonly on = true,
     /** Points everyone starts a game with (0 in play; local testing sets more with ZOMBIE_START_POINTS). */
     private readonly startPoints = 0,
+    largerHordes = false,
   ) {
+    this.waves = new ZombieWaves(largerHordes);
     if (on) sim.physics.barricades = this.barricades.panels;
+    const occupants = () => [...this.gather(), ...Array.from(this.zombies.values()).filter(z => z.health > 0)];
+    this.fort = new Fortifications(sim, this.barricades, this.waves, this.squad, host, occupants);
+    this.drops = new SupplyDrops(sim, this.barricades, this.waves, occupants, (site, tick) => host.unsafeLanding?.(site, tick) ?? false);
+    if (on) sim.onVehicleRemoved = id => this.fort.cars.remove(id);
+    this.care = new SurvivorCare(sim, this.barricades, this.waves, this.squad, this.fort, this.drops, {
+      refillSquad: () => this.refillSquad(),
+      standing: this.joined,
+      interruptUpgrade: id => this.interruptUpgrade(id),
+      incapacitate: id => {
+        this.interruptUpgrade(id);
+        this.special.removePlayer(id);
+      },
+      death: (id, hit, tick) => {
+        const p = sim.players.get(id)!;
+        this.fallen.add(id);
+        host.death?.(id, tick, hit.attacker, hit.cause);
+        if (hit.cause === DeathCause.Zombie && this.joined.size) {
+          this.rising.push({ x: p.x, y: p.y, z: p.z, yaw: p.yaw, at: tick + ZOMBIE_PLAYER_RISE_TICKS });
+        }
+      },
+      notice: (id, notice) => this.squadNotice(id, notice),
+      revive: (id, tick) => host.revive?.(id, tick),
+      hazard: tick => host.hazard?.(tick) ?? false,
+    });
     this.special = new InfectedAbilities({
       players: sim.players,
-      playing: (id, tick) => this.joined.has(id) && !this.squad.protected(tick),
+      playing: (id, tick) => this.joined.has(id) && !this.squad.protected(tick) && !this.care.protected(id, tick),
       clear: (a, b) => this.specialClear(a, b),
       move: (z, x, depth, tick) => !this.barricades.attack(z, x, depth, tick, this.waves.wave) && this.tryStep(z, x, depth),
       strike: (id, amount, tick) => this.strike(id, amount, tick),
@@ -321,9 +365,8 @@ export class Zombies {
 
   input(id: number, input: InputCommand, tick: number): InputCommand {
     const result = this.special.input(id, input, tick);
-    if (this.rescues.size && (breaksUpgrade(input) || breaksUpgrade(result) || input.select !== undefined || input.buttons & (Buttons.Reload | Buttons.Switch))) this.interruptRevive(id);
     if (this.squad.channel?.player === id && (breaksUpgrade(input) || breaksUpgrade(result))) this.interruptUpgrade(id);
-    return result;
+    return this.care.input(id, result);
   }
 
   flushInfected(ids: Iterable<number>, send: (id: number, m: InfectedStateMessage) => void): void {
@@ -335,13 +378,14 @@ export class Zombies {
   /** A newcomer gets the room's state once. */
   join(id: number): void {
     if (this.on) this.joiners.add(id);
+    this.ownSent.delete(id); // A fresh socket needs a baseline even when its player is unchanged.
     this.dirty.add(id);
   }
 
   remove(id: number): void {
+    this.fort.cars.offers.delete(id);
+    this.care.remove(id);
     this.interruptUpgrade(id);
-    this.interruptRevive(id);
-    this.rescues.delete(id);
     this.special.removePlayer(id);
     this.joiners.delete(id);
     this.purses.delete(id);
@@ -352,96 +396,9 @@ export class Zombies {
     this.dirty.delete(id);
   }
 
-  /** Only a fatal hit with another standing teammate starts a rescue. Ordinary knockdowns are untouched. */
-  down(id: number, tick: number, finish: (at: number) => void): boolean {
-    if (!this.on || !this.joined.has(id) || this.waves.phase === 'over') return false;
-    const p = this.sim.players.get(id);
-    if (!p || p.vehicle || p.mode || p.ride) return false;
-    for (const peer of this.joined) {
-      const other = this.sim.players.get(peer);
-      if (peer === id || !other || isDead(other)) continue;
-      this.rescues.set(id, { patient: id, until: tick + RESCUE_WINDOW, helper: 0, endsAt: 0, renewed: 0, finish });
-      this.waves.revision++;
-      return true;
-    }
-    return false;
-  }
-
-  private reachable(helper: number, patient: number): boolean {
-    const p = this.sim.players.get(helper), q = this.sim.players.get(patient);
-    return !!p && !!q && this.joined.has(helper) && !isDead(p) && isDead(q) &&
-      !p.down && !p.vehicle && !p.ride && !p.mode &&
-      Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z) <= REVIVE_REACH && this.specialClear(p, q);
-  }
-
-  /** The server picks one nearby prompt. A helper already working on someone keeps that target. */
-  private rescueFor(id: number): Rescue | undefined {
-    const own = this.rescues.get(id);
-    if (own) return own;
-    for (const r of this.rescues.values()) if (r.helper === id) return r;
-    for (const r of this.rescues.values()) if (!r.helper && this.reachable(id, r.patient)) return r;
-    return undefined;
-  }
-
-  holdRevive(id: number, patient: number, tick: number): void {
-    if (!patient) return this.interruptRevive(id);
-    const r = this.rescues.get(patient);
-    if (!r || tick >= r.until || (r.helper && r.helper !== id) || this.squad.channel?.player === id ||
-      this.rescueFor(id) !== r || !this.reachable(id, patient)) return;
-    const p = this.sim.players.get(id)!;
-    if (Math.hypot(p.vx, p.vz) >= 0.1) return;
-    if (!r.helper) {
-      r.helper = id;
-      r.endsAt = tick + REVIVE_TICKS;
-      this.waves.revision++;
-    }
-    r.renewed = tick;
-  }
-
-  interruptRevive(id: number): void {
-    for (const r of this.rescues.values()) {
-      if (r.helper !== id) continue;
-      r.helper = r.endsAt = 0;
-      this.waves.revision++;
-    }
-  }
-
-  private advanceRescues(tick: number): void {
-    for (const [id, r] of this.rescues) {
-      const p = this.sim.players.get(id);
-      const wiped = this.waves.phase === 'over' || this.waves.phase === 'idle';
-      if (!p || !isDead(p) || wiped || tick >= r.until) {
-        this.rescues.delete(id);
-        if (p && isDead(p)) {
-          r.finish(tick);
-          if (!wiped && this.purses.get(id)?.turned) this.queueRise(p, tick);
-        }
-        this.waves.revision++;
-        continue;
-      }
-      if (!r.helper) continue;
-      const helper = this.sim.players.get(r.helper);
-      if (!helper || tick - r.renewed > TICK_HZ || !this.reachable(r.helper, id) || Math.hypot(helper.vx, helper.vz) >= 0.1) {
-        this.interruptRevive(r.helper);
-      } else if (tick >= r.endsAt) {
-        this.rescues.delete(id);
-        this.fallen.delete(id);
-        this.joined.add(id);
-        this.purse(id).turned = false;
-        this.sim.setPlayer(id, { x: p.x, y: p.y, z: p.z, yaw: p.yaw, vx: 0, vz: 0, vehicle: 0, down: false, health: REVIVE_HEALTH });
-        this.host.revived?.(id, tick);
-        this.waves.revision++;
-      }
-    }
-  }
-
-  private queueRise(p: { x: number; y: number; z: number; yaw: number }, tick: number): void {
-    this.rising.push({ x: p.x, y: p.y, z: p.z, yaw: p.yaw, at: tick + ZOMBIE_PLAYER_RISE_TICKS });
-  }
-
-  /** Never respawn a casualty into a running match. */
+  /** A final death from any cause locks out ordinary respawn until reset. */
   awaitingNextRun(id: number): boolean {
-    return this.waves.phase !== 'idle' && (this.fallen.has(id) || this.rescues.has(id) || !!this.purses.get(id)?.turned);
+    return this.waves.phase !== 'idle' && this.fallen.has(id);
   }
 
   isPlaying(id: number): boolean {
@@ -509,7 +466,7 @@ export class Zombies {
     const a = this.allies.get(id);
     if (a) return this.hurtAlly(a, amount, tick);
     const z = this.zombies.get(id);
-    if (!z || z.health <= 0) return false;
+    if (!z || z.health <= 0 || this.waves.phase !== 'wave') return false;
     // A squad's finds only improve its shots against infected. Allies and other damage keep their usual rules.
     if ((how === 'body' || how === 'head') && this.joined.has(attacker)) amount *= (100 + this.squad.shotBonus) / 100;
     // Headshots grow with the wave's toughness, so a head drops one as fast in wave 8 as in wave 1.
@@ -546,8 +503,9 @@ export class Zombies {
     z.downUntil = 0;
     z.wore = -1;
     // Every defeat pays once, including a kill assisted by the outbreak officers.
-    if (this.waves.phase === 'wave') this.squad.defeat(brute ? 40 : this.special.bonus(z.id));
+    this.squad.defeat(brute ? 40 : this.special.bonus(z.id));
     this.special.defeated(z, tick);
+    if (z.scheduled) this.waves.resolveScheduled();
     this.waves.kill();
     return true;
   }
@@ -568,6 +526,7 @@ export class Zombies {
     if (z && z.health > 0) {
       z.downUntil = tick + KNOCK_TICKS;
       if ('body' in z) {
+        this.fort.cars.forget(id);
         this.special.interrupt(id, tick, true);
         // Getting back up must start a fresh warning, not land an overdue bite.
         z.biteAt = 0;
@@ -575,55 +534,86 @@ export class Zombies {
     }
   }
 
+  /** Clear the old run as soon as results expire, before the next enrollment. */
+  private resetRun(): void {
+    this.zombies.clear();
+    this.care.reset();
+    this.drops.end();
+    this.fort.reset();
+    this.barricades.reset();
+    this.living.length = 0;
+    this.hittable.length = 0;
+    this.turned = { wave: 0, count: 0 };
+    this.spawnWave = 0;
+    this.special.reset();
+    this.rising.length = 0;
+    this.allies.clear();
+    this.alliesSent = 0;
+    this.host.resetPopulation?.();
+    this.host.resetWorld?.();
+    this.joined.clear();
+    this.fallen.clear();
+    this.routes.clear();
+    this.purses.clear();
+    for (const id of this.sim.players.keys()) this.dirty.add(id);
+  }
+
+  private refreshLiving(): void {
+    this.living.length = 0;
+    for (const z of this.zombies.values()) if (z.health > 0) this.living.push(z);
+  }
+
   /** Once per server tick, after movement and combat. */
   step(tick: number): void {
-    if (this.lastPhase === 'over' && this.waves.phase === 'idle') {
-      // The result screen is over: the street is cleared and the game forgets who played. This comes before enrolling,
-      // so the room starts the next game on a clean street.
-      for (const id of this.zombies.keys()) this.routes.delete(id);
-      this.zombies.clear();
-      this.barricades.reset();
-      this.living = [];
-      this.turned = { wave: 0, count: 0 };
-      this.spawnWave = 0;
-      this.special.reset();
-      this.rising = [];
-      this.allies.clear();
-      this.alliesSent = 0;
-      this.host.resetPopulation?.();
-      this.host.resetWorld?.();
-      this.joined.clear();
-      this.fallen.clear();
-      this.rescues.clear();
-      this.routes.clear();
-      this.purses.clear();
-      for (const id of this.sim.players.keys()) this.dirty.add(id);
-    }
-    this.lastPhase = this.waves.phase;
+    if (!this.on) return;
+    const phase = this.waves.phase;
     this.enrol(tick);
-    this.living = this.living.filter((z) => z.health > 0);
+    // Sampling the authoritative map before reservation also covers turns since the previous movement pass.
+    this.refreshLiving();
     // Restock before checking positions, so a final pickup on the wave boundary can't pay twice.
     if (this.waves.phase === 'breather' && tick >= this.waves.nextAt) this.squad.restock();
+    // Settle a hit from any source before the roster can lock. A breather's final
+    // tick still belongs to the cleared wave for medicine and rescue completions.
+    if (phase === 'wave' || phase === 'breather') {
+      this.fort.checkMounts();
+      this.fort.cars.update(tick, this.joined);
+      this.care.settle(tick, phase === 'wave');
+      if (phase === 'breather') this.care.advance(tick);
+    }
     const up = this.upPlayers();
-    const out = this.waves.step(tick, this.living.length, up.length, this.joined.size);
-    if (this.lastPhase === 'wave' && this.waves.phase !== 'wave') this.special.reset();
-    if (this.waves.phase === 'wave') this.special.advance(tick);
-    for (let i = 0; i < out.spawn; i++) {
-      if (this.living.length < ZOMBIE_CAP && this.spawn(up, tick)) continue;
+    if (phase === 'wave' && up.length && this.drops.update(tick, up)) {
+      for (const id of this.joined) this.squadNotice(id, ZombieNotice.WaveOff);
+    }
+    const beacon = this.drops.beacon(tick);
+    const spawn = this.waves.beginTick(tick, this.living.length, up.length, this.joined.size, !!beacon);
+    if (this.waves.phase === 'idle') {
+      if (phase === 'over') this.resetRun();
+      return;
+    }
+    if (this.waves.phase === 'over') {
+      if (phase === 'wave') {
+        this.special.reset();
+        this.care.endDrop();
+      }
+      this.rising.length = 0;
+      return;
+    }
+    if (this.waves.phase === 'wave') {
+      if (phase === 'breather') this.care.changeWave();
+      if (phase !== 'wave') this.drops.start(tick, up);
+      this.special.advance(tick);
+    }
+    for (let i = 0; i < spawn; i++) {
+      if (this.living.length < this.waves.releaseLimit && this.spawn(up, tick, beacon)) continue;
       // The wave already reserved this batch. Every survivor is still in the same place,
       // so one failed search puts the rest back in the queue until the next spawn tick.
-      this.waves.toSpawn += out.spawn - i;
+      this.waves.toSpawn += spawn - i;
       break;
     }
-    // A small team bonus in points (not cash: account cash can't be banked from a mode where it buys nothing).
-    if (out.cleared) {
-      this.squad.clearWave();
-      for (const p of up) this.purse(p.id).points += ZOMBIE_WAVE_POINTS * out.cleared;
-    }
     this.settleRolls(tick);
-    this.riseFallen(tick);
+    if (this.waves.phase === 'wave') this.riseFallen(tick);
     this.callAllies(up);
-    // Only the infected hunt: with none on the street (any free-roam room), nobody needs gathering.
+    // Only the infected hunt. With none on the street, nobody needs gathering.
     const prey = this.zombies.size ? this.gather() : this.prey;
     const scare = tick % SCARE_EVERY === 0;
     for (const z of this.zombies.values()) {
@@ -632,6 +622,7 @@ export class Zombies {
         continue;
       }
       if (!z.downUntil && this.farFromPlayers(z)) {
+        if (z.scheduled) this.waves.resolveScheduled();
         this.forget(z.id);
         continue;
       }
@@ -644,30 +635,60 @@ export class Zombies {
         if (tick - a.diedAt > CORPSE_TICKS) this.allies.delete(a.id);
         continue;
       }
+      if (tick % 20 === 0 && this.waves.city && !POPULATION[this.waves.city.stage].police &&
+          !a.downUntil && this.farFromPlayers(a)) {
+        this.allies.delete(a.id);
+        continue;
+      }
       this.actAlly(a, up, tick);
       a.y = this.sim.physics.roadAt(a.x, a.z);
     }
-    this.living.length = 0;
-    for (const z of this.zombies.values()) if (z.health > 0) this.living.push(z);
+    this.refreshLiving();
     if (this.living.length > 1) this.separateCrowd();
     this.hittable.length = 0;
     for (const z of this.living) this.hittable.push(z);
     for (const a of this.allies.values()) if (a.health > 0) this.hittable.push(a);
+    if (this.waves.phase === 'wave') {
+      this.care.settle(tick, phase !== 'wave');
+      if (phase !== 'breather') this.care.advance(tick);
+    }
     // A hit on the last tick still interrupts the attempt.
-    this.advanceUpgrade(tick);
-    if (this.rescues.size) this.advanceRescues(tick);
+    if (this.joined.size) {
+      this.advanceUpgrade(tick);
+      for (const id of this.joined) {
+        const p = this.sim.players.get(id);
+        if (p && !isDead(p) && atSupplyFloor(p)) this.collectSupply(p.x, p.z);
+      }
+    }
+    // A bite, an officer's shot and a distance retirement can all land after the spawn decision.
+    // Settle the roster before emitting a transition or paying the wave bonus.
+    if (this.waves.phase === 'wave') {
+      const previous = this.waves.city;
+      const cleared = this.waves.endTick(tick, this.living.length + this.rising.length, this.joined.size);
+      if (this.waves.city && this.waves.city !== previous) this.host.cityChanged?.(this.waves.city);
+      if (this.waves.phase !== 'wave') {
+        this.special.reset();
+        this.care.endDrop();
+      }
+      if (!this.joined.size) this.rising.length = 0;
+      if (cleared) {
+        this.squad.clearWave();
+        for (const id of this.joined) this.purse(id).points += ZOMBIE_WAVE_POINTS * cleared;
+      }
+    }
   }
 
   private forget(id: number): void {
+    this.fort.cars.forget(id);
     this.zombies.delete(id);
     this.special.forget(id);
     this.routes.delete(id);
   }
 
   /** A turned player's body stays put all run. It must not keep an unreachable horde on another island. */
-  private farFromPlayers(z: Zombie): boolean {
+  private farFromPlayers(z: { x: number; z: number }): boolean {
     for (const [id, p] of this.sim.players) {
-      if (isDead(p) && this.awaitingNextRun(id)) continue;
+      if (isDead(p) && (this.awaitingNextRun(id) || this.care.pending(id))) continue;
       if (Math.hypot(p.x - z.x, p.z - z.z) < ZOMBIE_DESPAWN_FAR) return false;
     }
     return true;
@@ -689,7 +710,7 @@ export class Zombies {
       const r = this.rising[i]!;
       if (tick < r.at) continue;
       this.rising.splice(i--, 1);
-      if (this.living.length >= ZOMBIE_CAP || this.waves.phase === 'idle') continue;
+      if (this.living.length >= this.waves.livingLimit) continue;
       const id = this.nextId++;
       if (this.nextId >= ZOMBIE_ID_END) this.nextId = ZOMBIE_ID_BASE;
       this.rise(id, { x: r.x, y: r.y, z: r.z, yaw: r.yaw, look: -1 }, tick);
@@ -701,25 +722,28 @@ export class Zombies {
     const runner = this.rng.next() < runnerShare(this.waves.wave);
     const health = Math.round(baseHealth(runner) * zombieHealthScale(this.waves.wave));
     const body = from.look >= 0 ? bodyFromLook(from.look) : id % PED_LOOKS;
-    const z: Zombie = { strain: 'ordinary', lure: 0, lureUntil: 0, id, x: from.x, y: from.y, z: from.z, yaw: from.yaw, health, runner, maxHealth: health, crawling: false, to: this.nearestNode(from.x, from.z), nextBite: 0, biteAt: 0, downUntil: tick + ZOMBIE_TURN_TICKS, diedAt: 0, wore: from.look, body: body === ZOMBIE_BRUTE_BODY ? id % PED_LOOKS : body };
+    const z: Zombie = { scheduled: false, strain: 'ordinary', lure: 0, lureUntil: 0, id, x: from.x, y: from.y, z: from.z, yaw: from.yaw, health, runner, maxHealth: health, crawling: false, to: this.nearestNode(from.x, from.z), nextBite: 0, biteAt: 0, downUntil: tick + ZOMBIE_TURN_TICKS, diedAt: 0, wore: from.look, body: body === ZOMBIE_BRUTE_BODY ? id % PED_LOOKS : body };
     this.zombies.set(id, z);
     this.living.push(z);
   }
 
-  /** Armor applies to bites and specials alike. A fatal hit queues one conversion. */
-  private strike(id: number, amount: number, tick: number): void {
-    if (this.isPlaying(id) && this.squad.protected(tick)) return;
+  /** Only bites getting through both armor and squad protection transmit infection. */
+  private strike(id: number, amount: number, tick: number, bite = false): void {
+    if (this.waves.phase !== 'wave') return;
+    if (this.isPlaying(id) && (this.squad.protected(tick) || this.care.protected(id, tick))) return;
     const p = this.sim.players.get(id);
     if (!p || isDead(p)) return;
     const purse = this.purses.get(id);
     const soaked = purse ? Math.min(purse.armor, amount) : 0;
     if (purse) purse.armor -= soaked;
-    if (soaked) { this.interruptUpgrade(id); this.interruptRevive(id); }
-    if (soaked < amount) this.host.hurt(id, amount - soaked, tick);
-    if (isDead(p)) {
-      this.purse(id).turned = true;
-      if (!this.rescues.has(id)) this.queueRise(p, tick);
+    if (soaked) {
+      this.interruptUpgrade(id);
+      this.care.cancel(id, ZombieNotice.Interrupted);
     }
+    const hp = p.health ?? MAX_HEALTH;
+    if (soaked < amount) this.host.hurt(id, amount - soaked, tick);
+    if (bite && (p.health ?? MAX_HEALTH) < hp) this.care.bite(id, tick);
+    if (isDead(p)) this.care.lethal(id, tick, 0, DeathCause.Zombie);
   }
 
   /**
@@ -729,10 +753,10 @@ export class Zombies {
   private bite(target: Prey, tick: number, power = 1): void {
     const bite = zombieBite(this.waves.wave) * power;
     if (target.kind === 'player') {
-      this.strike(target.id, bite, tick);
+      this.strike(target.id, bite, tick, true);
       return;
     }
-    const full = this.living.length >= ZOMBIE_CAP;
+    const full = this.living.length >= this.waves.livingLimit;
     if (target.kind === 'ally') {
       const a = this.allies.get(target.id);
       if (!a || a.health <= 0) return;
@@ -755,7 +779,7 @@ export class Zombies {
   }
 
   private get left(): number {
-    return this.living.length + this.waves.toSpawn;
+    return this.living.length + this.waves.toSpawn + this.rising.length;
   }
 
   /** Sends a player the room's state when it changed or they are new. */
@@ -772,12 +796,13 @@ export class Zombies {
     this.injured = injured;
     this.sent = this.waves.revision;
     for (const id of ids) {
-      const rescue = this.rescues.size ? this.rescueFor(id) : undefined;
-      const own = this.ownSig(id) + (rescue ? '@' + rescue.patient : '');
+      const own = this.ownSig(id);
       if (!changed && !this.dirty.has(id) && this.ownSent.get(id) === own) continue;
+      send(id, this.stateFor(id, !this.ownSent.has(id)));
       this.ownSent.set(id, own);
-      send(id, this.stateFor(id));
     }
+    this.sentCity = this.waves.city;
+    this.sentWarning = this.waves.blackoutWarningTick;
     this.dirty.clear();
   }
 
@@ -785,7 +810,8 @@ export class Zombies {
   private ownSig(id: number): string {
     const p = this.purses.get(id);
     const kit = this.host.kit?.(id);
-    let reserve = '';
+    const car = this.fort.cars.offers.get(id);
+    let reserve = car ? 'v' + car.generation + '/' + car.health + '|' : '';
     if (kit?.reserve) for (let w = 0; w < kit.reserve.length; w++) if (kit.owned & (1 << w) && reserveFull(w)) reserve += `${w}:${kit.reserve[w]},`;
     return p ? `${p.points}|${p.kills}|${p.armor}|${p.roll.weapon}|${p.noticeSeq}|${reserve}` : `|${reserve}`;
   }
@@ -825,9 +851,10 @@ export class Zombies {
    * offers them. The reply goes back as a notice. Returns true when something was bought.
    */
   buy(id: number, spot: number, tick: number): boolean {
+    this.care.cancel(id);
     const s = ZOMBIE_SHOP[spot];
     const p = this.sim.players.get(id);
-    if (!this.on || !s || !p || isDead(p) || p.vehicle || !this.joined.has(id)) return false;
+    if (!this.on || !s || !p || isDead(p) || p.vehicle || !this.joined.has(id) || this.waves.phase === 'over') return false;
     if (Math.hypot(p.x - s.x, p.z - s.z) > SHOP_REACH + 0.5) return false;
     const kit = this.host.kit?.(id);
     if (!kit) return false;
@@ -881,11 +908,12 @@ export class Zombies {
     purse.lastBuild = tick;
     const result = this.barricades.build(this.sim, p, this.host.lookYaw?.(id) ?? p.yaw, repairId, this.zombies.values(), this.squad);
     this.squadNotice(id, ZombieNotice[result]);
-    return result === 'Built' || result === 'Repaired' || result === 'Rebuilt';
+    return result === 'Built' || result === 'Repaired';
   }
 
   /** One synchronous transaction per quote. Reject stale orders before applying any effect. */
   order(id: number, order: SquadOrder, tick: number): boolean {
+    this.care.cancel(id);
     const p = this.sim.players.get(id);
     const w = this.waves;
     if (!this.on || !this.joined.has(id) || !p || isDead(p) || w.phase === 'over' || w.phase === 'idle') return false;
@@ -913,22 +941,25 @@ export class Zombies {
     }
   }
 
-  private rescueState(id: number): { rescue?: Rescue } {
-    const r = this.rescues.size ? this.rescueFor(id) : undefined;
-    return r ? { rescue: { patient: r.patient, until: r.until, helper: r.helper, endsAt: r.endsAt } } : {};
-  }
-
-  stateFor(id: number): ZombieStateMessage {
+  stateFor(id: number, baseline = true): ZombieStateMessage {
     const w = this.waves;
+    const care = this.care.state(id);
+    const fort = this.fort.state(id);
     return {
       type: MessageType.ZombieState,
+      ...(care ? { care } : {}),
+      ...(fort ? { fort } : {}),
+      ...(this.drops.state ? { drop: { ...this.drops.state } } : {}),
+      revision: w.revision,
+      ...(w.city && (baseline || w.city !== this.sentCity) ? { city: { ...w.city, baseline } } : {}),
+      ...(w.blackoutWarningTick !== null && (baseline || w.blackoutWarningTick !== this.sentWarning)
+        ? { blackoutWarningTick: w.blackoutWarningTick } : {}),
       phase: w.phase,
       wave: w.wave,
       left: this.left,
       nextAt: w.phase === 'wave' || w.phase === 'idle' ? 0 : w.nextAt,
       kills: w.kills,
       joined: this.joined.has(id),
-      ...this.rescueState(id),
       board: w.results.slice(),
       squad: this.squad.status(w.wave, this.anyInjured()),
       scrap: w.phase === 'idle' ? 0 : this.squad.scrap,
@@ -958,14 +989,14 @@ export class Zombies {
     const phase = this.waves.phase;
     if (!this.on || phase === 'over') return;
     for (const [id, p] of this.sim.players) {
-      if (this.joined.has(id) || this.fallen.has(id) || isDead(p)) continue;
+      if (this.joined.has(id) || this.fallen.has(id) || this.care.pending(id) || isDead(p)) continue;
       // Joining a game already under way: a start on points, so wave 6 isn't hopeless.
       const purse = this.purse(id);
       if (phase === 'wave' || phase === 'breather') purse.points = Math.max(purse.points, catchUpPoints([...this.joined].map((o) => this.points(o))));
       this.joined.add(id);
       this.dirty.add(id);
       this.waves.revision++;
-      if (this.waves.start(tick, this.joined.size)) this.squad.start();
+      if (this.waves.start(tick, this.joined.size)) this.squad.start(this.waves.runId);
     }
   }
 
@@ -979,7 +1010,7 @@ export class Zombies {
   /** One channel per squad. A held control sends a small renewal twice a second, never progress. */
   holdUpgrade(id: number, site: number, tick: number): void {
     if (site === -1) return this.interruptUpgrade(id);
-    this.interruptRevive(id);
+    this.care.cancel(id);
     const active = this.squad.channel;
     if (active && (active.player !== id || active.site !== site)) return;
     if (!this.atConsole(id, site)) return;
@@ -1020,13 +1051,24 @@ export class Zombies {
     const kind = this.squad.search(x, z);
     if (!kind) return;
     if (kind === 'aid') this.healSquad(SUPPLY_HEAL);
-    else {
-      for (const member of this.joined) {
-        const p = this.sim.players.get(member);
-        if (p && !isDead(p)) this.host.scavenge?.(member, 'case');
-      }
-    }
+    else this.refillSquad();
     this.waves.revision++;
+  }
+
+  private refillSquad(): void {
+    for (const member of this.joined) {
+      const p = this.sim.players.get(member);
+      if (p && !isDead(p)) this.host.scavenge?.(member, 'case');
+    }
+  }
+
+  private loseSurvivor(id: number): void {
+    if (!this.joined.delete(id)) return;
+    if (this.sim.players.has(id)) {
+      this.fallen.add(id);
+      this.squad.lostSurvivor();
+    }
+    this.dirty.add(id);
   }
 
   /** Joined players still on their feet (in a car counts: the zombies just can't reach them). */
@@ -1034,27 +1076,21 @@ export class Zombies {
     const out: { id: number; x: number; z: number; vehicle: boolean }[] = [];
     for (const id of this.joined) {
       const p = this.sim.players.get(id);
-      // A downed survivor only returns through a completed rescue.
+      // Down for good: no respawning back into the fight; they play the next game.
       if (!p || isDead(p)) {
-        this.joined.delete(id);
-        if (p) {
-          this.fallen.add(id);
-          this.squad.lostSurvivor();
-        }
-        this.dirty.add(id);
+        this.loseSurvivor(id);
         continue;
-      }
-      if (this.waves.phase !== 'idle' && this.waves.phase !== 'over' && atSupplyFloor(p)) {
-        this.collectSupply(p.x, p.z);
       }
       out.push({ id, x: p.x, z: p.z, vehicle: p.vehicle !== 0 });
     }
     return out;
   }
 
-  private spawn(up: { x: number; z: number }[], tick: number): boolean {
+  private approach(up: { x: number; z: number }[], beacon?: DropSite): WalkNode | undefined {
     const count = this.nodes.length;
-    if (!up.length || !count) return false;
+    if (!up.length || !count) return;
+    let closest: WalkNode | undefined;
+    let best = Infinity, valid = 0;
     // Keep the random draws first. If all miss, walk once around the remaining
     // corners from the last draw so sparse streets don't silently shrink a wave.
     let index = 0;
@@ -1068,25 +1104,35 @@ export class Zombies {
         if (nearestSq < ZOMBIE_SPAWN_NEAR ** 2) break;
       }
       if (nearestSq < ZOMBIE_SPAWN_NEAR ** 2 || nearestSq > ZOMBIE_SPAWN_FAR ** 2) continue;
-      const id = this.nextId++;
-      if (this.nextId >= ZOMBIE_ID_END) this.nextId = ZOMBIE_ID_BASE;
-      // Failed placement and a bitten bystander never consume a special slot.
-      if (this.spawnWave !== this.waves.wave) {
-        this.spawnWave = this.waves.wave;
-        this.spawnSlot = 0;
-      }
-      const strain = infectedStrain(this.waves.wave, this.spawnSlot++);
-      const brute = strain === 'brute';
-      const runner = strain === 'ordinary' && this.rng.next() < runnerShare(this.waves.wave);
-      const health = Math.round(baseHealth(runner, brute) * infectedHealth(strain) * zombieHealthScale(this.waves.wave));
-      const z: Zombie = { strain, lure: 0, lureUntil: 0, id, x: node.x, y: 0, z: node.z, yaw: this.rng.next() * Math.PI * 2, health, runner, maxHealth: health, crawling: strain === 'mire', to: node.id, nextBite: 0, biteAt: 0, downUntil: 0, diedAt: 0, wore: -1, body: brute ? ZOMBIE_BRUTE_BODY : id % PED_LOOKS };
-      if (z.crawling) z.stance = 2;
-      this.special.spawn(z, tick);
-      this.zombies.set(id, z);
-      this.living.push(z);
-      return true;
+      // Sample up to three legal approaches, leaving the normal search untouched outside the alarm.
+      if (!beacon) return node;
+      const distance = (node.x - beacon.x) ** 2 + (node.z - beacon.z) ** 2;
+      if (distance < best) { closest = node; best = distance; }
+      if (++valid >= 3 || tries >= SPAWN_TRIES - 1) break;
     }
-    return false;
+    return closest;
+  }
+
+  private spawn(up: { x: number; z: number }[], tick: number, beacon?: DropSite): boolean {
+    const node = this.approach(up, beacon);
+    if (!node) return false;
+    const id = this.nextId++;
+    if (this.nextId >= ZOMBIE_ID_END) this.nextId = ZOMBIE_ID_BASE;
+    // Failed placement and a bitten bystander never consume a special slot.
+    if (this.spawnWave !== this.waves.wave) {
+      this.spawnWave = this.waves.wave;
+      this.spawnSlot = 0;
+    }
+    const strain = infectedStrain(this.waves.wave, this.spawnSlot++);
+    const brute = strain === 'brute';
+    const runner = strain === 'ordinary' && this.rng.next() < runnerShare(this.waves.wave);
+    const health = Math.round(baseHealth(runner, brute) * infectedHealth(strain) * zombieHealthScale(this.waves.wave));
+    const z: Zombie = { scheduled: true, strain, lure: 0, lureUntil: 0, id, x: node.x, y: 0, z: node.z, yaw: this.rng.next() * Math.PI * 2, health, runner, maxHealth: health, crawling: strain === 'mire', to: node.id, nextBite: 0, biteAt: 0, downUntil: 0, diedAt: 0, wore: -1, body: brute ? ZOMBIE_BRUTE_BODY : id % PED_LOOKS };
+    if (z.crawling) z.stance = 2;
+    this.special.spawn(z, tick);
+    this.zombies.set(id, z);
+    this.living.push(z);
+    return true;
   }
 
   private specialClear(a: Pick<Zombie, 'x' | 'y' | 'z'>, b: Pick<Zombie, 'x' | 'y' | 'z'>): boolean {
@@ -1118,7 +1164,7 @@ export class Zombies {
       p.radius = z.strain === 'brute' ? 0.54 : 0.38;
       p.fixed = !!z.downUntil || (z.strain !== 'ordinary' && this.special.committed(z.id));
     }
-    // Follow-up passes handle neighbours displaced by the first. At most 32 living infected.
+    // Follow-up passes handle neighbours displaced by the first. Scratch storage covers the largest supported horde.
     for (let pass = 0; pass < 3; pass++) {
       let moved = false;
       for (let i = 0; i < living.length; i++) {
@@ -1188,6 +1234,7 @@ export class Zombies {
     const brute = z.body === ZOMBIE_BRUTE_BODY;
     const stomp = brute && !z.crawling;
     // A Brute uses the existing lunge flag for its wind-up. Stay put so the warning never follows a dodging player.
+    if (z.biteAt && this.fort.cars.resolve(z, tick, id => this.strike(id, zombieBite(this.waves.wave) * (brute ? 2 : 1), tick, true))) return;
     if (stomp && z.biteAt) {
       if (tick >= z.biteAt) {
         z.biteAt = 0;
@@ -1197,7 +1244,7 @@ export class Zombies {
           if (p.kind !== 'player' || p.vehicle || Math.abs(p.y - z.y) > PREY_LEVEL) continue;
           const distance = Math.hypot(p.x - z.x, p.z - z.z);
           if (distance > ZOMBIE_STOMP_RADIUS || !this.specialClear(z, p)) continue;
-          this.bite(p, tick, distance <= ZOMBIE_REACH ? 2 : 1);
+          this.strike(p.id, zombieBite(this.waves.wave) * (distance <= ZOMBIE_REACH ? 2 : 1), tick);
         }
       }
       return;
@@ -1233,7 +1280,33 @@ export class Zombies {
         best = Math.hypot(lured.x - z.x, lured.z - z.z);
       }
     } else if (z.lure && tick >= z.lureUntil) z.lure = 0;
+    if (this.left > 3 && best > STRAIGHT_RANGE && !z.biteAt && responsive && tick >= z.lureUntil &&
+        (!target || !this.special.marked(target.id))) {
+      const ordinary = z.strain === 'ordinary';
+      const beacon = this.drops.beacon(tick, z);
+      const pad = beacon && (ordinary || this.special.idle(z.id)) ? beacon : ordinary ? this.fort.lure(z) : undefined;
+      if (pad) {
+        const d = Math.hypot(pad.x - z.x, pad.z - z.z);
+        if (d < 1 || this.barricades.attack(z, pad.x, pad.z, tick, this.waves.wave, brute)) return;
+        const pace = (z.crawling ? ZOMBIE_CRAWL_SPEED : zombieWalkSpeed(this.waves.wave)) * TICK_DT;
+        z.yaw = Math.atan2(z.x - pad.x, z.z - pad.z);
+        if (this.tryStep(z, z.x + pace * (pad.x - z.x) / d, z.z + pace * (pad.z - z.z) / d) || !beacon) return;
+        // A wall on the direct approach: share the same sidewalk route table as pursuit.
+        const route = this.routeTo(-beacon.id, pad.x, pad.z, tick);
+        const node = this.nodes[z.to];
+        if (!node) return;
+        const next = route.next[z.to]!;
+        if (next >= 0 && Math.hypot(node.x - z.x, node.z - z.z) < NODE_ARRIVE) z.to = next;
+        const via = this.nodes[z.to]!;
+        const scale = pace / Math.max(pace, Math.hypot(via.x - z.x, via.z - z.z));
+        if (!this.barricades.attack(z, via.x, via.z, tick, this.waves.wave, brute)) {
+          this.tryStep(z, z.x + scale * (via.x - z.x), z.z + scale * (via.z - z.z));
+        }
+        return;
+      }
+    }
     if (!target) return;
+    if (target.vehicle && target.kind === 'player' && best < 5 && !z.biteAt && this.fort.cars.approach(z, target.id, tick)) return;
     if (z.strain !== 'ordinary' && this.special.act(z, target, best, tick, this.waves.wave)) return;
     const speed = z.crawling ? ZOMBIE_CRAWL_SPEED : (z.runner ? zombieRunSpeed(this.waves.wave) : zombieWalkSpeed(this.waves.wave)) * this.special.speed(z, target.id);
     let tx = target.x;
@@ -1295,7 +1368,8 @@ export class Zombies {
   private callAllies(up: readonly { x: number; z: number }[]): void {
     const phase = this.waves.phase;
     if (phase === 'idle' || phase === 'over' || !up.length) return;
-    while (this.alliesSent < ZOMBIE_ALLIES && this.spawnAlly(up)) this.alliesSent++;
+    const limit = populationLimit(ZOMBIE_ALLIES, POPULATION[this.waves.city?.stage ?? 'outbreak'].police);
+    while (this.alliesSent < limit && this.spawnAlly(up)) this.alliesSent++;
   }
 
   private spawnAlly(up: readonly { x: number; z: number }[]): boolean {

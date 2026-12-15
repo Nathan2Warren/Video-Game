@@ -20,7 +20,7 @@ export class ZombieSpectator {
     const b = this.button;
     b.type = 'button';
     b.hidden = true;
-    b.style.cssText = 'position:fixed;z-index:26;bottom:calc(14% + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);max-width:85vw;min-height:44px;padding:9px 16px;border-radius:12px;border:1px solid #6ae0cf99;color:#cbfff5;background:#08201ef2;font:600 14px system-ui;cursor:pointer;touch-action:manipulation';
+    b.style.cssText = 'position:fixed;z-index:26;bottom:calc(6px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);max-width:85vw;min-height:44px;padding:9px 16px;border-radius:12px;border:1px solid #6ae0cf99;color:#cbfff5;background:#08201ef2;font:600 14px system-ui;cursor:pointer;touch-action:manipulation';
     b.onclick = () => { this.step = 1; };
     document.body.append(b);
     window.addEventListener('keydown', this.key);
