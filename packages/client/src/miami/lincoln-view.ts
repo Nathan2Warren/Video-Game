@@ -11,6 +11,7 @@ import { geyserMesh, mirrorWaterMaterial, type Geyser } from '../fountain-water'
 import { bistroSetting } from '../lantern-cafe';
 import { lampGeometry } from './miami-lamps-view';
 import { binLidOn } from './furniture-view';
+import { theatreScreen } from './lincoln-theatre';
 import { bayfrontGeometry } from './site-geometry';
 import type { District } from './district';
 
@@ -133,6 +134,8 @@ export class LincolnView {
     const layout = lincolnWest(data);
     this.add('paving', new THREE.Mesh(mallPavers(layout.paving, field), pavers()), 360);
     yield* mallSteps(b, layout);
+    theatreScreen(b);
+    yield;
     const stone = new THREE.MeshStandardNodeMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.79 });
     stone.emissiveNode = attribute('color', 'vec3').mul(attribute('glow', 'float')).mul(this.night);
     for (const batch of b.batches.values()) {

@@ -14,6 +14,7 @@ export function load() {
     import('./record-crescent').then((m) => m.hero),
     import('./record-edison').then((m) => m.hero),
     import('./record-leslie').then((m) => m.hero),
+    import('./record-lincoln-theatre').then((m) => m.hero),
     import('./record-majestic').then((m) => m.hero),
     import('./record-mangos').then((m) => m.hero),
     import('./record-netherland').then((m) => m.hero),

@@ -2631,3 +2631,4 @@ then CC BY; no Megascans or Fab, no stylised low-poly packs; each credited here,
 No Miami-Dade County GIS geometry or county-derived values are used in these files.
 
 - **Colonie Theatre footprint via Overture, facade design estimated in game**: OpenStreetMap contributors. ODbL 1.0, https://www.openstreetmap.org/way/589360337. Files: `facades/colonie-theatre.json`.
+- **Lincoln Theatre footprint via Overture, facade design estimated in game**: OpenStreetMap contributors. ODbL 1.0, https://www.openstreetmap.org/way/120105957. Files: `facades/lincoln-theatre.json`.
