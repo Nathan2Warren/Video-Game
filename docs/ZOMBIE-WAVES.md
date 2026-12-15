@@ -18,6 +18,8 @@ Wave 1 sends two enemies at a time solo and four at a time for four survivors, e
 
 If the squad moves too far from the streets, pending infected stay in the queue and the wave gives no clear bonus. Return to a street with a connected sidewalk corner 28–70 metres from the nearest survivor. Spawning resumes at the usual pace.
 
+Sidewalk corners are spawn points. Once an infected appears, it chases across open ground and follows solid edges when blocked. Broken panels open paths over the debris. Infected stand on the remaining floors and fall to the next supporting surface if a floor collapses.
+
 Solo waves add 12 arrivals each round through wave 8. After that they add four per wave before squad scaling. Health levels off at 2.75 times base health on wave 8. Normal bite damage tops out at 30 on wave 7.
 
 ## Who spawns

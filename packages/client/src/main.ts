@@ -7703,9 +7703,9 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       }
     } else mapUi.update(null, frameDt);
     const peds = buffer.samplePeds(estimatedTick - INTERP_DELAY_TICKS, TICK_DT);
-    // Snapshots carry no height for people on foot: stand them on the Beach Club's deck, a bridge's deck, a beach.
+    // Ambient pedestrians use local decks and beaches. Infected use their simulated height, even at y=0.
     // The smuggling buyer stands on his speedboat's deck, which isn't in the physics world: he keeps the height he came with.
-    for (const p of peds) if (p.id !== BUYER_PED_ID) p.y = pedFloor(sim.physics, p.x, p.z);
+    for (const p of peds) if (!p.serverHeight && p.id !== BUYER_PED_ID) p.y = pedFloor(sim.physics, p.x, p.z);
     beachClubView.update((estimatedTick - INTERP_DELAY_TICKS) * TICK_DT, camera.position);
     beachView.update(camera.position);
     propsView.frame(serverTick());
