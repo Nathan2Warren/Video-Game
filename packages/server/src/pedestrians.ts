@@ -9,6 +9,7 @@ import {
   VENDOR,
   CHEETAH,
   carFootprintExit,
+  landShape,
   isAircraft,
   isBoat,
   isDead,
@@ -24,12 +25,16 @@ import {
   PANIC_SPEED,
   CHARRED_BODY_TICKS,
   signalAt,
+  SIGNAL_CYCLE,
+  SIGNAL_GREEN,
+  SIGNAL_AMBER,
   barred,
   KNOCKDOWN_TICKS,
   TICK_DT,
   type PedSnapshot,
   type VehicleState,
   type Rng,
+  type SimPlayer,
   type Simulation,
   type Target,
   type WalkNode,
@@ -48,6 +53,23 @@ const CAR_HALF_WIDTH = CHEETAH.halfWidth;
 const CAR_REACH = CHEETAH.halfLength + 1;
 /** The most a car's body eases someone out of it in a tick (m): 4.5 m/s, a hurried step. */
 const CAR_NUDGE = 0.15;
+/** Room for shoulders and a little personal space when passing on a three-metre sidewalk. */
+const PASS_GAP = 2 * PERSON_RADIUS + 0.28;
+const PASS_LIMIT = 0.95;
+const SIDE_STEP = 0.85 * TICK_DT;
+/** About a quarter second to turn a right angle. */
+const TURN_STEP = 6 * TICK_DT;
+/** Allow a few seconds to start even on crossings longer than one red phase at walking pace. */
+const CROSS_LOOKAHEAD = SIGNAL_CYCLE - SIGNAL_GREEN - SIGNAL_AMBER - 3;
+/** How far ahead to check for cars still driving through the light, in seconds. */
+const TRAFFIC_LOOKAHEAD = 3;
+
+/** Leave a shoulder's width on the nearer clear side, within the pavement. */
+function beside(side: number, other: number): number {
+  const right = other + PASS_GAP;
+  const left = other - PASS_GAP;
+  return left < -PASS_LIMIT || (right <= PASS_LIMIT && other <= side + 0.05) ? right : left;
+}
 
 /**
  * People on the sidewalks at once. They start anywhere on the network, so this grows with it: 16 for the mainland
@@ -173,8 +195,14 @@ interface Ped {
   speed: number;
   health: number;
   look: number;
-  /** Sideways offset from the centre line so people don't walk single file. */
+  /** Preferred distance to the right of the centre line, and the lane temporarily chosen to pass someone. */
   lane: number;
+  passLane: number | undefined;
+  /** Actual sideways offset in world space, so changing direction doesn't teleport the walker. */
+  sideX: number;
+  sideZ: number;
+  /** Next tick to check traffic at the kerb, 0 once committed to the crossing. */
+  crossAt: number;
   /** Tick fleeing ends, 0 when calm. */
   fleeUntil: number;
   fleeX: number;
@@ -254,7 +282,7 @@ export interface DogOwner {
   fleeZ: number;
 }
 
-const PED_LATER = { posted: undefined, begs: undefined, cowerUntil: undefined, pauseUntil: undefined, calling: undefined, errand: undefined, route: undefined, dwellUntil: undefined, party: undefined, act: undefined, fixedY: undefined, restY: undefined, stance: undefined, panic: undefined, bodyTicks: undefined, fly: undefined, landHurt: undefined, isle: undefined } as const;
+const PED_LATER = { passLane: undefined, sideX: 0, sideZ: 0, crossAt: 0, posted: undefined, begs: undefined, cowerUntil: undefined, pauseUntil: undefined, calling: undefined, errand: undefined, route: undefined, dwellUntil: undefined, party: undefined, act: undefined, fixedY: undefined, restY: undefined, stance: undefined, panic: undefined, bodyTicks: undefined, fly: undefined, landHurt: undefined, isle: undefined } as const;
 
 /**
  * Server-side pedestrians: people walking the sidewalk graph, waiting at crosswalks for the traffic
@@ -391,9 +419,11 @@ export class Pedestrians {
     if (this.nextId >= this.idEnd) this.nextId = this.idBase;
     const rng = isle ? this.isleRng : this.rng;
     const open = this.buried.size ? node.edges.filter((e) => !this.blocked(at, e.to)) : node.edges;
-    const to = open[rng.int(0, open.length)]!.to;
+    const edge = open[rng.int(0, open.length)]!;
+    // Keep the same random draws for everyone's pace and appearance, but never spawn in live traffic.
+    const start = force ? 0 : rng.next() * this.edgeLength(at, edge.to) * 0.8;
     const ped: Ped = {
-      id, x: node.x, y: 0, z: node.z, yaw: 0, from: at, to, s: force ? 0 : rng.next() * this.edgeLength(at, to) * 0.8,
+      id, x: node.x, y: 0, z: node.z, yaw: 0, from: at, to: edge.to, s: edge.cross === undefined ? start : 0,
       speed: PED_WALK_SPEED * (0.85 + rng.next() * 0.3), health: PED_HEALTH, look: rng.int(0, PED_LOOKS),
       lane: (rng.next() - 0.5) * 1.4, fleeUntil: 0, fleeX: 0, fleeZ: 0, diedAt: 0, downUntil: 0, kvx: 0, kvz: 0, ox: 0, oz: 0,
       knockAt: 0, fight: 0, fightUntil: 0, nextPunch: 0, punchAt: 0, ...PED_LATER,
@@ -670,17 +700,125 @@ export class Pedestrians {
     return barred(sim.physics.bridges, sim.bridgeStates, sim.physics.bridgeAngles, p.x, p.z, p.x + ((b.x - a.x) / len) * 0.6, p.z + ((b.z - a.z) / len) * 0.6);
   }
 
-  private place(p: Ped): void {
+  /** Pick a side once someone is in our path. Keep it until we're a stride past them, even when overtaking. */
+  private passingLane(p: Ped, dx: number, dz: number, tick: number): number | undefined {
+    let nearest = 3.4;
+    let lane: number | undefined;
+    const side = -dz * p.sideX + dx * p.sideZ;
+    const consider = (other: Ped | SimPlayer): void => {
+      const x = other.x - p.x;
+      const z = other.z - p.z;
+      if (Math.abs(x) > 4 || Math.abs(z) > 4 || Math.abs(other.y - p.y) > 1) return;
+      const ahead = x * dx + z * dz;
+      if (ahead < (p.passLane === undefined ? 0 : -PASS_GAP) || ahead >= nearest) return;
+      // On the same path in opposite directions, split the gap about a common midpoint. Both compute it
+      // from their preferred lines, not each other's moving position, even when one has no room on the outside.
+      if ('lane' in other && other.from === p.to && other.to === p.from && other.speed > 0 && !other.crossAt &&
+          !other.pauseUntil && !other.dwellUntil && other.fleeUntil <= tick && !other.fight) {
+        const separation = p.lane + other.lane;
+        if (Math.abs(separation) >= PASS_GAP) return;
+        const limit = PASS_LIMIT - PASS_GAP / 2;
+        const middle = Math.max(-limit, Math.min(limit, (p.lane - other.lane) / 2));
+        lane = middle + (separation < 0 ? -PASS_GAP : PASS_GAP) / 2;
+        nearest = ahead;
+        return;
+      }
+      const across = -x * dz + z * dx;
+      const theirLane = side + across;
+      if (Math.abs(theirLane - p.lane) >= PASS_GAP) return;
+      // For a stationary person or slower walker, take the nearer clear side.
+      lane = beside(side, theirLane);
+      nearest = ahead;
+    };
+    for (const other of this.alive) {
+      if (other !== p && other.health > 0 && !other.downUntil && !other.fly) consider(other);
+    }
+    for (const player of this.sim.players.values()) {
+      if (!player.vehicle && !isDead(player)) consider(player);
+    }
+    return lane;
+  }
+
+  /** On arrival, leave room beside someone already at this kerb or shop. Only the newcomer adjusts. */
+  private standingLane(p: Ped): number | undefined {
+    for (const other of this.alive) {
+      if (other === p || other.health <= 0 || other.downUntil || !(other.crossAt || other.dwellUntil)) continue;
+      if (p.from !== other.from || p.s !== other.s || (p.s !== 0 && p.to !== other.to)) continue;
+      const a = this.nodes[p.from]!;
+      const b = this.nodes[p.to]!;
+      const len = this.edgeLength(p.from, p.to);
+      const dx = (b.x - a.x) / len;
+      const dz = (b.z - a.z) / len;
+      const side = -dz * p.sideX + dx * p.sideZ;
+      const theirs = -dz * other.sideX + dx * other.sideZ;
+      if (Math.abs(side - theirs) < PASS_GAP) return beside(side, theirs);
+    }
+    return undefined;
+  }
+
+  private place(p: Ped, tick?: number, waiting = false): void {
     const a = this.nodes[p.from]!;
     const b = this.nodes[p.to]!;
     const len = Math.hypot(b.x - a.x, b.z - a.z) || 1;
     const dx = (b.x - a.x) / len;
     const dz = (b.z - a.z) / len;
     const t = Math.min(1, p.s / len);
-    // The driver's-right convention: (-dz, dx) is to the walker's right.
-    p.x = a.x + (b.x - a.x) * t - dz * p.lane + p.ox;
-    p.z = a.z + (b.z - a.z) * t + dx * p.lane + p.oz;
-    p.yaw = Math.atan2(-dx, -dz);
+    // Spread checks over four ticks. Only a calm walker gives way, never someone fleeing or at a post.
+    if (tick === undefined || p.fleeUntil > tick) p.passLane = undefined;
+    else if (!waiting && (tick + p.id) % 4 === 0) p.passLane = this.passingLane(p, dx, dz, tick);
+    // (-dz, dx) is to the walker's right. Ease the offset around bends as well as around people.
+    const lane = p.passLane ?? p.lane;
+    const sx = -dz * lane - p.sideX;
+    const sz = dx * lane - p.sideZ;
+    const delta = sx * sx + sz * sz;
+    if (tick !== undefined && delta > SIDE_STEP * SIDE_STEP) {
+      const k = SIDE_STEP / Math.sqrt(delta);
+      p.sideX += sx * k;
+      p.sideZ += sz * k;
+    } else {
+      p.sideX = -dz * lane;
+      p.sideZ = dx * lane;
+    }
+    const x = a.x + (b.x - a.x) * t + p.sideX + p.ox;
+    const z = a.z + (b.z - a.z) * t + p.sideZ + p.oz;
+    if (tick === undefined || p.fleeUntil > tick) p.yaw = Math.atan2(-dx, -dz);
+    else if (!waiting && (x !== p.x || z !== p.z)) this.face(p, Math.atan2(p.x - x, p.z - z));
+    p.x = x;
+    p.z = z;
+  }
+
+  /** Follow the actual direction of travel, including the diagonal stride while stepping aside. */
+  private face(p: Ped, yaw: number): void {
+    const delta = yaw - p.yaw;
+    const shortest = Math.abs(delta) > Math.PI ? Math.atan2(Math.sin(delta), Math.cos(delta)) : delta;
+    p.yaw = Math.abs(shortest) <= TURN_STEP ? yaw : p.yaw + Math.sign(shortest) * TURN_STEP;
+  }
+
+  /** A red light doesn't guarantee the first few steps are clear. Project the walk relative to each moving car
+   * in its own forward/right frame, including reverse and sideways slip. Only checked before stepping off. */
+  private trafficComing(p: Ped, len: number): boolean {
+    const a = this.nodes[p.from]!;
+    const b = this.nodes[p.to]!;
+    const vx = ((b.x - a.x) / len) * p.speed;
+    const vz = ((b.z - a.z) / len) * p.speed;
+    const horizon = Math.min(TRAFFIC_LOOKAHEAD, len / p.speed);
+    for (const v of this.sim.vehicles.values()) {
+      if (Math.abs(v.speed) + Math.abs(v.lateral) < 0.5 || Math.abs(v.y - p.y) > 1.5 || isBoat(v) || isAircraft(v)) continue;
+      const x = p.x - v.x;
+      const z = p.z - v.z;
+      const reach = (Math.abs(v.speed) + Math.abs(v.lateral) + p.speed) * horizon + 8;
+      if (Math.abs(x) > reach || Math.abs(z) > reach) continue;
+      const fx = -Math.sin(v.yaw);
+      const fz = -Math.cos(v.yaw);
+      const along = x * fx + z * fz;
+      const side = -x * fz + z * fx;
+      const endAlong = along + (vx * fx + vz * fz - v.speed) * horizon;
+      const endSide = side + (-vx * fz + vz * fx - v.lateral) * horizon;
+      const shape = landShape(v);
+      const margin = PERSON_RADIUS + 0.3;
+      if (segmentInBox(along, side, endAlong, endSide, { x: 0, z: 0, ex: shape.halfLength + margin, ez: shape.halfWidth + margin })) return true;
+    }
+    return false;
   }
 
   /**
@@ -880,6 +1018,7 @@ export class Pedestrians {
       return;
     }
     p.pauseUntil = 0;
+    p.crossAt = 0;
     const calm = p.fleeUntil <= tick;
     // Some people are the kind who freeze (a fixed share, by who they are), the rest run.
     if (mayCower && calm && Math.hypot(p.x - x, p.z - z) < COWER_RANGE && freezes(p.id)) {
@@ -941,6 +1080,9 @@ export class Pedestrians {
       p.from = p.to;
       p.to = from;
       p.s = Math.max(0, len - p.s);
+      p.crossAt = 0;
+      p.lane = -p.lane;
+      p.passLane = undefined;
       p.errand = p.route = p.dwellUntil = undefined;
     }
   }
@@ -1047,7 +1189,10 @@ export class Pedestrians {
       }
       if (fleeing && p.errand !== undefined) p.errand = p.route = p.dwellUntil = undefined;
       if (p.dwellUntil !== undefined) {
-        if (tick < p.dwellUntil) continue;
+        if (tick < p.dwellUntil) {
+          if (p.passLane !== undefined) this.place(p, tick, true);
+          continue;
+        }
         // Done here: on to the next errand, or off wandering from this edge.
         p.dwellUntil = p.errand = p.route = undefined;
         if (this.rng.next() < NEXT_ERRAND_CHANCE) this.plan(p);
@@ -1055,16 +1200,35 @@ export class Pedestrians {
       if (!fleeing && p.speed > PED_WALK_SPEED * 1.2) p.speed = PED_WALK_SPEED * (0.85 + this.rng.next() * 0.3);
       const len = this.edgeLength(p.from, p.to);
       const edge = this.nodes[p.from]!.edges.find((e) => e.to === p.to);
-      // Wait at the kerb for the walk signal (the crossed traffic on red); the frightened just run.
-      if (edge?.cross !== undefined && p.s < 0.05 && !fleeing && signalAt(edge.junction, edge.cross, seconds) !== 'red') continue;
+      // Take a beat to look before crossing. Don't start late in the red, or stop in the road when it changes.
+      if (edge?.cross !== undefined && p.s === 0 && !fleeing) {
+        if (!p.crossAt) p.passLane = this.standingLane(p);
+        if (p.passLane !== undefined) this.place(p, tick, true);
+        const a = this.nodes[p.from]!;
+        const b = this.nodes[p.to]!;
+        this.face(p, Math.atan2(a.x - b.x, a.z - b.z));
+        const checkAt = tick + 8 + ((p.id * 7) % 13);
+        if (!p.crossAt || signalAt(edge.junction, edge.cross, seconds) !== 'red') {
+          p.crossAt = checkAt;
+          continue;
+        }
+        if (tick < p.crossAt) continue;
+        const need = Math.min(CROSS_LOOKAHEAD, len / p.speed + 0.5);
+        if (signalAt(edge.junction, edge.cross, seconds + need) !== 'red' || this.trafficComing(p, len)) {
+          p.crossAt = checkAt;
+          continue;
+        }
+      }
       // A bridge's gates down ahead (or a raised leaf's end): wait there until it's down and they lift.
       if (this.gated(p)) continue;
+      p.crossAt = 0;
       p.s += p.speed * TICK_DT;
       const spot = p.errand === undefined ? undefined : this.spots[p.errand];
       if (spot && p.from === spot.from && p.to === spot.to && p.s >= spot.s) {
         // There: stop at the shopfront and face it for a while.
         p.s = spot.s;
-        this.place(p);
+        this.place(p, tick);
+        p.passLane = this.standingLane(p);
         p.yaw = spot.yaw;
         p.dwellUntil = tick + DWELL_MIN_TICKS + this.rng.int(0, DWELL_SPREAD_TICKS);
         continue;
@@ -1074,14 +1238,15 @@ export class Pedestrians {
         const prev = p.from;
         p.from = p.to;
         p.to = this.choose(p, prev, fleeing);
+        p.passLane = undefined;
         // Arriving at a crosswalk kerb: stop on it rather than carrying the overshoot across.
         const next = this.nodes[p.from]!.edges.find((e) => e.to === p.to);
         if (next?.cross !== undefined && !fleeing) p.s = 0;
-        else if (!fleeing && p.errand === undefined && !this.nodes[prev]!.edges.find((e) => e.to === p.from)?.cross && this.rng.next() < LOITER_CHANCE) {
+        else if (!fleeing && p.errand === undefined && edge?.cross === undefined && this.rng.next() < LOITER_CHANCE) {
           p.pauseUntil = tick + LOITER_MIN_TICKS + this.rng.int(0, LOITER_SPREAD_TICKS);
         }
       }
-      this.place(p);
+      this.place(p, tick);
     }
     this.keepOutOfCars();
     this.alive.length = 0;
@@ -1314,7 +1479,7 @@ export class Pedestrians {
     w.fleeX = p.fleeX;
     w.fleeZ = p.fleeZ;
     // Standing still: waiting at a kerb or a bridge, loitering, or lingering at a shopfront.
-    w.speed = w.down || w.cowering || (p.pauseUntil ?? 0) > tick || (p.dwellUntil ?? 0) > tick || p.posted ? 0 : p.speed;
+    w.speed = w.down || w.cowering || p.crossAt || (p.pauseUntil ?? 0) > tick || (p.dwellUntil ?? 0) > tick || p.posted ? 0 : p.speed;
     return w;
   }
   private readonly walkerScratch: DogOwner = { x: 0, y: 0, z: 0, yaw: 0, speed: 0, alive: true, down: false, fleeing: false, cowering: false, fleeX: 0, fleeZ: 0 };

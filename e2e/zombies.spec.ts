@@ -2,7 +2,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { TICK_HZ } from '../packages/shared/src/constants';
 import type { ZombieStateMessage } from '../packages/shared/src/net/zombie-codec';
 import { SUPPLY_BOOST, SUPPLY_SCRAP } from '../packages/shared/src/zombies/supply-sites';
-import { expect as baseExpect, test, type BrowserContext, type Page } from './fixtures';
+import { expect as baseExpect, test, type Page } from './fixtures';
 
 const expect = baseExpect.configure({ timeout: 30_000 });
 
@@ -12,17 +12,16 @@ const expect = baseExpect.configure({ timeout: 30_000 });
 const PORT = 8803;
 const SERVER = `http://127.0.0.1:${PORT}`;
 let server: ChildProcess | undefined;
-// Closed in afterAll, pass or fail, so its page stops rendering under the next spec.
-let context: BrowserContext | undefined;
 
 async function startCity() {
   server = spawn('pnpm', ['--filter', '@game/server', 'exec', 'tsx', 'src/main.ts'], { env: { ...process.env, PORT: String(PORT), MARINE: '0', PEDS: '16', POLICE: '1' }, stdio: 'ignore' });
   await expect.poll(async () => (await fetch(`${SERVER}/healthz`).catch(() => null))?.ok ?? false, { timeout: 60_000, intervals: [250] }).toBe(true);
 }
 
-test.afterAll(async () => {
-  await context?.close();
+// The fixture closes the pages. Stop the city too before running the two-client test.
+test.afterEach(() => {
   server?.kill('SIGTERM');
+  server = undefined;
 });
 
 interface GameDebug {
@@ -50,7 +49,7 @@ const setYaw = (page: Page, yaw: number) => page.evaluate((y) => (window as unkn
 test('a player who joins a Zombie Survival room finds the city going on, police fighting the outbreak, and can still move once the wave comes', async ({ browser }) => {
   test.setTimeout(180_000);
   await startCity();
-  context = await browser.newContext({ viewport: { width: 480, height: 270 } });
+  const context = await browser.newContext({ viewport: { width: 480, height: 270 } });
   const page = await context.newPage();
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -109,6 +108,8 @@ test('a supply case pays once and both players see the scout interrupt and finis
     const before = await game(scout, (g) => g.zombies.state!);
     expect(before.squad.searched).toBe(0);
     await expect(scout.locator('.zb-guide')).toContainText('Low Tide');
+    // Wait out the initial shader build before timing movement on a software renderer.
+    await expect.poll(() => game(scout, (g) => g.pedsWarm && g.compileInFlight === 0), { timeout: 60_000 }).toBe(true);
     await setYaw(scout, Math.PI);
     await game(scout, (g) => g.press('KeyW', true));
     // Stop on the case in the browser, without waiting for a server round trip to release the movement key.
@@ -175,26 +176,28 @@ test('a supply case pays once and both players see the scout interrupt and finis
     }
     expect(room.tick).toBeLessThan(interrupted);
 
-    const finish = await start();
-    expect(finish).toBeGreaterThan(interrupted);
     const snapshots = await Promise.all(team.map((page) => game(page, (g) => g.snapshots)));
-    // The two software renderers still compete for the same CPU. Pace the
-    // observer to the renewal cadence during the hold. The scout's input loop,
-    // server clock and both sockets run normally. Check live progress on B too.
-    const timer = await game(teammate, (g) => window.setInterval(() => { g.frameBudget = 1; }, 500));
+    // Leave CPU for the scout's half-second renewals from the first frame of the
+    // second hold. The observer draws once a second, but receives every snapshot.
+    const timer = await game(teammate, (g) => {
+      g.frameBudget = 0;
+      return window.setInterval(() => { g.frameBudget = 1; }, 1000);
+    });
     try {
+      const finish = await start();
+      expect(finish).toBeGreaterThan(interrupted);
       await Promise.all([
         expect.poll(async () => (await squad(scout)).upgraded, { timeout: 60_000 }).toBe(1),
         expect.poll(() => teammate.locator('.zb-channel progress').evaluate((el: HTMLProgressElement) =>
           el.value >= el.max / 4 && el.value < el.max && !el.closest('[hidden]'))).toBe(true),
       ]);
+      expect(room.tick).toBeGreaterThanOrEqual(finish);
     } finally {
       await teammate.evaluate((id) => {
         window.clearInterval(id);
         (window as unknown as { __game: GameDebug }).__game.frameBudget = null;
       }, timer);
     }
-    expect(room.tick).toBeGreaterThanOrEqual(finish);
     await game(scout, (g) => g.press('KeyE', false));
     for (const [i, page] of team.entries()) {
       await expect.poll(() => squad(page)).toMatchObject({ searched: 1, upgraded: 1, channel: null });

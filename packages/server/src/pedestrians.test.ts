@@ -151,9 +151,10 @@ describe('pedestrians', () => {
     room.step();
     const sawTick = room.tick;
     const yaw = Math.atan2(-(victim.x - (victim.x + 0.55)), -(victim.z - (victim.z + 8)));
-    // The victim is 1.5 m further on by the time the shot arrives.
+    // Displace the body itself by 1.5 m. A lane preference now takes several strides to reach.
     const before = victim.x;
-    victim.lane += 1.5;
+    victim.x += 1.5;
+    victim.ox += 1.5;
     room.step();
     room.step();
     expect(Math.abs(victim.x - before)).toBeGreaterThan(1.2);
