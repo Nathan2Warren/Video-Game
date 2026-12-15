@@ -73,6 +73,7 @@ export class InputSampler {
   onPolice: (() => void) | null = null;
   /** The photo key (I): opens photo mode, which swallows every key and click while it is on (photo-mode.ts). */
   onPhoto: (() => void) | null = null;
+  tossPrimary: (() => number | undefined) | null = null;
   /** F: which throw weapon to take out next (the one after the one in hand), or undefined for none carried. */
   nextThrowable: (() => number | undefined) | null = null;
   /** Flying a drone: its remote's weapon slot, which Escape sends to come back to the body (null when not flying). */
@@ -417,7 +418,11 @@ export class InputSampler {
       }
       if (code === 'Tab') this.onWeaponMenu?.(true);
       if (code === 'KeyX') this.flarePressed = true;
-      if (code === 'KeyG') this.detonatePressed = true;
+      if (code === 'KeyG') {
+        const toss = this.tossPrimary?.();
+        if (toss === undefined) this.detonatePressed = true;
+        else this.select = toss;
+      }
       if (code === 'Mouse2') this.rightDown();
       if (code === 'KeyI') this.onPhoto?.();
       if (code === 'KeyP') {
