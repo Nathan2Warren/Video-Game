@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three/webgpu';
 import { cabinHead, CABINS, Pane, paneAt, POLICE_CABIN, SHATTERED, withPane } from '@game/shared';
 import { CAR_GLASS_FX, CarGlassView, glassChanges, panePoint, pebbleGeometry, splatShape } from './car-glass-view';
+import { resolveGore } from './gore';
 import { withPanes } from './car-fleet';
 import { cabinFor, POLICE_STYLE, STYLES } from './car-styles';
 
@@ -101,6 +102,36 @@ describe('car glass view', () => {
       expect(Math.abs(q.x) + Math.abs(q.z)).toBeLessThan(1e-6);
     }
     expect(onRoad).toBeGreaterThan(0);
+  });
+});
+
+describe.each(['off', 'reduced'] as const)('car glass with gore %s', (setting) => {
+  const c = CABINS[1]!;
+  const car = { id: 3, x: 0, y: 0, z: 0, yaw: 0, glass: 0 };
+  const makeView = () => new CarGlassView('high', (_car, out) => out.identity(), () => c, resolveGore('high', '?gore=' + setting));
+
+  it('keeps the entry crack and sound without marking the cabin or exit pane', () => {
+    const view = makeView();
+    view.sync([car], [], false);
+    const [x, y, z] = cabinHead(c);
+    const sounds = view.sync([{ ...car, glass: withPane(0, Pane.Windscreen, 1) }], [
+      { shooter: 4, from: [x, y + 0.1, z - 8], to: [x, y, z], target: 0, head: true, car: car.id, seated: true },
+    ], true);
+    expect(sounds).toMatchObject([{ shattered: false }]);
+    expect(view.markCount, setting).toBe(1);
+    expect(view.bloodCount).toBe(0);
+    view.dispose();
+  });
+
+  it('keeps the torn sheet, breaking sounds and side shards without rim blood', () => {
+    const view = makeView();
+    view.sync([car], [], false);
+    const glass = withPane(withPane(0, Pane.Windscreen, SHATTERED), Pane.FrontRight, SHATTERED);
+    expect(view.sync([{ ...car, glass }], [], true)).toMatchObject([{ shattered: true }, { shattered: true }]);
+    expect(view.livePebbles).toBeGreaterThan(0);
+    expect(view.markCount, setting).toBe(1);
+    expect(view.bloodCount).toBe(0);
+    view.dispose();
   });
 });
 
