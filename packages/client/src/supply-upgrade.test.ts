@@ -13,6 +13,32 @@ describe('Supply upgrade input', () => {
     expect(commands.slice(60)).toEqual([-1]);
   });
 
+  it('shares the renewal deadline with snapshots when draws stall, without starting or reviving a hold', () => {
+    const commands: number[] = [];
+    const control = new UpgradeHold((site) => commands.push(site));
+    control.maintain(0, true, 2);
+    expect(commands).toEqual([]);
+    control.sample(1, true, 2, false);
+    control.maintain(2, true, -1); // Still awaiting confirmation.
+    for (let tick = 4; tick <= 2 * TICK_HZ + 4; tick += 2) control.maintain(tick, true, 2);
+    control.sample(2 * TICK_HZ + 4, true, 2, true);
+    expect(commands).toEqual([2, 2, 2, 2, 2]);
+    control.maintain(66, true, -1);
+    control.maintain(90, true, 2);
+    control.sample(91, true, 2, false);
+    expect(commands).toEqual([2, 2, 2, 2, 2, -1]);
+    expect(control.needsRelease).toBe(true);
+  });
+
+  it('releases between frames even when a confirmation is late', () => {
+    const commands: number[] = [];
+    const control = new UpgradeHold((site) => commands.push(site));
+    control.sample(1, true, 0, false);
+    control.maintain(2, false, -1);
+    control.maintain(20, false, 0);
+    expect(commands).toEqual([0, -1]);
+  });
+
   it('requires a fresh press after the server interrupts or the player leaves the console', () => {
     const commands: number[] = [];
     const control = new UpgradeHold((site) => commands.push(site));

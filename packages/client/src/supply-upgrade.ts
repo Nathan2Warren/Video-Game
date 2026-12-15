@@ -111,10 +111,13 @@ export class SupplyUpgradeUi {
     }
   }
 
-  renewRescue(state: ZombieStateMessage | null, tick: number, key: boolean, busy: boolean): void {
+  snapshot(state: ZombieStateMessage | null, tick: number, key: boolean, busy: boolean): void {
+    if (document.hidden) return this.release();
     const r = state?.rescue;
-    const held = !busy && !document.hidden && (key || this.pointer !== null);
+    const active = state?.squad.channel;
+    const held = !busy && (key || this.pointer !== null);
     this.rescue.maintain(tick, held, r && r.helper === this.id ? r.patient : -1);
+    this.hold.maintain(tick, held, active?.player === this.id ? active.site : -1);
   }
 
   frame(active: SupplyChannel | null | undefined, tick: number): void {
