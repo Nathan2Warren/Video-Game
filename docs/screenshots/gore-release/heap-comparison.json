@@ -1,0 +1,266 @@
+[
+  {
+    "afterExits": 2,
+    "instances": {
+      "DamageSounds": 0,
+      "GameAudio": 0,
+      "DamagePreview": 0,
+      "Wounds": 0,
+      "Ragdolls": 0,
+      "Gore": 0,
+      "WebGPURenderer": 1,
+      "Scene": 2
+    },
+    "totals": {
+      "synthetic": {
+        "count": 31,
+        "bytes": 0
+      },
+      "native": {
+        "count": 101720,
+        "bytes": 150173514
+      },
+      "string": {
+        "count": 974743,
+        "bytes": 6443696
+      },
+      "object shape": {
+        "count": 36161,
+        "bytes": 2029324
+      },
+      "code": {
+        "count": 262754,
+        "bytes": 39901924
+      },
+      "array": {
+        "count": 40410,
+        "bytes": 3577596
+      },
+      "number": {
+        "count": 923384,
+        "bytes": 10415868
+      },
+      "symbol": {
+        "count": 65,
+        "bytes": 208
+      },
+      "closure": {
+        "count": 28732,
+        "bytes": 840476
+      },
+      "object": {
+        "count": 192224,
+        "bytes": 8973952
+      },
+      "concatenated string": {
+        "count": 2025,
+        "bytes": 40500
+      },
+      "sliced string": {
+        "count": 861,
+        "bytes": 17220
+      },
+      "regexp": {
+        "count": 37,
+        "bytes": 888
+      }
+    }
+  },
+  {
+    "afterExits": 12,
+    "instances": {
+      "DamageSounds": 0,
+      "GameAudio": 0,
+      "DamagePreview": 0,
+      "Wounds": 0,
+      "Ragdolls": 0,
+      "Gore": 0,
+      "WebGPURenderer": 1,
+      "Scene": 2
+    },
+    "totals": {
+      "synthetic": {
+        "count": 31,
+        "bytes": 0
+      },
+      "native": {
+        "count": 111132,
+        "bytes": 152029525
+      },
+      "string": {
+        "count": 975868,
+        "bytes": 6444688
+      },
+      "object shape": {
+        "count": 38590,
+        "bytes": 2137000
+      },
+      "code": {
+        "count": 300737,
+        "bytes": 48950472
+      },
+      "array": {
+        "count": 41044,
+        "bytes": 3591724
+      },
+      "number": {
+        "count": 924498,
+        "bytes": 10425492
+      },
+      "symbol": {
+        "count": 65,
+        "bytes": 208
+      },
+      "closure": {
+        "count": 28732,
+        "bytes": 840476
+      },
+      "object": {
+        "count": 194305,
+        "bytes": 9015836
+      },
+      "concatenated string": {
+        "count": 2034,
+        "bytes": 40680
+      },
+      "sliced string": {
+        "count": 861,
+        "bytes": 17220
+      },
+      "regexp": {
+        "count": 37,
+        "bytes": 888
+      }
+    }
+  },
+  {
+    "type": "kinds",
+    "largestIncreases": [
+      {
+        "kind": "code",
+        "count": 37983,
+        "bytes": 9048548
+      },
+      {
+        "kind": "native",
+        "count": 9412,
+        "bytes": 1856011
+      },
+      {
+        "kind": "object shape",
+        "count": 2429,
+        "bytes": 107676
+      },
+      {
+        "kind": "object",
+        "count": 2081,
+        "bytes": 41884
+      },
+      {
+        "kind": "array",
+        "count": 634,
+        "bytes": 14128
+      },
+      {
+        "kind": "number",
+        "count": 1114,
+        "bytes": 9624
+      },
+      {
+        "kind": "string",
+        "count": 1125,
+        "bytes": 992
+      },
+      {
+        "kind": "concatenated string",
+        "count": 9,
+        "bytes": 180
+      },
+      {
+        "kind": "synthetic",
+        "count": 0,
+        "bytes": 0
+      },
+      {
+        "kind": "symbol",
+        "count": 0,
+        "bytes": 0
+      },
+      {
+        "kind": "closure",
+        "count": 0,
+        "bytes": 0
+      },
+      {
+        "kind": "sliced string",
+        "count": 0,
+        "bytes": 0
+      }
+    ]
+  },
+  {
+    "type": "stats",
+    "largestIncreases": [
+      {
+        "kind": "code system / InstructionStream",
+        "count": 3248,
+        "bytes": 6115680
+      },
+      {
+        "kind": "code system / TrustedByteArray",
+        "count": 6740,
+        "bytes": 1453264
+      },
+      {
+        "kind": "native blink::NetworkResourcesData::ResourceData",
+        "count": 4241,
+        "bytes": 1255336
+      },
+      {
+        "kind": "code system / FeedbackVector",
+        "count": 2733,
+        "bytes": 579620
+      },
+      {
+        "kind": "native system / WeakArrayList",
+        "count": 1357,
+        "bytes": 413804
+      },
+      {
+        "kind": "code system / ProtectedFixedArray",
+        "count": 493,
+        "bytes": 295544
+      },
+      {
+        "kind": "code system / Code",
+        "count": 3248,
+        "bytes": 233856
+      },
+      {
+        "kind": "code system / LoadHandler",
+        "count": 12677,
+        "bytes": 203904
+      },
+      {
+        "kind": "object shape system / Map",
+        "count": 1385,
+        "bytes": 55400
+      },
+      {
+        "kind": "code (constant elements)",
+        "count": -52,
+        "bytes": 55312
+      },
+      {
+        "kind": "code system / AllocationSite",
+        "count": 2628,
+        "bytes": 42048
+      },
+      {
+        "kind": "native blink::ScriptTimingInfo",
+        "count": 309,
+        "bytes": 42024
+      }
+    ]
+  }
+]

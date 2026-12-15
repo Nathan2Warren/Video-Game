@@ -1,0 +1,144 @@
+{
+    "ranges": [
+        {
+            "name": "muted",
+            "time": 0,
+            "max": [
+                0,
+                0
+            ],
+            "layers": []
+        },
+        {
+            "name": "outside range",
+            "time": 0.357,
+            "max": [
+                0,
+                0
+            ],
+            "layers": []
+        },
+        {
+            "name": "human",
+            "time": 0.757,
+            "max": [
+                0.24695,
+                0.10608
+            ],
+            "layers": [
+                "impact",
+                "cry",
+                "fabric"
+            ]
+        },
+        {
+            "name": "infected",
+            "time": 1.861,
+            "max": [
+                0.14242,
+                0.33158
+            ],
+            "layers": [
+                "impact",
+                "rasp",
+                "wet"
+            ]
+        },
+        {
+            "name": "body",
+            "time": 3.067,
+            "max": [
+                0.45969,
+                0.45969
+            ],
+            "layers": [
+                "body"
+            ]
+        },
+        {
+            "name": "sole",
+            "time": 3.872,
+            "max": [
+                0.04467,
+                0.01936
+            ],
+            "layers": [
+                "step"
+            ]
+        },
+        {
+            "name": "sole",
+            "time": 4.352,
+            "max": [
+                0.04732,
+                0.11009
+            ],
+            "layers": [
+                "step"
+            ]
+        },
+        {
+            "name": "drop",
+            "time": 4.923,
+            "max": [
+                0.02029,
+                0.00871
+            ],
+            "layers": [
+                "drop"
+            ]
+        },
+        {
+            "name": "drop",
+            "time": 5.387,
+            "max": [
+                0.02013,
+                0.04683
+            ],
+            "layers": [
+                "drop"
+            ]
+        },
+        {
+            "name": "piece",
+            "time": 5.851,
+            "max": [
+                0.07378,
+                0.07376
+            ],
+            "layers": [
+                "piece"
+            ]
+        },
+        {
+            "name": "indoors",
+            "time": 6.672,
+            "max": [
+                0.23559,
+                0.23945
+            ],
+            "layers": [
+                "impact",
+                "cry",
+                "fabric"
+            ]
+        }
+    ],
+    "counts": {
+        "voices": 0,
+        "peak": 3,
+        "limit": 5,
+        "actors": 5,
+        "played": {
+            "impact": 3,
+            "cry": 2,
+            "fabric": 2,
+            "rasp": 1,
+            "wet": 1,
+            "body": 1,
+            "step": 2,
+            "drop": 2,
+            "piece": 1
+        }
+    }
+}

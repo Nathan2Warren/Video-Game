@@ -64,6 +64,7 @@ export class TransferMarks {
   private opacity: THREE.InstancedBufferAttribute;
   private tile: THREE.InstancedBufferAttribute;
   private matrix = new THREE.Matrix4();
+  private narrow = new THREE.Vector3(0.62, 1, 1);
 
   constructor(readonly cap: number, private fade: number) {
     this.atlas.colorSpace = THREE.SRGBColorSpace;
@@ -93,9 +94,13 @@ export class TransferMarks {
       const alpha = markAlpha(now - d.born, this.fade);
       if (!alpha || !owns(d.receiver)) continue;
       const frame = d.receiver.localToWorld;
-      this.mesh.setMatrixAt(n, frame ? this.matrix.multiplyMatrices(frame, d.matrix) : d.matrix);
-      this.tile.setX(n, tiles.indexOf(d.kind));
-      this.opacity.setX(n, d.strength * alpha);
+      const glass = d.receiver.material === 'glass';
+      const smear = d.kind === 'splash' && frame && !glass;
+      const matrix = frame ? this.matrix.multiplyMatrices(frame, d.matrix) : d.matrix;
+      if (frame && glass && d.kind === 'splash') matrix.scale(this.narrow);
+      this.mesh.setMatrixAt(n, matrix);
+      this.tile.setX(n, tiles.indexOf(smear ? 'drag' : d.kind));
+      this.opacity.setX(n, d.strength * alpha * (glass ? 0.55 : 1));
       this.items[n++] = d;
     }
     this.items.length = this.mesh.count = n;

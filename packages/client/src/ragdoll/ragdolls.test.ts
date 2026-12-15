@@ -77,6 +77,8 @@ describe('ragdolls', () => {
 
   it('falls on death, lies on the ground with its joints together, and goes to sleep', () => {
     const r = new Ragdolls(physics, 8);
+    const landings: string[] = [];
+    r.onBodyContact = key => landings.push(key);
     const { root, bones } = avatar(3);
     const thighLength = at(bones.get('L_Thigh')!).distanceTo(at(bones.get('L_Calf')!));
     expect(run(r, root, person(), 0.1)).toBe('anim');
@@ -95,11 +97,13 @@ describe('ragdolls', () => {
     let bodies = 0;
     r.world.bodies.forEach(() => bodies++);
     expect(bodies).toBe(0);
+    expect(landings).toEqual(['p7']);
     // A shot wakes it again.
     r.shot({ tick: 300, target: 7, from: [spawn.x + 5, 1, spawn.z], to: [pelvis.x, pelvis.y, pelvis.z], head: false });
     expect(r.active).toBe(1);
     run(r, root, person({ alive: false }), 0.3);
     expect(at(bones.get('Pelvis')!).distanceTo(pelvis)).toBeGreaterThan(0.01);
+    expect(landings).toEqual(['p7']);
     r.dispose();
   });
 

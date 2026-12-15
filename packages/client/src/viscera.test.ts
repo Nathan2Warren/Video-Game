@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { Object3D, Plane, SkinnedMesh, Vector3, Vector4 } from 'three/webgpu';
+import { Camera, DynamicDrawUsage, type Mesh, MeshBasicMaterial, Object3D, Plane, SkinnedMesh, Vector3, Vector4 } from 'three/webgpu';
 import { SpillMotion, type Socket } from './spill-motion';
 import type { Wound } from './wounds';
+import { Interior } from './spill-interior';
 import { Viscera } from './viscera';
 import { openingAt } from './wound-surface';
 
@@ -44,6 +45,56 @@ describe('anatomical selection', () => {
 });
 
 describe('connected motion', () => {
+  it('matches Three normals and a fresh mesh across motion, a release, compact poses and reuse', () => {
+    const material = new MeshBasicMaterial();
+    const surface = new Interior(material);
+    const frame = torso();
+    const motion = new SpillMotion(true);
+    const geometry = surface.mesh.geometry;
+    const index = geometry.getIndex()!;
+    // The initial anchor jump resets to compact. Compare two subsequent moving frames.
+    motion.update(frame, floor, [], 1 / 30);
+    for (let i = 0; i < 6; i++) {
+      const compact = i === 3;
+      const infected = i < 4;
+      const seed = i < 5 ? -19 : 8;
+      motion.update(frame, compact ? null : floor, [], 1 / 30);
+      const draw = (target: Interior) => target.draw(frame, infected, seed, floor, motion, [], i === 2);
+      const version = index.version;
+      draw(surface);
+      if (i === 1) {
+        expect(index.version).toBe(version);
+        const color = geometry.getAttribute('color');
+        expect('version' in color && color.version).toBe(version);
+      }
+      const fresh = new Interior(material);
+      draw(fresh);
+      const reference = fresh.mesh.geometry;
+      reference.computeVertexNormals();
+      const count = geometry.drawRange.count;
+      expect(count).toBe(reference.drawRange.count);
+      expect(index.array.slice(0, count)).toEqual(reference.getIndex()!.array.slice(0, count));
+      const used = (1 + Math.max(...index.array.slice(0, count))) * 3;
+      // A sleeping pose must not ask Three to resend unchanged buffers. Every
+      // moving pose replaces the last pending range, including after compaction.
+      expect(index.usage).not.toBe(DynamicDrawUsage);
+      expect(index.updateRanges).toEqual([{ start: 0, count }]);
+      for (const name of ['normal', 'position', 'color']) {
+        const attribute = geometry.getAttribute(name);
+        if ('isBufferAttribute' in attribute) {
+          expect(attribute.usage).not.toBe(DynamicDrawUsage);
+          expect(attribute.updateRanges).toEqual([{ start: 0, count: used }]);
+        }
+        const actual = geometry.getAttribute(name).array;
+        const expected = reference.getAttribute(name).array;
+        expect(actual.subarray(0, used).every((value, j) => value === expected[j])).toBe(true);
+      }
+      reference.dispose();
+    }
+    geometry.dispose();
+    material.dispose();
+  });
+
   for (const hz of [30, 60]) it('constrains each segment, rests and wakes at ' + hz + ' Hz', () => {
     const frame = torso();
     const motion = new SpillMotion(true);
@@ -80,6 +131,39 @@ function patch(id: number): Wound {
 }
 
 describe('detail and release budgets', () => {
+  it('changes subdivision at rest without popping back and forth or replaying a release', () => {
+    const camera = new Camera();
+    const v = new Viscera('high', true, { ground: () => ({ y: 0, nx: 0, ny: 1, nz: 0 }) }, camera);
+    const w = patch(1);
+    const tick = (z: number) => {
+      camera.position.z = z;
+      v.prepare([w], new Set([1]), () => false, undefined);
+      v.update(w, 1 / 60, true, false);
+    };
+    for (let i = 0; i < 240; i++) tick(2);
+    const geometry = (v.group.children[0] as Mesh).geometry;
+    const index = geometry.getIndex()!;
+    const near = index.array.slice(0, geometry.drawRange.count);
+    const verify = () => {
+      expect(v.status(w.key)).toMatchObject({ points: 12, asleep: true, loose: true, releases: 1 });
+      const pos = geometry.getAttribute('position');
+      const used = index.array.subarray(0, geometry.drawRange.count);
+      expect(used.every(id => id < pos.count && pos.getY(id) >= 0.00199)).toBe(true);
+    };
+    verify();
+    tick(4.5);
+    verify();
+    expect(geometry.drawRange.count).toBeLessThan(near.length);
+    const version = index.version;
+    tick(3.5);
+    expect(index.version).toBe(version);
+    tick(2);
+    verify();
+    expect(index.array.slice(0, geometry.drawRange.count)).toEqual(near);
+    expect(index.version).toBe(version + 1);
+    v.dispose();
+  });
+
   for (const [tier, count, loose, queries] of [
     ['low', 0, 0, 0], ['medium', 2, 1, 12], ['high', 4, 3, 24],
   ] as const) it('bounds ' + tier + ' detail and skips missed releases', () => {

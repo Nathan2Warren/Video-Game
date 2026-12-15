@@ -2,7 +2,10 @@ import * as THREE from 'three/webgpu';
 import type { DamageReceiver } from './damage-receiver';
 import type { FixedLookup } from './contact-receivers';
 
+import type { PoolPatch } from './pool-aging';
+
 interface Patch {
+  outline?: PoolPatch | undefined;
   inverse: THREE.Matrix4;
   receiver: DamageReceiver;
   wet: number;
@@ -24,15 +27,16 @@ export class WetPools {
     this.count = 0;
   }
 
-  add(matrix: THREE.Matrix4, lift: number, age: number, id: number) {
+  add(matrix: THREE.Matrix4, lift: number, age: number, id: number, outline?: PoolPatch) {
     const wet = 1 - age * 420 / (this.lifetime * 120);
-    if (wet <= 0) return;
+    if (wet <= 0 || (outline && !outline.phase.pickup)) return;
     const center = this.at.setFromMatrixPosition(matrix);
     center.y -= lift;
-    const receiver = this.lookup(center);
+    const receiver = outline?.receiver ?? this.lookup(center);
     if (!receiver || receiver.localToWorld || (receiver.material === 'sand' && age >= 5)) return;
     const p = this.patches[this.count] ??= { inverse: new THREE.Matrix4(), receiver, wet, id };
     p.inverse.copy(matrix).setPosition(center).invert();
+    p.outline = outline;
     p.receiver = receiver;
     p.wet = wet;
     p.id = id;
@@ -59,7 +63,7 @@ export class WetPools {
       if (Math.abs(z) > 0.05 || Math.abs(x) >= 0.5 || Math.abs(y) >= 0.5) continue;
       const i = Math.floor((x + 0.5) * 128);
       const j = Math.floor((y + 0.5) * 128);
-      const alpha = this.pixels[(j * 128 + i) * 4 + 3]! / 255;
+      const alpha = p.outline ? p.outline.pickup(x, y) : this.pixels[(j * 128 + i) * 4 + 3]! / 255;
       if (alpha > 0.01 && alpha * p.wet > coverage) {
         best = p;
         coverage = alpha * p.wet;

@@ -1,12 +1,21 @@
 import { devices, expect, test, type Page } from './fixtures';
 
-type Actor = { id: number; x: number; z: number; health: number };
+import { cohort, strike } from '../perf/gore-scene';
+import { MessageType, zombieLook } from '../packages/shared/src';
+
+type Actor = { id: number; x: number; z: number; health: number; crawl?: boolean; look?: number };
 interface Debug {
   snapshots: number;
   view: number[] | null;
   renderInfo(): { geometries: number; textures: number };
   dropConnection(): void;
-  damagePreview: { sites: { key: string; stage: number }[]; tick: number; groups: number; generation: number; pending: number; wounds: number } | null;
+  damagePreview: {
+    tick: number; groups: number; generation: number; pending: number; wounds: number;
+    recent: { tick: number; target: number; big: boolean; index: number; region: number | 'head' }[];
+    sound?: { peak: number; actors: number; played: Record<string, number> };
+    spills?: { assemblies: number; loose: number };
+    sites: { key: string; stage: number; organs?: { state: string; releases: number } }[];
+  } | null;
   playerId: number;
   room: string;
   bufferTicks: { latest: number };
@@ -359,6 +368,8 @@ test('preview and normal clients receive the same room event once and reset thei
       expect(sample.hits).toBeGreaterThan(0);
       const old = await preview.evaluateHandle(() => (window as GameWindow).__game);
       await leave(preview);
+      // A surviving market listener retains its send callback and the entire previous world.
+      await expect(preview.locator('.mk')).toHaveCount(0);
       const retired = await old.evaluate((g) => g.damagePreview);
       await old.dispose();
       console.log('Room cycle', { pass, sample, retired });
@@ -372,6 +383,163 @@ test('preview and normal clients receive the same room event once and reset thei
     expect(errors).toEqual([]);
   } finally {
     await Promise.all([normal.context().close(), preview.context().close()]);
+    await world.close();
+  }
+});
+
+// Script the same short sequence for both sockets. The live input test above also exercises
+// the server's own targeting, collision, glass and HUD paths without any scripted snapshots.
+for (const other of ['off', 'extreme']) test('Full and ' + other + ' agree through a conversion, crawl, fall and respawn', async ({ browser, request }) => {
+  test.setTimeout(360_000);
+  // The browser CI job can run with source models and no built audio manifest.
+  const recordings = await request.get(home + 'game-assets/manifest.json').then(r => r.json()).then(data => !!data.audio).catch(() => false);
+  const { startGameServer } = await import('../packages/server/src/game-server');
+  const world = await startGameServer({
+    host: '127.0.0.1', port: 0, spawn: { x: 6.5, z: 36, yaw: 0 },
+    carAt: { x: 1, z: 30, yaw: 0, driver: 1 }, dayStartHour: 14, dayLength: 0,
+  });
+  const clients: Page[] = [];
+  try {
+    const room = world.rooms.named('zombies-1');
+    if (typeof room !== 'object') throw Error('No test room');
+    const actors = cohort(4);
+    const [turn, walker, mire, victim] = actors;
+    mire!.crawl = true;
+    // Keep AI out of the fixture. The room still publishes the real codec and role feed.
+    room.room.snapshotPeds = () => actors;
+    room.room.zombies.flushInfected = (ids, send) => {
+      for (const id of ids) send(id, { type: MessageType.InfectedState, infected: [
+        { id: mire!.id, strain: 'mire', action: 'idle', until: 0, victim: 0, aim: 0 },
+      ], zones: [], marks: [] });
+    };
+    const errors: string[] = [];
+    const open = async (setting: string, peer?: Page) => {
+      const page = await (await browser.newContext({ viewport: { width: 640, height: 400 }, deviceScaleFactor: 0.5 })).newPage();
+      clients.push(page);
+      page.on('pageerror', error => errors.push(error.message));
+      await whileJoining(peer, async () => {
+        await page.goto(home + '?room=zombies-1&quality=medium&webgl&damagePreview=1&gore=' + setting + '&server=' + encodeURIComponent(world.url));
+        await ready(page);
+        await page.keyboard.press('Shift');
+        await page.evaluate(() => {
+          const g = (window as GameWindow).__game;
+          g.view = [6.5, 1.7, 34, 6.5, 1, 30];
+          const marker = document.querySelector('.hud-hit')!;
+          const watch = new MutationObserver(() => {
+            if (marker.classList.contains('on')) {
+              marker.setAttribute('data-flashed', 'yes');
+              watch.disconnect();
+            }
+          });
+          watch.observe(marker, { attributes: true, attributeFilter: ['class'] });
+        });
+        await page.waitForFunction(() => {
+          const g = (window as GameWindow).__game;
+          return g.pedsWarm && g.room === 'zombies-1' && g.peds.some(p => p.id === 31003);
+        }, undefined, { timeout: 60_000 });
+      });
+      return page;
+    };
+    const a = await open('full');
+    const b = await open(other, a);
+    if (other === 'extreme') await b.keyboard.press('n');
+    if (recordings) await a.waitForFunction(() => {
+      const audio = (window as typeof window & { __audio: { loaded: string[]; state: string } }).__audio;
+      return audio.state === 'running' && audio.loaded.includes('drown-scream');
+    }, undefined, { timeout: 60000 });
+    const pair = [a, b];
+    const ids = await Promise.all(pair.map(p => p.evaluate(() => (window as GameWindow).__game.playerId)));
+    const read = (p: Page) => p.evaluate(() => {
+      const g = (window as GameWindow).__game;
+      return { state: g.damagePreview!, hits: g.hits, injuries: g.severed('n31001'), mire: g.severed('n31002'),
+        glass: g.carGlass.blood, gore: g.gore };
+    });
+    const sync = async () => {
+      const targetTick = room.room.tick + 9;
+      await Promise.all(pair.map(p => p.waitForFunction(tick =>
+        (window as GameWindow).__game.bufferTicks.latest >= tick, targetTick, { timeout: 30000 })));
+      const tick = Math.min(...await Promise.all(pair.map(p => p.evaluate(() => (window as GameWindow).__game.bufferTicks.latest))));
+      const states = await Promise.all(pair.map(p => p.evaluate(t => {
+        const world = (window as GameWindow).__game.worldAt(t)!;
+        return { tick: t, players: world.players.map(v => [v.id, v.x, v.z, v.health]),
+          actors: world.peds.map(v => [v.id, v.x, v.z, v.health, v.look, !!v.crawl]) };
+      }, tick)));
+      expect(states[0]!.players).toHaveLength(2);
+      expect(states[0]!.actors).toHaveLength(4);
+      expect(states[0]).toEqual(states[1]);
+      return states[0]!;
+    };
+    const initial = await sync();
+    const { car, head } = await a.evaluate(() => {
+      const g = (window as GameWindow).__game;
+      const car = g.vehicles.find(v => Math.abs(v.x - 1) < 0.2 && Math.abs(v.z - 30) < 0.2)!.id;
+      return { car, head: g.seatHead(car) };
+    });
+    room.room.combat.addShot({ shooter: ids[0]!, target: 0, seated: true, car, head: true,
+      from: [head[0] + 6, head[1], head[2]], to: head });
+    await sync();
+    for (const p of pair) expect(await p.evaluate(id => (window as GameWindow).__game.driverReaction(id), car)).not.toBeNull();
+    expect((await read(a)).glass).toBeGreaterThan(0);
+    if (other === 'off') expect((await read(b)).glass).toBe(0);
+    turn!.look = zombieLook(16);
+    await a.evaluate(() => (window as GameWindow).__game.press('KeyW', true));
+    const moved = await sync();
+    await a.evaluate(() => (window as GameWindow).__game.press('KeyW', false));
+    expect(moved.players).not.toEqual(initial.players);
+    expect(moved.actors[0]![4]).toBe(turn!.look);
+    for (const shooter of ids) {
+      for (let i = 0; i < 4; i++) strike(room.room, victim!, shooter, -0.026);
+      await sync();
+    }
+    for (const p of pair) await expect(p.locator('.hud-hit')).toHaveAttribute('data-flashed', 'yes', { timeout: 15000 });
+    const graphic = other === 'off' ? [a] : pair;
+    for (const p of graphic) {
+      await expect.poll(async () => (await read(p)).state.sites.some(s => s.organs?.state === 'attached'), { timeout: 20000 }).toBe(true);
+    }
+    walker!.health = 12;
+    walker!.crawl = true;
+    victim!.health = 0;
+    const fallen = await sync();
+    expect(fallen.actors[1]!.slice(3)).toEqual([12, walker!.look, true]);
+    expect(fallen.actors[2]!.slice(3)).toEqual([100, mire!.look, true]);
+    expect(fallen.actors[3]![3]).toBe(0);
+    for (const p of graphic) await expect.poll(async () => (await read(p)).injuries.sort(), { timeout: 20000 }).toEqual(['Lcalf', 'Rcalf']);
+    if (other === 'extreme') await expect.poll(async () => (await read(b)).state.spills?.loose, { timeout: 30000 }).toBe(1);
+    const [full, peer] = await Promise.all([read(a), read(b)]);
+    // Ambient NPC shots may predate the second join. Compare every raw hit in the recording.
+    const recorded = full.hits.filter(h => h.target === victim!.id);
+    expect(recorded).toHaveLength(8);
+    expect(recorded.map(hit => hit.shooter)).toEqual(ids.flatMap(id => Array(4).fill(id)));
+    expect(recorded).toEqual(peer.hits.filter(h => h.target === victim!.id));
+    expect(full.state.recent).toEqual(peer.state.recent);
+    expect(full.state.recent).toHaveLength(2);
+    for (const [i, group] of full.state.recent.entries()) {
+      expect(group).toMatchObject({ target: victim!.id, tick: recorded[i * 4]!.tick, index: 0, big: true, region: 0 });
+    }
+    expect(full.state.spills?.loose).toBe(0);
+    if (recordings) expect(full.state.sound!.peak).toBeGreaterThan(0);
+    else expect(full.state.sound!.peak).toBe(0);
+    if (other === 'extreme') expect(peer.state.sound!.peak).toBe(0);
+    expect(full.state.sound!.peak).toBeLessThanOrEqual(3);
+    for (const observation of [full, peer]) expect(observation.mire).toEqual([]);
+    if (other === 'off') {
+      expect(peer.gore).toBeNull();
+      expect(peer.injuries).toEqual([]);
+      expect(peer.state.sound).toBeUndefined();
+      expect(peer.state.spills).toBeUndefined();
+      expect(peer.state.wounds).toBe(0);
+    }
+    console.log('Matched', other, initial.tick, moved.tick, fallen.tick, full.state.recent, full.state.sound, peer.state.spills);
+    victim!.health = 100;
+    await sync();
+    for (const p of pair) expect((await read(p)).state.sites).toEqual([]);
+    await b.evaluate(() => (window as GameWindow).__game.dropConnection());
+    await expect.poll(async () => (await read(b)).state.generation, { timeout: 30000 }).toBeGreaterThan(peer.state.generation);
+    await sync();
+    expect((await read(b)).state).toMatchObject({ groups: 0, recent: [], pending: 0, wounds: 0 });
+    expect(errors).toEqual([]);
+  } finally {
+    for (const page of clients) await page.context().close();
     await world.close();
   }
 });
@@ -574,9 +742,19 @@ test('ground transfer follows contact, wheeled travel and the lifetime of the mo
   type Review = { pools: number; transfer?: { marks: number; soles: number; smears: number; tracks: number; loads: number; queries: number } };
   const read = () => page.evaluate(() => (window as typeof window & { __woundReview: Review }).__woundReview);
   const route = home + 'damage-review.html?damagePreview=1&region=abdomen&webgl&quality=high&gore=';
-  await page.goto(route + 'extreme&contact=panel');
+  // Contact integrators quite deliberately break paths on a >250 ms stall.
+  // Drive the viewer's recorded 30 Hz frames so a slow GPU cannot turn a touch
+  // into a teleport. Each step runs the normal rig, contact and render pass.
+  await page.goto(route + 'extreme&contact=panel&capture=30');
   const contact = page.locator('#contact');
   await expect(contact).toBeVisible({ timeout: 40_000 });
+  await page.evaluate(() => {
+    const draw = () => {
+      (window as typeof window & { __woundReview: { frame(): void } }).__woundReview.frame();
+      requestAnimationFrame(draw);
+    };
+    requestAnimationFrame(draw);
+  });
   await expect.poll(read, { timeout: 30_000 }).toMatchObject({ transfer: { hands: 1, splashes: 1 } });
   await page.locator('#shatter').click();
   await expect.poll(read).toMatchObject({ transfer: { hands: 1, splashes: 0 } });
@@ -595,5 +773,63 @@ test('ground transfer follows contact, wheeled travel and the lifetime of the mo
   await expect(page.locator('#human')).toBeVisible({ timeout: 40_000 });
   await expect(contact).toBeHidden();
   expect((await read()).transfer).toBeUndefined();
+  expect(errors).toEqual([]);
+});
+
+test('surface review scrubs independent clocks and restores the character and contact views', async ({ page }) => {
+  test.setTimeout(120_000);
+  const errors: string[] = [];
+  page.on('pageerror', e => errors.push(e.message));
+  type Review = {
+    paused: boolean;
+    surface?: {
+      mode: string; seconds: number; pools: number; pickup: boolean; puffs: number;
+      coverage?: { joined: number; deposits: { age: number; id: number }[] };
+    };
+  };
+  const read = () => page.evaluate(() => (window as typeof window & { __woundReview: Review }).__woundReview);
+  const route = home + 'damage-review.html?damagePreview=1&webgl&quality=high&gore=extreme&surface=overlap&age=90';
+  await page.goto(route);
+  const surface = page.locator('#surface');
+  await expect(surface).toBeVisible({ timeout: 40_000 });
+  const sample = async () => (await read()).surface;
+  const jump = async (seconds: number) => {
+    await page.locator('#stops button').filter({ hasText: new RegExp('^' + seconds + 's$') }).click();
+    await expect.poll(read).toMatchObject({ paused: true, surface: { seconds } });
+  };
+  await expect.poll(async () => (await sample())?.coverage?.joined, { timeout: 15_000 }).toBeGreaterThan(0);
+  const ids = (await sample())!.coverage!.deposits.map(s => s.id);
+  expect(ids).toHaveLength(4);
+  await jump(120);
+  expect(await sample()).toMatchObject({ pools: 4, pickup: true });
+  await jump(300);
+  expect(await sample()).toMatchObject({ pools: 4, pickup: false });
+  await jump(420);
+  expect((await sample())!.coverage!.deposits.map(s => s.id)).toEqual(ids.slice(2));
+  await jump(480);
+  expect((await sample())!.pools).toBe(0);
+  await jump(30);
+  expect(await sample()).toMatchObject({ pools: 2, pickup: true });
+  await surface.selectOption('sand');
+  await jump(5);
+  expect(await sample()).toMatchObject({ pools: 2, pickup: false });
+  await surface.selectOption('water');
+  await jump(1);
+  expect(await sample()).toMatchObject({ pools: 0, pickup: false });
+  expect((await sample())!.puffs).toBeGreaterThan(0);
+  await jump(8);
+  expect((await sample())!.puffs).toBe(0);
+  await surface.selectOption('deck');
+  await jump(30);
+  expect(await sample()).toMatchObject({ pools: 2, pickup: true });
+  await page.locator('#contact').selectOption('steps');
+  await expect(page.locator('#timeline')).toBeHidden();
+  await page.locator('#reset').click();
+  await page.locator('#hit').click();
+  await expect.poll(read).toMatchObject({ sites: [{ stage: 1 }, { stage: 1 }] });
+  await page.goto(home + 'damage-review.html?damagePreview=1&webgl&gore=reduced&surface=sand');
+  await expect(page.locator('#human')).toBeVisible({ timeout: 40_000 });
+  await expect(surface).toBeHidden();
+  expect(await sample()).toBeUndefined();
   expect(errors).toEqual([]);
 });

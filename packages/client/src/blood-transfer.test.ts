@@ -114,6 +114,8 @@ describe('contact transfer', () => {
   it('loads a single foot and prints only four actual landings, never supplying another foot', () => {
     const { gore, t, frame } = fixture();
     gore.update(12, [source]);
+    const prints: number[] = [];
+    t.onPrint = at => prints.push(at.x);
     const step = (x: number, down = true) => frame(() => t.foot('n1@1/L', v(x), forward, down));
     step(0);
     step(0);
@@ -126,6 +128,25 @@ describe('contact transfer', () => {
     expect(t.marks.items.map(d => d.strength)).toEqual([1, 0.65, 0.35, 0.15]);
     frame(() => t.foot('other', v(1), forward));
     expect(t.counts.loads).toBe(0);
+    expect(prints).toEqual([1, 2, 3, 4]);
+  });
+
+  it('emits once at landing and counts dropped requests separately from pending ones', () => {
+    const { gore } = fixture();
+    let sounds = 0;
+    gore.onDrop = () => sounds++;
+    for (let i = 0; i < 66; i++) gore.drop(0, 1, 0);
+    expect(gore.resources).toMatchObject({ falling: 64, skippedDrops: 2 });
+    gore.update(0.05, []);
+    expect(sounds).toBe(0);
+    gore.update(1, []);
+    gore.update(1, []);
+    expect(sounds).toBe(64);
+    gore.drop(0, 1, 0);
+    gore.reset();
+    gore.update(1, []);
+    expect(sounds).toBe(64);
+    expect(gore.resources.skippedDrops).toBe(0);
   });
 
   it('catches a fast crossing between frames and exhausts one wheel after six metres', () => {
@@ -204,15 +225,17 @@ describe('contact transfer', () => {
     expect(t.counts).toMatchObject({ queries: 12, skipped: 1, marks: 0 });
   });
 
-  it('shares splat capacity, cleans up invalidated supports and cannot deposit below a bridge or upstairs', () => {
-    const { t, frame, gore } = fixture('medium', 'full');
+  it.each([
+    ['medium', 96, 32], ['high', 256, 80],
+  ] as const)('shares %s splat capacity and rejects invalid, lower or upstairs supports', (tier, capacity, transfers) => {
+    const { t, frame, gore } = fixture(tier, 'full');
     gore.update(0, [{ ...source, y: 1.2 }, { ...source, y: -0.15 }]);
     expect(gore.marks.pools).toBe(0);
-    for (let i = 0; i < 96; i++) gore.mark(0, 0, 0, 0, 1, 0, 0.3);
-    for (let i = 0; i < 50; i++) frame(() => t.drag('stump', v(i * 0.15), true));
-    expect(t.counts.smears).toBe(32);
-    expect(gore.marks.splats + t.counts.smears).toBe(96);
-    gore.invalidateSupport([{ x: 4, y: 0, z: 0, hx: 6, hy: 0.05, hz: 1 }]);
+    for (let i = 0; i < capacity; i++) gore.mark(0, 0, 0, 0, 1, 0, 0.3);
+    for (let i = 0; i < transfers + 18; i++) frame(() => t.drag('stump', v(i * 0.15), true));
+    expect(t.counts.smears).toBe(transfers);
+    expect(gore.marks.splats + t.counts.smears).toBe(capacity);
+    gore.invalidateSupport([{ x: 8, y: 0, z: 0, hx: 9, hy: 0.05, hz: 1 }]);
     expect(t.counts.marks).toBe(0);
     gore.reset();
     expect(t.counts).toMatchObject({ wet: 0, panels: 0, queries: 0, loads: 0 });

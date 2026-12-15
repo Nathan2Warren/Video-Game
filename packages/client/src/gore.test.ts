@@ -292,7 +292,7 @@ describe('Gore', () => {
     gore.invalidateSupport([box]);
     expect(gore.marks.pools).toBe(0);
     gore.reset();
-    expect(gore.resources).toEqual({ sources: 0, falling: 0 });
+    expect(gore.resources).toEqual({ sources: 0, falling: 0, skippedDrops: 0 });
     gore.dispose();
   });
 
