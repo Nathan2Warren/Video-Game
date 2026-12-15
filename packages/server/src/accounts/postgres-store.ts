@@ -214,6 +214,11 @@ export class PostgresStore implements Store {
     return toAccount(row!);
   }
 
+  async soleOwnerId(): Promise<string | null> {
+    const rows = await this.sql<{ id: string }[]>`select id from accounts where role = 'owner' limit 2`;
+    return rows.length === 1 ? rows[0]!.id : null;
+  }
+
   async accountByUsername(username: string): Promise<Account | null> {
     const [row] = await this.sql<AccountRow[]>`select * from accounts where lower(username) = lower(${username})`;
     return row ? toAccount(row) : null;

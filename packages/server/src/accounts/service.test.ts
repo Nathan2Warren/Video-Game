@@ -120,6 +120,22 @@ describe('account service', () => {
     expect((await service.signInWithGoogle('2002|')).account.role).toBe('player');
   });
 
+  it('checks the single owner ID for Biscayne and fails closed on ambiguous accounts', async () => {
+    const { service, store } = setup('google', 'boss@example.com');
+    const boss = (await service.signInWithGoogle('2001|boss@example.com')).account;
+    const other = (await service.signInWithGoogle('2002|')).account;
+    const look = '1800000000000000';
+    expect((await service.view(boss)).ownerCharacter).toBe(true);
+    expect(await service.saveLook(boss, look)).toBe(look);
+    expect(await service.canWearOwnerCharacter(other.id, 'owner')).toBe(false);
+    for (const role of ['player', 'tester', 'admin'] as const) {
+      await expectError(service.saveLook({ ...other, role }, look), 403);
+    }
+    await store.setRole(other.id, 'owner', 'system', Date.now());
+    expect((await service.view(boss)).ownerCharacter).toBe(false);
+    await expectError(service.saveLook(boss, look), 403);
+  });
+
   it('takes a username once it is allowed and free, then holds changes to once in 30 days', async () => {
     const { service, signIn, advance } = setup();
     const a = await signIn();

@@ -14,6 +14,7 @@ export interface AccountView {
   id: string;
   username: string | null;
   role: Role;
+  ownerCharacter: boolean;
   /** When the username can next change (ms since the epoch); 0 now. */
   renameAt: number;
   progress: { cash: number; kills: number; deaths: number; secondsPlayed: number; unlocks: string[]; look?: string | null };
