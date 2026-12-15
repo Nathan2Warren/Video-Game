@@ -16,6 +16,10 @@ import {
   type SquadOrder,
   aimedZone,
   HitZone,
+  HEAD_RADIUS,
+  PLAYER_RADIUS,
+  PRONE_HEAD,
+  PRONE_HEAD_Y,
   severs,
   zonePoint,
   isDead,
@@ -247,6 +251,8 @@ const MAX_CROWD_STEP = 0.31;
 const STOMP_TRIGGER = 2.8;
 const STOMP_RECOVERY = Math.round(2.5 * TICK_HZ);
 const TURN_RATE = 6;
+/** The farthest a prone head can touch a survivor's legs when facing them. */
+const CRAWL_REACH = PRONE_HEAD + HEAD_RADIUS + PLAYER_RADIUS;
 const ALLY_SENSE_TICKS = 6;
 const ALLY_WALK_SPEED = 1.5;
 const ALLY_RUN_SPEED = 4.5;
@@ -266,6 +272,19 @@ const ALLY_SEPARATE = 2;
 /** Eye and chest heights for an officer's sight line and aim. */
 const EYE = 1.4;
 const CHEST = 1.0;
+
+function turnToward(z: Zombie, yaw: number): void {
+  const delta = yaw - z.yaw;
+  const turn = Math.atan2(Math.sin(delta), Math.cos(delta));
+  z.yaw += Math.max(-TURN_RATE * TICK_DT, Math.min(TURN_RATE * TICK_DT, turn));
+}
+
+/** Test the prone head against the target at ankle height after this tick's step and turn. */
+function crawlerTouches(z: Zombie, target: Prey): boolean {
+  const dx = z.x - Math.sin(z.yaw) * PRONE_HEAD - target.x;
+  const dz = z.z - Math.cos(z.yaw) * PRONE_HEAD - target.z;
+  return dx * dx + dz * dz + (z.y - target.y) ** 2 <= (HEAD_RADIUS + PLAYER_RADIUS) ** 2;
+}
 
 /** Spawning and critical hits must apply the same wave multiplier to each kind. */
 function baseHealth(runner: boolean, brute = false): number {
@@ -503,7 +522,9 @@ export class Zombies {
     }
     if (z.health > 0) {
       if (!z.crawling && z.health < z.maxHealth * ZOMBIE_CRAWL_BELOW) {
-        if (brute) z.biteAt = 0;
+        // A standing lunge or stomp cannot carry over into a crawl.
+        this.fort.cars.forget(id);
+        z.biteAt = 0;
         z.crawling = true;
         z.stance = 2;
       }
@@ -1172,9 +1193,9 @@ export class Zombies {
     return true;
   }
 
-  private specialClear(a: Pick<Zombie, 'x' | 'y' | 'z'>, b: Pick<Zombie, 'x' | 'y' | 'z'>): boolean {
+  private specialClear(a: Pick<Zombie, 'x' | 'y' | 'z'>, b: Pick<Zombie, 'x' | 'y' | 'z'>, height = CHEST): boolean {
     if (this.barricades.blocked(a, b)) return false;
-    return Math.abs(a.y - b.y) <= PREY_LEVEL && this.clear(a.x, a.y + CHEST, a.z, b.x, b.y + CHEST, b.z);
+    return Math.abs(a.y - b.y) <= PREY_LEVEL && this.clear(a.x, a.y + height, a.z, b.x, b.y + height, b.z);
   }
 
   /** Special moves and crowd separation use the same body sweep as pursuit. */
@@ -1395,7 +1416,9 @@ export class Zombies {
     const dx = tx - z.x;
     const dz = tz - z.z;
     const len = Math.hypot(dx, dz);
-    if ((aim !== target || best > ZOMBIE_REACH * 0.8) && len > 1e-6) {
+    const reach = z.crawling ? CRAWL_REACH : ZOMBIE_REACH;
+    const height = z.crawling ? PRONE_HEAD_Y : CHEST;
+    if ((aim !== target || best > reach * 0.8) && len > 1e-6) {
       const step = Math.min(len, speed * TICK_DT);
       const oldX = z.x, oldZ = z.z;
       const direct = this.pursue(z, dx / len * step, dz / len * step);
@@ -1408,15 +1431,16 @@ export class Zombies {
         z.x = oldX + (z.x - oldX) * (step / moved);
         z.z = oldZ + (z.z - oldZ) * (step / moved);
       }
-      const want = oldX === z.x && oldZ === z.z ? z.yaw : Math.atan2(oldX - z.x, oldZ - z.z);
-      let turn = want - z.yaw;
-      turn = Math.atan2(Math.sin(turn), Math.cos(turn));
-      z.yaw += Math.max(-TURN_RATE * TICK_DT, Math.min(TURN_RATE * TICK_DT, turn));
-    } else if (!target.vehicle && tick >= z.nextBite && !z.biteAt && !this.specialClear(z, target)) {
-      // Already within bite distance across a wall. A direct step would never be requested.
-      if (Math.abs(target.y - z.y) <= PREY_LEVEL) this.pursuit!.blocked(z, target, tick);
-      z.nextBite = tick + ZOMBIE_LUNGE_TICKS;
-      return;
+      if (oldX !== z.x || oldZ !== z.z) turnToward(z, Math.atan2(oldX - z.x, oldZ - z.z));
+    } else {
+      // A survivor can circle a stopped crawler. It still needs time to face them.
+      if (z.crawling && len > 1e-6) turnToward(z, Math.atan2(-dx, -dz));
+      if (!target.vehicle && tick >= z.nextBite && !z.biteAt && !this.specialClear(z, target, height)) {
+        // Already within bite distance across a wall. A direct step would never be requested.
+        if (Math.abs(target.y - z.y) <= PREY_LEVEL) this.pursuit!.blocked(z, target, tick);
+        z.nextBite = tick + ZOMBIE_LUNGE_TICKS;
+        return;
+      }
     }
     if (stomp) {
       if (best <= STOMP_TRIGGER && !target.vehicle && tick >= z.nextBite && Math.abs(target.y - z.y) <= PREY_LEVEL) {
@@ -1428,11 +1452,12 @@ export class Zombies {
       if (tick >= z.biteAt) {
         z.biteAt = 0;
         z.nextBite = tick + ZOMBIE_HIT_TICKS;
-        if (best <= ZOMBIE_REACH * 1.5 && !target.vehicle && this.specialClear(z, target)) this.bite(target, tick, brute ? 2 : 1);
+        const inReach = z.crawling ? crawlerTouches(z, target) : best <= ZOMBIE_REACH * 1.5;
+        if (inReach && !target.vehicle && this.specialClear(z, target, height)) this.bite(target, tick, brute ? 2 : 1);
       }
-    } else if (best <= ZOMBIE_REACH && !target.vehicle && tick >= z.nextBite) {
+    } else if (best <= reach && !target.vehicle && tick >= z.nextBite) {
       // A blocked attacker retries at lunge cadence instead of casting through the same wall every tick.
-      if (this.specialClear(z, target)) z.biteAt = tick + ZOMBIE_LUNGE_TICKS;
+      if (this.specialClear(z, target, height)) z.biteAt = tick + ZOMBIE_LUNGE_TICKS;
       else z.nextBite = tick + ZOMBIE_LUNGE_TICKS;
     }
   }

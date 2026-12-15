@@ -787,6 +787,77 @@ describe('Zombie Survival difficulty', () => {
     return { ...s, z };
   }
 
+  function crawler(distance: number) {
+    const s = oneZombie(1, distance);
+    const { room, z } = s;
+    room.zombies.waves.toSpawn = 0;
+    calm(room);
+    z.yaw = Math.PI / 2;
+    room.zombies.damage(z.id, z.maxHealth * 0.7, room.tick);
+    expect(z.crawling).toBe(true);
+    return s;
+  }
+
+  it('misses a crawler bite when the survivor backs away during the warning', () => {
+    const { room, mine, z, run, put } = crawler(0.9);
+    run(1);
+    expect(z.biteAt).toBe(room.tick + ZOMBIE_LUNGE_TICKS);
+    // Even after chasing for the whole wind-up, the crawler is well short of contact.
+    put(z.x - 2, z.z);
+    run(ZOMBIE_LUNGE_TICKS);
+    expect(z.health).toBeGreaterThan(0);
+    expect(z.x - mine().x).toBeGreaterThan(1.6);
+    expect(z.x - mine().x).toBeLessThan(2);
+    expect(z.biteAt).toBe(0);
+    expect(mine().health).toBe(MAX_HEALTH);
+    room.dispose();
+  });
+
+  it('misses a crawler bite when the survivor jumps above its head', () => {
+    const { room, mine, z, run } = crawler(0.9);
+    run(ZOMBIE_LUNGE_TICKS);
+    expect(z.biteAt).toBe(room.tick + 1);
+    mine().y = z.y + 0.8;
+    room.zombies.step(z.biteAt);
+    expect(mine().health).toBe(MAX_HEALTH);
+    room.dispose();
+  });
+
+  it('misses when the survivor crosses behind the crawler just before impact', () => {
+    const { room, mine, z, run, put } = crawler(0.9);
+    run(ZOMBIE_LUNGE_TICKS);
+    expect(z.biteAt).toBe(room.tick + 1);
+    put(z.x + 0.8, z.z);
+    run(1);
+    expect(mine().health).toBe(MAX_HEALTH);
+    // It can still turn and land a fresh bite.
+    run(2 * TICK_HZ);
+    expect(mine().health).toBe(MAX_HEALTH - ZOMBIE_DAMAGE);
+    room.dispose();
+  });
+
+  it('keeps crawling until close enough to bite a stationary survivor', () => {
+    const { room, mine, z, run } = crawler(1.35);
+    run(1);
+    expect(z.biteAt).toBe(0);
+    run(TICK_HZ);
+    expect(z.x - mine().x).toBeLessThan(1);
+    expect(mine().health).toBe(MAX_HEALTH - ZOMBIE_DAMAGE);
+    room.dispose();
+  });
+
+  it('cancels a standing lunge when the attacker drops to a crawl', () => {
+    const { room, mine, z, run } = oneZombie(1, 1.3);
+    room.zombies.waves.toSpawn = 0;
+    run(1);
+    expect(z.biteAt).toBeGreaterThan(0);
+    room.zombies.damage(z.id, z.maxHealth * 0.7, room.tick);
+    expect(z.biteAt).toBe(0);
+    run(ZOMBIE_LUNGE_TICKS);
+    expect(mine().health).toBe(MAX_HEALTH);
+    room.dispose();
+  });
+
   it('keeps ordinary bites on the same floor, even when the survivor moves up during the lunge', () => {
     const { room, mine, z } = oneZombie(1, 1);
     room.zombies.waves.toSpawn = 0;
