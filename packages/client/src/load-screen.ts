@@ -36,6 +36,9 @@ const CSS = `
 .load-bar{width:min(320px,80vw);height:6px;border-radius:3px;background:rgba(255,255,255,.12);overflow:hidden}
 .load-fill{height:100%;width:0;background:#ffd27a;border-radius:3px;transition:width .3s}
 .load-meta{font-size:13px;opacity:.6;font-variant-numeric:tabular-nums}
+.load-actions{display:flex;gap:12px;pointer-events:auto}
+.load-actions button{font:600 15px system-ui;min-height:44px;padding:0 22px;color:#fff;border-radius:10px;border:1px solid #ffcf79;background:#182332;cursor:pointer}
+.load-actions button:first-child{background:#ffcf79;color:#132131}
 `;
 
 export class LoadScreen {
@@ -51,6 +54,7 @@ export class LoadScreen {
   private bytes = 0;
   private observer: PerformanceObserver | null = null;
   private timer = 0;
+  private retryTimer = 0;
   private closed = false;
   private noteText: string | null = null;
 
@@ -83,6 +87,24 @@ export class LoadScreen {
     }
     this.timer = window.setInterval(() => this.draw(), 250);
     this.draw();
+  }
+
+  /** A slow load can keep going. Let players retry or leave without waiting for a timeout. */
+  offerRetry(leave: () => void): void {
+    if (this.retryTimer || this.closed) return;
+    this.retryTimer = window.setTimeout(() => {
+      if (this.closed) return;
+      const actions = document.createElement('div');
+      actions.className = 'load-actions';
+      const retry = document.createElement('button');
+      retry.textContent = 'Retry';
+      retry.onclick = () => location.reload();
+      const exit = document.createElement('button');
+      exit.textContent = 'Leave';
+      exit.onclick = leave;
+      actions.append(retry, exit);
+      this.root.append(actions);
+    }, Math.max(0, 30_000 - (performance.now() - this.start)));
   }
 
   /** The game is playable and the screen is going or gone. */
@@ -125,6 +147,7 @@ export class LoadScreen {
   dispose(): void {
     this.closed = true;
     clearInterval(this.timer);
+    clearTimeout(this.retryTimer);
     this.observer?.disconnect();
     this.root.remove();
     this.style.remove();

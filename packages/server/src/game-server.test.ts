@@ -25,12 +25,18 @@ function connect(url: string, origin?: string, autoPong = true) {
 }
 
 /** A browser-style client: opens with `?v=` and sends a Join first. */
-function enter(url: string, room = '', resume = '', version = PROTOCOL_VERSION, mode: GameMode = 'free', at = '', ticket = '') {
+function enter(url: string, room = '', resume = '', version = PROTOCOL_VERSION, mode: GameMode = 'free', at = '', ticket = '', ready = true) {
   const ws = new WebSocket(`${url.replace('http', 'ws')}/ws?v=${version}`);
   ws.binaryType = 'arraybuffer';
   const messages: Message[] = [];
   const decode = createMessageDecoder();
-  ws.on('message', (data) => messages.push(decode(data as ArrayBuffer)));
+  ws.on('message', (data) => {
+    const message = decode(data as ArrayBuffer);
+    if (ready && message.type === MessageType.Hello && message.mode === 'zombies' && !message.resumed) {
+      ws.send(encode({ type: MessageType.ZombieAction, ready: true }));
+    }
+    messages.push(message);
+  });
   ws.on('open', () => ws.send(encode({ type: MessageType.Join, room, mode, resume, ticket, ...(at ? { at } : {}) })));
   const closed = new Promise<{ code: number; reason: string }>((resolve) => ws.once('close', (code, reason) => resolve({ code, reason: reason.toString() })));
   const hello = async (): Promise<HelloMessage> => {
@@ -502,6 +508,60 @@ describe('rooms', () => {
     z.ws.close();
   });
 
+  it('waits for a rendered frame, excludes loading bodies and never re-grants entry immunity on resume', async () => {
+    server = await startGameServer({ port: 0, host: '127.0.0.1', reconnectGraceMs: 10_000 });
+    const waiting = enter(server.url, '', '', PROTOCOL_VERSION, 'zombies', '', '', false);
+    const first = await waiting.hello();
+    const room = server.rooms.slots.get(first.room)!.room;
+    const game = room.zombies, w = game.waves;
+    await waitFor(() => waiting.messages.filter(m => m.type === MessageType.Snapshot).length >= 3);
+    expect(w.phase).toBe('idle');
+    expect(room.state(first.playerId)).toBeUndefined();
+    expect(game.isPlaying(first.playerId)).toBe(false);
+    const active = enter(server.url, first.room, '', PROTOCOL_VERSION, 'zombies');
+    const leader = await active.hello();
+    await waitFor(() => game.isPlaying(leader.playerId));
+    expect(w.phase).toBe('countdown');
+    expect(w.nextAt - room.tick).toBeGreaterThan(165);
+    expect(room.snapshotPlayers().map(p => p.id)).toEqual([leader.playerId]);
+    w.nextAt = room.tick;
+    await waitFor(() => w.phase === 'wave');
+    expect(w.quota).toBe(24);
+    const ready = encode({ type: MessageType.ZombieAction, ready: true });
+    waiting.ws.send(ready);
+    await waitFor(() => game.isPlaying(first.playerId));
+    const id = first.playerId;
+    expect(game.care.protected(id, room.tick)).toBe(true);
+    expect(w.quota).toBe(24);
+    waiting.ws.send(encode({ type: MessageType.ZombieAction, spot: 0 }));
+    await waitFor(() => !game.care.protected(id, room.tick));
+    room.state(id)!.health = 43;
+    room.combat.arms.get(id)!.lastHit = room.tick;
+    game.care.bite(id, room.tick);
+    const back = enter(server.url, first.room, first.resume, PROTOCOL_VERSION, 'zombies');
+    expect((await back.hello()).resumed).toBe(true);
+    back.ws.send(ready);
+    const tick = room.tick;
+    await waitFor(() => room.tick > tick + 2);
+    expect(game.care.protected(id, room.tick)).toBe(false);
+    expect(room.state(id)!.health).toBe(43);
+    expect(game.stateFor(id).care?.infection).toBeGreaterThanOrEqual(15);
+    expect(w.quota).toBe(24);
+    active.ws.close();
+    back.ws.close();
+  });
+
+  it('a loading socket that drops cannot keep a countdown or a body alive', async () => {
+    server = await startGameServer({ port: 0, host: '127.0.0.1', reconnectGraceMs: 10_000 });
+    const pending = enter(server.url, '', '', PROTOCOL_VERSION, 'zombies', '', '', false);
+    const hello = await pending.hello();
+    const room = server.rooms.slots.get(hello.room)!.room;
+    pending.ws.terminate();
+    await waitFor(() => !room.players.size);
+    expect(room.zombies.waves.phase).toBe('idle');
+    expect(room.snapshotPlayers()).toHaveLength(0);
+  });
+
   it('sends active strains on change, late join and resume, keeping the free room quiet', async () => {
     server = await startGameServer({ port: 0, host: '127.0.0.1' });
     const free = enter(server.url);
@@ -512,6 +572,7 @@ describe('rooms', () => {
     const roles = (client: typeof first) => client.messages.filter((m) => m.type === MessageType.InfectedState);
     await waitFor(() => roles(first).length === 1);
     expect(roles(first)[0]!.infected).toEqual([]);
+    await waitFor(() => room.zombies.isPlaying(hello.playerId));
     Object.assign(room.zombies.waves, { phase: 'breather', wave: 1, nextAt: room.tick });
     await waitFor(() => roles(first).length === 2);
     room.zombies.waves.toSpawn = 0;

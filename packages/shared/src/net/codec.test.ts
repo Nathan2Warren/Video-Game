@@ -864,6 +864,9 @@ describe('codec', () => {
   });
 
   it('round-trips a zombie buy and refuses a buy point that does not exist', () => {
+    const ready = { type: MessageType.ZombieAction, ready: true } as const;
+    expect(decode(encode(ready))).toEqual(ready);
+    expect(() => decode(new Uint8Array([...new Uint8Array(encode(ready)), 0]))).toThrow(ProtocolError);
     const buy = { type: MessageType.ZombieAction, spot: 3 };
     expect(decode(encode(buy))).toEqual(buy);
     const bytes = new Uint8Array(encode(buy));

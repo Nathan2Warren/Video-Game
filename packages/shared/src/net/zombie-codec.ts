@@ -16,7 +16,8 @@ export const ZOMBIE_ACTION_TYPE = 26;
 /** Only the run and the last accepted purchase identify a quote. Earning scrap never invalidates it. */
 export type SquadOrder = { runId: number; purchases: number } & ({ supply: Supply } | { supply: 'build'; repairId: number });
 /** Upgrade starts a hold at a site, or releases it with -1. */
-export type ZombieActionMessage = { type: typeof ZOMBIE_ACTION_TYPE } & ({ spot: number } | { upgrade: number } | SquadOrder | CareOrder);
+export type ZombieActionMessage = { type: typeof ZOMBIE_ACTION_TYPE } & ({ ready: true } | { spot: number } | { upgrade: number } | SquadOrder | CareOrder);
+const READY = 251;
 const SQUAD_ORDER = 255;
 const BUILD = 254;
 const UPGRADE = 253;
@@ -111,7 +112,7 @@ function checkProgress(searched: number, upgraded: number, channel: SupplyChanne
 export function zombieSize(m: ZombieStateMessage | ZombieActionMessage): number {
   if (m.type === ZOMBIE_ACTION_TYPE) {
     if ('care' in m) return CARE_BYTES;
-    if ('spot' in m) return 1;
+    if ('ready' in m || 'spot' in m) return 1;
     if ('upgrade' in m) return 2;
     return ORDER_BYTES + (m.supply === 'build' ? 2 : 0);
   }
@@ -131,8 +132,11 @@ export function writeZombie(m: ZombieStateMessage | ZombieActionMessage, view: D
       view.setUint32(o + 4, m.purchases);
       view.setUint32(o + 8, m.target);
       view.setUint32(o + 12, m.generation);
-    } else if ('spot' in m) view.setUint8(o, m.spot);
-    else if ('upgrade' in m) {
+    } else if ('ready' in m) view.setUint8(o, READY);
+    else if ('spot' in m) {
+      if (!ZOMBIE_SHOP[m.spot]) throw new ZombieCodecError('bad shop spot');
+      view.setUint8(o, m.spot);
+    } else if ('upgrade' in m) {
       checkUpgrade(m.upgrade);
       view.setUint8(o++, UPGRADE);
       view.setInt8(o, m.upgrade);
@@ -280,6 +284,10 @@ function checkCare(c: CareState, drop?: DropState): void {
 export function readZombieAction(view: DataView, start: number, need: (bytes: number) => void): ZombieActionMessage {
   need(1);
   const spot = view.getUint8(start);
+  if (spot === READY) {
+    if (view.byteLength !== start + 1) throw new ZombieCodecError('bad ready length');
+    return { type: ZOMBIE_ACTION_TYPE, ready: true };
+  }
   if (spot === CARE) {
     if (view.byteLength !== start + CARE_BYTES) throw new ZombieCodecError('bad care length');
     const bits = view.getUint8(start + 1);

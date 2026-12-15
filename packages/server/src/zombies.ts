@@ -461,6 +461,10 @@ export class Zombies {
     return this.allies.has(id);
   }
 
+  safeEntry(x: number, z: number, tick: number): boolean {
+    return !this.host.unsafeLanding?.({ x, z }, tick);
+  }
+
   /** Whether one of the infected is alive within `radius` of (x, z). */
   near(x: number, z: number, radius: number): boolean {
     for (const z0 of this.living) if (z0.health > 0 && Math.hypot(z0.x - x, z0.z - z) < radius) return true;

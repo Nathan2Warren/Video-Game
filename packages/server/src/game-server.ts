@@ -9,6 +9,7 @@ import { primePhysicsStep, warmUp } from './warmup';
 import { Room } from './room';
 import { MemorySurvivalRecords, type SurvivalRecords } from './survival-records';
 import { SurvivalRun } from './survival-run';
+import { SurvivalEntry } from './survival-entry';
 import { Roster } from './roster';
 import { RoomVoice, VoiceBudget } from './room-voice';
 import { MiamiTables, miamiTablesDir } from './miami-tables';
@@ -175,6 +176,7 @@ interface RoomNet {
   names: Map<number, string>;
   roster: Roster;
   survival?: SurvivalRun;
+  entry?: SurvivalEntry;
   /** The account behind each signed-in player. */
   accounts: Map<number, string>;
   /** Only this room's previous frame is needed. A new or resumed socket starts with no baseline. */
@@ -268,7 +270,10 @@ export async function startGameServer(options: GameServerOptions): Promise<GameS
       });
       // Rooms send snapshots on different ticks, so two rooms' sends don't land together.
       net = { sockets, voice, away: new Map(), tokens: new Map(), names: new Map(), roster: new Roster(), accounts: new Map(), sentVehicles: new WeakMap(), ticksSinceSnapshot: slot.index % SNAPSHOT_EVERY_TICKS, meanTickMs: 0 };
-      if (slot.mode === 'zombies') net.survival = new SurvivalRun(rooms.options.capacity);
+      if (slot.mode === 'zombies') {
+        net.survival = new SurvivalRun(rooms.options.capacity);
+        net.entry = new SurvivalEntry();
+      }
       nets.set(slot.id, net);
     }
     return net;
@@ -347,7 +352,7 @@ export async function startGameServer(options: GameServerOptions): Promise<GameS
       if (ws.readyState !== WebSocket.OPEN || ws.bufferedAmount > MAX_BUFFERED) continue;
       const ack = room.players.get(id)?.ack ?? 0;
       const vehicles = frame.forRecipient(net.sentVehicles.get(ws));
-      ws.send(encode({ type: MessageType.Snapshot, tick: room.tick, ack, players, vehicles, chunks: room.takeChunks(id), shots, blasts, peds: pedsFor(id), drops: room.dropsFor(id), swings, pickups, marine: room.snapshotMarine(id), helis, treasures: room.treasuresFor(id), bridges: room.sim.bridgeStates, glass: room.takeGlass(id), rockets: room.combat.rocketList(), flares: room.combat.flareList(), burning, flaming, squashed, splatted, ...(ejected.length ? { ejected } : {}), threats: room.combat.threatList(room.tick), smoke: room.combat.smokeList(), charges: room.combat.charges.snapshot(), thrown: room.combat.throwables.thrownList(), fires: room.combat.throwables.fireList(), winding: room.combat.windingList(), dogs: dogsFor(id), drones: room.combat.drones.snapshot(), mags: room.magsFor(id) }));
+      ws.send(encode({ type: MessageType.Snapshot, tick: room.tick, ack, players: net.entry?.snapshot(id, players) ?? players, vehicles, chunks: room.takeChunks(id), shots, blasts, peds: pedsFor(id), drops: room.dropsFor(id), swings, pickups, marine: room.snapshotMarine(id), helis, treasures: room.treasuresFor(id), bridges: room.sim.bridgeStates, glass: room.takeGlass(id), rockets: room.combat.rocketList(), flares: room.combat.flareList(), burning, flaming, squashed, splatted, ...(ejected.length ? { ejected } : {}), threats: room.combat.threatList(room.tick), smoke: room.combat.smokeList(), charges: room.combat.charges.snapshot(), thrown: room.combat.throwables.thrownList(), fires: room.combat.throwables.fireList(), winding: room.combat.windingList(), dogs: dogsFor(id), drones: room.combat.drones.snapshot(), mags: room.magsFor(id) }));
       net.sentVehicles.set(ws, room.tick);
     }
   };
@@ -369,6 +374,7 @@ export async function startGameServer(options: GameServerOptions): Promise<GameS
       const started = clock.now();
       const net = netOf(slot);
       try {
+        net.entry?.step(slot.room);
         slot.room.step();
         net.voice.refresh();
       } catch (error) {
@@ -465,6 +471,7 @@ export async function startGameServer(options: GameServerOptions): Promise<GameS
     const token = net.tokens.get(id);
     if (token) resumable.delete(token);
     net.tokens.delete(id);
+    net.entry?.waiting.delete(id);
     net.away.delete(id);
     net.voice.leave(id);
     net.sockets.delete(id);
@@ -534,7 +541,8 @@ export async function startGameServer(options: GameServerOptions): Promise<GameS
     const rides = room.skatePark?.takeRides(true);
     if (rides) ws.send(encode({ type: MessageType.Rides, rides }));
     // Send a baseline at once so the joiner doesn't wait for the next snapshot.
-    ws.send(encode({ type: MessageType.Snapshot, tick: room.tick, ack: room.players.get(id)?.ack ?? 0, players: room.snapshotPlayers(), vehicles: room.snapshotVehicles(), chunks: room.takeChunks(id), shots: [], blasts: [], peds: room.snapshotPeds(), drops: room.dropsFor(id), pickups: room.arena ? [] : room.pickups.list(), marine: room.snapshotMarine(id), helis: room.helis.snapshot(), treasures: room.treasuresFor(id), bridges: room.sim.bridgeStates, glass: room.takeGlass(id), rockets: room.combat.rocketList(), flares: room.combat.flareList(), burning: room.combat.burningList(), flaming: room.combat.flamingList(room.tick), threats: room.combat.threatList(room.tick), smoke: room.combat.smokeList(), charges: room.combat.charges.snapshot(), thrown: room.combat.throwables.thrownList(), fires: room.combat.throwables.fireList(), winding: room.combat.windingList(), dogs: room.dogs.snapshot(), drones: room.combat.drones.snapshot(), mags: room.magsFor(id) }));
+    const active = room.snapshotPlayers();
+    ws.send(encode({ type: MessageType.Snapshot, tick: room.tick, ack: room.players.get(id)?.ack ?? 0, players: net.entry?.snapshot(id, active) ?? active, vehicles: room.snapshotVehicles(), chunks: room.takeChunks(id), shots: [], blasts: [], peds: room.snapshotPeds(), drops: room.dropsFor(id), pickups: room.arena ? [] : room.pickups.list(), marine: room.snapshotMarine(id), helis: room.helis.snapshot(), treasures: room.treasuresFor(id), bridges: room.sim.bridgeStates, glass: room.takeGlass(id), rockets: room.combat.rocketList(), flares: room.combat.flareList(), burning: room.combat.burningList(), flaming: room.combat.flamingList(room.tick), threats: room.combat.threatList(room.tick), smoke: room.combat.smokeList(), charges: room.combat.charges.snapshot(), thrown: room.combat.throwables.thrownList(), fires: room.combat.throwables.fireList(), winding: room.combat.windingList(), dogs: room.dogs.snapshot(), drones: room.combat.drones.snapshot(), mags: room.magsFor(id) }));
     // The browser echoes a control ping without game traffic. Only trust the server's clock and the current token.
     let pending: Buffer | undefined;
     let sentAt = 0;
@@ -573,6 +581,14 @@ export async function startGameServer(options: GameServerOptions): Promise<GameS
       try {
         const message = decode(data instanceof ArrayBuffer ? data : new Uint8Array(data as Buffer));
         if (net.sockets.get(id) !== ws) return;
+        const waiting = net.entry?.waiting.get(id);
+        if (message.type === MessageType.ZombieAction && 'ready' in message) {
+          if (waiting) waiting.ready = true;
+          return;
+        }
+        if (waiting) return;
+        if (net.entry && message.type !== MessageType.Input && message.type !== MessageType.Voice &&
+            message.type !== MessageType.SetLook) room.zombies.care.interact(id);
         if (message.type === MessageType.Input) room.receiveInputs(id, message.inputs);
         else if (message.type === MessageType.Voice) {
           if (net.sockets.get(id) !== ws || ws.readyState !== WebSocket.OPEN) return;
@@ -620,7 +636,7 @@ export async function startGameServer(options: GameServerOptions): Promise<GameS
       room.zombies.interruptUpgrade(id);
       net.sockets.delete(id);
       net.roster.changed();
-      if (LEAVE_CODES.has(code) || draining || graceMs <= 0) removePlayer(slot, id);
+      if (net.entry?.waiting.has(id) || LEAVE_CODES.has(code) || draining || graceMs <= 0) removePlayer(slot, id);
       // Dropped (a phone that lost signal, Safari backgrounding the tab): the character waits for its client.
       else {
         room.arena?.away(id);
@@ -732,6 +748,7 @@ export async function startGameServer(options: GameServerOptions): Promise<GameS
       net.accounts.set(id, signedIn.account);
       sessions.start({ readOnly: !!target.room.arena, account: signedIn.account, name: signedIn.name, role: signedIn.role, room: target.id, player: id, base: signedIn.progress });
     } else net.names.set(id, guestName());
+    net.entry?.hold(target.room, id);
     attach(target, id, ws, false);
   };
 
