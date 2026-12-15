@@ -10,8 +10,8 @@ export interface Rejoin {
   resume?: string;
   /** A deploy interrupted a fresh join before its first usable Hello. */
   start?: 'miami';
-  /** A night quick join interrupted before the server assigned a room. */
-  mode?: 'night';
+  /** A mode-specific quick join interrupted before the server assigned a room. */
+  mode?: 'night' | 'gungame';
 }
 
 /**
@@ -65,7 +65,7 @@ export function takeRejoin(now = Date.now()): Rejoin | null {
     const resume = typeof value.resume === 'string' && /^[0-9a-f]{32}$/.test(value.resume) ? value.resume : undefined;
     if (resume) return { room: value.room, resume };
     const retry: Rejoin = { room: value.room };
-    if (!value.room && value.mode === 'night') retry.mode = 'night';
+    if (!value.room && (value.mode === 'night' || value.mode === 'gungame')) retry.mode = value.mode;
     if (value.start === 'miami' && isFreeRoam(retry.mode ?? modeOfRoomId(value.room))) retry.start = 'miami';
     return retry;
   } catch {

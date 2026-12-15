@@ -5,6 +5,15 @@ import { KILL_CAM_DELAY_S, KILL_CAM_FULL_S, KILL_CAM_REAL_S, KILL_CAM_SPAN_S, Ki
 const death = (over: Partial<DeathMessage> = {}): DeathMessage => ({ type: 60, killer: 7, cause: DeathCause.Player, weapon: Weapon.Shotgun, name: 'Yossi', ...over });
 
 describe('kill cam timing', () => {
+  it('fits the arena replay between death and its two-second respawn', () => {
+    const kc = new KillCam();
+    kc.shortReplay = true;
+    kc.begin(death(), 0, 120);
+    expect(kc.update(410, 0, 20, 131)?.started).toBe(true);
+    expect(kc.update(1750, 0, 20, 160)?.progress).toBeGreaterThan(0.9);
+    expect(kc.update(1900, 0, 20, 165)).toBeNull();
+  });
+
   it('runs the first 1.5 s at full speed and the last second at half', () => {
     expect(replayGameSeconds(0)).toBe(0);
     expect(replayGameSeconds(1)).toBe(1);

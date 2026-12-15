@@ -62,7 +62,7 @@ const CSS = `@font-face{font-family:'Saira SC';font-weight:600;font-display:swap
 .home h1 span{display:block}
 .home h1{background:linear-gradient(180deg,#fff0e6 20%,#ff9a52 62%,#ff3d86 100%);-webkit-background-clip:text;background-clip:text;color:transparent;text-shadow:none;filter:drop-shadow(0 6px 30px rgba(0,0,0,.5))}
 .home-label,.home h2{margin:0 0 10px;font:600 12px/1.2 var(--mono);letter-spacing:.22em;text-transform:uppercase;opacity:.72}
-.home-modes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0 0 12px}
+.home-modes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:0 0 12px}
 .home .home-mode{position:relative;display:flex;flex-direction:column;justify-content:flex-start;min-height:112px;padding:12px;text-align:left;background:rgba(20,6,28,.62);border:2px solid rgba(255,120,150,.2);transition:border-color .2s,background .2s}
 .home .home-mode:hover{border-color:rgba(255,120,150,.5)}
 .home .home-mode[aria-pressed=true]{border-color:var(--hot);background:rgba(255,122,46,.14)}
@@ -192,7 +192,7 @@ export interface HomeOptions {
 const MODE_KEY = 'mode';
 
 /** The tag line over each mode's name. */
-const MODE_TAGS: Record<GameMode, string> = { free: 'Open world', night: '22:00', zombies: 'Survival', military: 'Restricted zone' };
+const MODE_TAGS: Record<GameMode, string> = { gungame: 'Free-for-all', free: 'Open world', night: '22:00', zombies: 'Survival', military: 'Restricted zone' };
 
 /**
  * The home screen: the game modes, Play (quick join into the picked mode), New room, every room, and settings. Plain DOM over an empty page, so it shows at

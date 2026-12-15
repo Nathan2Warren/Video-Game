@@ -36,6 +36,7 @@ export interface KillCamFrame {
 }
 
 export class KillCam {
+  shortReplay = false;
   private phase: 'off' | 'wait' | 'play' = 'off';
   private info: DeathMessage | null = null;
   private since = 0;
@@ -83,7 +84,7 @@ export class KillCam {
       if (elapsed < 0 || !this.diedSeen) return null;
       // The replay ends a moment after the death (on the body), however late this frame came.
       this.endTick = Math.min(latestTick, this.deathTick + KILL_CAM_AFTER_TICKS);
-      this.startTick = Math.max(oldestTick, this.endTick - Math.round(KILL_CAM_SPAN_S * TICK_HZ));
+      this.startTick = Math.max(oldestTick, this.endTick - Math.round((this.shortReplay ? 1.4 : KILL_CAM_SPAN_S) * TICK_HZ));
       if (this.endTick - this.startTick < MIN_SPAN_TICKS) return this.cancel();
       this.phase = 'play';
       this.since = nowMs;
@@ -92,7 +93,7 @@ export class KillCam {
     const real = this.pinAt !== null ? this.pinAt * KILL_CAM_REAL_S : (nowMs - this.since) / 1000;
     const tick = this.startTick + replayGameSeconds(real) * TICK_HZ;
     if (tick >= this.endTick) return this.cancel();
-    return { tick, progress: Math.min(1, real / KILL_CAM_REAL_S), started: false };
+    return { tick, progress: Math.min(1, real / (this.shortReplay ? 1.4 : KILL_CAM_REAL_S)), started: false };
   }
 
   /** Back to the game (a skip, or the end). Always null, so a caller can return it. */

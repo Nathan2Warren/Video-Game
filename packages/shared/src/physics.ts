@@ -3162,13 +3162,13 @@ export class PhysicsWorld {
    * ground, a deck stood on through slopeAt, a roof: never under anything, so never in a sealed room or under the map),
    * null over open water with nothing under it in reach; and whether a standing capsule there is `clear` of every
    * solid (walls, trunks, thickets, railings, vehicles). Builds the lazily built rock near the spot first.
+   * For an authored indoor start only, set `top` just above the intended floor so the roof is skipped.
    */
-  standingAt(x: number, z: number): { feet: number | null; clear: boolean } {
+  standingAt(x: number, z: number, top = 400): { feet: number | null; clear: boolean } {
     this.flush();
     if (nearArches(x, z, ARCH_REACH)) this.ensureArches();
     if (nearCaves(x, z, ARCH_REACH)) this.ensureCaves();
     this.ensureSunbreak(x, z);
-    const top = 400;
     const hit = this.world.castRay(new RAPIER.Ray({ x, y: top, z }, { x: 0, y: -1, z: 0 }), top + 200, true, undefined, undefined, undefined, undefined, (c) => !this.isCharacter(c) && !this.vehicleWalls.has(c.handle) && !this.bayWalls.has(c.handle));
     const ray = hit ? top - hit.timeOfImpact : undefined;
     const slope = this.slopeAt(x, z, ray);

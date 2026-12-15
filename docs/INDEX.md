@@ -5,6 +5,7 @@ Moved out of CLAUDE.md. Open only the doc for your area.
 - **Design and features:** `docs/HANDOFF.md`
 - **Stack, architecture, milestones, budgets and risks:** `docs/PLAN.md`
 - **Online game (rooms, accounts, friends, player feature requests):** `docs/ONLINE.md`
+- [**Gun Game**](GUN-GAME.md) covers the nine-stage free-for-all at Lantern Point, its controls and its round rules.
 - **Player feature requests (paid and free, triage, Stripe, sandboxed builds; Part 2: public board, upvotes, pledges, automatic builds):** `docs/FEATURE-REQUESTS.md`
 - **Destructible buildings (built: low-rise walk-ins, collapses, rebuild, towers' upper floors, mansions):** `docs/DESTRUCTION.md`
 - **Fish species (tuna, marlin, reef fish: the species table, schools, models and how to add one; the data a boat fishing game will reuse):** `docs/FISH.md`

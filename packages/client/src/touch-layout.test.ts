@@ -8,6 +8,7 @@ const s = (o: Partial<LayoutState>): LayoutState => ({ ...base, ...o });
 const STATES: [string, LayoutState][] = [
   ['destroyer gun station', { ...base, driving: true, driveBy: true, aboard: true, station: true }],
   ['destroyer missile station', { ...base, driving: true, driveBy: true, aboard: true, station: true, missile: true }],
+  ['Gun Game', s({ arenaSwap: true })],
   ['foot', s({ usable: true, charges: true })],
   ['foot, falling with the jet wing to light', s({ usable: true, charges: true, jetWing: 1 })],
   ['foot, a dog in reach to stomp', s({ usable: true, charges: true, stomp: true })],

@@ -1,3 +1,4 @@
+import { GUN_GAME_TYPE, gunSize, readGun, writeGun, type GunGameMessage } from './gun-game-codec';
 import { ROSTER_TYPE, readRoster, writeRoster, rosterSize, type RosterMessage } from './roster-codec';
 import { PROTOCOL_VERSION, TICK_HZ } from '../constants';
 import { fuelTenths } from '../fuel';
@@ -148,6 +149,7 @@ export const MessageType = {
   SetLook: SET_LOOK_TYPE,
   Looks: LOOKS_TYPE,
   OwnerUnlock: OWNER_UNLOCK_TYPE,
+  GunGame: GUN_GAME_TYPE,
   Roster: ROSTER_TYPE,
   BountyState: BOUNTY_STATE_TYPE,
   Death: DEATH_TYPE,
@@ -472,7 +474,7 @@ export interface SnapshotMessage {
   mags?: readonly Mag[];
 }
 
-export type Message = HelloMessage | JoinMessage | VoiceMessage | InputMessage | SnapshotMessage | CasinoActionMessage | CasinoStateMessage | BankActionMessage | BankStateMessage | MarketActionMessage | MarketStateMessage | CourtStateMessage | EstateActionMessage | EstateStateMessage | VolleyStateMessage | SpearStateMessage | RidesMessage | SkateRunMessage | SkydiveStateMessage | GearActionMessage | GearStateMessage | GunStoreActionMessage | GunStoreStateMessage | DrinkActionMessage | DrinkStateMessage | ZombieStateMessage | BarricadesMessage | InfectedStateMessage | ZombieActionMessage | SetLookMessage | LooksMessage | BirdStateMessage | PropStateMessage | WallStateMessage | RebuildMessage | ToppleMessage | BuildingFireMessage | OwnerUnlockMessage | RosterMessage | BountyStateMessage | DeathMessage | StuntEventMessage | FerryTripMessage | RaceStateMessage | RaceActionMessage | FishMarketActionMessage | FishMarketStateMessage | TruckStateMessage | TruckActionMessage | SmuggleStateMessage | FishingActionMessage | FishingStateMessage | FishingLinesMessage | FortGunsMessage;
+export type Message = GunGameMessage | HelloMessage | JoinMessage | VoiceMessage | InputMessage | SnapshotMessage | CasinoActionMessage | CasinoStateMessage | BankActionMessage | BankStateMessage | MarketActionMessage | MarketStateMessage | CourtStateMessage | EstateActionMessage | EstateStateMessage | VolleyStateMessage | SpearStateMessage | RidesMessage | SkateRunMessage | SkydiveStateMessage | GearActionMessage | GearStateMessage | GunStoreActionMessage | GunStoreStateMessage | DrinkActionMessage | DrinkStateMessage | ZombieStateMessage | BarricadesMessage | InfectedStateMessage | ZombieActionMessage | SetLookMessage | LooksMessage | BirdStateMessage | PropStateMessage | WallStateMessage | RebuildMessage | ToppleMessage | BuildingFireMessage | OwnerUnlockMessage | RosterMessage | BountyStateMessage | DeathMessage | StuntEventMessage | FerryTripMessage | RaceStateMessage | RaceActionMessage | FishMarketActionMessage | FishMarketStateMessage | TruckStateMessage | TruckActionMessage | SmuggleStateMessage | FishingActionMessage | FishingStateMessage | FishingLinesMessage | FortGunsMessage;
 
 const HEADER = 2;
 /** Swim state: mode and flags, vault/climb ticks, push ticks, and breath. */
@@ -849,6 +851,7 @@ export function encode(message: Message | PackedSnapshot): ArrayBuffer {
   else if (message.type === MessageType.Topple) size += toppleSize(message);
   else if (message.type === MessageType.Death) size += deathSize(message);
   else if (message.type === MessageType.BuildingFire) size += buildingFireSize(message);
+  else if (message.type === MessageType.GunGame) size += gunSize(message);
   else if (message.type === MessageType.Roster) size += rosterSize(message);
   else if (message.type === MessageType.BountyState) size += bountySize(message);
   else if (message.type === MessageType.SmuggleState) size += smuggleStateSize(message);
@@ -868,6 +871,8 @@ export function encode(message: Message | PackedSnapshot): ArrayBuffer {
   let o = HEADER;
   if (message.type === MessageType.Hello) {
     writeHello(message, view, o);
+  } else if (message.type === MessageType.GunGame) {
+    writeGun(message, view, o);
   } else if (message.type === MessageType.Join) {
     writeJoin(message, view, o);
   } else if (message.type === MessageType.Voice) {
@@ -1301,6 +1306,10 @@ function decodeMessage(data: ArrayBuffer | Uint8Array, previous?: VehicleBaselin
   const version = view.getUint8(0);
   if (version !== PROTOCOL_VERSION) throw new ProtocolError(`protocol version ${version}, expected ${PROTOCOL_VERSION}`);
   const type = view.getUint8(1);
+  if (type === MessageType.GunGame) {
+    try { return readGun(view, HEADER); }
+    catch { throw new ProtocolError('invalid Gun Game state'); }
+  }
   let o = HEADER;
   const need = (bytes: number): void => {
     if (o + bytes > view.byteLength) throw new ProtocolError('message truncated');

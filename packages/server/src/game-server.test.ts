@@ -387,6 +387,27 @@ describe('rooms', () => {
     expect(gameRoomOptions({ port: 0 }, 'night').day).toEqual({ length: 0, start: 22 });
   });
 
+  it('routes both Gun Game joins and restores a dropped slot without opening a city activity', async () => {
+    server = await startGameServer({ port: 0, host: '127.0.0.1', traffic: 2, peds: 2, police: true });
+    const first = enter(server.url, '', '', PROTOCOL_VERSION, 'gungame', 'miami');
+    const a = await first.hello();
+    expect(a).toMatchObject({ mode: 'gungame', room: 'gun-game-1' });
+    const second = enter(server.url, a.room);
+    const b = await second.hello();
+    const room = server.rooms.slots.get(a.room)!.room;
+    await waitFor(() => first.messages.some(m => m.type === MessageType.GunGame && m.phase === 'countdown'));
+    expect(room.miami.active).toBe(false);
+    expect(room.sim.vehicles.size).toBe(0);
+    second.ws.terminate();
+    await waitFor(() => room.arena?.phase === 'waiting');
+    expect(room.sim.players.has(b.playerId)).toBe(false);
+    const again = enter(server.url, a.room, b.resume);
+    expect(await again.hello()).toMatchObject({ resumed: true, playerId: b.playerId });
+    await waitFor(() => again.messages.some(m => m.type === MessageType.GunGame && m.phase === 'countdown'));
+    first.ws.close();
+    again.ws.close();
+  });
+
   it('holds Night at 22:00 while the daytime room cycles, including a named Miami join', async () => {
     // Keep Vitest's first transform of the large data modules outside the socket
     // deadline. The room itself must still load its data and wake on the Join.

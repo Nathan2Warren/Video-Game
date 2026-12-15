@@ -440,6 +440,8 @@ export class Hud {
   private mortar: HTMLElement;
   private mortarText: HTMLElement;
   private mortarHint: HTMLElement;
+  /** Automatic stage changes have their own announcement in Gun Game. */
+  showPickupNotices = true;
   /** What we carried last frame, so a new weapon gets a "picked up" note (unset until the first update). */
   private lastOwned = -1;
   private lastHealth = MAX_HEALTH;
@@ -657,7 +659,7 @@ export class Hud {
 
   /** The weapons you carry with their number keys, the one in hand lit; and a note when you pick one up. */
   private showSlots(owned: number, weapon: number, hidden: boolean): void {
-    if (this.lastOwned >= 0) {
+    if (this.showPickupNotices && this.lastOwned >= 0) {
       const gained = owned & ~this.lastOwned;
       const w = WEAPONS.findIndex((_, i) => gained & weaponBit(i));
       if (w >= 0) {

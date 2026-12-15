@@ -107,13 +107,13 @@ export interface JoinMessage {
  * the base (world/military.ts BASE_SPAWN), which is what `?military` asks for. It keeps its index so the wire is
  * unchanged. On the wire a mode is its index here, so new modes go at the end.
  */
-export const GAME_MODES = ['free', 'zombies', 'military', 'night'] as const;
+export const GAME_MODES = ['free', 'zombies', 'military', 'night', 'gungame'] as const;
 export type GameMode = (typeof GAME_MODES)[number];
 
 export const isFreeRoam = (mode: GameMode): boolean => mode === 'free' || mode === 'night';
 
 /** The room a named room id belongs to, from its stem, for a client that must build its world before the server says. */
-export const modeOfRoomId = (id: string): GameMode => (/^zombies-\d+$/.test(id) ? 'zombies' : /^night-\d+$/.test(id) ? 'night' : 'free');
+export const modeOfRoomId = (id: string): GameMode => (/^gun-game-\d+$/.test(id) ? 'gungame' : /^zombies-\d+$/.test(id) ? 'zombies' : /^night-\d+$/.test(id) ? 'night' : 'free');
 
 export const isGameMode = (value: unknown): value is GameMode => typeof value === 'string' && (GAME_MODES as readonly string[]).includes(value);
 

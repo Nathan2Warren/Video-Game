@@ -151,9 +151,23 @@ describe('RoomManager', () => {
     expect(rooms.named('zombie-1')).toBe(CloseCode.NoRoom);
   });
 
+  it('keeps Gun Game joins together with two slots and caps larger arenas at ten', () => {
+    expect(GAME_MODES).toEqual(['free', 'zombies', 'military', 'night', 'gungame']);
+    expect(modeOfRoomId('gun-game-2')).toBe('gungame');
+    const small = setup({ capacity: 2, reserve: 2 });
+    small.rooms.quick('gungame');
+    small.fill('gun-game-1', 1);
+    expect(small.rooms.quick('gungame')!.id).toBe('gun-game-1');
+    const large = setup({ capacity: 32 });
+    large.rooms.quick('gungame');
+    large.fill('gun-game-1', 10);
+    expect(large.rooms.named('gun-game-1')).toBe(CloseCode.Full);
+    expect(large.rooms.list()[1]?.capacity).toBe(10);
+    expect(setup().rooms.quick('gungame')).toMatchObject({ id: 'gun-game-1', mode: 'gungame' });
+  });
+
   it('keeps night rooms on their own numbers and counts them against the shared maximum', () => {
     const { rooms, fill } = setup({ maxRooms: 3 });
-    expect(GAME_MODES).toEqual(['free', 'zombies', 'military', 'night']);
     expect(GAME_MODES.filter(isFreeRoam)).toEqual(['free', 'night']);
     expect(modeOfRoomId('night-13')).toBe('night');
     expect(modeOfRoomId('night-bay-1')).toBe('free');

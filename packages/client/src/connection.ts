@@ -22,6 +22,7 @@ export interface ConnectionEvents {
   onRebuild?(message: RebuildMessage): void;
   onTopple?(message: ToppleMessage): void;
   onBuildingFire?(message: BuildingFireMessage): void;
+  onGunGame?(state: import('@game/shared').GunGameMessage): void;
   onRoster?(message: RosterMessage): void;
   onBounty?(message: BountyStateMessage): void;
   onSmuggleState?(message: SmuggleStateMessage): void;
@@ -215,6 +216,7 @@ export class Connection {
     else if (message.type === MessageType.Rebuild) this.events.onRebuild?.(message);
     else if (message.type === MessageType.Topple) this.events.onTopple?.(message);
     else if (message.type === MessageType.BuildingFire) this.events.onBuildingFire?.(message);
+    else if (message.type === MessageType.GunGame) this.events.onGunGame?.(message);
     else if (message.type === MessageType.Roster) this.events.onRoster?.(message);
     else if (message.type === MessageType.BountyState) this.events.onBounty?.(message);
     else if (message.type === MessageType.SmuggleState) this.events.onSmuggleState?.(message);

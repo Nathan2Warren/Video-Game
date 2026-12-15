@@ -28,11 +28,12 @@ export const MODE_CARDS: Record<GameMode, { title: string; blurb: string }> = {
   free: { title: 'Free Roam', blurb: 'Cars, heists and the casino in the open city.' },
   night: { title: 'Free Roam: Night', blurb: 'The same city, always at 10 PM.' },
   zombies: { title: 'Zombie Survival', blurb: 'Anyone bitten turns. Stay alive as long as you can.' },
+  gungame: { title: 'Gun Game', blurb: 'Race through nine weapons. Finish with the knife.' },
   military: { title: 'Free Roam + Base', blurb: 'The open city with the military island, while it is being built.' },
 };
 
 /** The modes the home screen offers. The military island's rooms are reached only by `?military` while it is built. */
-export const HOME_MODES: readonly GameMode[] = ['free', 'night', 'zombies'];
+export const HOME_MODES: readonly GameMode[] = ['free', 'night', 'zombies', 'gungame'];
 
 /** The mode a home screen opens on: the one this browser played last, if it's one we know. */
 export function initialMode(stored: string | null): GameMode {

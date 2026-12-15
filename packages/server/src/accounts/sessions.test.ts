@@ -24,6 +24,23 @@ const room = (cash: number, kills = 0, deaths = 0, unlocks: string[] = []) => ({
 const flush = () => new Promise((r) => setTimeout(r, 0));
 
 describe('sessions (write-behind saves)', () => {
+  it('leaves the city save untouched across read-only arena updates, shutdown and replacement', async () => {
+    const store = new MemoryStore();
+    const account = (await store.accountForGoogle('match', 0)).id;
+    const { clock, advance } = manualClock();
+    const sessions = new Sessions(store, clock);
+    const city = { account, name: 'A', role: 'player' as const, room: 'bay-1', player: 1 };
+    sessions.start({ ...city, base: await sessions.load(account) });
+    await sessions.end(account, room(350, 3, 2, ['gear:scuba']));
+    const base = await sessions.load(account);
+    sessions.start({ ...city, room: 'gun-game-1', base, readOnly: true });
+    sessions.update(account, room(0, 8, 5));
+    advance(12_000);
+    await sessions.flushAll();
+    await sessions.end(account, room(0, 8, 5));
+    expect(await store.progress(account)).toEqual(base);
+  });
+
   it('saves a new look like any other change', async () => {
     const store = new MemoryStore();
     const ID = (await store.accountForGoogle('look', 0)).id;
@@ -76,7 +93,7 @@ describe('sessions (write-behind saves)', () => {
     expect(sessions.failures).toBe(0);
   });
 
-  it('keeps progress whose save failed and retries it on shutdown', async () => {
+  it.each([false, true])('retries a failed city save at shutdown with a read-only session active = %s', async (inArena) => {
     const store = new MemoryStore();
     const ID = (await store.accountForGoogle('104', 0)).id;
     const real = store.saveProgress.bind(store);
@@ -88,6 +105,10 @@ describe('sessions (write-behind saves)', () => {
     await sessions.end(ID, room(75));
     expect(sessions.failures).toBe(1);
     expect((await sessions.load(ID)).cash).toBe(75);
+    if (inArena) {
+      sessions.start({ account: ID, name: 'A', role: 'player', room: 'gun-game-1', player: 1, base: await sessions.load(ID), readOnly: true });
+      sessions.update(ID, room(0, 6));
+    }
     down = false;
     await sessions.flushAll();
     expect(await store.progress(ID)).toMatchObject({ cash: 75, version: 1 });

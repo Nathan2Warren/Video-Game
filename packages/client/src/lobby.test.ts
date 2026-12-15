@@ -20,7 +20,8 @@ describe('the home screen', () => {
   });
 
   it('lists Night with a moon and the same Miami option as Free Roam', () => {
-    expect(HOME_MODES).toEqual(['free', 'night', 'zombies']);
+    expect(HOME_MODES).toEqual(['free', 'night', 'zombies', 'gungame']);
+    expect(initialMode('gungame')).toBe('gungame');
     expect(initialMode('night')).toBe('night');
     expect(MODE_CARDS.night.title).toBe('Free Roam: Night');
     const state = parseLobby({ protocol: 40, capacity: 10, maxRooms: 3, draining: false, open: { night: 'night-2' }, rooms: [
@@ -119,6 +120,8 @@ describe('rejoin after a reload', () => {
 
   it('retains Night on a fresh Miami retry and keeps a named room authoritative', () => {
     stubStorage();
+    saveRejoin({ room: '', mode: 'gungame', start: 'miami' });
+    expect(rejoinFor(takeRejoin(), new URLSearchParams('play=gungame'))).toEqual({ room: '', mode: 'gungame' });
     saveRejoin({ room: '', mode: 'night', start: 'miami' });
     const join = takeRejoin();
     expect(rejoinFor(join, new URLSearchParams('play=night'))).toEqual({ room: '', mode: 'night', start: 'miami' });

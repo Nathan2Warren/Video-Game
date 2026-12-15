@@ -267,6 +267,8 @@ import { isPreviewPath } from './preview';
 import { joinTicket, prefetchTicket } from './account';
 import type { HomeNotice } from './lobby';
 import { AllyLabels } from './ally-labels';
+import { inArena } from '@game/shared';
+import { GunGameView } from './gun-game-view';
 import { RoomStandings } from './room-standings';
 import { RoomBadge } from './room-badge';
 import { SettingsMenu } from './settings-menu';
@@ -2306,6 +2308,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   const zombieUi = new ZombieUi((spot) => connection.sendZombieBuy(spot), touchUi, squadUi.bar, (site) => connection.sendZombieUpgrade(site), squadBusy, (patient) => connection.sendRevive(patient));
   /** Whether this room plays Zombie Survival (from Hello): only then does the overlay show. */
   let zombieRoom = false;
+  let arena: GunGameView | null = null;
   let zombieHits: ZombieHits | undefined;
   let infected: InfectedView | null = null;
   /** Ocean Deco Arms, the Free Roam gun store: its counter prompt, buy menu and replies (gun-store-ui.ts). */
@@ -3398,7 +3401,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   // screen goes (below), so a socket that died while they compiled is replaced while the place still applies.
   const startingPlace = () => !!join.at && !loading.finished;
   const saveRetry = (room: string) => saveRejoin({
-    room, ...(!room && join.mode === 'night' && { mode: 'night' }),
+    room, ...(!room && (join.mode === 'night' || join.mode === 'gungame') && { mode: join.mode }),
     ...(freshMiami() ? { start: 'miami' } : { resume }),
   });
   let reconnectTries = 0;
@@ -3441,6 +3444,22 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     onClick: () => {
       settings.close();
       controlsScreen.open();
+    },
+  });
+  if (join.mode === 'gungame') settings.addAction({
+    id: 'gun-game-link',
+    title: 'Copy Gun Game link',
+    detail: 'Invite a friend to this room.',
+    onClick: async () => {
+      if (!roomId) return;
+      const url = new URL(location.pathname, location.origin);
+      url.searchParams.set('room', roomId);
+      try {
+        await navigator.clipboard.writeText(url.href);
+        hud.say('Room link copied');
+      } catch {
+        hud.say(url.href);
+      }
     },
   });
   // Friends (signed-in players): a Friends row in the menu, and invites as a toast whose Join moves us to that room.
@@ -3623,6 +3642,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   let policeSynced = false;
   // P is the same switch: remember what it makes of it.
   input.onPolice = () => {
+    if (arena) return;
     // Carrying smuggled packages holds the police on (the server ignores the switch): say so, and keep the saved choice.
     if (smuggleCarried(playerId) > 0) {
       hud.say(POLICE_HELD_NOTE.text, POLICE_HELD_NOTE.ms);
@@ -3631,7 +3651,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     savePolicePreference(!policeOn);
   };
   const syncPolice = (wanted: { phase: string } | undefined): void => {
-    if (!wanted) return;
+    if (arena || !wanted) return;
     const server = wanted.phase !== 'off';
     if (!policeSynced) {
       policeSynced = true;
@@ -3689,6 +3709,13 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       badge.joined(hello.roomName, hello.capacity, hello.name);
       settings.setRoom(hello.roomName);
       standings.joined(hello);
+      arena?.dispose();
+      arena = hello.mode === 'gungame' ? new GunGameView(world.scene, id, touchUi) : null;
+      mapUi.arena = !!arena;
+      hud.showPickupNotices = !arena;
+      policeSwitch.lock(arena ? 'Police are off in Gun Game.' : null);
+      if (arena) sim.movementBounds = inArena;
+      killCam.shortReplay = !!arena;
       friendsUi.signedIn(hello.account ? hello.name : null);
       // A new player starts with the police off again: the saved choice is carried over once more.
       policeSynced = false;
@@ -3700,7 +3727,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       zombieHits?.dispose();
       zombieHits = zombieRoom ? new ZombieHits(pedView) : undefined;
       if (zombieRoom) pedView.warmInfected();
-      storeUi.enabled = !zombieRoom;
+      storeUi.enabled = !zombieRoom && !arena;
       if (killCamUnchosen) {
         killCamOn = !zombieRoom;
         killSwitch.set(killCamOn);
@@ -4048,6 +4075,15 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
         loadMiamiCoast();
         loadBlockout();
       }
+      if (arena && (arena.takeStart() || !predictor || (selfSnap && !selfSnap.health && self.health))) {
+        // A new start can be on the other side of the arena. Do not replay the old life's movement.
+        sim.setPlayer(playerId, { ...self });
+        predictor = new Predictor(sim, playerId);
+        previous = null;
+        previousY = self.y;
+        input.yaw = self.yaw;
+        cameraCollision.reset();
+      }
       selfSnap = self;
       if (ferryUi.passage.snapshot(self, snapshot.tick)) {
         // Old inputs, interpolation and smoothing all belong to the departure dock.
@@ -4173,6 +4209,9 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
         infected ??= new InfectedView(pedView.group, (id) => pedView.infectedFit(id), (id) => drawnAt(id) ?? (id === playerId ? selfSnap : null));
         infected.state = state;
       } else if (infected) infected.state = null;
+    },
+    onGunGame(state) {
+      if (arena?.update(state)) standings.gunGame(state);
     },
     onRoster(message) {
       standings.roster(message.players);
@@ -5646,7 +5685,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       if (showingRespawn) continue;
       const bent = drunkInput.bend(input.sample(), drunkShown, localTick, predictor.state?.vehicle !== 0 && !!predictor.state?.vehicle);
       // A fish heavier than the bag is carried at half pace, with no sprint and no diving (the server sees only this input).
-      const raw = fishUi.hauling && !predictor.state?.vehicle ? haulInput(bent) : bent;
+      const raw = arena ? arena.input(bent) : fishUi.hauling && !predictor.state?.vehicle ? haulInput(bent) : bent;
       if (alwaysFirstPerson && predictor.state && !predictor.state.vehicle && !inWater(predictor.state) && !photo.active) raw.firstPerson = true;
       if (zombieRoom) zombieUi.upgrade.sample(zombieUi.latest, playerId, predictor.state, estimatedTick, raw, input.useHeld,
         settings.isOpen || squadUi.isOpen || mapUi.isOpen || standings.interactive || photo.active || selectUi.open);
@@ -6435,6 +6474,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     // Zoomed in, the look slows with the field of view, so the aim is steadier.
     // Laying the mortar the look is slower still, so the range can be set to a metre or two.
     input.lookScale = (camera.fov / 60) * (ads?.view === 'mortar' ? 1 - 0.5 * adsK : 1);
+    input.touch.arenaSwap = !!arena?.toggle;
     input.touch.weapon = { name: held?.name ?? '', melee: held?.kind === 'melee', scope: !!ads };
     input.touch.charges = chargesView.hasC4(playerId);
     // The MORE panel's weapon slots: what's carried, the one in hand lit, picked by the same number keys.
@@ -7603,6 +7643,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
         ? { rounds: coastalRack.rounds, load: 1 - Math.max(0, coastalRack.next - localTick) / COASTAL_GUN_INTERVAL_TICKS, refill: Math.max(0, coastalRack.refilled - localTick) * TICK_DT, coastal: true }
         : undefined;
     const tankLoad = tankNow && isTank(tankNow) ? 1 - Math.max(0, cannonLoaded - localTick) / CANNON_RELOAD_TICKS : undefined;
+    arena?.frame(buffer.latestTick + (now - lastSnapshotAt) / 1000 / TICK_DT, selfSnap?.weapon ?? Weapon.Sidearm, remotes);
     if (selfSnap) hud.update({ survival: zombieRoom, tank: tankLoad, naval, mount: mountHud, missiles: missilesHud, gunAt, smoke: tankNow && isTank(tankNow) ? tankNow.flares ?? 0 : undefined, doorGun: !!gunnerGun, health: selfSnap.health, weapon: selfSnap.weapon, ammo: selfSnap.ammo, reserve: zombieRoom ? zombieUi.reserve(selfSnap.weapon) : spareOf(storeUi.latest, selfSnap.weapon) ?? undefined, armor: zombieRoom ? (zombieUi.latest?.armor ?? 0) / ZOMBIE_ARMOR_MAX : storeUi.armorShare, reloading: selfSnap.reloading, driving: (driving !== 0 && !drivingBy()) || !!gunnerGun, car: ownSnap && !isCoastalGun(ownSnap) ? Math.max(0, Math.min(1, ownSnap.health / VEHICLE_HEALTH)) : undefined, wanted: selfSnap.wanted, fuel: own && !isSub(own) && !isDestroyer(own) && !isCoastalGun(own) ? fuelOf(own) : undefined, pump: own && !isSub(own) && !isDestroyer(own) && !isCoastalGun(own) ? fuelSiteAt(own, isBoat(own))?.name : undefined, helm: own && isDestroyer(own) ? helmView(own) : undefined, depth: own && isSub(own) ? subDepth(own) : undefined, owned: selfSnap.owned, scoped, scopeZoom: scoped && ads?.zooms ? scope.magnification : undefined, breath: scope.breath / BREATH_HOLD, winded: scope.winded > 0, touchScope: touchUi, sights: (atEye && !scoped && adsK > 0.85) || !!mortarAimNow || !!droneNow, detonate: input.detonateMode && input.touch.charges && !touchUi, mortar: mortarAimNow ? { range: mortarAimNow.range, flight: mortarAimNow.flight, blocked: !mortarAimNow.clear, ready: input.mortarReady, reloading: selfSnap.reloading || selfSnap.ammo <= 0, edge: mortarAimNow.edge, refused: !!mortarAimNow.warn && mortarAimNow.clear, touch: !!touchUi } : input.mortarMode ? { carried: true, range: 0, flight: 0, touch: !!touchUi } : undefined, himars: laying ? { state: !himarsAimNow ? 'stowed' : !himarsAimNow.clear ? 'blocked' : !himarsAimNow.laid ? 'laying' : 'ready', range: himarsAimNow?.range, flight: himarsAimNow?.flight, rounds: podRounds === 0 && localTick >= salvoLoaded ? SALVO_ROCKETS : podRounds, load: podRounds === 0 && localTick < salvoLoaded ? 1 - Math.max(0, salvoLoaded - localTick) / HIMARS_RELOAD_TICKS : (podRounds || SALVO_ROCKETS) / SALVO_ROCKETS } : undefined, cash: selfSnap.cash, sport: hoops.isPlaying(playerId) || volley.isPlaying(playerId), swimming: !!self && inWater(self), air: self?.air !== undefined ? self.air / BREATH : undefined, scooter: predictor?.state?.scooter ? batteryShare(predictor.state) : undefined, scuba: self?.scuba ? { left: tankOf(self) / SCUBA_TANK, seconds: tankOf(self) } : undefined, underwater: murk, spear: !!predictor?.state && !predictor.state.vehicle && canSpearfish(predictor.state), rod: rodReady(), speedo: own && !isAircraft(own) && !isDestroyer(own) && !isCoastalGun(own) ? { speed: own.speed, top: topSpeedOf(own), unit: speedUnit } : undefined, flight: own && isAircraft(own) ? { ...flightView(own, own.y - groundUnder(own.x, own.y, own.z, own.id)), ...(input.stickMode ? { stick: input.stick } : {}) } : undefined });
     // The weapon selector: on foot everything, in a seat the window weapons, off where the hands or keys are busy.
     {
@@ -8123,7 +8164,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       const dive = divePromptLine.text ? (me.mode ? 'JUMP' : 'CLIMB') : '';
       // The ENTER button shows only with something to use in reach: a car to get into, or one of the prompts that ends in E.
       input.touch.ferryDeck = touchUi && (ferryUi.passage.holding || atFerryDeck(me));
-      input.touch.usable = !car && !me.ride && (!!sim.boardableVehicle(me) || !!(estateUi.prompting || bankUi.prompting?.action || marketUi.prompting || gearUi.prompting || drunkUi.prompting || dockUi.prompting || ferryUi.prompting || spearUi.prompting || casinoUi.nearRoulette || casinoUi.seat >= 0 || dogLine.text || stashLine.text || fortGunLine.text || chuteLine.text || jumpLine.text || divePromptLine.text));
+      input.touch.usable = !arena && !car && !me.ride && (!!sim.boardableVehicle(me) || !!(estateUi.prompting || bankUi.prompting?.action || marketUi.prompting || gearUi.prompting || drunkUi.prompting || dockUi.prompting || ferryUi.prompting || spearUi.prompting || casinoUi.nearRoulette || casinoUi.seat >= 0 || dogLine.text || stashLine.text || fortGunLine.text || chuteLine.text || jumpLine.text || divePromptLine.text));
       input.touch.useLabel = me.ride ? 'OFF' : playing ? 'LEAVE' : hoops.prompting || volley.prompting ? 'PLAY' : skateUi.prompting ? 'RIDE' : dive;
       const charge = !car && selfSnap?.weapon === Weapon.C4 ? 'THROW' : !car && selfSnap?.weapon === Weapon.Mine ? 'LAY' : '';
       // On the basketball court: SHOOT and PASS with the ball, CALL for it off the ball, STEAL and BLOCK on defence.
@@ -8132,7 +8173,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       input.touch.fireLabel = rodLabel ? rodLabel : me.ride ? 'FLIP' : hoopRole === 'defence' ? 'STEAL' : hoopRole ? 'SHOOT' : volley.myServe(playerId) ? 'SERVE' : volley.isPlaying(playerId) ? 'HIT' : charge;
       input.touch.reloadLabel = hoopRole === 'ball' ? 'PASS' : hoopRole === 'offence' ? 'CALL' : !me.ride && volley.isPlaying(playerId) ? 'OVER' : '';
       input.touch.jumpLabel = hoopRole === 'defence' ? 'BLOCK' : '';
-      estateUi.frame(playerId, predictor.state.x, predictor.state.z, !car, predictor.state.y);
+      if (!arena) estateUi.frame(playerId, predictor.state.x, predictor.state.z, !car, predictor.state.y);
       skydiveView.frame(predictor.state.x, predictor.state.y, predictor.state.z);
       skydiveUi.frame(estimatedTick);
       zombieUi.frame(estimatedTick, predictor.state.x, predictor.state.z, input.yaw, peds, mapUi.supplyTarget);
@@ -8233,6 +8274,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     photo.dispose();
     killUi.dispose();
     settings.dispose();
+    arena?.dispose();
     standings.dispose();
     allies.dispose();
     zombieHits?.dispose();
@@ -8421,7 +8463,7 @@ function boot(): void {
       room,
       mode,
       ...(resume ? { resume } : {}),
-      ...(at ? { at } : {}),
+      ...(at && mode !== 'gungame' ? { at } : {}),
       // The world has already torn itself down.
       onExit: (notice, next) => {
         session = null;
@@ -8454,6 +8496,7 @@ function boot(): void {
   if (isPreviewPath(location.pathname)) hideHome = showHome({ preview: true, onPlay: () => {} });
   else if (rejoin) enter(rejoin.room, rejoin.mode ?? modeOfRoomId(rejoin.room), rejoin.resume, rejoin.start);
   else if (params.has('room')) enter(params.get('room')!, modeOfRoomId(params.get('room')!));
+  else if (playMode === 'gungame') enter('', playMode);
   else if (params.has('military')) enter('', 'military');
   // ?at=<place> (or x,z[,yaw]) quick-joins free roam and starts there; ?at=list lists the places as links.
   else if (placeLink !== null && placeLink !== 'list') enter('', playMode === 'night' ? 'night' : 'free', undefined, placeLink);

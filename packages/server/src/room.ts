@@ -1,4 +1,5 @@
-import { addPrecisionStatics, CRASH_TEST_PLACE, inBay, inMiamiExtent, isCoastalGun, isFreeRoam, isMiamiDistrict, MIAMI_SEA, MIAMI_SPAWNS, MIAMI_ZONE_REACH, miamiDistance, POLY_INDEX, resolvePlace, startSwimming, SWIM_REST_Y, withPrecisionIslands } from '@game/shared';
+import { GunGame } from './gun-game';
+import { FROZEN_DAY_HOUR, addPrecisionStatics, CRASH_TEST_PLACE, inBay, inMiamiExtent, isCoastalGun, isFreeRoam, isMiamiDistrict, MIAMI_SEA, MIAMI_SPAWNS, MIAMI_ZONE_REACH, miamiDistance, POLY_INDEX, resolvePlace, startSwimming, SWIM_REST_Y, withPrecisionIslands } from '@game/shared';
 import { MIAMI_LISTED_PLACES } from '@game/shared/miami-places';
 import { provideMiamiCoast } from '@game/shared/miami-crossings-code';
 import { COAST_PIECES } from '@game/shared/miami-coast';
@@ -242,6 +243,7 @@ export class Room {
   private ejected: EjectEvent[] = [];
   readonly sim: Simulation;
   readonly combat: Combat;
+  readonly arena?: GunGame;
   /** Seatbelts, and the unbelted thrown out through the windscreen in hard head-on crashes. */
   readonly ejections: Ejections;
   readonly pickups: WeaponPickups;
@@ -388,6 +390,9 @@ export class Room {
 
   constructor(layout: BlockLayout = CITY_WITH_BASE, options: { traffic?: number; peds?: number; seed?: number; police?: boolean; policeOn?: boolean; cruisers?: boolean; startingCash?: number; startingHeat?: number; marine?: boolean | 'gators'; dogs?: number; dogAt?: { x: number; z: number; yaw: number }; wallet?: Wallet; casino?: CasinoOptions; spawn?: { x: number; z: number; yaw: number; y?: number }; carAt?: { x: number; z: number; yaw: number; model?: number; driver?: number; police?: boolean }; pedAt?: { x: number; z: number; yaw: number }; armory?: Armory; zombieStartPoints?: number; startingGear?: readonly GearItem[]; truck?: boolean; truckFirstSeconds?: number; truckOpen?: boolean; drawbridges?: boolean; mode?: GameMode; day?: DayClock; rebuildAfter?: number; blastAt?: { x: number; y: number; z: number; tick: number } | readonly { x: number; y: number; z: number; tick: number }[]; toppleAt?: { building: string; dir: 0 | 1 | 2 | 3 | 4; tick: number }; fireAt?: { x: number; y: number; z: number; tick: number }; glassAt?: { x: number; y: number; z: number; r: number }; k9s?: boolean; smuggling?: boolean; smuggleAt?: { x: number; z: number; tick: number }; warships?: number; shipHits?: { count: number; tick: number }; miamiLingerSeconds?: number; districtLingerSeconds?: number; miamiDestruction?: boolean; miamiPolyCap?: number; miamiTables?: MiamiTables | null; precisionIslands?: readonly { x: number; z: number }[]; miamiLamps?: () => Promise<MiamiLampRecords>; miamiTrees?: () => Promise<MiamiTreeRecords>; miamiFurniture?: () => Promise<MiamiFurnitureRecords> } = {}) {
     this.mode = options.mode ?? 'free';
+    // Arena rooms never inherit the process's free-roam population, rewards or custom starts.
+    if (this.mode === 'gungame') options = { mode: this.mode, seed: options.seed ?? 1,
+      day: { length: 0, start: FROZEN_DAY_HOUR }, cruisers: false, smuggling: false, drawbridges: false };
     this.day = options.day ?? { length: DAY_LENGTH_S, start: DEFAULT_START_HOUR };
     // Real Miami's coast rings (25 KB, kept out of the client's first download: world/miami/lands.ts), with the seawall's
     // gaps where the crossings land. The server holds them from its first room on, before anything works out a ground,
@@ -417,11 +422,11 @@ export class Room {
     this.miami = new MiamiZone(this.sim, this.rebuilds, { ...(options.miamiLingerSeconds === undefined ? {} : { lingerSeconds: options.miamiLingerSeconds }), ...(options.districtLingerSeconds === undefined ? {} : { districtLingerSeconds: options.districtLingerSeconds }), tables: options.miamiTables ?? null, ...(options.miamiLamps ? { lamps: options.miamiLamps } : {}), ...(options.miamiTrees ? { trees: options.miamiTrees } : {}), ...(options.miamiFurniture ? { furniture: options.miamiFurniture } : {}) });
     // Real Miami's kit districts are the zone's (miami.districts); a lazy district of any other name is the room's.
     this.districts = new Districts(this.sim, (name, force) => this.rebuilds.restoreDistrict(name, force), { only: (d) => !isMiamiDistrict(d.name), ...(options.districtLingerSeconds === undefined ? {} : { lingerSeconds: options.districtLingerSeconds }) });
-    this.sim.spawnVehicles();
+    if (this.mode !== 'gungame') this.sim.spawnVehicles();
     // The destroyer at her anchorage (warship.ts), Free Roam only: zombies can't reach a ship, so it'd be a safe haven.
     if ((options.warships ?? 0) > 0 && isFreeRoam(this.mode)) this.sim.spawnWarships(WARSHIP_ANCHORAGES.slice(0, options.warships));
     // Turtle Rocks battery's guns (coastal-guns.ts), where the layout has the key.
-    this.sim.spawnCoastalGuns();
+    if (this.mode !== 'gungame') this.sim.spawnCoastalGuns();
     if (options.carAt) {
       const v = this.sim.vehicles.get(this.sim.parkVehicle(options.carAt))!;
       // Someone sat at its wheel (for screenshots and e2e of shooting through the glass): 1 + a street-cast look.
@@ -500,7 +505,7 @@ export class Room {
     this.combat.armory = this.mode === 'zombies' ? 'zombies' : options.armory ?? 'testing';
     this.combat.dogs = this.dogs;
     this.glass = new Glass(layout);
-    this.combat.glass = this.glass;
+    if (this.mode !== 'gungame') this.combat.glass = this.glass;
     // A shot-out window's hole is cut out of its wall, so people climb through it (window-holes.ts).
     this.sim.useGlass(this.glass.map);
     this.glass.onChange = (id, level) => this.sim.setPaneGone(id, level === PANE_GONE);
@@ -544,7 +549,12 @@ export class Room {
     this.peds.burning = (id) => this.combat.isBurning(id);
     this.police.burning = (id) => this.combat.isBurning(id);
     this.economy = new Economy(this.sim, createRng((options.seed ?? 1) + 17), options.startingCash);
-    this.combat.onDeath = (id, tick, attacker, cause) => {
+    this.combat.onDeath = (id, tick, attacker, cause, source) => {
+      if (this.arena) {
+        const credited = this.arena.death(id, attacker, source);
+        this.deathNotices.push({ id, killer: credited ? attacker : 0, cause: credited ? DeathCause.Player : cause, weapon: credited ? source!.item : NO_WEAPON });
+        return;
+      }
       if (attacker && attacker !== id && this.players.has(attacker)) this.tallyOf(attacker).kills++;
       if (this.players.has(id)) this.bounties.killed(id, attacker, tick);
       // The one who died is told who did it and with what (the kill cam's caption), once, through the event flush.
@@ -889,6 +899,11 @@ export class Room {
       // Nobody at the wheel any more: traffic lets go of it (if the thief is stopped now, it just rolls to a halt).
       v.ai = false;
     };
+    if (this.mode === 'gungame') {
+      this.arena = new GunGame(this, options.seed ?? 1);
+      this.combat.arena = this.arena;
+      this.combat.onCrime = () => {};
+    }
     // Officers can't follow anyone into a pocket room; they go by the street door.
     this.police.locate = (id) => { const bank = this.banks.find((b) => b.isInside(id)); return bank ? bankDoorOf(bank.site) : this.casino.isInside(id) ? CASINO_DOOR : this.towers.doorOf(id); };
   }
@@ -1007,6 +1022,7 @@ export class Room {
    */
   addPlayer(start?: { x: number; z: number; yaw: number } | PlaceSpawn): RoomPlayer {
     const id = this.nextId++;
+    if (this.arena) start = this.arena.starts[0];
     const exact = start && 'exact' in start ? start : undefined;
     const at = exact ? exact : start ? { x: start.x, z: start.z + ((id - 1) % 8) * 1.2, yaw: start.yaw } : this.spawnPoint(id);
     this.sim.setPlayer(id, { x: at.x, y: exact ? exact.y : (!start && this.spawn?.y) || 0, z: at.z, vx: 0, vz: 0, yaw: at.yaw, vehicle: 0 });
@@ -1042,6 +1058,7 @@ export class Room {
     if (exact?.crashTest) this.crashTest.join(id);
     const player: RoomPlayer = { id, ack: 0, queue: [], chunksSent: 0, magsSent: [] };
     this.players.set(id, player);
+    this.arena?.join(id);
     return player;
   }
 
@@ -1054,9 +1071,10 @@ export class Room {
 
   /** A signed-in player's saved cash and unlocks ("gear:scuba"), on joining: replaces what a new player starts with. */
   restoreSaved(id: number, saved: { cash: number; unlocks: readonly string[]; look?: string | null }): void {
-    this.economy.restore(id, saved.cash);
+    if (!this.arena) this.economy.restore(id, saved.cash);
     const look = lookFromHex(saved.look);
     if (look) this.looks.restore(id, look);
+    if (this.arena) return;
     for (const item of GEAR) if (saved.unlocks.includes(`gear:${item}`)) this.gear.restore(id, item);
   }
 
@@ -1086,6 +1104,7 @@ export class Room {
   }
 
   removePlayer(id: number): void {
+    this.arena?.leave(id);
     this.crashTest.remove(id);
     this.ferries.remove(id);
     this.dogs.leave(id, this.tick);
@@ -1225,6 +1244,17 @@ export class Room {
 
   step(): void {
     this.tick++;
+    if (this.arena) {
+      this.arena.begin();
+      this.stepPlayers();
+      if (this.arena.phase === 'live' || this.arena.phase === 'waiting') this.combat.step(this.tick);
+      this.arena.finishTick();
+      return;
+    }
+    this.stepCity();
+  }
+
+  private stepCity(): void {
     // Real Miami's colliders (and later its streets and people) exist only while a player is near it (miami-zone.ts).
     this.miami.update(this.zoneWatchers(true), this.zoneHolders());
     this.miamiBoats.step(this.miami.active);
@@ -1246,6 +1276,11 @@ export class Room {
     // The bridges' leaves: up on their schedule, or early for a tall boat at the opening; everything moves on them.
     if (this.drawbridges) this.sim.physics.bridges.forEach((b, i) => stepBridge(this.sim.bridgeStates[i]!, this.tick, this.tallBoatAt(b)));
     this.sim.setBridgeTick(this.tick);
+    this.stepPlayers();
+    this.stepActivities();
+  }
+
+  private stepPlayers(): void {
     for (const player of this.players.values()) {
       // Normally one input per tick. After a stall, catch up on the backlog a few at a
       // time rather than dropping it (old game issue #470: dropping caused snapbacks).
@@ -1253,7 +1288,7 @@ export class Room {
       // replays precisely what the client predicted.
       const backlog = player.queue.length;
       player.quiet = backlog === 0 ? (player.quiet ?? 0) + 1 : 0;
-      if (player.quiet >= QUIET_STEP_TICKS && !this.ferries.riding(player.id)) {
+      if (player.quiet >= QUIET_STEP_TICKS && (!this.arena || this.arena.phase === 'live' || this.arena.phase === 'waiting') && !this.ferries.riding(player.id)) {
         this.quietStep(player);
         this.ejections.flush(this.tick);
       }
@@ -1264,6 +1299,11 @@ export class Room {
       player.credit = credit - count;
       for (let i = 0; i < count; i++) {
         const queued = player.queue.shift()!;
+        if (this.arena) {
+          player.ack = queued.seq;
+          this.arena.input(player.id, queued);
+          continue;
+        }
         // Mid-stomp they're held where they stand: nothing moves, nothing is pressed (the client holds itself the same way).
         const input: InputCommand = this.combat.stomping(player.id) ? { seq: queued.seq, moveX: 0, moveZ: 0, yaw: queued.yaw, buttons: 0 } : this.mode === 'zombies' ? this.zombies.input(player.id, queued, this.tick) : queued;
         // Test Use before simulation can put the rider in a vehicle (or let them out and board on the same press).
@@ -1341,6 +1381,9 @@ export class Room {
         player.ack = input.seq;
       }
     }
+  }
+
+  private stepActivities(): void {
     // A carjack called off after the driver was thrown (the thief shot, the car taken first) leaves nothing to skip.
     for (const id of this.jackedOut) if (![...this.sim.players.values()].some((p) => p.jack === id)) this.jackedOut.delete(id);
     this.fortGuns?.step();
@@ -1792,6 +1835,7 @@ export class Room {
 
   /** Pedestrians and police officers: both are people walking the streets on the client. */
   snapshotPeds(): PedSnapshot[] {
+    if (this.arena) return [];
     return [...this.peds.snapshot(), ...this.police.snapshot(), ...this.zombies.snapshot()];
   }
 

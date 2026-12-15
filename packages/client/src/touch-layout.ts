@@ -23,6 +23,7 @@ export interface Spot {
 
 /** The whole state the layout depends on (written by the game each frame into TouchState). */
 export interface LayoutState {
+  arenaSwap?: boolean;
   driving: boolean;
   flying: boolean;
   jet: boolean;
@@ -82,6 +83,7 @@ export const SPOTS: Record<LayoutKey, Partial<Record<ButtonId, Spot>>> = {
     scope: { r: 112, b: 140, s: 50 },
     reload: { r: 108, b: 82, s: 50 },
     use: USE_FOOT,
+    swap: USE_FOOT,
     boom: { r: 240, b: 84, s: 50 },
     more: { r: 150, b: 4, s: 46 },
     // JET: lights the jet wing in a fall (it sends the flare button).
@@ -160,7 +162,8 @@ export function visibleButtons(s: LayoutState): ButtonId[] {
       add('fire', 'jump', 'crouch', 'more');
       if (!s.melee || s.reloadLabel) add('reload');
       if (s.sights) add('scope');
-      if (s.usable || s.useLabel) add('use');
+      if (s.arenaSwap) add('swap');
+      else if (s.usable || s.useLabel) add('use');
       if (s.jetWing === 1 || s.stomp) add('flare');
       break;
     case 'swim':

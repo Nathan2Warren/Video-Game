@@ -29,7 +29,7 @@ export interface RoomSlot {
 }
 
 /** Name stems for the other modes' rooms ("Zombies 1", id "zombies-1"). Free roam's comes from the options. */
-const MODE_NAMES: Record<Exclude<GameMode, 'free'>, string> = { zombies: 'Zombies', military: 'Base', night: 'Night' };
+const MODE_NAMES: Record<Exclude<GameMode, 'free'>, string> = { gungame: 'Gun Game', zombies: 'Zombies', military: 'Base', night: 'Night' };
 
 export interface RoomInfo {
   id: string;
@@ -62,7 +62,7 @@ export class RoomManager {
   ) {
     if (options.capacity < 1 || options.maxRooms < 1) throw new Error('rooms need a capacity and a maximum of at least 1');
     this.names = { free: options.baseName, ...MODE_NAMES };
-    this.slugs = { free: slugOf(options.baseName), zombies: slugOf(MODE_NAMES.zombies), military: slugOf(MODE_NAMES.military), night: slugOf(MODE_NAMES.night) };
+    this.slugs = { gungame: slugOf(MODE_NAMES.gungame), free: slugOf(options.baseName), zombies: slugOf(MODE_NAMES.zombies), military: slugOf(MODE_NAMES.military), night: slugOf(MODE_NAMES.night) };
     if (new Set(Object.values(this.slugs)).size !== GAME_MODES.length) throw new Error(`room name ${options.baseName} clashes with another mode's`);
     this.create(1, 'free');
   }
@@ -81,6 +81,11 @@ export class RoomManager {
     return slot.room.players.size;
   }
 
+  /** Keep the arena below its guaranteed sixteen clear starts even on a high-capacity server. */
+  capacity(mode: GameMode): number {
+    return mode === 'gungame' ? Math.min(10, this.options.capacity) : this.options.capacity;
+  }
+
   get players(): number {
     let n = 0;
     for (const slot of this.slots.values()) n += this.count(slot);
@@ -94,8 +99,8 @@ export class RoomManager {
    */
   quick(asked: GameMode = 'free'): RoomSlot | null {
     const mode = roomMode(asked);
-    const { capacity, reserve } = this.options;
-    const soft = Math.max(1, capacity - reserve);
+    const capacity = this.capacity(mode);
+    const soft = Math.max(mode === 'gungame' ? Math.min(2, capacity) : 1, capacity - this.options.reserve);
     const mine = this.ordered().filter((slot) => slot.mode === mode);
     let best: RoomSlot | null = null;
     for (const slot of mine) {
@@ -118,7 +123,7 @@ export class RoomManager {
    */
   named(id: string): RoomSlot | typeof CloseCode.Full | typeof CloseCode.NoRoom {
     const running = this.slots.get(id);
-    if (running) return this.count(running) < this.options.capacity ? running : CloseCode.Full;
+    if (running) return this.count(running) < this.capacity(running.mode) ? running : CloseCode.Full;
     const ours = this.parse(id);
     // A base room from before the island joined every room (a saved rejoin across the deploy): free roam has it now.
     if (ours?.mode === 'military') return this.quick('free') ?? CloseCode.Full;
@@ -157,7 +162,7 @@ export class RoomManager {
   }
 
   list(): RoomInfo[] {
-    return this.ordered().map((slot) => ({ id: slot.id, name: slot.name, mode: slot.mode, players: this.count(slot), capacity: this.options.capacity }));
+    return this.ordered().map((slot) => ({ id: slot.id, name: slot.name, mode: slot.mode, players: this.count(slot), capacity: this.capacity(slot.mode) }));
   }
 
   dispose(): void {

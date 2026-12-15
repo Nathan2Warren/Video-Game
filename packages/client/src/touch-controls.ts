@@ -103,6 +103,7 @@ export class TouchState {
   /** Set by the game each frame: the local player's stance (stance.ts), to light the button that's on. */
   stance = 0;
   reloadPressed = false;
+  arenaSwap = false;
   switchPressed = false;
   /** Flying: the FLARE button went down (a salvo of flares). */
   flarePressed = false;

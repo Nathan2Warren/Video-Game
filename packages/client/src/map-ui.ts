@@ -1,4 +1,4 @@
-import { ALL_SUPPLIES, DETAIL_SCALE, SUPPLY_SITES, MIAMI_CHANNEL, MIAMI_RANGE, MIAMI_RANGE_SLACK, MIAMI_SEA, POCKET_ZONE, landBounds, mapPois, miamiDistance, mapRoadGraph, routeTo, type BlockLayout, type Bounds, type Land, type MapPoi, type MiamiBlockout, type Route } from '@game/shared';
+import { ARENA_EDGE, ALL_SUPPLIES, DETAIL_SCALE, SUPPLY_SITES, MIAMI_CHANNEL, MIAMI_RANGE, MIAMI_RANGE_SLACK, MIAMI_SEA, POCKET_ZONE, landBounds, mapPois, miamiDistance, mapRoadGraph, routeTo, type BlockLayout, type Bounds, type Land, type MapPoi, type MiamiBlockout, type Route } from '@game/shared';
 import type { MiamiTableLookup } from './miami/miami-tables';
 import type { MiamiMapTiles } from './miami/map-tiles';
 import { bakeMap, disposeBake, MAP_COLOURS, type BakedMap } from './map-bake';
@@ -121,6 +121,7 @@ function fillGlyph(c: CanvasRenderingContext2D, glyph: string, x: number, z: num
 }
 
 export class MapUi {
+  arena = false;
   private readonly style = document.createElement('style');
   private readonly mini = document.createElement('div');
   private readonly miniCanvas = document.createElement('canvas');
@@ -666,6 +667,17 @@ export class MapUi {
     const project = (x: number, z: number): { x: number; z: number } => minimapPoint(x, z, f.x, f.z, f.yaw, px);
     c.save();
     c.translate(half, half);
+    if (this.arena) {
+      c.beginPath();
+      for (const [x, z] of ARENA_EDGE) {
+        const pt = project(x, z);
+        c.lineTo(pt.x, pt.z);
+      }
+      c.closePath();
+      c.strokeStyle = '#ff823d';
+      c.lineWidth = 2.5 * this.dpr;
+      c.stroke();
+    }
     // Route line.
     if (this.route && this.route.points.length > 1) {
       this.strokeRoute(c, this.route, project, 3.2 * this.dpr, 1.2 * this.dpr);
@@ -673,7 +685,7 @@ export class MapUi {
     // Places.
     const rim = half - 7 * this.dpr;
     const icon = 7 * this.dpr;
-    for (const p of this.pois) {
+    if (!this.arena) for (const p of this.pois) {
       const s = project(p.x, p.z);
       if (Math.hypot(s.x, s.z) > rim) continue;
       this.disc(c, s.x, s.z, icon, poiStyle(p).colour);

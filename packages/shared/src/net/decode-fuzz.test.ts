@@ -44,7 +44,7 @@ describe('decode on hostile bytes', () => {
     expect(decode(bytes)).toEqual({ type: OWNER_UNLOCK_TYPE, code: 'ABCD' });
   });
 
-  it('accepts Night at byte 3 in both session messages and rejects the next unknown mode', () => {
+  it('accepts Night and Gun Game at bytes 3 and 4 in both session messages and rejects the next unknown mode', () => {
     const join = { type: MessageType.Join, room: '', mode: 'night', resume: '', ticket: '' } as const;
     const hello = {
       type: MessageType.Hello, playerId: 1, tick: 2, room: 'night-1', roomName: 'Night 1', mode: 'night', capacity: 10,
@@ -57,6 +57,8 @@ describe('decode on hostile bytes', () => {
       for (let n = index + 1; n < bytes.length; n++) decodeOrProtocolError(bytes.subarray(0, n));
       expect(decode(bytes)).toEqual(message);
       bytes[index] = 4;
+      expect(decode(bytes)).toEqual({ ...message, mode: 'gungame' });
+      bytes[index] = 5;
       expect(() => decode(bytes)).toThrow(ProtocolError);
     }
   });

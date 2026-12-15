@@ -9,6 +9,8 @@ export * from './net/codec';
 export * from './net/mag-codec';
 export * from './net/bounty-codec';
 export * from './net/roster-codec';
+export * from './gun-game';
+export * from './net/gun-game-codec';
 export * from './bounty';
 export * from './look';
 export * from './physics';

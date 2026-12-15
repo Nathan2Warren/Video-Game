@@ -1,8 +1,10 @@
 import type { GameMode, HelloMessage, PlayerSnapshot, RosterRow, ZombieStateMessage } from '@game/shared';
+import { LADDER, STAGE_NAMES, type GunGameMessage } from '@game/shared';
+import { compareGunRows } from './gun-game-view';
 import { ZombieLeaderboard } from './zombie-leaderboard';
 
 type Health = Pick<PlayerSnapshot, 'id' | 'health'>;
-const MODES: Record<GameMode, string> = { free: 'Free roam', night: 'Free Roam: Night', military: 'Military', zombies: 'Zombie Survival' };
+const MODES: Record<GameMode, string> = { gungame: 'Gun Game', free: 'Free roam', night: 'Free Roam: Night', military: 'Military', zombies: 'Zombie Survival' };
 
 export function rankPlayers(players: readonly RosterRow[], health: readonly Health[], local: number, mode: GameMode) {
   const hp = new Map(health.map((p) => [p.id, p.health]));
@@ -54,6 +56,7 @@ export class RoomStandings {
   private room: Pick<HelloMessage, 'playerId' | 'mode' | 'roomName'> | null = null;
   private health: readonly Health[] = [];
   private players: readonly RosterRow[] = [];
+  private match: GunGameMessage | null = null;
   private wave = '';
   private previous = '';
 
@@ -96,6 +99,12 @@ export class RoomStandings {
     this.render();
   }
 
+  gunGame(m: GunGameMessage): void {
+    this.match = m;
+    this.previous = '';
+    this.render();
+  }
+
   survival(s: ZombieStateMessage): void {
     this.wave = s.phase === 'idle' ? 'Waiting' : `Wave ${s.wave} · ${s.kills} defeated`;
     this.render();
@@ -118,7 +127,14 @@ export class RoomStandings {
   private render(refreshPing = false): void {
     if (this.root.hidden || !this.room) return;
     const { mode, roomName, playerId } = this.room;
+    const match = this.match?.rows.slice().sort(compareGunRows);
     const rows = rankPlayers(this.players, this.health, playerId, mode);
+    if (match) {
+      const current = new Map(rows.map(p => [p.id, p]));
+      rows.length = 0;
+      for (const p of match) rows.push({ ...current.get(p.id), id: p.id, self: p.id === playerId, name: p.name,
+        kills: p.kills, deaths: p.deaths, points: p.stage, survivor: false, hp: current.get(p.id)?.hp, ratio: '', difference: 0 });
+    }
     // Ping updates should not replace the table or interrupt a click on a player control.
     const key = JSON.stringify([rows.map((p) => [p.id, p.name, p.hp, p.kills, p.deaths, p.points, p.survivor]), this.wave]);
     if (key === this.previous) {
@@ -135,7 +151,7 @@ export class RoomStandings {
     const table = document.createElement('table');
     table.setAttribute('aria-label', 'Room standings');
     const head = table.createTHead().insertRow();
-    const stats = coop ? ['Points', 'Status'] : ['Deaths', '+/−', 'K/D'];
+    const stats = match ? ['Deaths', 'Stage', 'Item'] : coop ? ['Points', 'Status'] : ['Deaths', '+/−', 'K/D'];
     for (const label of ['#', 'Player', 'Voice', 'HP', 'Kills', ...stats, 'Ping (ms)']) {
       const th = document.createElement('th');
       th.textContent = label;
@@ -146,14 +162,16 @@ export class RoomStandings {
     for (const [index, p] of rows.entries()) {
       const row = body.insertRow();
       if (p.self) row.classList.add('self');
-      row.insertCell().textContent = String(index + 1);
+      const runner = match?.[index];
+      const rank = match && runner ? match.findIndex(r => r.stage === runner.stage && r.winner === runner.winner) + 1 : index + 1;
+      row.insertCell().textContent = runner?.away ? 'Away' : String(rank);
       const name = document.createElement('th');
       name.textContent = p.name || `Player ${p.id}`;
       name.scope = 'row';
       name.title = name.textContent;
       row.append(name);
       const cell = row.insertCell();
-      if (p.self) cell.textContent = '–';
+      if (p.self || runner?.away) cell.textContent = '–';
       else {
         const button = document.createElement('button');
         button.type = 'button';
@@ -175,7 +193,11 @@ export class RoomStandings {
       hp.textContent = p.hp === undefined ? '–' : p.hp === 0 ? 'Out' : String(Math.round(p.hp));
       if (p.hp !== undefined && p.hp < 30) hp.className = 'low';
       row.insertCell().textContent = String(p.kills);
-      if (coop) {
+      if (runner) {
+        row.insertCell().textContent = String(runner.deaths);
+        row.insertCell().textContent = runner.winner ? 'Won' : runner.stage + '/' + LADDER.length;
+        row.insertCell().textContent = STAGE_NAMES[runner.stage - 1]!;
+      } else if (coop) {
         row.insertCell().textContent = p.points.toLocaleString('en-US');
         row.insertCell().textContent = p.survivor ? 'Playing' : 'Waiting';
       } else {
@@ -231,6 +253,7 @@ export class RoomStandings {
   reset(): void {
     this.close();
     this.room = null;
+    this.match = null;
     this.players = [];
     this.health = [];
     this.previous = this.wave = '';

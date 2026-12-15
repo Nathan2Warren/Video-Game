@@ -1,3 +1,4 @@
+import type { Assignment, GunGame } from './gun-game';
 import { COASTAL_GUN_RACK, coastalGunFire, coastalGunMuzzle, coastalGunReady, isCoastalGun, newCoastalGunRack, type CoastalGunRack } from '@game/shared';
 import {
   BODY_HEIGHTS,
@@ -554,7 +555,10 @@ const FLAME_REBURN_EVERY = 3;
 const BURN_SCARE = 10;
 
 /** Someone on fire: until when, who set them alight (credited with what the fire does), and when it caught. */
+type RoomRocket = Rocket & { assignment?: Assignment | undefined };
+
 interface Burn {
+  assignment?: Assignment | undefined;
   until: number;
   attacker: number;
   from: number;
@@ -581,6 +585,7 @@ function cool(arms: Arms, interval: number, tick: number): void {
 }
 
 export class Combat {
+  arena?: GunGame;
   readonly arms = new Map<number, Arms>();
   /** Shots since the last snapshot. */
   private shots: ShotEvent[] = [];
@@ -660,13 +665,13 @@ export class Combat {
   /** A car hit a person at `pace` m/s; (nx, nz) is the contact normal pointing at the car (the hit came from -nx, -nz). For dents. */
   onPersonHit?: (v: VehicleState, pace: number, nx: number, nz: number) => void;
   /** Someone (player, pedestrian or officer) was just killed: they drop their cash. `attacker` is the player credited, or 0. */
-  onDeath?: (id: number, tick: number, attacker: number, cause: DeathCauseId) => void;
+  onDeath?: (id: number, tick: number, attacker: number, cause: DeathCauseId, source?: Assignment) => void;
   /** The room's windows: shots, blows, blasts and crashes break them. */
   glass?: Glass;
   /** Where guns come from (shared combat.ts): what people start and respawn with, and whether officers drop one. */
   armory: Armory = 'testing';
   /** Rockets in the air, oldest first (rockets.ts). */
-  private rockets: Rocket[] = [];
+  private rockets: RoomRocket[] = [];
   private lockCache: { tick: number; targets: LockTarget[] } | null = null;
   /** Flare salvos still burning (flares.ts), oldest first, and the id the next one takes. */
   private salvos: FlareSalvo[] = [];
@@ -957,6 +962,7 @@ export class Combat {
     if (weapon.kind === 'melee') {
       if (!(input.buttons & Buttons.Fire) || p.vehicle || p.down || stanceBusy(p) || onLedge(p) || arms.swing || !ready(arms, arms.nextShot, arms.nextShotClock, tick)) return;
       cool(arms, weapon.interval, tick);
+      this.arena?.attack(id, slot);
       arms.swing = { at: tick + (weapon.windup ?? 0), lag: tick - this.viewTick(input, tick) };
       // Bare-handed at a dog, it's a kick (everyone sees the kick, not a punch, from the swing's target).
       const dog = arms.weapon === Weapon.Fists ? this.kickable(p, arms.aim, weapon) : 0;
@@ -999,6 +1005,7 @@ export class Combat {
         this.reload(arms, slot, tick);
         return;
       }
+      this.arena?.attack(id, slot);
       arms.ammo[slot]!--;
       cool(arms, weapon.interval, tick);
       if (weapon.kind === 'flame') {
@@ -1020,6 +1027,7 @@ export class Combat {
       this.reload(arms, slot, tick);
       return;
     }
+    this.arena?.attack(id, slot);
     arms.ammo[slot]!--;
     cool(arms, weapon.interval, tick);
     // Out through our own windscreen, rear glass or a far-side window: it goes (our own side window is down). Everyone
@@ -1128,7 +1136,7 @@ export class Combat {
 
   /** Whether a weapon's reloads draw on spare rounds in this room. */
   finite(weapon: number): boolean {
-    return finiteAmmo(this.armory, weapon);
+    return !this.arena && finiteAmmo(this.armory, weapon);
   }
 
   /** Spare rounds a weapon carries when full, in this room. */
@@ -1278,7 +1286,7 @@ export class Combat {
           return;
         }
         // A killing sword cut takes a head or a limb off.
-        if (this.hurt(hit.id, weapon.damage, tick, id, 'melee') && arms.weapon === Weapon.Sword) swing.sever = swordCut(id, hit.id, tick);
+        if (this.hurt(hit.id, weapon.damage, tick, id, 'melee', DeathCause.Other, this.arena?.source(id)) && arms.weapon === Weapon.Sword) swing.sever = swordCut(id, hit.id, tick);
         return;
       }
     }
@@ -1459,7 +1467,7 @@ export class Combat {
       return { shot, t, killed: false };
     } else if (hit) {
       this.jetHit(hit.id, ray, zone, tick, id);
-      const killed = this.hurt(hit.id, this.armored(hit.id, damage * (hit.head ? weapon.headshot : 1), tick), tick, id, hit.head ? 'head' : 'body');
+      const killed = this.hurt(hit.id, this.armored(hit.id, damage * (hit.head ? weapon.headshot : 1), tick), tick, id, hit.head ? 'head' : 'body', DeathCause.Other, this.arena?.source(id));
       if (killed && severs(zone)) shot.sever = true;
       return { shot, t, killed };
     } else if (wall?.vehicle !== undefined) {
@@ -1740,8 +1748,8 @@ export class Combat {
       if (this.shielded(o, body.x, body.y + 1, body.z, 0.4)) continue;
       // Someone already alight is mostly left to the fire on them (it's what kills, slowly enough that they run about
       // screaming); the stream only adds a little, every FLAME_REBURN_EVERY pulses.
-      if (!this.burningPeople.has(t.id) || tick % (weapon.interval * FLAME_REBURN_EVERY) === 0) this.hurt(t.id, weapon.damage, tick, id);
-      if (this.alive(t.id)) this.ignite(t.id, tick, id);
+      if (!this.burningPeople.has(t.id) || tick % (weapon.interval * FLAME_REBURN_EVERY) === 0) this.hurt(t.id, weapon.damage, tick, id, 'other', DeathCause.Other, this.arena?.source(id));
+      if (this.alive(t.id)) this.ignite(t.id, tick, id, this.arena?.source(id));
     }
     for (const v of this.sim.vehicles.values()) {
       if (v.wrecked || Math.abs(v.x - o.x) > range + 4 || Math.abs(v.z - o.z) > range + 4) continue;
@@ -1751,7 +1759,7 @@ export class Combat {
       this.damageVehicle(v.id, weapon.vehicleBurn ?? 0, tick, id);
     }
     // Into a building: the stream may set the room it reaches alight.
-    if (this.buildingFire) {
+    if (!this.arena && this.buildingFire) {
       const { dx, dy, dz } = rocketDirection(yaw, pitch);
       const hit = this.sim.physics.raycast(o.x, o.y, o.z, dx, dy, dz, range);
       if (hit?.chunk !== undefined) this.buildingFire.spray(o.x + dx * (hit.t + 0.3), o.y + dy * (hit.t + 0.3), o.z + dz * (hit.t + 0.3), tick, id);
@@ -1774,7 +1782,8 @@ export class Combat {
    * from the last time anything lit them; anyone else burns until they drop (NPC_BURN_TICKS at most). Swimmers don't
    * catch, and no more than MAX_BURNING burn at once. `attacker` is credited with what the fire does (0 for nobody).
    */
-  ignite(id: number, tick: number, attacker: number): void {
+  ignite(id: number, tick: number, attacker: number, assignment?: Assignment): void {
+    if (this.arena && (!this.arena.vulnerable(id) || !this.arena.current(attacker, assignment))) return;
     if (this.zombies?.zombies.get(id)?.strain === 'cinder') return;
     const p = this.sim.players.get(id);
     if (p && inWater(p)) return;
@@ -1783,11 +1792,14 @@ export class Combat {
     if (burn) {
       // A player's burn starts again; someone else's already runs to the end.
       if (p) burn.until = Math.max(burn.until, tick + PERSON_BURN_TICKS);
-      if (attacker) burn.attacker = attacker;
+      if (attacker) {
+        burn.attacker = attacker;
+        if (this.arena) burn.assignment = assignment;
+      }
       return;
     }
     if (this.burningPeople.size >= MAX_BURNING) return;
-    this.burningPeople.set(id, { until: tick + (p ? PERSON_BURN_TICKS : NPC_BURN_TICKS), attacker, from: tick });
+    this.burningPeople.set(id, { until: tick + (p ? PERSON_BURN_TICKS : NPC_BURN_TICKS), attacker, from: tick, ...(assignment && { assignment }) });
   }
 
   /** Whether someone is on fire now. */
@@ -1815,16 +1827,16 @@ export class Combat {
     const people = dogs.length ? [...recorded, ...dogs] : recorded;
     const spread = tick % BURN_SPREAD_EVERY === 0;
     const where = (id: number): { x: number; y: number; z: number } | undefined => this.sim.players.get(id) ?? people.find((t) => t.id === id);
-    const caught: { id: number; attacker: number }[] = [];
+    const caught: { id: number; attacker: number; assignment?: Assignment | undefined }[] = [];
     for (const [id, b] of this.burningPeople) {
       const p = this.sim.players.get(id);
-      if (tick >= b.until || !this.alive(id) || (p && inWater(p))) {
+      if (tick >= b.until || !this.alive(id) || (p && inWater(p)) || (this.arena && !this.arena.current(b.attacker, b.assignment))) {
         this.burningPeople.delete(id);
         continue;
       }
       const age = tick - b.from;
       const credit = this.sim.players.has(b.attacker) ? b.attacker : 0;
-      if (age > 0 && age % PERSON_BURN_PERIOD === 0 && this.hurt(id, burnDamage(this.fullHealth(id)), tick, credit)) {
+      if (age > 0 && age % PERSON_BURN_PERIOD === 0 && this.hurt(id, burnDamage(this.fullHealth(id)), tick, credit, 'other', DeathCause.Other, b.assignment)) {
         this.burningPeople.delete(id);
         continue;
       }
@@ -1839,11 +1851,11 @@ export class Combat {
           if (t.id === id || this.burningPeople.has(t.id)) continue;
           const dx = t.x - at.x;
           const dz = t.z - at.z;
-          if (dx * dx + dz * dz < BURN_SPREAD_RANGE * BURN_SPREAD_RANGE && Math.abs(t.y - at.y) < 1) caught.push({ id: t.id, attacker: credit });
+          if (dx * dx + dz * dz < BURN_SPREAD_RANGE * BURN_SPREAD_RANGE && Math.abs(t.y - at.y) < 1) caught.push({ id: t.id, attacker: credit, assignment: b.assignment });
         }
       }
     }
-    for (const c of caught) this.ignite(c.id, tick, c.attacker);
+    for (const c of caught) this.ignite(c.id, tick, c.attacker, c.assignment);
   }
 
   /** Everyone burning, for the snapshot. */
@@ -2315,7 +2327,8 @@ export class Combat {
   }
 
   /** Puts a rocket (or shell) in the air with the next id; the oldest goes off early when the room is full. */
-  private addRocket(rocket: Rocket, tick: number): void {
+  private addRocket(rocket: RoomRocket, tick: number): void {
+    if (this.arena) rocket.assignment = this.arena.source(rocket.shooter);
     if (this.rockets.length >= MAX_ROCKETS) {
       const oldest = this.rockets.shift()!;
       this.burst(oldest, tick, rocketAt(oldest, tick));
@@ -2508,7 +2521,11 @@ export class Combat {
     return y0 < WATER_LEVEL ? reach * f : reach * (1 - f);
   }
 
-  private burst(r: Rocket, tick: number, at: { x: number; y: number; z: number }): void {
+  private burst(r: RoomRocket, tick: number, at: { x: number; y: number; z: number }): void {
+    if (this.arena) {
+      if (this.arena.current(r.shooter, r.assignment)) this.blast(at.x, at.y, at.z, tick, 0, r.shooter, 1, 1, r.assignment);
+      return;
+    }
     // A warship's shell landing ashore brings the police at four stars (heat.ts); one into the open sea doesn't.
     if ((isNavalShell(r.kind) || isLandMissile(r.kind)) && this.sim.players.has(r.shooter) && this.sim.physics.carGround(at.x, at.z).y > WATER_LEVEL + 0.2) this.onCrime?.(r.shooter, 'navalStrike', tick);
     // Her land attack missile hits like a HIMARS rocket (docs/PLAN.md: a big hole, never a whole building).
@@ -2656,7 +2673,7 @@ export class Combat {
    * kind of hit (a body or head shot, a melee blow, anything else), for the points a zombie kill pays. `cause` says what
    * killed a player who dies with no attacker credited (the kill cam's caption).
    */
-  hurt(id: number, amount: number, tick: number, attacker = 0, how: KillHow = 'other', cause: DeathCauseId = DeathCause.Other): boolean {
+  hurt(id: number, amount: number, tick: number, attacker = 0, how: KillHow = 'other', cause: DeathCauseId = DeathCause.Other, source?: Assignment): boolean {
     let killed: boolean;
     let crime: Crime | null = 'defeat';
     if (this.peds?.isPed(id)) killed = this.peds.damage(id, amount, tick);
@@ -2680,7 +2697,7 @@ export class Combat {
       this.peds?.char(id);
       this.police?.char(id);
     }
-    if (killed) this.onDeath?.(id, tick, attacker, cause);
+    if (killed) this.onDeath?.(id, tick, attacker, cause, source);
     if (killed && crime && attacker && attacker !== id && this.sim.players.has(attacker)) this.onCrime?.(attacker, crime, tick);
     return killed;
   }
@@ -2794,7 +2811,7 @@ export class Combat {
   damage(id: number, amount: number, tick: number, attacker = 0, cause: DeathCauseId = DeathCause.Other): boolean {
     const p = this.sim.players.get(id);
     const arms = this.arms.get(id);
-    if (!p || !arms || isDead(p)) return false;
+    if (!p || !arms || isDead(p) || (this.arena && !this.arena.vulnerable(id))) return false;
     if (this.armory === 'zombies' && this.zombies?.isPlaying(id)) {
       amount = this.zombies.squad.damage(amount, tick);
       if (amount <= 0) return false;
@@ -2807,6 +2824,7 @@ export class Combat {
     arms.diedAt = tick;
     arms.reloadUntil = 0;
     arms.swing = null;
+    if (this.arena) return true; // The round controller restores only the current stage.
     if (this.zombies?.down(id, tick, (at) => {
       this.dropLoadout(id, arms, p, at);
       this.onDeath?.(id, at, attacker, cause);
@@ -2899,10 +2917,21 @@ export class Combat {
     this.glass?.breakNear(x, y, z, BLAST_GLASS_RADIUS);
   }
 
-  blast(x: number, y: number, z: number, tick: number, source = 0, attacker = 0, power = 1, reach = 1): void {
+  blast(x: number, y: number, z: number, tick: number, source = 0, attacker = 0, power = 1, reach = 1, assignment?: Assignment): void {
     // `reach` scales how far it reaches (a HIMARS warhead's against a rocket's), `power` how hard it hits.
     const radius = BLAST_RADIUS * reach;
     if (this.blasts.length < 255) this.blasts.push({ x, y, z });
+    // Gun Game uses the same damage and visuals but leaves the arena, including both houses, intact.
+    if (this.arena) {
+      for (const [id, p] of this.sim.players) {
+        if (!this.arena.vulnerable(id)) continue;
+        const d = Math.hypot(p.x - x, p.y + 0.9 - y, p.z - z);
+        if (d >= radius) continue;
+        this.hurt(id, power * BLAST_PLAYER_DAMAGE * (1 - d / radius), tick, attacker, 'other', DeathCause.Other, assignment);
+        if (d < radius * BLAST_IGNITE_FRACTION && this.alive(id)) this.ignite(id, tick, attacker, assignment);
+      }
+      return;
+    }
     this.truck?.blast(x, y, z, attacker, tick);
     this.charges.caughtIn(x, y, z, tick);
     this.drones.caughtIn(x, y, z, tick, attacker);
@@ -3392,7 +3421,7 @@ export class Combat {
       if (isDead(p)) {
         p.down = false;
         this.keepCorpse(id, p);
-        if (tick - arms.diedAt >= RESPAWN_TICKS) {
+        if (!this.arena && tick - arms.diedAt >= RESPAWN_TICKS) {
           if (this.zombies?.awaitingNextRun(id)) {
             this.dropCorpse(id, p, false);
             continue;
@@ -3521,6 +3550,19 @@ export class Combat {
   /** A shot fired by someone other than a player (an officer), for tracers. */
   addShot(shot: ShotEvent): void {
     if (this.shots.length < MAX_SHOTS_PER_SNAPSHOT) this.shots.push(shot);
+  }
+
+  /** Mode timers run on live ticks. Keep in-flight effects still when the room clock alone advances. */
+  pauseArenaEffects(): void {
+    for (const r of this.rockets) r.tick++;
+    for (const b of this.burningPeople.values()) { b.from++; b.until++; }
+  }
+
+  clearArenaEffects(): void {
+    this.rockets.length = 0;
+    this.burningPeople.clear();
+    this.blasts.length = 0;
+    this.history.length = 0;
   }
 
   /** Explosions since the last call, for the next snapshot. */

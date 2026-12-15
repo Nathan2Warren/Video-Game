@@ -230,6 +230,8 @@ const footCell = (x: number, z: number): number => Math.floor(x / FOOT_CELL) * 1
  * predict its own player (and the car it drives).
  */
 export class Simulation {
+  /** Optional room boundary shared by prediction and authority. */
+  movementBounds?: (x: number, z: number) => boolean;
   readonly physics: PhysicsWorld;
   readonly players = new Map<number, SimPlayer>();
   readonly vehicles = new Map<number, VehicleState>();
@@ -1202,8 +1204,14 @@ export class Simulation {
     if (this.polyHandover.length) this.pumpPoly();
     const p = this.players.get(id);
     if (!p) return;
+    const x = p.x, z = p.z;
     this.step(id, p, input, dt);
     snapPlayerToWire(p);
+    if (this.movementBounds && !this.movementBounds(p.x, p.z)) {
+      if (!this.movementBounds(p.x, z)) { p.x = x; p.vx = 0; }
+      if (!this.movementBounds(p.x, p.z)) { p.z = z; p.vz = 0; }
+      this.physics.placeCharacter(id, p.x, p.y, p.z);
+    }
   }
 
   private step(id: number, p: SimPlayer, input: InputCommand, dt: number): void {

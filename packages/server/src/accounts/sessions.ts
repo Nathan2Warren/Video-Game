@@ -14,6 +14,7 @@ export interface RoomSave {
 
 /** A signed-in player who is in a room on this server. */
 export interface LiveSession {
+  readOnly?: boolean;
   account: string;
   name: string;
   role: Role;
@@ -87,7 +88,7 @@ export class Sessions {
   /** The room's current numbers for a live session. Schedules a save if anything changed. */
   update(account: string, now: RoomSave): void {
     const s = this.live.get(account);
-    if (!s) return;
+    if (!s || s.readOnly) return;
     const next: Progress = {
       cash: now.cash,
       kills: s.base.kills + now.kills,
@@ -110,6 +111,7 @@ export class Sessions {
     const s = this.live.get(account);
     if (!s) return this.chains.get(account) ?? Promise.resolve();
     this.live.delete(account);
+    if (s.readOnly) return this.chains.get(account) ?? Promise.resolve();
     this.held.set(account, s.latest);
     return this.save(account);
   }
@@ -138,7 +140,8 @@ export class Sessions {
     this.clearTimer(account);
     const run = async (): Promise<void> => {
       const s = this.live.get(account);
-      const progress = s?.latest ?? this.held.get(account);
+      // A held city save still needs retrying while its owner is in a read-only match.
+      const progress = (s?.readOnly ? undefined : s?.latest) ?? this.held.get(account);
       if (!progress) return;
       let version: number | null;
       try {
