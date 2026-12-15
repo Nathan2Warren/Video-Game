@@ -2424,3 +2424,18 @@ Source: the 2021 Ocean Drive café plan rows of the street-furniture table (`oce
 - Colliders: tables (a 0.38 m six-sided prism, 0.76 m high; a kerbside two-top's 0.28 m) and hostess stands are solid; chairs, umbrellas and boards are walk-through. There are no planters on the curbside terraces (none placed), so none collide.
 - The hero porches' café tables keep their record positions and counts; only their furniture changed (to the Lanterna table and chairs). The Breakwaiter's four sidewalk umbrella tables (10th to 11th Street) stood 0.6 to 0.9 m from the widened kerb with their canopies 0.4 to 0.7 m over the parking lane: moved 0.2 to 0.5 m in and their canopies cut to 1.05 m, so every hero canopy ends behind the kerb (a test checks it).
 - Seat and hostess anchors are packet-local (`odCafeSeats`, `odCafeHostesses`); a consumer places them with `miamiToWorld`.
+
+## Casa Casualina and the Carlysle, photo-first records (2026-12-15)
+
+Built from Wikimedia Commons photos (links in each record's `refs.photos`); the measured footprint and LiDAR roof win over the photos.
+
+| Item | What is built | Why |
+| --- | --- | --- |
+| Casa Casualina roof | One clay-tile roof at 12.8 m round the whole footprint (`rooftop.tile`: slopes 2.8 m in, 1.1 m up, a flat tiled top) | The real house has hip roofs round a courtyard, and its south block's eaves stand about 0.8 m higher: the footprint has no courtyard and no vertex to cut a wing at. The tile courses are two tones of vertex colour, not modelled barrel tiles. |
+| Casa Casualina entrance | A flat coral-stone surround (relief stripes, a band, a cornice, a row of dentils) and a painted arched wooden door | The carved Spanish Baroque portal, the iron gates and the door's panels are beyond the kit. |
+| Casa Casualina garden front | A 1.7 m iron-framed wall with hedge-green panels, two gate piers, four 5.5 m palms on a 0.3 m terrace | The lattice screens, clipped cypresses, urns and statues have no models; nothing was sourced. |
+| Casa Casualina sides and back | Estimated (no photo shows them) | |
+| The Carlysle roof | Three storeys to 12.5 m on the street, the LiDAR's 15.65 m as a set-back rooftop block about 22 by 13 m | The photo shows three storeys; the block's size and place are estimated. |
+| The Carlysle details | Stepped pier caps (real: rounded), plain parapet shoulders, single-transom casements (real: small steel panes), square insets in the terrace wall (real: round cut-outs), plain capitals for the script "The", slim blades for the masts, small square umbrellas | Kit limits; the umbrellas keep to the hotel's apron behind the public sidewalk. |
+| The Carlysle 13th Street side | Estimated: the front's eyebrows and windows carried round | Only one photo (the front) could be fetched. |
+
