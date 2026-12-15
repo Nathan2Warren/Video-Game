@@ -115,4 +115,23 @@ describe("real Miami's blockout view (docs/MIAMI-ISLAND.md, MI3)", () => {
     }
     for (const g of [...parts.paving, ...parts.seawall, ...parts.sand]) g.dispose();
   });
+
+  it("draws Lummus Park's lawn, sand and serpentine walk without hard polygon corners (owner report 2026-12-15)", () => {
+    const view = new MiamiBlockoutView(d, materials(), null);
+    const at = miamiToWorld(110, -300);
+    view.update(at.x, at.z, Infinity, 1000);
+    while (view.pending) view.update(at.x, at.z, Infinity, 1000);
+    const meshes = view.group.children as THREE.Mesh[];
+    // The sand reaches over the lawn round it in a ragged fringe: reach 1 on its outline, 0 a couple of metres out.
+    const sand = meshes.filter((m) => m.name === 'miami-sand').map((m) => m.geometry.getAttribute('reach'));
+    expect(sand.length).toBeGreaterThan(0);
+    const reach = sand.flatMap((a) => Array.from(a.array as Float32Array));
+    expect(reach.some((r) => r === 0)).toBe(true);
+    expect(reach.some((r) => r === 1)).toBe(true);
+    for (const m of meshes) expect(Object.keys(m.geometry.attributes).length).toBeLessThanOrEqual(8);
+    // The walks are drawn (their bends as arcs: smooth-outline.test.ts).
+    const paths = meshes.filter((m) => m.name === 'miami-paths');
+    expect(paths.length).toBeGreaterThan(0);
+    view.dispose();
+  });
 });

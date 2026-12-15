@@ -6,6 +6,7 @@ import { BAYFRONT_BUILDINGS } from '@game/shared/miami-bayfront';
 import { MIAMI_STATION_BUILDINGS } from '@game/shared/miami-stations';
 import { blockoutTiles, MASSING_FOOT, prismCap, prismRings } from '@game/shared/miami-blockout-code';
 import { boxDistance2, groundFieldTouches, isMiamiHero, miamiBaseY, miamiGroundY, MIAMI_GROUND_FIELD, MIAMI_TILE_SLACK, squareIndex, tileKey, TileResidency, type MiamiBlockout, type MiamiGroundField, type TileBox } from '@game/shared';
+import { curvedRows, inRing, roundRing, SAND_FRINGE, sandFringe } from './smooth-outline';
 
 /**
  * Real Miami's blockout (docs/MIAMI-ISLAND.md, MI3, "every building as plain solid massing at its height"): the streets
@@ -124,6 +125,8 @@ class Arrays {
   readonly uv: number[] = [];
   readonly col: number[] = [];
   readonly wet: number[] = [];
+  /** Sand only: 1 on and in its outline, falling to 0 across its ragged fringe over the lawn (sandFringe). */
+  readonly reach: number[] = [];
   readonly idx: number[] = [];
   get vertices(): number {
     return this.pos.length / 3;
@@ -134,7 +137,10 @@ class Arrays {
     g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nrm, 3));
     if (kind !== 'color') g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
     if (kind !== 'uv') g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
-    if (kind === 'shore') g.setAttribute('wet', new THREE.Float32BufferAttribute(this.wet, 1));
+    if (kind === 'shore') {
+      g.setAttribute('wet', new THREE.Float32BufferAttribute(this.wet, 1));
+      g.setAttribute('reach', new THREE.Float32BufferAttribute(this.reach, 1));
+    }
     g.setIndex(this.idx);
     g.computeBoundingSphere();
     return g;
@@ -513,7 +519,10 @@ export class MiamiBlockoutView {
       const rings: THREE.Vector2[][] = [];
       for (let k = d.useRing[u]!; k < d.useRing[u + 1]!; k++) {
         const ring: THREE.Vector2[] = [];
-        for (let v = d.useRingStart[k]!; v < d.useRingStart[k + 1]!; v++) ring.push(new THREE.Vector2(d.useXz[v * 2]!, d.useXz[v * 2 + 1]!));
+        const traced: [number, number][] = [];
+        for (let v = d.useRingStart[k]!; v < d.useRingStart[k + 1]!; v++) traced.push([d.useXz[v * 2]!, d.useXz[v * 2 + 1]!]);
+        // Its corners rounded: OSM's straight runs drawn as they come read as hard polygon corners (Lummus Park).
+        for (const [x, z] of roundRing(traced)) ring.push(new THREE.Vector2(x, z));
         rings.push(ring);
       }
       const tris = THREE.ShapeUtils.triangulateShape(rings[0]!, rings.slice(1));
@@ -521,6 +530,7 @@ export class MiamiBlockoutView {
       if (this.onField(flat.map((v) => [v.x, v.y]))) {
         // Over height data: each triangle laid on the ground, cut along the samples.
         this.onGroundMesh(out, flat.map((v) => [v.x, v.y] as const), tris.flat(), y, isSand);
+        if (isSand) this.fringe(out, rings);
         this.counts[isSand ? 'sand' : 'grass']++;
         continue;
       }
@@ -532,6 +542,7 @@ export class MiamiBlockoutView {
         if (isSand) {
           out.col.push(1.0 * 0.98, 0.88 * 0.98, 0.7 * 0.98);
           out.wet.push(0);
+          out.reach.push(1);
         }
       }
       for (const t of tris) {
@@ -542,10 +553,64 @@ export class MiamiBlockoutView {
         if (cy >= 0) out.idx.push(pi, pj, pk);
         else out.idx.push(pi, pk, pj);
       }
+      if (isSand) this.fringe(out, rings);
       this.counts[isSand ? 'sand' : 'grass']++;
     }
     this.add(grass.geometry('uv'), this.materials.grass, 'miami-grass', false);
     this.add(sand.geometry('shore'), this.materials.sand, 'miami-sand', false);
+  }
+
+  /** Every lawn's outline with its box, for sandFringe's test of what lies round a beach (built on first use). */
+  private lawns: { box: TileBox; ring: [number, number][] }[] | null = null;
+
+  /** Whether (x, z) lies on a lawn (in a grass polygon's outline; its holes aside: a fringe over one is a few metres). */
+  private onLawn(x: number, z: number): boolean {
+    const d = this.d;
+    if (!this.lawns) {
+      this.lawns = [];
+      for (let u = 0; u < d.useKind.length; u++) {
+        if (d.useKind[u] !== 0) continue;
+        const k = d.useRing[u]!;
+        const ring: [number, number][] = [];
+        const box = { west: Infinity, east: -Infinity, north: Infinity, south: -Infinity };
+        for (let v = d.useRingStart[k]!; v < d.useRingStart[k + 1]!; v++) {
+          const [px, pz] = [d.useXz[v * 2]!, d.useXz[v * 2 + 1]!];
+          ring.push([px, pz]);
+          [box.west, box.east, box.north, box.south] = [Math.min(box.west, px), Math.max(box.east, px), Math.min(box.north, pz), Math.max(box.south, pz)];
+        }
+        this.lawns.push({ box, ring });
+      }
+    }
+    return this.lawns.some(({ box, ring }) => x >= box.west && x <= box.east && z >= box.north && z <= box.south && inRing(ring, x, z));
+  }
+
+  /**
+   * A sand polygon's ragged fringe over the lawn round it (sandFringe), in the sand's own mesh at its height: the
+   * material cuts it along noise by `reach`, so the beach meets the grass in drifts, not a ruled polygon edge.
+   */
+  private fringe(out: Arrays, rings: readonly THREE.Vector2[][]): void {
+    rings.forEach((r, i) => {
+      for (const { pts, reach } of sandFringe(r.map((v) => [v.x, v.y] as const), i > 0, (x, z) => this.onLawn(x, z))) {
+        if (this.onField(pts)) {
+          // Reach by distance from the inner edge (pts[0] to pts[1]), across the strip.
+          const [[ax, az], [bx, bz]] = [pts[0]!, pts[1]!];
+          const len = Math.hypot(bx - ax, bz - az) || 1;
+          const at = (x: number, z: number) => Math.max(0, Math.min(1, 1 - Math.abs((x - ax) * (bz - az) - (z - az) * (bx - ax)) / len / SAND_FRINGE));
+          for (const tri of [[pts[0]!, pts[1]!, pts[2]!], [pts[0]!, pts[2]!, pts[3]!]]) groundPieces(this.field, tri, (q, ys) => this.piece(out, q, ys, SAND_Y, true, at));
+          continue;
+        }
+        const v0 = out.vertices;
+        pts.forEach(([x, z], k) => {
+          out.pos.push(x, SAND_Y, z);
+          out.nrm.push(0, 1, 0);
+          out.uv.push(x, -z);
+          out.col.push(1.0 * 0.98, 0.88 * 0.98, 0.7 * 0.98);
+          out.wet.push(0);
+          out.reach.push(reach[k]!);
+        });
+        upFacing(out, v0);
+      }
+    });
   }
 
   /**
@@ -560,25 +625,25 @@ export class MiamiBlockoutView {
     const runs = [new Map<number, readonly [number, number]>(), new Map<number, readonly [number, number]>()];
     for (const [s, p] of segments) {
       const w = d.streetWidth[s]! / 2;
-      const first = d.streetStart[s]!;
-      const last = d.streetStart[s + 1]! - 1;
       const kind = d.streetKind[s] === 0 ? 0 : 1;
       const out = kind === 0 ? roads : paths;
       const y = kind === 0 ? ASPHALT_Y : PAVING_Y;
-      const quad = segmentQuad(d.streetXz, p, first, last, w);
-      if (this.onField(quad)) {
+      const rows = this.rows(s, p, w);
+      if (this.onField(rows.flat())) {
         const start = out.idx.length;
-        this.farRibbon(out, s, p, first, last, w, y);
+        this.farRibbon(out, s, p, w, y);
         runs[kind]!.set(p, [start, out.idx.length - start]);
         continue;
       }
-      const v0 = out.vertices;
-      for (const [x, z] of quad) {
-        out.pos.push(x, y, z);
-        out.uv.push(x, -z);
-        out.nrm.push(0, 1, 0);
+      for (let j = 0; j + 1 < rows.length; j++) {
+        const v0 = out.vertices;
+        for (const [x, z] of [rows[j]![0], rows[j]![1], rows[j + 1]![1], rows[j + 1]![0]]) {
+          out.pos.push(x, y, z);
+          out.uv.push(x, -z);
+          out.nrm.push(0, 1, 0);
+        }
+        upFacing(out, v0);
       }
-      upFacing(out, v0);
     }
     const entries = [];
     for (const [k, m] of [this.add(roads.geometry('uv'), this.materials.asphalt, 'miami-streets', false), this.add(paths.geometry('uv'), this.materials.paving, 'miami-paths', false)].entries()) {
@@ -586,6 +651,18 @@ export class MiamiBlockoutView {
     }
     this.farRuns.set(key, entries);
     this.hideFar(this.near.segments, true, entries);
+  }
+
+  /**
+   * Segment p of street s as rows (left, right) `w` m each side: a road's one mitred quad; a walk's curve through its
+   * points (curvedRows), so a serpentine path bends instead of kinking at every OSM node.
+   */
+  private rows(s: number, p: number, w: number): (readonly [readonly [number, number], readonly [number, number]])[] {
+    const d = this.d;
+    const [first, last] = [d.streetStart[s]!, d.streetStart[s + 1]! - 1];
+    if (d.streetKind[s] !== 0) return curvedRows(d.streetXz, p, first, last, w);
+    const [a, b, c, e] = segmentQuad(d.streetXz, p, first, last, w);
+    return [[a, b], [e, c]];
   }
 
   /** Hides (or shows again) segments' far ribbons, in every built square or the entries given. */
@@ -638,14 +715,17 @@ export class MiamiBlockoutView {
       if (boxDistance2(sq.box, cx, cz) > r2) continue;
       for (const [s, p] of sq.segments) {
         const w = d.streetWidth[s]! / 2;
-        const quad = segmentQuad(d.streetXz, p, d.streetStart[s]!, d.streetStart[s + 1]! - 1, w);
+        const rows = this.rows(s, p, w);
+        const corners = rows.flat();
         let [west, east, north, south] = [Infinity, -Infinity, Infinity, -Infinity];
-        for (const [qx, qz] of quad) [west, east, north, south] = [Math.min(west, qx), Math.max(east, qx), Math.min(north, qz), Math.max(south, qz)];
-        if (boxDistance2({ west, east, north, south }, cx, cz) > r2 || !this.onField(quad)) continue;
+        for (const [qx, qz] of corners) [west, east, north, south] = [Math.min(west, qx), Math.max(east, qx), Math.min(north, qz), Math.max(south, qz)];
+        if (boxDistance2({ west, east, north, south }, cx, cz) > r2 || !this.onField(corners)) continue;
         const [out, y] = d.streetKind[s] === 0 ? [roads, ASPHALT_Y] : [paths, PAVING_Y];
-        const [q0, q1, q2, q3] = quad;
-        this.onGround(out, [q0, q1, q2], y, false);
-        this.onGround(out, [q0, q2, q3], y, false);
+        for (let j = 0; j + 1 < rows.length; j++) {
+          const [[q0, q1], [q3, q2]] = [rows[j]!, rows[j + 1]!];
+          this.onGround(out, [q0, q1, q2], y, false);
+          this.onGround(out, [q0, q2, q3], y, false);
+        }
         segments.add(p);
         if (++work % 24 === 0) yield;
       }
@@ -689,31 +769,36 @@ export class MiamiBlockoutView {
    * is whole across segments and squares), plus `lift`. Never under the ground; over it only where the ground bends
    * within a piece (on an even slope, on it).
    */
-  private farRibbon(out: Arrays, s: number, p: number, first: number, last: number, w: number, lift: number): void {
+  private farRibbon(out: Arrays, s: number, p: number, w: number, lift: number): void {
     const d = this.d;
     const field = this.field;
+    const first = d.streetStart[s]!;
+    const last = d.streetStart[s + 1]! - 1;
     const g = (q: readonly [number, number]) => miamiGroundY(q[0], q[1], field);
-    // Each piece's corners (left, right at its start; right, left at its end) and how far the ground rises over them.
-    const pieces = (q: number): number[] => {
-      const [a, b, c, e] = segmentQuad(d.streetXz, q, first, last, w);
-      const k = Math.max(1, Math.ceil(Math.hypot(d.streetXz[q * 2 + 2]! - d.streetXz[q * 2]!, d.streetXz[q * 2 + 3]! - d.streetXz[q * 2 + 1]!) / FAR_PIECE));
+    // Segment q's rows split into pieces no longer than FAR_PIECE, and how far the ground rises over each piece.
+    const pieces = (q: number): { rows: (readonly [readonly [number, number], readonly [number, number]])[]; dips: number[] } => {
+      const coarse = this.rows(s, q, w);
+      const rows: (readonly [readonly [number, number], readonly [number, number]])[] = [coarse[0]!];
+      for (let j = 0; j + 1 < coarse.length; j++) {
+        const [[a, b], [e, c]] = [coarse[j]!, coarse[j + 1]!];
+        const k = Math.max(1, Math.ceil(Math.hypot((e[0] + c[0] - a[0] - b[0]) / 2, (e[1] + c[1] - a[1] - b[1]) / 2) / FAR_PIECE));
+        for (let i = 1; i <= k; i++) rows.push(i === k ? coarse[j + 1]! : [lerp2(a, e, i / k), lerp2(b, c, i / k)]);
+      }
       const dips: number[] = [];
-      for (let i = 0; i < k; i++) {
-        const [l0, r0, r1, l1] = [lerp2(a, e, i / k), lerp2(b, c, i / k), lerp2(b, c, (i + 1) / k), lerp2(a, e, (i + 1) / k)];
+      for (let i = 0; i + 1 < rows.length; i++) {
+        const [[l0, r0], [l1, r1]] = [rows[i]!, rows[i + 1]!];
         dips.push(Math.max(this.dip(l0, r0, r1), this.dip(l0, r1, l1)));
       }
-      return dips;
+      return { rows, dips };
     };
-    const dips = pieces(p);
+    const { rows, dips } = pieces(p);
     const k = dips.length;
-    const before = p > first ? pieces(p - 1).at(-1)! : 0;
-    const after = p + 1 < last ? pieces(p + 1)[0]! : 0;
-    const [a, b, c, e] = segmentQuad(d.streetXz, p, first, last, w);
+    const before = p > first ? pieces(p - 1).dips.at(-1)! : 0;
+    const after = p + 1 < last ? pieces(p + 1).dips[0]! : 0;
     const v0 = out.vertices;
     for (let j = 0; j <= k; j++) {
-      const t = j / k;
       const raise = Math.max(j > 0 ? dips[j - 1]! : before, j < k ? dips[j]! : after) + lift;
-      for (const q of [lerp2(a, e, t), lerp2(b, c, t)]) {
+      for (const q of rows[j]!) {
         out.pos.push(q[0], g(q) + raise, q[1]);
         out.uv.push(q[0], -q[1]);
         out.nrm.push(0, 1, 0);
@@ -768,7 +853,7 @@ export class MiamiBlockoutView {
   }
 
   /** One cut piece (convex, on one plane of the ground), `lift` m up, facing up. */
-  private piece(out: Arrays, pts: readonly (readonly [number, number])[], ys: readonly number[], lift: number, sand: boolean): void {
+  private piece(out: Arrays, pts: readonly (readonly [number, number])[], ys: readonly number[], lift: number, sand: boolean, reach?: (x: number, z: number) => number): void {
     const v0 = out.vertices;
     pts.forEach(([x, z], k) => {
       out.pos.push(x, ys[k]! + lift, z);
@@ -777,6 +862,7 @@ export class MiamiBlockoutView {
       if (sand) {
         out.col.push(1.0 * 0.98, 0.88 * 0.98, 0.7 * 0.98);
         out.wet.push(0);
+        out.reach.push(reach ? reach(x, z) : 1);
       }
     });
     const up = fanFacesUp(pts);

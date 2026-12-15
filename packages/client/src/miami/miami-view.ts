@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { float, materialColor, mix, mx_noise_float, positionWorld, vec3 } from 'three/tsl';
+import { attribute, float, materialColor, mix, mx_noise_float, positionWorld, vec3 } from 'three/tsl';
 import { BlockoutColliders } from '@game/shared/miami-blockout-physics';
 import { decodeBlockout } from '@game/shared/miami-blockout-code';
 import { groundFieldOf, type Destruction, type LiveGroundField, type MiamiGroundField, MIAMI_BANK_BOUNDS, MIAMI_CHANNEL, MIAMI_LANDS, MIAMI_SEA, MIAMI_VIEW_MARGIN, seabedY, WATER_LEVEL, type BlockLayout, type Land, type MiamiBlockout } from '@game/shared';
@@ -105,6 +105,20 @@ function mottled<T extends THREE.MeshStandardNodeMaterial>(m: T): T {
   const n = mx_noise_float(positionWorld.xz.mul(0.011));
   m.colorNode = materialColor.rgb.mul(mix(vec3(0.84, 0.82, 0.77), vec3(0.98, 0.97, 0.94), n.mul(0.5).add(0.5)));
   m.name = 'miami-ground';
+  return m;
+}
+
+/**
+ * The parks' sand cut ragged where it meets the lawn: its fringe (sandFringe in smooth-outline.ts, `reach` 1 at the
+ * traced edge to 0 a couple of metres out over the grass) kept where reach plus noise passes the alpha test, so the
+ * edge wanders in drifts and tufts across the strip instead of running a ruled line. Cut, not blended: no sorting, and
+ * the sand inside (reach 1) always passes.
+ */
+function ragged<T extends THREE.MeshStandardNodeMaterial>(m: T): T {
+  const p = positionWorld.xz;
+  const n = mx_noise_float(p.mul(0.45)).mul(0.3).add(mx_noise_float(p.mul(1.7)).mul(0.15));
+  m.opacityNode = attribute<'float'>('reach', 'float').add(n);
+  m.alphaTest = 0.5;
   return m;
 }
 
@@ -240,7 +254,7 @@ export class MiamiView {
       // road graph (#1450).
       paving: this.own(layered(mottled(materials.sidewalk.clone() as THREE.MeshStandardNodeMaterial), -1.5, -3)),
       grass: this.own(layered(materials.grass.clone(), -1, -2)),
-      sand: this.own(layered(shoreMaterial(materials.sand), -1, -2)),
+      sand: this.own(layered(ragged(shoreMaterial(materials.sand)), -1, -2)),
       massing,
     }, this.field);
     this.group.add(this.blockout.group);
