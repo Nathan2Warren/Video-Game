@@ -77,7 +77,12 @@ test('signs in, picks a username, plays under it, stays signed in, and deletes t
   await page.locator('.home-play').click();
   await expect.poll(() => snapshots(page), { timeout: 90_000 }).toBeGreaterThan(2);
   await expect(page.locator('.rb span')).toContainText('Bay_Runner');
-  await page.waitForTimeout(1500);
+  // Let the real cast finish compiling before leaving the room. With parallel
+  // WebGL compilation a fixed delay can dispose a pipeline still in use.
+  await expect.poll(() => page.evaluate(() => {
+    const game = (window as unknown as { __game: { pedsWarm: boolean; compileInFlight: number } }).__game;
+    return game.pedsWarm && game.compileInFlight === 0;
+  }), { timeout: 90_000 }).toBe(true);
   await shot(page, '4-in-game');
   const health = await (await fetch(`${url}/healthz`)).json() as { accounts: number };
   expect(health.accounts).toBe(1);
@@ -152,14 +157,25 @@ test('only the owner can pick Biscayne, and guests see the owner wearing him', a
 
   const other = await browser.newContext();
   const guest = await other.newPage();
-  await guest.goto(home + '&owner=code&look=24');
-  await expect(guest.locator('.acct')).toHaveAttribute('data-state', 'guest');
-  await guest.locator('.home-look').click();
-  await guest.locator('.look-tabs [data-sex=male]').click();
-  await expect(guest.getByRole('option', { name: /biscayne/i })).toHaveCount(0);
-  await guest.locator('.look-cancel').click();
-  await guest.locator('.home-play').click();
-  await expect.poll(() => wearing(guest), { timeout: 90_000 }).toEqual([false]);
+  // This join starts from the menu, so the ?play fixture cannot pause the
+  // first renderer. The owner's socket stays live for the guest's real join.
+  const hold = (on: boolean) => page.evaluate(value => {
+    (window as unknown as { __game: { holdFrames: boolean } }).__game.holdFrames = value;
+  }, on);
+  await hold(true);
+  try {
+    await guest.goto(home + '&owner=code&look=24');
+    await expect(guest.locator('.acct')).toHaveAttribute('data-state', 'guest');
+    await guest.locator('.home-look').click();
+    await guest.locator('.look-tabs [data-sex=male]').click();
+    await expect(guest.getByRole('option', { name: /biscayne/i })).toHaveCount(0);
+    await guest.locator('.look-cancel').click();
+    await guest.locator('.home-play').click();
+    await expect.poll(() => wearing(guest), { timeout: 90_000 }).toEqual([false]);
+  } finally {
+    await hold(false);
+  }
+  await expect.poll(() => wearing(page)).toEqual([true]);
   await other.close();
 });
 
