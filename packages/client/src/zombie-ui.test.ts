@@ -58,6 +58,17 @@ describe('Zombie Survival overlay', () => {
     expect(infectedGuide(wave, crowd.slice(0, 2), 1, -1, 0)).toBe('');
   });
 
+  it('uses the server cue instead of a stale distance for pending, rising and returning infected', () => {
+    const s = state({ joined: true, phase: 'wave', left: 1 });
+    const text = (kind: NonNullable<ZombieStateMessage['trail']>['kind']) => infectedGuide({
+      ...s, trail: { kind, x: 30, z: 0, until: 60 },
+    }, [{ x: 1, z: 1, look: ZOMBIE_LOOK, health: 10 }], 0, 0, 0);
+    expect(text('pending')).toBe('Infected regrouping');
+    expect(text('rise')).toBe('Rising soon');
+    expect(text('return')).toBe('→ Infected returning');
+    expect(text('street')).toBe('→ Return to street · 30 m');
+  });
+
   it('hides the bearing outside the last three, on death, between waves and outside survival', () => {
     const wave = state({ joined: true, phase: 'wave', left: 1 });
     const crowd = [{ x: 1, z: 10, look: ZOMBIE_LOOK, health: 50 }];

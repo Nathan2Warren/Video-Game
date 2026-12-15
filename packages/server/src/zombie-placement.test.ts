@@ -23,9 +23,9 @@ function firstWave(secondPlayer: boolean, largerHordes = false) {
   const zombies = new Zombies(sim, nodes, {
     int: (min, max) => max === nodes.length ? 1 : min,
     next: () => 0.5,
-  }, { hurt: () => {}, shot: () => {}, cityChanged: (city) => changes.push(city) }, true, 0, largerHordes);
+  }, { hurt: () => {}, shot: () => {}, lookYaw: () => 0, cityChanged: (city) => changes.push(city) }, true, 0, largerHordes);
   zombies.step(1);
-  return { game: zombies, sim, changes };
+  return { game: zombies, sim, changes, nodes };
 }
 
 describe('Survival wave placement', () => {
@@ -237,8 +237,8 @@ describe('Survival wave placement', () => {
     expect(game.stateFor(1).squad.runId).toBe(changes[6]!.runId);
   });
 
-  it('counts distance retirement once, without a kill, and never replays the midpoint to joiners', () => {
-    const { game, sim, changes } = firstWave(false);
+  it('waits at 17 defeats for the returning scheduled enemy and never replays the midpoint to joiners', () => {
+    const { game, sim, changes, nodes } = firstWave(false);
     const { waves } = game;
     waves.wave = 2;
     game.step(waves.nextAt);
@@ -252,20 +252,77 @@ describe('Survival wave placement', () => {
     expect(game.damage(first!.id, 999, tick)).toBe(false);
     game.step(tick);
     expect(waves).toMatchObject({ resolved: 17, kills: 17, city: { stage: 'outbreak' } });
-    second!.x += 500;
+    second!.z += 500;
+    // Open a real, dry return lane down the avenue behind both observers.
+    nodes[0]!.x = ZOMBIE_ZONE.x;
+    nodes[0]!.z = ZOMBIE_ZONE.z + 32;
     const scrap = game.squad.scrap;
     game.step(tick + 1);
-    expect(waves).toMatchObject({ resolved: 18, kills: 17, city: { stage: 'evacuation', stageTick: tick + 1 } });
+    expect(game.zombies.has(second!.id)).toBe(false);
+    expect(waves).toMatchObject({ resolved: 17, kills: 17, city: { stage: 'outbreak' } });
+    expect(game.stateFor(1).left).toBe(19);
     expect(game.squad.scrap).toBe(scrap);
-    const current = waves.city;
     sim.setPlayer(2, { ...sim.players.get(1)! });
     game.join(2);
     game.join(1);
     game.step(tick + 2);
     expect(game.isPlaying(2)).toBe(true);
+    expect(game.stateFor(2).left).toBe(19);
+    expect(changes.map(c => c.stage)).toEqual(['outbreak']);
+    expect(game.zombies.get(second!.id)).toBe(second);
+    expect(second!.z).toBe(nodes[0]!.z);
+    expect(game.damage(second!.id, 999, tick + 3)).toBe(true);
+    expect(game.damage(second!.id, 999, tick + 3)).toBe(false);
+    game.step(tick + 3);
+    expect(waves).toMatchObject({ resolved: 18, kills: 18, city: { stage: 'evacuation', stageTick: tick + 3 } });
+    const current = waves.city;
+    sim.setPlayer(3, { ...sim.players.get(1)! });
+    game.join(3);
+    game.join(1);
+    game.step(tick + 4);
     expect(waves.city).toBe(current);
     expect(waves.quota).toBe(36);
     expect(changes.map((c) => c.stage)).toEqual(['outbreak', 'evacuation']);
+  });
+
+  it('reserves every slot offshore, waits for an unseen approach, then pays only after real defeats', () => {
+    const { game, sim, nodes } = firstWave(false);
+    const w = game.waves;
+    const p = sim.players.get(1)!;
+    const living = () => [...game.zombies.values()].filter(z => z.health > 0);
+    for (let i = 0; i < 12; i++) {
+      game.step(w.nextAt);
+      game.allies.clear();
+      if (i < 10) for (const z of living()) game.damage(z.id, z.health, w.nextAt);
+    }
+    const four = living();
+    const tick = w.nextAt;
+    expect(four).toHaveLength(4);
+    nodes.splice(0, nodes.length,
+      { id: 0, x: p.x, z: p.z, edges: [{ to: 1 }] },
+      { id: 1, x: p.x, z: p.z - 32, edges: [{ to: 0 }] });
+    p.z += 600;
+    game.step(tick);
+    game.step(tick + 1);
+    expect(game.stateFor(1)).toMatchObject({ phase: 'wave', left: 4, kills: 20, points: 0, scrap: 320, trail: { kind: 'street' } });
+    expect(living()).toHaveLength(0);
+    p.z = ZOMBIE_ZONE.z;
+    // The only approach faces the camera. Keep the bodies pending.
+    game.step(tick + 16);
+    expect(living()).toHaveLength(0);
+    expect(w.resolved).toBe(20);
+    nodes[1]!.z = p.z + 32;
+    for (let i = 0; i < 4; i++) {
+      const now = tick + 31 + i * 6;
+      game.step(now);
+      expect(living()).toEqual([four[i]]);
+      expect(game.stateFor(1).left).toBe(4 - i);
+      expect(game.damage(four[i]!.id, 999, now)).toBe(true);
+      expect(game.damage(four[i]!.id, 999, now)).toBe(false);
+    }
+    game.step(tick + 50);
+    game.step(tick + 51);
+    expect(game.stateFor(1)).toMatchObject({ phase: 'breather', left: 0, kills: 24, points: 25, scrap: 420 });
   });
 
   it('does not record a run when the whole squad leaves without any arrivals', () => {

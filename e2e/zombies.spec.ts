@@ -229,6 +229,70 @@ test('a supply case pays once and both players see the scout interrupt and finis
   }
 });
 
+test('moving out of range keeps the last four through a late join, reconnect and one real clear', async ({ browser, baseURL }) => {
+  test.setTimeout(240_000);
+  const { startGameServer } = await import('../packages/server/src/game-server');
+  const world = await startGameServer({ host: '127.0.0.1', port: 0, traffic: 0, peds: 0, spawn: { x: 30, z: -216, yaw: 0 } });
+  const outbreak = () => [...world.rooms.slots.values()].find(s => s.mode === 'zombies')?.room;
+  const join = async (first: boolean) => {
+    const page = await browser.newPage({ viewport: { width: 720, height: 405 }, hasTouch: !first });
+    await page.goto(`${baseURL ?? 'http://127.0.0.1:5173'}/?play=zombies&quality=low&server=${encodeURIComponent(world.url)}`);
+    if (first) {
+      await expect.poll(() => outbreak()?.zombies.waves.phase, { timeout: 90_000 }).toBe('countdown');
+      outbreak()!.zombies.waves.nextAt += 300 * TICK_HZ;
+    }
+    await expect.poll(() => game(page, g => g?.zombies.state?.joined), { timeout: 90_000 }).toBe(true);
+    return page;
+  };
+  try {
+    const first = await join(true);
+    const room = outbreak()!, z = room.zombies, w = z.waves;
+    const id = await game(first, g => g.playerId);
+    const live = () => [...z.zombies.values()].filter(a => a.health > 0);
+    for (let i = 0; i < 12; i++) {
+      w.nextAt = room.tick;
+      room.step();
+      z.allies.clear();
+      if (i < 10) for (const a of live()) z.damage(a.id, a.health, room.tick);
+    }
+    const last = live();
+    expect(last).toHaveLength(4);
+    for (const [i, a] of last.entries()) Object.assign(a, { x: 25 + i, z: -247, y: 0, downUntil: 0 });
+    const counters = { phase: 'wave', wave: 1, left: 4, kills: 20, points: 0, scrap: 320 };
+    expect(z.stateFor(id)).toMatchObject(counters);
+    // Stage the long drive on one tick to isolate the distance rule from traffic and combat.
+    room.sim.setPlayer(id, { ...room.state(id)!, x: 0, z: 2, y: 0, vehicle: 0, vx: 0, vz: 0 });
+    room.step();
+    expect(w).toMatchObject({ resolved: 20, quota: 24 });
+    expect(z.stateFor(id)).toMatchObject(counters);
+    await expect.poll(() => live().length).toBe(4);
+    for (const a of last) {
+      expect(z.zombies.get(a.id)).toBe(a);
+      expect(Math.hypot(a.x, a.z - 2)).toBeLessThanOrEqual(70);
+      a.downUntil = room.tick + 300 * TICK_HZ;
+    }
+    const read = (p: Page) => game(p, g => g.zombies.state);
+    await expect.poll(() => read(first)).toMatchObject(counters);
+    const second = await join(false);
+    await expect.poll(() => read(second)).toMatchObject(counters);
+    await game(first, g => g.dropConnection());
+    await expect.poll(() => game(first, g => g.zombies.city?.baseline)).toBe(true);
+    expect(await game(first, g => g.playerId)).toBe(id);
+    expect(await read(first)).toMatchObject(counters);
+    for (const a of last) {
+      expect(z.damage(a.id, a.health, room.tick)).toBe(true);
+      expect(z.damage(a.id, 999, room.tick)).toBe(false);
+    }
+    room.step();
+    for (const page of [first, second]) {
+      await expect.poll(() => read(page)).toMatchObject({ phase: 'breather', left: 0, kills: 24, points: 25, scrap: 420 });
+    }
+    expect(w.resolved).toBe(24);
+  } finally {
+    await world.close();
+  }
+});
+
 test('Harbor Key shares live stages but gives a late join and a resumed socket silent baselines', async ({ browser, baseURL }) => {
   test.setTimeout(240_000);
   const { startGameServer } = await import('../packages/server/src/game-server');

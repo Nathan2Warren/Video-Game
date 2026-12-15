@@ -115,7 +115,7 @@ export class InfectedAbilities {
     return action === 'rush' || action === 'rage' || action === 'leap' || action === 'carry' || action === 'flee';
   }
 
-  /** A call, charge, sleeper or fleeing carrier must finish its own behaviour first. */
+  /** Only uncommitted infected can be drawn to an optional objective. */
   idle(id: number): boolean {
     return this.roles.get(id)?.action === 'idle';
   }
@@ -281,7 +281,7 @@ export class InfectedAbilities {
   }
 
   /** True when an ability takes over the normal chase or bite this tick. */
-  act(z: Zombie, target: Prey, gap: number, tick: number, wave: number): boolean {
+  act(z: Zombie, target: Prey, gap: number, tick: number, wave: number, closing = false): boolean {
     const r = this.roles.get(z.id);
     if (!r || r.strain === 'brute' || (z.crawling && r.strain !== 'mire')) return false;
     if (r.victim) {
@@ -291,7 +291,7 @@ export class InfectedAbilities {
     }
     if (r.action === 'rest' || r.action === 'wander' || r.action === 'flee') {
       const carrier = r.action === 'flee';
-      if (tick >= r.until || (!carrier && (gap < 4 || z.health < z.maxHealth))) {
+      if (closing || tick >= r.until || (!carrier && (gap < 4 || z.health < z.maxHealth))) {
         this.set(r, carrier ? 'idle' : 'rage', carrier ? 0 : tick + 120);
       } else {
         if (carrier) this.step(z, facing(target, z), 3.8, tick);

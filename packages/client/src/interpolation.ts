@@ -201,8 +201,9 @@ export class SnapshotBuffer {
     for (const [id, ea] of a[key] as unknown as Map<number, T>) {
       const eb = b ? (b[key] as unknown as Map<number, T>).get(id) : undefined;
       if (eb && b) {
-        // A teleport between docks is discontinuous. Never draw a rider racing across open water.
-        if (key === 'players' && (Math.abs(eb.x - ea.x) > 512 || Math.abs(eb.z - ea.z) > 512)) {
+        // Dock transfers and hidden infected returns are discontinuous, even if the absent frame was lost.
+        if ((key === 'players' && (Math.abs(eb.x - ea.x) > 512 || Math.abs(eb.z - ea.z) > 512)) ||
+            (key === 'peds' && (eb.x - ea.x) ** 2 + (eb.z - ea.z) ** 2 > 8 ** 2)) {
           out.push({ ...ea });
           continue;
         }

@@ -16,7 +16,7 @@ The server counts standing survivors when the countdown or breather ends. Each a
 
 Wave 1 sends two enemies at a time solo and four at a time for four survivors, every 0.7 seconds when there is room. The server holds the rest in a queue. After wave 3 the street gains one slot each wave until wave 10. All sources share the limit of 32, including converted bystanders. Later waves keep adding arrivals to the queue. The HUD shows 255+ when the remaining count reaches the one-byte limit, then counts down exactly below that.
 
-If the squad moves too far from the streets, pending infected stay in the queue and the wave gives no clear bonus. Return to a street with a connected sidewalk corner 28–70 metres from the nearest survivor. Spawning resumes at the usual pace.
+Driving away never clears a wave. Beyond 150 metres from everyone, an unseen infected can leave the street and return from a hidden approach 28–70 metres from a survivor. It keeps its health, injuries, type and place in the crowd. Watch for the direction of **Infected returning**. You have two seconds before it can attack. If the squad goes offshore, follow **Return to street** to resume the fight. The last four focus on survivors and ignore optional distractions.
 
 Sidewalk corners are spawn points. Once spawned, infected run straight across open ground. Walls and vehicles force them to look for a route around the obstacle or through an open doorway. They can take a shortcut if a vehicle moves or a wall breaks. A closer bystander can divert them only if they can see that person. Broken panels open paths over the debris. Infected stand on the remaining floors and fall to the next supporting surface if a floor collapses.
 
@@ -62,7 +62,7 @@ Stand within 2 m of an empty, stationary street car to preview a fitting. Infect
 
 Every third wave, watch for an optional delivery on a Harbor Key sidewalk. The server picks the shortest clear street route of 35–65 m from a standing survivor, breaking ties by site ID. A clear route needs dry support and room for a survivor to walk. If none works, the wave continues normally. After 12 seconds the pilot checks the landing zone again. A blocked site gets one diversion with six seconds of warning if another site is available.
 
-The beacon draws idle infected from up to 80 m away for 15 seconds, even after the team opens the crate. It takes priority over generators. Direct pursuit, combat calls and the last three infected take priority over both. During the alarm, batches can be twice as large and favor legal approaches to the beacon. Both the wave quota and the live limits stay the same.
+The beacon draws idle infected from up to 80 m away for 15 seconds, even after the team opens the crate. It takes priority over generators. Direct pursuit, combat calls and the last four infected take priority over both. During the alarm, batches can be twice as large and favor legal approaches to the beacon. Both the wave quota and the live limits stay the same.
 
 Stand within 1.6 m and hold **E** or **Open** for three seconds. The first completion gives the squad 80 scrap, a standard ammo-case refill and treatment for every infected standing survivor. This leaves the supply circuit and medicine allowances intact. Unclaimed crates expire 45 seconds after landing. Clearing the wave or losing the squad ends the delivery immediately.
 
@@ -82,7 +82,7 @@ Run `PERF_SECONDS=1800 pnpm --filter @game/server perf:hordes` to compare both p
 
 The server starts Outbreak at wave 1, Evacuation halfway through wave 2, Rolling blackouts at wave 4, Grid failure halfway through wave 5, Storm at wave 7 and Isolation halfway through wave 8. Isolation lasts for the rest of the run. Survival stays endless.
 
-Halfway means the first tick with at least half the original arrivals resolved, rounding up. A scheduled infected resolves once on death or permanent distance removal. A failed placement stays queued. Converted civilians, officers and fallen players never advance the city. The remaining count includes pending arrivals, living infected of every origin and pending player rises. A pending rise can hold a clear until its four-second deadline.
+Halfway means the first tick with at least half the scheduled infected defeated, rounding up. Each death counts once, whoever lands the final hit. Failed placements and hidden returns stay outstanding. Converted civilians, officers and fallen players never advance the city. The remaining count includes queued arrivals, living infected of every origin, pending returns and pending player rises. A pending rise can hold a clear until its four-second deadline.
 
 The server records the wave 5 warning at 40%, each stage’s start tick and the rain intensity carried over from the previous stage. Breaks preserve the stage. A wipe takes priority over a transition or clear. Results preserve the final stage until reset. Client delivery, lighting, sound and weather effects are separate work.
 

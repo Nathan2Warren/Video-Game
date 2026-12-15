@@ -120,7 +120,7 @@ export const HORDE_CAP = HORDE_RELEASE_LIMIT + 8;
  * Once the budget runs out, a bite hurts the bystander without turning them.
  */
 export const zombieTurnBudget = (wave: number): number => Math.min(16, Math.max(2, Math.floor((4 + wave * 3 + wave * wave) / 5)));
-/** One of the infected this far from every player is let go quietly (nobody can see it, and it costs a tick). */
+/** Beyond this distance from everyone, look for a hidden return without spending a new slot. */
 export const ZOMBIE_DESPAWN_FAR = 150;
 /** A zombie goes for a pedestrian or officer within this many metres when they're nearer than any player. */
 export const ZOMBIE_PREY_SENSE = 12;
@@ -222,7 +222,7 @@ export class ZombieWaves {
     this.revision++;
   }
 
-  /** Called only on the first death or permanent distance retirement of a scheduled body. */
+  /** Called only on the first death of a scheduled body. */
   resolveScheduled(): void {
     if (this.phase === 'wave' && this.resolved < this.quota) this.resolved++;
   }
@@ -266,7 +266,7 @@ export class ZombieWaves {
     return spawn;
   }
 
-  /** Settle all hits and retirements together. Pending rises block a clear but never fill a scheduled slot. */
+  /** Settle all hits together. Pending rises block a clear but never fill a scheduled slot. */
   endTick(tick: number, aliveOrRising: number, up: number): number {
     if (this.phase !== 'wave') return 0;
     if (up === 0) {
