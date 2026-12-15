@@ -37,6 +37,15 @@ describe('SnapshotBuffer', () => {
     expect(buffer.sample(12, 1 / 30)[0]?.x).toBe(1000);
   });
 
+  it('does not draw a returning infected crossing the map between snapshots', () => {
+    const buffer = new SnapshotBuffer();
+    const infected = { ...p(0), look: 128, running: false };
+    buffer.push(10, [], [], [infected]);
+    buffer.push(12, [], [], [{ ...infected, x: 180 }]);
+    expect(buffer.samplePeds(11, 1 / 30)[0]?.x).toBe(0);
+    expect(buffer.samplePeds(12, 1 / 30)[0]?.x).toBe(180);
+  });
+
   it('interpolates between snapshots', () => {
     const buffer = new SnapshotBuffer();
     buffer.push(10, [p(0)]);

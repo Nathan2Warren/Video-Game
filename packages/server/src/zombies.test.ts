@@ -719,24 +719,44 @@ describe('Zombie Survival in a Room', () => {
     // Only the conversion remains. It cannot walk back to the survivor.
     room.zombies.waves.toSpawn = 0;
     for (const z of room.zombies.zombies.values()) if (z !== risen) room.combat.hurt(z.id, 999, room.tick, survivor.id);
-    run(ZOMBIE_TURN_TICKS + 3);
+    run(ZOMBIE_TURN_TICKS + 45);
+    expect(room.zombies.waves.phase).toBe('wave');
+    expect(room.zombies.stateFor(survivor.id).left).toBe(1);
+    const returned = room.zombies.zombies.get(risen!.id)!;
+    expect(returned).toBe(risen);
+    expect(Math.hypot(returned.x - ZOMBIE_ZONE.x, returned.z - ZOMBIE_ZONE.z)).toBeLessThanOrEqual(70);
+    const resolved = room.zombies.waves.resolved;
+    expect(room.zombies.damage(returned.id, 999, room.tick, survivor.id)).toBe(true);
+    run(1);
+    expect(room.zombies.waves.resolved).toBe(resolved);
     expect(room.zombies.waves.phase).toBe('breather');
     expect(mine().health).toBe(0);
+    room.dispose();
   });
 
-  it('updates the wave count once when a distant infected leaves without a kill', () => {
+  it('keeps a distant crawler counted once, sends one pending update, then restores the same body', () => {
     const { room, run } = setup();
     run(ZOMBIE_COUNTDOWN_TICKS + 5);
     const counts: number[] = [];
     const flush = () => room.zombies.flush(room.players.keys(), (_, state) => counts.push(state.left));
     flush();
     const z = [...room.zombies.zombies.values()][0]!;
-    Object.assign(z, { x: ZOMBIE_ZONE.x + ZOMBIE_DESPAWN_FAR + 20, z: ZOMBIE_ZONE.z });
+    Object.assign(z, { x: ZOMBIE_ZONE.x, z: ZOMBIE_ZONE.z + ZOMBIE_DESPAWN_FAR + 20, health: 7, crawling: true });
     run(1);
     expect(room.zombies.zombies.has(z.id)).toBe(false);
+    expect(room.zombies.damage(z.id, 999, room.tick)).toBe(false);
     flush();
     flush();
-    expect(counts).toEqual([zombiesInWave(1), zombiesInWave(1) - 1]);
+    expect(counts).toEqual([zombiesInWave(1), zombiesInWave(1)]);
+    expect(room.zombies.waves).toMatchObject({ kills: 0, resolved: 0 });
+    run(1);
+    expect(room.zombies.zombies.get(z.id)).toBe(z);
+    expect(z).toMatchObject({ health: 7, crawling: true, scheduled: true, strain: 'ordinary' });
+    expect(room.zombies.stateFor(1).trail).toMatchObject({ kind: 'return', until: room.tick + 2 * TICK_HZ });
+    expect(room.zombies.snapshot().filter(p => p.id === z.id)).toHaveLength(1);
+    flush();
+    flush();
+    expect(counts).toEqual([24, 24, 24]);
     room.dispose();
   });
 

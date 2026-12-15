@@ -1,12 +1,12 @@
 import {
   DROP_EXPIRY, DROP_FLIGHT, DROP_NOISE, BEACON_RADIUS, DROP_RETRY, DROP_SITES, dropSite, dropWave,
-  PLAYER_RADIUS, slideBarricades, type DropSite, type DropState, type Simulation, type ZombieWaves,
+  type DropSite, type DropState, type Simulation, type ZombieWaves,
 } from '@game/shared';
 import type { Barricades } from './barricades';
 import { floor, type Feet } from './rescue-ground';
+import { streetWalk } from './street-walk';
 
 const upright = { x: 0, y: 0, z: 0, w: 1 };
-const walker = { x: PLAYER_RADIUS, y: 0.65, z: PLAYER_RADIUS };
 const landing = { x: 1.1, y: 12, z: 1.1 };
 const distance = (a: Feet, b: Feet) => Math.hypot(a.x - b.x, a.z - b.z);
 
@@ -39,18 +39,6 @@ export class SupplyDrops {
     return floor(this.sim, site, 0.15) !== null;
   }
 
-  private walk(a: Feet, b: Feet, vehicle: number): boolean {
-    const dx = b.x - a.x, dz = b.z - a.z;
-    const [x, z] = slideBarricades(this.panels.panels, a.x, 0, a.z, b.x, b.z, PLAYER_RADIUS, 1.6);
-    if (Math.abs(x - b.x) + Math.abs(z - b.z) > 0.001 ||
-        this.sim.physics.sweepAir(vehicle || -1, walker, a.x, 0.83, a.z, upright, dx, 0, dz)) return false;
-    const steps = Math.ceil(distance(a, b));
-    for (let i = 0; i < steps; i++) {
-      if (floor(this.sim, { x: a.x + dx * i / steps, y: 0, z: a.z + dz * i / steps }, 0.2) === null) return false;
-    }
-    return true;
-  }
-
   /** Flat Harbor Key street grid. Try the direct line and both street corners, shortest first.
    * Only run the sweeps at dispatch or diversion, never in the per-infected loop. */
   private select(up: readonly { id: number }[], tick: number, occupants: Feet[], skip?: number): DropSite | undefined {
@@ -74,8 +62,8 @@ export class SupplyDrops {
     const clear = new Map<number, boolean>();
     for (const { site, from, vehicle, via } of routes) {
       if (!clear.has(site.id)) clear.set(site.id, this.clear(site, occupants, tick));
-      if (!clear.get(site.id) || (via && !this.walk(from, via, vehicle))) continue;
-      if (this.walk(via ?? from, site, vehicle)) return site;
+      if (!clear.get(site.id) || (via && !streetWalk(this.sim, this.panels, from, via, vehicle))) continue;
+      if (streetWalk(this.sim, this.panels, via ?? from, site, vehicle)) return site;
     }
     return;
   }

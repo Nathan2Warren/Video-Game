@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it, onTestFinished } from 'vitest';
 import { CITY, initPhysics, SUPPLY_SITES, TICK_HZ, ZOMBIE_COUNTDOWN_TICKS, ZOMBIE_ZONE, zombieRunSpeed } from '@game/shared';
 import { Room } from './room';
+import { ZombiePursuit } from './zombie-pursuit';
 
 beforeAll(() => initPhysics());
 
@@ -25,6 +26,26 @@ function chase(x: number, z: number, targetX: number, targetZ: number) {
 }
 
 describe('Zombie pursuit', () => {
+  it('waits through two six-second stalls, resetting for a real detour, climb or attack', () => {
+    const { physics, runner, player } = chase(30, -230, 30, -216);
+    const pursuit = new ZombiePursuit(physics);
+    const target = { ...player, id: 1 };
+    const turn = { x: 36, z: -230 };
+    for (let t = 1; t <= 12 * TICK_HZ; t++) {
+      expect(pursuit.stalled(runner, t)).toBe(false);
+      pursuit.track(runner, target, turn, t, false);
+    }
+    expect(pursuit.stalled(runner, 361)).toBe(true);
+    runner.x += 1.1;
+    pursuit.track(runner, target, turn, 361, false);
+    expect(pursuit.stalled(runner, 362)).toBe(false);
+    for (let t = 362; t <= 720; t++) pursuit.track(runner, target, turn, t, false);
+    runner.y += 0.5;
+    pursuit.track(runner, target, turn, 721, false);
+    expect(pursuit.stalled(runner, 722)).toBe(false);
+    expect(pursuit.stalled(runner, 1200)).toBe(false);
+  });
+
   it('runs straight down the avenue past a closer shopkeeper behind a wall', () => {
     const { runner, step, physics } = chase(30, -236, ZOMBIE_ZONE.x, ZOMBIE_ZONE.z);
     expect(physics.walkerClear(runner.x, 0, runner.z, ZOMBIE_ZONE.x, ZOMBIE_ZONE.z)).toBe(true);

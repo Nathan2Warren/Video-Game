@@ -760,6 +760,14 @@ describe('codec', () => {
       noticeSeq: 9,
     };
     expect(decode(encode(state))).toEqual(state);
+    const trail = { kind: 'return' as const, x: 30.5, z: -241, until: 806 };
+    const warning = new Uint8Array(encode({ ...state, trail }));
+    expect(decode(warning)).toEqual({ ...state, trail });
+    expect(() => decode(warning.slice(0, -1))).toThrow(ProtocolError);
+    warning[warning.length - 13] = 255;
+    expect(() => decode(warning)).toThrow(ProtocolError);
+    expect(() => encode({ ...state, trail: { ...trail, until: 0 } })).toThrow();
+    expect(() => encode({ ...state, trail: { ...trail, x: Infinity } })).toThrow();
     const rescue = { ...state, care: {
       infection: 85, terminalAt: 401000, used: true, protectedUntil: 400010, backup: true,
       patients: [{ id: 70001, bleedAt: 400500, pingUntil: 400100 }],

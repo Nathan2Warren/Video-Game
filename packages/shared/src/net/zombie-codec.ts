@@ -25,6 +25,9 @@ const CARE_BYTES = 18;
 const HAS_CARE = 16;
 const HAS_FORT = 32;
 const HAS_DROP = 64;
+const HAS_TRAIL = 128;
+const TRAIL_BYTES = 13;
+const TRAILS = ['street', 'return', 'rise', 'pending'] as const;
 const DROP_BYTES = 6;
 const ORDER_BYTES = 1 + 1 + 4 + 4;
 
@@ -48,6 +51,8 @@ export interface ZombieStateMessage {
   wave: number;
   /** Zombies left in this wave: on the street and still to come (capped at 255). */
   left: number;
+  /** Server-only information that cannot be reconstructed from the nearby pedestrian snapshot. */
+  trail?: { kind: typeof TRAILS[number]; x: number; z: number; until: number };
   /** The tick the countdown, breather or result screen ends (0 when there is none). */
   nextAt: number;
   /** The game's kills so far. */
@@ -111,7 +116,7 @@ export function zombieSize(m: ZombieStateMessage | ZombieActionMessage): number 
     return ORDER_BYTES + (m.supply === 'build' ? 2 : 0);
   }
   return BODY_BYTES + (m.drop ? DROP_BYTES : 0) + (m.fort ? fortSize(m.fort) : 0) + (m.care ? 12 + 12 * m.care.patients.length + 13 * m.care.holds.length : 0) + (m.squad.channel ? CHANNEL_BYTES : 0)
-    + (m.city ? CITY_BYTES : 0) + (m.blackoutWarningTick !== undefined ? 4 : 0)
+    + (m.city ? CITY_BYTES : 0) + (m.blackoutWarningTick !== undefined ? 4 : 0) + (m.trail ? TRAIL_BYTES : 0)
     + Math.min(m.board.length, ZOMBIE_BOARD_SIZE) * ENTRY_BYTES + OWN_BYTES + Math.min(m.reserve.length, 255) * RESERVE_BYTES;
 }
 
@@ -149,7 +154,7 @@ export function writeZombie(m: ZombieStateMessage | ZombieActionMessage, view: D
   view.setUint8(o++, Math.min(255, m.left));
   view.setUint32(o, m.nextAt >>> 0); o += 4;
   view.setUint16(o, Math.min(0xffff, m.kills)); o += 2;
-  view.setUint8(o++, (m.drop ? HAS_DROP : 0) | (m.fort ? HAS_FORT : 0) | (m.care ? HAS_CARE : 0) | (m.joined ? JOINED : 0) | (m.city ? HAS_CITY : 0) | (m.city?.baseline ? BASELINE : 0) |
+  view.setUint8(o++, (m.trail ? HAS_TRAIL : 0) | (m.drop ? HAS_DROP : 0) | (m.fort ? HAS_FORT : 0) | (m.care ? HAS_CARE : 0) | (m.joined ? JOINED : 0) | (m.city ? HAS_CITY : 0) | (m.city?.baseline ? BASELINE : 0) |
     (m.blackoutWarningTick !== undefined ? WARNING : 0));
   view.setUint32(o, Math.min(m.scrap, 0xffffffff)); o += 4;
   const s = m.squad;
@@ -186,6 +191,13 @@ export function writeZombie(m: ZombieStateMessage | ZombieActionMessage, view: D
     view.setUint16(o, Math.max(0, Math.min(0xffff, r.rounds))); o += 2;
   }
   view.setUint32(o, m.revision); o += 4;
+  if (m.trail) {
+    checkTrail(m, m.trail);
+    view.setUint8(o++, TRAILS.indexOf(m.trail.kind));
+    view.setFloat32(o, m.trail.x); o += 4;
+    view.setFloat32(o, m.trail.z); o += 4;
+    view.setUint32(o, m.trail.until); o += 4;
+  }
   if (m.city) {
     const index = ZOMBIE_CITY_STAGES.indexOf(m.city.stage);
     if (index < 0 || m.city.runId !== s.runId || !s.runId || !m.city.stageTick ||
@@ -220,6 +232,13 @@ export function writeZombie(m: ZombieStateMessage | ZombieActionMessage, view: D
       o += 12;
     }
   }
+}
+
+function checkTrail(m: ZombieStateMessage, trail: NonNullable<ZombieStateMessage['trail']>): void {
+  const timed = trail.kind === 'return' || trail.kind === 'rise';
+  if (!m.left || m.phase !== 'wave' || !TRAILS.includes(trail.kind) ||
+      !Number.isFinite(Math.fround(trail.x)) || !Number.isFinite(Math.fround(trail.z)) ||
+      trail.until !== (trail.until >>> 0) || timed !== !!trail.until) throw new ZombieCodecError('bad infected trail');
 }
 
 function checkDrop(m: ZombieStateMessage, d: DropState): void {
@@ -305,7 +324,7 @@ export function readZombie(view: DataView, start: number, need: (bytes: number) 
   const kills = view.getUint16(o); o += 2;
   const status = view.getUint8(o++);
   const joined = !!(status & JOINED);
-  if ((status & ~(JOINED | HAS_CITY | BASELINE | WARNING | HAS_CARE | HAS_FORT | HAS_DROP)) || ((status & BASELINE) && !(status & HAS_CITY))) {
+  if ((status & BASELINE) && !(status & HAS_CITY)) {
     throw new ZombieCodecError('bad city flags');
   }
   const scrap = view.getUint32(o); o += 4;
@@ -343,7 +362,7 @@ export function readZombie(view: DataView, start: number, need: (bytes: number) 
   if (notice >= ZOMBIE_NOTICES.length) throw new ZombieCodecError('bad zombie notice');
   const noticeSeq = view.getUint8(o++);
   const n = view.getUint8(o++);
-  const extra = 4 + (status & HAS_DROP ? DROP_BYTES : 0) + (status & HAS_CITY ? CITY_BYTES : 0) + (status & WARNING ? 4 : 0);
+  const extra = 4 + (status & HAS_TRAIL ? TRAIL_BYTES : 0) + (status & HAS_DROP ? DROP_BYTES : 0) + (status & HAS_CITY ? CITY_BYTES : 0) + (status & WARNING ? 4 : 0);
   if (o + n * RESERVE_BYTES + extra + (status & HAS_CARE ? 12 : 0) > view.byteLength) throw new ZombieCodecError('bad zombie state length');
   const reserve: ZombieReserve[] = [];
   for (let i = 0; i < n; i++) {
@@ -355,6 +374,13 @@ export function readZombie(view: DataView, start: number, need: (bytes: number) 
   if (rollWeapon !== 255 && rollWeapon >= WEAPONS.length) throw new ZombieCodecError('bad roll weapon');
   const revision = view.getUint32(o); o += 4;
   const message: ZombieStateMessage = { type: ZOMBIE_STATE_TYPE, revision, phase, wave, left, nextAt, kills, joined, board, scrap, squad, points, myKills, armor, reserve, roll: { weapon: rollWeapon === 255 ? -1 : rollWeapon, at: rollAt }, notice, noticeSeq };
+  if (status & HAS_TRAIL) {
+    const kind = TRAILS[view.getUint8(o++)];
+    if (!kind) throw new ZombieCodecError('bad infected trail kind');
+    message.trail = { kind, x: view.getFloat32(o), z: view.getFloat32(o + 4), until: view.getUint32(o + 8) };
+    o += 12;
+    checkTrail(message, message.trail);
+  }
   if (status & HAS_CITY) {
     const stage = ZOMBIE_CITY_STAGES[view.getUint8(o++)];
     const stageTick = view.getUint32(o); o += 4;

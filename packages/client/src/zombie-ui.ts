@@ -115,7 +115,17 @@ type Contact = Pick<PedSnapshot, 'x' | 'z' | 'look' | 'health'>;
 
 /** Only help with cleanup. Use the same interpolated people as the street, never a stale last-known position. */
 export function infectedGuide(state: ZombieStateMessage | null, peds: readonly Contact[], x: number, z: number, yaw: number): string {
-  if (!state?.joined || state.phase !== 'wave' || state.left < 1 || state.left > 3) return '';
+  if (!state?.joined || state.phase !== 'wave' || state.left < 1) return '';
+  const trail = state.trail;
+  if (trail) {
+    if (trail.kind === 'rise') return 'Rising soon';
+    if (trail.kind === 'pending') return 'Infected regrouping';
+    const arrow = bearingArrow(trail.x - x, trail.z - z, yaw);
+    if (trail.kind === 'return') return `${arrow} Infected returning`;
+    const distance = Math.round(Math.hypot(trail.x - x, trail.z - z));
+    return distance < 3 ? 'Infected regrouping' : `${arrow} Return to street · ${distance} m`;
+  }
+  if (state.left > 3) return '';
   let nearest: Contact | undefined;
   let best = Infinity;
   for (const p of peds) {

@@ -2,6 +2,16 @@ import { PLAYER_RADIUS, TICK_HZ, ZOMBIE_CAP, type PhysicsWorld } from '@game/sha
 
 interface Point { x: number; z: number }
 interface Walker extends Point { y: number }
+interface Progress {
+  target: number;
+  last: number;
+  since: number;
+  retried: boolean;
+  y: number;
+  aim: Point;
+  detour: boolean;
+  distance: number;
+}
 interface Detour {
   target: number;
   goal: Point;
@@ -26,6 +36,7 @@ const distance2 = (a: Point, b: Point) => (a.x - b.x) ** 2 + (a.z - b.z) ** 2;
 /** Pursue the actual target, using a local detour only when a live body sweep is obstructed. */
 export class ZombiePursuit {
   private readonly detours = new WeakMap<Walker, Detour>();
+  private readonly progress = new WeakMap<Walker, Progress>();
   private readonly parent = new Int16Array(WIDTH * WIDTH);
   private readonly queue = new Int16Array(WIDTH * WIDTH);
   private plannedAt = -1;
@@ -35,6 +46,55 @@ export class ZombiePursuit {
   /** A change to supporting geometry can open the direct route immediately. */
   invalidate(walker: Walker): void {
     this.detours.delete(walker);
+  }
+
+  reset(walker: Walker): void {
+    this.invalidate(walker);
+    this.progress.delete(walker);
+  }
+
+  /** Measure progress towards the next turn, not just straight-line range to the survivor.
+   * Missing ticks mean an attack, climb, fall or other action took over. */
+  track(walker: Walker, target: Point & { id: number; y: number }, aim: Point, tick: number, closing: boolean): void {
+    const p = this.progress.get(walker);
+    const distance = Math.sqrt(distance2(walker, aim));
+    if (!p || p.last !== tick - 1 || p.target !== target.id) {
+      this.progress.set(walker, { target: target.id, since: tick, last: tick, y: walker.y, aim, detour: aim !== target, distance, retried: false });
+      return;
+    }
+    p.last = tick;
+    if ((p.detour || aim !== target) && p.aim !== aim && distance2(p.aim, aim) > 0.25) {
+      // A reached waypoint is progress. A replan oscillating between two blocked turns isn't.
+      if (distance2(walker, p.aim) < 0.5 ** 2) {
+        p.since = tick;
+        p.retried = false;
+      }
+      p.aim = aim;
+      p.detour = aim !== target;
+      p.distance = distance;
+    }
+    if (distance <= p.distance - 1 || walker.y > p.y + 0.3) {
+      p.since = tick;
+      p.distance = distance;
+      p.y = walker.y;
+      p.retried = false;
+    }
+    if (tick - p.since >= 6 * TICK_HZ && !p.retried) {
+      p.retried = true;
+      this.invalidate(walker);
+      if (Math.abs(target.y - walker.y) < 1) this.blocked(walker, target, tick);
+    } else if (closing && tick - p.since < 8 && distance > 5 && distance <= RANGE && Math.abs(target.y - walker.y) < 1 &&
+        !this.detours.has(walker) && this.plannedAt !== tick &&
+        !this.physics.walkerClear(walker.x, walker.y, walker.z, target.x, target.z)) {
+      // Pick the open doorway before reaching the wall. At close range keep the existing
+      // contact response so a newly broken panel immediately becomes a rubble shortcut.
+      this.blocked(walker, target, tick);
+    }
+  }
+
+  stalled(walker: Walker, tick: number): boolean {
+    const p = this.progress.get(walker);
+    return !!p && p.last === tick - 1 && tick - p.since >= 12 * TICK_HZ;
   }
 
   /** Limit searches to one per tick. Give the rest of a full horde a chance before retrying a stuck route. */
