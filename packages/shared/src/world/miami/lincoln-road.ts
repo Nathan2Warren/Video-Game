@@ -130,10 +130,10 @@ export function lincolnWest(data: MiamiBlockout): LincolnMall {
       [[-642.33, -1752.09], [-642.21, -1748.47], [-619.74, -1749.19], [-619.85, -1752.82]],
       [[-555.95, -1758.77], [-555.58, -1751.6], [-541.65, -1755.77]],
     ],
-    // The other 29 beds receive the existing district's pedestrian poles (placeLincolnPosts).
+    // The other 28 beds receive the existing district's pedestrian poles (placeLincolnPosts).
     lamps: [
       [-920, -1748.6], [-919.8, -1743], [-916.6, -1736.8], [-912.6, -1745.2],
-      [-840.8, -1744.4], [-681.4, -1745], [-669.8, -1746.8], [-661.6, -1747.2], [-500.8, -1761.4],
+      [-859.6, -1737.6], [-840.8, -1744.4], [-681.4, -1745], [-669.8, -1746.8], [-661.6, -1747.2], [-500.8, -1761.4],
     ],
     benches: [
       bench(-919, -1751.6, Math.PI), bench(-902, -1742.4, Math.PI), bench(-867, -1744.6),

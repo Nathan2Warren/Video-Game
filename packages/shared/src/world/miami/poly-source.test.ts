@@ -87,7 +87,11 @@ describe("Miami's polygon source (F6 #1574, docs/miami/ARCHITECTURE.md section 9
       const r = [0, 1.5, 4.48, 12, 60, 300][k % 6]!;
       const got = source.near(x, z, r);
       const want: number[] = [];
-      for (let o = 0; o < source.count; o++) if (source.destructible[o] && scanDistance(o, x, z) <= r) want.push(o);
+      for (let o = 0; o < source.count; o++) {
+        const id = d.ids[o]!;
+        if (LINCOLN_OPEN.has(id) || BAYFRONT_BUILDINGS.has(id) || MIAMI_STATION_BUILDINGS.has(id) || MIAMI_HERO_IDS.has(id)) continue;
+        if (scanDistance(o, x, z) <= r) want.push(o);
+      }
       expect(got, `point ${k} radius ${r}`).toEqual(want);
       found += got.length;
       for (const o of got.slice(0, 3)) expect(source.distance(o, x, z)).toBeCloseTo(scanDistance(o, x, z), 9);

@@ -2424,3 +2424,13 @@ Source: the 2021 Ocean Drive café plan rows of the street-furniture table (`oce
 - Colliders: tables (a 0.38 m six-sided prism, 0.76 m high; a kerbside two-top's 0.28 m) and hostess stands are solid; chairs, umbrellas and boards are walk-through. There are no planters on the curbside terraces (none placed), so none collide.
 - The hero porches' café tables keep their record positions and counts; only their furniture changed (to the Lanterna table and chairs). The Breakwaiter's four sidewalk umbrella tables (10th to 11th Street) stood 0.6 to 0.9 m from the widened kerb with their canopies 0.4 to 0.7 m over the parking lane: moved 0.2 to 0.5 m in and their canopies cut to 1.05 m, so every hero canopy ends behind the kerb (a test checks it).
 - Seat and hostess anchors are packet-local (`odCafeSeats`, `odCafeHostesses`); a consumer places them with `miamiToWorld`.
+
+## Lincoln Road west and Colonie Theatre (#1437)
+
+The four blocks follow the OpenStreetMap footways, gardens and basins via Overture. The 38 planter edges come from the decoded land-use rings. The three fountain outlines follow w564772330, w564772332 and w564772307. All nine mapped trees stay put. The theatre keeps the twelve corners of sb-w589360337 and its NOAA LiDAR roof at 11.47 m above the shared building base.
+
+- The five-metre south walk, crossing setbacks, 32–33.5 m paved widths, diagonal courses, bands, wear and colours are estimates. The available street data supplies classes and default widths.
+- Estimated planting includes foliage, planter caps, the pits for 28 relocated generated palms, 28 relocated generated pedestrian poles and ten infill lights. The hero clearance removes one generated pole at the marquee and one generated tree behind the theatre. Bench and bin locations, seat clearances and the mix of two- and four-seat tables in four terrace groups are estimates. Caffè Lanterna supplies the settings. Cloth patterns and parasol heights are inferred.
+- Eleven coarse shelter masses become 15 open shade bays. Support spacing, soffits, timber battens, roof heights and finishes are estimated. Basin depth, coping, spill colour, jet count, spray height, timing and underwater illumination are inferred.
+- The 51 shop bays use nearby #1342 parody entries. Assignment to individual doors, bay divisions, glass, awnings, sign dimensions, typography, trim and evening brightness are estimated. Shop masses stay with the fabric system.
+- No surveyed theatre elevation was available. The two levels, lobby glazing, blade dimensions, period lettering, marquee depth, chevrons, fluting, enamel, stucco, trim and light colours are estimates. The reference link is a district index only.

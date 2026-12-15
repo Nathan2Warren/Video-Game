@@ -113,7 +113,8 @@ describe('Lincoln Road from Alton to Meridian (#1437)', () => {
       return tileAt(p.x, p.z);
     };
     expect(trunks.filter(([x, z], i) => x !== oldTrees[i]![0] || z !== oldTrees[i]![1])).toHaveLength(28);
-    expect(poles.filter(([x, z], i) => x !== oldPoles[i]![0] || z !== oldPoles[i]![1])).toHaveLength(29);
+    expect(poles.filter(([x, z], i) => x !== oldPoles[i]![0] || z !== oldPoles[i]![1])).toHaveLength(28);
+    expect(mall.lamps).toHaveLength(10);
     expect(trunks.map(tile)).toEqual(oldTrees.map(tile));
     expect(poles.map(tile)).toEqual(oldPoles.map(tile));
     for (let i = 0; i < trunks.length; i++) if (trees.source[i] === 0) expect(trunks[i]).toEqual(oldTrees[i]);
