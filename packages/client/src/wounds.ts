@@ -1,7 +1,11 @@
 import * as THREE from 'three/webgpu';
 import { createRng } from '@game/shared';
 import type { QualityTier } from './quality';
+import type { BloodTransfer } from './blood-transfer';
 import type { Rig } from './ragdoll/rig';
+import type { WoundArt } from './wound-art';
+import type { Site } from './wound-site';
+import type { Patch, Rim } from './wound-surface';
 
 /**
  * Bullet wounds on bodies. Every round the server says hit someone (ShotEvent target and `to`) leaves a hole where it
@@ -42,7 +46,8 @@ export const MESS_RANGE = 8;
 
 /** Where blood goes: drips and pours from a wound, a big burst from a torn chest. */
 export interface WoundSinks {
-  drip(x: number, y: number, z: number, dx: number, dy: number, dz: number, amount: number): void;
+  retire?(source: string): void;
+  drip(x: number, y: number, z: number, dx: number, dy: number, dz: number, amount: number, key: string): void;
 }
 
 /** What wounds need from the ragdolls: the drawn rig of a body, and which parts are already off it. */
@@ -51,7 +56,17 @@ export interface WoundBodies {
   severed(key: string): string[];
 }
 
-interface Wound {
+export interface Wound {
+  site?: Site;
+  patch?: Patch | undefined;
+  rim?: Rim | undefined;
+  stripAngle?: number;
+  id: number;
+  source: string;
+  spec: Rig['spec'];
+  bone: string;
+  radius: number;
+  seed: number;
   key: string;
   mesh: THREE.Mesh;
   /** A torn chest's other pieces (wrapped round the body) and its pellet holes. */
@@ -148,7 +163,7 @@ export interface HitPlace {
   radius: number;
 }
 
-export function placeHit(rig: Rig, skip: readonly string[], from: readonly number[], to: readonly number[]): HitPlace | null {
+export function placeHit(rig: Rig, skip: readonly string[], from: readonly number[], to: readonly number[], strict = false, confirmedHead = false): HitPlace | null {
   const a = new THREE.Vector3(from[0], from[1], from[2]);
   const target = new THREE.Vector3(to[0], to[1], to[2]);
   const dir = target.clone().sub(a);
@@ -161,7 +176,10 @@ export function placeHit(rig: Rig, skip: readonly string[], from: readonly numbe
   let nearest: { i: number; d: number } | null = null;
   for (let i = 0; i < rig.parts.length; i++) {
     const part = rig.parts[i]!;
-    if (skip.includes(part.def.name)) continue;
+    // The Brute's broad chest overlaps the jaw. Respect a confirmed head
+    // contact even when a different visual capsule is closer to the camera.
+    if (confirmedHead && part.def.name !== 'head') continue;
+    if (skip.some((name) => rig.isBelow(i, name))) continue;
     const c = part.capsule;
     part.bone.getWorldPosition(tmp.p);
     part.bone.getWorldQuaternion(tmp.q).multiply(part.restInv);
@@ -197,7 +215,7 @@ export function placeHit(rig: Rig, skip: readonly string[], from: readonly numbe
     best = { part: part.def.name, bone: part.bone, at, normal, t: bestT, e0: tmp.e0.clone(), e1: tmp.e1.clone(), radius };
   }
   if (best) return best;
-  if (!nearest) return null;
+  if (!nearest || strict) return null;
   // Nothing on the line: the nearest part, on its side facing the shooter.
   const part = rig.parts[nearest.i]!;
   const c = part.capsule;
@@ -232,9 +250,11 @@ export class Wounds {
   private holeMaterials: THREE.MeshStandardNodeMaterial[];
   private messMaterial: THREE.MeshStandardNodeMaterial;
   private wounds: Wound[] = [];
+  private nextId = 0;
   private rng = createRng(77);
 
-  constructor(readonly profile: WoundProfile, private sinks: WoundSinks) {
+  constructor(readonly profile: WoundProfile, private sinks: WoundSinks, private readonly seated: (key: string) => boolean = () => false,
+    private readonly art?: WoundArt) {
     const material = (map: THREE.Texture): THREE.MeshStandardNodeMaterial => {
       // Cut out, not blended: wet, so it catches the light; drawn over the skin it sits on.
       const m = new THREE.MeshStandardNodeMaterial({ map, alphaTest: 0.35, roughness: 0.3, metalness: 0, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 });
@@ -243,10 +263,25 @@ export class Wounds {
     this.holeMaterials = this.holeMaps.map(material);
     this.messMaterial = material(this.messMap);
     this.group.name = 'wounds';
+    if (art) this.group.add(art.viscera.group);
   }
 
   get count(): number {
     return this.wounds.length;
+  }
+
+  get spills() { return this.art?.viscera.counts; }
+
+  get sites() {
+    return this.wounds.flatMap((w) => {
+      const organs = this.art?.viscera.status(w.key);
+      return w.site ? [{
+        key: w.key, id: w.id, source: w.source, part: w.part, stage: w.site.stage, spread: w.site.spread,
+        detail: w.rim && w.site.stage === 3 ? w.patch?.detail : undefined, angle: w.rim?.strip?.angle,
+        organs: organs?.id === w.id ? organs : undefined,
+        stain: w.site.stain, fitted: !!w.patch, detailed: w.site.detailed,
+      }] : [];
+    });
   }
 
   /** The wounds on one body (part names), for tests and debugging. */
@@ -258,28 +293,51 @@ export class Wounds {
    * A round from `from` that the server says hit the body drawn as `key` at `to`. `big`: a shotgun's torn chest.
    * False if the body isn't drawn (or has no rig).
    */
-  hit(bodies: WoundBodies, key: string, from: readonly number[], to: readonly number[], big = false): boolean {
+  hit(bodies: WoundBodies, key: string, from: readonly number[], to: readonly number[], big = false,
+    options: { source?: string; seed?: number; strict?: boolean; confirmedHead?: boolean; corpse?: boolean; delayed?: boolean } = {}): boolean {
     const rig = bodies.rigOf(key);
-    if (!rig) return false;
-    const place = placeHit(rig, bodies.severed(key), from, to);
+    if (!rig || this.profile.max < 1) return false;
+    const place = placeHit(rig, bodies.severed(key), from, to, options.strict, options.confirmedHead);
     if (!place) return false;
-    while (this.wounds.length >= this.profile.max) this.remove(0);
+    const art = key.startsWith('d') ? undefined : this.art;
+    if (art?.burned(key)) return false;
+    const location = art?.locate(this.wounds, key, place, big);
+    if (location?.match) {
+      this.burst(place, key, big, options);
+      return true;
+    }
+    while (this.wounds.length >= this.profile.max) this.remove(this.art?.eviction(this.wounds) ?? 0);
+    const id = this.nextId++;
+    const seed = options.seed ?? id;
+    const rng = options.seed === undefined ? this.rng : createRng(seed);
+    const record = {
+      id, key, seed, source: (options.source ?? key) + '~' + id, spec: rig.spec, bone: place.bone.name,
+      radius: place.radius, part: place.part, age: 0, dead: options.corpse ? POUR_SECONDS : -1, big,
+    };
+    if (location && art) {
+      const mesh = this.stick(place, place.at, place.normal, this.holeMaterials[Math.abs(seed % 3)]!, Math.min(2 * place.radius, HOLE_SIZE));
+      const w = { ...record, site: location.site, mesh, extra: [], next: rng.next() * 0.3 };
+      art.bind(w, rig);
+      this.wounds.push(w);
+      this.burst(place, key, big, options);
+      return true;
+    }
     // Never wider than the part it's on (a flat quad wider than an arm sticks out past it).
     const fit = 2.2 * place.radius;
     if (!big) {
-      const mesh = this.stick(place, place.at, place.normal, this.holeMaterials[Math.floor(this.rng.next() * this.holeMaterials.length)]!, Math.min(fit, HOLE_SIZE * (0.85 + this.rng.next() * 0.3)));
-      this.wounds.push({ key, mesh, extra: [], part: place.part, age: 0, dead: -1, big, next: this.rng.next() * 0.3 });
+      const mesh = this.stick(place, place.at, place.normal, this.holeMaterials[Math.floor(rng.next() * this.holeMaterials.length)]!, Math.min(fit, HOLE_SIZE * (0.85 + rng.next() * 0.3)));
+      this.wounds.push({ ...record, mesh, extra: [], next: rng.next() * 0.3 });
       return true;
     }
     // A torn chest: pieces of the mess wrapped round the body about the hit, and the pellets' holes scattered past them.
     const piece = Math.min(fit, MESS_SIZE * 0.5);
-    const mesh = this.stick(place, place.at, place.normal, this.messMaterial, piece * (0.9 + this.rng.next() * 0.2));
+    const mesh = this.stick(place, place.at, place.normal, this.messMaterial, piece * (0.9 + rng.next() * 0.2));
     const extra: THREE.Mesh[] = [];
     const axis = tmp.a.subVectors(place.e1, place.e0).normalize();
     const side = tmp.b.crossVectors(axis, place.normal).normalize();
     const spots: [number, number, THREE.Material, number][] = [];
-    for (let i = 0; i < 5; i++) spots.push([(this.rng.next() - 0.5) * MESS_SIZE * 0.6, (this.rng.next() - 0.5) * MESS_SIZE * 0.6, this.messMaterial, piece * (0.7 + this.rng.next() * 0.4)]);
-    for (let i = 0; i < 6; i++) spots.push([(this.rng.next() - 0.5) * MESS_SIZE, (this.rng.next() - 0.5) * MESS_SIZE, this.holeMaterials[i % this.holeMaterials.length]!, Math.min(fit, HOLE_SIZE * (0.7 + this.rng.next() * 0.3))]);
+    for (let i = 0; i < 5; i++) spots.push([(rng.next() - 0.5) * MESS_SIZE * 0.6, (rng.next() - 0.5) * MESS_SIZE * 0.6, this.messMaterial, piece * (0.7 + rng.next() * 0.4)]);
+    for (let i = 0; i < 6; i++) spots.push([(rng.next() - 0.5) * MESS_SIZE, (rng.next() - 0.5) * MESS_SIZE, this.holeMaterials[i % this.holeMaterials.length]!, Math.min(fit, HOLE_SIZE * (0.7 + rng.next() * 0.3))]);
     for (const [u, v, material, size] of spots) {
       // On round the capsule: the nearest point on its axis to the spot, then out to the skin.
       const p = tmp.c.copy(place.at).addScaledVector(side, u).addScaledVector(axis, v);
@@ -293,10 +351,14 @@ export class Wounds {
       const at = c.clone().addScaledVector(n, place.radius * 0.85);
       extra.push(this.stick(place, at, n, material as THREE.MeshStandardNodeMaterial, size));
     }
-    this.wounds.push({ key, mesh, extra, part: place.part, age: 0, dead: -1, big, next: this.rng.next() * 0.3 });
-    // The shell's worth of blood at once.
-    for (let i = 0; i < 3; i++) this.sinks.drip(place.at.x, place.at.y, place.at.z, place.normal.x, place.normal.y + 0.3, place.normal.z, 2.2);
+    this.wounds.push({ ...record, mesh, extra, next: rng.next() * 0.3 });
+    this.burst(place, key, big, options);
     return true;
+  }
+
+  private burst(place: HitPlace, key: string, big: boolean, options: { delayed?: boolean; corpse?: boolean }): void {
+    if (!big || this.seated(key) || options.delayed || options.corpse || this.art?.immersed(key)) return;
+    for (let i = 0; i < 3; i++) this.sinks.drip(place.at.x, place.at.y, place.at.z, place.normal.x, place.normal.y + 0.3, place.normal.z, 2.2, key);
   }
 
   /** A wound quad on the skin at `at` facing `normal`, its blood run turned down the world, stuck to the part's bone. */
@@ -325,16 +387,26 @@ export class Wounds {
    * Per frame. `state(key)`: true alive, false dead, null not drawn. Fresh wounds drip on the living; on the dead they
    * pour for a few seconds.
    */
-  update(dt: number, state: (key: string) => boolean | null): void {
+  update(dt: number, state: (key: string) => boolean | null, settled?: ReadonlySet<string>): void {
+    if (this.art && this.wounds.length) {
+      if (dt > 0) {
+        for (let i = this.wounds.length - 1; i >= 0; i--) {
+          if (this.art.burned(this.wounds[i]!.key)) this.remove(i);
+        }
+      }
+      // Orbit and renderer changes can rebind a patch while time is paused. Keep its detail
+      // and wetness current without advancing soak, bleed or death timers.
+      this.art.update(this.wounds, dt, state, settled);
+    }
     for (let i = 0; i < this.wounds.length; i++) {
       const w = this.wounds[i]!;
       const alive = state(w.key);
-      if (alive === null) continue;
+      if (alive === null || dt <= 0) continue;
       w.age += dt;
       if (!alive && w.dead < 0) w.dead = 0;
       else if (!alive) w.dead += dt;
       const strength = alive ? Math.max(0, 1 - w.age / BLEED_SECONDS) : Math.max(0, 1 - w.dead / POUR_SECONDS);
-      if (strength <= 0) continue;
+      if (!w.mesh.parent || strength <= 0 || this.seated(w.key) || this.art?.immersed(w.key)) continue;
       w.next -= dt;
       if (w.next > 0) continue;
       const rate = this.profile.drips * (alive ? 1 : 2) * (w.big ? 2.5 : 1);
@@ -342,13 +414,13 @@ export class Wounds {
       w.mesh.getWorldPosition(tmp.p);
       w.mesh.getWorldDirection(tmp.n);
       // Out of the hole a little, then down.
-      this.sinks.drip(tmp.p.x, tmp.p.y, tmp.p.z, tmp.n.x * 0.25, -0.2, tmp.n.z * 0.25, (w.big ? 0.8 : 0.3) * (0.4 + strength * 0.6));
+      this.sinks.drip(tmp.p.x, tmp.p.y, tmp.p.z, tmp.n.x * 0.25, -0.2, tmp.n.z * 0.25, (w.big ? 0.8 : 0.3) * (0.4 + strength * 0.6), w.key);
     }
   }
 
   /**
    * Where pools start under dead bodies lying still, beside the one under the pelvis: the biggest wounds of each
-   * (`key~n`), placed under the wound. Pass them on to Gore.update with the bodies.
+   * identified by stable wound ID, placed under the wound. Pass them on to Gore.update with the bodies.
    */
   pools(still: (key: string) => boolean): { key: string; x: number; y: number; z: number }[] {
     const out: { key: string; x: number; y: number; z: number }[] = [];
@@ -356,18 +428,69 @@ export class Wounds {
     // Big ones first, then the oldest.
     const order = [...this.wounds].sort((a, b) => Number(b.big) - Number(a.big) || b.age - a.age);
     for (const w of order) {
-      if (w.dead < 0 || !still(w.key)) continue;
+      if (!w.mesh.parent || w.dead < 0 || !still(w.key) || this.art?.immersed(w.key)) continue;
       const n = per.get(w.key) ?? 0;
       if (n >= this.profile.pools) continue;
       per.set(w.key, n + 1);
       w.mesh.getWorldPosition(tmp.p);
-      out.push({ key: `${w.key}~${n}`, x: tmp.p.x, y: tmp.p.y, z: tmp.p.z });
+      out.push({ key: w.source, x: tmp.p.x, y: tmp.p.y, z: tmp.p.z });
     }
     return out;
   }
 
+  contacts(transfer: BloodTransfer, touches: THREE.Vector3[]) {
+    if (!this.art) return;
+    for (const w of this.wounds) {
+      if (!w.mesh.parent || this.seated(w.key) || this.art.immersed(w.key)) continue;
+      const fresh = (w.site?.stain ?? 1) > 0 && (w.dead < 0 ? w.age < BLEED_SECONDS : w.dead < POUR_SECONDS);
+      w.mesh.getWorldPosition(tmp.p);
+      if (fresh && transfer.extreme) touches.push(tmp.p.clone());
+      const contact = this.art.viscera.groundContact(w.id);
+      if (contact) transfer.drag(w.source + '/spill', contact, fresh);
+      else transfer.drag(w.source, tmp.p, fresh);
+    }
+  }
+
+  /** Keep the local transforms on the meshes, without retaining a reference to a pooled skeleton. */
+  detach(key: string): void {
+    for (const w of this.wounds) if (w.key === key) {
+      this.art?.detach(w);
+      w.mesh.removeFromParent();
+      for (const m of w.extra) m.removeFromParent();
+    }
+  }
+
+  rebind(bodies: WoundBodies): void {
+    for (let i = this.wounds.length - 1; i >= 0; i--) {
+      const w = this.wounds[i]!;
+      if (w.mesh.parent) continue;
+      const rig = bodies.rigOf(w.key);
+      if (!rig) continue;
+      const part = rig.parts.find((p) => p.def.name === w.part);
+      if (!part || w.spec !== rig.spec || part.bone.name !== w.bone ||
+          bodies.severed(w.key).some((cut) => rig.isBelow(part.index, cut)) ||
+          Math.abs(part.capsule.radius * rig.model.getWorldScale(tmp.p).x - w.radius) > 0.01) {
+        this.remove(i);
+        continue;
+      }
+      part.bone.add(w.mesh, ...w.extra);
+      this.art?.bind(w, rig);
+    }
+  }
+
+  /** Called before the rig hides a subtree, including a crawler's lower leg. */
+  retirePart(key: string, rig: Rig, name: string): void {
+    for (let i = this.wounds.length - 1; i >= 0; i--) {
+      const w = this.wounds[i]!;
+      if (w.key !== key) continue;
+      const part = rig.parts.find((p) => p.def.name === w.part);
+      if (!part || rig.isBelow(part.index, name)) this.remove(i);
+    }
+  }
+
   /** The body was reset (respawned whole, or its model goes back for someone else): its wounds go. */
   forget(key: string): void {
+    this.art?.viscera.forget(key);
     for (let i = this.wounds.length - 1; i >= 0; i--) if (this.wounds[i]!.key === key) this.remove(i);
   }
 
@@ -375,11 +498,20 @@ export class Wounds {
     const w = this.wounds[i]!;
     w.mesh.removeFromParent();
     for (const m of w.extra) m.removeFromParent();
+    this.art?.detach(w);
+    this.art?.viscera.retire(w.key, w.id);
+    this.sinks.retire?.(w.source);
     this.wounds.splice(i, 1);
   }
 
-  dispose(): void {
+  clear(): void {
+    this.art?.viscera.clear();
     for (let i = this.wounds.length - 1; i >= 0; i--) this.remove(i);
+  }
+
+  dispose(): void {
+    this.clear();
+    this.art?.dispose();
     this.geometry.dispose();
     for (const m of this.holeMaterials) m.dispose();
     this.messMaterial.dispose();

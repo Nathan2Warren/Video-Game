@@ -169,6 +169,7 @@ export function stumpRadius(part: string, bodyRadius: number): number {
 }
 
 interface Limp {
+  listenForContact?: boolean;
   /** Null once frozen: the pose stays, the bodies are gone. */
   bodies: RAPIER.RigidBody[] | null;
   /** Each part's bone world scale, kept from when it went limp. */
@@ -291,10 +292,12 @@ export class Ragdolls {
   onBlastDeath?: (key: string, blast: { x: number; y: number; z: number; strength: number }, tick: number) => void;
   /** A body coming down into the bay: where, its weight (kg) and how fast it was falling (m/s). One call per body per fall. */
   onSplash?: (x: number, z: number, mass: number, speed: number) => void;
+  onBodyContact?: (key: string, at: RAPIER.Vector) => void;
   /** Draws the wound on each stump (gore); unset, a cut part just shrinks away. */
   stumps?: StumpFactory;
   /** Someone's model was made whole again or handed to someone else (respawned, reused, no longer drawn): what was stuck on it goes. */
   onReset?: (key: string) => void;
+  beforeSever?: (key: string, rig: Rig, part: string) => void;
   private statics = new Map<number, RAPIER.Collider>();
   private cars = new Map<number, { body: RAPIER.RigidBody; from: CarPoseLite; to: CarPoseLite }>();
   private carList: (CarPoseLite & { id: number })[] = [];
@@ -314,7 +317,7 @@ export class Ragdolls {
   /** Ragdolls created since start, for tests. */
   spawned = 0;
 
-  constructor(private source: PhysicsWorld, private maxActive: number) {
+  constructor(private source: Pick<PhysicsWorld, 'lands' | 'forEachStaticNear' | 'hasCollider'>, private maxActive: number) {
     this.world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
     this.world.timestep = RAGDOLL_STEP;
     this.warm();
@@ -472,6 +475,26 @@ export class Ragdolls {
         if (p.grip) this.pin(p, p.grip, a, (k + 1) * RAGDOLL_STEP);
       }
       this.world.step();
+      if (this.onBodyContact) for (const p of active) {
+        const limp = p.limp!;
+        if (!limp.listenForContact) continue;
+        if (p.hold || p.grip || limp.age > 4) { limp.listenForContact = false; continue; }
+        // Read existing solver impulses on the trunk. Resting weight and limb taps are quiet.
+        for (const body of limp.bodies!.slice(0, 2)) {
+          if (!limp.listenForContact || !body.numColliders()) continue;
+          const trunk = body.collider(0);
+          this.world.contactPairsWith(trunk, other => {
+            if (other.parent() || !limp.listenForContact) return;
+            this.world.contactPair(trunk, other, manifold => {
+              for (let i = 0; i < manifold.numContacts(); i++) {
+                if (manifold.contactImpulse(i) < body.mass() * 0.75 || !limp.listenForContact) continue;
+                limp.listenForContact = false;
+                this.onBodyContact?.(p.key, body.translation());
+              }
+            });
+          });
+        }
+      }
     }
     for (const c of this.cars.values()) c.from = { ...c.to };
     for (const p of active) {
@@ -767,10 +790,28 @@ export class Ragdolls {
     for (const [key, p] of this.people) if (p.seenAt !== this.clock) this.forget(key);
   }
 
-  dispose(): void {
+  /** A retired identity must not restore an earlier corpse or a cut queued outside draw range. */
+  retire(key: string): void {
+    this.forget(key);
+    this.cache.delete(key);
+    this.marks.delete(key);
+    const id = Number(key.slice(1));
+    this.crushes.delete(id);
+    this.splats.delete(id);
+    for (let i = this.shots.length - 1; i >= 0; i--) if (this.shots[i]!.target === id) this.shots.splice(i, 1);
+  }
+
+  resetHistory(): void {
     for (const key of [...this.people.keys()]) this.forget(key);
+    this.shots.length = this.blasts.length = 0;
+    this.crushes.clear();
+    this.splats.clear();
     this.cache.clear();
     this.marks.clear();
+  }
+
+  dispose(): void {
+    this.resetHistory();
     this.world.free();
   }
 
@@ -846,6 +887,8 @@ export class Ragdolls {
       }
     }
     const limp: Limp = { bodies: null, scales, poses, age: lying ? 1 : 0, still: 0, asleep: 0, stopped: 0, rootY: s.y, rootYaw: s.yaw, dirty: true, groupsOn: false, shove: !lying && !launch && impact.kind === 'none' && s.alive ? { t: 0, x: s.x, z: s.z } : null, follow: s.alive && (!!launch || impact.kind === 'car' || impact.kind === 'blast'), squash: null };
+    // Car, splat and crush already own their impact audio. Never replay a cached fall.
+    limp.listenForContact = !!this.onBodyContact && !lying && !['car', 'splat', 'crush'].includes(impact.kind);
     p.limp = limp;
     this.makeRoom();
     limp.bodies = this.createBodies(rig, poses);
@@ -963,7 +1006,8 @@ export class Ragdolls {
   private cut(p: Person, part: string): Severed | null {
     const rig = p.rig;
     const rigPart = rig?.parts.find((q) => q.def.name === part);
-    if (!rig || !rigPart || p.torn.some((t) => t.part === part || isBelow(rig, rigPart.index, t.part))) return null;
+    if (!rig || !rigPart || p.torn.some((t) => t.part === part || rig.isBelow(rigPart.index, t.part))) return null;
+    this.beforeSever?.(p.key, rig, part);
     const bone = rigPart.bone;
     const parent = bone.parent!;
     parent.updateWorldMatrix(true, false);
@@ -993,6 +1037,11 @@ export class Ragdolls {
   aliveOf(key: string): boolean | null {
     const p = this.people.get(key);
     return p ? p.alive : null;
+  }
+
+  forEachStump(key: string, visit: (part: string, cap: THREE.Object3D) => void) {
+    const p = this.people.get(key);
+    if (p) for (const t of p.torn) if (t.cap) visit(t.part, t.cap);
   }
 
   /** Where the wounds on someone's stumps are now (world), one per part cut off. */
@@ -1032,7 +1081,7 @@ export class Ragdolls {
       if (segmentPointDistance(a, b, pelvis) > 1.6) continue;
       const k = p.rig.model.getWorldScale(tmp.s).x;
       for (const part of p.rig.parts) {
-        if (p.torn.some((t) => t.part === part.def.name || isBelow(p.rig!, part.index, t.part))) continue;
+        if (p.torn.some((t) => t.part === part.def.name || p.rig!.isBelow(part.index, t.part))) continue;
         const pose = p.limp.poses[part.index]!;
         const c = part.capsule;
         const centre = c.center.clone().multiplyScalar(k).applyQuaternion(pose.q).add(pose.p);
@@ -1619,18 +1668,12 @@ function mend(p: Person): void {
   p.torn.length = 0;
 }
 
-/** Whether part `index` hangs below the part named `above` (or is it). */
-function isBelow(rig: Rig, index: number, above: string): boolean {
-  for (let i = index; i >= 0; i = rig.parts[i]!.parent) if (rig.parts[i]!.def.name === above) return true;
-  return false;
-}
-
 /** Cut-off parts' bodies stop taking part: nothing drawn is there to collide. */
 function cutBodies(p: Person): void {
   const bodies = p.limp?.bodies;
   if (!bodies || !p.rig || !p.torn.length) return;
   for (const part of p.rig.parts) {
-    if (p.torn.some((t) => isBelow(p.rig!, part.index, t.part)) && bodies[part.index]!.isEnabled()) bodies[part.index]!.setEnabled(false);
+    if (p.torn.some((t) => p.rig!.isBelow(part.index, t.part)) && bodies[part.index]!.isEnabled()) bodies[part.index]!.setEnabled(false);
   }
 }
 

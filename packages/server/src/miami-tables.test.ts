@@ -1,7 +1,7 @@
 import { copyFileSync, cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { initPhysics, miamiGroundY, miamiToWorld, resolvePlace, TICK_DT, tileAt, tileKey, tileOf, MIAMI_TILE } from '@game/shared';
 import { shippedGround } from '../../shared/src/world/miami/shipped-ground.fixture';
 import { buildMiamiTables } from '../../../tools/assets/src/miami/build';
@@ -79,14 +79,18 @@ describe('Miami data tables on the server (#1551)', () => {
       expect(a.miami.tiles.furniture.total).toBeGreaterThan(0);
       expect(b.miami.tiles.furniture.total).toBe(a.miami.tiles.furniture.total);
       // A tick later each zone holds the tiles round its player.
+      const store = await tables.groundStore();
+      // wakeFor starts asynchronous tile loads. Wait for both rooms' own requests
+      // without adding a third holder or assuming how long decoding takes.
+      const holds = vi.spyOn(store, 'want');
       a.miami.wakeFor(at.x, at.z);
       b.miami.wakeFor(at.x, at.z);
-      const store = await tables.groundStore();
+      expect(holds).toHaveBeenCalledTimes(2);
+      await Promise.all(holds.mock.results.map((result) => result.value));
+      holds.mockRestore();
       const here = tileAt(at.x, at.z);
       const key = tileKey(here.tx, here.tz);
       expect(store.has(key)).toBe(true);
-      await store.want({}, []);
-      await new Promise((r) => setTimeout(r, 50));
       expect(a.miami.groundField?.tiles.has(key)).toBe(true);
       expect(b.miami.groundField).toBe(a.miami.groundField);
       // A bounded arrival must not wait forever on the successfully cached ground promise.

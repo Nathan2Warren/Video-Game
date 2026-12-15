@@ -18,3 +18,4 @@ export * from './trees-table';
 export * from './street-furniture';
 export * from './furniture-table';
 export * from './map-table';
+export { placeLincolnPosts } from './lincoln-route';

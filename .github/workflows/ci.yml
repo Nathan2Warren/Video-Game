@@ -18,9 +18,12 @@ on:
     branches: [main]
   merge_group:
   workflow_dispatch:
+  # Only on-demand full suites lack a corresponding push or PR check.
+  workflow_call:
 
 concurrency:
-  group: ci-${{ github.ref }}
+  # A manual full suite must not displace a pending push on the same ref.
+  group: ci-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
@@ -83,10 +86,10 @@ jobs:
         if: "!cancelled() && steps.install.outcome == 'success'"
         shell: bash
         run: |
-          # These suites assert elapsed time. With four workers the same scrub benchmark
-          # measured 15 ms and 52 ms against a 50 ms budget. Run them once, one at a
-          # time on shard 2, before its parallel work. Use the same list for both commands.
-          timed=(packages/server/src/{birds,casino,cay-scrub,pursuit}.test.ts)
+          # Four parallel workers pushed the scrub benchmark past 50 ms and a vehicle
+          # simulation to 134 s against its 120 s timeout. Run these files once on a
+          # single worker before shard 2's parallel tests. Both commands use this list.
+          timed=(packages/server/src/{birds,casino,cay-scrub,pursuit,rockets}.test.ts)
           failed=0
           if [ "${{ matrix.shard }}" = 2 ]; then
             pnpm test --maxWorkers=1 "${timed[@]}" || failed=1

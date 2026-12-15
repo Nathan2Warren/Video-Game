@@ -2,7 +2,7 @@ import { MIAMI_PREDICT_REACH, MIAMI_TILE_SLACK, type MiamiGroundField } from '@g
 import { LampColliders, TreeColliders, type ZonePostHost } from '@game/shared/miami-lamp-physics';
 import { FurnitureColliders, withOceanDriveCafes } from '@game/shared/miami-furniture-physics';
 import type { ZoneMeshHost } from '@game/shared/miami-blockout-physics';
-import { readMiamiFurniture, type MiamiFurnitureRecords, districtTableId, readMiamiLamps, readMiamiTrees, type MiamiDistrictChunk, type MiamiLampRecords, type MiamiTreeRecords } from '@game/shared/miami-tables';
+import { readMiamiFurniture, type MiamiFurnitureRecords, districtTableId, placeLincolnPosts, readMiamiLamps, readMiamiTrees, type MiamiDistrictChunk, type MiamiLampRecords, type MiamiTreeRecords } from '@game/shared/miami-tables';
 import { browserInflate, MiamiTablesClient, type MiamiTableLookup } from './miami-tables';
 
 /** One download shared by the camera and the predicted player. A detached
@@ -30,8 +30,8 @@ export class DistrictStreets {
     const lights = districtTableId(id, 'lamps');
     const trees = districtTableId(id, 'trees');
     this.ready = Promise.all([
-      tables.districtData(lights, (f) => readMiamiLamps(f, browserInflate)),
-      tables.districtData(trees, (f) => readMiamiTrees(f, browserInflate)),
+      tables.districtData(lights, (f) => readMiamiLamps(f, browserInflate).then(placeLincolnPosts)),
+      tables.districtData(trees, (f) => readMiamiTrees(f, browserInflate).then(placeLincolnPosts)),
       tables.districtData(districtTableId(id, 'furniture'), (f) => readMiamiFurniture(f, browserInflate)),
       groundIn,
     ]).then(([lamps, trunks, furniture]) => {

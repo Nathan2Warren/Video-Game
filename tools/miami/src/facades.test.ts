@@ -1,7 +1,7 @@
 /**
  * MI5 hero facade records (assets/miami/facades/<key>.json, docs/miami/facades.md): each one passes checkFacade against
  * its real footprint in buildings.json (roof within 0.5 m, edges, bays, colours), and the set of records is exactly
- * MIAMI_HEROES. The generated copy of the heroes' footprints (hero-footprints.json) matches buildings.json, and each hero's ?at= place
+ * MIAMI_FACADE_HEROES. The generated copy of the heroes' footprints (hero-footprints.json) matches buildings.json, and each hero's ?at= place
  * looks at it from across the street. Records and hero footprints are packet-local (docs/miami/ARCHITECTURE.md section 3:
  * a Miami move touches neither); loadBuildings gives world metres, so the records are placed before they meet it.
  */
@@ -13,7 +13,7 @@ import { cellInTile, tileKey, tileOfCell } from '../../../packages/shared/src/wo
 import { MIAMI_HERO_FOOTPRINTS as footprints, MIAMI_HERO_RECORDS as art } from '../../../packages/shared/src/world/miami/hero-data';
 import { HERO_DISTRICTS } from '../../../packages/shared/src/world/miami/hero-records';
 import { HERO_TILES, MIAMI_HERO_FOOTPRINTS, MIAMI_HERO_RECORDS } from '../../../packages/shared/src/world/miami/hero-records/collision';
-import { MIAMI_HEROES } from '../../../packages/shared/src/world/miami/hero-list';
+import { MIAMI_FACADE_HEROES } from '../../../packages/shared/src/world/miami/hero-list';
 import { PLACES } from '../../../packages/shared/src/world/places';
 import { loadBuildings, MIAMI_DATA_DIR } from './data';
 import { HERO_DATA_FILE, heroDataText, HERO_FOOTPRINTS_COMMAND, HERO_FOOTPRINTS_FILE, heroFootprints, heroFootprintsText, HERO_RECORDS_DIR, heroModules, type HeroFootprintDoc } from './hero-footprints';
@@ -22,15 +22,15 @@ const DIR = join(MIAMI_DATA_DIR, 'facades');
 const files = existsSync(DIR) ? readdirSync(DIR).filter((f) => f.endsWith('.json')) : [];
 const records = files.map((f) => ({ file: f, record: JSON.parse(readFileSync(join(DIR, f), 'utf8')) as FacadeRecord }));
 
-const buildings = loadBuildings().items.filter((b) => MIAMI_HEROES.some((h) => h.buildingId === b.id));
+const buildings = loadBuildings().items.filter((b) => MIAMI_FACADE_HEROES.some((h) => h.buildingId === b.id));
 const byId = new Map(buildings.map((b) => [b.id, b]));
 
 describe('Miami hero facade records (MI5)', () => {
   it('names each file after its record, and every record is a hero on its own footprint', () => {
-    const heroes = new Map(MIAMI_HEROES.map((h) => [h.key, h]));
+    const heroes = new Map(MIAMI_FACADE_HEROES.map((h) => [h.key, h]));
     for (const { file, record } of records) {
       expect(file).toBe(`${record.key}.json`);
-      expect(heroes.get(record.key)?.buildingId, `${record.key} is not in MIAMI_HEROES (or has another footprint)`).toBe(record.buildingId);
+      expect(heroes.get(record.key)?.buildingId, `${record.key} is not in MIAMI_FACADE_HEROES (or has another footprint)`).toBe(record.buildingId);
     }
   });
 
@@ -61,7 +61,7 @@ describe('Miami hero facade records (MI5)', () => {
     const ids = records.map((r) => r.record.buildingId);
     expect(new Set(keys).size).toBe(keys.length);
     expect(new Set(ids).size).toBe(ids.length);
-    expect(keys.sort()).toEqual(MIAMI_HEROES.map((h) => h.key).sort());
+    expect(keys.sort()).toEqual(MIAMI_FACADE_HEROES.map((h) => h.key).sort());
   });
 });
 
@@ -72,7 +72,7 @@ describe('Miami hero footprints (assets/miami/hero-footprints.json)', () => {
   it("is buildings.json's footprint for every hero, unchanged", () => {
     // A re-traced outline or roof must reach the generated files.
     expect(shipped === heroFootprintsText(heroFootprints(buildings)), `assets/miami/hero-footprints.json is stale: run \`${HERO_FOOTPRINTS_COMMAND}\``).toBe(true);
-    expect(doc.items.map((f) => f.id)).toEqual(MIAMI_HEROES.map((h) => h.buildingId));
+    expect(doc.items.map((f) => f.id)).toEqual(MIAMI_FACADE_HEROES.map((h) => h.buildingId));
   });
 
   it("keeps the full offline reference for tests and the data hash current", () => {
@@ -81,7 +81,7 @@ describe('Miami hero footprints (assets/miami/hero-footprints.json)', () => {
 
   it("puts each hero's ?at= place across the street from it, outside its footprint and facing it", () => {
     const byId = new Map(doc.items.map((f) => [f.id, placeFootprint(f)]));
-    for (const h of MIAMI_HEROES) {
+    for (const h of MIAMI_FACADE_HEROES) {
       if (!h.place) continue;
       const place = PLACES.find((p) => p.id === h.place);
       expect(place, `${h.key}: no place ${h.place} in PLACES`).toBeDefined();
@@ -134,13 +134,13 @@ describe('Miami hero district modules (#1573)', () => {
         seen.push(id);
       }
     }
-    expect(seen.sort()).toEqual(MIAMI_HEROES.map((h) => h.buildingId).sort());
+    expect(seen.sort()).toEqual(MIAMI_FACADE_HEROES.map((h) => h.buildingId).sort());
     expect(HERO_TILES.size).toBe(seen.length);
   });
 
   it('assigns the district by the shipped cell even when the drawing remains in another tile', () => {
     // Change only the owner cell. A centroid or a building district lookup would still return South Beach.
-    const h = MIAMI_HEROES.find((h) => h.key === 'colony')!;
+    const h = MIAMI_FACADE_HEROES.find((h) => h.key === 'colony')!;
     const [tx, tz] = index.tiles.find((t) => index.districts[t.district]!.id === 'brickell')!.t;
     const { cx, cz } = cellInTile(tx, tz, 0);
     const changed = heroModules(buildings.map((b) => b.id === h.buildingId ? { ...b, cell: [cx, cz] } : b));

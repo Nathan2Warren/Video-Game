@@ -1,0 +1,70 @@
+[
+  {
+    "label": "human",
+    "seconds": 0.5108390022675737,
+    "indoors": true,
+    "muted": false,
+    "played": {},
+    "soles": 0,
+    "hits": 0,
+    "peak": 0.7491455078125,
+    "rms": [
+      0.06704632521670627,
+      0.052929751926691436
+    ]
+  },
+  {
+    "label": "infected",
+    "seconds": 1.6253968253968254,
+    "indoors": true,
+    "muted": false,
+    "played": {
+      "impact": 1,
+      "cry": 1,
+      "fabric": 1,
+      "drop": 2
+    },
+    "soles": 0,
+    "hits": 1,
+    "peak": 0.675506591796875,
+    "rms": [
+      0.0636910030259059,
+      0.06479670120487002
+    ]
+  },
+  {
+    "label": "far",
+    "seconds": 2.8792743764172335,
+    "indoors": true,
+    "muted": false,
+    "played": {
+      "impact": 2,
+      "cry": 1,
+      "fabric": 2,
+      "drop": 4,
+      "rasp": 1
+    },
+    "soles": 0,
+    "hits": 2,
+    "peak": 0.183807373046875,
+    "rms": [
+      0.05042357871125581,
+      0.05033301270356529
+    ]
+  },
+  {
+    "label": "end",
+    "seconds": 3.5294331065759637,
+    "indoors": true,
+    "muted": false,
+    "played": {
+      "impact": 2,
+      "cry": 1,
+      "fabric": 2,
+      "drop": 5,
+      "rasp": 1
+    },
+    "soles": 0,
+    "hits": 3
+  }
+]

@@ -14,7 +14,7 @@ export interface MiamiHero {
 
 import { OCEAN_DRIVE_FRONTAGE } from './frontage-list';
 
-export const MIAMI_HEROES: readonly MiamiHero[] = [
+const originals: readonly MiamiHero[] = [
   { key: 'colony', buildingId: 'sb-w435587753', place: 'coloni' },
   { key: 'breakwater', buildingId: 'sb-w380875541', place: 'breakwaiter' },
   { key: 'clevelander', buildingId: 'sb-w688392280', place: 'brooklyner' },
@@ -27,4 +27,15 @@ export const MIAMI_HEROES: readonly MiamiHero[] = [
   { key: 'carlyle', buildingId: 'sb-w380861944', place: 'carlysle' },
   // The rest of Ocean Drive's west side: generic Deco records (tools/miami/src/frontage.ts) until each gets a photo-first one.
   ...OCEAN_DRIVE_FRONTAGE,
+];
+
+const lincoln: MiamiHero = { key: 'lincoln-theatre', buildingId: 'sb-w120105957' };
+export const MIAMI_HEROES: readonly MiamiHero[] = [...originals, lincoln];
+
+// The kit has already reserved these landmarks. Include them in the hero
+// bake and collisions without claiming the same footprint twice in the classifier.
+export const MIAMI_FACADE_HEROES: readonly MiamiHero[] = [
+  ...originals,
+  { key: 'colonie-theatre', buildingId: 'sb-w589360337' },
+  lincoln,
 ];

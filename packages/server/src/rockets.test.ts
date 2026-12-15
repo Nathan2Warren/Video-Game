@@ -331,7 +331,10 @@ function rocketAtCar(yaw: number, from: number, dist: number, lx: number, ly: nu
     else if (flew && !first && low < 0.03) first = faceDown(v);
     if (v.wrecked && !vehicleActive(v)) break;
   }
-  return { v, hitTick, wreckTick, first, final: offWheels(v) ? faceDown(v) : 'wheels', blasts };
+  const result = { v, hitTick, wreckTick, first, final: offWheels(v) ? faceDown(v) : 'wheels', blasts };
+  // Each of the 60 cases owns a physics world. Release it before building the next one.
+  room.dispose();
+  return result;
 }
 
 describe('a rocket into a car', () => {

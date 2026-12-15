@@ -1,0 +1,8 @@
+game-day-play-preview 67 frames [ 155, 155, 163, 163, 169, 169 ]
+game-day-play-baseline 67 frames [ 155, 155, 163, 163, 169, 169 ]
+game-day-close-baseline 67 frames [ 161, 161, 167, 167, 175, 175 ]
+game-day-close-preview 67 frames [ 161, 161, 167, 167, 175, 175 ]
+game-night-play-baseline 67 frames [ 163, 163, 169, 169, 177, 177 ]
+game-night-play-preview 67 frames [ 163, 163, 169, 169, 177, 177 ]
+game-night-close-baseline 67 frames [ 157, 157, 165, 165, 173, 173 ]
+game-night-close-preview 66 frames [ 157, 157, 165, 165, 173, 173 ]

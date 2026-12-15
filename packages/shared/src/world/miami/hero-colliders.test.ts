@@ -13,8 +13,9 @@ import { HERO_KEEP_OUT, heroKeepOut, heroPartKey, heroPartsOf } from './hero-sol
 import { facadeLayout, heroColliders, insideRing, layoutRing, placeFacade, placeFootprint, ringDistance as ringGap } from './deco-facade';
 import { miamiToWorld as mi } from './frame';
 import { MIAMI_HERO_FOOTPRINTS, MIAMI_HERO_RECORDS } from './hero-data';
-import { MIAMI_HEROES } from './hero-list';
+import { MIAMI_FACADE_HEROES } from './hero-list';
 import { MIAMI_HERO_IDS } from './heroes';
+import { LINCOLN_OPEN, lincolnParts } from './lincoln-site';
 import { BAYFRONT_BUILDINGS } from './bayfront-ids';
 import { bayfrontParts } from './bayfront-park';
 import { MIAMI_STATION_BUILDINGS } from './stations';
@@ -65,12 +66,12 @@ describe("Miami's hero colliders as zone parts (issue #1573)", () => {
     // Every other building is still in a part (a big one split between its blocks: F4 #1572), but the lifeguard
     // stands, whose stations' colliders stand there (stations.ts, #1447).
     const all = new Set(partsOf(d).flatMap((p) => p.buildings));
-    expect(all.size).toBe(d.ids.length - MIAMI_HERO_IDS.size - MIAMI_STATION_BUILDINGS.size - BAYFRONT_BUILDINGS.size);
+    expect(all.size).toBe(d.ids.length - MIAMI_HERO_IDS.size - MIAMI_STATION_BUILDINGS.size - BAYFRONT_BUILDINGS.size - LINCOLN_OPEN.size);
     // The barrel's ids (heroes.ts, in the first download) are the table's (hero-list.ts, lazy).
-    expect([...MIAMI_HERO_IDS]).toEqual(MIAMI_HEROES.map((h) => h.buildingId));
+    expect([...MIAMI_HERO_IDS]).toEqual(MIAMI_FACADE_HEROES.map((h) => h.buildingId));
     const parts = heroPartsOf(heroes);
     // Each hero's parts are keyed by its id and their number, in order, and no key repeats.
-    for (const h of MIAMI_HEROES) {
+    for (const h of MIAMI_FACADE_HEROES) {
       const own = parts.filter((p) => p.heroId === h.buildingId);
       expect(own.length, h.key).toBeGreaterThan(0);
       expect(own.map((p) => p.key)).toEqual(own.map((_, n) => heroPartKey(h.buildingId, n)));
@@ -84,35 +85,35 @@ describe("Miami's hero colliders as zone parts (issue #1573)", () => {
       expect(p.triangles).toBeLessThan(320);
     }
     // The pool deck, its low walls and the steps are raised floors (a jump can't end inside them); the hotel isn't.
-    const floors = parts.filter((p) => p.heroId === MIAMI_HEROES.find((h) => h.key === 'clevelander')!.buildingId).flatMap((p) => p.hero!.floors ?? []);
+    const floors = parts.filter((p) => p.heroId === MIAMI_FACADE_HEROES.find((h) => h.key === 'clevelander')!.buildingId).flatMap((p) => p.hero!.floors ?? []);
     expect(floors.some((f) => Math.abs(f.top - 0.45) < 0.01)).toBe(true);
     expect(floors.every((f) => f.top <= 1.5)).toBe(true);
     // Worked out once a process, whatever room asks.
     expect(heroPartsOf(heroes)).toBe(parts);
     expect(() => heroPartsOf({ records: MIAMI_HERO_RECORDS.slice(1), footprints: MIAMI_HERO_FOOTPRINTS })).toThrow(/no facade record/);
     // And the colliders refuse to go without a hero's part (its prism being left out of the blockout's).
-    expect(() => new BlockoutColliders(d, parts.filter((p) => p.heroId !== MIAMI_HEROES[0]!.buildingId))).toThrow(/needs its collider parts/);
+    expect(() => new BlockoutColliders(d, parts.filter((p) => p.heroId !== MIAMI_FACADE_HEROES[0]!.buildingId))).toThrow(/needs its collider parts/);
   });
 
   it('builds the heroes with the zone, nearest first like any part, and frees them with it', () => {
     const physics = new PhysicsWorld(CITY_WITH_BASE);
     const before = physics.colliderCount;
     const colliders = new BlockoutColliders(d, heroPartsOf(heroes));
-    expect(colliders.meshCount).toBe(partsOf(d).length + heroPartsOf(heroes).length + bayfrontParts(d, null).length);
+    expect(colliders.meshCount).toBe(partsOf(d).length + heroPartsOf(heroes).length + bayfrontParts(d, null).length + lincolnParts(d, null).length);
     physics.openZone('miami');
-    // Round Ocean Drive's hotels (5th to 15th Street, all within 800 m of 10th): every hero part comes with the first fill within `now`.
-    colliders.build(physics, [OCEAN_DRIVE], 0, 800);
+    // Around the original hotels and Lincoln Road: every hero part comes with the first fill within `now`.
+    colliders.build(physics, [OCEAN_DRIVE, mi(-799, -1740)], 0, 800);
     for (const p of heroPartsOf(heroes)) expect(physics.hasZoneMesh('miami', p.key), `${p.heroId} ${p.key}`).toBe(true);
     // Not twice.
     const count = physics.zoneMeshCount('miami');
-    colliders.build(physics, [OCEAN_DRIVE], 0, 800);
+    colliders.build(physics, [OCEAN_DRIVE, mi(-799, -1740)], 0, 800);
     expect(physics.zoneMeshCount('miami')).toBe(count);
     physics.freeZone('miami');
     for (const p of heroPartsOf(heroes)) expect(physics.hasZoneMesh('miami', p.key)).toBe(false);
     expect(physics.colliderCount).toBe(before);
     // And again on the next wake.
     physics.openZone('miami');
-    colliders.build(physics, [OCEAN_DRIVE], 0, 800);
+    colliders.build(physics, [OCEAN_DRIVE, mi(-799, -1740)], 0, 800);
     for (const p of heroPartsOf(heroes)) expect(physics.hasZoneMesh('miami', p.key)).toBe(true);
     physics.dispose();
   });
@@ -133,7 +134,7 @@ describe('walking into the hero hotels from Ocean Drive (issue #1573)', () => {
   };
   const toward = (x: number, z: number) => Math.atan2(-(x - me().x), -(z - me().z));
 
-  for (const h of MIAMI_HEROES.filter((x) => x.place)) {
+  for (const h of MIAMI_FACADE_HEROES.filter((x) => x.place)) {
     it(`${h.place}: walks across the street and is stopped at the ${h.key}'s front, outside it`, () => {
       const place = PLACES.find((p) => p.id === h.place)!;
       put(place.x!, place.z!);

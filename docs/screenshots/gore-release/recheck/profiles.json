@@ -1,0 +1,301 @@
+{
+  "legacy": {
+    "interval": [
+      10,
+      25
+    ],
+    "cpuSamples": 26922,
+    "effects": {
+      "gore.ts:update": 34,
+      "gore.ts:get marks": 19,
+      "gore.ts:get active": 18,
+      "gore.ts:ground": 14,
+      "gore.ts:": 14,
+      "gore.ts:drop": 13,
+      "gore.ts:hit": 3,
+      "gore.ts:onGround": 2,
+      "gore.ts:poolRadius": 1,
+      "gore.ts:r": 1
+    },
+    "frames": 851,
+    "missed": 18,
+    "phase": {
+      "enter": {
+        "frames": 50,
+        "slow": 6,
+        "ms": 1500
+      },
+      "first": {
+        "frames": 29,
+        "slow": 2,
+        "ms": 516.5999999999985
+      },
+      "upright": {
+        "frames": 240,
+        "slow": 0,
+        "ms": 3999.9000000000015
+      },
+      "fall": {
+        "frames": 180,
+        "slow": 0,
+        "ms": 2999.9000000000015
+      },
+      "reset": {
+        "frames": 147,
+        "slow": 3,
+        "ms": 2499.7999999999956
+      },
+      "again": {
+        "frames": 205,
+        "slow": 7,
+        "ms": 3533.2000000000044
+      }
+    },
+    "textureWrites": {
+      "calls": 4,
+      "ms": 0.5,
+      "max": 0.3999999985098839,
+      "bytes": 1097728
+    },
+    "asyncBuilds": {
+      "calls": 11,
+      "ms": 427.1000000052154,
+      "max": 45.399999998509884,
+      "bytes": 0
+    },
+    "flush": {
+      "calls": 20045,
+      "ms": 4348.497999999922,
+      "max": 8.437,
+      "bytes": 0
+    }
+  },
+  "preview": {
+    "interval": [
+      10,
+      25
+    ],
+    "cpuSamples": 27193,
+    "effects": {
+      "wound-art.ts:update": 663,
+      "viscera.ts:update": 632,
+      "spill-interior.ts:draw": 543,
+      "spill-interior.ts:updateNormals": 236,
+      "spill-interior.ts:loop": 216,
+      "gore.ts:update": 198,
+      "spill-interior.ts:tube": 186,
+      "gore.ts:ground": 46,
+      "spill-interior.ts:vertex": 44,
+      "viscera.ts:support": 42,
+      "damage-preview.ts:hit": 38,
+      "blood-transfer.ts:trail": 31,
+      "spill-interior.ts:lobe": 31,
+      "gore.ts:get active": 21,
+      "gore.ts:get marks": 21,
+      "blood-transfer.ts:drag": 20
+    },
+    "frames": 850,
+    "missed": 20,
+    "phase": {
+      "enter": {
+        "frames": 50,
+        "slow": 5,
+        "ms": 1500
+      },
+      "first": {
+        "frames": 29,
+        "slow": 2,
+        "ms": 516.5999999999985
+      },
+      "upright": {
+        "frames": 239,
+        "slow": 1,
+        "ms": 3999.899999999998
+      },
+      "fall": {
+        "frames": 180,
+        "slow": 0,
+        "ms": 2999.800000000003
+      },
+      "reset": {
+        "frames": 146,
+        "slow": 4,
+        "ms": 2500
+      },
+      "again": {
+        "frames": 206,
+        "slow": 8,
+        "ms": 3566.5
+      }
+    },
+    "textureWrites": {
+      "calls": 3,
+      "ms": 0.4000000022351742,
+      "max": 0.4000000022351742,
+      "bytes": 1081344
+    },
+    "asyncBuilds": {
+      "calls": 24,
+      "ms": 860.3000000044703,
+      "max": 45.5,
+      "bytes": 0
+    },
+    "flush": {
+      "calls": 20050,
+      "ms": 4629.988999999997,
+      "max": 8.736,
+      "bytes": 0
+    }
+  },
+  "crowd-legacy": {
+    "interval": [
+      28.5,
+      43.5
+    ],
+    "cpuSamples": 23710,
+    "effects": {
+      "gore.ts:update": 50,
+      "gore.ts:ground": 28,
+      "gore.ts:drop": 28,
+      "gore.ts:get active": 23,
+      "gore.ts:get marks": 22,
+      "gore.ts:reach": 12,
+      "gore.ts:onGround": 12,
+      "gore.ts:": 11,
+      "gore.ts:hit": 9,
+      "gore.ts:add": 2
+    },
+    "textureWrites": null,
+    "asyncBuilds": {
+      "calls": 8,
+      "ms": 542.5,
+      "max": 80.30000000074506,
+      "bytes": 0
+    },
+    "flush": {
+      "calls": 14277,
+      "ms": 4104.438999999966,
+      "max": 8.754,
+      "bytes": 0
+    }
+  },
+  "crowd-preview": {
+    "interval": [
+      28.5,
+      43.5
+    ],
+    "cpuSamples": 22590,
+    "effects": {
+      "wound-art.ts:update": 991,
+      "viscera.ts:update": 902,
+      "spill-interior.ts:draw": 735,
+      "gore.ts:update": 635,
+      "spill-interior.ts:loop": 408,
+      "pool-atlas.ts:draw": 266,
+      "spill-interior.ts:tube": 265,
+      "pool-atlas.ts:paint": 238,
+      "spill-interior.ts:updateNormals": 172,
+      "spill-interior.ts:vertex": 163,
+      "gore.ts:ground": 72,
+      "viscera.ts:support": 68,
+      "spill-interior.ts:lobe": 65,
+      "damage-preview.ts:hit": 46,
+      "wound-surface.ts:fitRim": 37,
+      "wound-surface.ts:sewRim": 37
+    },
+    "textureWrites": {
+      "calls": 319,
+      "ms": 278.5999999977648,
+      "max": 1.3999999985098839,
+      "bytes": 836239360
+    },
+    "asyncBuilds": {
+      "calls": 8,
+      "ms": 502.0000000074506,
+      "max": 85.20000000298023,
+      "bytes": 0
+    },
+    "flush": {
+      "calls": 12945,
+      "ms": 4035.405999999962,
+      "max": 22.243,
+      "bytes": 0
+    }
+  },
+  "layers-legacy": {
+    "interval": [
+      28.5,
+      43.5
+    ],
+    "cpuSamples": 26668,
+    "effects": {
+      "gore.ts:update": 71,
+      "gore.ts:ground": 29,
+      "gore.ts:drop": 28,
+      "gore.ts:get active": 16,
+      "gore.ts:get marks": 16,
+      "gore.ts:hit": 14,
+      "gore.ts:onGround": 12,
+      "gore.ts:reach": 10,
+      "gore.ts:": 9,
+      "sea-gore.ts:step": 1,
+      "gore.ts:add": 1
+    },
+    "textureWrites": null,
+    "asyncBuilds": {
+      "calls": 7,
+      "ms": 322.69999999925494,
+      "max": 64.19999999925494,
+      "bytes": 0
+    },
+    "flush": {
+      "calls": 18609,
+      "ms": 4811.456000000003,
+      "max": 9.128,
+      "bytes": 0
+    }
+  },
+  "layers-preview": {
+    "interval": [
+      28.5,
+      43.5
+    ],
+    "cpuSamples": 24917,
+    "effects": {
+      "wound-art.ts:update": 1252,
+      "viscera.ts:update": 1156,
+      "spill-interior.ts:draw": 970,
+      "gore.ts:update": 543,
+      "spill-interior.ts:loop": 530,
+      "spill-interior.ts:tube": 366,
+      "spill-interior.ts:updateNormals": 261,
+      "spill-interior.ts:vertex": 232,
+      "pool-atlas.ts:draw": 187,
+      "pool-atlas.ts:paint": 165,
+      "gore.ts:ground": 87,
+      "viscera.ts:support": 85,
+      "spill-interior.ts:lobe": 65,
+      "damage-preview.ts:hit": 45,
+      "spill-motion.ts:": 39,
+      "wound-surface.ts:fitRim": 34
+    },
+    "textureWrites": {
+      "calls": 1385,
+      "ms": 33.100000001490116,
+      "max": 0.19999999925494194,
+      "bytes": 90767360
+    },
+    "asyncBuilds": {
+      "calls": 8,
+      "ms": 379.5999999977648,
+      "max": 58.900000002235174,
+      "bytes": 0
+    },
+    "flush": {
+      "calls": 15861,
+      "ms": 4114.5959999999495,
+      "max": 10.473,
+      "bytes": 0
+    }
+  }
+}

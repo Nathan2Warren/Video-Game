@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Torso damage · Character review</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--accent:#f8c981;--border:#ffffff29}
+body{height:100dvh;margin:0;color:#f7faf9;background:radial-gradient(ellipse at 50% 41%,#68797a 0,#34474b 49%,#0c191d 100%);font:14px system-ui,sans-serif;overflow:hidden;user-select:none}
+body.side{background:radial-gradient(ellipse at 25% 50%,#514641,#1b2533 60%,#080e16)}
+canvas{display:block;position:absolute;inset:0;touch-action:none;cursor:grab}
+canvas:active{cursor:grabbing}
+header,footer{position:absolute;left:0;right:0;display:flex;justify-content:space-between;z-index:1;pointer-events:none}
+header{top:0;padding:26px 30px 56px;background:linear-gradient(#0912129e,transparent);align-items:flex-start}
+h1{font-size:clamp(19px,2.4vw,32px);font-weight:560;letter-spacing:-.045em;margin:5px 0;line-height:1.05}
+small{font:600 11px ui-monospace,monospace;letter-spacing:.13em;text-transform:uppercase;color:var(--accent)}
+button,select,.segment{pointer-events:auto;cursor:pointer;color:inherit;display:inline-flex;align-items:center;justify-content:center;border:1px solid transparent;background:transparent;font:inherit;font-weight:550;line-height:1.1;border-radius:7px;padding:10px 13px;white-space:nowrap}
+button:focus-visible,select:focus-visible{outline:2px solid white}
+button:hover,select:hover{background:#ffffff22}
+button[aria-pressed=true]{background:#e9f3f1;color:#101d20}
+.segment,nav{background:#101a1deb;box-shadow:0 4px 14px #0002;border:1px solid var(--border);border-radius:12px;padding:4px}
+aside{display:grid;justify-items:end;gap:10px;pointer-events:auto}
+#distance{font:12px ui-monospace,monospace;color:#f5f9fa}
+#status{position:absolute;top:45%;left:50%;transform:translate(-50%,-50%);font-size:18px;text-align:center;z-index:2;max-width:85%;background:#0b181ce8;padding:20px;border-radius:12px}
+footer{bottom:0;flex-direction:column;align-items:center;gap:7px;background:linear-gradient(transparent,#060d10ce 88%);padding:66px 10px 19px}
+nav{display:flex;gap:2px;align-items:center;flex-wrap:wrap;justify-content:center;pointer-events:auto}
+#replay{background:var(--accent);color:#1a1611;font-weight:650}
+#replay:hover{filter:brightness(1.1)}
+#distance{min-height:1.2em}
+button:disabled{opacity:.44;cursor:default}
+#speed{min-width:70px;font-variant-numeric:tabular-nums}
+#pause{min-width:82px}
+#hit,select{border-color:var(--border)}
+select{background:#192529}
+#hint{color:#d0dbdd;font-size:12px;text-shadow:0 1px 3px black;letter-spacing:.02em}
+.tag{position:absolute;font-size:13px;transform:translate(-50%,-100%);z-index:1;pointer-events:none;border-left:3px solid var(--accent);background:#0b151bd9;padding:8px 14px 9px;border-radius:0 6px 6px 0;white-space:nowrap}
+.tag strong{display:block;font-size:16px;font-weight:550;margin-bottom:3px}
+.tag span{color:#d4e1e3;font:12px ui-monospace,monospace}
+#infected{border-color:#9fdad1}
+#timeline{width:min(780px,96vw);display:grid;grid-template-columns:auto 1fr;column-gap:12px;padding:9px 16px}
+#clock{font:600 15px ui-monospace,monospace;color:var(--accent);min-width:82px}
+#age{width:100%;accent-color:var(--accent);cursor:ew-resize}
+#stops{grid-column:1/-1;display:flex;justify-content:space-between;gap:1px}
+#stops button{font:12px ui-monospace,monospace;padding:6px 8px;color:#ced6d8}
+#stops button[aria-pressed=true]{background:#fff2;color:var(--accent)}
+body.surfaces :is(#cast,#target,#region,#support,#decay,#hit,#fall,#run,#roll,#crawl,#wash,#walk,#focus,#play,#range){display:none}
+body.surfaces .tag{bottom:auto!important;top:20%;transform:translateX(-50%)}
+body.surfaces footer{padding-top:12px;gap:5px}
+body.surfaces #distance{background:#101a1dbd;border-radius:6px;padding:5px 8px}
+@media(max-width:640px){#stops button{font-size:10px;padding:6px 2px}#stops{flex-wrap:wrap}#timeline{padding:5px 8px}}
+@media(max-height:620px){body.surfaces #hint,body.surfaces .tag span{display:none}body.surfaces .tag{top:17%}body.surfaces footer{padding-bottom:5px}#timeline{padding:3px 8px}}
+[hidden]{display:none!important}
+@media(max-width:1440px){button,select{font-size:13px;padding:9px 8px}}
+@media(max-width:960px),(max-height:540px){
+ header{padding:14px}footer{padding:25px 8px 12px;gap:8px}button,select{font-size:12px;padding:9px 7px}small{font-size:9px}.tag{padding:5px 8px}.tag strong{font-size:14px}.tag span{font-size:11px}#hint{font-size:11px}
+}
+@media(max-width:640px){header{padding:8px}h1{display:none}header small{display:none}aside{width:100%}.tag{padding:4px}.tag span{font-size:10px;white-space:normal}#hint{display:none}button,select{padding:7px 5px}footer{padding:14px 5px 6px}}
+@media(max-height:500px){#hint,small{display:none}h1{font-size:17px}.tag strong{font-size:12px;display:inline;margin-right:6px}}
+</style>
+</head>
+<body>
+<header>
+  <div><small>Character review &nbsp;/&nbsp; <span id="phase">04</span> &nbsp; · &nbsp; <span id="mode"></span></small><h1>Torso damage</h1></div>
+  <aside>
+    <div class="segment" aria-label="Rendering"><select id="level" aria-label="Gore for this review" title="Reload the review at this level"><option value="off">Off</option><option value="reduced">Reduced</option><option value="full">Full</option><option value="extreme">Extreme</option></select><button id="baseline" aria-pressed="false" title="Compare the original marks and reactions on the same outfit">Original hits</button><button id="preview" aria-pressed="true">Preview hits</button></div>
+    <span id="distance"></span>
+  </aside>
+</header>
+<div id="status" role="status">Loading characters…</div>
+<div class="tag" id="human" hidden><strong>Human</strong><span></span></div>
+<div class="tag" id="infected" hidden><strong>Infected</strong><span></span></div>
+<footer hidden>
+  <nav id="timeline" aria-label="Surface age" hidden>
+    <output id="clock" for="age"></output><input type="range" id="age" min="0" value="0" step="any" aria-label="Seconds since first deposit">
+    <div id="stops"></div>
+  </nav>
+  <nav aria-label="Playback">
+    <button id="splash" hidden>+ Splash</button>
+    <select id="region" aria-label="Impact region"><option value="chest">Chest</option><option value="abdomen">Abdomen</option><option value="face">Face</option><option value="arm">Arm</option></select>
+    <button id="replay">↻&nbsp; Replay</button>
+    <button id="hit">+ Hit</button>
+    <button id="fall">Fall</button><button id="run" title="Run forward on the clear floor">Run + fall</button>
+    <button id="roll" title="Fall and roll on the floor">Roll</button>
+    <button id="crawl" title="Compare a standing human and injured crawling infected">Crawl</button>
+    <button id="pause" aria-pressed="false">Pause</button><button id="step" title="Advance one frame (1/60 s)">Step</button>
+    <button id="speed" title="Change playback speed">1×</button>
+    <button id="reset">Reset</button>
+  </nav>
+  <nav aria-label="Scene">
+    <select id="target" aria-label="Apply to"><option value="both">Both</option><option value="human">Human</option><option value="infected">Infected</option></select>
+    <select id="cast" aria-label="Character pair"><option value="37">Hoodie</option><option value="1">Player</option><option value="2">T-shirt</option><option value="6">Officer</option><option value="38">Blue hoodie</option><option value="converted">Converted</option><option value="mire">Mire</option><option value="brute">Brute</option></select>
+    <select id="decay" aria-label="Infected appearance"><option value="fresh">Fresh</option><option value="mottled">Mottled</option><option value="heavy">Decayed</option></select>
+    <select id="support" aria-label="Fall support"><option value="floor">Floor</option><option value="wall">Wall</option><option value="curb">Curb</option><option value="bench">Bench</option><option value="hood">Car hood</option></select>
+    <select id="surface" aria-label="Surface test" hidden>
+      <option value="">Surface tests</option><option value="asphalt">Asphalt</option><option value="concrete">Concrete</option>
+      <option value="sand">Sand</option><option value="wet">Wet slope</option><option value="curb">Curb edge</option>
+      <option value="water">Open water</option><option value="deck">Deck over water</option><option value="overlap">Staggered pools</option>
+    </select>
+    <select id="tier" aria-label="Surface quality" hidden><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select>
+    <select id="contact" aria-label="Contact test" hidden><option value="">Contact tests</option><option value="steps">Footprints</option><option value="tires">Tire tracks</option><option value="overlap">Overlapping pools</option><option value="panel">Moving door</option><option value="paint">Painted door</option></select>
+    <button id="shatter" hidden>Break glass</button>
+    <button id="wash">Wash</button>
+    <button id="walk" aria-pressed="false">Walk</button>
+    <button id="light" aria-pressed="false">Side light</button>
+    <button id="focus">Inspect</button><button id="play">Play distance</button><button id="range">Far view</button>
+  </nav>
+  <div id="hint">Drag to orbit &nbsp; · &nbsp; Scroll or pinch to zoom &nbsp; · &nbsp; Double-click to center</div>
+</footer>
+<script type="module" src="/src/damage-review.ts"></script>
+</body>
+</html>

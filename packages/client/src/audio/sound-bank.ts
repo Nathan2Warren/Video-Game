@@ -109,11 +109,11 @@ export class SoundBank {
   }
 
   /** A take that is not the one just played. */
-  pick(name: string, seed: number): AudioBuffer | null {
+  pick(name: string, seed: number, channel = ''): AudioBuffer | null {
     const takes = this.buffers.get(name);
     if (!takes) return null;
-    const index = pickTake(takes.length, seed, this.recent.get(name) ?? -1);
-    this.recent.set(name, index);
+    const index = pickTake(takes.length, seed, this.recent.get(channel + name) ?? -1);
+    this.recent.set(channel + name, index);
     return takes[index]!;
   }
 
