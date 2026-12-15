@@ -1197,6 +1197,15 @@ export class PhysicsWorld {
     return hit ? Math.max(y, top - hit.time_of_impact + CONTROLLER_OFFSET) : y;
   }
 
+  /** A full standing body must fit along the entire climb, including its start.
+   * Unlike walking, no sliding or stepping around a blocked segment is allowed. */
+  npcClimbClear(from: { x: number; y: number; z: number }, to: { x: number; y: number; z: number }): boolean {
+    this.flushStatics();
+    const at = centre(from.x, from.y, from.z);
+    const delta = { x: to.x - from.x, y: to.y - from.y, z: to.z - from.z };
+    return !this.world.castShape(at, IDENTITY, delta, this.standBody, 0, 1, true, undefined, WALKER_QUERY, this.probe);
+  }
+
   npcGap(x: number, y: number, z: number, reach: number): number {
     const gap = Math.max(0, y - this.floorAt(x, z, y));
     if (gap <= FLOOR_SLACK) return 0;
