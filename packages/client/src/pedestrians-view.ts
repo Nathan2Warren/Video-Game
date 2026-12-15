@@ -677,7 +677,7 @@ export class PedestrianView {
       if (victim.health > 0) this.flinch(victim.id);
       return;
     }
-    // The animated hands pull the shoulders in and down. Let the feet trail as physics takes over.
+    // Keep the original knockdown for fast hits that do not get a close hold.
     const view = this.views.get(victim.id);
     if (!view?.model || attacker.crawl) return;
     if (source?.infected && !source.attacking && !this.grabbed.has(victim.id)) {
@@ -688,8 +688,14 @@ export class PedestrianView {
       }
     }
     const dx = attacker.x - victim.x, dz = attacker.z - victim.z;
-    const speed = 1.25 / Math.max(0.6, Math.hypot(dx, dz));
-    view.biteTug = { until: tick + 0.2 * TICK_HZ, launch: { vx: dx * speed, vz: dz * speed, vy: -0.55, thrown: true } };
+    // On release the shoulders recoil away and to one side while the knees give way.
+    const held = this.grabbed.get(victim.id);
+    const distance = Math.max(0.6, Math.hypot(dx, dz));
+    const speed = (held ? -1.1 : 1.25) / distance;
+    const side = held ? (attacker.id % 2 ? -0.65 : 0.65) / distance : 0;
+    view.biteTug = { until: tick + 0.2 * TICK_HZ, launch: {
+      vx: dx * speed - dz * side, vz: dz * speed + dx * side, vy: -0.55, thrown: true,
+    } };
   }
 
   /** Someone hit by a punch or a melee blow: a flinch from the waist up. */
