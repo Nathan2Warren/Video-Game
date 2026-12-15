@@ -194,7 +194,9 @@ describe('cars at the beach', () => {
     const { sim, run } = drive(EDGE - 3, -215, EAST);
     // Easing in at a crawl, then backing out with the wheels in the water.
     let v = run(0.2, 1);
-    while (v.y > WATER_LEVEL - 0.3) v = run(0.2, 1);
+    for (let i = 1; i < 30 * 20 && v.y > WATER_LEVEL - 0.3; i++) v = run(0.2, 1);
+    expect(v.y).toBeLessThanOrEqual(WATER_LEVEL - 0.3);
+    expect(v.y).toBeGreaterThan(WATER_LEVEL - FLOOD_DEPTH);
     v = run(-1, 8 * 30);
     expect(v.x).toBeLessThan(EDGE);
     expect(v.y).toBe(0);
@@ -204,7 +206,8 @@ describe('cars at the beach', () => {
   it('roll on down the slope in neutral, and hold on the brakes', () => {
     const { sim, run } = drive(EDGE - 3, -215, EAST);
     let v = run(1, 1);
-    while (v.x < EDGE + 3) v = run(1, 1);
+    for (let i = 1; i < 30 * 10 && v.x < EDGE + 3; i++) v = run(1, 1);
+    expect(v.x).toBeGreaterThanOrEqual(EDGE + 3);
     // Off the pedal: the slope keeps it rolling, into the water.
     const x = v.x;
     v = run(0, 3 * 30);

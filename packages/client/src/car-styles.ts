@@ -3,10 +3,9 @@ import { ARMORED_CABIN, ARMORED_TRUCK_SHAPE, CABINS, PICKUP_LENGTH, CAR_CLASSES,
 import type { DriverFit } from './seated-pose';
 
 /**
- * The car bodies on the road. Every car shares the Cheetah's collision box and physics, so a style is only what is
- * drawn: which model, which of its materials take the car's paint or are glass, where the driver sits, and how often
- * traffic picks it. The models are the `traffic-*` assets (tools/assets/src/import-model.ts --car): nose to -Z, the
- * four wheels under `Wheel_XX` hub pivots, fitted to the Cheetah's length.
+ * The car bodies on the road. Handling lives in shared/car-spec.ts. A style describes the model, paint,
+ * glass, seat and traffic share. The `traffic-*` assets (tools/assets/src/import-model.ts --car) face -Z with
+ * four wheels under `Wheel_XX` hub pivots. Most are fitted to the Cheetah's length.
  */
 export interface CarStyle {
   id: string;
@@ -57,7 +56,7 @@ export interface CarDoor {
   top: number;
 }
 
-/** The scanned supercar: the layout's own car, police cruisers, and now and then a car in traffic. */
+/** The scanned supercar: the layout's own car and now and then a car in traffic. */
 export const CHEETAH_STYLE: CarStyle = {
   id: 'cheetah',
   model: 'cheetah-supercar',

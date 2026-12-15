@@ -299,7 +299,9 @@ for (const tier of ['low', 'medium'] as const) {
           baseline = await ownership();
           expect(baseline.present).toBe(true);
           expect(baseline.count).toBeGreaterThan(0);
-          if (home === 'brickell-downtown') expect(baseline.labels).toContain('miami-owned/brickell-downtown/market-lettering');
+          expect(baseline.labels).toContain('miami-owned/' + home + '/fixtures');
+          if (beach) expect(baseline.labels).toContain('miami-owned/south-beach/letters');
+          else expect(baseline.labels).toContain('miami-owned/brickell-downtown/market-lettering');
         }
       }
       expect(failures).toEqual([]);

@@ -5,7 +5,8 @@ import { initPhysics } from './physics';
 import { Buttons } from './movement';
 import { createRng } from './rng';
 import { Simulation } from './sim';
-import { CAR_CLASSES, CHEETAH, crashDamage, POLICE_CAR, VEHICLE_HEALTH, TRAFFIC_SHARES, carClassIndex, carFootprintExit, carHitSeverity, PERSON_RADIUS, carSpec, breakThroughKeep, coastSpeed, hitPerson, createVehicle, stepVehicle, type DriveInput, type VehicleState } from './vehicle';
+import { Wheel } from './tyres';
+import { ARMORED_TRUCK_ID_BASE, CAR_CLASSES, CHEETAH, settleBody, wheelAngle, crashDamage, POLICE_CAR, VEHICLE_HEALTH, TRAFFIC_SHARES, carClassIndex, carFootprintExit, carHitSeverity, PERSON_RADIUS, carSpec, breakThroughKeep, coastSpeed, hitPerson, createVehicle, stepVehicle, type DriveInput, type VehicleState } from './vehicle';
 import { MAINLAND } from './world/mainland';
 
 beforeAll(() => initPhysics());
@@ -326,6 +327,84 @@ describe('car classes, wheelspin and power oversteer', () => {
     counts.forEach((n, i) => expect(n / 6000).toBeCloseTo(TRAFFIC_SHARES[i]! / total, 1));
     // Only the Cheetah has the power to overpower its tyres.
     for (const c of [...CAR_CLASSES, POLICE_CAR]) expect(Number.isFinite(c.spinAt), c.id).toBe(c.id === 'cheetah');
+  });
+
+  it('turns in faster and parks in a tighter circle in the coupé than the crew cab', () => {
+    const coupe = at(idOf('compact'), 12);
+    const pickup = at(idOf('pickup'), 12);
+    for (const car of [coupe, pickup]) drive(6, 0, 1, car);
+    expect(coupe.spin).toBeGreaterThan(pickup.spin * 1.4);
+    const radius = (id: number) => {
+      const car = drive(8, 0, 1, { ...at(id, 2), steer: 1 });
+      // At parking speed the tyres roll without appreciable slip. The drawn angle must agree.
+      const [front, rear] = carSpec(car).handling!.axles;
+      expect(car.speed / car.spin).toBeCloseTo((rear - front) / Math.tan(wheelAngle(car)), 1);
+      return car.speed / car.spin;
+    };
+    expect(radius(pickup.id)).toBeGreaterThan(1.3 * radius(coupe.id));
+    expect(radius(ARMORED_TRUCK_ID_BASE)).toBeGreaterThan(radius(pickup.id));
+  });
+
+  it('meters drive and brake force with the pedal instead of chasing a fraction of top speed', () => {
+    const run = (speed: number, pedal: number) => drive(15, pedal, 0, at(idOf('sedan'), speed)).speed;
+    expect(run(0, 0.5)).toBeLessThan(run(0, 1) * 0.6);
+    expect(run(20, -0.5)).toBeGreaterThan(run(20, -1) + 1);
+    expect(run(20, 0.1)).toBeGreaterThan(run(20, 0));
+    expect(run(20, 0.1)).toBeLessThan(20);
+  });
+
+  it('loses more launch traction with flats on the driven axle', () => {
+    const front = Wheel.FrontLeft | Wheel.FrontRight;
+    const rear = Wheel.RearLeft | Wheel.RearRight;
+    const launch = (cls: string, flats: number) => drive(30, 1, 0, { ...at(idOf(cls), 0), flats }).speed;
+    expect(launch('sedan', front)).toBeLessThan(launch('sedan', rear) * 0.8);
+    expect(launch('pickup', rear)).toBeLessThan(launch('pickup', front) * 0.8);
+    // The SUV can still put torque through the other axle in either case.
+    for (const flats of [front, rear]) expect(launch('wagon', flats)).toBeGreaterThan(2.5);
+  });
+
+  it('gives the patrol car stronger brakes than the cab and the loaded van the longest stop', () => {
+    const distance = (car: VehicleState) => {
+      car.speed = 100 / 3.6;
+      for (let i = 0; i < 180 && car.speed > 0; i++) drive(1, -1, 0, car);
+      expect(car.speed).toBe(0);
+      return -car.z;
+    };
+    const stop = (cls: string) => distance(at(idOf(cls), 0));
+    const taxi = at(idOf('taxi'), 0);
+    expect(distance({ ...taxi, police: true })).toBeLessThan(distance(taxi) - 5);
+    expect(stop('compact')).toBeLessThan(stop('sedan') - 2);
+    expect(stop('wagon')).toBeGreaterThan(stop('sedan') + 1);
+    expect(stop('pickup')).toBeGreaterThan(stop('wagon') + 1);
+    expect(distance(at(ARMORED_TRUCK_ID_BASE, 0))).toBeGreaterThan(stop('pickup') + 2);
+  });
+
+  it('leans more on taller springs and loses lateral grip when the inside tyres unload', () => {
+    const roll = (cls: string) => {
+      const car = at(idOf(cls), 12);
+      // The same 5 m/s² lateral acceleration, as supplied by lane-following traffic.
+      for (let i = 0; i < 60; i++) settleBody(car, -5 * TICK_DT, -12, 0, TICK_DT);
+      return Math.abs(car.roll);
+    };
+    expect(roll('wagon')).toBeGreaterThan(roll('sedan') * 1.2);
+    expect(roll('pickup')).toBeGreaterThan(roll('compact') * 1.7);
+    const slide = (roll: number) => drive(1, 0, 0, { ...at(idOf('pickup'), 18), lateral: 2, roll }).lateral;
+    expect(slide(0.08)).toBeGreaterThan(slide(0) + 0.01);
+    expect(slide(-0.08)).toBeCloseTo(slide(0.08), 6);
+  });
+
+  it('replays a mixed drive from the same state for each road car', () => {
+    for (const { id, police } of [...everyCar(), { id: ARMORED_TRUCK_ID_BASE, police: false }]) {
+      const run = () => script(at(id, 15, police), 4, (t) => ({
+        throttle: t < 1 ? 0.65 : t < 2 ? -0.5 : 0,
+        steer: t < 1 ? 0.7 : t < 1.5 ? -0.4 : 0,
+        handbrake: t > 1 && t < 1.2,
+      }));
+      const car = run();
+      expect(car).toEqual(run());
+      expect(Number.isFinite(car.x + car.z + car.yaw + car.speed)).toBe(true);
+      expect(Math.abs(car.spin)).toBeLessThan(0.1);
+    }
   });
 
   it('the supercar is far quicker than the family cars: 0-100 km/h in about 3.5 s and on to 200', () => {

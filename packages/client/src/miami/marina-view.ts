@@ -519,6 +519,11 @@ export class MarinaView {
     this.night.value = night;
   }
 
+  /** Debug capture only. Include the sign even when its first draw is still waiting on a shader. */
+  warmTextures(renderer: THREE.WebGPURenderer): void {
+    for (const texture of this.textures) renderer.initTexture(texture);
+  }
+
   dispose(): void {
     this.disposed = true;
     for (const t of this.textures) t.dispose();

@@ -1,3 +1,4 @@
+import { ARMORED_TRUCK_SPEC, CAR_CLASSES, CHEETAH, POLICE_CAR, TRAFFIC_SHARES, type CarHandling, type CarSpec } from './car-spec';
 import { unset } from './shape';
 import type { PhysicsWorld, SweepHit } from './physics';
 import type { Fields } from './shape';
@@ -14,6 +15,8 @@ import { BUS, BUS_SPEC, isBus } from './bus';
 import { BAGGAGE_TRUCK, BAGGAGE_TRUCK_SPEC, isBaggageTruck } from './baggage-truck';
 import { HIMARS, HIMARS_SPEC, isHimars } from './himars';
 import { offWheels, stepTumble, tumbleResting, tumbling, type SlamHandler, type TumbleBody } from './tumble';
+
+export { CAR_CLASSES, CHEETAH, POLICE_CAR, TRAFFIC_SHARES, type CarSpec } from './car-spec';
 
 /**
  * Called when the car hits a destructible chunk (`hit.chunk`), or a zone's building mesh (`hit.mesh`, no chunk: one of
@@ -111,8 +114,7 @@ export function breakThroughKeep(mass: number, into: number): number {
 /**
  * A car: a single-track (bicycle) chassis with yaw inertia, slip-angle tyres on each axle, a
  * friction circle per axle, and a sprung body whose pitch and roll move the load between the
- * axles and across them. Longitudinal control keeps the old game's Cheetah tuning (rover.js):
- * the same torque taper, top speed, reverse gear and brake-before-reverse rule.
+ * axles and across them. The model, police flag and stable car id select the same setup on both peers.
  */
 export interface VehicleState {
   id: number;
@@ -248,63 +250,6 @@ export function hitPerson(v: VehicleState, pace: number): number {
   return lost;
 }
 
-/** Cheetah: a Ferrari 296 GTB-sized footprint, from the old supercarLayout. */
-export const CHEETAH = {
-  halfWidth: 0.979,
-  halfLength: 2.283,
-  halfHeight: 0.6,
-  /** Front and rear axle offsets along the chassis from the centre of mass (forward is negative). */
-  axles: [-1.208, 1.312] as const,
-  mass: 1450,
-  /** Yaw moment of inertia, kg m². A little over a 296's, which keeps rotation weighty. */
-  inertia: 2600,
-  /** Centre of mass height and track width, m: they set how much load moves under braking and cornering. */
-  cgHeight: 0.44,
-  track: 1.66,
-  driveForce: 26000,
-  /** Power at the rear wheels, W (about 650 hp at the crank): what pulls once the tyres stop being the limit. */
-  power: 430000,
-  brakeForce: 43500,
-  /**
-   * 200 mph (322 km/h): far beyond the family cars. In town the avenues end long before it; the Isla Larga highway's
-   * high bridge is where it's held (the owner's call, docs/PLAN.md).
-   */
-  maxSpeed: 89.4,
-  reverseSpeed: 5.8,
-  fullLock: 0.64,
-  /**
-   * Peak lateral friction of each axle. Real road tyres give about 1.1; this is about 1.6 so the
-   * city's 90° corners can be taken above a crawl. The rear is a touch grippier (wider tyres), so
-   * the car settles into mild understeer at the limit instead of spinning.
-   */
-  gripFront: 1.58,
-  gripRear: 1.75,
-  /** Longitudinal friction: the most the brakes (with ABS) or the rear tyres (with traction control) can use. */
-  gripLong: 1.6,
-  /** Slip angle of peak grip, rad, and how much grip is left in a full slide (the tyre curve's tail). */
-  peakSlip: 0.12,
-  slideGrip: 0.8,
-  /** Friction a locked (handbraked) rear tyre keeps, as a share of its grip. */
-  lockedGrip: 0.62,
-  /** A loaded tyre grips a little less per newton: lateral load transfer costs an axle grip. */
-  loadSensitivity: 0.12,
-  /** Share of the measured longitudinal load transfer the tyres feel (anti-dive and anti-squat geometry). */
-  pitchTransfer: 0.6,
-  /** Share of the lateral load transfer the front axle takes (front roll stiffness). */
-  rollFront: 0.56,
-  /** Body attitude per m/s² of acceleration, rad, and the springs' natural frequency (rad/s) and damping ratio. */
-  pitchGain: 0.0032,
-  rollGain: 0.0042,
-  pitchSpring: 10.5,
-  pitchDamping: 0.42,
-  rollSpring: 9.4,
-  rollDamping: 0.48,
-  /** Seat exit offset to the driver's (left) side. */
-  exitSide: 1.6,
-  /** How close a player must be to get in. */
-  boardRange: 2.6,
-} as const;
-
 /** How far round a person's middle counts as them (m): a car's footprint grown by this is where it touches them. */
 export const PERSON_RADIUS = 0.3;
 
@@ -342,57 +287,6 @@ export function carFootprintExit(
 }
 
 /**
- * What differs between the cars on the road: weight, power, brakes and top speed. Every car shares the Cheetah's
- * footprint, tyres and suspension (the traffic models are fitted to its box), so the spec is what you feel at the pedals.
- * `spinAt` is how far the drive can overload the rear tyres (drive force over what they can hold) before they break
- * loose and spin. Under it, traction control trims the throttle; past it the wheels spin up, smoke, and lose most of
- * their sideways grip, so flooring a powerful car mid-corner kicks the tail out. Only cars with real power get there.
- */
-export interface CarSpec {
-  id: string;
-  mass: number;
-  /** Yaw moment of inertia, kg m². */
-  inertia: number;
-  /** Most tractive force (low gears), N, and power at the wheels, W: the pull is the lesser of the two and power over speed. */
-  driveForce: number;
-  power: number;
-  brakeForce: number;
-  maxSpeed: number;
-  spinAt: number;
-  /** Drives over trees, pushing them flat (the tank): see Simulation.snapsTrees. Everything else stops at a tree. */
-  snapsTrees?: boolean;
-}
-
-/** Inertia for a car of this mass with the Cheetah's footprint and weight spread. */
-const inertiaFor = (mass: number) => (CHEETAH.inertia * mass) / CHEETAH.mass;
-const car = (id: string, mass: number, driveForce: number, power: number, maxSpeed: number, spinAt = Infinity): CarSpec => ({
-  id,
-  mass,
-  inertia: inertiaFor(mass),
-  driveForce,
-  power,
-  // The same stopping power per kilogram on every car (the ABS is tyre-limited anyway).
-  brakeForce: (CHEETAH.brakeForce * mass) / CHEETAH.mass,
-  maxSpeed,
-  spinAt,
-});
-
-/**
- * The car classes, in the order the client draws them (car-styles.ts STYLES), with their share of traffic. The Cheetah
- * is a 650 hp mid-engined supercar; the rest are 1980s family cars and a work truck that can't overpower their tyres.
- */
-export const CAR_CLASSES: readonly CarSpec[] = [
-  car('cheetah', CHEETAH.mass, CHEETAH.driveForce, CHEETAH.power, CHEETAH.maxSpeed, 1.6),
-  car('sedan', 1500, 6000, 130000, 51),
-  car('wagon', 1600, 5600, 120000, 49),
-  car('compact', 1100, 4600, 90000, 47),
-  car('pickup', 1900, 7500, 150000, 45),
-  car('taxi', 1550, 6000, 130000, 49),
-];
-export const TRAFFIC_SHARES: readonly number[] = [1, 4, 3, 3, 2, 1];
-/** Police interceptors: strong enough to keep up, with traction control that never lets go. */
-export const POLICE_CAR: CarSpec = car('police', 1700, 17000, 330000, 65);
-/**
  * The layout's own cars are supercars (the Cheetah class): id 1 at the spawn and ids 2 and 3 at Club Lucero's valet stand
  * (CITY.vehicles). Every other car's class comes from a hash of its id.
  */
@@ -410,13 +304,12 @@ export const isSupercarSpot = (id: number): boolean => (id >= 12 && id < 30) || 
  */
 export const ARMORED_TRUCK_ID_BASE = 0xec00;
 export const ARMORED_TRUCK_IDS = 16;
-/** The class (CAR_CLASSES) the truck drives and is cut as: the pickup. */
+/** The pickup class supplies the cash truck's cab and damage model. */
 export const ARMORED_TRUCK_CLASS = 4;
 export const isArmoredTruckId = (id: number): boolean => id >= ARMORED_TRUCK_ID_BASE && id < ARMORED_TRUCK_ID_BASE + ARMORED_TRUCK_IDS;
 /**
  * The cash truck's own box: a 6 m conventional-cab van (client car-styles ARMORED_STYLE fits its model to this length),
- * 2.1 m across the armoured body, so it collides, is shot and is breached where it's drawn. Its wheels drive as the
- * pickup's (ARMORED_TRUCK_CLASS); only the box, the axles (for tyre hits) and the doors differ.
+ * 2.1 m across the armoured body, so it collides, is shot and is breached where it's drawn. Its driving setup is ARMORED_TRUCK_SPEC.
  */
 export const ARMORED_TRUCK_SHAPE: LandShape = { halfWidth: 1.05, halfLength: 3.0, halfHeight: 1.22, boardRange: 2.6, exitSide: 1.6 };
 /** The truck's axles along the body from its middle (forward negative), measured off its fitted model's hubs. */
@@ -436,7 +329,7 @@ export const isCrewCab = (v: { model?: number; id?: number; police?: boolean }):
 
 /** Which of CAR_CLASSES a car is: stable for a car id, spread so neighbouring ids differ, weighted by TRAFFIC_SHARES. */
 export function carClassIndex(id: number): number {
-  // The cash truck (armored-truck.ts) is a pickup underneath: its chassis, cab and seat.
+  // The cash truck (armored-truck.ts) uses the pickup cab and seat.
   if (isArmoredTruckId(id)) return ARMORED_TRUCK_CLASS;
   // The layout's own cars (the spawn's and Club Lucero's) and the casino's turntable cars are Cheetahs.
   if ((id >= 1 && id <= SUPERCAR_IDS) || isSupercarSpot(id) || isShowroomCar(id)) return 0;
@@ -464,6 +357,7 @@ export function carSpec(v: Pick<VehicleState, 'id' | 'police'> & { model?: numbe
     if (isBus(v)) return BUS_SPEC;
     if (isBaggageTruck(v)) return BAGGAGE_TRUCK_SPEC;
   }
+  if (isArmoredTruckId(v.id)) return ARMORED_TRUCK_SPEC;
   return v.police ? POLICE_CAR : CAR_CLASSES[carClassIndex(v.id)]!;
 }
 
@@ -492,11 +386,6 @@ const MAX_PITCH = 0.1;
 const SPIN_FADE = 18;
 const MAX_ROLL = 0.11;
 
-const FRONT = -CHEETAH.axles[0];
-const REAR = CHEETAH.axles[1];
-const WHEELBASE = FRONT + REAR;
-/** Static load on one tyre, N: the reference for load sensitivity. */
-const WHEEL_LOAD = (CHEETAH.mass * G) / 4;
 /** Pacejka-style curve y = sin(C atan(B a)), fitted so it peaks at peakSlip and falls to slideGrip. */
 const CURVE_C = 1 + (2 / Math.PI) * Math.acos(CHEETAH.slideGrip);
 const CURVE_B = Math.tan(Math.PI / (2 * CURVE_C)) / CHEETAH.peakSlip;
@@ -524,9 +413,9 @@ export function tyreCurve(slip: number): number {
 }
 
 /** Grip of one tyre (N of lateral force at its peak) under a load, with load sensitivity. */
-function tyreGrip(load: number, grip: number): number {
+function tyreGrip(load: number, grip: number, wheelLoad: number): number {
   const fz = Math.max(0, load);
-  return grip * fz * Math.max(0.5, 1 - CHEETAH.loadSensitivity * (fz / WHEEL_LOAD - 1));
+  return grip * fz * Math.max(0.5, 1 - CHEETAH.loadSensitivity * (fz / wheelLoad - 1));
 }
 
 /**
@@ -534,9 +423,10 @@ function tyreGrip(load: number, grip: number): number {
  * most of the peak slip angle. Past that the front tyres only scrub, so a full stick (or a jabbed key)
  * turns as hard as the grip allows instead of ploughing on. Plays the old steerRoadWheels' role.
  */
-export function steerLimit(speed: number): number {
+export function steerLimit(speed: number, setup: CarHandling = CHEETAH): number {
   const pace = Math.max(1, Math.abs(speed));
-  return Math.min(CHEETAH.fullLock, (WHEELBASE * CHEETAH.gripFront * G) / (pace * pace) + 0.6 * CHEETAH.peakSlip);
+  const wheelbase = setup.axles[1] - setup.axles[0];
+  return Math.min(setup.fullLock, (wheelbase * setup.gripFront * G) / (pace * pace) + 0.6 * CHEETAH.peakSlip);
 }
 
 /**
@@ -545,20 +435,23 @@ export function steerLimit(speed: number): number {
  * where the car is going, as caster does with light hands, so a thumb on a touch stick can catch
  * it). The renderer draws the front wheels at this angle.
  */
-export function wheelAngle(v: Pick<VehicleState, 'speed' | 'lateral' | 'spin' | 'steer'>): number {
+export function wheelAngle(
+  v: Pick<VehicleState, 'id' | 'police' | 'model' | 'speed' | 'lateral' | 'spin' | 'steer'>,
+  setup: CarHandling = carSpec(v).handling ?? CHEETAH,
+): number {
   const pace = Math.abs(v.speed);
-  const travel = pace > 0.5 ? Math.atan2(v.lateral + FRONT * v.spin, pace) : 0;
+  const travel = pace > 0.5 ? Math.atan2(v.lateral - setup.axles[0] * v.spin, pace) : 0;
   const beta = Math.atan2(v.lateral, Math.max(pace, CRAWL));
   const slide = clamp((Math.abs(beta) - 0.06) / 0.16, 0, 1);
-  const delta = v.steer * steerLimit(v.speed) * (1 - 0.5 * slide) + slide * 0.85 * travel * Math.sign(v.speed || 1);
-  return clamp(delta, -CHEETAH.fullLock, CHEETAH.fullLock);
+  const delta = v.steer * steerLimit(v.speed, setup) * (1 - 0.5 * slide) + slide * 0.85 * travel * Math.sign(v.speed || 1);
+  return clamp(delta, -setup.fullLock, setup.fullLock);
 }
 
 /** Moves the steering toward the input; it slows with speed, like the old steerRoadWheels. */
-export function steerWheels(v: VehicleState, input: number, dt: number): void {
+export function steerWheels(v: VehicleState, input: number, dt: number, setup: CarHandling = carSpec(v).handling ?? CHEETAH): void {
   const speed = Math.abs(v.speed);
   const target = clamp(input, -1, 1);
-  const response = (input ? 8.5 : 11) / (1 + Math.min(1.2, speed / 20));
+  const response = (setup.steerRate * (input ? 1 : 1.3)) / (1 + Math.min(1.2, speed / 20));
   const steer = target + (v.steer - target) * Math.exp(-response * dt);
   v.steer = Math.abs(steer - target) < 0.0003 ? target : steer;
 }
@@ -572,14 +465,15 @@ export function stepVehicle(v: VehicleState, input: DriveInput, dt: number, phys
   if (tumbling(v)) return tumbleVehicle(v, dt, physics, hooks, tumbleDrive(v, input));
   const throttle = clamp(input.throttle, -1, 1);
   const handbrake = !!input.handbrake;
+  const spec = carSpec(v);
+  const setup = spec.handling ?? CHEETAH;
   // A bent car pulls while it rolls (not at rest, so a parked wreck still settles).
-  steerWheels(v, clamp(input.steer + dentPull(v) * clamp(Math.abs(v.speed) / 5, 0, 1), -1, 1), dt);
+  steerWheels(v, clamp(input.steer + dentPull(v) * clamp(Math.abs(v.speed) / 5, 0, 1), -1, 1), dt, setup);
   const yaw0 = v.yaw;
   const [x0, z0] = [v.x, v.z];
   const wx0 = -Math.sin(yaw0) * v.speed + Math.cos(yaw0) * v.lateral;
   const wz0 = -Math.cos(yaw0) * v.speed - Math.sin(yaw0) * v.lateral;
 
-  const spec = carSpec(v);
   const top = spec.maxSpeed * dentSpeedScale(v) * FLAT_TOP_SPEED ** flatCount(v.flats);
   const direction = Math.sign(throttle);
   const opposing = v.speed * direction < 0;
@@ -589,30 +483,35 @@ export function stepVehicle(v: VehicleState, input: DriveInput, dt: number, phys
   // Out of fuel, or flooded: the pedal still brakes against the direction of travel, but nothing drives the wheels.
   const empty = v.fuel === 0 || ground.flooded;
   const h = dt / SUBSTEPS;
+  const brake = braking && !!throttle && !handbrake;
+  const pedal = !empty && !braking && !handbrake ? Math.abs(throttle) : 0;
+  const stop = Math.abs(throttle) * Math.min(spec.brakeForce / spec.mass, setup.gripLong * G);
+  const limit = direction < 0 ? CHEETAH.reverseSpeed : top;
+  // F = ½ ρ CdA v². Special land models retain their existing coast-down curve.
+  const airDrag = spec.handling ? (0.61 * setup.dragArea) / spec.mass : 0;
   let dx = 0;
   let dz = 0;
   let spinning = 0;
   for (let n = 0; n < SUBSTEPS; n++) {
-    // What the pedals ask for this substep, as a longitudinal acceleration (the old speed-target rule).
-    let want: number;
-    let drive = false;
-    if (handbrake) want = 0;
-    else if (throttle && !braking && empty) want = (coastSpeed(v.speed, h) - v.speed) / h;
-    else if (throttle && !braking) {
-      const pull = Math.min(spec.driveForce, spec.power / Math.max(1, Math.abs(v.speed))) / spec.mass;
-      const target = throttle * (direction < 0 ? CHEETAH.reverseSpeed : top);
-      want = clamp(target - v.speed, -pull * h, pull * h) / h;
-      drive = v.speed * throttle >= 0;
-    } else if (throttle) {
-      const stop = spec.brakeForce / spec.mass;
-      want = clamp(-v.speed, -stop * h, stop * h) / h;
-    } else want = (coastSpeed(v.speed, h) - v.speed) / h;
-    spinning = Math.max(spinning, integrate(v, spec, want, drive, braking && !!throttle, handbrake, throttle > 0, h, ground.traction));
-    if (ground.roll || ground.drag) {
-      // Sand and water hold the car back: a rolling drag that grows with the sink, and a quadratic one with the water.
-      const pace = Math.abs(v.speed);
-      v.speed -= Math.sign(v.speed) * Math.min(pace, (ground.roll + ground.drag * pace * pace) * h);
+    const pace = Math.abs(v.speed);
+    // The automatic disengages near idle. Let the car creep on a light pedal instead of stalling.
+    const engineBrake = brake || handbrake ? 0 : (1 - pedal) * (0.62 + 0.04 * pace) * Math.min(1, pace / CRAWL);
+    const resistance = spec.handling ? 0.13 + airDrag * pace * pace + engineBrake : 0;
+    const drive = pedal > 0 && direction * v.speed >= 0 && pace <= limit;
+    let want = 0;
+    if (drive) {
+      const pull = Math.min(spec.driveForce, spec.power / Math.max(1, pace)) / spec.mass;
+      want = direction * Math.min(pedal * pull, (limit - pace) / h + resistance);
+    } else if (brake) {
+      want = clamp(-v.speed / h, -stop, stop);
     }
+    spinning = Math.max(spinning, integrate(v, spec, want, drive, brake, handbrake, h, ground.traction));
+    if (!spec.handling && !drive && !brake && !handbrake) v.speed = coastSpeed(v.speed, h);
+    // Resistance opposes motion and cannot push a stopped car into reverse.
+    // Sand resistance builds up to walking pace. Submerged cars need the full drag to settle on a slope.
+    const roll = ground.flooded ? ground.roll : ground.roll * Math.min(1, pace / 1.5);
+    const drag = resistance + roll + ground.drag * v.speed * v.speed;
+    v.speed -= Math.sign(v.speed) * Math.min(Math.abs(v.speed), drag * h);
     // Down a beach's slope: rolls downhill unless the brakes hold it.
     if (ground.pull && !handbrake && !(braking && throttle)) v.speed += ground.pull * h;
     dx += (-Math.sin(v.yaw) * v.speed + Math.cos(v.yaw) * v.lateral) * h;
@@ -635,7 +534,7 @@ export function stepVehicle(v: VehicleState, input: DriveInput, dt: number, phys
     v.x += dx;
     v.z += dz;
   }
-  settleBody(v, wx0, wz0, yaw0, dt);
+  settleBody(v, wx0, wz0, yaw0, dt, setup);
   if (physics) settle(v, physics, dt, x0, z0, hooks);
   return v;
 }
@@ -846,15 +745,13 @@ function integrate(
   drive: boolean,
   braking: boolean,
   handbrake: boolean,
-  power: boolean,
   h: number,
   traction = 1,
 ): number {
-  const gripLong = CHEETAH.gripLong * traction;
-  // A tyre on its rim keeps only part of its grip, sideways and under the brakes.
-  const [kF, kR] = axleGrip(v.flats);
-  const longF = gripLong * kF;
-  const longR = gripLong * kR;
+  const setup = spec.handling ?? CHEETAH;
+  const front = -setup.axles[0];
+  const rear = setup.axles[1];
+  const wheelbase = front + rear;
   const m = spec.mass;
   const inertia = spec.inertia;
   const u = v.speed;
@@ -862,62 +759,63 @@ function integrate(
   const w = v.spin;
   const pace = Math.abs(u);
 
-  // Axle loads: the sprung body's pitch and roll say how much load has moved (so it lags, like a real car).
-  const surge = v.pitch / CHEETAH.pitchGain;
-  const moved = clamp((CHEETAH.pitchTransfer * m * CHEETAH.cgHeight * surge) / WHEELBASE, -0.45 * m * G, 0.45 * m * G);
-  const loadF = Math.max(0.1 * m * G, (m * G * REAR) / WHEELBASE + moved);
-  const loadR = Math.max(0.1 * m * G, (m * G * FRONT) / WHEELBASE - moved);
-  const across = Math.min(0.95, Math.abs((m * CHEETAH.cgHeight * v.roll) / CHEETAH.rollGain / CHEETAH.track));
-  const shiftF = Math.min(loadF / 2, across * CHEETAH.rollFront);
-  const shiftR = Math.min(loadR / 2, across * (1 - CHEETAH.rollFront));
-  const gripF = (tyreGrip(loadF / 2 + shiftF, CHEETAH.gripFront) + tyreGrip(loadF / 2 - shiftF, CHEETAH.gripFront)) * traction * kF;
-  const gripR = (tyreGrip(loadR / 2 + shiftR, CHEETAH.gripRear) + tyreGrip(loadR / 2 - shiftR, CHEETAH.gripRear)) * traction * kR;
+  // Pitch moves load between axles. Keep their sum equal to vehicle weight even at the travel limits.
+  const weight = m * G;
+  const surge = v.pitch / setup.pitchGain;
+  const moved = (CHEETAH.pitchTransfer * m * setup.cgHeight * surge) / wheelbase;
+  const loadF = clamp((weight * rear) / wheelbase + moved, 0.1 * weight, 0.9 * weight);
+  const loadR = weight - loadF;
+  // Roll moves newtons, not a fraction. Each inside tyre can unload only as far as zero.
+  const across = Math.abs((m * setup.cgHeight * v.roll) / setup.rollGain / setup.track);
+  const shiftF = Math.min(loadF / 2, across * setup.rollFront);
+  const shiftR = Math.min(loadR / 2, across * (1 - setup.rollFront));
+  const wheelLoad = weight / 4;
+  const [kF, kR] = axleGrip(v.flats);
+  const gripF = (tyreGrip(loadF / 2 + shiftF, setup.gripFront, wheelLoad) + tyreGrip(loadF / 2 - shiftF, setup.gripFront, wheelLoad)) * traction * kF;
+  const gripR = (tyreGrip(loadR / 2 + shiftR, setup.gripRear, wheelLoad) + tyreGrip(loadR / 2 - shiftR, setup.gripRear, wheelLoad)) * traction * kR;
 
-  // Longitudinal: rear drive, four-wheel brakes with ABS.
-  const force = m * want;
-  const share = loadF / (loadF + loadR);
-  const fxF = braking ? clamp(force * share, -longF * loadF, longF * loadF) : 0;
-  // What the rear tyres can put down: less while they are also holding the car in a corner (the friction circle).
-  const rearSlip = Math.atan2(lat - REAR * w, Math.max(pace, CRAWL));
-  const cornering = Math.abs(tyreCurve(rearSlip));
-  const holdR = longR * loadR * Math.sqrt(1 - 0.75 * cornering * cornering);
-  // Asking for more than spec.spinAt times that breaks the wheels loose: they spin, put down a little less, and
-  // keep only a fraction of their sideways grip. Below it, traction control trims the drive to what grips.
-  // The gearing multiplies torque at low speed, so the wheels let go there: a peel-out from a standstill, or the tail
-  // stepping out on a slow corner exit. Higher up the gears the same pedal can't overpower the tyres.
-  const overload = drive ? Math.abs(force) / holdR : 0;
-  const spinning = clamp((overload - spec.spinAt * (1 + pace / SPIN_FADE)) / 0.35, 0, 1);
-  const fxR = drive
-    ? spinning > 0
-      ? Math.sign(force) * holdR * (1 - 0.12 * spinning)
-      : clamp(force, -0.92 * holdR, 0.92 * holdR)
-    : braking
-      ? clamp(force * (1 - share), -longR * loadR, longR * loadR)
-      : force;
-  // Hard braking or a hard launch leaves less of the friction circle for cornering; spinning tyres keep little of it.
-  const circleF = Math.sqrt(1 - (0.75 * Math.min(1, Math.abs(fxF) / (longF * loadF))) ** 2);
-  const circleR = Math.sqrt(1 - (0.75 * Math.min(1, Math.abs(fxR) / (longR * loadR))) ** 2) * (1 - 0.6 * spinning);
-
-  // Front axle, with the counter-steer assist in wheelAngle.
-  const frontLat = lat + FRONT * w;
-  const beta = Math.atan2(lat, Math.max(pace, CRAWL));
-  const delta = wheelAngle(v);
+  // Resolve each contact patch in its wheel frame before sharing grip between drive and cornering.
+  const frontLat = lat + front * w;
+  const rearLat = lat - rear * w;
+  const delta = wheelAngle(v, setup);
   const cd = Math.cos(delta);
   const sd = Math.sin(delta);
   const rollF = u * cd + frontLat * sd;
   const slipF = -u * sd + frontLat * cd;
-  let fyF = -gripF * circleF * tyreCurve(Math.atan2(slipF, Math.max(Math.abs(rollF), CRAWL)));
+  const curveF = tyreCurve(Math.atan2(slipF, Math.max(Math.abs(rollF), CRAWL)));
+  const curveR = tyreCurve(Math.atan2(rearLat, Math.max(pace, CRAWL)));
+  const limitF = setup.gripLong * traction * kF * loadF;
+  const limitR = setup.gripLong * traction * kR * loadR;
+  const force = m * want;
+  let fxF = 0;
+  let fxR = 0;
+  let spinning = 0;
+  if (braking) {
+    // ABS apportions braking by dynamic axle load, regardless of the driven wheels.
+    fxF = clamp(force * (loadF / weight), -limitF, limitF);
+    fxR = clamp(force * (loadR / weight), -limitR, limitR);
+  } else if (drive) {
+    const holdF = limitF * Math.sqrt(1 - 0.75 * curveF * curveF);
+    const holdR = limitR * Math.sqrt(1 - 0.75 * curveR * curveR);
+    fxF = clamp(force * setup.frontDrive, -0.92 * holdF, 0.92 * holdF);
+    const requestR = force * (1 - setup.frontDrive);
+    // The Cheetah can overpower traction control in low gears and lose rear lateral grip.
+    spinning = clamp((Math.abs(requestR) / holdR - spec.spinAt * (1 + pace / SPIN_FADE)) / 0.35, 0, 1);
+    fxR = spinning > 0 ? Math.sign(requestR) * holdR * (1 - 0.12 * spinning) : clamp(requestR, -0.92 * holdR, 0.92 * holdR);
+  }
+  const circleF = Math.sqrt(1 - (0.75 * (fxF / limitF)) ** 2);
+  const circleR = Math.sqrt(1 - (0.75 * (fxR / limitR)) ** 2) * (1 - 0.6 * spinning);
+  let fyF = -gripF * circleF * curveF;
   // A force bigger than the one that stops the axle sliding this substep would overshoot and chatter.
-  const stopF = (Math.abs(slipF) / h) / (1 / m + (FRONT * FRONT) / inertia);
+  const stopF = (Math.abs(slipF) / h) / (1 / m + (front * front) / inertia);
   fyF = clamp(fyF, -stopF, stopF);
   const frontU = fxF * cd - fyF * sd;
   const frontV = fxF * sd + fyF * cd;
 
   // Rear axle: rolling with slip, or locked by the handbrake and sliding along its own velocity.
-  const rearLat = lat - REAR * w;
   let rearU: number;
   let rearV: number;
-  const stopR = (Math.abs(rearLat) / h) / (1 / m + (REAR * REAR) / inertia);
+  const stopR = (Math.abs(rearLat) / h) / (1 / m + (rear * rear) / inertia);
   if (handbrake) {
     const sliding = Math.hypot(u, rearLat);
     const friction = CHEETAH.lockedGrip * gripR;
@@ -926,30 +824,32 @@ function integrate(
     rearV = clamp(-rearLat * scale, -stopR, stopR);
   } else {
     rearU = fxR;
-    rearV = clamp(-gripR * circleR * tyreCurve(Math.atan2(rearLat, Math.max(pace, CRAWL))), -stopR, stopR);
+    rearV = clamp(-gripR * circleR * curveR, -stopR, stopR);
   }
 
   // Yaw moment from the axles, plus a stability assist that reins in yaw beyond what grip can hold.
-  let moment = FRONT * frontV - REAR * rearV;
+  let moment = front * frontV - rear * rearV;
   // Flat tyres drag on their side of the car: it slows, and pulls toward the flats (a moment toward that side).
   let rimDrag = 0;
   if (v.flats) {
     const [left, right] = sideFlats(v.flats);
     const perWheel = FLAT_DRAG * ((m * G) / 4) * (1 + pace / FLAT_DRAG_PACE) * Math.min(1, pace / CRAWL);
     rimDrag = (left + right) * perWheel;
-    moment += Math.sign(u) * (right - left) * perWheel * FLAT_PULL * (CHEETAH.track / 2);
+    moment += Math.sign(u) * (right - left) * perWheel * FLAT_PULL * (setup.track / 2);
   }
   // Stability assist, off while the handbrake is held. It reins in yaw beyond what grip can hold,
   // and a tail stepping out (rotating into the slide): hard off the throttle, so a lift mid-corner
   // doesn't spin the car, and softly on it, so a handbrake flick can be held as a powered drift.
   if (!handbrake && pace > 2) {
-    const most = (1.3 * CHEETAH.gripRear * traction * G) / Math.max(pace, 5);
+    const most = (1.3 * setup.gripRear * traction * G) / Math.max(pace, 5);
     const over = Math.abs(w) - most;
     // Spinning rear wheels are past what the assist can catch: a powerful car floored mid-corner spins out.
-    const hold = 1 - spinning;
-    if (over > 0) moment -= (Math.sign(w) * inertia * over * hold) / 0.4;
-    const out = Math.abs(beta) - 0.12;
-    if (out > 0 && w * beta < 0) moment -= Math.sign(w) * inertia * out * (power ? 7 : 16) * hold;
+    const beta = Math.atan2(lat, Math.max(pace, CRAWL));
+    const out = w * beta < 0 ? Math.max(0, Math.abs(beta) - 0.12) : 0;
+    const correction = inertia * (Math.max(0, over) / 0.4 + out * (drive ? 7 : 16));
+    // Differential braking can use roughly one loaded wheel at half a track's lever arm.
+    const authority = 0.3 * (limitF + limitR) * (setup.track / 2);
+    moment -= Math.sign(w) * Math.min(correction, authority) * (1 - spinning);
   }
 
   // The chassis turns under the velocity, then the forces act.
@@ -964,9 +864,9 @@ function integrate(
   // A car shoved sideways (a T-bone) still scrubs off its slide on the tyres instead.
   if (pace < CRAWL && Math.abs(v.lateral) < 1.5) {
     const k = (1 - Math.exp(-h * 40 * (1 - pace / CRAWL) ** 2)) * Math.min(1, 1.5 - Math.abs(v.lateral));
-    const rolling = (v.speed * Math.tan(delta)) / WHEELBASE;
+    const rolling = (v.speed * Math.tan(delta)) / wheelbase;
     v.spin += (rolling - v.spin) * k;
-    v.lateral += (REAR * v.spin - v.lateral) * k;
+    v.lateral += (rear * v.spin - v.lateral) * k;
   }
   v.yaw = wrap(v.yaw - v.spin * h);
   return spinning;
@@ -1260,22 +1160,24 @@ function contactImpulse(v: VehicleState, hit: SweepHit, other?: VehicleState): (
  * `wx0, wz0, yaw0` are the world velocity and heading before the step. Traffic, which moves its
  * cars along lanes without the tyre model, calls it too so its cars dip and lean the same way.
  */
-export function settleBody(v: VehicleState, wx0: number, wz0: number, yaw0: number, dt: number): void {
+export function settleBody(v: VehicleState, wx0: number, wz0: number, yaw0: number, dt: number, setup?: CarHandling): void {
   const wx = -Math.sin(v.yaw) * v.speed + Math.cos(v.yaw) * v.lateral;
   const wz = -Math.cos(v.yaw) * v.speed - Math.sin(v.yaw) * v.lateral;
+  // Most lane traffic cruises straight. Skip the class lookup and springs until velocity changes.
+  if (wx === wx0 && wz === wz0 && v.pitch === 0 && v.roll === 0 && v.pitchRate === 0 && v.rollRate === 0) return;
+  setup ??= carSpec(v).handling ?? CHEETAH;
   const ax = (wx - wx0) / dt;
   const az = (wz - wz0) / dt;
   const mid = yaw0 + wrap(v.yaw - yaw0) / 2;
   const surge = -Math.sin(mid) * ax - Math.cos(mid) * az;
   const sway = Math.cos(mid) * ax - Math.sin(mid) * az;
-  const pitchTarget = clamp(-surge * CHEETAH.pitchGain, -MAX_PITCH, MAX_PITCH);
-  const rollTarget = clamp(-sway * CHEETAH.rollGain, -MAX_ROLL, MAX_ROLL);
-  if (v.pitch === 0 && v.roll === 0 && v.pitchRate === 0 && v.rollRate === 0 && pitchTarget === 0 && rollTarget === 0) return;
+  const pitchTarget = clamp(-surge * setup.pitchGain, -MAX_PITCH, MAX_PITCH);
+  const rollTarget = clamp(-sway * setup.rollGain, -MAX_ROLL, MAX_ROLL);
   const h = dt / SUBSTEPS;
-  const kp = CHEETAH.pitchSpring ** 2;
-  const cp = 2 * CHEETAH.pitchDamping * CHEETAH.pitchSpring;
-  const kr = CHEETAH.rollSpring ** 2;
-  const cr = 2 * CHEETAH.rollDamping * CHEETAH.rollSpring;
+  const kp = setup.pitchSpring ** 2;
+  const cp = 2 * setup.pitchDamping * setup.pitchSpring;
+  const kr = setup.rollSpring ** 2;
+  const cr = 2 * setup.rollDamping * setup.rollSpring;
   for (let n = 0; n < SUBSTEPS; n++) {
     v.pitchRate += (kp * (pitchTarget - v.pitch) - cp * v.pitchRate) * h;
     v.pitch += v.pitchRate * h;

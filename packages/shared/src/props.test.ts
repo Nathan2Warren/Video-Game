@@ -17,7 +17,7 @@ import { LUCERO_INTERIOR, LUCERO_LOOSE } from './world/club-interior';
 import { Buttons } from './movement';
 import { MAINLAND } from './world/mainland';
 import { BEACH_SETS } from './leisure/beach';
-import { CLUB_DECK, CLUB_LOOSE } from './leisure/beach-club';
+import { CLUB_DECK, CLUB_LOOSE, DANCE_FLOOR } from './leisure/beach-club';
 import { bridgeSurface, bridgesOf } from './bridge';
 import { palmTrees, signalPoses } from './world/trees';
 import { knockableProps, knockDamage, looseSeats, isSeatKind, streetLamps, knockPush, propColliders, STREET_MODEL, streetFurniture, PROP_KINDS, PROP_MAX_LAUNCH, PropField, PropKind, propGround, simulateKnock, simulateTumble, tumbleLength, tumblePose, type KnockableProp, type PropPose } from './props';
@@ -321,7 +321,8 @@ describe('the Beach Club, smashed up', () => {
   it('a car rolls up the stage step and knocks the DJ booth and a speaker', () => {
     const sim = new Simulation(CITY);
     const booth = kinds(sim, PropKind.Booth)[0]!;
-    const v = createVehicle(1, booth.x, booth.z + 7, 0); // facing -Z, north across the dance floor
+    // Start on the dance floor, clear of the pool behind it. The bumper is just short of the stage.
+    const v = createVehicle(1, booth.x, DANCE_FLOOR.z, 0);
     v.speed = 8;
     sim.setVehicle(v);
     const car = sim.vehicles.get(1)!;

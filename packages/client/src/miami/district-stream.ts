@@ -157,6 +157,8 @@ export class DistrictStream {
     for (const d of this.active.values()) {
       d.trees?.warmTextures(renderer);
       d.park?.warmTextures(renderer);
+      d.marina?.warmTextures(renderer);
+      d.rescue?.warmTextures(renderer);
     }
   }
 

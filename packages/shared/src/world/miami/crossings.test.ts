@@ -5,7 +5,7 @@ import { initPhysics, PhysicsWorld, zonePieces } from '../../physics';
 import { crossingPieces, zoneCrossings } from './crossings-physics';
 import { stationPieces } from './stations';
 import { Simulation } from '../../sim';
-import { CHEETAH, createVehicle } from '../../vehicle';
+import { CHEETAH, carSpec, createVehicle } from '../../vehicle';
 import { coastGrid } from '../coast-grid';
 import { coastWalls, SEAWALL_TOP } from '../../water';
 import { CITY_WITH_BASE } from '../military';
@@ -829,6 +829,20 @@ describe('driving the crossings end to end (AC5)', () => {
   /** Cruising speed (m/s): ~110 km/h, the speed someone takes a causeway at. */
   const CRUISE = 30;
 
+  /** Preview the tightest bend in the next 40 m. A change in unit tangent over 10 m
+   * estimates curvature, so v² times that curvature is lateral acceleration. Aim for
+   * 9 m/s², keeping at least 20 m/s even on the Venetian's sharp street turns. */
+  function cornerSpeed(road: MiamiCrossing['viaduct'], s: number): number {
+    let previous = crossingPose(road, Math.max(0, s - 10));
+    let bend = 0;
+    for (let q = s; q <= s + 40; q += 10) {
+      const next = crossingPose(road, q);
+      bend = Math.max(bend, Math.hypot(next.dx - previous.dx, next.dz - previous.dz));
+      previous = next;
+    }
+    return bend === 0 ? CRUISE : Math.max(20, Math.min(CRUISE, Math.sqrt((9 * 10) / bend)));
+  }
+
   let sim: Simulation;
   beforeAll(() => {
     // On Miami's shipped ground (#1338), as a room has it: the roads on land come down to that.
@@ -847,9 +861,11 @@ describe('driving the crossings end to end (AC5)', () => {
     const p = crossingPose(v0, s0);
     const yaw = Math.atan2(-p.dx, -p.dz);
     // Pressing into a barrier, it starts at cruising speed (a scrape at speed is the test).
-    const car = { ...createVehicle(900, p.x, p.z, yaw), y: p.h, ...(aim ? { speed: CRUISE } : {}) };
+    // Use a reserved supercar id. The traffic hash gives id 900 the compact's chassis.
+    const car = { ...createVehicle(1, p.x, p.z, yaw), y: p.h, ...(aim ? { speed: CRUISE } : {}) };
+    expect(carSpec(car).id).toBe('cheetah');
     sim.setVehicle(car);
-    const v = sim.vehicles.get(900)!;
+    const v = sim.vehicles.get(car.id)!;
     const trace: { s: number; y: number; road: number; lateral: number; speed: number }[] = [];
     let s = s0;
     const limit = Math.ceil((s1 - s0) / 8 / TICK_DT) + 600;
@@ -869,9 +885,11 @@ describe('driving the crossings end to end (AC5)', () => {
       let err = want - v.yaw;
       while (err > Math.PI) err -= 2 * Math.PI;
       while (err < -Math.PI) err += 2 * Math.PI;
-      sim.driveAI(v, { throttle: v.speed < CRUISE ? 1 : 0, steer: Math.max(-1, Math.min(1, -err * 3)) }, TICK_DT);
+      // The barrier scrape still attacks the wall at full cruise. On a normal run, ease off and brake before turns.
+      const throttle = aim ? (v.speed < CRUISE ? 1 : 0) : Math.max(-1, Math.min(1, (cornerSpeed(v0, s) - v.speed) * 0.5));
+      sim.driveAI(v, { throttle, steer: Math.max(-1, Math.min(1, -err * 3)) }, TICK_DT);
     }
-    sim.removeVehicle(900);
+    sim.removeVehicle(car.id);
     return { trace, reached: s };
   }
 
@@ -890,8 +908,8 @@ describe('driving the crossings end to end (AC5)', () => {
       for (const r of moving) expect(r.speed, `${m.data.id} at ${r.s.toFixed(0)}`).toBeGreaterThan(CRUISE * 0.6);
       for (const r of trace) {
         expect(Math.abs(r.y - r.road), `${m.data.id} height at ${r.s.toFixed(0)}`).toBeLessThan(0.3);
-        // Between its barriers wherever it has them (down on a street a driver may cut a corner).
-        if (sectionAt(m.data, r.s) !== 'land' || r.road > 0.6) expect(Math.abs(r.lateral), `${m.data.id} lateral at ${r.s.toFixed(0)}`).toBeLessThan(m.viaduct.width / 2);
+        // Stay on the carriageway even where the barriers open onto a street.
+        expect(Math.abs(r.lateral), `${m.data.id} lateral at ${r.s.toFixed(0)}`).toBeLessThan(m.viaduct.width / 2);
       }
     }
     // MI4's 12 and the 15 low bridges' carriageways (F7 #1575).

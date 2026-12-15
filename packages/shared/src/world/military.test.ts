@@ -176,7 +176,8 @@ describe('crossing the military bridge', () => {
     const predictor = new Predictor(client, 1);
     let top = 0;
     for (let i = 0; i < 30 * 8; i++) {
-      const input = { seq: i + 1, moveX: 0, moveZ: -0.7, yaw: 0, buttons: 0 };
+      // Full acceleration from rest for the eight-second crossing. The pedal now meters force.
+      const input = { seq: i + 1, moveX: 0, moveZ: -1, yaw: 0, buttons: 0 };
       predictor.apply(input);
       server.applyInput(1, input, TICK_DT);
       const v = server.vehicles.get(900)!;
