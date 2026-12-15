@@ -275,6 +275,104 @@ test('a slow second street cannot consume the first countdown or take damage bef
   }
 });
 
+test('Last Crossing requires opt-in and two live confirmations, then a split squad stays together', async ({ browser, baseURL }) => {
+  test.setTimeout(240_000);
+  const { startGameServer } = await import('../packages/server/src/game-server');
+  const world = await startGameServer({ host: '127.0.0.1', port: 0, traffic: 0, peds: 0 });
+  const slot = () => world.rooms.slots.get('last-crossing-1');
+  const errors: string[] = [];
+  const join = async (touch: boolean) => {
+    const page = await browser.newPage({ viewport: { width: 800, height: 500 }, hasTouch: touch });
+    page.on('pageerror', e => errors.push(e.message));
+    const link = touch ? 'room=last-crossing-1&touch' : 'play=crossing&notouch';
+    await page.goto(`${baseURL ?? 'http://127.0.0.1:5173'}/?${link}&quality=low&server=${encodeURIComponent(world.url)}`);
+    await expect(page.getByRole('dialog')).toContainText('Room results only');
+    expect(slot()?.room.players.size ?? 0).toBe(touch ? 1 : 0);
+    await page.getByRole('button', { name: 'Join Last Crossing' }).click();
+    await expect.poll(() => game(page, g => g?.zombies.state?.joined), { timeout: 90_000 }).toBe(true);
+    if (!touch) slot()!.room.zombies.waves.nextAt += 300 * TICK_HZ;
+    return page;
+  };
+  try {
+    const desk = await join(false), phone = await join(true);
+    const room = slot()!.room, z = room.zombies, w = z.waves;
+    const a = await game(desk, g => g.playerId), b = await game(phone, g => g.playerId);
+    const read = (page: Page) => game(page, g => g.zombies.state);
+    const put = (id: number, x: number, depth: number) => room.sim.setPlayer(id, {
+      ...room.state(id)!, x, y: 0, z: depth, vehicle: 0, vx: 0, vz: 0,
+    });
+    // Stage the wave start. Accelerate the release cadence and defeat actual scheduled arrivals.
+    const fifth = () => {
+      Object.assign(w, { phase: 'breather', wave: 4, nextAt: room.tick });
+      room.step();
+      z.allies.clear();
+      w.nextAt = room.tick + 120 * TICK_HZ;
+      for (const enemy of z.zombies.values()) enemy.downUntil = w.nextAt;
+    };
+    const clear = () => {
+      for (let i = 0; i < 120 && w.phase === 'wave'; i++) {
+        for (const enemy of z.zombies.values()) if (enemy.health > 0) z.damage(enemy.id, 9999, room.tick);
+        w.nextAt = room.tick;
+        room.step();
+      }
+      expect(w.resolved).toBe(w.quota);
+      expect(w.phase).toBe('breather');
+    };
+    const vote = async (action: string) => {
+      await expect(desk.locator('.lc-route button')).toContainText(action);
+      await desk.keyboard.down('F8');
+      try {
+        await expect.poll(async () => {
+          const c = (await read(phone))?.crossing;
+          return action === 'Delay' ? c?.delayed : c?.members.find(m => m.id === a)?.vote;
+        }).toBe(true);
+      } finally { await desk.keyboard.up('F8'); }
+    };
+    put(a, 7, -156);
+    put(b, 3, -50);
+    fifth();
+    await vote('Delay');
+    expect(z.squad.scrap).toBe(20);
+    put(a, 0, -50);
+    clear();
+    expect(w.nextAt - room.tick).toBe(20 * TICK_HZ);
+    await vote('Leave together');
+    await game(desk, g => g.dropConnection());
+    await expect.poll(async () => (await read(phone))?.crossing?.members.find(m => m.id === a)?.vote).toBe(false);
+    await expect.poll(async () => (await read(desk))?.crossing?.members.find(m => m.id === a)).toMatchObject({ away: false, vote: false });
+    expect(await game(desk, g => g.playerId)).toBe(a);
+    await vote('Leave together');
+    const touch = phone.locator('.lc-route button');
+    await expect(touch).toContainText('Leave together');
+    const rect = (await touch.boundingBox())!;
+    const cdp = await phone.context().newCDPSession(phone);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 }] });
+    try {
+      for (const page of [desk, phone]) await expect.poll(() => read(page)).toMatchObject({
+        phase: 'over', points: 125, crossing: { route: 'evacuated' },
+      });
+    } finally { await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); }
+    expect(await (await fetch(world.url + '/api/zombies/leaderboard')).json()).toEqual({ runs: [] });
+    w.nextAt = room.tick;
+    await expect.poll(() => w.phase).toBe('countdown');
+    put(a, 0, -50);
+    put(b, 7, -156);
+    fifth();
+    clear();
+    expect(w.nextAt - room.tick).toBe(10 * TICK_HZ);
+    await vote('Leave together');
+    w.nextAt = room.tick;
+    for (const page of [desk, phone]) await expect.poll(() => read(page)).toMatchObject({
+      phase: 'wave', wave: 6, joined: true, crossing: { route: 'gone', delayed: false, members: [] },
+    });
+    await setYaw(desk, Math.PI);
+    await game(desk, g => g.press('KeyW', true));
+    await expect.poll(() => room.state(a)!.z).toBeGreaterThan(-48);
+    await game(desk, g => g.press('KeyW', false));
+    expect(errors).toEqual([]);
+  } finally { await world.close(); }
+});
+
 test('moving out of range keeps the last four through a late join, reconnect and one real clear', async ({ browser, baseURL }) => {
   test.setTimeout(240_000);
   const { startGameServer } = await import('../packages/server/src/game-server');

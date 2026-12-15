@@ -28,6 +28,17 @@ Solo waves add 12 arrivals each round through wave 8. After that they add four p
 
 With three infected left, listen for a single directional rattle. The caption, bearing, distance, nearest approach and relative floor also work with sound off. A pending rise or hidden return takes priority over a distance.
 
+## Last Crossing playtest
+
+Choose **Last Crossing** under Zombie Survival or open `?play=crossing`. Read the briefing before joining. Share the room link with a partner. Regular **Play** still starts standard Survival. Last Crossing has local results only.
+
+- **Wave 2**. Help the mechanic at Pelican Fuel before the wave clears. Stand still and hold **F8** for two seconds, or hold the on-screen action on touch. Bring the mechanic to the van, stop and use **Board van**. Use **E** to drive. The mechanic takes the passenger seat. On foot, one person leads. Stop to let the mechanic out or return to a stranded mechanic to lead again. A wreck can cost you the rescue. You can finish the crossing on foot.
+- **Wave 4**. Look for the anchor south of Harbor Key. Lantern Bridge goes north. Use the southern causeway during the fight. A committed boat passage can move the pickup to the plaza.
+- **Wave 5**. Watch for the Brute's orange warning and stay out of the marked cruiser's path. Defeat every outstanding infected. At the near end of the bridge, the lift booth buys ten extra seconds once for 100 squad scrap. Bring the mechanic to shelter before leaving.
+- **After the clear**. The ferry waits ten seconds, or twenty with the booth. Get out of the vehicle and hold **Leave together** inside the lit circle. Every standing teammate must agree. Cancel, leave the circle or go down to withdraw your vote. A teammate still reconnecting blocks departure. A patient inside can travel. If time runs out, the whole squad continues into wave 6.
+
+The prototype covers the first departure. Later ferries and additional survivor stories are pending human playtesting.
+
 ## Rescue and infection
 
 A lethal hit on recoverable ground gives teammates 30 seconds to help. A passenger or driver needs clear ground within 3 m. The run ends immediately if nobody is standing. Someone downed can look around and ping with **E** or **Ping**. They keep their kit and miss clear rewards until revived. The first down or death costs the squad its flawless bonus for that fight.
