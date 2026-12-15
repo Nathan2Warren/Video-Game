@@ -16,7 +16,9 @@ name: Full suite
 # on main" issue; red leaves the tag, so the next push to main runs it again, and opens or
 # updates that issue with the failed tests and the merges since the last green run.
 #
-# Limit each matrix so a single full run can't occupy 19 runners ahead of the merge gate.
+# 12 job concurrency groups across all runs: one planner, one verdict, one image,
+# six browser slots and three performance slots. queue: max preserves other PRs'
+# pending jobs. Workflow cancellation (below) still supersedes obsolete revisions.
 
 on:
   push:
@@ -29,7 +31,7 @@ on:
 
 # On merge github.ref becomes refs/heads/main. Keep the same PR group for the close
 # event so queued and running browser jobs are cancelled even after a merge.
-# Other labels and non-PR events get independent groups. Only main's plan is serialised.
+# Other labels and non-PR events get independent groups. Planning is serialised across runs.
 concurrency:
   group: >-
     full-${{ github.event_name == 'pull_request' &&
@@ -48,19 +50,27 @@ env:
   STARTED_TAG: ci-full-started
 
 jobs:
+  # An arbitrary branch may have no PR or push run. Run the real gate for a
+  # manual dispatch. Plan is independent, so skipping this job skips no other job.
+  manual-ci:
+    if: github.event_name == 'workflow_dispatch'
+    uses: ./.github/workflows/ci.yml
+
   plan:
     name: Plan
     if: github.event_name != 'pull_request' || (github.event_name == 'pull_request' && github.event.action != 'closed' && contains(github.event.pull_request.labels.*.name, 'full-ci') && (github.event.action != 'labeled' || github.event.label.name == 'full-ci'))
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    # Includes the wait for required CI. At most one runner waits across the repository.
+    timeout-minutes: 60
     # Two pushes moments apart must not both start a full run: each plan reads the start tag
     # the previous one wrote.
     concurrency:
-      group: full-plan-${{ github.ref }}
-      cancel-in-progress: false
+      group: full-plan
+      queue: max
     permissions:
       contents: write
       checks: read
+      actions: read
     outputs:
       full: ${{ steps.decide.outputs.full }}
       carried: ${{ steps.decide.outputs.carried }}
@@ -122,6 +132,31 @@ jobs:
                 echo "::notice title=Full suite not due::Skipped: $merges merge(s) since the last green full run ($green; need $need) and $gap min since the last full run started (need $FULL_GAP_MINUTES). Nothing was tested in this run."
               fi ;;
           esac
+          if [ "$full" = true ]; then
+            # Normal CI is independent. Wait here only when a suite is due. Check the
+            # PR head (the merge commit has a different SHA), or main's push on a schedule.
+            while true; do
+              if [ "$EVENT" = workflow_dispatch ]; then
+                # Manual runs have their own required checks in this workflow.
+                result=$(gh api "repos/$GH_REPO/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" \
+                  --jq '[.jobs[] | select(.name == "CI passed" or (.name | endswith(" / CI passed")))] | max_by(.id) | .conclusion // "pending"')
+              else
+                trigger=push
+                if [ "$EVENT" = pull_request ]; then trigger=pull_request; fi
+                result=$(gh api "repos/$GH_REPO/actions/workflows/ci.yml/runs?head_sha=${AFTER:-$GITHUB_SHA}&event=$trigger" \
+                  --jq '.workflow_runs | max_by(.id) |
+                    if . == null then "missing" elif .status == "completed" then .conclusion else "pending" end')
+              fi
+              if [ "$result" = success ]; then echo "Required CI passed"; break; fi
+              # Both workflows can start together, before the CI run is visible.
+              if [ "$result" = pending ] || { [ "$result" = missing ] && [ "$SECONDS" -lt 120 ]; }; then
+                sleep 20
+              else
+                echo "::error::Required CI is $result for ${AFTER:-$GITHUB_SHA}. Full suite blocked."
+                exit 1
+              fi
+            done
+          fi
           echo "Full suite: $full"
           echo "full=$full" >> "$GITHUB_OUTPUT"
           echo "carried=$carried" >> "$GITHUB_OUTPUT"
@@ -141,56 +176,73 @@ jobs:
     name: End-to-end (${{ matrix.name }})
     needs: plan
     if: needs.plan.outputs.full == 'true'
+    concurrency:
+      # New entries without a slot share an existing group until balanced.
+      group: full-e2e-${{ matrix.slot || 6 }}
+      queue: max
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
       fail-fast: false
-      max-parallel: 7
       matrix:
         include:
           # A slow runner hit 20 minutes after test 19 of 20 in the third shard (2026-12-13).
           # Distribute the same specs across four isolated servers with one worker each.
           - name: shard 1 of 4
+            slot: 1
             args: --project=default --workers=1 --fully-parallel --shard=1/4
           - name: shard 2 of 4
+            slot: 2
             args: --project=default --workers=1 --fully-parallel --shard=2/4
           - name: shard 3 of 4
+            slot: 3
             args: --project=default --workers=1 --fully-parallel --shard=3/4
           - name: shard 4 of 4
+            slot: 4
             args: --project=default --workers=1 --fully-parallel --shard=4/4
           # The account editor and guest must load the actual character models.
           - name: accounts and character models
+            slot: 3
             args: --project=characters --workers=1
             assets: true
           # The comparison viewer and fitted hit reactions need the real rigs and clips.
           - name: damage and comparison viewer
+            slot: 6
             args: --project=damage --workers=1
             assets: true
           - name: casino, marine, basketball, friends
+            slot: 5
             args: --project=casino --no-deps --workers=1
             heavy: 1
-          # Put the two largest groups in the first seven jobs alongside the long casino walks.
+          # Entries with the same slot share one runner across all active suites.
           - name: smuggling, club, robot dog, volleyball, props, skate park, warship, truck, gun store
+            slot: 6
             args: --project=casino --no-deps --workers=1
             heavy: 5
           - name: other heavy specs
+            slot: 2
             args: --project=casino --no-deps --workers=1
             heavy: 8
           - name: water police, bank, helicopter
+            slot: 3
             args: --project=casino --no-deps --workers=1
             heavy: 2
           - name: estates, towers, stinger, bar
+            slot: 1
             args: --project=casino --no-deps --workers=1
             heavy: 3
           - name: market, mansions, spearfish, passengers, walls, tower floors
+            slot: 4
             args: --project=casino --no-deps --workers=1
             heavy: 4
           # Miami's polygon destruction alone: two servers of its own and five joins, about 7 minutes (2026-12-12).
           - name: miami destruction
+            slot: 5
             args: --project=casino --no-deps --workers=1
             heavy: 6
           # Four return trips with two real clients put the first default shard over 20 minutes.
           - name: ferry round trips
+            slot: 6
             args: --project=casino --no-deps --workers=1
             heavy: 7
     steps:
@@ -233,6 +285,9 @@ jobs:
     name: Performance budget (${{ matrix.name }})
     needs: plan
     if: needs.plan.outputs.full == 'true'
+    concurrency:
+      group: full-perf-${{ matrix.slot || 3 }}
+      queue: max
     runs-on: ubuntu-latest
     # A job limit, not a budget: the tests' own timeouts and the budgets inside them are unchanged. The server/low/streaming
     # job runs the server perf, an asset and client build (~5 min) and two client tests one after another: green runs took
@@ -240,23 +295,28 @@ jobs:
     timeout-minutes: 30
     strategy:
       fail-fast: false
-      max-parallel: 4
       matrix:
         include:
           # Start the long tests first. Move Miami views to the shorter Medium job
           # so one runner doesn't spend 17 minutes on the two Low views tests.
           - name: soak
+            slot: 1
             args: "--grep-invert 'low:|low views:|medium: first download|miami districts'"
           - name: medium tier and Miami views
+            slot: 2
             args: "-g 'medium: first download|low views: .*real Miami'"
           - name: Miami districts, medium
+            slot: 3
             args: "-g 'miami districts medium'"
           - name: server, low tier, streaming
+            slot: 3
             server: true
             args: "-g 'low:'"
           - name: low tier views
+            slot: 2
             args: "-g 'low views:' --grep-invert 'low views: .*real Miami'"
           - name: Miami districts, low
+            slot: 1
             args: "-g 'miami districts (production|low)'"
     steps:
       - uses: actions/checkout@v5
@@ -288,6 +348,9 @@ jobs:
     name: Production image
     needs: plan
     if: needs.plan.outputs.full == 'true'
+    concurrency:
+      group: full-image
+      queue: max
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
@@ -315,8 +378,12 @@ jobs:
   # The full suite's verdict. On main it moves the green tag or files the failure.
   verdict:
     name: Full suite passed
-    if: always() && (needs.plan.outputs.full == 'true' || needs.plan.outputs.carried == 'true')
+    if: >-
+      !cancelled() && needs.plan.result == 'success' && (needs.plan.outputs.full == 'true' || needs.plan.outputs.carried == 'true')
     needs: [plan, e2e, perf, image]
+    concurrency:
+      group: full-verdict
+      queue: max
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

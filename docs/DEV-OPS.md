@@ -20,23 +20,27 @@ Accounts (O2, `server/src/accounts/`, `docs/ONLINE.md`): off unless `GOOGLE_CLIE
 
 ## CI
 
-**`ci.yml` is the merge gate.** Each PR, merge group and push to `main` runs four Vitest shards. Shard 1 runs lint first. Shard 2 runs the four server suites with wall-clock assertions on a single worker before its parallel tests. Shard 4 checks the PR protocol version against the merge commit's first parent and runs typecheck. The required `CI passed` job succeeds only when all four shards succeed.
+**`ci.yml` is the merge gate.** Each PR, merge group and push to `main` runs four Vitest shards. Shard 1 runs lint first. Shard 2 runs four server suites with wall-clock assertions and the long vehicle simulation suite on a single worker before its parallel tests. Shard 4 checks the PR protocol version against the merge commit's first parent and runs typecheck. The required `CI passed` job succeeds only when all four shards succeed.
 
 To reproduce shard 2 locally, use the same file list as the workflow. For another shard, change `2/4` and omit the single-worker command.
 
 ```bash
-timed=(packages/server/src/{birds,casino,cay-scrub,pursuit}.test.ts)
+timed=(packages/server/src/{birds,casino,cay-scrub,pursuit,rockets}.test.ts)
 pnpm test --maxWorkers=1 "${timed[@]}"
 pnpm test --shard=2/4 --maxWorkers=4 "${timed[@]/#/--exclude=}"
 ```
 
-**`full-suite.yml`** runs four default browser shards and eight heavy groups (see `E2E_HEAVY_GROUP` in `playwright.config.ts`), six performance jobs and the production image at Render's 0.5 CPU / 512 MB. At most seven browser jobs and four performance jobs run at once per suite, alongside the image. This limits how much of the runner pool a single suite can occupy. Miami's Low views share the shorter Medium job. The other Low views run separately.
+**`full-suite.yml`** runs four default browser shards, the character and damage checks with built assets, eight heavy groups (see `E2E_HEAVY_GROUP` in `playwright.config.ts`), six performance jobs and the production image at Render's 0.5 CPU / 512 MB. Miami's Low views share the shorter Medium job. The other Low views run separately.
+
+**Required CI goes first.** When a full run is due, Plan waits for CI on the PR head or the push to `main` for that commit, including on the daily schedule. A manual full run calls `ci.yml` on the selected ref and waits for its verdict. Only a pass releases the browser, performance and image jobs and starts the cooldown on `main`. Missing, failed or cancelled CI blocks the run. At most one planner waits on a runner, with a 60-minute job limit.
+
+All full runs share 12 concurrency groups across the repository. Browser jobs share six slots and performance jobs share three. Matrix entries with the same `slot` in each suite run one at a time across all branches. Assign new entries to an existing slot. If omitted, the defaults are browser slot 6 and performance slot 3. Plan, the image and the verdict each have one slot. [GitHub's `queue: max`](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency) keeps up to 100 pending jobs per group. Overlapping full runs can take longer, leaving room for two four-shard CI runs in a 20-runner pool. Required CI uses separate groups. Other workflows can still use that capacity.
 
 The full suite runs on `main` once 10 or more merges have landed since the `ci-full-green` tag and at least 60 minutes have passed since the last full run started (both are settings at the top of the file), daily if `main` changed, on demand (Actions > Full suite > Run workflow, any branch), and on a PR labelled `full-ci`. A labelled PR's push that only brings in main carries the last green verdict over instead of re-running, and closing the PR cancels its run. Green moves `ci-full-green`. Red leaves it, so the next push re-runs the full suite, and opens or updates the "Full CI failing on main" issue with the failed tests and the merges since the last green run. **A red full run on `main` is a top-priority fix.** Render deploys a commit once its checks pass, so a commit that triggers the full suite deploys only after it is green. Never merge with CI red, and never skip, disable or loosen a test to get it green.
 
 **`draw-calls.yml`** runs on PRs that change the client, world layout or assets (one runner, about four minutes, not part of the gate): it measures Low-tier draw calls at the perf spawn and reports them against main's, by scene group, in the job summary. It fails only over the 300 budget; keep main under 270 (see Budgets in `docs/PLAN.md`).
 
-**When to wait for the full suite.** Simultaneous full suites can still queue the merge gate behind browser jobs. Use the label only for PRs that need it.
+**When to wait for the full suite.** Use the label only for PRs that need it.
 
 - **Merge on `CI passed` alone** (no label) for gameplay, content, art, UI, docs and anything else the unit tests cover. `main`'s own full run catches the rest within ten merges.
 - **Label `full-ci` and wait for `Full suite passed`** when the PR changes netcode or prediction (`shared/net`, snapshots, reconciliation), an e2e or perf spec or its config, a perf budget or the server tick's hot path, or the CI workflows.
