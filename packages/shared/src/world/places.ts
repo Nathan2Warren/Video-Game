@@ -219,6 +219,8 @@ export const PLACES: readonly PlaceSpec[] = [
   { id: 'park-centrale', name: 'Miami: Park Centrale, 640 Ocean Drive', ...mi(48, -182), look: mi(7.7, -189.9) },
   { id: 'majestique', name: 'Miami: The Majestique, 660 Ocean Drive', ...mi(54, -215), look: mi(13.8, -222.4) },
   { id: 'avalone', name: 'Miami: The Avalone, 700 Ocean Drive', ...mi(60, -247), look: mi(20.2, -255.0) },
+  { id: 'casa-casualina', name: 'Miami: Casa Casualina, 1116 Ocean Drive', ...mi(170, -808), look: mi(140.4, -813.3) },
+  { id: 'carlysle', name: 'Miami: The Carlysle, 1250 Ocean Drive', ...mi(210, -1005), look: mi(178.5, -1011) },
   { id: 'deacon', name: 'Miami: The Deacon, 720 Ocean Drive', ...mi(64, -270), look: mi(24.7, -277.2) },
   { id: 'watson-island', name: 'Miami: Watson Island', ...MIAMI_SPOTS.watsonIsland },
   { id: 'star-island', name: 'Miami: Star Island', ...mi(-1870, -314) },

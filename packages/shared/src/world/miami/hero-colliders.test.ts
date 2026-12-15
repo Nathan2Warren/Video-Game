@@ -149,17 +149,20 @@ describe('walking into the hero hotels from Ocean Drive (issue #1573)', () => {
       expect(ahead, `${h.key} still moving`).toBeLessThan(0.05);
       expect(insideRing(ring, me().x, me().z), `${h.key}: walked into it`).toBe(false);
       const gap = ringDistance(ring, me().x, me().z);
-      if (h.key === 'clevelander') {
-        // The Brooklyner's front on Ocean Drive is its pool deck: the deck's low wall stops a walker (steps at its gaps).
-        const walls = record(h.key).site!.flatMap((it) => (it.type === 'wall' ? [it.points] : []));
+      const r = record(h.key);
+      const porch = heroColliders(r, footprint(r.buildingId)).find((s) => s.kind === 'porch');
+      const walls = (r.site ?? []).flatMap((it) => (it.type === 'wall' ? [it.points] : []));
+      // A proud bay stands the wall's face this far out of the drawn ring.
+      const proud = Math.max(0, ...r.faces.flatMap((f) => (f.bays ?? []).map((b) => b.out ?? 0)));
+      if (!porch && walls.length) {
+        // A front behind its own forecourt or deck (the Brooklyner's pool deck, Casa Casualina's garden wall, the
+        // Carlysle's terrace): the walker is stopped by the low wall, or walks in at a gap and up to the building.
         const wallGap = Math.min(...walls.flatMap((pts) => pts.slice(1).map((b, i) => ringDistance([pts[i]!, b], me().x, me().z))));
-        expect(wallGap, `${h.key}: stopped ${wallGap.toFixed(2)} m from its deck's wall`).toBeLessThan(0.6);
+        expect(Math.min(wallGap - 0.6, gap - 0.4 - proud), `${h.key}: stopped ${wallGap.toFixed(2)} m from its site wall and ${gap.toFixed(2)} m from the building`).toBeLessThan(0);
       } else {
         // At the wall: the body's radius (0.3 m) and a proud bay's depth (up to 0.3 m) from the drawn face.
         expect(gap, `${h.key}: stopped ${gap.toFixed(2)} m from its wall`).toBeLessThan(0.7);
         // Up its porch steps: standing on the record's own porch top (0.30 m at the Avalone to 0.6 m and more at others).
-        const r = record(h.key);
-        const porch = heroColliders(r, footprint(r.buildingId)).find((s) => s.kind === 'porch');
         expect(porch, `${h.key}: has a porch`).toBeDefined();
         expect(porch!.y1, `${h.key}: a porch you step up onto`).toBeGreaterThan(0.2);
         expect(me().y, `${h.key}: up its porch steps`).toBeCloseTo(porch!.y1, 1);

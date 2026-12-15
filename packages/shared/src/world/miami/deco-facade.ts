@@ -255,6 +255,24 @@ export interface RooftopSpec {
   /** A stucco stair bulkhead (default true: placed from the building id); a `[x, z]` point (packet-local metres, on the roof) stands it there. */
   bulkhead?: boolean | [number, number];
   colour?: ColourRef;
+  /**
+   * A pitched clay-tile roof instead of the flat deck's coping (a Mediterranean Revival house among the Deco): tile
+   * slopes rise `rise` m (default 1) over `run` m in from the walls (default 2.6) to a flat tiled top, and the eaves
+   * overhang the walls by `overhang` (default 0.5). `colour` is the tile (default the record's accent).
+   */
+  tile?: TileRoofSpec;
+}
+
+export interface TileRoofSpec {
+  rise?: number;
+  run?: number;
+  overhang?: number;
+  colour?: ColourRef;
+}
+
+/** A tile roof's sizes with their defaults. */
+export function tileRoofOf(t: TileRoofSpec): { rise: number; run: number; overhang: number } {
+  return { rise: t.rise ?? 1, run: t.run ?? 2.6, overhang: t.overhang ?? 0.5 };
 }
 
 /**
@@ -686,6 +704,13 @@ export function checkFacade(r: FacadeShape & { refs?: FacadeRecord['refs'] }, ou
   // edges, on the footprint.
   for (const [name, top, ring] of [['the rooftop', r.rooftop, outline] as const, ...(r.volumes ?? []).map((v, i) => [`volume ${i}'s rooftop`, v.rooftop, v.outline ?? outline] as const)]) {
     const at = top?.bulkhead;
+    if (top?.tile) {
+      const t = tileRoofOf(top.tile);
+      if (!(t.rise >= 0.3 && t.rise <= 3)) errs.push(`${r.key}: ${name}'s tile roof rises ${t.rise} m (0.3 to 3)`);
+      if (!(t.run >= 0.5 && t.run <= 6)) errs.push(`${r.key}: ${name}'s tile roof runs ${t.run} m in (0.5 to 6)`);
+      if (!(t.overhang >= 0 && t.overhang <= 1.5)) errs.push(`${r.key}: ${name}'s tile eaves overhang ${t.overhang} m (0 to 1.5)`);
+      if ((top.units ?? 3) > 0 || (top.bulkhead ?? true) !== false) errs.push(`${r.key}: ${name} has a tile roof, which covers the deck: set units 0 and bulkhead false`);
+    }
     if (Array.isArray(at) && !(at.length === 2 && insideRing(ring, at[0], at[1]))) errs.push(`${r.key}: ${name} stands its bulkhead at (${at.join(', ')}), off ${ring === outline ? 'the footprint' : 'its outline'}`);
   }
   for (const ref of colourRefs(r)) if (!HEX.test(ref) && r.colours[ref as keyof FacadeColours] === undefined) errs.push(`${r.key}: colour '${ref}' is neither #rrggbb nor one of the record's colours`);
@@ -859,9 +884,11 @@ export function colourRefs(r: FacadeShape): ColourRef[] {
   }
   add(r.wash?.colour);
   add(r.rooftop?.colour);
+  add(r.rooftop?.tile?.colour);
   for (const v of r.volumes ?? []) {
     add(v.colour);
     add(v.rooftop?.colour);
+    add(v.rooftop?.tile?.colour);
   }
   return out;
 }
@@ -1252,6 +1279,14 @@ export function heroColliders(record: FacadeGeometry, footprint: Pick<HeroFootpr
     solid('mass', [ring], y0, dk);
     // The parapet as far as its coping reaches: 0.05 m proud outside, 0.03 m past its inner face, 0.07 m over the roof.
     solid('parapet', [insetLayoutRing(ring, -0.05, L.sign), insetLayoutRing(ring, PARAPET + 0.03, L.sign)], dk, rf + 0.07);
+    // A tile roof is solid as drawn, so whoever lands on it stands on the tiles and not on the deck under them.
+    if (spec.tile) {
+      // Its slopes as terraces no taller than a step a walker climbs, each at its band's mid height.
+      const t = tileRoofOf(spec.tile);
+      const n = Math.ceil(t.rise / 0.17);
+      for (let k = 0; k < n; k++) solid('mass', [insetLayoutRing(ring, Math.max(0.2, (t.run * k) / n), L.sign)], dk, rf + (t.rise * (k + 0.5)) / n);
+      solid('mass', [insetLayoutRing(ring, t.run, L.sign)], dk, rf + t.rise);
+    }
     const top = rooftopLayout(r, L, inner, spec, seed, under);
     // The bulkhead to the edge of its cap.
     if (top.bulkhead) wbox('roofbox', top.bulkhead.x, top.bulkhead.z, top.bulkhead.hw + 0.1, top.bulkhead.hd + 0.1, top.yaw, dk, dk + top.bulkhead.h + 0.1);

@@ -94,7 +94,7 @@ export function heroDataText(doc: HeroFootprintDoc = heroFootprints()): string {
 // sign support and site records. Heights on palms and umbrellas and their turns are purely decorative.
 const COLLISION_FIELDS = [
   'key', 'buildingId', 'floors', 'groundM', 'floorToFloorM', 'parapetM', 'corners', 'at', 'radius',
-  'rooftop', 'units', 'bulkhead', 'volumes', 'from', 'to', 'outline', 'faces', 'defaultFace', 'edge',
+  'rooftop', 'units', 'bulkhead', 'tile', 'rise', 'run', 'volumes', 'from', 'to', 'outline', 'faces', 'defaultFace', 'edge',
   'bays', 'w', 'top', 'features', 'type', 'u', 'u0', 'u1', 'out', 'y', 'y0', 'y1', 'shape', 'depth',
   'steps', 'inset', 'h', 'thick', 'rail', 'columns', 'wrap', 'site', 'points', 'x', 'z', 'd', 'yaw', 'r', 'table',
 ];
