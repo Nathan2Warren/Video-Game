@@ -1,0 +1,578 @@
+import { devices, expect, test, type Page } from './fixtures';
+
+type Actor = { id: number; x: number; z: number; health: number };
+interface Debug {
+  snapshots: number;
+  view: number[] | null;
+  renderInfo(): { geometries: number; textures: number };
+  dropConnection(): void;
+  damagePreview: { sites: { key: string; stage: number }[]; tick: number; groups: number; generation: number; pending: number; wounds: number } | null;
+  playerId: number;
+  room: string;
+  bufferTicks: { latest: number };
+  worldAt(tick: number): { players: Actor[]; peds: Actor[] } | null;
+  peds: Actor[];
+  pedsWarm: boolean;
+  holdFrames: boolean;
+  vehicles: { id: number; x: number; z: number; slumped?: boolean }[];
+  hits: { tick: number; target: number; shooter: number; zone: number; head: boolean }[];
+  aim(x: number, y: number, z: number): boolean;
+  press(code: string, down: boolean): void;
+  seatHead(id: number): [number, number, number];
+  seatedShot(id: number, from: number[], to: number[]): void;
+  driverReaction(id: number): { x: number; z: number; headless: boolean } | null;
+  goreChoice: { setting: string; source: string; tier: string };
+  gore: { splats: number; runs: number; hits: number; drops: number; pools: number } | null;
+  carGlass: { marks: number; blood: number; pebbles: number };
+  goreHit(x: number, y: number, z: number, dx: number, dz: number): void;
+  goreMark(x: number, y: number, z: number, nx: number, ny: number, nz: number): void;
+  goreWound(key: string, from: number[], to: number[]): boolean;
+  wounds: number | null;
+  woundsOn(key: string): unknown[];
+  severed(key: string): string[];
+  dismember: { cuts: number } | null;
+}
+type GameWindow = Window & { __game: Debug };
+const home = 'http://127.0.0.1:5173/';
+const ready = (page: Page) => page.waitForFunction(() => (window as GameWindow).__game?.snapshots > 5, undefined, { timeout: 90_000 });
+const leave = async (page: Page) => {
+  await page.locator('.rb button[aria-label="Settings"]').click();
+  await page.locator('.sm-leave').click();
+  await expect(page.locator('.home-play')).toBeVisible();
+};
+const choice = (page: Page) => page.evaluate(() => (window as GameWindow).__game.goreChoice);
+
+test('keyboard selection persists and a launch override never overwrites it', async ({ page }) => {
+  await page.goto(home + '?gore=invalid');
+  const select = page.getByRole('combobox', { name: 'Gore' });
+  await expect(select).toHaveValue('full');
+  await select.press('e');
+  await expect(select).toHaveValue('extreme');
+  await expect(page.locator('#home-gore-help')).toContainText('same effects as Full');
+  await page.reload();
+  await expect(select).toHaveValue('extreme');
+  await page.goto(home + '?gore=off');
+  await expect(select).toHaveValue('off');
+  await expect(select).toBeDisabled();
+  await expect(page.locator('#home-gore-help')).toContainText('Locked by this link');
+  expect(await page.evaluate(() => localStorage.getItem('gore'))).toBe('extreme');
+});
+
+test('touch selection survives blocked storage, Auto resolution, room entry and return', async ({ browser }) => {
+  test.setTimeout(150_000);
+  const page = await (await browser.newContext({ ...devices['iPhone 13'], deviceScaleFactor: 1 })).newPage();
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'localStorage', { get() { throw new DOMException('Blocked', 'SecurityError'); } });
+  });
+  await page.goto(home + '?webgl&damagePreview=1');
+  const select = page.getByRole('combobox', { name: 'Gore' });
+  await select.tap();
+  await select.selectOption('reduced');
+  await page.locator('.home-play').tap();
+  // Portrait shows the game's rotate prompt over the in-room controls.
+  await page.setViewportSize({ width: 844, height: 390 });
+  await ready(page);
+  expect(await page.evaluate(() => (window as GameWindow).__game.damagePreview)).not.toBeNull();
+  expect(await choice(page)).toEqual({ setting: 'reduced', source: 'memory', tier: 'low' });
+  const effects = await page.evaluate(() => {
+    const g = (window as GameWindow).__game;
+    const car = g.vehicles.find((v) => v.id === 1)!;
+    const [x, y, z] = g.seatHead(car.id);
+    g.seatedShot(car.id, [x + 6, y, z], [x, y, z]);
+    g.goreMark(1, 1, 0, -1, 0, 0);
+    for (let i = 0; i < 20; i++) g.goreHit(6.5, 1.2, 30, 0, -1);
+    return { blood: g.carGlass.blood, marks: g.gore, wounds: g.wounds, cuts: g.dismember };
+  });
+  expect(effects).toMatchObject({ blood: 0, marks: { splats: 8, hits: 20, runs: 0, drops: 0 }, wounds: null, cuts: null });
+  await leave(page);
+  await expect(select).toHaveValue('reduced');
+});
+
+async function join(page: Page, server: string, setting: string, preview = false, peer?: Page) {
+  await page.goto(home + '?play&quality=low&webgl&server=' + encodeURIComponent(server) + '&gore=' + setting + (preview ? '&damagePreview=1' : ''));
+  await ready(page);
+  // Let the new client compile the full cast without blocking the peer's socket.
+  const hold = (on: boolean) => peer?.evaluate(v => { (window as GameWindow).__game.holdFrames = v; }, on);
+  await hold(true);
+  try {
+    await page.waitForFunction(() => {
+      const g = (window as GameWindow).__game;
+      return g?.pedsWarm && g.peds.some((p) => p.x === 8.5 && p.z === 30);
+    }, undefined, { timeout: 60_000 });
+  } finally {
+    await hold(false);
+  }
+  expect(await page.evaluate(() => !!(window as GameWindow).__game.damagePreview)).toBe(preview);
+  expect(await choice(page)).toMatchObject({ setting, source: 'url' });
+}
+
+const stateAt = (page: Page, tick: number, shooter: number, target: number) => page.evaluate(({ tick, shooter, target }) => {
+  const w = (window as GameWindow).__game.worldAt(tick);
+  const actor = w?.players.find((p) => p.id === shooter);
+  const ped = w?.peds.find((p) => p.id === target);
+  return actor && ped && { tick, player: [actor.x, actor.z, actor.health], ped: [ped.x, ped.z, ped.health] };
+}, { tick, shooter, target });
+
+test('Off and Full see the same driver reaction, confirmed hit and movement. Extreme inherits Full in a fresh world', async ({ browser }) => {
+  test.setTimeout(360_000);
+  const { startGameServer } = await import('../packages/server/src/game-server');
+  const world = await startGameServer({
+    host: '127.0.0.1', port: 0, spawn: { x: 6.5, z: 36, yaw: 0 },
+    pedAt: { x: 6.5, z: 30, yaw: Math.PI }, carAt: { x: 1, z: 30, yaw: 0, driver: 1 },
+  });
+  // A second bystander stays upright for the same wound fixture after the rejoin.
+  const bystander = world.room.peds.post(8.5, 30, Math.PI, 0);
+  const open = async () => (await browser.newContext({ viewport: { width: 640, height: 400 }, deviceScaleFactor: 0.5 })).newPage();
+  const a = await open();
+  const b = await open();
+  const errors: string[] = [];
+  for (const page of [a, b]) page.on('pageerror', (e) => errors.push(e.message));
+  try {
+    await join(a, world.url, 'off', true);
+    await join(b, world.url, 'full', false, a);
+    const { id, car, target, health } = await a.evaluate(() => {
+      const g = (window as GameWindow).__game;
+      const ped = g.peds.find((p) => p.x === 6.5 && p.z === 30)!;
+      const car = g.vehicles.find((v) => Math.abs(v.x - 1) < 0.2 && Math.abs(v.z - 30) < 0.2)!;
+      return { id: g.playerId, car: car.id, target: ped.id, health: ped.health };
+    });
+    // Pushes and glass fragments expire independently of the socket barrier.
+    // Observe both tabs from before the first input through the final release.
+    const observe = (page: Page) => page.evaluateHandle(id => {
+      const g = (window as GameWindow).__game;
+      const seen = { reaction: g.driverReaction(id), pebbles: g.carGlass.pebbles, timer: 0 };
+      seen.timer = window.setInterval(() => {
+        seen.reaction ??= g.driverReaction(id);
+        seen.pebbles = Math.max(seen.pebbles, g.carGlass.pebbles);
+      }, 50);
+      return seen;
+    }, car);
+    const [firstView, secondView] = await Promise.all([observe(a), observe(b)]);
+    // Both events below go through the live room. Only the later rejoin uses local fixtures.
+    await a.evaluate((car) => {
+      const g = (window as GameWindow).__game;
+      g.aim(...g.seatHead(car));
+      g.press('Mouse0', true);
+    }, car);
+    const stop = () => a.evaluate(() => (window as GameWindow).__game.press('Mouse0', false));
+    await a.waitForFunction((id) => (window as GameWindow).__game.vehicles.some((v) => v.id === id && v.slumped), car, { timeout: 25_000 }).finally(stop);
+    const cabin = (page: Page) => page.evaluate(() => {
+      const g = (window as GameWindow).__game;
+      return { room: g.room, glass: g.carGlass, ground: g.gore };
+    });
+    const finish = (view: typeof firstView) => view.evaluate(seen => {
+      clearInterval(seen.timer);
+      return { reaction: seen.reaction, pebbles: seen.pebbles };
+    });
+    await b.waitForFunction((id) => (window as GameWindow).__game.vehicles.some((v) => v.id === id && v.slumped), car, { timeout: 25_000 });
+    // Both sockets can see the slump before the last held input has arrived. Compare glass
+    // after both have received the later snapshot, or one may still show a now shattered pane.
+    const latestTick = (page: Page) => page.evaluate(() => (window as GameWindow).__game.bufferTicks.latest);
+    const afterRelease = Math.max(...await Promise.all([latestTick(a), latestTick(b)])) + 2;
+    await Promise.all([a, b].map(page => page.waitForFunction(tick =>
+      (window as GameWindow).__game.bufferTicks.latest >= tick, afterRelease)));
+    const [off, full, offEvent, fullEvent] = await Promise.all([cabin(a), cabin(b), finish(firstView), finish(secondView)]);
+    console.log('Confirmed driver event', { off, full, offEvent, fullEvent });
+    expect(off.room).toBe(full.room);
+    expect(fullEvent.reaction).not.toBeNull();
+    expect(offEvent.reaction).toMatchObject({ x: fullEvent.reaction!.x, z: fullEvent.reaction!.z, headless: false });
+    expect(off.glass.blood).toBe(0);
+    expect(full.glass.blood).toBeGreaterThan(0);
+    // A shattered side window loses its cracks and drops pebbles instead.
+    expect(off.glass.marks + offEvent.pebbles).toBeGreaterThan(0);
+    expect(full.glass.marks - full.glass.blood + fullEvent.pebbles).toBeGreaterThan(0);
+    expect(full.glass.marks - full.glass.blood).toBe(off.glass.marks);
+    expect(off.ground).toBeNull();
+    expect(full.ground).toMatchObject({ splats: 0, hits: 0 });
+    await a.evaluate(() => {
+      const g = (window as GameWindow).__game;
+      const marker = document.querySelector('.hud-hit')!;
+      const watch = new MutationObserver(() => {
+        if (marker.classList.contains('on')) {
+          marker.setAttribute('data-flashed', 'yes');
+          watch.disconnect();
+        }
+      });
+      watch.observe(marker, { attributes: true, attributeFilter: ['class'] });
+      g.aim(6.5, 1.2, 30);
+      g.press('Mouse0', true);
+    });
+    const hit = (page: Page) => page.evaluate((id) => (window as GameWindow).__game.hits.find((h) => h.target === id), target);
+    await expect.poll(() => hit(a), { timeout: 25_000 }).toBeTruthy().finally(stop);
+    const event = (await hit(a))!;
+    expect(event.shooter).toBe(id);
+    await expect(a.locator('.hud-hit')).toHaveAttribute('data-flashed', 'yes');
+    await expect.poll(() => hit(b)).toEqual(event);
+    const effects = (page: Page) => page.evaluate((key) => {
+      const g = (window as GameWindow).__game;
+      return { hits: g.gore?.hits ?? 0, wounds: g.woundsOn(key).length, cuts: g.dismember?.cuts ?? null, severed: g.severed(key) };
+    }, 'n' + target);
+    expect(await effects(a)).toEqual({ hits: 0, wounds: 0, cuts: null, severed: [] });
+    expect((await effects(b)).wounds).toBeGreaterThan(0);
+    const before = await a.evaluate(() => (window as GameWindow).__game.bufferTicks.latest);
+    await a.evaluate(() => (window as GameWindow).__game.press('KeyW', true));
+    await expect.poll(async () => {
+      const t = await a.evaluate(() => (window as GameWindow).__game.bufferTicks.latest);
+      return t > before && ((await stateAt(a, t, id, target))?.player[1] ?? Infinity) < 35.5;
+    }, { timeout: 15_000 }).toBe(true);
+    await a.evaluate(() => (window as GameWindow).__game.press('KeyW', false));
+    const latest = (page: Page) => page.evaluate(() => (window as GameWindow).__game.bufferTicks.latest);
+    // Sample a tick after both sockets have seen motion. Rendered frames may be several ticks apart.
+    const moved = await latest(a);
+    await expect.poll(() => latest(b), { timeout: 10_000 }).toBeGreaterThanOrEqual(moved);
+    const tick = Math.min(await latest(a), await latest(b));
+    const [first, second] = await Promise.all([stateAt(a, tick, id, target), stateAt(b, tick, id, target)]);
+    expect(first).toBeDefined();
+    expect(first!.ped[2]).toBeLessThan(health);
+    expect(first!.player[1]).toBeLessThan(36);
+    expect(second).toEqual(first);
+    console.log('Shared event and authoritative state', { event, first, second, effects: await effects(b) });
+    // The same scene and IDs on a new world must start with no previous attachments or pending cuts.
+    await leave(b);
+    await b.locator('.home-play').click();
+    await ready(b);
+    expect(await effects(b)).toEqual({ hits: 0, wounds: 0, cuts: 0, severed: [] });
+    expect((await cabin(b)).glass.blood).toBe(0);
+    await join(a, world.url, 'extreme', true);
+    expect((await choice(b)).setting).toBe('full');
+    for (const page of [a, b]) {
+      const state = await page.evaluate((id) => {
+        const g = (window as GameWindow).__game;
+        const [x, y, z] = g.seatHead(id);
+        g.seatedShot(id, [x + 6, y, z], [x, y, z]);
+        return { marks: g.carGlass.blood, wounds: g.wounds, cuts: g.dismember?.cuts };
+      }, car);
+      expect(state.marks).toBeGreaterThan(0);
+      expect(state).toMatchObject({ wounds: 0, cuts: 0 });
+      await expect.poll(() => page.evaluate((id) => {
+        const g = (window as GameWindow).__game;
+        const key = 'n' + id;
+        if (!g.woundsOn(key).length) g.goreWound(key, [8.5, 1.2, 34], [8.5, 1.2, 30]);
+        return g.woundsOn(key).length;
+      }, bystander), { timeout: 20_000 }).toBe(1);
+    }
+    expect(errors).toEqual([]);
+  } finally {
+    await Promise.all([a.context().close(), b.context().close()]);
+    await world.close();
+  }
+});
+
+test('preview and normal clients receive the same room event once and reset their local effects', async ({ browser }, info) => {
+  test.setTimeout(360_000);
+  const { startGameServer } = await import('../packages/server/src/game-server');
+  const world = await startGameServer({
+    host: '127.0.0.1', port: 0, spawn: { x: 6.5, z: 36, yaw: 0 },
+    pedAt: { x: 6.5, z: 30, yaw: Math.PI }, dayStartHour: 14, dayLength: 0,
+  });
+  world.room.peds.post(8.5, 30, Math.PI, 0);
+  const open = async () => (await browser.newContext({ viewport: { width: 800, height: 450 }, deviceScaleFactor: 1 })).newPage();
+  const normal = await open();
+  const preview = await open();
+  const errors: string[] = [];
+  for (const page of [normal, preview]) page.on('pageerror', (e) => errors.push(e.message));
+  try {
+    await join(normal, world.url, 'full');
+    await join(preview, world.url, 'full', true, normal);
+    const counts = (page: Page) => page.evaluate(() => (window as GameWindow).__game.damagePreview);
+    expect(await counts(normal)).toBeNull();
+    const before = await counts(preview);
+    expect(before).toMatchObject({ groups: 0, pending: 0, wounds: 0, cutsPending: 0 });
+    const target = await normal.evaluate(() => (window as GameWindow).__game.peds.find((p) => p.x === 6.5 && p.z === 30)!.id);
+    await normal.evaluate(id => {
+      const g = (window as GameWindow).__game;
+      g.aim(6.5, 1.2, 30);
+      g.press('Mouse0', true);
+      // Release on the first confirmation even if Playwright is waiting on the other tab.
+      const release = window.setInterval(() => {
+        if (!g.hits.some(h => h.target === id)) return;
+        g.press('Mouse0', false);
+        clearInterval(release);
+      }, 20);
+    }, target);
+    const read = (page: Page) => page.evaluate((id) => {
+      const g = (window as GameWindow).__game;
+      return { hits: g.hits.filter((h) => h.target === id), wounds: g.woundsOn('n' + id).length, ground: g.gore?.hits,
+        tick: g.bufferTicks.latest, counts: g.damagePreview };
+    }, target);
+    await expect.poll(async () => (await read(normal)).hits.length, { timeout: 25_000 }).toBeGreaterThan(0)
+      .finally(() => normal.evaluate(() => (window as GameWindow).__game.press('Mouse0', false)));
+    await expect.poll(async () => (await read(preview)).wounds, { timeout: 10_000 }).toBeGreaterThan(0);
+    await normal.evaluate(() => (window as GameWindow).__game.view = [6.35, 2.4, 32.5, 6.5, 0.55, 30]);
+    await preview.evaluate(() => (window as GameWindow).__game.view = [6.35, 2.4, 32.5, 6.5, 0.55, 30]);
+    // Let the released input and any in-flight events reach both sockets. Read hits, sites
+    // and counters in the same frame on each client, including in the evidence log.
+    const settled = (await read(normal)).tick + 12;
+    for (const page of [normal, preview]) {
+      await expect.poll(async () => (await read(page)).tick, { timeout: 15_000 }).toBeGreaterThanOrEqual(settled);
+    }
+    const [baseline, state] = await Promise.all([read(normal), read(preview)]);
+    expect(state.hits).toEqual(baseline.hits);
+    // A second hit in the same fitted spot advances its stage without allocating a second wound.
+    const after = state.counts!;
+    const sites = after.sites.filter(site => site.key === 'n' + target);
+    expect(sites).toHaveLength(state.wounds);
+    expect(sites.reduce((sum, site) => sum + site.stage, 0)).toBe(state.hits.length);
+    expect(after.groups).toBe(state.hits.length);
+    expect(after.pending).toBe(0);
+    console.log('Same room', { normal: baseline, preview: state, first: state.hits[0], stages: sites.map(s => s.stage) });
+    await Promise.all([normal, preview].map(async (page) => {
+      await page.evaluate(async () => {
+        for (let n = 0; n < 12; n++) await new Promise(requestAnimationFrame);
+      });
+      await page.screenshot({ path: info.outputPath(page === normal ? 'normal.jpg' : 'preview.jpg'), quality: 90 });
+    }));
+    await normal.context().close();
+    await preview.evaluate(() => (window as GameWindow).__game.dropConnection());
+    await expect.poll(async () => (await counts(preview))?.generation, { timeout: 30_000 }).toBeGreaterThan(before!.generation);
+    await expect.poll(async () => (await counts(preview))?.tick).toBeGreaterThan(0);
+    expect(await counts(preview)).toMatchObject({ groups: 0, pending: 0, wounds: 0, cutsPending: 0, falling: 0 });
+    for (let pass = 0; pass < 3; pass++) {
+      await preview.waitForFunction(() => (window as GameWindow).__game.pedsWarm, undefined, { timeout: 60_000 });
+      const sample = await preview.evaluate(() => {
+        const g = (window as GameWindow).__game;
+        const { geometries, textures } = g.renderInfo();
+        g.goreHit(6.5, 1.2, 30, 0, -1);
+        return { geometries, textures, counts: g.damagePreview, hits: g.gore?.hits };
+      });
+      expect(sample.hits).toBeGreaterThan(0);
+      const old = await preview.evaluateHandle(() => (window as GameWindow).__game);
+      await leave(preview);
+      const retired = await old.evaluate((g) => g.damagePreview);
+      await old.dispose();
+      console.log('Room cycle', { pass, sample, retired });
+      expect(retired).toMatchObject({ lives: 0, pending: 0, groups: 0, contacts: 0, wounds: 0, sources: 0, falling: 0, cutsPending: 0 });
+      if (pass === 2) break;
+      await preview.locator('.home-play').click();
+      await ready(preview);
+      expect(await counts(preview)).toMatchObject({ groups: 0, pending: 0, wounds: 0, cutsPending: 0 });
+      expect(await preview.evaluate(() => (window as GameWindow).__game.gore?.hits)).toBe(0);
+    }
+    expect(errors).toEqual([]);
+  } finally {
+    await Promise.all([normal.context().close(), preview.context().close()]);
+    await world.close();
+  }
+});
+
+test('the clothed pair keeps one fitted wound through motion, wash and detail re-entry', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  const route = home + 'damage-review.html?damagePreview=1&webgl&gore=';
+  for (const setting of ['off', 'reduced']) {
+    await page.goto(route + setting);
+    await expect(page.locator('#human')).toBeVisible({ timeout: 30_000 });
+    await expect(page.locator('#wash')).toBeDisabled();
+    await expect(page.locator('#decay')).toBeHidden();
+    await page.locator('#pause').click();
+    await page.locator('#hit').click();
+    await expect(page.locator('#distance')).toContainText('0 ms');
+    await page.locator('#step').click();
+    await expect(page.locator('#distance')).toContainText('17 ms');
+    const state = await page.evaluate(() => (window as Window & { __woundReview: {
+      sites: unknown[]; actors: { age: number }[];
+    } }).__woundReview);
+    expect(state.sites).toEqual([]);
+    expect(state.actors.map(a => a.age)).toEqual([1 / 60, 1 / 60]);
+  }
+  await page.goto(route + 'full');
+  type Review = { sites: { key: string; id: number; stage: number; fitted: boolean; detailed: boolean; stain: number; angle?: number; detail?: string }[] };
+  const read = () => page.evaluate(() => (window as Window & { __woundReview: Review }).__woundReview.sites);
+  await expect(page.locator('#human')).toBeVisible({ timeout: 30_000 });
+  await expect.poll(read).toMatchObject([
+    { key: 'n1', stage: 3, fitted: true, detailed: true },
+    { key: 'n2', stage: 3, fitted: true, detailed: true },
+  ]);
+  await page.locator('#baseline').click();
+  await expect(page.locator('#distance')).toContainText('Original');
+  await page.locator('#preview').click();
+  await expect.poll(async () => (await read())[1]?.detail).toBe('ribs');
+  expect((await read()).every(s => s.angle === undefined)).toBe(true);
+  await page.locator('#reset').click();
+  await page.locator('#target').selectOption('human');
+  await page.locator('#hit').click();
+  const [first] = await read();
+  expect(first).toMatchObject({ key: 'n1', stage: 1, fitted: true, detailed: false });
+  await page.locator('#walk').click();
+  for (const stage of [2, 3, 3]) {
+    await page.locator('#hit').click();
+    await expect.poll(read).toMatchObject([{ key: 'n1', id: first!.id, stage, detailed: true }]);
+  }
+  await expect(page.locator('#infected span')).toHaveText('Clean');
+  await page.locator('#wash').click();
+  await expect.poll(read, { timeout: 20_000 }).toMatchObject([{ stain: 0, stage: 3 }]);
+  for (const detailed of [false, true]) {
+    await page.locator('#range').click();
+    await expect.poll(read).toMatchObject([{ key: 'n1', id: first!.id, stain: 0, stage: 3, fitted: true, detailed }]);
+  }
+  await page.locator('#reset').click();
+  expect(await read()).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+test('the human protects the hit while the infected follows through, then both hand off to physics', async ({ page }) => {
+  test.setTimeout(120_000);
+  const errors: string[] = [];
+  page.on('pageerror', e => errors.push(e.message));
+  await page.goto(home + 'damage-review.html?damagePreview=1&webgl&gore=full&demo');
+  type Review = {
+    actors: { age?: number; head: number[]; dead: boolean }[];
+    bodies: { simulating: boolean; y: number }[];
+    sites: { id: number; fitted: boolean; detailed: boolean }[];
+  };
+  const read = () => page.evaluate(() => (window as Window & { __woundReview: Review }).__woundReview);
+  await expect(page.locator('#pause')).toHaveText('Resume', { timeout: 45_000 });
+  const pose = await read();
+  expect(pose.actors[0]!.age).toBeCloseTo(0.29, 1);
+  expect(pose.actors[0]!.age).toBe(pose.actors[1]!.age);
+  await page.locator('#baseline').click();
+  const baseline = await read();
+  for (const [i, actor] of pose.actors.entries()) {
+    const original = baseline.actors[i]!;
+    expect(actor.age).toBe(original.age);
+    expect(Math.hypot(...actor.head.map((x, j) => x - original.head[j]!))).toBeGreaterThan(0.01);
+  }
+  await page.locator('#preview').click();
+  await expect.poll(read).toMatchObject({ actors: pose.actors, sites: pose.sites });
+  await page.locator('#light').click();
+  await page.locator('#play').click();
+  await page.locator('#run').click();
+  await expect.poll(async () => (await read()).bodies.length, { timeout: 15_000 }).toBe(2);
+  const falling = await read();
+  expect(falling.actors.every(a => a.dead && a.age === undefined)).toBe(true);
+  expect(falling.sites).toHaveLength(2);
+  expect(falling.sites.every(s => s.fitted && s.detailed)).toBe(true);
+  await expect.poll(async () => (await read()).bodies.every(b => !b.simulating), { timeout: 50_000 }).toBe(true);
+  const rest = await read();
+  expect(rest.sites.map(s => s.id)).toEqual(falling.sites.map(s => s.id));
+  expect(rest.bodies.every(b => b.y < 0.6 && b.y > 0)).toBe(true);
+  await page.locator('#reset').click();
+  await expect.poll(async () => (await read()).bodies).toEqual([]);
+  expect((await read()).actors.every(a => !a.dead && a.head[1]! > 1.4)).toBe(true);
+  expect(errors).toEqual([]);
+});
+
+test('infected surface detail follows the chosen region and tiers without adding a second piece', async ({ page }) => {
+  test.setTimeout(150_000);
+  const errors: string[] = [];
+  page.on('pageerror', e => errors.push(e.message));
+  type Review = {
+    sites: { key: string; id: number; detail?: string; angle?: number; stage: number }[];
+    strain: string; decay: string;
+  };
+  const read = () => page.evaluate(() => (window as Window & { __woundReview: Review }).__woundReview);
+  const open = async (extra: string) => {
+    await page.goto(home + 'damage-review.html?damagePreview=1&webgl&gore=extreme' + extra);
+    await expect(page.locator('#human')).toBeVisible({ timeout: 30_000 });
+    await page.locator('#pause').click();
+  };
+  await open('');
+  const initial = await read();
+  expect(initial.sites.map(s => s.detail)).toEqual([undefined, 'ribs']);
+  for (const choice of ['fresh', 'mottled', 'heavy']) {
+    await page.locator('#decay').selectOption(choice);
+    expect((await read()).decay).toBe(choice);
+    expect((await read()).sites).toEqual(initial.sites);
+  }
+  for (const [region, detail] of [['face', 'teeth'], ['arm', 'tear'], ['chest', 'ribs']] as const) {
+    await page.locator('#region').selectOption(region);
+    await expect.poll(async () => (await read()).sites.map(s => s.detail)).toEqual([undefined, detail]);
+    const owners = (await read()).sites.filter(s => s.angle !== undefined);
+    expect(owners.map(s => s.key)).toEqual(['n2']);
+    await page.locator('#range').click();
+    await expect.poll(async () => (await read()).sites.some(s => s.angle !== undefined)).toBe(false);
+    await page.locator('#range').click();
+    await expect.poll(async () => (await read()).sites.filter(s => s.angle !== undefined).map(s => s.id)).toEqual([owners[0]!.id]);
+  }
+  await open('&body=converted');
+  await expect(page.locator('#decay')).toBeDisabled();
+  expect(await read()).toMatchObject({ decay: 'fresh', sites: [] });
+  await open('&body=mire');
+  await page.locator('#walk').click();
+  await page.locator('#step').click();
+  expect(await read()).toMatchObject({ strain: 'mire', sites: [] });
+  await open('&body=brute');
+  expect(await read()).toMatchObject({ strain: 'brute', sites: [{ stage: 3 }, { detail: 'ribs' }] });
+  await page.locator('#region').selectOption('face');
+  await expect.poll(async () => (await read()).sites[1]?.detail).toBe('teeth');
+  await open('&quality=low');
+  expect((await read()).sites.every(s => !s.detail && s.angle === undefined)).toBe(true);
+  expect(errors).toEqual([]);
+});
+
+test('abdominal detail follows the wound through a crawl, release, sleep and range changes', async ({ page }) => {
+  test.setTimeout(180_000);
+  await page.setViewportSize({ width: 720, height: 480 });
+  const errors: string[] = [];
+  page.on('pageerror', e => errors.push(e.message));
+  type Review = {
+    sites: { stage: number; organs?: { state: string; releases: number; asleep: boolean; touching: boolean; points: number } }[];
+    spills: { assemblies: number; loose: number; queries: number };
+  };
+  const read = () => page.evaluate(() => (window as Window & { __woundReview: Review }).__woundReview);
+  const open = async (choice: string) => {
+    await page.goto(home + 'damage-review.html?damagePreview=1&region=abdomen&webgl&gore=' + choice);
+    await expect(page.locator('#human')).toBeVisible({ timeout: 30_000 });
+    await page.locator('#pause').click();
+  };
+  await open('full');
+  await expect.poll(read).toMatchObject({ sites: [{ organs: { points: 6 } }, { organs: { points: 6 } }] });
+  await page.locator('#reset').click();
+  await page.locator('#hit').click();
+  expect((await read()).sites.every(s => !s.organs)).toBe(true);
+  await page.locator('#hit').click();
+  await expect.poll(read).toMatchObject({ sites: [{ organs: { state: 'exposed', points: 0 } }, { organs: { state: 'exposed' } }] });
+  await page.locator('#crawl').click();
+  await expect.poll(async () => (await read()).sites[1]?.organs?.touching, { timeout: 30_000 }).toBe(true);
+  expect((await read()).spills.loose).toBe(0);
+  await open('extreme&quality=high');
+  await page.locator('#fall').click();
+  await expect.poll(async () => (await read()).sites.every(s => s.organs?.asleep && s.organs.releases === 1),
+    { timeout: 80_000 }).toBe(true);
+  await page.locator('#pause').click();
+  const rest = await read();
+  expect(rest.spills.queries).toBeLessThanOrEqual(24);
+  expect(rest.spills.loose).toBe(2);
+  await page.locator('#range').click();
+  await expect.poll(read).toMatchObject({ spills: { assemblies: 0, loose: 0 } });
+  await page.locator('#range').click();
+  await page.locator('#pause').click();
+  await expect.poll(async () => (await read()).sites.every(s => s.organs?.touching), { timeout: 30_000 }).toBe(true);
+  expect(await read()).toMatchObject({ spills: { assemblies: 2, loose: 0 },
+    sites: [{ organs: { releases: 1 } }, { organs: { releases: 1 } }] });
+  await page.locator('#reset').click();
+  expect(await read()).toMatchObject({ sites: [], spills: { assemblies: 0, loose: 0 } });
+  expect(errors).toEqual([]);
+});
+
+test('ground transfer follows contact, wheeled travel and the lifetime of the moving pane', async ({ page }) => {
+  test.setTimeout(180_000);
+  await page.setViewportSize({ width: 940, height: 600 });
+  const errors: string[] = [];
+  page.on('pageerror', e => errors.push(e.message));
+  type Review = { pools: number; transfer?: { marks: number; soles: number; smears: number; tracks: number; loads: number; queries: number } };
+  const read = () => page.evaluate(() => (window as Window & { __woundReview: Review }).__woundReview);
+  const route = home + 'damage-review.html?damagePreview=1&region=abdomen&webgl&quality=high&gore=';
+  await page.goto(route + 'extreme&contact=panel');
+  const contact = page.locator('#contact');
+  await expect(contact).toBeVisible({ timeout: 40_000 });
+  await expect.poll(read, { timeout: 30_000 }).toMatchObject({ transfer: { hands: 1, splashes: 1 } });
+  await page.locator('#shatter').click();
+  await expect.poll(read).toMatchObject({ transfer: { hands: 1, splashes: 0 } });
+  await contact.selectOption('tires');
+  await expect.poll(async () => (await read()).transfer?.tracks, { timeout: 60_000 }).toBe(64);
+  await contact.selectOption('steps');
+  await expect.poll(async () => (await read()).transfer?.soles, { timeout: 30_000 }).toBeGreaterThan(0);
+  await page.locator('#crawl').click();
+  await expect.poll(async () => (await read()).transfer?.smears, { timeout: 40_000 }).toBeGreaterThan(0);
+  expect((await read()).transfer!.queries).toBeLessThanOrEqual(24);
+  await page.locator('#wash').click();
+  await expect.poll(read).toMatchObject({ transfer: { loads: 0 } });
+  await page.locator('#reset').click();
+  await expect.poll(read).toMatchObject({ pools: 0, transfer: { marks: 0, loads: 0, panels: 0 } });
+  await page.goto(route + 'reduced&contact=steps');
+  await expect(page.locator('#human')).toBeVisible({ timeout: 40_000 });
+  await expect(contact).toBeHidden();
+  expect((await read()).transfer).toBeUndefined();
+  expect(errors).toEqual([]);
+});

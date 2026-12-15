@@ -63,6 +63,18 @@ describe('ragdolls', () => {
     r.dispose();
   });
 
+  it('keeps the bind axes when a rotated actor renders before the rig is built', () => {
+    const { root, model } = avatar(12, true);
+    const rest = buildRig(model)!;
+    root.rotation.y = Math.PI;
+    root.position.set(5, 0, 2);
+    root.updateMatrixWorld(true);
+    const rotated = buildRig(model)!;
+    for (const part of rotated.parts) {
+      expect(part.rest.angleTo(rest.parts[part.index]!.rest)).toBeLessThan(1e-6);
+    }
+  });
+
   it('falls on death, lies on the ground with its joints together, and goes to sleep', () => {
     const r = new Ragdolls(physics, 8);
     const { root, bones } = avatar(3);

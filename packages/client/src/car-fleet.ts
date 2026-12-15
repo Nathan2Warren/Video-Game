@@ -668,6 +668,7 @@ export function mountOf(o: THREE.Object3D): Mount {
 
 /** Each corner's hub in the car's frame (metres, road at y = 0), and its tyre's radius. */
 interface Hub {
+  width: number;
   at: THREE.Vector3;
   radius: number;
 }
@@ -717,6 +718,9 @@ export class CarFleet {
   private along = new THREE.Vector3(0, 0, 1);
   private c = new THREE.Color();
   private hubs = new Map<Corner, Hub>();
+
+  /** The fitted hubs only exist while this model is a drawn, stable receiver. */
+  contactHubs(id: number) { return this.loaded && this.seen.has(id) ? this.hubs : undefined; }
   /** Each car's wheel rotation (rad) per corner, by car id: rolled on from its speed every frame. */
   private rolled = new Map<number, Float64Array>();
   private seen = new Set<number>();
@@ -874,7 +878,7 @@ export class CarFleet {
     }
     for (const [corner, at] of hubAt) {
       const box = wheelBox.get(corner);
-      if (box) this.hubs.set(corner, { at, radius: Math.max(0.05, (box.max.y - box.min.y) / 2) });
+      if (box) this.hubs.set(corner, { at, width: box.max.x - box.min.x, radius: Math.max(0.05, (box.max.y - box.min.y) / 2) });
     }
     // The fitted body's extent, for where its crumple zones start.
     const fitted = carBounds(root, this.style.shadow);
