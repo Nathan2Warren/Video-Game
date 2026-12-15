@@ -1,8 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import { FROZEN_DAY_HOUR } from '@game/shared';
-import { duskOf, goldenOf, nightOf, sunHeight } from './daylight';
+import { duskOf, goldenOf, moonContrast, nightOf, sunHeight } from './daylight';
 
 describe('time of day light curves', () => {
+  it('fades moon shadows under dense storm cover and restores them as the sky clears', () => {
+    expect(moonContrast(1, 0)).toBe(1);
+    expect(moonContrast(0, 1)).toBe(1);
+    expect(moonContrast(0.68, 1)).toBe(1);
+    expect(moonContrast(0.815, 1)).toBeCloseTo(0.5);
+    expect(moonContrast(1, 1)).toBe(0);
+    expect(moonContrast(0.95, 1)).toBe(0);
+    expect(moonContrast(0.7, 1)).toBeGreaterThan(0.95);
+  });
+
   it('holds the frozen hour in plain daylight: no dusk, no golden hour, no night', () => {
     const y = sunHeight(FROZEN_DAY_HOUR);
     expect(nightOf(y)).toBe(0);

@@ -159,9 +159,9 @@ export class PoliceHelis {
   }
 
   private dispatch(tick: number): void {
-    if (this.helis.size >= MAX_HELIS) return;
+    if (this.helis.size >= this.police.responseLimit(MAX_HELIS)) return;
     for (const [id, s] of this.police.sessions) {
-      if (this.helis.size >= MAX_HELIS) return;
+      if (this.helis.size >= this.police.responseLimit(MAX_HELIS)) return;
       if (!s.enabled || starsFor(s.heat) < HELI_STARS || tick - s.lastContact > FRESH) continue;
       const p = this.sim.players.get(id);
       if (!p || isDead(p)) continue;

@@ -455,7 +455,7 @@ export class PatrolBoats {
       if (!(boat ? isBoat(boat) : inWater(p) && poolSurfaceAt(p.x, p.z) === undefined)) continue;
       let mine = 0;
       for (const b of this.boats.values()) if (b.target === id && b.mode === 'chase') mine++;
-      if (mine < patrolBoatsFor(stars) && this.boats.size < MAX_PATROL_BOATS) this.spawn(id, p.x, p.z, tick);
+      if (mine < this.police.responseLimit(patrolBoatsFor(stars)) && this.boats.size < this.police.responseLimit(MAX_PATROL_BOATS)) this.spawn(id, p.x, p.z, tick);
     }
   }
 

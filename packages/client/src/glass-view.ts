@@ -458,8 +458,8 @@ export class GlassView {
   }
 
   /** 0 by day, 1 at night: some shops shut and go dark, the rest glow. */
-  setNight(night: number): void {
-    this.rooms.setNight(night);
+  setNight(night: number, banks?: THREE.Vector4): void {
+    this.rooms.setNight(night, banks);
   }
 
   private hide(t: Target, id: number, v: Uint32Array): void {

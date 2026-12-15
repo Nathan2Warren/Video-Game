@@ -11,7 +11,7 @@ beforeAll(() => initPhysics());
 
 function role(strain: InfectedStrain, z: number, id = 0xea00): Zombie {
   return {
-    id, strain, x: 0, y: 0, z, yaw: 0, maxHealth: 100, health: 100, crawling: strain === 'mire',
+    id, strain, scheduled: true, x: 0, y: 0, z, yaw: 0, maxHealth: 100, health: 100, crawling: strain === 'mire',
     runner: false, to: 0, nextBite: 0, biteAt: 0, downUntil: 0, diedAt: 0, wore: -1,
     lure: 0, lureUntil: 0, body: 1,
   };

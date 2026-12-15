@@ -161,7 +161,7 @@ export class StreetProps {
         const which = vec3(step(id, 0.5), step(0.5, id).mul(step(id, 1.5)), step(1.5, id).mul(step(id, 2.5)));
         // The border is retroreflective yellow sheeting, never lit.
         m.colorNode = mix(color(0x111111), color(0xe8b400), step(2.5, id));
-        const on = mix(this.phase[0]!, this.phase[1]!, state.x).mul(which).mul(state.y);
+        const on = mix(this.phase[0]!, this.phase[1]!, state.x).mul(which).mul(state.y).mul(kit.grid.power);
         m.emissiveNode = color(0xff2a12).mul(on.x).add(color(0xffa21a).mul(on.y)).add(color(0x2bff8a).mul(on.z)).mul(4);
         this.disposables.push(m);
         add(g, m, 'lamps', false);

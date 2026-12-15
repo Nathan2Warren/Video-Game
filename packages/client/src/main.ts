@@ -52,7 +52,7 @@ import { ROBOT_CAM_BACK, ROBOT_CAM_UP, ROBOT_LOOK_MAX, ROBOT_LOOK_MIN, robotLook
 import { dogPrompt, stompable } from './dog-prompt';
 import { fortGunPrompt } from './fort-gun-prompt';
 import { StompDirector, stompShot } from './stomp-view';
-import { dropStompPose, poseStomp, unposeStomp } from './stomp-pose';
+import { dropStompPose, poseRescue, poseStomp, unposeStomp } from './stomp-pose';
 import { holdsSpeargun, Spears, SPEAR_SPEED } from './speargun';
 import { FISH, fishOf, fishPose, SCHOOLS, SpearHit, TICK_HZ as SPEAR_TICK_HZ, WATER_LEVEL as SPEAR_WATER_LEVEL, type FishPose } from '@game/shared';
 import { GearUi } from './gear-ui';
@@ -170,8 +170,17 @@ import type { StuntEventMessage } from '@game/shared';
 import { StuntUi } from './stunt-ui';
 import { StuntCam, StuntFlight, STUNT_FOV, STUNT_PULL } from './stunt-cam';
 import { SquadUi } from './squad-ui';
+import { ZombieForts } from './zombie-forts';
+import { RescueUi } from './rescue-ui';
+import { dragInput, helping } from '@game/shared';
 import { ZombieUi } from './zombie-ui';
 import { ZombieHits } from './zombie-hits';
+import { HarborRain } from './harbor-rain';
+import { StormClock } from './storm-clock';
+import { StormSound } from './storm-sound';
+import { HarborRadio } from './harbor-radio';
+import { HarborLighting, ShoulderLight, powerAt } from './harbor-lighting';
+import { ZombieCity } from './zombie-city';
 import { heldInput, InfectedView } from './infected-signals';
 import { RaceUi } from './race-ui';
 import { RacesView } from './races-view';
@@ -225,6 +234,7 @@ import { cabinFor, driverFit, policeFleetIndex, styleFor, stylesFor, styleIndexF
 import { carToWorld, doorReach, EntryBlend, JackClock, JackThrows, pullDoorShut, thiefPose } from './carjack-view';
 import { GUARD_CAST, POLICE_CAST, PedestrianView, tierCast, type PedAct } from './pedestrians-view';
 import { boatCrew, boatCrewSeat, DriversView } from './drivers-view';
+import { ZombieDelivery } from './zombie-delivery';
 import { HeliView } from './heli-view';
 import { AircraftPanel, type AircraftKind } from './aircraft-controls';
 import { AircraftView, type AircraftBlast, type AircraftPose, type WreckPiece } from './aircraft-view';
@@ -2059,13 +2069,16 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   /** The vehicles in the latest snapshot. */
   let lastVehicles: readonly VehicleSnapshot[] = [];
   const carGlass = new CarGlassView(profile.tier, (car, out) => fleet.bodyMatrix(car, out), (car) => cabinFor(styleFor(car.id, !!car.police, profile.carStyles)));
-  world.scene.add(carGlass.group);
+  const forts = new ZombieForts((car, out) => fleet.bodyMatrix(car, out), (car) => cabinFor(styleFor(car.id, !!car.police, profile.carStyles)));
+  const panelImpact = (p: { x: number; y: number; z: number }) => audio.impact('wood', { ...p, y: p.y + 1.3 });
+  world.scene.add(carGlass.group, forts.group);
   // The officers in police boats: two to a boat, carried with the hull marine.ts draws (a crew pose's id is its boat's, or its negation for the second officer).
   const boatCrewView = new DriversView(haveAssets ? assets : null, placeholderMaterial, 6, driverRange, pedCast, personLod, (crew, out) => marine.matrixOf(Math.abs(crew.id), out), profile.carStyles, () => Infinity, boatCrewSeat);
   world.scene.add(boatCrewView.group);
   /** Police helicopters, with a real searchlight on tiers that have lights. */
   const heliView = new HeliView(haveAssets ? assets : null, placeholderMaterial, profile.tier !== 'low', profile.tier === 'high' ? 0 : 1);
-  world.scene.add(heliView.group);
+  const delivery = new ZombieDelivery();
+  world.scene.add(heliView.group, delivery.group);
   const aircraftView = new AircraftView(haveAssets ? assets : null, placeholderMaterial, profile.tier === 'low' ? 1 : 0, profile.water.refraction);
   world.scene.add(aircraftView.group);
   /** The ground, a roof or the bay under (x, y, z), looking down past aircraft `skip`. */
@@ -2305,10 +2318,30 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     touchControls?.release();
     input.releaseForMenu();
   }, squadBusy);
-  const zombieUi = new ZombieUi((spot) => connection.sendZombieBuy(spot), touchUi, squadUi.bar, (site) => connection.sendZombieUpgrade(site), squadBusy, (patient) => connection.sendRevive(patient));
+  const zombieUi = new ZombieUi((spot) => connection.sendZombieBuy(spot), touchUi, squadUi.bar, (site) => connection.sendZombieUpgrade(site), squadBusy);
   /** Whether this room plays Zombie Survival (from Hello): only then does the overlay show. */
   let zombieRoom = false;
   let arena: GunGameView | null = null;
+  const zombieCity = new ZombieCity();
+  const rescue = new RescueUi(touchUi, {
+    revive: 'Revive', drag: 'Drag', ping: 'Ping', treat: 'Treat', open: 'Open', next: 'Next',
+    build: {
+      guards: 'Fit window guards', refit: 'Refit window guards', plate: 'Reinforce body',
+      door: 'Reinforce door', board: 'Board window', toggle: 'Open door', close: 'Close door',
+      generator: 'Install generator', refuel: 'Refuel', repair: 'Repair', dismantle: 'Dismantle',
+    },
+  },
+    order => connection.sendCare(order));
+  const harbor = new HarborLighting();
+  let dispatch: HarborRadio | undefined;
+  const storm = new StormClock();
+  const stormSound = new StormSound();
+  let rain: HarborRain | undefined;
+  const roofHeight = (x: number, z: number, top: number) => {
+    const hit = sim.physics.raycast(x, top, z, 0, -1, 0, 128, -1);
+    return hit ? top - hit.t : -Infinity;
+  };
+  const shoulderLight = new ShoulderLight(world.scene, profile.tier === 'low');
   let zombieHits: ZombieHits | undefined;
   let infected: InfectedView | null = null;
   /** Ocean Deco Arms, the Free Roam gun store: its counter prompt, buy menu and replies (gun-store-ui.ts). */
@@ -2735,6 +2768,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   world.scene.add(sootView.mesh);
   buildingFireView = new BuildingFireView(fireCells, {
     cellFire: (key, x0, x1, y0, y1, z0, z1, heat, dt) => fx.cellFire(key, x0, x1, y0, y1, z0, z1, heat, dt, camera),
+    reflection: (key, x, y, z, heat, dt) => fx.fireReflection(key, x - 4, z - 3, 8, 6, y - 3, 6, heat, dt),
     column: (key, x, y, z, strength, spread, dt) => fx.fireColumn(key, x, y, z, strength, spread, dt),
   }, FIRE_BUDGET[profile.tier]);
   /** Which wall piece of cut polygon building `b` a scar at a point lies on (wall-scars.ts polyScarChunk): null if none standing. */
@@ -3477,6 +3511,23 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     },
   });
   firstPersonSwitch.set(alwaysFirstPerson);
+  let reducedFlash = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  try {
+    const saved = localStorage.getItem('reduced-flash');
+    if (saved !== null) reducedFlash = saved === 'true';
+  } catch { /* The device default also works without storage. */ }
+  const flashSwitch = settings.addToggle({
+    id: 'reduced-flash',
+    title: 'Reduce lightning flashes',
+    detail: 'Hide lightning and cloud flashes. Keep thunder and captions.',
+    onChange: (on) => {
+      reducedFlash = on;
+      flashSwitch.set(on);
+      try { localStorage.setItem('reduced-flash', String(on)); } catch { /* Session only. */ }
+    },
+  });
+  flashSwitch.set(reducedFlash);
+  flashSwitch.show(false);
   const quietSwitch = settings.addToggle({
     id: 'quiet-hud',
     title: 'Quiet HUD',
@@ -3721,7 +3772,19 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       policeSynced = false;
       policeOn = false;
       // Zombie notices belong to zombie rooms; a Free Roam room's (an idle game nobody plays) would sit on screen for good.
+      zombieCity.reset();
+      rescue.reset();
+      forts.reset();
+      delivery.reset();
       zombieRoom = hello.mode === 'zombies';
+      dispatch?.dispose();
+      dispatch = zombieRoom ? new HarborRadio() : undefined;
+      flashSwitch.show(zombieRoom);
+      rain?.dispose();
+      rain = zombieRoom ? new HarborRain(world.scene, profile.rainStreaks, roofHeight) : undefined;
+      stormSound.stop();
+      storm.update(undefined, 'idle', 0);
+      world.setCloudCover(0);
       allySwitch.lock(zombieRoom ? null : 'Available in Zombie Survival.');
       voice.room(zombieRoom);
       zombieHits?.dispose();
@@ -3733,6 +3796,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
         killSwitch.set(killCamOn);
       }
       zombieShop.show(zombieRoom);
+      rescue.setPanels([]);
       barricades.update([]);
       sim.physics.barricades = [];
       if (!zombieRoom) {
@@ -3771,7 +3835,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       status = 'connected';
     },
     onSnapshot(snapshot) {
-      if (zombieRoom) zombieUi.upgrade.renewRescue(zombieUi.latest, snapshot.tick, input.useHeld,
+      if (zombieRoom) rescue.renew(zombieUi.latest, playerId, snapshot.tick, input.useHeld,
         settings.isOpen || squadUi.isOpen || mapUi.isOpen || standings.interactive || photo.active || selectUi.open);
       snapshotCount++;
       looks.keepOnly(snapshot.players);
@@ -4200,6 +4264,13 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     },
     onBarricades(state) {
       if (!zombieRoom) return;
+      const me = predictor?.state;
+      const phase = zombieUi.latest?.phase;
+      if (me && (phase === 'wave' || phase === 'breather')) {
+        forts.sound.observe(audio.harborOutput?.bus, barricades.panels, state.panels, serverTick(),
+          { x: me.x, y: me.y, z: me.z, yaw: input.yaw }, panelImpact);
+      }
+      rescue.setPanels(state.panels);
       sim.physics.barricades = state.panels;
       barricades.update(state.panels);
     },
@@ -4219,13 +4290,14 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       if (zombieRoom) {
         allies.roster(message.players, playerId);
         spectator.roster(message.players);
+        rescue.roster(message.players);
       }
     },
     onZombie(state) {
-      if (zombieRoom) {
+      if (zombieRoom && zombieCity.accept(state)) {
         if (zombieUi.latest && zombieUi.latest.squad.runId !== state.squad.runId) gore?.reset();
         standings.survival(state);
-        zombieUi.update(state);
+        zombieUi.update(state, playerId);
         if (!supplyCases) {
           supplyCases = new SupplyCases();
           world.scene.add(supplyCases.group);
@@ -4234,7 +4306,8 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
         const mask = active ? state.squad.searched : ALL_SUPPLIES;
         const upgraded = active ? state.squad.upgraded : ALL_SUPPLIES;
         supplyCases.setMask(mask, upgraded);
-        mapUi.setSupplies(mask, upgraded);
+        supplyCases.treatment(active && !!state.care?.infection, !!(state.care?.backup || state.care?.used));
+        mapUi.setSupplies(mask, upgraded, active && !state.drop?.opened ? state.drop?.site : undefined);
         voice.team(state.joined);
         squadUi.update(state);
       }
@@ -4278,6 +4351,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       onSmuggle(message);
     },
     onRebuild(message) {
+      rain?.cover.invalidate();
       // Buildings standing whole again: chunks, collision and furniture back, rubble gone.
       for (const index of message.buildings) rebuild(index);
     },
@@ -4324,6 +4398,19 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       skateUi.update(run, performance.now());
     },
     onClose(reason, code) {
+      dispatch?.reset();
+      stormSound.stop();
+      storm.update(undefined, 'idle', 0);
+      world.setCloudCover(0);
+      zombieCity.reset();
+      rescue.reset();
+      forts.reset();
+      delivery.reset();
+      mapUi.setSupplies(ALL_SUPPLIES);
+      zombieUi.update(null);
+      rescue.setPanels([]);
+      barricades.update([]);
+      sim.physics.barricades = [];
       standings.reset();
       allies.roster([], playerId);
       spectator.roster([]);
@@ -4583,7 +4670,12 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     /** Checkpoint races: the room's state for us, the overlay's wording, and the rings drawn. Quit or reset as the buttons do. */
     get race() { return { state: raceUi.latest, hud: raceUi.showing, rings: racesView.count }; },
     raceAction: (action: number) => connection.sendRaceAction(action),
-    get zombies() { return { watching: spectator.current, barricades: barricades.panels, state: zombieUi.latest, prompt: zombieUi.prompting, notice: zombieUi.notice }; },
+    get weather() { return {
+      rain: storm.rain, cloud: storm.cloud, wind: storm.wind, streaks: rain?.drops.count ?? 0,
+      flash: reducedFlash || underwater.submerged ? 0 : storm.flash, reducedFlash, thunder: storm.thunder, submerged: underwater.submerged,
+      fog: underwater.fog.density,
+    }; },
+    get zombies() { return { watching: spectator.current, city: zombieCity.state, radio: dispatch?.caption.textContent, banks: harbor.banks.toArray(), shoulder: shoulderLight.pool.visible, warningTick: zombieCity.warningTick, barricades: barricades.panels, backup: forts.mask, state: zombieUi.latest, prompt: zombieUi.prompting, notice: zombieUi.notice }; },
     /** Use a buy point (an index into ZOMBIE_SHOP), as E or the BUY button does. */
     zombieBuy: (spot: number) => connection.sendZombieBuy(spot),
     get gear() { return { state: gearUi.latest, desk: gearUi.prompting, notice: gearUi.notice, wearers: scubaView.wearers }; },
@@ -5688,8 +5780,11 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       // A fish heavier than the bag is carried at half pace, with no sprint and no diving (the server sees only this input).
       const raw = arena ? arena.input(bent) : fishUi.hauling && !predictor.state?.vehicle ? haulInput(bent) : bent;
       if (alwaysFirstPerson && predictor.state && !predictor.state.vehicle && !inWater(predictor.state) && !photo.active) raw.firstPerson = true;
-      if (zombieRoom) zombieUi.upgrade.sample(zombieUi.latest, playerId, predictor.state, estimatedTick, raw, input.useHeld,
-        settings.isOpen || squadUi.isOpen || mapUi.isOpen || standings.interactive || photo.active || selectUi.open);
+      if (zombieRoom) {
+        const busy = squadBusy() || squadUi.isOpen;
+        const care = rescue.sample(zombieUi.latest, playerId, predictor.state, estimatedTick, raw, input.useHeld, busy);
+        zombieUi.upgrade.sample(zombieUi.latest, playerId, predictor.state, estimatedTick, raw, input.useHeld, busy || care);
+      }
       // A quick swap supersedes a recent number-key pick, even before that pick's snapshot reaches us.
       if (raw.select === SELECT_PREVIOUS) numberPick = null;
       // X beside a dog starts the head-stomp: the press goes to the server, and from then we stand still (as the server holds us) until it's over.
@@ -5738,7 +5833,8 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       previousDrone = predictor.drone ? { x: predictor.drone.x, y: predictor.drone.y, z: predictor.drone.z } : null;
       // Predict the hold, but send the player's intent. A teammate can free us while the command is in flight.
       const actor = predictor.state;
-      predictor.apply(infected?.state && zombieUi.latest?.joined && actor && !actor.vehicle && !actor.ride && !actor.mode && !actor.down && !actor.pilot && !actor.jack
+      const dragging = zombieRoom && zombieUi.latest?.care?.holds.some(h => h.action === 'drag' && h.player === playerId);
+      predictor.apply(dragging ? dragInput(cmd) : infected?.state && zombieUi.latest?.joined && actor && !actor.vehicle && !actor.ride && !actor.mode && !actor.down && !actor.pilot && !actor.jack
         ? heldInput(infected.state, playerId, Math.floor(estimatedTick), cmd) : cmd);
       driveThrottle = -cmd.moveZ;
       connection.sendInput(cmd);
@@ -6945,11 +7041,25 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     }
     {
       const was = hour;
-      if (params.has('cycle')) hour = (hour + frameDt / 10) % 24;
+      harbor.update(zombieCity.state, estimatedTick, zombieCity.warningTick);
+      if (rain) {
+        storm.update(zombieCity.state, zombieUi.latest?.phase ?? 'idle', estimatedTick);
+        rain.update(storm, camera, estimatedTick * TICK_DT, frameDt, sim.destruction.order.length, underwater.submerged, reducedFlash,
+          inside && !onBoat && predictor?.vehicle && !isAircraft(predictor.vehicle) ? predictor.vehicle : undefined);
+        world.setCloudCover(underwater.submerged ? 0 : storm.cloud);
+      }
+      if (zombieRoom) hour = harbor.hour;
+      else if (params.has('cycle')) hour = (hour + frameDt / 10) % 24;
       else if (pinnedHour !== null) hour = pinnedHour;
       else if (dayClock) hour = hourAt(dayClock, estimatedTick);
       if (hour !== was) world.setTimeOfDay(hour);
       world.stepEnvironment();
+      if (zombieRoom && underwater.fog.density === 0 && harbor.fog > 0) {
+        underwater.fog.density = harbor.fog;
+        underwater.fog.color.setHex(0x202f40);
+      }
+      const walker = predictor?.state;
+      shoulderLight.update(harbor.shoulder && walker && !inside && !inWater(walker) && selfSnap?.health ? walker : undefined, input.yaw);
     }
     // Ragdolls: cars as drawn (ours where prediction puts it) push bodies; then each player on foot is tracked before their clips run.
     ragdolls.setCars(carPoses.map((c) => ({ id: c.id, x: c.x, y: c.y, z: c.z, yaw: c.yaw, wrecked: c.wrecked, speed: c.id === driving ? (sim.vehicles.get(driving)?.speed ?? 0) : (c.speed ?? 0) })));
@@ -7071,16 +7181,17 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       if (out) thrownOut.add(p.id);
       else thrownOut.delete(p.id);
     }
+    const care = zombieUi.latest?.care;
     for (const p of remotes) {
       const avatar = avatars.get(p.id);
-      if (avatar?.visible && p.vehicle === 0) modes.set(p.id, ragdolls.track(`p${p.id}`, avatar, { id: p.id, x: p.x, y: p.y, z: p.z, yaw: p.yaw, alive: p.health > 0, down: p.down, tick: viewTick, launch: throwLaunch(p, p.id, now) ?? bailLaunch(p.id, now) }, frameDt, () => locomotion.get(p.id)?.getUp() ?? null));
+      if (avatar?.visible && p.vehicle === 0) modes.set(p.id, ragdolls.track(`p${p.id}`, avatar, { id: p.id, x: p.x, y: p.y, z: p.z, yaw: p.yaw, alive: p.health > 0, down: p.down, patient: !!care?.patients.some(a => a.id === p.id), dragged: !!care?.holds.some(h => h.action === 'drag' && h.target === p.id), tick: viewTick, launch: throwLaunch(p, p.id, now) ?? bailLaunch(p.id, now) }, frameDt, () => locomotion.get(p.id)?.getUp() ?? null));
     }
     const mine = avatars.get(playerId);
     if (mine?.visible && self && selfSnap && !self.vehicle) {
       // A bail is predicted (the slide starts at once), so go down with the prediction rather than a round trip later.
       const launch = (predictor?.state && throwLaunch(predictor.state, playerId, now)) || bailLaunch(playerId, now);
       const down = selfSnap.down || (!!launch && !!predictor?.state?.down);
-      modes.set(playerId, ragdolls.track(`p${playerId}`, mine, { id: playerId, x: mine.position.x, y: mine.position.y, z: mine.position.z, yaw: mine.rotation.y, alive: selfSnap.health > 0, down, tick: buffer.latestTick, launch }, frameDt, () => locomotion.get(playerId)?.getUp() ?? null));
+      modes.set(playerId, ragdolls.track(`p${playerId}`, mine, { id: playerId, x: mine.position.x, y: mine.position.y, z: mine.position.z, yaw: mine.rotation.y, alive: selfSnap.health > 0, down, patient: !!care?.patients.some(a => a.id === playerId), dragged: !!care?.holds.some(h => h.action === 'drag' && h.target === playerId), tick: buffer.latestTick, launch }, frameDt, () => locomotion.get(playerId)?.getUp() ?? null));
     }
     // Carjack door pull: progress through the pull from the ticks left (ours from prediction, so it starts on time).
     // The walk round to the door is ordinary locomotion; the pull layer covers only the time at the door.
@@ -7123,7 +7234,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
         for (const loco of locomotion.values()) loco.addLedgeClips(set.clips);
       }).catch((e: unknown) => console.warn('ledge clips failed to load', e));
     }
-    if (haveAssets && !stanceAnimsRequested && (jumpAnimsRequested || predictor?.state?.stance || remotes.some((p) => p.stance))) {
+    if (haveAssets && !stanceAnimsRequested && (jumpAnimsRequested || care?.patients.length || predictor?.state?.stance || remotes.some((p) => p.stance))) {
       stanceAnimsRequested = true;
       void assets.clipSet(STANCE_CLIPS).then((set) => {
         if (!set) return;
@@ -7292,7 +7403,12 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       // The legs pick their strafe from the heading the body is drawn at, so they turn with it.
       loco.travel = jumper ? { yaw: avatar?.rotation.y ?? jumper.yaw, vx: jumper.vx, vz: jumper.vz } : null;
       loco.stance = jumper ? stanceOf(jumper) : 0;
-      if (laidMortars.has(id)) loco.stance = Stance.Crouch;
+      const aid = care?.holds.find(h => h.player === id && helping(h.action));
+      if (laidMortars.has(id) || aid?.target) loco.stance = Stance.Crouch;
+      if (aid?.target && avatar && jumper) {
+        const patient = aid.target === playerId ? predictor?.state : remotes.find(p => p.id === aid.target);
+        if (patient) avatar.rotation.y = Math.atan2(jumper.x - patient.x, jumper.z - patient.z);
+      }
       loco.ledge = jumper && onLedge(jumper) && !wallLadder ? { t: Math.min(1, (jumper.move ?? 0) / ledgeTicks(jumper)), kind: jumper.side ?? 0 } : null;
       const seating = seatings.get(id);
       // At a wheel or the bars the driving take; riding along, sat with the hands free.
@@ -7395,6 +7511,10 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     };
     for (const p of remotes) {
       const avatar = avatars.get(p.id);
+      if (care?.holds.some(h => h.player === p.id)) {
+        weapons.remove(p.id);
+        continue;
+      }
       const ball = holding(p.id);
       // Swimmers holster: no gun, and no arm IK fighting the stroke. A diver with their head under holds the speargun instead.
       if (avatar && locomotion.has(p.id) && swimmers.has(p.id) && holdsSpeargun(p) && (modes.get(p.id) ?? 'anim') === 'anim') weapons.speargun(p.id, avatar, null, frameDt);
@@ -7411,7 +7531,8 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       } else if (!seatings.has(p.id)) weapons.remove(p.id);
     }
     const myBall = holding(playerId);
-    if (mine && locomotion.has(playerId) && swimmers.has(playerId) && predictor?.state && !predictor.state.vehicle && canSpearfish(predictor.state) && (modes.get(playerId) ?? 'anim') === 'anim') weapons.speargun(playerId, mine, input.pitch, frameDt);
+    if (care?.holds.some(h => h.player === playerId)) weapons.remove(playerId);
+    else if (mine && locomotion.has(playerId) && swimmers.has(playerId) && predictor?.state && !predictor.state.vehicle && canSpearfish(predictor.state) && (modes.get(playerId) ?? 'anim') === 'anim') weapons.speargun(playerId, mine, input.pitch, frameDt);
     else if (mine && rodReady() && !seatings.has(playerId) && (modes.get(playerId) ?? 'anim') === 'anim') weapons.rod(playerId, mine, fishingView.rodPose(playerId, mine.position.x, mine.position.z, mine.rotation.y, castFrom >= 0 ? Math.min(1, (localTick - castFrom) / (CAST_CHARGE_SECONDS * TICK_HZ)) : null));
     else if (mine && locomotion.has(playerId) && !swimmers.has(playerId) && !riderFrames.has(playerId) && !seatings.has(playerId) && !onLedge(predictor?.state ?? {}) && !isWing(predictor?.state ?? {}) && !(predictor?.state && onLadder(predictor.state)) && (modes.get(playerId) ?? 'anim') === 'anim') {
       const cradle = cradling(playerId);
@@ -7425,6 +7546,13 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     // Both hands on the dog, a boot on its head: no gun.
     for (const id of stomps.players) weapons.remove(id);
     weapons.update(frameDt);
+    if (care) for (const h of care.holds) {
+      if (!helping(h.action) || stomps.timeOf(h.player) !== null) continue;
+      const helper = avatars.get(h.player);
+      if (!helper?.visible || (modes.get(h.player) ?? 'anim') !== 'anim') continue;
+      const patient = ragdolls.pelvis(`p${h.target}`, pelvis) ?? avatars.get(h.target)?.position;
+      if (patient) poseRescue(helper, patient, h.action === 'drag');
+    }
     // The head-stomp's body, over the clips and the guns' arms.
     for (const id of stomps.players) {
       const avatar = avatars.get(id);
@@ -7739,13 +7867,32 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     volleyView.setCue(volleyCueNow);
     for (const p of volley.puffs.splice(0)) volleyView.kick(p.x, p.z, p.size);
     volleyView.tick(frameDt);
+    const listener = droneNow ? { x: droneNow.x, y: droneNow.y, z: droneNow.z, yaw: input.yaw } : { x: target.x, y: self?.y ?? 0, z: target.z, yaw: input.yaw };
+    // Only the renderer and rotor mixer see the supply flight. It never enters vehicle, target or NPC lists.
+    const flight = delivery.update(zombieRoom ? zombieUi.latest?.drop : undefined, estimatedTick, reducedFlash, listener, audio.harborOutput?.bus);
+    const fortified = zombieRoom && forts.begin(zombieUi.latest);
+    if (fortified) forts.sound.update(audio.harborOutput?.bus, forts.mask, estimatedTick, listener);
+    const liveCity = zombieUi.latest?.phase === 'over' ? undefined : zombieCity.state;
+    dispatch?.update(audio.harborOutput, liveCity, estimatedTick, zombieCity.warningTick, powerAt(harbor.banks, listener),
+      listener, infected?.state?.infected ?? [], selfSnap?.health && !holdPeople ? peds : [], [storm.caption, forts.sound.caption, delivery.caption].filter(Boolean).join('\n'));
+    if (rain) {
+      const cabin = !!inside && !onBoat && Math.abs(predictor?.vehicle?.speed ?? 0) < 1;
+      const covered = cabin || !!indoors || (storm.rain > 0 && rain.cover.at(listener.x, listener.z) > listener.y + 1.8);
+      const duck = dispatch?.transmitting || voice.connected || !!infected?.warning || dispatch?.ambience !== 1;
+      stormSound.update(audio.harborOutput?.bus, storm, zombieCity.state?.stageTick ?? -1, covered, underwater.submerged,
+        duck, zombieUi.latest?.phase === 'over');
+    }
+    pedView.sleeper = dispatch?.sleeper ?? -1;
+    pedView.inhale = dispatch?.lift ?? 0;
+    audio.harborAmbience = dispatch?.ambience ?? 1;
+    audio.quietGulls = !!liveCity && liveCity.stage !== 'outbreak';
     audio.update({
       dt: frameDt,
       miami: miamiView?.ambience,
       hour,
       clock: (estimatedTick - INTERP_DELAY_TICKS) * TICK_DT,
       // Flying a drone, we hear what its camera would: the world from where it is.
-      listener: droneNow ? { x: droneNow.x, y: droneNow.y, z: droneNow.z, yaw: input.yaw } : { x: target.x, y: self?.y ?? 0, z: target.z, yaw: input.yaw },
+      listener,
       drones: dronesView.sounding(droneNow?.id, droneSignalNow),
       plane: smuggleView.planePose,
       wind: windOf(self),
@@ -7762,7 +7909,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       cars: vehicles.filter((v) => !isAircraft(v)).map((v) => ({ id: v.id, x: v.x, y: v.y, z: v.z, yaw: v.yaw, speed: v.speed, lateral: v.lateral, wheelspin: v.wheelspin, surface: tyreSurface(layout, v.x, v.z), driver: v.driver, wrecked: v.wrecked, health: v.health, siren: v.siren, horn: !!v.horn, spin: v.spin, ...(v.police ? { police: true } : {}), ...(v.crushed ? { crushed: true } : {}), ...(v.driver || v.occupant ? { occupied: true } : {}), ...(v.model !== undefined ? { model: v.model } : {}), ...(marine.airborne(v.id) ? { air: true } : {}) })),
       aircraftFires: aircraftPoses.filter((a) => a.wrecked || a.health <= 0).map((a) => ({ id: a.id, x: a.x, y: a.y, z: a.z, yaw: a.yaw, speed: 0, lateral: 0, driver: 0, wrecked: !!a.wrecked, health: a.health })),
       driving,
-      helis: helis.map((h) => ({ id: h.id, x: h.x, y: h.y, z: h.z, stopped: h.down && h.y < 0.5 })).concat(aircraftPoses.filter((a) => isHelicopter(a)).map((a) => {
+      helis: (flight ? [...helis, flight] : helis).map((h) => ({ id: h.id, x: h.x, y: h.y, z: h.z, stopped: h.down && h.y < 0.5 })).concat(aircraftPoses.filter((a) => isHelicopter(a)).map((a) => {
         const v = a.id === driving && predictor?.vehicle ? predictor.vehicle : vehicles.find((x) => x.id === a.id);
         const vel = v ? airVelocity(v) : { x: 0, y: 0, z: 0 };
         const speed = Math.hypot(vel.x, vel.z);
@@ -7829,6 +7976,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     // Big hulls are drawn just inside the far plane; past it their squeezed silhouette takes over.
     marine.bigRange = camera.far * 0.78;
     camera.updateMatrixWorld();
+    if (zombieRoom) rescue.frame(zombieUi.latest, playerId, predictor?.state, estimatedTick, input.yaw, remotes, camera, ragdolls, inside ? lastVehicles.find(v => v.id === inside) : undefined);
     if (zombieRoom) allies.show(showAllyNames && !!selfSnap?.health && !killFrame && !photo.active && !droneNow, remotes, avatars, camera, sim.physics);
     boatSight.setFromProjectionMatrix(boatSightMatrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem);
     marine.ownThrottle = driving ? { id: driving, throttle: driveThrottle } : null;
@@ -7841,6 +7989,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     carLights.update(shownCars, camera);
     drivers.update(holdPeople ? [] : shownCars, camera);
     carGlass.update(shownCars, frameDt);
+    if (fortified) forts.draw(zombieUi.latest!, barricades.panels, hideTraffic ? [] : shownCars, rescue.preview, camera.position, estimatedTick);
     boatCrewView.update(holdPeople ? [] : boatCrew(boatPoses), camera);
     if (holdPeople) { drivers.dropSpares(); boatCrewView.dropSpares(); }
     if (hideTraffic) {
@@ -7926,7 +8075,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     seatedLast.clear();
     for (const id of seatings.keys()) seatedLast.add(id);
     helis = buffer.sampleHelis(estimatedTick - INTERP_DELAY_TICKS, TICK_DT);
-    heliView.update(helis, frameDt, (id) => {
+    heliView.update(flight ? [...helis, flight] : helis, frameDt, (id) => {
       // The searchlight finds a suspect on foot by their avatar, or in a car by the car.
       const body = avatars.get(id);
       if (body?.visible) return { x: body.position.x, y: body.position.y + 1, z: body.position.z };
@@ -8005,40 +8154,42 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     looseTruckBags.update(frameDt);
     flames(frameDt * debug.fxSpeed);
     collapseView?.update(frameDt * debug.fxSpeed);
-    buildingFireView?.update(serverTick(), camera.position.x, camera.position.y, camera.position.z, frameDt * debug.fxSpeed);
+    buildingFireView?.update(serverTick(), camera.position.x, camera.position.y, camera.position.z, frameDt * debug.fxSpeed, zombieCity.state?.stage);
     if (buildingFireView) sootView?.update(buildingFireView.lit, buildingFireView.burnt, serverTick(), sim.destruction.order.length);
     wallScars.update();
     fx.update(frameDt * debug.fxSpeed, camera, 0.35 + 0.65 * (1 - world.night), world.night);
     fx.shakeCamera(camera, frameDt);
-    lamps.setNight(world.night);
+    const banks = harbor.banks;
+    const publicNight = world.night * (banks.x + banks.y + banks.z + banks.w) * 0.25;
+    lamps.setNight(world.night, banks);
     setCausticSun(world.night);
-    kit?.setNight(world.night);
-    glassView.setNight(world.night);
-    estateHouses.setNight(world.night);
-    palazzo?.setNight(world.night);
-    lanternPark?.setNight(world.night);
-    islaDressingView?.setNight(world.night);
-    stripDressingView?.setNight(world.night);
-    for (const s of skins) s.setNight(world.night);
-    skyline.setNight(world.night);
+    kit?.setNight(world.night, banks);
+    glassView.setNight(world.night, banks);
+    estateHouses.setNight(publicNight);
+    palazzo?.setNight(publicNight);
+    lanternPark?.setNight(publicNight);
+    islaDressingView?.setNight(publicNight);
+    stripDressingView?.setNight(publicNight);
+    for (const s of skins) s.setNight(world.night, banks, forts.mask);
+    skyline.setNight(publicNight);
     skyline.update(camera.position.x, camera.position.z);
     warshipProxy.setNight(world.night);
     aircraftView.setNight(world.night);
     marine.setNight(world.night);
-    for (const view of bankViews.values()) view.setNight(world.night);
+    for (const view of bankViews.values()) view.setNight(publicNight);
     baseView?.approach(camera.position.x, camera.position.z);
     airportView?.approach(camera.position.x, camera.position.z);
     airportView?.update(camera.position, sampled, frameDt);
     laddersView?.update(camera.position);
     approachStinger(camera.position.x, camera.position.z);
-    bay?.setNight(world.night);
+    bay?.setNight(publicNight);
     bay?.update(camera);
     // Keep the bay out of the hulls afloat (a sinking one fills).
     bay?.setHulls(withBoatPose(boatPoses).filter((v) => (!v.wrecked || marine.afloatWreck(v.id)) && !(isSub(v) && subSubmerged(v))).flatMap((v) => marine.waterlines(v)), camera.position);
-    causeway?.setNight(world.night);
-    highway?.setNight(world.night);
-    baseView?.setNight(world.night);
-    airportView?.setNight(world.night);
+    causeway?.setNight(publicNight);
+    highway?.setNight(publicNight);
+    baseView?.setNight(publicNight);
+    airportView?.setNight(publicNight);
     // The drawbridges' leaves where the prediction has them (the own car drives on them), the gates on game time.
     if (debug.openBridges) sim.setBridges(sim.bridgeStates.map(() => ({ phase: LeafPhase.Open, since: 0 })), 1000);
     causeway?.update(sim.bridgeStates, sim.bridgeTick, sim.physics.bridgeAngles);
@@ -8072,7 +8223,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       // when it's MIAMI_RANGE_SLACK past that. Its blockout (streets, parks, buildings) only within MIAMI_ZONE_REACH.
       const d = miamiDistance(camera.position.x, camera.position.z, MIAMI_RANGE + MIAMI_RANGE_SLACK + 1);
       updateMiamiRange(d, now);
-      miamiView?.setNight(world.night);
+      miamiView?.setNight(publicNight);
       miamiView?.update(camera);
       // Finish the incremental ground build behind the loading screen. Drawing the water alone first
       // exposes a floating player and can take seconds per frame on a slow device.
@@ -8092,21 +8243,21 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     }
     ferries?.update(cx, cz, now / 1000, world.night, miamiView?.group ?? null);
     gladesCamp?.frame(camera.position);
-    gladesWorks?.setNight(world.night);
-    northPointWorks?.setNight(world.night);
-    stripWorks?.setNight(world.night);
-    stripPools?.setNight(world.night);
-    glades?.setNight(world.night);
-    cays?.setNight(world.night);
-    signs?.setNight(world.night);
-    resortLights?.setNight(world.night);
-    clubLucero.setNight(world.night);
-    lanternCafe?.setNight(world.night);
-    resortTower?.setNight(world.night);
-    terrace.setNight(world.night);
-    garden.setNight(world.night);
+    gladesWorks?.setNight(publicNight);
+    northPointWorks?.setNight(publicNight);
+    stripWorks?.setNight(publicNight);
+    stripPools?.setNight(publicNight);
+    glades?.setNight(publicNight);
+    cays?.setNight(publicNight);
+    signs?.setNight(world.night, banks);
+    resortLights?.setNight(publicNight);
+    clubLucero.setNight(publicNight);
+    lanternCafe?.setNight(publicNight);
+    resortTower?.setNight(publicNight);
+    terrace.setNight(publicNight);
+    garden.setNight(publicNight);
     garden.see(camera);
-    forecourt.setNight(world.night);
+    forecourt.setNight(publicNight);
     skydiveView.setNight(world.night);
     // The tower's glass mirrors the scene round it, captured from the tower: a few seconds into the session, on each new
     // in-game hour (so a noon capture never lights the glass at night), and again once the player has been near for a
@@ -8180,7 +8331,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       zombieUi.frame(estimatedTick, predictor.state.x, predictor.state.z, input.yaw, peds, mapUi.supplyTarget);
       if (zombieRoom) squadUi.repairTarget = facingBarricade(barricades.panels, predictor.state, input.yaw);
       raceUi.frame(estimatedTick, car);
-      zombieUi.shopFrame(predictor.state.x, predictor.state.z, !car && !predictor.state.down, selfSnap?.owned ?? 0, selfSnap?.weapon ?? 0);
+      zombieUi.shopFrame(predictor.state.x, predictor.state.z, !rescue.focused && !car && !predictor.state.down, selfSnap?.owned ?? 0, selfSnap?.weapon ?? 0);
       if (selfSnap) storeUi.frame(predictor.state.x, predictor.state.y, predictor.state.z, !settings.isOpen && !car && !predictor.state.down, selfSnap.health, selfSnap.cash ?? 0, selfSnap.owned ?? 0);
     }
     frame.setNight(world.night);
@@ -8305,6 +8456,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     squadUi.dispose();
     infected?.dispose();
     spectator.dispose();
+    rescue.dispose();
     zombieUi.dispose();
     storeUi.dispose();
     raceUi.dispose();
@@ -8389,6 +8541,8 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     zombieShop.dispose();
     supplyCases?.dispose();
     barricades.dispose();
+    forts.dispose();
+    delivery.dispose();
     ragdolls.dispose();
     weapons.dispose();
     scubaView.dispose();
@@ -8408,11 +8562,15 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     fishUi.dispose();
     haulView.dispose();
     fishStall?.dispose();
+    dispatch?.dispose();
+    stormSound.stop();
+    rain?.dispose();
     audio.dispose();
     for (const id of [...avatars.keys()]) removeAvatar(id);
     placeholder.dispose();
     for (const d of disposers) d();
     lamps.dispose();
+    shoulderLight.dispose();
     pointLights.dispose();
     destructionView.dispose();
     glassView.dispose();

@@ -1215,6 +1215,37 @@ export class Effects {
       f.c1.setRGB(0.7, 0.1, 0.01);
     }
     this.airFlames.set(k, lick);
+    this.fireReflection(key, x0, z0, w, d, y0, h, heat, dt);
+    let acc = (this.emit.get(k) ?? 0) + (0.8 + 2.2 * heat) * this.detail * dt;
+    while (acc >= 1) {
+      acc -= 1;
+      const sm = this.smoke.spawn();
+      Object.assign(sm, {
+        x: x0 + this.r() * w, y: y0 + h * 0.8, z: z0 + this.r() * d, vx: (this.r() - 0.5) * 0.8, vy: 1.4 + this.r() * 1.2, vz: (this.r() - 0.5) * 0.8,
+        life: 4 + this.r() * 3, s0: 1.5, s1: 4 + this.r() * 2, alpha: 0.7, lift: 0.4, drag: 0.4, spin: (this.r() - 0.5) * 0.5,
+        floor: y0 + 0.5, e0: 0, e1: 0.4,
+      });
+      sm.rot = this.r() * Math.PI * 2;
+      sm.c0.set(0x171411);
+      sm.c1.set(0x4a4540);
+    }
+    this.emit.set(k, acc);
+    // The shared fire light (where the tier has one) flickers over the nearest burning room.
+    const cx = (x0 + x1) / 2;
+    const cz = (z0 + z1) / 2;
+    const dc = camera.position.distanceTo(this.v.set(cx, y0 + 1, cz));
+    if (!this.flameLight || dc < this.flameLight.d) this.flameLight = { x: cx, y: y0 + 1.2, z: cz, d: dc };
+  }
+
+  /** Warm spill on the facade, also used by the distant, purely cosmetic evacuation fire. */
+  fireReflection(key: number, x0: number, z0: number, w: number, d: number, y0: number, h: number, heat: number, dt: number): void {
+    const k = CELL_FIRE_KEY - key;
+    if (!heat) {
+      this.glowEmit.delete(k);
+      return;
+    }
+    const x1 = x0 + w;
+    const z1 = z0 + d;
     // The glow: big soft additive puffs at the room's openings (its edges, a little outside them) that barely move and
     // overlap, so the window reads as a bright burning opening that flickers and warms the wall round it.
     let shine = (this.glowEmit.get(k) ?? 0) + (2 + 4 * heat) * Math.max(0.6, this.detail) * dt;
@@ -1237,25 +1268,6 @@ export class Effects {
       gl.c1.setRGB(0.8, 0.18, 0.02);
     }
     this.glowEmit.set(k, shine);
-    let acc = (this.emit.get(k) ?? 0) + (0.8 + 2.2 * heat) * this.detail * dt;
-    while (acc >= 1) {
-      acc -= 1;
-      const sm = this.smoke.spawn();
-      Object.assign(sm, {
-        x: x0 + this.r() * w, y: y0 + h * 0.8, z: z0 + this.r() * d, vx: (this.r() - 0.5) * 0.8, vy: 1.4 + this.r() * 1.2, vz: (this.r() - 0.5) * 0.8,
-        life: 4 + this.r() * 3, s0: 1.5, s1: 4 + this.r() * 2, alpha: 0.7, lift: 0.4, drag: 0.4, spin: (this.r() - 0.5) * 0.5,
-        floor: y0 + 0.5, e0: 0, e1: 0.4,
-      });
-      sm.rot = this.r() * Math.PI * 2;
-      sm.c0.set(0x171411);
-      sm.c1.set(0x4a4540);
-    }
-    this.emit.set(k, acc);
-    // The shared fire light (where the tier has one) flickers over the nearest burning room.
-    const cx = (x0 + x1) / 2;
-    const cz = (z0 + z1) / 2;
-    const dc = camera.position.distanceTo(this.v.set(cx, y0 + 1, cz));
-    if (!this.flameLight || dc < this.flameLight.d) this.flameLight = { x: cx, y: y0 + 1.2, z: cz, d: dc };
   }
 
   /**

@@ -1,0 +1,37 @@
+import { expect, it } from 'vitest';
+import { TICK_HZ, type ZombieCityStage } from '@game/shared';
+import { FULL_POWER, HarborLighting, powerAt } from './harbor-lighting';
+
+const city = (stage: ZombieCityStage, stageTick = 0) => ({ runId: 1, stage, stageTick, rainStart: 0 });
+
+it('cuts opposite Harbor Key blocks four seconds apart, keeping adjacent blocks powered', () => {
+  const lights = new HarborLighting();
+  const rolling = city('rolling-blackouts');
+  lights.update(rolling, 4 * TICK_HZ);
+  expect(lights.banks.toArray()).toEqual([0, 1, 1, 1]);
+  lights.update(rolling, 8 * TICK_HZ, 200);
+  expect(powerAt(lights.banks, { x: 18, z: -202 })).toBe(0);
+  expect(powerAt(lights.banks, { x: -13, z: -203 })).toBe(1);
+  expect(powerAt(lights.banks, { x: 11, z: -230 })).toBe(1);
+  expect(powerAt(lights.banks, { x: -39, z: -259 })).toBe(0);
+  expect(lights.shoulder).toBe(true);
+});
+
+it('continues an interrupted fade, turns the shoulder on even on a skipped warning and resets dry', () => {
+  const lights = new HarborLighting();
+  lights.update(city('rolling-blackouts'), 2 * TICK_HZ);
+  const before = [lights.hour, lights.fog, ...lights.banks.toArray()];
+  const grid = city('grid-failure', 2 * TICK_HZ);
+  lights.update(grid, grid.stageTick);
+  expect([lights.hour, lights.fog, ...lights.banks.toArray()]).toEqual(before);
+  expect(lights.shoulder).toBe(true);
+  lights.update(grid, grid.stageTick + 8 * TICK_HZ);
+  expect(lights.banks.toArray()).toEqual([0, 0, 0, 0]);
+  lights.update(city('storm', 20 * TICK_HZ), 40 * TICK_HZ);
+  expect(Math.exp(-((lights.fog * 20) ** 2))).toBeGreaterThan(0.9);
+  lights.update(undefined, 0);
+  expect(lights.banks).toEqual(FULL_POWER);
+  expect(lights.fog).toBe(0);
+  expect(lights.shoulder).toBe(false);
+  expect(lights.hour).toBe(17.5);
+});

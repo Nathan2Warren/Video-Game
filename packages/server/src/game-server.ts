@@ -81,6 +81,8 @@ export interface GameServerOptions {
   startingGear?: readonly GearItem[];
   /** Points everyone starts a Zombie Survival game with (local testing). */
   zombieStartPoints?: number | undefined;
+  /** Opt in on a test server only while validating the 42/50 limits. */
+  largerHordes?: boolean;
   /** Seconds before each room's first cash truck leaves the bank (TRUCK_FIRST; default TRUCK_FIRST_SECONDS). */
   truckFirstSeconds?: number | undefined;
   /** e2e: each cash truck stops with its doors open as it leaves the bank (TRUCK_OPEN=1). */
@@ -192,7 +194,7 @@ export function gameRoomOptions(options: GameServerOptions, mode: GameMode) {
   const day: DayClock = mode === 'night'
     ? { length: 0, start: NIGHT_DAY_HOUR }
     : wireDayClock({ length, start: options.dayStartHour ?? hourOfEpoch(Date.now(), length) });
-  return { mode, day, traffic: options.traffic ?? 0, peds: options.peds ?? 0, police: options.police ?? false, ...(options.policeOn === undefined ? {} : { policeOn: options.policeOn }), startingCash: options.startingCash ?? 0, startingHeat: options.startingHeat ?? 0, marine: options.marine ?? false, ...(options.dogs ? { dogs: options.dogs } : {}), ...(options.dogAt ? { dogAt: options.dogAt } : {}), drawbridges: options.drawbridges ?? true, ...(options.spawn ? { spawn: options.spawn } : {}), ...(options.carAt ? { carAt: options.carAt } : {}), ...(options.pedAt ? { pedAt: options.pedAt } : {}), ...(options.blastAt ? { blastAt: options.blastAt } : {}), ...(options.toppleAt ? { toppleAt: options.toppleAt } : {}), ...(options.glassAt ? { glassAt: options.glassAt } : {}), ...(options.fireAt ? { fireAt: options.fireAt } : {}), ...(options.armory ? { armory: options.armory } : {}), ...(options.zombieStartPoints ? { zombieStartPoints: options.zombieStartPoints } : {}), ...(options.startingGear?.length ? { startingGear: options.startingGear } : {}), ...(options.truckFirstSeconds !== undefined ? { truckFirstSeconds: options.truckFirstSeconds } : {}), ...(options.truckOpen ? { truckOpen: true } : {}), ...(options.precisionIslands?.length ? { precisionIslands: options.precisionIslands } : {}), smuggling: options.smuggling ?? false, ...(options.smuggleAt ? { smuggleAt: options.smuggleAt } : {}), warships: options.warships ?? 0, ...(options.shipHits ? { shipHits: options.shipHits } : {}), ...(options.miamiDestruction === undefined ? {} : { miamiDestruction: options.miamiDestruction }), ...(options.rebuildAfter ? { rebuildAfter: options.rebuildAfter } : {}), truck: (options.traffic ?? 0) > 0 || options.truckFirstSeconds !== undefined };
+  return { mode, day, largerHordes: mode === 'zombies' && !!options.largerHordes, traffic: options.traffic ?? 0, peds: options.peds ?? 0, police: options.police ?? false, ...(options.policeOn === undefined ? {} : { policeOn: options.policeOn }), startingCash: options.startingCash ?? 0, startingHeat: options.startingHeat ?? 0, marine: options.marine ?? false, ...(options.dogs ? { dogs: options.dogs } : {}), ...(options.dogAt ? { dogAt: options.dogAt } : {}), drawbridges: options.drawbridges ?? true, ...(options.spawn ? { spawn: options.spawn } : {}), ...(options.carAt ? { carAt: options.carAt } : {}), ...(options.pedAt ? { pedAt: options.pedAt } : {}), ...(options.blastAt ? { blastAt: options.blastAt } : {}), ...(options.toppleAt ? { toppleAt: options.toppleAt } : {}), ...(options.glassAt ? { glassAt: options.glassAt } : {}), ...(options.fireAt ? { fireAt: options.fireAt } : {}), ...(options.armory ? { armory: options.armory } : {}), ...(options.zombieStartPoints ? { zombieStartPoints: options.zombieStartPoints } : {}), ...(options.startingGear?.length ? { startingGear: options.startingGear } : {}), ...(options.truckFirstSeconds !== undefined ? { truckFirstSeconds: options.truckFirstSeconds } : {}), ...(options.truckOpen ? { truckOpen: true } : {}), ...(options.precisionIslands?.length ? { precisionIslands: options.precisionIslands } : {}), smuggling: options.smuggling ?? false, ...(options.smuggleAt ? { smuggleAt: options.smuggleAt } : {}), warships: options.warships ?? 0, ...(options.shipHits ? { shipHits: options.shipHits } : {}), ...(options.miamiDestruction === undefined ? {} : { miamiDestruction: options.miamiDestruction }), ...(options.rebuildAfter ? { rebuildAfter: options.rebuildAfter } : {}), truck: (options.traffic ?? 0) > 0 || options.truckFirstSeconds !== undefined };
 }
 
 export async function startGameServer(options: GameServerOptions): Promise<GameServer> {
@@ -476,7 +478,10 @@ export async function startGameServer(options: GameServerOptions): Promise<GameS
         observeRun(slot, net);
       }
       // Nobody is watching the result screen. Let the next squad start a fresh run right away.
-      waves.nextAt = slot.room.tick;
+      if (waves.phase === 'over') {
+        waves.nextAt = slot.room.tick;
+        slot.room.zombies.step(slot.room.tick);
+      }
     }
     rooms.touch(slot);
     // An empty server costs no CPU.
@@ -575,6 +580,10 @@ export async function startGameServer(options: GameServerOptions): Promise<GameS
           voiceBudget ??= new VoiceBudget(now);
           if (voiceBudget.allow(message.kind, now)) net.voice.receive(id, message);
           else if (message.kind === 'join') net.voice.unavailable(id);
+        } else if (room.mode === 'zombies' && message.type !== MessageType.ZombieAction &&
+          (room.zombies.care.pending(id) || room.zombies.awaitingNextRun(id) || room.zombies.care.busy(id))) {
+          room.zombies.care.cancel(id);
+          return;
         } else if (room.arena || room.ferries.riding(id)) return;
         else if (message.type === MessageType.CasinoAction) room.casino.action(id, message.action, message.arg, room.tick);
         else if (message.type === MessageType.BankAction) room.banks[message.site]?.action(id, message.action, message.item, room.tick);
@@ -588,11 +597,10 @@ export async function startGameServer(options: GameServerOptions): Promise<GameS
         else if (message.type === MessageType.DrinkAction) room.drinks.order(id, message.bar, room.tick);
         else if (message.type === MessageType.FishMarketAction) room.fishMarket.sell(id, message.sale);
         else if (message.type === MessageType.ZombieAction) {
-          if ('spot' in message) room.zombies.buy(id, message.spot, room.tick);
-          else if ('revive' in message) {
-            if (net.sockets.get(id) === ws && ws.readyState === WebSocket.OPEN) room.zombies.holdRevive(id, message.revive, room.tick);
-          } else if ('upgrade' in message) {
-            if (net.sockets.get(id) !== ws || ws.readyState !== WebSocket.OPEN) return;
+          if (net.sockets.get(id) !== ws || ws.readyState !== WebSocket.OPEN || room.mode !== 'zombies') return;
+          if ('care' in message) room.zombies.care.request(id, message, room.tick);
+          else if ('spot' in message) room.zombies.buy(id, message.spot, room.tick);
+          else if ('upgrade' in message) {
             room.zombies.holdUpgrade(id, message.upgrade, room.tick);
           } else room.zombies.order(id, message, room.tick);
         }
@@ -608,8 +616,8 @@ export async function startGameServer(options: GameServerOptions): Promise<GameS
       // Replaced by a resume on another socket: the player carries on there.
       if (net.sockets.get(id) !== ws || !rooms.slots.has(slot.id)) return;
       net.voice.leave(id);
+      room.zombies.care.disconnect(id);
       room.zombies.interruptUpgrade(id);
-      room.zombies.interruptRevive(id);
       net.sockets.delete(id);
       net.roster.changed();
       if (LEAVE_CODES.has(code) || draining || graceMs <= 0) removePlayer(slot, id);

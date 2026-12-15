@@ -110,7 +110,7 @@ describe('Zombie Survival progression', () => {
     }
   });
 
-  it('armor soaks zombie bites before health, and a bought gun is lost when you go down', () => {
+  it('armor soaks zombie bites before health, and a bought gun is lost on final death', () => {
     const { room, player, run, arms, spot, goTo } = setup();
     run(ZOMBIE_COUNTDOWN_TICKS + 2);
     const armor = spot((s) => s.kind === 'armor');
@@ -126,6 +126,7 @@ describe('Zombie Survival progression', () => {
     goTo(carbine);
     expect(room.zombies.buy(player.id, carbine, room.tick)).toBe(true);
     room.combat.hurt(player.id, 999, room.tick);
+    run(1);
     expect(arms().owned & weaponBit(Weapon.Carbine)).toBe(0);
   });
 

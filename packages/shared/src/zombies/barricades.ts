@@ -1,3 +1,5 @@
+import { SOCKETS } from './fortifications';
+
 /** Squad panels block infected and players. Only players can vault an intact panel. */
 export const BARRICADE_LIMIT = 12;
 export const BARRICADE_HP = 120;
@@ -19,15 +21,25 @@ export interface Barricade extends Position {
   id: number;
   yaw: number;
   hp: number;
+  socket?: number;
+  open?: boolean;
+  hit?: boolean;
+}
+
+export function panelHP(p: Barricade): number {
+  return !p.socket ? BARRICADE_HP : SOCKETS[p.socket - 1]?.kind === 'door' ? 150 : 90;
+}
+export function panelSpan(p: Barricade): number {
+  return p.socket ? SOCKETS[p.socket - 1]!.half : BARRICADE_HALF_SPAN;
 }
 
 /** Sweep the player's centre against each panel expanded by the body radius. The top is
  * deliberately absent from ledge rays, so ordinary jumps can't automatically grab it. */
 export function slideBarricades(panels: readonly Barricade[], x: number, y: number, z: number, tx: number, tz: number, radius: number, height: number, skip?: Barricade): [number, number] {
-  const span = BARRICADE_HALF_SPAN + radius;
   const depth = BARRICADE_HALF_DEPTH + radius;
   for (const p of panels) {
-    if (p === skip || y >= p.y + BARRICADE_HEIGHT || y + height <= p.y) continue;
+    const span = panelSpan(p) + radius;
+    if (p.open || p === skip || y >= p.y + (p.socket ? 3.2 : BARRICADE_HEIGHT) || y + height <= p.y) continue;
     const rx = x - p.x;
     const rz = z - p.z;
     if (Math.abs(rx) > span + depth + Math.abs(tx - x) || Math.abs(rz) > span + depth + Math.abs(tz - z)) continue;
@@ -60,10 +72,11 @@ export function slideBarricades(panels: readonly Barricade[], x: number, y: numb
 export function crossingBarricade(panels: readonly Barricade[], from: Position, tx: number, ty: number, tz: number, reach: number): Barricade | undefined {
   const dx = tx - from.x;
   const dz = tz - from.z;
-  const span = BARRICADE_HALF_SPAN + 0.22;
   let nearest = Infinity;
   let hit: Barricade | undefined;
   for (const panel of panels) {
+    if (panel.open) continue;
+    const span = panelSpan(panel) + 0.22;
     const x = from.x - panel.x;
     const z = from.z - panel.z;
     // Most infected are across town. Discard those pairs before doing any rotation.

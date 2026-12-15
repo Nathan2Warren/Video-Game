@@ -1,6 +1,8 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { TICK_HZ } from '../packages/shared/src/constants';
 import type { ZombieStateMessage } from '../packages/shared/src/net/zombie-codec';
+import { dropSite, DROP_SCRAP } from '../packages/shared/src/zombies/drops';
+import { ZombieNotice } from '../packages/shared/src/zombies/shop';
 import { SUPPLY_BOOST, SUPPLY_SCRAP } from '../packages/shared/src/zombies/supply-sites';
 import { expect as baseExpect, test, type Page } from './fixtures';
 
@@ -28,12 +30,15 @@ interface GameDebug {
   camera: { x: number; y: number; z: number };
   view: number[] | null;
   pedsWarm: boolean;
+  drawnPeople(): number[];
   frameBudget: number | null;
   compileInFlight: number;
   snapshots: number;
   room: string;
   playerId: number;
-  zombies: { state: ZombieStateMessage | null };
+  zombies: { watching: number; backup: number; notice: string; barricades: import('../packages/shared/src/zombies/barricades').Barricade[]; state: ZombieStateMessage | null; city?: ZombieStateMessage['city']; warningTick?: number; radio?: string; banks: number[] };
+  weather: { rain: number; streaks: number; cloud: number; reducedFlash: boolean };
+  dropConnection(): void;
   self: { x: number; z: number } | null;
   health: number;
   wanted: { stars: number } | null;
@@ -46,14 +51,14 @@ const game = <T>(page: Page, fn: (g: GameDebug) => T) => page.evaluate(`(${fn.to
 const hud = (page: Page) => page.evaluate(() => document.querySelector('.zb')?.textContent ?? '');
 const setYaw = (page: Page, yaw: number) => page.evaluate((y) => (window as unknown as { __game: GameDebug }).__game.setYaw(y), yaw);
 
-test('a player who joins a Zombie Survival room finds the city going on, police fighting the outbreak, and can still move once the wave comes', async ({ browser }) => {
+test('a player who joins a Zombie Survival room finds the city going on, police fighting the outbreak, and can still move once the wave comes', async ({ browser, baseURL }) => {
   test.setTimeout(180_000);
   await startCity();
   const context = await browser.newContext({ viewport: { width: 480, height: 270 } });
   const page = await context.newPage();
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto(`http://127.0.0.1:5173/?play=zombies&quality=low&server=${encodeURIComponent(SERVER)}`);
+  await page.goto(`${baseURL ?? 'http://127.0.0.1:5173'}/?play=zombies&quality=low&server=${encodeURIComponent(SERVER)}`);
   await expect.poll(() => page.evaluate(() => (window as unknown as { __game?: GameDebug }).__game?.snapshots ?? 0), { timeout: 90_000 }).toBeGreaterThan(2);
 
   // No marker to walk to: everyone in the room is in the game, so the countdown starts on arrival.
@@ -209,5 +214,510 @@ test('a supply case pays once and both players see the scout interrupt and finis
     expect(errors).toEqual([]);
   } finally {
     await world.close();
+  }
+});
+
+test('Harbor Key shares live stages but gives a late join and a resumed socket silent baselines', async ({ browser, baseURL }) => {
+  test.setTimeout(240_000);
+  const { startGameServer } = await import('../packages/server/src/game-server');
+  const world = await startGameServer({ host: '127.0.0.1', port: 0, traffic: 0, peds: 0, largerHordes: true });
+  const outbreak = () => [...world.rooms.slots.values()].find((s) => s.mode === 'zombies')?.room;
+  const join = async (first: boolean) => {
+    const page = await browser.newPage({ viewport: { width: 640, height: 360 }, deviceScaleFactor: 0.5, hasTouch: !first });
+    if (!first) await page.addInitScript(() => {
+      localStorage.setItem('reduced-flash', 'true');
+      localStorage.setItem('audio.fx', JSON.stringify({ level: 100, muted: true }));
+    });
+    await page.goto(`${baseURL ?? 'http://127.0.0.1:5173'}/?play=zombies&quality=low&server=${encodeURIComponent(world.url)}`);
+    if (first) {
+      await expect.poll(() => outbreak()?.zombies.waves.phase, { timeout: 90_000 }).toBe('countdown');
+      outbreak()!.zombies.waves.nextAt += 300 * TICK_HZ;
+    }
+    await expect.poll(() => game(page, (g) => g?.zombies.state?.joined), { timeout: 90_000 }).toBe(true);
+    return page;
+  };
+  const read = (page: Page) => game(page, (g) => g.zombies.city);
+  try {
+    const first = await join(true);
+    const room = outbreak()!;
+    const { waves } = room.zombies;
+    // Fast-forward only the isolated server's fights. Both sockets use real state messages.
+    const start = (wave: number) => {
+      Object.assign(waves, { phase: 'breather', wave: wave - 1, nextAt: room.tick });
+      room.step();
+      waves.nextAt += 300 * TICK_HZ;
+      for (const z of room.zombies.zombies.values()) if (z.health > 0) room.zombies.damage(z.id, z.health, room.tick);
+    };
+    const resolveTo = (count: number) => {
+      for (let n = waves.resolved; n < count; n++) waves.resolveScheduled();
+      room.step();
+    };
+    start(1);
+    await expect.poll(() => read(first)).toEqual({ ...waves.city, baseline: false });
+    start(2);
+    resolveTo(18);
+    const evacuation = waves.city!;
+    expect(evacuation.stage).toBe('evacuation');
+    await expect.poll(() => read(first)).toEqual({ ...evacuation, baseline: false });
+    const second = await join(false);
+    await expect.poll(() => read(second)).toEqual({ ...evacuation, baseline: true });
+    expect(await game(second, (g) => g.weather.reducedFlash)).toBe(true);
+    expect(await game(second, (g) => g.zombies.radio)).toBe('');
+    expect(waves.quota).toBe(36);
+    const player = await game(first, (g) => g.playerId);
+    await game(first, (g) => g.dropConnection());
+    await expect.poll(() => read(first)).toEqual({ ...evacuation, baseline: true });
+    expect(await game(first, (g) => g.playerId)).toBe(player);
+    expect(await game(first, (g) => g.zombies.radio)).toBe('');
+
+    const both = (expected: unknown) => Promise.all([first, second].map((page) => expect.poll(() => read(page)).toEqual(expected)));
+    start(4);
+    await both({ ...waves.city, baseline: false });
+    start(5);
+    resolveTo(Math.ceil(0.4 * waves.quota));
+    for (const page of [first, second]) {
+      await expect.poll(() => game(page, (g) => g.zombies.warningTick)).toBe(waves.blackoutWarningTick);
+      expect((await read(page))?.stage).toBe('rolling-blackouts');
+    }
+    resolveTo(Math.ceil(waves.quota / 2));
+    await both({ ...waves.city, baseline: false });
+    start(7);
+    await both({ ...waves.city, baseline: false });
+    for (const page of [first, second]) {
+      await expect.poll(() => game(page, (g) => g.weather.rain)).toBeGreaterThan(0);
+    }
+    start(8);
+    resolveTo(Math.ceil(waves.quota / 2));
+    await both({ ...waves.city, baseline: false });
+    expect(waves.city?.stage).toBe('isolation');
+
+    // Fill the scheduled street and model eight simultaneous conversions. Keep the
+    // bodies down long enough to compare the actual IDs on both rendering clients.
+    room.zombies.allies.clear();
+    Object.assign(waves, { phase: 'breather', wave: 11, nextAt: room.tick });
+    for (let batch = 0; batch < 12; batch++) {
+      waves.nextAt = room.tick;
+      room.step();
+      for (const z of room.zombies.zombies.values()) if (z.health > 0) z.downUntil = room.tick + 120 * TICK_HZ;
+    }
+    const alive = () => [...room.zombies.zombies.values()].filter((z) => z.health > 0);
+    expect(alive()).toHaveLength(42);
+    const body = alive().find((z) => z.strain === 'ordinary')!;
+    for (let i = 0; i < 8; i++) {
+      const id = 0xe100 + i;
+      room.zombies.zombies.set(id, { ...body, id, scheduled: false, x: body.x + i });
+    }
+    room.step();
+    const expected = alive().map((z) => z.id).sort((a, b) => a - b);
+    expect(expected).toHaveLength(50);
+    for (const page of [first, second]) {
+      await expect.poll(() => game(page, (g) => g.peds.filter((p) => p.health > 0 && p.look >= 192)
+        .map((p) => p.id).sort((a, b) => a - b))).toEqual(expected);
+      await expect.poll(() => game(page, (g) => {
+        const drawn = new Set(g.drawnPeople());
+        return g.peds.filter((p) => p.health > 0 && p.look >= 192 && drawn.has(p.id)).length;
+      })).toBe(50);
+    }
+    for (const id of room.players.keys()) room.combat.hurt(id, 999, room.tick);
+    await expect.poll(() => waves.phase).toBe('over');
+    await both({ ...waves.city, baseline: false });
+    await expect.poll(() => waves.phase).toBe('countdown');
+    await both(undefined);
+    for (const page of [first, second]) {
+      await expect.poll(() => game(page, (g) => [
+        g.weather.rain, g.weather.streaks, g.weather.cloud, g.zombies.radio, g.zombies.banks,
+      ])).toEqual([0, 0, 0, '', [1, 1, 1, 1]]);
+    }
+    start(1);
+    await both({ ...waves.city, baseline: false });
+    expect(waves.city!.runId).toBe(evacuation.runId + 1);
+    expect(waves.city!.rainStart).toBe(0);
+  } finally {
+    await world.close();
+  }
+});
+
+async function survivorPair(browser: import('@playwright/test').Browser, baseURL: string | undefined, capture: string | undefined, steady = false) {
+  const { startGameServer } = await import('../packages/server/src/game-server');
+  const world = await startGameServer({ host: '127.0.0.1', port: 0, peds: 0, traffic: 0, spawn: { x: 30, z: -216, yaw: 0 } });
+  const outbreak = () => [...world.rooms.slots.values()].find(slot => slot.mode === 'zombies')?.room;
+  const errors: string[] = [];
+  const guest = capture ? browser : await browser.browserType().launch();
+  const close = async () => {
+    if (guest !== browser) await guest.close();
+    await world.close();
+  };
+  async function join(touch: boolean) {
+    const owner = touch ? guest : browser;
+    const viewport = capture ? { width: 960, height: 540 } : { width: 640, height: 400 };
+    const quality = capture && !touch && (process.env.HARBOR_FORT_CAPTURE || process.env.HARBOR_DROP_CAPTURE) ? 'medium' : 'low';
+    const page = await owner.newPage({ viewport, deviceScaleFactor: capture ? 1 : 0.5, hasTouch: touch });
+    if (touch && steady) await page.emulateMedia({ reducedMotion: 'reduce' });
+    page.on('pageerror', e => errors.push(e.message));
+    page.on('console', m => {
+      if (m.type() === 'error' && m.text().includes('[frame] caught') && errors.length < 5) errors.push(m.text());
+    });
+    await page.goto(`${baseURL ?? 'http://127.0.0.1:5173'}/?play=zombies&quality=${quality}&${touch ? 'touch' : 'notouch'}&server=${encodeURIComponent(world.url)}`);
+    if (!touch) {
+      await expect.poll(() => outbreak()?.zombies.waves.phase, { timeout: 90_000 }).toBe('countdown');
+      outbreak()!.zombies.waves.nextAt += 240 * TICK_HZ;
+    }
+    await expect.poll(() => game(page, g => g?.zombies.state?.joined), { timeout: 90_000 }).toBe(true);
+    if (!capture) await game(page, g => {
+      // Keep both input loops and HUDs live on software renderers, as in the supply test.
+      const { x, y, z } = g.camera;
+      g.view = [x, y, z, x + 0.01, y + 100, z];
+    });
+    return page;
+  }
+  try {
+    const helper = await join(false);
+    const patient = await join(true);
+    const peers = [helper, patient];
+    await Promise.all(peers.map(page => expect.poll(() => game(page, g => g.pedsWarm && !g.compileInFlight), { timeout: 90_000 }).toBe(true)));
+    const room = outbreak()!;
+    return { helper, patient, peers, errors, room, close };
+  } catch (error) {
+    await close();
+    throw error;
+  }
+}
+
+test('a touch survivor and keyboard teammate share a drag, an interrupted revive across a clear and pharmacy fallback', async ({ browser, baseURL }) => {
+  test.setTimeout(240_000);
+  const capture = process.env.HARBOR_RESCUE_CAPTURE;
+  const { helper, patient, peers, errors, room, close } = await survivorPair(browser, baseURL, capture);
+  try {
+    const { waves, zombies, allies } = room.zombies;
+    const victim = await game(patient, g => g.playerId);
+    const rescuer = await game(helper, g => g.playerId);
+    const put = (id: number, x: number, z: number, yaw = 0) => room.sim.setPlayer(id, { ...room.state(id)!, x, y: 0, z, vx: 0, vz: 0, yaw });
+    put(victim, 30, -216);
+    put(rescuer, 30.6, -214.85);
+    await setYaw(helper, 0);
+    await setYaw(patient, Math.PI);
+    waves.nextAt = room.tick;
+    room.step();
+    waves.nextAt += 120 * TICK_HZ;
+    allies.clear();
+    const [attacker] = zombies.values();
+    for (const z of zombies.values()) z.downUntil = room.tick + 120 * TICK_HZ;
+    room.state(victim)!.health = 1;
+    Object.assign(attacker!, { x: 29.15, z: -216, y: 0, downUntil: 0, biteAt: room.tick + 1 });
+    room.step();
+    attacker!.downUntil = room.tick + 120 * TICK_HZ;
+    const care = (page: Page) => game(page, g => g.zombies.state?.care);
+    const deadline = room.zombies.care.patients.get(victim)!.bleedAt;
+    for (const page of peers) await expect.poll(() => care(page)).toMatchObject({
+      infection: page === patient ? 15 : 0, patients: [{ id: victim, bleedAt: deadline }],
+    });
+    const prompt = helper.locator('.care-buttons button').first();
+    await expect(prompt).toContainText('Revive');
+    await expect(patient.locator('.care-hud')).toContainText('Downed');
+    const touch = patient.locator('.care-buttons button').first();
+    await expect(touch).toContainText('Ping');
+    await expect.poll(() => game(patient, g => g.zombies.watching)).toBe(rescuer);
+    const banner = patient.getByRole('button', { name: /^Watching / });
+    await expect(banner).toBeVisible();
+    const rect = (await touch.boundingBox())!;
+    expect(rect.y + rect.height).toBeLessThanOrEqual((await banner.boundingBox())!.y);
+    const session = await patient.context().newCDPSession(patient);
+    const ping = (await touch.boundingBox())!;
+    await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: ping.x + ping.width / 2, y: ping.y + ping.height / 2 }] });
+    await expect.poll(async () => (await care(helper))?.patients[0]?.pingUntil).toBeGreaterThan(0);
+    await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await helper.keyboard.press('F7');
+    await expect(prompt).toContainText('Drag');
+    await game(helper, g => g.press('KeyE', true));
+    await expect.poll(async () => (await care(patient))?.holds[0]?.action).toBe('drag');
+    await game(helper, g => g.press('KeyS', true));
+    await expect.poll(() => room.state(victim)!.z, { intervals: [100] }).toBeGreaterThan(-215.75);
+    await game(helper, g => { g.press('KeyS', false); g.press('KeyE', false); });
+    for (const page of peers) await expect.poll(async () => (await care(page))?.holds).toEqual([]);
+    // Releasing movement leaves a short braking interval. Reviving requires a complete stop.
+    await expect.poll(() => Math.hypot(room.state(rescuer)!.vx, room.state(rescuer)!.vz)).toBeLessThan(0.01);
+    await expect(prompt).toContainText('Revive');
+    const start = async () => {
+      await game(helper, g => g.press('KeyE', true));
+      for (const page of peers) await expect.poll(async () => (await care(page))?.holds[0]?.action, { intervals: [100] }).toBe('revive');
+    };
+    await start();
+    room.combat.hurt(rescuer, 1, room.tick);
+    await expect.poll(async () => (await care(helper))?.holds).toEqual([]);
+    await game(helper, g => g.press('KeyE', false));
+    await expect(prompt).toContainText('Hold');
+    await start();
+    const endsAt = (await care(helper))!.holds[0]!.endsAt;
+    expect(endsAt).toBeLessThan(deadline);
+    waves.toSpawn = 0;
+    for (const z of zombies.values()) room.zombies.damage(z.id, 999, room.tick);
+    for (const page of peers) await expect.poll(() => game(page, g => g.zombies.state)).toMatchObject({
+      phase: 'breather', care: { holds: [{ endsAt, target: victim }] },
+    });
+    if (capture) {
+      await setYaw(helper, -0.62);
+      await expect.poll(() => room.tick, { intervals: [80] }).toBeGreaterThanOrEqual(endsAt - 2 * TICK_HZ);
+      await helper.screenshot({ path: capture + '/rescue.jpg', quality: 89 });
+    }
+    await expect.poll(() => game(patient, g => g.zombies.state)).toMatchObject({ joined: true, care: { patients: [], infection: 15 } });
+    await game(helper, g => g.press('KeyE', false));
+    await expect.poll(() => game(patient, g => g.zombies.watching)).toBe(0);
+    expect(room.state(victim)!.health).toBe(35);
+    expect(room.tallyOf(victim).deaths).toBe(0);
+    expect(room.zombies.stateFor(rescuer).left).toBe(0);
+    // Keep this isolated room in its break while testing treatment at the destroyed shop's backup.
+    if (!capture) waves.nextAt += 60 * TICK_HZ;
+    const pharmacy = room.sim.destruction.buildings.find(b => b.id === 'deco-e1')!;
+    room.sim.breakChunks(Array.from({ length: pharmacy.count }, (_, i) => pharmacy.first + i));
+    put(victim, 20.25, -209.05, Math.PI * 0.75);
+    await setYaw(patient, Math.PI);
+    await expect.poll(async () => (await care(patient))?.backup).toBe(true);
+    await expect(touch).toContainText('Treat');
+    if (capture) await expect(patient.locator('.care-hud')).not.toContainText('Bite protection');
+    if (capture) await patient.screenshot({ path: capture + '/medicine-touch.jpg', quality: 89 });
+    const bounds = (await touch.boundingBox())!;
+    await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 }] });
+    await expect.poll(() => care(patient)).toMatchObject({ used: true, infection: 0, holds: [] });
+    await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    expect((await care(helper))?.used).toBeFalsy();
+    expect(errors).toEqual([]);
+  } finally {
+    await close();
+  }
+});
+
+async function survivorActions(room: Awaited<ReturnType<typeof survivorPair>>['room'], desk: Page, phone: Page, a: number, b: number) {
+  const prompt = (page: Page) => page.locator('.care-buttons button').first();
+  // A completed shader compile can still leave several frames queued on the
+  // GPU. Check the active page can sustain the normal half-second renewals.
+  const ready = (page: Page) => expect.poll(() => page.evaluate(async () => {
+    let last = performance.now();
+    for (let i = 0; i < 5; i++) {
+      await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+      const now = performance.now();
+      if (now - last >= 500) return false;
+      last = now;
+    }
+    return true;
+  })).toBe(true);
+  const cdp = await phone.context().newCDPSession(phone);
+  const use = async (page: Page, text: string, done: () => boolean) => {
+    const touch = page === phone;
+    const id = touch ? b : a;
+    const observer = touch ? desk : phone;
+    // Keep both sockets live while the acting browser renders on the shared CPU.
+    await game(observer, g => { g.frameBudget = 0; });
+    try {
+      for (let attempt = 0; attempt < 2; attempt++) {
+        await ready(page);
+        await expect(prompt(page)).toContainText(text);
+        const before = room.zombies.stateFor(id);
+        const player = room.players.get(id)!;
+        let ack = player.ack, last = room.tick, longestGap = 0;
+        if (touch) {
+          const rect = (await prompt(phone).boundingBox())!;
+          await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 }] });
+        } else await game(desk, g => g.press('KeyE', true));
+        try {
+          await expect.poll(() => {
+            if (player.ack !== ack) { ack = player.ack; last = room.tick; }
+            longestGap = Math.max(longestGap, room.tick - last);
+            return done() || room.zombies.stateFor(id).noticeSeq !== before.noticeSeq;
+          }, { intervals: [50] }).toBe(true);
+        } finally {
+          if (touch) await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+          else await game(desk, g => g.press('KeyE', false));
+        }
+        if (done()) return;
+        // A renderer stalled through two renewal periods can legitimately
+        // lose a hold. Prove cancellation was free before one fresh press.
+        const after = room.zombies.stateFor(id);
+        expect(after.notice, text).toBe(ZombieNotice.Interrupted);
+        expect(after.scrap).toBe(before.scrap);
+        expect(after.care?.holds ?? []).toEqual([]);
+        expect(longestGap, text + ' interrupted without an input stall').toBeGreaterThanOrEqual(TICK_HZ);
+        await ready(page);
+        if (text === 'Reinforce body' && (await prompt(desk).textContent())?.includes('Fit window guards')) {
+          await desk.keyboard.press('F7');
+        }
+      }
+      throw new Error(text + ' interrupted twice');
+    } finally {
+      await game(observer, g => { g.frameBudget = null; });
+    }
+  };
+  return { use, ready, prompt };
+}
+
+test('fortifications synchronize keyboard builds, touch toggles, window damage, backup power and car fittings', async ({ browser, baseURL }) => {
+  test.setTimeout(240_000);
+  const { createVehicle } = await import('../packages/shared/src/vehicle');
+  const capture = process.env.HARBOR_FORT_CAPTURE;
+  const { room, helper: desk, patient: phone, peers, errors, close } = await survivorPair(browser, baseURL, capture);
+  try {
+    const { waves, zombies, allies, squad, barricades } = room.zombies;
+    const a = await game(desk, g => g.playerId);
+    const b = await game(phone, g => g.playerId);
+    const put = (id: number, x: number, z: number) => room.sim.setPlayer(id, { ...room.state(id)!, x, y: 0, z, vx: 0, vz: 0 });
+    // Park on the same block before the fight. Streaming a second district or
+    // loading the first car mid-hold can stall SwiftShader for several seconds.
+    room.sim.setVehicle(createVehicle(1555, 30, -249, 0));
+    put(a, 22.85, -247.75);
+    put(b, 20.85, -247.75);
+    await setYaw(desk, Math.PI / 2);
+    await setYaw(phone, -Math.PI / 2);
+    waves.nextAt = room.tick;
+    room.step();
+    waves.nextAt += 220 * TICK_HZ;
+    squad.scrap = 500;
+    waves.revision++;
+    allies.clear();
+    for (const z of zombies.values()) z.downUntil = room.tick + 240 * TICK_HZ;
+    const { use, ready, prompt } = await survivorActions(room, desk, phone, a, b);
+    const panels = (page: Page) => game(page, g => g.zombies.barricades);
+    await use(desk, 'Reinforce door', () => barricades.panels.length === 1);
+    for (const p of peers) await expect.poll(() => panels(p)).toMatchObject([{ socket: 4, hp: 150 }]);
+    await expect(prompt(phone)).toContainText('Open door');
+    await prompt(phone).tap();
+    await expect.poll(() => panels(desk)).toMatchObject([{ open: true }]);
+    await use(desk, 'Close door', () => !barricades.panels[0]!.open);
+    await expect(prompt(phone)).toContainText('Open door');
+    put(a, 22.85, -251.5);
+    await use(desk, 'Board window', () => barricades.panels.length === 2);
+    await expect.poll(() => panels(phone)).toMatchObject([{}, { socket: 5, hp: 90 }]);
+    // The caption is deliberately short. Let the observer present frames
+    // again before the strike, without extending the in-game warning.
+    await ready(phone);
+    const attacker = { x: 22.6, y: 0, z: -251.5, yaw: 0, biteAt: 0, nextBite: 0 };
+    expect(barricades.attack(attacker, 21, -251.5, room.tick, 1)).toBe(true);
+    await expect.poll(() => game(phone, g => g.zombies.radio), { intervals: [80] }).toContain('Scraping');
+    await expect.poll(() => panels(desk)).toMatchObject([{}, { hit: true, hp: 75 }]);
+    await use(desk, 'Repair', () => barricades.panels[1]!.hp === 90);
+    await expect.poll(() => panels(phone)).toMatchObject([{}, { hit: true, hp: 90 }]);
+    put(b, 19.95, -255.55);
+    await use(phone, 'Through wave 2', () => room.zombies.fort.power[1] === 2);
+    await expect.poll(() => game(desk, g => g.zombies.backup)).toBe(2);
+    for (const p of peers) await expect.poll(() => game(p, g => g.zombies.state)).toMatchObject({ scrap: 285, fort: { power: [0, 2, 0] } });
+    put(a, 28, -249);
+    await setYaw(desk, -Math.PI / 2);
+    await expect(prompt(desk)).toContainText('60 scrap');
+    await desk.keyboard.press('F7');
+    await use(desk, 'Reinforce body', () => room.zombies.fort.cars.fitted.has(1555));
+    await use(desk, 'Fit window guards', () => room.zombies.fort.cars.fitted.get(1555)?.guard === 60);
+    for (const p of peers) await expect.poll(() => game(p, g => g.zombies.state)).toMatchObject({
+      scrap: 125, fort: { cars: [{ id: 1555, guard: 60 }] },
+    });
+    if (capture) {
+      put(a, 26, -244);
+      await game(desk, g => { g.view = [25.6, 1.85, -252, 30, 0.8, -249]; });
+      await expect.poll(() => game(desk, g => g.camera.x)).toBeCloseTo(25.6, 1);
+      await expect.poll(() => game(desk, g => g.zombies.notice)).toBe('');
+      await desk.screenshot({ path: capture + '/fort-car.jpg', quality: 90 });
+      await game(desk, g => { g.view = null; });
+    }
+
+    // Start a blackout fight with the paid waves exhausted. Refuelling lights only the shop.
+    Object.assign(waves, { phase: 'breather', wave: 5, nextAt: room.tick });
+    room.step();
+    waves.nextAt += 200 * TICK_HZ;
+    for (const z of zombies.values()) z.downUntil = room.tick + 200 * TICK_HZ;
+    put(b, 20.85, -247.75);
+    put(a, 19.95, -255.55);
+    // Finish the district fade and warm the storm shaders before starting a
+    // timed hold. Slow software renderers can miss a renewal during that switch.
+    for (const p of peers) {
+      await expect.poll(() => game(p, g => [g.zombies.backup, ...g.zombies.banks, g.compileInFlight])).toEqual([0, 0, 0, 0, 0, 0]);
+    }
+    await expect(prompt(desk)).toContainText('Through wave 7');
+    await use(desk, 'Refuel', () => room.zombies.fort.power[1] === 7);
+    for (const p of peers) {
+      await expect.poll(() => game(p, g => [g.zombies.backup, ...g.zombies.banks])).toEqual([2, 0, 0, 0, 0]);
+      await expect.poll(() => game(p, g => g.zombies.state?.fort?.power)).toEqual([0, 7, 0]);
+    }
+    await game(phone, g => g.dropConnection());
+    await expect.poll(() => game(phone, g => g.zombies.city?.baseline)).toBe(true);
+    await expect.poll(() => panels(phone)).toMatchObject([{}, { hit: true, hp: 90 }]);
+    expect(await game(phone, g => g.zombies.radio)).not.toContain('Scraping');
+    expect(await game(phone, g => g.zombies.backup)).toBe(2);
+    if (capture) {
+      put(a, 24, -241);
+      await game(desk, g => { g.view = [26.6, 1.7, -245.4, 21.7, 1.55, -249.5]; });
+      await expect.poll(() => game(desk, g => g.camera.x)).toBeCloseTo(26.6, 1);
+      await desk.screenshot({ path: capture + '/safehouse.jpg', quality: 90 });
+      await game(desk, g => { g.view = [18, 1.65, -249.5, 21.85, 1.3, -249.7]; });
+      await expect.poll(() => game(desk, g => g.camera.x)).toBeCloseTo(18, 1);
+      await desk.screenshot({ path: capture + '/safehouse-inside.jpg', quality: 90 });
+    }
+    expect(errors).toEqual([]);
+  } finally {
+    await close();
+  }
+});
+
+test('Harbor Key shares supply flights, keyboard and touch claims, and a blackout delivery', async ({ browser, baseURL }) => {
+  test.setTimeout(240_000);
+  const capture = process.env.HARBOR_DROP_CAPTURE;
+  const { room, helper: desk, patient: phone, peers, errors, close } = await survivorPair(browser, baseURL, capture, true);
+  try {
+    const { waves, zombies, allies, drops, care, squad } = room.zombies;
+    const a = await game(desk, g => g.playerId);
+    const b = await game(phone, g => g.playerId);
+    const { use, ready } = await survivorActions(room, desk, phone, a, b);
+    const put = (id: number, x: number, z: number) => room.sim.setPlayer(id, { ...room.state(id)!, x, y: 0, z, vx: 0, vz: 0 });
+    const view = (page: Page, pose: number[]) => page.evaluate(v => { (window as unknown as { __game: GameDebug }).__game.view = v; }, pose);
+    const sync = async (expected: Partial<ZombieStateMessage>) => {
+      await Promise.all(peers.map(p => expect.poll(() => game(p, g => g.zombies.state)).toMatchObject(expected)));
+    };
+    for (const wave of [3, 6]) {
+      put(a, 30, -216); put(b, 31, -216);
+      Object.assign(waves, { phase: 'breather', wave: wave - 1, nextAt: room.tick });
+      room.step();
+      waves.nextAt += 220 * TICK_HZ;
+      allies.clear();
+      for (const z of zombies.values()) Object.assign(z, { x: 29, z: -248, downUntil: room.tick + 240 * TICK_HZ });
+      const incoming = { ...drops.state! };
+      const site = dropSite(incoming.site)!;
+      expect(incoming.landed).toBe(false);
+      await sync({ wave, phase: 'wave', drop: incoming });
+      for (const p of peers) await expect(p.locator('.care-hud')).toContainText('ETA');
+      if (wave === 6) {
+        for (const p of peers) await expect.poll(() => game(p, g => g.zombies.city?.stage)).toBe('grid-failure');
+        expect(await game(phone, g => g.weather.reducedFlash)).toBe(true);
+      }
+      if (capture && wave === 3) {
+        await view(desk, [site.x + 18, 5.4, site.z + 14, site.x + 7, 11.2, site.z - 5]);
+        await expect.poll(() => incoming.landsAt - room.tick, { intervals: [100] }).toBeLessThan(3 * TICK_HZ);
+        await desk.screenshot({ path: capture + '/flight.jpg', quality: 92 });
+      }
+      await expect.poll(() => drops.state?.landed).toBe(true);
+      await sync({ drop: { ...incoming, landed: true } });
+      for (const p of peers) await expect(p.locator('.care-hud')).toContainText('Beacon');
+      put(a, site.x + 1.25, site.z);
+      put(b, site.x, site.z + 1.25);
+      care.bite(a, room.tick); care.bite(b, room.tick);
+      const before = squad.scrap;
+      const actor = wave === 3 ? desk : phone;
+      await expect(actor.locator('.care-buttons button').first()).toContainText('Open');
+      if (capture) {
+        await view(actor, [site.x + 2.4, 1.25, site.z - 2.3, site.x, 0.74, site.z]);
+        await expect.poll(() => game(actor, g => g.camera.x)).toBeCloseTo(site.x + 2.4, 1);
+        await actor.screenshot({ path: capture + (wave === 3 ? '/drop.jpg' : '/drop-blackout.jpg'), quality: 92 });
+      }
+      await ready(actor);
+      await use(actor, 'Open', () => squad.scrap === before + DROP_SCRAP);
+      await sync({ scrap: before + DROP_SCRAP });
+      for (const p of peers) {
+        await expect.poll(() => game(p, g => g.zombies.state?.care?.infection ?? 0)).toBe(0);
+        await expect(p.locator('.care-buttons button').first()).toBeHidden();
+      }
+      // Neither the helicopter nor the alarm may hold up the break.
+      zombies.clear();
+      waves.toSpawn = 0;
+      await sync({ phase: 'breather' });
+      for (const p of peers) expect(await game(p, g => g.zombies.state?.drop)).toBeUndefined();
+      expect(errors).toEqual([]);
+    }
+  } finally {
+    await close();
   }
 });

@@ -770,7 +770,7 @@ export class Pursuit {
       const stars = starsFor(s.heat);
       if (!stars || tick - s.lastContact > 45 || !this.police.canReinforce(id, stars)) continue;
       const mine = [...this.cruisers.values()].filter((c) => c.target === id && c.mode !== 'leave' && c.mode !== 'roadblock');
-      if (mine.length < cruisersFor(stars) && this.cruisers.size < MAX_CRUISERS) {
+      if (mine.length < this.police.responseLimit(cruisersFor(stars)) && this.cruisers.size < this.police.responseLimit(MAX_CRUISERS)) {
         const used = new Set(mine.map((c) => c.role));
         let role = 0;
         while (used.has(role)) role++;
@@ -785,7 +785,7 @@ export class Pursuit {
       }
       const car = p.vehicle ? this.sim.vehicles.get(p.vehicle) : undefined;
       const blocks = [...this.cruisers.values()].filter((c) => c.target === id && c.mode === 'roadblock');
-      if (stars >= ROADBLOCK_STARS && car && Math.abs(car.speed) > 8 && !blocks.length && this.cruisers.size + 2 <= MAX_CRUISERS) this.roadblock(id, car, tick);
+      if (stars >= ROADBLOCK_STARS && car && Math.abs(car.speed) > 8 && !blocks.length && this.cruisers.size + 2 <= this.police.responseLimit(MAX_CRUISERS)) this.roadblock(id, car, tick);
     }
   }
 

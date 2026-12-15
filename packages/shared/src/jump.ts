@@ -118,7 +118,7 @@ function vaultBarricade(p: PlayerState, input: InputCommand, ground: number, phy
   const forwardX = dir.amount > 0.3 ? dir.dx : -Math.sin(input.yaw);
   const forwardZ = dir.amount > 0.3 ? dir.dz : -Math.cos(input.yaw);
   const panel = crossingBarricade(physics.barricades, p, p.x + forwardX * PANEL_REACH, p.y, p.z + forwardZ * PANEL_REACH, PANEL_REACH);
-  if (!panel || Math.abs(ground - panel.y) > 0.4) return false;
+  if (!panel || panel.socket || Math.abs(ground - panel.y) > 0.4) return false;
   const s = Math.sin(panel.yaw);
   const c = Math.cos(panel.yaw);
   const side = (panel.x - p.x) * s + (panel.z - p.z) * c;

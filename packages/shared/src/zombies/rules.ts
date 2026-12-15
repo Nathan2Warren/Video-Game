@@ -1,4 +1,5 @@
 import { TICK_HZ } from '../constants';
+import { zombieCityStage, zombieRainAt, type ZombieCityState } from './city';
 import { isMarchLook, MARCH_LOOK, MARCHER_LOOKS } from '../world/pilar-march';
 import { KNOCKDOWN_TICKS } from '../combat';
 import { CAMP_LOOK, isCampLook, LUCERO_LOOK, officerBody, POLICE_LOOK } from '../net/codec';
@@ -70,11 +71,6 @@ export const ZOMBIE_HIT_TICKS = Math.round(1.2 * TICK_HZ);
 /** Zombies appear this far from every player and no further than ZOMBIE_SPAWN_FAR from one. */
 export const ZOMBIE_SPAWN_NEAR = 28;
 export const ZOMBIE_SPAWN_FAR = 70;
-export const RESCUE_WINDOW = 30 * TICK_HZ;
-export const REVIVE_TICKS = 4 * TICK_HZ;
-export const REVIVE_REACH = 1.6;
-export const REVIVE_HEALTH = 35;
-
 /** Never more than this many alive at once; the rest of the wave waits its turn. */
 export const ZOMBIE_CAP = 32;
 export const ZOMBIE_MAX_ALIVE = ZOMBIE_CAP;
@@ -85,10 +81,11 @@ export const ZOMBIE_OVER_TICKS = 10 * TICK_HZ;
 export const ZOMBIE_SPAWN_EVERY = Math.round(0.7 * TICK_HZ);
 /** The spawn gap of a wave: 0.7 s in wave 1, shorter by 0.1 s a wave, never under 0.25 s. */
 export const zombieSpawnEvery = (wave: number): number => Math.max(Math.round(0.25 * TICK_HZ), ZOMBIE_SPAWN_EVERY - Math.round(0.1 * TICK_HZ) * (wave - 1));
-/** Lift the opening limit, then add a slot per round until the room's tested budget.
- * Conversions count against the same budget. Queued spawns never displace them. */
-export const zombieMaxAlive = (wave: number): number =>
-  Math.min(ZOMBIE_MAX_ALIVE, 14 + 4 * wave, 22 + wave);
+/** Live rooms keep the 18-to-32 curve. Only isolated trial rooms use the staged 16-to-42 schedule. */
+export function zombieMaxAlive(wave: number, largerHordes = false): number {
+  if (!largerHordes) return Math.min(ZOMBIE_MAX_ALIVE, 14 + 4 * wave, 22 + wave);
+  return Math.min(HORDE_RELEASE_LIMIT, 12 + 4 * wave, 18 + 2 * wave);
+}
 /** After wave eight, difficulty comes from the crowd. Health stops at 2.75 times the starting value. */
 export const LAST_HEALTH_WAVE = 8;
 export const zombieHealthScale = (wave: number): number => 1 + 0.25 * Math.max(0, Math.min(wave, LAST_HEALTH_WAVE) - 1);
@@ -111,6 +108,9 @@ export const ZOMBIE_ALLY_SHOT_TICKS = Math.round(1.2 * TICK_HZ);
 export const ZOMBIE_ALLY_DAMAGE = 15;
 /** The share of their shots that land. */
 export const ZOMBIE_ALLY_ACCURACY = 0.5;
+/** Staged server trial. Reserve eight more slots for turns, independent of the client graphics tier. */
+export const HORDE_RELEASE_LIMIT = 42;
+export const HORDE_CAP = HORDE_RELEASE_LIMIT + 8;
 /**
  * Keep the original bystander conversion budget independent of the larger scheduled waves.
  * Once the budget runs out, a bite hurts the bystander without turning them.
@@ -166,8 +166,25 @@ export interface ZombieStep {
 }
 
 export class ZombieWaves {
+  constructor(private readonly largerHordes = false) {}
+
+  get releaseLimit(): number {
+    return zombieMaxAlive(this.wave, this.largerHordes);
+  }
+
+  get livingLimit(): number {
+    return this.largerHordes ? HORDE_CAP : ZOMBIE_CAP;
+  }
+
   phase: ZombiePhase = 'idle';
   wave = 0;
+  runId = 0;
+  /** Original scheduled arrivals and permanent resolutions for this fight only. */
+  quota = 0;
+  resolved = 0;
+  city: ZombieCityState | null = null;
+  /** First tick at 40% of wave five, including a batch that also cuts the grid. */
+  blackoutWarningTick: number | null = null;
   /** Zombies of this wave still to come on to the street. */
   toSpawn = 0;
   /** The tick the current countdown, breather or spawn gap ends, or the over screen goes. */
@@ -186,6 +203,7 @@ export class ZombieWaves {
   start(tick: number, players: number): boolean {
     if (this.phase !== 'idle') return false;
     this.phase = 'countdown';
+    this.runId++;
     this.wave = 1;
     this.kills = 0;
     this.players = players;
@@ -200,42 +218,72 @@ export class ZombieWaves {
     this.revision++;
   }
 
-  /** `alive` zombies on the street; `up` players of the game still on their feet; `joined` of them in all. */
+  /** Called only on the first death or permanent distance retirement of a scheduled body. */
+  resolveScheduled(): void {
+    if (this.phase === 'wave' && this.resolved < this.quota) this.resolved++;
+  }
+
+  /** Standalone step when every requested spawn succeeds and no combat intervenes. */
   step(tick: number, alive: number, up: number, joined: number): ZombieStep {
-    const out: ZombieStep = { spawn: 0, cleared: 0 };
-    this.players = Math.max(this.players, joined);
-    if (this.phase === 'idle') return out;
+    const spawn = this.beginTick(tick, alive, up, joined);
+    return { spawn, cleared: this.endTick(tick, alive + spawn, up) };
+  }
+
+  /** Reserve arrivals before movement. The host returns failed placements to toSpawn. */
+  beginTick(tick: number, alive: number, up: number, joined: number, surge = false): number {
+    if (this.phase === 'idle') return 0;
     if (this.phase === 'over') {
       if (tick >= this.nextAt) this.reset();
-      return out;
+      return 0;
     }
+    this.players = Math.max(this.players, joined);
     if (up === 0) {
       this.finish(tick);
-      return out;
+      return 0;
     }
     if (this.phase === 'countdown' || this.phase === 'breather') {
-      if (tick < this.nextAt) return out;
+      if (tick < this.nextAt) return 0;
       if (this.phase === 'breather') this.wave++;
       this.phase = 'wave';
       // Lock the roster here. A late arrival or a death cannot add or erase enemies mid-wave.
-      this.toSpawn = zombiesInWave(this.wave, up);
+      this.quota = zombiesInWave(this.wave, up);
+      this.resolved = 0;
+      this.toSpawn = this.quota;
       this.batch = Math.round(Math.max(2, 1 + Math.floor(this.wave / 3)) * squadScale(up));
       this.nextAt = tick;
       this.revision++;
     }
-    const most = zombieMaxAlive(this.wave);
-    if (this.toSpawn > 0 && tick >= this.nextAt && alive < most) {
-      out.spawn = Math.min(this.toSpawn, most - alive, this.batch);
-      this.toSpawn -= out.spawn;
-      this.nextAt = tick + zombieSpawnEvery(this.wave);
-      this.revision++;
-    } else if (this.toSpawn === 0 && alive === 0) {
-      out.cleared = this.wave;
-      this.phase = 'breather';
-      this.nextAt = tick + ZOMBIE_BREATHER_TICKS;
+    const most = this.releaseLimit;
+    if (this.toSpawn === 0 || tick < this.nextAt || alive >= most) return 0;
+    const spawn = Math.min(this.toSpawn, most - alive, surge ? 2 * this.batch : this.batch);
+    this.toSpawn -= spawn;
+    this.nextAt = tick + zombieSpawnEvery(this.wave);
+    this.revision++;
+    return spawn;
+  }
+
+  /** Settle all hits and retirements together. Pending rises block a clear but never fill a scheduled slot. */
+  endTick(tick: number, aliveOrRising: number, up: number): number {
+    if (this.phase !== 'wave') return 0;
+    if (up === 0) {
+      this.finish(tick);
+      return 0;
+    }
+    if (this.wave === 5 && this.blackoutWarningTick === null && this.resolved >= Math.ceil(0.4 * this.quota)) {
+      this.blackoutWarningTick = tick;
       this.revision++;
     }
-    return out;
+    const stage = zombieCityStage(this.wave, this.quota, this.resolved);
+    if (this.city?.stage !== stage) {
+      const rainStart = this.city ? Math.round(zombieRainAt(this.city, tick) * 255) : 0;
+      this.city = { runId: this.runId, stage, stageTick: tick, rainStart };
+      this.revision++;
+    }
+    if (this.toSpawn || aliveOrRising) return 0;
+    this.phase = 'breather';
+    this.nextAt = tick + ZOMBIE_BREATHER_TICKS;
+    this.revision++;
+    return this.wave;
   }
 
   /** Everyone who joined is down or gone: the game is over, and it goes on the board. */
@@ -256,6 +304,10 @@ export class ZombieWaves {
     this.phase = 'idle';
     this.result = null;
     this.wave = 0;
+    this.quota = 0;
+    this.resolved = 0;
+    this.city = null;
+    this.blackoutWarningTick = null;
     this.toSpawn = 0;
     this.kills = 0;
     this.players = 0;

@@ -1,6 +1,6 @@
 # Zombie Survival waves
 
-The server counts living survivors when the countdown or breather ends. Each additional survivor adds 25% of the solo wave. A late join or a loss changes the following round. The current wave keeps its count.
+The server counts standing survivors when the countdown or breather ends. Each additional survivor adds 25% of the solo wave. A late join or a loss changes the following round. The current wave keeps its count.
 
 | Wave | Solo | Two players | Four players | Regular spawn limit on the street | Specialist share |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -20,14 +20,101 @@ If the squad moves too far from the streets, pending infected stay in the queue 
 
 Solo waves add 12 arrivals each round through wave 8. After that they add four per wave before squad scaling. Health levels off at 2.75 times base health on wave 8. Normal bite damage tops out at 30 on wave 7.
 
+## Rescue and infection
+
+A lethal hit on recoverable ground gives teammates 30 seconds to help. A passenger or driver needs clear ground within 3 m. The run ends immediately if nobody is standing. Someone downed can look around and ping with **E** or **Ping**. They keep their kit and miss clear rewards until revived. The first down or death costs the squad its flawless bonus for that fight.
+
+Approach within 1.6 m with a clear path. Hold **E** or **Revive** for four seconds to restore 35 HP. Use **F7** or **Next** before holding to select **Drag**, then walk at half speed. Release to stop. Both bodies need clear, supported ground. A rescue can cross a break. Movement during a revive, damage, lost contact or a disconnected helper interrupts it. Bleed-out wins a tie. Protection against infected lasts two seconds after revival or until attacking.
+
+Only bites that remove health transmit infection. The first adds 15%, later bites add 10% each. Each two seconds standing in a fight adds another point. The clock pauses during breaks and while downed. At 50% follow the marker to medicine. At 80% the timer shows active seconds left without another bite. At 100% death is final. A fatal infected attack or terminal infection can produce one rise after four seconds while the team survives. A rise due during a break waits for the next fight.
+
+Hold **E** or **Treat** for two seconds at the Bayside Pharmacy cabinet for one free dose per infected survivor per wave. Searching the separate case leaves the cabinet available. A blocked, destroyed or unsafe pharmacy moves the free dose to the plaza armor rack. Once used, an emergency dose at the rack costs 60 shared scrap. Breaks use the wave just cleared. Healing, new armor and revives leave infection intact.
+
+While down or eliminated, use the arrow keys or tap the spectator banner to switch between teammates. A revival returns the camera to your survivor. After results, the team returns to the lobby spawn with fresh kits, parked vehicles and a restored city.
+
+## Fortifications
+
+Use **E** or the labeled touch action at a marked opening, generator pad or parked car. **F7** or **Next** cycles overlapping actions before you hold. Revive, drag and medicine stay ahead of construction. The squad panel lists prices and powered shops. Moving, getting hurt or releasing the control cancels a build. If a teammate spends first, check the updated balance and try again. All prices are in shared scrap.
+
+| Action | Cost | Time | Result |
+| --- | ---: | ---: | --- |
+| Board a marked window | 30 | 2 s | 90 HP, even if the glass has broken |
+| Reinforce a doorway | 50 | 2 s | 150 HP shutter. Tap from either side to operate once the opening is clear. |
+| Repair | 15 | 2 s | Restore a damaged piece to full strength. Free-standing panels also keep their original quick repair. |
+| Dismantle | Free | 2 s | Remove one piece without a refund |
+| Install a generator | 120 | 3 s | Restore local power and attract idle infected within 25 m |
+| Refuel an expired generator | 40 | 3 s | Restart power through the displayed wave |
+| Fit window guards | 60 | 3 s | 60 HP shared across occupied windows |
+| Refit depleted guards | 30 | 3 s | Cover broken windows while the glass stays broken |
+| Reinforce a car body | 100 | 3 s | A one-time reserve of 40% of base vehicle health for collisions and infected impacts |
+
+Key Corner Deli, Bayside Pharmacy and Offshore Surf each have one marked window, a doorway and an interior generator pad. The squad can have twelve barriers in total, including free-standing panels. Dismantle one to make room. Only free-standing panels can be vaulted. Keep the entrance, supply case and medicine route clear. A destroyed mount takes its fitting and any fuel with it. Anyone inside within 12 m can hear the first hit scrape across the boards. Repairing or rejoining never resets that cue.
+
+Generators work even before a blackout. Pay during a fight to power the rest of that wave and the next one. Pay during a break to cover the next two fights. The local lamp, beacon and interior light follow the current grid again when fuel runs out. A fortified shop offers cover but no immunity.
+
+Stand within 2 m of an empty, stationary street car to preview a fitting. Infected can reach the adjacent occupied window below 3 m/s. A protected strike takes 15 guard HP and costs 5% of base vehicle health, drawing from plating first. A strike that exactly empties the guards leaves intact glass alone. A later unguarded hit breaks the pane. A subsequent attack through that opening can bite the occupant. Switching drivers keeps both fittings. Wrecking, replacing the vehicle or ending the run clears them.
+
+## Helicopter supply drops
+
+Every third wave, watch for an optional delivery on a Harbor Key sidewalk. The server picks the shortest clear street route of 35–65 m from a standing survivor, breaking ties by site ID. A clear route needs dry support and room for a survivor to walk. If none works, the wave continues normally. After 12 seconds the pilot checks the landing zone again. A blocked site gets one diversion with six seconds of warning if another site is available.
+
+The beacon draws idle infected from up to 80 m away for 15 seconds, even after the team opens the crate. It takes priority over generators. Direct pursuit, combat calls and the last three infected take priority over both. During the alarm, batches can be twice as large and favor legal approaches to the beacon. Both the wave quota and the live limits stay the same.
+
+Stand within 1.6 m and hold **E** or **Open** for three seconds. The first completion gives the squad 80 scrap, a standard ammo-case refill and treatment for every infected standing survivor. This leaves the supply circuit and medicine allowances intact. Unclaimed crates expire 45 seconds after landing. Clearing the wave or losing the squad ends the delivery immediately.
+
+## Larger hordes on test servers
+
+Set `ZOMBIE_HORDES=1` on an isolated test server to exercise the expanded crowd. Live rooms retain the 18 to 32 progression above. The separate trial stays off pending the performance gate. Clients on every graphics tier use the same server limits. Protocol 167 allows up to 50 simultaneous infected roles.
+
+| Wave | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12+ |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Trial release ceiling | 16 | 20 | 24 | 26 | 28 | 30 | 32 | 34 | 36 | 38 | 40 | 42 |
+
+All living infected count toward the release ceiling. Conversions may take the crowd to 50. Each simultaneous rise competes for one remaining slot. Failed conversions add nothing to the scheduled queue. The wave total, conversion budget, ten-second break, prices, rewards, health, boss rotation and spawn cadence stay the same.
+
+Run `PERF_SECONDS=1800 pnpm --filter @game/server perf:hordes` to compare both profiles over 30 simulated minutes each. The probe steers 16 bots, replenishes health, forces the wave 12 opening, supplies eight ordinary turns and restarts every five minutes. It times the room step and checks a representative encoded snapshot for missing IDs. Transport and rendering are separate measurements. The complete acceptance scene also requires storm effects and the powered safehouse from the fortifications milestone.
+
+## Harbor Key city clock
+
+The server starts Outbreak at wave 1, Evacuation halfway through wave 2, Rolling blackouts at wave 4, Grid failure halfway through wave 5, Storm at wave 7 and Isolation halfway through wave 8. Isolation lasts for the rest of the run. Survival stays endless.
+
+Halfway means the first tick with at least half the original arrivals resolved, rounding up. A scheduled infected resolves once on death or permanent distance removal. A failed placement stays queued. Converted civilians, officers and fallen players never advance the city. The remaining count includes pending arrivals, living infected of every origin and pending player rises. A pending rise can hold a clear until its four-second deadline.
+
+The server records the wave 5 warning at 40%, each stage’s start tick and the rain intensity carried over from the previous stage. Breaks preserve the stage. A wipe takes priority over a transition or clear. Results preserve the final stage until reset. Client delivery, lighting, sound and weather effects are separate work.
+
 ## Who spawns
 
 Wave 1 has only ordinary walkers and runners. From wave 2, each group of five has one specialist and one uncommon infected. After wave 8, an extra specialist replaces an ordinary spawn in selected groups. The increase reaches five extra specialists per hundred arrivals on wave 17. These slots rotate among Vault, Reeler, Hitch and Ram.
 
 The percentages describe the rotation over 100 spawns. Actual waves can end partway through a group. A Brute takes the first specialist slot every fifth wave. A Collector takes an ordinary slot every sixth wave. Neither adds to the scheduled total. The runner roll applies only to ordinary spawns.
 
-## Rescue a teammate
+## Evacuation
 
-When a teammate falls on foot, reach them within 30 seconds. Stand still within 1.6 metres with a clear path and hold **E** or the **Revive** button for four seconds. Only one teammate can help at a time. Moving, taking damage, losing sight, attacking or releasing cancels the hold. The countdown keeps running between waves, and the rescue must finish before time runs out.
+The server limits moving traffic, walkers and fresh police responses to these percentages of the configured pools, rounding down. An empty pool stays empty. Casualties still count against the finite roster. Street and island pools drain separately as cars drive away and pedestrians flee.
 
-A revived player keeps their kit and returns with 35 health. Infected can damage them immediately. A fatal bite can only turn them after the rescue window expires. If the last standing survivor falls, the run ends immediately.
+| Stage | Moving traffic | Walkers | Fresh police |
+| --- | ---: | ---: | ---: |
+| Outbreak | 100 | 100 | 100 |
+| Evacuation | 70 | 75 | 75 |
+| Rolling blackouts | 35 | 40 | 40 |
+| Grid failure | 10 | 15 | 0 |
+| Storm | 0 | 5 | 0 |
+| Isolation | 0 | 0 | 0 |
+
+Parked transport remains available. Crime still generates heat. Existing pursuers keep their orders and the outbreak squad can withdraw out of sight from Grid failure onward. Normal recruitment resumes after results.
+
+## Damage between waves
+
+On Harbor Key and its beach, damaged buildings and broken windows last through the result screen, even if everyone drives away. Fire still burns out. A panel remains until destroyed, replaced or deprived of its support. Other districts keep their repair and unloading rules. The server restores the map before the next squad starts, including when the last player leaves after reconnect grace.
+
+## Evacuation routes
+
+At Evacuation the west avenue can have a crosswise patrol car and two abandoned cars. Rolling blackouts and Grid failure add up to two each. The server tries each curb once, skipping visible or blocked spots. Drivers can take the cars. The opposing lane and sidewalks stay clear.
+
+Two west-side buildings away from the supply sites can catch fire, one at Evacuation and one at Rolling blackouts. Occupants, nearby survivors or nearby barricades prevent ignition. A missed ignition never retries. If neither fire takes hold, a distant smoke column and reflected glow across the water use the existing effects budget and cause no damage.
+
+| Evacuation | Rolling blackouts |
+| --- | --- |
+| ![West Avenue roadblock with a clear lane](screenshots/harbor-key/evacuation-roadblock.jpg) | ![Abandoned car and smoke on the west side](screenshots/harbor-key/blackouts-west.jpg) |
+
+Captured on Medium in local Chromium with a fixed camera and accelerated wave transitions. The survivor remained at the plaza. The server skipped the visible east curb and removed the unoccupied cars and fires after results.

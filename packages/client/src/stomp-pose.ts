@@ -71,7 +71,7 @@ const v = {
 };
 const slerped = new THREE.Quaternion();
 
-/** Puts back the bones poseStomp turned. Call before the mixer update each frame. */
+/** Restores the bones after either two-handed pose. Call before the mixer update each frame. */
 export function unposeStomp(avatar: THREE.Object3D): void {
   const rig = rigs.get(avatar);
   if (!rig?.posed) return;
@@ -128,24 +128,7 @@ export function poseStomp(avatar: THREE.Object3D, yaw: number, t: number, dog: T
   // The hands: on the dog's neck, either side of it, while it's held.
   const grip = gripWeight(t);
   if (grip > 0.01) {
-    for (const side of ['L', 'R'] as const) {
-      const arm = rig.arms[side];
-      if (!arm) continue;
-      const [upper, fore, hand] = arm;
-      const s = side === 'L' ? -1 : 1;
-      const shoulder = upper.getWorldPosition(v.a);
-      const elbow0 = fore.getWorldPosition(v.b);
-      const upperLen = shoulder.distanceTo(elbow0);
-      const lowerLen = elbow0.distanceTo(hand.getWorldPosition(v.c));
-      v.goal.copy(dog).addScaledVector(v.right, s * 0.1);
-      const d = v.goal.distanceTo(shoulder);
-      const max = (upperLen + lowerLen) * 0.98;
-      if (d > max) v.goal.sub(shoulder).multiplyScalar(max / d).add(shoulder);
-      v.pole.copy(v.up).multiplyScalar(-0.3).addScaledVector(v.right, s * 0.9).addScaledVector(v.fwd, -0.3);
-      const { elbow } = solveElbow(shoulder, v.goal, upperLen, lowerLen, v.pole);
-      aimBone(upper, fore.getWorldPosition(v.child.set(0, 0, 0)), elbow);
-      aimBone(fore, hand.getWorldPosition(v.child.set(0, 0, 0)), v.goal);
-    }
+    reach(rig, dog, 0.1);
   }
   // Ease the whole pose in and out of the clip's own.
   rig.bones.forEach((b, i) => {
@@ -154,4 +137,43 @@ export function poseStomp(avatar: THREE.Object3D, yaw: number, t: number, dog: T
   });
   avatar.updateMatrixWorld(true);
   return ankle;
+}
+
+function reach(rig: Rig, target: THREE.Vector3, spread: number): void {
+  for (const side of ['L', 'R'] as const) {
+    const arm = rig.arms[side];
+    if (!arm) continue;
+    const [upper, fore, hand] = arm;
+    const s = side === 'L' ? -1 : 1;
+    const shoulder = upper.getWorldPosition(v.a);
+    const elbow0 = fore.getWorldPosition(v.b);
+    const upperLen = shoulder.distanceTo(elbow0);
+    const lowerLen = elbow0.distanceTo(hand.getWorldPosition(v.c));
+    v.goal.copy(target).addScaledVector(v.right, s * spread);
+    const d = v.goal.distanceTo(shoulder);
+    const max = (upperLen + lowerLen) * 0.98;
+    if (d > max) v.goal.sub(shoulder).multiplyScalar(max / d).add(shoulder);
+    v.pole.copy(v.up).multiplyScalar(-0.3).addScaledVector(v.right, s * 0.9).addScaledVector(v.fwd, -0.3);
+    const { elbow } = solveElbow(shoulder, v.goal, upperLen, lowerLen, v.pole);
+    aimBone(upper, fore.getWorldPosition(v.child.set(0, 0, 0)), elbow);
+    aimBone(fore, hand.getWorldPosition(v.child.set(0, 0, 0)), v.goal);
+  }
+}
+
+/** Reach down from the crouch clip. Aim at the simulated body even as it swings around a corner. */
+export function poseRescue(avatar: THREE.Object3D, patient: THREE.Vector3, drag: boolean): void {
+  const rig = rigOf(avatar);
+  if (!rig || rig.posed) return;
+  rig.bones.forEach((b, i) => rig.base[i]!.copy(b.quaternion));
+  rig.posed = true;
+  avatar.updateMatrixWorld(true);
+  const yaw = avatar.rotation.y;
+  v.fwd.set(-Math.sin(yaw), 0, -Math.cos(yaw));
+  v.right.set(-v.fwd.z, 0, v.fwd.x);
+  const fold = drag ? 0.3 : 0.49;
+  turnBone(rig.spine, v.right, -fold * 0.6);
+  if (rig.spine1) turnBone(rig.spine1, v.right, -fold * 0.4);
+  v.ground.copy(patient).addScaledVector(v.up, drag ? 0.05 : 0.14);
+  reach(rig, v.ground, drag ? 0.2 : 0.09);
+  avatar.updateMatrixWorld(true);
 }
