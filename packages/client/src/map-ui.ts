@@ -60,7 +60,7 @@ export interface TruckMarker {
  * run's drop zone (a pulsing circle, `r` metres across), its plane, and its buyer.
  */
 export interface LiveMarker {
-  kind: 'zone' | 'plane' | 'buyer' | 'aid' | 'ammo';
+  kind: 'zone' | 'plane' | 'buyer' | 'aid' | 'ammo' | 'ferry' | 'booth' | 'mechanic';
   x: number;
   z: number;
   r?: number;
@@ -70,6 +70,9 @@ type SupplySite = (typeof SUPPLY_SITES)[number];
 const SUPPLY_LABEL = { aid: 'Health', ammo: 'Ammo', upgrade: 'Upgrade' };
 
 const LIVE_STYLE = {
+  ferry: { colour: '#087360', glyph: '⚓' },
+  booth: { colour: '#ac5106', glyph: '+' },
+  mechanic: { colour: '#ac5106', glyph: 'M' },
   drop: { colour: '#a64a16', glyph: '↓' },
   aid: { colour: '#008e82', glyph: '✚' },
   ammo: { colour: '#c56a11', glyph: 'Ⅲ' },
@@ -919,6 +922,19 @@ export class MapUi {
       const s = worldToScreen(v, w, h, m.x, m.z);
       if (m.kind === 'zone' && m.r) this.zoneRing(c, s.x, s.z, Math.max(10, m.r * v.scale), 2.5);
       this.liveIcon(c, m.kind, s.x, s.z, m.kind === 'zone' ? 12 : 13);
+      if (m.kind === 'ferry' || m.kind === 'mechanic' || m.kind === 'booth') {
+        const label = m.kind === 'ferry' ? (m.z < -152 ? 'Plaza pickup' : 'South ferry') :
+          m.kind === 'mechanic' ? 'Mechanic' : 'Lift booth';
+        c.save();
+        c.font = '800 12px system-ui, sans-serif';
+        c.textAlign = 'center';
+        c.lineWidth = 4;
+        c.strokeStyle = '#091616';
+        c.strokeText(label, s.x, s.z + 26);
+        c.fillStyle = '#b2fff1';
+        c.fillText(label, s.x, s.z + 26);
+        c.restore();
+      }
     }
     if (this.waypoint) {
       const s = worldToScreen(v, w, h, this.waypoint.x, this.waypoint.z);

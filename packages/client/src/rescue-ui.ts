@@ -315,7 +315,7 @@ export class RescueUi {
       if (tag.hidden === visible) tag.hidden = !visible;
     }
     let breach = false;
-    if (car && streetCar(car)) {
+    if (car && streetCar(car, !!s.crossing)) {
       const kit = s.fort?.cars.find(f => f.id === car.id);
       breach = paneLevel(car.glass, seatWindow(p.seat ?? 0)) === SHATTERED && !(kit && kit.guard > 0);
       if (breach) lines.push('Window breached · Exposed to bites');

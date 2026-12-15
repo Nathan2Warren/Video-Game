@@ -60,6 +60,14 @@ export function shopPrompt(state: ZombieStateMessage | null, x: number, z: numbe
 export function zombieHud(state: ZombieStateMessage | null, tick: number, compact = false, id = 0): ZombieHud | null {
   if (!state) return null;
   if (state.phase === 'idle' || state.phase === 'over') {
+    if (state.crossing?.route === 'evacuated') {
+      const c = state.crossing;
+      return { title: 'Evacuated · Wave 5', lines: [
+        c.members.length + ' aboard · ' + state.kills + ' kills',
+        c.job === 'safe' ? 'Mechanic rescued' : 'Mechanic left behind',
+        'Room result · Next run in ' + seconds(state.nextAt - tick) + 's',
+      ] };
+    }
     const board = state.board.slice(0, 3).map((r, i) => `${i + 1}. wave ${r.wave}, ${r.kills} kills${r.players > 1 ? `, ${r.players} players` : ''}`);
     const best = board.length ? ['Best games in this room', ...board] : [];
     if (state.phase === 'idle') return { title: 'Zombie Survival', lines: ['The next game is starting', ...best] };
@@ -80,7 +88,7 @@ export function zombieHud(state: ZombieStateMessage | null, tick: number, compac
   const brute = state.phase === 'breather' && bruteWave(state.wave + 1);
   const shield = state.squad.shelterUntil > tick ? `Shield ${seconds(state.squad.shelterUntil - tick)}s` : '';
   if (compact) {
-    const next = `${brute ? 'Brute' : 'Wave'} ${state.wave + 1} in ${wait}s`;
+    const next = state.crossing && state.wave === 5 ? 'Ferry departs in ' + wait + 's' : `${brute ? 'Brute' : 'Wave'} ${state.wave + 1} in ${wait}s`;
     return {
       title: state.phase === 'countdown' ? countdown : state.phase === 'breather' ? next : title,
       stat: shield || `${state.points.toLocaleString('en-US')} pts`,
