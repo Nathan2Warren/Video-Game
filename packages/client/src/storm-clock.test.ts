@@ -11,19 +11,19 @@ describe('the storm over Harbor Key', () => {
     const a = new StormClock(), b = new StormClock();
     const storm = stage('storm');
     a.update(storm, 'wave', at(0));
-    a.update(storm, 'breather', at(12.5));
-    b.update(stage('storm', true), 'wave', at(12.5));
+    a.update(storm, 'breather', at(45));
+    b.update(stage('storm', true), 'wave', at(45));
     expect(a.rain).toBe(0.8);
     expect(b.rain).toBe(a.rain);
-    a.update(storm, 'over', at(24));
+    a.update(storm, 'over', at(60));
     expect(a.rain).toBe(0.8);
     expect(a.bolt).toBeUndefined();
-    a.update(undefined, 'countdown', at(26));
+    a.update(undefined, 'countdown', at(65));
     expect([a.cloud, a.wind, a.rain, a.flash]).toEqual([0, 0, 0, 0]);
     const next = { ...stage('isolation'), rainStart: 204 };
     a.update(next, 'wave', at(10));
     expect(a.rain).toBe(zombieRainAt(next, at(10)));
-    a.update(next, 'wave', at(35));
+    a.update(next, 'wave', at(120));
     expect(a.rain).toBeCloseTo(0.12);
     expect(a.bolt).toBeUndefined();
   });
@@ -31,7 +31,7 @@ describe('the storm over Harbor Key', () => {
   it('rolls in while dry and rumbles only after the rolling blackout line', () => {
     const clock = new StormClock();
     const dry = { ...stage('evacuation'), rainStart: 0 };
-    clock.update(dry, 'wave', at(10));
+    clock.update(dry, 'wave', at(37.5));
     expect(clock.rain).toBe(0);
     expect(clock.cloud).toBeCloseTo(0.335);
     const rolling = { ...stage('rolling-blackouts'), rainStart: 0 };
@@ -41,6 +41,31 @@ describe('the storm over Harbor Key', () => {
     expect(clock.rumble).toBe(true);
     clock.update(rolling, 'wave', at(5.7));
     expect(clock.rumble).toBe(false);
+  });
+
+  it('carries clouds and wind through a quick clear and a short storm without a jump', () => {
+    const clock = new StormClock();
+    const dry = { ...stage('evacuation'), rainStart: 0 };
+    clock.update(dry, 'wave', at(25));
+    const early = [clock.cloud, clock.wind];
+    const rolling = { ...stage('rolling-blackouts'), stageTick: at(25), rainStart: 0 };
+    clock.update(rolling, 'wave', at(25));
+    expect([clock.cloud, clock.wind]).toEqual(early);
+    clock.update(rolling, 'wave', at(115));
+    expect(clock.cloud).toBeCloseTo(0.67 + 0.2 * 0.42);
+
+    const storm = { ...stage('storm'), stageTick: at(120) };
+    clock.update(storm, 'wave', at(120));
+    const before = [clock.cloud, clock.wind];
+    const last = { ...stage('isolation'), stageTick: at(121), rainStart: 153 };
+    clock.update(last, 'wave', at(121));
+    expect([clock.cloud, clock.wind]).toEqual(before);
+    clock.update(last, 'wave', at(181));
+    expect(clock.rain).toBeCloseTo(0.36);
+    expect(clock.wind).toBeLessThan(before[1]!);
+    clock.update(last, 'wave', at(241));
+    expect(clock.rain).toBeCloseTo(0.12);
+    expect(clock.wind).toBeCloseTo(0.15 * 0.26 + 0.12 * 0.74);
   });
 
   it('seeds identical bearing, shape, delay and timing across frame rates', () => {

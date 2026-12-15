@@ -259,19 +259,21 @@ describe('Harbor Key city clock', () => {
 
   it('continues rain from a single byte at a fast transition and eases to persistent drizzle', () => {
     const w = fight(5, 1);
-    const cut = ZOMBIE_COUNTDOWN_TICKS + 10 * TICK_HZ;
+    const cut = ZOMBIE_COUNTDOWN_TICKS + 36 * TICK_HZ;
     const light = w.city!;
     expect(zombieRainAt(light, cut)).toBeCloseTo(0.2 * 0.352);
     for (let i = 0; i < 36; i++) w.resolveScheduled();
     w.endTick(cut, 1, 1);
     expect(w.city).toMatchObject({ stage: 'grid-failure', rainStart: 18 });
     expect(zombieRainAt(w.city!, cut - 1)).toBeCloseTo(18 / 255);
-    expect(zombieRainAt(w.city!, cut + 30 * TICK_HZ)).toBeCloseTo(0.6);
+    expect(zombieRainAt(w.city!, cut + 45 * TICK_HZ)).toBeCloseTo((18 / 255 + 0.6) / 2);
+    expect(zombieRainAt(w.city!, cut + 90 * TICK_HZ)).toBeCloseTo(0.6);
     const storm: ZombieCityState = { runId: 1, stage: 'storm', stageTick: cut, rainStart: 153 };
-    expect(zombieRainAt(storm, cut + 25 * TICK_HZ)).toBe(1);
+    expect(zombieRainAt(storm, cut + 45 * TICK_HZ)).toBeCloseTo(0.8);
+    expect(zombieRainAt(storm, cut + 90 * TICK_HZ)).toBe(1);
     const drizzle: ZombieCityState = { ...storm, stage: 'isolation', rainStart: 255 };
-    expect(zombieRainAt(drizzle, cut + 17.5 * TICK_HZ)).toBeCloseTo(0.56);
-    expect(zombieRainAt(drizzle, cut + 35 * TICK_HZ)).toBeCloseTo(0.12);
+    expect(zombieRainAt(drizzle, cut + 60 * TICK_HZ)).toBeCloseTo(0.56);
+    expect(zombieRainAt(drizzle, cut + 120 * TICK_HZ)).toBeCloseTo(0.12);
     expect(zombieRainAt(drizzle, cut + 1000 * TICK_HZ)).toBeCloseTo(0.12);
   });
 });

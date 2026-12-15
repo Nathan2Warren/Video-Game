@@ -17,6 +17,21 @@ it('cuts opposite Harbor Key blocks four seconds apart, keeping adjacent blocks 
   expect(lights.shoulder).toBe(true);
 });
 
+it('lets dusk and fog build across the fight while power still cuts in eight seconds', () => {
+  const lights = new HarborLighting();
+  const grid = city('grid-failure', 100);
+  lights.update(grid, grid.stageTick + 8 * TICK_HZ);
+  expect(lights.banks.toArray()).toEqual([0, 0, 0, 0]);
+  expect(lights.hour).toBeLessThan(20);
+  expect(lights.fog).toBeLessThan(0.0041);
+  lights.update(grid, grid.stageTick + 45 * TICK_HZ);
+  expect(lights.hour).toBeCloseTo(20.2);
+  expect(lights.fog).toBeCloseTo(0.0055, 6);
+  lights.update(grid, grid.stageTick + 90 * TICK_HZ);
+  expect(lights.hour).toBe(20.45);
+  expect(lights.fog).toBeCloseTo(0.007, 6);
+});
+
 it('continues an interrupted fade, turns the shoulder on even on a skipped warning and resets dry', () => {
   const lights = new HarborLighting();
   lights.update(city('rolling-blackouts'), 2 * TICK_HZ);

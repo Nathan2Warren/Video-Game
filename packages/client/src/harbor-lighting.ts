@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { mix, positionWorld, step, uniform } from 'three/tsl';
-import { TICK_HZ, ZOMBIE_CITY_STAGES, type ZombieCityStage, type ZombieCityState } from '@game/shared';
+import { TICK_HZ, ZOMBIE_CITY_STAGES, zombieWeatherBlend, type ZombieCityStage, type ZombieCityState } from '@game/shared';
 import { litPoolMaterial } from './lit-pool';
 
 // Streets dividing the market, Deco and Pelican blocks. The same split drives
@@ -74,10 +74,10 @@ export class HarborLighting {
   private sample(city: ZombieCityState, tick: number): void {
     const [hour, fog, banks] = targets[city.stage];
     const seconds = (tick - city.stageTick) / TICK_HZ;
-    const blend = ease(seconds, 8);
+    const blend = zombieWeatherBlend(city, tick);
     this.hour = THREE.MathUtils.lerp(this.fromHour, hour, blend);
     this.fog = THREE.MathUtils.lerp(this.fromFog, fog, blend);
-    this.banks.lerpVectors(this.fromBanks, banks, blend);
+    this.banks.lerpVectors(this.fromBanks, banks, ease(seconds, 8));
     if (city.stage === 'rolling-blackouts') {
       this.banks.x = this.fromBanks.x * (1 - ease(seconds, 4));
       this.banks.w = this.fromBanks.w * (1 - ease(seconds - 4, 4));

@@ -2,6 +2,14 @@
 
 This is the client presentation checkpoint for milestone 1 of [The Fall of Harbor Key](https://github.com/BigOleHealz/Video-Game/pull/1849). The server owns the stage tick, run ID and sampled start intensity. Rendering and sound sample that curve locally. Changing quality, mute or reduced flash sends no weather messages.
 
+## Gradual dusk during wave 4
+
+These Chrome captures show the same Harbor Key street on Low at 960 × 540. The test advanced an isolated room’s clock to sample the start, middle and end of the 90-second transition. The two scheduled blocks had lost power by the first capture. Daylight, wind, fog and rain continued changing throughout the wave.
+
+| 9 s · 0.5% rain | 46 s · 10% rain | 91 s · 20% rain |
+| --- | --- | --- |
+| ![First drops in daylight](../screenshots/harbor-key/low-rain-09s.jpg) | ![Light rain at sunset](../screenshots/harbor-key/low-rain-46s.jpg) | ![Light rain under streetlamps](../screenshots/harbor-key/low-rain-91s.jpg) |
+
 ## Same street, six stages
 
 Chromium WebGPU at 960 × 540, facing down the same street from (−2, 2.15, −185). Both clients shared an isolated room. Fights were accelerated on the server. The stage transitions and weather ramps ran on room time. The Medium client used touch emulation, muted FX and reduced flash.

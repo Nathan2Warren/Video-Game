@@ -1,4 +1,4 @@
-import { TICK_HZ, zombieRainAt, type ZombiePhase, type ZombieStateMessage } from '@game/shared';
+import { TICK_HZ, zombieRainAt, zombieWeatherBlend, type ZombiePhase, type ZombieStateMessage } from '@game/shared';
 
 type City = NonNullable<ZombieStateMessage['city']>;
 export interface Strike {
@@ -39,6 +39,13 @@ export class StormClock {
   private last = -1;
   private until = 0;
   private city: City | undefined;
+  private frontStart = 0;
+
+  // Clouds arrive before the rain and recede to thin cover during the final drizzle.
+  private frontAt(city: City, tick: number): number {
+    const target = city.stage === 'outbreak' ? 0 : city.stage === 'isolation' ? 0.15 : 1;
+    return this.frontStart + (target - this.frontStart) * zombieWeatherBlend(city, tick);
+  }
 
   update(city: City | undefined, phase: ZombiePhase, tick: number): void {
     this.thunder = this.rumble = false;
@@ -53,6 +60,9 @@ export class StormClock {
         return;
       }
       if (phase === 'over' && this.city === city) return;
+      // A quick clear can interrupt the dry cloud build. Sample at the transition, not the last frame.
+      this.frontStart = this.city?.runId === city.runId ? this.frontAt(this.city, city.stageTick)
+        : city.stage === 'outbreak' || city.stage === 'evacuation' ? 0 : 1;
       this.city = city;
       this.last = city.baseline ? tick : city.stageTick;
       const close = city.stage === 'storm';
@@ -63,10 +73,8 @@ export class StormClock {
       }
     }
     const age = (tick - city.stageTick) / TICK_HZ;
-    const t = Math.min(1, Math.max(0, age / 20));
     this.rain = zombieRainAt(city, tick);
-    const front = city.stage === 'outbreak' ? 0 : city.stage === 'evacuation' ? t * t * (3 - 2 * t)
-      : city.stage === 'isolation' ? Math.min(1, this.rain / 0.8) : 1;
+    const front = this.frontAt(city, tick);
     this.cloud = Math.min(1, front * 0.67 + this.rain * 0.42);
     this.wind = front * 0.26 + this.rain * 0.74;
     if (phase === 'over') return;
