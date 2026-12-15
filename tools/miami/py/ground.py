@@ -11,7 +11,9 @@ MiamiGroundField), so neighbouring tiles agree on the edge they share. A DEM sam
 four nearest cell centres (a cell value is an area average centred half a cell in: the pixel-centre rule of the ticket,
 local x = easting - ORIGIN_E, z = ORIGIN_N - northing). NoData never becomes ground: a sample with no land under it takes
 the mean of its land neighbours for DILATE rings, faded linearly to sea level (the land polygons clip the drawn ground a
-cell or so off the DEM's edge), and past that sits at sea level. Land is clamped to MSL + 0.1 m (ticket criterion 4).
+cell or so off the DEM's edge), and past that sits at sea level. Where the DEM says nothing (past every DEM's extent, north
+of the South Beach mosaic; and on land, coast-data.ts, that an island mosaic clips out: South Pointe, the islets) the
+ground instead fades from the DEM's edge to the game's datum over FILL samples, where the game reads ground off the table. Land is clamped to MSL + 0.1 m (ticket criterion 4).
 
 The shipped heights are not the raw samples but the DEM SIMPLIFIED (simplify): a quadtree per tile of squares (4 m to
 256 m) each split on its north-west to south-east diagonal into two planes, within TOLERANCE of the DEM at every land
@@ -62,15 +64,22 @@ TOLERANCE = 0.25          # the shipped surface is within this of the DEM at eve
 LEVELS = 6                # a leaf is 4 m << level: 4 m (0) to the whole 256 m tile (6)
 NODATA = -9999.0
 DILATE = 3
-MARGIN = DILATE
+FILL = 12                 # samples: past every DEM's edge (no data at all, not water) the ground fades to the datum over this
+MARGIN = FILL
 CLAMP_ABOVE_MSL = 0.1
+ROAD_CLEAR = 0.01         # m: the ground under a crossing road on land stays at least this under its surface (road_cut)
+ROAD_TOLERANCE = 0.05     # m: under a road the cut surface keeps this close to the street the road was baked on
+BATTER = 0.5              # the cut's side slope past the road's cells (1 up in 2 across)
+BATTER_REACH = 12.0       # m past those the side slope may still lower a bank
 
 
 def frame_ts() -> dict[str, float]:
     """MSL_NAVD88 and SEA_Y from shared frame.ts: the one place they live."""
     text = (frame.ROOT / "packages/shared/src/world/miami/frame.ts").read_text("utf-8")
     msl = float(re.search(r"export const MSL_NAVD88 = (-?[\d.]+)", text).group(1))
-    return {"msl": msl}
+    sea = float(re.search(r"const SEA_Y = (-?[\d.]+)", text).group(1))
+    # The game's datum (y 0, where MI3 laid everything and where the game reads ground off the table) in NAVD88.
+    return {"msl": msl, "datum": msl - sea}
 
 
 ORIGIN_TILE = (math.floor(frame.MIAMI_ORIGIN[0] / TILE), math.floor(frame.MIAMI_ORIGIN[1] / TILE))
@@ -118,6 +127,18 @@ def lattice(g, tx: int, tz: int):
     return np.where(den > 0.5, num / np.maximum(den, 1e-9), np.nan)
 
 
+def covered(g, tx: int, tz: int):
+    """Whether each sample of world tile (tx, tz), MARGIN rings out as `lattice`, lies inside the grid's extent: NoData
+    inside it is water (the DEMs are hydro-flattened to NoData), outside it the DEM says nothing."""
+    h, w = g["a"].shape
+    ks = np.arange(-MARGIN, N + 1 + MARGIN)
+    gx = tx * TILE - frame.MIAMI_ORIGIN[0] + STEP * ks
+    gz = tz * TILE - frame.MIAMI_ORIGIN[1] + STEP * ks
+    inx = (gx >= g["lx"]) & (gx <= g["lx"] + STEP * w)
+    inz = (gz >= g["lz"]) & (gz <= g["lz"] + STEP * h)
+    return np.outer(inz, inx)
+
+
 def tiles_of(g, pad: float = 0.0):
     h, w = g["a"].shape
     x0, x1 = g["lx"] + frame.MIAMI_ORIGIN[0] - pad, g["lx"] + STEP * w + frame.MIAMI_ORIGIN[0] + pad
@@ -142,8 +163,33 @@ def dilate(t: np.ndarray, rings: int):
     return v, ring
 
 
-def build_tiles(grids, msl: float):
+def land_masks(keys):
+    """Per tile, the lattice samples on Miami's land as the game has it (coast-data.ts, decoded as lands.ts decodes it)."""
+    import shapely
+    from shapely import STRtree, contains_xy
+
+    from crossings_bake import coast_rings
+
+    polys = []
+    for _, _, ring in coast_rings():
+        p = shapely.Polygon(ring)
+        polys.append(p if p.is_valid else p.buffer(0))
+    tree = STRtree(polys)
+    out = {}
+    for tx, tz in keys:
+        xs = tx * TILE + STEP * np.arange(N + 1)
+        zs = tz * TILE + STEP * np.arange(N + 1)
+        gx, gz = np.meshgrid(xs, zs)
+        inside = np.zeros(gx.shape, bool)
+        for i in tree.query(shapely.box(xs[0] - 1, zs[0] - 1, xs[-1] + 1, zs[-1] + 1)):
+            inside |= contains_xy(polys[i], gx, gz)
+        out[tx, tz] = inside
+    return out
+
+
+def build_tiles(grids, msl: float, datum: float):
     tiles: dict[tuple[int, int], np.ndarray] = {}
+    cover: dict[tuple[int, int], np.ndarray] = {}
     for g in grids:
         for key in tiles_of(g, MARGIN * STEP):
             t = lattice(g, *key)
@@ -152,26 +198,139 @@ def build_tiles(grids, msl: float):
             if key in tiles:
                 m = np.isnan(tiles[key])
                 tiles[key][m] = t[m]
+                cover[key] |= covered(g, *key)
             else:
                 tiles[key] = t
+                cover[key] = covered(g, *key)
+    inner = slice(MARGIN, -MARGIN)
+    on_land = land_masks(tiles.keys())
+    # Where the DEM says nothing: past every DEM's extent (north of the South Beach mosaic), and on land an island mosaic
+    # clips out (South Pointe, the islets). A NoData sample inside an extent and off the land is water.
+    no_dem = {k: ~np.isfinite(t[inner, inner]) & (~cover[k][inner, inner] | on_land[k]) for k, t in tiles.items()}
+    # A tile is in the table when DEM land lies within DILATE samples of it, or, where the DEM says nothing on some of
+    # it, within FILL (the fade to the datum reaches it); a tile left out reads the datum, as its neighbours do there.
+    d = MARGIN - DILATE
+    tiles = {k: t for k, t in tiles.items() if np.isfinite(t[d:t.shape[0] - d, d:t.shape[1] - d]).any() or no_dem[k].any()}
     floor = msl + CLAMP_ABOVE_MSL
-    stats = {"tiles": 0, "samples": 0, "land": 0, "clamped": 0, "filledNear": 0}
+    stats = {"tiles": 0, "samples": 0, "land": 0, "clamped": 0, "filledNear": 0, "datum": 0}
     out = {}
     for key, t in sorted(tiles.items()):
-        near, ring = (a[MARGIN:-MARGIN, MARGIN:-MARGIN] for a in dilate(t, DILATE))
+        near, ring = (a[inner, inner] for a in dilate(t, DILATE))
         # fade the carried-out ground to sea level over the rings, so the shore has no cliff
         near = np.where(ring > 0, msl + (near - msl) * (1 - ring / (DILATE + 1)), near)
-        t = t[MARGIN:-MARGIN, MARGIN:-MARGIN]
+        # Where the DEM says nothing the ground fades from the DEM's edge to the datum, where the game reads ground off
+        # the table: no land at sea level, and no step where a table tile meets one it leaves out. Water keeps the shore
+        # fade to sea level.
+        far, fring = (a[inner, inner] for a in dilate(t, FILL))
+        far = np.where(np.isfinite(far), datum + (far - datum) * (1 - fring / (FILL + 1)), datum)
+        nd = no_dem[key]
+        t = t[inner, inner]
         land = np.isfinite(t)
         clamped = land & (t < floor)
-        t = np.where(np.isfinite(near), np.maximum(near, floor), msl)
+        t = np.where(nd, np.maximum(far, floor), np.where(np.isfinite(near), np.maximum(near, floor), msl))
         stats["tiles"] += 1
         stats["samples"] += t.size
         stats["land"] += int(land.sum())
         stats["clamped"] += int(clamped.sum())
-        stats["filledNear"] += int((np.isfinite(near) & ~land).sum())
-        out[key] = (t, land)
+        stats["filledNear"] += int((np.isfinite(near) & ~land & ~nd).sum())
+        stats["datum"] += int(nd.sum())
+        out[key] = (t, land | nd, nd)
     return out, stats
+
+
+def road_cut(tiles: dict):
+    """Cuts the DEM down where it comes up through a crossing's road on land (assets/miami/crossings.json: each
+    carriageway's `land` sections, its baked line and height, crossings.ts carriagewayPath and roadY): every sample of a
+    4 m cell the road crosses is held ROAD_CLEAR under the road, and past those a bank comes down to that at BATTER. The
+    DEM's embankments don't always lie under OSM's line (the MacArthur on Watson Island: the crest stands 4 to 24 m right
+    of it, up through the road's right half), and a road is one height across. Only lowers, and only ground above the
+    road: where nothing comes through, nothing changes. Returns, per tile, each sample's ceiling (nan where no road
+    holds it), which simplify keeps the shipped surface under, and the stats. The roads are baked on the surface before the
+    cut (street_surface), so the cut never moves them."""
+    from crossings_bake import game_y, interp, normals, resample, shifted
+
+    keys = list(tiles)
+    tx0, tz0 = min(k[0] for k in keys), min(k[1] for k in keys)
+    nx, nz = max(k[0] for k in keys) - tx0 + 1, max(k[1] for k in keys) - tz0 + 1
+    dem = np.full((nz * N + 1, nx * N + 1), np.nan)
+    for (tx, tz), t in tiles.items():
+        dem[(tz - tz0) * N:(tz - tz0 + 1) * N + 1, (tx - tx0) * N:(tx - tx0 + 1) * N + 1] = t
+    raw = dem.copy()
+    ceil = np.full(dem.shape, np.inf)
+    bind = np.full(dem.shape, np.inf)
+    datum = frame_ts()["datum"]             # game y 0 in NAVD88: the tiles are NAVD88, the roads game y
+    X0, Z0 = tx0 * TILE, tz0 * TILE
+    cell = STEP * math.sqrt(2)
+
+    def road_y(cw, s):
+        for run in cw["road"]:
+            if run[0][0] - 0.01 <= s <= run[-1][0] + 0.01:
+                return interp(run, s)
+        return game_y(interp(cw["profile"], s))
+
+    doc = frame.load_placed(frame.OUT / "crossings.json")["drivable"]
+    for c in doc["crossings"]:
+        for cw in c["carriageways"]:
+            land = [(a, b) for a, b, k in cw.get("sections", []) if k == "land"]
+            if not land:
+                continue
+            path0 = resample(cw["points"])
+            shift = [interp(cw["shift"], p[2]) if cw.get("shift") and cw["shift"][0][0] <= p[2] <= cw["shift"][-1][0] else 0.0
+                     for p in path0]
+            path = shifted(path0, normals(path0), shift)
+            # Each sample takes the road at its nearest point on this carriageway (a round cap past a station would
+            # otherwise reach 14 m along the road and hold its centre to the road further down the grade).
+            pad = max(cw["widthM"] * max([cw["lanes"]] + [n for _, _, n in cw.get("laneRuns", [])]) / cw["lanes"] / 2
+                      + cell + BATTER_REACH, 0.0)
+            xs, zs = [p[0] for p in path], [p[1] for p in path]
+            I0 = max(0, math.floor((min(xs) - pad - X0) / STEP))
+            I1 = min(dem.shape[1] - 1, math.ceil((max(xs) + pad - X0) / STEP))
+            J0 = max(0, math.floor((min(zs) - pad - Z0) / STEP))
+            J1 = min(dem.shape[0] - 1, math.ceil((max(zs) + pad - Z0) / STEP))
+            if I1 < I0 or J1 < J0:
+                continue
+            dist = np.full((J1 - J0 + 1, I1 - I0 + 1), np.inf)
+            top = np.zeros(dist.shape)
+            inn = np.zeros(dist.shape)
+            for (ax, az, sa), (bx, bz, sb) in zip(path, path[1:]):
+                if not any(a <= (sa + sb) / 2 <= b for a, b in land):
+                    continue
+                lanes = next((n for a, b, n in cw.get("laneRuns", []) if a <= (sa + sb) / 2 <= b), cw["lanes"])
+                inner = cw["widthM"] * lanes / cw["lanes"] / 2 + cell
+                reach = inner + BATTER_REACH
+                i0 = max(I0, math.floor((min(ax, bx) - reach - X0) / STEP))
+                i1 = min(I1, math.ceil((max(ax, bx) + reach - X0) / STEP))
+                j0 = max(J0, math.floor((min(az, bz) - reach - Z0) / STEP))
+                j1 = min(J1, math.ceil((max(az, bz) + reach - Z0) / STEP))
+                if i1 < i0 or j1 < j0:
+                    continue
+                gx, gz = np.meshgrid(X0 + STEP * np.arange(i0, i1 + 1), Z0 + STEP * np.arange(j0, j1 + 1))
+                dx, dz = bx - ax, bz - az
+                f = np.clip(((gx - ax) * dx + (gz - az) * dz) / (dx * dx + dz * dz or 1.0), 0.0, 1.0)
+                d = np.hypot(gx - (ax + dx * f), gz - (az + dz * f))
+                ya, yb = road_y(cw, sa), road_y(cw, sb)
+                w = (slice(j0 - J0, j1 - J0 + 1), slice(i0 - I0, i1 - I0 + 1))
+                closer = d < dist[w]
+                dist[w] = np.where(closer, d, dist[w])
+                top[w] = np.where(closer, ya + (yb - ya) * f - ROAD_CLEAR + datum, top[w])
+                inn[w] = np.where(closer, inner, inn[w])
+            W = (slice(J0, J1 + 1), slice(I0, I1 + 1))
+            near = dist <= inn + BATTER_REACH
+            ceil[W] = np.where(near, np.minimum(ceil[W], top + np.maximum(0.0, dist - inn) * BATTER), ceil[W])
+            on = dist <= inn
+            bind[W] = np.where(on, np.minimum(bind[W], top), bind[W])
+    poke = np.isfinite(raw) & (raw > ceil)
+    dem = np.where(poke, ceil, dem)
+    cut = np.where(poke, raw - ceil, 0.0)
+    stats = {"poking": int(poke.sum()), "maxCutM": round(float(cut.max()), 3)}
+    # Only the road's own cells bind the simplified surface (a bank past them may round off within TOLERANCE as before).
+    ceilings = {}
+    for (tx, tz) in keys:
+        sl = (slice((tz - tz0) * N, (tz - tz0 + 1) * N + 1), slice((tx - tx0) * N, (tx - tx0 + 1) * N + 1))
+        # Only the samples the cut lowered (a sample two tiles share keeps each tile's own value elsewhere).
+        tiles[tx, tz] = np.where(poke[sl], np.minimum(tiles[tx, tz], dem[sl]), tiles[tx, tz])
+        ceilings[tx, tz] = np.where(np.isfinite(bind[sl]), bind[sl], np.nan)
+    return ceilings, stats
 
 
 def building_masks(keys):
@@ -200,7 +359,7 @@ def building_masks(keys):
     return out
 
 
-def simplify(tiles: dict, keep: dict):
+def simplify(tiles: dict, keep: dict, ceilings: dict | None = None, start: dict | None = None):
     """The DEM as a quadtree of planar triangle pairs (shared/world/miami/ground.ts sampleTile, ground-mesh.ts cut): each
     tile is the root, a leaf is a square of 4 m << level cells split on its north-west to south-east diagonal, and the
     surface is within TOLERANCE of the DEM at every `keep` sample (land outside a building). A leaf corner that lies on a
@@ -213,16 +372,23 @@ def simplify(tiles: dict, keep: dict):
     nx, nz = max(xs) - tx0 + 1, max(zs) - tz0 + 1
     dem = np.full((nz * N + 1, nx * N + 1), np.nan)
     mask = np.zeros(dem.shape, bool)
+    ceil = np.full(dem.shape, np.inf)       # road_cut: a road's cells never come up past its surface
     for (tx, tz), h in tiles.items():
         i0, j0 = (tx - tx0) * N, (tz - tz0) * N
         dem[j0:j0 + N + 1, i0:i0 + N + 1] = h
         mask[j0:j0 + N + 1, i0:i0 + N + 1] |= keep[tx, tz]
+        if ceilings:
+            c = ceilings[tx, tz]
+            ceil[j0:j0 + N + 1, i0:i0 + N + 1] = np.where(np.isfinite(c), np.minimum(ceil[j0:j0 + N + 1, i0:i0 + N + 1], c),
+                                                          ceil[j0:j0 + N + 1, i0:i0 + N + 1])
     dem = np.where(np.isnan(dem), 0.0, dem)
     # Cells of tiles outside the table are -1: no leaf, so they never pull a table tile's edge (the game puts them at the datum).
     lv = np.full((nz * N, nx * N), -1, np.int8)
     for tx, tz in tiles:
         i0, j0 = (tx - tx0) * N, (tz - tz0) * N
-        lv[j0:j0 + N, i0:i0 + N] = LEVELS
+        # From the whole tile, or from `start`'s leaves (road_cut: the uncut surface, split only where the cut needs it,
+        # so everywhere else the shipped ground is the street the roads were baked on, to the millimetre).
+        lv[j0:j0 + N, i0:i0 + N] = start[tx, tz] if start else LEVELS
 
     def origins(level):
         k = 1 << level
@@ -256,7 +422,11 @@ def simplify(tiles: dict, keep: dict):
     while True:
         rounds += 1
         surf = surface()
-        err = np.where(mask, np.abs(surf - dem), 0.0)
+        plain = np.where(mask, np.abs(surf - dem), 0.0)
+        # Up past a road's surface counts as past TOLERANCE (the cut DEM is ROAD_CLEAR under it, so a 4 m leaf always is;
+        # held to the cut itself instead, the cut's planes cost 6.7 % more leaves, to the surface 4.6 %).
+        err = np.where(surf > ceil + ROAD_CLEAR, 2 * TOLERANCE,
+                       np.where(np.isfinite(ceil), plain * (TOLERANCE / ROAD_TOLERANCE), plain))
         new = lv.copy()
         split = 0
         for level in range(LEVELS, -1, -1):
@@ -288,10 +458,11 @@ def simplify(tiles: dict, keep: dict):
         i0, j0 = (tx - tx0) * N, (tz - tz0) * N
         levels[tx, tz] = lv[j0:j0 + N, i0:i0 + N].copy()
         heights[tx, tz] = surf[j0:j0 + N + 1, i0:i0 + N + 1].copy()
-    kept = err[mask]
+    kept = plain[mask]
     report = {"leaves": int(leaves), "rounds": rounds, "toleranceM": TOLERANCE,
               "keptSamples": int(mask.sum()), "maxErrorM": round(float(kept.max()), 4),
-              "meanErrorM": round(float(kept.mean()), 4), "p99ErrorM": round(float(np.quantile(kept, 0.99)), 4)}
+              "meanErrorM": round(float(kept.mean()), 4), "p99ErrorM": round(float(np.quantile(kept, 0.99)), 4),
+              "overRoadSamples": int((surf > ceil + ROAD_CLEAR).sum())}
     return levels, heights, report
 
 
@@ -407,13 +578,33 @@ def area_stats(grids, msl: float):
     return out
 
 
-def build():
-    msl = frame_ts()["msl"]
-    grids = read_grids()
-    tiles, stats = build_tiles(grids, msl)
+def street_surface():
+    """The shipped surface as it is before road_cut, in stored steps (QUANT), per packet-local tile, rows from the
+    north-west corner: the street the crossings' roads are baked on (crossings_bake.py ground_y). The bake reads this,
+    never the cut ground, so the cut (which reads the baked roads) can't feed back into them: one pass of each settles."""
+    ft = frame_ts()
+    tiles, _ = build_tiles(read_grids(), ft["msl"], ft["datum"])
     keep_out = building_masks(tiles.keys())
-    levels, heights, report = simplify({k: t for k, (t, _) in tiles.items()},
-                                       {k: land & ~keep_out[k] for k, (_, land) in tiles.items()})
+    _, heights, _ = simplify({k: t for k, (t, _, _) in tiles.items()},
+                             {k: keep & ~keep_out[k] for k, (_, keep, _) in tiles.items()})
+    return {(tx - ORIGIN_TILE[0], tz - ORIGIN_TILE[1]): np.round(h / QUANT).astype(np.int64).ravel().tolist()
+            for (tx, tz), h in heights.items()}
+
+
+def build():
+    ft = frame_ts()
+    msl = ft["msl"]
+    grids = read_grids()
+    tiles, stats = build_tiles(grids, msl, ft["datum"])
+    keep_out = building_masks(tiles.keys())
+    heights0 = {k: t for k, (t, _, _) in tiles.items()}
+    keep = {k: kp & ~keep_out[k] for k, (_, kp, _) in tiles.items()}
+    street, surface0, _ = simplify(dict(heights0), keep)    # the uncut surface (street_surface)
+    ceilings, stats["roadCut"] = road_cut(heights0)
+    # Under a road the cut follows the street the road was baked on (to ROAD_TOLERANCE), cut down to the road where it
+    # comes up through it; elsewhere the cut DEM (to TOLERANCE, as before).
+    target = {k: np.where(np.isfinite(c), np.minimum(surface0[k], c), heights0[k]) for k, c in ceilings.items()}
+    levels, heights, report = simplify(target, keep, ceilings, start=street)
     blob, index = bytearray(), []
     for key in tiles:
         q = np.round(heights[key] / QUANT).astype(np.int64)
@@ -421,6 +612,9 @@ def build():
         tx, tz = key
         index.append({"tx": tx - ORIGIN_TILE[0], "tz": tz - ORIGIN_TILE[1], "offset": len(blob), "bytes": len(enc),
                       "minQ": int(q.min()), "maxQ": int(q.max()), "leaves": leaf_bits(levels[key])})
+        if tiles[key][2].any():
+            # Offline readers only (waterfront.py): the samples past every DEM's extent, the datum fill, not the DEM.
+            index[-1]["noDem"] = np.packbits(tiles[key][2].ravel()).tobytes().hex()
         blob += enc
     meta = {
         "frame": "packet-local",
@@ -436,9 +630,11 @@ def build():
         "source": "NOAA 2021 Miami-Dade 2 ft bare-earth DEM, 4 m area-averaged mosaics (docs/miami-recreation/handoff-2/ground), InPort 76039, CC0 1.0",
         "licence": "CC0 1.0", "vintage": 2021,
         "bareEarth": "No bridge decks, ramps or other structures: those come from crossings.json (#1339), never from here.",
-        "msl": f"land clamped to MSL_NAVD88 {msl} + {CLAMP_ABOVE_MSL} m; no land within {DILATE} samples sits at MSL_NAVD88 (sea level)",
+        "msl": f"land clamped to MSL_NAVD88 {msl} + {CLAMP_ABOVE_MSL} m; no land within {DILATE} samples sits at MSL_NAVD88 (sea level); "
+               f"where the DEM says nothing (past its extents, or on land it clips out) the ground fades to the game's datum "
+               f"(NAVD88 {ft['datum']:.3f}) over {FILL} samples (`noDem`, per tile: those samples)",
         "mslNavd88": msl, "mslSource": "tools/miami/py/msl.json (NOAA 8723214); shared frame.ts MSL_NAVD88",
-        "dilateSamples": DILATE, "generator": "tools/miami/py/ground.py",
+        "dilateSamples": DILATE, "fillSamples": FILL, "generator": "tools/miami/py/ground.py",
         "sources": [{"id": g["id"], "file": g["file"], "sha256": g["sha"]} for g in grids],
         "areas": area_stats(grids, msl),
         "simplified": report,

@@ -22,7 +22,12 @@ export interface DistrictOptions {
   root: THREE.Group;
   layout: BlockLayout;
   kit: MiamiMaterials;
+  /** The ground it's drawn on (Miami's own, or `?groundtest`'s hill). */
   field: MiamiGroundField | null;
+  /** The world session's live ground (the prediction world's solid posts stand on it), or null (tests: the datum). */
+  ground?: MiamiGroundField | null;
+  /** Resolves once every ground tile is in: the solid posts wait for it (nothing is made on a tile still waiting). */
+  groundIn?: Promise<void>;
   assets: AssetLibrary | null;
   trees: MiamiTreesOptions;
   lampNear: number;

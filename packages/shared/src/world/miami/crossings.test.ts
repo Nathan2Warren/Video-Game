@@ -16,11 +16,13 @@ import { decodeBlockout } from './blockout';
 import { BlockoutColliders } from './blockout-physics';
 import { shippedHeroParts } from './hero-solids';
 import { MIAMI_BLOCKOUT_DATA } from './blockout-data';
-import { controlError, crossingBoxes, crossingPose, decodeCrossings, lanesAt, measuredY, miamiCrossings, ON_STREET, PIER, piersOf, roadY, sectionAt, type CarriagewayData, type CrossingBox, type CrossingsData, type MiamiCrossing } from './crossings';
+import { controlError, crossingBoxes, crossingPose, decodeCrossings, lanesAt, measuredY, miamiCrossings, noFillAt, ON_STREET, PIER, piersOf, roadY, sectionAt, type CarriagewayData, type CrossingBox, type CrossingsData, type MiamiCrossing } from './crossings';
 import { miamiPlaceExact, navd88ToGameY } from './frame';
 import { MIAMI_PREDICT_REACH, MIAMI_TILE_SLACK } from './residency';
 import CROSSINGS_JSON from '../../../../../assets/miami/crossings.json';
 import { MIAMI_LANDS } from './lands';
+import { miamiGroundY, withMiamiGround } from './ground';
+import { shippedGround as shippedField } from './shipped-ground.fixture';
 import { provideMiamiCoast } from './coast-provide';
 import { crossingLookup } from './crossings';
 import { ViaductIndex } from '../../viaduct';
@@ -52,6 +54,9 @@ describe('physical deck lookups (#1339)', () => {
   });
 });
 
+/** Miami's shipped ground (#1338), which the crossings are baked on and the game stands everything on. */
+const shippedGround = () => shippedField(`${(import.meta as unknown as { dirname: string }).dirname}/../../../../../assets/miami/ground`);
+
 /** The shipped data with everything (crossings.json: the controls the runtime copy leaves out). */
 // crossings.json is packet-local (#1644); the runtime copy is placed through the frame (crossings_bake.py).
 const FULL = placeCrossings(CROSSINGS_JSON.drivable as unknown as CrossingsData);
@@ -76,6 +81,16 @@ beforeAll(async () => {
 });
 
 const crossings = (): readonly MiamiCrossing[] => miamiCrossings(DATA);
+/**
+ * The street (Miami's shipped ground, #1338) under carriageway `id` `s` m along, as crossings_bake.py read it there
+ * (crossings.json's record-only `street`: [s, game y] at each station on land and at both ends); 0 (the datum) off land.
+ */
+const streetAt = (id: string, s: number): number => {
+  const st = (FULL_CW.get(id) as unknown as { street?: readonly (readonly [number, number])[] } | undefined)?.street ?? [];
+  let best: readonly [number, number] | undefined;
+  for (const r of st) if (!best || Math.abs(r[0] - s) < Math.abs(best[0] - s)) best = r;
+  return best && Math.abs(best[0] - s) <= 4.5 ? best[1] : 0;
+};
 const byId = (id: string): MiamiCrossing => crossings().find((c) => c.data.id === id)!;
 
 describe('Miami crossings data (MI4, baked F2 #1570)', () => {
@@ -85,7 +100,7 @@ describe('Miami crossings data (MI4, baked F2 #1570)', () => {
   });
 
   it('ships the runtime copy of crossings.json unchanged but for the record-only fields', () => {
-    const RECORD = new Set(['controls', 'osmWays', 'widthSource', 'deckOffsetM', 'deckSamples', 'junctions', 'junctionsDropped']);
+    const RECORD = new Set(['controls', 'osmWays', 'widthSource', 'deckOffsetM', 'deckSamples', 'junctions', 'junctionsDropped', 'street']);
     const strip = (d: CrossingsData) => d.crossings.map((c) => ({ ...c, carriageways: c.carriageways.map((cw) => Object.fromEntries(Object.entries(cw).filter(([k]) => !RECORD.has(k)))) }));
     expect(strip(DATA)).toEqual(strip(FULL));
   });
@@ -116,8 +131,8 @@ describe('Miami crossings data (MI4, baked F2 #1570)', () => {
    * The ramp cap an open end, or a low bridge's street junction on land (F7 #1575, crossings.json `junctions`), puts on
    * the road at s (crossings_bake.py END_GRADE), or Infinity.
    */
-  const rampCap = (ends: CarriagewayData['ends'], joined: readonly boolean[], len: number, s: number, junctions: readonly number[] = []): number =>
-    Math.min(...ends.map((e, k) => (e === 'open' && !joined[k] ? 0.03 + 0.079 * (k ? len - s : s) : Infinity)), ...junctions.map((j) => 0.03 + 0.079 * Math.abs(s - j)));
+  const rampCap = (id: string, ends: CarriagewayData['ends'], joined: readonly boolean[], len: number, s: number, junctions: readonly number[] = []): number =>
+    Math.min(...ends.map((e, k) => (e === 'open' && !joined[k] ? streetAt(id, k ? len : 0) + 0.03 + 0.079 * (k ? len - s : s) : Infinity)), ...junctions.map((j) => streetAt(id, j) + 0.03 + 0.079 * Math.abs(s - j)));
   /** Whether each end of c meets another carriageway's end (one road, end to end). */
   const joinedEnds = (c: MiamiCrossing): boolean[] =>
     [0, c.viaduct.points.length - 1].map((i) => {
@@ -145,7 +160,7 @@ describe('Miami crossings data (MI4, baked F2 #1570)', () => {
         if (c.data.sections.some(([a, b, k]) => k === 'land' && s >= a - 0.02 && s <= b + 0.02)) return;
         // Within half a metre of the measured deck (vertical curves through it), but where an open end's ramp brings it
         // down to the street (docs/miami/approximations.md), or a LiDAR pit is bridged (above it).
-        if (measuredY(c.data, s) > rampCap(c.data.ends, joined, len, s, FULL_CW.get(c.data.id)!.junctions) - 0.01) return;
+        if (measuredY(c.data, s) > rampCap(c.data.id, c.data.ends, joined, len, s, FULL_CW.get(c.data.id)!.junctions) - 0.01) return;
         expect(p.h - measuredY(c.data, s), `${c.data.id} at ${s.toFixed(0)}`).toBeGreaterThan(-0.5);
       });
     }
@@ -158,7 +173,7 @@ describe('Miami crossings data (MI4, baked F2 #1570)', () => {
         const len = cw.profile[cw.profile.length - 1]![0];
         const m = byId(cw.id);
         for (const [s, navd] of cw.controls ?? []) {
-          if (RAMPED.has(cw.id) || navd88ToGameY(navd) > rampCap(cw.ends, joinedEnds(m), len, s, cw.junctions) - 0.01) continue;
+          if (RAMPED.has(cw.id) || navd88ToGameY(navd) > rampCap(cw.id, cw.ends, joinedEnds(m), len, s, cw.junctions) - 0.01) continue;
           expect(Math.abs(roadY(cw, s) - navd88ToGameY(navd)), `${cw.id} control at ${s}`).toBeLessThan(0.3);
           held++;
         }
@@ -186,7 +201,7 @@ describe('Miami crossings data (MI4, baked F2 #1570)', () => {
     for (const c of crossings()) {
       const v = c.viaduct;
       const city = CITY.has(c.crossing.kind) || c.crossing.id === 'venetian' || c.crossing.id === 'brickell-key-bridge';
-      const street = v.points.map((p, i) => i).filter((i) => v.points[i]!.h <= 0.041);
+      const street = v.points.map((p, i) => i).filter((i) => v.points[i]!.h <= streetAt(c.data.id, v.s[i]!) + 0.041);
       const grade = (s: number) => {
         const [a, b] = [crossingPose(v, Math.max(0, s - 4)), crossingPose(v, Math.min(v.s[v.s.length - 1]!, s + 4))];
         return (b.h - a.h) / 8;
@@ -216,7 +231,7 @@ describe('Miami crossings data (MI4, baked F2 #1570)', () => {
             for (const q of [o.viaduct.points[0]!, o.viaduct.points[o.viaduct.points.length - 1]!])
               if (Math.hypot(q.x - p.x, q.z - p.z) < 1) expect(Math.abs(q.h - p.h), `${c.data.id} meets ${o.data.id}`).toBeLessThan(0.05);
           }
-        } else if (c.data.ends[k] === 'open') expect(p.h, `${c.data.id} end ${k}`).toBeLessThan(0.05);
+        } else if (c.data.ends[k] === 'open') expect(p.h - streetAt(c.data.id, v.s[i]!), `${c.data.id} end ${k}`).toBeLessThan(0.05);
       });
     }
     // MacArthur runs on into I-395 both ways (regression: westbound dropped 5.5 m onto it).
@@ -346,25 +361,22 @@ describe('Miami crossings data (MI4, baked F2 #1570)', () => {
   });
 
   /**
-   * How far below its LiDAR samples each low bridge is built (m, F7 #1575), where MI3's flat streets (y 0 until #1571)
+   * How far below its LiDAR samples each low bridge is built (m, F7 #1575), where its streets on Miami's ground (#1338)
    * bring its ends and junctions down and the vertical curves into them lower the deck: docs/miami/approximations.md
-   * lists each. The rest are held within 0.3 m. A regression guard: raise one only with the doc.
+   * lists each. The rest are held within 0.3 m. A regression guard: raise one only with the doc. (On the flat streets at
+   * y 0 before the ground came: NW 7th Avenue 3.1 m, the flyover 2.5, SW 2nd Avenue 1.85, Brickell Avenue's 1.35.)
    */
   const LOWERED: Readonly<Record<string, number>> = {
-    // One deck with sb (oneDeck): each half held level with the other, so lowered as much; both halves' street junctions
-    // (North River Drive, a slip and two service roads, 15 to 40 m off the river) are held at street level.
-    'nw-7th-ave-nb': 3.1,
-    'nw-7th-ave-sb': 3.1,
-    'alton-flyover': 2.5,
-    'nw-7th-st': 2.2,
-    'sw-2nd-ave-sb': 1.85,
-    'sw-2nd-ave-nb': 1.85,
+    // NW 5th Street's one deck: both halves' street junctions (North River Drive, a slip and two service roads, 15 to
+    // 40 m off the river) held at street level, the halves level with each other.
+    'nw-7th-ave-nb': 2.95,
+    'nw-7th-ave-sb': 2.95,
+    'nw-7th-st': 1.75,
+    'alton-flyover': 1.2,
     // The Collins Canal bridges: Dade Boulevard's junction 11 to 13 m off the canal held at street level.
     'alton-rd-sb': 1.55,
-    'west-ave': 1.55,
+    'west-ave': 1.5,
     'alton-rd-nb': 1.45,
-    'brickell-ave-bridge-sb': 1.35,
-    'w-flagler': 0.5,
     'nw-11th-st': 0.4,
   };
 
@@ -523,14 +535,14 @@ describe('Miami crossings data (MI4, baked F2 #1570)', () => {
     expect(checked).toBeGreaterThan(300);
   });
 
-  it('brings every open end on land down to its street (MI3\'s streets run on from it at y 0)', () => {
+  it('brings every open end on land down to its street (on Miami\'s ground, #1338)', () => {
     let ends = 0;
     for (const c of crossings()) {
       const len = c.viaduct.s[c.viaduct.s.length - 1]!;
       c.data.ends.forEach((e, k) => {
         const s = k ? len : 0;
         if (e !== 'open' || sectionAt(c.data, s) !== 'land') return;
-        expect(roadY(c.data, s), `${c.data.id} end ${k}`).toBeLessThan(0.1);
+        expect(roadY(c.data, s) - streetAt(c.data.id, s), `${c.data.id} end ${k}`).toBeLessThan(0.1);
         ends++;
       });
     }
@@ -566,13 +578,17 @@ describe('Miami crossings data (MI4, baked F2 #1570)', () => {
         const kind = sectionAt(m.data, mid);
         // The view walls a road on land ON_STREET or more up (crossings-dress raised) and banks causeway fill.
         if (!((kind === 'land' && Math.min(p.h, q.h) > ON_STREET + 1.2) || (kind === 'fill' && Math.min(p.h, q.h) > 2))) continue;
+        // (No embankment across a dropped junction's street: crossings.ts noFillAt.)
+        if (noFillAt(m.data, v.s[i]!, v.s[i + 1]!)) continue;
+        // The street beside it (Miami's ground, #1338), or the water (0 for the fill's test).
+        const street = kind === 'land' ? streetAt(m.data.id, mid) : 0;
         const pose = crossingPose(v, mid);
         // Just inside each side's wall, a car's height over the street (or the water), and just under the slab.
         for (const side of [-1, 1]) {
           const [x, z] = [pose.x - pose.dz * side * (v.width / 2 - 0.3), pose.z + pose.dx * side * (v.width / 2 - 0.3)];
-          for (const y of [0.6, pose.h - v.depth - 0.1]) {
+          for (const y of [street + 0.6, pose.h - v.depth - 0.1]) {
             // (the deck's own slab, v.depth deep, is the wall above its underside)
-        if (y < (kind === 'fill' ? 1 : 0.3) || y > pose.h - v.depth - 0.05) continue;
+        if (y < (kind === 'fill' ? 1 : street + 0.3) || y > pose.h - v.depth - 0.05) continue;
             expect(boxes.some((b) => inside(b, x, y, z)), `${m.data.id} at ${mid.toFixed(0)} side ${side} y ${y.toFixed(1)}`).toBe(true);
             walls++;
           }
@@ -815,10 +831,11 @@ describe('driving the crossings end to end (AC5)', () => {
 
   let sim: Simulation;
   beforeAll(() => {
-    sim = new Simulation(layout);
+    // On Miami's shipped ground (#1338), as a room has it: the roads on land come down to that.
+    sim = new Simulation(withMiamiGround(layout, shippedGround()));
     // The zone whole, as a player's arrival makes it: ground, seawalls, crossings and every building.
     sim.physics.buildZone('miami', zoneCrossings(crossings()));
-    new BlockoutColliders(decodeBlockout(MIAMI_BLOCKOUT_DATA), shippedHeroParts()).build(sim.physics, [], Infinity, Infinity);
+    new BlockoutColliders(decodeBlockout(MIAMI_BLOCKOUT_DATA), shippedHeroParts(), shippedGround()).build(sim.physics, [], Infinity, Infinity);
   }, 120_000);
 
   /**
@@ -933,15 +950,17 @@ describe('driving the crossings end to end (AC5)', () => {
       const v0 = m.viaduct;
       for (let s = 20; s < v0.s[v0.s.length - 1]! - 20; s += 150) {
         const p = crossingPose(v0, s);
-        if (sectionAt(m.data, s) !== 'land' || p.h < 3.5) continue;
+        if (sectionAt(m.data, s) !== 'land' || p.h - streetAt(m.data.id, s) < 3.5) continue;
         for (const side of [-1, 1]) {
           // 12 m out on the street, square to the wall, driving at it.
           const [rx, rz] = [-p.dz * side, p.dx * side];
           const [x, z] = [p.x + rx * (v0.width / 2 + 12), p.z + rz * (v0.width / 2 + 12)];
-          const car = { ...createVehicle(901, x, z, Math.atan2(rx, rz)), y: 0 };
+          // On the street there (Miami's ground, #1338).
+          const street = miamiGroundY(x, z, shippedGround());
+          const car = { ...createVehicle(901, x, z, Math.atan2(rx, rz)), y: street };
           sim.setVehicle(car);
           const v = sim.vehicles.get(901)!;
-          if (Math.abs(v.y) > 0.3) {
+          if (Math.abs(v.y - street) > 0.3) {
             sim.removeVehicle(901);
             continue;
           }

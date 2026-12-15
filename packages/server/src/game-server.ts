@@ -197,6 +197,12 @@ export function gameRoomOptions(options: GameServerOptions, mode: GameMode) {
 export async function startGameServer(options: GameServerOptions): Promise<GameServer> {
   await initPhysics();
   const clock = options.clock ?? systemClock;
+  // Real Miami's data tables: one loader for the process, handed to every room (never to the warm-up's), read from the
+  // built assets on disk the first time a room's zone wakes (miami-tables.ts). Miami's lands stand on its live ground
+  // field (#1338: the DEM's tiles round each room's players, decoded once a process: Room takes it from the tables), or
+  // on the datum without tables.
+  const tablesDir = options.miamiTablesDir === undefined ? miamiTablesDir(options.staticDir) : options.miamiTablesDir;
+  const miamiTables = tablesDir ? new MiamiTables(tablesDir) : null;
   const layout = options.miamiTestBlock ? withMiamiTestBlock(CITY_WITH_BASE) : CITY_WITH_BASE;
   // Before the first room: V8 compiles the tick's code (a chase, a crash, gunfire) on a room nobody is in.
   if (options.warmUpTicks) {
@@ -206,13 +212,10 @@ export async function startGameServer(options: GameServerOptions): Promise<GameS
     const start = performance.now();
     // The polygon buildings' code (no Miami data: that loads at a room's first wake), for the warm-up's made-up first hit.
     const miamiPoly = options.miamiDestruction === false ? undefined : await import('@game/shared/miami-poly');
-    const w = warmUp((extra) => new Room(CITY_WITH_BASE, { ...gameRoomOptions(options, 'free'), ...extra }), options.warmUpTicks, undefined, miamiPoly);
+    // (On the rooms' own layout, on the live ground as theirs is, so Miami's zone pieces are worked out for it here.)
+    const w = warmUp((extra) => new Room(miamiTables?.onGround(layout) ?? layout, { ...gameRoomOptions(options, 'free'), ...extra }), options.warmUpTicks, undefined, miamiPoly);
     console.log(`Warmed up: ${w.ticks} ticks in ${Math.round(performance.now() - start)} ms (${w.cruisers} cruisers, ${w.officers} officers, ${w.chunks} chunks down)`);
   }
-  // Real Miami's data tables: one loader for the process, handed to every room (never to the warm-up's), read from the
-  // built assets on disk the first time a room's zone wakes (miami-tables.ts).
-  const tablesDir = options.miamiTablesDir === undefined ? miamiTablesDir(options.staticDir) : options.miamiTablesDir;
-  const miamiTables = tablesDir ? new MiamiTables(tablesDir) : null;
   const rooms = new RoomManager(
     // Every room plays the whole world, the military island included. Zombie Survival is the same living city
     // (pedestrians, traffic, police) with an outbreak on top.

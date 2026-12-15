@@ -214,7 +214,12 @@ class Dem:
         self.otx = math.floor(frame.MIAMI_ORIGIN[0] / self.tile)
         self.otz = math.floor(frame.MIAMI_ORIGIN[1] / self.tile)
         self.tiles = {}
+        # Per tile, the samples past every DEM's extent (ground.py `noDem`): the table's fade to the datum, not the DEM.
+        self.no_dem = {}
         for t in idx["tiles"]:
+            if "noDem" in t:
+                bits = np.unpackbits(np.frombuffer(bytes.fromhex(t["noDem"]), np.uint8))[:self.side * self.side]
+                self.no_dem[(t["tx"], t["tz"])] = bits.reshape(self.side, self.side).astype(bool)
             data = zlib.decompress(blob[t["offset"]:t["offset"] + t["bytes"]], -15)
             self.tiles[(t["tx"], t["tz"])] = self._decode(data) * scale
 
@@ -251,6 +256,9 @@ class Dem:
         fx, fz = (wx - tx * self.tile) / self.step, (wz - tz * self.tile) / self.step
         i, j = min(int(fx), self.side - 2), min(int(fz), self.side - 2)
         u, v = fx - i, fz - j
+        nd = self.no_dem.get((tx - self.otx, tz - self.otz))
+        if nd is not None and nd[j:j + 2, i:i + 2].any():
+            return None
         # The game's sampling (shared ground.ts sampleTile): two flat triangles a cell, split north-west to south-east.
         a, d = g[j, i], g[j + 1, i + 1]
         if u >= v:

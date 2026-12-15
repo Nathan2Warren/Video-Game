@@ -8,7 +8,7 @@ import * as THREE from 'three/webgpu';
 import { setCausticSun } from './reef/water-light';
 import { releaseClone } from './release';
 import { bleedsOnGround, HIT_REACTION_TIME, pushInCar, seatReaction, type SeatReaction } from './seat-reaction';
-import { addPrecisionStatics, parsePrecisionIslands, withPrecisionIslands, withMiamiTestBlock, DISTRICT_REACH, DISTRICT_SLACK, districtDistance, type DestructibleBuilding } from '@game/shared';
+import { addPrecisionStatics, parsePrecisionIslands, withPrecisionIslands, withMiamiTestBlock, liveGroundField, withMiamiGround, ZoneGroundMeshes, tileAt, tileKey, DISTRICT_REACH, DISTRICT_SLACK, districtDistance, type DestructibleBuilding } from '@game/shared';
 import { CAYO_PILAR, CAYO_PILAR_NAME, CAYO_PILAR_ROADS, PILAR_RAMP_ROADS } from '@game/shared';
 import { inMiamiExtent, miamiDataMismatch, MIAMI_PREDICT_REACH, MIAMI_RANGE, MIAMI_RANGE_SLACK, MIAMI_TILE_SLACK, MIAMI_ZONE_REACH, miamiCoastReady, miamiDistance, type ZoneCrossings } from '@game/shared';
 import type { BlockoutColliders } from '@game/shared/miami-blockout-physics';
@@ -571,7 +571,13 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   // VITE_PRECISION_ISLAND=-15000,-20000 (world z, or "all"; local testing, with PRECISION_ISLAND the same on the server):
   // the precision gate's throwaway test islands far north of the map (#1645, shared/world/precision-island.ts).
   const precisionIslands = parsePrecisionIslands(import.meta.env.VITE_PRECISION_ISLAND);
-  const layout = withPrecisionIslands(import.meta.env.VITE_MIAMI_TEST_BLOCK === '1' ? withMiamiTestBlock(CITY_WITH_BASE) : CITY_WITH_BASE, precisionIslands);
+  /**
+   * Real Miami's ground (#1338): this session's live field, which the lazy Miami view's tables fill with every DEM tile
+   * and empty again when it goes. Miami's lands carry it, so the prediction world, its colliders and the view all stand
+   * on the server's ground; until its tiles are in, nothing is made on them (MiamiGroundField.pending).
+   */
+  const miamiGround = liveGroundField();
+  const layout = withMiamiGround(withPrecisionIslands(import.meta.env.VITE_MIAMI_TEST_BLOCK === '1' ? withMiamiTestBlock(CITY_WITH_BASE) : CITY_WITH_BASE, precisionIslands), miamiGround);
   /** Its bridges, in the order the room's bridge states come in (bridge.ts bridgesOf). */
   const spans = layout.lands.filter((l) => l.kind === 'bridge').map(bridgeSpec);
   const params = new URLSearchParams(location.search);
@@ -640,6 +646,9 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   await initPhysics();
   // Far isles' ground (the keys, Sawgrass Island, Isla Larga) is built for prediction as we near them (gameFrame).
   const sim = new Simulation(layout, { deferIsles: true });
+  // The prediction's Miami ground meshes (physics.ts ZoneGroundMeshes): cut on the session's field between frames, a slice
+  // at a time, as the prediction zone's tiles come in, so filling it never cuts the ground inside a frame.
+  sim.physics.groundMeshes = new ZoneGroundMeshes(miamiGround, () => new Promise<void>((resolve) => setTimeout(resolve, 0)), 1500);
   addPrecisionStatics(sim.physics, precisionIslands);
   const destructionView = new DestructionView(sim.destruction, profile.maxDebris);
   /** Collapsed buildings' rubble mounds and dust (collapse-view.ts); made once the effects are (below). */
@@ -738,6 +747,9 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   world.setTimeOfDay(hour);
 
   const haveAssets = await assetsReady;
+  // A build without Miami's ground table (no asset build, as CI's e2e runs): Miami on the datum, nothing left waiting
+  // for heights that will never come (the server's tables do the same: server/src/miami-tables.ts groundStore).
+  if (!assets.miamiTable('miami/ground')) miamiGround.pending = () => false;
   const kit = await kitReady;
   loading.step('build');
   const disposers: (() => void)[] = [];
@@ -831,6 +843,13 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   let miamiStartReady: boolean | null = null;
   /** Gives the hold up after 15 s (a coast or blockout that never loads, F4 #1572). */
   const miamiHoldTimer = new MiamiHold(15_000);
+  /** Whether a ground tile within 40 m of (x, z) (what the prediction makes at once) still waits for its heights. */
+  const miamiGroundWaits = (x: number, z: number): boolean => {
+    const [a, b] = [tileAt(x - 40, z - 40), tileAt(x + 40, z + 40)];
+    for (let tx = a.tx; tx <= b.tx; tx++) for (let tz = a.tz; tz <= b.tz; tz++) if (miamiGround.pending(tileKey(tx, tz))) return true;
+    // (And their ground meshes, cut between frames: physics.ts ZoneGroundMeshes.)
+    return sim.physics.zoneGroundReady('miami', x, z, 40) !== true;
+  };
   /** Miami's buildings for the prediction world (blockout-physics.ts): ready once the blockout's data is in. */
   let miamiColliders: BlockoutColliders | null = null;
   /**
@@ -876,7 +895,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     if (miamiBlockout || miamiBlockoutLoading) return;
     miamiBlockoutLoading = true;
     void import('./miami/miami-core')
-      .then(({ loadMiamiBlockout }) => loadMiamiBlockout())
+      .then(({ loadMiamiBlockout }) => loadMiamiBlockout(miamiGround))
       .then((loaded) => {
         if (miamiGone) return;
         miamiBlockout = loaded;
@@ -906,6 +925,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     // The polygon buildings out of the prediction first (their meshes go with them), then the view.
     dropMiamiPoly();
     dropMiamiView();
+    sim.physics.groundMeshes?.clear();
     (window as unknown as { __gameLeft?: unknown }).__gameLeft = { miamiPoly: { tables: sim.destruction.polyCounts.tables, chunks: sim.destruction.polyCounts.chunks, pending: sim.polyPending, excluded: miamiColliders?.excludedCount ?? 0, view: miamiView !== null } };
   });
   let seaOats: SeaOats | null = null;
@@ -5378,7 +5398,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
             // ?groundtest (or ?groundtest=6, its height in m): Miami drawn on a test hill (world/miami/ground-mesh.ts
             // miamiTestHill; the drawing only, not the physics).
             const hill = new URLSearchParams(location.search).get('groundtest');
-            miamiView = new MiamiView(layout, materials, profile.skylineFill ? undefined : (sea) => skyline.addApron(sea), hill === null ? undefined : Number(hill) || 2, (id) => assets.miamiTable(id), Math.min(profile.drawDistance, profile.tier === 'low' ? 150 : 300), { gltf: (id, lod) => (assets.has(id) ? assets.gltf(id, Math.min(lod ?? 0, Math.max(0, assets.lods(id) - 1))).catch(() => null) : Promise.resolve(null)), profile }, haveAssets ? assets : null);
+            miamiView = new MiamiView(layout, materials, profile.skylineFill ? undefined : (sea) => skyline.addApron(sea), hill === null ? undefined : Number(hill) || 2, (id) => assets.miamiTable(id), Math.min(profile.drawDistance, profile.tier === 'low' ? 150 : 300), { gltf: (id, lod) => (assets.has(id) ? assets.gltf(id, Math.min(lod ?? 0, Math.max(0, assets.lods(id) - 1))).catch(() => null) : Promise.resolve(null)), profile }, haveAssets ? assets : null, miamiGround);
             world.scene.add(miamiView.group);
           }
         })
@@ -5392,7 +5412,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     if (blockoutNear && !miamiBlockout && !miamiBlockoutLoading) {
       miamiBlockoutLoading = true;
       void import('./miami/miami-core')
-        .then(({ loadMiamiBlockout }) => loadMiamiBlockout())
+        .then(({ loadMiamiBlockout }) => loadMiamiBlockout(miamiGround))
         .then((loaded) => {
           if (miamiGone) return;
           miamiBlockout = loaded;
@@ -5404,7 +5424,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
           miamiBlockoutLoading = false;
         });
     }
-    if (miamiView && miamiBlockout && !miamiView.blockout && (miamiPlayerNear || d < MIAMI_ZONE_REACH)) {
+    if (miamiView && miamiBlockout && !miamiView.blockout && miamiView.groundReady && (miamiPlayerNear || d < MIAMI_ZONE_REACH)) {
       miamiView.attachBlockout(miamiBlockout.data, sim.destruction);
       // Its far proxy hides under water with the other far layers.
       if (miamiView.far) farLayers.add(miamiView.far.group);
@@ -5423,7 +5443,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
         miamiPolyLoading = true;
         const data = miamiBlockout!.data;
         void import('./miami/miami-core')
-          .then(({ loadMiamiPoly }) => loadMiamiPoly(data))
+          .then(({ loadMiamiPoly }) => loadMiamiPoly(data, miamiGround))
           .then((source) => {
             if (!miamiGone) miamiPoly = source;
           })
@@ -5500,7 +5520,8 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
         miamiView?.districts.predict(sim.physics, null);
         sim.physics.freeZone('miami');
       }
-      miamiHold = miamiHoldTimer.update(miamiPlayerNear && (!miamiCoast || !miamiColliders || !postsReady || polySession.catchingUp), now);
+      // (And until the ground's heights round them are in: nothing is made on a tile still waiting for them.)
+      miamiHold = miamiHoldTimer.update(miamiPlayerNear && (!miamiCoast || !miamiColliders || !postsReady || polySession.catchingUp || miamiGroundWaits(predictor.state.x, predictor.state.z)), now);
       // A slow first draw can starve the downloads. Leave the loading screen up and yield to them.
       // If the data really failed, offer a retry from home instead of predicting on missing ground.
       if (miamiStartPending && miamiPlayerNear) {

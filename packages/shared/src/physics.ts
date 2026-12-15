@@ -57,8 +57,8 @@ import { airportStatics, hasAirport } from './world/airport';
 import { basinGround, edgeOf, insideLand, polygonDistance, shoreEdges, type Basin, type BlockLayout, type Bounds, type Land, type ShoreEdge } from './world/block';
 import { coastGrid } from './world/coast-grid';
 import { triangulate } from './world/triangulate';
-import { MIAMI_TILE, tileAt, tileCentre, tileKey } from './world/miami/grid';
-import { groundFieldOf, groundMesh, miamiGroundY, type MiamiGroundField } from './world/miami/ground';
+import { MIAMI_TILE, tileAt, tileKey } from './world/miami/grid';
+import { GroundMeshBuffers, groundFieldOf, groundMesh, miamiGroundY, type MiamiGroundField } from './world/miami/ground';
 import { TileResidency, type TileBox } from './world/miami/residency';
 
 import { basinField, buildViaductIndex, isleField, isleFieldAt, isleSurfaceAt, viaductColliders } from './viaduct-physics';
@@ -72,7 +72,7 @@ import { HIGHWAY_EB, noseColliders } from './world/airport-interchange';
 import { BRIDGE_PARAPET, BRIDGE_RISE, bridgesOf, DECK_DEPTH, deckAt, deckHeight, deckSlabs, deckStations, frameTurn, leafOf, localFootprints, nearestTip, overBridge, PARAPET_HEIGHT, toLocal, toWorld, type Bridge } from './bridge';
 import type { DockLadder } from './world/dock-ladders';
 import { rampsIn, rampSurface, RAMP_HEIGHT, RAMP_LENGTH, RAMP_WIDTH, type StuntRamp } from './world/stunts';
-import { coastWalls, seaWalls, BEACH_REACH, BEACH_SLOPE, DEEP_DEPTH, POCKET_ZONE, beachGround, carGround, type CarGround, FLOOR_DEPTH, SEAWALL_THICKNESS, seabedY, SEAWALL_TOP, WATER_LEVEL } from './water';
+import { coastWalls, seaWalls, BEACH_REACH, BEACH_SLOPE, DEEP_DEPTH, POCKET_ZONE, beachGround, carGround, type CarGround, FLOOR_DEPTH, SEAWALL_THICKNESS, seabedY, seawallTops, SEAWALL_TOP, WATER_LEVEL } from './water';
 
 let ready: Promise<void> | null = null;
 
@@ -489,8 +489,11 @@ export class PhysicsWorld {
   /** Whether the layout has the Beach Club (Harbor Key's beach), whose deck cars drive onto. */
   private club = false;
   readonly lands: readonly Land[];
-  /** Miami's ground heights (world/miami/ground.ts), when its lands carry any: floorAt stands walkers on them. */
-  private readonly miamiGround: MiamiGroundField | null;
+  /**
+   * Miami's ground heights (world/miami/ground.ts), when its lands carry any: floorAt stands walkers on them, and the
+   * zone's ground and seawalls are made on them (a live field's pending tiles wait: fillZone).
+   */
+  readonly miamiGround: MiamiGroundField | null;
   /** Isles with hills (the tropical keys, cays.ts): walkers stand on their heightfield's own surface, as on a beach. */
   private readonly reliefs: readonly Land[];
   /** The layout's bridges, whose raised decks people and cars stand on (bridge.ts). */
@@ -1362,7 +1365,10 @@ export class PhysicsWorld {
     this.moveProbe(controller, dx, dz, groups);
     const move = controller.computedMovement();
     this.probe.setTranslation(PROBE_PARK);
-    return { x: move.x, y: move.y, z: move.z };
+    // With nothing to climb, never up past the highest floor in reach: a sweep along a flat triangle mesh (a deck) meets
+    // its triangles' inner edges as slopes and rides them up, and one over 5 cm ungrounds the controller, its snap off.
+    const y = step ? move.y : Math.min(move.y, Math.max(0, this.stepFloorTop - (at.y - CAPSULE_LIFT)));
+    return { x: move.x, y, z: move.z };
   }
 
   /**
@@ -1379,6 +1385,7 @@ export class PhysicsWorld {
     this.stepLow = feet + STEP_LOW;
     this.stepTall = feet + STEP_TALL;
     this.stepClimbs = false;
+    this.stepFloorTop = -Infinity;
     this.stepFloorOnly = true;
     this.stepGroundAlone = true;
     const c = (this.stepCentre ??= RAPIER.VectorOps.intoRaw({ x: 0, y: 0, z: 0 }));
@@ -1397,6 +1404,8 @@ export class PhysicsWorld {
   private stepLow = 0;
   private stepTall = 0;
   private stepClimbs = false;
+  /** The highest top of the floor-level colliders mayStep met (its walls left out). */
+  private stepFloorTop = -Infinity;
   private stepFloorOnly = true;
   // Unlike stepFloorOnly (which permits upright walls), no non-ground candidates.
   private stepGroundAlone = true;
@@ -1424,7 +1433,11 @@ export class PhysicsWorld {
     // Floor-level ground, and nothing else hanging over the floor (an upright box stands on it): the sweep can't press
     // into the floor (floorOnly).
     if (top.ground ? top.top > this.stepLow : top.top > this.stepLow && !(top.upright && top.bottom <= this.stepLow)) this.stepFloorOnly = false;
-    if (top.top <= this.stepLow || (top.upright && top.top >= this.stepTall)) return true;
+    if (top.top <= this.stepLow) {
+      if (top.top > this.stepFloorTop) this.stepFloorTop = top.top;
+      return true;
+    }
+    if (top.upright && top.top >= this.stepTall) return true;
     this.stepClimbs = true;
     return false;
   };
@@ -1567,6 +1580,8 @@ export class PhysicsWorld {
   private zoneOpens = 0;
   /** fillZone's distances, kept between calls. */
   private zoneScratch = new Float64Array(0);
+  /** Leaf squares (each two planes) in a tile's quadtree, by its leaves array (zoneGroundCuts): a pure count, kept per decoded tile. */
+  private readonly leafSquares = new WeakMap<Uint8Array, number>();
   /** Whether the last fillZone stopped on a missing piece within its `now` reach (its `cap` ran out), not for want of one. */
   zoneHeld = false;
 
@@ -1640,6 +1655,11 @@ export class PhysicsWorld {
     const d = this.zoneScratch.length >= n ? this.zoneScratch : (this.zoneScratch = new Float64Array(n));
     for (let i = 0; i < n; i++) {
       const p = waiting[i]!;
+      // On a live ground field's tile whose heights haven't come yet: kept for a later call (ZONE_WAIT sorts it last).
+      if (this.groundWaits(p, zone === 'miami' ? open : null)) {
+        d[i] = ZONE_WAIT;
+        continue;
+      }
       let best = Infinity;
       for (let k = 0; k < at.length; k++) {
         const dx = Math.max(p.west - at[k]!.x, 0, at[k]!.x - p.east);
@@ -1654,9 +1674,10 @@ export class PhysicsWorld {
     for (;;) {
       let k = -1;
       for (let i = 0; i < n; i++) if (d[i]! < Infinity && (k < 0 || d[i]! < d[k]!)) k = i;
-      if (k < 0) break;
+      if (k < 0 || d[k]! >= ZONE_WAIT) break;
       const piece = waiting[k]!;
-      if (d[k]! >= now2 ? spent + piece.cost > budget && (spent > 0 || budget <= 0) : spent >= cap) {
+      const cost = this.pieceCost(piece);
+      if (d[k]! >= now2 ? spent + cost > budget && (spent > 0 || budget <= 0) : spent >= cap) {
         this.zoneHeld = d[k]! < now2;
         break;
       }
@@ -1665,7 +1686,7 @@ export class PhysicsWorld {
       const before = list.length;
       this.makePiece(piece, list);
       open.count += list.length - before;
-      spent += piece.cost;
+      spent += cost;
       made++;
     }
     if (made) {
@@ -1694,6 +1715,7 @@ export class PhysicsWorld {
       open.count -= list.length;
       list.length = 0;
       const pieces = open.byTile.get(tile)!;
+      if (zone === 'miami') this.groundMeshes?.forget(tile, pieces);
       if (open.waiting.length) {
         let kept = 0;
         for (const p of open.waiting) if (!pieces.includes(p)) open.waiting[kept++] = p;
@@ -1741,10 +1763,96 @@ export class PhysicsWorld {
     return opened;
   }
 
+  /**
+   * Whether a zone piece stands on a live ground field's tile whose heights are still to come (MiamiGroundField.pending),
+   * or is a ground piece whose tile's meshes the field's ZoneGroundMeshes hasn't made yet (between ticks: never cut here).
+   */
+  private groundWaits(p: ZonePiece, open: OpenZone | null): boolean {
+    const pending = this.miamiGround?.pending;
+    if (!pending || (!p.terrain && !p.walls && !p.lift)) return false;
+    // (Tiles as grid.ts tileAt has them, without its objects: this runs for every waiting piece every tick.)
+    const tx0 = Math.floor(p.west / MIAMI_TILE_CELL) >> 2;
+    const tx1 = Math.floor(p.east / MIAMI_TILE_CELL) >> 2;
+    const tz0 = Math.floor(p.north / MIAMI_TILE_CELL) >> 2;
+    const tz1 = Math.floor(p.south / MIAMI_TILE_CELL) >> 2;
+    for (let tx = tx0; tx <= tx1; tx++) for (let tz = tz0; tz <= tz1; tz++) if (pending(tileKey(tx, tz))) return true;
+    const meshes = this.groundMeshes;
+    if (!p.terrain || !meshes || !open) return false;
+    const tile = open.tileOf.get(p)!;
+    if (meshes.ready(tile)) return false;
+    void meshes.need(tile, open.byTile.get(tile)!);
+    return true;
+  }
+
+  /**
+   * Grows Rapier's WebAssembly heap by about `bytes` in one step (a throwaway heightfield made and freed: its allocator
+   * keeps the space for what comes next). Each time Rapier's memory grows (a 64 KB page at a time as colliders come in)
+   * V8 accounts the whole grown memory anew and runs a full GC (perf:miami: ~9 a second while Miami's ground filled,
+   * #1338 part 2); growing once ahead of a big fill makes that one. Out of the tick: its owner calls it between ticks.
+   */
+  reserveHeap(bytes: number): void {
+    // (Its heights are copied in, then into Rapier's own matrix in the first copy's place: the heap grows by about one.)
+    const n = Math.max(2, Math.ceil(Math.sqrt(bytes / 4)));
+    const heights = new Float32Array(n * n);
+    const c = this.world.createCollider(RAPIER.ColliderDesc.heightfield(n - 1, n - 1, heights, { x: 1, y: 1, z: 1 }).setTranslation(0, -10_000, 0));
+    this.world.removeCollider(c, false);
+  }
+
+  /**
+   * The physics world's zone ground meshes, made between ticks (ZoneGroundMeshes): set by its owner where its Miami lands
+   * carry a live field (the server's zone, the client's prediction). Without one, a ground piece is cut as it's made.
+   */
+  groundMeshes: ZoneGroundMeshes | null = null;
+
+  /**
+   * Has the zone's ground for the tiles round (x, z) out to `reach` ready to make (their heights in, their meshes made)?
+   * Asks for the meshes of those that aren't, and resolves once they are (a place link's start: what's round it is
+   * made at once). True at once when nothing waits.
+   */
+  zoneGroundReady(zone: NonNullable<Land['zone']>, x: number, z: number, reach: number): Promise<void> | true {
+    const open = this.zonesOpen.get(zone);
+    const meshes = zone === 'miami' ? this.groundMeshes : null;
+    const pending = this.miamiGround?.pending;
+    if (!pending || !this.zoneLands.has(zone)) return true;
+    // (Before the zone opens, a place link's join gets them ready: its ground pieces are the same, grouped the same.)
+    const byTile = open ? open.byTile : zoneTileGroups(zonePieces(this.lands, zone)).byTile;
+    const waits: Promise<void>[] = [];
+    let blocked = false;
+    const [a, b] = [tileAt(x - reach, z - reach), tileAt(x + reach, z + reach)];
+    for (let tx = a.tx; tx <= b.tx; tx++) {
+      for (let tz = a.tz; tz <= b.tz; tz++) {
+        const key = tileKey(tx, tz);
+        const pieces = byTile.get(key);
+        if (!pieces) continue;
+        if (pending(key)) blocked = true;
+        else if (meshes && !meshes.ready(key)) {
+          const job = meshes.need(key, pieces);
+          if (job) waits.push(job);
+          else blocked = true;
+        }
+      }
+    }
+    if (!waits.length && !blocked) return true;
+    return Promise.all(waits).then(() => undefined);
+  }
+
+  /** What making a piece costs (ZonePiece.cost): a ground piece on the field's tile, as made ahead or as cut along its leaves. */
+  private pieceCost(p: ZonePiece): number {
+    const g = p.terrain;
+    const field = this.miamiGround;
+    if (!g || !field?.tiles.size) return p.cost;
+    const tris = this.groundMeshes?.triangles(g);
+    if (tris !== undefined) return p.cost + GROUND_TRIANGLE_COST * tris;
+    return p.cost + (GROUND_TRIANGLE_COST + GROUND_CUT_COST) * zoneGroundCuts(g, field, this.leafSquares);
+  }
+
   private makePiece(piece: ZonePiece, made: RAPIER.Collider[]): void {
-    if (piece.ground) {
-      const g = piece.ground;
-      const collider = this.world.createCollider(RAPIER.ColliderDesc.trimesh(g.vertices, g.indices).setTranslation(g.x, 0, g.z));
+    if (piece.ground || piece.terrain) {
+      // A land's ground laid on Miami's ground now (the cached piece is flat; made ahead of the tick where the field has
+      // a ZoneGroundMeshes, which Rapier copies); a deck as it stands.
+      const g = (piece.ground ?? piece.terrain)!;
+      const { vertices, indices } = piece.ground ?? this.groundMeshes?.take(piece.terrain!) ?? zoneGroundMesh(piece.terrain!, this.miamiGround);
+      const collider = this.world.createCollider(RAPIER.ColliderDesc.trimesh(vertices, indices).setTranslation(g.x, 0, g.z));
       this.addGround(collider.handle);
       made.push(collider);
     }
@@ -1752,17 +1860,23 @@ export class PhysicsWorld {
       const w = piece.walls;
       const foot = WATER_LEVEL - FLOOR_DEPTH - 0.5;
       const t = SEAWALL_THICKNESS / 2;
-      const [wHalf, wMid] = [(SEAWALL_TOP - foot) / 2, (SEAWALL_TOP + foot) / 2];
-      const [railHalf, railMid] = [(SEAWALL_TOP + RAIL_HEIGHT - foot) / 2, (SEAWALL_TOP + RAIL_HEIGHT + foot) / 2];
       for (let k = 0; k < w.length; k += 5) {
         const cx = w[k]!;
         const cz = w[k + 1]!;
         const half = w[k + 2]!;
-        const q = { x: 0, y: Math.sin(w[k + 3]! / 2), z: 0, w: Math.cos(w[k + 3]! / 2) };
-        made.push(this.world.createCollider(RAPIER.ColliderDesc.cuboid(half, wHalf, t).setTranslation(cx, wMid, cz).setRotation(q)));
+        const yaw = w[k + 3]!;
+        // Its crest over Miami's ground at its ends (water.ts seawallTops), tilted along it from one to the other.
+        const [dx, dz] = [Math.cos(yaw), -Math.sin(yaw)];
+        const [topA, topB] = seawallTops(this.miamiGround, cx - dx * half, cz - dz * half, cx + dx * half, cz + dz * half);
+        const tilt = Math.atan2(topB - topA, 2 * half);
+        const top = (topA + topB) / 2;
+        const [sy, cy, sp, cp] = [Math.sin(yaw / 2), Math.cos(yaw / 2), Math.sin(tilt / 2), Math.cos(tilt / 2)];
+        const q = { x: sy * sp, y: sy * cp, z: cy * sp, w: cy * cp };
+        const [along, up] = [half / Math.cos(tilt), Math.cos(tilt)];
+        made.push(this.world.createCollider(RAPIER.ColliderDesc.cuboid(along, ((top - foot) / 2) * up, t).setTranslation(cx, (top + foot) / 2, cz).setRotation(q)));
         // No rail where a crossing's deck passes over the parapet (coastWalls 2): it would stand across the road.
         if (!w[k + 4]) continue;
-        const rail = this.world.createCollider(RAPIER.ColliderDesc.cuboid(half, railHalf, t + RAIL_PROUD).setTranslation(cx, railMid, cz).setRotation(q));
+        const rail = this.world.createCollider(RAPIER.ColliderDesc.cuboid(along, ((top + RAIL_HEIGHT - foot) / 2) * up, t + RAIL_PROUD).setTranslation(cx, (top + RAIL_HEIGHT + foot) / 2, cz).setRotation(q));
         this.rails.add(rail.handle);
         made.push(rail);
       }
@@ -1771,10 +1885,11 @@ export class PhysicsWorld {
       // A crossing's stretch: deck slabs (ground: people stand on them, cars ride their profile), barriers, piers, fill
       // and end walls.
       const b = piece.boxes;
+      const lift = piece.lift ? miamiGroundY(piece.lift.x, piece.lift.z, this.miamiGround) : 0;
       for (let k = 0; k < b.length; k += CROSSING_BOX) {
         const collider = this.world.createCollider(
           RAPIER.ColliderDesc.cuboid(b[k + 3]!, b[k + 4]!, b[k + 5]!)
-            .setTranslation(b[k]!, b[k + 1]!, b[k + 2]!)
+            .setTranslation(b[k]!, b[k + 1]! + lift, b[k + 2]!)
             .setRotation({ x: b[k + 6]!, y: b[k + 7]!, z: b[k + 8]!, w: b[k + 9]! }),
         );
         // Flags: 1 ground, then ViaductCollider.joined shifted one bit up.
@@ -1823,6 +1938,8 @@ export class PhysicsWorld {
       this.groundSand.fill(0);
     }
     for (const list of open.made.values()) for (const c of list) this.removeZoneCollider(c);
+    // (Only Miami's zone stands on a live field: its ground meshes made ahead go with it.)
+    if (zone === 'miami') this.groundMeshes?.clear();
     this.zonesOpen.delete(zone);
     this.zoneLadders = [];
     this.dirty = true;
@@ -3508,8 +3625,13 @@ export interface ZonePiece {
   south: number;
   /** About how many colliders' work it is: what fillZone's budget counts. */
   cost: number;
-  /** A land's polygon as one triangle mesh, flat at street level, its vertices from (x, z). */
+  /** A triangle mesh as it stands (a deck over the water), its vertices from (x, z). */
   ground?: { x: number; z: number; vertices: Float32Array; indices: Uint32Array };
+  /**
+   * A land's polygon in one tile, flat: its points (x, z pairs from the tile's centre (x, z)) and triangles, laid on
+   * Miami's ground as it's made (zoneGroundMesh), so one cached piece serves every field.
+   */
+  terrain?: { x: number; z: number; xz: Float32Array; indices: Uint32Array };
   /** Seawalls, five numbers each: centre x and z, half length, yaw, and 1 if the invisible rail stands over the parapet (Physics.makePiece). */
   walls?: Float32Array;
   /** Boxes (a crossing's stretch, crossings-physics.ts crossingPieces), CROSSING_BOX numbers each: centre, half sizes, rotation quaternion, flags (1 ground, ViaductCollider.joined << 1). */
@@ -3521,6 +3643,8 @@ export interface ZonePiece {
   vehicleBoxes?: Float32Array;
   /** A rectangular slab and its exposed edges after clipping against the rest of the zone. */
   slab?: { land: Land; edges: ShoreEdge[] };
+  /** Its boxes stand on Miami's ground at this point: raised by its height there as they're made (a lifeguard station). */
+  lift?: { x: number; z: number };
   /**
    * The 256 m tile it loads and frees with (world/miami/grid.ts tileKey); without one, the tile holding its box's
    * centre (zonePieceTile).
@@ -3557,6 +3681,12 @@ const ZONE_TILES = new WeakMap<readonly ZonePiece[], { byTile: Map<number, ZoneP
 
 /** A zone's opening state over its pieces (their grouping by tile worked out once a pieces list, then shared). */
 function openZoneState(pieces: readonly ZonePiece[], epoch: number): OpenZone {
+  const g = zoneTileGroups(pieces);
+  return { epoch, residency: new TileResidency(g.boxes), byTile: g.byTile, tileOf: g.tileOf, made: new Map([...g.byTile.keys()].map((k) => [k, []])), waiting: [], count: 0 };
+}
+
+/** Pieces grouped by tile, with each tile's box (worked out once a pieces list, then shared). */
+function zoneTileGroups(pieces: readonly ZonePiece[]): { byTile: Map<number, ZonePiece[]>; tileOf: Map<ZonePiece, number>; boxes: Map<number, TileBox> } {
   let g = ZONE_TILES.get(pieces);
   if (!g) {
     g = { byTile: new Map(), tileOf: new Map(), boxes: new Map() };
@@ -3575,13 +3705,23 @@ function openZoneState(pieces: readonly ZonePiece[], epoch: number): OpenZone {
     }
     ZONE_TILES.set(pieces, g);
   }
-  return { epoch, residency: new TileResidency(g.boxes), byTile: g.byTile, tileOf: g.tileOf, made: new Map([...g.byTile.keys()].map((k) => [k, []])), waiting: [], count: 0 };
+  return g;
 }
 
+/** A Miami tile's cell size (grid.ts: a tile is four 64 m cells, cx >> 2), for tile indices worked out without objects. */
+const MIAMI_TILE_CELL = MIAMI_TILE / 4;
+
+/** fillZone's distance for a piece that waits for its ground's heights: past every real one, short of Infinity (made). */
+const ZONE_WAIT = Number.MAX_VALUE;
 /** The squares (m) a zone's coast walls are grouped in: a few dozen walls each, a fraction of a millisecond to make. */
 const ZONE_WALL_BIN = 128;
+/** The squares (m) a zone's ground is made in (it divides MIAMI_TILE): a 256 m tile's ground cut on the field took a
+ * tick up to 20 ms in one piece, a 64 m square's about a sixteenth of that (#1338 part 2, perf:miami). */
+const ZONE_GROUND_SQUARE = 64;
 /** A ground mesh's cost per triangle (Rapier's tree over it), in colliders: measured, ~1/10 of a cuboid's. */
 const GROUND_TRIANGLE_COST = 0.1;
+/** And cutting it on the field first (ground-mesh.ts cutMesh), per triangle it comes to: measured, about three times that. */
+const GROUND_CUT_COST = 0.3;
 
 const ZONE_PIECES = new WeakMap<readonly Land[], Map<string, { rings: readonly Land['outline'][]; pieces: readonly ZonePiece[] }>>();
 
@@ -3614,42 +3754,43 @@ function makeZonePieces(all: readonly Land[], lands: readonly Land[]): ZonePiece
       out.push({ west, east, north, south, cost: 1 + 2 * edges.length, slab: { land, edges } });
     }
   }
-  const field = groundFieldOf(lands);
   for (const l of lands) {
     if (l.kind === 'bridge' || !l.outline) continue;
-    // Its polygon, one triangle mesh on Miami's one ground (world/miami/ground.ts): flat at the datum where no height
-    // data lies under it (no isle heightfield: kilometres of it at 2 m would cost tens of megabytes), cut along the
-    // field's samples where some does. Cut along Miami's 256 m tiles (grid.ts), a piece a tile, so a tile's ground loads
-    // and frees on its own (F4).
-    out.push(...groundTilePieces(l.outline, triangulate(l.outline), field));
+    // Its polygon, flat here: laid on Miami's one ground (world/miami/ground.ts) as it's made (zoneGroundMesh: the datum
+    // where no height data lies under it, cut along the field's leaves where some does). Cut along Miami's 256 m tiles
+    // (grid.ts), so a tile's ground loads and frees on its own (F4), and within them in ZONE_GROUND_SQUARE squares, a
+    // triangle mesh each, so making one on the field is a small part of a tick (#1338).
+    out.push(...groundTilePieces(l.outline, triangulate(l.outline), ZONE_GROUND_SQUARE));
     out.push(...coastWallPieces(all, l));
   }
   return out;
 }
 
 /**
- * A land's flat ground (its polygon's triangles) cut along Miami's tiles (grid.ts): each triangle clipped to every tile
- * square it crosses, the pieces of a tile one triangle mesh at its centre, vertices shared within it. The clipped
- * polygons are convex, so a fan keeps each one's winding.
+ * A land's flat ground (its polygon's triangles) cut in `size` squares (a whole tile by default, grid.ts; or a part of
+ * one: size divides MIAMI_TILE): each triangle clipped to every square it crosses, the pieces of a square one triangle
+ * mesh at its centre, vertices shared within it, tagged with its tile. The clipped polygons are convex, so a fan keeps
+ * each one's winding.
  */
-function groundTilePieces(ring: readonly (readonly [number, number])[], tris: Uint32Array, field: MiamiGroundField | null): ZonePiece[] {
-  const tiles = new Map<number, { tx: number; tz: number; pos: number[]; idx: number[]; at: Map<string, number> }>();
+export function groundTilePieces(ring: readonly (readonly [number, number])[], tris: Uint32Array, size = MIAMI_TILE): ZonePiece[] {
+  // Keyed by square (sx, sz in `size` steps); each square lies in one tile (size divides the tile).
+  const tiles = new Map<string, { sx: number; sz: number; pos: number[]; idx: number[]; at: Map<string, number> }>();
   const poly: [number, number][] = [];
   for (let t = 0; t < tris.length; t += 3) {
     const [a, b, c] = [ring[tris[t]!]!, ring[tris[t + 1]!]!, ring[tris[t + 2]!]!];
-    const lo = tileAt(Math.min(a[0], b[0], c[0]), Math.min(a[1], b[1], c[1]));
-    const hi = tileAt(Math.max(a[0], b[0], c[0]), Math.max(a[1], b[1], c[1]));
-    for (let tx = lo.tx; tx <= hi.tx; tx++) {
-      for (let tz = lo.tz; tz <= hi.tz; tz++) {
-        const { x: cx, z: cz } = tileCentre(tileKey(tx, tz));
-        const h = MIAMI_TILE / 2;
+    const [lx, lz] = [Math.floor(Math.min(a[0], b[0], c[0]) / size), Math.floor(Math.min(a[1], b[1], c[1]) / size)];
+    const [hx, hz] = [Math.floor(Math.max(a[0], b[0], c[0]) / size), Math.floor(Math.max(a[1], b[1], c[1]) / size)];
+    for (let sx = lx; sx <= hx; sx++) {
+      for (let sz = lz; sz <= hz; sz++) {
+        const h = size / 2;
+        const [cx, cz] = [(sx + 0.5) * size, (sz + 0.5) * size];
         poly.length = 0;
         poly.push([a[0], a[1]], [b[0], b[1]], [c[0], c[1]]);
         const clipped = clipToSquare(poly, cx - h, cx + h, cz - h, cz + h);
         if (clipped.length < 3 || Math.abs(polygonArea(clipped)) < 1e-4) continue;
-        const key = tileKey(tx, tz);
+        const key = `${sx},${sz}`;
         let tile = tiles.get(key);
-        if (!tile) tiles.set(key, (tile = { tx, tz, pos: [], idx: [], at: new Map() }));
+        if (!tile) tiles.set(key, (tile = { sx, sz, pos: [], idx: [], at: new Map() }));
         const ids = clipped.map(([x, z]) => {
           const k = `${x.toFixed(3)},${z.toFixed(3)}`;
           let i = tile!.at.get(k);
@@ -3664,24 +3805,189 @@ function groundTilePieces(ring: readonly (readonly [number, number])[], tris: Ui
     }
   }
   const out: ZonePiece[] = [];
-  for (const [key, t] of tiles) {
+  for (const t of tiles.values()) {
     if (!t.idx.length) continue;
-    const { x: cx, z: cz } = tileCentre(key);
-    const pts: [number, number][] = [];
+    const [cx, cz] = [(t.sx + 0.5) * size, (t.sz + 0.5) * size];
+    const at = tileAt(cx, cz);
+    const key = tileKey(at.tx, at.tz);
+    const xz = new Float32Array(t.pos.length);
     let [west, east, north, south] = [Infinity, -Infinity, Infinity, -Infinity];
     for (let i = 0; i < t.pos.length; i += 2) {
       const [x, z] = [t.pos[i]!, t.pos[i + 1]!];
-      pts.push([x, z]);
+      xz[i] = x - cx;
+      xz[i + 1] = z - cz;
       west = Math.min(west, x);
       east = Math.max(east, x);
       north = Math.min(north, z);
       south = Math.max(south, z);
     }
-    // On Miami's one ground: flat at the datum, or cut along the field's samples where height data lies under it.
-    const { vertices, indices } = groundMesh(field, pts, Uint32Array.from(t.idx), cx, cz);
-    out.push({ west, east, north, south, cost: 1 + (indices.length / 3) * GROUND_TRIANGLE_COST, ground: { x: cx, z: cz, vertices, indices }, tile: key });
+    out.push({ west, east, north, south, cost: 1 + (t.idx.length / 3) * GROUND_TRIANGLE_COST, terrain: { x: cx, z: cz, xz, indices: Uint32Array.from(t.idx) }, tile: key });
   }
   return out;
+}
+
+/**
+ * A zone ground piece laid on Miami's ground (world/miami/ground.ts groundMesh: flat at the datum off the field, cut
+ * along its leaves on it), its vertices from the piece's centre: what its collider is made of.
+ */
+export function zoneGroundMesh(g: NonNullable<ZonePiece['terrain']>, field: MiamiGroundField | null, out?: GroundMeshBuffers): { vertices: Float32Array; indices: Uint32Array } {
+  const pts: [number, number][] = [];
+  for (let i = 0; i < g.xz.length; i += 2) pts.push([g.xz[i]! + g.x, g.xz[i + 1]! + g.z]);
+  return groundMesh(field, pts, g.indices, g.x, g.z, out);
+}
+
+type ZoneTerrain = NonNullable<ZonePiece['terrain']>;
+type ZoneMesh = { vertices: Float32Array; indices: Uint32Array };
+
+/**
+ * A physics world's zone ground meshes, made ahead of the tick (#1338 part 2): a ground piece on a live ground field
+ * (ZonePiece.terrain) is cut on the field between ticks, never in one. When a zone tile comes into residency (fillZone)
+ * its ground pieces are asked for (`need`); they're cut a slice at a time (`pause` between slices of about `slice`
+ * triangles), the tile is `ready` once all are, and each mesh is handed to Rapier once (`take`: Rapier copies it) and
+ * let go, so what's held is only what's on its way. Until then the tile's ground pieces wait (Physics.fillZone), so
+ * the tick only makes colliders from ready arrays. Cutting reuses one set of buffers: the only garbage is the meshes.
+ * One per physics world that has a live field (a room's, the client's prediction), set by its owner (Physics.groundMeshes).
+ */
+export class ZoneGroundMeshes {
+  private readonly meshes = new Map<ZoneTerrain, ZoneMesh>();
+  /** Tiles whose meshes are all made (taken or not), and their triangles. */
+  private readonly done = new Map<number, number>();
+  private readonly making = new Map<number, Promise<void>>();
+  /** Tiles asked for (need) and not forgotten: a cut in flight for one forgotten stops. */
+  private readonly asked = new Set<number>();
+  private readonly buffers = new GroundMeshBuffers();
+  /** Bytes of the meshes held now, the most held at once, meshes cut in all and taken (tests, the perf readout). */
+  bytes = 0;
+  peak = 0;
+  made = 0;
+  taken = 0;
+
+  /**
+   * `field`: the live field the meshes are cut on. `pause`: resolves on a later turn of the event loop (setImmediate on
+   * the server, a timeout in the browser). `tiles`: told the triangles of each tile made (between ticks) and, negative,
+   * of each let go: what the colliders will take of Rapier's heap (the server grows it ahead: Physics.reserveHeap).
+   */
+  constructor(
+    private readonly field: MiamiGroundField,
+    private readonly pause: () => Promise<void>,
+    private readonly slice = 2000,
+    private readonly tiles?: (triangles: number) => void,
+  ) {}
+
+  /** Whether the tile's (grid.ts tileKey) ground meshes are all made. */
+  ready(key: number): boolean {
+    return this.done.has(key);
+  }
+
+  /**
+   * Asks for a tile's ground pieces (its zone pieces: those with terrain are cut): begun at once if its heights are in,
+   * else left for a later call (a cheap no-op while it's made or being made). Returns the cut's promise, if one runs.
+   */
+  need(key: number, pieces: readonly ZonePiece[]): Promise<void> | undefined {
+    if (this.done.has(key)) return undefined;
+    this.asked.add(key);
+    const busy = this.making.get(key);
+    if (busy) return busy;
+    if (this.field.pending?.(key) && !this.field.tiles.has(key)) return undefined;
+    const job = this.make(key, pieces).finally(() => this.making.delete(key));
+    this.making.set(key, job);
+    return job;
+  }
+
+  /** A ground piece's triangles once made ahead (not yet taken), else undefined. */
+  triangles(terrain: object): number | undefined {
+    const m = this.meshes.get(terrain as ZoneTerrain);
+    return m ? m.indices.length / 3 : undefined;
+  }
+
+  /** A ground piece's mesh, made ahead, handed over once (Rapier copies it): undefined if it wasn't. */
+  take(terrain: object): ZoneMesh | undefined {
+    const m = this.meshes.get(terrain as ZoneTerrain);
+    if (!m) return undefined;
+    this.meshes.delete(terrain as ZoneTerrain);
+    this.bytes -= m.vertices.byteLength + m.indices.byteLength;
+    this.taken++;
+    return m;
+  }
+
+  /** The tile left residency (trimZone): what's held of it goes, and it's cut again if it's asked for again. */
+  forget(key: number, pieces: readonly ZonePiece[]): void {
+    this.asked.delete(key);
+    const tris = this.done.get(key);
+    if (tris) this.tiles?.(-tris);
+    this.done.delete(key);
+    for (const p of pieces) if (p.terrain) this.take(p.terrain);
+  }
+
+  /** Everything goes (freeZone). */
+  clear(): void {
+    this.asked.clear();
+    let tris = 0;
+    for (const t of this.done.values()) tris += t;
+    if (tris) this.tiles?.(-tris);
+    this.done.clear();
+    this.meshes.clear();
+    this.bytes = 0;
+  }
+
+  private async make(key: number, pieces: readonly ZonePiece[]): Promise<void> {
+    // (Never in the caller's turn: need is called from the tick.)
+    await this.pause();
+    const made: ZoneTerrain[] = [];
+    let spent = 0;
+    let tris = 0;
+    let whole = true;
+    for (const p of pieces) {
+      const t = p.terrain;
+      if (!t) continue;
+      if (!this.asked.has(key)) {
+        whole = false;
+        break;
+      }
+      if (!this.meshes.has(t)) {
+        const m = zoneGroundMesh(t, this.field, this.buffers);
+        this.meshes.set(t, m);
+        this.bytes += m.vertices.byteLength + m.indices.byteLength;
+        this.peak = Math.max(this.peak, this.bytes);
+        this.made++;
+        spent += m.indices.length / 3;
+        tris += m.indices.length / 3;
+      }
+      made.push(t);
+      if (spent >= this.slice) {
+        spent = 0;
+        await this.pause();
+      }
+    }
+    if (whole && this.asked.has(key)) {
+      this.done.set(key, tris);
+      if (tris) this.tiles?.(tris);
+    } else for (const t of made) this.take(t);
+  }
+}
+
+/**
+ * About how many more triangles a ground piece has once cut on the field (fillZone's budget): two a leaf square of its
+ * tile, by the share of the tile its box covers (two a sample cell without leaves).
+ */
+function zoneGroundCuts(g: NonNullable<ZonePiece['terrain']>, field: MiamiGroundField, memo: WeakMap<Uint8Array, number>): number {
+  const { tx, tz } = tileAt(g.x, g.z);
+  const key = tileKey(tx, tz);
+  if (!field.tiles.has(key)) return 0;
+  const n = MIAMI_TILE / field.step;
+  const lv = field.leaves?.get(key);
+  let squares = n * n;
+  if (lv) {
+    const known = memo.get(lv);
+    if (known === undefined) {
+      squares = 0;
+      for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) if (i % (1 << lv[j * n + i]!) === 0 && j % (1 << lv[j * n + i]!) === 0) squares++;
+      memo.set(lv, squares);
+    } else squares = known;
+  }
+  let [w, e, no, so] = [Infinity, -Infinity, Infinity, -Infinity];
+  for (let i = 0; i < g.xz.length; i += 2) [w, e, no, so] = [Math.min(w, g.xz[i]!), Math.max(e, g.xz[i]!), Math.min(no, g.xz[i + 1]!), Math.max(so, g.xz[i + 1]!)];
+  return 2 * squares * Math.min(1, ((e - w) * (so - no)) / (MIAMI_TILE * MIAMI_TILE)) + g.indices.length / 3;
 }
 
 /** A convex or simple polygon clipped to an axis-aligned square (Sutherland-Hodgman): convex in, convex out. */

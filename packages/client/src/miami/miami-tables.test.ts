@@ -6,7 +6,8 @@ import { decodeBlockout } from '@game/shared/miami-blockout-code';
 import { MIAMI_BLOCKOUT_DATA } from '@game/shared/miami-blockout';
 import type { ZoneMeshHost } from '@game/shared/miami-blockout-physics';
 import type { ZonePostHost } from '@game/shared/miami-lamp-physics';
-import { CITY_WITH_BASE, miamiToWorld, tileAt, tileKey } from '@game/shared';
+import { CITY_WITH_BASE, liveGroundField, miamiGroundY, miamiToWorld, tileAt, tileKey, tileOf, MIAMI_TILE } from '@game/shared';
+import { shippedGround } from '../../../shared/src/world/miami/shipped-ground.fixture';
 import { districtTableId, DISTRICT_TABLES, groundOriginTile, MIAMI_DISTRICT_CHUNKS, readMiamiTable, type MiamiTableEntry, type MiamiTableId } from '@game/shared/miami-tables';
 import { writeMiamiTable } from '../../../../tools/assets/src/miami/container';
 import { MIAMI_TABLES } from '../../../../tools/assets/src/miami/registry';
@@ -42,8 +43,6 @@ function client() {
   return { c, urls };
 }
 
-const settle = () => new Promise((r) => setTimeout(r, 20));
-
 describe("Miami's data tables on the client (#1551)", () => {
   it('fetches a table by manifest id once, from game-assets/', async () => {
     const { c, urls } = client();
@@ -53,28 +52,56 @@ describe("Miami's data tables on the client (#1551)", () => {
     expect(c.counts.fetched).toEqual(['miami/ground']);
   });
 
-  it('holds the ground tiles round the camera and drops everything on dispose', async () => {
-    const { c, urls } = client();
+  it('decodes every ground tile into the session\'s live field, and empties it (waiting again) on dispose (#1338)', async () => {
+    const field = liveGroundField();
+    const urls: string[] = [];
+    const c = new MiamiTablesClient(lookup, async (url) => {
+      urls.push(url);
+      return { ok: true, arrayBuffer: async () => bytes.get(url.split('#')[1] as MiamiTableId)!.slice().buffer };
+    }, async (b) => new Uint8Array(inflateRawSync(b)), field);
     const at = miamiToWorld(80, -335);
-    c.update(at.x, at.z);
-    await c.groundStore();
-    c.update(at.x, at.z);
-    await settle();
-    const t = tileAt(at.x, at.z);
-    expect(c.groundField?.tiles.has(tileKey(t.tx, t.tz))).toBe(true);
-    expect(c.counts.groundTiles).toBeGreaterThan(4);
+    const t = tileKey(tileAt(at.x, at.z).tx, tileAt(at.x, at.z).tz);
+    // Before the table: every tile waits, and the ground is the datum.
+    expect(field.pending(t)).toBe(true);
+    expect(miamiGroundY(at.x, at.z, field)).toBe(0);
+    const all = c.groundEverywhere();
+    expect(c.groundDone).toBe(false);
+    await all;
+    expect(c.groundDone).toBe(true);
+    const store = (await c.groundStore())!;
+    expect(c.groundField?.tiles).toBe(field.tiles);
+    expect(field.tiles.size).toBe([...store.keys()].length);
+    expect(field.tiles.size).toBeGreaterThan(400);
+    expect(field.pending(t)).toBe(false);
+    // The same ground as the shipped table (and so as the server's: server miami-tables.test.ts), at 1,000 random points.
+    const shipped = shippedGround(resolve(repo, 'assets/miami/ground'));
+    const keys = [...shipped.tiles.keys()];
+    expect(field.tiles.size).toBe(keys.length);
+    let seed = 11;
+    const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+    for (let i = 0; i < 1000; i++) {
+      const { tx, tz } = tileOf(keys[Math.floor(rnd() * keys.length)]!);
+      const [x, z] = [(tx + rnd()) * MIAMI_TILE, (tz + rnd()) * MIAMI_TILE];
+      expect(miamiGroundY(x, z, field)).toBe(miamiGroundY(x, z, shipped));
+    }
+    // Ocean Drive at 8th: a metre and more over the datum, cut on the field's own triangles.
+    expect(miamiGroundY(at.x, at.z, field)).toBeGreaterThan(1);
+    let pieces = 0;
+    field.cut([[at.x, at.z], [at.x + 9, at.z], [at.x, at.z + 9]], () => pieces++);
+    expect(pieces).toBeGreaterThan(0);
     c.dispose();
     expect(c.groundField).toBeNull();
+    expect(field.tiles.size).toBe(0);
+    expect(field.pending(t)).toBe(true);
     expect(c.counts).toEqual({ fetched: [], groundTiles: 0 });
     expect(await c.groundStore()).toBeNull();
     expect(urls).toHaveLength(1);
   });
 
-  it('starts no work from a late frame or request after the view closes', async () => {
+  it('starts no work from a late request after the view closes', async () => {
     const { c, urls } = client();
     c.dispose();
-    const at = miamiToWorld(80, -335);
-    c.update(at.x, at.z);
+    await c.groundEverywhere();
     await expect(c.load('miami/lamps')).rejects.toThrow(/dropped/);
     expect(await c.groundStore()).toBeNull();
     expect(urls).toEqual([]);

@@ -2,6 +2,7 @@ import { miamiCellOf, tileKey, tileOfCell } from './grid';
 import { miamiGroundY, MIAMI_GROUND_FIELD, type MiamiGroundField } from './ground';
 import type { ZoneMesh, ZoneMeshHost } from './blockout-physics';
 import type { MiamiFurnitureRecords } from './furniture-table';
+import { groundWaits, GROUND_WAIT } from './ground-mesh';
 import { boxDistance2, TileResidency, type TileBox } from './residency';
 import { MIAMI_FURNITURE_KINDS, MIAMI_FURNITURE_SPECS, type MiamiFurnitureSolid } from './street-furniture';
 
@@ -238,6 +239,11 @@ export class FurnitureColliders {
     if (!n) return 0;
     const d = this.scratch.length >= n ? this.scratch : (this.scratch = new Float64Array(n));
     for (let i = 0; i < n; i++) {
+      // On ground whose heights are still to come (a live field's tile): kept for a later call, sorted last.
+      if (groundWaits(this.field, waiting[i]!.box)) {
+        d[i] = GROUND_WAIT;
+        continue;
+      }
       let best = Infinity;
       for (let k = 0; k < at.length; k++) best = Math.min(best, boxDistance2(waiting[i]!.box, at[k]!.x, at[k]!.z));
       d[i] = at.length ? best : 0;
@@ -248,7 +254,7 @@ export class FurnitureColliders {
     for (;;) {
       let k = -1;
       for (let i = 0; i < n; i++) if (d[i]! < Infinity && (k < 0 || d[i]! < d[k]!)) k = i;
-      if (k < 0) break;
+      if (k < 0 || d[k]! >= GROUND_WAIT) break;
       const cell = waiting[k]!;
       if (d[k]! >= now2 ? spent + cell.triangles > budget && (spent > 0 || budget <= 0) : spent >= cap) {
         this.held = d[k]! < now2;

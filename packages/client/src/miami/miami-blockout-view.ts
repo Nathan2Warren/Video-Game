@@ -4,7 +4,7 @@ import { groundPieces } from '@game/shared/miami-ground';
 import { BAYFRONT_BUILDINGS } from '@game/shared/miami-bayfront';
 import { MIAMI_STATION_BUILDINGS } from '@game/shared/miami-stations';
 import { blockoutTiles, MASSING_FOOT, prismCap, prismRings } from '@game/shared/miami-blockout-code';
-import { boxDistance2, groundFieldTouches, isMiamiHero, miamiBaseY, MIAMI_GROUND_FIELD, MIAMI_TILE_SLACK, squareIndex, tileKey, TileResidency, type MiamiBlockout, type MiamiGroundField, type TileBox } from '@game/shared';
+import { boxDistance2, groundFieldTouches, isMiamiHero, miamiBaseY, miamiGroundY, MIAMI_GROUND_FIELD, MIAMI_TILE_SLACK, squareIndex, tileKey, TileResidency, type MiamiBlockout, type MiamiGroundField, type TileBox } from '@game/shared';
 
 /**
  * Real Miami's blockout (docs/MIAMI-ISLAND.md, MI3, "every building as plain solid massing at its height"): the streets
@@ -29,6 +29,15 @@ const PAVING_Y = 0.035;
 export const ASPHALT_Y = 0.05;
 /** A street's mitre at a sharp turn is capped at this many half-widths. */
 const MITRE_CAP = 2.5;
+/**
+ * Streets and paths on Miami's ground are cut exactly along its leaves only within this of the camera (m: one mesh pair
+ * round it, remade as it moves NEAR_STEP m): cut everywhere, they were ~560k triangles, most of them far off. Elsewhere
+ * each segment is split into pieces no longer than FAR_PIECE m, every vertex at the highest ground under the pieces it
+ * joins (so nothing pokes through, and neighbours meet), lifted as the near ones are: centimetres high, sub-pixel there.
+ */
+const NEAR_DETAIL = 128;
+const NEAR_STEP = 48;
+const FAR_PIECE = 32;
 /** How long (ms) update may spend building tiles a frame (at least one tile is built). */
 const BUILD_BUDGET = 3;
 
@@ -139,6 +148,16 @@ export class MiamiBlockoutView {
   private readonly units = new Map<number, Unit>();
   /** Which units are wanted (built or queued) round the camera. */
   private readonly residency: TileResidency;
+  /** Flat squares (box, segments): where the near ribbons look for theirs. */
+  private readonly squares: { box: TileBox; segments: readonly [number, number][] }[] = [];
+  /**
+   * Each built flat square's far ribbons (by its key): per mesh, each segment's run in its index (by its first point), and
+   * a copy of the whole index made at the first hiding, to put a segment back from (as setCut does for buildings).
+   */
+  private readonly farRuns = new Map<number, { mesh: THREE.Mesh; runs: Map<number, readonly [number, number]>; whole: ArrayLike<number> | null }[]>();
+  /** The near ribbons round the camera (NEAR_DETAIL): where they were made, their segments (hidden in the far ones), their meshes, the job making the next. */
+  private near: { at: string; segments: Set<number>; meshes: THREE.Mesh[] } = { at: '', segments: new Set(), meshes: [] };
+  private nearJob: { at: string; job: Generator<void, { segments: Set<number>; roads: Arrays; paths: Arrays }> } | null = null;
   /** Units wanted and not built yet. */
   private readonly queue: number[] = [];
   /** Heroes skipped in each built unit (their massing is drawn by their own views). */
@@ -212,7 +231,8 @@ export class MiamiBlockoutView {
     this.counts.streets = d.streetKind.length;
     for (const [key, sq] of flat) {
       boxes.set(key, sq.box);
-      this.units.set(key, { box: sq.box, build: () => this.flat(sq.segments, sq.uses) });
+      this.units.set(key, { box: sq.box, build: () => this.flat(key, sq.segments, sq.uses) });
+      if (sq.segments.length) this.squares.push(sq);
     }
     this.residency = new TileResidency(boxes);
   }
@@ -244,13 +264,11 @@ export class MiamiBlockoutView {
   update(x: number, z: number, budget = BUILD_BUDGET, reach = Infinity, free = reach + MIAMI_TILE_SLACK): void {
     const at = [{ x, z }];
     for (const key of this.residency.drop(at, free)) this.free(key);
-    const wanted = this.residency.want(at, reach);
-    if (wanted.length) {
-      for (const key of wanted) {
-        this.residency.add(key);
-        this.queue.push(key);
-      }
+    for (const key of this.residency.want(at, reach)) {
+      this.residency.add(key);
+      this.queue.push(key);
     }
+    if (this.field) this.updateNear(x, z);
     if (!this.queue.length) return;
     // Nearest first (the camera moves: sorted again each frame there's work, a few hundred at most).
     this.queue.sort((a, b) => boxDistance2(this.units.get(b)!.box, x, z) - boxDistance2(this.units.get(a)!.box, x, z));
@@ -295,6 +313,7 @@ export class MiamiBlockoutView {
   /** Frees a unit: its meshes and their geometry, and its counts. */
   private free(key: number): void {
     this.residency.remove(key);
+    this.farRuns.delete(key);
     const q = this.queue.indexOf(key);
     if (q >= 0) this.queue.splice(q, 1);
     if (!this.built.has(key)) return;
@@ -480,34 +499,10 @@ export class MiamiBlockoutView {
     this.takeover?.tileBuilt(this.building, buildings);
   }
 
-  /** One flat tile: its street segments (asphalt, paving) and its land use (grass, sand). */
-  private flat(segments: readonly [number, number][], uses: readonly number[]): void {
+  /** One flat tile: its street segments (asphalt, paving: far ribbons) and its land use (grass, sand). */
+  private flat(key: number, segments: readonly [number, number][], uses: readonly number[]): void {
     const d = this.d;
-    const roads = new Arrays();
-    const paths = new Arrays();
-    for (const [s, p] of segments) {
-      const w = d.streetWidth[s]! / 2;
-      const first = d.streetStart[s]!;
-      const last = d.streetStart[s + 1]! - 1;
-      const out = d.streetKind[s] === 0 ? roads : paths;
-      const y = d.streetKind[s] === 0 ? ASPHALT_Y : PAVING_Y;
-      const [l0x, l0z] = offset(d.streetXz, p, first, last, w);
-      const [l1x, l1z] = offset(d.streetXz, p + 1, first, last, w);
-      const [ax, az, bx, bz] = [d.streetXz[p * 2]!, d.streetXz[p * 2 + 1]!, d.streetXz[p * 2 + 2]!, d.streetXz[p * 2 + 3]!];
-      const quad: [number, number][] = [[ax + l0x, az + l0z], [ax - l0x, az - l0z], [bx - l1x, bz - l1z], [bx + l1x, bz + l1z]];
-      if (this.onField(quad)) {
-        // Over height data: its two triangles laid on the ground, cut along the samples.
-        const [q0, q1, q2, q3] = quad as [[number, number], [number, number], [number, number], [number, number]];
-        this.onGround(out, [q0, q1, q2], y, false);
-        this.onGround(out, [q0, q2, q3], y, false);
-        continue;
-      }
-      const v0 = out.vertices;
-      out.pos.push(ax + l0x, y, az + l0z, ax - l0x, y, az - l0z, bx - l1x, y, bz - l1z, bx + l1x, y, bz + l1z);
-      out.uv.push(ax + l0x, -(az + l0z), ax - l0x, -(az - l0z), bx - l1x, -(bz - l1z), bx + l1x, -(bz + l1z));
-      for (let q = 0; q < 4; q++) out.nrm.push(0, 1, 0);
-      upFacing(out, v0);
-    }
+    this.ribbons(key, segments);
     const grass = new Arrays();
     const sand = new Arrays();
     for (const u of uses) {
@@ -524,7 +519,7 @@ export class MiamiBlockoutView {
       const flat = rings.flat();
       if (this.onField(flat.map((v) => [v.x, v.y]))) {
         // Over height data: each triangle laid on the ground, cut along the samples.
-        for (const t of tris) this.onGround(out, [t[0]!, t[1]!, t[2]!].map((i) => [flat[i]!.x, flat[i]!.y] as [number, number]), y, isSand);
+        this.onGroundMesh(out, flat.map((v) => [v.x, v.y] as const), tris.flat(), y, isSand);
         this.counts[isSand ? 'sand' : 'grass']++;
         continue;
       }
@@ -548,10 +543,209 @@ export class MiamiBlockoutView {
       }
       this.counts[isSand ? 'sand' : 'grass']++;
     }
-    this.add(roads.geometry('uv'), this.materials.asphalt, 'miami-streets', false);
-    this.add(paths.geometry('uv'), this.materials.paving, 'miami-paths', false);
     this.add(grass.geometry('uv'), this.materials.grass, 'miami-grass', false);
     this.add(sand.geometry('shore'), this.materials.sand, 'miami-sand', false);
+  }
+
+  /**
+   * A flat square's street segments as ribbons at their widths (asphalt; footways and paths as paving): off the height
+   * data flat at their lifts, on it split into FAR_PIECE m pieces raised to the highest ground under them (farRibbon).
+   * Each segment's run is kept, so the near ribbons (updateNear) can take its place.
+   */
+  private ribbons(key: number, segments: readonly [number, number][]): void {
+    const d = this.d;
+    const roads = new Arrays();
+    const paths = new Arrays();
+    const runs = [new Map<number, readonly [number, number]>(), new Map<number, readonly [number, number]>()];
+    for (const [s, p] of segments) {
+      const w = d.streetWidth[s]! / 2;
+      const first = d.streetStart[s]!;
+      const last = d.streetStart[s + 1]! - 1;
+      const kind = d.streetKind[s] === 0 ? 0 : 1;
+      const out = kind === 0 ? roads : paths;
+      const y = kind === 0 ? ASPHALT_Y : PAVING_Y;
+      const quad = segmentQuad(d.streetXz, p, first, last, w);
+      if (this.onField(quad)) {
+        const start = out.idx.length;
+        this.farRibbon(out, s, p, first, last, w, y);
+        runs[kind]!.set(p, [start, out.idx.length - start]);
+        continue;
+      }
+      const v0 = out.vertices;
+      for (const [x, z] of quad) {
+        out.pos.push(x, y, z);
+        out.uv.push(x, -z);
+        out.nrm.push(0, 1, 0);
+      }
+      upFacing(out, v0);
+    }
+    const entries = [];
+    for (const [k, m] of [this.add(roads.geometry('uv'), this.materials.asphalt, 'miami-streets', false), this.add(paths.geometry('uv'), this.materials.paving, 'miami-paths', false)].entries()) {
+      if (m && runs[k]!.size) entries.push({ mesh: m, runs: runs[k]!, whole: null });
+    }
+    this.farRuns.set(key, entries);
+    this.hideFar(this.near.segments, true, entries);
+  }
+
+  /** Hides (or shows again) segments' far ribbons, in every built square or the entries given. */
+  private hideFar(segments: Iterable<number>, hide: boolean, entries = [...this.farRuns.values()].flat()): void {
+    for (const e of entries) {
+      const index = e.mesh.geometry.index!;
+      const live = index.array as Uint16Array | Uint32Array;
+      let changed = false;
+      for (const p of segments) {
+        const run = e.runs.get(p);
+        if (!run) continue;
+        e.whole ??= live.slice();
+        if (hide) live.fill(0, run[0], run[0] + run[1]);
+        else for (let i = run[0]; i < run[0] + run[1]; i++) live[i] = e.whole[i]!;
+        changed = true;
+      }
+      if (changed) index.needsUpdate = true;
+    }
+  }
+
+  /**
+   * The near ribbons: the segments on the ground within NEAR_DETAIL of the camera (snapped to NEAR_STEP) cut exactly
+   * along its leaves, a few dozen a step over frames, then swapped in for their far ones in one frame.
+   */
+  private updateNear(x: number, z: number): void {
+    const [sx, sz] = [Math.round(x / NEAR_STEP) * NEAR_STEP, Math.round(z / NEAR_STEP) * NEAR_STEP];
+    const at = `${sx},${sz}`;
+    if (at !== this.near.at && this.nearJob?.at !== at) this.nearJob = { at, job: this.nearRibbons(sx, sz) };
+    if (!this.nearJob) return;
+    const start = performance.now();
+    for (;;) {
+      const r = this.nearJob.job.next();
+      if (r.done) {
+        this.swapNear(this.nearJob.at, r.value);
+        this.nearJob = null;
+        return;
+      }
+      if (performance.now() - start > BUILD_BUDGET) return;
+    }
+  }
+
+  private *nearRibbons(cx: number, cz: number): Generator<void, { segments: Set<number>; roads: Arrays; paths: Arrays }> {
+    const d = this.d;
+    const roads = new Arrays();
+    const paths = new Arrays();
+    const segments = new Set<number>();
+    const r2 = NEAR_DETAIL * NEAR_DETAIL;
+    let work = 0;
+    for (const sq of this.squares) {
+      if (boxDistance2(sq.box, cx, cz) > r2) continue;
+      for (const [s, p] of sq.segments) {
+        const w = d.streetWidth[s]! / 2;
+        const quad = segmentQuad(d.streetXz, p, d.streetStart[s]!, d.streetStart[s + 1]! - 1, w);
+        let [west, east, north, south] = [Infinity, -Infinity, Infinity, -Infinity];
+        for (const [qx, qz] of quad) [west, east, north, south] = [Math.min(west, qx), Math.max(east, qx), Math.min(north, qz), Math.max(south, qz)];
+        if (boxDistance2({ west, east, north, south }, cx, cz) > r2 || !this.onField(quad)) continue;
+        const [out, y] = d.streetKind[s] === 0 ? [roads, ASPHALT_Y] : [paths, PAVING_Y];
+        const [q0, q1, q2, q3] = quad;
+        this.onGround(out, [q0, q1, q2], y, false);
+        this.onGround(out, [q0, q2, q3], y, false);
+        segments.add(p);
+        if (++work % 24 === 0) yield;
+      }
+    }
+    return { segments, roads, paths };
+  }
+
+  private swapNear(at: string, next: { segments: Set<number>; roads: Arrays; paths: Arrays }): void {
+    this.dropNear();
+    const meshes: THREE.Mesh[] = [];
+    for (const [g, material, name] of [[next.roads.geometry('uv'), this.materials.asphalt, 'miami-streets'], [next.paths.geometry('uv'), this.materials.paving, 'miami-paths']] as const) {
+      if (!g.index?.count) {
+        g.dispose();
+        continue;
+      }
+      const mesh = new THREE.Mesh(g, material);
+      mesh.name = name;
+      mesh.receiveShadow = true;
+      mesh.matrixAutoUpdate = false;
+      mesh.updateMatrix();
+      this.group.add(mesh);
+      meshes.push(mesh);
+    }
+    this.near = { at, segments: next.segments, meshes };
+    this.hideFar(next.segments, true);
+  }
+
+  /** Frees the near ribbons and shows their far ones again. */
+  private dropNear(): void {
+    this.hideFar(this.near.segments, false);
+    for (const m of this.near.meshes) {
+      m.removeFromParent();
+      m.geometry.dispose();
+    }
+    this.near = { at: '', segments: new Set(), meshes: [] };
+  }
+
+  /**
+   * Segment p's far ribbon: FAR_PIECE m pieces across it, every vertex on the ground plus the most any piece it joins
+   * dips under the ground between its corners (the next segment's first piece and the last one's last too, so a ribbon
+   * is whole across segments and squares), plus `lift`. Never under the ground; over it only where the ground bends
+   * within a piece (on an even slope, on it).
+   */
+  private farRibbon(out: Arrays, s: number, p: number, first: number, last: number, w: number, lift: number): void {
+    const d = this.d;
+    const field = this.field;
+    const g = (q: readonly [number, number]) => miamiGroundY(q[0], q[1], field);
+    // Each piece's corners (left, right at its start; right, left at its end) and how far the ground rises over them.
+    const pieces = (q: number): number[] => {
+      const [a, b, c, e] = segmentQuad(d.streetXz, q, first, last, w);
+      const k = Math.max(1, Math.ceil(Math.hypot(d.streetXz[q * 2 + 2]! - d.streetXz[q * 2]!, d.streetXz[q * 2 + 3]! - d.streetXz[q * 2 + 1]!) / FAR_PIECE));
+      const dips: number[] = [];
+      for (let i = 0; i < k; i++) {
+        const [l0, r0, r1, l1] = [lerp2(a, e, i / k), lerp2(b, c, i / k), lerp2(b, c, (i + 1) / k), lerp2(a, e, (i + 1) / k)];
+        dips.push(Math.max(this.dip(l0, r0, r1), this.dip(l0, r1, l1)));
+      }
+      return dips;
+    };
+    const dips = pieces(p);
+    const k = dips.length;
+    const before = p > first ? pieces(p - 1).at(-1)! : 0;
+    const after = p + 1 < last ? pieces(p + 1)[0]! : 0;
+    const [a, b, c, e] = segmentQuad(d.streetXz, p, first, last, w);
+    const v0 = out.vertices;
+    for (let j = 0; j <= k; j++) {
+      const t = j / k;
+      const raise = Math.max(j > 0 ? dips[j - 1]! : before, j < k ? dips[j]! : after) + lift;
+      for (const q of [lerp2(a, e, t), lerp2(b, c, t)]) {
+        out.pos.push(q[0], g(q) + raise, q[1]);
+        out.uv.push(q[0], -q[1]);
+        out.nrm.push(0, 1, 0);
+      }
+    }
+    // Row j's left and right are v0 + 2j and v0 + 2j + 1; each piece (l0, r0, r1) and (l0, r1, l1), as dip measured, facing up.
+    const [x0, z0, x1, z1, x2, z2] = [out.pos[v0 * 3]!, out.pos[v0 * 3 + 2]!, out.pos[v0 * 3 + 3]!, out.pos[v0 * 3 + 5]!, out.pos[v0 * 3 + 9]!, out.pos[v0 * 3 + 11]!];
+    const up = (z1 - z0) * (x2 - x0) - (x1 - x0) * (z2 - z0) >= 0;
+    for (let j = 0; j < k; j++) {
+      const [l0, r0, l1, r1] = [v0 + 2 * j, v0 + 2 * j + 1, v0 + 2 * j + 2, v0 + 2 * j + 3];
+      if (up) out.idx.push(l0, r0, r1, l0, r1, l1);
+      else out.idx.push(l0, r1, r0, l0, l1, r1);
+    }
+  }
+
+  /**
+   * How far Miami's ground rises over the plane through a triangle's corners on it (0 when it doesn't): the most of it
+   * at the corners of its cut pieces (each a plane of the ground, so the difference is linear over each).
+   */
+  private dip(a: readonly [number, number], b: readonly [number, number], c: readonly [number, number]): number {
+    const field = this.field;
+    const [ya, yb, yc] = [miamiGroundY(a[0], a[1], field), miamiGroundY(b[0], b[1], field), miamiGroundY(c[0], c[1], field)];
+    const det = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]);
+    if (Math.abs(det) < 1e-9) return 0;
+    let most = 0;
+    groundPieces(field, [a, b, c], (pts, ys) => {
+      pts.forEach(([x, z], k) => {
+        const u = ((x - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (z - a[1])) / det;
+        const v = ((b[0] - a[0]) * (z - a[1]) - (x - a[0]) * (b[1] - a[1])) / det;
+        most = Math.max(most, ys[k]! - (ya + (yb - ya) * u + (yc - ya) * v));
+      });
+    });
+    return most;
   }
 
   /** Whether any of the field's height data lies under these points' box. */
@@ -564,22 +758,30 @@ export class MiamiBlockoutView {
 
   /** A flat triangle laid on Miami's ground `lift` m up, cut along its height samples, facing up (sand: shore attributes). */
   private onGround(out: Arrays, tri: readonly (readonly [number, number])[], lift: number, sand: boolean): void {
-    groundPieces(this.field, tri, (pts, ys) => {
-      const v0 = out.vertices;
-      pts.forEach(([x, z], k) => {
-        out.pos.push(x, ys[k]! + lift, z);
-        out.nrm.push(0, 1, 0);
-        out.uv.push(x, -z);
-        if (sand) {
-          out.col.push(1.0 * 0.98, 0.88 * 0.98, 0.7 * 0.98);
-          out.wet.push(0);
-        }
-      });
-      // Up-facing: (b - a) x (c - a) has +y when the turn is clockwise with x right and z up.
-      const [a, b, c] = [pts[0]!, pts[1]!, pts[2]!];
-      const up = (b[1] - a[1]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[1] - a[1]) >= 0;
-      for (let k = 1; k + 1 < pts.length; k++) out.idx.push(v0, up ? v0 + k : v0 + k + 1, up ? v0 + k + 1 : v0 + k);
+    groundPieces(this.field, tri, (pts, ys) => this.piece(out, pts, ys, lift, sand));
+  }
+
+  /** A flat mesh (points, triangles) laid on the ground as onGround lays a triangle: whole leaf squares two triangles each (ground-mesh.ts cutMesh). */
+  private onGroundMesh(out: Arrays, pts: readonly (readonly [number, number])[], tris: readonly number[], lift: number, sand: boolean): void {
+    this.field!.cut(pts, (q, ys) => this.piece(out, q, ys, lift, sand), tris);
+  }
+
+  /** One cut piece (convex, on one plane of the ground), `lift` m up, facing up. */
+  private piece(out: Arrays, pts: readonly (readonly [number, number])[], ys: readonly number[], lift: number, sand: boolean): void {
+    const v0 = out.vertices;
+    pts.forEach(([x, z], k) => {
+      out.pos.push(x, ys[k]! + lift, z);
+      out.nrm.push(0, 1, 0);
+      out.uv.push(x, -z);
+      if (sand) {
+        out.col.push(1.0 * 0.98, 0.88 * 0.98, 0.7 * 0.98);
+        out.wet.push(0);
+      }
     });
+    // Up-facing: (b - a) x (c - a) has +y when the turn is clockwise with x right and z up.
+    const [a, b, c] = [pts[0]!, pts[1]!, pts[2]!];
+    const up = (b[1] - a[1]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[1] - a[1]) >= 0;
+    for (let k = 1; k + 1 < pts.length; k++) out.idx.push(v0, up ? v0 + k : v0 + k + 1, up ? v0 + k + 1 : v0 + k);
   }
 
   dispose(): void {
@@ -591,6 +793,9 @@ export class MiamiBlockoutView {
     this.unitHeroes.clear();
     this.queue.length = 0;
     this.residency.clear();
+    this.dropNear();
+    this.nearJob = null;
+    this.farRuns.clear();
   }
 }
 
@@ -615,6 +820,19 @@ function offset(xz: Float64Array, p: number, first: number, last: number, w: num
   const cos = Math.abs(nx * -ref[1] + nz * ref[0]);
   const k = Math.min(MITRE_CAP, 1 / Math.max(cos, 1e-3));
   return [nx * w * k, nz * w * k];
+}
+
+/** Segment p's quad (left start, right start, right end, left end): its points offset by their mitred normals. */
+function segmentQuad(xz: Float64Array, p: number, first: number, last: number, w: number): [[number, number], [number, number], [number, number], [number, number]] {
+  const [l0x, l0z] = offset(xz, p, first, last, w);
+  const [l1x, l1z] = offset(xz, p + 1, first, last, w);
+  const [ax, az, bx, bz] = [xz[p * 2]!, xz[p * 2 + 1]!, xz[p * 2 + 2]!, xz[p * 2 + 3]!];
+  return [[ax + l0x, az + l0z], [ax - l0x, az - l0z], [bx - l1x, bz - l1z], [bx + l1x, bz + l1z]];
+}
+
+/** The point t of the way from a to b. */
+function lerp2(a: readonly [number, number], b: readonly [number, number], t: number): [number, number] {
+  return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
 }
 
 /** Winds the quad just added (four vertices from v0) to face up. */

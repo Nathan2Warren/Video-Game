@@ -1,8 +1,9 @@
 import type { ZoneFloor } from '../../physics';
 import { blockoutTiles, MASSING_FOOT, prismCap, prismRings, type MiamiBlockout } from './blockout';
 import { tileCentre } from './grid';
-import { miamiBaseY, MIAMI_GROUND_FIELD, type MiamiGroundField } from './ground';
+import { miamiBaseY, MIAMI_GROUND_DATUM, MIAMI_GROUND_FIELD, miamiGroundY, type MiamiGroundField } from './ground';
 import { MIAMI_HERO_IDS } from './heroes';
+import { groundWaits, GROUND_WAIT } from './ground-mesh';
 import { boxDistance2, TileResidency, type TileBox } from './residency';
 import { BAYFRONT_BUILDINGS } from './bayfront-ids';
 import { bayfrontParts } from './bayfront-park';
@@ -203,6 +204,22 @@ interface Part {
   hero?: ZoneMesh;
   /** The hero's footprint id (heroes only). */
   heroId?: string;
+  /** The hero's footprint outline (heroes only): it stands on the lowest ground under it, as its view does (deco-kit.ts y0). */
+  outline?: readonly (readonly [number, number])[];
+}
+
+/**
+ * A hero's collider mesh standing on Miami's ground: its solids (made on y 0) raised to the lowest ground under its
+ * footprint, as its view's (deco-heroes-view.ts groundY), raised floors too. The part's own mesh off the field.
+ */
+export function heroOnGround(part: Part, field: MiamiGroundField | null): ZoneMesh {
+  const hero = part.hero!;
+  let base = Infinity;
+  for (const [x, z] of part.outline ?? []) base = Math.min(base, miamiGroundY(x, z, field));
+  if (!Number.isFinite(base) || base === MIAMI_GROUND_DATUM) return hero;
+  const vertices = Float32Array.from(hero.vertices);
+  for (let v = 1; v < vertices.length; v += 3) vertices[v]! += base;
+  return { ...hero, vertices, ...(hero.floors ? { floors: hero.floors.map((f) => ({ ...f, top: f.top + base })) } : {}) };
 }
 
 /** A collider part: a tile's prisms, or a hero's own mesh (hero-solids.ts). */
@@ -410,7 +427,7 @@ export class BlockoutColliders {
 
   /** A part's mesh as it stands now (its excluded buildings' prisms left out), or null when no building of it is left. */
   private mesh(part: Part): ZoneMesh | null {
-    if (part.hero) return part.hero;
+    if (part.hero) return heroOnGround(part, this.field);
     const prisms = this.outIn.has(part) ? part.prisms.filter((p) => !this.out.has(buildingOfPrism(this.d, p))) : part.prisms;
     if (!prisms.length) return null;
     return prismsMesh(this.d, part.key, part.tile, prisms, (this.buffers ??= { pos: new Float32Array(4096), idx: new Uint32Array(4096) }), this.field);
@@ -479,6 +496,11 @@ export class BlockoutColliders {
     // calls: a tick picks a few parts, so it scans for the nearest rather than sorting them all.
     const d = this.scratch.length >= n ? this.scratch : (this.scratch = new Float64Array(n));
     for (let i = 0; i < n; i++) {
+      // On ground whose heights are still to come (a live field's tile): kept for a later call, sorted last.
+      if (groundWaits(this.field, waiting[i]!.box)) {
+        d[i] = GROUND_WAIT;
+        continue;
+      }
       let best = Infinity;
       for (let k = 0; k < at.length; k++) best = Math.min(best, boxDistance2(waiting[i]!.box, at[k]!.x, at[k]!.z));
       d[i] = at.length ? best : 0;
@@ -489,7 +511,7 @@ export class BlockoutColliders {
     for (;;) {
       let k = -1;
       for (let i = 0; i < n; i++) if (d[i]! < Infinity && (k < 0 || d[i]! < d[k]!)) k = i;
-      if (k < 0) break;
+      if (k < 0 || d[k]! >= GROUND_WAIT) break;
       const part = waiting[k]!;
       if (d[k]! >= now2 ? spent + part.triangles > budget && (spent > 0 || budget <= 0) : spent >= cap) {
         this.held = d[k]! < now2;

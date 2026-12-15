@@ -47,7 +47,7 @@ const sample: number[] = [];
 type Shot = { u: number; v: number; ys: number[] };
 const shots = (b: DestructibleBuilding): Shot[] => {
   const f = b.footprint;
-  const top = source.base[b.index - POLY_INDEX]! + source.top[b.index - POLY_INDEX]!;
+  const top = source.baseY(b.index - POLY_INDEX) + source.top[b.index - POLY_INDEX]!;
   const roof = [top, ...PENETRATION.map((k) => top - k).filter((y) => y >= 1)];
   return [
     { u: f.x + f.w / 2 + 0.5, v: f.z, ys: [1.5] },

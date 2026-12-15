@@ -41,6 +41,8 @@ export class HeroDistricts {
     sources: readonly HeroDistrict[] = HERO_DISTRICTS,
     private readonly track?: (work: Promise<void>) => void,
     pauses = new BuildPause(),
+    /** The ground the hotels stand on (Miami's live field), or none (the datum). */
+    private readonly groundY?: (x: number, z: number) => number,
   ) {
     this.pauses = pauses;
     this.group.name = 'miami-hero-districts';
@@ -83,7 +85,7 @@ export class HeroDistricts {
     try {
       const entries = await source.load();
       if (this.residents.get(source) !== current) return;
-      const view = new DecoHeroesView(this.ctx, districtOptions(entries, source === this.districts[0]?.source, this.pauses.wait));
+      const view = new DecoHeroesView(this.ctx, { ...districtOptions(entries, source === this.districts[0]?.source, this.pauses.wait), ...(this.groundY ? { groundY: this.groundY } : {}) });
       current.view = view;
       this.group.add(view.group);
       await view.ready;

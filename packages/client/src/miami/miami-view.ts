@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu';
 import { float, materialColor, mix, mx_noise_float, positionWorld, vec3 } from 'three/tsl';
 import { BlockoutColliders } from '@game/shared/miami-blockout-physics';
 import { decodeBlockout } from '@game/shared/miami-blockout-code';
-import { groundFieldOf, type Destruction, type MiamiGroundField, MIAMI_BANK_BOUNDS, MIAMI_CHANNEL, MIAMI_LANDS, MIAMI_SEA, MIAMI_VIEW_MARGIN, seabedY, WATER_LEVEL, type BlockLayout, type MiamiBlockout } from '@game/shared';
+import { groundFieldOf, type Destruction, type LiveGroundField, type MiamiGroundField, MIAMI_BANK_BOUNDS, MIAMI_CHANNEL, MIAMI_LANDS, MIAMI_SEA, MIAMI_VIEW_MARGIN, seabedY, WATER_LEVEL, type BlockLayout, type Land, type MiamiBlockout } from '@game/shared';
 import { shoreMaterial } from '../beach-shore';
 import { apronCells, LOW_SEA_BOX, type SkyMeshData } from '../skyline-plan';
 import { MiamiAmbience } from './ambience';
@@ -68,11 +68,12 @@ export interface MiamiBlockoutLoaded {
   tone(id: string, top: number): number;
 }
 
-export async function loadMiamiBlockout(): Promise<MiamiBlockoutLoaded> {
+/** `field`: the world session's Miami ground (the prediction world's lands carry it), which the buildings stand on. */
+export async function loadMiamiBlockout(field: MiamiGroundField | null = groundFieldOf(MIAMI_LANDS)): Promise<MiamiBlockoutLoaded> {
   // The heroes' collider parts too: their colliders are their own (the server's zone loads the same).
   const [{ MIAMI_BLOCKOUT_DATA }, heroes] = await Promise.all([import('@game/shared/miami-blockout'), import('@game/shared/miami-heroes')]);
   const data = decodeBlockout(MIAMI_BLOCKOUT_DATA);
-  return { data, colliders: new BlockoutColliders(data, heroes.shippedHeroParts(), groundFieldOf(MIAMI_LANDS)), tone: (id, top) => massingTone(id, top).getHex(THREE.SRGBColorSpace) };
+  return { data, colliders: new BlockoutColliders(data, heroes.shippedHeroParts(), field), tone: (id, top) => massingTone(id, top).getHex(THREE.SRGBColorSpace) };
 }
 
 /**
@@ -80,9 +81,9 @@ export async function loadMiamiBlockout(): Promise<MiamiBlockoutLoaded> {
  * room whose Hello says Miami's buildings can be destroyed), for Simulation.setMiamiPoly: the source of this decode,
  * on the ground its colliders stand on.
  */
-export async function loadMiamiPoly(data: MiamiBlockout): Promise<PolySource> {
+export async function loadMiamiPoly(data: MiamiBlockout, field: MiamiGroundField | null = groundFieldOf(MIAMI_LANDS)): Promise<PolySource> {
   const { polySource } = await import('@game/shared/miami-poly');
-  return polySource(data, groundFieldOf(MIAMI_LANDS));
+  return polySource(data, field);
 }
 
 /**
@@ -136,8 +137,16 @@ export class MiamiView {
   private readonly kit: MiamiMaterials;
   /** The ground's build while it runs (update). */
   private job: Generator<void, void> | null;
+  /**
+   * Miami's data tables (#1551), fetched by manifest id and dropped with the view. Every ground tile is decoded into
+   * the session's field (#1338): the ground, massing, far proxy and districts are built on it once it's all in.
+   */
   readonly tables: MiamiTablesClient;
   readonly districts: DistrictStream;
+  /** The world session's live ground field (the prediction world stands on it too), or null (tests: the datum). */
+  private readonly ground: LiveGroundField | null;
+  /** Resolves once every ground tile is in (or there's no ground table): what's built on the ground waits for it. */
+  private readonly groundIn: Promise<void>;
   get lamps() { return this.districts.first('lamps'); }
   get trees() { return this.districts.first('trees'); }
   get marina() { return this.districts.first('marina'); }
@@ -145,15 +154,24 @@ export class MiamiView {
 
   /** The ground heights it's drawn on (world/miami/ground.ts): Miami's own, or the test hill. */
   private readonly field: MiamiGroundField | null;
+  /**
+   * `testHill`: draw it on a hill this many metres high (`?groundtest`; the drawing only, the physics stay on Miami's
+   * own). `lookup`: Miami's data tables by manifest id. `ground`: the world session's live ground field (ground.ts
+   * liveGroundField: the prediction world's lands carry it), which the tables fill with every tile and everything here
+   * stands on (null: the datum, tests).
+   */
   constructor(layout: BlockLayout, materials: MiamiMaterials, apron: ((sea: SkyMeshData) => { dispose(): void }) | undefined,
-    testHill: number | undefined, lookup: MiamiTableLookup, lampNear: number, trees: MiamiTreesOptions, assets: AssetLibrary | null) {
-    this.field = testHill === undefined ? groundFieldOf(MIAMI_LANDS) : miamiTestHill(testHill);
+    testHill: number | undefined, lookup: MiamiTableLookup, lampNear: number, trees: MiamiTreesOptions, assets: AssetLibrary | null, ground: LiveGroundField | null = null) {
+    this.ground = ground;
+    this.field = testHill === undefined ? ground : miamiTestHill(testHill);
     this.group.name = 'miami';
-    this.tables = new MiamiTablesClient(lookup);
+    this.tables = new MiamiTablesClient(lookup, undefined, undefined, ground);
+    this.groundIn = ground ? this.tables.groundEverywhere() : Promise.resolve();
     this.kit = materials;
     provideCoast(); // the same immutable road axes as the prediction world
-    this.districts = new DistrictStream({ root: this.group, layout, kit: materials, field: this.field,
-      lookup, trees, lampNear, assets }, trees.profile.miamiDistrict);
+    // (Its dressing and solid posts stand on the ground once its heights are in: districts wait for groundIn.)
+    this.districts = new DistrictStream({ root: this.group, layout, kit: materials, field: this.field, ground,
+      groundIn: this.groundIn, lookup, trees, lampNear, assets }, trees.profile.miamiDistrict);
     this.job = this.build(layout);
     const m = MIAMI_APRON_MARGIN;
     this.apron = apron ? apron(apronCells({ west: MIAMI_SEA.west - m, east: MIAMI_SEA.east + m, north: MIAMI_SEA.north - m, south: MIAMI_CHANNEL.south }, LOW_SEA_BOX)) : null;
@@ -169,11 +187,17 @@ export class MiamiView {
     for (const g of parts.sand) this.mesh(g, beach, 'miami-beach');
     for (const g of parts.seawall) this.mesh(g, materials.seawall ?? materials.concrete, 'miami-seawall');
     yield;
-    const bed = bedBuild();
+    // (On the layout's lands: Miami's on its ground, so the bed meets the beach's slope where the walkers wade.)
+    const bed = bedBuild(BED_STEP, BED_TILE, layout.lands.filter((l) => l.zone === 'miami'));
     for (let r = bed.next(); !r.done; r = bed.next()) {
       if (r.value) this.mesh(r.value, materials.sand, 'miami-bay-bed');
       yield;
     }
+  }
+
+  /** Whether the ground's heights are all in (or there are none to come): the blockout and districts wait for it (main.ts attachBlockout). */
+  get groundReady(): boolean {
+    return !this.ground || this.tables.groundDone;
   }
 
   /** True while the ground and bed are still being built (tests, the debug readout). */
@@ -229,7 +253,7 @@ export class MiamiView {
     }
     if (destruction) {
       // (Its chunks stand on the ground the prediction's colliders do, whatever hill a test draws.)
-      this.poly = new MiamiPolyView(data, massing, destruction, this.blockout, groundFieldOf(MIAMI_LANDS));
+      this.poly = new MiamiPolyView(data, massing, destruction, this.blockout, this.ground);
       this.group.add(this.poly.group);
     }
     this.districts.attach(data, this.tables);
@@ -254,7 +278,9 @@ export class MiamiView {
     // Cut buildings' meshes first, on their own budget: a hole that is there on the server should show.
     this.poly?.update(POLY_MS, camera.position.x, camera.position.z, camera.position.y);
     const start = performance.now();
-    if (this.job && stepFor(this.job, BUILD_MS)) this.job = null;
+    // (Nothing on the ground before its heights are in.)
+    const ready = this.groundReady;
+    if (this.job && ready && stepFor(this.job, BUILD_MS)) this.job = null;
     const left = () => Math.max(0, BUILD_MS - (performance.now() - start));
     // Then the blockout's tiles nearest the camera, then the far view (only seen past the far plane) with what's left.
     // Only the tiles out to the far plane and a margin (past it the far proxy draws Miami): F4 #1572.
@@ -262,8 +288,7 @@ export class MiamiView {
     if (!this.job && this.podiums && left() > 0) this.podiums.update(camera.position.x, camera.position.z, left());
     if (!this.job && this.far && left() > 0) this.far.step(left());
     this.far?.update(camera);
-    this.tables.update(camera.position.x, camera.position.z);
-    this.districts.update(camera, left);
+    if (ready) this.districts.update(camera, left);
     // Tiles of a district that was not wanted when their massing was built got no towers: ask again now it is.
     if (this.towers && this.podiums) for (const name of this.districts.wantedNames) for (const key of this.towers.takeDeferred(name)) this.podiums.retile(key);
   }
@@ -307,7 +332,7 @@ export function bedTiles(step = BED_STEP, tile = BED_TILE): THREE.BufferGeometry
 }
 
 /** bedTiles a step at a time: each yield a tile's geometry, or nothing between a column of heights. */
-export function* bedBuild(step = BED_STEP, tile = BED_TILE): Generator<THREE.BufferGeometry | undefined, void> {
+export function* bedBuild(step = BED_STEP, tile = BED_TILE, lands: readonly Land[] = MIAMI_LANDS): Generator<THREE.BufferGeometry | undefined, void> {
   const b = MIAMI_BANK_BOUNDS;
   const ni = Math.ceil((b.east - b.west) / step) + 1;
   const nj = Math.ceil((b.south - b.north) / step) + 1;
@@ -317,7 +342,7 @@ export function* bedBuild(step = BED_STEP, tile = BED_TILE): Generator<THREE.Buf
   const wet = new Uint8Array(ni * nj);
   for (let i = 0; i < ni; i++) {
     for (let j = 0; j < nj; j++) {
-      const y = seabedY(MIAMI_LANDS, at(i), atZ(j));
+      const y = seabedY(lands, at(i), atZ(j));
       // Under a slab the bed is let down out of the way (the slab and its seawall stand there).
       ys[i * nj + j] = Math.min(y, WATER_LEVEL - 0.6);
       wet[i * nj + j] = y < WATER_LEVEL - 0.3 ? 1 : 0;

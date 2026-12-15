@@ -3,7 +3,7 @@ import { abs, attribute, cameraPosition, float, floor, fract, materialColor, mat
 import { BEACH_REACH, BEACH_TOE, BEACH_WATERLINE, beachProfile, CLUB_PIT, edgeOf, shoreEdges, WATER_LEVEL, type Land, type ShoreEdge } from '@game/shared';
 
 /** Wet sand: dark and glossy from just above the waterline (where the swash reaches) down. */
-const wetness = (y: number): number => Math.min(1, Math.max(0, (-0.35 - y) / 0.5));
+export const wetness = (y: number): number => Math.min(1, Math.max(0, (-0.35 - y) / 0.5));
 
 /**
  * A sandy shore's cross-section, from the land's edge (`o` = 0) out into the bay: the shared beach slope

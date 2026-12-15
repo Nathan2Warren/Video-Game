@@ -1,5 +1,5 @@
-import { tileAt, tileKey } from '@game/shared';
-import { MiamiGroundStore, readMiamiTable, tilesWithin, type Inflate, type MiamiTableEntry, type MiamiTableFile, type MiamiTableId } from '@game/shared/miami-tables';
+import { type LiveGroundField } from '@game/shared';
+import { MiamiGroundStore, readMiamiTable, type Inflate, type MiamiTableEntry, type MiamiTableFile, type MiamiTableId } from '@game/shared/miami-tables';
 
 /** A table's manifest entry and its URL (AssetLibrary.miamiTable), or null when the build has none. */
 export type MiamiTableLookup = (id: MiamiTableId) => { url: string; entry: MiamiTableEntry } | null;
@@ -10,9 +10,6 @@ export const browserInflate: Inflate = async (bytes) => {
   return new Uint8Array(await new Response(stream).arrayBuffer());
 };
 
-/** Ground tiles kept decoded round the camera (m to a tile's square): the server's collider reach. */
-const GROUND_TILE_REACH = 600;
-
 /**
  * Real Miami's data tables on the client (#1551): in the lazy Miami chunk only (miami-view.ts makes one; nothing of it is
  * in the first download), fetched by manifest id from game-assets/ (content-hashed, served immutable) the first time
@@ -22,7 +19,10 @@ export class MiamiTablesClient {
   private readonly files = new Map<MiamiTableId, Promise<MiamiTableFile>>();
   private ground: MiamiGroundStore | null = null;
   private groundLoad: Promise<MiamiGroundStore | null> | null = null;
-  private groundAt = Number.NaN;
+  /** Every ground tile decoded (or the build has no ground table): what the view's whole-Miami builds wait for. */
+  private groundAll: Promise<void> | null = null;
+  /** Set once groundAll has settled. */
+  groundDone = false;
   private readonly lifetime = new AbortController();
 
   private get disposed(): boolean {
@@ -32,10 +32,16 @@ export class MiamiTablesClient {
   /** Table ids fetched so far (__game.miami.tables). */
   readonly fetched: MiamiTableId[] = [];
 
+  /**
+   * `field`: the world session's live ground field (ground.ts liveGroundField), which the ground store fills with every
+   * tile (#1338: the drawn ground, massing, far proxy and dressing are built for all of Miami at once, ~10 MB decoded) and
+   * the prediction world stands on; put back to waiting when the view goes. Without one, the store keeps its own maps.
+   */
   constructor(
     private readonly lookup: MiamiTableLookup,
     private readonly fetchImpl: (url: string, options: { signal: AbortSignal }) => Promise<{ ok: boolean; arrayBuffer(): Promise<ArrayBuffer> }> = (url, options) => fetch(url, options),
     private readonly inflate: Inflate = browserInflate,
+    private readonly field: LiveGroundField | null = null,
   ) {}
 
   /** A table by manifest id: fetched and read once. Rejects when the build lacks it or after dispose. */
@@ -90,32 +96,36 @@ export class MiamiTablesClient {
   groundStore(): Promise<MiamiGroundStore | null> {
     if (this.disposed) return Promise.resolve(null);
     this.groundLoad ??= this.load('miami/ground').then(
-      (file) => (this.disposed ? null : (this.ground = new MiamiGroundStore(file, this.inflate))),
+      (file) => (this.disposed ? null : (this.ground = new MiamiGroundStore(file, this.inflate, this.field ?? undefined))),
       (error: unknown) => {
-        if (!this.disposed) console.warn('Miami ground table', error);
+        if (this.disposed) return null;
+        console.warn('Miami ground table', error);
+        // No heights to wait for: Miami on the datum.
+        if (this.field) this.field.pending = () => false;
         return null;
       },
     );
     return this.groundLoad;
   }
 
+  /** Decodes every ground tile into the field: resolves once they're all in, or there's no ground table (never rejects). */
+  groundEverywhere(): Promise<void> {
+    this.groundAll ??= this.groundStore()
+      .then((store) => (store && !this.disposed ? store.want(this, store.keys()) : undefined))
+      .catch((error: unknown) => {
+        if (this.disposed) return;
+        console.warn('Miami ground tiles', error);
+        if (this.field) this.field.pending = () => false;
+      })
+      .finally(() => {
+        this.groundDone = true;
+      });
+    return this.groundAll;
+  }
+
   /** The ground tiles in the field now (heights by tileKey), or null before the table is in. */
   get groundField(): MiamiGroundStore['field'] | null {
     return this.ground?.field ?? null;
-  }
-
-  /** Each frame: keeps the ground tiles round (x, z) decoded (worked out again only when the camera crosses a tile). */
-  update(x: number, z: number): void {
-    if (!this.ground) {
-      if (!this.disposed) void this.groundStore();
-      return;
-    }
-    const t = tileAt(x, z);
-    const key = tileKey(t.tx, t.tz);
-    if (key === this.groundAt) return;
-    this.groundAt = key;
-    const keys = tilesWithin(x, z, GROUND_TILE_REACH);
-    void this.ground.want(this, keys).catch((error: unknown) => console.warn('Miami ground tiles', error));
   }
 
   /** What's loaded (the debug readout). */
@@ -128,6 +138,13 @@ export class MiamiTablesClient {
     this.lifetime.abort(new Error('Miami tables were dropped'));
     this.ground?.release(this);
     this.ground = null;
+    this.groundAll = null;
+    // The session's field stays (the prediction world holds it), empty and waiting until a view fills it again.
+    if (this.field) {
+      this.field.tiles.clear();
+      this.field.leaves.clear();
+      this.field.pending = () => true;
+    }
     this.groundLoad = null; // A fulfilled promise also retains the store and its compressed table.
     this.files.clear();
     this.fetched.length = 0;

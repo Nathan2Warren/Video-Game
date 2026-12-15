@@ -11,10 +11,10 @@ coast.py) and writes it into the data, so the run time never tests a land:
     road      runs of [[s, game y]] where the road is not its measured height: pits the LiDAR ground (class 2) shows
               under a deck OSM doesn't flag as a bridge (an overpass, a flyover's end: 15 to 30 % walls no road has)
               are left out of the profile until nothing ground-sampled is steeper than PIT_GRADE; and on
-              land, within STREET_FULL of the street, the road comes down to the street (y 0 until #1571's ground),
+              land, within STREET_FULL of the street, the road comes down to the street (on Miami's ground, ground_y),
               easing back up to its height at the shore over BLEND metres or more (never steeper than EASE_GRADE on
               average), so the deck meets the water's edge at its measured height with no step; and an open end that
-              is on land comes down to its street (it runs on into MI3's streets at y 0), no steeper than END_GRADE,
+              is on land comes down to its street (it runs on into MI3's streets on the ground), no steeper than END_GRADE,
               even where that lowers the end of a bridge (docs/miami/approximations.md: the land is flat until #1571)
               (then a design pass lays the whole profile on AASHTO vertical curves, no grade past MAX_GRADE, and two
               carriageways joined end to end meet at one height: design())
@@ -83,6 +83,7 @@ K_CITY = (5.8, 5.0)
 MAX_GRADE = 0.078           # no slope past this (END_GRADE's ramps are the steepest the bake lays)
 STREET_REACH = 200.0        # m from the street: the approach to a junction, at city speed
 RHO = 10.0                  # the design pass's ADMM step
+JUNCTION_HOLD = 3e4         # a junction's weight in the design pass (an open end's is 1e4; see design())
 ITERS = 20000
 RUN_TOL = 0.01              # the road keeps its measured height where the baked one is within this (m)
 RUN_JOIN = 30.0             # ...and is more than RUN_JOIN m from a station that isn't
@@ -92,6 +93,50 @@ CITY_IDS = ("venetian", "brickell-key-bridge")
 
 def game_y(navd88: float) -> float:
     return SEA_Y + navd88 - MSL_NAVD88
+
+
+_STREET: dict = {}
+
+
+def street_tiles() -> dict:
+    """ground.py street_surface: the ground as shipped but before its road cut (which reads this bake), computed once."""
+    if not _STREET:
+        import ground
+        _STREET.update(ground.street_surface())
+    return _STREET
+
+
+def ground_y(x: float, z: float) -> float:
+    """
+    Miami's shipped ground before its road cut (ground.py street_surface) at world (x, z), game y: shared ground.ts miamiGroundY over assets/miami/ground (its tile's
+    two flat triangles a 4 m cell, split north-west to south-east, as profile_ground.py reads it), the datum 0 off its
+    tiles. What the land's streets lie on (#1338), so what a road on land comes down to.
+    """
+    import profile_ground as pg
+
+    tile, step, side = pg.META["tileM"], pg.META["stepM"], pg.META["samplesPerSide"]
+    ox, oz = math.floor(frame.MIAMI_ORIGIN[0] / tile), math.floor(frame.MIAMI_ORIGIN[1] / tile)
+    tx, tz = math.floor(x / tile), math.floor(z / tile)
+    if (tx - ox, tz - oz) not in pg.TILES:
+        return 0.0
+    h = street_tiles()[tx - ox, tz - oz]
+    n = side - 1
+    u, v = (x - tx * tile) / step, (z - tz * tile) / step
+    i, j = min(n - 1, max(0, math.floor(u))), min(n - 1, max(0, math.floor(v)))
+    fu, fv = min(1.0, max(0.0, u - i)), min(1.0, max(0.0, v - j))
+    at = j * side + i
+    a, d = h[at], h[at + side + 1]
+    q = a + (h[at + 1] - a) * fu + (d - h[at + 1]) * fv if fu >= fv else a + (h[at + side] - a) * fv + (d - h[at + side]) * fu
+    return game_y(q * pg.META["scale"])
+
+
+def ground_at(path, s: float) -> float:
+    """The ground under the road `s` m along it (between its stations)."""
+    for k in range(len(path) - 1):
+        if path[k][2] <= s <= path[k + 1][2] or k == len(path) - 2:
+            t = 0.0 if path[k + 1][2] == path[k][2] else min(1.0, max(0.0, (s - path[k][2]) / (path[k + 1][2] - path[k][2])))
+            return ground_y(path[k][0] + (path[k + 1][0] - path[k][0]) * t, path[k][1] + (path[k + 1][1] - path[k][1]) * t)
+    return ground_y(path[0][0], path[0][1])
 
 
 def interp(table, s):
@@ -213,9 +258,33 @@ def resample(points):
     return out
 
 
-def sections_of(cw, path, coast):
+def pose_xz(path, s):
+    """The plan point s metres along a station path [(x, z, s)], clamped to its ends."""
+    if s <= path[0][2]:
+        return path[0][0], path[0][1]
+    for p, q in zip(path, path[1:]):
+        if s <= q[2]:
+            t = (s - p[2]) / ((q[2] - p[2]) or 1.0)
+            return p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t
+    return path[-1][0], path[-1][1]
+
+
+def sections_of(cw, path, coast, retained=(0.0, 0.0)):
+    """
+    `retained` (the manifest's `retainedM`, [start, end] metres): a bridge range that starts or ends on land loses that
+    much at that end to a land section, its road on retained fill between walls (the Alton Road flyover's touchdown).
+    """
+    def trim(a, b):
+        if retained[0] and coast.inside(*pose_xz(path, a - 1.0)):
+            a += retained[0]
+        if retained[1] and coast.inside(*pose_xz(path, b + 1.0)):
+            b -= retained[1]
+        return a, b
+
+    bridges = [trim(a, b) for a, b in cw["bridges"]]
+
     def in_bridge(s):
-        return any(a <= s <= b for a, b in cw["bridges"])
+        return any(a <= s <= b for a, b in bridges)
 
     raw = []
     for p, q in zip(path, path[1:]):
@@ -284,7 +353,7 @@ def road_heights(cw, path, sections, coast, joined, junctions=()):
     for i, p in enumerate(path):
         y = lifted[i]
         if land[i]:
-            ground = 0.0  # MIAMI_GROUND_DATUM (world/miami/ground.ts, #1571): no field ships yet; read the DEM field once #1661 lands
+            ground = ground_y(p[0], p[1])  # Miami's ground (#1338): the street lies on it
             e = y - ground
             if e >= STREET_FULL:
                 street = y
@@ -305,8 +374,9 @@ def road_heights(cw, path, sections, coast, joined, junctions=()):
         on_land = land[i_end] or coast.inside(path[i_end][0], path[i_end][1])
         if cw["ends"][e] != "open" or not on_land or (cw["id"], e) in joined:
             continue
+        end_ground = ground_y(path[i_end][0], path[i_end][1])
         for i, p in enumerate(path):
-            cap = STREET_LIFT + END_GRADE * abs(p[2] - path[i_end][2])
+            cap = end_ground + STREET_LIFT + END_GRADE * abs(p[2] - path[i_end][2])
             if ys[i] > cap:
                 if not land[i]:
                     lowered = max(lowered, ys[i] - cap)
@@ -315,8 +385,9 @@ def road_heights(cw, path, sections, coast, joined, junctions=()):
         print(f"  {cw['id']}: its end's ramp to the street lowers a deck by up to {lowered:.2f} m", file=sys.stderr)
     lowered = 0.0
     for sj in junctions:
+        street_y = ground_at(path, sj)
         for i, p in enumerate(path):
-            cap = STREET_LIFT + END_GRADE * abs(p[2] - sj)
+            cap = street_y + STREET_LIFT + END_GRADE * abs(p[2] - sj)
             if ys[i] > cap:
                 if not land[i]:
                     lowered = max(lowered, ys[i] - cap)
@@ -389,6 +460,7 @@ def junctions(cw, path, sections, items, names=()):
 
 MIN_WATER_CLEAR = 0.5       # m a low bridge's soffit keeps over the water at mid-span before a street junction gives way
 DROP_GAIN = 0.02            # ...and only while letting a junction go raises the deck by more than this
+DOWN_REACH = 12.0           # m: a stretch down on the ground within this of an open end or a junction is down on the street
 ON_STREET = 0.5             # crossings.ts ON_STREET: a road on land this high over the street stands on an embankment
 NO_FILL_ROOM = 0.5          # m past a dropped junction's street edges its embankment also stops
 
@@ -791,7 +863,9 @@ def design(crossing, cw, path, ys, land, ends, pins=()):
         code = code_at(cw, s[i])
         w[i] = 1.0 if code in ("D", "A") else 0.3 if code in ("E", "L") else 0.1
     # On the street: a station on land laid on it, or an open end brought down to it.
-    street = np.array([(land[i] or i in (0, n - 1)) and ys[i] <= STREET_LIFT + 1e-3 for i in range(n)])
+    # (The street lies on Miami's ground, #1338: ground_y; a station off the land at the datum.)
+    gr = np.array([ground_y(p[0], p[1]) if (land[i] or i in (0, n - 1)) else 0.0 for i, p in enumerate(path)])
+    street = np.array([(land[i] or i in (0, n - 1)) and ys[i] <= gr[i] + STREET_LIFT + 1e-3 for i in range(n)])
     for sj in pins:
         k = int(np.argmin(np.abs(s - sj)))
         held = [k]
@@ -799,9 +873,23 @@ def design(crossing, cw, path, ys, land, ends, pins=()):
             held.append(k + 1 if sj > s[k] else k - 1)
         for i in held:
             if 0 <= i < n:
-                y[i] = STREET_LIFT
+                y[i] = gr[i] + STREET_LIFT
                 street[i] = True
-    w[street] = 1e4
+    # Held hard at the ends and the junctions, a junction harder (JUNCTION_HOLD: on Miami's ground the DEM's bank under
+    # a low bridge's approach can climb 1 m in 16 m from a junction 25 m off the water, NW 7th Street's at 53 m, and at
+    # an end's weight the city curve out of it lifted the junction 0.104 m off its street); elsewhere on the street
+    # softly (Miami's ground, #1338, bends and climbs where the flat street never did: held hard there, the curves and
+    # grades it can't take would win over the limits; `lo` keeps the road off the ground, so it rides a few centimetres
+    # over a bump instead).
+    w[street] = 30.0
+    for i in (0, n - 1):
+        if street[i]:
+            w[i] = 1e4
+    for sj in pins:
+        k = int(np.argmin(np.abs(s - sj)))
+        for i in (k - 1, k, k + 1):
+            if 0 <= i < n and street[i] and abs(s[i] - sj) <= 4.5:
+                w[i] = JUNCTION_HOLD
     for e, h in ends.items():
         i = 0 if e == 0 else n - 1
         y[i] = h
@@ -831,7 +919,7 @@ def design(crossing, cw, path, ys, land, ends, pins=()):
     G[q, q] = -4.0 / dd
     G[q, q + 1] = 4.0 / dd
     g = MAX_GRADE * 4.0
-    lo = np.where(np.array(land), STREET_LIFT, -np.inf)
+    lo = np.where(np.array(land), gr + STREET_LIFT, -np.inf)
     rho = RHO
     Ainv = np.linalg.inv(np.diag(w) + rho * (D.T @ D) + rho * (G.T @ G) + rho * np.eye(n))
 
@@ -1022,7 +1110,7 @@ def span_of(crossing):
 
 # ---------------------------------------------------------------- main
 
-RUNTIME_DROP = ("controls", "osmWays", "widthSource", "deckOffsetM", "deckSamples", "junctions", "junctionsDropped")
+RUNTIME_DROP = ("controls", "osmWays", "widthSource", "deckOffsetM", "deckSamples", "junctions", "junctionsDropped", "street")
 
 
 def main() -> int:
@@ -1055,11 +1143,12 @@ def main() -> int:
     heights = {}
     staged = []
     found = {}
+    sides = {}
     items = frame.load_placed(STREETS)["items"] if low else []        # packet-local on disk (#1644)
     for k, ((c, cw, path0), shift) in enumerate(zip(entries, shifts)):
         path = shifted(path0, normals(path0), shift)
         cw["shift"] = shift_runs(path0, shift)
-        cw["sections"] = sections_of(cw, path, coast)
+        cw["sections"] = sections_of(cw, path, coast, plan.get(cw["id"], {}).get("retainedM", (0.0, 0.0)))
         cw.pop("junctions", None)
         cw.pop("junctionsDropped", None)
         cw.pop("noFill", None)
@@ -1069,9 +1158,15 @@ def main() -> int:
             if js:
                 print(f"  {cw['id']}: junctions " + ", ".join(f"{v:.0f} {n or sid[:8]}" for v, sid, n in js), file=sys.stderr)
         ys, land = road_heights(cw, path, cw["sections"], coast, joined, [v for v, _, _ in js])
+        # Record only (tests): the street under each station on land and at each end, [s, game y] (ground_y).
+        cw["street"] = [[round(p[2], 2), round(ground_y(p[0], p[1]), 3)] for i, p in enumerate(path) if land[i] or i in (0, len(path) - 1)]
         heights[cw["id"]] = ys
         staged.append((c, cw, path, ys, land))
         found[cw["id"]] = js
+        if k not in low and k_of(c) == K_CITY:
+            # A city street's side streets (the Venetian's on its islands): only for where it is down on its street
+            # below (its barriers open there), never pinned in its design, so its profile stays as baked.
+            sides[cw["id"]] = [v for v, _, _ in junctions(cw, path, cw["sections"], items, set(plan.get(cw["id"], {}).get("names", [])))]
     baked = []
     for c, cw, path, ys, land in staged:
         # A joined end meets its neighbour's at the height of whichever is a measured deck there (the higher if both).
@@ -1106,6 +1201,30 @@ def main() -> int:
         if nf:
             cw["noFill"] = nf
             print(f"  {cw['id']}: no embankment across the streets of its dropped junctions at {nf}", file=sys.stderr)
+    # Where each road on land is down on its street (within ON_STREET of Miami's ground, #1338): crossings.ts opens its
+    # barriers there and stands no embankment (it read y 0 as the street before the ground came).
+    # Only the stretches that reach an open end or a street junction (where the old flat streets brought it down): the
+    # DEM is bare earth with the causeways' fill and the approaches' embankments in it, so a road on its embankment is
+    # on the ground too, and keeps its barriers there as before.
+    land_of = {cw["id"]: land for _, cw, _, _, land in staged}
+    for c, cw, path, ys in baked:
+        land = land_of[cw["id"]]
+        runs = []
+        for i, p in enumerate(path):
+            if not (land[i] and ys[i] - ground_y(p[0], p[1]) <= ON_STREET):
+                continue
+            if runs and runs[-1][2] == i - 1:
+                runs[-1][1], runs[-1][2] = p[2], i
+            else:
+                runs.append([p[2], p[2], i])
+        length = path[-1][2]
+        meets = [0.0] if cw["ends"][0] == "open" else []
+        meets += [length] if cw["ends"][1] == "open" else []
+        meets += list(cw.get("junctions", ())) + sides.get(cw["id"], [])
+        runs = [r for r in runs if any(r[0] - DOWN_REACH <= v <= r[1] + DOWN_REACH for v in meets)]
+        cw.pop("down", None)
+        if runs:
+            cw["down"] = [[round(a, 2), round(b, 2)] for a, b, _ in runs]
     lands = landings(baked, coast)
     low_baked = {i for i, (c, cw, _, _) in enumerate(baked) if cw.get("deckProfile", c.get("deckProfile")) == "low"}
     strips = {i: street_strips(baked[i][1], items, set(plan.get(baked[i][1]["id"], {}).get("names", []))) for i in low_baked}

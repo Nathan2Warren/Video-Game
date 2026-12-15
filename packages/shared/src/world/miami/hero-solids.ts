@@ -143,7 +143,7 @@ export function heroPartsOf(heroes: MiamiHeroData): readonly BlockoutPart[] {
         const [vx, vz] = [mesh.vertices[v]! + x, mesh.vertices[v + 2]! + z];
         [box.west, box.east, box.north, box.south] = [Math.min(box.west, vx), Math.max(box.east, vx), Math.min(box.north, vz), Math.max(box.south, vz)];
       }
-      return { key, tile, buildings: [], prisms: [], hero: mesh, heroId: h.buildingId, triangles: g.triangles, box };
+      return { key, tile, buildings: [], prisms: [], hero: mesh, heroId: h.buildingId, outline: fp.outline, triangles: g.triangles, box };
     });
   });
   HERO_PARTS.set(heroes, parts);

@@ -59,6 +59,11 @@ export interface CarriagewayData {
   junctions?: readonly number[];
   /** Baked: its stretches, [s0, s1, kind], end to end. */
   sections: readonly (readonly [number, number, SectionKind])[];
+  /**
+   * Baked (#1338): stretches [s0, s1] of its road on land down on the street, within ON_STREET of Miami's ground: its
+   * barriers open there and no embankment stands. Missing, a road on land is down within ON_STREET of y 0 (the datum).
+   */
+  down?: readonly (readonly [number, number])[];
   /** Baked: where the road isn't its measured height (down on a street, easing up from the shore), runs of [s, game y]. */
   road: readonly (readonly (readonly [number, number])[])[];
   /**
@@ -284,7 +289,7 @@ function barrierGaps(c: CarriagewayData, path: readonly { s: number; h: number }
   const gaps: BarrierGap[] = [];
   let open: number | null = null;
   for (const p of path) {
-    const low = sectionAt(c, p.s) === 'land' && p.h <= STREET_GAP;
+    const low = sectionAt(c, p.s) === 'land' && (c.down ? isDown(c, p.s) : p.h <= STREET_GAP);
     if (low && open === null) open = p.s;
     if (!low && open !== null) {
       gaps.push({ side: -1, s0: open, s1: p.s }, { side: 1, s0: open, s1: p.s });
@@ -452,6 +457,9 @@ export interface CrossingBox {
 /** A road on land this high over the street (m) stands on an embankment (retaining walls, colliders); lower, it is the street. */
 export const ON_STREET = 0.5;
 
+/** Whether the road `s` m along is down on its street (CarriagewayData.down): a few centimetres' slack for resampling. */
+export const isDown = (c: CarriagewayData, s: number): boolean => (c.down ?? []).some(([a, b]) => s >= a - 0.05 && s <= b + 0.05);
+
 /** Whether the stretch s0..s1 of a carriageway touches one of its `noFill` stretches (no embankment there: F7 #1575). */
 export const noFillAt = (c: CarriagewayData, s0: number, s1: number): boolean => (c.noFill ?? []).some(([a, b]) => s1 > a && s0 < b);
 /** An embankment's colliders reach this far down (m): into the street, under its retaining walls' foot. */
@@ -543,7 +551,7 @@ export function crossingBoxes(m: MiamiCrossing): readonly CrossingBox[] {
   const solid = (i: number): boolean => {
     const [p, q] = [v.points[i]!, v.points[i + 1]!];
     const kind = sectionAt(m.data, (v.s[i]! + v.s[i + 1]!) / 2);
-    return kind === 'fill' || (kind === 'land' && Math.min(p.h, q.h) > ON_STREET && !noFillAt(m.data, v.s[i]!, v.s[i + 1]!));
+    return kind === 'fill' || (kind === 'land' && (m.data.down ? !isDown(m.data, v.s[i]!) && !isDown(m.data, v.s[i + 1]!) : Math.min(p.h, q.h) > ON_STREET) && !noFillAt(m.data, v.s[i]!, v.s[i + 1]!));
   };
   for (let i = 0; i + 1 < v.points.length; ) {
     if (!solid(i)) {

@@ -2,7 +2,14 @@ import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { inflateRaw } from 'node:zlib';
+import { liveGroundField, withMiamiGround, type BlockLayout, type LiveGroundField } from '@game/shared';
 import { MiamiGroundStore, readMiamiFurniture, readMiamiLamps, readMiamiTable, readMiamiTrees, type Inflate, type MiamiFurnitureRecords, type MiamiLampRecords, type MiamiTreeRecords, type MiamiTableEntry, type MiamiTableFile, type MiamiTableId } from '@game/shared/miami-tables';
+
+/** About what a ground collider's triangle takes of Rapier's heap (measured: 118k triangles of Miami's ground, 14.8 MB). */
+const RAPIER_BYTES_PER_TRIANGLE = 80;
+/** How far Rapier's heap is grown ahead at a time for the ground's colliders, and how near what they take may come first. */
+const GROUND_HEAP_STEP = 8 * 2 ** 20;
+const GROUND_HEAP_MARGIN = 2 * 2 ** 20;
 
 /** zlib's raw inflate on libuv's pool (a table's sections). */
 export const inflate: Inflate = (bytes) => new Promise((done, fail) => inflateRaw(bytes, (error, out) => (error ? fail(error) : done(new Uint8Array(out.buffer, out.byteOffset, out.byteLength)))));
@@ -19,9 +26,46 @@ export class MiamiTables {
   private manifest: Promise<Record<string, MiamiTableEntry>> | null = null;
   private readonly files = new Map<MiamiTableId, Promise<MiamiTableFile>>();
   private ground: Promise<MiamiGroundStore> | null = null;
+  /**
+   * Miami's ground for every room of the process (#1338): its tiles are the ground store's, decoded round the players of
+   * every room's zone (game-server.ts gives the rooms' layout it: withMiamiGround). Every tile waits (pending) until the
+   * table is in; without the table, none does: the datum.
+   */
+  readonly groundField: LiveGroundField = liveGroundField();
+  private readonly layouts = new WeakMap<BlockLayout, BlockLayout>();
+
+  /** `layout` with Miami's lands on the process's ground field (one copy a layout, shared by every room: Room's constructor). */
+  onGround(layout: BlockLayout): BlockLayout {
+    let on = this.layouts.get(layout);
+    if (!on) this.layouts.set(layout, (on = withMiamiGround(layout, this.groundField)));
+    return on;
+  }
   private lampRecords: Promise<MiamiLampRecords> | null = null;
   private treeRecords: Promise<MiamiTreeRecords> | null = null;
   private furnitureRecords: Promise<MiamiFurnitureRecords> | null = null;
+  /** Bytes of Rapier's heap the rooms' ground colliders take, about (made ahead or standing), and how far it's been grown ahead. */
+  private groundHeapLive = 0;
+  private groundHeapGrown = 0;
+  /** Times it was grown ahead (tests, the perf readout). */
+  groundHeapGrows = 0;
+
+  /**
+   * The process's ledger of Rapier's heap for Miami's ground colliders (one WebAssembly heap a process, every room's
+   * world in it): told the triangles each zone's ground meshes made (and let go), it grows the heap by GROUND_HEAP_STEP
+   * whenever what they'll take nears what it has grown to. Rapier grows its memory a 64 KB page at a time and V8 runs a
+   * full GC for every grow (perf:miami: ~9 a second while two rooms' ground filled, ticks to 15-20 ms); one step ahead
+   * is one. Called between ticks (ZoneGroundMeshes makes a tile's meshes there).
+   */
+  groundHeap(physics: { reserveHeap(bytes: number): void }, triangles: number): void {
+    this.groundHeapLive = Math.max(0, this.groundHeapLive + triangles * RAPIER_BYTES_PER_TRIANGLE);
+    if (triangles <= 0 || this.groundHeapLive < this.groundHeapGrown - GROUND_HEAP_MARGIN) return;
+    // (One block the size of all they'll take and a step more: a block of a step alone would sit in the last one's free
+    // space while the colliders it was for are still to be made, and grow nothing.)
+    const target = this.groundHeapLive + GROUND_HEAP_STEP;
+    physics.reserveHeap(target);
+    this.groundHeapGrown = target;
+    this.groundHeapGrows++;
+  }
   /** Tables read and decoded so far (tests: once a process, however many rooms). */
   reads = 0;
 
@@ -67,8 +111,15 @@ export class MiamiTables {
 
   /** The real ground's tiles (miami/ground), as one store every room's zone holds tiles in. */
   groundStore(): Promise<MiamiGroundStore> {
-    this.ground ??= this.load('miami/ground').then((file) => new MiamiGroundStore(file, inflate));
-    this.ground.catch(() => (this.ground = null));
+    if (!this.ground) {
+      this.groundField.pending = () => true;
+      this.ground = this.load('miami/ground').then((file) => new MiamiGroundStore(file, inflate, this.groundField));
+      this.ground.catch(() => {
+        this.ground = null;
+        // A build without the table (or a failed read): Miami on the datum, nothing waiting for heights.
+        this.groundField.pending = () => false;
+      });
+    }
     return this.ground;
   }
 

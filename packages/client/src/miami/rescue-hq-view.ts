@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { floor, float, fract, mix, sin, mx_noise_float, positionWorld, step, texture, uniform, uv, vec3 } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { miamiGroundY } from '@game/shared';
+import { miamiGroundY, type MiamiGroundField } from '@game/shared';
 import { OCEAN_RESCUE_HQ, stationWorld } from '@game/shared/miami-stations';
 
 /**
@@ -110,7 +110,8 @@ export class RescueHqView {
   private readonly textures: THREE.Texture[] = [];
   private readonly night = uniform(0);
 
-  constructor() {
+  /** `field`: Miami's ground it stands on (ground.ts), as its colliders do. */
+  constructor(field: MiamiGroundField | null = null) {
     this.group.name = 'miami-ocean-rescue-hq';
     const Q = OCEAN_RESCUE_HQ;
     const arc = 12;
@@ -159,7 +160,7 @@ export class RescueHqView {
     for (const g of portholes) g.dispose();
     const place = new THREE.Matrix4();
     const w = stationWorld(Q);
-    place.compose(new THREE.Vector3(w.x, miamiGroundY(w.x, w.z), w.z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Q.yaw), new THREE.Vector3(1, 1, 1));
+    place.compose(new THREE.Vector3(w.x, miamiGroundY(w.x, w.z, field), w.z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Q.yaw), new THREE.Vector3(1, 1, 1));
 
     const stucco = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.88, metalness: 0, name: 'miami-hq-stucco' });
     // Stucco: a faint mottle over a few metres, so the white doesn't read as a flat card.

@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { hasBarrier, onLandOrWall, seabedY, VIADUCT_BARRIER, VIADUCT_BARRIER_WIDTH, WATER_LEVEL, type Land } from '@game/shared';
-import { crossingBoxes, measuredY, ON_STREET, type MiamiCrossing } from '@game/shared/miami-crossings-code';
+import { crossingBoxes, isDown, measuredY, ON_STREET, type MiamiCrossing } from '@game/shared/miami-crossings-code';
 import { boxPart, chamferPlan, column, place, prism, rectPlan, roundPlan, slice, stationAt, strut, tint, yawOf, type Part, type Station } from './crossings-geometry';
 
 /**
@@ -60,7 +60,7 @@ export function kindAt(m: MiamiCrossing, s: number): 'bridge' | 'fill' | 'land' 
 }
 
 /** Whether the road at (a, b) is a structure (a bridge or fill, or land up on its embankment), not the street. */
-export const raised = (m: MiamiCrossing, a: Station, b: Station): boolean => kindAt(m, (a.s + b.s) / 2) !== 'land' || Math.min(a.h, b.h) > ON_STREET;
+export const raised = (m: MiamiCrossing, a: Station, b: Station): boolean => kindAt(m, (a.s + b.s) / 2) !== 'land' || (m.data.down ? !isDown(m.data, a.s) && !isDown(m.data, b.s) : Math.min(a.h, b.h) > ON_STREET);
 
 /**
  * Whether the road at (a, b) gets lane paint: wherever it's a structure, and down on the ground between two structures

@@ -1,3 +1,4 @@
+import { miamiGroundY } from '@game/shared';
 import { marinaLayout } from '@game/shared/miami-crossings-code';
 import { LIFEGUARD_MODEL } from '../beach-view';
 import { buildMarina } from './district-marina';
@@ -14,14 +15,16 @@ export const plan: DistrictPlan = {
   *build(d) {
     d.addStreets();
     if (d.options.kit.deco) {
-      d.heroes = new HeroDistricts(d.options.kit.deco, undefined, (work) => d.track(work));
+      // (On the ground, as their colliders stand: blockout-physics.ts heroOnGround.)
+      const field = d.options.field;
+      d.heroes = new HeroDistricts(d.options.kit.deco, undefined, (work) => d.track(work), undefined, field ? (x, z) => miamiGroundY(x, z, field) : undefined);
       d.group.add(d.heroes.group);
       yield;
     }
-    d.stations = new StationsView(d.options.assets, d.options.trees.profile);
+    d.stations = new StationsView(d.options.assets, d.options.trees.profile, undefined, d.options.field);
     d.group.add(d.stations.group);
     yield;
-    d.rescue = new RescueHqView();
+    d.rescue = new RescueHqView(d.options.field);
     d.group.add(d.rescue.group);
     yield;
     d.lummus = new LummusView(d.options.field, d.options.trees.profile);

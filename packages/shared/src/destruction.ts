@@ -1437,7 +1437,7 @@ export class Destruction {
     // A polygon building the query reaches that isn't cut yet: this is its first hit.
     const source = this.polySource;
     if (source) {
-      for (const b of source.near(x, z, radius)) if (!this.polyTables.has(b) && y - radius <= source.base[b]! + source.top[b]!) this.wakePoly(b, { x, y, z });
+      for (const b of source.near(x, z, radius)) if (!this.polyTables.has(b) && y - radius <= source.baseY(b) + source.top[b]!) this.wakePoly(b, { x, y, z });
     }
     if (this.polyTables.size) {
       const poly = this.nearPoly(x, y, z, radius, blast);

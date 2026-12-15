@@ -1,3 +1,5 @@
+import type { LiveGroundField } from './ground';
+import { makeGroundField } from './ground-mesh';
 import { decodeGroundLeaves, decodeGroundTile, groundPackTileKey, type GroundPackMeta } from './ground-pack';
 import { squareSize, tileAt, tileCentre, tileKey } from './grid';
 import { sectionData, WHOLE_TABLE, type Inflate, type MiamiTableFile } from './tables';
@@ -43,8 +45,8 @@ export interface GroundStoreField {
 export class MiamiGroundStore {
   /** The field Miami's lands carry: its `tiles` fill and empty as holders want them. */
   readonly field: GroundStoreField;
-  private readonly tiles = new Map<number, Float32Array>();
-  private readonly leaves = new Map<number, Uint8Array>();
+  private readonly tiles: Map<number, Float32Array>;
+  private readonly leaves: Map<number, Uint8Array>;
   /** Field key -> the tile's heights section index (column 0). Keys with no section are open water: the datum, nothing to load. */
   private readonly sections = new Map<number, number>();
   /** Field key -> the tile's quadtree section index (column 1). */
@@ -55,17 +57,36 @@ export class MiamiGroundStore {
   /** Tiles decoded so far (tests and the perf readout). */
   decoded = 0;
 
+  /**
+   * `live`: a field (ground.ts liveGroundField) this store fills instead of maps of its own: it gets the store's cut and
+   * its `pending` (a tile the table has, not decoded yet). Its owner puts `pending` back when it drops the store.
+   */
   constructor(
     private readonly file: MiamiTableFile,
     private readonly inflate: Inflate,
+    live?: LiveGroundField,
   ) {
     const m = file.meta as unknown as GroundPackMeta;
     if (!(m.stepM > 0) || !(m.samplesPerSide > 1) || !(m.scale > 0)) throw new Error('Miami ground: table meta is missing stepM, samplesPerSide or scale');
+    if (live && live.step !== m.stepM) throw new Error(`Miami ground: a ${m.stepM} m table for a ${live.step} m field`);
     this.meta = { samplesPerSide: m.samplesPerSide, scale: m.scale };
     file.sections.forEach((s, i) => {
       if (s.tx !== WHOLE_TABLE) (s.column === 1 ? this.leafSections : this.sections).set(groundPackTileKey(s), i);
     });
+    this.tiles = live?.tiles ?? new Map();
+    this.leaves = live?.leaves ?? new Map();
     this.field = { step: m.stepM, tiles: this.tiles, leaves: this.leaves };
+    if (live) {
+      live.tiles.clear();
+      live.leaves.clear();
+      live.cut = makeGroundField(m.stepM, this.tiles, this.leaves).cut;
+      live.pending = (key) => this.sections.has(key) && !this.tiles.has(key);
+    }
+  }
+
+  /** Whether the tile's heights are still to come (the table has it, not decoded yet). */
+  pending(key: number): boolean {
+    return this.sections.has(key) && !this.tiles.has(key);
   }
 
   /** Whether the table holds heights for the tile (grid.ts tileKey). */

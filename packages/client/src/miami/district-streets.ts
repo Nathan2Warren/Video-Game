@@ -1,4 +1,4 @@
-import { groundFieldOf, MIAMI_LANDS, MIAMI_PREDICT_REACH, MIAMI_TILE_SLACK } from '@game/shared';
+import { MIAMI_PREDICT_REACH, MIAMI_TILE_SLACK, type MiamiGroundField } from '@game/shared';
 import { LampColliders, TreeColliders, type ZonePostHost } from '@game/shared/miami-lamp-physics';
 import { FurnitureColliders } from '@game/shared/miami-furniture-physics';
 import type { ZoneMeshHost } from '@game/shared/miami-blockout-physics';
@@ -20,7 +20,11 @@ export class DistrictStreets {
   private host: (ZonePostHost & ZoneMeshHost) | null = null;
   private posts: (LampColliders | TreeColliders)[] | null = null;
 
-  constructor(id: MiamiDistrictChunk, lookup: MiamiTableLookup) {
+  /**
+   * `ground`: the world session's live Miami ground the solid posts stand on (as the server's zone does), and `groundIn`
+   * resolves once all its tiles are in: the records count as loaded only then, so no post is made on a waiting tile.
+   */
+  constructor(id: MiamiDistrictChunk, lookup: MiamiTableLookup, private readonly ground: MiamiGroundField | null = null, groundIn: Promise<void> = Promise.resolve()) {
     const tables = this.tables = new MiamiTablesClient(lookup);
     const lights = districtTableId(id, 'lamps');
     const trees = districtTableId(id, 'trees');
@@ -28,6 +32,7 @@ export class DistrictStreets {
       tables.districtData(lights, (f) => readMiamiLamps(f, browserInflate)),
       tables.districtData(trees, (f) => readMiamiTrees(f, browserInflate)),
       tables.districtData(districtTableId(id, 'furniture'), (f) => readMiamiFurniture(f, browserInflate)),
+      groundIn,
     ]).then(([lamps, trunks, furniture]) => {
       if (this.disposed) return;
       if (lamps) this.lamps = lamps;
@@ -40,7 +45,7 @@ export class DistrictStreets {
   predict(host: ZonePostHost & ZoneMeshHost, p: { x: number; z: number }): boolean {
     if (!this.loaded || this.disposed) return false;
     if (!this.posts) {
-      const field = groundFieldOf(MIAMI_LANDS);
+      const field = this.ground;
       this.posts = [];
       if (this.furniture) this.solids = new FurnitureColliders(this.furniture, field);
       if (this.lamps) this.posts.push(new LampColliders(this.lamps, field));

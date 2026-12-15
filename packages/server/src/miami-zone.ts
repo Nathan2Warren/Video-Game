@@ -6,7 +6,7 @@ import { LampColliders, TreeColliders } from '@game/shared/miami-lamp-physics';
 import { tilesWithin, type MiamiFurnitureRecords, type MiamiGroundStore, type MiamiLampRecords, type MiamiTreeRecords } from '@game/shared/miami-tables';
 import type { MiamiTables } from './miami-tables';
 import { decodeBlockout } from '@game/shared/miami-blockout-code';
-import { BLAST_CHUNK_RADIUS, tileAt, groundFieldOf, HIMARS_REACH, isMiamiDistrict, MIAMI_SERVER_REACH, MIAMI_TILE_SLACK, MIAMI_ZONE_LINGER, MIAMI_ZONE_REACH, miamiDistance, TICK_DT, TICK_HZ, type MiamiBlockout, type MiamiGroundField, type PhysicsWorld, type Simulation, type ZoneCrossings } from '@game/shared';
+import { BLAST_CHUNK_RADIUS, tileAt, groundFieldOf, HIMARS_REACH, isMiamiDistrict, MIAMI_SERVER_REACH, MIAMI_TILE_SLACK, MIAMI_ZONE_LINGER, MIAMI_ZONE_REACH, miamiDistance, TICK_DT, TICK_HZ, ZoneGroundMeshes, type MiamiBlockout, type MiamiGroundField, type PhysicsWorld, type Simulation, type ZoneCrossings } from '@game/shared';
 import { decodeCrossings, miamiCrossings, zoneCrossings } from '@game/shared/miami-crossings-code';
 import { MIAMI_CROSSINGS_DATA } from '@game/shared/miami-crossings';
 import { Districts } from './districts';
@@ -153,10 +153,13 @@ const FREES_A_TICK = 2;
 /** Round a place link's start, what's made before the spot is checked (Room.startAt looks up to 6 m out). */
 const START_REACH = 12;
 /**
- * Real ground tiles (#1551/#1338) kept decoded round each player: those whose 256 m tile lies within this of them (the
- * server's collider reach, F4 #1572), so a tile's heights are in before its colliders are made.
+ * Real ground tiles (#1551/#1338) kept decoded round each player: those whose 256 m tile lies within this of them. The
+ * colliders' free reach (F4 #1572), so every tile a collider may stand on (its own, or a neighbour a footprint reaches
+ * into) has its heights while that collider is in, and they go together.
  */
-const GROUND_TILE_REACH = 600;
+const GROUND_TILE_REACH = MIAMI_SERVER_REACH + MIAMI_TILE_SLACK;
+/** Round a place link's start, the ground tiles decoded before the start is checked (ready): the start's own and its neighbours'. */
+const START_TILE_REACH = 64;
 
 /**
  * Real Miami's server zone (docs/MIAMI-ISLAND.md, "Lazy server zone"): the area is bigger than the rest of the world,
@@ -231,6 +234,8 @@ export class MiamiZone {
   private groundLoad: Promise<void> | null = null;
   /** The tiles the players stood in when the held set was last worked out (it changes only when one crosses a tile). */
   private groundAt = '';
+  /** The ground tiles it holds (holdGround). */
+  private groundKeys: ReadonlySet<number> = new Set();
   /** Brings in the street lights' records (MiamiTables.lamps, or a test's), or null for none (no tables: tests, warm-up). */
   private readonly lampSource: (() => Promise<MiamiLampRecords>) | null;
   /** The lamp posts' colliders while awake (made once the lamps' records have loaded, from the first wake). */
@@ -269,6 +274,13 @@ export class MiamiZone {
     this.lampSource = options.lamps ?? (tables ? () => tables.lamps() : null);
     this.treeSource = options.trees ?? (tables ? () => tables.trees() : null);
     this.furnitureSource = options.furniture ?? (tables ? () => tables.furniture() : null);
+    // On Miami's live ground (#1338), its ground pieces are cut on it between ticks, never in one (physics.ts ZoneGroundMeshes).
+    const field = this.groundField;
+    // Rapier's heap is grown ahead of what their colliders will take (MiamiTables.groundHeap), not a page at a time in the fill.
+    if (field?.pending && !this.physics.groundMeshes) {
+      const tables = this.tables;
+      this.physics.groundMeshes = new ZoneGroundMeshes(field, () => new Promise<void>((resolve) => setImmediate(resolve)), undefined, tables ? (tris) => tables.groundHeap(this.physics, tris) : undefined);
+    }
   }
 
   /**
@@ -291,12 +303,11 @@ export class MiamiZone {
   }
 
   /**
-   * The real ground's field (heights of the tiles round this room's players, per process: tables.ts, ground-store.ts),
-   * or null before its table has loaded or without one. Nothing reads it yet: the physics and the view take it when
-   * the DEM ground goes live (#1338 runtime, after #1341's seawall crests).
+   * The real ground's field the room's Miami stands on (#1338: the process's MiamiTables.groundField, through the
+   * layout's lands), or null when its lands carry none (no tables: tests, the warm-up): the datum.
    */
-  get groundField(): MiamiGroundStore['field'] | null {
-    return this.ground?.field ?? null;
+  get groundField(): MiamiGroundField | null {
+    return groundFieldOf(this.physics.lands);
   }
 
   /** Holds the ground tiles within GROUND_TILE_REACH of the points (worked out again only when one changes tile). */
@@ -312,6 +323,7 @@ export class MiamiZone {
     this.groundAt = at;
     const keys = new Set<number>();
     for (const p of points) for (const k of tilesWithin(p.x, p.z, GROUND_TILE_REACH)) keys.add(k);
+    this.groundKeys = keys;
     void store.want(this, keys).catch((error: unknown) => console.error('Miami ground tiles', error));
   }
 
@@ -540,14 +552,41 @@ export class MiamiZone {
     return extra.length ? Promise.all([this.loading, ...extra]).then(() => undefined) : this.loading;
   }
 
-  /** Whether a place link's start at (x, z) needs ready() first: it's in reach and the buildings aren't loaded. */
+  /**
+   * Whether a place link's start at (x, z) needs readyAt first: it's in reach and the buildings aren't loaded, or the
+   * ground's heights round it aren't in.
+   */
   needsLoad(x: number, z: number): boolean {
-    return this.present && !this.colliders && miamiDistance(x, z, MIAMI_ZONE_REACH + 1) <= MIAMI_ZONE_REACH;
+    if (!this.present || miamiDistance(x, z, MIAMI_ZONE_REACH + 1) > MIAMI_ZONE_REACH) return false;
+    if (!this.colliders) return true;
+    const field = this.groundField;
+    // (Its heights, then the ground meshes cut on them between ticks: what's round a start is made at once.)
+    return !!field?.pending && (tilesWithin(x, z, START_TILE_REACH).some((k) => field.pending!(k)) || this.physics.zoneGroundReady('miami', x, z, START_TILE_REACH) !== true);
+  }
+
+  /**
+   * ready, and the ground's heights round (x, z) decoded (held by this zone until its players' own hold takes over): a
+   * place link's join waits on it, so the start is checked on the real ground and nothing round it waits for heights.
+   */
+  async readyAt(x: number, z: number): Promise<void> {
+    await this.ready();
+    if (!this.tables || !this.groundField || this.disposed) return;
+    const store = await this.tables.groundStore().catch(() => null);
+    if (!store || this.disposed) return;
+    this.ground = store;
+    const keys = new Set([...this.groundKeys, ...tilesWithin(x, z, START_TILE_REACH)]);
+    // (Worked out again from the players at the next fill.)
+    this.groundAt = '';
+    await store.want(this, keys);
+    // Then the ground meshes round it, cut between ticks (physics.ts ZoneGroundMeshes).
+    const meshes = this.disposed ? true : this.physics.zoneGroundReady('miami', x, z, START_TILE_REACH);
+    if (meshes !== true) await meshes;
   }
 
   private sleep(): void {
     this.ground?.release(this);
     this.groundAt = '';
+    this.groundKeys = new Set();
     // The zone's colliders first: a building put back in its shared part then makes no mesh.
     this.physics.freeZone('miami');
     if (this.sim.miamiPolyOn) {

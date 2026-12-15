@@ -1,6 +1,7 @@
 import type { MiamiBlockout } from './blockout';
 import { tileAt, tileKey } from './grid';
 import { miamiBaseY, MIAMI_GROUND_FIELD, type MiamiGroundField } from './ground';
+import { groundPending } from './ground-mesh';
 import { blockoutPrisms, polyFracture, type PolyFracture, type PolyPrism } from './poly-fracture';
 import { MIAMI_HERO_IDS } from './heroes';
 import { BAYFRONT_BUILDINGS } from './bayfront-ids';
@@ -28,8 +29,11 @@ export interface PolySource {
   readonly destructible: Uint8Array;
   /** Each building's box in plan over all its prisms, world metres: x0, z0, x1, z1 (four a building). */
   readonly bounds: Float64Array;
-  /** Each building's base (game y): Miami's ground under it (ground.ts miamiBaseY; the datum without height data). */
-  readonly base: Float32Array;
+  /**
+   * A building's base (game y): Miami's ground under it (ground.ts miamiBaseY; the datum without height data), worked
+   * out the first time it's asked for once its ground's heights are in (a live field's tiles come late).
+   */
+  baseY(b: number): number;
   /** Each building's roof top (m above its base): its tallest prism's. */
   readonly top: Float32Array;
   /**
@@ -93,7 +97,7 @@ export function primeSource(x = 0, z = 0): PolySource {
 function makeSource(d: SourceData, field: MiamiGroundField | null): PolySource {
   const count = d.ids.length;
   const bounds = new Float64Array(count * 4);
-  const base = new Float32Array(count);
+  const base = new Float32Array(count).fill(Number.NaN);
   const top = new Float32Array(count);
   const destructible = new Uint8Array(count);
   /** The buildings whose box reaches into each tile (grid.ts tileKey): a building wider than a tile is in several. */
@@ -113,7 +117,6 @@ function makeSource(d: SourceData, field: MiamiGroundField | null): PolySource {
     }
     if (x0 > x1) x0 = x1 = z0 = z1 = 0;
     bounds.set([x0, z0, x1, z1], b * 4);
-    base[b] = miamiBaseY(d, b, field);
     top[b] = h;
     // A way the blockout doesn't build is in no tile: a blast never finds it and a topple never lands on its prism.
     if (BAYFRONT_BUILDINGS.has(d.ids[b]!) || MIAMI_STATION_BUILDINGS.has(d.ids[b]!) || MIAMI_HERO_IDS.has(d.ids[b]!)) continue;
@@ -203,17 +206,26 @@ function makeSource(d: SourceData, field: MiamiGroundField | null): PolySource {
     return several ? out.sort((p, q) => p - q) : out;
   };
 
+  /** A building's base, kept once its ground's heights are in. */
+  const baseY = (b: number): number => {
+    let y = base[b]!;
+    if (!Number.isNaN(y)) return y;
+    y = miamiBaseY(d, b, field);
+    if (!groundPending(field, bounds[b * 4]!, bounds[b * 4 + 2]!, bounds[b * 4 + 1]!, bounds[b * 4 + 3]!)) base[b] = y;
+    return y;
+  };
+
   return {
     count,
     ids: d.ids,
     destructible,
     bounds,
-    base,
+    baseY,
     top,
     near,
     distance: (b, x, z) => Math.sqrt(distance2(b, x, z)),
     prisms: (b) => blockoutPrisms(d, b),
-    fracture: (b, firstId) => polyFracture(blockoutPrisms(d, b), { building: d.ids[b]!, firstId, baseY: base[b]! }),
+    fracture: (b, firstId) => polyFracture(blockoutPrisms(d, b), { building: d.ids[b]!, firstId, baseY: baseY(b) }),
   };
 }
 

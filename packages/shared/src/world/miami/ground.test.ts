@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { initPhysics, PhysicsWorld, zonePieces } from '../../physics';
+import { initPhysics, PhysicsWorld, zonePieces, zoneGroundMesh } from '../../physics';
 import { carGround } from '../../water';
 import { CITY_WITH_BASE } from '../military';
 import { insideLand, type BlockLayout, type Land } from '../block';
@@ -140,14 +140,22 @@ describe("Miami's one ground height (F3 #1571, docs/miami/ARCHITECTURE.md sectio
   });
 
   it('with no field, leaves the ground colliders and the building colliders exactly as they were', () => {
-    // Every land's ground, cut along the 256 m tiles (F4), a piece a tile, measured from its tile's centre, at y 0.
+    // Every land's ground, cut along the 256 m tiles (F4) and within them in 64 m squares (#1338: a square cut on the
+    // field is a small part of a tick), a piece a square, measured from its square's centre in its tile, at y 0.
     let grounds = 0;
     for (const piece of zonePieces(CITY_WITH_BASE.lands, 'miami')) {
-      if (!piece.ground) continue;
+      if (!piece.terrain) continue;
       grounds++;
       expect(piece.tile).toBeDefined();
-      expect([piece.ground.x, piece.ground.z]).toEqual(Object.values(tileCentre(piece.tile!)));
-      for (let v = 1; v < piece.ground.vertices.length; v += 3) expect(Object.is(piece.ground.vertices[v], 0)).toBe(true);
+      const { x: tx, z: tz } = tileCentre(piece.tile!);
+      expect(Math.abs(piece.terrain.x - tx)).toBeLessThan(MIAMI_TILE / 2);
+      expect(Math.abs(piece.terrain.z - tz)).toBeLessThan(MIAMI_TILE / 2);
+      expect([(piece.terrain.x - 32) % 64, (piece.terrain.z - 32) % 64].map((v) => Math.abs(v))).toEqual([0, 0]);
+      expect(piece.east - piece.west).toBeLessThanOrEqual(64 + 1e-6);
+      expect(piece.south - piece.north).toBeLessThanOrEqual(64 + 1e-6);
+      const mesh = zoneGroundMesh(piece.terrain, null);
+      expect(mesh.indices).toBe(piece.terrain.indices);
+      for (let v = 1; v < mesh.vertices.length; v += 3) expect(Object.is(mesh.vertices[v], 0)).toBe(true);
     }
     expect(grounds).toBeGreaterThan(100);
     // Every building's collider vertex at one of its prisms' own heights (bottom, top, or the foot below the ground).
@@ -189,8 +197,8 @@ describe("Miami's one ground height (F3 #1571, docs/miami/ARCHITECTURE.md sectio
     // The ground collider's vertices in the tile: on the field.
     let checked = 0;
     for (const piece of zonePieces(raised.lands, 'miami')) {
-      const g = piece.ground;
-      if (!g) continue;
+      if (!piece.terrain) continue;
+      const g = { ...piece.terrain, ...zoneGroundMesh(piece.terrain, field) };
       for (let v = 0; v < g.vertices.length; v += 3) {
         const [x, y, z] = [g.vertices[v]! + g.x, g.vertices[v + 1]!, g.vertices[v + 2]! + g.z];
         // (On the tile's edge, a vertex may be the neighbour's, at the datum: the test field steps there north and south.)

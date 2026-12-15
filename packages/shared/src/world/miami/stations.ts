@@ -1,7 +1,7 @@
 import { CROSSING_BOX, type ZonePiece } from '../../physics';
 import { miamiToWorld } from './frame';
 import { tileAt, tileKey } from './grid';
-import { miamiGroundY } from './ground';
+import { MIAMI_GROUND_DATUM, miamiGroundY } from './ground';
 
 /**
  * South Beach's lifeguard stations (#1447, docs/MIAMI-ISLAND.md "Slice 3": "lifeguard towers you can climb") and the
@@ -214,32 +214,31 @@ export function hqBoxes(ground = miamiGroundY): number[] {
   return out;
 }
 
-/** Grouped by Miami tile, so they load and free with the tile they stand in (residency.ts). */
+/**
+ * A piece each, in the tile it stands in (residency.ts), its boxes on the datum and lifted onto Miami's ground at its
+ * centre as they're made (ZonePiece.lift), so one cached list serves every field.
+ */
 function piecesOf(groups: readonly { x: number; z: number; boxes: number[] }[]): ZonePiece[] {
-  const byTile = new Map<number, { nums: number[]; west: number; east: number; north: number; south: number }>();
-  for (const g of groups) {
+  return groups.map((g) => {
     const w = stationWorld(g);
     const { tx, tz } = tileAt(w.x, w.z);
-    const key = tileKey(tx, tz);
-    let t = byTile.get(key);
-    if (!t) byTile.set(key, (t = { nums: [], west: Infinity, east: -Infinity, north: Infinity, south: -Infinity }));
-    t.nums.push(...g.boxes);
+    let [west, east, north, south] = [Infinity, -Infinity, Infinity, -Infinity];
     for (let k = 0; k < g.boxes.length; k += CROSSING_BOX) {
       const [x, z, r] = [g.boxes[k]!, g.boxes[k + 2]!, Math.hypot(g.boxes[k + 3]!, g.boxes[k + 5]!)];
-      t.west = Math.min(t.west, x - r);
-      t.east = Math.max(t.east, x + r);
-      t.north = Math.min(t.north, z - r);
-      t.south = Math.max(t.south, z + r);
+      [west, east, north, south] = [Math.min(west, x - r), Math.max(east, x + r), Math.min(north, z - r), Math.max(south, z + r)];
     }
-  }
-  return [...byTile].map(([tile, t]) => ({ west: t.west, east: t.east, north: t.north, south: t.south, cost: t.nums.length / CROSSING_BOX, boxes: Float32Array.from(t.nums), tile }));
+    return { west, east, north, south, cost: g.boxes.length / CROSSING_BOX, boxes: Float32Array.from(g.boxes), lift: { x: w.x, z: w.z }, tile: tileKey(tx, tz) };
+  });
 }
+
+/** The datum, for boxes lifted onto the ground later. */
+const datum = (): number => MIAMI_GROUND_DATUM;
 
 const PIECES = new WeakMap<readonly MiamiStation[], readonly ZonePiece[]>();
 
 /** Every station's and the headquarters' collider pieces (a derived table of constant data, worked out once a process; Rapier copies what it's given). */
 export function stationPieces(stations: readonly MiamiStation[] = MIAMI_STATIONS): readonly ZonePiece[] {
   let pieces = PIECES.get(stations);
-  if (!pieces) PIECES.set(stations, (pieces = piecesOf([...stations.map((s) => ({ x: s.x, z: s.z, boxes: stationBoxes(s) })), { x: OCEAN_RESCUE_HQ.x, z: OCEAN_RESCUE_HQ.z, boxes: hqBoxes() }])));
+  if (!pieces) PIECES.set(stations, (pieces = piecesOf([...stations.map((s) => ({ x: s.x, z: s.z, boxes: stationBoxes(s, datum) })), { x: OCEAN_RESCUE_HQ.x, z: OCEAN_RESCUE_HQ.z, boxes: hqBoxes(datum) }])));
   return pieces;
 }

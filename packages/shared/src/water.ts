@@ -1,11 +1,11 @@
 import { basinGround, edgeOf, insideLand, polygonDistance, polygonDistanceWithin, polygonInside, shoreEdges, type Bounds, type Land } from './world/block';
-import { COAST_EXACT, coastDistance, coastEdgeNear, coastGrid, coastInside, coastSigned } from './world/coast-grid';
+import { COAST_EXACT, coastDistance, coastEdgeNear, coastGrid, coastInside, coastNearest, coastSigned } from './world/coast-grid';
 import { CAY_BANK_BOUNDS, cayBankY } from './world/cay-bank';
 import { GLADE_BOX, gladesBedY, gladeWadeY } from './world/glades-bank';
 import { NORTH_POINT_BANK_BOUNDS, northPointBankY } from './world/north-point-bank';
 import { MIAMI_BANK_BOUNDS, miamiBankY } from './world/miami/bank';
 import { MIAMI_CHANNEL, MIAMI_SEA } from './world/miami/frame';
-import { miamiGroundY } from './world/miami/ground';
+import { miamiGroundY, type MiamiGroundField } from './world/miami/ground';
 import { isFerryDeck } from './world/ferries';
 
 /**
@@ -561,6 +561,40 @@ export const BEACH_REACH = (BEACH_TOE_Y + BEACH_TOE * BEACH_DROP - (WATER_LEVEL 
 /** The ordinary shelf `d` metres out from a seawall's outer face. */
 const shelfAt = (d: number): number => WATER_LEVEL - SHELF_DEPTH - (FLOOR_DEPTH - SHELF_DEPTH) * Math.min(1, Math.max(0, d) / SHELF_REACH);
 
+/**
+ * A seawall's crest at its two ends over Miami's ground (#1338; an interim until #1217's measured crests,
+ * docs/miami/approximations.md): SEAWALL_TOP over the ground at each end, the line between lifted to clear the ground
+ * along it (every 4 m), so no slit opens between the ground's edge and the wall. SEAWALL_TOP at both off the field.
+ */
+export function seawallTops(field: MiamiGroundField | null | undefined, ax: number, az: number, bx: number, bz: number): [number, number] {
+  if (!field?.tiles.size) return [SEAWALL_TOP, SEAWALL_TOP];
+  const [ga, gb] = [miamiGroundY(ax, az, field), miamiGroundY(bx, bz, field)];
+  const n = Math.ceil(Math.hypot(bx - ax, bz - az) / 4);
+  let lift = 0;
+  for (let k = 1; k < n; k++) lift = Math.max(lift, miamiGroundY(ax + ((bx - ax) * k) / n, az + ((bz - az) * k) / n, field) - (ga + ((gb - ga) * k) / n));
+  return [ga + lift + SEAWALL_TOP, gb + lift + SEAWALL_TOP];
+}
+
+/**
+ * A beach `o` metres out from a sand edge standing at `h0` (Miami's ground there: the DEM falls to the sea at the
+ * shore): the profile slid out or in so it starts at h0, above the street running down at BEACH_SLOPE. h0 0 is
+ * beachProfile.
+ */
+export function beachProfileFrom(h0: number, o: number): number {
+  const at = o - h0 / BEACH_SLOPE;
+  return at < 0 ? -at * BEACH_SLOPE : beachProfile(at);
+}
+
+/**
+ * A beach's height `o` m out from land `l` at (x, z): Miami's sand from its ground at the nearest point of its edge
+ * (beachProfileFrom: the drawn slope starts there too, miami-ground.ts onField), any other's from 0.
+ */
+export function landBeach(l: Land, x: number, z: number, o: number): number {
+  if (!l.zone || !l.groundField || !l.outline) return beachProfile(o);
+  const [ex, ez] = o > 0 ? coastNearest(coastGrid(l.outline), x, z) : [x, z];
+  return beachProfileFrom(miamiGroundY(ex, ez, l.groundField), o);
+}
+
 /** Height of a beach `o` metres out from its sand's edge (0 at the edge, the street's level). */
 export function beachProfile(o: number): number {
   if (o <= 0) return 0;
@@ -665,7 +699,7 @@ export function beachGround(lands: readonly Land[], x: number, z: number): numbe
     if (l.kind !== 'sand' && l.kind !== 'isle') continue;
     const o = distanceOut(l, x, z);
     if (o > BEACH_REACH) continue;
-    const y = beachProfile(o);
+    const y = landBeach(l, x, z, o);
     if (best === undefined || y > best) best = y;
   }
   // On Sawgrass Island's shallow bed (the marsh, the flats, the mangrove mud) walkers wade, as off a beach.
@@ -743,7 +777,7 @@ export function isleGroundY(l: Land, x: number, z: number): number {
   const o = distanceOutWithin(l, x, z, LAND_REACH);
   // Round Sawgrass Island's hammocks the beach runs down into the marsh's bed, not under it; round North Point onto its
   // bank (world/north-point-bank.ts).
-  if (o > 0 || !l.relief) return Math.max(beachProfile(o), gladesBedY(x, z), northPointBankY(x, z));
+  if (o > 0 || !l.relief) return Math.max(landBeach(l, x, z, o), gladesBedY(x, z), northPointBankY(x, z));
   return l.relief(x, z);
 }
 

@@ -396,6 +396,8 @@ export class Room {
     // Local testing only (PRECISION_ISLAND, #1645): the precision gate's throwaway test islands, far north of the map.
     const islands = options.precisionIslands ?? [];
     if (islands.length) layout = withPrecisionIslands(layout, islands);
+    // Miami's lands on the process's live ground (#1338: the DEM's tiles, decoded round every room's players).
+    if (options.miamiTables) layout = options.miamiTables.onGround(layout);
     this.sim = new Simulation(layout, options.miamiDestruction === undefined ? {} : { miamiDestruction: options.miamiDestruction });
     addPrecisionStatics(this.sim.physics, islands);
     this.miamiBoats = new MiamiBoats(this.sim);
@@ -951,7 +953,7 @@ export class Room {
    */
   prepareStart(text: string): Promise<void> | null {
     const at = resolvePlace(this.sim.layout, text, MIAMI_LISTED_PLACES);
-    return at && this.miami.needsLoad(at.x, at.z) ? this.miami.ready() : null;
+    return at && this.miami.needsLoad(at.x, at.z) ? this.miami.readyAt(at.x, at.z) : null;
   }
 
   /**

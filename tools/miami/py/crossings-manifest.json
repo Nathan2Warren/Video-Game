@@ -1023,7 +1023,9 @@
           ],
           "twoWay": false,
           "widthM": 6.5,
-          "widthSource": "lidar: class-17 deck edge to edge (6 to 7 m, F7 #1575)"
+          "widthSource": "lidar: class-17 deck edge to edge (6 to 7 m, F7 #1575)",
+          "retainedM": [0, 8],
+          "retainedSource": "estimate (#1338): the last 8 m before it touches down in Alton Road's median are retained fill between walls, as a flyover's landing ramp usually is; the DEM's bare earth climbs 1.5 m under them"
         }
       ]
     },

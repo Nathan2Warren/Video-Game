@@ -13,6 +13,7 @@
  *   PERF_LAMPS=1 pnpm --filter @game/server perf:miami          # with the street lights' posts (#1440; the built miami/lamps table)
  *   PERF_LAMPS=1 PERF_TREES=1 ...                               # and the street trees' solid trunks (#1445, the built miami/trees table)
  *   PERF_FURNITURE=1 ...                                        # with the solid street furniture (#1442; `pnpm assets` first)
+ *   PERF_GROUND=1 ...                                           # on Miami's real ground (#1338: the built miami/ground table)
  *
  * On the production box's budget, with the Dockerfile's node flags (F4's gate: two rooms filling, fill p99 under 8 ms,
  * worst under 25 ms; run it 10 times, a full GC lands in the fill only sometimes, #1663):
@@ -48,19 +49,26 @@ const run = (room: Room, ticks: number) => {
   times.sort((a, b) => a - b);
   return { mean: times.reduce((s, t) => s + t, 0) / times.length, p99: times[Math.floor(times.length * 0.99)]! };
 };
-const fmt = (m: { heap: number; rss: number; buffers: number }) => `heap ${m.heap.toFixed(1)} MB, wasm/buffers ${m.buffers.toFixed(1)} MB, rss ${m.rss.toFixed(0)} MB`;
+const fmt = (m: { heap: number; rss: number; buffers: number }) => `heap ${m.heap.toFixed(1)} MB, wasm/buffers ${m.buffers.toFixed(1)} MB, rss ${m.rss.toFixed(0)} MB${tables ? `, Rapier heap grown ahead ${tables.groundHeapGrows} times` : ""}`;
+/** What the rooms' ground meshes made ahead (ZoneGroundMeshes) held at most, and how many they cut. */
+const meshNote = (rooms: Room[]) => {
+  const m = rooms.map((r) => r.sim.physics.groundMeshes).filter((g) => g !== null);
+  return m.length ? `; ground meshes cut between ticks ${m.reduce((s, g) => s + g.made, 0)} (taken ${m.reduce((s, g) => s + g.taken, 0)}, held at most ${(m.reduce((s, g) => s + g.peak, 0) / 2 ** 20).toFixed(2)} MB, now ${(m.reduce((s, g) => s + g.bytes, 0) / 2 ** 20).toFixed(2)} MB)` : '';
+};
 // The street lights (PERF_LAMPS=1) and the street trees' trunks (PERF_TREES=1): the built tables (`pnpm assets`), read once
 // for every room (as the server's MiamiTables shares them).
 const furnitureEnabled = process.env.PERF_FURNITURE === '1';
 const tablesDir = miamiTablesDir(undefined);
 if (furnitureEnabled && !tablesDir) throw new Error('PERF_FURNITURE=1 needs the built tables (pnpm assets)');
-const tables = furnitureEnabled || process.env.PERF_LAMPS === '1' || process.env.PERF_TREES === '1' ? new MiamiTables(tablesDir ?? '') : null;
+const groundEnabled = process.env.PERF_GROUND === '1';
+if (groundEnabled && !tablesDir) throw new Error('PERF_GROUND=1 needs the built tables (pnpm assets)');
+const tables = furnitureEnabled || groundEnabled || process.env.PERF_LAMPS === '1' || process.env.PERF_TREES === '1' ? new MiamiTables(tablesDir ?? '') : null;
 const lamps: Promise<MiamiLampRecords> | null = tables && process.env.PERF_LAMPS === '1' ? tables.lamps() : null;
 const trees: Promise<MiamiTreeRecords> | null = tables && process.env.PERF_TREES === '1' ? tables.trees() : null;
 const make = (layout: BlockLayout) => {
   const room = new Room(layout, {
     ...(process.argv.includes('--night') && { mode: 'night', day: { length: 0, start: NIGHT_DAY_HOUR } }),
-    traffic: TRAFFIC_COUNT, peds: PED_COUNT, police: true, marine: true, seed: 7, miamiLingerSeconds: 5, ...(lamps ? { miamiLamps: () => lamps! } : {}), ...(trees ? { miamiTrees: () => trees! } : {}), ...(furnitureEnabled && tables ? { miamiFurniture: () => tables.furniture() } : {}),
+    traffic: TRAFFIC_COUNT, peds: PED_COUNT, police: true, marine: true, seed: 7, miamiLingerSeconds: 5, ...(lamps ? { miamiLamps: () => lamps! } : {}), ...(trees ? { miamiTrees: () => trees! } : {}), ...(furnitureEnabled && tables ? { miamiFurniture: () => tables.furniture() } : {}), ...(groundEnabled && tables ? { miamiTables: tables } : {}),
   });
   room.addPlayer();
   room.addPlayer();
@@ -145,7 +153,7 @@ if (process.env.PERF_LAYOUT === 'rooms') {
   fill.sort((a, b) => a - b);
   const p99 = fill[Math.floor(fill.length * 0.99)]!;
   const mean = fill.reduce((s, t) => s + t, 0) / fill.length;
-  console.log(`Two rooms filling at once (${TRAFFIC_COUNT} cars and ${PED_COUNT} people each): joins ${joins.map((j) => j.ms.toFixed(1)).join(' and ')} ms; ${ticks} ticks a room to fill; a room's tick mean ${mean.toFixed(2)} ms, p99 ${p99.toFixed(2)} ms, worst ${worst.toFixed(2)} ms (tick ${worstAt}, ${gcInWorst.toFixed(0)} ms of it a full GC; ${gcs.length} GC pauses over 10 ms in the fill); tiles ${rooms.map((r) => `${r.miami.tiles.ground.loaded}/${r.miami.tiles.ground.total} ground, ${r.miami.tiles.buildings.loaded}/${r.miami.tiles.buildings.total} buildings, ${r.miami.tiles.furniture.loaded}/${r.miami.tiles.furniture.total} furniture`).join('; ')}; ${fmt(mem())}`);
+  console.log(`Two rooms filling at once (${TRAFFIC_COUNT} cars and ${PED_COUNT} people each): joins ${joins.map((j) => j.ms.toFixed(1)).join(' and ')} ms; ${ticks} ticks a room to fill; a room's tick mean ${mean.toFixed(2)} ms, p99 ${p99.toFixed(2)} ms, worst ${worst.toFixed(2)} ms (tick ${worstAt}, ${gcInWorst.toFixed(0)} ms of it a full GC; ${gcs.length} GC pauses over 10 ms in the fill); tiles ${rooms.map((r) => `${r.miami.tiles.ground.loaded}/${r.miami.tiles.ground.total} ground, ${r.miami.tiles.buildings.loaded}/${r.miami.tiles.buildings.total} buildings, ${r.miami.tiles.furniture.loaded}/${r.miami.tiles.furniture.total} furniture`).join('; ')}; ${fmt(mem())}${meshNote(rooms)}`);
   if (process.env.PERF_HOLD) {
     // Both players stay in Miami and both rooms keep ticking, paced, for PERF_HOLD seconds: the full GCs a busy process
     // runs in steady state (how often, how long) and what they do to its ticks.
@@ -197,7 +205,7 @@ if (process.env.PERF_LAYOUT === 'rooms') {
     }
   }
   drive.sort((a, b) => a - b);
-  console.log(`A drive Ocean Drive to Brickell and back at 40 m/s (${drive.length} ticks): the zone's share of a tick mean ${(drive.reduce((s, t) => s + t, 0) / drive.length).toFixed(3)} ms, p99 ${drive[Math.floor(drive.length * 0.99)]!.toFixed(3)} ms, worst ${driveWorst.toFixed(2)} ms; at most ${mostTiles} ground tiles loaded`);
+  console.log(`A drive Ocean Drive to Brickell and back at 40 m/s (${drive.length} ticks): the zone's share of a tick mean ${(drive.reduce((s, t) => s + t, 0) / drive.length).toFixed(3)} ms, p99 ${drive[Math.floor(drive.length * 0.99)]!.toFixed(3)} ms, worst ${driveWorst.toFixed(2)} ms; at most ${mostTiles} ground tiles loaded${meshNote(rooms)}`);
   for (const r of rooms) r.dispose();
   process.exit(0);
 }
@@ -235,6 +243,8 @@ while (!room.miami.filled && fillTicks < 3000) {
   fillTimes.push(performance.now() - t);
   fillWorst = Math.max(fillWorst, performance.now() - t);
   fillTicks++;
+  // (Between ticks, as the server's loop leaves it: the ground's tiles decode and their meshes are cut there.)
+  await new Promise((resolve) => setImmediate(resolve));
 }
 fillTimes.sort((a, b) => a - b);
 const fillP99 = fillTimes[Math.floor(fillTimes.length * 0.99)] ?? 0;
@@ -254,5 +264,5 @@ room.dispose();
 
 console.log(`Miami zone, ${SECONDS} s a phase, ${TRAFFIC_COUNT} cars and ${PED_COUNT} people a room (base ${fmt(base0)})`);
 console.log(`  room, Miami idle   : tick mean ${idle.mean.toFixed(3)} ms, p99 ${idle.p99.toFixed(3)} ms; ${fmt(memIdle)}`);
-console.log(`  room, Miami awake  : tick mean ${awake.mean.toFixed(3)} ms, p99 ${awake.p99.toFixed(3)} ms; ${fmt(memAwake)}; ${colliders} zone colliders, ${meshes} building meshes and ${posts} lamp posts and trunks (${tiles.ground.loaded} of ${tiles.ground.total} ground tiles, ${tiles.buildings.loaded} of ${tiles.buildings.total} building tiles, ${tiles.lamps.loaded} of ${tiles.lamps.total} lamp tiles, ${tiles.trees.loaded} of ${tiles.trees.total} tree tiles); the wake tick ${wakeTickMs.toFixed(2)} ms; a place link's start ${wakeMs.toFixed(1)} ms; the rest filled in over ${fillTicks} ticks (mean ${fillMean.toFixed(2)} ms, p99 ${fillP99.toFixed(2)} ms, worst ${fillWorst.toFixed(2)} ms)`);
+console.log(`  room, Miami awake  : tick mean ${awake.mean.toFixed(3)} ms, p99 ${awake.p99.toFixed(3)} ms; ${fmt(memAwake)}; ${colliders} zone colliders, ${meshes} building meshes and ${posts} lamp posts and trunks (${tiles.ground.loaded} of ${tiles.ground.total} ground tiles, ${tiles.buildings.loaded} of ${tiles.buildings.total} building tiles, ${tiles.lamps.loaded} of ${tiles.lamps.total} lamp tiles, ${tiles.trees.loaded} of ${tiles.trees.total} tree tiles); the wake tick ${wakeTickMs.toFixed(2)} ms; a place link's start ${wakeMs.toFixed(1)} ms; the rest filled in over ${fillTicks} ticks (mean ${fillMean.toFixed(2)} ms, p99 ${fillP99.toFixed(2)} ms, worst ${fillWorst.toFixed(2)} ms)${meshNote([room])}`);
 console.log(`  after it slept     : ${asleep ? 'asleep' : 'STILL AWAKE'}; ${fmt(memAfter)}`);

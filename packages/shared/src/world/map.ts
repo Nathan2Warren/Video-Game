@@ -240,12 +240,14 @@ export function mapPois(layout: BlockLayout): MapPoi[] {
   // Real Miami at 1:1 (docs/MIAMI-ISLAND.md, MI3), north of the map: its districts, parks and islands, where the layout has
   // their land. Real public names only.
   const S = MIAMI_SPOTS;
-  if (lands.includes(MIAMI_BEACH)) {
+  // (By name: a layout on Miami's live ground holds stand-ins for its lands, ground.ts withMiamiGround.)
+  const has = (m: Land) => lands.some((l) => l.zone === m.zone && l.name === m.name);
+  if (has(MIAMI_BEACH)) {
     out.push({ id: 'miami-south-beach', kind: PoiKind.Town, name: 'South Beach', note: 'Miami Beach: Art Deco hotels, the beach', ...S.southBeach });
     out.push({ id: 'miami-ocean-drive', kind: PoiKind.Town, name: 'Ocean Drive', note: 'the Deco hotels along Lummus Park', ...S.oceanDrive });
     out.push({ id: 'miami-lummus-park', kind: PoiKind.Park, name: 'Lummus Park', note: 'the lawn and palms between Ocean Drive and the beach', ...S.lummusPark });
   }
-  if (lands.includes(DOWNTOWN_MIAMI)) {
+  if (has(DOWNTOWN_MIAMI)) {
     out.push({ id: 'miami-downtown', kind: PoiKind.Town, name: 'Downtown Miami', ...S.downtown });
     out.push({ id: 'miami-bayfront-park', kind: PoiKind.Park, name: 'Bayfront Park', note: 'on Biscayne Bay', ...S.bayfrontPark });
     out.push({ id: 'miami-pepper-fountain', kind: PoiKind.Park, name: 'Mildred and Claude Pepper Fountain', ...S.pepperFountain });
@@ -253,8 +255,8 @@ export function mapPois(layout: BlockLayout): MapPoi[] {
     out.push({ id: 'miami-bayfront-amphitheater', kind: PoiKind.Park, name: 'Bayfront Park Amphitheater', ...S.parkStage });
     out.push({ id: 'miami-river', kind: PoiKind.Jetty, name: 'Miami River', note: 'the Riverwalk at its mouth', ...S.miamiRiver });
   }
-  if (lands.includes(BRICKELL)) out.push({ id: 'miami-brickell', kind: PoiKind.Town, name: 'Brickell', note: 'the financial district\'s towers', ...S.brickell });
-  if (lands.includes(BRICKELL_KEY)) out.push({ id: 'miami-brickell-key', kind: PoiKind.Town, name: 'Brickell Key', ...landCentroid(BRICKELL_KEY) });
+  if (has(BRICKELL)) out.push({ id: 'miami-brickell', kind: PoiKind.Town, name: 'Brickell', note: 'the financial district\'s towers', ...S.brickell });
+  if (has(BRICKELL_KEY)) out.push({ id: 'miami-brickell-key', kind: PoiKind.Town, name: 'Brickell Key', ...landCentroid(BRICKELL_KEY) });
   const watson = land('Watson Island');
   if (watson) out.push({ id: 'miami-watson-island', kind: PoiKind.Town, name: 'Watson Island', ...S.watsonIsland });
   const dodge = land(PORT_MIAMI_LAND);

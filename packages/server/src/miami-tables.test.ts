@@ -2,7 +2,8 @@ import { copyFileSync, cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } f
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { initPhysics, miamiToWorld, tileAt, tileKey } from '@game/shared';
+import { initPhysics, miamiGroundY, miamiToWorld, resolvePlace, TICK_DT, tileAt, tileKey, tileOf, MIAMI_TILE } from '@game/shared';
+import { shippedGround } from '../../shared/src/world/miami/shipped-ground.fixture';
 import { buildMiamiTables } from '../../../tools/assets/src/miami/build';
 import { MiamiTables, miamiTablesDir } from './miami-tables';
 import { Room } from './room';
@@ -104,6 +105,94 @@ describe('Miami data tables on the server (#1551)', () => {
       for (const r of [...open]) drop(r);
     }
   });
+
+  it("decodes the same ground as the shipped table, and a room stands its colliders and its players on it, then frees them (#1338)", async () => {
+    const tables = new MiamiTables(assets);
+    const room = new Room(undefined, { ...quiet, miamiTables: tables, miamiLingerSeconds: 2 });
+    try {
+      // The server's field is the shipped table, sample for sample (the client's is checked the same way:
+      // client miami-tables.test.ts), at 1,000 random points over the tiles it holds.
+      const store = await tables.groundStore();
+      const holder = {};
+      await store.want(holder, store.keys());
+      const shipped = shippedGround(join(repo, 'assets/miami/ground'));
+      const keys = [...shipped.tiles.keys()];
+      expect(store.field.tiles.size).toBe(keys.length);
+      let seed = 7;
+      const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
+      const served = { ...store.field, cut: () => { throw new Error('no mesh in a height query'); } };
+      for (let i = 0; i < 1000; i++) {
+        const { tx, tz } = tileOf(keys[Math.floor(rnd() * keys.length)]!);
+        const [x, z] = [(tx + rnd()) * MIAMI_TILE, (tz + rnd()) * MIAMI_TILE];
+        expect(miamiGroundY(x, z, served)).toBe(miamiGroundY(x, z, shipped));
+      }
+      store.release(holder);
+
+      // A start on Miami Beach waits for its ground, stands on it, and the player stays there.
+      const physics = room.sim.physics;
+      const idle = physics.colliderCount;
+      await room.prepareStart('miami');
+      const start = room.startAt('miami')!;
+      expect(start.sea).toBe(false);
+      const ground = miamiGroundY(start.x, start.z, shipped);
+      expect(ground).toBeGreaterThan(0.5);
+      expect(Math.abs(start.y - ground)).toBeLessThan(0.1);
+      const p = room.addPlayer(start);
+      for (let i = 0; i < 90; i++) room.step();
+      const at = room.sim.players.get(p.id)!;
+      expect(Math.abs(at.y - miamiGroundY(at.x, at.z, shipped))).toBeLessThan(0.15);
+      expect(physics.zoneMeshCount('miami')).toBeGreaterThan(0);
+      // They leave: once the zone has lingered, every collider it stood on the ground is gone.
+      room.removePlayer(p.id);
+      for (let i = 0; i < Math.round(3 / TICK_DT); i++) room.step();
+      expect(room.miami.active).toBe(false);
+      expect(physics.colliderCount).toBe(idle);
+      expect(physics.zoneMeshCount('miami')).toBe(0);
+      expect(resolvePlace(room.sim.layout, 'miami')).not.toBeNull();
+    } finally {
+      room.dispose();
+    }
+  }, 120_000);
+
+  it('cuts the zone ground on the field between ticks, never in one, and grows Rapier\'s heap ahead of it (#1338 part 2)', async () => {
+    const tables = new MiamiTables(assets);
+    const room = new Room(undefined, { ...quiet, miamiTables: tables, miamiLingerSeconds: 2 });
+    try {
+      const field = tables.groundField;
+      const meshes = room.sim.physics.groundMeshes!;
+      expect(meshes).not.toBeNull();
+      await tables.groundStore();
+      // Every cut of the ground counted, and those made while a tick runs said apart.
+      let inTick = false;
+      let cuts = 0;
+      let tickCuts = 0;
+      const cut = field.cut;
+      field.cut = (...args) => {
+        cuts++;
+        if (inTick) tickCuts++;
+        cut(...args);
+      };
+      await room.prepareStart('miami');
+      const start = room.startAt('miami')!;
+      room.addPlayer(start);
+      for (let i = 0; i < 2000 && !room.miami.filled; i++) {
+        inTick = true;
+        room.step();
+        inTick = false;
+        await new Promise((resolve) => setImmediate(resolve));
+      }
+      expect(room.miami.filled).toBe(true);
+      expect(cuts).toBeGreaterThan(50);
+      expect(tickCuts).toBe(0);
+      // Each mesh made ahead was handed to Rapier once and let go: nothing is held once the zone is whole.
+      expect(meshes.made).toBeGreaterThan(50);
+      expect(meshes.taken).toBe(meshes.made);
+      expect(meshes.bytes).toBe(0);
+      expect(tables.groundHeapGrows).toBeGreaterThan(0);
+    } finally {
+      room.dispose();
+    }
+  }, 120_000);
 
   it('reads nothing at start-up or in the warm-up rooms', async () => {
     const server = await startGameServer({ port: 0, host: '127.0.0.1', staticDir, warmUpTicks: 30 });

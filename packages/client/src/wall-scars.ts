@@ -162,7 +162,7 @@ export interface ScarWorld {
  */
 export function polyScarChunk(d: Destruction, b: DestructibleBuilding, x: number, y: number, z: number): number | null | undefined {
   const source = d.polys;
-  if (!b.poly || !source || y > source.base[b.poly.b]! + source.top[b.poly.b]! + POLY_SNAP || source.distance(b.poly.b, x, z) > POLY_SNAP) return undefined;
+  if (!b.poly || !source || y > source.baseY(b.poly.b) + source.top[b.poly.b]! + POLY_SNAP || source.distance(b.poly.b, x, z) > POLY_SNAP) return undefined;
   let best: number | null = null;
   let bestGap = POLY_SNAP;
   for (const c of d.chunksOf(b)) {

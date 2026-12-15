@@ -217,6 +217,29 @@ export function coastDistance(g: CoastGrid, x: number, z: number): number {
   return Math.sqrt(best);
 }
 
+/** The nearest point of the coast to (x, z) (as coastDistance finds it): where a beach's slope starts (water.ts landBeach). */
+export function coastNearest(g: CoastGrid, x: number, z: number): [number, number] {
+  const k = cellOf(g, x, z);
+  let edges: ArrayLike<number> | null = null;
+  if (k >= 0 && g.cls[k] === 2) {
+    let best = Infinity;
+    for (let e = g.cellStart[k]!, end = g.cellStart[k + 1]!; e < end; e++) best = Math.min(best, edge2(g, g.cellEdges[e]!, x, z));
+    if (best <= COAST_EXACT * COAST_EXACT) edges = g.cellEdges.subarray(g.cellStart[k]!, g.cellStart[k + 1]!);
+  }
+  edges ??= k >= 0 ? farCandidates(g, k) : Array.from({ length: g.ax.length }, (_, i) => i);
+  let [best, at] = [Infinity, -1];
+  for (let e = 0; e < edges.length; e++) {
+    const d = edge2(g, edges[e]!, x, z);
+    if (d < best) [best, at] = [d, edges[e]!];
+  }
+  if (at < 0) return [x, z];
+  const [xj, zj] = [g.bx[at]!, g.bz[at]!];
+  const [ex, ez] = [g.ax[at]! - xj, g.az[at]! - zj];
+  const len2 = ex * ex + ez * ez;
+  const t = len2 > 0 ? Math.max(0, Math.min(1, ((x - xj) * ex + (z - zj) * ez) / len2)) : 0;
+  return [xj + ex * t, zj + ez * t];
+}
+
 /**
  * The edges that can be nearest to some point of cell k: for the cell's centre c and half diagonal h, every point p of
  * it has |d(p, e) - d(c, e)| <= h, so an edge with d(c, e) > min(d(c, .)) + 2h is never the nearest.

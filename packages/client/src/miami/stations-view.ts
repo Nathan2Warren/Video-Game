@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { attribute, float, instancedDynamicBufferAttribute, luminance, mix, positionGeometry, step, texture, uv, vec3, vec4 } from 'three/tsl';
-import { miamiGroundY } from '@game/shared';
+import { miamiGroundY, type MiamiGroundField } from '@game/shared';
 import { MIAMI_STATIONS, stationWorld, type MiamiStation } from '@game/shared/miami-stations';
 import type { AssetLibrary } from '../assets';
 import { LIFEGUARD_MODEL } from '../beach-view';
@@ -40,10 +40,10 @@ const FETCH_MARGIN = 120;
 const PAINT_STRIDE = 10;
 
 /** A station's world matrix: its feet on Miami's ground, turned and scaled. */
-export function stationMatrix(s: MiamiStation, out = new THREE.Matrix4()): THREE.Matrix4 {
+export function stationMatrix(s: MiamiStation, out = new THREE.Matrix4(), field: MiamiGroundField | null = null): THREE.Matrix4 {
   const w = stationWorld(s);
   const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), s.yaw);
-  return out.compose(new THREE.Vector3(w.x, miamiGroundY(w.x, w.z), w.z), q, new THREE.Vector3(s.scale, s.scale, s.scale));
+  return out.compose(new THREE.Vector3(w.x, miamiGroundY(w.x, w.z, field), w.z), q, new THREE.Vector3(s.scale, s.scale, s.scale));
 }
 
 /**
@@ -123,6 +123,8 @@ export class StationsView {
     private readonly assets: AssetLibrary | null,
     private readonly quality: { propShadows: boolean; tier: string },
     private readonly stations: readonly MiamiStation[] = MIAMI_STATIONS,
+    /** Miami's ground they stand on (ground.ts), as their colliders do (stations.ts stationPieces, lifted). */
+    private readonly field: MiamiGroundField | null = null,
   ) {
     this.group.name = 'miami-stations';
     this.reach = quality.tier === 'low' ? REACH.low : REACH.other;
@@ -259,7 +261,7 @@ export class StationsView {
     for (let i = 0; i < this.stations.length; i++) {
       if (!(near & (1 << i))) continue;
       const s = this.stations[i]!;
-      stationMatrix(s, station);
+      stationMatrix(s, station, this.field);
       timber.setMatrixAt(k, station);
       if (this.glass) this.glass.mesh.setMatrixAt(k, m.multiplyMatrices(station, this.glass.local));
       [s.paint.hut, s.paint.rail, s.paint.frame].forEach((hex, j) => {

@@ -1,8 +1,8 @@
 import * as THREE from 'three/webgpu';
 import { clipToBox, groundPieces } from '@game/shared/miami-ground';
-import { coastGrid, coastWalls, groundFieldOf, groundFieldTouches, insideLand, MIAMI_GROUND_DATUM, SEA_BOUNDS, squareIndex, squareSize, triangulate, type Land, type MiamiGroundField } from '@game/shared';
+import { beachProfileFrom, coastGrid, coastWalls, groundFieldOf, groundTilePieces, zoneGroundMesh, groundFieldTouches, insideLand, miamiGroundY, SEA_BOUNDS, seawallTops, squareIndex, squareSize, triangulate, type Land, type MiamiGroundField } from '@game/shared';
 import { SEAWALL_THICKNESS, SEAWALL_TOP } from '../block-view';
-import { coastNormals, faceUp, sandTone, sweep, tint, type Station } from '../beach-shore';
+import { coastNormals, faceUp, sandTone, SHORE_PROFILE, sweep, tint, wetness, type Station } from '../beach-shore';
 
 /**
  * Real Miami's ground (docs/MIAMI-ISLAND.md, MI3): each land's own polygon, flat at street level as its collider is
@@ -20,6 +20,15 @@ const PAVING_LIFT = 0.01;
 const GROUND_TILES = 2;
 /** A seawall's run is split into pieces no longer than this (m), each going to the square of its middle. */
 const WALL_PIECE = 48;
+/** On Miami's ground, shorter (its crest follows the ground: water.ts seawallTops). */
+const WALL_PIECE_ON_FIELD = 16;
+/** How far under the flat sand the beach's slope starts on Miami's ground (m in, and m down: onField). */
+const SEAM_TUCK = 0.3;
+const SEAM_SINK = 0.02;
+/** A beach's slope gets a station at least this often along its edge (m) on Miami's ground (sandCoast). */
+const SAND_STATION = 4;
+/** How far under the ground the seawall's land face goes (m), so no slit shows at its foot. */
+const WALL_SINK = 0.3;
 
 export interface MiamiGroundParts {
   /** Paving over every land but the sand, a mesh a GROUND_TILES square (position, normal, uv in metres). */
@@ -48,6 +57,13 @@ class Part {
     g.computeBoundingSphere();
     return g;
   }
+}
+
+/** A ring's box: west, east, north, south. */
+function ringBox(ring: readonly (readonly [number, number])[]): [number, number, number, number] {
+  let [w, e, n, s] = [Infinity, -Infinity, Infinity, -Infinity];
+  for (const [x, z] of ring) [w, e, n, s] = [Math.min(w, x), Math.max(e, x), Math.min(n, z), Math.max(s, z)];
+  return [w, e, n, s];
 }
 
 /** Parts by GROUND_TILES square. */
@@ -129,38 +145,58 @@ export function* miamiGroundBuild(lands: readonly Land[], all: readonly Land[], 
       yield;
       continue;
     }
-    // Each triangle cut into the squares it crosses (the coast's ear clipping leaves long slivers).
-    let work = 0;
-    for (let t = 0; t < tris.length; t += 3) {
-      if (++work >= TRIANGLES_A_STEP) {
-        work = 0;
+    if (field && groundFieldTouches(field, ...ringBox(ring))) {
+      // On Miami's ground: the land a tile at a time, laid on the field as its collider is (physics.ts groundTilePieces,
+      // zoneGroundMesh): whole leaf squares inside it two triangles each, only those its outline crosses cut finer.
+      for (const piece of groundTilePieces(ring, tris)) {
+        const t = piece.terrain!;
+        const mesh = zoneGroundMesh(t, field);
+        const part = paving.at(t.x, t.z);
+        const v0 = part.pos.length / 3;
+        const v = mesh.vertices;
+        for (let i = 0; i < v.length; i += 3) {
+          const [x, z] = [v[i]! + t.x, v[i + 2]! + t.z];
+          part.pos.push(x, v[i + 1]! + PAVING_LIFT, z);
+          part.nrm.push(0, 1, 0);
+          part.uv.push(x, -z);
+        }
+        for (const k of mesh.indices) part.idx.push(v0 + k);
         yield;
       }
-      const tri = [ring[tris[t]!]!, ring[tris[t + 1]!]!, ring[tris[t + 2]!]!].map(([x, z]) => [x, z] as [number, number]);
-      const xs = tri.map((p) => p[0]);
-      const zs = tri.map((p) => p[1]);
-      for (let tx = squareIndex(Math.min(...xs), GROUND_TILES); tx <= squareIndex(Math.max(...xs), GROUND_TILES); tx++) {
-        for (let tz = squareIndex(Math.min(...zs), GROUND_TILES); tz <= squareIndex(Math.max(...zs), GROUND_TILES); tz++) {
-          const piece = clipToBox(tri, tx * T, (tx + 1) * T, tz * T, (tz + 1) * T);
-          work++;
-          if (piece.length < 3) continue;
-          const part = paving.at((tx + 0.5) * T, (tz + 0.5) * T);
-          // On Miami's ground: the piece whole at the datum, or cut along the height samples where there are some.
-          groundPieces(field, piece, (pts, ys) => {
-            const v0 = part.pos.length / 3;
-            pts.forEach(([x, z], k) => {
-              part.pos.push(x, ys[k]! + PAVING_LIFT, z);
-              part.nrm.push(0, 1, 0);
-              part.uv.push(x, -z);
+    } else {
+      // Each triangle cut into the squares it crosses (the coast's ear clipping leaves long slivers).
+      let work = 0;
+      for (let t = 0; t < tris.length; t += 3) {
+        if (++work >= TRIANGLES_A_STEP) {
+          work = 0;
+          yield;
+        }
+        const tri = [ring[tris[t]!]!, ring[tris[t + 1]!]!, ring[tris[t + 2]!]!].map(([x, z]) => [x, z] as [number, number]);
+        const xs = tri.map((p) => p[0]);
+        const zs = tri.map((p) => p[1]);
+        for (let tx = squareIndex(Math.min(...xs), GROUND_TILES); tx <= squareIndex(Math.max(...xs), GROUND_TILES); tx++) {
+          for (let tz = squareIndex(Math.min(...zs), GROUND_TILES); tz <= squareIndex(Math.max(...zs), GROUND_TILES); tz++) {
+            const piece = clipToBox(tri, tx * T, (tx + 1) * T, tz * T, (tz + 1) * T);
+            work++;
+            if (piece.length < 3) continue;
+            const part = paving.at((tx + 0.5) * T, (tz + 0.5) * T);
+            // On Miami's ground: the piece whole at the datum, or cut along the height samples where there are some.
+            groundPieces(field, piece, (pts, ys) => {
+              const v0 = part.pos.length / 3;
+              pts.forEach(([x, z], k) => {
+                part.pos.push(x, ys[k]! + PAVING_LIFT, z);
+                part.nrm.push(0, 1, 0);
+                part.uv.push(x, -z);
+              });
+              // A fan, wound as the triangle was (up).
+              for (let k = 1; k + 1 < pts.length; k++) part.idx.push(v0, v0 + k, v0 + k + 1);
             });
-            // A fan, wound as the triangle was (up).
-            for (let k = 1; k + 1 < pts.length; k++) part.idx.push(v0, v0 + k, v0 + k + 1);
-          });
+          }
         }
       }
     }
     yield;
-    wall.coast(l, coastWalls(all, l));
+    wall.coast(l, coastWalls(all, l), field);
     yield;
   }
   const out: MiamiGroundParts = { paving: [], sand, seawall: [] };
@@ -179,7 +215,8 @@ export function* miamiGroundBuild(lands: readonly Land[], all: readonly Land[], 
 class WallBuilder {
   readonly tiles = new Tiles();
 
-  coast(l: Land, walls: Uint8Array): void {
+  coast(l: Land, walls: Uint8Array, field: MiamiGroundField | null = null): void {
+    const piece = field?.tiles.size ? WALL_PIECE_ON_FIELD : WALL_PIECE;
     const g = coastGrid(l.outline!);
     const n = walls.length;
     // Runs of walled edges (coast-grid numbering: edge i from vertex i - 1 to vertex i).
@@ -223,22 +260,33 @@ class WallBuilder {
         const next = k + 1 < run.length ? run[k + 1]! : closed ? first : null;
         const [bx, bz] = at(e, 'b');
         const [x, z] = at(e, 'a');
-        const steps = Math.ceil(Math.hypot(x - bx, z - bz) / WALL_PIECE);
+        const steps = Math.ceil(Math.hypot(x - bx, z - bz) / piece);
         for (let q = 1; q < steps; q++) push(bx + ((x - bx) * q) / steps, bz + ((z - bz) * q) / steps, e, e);
         push(x, z, e, next);
       });
-      this.strip(pts, !closed);
+      this.strip(pts, !closed, field);
     }
   }
 
-  private strip(pts: WallPoint[], ends: boolean): void {
-    const TOP = SEAWALL_TOP;
-    // On the datum, as the physics' seawalls (physics.ts coastWallPieces): their crests come with the seawall data (#1217).
-    const FOOT = MIAMI_GROUND_DATUM;
-    const faces: { a: (p: WallPoint) => [number, number, number]; b: (p: WallPoint) => [number, number, number]; normal: (p: WallPoint) => [number, number, number]; v: [number, number] }[] = [
-      { a: (p) => [p.x, FOOT, p.z], b: (p) => [p.x, TOP, p.z], normal: (p) => [-p.nx, 0, -p.nz], v: [FOOT, TOP] },
-      { a: (p) => [p.x, TOP, p.z], b: (p) => [p.ox, TOP, p.oz], normal: () => [0, 1, 0], v: [0, SEAWALL_THICKNESS] },
-      { a: (p) => [p.ox, TOP, p.oz], b: (p) => [p.ox, WALL_FOOT, p.oz], normal: (p) => [p.nx, 0, p.nz], v: [TOP, WALL_FOOT] },
+  private strip(pts: WallPoint[], ends: boolean, field: MiamiGroundField | null = null): void {
+    // Each point's crest: over Miami's ground, as the physics' seawalls (water.ts seawallTops: an interim until #1217's
+    // measured crests), each piece's line lifted clear of the ground along it and the higher of the two pieces' at a
+    // joint, so the wall's top runs on without a step and never dips under the ground's edge.
+    const top = new Float64Array(pts.length).fill(-Infinity);
+    for (let i = 0; i + 1 < pts.length; i++) {
+      const [a, b] = seawallTops(field, pts[i]!.x, pts[i]!.z, pts[i + 1]!.x, pts[i + 1]!.z);
+      top[i] = Math.max(top[i]!, a);
+      top[i + 1] = Math.max(top[i + 1]!, b);
+    }
+    if (pts.length === 1) top[0] = seawallTops(field, pts[0]!.x, pts[0]!.z, pts[0]!.x, pts[0]!.z)[0];
+    const ti = new Map(pts.map((p, i) => [p, i]));
+    const TOP = (p: WallPoint) => top[ti.get(p)!]!;
+    // The land face from under the ground (the datum's street off the field) up to the crest.
+    const FOOT = (p: WallPoint) => Math.min(miamiGroundY(p.x, p.z, field), TOP(p) - SEAWALL_TOP) - WALL_SINK;
+    const faces: { a: (p: WallPoint) => [number, number, number]; b: (p: WallPoint) => [number, number, number]; normal: (p: WallPoint) => [number, number, number]; v: (p: WallPoint) => [number, number] }[] = [
+      { a: (p) => [p.x, FOOT(p), p.z], b: (p) => [p.x, TOP(p), p.z], normal: (p) => [-p.nx, 0, -p.nz], v: (p) => [FOOT(p), TOP(p)] },
+      { a: (p) => [p.x, TOP(p), p.z], b: (p) => [p.ox, TOP(p), p.oz], normal: () => [0, 1, 0], v: () => [0, SEAWALL_THICKNESS] },
+      { a: (p) => [p.ox, TOP(p), p.oz], b: (p) => [p.ox, WALL_FOOT, p.oz], normal: (p) => [p.nx, 0, p.nz], v: (p) => [TOP(p), WALL_FOOT] },
     ];
     let s = 0;
     for (let i = 0; i + 1 < pts.length; i++) {
@@ -251,7 +299,7 @@ class WallBuilder {
         const [a0, b0, a1, b1] = [f.a(p), f.b(p), f.a(q), f.b(q)];
         part.pos.push(...a0, ...b0, ...a1, ...b1);
         part.nrm.push(...f.normal(p), ...f.normal(p), ...f.normal(q), ...f.normal(q));
-        part.uv.push(s, f.v[0], s, f.v[1], s + len, f.v[0], s + len, f.v[1]);
+        part.uv.push(s, f.v(p)[0], s, f.v(p)[1], s + len, f.v(q)[0], s + len, f.v(q)[1]);
         // Wound to face its normal (the coast may run either way round): (a0, a1, b0) faces (a1 - a0) x (b0 - a0).
         const [ux, uy, uz] = [a1[0] - a0[0], a1[1] - a0[1], a1[2] - a0[2]];
         const [wx, wy, wz] = [b0[0] - a0[0], b0[1] - a0[1], b0[2] - a0[2]];
@@ -269,9 +317,9 @@ class WallBuilder {
       const len = Math.hypot(dx, dz) || 1;
       const part = this.tiles.at(p.x, p.z);
       const v0 = part.pos.length / 3;
-      part.pos.push(p.x, WALL_FOOT, p.z, p.ox, WALL_FOOT, p.oz, p.ox, TOP, p.oz, p.x, TOP, p.z);
+      part.pos.push(p.x, WALL_FOOT, p.z, p.ox, WALL_FOOT, p.oz, p.ox, TOP(p), p.oz, p.x, TOP(p), p.z);
       for (let k = 0; k < 4; k++) part.nrm.push(dx / len, 0, dz / len);
-      part.uv.push(0, WALL_FOOT, SEAWALL_THICKNESS, WALL_FOOT, SEAWALL_THICKNESS, TOP, 0, TOP);
+      part.uv.push(0, WALL_FOOT, SEAWALL_THICKNESS, WALL_FOOT, SEAWALL_THICKNESS, TOP(p), 0, TOP(p));
       part.idx.push(v0, v0 + 1, v0 + 2, v0, v0 + 2, v0 + 3, v0, v0 + 2, v0 + 1, v0, v0 + 3, v0 + 2);
     }
   }
@@ -312,10 +360,23 @@ export function sandCoast(ring: readonly (readonly [number, number])[], tris: Ar
     for (const v of [...run, (run.at(-1)! + 1) % n]) {
       const [x, z] = ring[v]!;
       const last = stations.at(-1);
+      // On Miami's ground, a station every SAND_STATION m along the edge (its own normal between the corners), so the
+      // slope's top follows the ground the flat sand lies on instead of cutting straight between far-apart corners.
+      if (last && field?.tiles.size) {
+        const len = Math.hypot(x - last.x, z - last.z);
+        const k = Math.ceil(len / SAND_STATION);
+        const [ex, ez] = [(x - last.x) / (len || 1), (z - last.z) / (len || 1)];
+        // Outward: the edge's left or right, whichever side the corners' normals lie.
+        const side = Math.sign(-ez * (last.nx + normals[v]![0]) + ex * (last.nz + normals[v]![1])) || 1;
+        for (let i = 1; i < k; i++) {
+          const t = i / k;
+          stations.push({ x: last.x + (x - last.x) * t, z: last.z + (z - last.z) * t, nx: -ez * side, nz: ex * side, s: s + len * t });
+        }
+      }
       if (last) s += Math.hypot(x - last.x, z - last.z);
       stations.push({ x, z, nx: normals[v]![0], nz: normals[v]![1], s });
     }
-    parts.push(sweep(stations));
+    parts.push(onField(sweep(stations), field));
   }
   // The flat sand inside (on Miami's ground: cut along its height samples where there are some).
   let [west, east, north, south] = [Infinity, -Infinity, Infinity, -Infinity];
@@ -344,23 +405,62 @@ export function sandCoast(ring: readonly (readonly [number, number])[], tris: Ar
   return parts;
 }
 
+/**
+ * The beach's slope into the sea (beach-shore.ts sweep, its columns SHORE_PROFILE's) from Miami's ground at each vertex
+ * instead of the street (water.ts beachProfileFrom, as the walkers' beachGround): the DEM's sand edge stands anywhere from
+ * just over the sea to a metre up, and the slope starts there. As swept off the field.
+ */
+function onField(g: THREE.BufferGeometry, field: MiamiGroundField | null): THREE.BufferGeometry {
+  const p = g.getAttribute('position');
+  let [west, east, north, south] = [Infinity, -Infinity, Infinity, -Infinity];
+  for (let i = 0; i < p.count; i++) [west, east, north, south] = [Math.min(west, p.getX(i)), Math.max(east, p.getX(i)), Math.min(north, p.getZ(i)), Math.max(south, p.getZ(i))];
+  if (!groundFieldTouches(field, west, east, north, south)) return g;
+  const wet = g.getAttribute('wet');
+  const col = g.getAttribute('color');
+  const cols = SHORE_PROFILE.length;
+  let h0 = 0;
+  // Each row's top tucked SEAM_TUCK m under the flat sand's edge, a little down, so their seam (cut at different points
+  // along it) shows no pinholes: set after the loop, which needs the station where it is.
+  const tucks: [number, number, number, number][] = [];
+  for (let i = 0; i < p.count; i++) {
+    const [x, z] = [p.getX(i), p.getZ(i)];
+    // Each row's slope from the ground at its station (its first vertex, on the sand's edge), as water.ts landBeach.
+    if (i % cols === 0) h0 = miamiGroundY(x, z, field);
+    const y = beachProfileFrom(h0, SHORE_PROFILE[i % cols]!.o);
+    p.setY(i, y + PAVING_LIFT);
+    if (i % cols === 0) {
+      const [dx, dz] = [p.getX(i + 1) - x, p.getZ(i + 1) - z];
+      const len = Math.hypot(dx, dz) || 1;
+      tucks.push([i, x - (dx / len) * SEAM_TUCK, y + PAVING_LIFT - SEAM_SINK, z - (dz / len) * SEAM_TUCK]);
+    }
+    const w = wetness(y);
+    wet.setX(i, w);
+    const [r, gg, b] = tint(w, w ? 1 : sandTone(x, z));
+    col.setXYZ(i, r, gg, b);
+  }
+  for (const [i, x, y, z] of tucks) p.setXYZ(i, x, y, z);
+  p.needsUpdate = true;
+  g.computeVertexNormals();
+  g.computeBoundingSphere();
+  return g;
+}
+
 /** The flat sand's triangles cut along the ground's height samples (sandCoast, with a field under it). */
 function sandOnField(ring: readonly (readonly [number, number])[], tris: ArrayLike<number>, field: MiamiGroundField): THREE.BufferGeometry {
   const pos: number[] = [];
   const uv: number[] = [];
   const col: number[] = [];
   const idx: number[] = [];
-  for (let t = 0; t < tris.length; t += 3) {
-    groundPieces(field, [ring[tris[t]!]!, ring[tris[t + 1]!]!, ring[tris[t + 2]!]!], (pts, ys) => {
-      const v0 = pos.length / 3;
-      pts.forEach(([x, z], k) => {
-        pos.push(x, ys[k]! + PAVING_LIFT, z);
-        uv.push(x, -z);
-        col.push(...tint(0, sandTone(x, z)));
-      });
-      for (let k = 1; k + 1 < pts.length; k++) idx.push(v0, v0 + k, v0 + k + 1);
+  // (The whole ring at once: leaf squares inside it two triangles each, ground-mesh.ts cutMesh.)
+  field.cut(ring, (pts, ys) => {
+    const v0 = pos.length / 3;
+    pts.forEach(([x, z], k) => {
+      pos.push(x, ys[k]! + PAVING_LIFT, z);
+      uv.push(x, -z);
+      col.push(...tint(0, sandTone(x, z)));
     });
-  }
+    for (let k = 1; k + 1 < pts.length; k++) idx.push(v0, v0 + k, v0 + k + 1);
+  }, tris);
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));

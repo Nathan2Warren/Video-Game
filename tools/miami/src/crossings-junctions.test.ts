@@ -10,6 +10,8 @@ import { describe, expect, it } from 'vitest';
 import { MIAMI_DATA_DIR, readPlaced } from './data';
 import { crossingBoxes, crossingPose, decodeCrossings, miamiCrossings, roadY, sectionAt, type CarriagewayData, type CrossingBox, type CrossingsData } from '../../../packages/shared/src/world/miami/crossings';
 import { MIAMI_CROSSINGS_DATA } from '../../../packages/shared/src/world/miami/crossings-data';
+import { miamiGroundY } from '../../../packages/shared/src/world/miami/ground';
+import { shippedGround } from '../../../packages/shared/src/world/miami/shipped-ground.fixture';
 
 interface Item { id: string; osm: string; class: string; name?: string; widthM: number; points: [number, number][]; bridge?: boolean; bridgeAt?: [number, number][] }
 
@@ -23,6 +25,9 @@ const FULL = readPlaced<{ drivable: CrossingsData }>('crossings.json').drivable;
 type Full = CarriagewayData & { junctionsDropped?: [number, string][]; osmWays?: string[] };
 const low = FULL.crossings.flatMap((c) => c.carriageways.filter((cw) => (cw.deckProfile ?? c.deckProfile) === 'low')) as Full[];
 const built = miamiCrossings(decodeCrossings(MIAMI_CROSSINGS_DATA));
+/** The streets lie on Miami's shipped ground (#1338), and the crossings are baked on it (crossings_bake.py ground_y). */
+const field = shippedGround(join(MIAMI_DATA_DIR, 'ground'));
+const groundY = (x: number, z: number): number => miamiGroundY(x, z, field);
 
 
 /** The stretches of an item MI3 lays as street (y 0): all of it but its bridged ranges, as segments [ax, az, bx, bz]. */
@@ -51,11 +56,11 @@ const PIER_HEADROOM = 0.5;
 /** What a vehicle on an MI3 street needs under a deck that passes over it (m): the bus is 2.72 m to its roof (bus.ts). */
 const STREET_HEADROOM = 2.9;
 /**
- * The one exception (docs/miami/approximations.md): the Alton Road flyover leaves 5th Street over its south lanes at a
- * shallow angle, climbing from its MacArthur end at MI3's flat street at the steepest ramp the bake lays (7.9 %), so it
- * can't be higher there; its soffit over them, at least (cars pass under it; the bus doesn't).
+ * The one exception (docs/miami/approximations.md): the Alton Road flyover touches down in Alton Road's median, its
+ * right edge over the northbound lanes' kerb side. Its last 8 m are retained fill (manifest `retainedM`); its soffit
+ * over that edge where the deck ends is 2.3 m (cars pass under it; the bus doesn't).
  */
-const LOW_HEADROOM: Readonly<Record<string, number>> = { 'alton-flyover': 1.7 };
+const LOW_HEADROOM: Readonly<Record<string, number>> = { 'alton-flyover': 2.2 };
 
 /** Whether (x, z) is inside a box's footprint in plan (its length along its pitched top, over-estimated a little). */
 const overBox = (b: CrossingBox, x: number, z: number): boolean => {
@@ -84,7 +89,9 @@ describe('low bridges meet their streets (F7 #1575)', () => {
     let kept = 0;
     for (const cw of low)
       for (const s of cw.junctions ?? []) {
-        expect(Math.abs(roadY(cw, s)), `${cw.id} junction at ${s}`).toBeLessThan(0.1);
+        const m = built.find((b) => b.data.id === cw.id)!;
+        const p = crossingPose(m.viaduct, s);
+        expect(Math.abs(roadY(cw, s) - groundY(p.x, p.z)), `${cw.id} junction at ${s}`).toBeLessThan(0.1);
         kept++;
       }
     expect(kept).toBe(23);
@@ -133,13 +140,15 @@ describe('low bridges meet their streets (F7 #1575)', () => {
         const s = v.s[i]!;
         if (sectionAt(m.data, s) !== 'bridge') continue;
         const p = crossingPose(v, s);
-        const soffit = p.h - v.depth;
+        // The streets lie on Miami's ground (#1338): the headroom is over the ground where each one runs.
+        const under = p.h - v.depth;
+        const soffit = under - groundY(p.x, p.z);
         // At grade (a slab landing on its bank by a street): a car on that street meets the road, it doesn't pass under.
         if (soffit <= PIER_HEADROOM) continue;
         for (const o of [-w, -w / 2, 0, w / 2, w]) {
           const [x, z] = [p.x - p.dz * o, p.z + p.dx * o];
           if (!strips.some(([ax, az, bx, bz, half]) => toSeg(x, z, ax, az, bx, bz) < half)) continue;
-          least.set(cw.id, Math.min(least.get(cw.id) ?? Infinity, soffit));
+          least.set(cw.id, Math.min(least.get(cw.id) ?? Infinity, under - groundY(x, z)));
           over++;
         }
       }

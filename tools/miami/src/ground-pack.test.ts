@@ -12,6 +12,11 @@ import { miamiGroundY, type MiamiGroundField } from '../../../packages/shared/sr
 import { makeGroundField } from '../../../packages/shared/src/world/miami/ground-mesh';
 import { MIAMI_TILE, tileAt, tileKey } from '../../../packages/shared/src/world/miami/grid';
 import { MIAMI_DATA_DIR } from './data';
+import { COAST_PIECES } from '../../../packages/shared/src/world/miami/coast-data';
+import { COAST_LANDINGS } from '../../../packages/shared/src/world/miami/crossings-data';
+import { provideMiamiCoast } from '../../../packages/shared/src/world/miami/coast-provide';
+import { MIAMI_LANDS } from '../../../packages/shared/src/world/miami/lands';
+import { coastGrid, coastSigned } from '../../../packages/shared/src/world/coast-grid';
 
 const dir = join(MIAMI_DATA_DIR, 'ground');
 const bin = readFileSync(join(dir, 'ground.bin'));
@@ -167,9 +172,71 @@ describe('ground tables (#1338)', () => {
   });
 
   it('leaves tiles with no land out, and open water at the datum fallback', () => {
-    const w = miamiToWorld(-2000, -1900); // open Biscayne Bay between Brickell and the islands, no DEM land within reach
+    // Open Biscayne Bay south of the Venetian Islands, no land within reach. (-2000, -1900) was, until the islet north of it,
+    // which the island mosaic clips out, got the datum fill (ground.py `noDem`) and brought its tile into the table.
+    const w = miamiToWorld(-2000, -2100);
     expect(field.tiles.has(tileKey(tileAt(w.x, w.z).tx, tileAt(w.x, w.z).tz))).toBe(false);
     expect(miamiGroundY(w.x, w.z, field)).toBe(0);
+  });
+
+  // #1338 part 2: the DEMs' extents end on land (north of the South Beach mosaic, South Pointe, the islets). The table
+  // held sea level there, a metre under the datum it meets where a tile is left out: a step on land at the tile's edge.
+  it('past every DEM\'s extent, holds land at the datum, never at sea level, with no step where a tile is left out', () => {
+    provideMiamiCoast(COAST_PIECES, COAST_LANDINGS);
+    const grids = MIAMI_LANDS.map((l) => ({ l, g: coastGrid(l.outline!) }));
+    const inland = (x: number, z: number, by: number) =>
+      grids.some(({ l, g }) => x > l.west && x < l.east && z > l.north && z < l.south && coastSigned(g, x, z, by) <= -by);
+    const step = index.meta.stepM;
+    const sea = navd88ToGameY(MSL_NAVD88);
+    let edges = 0;
+    let low = 0;
+    let land = 0;
+    for (const t of index.tiles) {
+      const { tx, tz } = { tx: t.tx + tileAt(MIAMI_ORIGIN.x, MIAMI_ORIGIN.z).tx, tz: t.tz + tileAt(MIAMI_ORIGIN.x, MIAMI_ORIGIN.z).tz };
+      const [x0, z0] = [tx * MIAMI_TILE, tz * MIAMI_TILE];
+      // Every 16 m: land 12 m in from the coast (past the shore's own fade) never sits at sea level.
+      for (let j = 0; j <= 64; j += 4)
+        for (let i = 0; i <= 64; i += 4) {
+          const [x, z] = [x0 + i * step, z0 + j * step];
+          if (!inland(x, z, 12)) continue;
+          land++;
+          if (miamiGroundY(x, z, field) < sea + 0.05) low++;
+        }
+      // A border sample on land whose neighbour tile is left out reads what the game reads there: the datum.
+      for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+        if (field.tiles.has(tileKey(tx + dx, tz + dz))) continue;
+        for (let k = 0; k <= 64; k++) {
+          const x = x0 + (dx === 0 ? k * step : dx > 0 ? MIAMI_TILE : 0);
+          const z = z0 + (dz === 0 ? k * step : dz > 0 ? MIAMI_TILE : 0);
+          if (!inland(x, z, 4)) continue;
+          edges++;
+          expect(Math.abs(miamiGroundY(x - dx * 1e-3, z - dz * 1e-3, field)), `${x}, ${z}`).toBeLessThan(0.01);
+        }
+      }
+    }
+    expect(land).toBeGreaterThan(10_000);
+    expect(edges).toBeGreaterThan(100);
+    expect(low).toBe(0);
+  });
+
+  // #1338 part 2 spot checks (game y on the shipped surface; the 4 m DEM cells round each read within 0.1 m of these).
+  it('reads Ocean Drive at 8th, 10th and 12th, Brickell Avenue at SE 8th and 13th, and Watson Island\'s median as the DEM does', () => {
+    const y = (x: number, z: number) => miamiGroundY(x, z, field);
+    // The street centrelines' crossings (streets.json), world metres.
+    expect(y(4572.42, -8553.36)).toBeCloseTo(0.966, 1); // Ocean Drive and 8th Street: 1.59 m NAVD88
+    expect(y(4623.66, -8822.61)).toBeCloseTo(0.996, 1); // and 10th Street
+    expect(y(4672.52, -9077.05)).toBeCloseTo(1.135, 1); // and 12th Street
+    expect(y(-1396.52, -7212.57)).toBeCloseTo(2.389, 1); // Brickell Avenue and SE 8th Street: 3.0 m NAVD88
+    expect(y(-1495.44, -6713.19)).toBeCloseTo(-0.055, 1); // and SE 13th Street: 0.53 m NAVD88, the DEM's own low
+    provideMiamiCoast(COAST_PIECES, COAST_LANDINGS);
+    const watson = MIAMI_LANDS.find((l) => l.name === 'Watson Island')!;
+    const g = coastGrid(watson.outline!);
+    const hs: number[] = [];
+    for (let x = watson.west; x < watson.east; x += 8)
+      for (let z = watson.north; z < watson.south; z += 8) if (coastSigned(g, x, z, 12) <= -12) hs.push(y(x, z) - navd88ToGameY(0));
+    hs.sort((a, b) => a - b);
+    expect(hs.length).toBeGreaterThan(1000);
+    expect(Math.abs(hs[hs.length >> 1]! - 1.71)).toBeLessThan(0.15);
   });
 
   it('is stored against packet-local tile indices, so a whole-tile move of the origin leaves it alone', () => {
