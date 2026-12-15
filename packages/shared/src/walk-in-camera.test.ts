@@ -1,8 +1,10 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { initPhysics } from './physics';
+import { cameraSlipsPast, initPhysics } from './physics';
 import { Simulation } from './sim';
 import { walkInRoomAt } from './walk-in';
 import { CITY } from './world/city';
+import { CITY_WITH_BASE } from './world/military';
+import { MIAMI_TRUNK_RADIUS } from './world/miami/street-trees';
 
 beforeAll(async () => {
   await initPhysics();
@@ -67,5 +69,34 @@ describe('Physics.sphereCast', () => {
     expect(t).toBeGreaterThan(toWall - 1);
     // Straight up from the street, nothing.
     expect(sim.physics.sphereCast(f.x + f.w, 1.5, f.z, 0, 1, 0, 3, 0.2)).toBe(3);
+  });
+});
+
+describe('cameraSlipsPast (tree trunks never pull the camera in)', () => {
+  it('lets the camera through every tree trunk and thin post', () => {
+    // Miami's street trees (MIAMI_TRUNK_RADIUS 0.2, the regression: exactly THIN used to stop it), a hand-placed palm,
+    // a hammock tree, a big Isla Larga oak, a lamp post and a square sign post.
+    for (const radius of [0.2, 0.24, 0.3, 0.45, 0.12]) expect(cameraSlipsPast({ radius, halfHeight: 1.5 })).toBe(true);
+    expect(cameraSlipsPast({ box: { x: 0.1, y: 1.5, z: 0.1 } })).toBe(true);
+  });
+
+  it('still stops at square pillars, wide round tanks and flat discs', () => {
+    expect(cameraSlipsPast({ box: { x: 0.3, y: 1.5, z: 0.3 } })).toBe(false);
+    expect(cameraSlipsPast({ radius: 0.6, halfHeight: 2 })).toBe(false);
+    expect(cameraSlipsPast({ radius: 0.4, halfHeight: 0.1 })).toBe(false);
+  });
+
+  it("sweeps past Miami's street-tree trunks but not a wide post", () => {
+    const sim = new Simulation(CITY_WITH_BASE);
+    const { physics } = sim;
+    expect(physics.openZone('miami')).toBe(true);
+    // High over open sea, so only the posts are in the way: a street tree's trunk, then 6 m on a 0.6 m post.
+    const [x, y, z] = [0, 300, -2000];
+    expect(physics.addZonePosts('miami', -7, [{ x: x + 4, y: y - 3, z, radius: MIAMI_TRUNK_RADIUS, height: 6 }])).toBe(true);
+    expect(physics.sphereCast(x, y, z, 1, 0, 0, 12, 0.16)).toBe(12);
+    // A ray still meets the trunk (cars, people and shots do).
+    expect(physics.raycast(x, y, z, 1, 0, 0, 12)?.t).toBeCloseTo(4 - MIAMI_TRUNK_RADIUS, 1);
+    expect(physics.addZonePosts('miami', -8, [{ x: x + 10, y: y - 3, z, radius: 0.6, height: 6 }])).toBe(true);
+    expect(physics.sphereCast(x, y, z, 1, 0, 0, 12, 0.16)).toBeLessThan(10);
   });
 });

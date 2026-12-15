@@ -5688,6 +5688,8 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   const faceScale = new THREE.Vector3();
   let shoulderCam = false;
   const cameraCollision = new CameraCollision();
+  /** The same for the camera behind a vehicle or aircraft (its own eased state: the on-foot one resets in a vehicle). */
+  const vehicleCameraCollision = new CameraCollision();
   const camTarget = new THREE.Vector3();
   const camWanted = new THREE.Vector3();
   // On foot the destroyer's deck and superstructure keep the camera out (walking her deck); aboard, her stations' views pass through her.
@@ -6978,17 +6980,11 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       if (t < 1 && length > 0) camera.position.lerpVectors(camTarget, camera.position, Math.max(MIN_DISTANCE / length, t - 0.8 / length));
     }
     if (!firstPerson && !onFootCam && (flying || zoomedOut)) {
-      // Pull in along the same line to just short of the first wall, glass or piece of furniture behind.
-      const dx = camera.position.x - target.x;
-      const dy = camera.position.y - target.y;
-      const dz = camera.position.z - target.z;
-      const length = Math.hypot(dx, dy, dz);
-      const hit = length > 0.01 ? sim.physics.raycast(target.x, target.y, target.z, dx / length, dy / length, dz / length, length, inside || undefined) : null;
-      if (hit) {
-        const t = Math.max(0.2, hit.t - 0.25) / length;
-        camera.position.set(target.x + dx * t, target.y + dy * t, target.z + dz * t);
-      }
-    }
+      // Pull in along the same line to just short of the first wall, slab or piece of furniture behind, easing back out
+      // once clear. The same ball sweep as on foot: tree trunks, posts, people and vehicles don't stop it, so driving
+      // past a row of palms doesn't make the camera flick in and out.
+      vehicleCameraCollision.boomPoint(sphereCast, target, camWanted.copy(camera.position), frameDt, camera.position);
+    } else vehicleCameraCollision.reset();
     // Inside the gaming room the orbit camera stays within its walls and ceiling.
     if (casino) {
       camera.position.x = Math.max(CASINO_BOUNDS.west + 0.4, Math.min(CASINO_BOUNDS.east - 0.4, camera.position.x));

@@ -234,16 +234,33 @@ const ARCH_RAY = 40;
 /** A body's floor and roof probes: its middle and its four sides (as fractions of its radius). */
 const ARCH_PROBES: readonly (readonly [number, number])[] = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]];
 
-/** Half-width (m) under which an upright post, pole or trunk doesn't stop sphereCast. */
+/** Half-width (m) under which an upright post or pole (a square one included) doesn't stop sphereCast. */
 const THIN = 0.2;
-/** A post, pole or trunk: an upright cuboid, cylinder or capsule thinner than THIN both ways across. */
+/**
+ * Radius (m) under which an upright round post doesn't stop sphereCast: every tree trunk (Miami's street trees and the
+ * palms are 0.2 to 0.3 m, a big oak up to about 0.45). A third-person camera that snaps in each time a trunk passes
+ * between it and the player is worse than one that slips past a trunk; a square pillar this wide still stops it.
+ */
+const TRUNK = 0.5;
+/** A collider's shape, as cameraSlipsPast reads it: a box's half-extents, or a round post's radius and half-height. */
+export type PostShape = { box: { x: number; y: number; z: number } } | { radius: number; halfHeight: number };
+/**
+ * Whether the camera's sweep goes through this shape: a post, pole or trunk. An upright box thinner than THIN both ways
+ * across, or an upright cylinder or capsule thinner than TRUNK (a flat disc such as a turntable, however small, stops it).
+ */
+export function cameraSlipsPast(shape: PostShape): boolean {
+  if ('box' in shape) return shape.box.x < THIN && shape.box.z < THIN && shape.box.y > shape.box.x;
+  return shape.radius < THIN || (shape.radius < TRUNK && shape.halfHeight > shape.radius);
+}
+/** A post, pole or trunk (cameraSlipsPast) for a Rapier collider. */
 function thin(c: RAPIER.Collider): boolean {
   const type = c.shapeType();
   if (type === RAPIER.ShapeType.Cuboid || type === RAPIER.ShapeType.RoundCuboid) {
     const e = c.halfExtents();
-    return !!e && e.x < THIN && e.z < THIN && e.y > e.x;
+    return !!e && cameraSlipsPast({ box: e });
   }
-  if (type === RAPIER.ShapeType.Cylinder || type === RAPIER.ShapeType.Capsule || type === RAPIER.ShapeType.Ball) return c.radius() < THIN;
+  if (type === RAPIER.ShapeType.Cylinder || type === RAPIER.ShapeType.Capsule) return cameraSlipsPast({ radius: c.radius(), halfHeight: c.halfHeight() });
+  if (type === RAPIER.ShapeType.Ball) return c.radius() < THIN;
   return false;
 }
 const IDENTITY = { x: 0, y: 0, z: 0, w: 1 } as const;
@@ -3242,8 +3259,8 @@ export class PhysicsWorld {
    * How far a ball of `radius` can travel from `o` along the unit direction `d` (at most `max`) before it touches
    * something solid you can see: ground, buildings, wall chunks, slabs, furniture, glass and rubble. Never people,
    * vehicles (they come and go, and a camera popping in for every passing car is worse than one clipping a bumper),
-   * railings, the invisible walls that keep cars and boats in, or anything thinner than THIN (posts, poles, trunks: a
-   * camera pumping in every time a lamp post passes behind is worse than one that slips past it). The third-person camera rides on it, so it stops
+   * railings, the invisible walls that keep cars and boats in, or posts, poles and tree trunks (cameraSlipsPast: a
+   * camera pumping in every time a lamp post or a palm passes behind is worse than one that slips past it). The third-person camera rides on it, so it stops
    * short of a wall instead of seeing through it. A ball that starts in something can still move out of it.
    */
   /** `decks`: ships' decks stop it too (a walker's camera on the destroyer; her stations' cameras pass through her). */
