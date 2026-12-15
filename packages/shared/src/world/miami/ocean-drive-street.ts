@@ -220,38 +220,39 @@ const DASH = [3, 9] as const;
 
 /**
  * A bike symbol and its arrow, as quads in the symbol's own frame (x right, z along its reading direction, centred on
- * the bicycle): two wheels as 10-sided rings, the frame and the rider in bars, and the arrow 1.4 m ahead.
+ * the bicycle): two wheels as 28-sided elliptical rings, the frame and the rider in bars, and the arrow 1.4 m ahead.
  */
-function bikeSymbol(): number[][] {
+export function bikeSymbol(): number[][] {
   const q: number[][] = [];
   const bar = (ax: number, az: number, bx: number, bz: number, w: number): void => {
     const l = Math.hypot(bx - ax, bz - az) || 1;
     const [nx, nz] = [(-(bz - az) / l) * (w / 2), ((bx - ax) / l) * (w / 2)];
     q.push([ax - nx, az - nz, bx - nx, bz - nz, bx + nx, bz + nz, ax + nx, az + nz]);
   };
-  const ring = (cz: number, r: number, w: number): void => {
-    for (let k = 0; k < 10; k++) {
-      const [a, b] = [(k / 10) * Math.PI * 2, ((k + 1) / 10) * Math.PI * 2];
-      const [ri, ro] = [r - w / 2, r + w / 2];
-      q.push([Math.sin(a) * ri, cz + Math.cos(a) * ri, Math.sin(b) * ri, cz + Math.cos(b) * ri, Math.sin(b) * ro, cz + Math.cos(b) * ro, Math.sin(a) * ro, cz + Math.cos(a) * ro]);
+  // Painted on the road the symbol is stretched along travel (read from a low eye): wheels are ellipses 0.2 m across.
+  const ring = (cz: number, rx: number, rz: number, w: number, n = 28): void => {
+    for (let k = 0; k < n; k++) {
+      const [a, b] = [(k / n) * Math.PI * 2, ((k + 1) / n) * Math.PI * 2];
+      const [xi, zi, xo, zo] = [rx - w / 2, rz - w / 2, rx + w / 2, rz + w / 2];
+      q.push([Math.sin(a) * xi, cz + Math.cos(a) * zi, Math.sin(b) * xi, cz + Math.cos(b) * zi, Math.sin(b) * xo, cz + Math.cos(b) * zo, Math.sin(a) * xo, cz + Math.cos(a) * zo]);
     }
   };
-  // Painted on the road the symbol is stretched along travel (read from a low eye): wheels as ellipses 0.3 x 0.45 m.
-  const stretch = (n: number): void => {
-    for (let i = q.length - n; i < q.length; i++) for (let k = 0; k < 8; k += 2) q[i]![k] = q[i]![k]! * 0.66;
+  // A filled disc (the rider's head) as a fan of quads, 16 sides.
+  const disc = (cz: number, rx: number, rz: number, n = 16): void => {
+    for (let k = 0; k < n; k++) {
+      const [a, b] = [(k / n) * Math.PI * 2, ((k + 1) / n) * Math.PI * 2];
+      q.push([0, cz, Math.sin(a) * rx, cz + Math.cos(a) * rz, Math.sin(b) * rx, cz + Math.cos(b) * rz, 0, cz]);
+    }
   };
-  ring(-0.55, 0.45, 0.08);
-  stretch(10);
-  ring(0.55, 0.45, 0.08);
-  stretch(10);
-  // Frame: chainstay to pedals, down tube, top tube, seat post, fork; the rider's body and head.
-  bar(0, -0.55, 0, 0, 0.07);
-  bar(0, 0, 0, 0.45, 0.07);
-  bar(0, 0.45, 0, 0.55, 0.07);
-  bar(0, -0.1, 0, 0.4, 0.09);
-  bar(-0.16, 0.6, 0.16, 0.6, 0.06);
-  bar(0, 0.2, 0, 0.95, 0.12);
-  bar(-0.11, 1.1, 0.11, 1.1, 0.2);
+  ring(-0.62, 0.17, 0.46, 0.07);
+  ring(0.62, 0.17, 0.46, 0.07);
+  // Frame between the hubs, the handlebar, then the rider: torso leaning forward, arms to the bars, head ahead.
+  bar(0, -0.62, 0, 0.62, 0.06);
+  bar(-0.25, 0.5, 0.25, 0.5, 0.06);
+  bar(0, -0.15, 0, 0.55, 0.2);
+  bar(-0.06, 0.45, -0.22, 0.5, 0.06);
+  bar(0.06, 0.45, 0.22, 0.5, 0.06);
+  disc(0.78, 0.09, 0.1);
   // The arrow: a shaft and a head.
   bar(0, 1.55, 0, 2.25, 0.12);
   q.push([-0.28, 2.15, 0, 2.6, 0, 2.6, 0.28, 2.15]);

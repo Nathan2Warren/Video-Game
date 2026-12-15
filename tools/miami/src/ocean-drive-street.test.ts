@@ -11,7 +11,7 @@ import { OCEAN_DRIVE_BLOCKS } from '../../../packages/shared/src/world/miami/oce
 import { decodeBlockout } from '../../../packages/shared/src/world/miami/blockout';
 import { MIAMI_BLOCKOUT_DATA } from '../../../packages/shared/src/world/miami/blockout-data';
 import { heroKeepOut } from '../../../packages/shared/src/world/miami/hero-solids';
-import { OCEAN_DRIVE_SECTION, OD_GREEN, OD_WHITE, OdLine, oceanDriveKerbOffset, oceanDriveStreet, oceanDriveWestClearance, oceanDriveWestKerbAt, odSpans } from '../../../packages/shared/src/world/miami/ocean-drive-street';
+import { bikeSymbol, OCEAN_DRIVE_SECTION, OD_GREEN, OD_WHITE, OdLine, oceanDriveKerbOffset, oceanDriveStreet, oceanDriveWestClearance, oceanDriveWestKerbAt, odSpans } from '../../../packages/shared/src/world/miami/ocean-drive-street';
 import { OCEAN_DRIVE_STREET_INPUT } from '../../../packages/shared/src/world/miami/ocean-drive-street-data';
 import { MIAMI_FURNITURE_KINDS } from '../../../packages/shared/src/world/miami/street-furniture';
 import { Footprints } from '../../../packages/shared/src/world/miami/street-lights';
@@ -270,5 +270,16 @@ describe('Ocean Drive street finish (#1451)', () => {
     const w = miamiToLocal(4500, -8188);
     expect(Math.hypot(input.oneWay.at(-1)![0], input.oneWay.at(-1)![1])).toBeLessThan(40);
     expect(Number.isFinite(w.x)).toBe(true);
+  });
+});
+
+describe('bike lane symbol', () => {
+  it('draws round wheels: 28-sided rings, not the old 10-sided octagons', () => {
+    // 2 wheel rings (28) + head (16) + 5 bars + arrow shaft and head = 79 quads; the octagon version had 33.
+    const quads = bikeSymbol();
+    expect(quads.length).toBe(79);
+    // Every quad is a 4-point polygon in the symbol's frame, and the wheels stay inside the 0.7 m wide stencil.
+    for (const q of quads) expect(q).toHaveLength(8);
+    expect(Math.max(...quads.flatMap((q) => [q[0]!, q[2]!, q[4]!, q[6]!].map(Math.abs)))).toBeLessThan(0.4);
   });
 });
