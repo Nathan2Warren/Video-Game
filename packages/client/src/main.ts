@@ -51,7 +51,7 @@ import { WadersView } from './waders-view';
 import { BirdsView } from './birds-view';
 import { DogsView } from './dogs-view';
 import { DogVoices } from './audio/dog-voices';
-import { DogAct, HitZone, isDogId, meleeTarget, STOMP_DOG_DISTANCE, type DogSnapshot } from '@game/shared';
+import { DogAct, HitZone, isDogId, meleeTarget, type DogSnapshot } from '@game/shared';
 import { ROBOT_CAM_BACK, ROBOT_CAM_UP, ROBOT_LOOK_MAX, ROBOT_LOOK_MIN, robotLook, DRONE_REMOTES, DRONE_SPECS, DroneKind, DroneState, ROBOT_GUN, ROBOT_PITCH_MAX, ROBOT_PITCH_MIN, droneBattery, droneSignal, type Drone } from '@game/shared';
 import { dogPrompt, stompable } from './dog-prompt';
 import { fortGunPrompt } from './fort-gun-prompt';
@@ -2567,7 +2567,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   /** For tests: the stomps seen start, and the ticks the boot came down. */
   let stompsSeen = 0;
   let stompLandings = 0;
-  const stompTemp = { dog: new THREE.Vector3(), eye: new THREE.Vector3(), look: new THREE.Vector3(), quat: new THREE.Quaternion(), cut: new THREE.Quaternion() };
+  const stompTemp = { eye: new THREE.Vector3(), look: new THREE.Vector3(), quat: new THREE.Quaternion(), cut: new THREE.Quaternion() };
   const marketView = new MarketView(profile.tier !== 'low');
   world.scene.add(marketView.group);
   /** Harbor Key basketball: the court and its ball, and the scoreboard, meter and prompts. */
@@ -4286,6 +4286,8 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
         // The head-stomp finisher begins: both play the timeline from here (the head bursts when the kill arrives).
         if (s.kind === 'stomp') {
           stomps.start(s.attacker, s.target);
+          // Re-key the idle bones once to clear any held upper-body pose.
+          locomotion.get(s.attacker)?.resync();
           stompsSeen++;
           if (s.attacker === playerId) stompLock = 0;
           continue;
@@ -7070,7 +7072,8 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       camera.position.fromArray(debug.view);
       camera.lookAt(debug.view[3]!, debug.view[4]!, debug.view[5]!);
     }
-    // The head-stomp finisher's cut: a low three-quarter shot, over the shoulder as the boot rises, pushed in on the head as it lands.
+    // The camera and rig must sample the same instant, even on a long frame.
+    stomps.update(frameDt);
     const ownStomp = stomps.timeOf(playerId);
     const stomper = ownStomp !== null && !debug.view && !firstPerson ? avatars.get(playerId) : undefined;
     if (stomper && ownStomp !== null) {
@@ -7083,8 +7086,6 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
         const rz0 = fx0;
         const at = (p: readonly number[], out: THREE.Vector3): THREE.Vector3 => out.set(stomper.position.x + rx0 * p[0]! + fx0 * p[2]!, stomper.position.y + p[1]!, stomper.position.z + rz0 * p[0]! + fz0 * p[2]!);
         const eye = at(shot.eye, stompTemp.eye);
-        eye.x += Math.sin(ownStomp * 83) * shot.shake;
-        eye.y += Math.cos(ownStomp * 71) * shot.shake;
         // From our own view to the cut's: the position and the aim each eased by the shot's weight.
         stompTemp.quat.copy(camera.quaternion);
         camera.position.lerp(eye, shot.weight);
@@ -7607,7 +7608,6 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     }
     for (const id of mortarSetAt.keys()) if (!remotes.some((p) => p.id === id)) mortarSetAt.delete(id);
     if (predictor?.state && selfSnap && selfSnap.health > 0 && !selfSnap.down) layMortar(playerId, selfSnap.weapon, predictor.state, mortarAimer.set(performance.now() / 1000), input.yaw, input.pitch);
-    stomps.update(frameDt);
     jetWingSounds = [];
     for (const [id, loco] of locomotion) {
       const avatar = avatars.get(id);
@@ -7783,7 +7783,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     };
     for (const p of remotes) {
       const avatar = avatars.get(p.id);
-      if (care?.holds.some(h => h.player === p.id)) {
+      if (stomps.has(p.id) || care?.holds.some(h => h.player === p.id)) {
         weapons.remove(p.id);
         continue;
       }
@@ -7803,7 +7803,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       } else if (!seatings.has(p.id)) weapons.remove(p.id);
     }
     const myBall = holding(playerId);
-    if (care?.holds.some(h => h.player === playerId)) weapons.remove(playerId);
+    if (stomps.has(playerId) || care?.holds.some(h => h.player === playerId)) weapons.remove(playerId);
     else if (mine && locomotion.has(playerId) && swimmers.has(playerId) && predictor?.state && !predictor.state.vehicle && canSpearfish(predictor.state) && (modes.get(playerId) ?? 'anim') === 'anim') weapons.speargun(playerId, mine, input.pitch, frameDt);
     else if (mine && rodReady() && !seatings.has(playerId) && (modes.get(playerId) ?? 'anim') === 'anim') weapons.rod(playerId, mine, fishingView.rodPose(playerId, mine.position.x, mine.position.z, mine.rotation.y, castFrom >= 0 ? Math.min(1, (localTick - castFrom) / (CAST_CHARGE_SECONDS * TICK_HZ)) : null));
     else if (mine && locomotion.has(playerId) && !swimmers.has(playerId) && !riderFrames.has(playerId) && !seatings.has(playerId) && !onLedge(predictor?.state ?? {}) && !isWing(predictor?.state ?? {}) && !(predictor?.state && onLadder(predictor.state)) && (modes.get(playerId) ?? 'anim') === 'anim') {
@@ -7815,8 +7815,6 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     } else if (!seatings.has(playerId)) weapons.remove(playerId);
     // Both hands on the door and the driver: no gun.
     for (const id of jackers.keys()) weapons.remove(id);
-    // Both hands on the dog, a boot on its head: no gun.
-    for (const id of stomps.players) weapons.remove(id);
     weapons.update(frameDt);
     if (care) for (const h of care.holds) {
       if (!helping(h.action) || stomps.timeOf(h.player) !== null) continue;
@@ -7825,7 +7823,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       const patient = ragdolls.pelvis(`p${h.target}`, pelvis) ?? avatars.get(h.target)?.position;
       if (patient) poseRescue(helper, patient, h.action === 'drag');
     }
-    // The head-stomp's body, over the clips and the guns' arms.
+    // Both arms belong to the stomp for the whole move.
     for (const id of stomps.players) {
       const avatar = avatars.get(id);
       const t = stomps.timeOf(id);
@@ -7834,11 +7832,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
         dropStompPose(avatar);
         continue;
       }
-      const heading = avatar.rotation.y;
-      // Where the server pinned the dog: STOMP_DOG_DISTANCE ahead of them, facing them.
-      stompTemp.dog.set(avatar.position.x - Math.sin(heading) * STOMP_DOG_DISTANCE, avatar.position.y, avatar.position.z - Math.cos(heading) * STOMP_DOG_DISTANCE);
-      stompTemp.dog.y += 0.4;
-      poseStomp(avatar, heading, t, stompTemp.dog);
+      poseStomp(avatar, avatar.rotation.y, t);
     }
     stompLandings += stomps.takeLanded().length;
     for (const [id, m] of laidMortars) mortarView.lay(id, m.x, m.y, m.z, m.yaw, mortarAim(m.x, m.y, m.z, m.yaw, m.pitch, mortarGround).pitch, m.set);

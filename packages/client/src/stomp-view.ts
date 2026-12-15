@@ -1,104 +1,88 @@
-import { STOMP_IMPACT_TICKS, STOMP_TICKS, TICK_DT } from '@game/shared';
+import { STOMP_DOG_DISTANCE, STOMP_IMPACT_TICKS, STOMP_TICKS, TICK_DT } from '@game/shared';
 
-/**
- * The head-stomp finisher's timeline, as the clients play it (the server's part is Combat.stomp: it pins the dog and
- * kills it at STOMP_IMPACT_TICKS). It starts when the 'stomp' swing arrives and runs STOMP_SECONDS: the stomper grabs the
- * dog by the scruff, hauls it onto its mark, lifts a boot over its head and drives it down; the head bursts as it lands;
- * the boot grinds a moment and lets go. Everything here is pure (the pose is stomp-pose.ts, the camera cut is main.ts),
- * so the timing can be tested without a renderer.
- */
-
-/** The whole finisher, s. */
+/** Local choreography from the server's start event. The pose and camera sample the same clock, in seconds. */
 export const STOMP_SECONDS = STOMP_TICKS * TICK_DT;
 /** When the server kills the dog, s into it. The boot lands a hair sooner, so the burst (which arrives with the kill) follows it. */
 export const STOMP_KILL_SECONDS = STOMP_IMPACT_TICKS * TICK_DT;
 export const STOMP_CONTACT = STOMP_KILL_SECONDS - 0.04;
 
-/** Seconds at which each beat of the stomp starts. */
 export const BEATS = {
-  /** Reaching down, hands on the dog's scruff, the body folding over it. */
-  grab: 0,
-  /** Hands let go, the right boot rising. */
-  lift: 0.46,
-  /** The boot hangs over its head. */
-  poise: 0.7,
-  /** Down, fast. */
-  slam: 0.76,
-  /** Weight on it, grinding. */
-  grind: STOMP_CONTACT,
-  /** Boot comes off, the body straightens. */
-  release: 1.12,
+  brace: 0.32,
+  lift: 0.41,
+  poise: 0.65,
+  slam: STOMP_CONTACT - 0.13,
+  settle: STOMP_KILL_SECONDS + 0.18,
+  release: 1.15,
+  plant: STOMP_SECONDS - 0.1,
 } as const;
 
 const clamp01 = (x: number): number => Math.max(0, Math.min(1, x));
-const ease = (x: number): number => {
-  const t = clamp01(x);
-  return t * t * (3 - 2 * t);
-};
 const span = (t: number, from: number, to: number): number => clamp01((t - from) / (to - from));
 const mix = (a: number, b: number, k: number): number => a + (b - a) * k;
 
-/** How much of the pose is laid on the body: eased in over the first moments, out over the last. 0 outside the stomp. */
+function ramp(t: number, from: number, to: number): number {
+  const k = span(t, from, to);
+  return k * k * (3 - 2 * k);
+}
+
+/** Keep the pose in control through the return step, then blend the last few centimetres into the clip. */
 export function poseWeight(t: number): number {
-  if (t < 0 || t > STOMP_SECONDS) return 0;
-  return ease(span(t, 0, 0.2)) * (1 - ease(span(t, BEATS.release, STOMP_SECONDS)));
+  return ramp(t, 0, 0.2) * (1 - ramp(t, BEATS.plant - 0.06, STOMP_SECONDS));
 }
 
-/** How far the hands are on the dog (1 gripping its scruff, 0 not). */
 export function gripWeight(t: number): number {
-  return ease(span(t, 0.08, 0.34)) * (1 - ease(span(t, BEATS.lift, BEATS.lift + 0.14)));
+  return ramp(t, 0.05, BEATS.brace) * (1 - ramp(t, BEATS.lift - 0.04, BEATS.poise));
 }
 
-/**
- * Where the stomping boot's ankle goes, in the stomper's frame from their feet: how far ahead, how high, and how far
- * to the right (the boot is the right one). Rest is where it stands.
- */
-export function bootGoal(t: number): { fwd: number; up: number; right: number } {
-  const rest = { fwd: 0.02, up: 0.1, right: 0.1 };
-  const raised = { fwd: 0.4, up: 0.78, right: 0.08 };
-  const down = { fwd: 0.52, up: 0.26, right: 0.04 };
-  const grind = { fwd: 0.54, up: 0.17, right: 0.04 };
-  let a: typeof rest;
-  let b: typeof rest;
-  let k = 0;
-  if (t < BEATS.lift) { a = b = rest; }
-  else if (t < BEATS.poise) { a = rest; b = raised; k = ease(span(t, BEATS.lift, BEATS.poise)); }
-  else if (t < BEATS.slam) { a = b = raised; }
-  else if (t < BEATS.grind) { a = raised; b = down; k = span(t, BEATS.slam, BEATS.grind) ** 2; }
-  else if (t < BEATS.release) { a = down; b = grind; k = ease(span(t, BEATS.grind, BEATS.release)); }
-  else { a = grind; b = rest; k = ease(span(t, BEATS.release, STOMP_SECONDS)); }
-  return { fwd: mix(a.fwd, b.fwd, k), up: mix(a.up, b.up, k), right: mix(a.right, b.right, k) };
+// Measured on the skinned pit bull in the head-down part of 'eat'. Its crown extends well past
+// the head bone. Place the ball of the foot (9 cm ahead of the ankle) over the visible crown.
+const ANKLE_FORWARD = STOMP_DOG_DISTANCE - 0.72 - 0.09;
+
+/** Right ankle relative to its standing position. The heel leads on the way up, the toe clears on the way back. */
+export function bootGoal(t: number) {
+  const rise = ramp(t, BEATS.lift, BEATS.poise);
+  const extend = ramp(t, BEATS.lift + 0.07, BEATS.slam);
+  const strike = span(t, BEATS.slam, STOMP_CONTACT) ** 2;
+  // Hold contact briefly while the interpolated dog catches up with the impact event.
+  const press = ramp(t, STOMP_KILL_SECONDS + 0.055, BEATS.settle);
+  const back = ramp(t, BEATS.release, BEATS.plant);
+  const tuck = rise - extend;
+  const step = 4 * back * (1 - back);
+  return {
+    fwd: ANKLE_FORWARD * (extend - back) + 0.18 * (extend - strike) + 0.08 * tuck,
+    up: 0.1 + 0.7 * rise - 0.41 * strike - 0.26 * press + 0.19 * step - 0.03 * back,
+    right: 0.1 + 0.08 * tuck - 0.11 * (extend - back) + 0.06 * step,
+    pitch: -0.56 * tuck + 0.09 * (extend - strike) + 0.14 * step,
+  };
 }
 
-/** How far the trunk leans forward over the dog (rad): folded over for the grab, rocked back for the lift, driving down on it. */
-export function lean(t: number): number {
-  if (t < BEATS.lift) return mix(0, 0.62, ease(span(t, 0, 0.3)));
-  if (t < BEATS.slam) return mix(0.62, 0.05, ease(span(t, BEATS.lift, BEATS.poise)));
-  if (t < BEATS.grind) return mix(0.05, 0.5, span(t, BEATS.slam, BEATS.grind) ** 2);
-  return mix(0.5, 0.0, ease(span(t, BEATS.release, STOMP_SECONDS)));
+/** Drop into the brace, load the left leg, then let the hips follow the foot down and the shoulders follow the hips. */
+export function stompBody(t: number) {
+  const brace = ramp(t, 0, BEATS.brace) - ramp(t, BEATS.lift - 0.04, BEATS.poise);
+  const load = ramp(t, BEATS.brace, BEATS.poise) - ramp(t, BEATS.slam, STOMP_CONTACT + 0.05);
+  const drive = ramp(t, BEATS.slam - 0.04, STOMP_CONTACT + 0.06) - ramp(t, BEATS.release - 0.05, BEATS.plant);
+  const follow = ramp(t, BEATS.slam, STOMP_CONTACT + 0.1) - ramp(t, BEATS.release, BEATS.plant);
+  const returnStep = ramp(t, BEATS.release - 0.06, BEATS.release + 0.1) - ramp(t, BEATS.release + 0.1, BEATS.plant);
+  return {
+    drop: 0.29 * brace + 0.035 * load + 0.18 * drive + 0.045 * returnStep,
+    forward: -0.065 * brace - 0.035 * load + 0.07 * drive,
+    right: -0.09 * load + 0.025 * drive - 0.06 * returnStep,
+    lean: 1.21 * brace - 0.035 * load + 0.68 * follow,
+    twist: 0.3 * load - 0.16 * follow,
+    swing: load - 0.64 * follow,
+  };
 }
 
 type Vec = readonly [number, number, number];
-interface Key { t: number; eye: Vec; look: Vec }
-
-/**
- * The camera's cut, as keys of (right, up, forward) from the stomper's feet, in their heading: a low three-quarter shot
- * for the grab, over their shoulder as the boot goes up, pushed in close on the head for the slam.
- */
-const SHOT: readonly Key[] = [
-  { t: 0, eye: [1.5, 1.2, -0.6], look: [0, 0.5, 0.7] },
-  { t: 0.4, eye: [1.3, 0.9, -0.1], look: [0, 0.45, 0.7] },
-  { t: 0.7, eye: [1.15, 0.65, 0.25], look: [0, 0.45, 0.55] },
-  { t: BEATS.slam, eye: [1.0, 0.5, 0.35], look: [0, 0.3, 0.5] },
-  { t: STOMP_CONTACT, eye: [0.85, 0.38, 0.5], look: [0, 0.2, 0.5] },
-  { t: 1.2, eye: [0.95, 0.45, 0.55], look: [0, 0.2, 0.5] },
-  { t: STOMP_SECONDS, eye: [1.4, 1.1, 0.0], look: [0, 0.5, 0.6] },
-];
+// Stay wide enough to read the silhouette at the top, then follow the drop in a single low tracking shot.
+const WIDE = { eye: [1.7, 1.1, -0.58], look: [0, 0.59, 0.43] } as const;
+const HIGH = { eye: [1.88, 0.8, 0.22], look: [0, 0.87, 0.4] } as const;
+const LOW = { eye: [1.24, 0.47, 0.59], look: [0, 0.46, 0.37] } as const;
 
 /** How much of the camera is the cut's (1) and how much is the player's own (0): cut in fast, a longer ease back. */
 export function shotWeight(t: number): number {
   if (t < 0 || t > STOMP_SECONDS) return 0;
-  return ease(span(t, 0, 0.22)) * (1 - ease(span(t, 1.1, STOMP_SECONDS)));
+  return ramp(t, 0, 0.28) * (1 - ramp(t, BEATS.release, STOMP_SECONDS));
 }
 
 export interface Shot {
@@ -106,23 +90,24 @@ export interface Shot {
   eye: [number, number, number];
   look: [number, number, number];
   weight: number;
-  /** The landing's jolt on the view, m (decaying): move the camera by this much, any way. */
-  shake: number;
 }
 
 /** The camera for `t` seconds into a stomp. */
 export function stompShot(t: number): Shot {
-  const at = Math.max(0, Math.min(STOMP_SECONDS, t));
-  let i = 0;
-  while (i < SHOT.length - 2 && at >= SHOT[i + 1]!.t) i++;
-  const a = SHOT[i]!;
-  const b = SHOT[i + 1]!;
-  const k = ease(span(at, a.t, b.t));
-  const blend = (x: Vec, y: Vec): [number, number, number] => [mix(x[0], y[0], k), mix(x[1], y[1], k), mix(x[2], y[2], k)];
-  // The boot landing jolts the view and it settles over a third of a second.
-  const since = t - STOMP_CONTACT;
-  const shake = since >= 0 && since < 0.35 ? 0.05 * (1 - since / 0.35) ** 2 : 0;
-  return { eye: blend(a.eye, b.eye), look: blend(a.look, b.look), weight: shotWeight(t), shake };
+  const slide = ramp(t, 0.27, BEATS.poise) - ramp(t, BEATS.release, STOMP_SECONDS);
+  const push = ramp(t, BEATS.poise + 0.03, STOMP_CONTACT + 0.035) - ramp(t, BEATS.settle, STOMP_SECONDS);
+  const track = (wide: Vec, high: Vec, low: Vec): [number, number, number] => {
+    const axis = (i: 0 | 1 | 2) => mix(mix(wide[i], high[i], slide), low[i], push);
+    return [axis(0), axis(1), axis(2)];
+  };
+  const eye = track(WIDE.eye, HIGH.eye, LOW.eye);
+  const look = track(WIDE.look, HIGH.look, LOW.look);
+  // One downward kick and a smaller rebound, independent of frame rate or compass direction.
+  const phase = span(t, STOMP_CONTACT, STOMP_CONTACT + 0.22);
+  const kick = Math.sin(phase * 2 * Math.PI) * (1 - phase) ** 2;
+  eye[1] -= 0.09 * kick;
+  look[1] -= 0.13 * kick;
+  return { eye, look, weight: shotWeight(t) };
 }
 
 /** Who is stomping, and how far into it they are. */

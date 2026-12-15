@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { STOMP_IMPACT_TICKS, TICK_DT } from '@game/shared';
-import { BEATS, StompDirector, STOMP_CONTACT, STOMP_SECONDS, bootGoal, gripWeight, lean, poseWeight, shotWeight, stompShot } from './stomp-view';
+import { BEATS, StompDirector, STOMP_CONTACT, STOMP_SECONDS, bootGoal, gripWeight, poseWeight, shotWeight, stompBody, stompShot } from './stomp-view';
 
 describe('stomp timeline', () => {
   it('lands the boot just before the server kills the dog, inside the whole finisher', () => {
@@ -22,7 +22,8 @@ describe('stomp timeline', () => {
   it('grips the dog only before the boot goes up', () => {
     expect(gripWeight(0)).toBe(0);
     expect(gripWeight(0.34)).toBeGreaterThan(0.95);
-    expect(gripWeight(BEATS.lift + 0.2)).toBe(0);
+    expect(gripWeight(BEATS.lift + 0.1)).toBeGreaterThan(0);
+    expect(gripWeight(BEATS.poise)).toBe(0);
   });
 
   it('lifts the boot over the head, drives it down onto it, and takes it back', () => {
@@ -31,8 +32,10 @@ describe('stomp timeline', () => {
     const landed = bootGoal(STOMP_CONTACT);
     expect(raised.up).toBeGreaterThan(rest.up + 0.5);
     expect(landed.up).toBeLessThan(raised.up - 0.4);
-    // On the dog's head, ahead of them (the server's pinned head: STOMP_HEAD_DISTANCE).
-    expect(landed.fwd).toBeGreaterThan(0.5);
+    expect(bootGoal(BEATS.slam).up).toBeCloseTo(raised.up);
+    expect(bootGoal(STOMP_CONTACT + 0.06)).toEqual(landed);
+    expect(bootGoal(BEATS.settle).fwd).toBeCloseTo(landed.fwd);
+    expect(bootGoal((BEATS.release + BEATS.plant) / 2).up).toBeGreaterThan(bootGoal(BEATS.release).up + 0.1);
     const back = bootGoal(STOMP_SECONDS);
     expect(back.up).toBeCloseTo(rest.up, 3);
     expect(back.fwd).toBeCloseTo(rest.fwd, 3);
@@ -41,23 +44,27 @@ describe('stomp timeline', () => {
     expect(bootGoal(third).up - landed.up).toBeLessThan((raised.up - landed.up) * 0.6);
   });
 
-  it('folds over the dog for the grab, rocks back for the lift and drives down on it', () => {
-    expect(lean(0)).toBe(0);
-    expect(lean(BEATS.lift)).toBeGreaterThan(0.5);
-    expect(lean(BEATS.poise)).toBeLessThan(0.1);
-    expect(lean(STOMP_CONTACT)).toBeGreaterThan(0.4);
-    expect(lean(STOMP_SECONDS)).toBeCloseTo(0, 5);
+  it('takes the weight on the left, then drives the shoulders through after contact', () => {
+    expect(stompBody(0).lean).toBe(0);
+    expect(stompBody(BEATS.brace).lean).toBeGreaterThan(1);
+    const top = stompBody(BEATS.poise);
+    expect(top.lean).toBeLessThan(0.1);
+    expect(top.right).toBeLessThan(-0.05);
+    expect(stompBody(STOMP_CONTACT).drop).toBeGreaterThan(top.drop + 0.1);
+    expect(stompBody(BEATS.settle).lean).toBeGreaterThan(stompBody(STOMP_CONTACT).lean);
+    expect(stompBody(STOMP_SECONDS)).toEqual(stompBody(0));
   });
 
-  it('cuts in close and low on the head at the landing, and shakes only just after it', () => {
-    const wide = stompShot(0.05);
+  it('keeps the rise wide, tracks low for contact and settles after one kick', () => {
+    const wide = stompShot(BEATS.poise);
     const close = stompShot(STOMP_CONTACT);
-    const dist = (s: ReturnType<typeof stompShot>): number => Math.hypot(s.eye[0] - s.look[0], s.eye[1] - s.look[1], s.eye[2] - s.look[2]);
-    expect(dist(close)).toBeLessThan(dist(wide));
+    expect(wide.eye[0]).toBeGreaterThan(close.eye[0] + 0.4);
+    expect(wide.look[1]).toBeGreaterThan(0.8);
     expect(close.eye[1]).toBeLessThan(0.6);
-    expect(stompShot(STOMP_CONTACT - 0.05).shake).toBe(0);
-    expect(stompShot(STOMP_CONTACT + 0.02).shake).toBeGreaterThan(0.03);
-    expect(stompShot(STOMP_CONTACT + 0.4).shake).toBe(0);
+    const dip = stompShot(STOMP_CONTACT + 0.04);
+    const settled = stompShot(BEATS.settle);
+    expect(dip.look[1]).toBeLessThan(close.look[1] - 0.06);
+    expect(settled.look[1]).toBeCloseTo(close.look[1], 1);
   });
 });
 

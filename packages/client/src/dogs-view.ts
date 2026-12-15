@@ -229,13 +229,13 @@ export class DogsView {
   }
 
   /** The clip for what a dog is doing and how fast it goes, and the rate to play it at. */
-  static clipFor(d: Pick<DogSnapshot, 'act' | 'speed'>): { clip: Clip; rate: number } {
+  static clipFor(d: Pick<DogSnapshot, 'act' | 'speed'>): { clip: Clip; rate: number; start?: number } {
     // Scrabbling in the air, paddling in the water, squirming in someone's arms.
     if (d.act === DogAct.Thrown) return { clip: 'run', rate: 1.7 };
     if (d.act === DogAct.Swim) return { clip: 'walk', rate: SWIM_RATE * 1.6 };
     if (d.act === DogAct.Carried) return { clip: 'sit', rate: 1.4 };
-    // Held down under a boot: head to the ground, thrashing.
-    if (d.act === DogAct.Pinned) return { clip: 'eat', rate: 1.6 };
+    // Stay in the head-down part of the clip until contact.
+    if (d.act === DogAct.Pinned) return { clip: 'eat', rate: 1.4, start: 0.7 };
     if (d.speed >= RUN_FROM) return { clip: 'run', rate: Math.max(0.7, Math.min(1.4, d.speed / RUN_CLIP_SPEED)) };
     if (d.speed > DOG_STILL) return { clip: 'walk', rate: Math.max(0.6, Math.min(2.4, d.speed / DOG_WALK)) };
     switch (d.act) {
@@ -285,8 +285,9 @@ export class DogsView {
       const key = `d${d.id}`;
       const mode = this.ragdolls && view.model && d.act !== DogAct.Carried && d.act !== DogAct.Thrown ? this.ragdolls.track(key, view.root, { id: d.id, x: d.x, y: d.y, z: d.z, yaw: d.yaw, alive: d.health > 0, down: d.down, tick }, dt) : 'anim';
       if (mode !== 'limp' && view.mixer) {
-        const { clip, rate } = DogsView.clipFor(d);
-        this.play(view, clip, rate, d.id);
+        const { clip, rate, start } = DogsView.clipFor(d);
+        // A pin needs the same starting pose even if the dog was already sniffing with this clip.
+        this.play(view, clip, rate, d.id, was !== d.act || view.playing !== clip ? start : undefined);
         view.mixer.update(dt);
         this.ragdolls?.afterAnimation(key);
       }
@@ -296,15 +297,18 @@ export class DogsView {
     this.drawn = near.length;
   }
 
-  private play(view: View, clip: Clip, rate: number, id: number): void {
+  private play(view: View, clip: Clip, rate: number, id: number, start?: number): void {
     const next = view.actions.get(clip) ?? view.actions.get('idle');
     if (!next) return;
     next.timeScale = rate;
-    if (view.playing === clip) return;
+    if (view.playing === clip) {
+      if (start !== undefined) next.time = start;
+      return;
+    }
     const last = view.playing ? view.actions.get(view.playing) : undefined;
     next.reset();
     // Every dog out of step with the next (a pack walking in step looks wrong).
-    if (clip !== 'sit') next.time = (id * 0.37) % next.getClip().duration;
+    if (clip !== 'sit') next.time = start ?? (id * 0.37) % next.getClip().duration;
     next.play();
     if (last && last !== next) last.crossFadeTo(next, FADE, false);
     view.playing = clip;
