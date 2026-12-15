@@ -26,3 +26,10 @@ export const MIAMI_HEROES: readonly MiamiHero[] = [
   // The rest of Ocean Drive's west side: generic Deco records (tools/miami/src/frontage.ts) until each gets a photo-first one.
   ...OCEAN_DRIVE_FRONTAGE,
 ];
+
+// The kit has already reserved these landmarks. Include them in the hero
+// bake and collisions without claiming the same footprint twice in the classifier.
+export const MIAMI_FACADE_HEROES: readonly MiamiHero[] = [
+  ...MIAMI_HEROES,
+  { key: 'colonie-theatre', buildingId: 'sb-w589360337' },
+];

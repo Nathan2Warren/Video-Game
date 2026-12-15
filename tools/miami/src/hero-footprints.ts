@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 import type { FacadeShape, FaceSpec } from '../../../packages/shared/src/world/miami/deco-facade.ts';
 import { tileKey, tileOfCell } from '../../../packages/shared/src/world/miami/grid.ts';
 import { miamiToLocal } from '../../../packages/shared/src/world/miami/frame.ts';
-import { MIAMI_HEROES } from '../../../packages/shared/src/world/miami/hero-list.ts';
+import { MIAMI_FACADE_HEROES } from '../../../packages/shared/src/world/miami/hero-list.ts';
 import { loadBuildings, MIAMI_DATA_DIR, MIAMI_DATA_FRAME, type MiamiBuilding, type Pt } from './data.ts';
 
 export const HERO_FOOTPRINTS_FILE = join(MIAMI_DATA_DIR, 'hero-footprints.json');
@@ -33,15 +33,15 @@ export interface HeroFootprintDoc {
   items: { id: string; outline: Pt[]; roofM: number; groundNavd88?: number }[];
 }
 
-/** The hero footprints, in MIAMI_HEROES order. Throws if a hero's id is not in buildings.json. */
+/** The hero footprints, in MIAMI_FACADE_HEROES order. Throws if a hero's id is not in buildings.json. */
 export function heroFootprints(buildings: readonly MiamiBuilding[] = loadBuildings().items): HeroFootprintDoc {
   const byId = new Map(buildings.map((b) => [b.id, b]));
-  const items = MIAMI_HEROES.map((h) => {
+  const items = MIAMI_FACADE_HEROES.map((h) => {
     const b = byId.get(h.buildingId);
     if (!b) throw new Error(`hero ${h.key}: footprint ${h.buildingId} is not in buildings.json`);
     return { id: b.id, outline: b.outline.map(local), roofM: b.roofM, ...(typeof b.groundNavd88 === 'number' ? { groundNavd88: b.groundNavd88 } : {}) };
   });
-  return { meta: { source: 'assets/miami/buildings.json, MIAMI_HEROES ids (OpenStreetMap outlines via Overture, NOAA 2021 LiDAR roofs)', frame: MIAMI_DATA_FRAME, command: HERO_FOOTPRINTS_COMMAND }, items };
+  return { meta: { source: 'assets/miami/buildings.json, MIAMI_FACADE_HEROES ids (OpenStreetMap outlines via Overture, NOAA 2021 LiDAR roofs)', frame: MIAMI_DATA_FRAME, command: HERO_FOOTPRINTS_COMMAND }, items };
 }
 
 /** The file's text: one footprint per line, so a re-traced outline shows as a one-line diff. */

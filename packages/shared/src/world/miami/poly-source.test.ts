@@ -6,6 +6,7 @@ import { MIAMI_GROUND_DATUM, MIAMI_GROUND_FIELD, miamiBaseY } from './ground';
 import { miamiTestHill } from './ground-mesh';
 import { MIAMI_HERO_IDS } from './heroes';
 import { polySource } from './poly-source';
+import { LINCOLN_OPEN } from './lincoln-site';
 import { BAYFRONT_BUILDINGS } from './bayfront-ids';
 import { MIAMI_STATION_BUILDINGS } from './stations';
 
@@ -45,7 +46,7 @@ describe("Miami's polygon source (F6 #1574, docs/miami/ARCHITECTURE.md section 9
     expect(source.count).toBe(d.ids.length);
     expect(source.ids).toBe(d.ids);
     for (let b = 0; b < source.count; b++) {
-      expect(source.destructible[b]).toBe(MIAMI_HERO_IDS.has(d.ids[b]!) || BAYFRONT_BUILDINGS.has(d.ids[b]!) || MIAMI_STATION_BUILDINGS.has(d.ids[b]!) ? 0 : 1);
+      expect(source.destructible[b]).toBe(MIAMI_HERO_IDS.has(d.ids[b]!) || LINCOLN_OPEN.has(d.ids[b]!) || BAYFRONT_BUILDINGS.has(d.ids[b]!) || MIAMI_STATION_BUILDINGS.has(d.ids[b]!) ? 0 : 1);
       const [x0, z0, x1, z1] = source.bounds.subarray(b * 4, b * 4 + 4);
       let top = 0;
       for (let p = d.buildingPrism[b]!; p < d.buildingPrism[b + 1]!; p++) {
@@ -64,7 +65,7 @@ describe("Miami's polygon source (F6 #1574, docs/miami/ARCHITECTURE.md section 9
   });
 
   it("leaves out the ways the blockout doesn't build: a blast at a lifeguard stand finds no building to cut there (#1447)", () => {
-    const stands = [...MIAMI_STATION_BUILDINGS].map((id) => d.ids.indexOf(id)).filter((b) => b >= 0);
+    const stands = [...MIAMI_STATION_BUILDINGS, ...LINCOLN_OPEN].map((id) => d.ids.indexOf(id)).filter((b) => b >= 0);
     expect(stands.length).toBeGreaterThan(0);
     for (const b of stands) {
       const [x0, z0, x1, z1] = source.bounds.subarray(b * 4, b * 4 + 4);
@@ -86,7 +87,7 @@ describe("Miami's polygon source (F6 #1574, docs/miami/ARCHITECTURE.md section 9
       const r = [0, 1.5, 4.48, 12, 60, 300][k % 6]!;
       const got = source.near(x, z, r);
       const want: number[] = [];
-      for (let o = 0; o < source.count; o++) if (scanDistance(o, x, z) <= r) want.push(o);
+      for (let o = 0; o < source.count; o++) if (source.destructible[o] && scanDistance(o, x, z) <= r) want.push(o);
       expect(got, `point ${k} radius ${r}`).toEqual(want);
       found += got.length;
       for (const o of got.slice(0, 3)) expect(source.distance(o, x, z)).toBeCloseTo(scanDistance(o, x, z), 9);

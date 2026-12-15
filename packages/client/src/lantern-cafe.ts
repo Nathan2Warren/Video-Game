@@ -508,6 +508,18 @@ function bistroTable(p: Parts, t: CafeTable, chairs: boolean, seat: number): voi
   if (chairs) for (const c of t.chairs) chair(p, c.x, c.z, c.yaw, seat, CAFE_CHAIR_FRAME);
 }
 
+// The mall instances one complete Lanterna setting per seating arrangement.
+export function bistroSetting(t: CafeTable): THREE.BufferGeometry {
+  const p = new Parts();
+  const yaw = t.chairs[0]!.yaw;
+  const chairs = t.chairs.map(c => {
+    const dx = c.x - t.x, dz = c.z - t.z;
+    return { x: dx * Math.cos(yaw) - dz * Math.sin(yaw), z: dx * Math.sin(yaw) + dz * Math.cos(yaw), yaw: c.yaw - yaw };
+  });
+  bistroTable(p, { x: 0, z: 0, r: t.r, chairs }, true, chairs.length === 2 ? CORAL : TEAL);
+  return mergeKeyed(p.geos, p.keys).geometry;
+}
+
 function buildSolid(chunks: readonly Chunk[]): { geometry: THREE.BufferGeometry; runs: KeyedRuns | null } {
   const p = new Parts(chunks);
   const S = CAFE_SOUTH;

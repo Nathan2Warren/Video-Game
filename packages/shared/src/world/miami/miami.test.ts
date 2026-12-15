@@ -276,8 +276,8 @@ describe('real Miami: the coast as ground (docs/MIAMI-ISLAND.md, MI3)', () => {
 
 describe('Miami hero places (MI5)', () => {
   it('drops a player across Ocean Drive from each hero hotel with a place, facing it', async () => {
-    const { MIAMI_HEROES } = await import('./hero-list');
-    for (const h of MIAMI_HEROES.filter((x) => x.place)) {
+    const { MIAMI_FACADE_HEROES } = await import('./hero-list');
+    for (const h of MIAMI_FACADE_HEROES.filter((x) => x.place)) {
       const start = placeStart(layout, h.place!);
       expect(start, h.place).not.toBeNull();
       expect(start!.sea, h.place).toBe(false);

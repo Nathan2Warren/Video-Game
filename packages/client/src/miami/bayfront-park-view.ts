@@ -18,7 +18,7 @@ import {
 import { miamiToWorld, WATER_LEVEL, type MiamiGroundField } from '@game/shared';
 import { decodeBlockout } from '@game/shared/miami-blockout-code';
 import { MIAMI_BLOCKOUT_DATA } from '@game/shared/miami-blockout';
-import { parkSteps, BayfrontBuilder, PEPPER, TORCH, type BayfrontBatch } from '@game/shared/miami-bayfront';
+import { parkSteps, BayfrontBuilder, PEPPER, TORCH } from '@game/shared/miami-bayfront';
 import { groundPieces } from '@game/shared/miami-ground';
 import { districtMapId, MIAMI_MAP_USES, readMiamiMap, type MiamiMapLayer } from '@game/shared/miami-tables';
 import { arcMesh, geyserMesh, GRAVITY, mirrorWaterMaterial, type Arc, type Geyser } from '../fountain-water';
@@ -28,19 +28,8 @@ import { marketView } from './bayside-market-view';
 import { browserInflate, MiamiTablesClient } from './miami-tables';
 import type { District } from './district';
 
-export function bayfrontGeometry(batch: BayfrontBatch): THREE.BufferGeometry {
-  const g = new THREE.BufferGeometry();
-  const rgb = new Float32Array(batch.xyz.length);
-  const color = new THREE.Color();
-  batch.colors.forEach((hex, i) => color.setHex(hex).toArray(rgb, 3 * i));
-  g.setAttribute('position', new THREE.Float32BufferAttribute(batch.xyz, 3));
-  g.setAttribute('color', new THREE.BufferAttribute(rgb, 3));
-  g.setAttribute('glow', new THREE.Float32BufferAttribute(batch.glow, 1));
-  g.setIndex(batch.indices);
-  g.computeVertexNormals();
-  g.computeBoundingSphere();
-  return g;
-}
+import { bayfrontGeometry } from './site-geometry';
+export { bayfrontGeometry };
 
 /** Triangulate the full pedestrian relation (including all 18 lawn holes)
  * before cutting its triangles to the ground field. The district map is MIAT,

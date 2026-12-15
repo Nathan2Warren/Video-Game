@@ -6,6 +6,7 @@ import { districtOfTile, tileOf, MIAMI_HERO_IDS, MIAMI_LANDS, CITY_WITH_BASE, mi
 import { MIAMI_BLOCKOUT_DATA } from '@game/shared/miami-blockout';
 import { MiamiBlockoutView } from './miami-blockout-view';
 import { miamiGround } from './miami-ground';
+import { LINCOLN_OPEN } from '@game/shared/miami-lincoln';
 import { BAYFRONT_BUILDINGS } from '@game/shared/miami-bayfront';
 import { MIAMI_STATION_BUILDINGS } from '@game/shared/miami-stations';
 
@@ -31,7 +32,7 @@ describe("real Miami's blockout view (docs/MIAMI-ISLAND.md, MI3)", () => {
     view.buildAll();
     expect(view.pending).toBe(0);
     // Every building but the lifeguard stands (the stations draw those: stations-view.ts, #1447): massing or a skipped hero.
-    expect(view.counts.buildings + view.counts.heroesSkipped).toBe(d.ids.length - MIAMI_STATION_BUILDINGS.size - BAYFRONT_BUILDINGS.size);
+    expect(view.counts.buildings + view.counts.heroesSkipped).toBe(d.ids.length - MIAMI_STATION_BUILDINGS.size - BAYFRONT_BUILDINGS.size - LINCOLN_OPEN.size);
     expect(view.counts.streets).toBe(d.streetKind.length);
     for (const m of view.group.children as THREE.Mesh[]) expect(Object.keys(m.geometry.attributes).length).toBeLessThanOrEqual(8);
     // Under 300k triangles for every building, street and park in Miami.
@@ -90,7 +91,7 @@ describe("real Miami's blockout view (docs/MIAMI-ISLAND.md, MI3)", () => {
     view.buildAll();
     expect(MIAMI_HERO_IDS.size).toBeGreaterThanOrEqual(4);
     expect(view.counts.heroesSkipped).toBe(MIAMI_HERO_IDS.size);
-    expect(view.counts.buildings).toBe(d.ids.length - MIAMI_HERO_IDS.size - MIAMI_STATION_BUILDINGS.size - BAYFRONT_BUILDINGS.size);
+    expect(view.counts.buildings).toBe(d.ids.length - MIAMI_HERO_IDS.size - MIAMI_STATION_BUILDINGS.size - BAYFRONT_BUILDINGS.size - LINCOLN_OPEN.size);
     view.dispose();
   });
 

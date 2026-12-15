@@ -8,6 +8,7 @@ export function load() {
     import('./record-carlyle').then((m) => m.hero),
     import('./record-casa-casuarina').then((m) => m.hero),
     import('./record-clevelander').then((m) => m.hero),
+    import('./record-colonie-theatre').then((m) => m.hero),
     import('./record-colony').then((m) => m.hero),
     import('./record-congress').then((m) => m.hero),
     import('./record-crescent').then((m) => m.hero),

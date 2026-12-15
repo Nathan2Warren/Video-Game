@@ -4,6 +4,7 @@ import { LIFEGUARD_MODEL } from '../beach-view';
 import { buildMarina } from './district-marina';
 import { buildRoads } from './district-roads';
 import type { DistrictPlan } from './district';
+import { LincolnView } from './lincoln-view';
 import { HeroDistricts } from './hero-districts';
 import { StationsView } from './stations-view';
 import { RescueHqView } from './rescue-hq-view';
@@ -40,6 +41,9 @@ export const plan: DistrictPlan = {
     d.cafes = new OceanDriveCafesView(d.options.field, d.options.trees.profile);
     d.group.add(d.cafes.group);
     yield;
+    d.lincoln = new LincolnView();
+    d.group.add(d.lincoln.group);
+    yield* d.lincoln.build(d);
     buildMarina(d, marinaLayout());
     yield;
     // Miami Beach's canal bridges and the Alton Road flyover (district-roads.ts roadDistrict).

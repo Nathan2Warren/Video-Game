@@ -4,7 +4,7 @@ import type { BlockoutPart, ZoneMesh } from './blockout-physics';
 import { HERO_FOOT, heroColliders, insideRing, placeFacade, placeFootprint, ringDistance, type FacadeGeometry, type HeroFootprint, type HeroSolid } from './deco-facade';
 import { tileCentre } from './grid';
 import { HERO_TILES, MIAMI_HERO_FOOTPRINTS, MIAMI_HERO_RECORDS } from './hero-records/collision';
-import { MIAMI_HEROES } from './hero-list';
+import { MIAMI_FACADE_HEROES } from './hero-list';
 
 /**
  * The hero hotels' colliders and everything they're made from: the facade code (deco-facade.ts), the shipped records
@@ -75,11 +75,11 @@ const HERO_PART_TRIANGLES = 200;
 
 /**
  * Part `n` of a hero's collider: its key, below every tile part's (those are tile * PARTS_A_TILE + n, all positive),
- * HERO_PARTS_MAX of them per MIAMI_HEROES entry, so a later phase can take one hero's out and put another in (#1574,
+ * HERO_PARTS_MAX of them per MIAMI_FACADE_HEROES entry, so a later phase can take one hero's out and put another in (#1574,
  * MI14).
  */
 export function heroPartKey(buildingId: string, n = 0): number {
-  const i = MIAMI_HEROES.findIndex((h) => h.buildingId === buildingId);
+  const i = MIAMI_FACADE_HEROES.findIndex((h) => h.buildingId === buildingId);
   if (i < 0) throw new Error(`${buildingId} is not a Miami hero`);
   if (n < 0 || n >= HERO_PARTS_MAX) throw new Error(`hero part ${n} is out of range`);
   return -(1 + i * HERO_PARTS_MAX + n);
@@ -108,14 +108,14 @@ export function heroFloors(solids: readonly HeroSolid[]): ZoneFloor[] {
 const HERO_PARTS = new WeakMap<MiamiHeroData, readonly BlockoutPart[]>();
 
 /**
- * The heroes' parts (each MIAMI_HEROES id's collider, made once a process from the hero data and shared by every room
+ * The heroes' parts (each MIAMI_FACADE_HEROES id's collider, made once a process from the hero data and shared by every room
  * and wake: Rapier copies the arrays). Throws if a hero has no record or footprint in the data (facades.test.ts keeps
  * the shipped data whole): a hero left out would have no collider at all, partsOf having dropped its prism.
  */
 export function heroPartsOf(heroes: MiamiHeroData): readonly BlockoutPart[] {
   let parts = HERO_PARTS.get(heroes);
   if (parts) return parts;
-  parts = MIAMI_HEROES.flatMap((h) => {
+  parts = MIAMI_FACADE_HEROES.flatMap((h) => {
     const shipped = heroes.records.find((r) => r.buildingId === h.buildingId);
     const local = heroes.footprints.find((f) => f.id === h.buildingId);
     if (!shipped || !local) throw new Error(`Miami hero ${h.key}: no facade record or footprint in the hero data (run pnpm --filter @game/miami hero-footprints)`);
@@ -169,7 +169,7 @@ export const HERO_KEEP_OUT = 0.75;
 export function heroKeepOut(heroes: MiamiHeroData = SHIPPED, margin = HERO_KEEP_OUT): (x: number, z: number) => boolean {
   const rings: { ring: [number, number][]; west: number; east: number; north: number; south: number }[] = [];
   const circles: { x: number; z: number; r: number }[] = [];
-  for (const h of MIAMI_HEROES) {
+  for (const h of MIAMI_FACADE_HEROES) {
     const shipped = heroes.records.find((r) => r.buildingId === h.buildingId);
     const local = heroes.footprints.find((f) => f.id === h.buildingId);
     if (!shipped || !local) throw new Error(`Miami hero ${h.key}: no facade record or footprint in the hero data (run pnpm --filter @game/miami hero-footprints)`);
