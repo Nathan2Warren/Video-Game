@@ -1,3 +1,4 @@
+import { POPULATION, populationLimit } from './city-population';
 import {
   isBoat,
   buildLanes,
@@ -383,6 +384,8 @@ const PASS_CLEAR = 35;
  * O(cars × (cars + players)) look-ahead per tick.
  */
 export class Traffic {
+  population = POPULATION.outbreak;
+
   readonly lanes: Lane[];
   readonly drivers = new Map<number, Driver>();
   /** Scratch: this tick's cars (not boats), for advance. */
@@ -593,7 +596,7 @@ export class Traffic {
     }
     this.isleCars = count;
     this.parkedCars();
-    if (count >= ISLE_CARS || !this.isleLanes.length || !this.nearIsles(ISLE_CAR_NEAR)) return;
+    if (count >= populationLimit(ISLE_CARS, this.population.traffic) || !this.isleLanes.length || !this.nearIsles(ISLE_CAR_NEAR)) return;
     // Picked among the streets near a player, so one island's streets don't thin out another's (Cayo Pilar's many
     // streets, by the city, against Isla Larga's town 4 km out).
     const near = this.isleNear;
@@ -650,6 +653,15 @@ export class Traffic {
     }
   }
 
+  /** One takeable parked car, kept out of ordinary abandoned-car cleanup until the run ends. */
+  parkForRun(x: number, z: number, yaw: number, police: boolean): number {
+    const id = this.nextId++;
+    if (this.nextId >= this.idEnd) this.nextId = this.idBase;
+    this.owned.add(id);
+    this.sim.setVehicle({ ...createVehicle(id, x, z, yaw), health: VEHICLE_HEALTH, police });
+    return id;
+  }
+
   /** Whether `id` is one of Isla Larga's parked cars, still in its bay. */
   isParked(id: number): boolean {
     return id !== 0 && this.parkedIn.includes(id);
@@ -686,7 +698,7 @@ export class Traffic {
       count++;
     }
     this.highwayCars = count;
-    if (count >= HIGHWAY_CARS) return;
+    if (count >= populationLimit(HIGHWAY_CARS, this.population.traffic)) return;
     if (this.tunnelTraffic()) return;
     for (const p of this.sim.players.values()) {
       // Out on the crossing: past its ends (the towns there) and within reach of it.
@@ -760,7 +772,7 @@ export class Traffic {
     if (this.nextId >= this.idEnd) this.nextId = this.idBase;
     let patrols = 0;
     for (const d of this.drivers.values()) if (d.patrol) patrols++;
-    const patrol = patrols < this.patrols && !lane.highway;
+    const patrol = patrols < populationLimit(this.patrols, this.population.police) && !lane.highway;
     // Somebody from the street cast at the wheel: pulled out, they become a pedestrian with the same
     // body. A patrol car has an officer from the police cast.
     const occupant = patrol ? 1 + POLICE_LOOK + rng.int(0, POLICE_LOOKS) : 1 + rng.int(0, PED_LOOKS);
@@ -1031,7 +1043,7 @@ export class Traffic {
    * drives on like any traffic car from there. Returns its id, or 0 when there's no such lane or the spot isn't clear.
    */
   spawnLocal(x: number, z: number, yaw: number, follow?: { x: number; z: number; yaw: number }): number {
-    if (this.count <= 0) return 0;
+    if (!populationLimit(this.count, this.population.traffic)) return 0;
     const at = this.streetLane(x, z, yaw);
     if (!at) return 0;
     const id = this.spawn(at.lane, at.along, false, SPAWN_OUT_OF_VIEW);
@@ -1083,6 +1095,34 @@ export class Traffic {
       const v = this.sim.vehicles.get(id);
       if (!v || !this.drivers.has(id)) this.localCars.delete(id);
       else if (this.nearestPlayer(v.x, v.z) > LOCAL_FORGET) this.remove(id);
+    }
+  }
+
+  /** Pursuit takes its drivers out of this map. Parked cars never enter it. */
+  private evacuate(): void {
+    const percent = this.population.traffic;
+    let town = -populationLimit(this.count, percent);
+    let highway = -populationLimit(HIGHWAY_CARS, percent);
+    let isle = -populationLimit(ISLE_CARS, percent);
+    for (const [id, d] of this.drivers) {
+      if (this.localCars.has(id)) continue;
+      if (d.highway) highway++;
+      else if (d.isle) isle++;
+      else town++;
+    }
+    for (const [id, d] of this.drivers) {
+      const local = this.localCars.has(id);
+      if (local ? percent > 0 : (d.highway ? highway : d.isle ? isle : town) <= 0) continue;
+      const v = this.sim.vehicles.get(id);
+      if (!v?.ai || v.driver || this.jacked.has(id) || this.nearestPlayer(v.x, v.z) <= 150) continue;
+      let occupied = false;
+      for (const p of this.sim.players.values()) if (p.vehicle === id) occupied = true;
+      if (occupied) continue;
+      this.remove(id);
+      if (local) continue;
+      if (d.highway) highway--;
+      else if (d.isle) isle--;
+      else town--;
     }
   }
 
@@ -1150,11 +1190,12 @@ export class Traffic {
       this.drive(v, d, seconds);
     }
     this.clearUp(tick);
+    if (tick % 15 === 0 && this.population.traffic < 100) this.evacuate();
     this.highwayTraffic(tick);
     this.isleTraffic(tick);
     this.localTraffic(tick);
     // Keep the grid topped up, out of everyone's sight: mid-block and well away from every player.
-    if (this.drivers.size - this.highwayCars - this.isleCars - this.localCars.size < this.count && this.spawnLanes.length && tick % 15 === 0) {
+    if (this.drivers.size - this.highwayCars - this.isleCars - this.localCars.size < populationLimit(this.count, this.population.traffic) && this.spawnLanes.length && tick % 15 === 0) {
       const lane = this.spawnLanes[this.rng.int(0, this.spawnLanes.length)]!;
       this.spawn(lane, 4 + this.rng.next() * (lane.length - 8), false, SPAWN_OUT_OF_VIEW);
     }

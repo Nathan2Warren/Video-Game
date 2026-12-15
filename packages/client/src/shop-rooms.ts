@@ -1,3 +1,4 @@
+import { FULL_POWER, GridUniform } from './harbor-lighting';
 import * as THREE from 'three/webgpu';
 import { abs, attribute, cameraPosition, color, dot, float, floor, fract, Fn, hash, max, min, mix, positionWorld, select, smoothstep, step, uniform, vec3 } from 'three/tsl';
 import type { GlassMap } from '@game/shared';
@@ -212,7 +213,7 @@ function stock(s: F, y: F, seed: F, top: F, blur: F): V {
 }
 
 /** The room material: traces each pixel's view ray into its room and shades the surface it hits. */
-export function roomMaterial(night: Node<'float'>): THREE.MeshBasicNodeMaterial {
+export function roomMaterial(night: Node<'float'>, power: Node<'float'> = float(1)): THREE.MeshBasicNodeMaterial {
   const material = new THREE.MeshBasicNodeMaterial();
   material.name = 'shop-rooms';
   material.colorNode = Fn(() => {
@@ -348,7 +349,7 @@ export function roomMaterial(night: Node<'float'>): THREE.MeshBasicNodeMaterial 
     // Rooms are lit from inside: a little brighter at night against the dark, and some shops shut and dark.
     const shut = night.mul(step(0.72, hash(seed.add(61)))).mul(0.85);
     const light = mix(float(0.72), float(1.0), night).mul(float(1).sub(shut));
-    return surface.mul(shade).mul(footShade).mul(light);
+    return surface.mul(shade).mul(footShade).mul(light).mul(mix(float(0.025), float(1), power));
   })();
   return material;
 }
@@ -359,6 +360,7 @@ export function roomMaterial(night: Node<'float'>): THREE.MeshBasicNodeMaterial 
  */
 export class ShopRooms {
   readonly mesh: THREE.Mesh;
+  private grid = new GridUniform();
   readonly night = uniform(0);
   private shops: RoomQuad[];
   private byPane = new Map<number, RoomQuad>();
@@ -391,7 +393,7 @@ export class ShopRooms {
     this.geometry.setAttribute('room', this.room);
     this.geometry.setAttribute('frame', this.frame);
     this.geometry.setDrawRange(0, 0);
-    this.material = roomMaterial(this.night);
+    this.material = roomMaterial(this.night, this.grid.power);
     this.mesh = new THREE.Mesh(this.geometry, this.material);
     this.mesh.name = 'glass:rooms';
     this.mesh.frustumCulled = false;
@@ -427,8 +429,9 @@ export class ShopRooms {
     this.dirty = true;
   }
 
-  setNight(night: number): void {
+  setNight(night: number, banks = FULL_POWER): void {
     this.night.value = night;
+    this.grid.banks.value.copy(banks);
   }
 
   /** Rewrites the geometry if what shows changed. With `warm`, draws at least one (zero-size) quad so the shader compiles. */

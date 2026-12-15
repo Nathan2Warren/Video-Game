@@ -184,6 +184,7 @@ export interface InfectedFrame {
   running: boolean;
   /** The Brute rears up and lifts both arms before the impact. */
   stomp?: boolean;
+  inhale?: number;
   pile?: number;
   strain?: import('@game/shared').InfectedStrain;
   action?: import('@game/shared').InfectedAction;
@@ -271,7 +272,7 @@ export function poseInfected(avatar: THREE.Object3D, f: InfectedFrame): void {
   const roll = (lead * 0.115 + stagger * 0.13 + stride * 0.05) * loose;
   const stoop = lerp(from.stoop, stance.stoop, blend) + 0.07 * stagger * loose + f.lunge * (f.stomp ? -0.47 : 0.18);
   // Running and gathering for a leap already pitch the spine forward. Add only the missing bend.
-  let lean = stoop;
+  let lean = stoop - (f.action === 'rest' ? (f.inhale ?? 0) * 0.065 : 0);
   if (rig.head) {
     const trunk = v.a.setFromMatrixPosition(rig.head.matrixWorld).sub(v.b.setFromMatrixPosition(rig.spine.matrixWorld));
     lean -= Math.atan2(trunk.dot(v.fwd), trunk.y);

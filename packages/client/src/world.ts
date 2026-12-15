@@ -3,7 +3,7 @@ import { SkyMesh } from 'three/addons/objects/SkyMesh.js';
 import type { QualityProfile } from './quality';
 import { enableShadowProxies } from './shadow-casters';
 import { addNightSky, type NightSkyUniforms } from './night-sky';
-import { duskOf, goldenOf, nightOf, sunAngles } from './daylight';
+import { duskOf, goldenOf, moonContrast, nightOf, sunAngles } from './daylight';
 import { SkyLight } from './sky-light';
 
 /** Moonlight at full night (the directional light, cool). */
@@ -53,6 +53,21 @@ export class World {
   /** 0 by day and night, 1 in the golden hour (low sun, still up). */
   golden = 0;
   private nightSky: NightSkyUniforms;
+
+  setCloudCover(value: number): void {
+    this.nightSky.cloud.value = value;
+    this.updateShadows();
+    this.sky.cloudCoverage.value = 0.4 + 0.52 * value;
+    this.sky.cloudDensity.value = 0.4 + 0.48 * value;
+    this.sky.turbidity.value = 6 + 5 * value;
+  }
+  /** Keep the shader signature stable. Only skip the caster pass once the map contributes nothing. */
+  private updateShadows(): void {
+    const contrast = moonContrast(this.nightSky.cloud.value, this.night);
+    this.sun.shadow.intensity = (1 - MOON_SHADOW_FADE * this.night) * contrast;
+    this.sun.shadow.autoUpdate = !this.indoors && contrast > 0;
+  }
+
   private moonDirection = new THREE.Vector3(0, 1, 0);
   /** In a pocket interior (the casino): the room lights itself, so no sun, sky light or night exposure gets in. */
   private indoors = false;
@@ -134,7 +149,7 @@ export class World {
       this.sun.color.setHSL(0.6, 0.45, 0.78);
     }
     // Moon shadows are faint: crisp black palm shadows on a night road read as daylight (#916).
-    this.sun.shadow.intensity = 1 - MOON_SHADOW_FADE * this.night;
+    this.updateShadows();
     // The physical sky is very bright as an environment; scale it so the sun stays the key light. At night the baked
     // sky is the dim blue dome (night-sky.ts), so it's opened up to give the shade a cool fill instead of black.
     this.scene.environmentIntensity = 0.04 + 0.22 * Math.min(1, up * 2.5) * (1 - GOLDEN_ENV_CUT * golden) + NIGHT_ENV * this.night;
@@ -178,8 +193,6 @@ export class World {
       }
       this.renderer.toneMappingExposure = 0.95;
     }
-    // The sun's shadow map has nothing to light indoors: stop re-rendering it (the whole city's casters) until we're out.
-    this.sun.shadow.autoUpdate = !this.indoors;
     // The sky is re-baked into image lighting only when it has visibly changed: the sun's height in steps, finer round
     // the horizon where the colours move fast, coarse in the full night where only the moon creeps along. A step of the
     // day is spread over a few frames (SkyLight); a jump of more than a couple of steps is baked at once.

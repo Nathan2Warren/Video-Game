@@ -1,4 +1,5 @@
 import { GunGame } from './gun-game';
+import { POPULATION } from './city-population';
 import { FROZEN_DAY_HOUR, addPrecisionStatics, CRASH_TEST_PLACE, inBay, inMiamiExtent, isCoastalGun, isFreeRoam, isMiamiDistrict, MIAMI_SEA, MIAMI_SPAWNS, MIAMI_ZONE_REACH, miamiDistance, POLY_INDEX, resolvePlace, startSwimming, SWIM_REST_Y, withPrecisionIslands } from '@game/shared';
 import { MIAMI_LISTED_PLACES } from '@game/shared/miami-places';
 import { provideMiamiCoast } from '@game/shared/miami-crossings-code';
@@ -13,6 +14,7 @@ import type { MiamiFurnitureRecords, MiamiLampRecords, MiamiTreeRecords } from '
 import { Districts } from './districts';
 import { ShopClerks } from './shop-clerks';
 import {
+  HARBOR_KEY, insideLand,
   severs,
   hasBase,
   jackEject,
@@ -126,7 +128,9 @@ import { FortGuns } from './fort-guns';
 import { Estates } from './estates';
 import { Skydive } from './skydive';
 import { Stunts } from './stunts';
+import { nearMedicineRoute } from './rescue-ground';
 import { Zombies } from './zombies';
+import { Evacuation } from './evacuation';
 import { Spearfishing } from './spearfish';
 import { Races } from './races';
 import { Fishing } from './fishing';
@@ -388,7 +392,7 @@ export class Room {
   /** A screenshot server's one fire (FIRE_AT), at a tick. */
   private fireAt: { x: number; y: number; z: number; tick: number } | null;
 
-  constructor(layout: BlockLayout = CITY_WITH_BASE, options: { traffic?: number; peds?: number; seed?: number; police?: boolean; policeOn?: boolean; cruisers?: boolean; startingCash?: number; startingHeat?: number; marine?: boolean | 'gators'; dogs?: number; dogAt?: { x: number; z: number; yaw: number }; wallet?: Wallet; casino?: CasinoOptions; spawn?: { x: number; z: number; yaw: number; y?: number }; carAt?: { x: number; z: number; yaw: number; model?: number; driver?: number; police?: boolean }; pedAt?: { x: number; z: number; yaw: number }; armory?: Armory; zombieStartPoints?: number; startingGear?: readonly GearItem[]; truck?: boolean; truckFirstSeconds?: number; truckOpen?: boolean; drawbridges?: boolean; mode?: GameMode; day?: DayClock; rebuildAfter?: number; blastAt?: { x: number; y: number; z: number; tick: number } | readonly { x: number; y: number; z: number; tick: number }[]; toppleAt?: { building: string; dir: 0 | 1 | 2 | 3 | 4; tick: number }; fireAt?: { x: number; y: number; z: number; tick: number }; glassAt?: { x: number; y: number; z: number; r: number }; k9s?: boolean; smuggling?: boolean; smuggleAt?: { x: number; z: number; tick: number }; warships?: number; shipHits?: { count: number; tick: number }; miamiLingerSeconds?: number; districtLingerSeconds?: number; miamiDestruction?: boolean; miamiPolyCap?: number; miamiTables?: MiamiTables | null; precisionIslands?: readonly { x: number; z: number }[]; miamiLamps?: () => Promise<MiamiLampRecords>; miamiTrees?: () => Promise<MiamiTreeRecords>; miamiFurniture?: () => Promise<MiamiFurnitureRecords> } = {}) {
+  constructor(layout: BlockLayout = CITY_WITH_BASE, options: { traffic?: number; peds?: number; seed?: number; police?: boolean; policeOn?: boolean; cruisers?: boolean; startingCash?: number; startingHeat?: number; marine?: boolean | 'gators'; dogs?: number; dogAt?: { x: number; z: number; yaw: number }; wallet?: Wallet; casino?: CasinoOptions; spawn?: { x: number; z: number; yaw: number; y?: number }; carAt?: { x: number; z: number; yaw: number; model?: number; driver?: number; police?: boolean }; pedAt?: { x: number; z: number; yaw: number }; armory?: Armory; zombieStartPoints?: number; largerHordes?: boolean; startingGear?: readonly GearItem[]; truck?: boolean; truckFirstSeconds?: number; truckOpen?: boolean; drawbridges?: boolean; mode?: GameMode; day?: DayClock; rebuildAfter?: number; blastAt?: { x: number; y: number; z: number; tick: number } | readonly { x: number; y: number; z: number; tick: number }[]; toppleAt?: { building: string; dir: 0 | 1 | 2 | 3 | 4; tick: number }; fireAt?: { x: number; y: number; z: number; tick: number }; glassAt?: { x: number; y: number; z: number; r: number }; k9s?: boolean; smuggling?: boolean; smuggleAt?: { x: number; z: number; tick: number }; warships?: number; shipHits?: { count: number; tick: number }; miamiLingerSeconds?: number; districtLingerSeconds?: number; miamiDestruction?: boolean; miamiPolyCap?: number; miamiTables?: MiamiTables | null; precisionIslands?: readonly { x: number; z: number }[]; miamiLamps?: () => Promise<MiamiLampRecords>; miamiTrees?: () => Promise<MiamiTreeRecords>; miamiFurniture?: () => Promise<MiamiFurnitureRecords> } = {}) {
     this.mode = options.mode ?? 'free';
     // Arena rooms never inherit the process's free-roam population, rewards or custom starts.
     if (this.mode === 'gungame') options = { mode: this.mode, seed: options.seed ?? 1,
@@ -508,6 +512,9 @@ export class Room {
     if (this.mode !== 'gungame') this.combat.glass = this.glass;
     // A shot-out window's hole is cut out of its wall, so people climb through it (window-holes.ts).
     this.sim.useGlass(this.glass.map);
+    if (this.mode === 'zombies') {
+      this.glass.keepDamage = this.rebuilds.keepDamage = (x, z) => insideLand(HARBOR_KEY, x, z) || insideLand(HARBOR_BEACH, x, z);
+    }
     this.glass.onChange = (id, level) => this.sim.setPaneGone(id, level === PANE_GONE);
     if (options.glassAt) this.glass.breakNear(options.glassAt.x, options.glassAt.y, options.glassAt.z, options.glassAt.r);
     this.buildingFire = new BuildingFire(this.sim, {
@@ -656,9 +663,33 @@ export class Room {
     this.stunts = new Stunts(this.sim, this.wallet);
     // Only a Zombie Survival room runs waves, and everyone in it plays.
     // The infected go for anyone near them: a pedestrian or officer they bite rises as one of them.
+    const evacuation = this.mode === 'zombies' ? new Evacuation() : null;
     this.zombies = new Zombies(this.sim, this.peds.nodes, createRng((options.seed ?? 1) + 31), {
       lookYaw: (id) => this.combat.arms.get(id)?.aim,
       hurt: (id, amount, tick) => this.combat.hurt(id, amount, tick, 0, 'other', DeathCause.Zombie),
+      death: (id, tick, attacker, cause) => this.combat.finishSurvivalDeath(id, tick, attacker, cause),
+      revive: (id, tick) => this.combat.wound(id, tick),
+      carImpact: (id, amount, tick) => this.combat.damageVehicle(id, amount, tick, 0, 'crash'),
+      burning: id => this.combat.burning.has(id),
+      unsafeLanding: (site, tick) => {
+        for (const id of this.combat.burning.keys()) {
+          const v = this.sim.vehicles.get(id);
+          if (v && Math.hypot(site.x - v.x, site.z - v.z) < 4) return true;
+        }
+        return this.combat.throwables.fireList().some(f => tick >= f.tick &&
+          Math.hypot(site.x - f.x, site.z - f.z) <= 1.1 + fireRadius(f, tick));
+      },
+      hazard: tick => {
+        if (this.buildingFire.burningCount) {
+          const pharmacy = this.sim.destruction.buildings.find(b => b.id === 'deco-e1');
+          if (pharmacy && this.buildingFire.buildingBurning(pharmacy.index)) return true;
+        }
+        for (const id of this.combat.burning.keys()) {
+          const v = this.sim.vehicles.get(id);
+          if (v && nearMedicineRoute(v.x, v.z, 3)) return true;
+        }
+        return this.combat.throwables.fireList().some(f => tick >= f.tick && nearMedicineRoute(f.x, f.z, fireRadius(f, tick)));
+      },
       kit: (id) => this.combat.kit(id),
       arm: (id, weapon, tick) => {
         if (!this.combat.give(id, weapon, tick)) return false;
@@ -672,16 +703,23 @@ export class Room {
         for (const o of this.police.targets()) out.push({ id: o.id, x: o.x, y: o.y, z: o.z, vehicle: false, kind: 'npc' });
       },
       take: (id) => this.peds.take(id, true) ?? this.police.take(id),
+      cityChanged: ({ stage }) => {
+        this.peds.population = this.traffic.population = this.police.population = POPULATION[stage];
+        evacuation?.enter(this, stage);
+      },
       resetPopulation: () => {
+        this.peds.population = this.traffic.population = this.police.population = POPULATION.outbreak;
         this.peds.resetPopulation();
         this.police.resetPopulation();
       },
-      resetWorld: () => this.resetWorld(),
-      revived: (id, tick) => this.combat.wound(id, tick),
+      resetWorld: () => {
+        evacuation?.reset(this);
+        this.resetWorld();
+      },
       maul: (id, amount, tick) => this.combat.hurt(id, amount, tick),
       scare: (x, z, radius, tick) => this.peds.alarm(x, z, radius, tick),
       scavenge: (id, source) => this.combat.scavenge(id, source),
-    }, this.mode === 'zombies', options.zombieStartPoints ?? 0);
+    }, this.mode === 'zombies', options.zombieStartPoints ?? 0, options.largerHordes);
     this.combat.zombies = this.zombies;
     if (this.mode === 'zombies') {
       // Any officer on the street turns their gun on one of the infected that comes close, before their suspect.
@@ -1168,8 +1206,8 @@ export class Room {
     this.looks.resend(id);
     this.bounties.join(id);
     // A resume can replace a live socket before its close event. A held control cannot transfer.
+    this.zombies.care.disconnect(id);
     this.zombies.interruptUpgrade(id);
-    this.zombies.interruptRevive(id);
     this.zombies.join(id); // Resend survival membership so a reconnected player can opt back in to voice.
   }
 
@@ -1460,6 +1498,7 @@ export class Room {
   private breakFallenGlass(): void {
     const d = this.sim.destruction;
     const { order } = d;
+    if (order.length > this.fallenSeen && this.mode === 'zombies') this.zombies.barricades.checkSupport(this.sim);
     if (order.length - this.fallenSeen > FALL_GLASS_BATCH) {
       // A big collapse: one pass over the panes near all its pieces.
       const boxes = [];
@@ -1761,6 +1800,12 @@ export class Room {
       const driveBy = !!arms?.driveBy && !!s.vehicle;
       const weapon = (driveBy ? driveByWeapon(arms!.weapon, arms!.owned) : null) ?? arms?.weapon ?? 0;
       const snap: PlayerSnapshot = { id, x: s.x, y: s.y, z: s.z, vx: s.vx, vz: s.vz, yaw: s.yaw, vehicle: s.vehicle, health: s.health ?? MAX_HEALTH, weapon, ammo: arms?.ammo[weapon] ?? 0, reloading: !!arms?.reloadUntil, down: isDown(s), wanted: this.police.view(id, this.tick), cash: this.economy.cash(id), owned: arms?.owned ?? LOADOUTS[this.combat.armory].owned, ...(arms?.pitch ? { aim: arms.pitch } : {}) };
+      // Reuse the living, prone animation in snapshots. The care state, not
+      // the temporary knockdown flag, controls recovery and actions.
+      if (this.mode === 'zombies' && this.zombies.care.patients.has(id)) {
+        snap.health = 1;
+        snap.down = true;
+      }
       if (driveBy) snap.driveBy = arms!.aim;
       if (s.seat) snap.seat = s.seat;
       if (arms?.sights && !s.vehicle && !snap.down && snap.health > 0) snap.sights = true;

@@ -34,6 +34,8 @@ export class VoiceControl {
     badge.insertBefore(this.indicator, badge.querySelector('span'));
   }
 
+  get connected(): boolean { return this.session !== null; }
+
   room(survival: boolean): void {
     this.invite = `Open mic for ${survival ? 'active survivors' : 'everyone in this room'}. Direct calls can reveal your IP address to other players.`;
     this.toggle.lock(survival ? NO_TEAM : null);

@@ -53,12 +53,19 @@ it('replaces searched cases with consoles until upgraded, giving restocked loot 
   cases.dispose();
 });
 
-it('grounds all three models and frees their shared material on leaving the room', () => {
+it('grounds the cases, console and cabinet and frees their shared material on leaving the room', () => {
   const cases = new SupplyCases();
   const scene = new THREE.Scene();
   scene.add(cases.group);
-  const meshes = cases.group.children as THREE.InstancedMesh<THREE.BufferGeometry, THREE.Material>[];
-  expect(meshes).toHaveLength(3);
+  const meshes = cases.group.children as THREE.Mesh<THREE.BufferGeometry, THREE.Material>[];
+  const cabinet = cases.group.getObjectByName('medicine')!;
+  expect(cabinet.visible).toBe(false);
+  cases.treatment(true, false);
+  const pharmacy = cabinet.position.clone();
+  cases.treatment(true, true);
+  expect(cabinet.position.distanceTo(pharmacy)).toBeGreaterThan(30);
+  expect(cabinet.visible).toBe(true);
+  expect(meshes).toHaveLength(4);
   let disposed = 0;
   meshes[0]!.material.addEventListener('dispose', () => disposed++);
   for (const mesh of meshes) {
@@ -66,9 +73,9 @@ it('grounds all three models and frees their shared material on leaving the room
     mesh.geometry.computeBoundingBox();
     expect(mesh.geometry.boundingBox!.min.y).toBeCloseTo(0);
     mesh.geometry.addEventListener('dispose', () => disposed++);
-    mesh.addEventListener('dispose', () => disposed++);
+    if (mesh instanceof THREE.InstancedMesh) mesh.addEventListener('dispose', () => disposed++);
   }
   cases.dispose();
   expect(scene.children).toHaveLength(0);
-  expect(disposed).toBe(7);
+  expect(disposed).toBe(8);
 });

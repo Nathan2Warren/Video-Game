@@ -44,6 +44,25 @@ describe('ragdolls', () => {
     expect(buildRig(new THREE.Group())).toBeNull();
   });
 
+  it('keeps a patient down beyond the usual early get-up and follows a drag after sleeping', () => {
+    const r = new Ragdolls(physics, 8);
+    const { root, bones } = avatar(3);
+    const down = person({ down: true, patient: true });
+    run(r, root, person(), 0.1);
+    expect(run(r, root, down, 6)).toBe('limp');
+    const x = at(bones.get('Pelvis')!).x;
+    for (let i = 0; i < 120; i++) {
+      down.x += 0.8 / 60;
+      expect(run(r, root, { ...down, dragged: true }, 1 / 60)).toBe('limp');
+    }
+    expect(at(bones.get('Pelvis')!).x).toBeGreaterThan(x + 0.55);
+    expect(run(r, root, down, 2)).toBe('limp');
+    const landed = at(bones.get('Pelvis')!);
+    expect(Math.hypot(landed.x - down.x, landed.z - down.z)).toBeLessThan(0.36);
+    expect(run(r, root, person({ x: down.x }), 2)).toBe('anim');
+    r.dispose();
+  });
+
   it('falls on death, lies on the ground with its joints together, and goes to sleep', () => {
     const r = new Ragdolls(physics, 8);
     const { root, bones } = avatar(3);
