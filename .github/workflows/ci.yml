@@ -1,11 +1,11 @@
 name: CI
 
-# The merge gate: typecheck, lint and unit tests (about 35 s of work) on every PR and every
-# push to main. Branch protection on main requires the "CI passed" check; keep its name.
+# The merge gate: typecheck, lint and unit tests on every PR and every push to main.
+# Branch protection on main requires the "CI passed" check; keep its name.
 # Render deploys main when a commit's checks pass.
 #
-# One job, not a job plus an aggregator: when the runner pool is busy, every extra job waits
-# in the queue again (a minute or more), and that wait is paid on every merge.
+# Vitest alone reached 11-14 minutes on one runner. Run four file shards and use the
+# lighter ones for static checks. Only the final verdict needs a second trip through the queue.
 #
 # The browser suites and the production image live in full-suite.yml, which runs on main
 # every FULL_EVERY merges (at most once per FULL_GAP_MINUTES), daily, on demand, and on PRs
@@ -27,15 +27,25 @@ permissions:
   contents: read
 
 jobs:
-  check:
-    name: CI passed
+  checks:
+    name: Unit tests (${{ matrix.shard }}/${{ strategy.job-total }})${{ matrix.extra && format(' + {0}', matrix.extra) || '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - shard: 1
+            extra: lint
+          - shard: 2
+          - shard: 3
+          - shard: 4
+            extra: typecheck
     steps:
       - uses: actions/checkout@v5
         with:
-          # The PR's merge commit and its parents: the first parent is the base it was merged onto.
-          fetch-depth: 2
+          # Only the protocol check needs the PR merge commit's parents.
+          fetch-depth: ${{ github.event_name == 'pull_request' && matrix.shard == 4 && 2 || 1 }}
       # Two PRs that both change the wire format must not ship the same PROTOCOL_VERSION:
       # clients and servers would accept each other and then misread messages. The PR checkout
       # is the merge with its base, so a version that main already bumped to fails here too.
@@ -43,7 +53,7 @@ jobs:
       # after GitHub builds the merge, and a newer main's changes would read as this PR's.
       # Test-only changes are exempt. Set the version last, after a fresh rebase, to main's + 1.
       - name: Protocol version moves with the wire format
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' && matrix.shard == 4
         run: |
           read_version() { sed -n 's/^export const PROTOCOL_VERSION = \([0-9]*\);.*/\1/p'; }
           base=$(git show HEAD^1:packages/shared/src/constants.ts | read_version)
@@ -64,20 +74,32 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      # The three checks share the runner's four cores; together they take about as long as the
-      # unit tests alone. Each one's output is printed whole, after it finishes.
-      - name: Typecheck, lint and unit tests
+      - id: install
+        run: pnpm install --frozen-lockfile
+      # Run these before Vitest so the simulation tests have all four cores to themselves.
+      - if: matrix.extra
+        run: pnpm ${{ matrix.extra }}
+      - name: Unit tests
+        if: "!cancelled() && steps.install.outcome == 'success'"
+        shell: bash
         run: |
-          pnpm typecheck > "$RUNNER_TEMP/typecheck.log" 2>&1 & typecheck=$!
-          pnpm lint > "$RUNNER_TEMP/lint.log" 2>&1 & lint=$!
-          pnpm test > "$RUNNER_TEMP/test.log" 2>&1 & test=$!
+          # These suites assert elapsed time. With four workers the same scrub benchmark
+          # measured 15 ms and 52 ms against a 50 ms budget. Run them once, one at a
+          # time on shard 2, before its parallel work. Use the same list for both commands.
+          timed=(packages/server/src/{birds,casino,cay-scrub,pursuit}.test.ts)
           failed=0
-          for check in typecheck lint test; do
-            if wait "${!check}"; then
-              echo "::group::$check passed"; cat "$RUNNER_TEMP/$check.log"; echo "::endgroup::"
-            else
-              failed=1; echo "::error::$check failed"; cat "$RUNNER_TEMP/$check.log"
-            fi
-          done
-          exit $failed
+          if [ "${{ matrix.shard }}" = 2 ]; then
+            pnpm test --maxWorkers=1 "${timed[@]}" || failed=1
+          fi
+          pnpm test --shard=${{ matrix.shard }}/${{ strategy.job-total }} --maxWorkers=100% "${timed[@]/#/--exclude=}" || failed=1
+          exit "$failed"
+
+  check:
+    name: CI passed
+    needs: checks
+    if: always()
+    runs-on: ubuntu-slim
+    timeout-minutes: 2
+    steps:
+      - name: Require all shards to succeed
+        run: test "${{ needs.checks.result }}" = success

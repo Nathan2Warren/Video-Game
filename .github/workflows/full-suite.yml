@@ -16,8 +16,7 @@ name: Full suite
 # on main" issue; red leaves the tag, so the next push to main runs it again, and opens or
 # updates that issue with the failed tests and the merges since the last green run.
 #
-# Every job starts at once and the browser suites are split across runners, so the slowest
-# piece (the soak, bound by SwiftShader's frame rate) sets the wall clock, not their sum.
+# Limit each matrix so a single full run can't occupy 19 runners ahead of the merge gate.
 
 on:
   push:
@@ -28,12 +27,16 @@ on:
     - cron: '23 7 * * *'
   workflow_dispatch:
 
-# A labelled PR's new push, or its closing, cancels its older full run. Everything else gets a group of its
-# own (so adding some other label never cancels a run); on main the gap rule keeps full runs
-# apart, and only the plan step is serialised (below).
+# On merge github.ref becomes refs/heads/main. Keep the same PR group for the close
+# event so queued and running browser jobs are cancelled even after a merge.
+# Other labels and non-PR events get independent groups. Only main's plan is serialised.
 concurrency:
-  group: full-${{ (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'full-ci') && (github.event.action != 'labeled' || github.event.label.name == 'full-ci')) && github.ref || github.run_id }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'full-ci') && (github.event.action != 'labeled' || github.event.label.name == 'full-ci') }}
+  group: >-
+    full-${{ github.event_name == 'pull_request' &&
+      (github.event.action == 'closed' || (contains(github.event.pull_request.labels.*.name, 'full-ci') &&
+      (github.event.action != 'labeled' || github.event.label.name == 'full-ci'))) &&
+      format('refs/pull/{0}/merge', github.event.number) || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -62,9 +65,13 @@ jobs:
       full: ${{ steps.decide.outputs.full }}
       carried: ${{ steps.decide.outputs.carried }}
     steps:
+      # New full-ci requests always run. Only a synchronize needs the previous diff,
+      # and only main needs the tag history. Avoid downloading the entire asset tree.
       - uses: actions/checkout@v5
+        if: github.ref == 'refs/heads/main' || github.event.action == 'synchronize'
         with:
           fetch-depth: 0
+          sparse-checkout: .
       - id: decide
         env:
           EVENT: ${{ github.event_name }}
@@ -76,7 +83,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          git fetch --quiet --force origin "+refs/tags/ci-full-*:refs/tags/ci-full-*" || true
           carried=false
           case "$EVENT" in
             workflow_dispatch) full=true ;;
@@ -97,6 +103,7 @@ jobs:
                 fi
               fi ;;
             *)
+              git fetch --quiet --force origin "+refs/tags/ci-full-*:refs/tags/ci-full-*" || true
               # First-parent: a merge commit counts once, not once per commit on its branch.
               if git rev-parse --quiet --verify "refs/tags/$GREEN_TAG" >/dev/null; then
                 merges=$(git rev-list --first-parent --count "$GREEN_TAG..HEAD")
@@ -138,6 +145,7 @@ jobs:
     timeout-minutes: 20
     strategy:
       fail-fast: false
+      max-parallel: 7
       matrix:
         include:
           # A slow runner hit 20 minutes after test 19 of 20 in the third shard (2026-12-13).
@@ -153,6 +161,13 @@ jobs:
           - name: casino, marine, basketball, friends
             args: --project=casino --no-deps --workers=1
             heavy: 1
+          # Put the two largest groups in the first seven jobs alongside the long casino walks.
+          - name: smuggling, club, robot dog, volleyball, props, skate park, warship, truck, gun store
+            args: --project=casino --no-deps --workers=1
+            heavy: 5
+          - name: other heavy specs
+            args: --project=casino --no-deps --workers=1
+            heavy: 8
           - name: water police, bank, helicopter
             args: --project=casino --no-deps --workers=1
             heavy: 2
@@ -162,9 +177,6 @@ jobs:
           - name: market, mansions, spearfish, passengers, walls, tower floors
             args: --project=casino --no-deps --workers=1
             heavy: 4
-          - name: smuggling, club, robot dog, volleyball, props, skate park, warship, truck, gun store
-            args: --project=casino --no-deps --workers=1
-            heavy: 5
           # Miami's polygon destruction alone: two servers of its own and five joins, about 7 minutes (2026-12-12).
           - name: miami destruction
             args: --project=casino --no-deps --workers=1
@@ -173,9 +185,6 @@ jobs:
           - name: ferry round trips
             args: --project=casino --no-deps --workers=1
             heavy: 7
-          - name: other heavy specs
-            args: --project=casino --no-deps --workers=1
-            heavy: 8
     steps:
       - uses: actions/checkout@v5
       - uses: pnpm/action-setup@v4
@@ -209,24 +218,24 @@ jobs:
     timeout-minutes: 30
     strategy:
       fail-fast: false
+      max-parallel: 4
       matrix:
         include:
+          # Start the long tests first. Move Miami views to the shorter Medium job
+          # so one runner doesn't spend 17 minutes on the two Low views tests.
+          - name: soak
+            args: "--grep-invert 'low:|low views:|medium: first download|miami districts'"
+          - name: medium tier and Miami views
+            args: "-g 'medium: first download|low views: .*real Miami'"
+          - name: Miami districts, medium
+            args: "-g 'miami districts medium'"
           - name: server, low tier, streaming
             server: true
             args: "-g 'low:'"
-          # The street, sea and air views wait minutes of SwiftShader frames for what streams in round each one: in the
-          # job above they ran slow runners past the Low test's 10-minute timeout (main at 0a93d2c).
           - name: low tier views
-            args: "-g 'low views:'"
-          - name: medium tier
-            args: "-g 'medium: first download'"
+            args: "-g 'low views:' --grep-invert 'low views: .*real Miami'"
           - name: Miami districts, low
             args: "-g 'miami districts (production|low)'"
-          - name: Miami districts, medium
-            args: "-g 'miami districts medium'"
-          # Everything the entries above don't match, so a new perf test always runs somewhere.
-          - name: soak
-            args: "--grep-invert 'low:|low views:|medium: first download|miami districts'"
     steps:
       - uses: actions/checkout@v5
       - uses: pnpm/action-setup@v4
@@ -301,8 +310,10 @@ jobs:
       TITLE: Full CI failing on main
     steps:
       - uses: actions/checkout@v5
+        if: github.ref == 'refs/heads/main'
         with:
           fetch-depth: 0
+          sparse-checkout: .
       - name: Carried over from the PR's previous head
         if: needs.plan.outputs.carried == 'true'
         run: echo "Only main came in since the full suite passed on this PR's previous head; see the Plan job."
