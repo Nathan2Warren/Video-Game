@@ -289,7 +289,12 @@ export class SurvivorCare {
   }
 
   changeWave(): void {
-    for (const h of this.holds.values()) if (!h.target) this.cancel(h.player, ZombieNotice.NoMedicine);
+    // Only rescue and drag can cross waves. A fitting has a target ID too,
+    // and a generator quoted during a break keeps the same last paid wave.
+    for (const h of this.holds.values()) {
+      if (helping(h.action)) continue;
+      this.cancel(h.player, fortAction(h.action) ? ZombieNotice.Interrupted : ZombieNotice.NoMedicine);
+    }
   }
 
   state(id: number): CareState | undefined {

@@ -124,6 +124,25 @@ describe('Harbor Key fortifications', () => {
     expect(state().fort).toBeUndefined();
   });
 
+  it('requires a fresh generator hold when the wave changes even if the fuel quote stays valid', () => {
+    const pad = SOCKETS[2]!;
+    at(pad, -1);
+    Object.assign(game().waves, { phase: 'breather', nextAt: room.tick + 4 });
+    const q = quote('generator', pad.id, 3);
+    order(q);
+    step();
+    expect(state().care?.holds).toMatchObject([{ action: 'generator' }]);
+    step(3);
+    expect(state()).toMatchObject({ phase: 'wave', wave: 2, notice: ZombieNotice.Interrupted });
+    expect(state().care?.holds ?? []).toEqual([]);
+    finish(q, fortTicks('generator'));
+    expect(state().scrap).toBe(1000);
+    expect(game().fort.power[0]).toBe(0);
+    buy('generator', pad.id, 3);
+    expect(game().fort.power[0]).toBe(3);
+    expect(state().scrap).toBe(1000 - FORT_COST.generator);
+  });
+
   it('reserves access, shares the cap, rejects occupied mounts and dismantles without refund', () => {
     for (const s of SOCKETS) expect(blocksShop({ ...s, y: 0, hp: 1 })).toBe(true);
     const door = SOCKETS[0]!;

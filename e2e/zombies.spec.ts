@@ -481,6 +481,9 @@ test('fortifications synchronize keyboard builds, touch toggles, window damage, 
     const a = await game(desk, g => g.playerId);
     const b = await game(phone, g => g.playerId);
     const put = (id: number, x: number, z: number) => room.sim.setPlayer(id, { ...room.state(id)!, x, y: 0, z, vx: 0, vz: 0 });
+    // Park on the same block before the fight. Streaming a second district or
+    // loading the first car mid-hold can stall SwiftShader for several seconds.
+    room.sim.setVehicle(createVehicle(1555, 30, -249, 0));
     put(a, 22.85, -247.75);
     put(b, 20.85, -247.75);
     await setYaw(desk, Math.PI / 2);
@@ -494,11 +497,35 @@ test('fortifications synchronize keyboard builds, touch toggles, window damage, 
     for (const z of zombies.values()) z.downUntil = room.tick + 240 * TICK_HZ;
     const prompt = (page: Page) => page.locator('.care-buttons button').first();
     const panels = (page: Page) => game(page, g => g.zombies.barricades);
+    // A completed shader compile can still leave several frames queued on the
+    // GPU. Check the active page can sustain the normal half-second renewals.
+    const ready = (page: Page) => expect.poll(() => page.evaluate(async () => {
+      let last = performance.now();
+      for (let i = 0; i < 5; i++) {
+        await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+        const now = performance.now();
+        if (now - last >= 500) return false;
+        last = now;
+      }
+      return true;
+    })).toBe(true);
     const key = async (text: string, done: () => boolean) => {
       await expect(prompt(desk)).toContainText(text);
-      await game(desk, g => g.press('KeyE', true));
-      await expect.poll(done, { intervals: [100] }).toBe(true);
-      await game(desk, g => g.press('KeyE', false));
+      // Leave both sockets live. Give the active renderer the CPU during
+      // the hold, as in the 30-second supply test.
+      await game(phone, g => { g.frameBudget = 0; });
+      try {
+        await ready(desk);
+        await game(desk, g => g.press('KeyE', true));
+        await expect.poll(() => {
+          if (done()) return 'complete';
+          const state = room.zombies.stateFor(a);
+          return { action: text, notice: state.notice, holds: state.care?.holds, scrap: state.scrap };
+        }, { intervals: [100] }).toBe('complete');
+      } finally {
+        await game(desk, g => g.press('KeyE', false));
+        await game(phone, g => { g.frameBudget = null; });
+      }
     };
     await key('Reinforce door', () => barricades.panels.length === 1);
     for (const p of peers) await expect.poll(() => panels(p)).toMatchObject([{ socket: 4, hp: 150 }]);
@@ -519,13 +546,19 @@ test('fortifications synchronize keyboard builds, touch toggles, window damage, 
     put(b, 19.95, -255.55);
     await expect(prompt(phone)).toContainText('Through wave 2');
     const cdp = await phone.context().newCDPSession(phone);
-    const rect = (await prompt(phone).boundingBox())!;
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 }] });
+    await game(desk, g => { g.frameBudget = 0; });
+    try {
+      await ready(phone);
+      const rect = (await prompt(phone).boundingBox())!;
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 }] });
+      await expect.poll(() => game(desk, g => g.zombies.state?.fort?.power)).toEqual([0, 2, 0]);
+    } finally {
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await game(desk, g => { g.frameBudget = null; });
+    }
     await expect.poll(() => game(desk, g => g.zombies.backup)).toBe(2);
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     for (const p of peers) await expect.poll(() => game(p, g => g.zombies.state)).toMatchObject({ scrap: 285, fort: { power: [0, 2, 0] } });
-    room.sim.setVehicle(createVehicle(1555, 30, -216, 0));
-    put(a, 28, -216);
+    put(a, 28, -249);
     await setYaw(desk, -Math.PI / 2);
     await expect(prompt(desk)).toContainText('60 scrap');
     await desk.keyboard.press('F7');
@@ -535,8 +568,8 @@ test('fortifications synchronize keyboard builds, touch toggles, window damage, 
       scrap: 125, fort: { cars: [{ id: 1555, guard: 60 }] },
     });
     if (capture) {
-      put(a, 26, -211);
-      await game(desk, g => { g.view = [25.6, 1.85, -219, 30, 0.8, -216]; });
+      put(a, 26, -244);
+      await game(desk, g => { g.view = [25.6, 1.85, -252, 30, 0.8, -249]; });
       await expect.poll(() => game(desk, g => g.camera.x)).toBeCloseTo(25.6, 1);
       await expect.poll(() => game(desk, g => g.zombies.notice)).toBe('');
       await desk.screenshot({ path: capture + '/fort-car.jpg', quality: 90 });
@@ -550,12 +583,16 @@ test('fortifications synchronize keyboard builds, touch toggles, window damage, 
     for (const z of zombies.values()) z.downUntil = room.tick + 200 * TICK_HZ;
     put(b, 20.85, -247.75);
     put(a, 19.95, -255.55);
-    for (const p of peers) await expect.poll(() => game(p, g => g.zombies.backup)).toBe(0);
+    // Finish the district fade and warm the storm shaders before starting a
+    // timed hold. Slow software renderers can miss a renewal during that switch.
+    for (const p of peers) {
+      await expect.poll(() => game(p, g => [g.zombies.backup, ...g.zombies.banks, g.compileInFlight])).toEqual([0, 0, 0, 0, 0, 0]);
+    }
     await expect(prompt(desk)).toContainText('Through wave 7');
     await key('Refuel', () => room.zombies.fort.power[1] === 7);
     for (const p of peers) {
-      await expect.poll(() => game(p, g => g.zombies.backup)).toBe(2);
-      await expect.poll(() => game(p, g => g.zombies.banks)).toEqual([0, 0, 0, 0]);
+      await expect.poll(() => game(p, g => [g.zombies.backup, ...g.zombies.banks])).toEqual([2, 0, 0, 0, 0]);
+      await expect.poll(() => game(p, g => g.zombies.state?.fort?.power)).toEqual([0, 7, 0]);
     }
     await game(phone, g => g.dropConnection());
     await expect.poll(() => game(phone, g => g.zombies.city?.baseline)).toBe(true);
