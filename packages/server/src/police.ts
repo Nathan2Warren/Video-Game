@@ -33,6 +33,7 @@ import {
   starsFor,
   submerged,
   TICK_DT,
+  TICK_HZ,
   wantedView,
   ZOMBIE_ALLY_ACCURACY,
   ZOMBIE_THREAT_RANGE,
@@ -55,6 +56,13 @@ import { panicStep } from './panic';
 export const POLICE_LOOKS = 2;
 /** How fast a guard at their post turns to face the street (rad/s). */
 const GUARD_TURN_RATE = 3;
+/** Radians per second. A turn back up the street takes a little over half a second. */
+const TURN_RATE = 5.5;
+const ACCELERATION = 8;
+/** On losing contact, check nearby corners at a walk, pausing to look both ways at each stop. */
+const SEARCH_RADIUS = 16;
+const SEARCH_ARRIVE = 2.5;
+const CORNER_REACH = 0.6;
 /** Eye height for sight checks, chest height of the suspect. */
 const EYE = 1.4;
 const CHEST = 1.0;
@@ -105,6 +113,8 @@ interface Officer {
   fly?: number | undefined;
   /** Sidewalk nodes still to walk when the suspect isn't in a straight line. */
   route: number[];
+  /** Next corner to check and when and which way the officer stopped to look around. */
+  search: { x: number; z: number; yaw: number; stoppedAt: number } | null;
   /** Where to stand when the suspect is in view and the spot has a clear line to them, else null (go straight at them). */
   flank: { x: number; z: number } | null;
   /** The bearing from the suspect to this officer's flank spot, fixed when they first see them so they settle rather than circle. */
@@ -126,8 +136,8 @@ const GUARD_STARS = 3;
 /**
  * Police heat and the officers who answer it, ported from the old game's wanted rules. Crimes add
  * heat; stars bring officers on foot from a nearby corner while the police have recent contact.
- * They walk the sidewalk graph to the last place the suspect was seen (straight at them once in
- * line of sight), keep their distance, and shoot on a cooldown. A while with no contact drops a
+ * They walk the sidewalk graph to the last reported position and search the nearby streets.
+ * In sight they keep their distance and shoot on a cooldown. A while with no contact drops a
  * star; death clears it all. Each player can switch heat off.
  */
 export class Police {
@@ -247,11 +257,14 @@ export class Police {
    * A witness phoned in `id` shooting at (x, z): someone not yet wanted gets the 'shooting' heat; someone already
    * wanted is just placed there (fresh contact, as if an officer had seen them).
    */
-  report(id: number, x: number, z: number, tick: number): void {
+  report(id: number, x: number, z: number, tick: number, seenAt = tick): void {
     const s = this.sessions.get(id);
-    if (!s?.enabled) return;
-    if (!starsFor(s.heat)) this.record(id, 'shooting', tick);
-    else this.contact(s, x, z, tick);
+    const p = this.sim.players.get(id);
+    if (!s?.enabled || !p || isDead(p)) return;
+    // A delayed call mustn't replace a more recent sighting or restart its escape timer.
+    if (!starsFor(s.heat)) s.heat = addHeat(s.heat, 'shooting');
+    else if (s.lastContact > seenAt) return;
+    this.contact(s, x, z, tick);
   }
 
   /** Keeps the police on a suspect they know is inside (a bank job in progress): contact stays fresh, at the door. */
@@ -375,8 +388,7 @@ export class Police {
       }
       if (crew.length + (this.seated?.(id) ?? 0) + s.losses < officersFor(stars) && this.living() + this.losses < MAX_OFFICERS && tick >= s.nextDispatch && tick - s.lastContact < PURSUIT_TICKS) {
         s.nextDispatch = tick + DISPATCH_TICKS;
-        const at = this.locate?.(id) ?? p;
-        this.dispatch(id, at.x, at.z, tick);
+        this.dispatch(id, s.lastX, s.lastZ, tick);
       }
     }
     this.alive.length = 0;
@@ -418,8 +430,7 @@ export class Police {
       // At the post (the truck's middle): turn to watch the street, back to the truck, not stare at its side.
       if (gap > 0.2) {
         const want = Math.atan2(-(o.x - post.x), -(o.z - post.z));
-        const turn = Math.atan2(Math.sin(want - o.yaw), Math.cos(want - o.yaw));
-        o.yaw += Math.sign(turn) * Math.min(Math.abs(turn), GUARD_TURN_RATE * TICK_DT);
+        this.turn(o, want, GUARD_TURN_RATE);
       }
     }
   }
@@ -433,39 +444,83 @@ export class Police {
       if (tick >= o.nextSense) o.nextSense = tick + SENSE_TICKS;
       return;
     }
+    // Another unit can call off the search between this officer's own looks.
+    const searching = tick - s.lastContact >= PURSUIT_TICKS;
+    if (o.search && !searching) {
+      o.search = null;
+      o.nextSense = tick;
+    }
     if (tick >= o.nextSense) {
       o.nextSense = tick + SENSE_TICKS;
       // Someone inside a pocket room is out of sight, however close the numbers say they are, and so is a diver deep enough under.
       o.visible = !isDead(p) && !this.locate?.(o.target) && !submerged(p) && dist < SIGHT_RANGE && this.clear(o.x, o.y + EYE, o.z, p.x, p.y + CHEST, p.z);
       if (o.visible && !o.guard) this.contact(s, p.x, p.z, tick);
       if (o.visible || o.guard) {
+        o.search = null;
         o.route = [];
         o.flank = this.flankPoint(o, p.x, p.z);
       } else {
         o.flank = null;
         o.flankAngle = null;
-        // Keep walking a route that still ends at the same corner; replanning from the nearest node
-        // every look would send an officer back and forth between two corners.
-        if (!o.route.length || o.route.at(-1) !== this.nearest(s.lastX, s.lastZ)) o.route = this.routeTo(o, s.lastX, s.lastZ);
+        if (!o.search && !o.route.length && searching && Math.hypot(o.x - s.lastX, o.z - s.lastZ) < SEARCH_ARRIVE) {
+          this.searchCorner(o, s, tick);
+        } else if (!o.search && (!o.route.length || o.route.at(-1) !== this.nearest(s.lastX, s.lastZ))) {
+          // Replanning from the nearest node every look would send them back and forth between corners.
+          o.route = this.routeTo(o, s.lastX, s.lastZ);
+        }
       }
     }
-    // Head for the suspect when seen, else the last place anyone saw them.
-    const goalX = o.visible || o.guard ? p.x : s.lastX;
-    const goalZ = o.visible || o.guard ? p.z : s.lastZ;
+    this.approach(o, s, p, tick);
+
+    if (o.visible && dist <= OFFICER_FIRE_RANGE && tick >= o.nextShot && !isDead(p)) {
+      o.nextShot = tick + officerShotCooldown(stars);
+      const from: [number, number, number] = [o.x, o.y + EYE, o.z];
+      if (p.vehicle) this.shoot?.(o.id, o.target, { shooter: o.id, from, to: [p.x, p.y + CHEST, p.z], target: 0, head: false }, officerShotDamage(stars), tick);
+      else {
+        // On foot the round lands somewhere on the body (a limb, now and then the head), for gore to read.
+        const zone = aimedZone(o.id, o.target, tick);
+        const body: Target = p.stance ? { id: o.target, x: p.x, y: p.y, z: p.z, yaw: p.yaw, stance: p.stance } : { id: o.target, x: p.x, y: p.y, z: p.z, yaw: p.yaw };
+        this.shoot?.(o.id, o.target, { shooter: o.id, from, to: zonePoint(body, zone), target: o.target, head: zone === HitZone.Head, zone }, officerShotDamage(stars), tick);
+      }
+    }
+  }
+
+  private approach(o: Officer, s: Session, p: { x: number; z: number }, tick: number): void {
+    if (o.search) {
+      // Stagger the glances so partners don't turn in lockstep.
+      const pause = Math.round((1.3 + (o.id % 4) * 0.1) * TICK_HZ);
+      const phase = (tick - o.search.stoppedAt) / pause;
+      if (phase < 1) {
+        const side = o.id % 2 ? -1 : 1;
+        this.turn(o, o.search.yaw + side * Math.sin(phase * 2 * Math.PI));
+        return;
+      }
+      if (Math.hypot(o.search.x - o.x, o.search.z - o.z) < CORNER_REACH) {
+        this.searchCorner(o, s, tick);
+        return;
+      }
+    }
     while (o.route.length) {
       const n = this.nodes[o.route[0]!]!;
-      if (Math.hypot(n.x - o.x, n.z - o.z) > 0.6) break;
+      if (Math.hypot(n.x - o.x, n.z - o.z) > CORNER_REACH) break;
       o.route.shift();
     }
     const next = o.route.length ? this.nodes[o.route[0]!]! : null;
-    const flank = !next && o.visible ? o.flank : null;
-    const tx = next ? next.x : flank ? flank.x : goalX;
-    const tz = next ? next.z : flank ? flank.z : goalZ;
-    const gap = Math.hypot(tx - o.x, tz - o.z) - (next ? 0 : flank ? 0.3 : o.visible ? KEEP_DISTANCE : ARRIVE);
+    const flank = o.visible ? o.flank : null;
+    const goal = next ?? flank ?? o.search ?? (o.visible || o.guard ? p : null);
+    const tx = goal?.x ?? s.lastX;
+    const tz = goal?.z ?? s.lastZ;
+    const len = Math.hypot(tx - o.x, tz - o.z);
+    const gap = len - (next || o.search ? 0 : flank ? 0.3 : o.visible ? KEEP_DISTANCE : ARRIVE);
     if (gap > 0.1) {
-      const want = gap > 6 || o.route.length > 1 ? OFFICER_RUN_SPEED : OFFICER_WALK_SPEED;
-      o.speed += Math.max(-8 * TICK_DT, Math.min(8 * TICK_DT, want - o.speed));
-      const len = Math.hypot(tx - o.x, tz - o.z) || 1;
+      const heading = Math.atan2(o.x - tx, o.z - tz);
+      this.turn(o, heading);
+      // Brake into a stop and plant the feet through a sharp turn instead of sliding backwards.
+      const pace = !o.search && (gap > 6 || o.route.length > 1) ? OFFICER_RUN_SPEED : OFFICER_WALK_SPEED;
+      const change = ACCELERATION * TICK_DT;
+      const want = Math.min(pace, Math.sqrt(2 * ACCELERATION * gap));
+      o.speed += Math.max(-change, Math.min(change, want - o.speed));
+      o.speed = Math.min(o.speed, OFFICER_RUN_SPEED * Math.max(0, Math.cos(heading - o.yaw)));
       const step = Math.min(gap, o.speed * TICK_DT);
       let dx = ((tx - o.x) / len) * step;
       let dz = ((tz - o.z) / len) * step;
@@ -478,21 +533,54 @@ export class Police {
           dz += ((o.z - m.z) / d) * (SEPARATE - d) * 0.1;
         }
       }
-      this.walk(o, dx, dz);
-      o.yaw = Math.atan2(-(tx - o.x), -(tz - o.z));
+      // Separation can steer a stride but shouldn't add another stride's worth of speed.
+      const stride = Math.hypot(dx, dz);
+      const scale = stride > step ? step / stride : 1;
+      if (step > 0) this.walk(o, dx * scale, dz * scale);
     } else {
       o.speed = 0;
-      if (o.visible) o.yaw = Math.atan2(-(p.x - o.x), -(p.z - o.z));
+      if (o.visible) this.turn(o, Math.atan2(o.x - p.x, o.z - p.z));
     }
-    if (o.visible && dist <= OFFICER_FIRE_RANGE && tick >= o.nextShot && !isDead(p)) {
-      o.nextShot = tick + officerShotCooldown(stars);
-      const from: [number, number, number] = [o.x, o.y + EYE, o.z];
-      if (p.vehicle) this.shoot?.(o.id, o.target, { shooter: o.id, from, to: [p.x, p.y + CHEST, p.z], target: 0, head: false }, officerShotDamage(stars), tick);
-      else {
-        // On foot the round lands somewhere on the body (a limb, now and then the head), for gore to read.
-        const zone = aimedZone(o.id, o.target, tick);
-        const body: Target = p.stance ? { id: o.target, x: p.x, y: p.y, z: p.z, yaw: p.yaw, stance: p.stance } : { id: o.target, x: p.x, y: p.y, z: p.z, yaw: p.yaw };
-        this.shoot?.(o.id, o.target, { shooter: o.id, from, to: zonePoint(body, zone), target: o.target, head: zone === HitZone.Head, zone }, officerShotDamage(stars), tick);
+  }
+
+  private turn(o: Officer, yaw: number, rate = TURN_RATE): void {
+    const delta = Math.atan2(Math.sin(yaw - o.yaw), Math.cos(yaw - o.yaw));
+    o.yaw += Math.sign(delta) * Math.min(Math.abs(delta), rate * TICK_DT);
+  }
+
+  /** Pick a nearby, reachable sidewalk corner that a colleague isn't already checking. */
+  private searchCorner(o: Officer, s: Session, tick: number): void {
+    // With no clear way out, keep looking around in place.
+    const search = { x: o.x, z: o.z, yaw: o.yaw, stoppedAt: tick };
+    o.search = search;
+    o.speed = 0;
+    let best = Infinity;
+    const backX = Math.sin(o.yaw);
+    const backZ = Math.cos(o.yaw);
+    const consider = (x: number, z: number): void => {
+      const dx = x - o.x;
+      const dz = z - o.z;
+      const distance = Math.hypot(dx, dz);
+      // Prefer a short walk, but count each metre back the way we came twice.
+      const cost = distance + Math.max(0, dx * backX + dz * backZ);
+      if (distance < 3 || cost >= best || Math.hypot(x - s.lastX, z - s.lastZ) > SEARCH_RADIUS) return;
+      if (this.alive.some((m) => m !== o && m.target === o.target && m.search && Math.hypot(m.search.x - x, m.search.z - z) < SEPARATE * 2)) return;
+      if (!this.clear(o.x, o.y + 0.6, o.z, x, this.sim.physics.roadAt(x, z) + 0.6, z)) return;
+      best = cost;
+      search.x = x;
+      search.z = z;
+    };
+    for (const i of this.grid.around(s.lastX, s.lastZ, SEARCH_RADIUS, this.scratch)) {
+      const n = this.nodes[i]!;
+      consider(n.x, n.z);
+      // Signal poles often block the corner itself. Try a few paces along the pavement.
+      for (const edge of n.edges) {
+        if (edge.cross !== undefined) continue;
+        const end = this.nodes[edge.to]!;
+        const dx = end.x - n.x;
+        const dz = end.z - n.z;
+        const t = Math.min(0.5, 3 / Math.hypot(dx, dz));
+        consider(n.x + dx * t, n.z + dz * t);
       }
     }
   }
@@ -664,7 +752,7 @@ export class Police {
     if (this.nextId > 0xfff0) this.nextId = OFFICER_ID_BASE;
     this.officers.set(id, {
       id, x, y: 0, z, yaw, health: this.armoured(target) ? OFFICER_HEALTH * ARMOURED_HEALTH_FACTOR : OFFICER_HEALTH, target, look: look % POLICE_LOOKS,
-      speed: 0, visible: false, nextSense: tick, nextShot: tick + OFFICER_FIRST_SHOT_TICKS, diedAt: 0, downUntil: 0, kvx: 0, kvz: 0, route: [], flank: null, flankAngle: null, threat: null, guard: undefined,
+      speed: 0, visible: false, nextSense: tick, nextShot: tick + OFFICER_FIRST_SHOT_TICKS, diedAt: 0, downUntil: 0, kvx: 0, kvz: 0, route: [], search: null, flank: null, flankAngle: null, threat: null, guard: undefined,
     });
     this.alive.push(this.officers.get(id)!);
     return id;

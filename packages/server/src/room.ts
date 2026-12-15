@@ -538,7 +538,7 @@ export class Room {
     this.helis.onCrash = (x, y, z, tick, attacker) => this.combat.blast(x, y, z, tick, 0, attacker);
     this.combat.onCrime = (id, crime, tick) => this.police.record(id, crime, tick);
     this.combat.onDriverKilled = (v, attacker) => this.driverKilled(v, attacker);
-    this.peds.onCall = (id, x, z, tick) => this.police.report(id, x, z, tick);
+    this.peds.onCall = (id, x, z, tick, seenAt) => this.police.report(id, x, z, tick, seenAt);
     this.peds.burning = (id) => this.combat.isBurning(id);
     this.police.burning = (id) => this.combat.isBurning(id);
     this.economy = new Economy(this.sim, createRng((options.seed ?? 1) + 17), options.startingCash);

@@ -373,6 +373,17 @@ describe('pedestrians', () => {
     expect(room.peds.callers()).toEqual([]);
   });
 
+  it('sends the responding officer to the location the caller saw, even if the player has moved', () => {
+    const { room, a } = shootNear();
+    const { x, z } = room.state(a.id)!;
+    const away = { x: x < -10 ? 32 : -38, z: z < 0 ? 61 : -45 };
+    room.sim.setPlayer(a.id, { ...room.state(a.id)!, ...away });
+    run(room, CALL_TICKS);
+    expect(room.police.sessions.get(a.id)).toMatchObject({ lastX: x, lastZ: z });
+    const [officer] = room.police.officers.values();
+    expect(Math.hypot(officer!.x - x, officer!.z - z)).toBeLessThanOrEqual(40);
+  });
+
   it('a witness knocked down before getting through never calls, and nobody calls about shooting out of sight', () => {
     const { room, a, witness } = shootNear();
     run(room, 30);

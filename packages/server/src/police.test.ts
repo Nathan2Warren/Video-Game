@@ -9,6 +9,9 @@ import {
   MAINLAND,
   MAX_HEALTH,
   OFFICER_HEALTH,
+  OFFICER_WALK_SPEED,
+  PURSUIT_TICKS,
+  SENSE_TICKS,
   officersFor,
   ARMOURED_HEALTH_FACTOR,
   POLICE_LOOK,
@@ -99,7 +102,7 @@ describe('police', () => {
     expect(kill!.sever ?? false).toBe(severs(kill!.zone!));
   });
 
-    it('officers who can see the suspect fan out instead of stacking on one spot', () => {
+  it('officers who can see the suspect fan out instead of stacking on one spot', () => {
     const { room, a } = scene();
     const me = room.state(a.id)!;
     const ids = [0, 1, 2].map((i) => room.police.deploy(a.id, me.x + 14 + i * 0.3, me.z + 0.4 * i, 0, room.tick, i));
@@ -157,6 +160,64 @@ describe('police', () => {
     room.receiveInputs(a.id, [{ seq: 3, moveX: 0, moveZ: 0, yaw: 0, buttons: Buttons.Police }]);
     room.step();
     expect(room.police.officers.size).toBe(0);
+  });
+
+  it('keeps a newer sighting when a delayed call comes in', () => {
+    const { room, a } = scene();
+    room.police.record(a.id, 'theft', 0);
+    room.police.spot(a.id, 0, -9, 90);
+    room.police.report(a.id, 32, 61, 180, 1);
+    expect(room.police.sessions.get(a.id)).toMatchObject({ heat: 1, lastContact: 90, lastX: 0, lastZ: -9 });
+  });
+
+  it('turns before running back up the avenue when a report comes from behind', () => {
+    const { room, a } = scene();
+    room.police.record(a.id, 'theft', 0);
+    room.police.spot(a.id, 0, -9, 0);
+    const id = room.police.deploy(a.id, 0, 6, Math.PI, 0);
+    const o = room.police.officers.get(id)!;
+    room.police.step(1);
+    expect(Math.cos(o.yaw)).toBeLessThan(-0.9);
+    expect(o.z).toBe(6);
+    for (let tick = 2; tick <= 30; tick++) room.police.step(tick);
+    expect(Math.cos(o.yaw)).toBeCloseTo(1);
+    expect(o.z).toBeLessThan(5);
+    expect(o.speed).toBeGreaterThan(OFFICER_WALK_SPEED);
+  });
+
+  it('pauses to look around, then splits up to walk the area until a new sighting', () => {
+    const { room, a } = scene();
+    const police = room.police;
+    // The last report was at an intersection. The player is now far away.
+    police.record(a.id, 'officer', 0);
+    police.spot(a.id, 0, -9, 0);
+    const pair = [-1, 1].map((x) => police.officers.get(police.deploy(a.id, x, -9, 0, 0))!);
+    const first = pair[0]!;
+    const second = pair[1]!;
+    let tick = 0;
+    while (tick < PURSUIT_TICKS) police.step(++tick);
+    const yaw = first.yaw;
+    for (let i = 0; i < 12; i++) police.step(++tick);
+    expect(first.speed).toBe(0);
+    expect(Math.cos(first.yaw - yaw)).toBeLessThan(0.95);
+    while (tick < 7 * 30) {
+      police.step(++tick);
+      for (const o of pair) expect(o.speed).toBeLessThanOrEqual(OFFICER_WALK_SPEED);
+    }
+    expect(Math.hypot(first.x - second.x, first.z - second.z)).toBeGreaterThan(5);
+    for (const o of pair) expect(Math.hypot(o.x, o.z + 9)).toBeGreaterThan(4);
+    expect(police.sessions.get(a.id)).toMatchObject({ lastContact: 0, lastX: 0, lastZ: -9 });
+    expect(police.view(a.id, tick).phase).toBe('search');
+
+    // A fresh position shared by another unit draws both off their search.
+    police.spot(a.id, 0, 15, tick);
+    const before = pair.map((o) => Math.hypot(o.x, o.z - 15));
+    for (let i = 0; i < 2 * 30; i++) police.step(++tick);
+    pair.forEach((o, i) => expect(Math.hypot(o.x, o.z - 15)).toBeLessThan(before[i]! - 3));
+    room.sim.setPlayer(a.id, { ...room.state(a.id)!, x: 0, z: -9 });
+    for (let i = 0; i < SENSE_TICKS; i++) police.step(++tick);
+    expect(first.visible || second.visible).toBe(true);
+    expect(police.sessions.get(a.id)!.lastContact).toBeGreaterThan(tick - SENSE_TICKS);
   });
 
   it('out of sight for long enough, a star drops and the police stand down', () => {

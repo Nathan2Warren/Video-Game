@@ -236,8 +236,8 @@ interface Ped {
   cowerUntil?: number | undefined;
   /** Tick a stop on the sidewalk ends, unset or 0 when walking. The client shows the idle clip since they don't move. */
   pauseUntil?: number | undefined;
-  /** A shooter this person saw and is phoning the police about, and the tick the call gets through. */
-  calling?: { shooter: number; at: number } | undefined;
+  /** Where and when the caller saw the shooter, before spending CALL_TICKS on the phone. */
+  calling?: { shooter: number; x: number; z: number; seenAt: number } | undefined;
   /** The errand they're on (an index into `spots`), the corners still to pass on the way, and the tick lingering there ends. */
   errand?: number | undefined;
   route?: number[] | undefined;
@@ -320,7 +320,7 @@ export class Pedestrians {
   /** Shooter id to the tick someone last phoned (or started phoning) about them. */
   private reported = new Map<number, number>();
   /** A witness got through to the police about `shooter`, who was last seen at (x, z). */
-  onCall?: (shooter: number, x: number, z: number, tick: number) => void;
+  onCall?: (shooter: number, x: number, z: number, tick: number, seenAt: number) => void;
   /** Whether someone is on fire (Combat): they run about blindly until it kills them or goes out. */
   burning?: (id: number) => boolean;
 
@@ -992,7 +992,7 @@ export class Pedestrians {
       bd = d;
     }
     if (!best) return;
-    best.calling = { shooter, at: tick + CALL_TICKS };
+    best.calling = { shooter, x, z, seenAt: tick };
     this.reported.set(shooter, tick);
   }
 
@@ -1150,9 +1150,9 @@ export class Pedestrians {
         continue;
       }
       if (p.panic) this.calmDown(p);
-      if (p.calling && tick >= p.calling.at) {
-        const shooter = this.sim.players.get(p.calling.shooter);
-        if (shooter && !isDead(shooter)) this.onCall?.(p.calling.shooter, shooter.x, shooter.z, tick);
+      if (p.calling && tick >= p.calling.seenAt + CALL_TICKS) {
+        const { shooter, x, z, seenAt } = p.calling;
+        this.onCall?.(shooter, x, z, tick, seenAt);
         p.calling = undefined;
       }
       if (p.fight) {
