@@ -6,7 +6,8 @@ import { DistantInfected } from './distant-infected';
 import { UndeadHeads } from './undead-heads';
 import type { GorePolicy } from './gore';
 import { fitInfected, type InfectedFit } from './infected-outfits';
-import { dropInfectedPose, infect, unposeInfected, poseInfected } from './infected';
+import { BiteMotion, dropInfectedPose, infect, unposeInfected, poseInfected } from './infected';
+import { NeckBite, type BiteSpray } from './neck-bite';
 import { dropBurnPose, poseBurning, unposeBurning } from './burn-pose';
 import { GAITS, groundIdleClip, Locomotion, type HoopPose, type VolleyPose } from './locomotion';
 import type { AssetLibrary } from './assets';
@@ -122,6 +123,8 @@ const SHADOW_MARGIN = 6;
 
 interface View {
   swimming?: boolean;
+  biteTug?: { until: number; launch: Launch };
+  attacking?: NeckBite | undefined;
   calfCuts?: boolean;
   root: THREE.Group;
   loco: Locomotion | null;
@@ -142,7 +145,7 @@ interface View {
   /** The pelvis bone, found the first time this body sits (null: the rig has none). */
   pelvis?: THREE.Object3D | null;
   /** An infected body's state: its crawl clips (once loaded), how far into a lunge it is, and a per-body offset for its sway. */
-  infected?: { fit: InfectedFit | null; seed: number; lunge: number; lastX?: number; lastZ?: number; crawl: { mixer: THREE.AnimationMixer; moving: THREE.AnimationAction; idle: THREE.AnimationAction } | null; clock: number };
+  infected?: { fit: InfectedFit | null; seed: number; lunge: number; bite: BiteMotion; lastX?: number; lastZ?: number; crawl: { mixer: THREE.AnimationMixer; moving: THREE.AnimationAction; idle: THREE.AnimationAction } | null; clock: number };
   /** The body's shadow-casting meshes, whose shadows go off out of view when `offscreenShadows` is false. */
   casters: THREE.Object3D[];
   /** The loaded body (unset while loading, or for a dev capsule). */
@@ -210,6 +213,8 @@ export class PedestrianView {
   /** Whether someone is on fire (the snapshot): they flail as they run. */
   burning?: (id: number) => boolean;
   private readonly crawlers = new CrawlerHistory();
+  private readonly grabbed = new Map<number, NeckBite>();
+  biteSpray?: BiteSpray;
   /** The world clock (s), which picks each partier's dance so every client sees the same. */
   seconds = 0;
   private partySets = new Map<string, Promise<Map<string, THREE.AnimationClip> | null>>();
@@ -492,7 +497,7 @@ export class PedestrianView {
     }
     // Only wave spawns have special roles. Someone bitten on the street keeps their original outfit.
     const fit = modelId ? fitInfected(model, modelId) : null;
-    view.infected = { fit, seed: id % 7, lunge: 0, crawl: null, clock: 0 };
+    view.infected = { fit, seed: id % 7, lunge: 0, bite: new BiteMotion(), crawl: null, clock: 0 };
     void this.zombieClips(view.clips).then((set) => {
       const inf = view.infected;
       if (!set || !inf || this.views.get(id) !== view) return;
@@ -664,6 +669,35 @@ export class PedestrianView {
   }
   private readonly hitRotation = new THREE.Quaternion();
 
+  /** A confirmed bite. A turning victim stays upright for the catch before the knockdown. */
+  bitten(attacker: PedSnapshot, victim: PedSnapshot, tick: number): void {
+    const source = this.views.get(attacker.id);
+    source?.infected?.bite.land(victim);
+    if (!victim.down) {
+      if (victim.health > 0) this.flinch(victim.id);
+      return;
+    }
+    // Keep the original knockdown for fast hits that do not get a close hold.
+    const view = this.views.get(victim.id);
+    if (!view?.model || attacker.crawl) return;
+    if (source?.infected && !source.attacking && !this.grabbed.has(victim.id)) {
+      const bite = NeckBite.start(attacker, victim, source.root, view.root);
+      if (bite) {
+        source.attacking = bite;
+        this.grabbed.set(victim.id, bite);
+      }
+    }
+    const dx = attacker.x - victim.x, dz = attacker.z - victim.z;
+    // On release the shoulders recoil away and to one side while the knees give way.
+    const held = this.grabbed.get(victim.id);
+    const distance = Math.max(0.6, Math.hypot(dx, dz));
+    const speed = (held ? -1.1 : 1.25) / distance;
+    const side = held ? (attacker.id % 2 ? -0.65 : 0.65) / distance : 0;
+    view.biteTug = { until: tick + 0.2 * TICK_HZ, launch: {
+      vx: dx * speed - dz * side, vz: dz * speed + dx * side, vy: -0.55, thrown: true,
+    } };
+  }
+
   /** Someone hit by a punch or a melee blow: a flinch from the waist up. */
   flinch(id: number): void {
     this.views.get(id)?.loco?.flinch();
@@ -748,6 +782,23 @@ export class PedestrianView {
       this.group.add(this.distant.mesh);
     }
     this.distant?.update(peds, keep, this.roles, this.camPos, this.range, this.seconds, dt);
+    // Hold only a witnessed conversion. Off-screen, interrupted or already completed bites fall normally.
+    for (const [id, bite] of this.grabbed) {
+      const victim = this.views.get(id), source = this.views.get(bite.attacker);
+      const a = near.find(e => e.p.id === bite.attacker)?.p;
+      const b = near.find(e => e.p.id === id)?.p;
+      if (victim && source?.attacking === bite && a && b && a.health > 0 && !a.down && !a.crawl &&
+          b.health > 0 && !isInfected(b.look) && !this.burning?.(id) && !this.burning?.(a.id) && bite.step(dt)) {
+        if (bite.holding) {
+          bite.unpose();
+          if (victim.biteTug) victim.biteTug.until = tick + 0.2 * TICK_HZ;
+        }
+      } else {
+        if (bite.holding && !b?.down) bite.unpose();
+        if (source) source.attacking = undefined;
+        this.grabbed.delete(id);
+      }
+    }
     this.marchers?.begin();
     for (const { p } of near) {
       let view = this.views.get(p.id) ?? this.create(p.id, p.look, p.x, p.z);
@@ -761,8 +812,10 @@ export class PedestrianView {
       if (partier && !this.crowdShadows) setCasting(view.casters, false);
       else if (!this.offscreenShadows) setCasting(view.casters, this.shadowTest.inView(view.root.position, SHADOW_MARGIN));
       const key = `n${p.id}`;
+      const down = p.down && !this.grabbed.get(p.id)?.holding;
+      const tug = view.biteTug && tick <= view.biteTug.until ? view.biteTug.launch : null;
       const mode = this.ragdolls
-        ? this.ragdolls.track(key, view.root, { id: p.id, x: p.x, y: p.y, z: p.z, yaw: p.yaw, alive: p.health > 0, down: p.down, tick, launch: p.down ? (this.launch?.(p.id, p.x, p.z) ?? null) : null }, dt, () => view.loco?.getUp() ?? null)
+        ? this.ragdolls.track(key, view.root, { id: p.id, x: p.x, y: p.y, z: p.z, yaw: p.yaw, alive: p.health > 0, down, tick, launch: down ? (this.launch?.(p.id, p.x, p.z) ?? tug) : null }, dt, () => view.loco?.getUp() ?? null)
         : p.health <= 0 ? 'limp' : 'anim';
       this.reactions?.beforeClips(key, mode);
       const role = isInfected(p.look) ? this.roles.get(p.id) : undefined;
@@ -782,7 +835,10 @@ export class PedestrianView {
           view.root.position.y = p.y + 0.12;
         }
         view.loco?.reset();
-        if (view.infected) dropInfectedPose(view.root);
+        if (view.infected) {
+          view.infected.bite.reset();
+          dropInfectedPose(view.root);
+        }
         dropBurnPose(view.root);
         if (isOfficer(view.look)) this.armed?.remove(p.id);
         continue;
@@ -815,6 +871,7 @@ export class PedestrianView {
       if (inf) unposeInfected(view.root);
       unposeBurning(view.root);
       if (inf && p.crawl && inf.crawl) {
+        inf.bite.reset();
         // A zombie with its legs gone drags itself along: the crawl clips replace the walk.
         const moving = p.running || Math.hypot(view.root.position.x - (inf.lastX ?? p.x), view.root.position.z - (inf.lastZ ?? p.z)) > 0.001;
         inf.lastX = view.root.position.x;
@@ -823,7 +880,8 @@ export class PedestrianView {
         inf.crawl.idle.play().setEffectiveWeight(moving ? 0 : 1);
         inf.crawl.mixer.update(dt);
       } else {
-        view.loco?.update(dt, view.root.position, swimming);
+        view.loco?.update(dt, view.root.position, swimming, view.attacking?.holding || this.grabbed.get(p.id)?.holding);
+        view.attacking?.plant(view.root.position);
       }
       // Seated: the pelvis on the seat, as far as the sit has taken hold.
       if (partier && view.loco && view.loco.sitWeight > 0) {
@@ -833,14 +891,20 @@ export class PedestrianView {
       this.ragdolls?.afterAnimation(key);
       if (inf && !(p.crawl && inf.crawl)) {
         inf.clock += dt;
-        // The server flags a bite from the moment the lunge starts until it lands; ease in over that, and snap back after.
+        // Stomps and special moves keep their own telegraphs, independent of the two-handed bite.
         const stomp = p.look === ZOMBIE_BRUTE_LOOK && !p.crawl;
         const duration = (stomp ? ZOMBIE_STOMP_TICKS : ZOMBIE_LUNGE_TICKS) / TICK_HZ;
         const striking = role && role.until > tick && (role.action === 'leap' || role.action === 'rush' || role.action === 'pull');
-        inf.lunge = p.bite || striking ? Math.min(1, inf.lunge + dt / duration) : Math.max(0, inf.lunge - dt * 6);
+        inf.lunge = (stomp && p.bite) || striking ? Math.min(1, inf.lunge + dt / duration) : Math.max(0, inf.lunge - dt * 6);
+        if (stomp || striking || p.down || mode !== 'anim') inf.bite.reset();
+        else inf.bite.step(!!p.bite || !!view.attacking?.biting, dt);
+        // The server can already be turning toward its next prey while the hands are still on this one.
+        const yaw = inf.bite.facing(p, view.attacking?.yaw);
+        view.root.rotation.y = yaw;
         poseInfected(view.root, {
+          bite: inf.bite, neck: view.attacking?.latch ?? 0,
           inhale: p.id === this.sleeper ? this.inhale : 0,
-          yaw: p.yaw, time: inf.clock, seed: inf.seed, pile: p.act ?? 0, lunge: inf.lunge, running: p.running, stomp,
+          yaw, time: inf.clock, seed: inf.seed, pile: p.act ?? 0, lunge: inf.lunge, running: p.running, stomp,
           strain: role?.strain ?? 'ordinary', action: role && role.until > tick ? role.action : 'idle',
         });
       }
@@ -850,7 +914,7 @@ export class PedestrianView {
       if (this.reactions?.count) {
         const committed = !!role && role.until > tick && role.action !== 'idle';
         const blocked = !view.loco || mode !== 'anim' || swimming || !!p.crawl || !!p.bite || committed ||
-          !!inf?.lunge || !!this.burning?.(p.id) || !!view.heldAct || !!view.loco.sitWeight || !!view.loco.party ||
+          !!inf?.lunge || !!inf?.bite.windup || !!this.burning?.(p.id) || !!view.heldAct || !!view.loco.sitWeight || !!view.loco.party ||
           !!view.loco.hoop || !!view.loco.volley || !!view.placard?.visible || !!p.down;
         this.reactions.apply(key, view.root, blocked, isOfficer(view.look) || !!view.loco?.handsBusy);
       }
@@ -860,12 +924,14 @@ export class PedestrianView {
         else this.armed?.remove(p.id);
       }
     }
+    for (const bite of this.grabbed.values()) bite.pose(this.views.get(bite.attacker)!.root, this.biteSpray);
     this.marchers?.end();
     this.drawn = near.length;
   }
 
   dispose(): void {
     this.disposed = true;
+    this.grabbed.clear();
     for (const id of [...this.views.keys()]) this.remove(id);
     this.distant?.dispose();
     this.capsule.dispose();

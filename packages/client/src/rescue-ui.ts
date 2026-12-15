@@ -20,11 +20,25 @@ const healthy: NonNullable<ZombieStateMessage['care']> = {
   holds: [], patients: [], infection: 0, terminalAt: 0, backup: false, used: false, protectedUntil: 0,
 };
 const seconds = (end: number, tick: number) => Math.max(0, Math.ceil((end - tick) / TICK_HZ));
+/** The server pauses exposure between waves and recalculates the deadline after each new bite. */
+export function infectionWarning(percent: number, terminalAt: number, tick: number): string {
+  if (!percent) return '';
+  const left = seconds(terminalAt, tick);
+  const time = Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0');
+  return 'INFECTED ' + percent + '%  ·  ' + (terminalAt ? 'You turn in ' + time : 'Timer paused');
+}
+
 const css = `
 .care-hud,.care-buttons,.care-tag{position:fixed;left:50%;z-index:26;transform:translateX(-50%);font:700 13px/1.3 system-ui;color:#fff8eb;text-shadow:0 1px 3px #000;pointer-events:none;font-variant-numeric:tabular-nums}
 .care-hud{top:calc(env(safe-area-inset-top) + 94px);padding:5px 11px;border-left:3px solid #f7bd78;background:#171916e8;border-radius:3px 8px 8px 3px;max-width:68vw;width:max-content;text-align:center;white-space:pre-line}
 .care-hud:empty,.care-buttons[hidden],.care-tag[hidden]{display:none}
 .care-hud.urgent{background:#491e1df5;border-color:#ff8a76}
+.care-hud.infected{background:#0c2116f2;border-color:#91f656;color:#eaffdf;line-height:1.5}
+.care-hud.infected::first-line{font-size:1.16em;font-weight:900;letter-spacing:.02em;color:#b5ff7b}
+.care-hud.infected.urgent{background:#1f300af7;box-shadow:0 0 0 1px #c1ff5d}
+.care-infection{position:fixed;inset:0;pointer-events:none;z-index:4;box-shadow:inset 0 0 0 3px #a2ff60b0,inset 0 0 8vmin 1vmin #50da21a6;background:radial-gradient(ellipse closest-side,transparent 69%,#53d52612 95%,#459a0ccc 165%)}
+.care-infection.urgent{box-shadow:inset 0 0 0 4px #bcff60dc,inset 0 0 13vmin 2vmin #56ec1bbc}
+.care-infection[hidden]{display:none}
 .care-buttons{bottom:calc(env(safe-area-inset-bottom) + 82px);display:flex;align-items:center;gap:6px;width:max-content;max-width:70vw}
 body:has(.care-buttons:not([hidden])) .harbor-radio{top:auto!important;bottom:calc(env(safe-area-inset-bottom) + 138px)}
 body:has(.care-hud:empty + .care-buttons:not([hidden])) .harbor-radio{bottom:auto;top:calc(env(safe-area-inset-top) + 94px)!important}
@@ -79,6 +93,7 @@ export function careChoices(state: ZombieStateMessage, id: number, p: SimPlayer,
 export class RescueUi {
   private readonly style = document.createElement('style');
   private readonly status = document.createElement('div');
+  private readonly edge = document.createElement('div');
   private readonly buttons = document.createElement('div');
   private readonly action = document.createElement('button');
   private readonly label = document.createTextNode('');
@@ -112,6 +127,8 @@ export class RescueUi {
     this.style.textContent = css;
     document.head.append(this.style);
     this.status.className = 'care-hud';
+    this.edge.className = 'care-infection';
+    this.edge.hidden = true;
     this.buttons.className = 'care-buttons';
     this.buttons.hidden = true;
     this.cycle.textContent = labels.next + keyTag('F7', touch);
@@ -131,7 +148,7 @@ export class RescueUi {
       if (this.pointer === e.pointerId) this.pointer = null;
     };
     this.action.oncontextmenu = e => e.preventDefault();
-    document.body.append(this.status, this.buttons);
+    document.body.append(this.edge, this.status, this.buttons);
     window.addEventListener('keydown', this.key);
     window.addEventListener('blur', this.release);
   }
@@ -169,6 +186,7 @@ export class RescueUi {
     this.index = 0;
     this.buttons.hidden = true;
     this.status.textContent = '';
+    this.edge.hidden = true;
     for (const tag of this.tags.values()) tag.remove();
     this.tags.clear();
   }
@@ -321,17 +339,18 @@ export class RescueUi {
       if (breach) lines.push('Window breached · Exposed to bites');
       if (kit) lines.push([kit.guard >= 0 && 'Guards ' + kit.guard + ' HP', kit.buffer >= 0 && 'Plating ' + kit.buffer + ' HP'].filter(Boolean).join(' · '));
     }
-    const urgent = c.infection >= 80;
-    if (c.infection) {
-      let infection = (urgent ? 'Critical · ' : '') + 'Infection ' + c.infection + '%';
-      if (urgent) infection += c.terminalAt ? ' · ' + seconds(c.terminalAt, tick) + 's to turn' : ' · Paused';
-      lines.push(infection);
-      if (c.infection >= 50) {
-        const at = c.backup || c.used ? PLAZA_MEDIC : PHARMACY;
-        const dx = at.x - p.x, dz = at.z - p.z;
-        lines.push(bearingArrow(dx, dz, yaw) + (at === PHARMACY ? ' Bayside Pharmacy' : ' Plaza rack') +
-          ' · ' + Math.round(Math.hypot(dx, dz)) + ' m · ' + (c.used ? TREAT_COST + ' scrap' : 'Free'));
-      }
+    const infected = s.joined && c.infection > 0;
+    const urgent = infected && c.infection >= 80;
+    if (this.edge.hidden === infected) this.edge.hidden = !infected;
+    this.edge.classList.toggle('urgent', urgent);
+    this.status.classList.toggle('infected', infected);
+    if (infected) {
+      const at = c.backup || c.used ? PLAZA_MEDIC : PHARMACY;
+      const dx = at.x - p.x, dz = at.z - p.z;
+      const cure = bearingArrow(dx, dz, yaw) + (c.used ? ' Cure' : ' Free cure') +
+        (at === PHARMACY ? ' at Bayside Pharmacy' : ' at plaza rack') + ' · ' + Math.round(Math.hypot(dx, dz)) + ' m' +
+        (c.used ? ' · ' + TREAT_COST + ' scrap' : '');
+      lines.unshift(infectionWarning(c.infection, c.terminalAt, tick), cure);
     }
     if (c.protectedUntil > tick) lines.push('Bite protection · ' + seconds(c.protectedUntil, tick) + 's');
     if (s.drop && s.joined) {
@@ -347,6 +366,7 @@ export class RescueUi {
     window.removeEventListener('keydown', this.key);
     window.removeEventListener('blur', this.release);
     this.reset();
+    this.edge.remove();
     this.status.remove();
     this.buttons.remove();
     this.style.remove();

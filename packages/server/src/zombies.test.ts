@@ -427,6 +427,7 @@ describe('Zombie Survival in a Room', () => {
     expect(room.zombies.isZombie(ped.id)).toBe(true);
     const seen = () => room.snapshotPeds().filter((q) => q.id === ped.id);
     expect(seen().length).toBe(1);
+    expect(room.combat.takeSwings()).toContainEqual({ attacker: z.id, kind: 'person', target: ped.id });
     expect(seen()[0]!.look).toBe(look);
     expect(seen()[0]!.down).toBe(true);
     run(room, ZOMBIE_TURN_TICKS + 2);
@@ -527,6 +528,7 @@ describe('Zombie Survival in a Room', () => {
     }
     expect(room.peds.isPed(ped.id)).toBe(true);
     expect(ped.health).toBeLessThan(40);
+    expect(room.combat.takeSwings()).toContainEqual({ attacker: z.id, kind: 'person', target: ped.id });
     expect(living()).toBe(ZOMBIE_CAP);
   });
 
@@ -616,7 +618,7 @@ describe('Zombie Survival in a Room', () => {
       const enemies = [...game.zombies.values()];
       for (const [i, player] of [first, second].entries()) {
         room.state(player.id)!.health = 1;
-        Object.assign(enemies[i]!, { x: x + 0.8, y: 0, z: z + 5 * i, biteAt: start + 1 });
+        Object.assign(enemies[i]!, { x: x + 0.8, y: 0, z: z + 5 * i, biteAt: start + 1, biteTarget: player.id });
       }
       game.step(start + 1);
       expect(game.care.patients.size).toBe(2);
@@ -650,7 +652,7 @@ describe('Zombie Survival in a Room', () => {
     run(ZOMBIE_COUNTDOWN_TICKS + 1);
     game.allies.clear();
     const attacker = [...game.zombies.values()][0]!;
-    Object.assign(attacker, { x: mine().x + 0.8, z: mine().z, biteAt: room.tick + 1 });
+    Object.assign(attacker, { x: mine().x + 0.8, z: mine().z, biteAt: room.tick + 1, biteTarget: player.id });
     put2(room, survivor.id, mine().x + 10, mine().z);
     mine().health = 1;
     run(1);
@@ -677,7 +679,7 @@ describe('Zombie Survival in a Room', () => {
   });
 
   it('suppresses a midpoint when a bite wipes the squad after combat in the same tick', () => {
-    const { room, run, mine } = setup();
+    const { room, run, mine, player } = setup();
     const { waves } = room.zombies;
     run(1);
     waves.wave = 2;
@@ -687,7 +689,7 @@ describe('Zombie Survival in a Room', () => {
     const [victim, attacker] = room.zombies.zombies.values();
     room.zombies.damage(victim!.id, 999, room.tick);
     mine().health = 1;
-    Object.assign(attacker!, { x: mine().x + 0.8, z: mine().z, biteAt: room.tick + 1 });
+    Object.assign(attacker!, { x: mine().x + 0.8, z: mine().z, biteAt: room.tick + 1, biteTarget: player.id });
     run(1);
     expect(waves).toMatchObject({ phase: 'over', resolved: 18, city: { stage: 'outbreak' } });
     const result = waves.result;
@@ -874,6 +876,34 @@ describe('Zombie Survival difficulty', () => {
     room.zombies.damage(z.id, z.maxHealth * 0.7, room.tick);
     expect(z.biteAt).toBe(0);
     run(ZOMBIE_LUNGE_TICKS);
+    expect(mine().health).toBe(MAX_HEALTH);
+    room.dispose();
+  });
+
+  it('misses a survivor who steps outside ordinary bite reach during the warning', () => {
+    const { room, mine, z, player } = oneZombie(1, 1);
+    room.zombies.waves.toSpawn = 0;
+    room.zombies.step(room.tick + 1);
+    expect(z.biteAt).toBeGreaterThan(0);
+    // Inside the old 2.1 m hit radius even after the final chase step.
+    mine().x = z.x - 1.85;
+    room.zombies.step(z.biteAt);
+    expect(z.biteAt).toBe(0);
+    expect(mine().health).toBe(MAX_HEALTH);
+    expect(room.zombies.stateFor(player.id).care?.infection ?? 0).toBe(0);
+    room.dispose();
+  });
+
+  it('cannot transfer a bite to a bystander who had no warning', () => {
+    const { room, mine, z } = oneZombie(1, 1);
+    room.zombies.waves.toSpawn = 0;
+    room.zombies.step(room.tick + 1);
+    expect(z.biteAt).toBeGreaterThan(0);
+    const other = room.addPlayer();
+    put2(room, other.id, z.x - 0.8, z.z);
+    mine().x = z.x - 4;
+    room.zombies.step(z.biteAt);
+    expect(room.state(other.id)!.health ?? MAX_HEALTH).toBe(MAX_HEALTH);
     expect(mine().health).toBe(MAX_HEALTH);
     room.dispose();
   });

@@ -126,7 +126,7 @@ export class SurvivorCare {
       }
       if (e.percent >= 100) {
         this.sim.players.get(id)!.health = 0;
-        this.hits.set(id, { attacker: 0, cause: DeathCause.Zombie, tick });
+        this.hits.set(id, { attacker: 0, cause: DeathCause.Infection, tick });
       }
     }
     // Detach the whole batch first. Two simultaneous lethal hits must never rescue each other.

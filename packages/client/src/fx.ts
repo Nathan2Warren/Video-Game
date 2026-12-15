@@ -2209,6 +2209,27 @@ export class Effects {
     }
   }
 
+  /** Stagger the drops along one arc so the jet stays connected to the neck before breaking up. */
+  biteSpurt(at: THREE.Vector3, dir: THREE.Vector3, amount: number): void {
+    const scale = Math.min(1, Math.sqrt(2 * amount));
+    const count = Math.ceil(18 * amount);
+    for (let i = 0; i < count; i++) {
+      const t = i / count;
+      const speed = (3.7 - t * 2.6) * scale;
+      const s = this.smoke.spawn();
+      s.damage = true;
+      const size = (0.075 + this.r() * 0.07) * scale;
+      Object.assign(s, {
+        x: at.x, y: at.y, z: at.z, age: -0.085 * t, life: 0.48 + this.r() * 0.17,
+        vx: dir.x * speed + (this.r() - 0.5) * 0.48, vy: dir.y * speed + this.r() * 0.55,
+        vz: dir.z * speed + (this.r() - 0.5) * 0.48, s0: size, s1: size * 0.7,
+        alpha: 1, lift: -9.8, drag: 0.8, spin: 0, floor: at.y - 1.5,
+      });
+      s.c0.set(i % 3 ? 0xce0509 : 0x980508);
+      s.c1.set(0x530204);
+    }
+  }
+
   /** A bird hit in the air: a small red mist that drops and thins out in a second (the feathers are the birds' own). */
   spatter(x: number, y: number, z: number): void {
     for (let i = 0, n = this.count(6); i < n; i++) {

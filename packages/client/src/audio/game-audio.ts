@@ -1181,6 +1181,13 @@ export class GameAudio {
     if (this.listener) this.play('bat-hit', at, PROFILES.melee, { level: 0.55, rate: 1.4 });
   }
 
+  /** A close, low thump for lost health, a shorter clank when armor takes the blow. */
+  survivorHit(kind: 'health' | 'armor'): void {
+    if (!this.listener) return;
+    if (kind === 'armor') this.play('metal-hit', this.listener, PROFILES.melee, { own: true, level: 0.65, rate: 0.9 });
+    else this.play('bat-hit', this.listener, PROFILES.melee, { own: true, level: 0.95, rate: 0.76 });
+  }
+
   /**
    * A car hitting someone: a dull body thud (the bat's hit on a body, pitched down) over a light knock of the bodywork,
    * louder the faster the car. No dedicated recording yet; this pairing is the stand-in.

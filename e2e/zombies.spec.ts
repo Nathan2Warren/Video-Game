@@ -623,7 +623,7 @@ test('a touch survivor and keyboard teammate share a drag, an interrupted revive
     const [attacker] = zombies.values();
     for (const z of zombies.values()) z.downUntil = room.tick + 120 * TICK_HZ;
     room.state(victim)!.health = 1;
-    Object.assign(attacker!, { x: 29.15, z: -216, y: 0, downUntil: 0, biteAt: room.tick + 1 });
+    Object.assign(attacker!, { x: 29.15, z: -216, y: 0, downUntil: 0, biteAt: room.tick + 1, biteTarget: victim });
     room.step();
     attacker!.downUntil = room.tick + 120 * TICK_HZ;
     const care = (page: Page) => game(page, g => g.zombies.state?.care);
@@ -680,6 +680,9 @@ test('a touch survivor and keyboard teammate share a drag, an interrupted revive
       await helper.screenshot({ path: capture + '/rescue.jpg', quality: 89 });
     }
     await expect.poll(() => game(patient, g => g.zombies.state)).toMatchObject({ joined: true, care: { patients: [], infection: 15 } });
+    await expect(patient.locator('.care-infection')).toBeVisible();
+    await expect(patient.locator('.care-hud')).toContainText('INFECTED 15%');
+    await expect(helper.locator('.care-infection')).toBeHidden();
     await game(helper, g => g.press('KeyE', false));
     await expect.poll(() => game(patient, g => g.zombies.watching)).toBe(0);
     expect(room.state(victim)!.health).toBe(35);
@@ -698,6 +701,7 @@ test('a touch survivor and keyboard teammate share a drag, an interrupted revive
     const bounds = (await touch.boundingBox())!;
     await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 }] });
     await expect.poll(() => care(patient)).toMatchObject({ used: true, infection: 0, holds: [] });
+    await expect(patient.locator('.care-infection')).toBeHidden();
     await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     expect((await care(helper))?.used).toBeFalsy();
     expect(errors).toEqual([]);
@@ -789,7 +793,7 @@ test('a moving car beside the beach crate cannot steal a rescue press on keyboar
       put(helper, 35.7, -220.65);
       put(victim, 36.85, -220.65);
       room.state(victim)!.health = 1;
-      Object.assign(attacker, { x: 36.85, z: -221.5, y: 0, downUntil: 0, biteAt: room.tick + 1 });
+      Object.assign(attacker, { x: 36.85, z: -221.5, y: 0, downUntil: 0, biteAt: room.tick + 1, biteTarget: victim });
       room.step();
       attacker.downUntil = room.tick + 180 * TICK_HZ;
       expect(care.pending(victim)).toBe(true);

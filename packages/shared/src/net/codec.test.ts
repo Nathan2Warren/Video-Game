@@ -1187,6 +1187,10 @@ describe('death notice', () => {
     expect(decode(encode(m))).toEqual(m);
     const fall: DeathMessage = { type: MessageType.Death, killer: 0, cause: DeathCause.Fall, weapon: NO_WEAPON, name: '' };
     expect(decode(encode(fall))).toEqual(fall);
+    for (const cause of [DeathCause.Infection, DeathCause.Fire]) {
+      const delayed = { ...fall, cause };
+      expect(decode(encode(delayed))).toEqual(delayed);
+    }
     const bytes = new Uint8Array(encode(m));
     expect(() => decode(bytes.slice(0, bytes.length - 1).buffer)).toThrow(ProtocolError);
     const cause = new Uint8Array(bytes);

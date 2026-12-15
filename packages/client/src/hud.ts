@@ -2,6 +2,7 @@ import { categoryOf } from './weapon-select';
 import { COASTAL_GUN_RACK } from '@game/shared';
 import { SpeedGauge, type SpeedUnit } from './speedometer';
 import { control } from './input-hints';
+import { ZombieDamage } from './zombie-damage';
 import { FUEL_FULL, knots, LOW_FUEL, MAX_HEALTH, TELEGRAPH_NAMES, MAX_STARS, STARTING_WEAPONS, weaponBit, WEAPONS, type WantedView } from '@game/shared';
 
 const CSS = `
@@ -35,6 +36,13 @@ const CSS = `
 .hud-ammo span{font-size:24px;margin-right:4px}
 .hud-hurt{position:absolute;inset:0;box-shadow:inset 0 0 120px 30px rgba(170,0,0,.55);opacity:0;transition:opacity .4s}
 .hud-hurt.on{opacity:1;transition:none}
+.hud-wound{position:absolute;inset:0;opacity:0;--edge:213 13 22;background:radial-gradient(ellipse closest-side,transparent 56%,rgb(var(--edge) / .12) 86%,rgb(var(--edge) / .45) 123%,rgb(var(--edge) / .76) 145%);box-shadow:inset 0 0 12vmin 2vmin rgb(var(--edge) / .68)}
+.hud-wound.shield{--edge:32 137 225}
+.hud-wound.critical{opacity:.3;--edge:191 0 13}
+.hud-loss{position:absolute;top:calc(50% + clamp(34px,8vmin,78px));left:50%;transform:translateX(-50%);opacity:0;display:flex;align-items:center;gap:.45em;padding:.24em .65em;background:linear-gradient(90deg,transparent,#35060be6 18% 82%,transparent);color:#fff5ea;font:900 clamp(15px,2.6vmin,24px)/1.15 system-ui,sans-serif;font-variant-numeric:tabular-nums;letter-spacing:.035em;white-space:nowrap}
+.hud-loss::before{content:"";width:.84em;height:.84em;background:#ff493e;clip-path:polygon(33% 0,67% 0,67% 33%,100% 33%,100% 67%,67% 67%,67% 100%,33% 100%,33% 67%,0 67%,0 33%,33% 33%)}
+.hud-loss.shield{background:linear-gradient(90deg,transparent,#061e3de6 18% 82%,transparent)}
+.hud-loss.shield::before{background:#73c6ff;clip-path:polygon(50% 0,94% 16%,88% 67%,50% 100%,12% 67%,6% 16%)}
 .hud-dead{position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:rgba(40,0,0,.35);font-size:28px;letter-spacing:.08em}
 .hud-dead.on{display:flex}
 .hud-cash{position:absolute;right:calc(env(safe-area-inset-right) + 20px);top:calc(env(safe-area-inset-top) + 14px);font-size:22px;letter-spacing:.03em;color:#8fe592;font-variant-numeric:tabular-nums}
@@ -413,6 +421,7 @@ export class Hud {
   private fuel: HTMLElement;
   private fuelText = '';
   private hurt: HTMLElement;
+  readonly zombieDamage: ZombieDamage;
   private dead: HTMLElement;
   private wanted: HTMLElement;
   private wantedKey = '';
@@ -478,6 +487,8 @@ export class Hud {
     this.deep = q('.hud-deep');
     this.fuel = q('.hud-fuel');
     this.hurt = q('.hud-hurt');
+    q('.hud-scope').insertAdjacentHTML('afterend', '<div class="hud-wound"></div><div class="hud-loss"></div>');
+    this.zombieDamage = new ZombieDamage(q('.hud-wound'), q('.hud-loss'));
     this.dead = q('.hud-dead');
     this.wanted = q('.hud-wanted');
     this.cashValue = q('.hud-cash b');
@@ -600,7 +611,7 @@ export class Hud {
     this.showSlots(s.owned ?? STARTING_WEAPONS, s.weapon, dead || s.driving || !!s.sport || s.naval !== undefined || s.mount !== undefined || s.missiles !== undefined);
     this.showWanted(s.wanted);
     this.showCash(s.cash ?? 0);
-    if (s.health < this.lastHealth - 0.5 && !dead) this.flash(this.hurt, 'on', 120);
+    if (!s.survival && s.health < this.lastHealth - 0.5 && !dead) this.flash(this.hurt, 'on', 120);
     this.lastHealth = s.health;
     this.c4Hint.style.display = s.detonate && !dead && !s.driving ? 'block' : 'none';
     const mortar = !!s.mortar && !dead && !s.driving;

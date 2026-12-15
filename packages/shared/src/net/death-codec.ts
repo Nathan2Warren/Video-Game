@@ -2,9 +2,9 @@
 export const DEATH_TYPE = 60;
 
 /** What killed a player, for the kill cam's caption. */
-export const DeathCause = { Other: 0, Player: 1, Zombie: 2, Police: 3, Fall: 4 } as const;
+export const DeathCause = { Other: 0, Player: 1, Zombie: 2, Police: 3, Fall: 4, Infection: 5, Fire: 6 } as const;
 export type DeathCauseId = (typeof DeathCause)[keyof typeof DeathCause];
-export const DEATH_CAUSES = 5;
+export const DEATH_CAUSES = Object.keys(DeathCause).length;
 
 /** `weapon` byte for "none" (a fall, a bite, a blast with no gun). */
 export const NO_WEAPON = 255;

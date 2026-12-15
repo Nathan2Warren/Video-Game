@@ -100,6 +100,8 @@ describe('kill cam caption', () => {
     expect(killCaption(death({ killer: 0, cause: DeathCause.Zombie, name: '' }))).toBe('Killed by the infected');
     expect(killCaption(death({ killer: 0, cause: DeathCause.Police, name: '' }))).toBe('Killed by the police');
     expect(killCaption(death({ killer: 0, cause: DeathCause.Fall, name: '' }))).toBe('The fall killed you');
+    expect(killCaption(death({ killer: 0, cause: DeathCause.Infection, name: '' }))).toContain('Infection reached 100%');
+    expect(killCaption(death({ killer: 0, cause: DeathCause.Fire, name: '' }))).toContain('burns');
     expect(killCaption(death({ killer: 0, cause: DeathCause.Other, name: '' }))).toBe('You died');
   });
 });
