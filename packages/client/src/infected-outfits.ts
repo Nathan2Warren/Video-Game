@@ -190,8 +190,8 @@ export class InfectedOutfits {
   private readonly rows: THREE.InstancedBufferAttribute;
   private readonly mounts = new Map<InfectedStrain, Map<Mount, number[]>>();
 
-  constructor(parent: THREE.Object3D) {
-    const forms = buildForms();
+  constructor(parent: THREE.Object3D, wounds = true) {
+    const forms = buildForms(wounds);
     const geometry = grid();
     const data = new Uint16Array(forms.length * TEXELS * 4);
     const sizes = new Map<InfectedStrain, number>();

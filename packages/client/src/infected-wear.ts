@@ -1,5 +1,14 @@
 import * as THREE from 'three/webgpu';
 import { createRng } from '@game/shared';
+import { uniform } from 'three/tsl';
+
+/** Per-draw scalar so the entire cast can share each material and mask. */
+export function decayAmount() {
+  return uniform(0).onObjectUpdate(({ object }) => {
+    const decay = object!.userData.decay;
+    return decay === 'heavy' ? 1 : decay === 'mottled' ? 0.5 : 0;
+  });
+}
 
 const CELL = 256;
 const SIZE = CELL * 2;

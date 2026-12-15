@@ -1,6 +1,10 @@
 import * as THREE from 'three/webgpu';
 import { instancedDynamicBufferAttribute, texture } from 'three/tsl';
 import { createRng } from '@game/shared';
+import { gorePreference, type GoreChoice, type GoreSetting } from './gore-setting';
+import { containsAnchor, FixedSurface, PoolSources, type SurfaceStamp, type SupportBounds } from './damage-receiver';
+import type { BloodTransfer } from './blood-transfer';
+import type { WetPools } from './wet-pools';
 import type { QualityTier } from './quality';
 
 /**
@@ -11,7 +15,7 @@ import type { QualityTier } from './quality';
  * ragdolls already on screen. Four instanced draws, recycled oldest first.
  */
 
-export type GoreSetting = 'full' | 'reduced' | 'off';
+export { loadGoreSetting, type GoreSetting } from './gore-setting';
 
 export interface GoreProfile {
   /** Splats on the ground and walls alive at once. */
@@ -39,17 +43,26 @@ export function goreProfile(tier: QualityTier, setting: GoreSetting): GoreProfil
   return setting === 'reduced' ? { decals: Math.max(8, Math.round(p.decals / 4)), pools: 1, spray: p.spray * 0.4, wallDecals: false, fade: Math.min(p.fade, 15) } : p;
 }
 
-/** `?gore=off|reduced` (for players who want less) wins over the saved setting; full by default. */
-export function loadGoreSetting(search: string): GoreSetting {
-  const flag = new URLSearchParams(search).get('gore');
-  if (flag === 'off' || flag === 'reduced' || flag === 'full') return flag;
-  try {
-    const saved = localStorage.getItem('gore');
-    if (saved === 'off' || saved === 'reduced' || saved === 'full') return saved;
-  } catch {
-    // Storage can be blocked: full.
-  }
-  return 'full';
+export interface GorePolicy extends GoreChoice {
+  tier: QualityTier;
+  profile: GoreProfile | null;
+  legacy: 'full' | 'reduced' | null;
+  cabinBlood: boolean;
+  wounds: boolean;
+  cuts: boolean;
+  infectedWounds: boolean;
+}
+
+/** Resolve once per world. Extreme uses Full's existing effects and caps until it has its own detail. */
+export function resolveGore(tier: QualityTier, search: string): GorePolicy {
+  const choice = gorePreference.read(search);
+  const { setting } = choice;
+  const full = setting === 'full' || setting === 'extreme';
+  return {
+    ...choice, tier, profile: goreProfile(tier, setting),
+    legacy: full ? 'full' : setting === 'reduced' ? 'reduced' : null,
+    cabinBlood: full, wounds: full, cuts: full, infectedWounds: full,
+  };
 }
 
 /** Opacity of a mark `age` seconds old that lasts `fade` seconds: full, then gone over the last quarter. */
@@ -84,6 +97,7 @@ export class Ring {
 }
 
 interface Mark {
+  stamp?: SurfaceStamp;
   x: number; y: number; z: number;
   /** Plane normal: up for the ground, the wall's for a wall splat. */
   nx: number; ny: number; nz: number;
@@ -114,7 +128,7 @@ class MarkLayer {
   private p = new THREE.Vector3();
   private s = new THREE.Vector3();
 
-  constructor(geometry: THREE.PlaneGeometry, map: THREE.Texture, capacity: number, private fade: number) {
+  constructor(geometry: THREE.PlaneGeometry, map: THREE.Texture, capacity: number, private fade: number, private surface?: FixedSurface) {
     this.marks = new Array<Mark | null>(capacity).fill(null);
     this.ring = new Ring(capacity);
     this.fadeAttr = new THREE.InstancedBufferAttribute(new Float32Array(capacity), 1);
@@ -146,27 +160,64 @@ class MarkLayer {
   add(mark: Mark): void {
     // On the ground, ride over the road paint (3 cm up, block-view.ts) so crosswalks and lines don't hide it.
     if (mark.ny > 0.7) mark.y += GROUND_LIFT;
+    if (this.surface) mark.stamp = this.surface.stamp();
     this.marks[this.ring.take()] = mark;
+  }
+
+  clear(): void {
+    this.marks.fill(null);
+    this.mesh.count = 0;
+    this.ring = new Ring(this.marks.length);
+  }
+
+  invalidate(boxes: readonly SupportBounds[]): void {
+    for (let i = 0; i < this.marks.length; i++) {
+      const m = this.marks[i];
+      if (m && boxes.some((box) => containsAnchor(box, m))) this.marks[i] = null;
+    }
+  }
+
+  removeSource(key: string): void {
+    for (const m of this.marks) if (m?.key && (m.key === key || m.key.startsWith(key + '^') || m.key.startsWith(key + '~'))) m.key = null;
   }
 
   pool(key: string): Mark | undefined {
     return this.marks.find((m) => m?.key === key) ?? undefined;
   }
 
-  update(dt: number, bleeding: (key: string) => boolean): void {
+  trim(limit: number) {
+    if (this.ring.count <= limit) return;
+    const live = this.marks.filter((m): m is Mark => !!m);
+    if (live.length <= limit) return;
+    live.sort((a, b) => a.stamp!.id - b.stamp!.id);
+    for (let i = 0; i < live.length - limit; i++) this.marks[this.marks.indexOf(live[i]!)] = null;
+  }
+
+  update(dt: number, bleeding: (key: string) => boolean, wet?: WetPools): void {
     let n = 0;
-    for (const mark of this.marks) {
+    for (let i = 0; i < this.marks.length; i++) {
+      const mark = this.marks[i];
       if (!mark) continue;
       if (mark.key !== null && !bleeding(mark.key)) mark.key = null;
-      // A pool keeps spreading while the body lies in it, and only starts to fade once it's gone.
-      if (mark.key === null) mark.age += dt;
-      else mark.pool += dt;
-      const alpha = markAlpha(mark.age, this.fade);
-      if (alpha <= 0) continue;
+      // Preview lifetimes start at deposition even while the source is still present.
+      if (mark.key !== null) mark.pool += dt;
+      if (this.surface && mark.stamp) {
+        if (!this.surface.owns(mark.stamp)) {
+          this.marks[i] = null;
+          continue;
+        }
+        mark.age = this.surface.time - mark.stamp.created;
+      } else if (mark.key === null) mark.age += dt;
+      const alpha = markAlpha(mark.age, wet?.lifetime ?? this.fade);
+      if (alpha <= 0) {
+        this.marks[i] = null;
+        continue;
+      }
       const size = Math.min(mark.pool > 0 ? poolRadius(mark.pool) * 2 * mark.size : mark.size, mark.reach ?? Infinity);
       this.n.set(mark.nx, mark.ny, mark.nz);
       this.q.setFromUnitVectors(this.up, this.n).multiply(this.spin.setFromAxisAngle(this.up, mark.spin));
       this.m.compose(this.p.set(mark.x, mark.y, mark.z), this.q, this.s.set(size, size * (mark.sy ?? 1), 1));
+      wet?.add(this.m, GROUND_LIFT + 0.01, mark.age, mark.stamp!.id);
       this.mesh.setMatrixAt(n, this.m);
       this.fadeAttr.setX(n, alpha);
       n++;
@@ -342,11 +393,21 @@ export class Gore {
   /** Bodies that lost a head or a limb: their pools spread wider. */
   private heavy = new Set<string>();
 
-  constructor(readonly profile: GoreProfile, private cast: CastRay) {
-    this.splats = new MarkLayer(this.geometry, this.splatMap, profile.decals, profile.fade);
-    this.pools = new MarkLayer(this.geometry, this.poolMap, profile.pools, profile.fade);
-    this.drops = new MarkLayer(this.geometry, this.poolMap, Math.max(16, Math.round(profile.decals / 2)), profile.fade);
-    this.runs = new MarkLayer(this.geometry, this.runMap, Math.max(8, Math.round(profile.decals / 4)), profile.fade);
+  transfer?: BloodTransfer;
+  get poolPixels() { return this.poolMap.image.data!; }
+
+  private surface?: FixedSurface;
+  private sources?: PoolSources;
+
+  constructor(readonly profile: GoreProfile, readonly cast: CastRay, preview = false) {
+    if (preview) {
+      this.surface = new FixedSurface();
+      this.sources = new PoolSources();
+    }
+    this.splats = new MarkLayer(this.geometry, this.splatMap, profile.decals, profile.fade, this.surface);
+    this.pools = new MarkLayer(this.geometry, this.poolMap, profile.pools, profile.fade, this.surface);
+    this.drops = new MarkLayer(this.geometry, this.poolMap, Math.max(16, Math.round(profile.decals / 2)), profile.fade, this.surface);
+    this.runs = new MarkLayer(this.geometry, this.runMap, Math.max(8, Math.round(profile.decals / 4)), profile.fade, this.surface);
     this.group.add(this.pools.mesh, this.drops.mesh, this.runs.mesh, this.splats.mesh);
     this.group.name = 'gore';
   }
@@ -371,7 +432,7 @@ export class Gore {
    */
   ground(x: number, y: number, z: number, max = 4): { y: number; nx: number; ny: number; nz: number } | null {
     const hit = this.cast(x, y, z, 0, -1, 0, max);
-    if (!hit || hit.t <= 0) return null;
+    if (!hit || hit.t <= 0 || this.transfer?.unsupported(x, y - hit.t, z)) return null;
     const s = hit.ny < 0 ? -1 : 1;
     return { y: y - hit.t, nx: hit.nx * s, ny: hit.ny * s, nz: hit.nz * s };
   }
@@ -451,8 +512,10 @@ export class Gore {
   }
 
   /** A bullet hit someone at `at`, travelling along `dir` (unit). */
-  hit(at: readonly [number, number, number], dir: readonly [number, number, number], head: boolean): void {
+  hit(at: readonly [number, number, number], dir: readonly [number, number, number], head: boolean, seed?: number): void {
+    if (seed !== undefined) this.rng = createRng(seed);
     this.hits++;
+    this.transfer?.splash(at, dir);
     const [x, y, z] = at;
     const h = Math.hypot(dir[0], dir[2]) || 1;
     const fx = dir[0] / h;
@@ -475,7 +538,7 @@ export class Gore {
    */
   mark(x: number, y: number, z: number, nx: number, ny: number, nz: number, size: number): void {
     if (ny > 0.5) this.onGround(this.splats, x, y + 0.5, z, size, SPLAT_EXTENT);
-    else this.onWall(x, y, z, nx, nz, size);
+    else if (this.profile.wallDecals) this.onWall(x, y, z, nx, nz, size);
   }
 
   /**
@@ -500,8 +563,11 @@ export class Gore {
    * Per frame: every body (or wound) bleeding onto the ground while it lies still (`key`, where it is). A pool starts
    * on the ground under each new one and spreads while it lies there, but no further than the ground goes.
    */
-  update(dt: number, bodies: Iterable<{ key: string; x: number; y: number; z: number }>): void {
+  update(dt: number, bodies: Iterable<{ key: string; x: number; y: number; z: number }>,
+    contacts?: (transfer: BloodTransfer) => void, used = 0): void {
+    dt = Math.max(0, dt);
     this.clock += dt;
+    if (this.surface) this.surface.time = this.clock;
     for (let i = this.falling.length - 1; i >= 0; i--) {
       const f = this.falling[i]!;
       if (f.at > this.clock) continue;
@@ -511,25 +577,73 @@ export class Gore {
     const lying = new Set<string>();
     for (const b of bodies) {
       lying.add(b.key);
-      if (this.pools.pool(b.key)) continue;
+      if (this.sources) {
+        if (!this.sources.eligible(b)) continue;
+      } else if (this.pools.pool(b.key)) continue;
       if (b.y < -0.2) continue; // in the water: the sea-life blood cloud covers that
       const g = this.ground(b.x, b.y + 0.3, b.z, 2);
       // Not on the fixed ground (lying across a car's roof): no pool until it's down.
-      if (!g || b.y - g.y > 0.6) continue;
+      if (!g || b.y - g.y > 0.6 || (this.surface && g.y > b.y + 0.05)) continue;
       // A wound's own pool (`key~n`) or a stump's (`key^part`) is smaller than the one under the body.
       const base = /[~^]/.test(b.key) ? 0.6 : this.heavy.has(b.key) ? 1.5 : 0.9;
       const size = base + this.r() * 0.3;
-      this.onGround(this.pools, b.x, b.y + 0.3, b.z, poolRadius(1e9) * 2 * size, POOL_EXTENT, { size, pool: 0.001, key: b.key });
+      const pool = this.onGround(this.pools, b.x, b.y + 0.3, b.z, poolRadius(1e9) * 2 * size, POOL_EXTENT, { size, pool: 0.001, key: b.key });
+      if (pool) this.sources?.deposit(b);
     }
+    this.sources?.finish(lying);
     for (const key of this.heavy) if (!lying.has(key) && !this.pools.pool(key)) this.heavy.delete(key);
-    this.pools.update(dt, (key) => lying.has(key));
+    const transfer = this.transfer;
+    transfer?.begin(dt, used);
+    this.pools.update(dt, (key) => lying.has(key), transfer?.pools);
+    if (transfer) {
+      contacts?.(transfer);
+      transfer.finish();
+      this.splats.trim(this.profile.decals - transfer.marks.items.length);
+    }
     this.splats.update(dt, () => false);
     this.drops.update(dt, () => false);
     this.runs.update(dt, () => false);
   }
 
+  get resources() {
+    return { sources: this.sources?.count ?? 0, falling: this.falling.length };
+  }
+
+  retire(key: string): void {
+    this.transfer?.retire(key);
+    this.sources?.retire(key);
+    this.heavy.delete(key);
+    this.pools.removeSource(key);
+  }
+
+  /** Remove settled and in-flight marks on the changed support, leaving other floors alone. */
+  invalidateSupport(boxes: readonly SupportBounds[]): void {
+    if (!boxes.length) return;
+    this.transfer?.invalidate(boxes);
+    for (const layer of [this.splats, this.pools, this.runs, this.drops]) layer.invalidate(boxes);
+    this.falling = this.falling.filter((point) => !boxes.some((box) => containsAnchor(box, point)));
+  }
+
+  /** Fixed-world support was unloaded or rebuilt. Cabin marks have their own lifetime. */
+  resetSurface(): void {
+    this.transfer?.clear();
+    this.surface?.reset();
+    this.clock = 0;
+    this.falling.length = 0;
+    for (const layer of [this.splats, this.pools, this.runs, this.drops]) layer.clear();
+  }
+
+  reset(): void {
+    this.resetSurface();
+    this.sources?.clear();
+    this.heavy.clear();
+    this.hits = 0;
+  }
+
   dispose(): void {
+    this.reset();
     this.group.removeFromParent();
+    this.transfer?.marks.dispose();
     this.splats.dispose();
     this.pools.dispose();
     this.drops.dispose();
