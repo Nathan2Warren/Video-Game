@@ -136,6 +136,10 @@ const HULL = 0x0008_ffff;
 const WALKER_QUERY = 0xffff_fff5;
 /** The walking sweep less the ground (GROUND), over a floor it can't press into (walk). */
 const WALKER_OVER_FLOOR = 0xffff_fff1;
+/** Ground-following infected step over kerbs. Sweep from shin to head. */
+const WALKER_STEP = 0.32;
+const WALKER_HALF = (STANDING_HEIGHT - WALKER_STEP) / 2;
+const WALKER_CENTRE = WALKER_STEP + WALKER_HALF;
 /** The sweep along a beach's slope or a bridge's deck: everything but CAR_ONLY and GROUND. */
 const SLOPE_QUERY = 0xffff_fff9;
 /**
@@ -480,6 +484,7 @@ export class PhysicsWorld {
   private feeler = new RAPIER.Capsule(PLAYER_HALF_HEIGHT, FEELER_RADIUS);
   /** A standing player's capsule, for standingAt. */
   private standBody = new RAPIER.Capsule(PLAYER_HALF_HEIGHT, PLAYER_RADIUS);
+  private readonly walkerBody = new RAPIER.Capsule(WALKER_HALF - PLAYER_RADIUS, PLAYER_RADIUS);
   /** The invisible walls over the seawalls' parapets, by handle: shots and sight lines pass through them. */
   private rails = new Set<number>();
   /** Viaduct barrier pieces and crossing fill whose ends meet the next piece's face at a bend (ViaductCollider.joined, CrossingBox.joined), by handle. */
@@ -1358,6 +1363,35 @@ export class PhysicsWorld {
     if (!this.bridges.length || deckHeight(this.bridges, x, z, this.bridgeAngles) == null) return false;
     for (const reach of [0.3, 0.6, 0.9]) if (deckHeight(this.bridges, x + dx * reach, z + dz * reach, this.bridgeAngles) === null) return true;
     return false;
+  }
+
+  /** Test a whole ground-level step against the current world, including thin walls and moving vehicles. */
+  walkerClear(x: number, y: number, z: number, tx: number, tz: number): boolean {
+    const r = PLAYER_RADIUS + MOVED_SLACK;
+    this.flushNear(Math.min(x, tx) - r, y - r, Math.min(z, tz) - r, Math.max(x, tx) + r, y + STANDING_HEIGHT + r, Math.max(z, tz) + r);
+    return !this.world.castShape({ x, y: y + WALKER_CENTRE, z }, IDENTITY, { x: tx - x, y: 0, z: tz - z },
+      this.walkerBody, 0, 1, false, undefined, WALKER_OVER_FLOOR, this.probe);
+  }
+
+  /** Conservative footprints for local pedestrian detours. The live sweep still decides every step. */
+  walkerObstacles(x: number, y: number, z: number, reach: number, visit: (x: number, z: number, hx: number, hz: number) => void): void {
+    const r = reach + MOVED_SLACK;
+    this.flushNear(x - r, y - MOVED_SLACK, z - r, x + r, y + STANDING_HEIGHT + MOVED_SLACK, z + r);
+    const centre = y + WALKER_CENTRE;
+    this.world.collidersWithAabbIntersectingAabb({ x, y: centre, z }, { x: reach, y: WALKER_HALF, z: reach }, (c) => {
+      if (!c.isEnabled() || !((c.collisionGroups() >>> 16) & WALKER_OVER_FLOOR)) return true;
+      const t = c.translation();
+      const type = c.shapeType();
+      if (type === RAPIER.ShapeType.Cuboid || type === RAPIER.ShapeType.RoundCuboid) {
+        const e = boxExtents(c.halfExtents()!, c.rotation());
+        if (Math.abs(t.y - centre) <= e.y + WALKER_HALF) visit(t.x, t.z, e.x, e.z);
+      } else if (type === RAPIER.ShapeType.Cylinder || type === RAPIER.ShapeType.Capsule || type === RAPIER.ShapeType.Ball) {
+        const radius = c.radius();
+        const hh = type === RAPIER.ShapeType.Ball ? radius : c.halfHeight() + (type === RAPIER.ShapeType.Capsule ? radius : 0);
+        if (Math.abs(t.y - centre) <= hh + WALKER_HALF) visit(t.x, t.z, radius, radius);
+      }
+      return true;
+    });
   }
 
   /** Where a car's wheels (or a pedestrian's feet) stand at (x, z): a bridge's deck, a beach, else the street. */

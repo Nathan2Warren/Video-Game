@@ -86,6 +86,7 @@ import {
   type ZombieStateMessage,
 } from '@game/shared';
 import { PED_LOOKS } from './pedestrians';
+import { ZombiePursuit } from './zombie-pursuit';
 import { InfectedAbilities, infectedHealth } from './infected-abilities';
 
 /** What the zombies need from the rest of the room. */
@@ -262,11 +263,10 @@ function baseHealth(runner: boolean, brute = false): number {
  * Everyone in such a room plays: a game starts as soon as someone is there, a player who goes down sits out the rest
  * of its scoring, and the next game takes everyone in again. The rest of the city goes on around it.
  *
- * The infected chase directly, following solid edges only when blocked. They pick the nearest player
- * unless a pedestrian or officer is nearer and within ZOMBIE_PREY_SENSE. A
- * pedestrian or officer they bite falls and rises as one of them (same id, so clients turn the body they already
- * draw); a player they kill rises as one where they fell. ZOMBIE_CAP bounds the lot, and those far from every player
- * are let go. A few officers on outbreak duty patrol near the players and shoot the infected. Zombies take hits through
+ * The infected go straight for the nearest player, detouring around solid obstacles, unless a pedestrian or officer
+ * is visible, nearer and within ZOMBIE_PREY_SENSE. A pedestrian or officer they bite falls and rises with the same
+ * id so clients turn the body they already draw. A player they kill rises where they fell. ZOMBIE_CAP bounds the lot.
+ * Those far from every player are let go. A few officers patrol near the players and shoot the infected. Zombies take hits through
  * the room's combat like pedestrians. Motion rides the pedestrian snapshot, roles and cues travel only on change.
  */
 export class Zombies {
@@ -278,6 +278,7 @@ export class Zombies {
   private readonly rescues = new Map<number, Rescue & { renewed: number; finish: (at: number) => void }>();
   private readonly fallen = new Set<number>();
   private readonly routes = new Map<number, Route>();
+  private readonly pursuit: ZombiePursuit | undefined;
   private readonly dirty = new Set<number>();
   private living: Zombie[] = [];
   private readonly piles = new InfectedPiles();
@@ -317,7 +318,10 @@ export class Zombies {
     /** Points everyone starts a game with (0 in play; local testing sets more with ZOMBIE_START_POINTS). */
     private readonly startPoints = 0,
   ) {
-    if (on) sim.physics.barricades = this.barricades.panels;
+    if (on) {
+      sim.physics.barricades = this.barricades.panels;
+      this.pursuit = new ZombiePursuit(sim.physics);
+    }
     this.special = new InfectedAbilities({
       players: sim.players,
       playing: (id, tick) => this.joined.has(id) && !this.squad.protected(tick),
@@ -649,6 +653,7 @@ export class Zombies {
       const physics = this.sim.physics;
       z.y -= z.lift ?? 0;
       if (z.debrisVersion !== physics.debrisVersion) {
+        this.pursuit!.invalidate(z);
         z.y = physics.aboveDebris(z.x, z.y, z.z);
         z.debrisVersion = physics.debrisVersion;
       }
@@ -1134,34 +1139,41 @@ export class Zombies {
   /** Open ground takes one sweep. At a wall the part of the step the capsule lost
    * points into the obstacle. Follow its tangent without flipping direction each
    * time the player crosses the perpendicular. Try the direct step again next tick. */
-  private pursue(z: Zombie, dx: number, dz: number): void {
+  private pursue(z: Zombie, dx: number, dz: number): boolean {
     const physics = this.sim.physics;
     const to = physics.walkNpc(z.x, z.y, z.z, dx, dz);
     const mx = to.x - z.x, mz = to.z - z.z;
     const lengthSq = dx * dx + dz * dz;
     // A shorter horizontal step can still be forward progress up sloped debris.
-    if (to.y > z.y + 0.001 || mx * dx + mz * dz >= 0.9 * lengthSq) {
+    const direct = to.y > z.y + 0.001 || mx * dx + mz * dz >= 0.9 * lengthSq;
+    if (direct) {
       z.skirt = 0;
     } else {
       const nx = dx - mx, nz = dz - mz;
       const along = nz * dx - nx * dz;
       const side = z.skirt || (Math.abs(along) > lengthSq * 0.02 ? Math.sign(along) : (z.id & 1 ? 1 : -1));
-      const scale = side * Math.sqrt(lengthSq / (nx * nx + nz * nz));
-      const tx = nz * scale, tz = -nx * scale;
-      const around = physics.walkNpc(z.x, z.y, z.z, tx, tz);
-      if ((around.x - z.x) * tx + (around.z - z.z) * tz > 0.25 * lengthSq) {
-        z.skirt = side;
-        z.x = around.x;
-        z.y = around.y;
-        z.z = around.z;
-        return;
+      // Stop at first contact so the route search starts at the actual obstruction.
+      // Follow its edge on subsequent blocked steps if no route is available.
+      if (!z.skirt) z.skirt = side;
+      else {
+        const scale = side * Math.sqrt(lengthSq / (nx * nx + nz * nz));
+        const tx = nz * scale, tz = -nx * scale;
+        const around = physics.walkNpc(z.x, z.y, z.z, tx, tz);
+        if ((around.x - z.x) * tx + (around.z - z.z) * tz > 0.25 * lengthSq) {
+          z.skirt = side;
+          z.x = around.x;
+          z.y = around.y;
+          z.z = around.z;
+          return false;
+        }
+        // The chosen edge ended at another solid. Try the opposite direction next tick.
+        z.skirt = -side;
       }
-      // The chosen edge ended at another solid. Try the opposite direction next tick.
-      z.skirt = -side;
     }
     z.x = to.x;
     z.y = to.y;
     z.z = to.z;
+    return direct;
   }
 
   /** Resolve nearby pairs after pursuit. Work on scratch positions so only the final adjustment
@@ -1279,7 +1291,8 @@ export class Zombies {
       // A mark changes the chase priority, never reach or damage distance.
       const rank = responsive && p.kind === 'player' && this.special.marked(p.id) ? d * 0.25 : d;
       if (rank >= priority) continue;
-      if (p.kind !== 'player' && d > ZOMBIE_PREY_SENSE) continue;
+      // A clerk behind a shop wall must not pull a passing horde off its chase.
+      if (p.kind !== 'player' && (d > ZOMBIE_PREY_SENSE || !this.specialClear(z, p))) continue;
       best = d;
       priority = rank;
       target = p;
@@ -1296,16 +1309,34 @@ export class Zombies {
     if (!target) return;
     if (z.strain !== 'ordinary' && this.special.act(z, target, best, tick, this.waves.wave)) return;
     const speed = z.crawling ? ZOMBIE_CRAWL_SPEED : (z.runner ? zombieRunSpeed(this.waves.wave) : zombieWalkSpeed(this.waves.wave)) * this.special.speed(z, target.id);
-    if (this.barricades.attack(z, target.x, target.z, tick, this.waves.wave, brute)) return;
-    // A survivor just across a thin wall is close in plan view but still needs chasing.
-    if (best > 1e-6 && (best > ZOMBIE_REACH * 0.8 || !this.specialClear(z, target))) {
-      const step = Math.min(best, speed * TICK_DT);
+    const aim = this.pursuit!.aim(z, target, tick);
+    const { x: tx, z: tz } = aim;
+    if (this.barricades.attack(z, tx, tz, tick, this.waves.wave, brute)) return;
+    const dx = tx - z.x;
+    const dz = tz - z.z;
+    const len = Math.hypot(dx, dz);
+    if ((aim !== target || best > ZOMBIE_REACH * 0.8) && len > 1e-6) {
+      const step = Math.min(len, speed * TICK_DT);
       const oldX = z.x, oldZ = z.z;
-      this.pursue(z, (target.x - z.x) / best * step, (target.z - z.z) / best * step);
+      const direct = this.pursue(z, dx / len * step, dz / len * step);
+      // Skirt the obstacle while the room's shared search budget is busy. A
+      // different floor needs a climb, not a route across the current one.
+      if (!direct && Math.abs(target.y - z.y) <= PREY_LEVEL) this.pursuit!.blocked(z, target, tick);
+      // Clamp the float32 controller result to the requested horizontal stride.
+      const moved = Math.hypot(z.x - oldX, z.z - oldZ);
+      if (moved > step) {
+        z.x = oldX + (z.x - oldX) * (step / moved);
+        z.z = oldZ + (z.z - oldZ) * (step / moved);
+      }
       const want = oldX === z.x && oldZ === z.z ? z.yaw : Math.atan2(oldX - z.x, oldZ - z.z);
       let turn = want - z.yaw;
       turn = Math.atan2(Math.sin(turn), Math.cos(turn));
       z.yaw += Math.max(-TURN_RATE * TICK_DT, Math.min(TURN_RATE * TICK_DT, turn));
+    } else if (!target.vehicle && tick >= z.nextBite && !z.biteAt && !this.specialClear(z, target)) {
+      // Already within bite distance across a wall. A direct step would never be requested.
+      if (Math.abs(target.y - z.y) <= PREY_LEVEL) this.pursuit!.blocked(z, target, tick);
+      z.nextBite = tick + ZOMBIE_LUNGE_TICKS;
+      return;
     }
     if (stomp) {
       if (best <= STOMP_TRIGGER && !target.vehicle && tick >= z.nextBite && Math.abs(target.y - z.y) <= PREY_LEVEL) {
