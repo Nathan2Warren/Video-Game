@@ -46,6 +46,44 @@ describe('swingPose', () => {
       prev = p;
     }
   });
+
+  it('opens the hips before the chest and keeps angular velocity continuous through contact', () => {
+    const strike = bat.windup! * TICK_DT;
+    const drive = swingPose(bat, strike * 0.7);
+    expect(drive.waist!).toBeGreaterThan(drive.twist);
+    expect(drive.yaw).toBeLessThan(-1);
+    const yaw = (age: number) => swingPose(bat, age).yaw;
+    const dt = 1 / 240;
+    const incoming = (yaw(strike) - yaw(strike - dt)) / dt;
+    const outgoing = (yaw(strike + dt) - yaw(strike)) / dt;
+    expect(incoming).toBeCloseTo(outgoing, 5);
+    expect(incoming).toBeGreaterThan((yaw(strike - 0.08) - yaw(strike - 0.08 - dt)) / dt);
+    expect(outgoing).toBeGreaterThan((yaw(strike + 0.08 + dt) - yaw(strike + 0.08)) / dt);
+    const before = swingPose(bat, strike - dt);
+    const after = swingPose(bat, strike + dt);
+    expect(before.at[0]).toBeGreaterThan(after.at[0]);
+    expect(swingPose(bat, strike + 0.25).pitch).toBeGreaterThan(Math.PI / 2);
+  });
+
+  it('resists only confirmed contacts, without rewinding on latency or disturbing the next swing', () => {
+    const strike = bat.windup! * TICK_DT;
+    const age = strike + 0.06;
+    const soft = { age, kind: 'person' } as const;
+    const hard = { age, kind: 'vehicle' } as const;
+    expect(swingPose(bat, age, hard)).toEqual(swingPose(bat, age));
+    expect(swingPose(bat, strike, { ...soft, age: 0 })).toEqual(swingPose(bat, strike));
+    const t = age + 0.05;
+    const free = swingPose(bat, t);
+    const yielding = swingPose(bat, t, soft);
+    const solid = swingPose(bat, t, hard);
+    expect(free.yaw).toBeGreaterThan(yielding.yaw + 0.2);
+    expect(yielding.yaw).toBeGreaterThan(solid.yaw + 0.2);
+    expect(solid.at[2]).toBeGreaterThan(free.at[2]);
+    expect(swingPose(bat, age + 0.25, { ...hard, age: age + 0.2 })).toEqual(swingPose(bat, age + 0.25));
+    const end = bat.interval * TICK_DT - 0.001;
+    expect(swingPose(bat, end, hard).yaw).toBeCloseTo(READY.yaw, 3);
+    expect(swingPose(sword, t, hard)).toEqual(swingPose(sword, t));
+  });
 });
 
 describe('weapon models', () => {

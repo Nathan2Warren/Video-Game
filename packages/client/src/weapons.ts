@@ -7,7 +7,7 @@ import { AIM_HEIGHT, SIGHT_EYE_FORWARD, SIGHT_EYE_LIFT, SIGHT_EYE_RIGHT, TICK_DT
 import { batGeometry, knifeGeometry, rifleGeometry, SPEARGUN, speargunGeometry, swordGeometry } from './weapon-models';
 import { speargunPose } from './speargun';
 import { SHADOW_ONLY_LAYER } from './shadow-casters';
-import { chargePose, READY, swingPose } from './swing';
+import { chargePose, READY, swingPose, type BatContact } from './swing';
 import { c4Geometry, chargeMaterial, mineGeometry } from './charges-view';
 import { remoteGeometry } from './drones-view';
 import { releaseClone } from './release';
@@ -202,8 +202,15 @@ export const HOLDS: readonly Hold[] = [
   // behind its eyepiece (the rear glass, measured off the model), on the tube's axis 62 mm over the bore. The right
   // hand leaves the grip to work the bolt after each shot (SNIPER_BOLT).
   { pivot: [0.13, 1.4, 0.02], right: [0, -0.085, -0.255], left: [-0.01, -0.065, -0.6], muzzle: [0, 0, -1.107], grip: [[-0.25, -0.55, -0.8], [0, 1, 0], [0.35, 0.1, -0.93], [-0.6, 0.8, 0]], curl: [0.95, 0.75], flash: 0.3, sight: { at: [0, 0.062, -0.2575], relief: 0.09 }, blade: BLADE_SNIPER },
-  // Bat and sword: both hands on the handle, the left nearest the knob, fingers wrapped under it and thumbs along it.
-  MELEE_HOLD(-0.75),
+  // The bat runs through the curled palms. The rig's hand bones are at the wrists, about
+  // 9 cm from the knuckles, so the IK targets sit on opposite sides of the handle.
+  {
+    ...MELEE_HOLD(-0.75),
+    right: [0.084, 0.01, MELEE_GRIP - 0.038],
+    left: [-0.084, 0.01, MELEE_GRIP + 0.062],
+    grip: [[-0.84, -0.38, -0.38], [0, 0, -1], [0.84, -0.38, -0.38], [0, 0, -1]],
+  },
+  // Sword: both hands on the handle, the left nearest the knob.
   MELEE_HOLD(-0.93),
   // Fists hold nothing (pose() returns before using this).
   MELEE_HOLD(-0.75),
@@ -636,6 +643,7 @@ interface View {
   bend: BoneBend;
   /** Seconds since this avatar's last melee swing started. */
   swingAge: number;
+  batContact?: BatContact | undefined;
   /** Seconds since the weapon in hand changed: drawn from where it's worn over DRAW_TIME (draw-pose.ts). */
   drawAge: number;
   root: THREE.Group;
@@ -731,6 +739,7 @@ const DRIVE_BY_SLOT = -3;
 /** Seconds after a throw the arm stays thrust out past the sill. */
 const THROW_FOLLOW_OUT = 0.18;
 const driveByMatrix = new THREE.Matrix4();
+const toAvatar = new THREE.Matrix4();
 
 const tmp = {
   dp: new THREE.Vector3(),
@@ -751,6 +760,25 @@ const tmp = {
   cs: new THREE.Vector3(),
   ac: new THREE.Vector3(),
 };
+
+/**
+ * Both hands share a rigid handle. If either wrist would fall short, bring the whole bat in
+ * before solving the elbows. Leave a little bend to avoid locking the arms at full extension.
+ * Measure the animated rig in avatar space so this also works on a stride and on shorter rigs.
+ */
+function fitBatGrip(avatar: THREE.Object3D, root: THREE.Group, arms: Arm[], hold: Hold): void {
+  toAvatar.copy(avatar.matrixWorld).invert();
+  for (const arm of arms) {
+    const shoulder = tmp.s.setFromMatrixPosition(arm.upper.matrixWorld).applyMatrix4(toAvatar);
+    const elbow = tmp.e.setFromMatrixPosition(arm.fore.matrixWorld).applyMatrix4(toAvatar);
+    const wrist = tmp.h.setFromMatrixPosition(arm.hand.matrixWorld).applyMatrix4(toAvatar);
+    const reach = (shoulder.distanceTo(elbow) + elbow.distanceTo(wrist)) * 0.985;
+    const delta = tmp.t.set(...(arm.side === 1 ? hold.right : hold.left)).applyQuaternion(root.quaternion).add(root.position).sub(shoulder);
+    const distance = delta.length();
+    if (distance > reach) root.position.addScaledVector(delta, reach / distance - 1);
+  }
+  root.updateMatrixWorld(true);
+}
 
 /** Turns `bone` so the direction from it to `childPos` points at `goal` instead (all world space). */
 function aimBone(bone: THREE.Bone, childPos: THREE.Vector3, goal: THREE.Vector3): void {
@@ -1286,6 +1314,7 @@ export class Weapons {
       v.drawAge = v.weapon === -1 ? Infinity : 0;
       v.weapon = weapon;
       v.swingAge = Infinity;
+      v.batContact = undefined;
       // A shot from the last gun doesn't rack or work this one's action.
       v.shotAge = Infinity;
       // Survival-only. Other rooms never build or attach this model.
@@ -1339,7 +1368,7 @@ export class Weapons {
     }
     v.root.position.set(...hold.pivot);
     v.swingAge += dt * this.timeScale;
-    const swing = melee ? swingPose(def, v.swingAge) : READY;
+    const swing = melee ? swingPose(def, v.swingAge, v.batContact) : READY;
     if (melee) {
       v.root.position.set(...swing.at);
       v.root.rotation.set(swing.pitch, swing.yaw, swing.roll, 'YXZ');
@@ -1398,6 +1427,7 @@ export class Weapons {
     if (melee) v.waist ??= (avatar.getObjectByName('Bip01_Spine') as THREE.Bone | undefined) ?? null;
     // Measure the clip's pose, not last frame's bend still on a chest the clip doesn't key (bendBone does the same).
     if (v.spine && v.bend.bent && v.spine.quaternion.equals(v.bend.set)) v.spine.quaternion.copy(v.bend.base);
+    if (v.waist && v.waistBend.bent && v.waist.quaternion.equals(v.waistBend.set)) v.waist.quaternion.copy(v.waistBend.base);
     avatar.updateMatrixWorld(true);
     const clipShoulder = avatar.worldToLocal(v.arms[0]!.upper.getWorldPosition(tmp.cs));
     // The run and strafe clips twist the chest with each stride (and a strafe holds it turned). With a gun up the chest
@@ -1427,9 +1457,14 @@ export class Weapons {
       avatar.getWorldQuaternion(tmp.pq);
       // A swing twists the chest about the body's up axis. A gun leans it about the body's right
       // axis (+X; forward is -Z, so a positive turn tips the chest up to aim high).
-      if (melee) bendBone(v.spine, v.bend, tmp.v0.set(0, 1, 0).applyQuaternion(tmp.pq), swing.twist * SPINE_TWIST);
-      if (v.waist) bendBone(v.waist, v.waistBend, tmp.v0.set(0, 1, 0).applyQuaternion(tmp.pq), swing.twist * WAIST_TWIST);
-      else {
+      if (melee) {
+        const axis = tmp.v0.set(0, 1, 0).applyQuaternion(tmp.pq);
+        const waist = v.waist ? (swing.waist ?? swing.twist) * WAIST_TWIST : 0;
+        if (v.waist) bendBone(v.waist, v.waistBend, axis, waist);
+        bendBone(v.spine, v.bend, axis, swing.twist * SPINE_TWIST);
+        // Let the eyes track forward while the bat carries the shoulders around.
+        if (weapon === Weapon.Bat) twist = (waist + swing.twist * SPINE_TWIST) * 0.75;
+      } else {
         const lean = reloading ? 0 : Math.max(-SPINE_AIM_MAX, Math.min(SPINE_AIM_MAX, pitch * SPINE_AIM));
         // Bladed: the chest turns toward the gun about the body's up axis, the left shoulder forward. With the chest
         // squared to the gun and the lean for the aim: one bend of the combined turn.
@@ -1466,6 +1501,7 @@ export class Weapons {
         return;
       }
     }
+    if (weapon === Weapon.Bat) fitBatGrip(avatar, v.root, v.arms, hold);
     if (weapon === Weapon.Rifle) {
       // Working the bolt: the handle turns up, draws back and runs home, and the right hand leaves the grip to ride it.
       v.shotAge += dt * this.timeScale;
@@ -2007,7 +2043,16 @@ export class Weapons {
   /** A melee swing starting: the wind-up, the whip through and the follow-through play from now. */
   swing(id: number): void {
     const v = this.views.get(id);
-    if (v) v.swingAge = 0;
+    if (!v) return;
+    v.swingAge = 0;
+    v.batContact = undefined;
+  }
+
+  /** Apply one server-confirmed impulse to the current swing, never restart the animation. */
+  batHit(id: number, kind: BatContact['kind']): void {
+    const v = this.views.get(id);
+    if (!v || v.weapon !== Weapon.Bat || v.batContact || !Number.isFinite(v.swingAge)) return;
+    v.batContact = { kind, age: v.swingAge };
   }
 
   /** A shot from this player's gun: flash at the muzzle, and the shared light if this tier has it. */

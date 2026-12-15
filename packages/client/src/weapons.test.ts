@@ -4,7 +4,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three/webgpu';
 import { CARBINE_SIGHT_MODEL, GUN_AT, STINGER_LENGTH, Weapons, aimedHold, bendBone, boneBend, driveByHand, driveByReach, driveByReadyDir, HOLDS, type Hold, sightEye, settleShoulder, solveElbow, SQUARE_MAX, squareTwist } from './weapons';
-import { AIM_HEIGHT, footViewRay, Weapon, WEAPONS } from '@game/shared';
+import { AIM_HEIGHT, footViewRay, TICK_DT, Weapon, WEAPONS } from '@game/shared';
 
 const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 
@@ -276,6 +276,66 @@ function rig(size = { shoulder: 0.15, upper: 0.28, fore: 0.26 }): { avatar: THRE
   }
   return { avatar, pelvis, spine, clavicles };
 }
+
+describe('bat swing on the rig', () => {
+  it('places the handle inside the curled palms, clear of the wrists', () => {
+    const bat = HOLDS[Weapon.Bat]!;
+    for (const [wrist, fingers, thumb, side] of [[bat.right, bat.grip[0], bat.grip[1], 1], [bat.left, bat.grip[2], bat.grip[3], -1]] as const) {
+      // Bip01 measures about 9 cm from wrist to middle knuckle. The curled fingers
+      // enclose the handle slightly behind that knuckle, on the palm side.
+      const along = v(...fingers).normalize();
+      const palm = v(...thumb).cross(along).normalize().multiplyScalar(side);
+      const grip = v(...wrist).addScaledVector(along, 0.085).addScaledVector(palm, 0.026);
+      expect(Math.hypot(grip.x, grip.y)).toBeLessThan(0.0125);
+      expect(grip.z).toBeGreaterThan(-0.29);
+      expect(grip.z).toBeLessThan(-0.04);
+    }
+  });
+
+  it('keeps both wrists attached through the whole arc on a moving, rotated avatar', () => {
+    const weapons = new Weapons({ light: false });
+    const { avatar, pelvis, spine } = rig();
+    avatar.rotation.y = 1.2;
+    avatar.scale.setScalar(1.12);
+    weapons.pose(1, avatar, Weapon.Bat, 0, false, 0);
+    weapons.swing(1);
+    const root = avatar.getObjectByName('gun-root')!;
+    const bat = HOLDS[Weapon.Bat]!;
+    const duration = WEAPONS[Weapon.Bat]!.interval * TICK_DT;
+    for (let frame = 0; frame < duration * 120; frame++) {
+      avatar.position.z -= 0.03;
+      pelvis.position.y = 0.95 + 0.05 * Math.sin(frame / 9);
+      spine.rotation.y = 0.3 * Math.sin(frame / 6);
+      weapons.pose(1, avatar, Weapon.Bat, 0, false, 1 / 120);
+      for (const [side, grip] of [['R', bat.right], ['L', bat.left]] as const) {
+        const hand = avatar.getObjectByName(`Bip01_${side}_Hand`)!.getWorldPosition(new THREE.Vector3());
+        expect(root.worldToLocal(hand).distanceTo(v(...grip))).toBeLessThan(0.001);
+      }
+    }
+    weapons.dispose();
+  });
+
+  it('clears the impulse between swings and restores the spine when changing equipment', () => {
+    const weapons = new Weapons({ light: false });
+    const { avatar, spine } = rig();
+    const pose = (dt: number) => weapons.pose(1, avatar, Weapon.Bat, 0, false, dt);
+    const strike = WEAPONS[Weapon.Bat]!.windup! * TICK_DT;
+    pose(0);
+    weapons.swing(1);
+    pose(strike);
+    weapons.batHit(1, 'vehicle');
+    pose(0.05);
+    const hit = weapons.pointing(1)!;
+    weapons.swing(1);
+    pose(strike + 0.05);
+    expect(weapons.pointing(1)!.angleTo(hit)).toBeGreaterThan(0.4);
+    expect(Math.abs(spine.rotation.y)).toBeGreaterThan(0.2);
+    weapons.pose(1, avatar, Weapon.Sidearm, 0.4, false, 1 / 60);
+    expect(spine.rotation.y).toBeCloseTo(0);
+    expect(avatar.getObjectByName('Bip01_Spine1')!.rotation.x).toBeCloseTo(0.4 * 0.45);
+    weapons.dispose();
+  });
+});
 
 /** The elbow (forearm bone) in the gun root's frame. */
 function elbowInGun(avatar: THREE.Object3D, side: 'R' | 'L'): THREE.Vector3 {

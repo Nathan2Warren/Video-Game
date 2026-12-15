@@ -3998,6 +3998,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
           if (at) audio.swing(weapon, at, false);
           continue;
         }
+        if (weapon === Weapon.Bat && !stomped) weapons.batHit(s.attacker, s.kind);
         if (s.attacker === playerId && s.kind === 'person') {
           hud.marker(false);
           zombieHits?.record(s, playerId, snapshot.peds, lastSnapshotAt);

@@ -43,7 +43,7 @@ type Debug = {
   renderInfo(): { drawCalls: number; triangles: number; texturesSize: number };
 };
 const game = <T>(p: Page, fn: (g: Debug) => T) => p.evaluate(`(${fn.toString()})(window.__game)`) as Promise<Awaited<T>>;
-const settle = async (page: Page, name: Key) => {
+const settle = async (page: Page, name: Key, phase: 'spawn' | 'measure' = 'measure') => {
   // Once the camera has started the district import, let its table reads
   // and texture decodes finish without competing with continuous software
   // renders. buildMiami drains the pending geometry as those reads complete.
@@ -56,28 +56,42 @@ const settle = async (page: Page, name: Key) => {
   await expect.poll(() => game(page, (g) => g.buildMiami() ? true : g.miami.districts), {
     message: 'Finish building ' + name, timeout: 120_000,
   }).toBe(true);
-  // Do not queue ordinary frames behind a forced shader build. Under SwiftShader
-  // this can stall the socket past its reconnect grace. Step four real draws,
-  // with a fresh server snapshot between each. Read the last completed frame.
-  const builtAt = await game(page, async (g) => {
-    await g.buildView();
-    return g.snapshots;
-  });
-  // The forced build can also consume a whole heartbeat interval by itself.
-  await expect.poll(() => game(page, (g) => g.snapshots), { timeout: 60_000 }).toBeGreaterThan(builtAt);
+  // Submitting a WebGL frame can return long before SwiftShader presents it.
+  // A burst of queued snapshots can then arrive just before the socket closes.
+  // Let the browser present, then require updates across two connected polls
+  // before submitting more GPU work, so a resume can finish in time.
+  const afterDraw = async () => {
+    await page.evaluate(async () => {
+      await new Promise(requestAnimationFrame);
+      await new Promise(requestAnimationFrame);
+    });
+    let previous: number | undefined;
+    await expect.poll(async () => {
+      const now = await game(page, (g) => g.status === 'connected' ? g.snapshots : undefined);
+      const advanced = previous !== undefined && now !== undefined && now > previous;
+      previous = now;
+      return advanced;
+    }, { timeout: 60_000 }).toBe(true);
+  };
+  // The spawn checks a real join. Forcing every shader there can block the
+  // socket past its resume grace. Fully compile every measured camera view,
+  // including the first view of the home district, before taking its sample.
+  if (phase === 'measure') {
+    await game(page, (g) => g.buildView());
+    await afterDraw();
+  }
   const step = async () => {
     const frame = await game(page, async (g) => {
-      const snapshots = g.snapshots;
       const previous = g.framesDrawn;
       g.frameBudget = 1;
       do { await new Promise(requestAnimationFrame); } while (g.frameBudget);
       // Three resets its counters on every animation callback, even a held one.
       const { drawCalls, triangles, texturesSize } = g.renderInfo();
       const sample = { drawCalls, triangles, texturesSize, lights: g.lightKeyChanges, districts: g.miami.districts, x: g.camera.x, z: g.camera.z };
-      return { sample, snapshots, advanced: g.framesDrawn > previous, playerId: g.playerId, status: g.status };
+      return { sample, advanced: g.framesDrawn > previous, playerId: g.playerId, status: g.status };
     });
     expect(frame.advanced).toBe(true);
-    await expect.poll(() => game(page, (g) => g.snapshots), { timeout: 60_000 }).toBeGreaterThan(frame.snapshots);
+    await afterDraw();
     return frame;
   };
   for (let i = 0; i < 3; i++) await step();
@@ -176,7 +190,7 @@ for (const tier of ['low', 'medium'] as const) {
       };
       // Confirm the initial join and require another snapshot after the first draw.
       await connected();
-      await settle(page, home);
+      await settle(page, home, 'spawn');
       await connected();
       const entry = await game(page, (g) => ({ self: g.self, status: g.status, ...g.miami }));
       console.log('Miami start after first draw', entry.status, entry.self, entry.hold, entry.holdGaveUp);
