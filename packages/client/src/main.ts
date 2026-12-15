@@ -6589,7 +6589,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     // In a walk-in house (on foot) the camera comes in closer, stays under the ceiling and pulls in off the walls.
     // Reuse the collision-tested orbit. Never move the dead player's body or send the teammate's inputs.
     const previousWatch = spectator.current;
-    const watched = zombieRoom ? spectator.frame(zombieUi.latest, !!selfSnap && selfSnap.health <= 0 && !killFrame, remotes) : undefined;
+    const watched = zombieRoom ? spectator.frame(zombieUi.latest, !!selfSnap && (zombieUi.downed || selfSnap.health <= 0) && !killFrame, remotes) : undefined;
     if (previousWatch !== spectator.current) {
       cameraCollision.reset();
       if (watched) {

@@ -43,8 +43,8 @@ export class ZombieSpectator {
     this.button.hidden = true;
   }
 
-  frame(state: ZombieStateMessage | null, dead: boolean, peers: readonly PlayerSnapshot[]): PlayerSnapshot | undefined {
-    if (!dead || !state || state.joined || state.phase === 'over' || state.phase === 'idle') return this.hide();
+  frame(state: ZombieStateMessage | null, incapacitated: boolean, peers: readonly PlayerSnapshot[]): PlayerSnapshot | undefined {
+    if (!incapacitated || !state || state.joined || state.phase === 'over' || state.phase === 'idle') return this.hide();
     const p = watchTarget(peers, this.names, this.current, this.step);
     if (!p) return this.hide();
     this.step = 0;

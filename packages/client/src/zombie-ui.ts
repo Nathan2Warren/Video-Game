@@ -322,6 +322,11 @@ export class ZombieUi {
 
   private patient = 0;
 
+  // The server keeps a downed survivor at 1 HP in snapshots until the rescue is resolved.
+  get downed(): boolean {
+    return this.patient !== 0;
+  }
+
   update(state: ZombieStateMessage | null, id = 0): void {
     this.patient = state?.care?.patients.some(a => a.id === id) ? id : 0;
     // Once on entering the result screen. The room's own scores remain available offline.
@@ -374,7 +379,7 @@ export class ZombieUi {
     const nearest = infectedGuide(this.state, peds, x, z, yaw);
     if (this.nearest.textContent !== nearest) this.nearest.textContent = nearest;
     const active = this.active;
-    const compact = !!this.patient || (active && !this.expanded);
+    const compact = this.downed || (active && !this.expanded);
     const guide = active && !this.state?.squad.channel && (!compact || !!target || this.state?.phase === 'countdown');
     if (this.guide.hidden === guide) this.guide.hidden = !guide;
     if (this.state && guide) {
