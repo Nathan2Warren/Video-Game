@@ -146,13 +146,13 @@ describe('walking into the hero hotels from Ocean Drive (issue #1573)', () => {
         put(place.x!, place.z!);
         const yaw = toward(place.look!.x, place.look!.z);
         walk(yaw, 8);
-        expect(me().y).toBeCloseTo(0.3, 1);
+        expect(me().y).toBeCloseTo(0.84, 1);
         walk(yaw, 4);
         expect(insideRing(pool.rings[0]!, me().x, me().z)).toBe(true);
         expect(me().y).toBeCloseTo(pool.y1, 1);
         walk(yaw, 4);
         const { x, z } = me();
-        expect(me().y).toBeCloseTo(0.3, 1);
+        expect(me().y).toBeCloseTo(0.84, 1);
         expect(rear.every((s) => !insideRing(s.rings[0]!, x, z))).toBe(true);
         expect(Math.min(...rear.map((s) => ringDistance(s.rings[0]!, x, z)))).toBeLessThan(0.42);
         walk(yaw, 1);

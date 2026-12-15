@@ -631,6 +631,7 @@ const CASTS = new Set<DecoSlot>(['wall', 'metal', 'paint', 'tile', 'clay', 'foli
 interface HeroBatch {
   centres: [number, number][];
   detail: boolean;
+  ornaments: THREE.InstancedMesh[];
   meshes: { mesh: THREE.Mesh; base: number; all: number }[];
 }
 
@@ -640,7 +641,7 @@ export class DecoHeroesView {
   readonly ready: Promise<void>;
   private readonly owned: { dispose(): void }[] = [];
   private readonly batches = new Map<number, HeroBatch>();
-  private readonly palms: THREE.InstancedMesh[] = [];
+  private readonly instances: THREE.InstancedMesh[] = [];
   /** The parked cars' instanced parts: the instances and their merged geometry are ours, the materials the model's. */
   private readonly cars: THREE.InstancedMesh[] = [];
   private disposed = false;
@@ -689,7 +690,7 @@ export class DecoHeroesView {
       if (!builder) {
         builder = new DecoBuilder();
         builders.set(tile, builder);
-        this.batches.set(tile, { centres: [], detail: true, meshes: [] });
+        this.batches.set(tile, { centres: [], detail: true, ornaments: [], meshes: [] });
       }
       // A face at a time, pausing whenever a slice has run 6 ms, so no frame waits on a whole hotel.
       const steps = builder.addSteps(r, fp.outline, { atlas: atlas ?? PLAIN_ATLAS, halos: true, haloGain: this.ctx.bloom ? 0.6 : 1, ...(opts.groundY ? { groundY: opts.groundY } : {}) });
@@ -825,10 +826,10 @@ export class DecoHeroesView {
   }
 
   /**
-   * The site's palms, from the game's own palm (props.ts: the street palm; on Low its lighter cut, trunk and fronds
-   * only): one instanced mesh per sub-mesh it draws. The model is the library's, shared: only the instances are ours.
+   * One instanced mesh per submesh for palms and garden ornaments. The library owns the models.
+   * Only the palm uses the two-part reduction on Low. Ornaments follow the tile's detail range.
    */
-  private async instanceProps(tile: number, palms: DecoPalm[], models: DecoModelSource, model?: string): Promise<void> {
+  private async instanceProps(tile: number, placements: DecoPalm[], models: DecoModelSource, model?: string): Promise<void> {
     const low = this.ctx.tier === 'low';
     const id = model ?? (low && models.has(PALM_FAR_MODEL) ? PALM_FAR_MODEL : PALM_MODEL);
     if (!models.has(id)) return;
@@ -853,10 +854,10 @@ export class DecoHeroesView {
     const turn = new THREE.Quaternion();
     const Y = new THREE.Vector3(0, 1, 0);
     for (const src of parts) {
-      const inst = new THREE.InstancedMesh(src.geometry, src.material, palms.length);
+      const inst = new THREE.InstancedMesh(src.geometry, src.material, placements.length);
       inst.userData.miamiTile = tile;
       inst.name = model ? 'miami-heroes:' + id : `miami-heroes:palm-${src.name}`;
-      palms.forEach((p, i) => {
+      placements.forEach((p, i) => {
         const k = p.h / height;
         place.compose(new THREE.Vector3(p.x, p.y, p.z), turn.setFromAxisAngle(Y, p.yaw), new THREE.Vector3(k, k, k)).multiply(src.matrixWorld);
         inst.setMatrixAt(i, place);
@@ -865,7 +866,12 @@ export class DecoHeroesView {
       inst.computeBoundingSphere();
       inst.castShadow = !low;
       inst.receiveShadow = true;
-      this.palms.push(inst);
+      if (model) {
+        const batch = this.batches.get(tile)!;
+        inst.visible = batch.detail;
+        batch.ornaments.push(inst);
+      }
+      this.instances.push(inst);
       this.group.add(inst);
     }
   }
@@ -932,6 +938,7 @@ export class DecoHeroesView {
       }
       if (near === batch.detail) continue;
       batch.detail = near;
+      for (const ornament of batch.ornaments) ornament.visible = near;
       for (const m of batch.meshes) m.mesh.geometry.setDrawRange(0, near ? m.all : m.base);
     }
   }
@@ -945,9 +952,9 @@ export class DecoHeroesView {
     this.group.removeFromParent();
     for (const o of this.owned) o.dispose();
     this.owned.length = 0;
-    // The palms' instance buffers are ours; their geometry and material are the model's (the library's).
-    for (const p of this.palms) p.dispose();
-    this.palms.length = 0;
+    // The palms and ornaments' instance buffers are ours; their geometry and material are the model's (the library's).
+    for (const p of this.instances) p.dispose();
+    this.instances.length = 0;
     // The cars' merged geometry and instance buffers are ours; their materials are the model's.
     for (const c of this.cars) {
       c.geometry.dispose();

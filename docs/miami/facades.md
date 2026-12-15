@@ -213,3 +213,13 @@ A generated record's `refs.notes` starts with `GENERATED`. A photo-first record 
 - A porch wrap and an eyebrow wrap don't check what is already on the next face: give a wrap to one face only.
 
 **Street lights and trees keep clear.** The street-light and street-tree placements (#1440, #1445) skip `heroKeepOut` (`hero-solids.ts`): every hero solid and footprint plus `HERO_KEEP_OUT` (0.75 m), and each café umbrella with its table. So no generated lamp post or tree stands on a terrace, deck or pool, or hugs a hero wall. Mapped OpenStreetMap lamps and trees stay where they were mapped. After a record's site changes, run `pnpm miami:lamps` and `pnpm miami:trees`. `tools/miami/src/hero-keep-out.test.ts` fails while a placed lamp or tree is in the way.
+
+## Courtyard villa
+
+The optional `villa` envelope is the three-storey Casa Casualina layout. It replaces the usual filled mass, faces and rooftop. Keep the surveyed footprint, place, colours, wash and normal site records. The ground API supplies the base height. This layout is specific to a street wing and a deeper rectangular rear wing with a south return.
+
+- `edge` selects the street face. In that frame `u` centres the pedestrian passage and `w` is its clear width. The plan leaves the ground floor open between its jambs.
+- `u0` and `u1` bound the courtyard along the front. `from` and `to` are positive distances behind the facade. Gallery slabs, piers and the garden use the same face frame. Site decks, steps, pool outline and palms still use packet-local coordinates.
+- The record roof is the high hip ridge. Subtract `rise` for the south eaves and `step` again for the lower wing. `h` is the top of the narrow campanile, separate from the measured main ridge.
+- `villaPlan` supplies boxes and hip sections to both the client and `heroColliders`. Slopes have walkable steps of at most 0.17 m. The common deck height above 0.3 m sets the plinth beneath the fittings. Check clearance against the ground pack. Keep the deck continuous through the passage and leave the pool inside a single deck. Check both the 0.5 m ray grid and the walk from the named place.
+- Clay and foliage are merged by tile. The view borrows the 512 px house and garden maps, instances the library props, and releases the textures and instance buffers on departure. The pool inlay uses the existing tile batch. The ironwork and lighting require no sign entries.

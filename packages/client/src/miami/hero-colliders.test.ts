@@ -193,7 +193,16 @@ describe("Miami's hero colliders match what is drawn (issue #1573)", () => {
       const terrace = (r.faces ?? []).some((f) => (f.features ?? []).some((ft) => ft.type === 'porch')) || (r.site ?? []).some((s) => s.type === 'deck');
       expect(kinds.has('porch') || kinds.has('deck'), r.key).toBe(terrace);
       // Every riser a walker meets on the way up is one the controller climbs (autostep 0.3 m).
-      for (const s of solids.filter((x) => x.kind === 'step')) expect(s.y1, r.key).toBeLessThan(0.45);
+      const steps = solids.filter((x) => x.kind === 'step');
+      if (r.villa) {
+        const deck = solids.find((s) => s.kind === 'deck')!;
+        const heights = [0, ...steps.map((s) => s.y1).sort((a, b) => a - b), deck.y1];
+        for (let i = 1; i < heights.length; i++) {
+          const rise = heights[i]! - heights[i - 1]!;
+          expect(rise, r.key).toBeGreaterThan(0);
+          expect(rise, r.key).toBeLessThanOrEqual(0.17);
+        }
+      } else for (const s of steps) expect(s.y1, r.key).toBeLessThan(0.45);
     }
     // The Brooklyner's pool: its floor within a step of the deck, so a player walks back out.
     const brook = records.find((r) => r.key === 'clevelander')!;

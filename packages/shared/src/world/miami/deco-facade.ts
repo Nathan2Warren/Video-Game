@@ -667,7 +667,9 @@ export function checkFacade(r: FacadeShape & { refs?: FacadeRecord['refs'] }, ou
       && v.rise <= 2 && v.h > roof + 1.5 && v.h < roof + 5 && r.floors === 3 && !r.volumes && !r.faces)) {
       errs.push(r.key + ': invalid courtyard villa dimensions or conflicting envelope');
     } else {
-      const plan = villaPlan(v, frames[v.edge]!, outline, roof);
+      const plan = villaPlan(v, frames[v.edge]!, outline, roof, r.site);
+      if (plan.plinth < 0 || plan.plinth > 0.8 || r.site?.some((s) => s.type === 'deck' && Math.abs((s.h ?? 0.3) - 0.3 - plan.plinth) > 0.001))
+        errs.push(r.key + ': villa decks need a common level between 0.3 and 1.1 m');
       if (plan.back >= plan.far - 2) errs.push(r.key + ': courtyard runs through the rear wing');
     }
   }
@@ -1282,13 +1284,14 @@ export function heroColliders(record: FacadeGeometry, footprint: Pick<HeroFootpr
   };
   if (r.villa) {
     const f = L.frames[r.villa.edge]!;
-    const plan = villaPlan(r.villa, f, outline, recordRoofM(r));
-    for (const b of plan.boxes) box(b.kind, f, b.u0, b.u1, b.y0, b.y1, b.o0, b.o1);
+    const plan = villaPlan(r.villa, f, outline, recordRoofM(r), r.site);
+    const { plinth } = plan;
+    for (const b of plan.boxes) box(b.kind, f, b.u0, b.u1, plinth + b.y0, plinth + b.y1, b.o0, b.o1);
     for (const hip of plan.roofs) {
       const steps = Math.ceil((hip.y1 - hip.y0) / 0.17);
       for (let i = 0; i < steps; i++) {
         const ring = hipRing(hip, i / steps).map(([u, o]) => P(f, u, o));
-        solid('mass', [ring], hip.y0 - 0.12, hip.y0 + (hip.y1 - hip.y0) * (i + 0.5) / steps);
+        solid('mass', [ring], plinth + hip.y0 - 0.12, plinth + hip.y0 + (hip.y1 - hip.y0) * (i + 0.5) / steps);
       }
     }
     return siteSolids();

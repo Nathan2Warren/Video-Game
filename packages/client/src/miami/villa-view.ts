@@ -23,8 +23,9 @@ function turn(f: Frame, u: number, o: number, q: number): Frame {
 /** Casa's envelope and fittings all join the district's existing tile batches. */
 export function* buildVilla(b: DecoBuilder, r: FacadeShape, v: VillaSpec, face: FaceFrame,
   outline: readonly (readonly [number, number])[], base: number): Generator<void> {
+  const plan = villaPlan(v, face, outline, recordRoofM(r), r.site);
+  base += plan.plinth;
   const f: Frame = { ox: face.x, oy: base, oz: face.z, ux: face.ux, uz: face.uz, nx: face.nx, nz: face.nz };
-  const plan = villaPlan(v, face, outline, recordRoofM(r));
   const { a, b: right, back, left, near, far, tower, high } = plan;
   const { u, w, u1 } = v;
   const wall = rgb(r.colours.wall), stone = rgb(r.colours.trim), clay = rgb(r.colours.accent!);
@@ -119,8 +120,18 @@ export function* buildVilla(b: DecoBuilder, r: FacadeShape, v: VillaSpec, face: 
     }
   }
   for (const p of plan.boxes) {
-    if ((p.kind === 'column' && (p.y0 === 1.06 || p.o0 < 0 && p.u1 === u1 || p.finish === 'hedge')) || (p.kind === 'canopy' && p.y0 >= 4.16) || p.finish === 'iron' || p.finish === 'screen') continue;
+    if (p.finish !== 'hedge' && p.finish !== 'stucco' && p.finish !== 'stone') continue;
     const green = p.finish === 'hedge';
+    // Overlap the clipped face with small crowns. Break the outline without a mesh per shrub.
+    if (green) {
+      const count = Math.ceil((p.u1 - p.u0) / 0.69);
+      for (let j = 0; j < count; j++) {
+        const x = p.u0 + (p.u1 - p.u0) * (j + 0.5) / count;
+        const h = 0.14 + 0.036 * Math.cos(19 * j);
+        lathe(f, x, 3.90, p.y1 - 0.05, [[0.38, 0], [0.385, h * 0.63], [0.28, h], [0, h + 0.035]],
+          tint(leaf, 0.78 + 0.21 * Math.sin(31 * j)), 'foliage', 5);
+      }
+    }
     b._box(f, green ? 'foliage' : 'wall', p.u0, p.u1, p.y0, p.y1, p.o0, p.o1,
       green ? leaf : p.finish === 'stone' ? stone : wall, p.y0 < 0 ? ['bottom'] : []);
   }
@@ -202,13 +213,13 @@ export function* buildVilla(b: DecoBuilder, r: FacadeShape, v: VillaSpec, face: 
       for (let j = -1; j <= 1; j++) rosette(f, jamb + j * 0.19, y + 0.14, 0.93, 0.095, white);
     }
     // Fold the two panelled leaves in against the passage reveals.
-    const leaf = side === -1 ? turn(f, a + 0.04, 0, -1) : turn(f, right - 0.04, -w / 2, 1);
-    b._box(leaf, 'wall', 0, w / 2, 0.3, 3.44, -0.04, 0.04, oak);
+    const door = side === -1 ? turn(f, a + 0.04, 0, -1) : turn(f, right - 0.04, -w / 2, 1);
+    b._box(door, 'wall', 0, w / 2, 0.3, 3.44, -0.04, 0.04, oak);
     for (let i = 0; i < 4; i++) {
       const bottom = 0.46 + i * 0.72;
-      panel(leaf, w / 4, bottom, w / 2 - 0.22, 0.62, 0.046, tint(oak, 0.43));
-      panel(leaf, w / 4, bottom + 0.06, w / 2 - 0.33, 0.5, 0.064, oak);
-      for (const x of [0.095, w / 2 - 0.095]) panel(leaf, x, bottom + 0.28, 0.065, 0.065, 0.072, gold, 'metal');
+      panel(door, w / 4, bottom, w / 2 - 0.22, 0.62, 0.046, tint(oak, 0.43));
+      panel(door, w / 4, bottom + 0.06, w / 2 - 0.33, 0.5, 0.064, oak);
+      for (const x of [0.095, w / 2 - 0.095]) panel(door, x, bottom + 0.28, 0.065, 0.065, 0.072, gold, 'metal');
     }
     function arch(t: number, offset: number, depth: number): V {
       const angle = t * 1.27;
@@ -238,9 +249,9 @@ export function* buildVilla(b: DecoBuilder, r: FacadeShape, v: VillaSpec, face: 
   for (let i = -7; i <= 7; i++) band(f, u + 0.27 * i - 0.076, u + 0.27 * i + 0.076, 7.24, 0.21, 0.92, white);
   panel(f, u, 5.94, 0.7, 0.42, 0.55, iron);
   rosette(f, u, 6.14, 0.56, 0.14, gold);
-  const ledge = v.h - 1.63;
+  const ledge = plan.cap - 1.63;
 
-  rosette(f, tower, v.h - 1.06, -2.52, 0.205, stone);
+  rosette(f, tower, plan.cap - 1.06, -2.52, 0.205, stone);
   for (let i = 0; i < 10; i++) {
     const p = (t: number) => at(f, tower + Math.cos(t * pi / 10) * 0.34, ledge - 0.4 + Math.sin(t * pi / 10) * 0.34, -2.45);
     b._tube('wall', p(i), p(i + 1), 0.056, stone, 5);
@@ -286,6 +297,7 @@ export function* buildVilla(b: DecoBuilder, r: FacadeShape, v: VillaSpec, face: 
         }
         band(g, x - pitch / 2, x + pitch / 2, end - 0.03, 0.2, 0.45, wall, -0.38);
         const bulb = at(g, x, end - 0.52, -0.78);
+        b._spot(at(g, x, end - 0.24, 0.018), dir(g, 1.65, 0, 0), [0, 1.2, 0], dir(g, 0, 0, 1), [0.8, 0.41, 0.11]);
         b._neonTube(bulb, at(g, x, end - 0.3, -0.78), gold, dir(g, 0, 0, 1), 0.8, undefined, 0.086);
         b._spot(at(g, x, y + 0.013, -0.78), dir(g, 1.4, 0, 0), dir(g, 0, 0, 0.85), [0, 1, 0], [0.72, 0.34, 0.09]);
       }
@@ -315,6 +327,7 @@ export function* buildVilla(b: DecoBuilder, r: FacadeShape, v: VillaSpec, face: 
     panel(pool, x, 0.64, 2.22, 2.94, 0.17, hexToLinear(0x315575));
     lattice(pool, x - 1.1, x + 1.1, 0.65, 3.58, 0.19, 0.43);
     rosette(pool, x, 2.16, 0.25, 0.8, gold);
+    b._spot(at(pool, x, 1.18, 0.31), dir(pool, 1.47, 0, 0), [0, 1.83, 0], dir(pool, 0, 0, 1), [0.81, 0.42, 0.12]);
     for (const side of [-1, 1]) lathe(pool, x + side * 1.35, 0.29, 0.3,
       [[0.21, 0], [0.21, 0.23], [0.135, 0.35], [0.135, 3.37], [0.22, 3.5], [0.22, 3.83]], trim, 'wall', 8);
     if (i % 2 === 0) {
@@ -336,7 +349,7 @@ export function* buildVilla(b: DecoBuilder, r: FacadeShape, v: VillaSpec, face: 
     const l = Math.min(...coords.map((p) => p[0])), end = Math.max(...coords.map((p) => p[0]));
     const z0 = Math.min(...coords.map((p) => p[1])), z1 = Math.max(...coords.map((p) => p[1]));
     const cx = (l + end) / 2, cz = (z0 + z1) / 2;
-    const blue = hexToLinear(0x06336b), red = hexToLinear(0xa02d26), aqua = hexToLinear(0x189cbb);
+    const blue = hexToLinear(0x06336b), red = hexToLinear(0xc53224), aqua = hexToLinear(0x118fbe);
     function mosaic(x: number, o: number, w: number, d: number, y: number, c: V) {
       const p = (i: number, j: number): V => at(f, x + i * w / 2, y, o + j * d / 2);
       b._quad('tile', [p(-1, -1), p(1, -1), p(1, 1), p(-1, 1)], [0, 1, 0], [[0, 0], [2 * w, 0], [2 * w, 2 * d], [0, 2 * d]], c);
@@ -361,6 +374,7 @@ export function* buildVilla(b: DecoBuilder, r: FacadeShape, v: VillaSpec, face: 
       motif(cx, z, 1.39, 5, gold);
       for (const sign of [-1, 1]) {
         motif(cx + sign * 1.82, z, 0.84, 6, blue);
+        if (s > 0) continue;
         const x = cx + sign * ((end - l) / 2 - 0.36);
         for (let i = 0; i < 35; i++) {
           const o = z0 + 0.64 + i * (z1 - z0 - 1.28) / 34;
@@ -369,7 +383,7 @@ export function* buildVilla(b: DecoBuilder, r: FacadeShape, v: VillaSpec, face: 
         }
       }
     }
-    for (const o of [z0 + 0.38, cz - 1.95, cz + 1.95, z1 - 0.38]) {
+    for (const o of plan.urns) {
       ornament('props/casino/urn-garden', l - 0.56, 1.04, o, 0.87);
     }
   }

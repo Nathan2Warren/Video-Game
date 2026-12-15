@@ -2377,7 +2377,7 @@ class HeroBuild {
         const rim = deck ? (deck.h ?? 0.3) : 0.5;
         const coping = this.col(it.coping, 'trim');
         const tile = lin('#7fc4d2');
-        const floor = Math.max(0.04, rim - 1.3);
+        const floor = this.r.villa ? rim - 0.26 : Math.max(0.04, rim - 1.3);
         const water = rim - 0.14;
         const ring = it.outline;
         const m = ring.length;

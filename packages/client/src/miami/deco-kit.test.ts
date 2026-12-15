@@ -1338,3 +1338,87 @@ describe('the Deco kit, MI6 extensions (stripes, lettering, motifs, glazed corne
     expect(errors(pierced({ size: 2, spacing: 0.9 })).join()).toMatch(/a wall's holes need a size under its height/);
   });
 });
+
+describe('Casa Casualina courtyard villa', () => {
+  it('keeps the court open, hips below the survey ridge and stepped eaves 80 cm apart', async () => {
+    const casa = (await loadFacadeRecords()).find((r) => r.key === 'casa-casuarina')!;
+    const fp = (await loadHeroFootprints([casa.buildingId])).get(casa.buildingId)!;
+    const v = casa.villa!;
+    const f = faceFrames(fp.outline)[v.edge]!;
+    expect(checkFacade(casa, fp.outline, fp.roofM)).toEqual([]);
+    for (const bad of [{ from: 0 }, { edge: 9 }, { to: 33 }, { w: 0 }, { h: 10 }, { rise: -1 }]) {
+      expect(checkFacade({ ...casa, villa: { ...v, ...bad } }, fp.outline, fp.roofM)).not.toEqual([]);
+    }
+    const atlas = new SignAtlas();
+    const b = new DecoBuilder();
+    b.add(casa, fp.outline, { atlas, halos: true });
+    const parts = b.finish();
+    const clay = parts.get('clay')!;
+    const eaves = new Set<number>();
+    for (let i = 0; i < clay.position.length; i += 3) {
+      const x = clay.position[i]! - f.x, z = clay.position[i + 2]! - f.z;
+      if (x * f.nx + z * f.nz > 0.25) eaves.add(Math.round(clay.position[i + 1]! * 100));
+    }
+    expect([...eaves].sort()).toEqual([1128, 1208]);
+    expect(bounds(clay).max[1]).toBeCloseTo(fp.roofM, 3);
+    expect(bounds(parts.get('wall')!).max[1]).toBeCloseTo(v.h, 3);
+    const pool = casa.site!.find((it) => it.type === 'pool')!;
+    const x = pool.outline.reduce((sum, p) => sum + p[0] / pool.outline.length, 0);
+    const z = pool.outline.reduce((sum, p) => sum + p[1] / pool.outline.length, 0);
+    const solids = heroColliders(casa, fp);
+    expect(solids.some((s) => s.y1 > 1 && pointIn(s.rings[0]!, x, z))).toBe(false);
+    expect(parts.get('water')!.index.length).toBe(6);
+    expect(parts.get('tile')!.index.length).toBeGreaterThan(1500);
+    expect(b.palms).toHaveLength(6);
+    expect(new Set(b.ornaments.map((o) => o.id)).size).toBe(3);
+    expect(atlas.signs).toBe(0);
+    let triangles = 0, maxOut = 0;
+    for (const p of parts.values()) {
+      expect(finite(p.position) && finite(p.normal) && finite(p.uv) && finite(p.color)).toBe(true);
+      triangles += p.index.length / 3;
+      for (let i = 0; i < p.position.length; i += 3)
+        maxOut = Math.max(maxOut, (p.position[i]! - f.x) * f.nx + (p.position[i + 2]! - f.z) * f.nz);
+    }
+    expect(maxOut).toBeLessThan(4.9);
+    expect(triangles).toBeLessThan(30_000);
+  });
+
+  it('instances each ornament model together and releases the four borrowed maps on departure', async () => {
+    const casa = (await loadFacadeRecords()).find((r) => r.key === 'casa-casuarina')!;
+    const released = new Set<THREE.Texture>();
+    const scene = new THREE.Group();
+    const material = new THREE.MeshStandardNodeMaterial();
+    const geometry = new THREE.BoxGeometry();
+    scene.add(new THREE.Mesh(geometry, material));
+    const tex = new THREE.Texture();
+    const view = new DecoHeroesView({
+      kit: { material: () => material, night: uniform(0) }, tier: 'low', bloom: false,
+      models: {
+        has: (id) => id.startsWith('props/'),
+        gltf: async () => ({ scene }),
+        material: () => ({ tile: 1, sizes: { 512: { color: 'map', normal: 'normal', orm: 'orm' }, 1024: { color: 'map', normal: 'normal', orm: 'orm' } } }),
+        setMaps: (m) => ({ ...m.sizes[512], normal: 'normal' }),
+        setTexture: async () => tex.clone(),
+        releaseTexture: (t) => { released.add(t); },
+      },
+    }, { records: [casa], canvas: false, pause: async () => {} });
+    await view.ready;
+    expect(view.problems).toEqual([]);
+    const meshes = view.group.children.filter((o): o is THREE.InstancedMesh => o instanceof THREE.InstancedMesh);
+    expect(meshes.map((m) => m.count).sort()).toEqual([2, 3, 4]);
+    view.update(0, 0);
+    expect(meshes.every((m) => !m.visible)).toBe(true);
+    const street = at(170, -808);
+    view.update(street.x, street.z);
+    expect(meshes.every((m) => m.visible)).toBe(true);
+    let freed = 0;
+    for (const mesh of meshes) mesh.addEventListener('dispose', () => freed++);
+    view.dispose();
+    expect(released.size).toBe(4);
+    expect(freed).toBe(3);
+    expect(view.group.children).toHaveLength(0);
+    geometry.dispose();
+    material.dispose();
+    tex.dispose();
+  });
+});

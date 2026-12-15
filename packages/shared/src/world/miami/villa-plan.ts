@@ -1,4 +1,4 @@
-import type { FaceFrame, HeroSolidKind } from './deco-facade';
+import type { FacadeGeometry, FaceFrame, HeroSolidKind } from './deco-facade';
 
 /** A three-storey courtyard villa. All distances in the street face's frame, including the garden. */
 export interface VillaSpec {
@@ -25,7 +25,8 @@ export interface VillaBox {
   y0: number;
   y1: number;
   kind: HeroSolidKind;
-  finish: 'stucco' | 'stone' | 'hedge' | 'screen' | 'iron';
+  /** Some solid bounds are represented by profiled surfaces or open ironwork instead of a box. */
+  finish: 'stucco' | 'stone' | 'hedge' | 'screen' | 'iron' | 'arcade' | 'fountain' | 'cypress';
 }
 
 export type Hip = Pick<VillaBox, 'u0' | 'u1' | 'o0' | 'o1' | 'y0' | 'y1'>;
@@ -37,18 +38,23 @@ export function hipRing(h: Hip, t: number): [number, number][] {
 }
 
 /** Square the very slight survey skew to the street edge. Keep the rear return from the measured outline. */
-export function villaPlan(v: VillaSpec, f: FaceFrame, outline: readonly (readonly [number, number])[], ridge: number) {
+export function villaPlan(v: VillaSpec, f: FaceFrame, outline: readonly (readonly [number, number])[], ridge: number, site: FacadeGeometry['site']) {
+  // Model the fittings from a common 30 cm terrace datum. The deck may need a plinth to clear
+  // sloping terrain. Only the interior levels move with it, never the surveyed eaves or ridge.
+  const plinth = (site?.find((s) => s.type === 'deck')?.h ?? 0.3) - 0.3;
+  const cap = v.h - plinth;
   const project = (x: number, z: number, dx: number, dz: number) => (x - f.x) * dx + (z - f.z) * dz;
   const back = Math.min(...outline.map(([x, z]) => project(x, z, f.nx, f.nz)));
   const left = Math.min(...outline.map(([x, z]) => project(x, z, f.ux, f.uz)));
   const { u, w, u0, u1, rise, step } = v;
   const near = -v.from, far = -v.to;
   const a = u - w / 2, b = u + w / 2;
-  const high = ridge - rise, low = high - step;
+  const high = ridge - plinth - rise, low = high - step;
   const boxes: VillaBox[] = [];
   const roofs: Hip[] = [];
   function box(u0: number, u1: number, o0: number, o1: number, y0: number, y1: number,
     kind: HeroSolidKind = 'mass', finish: VillaBox['finish'] = 'stucco') {
+    if (y0 < 0) y0 -= plinth;
     boxes.push({ u0, u1, o0, o1, y0, y1, kind, finish });
   }
   function roof(u0: number, u1: number, o0: number, o1: number, eave: number) {
@@ -87,35 +93,36 @@ export function villaPlan(v: VillaSpec, f: FaceFrame, outline: readonly (readonl
   }
   // The upper arcade and its cornice stand over the same gallery slab.
   for (const { u, o, length, side } of arcades) {
-    if (side) box(u - 0.38, u + 0.07, o - length, o, 6.42, 8.13, 'canopy');
-    else box(u, u + length, o - 0.38, o + 0.07, 6.42, 8.13, 'canopy');
+    if (side) box(u - 0.38, u + 0.07, o - length, o, 6.42, 8.13, 'canopy', 'arcade');
+    else box(u, u + length, o - 0.38, o + 0.07, 6.42, 8.13, 'canopy', 'arcade');
   }
-  for (const o of [-21.12, -17.05, -13.15, -9.08]) box(7.31, 7.97, o - 0.33, o + 0.33, -0.5, 1.04, 'column', 'stone');
+  const urns = [-21.12, -17.05, -13.15, -9.08];
+  for (const o of urns) box(7.31, 7.97, o - 0.33, o + 0.33, -0.5, 1.04, 'column', 'stone');
   for (const s of [-1, 1]) {
     const x = u + s * 2.44;
     box(x - 0.38, x + 0.38, 0.53, 1.29, -0.5, 0.74, 'column', 'stone');
   }
 
-  box(u1 - 0.34, u1, far, near, 4.16, 4.39, 'canopy', 'stone');
+  box(u1 - 0.34, u1, far, near, 4.16, 4.39, 'canopy', 'fountain');
   for (let i = 0; i < 5; i++) for (const sign of [-1, 1]) {
     const o = far + (i + 0.5) * (near - far) / 5 + sign * 1.35;
-    box(u1 - 0.51, u1, o - 0.22, o + 0.22, -0.5, 4.13, 'column', 'stone');
+    box(u1 - 0.51, u1, o - 0.22, o + 0.22, -0.5, 4.13, 'column', 'fountain');
   }
   // Fountain basins project into the court at waist height.
   for (let i = 0; i < 5; i += 2) {
     const o = far + (i + 0.5) * (near - far) / 5;
-    box(u1 - 0.8, u1, o - 0.55, o + 0.55, 1.06, 1.46, 'column', 'stone');
+    box(u1 - 0.8, u1, o - 0.55, o + 0.55, 1.06, 1.46, 'column', 'fountain');
   }
   // Narrow stepped bell gable. The two posts leave daylight under the cap.
   const tower = a - 0.33;
-  box(tower - 0.53, tower + 0.53, -3.65, -2.48, high, v.h - 1.5);
-  box(tower - 0.62, tower + 0.62, -3.75, -2.39, v.h - 1.63, v.h - 1.5, 'parapet', 'stone');
-  box(tower - 0.43, tower + 0.43, -3.59, -2.54, v.h - 1.5, v.h - 0.66);
+  box(tower - 0.53, tower + 0.53, -3.65, -2.48, high, cap - 1.5);
+  box(tower - 0.62, tower + 0.62, -3.75, -2.39, cap - 1.63, cap - 1.5, 'parapet', 'stone');
+  box(tower - 0.43, tower + 0.43, -3.59, -2.54, cap - 1.5, cap - 0.66);
   for (const s of [-1, 1]) {
     const x = tower + s * 0.275;
-    box(x - 0.085, x + 0.085, -3.5, -2.63, v.h - 0.66, v.h - 0.14);
+    box(x - 0.085, x + 0.085, -3.5, -2.63, cap - 0.66, cap - 0.14);
   }
-  box(tower - 0.38, tower + 0.38, -3.53, -2.6, v.h - 0.14, v.h, 'parapet');
+  box(tower - 0.38, tower + 0.38, -3.53, -2.6, cap - 0.14, cap, 'parapet');
 
   // Limestone piers, open iron leaves, and the clipped street border, behind the terrace steps.
   for (const s of [-1, 1]) {
@@ -133,6 +140,6 @@ export function villaPlan(v: VillaSpec, f: FaceFrame, outline: readonly (readonl
     box(jamb - 0.38, jamb + 0.38, 0, 0.75, -0.5, 6.85, 'pylon', 'stone');
   }
   const cypresses = [[1.33, 7.72], [4.65, 8.54], [15.36, 8.15], [18.86, 7.54]] as const;
-  for (const [x] of cypresses) box(x - 0.83, x + 0.83, 0.76, 2.42, -0.5, 2.22, 'column', 'hedge');
-  return { cypresses, boxes, roofs, high, low, a, b, back, left, near, far, tower, arcades };
+  for (const [x] of cypresses) box(x - 0.83, x + 0.83, 0.76, 2.42, -0.5, 2.22, 'column', 'cypress');
+  return { plinth, cap, cypresses, urns, boxes, roofs, high, low, a, b, back, left, near, far, tower, arcades };
 }
