@@ -52,9 +52,17 @@ Generators work even before a blackout. Pay during a fight to power the rest of 
 
 Stand within 2 m of an empty, stationary street car to preview a fitting. Infected can reach the adjacent occupied window below 3 m/s. A protected strike takes 15 guard HP and costs 5% of base vehicle health, drawing from plating first. A strike that exactly empties the guards leaves intact glass alone. A later unguarded hit breaks the pane. A subsequent attack through that opening can bite the occupant. Switching drivers keeps both fittings. Wrecking, replacing the vehicle or ending the run clears them.
 
+## Helicopter supply drops
+
+Every third wave, watch for an optional delivery on a Harbor Key sidewalk. The server picks the shortest clear street route of 35–65 m from a standing survivor, breaking ties by site ID. A clear route needs dry support and room for a survivor to walk. If none works, the wave continues normally. After 12 seconds the pilot checks the landing zone again. A blocked site gets one diversion with six seconds of warning if another site is available.
+
+The beacon draws idle infected from up to 80 m away for 15 seconds, even after the team opens the crate. It takes priority over generators. Direct pursuit, combat calls and the last three infected take priority over both. During the alarm, batches can be twice as large and favor legal approaches to the beacon. Both the wave quota and the live limits stay the same.
+
+Stand within 1.6 m and hold **E** or **Open** for three seconds. The first completion gives the squad 80 scrap, a standard ammo-case refill and treatment for every infected standing survivor. This leaves the supply circuit and medicine allowances intact. Unclaimed crates expire 45 seconds after landing. Clearing the wave or losing the squad ends the delivery immediately.
+
 ## Larger hordes on test servers
 
-Set `ZOMBIE_HORDES=1` on an isolated test server to exercise the expanded crowd. The default stays at 24 scheduled and 32 total pending the performance gate. Clients on every graphics tier use the same server limits. Protocol 165 allows up to 50 simultaneous infected roles.
+Set `ZOMBIE_HORDES=1` on an isolated test server to exercise the expanded crowd. The default stays at 24 scheduled and 32 total pending the performance gate. Clients on every graphics tier use the same server limits. Protocol 166 allows up to 50 simultaneous infected roles.
 
 | Wave | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12+ |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |

@@ -234,7 +234,7 @@ export class ZombieWaves {
   }
 
   /** Reserve arrivals before movement. The host returns failed placements to toSpawn. */
-  beginTick(tick: number, alive: number, up: number, joined: number): number {
+  beginTick(tick: number, alive: number, up: number, joined: number, surge = false): number {
     if (this.phase === 'idle') return 0;
     if (this.phase === 'over') {
       if (tick >= this.nextAt) this.reset();
@@ -259,7 +259,7 @@ export class ZombieWaves {
     }
     const most = this.releaseLimit;
     if (this.toSpawn === 0 || tick < this.nextAt || alive >= most) return 0;
-    const spawn = Math.min(this.toSpawn, most - alive, this.batch);
+    const spawn = Math.min(this.toSpawn, most - alive, surge ? 2 * this.batch : this.batch);
     this.toSpawn -= spawn;
     this.nextAt = tick + zombieSpawnEvery(this.wave);
     this.revision++;

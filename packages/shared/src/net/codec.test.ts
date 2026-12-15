@@ -766,6 +766,26 @@ describe('codec', () => {
     expect(() => decode(packed)).toThrow(ProtocolError);
     const action = { type: MessageType.ZombieAction, care: 'drag' as const, runId: 70135, purchases: 1,
       target: 70001, generation: 400500, renew: true };
+    const delivered = { ...state, wave: 6, drop: { site: 4, landsAt: 400300, rerouted: true, landed: true, opened: false } };
+    const dropPacket = new Uint8Array(encode(delivered));
+    expect(dropPacket.length).toBe(encode(state).byteLength + 6);
+    expect(decode(dropPacket)).toEqual(delivered);
+    const opening = { ...fortified, wave: 6, drop: delivered.drop, care: { ...rescue.care,
+      holds: [{ player: 70002, action: 'open' as const, target: 4, endsAt: 400400 }] } };
+    expect(decode(encode(opening))).toEqual(opening);
+    expect(() => encode({ ...opening, drop: { ...delivered.drop, opened: true } })).toThrow();
+    const open = { ...action, care: 'open' as const, target: 4, generation: 400300 };
+    expect(decode(encode(open))).toEqual(open);
+    expect(() => encode({ ...open, target: 255 })).toThrow();
+    expect(() => decode(dropPacket.slice(0, -1))).toThrow(ProtocolError);
+    for (const [position, value] of [[6, 0], [6, 255], [5, 8], [5, 4]] as const) {
+      const invalid = dropPacket.slice();
+      invalid[invalid.length - position] = value;
+      expect(() => decode(invalid)).toThrow(ProtocolError);
+    }
+    expect(() => encode({ ...delivered, wave: 5 })).toThrow();
+    dropPacket.fill(0, dropPacket.length - 4);
+    expect(() => decode(dropPacket)).toThrow(ProtocolError);
     const fortify = { ...action, care: 'plate' as const };
     expect(decode(encode(fortify))).toEqual(fortify);
     const request = new Uint8Array(encode(action));

@@ -659,6 +659,14 @@ export class Room {
       revive: (id, tick) => this.combat.wound(id, tick),
       carImpact: (id, amount, tick) => this.combat.damageVehicle(id, amount, tick, 0, 'crash'),
       burning: id => this.combat.burning.has(id),
+      unsafeLanding: (site, tick) => {
+        for (const id of this.combat.burning.keys()) {
+          const v = this.sim.vehicles.get(id);
+          if (v && Math.hypot(site.x - v.x, site.z - v.z) < 4) return true;
+        }
+        return this.combat.throwables.fireList().some(f => tick >= f.tick &&
+          Math.hypot(site.x - f.x, site.z - f.z) <= 1.1 + fireRadius(f, tick));
+      },
       hazard: tick => {
         if (this.buildingFire.burningCount) {
           const pharmacy = this.sim.destruction.buildings.find(b => b.id === 'deco-e1');

@@ -1,10 +1,11 @@
 import {
-  BLEED_TICKS, Buttons, CARE_REACH, CARE_TIMEOUT, DeathCause, dragInput, EXPOSURE_TICKS,
+  BLEED_TICKS, Buttons, CARE_REACH, CARE_TIMEOUT, DeathCause, dragInput, DROP_OPEN, EXPOSURE_TICKS,
   FIRST_BITE, fortAction, fortTicks, helping, idleInput, IMMUNITY_TICKS, isDead, PHARMACY, PLAZA_MEDIC, REPEAT_BITE,
   REVIVE_HP, REVIVE_TICKS, TICK_HZ, unset, TREAT_COST, TREAT_TICKS, ZombieNotice,
   type CareHold, type CareOrder, type CareState, type DeathCauseId, type InputCommand, type Patient,
   type Simulation, type ZombieWaves,
 } from '@game/shared';
+import type { SupplyDrops } from './supply-drops';
 import type { Fortifications } from './fortifications';
 import type { SquadFund } from './squad-fund';
 import type { Barricades } from './barricades';
@@ -20,6 +21,7 @@ interface CareHost {
   revive(id: number, tick: number): void;
   notice(id: number, notice: number): void;
   interruptUpgrade(id: number): void;
+  refillSquad(): void;
   hazard(tick: number): boolean;
 }
 
@@ -41,7 +43,8 @@ export class SurvivorCare {
   private now = 0;
 
   constructor(private readonly sim: Simulation, private readonly panels: Barricades, private readonly waves: ZombieWaves,
-    private readonly squad: SquadFund, private readonly fort: Fortifications, private readonly host: CareHost) {
+    private readonly squad: SquadFund, private readonly fort: Fortifications,
+    private readonly drops: SupplyDrops, private readonly host: CareHost) {
     this.route = new MedicineRoute(sim, panels);
   }
 
@@ -201,6 +204,12 @@ export class SurvivorCare {
         p.jack || p.airborne || floor(this.sim, p) === null) return ZombieNotice.OutOfReach;
     if (q.care !== 'drag' && (Math.hypot(p.vx, p.vz) >= 0.1 || (start && gap(p, start) > 0.035))) return ZombieNotice.Moving;
     if (fortAction(q.care)) return this.fort.validate(p, q);
+    if (q.care === 'open') {
+      const site = this.drops.target(q.target, q.generation);
+      if (!site) return ZombieNotice.DropGone;
+      if (!this.squad.current(q.runId, q.purchases)) return ZombieNotice.StaleOrder;
+      return gap(p, site) <= CARE_REACH && reachable(this.sim, this.panels, p, site) ? 0 : ZombieNotice.OutOfReach;
+    }
     const target = q.target ? this.sim.players.get(q.target) : q.care === 'cabinet' ? PHARMACY : PLAZA_MEDIC;
     if (!target || gap(p, target) > CARE_REACH || !reachable(this.sim, this.panels, p, target)) return ZombieNotice.OutOfReach;
     if (helping(q.care)) {
@@ -253,7 +262,8 @@ export class SurvivorCare {
       if (q.care === 'ping' || q.care === 'release') continue;
       const notice = this.validate(id, q);
       if (notice) { this.cancel(id, notice); continue; }
-      const endsAt = q.care === 'drag' ? 0 : tick + (fortAction(q.care) ? fortTicks(q.care) : q.care === 'revive' ? REVIVE_TICKS : TREAT_TICKS);
+      const endsAt = q.care === 'drag' ? 0 : tick + (fortAction(q.care) ? fortTicks(q.care) :
+        q.care === 'open' ? DROP_OPEN : q.care === 'revive' ? REVIVE_TICKS : TREAT_TICKS);
       const p = this.sim.players.get(id)!;
       if (!endsAt) p.vx = p.vz = 0;
       this.holds.set(id, { player: id, action: q.care, target: q.target, endsAt, quote: q, renewed: tick, start: feet(p) });
@@ -261,7 +271,8 @@ export class SurvivorCare {
     }
     this.requests.clear();
     for (const id of [...this.holds.keys()].sort((a, b) => a - b)) {
-      const h = this.holds.get(id)!;
+      const h = this.holds.get(id);
+      if (!h) continue;
       if (tick - h.renewed > CARE_TIMEOUT || (h.action === 'drag' && !this.drag(h))) {
         this.cancel(id, ZombieNotice.Interrupted);
         continue;
@@ -271,7 +282,14 @@ export class SurvivorCare {
       if (!h.endsAt || tick < h.endsAt) continue;
       this.cancel(id);
       if (fortAction(h.action)) this.host.notice(id, this.fort.complete(h.quote));
-      else if (h.action === 'revive') {
+      else if (h.action === 'open') {
+        this.drops.open(tick);
+        this.cancelOpeners();
+        this.squad.collectDrop();
+        this.host.refillSquad();
+        for (const member of this.host.standing) this.infected.delete(member);
+        this.host.notice(id, ZombieNotice.DropOpened);
+      } else if (h.action === 'revive') {
         const patient = this.sim.players.get(h.target)!;
         this.hits.delete(h.target);
         this.patients.delete(h.target);
@@ -286,6 +304,16 @@ export class SurvivorCare {
         this.host.notice(id, ZombieNotice.Treated);
       }
     }
+  }
+
+  endDrop(): void {
+    this.drops.end();
+    this.cancelOpeners();
+  }
+
+  private cancelOpeners(): void {
+    for (const h of this.holds.values()) if (h.action === 'open') this.cancel(h.player, ZombieNotice.DropGone);
+    for (const [id, q] of this.requests) if (q.care === 'open') this.cancel(id, ZombieNotice.DropGone);
   }
 
   changeWave(): void {

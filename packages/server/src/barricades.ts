@@ -74,10 +74,10 @@ export class Barricades {
   revision = 0;
   private next = 1;
 
-  overlaps(x: number, y: number, z: number): boolean {
+  overlaps(x: number, y: number, z: number, radius = PLAYER_RADIUS): boolean {
     return this.panels.some(p => !p.open && Math.abs(y - p.y) < 1.5 &&
-      Math.abs((x - p.x) * Math.cos(p.yaw) - (z - p.z) * Math.sin(p.yaw)) < panelSpan(p) + PLAYER_RADIUS &&
-      Math.abs((x - p.x) * Math.sin(p.yaw) + (z - p.z) * Math.cos(p.yaw)) < DEPTH + PLAYER_RADIUS);
+      Math.abs((x - p.x) * Math.cos(p.yaw) - (z - p.z) * Math.sin(p.yaw)) < panelSpan(p) + radius &&
+      Math.abs((x - p.x) * Math.sin(p.yaw) + (z - p.z) * Math.cos(p.yaw)) < DEPTH + radius);
   }
   private changed = false;
   private readonly newcomers = new Set<number>();
