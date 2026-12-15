@@ -1119,7 +1119,7 @@ export class PhysicsWorld {
     // On the floor, swept without the snap (unsnapped), which only moves y: x and z stand either way. Up off the floor
     // (a stair, rubble, an upper storey) the snap counts, so the sweep has it from the start.
     const onFloor = feet0 <= this.floorAt(t.x, t.z, feet0) + FLOOR_SLACK;
-    let move = this.walk(t, dx, dz, onFloor);
+    let move = this.walk(t, dx, dz, onFloor, id === undefined);
     // Store the capsule at exactly the returned feet height. The client's
     // prediction re-places characters from snapshots, so any hidden offset here
     // (the controller's skin, ground snapping) would make the two sides diverge.
@@ -1422,10 +1422,11 @@ export class PhysicsWorld {
    * The walking sweep (WALKER_QUERY) from `at`, with the snap (`snap`) or without, and with the step up only where it could
    * climb something (stepless).
    */
-  private walk(at: { x: number; y: number; z: number }, dx: number, dz: number, unsnapped: boolean): { x: number; y: number; z: number } {
+  private walk(at: { x: number; y: number; z: number }, dx: number, dz: number, unsnapped: boolean, npc = false): { x: number; y: number; z: number } {
     const r = SWEEP_REACH + Math.abs(dx) + Math.abs(dz);
     this.flushNear(at.x - r, at.y - r, at.z - r, at.x + r, at.y + r, at.z + r);
     const reach = Math.abs(dx) + Math.abs(dz);
+    this.npcStepReach = npc && unsnapped ? PLAYER_RADIUS + CONTROLLER_OFFSET + reach + STEP_SLACK : 0;
     const step = this.mayStep(at, reach);
     const controller = step ? (unsnapped ? this.unsnapped : this.controller) : unsnapped ? this.bare : this.stepless;
     // With no step and no snap over a floor nothing presses into, the floor's ground can only stand there: left out.
@@ -1457,6 +1458,8 @@ export class PhysicsWorld {
   private mayStep(at: { x: number; y: number; z: number }, reach: number): boolean {
     const w = this.world;
     const feet = at.y - CAPSULE_LIFT;
+    this.stepX = at.x;
+    this.stepZ = at.z;
     this.stepLow = feet + STEP_LOW;
     this.stepTall = feet + STEP_TALL;
     this.stepClimbs = false;
@@ -1484,6 +1487,9 @@ export class PhysicsWorld {
   private stepFloorOnly = true;
   // Unlike stepFloorOnly (which permits upright walls), no non-ground candidates.
   private stepGroundAlone = true;
+  private npcStepReach = 0;
+  private stepX = 0;
+  private stepZ = 0;
   private stepCentre: ReturnType<typeof RAPIER.VectorOps.intoRaw> | undefined;
   private stepHalf: ReturnType<typeof RAPIER.VectorOps.intoRaw> | undefined;
   /**
@@ -1496,9 +1502,24 @@ export class PhysicsWorld {
     if (handle === this.probe.handle) return true;
     let top = this.stepTops.get(handle);
     if (top === undefined) {
+      const id = this.boxByHandle.get(handle);
+      // A vehicle's broad-phase leaf includes two metres of padding on each
+      // side. An upright car outside the entire NPC step cannot block it.
+      // Use the current box after flushNear, never the padded or old bounds.
+      if (id !== undefined && this.npcStepReach) {
+        const box = this.boxes.get(id);
+        if (box && box.collider.handle === handle && !box.pending && !box.held && !box.q.x && !box.q.z) {
+          const h = box.shape.halfExtents;
+          if (box.y - h.y <= this.stepLow && box.y + h.y >= this.stepTall) {
+            const e = boxExtents(h, box.q);
+            if (Math.abs(box.x - this.stepX) > e.x + this.npcStepReach ||
+                Math.abs(box.z - this.stepZ) > e.z + this.npcStepReach) return true;
+          }
+        }
+      }
       top = this.stepTop(handle);
       // Vehicles and decks move and tumble, and a drawbridge's leaves tilt: read where they are now, every time.
-      if (!this.boxByHandle.has(handle) && !this.leafHandles.has(handle)) {
+      if (id === undefined && !this.leafHandles.has(handle)) {
         if (this.stepTops.size > STEP_TOPS_MAX) this.stepTops.clear();
         this.stepTops.set(handle, top);
       }

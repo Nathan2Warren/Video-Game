@@ -4,6 +4,7 @@ Moved out of CLAUDE.md. Open only the doc for your area.
 
 - **Design and features:** `docs/HANDOFF.md`
 - **Stack, architecture, milestones, budgets and risks:** `docs/PLAN.md`
+- **Zombie Survival** — [current waves](ZOMBIE-WAVES.md), [records](ZOMBIE-LEADERBOARD.md) and [proposed gameplay and city collapse](zombie-survival/city-collapse.md)
 - **Online game (rooms, accounts, friends, player feature requests):** `docs/ONLINE.md`
 - [**Gun Game**](GUN-GAME.md) covers the nine-stage free-for-all at Lantern Point, its controls and its round rules.
 - **Player feature requests (paid and free, triage, Stripe, sandboxed builds; Part 2: public board, upvotes, pledges, automatic builds):** `docs/FEATURE-REQUESTS.md`
