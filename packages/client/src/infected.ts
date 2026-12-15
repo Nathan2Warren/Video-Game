@@ -248,9 +248,9 @@ export class BiteMotion {
     this.release = 0;
   }
 
-  facing(p: Pick<PedSnapshot, 'x' | 'z' | 'yaw'>): number {
+  facing(p: Pick<PedSnapshot, 'x' | 'z' | 'yaw'>, contactYaw?: number): number {
     if (!this.target) return p.yaw;
-    const turn = Math.atan2(p.x - this.target.x, p.z - this.target.z) - p.yaw;
+    const turn = (contactYaw ?? Math.atan2(p.x - this.target.x, p.z - this.target.z)) - p.yaw;
     return p.yaw + Math.atan2(Math.sin(turn), Math.cos(turn)) * (1 - THREE.MathUtils.smoothstep(this.release, 0.12, RECOVERY));
   }
 
@@ -276,6 +276,8 @@ export interface InfectedFrame {
   /** 0..1: how far into a lunge it is (0 when not lunging). */
   lunge: number;
   bite?: BiteMotion;
+  /** Weight of the close hold at a turning pedestrian's neck. */
+  neck?: number;
   /** A runner stoops further and keeps its arms lower. */
   running: boolean;
   /** The Brute rears up and lifts both arms before the impact. */
@@ -341,12 +343,12 @@ function stanceFor(f: InfectedFrame): Stance {
 }
 
 /** Drive weight over one advancing foot. Keep the trailing sole on its clip and the network root in place. */
-function biteStep(rig: Rig, lead: number, weight: number): void {
+function biteStep(rig: Rig, lead: number, weight: number, neck: number): void {
   const hips = rig.hips;
   if (!hips?.parent || !rig.legs.L || !rig.legs.R) return;
   rig.stepping = true;
   rig.hipStart.copy(hips.position);
-  v.shift.copy(v.fwd).multiplyScalar(0.34 * weight).addScaledVector(v.up, -0.11 * weight);
+  v.shift.copy(v.fwd).multiplyScalar(0.34 * weight).addScaledVector(v.up, -0.11 * weight + 0.10 * neck);
   hips.position.copy(hips.parent.worldToLocal(hips.getWorldPosition(v.a).add(v.shift)));
   hips.updateMatrixWorld(true);
   for (const side of SIDES) {
@@ -404,11 +406,12 @@ export function poseInfected(avatar: THREE.Object3D, f: InfectedFrame): void {
   const grasp = t ? smooth(t, 0.32, 0.88) * (1 - smooth(after, victim ? 0.14 : 0.04, RECOVERY)) : 0;
   const snap = t ? smooth(t, 0.58, 1) * (1 - smooth(after, 0.09, 0.34)) : 0;
   const drag = after ? smooth(after, 0, 0.16) * (1 - smooth(after, 0.16, RECOVERY)) : 0;
-  if (grasp) biteStep(rig, lead, grasp);
+  const neck = f.neck ?? 0;
+  if (grasp) biteStep(rig, lead, grasp, neck);
   const loose = (1 - f.lunge) * (1 - gather) * (1 - grasp) * lerp(from.sway ?? 1, stance.sway ?? 1, blend);
   const roll = (lead * 0.115 + stagger * 0.13 + stride * 0.05) * loose + lead * (0.15 * gather - 0.14 * snap);
   const stoop = lerp(from.stoop, stance.stoop, blend) + 0.07 * stagger * loose + f.lunge * (f.stomp ? -0.47 : 0.18)
-    - 0.32 * gather + 0.32 * snap + (victim?.down ? 0.33 : 0.14) * drag;
+    - 0.32 * gather + 0.32 * snap + (victim?.down ? 0.33 : 0.14) * drag - 0.4 * neck;
   // Running and gathering for a leap already pitch the spine forward. Add only the missing bend.
   let lean = stoop - (f.action === 'rest' ? (f.inhale ?? 0) * 0.065 : 0);
   if (rig.head) {
@@ -426,10 +429,10 @@ export function poseInfected(avatar: THREE.Object3D, f: InfectedFrame): void {
     // The street heads look along local +Y, 9 degrees toward +X in bind pose. Keep their eyes on the target.
     const face = v.a.set(0.15, 0.989, 0).transformDirection(rig.head.matrixWorld);
     const down = lerp(from.gaze ?? 0.07, stance.gaze ?? 0.07, blend) + sway * 0.05 * loose
-      - 0.18 * gather + 0.21 * snap + (victim?.down ? 0.48 : 0.16) * drag;
+      - 0.18 * gather + 0.21 * snap + (victim?.down ? 0.48 : 0.16) * drag - 0.25 * neck;
     if (rig.chest) rig.head.rotateX(-twist);
     turnBone(rig.head, v.right, -Math.atan2(face.y, face.dot(v.fwd)) - down);
-    turnBone(rig.head, v.fwd, -roll + loose * (lead * 0.22 + Math.sin(phase * 1.7) * 0.07));
+    turnBone(rig.head, v.fwd, -roll + loose * (lead * 0.22 + Math.sin(phase * 1.7) * 0.07) + lead * 0.42 * neck);
   }
   for (const { joint, curl } of rig.fingers) joint.quaternion.copy(curl);
   for (const side of SIDES) {

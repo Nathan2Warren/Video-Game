@@ -3106,7 +3106,10 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   world.scene.add(fx.group);
   // Fixed-world splats remain separate from the preview's receiver-local transfers.
   const gore = goreSettings ? new Gore(goreSettings, (ox, oy, oz, dx, dy, dz, max) => sim.physics.surfaceRay(ox, oy, oz, dx, dy, dz, max), previewEnabled) : null;
-  if (gore) world.scene.add(gore.group);
+  if (gore) {
+    world.scene.add(gore.group);
+    pedView.biteSpray = (at, dir, strength) => fx.biteSpurt(at, dir, strength * gore.profile.spray);
+  }
   const bridges = import.meta.env.DEV && previewEnabled && gore && policy.wounds
     ? new BridgeSupports(decks, sim.physics.bridgeAngles) : null;
   const bodyContacts = bridges && profile.tier !== 'low' ? new BodyContacts() : null;
