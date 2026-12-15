@@ -3,266 +3,912 @@
   "buildingId": "sb-w380861944",
   "frame": "packet-local",
   "gameName": "The Carlysle",
-  "floors": 4,
-  "groundM": 3.98,
-  "floorToFloorM": 3.69,
-  "parapetM": 0.6,
+  "floors": 3,
+  "groundM": 4.5,
+  "floorToFloorM": 3.0,
+  "parapetM": 2.0,
   "windowPattern": "punched",
   "colours": {
-    "wall": "#e8e4cc",
-    "trim": "#679b8d",
-    "accent": "#679b8d",
-    "glass": "#4d6873",
-    "frame": "#ece9e1",
-    "neon": "#ff6a3d",
-    "porch": "#d8cfc0",
-    "awning": "#f1ede4",
-    "base": "#c9c4b8"
+    "wall": "#f3f4ef",
+    "trim": "#a9cbbd",
+    "accent": "#a9cbbd",
+    "glass": "#7f8f95",
+    "frame": "#cfd3d0",
+    "neon": "#ff3b2e",
+    "porch": "#d8d1c4",
+    "awning": "#f3f1ea",
+    "base": "#d9d8d0"
   },
+  "corners": [
+    {
+      "at": 11,
+      "radius": 1.25
+    },
+    {
+      "at": 0,
+      "radius": 1.25
+    }
+  ],
   "groundUse": "restaurant",
   "litShare": 0.35,
-  "rooftop": {
-    "units": 1,
-    "bulkhead": true
+  "wash": {
+    "colour": "#f1f0ea",
+    "strength": 0.75
   },
+  "rooftop": {
+    "units": 3,
+    "bulkhead": false
+  },
+  "volumes": [
+    {
+      "outline": [
+        [
+          150.0,
+          -1022.0
+        ],
+        [
+          172.0,
+          -1019.0
+        ],
+        [
+          171.0,
+          -1006.0
+        ],
+        [
+          149.0,
+          -1008.0
+        ]
+      ],
+      "floors": 4,
+      "parapetM": 2.15,
+      "windows": "single",
+      "spacing": 3.6,
+      "colour": "#eceae2",
+      "rooftop": {
+        "units": 2,
+        "bulkhead": false
+      }
+    }
+  ],
   "faces": [
     {
       "edge": 11,
       "bays": [
         {
-          "w": 0,
+          "w": 1.5,
           "windows": [
             "shopfront",
-            "triple",
-            "triple",
-            "triple"
+            "corner",
+            "corner"
+          ],
+          "windowH": 1.55
+        },
+        {
+          "w": 1.2,
+          "windows": [
+            "shopfront",
+            "none"
           ]
         },
         {
-          "w": 0,
+          "w": 2.0,
           "windows": [
             "shopfront",
-            "triple",
-            "triple",
-            "triple"
+            "pair",
+            "pair"
+          ],
+          "windowW": 1.75,
+          "windowH": 1.55
+        },
+        {
+          "w": 0.3,
+          "windows": [
+            "shopfront",
+            "none"
           ]
         },
         {
-          "w": 0,
+          "w": 1.4,
           "windows": [
             "shopfront",
-            "triple",
-            "triple",
-            "triple"
-          ]
+            "none"
+          ],
+          "top": 13.4
         },
         {
-          "w": 0,
+          "w": 2.45,
           "windows": [
             "door",
-            "triple",
-            "triple",
-            "triple"
+            "pair",
+            "pair"
+          ],
+          "windowW": 1.6,
+          "windowH": 1.45,
+          "top": 13.4
+        },
+        {
+          "w": 1.1,
+          "windows": [
+            "shopfront",
+            "none"
+          ],
+          "top": 13.4
+        },
+        {
+          "w": 2.45,
+          "windows": [
+            "shopfront",
+            "pair",
+            "pair"
+          ],
+          "windowW": 1.6,
+          "windowH": 1.45,
+          "top": 13.4
+        },
+        {
+          "w": 1.4,
+          "windows": [
+            "shopfront",
+            "none"
+          ],
+          "top": 13.4
+        },
+        {
+          "w": 0.45,
+          "windows": [
+            "shopfront",
+            "none"
           ]
+        },
+        {
+          "w": 2.2,
+          "windows": [
+            "shopfront",
+            "pair",
+            "pair"
+          ],
+          "windowW": 1.75,
+          "windowH": 1.55
         },
         {
           "w": 0,
           "windows": [
             "shopfront",
-            "triple",
-            "triple",
-            "triple"
+            "none"
           ]
         },
         {
-          "w": 0,
+          "w": 1.6,
           "windows": [
             "shopfront",
-            "triple",
-            "triple",
-            "triple"
-          ]
+            "corner",
+            "corner"
+          ],
+          "windowH": 1.55
         }
       ],
       "features": [
         {
           "type": "eyebrow",
+          "y": [
+            4.3
+          ],
+          "out": 1.05,
+          "thick": 0.26,
+          "colour": "trim",
+          "wrap": 3
+        },
+        {
+          "type": "eyebrow",
           "storeys": [
             1,
-            2,
-            3
+            2
           ],
-          "out": 0.56,
-          "thick": 0.13,
+          "u0": 0,
+          "u1": 5.0,
+          "out": 1.1,
+          "thick": 0.14,
+          "colour": "wall",
+          "wrap": 3
+        },
+        {
+          "type": "eyebrow",
+          "storeys": [
+            1,
+            2
+          ],
+          "u0": 13.8,
+          "u1": 20.94824574994285,
+          "out": 1.1,
+          "thick": 0.14,
+          "colour": "wall",
+          "wrap": 3
+        },
+        {
+          "type": "eyebrow",
+          "storeys": [
+            1,
+            2
+          ],
+          "u0": 6.55,
+          "u1": 8.7,
+          "out": 0.4,
+          "thick": 0.1,
           "colour": "wall"
         },
         {
           "type": "eyebrow",
-          "y": [
-            3.63
+          "storeys": [
+            1,
+            2
           ],
-          "out": 0.69,
-          "thick": 0.16,
+          "u0": 10.1,
+          "u1": 12.25,
+          "out": 0.4,
+          "thick": 0.1,
+          "colour": "wall"
+        },
+        {
+          "type": "pylon",
+          "u0": 5.0,
+          "u1": 6.4,
+          "y0": 4.3,
+          "y1": 14.9,
+          "out": 0.35,
+          "colour": "wall",
+          "steps": [
+            {
+              "inset": 0.12,
+              "h": 0.25
+            }
+          ]
+        },
+        {
+          "type": "stripe",
+          "u": 5.14,
+          "y0": 4.45,
+          "y1": 14.65,
+          "w": 0.1,
+          "out": 0.05,
+          "colour": "wall"
+        },
+        {
+          "type": "stripe",
+          "u": 5.42,
+          "y0": 4.45,
+          "y1": 14.65,
+          "w": 0.1,
+          "out": 0.05,
+          "colour": "wall"
+        },
+        {
+          "type": "stripe",
+          "u": 5.7,
+          "y0": 4.45,
+          "y1": 14.65,
+          "w": 0.1,
+          "out": 0.05,
+          "colour": "wall"
+        },
+        {
+          "type": "stripe",
+          "u": 5.98,
+          "y0": 4.45,
+          "y1": 14.65,
+          "w": 0.1,
+          "out": 0.05,
+          "colour": "wall"
+        },
+        {
+          "type": "stripe",
+          "u": 6.26,
+          "y0": 4.45,
+          "y1": 14.65,
+          "w": 0.1,
+          "out": 0.05,
+          "colour": "wall"
+        },
+        {
+          "type": "fin",
+          "u": 5.7,
+          "w": 0.08,
+          "out": 0.12,
+          "y0": 15.15,
+          "y1": 19.3,
+          "colour": "#c9cdca",
+          "closed": true
+        },
+        {
+          "type": "pylon",
+          "u0": 8.85,
+          "u1": 9.95,
+          "y0": 5.35,
+          "y1": 14.3,
+          "out": 0.35,
+          "colour": "wall",
+          "steps": [
+            {
+              "inset": 0.12,
+              "h": 0.25
+            }
+          ]
+        },
+        {
+          "type": "stripe",
+          "u": 8.987,
+          "y0": 5.5,
+          "y1": 14.05,
+          "w": 0.1,
+          "out": 0.05,
+          "colour": "wall"
+        },
+        {
+          "type": "stripe",
+          "u": 9.262,
+          "y0": 5.5,
+          "y1": 14.05,
+          "w": 0.1,
+          "out": 0.05,
+          "colour": "wall"
+        },
+        {
+          "type": "stripe",
+          "u": 9.537,
+          "y0": 5.5,
+          "y1": 14.05,
+          "w": 0.1,
+          "out": 0.05,
+          "colour": "wall"
+        },
+        {
+          "type": "stripe",
+          "u": 9.812,
+          "y0": 5.5,
+          "y1": 14.05,
+          "w": 0.1,
+          "out": 0.05,
+          "colour": "wall"
+        },
+        {
+          "type": "fin",
+          "u": 9.4,
+          "w": 0.08,
+          "out": 0.12,
+          "y0": 14.55,
+          "y1": 18.700000000000003,
+          "colour": "#c9cdca",
+          "closed": true
+        },
+        {
+          "type": "pylon",
+          "u0": 12.4,
+          "u1": 13.8,
+          "y0": 4.3,
+          "y1": 14.9,
+          "out": 0.35,
+          "colour": "wall",
+          "steps": [
+            {
+              "inset": 0.12,
+              "h": 0.25
+            }
+          ]
+        },
+        {
+          "type": "stripe",
+          "u": 12.54,
+          "y0": 4.45,
+          "y1": 14.65,
+          "w": 0.1,
+          "out": 0.05,
+          "colour": "wall"
+        },
+        {
+          "type": "stripe",
+          "u": 12.82,
+          "y0": 4.45,
+          "y1": 14.65,
+          "w": 0.1,
+          "out": 0.05,
+          "colour": "wall"
+        },
+        {
+          "type": "stripe",
+          "u": 13.1,
+          "y0": 4.45,
+          "y1": 14.65,
+          "w": 0.1,
+          "out": 0.05,
+          "colour": "wall"
+        },
+        {
+          "type": "stripe",
+          "u": 13.38,
+          "y0": 4.45,
+          "y1": 14.65,
+          "w": 0.1,
+          "out": 0.05,
+          "colour": "wall"
+        },
+        {
+          "type": "stripe",
+          "u": 13.66,
+          "y0": 4.45,
+          "y1": 14.65,
+          "w": 0.1,
+          "out": 0.05,
+          "colour": "wall"
+        },
+        {
+          "type": "fin",
+          "u": 13.1,
+          "w": 0.08,
+          "out": 0.12,
+          "y0": 15.15,
+          "y1": 19.3,
+          "colour": "#c9cdca",
+          "closed": true
+        },
+        {
+          "type": "motif",
+          "shape": "diamond",
+          "u0": 1.9000000000000001,
+          "y0": 11.35,
+          "u1": 2.5,
+          "y1": 11.35,
+          "count": 4,
+          "size": 0.16,
+          "colour": "#c7cfcb"
+        },
+        {
+          "type": "motif",
+          "shape": "diamond",
+          "u0": 16.3,
+          "y0": 11.35,
+          "u1": 16.900000000000002,
+          "y1": 11.35,
+          "count": 4,
+          "size": 0.16,
+          "colour": "#c7cfcb"
+        },
+        {
+          "type": "band",
+          "y0": 12.36,
+          "y1": 12.5,
+          "u0": 0,
+          "u1": 5.0,
+          "out": 0.04,
           "colour": "trim"
         },
         {
           "type": "band",
-          "y0": 15.2,
-          "y1": 15.55,
-          "colour": "trim",
-          "out": 0.02
+          "y0": 12.36,
+          "y1": 12.5,
+          "u0": 13.8,
+          "u1": 20.94824574994285,
+          "out": 0.04,
+          "colour": "trim"
         },
         {
-          "type": "fin",
-          "u": 7.17,
-          "w": 0.9,
-          "out": 1.1,
-          "y0": 4.28,
-          "y1": 17.15,
-          "shape": "plain",
-          "colour": "wall",
-          "neon": "neon"
+          "type": "band",
+          "y0": 13.26,
+          "y1": 13.4,
+          "u0": 6.4,
+          "u1": 12.4,
+          "out": 0.04,
+          "colour": "trim"
         },
         {
-          "type": "canopy",
-          "u0": 10.62,
-          "u1": 13.82,
-          "y": 3.08,
-          "out": 2.44,
-          "thick": 0.45,
-          "colour": "wall",
-          "neon": "neon",
+          "type": "sign",
+          "u": 9.4,
+          "y": 4.62,
+          "w": 3.9,
+          "h": 0.62,
+          "out": 0.06,
           "sign": {
-            "text": "THE CARLYSLE",
-            "colour": "neon"
+            "text": "The CARLYSLE",
+            "colour": "neon",
+            "day": "#b3443a",
+            "style": "letters",
+            "glow": 5
           }
-        },
-        {
-          "type": "porch",
-          "out": 2.44,
-          "h": 0.3,
-          "rail": true,
-          "steps": true,
-          "cafe": 5,
-          "umbrellas": 2,
-          "umbrella": "#a3352f"
         }
       ]
     },
     {
       "edge": 0,
-      "windows": [
-        "shopfront",
-        "triple",
-        "triple",
-        "triple"
+      "bays": [
+        {
+          "w": 1.6,
+          "windows": [
+            "shopfront",
+            "corner",
+            "corner"
+          ],
+          "windowH": 1.55
+        },
+        {
+          "w": 1.0,
+          "windows": [
+            "shopfront",
+            "none"
+          ]
+        },
+        {
+          "w": 2.2,
+          "windows": [
+            "shopfront",
+            "pair",
+            "pair"
+          ],
+          "windowW": 1.75,
+          "windowH": 1.55
+        },
+        {
+          "w": 1.4,
+          "windows": [
+            "shopfront",
+            "none"
+          ]
+        },
+        {
+          "w": 2.2,
+          "windows": [
+            "shopfront",
+            "pair",
+            "pair"
+          ],
+          "windowW": 1.75,
+          "windowH": 1.55
+        },
+        {
+          "w": 1.4,
+          "windows": [
+            "none"
+          ]
+        },
+        {
+          "w": 3.79,
+          "windows": [
+            "single",
+            "pair",
+            "pair"
+          ],
+          "windowW": 1.5,
+          "windowH": 1.45
+        },
+        {
+          "w": 3.79,
+          "windows": [
+            "single",
+            "pair",
+            "pair"
+          ],
+          "windowW": 1.5,
+          "windowH": 1.45
+        },
+        {
+          "w": 3.79,
+          "windows": [
+            "single",
+            "pair",
+            "pair"
+          ],
+          "windowW": 1.5,
+          "windowH": 1.45
+        },
+        {
+          "w": 3.79,
+          "windows": [
+            "single",
+            "pair",
+            "pair"
+          ],
+          "windowW": 1.5,
+          "windowH": 1.45
+        },
+        {
+          "w": 3.79,
+          "windows": [
+            "door",
+            "pair",
+            "pair"
+          ],
+          "windowW": 1.5,
+          "windowH": 1.45
+        },
+        {
+          "w": 3.79,
+          "windows": [
+            "single",
+            "pair",
+            "pair"
+          ],
+          "windowW": 1.5,
+          "windowH": 1.45
+        },
+        {
+          "w": 3.79,
+          "windows": [
+            "single",
+            "pair",
+            "pair"
+          ],
+          "windowW": 1.5,
+          "windowH": 1.45
+        },
+        {
+          "w": 0,
+          "windows": [
+            "single",
+            "pair",
+            "pair"
+          ],
+          "windowW": 1.5,
+          "windowH": 1.45
+        }
       ],
-      "spacing": 3.4,
       "features": [
+        {
+          "type": "eyebrow",
+          "y": [
+            4.3
+          ],
+          "u0": 1.0,
+          "u1": 10.0,
+          "out": 1.05,
+          "thick": 0.26,
+          "colour": "trim"
+        },
         {
           "type": "eyebrow",
           "storeys": [
             1,
-            2,
-            3
+            2
           ],
-          "out": 0.45,
-          "thick": 0.12,
+          "u0": 1.0,
+          "u1": 39.519999999999996,
+          "out": 1.1,
+          "thick": 0.14,
           "colour": "wall"
+        },
+        {
+          "type": "band",
+          "y0": 12.36,
+          "y1": 12.5,
+          "out": 0.04,
+          "colour": "trim"
+        },
+        {
+          "type": "motif",
+          "shape": "diamond",
+          "u0": 6.6,
+          "y0": 11.35,
+          "u1": 7.2,
+          "y1": 11.35,
+          "count": 4,
+          "size": 0.16,
+          "colour": "#c7cfcb"
         }
       ]
+    },
+    {
+      "edge": [
+        5,
+        6,
+        7,
+        8,
+        9,
+        10
+      ],
+      "windows": [
+        "none",
+        "single",
+        "single"
+      ],
+      "spacing": 3.4,
+      "windowH": 1.45
     },
     {
       "edge": 1,
       "windows": [
-        "shopfront",
-        "triple",
-        "triple",
-        "triple"
+        "none",
+        "single",
+        "single"
       ],
-      "spacing": 3.4,
+      "spacing": 3.2,
+      "windowH": 1.45,
       "features": [
         {
           "type": "eyebrow",
           "storeys": [
             1,
-            2,
-            3
+            2
           ],
-          "out": 0.45,
-          "thick": 0.12,
+          "out": 0.35,
+          "thick": 0.1,
           "colour": "wall"
         }
       ]
-    },
-    {
-      "edge": 6,
-      "windows": [
-        "none",
-        "single",
-        "single",
-        "single"
-      ],
-      "spacing": 4.6
-    },
-    {
-      "edge": 7,
-      "windows": [
-        "none",
-        "single",
-        "single",
-        "single"
-      ],
-      "spacing": 4.6
-    },
-    {
-      "edge": 8,
-      "windows": [
-        "none",
-        "single",
-        "single",
-        "single"
-      ],
-      "spacing": 4.6
-    },
-    {
-      "edge": 9,
-      "windows": [
-        "none",
-        "single",
-        "single",
-        "single"
-      ],
-      "spacing": 4.6
-    },
-    {
-      "edge": 10,
-      "windows": [
-        "none",
-        "single",
-        "single",
-        "single"
-      ],
-      "spacing": 4.6
     }
   ],
   "defaultFace": {
-    "windows": "none"
+    "windows": [
+      "none",
+      "single",
+      "single"
+    ],
+    "spacing": 3.4,
+    "windowH": 1.45
   },
+  "site": [
+    {
+      "type": "deck",
+      "outline": [
+        [
+          177.12,
+          -1001.76
+        ],
+        [
+          179.61,
+          -1001.45
+        ],
+        [
+          181.92,
+          -1020.21
+        ],
+        [
+          179.44,
+          -1020.51
+        ]
+      ],
+      "h": 0.3,
+      "colour": "porch"
+    },
+    {
+      "type": "steps",
+      "points": [
+        [
+          180.32,
+          -1007.26
+        ],
+        [
+          180.52,
+          -1008.84
+        ]
+      ]
+    },
+    {
+      "type": "wall",
+      "points": [
+        [
+          177.34,
+          -1001.85
+        ],
+        [
+          179.44,
+          -1001.59
+        ],
+        [
+          180.14,
+          -1007.28
+        ]
+      ],
+      "h": 0.8,
+      "colour": "wall",
+      "coping": "wall",
+      "holes": {
+        "size": 0.42,
+        "spacing": 0.78,
+        "y": 0.42,
+        "colour": "#55605c"
+      }
+    },
+    {
+      "type": "wall",
+      "points": [
+        [
+          180.34,
+          -1008.87
+        ],
+        [
+          181.73,
+          -1020.11
+        ],
+        [
+          179.63,
+          -1020.37
+        ]
+      ],
+      "h": 0.8,
+      "colour": "wall",
+      "coping": "wall",
+      "holes": {
+        "size": 0.42,
+        "spacing": 0.78,
+        "y": 0.42,
+        "colour": "#55605c"
+      }
+    },
+    {
+      "type": "umbrella",
+      "x": 178.6,
+      "z": -1003.09,
+      "r": 1.3,
+      "h": 2.6,
+      "colour": "awning",
+      "trim": "awning",
+      "square": true,
+      "table": true,
+      "yaw": -1.448
+    },
+    {
+      "type": "umbrella",
+      "x": 178.94,
+      "z": -1005.87,
+      "r": 1.3,
+      "h": 2.6,
+      "colour": "awning",
+      "trim": "awning",
+      "square": true,
+      "table": true,
+      "yaw": -1.448
+    },
+    {
+      "type": "umbrella",
+      "x": 179.64,
+      "z": -1011.52,
+      "r": 1.3,
+      "h": 2.6,
+      "colour": "awning",
+      "trim": "awning",
+      "square": true,
+      "table": true,
+      "yaw": -1.448
+    },
+    {
+      "type": "umbrella",
+      "x": 180.01,
+      "z": -1014.5,
+      "r": 1.3,
+      "h": 2.6,
+      "colour": "awning",
+      "trim": "awning",
+      "square": true,
+      "table": true,
+      "yaw": -1.448
+    },
+    {
+      "type": "umbrella",
+      "x": 180.4,
+      "z": -1017.68,
+      "r": 1.3,
+      "h": 2.6,
+      "colour": "awning",
+      "trim": "awning",
+      "square": true,
+      "table": true,
+      "yaw": -1.448
+    }
+  ],
   "provenance": {
-    "roof": "measured",
+    "roof": "measured (LiDAR 15.65 m: built as a set-back rooftop block; the three-storey street block is 12.5 m, photo)",
     "footprint": "measured",
-    "floors": "published",
-    "colours": "published",
-    "features": "estimated"
+    "floors": "photo (3: ground floor and two upper storeys under a tall parapet)",
+    "storeyHeights": "photo (4.5 m ground, 3.0 m uppers, 2.0 m parapet, fitted to the 2013 photo's eyebrow lines)",
+    "bays": "photo (end sections 5.0 m south and 7.15 m north, three fluted piers 1.4/1.1/1.4 m, two centre window bays: read off the oblique photo with its perspective, +-0.5 m)",
+    "colours": "photo (white stucco, pale sea-green ledge edges and coping, light steel casements, red letters)",
+    "piers": "photo (fluted piers rising past the parapet to about 14.9 m with bare masts; heights estimated +-0.7 m)",
+    "eyebrows": "photo (deep slabs on the end sections wrapping both rounded corners; hoods over the centre windows)",
+    "sign": "photo (red letters over the caf\u00e9, about 3.9 m wide; lit red at night is estimated)",
+    "northSide": "estimated (13th Street side: eyebrows continued, pair windows; not in the photo)",
+    "rooftopBlock": "estimated (outline and setback: not visible from the street)",
+    "terrace": "photo (low white wall with round cut-outs, large square white umbrellas; kept on the hotel's own apron)"
   },
   "refs": {
     "photos": [
-      "https://commons.wikimedia.org/wiki/File:Carlyle_hotel_(South_Beach,_Florida)_001.jpg",
-      "https://commons.wikimedia.org/wiki/File:Miami_Beach_-_The_Carlyle_(2011).jpg",
-      "https://commons.wikimedia.org/wiki/File:Miami_Beach_-_Ocean_Drive_(2023).jpg",
-      "https://commons.wikimedia.org/wiki/File:Miami_Beach_-_Lummus_Park_and_hotels.jpg"
+      "https://commons.wikimedia.org/wiki/File:Carlyle_hotel_(South_Beach,_Florida)_001.jpg"
     ],
-    "notes": "GENERATED by tools/miami/src/frontage.ts (generic Ocean Drive frontage, seeded by footprint id): replace with a photo-first record (MI6)."
+    "notes": "Photo-matched from one 2013 Commons photo of the Ocean Drive front. Approximations: the pier caps are stepped, not rounded; the parapet's rounded shoulders are plain; the steel casements' small panes are a single transom; the terrace wall's round cut-outs are square insets; the script 'The' is in the kit's sans letters; the masts are slim blades; the LiDAR's 15.65 m is taken as a set-back rooftop block (the street block reads three storeys and 12.5 m)."
   }
 }

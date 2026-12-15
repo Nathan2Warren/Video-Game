@@ -1296,6 +1296,29 @@ describe('the Deco kit, MI6 extensions (stripes, lettering, motifs, glazed corne
     const off = at(100, -1000);
     expect(errors(bare({ rooftop: { units: 0, bulkhead: [off.x, off.z] } })).join()).toMatch(/stands its bulkhead at .* off the footprint/);
 
+    // A clay-tile roof (Casa Casualina): slopes above the walls' top out past the footprint, a flat tiled top that is
+    // solid at its own height, and checkFacade refuses roof furniture under it or a pitch out of range.
+    const tiled = bare({ rooftop: { units: 0, bulkhead: false, tile: { rise: 1.2, run: 2.5, overhang: 0.5, colour: '#a44a32' } } });
+    expect(errors(tiled)).toEqual([]);
+    const flat = build(bare({ rooftop: { units: 0, bulkhead: false } })).get('wall')!;
+    const pitched = build(tiled).get('wall')!;
+    const roofTop = recordRoofM(tiled);
+    let [crest, eaves] = [0, 0];
+    for (let i = 0; i < count(pitched); i++) {
+      const v = vtx(pitched, i);
+      crest = Math.max(crest, v[1]);
+      if (v[1] > roofTop - 0.3 && !pointIn(FOOTPRINT.outline, v[0], v[2])) eaves++;
+    }
+    expect(crest).toBeCloseTo(roofTop + 1.2, 1);
+    expect(eaves).toBeGreaterThan(0);
+    expect(count(pitched)).toBeGreaterThan(count(flat));
+    const lifted = heroColliders(tiled, FOOTPRINT).filter((s) => s.kind === 'mass');
+    // The slopes are terraces a walker climbs (risers up to 0.17 m), under the flat top.
+    expect(lifted.length).toBe(heroColliders(bare({ rooftop: { units: 0, bulkhead: false } }), FOOTPRINT).filter((s) => s.kind === 'mass').length + Math.ceil(1.2 / 0.17) + 1);
+    expect(Math.max(...lifted.map((s) => s.y1))).toBeCloseTo(roofTop + 1.2, 2);
+    expect(errors(bare({ rooftop: { units: 2, bulkhead: false, tile: {} } })).join()).toMatch(/tile roof, which covers the deck/);
+    expect(errors(bare({ rooftop: { units: 0, bulkhead: false, tile: { rise: 5 } } })).join()).toMatch(/tile roof rises 5 m/);
+
     // A site wall with a row of square openings: dark insets on both sides, the wall still one solid.
     const [a, c] = [at(154.6, -1041.4), at(154.2, -1038)];
     const pierced = (holes?: Record<string, unknown>) => bare({ site: [{ type: 'wall', points: [[a.x, a.z], [c.x, c.z]], h: 1.6, coping: RED, ...(holes ? { holes } : {}) }] as NonNullable<FacadeRecord['site']> });

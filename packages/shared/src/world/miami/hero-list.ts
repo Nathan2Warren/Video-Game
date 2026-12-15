@@ -23,6 +23,8 @@ const originals: readonly MiamiHero[] = [
   { key: 'majestic', buildingId: 'sb-w255394287', place: 'majestique' },
   { key: 'avalon', buildingId: 'sb-w380861898', place: 'avalone' },
   { key: 'beacon', buildingId: 'sb-w380861901', place: 'deacon' },
+  { key: 'casa-casuarina', buildingId: 'sb-w380875533', place: 'casa-casualina' },
+  { key: 'carlyle', buildingId: 'sb-w380861944', place: 'carlysle' },
   // The rest of Ocean Drive's west side: generic Deco records (tools/miami/src/frontage.ts) until each gets a photo-first one.
   ...OCEAN_DRIVE_FRONTAGE,
 ];

@@ -2442,3 +2442,18 @@ OpenStreetMap w120105957 via Overture supplies the unscaled twenty-corner lot. N
 - No reference elevation or licensed photograph was available. Assigning the high return to the entrance parapet is an estimate. The projecting 12.5 m south face was chosen for the former cinema entrance. The 4.42 m lobby, upper storey spacing, parapet rises, pylon depth, window bays and reveals, glass and frame tints are inferred.
 - The nine by sixteen openwork pattern, bevels, ribs, warm backplate, sign placement, letter styles, canopy profiles, lit soffit edges, shop assignments, dim upper rooms, brightness and all night treatments are estimates. The screen is decorative relief on the shared solid pylon.
 - On Low the Lincoln Theatre alone treats metalwork as painted trim and uses ambient shade without dynamic shadow casting or a translucent halo. Its lit lettering, emissive canopy, backlit apertures and retail windows remain. Medium retains the full material and shadow treatment.
+
+## Casa Casualina and the Carlysle, photo-first records (2026-12-15)
+
+Built from Wikimedia Commons photos (links in each record's `refs.photos`); the measured footprint and LiDAR roof win over the photos.
+
+| Item | What is built | Why |
+| --- | --- | --- |
+| Casa Casualina roof | One clay-tile roof at 12.8 m round the whole footprint (`rooftop.tile`: slopes 2.8 m in, 1.1 m up, a flat tiled top) | The real house has hip roofs round a courtyard, and its south block's eaves stand about 0.8 m higher: the footprint has no courtyard and no vertex to cut a wing at. The tile courses are two tones of vertex colour, not modelled barrel tiles. |
+| Casa Casualina entrance | A flat coral-stone surround (relief stripes, a band, a cornice, a row of dentils) and a painted arched wooden door | The carved Spanish Baroque portal, the iron gates and the door's panels are beyond the kit. |
+| Casa Casualina garden front | A 1.7 m iron-framed wall with hedge-green panels, two gate piers, four 5.5 m palms on a 0.3 m terrace | The lattice screens, clipped cypresses, urns and statues have no models; nothing was sourced. |
+| Casa Casualina sides and back | Estimated (no photo shows them) | |
+| The Carlysle roof | Three storeys to 12.5 m on the street, the LiDAR's 15.65 m as a set-back rooftop block about 22 by 13 m | The photo shows three storeys; the block's size and place are estimated. |
+| The Carlysle details | Stepped pier caps (real: rounded), plain parapet shoulders, single-transom casements (real: small steel panes), square insets in the terrace wall (real: round cut-outs), plain capitals for the script "The", slim blades for the masts, small square umbrellas | Kit limits; the umbrellas keep to the hotel's apron behind the public sidewalk. |
+| The Carlysle 13th Street side | Estimated: the front's eyebrows and windows carried round | Only one photo (the front) could be fetched. |
+

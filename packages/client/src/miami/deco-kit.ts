@@ -24,6 +24,7 @@ import {
   layoutUAtVertex,
   recordRoofM,
   rooftopLayout,
+  tileRoofOf,
   storeyBase,
   volumeRoofM,
   wingVertices,
@@ -38,6 +39,7 @@ import {
   type MotifShape,
   type SignSpec,
   type RooftopSpec,
+  type TileRoofSpec,
   type SiteItem,
   type Volume,
   type WindowKind,
@@ -204,6 +206,8 @@ const SILL_H = 0.07;
 /** Walls go this far below the ground so no gap shows on a slope. */
 const SINK = 0.3;
 const PARAPET_T = 0.25;
+/** A tile roof's courses down the fall: one barrel-tile row and its shadow, exaggerated to read from the street (m). */
+const TILE_COURSE = 0.34;
 const TUBE = 0.045;
 /**
  * The share of the neon's night glow a sign's painted letter face gets (deco-heroes-view.ts neonMaterial: the tube
@@ -1522,6 +1526,10 @@ class HeroBuild {
       const p = [inner[i]!, inner[j]!, inner[k]!].map(([x, z]): V3 => [x, y + this.deck, z]) as [V3, V3, V3];
       b._tri3('wall', p, [0, 1, 0], [[p[0][0], p[0][2]], [p[1][0], p[1][2]], [p[2][0], p[2][2]]], roofC);
     }
+    if (spec.tile) {
+      this.tileRoof(outer, spec.tile);
+      return;
+    }
     // The parapet's inner face and its coping (a cap standing a little proud outside, in the trim colour).
     const m = outer.length;
     const cap = this.inset(outer, -0.05);
@@ -1545,6 +1553,45 @@ class HeroBuild {
       s += len;
     }
     this.rooftop(inner, spec, seed);
+  }
+
+  /**
+   * A pitched clay-tile roof round `outer` (RooftopSpec.tile): eaves overhanging the walls, slopes rising to a flat
+   * tiled top. The slopes are cut into courses down the fall in two tones of the tile, so they read as rows of barrel
+   * tile from the street without a texture of their own (they are in the stucco's draw).
+   */
+  private tileRoof(outer: [number, number][], spec: TileRoofSpec): void {
+    const b = this.b;
+    const { rise, run, overhang } = tileRoofOf(spec);
+    const tile = this.col(spec.colour, 'accent');
+    const tones: [Rgb, Rgb] = [shade(tile, 1.08), shade(tile, 0.8)];
+    const m = outer.length;
+    const eave = this.inset(outer, -overhang);
+    const crest = this.inset(outer, run);
+    const [ye, yc] = [this.y0 + this.roof - 0.1, this.y0 + this.roof + rise];
+    const lip = 0.12;
+    const mix = (a: [number, number], c: [number, number], t: number, y: number): V3 => [a[0] + (c[0] - a[0]) * t, y, a[1] + (c[1] - a[1]) * t];
+    for (let i = 0; i < m; i++) {
+      const [e0, e1, c0, c1, w0, w1] = [eave[i]!, eave[(i + 1) % m]!, crest[i]!, crest[(i + 1) % m]!, outer[i]!, outer[(i + 1) % m]!];
+      const nIn = this.inward(w0[0], w0[1], w1[0], w1[1]);
+      const fall = Math.hypot(run + overhang, rise + 0.1);
+      const n: V3 = [(-nIn[0] * (rise + 0.1)) / fall, (run + overhang) / fall, (-nIn[1] * (rise + 0.1)) / fall];
+      const len = Math.hypot(e1[0] - e0[0], e1[1] - e0[1]);
+      const courses = Math.max(1, Math.round(len / TILE_COURSE));
+      for (let k = 0; k < courses; k++) {
+        const [t0, t1] = [k / courses, (k + 1) / courses];
+        b._quad('wall', [mix(e0, e1, t0, ye), mix(e0, e1, t1, ye), mix(c0, c1, t1, yc), mix(c0, c1, t0, yc)], n, [[t0 * len, 0], [t1 * len, 0], [t1 * len, fall], [t0 * len, fall]], tones[k % 2]!);
+      }
+      // The eave's edge and its soffit back to the wall.
+      b._quad('wall', [[e0[0], ye - lip, e0[1]], [e1[0], ye - lip, e1[1]], [e1[0], ye, e1[1]], [e0[0], ye, e0[1]]], [-nIn[0], 0, -nIn[1]], [[0, 0], [len, 0], [len, lip], [0, lip]], tones[1]);
+      b._quad('wall', [[e0[0], ye - lip, e0[1]], [e1[0], ye - lip, e1[1]], [w1[0], ye - lip, w1[1]], [w0[0], ye - lip, w0[1]]], [0, -1, 0], [[0, 0], [len, 0], [len, overhang], [0, overhang]], this.c.wall);
+    }
+    const tris = THREE.ShapeUtils.triangulateShape(crest.map(([x, z]) => new THREE.Vector2(x, z)), []);
+    for (const t of tris) {
+      const [i, j, k] = t as [number, number, number];
+      const p = [crest[i]!, crest[j]!, crest[k]!].map(([x, z]): V3 => [x, yc, z]) as [V3, V3, V3];
+      b._tri3('wall', p, [0, 1, 0], [[p[0][0], p[0][2]], [p[1][0], p[1][2]], [p[2][0], p[2][2]]], shade(tile, 0.92));
+    }
   }
 
   /** AC units and a stair bulkhead on the deck, placed from the building id. */
