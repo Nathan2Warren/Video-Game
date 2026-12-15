@@ -1,514 +1,222 @@
 {
- "key": "casa-casuarina",
- "buildingId": "sb-w380875533",
- "frame": "packet-local",
- "gameName": "Casa Casualina",
- "floors": 3,
- "groundM": 4.1,
- "floorToFloorM": 3.75,
- "parapetM": 1.2,
- "windowPattern": "punched",
- "colours": {
-  "wall": "#efe8d4",
-  "trim": "#cbb894",
-  "accent": "#a44a32",
-  "glass": "#3f5560",
-  "frame": "#f4f1e8",
-  "neon": "#ffd9a0",
-  "porch": "#cfc3a8",
-  "awning": "#f1ede4",
-  "base": "#e4dcc6"
- },
- "groundUse": "lobby",
- "litShare": 0.4,
- "wash": {
-  "colour": "#fff0d2",
-  "strength": 0.7
- },
- "rooftop": {
-  "units": 0,
-  "bulkhead": false,
-  "tile": {
-   "rise": 1.1,
-   "run": 2.8,
-   "overhang": 0.55,
-   "colour": "#a44a32"
-  }
- },
- "volumes": [
-  {
-   "outline": [
-    [
-     136.69,
-     -811.07
-    ],
-    [
-     136.95,
-     -812.35
-    ],
-    [
-     135.68,
-     -812.61
-    ],
-    [
-     135.42,
-     -811.33
-    ]
-   ],
-   "floors": 4,
-   "parapetM": 0.4,
-   "tower": true,
-   "windows": "none",
-   "rooftop": {
-    "units": 0,
-    "bulkhead": false
-   }
-  }
- ],
- "faces": [
-  {
-   "edge": 4,
-   "service": false,
-   "bays": [
+  "key": "casa-casuarina",
+  "buildingId": "sb-w380875533",
+  "frame": "packet-local",
+  "gameName": "Casa Casualina",
+  "floors": 3,
+  "groundM": 4.1,
+  "floorToFloorM": 3.65,
+  "parapetM": 1.81,
+  "windowPattern": "punched",
+  "colours": {
+    "wall": "#f7edd8",
+    "trim": "#d1b994",
+    "accent": "#ac4d2e",
+    "glass": "#374253",
+    "frame": "#f4f1e8",
+    "neon": "#ffd9a0",
+    "porch": "#dfc8a8",
+    "awning": "#f1ede4",
+    "base": "#e4dcc6"
+  },
+  "groundUse": "lobby",
+  "litShare": 0.47,
+  "wash": {
+    "colour": "#ffdc9b",
+    "strength": 0.85
+  },
+  "site": [
     {
-     "w": 2.5,
-     "out": 0.4,
-     "windows": [
-      "single",
-      "single",
-      "arch"
-     ]
+      "type": "deck",
+      "outline": [
+        [
+          138.32767,
+          -803.47627
+        ],
+        [
+          142.31532,
+          -823.16654
+        ],
+        [
+          145.85349,
+          -822.45
+        ],
+        [
+          141.86584,
+          -802.75973
+        ]
+      ],
+      "h": 0.84,
+      "colour": "porch"
     },
     {
-     "w": 2.6,
-     "out": 0.4,
-     "windows": [
-      "single",
-      "single",
-      "arch"
-     ]
+      "type": "steps",
+      "points": [
+        [
+          143.52323,
+          -810.94359
+        ],
+        [
+          144.10679,
+          -813.82509
+        ]
+      ],
+      "h": 0.84
     },
     {
-     "w": 2.5,
-     "out": 0.4,
-     "windows": [
-      "pair",
-      "pair",
-      "arch"
-     ]
+      "type": "deck",
+      "outline": [
+        [
+          134.00084,
+          -812.99448
+        ],
+        [
+          134.53676,
+          -815.64076
+        ],
+        [
+          140.5448,
+          -814.42402
+        ],
+        [
+          140.00887,
+          -811.77775
+        ]
+      ],
+      "h": 0.84,
+      "colour": "porch"
     },
     {
-     "w": 3.6,
-     "out": 0.4,
-     "windows": [
-      "arch",
-      "none",
-      "pair"
-     ]
+      "type": "deck",
+      "outline": [
+        [
+          115.57844,
+          -811.70549
+        ],
+        [
+          118.15682,
+          -824.43703
+        ],
+        [
+          135.60265,
+          -820.90392
+        ],
+        [
+          133.02428,
+          -808.17238
+        ]
+      ],
+      "h": 0.84,
+      "colour": "porch"
     },
     {
-     "w": 2.3,
-     "windows": [
-      "single",
-      "arch",
-      "pair"
-     ]
+      "type": "pool",
+      "outline": [
+        [
+          119.56306,
+          -815.5613
+        ],
+        [
+          121.07158,
+          -823.01009
+        ],
+        [
+          133.00924,
+          -820.59249
+        ],
+        [
+          131.50072,
+          -813.1437
+        ]
+      ],
+      "coping": "#eacfa3"
     },
     {
-     "w": 2.3,
-     "windows": [
-      "single",
-      "arch",
-      "pair"
-     ]
+      "type": "palm",
+      "x": 142.15172,
+      "z": -809.86434,
+      "h": 5.6,
+      "yaw": 0.0
     },
     {
-     "w": 0,
-     "windows": [
-      "single",
-      "single",
-      "single"
-     ]
+      "type": "palm",
+      "x": 141.92346,
+      "z": -808.73722,
+      "h": 4.93,
+      "yaw": 1.67
     },
     {
-     "w": 2.2,
-     "windows": [
-      "single",
-      "single",
-      "single"
-     ]
+      "type": "palm",
+      "x": 143.26326,
+      "z": -815.35292,
+      "h": 5.34,
+      "yaw": 3.34
+    },
+    {
+      "type": "palm",
+      "x": 143.49152,
+      "z": -816.48004,
+      "h": 5.74,
+      "yaw": 5.01
+    },
+    {
+      "type": "palm",
+      "x": 134.17718,
+      "z": -819.40707,
+      "h": 6.32,
+      "yaw": 1.23
+    },
+    {
+      "type": "palm",
+      "x": 120.17485,
+      "z": -822.81418,
+      "h": 6.85,
+      "yaw": 4.32
     }
-   ],
-   "features": [
-    {
-     "type": "motif",
-     "shape": "square",
-     "u0": 9.4,
-     "y0": 1.55,
-     "size": 1.9,
-     "h": 3.1,
-     "colour": "#4b2d1d",
-     "out": 0.02
-    },
-    {
-     "type": "motif",
-     "shape": "disc",
-     "u0": 9.4,
-     "y0": 3.1,
-     "size": 1.9,
-     "colour": "#4b2d1d",
-     "out": 0.02
-    },
-    {
-     "type": "band",
-     "y0": 7.3,
-     "y1": 7.42,
-     "u0": 11.2,
-     "u1": 20.25,
-     "out": 0.05,
-     "colour": "wall"
-    },
-    {
-     "type": "stripe",
-     "u": 8.05,
-     "y0": 0,
-     "y1": 7.9,
-     "w": 0.7,
-     "out": 0.5,
-     "colour": "#cbb894"
-    },
-    {
-     "type": "stripe",
-     "u": 10.75,
-     "y0": 0,
-     "y1": 7.9,
-     "w": 0.7,
-     "out": 0.5,
-     "colour": "#cbb894"
-    },
-    {
-     "type": "band",
-     "y0": 4.25,
-     "y1": 7.9,
-     "u0": 7.7,
-     "u1": 11.1,
-     "out": 0.42,
-     "colour": "#cbb894"
-    },
-    {
-     "type": "eyebrow",
-     "y": [
-      7.9
-     ],
-     "u0": 7.6,
-     "u1": 11.2,
-     "out": 0.85,
-     "thick": 0.3,
-     "colour": "#cbb894"
-    },
-    {
-     "type": "motif",
-     "shape": "square",
-     "u0": 7.95,
-     "y0": 7.6,
-     "u1": 10.85,
-     "y1": 7.6,
-     "count": 9,
-     "size": 0.2,
-     "colour": "#a8946f",
-     "out": 0.46
-    },
-    {
-     "type": "motif",
-     "shape": "diamond",
-     "u0": 9.4,
-     "y0": 4.85,
-     "size": 0.7,
-     "colour": "#a8946f",
-     "out": 0.46
-    },
-    {
-     "type": "stripe",
-     "u": 8.05,
-     "y0": 0.1,
-     "y1": 4.1,
-     "w": 0.3,
-     "out": 0.58,
-     "colour": "#bba77f"
-    },
-    {
-     "type": "stripe",
-     "u": 10.75,
-     "y0": 0.1,
-     "y1": 4.1,
-     "w": 0.3,
-     "out": 0.58,
-     "colour": "#bba77f"
-    },
-    {
-     "type": "eyebrow",
-     "y": [
-      8.4
-     ],
-     "u0": 0.5,
-     "u1": 7.1,
-     "out": 1.3,
-     "thick": 0.16,
-     "colour": "wall"
-    },
-    {
-     "type": "rail",
-     "u0": 0.5,
-     "u1": 7.1,
-     "y": 8.559999999999999,
-     "out": 1.25,
-     "colour": "#23262a"
-    },
-    {
-     "type": "eyebrow",
-     "y": [
-      4.55
-     ],
-     "u0": 5.2,
-     "u1": 7.4,
-     "out": 0.9,
-     "thick": 0.14,
-     "colour": "wall"
-    },
-    {
-     "type": "rail",
-     "u0": 5.2,
-     "u1": 7.4,
-     "y": 4.6899999999999995,
-     "out": 0.85,
-     "colour": "#23262a"
-    },
-    {
-     "type": "eyebrow",
-     "y": [
-      8.299999999999999
-     ],
-     "u0": 8.5,
-     "u1": 10.3,
-     "out": 1.0,
-     "thick": 0.14,
-     "colour": "wall"
-    },
-    {
-     "type": "rail",
-     "u0": 8.5,
-     "u1": 10.3,
-     "y": 8.44,
-     "out": 0.95,
-     "colour": "#23262a"
-    },
-    {
-     "type": "eyebrow",
-     "y": [
-      4.6499999999999995
-     ],
-     "u0": 11.5,
-     "u1": 15.6,
-     "out": 0.9,
-     "thick": 0.14,
-     "colour": "wall"
-    },
-    {
-     "type": "rail",
-     "u0": 11.5,
-     "u1": 15.6,
-     "y": 4.789999999999999,
-     "out": 0.85,
-     "colour": "#23262a"
-    }
-   ]
-  },
-  {
-   "edge": 5,
-   "windows": [
-    "single",
-    "single",
-    "single"
-   ],
-   "spacing": 3.6,
-   "features": []
-  },
-  {
-   "edge": 3,
-   "windows": [
-    "single",
-    "arch",
-    "single"
-   ],
-   "spacing": 3.4,
-   "features": []
-  },
-  {
-   "edge": 0,
-   "windows": [
-    "none",
-    "single",
-    "single"
-   ],
-   "spacing": 4.2,
-   "features": []
-  },
-  {
-   "edge": 1,
-   "windows": [
-    "none",
-    "single",
-    "single"
-   ],
-   "spacing": 3.6,
-   "features": []
-  },
-  {
-   "edge": 2,
-   "windows": "none",
-   "features": []
-  }
- ],
- "site": [
-  {
-   "type": "deck",
-   "outline": [
-    [
-     138.73,
-     -803.52
-    ],
-    [
-     142.66,
-     -822.93
-    ],
-    [
-     147.86,
-     -821.87
-    ],
-    [
-     143.93,
-     -802.46
-    ]
-   ],
-   "h": 0.3,
-   "colour": "porch"
-  },
-  {
-   "type": "wall",
-   "points": [
-    [
-     143.93,
-     -802.46
-    ],
-    [
-     145.46,
-     -810.01
-    ]
-   ],
-   "h": 1.7,
-   "colour": "#23262a",
-   "coping": "#23262a",
-   "holes": {
-    "size": 1.2,
-    "spacing": 1.36,
-    "y": 0.92,
-    "colour": "#2c4627"
-   }
-  },
-  {
-   "type": "wall",
-   "points": [
-    [
-     146.05,
-     -812.95
-    ],
-    [
-     147.86,
-     -821.87
-    ]
-   ],
-   "h": 1.7,
-   "colour": "#23262a",
-   "coping": "#23262a",
-   "holes": {
-    "size": 1.2,
-    "spacing": 1.36,
-    "y": 0.92,
-    "colour": "#2c4627"
-   }
-  },
-  {
-   "type": "wall",
-   "points": [
-    [
-     145.4,
-     -809.72
-    ],
-    [
-     145.52,
-     -810.31
-    ]
-   ],
-   "h": 2.2,
-   "colour": "wall",
-   "coping": "#cbb894"
-  },
-  {
-   "type": "wall",
-   "points": [
-    [
-     145.99,
-     -812.66
-    ],
-    [
-     146.11,
-     -813.25
-    ]
-   ],
-   "h": 2.2,
-   "colour": "wall",
-   "coping": "#cbb894"
-  },
-  {
-   "type": "palm",
-   "x": 143.24,
-   "z": -809.13,
-   "h": 5.5
-  },
-  {
-   "type": "palm",
-   "x": 144.37,
-   "z": -814.72,
-   "h": 5.5
-  },
-  {
-   "type": "palm",
-   "x": 143.06,
-   "z": -806.72,
-   "h": 5.5
-  },
-  {
-   "type": "palm",
-   "x": 145.16,
-   "z": -817.11,
-   "h": 5.5
-  }
- ],
- "provenance": {
-  "roof": "measured",
-  "footprint": "measured",
-  "floors": "photo",
-  "colours": "photo",
-  "features": "photo"
- },
- "refs": {
-  "photos": [
-   "https://commons.wikimedia.org/wiki/File:Casa_Casuarina_2019.jpg",
-   "https://commons.wikimedia.org/wiki/File:Versace_Mansion_(South_Beach,_Florida)_001.jpg",
-   "https://commons.wikimedia.org/wiki/File:Versace_mansion_-_casa_casuarina.jpg",
-   "https://commons.wikimedia.org/wiki/File:Versace_Mansion_(Miami_Beach).jpg",
-   "https://commons.wikimedia.org/wiki/File:Miami_Beach_-_Casa_Casuarina.jpg"
   ],
-  "notes": "Photo-first hand record (2026-12-15) from five Commons photos of the Ocean Drive front. Approximations (docs/miami/approximations.md): one tile roof level (the real south block's eaves stand higher, and the roofs ring a courtyard); the carved stone portal is flat relief and the wooden door is paint; the lattice screens and hedges are an iron-framed wall with green panels; no cypresses, urns or statues; sides and back estimated."
- }
+  "provenance": {
+    "footprint": "measured",
+    "roof": "measured",
+    "eaves": "photo",
+    "tower": "photo",
+    "windows": "photo",
+    "garden": "photo",
+    "portal": "photo",
+    "courtyard": "estimated",
+    "pool": "photo",
+    "alley": "photo",
+    "night": "photo"
+  },
+  "refs": {
+    "photos": [
+      "https://commons.wikimedia.org/wiki/File:Casa_Casuarina_2019.jpg",
+      "https://commons.wikimedia.org/wiki/File:Versace_Mansion_(South_Beach,_Florida)_001.jpg",
+      "https://commons.wikimedia.org/wiki/File:Versace_mansion_-_casa_casuarina.jpg",
+      "https://commons.wikimedia.org/wiki/File:Versace_Mansion_(Miami_Beach).jpg",
+      "https://commons.wikimedia.org/wiki/File:Miami_Beach_-_Casa_Casuarina.jpg",
+      "https://commons.wikimedia.org/wiki/File:Casa_Casuarina_Pool.jpg",
+      "https://commons.wikimedia.org/wiki/File:PISCINA_Gianni_Versace.jpg",
+      "https://commons.wikimedia.org/wiki/File:Versace_mansion_-_south_east_corner.jpg",
+      "https://commons.wikimedia.org/wiki/File:Casa_Casuarina_at_night_Versace_Mansion,_hotel_restaurant_at_1116_Ocean_Drive,_Miami_Beach.jpg",
+      "https://commons.wikimedia.org/wiki/File:Versace_mansion_-_alleyway_north.jpg",
+      "https://commons.wikimedia.org/wiki/File:Versace_mansion_-_alleyway_south.jpg",
+      "https://commons.wikimedia.org/wiki/File:Versace_mansion_-_round_tower.jpg",
+      "https://commons.wikimedia.org/wiki/File:Versace_mansion_-_perimeter_wall.jpg",
+      "https://commons.wikimedia.org/wiki/File:Versace_mansion_-_Statue_and_planter.jpg",
+      "https://commons.wikimedia.org/wiki/File:Versace_mansion_-_Entrance.jpg"
+    ],
+    "notes": "Street, pool, alley and perimeter studies, in order. Vadelmavene 2019 CC BY-SA 4.0, Leonard J. DeFrancisci 2013 CC BY-SA 3.0, Daniel Di Palma 2017 CC BY-SA 4.0, Visitor7 2014 CC BY-SA 3.0, A. Tucoulat c.1940 public domain, Vadelmavene 2019 CC BY-SA 4.0, FANTINI1900 CC BY-SA 4.0 (date uncertain), Daniel Di Palma 2017 CC BY-SA 4.0, Christopher Ziemnowicz 2019 CC BY-SA 4.0, remaining views Daniel Di Palma 2017 CC BY-SA 4.0. Estimated court placement, wing depths and carved details. See the Casa Casualina rebuild in docs/miami/approximations.md."
+  },
+  "villa": {
+    "edge": 4,
+    "u": 9.9,
+    "w": 2.6,
+    "u0": 3.65,
+    "u1": 16.6,
+    "from": 6.2,
+    "to": 24,
+    "rise": 1.13,
+    "step": 0.8,
+    "h": 15.35
+  }
 }

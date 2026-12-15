@@ -2632,3 +2632,17 @@ No Miami-Dade County GIS geometry or county-derived values are used in these fil
 
 - **Colonie Theatre footprint via Overture, facade design estimated in game**: OpenStreetMap contributors. ODbL 1.0, https://www.openstreetmap.org/way/589360337. Files: `facades/colonie-theatre.json`.
 - **Lincoln Theatre footprint via Overture, facade design estimated in game**: OpenStreetMap contributors. ODbL 1.0, https://www.openstreetmap.org/way/120105957. Files: `facades/lincoln-theatre.json`.
+
+## Casa Casualina courtyard and garden
+
+These are the existing library assets used by the rebuilt house. No reference photographs ship in the game.
+
+| Part | Source | Licence and use |
+| --- | --- | --- |
+| Stucco and paving | ambientCG [Plaster003](https://ambientcg.com/view?id=Plaster003) and [Tiles107](https://ambientcg.com/view?id=Tiles107) | CC0 1.0, tinted for stucco, cast stone, paving and the original pool inlay |
+| Clay roof | ambientCG [RoofingTiles008](https://ambientcg.com/view?id=RoofingTiles008) | CC0 1.0, relief and luminance on the hip slopes |
+| Fountain relief | Poly Haven [Marble Bust 01](https://polyhaven.com/a/marble_bust_01) | CC0 1.0, scaled into the fountain niches |
+| Boxwood and cypresses | arekusandoru.kurobe [Buxus](https://sketchfab.com/3d-models/low-poly-bush-buxus-d3383bb111bc49d6a9d6cfe810e3058b) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), the existing seamless leaf crop on new clipped forms |
+| Planter palms | evolveduk [Date Palm](https://sketchfab.com/3d-models/date-palm-11acf710e6c149daa8d6fb8cdc5d087f) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), scaled street palm and reduced distance model |
+| Pool urns | longtail [Garden Urn](https://sketchfab.com/3d-models/c0c7f5fa24704a23b0f3cbdd689b8176) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), scaled garden model |
+| Portal statues | 3dhdscan [Girl With Amphora](https://sketchfab.com/3d-models/71edd9efc26548758924ec455ac4a197) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), reduced garden model, scaled and rotated |

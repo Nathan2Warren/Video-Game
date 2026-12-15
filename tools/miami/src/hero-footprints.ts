@@ -93,7 +93,7 @@ export function heroDataText(doc: HeroFootprintDoc = heroFootprints()): string {
 // Only fields read by heroColliders and heroKeepOut. The whitelist also applies inside nested block, rooftop, bay,
 // sign support and site records. Heights on palms and umbrellas and their turns are purely decorative.
 const COLLISION_FIELDS = [
-  'key', 'buildingId', 'floors', 'groundM', 'floorToFloorM', 'parapetM', 'corners', 'at', 'radius',
+  'villa', 'step', 'key', 'buildingId', 'floors', 'groundM', 'floorToFloorM', 'parapetM', 'corners', 'at', 'radius',
   'rooftop', 'units', 'bulkhead', 'tile', 'rise', 'run', 'volumes', 'from', 'to', 'outline', 'faces', 'defaultFace', 'edge',
   'bays', 'w', 'top', 'features', 'type', 'u', 'u0', 'u1', 'out', 'y', 'y0', 'y1', 'shape', 'depth',
   'steps', 'inset', 'h', 'thick', 'rail', 'columns', 'wrap', 'site', 'points', 'x', 'z', 'd', 'yaw', 'r', 'table',

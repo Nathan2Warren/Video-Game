@@ -1,9 +1,10 @@
+import type { AssetLibrary } from '../assets';
 import * as THREE from 'three/webgpu';
 import { attribute, color, cos, dot, exp, float, fract, max, mix, normalWorld, positionWorld, reflectVector, smoothstep, texture, uv, vec2, vec3, vertexColor } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { checkFacade, placeFacade, placeFootprint, type FacadeShape } from '@game/shared/miami-heroes';
 import { HERO_DISTRICTS } from '@game/shared/miami-hero-records';
-import { DecoBuilder, DECO_EXTRA, DECO_SLOTS, FACE_GLOW, PLAIN_ATLAS, SHOP_LIT, type DecoAtlas, type DecoCar, type DecoPalm, type DecoPart, type DecoSignArt, type DecoSlot } from './deco-kit';
+import { DecoBuilder, DECO_EXTRA, DECO_SLOTS, VILLA_SLOTS, FACE_GLOW, PLAIN_ATLAS, SHOP_LIT, type DecoAtlas, type DecoCar, type DecoPalm, type DecoPart, type DecoSignArt, type DecoSlot } from './deco-kit';
 import { PALM_FAR_MODEL, PALM_MODEL } from '../props';
 import { toFloatGeometry } from '../car-fleet';
 
@@ -38,7 +39,7 @@ export interface DecoKitSource {
 }
 
 /** Where the palm model comes from (the AssetLibrary: models are shared, never ours to free). */
-export interface DecoModelSource {
+export interface DecoModelSource extends Partial<Pick<AssetLibrary, 'material' | 'setMaps' | 'setTexture' | 'releaseTexture'>> {
   has(id: string): boolean;
   gltf(id: string, lod?: number): Promise<{ scene: THREE.Object3D }>;
 }
@@ -504,7 +505,9 @@ function tileMaterial(base: THREE.Material, night: THREE.UniformNode<'float', nu
   const m = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.7, metalness: 0, map: src.map, normalMap: src.normalMap });
   m.name = 'deco-tile';
   m.aoNode = float(SKY_SEEN);
-  m.emissiveNode = vertexColor().mul(color(0xffdcb0)).mul(float(1).sub(night)).mul(BOUNCE * 0.5);
+  // Keep the stonework dark after sunset. The lit tesserae share the same tile draw.
+  const bounce = vertexColor().mul(color(0xffdcb0)).mul(float(1).sub(night)).mul(BOUNCE * 0.5);
+  m.emissiveNode = bounce.add(vertexColor().mul(attribute<'float'>('underlight', 'float')).mul(night));
   return m;
 }
 
@@ -600,7 +603,9 @@ function haloMaterial(atlas: THREE.Texture, night: THREE.UniformNode<'float', nu
 function waterMaterial(night: THREE.UniformNode<'float', number>): THREE.MeshStandardNodeMaterial {
   // As the Strip's pools (strip-pools-view.ts): clear blue, lit from below after dark.
   const m = new THREE.MeshStandardNodeMaterial({ color: 0x1c86a6, roughness: 0.03, metalness: 0, transparent: true, opacity: 0.62, depthWrite: false });
-  m.emissiveNode = color(0x37c4e6).mul(night).mul(0.9);
+  const density = vertexColor().r;
+  m.opacityNode = density.mul(m.opacity);
+  m.emissiveNode = color(0x37c4e6).mul(night).mul(0.9).mul(density);
   m.name = 'deco-water';
   return m;
 }
@@ -625,11 +630,12 @@ export function partGeometry(slot: DecoSlot, p: DecoPart): THREE.BufferGeometry 
 }
 
 /** Slots that cast shadows (the masonry and the solid furniture; not glass, neon, halos or water). */
-const CASTS = new Set<DecoSlot>(['wall', 'metal', 'paint', 'tile']);
+const CASTS = new Set<DecoSlot>(['wall', 'metal', 'paint', 'tile', 'clay', 'foliage']);
 
 interface HeroBatch {
   centres: [number, number][];
   detail: boolean;
+  ornaments: THREE.InstancedMesh[];
   meshes: { mesh: THREE.Mesh; base: number; all: number }[];
 }
 
@@ -639,7 +645,7 @@ export class DecoHeroesView {
   readonly ready: Promise<void>;
   private readonly owned: { dispose(): void }[] = [];
   private readonly batches = new Map<number, HeroBatch>();
-  private readonly palms: THREE.InstancedMesh[] = [];
+  private readonly instances: THREE.InstancedMesh[] = [];
   /** The parked cars' instanced parts: the instances and their merged geometry are ours, the materials the model's. */
   private readonly cars: THREE.InstancedMesh[] = [];
   private disposed = false;
@@ -688,7 +694,7 @@ export class DecoHeroesView {
       if (!builder) {
         builder = new DecoBuilder();
         builders.set(tile, builder);
-        this.batches.set(tile, { centres: [], detail: true, meshes: [] });
+        this.batches.set(tile, { centres: [], detail: true, ornaments: [], meshes: [] });
       }
       // A face at a time, pausing whenever a slice has run 6 ms, so no frame waits on a whole hotel.
       const steps = builder.addSteps(r, fp.outline, { atlas: atlas ?? PLAIN_ATLAS, halos: true, haloGain: this.ctx.bloom ? 0.6 : 1, ...(opts.groundY ? { groundY: opts.groundY } : {}) });
@@ -734,13 +740,15 @@ export class DecoHeroesView {
       neon: () => own(neonMaterial(tex, kit.night)),
       halo: () => own(haloMaterial(tex, kit.night)),
       water: () => own(waterMaterial(kit.night)),
+      clay: () => own(new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.83 })),
+      foliage: () => own(new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.8 })),
     };
     const holder = new THREE.Group();
     const shared = new Map<DecoSlot, THREE.Material>();
     for (const [tile, builder] of builders) {
       const batch = this.batches.get(tile)!;
       const parts = builder.finish();
-      for (const slot of DECO_SLOTS) {
+      for (const slot of [...DECO_SLOTS, ...VILLA_SLOTS]) {
         const p = parts.get(slot);
         if (!p) continue;
         if (atlas && (slot === 'neon' || slot === 'halo')) atlas.remap(p.uv);
@@ -749,6 +757,10 @@ export class DecoHeroesView {
         let material = shared.get(slot);
         if (!material) {
           material = materials[slot]();
+          if (slot === 'clay' || slot === 'foliage') {
+            await this.villaMaps(material as THREE.MeshStandardNodeMaterial, slot);
+            if (this.disposed) return;
+          }
           shared.set(slot, material);
         }
         const mesh = new THREE.Mesh(geo, material);
@@ -776,23 +788,56 @@ export class DecoHeroesView {
         mesh.geometry.setDrawRange(0, batch.detail ? all : base);
         this.group.add(mesh);
       }
-      if (builder.palms.length && this.ctx.models) await this.plantPalms(tile, builder.palms, this.ctx.models);
+      if (builder.palms.length && this.ctx.models) await this.instanceProps(tile, builder.palms, this.ctx.models);
       if (this.disposed) return;
+      if (this.ctx.models) for (const id of new Set(builder.ornaments.map((p) => p.id))) {
+        await this.instanceProps(tile, builder.ornaments.filter((p) => p.id === id), this.ctx.models, id);
+        if (this.disposed) return;
+      }
       if (builder.cars.length && this.ctx.models) await this.parkCars(tile, builder.cars, this.ctx.models);
       if (this.disposed) return;
     }
     this.heroes = count;
   }
 
+  /** Reuse the houses' clay relief and garden boxwood, only for a resident villa tile. */
+  private async villaMaps(material: THREE.MeshStandardNodeMaterial, slot: 'clay' | 'foliage'): Promise<void> {
+    const assets = this.ctx.models;
+    const entry = assets?.material?.(slot === 'clay' ? 'barrel-tile' : 'boxwood');
+    if (!entry || !assets?.setMaps || !assets.setTexture || !assets.releaseTexture) return;
+    const maps = assets.setMaps(entry, 512);
+    const release = assets.releaseTexture.bind(assets);
+    const load = async (file: string | undefined, srgb: boolean) => {
+      if (!file) return null;
+      const t = await assets.setTexture!(file, { srgb, tile: entry.tile, anisotropy: 4 }).catch(() => null);
+      if (!t) return null;
+      if (this.disposed) {
+        release(t);
+        return null;
+      }
+      this.owned.push({ dispose: () => release(t) });
+      return t;
+    };
+    const [map, normal] = await Promise.all([load(maps.color, true), load(maps.normal, false)]);
+    if (this.disposed) return;
+    material.normalMap = normal;
+    if (slot === 'foliage') material.map = map;
+    else if (map) {
+      // As in house-roofs.ts, keep the relief of the mossy scan and the house's own clay colour.
+      const lum = dot(texture(map, uv().div(entry.tile ?? 1)).rgb, vec3(0.2126, 0.7152, 0.0722));
+      material.colorNode = vertexColor().rgb.mul(lum.div(0.0266).pow(0.45).clamp(0.35, 1.45));
+    }
+  }
+
   /**
-   * The site's palms, from the game's own palm (props.ts: the street palm; on Low its lighter cut, trunk and fronds
-   * only): one instanced mesh per sub-mesh it draws. The model is the library's, shared: only the instances are ours.
+   * One instanced mesh per submesh for palms and garden ornaments. The library owns the models.
+   * Only the palm uses the two-part reduction on Low. Ornaments follow the tile's detail range.
    */
-  private async plantPalms(tile: number, palms: DecoPalm[], models: DecoModelSource): Promise<void> {
+  private async instanceProps(tile: number, placements: DecoPalm[], models: DecoModelSource, model?: string): Promise<void> {
     const low = this.ctx.tier === 'low';
-    const id = low && models.has(PALM_FAR_MODEL) ? PALM_FAR_MODEL : PALM_MODEL;
+    const id = model ?? (low && models.has(PALM_FAR_MODEL) ? PALM_FAR_MODEL : PALM_MODEL);
     if (!models.has(id)) return;
-    const gltf = await models.gltf(id).catch(() => null);
+    const gltf = await models.gltf(id, model ? 1 : undefined).catch(() => null);
     if (!gltf || this.disposed) return;
     gltf.scene.updateMatrixWorld(true);
     const height = new THREE.Box3().setFromObject(gltf.scene).getSize(new THREE.Vector3()).y || 1;
@@ -803,7 +848,7 @@ export class DecoHeroesView {
     // Low draws two parts, so the palms cost two draws: the fronds (the most triangles) and the trunk (the tallest of
     // the rest; the small parts are the leaf bases and coconuts).
     let parts = subs;
-    if (low && subs.length > 2) {
+    if (!model && low && subs.length > 2) {
       const fronds = subs.reduce((a, b) => ((b.geometry.index?.count ?? 0) > (a.geometry.index?.count ?? 0) ? b : a));
       const tall = (m: THREE.Mesh) => new THREE.Box3().setFromObject(m).getSize(new THREE.Vector3()).y;
       const trunk = subs.filter((m) => m !== fronds).reduce((a, b) => (tall(b) > tall(a) ? b : a));
@@ -813,10 +858,10 @@ export class DecoHeroesView {
     const turn = new THREE.Quaternion();
     const Y = new THREE.Vector3(0, 1, 0);
     for (const src of parts) {
-      const inst = new THREE.InstancedMesh(src.geometry, src.material, palms.length);
+      const inst = new THREE.InstancedMesh(src.geometry, src.material, placements.length);
       inst.userData.miamiTile = tile;
-      inst.name = `miami-heroes:palm-${src.name}`;
-      palms.forEach((p, i) => {
+      inst.name = model ? 'miami-heroes:' + id : `miami-heroes:palm-${src.name}`;
+      placements.forEach((p, i) => {
         const k = p.h / height;
         place.compose(new THREE.Vector3(p.x, p.y, p.z), turn.setFromAxisAngle(Y, p.yaw), new THREE.Vector3(k, k, k)).multiply(src.matrixWorld);
         inst.setMatrixAt(i, place);
@@ -825,7 +870,12 @@ export class DecoHeroesView {
       inst.computeBoundingSphere();
       inst.castShadow = !low;
       inst.receiveShadow = true;
-      this.palms.push(inst);
+      if (model) {
+        const batch = this.batches.get(tile)!;
+        inst.visible = batch.detail;
+        batch.ornaments.push(inst);
+      }
+      this.instances.push(inst);
       this.group.add(inst);
     }
   }
@@ -892,6 +942,7 @@ export class DecoHeroesView {
       }
       if (near === batch.detail) continue;
       batch.detail = near;
+      for (const ornament of batch.ornaments) ornament.visible = near;
       for (const m of batch.meshes) m.mesh.geometry.setDrawRange(0, near ? m.all : m.base);
     }
   }
@@ -905,9 +956,9 @@ export class DecoHeroesView {
     this.group.removeFromParent();
     for (const o of this.owned) o.dispose();
     this.owned.length = 0;
-    // The palms' instance buffers are ours; their geometry and material are the model's (the library's).
-    for (const p of this.palms) p.dispose();
-    this.palms.length = 0;
+    // The palms and ornaments' instance buffers are ours; their geometry and material are the model's (the library's).
+    for (const p of this.instances) p.dispose();
+    this.instances.length = 0;
     // The cars' merged geometry and instance buffers are ours; their materials are the model's.
     for (const c of this.cars) {
       c.geometry.dispose();
