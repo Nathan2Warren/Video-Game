@@ -152,11 +152,6 @@ class MarkLayer {
     return this.marks.reduce((n, m) => n + (m && m.age < this.fade ? 1 : 0), 0);
   }
 
-  clear(): void {
-    this.marks.fill(null);
-    this.mesh.count = 0;
-  }
-
   add(mark: Mark): void {
     // On the ground, ride over the road paint (3 cm up, block-view.ts) so crosswalks and lines don't hide it.
     if (mark.ny > 0.7) mark.y += GROUND_LIFT;
@@ -414,12 +409,6 @@ export class Gore {
 
   get marks(): { splats: number; pools: number; drops: number; runs: number } {
     return { splats: this.splats.active, pools: this.pools.active, drops: this.drops.active, runs: this.runs.active };
-  }
-
-  reset(): void {
-    for (const layer of [this.splats, this.pools, this.drops, this.runs]) layer.clear();
-    this.falling.length = 0;
-    this.heavy.clear();
   }
 
   private r(): number {

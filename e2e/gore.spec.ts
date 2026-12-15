@@ -6,13 +6,14 @@ interface Debug {
   view: number[] | null;
   renderInfo(): { geometries: number; textures: number };
   dropConnection(): void;
-  damagePreview: { tick: number; groups: number; generation: number; pending: number; wounds: number } | null;
+  damagePreview: { sites: { key: string; stage: number }[]; tick: number; groups: number; generation: number; pending: number; wounds: number } | null;
   playerId: number;
   room: string;
   bufferTicks: { latest: number };
   worldAt(tick: number): { players: Actor[]; peds: Actor[] } | null;
   peds: Actor[];
   pedsWarm: boolean;
+  holdFrames: boolean;
   vehicles: { id: number; x: number; z: number; slumped?: boolean }[];
   hits: { tick: number; target: number; shooter: number; zone: number; head: boolean }[];
   aim(x: number, y: number, z: number): boolean;
@@ -87,13 +88,20 @@ test('touch selection survives blocked storage, Auto resolution, room entry and 
   await expect(select).toHaveValue('reduced');
 });
 
-async function join(page: Page, server: string, setting: string, preview = false) {
+async function join(page: Page, server: string, setting: string, preview = false, peer?: Page) {
   await page.goto(home + '?play&quality=low&webgl&server=' + encodeURIComponent(server) + '&gore=' + setting + (preview ? '&damagePreview=1' : ''));
   await ready(page);
-  await page.waitForFunction(() => {
-    const g = (window as GameWindow).__game;
-    return g.pedsWarm && g.peds.some((p) => p.x === 8.5 && p.z === 30);
-  }, undefined, { timeout: 60_000 });
+  // Let the new client compile the full cast without blocking the peer's socket.
+  const hold = (on: boolean) => peer?.evaluate(v => { (window as GameWindow).__game.holdFrames = v; }, on);
+  await hold(true);
+  try {
+    await page.waitForFunction(() => {
+      const g = (window as GameWindow).__game;
+      return g?.pedsWarm && g.peds.some((p) => p.x === 8.5 && p.z === 30);
+    }, undefined, { timeout: 60_000 });
+  } finally {
+    await hold(false);
+  }
   expect(await page.evaluate(() => !!(window as GameWindow).__game.damagePreview)).toBe(preview);
   expect(await choice(page)).toMatchObject({ setting, source: 'url' });
 }
@@ -121,13 +129,25 @@ test('Off and Full see the same driver reaction, confirmed hit and movement. Ext
   for (const page of [a, b]) page.on('pageerror', (e) => errors.push(e.message));
   try {
     await join(a, world.url, 'off', true);
-    await join(b, world.url, 'full');
+    await join(b, world.url, 'full', false, a);
     const { id, car, target, health } = await a.evaluate(() => {
       const g = (window as GameWindow).__game;
       const ped = g.peds.find((p) => p.x === 6.5 && p.z === 30)!;
       const car = g.vehicles.find((v) => Math.abs(v.x - 1) < 0.2 && Math.abs(v.z - 30) < 0.2)!;
       return { id: g.playerId, car: car.id, target: ped.id, health: ped.health };
     });
+    // Pushes and glass fragments expire independently of the socket barrier.
+    // Observe both tabs from before the first input through the final release.
+    const observe = (page: Page) => page.evaluateHandle(id => {
+      const g = (window as GameWindow).__game;
+      const seen = { reaction: g.driverReaction(id), pebbles: g.carGlass.pebbles, timer: 0 };
+      seen.timer = window.setInterval(() => {
+        seen.reaction ??= g.driverReaction(id);
+        seen.pebbles = Math.max(seen.pebbles, g.carGlass.pebbles);
+      }, 50);
+      return seen;
+    }, car);
+    const [firstView, secondView] = await Promise.all([observe(a), observe(b)]);
     // Both events below go through the live room. Only the later rejoin uses local fixtures.
     await a.evaluate((car) => {
       const g = (window as GameWindow).__game;
@@ -136,10 +156,14 @@ test('Off and Full see the same driver reaction, confirmed hit and movement. Ext
     }, car);
     const stop = () => a.evaluate(() => (window as GameWindow).__game.press('Mouse0', false));
     await a.waitForFunction((id) => (window as GameWindow).__game.vehicles.some((v) => v.id === id && v.slumped), car, { timeout: 25_000 }).finally(stop);
-    const cabin = (page: Page) => page.evaluate((id) => {
+    const cabin = (page: Page) => page.evaluate(() => {
       const g = (window as GameWindow).__game;
-      return { room: g.room, reaction: g.driverReaction(id), glass: g.carGlass, ground: g.gore };
-    }, car);
+      return { room: g.room, glass: g.carGlass, ground: g.gore };
+    });
+    const finish = (view: typeof firstView) => view.evaluate(seen => {
+      clearInterval(seen.timer);
+      return { reaction: seen.reaction, pebbles: seen.pebbles };
+    });
     await b.waitForFunction((id) => (window as GameWindow).__game.vehicles.some((v) => v.id === id && v.slumped), car, { timeout: 25_000 });
     // Both sockets can see the slump before the last held input has arrived. Compare glass
     // after both have received the later snapshot, or one may still show a now shattered pane.
@@ -147,16 +171,16 @@ test('Off and Full see the same driver reaction, confirmed hit and movement. Ext
     const afterRelease = Math.max(...await Promise.all([latestTick(a), latestTick(b)])) + 2;
     await Promise.all([a, b].map(page => page.waitForFunction(tick =>
       (window as GameWindow).__game.bufferTicks.latest >= tick, afterRelease)));
-    const [off, full] = await Promise.all([cabin(a), cabin(b)]);
-    console.log('Confirmed driver event', { off, full });
+    const [off, full, offEvent, fullEvent] = await Promise.all([cabin(a), cabin(b), finish(firstView), finish(secondView)]);
+    console.log('Confirmed driver event', { off, full, offEvent, fullEvent });
     expect(off.room).toBe(full.room);
-    expect(full.reaction).not.toBeNull();
-    expect(off.reaction).toMatchObject({ x: full.reaction!.x, z: full.reaction!.z, headless: false });
+    expect(fullEvent.reaction).not.toBeNull();
+    expect(offEvent.reaction).toMatchObject({ x: fullEvent.reaction!.x, z: fullEvent.reaction!.z, headless: false });
     expect(off.glass.blood).toBe(0);
     expect(full.glass.blood).toBeGreaterThan(0);
     // A shattered side window loses its cracks and drops pebbles instead.
-    expect(off.glass.marks + off.glass.pebbles).toBeGreaterThan(0);
-    expect(full.glass.marks - full.glass.blood + full.glass.pebbles).toBeGreaterThan(0);
+    expect(off.glass.marks + offEvent.pebbles).toBeGreaterThan(0);
+    expect(full.glass.marks - full.glass.blood + fullEvent.pebbles).toBeGreaterThan(0);
     expect(full.glass.marks - full.glass.blood).toBe(off.glass.marks);
     expect(off.ground).toBeNull();
     expect(full.ground).toMatchObject({ splats: 0, hits: 0 });
@@ -249,32 +273,49 @@ test('preview and normal clients receive the same room event once and reset thei
   for (const page of [normal, preview]) page.on('pageerror', (e) => errors.push(e.message));
   try {
     await join(normal, world.url, 'full');
-    await join(preview, world.url, 'full', true);
+    await join(preview, world.url, 'full', true, normal);
     const counts = (page: Page) => page.evaluate(() => (window as GameWindow).__game.damagePreview);
     expect(await counts(normal)).toBeNull();
     const before = await counts(preview);
     expect(before).toMatchObject({ groups: 0, pending: 0, wounds: 0, cutsPending: 0 });
     const target = await normal.evaluate(() => (window as GameWindow).__game.peds.find((p) => p.x === 6.5 && p.z === 30)!.id);
-    await normal.evaluate(() => {
+    await normal.evaluate(id => {
       const g = (window as GameWindow).__game;
       g.aim(6.5, 1.2, 30);
       g.press('Mouse0', true);
-    });
+      // Release on the first confirmation even if Playwright is waiting on the other tab.
+      const release = window.setInterval(() => {
+        if (!g.hits.some(h => h.target === id)) return;
+        g.press('Mouse0', false);
+        clearInterval(release);
+      }, 20);
+    }, target);
     const read = (page: Page) => page.evaluate((id) => {
       const g = (window as GameWindow).__game;
-      return { hits: g.hits.filter((h) => h.target === id), wounds: g.woundsOn('n' + id).length, ground: g.gore?.hits };
+      return { hits: g.hits.filter((h) => h.target === id), wounds: g.woundsOn('n' + id).length, ground: g.gore?.hits,
+        tick: g.bufferTicks.latest, counts: g.damagePreview };
     }, target);
     await expect.poll(async () => (await read(normal)).hits.length, { timeout: 25_000 }).toBeGreaterThan(0)
       .finally(() => normal.evaluate(() => (window as GameWindow).__game.press('Mouse0', false)));
     await expect.poll(async () => (await read(preview)).wounds, { timeout: 10_000 }).toBeGreaterThan(0);
     await normal.evaluate(() => (window as GameWindow).__game.view = [6.35, 2.4, 32.5, 6.5, 0.55, 30]);
     await preview.evaluate(() => (window as GameWindow).__game.view = [6.35, 2.4, 32.5, 6.5, 0.55, 30]);
-    await expect.poll(async () => (await read(preview)).hits).toEqual((await read(normal)).hits);
-    const state = await read(preview);
-    expect(state.wounds).toBe(state.hits.length);
-    expect((await counts(preview))?.groups).toBe(state.hits.length);
-    expect((await counts(preview))?.pending).toBe(0);
-    console.log('Same room', { normal: await read(normal), preview: state, first: state.hits[0], counts: await counts(preview) });
+    // Let the released input and any in-flight events reach both sockets. Read hits, sites
+    // and counters in the same frame on each client, including in the evidence log.
+    const settled = (await read(normal)).tick + 12;
+    for (const page of [normal, preview]) {
+      await expect.poll(async () => (await read(page)).tick, { timeout: 15_000 }).toBeGreaterThanOrEqual(settled);
+    }
+    const [baseline, state] = await Promise.all([read(normal), read(preview)]);
+    expect(state.hits).toEqual(baseline.hits);
+    // A second hit in the same fitted spot advances its stage without allocating a second wound.
+    const after = state.counts!;
+    const sites = after.sites.filter(site => site.key === 'n' + target);
+    expect(sites).toHaveLength(state.wounds);
+    expect(sites.reduce((sum, site) => sum + site.stage, 0)).toBe(state.hits.length);
+    expect(after.groups).toBe(state.hits.length);
+    expect(after.pending).toBe(0);
+    console.log('Same room', { normal: baseline, preview: state, first: state.hits[0], stages: sites.map(s => s.stage) });
     await Promise.all([normal, preview].map(async (page) => {
       await page.evaluate(async () => {
         for (let n = 0; n < 12; n++) await new Promise(requestAnimationFrame);

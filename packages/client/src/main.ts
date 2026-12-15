@@ -4394,8 +4394,8 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     },
     onZombie(state) {
       if (zombieRoom) {
-        if (zombieUi.latest && zombieUi.latest.squad.runId !== state.squad.runId) gore?.reset();
         if (preview?.newRound(state.phase)) resetDamage();
+        else if (zombieUi.latest && zombieUi.latest.squad.runId !== state.squad.runId) gore?.reset();
         standings.survival(state);
         zombieUi.update(state);
         if (!supplyCases) {
