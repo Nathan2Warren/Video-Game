@@ -13,6 +13,7 @@ interface Debug {
   worldAt(tick: number): { players: Actor[]; peds: Actor[] } | null;
   peds: Actor[];
   pedsWarm: boolean;
+  arms: { nextLocalShot: number } | null;
   holdFrames: boolean;
   vehicles: { id: number; x: number; z: number; slumped?: boolean }[];
   hits: { tick: number; target: number; shooter: number; zone: number; head: boolean }[];
@@ -103,12 +104,14 @@ async function whileJoining(peer: Page | undefined, enter: () => Promise<void>) 
 
 async function join(page: Page, server: string, setting: string, preview = false, peer?: Page) {
   await whileJoining(peer, async () => {
-    await page.goto(home + '?play&quality=low&webgl&server=' + encodeURIComponent(server) + '&gore=' + setting + (preview ? '&damagePreview=1' : ''));
+    // The shared ?play fixture releases its hold at snapshot one, which would
+    // also release ours before the real character models finish compiling.
+    await page.goto(home + '?room=bay-1&quality=low&webgl&server=' + encodeURIComponent(server) + '&gore=' + setting + (preview ? '&damagePreview=1' : ''));
     await ready(page);
-    await page.waitForFunction(() => {
+    await expect.poll(() => page.evaluate(() => {
       const g = (window as GameWindow).__game;
-      return g?.pedsWarm && g.peds.some((p) => p.x === 8.5 && p.z === 30);
-    }, undefined, { timeout: 60_000 });
+      return { room: g.room, warm: g.pedsWarm, bystander: g.peds.some((p) => p.x === 8.5 && p.z === 30) };
+    }), { timeout: 60_000 }).toEqual({ room: 'bay-1', warm: true, bystander: true });
   });
   expect(await page.evaluate(() => !!(window as GameWindow).__game.damagePreview)).toBe(preview);
   expect(await choice(page)).toMatchObject({ setting, source: 'url' });
@@ -289,17 +292,19 @@ test('preview and normal clients receive the same room event once and reset thei
     const before = await counts(preview);
     expect(before).toMatchObject({ groups: 0, pending: 0, wounds: 0, cutsPending: 0 });
     const target = await normal.evaluate(() => (window as GameWindow).__game.peds.find((p) => p.x === 6.5 && p.z === 30)!.id);
-    await normal.evaluate(id => {
+    await normal.evaluate(() => {
       const g = (window as GameWindow).__game;
       g.aim(6.5, 1.2, 30);
+      const before = g.arms!.nextLocalShot;
       g.press('Mouse0', true);
-      // Release on the first confirmation even if Playwright is waiting on the other tab.
-      const release = window.setInterval(() => {
-        if (!g.hits.some(h => h.target === id)) return;
-        g.press('Mouse0', false);
-        clearInterval(release);
-      }, 20);
-    }, target);
+      // End the tap on the first local action. Waiting for the network echo
+      // can add an unrelated post-death mark during a slow frame.
+      const release = () => {
+        if (g.arms && g.arms.nextLocalShot === before) requestAnimationFrame(release);
+        else g.press('Mouse0', false);
+      };
+      requestAnimationFrame(release);
+    });
     const read = (page: Page) => page.evaluate((id) => {
       const g = (window as GameWindow).__game;
       return { hits: g.hits.filter((h) => h.target === id), wounds: g.woundsOn('n' + id).length, ground: g.gore?.hits,
