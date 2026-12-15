@@ -186,6 +186,9 @@ export function lampSeed(id: string): number {
 }
 
 /** A uniform grid of segments or points, for nearest-distance queries. */
+/** A post never stands this far (m) inside a crossing's road edge, even where the ramp is down on the (LiDAR) ground. */
+export const LAMP_ON_ROAD = -0.5;
+
 export class SegGrid {
   private readonly cells = new Map<number, number[]>();
   /** Segments: x0 z0 x1 z1 halfWidth. */
@@ -611,7 +614,7 @@ export function miamiLampPoses(input: MiamiLampInput): MiamiLamp[] {
   const decks = input.decks;
   if (!decks) return out;
   const groundY = input.groundY ?? (() => MIAMI_GROUND_DATUM);
-  return out.filter((l) => !decks.clash(l.x, l.z, MIAMI_LAMP_SPECS[l.type].height, groundY(l.x, l.z), 0, MIAMI_LAMP_SPECS[l.type].arm));
+  return out.filter((l) => !decks.clash(l.x, l.z, MIAMI_LAMP_SPECS[l.type].height, groundY(l.x, l.z), 0, MIAMI_LAMP_SPECS[l.type].arm, LAMP_ON_ROAD));
 }
 
 /** Lamps in a 64 m cell (grid.ts), by cell key: what a cell draws and makes solid. */

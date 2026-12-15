@@ -9,8 +9,8 @@ import { describe, expect, it } from 'vitest';
 import { MIAMI_CROSSINGS_DATA } from '../../../packages/shared/src/world/miami/crossings-data';
 import { MiamiDeckIndex, miamiDecks, type MiamiDeck } from '../../../packages/shared/src/world/miami/deck-clear';
 import { miamiToWorld } from '../../../packages/shared/src/world/miami/frame';
-import { MIAMI_FURNITURE_KINDS, MIAMI_FURNITURE_SPECS } from '../../../packages/shared/src/world/miami/street-furniture';
-import { MIAMI_LAMP_SPECS, MIAMI_LAMP_TYPES } from '../../../packages/shared/src/world/miami/street-lights';
+import { MIAMI_FURNITURE_KINDS, MIAMI_FURNITURE_ON_ROAD, MIAMI_FURNITURE_SPECS } from '../../../packages/shared/src/world/miami/street-furniture';
+import { LAMP_ON_ROAD, MIAMI_LAMP_SPECS, MIAMI_LAMP_TYPES } from '../../../packages/shared/src/world/miami/street-lights';
 import { MIAMI_TREE_CROWN, MIAMI_TREE_DECK_MARGIN, MIAMI_TREE_ON_ROAD, MIAMI_TREE_SPECIES, MIAMI_TREE_SPECS } from '../../../packages/shared/src/world/miami/street-trees';
 import { MIAMI_DATA_DIR } from './data';
 import { deckClear } from './decks';
@@ -78,7 +78,7 @@ describe('shipped Miami dressing stays off the decks and ramps', () => {
     for (const r of read('street-lights.json').lamps as number[][]) {
       const w = world(r);
       const spec = MIAMI_LAMP_SPECS[MIAMI_LAMP_TYPES[r[3]!]!];
-      if (decks.clash(w.x, w.z, spec.height, groundY(w.x, w.z), 0, spec.arm)) bad.push(`${w.x.toFixed(1)},${w.z.toFixed(1)}`);
+      if (decks.clash(w.x, w.z, spec.height, groundY(w.x, w.z), 0, spec.arm, LAMP_ON_ROAD - 0.02)) bad.push(`${w.x.toFixed(1)},${w.z.toFixed(1)}`);
     }
     expect(bad).toEqual([]);
   });
@@ -89,7 +89,7 @@ describe('shipped Miami dressing stays off the decks and ramps', () => {
       if (r[5]) continue;
       const w = world(r);
       const spec = MIAMI_FURNITURE_SPECS[MIAMI_FURNITURE_KINDS[r[3]!]!];
-      if (decks.clash(w.x, w.z, spec.height, groundY(w.x, w.z))) bad.push(`${w.x.toFixed(1)},${w.z.toFixed(1)}`);
+      if (decks.clash(w.x, w.z, spec.height, groundY(w.x, w.z), 0, 0, MIAMI_FURNITURE_ON_ROAD - 0.02)) bad.push(`${w.x.toFixed(1)},${w.z.toFixed(1)}`);
     }
     expect(bad).toEqual([]);
   });

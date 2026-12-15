@@ -24,6 +24,9 @@ import { OCEAN_DRIVE_SECTION, oceanDriveKerbOffset, oceanDriveWestClearance } fr
  */
 
 /** Kinds, in the table's enum order. */
+/** Furniture never stands this far (m) inside a crossing's road edge, even where the ramp reads as street level. */
+export const MIAMI_FURNITURE_ON_ROAD = -0.5;
+
 export const MIAMI_FURNITURE_KINDS = ['bus-shelter', 'bus-stop-sign', 'bench', 'bin', 'newspaper-box', 'bike-rack', 'pay-station', 'parking-meter', 'hydrant'] as const;
 export type MiamiFurnitureKind = (typeof MIAMI_FURNITURE_KINDS)[number];
 
@@ -765,7 +768,7 @@ export function miamiFurniturePoses(input: MiamiFurnitureInput): MiamiFurnitureL
     const pts = samples(r);
     // Not in a crossing's embankment or fill, nor under a deck it would reach (deck-clear.ts; the mapped stops stand
     // where they are mapped).
-    if (decks && !t.stop && decks.clash(t.x, t.z, spec.height, groundY(t.x, t.z))) return false;
+    if (decks && !t.stop && decks.clash(t.x, t.z, spec.height, groundY(t.x, t.z), 0, 0, MIAMI_FURNITURE_ON_ROAD)) return false;
     for (const [x, z] of pts) {
       if (roadLeast(x, z) < CARRIAGEWAY_MARGIN) return false;
       if (footprints.inside(x, z)) return false;

@@ -24,7 +24,7 @@ export const OCEAN_DRIVE_CAFES: OceanDriveCafes = {
     { hotel: 'tides', name: 'The Tydes', block: '12th Street', umbrella: 0x2e6f62, seat: 0xb1a07d },
     { hotel: 'od-w380875539', name: 'Snapper Rotisserie', block: '12th Street', umbrella: 0xf1ede4, seat: 0x82a0a0 },
     { hotel: 'victor', name: 'Hotel Vector', block: '11th Street', umbrella: 0xe4ddd0, seat: 0x7c928c },
-    { hotel: 'casa-casuarina', name: 'Casa Casualina', block: '11th Street', umbrella: 0xf1ede4, seat: 0xa44a32 },
+    { hotel: 'casa-casuarina', name: 'Casa Casualina', block: '11th Street', umbrella: 0xf1ede4, seat: 0xac4d2e },
     { hotel: 'od-w255402166', name: 'Papaya Tavern', block: '10th Street', umbrella: 0xf1ede4, seat: 0x679b8d },
     { hotel: 'od-w380875538', name: 'The Snapper Social', block: '10th Street', umbrella: 0xf1ede4, seat: 0x245698 },
     { hotel: 'palace', name: 'The Palais', block: '10th Street', umbrella: 0xf4f1ea, seat: 0x5a9ca0 },
