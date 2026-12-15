@@ -1,4 +1,4 @@
-import { ALL_SUPPLIES, SUPPLY_SCRAP, SUPPLY_SITES, supplyAt, supplyBonus, REGEN_DELAY_TICKS, SUPPLIES, supplyOffer, TICK_HZ, ZombieNotice, type SquadStatus, type SupplyChannel, type Supply } from '@game/shared';
+import { ALL_SUPPLIES, DROP_SCRAP, SUPPLY_SCRAP, SUPPLY_SITES, supplyAt, supplyBonus, REGEN_DELAY_TICKS, SUPPLIES, supplyOffer, TICK_HZ, ZombieNotice, type SquadStatus, type SupplyChannel, type Supply } from '@game/shared';
 
 /** One run, one balance. Individual points, equipment and account cash never enter the fund. */
 export class SquadFund {
@@ -15,12 +15,12 @@ export class SquadFund {
   private shelterWave = -1;
   private shelterUntil = 0;
 
-  start(): void {
+  start(runId = this.runId + 1): void {
     this.scrap = 120;
     this.searched = 0;
     this.upgraded = 0;
     this.channel = null;
-    this.runId++;
+    this.runId = runId;
     this.purchases = this.guard = this.recovery = this.salvage = this.shelterUntil = 0;
     this.shelterWave = -1;
     this.flawless = true;
@@ -52,6 +52,10 @@ export class SquadFund {
 
   get shotBonus(): number {
     return supplyBonus({ upgraded: this.upgraded });
+  }
+
+  collectDrop(): void {
+    this.scrap += DROP_SCRAP;
   }
 
   defeat(bonus = 0): void {

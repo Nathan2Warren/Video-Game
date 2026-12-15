@@ -115,6 +115,11 @@ export class InfectedAbilities {
     return action === 'rush' || action === 'rage' || action === 'leap' || action === 'carry' || action === 'flee';
   }
 
+  /** A call, charge, sleeper or fleeing carrier must finish its own behaviour first. */
+  idle(id: number): boolean {
+    return this.roles.get(id)?.action === 'idle';
+  }
+
   /** Neighbours yield to sleepers and to a committed warning, flight, charge or hold. */
   committed(id: number): boolean {
     const role = this.roles.get(id);

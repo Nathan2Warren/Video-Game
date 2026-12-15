@@ -203,6 +203,12 @@ export const SOUNDS: Record<string, SoundSource> = {
 
 /** Recordings that exist in one format only (MP3 plays everywhere). Paths under assets/audio. */
 export const SINGLE_FORMAT: Record<string, { file: string; gain?: number }> = {
+  'harbor-evacuation': { file: 'harbor-evacuation.mp3' },
+  'harbor-grid-failure': { file: 'harbor-grid-failure.mp3' },
+  'harbor-isolation': { file: 'harbor-isolation.mp3' },
+  'harbor-outbreak': { file: 'harbor-outbreak.mp3' },
+  'harbor-rolling-blackouts': { file: 'harbor-rolling-blackouts.mp3' },
+  'harbor-storm': { file: 'harbor-storm.mp3' },
   'tire-squeal': { file: 'tire-squeal-64k.mp3' },
   /** The robber's line when the teller job starts (from the old game). */
   'bank-robbery': { file: 'bank-robbery.mp3' },

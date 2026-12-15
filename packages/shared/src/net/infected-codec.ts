@@ -1,4 +1,4 @@
-import { INFECTED_STRAINS, ZOMBIE_CAP, type InfectedStrain } from '../zombies';
+import { INFECTED_STRAINS, HORDE_CAP, type InfectedStrain } from '../zombies';
 
 export const INFECTED_STATE_TYPE = 78;
 
@@ -47,7 +47,7 @@ const ZONE_BYTES = 22;
 const MARK_BYTES = 7;
 
 function bytes(roles: number, zones: number, marks: number): number {
-  if (roles > ZOMBIE_CAP || zones > MAX_INFECTED_ZONES || marks > 255) throw new Error('too many infected effects');
+  if (roles > HORDE_CAP || zones > MAX_INFECTED_ZONES || marks > 255) throw new Error('too many infected effects');
   return 3 + roles * ROLE_BYTES + zones * ZONE_BYTES + marks * MARK_BYTES;
 }
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three/webgpu';
-import { INFECTED_STRAINS, ZOMBIE_CAP } from '@game/shared';
+import { INFECTED_STRAINS, HORDE_CAP } from '@game/shared';
 import { buildForms } from './infected-forms';
 import { fitInfected, InfectedOutfits } from './infected-outfits';
 
@@ -44,7 +44,7 @@ describe('special infected models', () => {
     expect(new Set(Array.from({ length: mesh.count }, (_, i) => rows.getX(i))).size).toBe(sections.length);
     for (const strain of INFECTED_STRAINS) {
       outfits.begin();
-      for (let i = 0; i < ZOMBIE_CAP; i++) outfits.dress(strain, fit);
+      for (let i = 0; i < HORDE_CAP; i++) outfits.dress(strain, fit);
       outfits.end();
       expect(mesh.count).toBeLessThanOrEqual(mesh.instanceMatrix.count);
     }

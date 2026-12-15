@@ -50,6 +50,8 @@ export function pastWindows<H extends { t: number; vehicle?: number }>(
  * Cost: a map lookup per hit; once a second a pass over the damaged panes only, each against the players.
  */
 export class Glass {
+  /** Explicit building restores and world resets still mend these panes. */
+  keepDamage?: (x: number, z: number) => boolean;
   readonly map: GlassMap;
   /** Damaged panes: level, and the tick of the last hit. */
   private panes = new Map<number, { level: number; at: number }>();
@@ -210,6 +212,7 @@ export class Glass {
       if (!r) continue;
       const mx = r.x + (r.dx * r.width) / 2;
       const mz = r.z + (r.dz * r.width) / 2;
+      if (this.keepDamage?.(mx, mz)) continue;
       if (people.some((q) => Math.hypot(q.x - mx, q.z - mz) < GLASS_REPAIR_CLEAR)) continue;
       this.set(id, 0);
     }

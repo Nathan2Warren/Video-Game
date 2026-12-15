@@ -323,7 +323,7 @@ import {
   finiteAmmo,
   spareCap,
   BOUGHT_SPARE_MAGS,
-  type KillHow, DeathCause, type DeathCauseId, } from '@game/shared';
+  type KillHow, ZombieNotice, DeathCause, type DeathCauseId, } from '@game/shared';
 
 export interface Arms {
   weapon: number;
@@ -2708,7 +2708,7 @@ export class Combat {
     const alive = !!p && !isDead(p);
     this.holdDown(id, fallDamage(drop), tick);
     // A fall that kills splats them: flattened in a burst of blood; from FALL_GIB_DROP the body comes apart as under rubble.
-    if (!alive || !p || !isDead(p)) return;
+    if (!alive || !p || !isDead(p) || this.zombies?.care.pending(id)) return;
     const list = drop >= FALL_GIB_DROP ? this.squashed : this.splatted;
     if (list.length < 255) list.push(id);
   }
@@ -2729,7 +2729,7 @@ export class Combat {
     const p = this.sim.players.get(id);
     const alive = !!p && !isDead(p);
     this.holdDown(id, wingCrashDamage(speed), tick);
-    if (gore && alive && p && isDead(p) && speed >= WING_GORE_SPEED && this.squashed.length < 255) this.squashed.push(id);
+    if (gore && alive && p && !this.zombies?.care.pending(id) && isDead(p) && speed >= WING_GORE_SPEED && this.squashed.length < 255) this.squashed.push(id);
   }
 
   /** Someone the sim already put down: held down for a knockdown, and hurt by `damage`. */
@@ -2812,28 +2812,37 @@ export class Combat {
     const p = this.sim.players.get(id);
     const arms = this.arms.get(id);
     if (!p || !arms || isDead(p) || (this.arena && !this.arena.vulnerable(id))) return false;
+    if (this.armory === 'zombies' && this.zombies?.waves.phase === 'over') return false;
     if (this.armory === 'zombies' && this.zombies?.isPlaying(id)) {
       amount = this.zombies.squad.damage(amount, tick);
       if (amount <= 0) return false;
       this.zombies.interruptUpgrade(id);
-      this.zombies.interruptRevive(id);
+      this.zombies.care.cancel(id, ZombieNotice.Interrupted);
     }
     p.health = Math.max(0, (p.health ?? MAX_HEALTH) - amount);
     arms.lastHit = tick;
     if (p.health > 0) return false;
+    arms.reloadUntil = 0;
+    arms.swing = null;
+    if (this.armory === 'zombies' && this.zombies?.care.lethal(id, tick, attacker, cause)) return false;
+    return this.finishDeath(id, tick);
+  }
+
+  /** A rescue defers all irreversible consequences, including the attribution passed to Room. */
+  finishSurvivalDeath(id: number, tick: number, attacker: number, cause: DeathCauseId): void {
+    if (!this.finishDeath(id, tick)) return;
+    this.onDeath?.(id, tick, attacker, cause);
+    if (attacker && attacker !== id && this.sim.players.has(attacker)) this.onCrime?.(attacker, 'defeat', tick);
+  }
+
+  private finishDeath(id: number, tick: number): boolean {
+    const p = this.sim.players.get(id);
+    const arms = this.arms.get(id);
+    if (!p || !arms) return false;
     arms.diedAt = tick;
     arms.reloadUntil = 0;
     arms.swing = null;
     if (this.arena) return true; // The round controller restores only the current stage.
-    if (this.zombies?.down(id, tick, (at) => {
-      this.dropLoadout(id, arms, p, at);
-      this.onDeath?.(id, at, attacker, cause);
-    })) {
-      p.vx = p.vz = 0;
-      p.down = false;
-      arms.downUntil = 0;
-      return false;
-    }
     this.dropLoadout(id, arms, p, tick);
     return true;
   }
@@ -2879,6 +2888,7 @@ export class Combat {
     const v = this.sim.vehicles.get(id);
     if (!v || v.wrecked) return;
     // Armour (armor.ts): the Humvee shrugs off most of it, the tank all but explosions.
+    if (kind === 'crash' && this.armory === 'zombies' && this.zombies) amount = this.zombies.fort.cars.absorb(id, amount);
     amount *= armorFactor(v, kind);
     if (isDestroyer(v)) {
       // A warship floods where she's hit and goes down when her health is gone, rather than burning (warship-damage.ts).
@@ -3232,7 +3242,7 @@ export class Combat {
   private bumpOverBodies(): void {
     const lying = this.lyingNow;
     lying.length = 0;
-    for (const [id, p] of this.sim.players) if (!p.vehicle && (isDead(p) || p.down) && !isThrown(p)) lying.push({ id, x: p.x, y: p.y, z: p.z });
+    for (const [id, p] of this.sim.players) if (!p.vehicle && (isDead(p) || p.down) && !this.zombies?.care.pending(id) && !isThrown(p)) lying.push({ id, x: p.x, y: p.y, z: p.z });
     this.peds?.lying(lying);
     this.police?.lying(lying);
     this.zombies?.lying(lying);
@@ -3420,6 +3430,7 @@ export class Combat {
       if (!p) continue;
       if (isDead(p)) {
         p.down = false;
+        if (this.zombies?.care.pending(id)) continue;
         this.keepCorpse(id, p);
         if (!this.arena && tick - arms.diedAt >= RESPAWN_TICKS) {
           if (this.zombies?.awaitingNextRun(id)) {

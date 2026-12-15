@@ -323,6 +323,10 @@ export class GameAudio {
   private ambience: { src: AudioBufferSourceNode; gain: GainNode } | null = null;
   /** The marsh's loop, started the first time the listener heads out to Sawgrass Island. */
   private marsh: { src: AudioBufferSourceNode; gain: GainNode } | null = null;
+  harborOutput: import('../harbor-radio').HarborOutput | null = null;
+  harborAmbience = 1;
+  quietGulls = false;
+  private lastAmbience = 1;
   private wild = 0;
   private miamiShare = 0;
   private miami: MiamiAmbience | undefined;
@@ -429,6 +433,7 @@ export class GameAudio {
     const manifest = await loadAudioManifest();
     if (!manifest || this.disposed || !this.ctx || !this.bus || !this.musicBus) return;
     this.bank = new SoundBank(this.ctx, manifest);
+    this.harborOutput = { bank: this.bank, bus: this.bus };
     this.engines = new EngineSounds(this.bus, this.bank, { layered: this.options.layeredCars ?? true });
     this.fires = new FireSounds(this.bus, this.bank);
     this.rotors = new RotorSounds(this.bus, this.bank);
@@ -518,12 +523,14 @@ export class GameAudio {
       this.marsh = { src, gain };
       this.wild = -1;
     }
-    if (Math.abs(wild - this.wild) < 0.02 && Math.abs(miami - this.miamiShare) < 0.001) return;
-    const fade = miami || this.miamiShare ? 2 : 1.5;
+    const dip = this.harborAmbience !== this.lastAmbience;
+    this.lastAmbience = this.harborAmbience;
+    if (!dip && Math.abs(wild - this.wild) < 0.02 && Math.abs(miami - this.miamiShare) < 0.001) return;
+    const fade = dip ? 0.1 : miami || this.miamiShare ? 2 : 1.5;
     this.miamiShare = miami;
     this.wild = wild;
-    this.ambience?.gain.gain.setTargetAtTime(CITY_AMBIENCE * (1 - wild) * (1 - miami), ctx.currentTime, fade);
-    this.marsh?.gain.gain.setTargetAtTime(0.38 * wild * this.bank.gain('amb/marsh'), ctx.currentTime, 1.5);
+    this.ambience?.gain.gain.setTargetAtTime(CITY_AMBIENCE * this.harborAmbience * (1 - wild) * (1 - miami), ctx.currentTime, fade);
+    this.marsh?.gain.gain.setTargetAtTime(0.38 * this.harborAmbience * wild * this.bank.gain('amb/marsh'), ctx.currentTime, fade);
   }
 
   private mountRadio(): void {
@@ -761,7 +768,7 @@ export class GameAudio {
   }
 
   gull(at: { x: number; y: number; z: number }, alarm: boolean): void {
-    if (this.listener) this.play(alarm ? 'gull-alarm' : 'gull', at, PROFILES.bird, { level: alarm ? 1 : 0.8 });
+    if (!this.quietGulls && this.listener) this.play(alarm ? 'gull-alarm' : 'gull', at, PROFILES.bird, { level: alarm ? 1 : 0.8 });
   }
 
   /** Fetches the dog sounds, once: called when a dog first comes within earshot. */
@@ -1401,7 +1408,7 @@ export class GameAudio {
     if (!this.running || !this.bank) return;
     this.startAmbience();
     this.miami = frame.miami;
-    const share = this.miami?.update(this.bus!, this.bank, frame.listener, frame.hour ?? FROZEN_DAY_HOUR, CITY_AMBIENCE, this.shoreCall) ?? 0;
+    const share = this.miami?.update(this.bus!, this.bank, frame.listener, frame.hour ?? FROZEN_DAY_HOUR, CITY_AMBIENCE * this.harborAmbience, this.shoreCall) ?? 0;
     this.blendWild(frame.wild ?? 0, share);
     this.robotTails();
     for (const s of this.options.footsteps ? this.steps.update(frame.walkers, frame.listener, frame.dt) : []) {

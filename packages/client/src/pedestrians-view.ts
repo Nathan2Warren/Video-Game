@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu';
 import { CAMP_LOOK, isCampLook, deepWater, EXTRAS, EYEWEAR, HATS, isGuardLook, LUCERO_BODIES, LUCERO_ATHLETE_BODY, LUCERO_INDOOR_BODY, LUCERO_LOOK, officerBody, PartyAct, POLICE_LOOK, ZOMBIE_BRUTE_LOOK, ZOMBIE_STOMP_RADIUS, ZOMBIE_STOMP_TICKS, ZOMBIE_LOOK, ZOMBIE_LUNGE_TICKS, ZOMBIE_POLICE_BODY, TICK_HZ, zombieBody, protesterOf, isMarchLook, MARCH_LOOK, MARCHER_LOOKS, type PedSnapshot, type InfectedRole } from '@game/shared';
 import { Placards, protesterCast, protesterLook, protesterScale } from './protest-placards';
 import { dyeBody } from './outfit-dye';
+import { DistantInfected } from './distant-infected';
 import { UndeadHeads } from './undead-heads';
 import { fitInfected, type InfectedFit } from './infected-outfits';
 import { dropInfectedPose, infect, unposeInfected, poseInfected } from './infected';
@@ -151,8 +152,8 @@ interface View {
 
 /**
  * Draws the server's pedestrians with the scanned bodies and the shared locomotion clips. Only the
- * nearest `limit` within `range` are drawn (a quality setting); the rest are dropped, freeing their
- * mixers. The dead and knocked down go limp as ragdolls (when `ragdolls` is set).
+ * nearest `limit` within `range` keep a full rig. Living infected outside the cast use one
+ * instanced draw through the spawn radius. Others drop out, freeing their mixers. The dead and knocked down go limp as ragdolls (when `ragdolls` is set).
  *
  * Lower tiers use the first `castSize` bodies of CAST_ORDER at a lower LOD, so a phone holds fewer
  * scans (a person may wear a different body there than on a desktop: cosmetic only). `warm()` loads
@@ -175,8 +176,9 @@ export class PedestrianView {
    */
   venueLight: (() => Promise<{ env: THREE.Texture | null; intensity: number }>) | null = null;
   private views = new Map<number, View>();
+  private distant?: DistantInfected;
   /** Ids of the people drawn now (debug and tests). */
-  drawnIds(): number[] { return [...this.views.keys()]; }
+  drawnIds(): number[] { return [...this.views.keys(), ...(this.distant?.ids() ?? [])]; }
   private clipSets = new Map<string, Promise<{ clips: ClipSet; info: GaitInfo } | null>>();
   private capsule = new THREE.CapsuleGeometry(0.28, 1.15, 4, 8).translate(0, 0.86, 0);
   private camPos = new THREE.Vector3();
@@ -351,6 +353,8 @@ export class PedestrianView {
   /** Whether infected bodies cast sun shadows (off on Low). */
   infectedShadows = true;
   /** One entry per live variant. Rebuild on a change event, never per frame. */
+  sleeper = -1;
+  inhale = 0;
   private readonly roles = new Map<number, InfectedRole>();
 
   setInfectedRoles(roles: readonly InfectedRole[]): void {
@@ -608,13 +612,19 @@ export class PedestrianView {
   }
 
   infectedFit(id: number): InfectedFit | null {
-    return this.views.get(id)?.infected?.fit ?? null;
+    return this.views.get(id)?.infected?.fit ?? this.distant?.fit(id) ?? null;
   }
 
   /** Follow a confirmed hit on the animated body, even as it lunges, crawls or falls. */
   infectedImpact(id: number, partName: string, height: number, out: THREE.Vector3): boolean {
     const view = this.views.get(id);
-    if (!this.group.visible || !view?.root.visible || !view.root.children.length || !isInfected(view.look)) return false;
+    if (!this.group.visible) return false;
+    const distant = this.distant?.fit(id);
+    if (distant) {
+      (height > 1.45 ? distant.head : distant.chest).getWorldPosition(out);
+      return true;
+    }
+    if (!view?.root.visible || !view.root.children.length || !isInfected(view.look)) return false;
     const rig = this.ragdolls?.rigOf(`n${id}`);
     const part = rig?.parts.find((p) => p.def.name === partName);
     if (rig && part) {
@@ -663,9 +673,11 @@ export class PedestrianView {
     camera.getWorldPosition(this.camPos);
     if (!this.offscreenShadows) this.shadowTest.setCamera(camera);
     // Partiers are remembered while they're in the snapshot, so running off (no act) doesn't take them out of the crowd's allowance.
+    let hasInfected = false;
     this.seen.clear();
     if (this.stompRing) this.stompRing.visible = false;
     for (const p of peds) {
+      if (p.health > 0 && isInfected(p.look)) hasInfected = true;
       // Warn even while the cast loads or a phone's crowd budget has culled the body.
       if (p.look === ZOMBIE_BRUTE_LOOK && p.bite && p.health > 0 && !p.down && !p.crawl) {
         if (!this.stompRing) {
@@ -693,6 +705,11 @@ export class PedestrianView {
       .filter((e) => (this.partiers.has(e.p.id) || protesterOf(e.p.look) >= 0 ? crowd++ < this.crowdLimit : others++ < this.limit));
     const keep = new Set(near.map((e) => e.p.id));
     for (const id of [...this.views.keys()]) if (!keep.has(id)) this.remove(id);
+    if (hasInfected && !this.distant && peds.some((p) => isInfected(p.look) && p.health > 0 && !keep.has(p.id))) {
+      this.distant = new DistantInfected();
+      this.group.add(this.distant.mesh);
+    }
+    this.distant?.update(peds, keep, this.roles, this.camPos, this.range, this.seconds, dt);
     this.marchers?.begin();
     for (const { p } of near) {
       let view = this.views.get(p.id) ?? this.create(p.id, p.look, p.x, p.z);
@@ -780,6 +797,7 @@ export class PedestrianView {
         const striking = role && role.until > tick && (role.action === 'leap' || role.action === 'rush' || role.action === 'pull');
         inf.lunge = p.bite || striking ? Math.min(1, inf.lunge + dt / duration) : Math.max(0, inf.lunge - dt * 6);
         poseInfected(view.root, {
+          inhale: p.id === this.sleeper ? this.inhale : 0,
           yaw: p.yaw, time: inf.clock, seed: inf.seed, pile: p.act ?? 0, lunge: inf.lunge, running: p.running, stomp,
           strain: role?.strain ?? 'ordinary', action: role && role.until > tick ? role.action : 'idle',
         });
@@ -800,6 +818,7 @@ export class PedestrianView {
   dispose(): void {
     this.disposed = true;
     for (const id of [...this.views.keys()]) this.remove(id);
+    this.distant?.dispose();
     this.capsule.dispose();
     for (const m of this.worn.values()) m.dispose();
     this.worn.clear();
