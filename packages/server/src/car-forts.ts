@@ -20,6 +20,7 @@ function gap(v: VehicleState, p: Feet): number {
 
 /** Server-only fittings. Vehicle IDs are reused by traffic, including in-place replacements. */
 export class CarForts {
+  escort = false;
   readonly fitted = new Map<number, CarFort>();
   readonly offers = new Map<number, Offer>();
   private readonly generations = new Map<number, number>();
@@ -48,7 +49,8 @@ export class CarForts {
   }
 
   private empty(v: VehicleState): boolean {
-    if (!streetCar(v) || v.driver || v.occupant || v.ai || v.slumped || this.host.burning?.(v.id) || speed(v) >= 0.5) return false;
+    if (!streetCar(v, this.escort) || this.sim.reservedSeat?.id === v.id || v.driver || v.occupant ||
+        v.ai || v.slumped || this.host.burning?.(v.id) || speed(v) >= 0.5) return false;
     for (const p of this.sim.players.values()) if (p.vehicle === v.id) return false;
     return true;
   }
@@ -56,7 +58,7 @@ export class CarForts {
   update(tick: number, standing: Set<number>): void {
     for (const id of this.fitted.keys()) {
       const v = this.sim.vehicles.get(id);
-      if (!v || !streetCar(v)) this.remove(id);
+      if (!v || !streetCar(v, this.escort)) this.remove(id);
     }
     // Scan only at prompt cadence. Acceptance, each hold tick and every strike check live geometry.
     if (tick % 6) return;
@@ -109,7 +111,7 @@ export class CarForts {
   /** Trace back from each seated head to the attacker. Reject the roof, pillars,
    * opposite side, obstructions and neighbours behind someone else's window. */
   private nearest(z: Zombie, v: VehicleState): Windup | undefined {
-    if (!streetCar(v) || speed(v) >= 3 || this.host.burning?.(v.id) || Math.abs(z.y - v.y) > 0.6) return;
+    if (!streetCar(v, this.escort) || speed(v) >= 3 || this.host.burning?.(v.id) || Math.abs(z.y - v.y) > 0.6) return;
     const c = carCabin(v);
     let best = Infinity;
     let chosen: Windup | undefined;
@@ -160,7 +162,7 @@ export class CarForts {
   /** Stop short of the hull, including during recovery. A fast car can escape. */
   approach(z: Zombie, id: number, tick: number): boolean {
     const v = this.sim.vehicles.get(this.sim.players.get(id)?.vehicle ?? 0);
-    if (!v || !streetCar(v) || speed(v) >= 3) return false;
+    if (!v || !streetCar(v, this.escort) || speed(v) >= 3) return false;
     if (z.nextBite > tick && gap(v, z) < 0.28) return true;
     const target = this.nearest(z, v);
     if (!target) return gap(v, z) < 0.28;

@@ -1,4 +1,5 @@
 import { TICK_HZ } from '../constants';
+import { CROSSING_VAN } from './crossing';
 import { isArmoredTruckId, VEHICLE_HEALTH, type VehicleState } from '../vehicle';
 import { SUPPLY_SITES } from './supply-sites';
 import type { ZombiePhase } from './rules';
@@ -56,8 +57,9 @@ export const lastPowerWave = (wave: number, phase: ZombiePhase) => wave + (phase
 export const powered = (through: number, wave: number, phase: ZombiePhase) =>
   through > 0 && through >= wave + (phase === 'breather' ? 1 : 0);
 
-export function streetCar(v: Pick<VehicleState, 'id' | 'model' | 'police' | 'wrecked' | 'health' | 'crushed'>): boolean {
-  return !v.model && !v.police && !isArmoredTruckId(v.id) && !v.wrecked && !v.crushed && (v.health ?? VEHICLE_HEALTH) > 0;
+export function streetCar(v: Pick<VehicleState, 'id' | 'model' | 'police' | 'wrecked' | 'health' | 'crushed'>, escort = false): boolean {
+  return !v.model && !v.police && (!isArmoredTruckId(v.id) || (escort && v.id === CROSSING_VAN)) &&
+    !v.wrecked && !v.crushed && (v.health ?? VEHICLE_HEALTH) > 0;
 }
 export interface CarFort {
   id: number;

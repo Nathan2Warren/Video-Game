@@ -237,6 +237,8 @@ export class Simulation {
   readonly vehicles = new Map<number, VehicleState>();
   /** Vehicles nobody can get into (the cash truck on its run). The client fills it from the truck's state, so prediction agrees. */
   readonly locked = new Set<number>();
+  /** A server-owned civilian in an optional escort room. */
+  reservedSeat: { id: number; seat: number } | null = null;
   readonly destruction: Destruction;
   /** Server only: vehicle crash impacts, for damage. The client's prediction leaves it unset. */
   onCrash?: CrashHandler;
@@ -1814,6 +1816,7 @@ export class Simulation {
   }
 
   private seatTaken(v: VehicleState, seat: number): boolean {
+    if (this.reservedSeat?.id === v.id && this.reservedSeat.seat === seat) return true;
     for (const p of this.players.values()) if (p.vehicle === v.id && p.seat === seat) return true;
     return false;
   }

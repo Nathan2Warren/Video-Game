@@ -720,6 +720,7 @@ export class Room {
       scare: (x, z, radius, tick) => this.peds.alarm(x, z, radius, tick),
       scavenge: (id, source) => this.combat.scavenge(id, source),
     }, this.mode === 'zombies', options.zombieStartPoints ?? 0, options.largerHordes);
+    if (options.mode === 'crossing') this.zombies.startCrossing();
     this.combat.zombies = this.zombies;
     if (this.mode === 'zombies') {
       // Any officer on the street turns their gun on one of the infected that comes close, before their suspect.
@@ -1312,7 +1313,10 @@ export class Room {
     }
     if (this.fireAt && this.tick === this.fireAt.tick) this.buildingFire.light(this.buildingFire.cells.nearest(this.fireAt.x, this.fireAt.y, this.fireAt.z, 4), this.tick);
     // The bridges' leaves: up on their schedule, or early for a tall boat at the opening; everything moves on them.
-    if (this.drawbridges) this.sim.physics.bridges.forEach((b, i) => stepBridge(this.sim.bridgeStates[i]!, this.tick, this.tallBoatAt(b)));
+    if (this.drawbridges) this.sim.physics.bridges.forEach((b, i) => {
+      const tall = this.tallBoatAt(b);
+      if (!this.zombies.crossing?.route.hold(b, tall)) stepBridge(this.sim.bridgeStates[i]!, this.tick, tall);
+    });
     this.sim.setBridgeTick(this.tick);
     this.stepPlayers();
     this.stepActivities();

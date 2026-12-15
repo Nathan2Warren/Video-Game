@@ -524,6 +524,7 @@ export async function startGameServer(options: GameServerOptions): Promise<GameS
       previous.close(CloseCode.Replaced, 'resumed elsewhere');
     }
     net.sockets.set(id, ws);
+    room.zombies.crossing?.connection(id, false);
     room.arena?.attach(id, net.names.get(id) ?? '');
     net.roster.changed();
     net.away.delete(id);
@@ -614,7 +615,8 @@ export async function startGameServer(options: GameServerOptions): Promise<GameS
         else if (message.type === MessageType.FishMarketAction) room.fishMarket.sell(id, message.sale);
         else if (message.type === MessageType.ZombieAction) {
           if (net.sockets.get(id) !== ws || ws.readyState !== WebSocket.OPEN || room.mode !== 'zombies') return;
-          if ('care' in message) room.zombies.care.request(id, message, room.tick);
+          if ('crossing' in message) room.zombies.crossing?.request(id, message, room.tick);
+          else if ('care' in message) room.zombies.care.request(id, message, room.tick);
           else if ('spot' in message) room.zombies.buy(id, message.spot, room.tick);
           else if ('upgrade' in message) {
             room.zombies.holdUpgrade(id, message.upgrade, room.tick);
@@ -633,6 +635,7 @@ export async function startGameServer(options: GameServerOptions): Promise<GameS
       if (net.sockets.get(id) !== ws || !rooms.slots.has(slot.id)) return;
       net.voice.leave(id);
       room.zombies.care.disconnect(id);
+      room.zombies.crossing?.connection(id, true);
       room.zombies.interruptUpgrade(id);
       net.sockets.delete(id);
       net.roster.changed();
