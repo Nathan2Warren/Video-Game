@@ -18,7 +18,7 @@ Wave 1 sends two enemies at a time solo and four at a time for four survivors, e
 
 If the squad moves too far from the streets, pending infected stay in the queue and the wave gives no clear bonus. Return to a street with a connected sidewalk corner 28–70 metres from the nearest survivor. Spawning resumes at the usual pace.
 
-Sidewalk corners are spawn points. Once an infected appears, it chases across open ground and follows solid edges when blocked. Broken panels open paths over the debris. Infected stand on the remaining floors and fall to the next supporting surface if a floor collapses.
+Sidewalk corners are spawn points. Once spawned, infected run straight across open ground. Walls and vehicles force them to look for a route around the obstacle or through an open doorway. They can take a shortcut if a vehicle moves or a wall breaks. A closer bystander can divert them only if they can see that person. Broken panels open paths over the debris. Infected stand on the remaining floors and fall to the next supporting surface if a floor collapses.
 
 When ordinary infected spend two seconds making no progress toward a survivor above them, they look for an exposed edge. Two can brace for a third to climb onto a three-metre floor. More can follow while the pile holds. A larger group can reach up to seven metres. Knock down a supporting infected to bring the pile down. Crawlers and specialists stay out of the pile.
 
