@@ -15,7 +15,7 @@ export const MIAMI_PLACE_ROWS: readonly MiamiPlaceRow[] = [
   ["coloni","landmark","hotel","The Coloni","Miami: The Coloni, 736 Ocean Drive","Art Deco hotel",[30.9,-311.6],[49.3,-288.1],[30.9,-311.6]],
   ["carlysle","landmark","hotel","The Carlysle","Miami: The Carlysle, 1250 Ocean Drive","Art Deco hotel",[157.2,-1012.2],[190.2,-995.4],[157.2,-1012.2]],
   ["cardoza","landmark","hotel","The Cardoza","Miami: The Cardoza, 1300 Ocean Drive","Art Deco hotel",[163.8,-1055],[189.7,-1077],[163.8,-1055]],
-  ["avalone","landmark","hotel","The Avalone","Miami: The Avalone, 700 Ocean Drive","Art Deco hotel",[20.2,-255],[52.2,-241.2],[20.2,-255]],
+  ["avalone","landmark","hotel","The Avalone","Miami: The Avalone, 700 Ocean Drive","Art Deco hotel",[20.2,-255],[51,-236.3],[20.2,-255]],
   ["hotel-vector","landmark","hotel","Hotel Vector","Miami: Hotel Vector, 1144 Ocean Drive","Art Deco hotel",[118.6,-847.6],[148.8,-810.6],[130.7,-850.7]],
   ["essix-house","landmark","hotel","Essix House","Miami: Essix House, 1001 Collins Avenue","Art Deco hotel",[50.9,-674],[35.1,-701.9],[50.9,-674]],
   ["casa-casualina","landmark","hotel","Casa Casualina","Miami: Casa Casualina, 1116 Ocean Drive","Art Deco hotel",[123.8,-816.1],[145.1,-791.1],[123.7,-816.1]],

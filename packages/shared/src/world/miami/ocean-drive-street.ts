@@ -1,0 +1,382 @@
+/**
+ * Ocean Drive's street finish (#1451 criterion 4, the Ocean Drive slice): the city's 2025 cross-section painted on the
+ * road, 5th Street to 15th Street. One pure layout over the committed street data (tools/miami/src/ocean-drive-street.ts
+ * picks the inputs into ocean-drive-street-data.ts); the client lays it on the ground (client/miami/ocean-drive-street-view.ts).
+ *
+ * The one-way blocks (5th Street to 14th Place, southbound, ocean-drive.ts), measured across from OpenStreetMap's
+ * centreline, `u` metres to the right of travel (west):
+ *
+ *   west kerb  +2.5 | parking 2.4 m | +0.1 | travel lane 2.9 m | -2.8 | separator island 1.1 m | -3.9 | two-way cycle lane 2.5 m | -6.4 park
+ *
+ * - Kerb parking on the west, marked with white "T" ticks every 6.7 m, clear of each cross street and crossing by 6 m.
+ * - The travel lane with a yellow left edge line (a one-way road's left edge, MUTCD 3B.06).
+ * - A raised concrete separator holding the east palms and lamps (they already stand at -3.1 to -3.4 m).
+ * - The protected two-way cycle lane painted green (#2B8A3A: the ticket's #3FAE49 from the 2023 photo rendered pastel under the game's light) with white edge
+ *   lines, a dashed yellow centre line and a bike symbol with an arrow every 50 m in each direction.
+ * - High-visibility continental crosswalks across Ocean Drive at every junction (where OpenStreetMap maps one, on that
+ *   side; else on the junction's north side) and across each cross street's mouth, with a stop bar on every cross street
+ *   approach that runs toward Ocean Drive (minor road stop: no junction-control table yet, #1500).
+ *
+ * The two-way block north of the city's project (14th Place to 15th Street) gets a double yellow centre line and white
+ * edge lines. Every offset and width here is an estimate (docs/miami/approximations.md, "Ocean Drive street finish").
+ */
+
+export type OdXZ = readonly [number, number];
+
+/** The cross-section's edges, metres right of travel (west) from the mapped centreline. */
+export const OCEAN_DRIVE_SECTION = {
+  westKerb: 2.5,
+  parkingLine: 0.1,
+  laneLeft: -2.8,
+  islandEast: -3.9,
+  eastKerb: -6.4,
+  /** The separator's height over the road (m). */
+  islandHeight: 0.15,
+  bay: 6.7,
+  /** Parking stops this far short of a cross street's kerb line or a crossing (m). */
+  parkingClear: 6,
+  symbolEvery: 50,
+} as const;
+
+/** Paint colours (indices into OCEAN_DRIVE_PAINT). */
+export const OD_WHITE = 0;
+export const OD_YELLOW = 1;
+export const OD_GREEN = 2;
+export const OCEAN_DRIVE_PAINT = [0xe8e8e2, 0xe0b42c, 0x2b8a3a] as const;
+
+export interface OceanDriveJunction {
+  readonly name: string;
+  /** Where it meets Ocean Drive's centreline (packet-local). */
+  readonly x: number;
+  readonly z: number;
+  /** Unit direction along the cross street, away from Ocean Drive. */
+  readonly dx: number;
+  readonly dz: number;
+  readonly width: number;
+  /** Traffic toward Ocean Drive: on its whole width (one-way toward), on its right half (two-way), or none (one-way away). */
+  readonly approach: 'all' | 'half' | 'none';
+  /** A mapped crosswalk across its mouth: its distance from the junction along the cross street (m), or null. */
+  readonly mouth: number | null;
+  /** A mapped crosswalk across Ocean Drive beside it: its offset along Ocean Drive's travel from the junction (m), or null. */
+  readonly across: number | null;
+}
+
+export interface OceanDriveStreetInput {
+  /** The one-way blocks' centreline in travel order (14th Place south to 5th Street). */
+  readonly oneWay: readonly OdXZ[];
+  /** The cycle lane's run along oneWay (arc lengths, m). */
+  readonly cycle: readonly [number, number];
+  readonly junctions: readonly OceanDriveJunction[];
+  /** The two-way block (14th Place to 15th Street): centreline and width. */
+  readonly twoWay: readonly OdXZ[];
+  readonly twoWayWidth: number;
+}
+
+export interface OceanDriveStreet {
+  /** Asphalt widening east of the mapped road (the lane's last 0.3 m, under the separator and the cycle lane): quads, 8 numbers each. */
+  readonly asphalt: number[];
+  /** Paint: colour, layer (drawn that many steps over the road), then a quad's 4 points: 10 numbers each. */
+  readonly paint: number[];
+  /** The separator island's pieces (top outline quads, 8 numbers each). */
+  readonly islands: number[];
+  /** Parking bays: centre x, z and travel heading (yaw about +y of the bay's length, +z forward). For parked cars (#1502). */
+  readonly bays: number[];
+  /** Bike symbols: x, z, yaw (the direction it reads toward). */
+  readonly symbols: number[];
+  /** Crosswalks: centre x, z (one per crossing painted). */
+  readonly crossings: number[];
+  /** Stop bars: centre x, z (for the stop signs, #1441). */
+  readonly stops: number[];
+}
+
+/** A polyline measured by arc length: points, tangents and offsets at any s. */
+export class OdLine {
+  readonly length: number;
+  private readonly cum: number[] = [0];
+  constructor(readonly pts: readonly OdXZ[]) {
+    for (let i = 1; i < pts.length; i++) this.cum.push(this.cum[i - 1]! + Math.hypot(pts[i]![0] - pts[i - 1]![0], pts[i]![1] - pts[i - 1]![1]));
+    this.length = this.cum.at(-1)!;
+  }
+
+  private seg(s: number): number {
+    let i = 0;
+    while (i < this.pts.length - 2 && this.cum[i + 1]! < s) i++;
+    return i;
+  }
+
+  /** The unit tangent of segment i. */
+  private dir(i: number): OdXZ {
+    const [a, b] = [this.pts[i]!, this.pts[i + 1]!];
+    const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+    return [(b[0] - a[0]) / l, (b[1] - a[1]) / l];
+  }
+
+  /** The point s along, `u` to the right of travel. */
+  at(s: number, u = 0): OdXZ {
+    const i = this.seg(s);
+    const [tx, tz] = this.dir(i);
+    const t = s - this.cum[i]!;
+    const [x, z] = [this.pts[i]![0] + tx * t, this.pts[i]![1] + tz * t];
+    return [x - tz * u, z + tx * u];
+  }
+
+  /** The point at vertex i, `u` to the right, on the mitred normal (so bands stay whole round bends). */
+  private vertex(i: number, u: number): OdXZ {
+    const a = this.dir(Math.max(0, i - 1));
+    const b = this.dir(Math.min(this.pts.length - 2, i));
+    let [nx, nz] = [-(a[1] + b[1]), a[0] + b[0]];
+    const l = Math.hypot(nx, nz) || 1;
+    [nx, nz] = [nx / l, nz / l];
+    const k = Math.max(0.5, nx * -b[1] + nz * b[0]);
+    return [this.pts[i]![0] + (nx * u) / k, this.pts[i]![1] + (nz * u) / k];
+  }
+
+  /** The heading (yaw about +y, +z forward) of travel at s. */
+  yaw(s: number): number {
+    const [tx, tz] = this.dir(this.seg(s));
+    return Math.atan2(tx, tz);
+  }
+
+  /** Quads (8 numbers each) of the band between u0 and u1 from s0 to s1, split at the line's vertices. */
+  band(s0: number, s1: number, u0: number, u1: number): number[] {
+    const out: number[] = [];
+    if (s1 - s0 < 1e-3) return out;
+    const cuts: number[] = [s0];
+    for (let i = 1; i < this.pts.length - 1; i++) if (this.cum[i]! > s0 + 1e-3 && this.cum[i]! < s1 - 1e-3) cuts.push(this.cum[i]!);
+    cuts.push(s1);
+    const edge = (s: number, u: number): OdXZ => {
+      const i = this.cum.findIndex((c) => Math.abs(c - s) < 1e-6);
+      return i > 0 && i < this.pts.length - 1 ? this.vertex(i, u) : this.at(s, u);
+    };
+    for (let k = 0; k + 1 < cuts.length; k++) {
+      const [a, b] = [cuts[k]!, cuts[k + 1]!];
+      out.push(...edge(a, u0), ...edge(b, u0), ...edge(b, u1), ...edge(a, u1));
+    }
+    return out;
+  }
+
+  /** The arc length of the point nearest (x, z), and its offset right of travel. */
+  project(x: number, z: number): { s: number; u: number } {
+    let best = { d: Infinity, s: 0, u: 0 };
+    for (let i = 0; i + 1 < this.pts.length; i++) {
+      const [tx, tz] = this.dir(i);
+      const l = this.cum[i + 1]! - this.cum[i]!;
+      const t = Math.max(0, Math.min(l, (x - this.pts[i]![0]) * tx + (z - this.pts[i]![1]) * tz));
+      const [px, pz] = [this.pts[i]![0] + tx * t, this.pts[i]![1] + tz * t];
+      const d = Math.hypot(x - px, z - pz);
+      if (d < best.d) best = { d, s: this.cum[i]! + t, u: (x - px) * -tz + (z - pz) * tx };
+    }
+    return { s: best.s, u: best.u };
+  }
+}
+
+/** Removes the ranges `cut` from [s0, s1]: what is left, in order. */
+export function odSpans(s0: number, s1: number, cut: readonly (readonly [number, number])[]): [number, number][] {
+  let spans: [number, number][] = s1 > s0 ? [[s0, s1]] : [];
+  for (const [c0, c1] of cut) {
+    const next: [number, number][] = [];
+    for (const [a, b] of spans) {
+      if (c1 <= a || c0 >= b) next.push([a, b]);
+      else {
+        if (c0 > a) next.push([a, c0]);
+        if (c1 < b) next.push([c1, b]);
+      }
+    }
+    spans = next;
+  }
+  return spans;
+}
+
+/** Continental crosswalk bars (m): bar, gap, length along traffic. */
+const BAR = 0.6;
+const BAR_LONG = 3.0;
+/** Lines (m): width, and the dashed centre's dash and gap. */
+const LINE = 0.1;
+const DASH = [3, 9] as const;
+
+/**
+ * A bike symbol and its arrow, as quads in the symbol's own frame (x right, z along its reading direction, centred on
+ * the bicycle): two wheels as 10-sided rings, the frame and the rider in bars, and the arrow 1.4 m ahead.
+ */
+function bikeSymbol(): number[][] {
+  const q: number[][] = [];
+  const bar = (ax: number, az: number, bx: number, bz: number, w: number): void => {
+    const l = Math.hypot(bx - ax, bz - az) || 1;
+    const [nx, nz] = [(-(bz - az) / l) * (w / 2), ((bx - ax) / l) * (w / 2)];
+    q.push([ax - nx, az - nz, bx - nx, bz - nz, bx + nx, bz + nz, ax + nx, az + nz]);
+  };
+  const ring = (cz: number, r: number, w: number): void => {
+    for (let k = 0; k < 10; k++) {
+      const [a, b] = [(k / 10) * Math.PI * 2, ((k + 1) / 10) * Math.PI * 2];
+      const [ri, ro] = [r - w / 2, r + w / 2];
+      q.push([Math.sin(a) * ri, cz + Math.cos(a) * ri, Math.sin(b) * ri, cz + Math.cos(b) * ri, Math.sin(b) * ro, cz + Math.cos(b) * ro, Math.sin(a) * ro, cz + Math.cos(a) * ro]);
+    }
+  };
+  // Painted on the road the symbol is stretched along travel (read from a low eye): wheels as ellipses 0.3 x 0.45 m.
+  const stretch = (n: number): void => {
+    for (let i = q.length - n; i < q.length; i++) for (let k = 0; k < 8; k += 2) q[i]![k] = q[i]![k]! * 0.66;
+  };
+  ring(-0.55, 0.45, 0.08);
+  stretch(10);
+  ring(0.55, 0.45, 0.08);
+  stretch(10);
+  // Frame: chainstay to pedals, down tube, top tube, seat post, fork; the rider's body and head.
+  bar(0, -0.55, 0, 0, 0.07);
+  bar(0, 0, 0, 0.45, 0.07);
+  bar(0, 0.45, 0, 0.55, 0.07);
+  bar(0, -0.1, 0, 0.4, 0.09);
+  bar(-0.16, 0.6, 0.16, 0.6, 0.06);
+  bar(0, 0.2, 0, 0.95, 0.12);
+  bar(-0.11, 1.1, 0.11, 1.1, 0.2);
+  // The arrow: a shaft and a head.
+  bar(0, 1.55, 0, 2.25, 0.12);
+  q.push([-0.28, 2.15, 0, 2.6, 0, 2.6, 0.28, 2.15]);
+  return q;
+}
+const SYMBOL = bikeSymbol();
+
+export function oceanDriveStreet(input: OceanDriveStreetInput): OceanDriveStreet {
+  const S = OCEAN_DRIVE_SECTION;
+  const asphalt: number[] = [];
+  const paint: number[] = [];
+  const islands: number[] = [];
+  const bays: number[] = [];
+  const symbols: number[] = [];
+  const crossings: number[] = [];
+  const stops: number[] = [];
+  const quads = (colour: number, layer: number, q: readonly number[]): void => {
+    for (let i = 0; i < q.length; i += 8) paint.push(colour, layer, ...q.slice(i, i + 8));
+  };
+  const line = new OdLine(input.oneWay);
+  const [c0, c1] = input.cycle;
+
+  // Each junction's place along the road and side: west (the cross streets) or east (the park's service road).
+  const joins = input.junctions.map((j) => {
+    const { s } = line.project(j.x, j.z);
+    const [tx, tz] = (() => {
+      const a = line.at(Math.max(0, s - 0.5));
+      const b = line.at(Math.min(line.length, s + 0.5));
+      const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+      return [(b[0] - a[0]) / l, (b[1] - a[1]) / l];
+    })();
+    const west = j.dx * -tz + j.dz * tx > 0;
+    return { j, s, west, half: j.width / 2 };
+  }).filter((k) => k.s > 4 && k.s < line.length - 4);
+
+  // Crosswalks across Ocean Drive: one at each west junction, on its mapped side or the north (upstream) side.
+  const across = joins.filter((k) => k.west).map((k) => {
+    const off = k.j.across ?? -(k.half + 1.5 + 1.0);
+    return k.s + off;
+  });
+  const acrossCut = across.map((s) => [s - BAR_LONG / 2 - 0.4, s + BAR_LONG / 2 + 0.4] as const);
+  const eastCut = joins.filter((k) => !k.west).map((k) => [k.s - k.half - 1, k.s + k.half + 1] as const);
+
+  // The widening east of the mapped 5 m road, along the cycle lane's run.
+  asphalt.push(...line.band(c0, c1, S.eastKerb, -2.5));
+
+  // Separator island (gaps for the crossings and the park's service road), the cycle lane's green and its lines.
+  for (const [a, b] of odSpans(c0 + 1, c1 - 1, [...acrossCut, ...eastCut])) if (b - a > 2) islands.push(...line.band(a, b, S.islandEast, S.laneLeft));
+  quads(OD_GREEN, 0, line.band(c0, c1, S.eastKerb + LINE, S.islandEast - LINE));
+  for (const [a, b] of odSpans(c0, c1, acrossCut)) {
+    quads(OD_WHITE, 1, line.band(a, b, S.islandEast - LINE - LINE / 2, S.islandEast - LINE / 2));
+    quads(OD_WHITE, 1, line.band(a, b, S.eastKerb + LINE / 2, S.eastKerb + LINE + LINE / 2));
+    const mid = (S.eastKerb + S.islandEast) / 2;
+    for (let s = a + 1; s + 1 < b; s += DASH[0] + DASH[1]) quads(OD_YELLOW, 1, line.band(s, Math.min(b - 1, s + DASH[0]), mid - LINE / 2, mid + LINE / 2));
+  }
+  // Bike symbols: every 50 m in each direction's half (southbound on the west half), offset by half a spacing.
+  const southHalf = (S.islandEast + (S.eastKerb + S.islandEast) / 2) / 2;
+  const northHalf = (S.eastKerb + (S.eastKerb + S.islandEast) / 2) / 2;
+  const clear = (s: number): boolean => acrossCut.every(([a, b]) => s < a - 4 || s > b + 4) && eastCut.every(([a, b]) => s < a - 4 || s > b + 4);
+  const symbol = (s: number, u: number, flip: boolean): void => {
+    if (!clear(s) || s < c0 + 5 || s > c1 - 5) return;
+    const [x, z] = line.at(s, u);
+    const yaw = line.yaw(s) + (flip ? Math.PI : 0);
+    const [cy, sy] = [Math.cos(yaw), Math.sin(yaw)];
+    // The symbol's local z along `yaw` (local x to its left): rotated by yaw about +y.
+    for (const q of SYMBOL) {
+      const w: number[] = [];
+      for (let k = 0; k < 8; k += 2) w.push(x + q[k]! * cy + q[k + 1]! * sy, z - q[k]! * sy + q[k + 1]! * cy);
+      quads(OD_WHITE, 2, w);
+    }
+    symbols.push(x, z, yaw);
+  };
+  for (let s = c0 + S.symbolEvery / 2; s < c1; s += S.symbolEvery) {
+    symbol(s, southHalf, false);
+    symbol(s + S.symbolEvery / 2, northHalf, true);
+  }
+
+  // The lane's left edge: yellow, against the separator along the cycle lane, at the mapped road's edge beyond it.
+  const leftCut = [...acrossCut, ...eastCut];
+  for (const [a, b] of odSpans(c0, c1, leftCut)) quads(OD_YELLOW, 1, line.band(a, b, S.laneLeft + 0.1, S.laneLeft + 0.1 + LINE));
+  for (const [a, b] of odSpans(2, c0, leftCut)) quads(OD_YELLOW, 1, line.band(a, b, -2.3 - LINE, -2.3));
+  for (const [a, b] of odSpans(c1, line.length - 6, leftCut)) quads(OD_YELLOW, 1, line.band(a, b, -2.3 - LINE, -2.3));
+
+  // Kerb parking (along the cycle lane's run, as the city's section) clear of each cross street and crossing.
+  const westCut = joins.filter((k) => k.west).map((k) => [k.s - k.half - S.parkingClear, k.s + k.half + S.parkingClear] as const);
+  const parkCut = [...westCut, ...acrossCut.map(([a, b]) => [a - S.parkingClear, b + S.parkingClear] as const)];
+  for (const [a, b] of odSpans(c0 + 4, c1 - 4, parkCut)) {
+    const n = Math.floor((b - a) / S.bay);
+    if (n < 1) continue;
+    const start = (a + b) / 2 - (n * S.bay) / 2;
+    for (let i = 0; i <= n; i++) {
+      const s = start + i * S.bay;
+      // The T: its bar along the lane line, its stem across the bay's end.
+      quads(OD_WHITE, 1, line.band(s - 0.3, s + 0.3, S.parkingLine - LINE / 2, S.parkingLine + LINE / 2));
+      quads(OD_WHITE, 1, line.band(s - LINE / 2, s + LINE / 2, S.parkingLine + LINE / 2, S.parkingLine + 0.75));
+      if (i < n) {
+        const [x, z] = line.at(s + S.bay / 2, (S.parkingLine + S.westKerb) / 2);
+        bays.push(x, z, line.yaw(s + S.bay / 2));
+      }
+    }
+  }
+  // Where there is no parking (the blocks south of the cycle lane's run): a white edge line, broken at the cross streets.
+  for (const [a, b] of odSpans(c1, line.length - 6, westCut)) quads(OD_WHITE, 1, line.band(a, b, 2.3, 2.3 + LINE));
+
+  // Crosswalks across Ocean Drive, kerb to kerb (over the cycle lane too).
+  for (const s of across) {
+    const [u0, u1] = [S.eastKerb + 0.1, s > c0 && s < c1 ? S.westKerb - 0.1 : 2.4];
+    const east = s > c0 && s < c1 ? u0 : -2.4;
+    const n = Math.floor((u1 - east + BAR) / (2 * BAR));
+    const first = (east + u1) / 2 - ((n - 1) * 2 * BAR) / 2;
+    for (let i = 0; i < n; i++) {
+      const u = first + i * 2 * BAR;
+      quads(OD_WHITE, 2, line.band(s - BAR_LONG / 2, s + BAR_LONG / 2, u - BAR / 2, u + BAR / 2));
+    }
+    crossings.push(...line.at(s, (east + u1) / 2));
+  }
+
+  // Each west cross street: a crosswalk across its mouth (mapped, or on the sidewalk's line) and a stop bar behind it.
+  const box = (cx: number, cz: number, ax: number, az: number, along0: number, along1: number, across0: number, across1: number): number[] => {
+    // (ax, az) along the cross street; (-az, ax) across it.
+    const p = (a: number, c: number): number[] => [cx + ax * a - az * c, cz + az * a + ax * c];
+    return [...p(along0, across0), ...p(along1, across0), ...p(along1, across1), ...p(along0, across1)];
+  };
+  for (const k of joins.filter((q) => q.west)) {
+    const { j } = k;
+    const d = j.mouth ?? S.westKerb + 2.3;
+    const [cx, cz] = [j.x + j.dx * d, j.z + j.dz * d];
+    const n = Math.floor((j.width - 0.4 + BAR) / (2 * BAR));
+    for (let i = 0; i < n; i++) {
+      const c = -((n - 1) * 2 * BAR) / 2 + i * 2 * BAR;
+      quads(OD_WHITE, 2, box(cx, cz, j.dx, j.dz, -BAR_LONG / 2, BAR_LONG / 2, c - BAR / 2, c + BAR / 2));
+    }
+    crossings.push(cx, cz);
+    if (j.approach === 'none') continue;
+    // Toward Ocean Drive the traffic runs along -d: its right is (dz, -dx), the box's negative across side.
+    const st = d + BAR_LONG / 2 + 1.2 + 0.3;
+    const [c0s, c1s] = j.approach === 'all' ? [-k.half + 0.2, k.half - 0.2] : [-k.half + 0.2, -0.15];
+    quads(OD_WHITE, 2, box(j.x, j.z, j.dx, j.dz, st - 0.3, st + 0.3, c0s, c1s));
+    stops.push(...[j.x + j.dx * st - j.dz * (c0s + c1s) / 2, j.z + j.dz * st + j.dx * (c0s + c1s) / 2]);
+  }
+
+  // The two-way block: double yellow centre and white edge lines, clear of its ends' junctions.
+  const two = new OdLine(input.twoWay);
+  const half = input.twoWayWidth / 2;
+  if (two.length > 20) {
+    const [a, b] = [8, two.length - 8];
+    for (const u of [-0.2, 0.1]) quads(OD_YELLOW, 1, two.band(a, b, u, u + LINE));
+    for (const u of [-half + 0.2, half - 0.2 - LINE]) quads(OD_WHITE, 1, two.band(a, b, u, u + LINE));
+  }
+
+  return { asphalt, paint, islands, bays, symbols, crossings, stops };
+}

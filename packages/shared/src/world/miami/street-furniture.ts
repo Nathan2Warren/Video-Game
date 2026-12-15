@@ -5,6 +5,8 @@ import type { MiamiBlockout } from './blockout';
 import { MiamiFurnitureIndex, type MiamiCompassSide, type MiamiFurnitureSection, type MiamiStreetFurnitureTable } from './furniture';
 import { miamiToWorld } from './frame';
 import { tileAt, tileKey } from './grid';
+import { OCEAN_DRIVE_BLOCKS } from './ocean-drive';
+import { OCEAN_DRIVE_SECTION } from './ocean-drive-street';
 
 /**
  * Real Miami's small street furniture (#1442, docs/MIAMI-ISLAND.md MI7, AUD-13): the mapped bus stops and shelters where
@@ -173,6 +175,8 @@ const FRONTAGE_SHARE = 0.25;
 /** The design sections: Ocean Drive's west (building-side) sidewalk is the clear path and café band (#1449); its east is the park side. */
 export const OCEAN_DRIVE_WEST = 'streetscape-01';
 export const OCEAN_DRIVE_EAST = 'streetscape-02';
+/** Ocean Drive's one-way blocks: their park side's kerb is past the separator and the cycle lane (ocean-drive-street.ts). */
+const OCEAN_DRIVE_CYCLE_BLOCKS: ReadonlySet<string> = new Set(OCEAN_DRIVE_BLOCKS.filter((b) => b.protectedCycleSide === 'east').map((b) => b.streetId));
 /**
  * Sections dressed by their own tickets, which take nothing here: the Beachwalk through Lummus Park (#1446). (The
  * Riverwalk and the Brickell Key baywalk are footways, which no default furnishes.)
@@ -976,7 +980,9 @@ export function miamiFurniturePoses(input: MiamiFurnitureInput): MiamiFurnitureL
     const spec = MIAMI_FURNITURE_SPECS[kind];
     const paved = s.class === 'pedestrian';
     // On a mall, just inside its edge; elsewhere back from the kerb in the furniture band.
-    const off = paved ? Math.max(0.5, s.widthM / 2 - 1.0) : s.widthM / 2 + spec.setback;
+    // On Ocean Drive's park side: back from the cycle lane's kerb, not the travel lane's (#1451).
+    const kerb = side.section?.id === OCEAN_DRIVE_EAST && OCEAN_DRIVE_CYCLE_BLOCKS.has(s.id) ? -OCEAN_DRIVE_SECTION.eastKerb : s.widthM / 2;
+    const off = paved ? Math.max(0.5, s.widthM / 2 - 1.0) : kerb + spec.setback;
     const x = q.x + nx * off;
     const z = q.z + nz * off;
     const facing = kind === 'newspaper-box' ? furnitureYaw(nx, nz) : furnitureYaw(-nx, -nz);

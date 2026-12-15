@@ -12,6 +12,7 @@ import type { BayfrontParkView } from './bayfront-park-view';
 import type { MarinaView } from './marina-view';
 import type { StationsView } from './stations-view';
 import type { LummusView } from './lummus-view';
+import type { OceanDriveStreetView } from './ocean-drive-street-view';
 import type { RescueHqView } from './rescue-hq-view';
 import { drain, stepFor } from './miami-ground';
 import { MiamiLampsView } from './miami-lamps-view';
@@ -54,6 +55,7 @@ export class District {
   trees: MiamiTreesView | null = null;
   stations: StationsView | null = null;
   lummus: LummusView | null = null;
+  oceanDrive: OceanDriveStreetView | null = null;
   rescue: RescueHqView | null = null;
   park: BayfrontParkView | null = null;
   marina: MarinaView | null = null;
@@ -158,5 +160,6 @@ export class District {
     this.stations?.dispose();
     this.rescue?.dispose();
     this.lummus?.dispose();
+    this.oceanDrive?.dispose();
   }
 }

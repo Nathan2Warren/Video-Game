@@ -2397,3 +2397,12 @@ Estimates from photos (the 2011 Lummus Park and 2023 Ocean Drive photos); no sou
 - Dune: sea grape one per 9 m² through the OSM scrub and one per 16 m² through the heath, with sea-oat tufts one per 5 m² on the heath; dressed only from 5th to 15th (the park's box, 160 m seaward). The 5th to 7th dune line is the OSM polygons as they are.
 - Walkovers: every path crossing the dune gets a shower 3 m to the side of its seaward end and a pair of low path lamps at each end; positions are ours.
 - Concessions: two rows of five umbrella sets (one umbrella, two loungers) either side of each stand, 9 m clear of it, 3 and 8 m seaward; one colour per stand (navy, yellow, royal blue, teal). No sunbathers or colliders yet (#1532).
+
+## Ocean Drive street finish (#1451, 2026-12-15)
+Source: Miami Beach LTC 409-2025 / LTC 141-2025 section (2025-09) as carried by `shared/world/miami/ocean-drive.ts`; the 2023 Commons photo for the paint. Layout: `shared/world/miami/ocean-drive-street.ts`.
+- Cross-section measured from the OSM centreline of the 5.0 m mapped road: parking 2.4 m (west), travel lane 2.9 m, raised 1.1 m separator, two-way cycle lane 2.5 m (OSM width). Widths are estimates; the mapped road is narrower than lane plus parking, so the east 0.3 m of lane, the separator and the cycle lane sit on a drawn asphalt widening.
+- The separator is a plain concrete kerb island 0.15 m high that carries the park side's palms and lamps (they already stood 3.1 to 3.4 m east of the centreline). The real separator's form (kerb, planters, posts) is not confirmed from a dated photo. It has no collider.
+- Cycle lane green #2B8A3A (the ticket's #3FAE49 rendered pastel in game light); dashed yellow centre line and white edge lines; bike symbols are geometry, not an atlas decal.
+- Parking "T" ticks every 6.7 m, 6 m clear of cross streets and crossings; no parked cars yet (#1502).
+- Crosswalks: one across Ocean Drive per west junction (mapped side, else north side) and one across each cross street's mouth. Stop bars only on cross-street approaches toward Ocean Drive (no junction-control table, #1500).
+- Park-side benches and bins moved behind the cycle lane's east kerb (street-furniture.ts).

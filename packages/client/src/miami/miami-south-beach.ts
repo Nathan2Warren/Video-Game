@@ -8,6 +8,7 @@ import { HeroDistricts } from './hero-districts';
 import { StationsView } from './stations-view';
 import { RescueHqView } from './rescue-hq-view';
 import { LummusView } from './lummus-view';
+import { OceanDriveStreetView } from './ocean-drive-street-view';
 
 export const plan: DistrictPlan = {
   id: 'south-beach',
@@ -29,6 +30,10 @@ export const plan: DistrictPlan = {
     yield;
     d.lummus = new LummusView(d.options.field, d.options.trees.profile);
     d.group.add(d.lummus.group);
+    yield;
+    // Ocean Drive's cross-section: parking, separator, green cycle lane, crossings (#1451).
+    d.oceanDrive = new OceanDriveStreetView(d.options.field, d.options.kit.asphalt);
+    d.group.add(d.oceanDrive.group);
     yield;
     buildMarina(d, marinaLayout());
     yield;
