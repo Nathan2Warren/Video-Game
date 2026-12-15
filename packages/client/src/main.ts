@@ -299,7 +299,7 @@ import { showControlsHint } from './controls-hint';
 import { PhotoMode } from './photo-mode';
 import { grabFrame } from './photo-capture';
 import { photoShouldEnd } from './photo-camera';
-import { KillCam, killCamShot } from './kill-cam';
+import { KillCam, killCamShot, killCaption } from './kill-cam';
 import { KillCamUi } from './kill-cam-ui';
 import { InGameFriends } from './friends-ingame';
 import { showCredits } from './credits';
@@ -4492,6 +4492,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       drunkUi.update(state);
     },
     onDeath(message) {
+      if (zombieRoom) zombieUi.death(killCaption(message));
       if (killCamOn) killCam.begin(message, performance.now(), buffer.latestTick);
     },
     onFishMarket(state) {

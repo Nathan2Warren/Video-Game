@@ -7,7 +7,7 @@ import { SquadFund } from './squad-fund';
 import { Barricades } from './barricades';
 import {
   DeathCause, type DeathCauseId, type DropSite,
-  fallDistance, STEP_DOWN, MAX_HEALTH,
+  fallDistance, STEP_DOWN, MAX_HEALTH, unset,
   SUPPLY_HEAL,
   SUPPLY_CHANNEL_TICKS,
   atSupplyFloor,
@@ -192,6 +192,8 @@ export interface Zombie {
   nextBite: number;
   /** Tick the pending bite or stomp lands. Zero between attacks. */
   biteAt: number;
+  /** Only the intended person can be hit by this ordinary lunge. */
+  biteTarget?: number;
   /** A legless one: it has been hurt below ZOMBIE_CRAWL_BELOW of its health and crawls from now on. */
   crawling: boolean;
   /** Prone (stance.ts) once crawling: it's hit as a body lying along its facing. */
@@ -394,7 +396,7 @@ export class Zombies {
         const p = sim.players.get(id)!;
         this.fallen.add(id);
         host.death?.(id, tick, hit.attacker, hit.cause);
-        if (hit.cause === DeathCause.Zombie && this.joined.size) {
+        if (this.joined.size && (hit.cause === DeathCause.Zombie || hit.cause === DeathCause.Infection)) {
           this.rising.push({ x: p.x, y: p.y, z: p.z, yaw: p.yaw, at: tick + ZOMBIE_PLAYER_RISE_TICKS });
         }
       },
@@ -1508,16 +1510,22 @@ export class Zombies {
       if (tick >= z.biteAt) {
         z.biteAt = 0;
         z.nextBite = tick + ZOMBIE_HIT_TICKS;
-        const inReach = z.crawling ? crawlerTouches(z, target) : best <= ZOMBIE_REACH * 1.5;
-        if (inReach && !target.vehicle && this.specialClear(z, target, height)) {
+        // Measure after the last chase step. Escaping or changing targets costs the bite.
+        const aimed = z.biteTarget === target.id;
+        unset(z, 'biteTarget');
+        const inReach = z.crawling ? crawlerTouches(z, target) :
+          Math.hypot(target.x - z.x, target.y - z.y, target.z - z.z) <= ZOMBIE_REACH;
+        if (aimed && inReach && !target.vehicle && this.specialClear(z, target, height)) {
           if (target.kind !== 'player' && !this.zombies.has(target.id)) this.host.bitten?.(z.id, target.id);
           this.bite(target, tick, brute ? 2 : 1);
         }
       }
     } else if (best <= reach && !target.vehicle && tick >= z.nextBite) {
       // A blocked attacker retries at lunge cadence instead of casting through the same wall every tick.
-      if (this.specialClear(z, target, height)) z.biteAt = tick + ZOMBIE_LUNGE_TICKS;
-      else z.nextBite = tick + ZOMBIE_LUNGE_TICKS;
+      if (this.specialClear(z, target, height)) {
+        z.biteTarget = target.id;
+        z.biteAt = tick + ZOMBIE_LUNGE_TICKS;
+      } else z.nextBite = tick + ZOMBIE_LUNGE_TICKS;
     }
   }
 

@@ -1854,7 +1854,7 @@ export class Combat {
       }
       const age = tick - b.from;
       const credit = this.sim.players.has(b.attacker) ? b.attacker : 0;
-      if (age > 0 && age % PERSON_BURN_PERIOD === 0 && this.hurt(id, burnDamage(this.fullHealth(id)), tick, credit, 'other', DeathCause.Other, b.assignment)) {
+      if (age > 0 && age % PERSON_BURN_PERIOD === 0 && this.hurt(id, burnDamage(this.fullHealth(id)), tick, credit, 'other', DeathCause.Fire, b.assignment)) {
         this.burningPeople.delete(id);
         continue;
       }

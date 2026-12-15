@@ -34,7 +34,7 @@ describe('Harbor Key survivor care', () => {
   }
   function bite(id: number) {
     const z = [...game().zombies.values()][0]!;
-    Object.assign(z, { x: player(id).x - 0.65, y: 0, z: player(id).z, biteAt: room.tick + 1, downUntil: 0 });
+    Object.assign(z, { x: player(id).x - 0.65, y: 0, z: player(id).z, biteAt: room.tick + 1, biteTarget: id, downUntil: 0 });
     run();
     z.downUntil = room.tick + 30000;
   }
@@ -210,6 +210,19 @@ describe('Harbor Key survivor care', () => {
     game().waves.nextAt = room.tick;
     run();
     expect([...game().zombies.values()].filter(z => !z.scheduled)).toHaveLength(1);
+  });
+
+  it('identifies a terminal infection even at full health with no attacker nearby', () => {
+    const notices: number[] = [];
+    for (let i = 0; i < 9; i++) game().care.bite(patient, room.tick);
+    expect(care()?.infection).toBe(95);
+    run(5 * EXPOSURE_TICKS - 1);
+    expect(player(patient).health).toBe(MAX_HEALTH);
+    run();
+    room.flushDeaths((id, message) => { if (id === patient) notices.push(message.cause); });
+    expect(notices).toEqual([DeathCause.Infection]);
+    expect(player(patient).health).toBe(0);
+    expect(game().awaitingNextRun(patient)).toBe(true);
   });
 
   it('requires penetrating bites, pauses the fractional clock and bypasses rescue at 100%', () => {

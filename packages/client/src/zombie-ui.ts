@@ -178,6 +178,8 @@ const CSS = `
 .zb{position:fixed;top:calc(env(safe-area-inset-top) + 56px);left:50%;transform:translateX(-50%);z-index:20;pointer-events:none;text-align:center;font:600 13px system-ui,sans-serif;color:#f4efe2;text-shadow:0 1px 2px rgba(0,0,0,.7);background:rgba(20,28,16,.65);border:1px solid rgba(140,200,90,.55);border-radius:10px;padding:6px 12px;display:none;max-width:calc(100vw - 24px)}
 .zb{width:max-content;box-sizing:border-box}
 .zb .record{color:#ffd27a;margin-top:4px}
+.zb .zb-death{margin:4px 0;color:#ffb099;font-weight:800;font-size:15px}
+.zb .zb-death:empty{display:none}
 .zb .record:empty{display:none}
 .zb b{display:block;font-size:17px;color:#b8e986}
 .zb span{display:block;opacity:.9;font-size:12px}
@@ -229,6 +231,7 @@ export class ZombieUi {
   private expanded = false;
   private readonly summary = document.createElement('div');
   private readonly record = document.createElement('span');
+  private readonly cause = document.createElement('span');
   private recordRequest?: AbortController;
   private readonly shop = document.createElement('div');
   readonly upgrade: SupplyUpgradeUi;
@@ -273,7 +276,8 @@ export class ZombieUi {
     this.guide.hidden = true;
     this.guide.append(this.direction, this.bonus);
     this.upgrade = new SupplyUpgradeUi(touch, sendUpgrade);
-    this.root.append(this.toggle, this.summary, this.guide, this.upgrade.channel);
+    this.cause.className = 'zb-death';
+    this.root.append(this.toggle, this.cause, this.summary, this.guide, this.upgrade.channel);
     if (this.actions) this.root.append(this.actions);
     this.record.className = 'record';
     this.root.append(this.record);
@@ -346,8 +350,14 @@ export class ZombieUi {
     return this.patient !== 0;
   }
 
+  /** Keep the local death notice through spectating and the results, even with the replay disabled. */
+  death(caption: string): void {
+    this.cause.textContent = caption;
+  }
+
   update(state: ZombieStateMessage | null, id = 0): void {
     this.lastThree.observe(this.state, state);
+    if (!state || state.phase === 'idle' || state.phase === 'countdown') this.cause.textContent = '';
     this.patient = state?.care?.patients.some(a => a.id === id) ? id : 0;
     // Once on entering the result screen. The room's own scores remain available offline.
     if (state?.phase !== this.state?.phase) {
