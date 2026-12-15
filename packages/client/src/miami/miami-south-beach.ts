@@ -9,6 +9,7 @@ import { StationsView } from './stations-view';
 import { RescueHqView } from './rescue-hq-view';
 import { LummusView } from './lummus-view';
 import { OceanDriveStreetView } from './ocean-drive-street-view';
+import { OceanDriveCafesView } from './ocean-drive-cafes-view';
 
 export const plan: DistrictPlan = {
   id: 'south-beach',
@@ -34,6 +35,10 @@ export const plan: DistrictPlan = {
     // Ocean Drive's cross-section: parking, separator, green cycle lane, crossings (#1451).
     d.oceanDrive = new OceanDriveStreetView(d.options.field, d.options.kit.asphalt);
     d.group.add(d.oceanDrive.group);
+    yield;
+    // The hotels' sidewalk café terraces on its west side (#1449).
+    d.cafes = new OceanDriveCafesView(d.options.field, d.options.trees.profile);
+    d.group.add(d.cafes.group);
     yield;
     buildMarina(d, marinaLayout());
     yield;

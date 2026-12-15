@@ -1,6 +1,6 @@
 import { withQuayLadders } from '@game/shared/miami-quay';
 import { BlockoutColliders, type BlockoutPart } from '@game/shared/miami-blockout-physics';
-import { FurnitureColliders } from '@game/shared/miami-furniture-physics';
+import { FurnitureColliders, withOceanDriveCafes } from '@game/shared/miami-furniture-physics';
 import type { PolySource } from '@game/shared/miami-poly';
 import { LampColliders, TreeColliders } from '@game/shared/miami-lamp-physics';
 import { tilesWithin, type MiamiFurnitureRecords, type MiamiGroundStore, type MiamiLampRecords, type MiamiTreeRecords } from '@game/shared/miami-tables';
@@ -291,7 +291,8 @@ export class MiamiZone {
     if (!this.furnitureSource || this.furnitureLoad || this.furniture) return;
     this.furnitureLoad = this.furnitureSource().then(
       (records) => {
-        if (!this.disposed) this.furniture = new FurnitureColliders(records, groundFieldOf(this.physics.lands));
+        // (With Ocean Drive's café tables and hostess stands, #1449.)
+        if (!this.disposed) this.furniture = new FurnitureColliders(withOceanDriveCafes(records), groundFieldOf(this.physics.lands));
         this.furnitureLoad = null;
       },
       (error: unknown) => {

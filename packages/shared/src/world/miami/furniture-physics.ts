@@ -5,6 +5,9 @@ import type { MiamiFurnitureRecords } from './furniture-table';
 import { groundWaits, GROUND_WAIT } from './ground-mesh';
 import { boxDistance2, TileResidency, type TileBox } from './residency';
 import { MIAMI_FURNITURE_KINDS, MIAMI_FURNITURE_SPECS, type MiamiFurnitureSolid } from './street-furniture';
+import { miamiToWorld } from './frame';
+import { OD_CAFE_SOLIDS, type OceanDriveCafes } from './ocean-drive-cafes';
+import { OCEAN_DRIVE_CAFES } from './ocean-drive-cafes-data';
 
 /**
  * Real Miami's solid street furniture as colliders (#1442 AC6): bus shelters (their glass back, ad panel and roof:
@@ -44,9 +47,46 @@ interface SolidCells {
   solids: number;
 }
 
-/** Each kind's solid, by MIAMI_FURNITURE_KINDS index. */
-const SOLIDS = MIAMI_FURNITURE_KINDS.map((k) => MIAMI_FURNITURE_SPECS[k].solid);
-const REACH = MIAMI_FURNITURE_KINDS.map((k) => Math.hypot(MIAMI_FURNITURE_SPECS[k].halfX, MIAMI_FURNITURE_SPECS[k].halfZ));
+/** Each kind's solid, by MIAMI_FURNITURE_KINDS index, then Ocean Drive's café tables and hostess stands (withOceanDriveCafes). */
+const SOLIDS = [...MIAMI_FURNITURE_KINDS.map((k) => MIAMI_FURNITURE_SPECS[k].solid), ...OD_CAFE_SOLIDS.map((c) => c.solid)];
+const REACH = [...MIAMI_FURNITURE_KINDS.map((k) => Math.hypot(MIAMI_FURNITURE_SPECS[k].halfX, MIAMI_FURNITURE_SPECS[k].halfZ)), ...OD_CAFE_SOLIDS.map((c) => c.reach)];
+/** The kind index of a café solid in these records (past the street furniture's kinds). */
+export const odCafeSolidKind = (kind: (typeof OD_CAFE_SOLIDS)[number]['kind']): number => MIAMI_FURNITURE_KINDS.length + OD_CAFE_SOLIDS.findIndex((c) => c.kind === kind);
+
+/**
+ * The street furniture's records with Ocean Drive's café terraces added (#1449 AC10): every table and hostess stand as
+ * a solid item (world metres), so they collide as the Lanterna terrace's tables do, in the same one-mesh-a-cell
+ * colliders the room's Miami zone and the client's prediction build. Chairs, umbrellas and menu boards aren't solid.
+ * Only the colliders read the added items (the furniture view draws the records it is given, never these).
+ */
+export function withOceanDriveCafes(r: MiamiFurnitureRecords, cafes: OceanDriveCafes = OCEAN_DRIVE_CAFES): MiamiFurnitureRecords {
+  const add: [number, number, number, number][] = [];
+  const row = new Set(cafes.kerbside);
+  for (let i = 0; i < cafes.tables.length; i += 5) add.push([cafes.tables[i]!, cafes.tables[i + 1]!, cafes.tables[i + 2]!, odCafeSolidKind(row.has(i / 5) ? 'kerbside' : 'table')]);
+  for (let i = 0; i < cafes.stands.length; i += 4) add.push([cafes.stands[i]!, cafes.stands[i + 1]!, cafes.stands[i + 2]!, odCafeSolidKind('stand')]);
+  const n = r.count + add.length;
+  const x = new Float32Array(n);
+  const z = new Float32Array(n);
+  const yaw = new Float32Array(n);
+  const kind = new Uint8Array(n);
+  x.set(r.x.subarray(0, r.count));
+  z.set(r.z.subarray(0, r.count));
+  yaw.set(r.yaw.subarray(0, r.count));
+  kind.set(r.kind.subarray(0, r.count));
+  add.forEach(([lx, lz, ly, k], i) => {
+    const w = miamiToWorld(lx, lz);
+    x[r.count + i] = w.x;
+    z[r.count + i] = w.z;
+    yaw[r.count + i] = ly;
+    kind[r.count + i] = k;
+  });
+  const pad = (a: Uint8Array): Uint8Array => {
+    const out = new Uint8Array(n);
+    out.set(a.subarray(0, r.count));
+    return out;
+  };
+  return { ...r, count: n, x, z, yaw, kind, variant: pad(r.variant), mapped: pad(r.mapped) };
+}
 
 const CELLS = new WeakMap<MiamiFurnitureRecords, SolidCells>();
 

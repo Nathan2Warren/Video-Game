@@ -1,6 +1,6 @@
 import { MIAMI_PREDICT_REACH, MIAMI_TILE_SLACK, type MiamiGroundField } from '@game/shared';
 import { LampColliders, TreeColliders, type ZonePostHost } from '@game/shared/miami-lamp-physics';
-import { FurnitureColliders } from '@game/shared/miami-furniture-physics';
+import { FurnitureColliders, withOceanDriveCafes } from '@game/shared/miami-furniture-physics';
 import type { ZoneMeshHost } from '@game/shared/miami-blockout-physics';
 import { readMiamiFurniture, type MiamiFurnitureRecords, districtTableId, readMiamiLamps, readMiamiTrees, type MiamiDistrictChunk, type MiamiLampRecords, type MiamiTreeRecords } from '@game/shared/miami-tables';
 import { browserInflate, MiamiTablesClient, type MiamiTableLookup } from './miami-tables';
@@ -14,6 +14,7 @@ export class DistrictStreets {
   lamps?: MiamiLampRecords;
   trees?: MiamiTreeRecords;
   furniture?: MiamiFurnitureRecords;
+  private cafeSolids?: MiamiFurnitureRecords;
   private solids: FurnitureColliders | null = null;
   private loaded = false;
   private disposed = false;
@@ -38,6 +39,8 @@ export class DistrictStreets {
       if (lamps) this.lamps = lamps;
       if (trunks) this.trees = trunks;
       if (furniture) this.furniture = furniture;
+      // South Beach's solids take Ocean Drive's café tables and hostess stands too, as the server's zone does (#1449).
+      if (furniture && id === 'south-beach') this.cafeSolids = withOceanDriveCafes(furniture);
       this.loaded = true;
     });
   }
@@ -47,7 +50,7 @@ export class DistrictStreets {
     if (!this.posts) {
       const field = this.ground;
       this.posts = [];
-      if (this.furniture) this.solids = new FurnitureColliders(this.furniture, field);
+      if (this.furniture) this.solids = new FurnitureColliders(this.cafeSolids ?? this.furniture, field);
       if (this.lamps) this.posts.push(new LampColliders(this.lamps, field));
       if (this.trees) this.posts.push(new TreeColliders(this.trees, field));
     }

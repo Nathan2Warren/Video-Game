@@ -22,6 +22,7 @@
     "./miami-ground": "./src/world/miami/ground-mesh.ts",
     "./miami-ocean-drive": "./src/world/miami/ocean-drive.ts",
     "./miami-ocean-drive-street": "./src/world/miami/ocean-drive-street-entry.ts",
+    "./miami-ocean-drive-cafes": "./src/world/miami/ocean-drive-cafes-entry.ts",
     "./miami-poly": "./src/world/miami/poly-source.ts",
     "./miami-stations": "./src/world/miami/stations.ts",
     "./miami-lummus": "./src/world/miami/lummus-view-data.ts",

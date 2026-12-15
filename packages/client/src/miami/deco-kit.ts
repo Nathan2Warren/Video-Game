@@ -43,6 +43,8 @@ import {
   type WindowKind,
 } from '@game/shared/miami-heroes';
 import { hexToLinear } from '../kit/assemble';
+import { CAFE_CHAIR, CAFE_CHAIR_FRAME, cafeTableParts, type CafePart } from '../cafe-furniture';
+import { OD_CAFE } from '@game/shared/miami-ocean-drive-cafes';
 
 /**
  * The Deco kit (docs/MIAMI-ISLAND.md MI5, docs/miami/facades.md): builds a hero facade record (shared
@@ -2084,17 +2086,35 @@ class HeroBuild {
     }
   }
 
-  /** A café table with a chair each side (along u), standing on y = h at (u, o) in frame f (detail). */
+  /**
+   * A café table with a chair each side (along u), standing on y = h at (u, o) in frame f (detail): Caffè Lanterna's
+   * marble bistro table and chairs (cafe-furniture.ts, the furniture Ocean Drive's terraces instance), seats in the
+   * hotel's accent.
+   */
   private cafeTable(f: Frame, u: number, o: number, h: number): void {
     const b = this.b;
     const was = b._setDetail(true);
-    this.disc(P(f, u, h + 0.74, o), 0.36, 0.03, lin('#f2efe8'));
-    b._tube('metal', P(f, u, h, o), P(f, u, h + 0.73, o), 0.03, lin('#2b2b2b'), 5);
+    const seat = this.col(undefined, 'accent');
+    const frame = lin('#' + CAFE_CHAIR_FRAME.toString(16).padStart(6, '0'));
+    const colour = (part: CafePart): Rgb => (part.colour === 'seat' ? seat : part.colour === 'frame' ? frame : lin('#' + part.colour.toString(16).padStart(6, '0')));
+    const r = OD_CAFE.table2.r;
+    for (const part of cafeTableParts(r)) {
+      const [, py] = part.at;
+      if (part.shape === 'cyl' && part.h < 0.05) this.disc(P(f, u, h + py + part.h / 2, o), part.rTop, part.h, colour(part));
+      else if (part.shape === 'cyl') b._tube(part.metal ? 'metal' : 'paint', P(f, u, h + py - part.h / 2, o), P(f, u, h + py + part.h / 2, o), (part.rTop + part.rBottom) / 2, colour(part), 6);
+      else if (part.shape === 'ball') b._tube('paint', P(f, u, h + py - part.r, o), P(f, u, h + py + part.r, o), part.r, colour(part), 6);
+    }
+    // The chairs face the table: a chair's local +z (toward the table) runs along -s in u, its local x along o.
     for (const s of [-1, 1] as const) {
-      const cu = u + s * 0.62;
-      b._box(f, 'paint', cu - 0.21, cu + 0.21, h + 0.44, h + 0.48, o - 0.21, o + 0.21, lin('#2f2a26'), []);
-      b._box(f, 'paint', s < 0 ? cu - 0.21 : cu + 0.17, s < 0 ? cu - 0.17 : cu + 0.21, h + 0.48, h + 0.92, o - 0.21, o + 0.21, lin('#2f2a26'), []);
-      for (const [du, dO] of [[-0.18, -0.18], [0.18, -0.18], [-0.18, 0.18], [0.18, 0.18]] as const) b._box(f, 'metal', cu + du - 0.015, cu + du + 0.015, h, h + 0.44, o + dO - 0.015, o + dO + 0.015, lin('#2b2b2b'), ['top', 'bottom', 'back']);
+      const cu = u + s * OD_CAFE.table2.seat;
+      for (const part of CAFE_CHAIR) {
+        if (part.shape !== 'box') continue;
+        const [lx, ly, lz] = part.at;
+        const [w, hh, d] = part.size;
+        const pu = cu - s * lz;
+        const po = o + lx;
+        b._box(f, part.colour === 'frame' ? 'metal' : 'paint', pu - d / 2, pu + d / 2, h + ly - hh / 2, h + ly + hh / 2, po - w / 2, po + w / 2, colour(part), part.colour === 'frame' ? ['top', 'bottom'] : []);
+      }
     }
     b._setDetail(was);
   }

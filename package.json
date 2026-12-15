@@ -18,6 +18,7 @@
     "miami:trees": "pnpm --filter @game/assets exec tsx ../miami/src/street-trees.ts",
     "miami:lummus": "pnpm --filter @game/assets exec tsx ../miami/src/lummus.ts",
     "miami:od-street": "pnpm --filter @game/assets exec tsx ../miami/src/ocean-drive-street.ts",
+    "miami:od-cafes": "pnpm --filter @game/assets exec tsx ../miami/src/ocean-drive-cafes.ts",
     "miami:furniture": "pnpm --filter @game/assets exec tsx ../miami/src/street-furniture.ts",
     "assets:audit": "pnpm --filter @game/assets audit",
     "assets:credits": "pnpm --filter @game/assets credits",

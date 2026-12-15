@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { CITY_WITH_BASE, createVehicle, initPhysics, MAX_HEALTH, miamiCellOf, miamiToWorld, TICK_DT } from '@game/shared';
 import { furnitureCellKey } from '@game/shared/miami-furniture-physics';
+import { OCEAN_DRIVE_CAFES, odCafeTables } from '@game/shared/miami-ocean-drive-cafes';
 import { furnitureRecordsOf, MIAMI_FURNITURE_KINDS, MIAMI_SHELTER, type MiamiFurnitureKind, type MiamiFurnitureRecords } from '@game/shared/miami-tables';
 import { Room } from './room';
 
@@ -103,6 +104,58 @@ describe('Miami street furniture colliders (#1442)', () => {
     expect(room.miami.active).toBe(false);
     expect(physics.hasZoneMesh('miami', furnitureCellKey(cell.cx, cell.cz))).toBe(false);
     expect(physics.colliderCount).toBe(idle);
+    room.dispose();
+  }, 180_000);
+
+  it('makes Ocean Drive\'s café tables and hostess stands solid and leaves the chairs walk-through (#1449 AC10)', async () => {
+    const recs = records();
+    const room = new Room(CITY_WITH_BASE, { ...quiet, miamiFurniture: () => Promise.resolve(recs) });
+    const physics = room.sim.physics;
+    // The four-chair group nearest the middle of 8th Street's block (the `ocean-drive` place link's; 7th to 8th has only
+    // kerbside two-tops since the widened kerb, so the nearest stands within a block of it).
+    const fours = odCafeTables(OCEAN_DRIVE_CAFES).filter((t) => t.chairs.length === 4);
+    const table = fours.reduce((a, t) => (Math.abs(t.z + 330) < Math.abs(a.z + 330) ? t : a));
+    expect(Math.abs(table.z + 330)).toBeLessThan(120);
+    const at = miamiToWorld(table.x, table.z);
+    await room.prepareStart('ocean-drive');
+    const p = room.addPlayer({ x: at.x + 6, z: at.z, yaw: 0 });
+    for (let i = 0; i < 1500 && (i < 30 || !room.miami.filled); i++) {
+      room.step();
+      if (i % 20 === 0) await new Promise((r) => setImmediate(r));
+    }
+    expect(room.miami.filled).toBe(true);
+    const cell = miamiCellOf(at.x, at.z);
+    expect(physics.hasZoneMesh('miami', furnitureCellKey(cell.cx, cell.cz))).toBe(true);
+    // Walks at (x, z) from 2.5 m off along (dx, dz); the nearest it came.
+    const walk = (x: number, z: number, dx: number, dz: number): number => {
+      const sim = room.sim;
+      const s = sim.players.get(p.id)!;
+      const face = Math.atan2(-dx, -dz);
+      sim.setPlayer(p.id, { x: x - dx * 2.5, y: s.y, z: z - dz * 2.5, vx: 0, vz: 0, yaw: face, vehicle: 0, health: MAX_HEALTH });
+      let closest = Infinity;
+      for (let t = 0; t < 90; t++) {
+        sim.applyInput(p.id, { seq: 20_000 + t, moveX: 0, moveZ: -1, yaw: face, buttons: 0 }, TICK_DT);
+        const q = sim.players.get(p.id)!;
+        closest = Math.min(closest, Math.hypot(q.x - x, q.z - z));
+      }
+      return closest;
+    };
+    // Along the band (travel's heading), so the walk meets only this group.
+    const [dx, dz] = [Math.sin(table.yaw), Math.cos(table.yaw)];
+    expect(walk(at.x, at.z, dx, dz)).toBeGreaterThan(0.3);
+    // A chair isn't solid: a walker crossing its spot (square to the line from the table) passes over it.
+    const chair = miamiToWorld(table.chairs[0]!.x, table.chairs[0]!.z);
+    const l = Math.hypot(chair.x - at.x, chair.z - at.z);
+    const [rx, rz] = [(chair.x - at.x) / l, (chair.z - at.z) / l];
+    expect(walk(chair.x, chair.z, -rz, rx)).toBeLessThan(0.2);
+    // A tight sidewalk's kerbside two-top is solid too (its own, smaller cylinder).
+    const row = odCafeTables(OCEAN_DRIVE_CAFES).filter((t) => t.kerbside);
+    const small = row.reduce((a, t) => (Math.hypot(t.x - table.x, t.z - table.z) < Math.hypot(a.x - table.x, a.z - table.z) ? t : a));
+    const sat = miamiToWorld(small.x, small.z);
+    const scell = miamiCellOf(sat.x, sat.z);
+    expect(physics.hasZoneMesh('miami', furnitureCellKey(scell.cx, scell.cz))).toBe(true);
+    expect(walk(sat.x, sat.z, Math.sin(small.yaw), Math.cos(small.yaw))).toBeGreaterThan(0.3);
+    room.removePlayer(p.id);
     room.dispose();
   }, 180_000);
 });

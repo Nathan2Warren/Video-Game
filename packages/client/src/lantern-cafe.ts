@@ -40,6 +40,7 @@ import {
   type Destruction,
 } from '@game/shared';
 import { drawnShare, hideFallenInstances, KeyedIndex, mergeKeyed, type KeyedRuns } from './keyed-mesh';
+import { CAFE_CHAIR, CAFE_CHAIR_FRAME, cafePartColour, cafeTableParts, type CafePart } from './cafe-furniture';
 
 /**
  * Caffè Lanterna's look (shared/world/lantern-cafe.ts has the plan and the collision): a Miami Deco espresso and gelato
@@ -73,7 +74,6 @@ const STONE_PANEL = 0xcca97a;
 const STONE_DARK = 0xa88a62;
 const STONE_LIP = 0xe6c99a;
 const SOIL = 0x3a2a1c;
-const BOUGAINVILLEA = 0xd8246f;
 /** The two potted plants inside: by the west window and in the back corner. */
 const INDOOR_POTS = [{ x: 14.2, z: -409.2, r: 0.45 }, { x: 36.0, z: -416.9, r: 0.4 }] as const;
 const WARM = 0xffd79a;
@@ -487,22 +487,25 @@ class Parts {
   }
 }
 
-function chair(p: Parts, x: number, z: number, yaw: number, seat: number, frame: number): void {
+/** Places a piece of café furniture (cafe-furniture.ts parts) turned `yaw` about (x, z). */
+function piece(p: Parts, parts: readonly CafePart[], x: number, z: number, yaw: number, seat: number, frame: number): void {
   const at = { x, z, yaw };
-  // The seat and back (the back on the far side from the table: local -z, since local +z faces the table's way).
-  p.box(0, 0.45, 0, 0.42, 0.04, 0.42, seat, { at, rough: 0.55 });
-  p.box(0, 0.72, -0.2, 0.4, 0.4, 0.035, seat, { at, rough: 0.55 });
-  for (const [dx, dz] of [[-0.18, -0.18], [0.18, -0.18], [-0.18, 0.18], [0.18, 0.18]] as const) p.box(dx, 0.22, dz, 0.03, 0.44, 0.03, frame, { at, rough: 0.45 });
+  for (const part of parts) {
+    const c = cafePartColour(part, seat, frame);
+    const [px, py, pz] = part.at;
+    if (part.shape === 'box') p.box(px, py, pz, part.size[0], part.size[1], part.size[2], c, { at, rough: part.rough, ...(part.metal ? { metal: part.metal } : {}) });
+    else if (part.shape === 'cyl') p.cyl(px, py, pz, part.rTop, part.rBottom, part.h, c, { at, rough: part.rough, ...(part.metal ? { metal: part.metal } : {}) }, part.seg);
+    else p.ball(px, py, pz, part.r, c, { at, rough: part.rough });
+  }
+}
+
+function chair(p: Parts, x: number, z: number, yaw: number, seat: number, frame: number): void {
+  piece(p, CAFE_CHAIR, x, z, yaw, seat, frame);
 }
 
 function bistroTable(p: Parts, t: CafeTable, chairs: boolean, seat: number): void {
-  p.cyl(t.x, 0.74, t.z, t.r, t.r, 0.035, MARBLE, { rough: 0.2 }, 18);
-  p.cyl(t.x, 0.37, t.z, 0.035, 0.035, 0.72, DARK, { metal: 0.6, rough: 0.4 }, 8);
-  p.cyl(t.x, 0.015, t.z, 0.2, 0.2, 0.03, DARK, { metal: 0.6, rough: 0.4 }, 14);
-  if (chairs) for (const c of t.chairs) chair(p, c.x, c.z, c.yaw, seat, 0x2a2a28);
-  // A little vase and a cup on each.
-  p.cyl(t.x, 0.83, t.z, 0.03, 0.04, 0.14, 0xe8e3d6, { rough: 0.3 }, 8);
-  p.ball(t.x, 0.93, t.z, 0.06, BOUGAINVILLEA, { rough: 0.8 });
+  piece(p, cafeTableParts(t.r), t.x, t.z, 0, seat, CAFE_CHAIR_FRAME);
+  if (chairs) for (const c of t.chairs) chair(p, c.x, c.z, c.yaw, seat, CAFE_CHAIR_FRAME);
 }
 
 function buildSolid(chunks: readonly Chunk[]): { geometry: THREE.BufferGeometry; runs: KeyedRuns | null } {
