@@ -406,6 +406,13 @@ describe('rooms', () => {
     const [beach] = MIAMI_SPAWNS;
     expect(night.miami.active).toBe(false);
     expect(night.miami.needsLoad(beach.x, beach.z)).toBe(true);
+    // As production's warm-up does before anyone joins (warmup.ts, miami-zone.ts prime): the zone's ground, seawall,
+    // crossing and mooring pieces worked out once a process. Without it the deadline also timed that one-off work
+    // (~300 ms locally, seconds on a busy runner), which no real join pays. It loads none of the buildings' data and
+    // leaves the zone asleep, so the join below still loads that and wakes the zone itself.
+    night.miami.prime();
+    expect(night.miami.active).toBe(false);
+    expect(night.miami.needsLoad(beach.x, beach.z)).toBe(true);
     const second = enter(server.url, a.room, '', PROTOCOL_VERSION, 'night', 'miami');
     const b = await second.hello();
     expect(b).toMatchObject({ room: a.room, mode: 'night', day: a.day, miamiData: MIAMI_DATA_HASH });

@@ -1,0 +1,366 @@
+{
+  "key": "victor",
+  "buildingId": "sb-w301712972",
+  "frame": "packet-local",
+  "gameName": "Hotel Vector",
+  "floors": 8,
+  "groundM": 3.84,
+  "floorToFloorM": 3.163,
+  "parapetM": 1.199,
+  "windowPattern": "punched",
+  "colours": {
+    "wall": "#ece4d1",
+    "trim": "#7c928c",
+    "accent": "#7c928c",
+    "glass": "#4d6873",
+    "frame": "#ece9e1",
+    "neon": "#27d3c3",
+    "porch": "#d8cfc0",
+    "awning": "#f1ede4",
+    "base": "#c9c4b8"
+  },
+  "groundUse": "restaurant",
+  "litShare": 0.29,
+  "rooftop": {
+    "units": 1,
+    "bulkhead": false
+  },
+  "faces": [
+    {
+      "edge": 5,
+      "bays": [
+        {
+          "w": 0,
+          "windows": [
+            "shopfront",
+            "pair",
+            "pair",
+            "pair",
+            "pair",
+            "pair",
+            "pair",
+            "pair"
+          ]
+        },
+        {
+          "w": 0,
+          "windows": [
+            "shopfront",
+            "pair",
+            "pair",
+            "pair",
+            "pair",
+            "pair",
+            "pair",
+            "pair"
+          ]
+        },
+        {
+          "w": 0,
+          "windows": [
+            "shopfront",
+            "pair",
+            "pair",
+            "pair",
+            "pair",
+            "pair",
+            "pair",
+            "pair"
+          ]
+        },
+        {
+          "w": 0,
+          "windows": [
+            "door",
+            "pair",
+            "pair",
+            "pair",
+            "pair",
+            "pair",
+            "pair",
+            "pair"
+          ]
+        },
+        {
+          "w": 0,
+          "windows": [
+            "shopfront",
+            "pair",
+            "pair",
+            "pair",
+            "pair",
+            "pair",
+            "pair",
+            "pair"
+          ]
+        },
+        {
+          "w": 0,
+          "windows": [
+            "shopfront",
+            "pair",
+            "pair",
+            "pair",
+            "pair",
+            "pair",
+            "pair",
+            "pair"
+          ]
+        }
+      ],
+      "features": [
+        {
+          "type": "eyebrow",
+          "storeys": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "out": 0.68,
+          "thick": 0.13,
+          "colour": "wall"
+        },
+        {
+          "type": "eyebrow",
+          "y": [
+            3.49
+          ],
+          "out": 0.8,
+          "thick": 0.16,
+          "colour": "trim"
+        },
+        {
+          "type": "crown",
+          "u0": 5.56,
+          "u1": 12.97,
+          "steps": [
+            {
+              "inset": 0,
+              "h": 0.8
+            }
+          ],
+          "colour": "wall"
+        },
+        {
+          "type": "fin",
+          "u": 12.56,
+          "w": 0.9,
+          "out": 1.1,
+          "y0": 4.14,
+          "y1": 28.68,
+          "shape": "plain",
+          "colour": "wall",
+          "neon": "neon"
+        },
+        {
+          "type": "canopy",
+          "u0": 9.21,
+          "u1": 12.41,
+          "y": 2.94,
+          "out": 2.6,
+          "thick": 0.45,
+          "colour": "wall",
+          "neon": "neon",
+          "sign": {
+            "text": "HOTEL VECTOR",
+            "colour": "neon"
+          }
+        },
+        {
+          "type": "neonLine",
+          "u0": 0.4,
+          "u1": 18.13,
+          "y": 3.59,
+          "out": 0.6,
+          "colour": "neon",
+          "day": "trim"
+        },
+        {
+          "type": "porch",
+          "out": 3.2,
+          "h": 0.3,
+          "rail": true,
+          "steps": true,
+          "cafe": 4,
+          "umbrellas": 2,
+          "umbrella": "#e4ddd0"
+        }
+      ]
+    },
+    {
+      "edge": 0,
+      "windows": [
+        "shopfront",
+        "pair",
+        "pair",
+        "pair",
+        "pair",
+        "pair",
+        "pair",
+        "pair"
+      ],
+      "spacing": 3.4,
+      "features": [
+        {
+          "type": "eyebrow",
+          "storeys": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "out": 0.45,
+          "thick": 0.12,
+          "colour": "wall"
+        }
+      ]
+    },
+    {
+      "edge": 1,
+      "windows": [
+        "shopfront",
+        "pair",
+        "pair",
+        "pair",
+        "pair",
+        "pair",
+        "pair",
+        "pair"
+      ],
+      "spacing": 3.4,
+      "features": [
+        {
+          "type": "eyebrow",
+          "storeys": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "out": 0.45,
+          "thick": 0.12,
+          "colour": "wall"
+        }
+      ]
+    },
+    {
+      "edge": 3,
+      "windows": [
+        "shopfront",
+        "pair",
+        "pair",
+        "pair",
+        "pair",
+        "pair",
+        "pair",
+        "pair"
+      ],
+      "spacing": 3.4,
+      "features": [
+        {
+          "type": "eyebrow",
+          "storeys": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "out": 0.45,
+          "thick": 0.12,
+          "colour": "wall"
+        }
+      ]
+    },
+    {
+      "edge": 4,
+      "windows": [
+        "none",
+        "single",
+        "single",
+        "single",
+        "single",
+        "single",
+        "single",
+        "single"
+      ],
+      "spacing": 4.6
+    },
+    {
+      "edge": 6,
+      "windows": [
+        "none",
+        "single",
+        "single",
+        "single",
+        "single",
+        "single",
+        "single",
+        "single"
+      ],
+      "spacing": 4.6
+    },
+    {
+      "edge": 7,
+      "windows": [
+        "shopfront",
+        "pair",
+        "pair",
+        "pair",
+        "pair",
+        "pair",
+        "pair",
+        "pair"
+      ],
+      "spacing": 3.4,
+      "features": [
+        {
+          "type": "eyebrow",
+          "storeys": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "out": 0.45,
+          "thick": 0.12,
+          "colour": "wall"
+        }
+      ]
+    }
+  ],
+  "defaultFace": {
+    "windows": "none"
+  },
+  "provenance": {
+    "roof": "measured",
+    "footprint": "measured",
+    "floors": "published",
+    "colours": "published",
+    "features": "estimated"
+  },
+  "refs": {
+    "photos": [
+      "https://commons.wikimedia.org/wiki/File:Hotel_Victor_(Miami_Beach).jpg",
+      "https://commons.wikimedia.org/wiki/File:Miami_Beach_-_Hotel_Victor_(2011).jpg",
+      "https://commons.wikimedia.org/wiki/File:Miami_Beach_-_Ocean_Drive_(2023).jpg",
+      "https://commons.wikimedia.org/wiki/File:Miami_Beach_-_Lummus_Park_and_hotels.jpg"
+    ],
+    "notes": "GENERATED by tools/miami/src/frontage.ts (generic Ocean Drive frontage, seeded by footprint id): replace with a photo-first record (MI6)."
+  }
+}

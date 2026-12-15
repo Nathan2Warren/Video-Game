@@ -2,6 +2,7 @@
  * The kit classifier (#1348, MI7; tools/miami/src/kit-classify.ts): coverage, the 100 spot checks, overrides and the
  * reserved list, determinism, kit.json kept current, and solid fabric (classifying adds no destruction state).
  */
+import { OCEAN_DRIVE_FRONTAGE } from '../../../packages/shared/src/world/miami/frontage-list.ts';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -29,6 +30,9 @@ const buildingIds = new Set(inputs.buildings.map((b) => b.id));
  * -r>). No photo was opened for these (Wikimedia and street imagery are blocked from the cloud box), so none is cited
  * as checked; every type rests on the data named here. The ticket's own named checks are all in.
  */
+/** Ocean Drive's generic frontage (frontage-list.ts): solid like a hero, typed by the kit rules. */
+const FRONTAGE = new Set(OCEAN_DRIVE_FRONTAGE.map((h) => h.buildingId));
+
 const SPOT_CHECKS: Record<string, readonly (readonly [id: string, type: KitType, why: string])[]> = {
   'south-beach': [
     ['sb-w237435610', 'gas-station', 'OSM "Chevron" (fuel brand), Overture gas_station, 4.9 m kiosk (ticket)'],
@@ -303,7 +307,8 @@ describe('kit classifier (#1348)', () => {
         if (id && buildingIds.has(id)) expect(byId.get(id)?.type, `${l.key} ${id}`).toBe('landmark');
       }
     }
-    for (const id of MIAMI_HERO_IDS) expect(byId.get(id)?.type, id).toBe('landmark');
+    // Hand-built heroes; Ocean Drive's generic frontage records stand in for the kit and keep their kit type.
+    for (const id of MIAMI_HERO_IDS) if (!FRONTAGE.has(id)) expect(byId.get(id)?.type, id).toBe('landmark');
     for (const r of inputs.overrides.reserved) expect(byId.get(r.id)?.type, r.id).toBe('landmark');
     for (const p of inputs.parts) if (p.buildingId && byId.get(p.buildingId)?.type === 'landmark') expect(byId.get(p.id)?.type, p.id).toBe('landmark');
   });
@@ -495,9 +500,9 @@ describe('kit fabric stays solid (SPEC-13-6, adjusted for F6 #1574)', () => {
     for (let b = 0; b < d.ids.length; b++) {
       const id = d.ids[b]!;
       expect(d.destructible[b], id).toBe(MIAMI_HERO_IDS.has(id) ? 0 : 1);
-      if (!d.destructible[b]) expect(byId.get(id)?.type, id).toBe('landmark');
+      if (!d.destructible[b] && !FRONTAGE.has(id)) expect(byId.get(id)?.type, id).toBe('landmark');
     }
-    for (const b of inputs.buildings) if (b.destructible === false) expect(byId.get(b.id)?.type, b.id).toBe('landmark');
+    for (const b of inputs.buildings) if (b.destructible === false && !FRONTAGE.has(b.id)) expect(byId.get(b.id)?.type, b.id).toBe('landmark');
   });
 
   it('ships no destruction field in the kit table, and no destruction code reads the kit', () => {

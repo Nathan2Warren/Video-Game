@@ -64,7 +64,7 @@ export interface DecoHeroesOptions {
   groundY?: (x: number, z: number) => number;
   /** Paints signs on a canvas (default when there's a DOM). Off: a plain stand-in texture (tests). */
   canvas?: boolean;
-  /** Waits between heroes so a build never holds one frame long (default: a macrotask). */
+  /** Waits between slices so a build never holds one frame long (default: a macrotask; the game's: build-pause.ts). */
   pause?: () => Promise<void>;
 }
 
@@ -671,6 +671,9 @@ export class DecoHeroesView {
     let count = 0;
     /** The lowest ground under the heroes (the night wash fades up from it). */
     let ground = opts.groundY ? Infinity : 0;
+    // One clock for the whole strip, not one per hotel: a pause after every record was a turn each whether or not the
+    // slice was spent, 57 of them on Ocean Drive, and a turn costs a frame or more where frames run late.
+    let slice = performance.now();
     for (const shipped of records) {
       const local = footprints.get(shipped.buildingId);
       if (!local) {
@@ -688,7 +691,6 @@ export class DecoHeroesView {
         this.batches.set(tile, { centres: [], detail: true, meshes: [] });
       }
       // A face at a time, pausing whenever a slice has run 6 ms, so no frame waits on a whole hotel.
-      let slice = performance.now();
       const steps = builder.addSteps(r, fp.outline, { atlas: atlas ?? PLAIN_ATLAS, halos: true, haloGain: this.ctx.bloom ? 0.6 : 1, ...(opts.groundY ? { groundY: opts.groundY } : {}) });
       while (!steps.next().done) {
         if (performance.now() - slice < 6) continue;
@@ -700,8 +702,6 @@ export class DecoHeroesView {
       const c = fp.outline.reduce((s, [x, z]) => [s[0] + x / fp.outline.length, s[1] + z / fp.outline.length], [0, 0]);
       this.batches.get(tile)!.centres.push([c[0]!, c[1]!]);
       count++;
-      await pause();
-      if (this.disposed) return;
     }
     // The rest (merging, the sign atlas, buffers, the materials' first compile) is split by pauses too, and the meshes
     // join the scene only once their shaders are built (ctx.compile), so Miami coming into range never holds a frame.

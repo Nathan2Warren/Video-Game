@@ -8,7 +8,8 @@
     "place-list": "tsx src/place-list.ts",
     "typecheck": "tsc -p tsconfig.json",
     "hash": "node --experimental-strip-types --no-warnings src/data-hash.ts",
-    "kit": "tsx src/kit-classify.ts"
+    "kit": "tsx src/kit-classify.ts",
+    "frontage": "tsx src/frontage.ts"
   },
   "devDependencies": {
     "@types/node": "^22.19.0",

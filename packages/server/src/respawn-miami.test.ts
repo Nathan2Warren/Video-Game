@@ -4,6 +4,7 @@ import {
   MIAMI_CHANNEL, MIAMI_LANDS, MIAMI_SEA, MIAMI_SPAWNS, MIAMI_ZONE_REACH, miamiDistance, miamiToWorld,
   RESPAWN_TICKS, TICK_DT, tileAt, tileKey, WATER_LEVEL,
 } from '@game/shared';
+import { BlockoutColliders } from '@game/shared/miami-blockout-physics';
 import { Room } from './room';
 
 type Point = { x: number; z: number };
@@ -43,6 +44,12 @@ describe('Miami respawn after damage', () => {
     }
     room.sim.setPlayer(player, { x, z, y: aboard ? WATER_LEVEL : 0, yaw: 0, vx: 0, vz: 0, vehicle, health: MAX_HEALTH });
     expect(room.combat.hurt(player, MAX_HEALTH * 2, room.tick)).toBe(true);
+  }
+
+  /** A second player 30 m off the stand keeps the zone awake, so update's background fill runs before the respawn. */
+  function bystander(stand: Point): void {
+    const other = room.addPlayer().id;
+    room.sim.setPlayer(other, { x: stand.x, z: stand.z - 30, y: 0, yaw: 0, vx: 0, vz: 0, vehicle: 0, health: MAX_HEALTH });
   }
 
   function beforeRespawn(): void {
@@ -191,10 +198,46 @@ describe('Miami respawn after damage', () => {
     beforeRespawn();
     const fill = vi.spyOn(room.sim.physics, 'fillZone').mockImplementationOnce((_zone, _at, _budget, _now, _reach, cap) => {
       expect(cap).toBe(40);
+      room.sim.physics.zoneHeld = true;
       return cap!;
     });
     room.step();
     expect(fill).toHaveBeenCalledOnce();
+    expect(isDead(room.state(id)!)).toBe(true);
+    room.step();
+    checkMiami(nearest(sea));
+  });
+
+  it('places the player when the tick\'s background fill overran the shared cap but the stand is already built', async () => {
+    // #1864: update's fill can overrun the immediate triangle cap by a part. A respawn whose own pieces are all made
+    // must not wait on caps the background spent.
+    await room.prepareStart('miami');
+    const stand = nearest(sea);
+    bystander(stand);
+    kill(sea);
+    beforeRespawn();
+    expect(room.miami.wakeFor(stand.x, stand.z)).toBe(true);
+    const build = vi.spyOn(BlockoutColliders.prototype, 'build').mockImplementationOnce((_physics, _at, _budget, _now, _reach, cap) => {
+      expect(cap).toBe(300);
+      return cap! + 48;
+    });
+    room.step();
+    expect(build.mock.calls.length).toBeGreaterThan(1);
+    checkMiami(stand);
+  });
+
+  it('still defers placement when a building piece of the stand itself is cut off by the spent cap', async () => {
+    await room.prepareStart('miami');
+    bystander(nearest(sea));
+    kill(sea);
+    beforeRespawn();
+    const respawned = vi.spyOn(BlockoutColliders.prototype, 'build');
+    respawned.mockImplementationOnce((_physics, _at, _budget, _now, _reach, cap) => cap! + 48).mockImplementationOnce(function (this: BlockoutColliders) {
+      this.held = true;
+      return 0;
+    });
+    room.step();
+    expect(respawned).toHaveBeenCalledTimes(2);
     expect(isDead(room.state(id)!)).toBe(true);
     room.step();
     checkMiami(nearest(sea));

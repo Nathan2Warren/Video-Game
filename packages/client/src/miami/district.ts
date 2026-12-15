@@ -104,6 +104,7 @@ export class District {
   buildAll(): boolean {
     for (const job of this.jobs) drain(job);
     this.jobs.length = 0;
+    this.heroes?.buildAll();
     this.setNight(this.night);
     return !this.building;
   }

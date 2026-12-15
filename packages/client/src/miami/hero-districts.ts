@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { HERO_DISTRICTS, type HeroDistrict, type HeroEntry } from '@game/shared/miami-hero-records';
 import { MIAMI_TILE, tileCentre, type FacadeShape } from '@game/shared/miami-heroes';
+import { BuildPause } from './build-pause';
 import { DecoHeroesView, type DecoContext, type DecoHeroesOptions } from './deco-heroes-view';
 
 interface Resident {
@@ -9,7 +10,7 @@ interface Resident {
   error?: string;
 }
 
-function districtOptions(entries: readonly HeroEntry[], preview: boolean): DecoHeroesOptions {
+function districtOptions(entries: readonly HeroEntry[], preview: boolean, pause: () => Promise<void>): DecoHeroesOptions {
   const footprints = new Map(entries.map(({ footprint }) => [footprint.id, footprint]));
   const tileById = new Map(entries.map(({ record, tile }) => [record.buildingId, tile]));
   const records = entries.map(({ record }) => record);
@@ -22,7 +23,7 @@ function districtOptions(entries: readonly HeroEntry[], preview: boolean): DecoH
       else records.push(r);
     }
   }
-  return { records, tileById, footprints: async () => footprints };
+  return { records, tileById, footprints: async () => footprints, pause };
 }
 
 /** Demand-load the district containing a nearby hero. Only the baked grid decides who owns a record. */
@@ -31,18 +32,24 @@ export class HeroDistricts {
   private readonly residents = new Map<HeroDistrict, Resident>();
   private readonly districts;
   private disposed = false;
+  /** The builds' pauses: each frame lets them on, and buildAll drops them. */
+  private readonly pauses: BuildPause;
+  private inFlight = 0;
 
   constructor(
     private readonly ctx: DecoContext,
     sources: readonly HeroDistrict[] = HERO_DISTRICTS,
     private readonly track?: (work: Promise<void>) => void,
+    pauses = new BuildPause(),
   ) {
+    this.pauses = pauses;
     this.group.name = 'miami-hero-districts';
     this.districts = sources.map((source) => ({ source, centres: source.tiles.map(tileCentre) }));
   }
 
   update(x: number, z: number): void {
     if (this.disposed) return;
+    this.pauses.frame();
     for (const { source, centres } of this.districts) {
       const current = this.residents.get(source);
       const radius = (this.ctx.tier === 'low' ? 800 : 1200) + (current ? 300 : 0);
@@ -72,17 +79,33 @@ export class HeroDistricts {
 
   private async build(source: HeroDistrict, current: Resident): Promise<void> {
     // A rapid return can create a different resident while the first request is in flight.
+    this.inFlight++;
     try {
       const entries = await source.load();
       if (this.residents.get(source) !== current) return;
-      const view = new DecoHeroesView(this.ctx, districtOptions(entries, source === this.districts[0]?.source));
+      const view = new DecoHeroesView(this.ctx, districtOptions(entries, source === this.districts[0]?.source, this.pauses.wait));
       current.view = view;
       this.group.add(view.group);
       await view.ready;
     } catch (error) {
       current.error = String(error);
       console.warn('Miami hero district failed to load', source.id, error);
+    } finally {
+      if (--this.inFlight === 0) this.pauses.rush(false);
     }
+  }
+
+  /** True while a district's hotels are loading or building. */
+  get building(): boolean {
+    return this.inFlight > 0;
+  }
+
+  /**
+   * Debug capture only: the builds in flight run on without pausing (what they read and compile is still awaited), so a
+   * caller polling District.buildAll isn't waiting on a hundred timer turns between software-rendered frames.
+   */
+  buildAll(): void {
+    if (this.inFlight > 0) this.pauses.rush(true);
   }
 
   get ready(): Promise<unknown> {

@@ -169,6 +169,8 @@ export class FurnitureColliders {
   /** Cells of loaded tiles not added yet. */
   private readonly waiting: SolidCell[] = [];
   private scratch = new Float64Array(0);
+  /** Whether the last build stopped on a missing piece within its `now` reach (its `cap` ran out), not for want of one. */
+  held = false;
 
   /** `field`: Miami's ground heights (ground.ts; groundFieldOf the layout's lands), which the items stand on. */
   constructor(
@@ -224,6 +226,7 @@ export class FurnitureColliders {
    * and every missing cell within `now` m of a point, up to `cap` triangles in all. Returns the triangles.
    */
   build(physics: ZoneMeshHost, points: Iterable<{ x: number; z: number }>, budget: number, now = 0, reach = Infinity, cap = Infinity): number {
+    this.held = false;
     if (!this.sync(physics) || !physics.zoneOpen('miami')) return 0;
     const at = [...points];
     for (const tile of this.residency.want(at, Math.max(reach, now))) {
@@ -247,7 +250,10 @@ export class FurnitureColliders {
       for (let i = 0; i < n; i++) if (d[i]! < Infinity && (k < 0 || d[i]! < d[k]!)) k = i;
       if (k < 0) break;
       const cell = waiting[k]!;
-      if (d[k]! >= now2 ? spent + cell.triangles > budget && (spent > 0 || budget <= 0) : spent >= cap) break;
+      if (d[k]! >= now2 ? spent + cell.triangles > budget && (spent > 0 || budget <= 0) : spent >= cap) {
+        this.held = d[k]! < now2;
+        break;
+      }
       d[k] = Infinity;
       taken++;
       if (physics.addZoneMesh('miami', furnitureCellMesh(this.r, cell.key, cell.items, this.field))) spent += cell.triangles;

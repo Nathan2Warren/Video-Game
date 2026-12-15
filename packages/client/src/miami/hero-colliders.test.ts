@@ -189,7 +189,9 @@ describe("Miami's hero colliders match what is drawn (issue #1573)", () => {
       const kinds = new Set<HeroSolidKind>(solids.map((s) => s.kind));
       expect(kinds.has('mass'), r.key).toBe(true);
       expect(kinds.has('parapet'), r.key).toBe(true);
-      expect(kinds.has('porch') || kinds.has('deck'), r.key).toBe(true);
+      // A porch or deck the record draws is stood on (Ocean Drive's generic frontage has buildings with neither).
+      const terrace = (r.faces ?? []).some((f) => (f.features ?? []).some((ft) => ft.type === 'porch')) || (r.site ?? []).some((s) => s.type === 'deck');
+      expect(kinds.has('porch') || kinds.has('deck'), r.key).toBe(terrace);
       // Every riser a walker meets on the way up is one the controller climbs (autostep 0.3 m).
       for (const s of solids.filter((x) => x.kind === 'step')) expect(s.y1, r.key).toBeLessThan(0.45);
     }

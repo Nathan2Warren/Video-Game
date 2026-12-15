@@ -1,0 +1,277 @@
+{
+  "key": "tides",
+  "buildingId": "sb-w435564762",
+  "frame": "packet-local",
+  "gameName": "The Tydes",
+  "floors": 10,
+  "groundM": 3.95,
+  "floorToFloorM": 3.532,
+  "parapetM": 1.202,
+  "windowPattern": "punched",
+  "colours": {
+    "wall": "#e7dbc3",
+    "trim": "#b1a07d",
+    "accent": "#b1a07d",
+    "glass": "#4d6873",
+    "frame": "#ece9e1",
+    "neon": "#ff6a3d",
+    "porch": "#d8cfc0",
+    "awning": "#f1ede4",
+    "base": "#c9c4b8"
+  },
+  "groundUse": "restaurant",
+  "litShare": 0.33,
+  "rooftop": {
+    "units": 1,
+    "bulkhead": false
+  },
+  "faces": [
+    {
+      "edge": 3,
+      "bays": [
+        {
+          "w": 0,
+          "windows": [
+            "shopfront",
+            "single",
+            "single",
+            "single",
+            "single",
+            "single",
+            "single",
+            "single",
+            "single",
+            "single"
+          ]
+        },
+        {
+          "w": 0,
+          "windows": [
+            "shopfront",
+            "single",
+            "single",
+            "single",
+            "single",
+            "single",
+            "single",
+            "single",
+            "single",
+            "single"
+          ]
+        },
+        {
+          "w": 0,
+          "windows": [
+            "shopfront",
+            "single",
+            "single",
+            "single",
+            "single",
+            "single",
+            "single",
+            "single",
+            "single",
+            "single"
+          ]
+        },
+        {
+          "w": 0,
+          "windows": [
+            "shopfront",
+            "single",
+            "single",
+            "single",
+            "single",
+            "single",
+            "single",
+            "single",
+            "single",
+            "single"
+          ]
+        },
+        {
+          "w": 0,
+          "windows": [
+            "door",
+            "single",
+            "single",
+            "single",
+            "single",
+            "single",
+            "single",
+            "single",
+            "single",
+            "single"
+          ]
+        },
+        {
+          "w": 0,
+          "windows": [
+            "shopfront",
+            "single",
+            "single",
+            "single",
+            "single",
+            "single",
+            "single",
+            "single",
+            "single",
+            "single"
+          ]
+        },
+        {
+          "w": 0,
+          "windows": [
+            "shopfront",
+            "single",
+            "single",
+            "single",
+            "single",
+            "single",
+            "single",
+            "single",
+            "single",
+            "single"
+          ]
+        },
+        {
+          "w": 0,
+          "windows": [
+            "shopfront",
+            "single",
+            "single",
+            "single",
+            "single",
+            "single",
+            "single",
+            "single",
+            "single",
+            "single"
+          ]
+        }
+      ],
+      "features": [
+        {
+          "type": "eyebrow",
+          "storeys": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9
+          ],
+          "out": 0.67,
+          "thick": 0.13,
+          "colour": "wall"
+        },
+        {
+          "type": "eyebrow",
+          "y": [
+            3.6
+          ],
+          "out": 0.71,
+          "thick": 0.16,
+          "colour": "trim"
+        },
+        {
+          "type": "crown",
+          "u0": 9.67,
+          "u1": 17.67,
+          "steps": [
+            {
+              "inset": 0,
+              "h": 0.6
+            },
+            {
+              "inset": 0.8,
+              "h": 0.5
+            }
+          ],
+          "colour": "wall"
+        },
+        {
+          "type": "canopy",
+          "u0": 13.78,
+          "u1": 16.98,
+          "y": 3.05,
+          "out": 2.6,
+          "thick": 0.45,
+          "colour": "wall",
+          "neon": "neon",
+          "sign": {
+            "text": "THE TYDES",
+            "colour": "neon"
+          }
+        },
+        {
+          "type": "porch",
+          "out": 3.2,
+          "h": 0.3,
+          "rail": true,
+          "steps": true,
+          "cafe": 6,
+          "umbrellas": 3,
+          "umbrella": "#2e6f62"
+        }
+      ]
+    },
+    {
+      "edge": 1,
+      "windows": [
+        "shopfront",
+        "single",
+        "single",
+        "single",
+        "single",
+        "single",
+        "single",
+        "single",
+        "single",
+        "single"
+      ],
+      "spacing": 3.4,
+      "features": [
+        {
+          "type": "eyebrow",
+          "storeys": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9
+          ],
+          "out": 0.45,
+          "thick": 0.12,
+          "colour": "wall"
+        }
+      ]
+    }
+  ],
+  "defaultFace": {
+    "windows": "none"
+  },
+  "provenance": {
+    "roof": "measured",
+    "footprint": "measured",
+    "floors": "published",
+    "colours": "published",
+    "features": "estimated"
+  },
+  "refs": {
+    "photos": [
+      "https://commons.wikimedia.org/wiki/File:Miami_Beach_-_The_Tides_Hotel.jpg",
+      "https://commons.wikimedia.org/wiki/File:Miami_Beach_-_The_Tides_(2011).jpg",
+      "https://commons.wikimedia.org/wiki/File:Miami_Beach_-_Ocean_Drive_(2023).jpg",
+      "https://commons.wikimedia.org/wiki/File:Miami_Beach_-_Lummus_Park_and_hotels.jpg"
+    ],
+    "notes": "GENERATED by tools/miami/src/frontage.ts (generic Ocean Drive frontage, seeded by footprint id): replace with a photo-first record (MI6)."
+  }
+}

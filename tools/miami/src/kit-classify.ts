@@ -21,6 +21,7 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { KIT_ERAS, KIT_RULES, KIT_STOREFRONTS, KIT_TYPE_VARIANTS, KIT_TYPES, KIT_VARIANTS, type KitEra, type KitRule, type KitType } from '../../../packages/shared/src/world/miami/kit.ts';
 import { MIAMI_HEROES } from '../../../packages/shared/src/world/miami/hero-list.ts';
+import { OCEAN_DRIVE_FRONTAGE } from '../../../packages/shared/src/world/miami/frontage-list.ts';
 import { MIAMI_STATIONS } from '../../../packages/shared/src/world/miami/stations.ts';
 import { MIAMI_DATA_DIR, MIAMI_DATA_FRAME, readLocal, type MiamiBuilding, type MiamiBuildingPart, type Pt } from './data.ts';
 
@@ -440,7 +441,9 @@ export function loadKitInputs(): KitInputs {
   for (const v of night.items) {
     if (v.siteSource === 'osm-footprint' && v.level === 'street' && v.buildingId && (roof.get(v.buildingId) ?? Infinity) <= NIGHTLIFE_OWN_MAX_ROOF_M) own(v.buildingId, `nightlife.json ${v.key}`);
   }
-  for (const h of MIAMI_HEROES) own(h.buildingId, `hero ${h.key}`);
+  // Ocean Drive's generic frontage records (frontage-list.ts) stand in for the kit until #1349: they keep their kit type.
+  const frontage = new Set(OCEAN_DRIVE_FRONTAGE.map((h) => h.buildingId));
+  for (const h of MIAMI_HEROES) if (!frontage.has(h.buildingId)) own(h.buildingId, `hero ${h.key}`);
   for (const s of MIAMI_STATIONS) own(s.buildingId, `station ${s.key}`);
   // Island landmarks are site points with an uncertainty (#1336): the footprint holding the point, for the roles that
   // are buildings, when the point is sure enough to name one footprint (or the footprint's own name agrees, as Cruise

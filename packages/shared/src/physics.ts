@@ -1567,6 +1567,8 @@ export class PhysicsWorld {
   private zoneOpens = 0;
   /** fillZone's distances, kept between calls. */
   private zoneScratch = new Float64Array(0);
+  /** Whether the last fillZone stopped on a missing piece within its `now` reach (its `cap` ran out), not for want of one. */
+  zoneHeld = false;
 
   /**
    * Opens a zone (docs/MIAMI-ISLAND.md: the room's MiamiZone when a player comes near, the client's prediction world
@@ -1622,6 +1624,7 @@ export class PhysicsWorld {
    * or two, and a place link's start) up to `cap` in all. Returns the cost spent.
    */
   fillZone(zone: NonNullable<Land['zone']>, points: Iterable<{ x: number; z: number }>, budget: number, now = 0, reach = Infinity, cap = Infinity): number {
+    this.zoneHeld = false;
     const open = this.zonesOpen.get(zone);
     if (!open) return 0;
     const at = [...points];
@@ -1653,7 +1656,10 @@ export class PhysicsWorld {
       for (let i = 0; i < n; i++) if (d[i]! < Infinity && (k < 0 || d[i]! < d[k]!)) k = i;
       if (k < 0) break;
       const piece = waiting[k]!;
-      if (d[k]! >= now2 ? spent + piece.cost > budget && (spent > 0 || budget <= 0) : spent >= cap) break;
+      if (d[k]! >= now2 ? spent + piece.cost > budget && (spent > 0 || budget <= 0) : spent >= cap) {
+        this.zoneHeld = d[k]! < now2;
+        break;
+      }
       d[k] = Infinity;
       const list = open.made.get(open.tileOf.get(piece)!)!;
       const before = list.length;

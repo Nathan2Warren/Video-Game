@@ -318,6 +318,8 @@ export class BlockoutColliders {
   /** build's distances and mesh buffers, kept between calls. */
   private buffers: MeshScratch | null = null;
   private scratch = new Float64Array(0);
+  /** Whether the last build stopped on a missing piece within its `now` reach (its `cap` ran out), not for want of one. */
+  held = false;
   /** Each building's parts: the first's index in `parts` and how many (two numbers a building). */
   private readonly span: Int32Array;
   /** Buildings left out of their parts (exclude), and how many of each part's are. */
@@ -463,6 +465,7 @@ export class BlockoutColliders {
    * within `now` m of a point, up to `cap` triangles in all. Returns the triangles.
    */
   build(physics: ZoneMeshHost, points: Iterable<{ x: number; z: number }>, budget: number, now = 0, reach = Infinity, cap = Infinity): number {
+    this.held = false;
     if (!this.sync(physics) || !physics.zoneOpen('miami')) return 0;
     const at = [...points];
     for (const tile of this.residency.want(at, Math.max(reach, now))) {
@@ -488,7 +491,10 @@ export class BlockoutColliders {
       for (let i = 0; i < n; i++) if (d[i]! < Infinity && (k < 0 || d[i]! < d[k]!)) k = i;
       if (k < 0) break;
       const part = waiting[k]!;
-      if (d[k]! >= now2 ? spent + part.triangles > budget && (spent > 0 || budget <= 0) : spent >= cap) break;
+      if (d[k]! >= now2 ? spent + part.triangles > budget && (spent > 0 || budget <= 0) : spent >= cap) {
+        this.held = d[k]! < now2;
+        break;
+      }
       d[k] = Infinity;
       taken++;
       // (A part whose buildings are all excluded makes no mesh: it is taken all the same.)

@@ -4,6 +4,7 @@ import { uniform } from 'three/tsl';
 import { HERO_DISTRICTS, type HeroDistrict, type HeroEntry } from '@game/shared/miami-hero-records';
 import { MIAMI_SPOTS } from '../../../shared/src/world/miami/map-points';
 import { MIAMI_TILE, tileKey, tileOf } from '../../../shared/src/world/miami/grid';
+import { BuildPause } from './build-pause';
 import { HeroDistricts } from './hero-districts';
 
 const ctx = { tier: 'low', bloom: false, kit: { material: () => new THREE.MeshStandardNodeMaterial(), night: uniform(0) } } as const;
@@ -143,5 +144,49 @@ describe('Miami hero districts', () => {
     view.update(ocean.x, ocean.z);
     expect(releases).toHaveLength(2);
     expect(view.group.children).toHaveLength(0);
+  });
+  // Regression (#1864): Ocean Drive went from 8 facades to 57 and Miami's perf views never finished building. The build
+  // paused on timers alone, and software-rendered frames let a timer through only every few frames.
+  describe('a strip of facades where timers are starved', () => {
+    const turn = () => new Promise<void>((done) => setImmediate(done));
+    const source = HERO_DISTRICTS.find((d) => d.id === 'south-beach')!;
+
+    it('builds on the frames alone', async () => {
+      vi.stubGlobal('document', undefined);
+      const rows = await source.load();
+      expect(rows.length).toBeGreaterThan(50);
+      const pauses = new BuildPause(() => {});
+      const view = new HeroDistricts(ctx, [source], undefined, pauses);
+      let frames = 0;
+      let paused = 0;
+      do {
+        view.update(ocean.x, ocean.z);
+        await turn();
+        paused += pauses.paused;
+      } while (view.building && ++frames < 5000);
+      expect(view.building).toBe(false);
+      expect(paused, 'the build paused between slices').toBeGreaterThan(0);
+      expect(view.problems).toEqual([]);
+      expect(view.heroes).toBe(rows.length);
+      view.dispose();
+    });
+
+    it('builds whole when asked to, with no frame or timer turn, then pauses again', async () => {
+      vi.stubGlobal('document', undefined);
+      const rows = await source.load();
+      const pauses = new BuildPause(() => {});
+      const view = new HeroDistricts(ctx, [source], undefined, pauses);
+      view.update(ocean.x, ocean.z);
+      await turn();
+      expect(view.building).toBe(true);
+      expect(pauses.paused, 'paused after its first slice').toBe(1);
+      view.buildAll();
+      await view.ready;
+      expect(view.building).toBe(false);
+      expect(view.heroes).toBe(rows.length);
+      void pauses.wait();
+      expect(pauses.paused, 'the next build pauses again').toBe(1);
+      view.dispose();
+    });
   });
 });

@@ -51,6 +51,9 @@ test('two players start on Ocean Drive, Miami wakes, and a hotel wall stops a wa
   // (56.9, -343): its outward normal is (0.9815, 0.1929). (Head straight west instead and the walk slides off its
   // corner into the 2.5 m alley beside it, as it should.)
   const face = (p: { x: number; z: number }) => (p.x - (OX + 54.6)) * 0.9815 + (p.z - (OZ - 331.3)) * 0.1929;
+  // Since the frontage facades (#1864) the hotel (Starlight, assets/miami/facades/od-w380861941.json) has a railed
+  // porch 3.2 m out from that face: the walk stops at its rail, the hotel's outermost solid.
+  const PORCH = 3.2;
   await game(a, (g) => g.setYaw(Math.atan2(0.9815, 0.1929)));
   await game(a, (g) => { g.press('KeyW', true); g.press('ShiftLeft', true); });
   let last = face(start);
@@ -67,11 +70,11 @@ test('two players start on Ocean Drive, Miami wakes, and a hotel wall stops a wa
   await game(a, (g) => { g.press('KeyW', false); g.press('ShiftLeft', false); });
 
   const self = (await game(a, (g) => g.self))!;
-  // Stopped at the wall (the body's half-width out from it), not inside or through, and never inside on the way (a
-  // walk through and a snap back out).
-  expect(face(self)).toBeGreaterThan(0);
-  expect(face(self)).toBeLessThan(1);
-  expect(least).toBeGreaterThan(0);
+  // Stopped at the porch rail (the body's half-width out from it), not inside or through, and never inside on the way
+  // (a walk through and a snap back out).
+  expect(face(self)).toBeGreaterThan(PORCH);
+  expect(face(self)).toBeLessThan(PORCH + 1);
+  expect(least).toBeGreaterThan(PORCH);
   // The other player sees the walker there too (the server's wall), give or take the interpolation.
   await expect
     .poll(async () => {

@@ -188,6 +188,12 @@ Views: `front`, `corner-left`, `corner-right`, `aerial`, `street`, framed on the
 
 In the browser: `http://localhost:5173/?at=<x>,<z>,<yaw>&quality=low&time=22`.
 
+## Ocean Drive's generic frontage
+
+Every building on Ocean Drive's west side (5th to 15th Street) that has no hand-built record has a generated one: `pnpm --filter @game/miami frontage` (`tools/miami/src/frontage.ts`) writes `assets/miami/facades/<key>.json` and `packages/shared/src/world/miami/frontage-list.ts` (spread into `MIAMI_HEROES`; add new ids to `MIAMI_HERO_IDS` by hand, the script prints them), then run the usual steps (`hero-footprints`, `grid.py`, `blockout.py`, `miami:lamps`, `miami:trees`, `miami:hash`, `kit`). Each record is seeded by its footprint id: storeys fitted to the LiDAR roof (uppers 2.8 to 4.2 m), white and cream walls from the facade-row palette (the landmark row's colours and floors where there is one), eyebrows, a speed-line band, a stepped crown, a plain neon-edged fin, a canopy or parapet name sign (parody names: landmarks.json `gameName`, else the script's `NAMES`), a railed porch café where the sidewalk is deep enough, windows on faces seen from a street, blank party and back walls. The kit classifier's `condo-slab` buildings get ribbon glass and balcony bands instead of Deco relief, and keep their kit type in `kit.json` (they stand in for #1349's kit).
+
+A generated record's `refs.notes` starts with `GENERATED`. A photo-first record (MI6) replaces it: write the hand record under the landmark key, and the script leaves that building out of its list from then on (it never overwrites a record without the mark). Their signs stay small (3 m canopies, 0.5 m parapet letters) so South Beach's signs fit one 2048 x 1024 atlas; per-tile atlases are due before the photo-first rebuilds add big signs.
+
 ## Limits (what the kit doesn't do yet)
 
 - Stacked massing is by `volumes` (wings bounded by outline vertices and a chord, blocks on a roof). A setback that doesn't fall on outline vertices still needs a bay `top` below the roof, whose terrace sits under the roof's edge (reads as a loggia). Face features (signs, neon lines) can reach a block's walls by `out` (negative, measured from the face's plane); bands and eyebrows can't.

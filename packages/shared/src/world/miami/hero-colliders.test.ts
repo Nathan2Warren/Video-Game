@@ -100,19 +100,19 @@ describe("Miami's hero colliders as zone parts (issue #1573)", () => {
     const colliders = new BlockoutColliders(d, heroPartsOf(heroes));
     expect(colliders.meshCount).toBe(partsOf(d).length + heroPartsOf(heroes).length + bayfrontParts(d, null).length);
     physics.openZone('miami');
-    // Round Ocean Drive's hotels: every hero part comes with the first fill within `now`.
-    colliders.build(physics, [OCEAN_DRIVE], 0, 700);
+    // Round Ocean Drive's hotels (5th to 15th Street, all within 800 m of 10th): every hero part comes with the first fill within `now`.
+    colliders.build(physics, [OCEAN_DRIVE], 0, 800);
     for (const p of heroPartsOf(heroes)) expect(physics.hasZoneMesh('miami', p.key), `${p.heroId} ${p.key}`).toBe(true);
     // Not twice.
     const count = physics.zoneMeshCount('miami');
-    colliders.build(physics, [OCEAN_DRIVE], 0, 700);
+    colliders.build(physics, [OCEAN_DRIVE], 0, 800);
     expect(physics.zoneMeshCount('miami')).toBe(count);
     physics.freeZone('miami');
     for (const p of heroPartsOf(heroes)) expect(physics.hasZoneMesh('miami', p.key)).toBe(false);
     expect(physics.colliderCount).toBe(before);
     // And again on the next wake.
     physics.openZone('miami');
-    colliders.build(physics, [OCEAN_DRIVE], 0, 700);
+    colliders.build(physics, [OCEAN_DRIVE], 0, 800);
     for (const p of heroPartsOf(heroes)) expect(physics.hasZoneMesh('miami', p.key)).toBe(true);
     physics.dispose();
   });

@@ -452,8 +452,9 @@ export class MiamiZone {
     this.postsLeft -= lamps;
     this.trunksLeft -= trees;
     this.furnitureLeft -= street;
-    // With zero background budget, only exhausting a cap can leave an immediate piece unbuilt.
-    return this.groundLeft > 0 && this.trianglesLeft > 0 && this.postsLeft > 0 && this.trunksLeft > 0 && this.furnitureLeft > 0;
+    // Done when no builder stopped on one of the points' own immediate pieces. A cap already spent (update's fill can
+    // overrun it by a piece the same tick) only holds a respawn up if something within its reach is still missing.
+    return !this.physics.zoneHeld && !this.colliders?.held && !this.lamps?.held && !this.trees?.held && !this.furniture?.held;
   }
 
   /**
