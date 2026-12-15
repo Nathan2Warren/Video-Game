@@ -8,6 +8,7 @@ import type { MiamiMaterials } from './miami-view';
 import type { CrossingsView } from './crossings-view';
 import type { HeroDistricts } from './hero-districts';
 import { MiamiFurnitureView } from './furniture-view';
+import type { LincolnView } from './lincoln-view';
 import type { BayfrontParkView } from './bayfront-park-view';
 import type { MarinaView } from './marina-view';
 import type { StationsView } from './stations-view';
@@ -59,6 +60,7 @@ export class District {
   oceanDrive: OceanDriveStreetView | null = null;
   cafes: OceanDriveCafesView | null = null;
   rescue: RescueHqView | null = null;
+  lincoln: LincolnView | null = null;
   park: BayfrontParkView | null = null;
   marina: MarinaView | null = null;
   roads: CrossingsView | null = null;
@@ -127,6 +129,7 @@ export class District {
     }
     this.heroes?.update(camera.position.x, camera.position.z);
     this.furniture?.update(camera.position.x, camera.position.z);
+    this.lincoln?.update(camera);
     this.park?.update(camera);
     this.marina?.update(camera);
     this.lamps?.update(camera.position.x, camera.position.z);
@@ -141,6 +144,7 @@ export class District {
     this.furniture?.setNight(value);
     this.lamps?.setNight(value);
     this.roads?.setNight(value);
+    this.lincoln?.setNight(value);
     this.park?.setNight(value);
     this.marina?.setNight(value);
     this.rescue?.setNight(value);
@@ -158,6 +162,7 @@ export class District {
     this.lamps?.dispose();
     this.trees?.dispose();
     this.roads?.dispose();
+    this.lincoln?.dispose();
     this.park?.dispose();
     this.marina?.dispose();
     this.deck?.dispose();

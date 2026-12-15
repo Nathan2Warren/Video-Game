@@ -1,3 +1,4 @@
+import { lincolnParts } from '@game/shared/miami-lincoln';
 import { bayfrontParts } from '@game/shared/miami-bayfront';
 import { shippedHeroParts } from '@game/shared/miami-heroes';
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -57,7 +58,7 @@ describe("the zone owns Miami's polygon destruction", () => {
     // Every part of the tiles loaded round the visitor (per-tile residency, F4 #1572), and not all of Miami's.
     const loaded = new Set((room.miami as unknown as { colliders: BlockoutColliders }).colliders.loadedTiles().map((t) => t.key));
     expect(loaded.size).toBeGreaterThan(0);
-    expect(meshes).toBe([...blockoutColliderParts(MIAMI), ...shippedHeroParts(), ...bayfrontParts(MIAMI, null)].filter((part) => loaded.has(part.tile)).length);
+    expect(meshes).toBe([...blockoutColliderParts(MIAMI), ...shippedHeroParts(), ...bayfrontParts(MIAMI, null), ...lincolnParts(MIAMI, null)].filter((part) => loaded.has(part.tile)).length);
     expect(meshes).toBeLessThan(new BlockoutColliders(MIAMI, shippedHeroParts()).meshCount);
 
     // A rocket on its wall, another on the tower's: both cut, both damaged.

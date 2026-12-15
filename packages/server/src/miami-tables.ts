@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { inflateRaw } from 'node:zlib';
 import { liveGroundField, withMiamiGround, type BlockLayout, type LiveGroundField } from '@game/shared';
-import { MiamiGroundStore, readMiamiFurniture, readMiamiLamps, readMiamiTable, readMiamiTrees, type Inflate, type MiamiFurnitureRecords, type MiamiLampRecords, type MiamiTreeRecords, type MiamiTableEntry, type MiamiTableFile, type MiamiTableId } from '@game/shared/miami-tables';
+import { MiamiGroundStore, readMiamiFurniture, placeLincolnPosts, readMiamiLamps, readMiamiTable, readMiamiTrees, type Inflate, type MiamiFurnitureRecords, type MiamiLampRecords, type MiamiTreeRecords, type MiamiTableEntry, type MiamiTableFile, type MiamiTableId } from '@game/shared/miami-tables';
 
 /** About what a ground collider's triangle takes of Rapier's heap (measured: 118k triangles of Miami's ground, 14.8 MB). */
 const RAPIER_BYTES_PER_TRIANGLE = 80;
@@ -125,14 +125,14 @@ export class MiamiTables {
 
   /** The street lights (miami/lamps, #1440), decoded once a process (~14k records, a few hundred KB) and shared. */
   lamps(): Promise<MiamiLampRecords> {
-    this.lampRecords ??= this.load('miami/lamps').then((file) => readMiamiLamps(file, inflate));
+    this.lampRecords ??= this.load('miami/lamps').then((file) => readMiamiLamps(file, inflate).then(placeLincolnPosts));
     this.lampRecords.catch(() => (this.lampRecords = null));
     return this.lampRecords;
   }
 
   /** The street trees (miami/trees, #1445), decoded once a process (~30k records) and shared. */
   trees(): Promise<MiamiTreeRecords> {
-    this.treeRecords ??= this.load('miami/trees').then((file) => readMiamiTrees(file, inflate));
+    this.treeRecords ??= this.load('miami/trees').then((file) => readMiamiTrees(file, inflate).then(placeLincolnPosts));
     this.treeRecords.catch(() => (this.treeRecords = null));
     return this.treeRecords;
   }

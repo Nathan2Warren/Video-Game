@@ -5,6 +5,7 @@ import { miamiBaseY, MIAMI_GROUND_DATUM, MIAMI_GROUND_FIELD, miamiGroundY, type 
 import { MIAMI_HERO_IDS } from './heroes';
 import { groundWaits, GROUND_WAIT } from './ground-mesh';
 import { boxDistance2, TileResidency, type TileBox } from './residency';
+import { LINCOLN_OPEN, lincolnParts } from './lincoln-site';
 import { BAYFRONT_BUILDINGS } from './bayfront-ids';
 import { bayfrontParts } from './bayfront-park';
 import { MIAMI_STATION_BUILDINGS } from './stations';
@@ -260,7 +261,7 @@ function partsOf(d: MiamiBlockout): Parts {
     for (const b of buildings) {
       if (MIAMI_HERO_IDS.has(d.ids[b]!)) continue;
       // A lifeguard stand's OSM way: the station's own colliders stand there (stations.ts, with the crossings' pieces).
-      if (BAYFRONT_BUILDINGS.has(d.ids[b]!) || MIAMI_STATION_BUILDINGS.has(d.ids[b]!)) continue;
+      if (LINCOLN_OPEN.has(d.ids[b]!) || BAYFRONT_BUILDINGS.has(d.ids[b]!) || MIAMI_STATION_BUILDINGS.has(d.ids[b]!)) continue;
       for (let p = d.buildingPrism[b]!; p < d.buildingPrism[b + 1]!; p++) {
         const t = prismTriangles(d, p);
         if (!part || (part.triangles > 0 && part.triangles + t > PART_TRIANGLES)) {
@@ -354,7 +355,7 @@ export class BlockoutColliders {
     heroes: readonly Part[],
     private readonly field: MiamiGroundField | null = MIAMI_GROUND_FIELD,
   ) {
-    heroes = [...heroes, ...bayfrontParts(d, field)];
+    heroes = [...heroes, ...bayfrontParts(d, field), ...lincolnParts(d, field)];
     const have = new Set(heroes.map((h) => h.heroId));
     for (const id of MIAMI_HERO_IDS) if (!have.has(id)) throw new Error(`Miami hero ${id} needs its collider parts (heroPartsOf)`);
     const p = partsOf(d);

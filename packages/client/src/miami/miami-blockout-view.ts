@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { blockoutTileBoxes } from '@game/shared/miami-blockout-physics';
 import { groundPieces } from '@game/shared/miami-ground';
+import { LINCOLN_OPEN } from '@game/shared/miami-lincoln';
 import { BAYFRONT_BUILDINGS } from '@game/shared/miami-bayfront';
 import { MIAMI_STATION_BUILDINGS } from '@game/shared/miami-stations';
 import { blockoutTiles, MASSING_FOOT, prismCap, prismRings } from '@game/shared/miami-blockout-code';
@@ -418,7 +419,7 @@ export class MiamiBlockoutView {
         continue;
       }
       // A lifeguard stand's way: the station view draws the stand there (stations-view.ts).
-      if (BAYFRONT_BUILDINGS.has(id) || MIAMI_STATION_BUILDINGS.has(id)) continue;
+      if (LINCOLN_OPEN.has(id) || BAYFRONT_BUILDINGS.has(id) || MIAMI_STATION_BUILDINGS.has(id)) continue;
       massed++;
       const first = a.idx.length;
       let tallest = 0;

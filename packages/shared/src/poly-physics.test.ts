@@ -1,3 +1,4 @@
+import { lincolnParts } from './world/miami/lincoln-site';
 import { bayfrontParts } from './world/miami/bayfront-park';
 import { shippedHeroParts } from './world/miami/hero-solids';
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -582,7 +583,7 @@ describe("the exclusion set under per-tile residency (F4 #1572)", () => {
 
     const whole = host();
     new BlockoutColliders(d, shippedHeroParts()).build(whole, [], Infinity);
-    expect(whole.meshes.size).toBe(all.length + shippedHeroParts().length + bayfrontParts(d, null).length);
+    expect(whole.meshes.size).toBe(all.length + shippedHeroParts().length + bayfrontParts(d, null).length + lincolnParts(d, null).length);
     // Excluded once everything is in.
     const after = host();
     const late = new BlockoutColliders(d, shippedHeroParts());

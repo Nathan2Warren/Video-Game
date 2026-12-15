@@ -2424,3 +2424,21 @@ Source: the 2021 Ocean Drive café plan rows of the street-furniture table (`oce
 - Colliders: tables (a 0.38 m six-sided prism, 0.76 m high; a kerbside two-top's 0.28 m) and hostess stands are solid; chairs, umbrellas and boards are walk-through. There are no planters on the curbside terraces (none placed), so none collide.
 - The hero porches' café tables keep their record positions and counts; only their furniture changed (to the Lanterna table and chairs). The Breakwaiter's four sidewalk umbrella tables (10th to 11th Street) stood 0.6 to 0.9 m from the widened kerb with their canopies 0.4 to 0.7 m over the parking lane: moved 0.2 to 0.5 m in and their canopies cut to 1.05 m, so every hero canopy ends behind the kerb (a test checks it).
 - Seat and hostess anchors are packet-local (`odCafeSeats`, `odCafeHostesses`); a consumer places them with `miamiToWorld`.
+
+## Lincoln Road west and Colonie Theatre (#1437)
+
+The four blocks follow the OpenStreetMap footways, gardens and basins via Overture. The 38 planter edges come from the decoded land-use rings. The three fountain outlines follow w564772330, w564772332 and w564772307. All nine mapped trees stay put. The theatre keeps the twelve corners of sb-w589360337 and its NOAA LiDAR roof at 11.47 m above the shared building base.
+
+- The five-metre south walk, crossing setbacks, 32–33.5 m paved widths, diagonal courses, bands, wear and colours are estimates. The available street data supplies classes and default widths.
+- Estimated planting includes foliage, planter caps, the pits for 28 relocated generated palms, 28 relocated generated pedestrian poles and ten infill lights. The hero clearance removes one generated pole at the marquee and one generated tree behind the theatre. Bench and bin locations, seat clearances and the mix of two- and four-seat tables in four terrace groups are estimates. Caffè Lanterna supplies the settings. Cloth patterns and parasol heights are inferred.
+- Eleven coarse shelter masses become 15 open shade bays. Support spacing, soffits, timber battens, roof heights and finishes are estimated. Basin depth, coping, spill colour, jet count, spray height, timing and underwater illumination are inferred.
+- The 51 shop bays use nearby #1342 parody entries. Assignment to individual doors, bay divisions, glass, awnings, sign dimensions, typography, trim and evening brightness are estimated. Shop masses stay with the fabric system.
+- No surveyed theatre elevation was available. The two levels, lobby glazing, blade dimensions, period lettering, marquee depth, chevrons, fluting, enamel, stucco, trim and light colours are estimates. The reference link is a district index only.
+
+## Lincoln Theatre, 541 Lincoln Road (#1429)
+
+OpenStreetMap w120105957 via Overture supplies the unscaled twenty-corner lot. NOAA LiDAR records the 18.87 m roof and a high return at 24.46 m. The source lists four levels. The facade row specifies pale #EEE8D9 walls, #8B9B9C trim, punched windows, retail glazing, a tall pierced panel and a stepped parapet. The building retains its historic name. The ground-floor parody Maison Tarpon comes from pl-f7b0edb81e.
+
+- No reference elevation or licensed photograph was available. Assigning the high return to the entrance parapet is an estimate. The projecting 12.5 m south face was chosen for the former cinema entrance. The 4.42 m lobby, upper storey spacing, parapet rises, pylon depth, window bays and reveals, glass and frame tints are inferred.
+- The nine by sixteen openwork pattern, bevels, ribs, warm backplate, sign placement, letter styles, canopy profiles, lit soffit edges, shop assignments, dim upper rooms, brightness and all night treatments are estimates. The screen is decorative relief on the shared solid pylon.
+- On Low the Lincoln Theatre alone treats metalwork as painted trim and uses ambient shade without dynamic shadow casting or a translucent halo. Its lit lettering, emissive canopy, backlit apertures and retail windows remain. Medium retains the full material and shadow treatment.

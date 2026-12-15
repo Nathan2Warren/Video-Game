@@ -1,0 +1,791 @@
+{
+  "report": {
+    "low-14-arrival": {
+      "draws": 114,
+      "triangles": 280459,
+      "added": 4,
+      "seen": {
+        "lincoln-site-2148564952": [
+          4756,
+          -13,
+          19,
+          "",
+          "lincoln-road"
+        ],
+        "miami-heroes:wall": [
+          6428,
+          0,
+          2,
+          "deco-stucco",
+          "miami-heroes"
+        ],
+        "miami-heroes:glass": [
+          350,
+          0,
+          3,
+          "deco-glass",
+          "miami-heroes"
+        ],
+        "miami-heroes:neon": [
+          76,
+          1,
+          18,
+          "deco-neon",
+          "miami-heroes"
+        ]
+      },
+      "lightKeyChanges": 0,
+      "tier": "low",
+      "snapshots": 451
+    },
+    "low-14-front": {
+      "draws": 70,
+      "triangles": 150048,
+      "added": 4,
+      "seen": {
+        "miami-heroes:neon": [
+          76,
+          1,
+          18,
+          "deco-neon",
+          "miami-heroes"
+        ],
+        "lincoln-site-2148564952": [
+          4756,
+          -13,
+          19,
+          "",
+          "lincoln-road"
+        ],
+        "miami-heroes:glass": [
+          350,
+          0,
+          3,
+          "deco-glass",
+          "miami-heroes"
+        ],
+        "miami-heroes:wall": [
+          6428,
+          0,
+          2,
+          "deco-stucco",
+          "miami-heroes"
+        ]
+      },
+      "lightKeyChanges": 0,
+      "tier": "low",
+      "snapshots": 549
+    },
+    "low-14-pennsylvania": {
+      "draws": 65,
+      "triangles": 163420,
+      "added": 4,
+      "seen": {
+        "lincoln-site-2148564952": [
+          4756,
+          -13,
+          19,
+          "",
+          "lincoln-road"
+        ],
+        "miami-heroes:neon": [
+          76,
+          1,
+          18,
+          "deco-neon",
+          "miami-heroes"
+        ],
+        "miami-heroes:glass": [
+          350,
+          0,
+          3,
+          "deco-glass",
+          "miami-heroes"
+        ],
+        "miami-heroes:wall": [
+          6428,
+          0,
+          2,
+          "deco-stucco",
+          "miami-heroes"
+        ]
+      },
+      "lightKeyChanges": 0,
+      "tier": "low",
+      "snapshots": 617
+    },
+    "low-14-aerial": {
+      "draws": 72,
+      "triangles": 153435,
+      "added": 4,
+      "seen": {
+        "lincoln-site-2148564952": [
+          4756,
+          -13,
+          19,
+          "",
+          "lincoln-road"
+        ],
+        "miami-heroes:neon": [
+          76,
+          1,
+          18,
+          "deco-neon",
+          "miami-heroes"
+        ],
+        "miami-heroes:wall": [
+          6428,
+          0,
+          2,
+          "deco-stucco",
+          "miami-heroes"
+        ],
+        "miami-heroes:glass": [
+          350,
+          0,
+          3,
+          "deco-glass",
+          "miami-heroes"
+        ]
+      },
+      "lightKeyChanges": 0,
+      "tier": "low",
+      "snapshots": 700
+    },
+    "low-14-canopy": {
+      "draws": 81,
+      "triangles": 156673,
+      "added": 4,
+      "seen": {
+        "miami-heroes:neon": [
+          76,
+          1,
+          18,
+          "deco-neon",
+          "miami-heroes"
+        ],
+        "lincoln-site-2148564952": [
+          4756,
+          -13,
+          19,
+          "",
+          "lincoln-road"
+        ],
+        "miami-heroes:glass": [
+          350,
+          0,
+          3,
+          "deco-glass",
+          "miami-heroes"
+        ],
+        "miami-heroes:wall": [
+          6428,
+          0,
+          2,
+          "deco-stucco",
+          "miami-heroes"
+        ]
+      },
+      "lightKeyChanges": 0,
+      "tier": "low",
+      "snapshots": 806
+    },
+    "phone": {
+      "draws": 48,
+      "triangles": 125164,
+      "added": 4,
+      "seen": {
+        "miami-heroes:neon": [
+          76,
+          1,
+          18,
+          "deco-neon",
+          "miami-heroes"
+        ],
+        "lincoln-site-2148564952": [
+          4756,
+          -13,
+          19,
+          "",
+          "lincoln-road"
+        ],
+        "miami-heroes:glass": [
+          350,
+          0,
+          3,
+          "deco-glass",
+          "miami-heroes"
+        ],
+        "miami-heroes:wall": [
+          6428,
+          0,
+          2,
+          "deco-stucco",
+          "miami-heroes"
+        ]
+      },
+      "lightKeyChanges": 0,
+      "tier": "low",
+      "snapshots": 862
+    },
+    "low-22-arrival": {
+      "draws": 119,
+      "triangles": 296397,
+      "added": 4,
+      "seen": {
+        "lincoln-site-2148564952": [
+          4756,
+          -13,
+          19,
+          "",
+          "lincoln-road"
+        ],
+        "miami-heroes:wall": [
+          6428,
+          0,
+          2,
+          "deco-stucco",
+          "miami-heroes"
+        ],
+        "miami-heroes:glass": [
+          350,
+          0,
+          3,
+          "deco-glass",
+          "miami-heroes"
+        ],
+        "miami-heroes:neon": [
+          76,
+          1,
+          18,
+          "deco-neon",
+          "miami-heroes"
+        ]
+      },
+      "lightKeyChanges": 0,
+      "tier": "low",
+      "snapshots": 494
+    },
+    "low-22-front": {
+      "draws": 76,
+      "triangles": 166496,
+      "added": 4,
+      "seen": {
+        "miami-heroes:neon": [
+          76,
+          1,
+          18,
+          "deco-neon",
+          "miami-heroes"
+        ],
+        "lincoln-site-2148564952": [
+          4756,
+          -13,
+          19,
+          "",
+          "lincoln-road"
+        ],
+        "miami-heroes:glass": [
+          350,
+          0,
+          3,
+          "deco-glass",
+          "miami-heroes"
+        ],
+        "miami-heroes:wall": [
+          6428,
+          0,
+          2,
+          "deco-stucco",
+          "miami-heroes"
+        ]
+      },
+      "lightKeyChanges": 0,
+      "tier": "low",
+      "snapshots": 617
+    },
+    "low-22-pennsylvania": {
+      "draws": 72,
+      "triangles": 180415,
+      "added": 4,
+      "seen": {
+        "lincoln-site-2148564952": [
+          4756,
+          -13,
+          19,
+          "",
+          "lincoln-road"
+        ],
+        "miami-heroes:neon": [
+          76,
+          1,
+          18,
+          "deco-neon",
+          "miami-heroes"
+        ],
+        "miami-heroes:glass": [
+          350,
+          0,
+          3,
+          "deco-glass",
+          "miami-heroes"
+        ],
+        "miami-heroes:wall": [
+          6428,
+          0,
+          2,
+          "deco-stucco",
+          "miami-heroes"
+        ]
+      },
+      "lightKeyChanges": 0,
+      "tier": "low",
+      "snapshots": 705
+    },
+    "low-22-aerial": {
+      "draws": 78,
+      "triangles": 169881,
+      "added": 4,
+      "seen": {
+        "lincoln-site-2148564952": [
+          4756,
+          -13,
+          19,
+          "",
+          "lincoln-road"
+        ],
+        "miami-heroes:neon": [
+          76,
+          1,
+          18,
+          "deco-neon",
+          "miami-heroes"
+        ],
+        "miami-heroes:wall": [
+          6428,
+          0,
+          2,
+          "deco-stucco",
+          "miami-heroes"
+        ],
+        "miami-heroes:glass": [
+          350,
+          0,
+          3,
+          "deco-glass",
+          "miami-heroes"
+        ]
+      },
+      "lightKeyChanges": 0,
+      "tier": "low",
+      "snapshots": 809
+    },
+    "low-22-canopy": {
+      "draws": 88,
+      "triangles": 173889,
+      "added": 4,
+      "seen": {
+        "miami-heroes:neon": [
+          76,
+          1,
+          18,
+          "deco-neon",
+          "miami-heroes"
+        ],
+        "lincoln-site-2148564952": [
+          4756,
+          -13,
+          19,
+          "",
+          "lincoln-road"
+        ],
+        "miami-heroes:glass": [
+          350,
+          0,
+          3,
+          "deco-glass",
+          "miami-heroes"
+        ],
+        "miami-heroes:wall": [
+          6428,
+          0,
+          2,
+          "deco-stucco",
+          "miami-heroes"
+        ]
+      },
+      "lightKeyChanges": 0,
+      "tier": "low",
+      "snapshots": 932
+    },
+    "medium-14-arrival": {
+      "draws": 394,
+      "triangles": 1510318,
+      "added": 6,
+      "lightKeyChanges": 0,
+      "tier": "medium",
+      "snapshots": 686
+    },
+    "medium-14-front": {
+      "draws": 121,
+      "triangles": 512886,
+      "added": 8,
+      "seen": {
+        "miami-heroes:wall": [
+          3956,
+          0,
+          2,
+          "deco-stucco",
+          "miami-heroes"
+        ],
+        "miami-heroes:metal": [
+          2472,
+          0,
+          3,
+          "metal",
+          "miami-heroes"
+        ],
+        "miami-heroes:neon": [
+          76,
+          1,
+          18,
+          "deco-neon",
+          "miami-heroes"
+        ],
+        "lincoln-site-2148564952": [
+          4756,
+          -13,
+          19,
+          "",
+          "lincoln-road"
+        ],
+        "miami-heroes:glass": [
+          350,
+          0,
+          3,
+          "deco-glass",
+          "miami-heroes"
+        ],
+        "miami-heroes:halo": [
+          20,
+          1,
+          19,
+          "deco-halo",
+          "miami-heroes"
+        ]
+      },
+      "lightKeyChanges": 0,
+      "tier": "medium",
+      "snapshots": 1251
+    },
+    "medium-14-pennsylvania": {
+      "draws": 167,
+      "triangles": 1057508,
+      "added": 13,
+      "lightKeyChanges": 0,
+      "tier": "medium",
+      "snapshots": 3389
+    },
+    "medium-14-aerial": {
+      "draws": 175,
+      "triangles": 875261,
+      "added": 14,
+      "lightKeyChanges": 0,
+      "tier": "medium",
+      "snapshots": 4083
+    },
+    "medium-14-canopy": {
+      "draws": 188,
+      "triangles": 793108,
+      "added": 13,
+      "lightKeyChanges": 0,
+      "tier": "medium",
+      "snapshots": 4839
+    },
+    "medium-22-arrival": {
+      "draws": 306,
+      "triangles": 1441415,
+      "added": 6,
+      "lightKeyChanges": 0,
+      "tier": "medium",
+      "snapshots": 705
+    },
+    "medium-22-front": {
+      "draws": 135,
+      "triangles": 530753,
+      "added": 8,
+      "seen": {
+        "miami-heroes:wall": [
+          3956,
+          0,
+          2,
+          "deco-stucco",
+          "miami-heroes"
+        ],
+        "miami-heroes:metal": [
+          2472,
+          0,
+          3,
+          "metal",
+          "miami-heroes"
+        ],
+        "miami-heroes:neon": [
+          76,
+          1,
+          18,
+          "deco-neon",
+          "miami-heroes"
+        ],
+        "lincoln-site-2148564952": [
+          4756,
+          -13,
+          19,
+          "",
+          "lincoln-road"
+        ],
+        "miami-heroes:glass": [
+          350,
+          0,
+          3,
+          "deco-glass",
+          "miami-heroes"
+        ],
+        "miami-heroes:halo": [
+          20,
+          1,
+          19,
+          "deco-halo",
+          "miami-heroes"
+        ]
+      },
+      "lightKeyChanges": 0,
+      "tier": "medium",
+      "snapshots": 853
+    },
+    "medium-22-pennsylvania": {
+      "draws": 177,
+      "triangles": 1089467,
+      "added": 13,
+      "lightKeyChanges": 0,
+      "tier": "medium",
+      "snapshots": 3522
+    },
+    "medium-22-aerial": {
+      "draws": 187,
+      "triangles": 906700,
+      "added": 14,
+      "lightKeyChanges": 0,
+      "tier": "medium",
+      "snapshots": 4355
+    },
+    "medium-22-canopy": {
+      "draws": 201,
+      "triangles": 825307,
+      "added": 13,
+      "lightKeyChanges": 0,
+      "tier": "medium",
+      "snapshots": 5104
+    },
+    "low-14-theatre-link": {
+      "draws": 82,
+      "triangles": 156082,
+      "added": 4,
+      "seen": {
+        "lincoln-site-2148564952": [
+          4756,
+          -13,
+          19,
+          "",
+          "lincoln-road"
+        ],
+        "miami-heroes:neon": [
+          76,
+          1,
+          18,
+          "deco-neon",
+          "miami-heroes"
+        ],
+        "miami-heroes:glass": [
+          350,
+          0,
+          3,
+          "deco-glass",
+          "miami-heroes"
+        ],
+        "miami-heroes:wall": [
+          6428,
+          0,
+          2,
+          "deco-stucco",
+          "miami-heroes"
+        ]
+      },
+      "lightKeyChanges": 0,
+      "tier": "low",
+      "snapshots": 455
+    },
+    "low-22-theatre-link": {
+      "draws": 89,
+      "triangles": 173804,
+      "added": 4,
+      "seen": {
+        "lincoln-site-2148564952": [
+          4756,
+          -13,
+          19,
+          "",
+          "lincoln-road"
+        ],
+        "miami-heroes:neon": [
+          76,
+          1,
+          18,
+          "deco-neon",
+          "miami-heroes"
+        ],
+        "miami-heroes:glass": [
+          350,
+          0,
+          3,
+          "deco-glass",
+          "miami-heroes"
+        ],
+        "miami-heroes:wall": [
+          6428,
+          0,
+          2,
+          "deco-stucco",
+          "miami-heroes"
+        ]
+      },
+      "lightKeyChanges": 0,
+      "tier": "low",
+      "snapshots": 469
+    },
+    "medium-14-theatre-link": {
+      "draws": 194,
+      "triangles": 578798,
+      "added": 8,
+      "seen": {
+        "miami-heroes:wall": [
+          3956,
+          0,
+          2,
+          "deco-stucco",
+          "miami-heroes"
+        ],
+        "miami-heroes:metal": [
+          2472,
+          0,
+          3,
+          "metal",
+          "miami-heroes"
+        ],
+        "lincoln-site-2148564952": [
+          4756,
+          -13,
+          19,
+          "",
+          "lincoln-road"
+        ],
+        "miami-heroes:neon": [
+          76,
+          1,
+          18,
+          "deco-neon",
+          "miami-heroes"
+        ],
+        "miami-heroes:glass": [
+          350,
+          0,
+          3,
+          "deco-glass",
+          "miami-heroes"
+        ],
+        "miami-heroes:halo": [
+          20,
+          1,
+          19,
+          "deco-halo",
+          "miami-heroes"
+        ]
+      },
+      "lightKeyChanges": 0,
+      "tier": "medium",
+      "snapshots": 865
+    },
+    "medium-22-theatre-link": {
+      "draws": 218,
+      "triangles": 604181,
+      "added": 8,
+      "seen": {
+        "miami-heroes:wall": [
+          3956,
+          0,
+          2,
+          "deco-stucco",
+          "miami-heroes"
+        ],
+        "miami-heroes:metal": [
+          2472,
+          0,
+          3,
+          "metal",
+          "miami-heroes"
+        ],
+        "lincoln-site-2148564952": [
+          4756,
+          -13,
+          19,
+          "",
+          "lincoln-road"
+        ],
+        "miami-heroes:neon": [
+          76,
+          1,
+          18,
+          "deco-neon",
+          "miami-heroes"
+        ],
+        "miami-heroes:glass": [
+          350,
+          0,
+          3,
+          "deco-glass",
+          "miami-heroes"
+        ],
+        "miami-heroes:halo": [
+          20,
+          1,
+          19,
+          "deco-halo",
+          "miami-heroes"
+        ]
+      },
+      "lightKeyChanges": 0,
+      "tier": "medium",
+      "snapshots": 258
+    }
+  },
+  "errors": [],
+  "source": "GitHub Actions 49463145801 except for the listed local WebGL screenshots",
+  "local": [
+    "low-14-front",
+    "low-22-front",
+    "low-14-pennsylvania",
+    "low-22-pennsylvania",
+    "low-14-aerial",
+    "low-22-aerial",
+    "low-14-canopy",
+    "low-22-canopy",
+    "low-14-theatre-link",
+    "low-22-theatre-link",
+    "low-14-arrival",
+    "low-22-arrival",
+    "phone",
+    "medium-14-front",
+    "medium-22-front",
+    "medium-14-theatre-link",
+    "medium-22-theatre-link"
+  ]
+}
