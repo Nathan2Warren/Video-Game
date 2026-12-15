@@ -2434,3 +2434,11 @@ The four blocks follow the OpenStreetMap footways, gardens and basins via Overtu
 - Eleven coarse shelter masses become 15 open shade bays. Support spacing, soffits, timber battens, roof heights and finishes are estimated. Basin depth, coping, spill colour, jet count, spray height, timing and underwater illumination are inferred.
 - The 51 shop bays use nearby #1342 parody entries. Assignment to individual doors, bay divisions, glass, awnings, sign dimensions, typography, trim and evening brightness are estimated. Shop masses stay with the fabric system.
 - No surveyed theatre elevation was available. The two levels, lobby glazing, blade dimensions, period lettering, marquee depth, chevrons, fluting, enamel, stucco, trim and light colours are estimates. The reference link is a district index only.
+
+## Lincoln Theatre, 541 Lincoln Road (#1429)
+
+OpenStreetMap w120105957 via Overture supplies the unscaled twenty-corner lot. NOAA LiDAR records the 18.87 m roof and a high return at 24.46 m. The source lists four levels. The facade row specifies pale #EEE8D9 walls, #8B9B9C trim, punched windows, retail glazing, a tall pierced panel and a stepped parapet. The building retains its historic name. The ground-floor parody Maison Tarpon comes from pl-f7b0edb81e.
+
+- No reference elevation or licensed photograph was available. Assigning the high return to the entrance parapet is an estimate. The projecting 12.5 m south face was chosen for the former cinema entrance. The 4.42 m lobby, upper storey spacing, parapet rises, pylon depth, window bays and reveals, glass and frame tints are inferred.
+- The nine by sixteen openwork pattern, bevels, ribs, warm backplate, sign placement, letter styles, canopy profiles, lit soffit edges, shop assignments, dim upper rooms, brightness and all night treatments are estimates. The screen is decorative relief on the shared solid pylon.
+- On Low the Lincoln Theatre alone treats metalwork as painted trim and uses ambient shade without dynamic shadow casting or a translucent halo. Its lit lettering, emissive canopy, backlit apertures and retail windows remain. Medium retains the full material and shadow treatment.

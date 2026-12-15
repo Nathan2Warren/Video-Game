@@ -1,0 +1,2981 @@
+{
+  "low": {
+    "backend": "webgl2",
+    "firstDownloadBytes": 9261846,
+    "firstDownloadMb": 9.26,
+    "loadMs": 34309,
+    "noon": {
+      "calls": 233,
+      "frameCalls": 3,
+      "drawCalls": 212,
+      "triangles": 685728,
+      "points": 0,
+      "lines": 64,
+      "timestamp": 0,
+      "attributes": 1107,
+      "attributesSize": 68291816,
+      "geometries": 316,
+      "indexAttributes": 237,
+      "indexAttributesSize": 7619598,
+      "indirectStorageAttributes": 0,
+      "indirectStorageAttributesSize": 0,
+      "programs": 259,
+      "programsSize": 2344420,
+      "readbackBuffers": 0,
+      "readbackBuffersSize": 0,
+      "renderTargets": 4,
+      "storageAttributes": 0,
+      "storageAttributesSize": 0,
+      "textures": 146,
+      "texturesSize": 156990549,
+      "uniformBuffers": 715,
+      "uniformBuffersSize": 251728,
+      "total": 235498111
+    },
+    "night": {
+      "calls": 289,
+      "frameCalls": 3,
+      "drawCalls": 224,
+      "triangles": 710250,
+      "points": 0,
+      "lines": 64,
+      "timestamp": 0,
+      "attributes": 1112,
+      "attributesSize": 68314232,
+      "geometries": 318,
+      "indexAttributes": 239,
+      "indexAttributesSize": 7623702,
+      "indirectStorageAttributes": 0,
+      "indirectStorageAttributesSize": 0,
+      "programs": 259,
+      "programsSize": 2344420,
+      "readbackBuffers": 0,
+      "readbackBuffersSize": 0,
+      "renderTargets": 4,
+      "storageAttributes": 0,
+      "storageAttributesSize": 0,
+      "textures": 146,
+      "texturesSize": 156990549,
+      "uniformBuffers": 713,
+      "uniformBuffersSize": 241008,
+      "total": 235513911
+    },
+    "groups": {
+      "noon": {
+        "Scene": {
+          "main": 1,
+          "shadow": 1,
+          "triangles": 0,
+          "shadowTriangles": 0
+        },
+        "Mesh": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 12
+        },
+        "skyline": {
+          "main": 2,
+          "shadow": 0,
+          "triangles": 1402
+        },
+        "warship-far": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 178
+        },
+        "streets": {
+          "main": 8,
+          "shadow": 0,
+          "triangles": 52300
+        },
+        "Shadow Map [ ID: 15 ]": {
+          "main": 0,
+          "shadow": 1,
+          "triangles": 0,
+          "shadowTriangles": 0
+        },
+        "signs": {
+          "main": 3,
+          "shadow": 1,
+          "triangles": 106,
+          "shadowTriangles": 48
+        },
+        "causeway": {
+          "main": 10,
+          "shadow": 3,
+          "triangles": 14644,
+          "shadowTriangles": 9844
+        },
+        "cells": {
+          "main": 58,
+          "shadow": 9,
+          "triangles": 148022,
+          "shadowTriangles": 138183
+        },
+        "player": {
+          "main": 8,
+          "shadow": 3,
+          "triangles": 11103,
+          "shadowTriangles": 3137
+        },
+        "pedestrians": {
+          "main": 2,
+          "shadow": 2,
+          "triangles": 2573,
+          "shadowTriangles": 2573
+        },
+        "cars": {
+          "main": 24,
+          "shadow": 4,
+          "triangles": 46123,
+          "shadowTriangles": 31633
+        },
+        "cash-bags": {
+          "main": 4,
+          "shadow": 4,
+          "triangles": 0,
+          "shadowTriangles": 0
+        },
+        "destruction": {
+          "main": 1,
+          "shadow": 1,
+          "triangles": 0,
+          "shadowTriangles": 0
+        },
+        "dismember": {
+          "main": 1,
+          "shadow": 1,
+          "triangles": 0,
+          "shadowTriangles": 0
+        },
+        "dogs": {
+          "main": 3,
+          "shadow": 0,
+          "triangles": 6900
+        },
+        "drivers": {
+          "main": 2,
+          "shadow": 0,
+          "triangles": 2828
+        },
+        "highway": {
+          "main": 4,
+          "shadow": 0,
+          "triangles": 4632
+        },
+        "street-props": {
+          "main": 9,
+          "shadow": 0,
+          "triangles": 73337
+        },
+        "spears": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 0
+        },
+        "street-lamps": {
+          "main": 2,
+          "shadow": 0,
+          "triangles": 12208
+        },
+        "police-lights": {
+          "main": 6,
+          "shadow": 0,
+          "triangles": 0
+        },
+        "birds": {
+          "main": 4,
+          "shadow": 0,
+          "triangles": 944
+        },
+        "waders": {
+          "main": 4,
+          "shadow": 0,
+          "triangles": 0
+        },
+        "sea-life": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 2398
+        },
+        "street-furniture": {
+          "main": 3,
+          "shadow": 0,
+          "triangles": 11308
+        },
+        "car-glass": {
+          "main": 5,
+          "shadow": 0,
+          "triangles": 0
+        },
+        "fish-stall": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 1580
+        },
+        "tower-doors": {
+          "main": 3,
+          "shadow": 0,
+          "triangles": 222
+        },
+        "glass": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 206
+        },
+        "Harbor Key Skate Park": {
+          "main": 3,
+          "shadow": 0,
+          "triangles": 666
+        },
+        "market-stalls": {
+          "main": 2,
+          "shadow": 0,
+          "triangles": 292
+        },
+        "military-base": {
+          "main": 3,
+          "shadow": 0,
+          "triangles": 17526
+        },
+        "volleyball-court": {
+          "main": 3,
+          "shadow": 0,
+          "triangles": 176
+        },
+        "stunt-ramps": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 98
+        },
+        "pelican-fuel": {
+          "main": 2,
+          "shadow": 0,
+          "triangles": 314
+        },
+        "basketball-court": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 12
+        },
+        "cays": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 1373
+        },
+        "lantern-cafe": {
+          "main": 6,
+          "shadow": 0,
+          "triangles": 17484
+        },
+        "rental-shack": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 2038
+        },
+        "docks": {
+          "main": 3,
+          "shadow": 0,
+          "triangles": 35204
+        },
+        "kit-far-city": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 3080
+        },
+        "house-roofs": {
+          "main": 2,
+          "shadow": 0,
+          "triangles": 2830
+        },
+        "glades": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 7796
+        },
+        "bay": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 2
+        },
+        "skydive-rings": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 2144
+        },
+        "tracers": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 43
+        },
+        "gore": {
+          "main": 4,
+          "shadow": 0,
+          "triangles": 0
+        },
+        "palma-forecourt": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 2304
+        },
+        "palma-garden": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 1440
+        },
+        "gun-rounds": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 128
+        },
+        "Output Color Transform": {
+          "main": 0,
+          "shadow": 1,
+          "triangles": 0,
+          "shadowTriangles": 1
+        }
+      },
+      "night": {
+        "Scene": {
+          "main": 1,
+          "shadow": 1,
+          "triangles": 0,
+          "shadowTriangles": 0
+        },
+        "Mesh": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 12
+        },
+        "skyline": {
+          "main": 2,
+          "shadow": 0,
+          "triangles": 1402
+        },
+        "warship-far": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 178
+        },
+        "streets": {
+          "main": 8,
+          "shadow": 0,
+          "triangles": 52300
+        },
+        "Shadow Map [ ID: 15 ]": {
+          "main": 0,
+          "shadow": 1,
+          "triangles": 0,
+          "shadowTriangles": 0
+        },
+        "signs": {
+          "main": 3,
+          "shadow": 1,
+          "triangles": 106,
+          "shadowTriangles": 48
+        },
+        "causeway": {
+          "main": 10,
+          "shadow": 3,
+          "triangles": 14644,
+          "shadowTriangles": 9844
+        },
+        "cells": {
+          "main": 58,
+          "shadow": 9,
+          "triangles": 148022,
+          "shadowTriangles": 150876
+        },
+        "pedestrians": {
+          "main": 2,
+          "shadow": 2,
+          "triangles": 2573,
+          "shadowTriangles": 2573
+        },
+        "cars": {
+          "main": 24,
+          "shadow": 4,
+          "triangles": 52764,
+          "shadowTriangles": 36367
+        },
+        "cash-bags": {
+          "main": 4,
+          "shadow": 4,
+          "triangles": 0,
+          "shadowTriangles": 0
+        },
+        "destruction": {
+          "main": 1,
+          "shadow": 1,
+          "triangles": 0,
+          "shadowTriangles": 0
+        },
+        "dismember": {
+          "main": 1,
+          "shadow": 1,
+          "triangles": 0,
+          "shadowTriangles": 0
+        },
+        "player": {
+          "main": 8,
+          "shadow": 3,
+          "triangles": 11103,
+          "shadowTriangles": 3137
+        },
+        "club-interior": {
+          "main": 0,
+          "shadow": 2,
+          "triangles": 0,
+          "shadowTriangles": 72
+        },
+        "resort-tower": {
+          "main": 0,
+          "shadow": 2,
+          "triangles": 0,
+          "shadowTriangles": 394
+        },
+        "dogs": {
+          "main": 4,
+          "shadow": 0,
+          "triangles": 6996
+        },
+        "highway": {
+          "main": 7,
+          "shadow": 0,
+          "triangles": 7136
+        },
+        "street-props": {
+          "main": 9,
+          "shadow": 0,
+          "triangles": 73337
+        },
+        "spears": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 0
+        },
+        "street-lamps": {
+          "main": 3,
+          "shadow": 0,
+          "triangles": 12644
+        },
+        "police-lights": {
+          "main": 6,
+          "shadow": 0,
+          "triangles": 0
+        },
+        "birds": {
+          "main": 4,
+          "shadow": 0,
+          "triangles": 472
+        },
+        "waders": {
+          "main": 4,
+          "shadow": 0,
+          "triangles": 0
+        },
+        "sea-life": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 2398
+        },
+        "street-furniture": {
+          "main": 3,
+          "shadow": 0,
+          "triangles": 11308
+        },
+        "car-glass": {
+          "main": 5,
+          "shadow": 0,
+          "triangles": 0
+        },
+        "fish-stall": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 1580
+        },
+        "tower-doors": {
+          "main": 3,
+          "shadow": 0,
+          "triangles": 222
+        },
+        "glass": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 206
+        },
+        "Harbor Key Skate Park": {
+          "main": 3,
+          "shadow": 0,
+          "triangles": 666
+        },
+        "market-stalls": {
+          "main": 2,
+          "shadow": 0,
+          "triangles": 292
+        },
+        "military-base": {
+          "main": 4,
+          "shadow": 0,
+          "triangles": 17544
+        },
+        "volleyball-court": {
+          "main": 3,
+          "shadow": 0,
+          "triangles": 176
+        },
+        "stunt-ramps": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 98
+        },
+        "pelican-fuel": {
+          "main": 2,
+          "shadow": 0,
+          "triangles": 314
+        },
+        "basketball-court": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 12
+        },
+        "cays": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 1373
+        },
+        "lantern-cafe": {
+          "main": 6,
+          "shadow": 0,
+          "triangles": 17484
+        },
+        "rental-shack": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 2038
+        },
+        "docks": {
+          "main": 3,
+          "shadow": 0,
+          "triangles": 35204
+        },
+        "kit-far-city": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 3080
+        },
+        "house-roofs": {
+          "main": 2,
+          "shadow": 0,
+          "triangles": 2830
+        },
+        "glades": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 7796
+        },
+        "bay": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 2
+        },
+        "skydive-rings": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 2144
+        },
+        "tracers": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 43
+        },
+        "car-lights": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 64
+        },
+        "gore": {
+          "main": 4,
+          "shadow": 0,
+          "triangles": 0
+        },
+        "fx": {
+          "main": 2,
+          "shadow": 0,
+          "triangles": 24
+        },
+        "palma-forecourt": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 2304
+        },
+        "palma-garden": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 1440
+        },
+        "gun-rounds": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 128
+        },
+        "Output Color Transform": {
+          "main": 0,
+          "shadow": 1,
+          "triangles": 0,
+          "shadowTriangles": 1
+        }
+      }
+    },
+    "worldDraws": 188,
+    "worldTriangles": 608423,
+    "trafficWorst": 178552,
+    "worldGroups": {
+      "Scene": {
+        "main": 1,
+        "shadow": 1,
+        "triangles": 0,
+        "shadowTriangles": 0
+      },
+      "Mesh": {
+        "main": 1,
+        "shadow": 0,
+        "triangles": 12
+      },
+      "skyline": {
+        "main": 2,
+        "shadow": 0,
+        "triangles": 1402
+      },
+      "warship-far": {
+        "main": 1,
+        "shadow": 0,
+        "triangles": 178
+      },
+      "streets": {
+        "main": 8,
+        "shadow": 0,
+        "triangles": 52300
+      },
+      "Shadow Map [ ID: 15 ]": {
+        "main": 0,
+        "shadow": 1,
+        "triangles": 0,
+        "shadowTriangles": 0
+      },
+      "signs": {
+        "main": 3,
+        "shadow": 1,
+        "triangles": 106,
+        "shadowTriangles": 48
+      },
+      "causeway": {
+        "main": 10,
+        "shadow": 3,
+        "triangles": 14644,
+        "shadowTriangles": 9844
+      },
+      "cells": {
+        "main": 58,
+        "shadow": 9,
+        "triangles": 148022,
+        "shadowTriangles": 150876
+      },
+      "cash-bags": {
+        "main": 4,
+        "shadow": 4,
+        "triangles": 0,
+        "shadowTriangles": 0
+      },
+      "destruction": {
+        "main": 1,
+        "shadow": 1,
+        "triangles": 0,
+        "shadowTriangles": 0
+      },
+      "dismember": {
+        "main": 1,
+        "shadow": 1,
+        "triangles": 0,
+        "shadowTriangles": 0
+      },
+      "player": {
+        "main": 8,
+        "shadow": 3,
+        "triangles": 11103,
+        "shadowTriangles": 3137
+      },
+      "club-interior": {
+        "main": 0,
+        "shadow": 2,
+        "triangles": 0,
+        "shadowTriangles": 72
+      },
+      "resort-tower": {
+        "main": 0,
+        "shadow": 2,
+        "triangles": 0,
+        "shadowTriangles": 394
+      },
+      "highway": {
+        "main": 7,
+        "shadow": 0,
+        "triangles": 7136
+      },
+      "street-props": {
+        "main": 9,
+        "shadow": 0,
+        "triangles": 73337
+      },
+      "spears": {
+        "main": 1,
+        "shadow": 0,
+        "triangles": 0
+      },
+      "street-lamps": {
+        "main": 3,
+        "shadow": 0,
+        "triangles": 12644
+      },
+      "police-lights": {
+        "main": 6,
+        "shadow": 0,
+        "triangles": 0
+      },
+      "birds": {
+        "main": 4,
+        "shadow": 0,
+        "triangles": 944
+      },
+      "waders": {
+        "main": 4,
+        "shadow": 0,
+        "triangles": 0
+      },
+      "sea-life": {
+        "main": 1,
+        "shadow": 0,
+        "triangles": 2398
+      },
+      "street-furniture": {
+        "main": 3,
+        "shadow": 0,
+        "triangles": 11308
+      },
+      "fish-stall": {
+        "main": 1,
+        "shadow": 0,
+        "triangles": 1580
+      },
+      "tower-doors": {
+        "main": 3,
+        "shadow": 0,
+        "triangles": 222
+      },
+      "glass": {
+        "main": 1,
+        "shadow": 0,
+        "triangles": 206
+      },
+      "Harbor Key Skate Park": {
+        "main": 3,
+        "shadow": 0,
+        "triangles": 666
+      },
+      "market-stalls": {
+        "main": 2,
+        "shadow": 0,
+        "triangles": 292
+      },
+      "military-base": {
+        "main": 4,
+        "shadow": 0,
+        "triangles": 17544
+      },
+      "volleyball-court": {
+        "main": 3,
+        "shadow": 0,
+        "triangles": 176
+      },
+      "stunt-ramps": {
+        "main": 1,
+        "shadow": 0,
+        "triangles": 98
+      },
+      "pelican-fuel": {
+        "main": 2,
+        "shadow": 0,
+        "triangles": 314
+      },
+      "basketball-court": {
+        "main": 1,
+        "shadow": 0,
+        "triangles": 12
+      },
+      "cays": {
+        "main": 1,
+        "shadow": 0,
+        "triangles": 1373
+      },
+      "lantern-cafe": {
+        "main": 6,
+        "shadow": 0,
+        "triangles": 17484
+      },
+      "rental-shack": {
+        "main": 1,
+        "shadow": 0,
+        "triangles": 2038
+      },
+      "docks": {
+        "main": 3,
+        "shadow": 0,
+        "triangles": 35204
+      },
+      "kit-far-city": {
+        "main": 1,
+        "shadow": 0,
+        "triangles": 3080
+      },
+      "house-roofs": {
+        "main": 2,
+        "shadow": 0,
+        "triangles": 2830
+      },
+      "glades": {
+        "main": 1,
+        "shadow": 0,
+        "triangles": 7796
+      },
+      "bay": {
+        "main": 1,
+        "shadow": 0,
+        "triangles": 2
+      },
+      "skydive-rings": {
+        "main": 1,
+        "shadow": 0,
+        "triangles": 2144
+      },
+      "tracers": {
+        "main": 1,
+        "shadow": 0,
+        "triangles": 43
+      },
+      "car-lights": {
+        "main": 1,
+        "shadow": 0,
+        "triangles": 80
+      },
+      "gore": {
+        "main": 4,
+        "shadow": 0,
+        "triangles": 0
+      },
+      "fx": {
+        "main": 2,
+        "shadow": 0,
+        "triangles": 20
+      },
+      "palma-forecourt": {
+        "main": 1,
+        "shadow": 0,
+        "triangles": 2304
+      },
+      "palma-garden": {
+        "main": 1,
+        "shadow": 0,
+        "triangles": 1440
+      },
+      "gun-rounds": {
+        "main": 1,
+        "shadow": 0,
+        "triangles": 128
+      },
+      "Output Color Transform": {
+        "main": 0,
+        "shadow": 1,
+        "triangles": 0,
+        "shadowTriangles": 1
+      }
+    },
+    "textureMb": 157,
+    "largestTextures": [
+      "22.4 MB 1024x4096 Canvas signs:face/MeshStandardNodeMaterial",
+      "11.2 MB 2048x1024 Canvas ?",
+      "7.4 MB 1280x720 Image rt:?",
+      "7.0 MB 1024x1280 Canvas signs/highway-signs",
+      "4.2 MB 1024x1024 Image ShadowMap",
+      "4.2 MB 1024x1024 Depth ShadowDepthTexture",
+      "4.2 MB 0x0 Cube PMREM",
+      "3.7 MB 1280x720 Depth rt:?",
+      "2.8 MB 512x1024 Canvas signs:blade/MeshStandardNodeMaterial",
+      "2.8 MB 1024x512 Image content:0de810f6179490048f1bd680",
+      "2.1 MB 2048x192 Canvas bank:lettering/MeshStandardNodeMaterial",
+      "2.1 MB 2048x192 Canvas bank:lettering/MeshStandardNodeMaterial"
+    ],
+    "frameMs": {
+      "p50": 2067,
+      "p95": 2381.4,
+      "fps": 0.7
+    }
+  },
+  "medium": {
+    "backend": "webgl2",
+    "firstDownloadBytes": 13202543,
+    "firstDownloadMb": 13.2,
+    "loadMs": 53419,
+    "noon": {
+      "calls": 306,
+      "frameCalls": 20,
+      "drawCalls": 435,
+      "triangles": 1337649,
+      "points": 0,
+      "lines": 64,
+      "timestamp": 0,
+      "attributes": 1256,
+      "attributesSize": 109788660,
+      "geometries": 412,
+      "indexAttributes": 305,
+      "indexAttributesSize": 15182772,
+      "indirectStorageAttributes": 0,
+      "indirectStorageAttributesSize": 0,
+      "programs": 411,
+      "programsSize": 4515069,
+      "readbackBuffers": 0,
+      "readbackBuffersSize": 0,
+      "renderTargets": 22,
+      "storageAttributes": 0,
+      "storageAttributesSize": 0,
+      "textures": 143,
+      "texturesSize": 308151387,
+      "uniformBuffers": 1638,
+      "uniformBuffersSize": 537376,
+      "total": 438175264
+    },
+    "night": {
+      "calls": 430,
+      "frameCalls": 20,
+      "drawCalls": 525,
+      "triangles": 1479934,
+      "points": 0,
+      "lines": 64,
+      "timestamp": 0,
+      "attributes": 1426,
+      "attributesSize": 111858316,
+      "geometries": 450,
+      "indexAttributes": 323,
+      "indexAttributesSize": 15679284,
+      "indirectStorageAttributes": 0,
+      "indirectStorageAttributesSize": 0,
+      "programs": 432,
+      "programsSize": 4684944,
+      "readbackBuffers": 0,
+      "readbackBuffersSize": 0,
+      "renderTargets": 22,
+      "storageAttributes": 0,
+      "storageAttributesSize": 0,
+      "textures": 163,
+      "texturesSize": 394113764,
+      "uniformBuffers": 1854,
+      "uniformBuffersSize": 896944,
+      "total": 527233252
+    },
+    "groups": {
+      "noon": {
+        "Scene": {
+          "main": 1,
+          "shadow": 18,
+          "triangles": 0,
+          "shadowTriangles": 0
+        },
+        "Render Pipeline": {
+          "main": 0,
+          "shadow": 1,
+          "triangles": 0,
+          "shadowTriangles": 1
+        },
+        "Mesh": {
+          "main": 1,
+          "shadow": 3,
+          "triangles": 12,
+          "shadowTriangles": 3
+        },
+        "RTT": {
+          "main": 0,
+          "shadow": 1,
+          "triangles": 0,
+          "shadowTriangles": 1
+        },
+        "skyline": {
+          "main": 2,
+          "shadow": 0,
+          "triangles": 30230
+        },
+        "warship-far": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 178
+        },
+        "streets": {
+          "main": 8,
+          "shadow": 0,
+          "triangles": 52300
+        },
+        "Shadow Map [ ID: 15 ]": {
+          "main": 0,
+          "shadow": 1,
+          "triangles": 0,
+          "shadowTriangles": 0
+        },
+        "signs": {
+          "main": 3,
+          "shadow": 1,
+          "triangles": 106,
+          "shadowTriangles": 48
+        },
+        "house-roofs": {
+          "main": 2,
+          "shadow": 2,
+          "triangles": 2830,
+          "shadowTriangles": 2830
+        },
+        "tunnels": {
+          "main": 0,
+          "shadow": 1,
+          "triangles": 0,
+          "shadowTriangles": 10724
+        },
+        "causeway": {
+          "main": 10,
+          "shadow": 3,
+          "triangles": 14644,
+          "shadowTriangles": 9844
+        },
+        "cells": {
+          "main": 71,
+          "shadow": 12,
+          "triangles": 184241,
+          "shadowTriangles": 219310
+        },
+        "pedestrians": {
+          "main": 23,
+          "shadow": 16,
+          "triangles": 16966,
+          "shadowTriangles": 12673
+        },
+        "weapon-pickups": {
+          "main": 11,
+          "shadow": 1,
+          "triangles": 1706,
+          "shadowTriangles": 624
+        },
+        "street-props": {
+          "main": 2,
+          "shadow": 1,
+          "triangles": 27462,
+          "shadowTriangles": 18354
+        },
+        "street-lamps": {
+          "main": 2,
+          "shadow": 1,
+          "triangles": 12208,
+          "shadowTriangles": 9592
+        },
+        "cars": {
+          "main": 36,
+          "shadow": 31,
+          "triangles": 151689,
+          "shadowTriangles": 138985
+        },
+        "rides": {
+          "main": 2,
+          "shadow": 2,
+          "triangles": 5736,
+          "shadowTriangles": 5736
+        },
+        "cash-bags": {
+          "main": 4,
+          "shadow": 4,
+          "triangles": 0,
+          "shadowTriangles": 0
+        },
+        "waders": {
+          "main": 4,
+          "shadow": 4,
+          "triangles": 0,
+          "shadowTriangles": 0
+        },
+        "destruction": {
+          "main": 1,
+          "shadow": 1,
+          "triangles": 0,
+          "shadowTriangles": 0
+        },
+        "birds": {
+          "main": 4,
+          "shadow": 1,
+          "triangles": 17910,
+          "shadowTriangles": 16182
+        },
+        "venue-props": {
+          "main": 9,
+          "shadow": 9,
+          "triangles": 10506,
+          "shadowTriangles": 10506
+        },
+        "dismember": {
+          "main": 1,
+          "shadow": 1,
+          "triangles": 0,
+          "shadowTriangles": 0
+        },
+        "palma-garden": {
+          "main": 3,
+          "shadow": 5,
+          "triangles": 6000,
+          "shadowTriangles": 64648
+        },
+        "palma-terrace": {
+          "main": 0,
+          "shadow": 1,
+          "triangles": 0,
+          "shadowTriangles": 33872
+        },
+        "fish-stall": {
+          "main": 4,
+          "shadow": 1,
+          "triangles": 1596,
+          "shadowTriangles": 1580
+        },
+        "highway": {
+          "main": 4,
+          "shadow": 0,
+          "triangles": 8808
+        },
+        "spears": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 0
+        },
+        "airport": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 288
+        },
+        "police-lights": {
+          "main": 6,
+          "shadow": 0,
+          "triangles": 72
+        },
+        "glade-pads": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 0
+        },
+        "beach-club": {
+          "main": 15,
+          "shadow": 0,
+          "triangles": 7834
+        },
+        "sea-life": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 2398
+        },
+        "pilar-camp": {
+          "main": 14,
+          "shadow": 0,
+          "triangles": 0
+        },
+        "car-glass": {
+          "main": 5,
+          "shadow": 0,
+          "triangles": 0
+        },
+        "tower-doors": {
+          "main": 3,
+          "shadow": 0,
+          "triangles": 222
+        },
+        "glass": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 342
+        },
+        "Harbor Key Skate Park": {
+          "main": 6,
+          "shadow": 0,
+          "triangles": 682
+        },
+        "bank": {
+          "main": 29,
+          "shadow": 0,
+          "triangles": 11898
+        },
+        "market-stalls": {
+          "main": 2,
+          "shadow": 0,
+          "triangles": 292
+        },
+        "military-base": {
+          "main": 15,
+          "shadow": 0,
+          "triangles": 45198
+        },
+        "volleyball-court": {
+          "main": 3,
+          "shadow": 0,
+          "triangles": 176
+        },
+        "stunt-ramps": {
+          "main": 2,
+          "shadow": 0,
+          "triangles": 196
+        },
+        "pelican-fuel": {
+          "main": 2,
+          "shadow": 0,
+          "triangles": 314
+        },
+        "basketball-court": {
+          "main": 5,
+          "shadow": 0,
+          "triangles": 476
+        },
+        "cays": {
+          "main": 3,
+          "shadow": 0,
+          "triangles": 35141
+        },
+        "lantern-cafe": {
+          "main": 6,
+          "shadow": 0,
+          "triangles": 17484
+        },
+        "rental-shack": {
+          "main": 6,
+          "shadow": 0,
+          "triangles": 2058
+        },
+        "docks": {
+          "main": 3,
+          "shadow": 0,
+          "triangles": 35204
+        },
+        "bay": {
+          "main": 2,
+          "shadow": 0,
+          "triangles": 19786
+        },
+        "glades": {
+          "main": 3,
+          "shadow": 0,
+          "triangles": 9332
+        },
+        "kit-far-city": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 2930
+        },
+        "skydive-rings": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 2144
+        },
+        "tracers": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 43
+        },
+        "gore": {
+          "main": 4,
+          "shadow": 0,
+          "triangles": 0
+        },
+        "fx": {
+          "main": 2,
+          "shadow": 0,
+          "triangles": 4
+        },
+        "palma-forecourt": {
+          "main": 5,
+          "shadow": 0,
+          "triangles": 14844
+        },
+        "gun-rounds": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 128
+        },
+        "AO": {
+          "main": 0,
+          "shadow": 1,
+          "triangles": 0,
+          "shadowTriangles": 1
+        },
+        "Bloom [ High Pass ]": {
+          "main": 0,
+          "shadow": 1,
+          "triangles": 0,
+          "shadowTriangles": 1
+        },
+        "Bloom [ Blur Horizontal - 0 ]": {
+          "main": 0,
+          "shadow": 1,
+          "triangles": 0,
+          "shadowTriangles": 1
+        },
+        "Bloom [ Blur Vertical - 0 ]": {
+          "main": 0,
+          "shadow": 1,
+          "triangles": 0,
+          "shadowTriangles": 1
+        },
+        "Bloom [ Blur Horizontal - 1 ]": {
+          "main": 0,
+          "shadow": 1,
+          "triangles": 0,
+          "shadowTriangles": 1
+        },
+        "Bloom [ Blur Vertical - 1 ]": {
+          "main": 0,
+          "shadow": 1,
+          "triangles": 0,
+          "shadowTriangles": 1
+        },
+        "Bloom [ Blur Horizontal - 2 ]": {
+          "main": 0,
+          "shadow": 1,
+          "triangles": 0,
+          "shadowTriangles": 1
+        },
+        "Bloom [ Blur Vertical - 2 ]": {
+          "main": 0,
+          "shadow": 1,
+          "triangles": 0,
+          "shadowTriangles": 1
+        },
+        "Bloom [ Blur Horizontal - 3 ]": {
+          "main": 0,
+          "shadow": 1,
+          "triangles": 0,
+          "shadowTriangles": 1
+        },
+        "Bloom [ Blur Vertical - 3 ]": {
+          "main": 0,
+          "shadow": 1,
+          "triangles": 0,
+          "shadowTriangles": 1
+        },
+        "Bloom [ Blur Horizontal - 4 ]": {
+          "main": 0,
+          "shadow": 1,
+          "triangles": 0,
+          "shadowTriangles": 1
+        },
+        "Bloom [ Blur Vertical - 4 ]": {
+          "main": 0,
+          "shadow": 1,
+          "triangles": 0,
+          "shadowTriangles": 1
+        },
+        "Bloom [ Composite ]": {
+          "main": 0,
+          "shadow": 1,
+          "triangles": 0,
+          "shadowTriangles": 1
+        }
+      },
+      "night": {
+        "Scene": {
+          "main": 1,
+          "shadow": 18,
+          "triangles": 0,
+          "shadowTriangles": 0
+        },
+        "Render Pipeline": {
+          "main": 0,
+          "shadow": 1,
+          "triangles": 0,
+          "shadowTriangles": 1
+        },
+        "Mesh": {
+          "main": 1,
+          "shadow": 3,
+          "triangles": 12,
+          "shadowTriangles": 3
+        },
+        "RTT": {
+          "main": 0,
+          "shadow": 1,
+          "triangles": 0,
+          "shadowTriangles": 1
+        },
+        "skyline": {
+          "main": 2,
+          "shadow": 0,
+          "triangles": 30230
+        },
+        "warship-far": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 178
+        },
+        "streets": {
+          "main": 8,
+          "shadow": 0,
+          "triangles": 52300
+        },
+        "Shadow Map [ ID: 15 ]": {
+          "main": 0,
+          "shadow": 1,
+          "triangles": 0,
+          "shadowTriangles": 0
+        },
+        "signs": {
+          "main": 3,
+          "shadow": 1,
+          "triangles": 106,
+          "shadowTriangles": 48
+        },
+        "house-roofs": {
+          "main": 2,
+          "shadow": 2,
+          "triangles": 2830,
+          "shadowTriangles": 2830
+        },
+        "causeway": {
+          "main": 10,
+          "shadow": 3,
+          "triangles": 14644,
+          "shadowTriangles": 9844
+        },
+        "cells": {
+          "main": 71,
+          "shadow": 10,
+          "triangles": 184241,
+          "shadowTriangles": 177036
+        },
+        "pedestrians": {
+          "main": 41,
+          "shadow": 50,
+          "triangles": 26832,
+          "shadowTriangles": 40658
+        },
+        "tunnels": {
+          "main": 0,
+          "shadow": 1,
+          "triangles": 0,
+          "shadowTriangles": 10724
+        },
+        "street-props": {
+          "main": 2,
+          "shadow": 1,
+          "triangles": 27462,
+          "shadowTriangles": 18354
+        },
+        "street-lamps": {
+          "main": 3,
+          "shadow": 1,
+          "triangles": 12644,
+          "shadowTriangles": 9592
+        },
+        "waders": {
+          "main": 4,
+          "shadow": 4,
+          "triangles": 0,
+          "shadowTriangles": 0
+        },
+        "cars": {
+          "main": 48,
+          "shadow": 40,
+          "triangles": 163343,
+          "shadowTriangles": 149420
+        },
+        "rides": {
+          "main": 2,
+          "shadow": 2,
+          "triangles": 5736,
+          "shadowTriangles": 5736
+        },
+        "cash-bags": {
+          "main": 4,
+          "shadow": 4,
+          "triangles": 0,
+          "shadowTriangles": 0
+        },
+        "destruction": {
+          "main": 1,
+          "shadow": 1,
+          "triangles": 0,
+          "shadowTriangles": 0
+        },
+        "palma-terrace": {
+          "main": 0,
+          "shadow": 2,
+          "triangles": 0,
+          "shadowTriangles": 42271
+        },
+        "birds": {
+          "main": 4,
+          "shadow": 1,
+          "triangles": 17910,
+          "shadowTriangles": 16182
+        },
+        "venue-props": {
+          "main": 9,
+          "shadow": 9,
+          "triangles": 10506,
+          "shadowTriangles": 10506
+        },
+        "dismember": {
+          "main": 1,
+          "shadow": 1,
+          "triangles": 0,
+          "shadowTriangles": 0
+        },
+        "weapon-pickups": {
+          "main": 11,
+          "shadow": 1,
+          "triangles": 1706,
+          "shadowTriangles": 624
+        },
+        "marine": {
+          "main": 0,
+          "shadow": 1,
+          "triangles": 0,
+          "shadowTriangles": 28398
+        },
+        "palma-garden": {
+          "main": 3,
+          "shadow": 5,
+          "triangles": 6000,
+          "shadowTriangles": 64648
+        },
+        "palma-forecourt": {
+          "main": 5,
+          "shadow": 12,
+          "triangles": 14844,
+          "shadowTriangles": 84023
+        },
+        "resort-tower": {
+          "main": 0,
+          "shadow": 2,
+          "triangles": 0,
+          "shadowTriangles": 394
+        },
+        "fish-stall": {
+          "main": 4,
+          "shadow": 1,
+          "triangles": 1596,
+          "shadowTriangles": 1580
+        },
+        "highway": {
+          "main": 7,
+          "shadow": 0,
+          "triangles": 11312
+        },
+        "spears": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 0
+        },
+        "airport": {
+          "main": 2,
+          "shadow": 0,
+          "triangles": 298
+        },
+        "police-lights": {
+          "main": 6,
+          "shadow": 0,
+          "triangles": 72
+        },
+        "glade-pads": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 0
+        },
+        "beach-club": {
+          "main": 15,
+          "shadow": 0,
+          "triangles": 7834
+        },
+        "sea-life": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 2398
+        },
+        "pilar-camp": {
+          "main": 14,
+          "shadow": 0,
+          "triangles": 0
+        },
+        "car-glass": {
+          "main": 5,
+          "shadow": 0,
+          "triangles": 0
+        },
+        "drivers": {
+          "main": 3,
+          "shadow": 0,
+          "triangles": 3673
+        },
+        "tower-doors": {
+          "main": 3,
+          "shadow": 0,
+          "triangles": 222
+        },
+        "glass": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 342
+        },
+        "Harbor Key Skate Park": {
+          "main": 6,
+          "shadow": 0,
+          "triangles": 682
+        },
+        "bank": {
+          "main": 29,
+          "shadow": 0,
+          "triangles": 11898
+        },
+        "market-stalls": {
+          "main": 2,
+          "shadow": 0,
+          "triangles": 292
+        },
+        "military-base": {
+          "main": 16,
+          "shadow": 0,
+          "triangles": 45216
+        },
+        "volleyball-court": {
+          "main": 3,
+          "shadow": 0,
+          "triangles": 176
+        },
+        "stunt-ramps": {
+          "main": 2,
+          "shadow": 0,
+          "triangles": 196
+        },
+        "pelican-fuel": {
+          "main": 2,
+          "shadow": 0,
+          "triangles": 314
+        },
+        "basketball-court": {
+          "main": 5,
+          "shadow": 0,
+          "triangles": 476
+        },
+        "cays": {
+          "main": 3,
+          "shadow": 0,
+          "triangles": 35141
+        },
+        "lantern-cafe": {
+          "main": 6,
+          "shadow": 0,
+          "triangles": 17484
+        },
+        "rental-shack": {
+          "main": 6,
+          "shadow": 0,
+          "triangles": 2058
+        },
+        "docks": {
+          "main": 3,
+          "shadow": 0,
+          "triangles": 35204
+        },
+        "bay": {
+          "main": 2,
+          "shadow": 0,
+          "triangles": 19786
+        },
+        "glades": {
+          "main": 3,
+          "shadow": 0,
+          "triangles": 9332
+        },
+        "kit-far-city": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 2930
+        },
+        "skydive-rings": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 2144
+        },
+        "tracers": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 43
+        },
+        "car-lights": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 268
+        },
+        "gore": {
+          "main": 4,
+          "shadow": 0,
+          "triangles": 0
+        },
+        "gun-rounds": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 128
+        },
+        "AO": {
+          "main": 0,
+          "shadow": 1,
+          "triangles": 0,
+          "shadowTriangles": 1
+        },
+        "Bloom [ High Pass ]": {
+          "main": 0,
+          "shadow": 1,
+          "triangles": 0,
+          "shadowTriangles": 1
+        },
+        "Bloom [ Blur Horizontal - 0 ]": {
+          "main": 0,
+          "shadow": 1,
+          "triangles": 0,
+          "shadowTriangles": 1
+        },
+        "Bloom [ Blur Vertical - 0 ]": {
+          "main": 0,
+          "shadow": 1,
+          "triangles": 0,
+          "shadowTriangles": 1
+        },
+        "Bloom [ Blur Horizontal - 1 ]": {
+          "main": 0,
+          "shadow": 1,
+          "triangles": 0,
+          "shadowTriangles": 1
+        },
+        "Bloom [ Blur Vertical - 1 ]": {
+          "main": 0,
+          "shadow": 1,
+          "triangles": 0,
+          "shadowTriangles": 1
+        },
+        "Bloom [ Blur Horizontal - 2 ]": {
+          "main": 0,
+          "shadow": 1,
+          "triangles": 0,
+          "shadowTriangles": 1
+        },
+        "Bloom [ Blur Vertical - 2 ]": {
+          "main": 0,
+          "shadow": 1,
+          "triangles": 0,
+          "shadowTriangles": 1
+        },
+        "Bloom [ Blur Horizontal - 3 ]": {
+          "main": 0,
+          "shadow": 1,
+          "triangles": 0,
+          "shadowTriangles": 1
+        },
+        "Bloom [ Blur Vertical - 3 ]": {
+          "main": 0,
+          "shadow": 1,
+          "triangles": 0,
+          "shadowTriangles": 1
+        },
+        "Bloom [ Blur Horizontal - 4 ]": {
+          "main": 0,
+          "shadow": 1,
+          "triangles": 0,
+          "shadowTriangles": 1
+        },
+        "Bloom [ Blur Vertical - 4 ]": {
+          "main": 0,
+          "shadow": 1,
+          "triangles": 0,
+          "shadowTriangles": 1
+        },
+        "Bloom [ Composite ]": {
+          "main": 0,
+          "shadow": 1,
+          "triangles": 0,
+          "shadowTriangles": 1
+        }
+      }
+    },
+    "textureMb": 394.1,
+    "largestTextures": [
+      "22.4 MB 1024x4096 Canvas signs:face/MeshStandardNodeMaterial",
+      "16.8 MB 2048x2048 Image ShadowMap",
+      "16.8 MB 2048x2048 Depth ShadowDepthTexture",
+      "11.2 MB 2048x1024 Canvas ?",
+      "7.4 MB 1280x720 Image SMAANode.edges",
+      "7.4 MB 1280x720 Image rt:?",
+      "7.4 MB 1280x720 Image output",
+      "7.4 MB 1280x720 Image normal",
+      "7.4 MB 1280x720 Framebuffer ?",
+      "7.4 MB 1280x720 Image SMAANode.weights",
+      "7.4 MB 1280x720 Image SMAANode.blend",
+      "7.4 MB 1280x720 Image rt:?"
+    ],
+    "frameMs": {
+      "p50": 6138.6,
+      "p95": 6138.6,
+      "fps": 0.3
+    }
+  },
+  "miamiViews": {
+    "ocean-drive ahead": {
+      "triangles": 505445,
+      "drawCalls": 133,
+      "groups": {
+        "Scene": {
+          "main": 1,
+          "shadow": 1,
+          "triangles": 0,
+          "shadowTriangles": 0
+        },
+        "Mesh": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 12
+        },
+        "skyline": {
+          "main": 3,
+          "shadow": 0,
+          "triangles": 3002
+        },
+        "spears": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 0
+        },
+        "street-props": {
+          "main": 7,
+          "shadow": 0,
+          "triangles": 0
+        },
+        "Shadow Map [ ID: 15 ]": {
+          "main": 0,
+          "shadow": 1,
+          "triangles": 0,
+          "shadowTriangles": 0
+        },
+        "miami": {
+          "main": 112,
+          "shadow": 9,
+          "triangles": 415523,
+          "shadowTriangles": 69598
+        },
+        "cash-bags": {
+          "main": 4,
+          "shadow": 4,
+          "triangles": 0,
+          "shadowTriangles": 0
+        },
+        "destruction": {
+          "main": 1,
+          "shadow": 1,
+          "triangles": 0,
+          "shadowTriangles": 0
+        },
+        "dismember": {
+          "main": 1,
+          "shadow": 1,
+          "triangles": 0,
+          "shadowTriangles": 0
+        },
+        "police-lights": {
+          "main": 6,
+          "shadow": 0,
+          "triangles": 0
+        },
+        "birds": {
+          "main": 4,
+          "shadow": 0,
+          "triangles": 0
+        },
+        "waders": {
+          "main": 4,
+          "shadow": 0,
+          "triangles": 0
+        },
+        "warship-far": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 178
+        },
+        "highway": {
+          "main": 2,
+          "shadow": 0,
+          "triangles": 3396
+        },
+        "cays": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 1373
+        },
+        "glades": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 7796
+        },
+        "bay": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 2
+        },
+        "skydive-rings": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 2144
+        },
+        "military-base": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 18
+        },
+        "tracers": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 43
+        },
+        "car-lights": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 0
+        },
+        "gore": {
+          "main": 4,
+          "shadow": 0,
+          "triangles": 0
+        },
+        "gun-rounds": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 128
+        },
+        "player": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 2
+        },
+        "Output Color Transform": {
+          "main": 0,
+          "shadow": 1,
+          "triangles": 0,
+          "shadowTriangles": 1
+        }
+      }
+    },
+    "ocean-drive left": {
+      "triangles": 631731,
+      "drawCalls": 136,
+      "groups": {
+        "Scene": {
+          "main": 1,
+          "shadow": 1,
+          "triangles": 0,
+          "shadowTriangles": 0
+        },
+        "Mesh": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 12
+        },
+        "skyline": {
+          "main": 3,
+          "shadow": 0,
+          "triangles": 3002
+        },
+        "miami": {
+          "main": 112,
+          "shadow": 12,
+          "triangles": 459444,
+          "shadowTriangles": 151963
+        },
+        "Shadow Map [ ID: 15 ]": {
+          "main": 0,
+          "shadow": 1,
+          "triangles": 0,
+          "shadowTriangles": 0
+        },
+        "cash-bags": {
+          "main": 4,
+          "shadow": 4,
+          "triangles": 0,
+          "shadowTriangles": 0
+        },
+        "destruction": {
+          "main": 1,
+          "shadow": 1,
+          "triangles": 0,
+          "shadowTriangles": 0
+        },
+        "dismember": {
+          "main": 1,
+          "shadow": 1,
+          "triangles": 0,
+          "shadowTriangles": 0
+        },
+        "warship-far": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 178
+        },
+        "highway": {
+          "main": 2,
+          "shadow": 0,
+          "triangles": 3396
+        },
+        "cays": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 1373
+        },
+        "glades": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 7796
+        },
+        "street-props": {
+          "main": 7,
+          "shadow": 0,
+          "triangles": 0
+        },
+        "waders": {
+          "main": 4,
+          "shadow": 0,
+          "triangles": 0
+        },
+        "birds": {
+          "main": 4,
+          "shadow": 0,
+          "triangles": 0
+        },
+        "police-lights": {
+          "main": 6,
+          "shadow": 0,
+          "triangles": 0
+        },
+        "spears": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 0
+        },
+        "bay": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 2
+        },
+        "skydive-rings": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 2144
+        },
+        "military-base": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 18
+        },
+        "tracers": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 43
+        },
+        "car-lights": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 0
+        },
+        "gore": {
+          "main": 4,
+          "shadow": 0,
+          "triangles": 0
+        },
+        "gun-rounds": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 128
+        },
+        "player": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 2
+        },
+        "Output Color Transform": {
+          "main": 0,
+          "shadow": 1,
+          "triangles": 0,
+          "shadowTriangles": 1
+        }
+      }
+    },
+    "ocean-drive behind": {
+      "triangles": 588036,
+      "drawCalls": 119,
+      "groups": {
+        "Scene": {
+          "main": 1,
+          "shadow": 1,
+          "triangles": 0,
+          "shadowTriangles": 0
+        },
+        "Mesh": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 12
+        },
+        "skyline": {
+          "main": 3,
+          "shadow": 0,
+          "triangles": 3002
+        },
+        "miami": {
+          "main": 93,
+          "shadow": 13,
+          "triangles": 412235,
+          "shadowTriangles": 155371
+        },
+        "Shadow Map [ ID: 15 ]": {
+          "main": 0,
+          "shadow": 1,
+          "triangles": 0,
+          "shadowTriangles": 0
+        },
+        "cash-bags": {
+          "main": 4,
+          "shadow": 4,
+          "triangles": 0,
+          "shadowTriangles": 0
+        },
+        "destruction": {
+          "main": 1,
+          "shadow": 1,
+          "triangles": 0,
+          "shadowTriangles": 0
+        },
+        "dismember": {
+          "main": 1,
+          "shadow": 1,
+          "triangles": 0,
+          "shadowTriangles": 0
+        },
+        "glades": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 7796
+        },
+        "cays": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 1373
+        },
+        "highway": {
+          "main": 2,
+          "shadow": 0,
+          "triangles": 3396
+        },
+        "warship-far": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 178
+        },
+        "street-props": {
+          "main": 7,
+          "shadow": 0,
+          "triangles": 0
+        },
+        "waders": {
+          "main": 4,
+          "shadow": 0,
+          "triangles": 0
+        },
+        "police-lights": {
+          "main": 6,
+          "shadow": 0,
+          "triangles": 0
+        },
+        "birds": {
+          "main": 4,
+          "shadow": 0,
+          "triangles": 0
+        },
+        "spears": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 0
+        },
+        "bay": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 2
+        },
+        "military-base": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 18
+        },
+        "tracers": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 43
+        },
+        "skydive-rings": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 2144
+        },
+        "gore": {
+          "main": 4,
+          "shadow": 0,
+          "triangles": 0
+        },
+        "car-lights": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 0
+        },
+        "gun-rounds": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 128
+        },
+        "player": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 2
+        },
+        "Output Color Transform": {
+          "main": 0,
+          "shadow": 1,
+          "triangles": 0,
+          "shadowTriangles": 1
+        }
+      }
+    },
+    "ocean-drive right": {
+      "triangles": 389056,
+      "drawCalls": 68,
+      "groups": {
+        "Scene": {
+          "main": 1,
+          "shadow": 1,
+          "triangles": 0,
+          "shadowTriangles": 0
+        },
+        "Mesh": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 12
+        },
+        "skyline": {
+          "main": 3,
+          "shadow": 0,
+          "triangles": 3002
+        },
+        "miami": {
+          "main": 44,
+          "shadow": 12,
+          "triangles": 214308,
+          "shadowTriangles": 154424
+        },
+        "police-lights": {
+          "main": 6,
+          "shadow": 0,
+          "triangles": 0
+        },
+        "street-props": {
+          "main": 7,
+          "shadow": 0,
+          "triangles": 0
+        },
+        "dismember": {
+          "main": 1,
+          "shadow": 1,
+          "triangles": 0,
+          "shadowTriangles": 0
+        },
+        "Shadow Map [ ID: 15 ]": {
+          "main": 0,
+          "shadow": 1,
+          "triangles": 0,
+          "shadowTriangles": 0
+        },
+        "cash-bags": {
+          "main": 4,
+          "shadow": 4,
+          "triangles": 0,
+          "shadowTriangles": 0
+        },
+        "destruction": {
+          "main": 1,
+          "shadow": 1,
+          "triangles": 0,
+          "shadowTriangles": 0
+        },
+        "birds": {
+          "main": 4,
+          "shadow": 0,
+          "triangles": 0
+        },
+        "spears": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 0
+        },
+        "waders": {
+          "main": 4,
+          "shadow": 0,
+          "triangles": 0
+        },
+        "glades": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 7796
+        },
+        "cays": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 1373
+        },
+        "highway": {
+          "main": 2,
+          "shadow": 0,
+          "triangles": 3396
+        },
+        "warship-far": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 178
+        },
+        "bay": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 2
+        },
+        "military-base": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 18
+        },
+        "tracers": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 43
+        },
+        "skydive-rings": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 2144
+        },
+        "gore": {
+          "main": 4,
+          "shadow": 0,
+          "triangles": 0
+        },
+        "car-lights": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 0
+        },
+        "gun-rounds": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 128
+        },
+        "player": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 2
+        },
+        "Output Color Transform": {
+          "main": 0,
+          "shadow": 1,
+          "triangles": 0,
+          "shadowTriangles": 1
+        }
+      }
+    },
+    "brickell-ave ahead": {
+      "triangles": 396449,
+      "drawCalls": 175,
+      "groups": {
+        "Scene": {
+          "main": 1,
+          "shadow": 1,
+          "triangles": 0,
+          "shadowTriangles": 0
+        },
+        "Mesh": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 12
+        },
+        "skyline": {
+          "main": 3,
+          "shadow": 0,
+          "triangles": 3002
+        },
+        "warship-far": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 178
+        },
+        "spears": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 0
+        },
+        "street-props": {
+          "main": 7,
+          "shadow": 0,
+          "triangles": 0
+        },
+        "Shadow Map [ ID: 15 ]": {
+          "main": 0,
+          "shadow": 1,
+          "triangles": 0,
+          "shadowTriangles": 0
+        },
+        "miami": {
+          "main": 140,
+          "shadow": 17,
+          "triangles": 334630,
+          "shadowTriangles": 41495
+        },
+        "cash-bags": {
+          "main": 4,
+          "shadow": 4,
+          "triangles": 0,
+          "shadowTriangles": 0
+        },
+        "destruction": {
+          "main": 1,
+          "shadow": 1,
+          "triangles": 0,
+          "shadowTriangles": 0
+        },
+        "dismember": {
+          "main": 1,
+          "shadow": 1,
+          "triangles": 0,
+          "shadowTriangles": 0
+        },
+        "police-lights": {
+          "main": 6,
+          "shadow": 0,
+          "triangles": 0
+        },
+        "birds": {
+          "main": 4,
+          "shadow": 0,
+          "triangles": 0
+        },
+        "waders": {
+          "main": 4,
+          "shadow": 0,
+          "triangles": 0
+        },
+        "highway": {
+          "main": 2,
+          "shadow": 0,
+          "triangles": 3396
+        },
+        "cays": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 1373
+        },
+        "glades": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 7796
+        },
+        "bay": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 2
+        },
+        "skydive-rings": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 2144
+        },
+        "military-base": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 18
+        },
+        "tracers": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 43
+        },
+        "car-lights": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 0
+        },
+        "gore": {
+          "main": 4,
+          "shadow": 0,
+          "triangles": 0
+        },
+        "gun-rounds": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 128
+        },
+        "player": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 2
+        },
+        "Output Color Transform": {
+          "main": 0,
+          "shadow": 1,
+          "triangles": 0,
+          "shadowTriangles": 1
+        }
+      }
+    },
+    "brickell-ave left": {
+      "triangles": 374364,
+      "drawCalls": 184,
+      "groups": {
+        "Scene": {
+          "main": 1,
+          "shadow": 1,
+          "triangles": 0,
+          "shadowTriangles": 0
+        },
+        "Mesh": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 12
+        },
+        "skyline": {
+          "main": 3,
+          "shadow": 0,
+          "triangles": 3002
+        },
+        "warship-far": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 178
+        },
+        "highway": {
+          "main": 2,
+          "shadow": 0,
+          "triangles": 3396
+        },
+        "cays": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 1373
+        },
+        "glades": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 7796
+        },
+        "street-props": {
+          "main": 7,
+          "shadow": 0,
+          "triangles": 0
+        },
+        "Shadow Map [ ID: 15 ]": {
+          "main": 0,
+          "shadow": 1,
+          "triangles": 0,
+          "shadowTriangles": 0
+        },
+        "miami": {
+          "main": 150,
+          "shadow": 16,
+          "triangles": 313257,
+          "shadowTriangles": 40783
+        },
+        "cash-bags": {
+          "main": 4,
+          "shadow": 4,
+          "triangles": 0,
+          "shadowTriangles": 0
+        },
+        "destruction": {
+          "main": 1,
+          "shadow": 1,
+          "triangles": 0,
+          "shadowTriangles": 0
+        },
+        "dismember": {
+          "main": 1,
+          "shadow": 1,
+          "triangles": 0,
+          "shadowTriangles": 0
+        },
+        "waders": {
+          "main": 4,
+          "shadow": 0,
+          "triangles": 0
+        },
+        "birds": {
+          "main": 4,
+          "shadow": 0,
+          "triangles": 0
+        },
+        "police-lights": {
+          "main": 6,
+          "shadow": 0,
+          "triangles": 0
+        },
+        "spears": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 0
+        },
+        "bay": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 2
+        },
+        "skydive-rings": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 2144
+        },
+        "military-base": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 18
+        },
+        "tracers": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 43
+        },
+        "car-lights": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 0
+        },
+        "gore": {
+          "main": 4,
+          "shadow": 0,
+          "triangles": 0
+        },
+        "gun-rounds": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 128
+        },
+        "player": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 2
+        },
+        "Output Color Transform": {
+          "main": 0,
+          "shadow": 1,
+          "triangles": 0,
+          "shadowTriangles": 1
+        }
+      }
+    },
+    "brickell-ave behind": {
+      "triangles": 334478,
+      "drawCalls": 152,
+      "groups": {
+        "Scene": {
+          "main": 1,
+          "shadow": 1,
+          "triangles": 0,
+          "shadowTriangles": 0
+        },
+        "Mesh": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 12
+        },
+        "skyline": {
+          "main": 3,
+          "shadow": 0,
+          "triangles": 3002
+        },
+        "miami": {
+          "main": 119,
+          "shadow": 15,
+          "triangles": 273703,
+          "shadowTriangles": 40451
+        },
+        "Shadow Map [ ID: 15 ]": {
+          "main": 0,
+          "shadow": 1,
+          "triangles": 0,
+          "shadowTriangles": 0
+        },
+        "cash-bags": {
+          "main": 4,
+          "shadow": 4,
+          "triangles": 0,
+          "shadowTriangles": 0
+        },
+        "destruction": {
+          "main": 1,
+          "shadow": 1,
+          "triangles": 0,
+          "shadowTriangles": 0
+        },
+        "dismember": {
+          "main": 1,
+          "shadow": 1,
+          "triangles": 0,
+          "shadowTriangles": 0
+        },
+        "glades": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 7796
+        },
+        "cays": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 1373
+        },
+        "highway": {
+          "main": 2,
+          "shadow": 0,
+          "triangles": 3396
+        },
+        "street-props": {
+          "main": 7,
+          "shadow": 0,
+          "triangles": 0
+        },
+        "police-lights": {
+          "main": 6,
+          "shadow": 0,
+          "triangles": 0
+        },
+        "waders": {
+          "main": 4,
+          "shadow": 0,
+          "triangles": 0
+        },
+        "birds": {
+          "main": 4,
+          "shadow": 0,
+          "triangles": 0
+        },
+        "spears": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 0
+        },
+        "warship-far": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 178
+        },
+        "bay": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 2
+        },
+        "military-base": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 18
+        },
+        "tracers": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 43
+        },
+        "skydive-rings": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 2144
+        },
+        "gore": {
+          "main": 4,
+          "shadow": 0,
+          "triangles": 0
+        },
+        "car-lights": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 0
+        },
+        "gun-rounds": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 128
+        },
+        "player": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 2
+        },
+        "Output Color Transform": {
+          "main": 0,
+          "shadow": 1,
+          "triangles": 0,
+          "shadowTriangles": 1
+        }
+      }
+    },
+    "brickell-ave right": {
+      "triangles": 299580,
+      "drawCalls": 143,
+      "groups": {
+        "Scene": {
+          "main": 1,
+          "shadow": 1,
+          "triangles": 0,
+          "shadowTriangles": 0
+        },
+        "Mesh": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 12
+        },
+        "skyline": {
+          "main": 3,
+          "shadow": 0,
+          "triangles": 3002
+        },
+        "miami": {
+          "main": 110,
+          "shadow": 15,
+          "triangles": 238267,
+          "shadowTriangles": 40989
+        },
+        "Shadow Map [ ID: 15 ]": {
+          "main": 0,
+          "shadow": 1,
+          "triangles": 0,
+          "shadowTriangles": 0
+        },
+        "cash-bags": {
+          "main": 4,
+          "shadow": 4,
+          "triangles": 0,
+          "shadowTriangles": 0
+        },
+        "destruction": {
+          "main": 1,
+          "shadow": 1,
+          "triangles": 0,
+          "shadowTriangles": 0
+        },
+        "dismember": {
+          "main": 1,
+          "shadow": 1,
+          "triangles": 0,
+          "shadowTriangles": 0
+        },
+        "police-lights": {
+          "main": 6,
+          "shadow": 0,
+          "triangles": 0
+        },
+        "street-props": {
+          "main": 7,
+          "shadow": 0,
+          "triangles": 0
+        },
+        "birds": {
+          "main": 4,
+          "shadow": 0,
+          "triangles": 0
+        },
+        "spears": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 0
+        },
+        "waders": {
+          "main": 4,
+          "shadow": 0,
+          "triangles": 0
+        },
+        "glades": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 7796
+        },
+        "cays": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 1373
+        },
+        "highway": {
+          "main": 2,
+          "shadow": 0,
+          "triangles": 3396
+        },
+        "warship-far": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 178
+        },
+        "bay": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 2
+        },
+        "military-base": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 18
+        },
+        "tracers": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 43
+        },
+        "skydive-rings": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 2144
+        },
+        "gore": {
+          "main": 4,
+          "shadow": 0,
+          "triangles": 0
+        },
+        "car-lights": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 0
+        },
+        "gun-rounds": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 128
+        },
+        "player": {
+          "main": 1,
+          "shadow": 0,
+          "triangles": 2
+        },
+        "Output Color Transform": {
+          "main": 0,
+          "shadow": 1,
+          "triangles": 0,
+          "shadowTriangles": 1
+        }
+      }
+    }
+  }
+}

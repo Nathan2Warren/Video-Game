@@ -6,6 +6,7 @@ import { DecoHeroesView, type DecoContext, type DecoHeroesOptions } from './deco
 
 interface Resident {
   view?: DecoHeroesView;
+  afterLod?: (() => void) | undefined;
   ready: Promise<void>;
   error?: string;
 }
@@ -43,6 +44,7 @@ export class HeroDistricts {
     pauses = new BuildPause(),
     /** The ground the hotels stand on (Miami's live field), or none (the datum). */
     private readonly groundY?: (x: number, z: number) => number,
+    private readonly finish?: (group: THREE.Group, entries: readonly HeroEntry[]) => (() => void) | undefined,
   ) {
     this.pauses = pauses;
     this.group.name = 'miami-hero-districts';
@@ -67,8 +69,10 @@ export class HeroDistricts {
       if (!wanted) {
         current?.view?.dispose();
         this.residents.delete(source);
-      } else if (current) current.view?.update(x, z);
-      else {
+      } else if (current) {
+        current.view?.update(x, z);
+        current.afterLod?.();
+      } else {
         const resident: Resident = { ready: Promise.resolve() };
         this.residents.set(source, resident);
         resident.ready = this.build(source, resident);
@@ -89,6 +93,10 @@ export class HeroDistricts {
       current.view = view;
       this.group.add(view.group);
       await view.ready;
+      if (this.residents.get(source) === current && this.finish) {
+        current.afterLod = this.finish(view.group, entries);
+        current.afterLod?.();
+      }
     } catch (error) {
       current.error = String(error);
       console.warn('Miami hero district failed to load', source.id, error);

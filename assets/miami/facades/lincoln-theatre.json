@@ -1,0 +1,90 @@
+{
+  "frame": "packet-local",
+  "key": "lincoln-theatre",
+  "buildingId": "sb-w120105957",
+  "gameName": "Lincoln Theatre",
+  "floors": 4,
+  "groundM": 4.42,
+  "floorToFloorM": 4.5,
+  "parapetM": 0.95,
+  "windowPattern": "punched",
+  "groundUse": "shop",
+  "litShare": 0.26,
+  "colours": {
+    "wall": "#EEE8D9", "trim": "#8B9B9C", "accent": "#39494D", "accent2": "#B99359",
+    "glass": "#485960", "frame": "#705A40", "neon": "#FFD391", "base": "#6A7778"
+  },
+  "defaultFace": { "windows": "none" },
+  "faces": [
+    {
+      "edge": 16,
+      "service": false,
+      "bays": [
+        { "w": 0, "windows": ["shopfront", "none"] },
+        { "w": 2.25, "windows": ["shopfront", "none"] },
+        { "w": 2.8, "windows": ["door", "none"] },
+        { "w": 2.25, "windows": ["shopfront", "none"] },
+        { "w": 0, "windows": ["shopfront", "none"] }
+      ],
+      "features": [
+        { "type": "canopy", "u0": 0.35, "u1": 12.15, "y": 3.62, "out": 3.45, "thick": 0.74, "colour": "accent", "neon": "neon", "neonDay": "wall", "rods": false,
+          "sign": { "text": "Maison Tarpon", "colour": "neon", "day": "wall", "tube": false, "glow": 1.6 } },
+        { "type": "band", "u0": 0.2, "u1": 12.3, "y0": 4.36, "y1": 4.58, "out": 0.16, "colour": "trim", "lines": 2 },
+        { "type": "sign", "u": 6.25, "y": 4.78, "w": 10.4, "h": 0.99, "out": 0.12,
+          "sign": { "text": "Lincoln Theatre", "colour": "neon", "day": "accent", "tube": false, "glow": 1.4 } },
+        { "type": "pylon", "u0": 1.2, "u1": 11.3, "y0": 6.04, "y1": 22.32, "depth": 1.15, "out": 0.07, "colour": "trim",
+          "steps": [{ "inset": 0.55, "h": 0.91 }, { "inset": 0.6, "h": 0.95 }] },
+        { "type": "stripe", "u": 1.57, "y0": 6.33, "y1": 21.97, "w": 0.32, "out": 0.08, "colour": "wall" },
+        { "type": "stripe", "u": 10.93, "y0": 6.33, "y1": 21.97, "w": 0.32, "out": 0.08, "colour": "wall" },
+        { "type": "stripe", "u": 2.03, "y0": 6.33, "y1": 22.2, "w": 0.08, "out": 0.07, "colour": "accent2" },
+        { "type": "stripe", "u": 10.47, "y0": 6.33, "y1": 22.2, "w": 0.08, "out": 0.07, "colour": "accent2" },
+        { "type": "motif", "shape": "diamond", "u0": 0.62, "u1": 0.62, "y0": 7.3, "y1": 17.7, "count": 8, "size": 0.48, "h": 0.85, "out": 0.075, "colour": "trim" },
+        { "type": "motif", "shape": "diamond", "u0": 11.88, "u1": 11.88, "y0": 7.3, "y1": 17.7, "count": 8, "size": 0.48, "h": 0.85, "out": 0.075, "colour": "trim" }
+      ]
+    },
+    {
+      "edge": 1,
+      "service": false,
+      "bays": [
+        { "w": 0, "windows": ["shopfront", "wide"] },
+        { "w": 0, "windows": ["shopfront", "wide"] },
+        { "w": 0, "windows": ["shopfront", "wide"] },
+        { "w": 0, "windows": ["shopfront", "wide"] },
+        { "w": 0, "windows": ["shopfront", "wide"] },
+        { "w": 0, "windows": ["shopfront", "wide"] },
+        { "w": 0, "windows": ["shopfront", "wide"] }
+      ],
+      "features": [
+        { "type": "canopy", "u0": 0.1, "u1": 26.89, "y": 3.63, "thick": 0.29, "out": 1.52, "colour": "trim", "neon": "neon", "neonDay": "wall", "rods": false },
+        { "type": "band", "y0": 4.14, "y1": 4.41, "out": 0.11, "colour": "trim", "lines": 2 },
+        { "type": "eyebrow", "y": [8.36, 12.86, 17.36], "out": 0.36, "thick": 0.14, "colour": "wall" },
+        { "type": "band", "y0": 18.04, "y1": 18.64, "out": 0.11, "colour": "trim", "lines": 3 }
+      ]
+    },
+    {
+      "edge": 11,
+      "windows": ["shopfront", "single"], "spacing": 4.65, "service": false,
+      "features": [
+        { "type": "band", "y0": 4.14, "y1": 4.41, "out": 0.11, "colour": "trim", "lines": 2 },
+        { "type": "eyebrow", "y": [8.36, 12.86, 17.36], "out": 0.36, "thick": 0.14, "colour": "wall" },
+        { "type": "band", "y0": 18.04, "y1": 18.64, "out": 0.11, "colour": "trim", "lines": 3 }
+      ]
+    },
+    {
+      "edge": [12, 13, 14, 15, 17, 18, 19, 0],
+      "features": [
+        { "type": "band", "y0": 4.14, "y1": 4.41, "out": 0.11, "colour": "trim", "lines": 2 },
+        { "type": "band", "y0": 18.04, "y1": 18.64, "out": 0.11, "colour": "trim", "lines": 3 }
+      ]
+    }
+  ],
+  "provenance": {
+    "footprint": "measured", "roofM": "measured", "roofTopM": "measured", "floors": "published",
+    "gameName": "published", "floorToFloorM": "estimated", "groundM": "estimated", "parapetM": "estimated",
+    "colours": "estimated", "faces": "estimated", "lighting": "estimated", "groundUse": "estimated"
+  },
+  "refs": {
+    "photos": ["https://commons.wikimedia.org/wiki/Category:Lincoln_Road"],
+    "notes": "District index only. The landmark table has no reference photo. NOAA 2021 LiDAR sets both heights. Assigning the high return to the stepped pierced screen over the original entrance is an estimate. Ground-floor fashion sign from #1342 pl-f7b0edb81e."
+  }
+}
