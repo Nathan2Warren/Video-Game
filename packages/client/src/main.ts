@@ -2365,7 +2365,11 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       generator: 'Install generator', refuel: 'Refuel', repair: 'Repair', dismantle: 'Dismantle',
     },
   },
-    order => connection.sendCare(order));
+    order => connection.sendCare(order), (a, b) => {
+      const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
+      const len = Math.hypot(dx, dy, dz);
+      return len >= 0.01 && !!sim.physics.raycast(a.x, a.y + 0.85, a.z, dx / len, dy / len, dz / len, len);
+    });
   const harbor = new HarborLighting();
   let dispatch: HarborRadio | undefined;
   const storm = new StormClock();

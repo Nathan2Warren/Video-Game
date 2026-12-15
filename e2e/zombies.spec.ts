@@ -671,6 +671,64 @@ async function survivorActions(room: Awaited<ReturnType<typeof survivorPair>>['r
   return { use, ready, prompt };
 }
 
+test('a moving car beside the beach crate cannot steal a rescue press on keyboard or touch', async ({ browser, baseURL }) => {
+  const { createVehicle } = await import('../packages/shared/src/vehicle');
+  const { room, helper: desk, patient: phone, errors, close } = await survivorPair(browser, baseURL, undefined);
+  try {
+    const a = await game(desk, g => g.playerId), b = await game(phone, g => g.playerId);
+    const { use, prompt, ready } = await survivorActions(room, desk, phone, a, b);
+    const { waves, zombies, allies, squad, care } = room.zombies;
+    const put = (id: number, x: number, z: number) => room.sim.setPlayer(id, { ...room.state(id)!, x, y: 0, z, vx: 0, vz: 0 });
+    waves.nextAt = room.tick;
+    room.step();
+    waves.nextAt += 180 * TICK_HZ;
+    allies.clear();
+    for (const z of zombies.values()) z.downUntil = room.tick + 180 * TICK_HZ;
+    const attacker = [...zombies.values()][0]!;
+    const scrap = squad.scrap;
+    for (const [helper, victim, page] of [[a, b, desk], [b, a, phone]] as const) {
+      await ready(page);
+      put(helper, 35.7, -220.65);
+      put(victim, 36.85, -220.65);
+      room.state(victim)!.health = 1;
+      Object.assign(attacker, { x: 36.85, z: -221.5, y: 0, downUntil: 0, biteAt: room.tick + 1 });
+      room.step();
+      attacker.downUntil = room.tick + 180 * TICK_HZ;
+      expect(care.pending(victim)).toBe(true);
+      put(victim, 36.85, -222.7);
+      room.sim.setVehicle(createVehicle(1555, 33.77, -220.65, 0));
+      await expect(prompt(page)).toContainText('Move closer');
+      await expect.poll(() => room.zombies.stateFor(helper).fort?.offer?.id, { timeout: 5000 }).toBe(1555);
+      if (page === desk) {
+        await game(page, g => g.press('KeyE', true));
+        await expect(prompt(page)).toContainText('Release to retry');
+        put(victim, 36.85, -220.65);
+        await expect(prompt(page)).toContainText('Release to retry');
+        await game(page, g => g.press('KeyE', false));
+      } else put(victim, 36.85, -220.65);
+      await expect(prompt(page)).toContainText('Revive');
+      expect(room.zombies.stateFor(helper).care?.holds).toEqual([]);
+      if (page === desk) await page.keyboard.press('F7');
+      else await page.locator('.care-buttons button').last().tap();
+      await expect(prompt(page)).toContainText('Drag');
+      const held = () => room.zombies.stateFor(helper).care?.holds[0]?.action;
+      await use(page, 'Drag', () => held() === 'drag');
+      await expect.poll(held).toBeUndefined();
+      await expect(prompt(page)).toContainText('Revive');
+      const car = createVehicle(1555, 33.77, -220.65, 0);
+      car.speed = 1.5;
+      room.sim.setVehicle(car);
+      await use(page, 'Revive', () => !care.pending(victim));
+      expect(room.sim.vehicles.get(car.id)!.z).not.toBe(-220.65);
+      expect(room.state(victim)!.health).toBeGreaterThanOrEqual(35);
+      expect(room.state(helper)!.vehicle).toBe(0);
+      expect(squad.scrap).toBe(scrap);
+      for (const peer of [desk, phone]) await expect.poll(async () => game(peer, g => g.zombies.state?.joined && !g.zombies.state.care?.patients.length)).toBe(true);
+    }
+    expect(errors).toEqual([]);
+  } finally { await close(); }
+});
+
 test('fortifications synchronize keyboard builds, touch toggles, window damage, backup power and car fittings', async ({ browser, baseURL }) => {
   test.setTimeout(240_000);
   const { createVehicle } = await import('../packages/shared/src/vehicle');
