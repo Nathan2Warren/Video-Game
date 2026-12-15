@@ -1369,6 +1369,10 @@ describe('Casa Casualina courtyard villa', () => {
     expect(solids.some((s) => s.y1 > 1 && pointIn(s.rings[0]!, x, z))).toBe(false);
     expect(parts.get('water')!.index.length).toBe(6);
     expect(parts.get('tile')!.index.length).toBeGreaterThan(1500);
+    const underlight = parts.get('tile')!.extra!;
+    expect(underlight.filter((x) => x > 0).length).toBeGreaterThan(1500);
+    expect(underlight).toContain(0);
+    expect(Math.max(...parts.get('water')!.color)).toBeLessThan(0.5);
     expect(b.palms).toHaveLength(6);
     expect(new Set(b.ornaments.map((o) => o.id)).size).toBe(3);
     expect(atlas.signs).toBe(0);

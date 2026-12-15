@@ -505,7 +505,9 @@ function tileMaterial(base: THREE.Material, night: THREE.UniformNode<'float', nu
   const m = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.7, metalness: 0, map: src.map, normalMap: src.normalMap });
   m.name = 'deco-tile';
   m.aoNode = float(SKY_SEEN);
-  m.emissiveNode = vertexColor().mul(color(0xffdcb0)).mul(float(1).sub(night)).mul(BOUNCE * 0.5);
+  // Keep the stonework dark after sunset. The lit tesserae share the same tile draw.
+  const bounce = vertexColor().mul(color(0xffdcb0)).mul(float(1).sub(night)).mul(BOUNCE * 0.5);
+  m.emissiveNode = bounce.add(vertexColor().mul(attribute<'float'>('underlight', 'float')).mul(night));
   return m;
 }
 
@@ -601,7 +603,9 @@ function haloMaterial(atlas: THREE.Texture, night: THREE.UniformNode<'float', nu
 function waterMaterial(night: THREE.UniformNode<'float', number>): THREE.MeshStandardNodeMaterial {
   // As the Strip's pools (strip-pools-view.ts): clear blue, lit from below after dark.
   const m = new THREE.MeshStandardNodeMaterial({ color: 0x1c86a6, roughness: 0.03, metalness: 0, transparent: true, opacity: 0.62, depthWrite: false });
-  m.emissiveNode = color(0x37c4e6).mul(night).mul(0.9);
+  const density = vertexColor().r;
+  m.opacityNode = density.mul(m.opacity);
+  m.emissiveNode = color(0x37c4e6).mul(night).mul(0.9).mul(density);
   m.name = 'deco-water';
   return m;
 }

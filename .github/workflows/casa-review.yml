@@ -1,0 +1,97 @@
+name: Casa Casualina owner review
+on:
+  push:
+    branches: [miami-casa-casualina-rebuild]
+    paths: ['.github/workflows/casa-review.yml', 'packages/client/src/miami/villa-view.ts', 'assets/miami/facades/casa-casuarina.json']
+permissions:
+  contents: read
+jobs:
+  review:
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [low, medium, low-night, medium-night, perf]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      OUT: /mnt/project-files/miami-island/casa-casualina
+      MODE: ${{ matrix.mode }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/playwright-chromium
+      - name: Build source assets
+        run: |
+          sudo install -d -o "$USER" "$OUT"
+          ln -s ktx2.ts tools/assets/src/ktx2
+          pnpm assets > /tmp/assets.log 2>&1 || { tail -35 /tmp/assets.log; exit 1; }
+          unlink tools/assets/src/ktx2
+      - name: Low tier performance
+        if: matrix.mode == 'perf'
+        run: |
+          pnpm --filter @game/client build > /tmp/build.log || { tail -35 /tmp/build.log; exit 1; }
+          pnpm exec playwright test -c perf.config.ts --trace off -g 'low views: draws and triangles in real Miami|low: first download|medium: first download'
+      - name: Game screenshots from the Casa place
+        if: matrix.mode != 'perf'
+        run: |
+          pnpm --filter @game/server exec tsx src/main.ts > /tmp/game.log 2>&1 &
+          pnpm --filter @game/client exec vite --host 127.0.0.1 --port 5173 --strictPort > /tmp/vite.log 2>&1 &
+          curl -fsS --retry 40 --retry-delay 2 --retry-connrefused http://127.0.0.1:8787/healthz
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('tools/miami/deco-shots.mjs')
+          s = p.read_text().replace('${px.toFixed(1)},${pz.toFixed(1)},${yaw.toFixed(3)}','casa-casualina')
+          s = s.replace('await chromium.launch()', "await chromium.launch({args:['--enable-unsafe-swiftshader']})")
+          s = s.replace("const out = args.out", """
+          const camera = (name, u, y, o, target, ty, depth) => {
+            const [x,z] = at(u,o), [tx,tz] = at(target,depth);
+            return {name, view:[x,y,z,tx,ty,tz]};
+          };
+          shots.splice(0, shots.length,
+            camera('warm', 10, 3.4, 14, 10, 6, 0),
+            {name:'front',view:null},
+            camera('photo', 9.9, 5.5, 15.5, 9.9, 8.2, 0),
+            camera('corner-left',-0.45,4.15,13.3,10,7.35,0),
+            camera('corner-right',20.75,4.7,13.5,9.4,7.2,0),
+            camera('gate',9.84,3.35,8.35,9.9,5.1,0),
+            camera('court',6.22,4.6,-7.3,11.5,3.74,-17.3),
+            camera('pool',7.42,9.2,-6.94,12,1.78,-15.7),
+            camera('roof',9.9,39,1,10,2,-15),camera('gallery',13.46,4.55,-7.43,7.9,4.42,-20),
+            {name:'aerial',view:PRESETS.aerial()},
+            camera('street',5.4,3.26,8.75,9.9,5.1,0));
+          const out = args.out""")
+          s = s.replace('s.view.join', '(s.view ?? []).join').replace('n = o.children.length;', 'n += o.children.length;')
+          s = s.replace('return n > 0;', 'return n > 0 && window.__game.miami.heroes > 0;')
+          s = s.replace('await page.screenshot({ path: file,', '''if (s.name === 'warm') continue;
+                  await page.screenshot({ path: file,''')
+          s = s.replace('const lightKeys =',"""if (quality === 'low' && time === '14') {
+                  await page.setViewportSize({width:390,height:844});
+                  await page.evaluate((v) => {window.__game.view=v;}, camera('phone',9.85,5.3,24.8,9.9,8.25,0).view);
+                  await page.waitForTimeout(4000);
+                  await page.screenshot({path:join(out,'phone.png'),timeout:300000});
+                }
+                const lightKeys =""")
+          p.with_name('review.mjs').write_text(s)
+          PY
+          HOUR=14
+          if [[ "$MODE" == *-night ]]; then HOUR=22; fi
+          node tools/miami/review.mjs --key casa-casuarina --quality "${MODE%-night}" --time "$HOUR" --url http://127.0.0.1:5173/ --out "$OUT" --settle 2600 | tee "$OUT/metrics-$MODE.log"
+        shell: bash
+      - if: failure()
+        run: tail -22 /tmp/game.log /tmp/vite.log || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: casa-${{ matrix.mode }}
+          path: |
+            /mnt/project-files/miami-island/casa-casualina/
+            perf-results/client.json
+          if-no-files-found: error
+          retention-days: 30

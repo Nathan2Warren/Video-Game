@@ -80,7 +80,7 @@ export const DECO_EXTRA: Record<DecoSlot, { name: string; size: number; unorm8?:
   wall: { name: 'wash', size: 4, unorm8: true },
   glass: { name: 'tint', size: 3 },
   metal: null,
-  tile: null,
+  tile: { name: 'underlight', size: 1 },
   paint: null,
   neon: { name: 'glow', size: 2 },
   halo: null,
@@ -2379,6 +2379,8 @@ class HeroBuild {
         const tile = lin('#7fc4d2');
         const floor = this.r.villa ? rim - 0.26 : Math.max(0.04, rim - 1.3);
         const water = rim - 0.14;
+        // Shallow water over lit inlay transmits more of the colour beneath it.
+        const density: Rgb = this.r.villa ? [0.47, 0.47, 0.47] : [1, 1, 1];
         const ring = it.outline;
         const m = ring.length;
         const cx = centroid(ring);
@@ -2408,7 +2410,7 @@ class HeroBuild {
       const [i, j, k] = t as [number, number, number];
           const pts = [ring[i]!, ring[j]!, ring[k]!];
           b._tri3('tile', pts.map(([x, z]): V3 => [x, y + floor, z]) as [V3, V3, V3], [0, 1, 0], pts.map(([x, z]): [number, number] => [x, z]), tile);
-          b._tri3('water', pts.map(([x, z]): V3 => [x, y + water, z]) as [V3, V3, V3], [0, 1, 0], pts.map(([x, z]): [number, number] => [x, z]), [1, 1, 1]);
+          b._tri3('water', pts.map(([x, z]): V3 => [x, y + water, z]) as [V3, V3, V3], [0, 1, 0], pts.map(([x, z]): [number, number] => [x, z]), density);
         }
         break;
       }
