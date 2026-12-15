@@ -10,6 +10,7 @@ import { decodeBlockout } from '../../../packages/shared/src/world/miami/blockou
 import { MIAMI_BLOCKOUT_DATA } from '../../../packages/shared/src/world/miami/blockout-data';
 import type { MiamiStreetFurnitureTable } from '../../../packages/shared/src/world/miami/furniture';
 import { miamiToWorld } from '../../../packages/shared/src/world/miami/frame';
+import { oceanDriveWestClearance } from '../../../packages/shared/src/world/miami/ocean-drive-street';
 import { MIAMI_DRIVABLE, MIAMI_LAMP_KERB_SETBACK, MIAMI_LAMP_MAPPED_CLEAR, MIAMI_LAMP_SPECS, miamiLampPoses, segDistance, type MiamiLamp, type MiamiLampStreet } from '../../../packages/shared/src/world/miami/street-lights';
 import { MIAMI_DATA_DIR, readPlaced } from './data';
 import { computeStreetLights, formatStreetLights, STREET_LIGHTS_FILE } from './street-lights';
@@ -176,7 +177,9 @@ describe('Miami street lights (#1440)', () => {
       const s = streets.find((x) => x.id === l.streetId)!;
       let best = Infinity;
       for (let i = 1; i < s.points.length; i++) best = Math.min(best, segDistance(l.x, l.z, s.points[i - 1]![0], s.points[i - 1]![1], s.points[i]![0], s.points[i]![1]));
-      const fromKerb = best - s.widthM / 2;
+      // (From Ocean Drive's real west kerb on its one-way blocks, past the mapped road: ocean-drive-street.ts.)
+      const od = oceanDriveWestClearance(l.x, l.z);
+      const fromKerb = Number.isFinite(od) ? od : best - s.widthM / 2;
       // (Measured to the nearest point of a curving centreline: a little under the setback on a bend.)
       expect(Math.abs(fromKerb - MIAMI_LAMP_KERB_SETBACK)).toBeLessThan(0.25);
       expect(fromKerb).toBeLessThan(cafe);

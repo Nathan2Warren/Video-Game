@@ -118,6 +118,35 @@ describe("Miami drawn on its one ground (F3 #1571, world/miami/ground.ts)", () =
     far.buildAll();
     far.dispose();
   });
+  it('faces every street and path piece cut on the field up (none back-face culled, the paving under them showing through)', () => {
+    // A piece cut along the ground's cells can start with three points in a line: wound from those it faced down at random
+    // (#1908: pale paving patches through Ocean Drive's asphalt).
+    const view = new MiamiBlockoutView(d, materials(), field);
+    const [cx, cz] = [X0 + MIAMI_TILE / 2, Z0 + MIAMI_TILE / 2];
+    for (let i = 0; i < 400; i++) view.update(cx, cz, Infinity);
+    for (const name of ['miami-streets', 'miami-paths']) {
+      let flat = 0;
+      const down: number[][] = [];
+      view.group.traverse((o) => {
+        if (!(o instanceof THREE.Mesh) || o.name !== name) return;
+        const p = o.geometry.getAttribute('position');
+        const idx = o.geometry.index!;
+        for (let t = 0; t < idx.count; t += 3) {
+          const [a, b, c] = [idx.getX(t), idx.getX(t + 1), idx.getX(t + 2)];
+          if (a === b && b === c) continue;
+          // The pieces cut on the field: in the hill's tile, near the camera.
+          if (!inTile(p.getX(a), p.getZ(a)) || Math.hypot(p.getX(a) - cx, p.getZ(a) - cz) > 100) continue;
+          const ny = (p.getZ(b) - p.getZ(a)) * (p.getX(c) - p.getX(a)) - (p.getX(b) - p.getX(a)) * (p.getZ(c) - p.getZ(a));
+          if (Math.abs(ny) < 1e-4) continue;
+          flat++;
+          if (ny < 0) down.push([p.getX(a), p.getZ(a)]);
+        }
+      });
+      expect(flat, name).toBeGreaterThan(100);
+      expect(down.slice(0, 5), name).toEqual([]);
+    }
+    view.dispose();
+  });
 });
 
 /** Whether (x, z) is one of building b's corners. */

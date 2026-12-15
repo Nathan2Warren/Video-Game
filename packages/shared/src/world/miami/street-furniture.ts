@@ -6,7 +6,7 @@ import { MiamiFurnitureIndex, type MiamiCompassSide, type MiamiFurnitureSection,
 import { miamiToWorld } from './frame';
 import { tileAt, tileKey } from './grid';
 import { OCEAN_DRIVE_BLOCKS } from './ocean-drive';
-import { OCEAN_DRIVE_SECTION } from './ocean-drive-street';
+import { OCEAN_DRIVE_SECTION, oceanDriveKerbOffset, oceanDriveWestClearance } from './ocean-drive-street';
 
 /**
  * Real Miami's small street furniture (#1442, docs/MIAMI-ISLAND.md MI7, AUD-13): the mapped bus stops and shelters where
@@ -616,6 +616,8 @@ export function miamiFurniturePoses(input: MiamiFurnitureInput): MiamiFurnitureL
     }
   }
   const onDrawn = (x: number, z: number): boolean => drawn.least(x, z) < 0.6;
+  // The carriageways' edges: the blockout's ribbons, and Ocean Drive's west side out to its real kerb (ocean-drive-street.ts).
+  const roadLeast = (x: number, z: number): number => Math.min(asphalt.least(x, z), oceanDriveWestClearance(x, z));
   const footprints = new Footprints(d);
 
   const byId = new Map(input.streets.map((s) => [s.id, s] as const));
@@ -681,7 +683,7 @@ export function miamiFurniturePoses(input: MiamiFurnitureInput): MiamiFurnitureL
         let [nx, nz] = [-dz, dx];
         if (compassOf(nx, nz) !== section.side) [nx, nz] = [-nx, -nz];
         if (compassOf(nx, nz) !== section.side) continue;
-        const off = s.widthM / 2 + band / 2;
+        const off = (oceanDriveKerbOffset(s.id, (ax + bx) / 2, (az + bz) / 2, nx, nz) ?? s.widthM / 2) + band / 2;
         keepOut.add(furnitureRect((ax + bx) / 2 + nx * off, (az + bz) / 2 + nz * off, Math.atan2(-dz, dx), len / 2 + 0.5, band / 2), 'boarding');
       }
     }
@@ -714,7 +716,7 @@ export function miamiFurniturePoses(input: MiamiFurnitureInput): MiamiFurnitureL
     for (let w = 0.25; w <= 8; w += 0.25) {
       const x = kx + nx * w;
       const z = kz + nz * w;
-      if (footprints.inside(x, z) || asphalt.least(x, z) < 0 || !onLand(x, z)) return w - 0.25;
+      if (footprints.inside(x, z) || roadLeast(x, z) < 0 || !onLand(x, z)) return w - 0.25;
     }
     return 8;
   };
@@ -765,7 +767,7 @@ export function miamiFurniturePoses(input: MiamiFurnitureInput): MiamiFurnitureL
     // where they are mapped).
     if (decks && !t.stop && decks.clash(t.x, t.z, spec.height, groundY(t.x, t.z))) return false;
     for (const [x, z] of pts) {
-      if (asphalt.least(x, z) < CARRIAGEWAY_MARGIN) return false;
+      if (roadLeast(x, z) < CARRIAGEWAY_MARGIN) return false;
       if (footprints.inside(x, z)) return false;
       if (!onLand(x, z)) return false;
       if (excludedPaths.least(x, z) < 0) return false;
@@ -823,7 +825,7 @@ export function miamiFurniturePoses(input: MiamiFurnitureInput): MiamiFurnitureL
       const l = Math.hypot(ax, az);
       if (l > 1e-6) [ax, az] = [ax / l, az / l];
       else [ax, az] = [-q.dz, q.dx];
-      const half = street.widthM / 2;
+      const half = oceanDriveKerbOffset(street.id, q.x, q.z, -ax, -az) ?? street.widthM / 2;
       kerb = { x: q.x - ax * half, z: q.z - az * half, dx: q.dx, dz: q.dz };
     }
     const yaw = furnitureYaw(ax, az);
@@ -831,7 +833,7 @@ export function miamiFurniturePoses(input: MiamiFurnitureInput): MiamiFurnitureL
     const spec = MIAMI_FURNITURE_SPECS[kind];
     // Mapped where it stands, unless its outline crosses the drawn carriageway (whose widths are class defaults, often
     // wider than the real street): then pushed straight back from the street until it's clear, at most MIAMI_STOP_NUDGE_MAX.
-    const crosses = (x: number, z: number): boolean => samples(furnitureRect(x, z, yaw, spec.halfX, spec.halfZ)).some(([sx, sz]) => asphalt.least(sx, sz) < 0);
+    const crosses = (x: number, z: number): boolean => samples(furnitureRect(x, z, yaw, spec.halfX, spec.halfZ)).some(([sx, sz]) => roadLeast(sx, sz) < 0);
     if (crosses(w.x, w.z)) {
       for (let by = 0.05; by <= MIAMI_STOP_NUDGE_MAX + 1e-9; by += 0.05) {
         if (crosses(w.x - ax * by, w.z - az * by)) continue;

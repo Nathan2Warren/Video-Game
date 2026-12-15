@@ -2,11 +2,11 @@ import * as THREE from 'three/webgpu';
 import { miamiGroundY, miamiToWorld, type MiamiGroundField } from '@game/shared';
 import { groundPieces } from '@game/shared/miami-ground';
 import { OCEAN_DRIVE_PAINT, OCEAN_DRIVE_SECTION, OCEAN_DRIVE_STREET_INPUT, oceanDriveStreet, type OceanDriveStreet } from '@game/shared/miami-ocean-drive-street';
-import { ASPHALT_Y } from './miami-blockout-view';
+import { ASPHALT_Y, fanFacesUp } from './miami-blockout-view';
 
 /**
  * Ocean Drive's street finish (#1451, shared ocean-drive-street.ts lays it out): the asphalt widened east under the
- * separator and the cycle lane, and one vertex-coloured mesh with all the paint (the green cycle lane, lines, parking
+ * separator and the cycle lane and west under the parking to the real kerb, and one vertex-coloured mesh with all the paint (the green cycle lane, lines, parking
  * ticks, bike symbols, crosswalks, stop bars) and the raised separator island. Everything is cut along the ground's
  * planes (groundPieces), as the near road ribbons are, so it lies exactly on them. Two draws in all.
  */
@@ -67,8 +67,7 @@ export class OceanDriveStreetView {
           if (c) out.col.push(c.r, c.g, c.b);
           else out.uv.push(x, -z);
         });
-        const [a, b, cc] = [pts[0]!, pts[1]!, pts[2]!];
-        const up = (b[1] - a[1]) * (cc[0] - a[0]) - (b[0] - a[0]) * (cc[1] - a[1]) >= 0;
+        const up = fanFacesUp(pts);
         for (let k = 1; k + 1 < pts.length; k++) out.idx.push(v0, up ? v0 + k : v0 + k + 1, up ? v0 + k + 1 : v0 + k);
       });
     };

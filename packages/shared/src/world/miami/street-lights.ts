@@ -4,6 +4,7 @@ import { MIAMI_GROUND_DATUM } from './ground';
 import type { MiamiBlockout } from './blockout';
 import { MiamiFurnitureIndex, type MiamiCompassSide, type MiamiStreetFurnitureTable } from './furniture';
 import { miamiToWorld } from './frame';
+import { oceanDriveKerbOffset, oceanDriveWestClearance } from './ocean-drive-street';
 import { tileAt, tileKey } from './grid';
 
 /**
@@ -385,7 +386,8 @@ export function miamiLampPoses(input: MiamiLampInput): MiamiLamp[] {
   };
   const inCarriageway = (x: number, z: number): boolean => {
     for (const i of asphalt.near(x, z)) if (asphalt.clearance(i, x, z) < CARRIAGEWAY_MARGIN) return true;
-    return false;
+    // Ocean Drive's west side is carriageway out to its real kerb (ocean-drive-street.ts), past the mapped road.
+    return oceanDriveWestClearance(x, z) < CARRIAGEWAY_MARGIN;
   };
   const footprints = new Footprints(d);
 
@@ -573,8 +575,11 @@ export function miamiLampPoses(input: MiamiLampInput): MiamiLamp[] {
       const q = line.at(t);
       const nx = -q.dz * sign;
       const nz = q.dx * sign;
-      const x = q.x + nx * offset;
-      const z = q.z + nz * offset;
+      // (Ocean Drive's hotel side: back from its real kerb, not the mapped road's edge.)
+      const kerb = type === 'wall-lantern' || paved ? null : oceanDriveKerbOffset(s.id, q.x, q.z, nx, nz);
+      const off = kerb !== null ? kerb + MIAMI_LAMP_KERB_SETBACK : offset;
+      const x = q.x + nx * off;
+      const z = q.z + nz * off;
       if (mappedGrid.any(x, z, MIAMI_LAMP_MAPPED_CLEAR)) return;
       if (MIAMI_LAMP_SPECS[type].radius > 0 && placed.any(x, z, DEDUPE)) return;
       if (stops.any(x, z, MIAMI_LAMP_STOP_CLEAR)) return;

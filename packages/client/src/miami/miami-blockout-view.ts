@@ -778,9 +778,7 @@ export class MiamiBlockoutView {
         out.wet.push(0);
       }
     });
-    // Up-facing: (b - a) x (c - a) has +y when the turn is clockwise with x right and z up.
-    const [a, b, c] = [pts[0]!, pts[1]!, pts[2]!];
-    const up = (b[1] - a[1]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[1] - a[1]) >= 0;
+    const up = fanFacesUp(pts);
     for (let k = 1; k + 1 < pts.length; k++) out.idx.push(v0, up ? v0 + k : v0 + k + 1, up ? v0 + k + 1 : v0 + k);
   }
 
@@ -797,6 +795,22 @@ export class MiamiBlockoutView {
     this.nearJob = null;
     this.farRuns.clear();
   }
+}
+
+/**
+ * Whether a convex piece's fan (0, k, k + 1) as listed faces up: (b - a) x (c - a) has +y when the turn is clockwise
+ * with x right and z up, summed over the whole fan. Not from its first three points alone: a piece cut along the
+ * ground's cells often starts with three in a line (a corner on a cut edge), and wound from those it faced down at
+ * random, back-face culled, so the paving under it showed through (Ocean Drive's widened asphalt, #1908).
+ */
+export function fanFacesUp(pts: readonly (readonly [number, number])[]): boolean {
+  const [ax, az] = pts[0]!;
+  let sum = 0;
+  for (let k = 1; k + 1 < pts.length; k++) {
+    const [b, c] = [pts[k]!, pts[k + 1]!];
+    sum += (b[1] - az) * (c[0] - ax) - (b[0] - ax) * (c[1] - az);
+  }
+  return sum >= 0;
 }
 
 /** The left offset (x, z) of a street's point p (of points first..last): its segments' normal, mitred where it bends. */

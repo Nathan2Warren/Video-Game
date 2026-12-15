@@ -6,6 +6,7 @@ import { MIAMI_CELL, miamiCellKey, miamiCellOf, tileAt, tileKey, tileOf } from '
 import { compassOf, Footprints, lampSeed, Line, MIAMI_DRIVABLE, PointGrid, SegGrid, type MiamiLampStreet } from './street-lights';
 import type { MiamiDeckIndex } from './deck-clear';
 import { MIAMI_GROUND_DATUM } from './ground';
+import { oceanDriveKerbOffset, oceanDriveWestClearance } from './ocean-drive-street';
 
 /**
  * Real Miami's street trees and palms (#1445, docs/MIAMI-ISLAND.md MI7): where every tree stands, what species it reads
@@ -384,6 +385,8 @@ export function miamiTreePoses(input: MiamiTreeInput): MiamiTree[] {
     return best;
   };
   const centreDrawn = (x: number, z: number): boolean => clearOf(drawn, x, z) < 0;
+  // The carriageways' edges: the blockout's ribbons, and Ocean Drive's west side out to its real kerb (ocean-drive-street.ts).
+  const roadClear = (x: number, z: number): number => Math.min(clearOf(asphalt, x, z), oceanDriveWestClearance(x, z));
   const footprints = new Footprints(d);
   const wet = new AreaIndex(input.wet);
 
@@ -462,7 +465,7 @@ export function miamiTreePoses(input: MiamiTreeInput): MiamiTree[] {
     else if (elsewhere.at(x, z) >= 0) species = 'coconut';
     else species = areas.at(x, z) >= 0 ? pick(MAPPED_IN_AREA, posHash(x, z, 5)) : 'coconut';
     const t = grow(x, z, species, 'mapped');
-    t.solid = clearOf(asphalt, x, z) < MIAMI_TREE_SOLID_REACH;
+    t.solid = roadClear(x, z) < MIAMI_TREE_SOLID_REACH;
     out.push(t);
     mappedGrid.add(x, z);
     placed.add(x, z);
@@ -518,15 +521,18 @@ export function miamiTreePoses(input: MiamiTreeInput): MiamiTree[] {
         if (!centreDrawn(q.x, q.z)) continue;
         const nx = -q.dz * side.sign;
         const nz = q.dx * side.sign;
-        const x = q.x + nx * offset;
-        const z = q.z + nz * offset;
+        // (Ocean Drive's hotel side: back from its real kerb, not the mapped road's edge.)
+        const kerb = oceanDriveKerbOffset(s.id, q.x, q.z, nx, nz);
+        const off = kerb !== null ? kerb + MIAMI_TREE_KERB_SETBACK : offset;
+        const x = q.x + nx * off;
+        const z = q.z + nz * off;
         if (!paved && nearJunction(x, z)) continue;
         if (landings.any(x, z, MIAMI_TREE_CROSSWALK_CLEAR) || stops.any(x, z, MIAMI_TREE_STOP_CLEAR)) continue;
-        if (clearOf(asphalt, x, z) < CARRIAGEWAY_MARGIN) continue;
+        if (roadClear(x, z) < CARRIAGEWAY_MARGIN) continue;
         if (!free(x, z)) continue;
         // Away from paving that isn't its own (a footway beside it, a plaza's path) only by its carriageway's rule.
         const tree = grow(x, z, pick(side.mix, posHash(x, z, 5)), 'street', Math.atan2(-nx, -nz));
-        tree.solid = clearOf(asphalt, x, z) < MIAMI_TREE_SOLID_REACH;
+        tree.solid = roadClear(x, z) < MIAMI_TREE_SOLID_REACH;
         out.push(tree);
         placed.add(x, z);
       }

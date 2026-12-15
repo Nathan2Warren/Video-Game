@@ -6,9 +6,14 @@
  * The one-way blocks (5th Street to 14th Place, southbound, ocean-drive.ts), measured across from OpenStreetMap's
  * centreline, `u` metres to the right of travel (west):
  *
- *   west kerb  +2.5 | parking 2.4 m | +0.1 | travel lane 2.9 m | -2.8 | separator island 1.1 m | -3.9 | two-way cycle lane 2.5 m | -6.4 park
+ *   west kerb  +4.9 | parking 2.4 m | +2.5 | travel lane 5.3 m | -2.8 | separator island 1.1 m | -3.9 | two-way cycle lane 2.5 m | -6.4 park
  *
- * - Kerb parking on the west, marked with white "T" ticks every 6.7 m, clear of each cross street and crossing by 6 m.
+ * - The roadway at its real width: OpenStreetMap's 5 m is its one-way default (no width tag); the separately mapped
+ *   sidewalks put the west kerb at +4.9 (docs/miami/approximations.md), so asphalt widens the road west to it as well.
+ *   South of the cycle lane's run it tapers back to the mapped edge (a mapped building stands 4.6 m from the centreline
+ *   by 5th Street).
+ * - Kerb parking on the west, marked with white "T" ticks every 6.7 m, clear of each cross street and crossing by 6 m,
+ *   and a solid white edge line between it and the lane (no painted door buffer: the city's retrofit has none).
  * - The travel lane with a yellow left edge line (a one-way road's left edge, MUTCD 3B.06).
  * - A raised concrete separator holding the east palms and lamps (they already stand at -3.1 to -3.4 m).
  * - The protected two-way cycle lane painted green (#2B8A3A: the ticket's #3FAE49 from the 2023 photo rendered pastel under the game's light) with white edge
@@ -21,12 +26,16 @@
  * edge lines. Every offset and width here is an estimate (docs/miami/approximations.md, "Ocean Drive street finish").
  */
 
+import { miamiToWorld } from './frame';
+import { OCEAN_DRIVE_BLOCKS } from './ocean-drive';
+import { OCEAN_DRIVE_STREET_INPUT } from './ocean-drive-street-data';
+
 export type OdXZ = readonly [number, number];
 
 /** The cross-section's edges, metres right of travel (west) from the mapped centreline. */
 export const OCEAN_DRIVE_SECTION = {
-  westKerb: 2.5,
-  parkingLine: 0.1,
+  westKerb: 4.9,
+  parkingLine: 2.5,
   laneLeft: -2.8,
   islandEast: -3.9,
   eastKerb: -6.4,
@@ -36,7 +45,19 @@ export const OCEAN_DRIVE_SECTION = {
   /** Parking stops this far short of a cross street's kerb line or a crossing (m). */
   parkingClear: 6,
   symbolEvery: 50,
+  /** The mapped road's half width (OpenStreetMap's 5 m default): the west kerb comes back to it south of the cycle lane's run. */
+  mappedHalf: 2.5,
+  /** Over this run (m) south of the cycle lane's run the west kerb tapers back to the mapped edge; north of 14th Place, to the two-way block's. */
+  westTaper: 15,
 } as const;
+
+/** The west kerb's offset at arc length s along the one-way blocks (cycle lane's run [c0, c1]). */
+export function oceanDriveWestKerbAt(s: number, c1: number): number {
+  const S = OCEAN_DRIVE_SECTION;
+  if (s <= c1) return S.westKerb;
+  const k = Math.min(1, (s - c1) / S.westTaper);
+  return S.westKerb + (S.mappedHalf - S.westKerb) * k;
+}
 
 /** Paint colours (indices into OCEAN_DRIVE_PAINT). */
 export const OD_WHITE = 0;
@@ -73,7 +94,10 @@ export interface OceanDriveStreetInput {
 }
 
 export interface OceanDriveStreet {
-  /** Asphalt widening east of the mapped road (the lane's last 0.3 m, under the separator and the cycle lane): quads, 8 numbers each. */
+  /**
+   * Asphalt kerb to kerb, the mapped 5 m road widened east (the lane's last 0.3 m, under the separator and the cycle
+   * lane) and west (the parking and the lane's widened strip, out to the west kerb): quads, 8 numbers each.
+   */
   readonly asphalt: number[];
   /** Paint: colour, layer (drawn that many steps over the road), then a quad's 4 points: 10 numbers each. */
   readonly paint: number[];
@@ -271,8 +295,18 @@ export function oceanDriveStreet(input: OceanDriveStreetInput): OceanDriveStreet
   const acrossCut = across.map((s) => [s - BAR_LONG / 2 - 0.4, s + BAR_LONG / 2 + 0.4] as const);
   const eastCut = joins.filter((k) => !k.west).map((k) => [k.s - k.half - 1, k.s + k.half + 1] as const);
 
-  // The widening east of the mapped 5 m road, along the cycle lane's run.
-  asphalt.push(...line.band(c0, c1, S.eastKerb, -2.5));
+  // The carriageway kerb to kerb along the cycle lane's run: the widening each side of the mapped 5 m road, and the
+  // mapped road under it too (so ground paving that pokes through the blockout's road ribbon on the height field can't
+  // show in the lane), tapering back to the mapped west edge south of the run.
+  const kerbAt = (s: number): number => oceanDriveWestKerbAt(s, c1);
+  asphalt.push(...line.band(0, c1, S.eastKerb, S.westKerb));
+  const taperEnd = Math.min(line.length, c1 + S.westTaper);
+  const steps = Math.max(1, Math.ceil((taperEnd - c1) / 1.5));
+  for (let i = 0; i < steps; i++) {
+    const [a, b] = [c1 + ((taperEnd - c1) * i) / steps, c1 + ((taperEnd - c1) * (i + 1)) / steps];
+    if (kerbAt(a) - S.mappedHalf < 0.01) break;
+    asphalt.push(...line.at(a, S.mappedHalf), ...line.at(b, S.mappedHalf), ...line.at(b, Math.max(S.mappedHalf + 0.01, kerbAt(b))), ...line.at(a, kerbAt(a)));
+  }
 
   // Separator island (gaps for the crossings and the park's service road), the cycle lane's green and its lines.
   for (const [a, b] of odSpans(c0 + 1, c1 - 1, [...acrossCut, ...eastCut])) if (b - a > 2) islands.push(...line.band(a, b, S.islandEast, S.laneLeft));
@@ -311,7 +345,8 @@ export function oceanDriveStreet(input: OceanDriveStreetInput): OceanDriveStreet
   for (const [a, b] of odSpans(2, c0, leftCut)) quads(OD_YELLOW, 1, line.band(a, b, -2.3 - LINE, -2.3));
   for (const [a, b] of odSpans(c1, line.length - 6, leftCut)) quads(OD_YELLOW, 1, line.band(a, b, -2.3 - LINE, -2.3));
 
-  // Kerb parking (along the cycle lane's run, as the city's section) clear of each cross street and crossing.
+  // Kerb parking (along the cycle lane's run, as the city's section) clear of each cross street and crossing, and the
+  // its white edge line.
   const westCut = joins.filter((k) => k.west).map((k) => [k.s - k.half - S.parkingClear, k.s + k.half + S.parkingClear] as const);
   const parkCut = [...westCut, ...acrossCut.map(([a, b]) => [a - S.parkingClear, b + S.parkingClear] as const)];
   for (const [a, b] of odSpans(c0 + 4, c1 - 4, parkCut)) {
@@ -320,21 +355,30 @@ export function oceanDriveStreet(input: OceanDriveStreetInput): OceanDriveStreet
     const start = (a + b) / 2 - (n * S.bay) / 2;
     for (let i = 0; i <= n; i++) {
       const s = start + i * S.bay;
-      // The T: its bar along the lane line, its stem across the bay's end.
-      quads(OD_WHITE, 1, line.band(s - 0.3, s + 0.3, S.parkingLine - LINE / 2, S.parkingLine + LINE / 2));
+      // The T: its bar is the parking edge line (below), its stem across the bay's end.
       quads(OD_WHITE, 1, line.band(s - LINE / 2, s + LINE / 2, S.parkingLine + LINE / 2, S.parkingLine + 0.75));
       if (i < n) {
         const [x, z] = line.at(s + S.bay / 2, (S.parkingLine + S.westKerb) / 2);
         bays.push(x, z, line.yaw(s + S.bay / 2));
       }
     }
+    const [h0, h1] = [start, start + n * S.bay];
+    quads(OD_WHITE, 1, line.band(h0, h1, S.parkingLine - LINE / 2, S.parkingLine + LINE / 2));
   }
-  // Where there is no parking (the blocks south of the cycle lane's run): a white edge line, broken at the cross streets.
-  for (const [a, b] of odSpans(c1, line.length - 6, westCut)) quads(OD_WHITE, 1, line.band(a, b, 2.3, 2.3 + LINE));
+  // Where there is no parking (south of the cycle lane's run): a white edge line by the kerb (along its taper), broken
+  // at the cross streets.
+  for (const [a, b] of odSpans(c1, line.length - 6, westCut)) {
+    for (let s = a; s < b - 1e-3; ) {
+      const e = s < taperEnd ? Math.min(b, s + 1.5, taperEnd) : b;
+      const [ua, ub] = [kerbAt(s) - 0.2, kerbAt(e) - 0.2];
+      quads(OD_WHITE, 1, ua === ub ? line.band(s, e, ua, ua + LINE) : [...line.at(s, ua), ...line.at(e, ub), ...line.at(e, ub + LINE), ...line.at(s, ua + LINE)]);
+      s = e;
+    }
+  }
 
   // Crosswalks across Ocean Drive, kerb to kerb (over the cycle lane too).
   for (const s of across) {
-    const [u0, u1] = [S.eastKerb + 0.1, s > c0 && s < c1 ? S.westKerb - 0.1 : 2.4];
+    const [u0, u1] = [S.eastKerb + 0.1, kerbAt(s) - 0.1];
     const east = s > c0 && s < c1 ? u0 : -2.4;
     const n = Math.floor((u1 - east + BAR) / (2 * BAR));
     const first = (east + u1) / 2 - ((n - 1) * 2 * BAR) / 2;
@@ -353,7 +397,8 @@ export function oceanDriveStreet(input: OceanDriveStreetInput): OceanDriveStreet
   };
   for (const k of joins.filter((q) => q.west)) {
     const { j } = k;
-    const d = j.mouth ?? S.westKerb + 2.3;
+    // Past the real kerb line: OpenStreetMap's mouth crossings were drawn against the 5 m road.
+    const d = Math.max(j.mouth ?? 0, kerbAt(k.s) + BAR_LONG / 2 + 0.3);
     const [cx, cz] = [j.x + j.dx * d, j.z + j.dz * d];
     const n = Math.floor((j.width - 0.4 + BAR) / (2 * BAR));
     for (let i = 0; i < n; i++) {
@@ -372,6 +417,20 @@ export function oceanDriveStreet(input: OceanDriveStreetInput): OceanDriveStreet
   // The two-way block: double yellow centre and white edge lines, clear of its ends' junctions.
   const two = new OdLine(input.twoWay);
   const half = input.twoWayWidth / 2;
+  // The widened west kerb tapers into the two-way block's edge north of 14th Place (its west is the side nearer the one-way's).
+  if (two.length > S.westTaper && S.westKerb > half) {
+    const [wx, wz] = line.at(0, 1);
+    const [px, pz] = two.at(0, 1);
+    const [qx, qz] = two.at(0, -1);
+    const w = Math.hypot(px - wx, pz - wz) < Math.hypot(qx - wx, qz - wz) ? 1 : -1;
+    const k = 4;
+    for (let i = 0; i < k; i++) {
+      const [a, b] = [(S.westTaper * i) / k, (S.westTaper * (i + 1)) / k];
+      const [ua, ub] = [S.westKerb + ((half - S.westKerb) * i) / k, S.westKerb + ((half - S.westKerb) * (i + 1)) / k];
+      if (ua - half < 0.01) break;
+      asphalt.push(...two.at(a, w * half), ...two.at(b, w * half), ...two.at(b, w * Math.max(half + 0.01, ub)), ...two.at(a, w * ua));
+    }
+  }
   if (two.length > 20) {
     const [a, b] = [8, two.length - 8];
     for (const u of [-0.2, 0.1]) quads(OD_YELLOW, 1, two.band(a, b, u, u + LINE));
@@ -379,4 +438,52 @@ export function oceanDriveStreet(input: OceanDriveStreetInput): OceanDriveStreet
   }
 
   return { asphalt, paint, islands, bays, symbols, crossings, stops };
+}
+
+/** The one-way blocks' street ids (streets.json): their west side's kerb is OCEAN_DRIVE_SECTION's, not the mapped half width. */
+const ONE_WAY_IDS: ReadonlySet<string> = new Set(OCEAN_DRIVE_BLOCKS.filter((b) => b.carAccess === 'southbound').map((b) => b.streetId));
+/** The one-way blocks' centreline placed in the world, as the placements (street lights, trees, furniture) work. */
+let placed: { line: OdLine; west: number; east: number; north: number; south: number } | null = null;
+const placedLine = (): NonNullable<typeof placed> => {
+  if (placed) return placed;
+  const pts = OCEAN_DRIVE_STREET_INPUT.oneWay.map(([x, z]) => {
+    const w = miamiToWorld(x, z);
+    return [w.x, w.z] as const;
+  });
+  const xs = pts.map((p) => p[0]);
+  const zs = pts.map((p) => p[1]);
+  // Padded: points outside the box are nowhere near the widened road.
+  placed = { line: new OdLine(pts), west: Math.min(...xs) - 20, east: Math.max(...xs) + 20, north: Math.min(...zs) - 20, south: Math.max(...zs) + 20 };
+  return placed;
+};
+
+/**
+ * How far the world point (x, z) stands west of Ocean Drive's west kerb on the one-way blocks (m): negative on the
+ * widened roadway between the mapped road's edge and the kerb, Infinity anywhere else (east of the centreline, past
+ * either end of the run, or more than 8 m beyond the kerb). The placements (street lights, trees, furniture) treat it
+ * as more carriageway, since the blockout's road ribbons are only the mapped 5 m.
+ */
+export function oceanDriveWestClearance(x: number, z: number): number {
+  const p = placedLine();
+  if (x < p.west || x > p.east || z < p.north || z > p.south) return Infinity;
+  const { s, u } = p.line.project(x, z);
+  if (s <= 0.01 || s >= p.line.length - 0.01 || u <= 0) return Infinity;
+  const d = u - oceanDriveWestKerbAt(s, OCEAN_DRIVE_STREET_INPUT.cycle[1]);
+  return d > 8 ? Infinity : d;
+}
+
+/**
+ * The kerb's offset from a street's centreline on the side its normal (nx, nz) points to, at its world point (x, z),
+ * where the street is one of Ocean Drive's one-way blocks and that side is the west (the hotels'): else null (use the
+ * mapped half width).
+ */
+export function oceanDriveKerbOffset(streetId: string, x: number, z: number, nx: number, nz: number): number | null {
+  if (!ONE_WAY_IDS.has(streetId)) return null;
+  const { line } = placedLine();
+  const { s } = line.project(x, z);
+  const [ax, az] = line.at(Math.max(0, s - 0.5));
+  const [bx, bz] = line.at(Math.min(line.length, s + 0.5));
+  // Right of travel (west) is (-tz, tx).
+  if (nx * -(bz - az) + nz * (bx - ax) <= 0) return null;
+  return oceanDriveWestKerbAt(s, OCEAN_DRIVE_STREET_INPUT.cycle[1]);
 }
