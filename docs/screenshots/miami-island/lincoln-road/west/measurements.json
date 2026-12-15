@@ -1,0 +1,281 @@
+{
+  "report": {
+    "low-14-arrival": {
+      "draws": 112,
+      "triangles": 269749,
+      "added": 0,
+      "lightKeyChanges": 0,
+      "tier": "low",
+      "snapshots": 591
+    },
+    "low-14-alton-lenox": {
+      "draws": 111,
+      "triangles": 267656,
+      "added": 11,
+      "lightKeyChanges": 0,
+      "tier": "low",
+      "snapshots": 1525
+    },
+    "low-14-lenox-michigan": {
+      "draws": 117,
+      "triangles": 283222,
+      "added": 11,
+      "lightKeyChanges": 0,
+      "tier": "low",
+      "snapshots": 2022
+    },
+    "low-14-michigan-jefferson": {
+      "draws": 114,
+      "triangles": 323243,
+      "added": 11,
+      "lightKeyChanges": 0,
+      "tier": "low",
+      "snapshots": 2493
+    },
+    "low-14-jefferson-meridian": {
+      "draws": 111,
+      "triangles": 322769,
+      "added": 10,
+      "lightKeyChanges": 0,
+      "tier": "low",
+      "snapshots": 2973
+    },
+    "low-14-colonie-front": {
+      "draws": 125,
+      "triangles": 321384,
+      "added": 10,
+      "lightKeyChanges": 0,
+      "tier": "low",
+      "snapshots": 549
+    },
+    "low-14-mall": {
+      "draws": 118,
+      "triangles": 304196,
+      "added": 11,
+      "lightKeyChanges": 0,
+      "tier": "low",
+      "snapshots": 4003
+    },
+    "phone": {
+      "draws": 94,
+      "triangles": 253825,
+      "added": 10,
+      "lightKeyChanges": 0,
+      "tier": "low",
+      "snapshots": 646
+    },
+    "low-22-arrival": {
+      "draws": 120,
+      "triangles": 285759,
+      "added": 0,
+      "lightKeyChanges": 0,
+      "tier": "low",
+      "snapshots": 691
+    },
+    "low-22-alton-lenox": {
+      "draws": 117,
+      "triangles": 283879,
+      "added": 11,
+      "lightKeyChanges": 0,
+      "tier": "low",
+      "snapshots": 1660
+    },
+    "low-22-lenox-michigan": {
+      "draws": 124,
+      "triangles": 300648,
+      "added": 11,
+      "lightKeyChanges": 0,
+      "tier": "low",
+      "snapshots": 2179
+    },
+    "low-22-michigan-jefferson": {
+      "draws": 119,
+      "triangles": 339372,
+      "added": 11,
+      "lightKeyChanges": 0,
+      "tier": "low",
+      "snapshots": 2675
+    },
+    "low-22-jefferson-meridian": {
+      "draws": 120,
+      "triangles": 342069,
+      "added": 10,
+      "lightKeyChanges": 0,
+      "tier": "low",
+      "snapshots": 3186
+    },
+    "low-22-colonie-front": {
+      "draws": 135,
+      "triangles": 340200,
+      "added": 10,
+      "lightKeyChanges": 0,
+      "tier": "low",
+      "snapshots": 551
+    },
+    "low-22-mall": {
+      "draws": 126,
+      "triangles": 321811,
+      "added": 11,
+      "lightKeyChanges": 0,
+      "tier": "low",
+      "snapshots": 4266
+    },
+    "medium-14-arrival": {
+      "draws": 194,
+      "triangles": 791471,
+      "added": 0,
+      "lightKeyChanges": 0,
+      "tier": "medium",
+      "snapshots": 1107
+    },
+    "medium-14-alton-lenox": {
+      "draws": 239,
+      "triangles": 1021799,
+      "added": 16,
+      "lightKeyChanges": 0,
+      "tier": "medium",
+      "snapshots": 3303
+    },
+    "medium-14-lenox-michigan": {
+      "draws": 295,
+      "triangles": 1397931,
+      "added": 15,
+      "lightKeyChanges": 0,
+      "tier": "medium",
+      "snapshots": 4132
+    },
+    "medium-14-michigan-jefferson": {
+      "draws": 256,
+      "triangles": 1217336,
+      "added": 15,
+      "lightKeyChanges": 0,
+      "tier": "medium",
+      "snapshots": 4952
+    },
+    "medium-14-jefferson-meridian": {
+      "draws": 237,
+      "triangles": 1201450,
+      "added": 13,
+      "lightKeyChanges": 0,
+      "tier": "medium",
+      "snapshots": 5707
+    },
+    "medium-14-colonie-front": {
+      "draws": 540,
+      "triangles": 1914420,
+      "added": 13,
+      "lightKeyChanges": 0,
+      "tier": "medium",
+      "snapshots": 202
+    },
+    "medium-14-mall": {
+      "draws": 336,
+      "triangles": 1583166,
+      "added": 15,
+      "lightKeyChanges": 0,
+      "tier": "medium",
+      "snapshots": 6947
+    },
+    "medium-22-arrival": {
+      "draws": 278,
+      "triangles": 1383071,
+      "added": 0,
+      "lightKeyChanges": 0,
+      "tier": "medium",
+      "snapshots": 637
+    },
+    "medium-22-alton-lenox": {
+      "draws": 249,
+      "triangles": 1039472,
+      "added": 16,
+      "lightKeyChanges": 0,
+      "tier": "medium",
+      "snapshots": 2850
+    },
+    "medium-22-lenox-michigan": {
+      "draws": 306,
+      "triangles": 1428128,
+      "added": 15,
+      "lightKeyChanges": 0,
+      "tier": "medium",
+      "snapshots": 3640
+    },
+    "medium-22-michigan-jefferson": {
+      "draws": 268,
+      "triangles": 1247369,
+      "added": 15,
+      "lightKeyChanges": 0,
+      "tier": "medium",
+      "snapshots": 4459
+    },
+    "medium-22-jefferson-meridian": {
+      "draws": 247,
+      "triangles": 1231673,
+      "added": 13,
+      "lightKeyChanges": 0,
+      "tier": "medium",
+      "snapshots": 5105
+    },
+    "medium-22-colonie-front": {
+      "draws": 553,
+      "triangles": 1948249,
+      "added": 13,
+      "lightKeyChanges": 0,
+      "tier": "medium",
+      "snapshots": 341
+    },
+    "medium-22-mall": {
+      "draws": 343,
+      "triangles": 1608821,
+      "added": 15,
+      "lightKeyChanges": 0,
+      "tier": "medium",
+      "snapshots": 6525
+    },
+    "low-14-west-link": {
+      "draws": 119,
+      "triangles": 293298,
+      "added": 12,
+      "lightKeyChanges": 0,
+      "tier": "low",
+      "snapshots": 474
+    },
+    "low-22-west-link": {
+      "draws": 127,
+      "triangles": 310711,
+      "added": 12,
+      "lightKeyChanges": 0,
+      "tier": "low",
+      "snapshots": 505
+    },
+    "medium-14-west-link": {
+      "draws": 301,
+      "triangles": 999555,
+      "added": 12,
+      "lightKeyChanges": 0,
+      "tier": "medium",
+      "snapshots": 172
+    },
+    "medium-22-west-link": {
+      "draws": 329,
+      "triangles": 1042432,
+      "added": 12,
+      "lightKeyChanges": 0,
+      "tier": "medium",
+      "snapshots": 170
+    }
+  },
+  "errors": [],
+  "source": "GitHub Actions 49462325910 except for the listed local WebGL screenshots",
+  "local": [
+    "low-14-colonie-front",
+    "low-22-colonie-front",
+    "medium-14-colonie-front",
+    "medium-22-colonie-front",
+    "phone",
+    "low-14-west-link",
+    "low-22-west-link",
+    "medium-14-west-link",
+    "medium-22-west-link"
+  ]
+}

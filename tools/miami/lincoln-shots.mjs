@@ -11,7 +11,7 @@ const views = {
   'lenox-michigan': [-811, 2.55, -1739, -780, 2.8, -1743],
   'michigan-jefferson': [-683, 2.8, -1742, -642, 2.35, -1749],
   'jefferson-meridian': [-578, 2.7, -1746, -538, 2.4, -1754],
-  'colonie-front': [-793, 2.75, -1754, -799.5, 5.9, -1733],
+  'colonie-front': [-802.65, 3.4, -1749.8, -799.45, 5.95, -1733],
   'mall': [-451, 3.2, -1745, -525, 2.35, -1755],
 };
 const phone = 'colonie-front';
@@ -73,6 +73,11 @@ try {
         await capture('phone', views[phone]);
         await page.setViewportSize({ width: 1100, height: 620 });
       }
+    }
+    for (const hour of [14, 22]) {
+      await page.goto('http://127.0.0.1:5173/?at=3600,2356,-1.57&webgl&quality=' + quality + '&time=' + hour, { timeout: 300000 });
+      await page.waitForFunction(() => (window.__game?.snapshots ?? 0) > 2, null, { timeout: 300000 });
+      await capture(quality + '-' + hour + '-west-link', null);
     }
     await page.close();
   }
