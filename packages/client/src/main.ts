@@ -15,6 +15,7 @@ import type { BlockoutColliders } from '@game/shared/miami-blockout-physics';
 import type { PolySource } from '@game/shared/miami-poly';
 import type { MiamiBlockoutLoaded, MiamiMaterials, MiamiView } from './miami/miami-view';
 import { MiamiHold } from './miami/hold';
+import { crossingBriefing } from './crossing-briefing';
 import { type Road, lawnRects, lawnEdges, STRIP_LANDS, STRIP_ROADS, STRIP_BEACH, stripDressing, STRIP_X, STRIP_NORTH, STRIP_SOUTH, hasAirport, ISLA_LARGA, shopClerks, CAY_LANDINGS, CAYS, cayOf, NATURAL_ISLES, NORTH_POINT_ISLE, NORTH_POINT_LANDING, mangroveStands, DOCK_LANDS, GLADE_DOCK, GLADE_MOUND_LAND, gladeZoneAt, GladeZone, isAirboat, GLADES_LANDS, SCUBA_TANK, tankOf, AIM_HEIGHT, BASE_SPAWN, doorGun, doorGunAim, doorGunRay, doorGuns, MINIGUN, seatKeys, LeafPhase, aimHeight, flareSalvo, aimRay, airborne, aircraftGun, aircraftGunRay, aircraftLauncher, aircraftSpec, airVelocity, bailVelocity, BANK_DESK, BANK_MANAGER_INDEX, BANK_PEOPLE, bankRoomAt, type BankStateMessage, BLACKJACK_STOOLS, BREATH, bridgesOf, bridgeSurface, buildingsByCell, Buttons, cabinHead, carCabin, DRIVE_BY_ROOF_CLEAR, carTilt, CASINO_ARRIVE, CASINO_BOUNDS, CASINO_DOOR_EXIT, CASINO_ROOM, type CasinoStateMessage, cellKey, CHEETAH, CITY_WITH_BASE, DIVE_TOWER, DRIVE_BY_WEAPON, DRIVE_BY_WEAPONS, driveByEye, driveByExit, driveByRay, driveByThrowFrom, driveByWeapon, flameOrigin, fromCarFrame, fuelOf, fuelSiteAt, gearUp, GlassMap, glassEntry, hasBase, type HeliSnapshot, hoverSet, inBankRoom, inCasinoRoom, initPhysics, inWater, isAircraft, isBoat, isFalling, isWing, isChute, sinkSpeed, isHelicopter, isJet, isJumping, ledgeTicks, lockTargets, MarinePhase, type MarineSnapshot, MoveMode, nozzle, onLandOrWall, onLedge, type PedSnapshot, pelletRays, type PlayerSnapshot, power, PANE_GONE, Predictor, quantizeInput, roadTilt, viaductTilt, seabedY, seabedOutcrops, swimFloor, inCave, inSunbreakFlood, seekerFrame, SHOULDER_OFFSET, SIGHT_EYE_FORWARD, SIGHT_EYE_LIFT, SIGHT_EYE_RIGHT, sightsAtEye, Simulation, Species, STALL_SPEED, stanceBusy, stanceOf, SWIM_DRAFT, SWIM_REST_Y, TICK_DT, VAULT_DOOR, VEHICLE_HEALTH, vehicleEye, VehicleModel, type VehicleSnapshot, type VehicleState, weaponBit, WEAPONS, wheelAngle, type HouseDoor, isJetting, atJetPump, jetFuelOf, isJetWing, pathAngle, throttleShare, CRUISE_THROTTLE, wantsJetWing, flyerTargets, batteryShare, type TruckStateMessage, TruckPhase, TruckActionCode, isSub, isDestroyer, telegraphNotch, destroyerFloor, DESTROYER_KEEL, DESTROYER_BEAM, DESTROYER_LENGTH, subSubmerged, subDepth, ViaductIndex, isDestroyerGunner, DESTROYER_GUN_SEAT, MK45_MOUNT, isNavalShell, mk45Fall, mk45Fire, mk45Muzzle, mk45Ready, MK45_INTERVAL_TICKS, newMk45Loader, shipMount, mountRay, mountPose, PHALANX, newPhalanxHeat, phalanxTick, isMissileStation, shipPoint, STATION_EYE, MISSILE_MODES, MissileMode, AIR_MISSILE_LOCK_RANGE, LAND_MISSILE_RANGE, aimPoint, isLandMissile, isAirMissile, isTorpedo, onDeck } from '@game/shared';
 import { GLADE_BOX } from '@game/shared';
 import { BANK_SITES, bankPersonOf, bankSitesIn, nearestBankSite, protesterOf, type BankSite } from '@game/shared';
@@ -575,7 +576,7 @@ const RECONNECT_TRIES = 12;
 
 async function startWorld(join: WorldJoin): Promise<WorldSession> {
   const loading = new LoadScreen();
-  if (join.mode === 'zombies') loading.offerRetry(() => location.assign(location.pathname));
+  if (join.mode === 'zombies' || join.mode === 'crossing') loading.offerRetry(() => location.assign(location.pathname));
   try {
     return await buildWorld(join, loading);
   } catch (error) {
@@ -3952,7 +3953,8 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       rescue.reset();
       forts.reset();
       delivery.reset();
-      zombieRoom = hello.mode === 'zombies';
+      zombieRoom = hello.mode === 'zombies' || hello.mode === 'crossing';
+      zombieUi.localResults = hello.mode === 'crossing';
       waitingForStreet = zombieRoom && !hello.resumed;
       if (zombieRoom) loading.offerRetry(() => end());
       dispatch?.dispose();
@@ -8873,8 +8875,13 @@ function boot(): void {
   let starting = false;
   /** `?at=list`'s panel of place links, gone once a world starts. */
   let hidePlaces: (() => void) | null = null;
-  const enter = (room: string, mode: GameMode, resume?: string, at?: string): void => {
+  const enter = (room: string, mode: GameMode, resume?: string, at?: string, accepted = false): void => {
     if (starting || session) return;
+    if (mode === 'crossing' && !resume && !accepted) {
+      hideHome?.();
+      hideHome = null;
+      return crossingBriefing(() => enter(room, mode, undefined, undefined, true), () => home());
+    }
     starting = true;
     hidePlaces?.();
     hidePlaces = null;

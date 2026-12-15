@@ -196,7 +196,7 @@ export interface HomeOptions {
 const MODE_KEY = 'mode';
 
 /** The tag line over each mode's name. */
-const MODE_TAGS: Record<GameMode, string> = { gungame: 'Free-for-all', free: 'Open world', night: '22:00', zombies: 'Survival', military: 'Restricted zone' };
+const MODE_TAGS: Record<GameMode, string> = { gungame: 'Free-for-all', free: 'Open world', night: '22:00', zombies: 'Survival', crossing: 'Last Crossing', military: 'Restricted zone' };
 
 /**
  * The home screen: the game modes, Play (quick join into the picked mode), New room, every room, and settings. Plain DOM over an empty page, so it shows at
@@ -222,6 +222,7 @@ export function showHome(options: HomeOptions): () => void {
         <button type="button" class="home-listen" hidden>Tap to listen</button>
         <div class="home-actions"><button type="button" class="home-play">Play</button><button type="button" class="home-miami" hidden>Start in Miami</button><button type="button" class="home-new">New room</button></div>
         <div class="home-survival" hidden>
+          <button type="button" class="home-crossing">Last Crossing</button>
           <button type="button" class="home-guide">Infected field guide</button>
           <button type="button" class="home-records">All-time top 10</button>
         </div>
@@ -471,9 +472,9 @@ export function showHome(options: HomeOptions): () => void {
     root.append(gate);
     input.focus();
   });
-  const go = (room: string, at?: string): void => {
+  const go = (room: string, at?: string, quick = mode): void => {
     if (picked || asking) return;
-    const target = room ? modeOfRoomId(room) : mode;
+    const target = room ? modeOfRoomId(room) : quick;
     if (at && !allowsMiami(target)) return;
     void needsCode.then((needed) => {
       if (!needed || storedAccessCode()) return start(room, target, at);
@@ -481,6 +482,7 @@ export function showHome(options: HomeOptions): () => void {
     });
   };
   play.addEventListener('click', () => go(''));
+  survival.querySelector<HTMLButtonElement>('.home-crossing')!.onclick = () => go('', undefined, 'crossing');
   miami.addEventListener('click', () => go('', 'miami'));
   create.addEventListener('click', () => { if (createId) go(createId); });
 

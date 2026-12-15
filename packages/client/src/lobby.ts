@@ -28,6 +28,7 @@ export const MODE_CARDS: Record<GameMode, { title: string; blurb: string }> = {
   free: { title: 'Free Roam', blurb: 'Cars, heists and the casino in the open city.' },
   night: { title: 'Free Roam: Night', blurb: 'The same city, always at 10 PM.' },
   zombies: { title: 'Zombie Survival', blurb: 'Anyone bitten turns. Stay alive as long as you can.' },
+  crossing: { title: 'Last Crossing', blurb: 'Reach the south ferry by wave 5 or stay together.' },
   gungame: { title: 'Gun Game', blurb: 'Race through nine weapons. Finish with the knife.' },
   military: { title: 'Free Roam + Base', blurb: 'The open city with the military island, while it is being built.' },
 };

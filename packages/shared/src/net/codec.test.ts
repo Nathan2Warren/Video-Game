@@ -39,6 +39,8 @@ describe('codec', () => {
     expect(decode(encode({ ...hello, miamiDestruction: false }))).toEqual({ ...hello, miamiDestruction: false });
     const zombies = { ...hello, room: 'zombies-1', roomName: 'Zombies 1', mode: 'zombies' } as const;
     expect(decode(encode(zombies))).toEqual(zombies);
+    const crossing = { ...zombies, mode: 'crossing' } as const;
+    expect(decode(encode(crossing))).toEqual(crossing);
     const base = { ...hello, room: 'base-1', roomName: 'Base 1', mode: 'military' } as const;
     expect(decode(encode(base))).toEqual(base);
     const night = { ...hello, room: 'night-1', roomName: 'Night 1', mode: 'night', day: { length: 0, start: 22 } } as const;
@@ -55,6 +57,8 @@ describe('codec', () => {
     expect(decode(encode(quick))).toEqual(quick);
     const zombies = { ...quick, mode: 'zombies' } as const;
     expect(decode(encode(zombies))).toEqual(zombies);
+    const crossing = { ...zombies, mode: 'crossing' } as const;
+    expect(decode(encode(crossing))).toEqual(crossing);
     const night = { ...quick, mode: 'night', at: 'miami' } as const;
     expect(decode(encode(night))).toEqual(night);
     const named = { type: MessageType.Join, room: 'bay-3', mode: 'free', resume: 'abcdef0123456789abcdef0123456789', ticket: 'eyJhIjoxfQ.sig-_' } as const;

@@ -32,7 +32,7 @@ function enter(url: string, room = '', resume = '', version = PROTOCOL_VERSION, 
   const decode = createMessageDecoder();
   ws.on('message', (data) => {
     const message = decode(data as ArrayBuffer);
-    if (ready && message.type === MessageType.Hello && message.mode === 'zombies' && !message.resumed) {
+    if (ready && message.type === MessageType.Hello && (message.mode === 'zombies' || message.mode === 'crossing') && !message.resumed) {
       ws.send(encode({ type: MessageType.ZombieAction, ready: true }));
     }
     messages.push(message);
@@ -926,6 +926,22 @@ describe('Zombie Survival leaderboard', () => {
     await waitFor(() => room.zombies.zombies.size > 0);
     return room;
   };
+
+  it('keeps a Last Crossing wipe local while regular quick join still publishes', async () => {
+    server = await startGameServer({ port: 0, host: '127.0.0.1', maxRooms: 3 });
+    for (const mode of ['crossing', 'zombies'] as const) {
+      const client = enter(server.url, '', '', PROTOCOL_VERSION, mode);
+      const hello = await client.hello();
+      expect(hello.mode).toBe(mode);
+      const room = await startWave(hello);
+      room.zombies.damage([...room.zombies.zombies.keys()][0]!, 999, room.tick, hello.playerId);
+      room.combat.hurt(hello.playerId, 999, room.tick);
+      await waitFor(() => client.messages.some(m => m.type === MessageType.ZombieState && m.phase === 'over'));
+      expect(room.zombies.waves.result?.kills).toBe(1);
+      expect(await read()).toEqual({ runs: mode === 'crossing' ? [] : [expect.objectContaining({ kills: 1 })] });
+      client.ws.close();
+    }
+  });
 
   it('publishes a squad wipe just once, retaining the result but no guest aliases across a restart', async ({ onTestFinished }) => {
     const dir = mkdtempSync(join(tmpdir(), 'survival-server-'));

@@ -270,8 +270,8 @@ export async function startGameServer(options: GameServerOptions): Promise<GameS
       });
       // Rooms send snapshots on different ticks, so two rooms' sends don't land together.
       net = { sockets, voice, away: new Map(), tokens: new Map(), names: new Map(), roster: new Roster(), accounts: new Map(), sentVehicles: new WeakMap(), ticksSinceSnapshot: slot.index % SNAPSHOT_EVERY_TICKS, meanTickMs: 0 };
-      if (slot.mode === 'zombies') {
-        net.survival = new SurvivalRun(rooms.options.capacity);
+      if (slot.room.mode === 'zombies') {
+        if (slot.mode === 'zombies') net.survival = new SurvivalRun(rooms.options.capacity);
         net.entry = new SurvivalEntry();
       }
       nets.set(slot.id, net);
@@ -478,7 +478,7 @@ export async function startGameServer(options: GameServerOptions): Promise<GameS
     slot.room.removePlayer(id);
     // Empty rooms stop ticking. Finish an abandoned run once everyone has actually left, never
     // on a transient drop during reconnect grace or while a deploy is moving players.
-    if (net.survival && !draining && !slot.room.players.size) {
+    if (net.entry && !draining && !slot.room.players.size) {
       const waves = slot.room.zombies.waves;
       if (waves.phase !== 'idle' && waves.phase !== 'over') {
         waves.step(slot.room.tick, 0, 0, 0);
@@ -718,7 +718,7 @@ export async function startGameServer(options: GameServerOptions): Promise<GameS
     // A place link (`?at=`, world/places.ts) starts a fresh character there, if the room finds it safe (Room.startAt);
     // only here, at the join, never mid-game. An unknown place or a bad spot falls back to the room's spawn.
     // A start in Miami waits once for its buildings' data (Room.prepareStart), then goes on as any other.
-    const waiting = message.at && !target.room.arena ? target.room.prepareStart(message.at) : null;
+    const waiting = message.at && !target.room.arena && target.mode !== 'crossing' ? target.room.prepareStart(message.at) : null;
     if (waiting) {
       waiting.then(() => {
         if (ws.readyState !== WebSocket.OPEN) return;
@@ -735,18 +735,18 @@ export async function startGameServer(options: GameServerOptions): Promise<GameS
   };
 
   const placeIn = (ws: WebSocket, target: RoomSlot, message: Pick<JoinMessage, 'room' | 'mode' | 'at'>, signedIn: SignedIn | null): void => {
-    const linked = message.at && !target.room.arena ? target.room.startAt(message.at) : null;
+    const linked = message.at && !target.room.arena && target.mode !== 'crossing' ? target.room.startAt(message.at) : null;
     const start = linked ?? (!message.room && message.mode === 'military' && !options.spawn ? BASE_SPAWN : undefined);
     const id = target.room.addPlayer(start, signedIn?.ownerCharacter).id;
     const net = netOf(target);
     if (signedIn && sessions) {
       // An account that has never played (at most a look saved from the home screen) starts like anyone else, with
       // the starting cash, wearing its saved look.
-      if (hasPlayed(signedIn.progress)) target.room.restoreSaved(id, signedIn.progress);
+      if (target.mode !== 'crossing' && hasPlayed(signedIn.progress)) target.room.restoreSaved(id, signedIn.progress);
       else if (signedIn.progress.look) target.room.restoreSaved(id, { ...signedIn.progress, cash: target.room.economy.cash(id) });
       net.names.set(id, signedIn.name);
       net.accounts.set(id, signedIn.account);
-      sessions.start({ readOnly: !!target.room.arena, account: signedIn.account, name: signedIn.name, role: signedIn.role, room: target.id, player: id, base: signedIn.progress });
+      sessions.start({ readOnly: !!target.room.arena || target.mode === 'crossing', account: signedIn.account, name: signedIn.name, role: signedIn.role, room: target.id, player: id, base: signedIn.progress });
     } else net.names.set(id, guestName());
     net.entry?.hold(target.room, id);
     attach(target, id, ws, false);

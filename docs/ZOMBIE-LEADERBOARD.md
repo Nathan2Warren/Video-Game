@@ -1,5 +1,7 @@
 # Zombie Survival records
 
+Last Crossing has separate rooms. Its results stay in the room and never enter the public Survival leaderboard.
+
 Select Zombie Survival in the lobby or open the room standings during a game to see the all-time top ten across rooms. The result screen shows the highest wave and kill count alongside the existing room scores.
 
 A squad ranks by the highest wave reached, then by total infected kills. The earliest finish wins an exact tie. The server records a game when the squad falls or the last player leaves after reconnect grace. A game needs a kill or a second wave to qualify. The same group can earn more than one spot.
