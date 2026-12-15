@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { instancedDynamicBufferAttribute, texture, uv, vec2, vec3 } from 'three/tsl';
+import { instancedDynamicBufferAttribute, int, texture, uv, vec3 } from 'three/tsl';
 import type { DamageReceiver } from './damage-receiver';
 import type { FixedLookup } from './contact-receivers';
 import type { CastRay } from './gore';
@@ -23,24 +23,30 @@ function grain(x: number, y: number) {
 function paint(data: Uint8Array, row: number, p: PoolPatch, x: number, y: number, width: number) {
   const feather = p.sand ? 0.31 : p.asphalt ? 0.087 : 0.215;
   const { wet, residue, opacity } = p.phase;
-  const minX = Math.max(1, Math.floor((x - p.extent) / width * tile));
-  const minY = Math.max(1, Math.floor((y - p.extent) / width * tile));
-  const maxX = Math.min(tile - 2, Math.ceil((x + p.extent) / width * tile));
-  const maxY = Math.min(tile - 2, Math.ceil((y + p.extent) / width * tile));
+  // The support scan often covers just the centre in a crowd. No pixel outside
+  // the largest verified radius times the largest lobe can be inside this patch.
+  const radius = p.phase.spread * Math.max(...p.limits) * p.maxLobe;
+  const bound = Math.min(p.extent, radius);
+  const minX = Math.max(1, Math.floor((x - bound) / width * tile));
+  const minY = Math.max(1, Math.floor((y - bound) / width * tile));
+  const maxX = Math.min(tile - 2, Math.ceil((x + bound) / width * tile));
+  const maxY = Math.min(tile - 2, Math.ceil((y + bound) / width * tile));
+  const dark = (1 - wet) * 0.49 + residue * 0.21;
+  const tint = (p.sand ? 0.72 : p.asphalt ? 0.96 : 0.84) * (p.infected ? 0.61 : 1);
+  const green = 3 + (p.infected ? 11 : 2) + residue * 6 + (p.damp ? 17 : 0);
+  const wetRadius = Math.sqrt(wet) * 0.84;
   for (let j = minY; j <= maxY; j++) {
     const dy = (j + 0.5) / tile * width - y;
     for (let i = minX; i <= maxX; i++) {
       const dx = (i + 0.5) / tile * width - x;
+      if (dx * dx + dy * dy > radius * radius) continue;
       const d = p.distance(dx, dy);
       if (d >= 1) continue;
       const grit = grain(i, j);
       const density = Math.min(1, (1 - d) / feather);
       const edge = d ** 3;
-      const dark = (1 - wet) * 0.49 + residue * 0.21;
-      const tint = (p.sand ? 0.72 : p.asphalt ? 0.96 : 0.84) * (p.infected ? 0.61 : 1);
       const red = (99 + edge * 70 - (p.asphalt ? 12 : 5) + 18 * grit) * (1 - dark) * tint;
-      const green = 3 + (p.infected ? 11 : 2) + residue * 6 + (p.damp ? 17 : 0);
-      const wetEdge = Math.max(0, 1 - 6 * Math.abs(d - Math.sqrt(wet) * 0.84));
+      const wetEdge = Math.max(0, 1 - 6 * Math.abs(d - wetRadius));
       const glint = p.sand ? 0 : wet * (0.49 + 0.48 * wetEdge) * (p.asphalt ? 0.35 + grit * 0.65 : p.damp ? 1 : 0.67);
       const body = p.sand ? 0.57 + grit * 0.21 : p.asphalt ? 0.79 + grit * 0.14 : 0.83 + residue * 0.1;
       const a = Math.round(255 * density * (body - edge * 0.18) * opacity);
@@ -79,7 +85,7 @@ function revision(p: PoolPatch) {
 }
 
 export class PoolAtlas {
-  private texture: THREE.DataTexture;
+  readonly texture: THREE.DataArrayTexture;
   private data: Uint8Array;
   private slots: THREE.InstancedBufferAttribute;
   private previous: string[] = [];
@@ -90,7 +96,9 @@ export class PoolAtlas {
 
   constructor(capacity: number, private lookup: FixedLookup, readonly lifetime: number) {
     this.data = new Uint8Array(tile * tile * 4 * capacity);
-    this.texture = new THREE.DataTexture(this.data, tile, tile * capacity);
+    // Both renderers upload individual array layers. WebGPU otherwise copies the
+    // entire 2D atlas whenever one deposit changes, even with texture update ranges.
+    this.texture = new THREE.DataArrayTexture(this.data, tile, tile, capacity);
     this.texture.minFilter = this.texture.magFilter = THREE.LinearFilter;
     this.slots = new THREE.InstancedBufferAttribute(new Float32Array(capacity), 1);
     for (let i = 0; i < capacity; i++) this.slots.setX(i, i);
@@ -98,7 +106,7 @@ export class PoolAtlas {
 
   bind(material: THREE.MeshStandardNodeMaterial) {
     const index = instancedDynamicBufferAttribute(this.slots, 'float' as const);
-    const pixel = texture(this.texture, vec2(uv().x, uv().y.add(index).div(this.slots.count)));
+    const pixel = texture(this.texture, uv()).depth(int(index));
     material.colorNode = vec3(pixel.r.pow(2.2), pixel.g.mul(0.105), pixel.g.mul(0.081));
     material.roughnessNode = pixel.b.mul(-0.85).add(0.97);
     material.opacityNode = pixel.a;
@@ -121,7 +129,7 @@ export class PoolAtlas {
     const groups = components(this.patches);
     this.joined = this.patches.length - groups.length;
     mesh.count = groups.length;
-    this.texture.clearUpdateRanges();
+    // Three clears the set on upload. Keep pending layers across skipped draws.
     let dirty = false;
     for (const [i, group] of groups.entries()) {
       const key = group.map(revision).join(',');
@@ -150,7 +158,7 @@ export class PoolAtlas {
         offset.subVectors(p.center, center);
         paint(this.data, row, p, offset.dot(right) - x + width / 2, offset.dot(along) - y + width / 2, width);
       }
-      this.texture.addUpdateRange(row, tile * tile * 4);
+      this.texture.addLayerUpdate(i);
     }
     this.previous.length = groups.length;
     if (dirty) this.texture.needsUpdate = mesh.instanceMatrix.needsUpdate = true;
@@ -177,7 +185,7 @@ export class PoolAtlas {
   clear() {
     this.patches.length = this.previous.length = this.cursor = this.joined = 0;
     this.active.clear();
-    this.texture.clearUpdateRanges();
+    this.texture.clearLayerUpdates();
   }
   dispose() { this.clear(); this.texture.dispose(); }
 }

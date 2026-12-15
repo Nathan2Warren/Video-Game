@@ -1,0 +1,754 @@
+{
+  "day-play-baseline": {
+    "elapsed": 8.266666666666657,
+    "backend": "WebGPUBackend",
+    "spills": {
+      "assemblies": 0,
+      "loose": 0,
+      "queries": 0
+    },
+    "organs": [
+      null,
+      null
+    ]
+  },
+  "day-play-preview": {
+    "elapsed": 8.266666666666657,
+    "backend": "WebGPUBackend",
+    "spills": {
+      "assemblies": 2,
+      "loose": 2,
+      "queries": 12
+    },
+    "organs": [
+      {
+        "id": 2,
+        "region": "abdomen",
+        "state": "released",
+        "detailed": true,
+        "points": 12,
+        "touching": true,
+        "asleep": true,
+        "loose": true,
+        "releases": 1,
+        "skipped": false
+      },
+      {
+        "id": 3,
+        "region": "abdomen",
+        "state": "released",
+        "detailed": true,
+        "points": 12,
+        "touching": true,
+        "asleep": true,
+        "loose": true,
+        "releases": 1,
+        "skipped": false
+      }
+    ]
+  },
+  "day-close-baseline": {
+    "elapsed": 8.266666666666657,
+    "backend": "WebGPUBackend",
+    "spills": {
+      "assemblies": 0,
+      "loose": 0,
+      "queries": 0
+    },
+    "organs": [
+      null,
+      null
+    ]
+  },
+  "day-close-preview": {
+    "elapsed": 8.266666666666657,
+    "backend": "WebGPUBackend",
+    "spills": {
+      "assemblies": 2,
+      "loose": 2,
+      "queries": 12
+    },
+    "organs": [
+      {
+        "id": 2,
+        "region": "abdomen",
+        "state": "released",
+        "detailed": true,
+        "points": 12,
+        "touching": true,
+        "asleep": true,
+        "loose": true,
+        "releases": 1,
+        "skipped": false
+      },
+      {
+        "id": 3,
+        "region": "abdomen",
+        "state": "released",
+        "detailed": true,
+        "points": 12,
+        "touching": true,
+        "asleep": true,
+        "loose": true,
+        "releases": 1,
+        "skipped": false
+      }
+    ]
+  },
+  "night-play-baseline": {
+    "elapsed": 8.266666666666657,
+    "backend": "WebGPUBackend",
+    "spills": {
+      "assemblies": 0,
+      "loose": 0,
+      "queries": 0
+    },
+    "organs": [
+      null,
+      null
+    ]
+  },
+  "night-play-preview": {
+    "elapsed": 8.266666666666657,
+    "backend": "WebGPUBackend",
+    "spills": {
+      "assemblies": 2,
+      "loose": 2,
+      "queries": 12
+    },
+    "organs": [
+      {
+        "id": 2,
+        "region": "abdomen",
+        "state": "released",
+        "detailed": true,
+        "points": 12,
+        "touching": true,
+        "asleep": true,
+        "loose": true,
+        "releases": 1,
+        "skipped": false
+      },
+      {
+        "id": 3,
+        "region": "abdomen",
+        "state": "released",
+        "detailed": true,
+        "points": 12,
+        "touching": true,
+        "asleep": true,
+        "loose": true,
+        "releases": 1,
+        "skipped": false
+      }
+    ]
+  },
+  "night-close-baseline": {
+    "elapsed": 8.266666666666657,
+    "backend": "WebGPUBackend",
+    "spills": {
+      "assemblies": 0,
+      "loose": 0,
+      "queries": 0
+    },
+    "organs": [
+      null,
+      null
+    ]
+  },
+  "night-close-preview": {
+    "elapsed": 8.266666666666657,
+    "backend": "WebGPUBackend",
+    "spills": {
+      "assemblies": 2,
+      "loose": 2,
+      "queries": 12
+    },
+    "organs": [
+      {
+        "id": 2,
+        "region": "abdomen",
+        "state": "released",
+        "detailed": true,
+        "points": 12,
+        "touching": true,
+        "asleep": true,
+        "loose": true,
+        "releases": 1,
+        "skipped": false
+      },
+      {
+        "id": 3,
+        "region": "abdomen",
+        "state": "released",
+        "detailed": true,
+        "points": 12,
+        "touching": true,
+        "asleep": true,
+        "loose": true,
+        "releases": 1,
+        "skipped": false
+      }
+    ]
+  },
+  "side-30": {
+    "elapsed": 8.266666666666648,
+    "backend": "WebGPUBackend",
+    "spills": {
+      "assemblies": 2,
+      "loose": 2,
+      "queries": 12
+    },
+    "organs": [
+      {
+        "id": 2,
+        "region": "abdomen",
+        "state": "released",
+        "detailed": true,
+        "points": 12,
+        "touching": true,
+        "asleep": true,
+        "loose": true,
+        "releases": 1,
+        "skipped": false
+      },
+      {
+        "id": 3,
+        "region": "abdomen",
+        "state": "released",
+        "detailed": true,
+        "points": 12,
+        "touching": true,
+        "asleep": true,
+        "loose": true,
+        "releases": 1,
+        "skipped": false
+      }
+    ]
+  },
+  "side-30-back": {
+    "elapsed": 9.33333333333331,
+    "backend": "WebGPUBackend",
+    "spills": {
+      "assemblies": 2,
+      "loose": 0,
+      "queries": 10
+    },
+    "organs": [
+      {
+        "id": 2,
+        "region": "abdomen",
+        "state": "released",
+        "detailed": true,
+        "points": 12,
+        "touching": true,
+        "asleep": false,
+        "loose": false,
+        "releases": 1,
+        "skipped": false
+      },
+      {
+        "id": 3,
+        "region": "abdomen",
+        "state": "released",
+        "detailed": true,
+        "points": 12,
+        "touching": true,
+        "asleep": false,
+        "loose": false,
+        "releases": 1,
+        "skipped": false
+      }
+    ]
+  },
+  "side-60": {
+    "elapsed": 8.266666666666657,
+    "backend": "WebGPUBackend",
+    "spills": {
+      "assemblies": 2,
+      "loose": 2,
+      "queries": 12
+    },
+    "organs": [
+      {
+        "id": 2,
+        "region": "abdomen",
+        "state": "released",
+        "detailed": true,
+        "points": 12,
+        "touching": true,
+        "asleep": true,
+        "loose": true,
+        "releases": 1,
+        "skipped": false
+      },
+      {
+        "id": 3,
+        "region": "abdomen",
+        "state": "released",
+        "detailed": true,
+        "points": 12,
+        "touching": true,
+        "asleep": true,
+        "loose": true,
+        "releases": 1,
+        "skipped": false
+      }
+    ]
+  },
+  "side-60-back": {
+    "elapsed": 9.300000000000042,
+    "backend": "WebGPUBackend",
+    "spills": {
+      "assemblies": 2,
+      "loose": 0,
+      "queries": 10
+    },
+    "organs": [
+      {
+        "id": 2,
+        "region": "abdomen",
+        "state": "released",
+        "detailed": true,
+        "points": 12,
+        "touching": true,
+        "asleep": false,
+        "loose": false,
+        "releases": 1,
+        "skipped": false
+      },
+      {
+        "id": 3,
+        "region": "abdomen",
+        "state": "released",
+        "detailed": true,
+        "points": 12,
+        "touching": true,
+        "asleep": false,
+        "loose": false,
+        "releases": 1,
+        "skipped": false
+      }
+    ]
+  },
+  "overhead-30": {
+    "elapsed": 8.266666666666648,
+    "backend": "WebGPUBackend",
+    "spills": {
+      "assemblies": 2,
+      "loose": 2,
+      "queries": 12
+    },
+    "organs": [
+      {
+        "id": 2,
+        "region": "abdomen",
+        "state": "released",
+        "detailed": true,
+        "points": 12,
+        "touching": true,
+        "asleep": true,
+        "loose": true,
+        "releases": 1,
+        "skipped": false
+      },
+      {
+        "id": 3,
+        "region": "abdomen",
+        "state": "released",
+        "detailed": true,
+        "points": 12,
+        "touching": true,
+        "asleep": true,
+        "loose": true,
+        "releases": 1,
+        "skipped": false
+      }
+    ]
+  },
+  "overhead-30-back": {
+    "elapsed": 9.33333333333331,
+    "backend": "WebGPUBackend",
+    "spills": {
+      "assemblies": 2,
+      "loose": 0,
+      "queries": 10
+    },
+    "organs": [
+      {
+        "id": 2,
+        "region": "abdomen",
+        "state": "released",
+        "detailed": true,
+        "points": 12,
+        "touching": true,
+        "asleep": false,
+        "loose": false,
+        "releases": 1,
+        "skipped": false
+      },
+      {
+        "id": 3,
+        "region": "abdomen",
+        "state": "released",
+        "detailed": true,
+        "points": 12,
+        "touching": true,
+        "asleep": false,
+        "loose": false,
+        "releases": 1,
+        "skipped": false
+      }
+    ]
+  },
+  "overhead-60": {
+    "elapsed": 8.266666666666657,
+    "backend": "WebGPUBackend",
+    "spills": {
+      "assemblies": 2,
+      "loose": 2,
+      "queries": 12
+    },
+    "organs": [
+      {
+        "id": 2,
+        "region": "abdomen",
+        "state": "released",
+        "detailed": true,
+        "points": 12,
+        "touching": true,
+        "asleep": true,
+        "loose": true,
+        "releases": 1,
+        "skipped": false
+      },
+      {
+        "id": 3,
+        "region": "abdomen",
+        "state": "released",
+        "detailed": true,
+        "points": 12,
+        "touching": true,
+        "asleep": true,
+        "loose": true,
+        "releases": 1,
+        "skipped": false
+      }
+    ]
+  },
+  "overhead-60-back": {
+    "elapsed": 9.300000000000042,
+    "backend": "WebGPUBackend",
+    "spills": {
+      "assemblies": 2,
+      "loose": 0,
+      "queries": 10
+    },
+    "organs": [
+      {
+        "id": 2,
+        "region": "abdomen",
+        "state": "released",
+        "detailed": true,
+        "points": 12,
+        "touching": true,
+        "asleep": false,
+        "loose": false,
+        "releases": 1,
+        "skipped": false
+      },
+      {
+        "id": 3,
+        "region": "abdomen",
+        "state": "released",
+        "detailed": true,
+        "points": 12,
+        "touching": true,
+        "asleep": false,
+        "loose": false,
+        "releases": 1,
+        "skipped": false
+      }
+    ]
+  },
+  "webgl-side-30": {
+    "elapsed": 8.266666666666648,
+    "backend": "WebGLBackend",
+    "spills": {
+      "assemblies": 2,
+      "loose": 2,
+      "queries": 12
+    },
+    "organs": [
+      {
+        "id": 2,
+        "region": "abdomen",
+        "state": "released",
+        "detailed": true,
+        "points": 12,
+        "touching": true,
+        "asleep": true,
+        "loose": true,
+        "releases": 1,
+        "skipped": false
+      },
+      {
+        "id": 3,
+        "region": "abdomen",
+        "state": "released",
+        "detailed": true,
+        "points": 12,
+        "touching": true,
+        "asleep": true,
+        "loose": true,
+        "releases": 1,
+        "skipped": false
+      }
+    ]
+  },
+  "webgl-side-30-back": {
+    "elapsed": 9.33333333333331,
+    "backend": "WebGLBackend",
+    "spills": {
+      "assemblies": 2,
+      "loose": 0,
+      "queries": 10
+    },
+    "organs": [
+      {
+        "id": 2,
+        "region": "abdomen",
+        "state": "released",
+        "detailed": true,
+        "points": 12,
+        "touching": true,
+        "asleep": false,
+        "loose": false,
+        "releases": 1,
+        "skipped": false
+      },
+      {
+        "id": 3,
+        "region": "abdomen",
+        "state": "released",
+        "detailed": true,
+        "points": 12,
+        "touching": true,
+        "asleep": false,
+        "loose": false,
+        "releases": 1,
+        "skipped": false
+      }
+    ]
+  },
+  "webgl-side-60": {
+    "elapsed": 8.266666666666657,
+    "backend": "WebGLBackend",
+    "spills": {
+      "assemblies": 2,
+      "loose": 2,
+      "queries": 12
+    },
+    "organs": [
+      {
+        "id": 2,
+        "region": "abdomen",
+        "state": "released",
+        "detailed": true,
+        "points": 12,
+        "touching": true,
+        "asleep": true,
+        "loose": true,
+        "releases": 1,
+        "skipped": false
+      },
+      {
+        "id": 3,
+        "region": "abdomen",
+        "state": "released",
+        "detailed": true,
+        "points": 12,
+        "touching": true,
+        "asleep": true,
+        "loose": true,
+        "releases": 1,
+        "skipped": false
+      }
+    ]
+  },
+  "webgl-side-60-back": {
+    "elapsed": 9.300000000000042,
+    "backend": "WebGLBackend",
+    "spills": {
+      "assemblies": 2,
+      "loose": 0,
+      "queries": 10
+    },
+    "organs": [
+      {
+        "id": 2,
+        "region": "abdomen",
+        "state": "released",
+        "detailed": true,
+        "points": 12,
+        "touching": true,
+        "asleep": false,
+        "loose": false,
+        "releases": 1,
+        "skipped": false
+      },
+      {
+        "id": 3,
+        "region": "abdomen",
+        "state": "released",
+        "detailed": true,
+        "points": 12,
+        "touching": true,
+        "asleep": false,
+        "loose": false,
+        "releases": 1,
+        "skipped": false
+      }
+    ]
+  },
+  "webgl-overhead-30": {
+    "elapsed": 8.266666666666648,
+    "backend": "WebGLBackend",
+    "spills": {
+      "assemblies": 2,
+      "loose": 2,
+      "queries": 12
+    },
+    "organs": [
+      {
+        "id": 2,
+        "region": "abdomen",
+        "state": "released",
+        "detailed": true,
+        "points": 12,
+        "touching": true,
+        "asleep": true,
+        "loose": true,
+        "releases": 1,
+        "skipped": false
+      },
+      {
+        "id": 3,
+        "region": "abdomen",
+        "state": "released",
+        "detailed": true,
+        "points": 12,
+        "touching": true,
+        "asleep": true,
+        "loose": true,
+        "releases": 1,
+        "skipped": false
+      }
+    ]
+  },
+  "webgl-overhead-30-back": {
+    "elapsed": 9.33333333333331,
+    "backend": "WebGLBackend",
+    "spills": {
+      "assemblies": 2,
+      "loose": 0,
+      "queries": 10
+    },
+    "organs": [
+      {
+        "id": 2,
+        "region": "abdomen",
+        "state": "released",
+        "detailed": true,
+        "points": 12,
+        "touching": true,
+        "asleep": false,
+        "loose": false,
+        "releases": 1,
+        "skipped": false
+      },
+      {
+        "id": 3,
+        "region": "abdomen",
+        "state": "released",
+        "detailed": true,
+        "points": 12,
+        "touching": true,
+        "asleep": false,
+        "loose": false,
+        "releases": 1,
+        "skipped": false
+      }
+    ]
+  },
+  "webgl-overhead-60": {
+    "elapsed": 8.266666666666657,
+    "backend": "WebGLBackend",
+    "spills": {
+      "assemblies": 2,
+      "loose": 2,
+      "queries": 12
+    },
+    "organs": [
+      {
+        "id": 2,
+        "region": "abdomen",
+        "state": "released",
+        "detailed": true,
+        "points": 12,
+        "touching": true,
+        "asleep": true,
+        "loose": true,
+        "releases": 1,
+        "skipped": false
+      },
+      {
+        "id": 3,
+        "region": "abdomen",
+        "state": "released",
+        "detailed": true,
+        "points": 12,
+        "touching": true,
+        "asleep": true,
+        "loose": true,
+        "releases": 1,
+        "skipped": false
+      }
+    ]
+  },
+  "webgl-overhead-60-back": {
+    "elapsed": 9.300000000000042,
+    "backend": "WebGLBackend",
+    "spills": {
+      "assemblies": 2,
+      "loose": 0,
+      "queries": 10
+    },
+    "organs": [
+      {
+        "id": 2,
+        "region": "abdomen",
+        "state": "released",
+        "detailed": true,
+        "points": 12,
+        "touching": true,
+        "asleep": false,
+        "loose": false,
+        "releases": 1,
+        "skipped": false
+      },
+      {
+        "id": 3,
+        "region": "abdomen",
+        "state": "released",
+        "detailed": true,
+        "points": 12,
+        "touching": true,
+        "asleep": false,
+        "loose": false,
+        "releases": 1,
+        "skipped": false
+      }
+    ]
+  }
+}

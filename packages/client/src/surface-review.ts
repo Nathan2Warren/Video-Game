@@ -40,13 +40,13 @@ export class SurfaceReview {
   mode = '';
   seconds = 0;
 
-  constructor(scene: THREE.Scene, policy: GorePolicy) {
+  constructor(scene: THREE.Scene, policy: GorePolicy, private shallow = false) {
     this.lifetime = poolLifetime(policy);
     for (const s of this.seeds.slice()) this.seeds.push({ ...s, key: s.key + '~2', x: s.x * 0.57, z: 0.18 });
     this.gore = new Gore(policy.profile!, (x, y, z, _dx, dy, _dz, max) => {
       if (dy !== -1 || Math.abs(x) > 1.64 || Math.abs(z) > 0.88) return null;
       const ledge = this.mode === 'curb' && z < -0.29 && z > -0.65;
-      const t = y - (this.height - this.slope * z + (ledge ? 0.16 : 0));
+      const t = y - (this.height - this.depth - this.slope * z + (ledge ? 0.16 : 0));
       const ny = 1 / Math.hypot(1, this.slope);
       return t >= 0 && t <= max ? { t, nx: 0, ny, nz: ny * this.slope } : null;
     }, true);
@@ -61,6 +61,8 @@ export class SurfaceReview {
     this.group.add(this.slab, this.curb, this.water, this.fx.group, this.gore.group);
     scene.add(this.group);
   }
+
+  private get depth() { return this.shallow && this.mode === 'water' ? 0.12 : 0; }
 
   get end() { return this.mode === 'water' ? 8 : this.mode === 'overlap' ? this.lifetime + this.lifetime / 7 : this.lifetime; }
   get state() {
@@ -79,7 +81,10 @@ export class SurfaceReview {
     this.slope = mode === 'wet' ? 0.12 : 0;
     this.receiver.wet = !!this.slope;
     this.receiver.material = mode === 'sand' || mode === 'concrete' ? mode : mode === 'deck' ? 'wood' : 'asphalt';
-    this.slab.visible = mode !== 'water';
+    this.slab.visible = mode !== 'water' || !!this.depth;
+    this.water.material.transparent = !!this.depth;
+    this.water.material.depthWrite = !this.depth;
+    this.water.material.opacity = this.depth ? 0.48 : 1;
     this.curb.visible = mode === 'curb';
     this.water.visible = mode === 'deck' || mode === 'water';
     const span = mode === 'water' ? 5 : 1;
@@ -90,8 +95,8 @@ export class SurfaceReview {
     });
     this.water.position.y = this.height - (mode === 'water' ? 0.05 : 0.25);
     this.slab.rotation.x = Math.atan(this.slope);
-    this.slab.position.y = this.height - 0.07 / Math.cos(this.slab.rotation.x);
-    this.slab.material.color.set(mode === 'sand' ? 0xe2c692 : mode === 'deck' ? 0xa77851 :
+    this.slab.position.y = this.height - this.depth - 0.07 / Math.cos(this.slab.rotation.x);
+    this.slab.material.color.set(mode === 'sand' || this.depth ? 0xe2c692 : mode === 'deck' ? 0xa77851 :
       mode === 'concrete' ? 0xbab7ac : mode === 'wet' ? 0x56626b : 0x696c70);
     this.slab.material.roughness = this.slope ? 0.36 : 0.95;
     this.seconds = this.target = 0;

@@ -150,6 +150,10 @@ jobs:
             args: --project=default --workers=1 --fully-parallel --shard=3/4
           - name: shard 4 of 4
             args: --project=default --workers=1 --fully-parallel --shard=4/4
+          # The comparison viewer and fitted hit reactions need the real rigs and clips.
+          - name: damage and comparison viewer
+            args: --project=damage --workers=1
+            assets: true
           - name: casino, marine, basketball, friends
             args: --project=casino --no-deps --workers=1
             heavy: 1
@@ -181,7 +185,22 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - uses: ./.github/actions/playwright-chromium
-      - run: pnpm e2e --trace off ${{ matrix.args }}
+      - if: matrix.assets
+        uses: actions/cache@v4
+        with:
+          path: dist-assets
+          key: dist-assets-${{ runner.os }}-${{ hashFiles('assets/**', 'tools/assets/**', 'pnpm-lock.yaml') }}
+      - if: matrix.assets
+        run: pnpm assets
+      # Run the full skinned scene in Chromium on Mesa. Headless Shell's SwiftShader
+      # can take over a second per frame with both Medium clients on one runner.
+      - if: matrix.assets
+        run: xvfb-run -a pnpm e2e --trace off ${{ matrix.args }}
+        env:
+          LIBGL_ALWAYS_SOFTWARE: '1'
+          DAMAGE_MESA: '1'
+      - if: ${{ !matrix.assets }}
+        run: pnpm e2e --trace off ${{ matrix.args }}
         env:
           E2E_HEAVY_GROUP: ${{ matrix.heavy }}
       - if: failure()

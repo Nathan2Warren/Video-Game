@@ -2611,7 +2611,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   const spearFrom = (id: number, fallback: readonly number[]): number[] => (weapons.spearMuzzle(id, spearMuzzle) ? [spearMuzzle.x, spearMuzzle.y, spearMuzzle.z] : [...fallback]);
   const bags = new CashBags();
   world.scene.add(bags.mesh);
-  const audio = new GameAudio({ reverb: profile.tier !== 'low', maxVoices: profile.tier === 'low' ? 16 : 28, debug: params.has('audio'), touch: touchUi, footsteps: params.has('footsteps'), layeredCars: profile.tier !== 'low' });
+  const audio = new GameAudio({ damage: previewEnabled ? policy : undefined, reverb: profile.tier !== 'low', maxVoices: profile.tier === 'low' ? 16 : 28, debug: params.has('audio'), touch: touchUi, footsteps: params.has('footsteps'), layeredCars: profile.tier !== 'low' });
   // The gun store's sounds: a plate cracking when body armor gives out, and the new gun racked as it's handed over.
   storeUi.onArmorBroken = () => {
     const me = predictor?.state;
@@ -3015,8 +3015,17 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     ? new BridgeSupports(decks, sim.physics.bridgeAngles) : null;
   const bodyContacts = bridges && profile.tier !== 'low' ? new BodyContacts() : null;
   if (bridges && gore) {
-    enableContact(gore, policy, groundTags(layout.lands, layout.roads, (x, y, z) =>
+    const transfer = enableContact(gore, policy, groundTags(layout.lands, layout.roads, (x, y, z) =>
       inSea(x, y, z) || y < (poolSurfaceAt(x, z) ?? -Infinity) || bridges.moving(x, z)));
+    if (audio.damage) {
+      const sounds = audio.damage;
+      if (transfer) transfer.onPrint = at => sounds.contact('step', at);
+      gore.onDrop = at => sounds.contact('drop', at);
+      ragdolls.onBodyContact = (key, at) => {
+        const life = preview?.events.find(key);
+        if (life?.witnessed && !preview?.paused && life.kind !== 'dog') sounds.contact('body', at);
+      };
+    }
     gore.waterImpact = (x, y, z) => {
       const pool = poolSurfaceAt(x, z);
       if (pool === undefined ? !inSea(x, y, z) : y > pool) return false;
@@ -3042,6 +3051,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
           blocked: (key, at) => seatedBodies.has(key) || gripped.has(key) || jawHeld.has(key) ||
             carPoses.some(c => at.y >= c.y && at.y < c.y + 1.7 && Math.abs(c.x - at.x) < 3 &&
               carDistance({ x: c.x, z: c.z, yaw: c.yaw, speed: c.speed ?? 0 }, at.x, at.z) < 0.06),
+          onLanding: at => audio.damage?.contact('piece', at),
           chunkSlots: (): number => DISMEMBER[profile.tier].chunks - (dismember?.counts.chunks ?? 0),
         }) : undefined)
     : null;
@@ -3094,7 +3104,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       const id = Number(life.key.slice(1));
       if (life.kind === 'player') locomotion.get(id)?.cancelFlinch();
       else if (life.kind === 'ped' || life.kind === 'infected') pedView.cancelFlinch(id);
-    }, reactions);
+    }, reactions, audio.damage);
   }
   const poolSource = (key: string) => preview?.events.find(key)?.source ?? key;
   if (dismember) {
@@ -5090,7 +5100,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       debugBodies.length = 0;
       if (gore && on) debugBodies.push({ key: 'debug', x, y, z });
     },
-    get damagePreview() { return preview ? { ...preview.counts, transfer: gore?.transfer?.counts, coverage: gore?.coverage, spills: wounds?.spills, sites: wounds?.sites ?? [] } : null; },
+    get damagePreview() { return preview ? { ...preview.counts, skippedDrops: gore?.resources.skippedDrops ?? 0, sound: audio.damage?.counts, transfer: gore?.transfer?.counts, coverage: gore?.coverage, spills: wounds?.spills, sites: wounds?.sites ?? [] } : null; },
     get goreChoice() { return { setting: policy.setting, source: policy.source, tier: policy.tier }; },
     get gore() { return gore ? { ...gore.marks, hits: gore.hits } : null; },
     /** Dismemberment counts (limbs lying about, chunks, bleeding stumps, heads burst, limbs cut); null below full gore. */
@@ -5500,6 +5510,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   // The GPU process can drop the WebGPU device (a driver reset, the GPU out of memory). Nothing draws after that and
   // three only logs it, so the picture froze with the sound still playing. Reload into the same room instead: the
   // character waits 30 s for us. Once only per few minutes, so a device that keeps failing lands on the home screen.
+  const defaultDeviceLost = renderer.onDeviceLost;
   renderer.onDeviceLost = (info: { api: string; message: string; reason: string | null }) => {
     console.error(`GPU device lost (${info.api}, ${info.reason ?? 'unknown'}): ${info.message}`);
     debug.deviceLost = info.message || 'lost';
@@ -8347,6 +8358,8 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     removeEventListener('resize', onResize);
     removeEventListener('pagehide', onPageHide);
     renderer.setAnimationLoop(null);
+    // Three can retain the last renderer in shared shader nodes. Drop the callback that captures this world.
+    renderer.onDeviceLost = defaultDeviceLost;
     // Closing the tab or leaving for the menu frees our slot at once; a page being discarded can still resume.
     voice.dispose();
     connection.dispose(leave);
@@ -8388,6 +8401,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     storeUi.dispose();
     raceUi.dispose();
     racesView.dispose();
+    marketUi.dispose();
     bankUi.dispose();
     heistBags.dispose();
     truckUi.dispose();

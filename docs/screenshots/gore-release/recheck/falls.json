@@ -1,0 +1,106 @@
+{
+  "overhead-30": {
+    "frames": 61,
+    "meanDifference": 0,
+    "max": 0,
+    "imax": 0,
+    "peakInterframe": 12.484,
+    "tail": [
+      1.639,
+      1.764,
+      1.659,
+      1.615
+    ]
+  },
+  "overhead-60": {
+    "frames": 121,
+    "meanDifference": 0,
+    "max": 0,
+    "imax": 0,
+    "peakInterframe": 12.496,
+    "tail": [
+      1.223,
+      1.32,
+      1.11,
+      1.008
+    ]
+  },
+  "side-30": {
+    "frames": 61,
+    "meanDifference": 0,
+    "max": 0,
+    "imax": 0,
+    "peakInterframe": 16.204,
+    "tail": [
+      1.786,
+      1.728,
+      1.61,
+      1.562
+    ]
+  },
+  "side-60": {
+    "frames": 121,
+    "meanDifference": 0,
+    "max": 0,
+    "imax": 0,
+    "peakInterframe": 16.258,
+    "tail": [
+      1.018,
+      1.211,
+      1.004,
+      1.202
+    ]
+  },
+  "webgl-overhead-30": {
+    "frames": 61,
+    "meanDifference": 1.473,
+    "max": 2.221,
+    "imax": 56,
+    "peakInterframe": 12.489,
+    "tail": [
+      1.768,
+      1.799,
+      1.679,
+      1.617
+    ]
+  },
+  "webgl-overhead-60": {
+    "frames": 121,
+    "meanDifference": 1.582,
+    "max": 2.385,
+    "imax": 111,
+    "peakInterframe": 12.497,
+    "tail": [
+      1.082,
+      1.193,
+      1.104,
+      0.989
+    ]
+  },
+  "webgl-side-30": {
+    "frames": 61,
+    "meanDifference": 1.358,
+    "max": 1.73,
+    "imax": 48,
+    "peakInterframe": 16.199,
+    "tail": [
+      1.74,
+      1.707,
+      1.611,
+      1.581
+    ]
+  },
+  "webgl-side-60": {
+    "frames": 121,
+    "meanDifference": 1.44,
+    "max": 1.784,
+    "imax": 13,
+    "peakInterframe": 16.245,
+    "tail": [
+      1.017,
+      1.193,
+      1.014,
+      1.177
+    ]
+  }
+}

@@ -25,6 +25,7 @@ interface Contact { at: THREE.Vector3; normal: THREE.Vector3; receiver: DamageRe
 
 /** Render-independent contact state. Only originals in the pool layer can supply a carrier. */
 export class BloodTransfer {
+  onPrint?: (at: THREE.Vector3) => void;
   readonly pools: WetPools;
   readonly marks: TransferMarks;
   readonly panels = new Panels();
@@ -116,6 +117,7 @@ export class BloodTransfer {
     const center = at.clone().addScaledVector(normal, normal.y > 0.65 ? GROUND_LIFT + 0.012 : 0.006);
     const matrix = new THREE.Matrix4().makeBasis(right.multiplyScalar(width), along.multiplyScalar(length), normal).setPosition(center);
     this.marks.add({ kind, receiver, matrix, born: this.now, strength });
+    if (kind === 'sole') this.onPrint?.(at);
   }
 
   private load(c: Carrier, amount: number) {

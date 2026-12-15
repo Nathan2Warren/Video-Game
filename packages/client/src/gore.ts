@@ -137,10 +137,17 @@ class MarkLayer {
   private p = new THREE.Vector3();
   private s = new THREE.Vector3();
 
-  constructor(geometry: THREE.PlaneGeometry, map: THREE.Texture, capacity: number, private fade: number, private surface?: FixedSurface) {
+  constructor(geometry: THREE.PlaneGeometry, map: THREE.Texture, capacity: number, private fade: number,
+    private surface?: FixedSurface, private batch?: MarkLayer, extra = 0) {
     this.marks = new Array<Mark | null>(capacity).fill(null);
     this.ring = new Ring(capacity);
-    this.fadeAttr = new THREE.InstancedBufferAttribute(new Float32Array(capacity), 1);
+    if (batch) {
+      this.mesh = batch.mesh;
+      this.material = batch.material;
+      this.fadeAttr = batch.fadeAttr;
+      return;
+    }
+    this.fadeAttr = new THREE.InstancedBufferAttribute(new Float32Array(capacity + extra), 1);
     this.fadeAttr.setUsage(THREE.DynamicDrawUsage);
     this.material = new THREE.MeshStandardNodeMaterial({ transparent: true, depthWrite: false, roughness: 0.85, metalness: 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
     this.material.colorNode = texture(map).rgb;
@@ -149,7 +156,7 @@ class MarkLayer {
     // ambient occlusion reads (that target isn't blended): where a splat's quad hung past a ledge it stamped its own
     // facing over the wall behind, and the occlusion drew a dark square there.
     this.material.alphaTest = ALPHA_CUT;
-    this.mesh = new THREE.InstancedMesh(geometry, this.material, capacity);
+    this.mesh = new THREE.InstancedMesh(geometry, this.material, capacity + extra);
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.mesh.count = 0;
     this.mesh.frustumCulled = false;
@@ -218,7 +225,7 @@ class MarkLayer {
   }
 
   update(dt: number, bleeding: (key: string) => boolean, wet?: WetPools, absorb?: WetPools): void {
-    let n = 0;
+    let n = this.batch ? this.mesh.count : 0;
     this.atlas?.begin();
     for (let i = 0; i < this.marks.length; i++) {
       const mark = this.marks[i];
@@ -278,6 +285,7 @@ class MarkLayer {
   }
 
   dispose(): void {
+    if (this.batch) return;
     this.atlas?.dispose();
     this.material.dispose();
     this.mesh.dispose();
@@ -445,6 +453,8 @@ export class Gore {
   private heavy = new Set<string>();
 
   transfer?: BloodTransfer;
+  onDrop?: (at: { x: number; y: number; z: number }) => void;
+  private skippedDrops = 0;
   /** Consume an immersed impact with the existing water effect before it can reach a wall or floor. */
   waterImpact?: (x: number, y: number, z: number) => boolean;
   private atlas?: PoolAtlas;
@@ -469,10 +479,16 @@ export class Gore {
       this.sources = new PoolSources();
     }
     this.splats = new MarkLayer(this.geometry, this.splatMap, profile.decals, profile.fade, this.surface);
-    this.pools = new MarkLayer(this.geometry, this.poolMap, profile.pools, profile.fade, this.surface);
-    this.drops = new MarkLayer(this.geometry, this.poolMap, Math.max(16, Math.round(profile.decals / 2)), profile.fade, this.surface);
+    // Low uses the same map and shader for pools and landed drops. Append drops after
+    // pools every frame, keeping both eviction rings, source IDs and clocks independent.
+    const shared = preview && profile === GORE.low;
+    const drops = Math.max(16, Math.round(profile.decals / 2));
+    this.pools = new MarkLayer(this.geometry, this.poolMap, profile.pools, profile.fade, this.surface, undefined, shared ? drops : 0);
+    this.drops = new MarkLayer(this.geometry, this.poolMap, drops, profile.fade, this.surface, shared ? this.pools : undefined);
     this.runs = new MarkLayer(this.geometry, this.runMap, Math.max(8, Math.round(profile.decals / 4)), profile.fade, this.surface);
-    this.group.add(this.pools.mesh, this.drops.mesh, this.runs.mesh, this.splats.mesh);
+    this.group.add(this.pools.mesh);
+    if (!shared) this.group.add(this.drops.mesh);
+    this.group.add(this.runs.mesh, this.splats.mesh);
     this.group.name = 'gore';
   }
 
@@ -608,6 +624,7 @@ export class Gore {
     const g = this.ground(x, y, z, 5);
     if (!g || g.ny < FLAT) return g ? g.y : null;
     if (this.falling.length < 64) this.falling.push({ x, y: g.y, z, nx: g.nx, ny: g.ny, nz: g.nz, size, infected, at: this.clock + Math.sqrt((2 * Math.max(0, y - g.y)) / GRAVITY) });
+    else this.skippedDrops++;
     return g.y;
   }
 
@@ -631,6 +648,7 @@ export class Gore {
       const f = this.falling[i]!;
       if (f.at > this.clock) continue;
       this.falling.splice(i, 1);
+      this.onDrop?.(f);
       this.drops.add({ infected: f.infected, x: f.x, y: f.y + 0.012, z: f.z, nx: f.nx, ny: f.ny, nz: f.nz, spin: this.r() * Math.PI * 2, size: f.size * (0.8 + this.r() * 0.5), age: this.lookup ? this.clock - f.at : 0, pool: 0, key: null });
     }
     const lying = new Set<string>();
@@ -666,7 +684,7 @@ export class Gore {
   }
 
   get resources() {
-    return { sources: this.sources?.count ?? 0, falling: this.falling.length };
+    return { sources: this.sources?.count ?? 0, falling: this.falling.length, skippedDrops: this.skippedDrops };
   }
 
   retire(key: string): void {
@@ -690,6 +708,7 @@ export class Gore {
     this.surface?.reset();
     this.clock = 0;
     this.falling.length = 0;
+    this.skippedDrops = 0;
     for (const layer of [this.splats, this.pools, this.runs, this.drops]) layer.clear();
   }
 

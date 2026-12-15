@@ -1,0 +1,235 @@
+[
+  {
+    "label": "human",
+    "seconds": 0.5108390022675737,
+    "indoors": false,
+    "muted": false,
+    "played": {},
+    "soles": 0,
+    "hits": 0,
+    "peak": 0.8134765625,
+    "rms": [
+      0.0687104606100248,
+      0.0527981781279872
+    ]
+  },
+  {
+    "label": "infected",
+    "seconds": 1.6253968253968254,
+    "indoors": false,
+    "muted": false,
+    "played": {
+      "impact": 1,
+      "cry": 1,
+      "fabric": 1,
+      "drop": 2
+    },
+    "soles": 0,
+    "hits": 1,
+    "peak": 0.813629150390625,
+    "rms": [
+      0.06993430608040474,
+      0.07254781671324885
+    ]
+  },
+  {
+    "label": "far",
+    "seconds": 2.8328344671201813,
+    "indoors": false,
+    "muted": false,
+    "played": {
+      "impact": 2,
+      "cry": 1,
+      "fabric": 2,
+      "drop": 4,
+      "rasp": 1
+    },
+    "soles": 0,
+    "hits": 2,
+    "peak": 0.1962890625,
+    "rms": [
+      0.03877210678656665,
+      0.038730263485129826
+    ]
+  },
+  {
+    "label": "FX muted",
+    "seconds": 4.597551020408163,
+    "indoors": false,
+    "muted": false,
+    "played": {
+      "impact": 2,
+      "cry": 1,
+      "fabric": 2,
+      "drop": 6,
+      "rasp": 1
+    },
+    "soles": 0,
+    "hits": 3,
+    "peak": 0.00390625,
+    "rms": [
+      0.00044014671651043457,
+      0.00021287170045882986
+    ]
+  },
+  {
+    "label": "FX resume",
+    "seconds": 5.294149659863946,
+    "indoors": false,
+    "muted": false,
+    "played": {
+      "impact": 2,
+      "cry": 1,
+      "fabric": 2,
+      "drop": 6,
+      "rasp": 1
+    },
+    "soles": 0,
+    "hits": 4,
+    "peak": 0.1871337890625,
+    "rms": [
+      0.02730664948447595,
+      0.027296964122755833
+    ]
+  },
+  {
+    "label": "N muted",
+    "seconds": 6.315827664399093,
+    "indoors": false,
+    "muted": true,
+    "played": {
+      "impact": 2,
+      "cry": 1,
+      "fabric": 2,
+      "drop": 8,
+      "rasp": 1
+    },
+    "soles": 0,
+    "hits": 4,
+    "peak": 0,
+    "rms": [
+      0,
+      0
+    ]
+  },
+  {
+    "label": "N resume",
+    "seconds": 7.058866213151927,
+    "indoors": false,
+    "muted": true,
+    "played": {
+      "impact": 2,
+      "cry": 1,
+      "fabric": 2,
+      "drop": 8,
+      "rasp": 1
+    },
+    "soles": 0,
+    "hits": 5,
+    "peak": 0.205810546875,
+    "rms": [
+      0.04976817921128056,
+      0.04974181821221926
+    ]
+  },
+  {
+    "label": "human again",
+    "seconds": 7.662585034013605,
+    "indoors": false,
+    "muted": false,
+    "played": {
+      "impact": 2,
+      "cry": 1,
+      "fabric": 2,
+      "drop": 10,
+      "rasp": 1
+    },
+    "soles": 0,
+    "hits": 5,
+    "peak": 0.8309326171875,
+    "rms": [
+      0.10781813643184131,
+      0.07877675660166343
+    ]
+  },
+  {
+    "label": "landing",
+    "seconds": 8.080544217687075,
+    "indoors": false,
+    "muted": false,
+    "played": {
+      "impact": 3,
+      "cry": 2,
+      "fabric": 3,
+      "drop": 10,
+      "rasp": 1
+    },
+    "soles": 0,
+    "hits": 6,
+    "peak": 0.38555908203125,
+    "rms": [
+      0.05611102597859744,
+      0.05545354467021351
+    ]
+  },
+  {
+    "label": "crossing",
+    "seconds": 11.609977324263038,
+    "indoors": false,
+    "muted": false,
+    "played": {
+      "impact": 3,
+      "cry": 2,
+      "fabric": 3,
+      "drop": 18,
+      "rasp": 1,
+      "body": 1
+    },
+    "soles": 0,
+    "hits": 6,
+    "peak": 0.202667236328125,
+    "rms": [
+      0.043714390664470915,
+      0.043671598862604896
+    ]
+  },
+  {
+    "label": "player",
+    "seconds": 15.928888888888888,
+    "indoors": false,
+    "muted": false,
+    "played": {
+      "impact": 3,
+      "cry": 2,
+      "fabric": 3,
+      "drop": 25,
+      "rasp": 1,
+      "body": 1,
+      "step": 3
+    },
+    "soles": 3,
+    "hits": 6,
+    "peak": 0.2708740234375,
+    "rms": [
+      0.052525859719775754,
+      0.05241024260819744
+    ]
+  },
+  {
+    "label": "end",
+    "seconds": 23.359274376417233,
+    "indoors": false,
+    "muted": false,
+    "played": {
+      "impact": 3,
+      "cry": 2,
+      "fabric": 3,
+      "drop": 26,
+      "rasp": 1,
+      "body": 1,
+      "step": 10
+    },
+    "soles": 10,
+    "hits": 6
+  }
+]

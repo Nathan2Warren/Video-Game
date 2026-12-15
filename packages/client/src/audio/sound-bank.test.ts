@@ -1,6 +1,28 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SoundBank } from './sound-bank';
 
+describe('damage recordings', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('skips missing files and avoids repeating a take without changing gameplay variations', async () => {
+    let id = 0;
+    const decoder = { decodeAudioData: async () => ({ id: id++ }) };
+    vi.stubGlobal('fetch', async (url: string) => new Response(null, { status: url.endsWith('lost.ogg') ? 404 : 200 }));
+    const bank = new SoundBank(decoder as unknown as BaseAudioContext, { music: [], sounds: {
+      hit: { gain: 1, files: ['first', 'lost', 'second', 'third'].map(name => ({ ogg: name + '.ogg' })) },
+      lost: { gain: 1, files: [{ ogg: 'lost.ogg' }] },
+    } }, true);
+    await bank.load(['lost', 'absent', 'hit']);
+    expect(bank.loaded).toEqual(['hit']);
+    expect(bank.pick('lost', 1, 'damage/')).toBeNull();
+    const first = bank.pick('hit', 71, 'damage/');
+    expect(first).toBeTruthy();
+    expect(bank.pick('hit', 71)).toBe(first);
+    expect(bank.pick('hit', 71, 'damage/')).not.toBe(first);
+    bank.dispose();
+  });
+});
+
 describe('streamed district audio', () => {
   afterEach(() => vi.unstubAllGlobals());
 

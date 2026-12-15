@@ -1,5 +1,7 @@
 import { InstancedMesh, PerspectiveCamera, Vector3 } from 'three/webgpu';
 import { describe, expect, it } from 'vitest';
+import { PoolAtlas } from './pool-atlas';
+import { WetPools } from './wet-pools';
 import { Effects } from './fx';
 import { enableContact } from './damage-contacts';
 import type { DamageReceiver } from './damage-receiver';
@@ -19,6 +21,40 @@ function setup(tier: 'low' | 'medium' | 'high', setting: string, receiver = road
 }
 
 describe('deposit time and wet coverage', () => {
+  it('uploads only changed pool layers and retains pending writes until the renderer consumes them', () => {
+    const atlas = new PoolAtlas(40, () => road, 420);
+    const wet = new WetPools(() => road, [], 420);
+    const mesh = new InstancedMesh(undefined, undefined, 40);
+    const frame = (left: number, right: number) => {
+      atlas.begin();
+      wet.clear();
+      for (const [i, age] of [left, right].entries()) {
+        atlas.include({ x: i * 3, y: 0, z: 0, nx: 0, ny: 1, nz: 0, size: 1, spin: i }, i, road, 0, age, wet);
+      }
+      atlas.draw(mesh, 0);
+      expect(mesh.count).toBe(2);
+    };
+    const texture = atlas.texture;
+    frame(0, 0);
+    expect(texture.image).toMatchObject({ width: 128, height: 128, depth: 40 });
+    expect([...texture.layerUpdates]).toEqual([0, 1]);
+    texture.clearLayerUpdates();
+    const version = texture.version;
+    frame(0, 0);
+    expect(texture.version).toBe(version);
+    expect(texture.layerUpdates.size).toBe(0);
+    frame(0, 4);
+    expect([...texture.layerUpdates]).toEqual([1]);
+    frame(4, 4);
+    expect([...texture.layerUpdates]).toEqual([1, 0]);
+    atlas.clear();
+    expect(texture.layerUpdates.size).toBe(0);
+    frame(0, 0);
+    expect([...texture.layerUpdates]).toEqual([0, 1]);
+    atlas.dispose();
+    mesh.dispose();
+  });
+
   it.each([
     ['low', 'full', 20], ['low', 'extreme', 20], ['medium', 'full', 60],
     ['medium', 'extreme', 180], ['high', 'full', 120], ['high', 'extreme', 420],
@@ -46,6 +82,28 @@ describe('deposit time and wet coverage', () => {
     }
     gore.update(10, [body]);
     expect(gore.marks.pools).toBe(0);
+    gore.dispose();
+  });
+
+  it('batches Low drops after pools with independent eviction, clocks and reset', () => {
+    const { gore, mesh } = setup('low', 'extreme');
+    gore.update(0, [body]);
+    gore.update(5, [body]);
+    let landed = 0;
+    gore.onDrop = () => landed++;
+    for (let i = 0; i < 70; i++) gore.drop(1, 0.3, 0, 0.04);
+    expect(landed).toBe(0);
+    expect(gore.resources.skippedDrops).toBe(6);
+    gore.update(1, [body]);
+    expect(landed).toBe(64);
+    expect(gore.marks).toMatchObject({ pools: 1, drops: 16 });
+    expect(mesh.count).toBe(17);
+    gore.update(14, [body]);
+    expect(gore.marks).toMatchObject({ pools: 0, drops: 16 });
+    expect(mesh.count).toBe(16);
+    gore.reset();
+    expect(mesh.count).toBe(0);
+    expect(gore.resources.skippedDrops).toBe(0);
     gore.dispose();
   });
 

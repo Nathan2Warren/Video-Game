@@ -225,9 +225,10 @@ export class MiamiMapTiles {
     if (!this.data) this.invalidate();
   }
 
-  images(view: Bounds, pixelsPerMetre = 0): BakedMap[] {
+  /** `fetchDetail` false keeps the map table off the network: the bare tiles draw and the table loads on the first call that allows it. */
+  images(view: Bounds, pixelsPerMetre = 0, fetchDetail = true): BakedMap[] {
     const wanted = visibleMiamiTiles(view);
-    if (wanted.length && !this.tables) this.requestLayers();
+    if (fetchDetail && wanted.length && !this.tables) this.requestLayers();
     if (this.buildings !== (pixelsPerMetre > 1)) {
       this.buildings = pixelsPerMetre > 1;
       if (this.data) this.invalidate();

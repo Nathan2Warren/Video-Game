@@ -108,6 +108,20 @@ async function review(): Promise<void> {
   const edge = new THREE.DirectionalLight('#c6eeff', 2.8);
   edge.position.set(2, 2, -3);
   scene.add(sky, key, edge);
+  // Match the same poses under a warm street light and cool sky fill.
+  const night = params.has('night');
+  if (night) {
+    document.body.style.background = 'radial-gradient(ellipse at 60% 36%, #243045, #080e17 74%)';
+    sky.color.set('#9dbdff');
+    sky.groundColor.set('#596d86');
+    sky.intensity = 0.64;
+    key.color.set('#ffbf81');
+    key.intensity = 1.75;
+    key.position.set(-3, 5, 2);
+    edge.intensity = 1.32;
+    find('#light').onclick = () => { params.delete('night'); location.search = params.toString(); };
+    find('#light').textContent = 'Daylight';
+  }
   const stage = new ReviewStage(scene, assets);
   const physics = stage.physics;
   const reactions = new HitReactions(policy.wounds, policy.tier === 'low');
@@ -130,6 +144,7 @@ async function review(): Promise<void> {
     const root = new THREE.Group();
     root.rotation.y = Math.PI;
     root.position.x = (i ? 1 : -1) * (brute ? 0.5 : 0.434);
+    if (params.get('shirt') === 'light') dyeModel(model, modelId, { first: '#f7f3e9', second: null, hair: null, hat: null });
     if (converted) dyeModel(model, modelId, { first: '#485f77', second: '#768951', hair: null, hat: null });
     if (i) {
       infect(model, brute ? new Map() : undefined, policy.infectedWounds, { decay: base(), low: policy.tier === 'low' });
@@ -368,7 +383,7 @@ async function review(): Promise<void> {
     if (!mode || !preview) return;
     support.value = 'floor';
     void stage.support('floor');
-    surfaces ??= new SurfaceReview(scene, policy);
+    surfaces ??= new SurfaceReview(scene, policy, params.has('shallow'));
     surfaces.start(mode);
     surface.value = mode;
     surfaceControls(true);
@@ -464,7 +479,7 @@ async function review(): Promise<void> {
     schedule = [];
     for (const a of selected()) a.wash = 5;
   };
-  find('#light').onclick = () => {
+  if (!night) find('#light').onclick = () => {
     const side = document.body.classList.toggle('side');
     toggle('#light', side);
     key.position.set(side ? -5 : -3, side ? 1 : 4, side ? 1 : 4);
@@ -537,10 +552,14 @@ async function review(): Promise<void> {
     }
     physics.sweep();
   }
-  function draw(now: number) {
-    const dt = paused ? (frames > 0 ? 1 / 60 : 0) : Math.min(0.06, Math.max(0, (now - last) / 1000)) * speed;
+  // Optional fixed-step review. One frame includes the same animation, physics, contact and render pass as playback.
+  const capture = params.get('capture');
+  const fps = capture === '30' ? 30 : capture === '60' ? 60 : 0;
+  const angle = params.get('angle');
+  function draw(now: number, manual = false) {
+    const dt = manual ? 1 / fps : fps ? 0 : paused ? (frames > 0 ? 1 / 60 : 0) : Math.min(0.06, Math.max(0, (now - last) / 1000)) * speed;
     frames = paused ? Math.max(0, frames - 1) : 0;
-    if (now - last > 250 && !paused) reviewContacts?.transfer.breakPaths();
+    if (!manual && now - last > 250 && !paused) reviewContacts?.transfer.breakPaths();
     last = now;
     if (dt && !surfaces?.mode) advance(dt);
     if (elapsed >= demoEnd) {
@@ -586,6 +605,10 @@ async function review(): Promise<void> {
       if (pair && abdomen()) focus.z += 0.17;
       orbit.target.set(0, view > 2 ? 0.98 : abdomen() ? 0.99 : 1.265, focus.z).lerp(focus, blend);
       camera.position.copy(orbit.target).add(screen.set(0, d * Math.sin(angle) + 0.02, d * Math.cos(angle)));
+    }
+    if (tracking && !surfaces?.mode && !reviewContacts?.active && view < 9) {
+      if (angle === 'side') camera.position.copy(orbit.target).add(screen.set(view * 0.81, 0.24, view * 0.58));
+      if (angle === 'overhead') camera.position.copy(orbit.target).add(screen.set(0, view, 0.05));
     }
     orbit.update();
     camera.updateMatrixWorld();
@@ -633,9 +656,10 @@ async function review(): Promise<void> {
     renderer.render(scene, camera);
     status.hidden = true;
     footer.hidden = false;
-    requestAnimationFrame(draw);
+    if (!fps) requestAnimationFrame(draw);
   }
   Object.defineProperty(window, '__woundReview', { get: () => ({
+    frame: fps ? () => draw(performance.now(), true) : undefined, fps, carReady: stage.carReady,
     sites: preview?.sites ?? [], spills: preview?.spills, original: comparing, backend: renderer.backend.constructor.name,
     actors: actors.map(a => ({ name: a.name, age: reactions.age(a.key), dead: a.dead,
       head: a.root.getObjectByName('Bip01_Head')?.getWorldPosition(new THREE.Vector3()).toArray() })),

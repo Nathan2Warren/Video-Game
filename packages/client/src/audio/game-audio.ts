@@ -32,7 +32,11 @@ import { distantBlend, nearestApproach, outdoorImpulse, roomImpulse, PROFILES, p
 import { hasAudioSession, SilentKeepAlive } from './keep-alive';
 import { casingSound, handlingFor, HandlingTracker, impactLevel, impactSound, rings, shotLanded, shotSurface, type GroundProbe, type Surface } from './gun-handling';
 
+import { DAMAGE_SOUNDS, DamageSounds, type DamageVoice } from './damage-sounds';
+import type { GorePolicy } from '../gore';
+
 export interface AudioOptions {
+  damage?: GorePolicy | undefined;
   /** Outdoor reverb costs a convolver, so the Low tier goes without it. */
   reverb: boolean;
   /** Most one-shot sounds playing at once. */
@@ -375,6 +379,9 @@ export class GameAudio {
     else void this.ctx.resume().catch(() => undefined);
   };
 
+  readonly damage?: DamageSounds;
+  private damageLoading = false;
+
   constructor(private options: AudioOptions) {
     const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!Ctor) return;
@@ -416,6 +423,14 @@ export class GameAudio {
     roomOut.gain.value = 0.9;
     room.connect(roomOut).connect(this.bus.dry);
     this.bus.room = room;
+    if (options.damage?.profile) {
+      this.damage = new DamageSounds(options.damage, () => ctx.currentTime, (take, at, voice) => {
+        const l = this.listener;
+        if (!l || this.muted || this.fx.muted || this.active >= options.maxVoices - 4) return false;
+        if (Math.hypot(at.x - l.x, at.y - l.y, at.z - l.z) > (take.profile === PROFILES.step ? 8 : 28)) return false;
+        return this.play(take.name, at, take.profile, { ...take, damage: voice });
+      });
+    }
     this.mountRadio();
     for (const e of this.unlockEvents) window.addEventListener(e, this.onGesture, { capture: true, passive: true });
     window.addEventListener('keydown', this.onKey);
@@ -457,6 +472,10 @@ export class GameAudio {
     this.horns = new HornSounds(this.bus, this.bank);
     this.radio = new Radio(this.ctx, this.musicBus.dry, manifest.music.map((m) => ({ id: m.id, url: AUDIO_BASE + m.file })));
     await this.bank.load(SOUND_NAMES);
+    if (!this.disposed && this.damage && this.options.damage?.wounds) {
+      this.damageLoading = true;
+      void this.bank.load(DAMAGE_SOUNDS).finally(() => { this.damageLoading = false; });
+    }
     if (this.running) this.startAmbience();
   }
 
@@ -583,16 +602,16 @@ export class GameAudio {
   }
 
   /** One positional sound. Returns false when it was skipped (not loaded, too many voices, out of earshot). */
-  private play(name: string, point: { x: number; y?: number; z: number }, profile: Profile, opts: { level?: number; rate?: number; own?: boolean; muffle?: number; after?: number; fit?: number; offset?: number; cut?: number } = {}): boolean {
+  private play(name: string, point: { x: number; y?: number; z: number }, profile: Profile, opts: { level?: number; rate?: number; own?: boolean; muffle?: number; after?: number; fit?: number; offset?: number; cut?: number; damage?: DamageVoice } = {}): boolean {
     const bank = this.bank;
     const bus = this.bus;
     const listener = this.listener;
     if (!bank || !bus || !listener || !this.running || this.active >= this.options.maxVoices) return false;
-    const seed = ++this.counter;
-    const buffer = bank.pick(name, seed);
+    const seed = opts.damage?.seed ?? ++this.counter;
+    const buffer = bank.pick(name, seed, opts.damage ? 'damage/' : '');
     if (!buffer) {
       // A late sound plays once it has landed, if that is soon enough to still match what happened.
-      if (LATE_SOUNDS.includes(name) && !this.lateAsked.has(name)) {
+      if (!opts.damage && LATE_SOUNDS.includes(name) && !this.lateAsked.has(name)) {
         this.lateAsked.add(name);
         const at = point.y === undefined ? { x: point.x, z: point.z } : { x: point.x, y: point.y, z: point.z };
         const asked = performance.now();
@@ -607,7 +626,7 @@ export class GameAudio {
     const level = (opts.level ?? 1) * bank.gain(name);
     if (level * p.gain < 0.004) return false;
     // Indoors a shot's report rings in the room; the outdoor tail it would otherwise send is mostly gone.
-    const inRoom = this.indoors && (profile === PROFILES.gun || profile === PROFILES.blast);
+    const inRoom = this.indoors && (profile === PROFILES.gun || profile === PROFILES.blast || (!!opts.damage && this.options.reverb));
     if (inRoom) p.wet *= 0.4;
     const chain = new Chain(bus, profile.echo, inRoom ? ROOM_SEND : 0);
     chain.place(p, level);
@@ -620,7 +639,7 @@ export class GameAudio {
     const startAt = bus.ctx.currentTime + (opts.own ? 0 : p.delay) + (opts.after ?? 0);
     // A take cut short fades out over its last third, so a fast burst is a run of cracks, not a pile of overlapping tails.
     let cutGain: GainNode | undefined;
-    if (opts.cut && opts.cut < buffer.duration) {
+    if (opts.cut && opts.cut < buffer.duration / (opts.damage ? src.playbackRate.value : 1)) {
       cutGain = bus.ctx.createGain();
       cutGain.gain.setValueAtTime(1, startAt + opts.cut * 0.6);
       cutGain.gain.linearRampToValueAtTime(0, startAt + opts.cut);
@@ -630,12 +649,14 @@ export class GameAudio {
     this.active++;
     src.onended = () => {
       this.active--;
+      opts.damage?.ended();
       src.disconnect();
       cutGain?.disconnect();
       chain.dispose();
     };
     src.start(startAt, Math.min(opts.offset ?? 0, buffer.duration));
     if (cutGain) src.stop(startAt + opts.cut!);
+    opts.damage?.started(() => src.stop());
     this.played[name] = (this.played[name] ?? 0) + 1;
     return true;
   }
@@ -1485,7 +1506,7 @@ export class GameAudio {
     for (const id of this.health.keys()) if (!seen.has(id)) this.health.delete(id);
   }
 
-  get stats(): { state: string; loaded: string[]; voices: number; engines: number; cars: { id: number; voice: string; gear: number; rpm: number; load: number; complete: boolean }[]; airboats: { id: number; load: number; rate: number; level: number }[]; fires: number; rotors: number; jets: number; rockets: number; flames: number; burning: number; screams: number; sirens: number; horns: number; played: Record<string, number>; muted: boolean; radio: boolean; club: string; keepAlive: boolean | null; indoors: boolean; wild: number } {
+  get stats(): { damage: (DamageSounds['counts'] & { pending: number }) | undefined; state: string; loaded: string[]; voices: number; engines: number; cars: { id: number; voice: string; gear: number; rpm: number; load: number; complete: boolean }[]; airboats: { id: number; load: number; rate: number; level: number }[]; fires: number; rotors: number; jets: number; rockets: number; flames: number; burning: number; screams: number; sirens: number; horns: number; played: Record<string, number>; muted: boolean; radio: boolean; club: string; keepAlive: boolean | null; indoors: boolean; wild: number } {
     return {
       state: this.ctx?.state ?? 'none',
       loaded: this.bank?.loaded ?? [],
@@ -1502,6 +1523,7 @@ export class GameAudio {
       screams: this.screams?.started ?? 0,
       sirens: this.sirens?.active ?? 0,
       horns: this.horns?.active ?? 0,
+      damage: this.damage && { ...this.damage.counts, pending: Number(this.damageLoading) },
       played: this.played,
       muted: this.muted,
       radio: this.radio?.playing ?? false,
@@ -1515,6 +1537,7 @@ export class GameAudio {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    this.damage?.reset();
     this.keepAlive?.dispose();
     this.robotGuns.clear();
     window.clearInterval(this.debugTimer);

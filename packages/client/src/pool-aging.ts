@@ -51,6 +51,7 @@ export class PoolPatch {
   readonly matrix = new THREE.Matrix4();
   readonly limits = new Float32Array(sectors);
   readonly shape = new Float32Array(256);
+  readonly maxLobe: number;
   readonly size: number;
   readonly infected: boolean;
   readonly extent: number;
@@ -98,6 +99,7 @@ export class PoolPatch {
       const ripple = 0.051 * Math.cos(5 * a + seed) + 0.045 * Math.sin(9 * a - seed) + 0.028 * Math.cos(17 * a + seed);
       this.shape[i] = 0.86 + ripple * (this.infected ? 1.1 : 0.85) + (this.asphalt ? 0.032 : 0.011) * Math.sin(41 * a + seed);
     }
+    this.maxLobe = Math.max(...this.shape);
     this.phase = poolPhase(0, lifetime, receiver);
     this.matrix.makeBasis(this.right, this.along, this.normal).scale(point.set(this.extent * 2, this.extent * 2, 1)).setPosition(this.center);
   }

@@ -157,6 +157,7 @@ export function stumpRadius(part: string, bodyRadius: number): number {
 }
 
 interface Limp {
+  listenForContact?: boolean;
   /** Null once frozen: the pose stays, the bodies are gone. */
   bodies: RAPIER.RigidBody[] | null;
   /** Each part's bone world scale, kept from when it went limp. */
@@ -274,6 +275,7 @@ export class Ragdolls {
   onBlastDeath?: (key: string, blast: { x: number; y: number; z: number; strength: number }, tick: number) => void;
   /** A body coming down into the bay: where, its weight (kg) and how fast it was falling (m/s). One call per body per fall. */
   onSplash?: (x: number, z: number, mass: number, speed: number) => void;
+  onBodyContact?: (key: string, at: RAPIER.Vector) => void;
   /** Draws the wound on each stump (gore); unset, a cut part just shrinks away. */
   stumps?: StumpFactory;
   /** Someone's model was made whole again or handed to someone else (respawned, reused, no longer drawn): what was stuck on it goes. */
@@ -456,6 +458,26 @@ export class Ragdolls {
         if (p.grip) this.pin(p, p.grip, a, (k + 1) * RAGDOLL_STEP);
       }
       this.world.step();
+      if (this.onBodyContact) for (const p of active) {
+        const limp = p.limp!;
+        if (!limp.listenForContact) continue;
+        if (p.hold || p.grip || limp.age > 4) { limp.listenForContact = false; continue; }
+        // Read existing solver impulses on the trunk. Resting weight and limb taps are quiet.
+        for (const body of limp.bodies!.slice(0, 2)) {
+          if (!limp.listenForContact || !body.numColliders()) continue;
+          const trunk = body.collider(0);
+          this.world.contactPairsWith(trunk, other => {
+            if (other.parent() || !limp.listenForContact) return;
+            this.world.contactPair(trunk, other, manifold => {
+              for (let i = 0; i < manifold.numContacts(); i++) {
+                if (manifold.contactImpulse(i) < body.mass() * 0.75 || !limp.listenForContact) continue;
+                limp.listenForContact = false;
+                this.onBodyContact?.(p.key, body.translation());
+              }
+            });
+          });
+        }
+      }
     }
     for (const c of this.cars.values()) c.from = { ...c.to };
     for (const p of active) {
@@ -833,6 +855,8 @@ export class Ragdolls {
       }
     }
     const limp: Limp = { bodies: null, scales, poses, age: lying ? 1 : 0, still: 0, asleep: 0, rootY: s.y, rootYaw: s.yaw, dirty: true, groupsOn: false, shove: !lying && !launch && impact.kind === 'none' && s.alive ? { t: 0, x: s.x, z: s.z } : null, follow: !!launch && s.alive, squash: null };
+    // Car, splat and crush already own their impact audio. Never replay a cached fall.
+    limp.listenForContact = !!this.onBodyContact && !lying && !['car', 'splat', 'crush'].includes(impact.kind);
     p.limp = limp;
     this.makeRoom();
     limp.bodies = this.createBodies(rig, poses);
