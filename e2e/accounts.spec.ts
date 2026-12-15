@@ -110,6 +110,59 @@ test('signs in, picks a username, plays under it, stays signed in, and deletes t
   expect(errors).toEqual([]);
 });
 
+test('only the owner can pick Biscayne, and guests see the owner wearing him', async ({ page, browser }) => {
+  test.setTimeout(180_000);
+  const home = `http://127.0.0.1:5173/?quality=low&server=${encodeURIComponent(url)}`;
+  const auth = await page.request.post(url + '/api/dev/sign-in', { data: { owner: true } });
+  const { token } = await auth.json() as { token: string };
+  await page.addInitScript((t) => localStorage.setItem('session-token', t), token);
+  await page.goto(home);
+  await page.locator('.acct-name').fill('Biscayne');
+  await expect(page.locator('.acct-msg')).toHaveText('Biscayne is free');
+  await page.locator('.acct-form button').click();
+  await expect(page.locator('.acct')).toHaveAttribute('data-state', 'signed');
+  await page.locator('.home-look').click();
+  await page.locator('.look-tabs [data-sex=male]').click();
+  await page.getByRole('option', { name: /biscayne/i }).click();
+  await expect(page.locator('.look-wait')).toBeHidden();
+  await shot(page, 'biscayne');
+  await page.locator('.look-save').click();
+  await expect(page.locator('.home-look')).toContainText('Biscayne');
+  // Another device with an old code-unlocked outfit must still load the account's choice.
+  await page.evaluate(() => {
+    localStorage.setItem('owner-code', 'old-code');
+    localStorage.setItem('look', '1700000000000000');
+  });
+  await page.reload();
+  await expect(page.locator('.home-look')).toContainText('Biscayne');
+  await page.locator('.home-play').click();
+  const wearing = (p: Page) => p.evaluate(() => {
+    type Game = { playerId: number; bodies(): { id: number; model: string | null }[] };
+    const game = (window as unknown as { __game?: Game }).__game;
+    return game?.bodies().filter((b) => b.model === 'characters/civilian-40').map((b) => b.id === game.playerId);
+  });
+  await expect.poll(() => wearing(page), { timeout: 90_000 }).toEqual([true]);
+  if (shots) {
+    // The model is attached before its first frame has drawn.
+    const frames = () => page.evaluate(() => (window as unknown as { __game: { framesDrawn: number } }).__game.framesDrawn);
+    const first = await frames();
+    await expect.poll(frames).toBeGreaterThan(first + 3);
+    await shot(page, 'biscayne-in-game');
+  }
+
+  const other = await browser.newContext();
+  const guest = await other.newPage();
+  await guest.goto(home + '&owner=code&look=24');
+  await expect(guest.locator('.acct')).toHaveAttribute('data-state', 'guest');
+  await guest.locator('.home-look').click();
+  await guest.locator('.look-tabs [data-sex=male]').click();
+  await expect(guest.getByRole('option', { name: /biscayne/i })).toHaveCount(0);
+  await guest.locator('.look-cancel').click();
+  await guest.locator('.home-play').click();
+  await expect.poll(() => wearing(guest), { timeout: 90_000 }).toEqual([false]);
+  await other.close();
+});
+
 test('sign out everywhere ends the session on another device too', async ({ page, browser }) => {
   test.setTimeout(120_000);
   const home = `http://127.0.0.1:5173/?quality=low&server=${encodeURIComponent(url)}`;

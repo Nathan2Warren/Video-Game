@@ -81,6 +81,8 @@ export interface Store {
   readonly survivalRecords?: SurvivalRecords;
   /** The account, or null if this user has never signed in (or deleted it). */
   account(id: string): Promise<Account | null>;
+  /** Fail closed if owner roles from different OWNER_EMAIL settings coexist. */
+  soleOwnerId(): Promise<string | null>;
   /** The account that signs in with this Google account id, made on first sign-in (role player, no username). */
   accountForGoogle(sub: string, now: number): Promise<Account>;
   /** The account holding `username`, ignoring case. */
@@ -149,6 +151,11 @@ export class MemoryStore implements Store {
   async account(id: string): Promise<Account | null> {
     const a = this.accounts.get(id);
     return a ? { ...a } : null;
+  }
+
+  async soleOwnerId(): Promise<string | null> {
+    const owners = [...this.accounts.values()].filter((a) => a.role === 'owner');
+    return owners.length === 1 ? owners[0]!.id : null;
   }
 
   async accountForGoogle(sub: string, now: number): Promise<Account> {

@@ -1,5 +1,5 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
-import { DEFAULT_LOOK, MessageType, normalizeLook, sameLook, TICK_HZ, type Look, type LooksMessage } from '@game/shared';
+import { DEFAULT_LOOK, lookFromHex, MessageType, normalizeLook, sameLook, TICK_HZ, type Look, type LookAccess, type LooksMessage } from '@game/shared';
 
 /** Owner-code tries a player gets per stay in a room. */
 export const MAX_UNLOCK_TRIES = 3;
@@ -9,6 +9,7 @@ export const LOOK_CHANGE_TICKS = TICK_HZ;
 
 interface Entry {
   look: Look;
+  access: LookAccess;
   /** The tick of the last change this player made, for the rate limit. */
   changedAt: number;
   /** Needs the whole room's looks (just joined or reconnected). */
@@ -24,8 +25,6 @@ export class Looks {
   private readonly changed: number[] = [];
   /** Someone is waiting for the whole room's looks. */
   private anyFresh = false;
-  /** Players who sent the right owner code: they may wear the hidden bodies. */
-  private readonly unlocked = new Set<number>();
   /** Owner-code tries per player (MAX_UNLOCK_TRIES). */
   private readonly tries = new Map<number, number>();
 
@@ -34,7 +33,8 @@ export class Looks {
    * owner code configured, nobody can unlock. Only the owner's own look changes, and only from the next look they send.
    */
   unlock(id: number, code: string, expected: string | undefined): boolean {
-    if (!expected || !this.entries.has(id)) return false;
+    const entry = this.entries.get(id);
+    if (!expected || !entry) return false;
     // A few tries per player in the room (the client sends one, right after joining), so the code can't be guessed
     // over a socket at thousands a second.
     const tries = (this.tries.get(id) ?? 0) + 1;
@@ -42,19 +42,19 @@ export class Looks {
     if (tries > MAX_UNLOCK_TRIES) return false;
     const digest = (s: string): Buffer => createHash('sha256').update(s, 'utf8').digest();
     if (!timingSafeEqual(digest(code), digest(expected))) return false;
-    this.unlocked.add(id);
+    entry.access.code = true;
     return true;
   }
 
-  join(id: number, look: Look = DEFAULT_LOOK): void {
-    this.entries.set(id, { look: normalizeLook(look), changedAt: -Infinity, fresh: true });
+  join(id: number, look: Look = DEFAULT_LOOK, owner = false): void {
+    const access = { owner };
+    this.entries.set(id, { look: normalizeLook(look, access), access, changedAt: -Infinity, fresh: true });
     this.anyFresh = true;
     this.changed.push(id);
   }
 
   remove(id: number): void {
     this.entries.delete(id);
-    this.unlocked.delete(id);
     this.tries.delete(id);
   }
 
@@ -74,7 +74,7 @@ export class Looks {
   set(id: number, look: Look, tick: number): boolean {
     const e = this.entries.get(id);
     if (!e) return false;
-    const next = normalizeLook(look, this.unlocked.has(id));
+    const next = normalizeLook(look, e.access);
     if (sameLook(next, e.look)) return false;
     if (tick - e.changedAt < LOOK_CHANGE_TICKS) return false;
     e.look = next;
@@ -84,10 +84,12 @@ export class Looks {
   }
 
   /** A signed-in player's saved look, on joining (not rate-limited). */
-  restore(id: number, look: Look): void {
+  restore(id: number, hex: string): void {
     const e = this.entries.get(id);
     if (!e) return;
-    e.look = normalizeLook(look, this.unlocked.has(id));
+    const look = lookFromHex(hex, e.access);
+    if (!look) return;
+    e.look = look;
     if (!this.changed.includes(id)) this.changed.push(id);
   }
 

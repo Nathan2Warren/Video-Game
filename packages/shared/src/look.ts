@@ -10,13 +10,17 @@ export interface PlayerBody {
   /** Which Rocketbox clip set its skeleton plays: every female avatar shares one, every male the other. */
   sex: 'female' | 'male';
   /** What the outfit is, for the editor's tiles. */
-  style: 'casual' | 'business' | 'sporty' | 'hasidic';
-  /**
-   * Kept in the list (its model and code stay) but not offered: the picker skips it, no one is given it, and a saved
-   * look that still names it falls back to the default body. Set it back to re-enable the body.
-   */
-  hidden?: true;
+  style: 'casual' | 'business' | 'sporty' | 'hasidic' | 'biscayne';
+  /** A browser code and a signed-in account grant separate permissions. */
+  hidden?: keyof LookAccess;
 }
+
+export interface LookAccess {
+  code?: boolean;
+  owner?: boolean;
+}
+
+export const canWearBody = (body: PlayerBody, access: LookAccess): boolean => !body.hidden || access[body.hidden] === true;
 
 /**
  * The bodies a player can pick. Police, security, staff in uniform and the named venue regulars are left out so a
@@ -49,7 +53,8 @@ export const PLAYER_BODIES: readonly PlayerBody[] = [
   { model: 'characters/civilian-30', sex: 'male', style: 'business' },
   // A Hasidic man: long black coat (rekel), white shirt, full beard, peyos and tzitzit. Hats and kippot from HATS.
   // Hidden from the picker: only the owner, who has unlocked hidden bodies with OWNER_CODE, can wear him.
-  { model: 'characters/civilian-33', sex: 'male', style: 'hasidic', hidden: true },
+  { model: 'characters/civilian-33', sex: 'male', style: 'hasidic', hidden: 'code' },
+  { model: 'characters/civilian-40', sex: 'male', style: 'biscayne', hidden: 'owner' },
 ];
 
 /** Bytes in a look on the wire and in a save. */
@@ -137,11 +142,11 @@ const pick = (v: number, choices: number): number => (Number.isInteger(v) && v >
 
 /**
  * A valid look from anything: out-of-range fields go back to their defaults, so an old save never breaks a body.
- * A hidden body falls back to the default unless `allowHidden` (the server has unlocked this player as the owner).
+ * A hidden body falls back to the default unless the caller grants its specific permission.
  */
-export function normalizeLook(look: Partial<Look> | null | undefined, allowHidden = false): Look {
+export function normalizeLook(look: Partial<Look> | null | undefined, access: LookAccess = {}): Look {
   const l = look ?? {};
-  const body = Number.isInteger(l.body) && l.body! >= 0 && l.body! < PLAYER_BODIES.length && (allowHidden || !PLAYER_BODIES[l.body!]!.hidden) ? l.body! : 0;
+  const body = Number.isInteger(l.body) && l.body! >= 0 && l.body! < PLAYER_BODIES.length && canWearBody(PLAYER_BODIES[l.body!]!, access) ? l.body! : 0;
   return {
     body,
     head: pick(l.head ?? 0, LOOK_CHOICES.head),
@@ -183,9 +188,9 @@ export function lookToHex(look: Look): string {
 }
 
 /** The look in `hex`, normalized, or null if it isn't 16 hex characters. */
-export function lookFromHex(hex: string | null | undefined, allowHidden = false): Look | null {
+export function lookFromHex(hex: string | null | undefined, access: LookAccess = {}): Look | null {
   if (typeof hex !== 'string' || !/^[0-9a-f]{16}$/i.test(hex)) return null;
   const bytes = new Uint8Array(LOOK_BYTES);
   for (let i = 0; i < LOOK_BYTES; i++) bytes[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
-  return normalizeLook(readLook(new DataView(bytes.buffer), 0), allowHidden);
+  return normalizeLook(readLook(new DataView(bytes.buffer), 0), access);
 }
