@@ -1,5 +1,7 @@
 import { SupplyUpgradeUi } from './supply-upgrade';
-import { canAddWeapon, PRIMARY_LIMIT, primaryCount, ALL_SUPPLIES, SUPPLY_BOOST, SUPPLY_HEAL, SUPPLY_SCRAP, SUPPLY_SITES, supplyBonus, bruteWave, shopAt, shopOffer, TICK_HZ, WEAPONS, ZOMBIE_LOOK, ZOMBIE_NOTICES, ZOMBIE_SHOP, ZombieNotice, type PedSnapshot, type ZombieStateMessage } from '@game/shared';
+import { canAddWeapon, PRIMARY_LIMIT, primaryCount, ALL_SUPPLIES, SUPPLY_BOOST, SUPPLY_HEAL, SUPPLY_SCRAP, SUPPLY_SITES, supplyBonus, bruteWave, shopAt, shopOffer, TICK_HZ, WEAPONS, ZOMBIE_NOTICES, ZOMBIE_SHOP, ZombieNotice, type ZombieStateMessage } from '@game/shared';
+import { approachName, nearestInfected, LastThree, type Contact } from './last-three';
+import type { Bus } from './audio/chain';
 import { deskKey, keyTag } from './input-hints';
 import { fetchZombieRuns } from './zombie-leaderboard';
 
@@ -111,10 +113,8 @@ export function bearingArrow(dx: number, dz: number, yaw: number): string {
   return arrows[Math.round(bearing * 4 / Math.PI) & 7]!;
 }
 
-type Contact = Pick<PedSnapshot, 'x' | 'z' | 'look' | 'health'>;
-
 /** Only help with cleanup. Use the same interpolated people as the street, never a stale last-known position. */
-export function infectedGuide(state: ZombieStateMessage | null, peds: readonly Contact[], x: number, z: number, yaw: number): string {
+export function infectedGuide(state: ZombieStateMessage | null, peds: readonly Contact[], x: number, z: number, yaw: number, y = 0, caption = false): string {
   if (!state?.joined || state.phase !== 'wave' || state.left < 1) return '';
   const trail = state.trail;
   if (trail) {
@@ -126,16 +126,11 @@ export function infectedGuide(state: ZombieStateMessage | null, peds: readonly C
     return distance < 3 ? 'Infected regrouping' : `${arrow} Return to street · ${distance} m`;
   }
   if (state.left > 3) return '';
-  let nearest: Contact | undefined;
-  let best = Infinity;
-  for (const p of peds) {
-    if (p.look < ZOMBIE_LOOK || p.health <= 0) continue;
-    const d = (p.x - x) ** 2 + (p.z - z) ** 2;
-    if (d < best) { best = d; nearest = p; }
-  }
+  const nearest = nearestInfected(peds, x, z);
   if (!nearest) return '';
-  if (best < 1) return '<1 m';
-  return `${bearingArrow(nearest.x - x, nearest.z - z, yaw)} ${Math.round(Math.sqrt(best))} m`;
+  const d = Math.hypot(nearest.x - x, nearest.z - z);
+  const distance = d < 1 ? '<1 m' : bearingArrow(nearest.x - x, nearest.z - z, yaw) + ' ' + Math.round(d) + ' m';
+  return [caption ? 'Rattle' : '', distance, approachName(nearest, y)].filter(Boolean).join(' · ');
 }
 
 /** Camera-relative like the minimap. The nearest open building is a suggestion, never a forced waypoint. */
@@ -188,7 +183,7 @@ const CSS = `
 .zb-toggle:disabled kbd,.zb-toggle span:empty{display:none}
 .zb-compact b{font-size:13px}
 .zb-compact .zb-toggle span{padding-left:9px;border-left:1px solid #ffffff45;color:#ffda98}
-.zb .zb-toggle .zb-nearest{color:#ffab91;white-space:nowrap;font-weight:750;opacity:1}
+.zb .zb-toggle .zb-nearest{color:#ffab91;white-space:normal;text-wrap:balance;font-weight:750;opacity:1}
 @media(max-width:360px){.zb-compact .zb-toggle{gap:6px}.zb-compact b{font-size:12px}.zb-compact .zb-toggle span{font-size:11px;padding-left:6px}}
 @media (pointer:coarse){.zb-toggle:enabled:before{content:'';position:absolute;inset:-11px -8px}}
 @media (max-height:360px) and (min-width:520px){
@@ -234,6 +229,7 @@ export class ZombieUi {
   private readonly bonus = document.createElement('strong');
   private readonly toast = document.createElement('div');
   private state: ZombieStateMessage | null = null;
+  private lastThree = new LastThree();
   private shown = '';
   private shownShop = '';
   private offer: ReturnType<typeof shopPrompt> = null;
@@ -342,6 +338,7 @@ export class ZombieUi {
   }
 
   update(state: ZombieStateMessage | null, id = 0): void {
+    this.lastThree.observe(this.state, state);
     this.patient = state?.care?.patients.some(a => a.id === id) ? id : 0;
     // Once on entering the result screen. The room's own scores remain available offline.
     if (state?.phase !== this.state?.phase) {
@@ -388,9 +385,10 @@ export class ZombieUi {
   }
 
   /** Each frame. Rewrites the text only when it changes. */
-  frame(tick: number, x: number, z: number, yaw: number, peds: readonly Contact[], target?: typeof SUPPLY_SITES[number]): void {
+  frame(tick: number, x: number, z: number, yaw: number, peds: readonly Contact[], target?: typeof SUPPLY_SITES[number], y = 0, bus?: Bus): void {
     this.upgrade.frame(this.state?.squad.channel, tick);
-    const nearest = infectedGuide(this.state, peds, x, z, yaw);
+    const caption = this.lastThree.update(this.state, tick, peds, { x, y, z, yaw }, bus);
+    const nearest = infectedGuide(this.state, peds, x, z, yaw, y, caption);
     if (this.nearest.textContent !== nearest) this.nearest.textContent = nearest;
     const active = this.active;
     const compact = this.downed || (active && !this.expanded);

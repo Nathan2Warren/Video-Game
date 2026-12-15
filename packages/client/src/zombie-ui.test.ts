@@ -1,4 +1,5 @@
 import { careChoices } from './rescue-ui';
+import { LastThree } from './last-three';
 import { DROP_SITES, PLAZA_MEDIC, PHARMACY } from '@game/shared';
 import { ZombieCity } from './zombie-city';
 import { describe, expect, it } from 'vitest';
@@ -9,6 +10,24 @@ import { gunName, infectedGuide, shopPrompt, supplyGuide, supplyNews, zombieHud 
 const state = (over: Partial<ZombieStateMessage> = {}): ZombieStateMessage => ({ type: MessageType.ZombieState, revision: 1, phase: 'idle', wave: 0, left: 0, nextAt: 0, kills: 0, joined: false, board: [], scrap: 120, squad: { searched: 0, upgraded: 0, channel: null, runId: 0, purchases: 0, guard: 0, recovery: 0, salvage: 0, injured: false, shelterUsed: false, shelterUntil: 0 }, points: 0, myKills: 0, armor: 0, reserve: [], roll: { weapon: -1, at: 0 }, notice: 0, noticeSeq: 0, ...over });
 
 describe('Zombie Survival overlay', () => {
+  it('distinguishes bridges and levels, captioning one live transition even when muted', () => {
+    const s = state({ joined: true, phase: 'wave', wave: 1, left: 3 });
+    const at = { x: 0, y: 0, z: -161, yaw: 0 };
+    const p = { ...at, look: ZOMBIE_LOOK, health: 1 };
+    const label = (z: number, y = 0) => infectedGuide(s, [{ ...p, z, y }], 0, -161, 0);
+    expect(label(-105)).toContain('South causeway');
+    expect(label(-300)).toContain('Lantern Bridge');
+    expect(label(-160, 4)).toContain('above');
+    const cue = new LastThree();
+    cue.observe(null, s);
+    expect(cue.update(s, 1, [p], at)).toBe(false);
+    cue.observe({ ...s, left: 4 }, s);
+    expect(cue.update(s, 2, [], at)).toBe(false);
+    expect(cue.update(s, 3, [p], at)).toBe(true);
+    cue.observe({ ...s, left: 4 }, s);
+    expect(cue.update(s, 3 + 2 * TICK_HZ, [p], at)).toBe(false);
+  });
+
   it('offers a confirmed crate after patient actions, including on a clear sidewalk without a care snapshot', () => {
     const me = { ...DROP_SITES[1], yaw: 0, vx: 0, vz: 0, vehicle: 0 };
     const drop = { site: me.id, landsAt: 100, landed: false, opened: false, rerouted: true };

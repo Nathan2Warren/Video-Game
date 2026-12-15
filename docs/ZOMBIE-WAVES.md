@@ -26,6 +26,8 @@ When ordinary infected spend two seconds making no progress toward a survivor ab
 
 Solo waves add 12 arrivals each round through wave 8. After that they add four per wave before squad scaling. Health levels off at 2.75 times base health on wave 8. Normal bite damage tops out at 30 on wave 7.
 
+With three infected left, listen for a single directional rattle. The caption, bearing, distance, nearest approach and relative floor also work with sound off. A pending rise or hidden return takes priority over a distance.
+
 ## Rescue and infection
 
 A lethal hit on recoverable ground gives teammates 30 seconds to help. A passenger or driver needs clear ground within 3 m. The run ends immediately if nobody is standing. Someone downed can look around and ping with **E** or **Ping**. They keep their kit and miss clear rewards until revived. The first down or death costs the squad its flawless bonus for that fight.
