@@ -1,5 +1,5 @@
 import { COASTAL_GUN_ID_BASE, COASTAL_GUN_INTERVAL_TICKS, COASTAL_GUN_TRUNNION, coastalGunFire, coastalGunnerAt, coastalGunMuzzle, coastalGunReady, isCoastalGun, newCoastalGunRack } from '@game/shared';
-import { resolvePlace, SELECT_PREVIOUS } from '@game/shared';
+import { resolvePlace } from '@game/shared';
 import { showPlaceList } from './place-list';
 import { compilePipelinesInBackground, withSyncPipelines } from './async-pipelines';
 import { serializeCompileAsync } from './compile-queue';
@@ -59,7 +59,7 @@ import { GearUi } from './gear-ui';
 import { FishingUi } from './fishing-ui';
 import { FishingView } from './fishing-view';
 import { WeaponSelectUi, type SelectFrame } from './weapon-select-ui';
-import { cycleIn, type CardAmmo } from './weapon-select';
+import { categoryOf, cycleIn, tossSelection, type CardAmmo } from './weapon-select';
 import { DrunkUi } from './drunk-ui';
 import { DrinkView } from './drink-view';
 import { PilarMarchView } from './pilar-march-view';
@@ -2366,10 +2366,17 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   const gearUi = new GearUi((action, item) => connection.sendGear(action, item), detectTouch(location.search), hasBase(layout));
   // Tab (or the phone's weapon chip): the weapon grid, numbers or flicks to pick, let go to draw (weapon-select-ui.ts).
   const selectUi = new WeaponSelectUi({ equip: (weapon) => { input.touch.pick = weapon; }, toggleJetpack: () => gearUi.switchItem('jetpack') }, touchUi);
+  input.tossPrimary = () => {
+    if (!selfSnap || !selectNow) return undefined;
+    const toss = tossSelection(!!zombieUi.latest?.joined, selectNow.mode, selfSnap.weapon);
+    if (toss !== undefined) selectUi.cancel();
+    return toss;
+  };
   input.onWeaponMenu = (down) => selectUi.key(down);
   const selectLook = (dx: number, dy: number): void => selectUi.look(dx, dy);
   /** What the selector saw last frame, for the number keys with the menu closed. */
   let selectNow: SelectFrame | null = null;
+  let lastPrimary = -1;
   /** The last weapon a number key asked for, and when. */
   let numberPick: { weapon: number; at: number } | null = null;
   // A number key: the open menu's column or weapon; in a crewed aircraft a seat (1 is the first); otherwise a weapon
@@ -2378,11 +2385,14 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     if (selectUi.number(n)) return undefined;
     const craft = predictor?.vehicle;
     if (craft && seatKeys(craft)) return n - 1;
-    if (!selectNow) return undefined;
-    // A press before the server has drawn the last pick cycles on from that pick, not from what's still in hand.
-    const pending = numberPick && performance.now() - numberPick.at < 1500 && numberPick.weapon !== selectNow.inHand ? numberPick.weapon : selectNow.inHand;
-    const weapon = cycleIn(n, selectNow.owned, pending, selectNow.mode);
+    if (!selectNow || !selfSnap) return undefined;
+    // A pickup or a completed switch can arrive between frames. Use the latest inventory,
+    // cycling from a pending number pick only until the server confirms it.
+    const owned = selfSnap.owned ?? 0;
+    const inHand = numberPick && performance.now() - numberPick.at < 1500 && (owned & weaponBit(numberPick.weapon)) ? numberPick.weapon : selfSnap.weapon;
+    const weapon = cycleIn(n, owned, inHand, selectNow.mode, lastPrimary);
     if (weapon === null) return undefined;
+    if (n === 1) lastPrimary = weapon;
     numberPick = { weapon, at: performance.now() };
     return weapon;
   };
@@ -3668,6 +3678,8 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   const events: ConnectionEvents = {
     onVoice: (message) => voice.receive(message),
     onHello(id, _tick, hello) {
+      lastPrimary = -1;
+      numberPick = null;
       // The CDN client and the server deploy apart: a different Miami data build means different colliders, so take
       // the new page (as for a protocol mismatch), unless we just did and it didn't help.
       if (miamiDataMismatch(hello)) {
@@ -4085,6 +4097,10 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
         input.yaw = self.yaw;
         cameraCollision.reset();
       }
+      // Remember primaries drawn through Tab, quick swap and pickups too.
+      if (lastPrimary >= 0 && !((self.owned ?? 0) & weaponBit(lastPrimary))) lastPrimary = -1;
+      if (self.weapon !== selfSnap?.weapon && categoryOf(self.weapon) === 0) lastPrimary = self.weapon;
+      if (numberPick?.weapon === self.weapon) numberPick = null;
       selfSnap = self;
       if (ferryUi.passage.snapshot(self, snapshot.tick)) {
         // Old inputs, interpolation and smoothing all belong to the departure dock.
@@ -5689,8 +5705,8 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       const raw = arena ? arena.input(bent) : fishUi.hauling && !predictor.state?.vehicle ? haulInput(bent) : bent;
       if (alwaysFirstPerson && predictor.state && !predictor.state.vehicle && !inWater(predictor.state) && !photo.active) raw.firstPerson = true;
       if (zombieRoom) zombieUi.upgrade.sample(zombieUi.latest, playerId, predictor.state, estimatedTick, raw, input.useHeld, upgradeBusy());
-      // A quick swap supersedes a recent number-key pick, even before that pick's snapshot reaches us.
-      if (raw.select === SELECT_PREVIOUS) numberPick = null;
+      // A menu pick or quick swap supersedes a recent number-key pick, even before that pick's snapshot reaches us.
+      if (raw.select !== undefined && raw.select !== numberPick?.weapon) numberPick = null;
       // X beside a dog starts the head-stomp: the press goes to the server, and from then we stand still (as the server holds us) until it's over.
       if ((raw.buttons & Buttons.Flare) !== 0 && !stomps.has(playerId) && selfSnap && selfSnap.health > 0 && !selfSnap.down && stompable(predictor.state, debug.dogs, playerId)) stompLock = STOMP_LOCK_TICKS;
       else if (stompLock > 0 || stomps.has(playerId)) {
@@ -6483,7 +6499,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       const slotsKey = `${carried.owned ?? 0}:${carried.weapon}`;
       if (slotsKey !== touchSlotsKey) {
         touchSlotsKey = slotsKey;
-        input.touch.slots = WEAPONS.flatMap((w, i) => ((carried.owned ?? 0) & weaponBit(i) ? [{ slot: i, key: w.kind === 'throw' ? 'F' : slotKey(i), name: w.name, on: i === carried.weapon, ...(w.kind === 'throw' || i === Weapon.CameraDrone || i === Weapon.BombDrone ? { extra: true } : {}) }] : []));
+        input.touch.slots = WEAPONS.flatMap((w, i) => ((carried.owned ?? 0) & weaponBit(i) ? [{ slot: i, key: slotKey(i), name: w.name, on: i === carried.weapon, ...(w.kind === 'throw' || i === Weapon.CameraDrone || i === Weapon.BombDrone ? { extra: true } : {}) }] : []));
       }
     }
     input.detonateMode = selfSnap?.weapon === Weapon.C4 && !!self && !inside && (selfSnap?.health ?? 0) > 0;
@@ -7651,7 +7667,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       const seat = me?.vehicle ? predictor?.vehicle : undefined;
       const busy = settings.isOpen || standings.interactive || !selfSnap || selfSnap.health <= 0 || !!selfSnap.down || !me || flying || !!droneNow || isWing(me) || seatedNow || mapUi.isOpen || input.mortarLaid || (!!seat && (isTank(seat) || isHimars(seat)) && seat.driver === playerId);
       const mode = busy ? 'off' : me.vehicle ? 'compact' : 'body';
-      selectNow = { mode, owned: selfSnap?.owned ?? 0, inHand: selfSnap?.weapon ?? -1, ammo: selectUi.open ? cardAmmo(ownMags, selfSnap, zombieRoom ? (w) => zombieUi.reserve(w) : (w) => spareOf(storeUi.latest, w) ?? undefined) : [], hasJetpack: gearUi.owns('jetpack'), jetpackOn: gearUi.wears('jetpack') };
+      selectNow = { mode, survival: !!zombieUi.latest?.joined, owned: selfSnap?.owned ?? 0, inHand: selfSnap?.weapon ?? -1, ammo: selectUi.open ? cardAmmo(ownMags, selfSnap, zombieRoom ? (w) => zombieUi.reserve(w) : (w) => spareOf(storeUi.latest, w) ?? undefined) : [], hasJetpack: gearUi.owns('jetpack'), jetpackOn: gearUi.wears('jetpack') };
       selectUi.frame(selectNow, frameDt);
       input.lookSink = selectUi.open && !touchUi ? selectLook : null;
     }
@@ -8401,6 +8417,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     gearUi.dispose();
     selectUi.dispose();
     input.onWeaponMenu = input.lookSink = null;
+    input.tossPrimary = null;
     input.onNumber = null;
     drunkUi.dispose();
     drinkView.dispose();

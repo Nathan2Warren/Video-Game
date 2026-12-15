@@ -810,6 +810,10 @@ export class Zombies {
     return this.purses.get(id)?.kills ?? 0;
   }
 
+  pendingWeapon(id: number): number {
+    return this.purses.get(id)?.roll.weapon ?? -1;
+  }
+
   /** A player's points this game (0 when they have none). */
   points(id: number): number {
     return this.purses.get(id)?.points ?? 0;

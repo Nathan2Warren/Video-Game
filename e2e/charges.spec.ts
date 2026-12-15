@@ -40,10 +40,10 @@ const tap = (page: Page, code: string) => page.evaluate(async (code) => {
   g.press(code, false);
 }, code);
 
-/** 6 is the throwables column: each press draws the next carried there (grenade, Molotov, C4, mine). Press until C4 is out. */
+/** Cycle both throwables on 4, then switch to devices on 5. */
 async function pickC4(page: Page): Promise<void> {
-  for (const next of [13, 14, 11]) {
-    await tap(page, 'Digit6');
+  for (const [key, next] of [['Digit4', 13], ['Digit4', 14], ['Digit5', 11]] as const) {
+    await tap(page, key);
     await expect.poll(() => game(page, (g) => g.weapon)).toBe(next);
   }
 }
@@ -77,7 +77,7 @@ test('C4 thrown onto a car and a mine laid are seen by both players, and the det
   await expect.poll(() => onCar(b)).toBe(true);
 
   // A mine laid at A's feet, facing away from the car: both see it, and it goes live.
-  await tap(a, 'Digit6');
+  await tap(a, 'Digit5');
   await expect.poll(() => game(a, (g) => g.weapon)).toBe(12);
   await game(a, (g) => g.setYaw(Math.PI / 2));
   await a.waitForTimeout(500);
