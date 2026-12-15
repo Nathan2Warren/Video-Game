@@ -162,6 +162,10 @@ jobs:
           - name: accounts and character models
             args: --project=characters --workers=1
             assets: true
+          # The comparison viewer and fitted hit reactions need the real rigs and clips.
+          - name: damage and comparison viewer
+            args: --project=damage --workers=1
+            assets: true
           - name: casino, marine, basketball, friends
             args: --project=casino --no-deps --workers=1
             heavy: 1

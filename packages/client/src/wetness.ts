@@ -20,6 +20,8 @@ interface Soaked {
 export class Wetness {
   private soaked = new Map<number, Soaked>();
 
+  constructor(private includeNodes = false) {}
+
   /** Wetness of a character, 0..1 (for tests). */
   level(id: number): number {
     return this.soaked.get(id)?.wet ?? 0;
@@ -41,7 +43,8 @@ export class Wetness {
       avatar.traverse((o) => {
         const mesh = o as THREE.Mesh;
         const original = mesh.material as THREE.MeshStandardMaterial | undefined;
-        if (!mesh.isMesh || Array.isArray(original) || !original?.isMeshStandardMaterial) return;
+        if (!mesh.isMesh || !original || mesh.name === 'injury' || Array.isArray(original) ||
+            !(original.isMeshStandardMaterial || (this.includeNodes && 'isMeshStandardNodeMaterial' in original))) return;
         const copy = original.clone();
         mesh.material = copy;
         s.swaps.push({ mesh, original, copy, color: original.color.clone(), roughness: original.roughness });
