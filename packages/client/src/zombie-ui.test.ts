@@ -53,6 +53,9 @@ describe('Zombie Survival overlay', () => {
     const targets = [{ ...me, id: 8 }];
     const choices = () => careChoices(s, 1, me, targets).map(q => q.action);
     expect(choices()).toEqual(['revive', 'drag', 'backup', 'site']);
+    expect(careChoices(s, 1, me, targets, [], () => true)[0]).toMatchObject({ action: 'blocked', reason: 'Path blocked' });
+    expect(careChoices(s, 1, me, [{ ...targets[0]!, x: me.x + 2 }])[0]).toMatchObject({ action: 'blocked', target: 8 });
+    expect(careChoices(s, 1, me, [{ ...targets[0]!, x: me.x + 3.1 }])[0]?.action).toBe('backup');
     expect(careChoices(s, 8, me, targets)).toEqual([{ action: 'ping', generation: 1000, target: 0 }]);
     care.used = true;
     expect(choices()).toEqual(['revive', 'drag', 'emergency', 'site']);

@@ -2,7 +2,7 @@ import { deliveryText } from './drop-flight';
 import { buildChoices, buildPrompt } from './fort-choices';
 import { Vector3, type Camera } from 'three/webgpu';
 import {
-  carAction, fortAction, fortTicks, helping, paneLevel, seatWindow, SHATTERED, streetCar,
+  carAction, crossingBarricade, fortAction, fortTicks, helping, paneLevel, seatWindow, SHATTERED, streetCar,
   type VehicleSnapshot, type Barricade, type FortAction,
   Buttons, CARE_REACH, DROP_OPEN, DROP_SCRAP, dropSite, PHARMACY, PLAZA_MEDIC, REVIVE_TICKS, TICK_HZ, TREAT_COST, TREAT_TICKS,
   atSupplyFloor, shopAt, supplyAt, type CareAction, type CareOrder, type InputCommand,
@@ -13,7 +13,8 @@ import type { Ragdolls } from './ragdoll/ragdolls';
 import { bearingArrow } from './zombie-ui';
 
 type Peer = Pick<PlayerSnapshot, 'id' | 'x' | 'y' | 'z'>;
-type Choice = { action: CareAction | 'site'; target: number; generation: number };
+type Choice = { action: CareAction | 'site' | 'blocked'; target: number; generation: number; reason?: string };
+type Obstructed = (from: SimPlayer, to: Peer) => boolean;
 type Labels = { open: string; revive: string; drag: string; treat: string; ping: string; next: string; build: Record<FortAction | 'close', string> };
 const healthy: NonNullable<ZombieStateMessage['care']> = {
   holds: [], patients: [], infection: 0, terminalAt: 0, backup: false, used: false, protectedUntil: 0,
@@ -36,7 +37,7 @@ body:has(.care-hud:empty + .care-buttons:not([hidden])) .harbor-radio{bottom:aut
 @media(max-height:480px){.care-hud,.care-buttons,.care-tag{font-size:11px}.care-hud{top:82px}.care-buttons{bottom:54px}.care-buttons button{padding:5px 9px}}
 `;
 
-export function careChoices(state: ZombieStateMessage, id: number, p: SimPlayer, peers: readonly Peer[], panels: readonly Barricade[] = []): Choice[] {
+export function careChoices(state: ZombieStateMessage, id: number, p: SimPlayer, peers: readonly Peer[], panels: readonly Barricade[] = [], obstructed?: Obstructed): Choice[] {
   const c = state.care ?? healthy;
   if (state.phase !== 'wave' && state.phase !== 'breather') return [];
   const me = c.patients.find(a => a.id === id);
@@ -44,12 +45,21 @@ export function careChoices(state: ZombieStateMessage, id: number, p: SimPlayer,
   if (!state.joined || p.vehicle || p.mode || p.down || p.ride || p.jack || p.pilot) return [];
   const choices: Choice[] = [];
   const near = (at: Pick<Peer, 'x' | 'y' | 'z'>) => Math.hypot(p.x - at.x, p.z - at.z, p.y - at.y) <= CARE_REACH;
-  for (const a of c.patients) {
+  let warning: Choice | undefined;
+  for (const a of c.patients.slice().sort((a, b) => a.bleedAt - b.bleedAt || a.id - b.id)) {
     const peer = peers.find(b => b.id === a.id);
-    if (!peer || !near(peer) || c.holds.some(h => helping(h.action) && h.target === a.id && h.player !== id)) continue;
+    if (!peer || Math.hypot(p.x - peer.x, p.z - peer.z, p.y - peer.y) > 3) continue;
+    const reason = c.holds.some(h => helping(h.action) && h.target === a.id && h.player !== id) ? 'Already helping' :
+      !near(peer) ? 'Move closer · within 1.6 m' :
+      crossingBarricade(panels, p, peer.x, peer.y, peer.z, Infinity) || obstructed?.(p, peer) ? 'Path blocked' : '';
+    if (reason) {
+      warning ??= { action: 'blocked', target: a.id, generation: a.bleedAt, reason };
+      continue;
+    }
     choices.push({ action: 'revive', target: a.id, generation: a.bleedAt });
   }
   for (const q of choices.slice()) choices.push({ ...q, action: 'drag' });
+  if (!choices.length && warning) choices.push(warning);
   if (c.infection && near(c.backup || c.used ? PLAZA_MEDIC : PHARMACY)) {
     choices.push({ action: c.used ? 'emergency' : c.backup ? 'backup' : 'cabinet', target: 0, generation: state.wave });
   }
@@ -97,7 +107,8 @@ export class RescueUi {
   private notice = 0;
   private run = 0;
 
-  constructor(private readonly touch: boolean, private readonly labels: Labels, private readonly send: (q: CareOrder) => void) {
+  constructor(private readonly touch: boolean, private readonly labels: Labels, private readonly send: (q: CareOrder) => void,
+    private readonly obstructed?: Obstructed) {
     this.style.textContent = css;
     document.head.append(this.style);
     this.status.className = 'care-hud';
@@ -177,7 +188,7 @@ export class RescueUi {
 
   sample(s: ZombieStateMessage | null, id: number, p: SimPlayer | undefined | null, tick: number,
     input: InputCommand, key: boolean, busy: boolean): boolean {
-    if (!s?.drop && !s?.care && !s?.fort && !this.choices.length && !this.order && !this.panels.length &&
+    if (this.released && !s?.drop && !s?.care && !s?.fort && !this.choices.length && !this.order && !this.panels.length &&
         (!p || p.x < 8 || p.x > 25 || p.z < -264 || p.z > -166)) return false;
     if (s && s.squad.runId !== this.run) {
       this.reset();
@@ -189,7 +200,7 @@ export class RescueUi {
     const active = this.order && mine && mine.action === this.order.care && mine.target === this.order.target;
     const choices: Choice[] = !s || !p || busy ? [] : active && this.order
       ? [{ action: mine.action, target: mine.target, generation: this.order.generation }]
-      : careChoices(s, id, p, this.peers, this.panels);
+      : careChoices(s, id, p, this.peers, this.panels, this.obstructed);
     if (choices.length !== this.choices.length || choices.some((q, i) => q.target !== this.choices[i]?.target ||
       q.action !== this.choices[i]?.action || q.generation !== this.choices[i]?.generation)) this.index = 0;
     this.choices = choices;
@@ -201,13 +212,22 @@ export class RescueUi {
     if (this.order && (!held || !q || this.order.care !== q.action || this.order.target !== q.target ||
       this.order.generation !== q.generation)) this.release();
     if (this.buttons.hidden === !!q) this.buttons.hidden = !q;
-    if (!s || !q) return false;
+    // Keep consuming the original press even if a moving vehicle or a lost patient removes every choice.
+    if (!this.released) input.buttons &= ~Buttons.Use;
+    if (!s || !q) return !this.released;
     this.cycle.hidden = choices.length < 2 || held;
     this.action.hidden = q.action === 'site';
     const next = (q.action === 'site' && s.fort?.offer ? 'Enter car · ' : '') + this.labels.next + keyTag('F7', this.touch);
     if (this.cycle.textContent !== next) this.cycle.textContent = next;
-    if (q.action === 'site') return false;
-    if (held) input.buttons &= ~Buttons.Use;
+    if (q.action === 'site') return !this.released;
+    input.buttons &= ~Buttons.Use;
+    if (q.action === 'blocked') {
+      if (held) this.released = false;
+      const text = this.name(q.target) + ' · ' + q.reason + (held ? '\nRelease to retry' : '');
+      if (this.label.data !== text) this.label.data = text;
+      this.meter.hidden = true;
+      return true;
+    }
     if (held && this.released) {
       this.released = false;
       this.confirmed = false;
@@ -256,12 +276,13 @@ export class RescueUi {
       tag.remove();
       this.tags.delete(who);
     }
-    for (const a of c.patients) {
+    const patients = c.patients.length > 1 ? c.patients.slice().sort((a, b) => a.bleedAt - b.bleedAt || a.id - b.id) : c.patients;
+    for (const a of patients) {
       const h = c.holds.find(h => helping(h.action) && h.target === a.id);
       const left = seconds(a.bleedAt, tick) + 's';
       const help = h ? h.endsAt ? ' · Reviving ' + seconds(h.endsAt, tick) + 's' : ' · Dragging' : '';
       if (a.id === id) {
-        lines.unshift('Downed · ' + left + help);
+        lines.unshift('Downed · ' + left + help + (h ? ' · ' + this.name(h.player) : ''));
         continue;
       }
       const peer = peers.find(o => o.id === a.id);
@@ -286,7 +307,10 @@ export class RescueUi {
           tag.style.left = (50 + at.x * 50) + '%';
           tag.style.top = 'calc(' + (50 - at.y * 50) + '% - var(--h) * 1.35)';
           tag.style.setProperty('--h', Math.min(58, 175 / Math.max(1, dist)) + 'px');
-        } else if (lines.length < 2) lines.push(bearingArrow(dx, dz, yaw) + ' ' + text + ' · ' + Math.round(dist) + ' m');
+        }
+        if (a === patients[0] || (!visible && lines.length < 2)) {
+          lines.push(bearingArrow(dx, dz, yaw) + ' ' + text + ' · ' + Math.round(dist) + ' m');
+        }
       } else if (lines.length < 2) lines.push(text);
       if (tag.hidden === visible) tag.hidden = !visible;
     }

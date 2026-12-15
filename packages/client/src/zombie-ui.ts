@@ -392,7 +392,7 @@ export class ZombieUi {
     if (this.nearest.textContent !== nearest) this.nearest.textContent = nearest;
     const active = this.active;
     const compact = this.downed || (active && !this.expanded);
-    const guide = active && !this.state?.squad.channel && (!compact || !!target || this.state?.phase === 'countdown');
+    const guide = active && !this.state?.care?.patients.length && !this.state?.squad.channel && (!compact || !!target || this.state?.phase === 'countdown');
     if (this.guide.hidden === guide) this.guide.hidden = !guide;
     if (this.state && guide) {
       const { searched, upgraded } = this.state.squad;

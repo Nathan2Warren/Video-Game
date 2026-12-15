@@ -34,6 +34,8 @@ A lethal hit on recoverable ground gives teammates 30 seconds to help. A passeng
 
 Approach within 1.6 m with a clear path. Hold **E** or **Revive** for four seconds to restore 35 HP. Use **F7** or **Next** before holding to select **Drag**, then walk at half speed. Release to stop. Both bodies need clear, supported ground. A rescue can cross a break. Movement during a revive, damage, lost contact or a disconnected helper interrupts it. Bleed-out wins a tie. Protection against infected lasts two seconds after revival or until attacking.
 
+Within three metres of a patient, a blocked route, busy helper or gap beyond reach takes priority over car upgrades. Move closer and press again, or explicitly cycle to a different action. A held rescue never becomes a purchase.
+
 Only bites that remove health transmit infection. The first adds 15%, later bites add 10% each. Each two seconds standing in a fight adds another point. The clock pauses during breaks and while downed. At 50% follow the marker to medicine. At 80% the timer shows active seconds left without another bite. At 100% death is final. A fatal infected attack or terminal infection can produce one rise after four seconds while the team survives. A rise due during a break waits for the next fight.
 
 Hold **E** or **Treat** for two seconds at the Bayside Pharmacy cabinet for one free dose per infected survivor per wave. Searching the separate case leaves the cabinet available. A blocked, destroyed or unsafe pharmacy moves the free dose to the plaza armor rack. Once used, an emergency dose at the rack costs 60 shared scrap. Breaks use the wave just cleared. Healing, new armor and revives leave infection intact.
