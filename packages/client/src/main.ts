@@ -4196,6 +4196,12 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     },
     onBarricades(state) {
       if (!zombieRoom) return;
+      const me = predictor?.state;
+      const phase = zombieUi.latest?.phase;
+      if (me && (phase === 'wave' || phase === 'breather')) {
+        forts.sound.observe(audio.harborOutput?.bus, barricades.panels, state.panels, serverTick(),
+          { x: me.x, y: me.y, z: me.z, yaw: input.yaw }, panelImpact);
+      }
       rescue.setPanels(state.panels);
       sim.physics.barricades = state.panels;
       barricades.update(state.panels);
@@ -7768,7 +7774,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     volleyView.tick(frameDt);
     const listener = droneNow ? { x: droneNow.x, y: droneNow.y, z: droneNow.z, yaw: input.yaw } : { x: target.x, y: self?.y ?? 0, z: target.z, yaw: input.yaw };
     const fortified = zombieRoom && forts.begin(zombieUi.latest);
-    if (fortified) forts.sound.update(audio.harborOutput?.bus, barricades.panels, forts.mask, estimatedTick, listener, panelImpact);
+    if (fortified) forts.sound.update(audio.harborOutput?.bus, forts.mask, estimatedTick, listener);
     const liveCity = zombieUi.latest?.phase === 'over' ? undefined : zombieCity.state;
     dispatch?.update(audio.harborOutput, liveCity, estimatedTick, zombieCity.warningTick, powerAt(harbor.banks, listener),
       listener, infected?.state?.infected ?? [], selfSnap?.health && !holdPeople ? peds : [], [storm.caption, forts.sound.caption].filter(Boolean).join('\n'));

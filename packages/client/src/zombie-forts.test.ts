@@ -60,10 +60,34 @@ describe('Harbor fittings', () => {
     expect(firstScrape({ ...piece, id: 12 }, { ...hit, id: 12 }, l)).toBe(true);
   });
 
+  it('keeps the first hit when construction and damage arrive before the next frame', () => {
+    const sound = new FortSound();
+    const impact = vi.fn();
+    const l = at(4);
+    sound.update(undefined, 0, 30, l);
+    sound.observe(undefined, [], [piece], 31, l, impact);
+    sound.observe(undefined, [piece], [hit], 32, l, impact);
+    sound.update(undefined, 0, 34, l);
+    expect(sound.caption).toContain('Scraping');
+    expect(sound.age(hit, 34)).toBeCloseTo(2 / TICK_HZ);
+    expect(impact).not.toHaveBeenCalled();
+    sound.update(undefined, 0, 32 + 2 * TICK_HZ, l);
+    expect(sound.caption).toBe('');
+    sound.reset();
+    sound.observe(undefined, [], [hit], 110, l, impact);
+    sound.update(undefined, 0, 111, l);
+    expect(sound.caption).toBe('');
+  });
+
   it('never replays on resume, calls the ordinary impact after repair, and clears captions', () => {
     const sound = new FortSound();
     const impact = vi.fn();
-    const show = (p: Barricade, n: number) => sound.update(undefined, [p], 0, n * TICK_HZ, at(4), impact);
+    let previous: Barricade[] = [];
+    const show = (p: Barricade, n: number) => {
+      sound.observe(undefined, previous, [p], n * TICK_HZ, at(4), impact);
+      sound.update(undefined, 0, n * TICK_HZ, at(4));
+      previous = [p];
+    };
     show(piece, 1);
     show(hit, 2);
     expect(sound.caption).toContain('Scraping');
@@ -73,10 +97,11 @@ describe('Harbor fittings', () => {
     expect(sound.caption).toContain('Barrier struck');
     expect(impact).toHaveBeenCalledOnce();
     sound.reset();
+    previous = [];
     show(hit, 5);
     expect(sound.caption).toBe('');
     expect(sound.age(hit, 5 * TICK_HZ)).toBe(Infinity);
-    sound.update(undefined, [], 2, 6 * TICK_HZ, at(5), impact);
+    sound.update(undefined, 2, 6 * TICK_HZ, at(5));
     expect(sound.caption).toContain('Generator');
     sound.reset();
     expect(sound.caption).toBe('');

@@ -23,7 +23,6 @@ export class FortSound {
   private motor: Voice | undefined;
   private scrape: Voice | undefined;
   private bus: Bus | undefined;
-  private previous: readonly Barricade[] = [];
   private window = 0;
   private start = -Infinity;
   private text = '';
@@ -33,28 +32,34 @@ export class FortSound {
     return panel.id === this.window ? (tick - this.start) / TICK_HZ : Infinity;
   }
 
-  update(bus: Bus | undefined, panels: readonly Barricade[], mask: number, tick: number, l: Listener,
-    impact: (p: Barricade) => void): void {
-    if (bus !== this.bus) {
-      this.silence();
-      this.bus = bus;
-    }
-    if (panels !== this.previous) {
-      for (const p of panels) {
-        if (!p.socket) continue;
-        const prev = this.previous.find(q => q.id === p.id && q.socket === p.socket);
-        if (!prev || p.hp >= prev.hp || Math.hypot(l.x - p.x, l.y - p.y, l.z - p.z) > 20) continue;
-        const first = firstScrape(prev, p, l);
-        if (first && bus) this.play(bus, p, l);
-        else if (!first) impact(p);
-        if (first || tick >= this.start + TICK_HZ) {
-          this.window = first ? p.id : 0;
-          this.start = tick;
-          this.text = bearingArrow(p.x - l.x, p.z - l.z, l.yaw) + (first ? ' Scraping at the window' : ' Barrier struck');
-        }
+  private connect(bus: Bus | undefined): void {
+    if (bus === this.bus) return;
+    this.silence();
+    this.bus = bus;
+  }
+
+  /** Compare consecutive reliable messages, even when the board was built
+   * and damaged between two frames. A baseline has no matching predecessor. */
+  observe(bus: Bus | undefined, before: readonly Barricade[], panels: readonly Barricade[], tick: number,
+    l: Listener, impact: (p: Barricade) => void): void {
+    this.connect(bus);
+    for (const p of panels) {
+      if (!p.socket) continue;
+      const prev = before.find(q => q.id === p.id && q.socket === p.socket);
+      if (!prev || p.hp >= prev.hp || Math.hypot(l.x - p.x, l.y - p.y, l.z - p.z) > 20) continue;
+      const first = firstScrape(prev, p, l);
+      if (first && bus) this.play(bus, p, l);
+      else if (!first) impact(p);
+      if (first || tick >= this.start + TICK_HZ) {
+        this.window = first ? p.id : 0;
+        this.start = tick;
+        this.text = bearingArrow(p.x - l.x, p.z - l.z, l.yaw) + (first ? ' Scraping at the window' : ' Barrier struck');
       }
-      this.previous = panels;
     }
+  }
+
+  update(bus: Bus | undefined, mask: number, tick: number, l: Listener): void {
+    this.connect(bus);
     let nearest: Socket | undefined;
     let distance = 25;
     for (let i = 0; mask >> i; i++) {
@@ -119,7 +124,6 @@ export class FortSound {
 
   reset(): void {
     this.silence();
-    this.previous = [];
     this.start = -Infinity;
     this.window = 0;
     this.caption = this.text = '';

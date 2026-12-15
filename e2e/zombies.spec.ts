@@ -1,6 +1,7 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { TICK_HZ } from '../packages/shared/src/constants';
 import type { ZombieStateMessage } from '../packages/shared/src/net/zombie-codec';
+import { ZombieNotice } from '../packages/shared/src/zombies/shop';
 import { SUPPLY_BOOST, SUPPLY_SCRAP } from '../packages/shared/src/zombies/supply-sites';
 import { expect as baseExpect, test, type BrowserContext, type Page } from './fixtures';
 
@@ -509,61 +510,81 @@ test('fortifications synchronize keyboard builds, touch toggles, window damage, 
       }
       return true;
     })).toBe(true);
-    const key = async (text: string, done: () => boolean) => {
-      await expect(prompt(desk)).toContainText(text);
-      // Leave both sockets live. Give the active renderer the CPU during
-      // the hold, as in the 30-second supply test.
-      await game(phone, g => { g.frameBudget = 0; });
+    const cdp = await phone.context().newCDPSession(phone);
+    const use = async (page: Page, text: string, done: () => boolean) => {
+      const touch = page === phone;
+      const id = touch ? b : a;
+      const observer = touch ? desk : phone;
+      // Keep both sockets live while the acting browser renders on the shared CPU.
+      await game(observer, g => { g.frameBudget = 0; });
       try {
-        await ready(desk);
-        await game(desk, g => g.press('KeyE', true));
-        await expect.poll(() => {
-          if (done()) return 'complete';
-          const state = room.zombies.stateFor(a);
-          return { action: text, notice: state.notice, holds: state.care?.holds, scrap: state.scrap };
-        }, { intervals: [100] }).toBe('complete');
+        for (let attempt = 0; attempt < 2; attempt++) {
+          await ready(page);
+          await expect(prompt(page)).toContainText(text);
+          const before = room.zombies.stateFor(id);
+          const player = room.players.get(id)!;
+          let ack = player.ack, last = room.tick, longestGap = 0;
+          if (touch) {
+            const rect = (await prompt(phone).boundingBox())!;
+            await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 }] });
+          } else await game(desk, g => g.press('KeyE', true));
+          try {
+            await expect.poll(() => {
+              if (player.ack !== ack) { ack = player.ack; last = room.tick; }
+              longestGap = Math.max(longestGap, room.tick - last);
+              return done() || room.zombies.stateFor(id).noticeSeq !== before.noticeSeq;
+            }, { intervals: [50] }).toBe(true);
+          } finally {
+            if (touch) await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+            else await game(desk, g => g.press('KeyE', false));
+          }
+          if (done()) return;
+          // A renderer stalled through two renewal periods can legitimately
+          // lose a hold. Prove cancellation was free before one fresh press.
+          const after = room.zombies.stateFor(id);
+          expect(after.notice, text).toBe(ZombieNotice.Interrupted);
+          expect(after.scrap).toBe(before.scrap);
+          expect(after.care?.holds ?? []).toEqual([]);
+          expect(longestGap, text + ' interrupted without an input stall').toBeGreaterThanOrEqual(TICK_HZ);
+          await ready(page);
+          if (text === 'Reinforce body' && (await prompt(desk).textContent())?.includes('Fit window guards')) {
+            await desk.keyboard.press('F7');
+          }
+        }
+        throw new Error(text + ' interrupted twice');
       } finally {
-        await game(desk, g => g.press('KeyE', false));
-        await game(phone, g => { g.frameBudget = null; });
+        await game(observer, g => { g.frameBudget = null; });
       }
     };
-    await key('Reinforce door', () => barricades.panels.length === 1);
+    await use(desk, 'Reinforce door', () => barricades.panels.length === 1);
     for (const p of peers) await expect.poll(() => panels(p)).toMatchObject([{ socket: 4, hp: 150 }]);
     await expect(prompt(phone)).toContainText('Open door');
     await prompt(phone).tap();
     await expect.poll(() => panels(desk)).toMatchObject([{ open: true }]);
-    await key('Close door', () => !barricades.panels[0]!.open);
+    await use(desk, 'Close door', () => !barricades.panels[0]!.open);
     await expect(prompt(phone)).toContainText('Open door');
     put(a, 22.85, -251.5);
-    await key('Board window', () => barricades.panels.length === 2);
+    await use(desk, 'Board window', () => barricades.panels.length === 2);
     await expect.poll(() => panels(phone)).toMatchObject([{}, { socket: 5, hp: 90 }]);
+    // The caption is deliberately short. Let the observer present frames
+    // again before the strike, without extending the in-game warning.
+    await ready(phone);
     const attacker = { x: 22.6, y: 0, z: -251.5, yaw: 0, biteAt: 0, nextBite: 0 };
     expect(barricades.attack(attacker, 21, -251.5, room.tick, 1)).toBe(true);
     await expect.poll(() => game(phone, g => g.zombies.radio), { intervals: [80] }).toContain('Scraping');
     await expect.poll(() => panels(desk)).toMatchObject([{}, { hit: true, hp: 75 }]);
-    await key('Repair', () => barricades.panels[1]!.hp === 90);
+    await use(desk, 'Repair', () => barricades.panels[1]!.hp === 90);
     await expect.poll(() => panels(phone)).toMatchObject([{}, { hit: true, hp: 90 }]);
     put(b, 19.95, -255.55);
-    await expect(prompt(phone)).toContainText('Through wave 2');
-    const cdp = await phone.context().newCDPSession(phone);
-    await game(desk, g => { g.frameBudget = 0; });
-    try {
-      await ready(phone);
-      const rect = (await prompt(phone).boundingBox())!;
-      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 }] });
-      await expect.poll(() => game(desk, g => g.zombies.state?.fort?.power)).toEqual([0, 2, 0]);
-    } finally {
-      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-      await game(desk, g => { g.frameBudget = null; });
-    }
+    await use(phone, 'Through wave 2', () => room.zombies.fort.power[1] === 2);
     await expect.poll(() => game(desk, g => g.zombies.backup)).toBe(2);
     for (const p of peers) await expect.poll(() => game(p, g => g.zombies.state)).toMatchObject({ scrap: 285, fort: { power: [0, 2, 0] } });
     put(a, 28, -249);
     await setYaw(desk, -Math.PI / 2);
     await expect(prompt(desk)).toContainText('60 scrap');
     await desk.keyboard.press('F7');
-    await key('Reinforce body', () => room.zombies.fort.cars.fitted.has(1555));
-    await key('Fit window guards', () => room.zombies.fort.cars.fitted.get(1555)?.guard === 60);
+    await use(desk, 'Reinforce body', () => room.zombies.fort.cars.fitted.has(1555));
+    await use(desk, 'Fit window guards', () => room.zombies.fort.cars.fitted.get(1555)?.guard === 60);
     for (const p of peers) await expect.poll(() => game(p, g => g.zombies.state)).toMatchObject({
       scrap: 125, fort: { cars: [{ id: 1555, guard: 60 }] },
     });
@@ -589,7 +610,7 @@ test('fortifications synchronize keyboard builds, touch toggles, window damage, 
       await expect.poll(() => game(p, g => [g.zombies.backup, ...g.zombies.banks, g.compileInFlight])).toEqual([0, 0, 0, 0, 0, 0]);
     }
     await expect(prompt(desk)).toContainText('Through wave 7');
-    await key('Refuel', () => room.zombies.fort.power[1] === 7);
+    await use(desk, 'Refuel', () => room.zombies.fort.power[1] === 7);
     for (const p of peers) {
       await expect.poll(() => game(p, g => [g.zombies.backup, ...g.zombies.banks])).toEqual([2, 0, 0, 0, 0]);
       await expect.poll(() => game(p, g => g.zombies.state?.fort?.power)).toEqual([0, 7, 0]);
