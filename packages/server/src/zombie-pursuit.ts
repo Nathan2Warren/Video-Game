@@ -83,10 +83,11 @@ export class ZombiePursuit {
       p.retried = true;
       this.invalidate(walker);
       if (Math.abs(target.y - walker.y) < 1) this.blocked(walker, target, tick);
-    } else if (closing && tick - p.since < 8 && distance <= RANGE && Math.abs(target.y - walker.y) < 1 &&
+    } else if (closing && tick - p.since < 8 && distance > 5 && distance <= RANGE && Math.abs(target.y - walker.y) < 1 &&
         !this.detours.has(walker) && this.plannedAt !== tick &&
         !this.physics.walkerClear(walker.x, walker.y, walker.z, target.x, target.z)) {
-      // Pick the open doorway before reaching the wall. Keep the one-search budget.
+      // Pick the open doorway before reaching the wall. At close range keep the existing
+      // contact response so a newly broken panel immediately becomes a rubble shortcut.
       this.blocked(walker, target, tick);
     }
   }
