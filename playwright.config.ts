@@ -9,6 +9,8 @@ process.env.DAY_MINUTES ??= '0';
 process.env.SMUGGLING ??= '0';
 
 
+// This project verifies character selection and replication using the actual models.
+const CHARACTERS = /accounts\.spec/;
 const HEAVY = /(airboat|alligator|passengers|tower-floors|mansions|black-hawk-seats|casino|bank|market|towers|marine|water-police|basketball|estates|helicopter|volleyball|spearfish|skatepark|birds|zombies|knockable-props|breakable-walls|club|bar|stinger|light-pool|charges|dogs|dog-carry|dog-stomp|room-caps|friends|robot-dog|jetpack|wingsuit|jet-wing|armored-truck|smuggling|warship|gun-store|miami-blockout|miami-destruction|ferry)\.spec/;
 
 // CI splits the heavy specs across runners (each spec has a server of its own, so they don't interfere). E2E_HEAVY_GROUP=1
@@ -34,7 +36,14 @@ export default defineConfig({
   // has one too, which starts everyone on the court). Run them after the rest, so they don't starve the timing-sensitive specs
   // that share the default server.
   projects: [
-    { name: 'default', testIgnore: HEAVY },
+    { name: 'default', testIgnore: [HEAVY, CHARACTERS] },
+    {
+      name: 'characters', testMatch: CHARACTERS,
+      use: process.env.CHARACTERS_MESA === '1' ? {
+        headless: false,
+        launchOptions: { args: ['--use-gl=angle', '--use-angle=gl', '--ignore-gpu-blocklist'] },
+      } : {},
+    },
     { name: 'casino', testMatch: heavyMatch, testIgnore: heavyIgnore, dependencies: ['default'] },
   ],
   webServer: [

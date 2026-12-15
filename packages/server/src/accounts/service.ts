@@ -1,4 +1,4 @@
-import { lookFromHex, lookToHex, USERNAME_CHANGE_DAYS, type Role } from '@game/shared';
+import { lookFromHex, lookToHex, PLAYER_BODIES, USERNAME_CHANGE_DAYS, type Role } from '@game/shared';
 import { MAX_SIGN_IN_DAYS, type GoogleIdentity, type SessionTokens } from './auth';
 import { usernameProblem } from './names';
 import type { Account, Progress, Store } from './store';
@@ -21,6 +21,7 @@ export interface AccountView {
   id: string;
   username: string | null;
   role: Role;
+  ownerCharacter: boolean;
   /** When the username can next be changed (ms since the epoch), or 0 when it can be now. */
   renameAt: number;
   progress: Omit<Progress, 'version'>;
@@ -145,10 +146,17 @@ export class AccountService {
     return account.role;
   }
 
+  /** Match the signed-in identity against the single owner account, including on room joins. */
+  async canWearOwnerCharacter(id: string, role: Role): Promise<boolean> {
+    if (role !== 'owner' || (this.config.auth !== 'dev' && !this.options.ownerEmail)) return false;
+    return (await this.store.soleOwnerId()) === id;
+  }
+
   async view(account: Account, token?: string): Promise<AccountView> {
     const saved = this.live.liveProgress?.(account.id) ?? (await this.store.progress(account.id));
     const progress = { cash: saved.cash, kills: saved.kills, deaths: saved.deaths, secondsPlayed: saved.secondsPlayed, unlocks: saved.unlocks, look: saved.look ?? null };
-    return { id: account.id, username: account.username, role: this.effectiveRole(account), renameAt: this.renameAt(account), progress, ...(token ? { token } : {}) };
+    const ownerCharacter = await this.canWearOwnerCharacter(account.id, account.role);
+    return { id: account.id, username: account.username, role: this.effectiveRole(account), ownerCharacter, renameAt: this.renameAt(account), progress, ...(token ? { token } : {}) };
   }
 
   /**
@@ -156,8 +164,11 @@ export class AccountService {
    * through the room instead, so this is refused while they play.
    */
   async saveLook(account: Account, hex: unknown): Promise<string> {
-    const look = typeof hex === 'string' ? lookFromHex(hex) : null;
+    const look = typeof hex === 'string' ? lookFromHex(hex, { owner: true }) : null;
     if (!look) throw new AccountError(400, 'That look isn’t valid');
+    if (PLAYER_BODIES[look.body]!.hidden === 'owner' && !(await this.canWearOwnerCharacter(account.id, account.role))) {
+      throw new AccountError(403, 'That character belongs to another account');
+    }
     if (this.live.liveProgress?.(account.id)) throw new AccountError(409, 'Change your look from the home screen once you leave the room');
     const normalized = lookToHex(look);
     for (let attempt = 0; attempt < 3; attempt++) {

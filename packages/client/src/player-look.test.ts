@@ -54,6 +54,18 @@ describe('player look', () => {
 });
 
 describe('account look sync', () => {
+  it('keeps the private outfit out of guest saves, even in a browser with the old code', () => {
+    const s = memory();
+    saveLook({ ...DEFAULT_LOOK, body: 3 }, s);
+    s.setItem('owner-code', 'open-sesame');
+    const body = PLAYER_BODIES.findIndex((b) => b.style === 'biscayne');
+    expect(syncAccountLook('1800000000000000', async () => {}, s)).toBe('account');
+    expect(loadLook('', s).body).toBe(3);
+    expect(loadLook('?look=' + body, s)).toEqual(DEFAULT_LOOK);
+    s.setItem(LOOK_KEY, '1800000000000000');
+    expect(loadLook('', s)).toEqual(DEFAULT_LOOK);
+  });
+
   it('takes the account’s look over the browser’s', () => {
     const s = memory();
     saveLook({ ...DEFAULT_LOOK, body: 2 }, s);

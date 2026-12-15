@@ -527,6 +527,7 @@ civilian-36.glb  female-adult-10     (street cast)
 civilian-37.glb  male-adult-18       (street cast)
 civilian-38.glb  male-adult-17       (street cast)
 civilian-39.glb  business-male-02    (street cast)
+civilian-40.glb  male-adult-09       (Biscayne, owner character. Custom fit, jewelry and four-joint cape. Face and outfit adapted with OpenAI image generation from the original maps and a user-supplied portrait. Sideways $100 cape print from the user-supplied bill image, tinted green with vertex colors.)
 
 Pinewatch fitted these assets to its pedestrian animation rig for real-time rendering.
 

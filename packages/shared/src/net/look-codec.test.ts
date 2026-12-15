@@ -54,15 +54,27 @@ describe('looks', () => {
   it('hides the Hasidic body from everyone but the owner', () => {
     const hasidic = PLAYER_BODIES.findIndex((b) => b.model === 'characters/civilian-33');
     expect(hasidic).toBeGreaterThan(0);
-    expect(PLAYER_BODIES[hasidic]!.hidden).toBe(true);
+    expect(PLAYER_BODIES[hasidic]!.hidden).toBe('code');
     // Others: a saved or sent look naming him falls back to the default body.
     expect(normalizeLook({ body: hasidic })).toEqual(DEFAULT_LOOK);
     expect(lookFromHex(lookToHex(look(hasidic)))).toEqual(DEFAULT_LOOK);
     // The owner (unlocked on the server, or holding the code on this device) keeps him.
-    expect(normalizeLook({ body: hasidic }, true)).toEqual(look(hasidic));
-    expect(lookFromHex(lookToHex(look(hasidic)), true)).toEqual(look(hasidic));
+    expect(normalizeLook({ body: hasidic }, { code: true })).toEqual(look(hasidic));
+    expect(lookFromHex(lookToHex(look(hasidic)), { code: true })).toEqual(look(hasidic));
+    expect(normalizeLook({ body: hasidic }, { owner: true })).toEqual(DEFAULT_LOOK);
     // Each sex still has a body to pick from, so the editor's step never lands on an empty list.
     for (const sex of ['female', 'male'] as const) expect(PLAYER_BODIES.some((b) => b.sex === sex && !b.hidden)).toBe(true);
+  });
+
+  it('keeps Biscayne exclusive to the account across saves and look messages', () => {
+    const body = PLAYER_BODIES.findIndex((b) => b.style === 'biscayne');
+    expect(body).toBe(24);
+    const saved = lookToHex(look(body));
+    expect(lookFromHex(saved)).toEqual(DEFAULT_LOOK);
+    expect(lookFromHex(saved, { code: true })).toEqual(DEFAULT_LOOK);
+    expect(lookFromHex(saved, { owner: true })).toEqual(look(body));
+    const message = { type: MessageType.SetLook, look: look(body) } as const;
+    expect(decode(encode(message))).toEqual(message);
   });
 
   it('round-trips the owner unlock and refuses an over-long code', () => {

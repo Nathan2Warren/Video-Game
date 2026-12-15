@@ -33,13 +33,13 @@ async function api(path: string, token: string | null, init: RequestInit = {}) {
 }
 
 /** A browser-style join with a ticket ('' for a guest). */
-function enter(ticket: string) {
+function enter(ticket: string, resume = '') {
   const ws = new WebSocket(`${server!.url.replace('http', 'ws')}/ws?v=${PROTOCOL_VERSION}`);
   ws.binaryType = 'arraybuffer';
   const messages: Message[] = [];
   const decode = createMessageDecoder();
   ws.on('message', (data) => messages.push(decode(data as ArrayBuffer)));
-  ws.on('open', () => ws.send(encode({ type: MessageType.Join, room: '', mode: 'free', resume: '', ticket })));
+  ws.on('open', () => ws.send(encode({ type: MessageType.Join, room: '', mode: 'free', resume, ticket })));
   const closed = new Promise<{ code: number; reason: string }>((resolve) => ws.once('close', (code, reason) => resolve({ code, reason: reason.toString() })));
   const hello = async (): Promise<HelloMessage> => {
     await waitFor(() => messages.some((m) => m.type === MessageType.Hello));
@@ -140,6 +140,23 @@ describe('accounts on the game server', () => {
     expect((await store.progress(p.id)).secondsPlayed).toBeGreaterThan(0);
     const back = await enter(await p.ticket()).hello();
     expect(server!.room.economy.cash(back.playerId)).toBe(0);
+  });
+
+  it('restores the private character only for the owner and requires their ticket to resume it', async () => {
+    const { store } = await start();
+    const owner = await signUp('Biscayne');
+    const other = await signUp('Bay_Runner');
+    await store.setRole(owner.id, 'owner', 'system', Date.now());
+    const init = { method: 'POST', body: JSON.stringify({ look: '1800000000000000' }) };
+    expect((await api('/api/look', owner.token, init)).status).toBe(200);
+    expect((await api('/api/look', other.token, init)).status).toBe(403);
+    const first = await enter(await owner.ticket()).hello();
+    expect(server!.room.looks.get(first.playerId).body).toBe(24);
+    expect((await enter('', first.resume).closed).code).toBe(CloseCode.Unauthorized);
+    expect((await enter(await other.ticket(), first.resume).closed).code).toBe(CloseCode.Unauthorized);
+    const resumed = await enter(await owner.ticket(), first.resume).hello();
+    expect(resumed.resumed).toBe(true);
+    expect(server!.room.looks.get(resumed.playerId).body).toBe(24);
   });
 
   it('one session per account: signing in again moves the player, and the old socket is told why', async () => {
