@@ -41,6 +41,8 @@ interface Context {
   bucket: (x: number, z: number) => Buckets;
   /** Every carriageway's stations (lamps and tender houses keep to the side away from a twin). */
   stations: Map<MiamiCrossing, Station[]>;
+  /** The road's own stations, closer on land's crests (LAND_SAG): the road and its paint follow these. */
+  roads: Map<MiamiCrossing, Station[]>;
   /** Night: lenses under the lamp heads and the pools they throw. */
   night: { lens: Part[]; pools: Part[] };
   /** Crossings whose tender house is placed (a twin pair of river bridges has one). */
@@ -51,6 +53,7 @@ interface Context {
 function* crossingParts(m: MiamiCrossing, c: Context): Generator<void, void> {
   const { lands, fine, bucket } = c;
   const st = c.stations.get(m)!;
+  const rt = c.roads.get(m)!;
   const v = m.viaduct;
   const w = v.width / 2;
   const bw = VIADUCT_BARRIER_WIDTH;
@@ -89,7 +92,7 @@ function* crossingParts(m: MiamiCrossing, c: Context): Generator<void, void> {
   const bridgeBeyond = (q: Station, facing: 1 | -1): boolean => kindAt(m, q.s + facing * 0.5) === 'bridge';
 
   // The road: one strip between the barriers' feet (all the way across where there are none).
-  for (const run of pieces([st])) into(run, (b) => b.road, [sweep(run, [w, 0], [-w, 0])]);
+  for (const run of pieces([rt])) into(run, (b) => b.road, [sweep(run, [w, 0], [-w, 0])]);
 
   // Bridge decks: a box girder (trapezoid), a slab on beams, or a short canal bridge's slab (F7 #1575) under the road,
   // closed where they stop.
@@ -168,8 +171,8 @@ function* crossingParts(m: MiamiCrossing, c: Context): Generator<void, void> {
   // Lane paint from the first structure to the last (paintedSpan), kept off the drawbridges' steel leaves.
   const draws = drawsOf(m);
   const leaves = draws.map(leafSpan);
-  const span = paintedSpan(m, st);
-  if (span) markings(m, st, pieces(runs(st, (a, b) => a.s >= span[0] - 0.01 && b.s <= span[1] + 0.01)), leaves, (run, parts) => into(run, (b) => b.paint, parts));
+  const span = paintedSpan(m, rt);
+  if (span) markings(m, rt, pieces(runs(rt, (a, b) => a.s >= span[0] - 0.01 && b.s <= span[1] + 0.01)), leaves, (run, parts) => into(run, (b) => b.paint, parts));
   yield;
 
   // The drawbridges' leaves, and the tender's house (one per river crossing; one per draw on the two-way Venetian).
@@ -188,6 +191,12 @@ function* crossingParts(m: MiamiCrossing, c: Context): Generator<void, void> {
   pierParts(m, st, lands, fine, at);
   for (const b of crossingBoxes(m)) if (b.kind === 'end') at(b.x, b.z, 'concrete', [tint(boxPart(b), TONE.barrier)]);
 }
+
+/** The road's and the paint's polygon offsets (factor, units): the road over the ground's paving, the paint over the road. */
+export const ROAD_OFFSET = [-2, -4] as const;
+export const PAINT_OFFSET = [-3, -8] as const;
+/** How far (m) the drawn road's chords may sag under the road on land, where the ground is drawn level with it (stationsOf). */
+export const LAND_SAG = 0.015;
 
 export interface CrossingMaterials {
   asphalt: THREE.Material;
@@ -244,11 +253,13 @@ export class CrossingsView {
     // A single step used to prepare every path plus the entire eastbound
     // MacArthur deck. Keep both paths of a twin available when placing lamps.
     const stations = new Map<MiamiCrossing, Station[]>();
+    const roads = new Map<MiamiCrossing, Station[]>();
     for (const m of crossings) {
       stations.set(m, stationsOf(m, 0.05));
+      roads.set(m, stationsOf(m, 0.05, LAND_SAG));
       yield;
     }
-    const context: Context = { lands, fine, bucket, stations, night: { lens: [], pools: [] }, housed: new Set() };
+    const context: Context = { lands, fine, bucket, stations, roads, night: { lens: [], pools: [] }, housed: new Set() };
     for (const m of crossings) {
       yield* crossingParts(m, context);
       yield;
@@ -258,12 +269,17 @@ export class CrossingsView {
     const concrete = this.own((materials.concrete as THREE.MeshStandardNodeMaterial).clone(), 'miami-crossings-concrete');
     const wet = this.own(((materials.seawall ?? materials.concrete) as THREE.MeshStandardNodeMaterial).clone(), 'miami-crossings-wet');
     concrete.vertexColors = wet.vertexColors = true;
-    // Paint (and the grid decks): matt, pulled toward the camera so it never fights the road under it.
-    const paint = this.own(new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.72, metalness: 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }), 'miami-crossings-paint');
+    // The road, pulled toward the camera as the blockout's streets are (miami-view.ts layered): on land the ground is cut
+    // to ROAD_CLEAR (1 cm) under the road and drawn PAVING_LIFT (1 cm) up, so the two lie within a centimetre and the
+    // ground's paving showed through the asphalt in jagged patches along every causeway's land run.
+    const road = this.own(materials.asphalt.clone(), 'miami-crossings-road');
+    Object.assign(road, { polygonOffset: true, polygonOffsetFactor: ROAD_OFFSET[0], polygonOffsetUnits: ROAD_OFFSET[1] });
+    // Paint (and the grid decks): matt, pulled further toward the camera so it never fights the road under it.
+    const paint = this.own(new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.72, metalness: 0, polygonOffset: true, polygonOffsetFactor: PAINT_OFFSET[0], polygonOffsetUnits: PAINT_OFFSET[1] }), 'miami-crossings-paint');
 
     for (const [key, b] of squares) {
       for (const [name, parts, material, shadow] of [
-        ['road', b.road, materials.asphalt, false],
+        ['road', b.road, road, false],
         ['concrete', b.concrete, concrete, true],
         ['wet', b.wet, wet, true],
         ['grass', b.grass, materials.grass, false],

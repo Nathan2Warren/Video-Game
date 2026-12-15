@@ -145,4 +145,30 @@ describe("Miami's crossings drawn (docs/MIAMI-ISLAND.md, MI4)", () => {
       expect(view.triangles).toBe(0);
     }
   });
+
+  it("draws the road over the ground's paving and the paint over the road (owner's causeway drive, 2026-12-15)", () => {
+    // On land the ground is cut a centimetre under the road and drawn a centimetre up, so the two are coplanar: without
+    // its own offset the asphalt lost to the paving in jagged patches along the MacArthur on Watson Island.
+    const kit = new THREE.MeshStandardNodeMaterial();
+    const view = new CrossingsView(byId('macarthur-wb'), lands, { asphalt: kit, concrete: kit, grass: kit, seawall: kit }, true).buildAll();
+    try {
+      const of = (name: string) => {
+        let m: THREE.Material | undefined;
+        view.group.traverse((o) => { if (!m && o.name.startsWith(`miami-crossings-${name}-`)) m = (o as THREE.Mesh).material as THREE.Material; });
+        return m!;
+      };
+      const [road, paint] = [of('road'), of('paint')];
+      expect(road).not.toBe(kit);
+      expect(kit.polygonOffset).toBe(false);
+      for (const m of [road, paint]) expect(m.polygonOffset).toBe(true);
+      // The ground (miami-view.ts mottled) has none: the road must pull ahead of it, the paint further still.
+      expect(road.polygonOffsetFactor).toBeLessThan(0);
+      expect(road.polygonOffsetUnits).toBeLessThan(0);
+      expect(paint.polygonOffsetFactor).toBeLessThan(road.polygonOffsetFactor);
+      expect(paint.polygonOffsetUnits).toBeLessThan(road.polygonOffsetUnits);
+    } finally {
+      view.dispose();
+      kit.dispose();
+    }
+  });
 });

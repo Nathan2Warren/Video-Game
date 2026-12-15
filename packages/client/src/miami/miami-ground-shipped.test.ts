@@ -9,6 +9,8 @@ import { provideMiamiCoast } from '../../../shared/src/world/miami/coast-provide
 import { crossingPose, decodeCrossings, miamiCrossings, roadY, sectionAt } from '../../../shared/src/world/miami/crossings';
 import { shippedGround } from '../../../shared/src/world/miami/shipped-ground.fixture';
 import { miamiGround } from './miami-ground';
+import { stationsOf } from './crossings-geometry';
+import { LAND_SAG } from './crossings-view';
 
 /**
  * #1338 part 2: Miami drawn on its real ground. The paving is cut on the shipped field's own triangles, so a point
@@ -93,5 +95,41 @@ describe("Miami drawn on the shipped ground (#1338 part 2)", () => {
     // Where the DEM's bare earth keeps an abutment's embankment under a bridge section's first metres (the downtown
     // end, two spots by Watson Island, docs/miami/approximations.md #1338 part 2): open, listed so none is added.
     expect(close).toEqual(['macarthur-eb 0', 'macarthur-eb 10', 'macarthur-eb 20', 'macarthur-eb 30', 'macarthur-eb 40', 'macarthur-eb 690', 'macarthur-wb 4290', 'macarthur-wb 5040', 'macarthur-wb 5390']);
+  });
+
+  it("draws every crossing's road over the paving on land: no crest's chord dips under the ground (owner's causeway drive, 2026-12-15)", () => {
+    // The ground under a road on land is cut a centimetre under it and drawn a centimetre up (PAVING_LIFT): the drawn road
+    // must follow the crests closer than that, or the paving shows through the asphalt in jagged patches. The road's own
+    // polygon offset covers a centimetre or two; the ends, where a road meets its street, are left to the street.
+    const over = (sag: number) => {
+      let worst = -Infinity;
+      let count = 0;
+      for (const m of miamiCrossings(decodeCrossings(MIAMI_CROSSINGS_DATA))) {
+        const st = stationsOf(m, 0.05, sag);
+        const len = st.at(-1)!.s;
+        const w = m.viaduct.width / 2;
+        for (let i = 0; i + 1 < st.length; i++) {
+          const [a, b] = [st[i]!, st[i + 1]!];
+          for (let t = 0; t <= 1; t += 0.1) {
+            const s = a.s + (b.s - a.s) * t;
+            if (s < 15 || s > len - 15 || sectionAt(m.data, s) !== 'land') continue;
+            const [x, z, h] = [a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t, a.h + (b.h - a.h) * t];
+            const [rx, rz] = [a.rx + (b.rx - a.rx) * t, a.rz + (b.rz - a.rz) * t];
+            for (let u = -w + 0.5; u <= w - 0.5; u += 1) {
+              const d = miamiGroundY(x + rx * u, z + rz * u, field) + 0.01 - h;
+              worst = Math.max(worst, d);
+              if (d > 0.015) count++;
+            }
+          }
+        }
+      }
+      return { worst, count };
+    };
+    const before = over(0.05);
+    const now = over(LAND_SAG);
+    // Before: 2,617 samples more than 1.5 cm under the paving, up to 4.7 cm (the MacArthur on Watson Island).
+    expect(before.count).toBeGreaterThan(2000);
+    expect(now.count).toBeLessThan(60);
+    expect(now.worst).toBeLessThan(0.035);
   });
 });

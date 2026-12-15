@@ -19,14 +19,21 @@ export interface Station {
   rz: number;
 }
 
-/** The viaduct's points thinned to those a chord can't stand in for within `tol` m (plan and height). */
-export function stationsOf(m: MiamiCrossing, tol: number): Station[] {
+/**
+ * The viaduct's points thinned to those a chord can't stand in for within `tol` m (plan and height). On land a chord may
+ * sag under the road by no more than `landSag` m: the ground there is cut to a centimetre under the road and drawn a
+ * centimetre up (miami-ground.ts PAVING_LIFT), so a chord across a crest that dips a few centimetres lets the paving show
+ * through the asphalt (the owner's causeway drive, 2026-12-15). A chord over the road there is harmless.
+ */
+export function stationsOf(m: MiamiCrossing, tol: number, landSag = tol): Station[] {
   const p = m.viaduct.points;
   const s = m.viaduct.s;
   const keep = [0];
   // Section boundaries are stations of their own (the structure changes there).
   const must = new Set<number>();
   for (const r of m.sections) for (const at of [r.s0, r.s1]) must.add(s.findIndex((q) => q >= at - 1e-6));
+  const land = m.sections.filter((r) => r.kind === 'land');
+  const onLand = (q: number) => land.some((r) => q >= r.s0 - 1e-6 && q <= r.s1 + 1e-6);
   let a = 0;
   for (let b = 2; b < p.length; b++) {
     let fits = !must.has(b - 1);
@@ -34,6 +41,7 @@ export function stationsOf(m: MiamiCrossing, tol: number): Station[] {
       const t = (s[k]! - s[a]!) / (s[b]! - s[a]! || 1);
       const [x, z, h] = [p[a]!.x + (p[b]!.x - p[a]!.x) * t, p[a]!.z + (p[b]!.z - p[a]!.z) * t, p[a]!.h + (p[b]!.h - p[a]!.h) * t];
       if (Math.hypot(x - p[k]!.x, z - p[k]!.z) > tol || Math.abs(h - p[k]!.h) > tol) fits = false;
+      else if (landSag < tol && p[k]!.h - h > landSag && onLand(s[k]!)) fits = false;
     }
     if (!fits) {
       keep.push(b - 1);
