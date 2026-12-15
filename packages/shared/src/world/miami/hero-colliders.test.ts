@@ -1,3 +1,5 @@
+import { miamiGroundY, withMiamiGround } from './ground';
+import { shippedGround } from './shipped-ground.fixture';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { initPhysics, PhysicsWorld } from '../../physics';
 import { Simulation } from '../../sim';
@@ -352,4 +354,48 @@ describe('the heroes keep street lights and street trees off their buildings and
     const road = mi(48, -330);
     expect(keepOut(road.x + 30, road.z)).toBe(false);
   });
+});
+
+it('keeps Casa Casualina’s pool and passage above the shipped terrain and walkable from the place', () => {
+  const field = shippedGround(`${(import.meta as unknown as { dirname: string }).dirname}/../../../../../assets/miami/ground`);
+  const ground = (x: number, z: number) => miamiGroundY(x, z, field);
+  const r = record('casa-casuarina');
+  const fp = footprint(r.buildingId);
+  const base = Math.min(...fp.outline.map(([x, z]) => ground(x, z)));
+  const solids = heroColliders(r, fp);
+  const pool = solids.find((s) => s.kind === 'pool')!;
+  const deck = solids.find((s) => s.kind === 'deck')!;
+  // Check the entire inset, not just the four corners of the building used to seat it.
+  for (const s of solids.filter((s) => s.kind === 'deck' || s.kind === 'pool')) {
+    const xs = s.rings[0]!.map(([x]) => x), zs = s.rings[0]!.map(([, z]) => z);
+    let clearance = Infinity;
+    for (let x = Math.min(...xs); x <= Math.max(...xs); x += 0.25)
+      for (let z = Math.min(...zs); z <= Math.max(...zs); z += 0.25)
+        if (insideRing(s.rings[0]!, x, z)) clearance = Math.min(clearance, base + s.y1 - ground(x, z));
+    expect(Number.isFinite(clearance)).toBe(true);
+    expect(clearance, s.kind).toBeGreaterThan(0.03);
+  }
+
+  const p = PLACES.find((place) => place.id === 'casa-casualina')!;
+  const sim = new Simulation(withMiamiGround(CITY_WITH_BASE, field));
+  try {
+    const at = [{ x: p.x!, z: p.z! }];
+    sim.physics.openZone('miami');
+    sim.physics.fillZone('miami', at, Infinity, 100, 100);
+    new BlockoutColliders(d, heroPartsOf(heroes), field).build(sim.physics, at, Infinity, 100, 100);
+    const yaw = Math.atan2(p.x! - p.look!.x, p.z! - p.look!.z);
+    sim.setPlayer(1, { x: p.x!, z: p.z!, y: ground(p.x!, p.z!), yaw, vx: 0, vz: 0, vehicle: 0 });
+    let crossed = false, emerged = false;
+    for (let seq = 1; seq <= 17 / TICK_DT; seq++) {
+      sim.applyInput(1, { seq, moveX: 0, moveZ: -1, yaw, buttons: 0 }, TICK_DT);
+      const { x, z, y } = sim.players.get(1)!;
+      if (insideRing(pool.rings[0]!, x, z)) {
+        if (Math.abs(y - (base + pool.y1)) < 0.06) crossed = true;
+      } else if (crossed && Math.abs(y - (base + deck.y1)) < 0.06) emerged = true;
+    }
+    expect(crossed).toBe(true);
+    expect(emerged).toBe(true);
+  } finally {
+    sim.physics.dispose();
+  }
 });
