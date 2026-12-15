@@ -793,7 +793,7 @@ test('a moving car beside the beach crate cannot steal a rescue press on keyboar
       put(helper, 35.7, -220.65);
       put(victim, 36.85, -220.65);
       room.state(victim)!.health = 1;
-      Object.assign(attacker, { x: 36.85, z: -221.5, y: 0, downUntil: 0, biteAt: room.tick + 1 });
+      Object.assign(attacker, { x: 36.85, z: -221.5, y: 0, downUntil: 0, biteAt: room.tick + 1, biteTarget: victim });
       room.step();
       attacker.downUntil = room.tick + 180 * TICK_HZ;
       expect(care.pending(victim)).toBe(true);
