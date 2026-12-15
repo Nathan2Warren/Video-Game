@@ -13,6 +13,7 @@ interface Debug {
   worldAt(tick: number): { players: Actor[]; peds: Actor[] } | null;
   peds: Actor[];
   pedsWarm: boolean;
+  compileInFlight: number;
   arms: { nextLocalShot: number } | null;
   holdFrames: boolean;
   vehicles: { id: number; x: number; z: number; slumped?: boolean }[];
@@ -33,7 +34,7 @@ interface Debug {
   severed(key: string): string[];
   dismember: { cuts: number } | null;
 }
-type GameWindow = Window & { __game: Debug };
+type GameWindow = typeof window & { __game: Debug };
 const home = 'http://127.0.0.1:5173/';
 const ready = (page: Page) => page.waitForFunction(() => (window as GameWindow).__game?.snapshots > 5, undefined, { timeout: 90_000 });
 const leave = async (page: Page) => {
@@ -343,7 +344,12 @@ test('preview and normal clients receive the same room event once and reset thei
     await expect.poll(async () => (await counts(preview))?.tick).toBeGreaterThan(0);
     expect(await counts(preview)).toMatchObject({ groups: 0, pending: 0, wounds: 0, cutsPending: 0, falling: 0 });
     for (let pass = 0; pass < 3; pass++) {
-      await preview.waitForFunction(() => (window as GameWindow).__game.pedsWarm, undefined, { timeout: 60_000 });
+      // Complete the model and shader work before sampling each world and
+      // disposing it. A pending WebGL link can outlive its program on Mesa.
+      await expect.poll(() => preview.evaluate(() => {
+        const g = (window as GameWindow).__game;
+        return { warm: g.pedsWarm, compiling: g.compileInFlight };
+      }), { timeout: 60_000 }).toEqual({ warm: true, compiling: 0 });
       const sample = await preview.evaluate(() => {
         const g = (window as GameWindow).__game;
         const { geometries, textures } = g.renderInfo();
@@ -384,7 +390,7 @@ test('the clothed pair keeps one fitted wound through motion, wash and detail re
     await expect(page.locator('#distance')).toContainText('0 ms');
     await page.locator('#step').click();
     await expect(page.locator('#distance')).toContainText('17 ms');
-    const state = await page.evaluate(() => (window as Window & { __woundReview: {
+    const state = await page.evaluate(() => (window as typeof window & { __woundReview: {
       sites: unknown[]; actors: { age: number }[];
     } }).__woundReview);
     expect(state.sites).toEqual([]);
@@ -392,7 +398,7 @@ test('the clothed pair keeps one fitted wound through motion, wash and detail re
   }
   await page.goto(route + 'full');
   type Review = { sites: { key: string; id: number; stage: number; fitted: boolean; detailed: boolean; stain: number; angle?: number; detail?: string }[] };
-  const read = () => page.evaluate(() => (window as Window & { __woundReview: Review }).__woundReview.sites);
+  const read = () => page.evaluate(() => (window as typeof window & { __woundReview: Review }).__woundReview.sites);
   await expect(page.locator('#human')).toBeVisible({ timeout: 30_000 });
   await expect.poll(read).toMatchObject([
     { key: 'n1', stage: 3, fitted: true, detailed: true },
@@ -435,7 +441,7 @@ test('the human protects the hit while the infected follows through, then both h
     bodies: { simulating: boolean; y: number }[];
     sites: { id: number; fitted: boolean; detailed: boolean }[];
   };
-  const read = () => page.evaluate(() => (window as Window & { __woundReview: Review }).__woundReview);
+  const read = () => page.evaluate(() => (window as typeof window & { __woundReview: Review }).__woundReview);
   await expect(page.locator('#pause')).toHaveText('Resume', { timeout: 45_000 });
   const pose = await read();
   expect(pose.actors[0]!.age).toBeCloseTo(0.29, 1);
@@ -475,7 +481,7 @@ test('infected surface detail follows the chosen region and tiers without adding
     sites: { key: string; id: number; detail?: string; angle?: number; stage: number }[];
     strain: string; decay: string;
   };
-  const read = () => page.evaluate(() => (window as Window & { __woundReview: Review }).__woundReview);
+  const read = () => page.evaluate(() => (window as typeof window & { __woundReview: Review }).__woundReview);
   const open = async (extra: string) => {
     await page.goto(home + 'damage-review.html?damagePreview=1&webgl&gore=extreme' + extra);
     await expect(page.locator('#human')).toBeVisible({ timeout: 30_000 });
@@ -524,7 +530,7 @@ test('abdominal detail follows the wound through a crawl, release, sleep and ran
     sites: { stage: number; organs?: { state: string; releases: number; asleep: boolean; touching: boolean; points: number } }[];
     spills: { assemblies: number; loose: number; queries: number };
   };
-  const read = () => page.evaluate(() => (window as Window & { __woundReview: Review }).__woundReview);
+  const read = () => page.evaluate(() => (window as typeof window & { __woundReview: Review }).__woundReview);
   const open = async (choice: string) => {
     await page.goto(home + 'damage-review.html?damagePreview=1&region=abdomen&webgl&gore=' + choice);
     await expect(page.locator('#human')).toBeVisible({ timeout: 30_000 });
@@ -566,7 +572,7 @@ test('ground transfer follows contact, wheeled travel and the lifetime of the mo
   const errors: string[] = [];
   page.on('pageerror', e => errors.push(e.message));
   type Review = { pools: number; transfer?: { marks: number; soles: number; smears: number; tracks: number; loads: number; queries: number } };
-  const read = () => page.evaluate(() => (window as Window & { __woundReview: Review }).__woundReview);
+  const read = () => page.evaluate(() => (window as typeof window & { __woundReview: Review }).__woundReview);
   const route = home + 'damage-review.html?damagePreview=1&region=abdomen&webgl&quality=high&gore=';
   await page.goto(route + 'extreme&contact=panel');
   const contact = page.locator('#contact');
