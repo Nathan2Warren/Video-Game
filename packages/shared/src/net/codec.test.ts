@@ -764,6 +764,14 @@ describe('codec', () => {
       noticeSeq: 9,
     };
     expect(decode(encode(state))).toEqual(state);
+    const crossing = { job: 'riding' as const, route: 'south' as const, leader: 7, van: true, seat: 1, booth: true,
+      delayed: false, roadblock: 22, impact: 500, action: 'leave' as const, endsAt: 510,
+      members: [{ id: 7, vote: true, inside: true, away: false, patient: false }] };
+    const story = new Uint8Array(encode({ ...state, crossing }));
+    expect(decode(story)).toEqual({ ...state, crossing });
+    expect(() => decode(story.slice(0, -1))).toThrow(ProtocolError);
+    expect(() => encode({ ...state, crossing: { ...crossing, van: false } })).toThrow();
+    expect(() => encode({ ...state, crossing: { ...crossing, members: [...crossing.members, ...crossing.members] } })).toThrow();
     const trail = { kind: 'return' as const, x: 30.5, z: -241, until: 806 };
     const warning = new Uint8Array(encode({ ...state, trail }));
     expect(decode(warning)).toEqual({ ...state, trail });
@@ -870,6 +878,10 @@ describe('codec', () => {
   it('round-trips a zombie buy and refuses a buy point that does not exist', () => {
     const ready = { type: MessageType.ZombieAction, ready: true } as const;
     expect(decode(encode(ready))).toEqual(ready);
+    const vote = { type: MessageType.ZombieAction, crossing: 'leave', runId: 10, purchases: 1, wave: 5, renew: false } as const;
+    expect(decode(encode(vote))).toEqual(vote);
+    expect(() => decode(new Uint8Array(encode(vote)).slice(0, -1))).toThrow(ProtocolError);
+    expect(() => encode({ ...vote, runId: 0 })).toThrow();
     expect(() => decode(new Uint8Array([...new Uint8Array(encode(ready)), 0]))).toThrow(ProtocolError);
     const buy = { type: MessageType.ZombieAction, spot: 3 };
     expect(decode(encode(buy))).toEqual(buy);

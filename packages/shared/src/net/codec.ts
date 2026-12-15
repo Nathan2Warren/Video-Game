@@ -16,6 +16,7 @@ import { CASINO_ACTION_TYPE, CASINO_STATE_TYPE, casinoSize, CasinoCodecError, re
 import { BANK_ACTION_TYPE, BANK_STATE_TYPE, bankSize, BankCodecError, readBank, writeBank, type BankActionMessage, type BankStateMessage } from './bank-codec';
 import { BARRICADES_TYPE, barricadesSize, readBarricades, writeBarricades, type BarricadesMessage } from './barricade-codec';
 import { INFECTED_STATE_TYPE, infectedSize, readInfected, writeInfected, type InfectedStateMessage } from './infected-codec';
+import { CrossingCodecError } from './crossing-codec';
 import { readZombie, readZombieAction, writeZombie, zombieSize, ZOMBIE_ACTION_TYPE, ZOMBIE_STATE_TYPE, ZombieCodecError, type ZombieActionMessage, type ZombieStateMessage } from './zombie-codec';
 import { FERRY_TRIP_TYPE, FERRY_TRIP_BYTES, writeFerryTrip, readFerryTrip, type FerryTripMessage } from './ferry-codec';
 import { STUNT_EVENT_TYPE, stuntSize, StuntCodecError, readStunt, writeStunt, type StuntEventMessage } from './stunt-codec';
@@ -1918,7 +1919,7 @@ function decodeMessage(data: ArrayBuffer | Uint8Array, previous?: VehicleBaselin
     try {
       return type === MessageType.ZombieAction ? readZombieAction(view, o, need) : readZombie(view, o, need);
     } catch (error) {
-      if (error instanceof ZombieCodecError) throw new ProtocolError(error.message);
+      if (error instanceof ZombieCodecError || error instanceof CrossingCodecError) throw new ProtocolError(error.message);
       throw error;
     }
   }

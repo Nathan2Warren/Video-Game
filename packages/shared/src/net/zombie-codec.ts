@@ -8,6 +8,8 @@ import { dropSite, dropWave, type DropState } from '../zombies/drops';
 import { fortAction, type FortState } from '../zombies/fortifications';
 import { fortSize, readFort, writeFort } from './fort-codec';
 import { WEAPONS } from '../combat';
+import type { CrossingOrder, CrossingState } from '../zombies/crossing';
+import { CROSSING_ORDER, crossingSize, ORDER_LENGTH, readCrossing, readOrder, writeCrossing, writeOrder } from './crossing-codec';
 
 /** Wire bodies for Zombie Survival. codec.ts owns the header and dispatches here. */
 export const ZOMBIE_STATE_TYPE = 17;
@@ -16,7 +18,7 @@ export const ZOMBIE_ACTION_TYPE = 26;
 /** Only the run and the last accepted purchase identify a quote. Earning scrap never invalidates it. */
 export type SquadOrder = { runId: number; purchases: number } & ({ supply: Supply } | { supply: 'build'; repairId: number });
 /** Upgrade starts a hold at a site, or releases it with -1. */
-export type ZombieActionMessage = { type: typeof ZOMBIE_ACTION_TYPE } & ({ ready: true } | { spot: number } | { upgrade: number } | SquadOrder | CareOrder);
+export type ZombieActionMessage = { type: typeof ZOMBIE_ACTION_TYPE } & ({ ready: true } | { spot: number } | { upgrade: number } | SquadOrder | CareOrder | CrossingOrder);
 const READY = 251;
 const SQUAD_ORDER = 255;
 const BUILD = 254;
@@ -53,6 +55,7 @@ export interface ZombieStateMessage {
   /** Zombies left in this wave: on the street and still to come (capped at 255). */
   left: number;
   /** Server-only information that cannot be reconstructed from the nearby pedestrian snapshot. */
+  crossing?: CrossingState;
   trail?: { kind: typeof TRAILS[number]; x: number; z: number; until: number };
   /** The tick the countdown, breather or result screen ends (0 when there is none). */
   nextAt: number;
@@ -111,12 +114,13 @@ function checkProgress(searched: number, upgraded: number, channel: SupplyChanne
 
 export function zombieSize(m: ZombieStateMessage | ZombieActionMessage): number {
   if (m.type === ZOMBIE_ACTION_TYPE) {
+    if ('crossing' in m) return ORDER_LENGTH;
     if ('care' in m) return CARE_BYTES;
     if ('ready' in m || 'spot' in m) return 1;
     if ('upgrade' in m) return 2;
     return ORDER_BYTES + (m.supply === 'build' ? 2 : 0);
   }
-  return BODY_BYTES + (m.drop ? DROP_BYTES : 0) + (m.fort ? fortSize(m.fort) : 0) + (m.care ? 12 + 12 * m.care.patients.length + 13 * m.care.holds.length : 0) + (m.squad.channel ? CHANNEL_BYTES : 0)
+  return BODY_BYTES + (m.crossing ? crossingSize(m.crossing) : 0) + (m.drop ? DROP_BYTES : 0) + (m.fort ? fortSize(m.fort) : 0) + (m.care ? 12 + 12 * m.care.patients.length + 13 * m.care.holds.length : 0) + (m.squad.channel ? CHANNEL_BYTES : 0)
     + (m.city ? CITY_BYTES : 0) + (m.blackoutWarningTick !== undefined ? 4 : 0) + (m.trail ? TRAIL_BYTES : 0)
     + Math.min(m.board.length, ZOMBIE_BOARD_SIZE) * ENTRY_BYTES + OWN_BYTES + Math.min(m.reserve.length, 255) * RESERVE_BYTES;
 }
@@ -124,6 +128,7 @@ export function zombieSize(m: ZombieStateMessage | ZombieActionMessage): number 
 export function writeZombie(m: ZombieStateMessage | ZombieActionMessage, view: DataView, start: number): void {
   let o = start;
   if (m.type === ZOMBIE_ACTION_TYPE) {
+    if ('crossing' in m) return writeOrder(view, o, m);
     if ('care' in m) {
       checkCareOrder(m);
       view.setUint8(o++, CARE);
@@ -153,7 +158,7 @@ export function writeZombie(m: ZombieStateMessage | ZombieActionMessage, view: D
   if (m.care) checkCare(m.care, m.drop);
   const phase = ZOMBIE_PHASES.indexOf(m.phase);
   if (phase < 0) throw new ZombieCodecError('unknown zombie phase');
-  view.setUint8(o++, phase);
+  view.setUint8(o++, phase | (m.crossing ? 128 : 0));
   view.setUint8(o++, Math.min(255, m.wave));
   view.setUint8(o++, Math.min(255, m.left));
   view.setUint32(o, m.nextAt >>> 0); o += 4;
@@ -195,6 +200,7 @@ export function writeZombie(m: ZombieStateMessage | ZombieActionMessage, view: D
     view.setUint16(o, Math.max(0, Math.min(0xffff, r.rounds))); o += 2;
   }
   view.setUint32(o, m.revision); o += 4;
+  if (m.crossing) o = writeCrossing(view, o, m.crossing);
   if (m.trail) {
     checkTrail(m, m.trail);
     view.setUint8(o++, TRAILS.indexOf(m.trail.kind));
@@ -284,6 +290,7 @@ function checkCare(c: CareState, drop?: DropState): void {
 export function readZombieAction(view: DataView, start: number, need: (bytes: number) => void): ZombieActionMessage {
   need(1);
   const spot = view.getUint8(start);
+  if (spot === CROSSING_ORDER) return { type: ZOMBIE_ACTION_TYPE, ...readOrder(view, start) };
   if (spot === READY) {
     if (view.byteLength !== start + 1) throw new ZombieCodecError('bad ready length');
     return { type: ZOMBIE_ACTION_TYPE, ready: true };
@@ -324,7 +331,8 @@ export function readZombieAction(view: DataView, start: number, need: (bytes: nu
 export function readZombie(view: DataView, start: number, need: (bytes: number) => void): ZombieStateMessage {
   let o = start;
   need(BODY_BYTES);
-  const phase = ZOMBIE_PHASES[view.getUint8(o++)];
+  const phaseCode = view.getUint8(o++);
+  const phase = ZOMBIE_PHASES[phaseCode & 127];
   if (!phase) throw new ZombieCodecError('bad zombie phase');
   const wave = view.getUint8(o++);
   const left = view.getUint8(o++);
@@ -382,6 +390,11 @@ export function readZombie(view: DataView, start: number, need: (bytes: number) 
   if (rollWeapon !== 255 && rollWeapon >= WEAPONS.length) throw new ZombieCodecError('bad roll weapon');
   const revision = view.getUint32(o); o += 4;
   const message: ZombieStateMessage = { type: ZOMBIE_STATE_TYPE, revision, phase, wave, left, nextAt, kills, joined, board, scrap, squad, points, myKills, armor, reserve, roll: { weapon: rollWeapon === 255 ? -1 : rollWeapon, at: rollAt }, notice, noticeSeq };
+  if (phaseCode & 128) {
+    message.crossing = readCrossing(view, o);
+    o += crossingSize(message.crossing);
+    if (o + extra - 4 > view.byteLength) throw new ZombieCodecError('short crossing state');
+  }
   if (status & HAS_TRAIL) {
     const kind = TRAILS[view.getUint8(o++)];
     if (!kind) throw new ZombieCodecError('bad infected trail kind');

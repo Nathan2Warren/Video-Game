@@ -290,6 +290,14 @@ export class ZombieWaves {
     return this.wave;
   }
 
+  /** A unanimous escape gets its own result screen and no entry on the survival board. */
+  evacuate(tick: number): void {
+    if (this.phase !== 'breather' || this.wave !== 5 || tick >= this.nextAt) return;
+    this.phase = 'over';
+    this.nextAt = tick + ZOMBIE_OVER_TICKS;
+    this.revision++;
+  }
+
   /** Everyone who joined is down or gone: the game is over, and it goes on the board. */
   private finish(tick: number): void {
     this.phase = 'over';

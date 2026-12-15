@@ -97,6 +97,8 @@ import {
 import { PED_LOOKS } from './pedestrians';
 import { ZombiePursuit } from './zombie-pursuit';
 import { ZombieReturns } from './zombie-returns';
+import { LastCrossing } from './last-crossing';
+import { MECHANIC_ID } from './mechanic-escort';
 import { InfectedAbilities, infectedHealth } from './infected-abilities';
 
 /** What the zombies need from the rest of the room. */
@@ -303,10 +305,16 @@ function baseHealth(runner: boolean, brute = false): number {
  * The infected go straight for the nearest player, detouring around solid obstacles, unless a pedestrian or officer
  * is visible, nearer and within ZOMBIE_PREY_SENSE. A pedestrian or officer they bite falls and rises with the same
  * id so clients turn the body they already draw. A player they kill rises where they fell. The room cap bounds the lot.
- * Those far from every player are let go. A few officers patrol near the players and shoot the infected. Zombies take hits through
+ * Hidden stragglers keep their place in the wave until defeated. Officers patrol nearby. Zombies take hits through
  * the room's combat like pedestrians. Motion rides the pedestrian snapshot, roles and cues travel only on change.
  */
 export class Zombies {
+  crossing?: LastCrossing;
+
+  startCrossing(): void {
+    this.crossing = new LastCrossing(this.sim, this);
+    this.fort.cars.escort = true;
+  }
   readonly care: SurvivorCare;
   readonly fort: Fortifications;
   readonly drops: SupplyDrops;
@@ -335,7 +343,7 @@ export class Zombies {
   private alliesSent = 0;
   private nextAllyId = ZOMBIE_ALLY_ID_BASE;
   /** Living zombies and allied officers, as hit targets. */
-  private hittable: (Zombie | Ally)[] = [];
+  private hittable: Target[] = [];
   /** Players the infected killed: one rises where each fell, once the body goes. */
   private rising: { x: number; y: number; z: number; yaw: number; at: number }[] = [];
   private prey: Prey[] = [];
@@ -421,6 +429,7 @@ export class Zombies {
   }
 
   remove(id: number): void {
+    this.crossing?.connection(id, false);
     this.fort.cars.offers.delete(id);
     this.care.remove(id);
     this.interruptUpgrade(id);
@@ -493,10 +502,11 @@ export class Zombies {
   }
 
   owns(id: number): boolean {
-    return this.zombies.has(id) || this.allies.has(id);
+    return this.zombies.has(id) || this.allies.has(id) || (id === MECHANIC_ID && !!this.crossing?.escort.onFoot);
   }
 
   isAlive(id: number): boolean {
+    if (this.crossing && id === MECHANIC_ID) return this.crossing.escort.onFoot;
     return ((this.zombies.get(id) ?? this.allies.get(id))?.health ?? 0) > 0;
   }
 
@@ -505,6 +515,7 @@ export class Zombies {
    * earns points for the hit, and a bonus by `how` for the kill.
    */
   damage(id: number, amount: number, tick: number, attacker = 0, how: KillHow = 'other'): boolean {
+    if (this.crossing && id === MECHANIC_ID) return this.crossing.escort.hurt(amount);
     const a = this.allies.get(id);
     if (a) return this.hurtAlly(a, amount, tick);
     const z = this.zombies.get(id);
@@ -580,6 +591,7 @@ export class Zombies {
 
   /** Clear the old run as soon as results expire, before the next enrollment. */
   private resetRun(): void {
+    this.crossing?.reset();
     this.zombies.clear();
     this.returns.reset();
     this.piles.clear();
@@ -725,6 +737,7 @@ export class Zombies {
     this.hittable.length = 0;
     for (const z of this.living) this.hittable.push(z);
     for (const a of this.allies.values()) if (a.health > 0) this.hittable.push(a);
+    if (this.crossing?.escort.onFoot) this.hittable.push(this.crossing.escort.actor);
     if (this.waves.phase === 'wave') {
       this.care.settle(tick, phase !== 'wave');
       if (phase !== 'breather') this.care.advance(tick);
@@ -756,6 +769,7 @@ export class Zombies {
         for (const id of this.joined) this.purse(id).points += ZOMBIE_WAVE_POINTS * cleared;
       }
     }
+    this.crossing?.step(tick, phase === 'wave' && this.waves.phase === 'breather' && this.waves.wave === 5);
   }
 
   private forget(id: number): void {
@@ -1036,6 +1050,7 @@ export class Zombies {
     const fort = this.fort.state(id);
     return {
       type: MessageType.ZombieState,
+      ...(this.crossing ? { crossing: this.crossing.state(id) } : {}),
       ...(care ? { care } : {}),
       ...(fort ? { fort } : {}),
       ...(this.drops.state ? { drop: { ...this.drops.state } } : {}),
@@ -1065,6 +1080,7 @@ export class Zombies {
 
   snapshot(): PedSnapshot[] {
     const out: PedSnapshot[] = [];
+    if (this.crossing?.escort.onFoot) out.push({ ...this.crossing.escort.actor });
     for (const a of this.allies.values()) {
       out.push({ id: a.id, x: a.x, y: a.y, z: a.z, yaw: a.yaw, health: a.health, running: a.health > 0 && !a.downUntil && a.speed > ALLY_WALK_SPEED * 1.5, look: POLICE_LOOK + (a.id & 1), down: a.health > 0 && a.downUntil > 0 });
     }
@@ -1370,6 +1386,7 @@ export class Zombies {
         z.biteAt = 0;
         z.nextBite = tick + STOMP_RECOVERY;
         this.special.stomp(z, 0);
+        this.crossing?.route.stomp(tick);
         for (const p of prey) {
           if (p.kind !== 'player' || p.vehicle || Math.abs(p.y - z.y) > PREY_LEVEL) continue;
           const distance = Math.hypot(p.x - z.x, p.z - z.z);
@@ -1481,7 +1498,7 @@ export class Zombies {
     }
     if (stomp) {
       if (best <= STOMP_TRIGGER && !target.vehicle && tick >= z.nextBite && Math.abs(target.y - z.y) <= PREY_LEVEL) {
-        z.biteAt = tick + ZOMBIE_STOMP_TICKS;
+        z.biteAt = this.crossing?.route.warn(z, tick) || tick + ZOMBIE_STOMP_TICKS;
         this.special.stomp(z, target.id);
       }
     } else if (z.biteAt) {
@@ -1529,7 +1546,7 @@ export class Zombies {
     node ??= this.nodes[this.nearestNode(up[0]!.x, up[0]!.z)];
     if (!node) return false;
     const id = this.nextAllyId++;
-    if (this.nextAllyId >= ZOMBIE_ALLY_ID_END) this.nextAllyId = ZOMBIE_ALLY_ID_BASE;
+    if (this.nextAllyId >= (this.crossing ? MECHANIC_ID : ZOMBIE_ALLY_ID_END)) this.nextAllyId = ZOMBIE_ALLY_ID_BASE;
     this.allies.set(id, { id, x: node.x, y: this.sim.physics.roadAt(node.x, node.z), z: node.z, yaw: 0, health: ZOMBIE_ALLY_HEALTH, speed: 0, aim: 0, to: node.id, nextSense: 0, nextShot: 0, downUntil: 0, diedAt: 0 });
     return true;
   }
