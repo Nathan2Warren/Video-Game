@@ -7,7 +7,7 @@ import { miamiToWorld } from '../../packages/shared/src/world/miami/frame.ts';
 const out = process.argv[2];
 mkdirSync(out, { recursive: true });
 const views = {
-  'front': [-234.3, 3.1, -1746, -235.45, 12.45, -1777.72],
+  'front': [-238.2, 3.85, -1755.05, -235.4, 11.55, -1777.7],
   'pennsylvania': [-252, 3.65, -1756, -231, 9.5, -1778],
   'aerial': [-219, 39, -1732, -222, 9, -1794],
   'canopy': [-226, 2.45, -1760, -235, 5.2, -1777],
@@ -59,7 +59,7 @@ try {
       }, miamiToWorld(-222, -1796));
       console.log(key, JSON.stringify(info));
       report[key] = info;
-      if (info.tier !== quality || !info.draws || !info.triangles || info.lightKeyChanges || (quality === 'low' && (info.draws >= 270 || info.triangles >= 800000))) errors.push(key);
+      if (info.tier !== quality || !info.draws || !info.triangles || info.lightKeyChanges || (quality === 'low' && (info.added > 4 || info.draws >= 270 || info.triangles >= 800000))) errors.push(key);
       await page.screenshot({ path: join(out, key + '.jpg'), quality: 86, timeout: 240000 });
     };
     for (const hour of [14, 22]) {
@@ -74,6 +74,11 @@ try {
         await capture('phone', views[phone]);
         await page.setViewportSize({ width: 1100, height: 620 });
       }
+    }
+    for (const hour of [14, 22]) {
+      await page.goto('http://127.0.0.1:5173/?at=4278,2360,0&webgl&quality=' + quality + '&time=' + hour, { timeout: 300000 });
+      await page.waitForFunction(() => (window.__game?.snapshots ?? 0) > 2, null, { timeout: 300000 });
+      await capture(quality + '-' + hour + '-theatre-link', null);
     }
     await page.close();
   }
