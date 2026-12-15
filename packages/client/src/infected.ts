@@ -1,3 +1,4 @@
+import { PILE_BRACE, PILE_CLIMB } from '@game/shared';
 import * as THREE from 'three/webgpu';
 import { abs, color, dot, float, materialColor, max, mix, positionGeometry, smoothstep, texture, uniform, uv, vec2, vec3, vec4 } from 'three/tsl';
 import { aimBone, turnBone } from './seated-pose';
@@ -183,6 +184,7 @@ export interface InfectedFrame {
   running: boolean;
   /** The Brute rears up and lifts both arms before the impact. */
   stomp?: boolean;
+  pile?: number;
   strain?: import('@game/shared').InfectedStrain;
   action?: import('@game/shared').InfectedAction;
 }
@@ -221,7 +223,12 @@ const hook: Stance = { stoop: 0.32, lead: [0.75, -0.04, 0.09], trailing: [0.38, 
 const charge: Stance = { stoop: 0.58, lead: [0.52, 0.18, -0.19], trailing: [0.09, 0.64, 0.31] };
 const bellow: Stance = { stoop: 0.2, lead: [0.35, 0.24, 0.6], trailing: [0.32, 0.41, 0.53], gaze: -0.2 };
 
+const brace: Stance = { stoop: 0.5, lead: [0.25, -0.65, 0.22], trailing: [0.25, -0.65, 0.22], swing: 0, sway: 0.25 };
+const climb: Stance = { stoop: 0.26, lead: [0.58, -0.4, 0.17], trailing: [0.58, -0.4, 0.17], swing: 0, gaze: -0.35 };
+
 function stanceFor(f: InfectedFrame): Stance {
+  if (f.pile === PILE_CLIMB) return climb;
+  if (f.pile === PILE_BRACE) return brace;
   if (f.stomp || f.strain === 'brute' || f.strain === 'bloom') return heavy;
   if (f.action === 'call' || (f.strain === 'seep' && f.action === 'windup')) return bellow;
   if (f.action === 'rest' || f.action === 'wander') return dormant;
@@ -302,7 +309,9 @@ export function poseInfected(avatar: THREE.Object3D, f: InfectedFrame): void {
     const swing = sign * stride * lerp(from.swing ?? 0.11, stance.swing ?? 0.11, blend);
     const lift = swing * 0.65 + (leading ? stagger : -sway) * 0.09;
     const reach = lerp(start[0], end[0], blend) + swing * loose;
-    const height = -lerp(start[1], end[1], blend) + lift * loose;
+    // Alternate overhead grips as the climber pulls up the supporting bodies.
+    const pull = stance === climb ? sign * Math.sin(f.time * 7 + f.seed) * 0.48 * blend : 0;
+    const height = -lerp(start[1], end[1], blend) + lift * loose + pull;
     const width = lerp(start[2], end[2], blend);
     // Sweep the heavy hands out in front before raising them overhead.
     const arc = f.stomp ? 0.36 * Math.sin(Math.PI * f.lunge) : 0;
