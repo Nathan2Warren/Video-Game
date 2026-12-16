@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three/webgpu';
 import { aircraftSpec, AIM_HEIGHTS, ARMORED_TRUCK_ID_BASE, cabinHead, footViewRay, seatPoint, VehicleModel } from '@game/shared';
+import { AircraftView } from './aircraft-view';
 import { CarFleet } from './car-fleet';
 import { cabinFor, STYLES, styleIndexFor, stylesFor } from './car-styles';
 import { AIRCRAFT_ROOF, pilotSeat } from './vehicle-seat';
@@ -102,6 +103,19 @@ describe('first-person vehicle camera', () => {
     }
     for (const seat of [0, 1, 2, 3, 8]) expect(eye(VehicleModel.BlackHawk, seat)).toBeNull();
     expect(eye(VehicleModel.BlackHawk, 4)).not.toBeNull();
+  });
+
+  it('keeps the cockpit eye fixed in the drawn jet from runway rotation through a steep climb', () => {
+    const view = new AircraftView(null, new THREE.MeshBasicMaterial());
+    const id = 12;
+    const eyes = [0, -0.15, -0.5].map((pitch) => {
+      const jet = { ...pose, id, pitch, model: VehicleModel.F35B, steer: 1, shift: 0, siren: false, health: 250 };
+      view.update([jet], 1 / 60);
+      const eye = vehicleCameraEye({ ...empty, id, aircraftPoses: [jet] }, new THREE.Vector3())!;
+      return eye.applyMatrix4(view.matrixOf(id, new THREE.Matrix4())!.invert());
+    });
+    view.dispose();
+    for (const eye of eyes) expect(eye.distanceTo(eyes[0]!)).toBeLessThan(1e-6);
   });
 
   it('falls back for missing, wrecked, closed and special vehicles without moving the output', () => {

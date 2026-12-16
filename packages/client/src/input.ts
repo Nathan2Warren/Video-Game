@@ -198,11 +198,32 @@ export class InputSampler {
   }
   /** Look speed multiplier: the game lowers it while zoomed through a scope so aim stays steady. */
   lookScale = 1;
-  /**
-   * Set by the game each frame: flying the jet on its wings (or rolling down the runway). The mouse's vertical
-   * movement is then the stick, not the view's pitch (the game points the camera along the jet instead).
-   */
-  stickMode = false;
+  /** Both the jet on its wings and the wearable jet wing use vertical mouse movement as a stick. */
+  stickMode: 'jet' | 'wing' | null = null;
+  private jetLookYaw = 0;
+  private jetLookPitch = 0;
+
+  private get lookingAroundJet(): boolean {
+    return this.stickMode === 'jet' && (this.keys.has('AltLeft') || this.keys.has('AltRight'));
+  }
+
+  /** Keep temporary look offsets out of the flight commands, including the one that switches into hover. */
+  get viewYaw(): number {
+    return this.yaw + this.jetLookYaw;
+  }
+  get viewPitch(): number {
+    return this.jetLookPitch ? clampPitch(this.pitch + this.jetLookPitch) : this.pitch;
+  }
+
+  /** Return to the previous view relative to the moving jet. Drop the offset immediately on changing modes. */
+  updateJetLook(dt: number): void {
+    if (this.lookingAroundJet || (!this.jetLookYaw && !this.jetLookPitch)) return;
+    const remaining = this.stickMode === 'jet' ? Math.exp(-12 * dt) : 0;
+    this.jetLookYaw *= remaining;
+    this.jetLookPitch *= remaining;
+    if (Math.abs(this.jetLookYaw) + Math.abs(this.jetLookPitch) < 0.001) this.jetLookYaw = this.jetLookPitch = 0;
+  }
+
   /** The jet's stick, -1 push .. 1 pull, before this sample's easing back (stickAfter). */
   stick = 0;
   /** Tests and screenshots: the stick held here instead of the mouse's (null: the mouse). */
@@ -315,7 +336,7 @@ export class InputSampler {
     }
     let buttons =
       (k.has('ShiftLeft') ? Buttons.Sprint : 0) |
-      (k.has('AltLeft') ? Buttons.Walk : 0) |
+      (k.has('AltLeft') && this.stickMode !== 'jet' ? Buttons.Walk : 0) |
       (k.has('Mouse0') ? Buttons.Fire : 0) |
       (this.wantsScope || this.wantsSights ? Buttons.Aim : 0) |
       (this.wantsSights ? Buttons.Sights : 0) |
@@ -354,11 +375,8 @@ export class InputSampler {
       this.panY += look.dy;
       look.dx = look.dy = 0;
     }
-    if (look.dx !== 0 || (look.dy !== 0 && !this.stickMode)) this.looked = true;
-    this.yaw -= look.dx * this.lookScale;
-    if (this.stickMode) this.stickUp -= look.dy * this.lookScale;
-    else this.pitch = clampPitch(this.pitch - look.dy * this.lookScale);
-    this.stick = !this.stickMode ? 0 : this.stickHold ?? stickAfter(this.stick, this.stickUp, 0);
+    this.look(look.dx * this.lookScale, look.dy * this.lookScale);
+    this.stick = !this.stickMode || this.lookingAroundJet ? 0 : this.stickHold ?? stickAfter(this.stick, this.stickUp, 0);
     this.stickUp = 0;
     this.seq = (this.seq + 1) >>> 0;
     let [aimYaw, aimPitch] = [this.yaw, this.pitch];
@@ -512,6 +530,8 @@ export class InputSampler {
     // Space is the handbrake: don't let it scroll the page or press a focused button. Tab is the weapon selector, not
     // the browser's focus.
     if (e.code === 'Space' || (e.code === 'Tab' && !e.metaKey && !e.altKey && !e.ctrlKey)) e.preventDefault();
+    // Keep Alt from focusing the browser menu when the pilot lets go.
+    if (this.stickMode === 'jet' && (e.code === 'AltLeft' || e.code === 'AltRight')) e.preventDefault();
     // Back from another window: the first key press takes the mouse back too, so look and fire work again at once.
     // Not on Esc or M (letting go, the map) or a shortcut with a modifier (Cmd+Tab back in).
     if (this.relock && !this.freeMouse && !this.locked && !NO_RELOCK.has(e.code) && !e.metaKey && !e.ctrlKey && !e.altKey) this.lock();
@@ -664,9 +684,21 @@ export class InputSampler {
       if (Math.abs(e.movementX) <= MAX_MOVEMENT && Math.abs(e.movementY) <= MAX_MOVEMENT) this.lookSink(e.movementX, e.movementY);
       return;
     }
-    if (e.movementX !== 0 || (e.movementY !== 0 && !this.stickMode)) this.looked = true;
-    this.yaw -= e.movementX * 0.0025 * this.lookScale;
-    if (this.stickMode) this.stickUp -= e.movementY * 0.0025 * this.lookScale;
-    else this.pitch = clampPitch(this.pitch - e.movementY * 0.0025 * this.lookScale);
+    this.look(e.movementX * 0.0025 * this.lookScale, e.movementY * 0.0025 * this.lookScale);
   };
+
+  /** Mouse or touch travel in radians. Wrap the offset so the camera returns along the shorter arc. */
+  private look(dx: number, dy: number): void {
+    if (!dx && !dy) return;
+    if (this.lookingAroundJet) {
+      const yaw = this.jetLookYaw - dx;
+      this.jetLookYaw = Math.atan2(Math.sin(yaw), Math.cos(yaw));
+      this.jetLookPitch = clampPitch(this.viewPitch - dy) - this.pitch;
+      return;
+    }
+    if (dx !== 0 || !this.stickMode) this.looked = true;
+    this.yaw -= dx;
+    if (this.stickMode) this.stickUp -= dy;
+    else this.pitch = clampPitch(this.pitch - dy);
+  }
 }

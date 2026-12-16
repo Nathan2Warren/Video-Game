@@ -29,6 +29,18 @@ const MAIN_GEAR_Z = 1.33;
 /** Nose-up attitudes past this (rad) don't lift it further (well past a take-off's, so only on the runway and the flare). */
 const MAIN_GEAR_PIVOT_PITCH = 0.25;
 const Y_AXIS = new THREE.Vector3(0, 1, 0);
+const gearPivot = new THREE.Vector3();
+const gearLift = new THREE.Vector3();
+
+/** The jet pitches up about its main wheels. Apply the same translation to the drawn jet and its cockpit camera. */
+function applyGearPivot(p: Pick<AircraftPose, 'model' | 'pitch' | 'yaw'>, centre: number, out: THREE.Vector3): void {
+  if (p.model !== VehicleModel.F35B || p.pitch >= 0) return;
+  const a = Math.max(-MAIN_GEAR_PIVOT_PITCH, p.pitch);
+  gearPivot.set(0, -centre, MAIN_GEAR_Z).applyEuler(MODEL_EULER.set(-a, 0, 0, 'YXZ'));
+  gearLift.set(0, -centre, MAIN_GEAR_Z).sub(gearPivot).applyAxisAngle(Y_AXIS, p.yaw);
+  out.add(gearLift);
+}
+
 const AXES = { x: new THREE.Vector3(1, 0, 0), y: new THREE.Vector3(0, 1, 0), z: new THREE.Vector3(0, 0, 1) } as const;
 /** How long (ms) a model's full LOD may take before its simplest LOD is drawn in its place while it finishes (#930). */
 export const STAND_IN_WAIT_MS = 1000;
@@ -211,9 +223,6 @@ export class AircraftView {
   /** Burnt copies of the models' materials, shared by every wreck of that model. */
   private charred = new Map<THREE.Material, THREE.Material>();
   private e = new THREE.Euler(0, 0, 0, 'YXZ');
-  private e2 = new THREE.Euler(0, 0, 0, 'YXZ');
-  private pivot = new THREE.Vector3();
-  private lift = new THREE.Vector3();
   private glass = new Map<THREE.Material, THREE.Material>();
   private box = new THREE.Box3();
   private v3 = new THREE.Vector3();
@@ -264,7 +273,9 @@ export class AircraftView {
   /** A point given in the built model's metres (wheels at y = 0, nose -Z) on an aircraft drawn at `p`, in the world. Pure. */
   static modelPoint(p: Pick<AircraftPose, 'model' | 'x' | 'y' | 'z' | 'yaw' | 'pitch' | 'roll'>, x: number, y: number, z: number, out: THREE.Vector3): THREE.Vector3 {
     const centre = aircraftSpec({ model: p.model ?? VehicleModel.Apache }).centre;
-    return out.set(x, y - centre, z).applyEuler(MODEL_EULER.set(-p.pitch, p.yaw, -p.roll, 'YXZ')).add(MODEL_AT.set(p.x, p.y + centre, p.z));
+    out.set(x, y - centre, z).applyEuler(MODEL_EULER.set(-p.pitch, p.yaw, -p.roll, 'YXZ')).add(MODEL_AT.set(p.x, p.y + centre, p.z));
+    applyGearPivot(p, centre, out);
+    return out;
   }
 
   /** A world direction turned into the drawn aircraft's own frame (the inverse of modelPoint's turn). */
@@ -327,14 +338,7 @@ export class AircraftView {
       }
       (d.last ??= new THREE.Vector3()).copy(d.root.position);
       d.root.quaternion.setFromEuler(this.e.set(-p.pitch, p.yaw, -p.roll, 'YXZ'));
-      // The jet rotates for take-off (and lands nose up) on its main wheels, not about its middle: lifted by as much as
-      // the nose-up attitude would sink the wheels, so the main gear stays on the runway and the tail clears it.
-      if (model === VehicleModel.F35B && p.pitch < 0) {
-        const a = Math.max(-MAIN_GEAR_PIVOT_PITCH, p.pitch);
-        this.pivot.set(0, -spec.centre, MAIN_GEAR_Z).applyEuler(this.e2.set(-a, 0, 0, 'YXZ'));
-        this.lift.set(0, -spec.centre, MAIN_GEAR_Z).sub(this.pivot).applyAxisAngle(Y_AXIS, p.yaw);
-        d.root.position.add(this.lift);
-      }
+      applyGearPivot(p, spec.centre, d.root.position);
       const rpm = p.wrecked ? 0 : power(p);
       d.rotors.forEach((r, i) => {
         d!.spin[i] = (d!.spin[i]! + dt * r.rev * Math.PI * 2 * rpm) % (Math.PI * 2);

@@ -5485,7 +5485,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     set photoYaw(a: number) { photoYaw = a; },
     setYaw: (yaw: number) => { input.yaw = yaw; input.noteLook(); },
     /** The camera's heading (the orbit yaw), for tests of the free-look camera. */
-    get yaw() { return input.yaw; },
+    get yaw() { return input.viewYaw; },
     setPitch: (pitch: number) => { input.pitch = pitch; },
     /** For screenshots: where a world point is drawn now, in CSS pixels from the canvas's top left (null behind the camera). */
     screenOf: (x: number, y: number, z: number): { x: number; y: number } | null => {
@@ -6020,7 +6020,9 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     input.touch.gun = !!flyingIn && (!!aircraftGun(flyingIn) || !!aircraftLauncher(flyingIn));
     // The jet on its wings (or rolling down the runway, nozzle aft): the mouse's vertical movement is its stick.
     // The jet wing is flown the same way: the mouse's vertical movement is its stick (shared/jet-wing.ts).
-    input.stickMode = (!!flyingIn && isJet(flyingIn) && !hoverSet(flyingIn) && !flyingIn.wrecked && (flyingIn.health ?? 1) > 0) || (!!predictor?.state && isJetWing(predictor.state));
+    const jetStick = flyingIn && isJet(flyingIn) && !hoverSet(flyingIn) && !flyingIn.wrecked && (flyingIn.health ?? 1) > 0;
+    input.stickMode = jetStick ? 'jet' : predictor?.state && isJetWing(predictor.state) ? 'wing' : null;
+    input.updateJetLook(frameDt);
     input.touch.tank = input.touch.driving && !!predictor?.vehicle && isTank(predictor.vehicle);
     input.touch.himars = input.touch.driving && !!predictor?.vehicle && isHimars(predictor.vehicle);
     input.touch.sub = input.touch.driving && !!predictor?.vehicle && isSub(predictor.vehicle) && !predictor.state?.seat;
@@ -6650,9 +6652,9 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       // turns with the vehicle as it's drawn.
       // The jet on its wings is the exception: it flies where it's pointed, so the camera turns with it (the mouse only
       // looks around it), and looks along its nose up and down (the mouse's vertical is the stick).
-      const jetChase = ownAir >= 0 && input.stickMode && hull ? jetCamera.update(hull, frameDt) : null;
+      const jetChase = ownAir >= 0 && input.stickMode === 'jet' && hull ? jetCamera.update(hull, frameDt) : null;
       // The jet wing's view looks along its flight path (the heading below is the glide's, with the player's look on top).
-      const wingChase = !jetChase && isJetWing(self) && input.stickMode ? jetCamera.update({ yaw: visual.yaw, pitch: -pathAngle(self) }, frameDt) : null;
+      const wingChase = isJetWing(self) && input.stickMode === 'wing' ? jetCamera.update({ yaw: visual.yaw, pitch: -pathAngle(self) }, frameDt) : null;
       if (!jetChase && !wingChase) jetCamera.reset();
       // A HIMARS laying its pod holds the view where it's aimed, as a tank's.
       const hullTurns = driving && (ownAir < 0 || !!jetChase) && !(predictor.vehicle && (isTank(predictor.vehicle) || isCoastalGun(predictor.vehicle) || (isHimars(predictor.vehicle) && (input.wantsSights || podUp(predictor.vehicle)))));
@@ -6955,8 +6957,8 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     const orbitLift = gunning ? 0 : flying ? 2.5 : onBoat && !aimingOut ? (subUnder ? 1 : atHelmOfShip ? SHIP_ORBIT_LIFT : atMissiles ? 0 : navalGunner ? 2 : 3) : 0;
     // A sub just under the surface: the orbit flattens out under the waves rather than pulling in onto the hull, so the
     // whole sub stays in view however steeply the camera was looking down.
-    const orbitPitch = subUnder ? Math.max(input.pitch, Math.asin(Math.max(-1, Math.min(0, (camTarget.y + orbitLift - ceiling) / distance)))) : input.pitch;
-    const orbit = orbitPosition(camTarget, input.yaw + photoYaw, orbitPitch, distance, lowest, ceiling, orbitLift);
+    const orbitPitch = subUnder ? Math.max(input.pitch, Math.asin(Math.max(-1, Math.min(0, (camTarget.y + orbitLift - ceiling) / distance)))) : input.viewPitch;
+    const orbit = orbitPosition(camTarget, input.viewYaw + photoYaw, orbitPitch, distance, lowest, ceiling, orbitLift);
     camera.position.set(orbit.x, orbit.y, orbit.z);
     // On foot, indoors or out, a ball swept from the aim point pulls the camera in short of any wall, slab, window or
     // piece of furniture behind, and lets it back out smoothly once clear.
@@ -7002,7 +7004,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     }
     if (firstPerson) {
       camera.position.copy(camTarget);
-      camera.rotation.set(input.pitch, input.yaw, 0, 'YXZ');
+      camera.rotation.set(input.viewPitch, input.viewYaw, 0, 'YXZ');
     } else camera.lookAt(camTarget);
     // With the camera that close, the player's own body would fill the screen.
     if (boomLength < HIDE_BODY_WITHIN && adsK < 0.5 && body) body.visible = false;
@@ -8077,7 +8079,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       mapUi.bounty = bountyView.pin(bountyLive);
       // The cash truck on the map while it's out with bags in it.
       mapUi.trucks = truckCar && truckState && truckState.phase !== TruckPhase.Idle && truckState.bags ? [{ x: truckCar.x, z: truckCar.z, colour: '#d9822b', glyph: '🚚', name: 'Cash truck' }] : [];
-      mapUi.update({ x: self.x, z: self.z, yaw: input.yaw, driving: driving !== 0, speed: own?.speed ?? 0 }, frameDt);
+      mapUi.update({ x: self.x, z: self.z, yaw: input.viewYaw, driving: driving !== 0, speed: own?.speed ?? 0 }, frameDt);
       // The high-dive's climb and jump prompt wins, then the dock's hire prompt, which sits in the same spot.
       const dive = me && !me.ride ? divePrompt(me, !inside, touchUi) : null;
       divePromptLine.show(dive);
@@ -8146,7 +8148,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     volleyView.setCue(volleyCueNow);
     for (const p of volley.puffs.splice(0)) volleyView.kick(p.x, p.z, p.size);
     volleyView.tick(frameDt);
-    const listener = droneNow ? { x: droneNow.x, y: droneNow.y, z: droneNow.z, yaw: input.yaw } : { x: target.x, y: self?.y ?? 0, z: target.z, yaw: input.yaw };
+    const listener = droneNow ? { x: droneNow.x, y: droneNow.y, z: droneNow.z, yaw: input.yaw } : { x: target.x, y: self?.y ?? 0, z: target.z, yaw: input.viewYaw };
     // Only the renderer and rotor mixer see the supply flight. It never enters vehicle, target or NPC lists.
     const flight = delivery.update(zombieRoom ? zombieUi.latest?.drop : undefined, estimatedTick, reducedFlash, listener, audio.harborOutput?.bus);
     const fortified = zombieRoom && forts.begin(zombieUi.latest);

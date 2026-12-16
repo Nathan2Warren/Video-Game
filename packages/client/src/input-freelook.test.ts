@@ -2,15 +2,86 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Buttons } from '@game/shared';
 
 const target = { addEventListener: () => {} };
+let mouseMove: (event: { movementX: number; movementY: number }) => void;
 const g = globalThis as Record<string, unknown>;
 const had = { window: g.window, document: g.document };
 beforeAll(() => {
   g.window = { addEventListener: () => {}, removeEventListener: () => {} };
-  g.document = { addEventListener: () => {}, removeEventListener: () => {} };
+  g.document = {
+    pointerLockElement: target,
+    addEventListener(type: string, listener: typeof mouseMove) {
+      if (type === 'mousemove') mouseMove = listener;
+    },
+    removeEventListener: () => {},
+  };
 });
 afterAll(() => {
   g.window = had.window;
   g.document = had.document;
+});
+
+describe('jet free-look', () => {
+  it('moves only the view, centres a previous pull and returns to the same angle as the jet turns', async () => {
+    const { InputSampler } = await import('./input');
+    const input = new InputSampler(target as unknown as HTMLElement);
+    input.stickMode = 'jet';
+    input.yaw = 0.4;
+    input.pitch = -0.1;
+    mouseMove({ movementX: 0, movementY: -100 });
+    expect(input.sample().stick).toBe(1);
+
+    input.press('AltLeft', true);
+    mouseMove({ movementX: 600, movementY: 200 });
+    const cmd = input.sample();
+    expect(cmd.stick).toBeUndefined();
+    expect(cmd.buttons & (Buttons.Walk | Buttons.Dive)).toBe(0);
+    expect(cmd.yaw).toBe(0.4);
+    expect(cmd.pitch).toBe(-0.1);
+    expect(input.viewYaw).toBeCloseTo(-1.1);
+    expect(input.viewPitch).toBeCloseTo(-0.6);
+    input.yaw += 0.3;
+    input.updateJetLook(1);
+    expect(input.viewYaw).toBeCloseTo(-0.8);
+
+    input.press('AltLeft', false);
+    input.updateJetLook(1 / 60);
+    expect(input.viewYaw).toBeGreaterThan(-0.8);
+    expect(input.viewYaw).toBeLessThan(0.7);
+    for (let i = 0; i < 60; i++) input.updateJetLook(1 / 60);
+    expect(input.viewYaw).toBe(input.yaw);
+    expect(input.viewPitch).toBe(input.pitch);
+    mouseMove({ movementX: 40, movementY: 50 });
+    expect(input.sample().stick).toBeCloseTo(-0.5);
+    expect(input.yaw).toBeCloseTo(0.6);
+  });
+
+  it('keeps the keyboard controls and drops the offset on entering hover, even with Alt held', async () => {
+    const { InputSampler, PITCH_LIMIT } = await import('./input');
+    const input = new InputSampler(target as unknown as HTMLElement);
+    input.stickMode = 'jet';
+    input.touch.driving = true;
+    input.press('AltRight', true);
+    input.press('ShiftLeft', true);
+    input.press('KeyQ', true);
+    mouseMove({ movementX: 200, movementY: -800 });
+    const cmd = input.sample();
+    expect(input.viewPitch).toBe(PITCH_LIMIT);
+    expect(cmd.buttons & Buttons.Dive).toBeTruthy();
+    expect(cmd.buttons & Buttons.Switch).toBeTruthy();
+    expect(cmd.yaw).toBe(0);
+
+    input.stickMode = null;
+    input.updateJetLook(1 / 60);
+    expect(input.viewYaw).toBe(0);
+    expect(input.viewPitch).toBe(input.pitch);
+    mouseMove({ movementX: 120, movementY: 100 });
+    expect(input.sample().yaw).toBeCloseTo(-0.3);
+    expect(input.viewPitch).toBeCloseTo(-0.5);
+
+    input.stickMode = 'wing';
+    mouseMove({ movementX: 0, movementY: -100 });
+    expect(input.sample().stick).toBe(1);
+  });
 });
 
 describe('swimming free-look', () => {

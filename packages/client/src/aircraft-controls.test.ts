@@ -29,12 +29,14 @@ describe('aircraft control cards', () => {
     expect(rows['A / D']).toMatch(/roll/i);
     expect(rows['Mouse ↑↓']).toMatch(/stick.*nose up/i);
     expect(rows['Mouse ←→']).toMatch(/look around.*does not steer/i);
+    expect(rows['Alt / Option']).toMatch(/hold.*look around without steering.*release/i);
     expect(controlsFor('f35').note).toMatch(/mouse up/i);
     // In hover it handles like a helicopter, and says so.
     const hover = Object.fromEntries(controlsFor('f35', true).rows);
     expect(hover['A / D']).toMatch(/slide/i);
     expect(hover['Space / Shift']).toMatch(/climb/i);
     expect(hover['Mouse']).toMatch(/nose turns/i);
+    expect(hover['Alt / Option']).toBeUndefined();
   });
   it("the Black Hawk's pilot fires Hellfires (RMB) and flares; its card no longer says it is unarmed", () => {
     const c = controlsFor('blackhawk');

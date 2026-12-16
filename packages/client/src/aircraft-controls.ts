@@ -59,6 +59,7 @@ export function controlsFor(kind: AircraftKind, hover = false): ControlsCard {
         ['A / D', 'Roll left / right (on the runway, steer)'],
         ['Mouse ↑↓', 'Stick: pull the nose up / push it down. Bank with A/D, then pull to turn'],
         ['Mouse ←→', 'Look around the jet and aim the missile; it does not steer'],
+        ['Alt / Option', 'Hold and move the mouse to look around without steering. Release to return'],
         ['Space / Shift', 'Pull / push the stick from the keyboard (C pushes too)'],
         ['Q', `Hover (nozzle down), under ${Math.round(TRANSITION_SPEED * 3.6)} km/h`],
         ...common,
