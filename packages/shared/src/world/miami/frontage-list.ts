@@ -22,7 +22,6 @@ export const OCEAN_DRIVE_FRONTAGE: readonly { key: string; buildingId: string }[
   { key: 'od-w380861914', buildingId: 'sb-w380861914' },
   { key: 'od-w380861918', buildingId: 'sb-w380861918' },
   { key: 'od-w380861919', buildingId: 'sb-w380861919' },
-  { key: 'netherland', buildingId: 'sb-w380861921' },
   { key: 'crescent', buildingId: 'sb-w380861934' },
   { key: 'od-w380861935', buildingId: 'sb-w380861935' },
   { key: 'od-w380861937', buildingId: 'sb-w380861937' },
