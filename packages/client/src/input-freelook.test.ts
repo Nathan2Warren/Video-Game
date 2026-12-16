@@ -21,6 +21,56 @@ afterAll(() => {
 });
 
 describe('jet free-look', () => {
+  it('reveals the floor without sending a look or stick command, then resets on release, blur and mode change', async () => {
+    const { InputSampler } = await import('./input');
+    const input = new InputSampler(target as unknown as HTMLElement);
+    input.stickMode = 'jet';
+    input.pitch = -0.08;
+    input.setCockpit(41, false);
+    input.press('KeyB', true);
+    input.updateJetLook(0.25);
+    expect(input.visorBlend).toBe(1);
+    expect(input.viewPitch).toBeCloseTo(-1.23);
+    mouseMove({ movementX: 50, movementY: 32 });
+    expect(input.sample()).toMatchObject({ yaw: 0, pitch: -0.08, buttons: 0 });
+    expect(input.stick).toBe(0);
+    input.press('KeyB', false);
+    input.updateJetLook(0.25);
+    expect(input.visorBlend).toBe(0);
+    expect(input.viewPitch).toBeCloseTo(-0.08, 2);
+    input.press('KeyB', true);
+    input.updateJetLook(0.2);
+    input.setCockpit(-41, false);
+    input.stickMode = null;
+    input.updateJetLook(0.3);
+    expect(input.viewPitch).toBe(input.pitch);
+    expect(input.visorBlend).toBe(0);
+    input.press('AltLeft', true);
+    mouseMove({ movementX: 300, movementY: 50 });
+    expect(input.viewYaw).toBeCloseTo(-0.75);
+    expect(input.sample()).toMatchObject({ yaw: 0, pitch: -0.08, buttons: 0 });
+    input.press('KeyB', true);
+    input.updateJetLook(0.3);
+    expect(input.viewPitch).toBeCloseTo(-0.205);
+    input.releaseAll();
+    expect(input.visorBlend).toBe(0);
+    expect(input.viewYaw).toBe(0);
+  });
+
+  it('supports a touch drag without auto-pitch when reduced motion is requested', async () => {
+    const { InputSampler } = await import('./input');
+    const input = new InputSampler(target as unknown as HTMLElement);
+    input.setCockpit(13, true);
+    input.press('KeyB', true);
+    input.updateJetLook(0.25);
+    expect(input.viewPitch).toBe(input.pitch);
+    input.dragCockpit(0.1, 0.4);
+    expect(input.viewPitch).toBeCloseTo(input.pitch - 0.4);
+    input.setCockpit(0, false);
+    expect(input.visorBlend).toBe(0);
+    expect(input.viewYaw).toBe(input.yaw);
+  });
+
   it('moves only the view, centres a previous pull and returns to the same angle as the jet turns', async () => {
     const { InputSampler } = await import('./input');
     const input = new InputSampler(target as unknown as HTMLElement);

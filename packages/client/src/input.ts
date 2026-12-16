@@ -203,8 +203,39 @@ export class InputSampler {
   private jetLookYaw = 0;
   private jetLookPitch = 0;
 
+  private cockpitId = 0;
+  private visorDrop = 0;
+  private glance = 0;
+  visorBlend = 0;
+  private reducedMotion = false;
+
+  /** A signed id distinguishes hover from wing flight. A held key must not carry across camera changes. */
+  setCockpit(id: number, reducedMotion: boolean): void {
+    this.reducedMotion = reducedMotion;
+    if (id === this.cockpitId) return;
+    if (this.cockpitId) this.clearCockpitLook();
+    this.keys.delete('KeyB');
+    this.cockpitId = id;
+  }
+
+  private clearCockpitLook(): void {
+    this.keys.delete('KeyB');
+    this.keys.delete('CockpitLook');
+    this.jetLookYaw = this.jetLookPitch = this.visorBlend = this.visorDrop = this.glance = 0;
+  }
+
+  private get inspecting(): boolean {
+    return (this.stickMode === 'jet' || !!this.cockpitId) && (this.keys.has('AltLeft') || this.keys.has('AltRight') || this.keys.has('CockpitLook'));
+  }
+
   private get lookingAroundJet(): boolean {
-    return this.stickMode === 'jet' && (this.keys.has('AltLeft') || this.keys.has('AltRight'));
+    return this.inspecting || (!!this.cockpitId && this.keys.has('KeyB'));
+  }
+
+  get cockpitPitch(): number { return this.jetLookPitch - this.glance; }
+
+  dragCockpit(dx: number, dy: number): void {
+    if (this.cockpitId && this.lookingAroundJet) this.look(dx, dy);
   }
 
   /** Keep temporary look offsets out of the flight commands, including the one that switches into hover. */
@@ -212,13 +243,24 @@ export class InputSampler {
     return this.yaw + this.jetLookYaw;
   }
   get viewPitch(): number {
-    return this.jetLookPitch ? clampPitch(this.pitch + this.jetLookPitch) : this.pitch;
+    return this.cockpitPitch ? clampPitch(this.pitch + this.cockpitPitch) : this.pitch;
   }
 
   /** Return to the previous view relative to the moving jet. Drop the offset immediately on changing modes. */
   updateJetLook(dt: number): void {
+    if (this.cockpitId) {
+      const down = this.keys.has('KeyB');
+      const step = dt / 0.18;
+      this.visorBlend = down ? Math.min(1, this.visorBlend + step) : Math.max(0, this.visorBlend - step);
+      if (!down && this.inspecting && this.glance) {
+        this.jetLookPitch -= this.glance;
+        this.glance = 0;
+      }
+      const target = down ? this.visorDrop : 0;
+      this.glance += Math.sign(target - this.glance) * Math.min(Math.abs(target - this.glance), dt * 5);
+    }
     if (this.lookingAroundJet || (!this.jetLookYaw && !this.jetLookPitch)) return;
-    const remaining = this.stickMode === 'jet' ? Math.exp(-12 * dt) : 0;
+    const remaining = this.stickMode === 'jet' || this.cockpitId ? Math.exp(-12 * dt) : 0;
     this.jetLookYaw *= remaining;
     this.jetLookPitch *= remaining;
     if (Math.abs(this.jetLookYaw) + Math.abs(this.jetLookPitch) < 0.001) this.jetLookYaw = this.jetLookPitch = 0;
@@ -336,7 +378,7 @@ export class InputSampler {
     }
     let buttons =
       (k.has('ShiftLeft') ? Buttons.Sprint : 0) |
-      (k.has('AltLeft') && this.stickMode !== 'jet' ? Buttons.Walk : 0) |
+      (k.has('AltLeft') && this.stickMode !== 'jet' && !this.cockpitId ? Buttons.Walk : 0) |
       (k.has('Mouse0') ? Buttons.Fire : 0) |
       (this.wantsScope || this.wantsSights ? Buttons.Aim : 0) |
       (this.wantsSights ? Buttons.Sights : 0) |
@@ -419,6 +461,9 @@ export class InputSampler {
   /** For tests: hold a key without a real keyboard. 'Mouse0' is the trigger. */
   press(code: string, down: boolean): void {
     if (down && !this.keys.has(code)) {
+      if (code === 'KeyB' && this.cockpitId) {
+        this.visorDrop = this.inspecting || this.reducedMotion ? 0 : 1.15;
+      }
       if (code === 'KeyE') {
         // E with the mortar laid picks it up (and doesn't also get into a car beside it).
         if (this.mortarLaid) this.packUp();
@@ -531,7 +576,7 @@ export class InputSampler {
     // the browser's focus.
     if (e.code === 'Space' || (e.code === 'Tab' && !e.metaKey && !e.altKey && !e.ctrlKey)) e.preventDefault();
     // Keep Alt from focusing the browser menu when the pilot lets go.
-    if (this.stickMode === 'jet' && (e.code === 'AltLeft' || e.code === 'AltRight')) e.preventDefault();
+    if ((this.stickMode === 'jet' || this.cockpitId) && (e.code === 'AltLeft' || e.code === 'AltRight')) e.preventDefault();
     // Back from another window: the first key press takes the mouse back too, so look and fire work again at once.
     // Not on Esc or M (letting go, the map) or a shortcut with a modifier (Cmd+Tab back in).
     if (this.relock && !this.freeMouse && !this.locked && !NO_RELOCK.has(e.code) && !e.metaKey && !e.ctrlKey && !e.altKey) this.lock();
@@ -551,6 +596,7 @@ export class InputSampler {
   releaseAll(): void {
     if (this.keys.has('Tab')) this.onWeaponMenu?.(false);
     this.keys.clear();
+    if (this.cockpitId) this.clearCockpitLook();
     this.aiming = false;
     this.aimToggled = false;
     this.rightDownAt = 0;
@@ -693,7 +739,7 @@ export class InputSampler {
     if (this.lookingAroundJet) {
       const yaw = this.jetLookYaw - dx;
       this.jetLookYaw = Math.atan2(Math.sin(yaw), Math.cos(yaw));
-      this.jetLookPitch = clampPitch(this.viewPitch - dy) - this.pitch;
+      this.jetLookPitch = clampPitch(this.viewPitch - dy) - this.pitch + this.glance;
       return;
     }
     if (dx !== 0 || !this.stickMode) this.looked = true;

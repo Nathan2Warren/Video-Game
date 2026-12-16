@@ -147,6 +147,7 @@ export class MapUi {
   private disposed = false;
   /** The original city and islands. Miami's tiles have a separate lifetime. */
   private readonly images: BakedMap[];
+  private miniTiles: readonly BakedMap[] = [];
   private readonly graph;
   /** Roads on structure (the highway and its ramps), drawn over the baked images: they cross open water. */
   private readonly decks: readonly MapDeck[];
@@ -324,6 +325,7 @@ export class MapUi {
   }
 
   private freeMiamiTiles(): void {
+    this.miniTiles = [];
     this.miamiLoad = null;
     this.miamiSeen = -1;
     this.miami?.clear();
@@ -635,6 +637,29 @@ export class MapUi {
     return [];
   }
 
+  /** North-up, beneath the aircraft. Reuse only imagery the minimap already requested. */
+  drawCockpitMap(c: CanvasRenderingContext2D, x: number, z: number, size: number): boolean {
+    const reach = Math.min(this.radius, 310);
+    if (reach <= 0) return false;
+    const px = size / (2 * reach);
+    c.save();
+    c.scale(px, px);
+    c.translate(-x, -z);
+    let ready = false;
+    for (const images of [this.images, this.miniTiles]) {
+      for (const b of images) {
+        const w = b.canvas.width / b.scale;
+        const h = b.canvas.height / b.scale;
+        if (!w || !h || b.x0 > x + reach || b.z0 > z + reach || b.x0 + w < x - reach || b.z0 + h < z - reach) continue;
+        c.drawImage(b.canvas, b.x0, b.z0, w, h);
+        ready = true;
+      }
+    }
+    strokeDecks(c, this.decks, 1 / px);
+    c.restore();
+    return ready;
+  }
+
   private drawMini(f: MapFrame): void {
     this.miamiVisible = false;
     const c = this.miniCanvas.getContext('2d');
@@ -651,6 +676,7 @@ export class MapUi {
     // Only the images under the minimap (its view's radius, turned any way: up to √2 of the half-width).
     const reach = (half * Math.SQRT2) / px;
     const miami = this.miamiImages({ west: f.x - reach, east: f.x + reach, north: f.z - reach, south: f.z + reach }, px / this.dpr, false);
+    this.miniTiles = miami;
     this.mini.classList.toggle('miami', this.miamiVisible);
     for (const b of miami.length ? this.images.concat(miami) : this.images) {
       if (b.x0 > f.x + reach || b.z0 > f.z + reach || b.x0 + b.canvas.width / b.scale < f.x - reach || b.z0 + b.canvas.height / b.scale < f.z - reach) continue;

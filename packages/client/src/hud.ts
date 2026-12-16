@@ -160,6 +160,7 @@ export interface HudState {
   helm?: HelmView | undefined;
   /** Flying: the readout over the bottom of the screen. */
   flight?: FlightView | undefined;
+  cockpit?: boolean;
   /** With the mortar out: the range its aim is set to (m) and the shell's time of flight (s). */
   /** C4 in hand with charges out: the hint to set them off (touch has the BOOM button instead). */
   detonate?: boolean | undefined;
@@ -523,7 +524,7 @@ export class Hud {
     this.health.classList.toggle('low', s.health < 35);
     this.dead.classList.toggle('on', dead && !s.survival);
     this.cross.style.display = crosshairShown(s) || (!dead && !!s.flight?.gun) ? '' : 'none';
-    const flight = !dead && s.flight ? flightLines(s.flight) : null;
+    const flight = !s.cockpit && !dead && s.flight ? flightLines(s.flight) : null;
     this.flight.style.display = flight ? 'block' : 'none';
     if (flight) {
       const text = `<b>${flight.top}</b><span class="${s.flight!.stall ? 'warn' : ''}">${flight.mode}</span>`;

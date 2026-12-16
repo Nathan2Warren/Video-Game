@@ -316,6 +316,7 @@ import { GAITS, JUMP_TAKEOFF, Locomotion, type VolleyPose } from './locomotion';
 import { AirTilt } from './air-tilt';
 import { AIRCRAFT_ROOF, aircraftSeatShown, armorSeat, BLACK_HAWK_CABIN_ROOF, boatRoof, boatSeat, cabinSeat, carSeat, gunnerSeat, pilotSeat, seatAvatar, SeatKind, unseatAvatar, type Seat } from './vehicle-seat';
 import { SnapshotBuffer } from './interpolation';
+import { JetCockpit } from './jet-cockpit';
 import { ChaseYaw, JetCamera } from './chase-camera';
 import { loadQualitySetting, loadResolutionSetting, renderScale, resolveQuality, type DeviceHints, type ResolutionSetting } from './quality';
 import { World } from './world';
@@ -2316,6 +2317,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     }
   };
   const aircraftPanel = new AircraftPanel(document.body, touchUi);
+  let jetCockpit: JetCockpit | undefined;
   const lockHud = new LockHud();
   const bountyView = new BountyView(() => playerId, () => predictor?.state ?? null);
   const seatHud = new SeatHud();
@@ -5602,6 +5604,12 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     get seated() { return [...seatedLast].map((id) => { const a = avatars.get(id); return { id, visible: !!a?.visible, at: a ? [a.position.x, a.position.y, a.position.z] : null, scale: a?.scale.x }; }); },
     /** The military aircraft as drawn this frame, ours where prediction puts it (screenshots and tests). */
     get aircraft() { return aircraftPoses; },
+    get cockpit() {
+      if (!jetCockpit?.root.visible) return null;
+      const c = jetCockpit.controls;
+      return { pull: c.stick.rotation.x, roll: c.stick.rotation.z, throttle: c.throttle.position.z, visor: input.visorBlend,
+        left: c.seat.hands.left.toArray(), right: c.seat.hands.right.toArray() };
+    },
     /** Our missile seeker (the F-35's, or a Stinger aimed down): what it's on, 0 searching, 1 acquiring, 2 locked; and the warning we're under (lock-hud.ts WarnLevel). */
     get seeker() { return { target: lockHud.target, state: lockHud.state, incoming: lockHud.incoming, warning: lockHud.warning }; },
     /** Tank smoke screens standing, as drawn. */
@@ -6122,6 +6130,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       predictor.apply(dragging ? dragInput(cmd) : infected?.state && zombieUi.latest?.joined && actor && !actor.vehicle && !actor.ride && !actor.mode && !actor.down && !actor.pilot && !actor.jack
         ? heldInput(infected.state, playerId, Math.floor(estimatedTick), cmd) : cmd);
       driveThrottle = -cmd.moveZ;
+      if (jetCockpit?.root.visible && craft && isJet(craft)) jetCockpit.controls.sample(craft, cmd);
       connection.sendInput(cmd);
       localTick++;
       // On the court Fire is the shot: count its charge as the server will, and draw no gunfire.
@@ -6496,6 +6505,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     input.droneKey = flyingDrone ? DRONE_REMOTES[flyingDrone.kind]! : null;
 
     // Local player: prediction plus smoothed correction.
+    let jetHeading: number | null = null;
     const self = predictor?.state;
     input.submerged = !!self && isSwimming(self) && swimDepth(self) > UNDERWATER + 0.1;
     if (predictor && self) {
@@ -6655,6 +6665,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       const jetChase = ownAir >= 0 && input.stickMode === 'jet' && hull ? jetCamera.update(hull, frameDt) : null;
       // The jet wing's view looks along its flight path (the heading below is the glide's, with the player's look on top).
       const wingChase = isJetWing(self) && input.stickMode === 'wing' ? jetCamera.update({ yaw: visual.yaw, pitch: -pathAngle(self) }, frameDt) : null;
+      jetHeading = jetChase?.heading ?? null;
       if (!jetChase && !wingChase) jetCamera.reset();
       // A HIMARS laying its pod holds the view where it's aimed, as a tank's.
       const hullTurns = driving && (ownAir < 0 || !!jetChase) && !(predictor.vehicle && (isTank(predictor.vehicle) || isCoastalGun(predictor.vehicle) || (isHimars(predictor.vehicle) && (input.wantsSights || podUp(predictor.vehicle)))));
@@ -6847,6 +6858,15 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       id: inside, seat: self.seat ?? 0, carPoses, boatPoses, aircraftPoses, fleets, carStyles: profile.carStyles,
     }, seatEye) : null;
     const firstPerson = !!cabinEye || (useEyes && !inside && shoulderCam);
+    const cockpitJet = cabinEye && driving && !self?.seat && predictor?.vehicle && isJet(predictor.vehicle) && (predictor.vehicle.health ?? 1) > 0 ? predictor.vehicle : null;
+    const cockpitPose = cockpitJet && aircraftPoses.find(a => a.id === driving && isJet(a) && !a.wrecked);
+    const cockpitBusy = input.freeMouse || controlsScreen.isOpen;
+    if (cockpitPose && !jetCockpit) {
+      jetCockpit = new JetCockpit(input, mapUi, touchUi, profile.tier === 'low');
+      world.scene.add(jetCockpit.root);
+      shaderBuilds.urgent(jetCockpit.root);
+    }
+    if (!cockpitPose) jetCockpit?.hide();
     // At eye level, keep nearby hands and the dashboard in view.
     const near = firstPerson || (atEye && adsK > 0) || seatedNow ? 0.03 : 0.1;
     if (camera.near !== near) {
@@ -7005,6 +7025,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     if (firstPerson) {
       camera.position.copy(camTarget);
       camera.rotation.set(input.viewPitch, input.viewYaw, 0, 'YXZ');
+      if (cockpitPose && cockpitJet) jetCockpit?.place(camera, cockpitPose, cockpitJet, jetHeading, frameDt, cockpitBusy);
     } else camera.lookAt(camTarget);
     // With the camera that close, the player's own body would fill the screen.
     if (boomLength < HIDE_BODY_WITHIN && adsK < 0.5 && body) body.visible = false;
@@ -7972,7 +7993,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       gunnerIn = riding && predictor?.state?.seat ? aircraftPoses.find((a) => a.id === riding) : undefined;
       gunnerGun = gunnerIn ? doorGun(gunnerIn, predictor!.state!.seat) : null;
       const kind: AircraftKind | null = own && isAircraft(own) ? (isJet(own) ? 'f35' : aircraftGun(own) ? 'apache' : 'blackhawk') : aboard && aboard.model === VehicleModel.BlackHawk ? (gunnerGun ? 'gunner' : 'cabin') : null;
-      aircraftPanel.update(kind && (selfSnap?.health ?? 0) > 0 ? { kind, hover: !!own && isJet(own) && hoverSet(own), gun: input.firing, rockets: input.wantsScope, lock: lockHud.state, flares: own?.flares ?? 0 } : null);
+      aircraftPanel.update(kind && (selfSnap?.health ?? 0) > 0 ? { kind, cockpit: !!cockpitPose, hover: !!own && isJet(own) && hoverSet(own), gun: input.firing, rockets: input.wantsScope, lock: lockHud.state, flares: own?.flares ?? 0 } : null);
     }
     lockHud.update(seeker, seekTargets, estimatedTick, camera, { level: warnLevel, missile: missileAt, me: threatened, counter });
     spears.update(frameDt);
@@ -8054,7 +8075,9 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       const cue = hud.zombieDamage.update(now, playing ? state.squad.runId : undefined, selfSnap?.health ?? 0, state?.armor ?? 0, reducedFlash);
       if (cue) audio.survivorHit(cue);
     }
-    if (selfSnap) hud.update({ survival: zombieRoom, tank: tankLoad, naval, mount: mountHud, missiles: missilesHud, gunAt, smoke: tankNow && isTank(tankNow) ? tankNow.flares ?? 0 : undefined, doorGun: !!gunnerGun, health: selfSnap.health, weapon: selfSnap.weapon, ammo: selfSnap.ammo, reserve: zombieRoom ? zombieUi.reserve(selfSnap.weapon) : spareOf(storeUi.latest, selfSnap.weapon) ?? undefined, armor: zombieRoom ? (zombieUi.latest?.armor ?? 0) / ZOMBIE_ARMOR_MAX : storeUi.armorShare, reloading: selfSnap.reloading, driving: (driving !== 0 && !drivingBy()) || !!gunnerGun, car: ownSnap && !isCoastalGun(ownSnap) ? Math.max(0, Math.min(1, ownSnap.health / VEHICLE_HEALTH)) : undefined, wanted: selfSnap.wanted, fuel: own && !isSub(own) && !isDestroyer(own) && !isCoastalGun(own) ? fuelOf(own) : undefined, pump: own && !isSub(own) && !isDestroyer(own) && !isCoastalGun(own) ? fuelSiteAt(own, isBoat(own))?.name : undefined, helm: own && isDestroyer(own) ? helmView(own) : undefined, depth: own && isSub(own) ? subDepth(own) : undefined, owned: selfSnap.owned, scoped, scopeZoom: scoped && ads?.zooms ? scope.magnification : undefined, breath: scope.breath / BREATH_HOLD, winded: scope.winded > 0, touchScope: touchUi, sights: (atEye && !scoped && adsK > 0.85) || !!mortarAimNow || !!droneNow, detonate: input.detonateMode && input.touch.charges && !touchUi, mortar: mortarAimNow ? { range: mortarAimNow.range, flight: mortarAimNow.flight, blocked: !mortarAimNow.clear, ready: input.mortarReady, reloading: selfSnap.reloading || selfSnap.ammo <= 0, edge: mortarAimNow.edge, refused: !!mortarAimNow.warn && mortarAimNow.clear, touch: !!touchUi } : input.mortarMode ? { carried: true, range: 0, flight: 0, touch: !!touchUi } : undefined, himars: laying ? { state: !himarsAimNow ? 'stowed' : !himarsAimNow.clear ? 'blocked' : !himarsAimNow.laid ? 'laying' : 'ready', range: himarsAimNow?.range, flight: himarsAimNow?.flight, rounds: podRounds === 0 && localTick >= salvoLoaded ? SALVO_ROCKETS : podRounds, load: podRounds === 0 && localTick < salvoLoaded ? 1 - Math.max(0, salvoLoaded - localTick) / HIMARS_RELOAD_TICKS : (podRounds || SALVO_ROCKETS) / SALVO_ROCKETS } : undefined, cash: selfSnap.cash, sport: hoops.isPlaying(playerId) || volley.isPlaying(playerId), swimming: !!self && inWater(self), air: self?.air !== undefined ? self.air / BREATH : undefined, scooter: predictor?.state?.scooter ? batteryShare(predictor.state) : undefined, scuba: self?.scuba ? { left: tankOf(self) / SCUBA_TANK, seconds: tankOf(self) } : undefined, underwater: murk, spear: !!predictor?.state && !predictor.state.vehicle && canSpearfish(predictor.state), rod: rodReady(), speedo: own && !isAircraft(own) && !isDestroyer(own) && !isCoastalGun(own) ? { speed: own.speed, top: topSpeedOf(own), unit: speedUnit } : undefined, flight: own && isAircraft(own) ? { ...flightView(own, own.y - groundUnder(own.x, own.y, own.z, own.id)), ...(input.stickMode ? { stick: input.stick } : {}) } : undefined });
+    const instruments = own && isAircraft(own) ? { ...flightView(own, own.y - groundUnder(own.x, own.y, own.z, own.id)), ...(input.stickMode ? { stick: cockpitPose && jetCockpit ? jetCockpit.controls.pull : input.stick } : {}) } : undefined;
+    if (cockpitPose && own && instruments) jetCockpit?.update(camera, cockpitPose, own, instruments, world.sunDir, world.night, frameDt, cockpitBusy);
+    if (selfSnap) hud.update({ cockpit: !!cockpitPose, survival: zombieRoom, tank: tankLoad, naval, mount: mountHud, missiles: missilesHud, gunAt, smoke: tankNow && isTank(tankNow) ? tankNow.flares ?? 0 : undefined, doorGun: !!gunnerGun, health: selfSnap.health, weapon: selfSnap.weapon, ammo: selfSnap.ammo, reserve: zombieRoom ? zombieUi.reserve(selfSnap.weapon) : spareOf(storeUi.latest, selfSnap.weapon) ?? undefined, armor: zombieRoom ? (zombieUi.latest?.armor ?? 0) / ZOMBIE_ARMOR_MAX : storeUi.armorShare, reloading: selfSnap.reloading, driving: (driving !== 0 && !drivingBy()) || !!gunnerGun, car: ownSnap && !isCoastalGun(ownSnap) ? Math.max(0, Math.min(1, ownSnap.health / VEHICLE_HEALTH)) : undefined, wanted: selfSnap.wanted, fuel: own && !isSub(own) && !isDestroyer(own) && !isCoastalGun(own) ? fuelOf(own) : undefined, pump: own && !isSub(own) && !isDestroyer(own) && !isCoastalGun(own) ? fuelSiteAt(own, isBoat(own))?.name : undefined, helm: own && isDestroyer(own) ? helmView(own) : undefined, depth: own && isSub(own) ? subDepth(own) : undefined, owned: selfSnap.owned, scoped, scopeZoom: scoped && ads?.zooms ? scope.magnification : undefined, breath: scope.breath / BREATH_HOLD, winded: scope.winded > 0, touchScope: touchUi, sights: (atEye && !scoped && adsK > 0.85) || !!mortarAimNow || !!droneNow, detonate: input.detonateMode && input.touch.charges && !touchUi, mortar: mortarAimNow ? { range: mortarAimNow.range, flight: mortarAimNow.flight, blocked: !mortarAimNow.clear, ready: input.mortarReady, reloading: selfSnap.reloading || selfSnap.ammo <= 0, edge: mortarAimNow.edge, refused: !!mortarAimNow.warn && mortarAimNow.clear, touch: !!touchUi } : input.mortarMode ? { carried: true, range: 0, flight: 0, touch: !!touchUi } : undefined, himars: laying ? { state: !himarsAimNow ? 'stowed' : !himarsAimNow.clear ? 'blocked' : !himarsAimNow.laid ? 'laying' : 'ready', range: himarsAimNow?.range, flight: himarsAimNow?.flight, rounds: podRounds === 0 && localTick >= salvoLoaded ? SALVO_ROCKETS : podRounds, load: podRounds === 0 && localTick < salvoLoaded ? 1 - Math.max(0, salvoLoaded - localTick) / HIMARS_RELOAD_TICKS : (podRounds || SALVO_ROCKETS) / SALVO_ROCKETS } : undefined, cash: selfSnap.cash, sport: hoops.isPlaying(playerId) || volley.isPlaying(playerId), swimming: !!self && inWater(self), air: self?.air !== undefined ? self.air / BREATH : undefined, scooter: predictor?.state?.scooter ? batteryShare(predictor.state) : undefined, scuba: self?.scuba ? { left: tankOf(self) / SCUBA_TANK, seconds: tankOf(self) } : undefined, underwater: murk, spear: !!predictor?.state && !predictor.state.vehicle && canSpearfish(predictor.state), rod: rodReady(), speedo: own && !isAircraft(own) && !isDestroyer(own) && !isCoastalGun(own) ? { speed: own.speed, top: topSpeedOf(own), unit: speedUnit } : undefined, flight: instruments });
     // The weapon selector: on foot everything, in a seat the window weapons, off where the hands or keys are busy.
     {
       const me = predictor?.state;
@@ -8314,7 +8337,8 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
         react = seatReaction(hit.push, !!st.dead, t, hit.car % 2 ? 1 : -1);
         if (!st.dead && t > HIT_REACTION_TIME) seatHits.delete(id);
       } else if (hit) seatHits.delete(id);
-      seatAvatar(avatar, st.seat, m, st.steer, st.roof, st.dead, react);
+      const pilot = cockpitPose && id === playerId && st.vid === driving ? jetCockpit?.controls.seat : undefined;
+      seatAvatar(avatar, pilot ?? st.seat, m, st.steer, st.roof, st.dead, react);
       // Our own head is shrunk away at the table: the camera is in it.
       if (stool && id === playerId) setHeadShown(avatar, false);
       // So is it with the drive-by camera right behind it (#778), and back once the camera pulls out again.
@@ -8653,9 +8677,11 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       face.scale.setScalar(0.001);
     } else if (hideCapsule) body.visible = false;
     try {
+      if (cockpitPose) jetCockpit?.maskLocal(body, ownAircraft);
       if (loading.finished) render();
       else spawnReady = backgroundPipelines.drawReady(render);
     } finally {
+      if (cockpitPose) jetCockpit?.restore();
       if (face) face.scale.copy(faceScale);
       else if (hideCapsule) body.visible = true;
     }
@@ -8737,6 +8763,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     input.dispose();
     touchControls?.dispose();
     unmountStats?.();
+    jetCockpit?.dispose();
     aircraftPanel.dispose();
     hud.dispose();
     lockHud.dispose();

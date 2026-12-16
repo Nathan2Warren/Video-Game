@@ -128,11 +128,25 @@ const CSS = `
 .ac-wpn div i{margin-left:auto;font-style:normal;opacity:.7}
 .ac-wpn div.fire{border-color:#ffb02a;background:rgba(80,50,0,.55)}.ac-wpn div.lock{border-color:#ff3b30;color:#ff7a70}
 .ac-hint{position:fixed;right:calc(env(safe-area-inset-right) + 24px);bottom:calc(env(safe-area-inset-bottom) + 128px);font-size:10px;letter-spacing:.1em;opacity:.65;display:none}
+@media (pointer:fine){
+.ac-card.cockpit{z-index:12;background:rgba(7,14,19,.96)}
+.ac-wpn.cockpit{min-width:0;bottom:auto;top:calc(env(safe-area-inset-top) + 174px)}
+.ac-wpn.cockpit div{font-size:10px;padding:3px 6px;gap:6px}
+.ac-hint.cockpit{bottom:auto;top:calc(env(safe-area-inset-top) + 260px);opacity:1;white-space:pre-line;line-height:1.6;text-align:right}
+}
+@media (pointer:fine) and (max-height:650px){
+.ac-card.cockpit{font-size:12px;line-height:1.25}
+.ac-card.cockpit .r{padding:1px 0}
+}
+@media (pointer:fine) and (min-width:1520px) and (max-height:800px){
+.ac-card.cockpit{left:calc(env(safe-area-inset-left) + 190px)}
+}
 @media (pointer:coarse){.ac-card,.ac-hint{display:none!important}.ac-wpn{right:50%;transform:translateX(50%);bottom:auto;top:calc(env(safe-area-inset-top) + 14px);flex-direction:row;min-width:0}}
 `;
 
 export interface AircraftPanelState {
   kind: AircraftKind;
+  cockpit?: boolean;
   hover: boolean;
   /** Left mouse (gun) and right mouse (rockets) held. */
   gun: boolean;
@@ -158,13 +172,14 @@ export class AircraftPanel {
   private hint = document.createElement('div');
   private shownKind: AircraftKind | null = null;
   private shownHover = false;
+  private cockpit = false;
   private hideAt = 0;
   private pinned = false;
   private wpnKey = '';
   private onKey = (e: KeyboardEvent): void => {
     if (e.code !== 'KeyH' || !this.shownKind || e.repeat) return;
     this.pinned = !this.pinned;
-    this.hideAt = this.pinned ? Infinity : performance.now() + SHOW_MS;
+    this.hideAt = this.pinned ? Infinity : this.cockpit ? 0 : performance.now() + SHOW_MS;
     this.card.classList.remove('fade');
     this.card.classList.toggle('on', this.pinned || performance.now() < this.hideAt);
   };
@@ -195,7 +210,8 @@ export class AircraftPanel {
     }
     const now = performance.now();
     const card = controlsFor(s.kind, s.hover);
-    if (this.shownKind !== s.kind || this.shownHover !== s.hover) {
+    if (this.shownKind !== s.kind || this.shownHover !== s.hover || this.cockpit !== !!s.cockpit) {
+      this.cockpit = !!s.cockpit;
       // A new aircraft shows the card; the jet switching between hover and its wings shows it again with the new keys.
       const fresh = this.shownKind !== s.kind;
       this.shownKind = s.kind;
@@ -205,7 +221,15 @@ export class AircraftPanel {
       this.card.classList.remove('fade');
       this.card.innerHTML = `<h4>${card.title} · CONTROLS</h4>${card.rows.map(([k, w]) => `<div class="r${k === 'LMB' || k === 'RMB' || k === 'X' ? ' w' : ''}"><b>${k}</b><span>${w}</span></div>`).join('')}<p>${card.note} H hides this.</p>`;
       if (fresh) this.wpn.innerHTML = card.weapons.map((w) => { const badge = weaponBadge(w.key, s.kind, this.touch); return `<div data-k="${w.key}">${badge === w.name ? '' : `<b>${badge}</b>`}${w.name}<i>∞</i></div>`; }).join('');
-      this.card.classList.add('on');
+      if (this.cockpit) {
+        this.card.insertAdjacentHTML('beforeend', '<div class="r"><b>B</b><span>Hold to see through the jet</span></div>');
+        if (s.hover) this.card.insertAdjacentHTML('beforeend', '<div class="r"><b>Alt / Option</b><span>Hold to look around</span></div>');
+      }
+      this.card.classList.toggle('cockpit', this.cockpit);
+      this.card.classList.toggle('on', !this.cockpit || this.pinned);
+      this.wpn.classList.toggle('cockpit', this.cockpit);
+      this.hint.classList.toggle('cockpit', this.cockpit);
+      this.hint.textContent = this.cockpit ? 'ALT  LOOK   ·   B  VISOR\nH  CONTROLS' : 'H  CONTROLS';
       this.wpn.classList.add('on');
       this.hint.style.display = 'block';
       this.wpnKey = '';
