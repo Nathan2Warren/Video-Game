@@ -24,6 +24,7 @@ export function load() {
     import('./record-essex-house').then((m) => m.hero),
     import('./record-fillmore').then((m) => m.hero),
     import('./record-hispaniola').then((m) => m.hero),
+    import('./record-kent').then((m) => m.hero),
     import('./record-kill-your-idol').then((m) => m.hero),
     import('./record-leslie').then((m) => m.hero),
     import('./record-lincoln-theatre').then((m) => m.hero),

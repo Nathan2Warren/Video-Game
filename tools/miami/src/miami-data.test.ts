@@ -352,11 +352,12 @@ describe('Miami landmarks', () => {
         expect(norm(l.gameName), l.key).not.toBe(norm(l.realName));
       }
       const banned: Record<string, RegExp> = {
-        crescent: /crescent/i, shelborne: /shelborne/i, sagamore: /sagamore/i, fillmore: /fillmore/i,
+        kent: /kent/i, crescent: /crescent/i, shelborne: /shelborne/i, sagamore: /sagamore/i, fillmore: /fillmore/i,
         'waldorf-towers': /waldorf/i, tiffany: /tiffany/i, wolfsonian: /wolfsonian/i, edison: /edison/i,
       };
       for (const [key, re] of Object.entries(banned)) expect(lm(key).gameName, key).not.toMatch(re);
       // The new parodies (proposed by #1333, the owner may veto: docs/miami/approximations.md).
+      expect(lm('kent')).toMatchObject({ gameName: 'The Kant', gameNamePending: null });
       expect(lm('crescent').gameName).toBe('The Cressent');
       expect(lm('shelborne').gameName).toBe('The Shellborne');
       expect(lm('sagamore').gameName).toBe('The Sagamoor');

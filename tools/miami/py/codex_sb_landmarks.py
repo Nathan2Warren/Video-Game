@@ -586,6 +586,10 @@ def apply_items(items: list[dict], doc: dict | None = None, shipped: bool = Fals
     by["raleigh"].update(status2026="under_renovation", statusEvidenceDate="2026-12-10",
                         statusSources=["https://www.miamiandbeaches.com/getmedia/d76f30f6-3519-40b8-8fe8-48269a9cb73d/2026_Jan_5_pipeline.pdf"],
                         appearance="existing", appearanceSource="spec-decision")
+    # Also refresh the original packet row during an incremental #1261 regeneration.
+    if shipped and "kent" in by:
+        from landmarks import DECO_NAMES
+        by["kent"].update(gameName=DECO_NAMES["Kent Hotel"], gameNamePending=None)
     for s in doc["supplements"]:
         e = by[s["key"]]
         e["measuredRoofM"], e["measuredRoofYear"] = s["measuredRoofM"], s["measuredRoofYear"]

@@ -26,6 +26,7 @@ export const MIAMI_PLACE_ROWS: readonly MiamiPlaceRow[] = [
   ["nationale","landmark","hotel","The Nationale","Miami: The Nationale, 1677 Collins Avenue","Art Deco hotel",[271.6,-1909.4],[209.9,-1921.6],[271.6,-1909.4]],
   ["rally","landmark","hotel","The Rally","Miami: The Rally, 1775 Collins Avenue","Art Deco hotel",[280.4,-2112.9],[250.1,-2128.9],[280.4,-2113]],
   ["wobster","landmark","landmark","The Wobster","Miami: The Wobster, 1220 Collins Avenue","shop",[41.4,-955],[61.5,-931.6],[41.4,-955]],
+  ["kant","landmark","hotel","The Kant","Miami: The Kant, 1131 Collins Avenue","Art Deco hotel",[88.5,-856.8],[69.4,-881.4],[88.5,-856.8]],
   ["marlon","landmark","hotel","The Marlon","Miami: The Marlon, 1200 Collins Avenue","Art Deco hotel",[36.9,-925.2],[54.8,-901.6],[36.9,-925.2]],
   ["deacon","landmark","hotel","The Deacon","Miami: The Deacon, 720 Ocean Drive","Art Deco hotel",[24.7,-277.2],[55.6,-258.9],[24.7,-277.2]],
   ["congrats","landmark","hotel","The Congrats","Miami: The Congrats, 1036 Ocean Drive","Art Deco hotel",[107.7,-715.4],[126.4,-691.6],[107.7,-715.4]],

@@ -4079,6 +4079,15 @@
      "files": [
       "facades/essex-house.json"
      ]
+    },
+    {
+     "title": "The Kant footprint via Overture, facade design estimated in game",
+     "author": "OpenStreetMap contributors",
+     "license": "ODbL 1.0",
+     "url": "https://www.openstreetmap.org/way/640953799",
+     "files": [
+      "facades/kent.json"
+     ]
     }
    ]
   },

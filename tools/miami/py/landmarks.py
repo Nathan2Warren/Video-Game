@@ -48,6 +48,7 @@ DECO_NAMES = {
     "Raleigh Hotel": "The Rally",
     "The Webster": "The Wobster",
     "Marlin Hotel": "The Marlon",
+    "Kent Hotel": "The Kant",
     "Beacon Hotel": "The Deacon",
     "Congress Hotel": "The Congrats",
     # Codex handoff-2 South Beach additions (#1333). Decided in docs/PLAN.md's Deco table, except the four marked
@@ -111,7 +112,7 @@ DECO_NAMES = {
     "News Cafe": "Views Cafe",
 }
 # Packet landmarks the Deco table lacks: named in their landmark ticket.
-SB_PENDING = {"Kent Hotel": "MI6"}   # the three MI13 venues were named by the nightlife table (#1334)
+SB_PENDING: dict[str, str] = {}
 
 # Public buildings keep their real names (spec 8 "Names").
 PUBLIC = {"Freedom Tower", "Stephen P. Clark Center"}
