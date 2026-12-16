@@ -10,7 +10,6 @@ export const OCEAN_DRIVE_FRONTAGE: readonly { key: string; buildingId: string }[
   { key: 'od-w255402104', buildingId: 'sb-w255402104' },
   { key: 'od-w255402136', buildingId: 'sb-w255402136' },
   { key: 'od-w255402166', buildingId: 'sb-w255402166' },
-  { key: 'mangos', buildingId: 'sb-w255402204' },
   { key: 'od-w255402236', buildingId: 'sb-w255402236' },
   { key: 'od-w337803266', buildingId: 'sb-w337803266' },
   { key: 'od-w380861902', buildingId: 'sb-w380861902' },
