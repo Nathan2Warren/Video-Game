@@ -3100,6 +3100,16 @@ About 39 m of the centre line of OSM w1225121659 passes through the game's solid
 
 Along Biscayne Boulevard, six points move east by up to 2.5 m to pass behind the bus stop and clear the trunks on the road side. Both endpoints, the source map, the building outlines and the positions of the street furniture are unchanged.
 
+### North bank of the Miami River
+
+The NOAA CUSP edge between packet-local (−5847.90, 530.34) and (−5729.90, 531.79) leaves about 9 cm beside dt-w995059089. Clipping OSM w387368664 to that edge removed 47.5 m of the Riverwalk. The game moves the two ends of the edge 1.9 m south. The rebuilt Downtown ring stays within 1.91 m of CUSP, inside the 2 m limit. The source coast, terrain surveys, bridge decks and podium footprints are unchanged.
+
+The [237 m walk](bayfront-park.md#following-the-north-bank) from w995059088 to w464455068 uses an estimated 1.6 m strip through the gaps beside the two podiums. Its bends clear the trees and lamp posts and keep the junction under Brickell Avenue Bridge. The rest of w387368664 keeps its mapped 2.5 m width. These are game clearances, not surveyed walkway dimensions.
+
+The lamps and palms stay on the two original runs of w387368664. Their river ends follow the intersections with the source bank at x = −5812.4 and −5765.0. Extending the fixture rows through the new narrow passage would put posts in its centre.
+
+The new land mask affects three height tiles. Six estimates of wall height on the north bank use the remaining samples in the strip 2–6 m inland. No measured wall heights change. In the offline wall audit, 19 additional vertex checks touch a cell with no elevation data. Treat those wall heights as unverified.
+
 ### Torch of Friendship
 
 The [State Archives of Florida](https://floridamemory.com/items/show/87557) record an 18 ft obelisk and a curved wall 40 ft long and 8 ft high. The game keeps the column at 5.49 m, the wall at 2.44 m and its existing twelve straight sections spanning 12 m. The [Smithsonian survey](https://www.si.edu/es/object/torch-friendship-sculpture%3Asiris_ari_302196) identifies concrete, coral stone and bronze and describes a conical torch above the column. The bronze cup widens to an estimated 0.55 m radius beneath the flame at 6.10 m. The seven stone courses and warm light fading down the shaft are estimates. The game keeps the flame lit.

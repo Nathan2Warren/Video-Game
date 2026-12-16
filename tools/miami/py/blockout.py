@@ -164,6 +164,26 @@ def street_points(item):
             + points[north:west + 1] + [frame.placed_pair(x, z) for x, z in detour] + points[east:])
 
 
+def riverwalk_sections(points, width):
+    """Split w387368664 at the path west of Brickell Avenue Bridge.
+
+    The source's last 237 m fit between the solid podiums and the river only
+    as a narrower walk. Keep the joins, including the path under the bridge,
+    and pass inland of the lamp and tree rows. See miami/approximations.md.
+    """
+    west = points.index(list(frame.placed_pair(-5931.12, 507.01)))
+    bridge = points.index(list(frame.placed_pair(-5841.68, 527.86)), west + 1)
+    if points[-1] != list(frame.placed_pair(-5700.69, 516.28)):
+        raise ValueError("recheck the Riverwalk join at the Bayfront approach")
+    upriver = [(-5928.2, 507.3), (-5918.5, 512.4), (-5912, 515.3), (-5908, 516.9),
+               (-5903.7, 518.4), (-5897, 518.4), (-5890, 518.8), (-5870, 521.9), (-5847.7, 525.5)]
+    downriver = [(-5812.8, 531.1), (-5806.5, 531.8), (-5786.7, 531.9), (-5774, 531.5),
+                 (-5766.5, 530.5), (-5756, 530.1), (-5738, 529.2), (-5715, 520.4), (-5703, 515.6)]
+    route = [points[west], *(frame.placed_pair(x, z) for x, z in upriver), points[bridge],
+             *(frame.placed_pair(x, z) for x, z in downriver), points[-1]]
+    return [(LineString(points[:west + 1]), width), (LineString(route), 1.6)]
+
+
 def qring(coords, closed=True):
     """Coordinates to decimetres, repeats (and the closing point) dropped."""
     q = []
@@ -446,14 +466,17 @@ def main(check: bool = False) -> int:
             keep.append((t, 1.0))
         if gone:
             cut["bridge" if it.get("bridgeAt") else "tunnel"] += 1
-        pieces = [substring(line, a, b, normalized=True) for a, b in keep if b - a > 1e-6]
+        if it.get("osm") == "w387368664" and not gone:
+            pieces = riverwalk_sections(it["points"], it["widthM"])
+        else:
+            pieces = [(substring(line, a, b, normalized=True), it["widthM"]) for a, b in keep if b - a > 1e-6]
         kind = 1 if it["class"] in PAVING else 0
         # The same paving continues to the 17th Street turn, where the next OSM way begins.
         # Keep the 6 m section north of 14th Place at its recorded width.
         if kind and (it.get("name") == "Lummus Park Boardwalk" or it.get("osm") == "w150750994"):
             kind = 2
-        width = round(it["widthM"] / QUANT)
-        for piece in pieces:
+        for piece, metres in pieces:
+            width = round(metres / QUANT)
             if piece.geom_type != "LineString" or piece.length < MIN_LINE:
                 continue
             on = lines(piece.intersection(built))

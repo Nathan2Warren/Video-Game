@@ -3,7 +3,7 @@ import { uniform } from 'three/tsl';
 import { Matrix4, PerspectiveCamera, Ray, Triangle, Vector3 } from 'three/webgpu';
 import { inflateRawSync } from 'node:zlib';
 import { resolve } from 'node:path';
-import { aimHeight, CITY_WITH_BASE, miamiBaseY, miamiGroundY, miamiToWorld, resolvePlace, SHOULDER_OFFSET } from '@game/shared';
+import { aimHeight, CITY_WITH_BASE, DOWNTOWN_MIAMI, miamiBaseY, miamiCoastReady, miamiGroundY, miamiToWorld, polygonDistance, resolvePlace, SHOULDER_OFFSET } from '@game/shared';
 import { MIAMI_BLOCKOUT_DATA } from '@game/shared/miami-blockout';
 import { blockoutBuildingAt, decodeBlockout, prismRings } from '@game/shared/miami-blockout-code';
 import { MIAMI_LAMP_SPECS, MIAMI_MAP_USES, PointGrid, readMiamiFurniture, readMiamiLamps, readMiamiMap, readMiamiTable, readMiamiTrees, SegGrid } from '@game/shared/miami-tables';
@@ -17,6 +17,37 @@ import { pepperColours, pepperFans } from './pepper-fountain';
 import { curvedRows } from './smooth-outline';
 import { ZOOM_RANGES } from '../camera-zoom';
 import { orbitPosition } from '../orbit-camera';
+
+let cachedObstacles: PointGrid | undefined;
+async function streetObstacles() {
+  if (cachedObstacles) return cachedObstacles;
+  const obstacles = new PointGrid(4);
+  for (const [id, read] of [['miami/trees', readMiamiTrees], ['miami/lamps', readMiamiLamps], ['miami/furniture', readMiamiFurniture]] as const) {
+    const source = MIAMI_TABLES.find((table) => table.id === id)!;
+    const file = readMiamiTable(writeMiamiTable(source.build(resolve(import.meta.dirname, '../../../..'))));
+    const records = await read(file, async (bytes) => inflateRawSync(bytes));
+    for (let i = 0; i < records.count; i++) obstacles.add(records.x[i]!, records.z[i]!);
+  }
+  cachedObstacles = obstacles;
+  return obstacles;
+}
+
+/** Centre of the rendered paving, including the curves between the source points. */
+function* pathSamples(street: number, spacing: number) {
+  const d = decodeBlockout(MIAMI_BLOCKOUT_DATA);
+  const first = d.streetStart[street]!, last = d.streetStart[street + 1]! - 1;
+  for (let p = first; p < last; p++) {
+    const rows = curvedRows(d.streetXz, p, first, last, d.streetWidth[street]! / 2);
+    const centres = rows.map(([[x, z], [u, v]]) => [(x + u) / 2, (z + v) / 2] as const);
+    for (let i = 1; i < centres.length; i++) {
+      const [x, z] = centres[i - 1]!, [u, v] = centres[i]!;
+      const length = Math.hypot(u - x, v - z);
+      const n = Math.max(1, Math.ceil(length / spacing));
+      for (let j = 0; j < n; j++) yield { x: x + (u - x) * j / n, z: z + (v - z) * j / n, step: length / n };
+    }
+  }
+  yield { x: d.streetXz[last * 2]!, z: d.streetXz[last * 2 + 1]!, step: 0 };
+}
 
 describe('Bayfront drawing', () => {
   it('keeps the Chopin Plaza path clear of the hotel and street furniture and crosses service lanes briefly', async () => {
@@ -35,13 +66,7 @@ describe('Bayfront drawing', () => {
     expect(d.streetKind[s]).toBe(1);
     expect(d.streetWidth[s]).toBe(2.5);
     const half = d.streetWidth[s]! / 2;
-    const obstacles = new PointGrid(4);
-    for (const [id, read] of [['miami/trees', readMiamiTrees], ['miami/lamps', readMiamiLamps], ['miami/furniture', readMiamiFurniture]] as const) {
-      const source = MIAMI_TABLES.find((table) => table.id === id)!;
-      const file = readMiamiTable(writeMiamiTable(source.build(resolve(import.meta.dirname, '../../../..'))));
-      const records = await read(file, async (bytes) => inflateRawSync(bytes));
-      for (let i = 0; i < records.count; i++) obstacles.add(records.x[i]!, records.z[i]!);
-    }
+    const obstacles = await streetObstacles();
     const roads = new SegGrid(16);
     d.streetKind.forEach((kind, street) => {
       if (kind !== 0) return;
@@ -51,30 +76,38 @@ describe('Bayfront drawing', () => {
       }
     });
     let crossing = 0, longest = 0;
-    for (let p = d.streetStart[s]!; p < d.streetStart[s + 1]! - 1; p++) {
-      const rows = curvedRows(d.streetXz, p, d.streetStart[s]!, d.streetStart[s + 1]! - 1, half);
-      const centres = rows.map(([[x, z], [u, v]]) => [(x + u) / 2, (z + v) / 2] as const);
-      for (let i = 1; i < centres.length; i++) {
-        const [x, z] = centres[i - 1]!, [u, v] = centres[i]!;
-        const length = Math.hypot(u - x, v - z);
-        const n = Math.max(1, Math.ceil(length / 0.5));
-        for (let j = 0; j < n; j++) {
-          const px = x + (u - x) * j / n, pz = z + (v - z) * j / n;
-          const b = blockoutBuildingAt(d, px, pz, half + 0.5);
-          expect(b, d.ids[b]).toBe(-1);
-          expect(obstacles.any(px, pz, half + 0.5), `street furniture near ${px}, ${pz}`).toBe(false);
-          crossing = roads.near(px, pz).some((k) => roads.clearance(k, px, pz) < 0) ? crossing + length / n : 0;
-          longest = Math.max(longest, crossing);
-        }
-      }
+    for (const { x, z, step } of pathSamples(s, 0.5)) {
+      const b = blockoutBuildingAt(d, x, z, half + 0.5);
+      expect(b, d.ids[b]).toBe(-1);
+      expect(obstacles.any(x, z, half + 0.5), `street furniture near ${x}, ${z}`).toBe(false);
+      crossing = roads.near(x, z).some((k) => roads.clearance(k, x, z) < 0) ? crossing + step : 0;
+      longest = Math.max(longest, crossing);
     }
     // A driveway crossing is about 4 m. The old bend ran along the asphalt for 47 m.
     expect(longest).toBeLessThan(8);
   });
 
-  it.each([[1024, 576], [640, 480]])('frames the fountain and keeps the five roofs clear of the minimap at %i × %i', (width, height) => {
+  it('keeps the Riverwalk on land between the Bayfront approach and the path west of Brickell Avenue Bridge', async () => {
+    expect(miamiCoastReady()).toBe(true);
+    const d = decodeBlockout(MIAMI_BLOCKOUT_DATA);
+    const at = (i: number, p: { x: number; z: number }) => Math.hypot(d.streetXz[2 * i]! - p.x, d.streetXz[2 * i + 1]! - p.z) < 0.08;
+    const west = miamiToWorld(-5931.12, 507.01), east = miamiToWorld(-5700.69, 516.28);
+    const street = d.streetKind.findIndex((kind, i) => kind === 1 && at(d.streetStart[i]!, west) && at(d.streetStart[i + 1]! - 1, east));
+    expect(street, 'w387368664 was split at the seawall').toBeGreaterThanOrEqual(0);
+    const half = d.streetWidth[street]! / 2;
+    expect(half).toBeCloseTo(0.8);
+    const obstacles = await streetObstacles();
+    for (const { x, z } of pathSamples(street, 0.25)) {
+      const where = `Riverwalk near ${x}, ${z}`;
+      expect(polygonDistance(DOWNTOWN_MIAMI.outline!, x, z), where).toBeLessThan(-half);
+      expect(blockoutBuildingAt(d, x, z, half), where).toBe(-1);
+      expect(obstacles.any(x, z, half), where).toBe(false);
+    }
+  });
+
+  function checkSkyline(place: string, buildings: string[], width: number, height: number) {
     const field = shippedGround(resolve(import.meta.dirname, '../../../../assets/miami/ground'));
-    const { x, z, yaw, pitch } = resolvePlace(CITY_WITH_BASE, 'bayfront-skyline')!;
+    const { x, z, yaw, pitch } = resolvePlace(CITY_WITH_BASE, place)!;
     const target = { x: x + Math.cos(yaw) * SHOULDER_OFFSET, y: miamiGroundY(x, z, field) + aimHeight({}), z: z - Math.sin(yaw) * SHOULDER_OFFSET };
     const eye = orbitPosition(target, yaw, pitch!, ZOOM_RANGES.foot.base, 0.3);
     const camera = new PerspectiveCamera(60, width / height, 0.1, 2000);
@@ -83,9 +116,7 @@ describe('Bayfront drawing', () => {
     camera.updateMatrixWorld();
     const d = decodeBlockout(MIAMI_BLOCKOUT_DATA);
     const screen = (u: number, y: number, v: number) => new Vector3(u, y, v).project(camera);
-    const fountain = miamiToWorld(...PEPPER);
-    expect(Math.abs(screen(fountain.x, 1.6, fountain.z).x)).toBeLessThan(0.03);
-    for (const id of ['dt-w375937493', 'dt-w587693106', 'dt-w463472254', 'dt-w1105389913']) {
+    for (const id of buildings) {
       const b = d.ids.indexOf(id);
       expect(b).toBeGreaterThanOrEqual(0);
       const base = miamiBaseY(d, b, field);
@@ -97,10 +128,25 @@ describe('Bayfront drawing', () => {
           expect(Math.hypot(dx, dy), id).toBeGreaterThan(58);
           expect(Math.abs(roof.x), id).toBeLessThan(0.95);
           expect(Math.abs(roof.y), id).toBeLessThan(0.95);
+          expect(roof.z, id).toBeGreaterThan(-1);
           expect(roof.z, id).toBeLessThan(1);
         }
       }
     }
+    return { screen, eye, field };
+  }
+
+  it.each([[1024, 576], [640, 480]])('frames the fountain and keeps the five roofs clear of the minimap at %i × %i', (width, height) => {
+    const { screen } = checkSkyline('bayfront-skyline', ['dt-w375937493', 'dt-w587693106', 'dt-w463472254', 'dt-w1105389913'], width, height);
+    const fountain = miamiToWorld(...PEPPER);
+    expect(Math.abs(screen(fountain.x, 1.6, fountain.z).x)).toBeLessThan(0.03);
+  });
+
+  it.each([[1024, 576], [768, 432], [640, 480]])('frames the Brickell roofs from the north bank with the camera above the paving at %i × %i', (width, height) => {
+    const { eye, field } = checkSkyline('bayfront-riverwalk', ['bk-w296968436', 'bk-w296968437', 'bk-w296968438', 'bk-w300491451'], width, height);
+    // Looking up brings the camera close to the pavement behind the player.
+    expect(eye.y - miamiGroundY(eye.x, eye.z, field)).toBeGreaterThan(0.08);
+    expect(blockoutBuildingAt(decodeBlockout(MIAMI_BLOCKOUT_DATA), eye.x, eye.z, 0.3)).toBe(-1);
   });
 
   it('seats the flame in a flared cup and keeps the empty place in the curved row of plaques', () => {

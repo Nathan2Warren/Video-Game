@@ -37,11 +37,17 @@ To reach the north bank, keep the bay on your left, follow the waterfront around
 
 The inland route via Chopin Plaza is about 1.05 km each way. At the south exit turn right. Cross the service lane onto the park side, follow the path west past the hotel corner, then cross back. Turn left at Biscayne Boulevard and pass behind the bus stop with the palms on your right. Both walks meet at the same jog toward the river. For a shorter check, start at `?at=-854,-7936.1,1.57` and follow the paving west.
 
+### Following the north bank
+
+Start at `?at=bayfront-riverwalk&time=14` or `?at=bayfront-riverwalk&time=22` to look up at the Brickell skyline. The seawall hides the water from this low angle. To look upriver along the water, use `?at=-1180,-7680,1.93` or turn right, lower the camera and follow the glass frontage with the river on your left. The fork is about 146 m from the skyline view.
+
+For the Riverwalk, stay beside the water at the end of w995059088. Follow the narrow paving between the podiums and the seawall, pass under Brickell Avenue Bridge and continue to the short spur by the water (w464455068). The spur is about 237 m west along the path. Turn back here for a 2.50 km loop from the north pier via Chopin Plaza and back along the waterfront. See the [shoreline and paving estimates](approximations.md#north-bank-of-the-miami-river).
+
 ### Continuing across the Miami River
 
 At the end of w995059088, turn right onto the short path between the towers (w465520734). Walk north to SE 4th Street, turn left and follow the sidewalk west. Cross at the north end of Brickell Avenue Bridge to its west sidewalk and turn south. Follow the bend onto the Brickell bank. For the return, retrace the crossing and take the waterfront path back to the park.
 
-This loop from the north pier is about 2.95 km. The direct route west beside EPIC is interrupted where the mapped Riverwalk extends beyond the game's land. The SE 4th Street turn avoids that gap.
+This loop from the north pier is about 2.95 km. The SE 4th Street turn leads to the bridge deck. The Riverwalk stays on the north bank below it.
 
 ## Ground on first arrival
 

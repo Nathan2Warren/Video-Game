@@ -172,6 +172,24 @@ def encode(q):
     return d
 
 
+def riverwalk_edge(ring):
+    """Leave room for w387368664 between the north bank and the Downtown podium.
+
+    The 118 m CUSP edge passes within 9 cm of dt-w995059089. Move its two ends
+    1.9 m towards the river, inside the 2 m coast tolerance. Keep edge indices
+    intact for the seawall openings in the crossing and mooring tables.
+    """
+    def index(x, z):
+        return ring.index(tuple(round(v / QUANT) for v in frame.placed_pair(x, z)))
+
+    ends = [index(-5847.9, 530.34), index(-5729.9, 531.79)]
+    if abs(ends[0] - ends[1]) != 1:
+        raise ValueError("recheck Riverwalk clearance against the new Downtown coast")
+    for i in ends:
+        x, z = ring[i]
+        ring[i] = (x, z + round(1.9 / QUANT))
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--plot")
@@ -247,6 +265,9 @@ def main():
     out = []
     for name, kind, src, p in lands:
         q = quantise(p)
+        if name == "Downtown Miami":
+            riverwalk_edge(q)
+            src += " + 1.9 m Riverwalk clearance"
         qp = Polygon([(x * QUANT, z * QUANT) for x, z in q])
         if not qp.is_valid:
             raise SystemExit(f"{name}: invalid after quantising: {shapely.validation.explain_validity(qp)}")

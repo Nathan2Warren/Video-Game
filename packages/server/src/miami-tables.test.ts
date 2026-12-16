@@ -188,6 +188,46 @@ describe('Miami data tables on the server (#1551)', () => {
     }
   });
 
+  it('starts on foot at the Riverwalk bend looking across the river to Brickell', async () => {
+    const room = new Room(undefined, { ...quiet, miamiTables: new MiamiTables(assets) });
+    try {
+      await room.prepareStart('bayfront-riverwalk');
+      const start = room.startAt('bayfront-riverwalk')!;
+      expect(start).toMatchObject({ ...miamiToWorld(-5564.39, 464.89), exact: true, sea: false });
+      const brickell = miamiToWorld(-5735, 650);
+      expect(start.yaw).toBeCloseTo(Math.atan2(start.x - brickell.x, start.z - brickell.z), 5);
+      const player = room.addPlayer(start);
+      const dx = -Math.sin(start.yaw), dz = -Math.cos(start.yaw);
+      let pos: { x: number; z: number } = start;
+      for (let i = 0; i < 40; i++) pos = room.sim.physics.moveCharacter(player.id, dx * 0.1, dz * 0.1);
+      expect(Math.hypot(pos.x - start.x - dx * 4, pos.z - start.z - dz * 4)).toBeLessThan(0.1);
+    } finally {
+      room.dispose();
+    }
+  });
+
+  it('walks both ways between the north-bank podium and the river without hitting the seawall', async () => {
+    const room = new Room(undefined, { ...quiet, miamiTables: new MiamiTables(assets) });
+    try {
+      // The narrowest part of w387368664. Keep both ends inside the 12 m loaded on join.
+      const mid = miamiToWorld(-5796.6, 531.85);
+      const link = [mid.x, mid.z].join(',');
+      await room.prepareStart(link);
+      const start = room.startAt(link)!;
+      expect(start).toMatchObject({ exact: true, sea: false });
+      const player = room.addPlayer(start);
+      let pos: { x: number; z: number } = start;
+      for (const end of [-9, 9, 0]) {
+        const dx = end + mid.x > pos.x ? 0.1 : -0.1;
+        const steps = Math.round(Math.abs(mid.x + end - pos.x) / 0.1);
+        for (let i = 0; i < steps; i++) pos = room.sim.physics.moveCharacter(player.id, dx, 0);
+        expect(Math.hypot(pos.x - mid.x - end, pos.z - mid.z)).toBeLessThan(0.12);
+      }
+    } finally {
+      room.dispose();
+    }
+  });
+
   it('walks onto the first amphitheater row from the low end of the apron', async () => {
     const tables = new MiamiTables(assets);
     const room = new Room(undefined, { ...quiet, miamiTables: tables });

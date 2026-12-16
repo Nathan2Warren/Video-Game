@@ -75,6 +75,8 @@ const CARRIAGEWAY_MARGIN = 0.25;
 const MIN_RUN = 6;
 /** Sampling step along a street (m). */
 const STEP = 1;
+/** A mapped street within this distance of the drawn centreline counts as drawn. */
+const DRAWN_REACH = 0.6;
 
 /** One lamp: a post (or a wall lantern, or a string of lights across the street). World metres. */
 export interface MiamiLamp {
@@ -220,6 +222,15 @@ export class SegGrid {
     const s = this.segs;
     return segDistance(x, z, s[i * 5]!, s[i * 5 + 1]!, s[i * 5 + 2]!, s[i * 5 + 3]!) - s[i * 5 + 4]!;
   }
+}
+
+/** On the north bank the paving bends inland of the original fixture rows.
+ * Keep placing along the source frontage, except where it crossed the CUSP
+ * edge. The new 1.6 m walk through that gap has no room for posts or palms. */
+export function riverwalkFixtureRow(street: MiamiLampStreet, x: number, reach: number): boolean | undefined {
+  if (street.osm !== 'w387368664') return undefined;
+  if (x < miamiToWorld(-5931.12, 507.01).x || x > miamiToWorld(-5700.69, 516.28).x) return undefined;
+  return x < miamiToWorld(-5812.4, 530.8).x + reach || x > miamiToWorld(-5765, 531.4).x - reach;
 }
 
 /** Minimum clear half-width through the park (#1446). The narrow sand tracks have walkable shoulders.
@@ -440,7 +451,7 @@ export function miamiLampPoses(input: MiamiLampInput): MiamiLamp[] {
     }
   }
   const onDrawn = (x: number, z: number): boolean => {
-    for (const i of drawn.near(x, z)) if (drawn.clearance(i, x, z) < 0.6) return true;
+    for (const i of drawn.near(x, z)) if (drawn.clearance(i, x, z) < DRAWN_REACH) return true;
     return false;
   };
   const inCarriageway = (x: number, z: number): boolean => {
@@ -549,7 +560,8 @@ export function miamiLampPoses(input: MiamiLampInput): MiamiLamp[] {
     const L = line.length;
     for (let t = 0; t <= L + 1e-9; t += STEP) {
       const q = line.at(Math.min(t, L));
-      const ok = onDrawn(q.x, q.z) && (paved || !nearJunction(q.x, q.z));
+      const drawnHere = riverwalkFixtureRow(s, q.x, DRAWN_REACH) ?? onDrawn(q.x, q.z);
+      const ok = drawnHere && (paved || !nearJunction(q.x, q.z));
       if (ok && start < 0) start = t;
       if ((!ok || t + STEP > L + 1e-9) && start >= 0) {
         const end = ok ? Math.min(t, L) : t - STEP;

@@ -4,7 +4,7 @@ import type { MiamiBlockout } from './blockout';
 import { MiamiFurnitureIndex, type MiamiStreetFurnitureTable } from './furniture';
 import { miamiToWorld } from './frame';
 import { MIAMI_CELL, miamiCellKey, miamiCellOf, tileAt, tileKey, tileOf } from './grid';
-import { compassOf, Footprints, lampSeed, Line, lummusPassages, MIAMI_DRIVABLE, MIAMI_LAMP_KERB_SETBACK, northBeachwalkClearance, PointGrid, SegGrid, type MiamiLampStreet } from './street-lights';
+import { compassOf, Footprints, lampSeed, Line, lummusPassages, MIAMI_DRIVABLE, MIAMI_LAMP_KERB_SETBACK, northBeachwalkClearance, PointGrid, riverwalkFixtureRow, SegGrid, type MiamiLampStreet } from './street-lights';
 import type { MiamiDeckIndex } from './deck-clear';
 import { MIAMI_GROUND_DATUM } from './ground';
 import { oceanDriveKerbOffset, oceanDriveWestClearance } from './ocean-drive-street';
@@ -525,7 +525,7 @@ export function miamiTreePoses(input: MiamiTreeInput): MiamiTree[] {
       const pit = (station: number, setback = MIAMI_TREE_KERB_SETBACK) => {
         if (station < 0 || station >= L) return;
         const q = line.at(station);
-        if (!centreDrawn(q.x, q.z)) return;
+        if (!(riverwalkFixtureRow(s, q.x, half) ?? centreDrawn(q.x, q.z))) return;
         const nx = -q.dz * side.sign;
         const nz = q.dx * side.sign;
         const kerb = oceanDriveKerbOffset(s.id, q.x, q.z, nx, nz);

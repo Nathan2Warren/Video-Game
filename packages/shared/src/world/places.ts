@@ -143,6 +143,8 @@ export const PLACES: readonly PlaceSpec[] = [
   { id: 'bayfront-skyline', name: 'Miami: Bayfront Park skyline', poi: 'miami-pepper-fountain', from: [35, 6], pitch: 0.19 },
   // Outer corner of Bayfront's north pier loop (w301237011). Look down the deck toward the river mouth.
   { id: 'bayfront-river', name: 'Miami: Bayfront Park toward the Miami River', ...mi(-5264.67, -155.38), look: MIAMI_SPOTS.miamiRiver, pitch: 0.08 },
+  // The bend where the walk from Bayfront turns upriver (w995059088). Look across the water to Brickell.
+  { id: 'bayfront-riverwalk', name: 'Miami: Brickell skyline from the north bank', ...mi(-5564.39, 464.89), look: mi(-5735, 650), pitch: 0.335 },
   // MI3's true-scale blockout (every building as plain massing at its real height; docs/MIAMI-ISLAND.md phase MI3).
   // Ocean Drive at 8th Street, on the Lummus Park side, looking north up the drive past the hotels.
   { id: 'ocean-drive', name: 'Miami: Ocean Drive at 8th Street', ...MIAMI_SPOTS.oceanDrive, look: mi(103, -500) },
