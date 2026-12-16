@@ -798,10 +798,25 @@ const END_WALL_MAX_M = 26;
 function resolveShafts(inp: ShaftInputs): TowerShaft[] {
   const partSpec = (part: string | undefined) => (part ? inp.spec?.parts?.find((p) => p.partId === part) : undefined);
   for (const p of inp.spec?.parts ?? []) if (!inp.prisms.some((x) => x.p.part?.id === p.partId)) throw new Error(`${inp.what}: shaft part ${p.partId} is not a prism above the podium`);
+  // OSM can give a rooftop enclosure the same base as the shaft beneath it (Vizcayne).
+  // Only attach unnamed, low plant entirely inside one explicitly modelled shaft.
+  // Keep the blockout's original foot for massing. Only the exposed cap needs a skin.
+  const hosts = inp.prisms.filter(({ p }) => partSpec(p.part?.id));
+  const enclosures = new Set<number>();
   const groups = new Map<string, { p: TowerPrism; from: number }[]>();
   for (const x of inp.prisms) {
     const part = x.p.part?.id;
-    const key = part && (partSpec(part) || inp.rows.has(part)) ? part : '';
+    let key = part && (partSpec(part) || inp.rows.has(part)) ? part : '';
+    if (!key && part) {
+      const below = hosts.filter(({ p }) =>
+        p.top >= x.from && x.p.top > p.top && x.p.top - p.top <= 8.5 &&
+        x.p.ring.every(([u, v]) => pointInRing(p.ring, u, v))
+      );
+      if (below.length === 1) {
+        key = below[0]!.p.part!.id;
+        enclosures.add(x.p.k);
+      }
+    }
     (groups.get(key) ?? groups.set(key, []).get(key)!).push(x);
   }
   const out: TowerShaft[] = [];
@@ -822,7 +837,7 @@ function resolveShafts(inp: ShaftInputs): TowerShaft[] {
     // The main prism: the one with the most in it (plant on a roof stands higher, and is not it). The floor lines start
     // where it does and land on its roof.
     const volume = (x: { p: TowerPrism; from: number }): number => prismArea(x.p) * (x.p.top - x.from);
-    const main = prisms.reduce((a, x) => (volume(x) > volume(a) ? x : a));
+    const main = prisms.find((x) => part && x.p.part?.id === part) ?? prisms.reduce((a, x) => (volume(x) > volume(a) ? x : a));
     const roofM = take('roofM', spec.roofM, () => [main.p.top, main.p.source === 'lidar-2021' ? 'measured' : main.p.source === 'published' ? 'published' : 'estimated']);
     const fromM = take('fromM', spec.shaftFromM, () => {
       const tier = inp.tiers.find((t) => Math.abs(t.y1 - main.from) < 0.01);
@@ -882,7 +897,7 @@ function resolveShafts(inp: ShaftInputs): TowerShaft[] {
     const faces = prisms.map(({ p, from }) => {
       const frames = edgeFrames(p.ring);
       const height = p.top - from;
-      const plant = (height <= 8.5 && from >= 0.5 * roofM) || (prismArea(p) < 0.12 * big && from >= 0.8 * roofM);
+      const plant = enclosures.has(p.k) || (height <= 8.5 && from >= 0.5 * roofM) || (prismArea(p) < 0.12 * big && from >= 0.8 * roofM);
       const longest = Math.max(...frames.map((f) => f.len));
       return frames
         .map((f): ShaftFace => {

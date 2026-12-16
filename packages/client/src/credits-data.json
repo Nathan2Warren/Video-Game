@@ -3793,11 +3793,15 @@
       "transit.json",
       "photo-register.json",
       "photo-credits.json",
+      "towers/100-biscayne.json",
+      "towers/50-biscayne.json",
       "towers/brickell-city-centre.json",
       "towers/four-seasons.json",
       "towers/icon-brickell-viceroy.json",
       "towers/miamicentral.json",
+      "towers/one-biscayne-tower.json",
       "towers/panorama-tower.json",
+      "towers/vizcayne-north-tower.json",
       "tower-table.json"
      ]
     },

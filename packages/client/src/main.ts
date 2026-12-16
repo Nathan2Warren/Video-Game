@@ -4001,8 +4001,10 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       // A place link (?at=) starts a fresh character facing what's there: look the same way.
       if (join.at && !hello.resumed) {
         const place = resolvePlace(layout, join.at);
-        if (place) input.yaw = place.yaw;
-        else {
+        if (place) {
+          input.yaw = place.yaw;
+          if (place.pitch !== undefined) input.pitch = place.pitch;
+        } else {
           // Real Miami's listed places (landmarks, venues, marinas, parks) load with their own chunk.
           // Turn only if the player hasn't looked round meanwhile and is still in this world (no late camera snap).
           const at = join.at;

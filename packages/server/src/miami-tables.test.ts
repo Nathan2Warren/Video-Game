@@ -4,6 +4,7 @@ import { join, resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { initPhysics, miamiGroundY, miamiToWorld, resolvePlace, TICK_DT, tileAt, tileKey, tileOf, MIAMI_TILE } from '@game/shared';
 import { shippedGround } from '../../shared/src/world/miami/shipped-ground.fixture';
+import { PEPPER } from '@game/shared/miami-bayfront';
 import { buildMiamiTables } from '../../../tools/assets/src/miami/build';
 import { MiamiTables, miamiTablesDir } from './miami-tables';
 import { Room } from './room';
@@ -107,6 +108,65 @@ describe('Miami data tables on the server (#1551)', () => {
       expect(store.size).toBe(0);
     } finally {
       for (const r of [...open]) drop(r);
+    }
+  });
+
+  it('keeps the fountain and baywalk walkable when the blockout loads before Downtown', async () => {
+    const tables = new MiamiTables(assets);
+    const room = new Room(undefined, { ...quiet, miamiTables: tables });
+    try {
+      await room.miami.ready();
+      expect(tables.groundField.tiles.size).toBe(0);
+      await room.prepareStart('bayfront-skyline');
+      const start = room.startAt('bayfront-skyline')!;
+      expect(start).toMatchObject({ exact: true, sea: false });
+      // Joins build only the first 12 m immediately. The middle of the
+      // fountain is 37 m away and streams in during the first second.
+      const player = room.addPlayer(start);
+      for (let i = 0; i < Math.round(1 / TICK_DT); i++) room.step();
+      const physics = room.sim.physics;
+      const surface = (x: number, z: number) => {
+        const p = miamiToWorld(x, z);
+        return 3 - physics.surfaceRay(p.x, 3, p.z, 0, -1, 0, 5)!.t;
+      };
+      const [x, z] = PEPPER;
+      const floor = surface(x, z);
+      expect(floor).toBeGreaterThan(0.8);
+      expect(surface(x + 23.9, z) - floor).toBeCloseTo(0.42, 2);
+      const bank = miamiToWorld(-5329.5, 70.6);
+      expect(surface(-5329.5, 70.6)).toBeGreaterThan(miamiGroundY(bank.x, bank.z, tables.groundField) + 0.044);
+      let at: { x: number; y: number } = start;
+      for (let i = 0; i < 88; i++) at = physics.moveCharacter(player.id, 0.1, 0);
+      expect(Math.abs(at.x - start.x - 8.8)).toBeLessThan(0.15);
+      expect(at.y).toBeGreaterThan(0.7);
+    } finally {
+      room.dispose();
+    }
+  });
+
+  it('walks onto the first amphitheater row from the low end of the apron', async () => {
+    const tables = new MiamiTables(assets);
+    const room = new Room(undefined, { ...quiet, miamiTables: tables });
+    try {
+      const angle = -5 * Math.PI / 180;
+      const at = (r: number) => miamiToWorld(-5429.76 + Math.sin(angle) * r, -136.66 - Math.cos(angle) * r);
+      const p = at(15), end = at(18.6);
+      const link = [p.x.toFixed(3), p.z.toFixed(3)].join(',');
+      await room.prepareStart(link);
+      const start = room.startAt(link)!;
+      expect(start).toMatchObject({ exact: true, sea: false });
+      const player = room.addPlayer(start);
+      let pos: { x: number; y: number; z: number } = start;
+      for (let i = 0; i < 45; i++) {
+        const dx = end.x - pos.x, dz = end.z - pos.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist < 0.1) break;
+        pos = room.sim.physics.moveCharacter(player.id, 0.1 * dx / dist, 0.1 * dz / dist);
+      }
+      expect(Math.hypot(end.x - pos.x, end.z - pos.z)).toBeLessThan(0.1);
+      expect(pos.y - start.y).toBeGreaterThan(0.4);
+    } finally {
+      room.dispose();
     }
   });
 

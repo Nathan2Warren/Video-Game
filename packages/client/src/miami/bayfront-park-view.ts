@@ -18,13 +18,14 @@ import {
 import { miamiToWorld, WATER_LEVEL, type MiamiGroundField } from '@game/shared';
 import { decodeBlockout } from '@game/shared/miami-blockout-code';
 import { MIAMI_BLOCKOUT_DATA } from '@game/shared/miami-blockout';
-import { parkSteps, BayfrontBuilder, PEPPER, TORCH } from '@game/shared/miami-bayfront';
+import { parkSteps, BayfrontBuilder, PEPPER, pepperLevels, TORCH } from '@game/shared/miami-bayfront';
 import { groundPieces } from '@game/shared/miami-ground';
 import { districtMapId, MIAMI_MAP_USES, readMiamiMap, type MiamiMapLayer } from '@game/shared/miami-tables';
 import { arcMesh, geyserMesh, GRAVITY, mirrorWaterMaterial, type Arc, type Geyser } from '../fountain-water';
 import { MarineGrowth } from '../water/marine-growth';
 import { lampGeometry } from './miami-lamps-view';
 import { marketView } from './bayside-market-view';
+import { pepperColours, pepperFans } from './pepper-fountain';
 import { browserInflate, MiamiTablesClient } from './miami-tables';
 import type { District } from './district';
 
@@ -151,7 +152,7 @@ export class BayfrontParkView {
 
   private water(b: BayfrontBuilder, low: boolean): void {
     const center = miamiToWorld(...PEPPER),
-      y = b.ground(...PEPPER) + 0.33;
+      y = pepperLevels(b).water;
     const jet = (r: number, i: number, n: number) => {
       const a = (i * Math.PI * 2) / n;
       return { x: r * Math.cos(a), z: r * Math.sin(a) };
@@ -182,28 +183,34 @@ export class BayfrontParkView {
     const p = positionGeometry.xz;
     const r = length(p);
     const t = time.mul(2.4);
-    const band = (radius: number) => smoothstep(0.85, 0.05, r.sub(radius).abs());
+    const colours = pepperColours();
+    const band = (radius: number) => float(1).sub(smoothstep(0.05, 0.85, r.sub(radius).abs()));
     const wall = band(5.4).add(band(13.8)).add(band(21.4));
     const water = mirrorWaterMaterial({
       slope: vec2(sin(p.x.mul(4).add(t)), cos(p.y.mul(3.9).sub(t)))
         .mul(0.045)
         .add(p.div(r.max(0.1)).mul(sin(r.mul(6).sub(t.mul(2))).mul(0.057))),
-      foam: band(2).mul(0.45).add(band(13.8).mul(0.25)),
-      uplight: mix(float(0.06), float(1), smoothstep(8, 0, r)),
-      wall: wall.mul(2.7),
+      foam: band(2).mul(0.45).add(band(14.12).mul(0.25)).add(wall.mul(0.12)),
+      uplight: mix(float(1), float(0.06), smoothstep(0, 8, r)),
+      uplightTint: colours.centre,
+      wall: wall.mul(2.3),
+      wallTint: mix(colours.centre, colours.edge, smoothstep(5.4, 21.4, r)),
       night: this.night,
       deep: [0.025, 0.195, 0.22],
     });
     const pool = new THREE.Mesh(new THREE.CircleGeometry(23.44, 96).rotateX(-Math.PI / 2), water);
-    for (const [i, mesh] of [pool, geyserMesh(jets, low, this.night), arcMesh(arcs, low, this.night)].entries()) {
-      mesh.name = ['pepper-water', 'pepper-jets', 'pepper-arcs'][i]!;
+    const plumes = geyserMesh(jets, low, this.night, colours.centre);
+    const arches = arcMesh(arcs, low, this.night, colours.edge);
+    const fans = pepperFans(low, this.night, colours);
+    for (const [i, mesh] of [pool, plumes, arches, fans].entries()) {
+      mesh.name = ['pepper-water', 'pepper-jets', 'pepper-arcs', 'pepper-fans'][i]!;
       mesh.position.set(center.x, y, center.z);
       mesh.frustumCulled = true;
       mesh.geometry.computeBoundingSphere();
       mesh.geometry.boundingSphere!.radius += 3;
       mesh.renderOrder = i + 1;
       if (mesh.material instanceof THREE.Material) mesh.material.forceSinglePass = true;
-      this.add(mesh, i === 2 ? 210 : 370);
+      this.add(mesh, mesh === fans ? 150 : mesh === arches ? 210 : 370);
     }
   }
 

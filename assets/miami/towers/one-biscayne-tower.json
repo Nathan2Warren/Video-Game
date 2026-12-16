@@ -1,0 +1,31 @@
+{
+ "key": "one-biscayne-tower",
+ "buildingId": "dt-w375937493",
+ "frame": "packet-local",
+ "podium": {
+  "kind": "parking",
+  "screen": "ribs",
+  "colours": { "wall": "#d3d0c6", "trim": "#e0dfda", "glass": "#384e60", "screen": "#bebdb8", "canopy": "#dcd9ce" }
+ },
+ "shaft": {
+  "use": { "value": "office", "provenance": "published" },
+  "floors": { "value": 39, "provenance": "published", "note": "ICRI restoration article and OSM pt-w994074733." },
+  "skin": {
+   "pattern": { "value": "fins", "provenance": "estimated" },
+   "mullionM": { "value": 1.52, "provenance": "estimated" },
+   "bandM": { "value": 0.94, "provenance": "estimated" },
+   "finM": { "value": 3.04, "provenance": "estimated" },
+   "depthM": { "value": 0.8, "provenance": "estimated" }
+  },
+  "colours": { "value": { "frame": "#e6e3da", "spandrel": "#344657" }, "provenance": "estimated" },
+  "glassTint": { "value": "#3e576b", "provenance": "estimated" }
+ },
+ "provenance": {
+  "heights": "Use the measured 133.79 m office roof and the existing 31.38 m clear-area garage control. No change to the survey or the blockout.",
+  "look": "Pale vertical ribs against dark glass. Spacing, projection, screen, spandrels and colours are estimates. No new rooftop equipment or signage."
+ },
+ "refs": {
+  "construction": "https://www.icri.org/wp-content/uploads/2024/04/CRBNovDec13-OneBiscayneTower.pdf#page=1",
+  "exterior": "https://s3.us-east-2.amazonaws.com/media.myelisting.com/listings/8/187873/onebiscaynetowersublease2020-834-ZoE.pdf#page=1"
+ }
+}

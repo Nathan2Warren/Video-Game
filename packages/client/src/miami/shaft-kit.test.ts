@@ -14,6 +14,23 @@ const LANDMARKS = (JSON.parse(readFileSync(resolve(import.meta.dirname, '../../.
 const d = decodeBlockout(MIAMI_BLOCKOUT_DATA);
 const index = new Map(d.ids.map((id, b) => [id, b]));
 
+it('skins only the exposed parts of the two Vizcayne enclosures and keeps windows below the roof', () => {
+  const entry = MIAMI_TOWERS.find((e) => e.id === 'dt-w1105389913')!;
+  const stats = new ShaftBuilder().add(d, index.get(entry.id)!, entry, 0);
+  expect(stats.shafts).toHaveLength(2);
+  for (const { walls, floors } of stats.shafts) {
+    const cap = walls.filter((w) => w.style === ShaftStyle.Solid);
+    expect(cap).toHaveLength(16);
+    for (const w of cap) {
+      expect(w.from).toBeCloseTo(floors.roofM);
+      expect(w.top - w.from).toBeCloseTo(3.2, 0);
+    }
+    const windows = walls.filter((w) => w.style === ShaftStyle.Ribbon);
+    expect(windows).toHaveLength(4);
+    for (const w of windows) expect(w.top).toBeCloseTo(floors.roofM);
+  }
+});
+
 /** A test footprint: a 42 m by 24 m slab from 20 m (its podium's roof) to 120 m, its long faces the ones with depth. */
 const RING: [number, number][] = [[0, 0], [42, 0], [42, 24], [0, 24]];
 const prism = (faces = 'FPFP'): ShaftPrism => ({ rings: [RING], from: 20, top: 120, raised: false, faces });

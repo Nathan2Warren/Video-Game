@@ -1,0 +1,70 @@
+{
+ "key": "vizcayne-north-tower",
+ "buildingId": "dt-w1105389913",
+ "frame": "packet-local",
+ "podium": {
+  "kind": "parking",
+  "screen": "louvres",
+  "colours": { "wall": "#d7d7cf", "trim": "#eeeeea", "glass": "#577f8b", "screen": "#a4b5b8", "canopy": "#e6e4df" },
+  "tiers": [
+   { "part": "base", "kind": "residential", "upper": "screen", "roof": "pool" },
+   { "part": "pt-w1105389916", "kind": "residential", "upper": "solid" },
+   { "part": "pt-w1105389917", "kind": "residential", "upper": "glazed" }
+  ],
+  "faces": [
+   { "facing": 71, "ground": "L", "upper": "glazed" },
+   { "facing": 0, "ground": "R" },
+   { "facing": 0, "rank": 1, "ground": "R", "upper": "glazed" },
+   { "facing": 180, "ground": "L", "upper": "glazed" },
+   { "facing": 180, "rank": 1, "ground": "R", "upper": "glazed" },
+   { "facing": 180, "rank": 2, "ground": "P" }
+  ],
+  "features": [
+   { "type": "canopy", "facing": 71, "at": 0.79, "w": 11, "y": 5.05, "out": 3.1, "thick": 0.38, "shape": "flat", "text": "244" },
+   { "type": "canopy", "facing": 180, "at": 0.26, "w": 15, "y": 4.5, "out": 3.2, "shape": "glass" }
+  ]
+ },
+ "shaft": {
+  "parts": [
+   {
+    "partId": "pt-w463472263",
+    "type": { "value": "podium-setback", "provenance": "estimated" },
+    "use": { "value": "residential", "provenance": "published" },
+    "floors": { "value": 49, "provenance": "published", "note": "landmarks.json, vizcayne-north-tower" },
+    "skin": {
+     "pattern": { "value": "ribbon", "provenance": "estimated" },
+     "mullionM": { "value": 1.75, "provenance": "estimated" },
+     "bandM": { "value": 0.27, "provenance": "estimated" },
+     "depthM": { "value": 1.65, "provenance": "estimated" },
+     "rail": { "value": "glass", "provenance": "published" }
+    },
+    "colours": { "value": { "frame": "#eeeeea", "spandrel": "#e3e8e5" }, "provenance": "estimated" },
+    "glassTint": { "value": "#608995", "provenance": "estimated" }
+   },
+   {
+    "partId": "pt-w463472270",
+    "type": { "value": "podium-setback", "provenance": "estimated" },
+    "use": { "value": "residential", "provenance": "published" },
+    "floors": { "value": 49, "provenance": "published", "note": "landmarks.json, vizcayne-south-tower" },
+    "skin": {
+     "pattern": { "value": "ribbon", "provenance": "estimated" },
+     "mullionM": { "value": 1.75, "provenance": "estimated" },
+     "bandM": { "value": 0.27, "provenance": "estimated" },
+     "depthM": { "value": 1.65, "provenance": "estimated" },
+     "rail": { "value": "glass", "provenance": "published" }
+    },
+    "colours": { "value": { "frame": "#eeeeea", "spandrel": "#e3e8e5" }, "provenance": "estimated" },
+    "glassTint": { "value": "#608995", "provenance": "estimated" }
+   }
+  ]
+ },
+ "provenance": {
+  "heights": "One record for the block. The north and south towers rise from the same 37.35 m podium (pt-w1105389914). NOAA 2021 LiDAR roof and crown controls are 165.16 and 168.32 m for the north, 164.95 and 168.15 m for the south. Both measured roofs exceed the published 164 m.",
+  "look": "Retail on three frontages, lower lofts, shared pool deck and glass balcony rails. The kit approximates the staggered balconies with continuous pale bands. Blue-green tints, spacing, projection, canopy positions and deck treatment are estimates."
+ },
+ "refs": {
+  "retail": "https://res.cloudinary.com/jll-global-hirise/image/upload/v1550633841/prod/listing/brochures/vizcayne_etzgwd.pdf#page=2",
+  "balconies": "https://www.luisgarciagroup.com/downtown-miami/vizcayne-condos/",
+  "towers": "https://commons.wikimedia.org/wiki/File:Vizcayne-Everglades_on_the_Bay_north_and_south_towers.JPG"
+ }
+}

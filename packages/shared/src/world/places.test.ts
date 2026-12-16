@@ -21,6 +21,15 @@ describe('place links', () => {
     expect(resolvePlace(CITY_WITH_BASE, 'bayfront-park')).toMatchObject({ x, z, yaw, sea: false });
   });
 
+  it('looks inland across Pepper Fountain from the waterfront plaza', () => {
+    const view = resolvePlace(CITY_WITH_BASE, 'bayfront-skyline')!;
+    const fountain = miamiToWorld(-5369.86, 62.1);
+    expect(view).toMatchObject({ x: fountain.x + 35, z: fountain.z + 12, sea: false });
+    expect(view.yaw).toBeCloseTo(Math.atan2(35, 12));
+    expect(view.pitch).toBeGreaterThan(0);
+    expect(resolvePlace(CITY_WITH_BASE, 'bayfront-park')!.pitch).toBeUndefined();
+  });
+
   it('accepts the short Brickell perf link at the same position and heading', () => {
     expect(resolvePlace(CITY_WITH_BASE, 'brickell')).toEqual(placeStart(CITY_WITH_BASE, 'brickell-ave'));
   });

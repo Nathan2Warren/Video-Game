@@ -1,0 +1,50 @@
+{
+ "key": "50-biscayne",
+ "buildingId": "dt-w587693106",
+ "frame": "packet-local",
+ "podium": {
+  "kind": "parking",
+  "screen": "ribs",
+  "colours": { "wall": "#e9e5da", "trim": "#ce8664", "glass": "#648592", "screen": "#a8b2b6", "canopy": "#f5f0e7" },
+  "tiers": [
+   { "part": "base", "kind": "residential", "upper": "screen", "roof": "pool" }
+  ],
+  "faces": [
+   { "facing": 270, "ground": "P" },
+   { "facing": 90, "ground": "L", "upper": "glazed" },
+   { "facing": 180, "rank": 1, "ground": "R", "upper": "glazed" },
+   { "facing": 0, "rank": 1, "ground": "R", "upper": "glazed" }
+  ],
+  "features": [
+   { "type": "canopy", "facing": 90, "w": 66, "y": 5.75, "out": 3.75, "thick": 0.52, "shape": "flat", "columns": 10, "text": "50" }
+  ]
+ },
+ "shaft": {
+  "parts": [
+   {
+    "partId": "pt-w398246362",
+    "type": { "value": "chamfer-slab", "provenance": "estimated" },
+    "use": { "value": "residential", "provenance": "published" },
+    "floors": { "value": 55, "provenance": "published", "note": "landmarks.json, 50-biscayne" },
+    "skin": {
+     "pattern": { "value": "ribbon", "provenance": "estimated" },
+     "mullionM": { "value": 2.15, "provenance": "estimated" },
+     "bandM": { "value": 0.44, "provenance": "estimated", "note": "Broad pale slab edges in the facade row." },
+     "depthM": { "value": 2.25, "provenance": "estimated" },
+     "rail": { "value": "glass", "provenance": "estimated" }
+    },
+    "colours": { "value": { "frame": "#e9e5da", "spandrel": "#e9e5da" }, "provenance": "estimated" },
+    "glassTint": { "value": "#7f9da8", "provenance": "estimated", "note": "Both colours from the illustrative landmark swatches." }
+   }
+  ]
+ },
+ "provenance": {
+  "heights": "NOAA 2021 LiDAR 33.30 m podium (pt-w463472273) and 168.05 m main roof (pt-w398246362). The 168.86 m published architectural height is a cap, not a measured roof.",
+  "look": "Broad pale balcony bands above a raised pool deck. The park-facing podium has a colonnade and glazing with screened parking behind. Warm trim suggests the colour of its decorated columns. Canopy, column count, balcony sizes and podium palette are estimates. The kit does not reproduce the murals or curved roof trim."
+ },
+ "refs": {
+  "slab": "https://commons.wikimedia.org/wiki/File:50_Biscayne_20100707.jpg",
+  "columns": "https://elpasospeak.com/wp-content/uploads/2017/11/downtownhighrise.pdf#page=42",
+  "frontage": "https://images1.showcase.com/d2/2mb8QJ42Gy6TW6REd7hu_0moeBeH3Bp1hc3vizOBCM0/document.pdf#page=4"
+ }
+}

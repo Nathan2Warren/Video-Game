@@ -56,6 +56,8 @@ export interface PlaceSpec {
   look?: { readonly x: number; readonly z: number };
   /** A fixed heading instead of `look` (radians, the player's yaw). */
   yaw?: number;
+  /** Initial camera elevation in radians for a fresh place link. */
+  pitch?: number;
   /** Starts swimming at the surface: a dive spot or open water. */
   sea?: boolean;
 }
@@ -65,6 +67,7 @@ export interface PlaceStart {
   x: number;
   z: number;
   yaw: number;
+  pitch?: number;
   sea: boolean;
   /** The place's id, or '' for coordinates. */
   id: string;
@@ -136,6 +139,8 @@ export const PLACES: readonly PlaceSpec[] = [
   // north up the beach (on the sand east of the hotels: the MI3 blockout's buildings stand where MI1's slab was bare).
   { ...MIAMI_SPAWNS[0], id: 'miami', name: 'Miami (South Beach, Ocean Drive and 5th)', look: MIAMI_START_LOOK },
   { ...MIAMI_SPAWNS[1], id: 'bayfront-park', name: 'Miami (Downtown, Bayfront Park)' },
+  // The waterfront plaza, clear of the oak canopy. Look back across the fountain to the boulevard.
+  { id: 'bayfront-skyline', name: 'Miami: Bayfront Park skyline', poi: 'miami-pepper-fountain', from: [35, 12], pitch: 0.11 },
   // MI3's true-scale blockout (every building as plain massing at its real height; docs/MIAMI-ISLAND.md phase MI3).
   // Ocean Drive at 8th Street, on the Lummus Park side, looking north up the drive past the hotels.
   { id: 'ocean-drive', name: 'Miami: Ocean Drive at 8th Street', ...MIAMI_SPOTS.oceanDrive, look: mi(103, -500) },
@@ -301,7 +306,7 @@ export function placeStart(layout: BlockLayout, id: string, pois = mapPois(layou
   }
   if (x === undefined || z === undefined) return null;
   const yaw = spec.yaw ?? (look && Math.hypot(look.x - x, look.z - z) > 0.01 ? yawTowards(x, z, look.x, look.z) : 0);
-  return { x, z, yaw, sea: spec.sea === true, id };
+  return { x, z, yaw, ...(spec.pitch === undefined ? {} : { pitch: spec.pitch }), sea: spec.sea === true, id };
 }
 
 /** How far inside the sea's walls (m) a coordinate start must be. */

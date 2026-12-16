@@ -61,7 +61,7 @@ export function graniteMaterial(o: { gold: F; solid: F; uplight: F; wall: F; nig
  * a Fresnel term, lets the granite and gold show through when you look straight down, and carries white `foam` where
  * water lands, with warm light rising through it after dark (`uplight`) and a cool glow along the walls (`wall`).
  */
-export function mirrorWaterMaterial(o: { slope: Node<'vec2'>; foam: F; uplight: F; wall: F; night: F; deep?: readonly [number, number, number] }): THREE.MeshBasicNodeMaterial {
+export function mirrorWaterMaterial(o: { slope: Node<'vec2'>; foam: F; uplight: F; wall: F; night: F; deep?: readonly [number, number, number]; uplightTint?: Node<'vec3'>; wallTint?: Node<'vec3'> }): THREE.MeshBasicNodeMaterial {
   const { slope, uplight, wall, night } = o;
   const n = normalize(vec3(slope.x.negate(), float(1), slope.y.negate()));
   const view = normalize(cameraPosition.sub(positionWorld));
@@ -78,8 +78,8 @@ export function mirrorWaterMaterial(o: { slope: Node<'vec2'>; foam: F; uplight: 
   const foamK = clamp(o.foam, 0, 1);
   const mat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false });
   mat.colorNode = mix(deep, sky, fresnel)
-    .add(vec3(1.0, 0.8, 0.5).mul(uplight.mul(night).mul(0.35)))
-    .add(vec3(0.2, 0.6, 0.65).mul(wall.mul(night).mul(0.25)))
+    .add((o.uplightTint ?? vec3(1.0, 0.8, 0.5)).mul(uplight.mul(night).mul(0.35)))
+    .add((o.wallTint ?? vec3(0.2, 0.6, 0.65)).mul(wall.mul(night).mul(0.25)))
     .add(vec3(1, 0.97, 0.9).mul(glint.mul(1.5)))
     .mul(float(1).sub(foamK))
     .add(mix(vec3(0.85, 0.9, 0.92), vec3(1.0, 0.88, 0.66), night).mul(foamK).mul(mix(float(1), float(0.55).add(uplight.mul(0.6)), night)));
@@ -92,7 +92,7 @@ export function mirrorWaterMaterial(o: { slope: Node<'vec2'>; foam: F; uplight: 
  * the crown frays into spray (holes in the opacity), and each column breathes up and down on its own rhythm. After
  * dark they're lit warm from below. One draw for all of them; never culled (the shader moves them).
  */
-export function geyserMesh(geysers: readonly Geyser[], lean: boolean, night: F): THREE.Mesh {
+export function geyserMesh(geysers: readonly Geyser[], lean: boolean, night: F, tint: Node<'vec3'> = vec3(1.0, 0.82, 0.55)): THREE.Mesh {
   const geos: THREE.BufferGeometry[] = [];
   const base: number[] = [];
   const info: number[] = [];
@@ -140,7 +140,7 @@ export function geyserMesh(geysers: readonly Geyser[], lean: boolean, night: F):
     0,
     0.85,
   );
-  mat.emissiveNode = mix(vec3(0.06, 0.07, 0.08), vec3(1.0, 0.82, 0.55).mul(float(1.3).sub(tv.mul(0.9))), night);
+  mat.emissiveNode = mix(vec3(0.06, 0.07, 0.08), tint.mul(float(1.3).sub(tv.mul(0.9))), night);
   const mesh = new THREE.Mesh(geo, mat);
   mesh.frustumCulled = false;
   return mesh;
@@ -156,7 +156,7 @@ export function arcAt(a: Arc, s: number): THREE.Vector3 {
  * streaks racing along them and a surge that rolls through them every few seconds. After dark they glow warm, lit from
  * the nozzle like fibre optics. One draw.
  */
-export function arcMesh(arcs: readonly Arc[], lean: boolean, night: F): THREE.Mesh {
+export function arcMesh(arcs: readonly Arc[], lean: boolean, night: F, tint: Node<'vec3'> = vec3(1.0, 0.8, 0.5)): THREE.Mesh {
   const geos: THREE.BufferGeometry[] = [];
   const phase: number[] = [];
   for (const a of arcs) {
@@ -176,7 +176,7 @@ export function arcMesh(arcs: readonly Arc[], lean: boolean, night: F): THREE.Me
   const rim = pow(float(1).sub(abs(dot(normalView, positionViewDirection))), 2);
   const mat = new THREE.MeshStandardNodeMaterial({ transparent: true, depthWrite: false, roughness: 0.04, metalness: 0 });
   mat.colorNode = vec3(0.88, 0.96, 1.0);
-  mat.emissiveNode = mix(vec3(0.14, 0.2, 0.24), vec3(1.0, 0.8, 0.5).mul(float(1.3).sub(along.mul(0.7))), night).mul(surge.mul(0.6).add(1));
+  mat.emissiveNode = mix(vec3(0.14, 0.2, 0.24), tint.mul(float(1.3).sub(along.mul(0.7))), night).mul(surge.mul(0.6).add(1));
   mat.opacityNode = smoothstep(0.0, 0.5, streak).mul(smoothstep(1.0, 0.6, streak)).mul(0.2).add(0.16).add(rim.mul(0.5)).mul(surge.mul(0.35).add(1))
     .mul(smoothstep(1.0, 0.9, along)).min(0.95);
   return new THREE.Mesh(geo, mat);

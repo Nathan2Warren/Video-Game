@@ -18,7 +18,7 @@ import {
 import { MIAMARINA_PIERS } from '../../../packages/shared/src/world/miami/marina-data';
 import { miamiToLocal } from '../../../packages/shared/src/world/miami/frame';
 
-type Use = { osm: string; outline: Plan[]; points: Plan[]; point: Plan; class: string };
+type Use = { osm: string; outline: Plan[]; holes?: Plan[][]; points: Plan[]; point: Plan; class: string };
 const land = readLocal<{ items: Use[] }>('landuse.json').items;
 const item = (id: string) => land.find((row) => row.osm === id)!;
 const d = decodeBlockout(MIAMI_BLOCKOUT_DATA);
@@ -62,6 +62,42 @@ describe('Downtown park #1468', () => {
       expect(ring).toHaveLength(row.outline.length);
       for (const [x, z] of row.outline) expect(Math.min(...ring.map(([u, v]) => Math.hypot(x - u, z - v)))).toBeLessThan(0.5);
     }
+  });
+
+  it('covers nearly 400 feet of paved walk with two illuminated eaves clear of the mapped trunks', () => {
+    const plaza = item('r10091151');
+    const trees = land.filter((o) => o.class === 'tree' && Math.hypot(o.point[0] + 5429.76, o.point[1] + 136.66) < 82);
+    let length = 0;
+    for (const { xyz, colors, glow, finish } of b.batches.values()) {
+      const at = (i: number): Plan => {
+        const p = miamiToLocal(xyz[i * 3]!, xyz[i * 3 + 2]!);
+        return [p.x, p.z];
+      };
+      // Each pair of inner and outer light strips brackets one span.
+      let inner: Plan[] = [];
+      for (let i = 0; i < colors.length; i++) {
+        if (colors[i] !== 0x287aff) continue;
+        expect(finish).toBe('stone');
+        expect(glow[i]).toBeGreaterThan(0);
+        const p = at(i), q = at(i + 1);
+        i += 3;
+        length += Math.hypot(q[0] - p[0], q[1] - p[1]) / 2;
+        if (!inner.length) {
+          inner = [p, q];
+          continue;
+        }
+        const plan = [...inner, q, p];
+        inner = [];
+        const x = plan.reduce((sum, v) => sum + v[0], 0) / 4;
+        const z = plan.reduce((sum, v) => sum + v[1], 0) / 4;
+        expect(polygonInside(plaza.outline, x, z)).toBe(true);
+        expect(plaza.holes!.some((hole) => polygonInside(hole, x, z))).toBe(false);
+        expect(trees.some((tree) => polygonInside(plan, ...tree.point))).toBe(false);
+      }
+      expect(inner).toHaveLength(0);
+    }
+    expect(length).toBeGreaterThan(118);
+    expect(length).toBeLessThan(122);
   });
 
   it('matches the mapped basin, the Torch monument and all seven piers with no duplicate marina deck', () => {

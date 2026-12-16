@@ -14,6 +14,7 @@
     "build": "pnpm assets && pnpm --filter @game/client build && pnpm --filter @game/server build",
     "assets": "pnpm --filter @game/assets build",
     "miami:hash": "pnpm --filter @game/miami hash",
+    "miami:bayfront": "pnpm --filter @game/miami exec tsx src/bayfront-ground.ts",
     "miami:lamps": "pnpm --filter @game/assets exec tsx ../miami/src/street-lights.ts",
     "miami:trees": "pnpm --filter @game/assets exec tsx ../miami/src/street-trees.ts",
     "miami:lummus": "pnpm --filter @game/assets exec tsx ../miami/src/lummus.ts",

@@ -78,8 +78,12 @@ export function shaftPrisms(d: MiamiBlockout, b: number, shaft: TowerShaft): Sha
     if (k >= count) return;
     const bottom = d.prismBottom[first + k]!;
     const top = d.prismTop[first + k]!;
+    // Some mapped rooftop enclosures continue down inside their host shaft.
+    // Clip only the solid skin, leaving the massing and physics prisms intact.
+    const faces = shaft.faces[i] ?? '';
+    if (shaft.part && from < shaft.roofM && top > shaft.roofM && /^S+$/.test(faces)) from = shaft.roofM;
     if (!(top > from + 1e-3)) return;
-    out.push({ rings: prismRings(d, first + k) as Pt[][], from, top, raised: bottom > 0 && from <= bottom + 0.05, faces: shaft.faces[i] ?? '' });
+    out.push({ rings: prismRings(d, first + k) as Pt[][], from, top, raised: bottom > 0 && from <= bottom + 0.05, faces });
   });
   return out;
 }

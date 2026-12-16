@@ -1,6 +1,9 @@
 import type { MiamiBlockout } from './blockout';
 import type { BlockoutPart } from './blockout-physics';
 import type { MiamiGroundField } from './ground';
+import { groundPackTileKey } from './ground-pack';
+import { MIAMI_TILE } from './grid';
+import { BAYFRONT_GROUND, BAYFRONT_GROUND_STEP } from './bayfront-ground-data';
 import { miamiToWorld, navd88ToGameY } from './frame';
 import { BayfrontBuilder, siteParts, type Plan, type Point3 } from './bayfront-shapes';
 import { DECK_TOP } from './marina';
@@ -20,9 +23,22 @@ const bronze = 0x965731;
 const iron = 0x3a5555;
 const concrete = 0xcbbda7;
 
+/** The DEM includes the depressed bowl. Use the surrounding plaza for the
+ * level basin, and carry the outer wall down to the lowest sample. */
+export function pepperLevels(b: BayfrontBuilder) {
+  let base = -Infinity, foot = Infinity;
+  for (let i = 0; i < 96; i++) {
+    const a = i * Math.PI / 48;
+    const y = b.ground(PEPPER[0] + BASIN_RADIUS * Math.cos(a), PEPPER[1] + BASIN_RADIUS * Math.sin(a));
+    base = Math.max(base, y);
+    foot = Math.min(foot, y);
+  }
+  return { base, foot: foot - 0.1, water: base + 0.33 };
+}
+
 function fountain(b: BayfrontBuilder): void {
   const [x, z] = PEPPER;
-  const base = b.ground(x, z);
+  const { base, foot } = pepperLevels(b);
   const arc = (i: number, r: number, h: number): Point3 => [
     x + Math.cos((i * Math.PI) / 48) * r,
     base + h,
@@ -34,9 +50,33 @@ function fountain(b: BayfrontBuilder): void {
       b.quad(arc(i, r, h), arc(i + 1, r, h), arc(i + 1, end, top), arc(i, end, top), tint, solid);
     }
   };
-  band(BASIN_RADIUS, -0.1, BASIN_RADIUS, 0.48, concrete);
+  band(BASIN_RADIUS, foot - base, BASIN_RADIUS, 0.48, concrete);
   band(BASIN_RADIUS, 0.48, 23.43, 0.48, cream);
   band(23.43, 0.48, 23.43, 0.06, 0x398487);
+  // The same shallow tiled floor and sloping approach under the rendering
+  // and the player controller, including where the DEM dips below sea level.
+  const approach = (i: number) => {
+    const inner = arc(i, BASIN_RADIUS, 0.08);
+    const outer = arc(i, 27.4, 0);
+    outer[1] = b.ground(outer[0], outer[2]) + 0.09;
+    // Follow the crest of the convex bank without introducing a dip on flatter stretches.
+    const course = (t: number): Point3 => {
+      const [u, , v] = arc(i, BASIN_RADIUS + (27.4 - BASIN_RADIUS) * t, 0);
+      return [u, Math.max(inner[1] + (outer[1] - inner[1]) * t, b.ground(u, v) + 0.13), v];
+    };
+    const skirt: Point3 = [outer[0], outer[1] - 0.18, outer[2]];
+    return [inner, course(1 / 3), course(2 / 3), outer, skirt] as const;
+  };
+  let near = approach(0);
+  for (let i = 0; i < 96; i++) {
+    const next = approach(i + 1);
+    b.face([[x, base + 0.06, z], arc(i + 1, 23.43, 0.06), arc(i, 23.43, 0.06)], [0, 1, 2], 0x277779);
+    b.quad(near[0], next[0], next[1], near[1], i % 4 ? 0xd7c6ac : 0xcab89f);
+    b.quad(near[1], next[1], next[2], near[2], i % 4 ? 0xe0d1ba : 0xd3c3a9);
+    b.quad(near[2], next[2], next[3], near[3], i % 4 ? 0xd7c6ac : 0xcab89f);
+    if (b.visual) b.quad(near[3], next[3], next[4], near[4], 0x998471, false);
+    near = next;
+  }
   if (!b.visual) return;
   // Travertine coping and a dark inset tile course above the waterline.
   band(24.42, 0.34, 24.42, 0.47, 0xefe2c8, false);
@@ -117,30 +157,63 @@ export function railing(b: BayfrontBuilder, a: Plan, end: Plan, y: number, color
 /** The north promenade passes behind two 5 m-deep waterfront kiosks. */
 export const walkWidth = (z: number) => 5 + 7 * Math.min(1, Math.max(0, (-90 - z) / 13));
 
+// Only the coping follows the seawall datum. The plaza behind it rises
+// toward Pepper Fountain, then dips again south of the bend. Sample both
+// sides of the border and the middle of the approach on each paving joint.
+function walkSection(b: BayfrontBuilder, [x, z]: Plan) {
+  const y = crest(z);
+  const w = walkWidth(z);
+  const land = (d: number, floor: number, lift = 0.13): Point3 =>
+    [x - d, Math.max(floor, b.ground(x - d, z) + lift), z];
+  const coping: Point3 = [x - 0.6, y, z];
+  const border = land(w, y);
+  const shoulder = land(w + 0.35, y);
+  const edge = land(w + 4, -Infinity, 0.1);
+  const mid = land(w + (0.35 + 4) / 2, (shoulder[1] + edge[1]) / 2);
+  const foot: Point3 = [edge[0], edge[1] - 0.22, z];
+  return { coping, border, shoulder, mid, edge, foot };
+}
+
+// The thin joint follows the same crossfall as the panel.
+function joint([x, y, z]: Point3, [u, h, v]: Point3, t: number): Point3 {
+  return [x + (u - x) * t, y + (h - y) * t + 0.008, z + (v - z) * t];
+}
+
 function baywalk(b: BayfrontBuilder): void {
   // The same shared corners on adjacent strips prevent cracks at every bend.
   let lamp = 8;
+  let row = walkSection(b, BAYWALK[0]!);
   for (let i = 1; i < BAYWALK.length; i++) {
     const a = BAYWALK[i - 1]!,
       end = BAYWALK[i]!;
-    const point = ([x, z]: Plan, d: number, h = 0): Point3 => [
-      x + (d <= -5 ? d + 5 - walkWidth(z) : d),
-      (d < -5.35 ? b.ground(x - 4 - walkWidth(z), z) + 0.058 : crest(z)) + h,
-      z,
-    ];
+    const point = ([x, z]: Plan, d: number, h = 0): Point3 => [x + d, crest(z) + h, z];
     b.finish = 'concrete';
     b.quad(point(a, 0.62, -4), point(end, 0.62, -4), point(end, 0.62), point(a, 0.62), 0xb6a991);
     b.finish = 'stone';
     for (const [u, v, color] of [
       [0.62, -0.32, cream],
       [-0.32, -0.6, 0x926747],
-      [-0.6, -5, 0xd2c3ae],
-      [-5, -5.35, 0x9f7658],
-      [-5.35, -9, concrete],
     ] as const) {
       b.quad(point(a, v), point(end, v), point(end, u), point(a, u), color);
     }
     const len = Math.hypot(a[0] - end[0], a[1] - end[1]);
+    const panels = Math.ceil(len / 2);
+    for (let j = 1; j <= panels; j++) {
+      const next = walkSection(b, along(a, end, j / panels));
+      b.quad(row.border, next.border, next.coping, row.coping, 0xd2c3ae);
+      b.quad(row.shoulder, next.shoulder, next.border, row.border, 0x9f7658);
+      b.quad(row.mid, next.mid, next.shoulder, row.shoulder, concrete);
+      b.quad(row.edge, next.edge, next.mid, row.mid, concrete);
+      if (b.visual) {
+        b.quad(row.foot, next.foot, next.edge, row.edge, 0x998471, false);
+        b.quad(
+          joint(row.coping, next.coping, 0), joint(row.coping, next.coping, 0.018),
+          joint(row.border, next.border, 0.018), joint(row.border, next.border, 0),
+          0x92836d, false
+        );
+      }
+      row = next;
+    }
     const n = Math.ceil(len / 2.5);
     for (let j = 0; j < n; j++) {
       const p = along(a, end, j / n),
@@ -149,14 +222,6 @@ function baywalk(b: BayfrontBuilder): void {
       if (![-161, -150, -129, -118, 218, 229, 240].some((gate) => Math.abs(z - gate) < 2.4)) {
         railing(b, p, q, crest(z));
       }
-      b.quad(
-        point(p, -0.6, 0.008),
-        point(along(p, q, 0.014), -0.6, 0.008),
-        point(along(p, q, 0.014), -5, 0.008),
-        point(p, -5, 0.008),
-        0x92836d,
-        false
-      );
     }
     for (; lamp < len; lamp += 22) {
       const [x, z] = along(a, end, lamp / len);
@@ -365,13 +430,33 @@ export function buildPark(b: BayfrontBuilder): void {
   while (!steps.next().done) { /* drain */ }
 }
 
+// A room and the prediction world can construct the park long before
+// approaching Downtown. Site meshes bake absolute heights here, unlike
+// prisms which look up their ground when streamed. Fill only missing
+// samples for this build, without marking a live tile as resident.
+function colliderGround(field: MiamiGroundField | null): MiamiGroundField | null {
+  if (!field?.pending || field.step !== BAYFRONT_GROUND_STEP) return field;
+  let tiles: Map<number, Float32Array> | undefined;
+  for (const region of BAYFRONT_GROUND) {
+    const key = groundPackTileKey(region);
+    if (field.tiles.has(key) || !field.pending(key)) continue;
+    const values = new Float32Array((MIAMI_TILE / field.step + 1) ** 2);
+    for (const run of region.runs) {
+      for (let i = 1; i < run.length; i++) values[run[0]! + i - 1] = navd88ToGameY(run[i]! * 0.001);
+    }
+    (tiles ??= new Map(field.tiles)).set(key, values);
+  }
+  return tiles ? { ...field, tiles } : field;
+}
+
 const cache = new WeakMap<MiamiBlockout, readonly BlockoutPart[]>();
 export function bayfrontParts(d: MiamiBlockout, field: MiamiGroundField | null): readonly BlockoutPart[] {
   if (field === null && cache.has(d)) return cache.get(d)!;
   if (![...BAYFRONT_BUILDINGS].every((id) => d.ids.includes(id))) return [];
-  const b = new BayfrontBuilder(d, field, false);
+  const ground = colliderGround(field);
+  const b = new BayfrontBuilder(d, ground, false);
   buildPark(b);
-  const market = new BayfrontBuilder(d, field, false);
+  const market = new BayfrontBuilder(d, ground, false);
   const steps = marketSteps(market);
   while (!steps.next().done) { /* drain */ }
   const parts = [...siteParts(b, -100000), ...siteParts(market, -110000)];

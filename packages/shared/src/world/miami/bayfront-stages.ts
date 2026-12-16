@@ -130,10 +130,20 @@ function* bowl(b: BayfrontBuilder, base: number): Generator<void> {
   };
   let r = 17;
   let y = base;
+  // The stage-side path dips below the first riser at the two ends.
+  // Ease up from the local grade instead of leaving a 35 cm step there.
+  const approach = (i: number): Point => {
+    const [u, , v] = at(15.6, i, base);
+    return [u, b.ground(u, v) + 0.13, v];
+  };
   const strip = (end: number, target: number, color: number, row = false) => {
-    // Where the hill is already in the DEM, take its grade once. Never add the full rake on top of it.
-    const [x, , z] = at(end, 6, target);
-    const top = Math.max(target, b.ground(x, z) + 0.09);
+    // Keep each row level across the bowl. The west shoulder of the mapped
+    // hill rises above its centre, enough to bury the upper treads and aisle.
+    let top = target;
+    for (let i = 0; i <= 12; i++) {
+      const [x, , z] = at(end, i, target);
+      top = Math.max(top, b.ground(x, z) + (end > 47.5 ? 0.14 : 0.09));
+    }
     const start = row ? top : y;
     for (let i = 0; i < 12; i++) {
       const left = at(r, i, start),
@@ -141,10 +151,14 @@ function* bowl(b: BayfrontBuilder, base: number): Generator<void> {
       const farLeft = at(end, i, top),
         farRight = at(end, i + 1, top);
       b.quad(left, right, farRight, farLeft, color);
-      if (row) {
+      if (r === 17) {
+        const a = approach(i), c = approach(i + 1);
+        b.quad(a, c, right, left, 0xcdbca6);
+        if (b.visual) b.quad([a[0], a[1] - 0.2, a[2]], [c[0], c[1] - 0.2, c[2]], c, a, 0xa09484, false);
+      } else if (row) {
         b.quad(at(r, i, y), at(r, i + 1, y), right, left, 0xa09484);
-        if (b.visual !== false) seats(b, (r + end) / 2, -105 + 10 * i, start, i % 2 === 0);
       }
+      if (row && b.visual) seats(b, (r + end) / 2, -105 + 10 * i, start, i % 2 === 0);
       if (end > 47.5 && end <= 67 && b.visual !== false && (i === 2 || i === 6 || i === 10)) {
         const edge = (radius: number, height: number, sign: number): Point => {
           const angle = 10 - (2.5 * (radius - 47.5)) / 19.5;
@@ -171,27 +185,97 @@ function* bowl(b: BayfrontBuilder, base: number): Generator<void> {
   strip(45, base + 2.424, 0xe2d4bf);
   strip(47.5, base + 2.914, 0x849254);
   for (let i = 1; i <= 4; i++) strip(47.5 + i * 4.875, base + 2.914 + i * 0.74, i % 2 ? 0x789348 : 0x809950);
-  strip(70, base + 5.874, STONE);
+  // At the crest, tie the last 3 m back to the path. Keeping the outer
+  // edge at the highest point would leave a step at the north entrance.
+  const edge = (i: number): Point => {
+    const [x, , z] = at(70, i, y);
+    return [x, Math.max(y - 0.2, b.ground(x, z) + 0.14), z];
+  };
+  let crest = y;
   for (let i = 0; i < 12; i++) {
-    b.quad(at(r, i, base - 0.2), at(r, i, y), at(r, i + 1, y), at(r, i + 1, base - 0.2), 0xc2b399);
+    const left = at(r, i, y), right = at(r, i + 1, y);
+    const inner = (t: number): Point => [left[0] + (right[0] - left[0]) * t, y, left[2] + (right[2] - left[2]) * t];
+    let a = edge(i);
+    if (i === 0) b.quad(at(r, i, base - 0.15), left, a, at(70, i, base - 0.15), 0xb4aa97);
+    for (let j = 1; j <= 4; j++) {
+      const c = edge(i + j / 4);
+      b.quad(inner((j - 1) / 4), inner(j / 4), c, a, STONE);
+      b.quad([a[0], base - 0.2, a[2]], a, c, [c[0], base - 0.2, c[2]], 0xc2b399);
+      crest = Math.max(crest, a[1], c[1]);
+      a = c;
+    }
+    if (i === 11) b.quad(at(r, i + 1, base - 0.15), at(70, i + 1, base - 0.15), a, right, 0xb4aa97);
   }
-  solarArc(b, y);
+  solarArc(b, crest);
 }
 
+// A rectangular tube in the vertical plane of a spoke. Both ends
+// terminate inside another member of the canopy frame.
+function canopyTube(b: BayfrontBuilder, from: Point, to: Point, angle: number, color: number): void {
+  const c = Math.cos(angle * RAD), s = Math.sin(angle * RAD);
+  const dx = to[0] - from[0], dy = to[1] - from[1], dz = to[2] - from[2];
+  const scale = 0.12 / Math.hypot(dx, dy, dz);
+  const section = ([x, y, z]: Point) => {
+    const at = (u: number, v: number): Point => [
+      x + c * u + s * dy * v,
+      y - (s * dx - c * dz) * v,
+      z + s * u - c * dy * v,
+    ];
+    return [at(-0.12, scale), at(0.12, scale), at(0.12, -scale), at(-0.12, -scale)];
+  };
+  const lo = section(from), hi = section(to);
+  for (let k = 0; k < 4; k++) b.quad(lo[k]!, lo[(k + 1) % 4]!, hi[(k + 1) % 4]!, hi[k]!, color, false);
+}
+
+// Follow the pedestrian ring (r10091151) between the mapped tree rows.
+// The 92-degree sweep gives 120.75 m of covered walk at the centre line.
 function solarArc(b: BayfrontBuilder, y: number): void {
+  const center = 75.2, width = 5.6, pitch = 92 / 12;
+  const roof = (t: number, angle: number, offset = 0): Point =>
+    polar(center + (t - 0.5) * width, angle, y + 4.06 + 1.04 * t + offset);
+  const steel = 0xd6dedc;
+  const led = 0x287aff;
   for (let i = 0; i < 12; i++) {
-    const a = -90 + i * 7.5;
-    const [x, , z] = polar(69.1, a + 3.75, y);
-    b.box(x, y + 2.25, z, 0.4, 4.5, 0.48, (a + 3.75) * RAD, 0xabb4b3);
-    const inner = (direction: number, offset: number) => polar(64, direction, y + 4.06 + offset);
-    const outer = (direction: number, offset: number) => polar(74, direction, y + 5.1 + offset);
-    b.quad(inner(a, 0), inner(a + 7.5, 0), outer(a + 7.5, 0), outer(a, 0), 0x8b938d);
-    if (b.visual === false) continue;
-    b.quad(inner(a + 3.75, 0), inner(a + 3.75, -0.2), outer(a + 3.75, -0.25), outer(a + 3.75, 0), STEEL, false);
-    for (let j = 0; j < 6; j++) {
-      const from = a + j * 1.25 + 0.035,
-        to = from + 1.18;
-      b.quad(inner(from, 0.08), inner(to, 0.08), outer(to, 0.08), outer(from, 0.08), j % 2 ? 0x233956 : 0x273e59, false);
+    const a = -91 + pitch * i, mid = a + pitch / 2;
+    const [x, , z] = polar(center, mid, y);
+    const foot = b.ground(x, z) - 0.12;
+    const fork = y + 2.22;
+    b.box(x, (foot + fork) / 2, z, 0.42, fork - foot, 0.46, mid * RAD, steel);
+    if (b.visual) {
+      const inner = roof(0, mid, -0.22), outer = roof(1, mid, -0.22);
+      canopyTube(b, inner, outer, mid, steel);
+      for (const end of [inner, outer]) canopyTube(b, [x, fork - 0.14, z], end, mid, steel);
+    }
+    for (const start of [a, mid]) {
+      const end = start + pitch / 2;
+      if (!b.visual) {
+        b.quad(roof(0, start), roof(0, end), roof(1, end), roof(1, start), steel);
+        continue;
+      }
+      // Narrow daylight slots separate the dark, double-sided modules.
+      for (let j = 0; j < 5; j++) {
+        const from = start + (j + 0.018) * pitch / 10, to = from + 0.964 * pitch / 10;
+        for (let row = 0; row < 3; row++) {
+          const u = (row + 0.012) / 3, v = (row + 0.988) / 3;
+          b.quad(roof(u, from), roof(u, to), roof(v, to), roof(v, from), (row + j) % 2 ? 0x213955 : 0x294765, false);
+        }
+      }
+      for (const t of [0, 1 / 3, 2 / 3, 1]) {
+        const [px, h, pz] = roof(t, start), [qx, , qz] = roof(t, end);
+        const eave = t === 0 || t === 1;
+        b.beam([px, pz], [qx, qz], h - (eave ? 0.14 : 0.07), eave ? 0.28 : 0.14, eave ? 0.18 : 0.08, steel, false);
+        if (eave) {
+          const face = t === 0 ? -0.019 : 1.019;
+          b.glow = 3.2;
+          b.quad(roof(face, start, -0.18), roof(face, end, -0.18), roof(face, end, -0.07), roof(face, start, -0.07), led, false);
+          // Below the fascia the vertical strip is hidden from pedestrians.
+          // Continue the diffuser across the underside of the same rail.
+          b.glow = 1.6;
+          const underside = (angle: number, d: number) => polar(center + (t - 0.5) * width + d, angle, h - 0.29);
+          b.quad(underside(start, -0.07), underside(end, -0.07), underside(end, 0.07), underside(start, 0.07), 0x235de2, false);
+          b.glow = 0;
+        }
+      }
     }
   }
 }

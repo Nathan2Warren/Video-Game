@@ -1,0 +1,27 @@
+{
+ "key": "100-biscayne",
+ "buildingId": "dt-w463472254",
+ "frame": "packet-local",
+ "podium": {
+  "kind": "office",
+  "colours": { "wall": "#d0c6b5", "trim": "#d5d6d2", "glass": "#354755", "screen": "#a6a9a4", "canopy": "#d7d4ca" }
+ },
+ "shaft": {
+  "use": { "value": "office", "provenance": "published" },
+  "skin": {
+   "pattern": { "value": "curtain", "provenance": "estimated" },
+   "mullionM": { "value": 1.55, "provenance": "estimated" },
+   "bandM": { "value": 0.72, "provenance": "estimated" }
+  },
+  "colours": { "value": { "frame": "#c7c9c8", "spandrel": "#283946" }, "provenance": "estimated" },
+  "glassTint": { "value": "#344855", "provenance": "estimated" }
+ },
+ "provenance": {
+  "heights": "The existing 105.92 m NOAA roof, OSM 30 levels and estimated 6.8 m lobby determine the window spacing.",
+  "look": "Dark square-grid curtain wall with pale framing, glazed office base and warmer stone. Palette, joints and entrance finishes are estimates."
+ },
+ "refs": {
+  "office": "https://www.cbre.com/resources/fileassets/US-SMPL-190262/e4a61975/df619de2-403f-4af9-b781-6e5e368f73e7.pdf#page=1",
+  "street": "https://images4.loopnet.com/d2/ZmeCVPIOY2N6uJ2yRegH0xiDJ7WgLDtSpWsyVp_uCog/document.pdf#page=5"
+ }
+}
