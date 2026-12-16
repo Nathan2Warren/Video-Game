@@ -167,6 +167,8 @@ export const PLACES: readonly PlaceSpec[] = [
   { id: 'washington-ave', name: 'Miami: Washington Avenue at Española Way', ...mi(20, -1345), look: mi(10, -1650) },
   // Española Way's pedestrian lane at its west end, looking east along its wall lanterns and strings of lights (#1440).
   { id: 'espanola-way', name: 'Miami: Española Way', ...mi(-108, -1357), look: mi(0, -1357) },
+  // NE Second Avenue, facing the bank hall's bronze entrance on the east side.
+  { id: 'alfred-i-dupont-building', name: 'Miami: Alfred I. duPont Building, 169 E Flagler Street', ...mi(-5845, 47), look: mi(-5861.5, 49.6) },
   // Lincoln Road mall west of Washington Avenue, looking east along its pedestrian lamps (#1440).
   { id: 'lincoln-road', name: 'Miami: Lincoln Road mall', ...mi(-450, -1745), look: mi(-100, -1748) },
   // A mapped bus shelter on Washington Avenue's west side, south of Española Way, from the street, with the avenue's small street

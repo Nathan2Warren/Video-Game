@@ -4,6 +4,7 @@ import { kasayaView } from './kasaya-view';
 import { courthouseView } from './courthouse-view';
 import { arshtView } from './arsht-view';
 import { olympiaView } from './olympia-view';
+import { dupontView } from './dupont-view';
 import { blockoutTileBoxes } from '@game/shared/miami-blockout-physics';
 import { groundPieces } from '@game/shared/miami-ground';
 import { LINCOLN_OPEN } from '@game/shared/miami-lincoln';
@@ -168,6 +169,7 @@ const CIVIC: Readonly<Partial<Record<string, CivicView>>> = {
   'dt-w467892172': olympiaView,
   'dt-w467892175': olympiaView,
   'dt-w484573208': olympiaView,
+  'dt-w467891295': dupontView,
 };
 
 export class MiamiBlockoutView {
