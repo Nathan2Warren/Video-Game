@@ -36,11 +36,15 @@ const hex = (h: number): V3 => {
   return [c.r, c.g, c.b];
 };
 /** Ochre stucco, the pink cast stone of the trim, the paler stone of the belfry, glass, copper, roofs. */
-const OCHRE = hex(0xd2ad6b);
-const OCHRE_DARK = hex(0xbf9a5c);
-const STONE = hex(0xdcbea4);
-const STONE_SHADE = hex(0xc6a68c);
-const CREAM = hex(0xe6d5bb);
+const OCHRE = hex(0xcf994e);
+const OCHRE_DARK = hex(0xb98843);
+const STONE = hex(0xd6b59b);
+const STONE_SHADE = hex(0xb99880);
+const CREAM = hex(0xdfcbb0);
+/** The base's pink keystone plinth, the windows' painted frames, the museum's banners. */
+const PLINTH = hex(0xc49a84);
+const FRAME = hex(0x6f9384);
+const BANNERS = [hex(0x6a3f9c), hex(0xe39322), hex(0x2f9fa3), hex(0x62b257)];
 const GLASS = hex(0x2b3634);
 const OPENING = hex(0x1c1f1f);
 const DOOR = hex(0x5a3b2a);
@@ -49,6 +53,17 @@ const COPPER_RIB = hex(0x4c7d70);
 const SLATE = hex(0x55585a);
 const ROOF = hex(0x9c958a);
 const IRON = hex(0x2e2e2c);
+/** The glass and the belfry's dark openings (linear): the night light finds the lit rooms by them (freedom-tower-light.ts). */
+export const FREEDOM_TOWER_GLASS: readonly [number, number, number] = GLASS;
+export const FREEDOM_TOWER_OPENING: readonly [number, number, number] = OPENING;
+
+/** Where the tower stands: the shaft's centre (x, z) and base height, the direction out of its boulevard face, its half sizes along and across it. */
+export interface FreedomTowerFrame {
+  readonly centre: readonly [number, number];
+  readonly base: number;
+  readonly out: readonly [number, number];
+  readonly half: readonly [number, number];
+}
 
 /** Front range (Biscayne Boulevard) and rear block heights (m over the base), and the front range's depth. */
 const FRONT_TOP = 16.2;
@@ -127,11 +142,11 @@ class Frame {
     this.b.poly(pts, col, [this.n[0], 0, this.n[1]], true);
   }
   /** A flat disc (oculus, quatrefoil, cartouche) on the plane d. */
-  disc(a: number, y: number, r: number, d: number, col: V3, sides = 8): void {
+  disc(a: number, y: number, r: number, d: number, col: V3, sides = 8, ry = r): void {
     const pts: V3[] = [];
     for (let k = 0; k < sides; k++) {
       const th = ((k + 0.5) / sides) * Math.PI * 2;
-      pts.push(this.at(a + r * Math.cos(th), y + r * Math.sin(th), d));
+      pts.push(this.at(a + r * Math.cos(th), y + ry * Math.sin(th), d));
     }
     this.b.poly(pts, col, [this.n[0], 0, this.n[1]], true);
   }
@@ -139,6 +154,9 @@ class Frame {
   window(a: number, w: number, y0: number, h: number, pediment = false): void {
     const r = w / 2;
     this.panel(a - r, a + r, y0, y0 + h, 0.03, GLASS);
+    // The painted sash: a mullion and a transom over the glass.
+    this.panel(a - 0.045, a + 0.045, y0, y0 + h, 0.05, FRAME);
+    this.panel(a - r, a + r, y0 + h * 0.62, y0 + h * 0.62 + 0.08, 0.05, FRAME);
     // Jambs: their faces only (their sides are a few centimetres deep and under the hood).
     this.box(a - r - 0.14, a - r, y0, y0 + h, 0, 0.12, STONE, 'btus');
     this.box(a + r, a + r + 0.14, y0, y0 + h, 0, 0.12, STONE, 'btus');
@@ -157,6 +175,38 @@ class Frame {
       this.box(a - 0.065, a + 0.065, y + 0.2, y + h - 0.16, d - 0.065, d + 0.065, col, 'tu');
     }
     for (const a of [a0, a1]) this.box(a - 0.2, a + 0.2, y, y + h + 0.1, d - 0.2, d + 0.2, col, 'u');
+  }
+  /**
+   * A carved cartouche: an oval shield in a scrolled surround (the darker stone reads as the carving's shadow), a
+   * shell over it and a drop under it. `r` is the shield's half width.
+   */
+  cartouche(a: number, y: number, r: number, d: number): void {
+    this.disc(a, y, r * 1.25, d, STONE_SHADE, 10, r * 1.6);
+    for (const [da, dy] of [[-0.95, 1.05], [0.95, 1.05], [-1.05, -0.9], [1.05, -0.9]] as const) this.disc(a + da * r, y + dy * r, r * 0.42, d + 0.04, STONE, 6);
+    this.disc(a, y, r * 0.95, d + 0.08, STONE, 10, r * 1.28);
+    this.disc(a, y + r * 0.1, r * 0.6, d + 0.14, CREAM, 8, r * 0.85);
+    this.disc(a, y + r * 1.7, r * 0.55, d + 0.1, STONE, 6, r * 0.4);
+    this.disc(a, y - r * 1.75, r * 0.3, d + 0.1, STONE, 6, r * 0.45);
+  }
+  /** A round window in a carved stone frame with four lobes (the entrance's quatrefoils). */
+  quatrefoil(a: number, y: number, r: number, d: number): void {
+    this.disc(a, y, r * 1.55, d, STONE_SHADE, 8);
+    for (const [da, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) this.disc(a + da * r * 1.05, y + dy * r * 1.05, r * 0.62, d + 0.05, STONE, 6);
+    this.disc(a, y, r * 1.15, d + 0.08, STONE, 8);
+    this.disc(a, y, r * 0.8, d + 0.12, GLASS, 8);
+    this.panel(a - 0.04, a + 0.04, y - r * 0.8, y + r * 0.8, d + 0.14, FRAME);
+  }
+  /**
+   * A swept gable side: slabs from a0 (height y1) to a1 (y0) under a concave curve, with a volute where it lands.
+   */
+  sweep(a0: number, a1: number, y0: number, y1: number, d0: number, d1: number, col: V3): void {
+    const n = 7;
+    for (let k = 0; k < n; k++) {
+      const top = y0 + (y1 - y0) * (1 - (k + 0.5) / n) ** 2.2;
+      this.box(a0 + ((a1 - a0) * k) / n, a0 + ((a1 - a0) * (k + 1)) / n, y0 - 0.02, top, d0, d1, col, 'bu');
+    }
+    this.disc(a1 - Math.sign(a1 - a0) * 0.35, y0 + 0.55, 0.55, d1 + 0.03, STONE_SHADE, 8);
+    this.disc(a1 - Math.sign(a1 - a0) * 0.35, y0 + 0.55, 0.3, d1 + 0.07, CREAM, 6);
   }
 }
 
@@ -212,7 +262,7 @@ function clip(ring: readonly XZ[], o: XZ, n: XZ, sign: number): XZ[] {
 }
 
 /** Draws the Freedom Tower (building `b`, its base at y `base`) into a tile's massing arrays. */
-export function freedomTower(out: MassingSink, d: MiamiBlockout, b: number, base: number): void {
+export function freedomTower(out: MassingSink, d: MiamiBlockout, b: number, base: number): FreedomTowerFrame {
   const bld = new Builder(out);
   const { base: outline, tower } = pick(d, b);
   // The tower's frame: `e` out of its Biscayne Boulevard face (the edge furthest east), `s` along it.
@@ -243,7 +293,6 @@ export function freedomTower(out: MassingSink, d: MiamiBlockout, b: number, base
     { ring: clip(outline, cutAt, e, 1), top: FRONT_TOP, rear: false },
     { ring: clip(outline, cutAt, e, -1), top: REAR_TOP, rear: true },
   ];
-  const facades: { f: Frame; len: number; front: boolean }[] = [];
   for (const { ring, top, rear } of parts) {
     if (ring.length < 3) continue;
     const ccw = ringArea2(ring as [number, number][]) > 0;
@@ -262,8 +311,11 @@ export function freedomTower(out: MassingSink, d: MiamiBlockout, b: number, base
         bays(len, (a) => f.window(a, 1.3, 18.4, 2.2));
         continue;
       }
-      wall(f, len, top, rear);
-      facades.push({ f, len, front: !rear && n[0] * e[0] + n[1] * e[1] > 0.95 });
+      // The entrance bay's place along the Biscayne Boulevard wall (under the tower), kept clear of windows.
+      const door = (centre[0] - p[0]) * t[0] + (centre[1] - p[1]) * t[1];
+      const front = !rear && n[0] * e[0] + n[1] * e[1] > 0.95 && door > 7 && door < len - 7;
+      wall(f, len, top, rear, front ? door : undefined);
+      if (front) entrance(f, door);
     }
     // Roofs: the front range's behind its balustrade, the rear block's flat.
     const cap = prismCap([ring as [number, number][]]);
@@ -272,13 +324,6 @@ export function freedomTower(out: MassingSink, d: MiamiBlockout, b: number, base
       const tri = [cap.tris[k]!, cap.tris[k + 1]!, cap.tris[k + 2]!].map((i): V3 => [cap.ring[i]![0], y, cap.ring[i]![1]]);
       bld.poly(tri, ROOF, [0, 1, 0], true);
     }
-  }
-  // The entrance bay on Biscayne Boulevard, under the tower.
-  for (const { f, len, front } of facades) {
-    if (!front) continue;
-    const a = (centre[0] - f.o[0]) * f.t[0] + (centre[1] - f.o[2]) * f.t[1];
-    if (a < 4 || a > len - 4) continue;
-    entrance(f, a);
   }
 
   // ---- The shaft ----
@@ -292,6 +337,7 @@ export function freedomTower(out: MassingSink, d: MiamiBlockout, b: number, base
   ];
   for (const { f, w } of faces) shaftFace(f, w);
   belfry(bld, faces, he, hs, centre, base);
+  return { centre, base, out: e, half: [he, hs] };
 }
 
 /** Window bays along a wall: about every 4.3 m, clear of its ends. */
@@ -303,25 +349,47 @@ function bays(len: number, each: (a: number) => void): void {
 }
 
 /** One base wall: plinth, two hooded storeys, string course, cornice and balustrade (front), or a third storey (rear). */
-function wall(f: Frame, len: number, top: number, rear: boolean): void {
+function wall(f: Frame, len: number, top: number, rear: boolean, door?: number): void {
+  const clear = (a: number, by: number) => door === undefined || Math.abs(a - door) > by;
   f.panel(0, len, 0, top, 0, OCHRE);
-  f.box(0, len, 0, 2.0, 0, 0.22, STONE_SHADE, 'bu');
+  // The front range stands on its terrace's pink plinth, proud enough to carry the balustrade.
+  const plinth = rear ? 0.22 : 0.55;
+  f.box(0, len, 0, 2.0, 0, plinth, PLINTH, 'bu');
   f.box(0, len, 2.0, 2.2, 0, 0.3, STONE, 'bu');
   f.box(0, len, 8.2, 8.55, 0, 0.18, STONE, 'bu');
   bays(len, (a) => {
-    f.panel(a - 0.5, a + 0.5, 0.6, 1.4, 0.23, GLASS);
+    if (!clear(a, 7)) return;
+    f.panel(a - 0.5, a + 0.5, 0.6, 1.4, plinth + 0.01, GLASS);
     f.window(a, 1.5, 3.4, 3.6);
     f.box(a - 1.1, a + 1.1, 3.05, 3.25, 0, 0.55, STONE, '');
     f.window(a, 1.5, 9.6, 3.0, true);
+    // The upper window's carved surround: ears at the head, a keystone into the hood, an apron under the sill.
+    for (const side of [-1, 1]) f.box(a + side * 1.0 - 0.14, a + side * 1.0 + 0.14, 12.1, 12.75, 0, 0.15, STONE_SHADE, 'bu');
+    f.box(a - 0.2, a + 0.2, 12.5, 13.15, 0, 0.3, CREAM, 'bu');
+    f.box(a - 0.75, a + 0.75, 8.85, 9.42, 0, 0.1, STONE_SHADE, 'btu');
+    f.box(a - 0.2, a + 0.2, 6.9, 7.35, 0, 0.22, CREAM, 'bu');
   });
   // Stone pilaster strips between the bays, and at the corners.
   if (len >= 3.2) {
     const n = Math.max(1, Math.floor((len - 2.4) / 4.3));
     const step = (len - 2.4) / n;
-    for (let i = 1; i < n; i++) f.box(1.2 + i * step - 0.35, 1.2 + i * step + 0.35, 2.2, rear ? REAR_TOP - 0.8 : FRONT_TOP - 1.2, 0, 0.1, STONE, 'bu');
+    for (let i = 1; i < n; i++) if (clear(1.2 + i * step, 6.6)) f.box(1.2 + i * step - 0.35, 1.2 + i * step + 0.35, 2.2, rear ? REAR_TOP - 0.8 : FRONT_TOP - 1.2, 0, 0.1, STONE, 'bu');
   }
   for (const a of [0, len - 1.1]) f.box(a, a + 1.1, 2.2, rear ? REAR_TOP - 0.8 : FRONT_TOP - 1.2, 0, 0.14, STONE, 'bu');
+  if (door !== undefined) {
+    // The museum's four banners down the boulevard front: on the corner piers and the piers beside the entrance.
+    const at = [0.55, door - 5.3, door + 5.3, len - 0.55];
+    at.forEach((a, i) => {
+      if (i === 1 || i === 2) f.box(a - 0.75, a + 0.75, 2.2, FRONT_TOP - 1.2, 0, 0.14, STONE, 'bu');
+      f.box(a - 0.5, a + 0.5, 3.5, 14.3, 0.14, 0.2, BANNERS[i]!, 'b');
+    });
+  }
   if (!rear) {
+    // The terrace balustrade along the plinth, open at the entrance steps.
+    const runs: [number, number][] = door === undefined ? [[0.3, len - 0.3]] : [[0.3, door - 3.4], [door + 3.4, len - 0.3]];
+    for (const [a0, a1] of runs) {
+      if (a1 - a0 > 1.5) f.balustrade(a0, a1, 2.0, 0.36, PLINTH, 1.0, 0.5);
+    }
     f.box(0, len, FRONT_TOP - 1.2, FRONT_TOP - 0.55, 0, 0.32, STONE, 'b');
     for (let a = 0.5; a < len - 0.3; a += 1.1) f.box(a - 0.12, a + 0.12, FRONT_TOP - 0.55, FRONT_TOP - 0.25, 0, 0.5, STONE_SHADE, 'b');
     f.box(-0.2, len + 0.2, FRONT_TOP - 0.25, FRONT_TOP, -0.2, 0.75, STONE, '');
@@ -339,35 +407,81 @@ function wall(f: Frame, len: number, top: number, rear: boolean): void {
   }
 }
 
-/** The Baroque entrance: a projecting stone bay, the round-arched door, a window over it, quatrefoils, a broken pediment. */
+/**
+ * The Baroque entrance (read from the 2016 south-east photo): a stone frontispiece with paired columns beside the
+ * round-arched door, a broken pediment round a cartouche, the arched window and its iron balcony between quatrefoils,
+ * and over the cornice a gable with swept sides, a window, a curved head and pinnacles.
+ */
 function entrance(f: Frame, a: number): void {
-  const w = 3.8;
-  f.box(a - w, a + w, 0, FRONT_TOP - 1.2, 0, 0.7, STONE, 'b');
-  f.arch(a, 2.6, 0.4, 4.4, 0.72, DOOR);
-  f.box(a - 1.55, a - 1.3, 0.4, 5.7, 0.7, 0.95, STONE_SHADE, 'b');
-  f.box(a + 1.3, a + 1.55, 0.4, 5.7, 0.7, 0.95, STONE_SHADE, 'b');
-  for (const side of [-1, 1]) f.box(a + side * 2.9 - 0.4, a + side * 2.9 + 0.4, 0.4, 7.6, 0.7, 1.15, STONE, 'b');
-  f.box(a - 3.6, a + 3.6, 7.6, 8.5, 0.7, 1.3, STONE_SHADE, 'b');
-  f.disc(a, 7.0, 0.7, 0.97, STONE_SHADE, 8);
-  f.arch(a, 1.7, 9.4, 12.4, 0.72, GLASS);
-  f.box(a - 1.2, a + 1.2, 9.0, 9.4, 0.7, 1.05, STONE, 'b');
-  for (const side of [-1, 1]) f.disc(a + side * 5.4, 11.2, 0.75, 0.04, GLASS, 8);
-  // Broken pediment and crest over the balustrade.
-  for (const side of [-1, 1]) {
-    f.box(a + side * 1.4, a + side * 3.6, FRONT_TOP, FRONT_TOP + 1.0, 0.1, 1.0, STONE, 'u');
-    f.box(a + side * 1.4, a + side * 2.6, FRONT_TOP + 1.0, FRONT_TOP + 1.9, 0.1, 1.0, STONE, 'u');
-    pinnacle(f, a + side * 3.3, FRONT_TOP + 1.0, 0.55, 2.0, 0.17, STONE);
+  const w = 3.1, face = 0.6;
+  f.box(a - w, a + w, 0, FRONT_TOP - 1.2, 0, face, STONE, 'b');
+  // Steps up to the door, the door in its arch with a fanlight grille.
+  f.box(a - 2.6, a + 2.6, 0, 0.5, face, face + 0.75, PLINTH, 'bu');
+  f.box(a - 2.2, a + 2.2, 0.5, 1.0, face, face + 0.4, PLINTH, 'bu');
+  f.arch(a, 2.3, 1.0, 4.9, face + 0.02, DOOR);
+  for (let k = 0; k < 8; k++) {
+    const th = ((k + 0.5) / 8) * Math.PI;
+    f.b.poly([f.at(a, 4.9, face + 0.04), f.at(a + 1.15 * Math.cos(th - 0.14), 4.9 + 1.15 * Math.sin(th - 0.14), face + 0.04), f.at(a + 1.15 * Math.cos(th + 0.14), 4.9 + 1.15 * Math.sin(th + 0.14), face + 0.04)], k % 2 ? IRON : GLASS, [f.n[0], 0, f.n[1]], true);
   }
-  f.box(a - 1.3, a + 1.3, FRONT_TOP, FRONT_TOP + 3.2, 0.1, 0.9, STONE, 'u');
-  f.arch(a, 2.6, FRONT_TOP + 3.2, FRONT_TOP + 3.2, 0.5, STONE);
-  f.disc(a, FRONT_TOP + 2.0, 0.55, 0.92, STONE_SHADE, 8);
+  f.panel(a - 0.04, a + 0.04, 1.0, 4.9, face + 0.04, IRON);
+  f.box(a - 1.5, a - 1.15, 1.0, 4.9, face, face + 0.2, STONE_SHADE, 'bu');
+  f.box(a + 1.15, a + 1.5, 1.0, 4.9, face, face + 0.2, STONE_SHADE, 'bu');
+  // Paired columns on pedestals, the entablature they carry breaking forward over them.
+  for (const side of [-1, 1]) {
+    f.box(a + side * 2.25 - 0.75, a + side * 2.25 + 0.75, 0, 1.7, face, face + 0.75, PLINTH, 'bu');
+    for (const da of [1.9, 2.6]) {
+      const p = f.at(a + side * da, 0, face + 0.38);
+      lathe(f.b, [p[0], p[2]], f.o[1] + 1.7, [[0.3, 0], [0.24, 0.2], [0.22, 4.1], [0.33, 4.3], [0.33, 4.6]], 8, CREAM);
+    }
+    f.box(a + side * 2.25 - 0.85, a + side * 2.25 + 0.85, 6.3, 7.2, face, face + 0.85, STONE_SHADE, 'b');
+    f.box(a + side * 2.25 - 1.0, a + side * 2.25 + 1.0, 7.2, 7.5, face, face + 0.9, STONE, 'b');
+    // The broken pediment's raking halves, each ending in a scroll, and the statues on them.
+    for (let k = 0; k < 4; k++) f.box(a + side * (3.1 - k * 0.5), a + side * (2.6 - k * 0.5), 7.5, 7.9 + k * 0.33, face, face + 0.8, STONE, 'bu');
+    f.disc(a + side * 1.25, 8.75, 0.42, face + 0.82, STONE_SHADE, 8);
+    f.box(a + side * 2.35 - 0.22, a + side * 2.35 + 0.22, 8.5, 9.9, face + 0.15, face + 0.6, CREAM, 'bu');
+    f.disc(a + side * 2.35, 10.1, 0.2, face + 0.6, CREAM, 6);
+    // Carved panels up the bay's edges, and the quatrefoil windows on the wall beside it.
+    for (const y of [9.2, 10.9, 12.6]) f.box(a + side * 2.75 - 0.22, a + side * 2.75 + 0.22, y, y + 1.3, face, face + 0.1, STONE_SHADE, 'bu');
+    f.quatrefoil(a + side * 4.35, 11.3, 0.62, 0.02);
+  }
+  f.box(a - 1.5, a + 1.5, 5.75, 6.3, face, face + 0.3, STONE_SHADE, 'bu');
+  f.cartouche(a, 7.6, 0.8, face + 0.32);
+  // The arched window over the door: a carved architrave, its keystone, and the iron balcony on a stone shelf.
+  f.box(a - 1.25, a + 1.25, 9.3, 13.6, face, face + 0.16, STONE_SHADE, 'bu');
+  f.arch(a, 1.5, 9.6, 12.2, face + 0.18, GLASS);
+  f.panel(a - 0.04, a + 0.04, 9.6, 12.9, face + 0.2, FRAME);
+  f.panel(a - 0.75, a + 0.75, 12.16, 12.24, face + 0.2, FRAME);
+  f.box(a - 0.22, a + 0.22, 12.85, 13.5, face + 0.16, face + 0.36, CREAM, 'bu');
+  f.box(a - 1.5, a + 1.5, 9.3, 9.55, face, face + 0.7, STONE, 'b');
+  f.box(a - 1.45, a + 1.45, 9.55, 10.45, face + 0.62, face + 0.66, IRON, 'tu');
+  f.disc(a, 14.2, 0.42, face + 0.02, STONE_SHADE, 8);
+  // The cornice breaks forward over the bay; over it the gable.
+  f.box(a - w - 0.2, a + w + 0.2, FRONT_TOP - 1.2, FRONT_TOP, 0, face + 0.75, STONE, 'b');
+  const top = FRONT_TOP + 4.3;
+  f.box(a - 1.35, a + 1.35, FRONT_TOP, top, 0.1, 0.95, STONE, 'u');
+  for (const side of [-1, 1]) {
+    f.box(a + side * 1.2 - 0.2, a + side * 1.2 + 0.2, FRONT_TOP + 0.3, top - 0.35, 0.95, 1.1, CREAM, 'bu');
+    f.sweep(a + side * 1.35, a + side * 4.5, FRONT_TOP, top - 0.9, 0.15, 0.8, STONE);
+    pinnacle(f, a + side * 1.75, top - 1.0, 0.55, 2.3, 0.2, CREAM);
+    pinnacle(f, a + side * 4.75, FRONT_TOP, 0.5, 2.2, 0.2, CREAM);
+  }
+  f.panel(a - 0.5, a + 0.5, FRONT_TOP + 1.2, FRONT_TOP + 3.1, 0.97, GLASS);
+  f.panel(a - 0.035, a + 0.035, FRONT_TOP + 1.2, FRONT_TOP + 3.1, 0.99, FRAME);
+  f.box(a - 0.7, a + 0.7, FRONT_TOP + 0.95, FRONT_TOP + 1.2, 0.95, 1.15, STONE_SHADE, 'bu');
+  f.box(a - 0.7, a + 0.7, FRONT_TOP + 3.1, FRONT_TOP + 3.35, 0.95, 1.15, STONE_SHADE, 'bu');
+  // The curved head, a shell in it, and the finial.
+  f.box(a - 1.6, a + 1.6, top - 0.3, top, 0, 1.15, STONE_SHADE, 'b');
+  f.arch(a, 2.9, top, top, 0.55, STONE);
+  f.disc(a, top + 0.55, 0.45, 0.6, STONE_SHADE, 8);
+  const p = f.at(a, 0, 0.5);
+  lathe(f.b, [p[0], p[2]], f.o[1] + top + 1.4, [[0.3, 0], [0.42, 0.35], [0.16, 0.7], [0.22, 0.95], [0, 1.7]], 6, CREAM);
 }
 
 /** A shaft face: ochre infill between stone corner piers, three window bays a floor, a corbelled cornice. */
 function shaftFace(f: Frame, w: number): void {
   const y0 = FRONT_TOP - 0.5;
   f.panel(0, w, y0, SHAFT_TOP, 0, OCHRE);
-  for (const a of [0, w - 1.5]) f.box(a, a + 1.5, y0, SHAFT_TOP - 1.8, -0.01, 0.2, STONE, 'bu');
+  for (const a of [0, w - 2.1]) f.box(a, a + 2.1, y0, SHAFT_TOP - 1.8, -0.01, 0.2, STONE, 'bu');
   const cols = [w / 2 - 3.3, w / 2, w / 2 + 3.3];
   // A recessed panel line between the bays.
   for (const a of [w / 2 - 1.65, w / 2 + 1.65]) f.box(a - 0.18, a + 0.18, 18, SHAFT_TOP - 2.6, 0, 0.07, OCHRE_DARK, 'bu');
@@ -375,6 +489,11 @@ function shaftFace(f: Frame, w: number): void {
     const y = 17.9 + row * 3.0;
     for (const a of cols) f.window(a, 1.2, y, 1.8, row === 11);
   }
+  // The top storey's carving: a cartouche over each window's hood, a moulded band under its sills.
+  for (const a of cols) f.cartouche(a, SHAFT_TOP - 2.45, 0.26, 0.02);
+  f.box(2.1, w - 2.1, 50.2, 50.5, 0, 0.14, STONE, 'bu');
+  // Raised quoin blocks up the corner piers.
+  for (let y = y0 + 1; y < SHAFT_TOP - 3; y += 2.4) for (const a of [0.25, w - 1.85]) f.box(a, a + 1.6, y, y + 1.3, 0.2, 0.26, CREAM, 'bu');
   // Corbel table and cornice.
   f.box(0, w, SHAFT_TOP - 1.8, SHAFT_TOP - 1.4, -0.01, 0.3, STONE, 'bu');
   for (let a = 0.6; a < w - 0.4; a += 0.9) f.box(a - 0.14, a + 0.14, SHAFT_TOP - 1.4, SHAFT_TOP - 0.7, 0, 0.55, STONE_SHADE, 'b');
@@ -411,7 +530,9 @@ function belfry(bld: Builder, faces: { f: Frame; w: number }[], he: number, hs: 
     }
     f.box(mid - 1.8, mid + 1.8, SHAFT_TOP + 1.4, SHAFT_TOP + 1.8, d, d + 0.5, STONE, 'b');
     f.balustrade(mid - 1.4, mid + 1.4, SHAFT_TOP + 1.8, d + 0.45, STONE, 0.9, 0.3);
-    f.disc(mid, stageTop - 2.2, 0.7, d + 0.12, STONE_SHADE, 8);
+    f.cartouche(mid, stageTop - 2.1, 0.55, d + 0.1);
+    for (const side of [-1, 1]) for (const y of [SHAFT_TOP + 2.2, SHAFT_TOP + 4.4, SHAFT_TOP + 6.4]) f.box(mid + side * 1.55 - 0.18, mid + side * 1.55 + 0.18, y, y + 1.4, d + 0.35, d + 0.42, CREAM, 'bu');
+    for (const side of [-1, 1]) f.disc(mid + side * 3.0, SHAFT_TOP + 6.1, 0.45, d + 0.03, STONE_SHADE, 8);
     for (const a of [a0, a1 - 0.9]) f.box(a, a + 0.9, SHAFT_TOP, stageTop - 0.8, d, d + 0.2, STONE, 'bu');
     f.box(a0 - 0.35, a1 + 0.35, stageTop - 0.8, stageTop, d - 0.1, d + 0.5, STONE, 'b');
     f.balustrade(a0 + 0.2, a1 - 0.2, stageTop, d + 0.2, STONE, 0.9, 0.36);
@@ -449,10 +570,14 @@ function belfry(bld: Builder, faces: { f: Frame; w: number }[], he: number, hs: 
     dome.push([0.6 + 1.85 * Math.cos(th), 3.4 * Math.sin(th) ** 0.85]);
   }
   lathe(bld, [cx, cz], base + UPPER_TOP + 1.9, dome, 16, COPPER, COPPER_RIB, turn);
-  lathe(bld, [cx, cz], base + UPPER_TOP + 5.3, [[0.6, 0], [0.85, 0], [0.85, 2.3], [1.0, 2.4], [1.0, 2.6]], 8, OPENING, undefined, turn);
+  lathe(bld, [cx, cz], base + UPPER_TOP + 5.3, [[0.6, 0], [0.9, 0], [0.9, 0.3]], 8, COPPER_RIB, undefined, turn);
+  lathe(bld, [cx, cz], base + UPPER_TOP + 5.6, [[0.85, 0], [0.85, 2.0], [1.0, 2.1], [1.0, 2.3]], 16, OPENING, COPPER_RIB, turn);
   lathe(bld, [cx, cz], base + UPPER_TOP + 7.9, [[0.95, 0], [0.7, 0.5], [0.25, 1.0], [0.2, 1.3]], 8, COPPER, undefined, turn);
   const fin = UPPER_TOP + 9.2;
   lathe(bld, [cx, cz], base + fin, [[0.22, 0], [0.3, 0.25], [0.04, 0.5], [0.06, TOP - fin - 0.5], [0, TOP - fin]], 6, IRON);
   const vane = new Frame(bld, [cx, base, cz], faces[0]!.f.t, faces[0]!.f.n);
-  vane.box(-0.1, 0.8, TOP - 1.4, TOP - 0.9, -0.03, 0.03, IRON, '');
+  // The vane: a galleon under sail.
+  vane.box(-0.75, 0.75, TOP - 2.0, TOP - 1.7, -0.03, 0.03, IRON, '');
+  vane.box(-0.5, 0.05, TOP - 1.6, TOP - 0.75, -0.02, 0.02, IRON, '');
+  vane.box(0.15, 0.6, TOP - 1.6, TOP - 0.95, -0.02, 0.02, IRON, '');
 }

@@ -3,7 +3,8 @@ import { decodeBlockout, prismRings } from '@game/shared/miami-blockout-code';
 import { MIAMI_BLOCKOUT_DATA } from '@game/shared/miami-blockout';
 import { blockoutColliderParts } from '@game/shared/miami-blockout-physics';
 import { miamiToWorld } from '@game/shared';
-import { freedomTower, FREEDOM_TOWER_ID, type MassingSink } from './freedom-tower';
+import { freedomTower, FREEDOM_TOWER_GLASS, FREEDOM_TOWER_ID, FREEDOM_TOWER_OPENING, type MassingSink } from './freedom-tower';
+import { FreedomTowerLight } from './freedom-tower-light';
 
 const d = decodeBlockout(MIAMI_BLOCKOUT_DATA);
 const b = d.ids.indexOf(FREEDOM_TOWER_ID);
@@ -47,7 +48,7 @@ describe('Freedom Tower (#1469)', () => {
 
   it('turns every face the way its normal says (a consistent winding) and stays inside its triangle budget', () => {
     const { pos, nrm, idx } = build();
-    expect(idx.length / 3).toBeLessThan(17000);
+    expect(idx.length / 3).toBeLessThan(22500);
     expect(nrm.length).toBe(pos.length);
     let bad = 0;
     for (let t = 0; t < idx.length; t += 3) {
@@ -59,5 +60,42 @@ describe('Freedom Tower (#1469)', () => {
       if (n[0]! * nrm[a]! + n[1]! * nrm[a + 1]! + n[2]! * nrm[a + 2]! <= 0) bad++;
     }
     expect(bad).toBe(0);
+  });
+
+  it('tells its night light where it stands: the shaft under the spire, its boulevard face looking east', () => {
+    const out: MassingSink = { pos: [], nrm: [], col: [], idx: [] };
+    const frame = freedomTower(out, d, b, BASE);
+    const spire = miamiToWorld(-5778.5, -587.94);
+    expect(Math.hypot(frame.centre[0] - spire.x, frame.centre[1] - spire.z)).toBeLessThan(0.8);
+    expect(frame.base).toBe(BASE);
+    expect(frame.out[0]).toBeGreaterThan(0.95);
+    expect(Math.hypot(...frame.out)).toBeCloseTo(1, 6);
+    for (const half of frame.half) {
+      expect(half).toBeGreaterThan(4);
+      expect(half).toBeLessThan(10);
+    }
+    const light = new FreedomTowerLight();
+    expect(light.night.value).toBe(0);
+    expect(() => light.place(frame)).not.toThrow();
+    expect(light.emissive).toBeDefined();
+  });
+
+  it('keeps the colours the night light finds lit rooms by: glass on the shaft, dark openings in the belfry only', () => {
+    const { pos, col } = build();
+    const is = (i: number, c: readonly [number, number, number]) => col[i] === c[0] && col[i + 1] === c[1] && col[i + 2] === c[2];
+    let [glass, openings] = [0, 0];
+    for (let i = 0; i < col.length; i += 3) {
+      const y = pos[i + 1]! - BASE;
+      if (is(i, FREEDOM_TOWER_GLASS) && y > 17 && y < 56) glass++;
+      if (is(i, FREEDOM_TOWER_OPENING)) {
+        openings++;
+        // Below the belfry an opening would glow like one (freedom-tower-light.ts lights them from 56.3 m up).
+        expect(y).toBeGreaterThanOrEqual(56);
+      }
+    }
+    // Twelve floors of three windows on four faces, four vertices a pane.
+    expect(glass).toBeGreaterThanOrEqual(12 * 3 * 4 * 4);
+    expect(openings).toBeGreaterThan(0);
+    expect(FREEDOM_TOWER_GLASS).not.toEqual(FREEDOM_TOWER_OPENING);
   });
 });

@@ -6,7 +6,7 @@ import { BAYFRONT_BUILDINGS } from '@game/shared/miami-bayfront';
 import { MIAMI_STATION_BUILDINGS } from '@game/shared/miami-stations';
 import { blockoutTiles, MASSING_FOOT, prismCap, prismRings } from '@game/shared/miami-blockout-code';
 import { boxDistance2, groundFieldTouches, isMiamiHero, miamiBaseY, miamiGroundY, MIAMI_GROUND_FIELD, MIAMI_TILE_SLACK, squareIndex, tileKey, TileResidency, type MiamiBlockout, type MiamiGroundField, type TileBox } from '@game/shared';
-import { freedomTower, FREEDOM_TOWER_ID } from './freedom-tower';
+import { freedomTower, FREEDOM_TOWER_ID, type FreedomTowerFrame } from './freedom-tower';
 import { curvedRows, inRing, roundRing, SAND_FRINGE, sandFringe } from './smooth-outline';
 
 /**
@@ -190,6 +190,8 @@ export class MiamiBlockoutView {
   private readonly massed = new Map<number, { mesh: THREE.Mesh; runs: Map<number, readonly [number, number]>; whole: ArrayLike<number> | null }>();
   /** The kit that draws some prisms itself (setTakeover): asked as each tile is merged. */
   private takeover: MassingTakeover | null = null;
+  /** Told where the Freedom Tower stands each time its tile's massing is built (its night light: freedom-tower-light.ts). */
+  onFreedomTower: ((frame: FreedomTowerFrame) => void) | null = null;
 
   constructor(
     private readonly d: MiamiBlockout,
@@ -436,7 +438,7 @@ export class MiamiBlockoutView {
       const base = miamiBaseY(d, b, this.field);
       // A landmark drawn in full in the massing (its collider stays its prisms): freed and cut with it, no draw of its own.
       if (id === FREEDOM_TOWER_ID) {
-        freedomTower(a, d, b, base);
+        this.onFreedomTower?.(freedomTower(a, d, b, base));
         runs.set(b, [first, a.idx.length - first]);
         continue;
       }

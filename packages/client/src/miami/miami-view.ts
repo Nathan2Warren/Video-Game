@@ -11,6 +11,7 @@ import { provideCoast } from './coast';
 import { miamiTestHill } from '@game/shared/miami-ground';
 import { drain, miamiGroundBuild, stepFor } from './miami-ground';
 import { MASSING_AO, massingTone, MiamiBlockoutView } from './miami-blockout-view';
+import { FreedomTowerLight } from './freedom-tower-light';
 import { lummusMassing } from './lummus-massing';
 import { MiamiFar } from './miami-far';
 import { MiamiPolyView } from './miami-poly-view';
@@ -124,9 +125,11 @@ function ragged<T extends THREE.MeshStandardNodeMaterial>(m: T): T {
 }
 
 /** The blockout's massing: vertex-coloured concrete, its sky light cut (MASSING_AO) so it doesn't fade into the haze. */
-function massingMaterial(): THREE.MeshStandardNodeMaterial {
+function massingMaterial(light: FreedomTowerLight): THREE.MeshStandardNodeMaterial {
   const m = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.88, metalness: 0, name: 'miami-massing' });
   m.aoNode = float(MASSING_AO);
+  // The Freedom Tower is drawn in the massing: its night floodlighting is this material's only emissive.
+  m.emissiveNode = light.emissive;
   return m;
 }
 
@@ -150,6 +153,8 @@ export class MiamiView {
   /** The towers' tables, fetched a district at a time once DistrictStream wants it. */
   private towers: TableTowers | null = null;
   private readonly kit: MiamiMaterials;
+  /** The Freedom Tower's night floodlighting (in the massing material). */
+  private readonly towerLight = new FreedomTowerLight();
   /** The ground's build while it runs (update). */
   private job: Generator<void, void> | null;
   /**
@@ -247,7 +252,7 @@ export class MiamiView {
   attachBlockout(data: MiamiBlockout, destruction?: Destruction): MiamiBlockoutView {
     if (this.blockout) return this.blockout;
     const materials = this.kit;
-    const massing = this.own(massingMaterial());
+    const massing = this.own(massingMaterial(this.towerLight));
     this.blockout = new MiamiBlockoutView(data, {
       asphalt: this.own(layered(materials.asphalt.clone(), -2, -4)),
       // Footways and paths in the ground's own mottled paving (both take world-metre uvs): OSM traces where people walk, not
@@ -258,6 +263,7 @@ export class MiamiView {
       sand: this.own(layered(ragged(shoreMaterial(materials.sand)), -1, -2)),
       massing,
     }, this.field);
+    this.blockout.onFreedomTower = (frame) => this.towerLight.place(frame);
     this.group.add(this.blockout.group);
     lummusMassing.set(this.group, { data, view: this.blockout });
     if (materials.deco) {
@@ -310,6 +316,7 @@ export class MiamiView {
   }
 
   setNight(night: number): void {
+    this.towerLight.night.value = night;
     this.far?.setNight(night);
     this.districts.setNight(night);
   }
