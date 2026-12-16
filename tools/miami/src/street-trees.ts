@@ -17,7 +17,8 @@ import { miamiToLocal, miamiToWorld } from '../../../packages/shared/src/world/m
 import { miamiCellKey, miamiCellOf } from '../../../packages/shared/src/world/miami/grid';
 import type { MiamiLampStreet } from '../../../packages/shared/src/world/miami/street-lights';
 import { heroKeepOut } from '../../../packages/shared/src/world/miami/hero-solids';
-import { MIAMI_PLANTING, MIAMI_TREE_SOURCES, MIAMI_TREE_SPECIES, miamiTreePoses, type MiamiTreeArea, type MiamiTreeInput } from '../../../packages/shared/src/world/miami/street-trees';
+import { OD_CAFE } from '../../../packages/shared/src/world/miami/ocean-drive-cafes';
+import { MIAMI_PLANTING, MIAMI_TRUNK_RADIUS, MIAMI_TREE_SOURCES, MIAMI_TREE_SPECIES, miamiTreePoses, type MiamiTreeArea, type MiamiTreeInput } from '../../../packages/shared/src/world/miami/street-trees';
 import { MIAMI_DATA_DIR, readPlaced } from './data';
 import { deckClear } from './decks';
 
@@ -82,7 +83,9 @@ export function streetTreesInput(): MiamiTreeInput {
     return [w.x, w.z] as const;
   });
   // The crossings' decks and ramps (MI4), as the game builds them: no tree on, under or poking through one.
-  return { streets, furniture, blockout: decodeBlockout(MIAMI_BLOCKOUT_DATA), mapped, areas, wet, bare, density, lamps, shore, keepOut: heroKeepOut(), ...deckClear() };
+  // Match the shallow kerbside row's minimum passage. Allow a centimetre for rounding the pit to the shipped grid.
+  const blocksWalk = heroKeepOut(undefined, OD_CAFE.kerbside.clear + MIAMI_TRUNK_RADIUS + 0.01, 2.2);
+  return { streets, furniture, blockout: decodeBlockout(MIAMI_BLOCKOUT_DATA), mapped, areas, wet, bare, density, lamps, shore, keepOut: heroKeepOut(), blocksWalk, ...deckClear() };
 }
 
 const r2 = (v: number): number => Math.round(v * 100) / 100;

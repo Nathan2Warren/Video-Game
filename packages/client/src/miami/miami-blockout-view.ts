@@ -5,11 +5,8 @@ import { courthouseView } from './courthouse-view';
 import { arshtView } from './arsht-view';
 import { olympiaView } from './olympia-view';
 import { dupontView } from './dupont-view';
-import { blockoutTileBoxes } from '@game/shared/miami-blockout-physics';
+import { blockoutTileBoxes, MIAMI_SITE_BUILDINGS } from '@game/shared/miami-blockout-physics';
 import { groundPieces } from '@game/shared/miami-ground';
-import { LINCOLN_OPEN } from '@game/shared/miami-lincoln';
-import { BAYFRONT_BUILDINGS } from '@game/shared/miami-bayfront';
-import { MIAMI_STATION_BUILDINGS } from '@game/shared/miami-stations';
 import { blockoutTiles, MASSING_FOOT, prismCap, prismRings } from '@game/shared/miami-blockout-code';
 import { boxDistance2, groundFieldTouches, isMiamiHero, miamiBaseY, miamiGroundY, MIAMI_GROUND_FIELD, MIAMI_TILE_SLACK, squareIndex, tileKey, TileResidency, type MiamiBlockout, type MiamiGroundField, type TileBox } from '@game/shared';
 import { freedomTower, FREEDOM_TOWER_ID, type FreedomTowerFrame } from './freedom-tower';
@@ -503,8 +500,7 @@ export class MiamiBlockoutView {
         heroes++;
         continue;
       }
-      // A lifeguard stand's way: the station view draws the stand there (stations-view.ts).
-      if (LINCOLN_OPEN.has(id) || BAYFRONT_BUILDINGS.has(id) || MIAMI_STATION_BUILDINGS.has(id)) continue;
+      if (MIAMI_SITE_BUILDINGS.has(id)) continue;
       massed++;
       const first = a.idx.length;
       let tallest = 0;

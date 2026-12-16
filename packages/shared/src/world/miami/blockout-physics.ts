@@ -7,12 +7,13 @@ import { miamiBaseY, MIAMI_GROUND_DATUM, MIAMI_GROUND_FIELD, miamiGroundY, type 
 import { MIAMI_HERO_IDS } from './heroes';
 import { groundWaits, GROUND_WAIT } from './ground-mesh';
 import { boxDistance2, TileResidency, type TileBox } from './residency';
-import { LINCOLN_OPEN, lincolnParts } from './lincoln-site';
-import { BAYFRONT_BUILDINGS } from './bayfront-ids';
+import { lincolnParts } from './lincoln-site';
+import { MIAMI_SITE_BUILDINGS } from './blockout-sites-data';
 import { bayfrontParts } from './bayfront-park';
-import { MIAMI_STATION_BUILDINGS } from './stations';
 import { SAIL_ID } from './sail-profile-data';
 import { sailBatches, type SailBatch } from './sail-batches';
+
+export { MIAMI_SITE_BUILDINGS };
 
 /**
  * Real Miami's buildings as colliders (docs/MIAMI-ISLAND.md, MI3: every building solid): one static triangle mesh per
@@ -286,8 +287,7 @@ function partsOf(d: MiamiBlockout): Parts {
     let part: Part | null = null;
     for (const b of buildings) {
       if (MIAMI_HERO_IDS.has(d.ids[b]!)) continue;
-      // A lifeguard stand's OSM way: the station's own colliders stand there (stations.ts, with the crossings' pieces).
-      if (LINCOLN_OPEN.has(d.ids[b]!) || BAYFRONT_BUILDINGS.has(d.ids[b]!) || MIAMI_STATION_BUILDINGS.has(d.ids[b]!)) continue;
+      if (MIAMI_SITE_BUILDINGS.has(d.ids[b]!)) continue;
       if (d.ids[b] === SAIL_ID) {
         const prism = d.buildingPrism[b]!;
         const groups = sailBatches(d, prism, PART_TRIANGLES);

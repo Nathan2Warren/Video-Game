@@ -170,7 +170,7 @@ export const HERO_KEEP_OUT = 0.75;
  * so no lamp post stands among a café's tables and no street tree grows through a terrace (tools/miami/src/
  * street-lights.ts and street-trees.ts pass it in; the mapped OpenStreetMap lamps and trees are left where they are).
  */
-export function heroKeepOut(heroes: MiamiHeroData = SHIPPED, margin = HERO_KEEP_OUT): (x: number, z: number) => boolean {
+export function heroKeepOut(heroes: MiamiHeroData = SHIPPED, margin = HERO_KEEP_OUT, maxBase = Infinity): (x: number, z: number) => boolean {
   const rings: { ring: [number, number][]; west: number; east: number; north: number; south: number }[] = [];
   const circles: { x: number; z: number; r: number }[] = [];
   for (const h of MIAMI_FACADE_HEROES) {
@@ -178,7 +178,9 @@ export function heroKeepOut(heroes: MiamiHeroData = SHIPPED, margin = HERO_KEEP_
     const local = heroes.footprints.find((f) => f.id === h.buildingId);
     if (!shipped || !local) throw new Error(`Miami hero ${h.key}: no facade record or footprint in the hero data (run pnpm --filter @game/miami hero-footprints)`);
     const [record, fp] = [placeFacade(shipped), placeFootprint(local)];
-    for (const solid of [{ rings: [fp.outline] }, ...heroColliders(record, fp)]) {
+    for (const solid of [{ rings: [fp.outline], y0: 0 }, ...heroColliders(record, fp)]) {
+      // A walking path can run beneath high signs and awnings. The ordinary planting check still includes them.
+      if (solid.y0 > maxBase) continue;
       const ring = solid.rings[0]!;
       const box = { west: Infinity, east: -Infinity, north: Infinity, south: -Infinity };
       for (const [x, z] of ring) [box.west, box.east, box.north, box.south] = [Math.min(box.west, x), Math.max(box.east, x), Math.min(box.north, z), Math.max(box.south, z)];

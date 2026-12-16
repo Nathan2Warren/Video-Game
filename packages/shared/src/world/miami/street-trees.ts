@@ -4,7 +4,7 @@ import type { MiamiBlockout } from './blockout';
 import { MiamiFurnitureIndex, type MiamiStreetFurnitureTable } from './furniture';
 import { miamiToWorld } from './frame';
 import { MIAMI_CELL, miamiCellKey, miamiCellOf, tileAt, tileKey, tileOf } from './grid';
-import { compassOf, Footprints, lampSeed, Line, lummusPassages, MIAMI_DRIVABLE, northBeachwalkClearance, PointGrid, SegGrid, type MiamiLampStreet } from './street-lights';
+import { compassOf, Footprints, lampSeed, Line, lummusPassages, MIAMI_DRIVABLE, MIAMI_LAMP_KERB_SETBACK, northBeachwalkClearance, PointGrid, SegGrid, type MiamiLampStreet } from './street-lights';
 import type { MiamiDeckIndex } from './deck-clear';
 import { MIAMI_GROUND_DATUM } from './ground';
 import { oceanDriveKerbOffset, oceanDriveWestClearance } from './ocean-drive-street';
@@ -239,6 +239,8 @@ export interface MiamiTreeInput {
   readonly areas: readonly MiamiTreeArea[];
   /** Points no planted tree may stand on (world metres): the hero hotels and their sites (hero-solids.ts heroKeepOut). */
   readonly keepOut?: (x: number, z: number) => boolean;
+  /** A trunk here would narrow the path behind Ocean Drive's hotel-side furniture band. */
+  readonly blocksWalk?: (x: number, z: number) => boolean;
   /** Pools, ponds and fountains: no tree in them. */
   readonly wet: readonly MiamiTreeArea[];
   /** Sand, pitches and playgrounds (landuse.json): Lummus Park's lawn clumps stay off them (#1446). */
@@ -520,26 +522,46 @@ export function miamiTreePoses(input: MiamiTreeInput): MiamiTree[] {
     const offset = paved ? Math.max(0, half - 1.2) : half + MIAMI_TREE_KERB_SETBACK;
     lit.forEach((side, k) => {
       const stagger = layout === 'staggered' && k === 1 ? side.spacing / 2 : 0;
-      // Stations every spacing from a seeded start, along the drawn (on land) stretches of the line.
-      for (let t = side.spacing / 2 + stagger + rng.next() * 2; t < L; t += side.spacing) {
-        const q = line.at(t);
-        if (!centreDrawn(q.x, q.z)) continue;
+      const pit = (station: number, setback = MIAMI_TREE_KERB_SETBACK) => {
+        if (station < 0 || station >= L) return;
+        const q = line.at(station);
+        if (!centreDrawn(q.x, q.z)) return;
         const nx = -q.dz * side.sign;
         const nz = q.dx * side.sign;
-        // (Ocean Drive's hotel side: back from its real kerb, not the mapped road's edge.)
         const kerb = oceanDriveKerbOffset(s.id, q.x, q.z, nx, nz);
-        const off = kerb !== null ? kerb + MIAMI_TREE_KERB_SETBACK : offset;
+        const off = kerb !== null ? kerb + setback : offset;
         const x = q.x + nx * off;
         const z = q.z + nz * off;
-        if (!paved && nearJunction(x, z)) continue;
-        if (landings.any(x, z, MIAMI_TREE_CROSSWALK_CLEAR) || stops.any(x, z, MIAMI_TREE_STOP_CLEAR)) continue;
-        if (roadClear(x, z) < CARRIAGEWAY_MARGIN) continue;
-        if (!free(x, z)) continue;
-        // Away from paving that isn't its own (a footway beside it, a plaza's path) only by its carriageway's rule.
+        if (!paved && nearJunction(x, z)) return;
+        if (landings.any(x, z, MIAMI_TREE_CROSSWALK_CLEAR) || stops.any(x, z, MIAMI_TREE_STOP_CLEAR)) return;
+        if (roadClear(x, z) < CARRIAGEWAY_MARGIN || !free(x, z)) return;
+        return { x, z, nx, nz, kerb };
+      };
+      const blocked = input.blocksWalk;
+      // Stations every spacing from a seeded start, along the drawn (on land) stretches of the line.
+      for (let t = side.spacing / 2 + stagger + rng.next() * 2; t < L; t += side.spacing) {
+        const original = pit(t);
+        if (!original) continue;
+        let place = original;
+        if (original.kerb !== null && blocked?.(original.x, original.z)) {
+          // Try the lamp line first, then slide along the same kerb. Recheck crossings, planting gaps and road clearance.
+          const trial = (dt: number) => {
+            const p = pit(t + dt, MIAMI_LAMP_KERB_SETBACK);
+            return p && p.kerb !== null && !blocked(p.x, p.z) ? p : undefined;
+          };
+          let next = trial(0);
+          for (let d = 0.25; d <= 4 && !next; d += 0.25) next = trial(-d) ?? trial(d);
+          if (!next) continue;
+          place = next;
+        }
+        // Keep the seeded species, height, rotation and lean when moving a pit.
+        const { x, z, nx, nz } = original;
         const tree = grow(x, z, pick(side.mix, posHash(x, z, 5)), 'street', Math.atan2(-nx, -nz));
-        tree.solid = roadClear(x, z) < MIAMI_TREE_SOLID_REACH;
+        tree.x = place.x;
+        tree.z = place.z;
+        tree.solid = roadClear(tree.x, tree.z) < MIAMI_TREE_SOLID_REACH;
         out.push(tree);
-        placed.add(x, z);
+        placed.add(tree.x, tree.z);
       }
     });
   }

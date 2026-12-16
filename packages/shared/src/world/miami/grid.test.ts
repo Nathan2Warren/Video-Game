@@ -6,9 +6,7 @@ import { BLOCKOUT_PARTS_A_TILE, blockoutColliderParts } from './blockout-physics
 import { miamiToWorld } from './frame';
 import { cellInTile, cellPlace, districtOfTile, isMiamiDistrict, MIAMI_CELL, MIAMI_DISTRICT_SLOT_MAX, MIAMI_DISTRICT_SLOTS, MIAMI_DISTRICTS, MIAMI_TILE, miamiCellKey, squareIndex, squareSize, tileAt, tileCentre, tileKey, tileOf, tileOfCell } from './grid';
 import { MIAMI_HERO_IDS } from './heroes';
-import { LINCOLN_OPEN } from './lincoln-site';
-import { BAYFRONT_BUILDINGS } from './bayfront-ids';
-import { MIAMI_STATION_BUILDINGS } from './stations';
+import { MIAMI_SITE_BUILDINGS } from './blockout-sites-data';
 
 const d = decodeBlockout(MIAMI_BLOCKOUT_DATA);
 
@@ -75,10 +73,10 @@ describe("Miami's grid (F1 #1569, docs/miami/ARCHITECTURE.md section 4)", () => 
       }
       for (const p of part.prisms) parted[p]!++;
     }
-    const station = (b: number) => LINCOLN_OPEN.has(d.ids[b]!) || BAYFRONT_BUILDINGS.has(d.ids[b]!) || MIAMI_STATION_BUILDINGS.has(d.ids[b]!) || MIAMI_HERO_IDS.has(d.ids[b]!);
+    const custom = (b: number) => MIAMI_SITE_BUILDINGS.has(d.ids[b]!) || MIAMI_HERO_IDS.has(d.ids[b]!);
     for (let b = 0; b < d.ids.length; b++) {
-      for (let p = d.buildingPrism[b]!; p < d.buildingPrism[b + 1]!; p++) if (parted[p] !== (station(b) ? 0 : 1)) expect(`prism ${p} of ${d.ids[b]} in ${parted[p]} parts`).toBe('');
-      if (inSome[b] !== (station(b) ? 0 : 1)) expect(`${d.ids[b]} in parts: ${inSome[b]}`).toBe('');
+      for (let p = d.buildingPrism[b]!; p < d.buildingPrism[b + 1]!; p++) if (parted[p] !== (custom(b) ? 0 : 1)) expect(`prism ${p} of ${d.ids[b]} in ${parted[p]} parts`).toBe('');
+      if (inSome[b] !== (custom(b) ? 0 : 1)) expect(`${d.ids[b]} in parts: ${inSome[b]}`).toBe('');
     }
     expect(d.districts.map((x) => x.id)).toEqual(['south-beach', 'brickell', 'downtown', 'islands', 'crossings']);
     expect(d.districts.map((x) => x.slot)).toEqual([1, 2, 3, 4, 5]);

@@ -17,10 +17,9 @@ import { miamiToWorld as mi } from './frame';
 import { MIAMI_HERO_FOOTPRINTS, MIAMI_HERO_RECORDS } from './hero-data';
 import { MIAMI_FACADE_HEROES } from './hero-list';
 import { MIAMI_HERO_IDS } from './heroes';
-import { LINCOLN_OPEN, lincolnParts } from './lincoln-site';
-import { BAYFRONT_BUILDINGS } from './bayfront-ids';
+import { lincolnParts } from './lincoln-site';
+import { MIAMI_SITE_BUILDINGS } from './blockout-sites-data';
 import { bayfrontParts } from './bayfront-park';
-import { MIAMI_STATION_BUILDINGS } from './stations';
 
 /**
  * Real Miami's hero hotels are solid as they are drawn (issue #1573): their own collider parts from their facade
@@ -77,7 +76,7 @@ describe("Miami's hero colliders as zone parts (issue #1573)", () => {
     // Every other building is still in a part (a big one split between its blocks: F4 #1572), but the lifeguard
     // stands, whose stations' colliders stand there (stations.ts, #1447).
     const all = new Set(partsOf(d).flatMap((p) => p.buildings));
-    expect(all.size).toBe(d.ids.length - MIAMI_HERO_IDS.size - MIAMI_STATION_BUILDINGS.size - BAYFRONT_BUILDINGS.size - LINCOLN_OPEN.size);
+    expect(all.size).toBe(d.ids.length - MIAMI_HERO_IDS.size - MIAMI_SITE_BUILDINGS.size);
     // The barrel's ids (heroes.ts, in the first download) are the table's (hero-list.ts, lazy).
     expect([...MIAMI_HERO_IDS]).toEqual(MIAMI_FACADE_HEROES.map((h) => h.buildingId));
     const parts = heroPartsOf(heroes);

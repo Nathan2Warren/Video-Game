@@ -252,7 +252,10 @@ export function frontageRecord(b: MiamiBuilding, landmark: Landmark | undefined,
   }
   if (!simple && !modern && st.floors > 1 && r() < 0.5) features.push({ type: 'neonLine', u0: 0.4, u1: round(front.length - 0.4), y: round(st.groundM - 0.25), out: 0.6, colour: 'neon', day: 'trim' });
   // A raised porch café where the sidewalk is deep enough; umbrellas over it only with no canopy over the tables.
-  const porchOut = Math.min(3.2, setback - 7);
+  // At Ocean Studios the hotel face is 4.83 m behind the widened kerb. Leave room for the
+  // Deco post (0.60 m setback plus 0.15 m radius) and the 1.83 m pedestrian path behind it.
+  const maxPorch = b.id === 'sb-w255402104' ? 2.1 : 3.2;
+  const porchOut = Math.min(maxPorch, setback - 7);
   if (!simple && porchOut >= 1.8 && (lodging || groundUse === 'cafe' || groundUse === 'restaurant' || groundUse === 'bar')) {
     const tables = Math.max(2, Math.min(6, Math.floor(front.length / 4)));
     // Always railed: an open porch's 4 cm trim lip stands past its collider (hero-colliders.test.ts rays), the rail covers it.

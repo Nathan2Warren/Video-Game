@@ -6,6 +6,9 @@
  */
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { heroKeepOut } from '../../../packages/shared/src/world/miami/hero-solids';
+import { OD_CAFE } from '../../../packages/shared/src/world/miami/ocean-drive-cafes';
+import { oceanDriveWestClearance } from '../../../packages/shared/src/world/miami/ocean-drive-street';
 import { MIAMI_CELL, miamiCellKey, miamiCellOf } from '../../../packages/shared/src/world/miami/grid';
 import { Footprints, PointGrid, SegGrid, segDistance } from '../../../packages/shared/src/world/miami/street-lights';
 import {
@@ -19,6 +22,7 @@ import {
   MIAMI_TREE_MAPPED_CLEAR,
   MIAMI_TREE_SPECS,
   MIAMI_TREE_STOP_CLEAR,
+  MIAMI_TRUNK_RADIUS,
   miamiTreePoses,
 } from '../../../packages/shared/src/world/miami/street-trees';
 import { miamiToWorld } from '../../../packages/shared/src/world/miami/frame';
@@ -57,6 +61,13 @@ describe('Miami street trees (#1445)', () => {
     // (Lummus Park's clump mates stand round their mapped palm by design: lummus.test.ts checks them.)
     const near = trees.filter((t) => t.source !== 'mapped' && t.source !== 'lummus' && grid.any(t.x, t.z, MIAMI_TREE_MAPPED_CLEAR));
     expect(near.length).toBe(0);
+  });
+
+  it('leaves a passing lane between Ocean Drive’s west-side trunks and the hotel steps', () => {
+    const blocks = heroKeepOut(undefined, OD_CAFE.kerbside.clear + MIAMI_TRUNK_RADIUS, 2.2);
+    const pits = street.filter((t) => oceanDriveWestClearance(t.x, t.z) <= MIAMI_TREE_KERB_SETBACK + 0.05);
+    expect(pits.length).toBeGreaterThan(50);
+    for (const t of pits) expect(blocks(t.x, t.z), `tree at ${t.x}, ${t.z}`).toBe(false);
   });
 
   it('keeps street pits in the furniture band, out of footprints, carriageways, crosswalk landings, stops and clear of lamps', () => {

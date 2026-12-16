@@ -6,9 +6,7 @@ import { MIAMI_GROUND_DATUM, MIAMI_GROUND_FIELD, miamiBaseY } from './ground';
 import { miamiTestHill } from './ground-mesh';
 import { MIAMI_HERO_IDS } from './heroes';
 import { polySource } from './poly-source';
-import { LINCOLN_OPEN } from './lincoln-site';
-import { BAYFRONT_BUILDINGS } from './bayfront-ids';
-import { MIAMI_STATION_BUILDINGS } from './stations';
+import { MIAMI_SITE_BUILDINGS } from './blockout-sites-data';
 
 const d = decodeBlockout(MIAMI_BLOCKOUT_DATA);
 const source = polySource(d);
@@ -46,7 +44,7 @@ describe("Miami's polygon source (F6 #1574, docs/miami/ARCHITECTURE.md section 9
     expect(source.count).toBe(d.ids.length);
     expect(source.ids).toBe(d.ids);
     for (let b = 0; b < source.count; b++) {
-      expect(source.destructible[b]).toBe(MIAMI_HERO_IDS.has(d.ids[b]!) || LINCOLN_OPEN.has(d.ids[b]!) || BAYFRONT_BUILDINGS.has(d.ids[b]!) || MIAMI_STATION_BUILDINGS.has(d.ids[b]!) ? 0 : 1);
+      expect(source.destructible[b]).toBe(MIAMI_HERO_IDS.has(d.ids[b]!) || MIAMI_SITE_BUILDINGS.has(d.ids[b]!) ? 0 : 1);
       const [x0, z0, x1, z1] = source.bounds.subarray(b * 4, b * 4 + 4);
       let top = 0;
       for (let p = d.buildingPrism[b]!; p < d.buildingPrism[b + 1]!; p++) {
@@ -64,10 +62,11 @@ describe("Miami's polygon source (F6 #1574, docs/miami/ARCHITECTURE.md section 9
     }
   });
 
-  it("leaves out the ways the blockout doesn't build: a blast at a lifeguard stand finds no building to cut there (#1447)", () => {
-    const stands = [...MIAMI_STATION_BUILDINGS, ...LINCOLN_OPEN].map((id) => d.ids.indexOf(id)).filter((b) => b >= 0);
-    expect(stands.length).toBeGreaterThan(0);
-    for (const b of stands) {
+  it('keeps open sites out of building queries, including the café at 740 Ocean Drive', () => {
+    expect(MIAMI_SITE_BUILDINGS.has('sb-w436122659')).toBe(true);
+    for (const id of MIAMI_SITE_BUILDINGS) {
+      const b = d.ids.indexOf(id);
+      expect(b, id).toBeGreaterThanOrEqual(0);
       const [x0, z0, x1, z1] = source.bounds.subarray(b * 4, b * 4 + 4);
       const [x, z] = [(x0! + x1!) / 2, (z0! + z1!) / 2];
       expect(source.destructible[b]).toBe(0);
@@ -89,7 +88,7 @@ describe("Miami's polygon source (F6 #1574, docs/miami/ARCHITECTURE.md section 9
       const want: number[] = [];
       for (let o = 0; o < source.count; o++) {
         const id = d.ids[o]!;
-        if (LINCOLN_OPEN.has(id) || BAYFRONT_BUILDINGS.has(id) || MIAMI_STATION_BUILDINGS.has(id) || MIAMI_HERO_IDS.has(id)) continue;
+        if (MIAMI_SITE_BUILDINGS.has(id) || MIAMI_HERO_IDS.has(id)) continue;
         if (scanDistance(o, x, z) <= r) want.push(o);
       }
       expect(got, `point ${k} radius ${r}`).toEqual(want);

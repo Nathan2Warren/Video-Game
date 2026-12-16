@@ -89,7 +89,11 @@ describe('Ocean Drive café terraces (#1449)', () => {
     let tight = 0;
     for (let s = 0; s < line.length; s += OD_CAFE_BUILDING_STEP) {
       const out = Math.max(kerb(s), ...items.filter((it) => it.s0 <= s && it.s1 >= s).map((it) => it.u1));
-      if (out === kerb(s)) continue;
+      // Include unfurnished stretches. A deep porch can leave no room for a table or for the path itself.
+      if (out === kerb(s)) {
+        expect(buildingAt(s) - out, `unfurnished path at s ${s}`).toBeGreaterThanOrEqual(OD_CAFE_BAND.clear);
+        continue;
+      }
       const inRow = out <= kerb(s) + K.depth + 1e-6;
       expect(buildingAt(s) - out, `clear path at s ${s}`).toBeGreaterThanOrEqual(inRow ? K.clear : OD_CAFE_BAND.clear);
       checked++;
