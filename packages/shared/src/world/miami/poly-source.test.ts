@@ -44,7 +44,8 @@ describe("Miami's polygon source (F6 #1574, docs/miami/ARCHITECTURE.md section 9
     expect(source.count).toBe(d.ids.length);
     expect(source.ids).toBe(d.ids);
     for (let b = 0; b < source.count; b++) {
-      expect(source.destructible[b]).toBe(MIAMI_HERO_IDS.has(d.ids[b]!) || MIAMI_SITE_BUILDINGS.has(d.ids[b]!) ? 0 : 1);
+      const id = d.ids[b]!;
+      expect(source.destructible[b]).toBe(MIAMI_HERO_IDS.has(id) || MIAMI_SITE_BUILDINGS.has(id) || id === 'dt-r9396621' ? 0 : 1);
       const [x0, z0, x1, z1] = source.bounds.subarray(b * 4, b * 4 + 4);
       let top = 0;
       for (let p = d.buildingPrism[b]!; p < d.buildingPrism[b + 1]!; p++) {
@@ -60,6 +61,13 @@ describe("Miami's polygon source (F6 #1574, docs/miami/ARCHITECTURE.md section 9
       expect(x1! - x0!).toBeGreaterThan(0);
       expect(z1! - z0!).toBeGreaterThan(0);
     }
+  });
+
+  it('keeps One Thousand Muses solid in obstacle queries and out of destructible queries', () => {
+    const b = d.ids.indexOf('dt-r9396621');
+    const [x, z] = prismRings(d, d.buildingPrism[b]!)[0]![0]!;
+    expect(source.near(x, z, 1, true)).toContain(b);
+    expect(source.near(x, z, 1)).not.toContain(b);
   });
 
   it('keeps open sites out of building queries, including the café at 740 Ocean Drive', () => {
@@ -88,7 +96,7 @@ describe("Miami's polygon source (F6 #1574, docs/miami/ARCHITECTURE.md section 9
       const want: number[] = [];
       for (let o = 0; o < source.count; o++) {
         const id = d.ids[o]!;
-        if (MIAMI_SITE_BUILDINGS.has(id) || MIAMI_HERO_IDS.has(id)) continue;
+        if (MIAMI_SITE_BUILDINGS.has(id) || MIAMI_HERO_IDS.has(id) || id === 'dt-r9396621') continue;
         if (scanDistance(o, x, z) <= r) want.push(o);
       }
       expect(got, `point ${k} radius ${r}`).toEqual(want);

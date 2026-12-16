@@ -1,4 +1,5 @@
 import type { MiamiBlockout } from '@game/shared';
+import { musesFrame } from './muses-frame';
 import { MASSING_FOOT, prismCap, prismRings } from '@game/shared/miami-blockout-code';
 import { baysOf, edgeFrames, lobbyGlass, offsetRing, podiumBayM, podiumHash, pointInRing, RETAIL_CANOPY, ringArea2, shaftStarts, type EdgeFrame, type FaceRole, type ScreenLook, type TowerCanopy, type TowerEntry, type TowerTier, type UpperLook } from '@game/shared/miami-towers';
 
@@ -330,6 +331,16 @@ export class PodiumBuilder {
       const f = frames[c.edge];
       if (!f) continue;
       stats.canopyTops.push(this.canopy({ f, U: 0, base }, c, col));
+    }
+    const framed = entry.shafts?.find((s) => s.exoskeleton === 'muses');
+    if (framed) {
+      const ring = framed.prisms.map(([k]) => ringsOf(k)[0]).find((r) => r?.length === 4);
+      if (ring) {
+        const lift = ([x, y, z]: V3): V3 => [x, y + base, z];
+        musesFrame(ring, framed.fromM, framed.roofM, 'podium', (a, b, c, d, n) => {
+          this.slots.wall.quad(lift(a), lift(b), lift(c), lift(d), n, [0, a[1], 1, c[1]], col.wall, this.panel(0, 0));
+        });
+      }
     }
     this.podiums++;
     PODIUM_SLOTS.forEach((s, k) => {

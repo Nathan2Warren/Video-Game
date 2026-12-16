@@ -4,6 +4,7 @@ import { podiumHash, ringArea2, SHAFT_PARAPET_M, type RailLook, type ShaftFace, 
 import { activityFor, packUse, TowerUse } from '../skyline-towers';
 import { linear, podiumStyle } from './podium-kit';
 import { sailLoft } from './sail-loft';
+import { musesFrame } from './muses-frame';
 
 /**
  * The tower kit's shafts (MI8, #1385): skins every prism of a tower above its podium, from its TowerEntry's `shafts`
@@ -223,6 +224,7 @@ export class ShaftBuilder {
       (entry.shafts ?? []).forEach((s, si) => {
         const prisms = shaftPrisms(d, b, s);
         stats.shafts.push(this.shaft(prisms, s, base, `${entry.of ?? entry.id}:${si}`));
+        if (s.exoskeleton === 'muses') this.muses(prisms, s, base, entry.podium.colours.wall);
         const wave = entry.crown?.wave;
         if (wave) this.waveTrim(prisms, s, base, wave.facing, wave.colour);
       });
@@ -235,6 +237,25 @@ export class ShaftBuilder {
       this.a.rewind(mark);
       throw err;
     }
+  }
+
+  /** Only the rectangular shaft carries the frame. The circular inset in the roof stays inside it. */
+  private muses(prisms: readonly ShaftPrism[], s: TowerShaft, base: number, concrete: string): void {
+    const ring = prisms.find((p) => p.rings[0]?.length === 4)?.rings[0];
+    if (!ring) throw new Error('Missing One Thousand Muses shaft');
+    const white = packColour(concrete);
+    const edge = packColour('#b3bfc7');
+    const tint = linear(concrete);
+    const look = [ShaftStyle.Solid, PANEL_M, s.floorM, s.fromM];
+    const shape = [0, 0, 0, s.roofM];
+    musesFrame(ring, s.fromM, s.roofM, s, (a, b, c, d, n, balcony) => {
+      const v = this.a.vertices;
+      const colour = [0, 0, balcony ? edge : white, white];
+      for (const [x, y, z] of [a, b, c, d]) {
+        this.a.vertex(x, y + base, z, n, x + z, y, tint, look, shape, colour);
+      }
+      this.a.idx.push(v, v + 1, v + 2, v, v + 2, v + 3);
+    });
   }
 
   /** A curved lip over the last balcony, in the shaft's own draw and destruction range. The roof itself stays level. */

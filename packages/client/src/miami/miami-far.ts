@@ -1,12 +1,13 @@
 import * as THREE from 'three/webgpu';
 import { attribute, cameraFar, cameraPosition, cameraViewMatrix, float, mix, positionGeometry, select, smoothstep, uniform, vec4 } from 'three/tsl';
-import { MASSING_FOOT, prismRings } from '@game/shared/miami-blockout-code';
+import { MASSING_FOOT, MUSES_ID, prismRings } from '@game/shared/miami-blockout-code';
 import { SAIL_ID, sailSurfaces } from '@game/shared/miami-towers';
 import { groundFieldOf, type MiamiGroundField, miamiBaseY, miamiGroundY, squareIndex, triangulate, type Land, type MiamiBlockout } from '@game/shared';
 import { squeezePastFar } from '../far-layers';
 import { AERIAL_FAR, AERIAL_MAX, AERIAL_NEAR, HAZE_DAY_COLOR, HAZE_NIGHT_COLOR } from '../skyline';
 import { clipToBox, drain, stepFor } from './miami-ground';
 import { MASSING_AO, massingTone, ROOF_SHADE, wallShade } from './miami-blockout-view';
+import { musesFrame } from './muses-frame';
 
 /**
  * Real Miami past the camera's far plane (720 m on Low, 1280 m on Medium): its ground and every building as a box, drawn
@@ -193,7 +194,8 @@ export class MiamiFar {
       if (b && b % BUILDINGS_A_STEP === 0) yield;
       let tallest = 0;
       for (let p = d.buildingPrism[b]!; p < d.buildingPrism[b + 1]!; p++) tallest = Math.max(tallest, d.prismTop[p]!);
-      const tone = massingTone(d.ids[b]!, tallest);
+      const muses = d.ids[b] === MUSES_ID;
+      const tone = muses ? new THREE.Color('#2f475a') : massingTone(d.ids[b]!, tallest);
       roof.copy(tone).multiplyScalar(ROOF_SHADE);
       // On its base (ground.ts miamiBaseY), as the near massing stands.
       const base = miamiBaseY(d, b, field);
@@ -224,7 +226,11 @@ export class MiamiFar {
         if (d.prismTop[p]! < MIN_HEIGHT) continue;
         const top = base + d.prismTop[p]!;
         const bottom = base + above;
-        const rect = minAreaRect(prismRings(d, p)[0]!);
+        const ring = prismRings(d, p)[0]!;
+        // The inset circular roof is wholly inside the shaft. Its squeezed box can otherwise show through the glass.
+        if (muses && above > 0 && ring.length !== 4) continue;
+        const framed = muses && above > 0 && ring.length === 4;
+        const rect = framed ? ring : minAreaRect(ring);
         if (rect.length < 4) continue;
         const [r0, r1, r2] = [rect[0]!, rect[1]!, rect[2]!];
         if (Math.hypot(r1[0] - r0[0], r1[1] - r0[1]) * Math.hypot(r2[0] - r1[0], r2[1] - r1[1]) < MIN_AREA) continue;
@@ -240,12 +246,25 @@ export class MiamiFar {
           if (nx * ((x0 + x1) / 2 - cx) + nz * ((z0 + z1) / 2 - cz) < 0) [nx, nz] = [-nx, -nz];
           const v0 = part.vertices;
           const n = [nx, 0, nz] as const;
+          // Wound to face n: (v0, v1, v2) faces (x1 - x0, 0, z1 - z0) x (0, 1, 0) = (-(z1 - z0), 0, x1 - x0).
+          const facing = -(z1 - z0) * nx + (x1 - x0) * nz > 0;
+          if (framed) {
+            // Large quads bow across the ribs when squeezed past the far plane. Keep the glass panels about 10 m wide.
+            const cols = 4, rows = 16;
+            for (let row = 0; row <= rows; row++) for (let col = 0; col <= cols; col++) {
+              const v = part.vertices, u = col / cols;
+              part.vertex(x0 + u * (x1 - x0), bottom + (top - bottom) * row / rows, z0 + u * (z1 - z0), n, row ? head : foot, MASSING_AO);
+              if (!row || !col) continue;
+              const a = v - cols - 2;
+              if (facing) part.idx.push(a, a + 1, v, a, v, v - 1);
+              else part.idx.push(a, v, a + 1, a, v - 1, v);
+            }
+            continue;
+          }
           part.vertex(x0, bottom, z0, n, foot, MASSING_AO);
           part.vertex(x1, bottom, z1, n, foot, MASSING_AO);
           part.vertex(x1, top, z1, n, head, MASSING_AO);
           part.vertex(x0, top, z0, n, head, MASSING_AO);
-          // Wound to face n: (v0, v1, v2) faces (x1 - x0, 0, z1 - z0) x (0, 1, 0) = (-(z1 - z0), 0, x1 - x0).
-          const facing = -(z1 - z0) * nx + (x1 - x0) * nz > 0;
           if (facing) part.idx.push(v0, v0 + 1, v0 + 2, v0, v0 + 2, v0 + 3);
           else part.idx.push(v0, v0 + 2, v0 + 1, v0, v0 + 3, v0 + 2);
         }
@@ -255,6 +274,15 @@ export class MiamiFar {
         const flip = (bq[1] - a[1]) * (c[0] - a[0]) - (bq[0] - a[0]) * (c[1] - a[1]) < 0;
         if (flip) part.idx.push(v0, v0 + 2, v0 + 1, v0, v0 + 3, v0 + 2);
         else part.idx.push(v0, v0 + 1, v0 + 2, v0, v0 + 2, v0 + 3);
+        if (framed) {
+          // Draw the ribs last so they win depth ties with the glass beyond Low's far plane.
+          const white = new THREE.Color('#edebe6');
+          musesFrame(rect, above, d.prismTop[p]!, 'far', (a, b, c, d, n) => {
+            const v = part.vertices;
+            for (const [x, y, z] of [a, b, c, d]) part.vertex(x, base + y, z, n, white, MASSING_AO);
+            part.idx.push(v, v + 1, v + 2, v, v + 2, v + 3);
+          });
+        }
       }
     }
     for (const part of parts.values()) {

@@ -1,0 +1,40 @@
+{
+ "key": "one-thousand-museum",
+ "buildingId": "dt-r9396621",
+ "frame": "packet-local",
+ "podium": {
+  "kind": "parking",
+  "screen": "louvres",
+  "colours": { "wall": "#edebe6", "trim": "#dededa", "glass": "#2f475a", "screen": "#8795a0", "canopy": "#edebe6" },
+  "tiers": [
+   { "part": "base", "kind": "residential", "upper": "screen", "roof": "terrace" }
+  ],
+  "faces": [
+   { "facing": 90, "ground": "L", "upper": "glazed" },
+   { "facing": 180, "upper": "glazed" }
+  ],
+  "features": [
+   { "type": "canopy", "facing": 90, "w": 18, "y": 4.75, "out": 3.2, "thick": 0.55, "shape": "sweep", "text": "One Thousand Muses" }
+  ]
+ },
+ "shaft": {
+  "type": { "value": "taper-frame", "provenance": "estimated" },
+  "exoskeleton": { "value": "muses", "provenance": "estimated", "note": "Paired forks, waist and crown traced by eye from the two 2019 views." },
+  "use": { "value": "residential", "provenance": "published" },
+  "skin": {
+   "pattern": { "value": "curtain", "provenance": "estimated" },
+   "mullionM": { "value": 1.55, "provenance": "estimated" },
+   "bandM": { "value": 0.38, "provenance": "estimated" }
+  },
+  "colours": { "value": { "frame": "#728594", "spandrel": "#50667a" }, "provenance": "estimated" },
+  "glassTint": { "value": "#2f475a", "provenance": "estimated" }
+ },
+ "provenance": {
+  "heights": "2021 NOAA LiDAR. Shaft pt-r9396620 at 214.12 m, inset circle pt-w1105396201 at 214.15 m, west podium pt-w992535455 at 25.67 m. The measured roof is 1.06 m above the CVU architectural height.",
+  "look": "60 floors from the published facade row. Colours from the illustrative swatches. Rib paths, terrace profiles, canopy, lobby and screens are estimates."
+ },
+ "refs": {
+  "bay": "https://commons.wikimedia.org/wiki/File:Park_West_in_Downtown_Miami.jpg",
+  "corner": "https://commons.wikimedia.org/wiki/File:One_Thousand_Museum_March_2019.jpg"
+ }
+}

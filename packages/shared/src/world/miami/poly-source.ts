@@ -1,4 +1,4 @@
-import { prismRings, type MiamiBlockout } from './blockout';
+import { MUSES_ID, prismRings, type MiamiBlockout } from './blockout';
 import { tileAt, tileKey } from './grid';
 import { miamiBaseY, MIAMI_GROUND_FIELD, type MiamiGroundField } from './ground';
 import { groundPending } from './ground-mesh';
@@ -25,7 +25,7 @@ export interface PolySource {
   /**
    * 1 when a building may be destroyed: the blockout's `destructible` (every building but the heroes), less the ways the
    * blockout doesn't build (a lifeguard stand's, #1447: its station draws it and holds its colliders, so there is no
-   * prism here to cut).
+   * prism here to cut) and the permanent One Thousand Muses structure.
    */
   readonly destructible: Uint8Array;
   /** Each building's box in plan over all its prisms, world metres: x0, z0, x1, z1 (four a building). */
@@ -121,7 +121,8 @@ function makeSource(d: SourceData, field: MiamiGroundField | null): PolySource {
     top[b] = h;
     // A way the blockout doesn't build is in no tile: a blast never finds it and a topple never lands on its prism.
     if (MIAMI_SITE_BUILDINGS.has(d.ids[b]!) || MIAMI_HERO_IDS.has(d.ids[b]!)) continue;
-    destructible[b] = d.destructible[b]!;
+    // One Thousand Muses still blocks movement and participates in solid-building queries.
+    destructible[b] = d.ids[b] === MUSES_ID ? 0 : d.destructible[b]!;
     const lo = tileAt(x0, z0);
     const hi = tileAt(x1, z1);
     for (let tx = lo.tx; tx <= hi.tx; tx++) {

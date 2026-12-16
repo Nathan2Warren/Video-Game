@@ -70,6 +70,9 @@ export interface MiamiBlockout extends TileDistricts {
 /** Below a prism standing on the ground its walls go down this far (m), so no seam shows at the paving. */
 export const MASSING_FOOT = -1;
 
+/** One Thousand Muses keeps its blockout prisms as permanent solids under the tower skin. */
+export const MUSES_ID = 'dt-r9396621';
+
 const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
 
 function fromBase64(s: string): Uint8Array {

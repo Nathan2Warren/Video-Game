@@ -2,9 +2,9 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { createRng } from '@game/shared';
-import { decodeBlockout } from '@game/shared/miami-blockout-code';
+import { decodeBlockout, prismRings } from '@game/shared/miami-blockout-code';
 import { MIAMI_BLOCKOUT_DATA } from '@game/shared/miami-blockout';
-import { SHAFT_MULLION_M, SHAFT_PROV_FIELDS, SHAFT_SLAB_MIN_M, TOWER_TYPE_IDS, type ShaftSkin, type TowerEntry, type TowerShaft, type TowerUseName } from '@game/shared/miami-towers';
+import { edgeFrames, shaftProvenance, SHAFT_MULLION_M, SHAFT_PROV_FIELDS, SHAFT_SLAB_MIN_M, TOWER_TYPE_IDS, type ShaftSkin, type TowerEntry, type TowerShaft, type TowerUseName } from '@game/shared/miami-towers';
 import { activityFor, packUse, TOWER_TYPES, TowerUse, type TowerPiece } from '../skyline-towers';
 import { DetailKind, fitPitch, packColour, RAIL_M, SHAFT_USE, ShaftBuilder, ShaftDetailBuilder, ShaftStyle, slabLevels, type ShaftDetailStats, type ShaftPrism, type ShaftSkinPart } from './shaft-kit';
 
@@ -13,6 +13,45 @@ const MIAMI_TOWERS = (JSON.parse(readFileSync(resolve(import.meta.dirname, '../.
 const LANDMARKS = (JSON.parse(readFileSync(resolve(import.meta.dirname, '../../../../assets/miami/landmarks.json'), 'utf8')) as { items: { key: string; buildingId?: string | null; nightNotes?: string | null }[] }).items;
 const d = decodeBlockout(MIAMI_BLOCKOUT_DATA);
 const index = new Map(d.ids.map((id, b) => [id, b]));
+
+it('wraps only One Thousand Muses in solid ribs from its measured podium to the roof on all four sides', () => {
+  const framed = MIAMI_TOWERS.filter((e) => e.shafts?.some((s) => s.exoskeleton));
+  expect(framed.map((e) => e.key)).toEqual(['one-thousand-museum']);
+  const entry = framed[0]!;
+  expect(MIAMI_TOWERS.filter((e) => e.id === 'dt-r9396621')).toEqual([entry]);
+  expect(entry.podium.tiers).toMatchObject([{ prism: 0, basis: 'lidar', y1: 25.7 }]);
+  expect(entry.podium.canopies).toMatchObject([{ text: 'One Thousand Muses' }]);
+  expect(entry.shafts).toMatchObject([{
+    type: 'taper-frame', exoskeleton: 'muses', skin: 'curtain', use: 'residential',
+    prisms: [[1, 25.7], [2, 25.7]], colours: { glass: '#2f475a' },
+  }]);
+  const shaft = entry.shafts![0]!;
+  expect(shaftProvenance(shaft, 'roofM')).toBe('measured');
+  expect(Math.abs(shaft.roofM - 214.12)).toBeLessThan(0.5);
+  expect(Math.round(shaft.roofM / shaft.floorM)).toBe(60);
+  const b = index.get(entry.id)!;
+  const base = 1.35;
+  const builder = new ShaftBuilder();
+  const stats = builder.add(d, b, entry, base);
+  const part = builder.finish()!;
+  expect(stats.triangles).toBeLessThan(40_000);
+  expect(part.runs.get(b)).toEqual([0, part.index.length]);
+  expect(part.normal.every(Number.isFinite)).toBe(true);
+  const sides = edgeFrames(prismRings(d, d.buildingPrism[b]! + 1)[0]!);
+  const spans = sides.map(() => new Set<number>());
+  for (let i = 0; i < part.position.length / 3; i++) {
+    const y = part.position[i * 3 + 1]! - base;
+    if (y > 214.62 || y < shaft.fromM - 0.01) throw new Error(`Outside tower limits at ${y} m`);
+    if (part.look[4 * i] !== ShaftStyle.Solid || part.look3[4 * i + 2] !== packColour('#edebe6')) continue;
+    const x = part.position[3 * i]!, z = part.position[3 * i + 2]!;
+    sides.forEach(({ ax, az, nx, nz, dx, dz, len }, j) => {
+      const along = (x - ax) * dx + (z - az) * dz;
+      const out = (x - ax) * nx + (z - az) * nz;
+      if (out > 0.5 && along > 0 && along < len) spans[j]!.add(Math.round((y - shaft.fromM) / (shaft.roofM - shaft.fromM) * 10));
+    });
+  }
+  for (const bands of spans) expect(bands.size).toBe(11);
+});
 
 it('keeps the orange wave on the park side of 50 Biscayne, in the same cut as its tower', () => {
   const entry = MIAMI_TOWERS.find((e) => e.key === '50-biscayne')!;

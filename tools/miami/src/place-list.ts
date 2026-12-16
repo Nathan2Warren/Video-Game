@@ -355,6 +355,10 @@ export function frontStreet(address?: string | null): string | null {
 
 /** Building stand: across the sidewalk from the walls, about 14 m off (at most 30 m). */
 const BUILDING = { ideal: 14, max: 30, reach: 140 };
+const BISCAYNE_APPROACHES: Record<string, Pt> = {
+  'frost-science': [-5691, -1176],
+  'one-thousand-museum': [-5797, -1018],
+};
 
 export function placeRows(w = new Walkable()): Row[] {
   const rows: Row[] = [];
@@ -389,10 +393,10 @@ export function placeRows(w = new Walkable()): Row[] {
     const built = building(site, l.buildingId, l.realAddress);
     // Its own site is what it looks at too (the shared building's centre is the other landmark's).
     const look = SITES[l.key] ? site : built.look;
-    // A wide, clear view of the globe from the Biscayne side. Use the
-    // ordinary pavement and clearance solver, centred on that approach.
-    const stand = l.key === 'frost-science'
-      ? w.stand([-5691, -1176], { ideal: 0, max: 15, reach: 15 }) ?? built.stand
+    // Centre the pavement and clearance solver on the Biscayne approaches to the globe and the lobby arches.
+    const approach = BISCAYNE_APPROACHES[l.key];
+    const stand = approach
+      ? w.stand(approach, { ideal: 0, max: 15, reach: 15 }) ?? built.stand
       : built.stand;
     const street = w.streetNear(site[0], site[1]);
     const kind: Kind = l.kind === 'public' || l.kind === 'museum' || l.kind === 'theatre' || l.kind === 'street' ? 'public' : l.kind === 'nightlife' || l.kind === 'venue' ? 'venue' : 'landmark';

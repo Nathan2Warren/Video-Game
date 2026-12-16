@@ -295,6 +295,7 @@ export interface ShaftSkinSpec {
  */
 export interface ShaftSpec {
   loft?: Sourced<SailLoft>;
+  exoskeleton?: Sourced<'muses'>;
   type?: Sourced<TowerTypeId>;
   use?: Sourced<TowerUseName>;
   /** Storeys of the whole building, ground to roof. */
@@ -396,6 +397,7 @@ export const SHAFT_FACES: readonly ShaftFace[] = ['F', 'P', 'W', 'S'];
 /** A resolved shaft: the blockout prisms above the podium that share one skin. */
 export interface TowerShaft {
   loft?: SailLoft;
+  exoskeleton?: 'muses';
   loftProvenance?: Provenance;
   /** The part it is, where a record or a landmark row names one. */
   part?: string;
@@ -631,6 +633,7 @@ export function checkTowerEntry(e: TowerEntry): string[] {
     if (!TOWER_USES.includes(s.use)) say(`${what}: use "${s.use}"`);
     if (!SHAFT_SKINS.includes(s.skin)) say(`${what}: skin "${s.skin}"`);
     if (!RAIL_LOOKS.includes(s.rail)) say(`${what}: rail "${s.rail}"`);
+    if (s.exoskeleton !== undefined && (s.exoskeleton !== 'muses' || e.key !== 'one-thousand-museum' || s.type !== 'taper-frame')) say('invalid exoskeleton');
     if (s.loft !== undefined && (s.type !== 'sail' || s.prisms.length !== 1 || !s.loftProvenance || !PROVENANCES.includes(s.loftProvenance) || !validLoft(s.loft, s.depthM, s.floors))) say('invalid sail loft');
     if (!(s.roofM > s.fromM)) say(`${what} is empty (${s.fromM} to ${s.roofM})`);
     // (A shaft that is all plant, solid on every face, has no storeys to speak of.)
@@ -713,11 +716,12 @@ export function checkTowerRecord(r: TowerRecord, data: TowerRecordData): string[
     return num(0, 360)(wave?.facing) && hexOk(wave?.colour);
   });
   const one = (list: readonly string[]) => (x: unknown) => typeof x === 'string' && list.includes(x);
-  const SHAFT_KEYS = ['type', 'use', 'floors', 'floorToFloorM', 'shaftFromM', 'roofM', 'skin', 'colours', 'glassTint', 'parts', 'partId', 'loft'];
+  const SHAFT_KEYS = ['type', 'use', 'floors', 'floorToFloorM', 'shaftFromM', 'roofM', 'skin', 'colours', 'glassTint', 'parts', 'partId', 'loft', 'exoskeleton'];
   const SKIN_KEYS = ['pattern', 'mullionM', 'bandM', 'depthM', 'rail', 'finM', 'facing'];
   const shaft = (s: Omit<ShaftSpec, 'parts'>, where: string): void => {
     for (const k of Object.keys(s)) if (!SHAFT_KEYS.includes(k)) say(`${where}.${k}: not a shaft field`);
     sourced(s.type, `${where}.type`, one(TOWER_TYPE_IDS));
+    sourced(s.exoskeleton, `${where}.exoskeleton`, (v) => v === 'muses' && r.key === 'one-thousand-museum' && s.type?.value === 'taper-frame');
     sourced(s.loft, `${where}.loft`, (v) => s.type?.value === 'sail' && validLoft(v, s.skin?.depthM?.value ?? 0));
     sourced(s.use, `${where}.use`, one(TOWER_USES));
     sourced(s.floors, `${where}.floors`, (x) => Number.isInteger(x) && (x as number) >= 1 && (x as number) <= 200);

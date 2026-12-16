@@ -5,7 +5,7 @@
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { loadBuildings, loadLandmarks, MIAMI_DATA_DIR, MIAMI_ORIGIN, readLocal, type MiamiBuilding, type Pt } from './data';
+import { loadBuildings, loadLandmarks, MIAMI_DATA_DIR, MIAMI_ORIGIN, readLocal, readPlaced, type MiamiBuilding, type Pt } from './data';
 import type { FacadeRecord } from '../../../packages/shared/src/world/miami/deco-facade';
 import { MIAMI_STREET_ORDER } from '../../../packages/shared/src/world/miami/street-order';
 import { VENUE_FRONTS } from '../../../packages/shared/src/world/miami/venue-fronts';
@@ -257,6 +257,20 @@ describe('Miami buildings', () => {
 });
 
 describe('Miami landmarks', () => {
+  it('places One Thousand Muses on Biscayne with the surveyed podium, shaft and inset roof', () => {
+    const key = 'one-thousand-museum';
+    const b = buildingOf(key);
+    expect(lm(key)).toMatchObject({ gameName: 'One Thousand Muses', gameNamePending: null, realAddress: '1000 Biscayne Boulevard', yearBuilt: 2019 });
+    expect(distToOutline(b.outline, lm(key).site!)).toBe(0);
+    for (const [id, roofM] of [['pt-w992535455', 25.67], ['pt-r9396620', 214.12], ['pt-w1105396201', 214.15]] as const) {
+      expect(partById.get(id)).toMatchObject({ buildingId: b.id, roofSource: 'lidar-2021', roofM });
+    }
+    const streets = readPlaced<{ items: { name?: string; points: Pt[] }[] }>('streets.json');
+    const frontage = streets.items.filter((s) => s.name === 'Biscayne Boulevard');
+    expect(frontage.some(({ points }) => points.some((p, i) => i > 0 &&
+      b.outline.some((v) => distToSegment(v, points[i - 1]!, p) <= 45)))).toBe(true);
+  });
+
   it('ships each located landmark at its own OSM footprint', () => {
     for (const l of landmarks) {
       if (!l.buildingId) continue;

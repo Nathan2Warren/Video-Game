@@ -96,7 +96,7 @@ Appearance is a game choice and never the 2026 status; both are in `assets/miami
 | Paramount Miami Worldcenter | pending (MI10) | completed | existing | cvu-point point, inside the footprint |
 | Okan Tower | pending (MI9) | under_construction | construction | **unresolved** |
 | Aston Martin Residences | pending (MI10) | completed | existing | cvu-point point, inside the footprint |
-| One Thousand Museum | pending (MI10) | completed | existing | cvu-point point, inside the footprint |
+| One Thousand Museum | One Thousand Muses | completed | existing | cvu-point point, inside the footprint |
 | Brickell Flatiron | pending (MI10) | completed | existing | lidar-roof-sample point, inside the footprint |
 | 830 Brickell | pending (MI10) | completed | existing | cvu-point point, inside the footprint |
 | Freedom Tower | Freedom Tower | completed | existing | cvu-point point, 1.6 m from the footprint |
@@ -2335,6 +2335,22 @@ Brickell City Centre's facade rows give `podium_height_m` 14.0 (estimated): that
 **The five records** (`assets/miami/towers/`): Brickell City Centre (retail kind, the 14 m ribbon, darker glass after the packet's "broad dark retail podium", the Climate Ribbon as a canopy), Panorama (louvre screens, a pool deck), Four Seasons (perforated screens, the pool on the 27.6 m deck, two raised terraces, a glazed 56.7 m block, a sweeping porte-cochère on four columns on the Brickell Avenue front lettered 1435), Icon Brickell (ribbed screens, a pool, a flat entrance court canopy on six plain columns lettered 485: its carved columns are not modelled), MiamiCentral (above). Colours, screen types, canopy sizes and column counts in them are guesses. The packet's reference photos (Wikimedia) could not be opened from the build machine; the records follow `visual-specifications.md` and the facade rows.
 
 **Solid and not solid.** Solid: the podium tiers, as the blockout prisms they always were (walls at the footprint line, decks at the heights above, walkable). Not solid: canopies and porte-cochères, their columns, copings and parapets, loungers, umbrellas, hedges and roof plant; the pool's surround, its water, the timber platforms, lawns and planters are drawn 0.14 to 1.0 m over the flat deck and are not solid (you walk through them on the deck). Glazing is drawn 0.3 m behind the collider's wall line and piers 0.14 m in front of it.
+
+## One Thousand Muses (#1456)
+
+The tower keeps the OSM footprint `dt-r9396621` and its original solid prisms. The 2021 NOAA LiDAR
+P90 for the shaft (`pt-r9396620`) is 214.12 m above ground, 1.06 m higher than the 213.06 m CVU
+architectural height. The inset circle (`pt-w1105396201`) measures 214.15 m. The ribs join at the
+rounded 214.1 m roof. The west podium (`pt-w992535455`, 12 mapped levels) measures 25.67 m.
+The window rhythm follows the 60 published floors (estimated 3.55 m gross pitch) over the whole
+building. OSM lists 62 levels for the shaft.
+
+The white ribs over blue-gray glass follow the [March 2019 corner view](https://commons.wikimedia.org/wiki/File:One_Thousand_Museum_March_2019.jpg)
+and the [2019 bay view](https://commons.wikimedia.org/wiki/File:Park_West_in_Downtown_Miami.jpg).
+The forks, waist, terrace edges, mirrored rear elevation, parking screens and Biscayne lobby are
+visual estimates. The lobby supports sit against the existing collision face at walking height.
+The distant model keeps the forked ribs and omits the individual terraces. At night only the
+interiors light up. The name on the canopy and map is fictional.
 
 ## Tower shafts (#1385, `shaft` in `assets/miami/towers/*.json`, `TowerShaft` in the tower table)
 

@@ -15,7 +15,7 @@ Rules kept here:
   - a site point ships only when it is a CVU named location point or a NOAA LiDAR roof sample; county-derived
     points go to the cross-check file and the landmark is positioned later from its OSM footprint.
   - game names: South Beach from the Deco District table (docs/PLAN.md), public buildings by their real name,
-    every other brand or branded tower null with gameNamePending (the phase whose landmark ticket picks it).
+    other brands use the same name table as their landmark tickets land, otherwise gameNamePending.
 """
 from __future__ import annotations
 
@@ -110,6 +110,7 @@ DECO_NAMES = {
     "Kaseya Center": "Kasaya Center",
     "Bayside Marketplace": "Baysight Marketplace",
     "News Cafe": "Views Cafe",
+    "One Thousand Museum": "One Thousand Muses",
 }
 # Packet landmarks the Deco table lacks: named in their landmark ticket.
 SB_PENDING: dict[str, str] = {}
@@ -295,6 +296,8 @@ def main() -> int:
         e = base(name, r["address"], brickell_district(r["address"]), kind)
         if name in PUBLIC:
             e["gameName"] = name
+        elif name in DECO_NAMES:
+            e["gameName"] = DECO_NAMES[name]
         else:
             e["gameNamePending"] = "MI8" if name in MI8 else "MI9" if name in MI9 else "MI10"
         status, prop = r["observed_2026_status"].strip(), r["game_appearance_proposal"].strip()
