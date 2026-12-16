@@ -258,6 +258,7 @@ export const PLACES: readonly PlaceSpec[] = [
   { id: 'fillmoor', name: 'Miami: The Fillmoor at the Jackie Gleason Theater, 1700 Washington Avenue', ...mi(-62.277, -2025.507), look: mi(-94.26, -2024.465) },
   { id: 'new-world-center', name: 'Miami: New World Center, 500 17th Street', ...mi(-107.164, -1877.814), look: mi(-143.145, -1876.65) },
   { id: 'miami-beach-main-post-office', name: 'Miami: Miami Beach Main Post Office, 1300 Washington Avenue', ...mi(-33.074, -1055.083), look: mi(-54.715, -1072.85) },
+  { id: 'miami-beach-police-hq', name: 'Miami: Miami Beach Police Department Headquarters, 1100 Washington Avenue', ...mi(-80.571, -831.576), look: mi(-108.765, -852.315) },
   { id: 'deacon', name: 'Miami: The Deacon, 720 Ocean Drive', ...mi(64, -270), look: mi(24.7, -277.2) },
   { id: 'watson-island', name: 'Miami: Watson Island', ...MIAMI_SPOTS.watsonIsland },
   { id: 'star-island', name: 'Miami: Star Island', ...mi(-1870, -314) },

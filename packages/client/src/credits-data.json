@@ -4034,6 +4034,15 @@
      "files": [
       "facades/fillmore.json"
      ]
+    },
+    {
+     "title": "Miami Beach Police Department Headquarters footprint via Overture, facade design estimated in game",
+     "author": "OpenStreetMap contributors",
+     "license": "ODbL 1.0",
+     "url": "https://www.openstreetmap.org/way/435512779",
+     "files": [
+      "facades/miami-beach-police-hq.json"
+     ]
     }
    ]
   },
