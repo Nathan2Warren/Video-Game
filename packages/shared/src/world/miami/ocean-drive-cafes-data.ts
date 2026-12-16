@@ -30,7 +30,7 @@ export const OCEAN_DRIVE_CAFES: OceanDriveCafes = {
     { hotel: 'palace', name: 'The Palais', block: '10th Street', umbrella: 0xf4f1ea, seat: 0x5a9ca0 },
     { hotel: 'congress', name: 'The Congrats', block: '10th Street', umbrella: 0xe4ddd0, seat: 0x739c9c },
     { hotel: 'clevelander', name: 'The Brooklyner', block: '10th Street', umbrella: 0xe58a82, seat: 0xd77873 },
-    { hotel: 'edison', name: 'The Addison', block: '9th Street', umbrella: 0xa3352f, seat: 0x9ca880 },
+    { hotel: 'edison', name: 'The Addison', block: '9th Street', umbrella: 0xe6642f, seat: 0xebcc8f },
     { hotel: 'breakwater', name: 'The Breakwaiter', block: '9th Street', umbrella: 0x83a18a, seat: 0x1f4f9e },
     { hotel: 'od-w255402008', name: 'Deco Walk', block: '9th Street', umbrella: 0xf1ede4, seat: 0x87b7b0 },
     { hotel: 'mangos', name: 'Mangle\'s Tropical Café', block: '9th Street', umbrella: 0x178098, seat: 0x337969 },
@@ -144,8 +144,8 @@ export const OCEAN_DRIVE_CAFES: OceanDriveCafes = {
     125.49, -677.28, -0.19, 4, 23,
     126, -679.93, -0.19, 4, 23,
     113.82, -616.17, -0.187, 2, 24,
-    115, -618.39, -0.187, 2, 24,
-    115.85, -622.91, -0.187, 2, 24,
+    114.32, -618.82, -0.187, 2, 24,
+    115.17, -623.34, -0.187, 2, 24,
     107.07, -576.4, -0.187, 2, 25,
     102.65, -557.07, -0.187, 2, 26,
     103.15, -559.73, -0.187, 4, 26,
@@ -218,7 +218,7 @@ export const OCEAN_DRIVE_CAFES: OceanDriveCafes = {
     -0.44, -40.69, -0.178, 2, 48,
   ],
   // the tight sidewalks' two-tops in a row along the kerb, by table
-  kerbside: [5, 6, 8, 9, 10, 11, 12, 15, 16, 17, 18, 19, 20, 21, 22, 39, 40, 44, 45, 73, 74, 86, 87, 88, 92, 93, 94, 95, 96, 97, 98, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 149, 150, 151],
+  kerbside: [5, 6, 8, 9, 10, 11, 12, 15, 16, 17, 18, 19, 20, 21, 22, 39, 40, 44, 45, 73, 74, 88, 92, 93, 94, 95, 96, 97, 98, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 149, 150, 151],
   // x, z, yaw, terrace
   stands: [
     219.75, -1295.83, -1.702, 0,
@@ -338,7 +338,7 @@ export const OCEAN_DRIVE_CAFES: OceanDriveCafes = {
     163.44, -945.39, 159.96, -918.27, 0.6,
     159.56, -866.38, 157.04, -853.73, 0.32,
     130.86, -716.84, 128.47, -705.05, 0.3,
-    113.93, -628.36, 110.88, -613.32, 0.3,
+    113.69, -628.41, 110.64, -613.37, 0.3,
     108.67, -596.18, 103.85, -572.49, 0.45,
     96.74, -536.87, 91.32, -510.05, 0.3,
     88.31, -492.37, 85.87, -480.31, 0.3,
