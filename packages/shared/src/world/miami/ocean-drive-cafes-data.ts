@@ -31,7 +31,7 @@ export const OCEAN_DRIVE_CAFES: OceanDriveCafes = {
     { hotel: 'congress', name: 'The Congrats', block: '10th Street', umbrella: 0xe4ddd0, seat: 0x739c9c },
     { hotel: 'clevelander', name: 'The Brooklyner', block: '10th Street', umbrella: 0xe58a82, seat: 0xd77873 },
     { hotel: 'edison', name: 'The Addison', block: '9th Street', umbrella: 0xa3352f, seat: 0x9ca880 },
-    { hotel: 'breakwater', name: 'The Breakwaiter', block: '9th Street', umbrella: 0xf5efdd, seat: 0x1f4f9e },
+    { hotel: 'breakwater', name: 'The Breakwaiter', block: '9th Street', umbrella: 0x83a18a, seat: 0x1f4f9e },
     { hotel: 'od-w255402008', name: 'Deco Walk', block: '9th Street', umbrella: 0xf1ede4, seat: 0x87b7b0 },
     { hotel: 'mangos', name: 'Mangle\'s Tropical Café', block: '9th Street', umbrella: 0xe4ddd0, seat: 0x6ba79f },
     { hotel: 'waldorf-towers', name: 'Wallsdorf Towers', block: '8th Street', umbrella: 0xf1ede4, seat: 0xd79656 },
