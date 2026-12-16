@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import type { BlockLayout, MiamiGroundField } from '@game/shared';
-import type { MiamiDistrictChunk } from '@game/shared/miami-tables';
+import type { MiamiDistrictChunk, MiamiTreeRecords } from '@game/shared/miami-tables';
 import type { DistrictStreets } from './district-streets';
 import type { ViewIndex } from './district-index';
 import type { AssetLibrary } from '../assets';
@@ -44,7 +44,7 @@ export interface DistrictPlan {
   /** Hard surfaces in world metres where decorative planting would grow through the paving. */
   pavedAt?: (x: number, z: number) => boolean;
   /** Installed once the street records and ground tiles are ready. The district owns both resources. */
-  streetPaint?: (field: MiamiGroundField | null) => THREE.Mesh<THREE.BufferGeometry, THREE.Material>;
+  streetPaint?: (field: MiamiGroundField | null, trees?: MiamiTreeRecords) => THREE.Mesh<THREE.BufferGeometry, THREE.Material>;
   /** Model ids used by this district, in addition to the shared tree kit. */
   models: readonly string[];
   build: (district: District) => Generator<void, void>;
@@ -95,7 +95,7 @@ export class District {
   private *buildStreets(): Generator<void, void> {
     const { lamps, trees, furniture } = this.streets;
     if (this.plan.streetPaint) {
-      this.streetPaint = this.plan.streetPaint(this.options.field);
+      this.streetPaint = this.plan.streetPaint(this.options.field, trees);
       this.group.add(this.streetPaint);
       yield;
     }

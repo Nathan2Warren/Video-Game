@@ -65,6 +65,16 @@ The northeast corner of SE 8th Street is 260 m from the bridge landing. [Look so
 
 For a 3.52 km loop from Bayfront's north pier, take Chopin Plaza, SE 4th and the east bridge walk on the way out. From the Brickell Avenue start, cross SE 8th again, keep to the building side of the palms on the west sidewalk, and continue north across SE 7th, SE 6th and SE 5th. Take the west bridge walk back to Downtown. Return via SE 4th and the waterfront. See the [road paint and clearance estimates](approximations.md#brickell-avenue-from-se-5th-to-se-8th).
 
+#### Brickell Avenue from SE 8th to SE 14th
+
+The [Brickell Avenue start](https://goytheftauto.live/?at=brickell-ave&time=14&quality=high&resolution=sharp) still faces Downtown. Turn around or [start facing south](https://goytheftauto.live/?at=-1407.24,-7196.37,2.914&time=14&quality=high&resolution=sharp). Keep the avenue on your left. Pass between the signed bus stop and the curb, then follow the paving on the building side of the palms. Near the end of the block the lamp stands back from the walking line.
+
+- **450 m loop.** Cross both carriageways at the north end of [SE 10th](https://goytheftauto.live/?at=-1450.09,-7010.02,-0.231&time=14&quality=high&resolution=sharp). Turn left and follow the east sidewalk north. At the [south corner of the long entrance wing](https://goytheftauto.live/?at=-1393.72,-7113.8,-0.23&time=22&quality=high&resolution=sharp), stay between the wall and the road. Follow the southern crossing at SE 8th west to the starting corner.
+- **1.34 km loop.** Stay on the west side across SE 10th instead. Pass the driveways on the building side of the lamps. Continue along the avenue past [SE 11th](https://goytheftauto.live/?at=-1481.62,-6878.51,2.916&time=14&quality=high&resolution=sharp), then cross the west leg of SE 13th. Cross the avenue on the north side of SE 14th. [Look back toward Downtown](https://goytheftauto.live/?at=-1518.48,-6576.17,-0.226&time=22&quality=high&resolution=sharp) and take the east sidewalk back. SE 13th on this side is south of its west leg. Cross it first, then SE 12th Terrace and SE 12th Street. Keep following the avenue to the shorter loop.
+- **4.87 km from Bayfront and back.** Insert the longer walk at the southwest corner of SE 8th on the 3.52 km pier route above. After coming back across the avenue, continue north on the west sidewalk to the river.
+
+Crossing patterns south of SE 8th are estimates. Watch both carriageways, including the slip lane by SE 12th Terrace. See [sources and clearances](approximations.md#brickell-avenue-from-se-8th-to-se-14th).
+
 ## Ground on first arrival
 
 The server and client can build the site collision meshes before the Downtown terrain streams in. Those meshes keep their original heights. `bayfront-ground-data.ts` supplies the missing samples from the same DEM for that build only. It does not load or retain a live ground tile. The small table covers the park and the adjoining market because they share one collision builder.

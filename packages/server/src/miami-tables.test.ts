@@ -248,6 +248,46 @@ describe('Miami data tables on the server (#1551)', () => {
     }
   });
 
+  it('walks past both former Brickell stops with the shipped street colliders loaded', async () => {
+    const tables = new MiamiTables(assets);
+    const room = new Room(undefined, {
+      ...quiet, miamiTables: tables, miamiLamps: () => tables.lamps(),
+      miamiTrees: () => tables.trees(), miamiFurniture: () => tables.furniture(),
+    });
+    try {
+      // The old west approach is still usable. The east walk rounds the
+      // south face of the podium before straightening up beside the door.
+      const walks = [
+        [[-5935.2, 1122.36], [-5937.36, 1132.36]],
+        [[-5893.71, 1074], [-5893.78, 1067.12], [-5892.31, 1060.87]],
+      ] as const;
+      for (const walk of walks) for (const side of [-0.25, 0.25]) {
+        const points = walk.map(([x, z]) => miamiToWorld(x + side, z));
+        if (side < 0) points.reverse();
+        const first = points[0]!;
+        const link = [first.x, first.z].join(',');
+        await room.prepareStart(link);
+        const start = room.startAt(link)!;
+        expect(start.exact).toBe(true);
+        const player = room.addPlayer(start);
+        for (const point of points) room.miami.wakeFor(point.x, point.z);
+        expect(room.sim.physics.zonePostCount('miami')).toBeGreaterThan(0);
+        for (let i = 1; i < points.length; i++) {
+          const a = points[i - 1]!, b = points[i]!;
+          const dx = b.x - a.x, dz = b.z - a.z;
+          const steps = Math.ceil(Math.hypot(dx, dz) / 0.1);
+          for (let j = 1; j <= steps; j++) {
+            const p = room.sim.physics.moveCharacter(player.id, dx / steps, dz / steps);
+            expect(Math.hypot(p.x - a.x - dx * j / steps, p.z - a.z - dz * j / steps)).toBeLessThan(0.13);
+          }
+        }
+        room.removePlayer(player.id);
+      }
+    } finally {
+      room.dispose();
+    }
+  });
+
   it('walks both ways between the north-bank podium and the river without hitting the seawall', async () => {
     const room = new Room(undefined, { ...quiet, miamiTables: new MiamiTables(assets) });
     try {

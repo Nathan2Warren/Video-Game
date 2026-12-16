@@ -114,22 +114,18 @@ function near(x: number, z: number, r: number): number[] {
 }
 
 describe('Miami street furniture (#1442)', () => {
-  it('keeps the middle 1.2 m clear from the Brickell bridge landing to SE 8th', () => {
-    // Sample the actual mapped walk independently of the placement grid. Include
-    // both hydrants, the signed bus stop and the bench on the east sidewalk.
-    const north = miamiToWorld(-5819.6, 736.18), south = miamiToWorld(-5868.21, 968.68);
-    const way = (osm: string) => input.streets.find(s => s.osm === osm)!.points;
-    const path = [
-      ...way('w856861633').slice(0, 3).reverse(),
-      ...way('w856861639').filter(([x, z]) => x <= north.x && z >= north.z && z <= south.z).reverse(),
-    ];
+  function checkWalk(path: readonly (readonly [number, number])[]) {
+    expect(path.length).toBeGreaterThan(1);
     // The combined tree and lamp inputs only give centres. Reserve the larger
     // post radius and check each point against the whole line, including bends.
-    expect(input.keepSources).toEqual(expect.arrayContaining(['assets/miami/street-trees.json', 'assets/miami/street-lights.json']));
     const radius = Math.max(MIAMI_TRUNK_RADIUS, ...Object.values(MIAMI_LAMP_SPECS).map(s => s.radius));
-    const posts = input.keepClear.filter(p => p.x >= south.x - 2 && p.x <= path[0]![0] + 2 && p.z >= path[0]![1] - 2 && p.z <= south.z + 2);
-    expect(posts.length).toBeGreaterThan(0);
-    for (const p of posts) expect(lineDistance(path, p.x, p.z) - radius).toBeGreaterThanOrEqual(0.6);
+    const xs = path.map(p => p[0]), zs = path.map(p => p[1]);
+    const west = Math.min(...xs) - 2, east = Math.max(...xs) + 2;
+    const north = Math.min(...zs) - 2, south = Math.max(...zs) + 2;
+    const posts = input.keepClear.filter(p => p.x >= west && p.x <= east && p.z >= north && p.z <= south);
+    for (const p of posts) {
+      expect(lineDistance(path, p.x, p.z) - radius, `Post at ${p.x}, ${p.z}`).toBeGreaterThanOrEqual(0.6);
+    }
     let length = 0, clearance = Infinity;
     for (let i = 1; i < path.length; i++) {
       const [x, z] = path[i - 1]!, [u, v] = path[i]!;
@@ -141,8 +137,72 @@ describe('Miami street furniture (#1442)', () => {
         for (const k of near(px, pz, 4)) clearance = Math.min(clearance, rectDistance(rectOf(items[k]!), px, pz));
       }
     }
-    expect(length).toBeCloseTo(260.1, 1);
     expect(clearance).toBeGreaterThanOrEqual(0.6);
+    return { length, posts: posts.length };
+  }
+
+  it('keeps the middle 1.2 m clear from the Brickell bridge landing to SE 8th', () => {
+    // Sample the actual mapped walk independently of the placement grid. Include
+    // both hydrants, the signed bus stop and the bench on the east sidewalk.
+    const north = miamiToWorld(-5819.6, 736.18), south = miamiToWorld(-5868.21, 968.68);
+    const way = (osm: string) => input.streets.find(s => s.osm === osm)!.points;
+    const path = [
+      ...way('w856861633').slice(0, 3).reverse(),
+      ...way('w856861639').filter(([x, z]) => x <= north.x && z >= north.z && z <= south.z).reverse(),
+    ];
+    expect(input.keepSources).toEqual(expect.arrayContaining(['assets/miami/street-trees.json', 'assets/miami/street-lights.json']));
+    const { length, posts } = checkWalk(path);
+    expect(posts).toBeGreaterThan(0);
+    expect(length).toBeCloseTo(260.1, 1);
+  });
+
+  it('keeps Brickell crossing landings clear from SE 11th through SE 14th', () => {
+    const crossings = ['w1208137359', 'w1056713130', 'w1056713131', 'w1315631519', 'w1033893763'];
+    for (const osm of crossings) checkWalk(input.streets.find(s => s.osm === osm)!.points);
+    // The SE 11th crossing is just part of a much longer loop. Check the
+    // marked line and the straighter route between the east sidewalks.
+    const local = (x: number, z: number) => {
+      const p = miamiToWorld(x, z);
+      return [p.x, p.z] as const;
+    };
+    checkWalk([local(-5956.74, 1338.07), local(-5955.33, 1331.21)]);
+    checkWalk([local(-5955.59, 1340), local(-5953.4, 1331)]);
+    checkWalk([local(-5970.61, 1404.55), local(-5974.72, 1422.92)]);
+    checkWalk([local(-5983.92, 1465.15), local(-5990.03, 1489.6)]);
+  });
+
+  it('keeps the baked Brickell walks on the free side of the palms and the SE 8th podium', () => {
+    // Read the quantised paths that the game draws, independently of the
+    // generator. The east source segment used to pass inside the building.
+    function pavement(x0: number, z0: number, x1: number, z1: number) {
+      const a = miamiToWorld(x0, z0), b = miamiToWorld(x1, z1);
+      for (let i = 0; i < d.streetKind.length; i++) {
+        if (d.streetKind[i] !== 1) continue;
+        const path: [number, number][] = [];
+        for (let p = d.streetStart[i]!; p < d.streetStart[i + 1]!; p++) {
+          const x = d.streetXz[2 * p]!, z = d.streetXz[2 * p + 1]!;
+          if (!path.length && Math.hypot(x - a.x, z - a.z) > 0.08) continue;
+          path.push([x, z]);
+          if (Math.hypot(x - b.x, z - b.z) < 0.08) return path;
+        }
+      }
+      throw new Error('Missing Brickell paving');
+    }
+    const west = pavement(-5915.61, 1030, -5950.09, 1177.98);
+    const east = pavement(-5893.71, 1074, -5877.36, 997.36);
+    const wall = [miamiToWorld(-5876.15, 995.45), miamiToWorld(-5892.63, 1067.12)] as const;
+    for (const path of [west, east]) {
+      checkWalk(path);
+    }
+    for (let i = 1; i < east.length; i++) {
+      const [x, z] = east[i - 1]!, [u, v] = east[i]!;
+      const n = Math.ceil(Math.hypot(u - x, v - z) / 0.1);
+      for (let j = 0; j <= n; j++) {
+        const px = x + (u - x) * j / n, pz = z + (v - z) * j / n;
+        expect(segDistance(px, pz, wall[0].x, wall[0].z, wall[1].x, wall[1].z)).toBeGreaterThanOrEqual(0.6);
+        expect(onRoad(px, pz)).toBe(false);
+      }
+    }
   });
 
   it('prints the totals per district and kind', () => {

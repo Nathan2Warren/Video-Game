@@ -143,9 +143,52 @@ class Stream:
         return base64.b64encode(bytes(self.buf)).decode("ascii")
 
 
+# On Brickell the mapped lines run through the roadside palm rows or behind
+# the wall. Replace only the avenue segments, keeping their side-street joins.
+# Match the Overture record AND the ends, since several ways wrap entire blocks.
+BRICKELL_WALKS = {
+    # West side, SE 8th to SE 10th. Pass the bus stop on its street side.
+    "b3242e4d-160a-4fa4-aab1-9d454013b570": (
+        (-5906.48, 991.63), (-5950.71, 1183.36),
+        [(-5912.09, 1016.02), (-5915.61, 1030), (-5950.09, 1177.98)]),
+    # East side, returning north. w821239077 goes round to SE 12th
+    # before coming back to this corner. Its two-point sibling stays put.
+    "f3f56e88-1592-4758-9067-09cb85518563": (
+        (-5970.24, 1404.55), (-5919.9, 1183.36),
+        [(-5955.2, 1338.32), (-5949.64, 1315.85), (-5932.62, 1240),
+         (-5925.33, 1207.02), (-5920.08, 1184.7)]),
+    # West side, SE 11th to SE 10th, behind both driveway lamps.
+    "6e213eb9-d4a9-4982-8cd8-49bd8a054806": (
+        (-5979.42, 1309.49), (-5954.57, 1201.43),
+        [(-5981.25, 1307.8), (-5973.59, 1273), (-5967.98, 1250), (-5957.87, 1207)]),
+    # East side, SE 12th Terrace to SE 12th Street.
+    "bf470fa8-5241-44eb-8421-cd39c18a517d": (
+        (-5982.68, 1457.46), (-5974.7, 1422.92), [(-5982.05, 1455.29)]),
+    # Both sides of the last approach to SE 14th.
+    "4210023d-81ab-4638-b201-ca4d299a3202": (
+        (-6023.12, 1493.27), (-6047.86, 1611.32),
+        [(-6023.49, 1498), (-6028.78, 1521.85), (-6049.1, 1609)]),
+    "791b55c8-3e9f-4fac-923d-deea9e159437": (
+        (-6004.79, 1549.72), (-6018.93, 1611.03), [(-6005.46, 1555), (-6017.96, 1609.5)]),
+}
+
+
 def street_points(item):
-    """Route the Bayfront footway around the game's solid hotel at Chopin Plaza."""
+    """Keep footways on the usable paving at Brickell and Chopin Plaza."""
     points = item["points"]
+    if item.get("id") in BRICKELL_WALKS:
+        first, last, bends = BRICKELL_WALKS[item["id"]]
+        a = points.index(list(frame.placed_pair(*first)))
+        b = points.index(list(frame.placed_pair(*last)), a + 1)
+        points = points[:a + 1] + [frame.placed_pair(x, z) for x, z in bends] + points[b:]
+        if item["osm"] == "w821239077":
+            # The first segment of this same record starts on the other side
+            # of the short join at SE 10th. Fit the path outside 801's podium.
+            end = points.index(list(frame.placed_pair(-5875.03, 997.36)), 1)
+            frontage = [(-5906.37, 1129.51), (-5893.71, 1074), (-5893.78, 1067.12),
+                        (-5877.81, 999.37), (-5877.36, 997.36)]
+            return [points[0], *(frame.placed_pair(x, z) for x, z in frontage), *points[end:]]
+        return points
     if item.get("osm") != "w1225121659":
         return points
     # The source runs from the river to the park. Use the original joins so

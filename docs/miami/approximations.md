@@ -3167,6 +3167,26 @@ The white bars mark where the following footways meet the road centrelines. Inte
 
 The estimated planting and furniture positions leave a central 1.2 m walking lane through w856861633 and the section of w856861639 running south to the turn at Brickell Key Drive. One generated palm moves 0.5 m along the curb and two generated hydrants move 1 m each. The bus stop and bench stay in place. This clearance applies to the east side. The west sidewalk between SE 7th and SE 8th has a row of palms and posts close to its centre.
 
+### Brickell Avenue from SE 8th to SE 14th
+
+The [walking route](bayfront-park.md#brickell-avenue-from-se-8th-to-se-14th) uses the OpenStreetMap geometry via Overture in the committed street table. The [Miami-Dade TPO project photographs](https://miamidadetpo.org/library/smart-step-urban-se-8-street-and-brickell-avenue-scramble-intersection.pdf#page=2) show the diagonal crossing at SE 8th. The game retains the previous perimeter bars, adds the southern crossing and fits two estimated 27.6 m ladders inside the asphalt. The NW to SE diagonal sits about 1.7 m northeast of the mapped line to clear the median. The ladder edges are 30 cm wide with 40 cm rungs every 1.7 m. There is no change to signal timing or traffic.
+
+| Location | Footways used to place the marks |
+| --- | --- |
+| SE 8th | w856861638 south, w1435737724 and w1435737727 diagonals |
+| SE 10th | w1033353193 north, w1033353187 west, w1208151399 south |
+| SE 11th | w1033353195 north, w821239077 over the narrow east leg |
+| SE 12th | w1208137359 east only |
+| SE 12th Terrace and SE 13th | w1033353207 north with a turn at the median, w1056713130 over the slip lane and the terrace, w1044496264 west, w1056713131 south |
+| SE 13th east | w1315631519 about 65 m farther south |
+| SE 14th | w1033893765 north, w1208151391 west, w1208151392 east, w1033893763 south |
+
+Other paint follows the three-lane and bar estimates above. The number of bars, dash spacing, curb breaks, surface colours and planting dimensions are estimates. The [801 Brickell streetscape photographs](https://origingc.com/portfolio/801-brickell-streetscape) and [1221 Brickell frontage](https://www.loopnet.com/Listing/1221-Brickell-Ave-Miami-FL/4097788/) inform the stone and grey paving, planting and open entrance area. The narrow edge courses and small planted rectangles follow the existing ground and palm rows. They add no physical steps or lights. Images are reference only.
+
+The blockout bake reroutes six footway records between existing joins. West of the avenue it puts the path between the original bus stop and the road, then behind the palm row. The mast near packet-local (−5936.24, 1127.36) moves 4 m toward the buildings. A new palm cannot claim its old spot. On the east side, the long w821239077 segment ran through the solid entrance wing bk-w299469145. The path now turns around its southwest corner and follows the usable gap, roughly 1.5–2.25 m from asphalt to wall. The asphalt and wall hide the outer edges of the 2.5 m paving. Turn west at packet-local (−5877.36, 997.36). The original footway point (−5875.03, 997.36) lies inside the solid building. Four estimated posts and three estimated palms are omitted there, and one palm shifts south. All mapped stops, building outlines and doors stay in place. The mapped shelter centre at (−5881.50, 1024.85) falls behind the game's wall line. Its exact position relative to the real entrance canopy needs confirmation.
+
+From SE 11th through SE 14th, the placement rules protect the actual marked lines and the direct paths between the east sidewalks. The mast at the southern landing of w1056713131 moves 2.5 m along its curb. Four hydrants, two bins and two trees shift away from the approaches. Seven existing mapped palms near SE 10th overlap the estimated asphalt edge by up to 0.68 m. The mapped centres have been retained pending a better curb survey.
+
 ### North bank of the Miami River
 
 The NOAA CUSP edge between packet-local (−5847.90, 530.34) and (−5729.90, 531.79) leaves about 9 cm beside dt-w995059089. Clipping OSM w387368664 to that edge removed 47.5 m of the Riverwalk. The game moves the two ends of the edge 1.9 m south. The rebuilt Downtown ring stays within 1.91 m of CUSP, inside the 2 m limit. The source coast, terrain surveys, bridge decks and podium footprints are unchanged.

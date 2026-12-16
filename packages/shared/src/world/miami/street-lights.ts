@@ -250,18 +250,56 @@ export function lummusPassages(streets: readonly MiamiLampStreet[]): SegGrid {
   return grid;
 }
 
-/** Keep a 1.2 m lane through the east end of the SE 5th Street crossing and along
- * Brickell Avenue to SE 8th. Both ways lack the usual crosswalk tag. Stop at
- * the turn onto Brickell Key Drive, before w856861639 heads out to the island. */
+/** The pinch between the asphalt and 801 Brickell narrows to 1.5 m.
+ * Keep posts, palms and loose furniture out of the full-length passage.
+ * The rest of this OSM way circles several blocks east of the avenue. */
+function brickellFrontage(grid: SegGrid) {
+  const a = miamiToWorld(-5877.36, 997.36), b = miamiToWorld(-5893.78, 1067.12);
+  grid.add(a.x, a.z, b.x, b.z, 0.7, 2);
+  const exit = miamiToWorld(-5893.71, 1074);
+  grid.add(b.x, b.z, exit.x, exit.z, 0.7, 2);
+}
+
+// Short, complete crossing records. Keep their landing segments too.
+// The longer w856861639 needs a separate cut before Brickell Key Drive.
+const brickellCrossings = new Set([
+  'a4c3337a-5cec-4984-a3b1-315b26738dc4', // SE 12th east
+  'efc82537-9436-4c86-ac6d-67f606b94e69', // Terrace and slip lane
+  '988edc27-fd20-4019-a572-811cce6e66e4', // South landing at the split
+  '8b548a1b-5aed-4f82-8350-5930a9f787e6', // SE 13th east
+  'bfe1436a-e1b7-4260-aaa5-6c50912812f1', // SE 14th south
+]);
+
+/** Reserve at least a 1.2 m lane through the Brickell walks and landings. */
 export function brickellWalkClearance(streets: readonly MiamiLampStreet[]): (x: number, z: number) => number {
   const grid = new SegGrid(16);
+  brickellFrontage(grid);
+  // Keep the former mast site and its approach clear too. Otherwise the
+  // newly vacant station attracts a palm on the original walking line.
+  const west = miamiToWorld(-5936.24, 1127.36);
+  grid.add(west.x + 1.08, west.z - 5, west.x - 1.08, west.z + 5, 0.65, 2);
+  // East curb approaches. At SE 11th the crossing is part of a 50-point
+  // loop. At SE 12th and the Terrace people also walk straight between
+  // the two sidewalks, just east of the mapped doglegs.
+  const approach = (x: number, z: number, u: number, v: number) => {
+    const a = miamiToWorld(x, z), b = miamiToWorld(u, v);
+    grid.add(a.x, a.z, b.x, b.z, 0.8, 2);
+  };
+  approach(-5957.2, 1340.3, -5955.33, 1331.21);
+  approach(-5955.59, 1340, -5953.4, 1331);
+  approach(-5970.61, 1404.55, -5974.72, 1422.92);
+  approach(-5983.92, 1465.15, -5990.03, 1489.6);
+  approach(-6000.51, 1531.03, -6002.95, 1533.31);
+  // The east turn between SE 12th Street and SE 12th Terrace.
+  approach(-5982.05, 1455.29, -5983.92, 1465.15);
   const north = miamiToWorld(-5819.6, 736.18), south = miamiToWorld(-5868.21, 968.68);
   for (const s of streets) {
-    if (s.osm !== 'w856861633' && s.osm !== 'w856861639') continue;
+    const landing = brickellCrossings.has(s.id);
+    if (!landing && s.osm !== 'w856861633' && s.osm !== 'w856861639') continue;
     for (let i = 1; i < s.points.length; i++) {
       const [x, z] = s.points[i - 1]!, [u, v] = s.points[i]!;
       if (s.osm === 'w856861639' && (Math.min(z, v) < north.z || Math.max(z, v) > south.z)) continue;
-      grid.add(x, z, u, v, 0.6, 2);
+      grid.add(x, z, u, v, landing ? 0.8 : 0.6, 2);
     }
   }
   return (x, z) => {
@@ -454,6 +492,8 @@ export function miamiLampPoses(input: MiamiLampInput): MiamiLamp[] {
   const index = new MiamiFurnitureIndex(furniture);
   const passages = lummusPassages(input.streets);
   const northClear = northBeachwalkClearance(input.streets);
+  const frontage = new SegGrid(16);
+  brickellFrontage(frontage);
   const beachNorth = miamiToWorld(0, -1345).z;
   const fifthStreet = miamiToWorld(0, 0).z;
   const fifthWalk = input.streets.find(s => s.osm === 'w1055757597')?.points.slice(-2);
@@ -670,6 +710,18 @@ export function miamiLampPoses(input: MiamiLampInput): MiamiLamp[] {
     }
     function tryPlace(t: number, type: MiamiLampType, sign: 1 | -1, offset: number, sideType: MiamiLampType, section?: string | null): void {
       let q = line.at(t);
+      // The west mast south of SE 8th stood in the mapped walk. Move it
+      // behind the paving, keeping the same station and arm direction.
+      if (s.osm === 'w190557126' && sign === 1 && type === 'mast-twin') {
+        const mast = miamiToWorld(-5936.24, 1127.36);
+        if (Math.hypot(q.x - q.dz * offset - mast.x, q.z + q.dx * offset - mast.z) < 0.1) offset = half + 4.6;
+      }
+      // Move the northbound mast south along the same kerb so the
+      // landing of w1056713131 is clear all the way to the east walk.
+      if (s.id === 'f95053bc-7fbb-4722-9403-766e98d52418' && sign === 1 && type === 'mast-twin') {
+        const landing = miamiToWorld(-5993.53, 1491.46);
+        if (Math.hypot(q.x - q.dz * offset - landing.x, q.z + q.dx * offset - landing.z) < 0.1) q = line.at(t - 2.5);
+      }
       // At the bend into 5th the last leg of the hotel footway crosses the park kerb.
       // Move the lantern one metre up the road and closer to the kerb to miss the cycleway too.
       if (section === 'streetscape-02' && fifthWalk?.length === 2) {
@@ -701,6 +753,7 @@ export function miamiLampPoses(input: MiamiLampInput): MiamiLamp[] {
       const x = q.x + nx * off;
       const z = q.z + nz * off;
       if (beachwalk && passages.near(x, z).some((i) => passages.clearance(i, x, z) < 0.25)) return;
+      if (frontage.near(x, z).some(i => frontage.clearance(i, x, z) < MIAMI_LAMP_SPECS[type].radius)) return;
       if (paved && northClear(x, z) < MIAMI_LAMP_SPECS[type].radius + 0.1) return;
       if (mappedGrid.any(x, z, MIAMI_LAMP_MAPPED_CLEAR)) return;
       if (MIAMI_LAMP_SPECS[type].radius > 0 && placed.any(x, z, DEDUPE)) return;
