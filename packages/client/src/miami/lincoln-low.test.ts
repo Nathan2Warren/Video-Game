@@ -21,7 +21,9 @@ it('keeps the Low cinema to three kit passes plus the screen, even after a retur
   const south = HERO_DISTRICTS.find(d => d.id === 'south-beach')!;
   const rows = await south.load();
   const entry = rows.find(e => e.record.key === 'lincoln-theatre')!;
-  expect(rows.filter(e => e.tile === entry.tile)).toHaveLength(1);
+  const residents = rows.filter(e => e.tile === entry.tile);
+  expect(residents.map(e => e.record.key).sort()).toEqual(['lincoln-theatre', 'new-world-center']);
+  expect(residents.filter(e => e.record.key === 'lincoln-theatre')).toHaveLength(1);
   const district = { id: 'cinema', tiles: [entry.tile], load: async () => [entry] };
   const view = new HeroDistricts(ctx, [district], undefined, undefined, undefined, compactCinema);
   const p = miamiToWorld(-235, -1755);
@@ -47,5 +49,36 @@ it('keeps the Low cinema to three kit passes plus the screen, even after a retur
     }
   } finally {
     view.dispose();
+  }
+
+  // The isolated cinema above keeps its exact original limits. Exercise the
+  // actual shared tile too, including both new site meshes and the LOD return.
+  const both = new HeroDistricts(ctx, [{ ...district, load: async () => residents }], undefined, undefined, undefined, compactCinema);
+  try {
+    both.update(p.x, p.z);
+    both.buildAll();
+    await both.ready;
+    expect(both.problems).toEqual([]);
+    for (const x of [p.x, p.x + 450, p.x]) {
+      both.update(x, p.z);
+      if (x !== p.x) continue;
+      const active: string[] = [];
+      let draws = 0, triangles = 0;
+      both.group.traverseVisible(o => {
+        if (!(o instanceof THREE.Mesh) || !o.layers.isEnabled(0)) return;
+        active.push(o.name);
+        draws += 1 + Number(o.castShadow);
+        triangles += Math.min(o.geometry.index!.count, o.geometry.drawRange.count) / 3;
+        expect(Object.keys(o.geometry.attributes).length).toBeLessThanOrEqual(8);
+      });
+      expect(active).toContain('miami-heroes:wallcast');
+      expect(active).toContain('miami-heroes:soundscape-trellises');
+      expect(active).not.toContain('miami-heroes:metal');
+      expect(active).not.toContain('miami-heroes:halo');
+      expect(draws - 3).toBeLessThanOrEqual(5);
+      expect(triangles - 5706).toBeLessThan(25000);
+    }
+  } finally {
+    both.dispose();
   }
 });

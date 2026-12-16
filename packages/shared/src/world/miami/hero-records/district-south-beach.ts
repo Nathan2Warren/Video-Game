@@ -29,6 +29,7 @@ export function load() {
     import('./record-mangos').then((m) => m.hero),
     import('./record-national').then((m) => m.hero),
     import('./record-netherland').then((m) => m.hero),
+    import('./record-new-world-center').then((m) => m.hero),
     import('./record-news-cafe').then((m) => m.hero),
     import('./record-od-r13417477-1').then((m) => m.hero),
     import('./record-od-r13417477').then((m) => m.hero),

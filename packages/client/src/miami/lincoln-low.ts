@@ -2,13 +2,13 @@ import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { HeroEntry } from '@game/shared/miami-hero-records';
 
-/** The cinema is the only hero on its tile. Low keeps four passes at street
+/** The cinema shares its tile with New World Center. Low keeps four passes at street
  * level: painted walls and trim, windows, lettering and the pierced screen.
  * Only this tile omits the translucent halo and dynamic shadow casters.
  * Preserve the kit's night and window shaders, including the lettering atlas. */
 export function compactCinema(group: THREE.Group, entries: readonly HeroEntry[]): (() => void) | undefined {
   const cinema = entries.find(e => e.record.key === 'lincoln-theatre');
-  if (!cinema || entries.some(e => e !== cinema && e.tile === cinema.tile)) return;
+  if (!cinema || entries.some(e => e !== cinema && e.tile === cinema.tile && e.record.key !== 'new-world-center')) return;
   const parts = new Map<string, THREE.Mesh>();
   group.traverse(o => {
     if (o instanceof THREE.Mesh && o.userData.miamiTile === cinema.tile) parts.set(o.name, o);

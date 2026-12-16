@@ -1,3 +1,4 @@
+import { soundScape } from './soundscape';
 import type { AssetLibrary } from '../assets';
 import * as THREE from 'three/webgpu';
 import { attribute, color, cos, dot, exp, float, fract, max, mix, normalWorld, positionWorld, reflectVector, smoothstep, texture, uv, vec2, vec3, vertexColor } from 'three/tsl';
@@ -777,6 +778,24 @@ export class DecoHeroesView {
       }
       await pause();
       if (this.disposed) return;
+    }
+    // Warm up the two site meshes with the hall. They share its district lifetime,
+    // night uniform, tile owner and disposal, including cancellation mid-compile.
+    const hall = records.find((r) => r.key === 'new-world-center');
+    if (hall) {
+      const tile = opts.tileById?.get(hall.buildingId) ?? 0;
+      const batch = this.batches.get(tile);
+      const foot = footprints.get(hall.buildingId);
+      if (batch && foot) {
+        for (const mesh of soundScape(kit.night, placeFootprint(foot).outline, opts.groundY ?? (() => 0))) {
+          const all = mesh.geometry.index?.count ?? mesh.geometry.getAttribute('position').count;
+          mesh.userData.miamiTile = tile;
+          this.owned.push(mesh.geometry, mesh.material);
+          this.triangles += all / 3;
+          batch.meshes.push({ mesh, base: all, all });
+          holder.add(mesh);
+        }
+      }
     }
     if (this.ctx.compile) {
       await this.ctx.compile(holder).catch((e: unknown) => console.warn('Miami heroes warm-up failed', e));

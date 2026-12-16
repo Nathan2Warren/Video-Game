@@ -3998,6 +3998,15 @@
      "files": [
       "facades/wolfsonian.json"
      ]
+    },
+    {
+     "title": "New World Center footprint via Overture, facade design estimated in game",
+     "author": "OpenStreetMap contributors",
+     "license": "ODbL 1.0",
+     "url": "https://www.openstreetmap.org/way/277037894",
+     "files": [
+      "facades/new-world-center.json"
+     ]
     }
    ]
   },
