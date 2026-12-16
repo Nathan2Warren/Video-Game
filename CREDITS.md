@@ -2673,6 +2673,7 @@ No Miami-Dade County GIS geometry or county-derived values are used in these fil
 - **Española Way, espanola-cafes footprint via Overture**: OpenStreetMap contributors. ODbL 1.0, https://www.openstreetmap.org/way/827412351. Files: `facades/espanola-cafes.json`.
 - **Española Way, espanola-esme footprint via Overture**: OpenStreetMap contributors. ODbL 1.0, https://www.openstreetmap.org/way/827412350. Files: `facades/espanola-esme.json`.
 - **Española Way, kill-your-idol footprint via Overture**: OpenStreetMap contributors. ODbL 1.0, https://www.openstreetmap.org/way/381111127. Files: `facades/kill-your-idol.json`.
+- **The Wolfsonia footprint via Overture, facade design estimated in game**: OpenStreetMap contributors. ODbL 1.0, https://www.openstreetmap.org/way/449002308. Files: `facades/wolfsonian.json`.
 
 ## Casa Casualina courtyard and garden
 

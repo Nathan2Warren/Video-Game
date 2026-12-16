@@ -3989,6 +3989,15 @@
      "files": [
       "facades/kill-your-idol.json"
      ]
+    },
+    {
+     "title": "The Wolfsonia footprint via Overture, facade design estimated in game",
+     "author": "OpenStreetMap contributors",
+     "license": "ODbL 1.0",
+     "url": "https://www.openstreetmap.org/way/449002308",
+     "files": [
+      "facades/wolfsonian.json"
+     ]
     }
    ]
   },

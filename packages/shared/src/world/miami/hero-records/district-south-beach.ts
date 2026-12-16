@@ -74,5 +74,6 @@ export function load() {
     import('./record-victor').then((m) => m.hero),
     import('./record-waldorf-towers').then((m) => m.hero),
     import('./record-winter-haven').then((m) => m.hero),
+    import('./record-wolfsonian').then((m) => m.hero),
   ]);
 }
