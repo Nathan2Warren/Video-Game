@@ -27,7 +27,6 @@ export const OCEAN_DRIVE_FRONTAGE: readonly { key: string; buildingId: string }[
   { key: 'od-w380861935', buildingId: 'sb-w380861935' },
   { key: 'od-w380861937', buildingId: 'sb-w380861937' },
   { key: 'od-w380861938', buildingId: 'sb-w380861938' },
-  { key: 'waldorf-towers', buildingId: 'sb-w380861939' },
   { key: 'od-w380861941', buildingId: 'sb-w380861941' },
   { key: 'od-w380861943', buildingId: 'sb-w380861943' },
   { key: 'od-w380861949', buildingId: 'sb-w380861949' },

@@ -4,200 +4,698 @@
   "frame": "packet-local",
   "gameName": "Wallsdorf Towers",
   "floors": 3,
-  "groundM": 4.01,
-  "floorToFloorM": 4.165,
-  "parapetM": 0.8,
+  "groundM": 4.37,
+  "floorToFloorM": 4.005,
+  "parapetM": 0.76,
   "windowPattern": "punched",
   "colours": {
-    "wall": "#f3deb4",
-    "trim": "#d79656",
-    "accent": "#d79656",
-    "glass": "#4d6873",
-    "frame": "#ece9e1",
-    "neon": "#ffd23f",
-    "porch": "#d8cfc0",
-    "awning": "#f1ede4",
-    "base": "#c9c4b8"
+    "wall": "#fffaf4",
+    "trim": "#f47d3b",
+    "accent": "#f6b178",
+    "accent2": "#ffd19e",
+    "glass": "#4d6f83",
+    "frame": "#fff8f0",
+    "neon": "#ffb54d",
+    "porch": "#d9c8ad",
+    "awning": "#fff1d9",
+    "base": "#d69a7c"
   },
   "corners": [
     {
       "at": 7,
-      "radius": 1.5
+      "radius": 2.33
     }
   ],
   "groundUse": "restaurant",
-  "litShare": 0.28,
+  "litShare": 0.15,
   "rooftop": {
     "units": 3,
     "bulkhead": false
   },
+  "volumes": [
+    {
+      "outline": [
+        [
+          84.742,
+          -492.39
+        ],
+        [
+          84.557,
+          -493.34
+        ],
+        [
+          84.022,
+          -494.146
+        ],
+        [
+          83.219,
+          -494.686
+        ],
+        [
+          82.271,
+          -494.878
+        ],
+        [
+          81.321,
+          -494.693
+        ],
+        [
+          80.515,
+          -494.158
+        ],
+        [
+          79.974,
+          -493.355
+        ],
+        [
+          79.782,
+          -492.407
+        ],
+        [
+          79.968,
+          -491.457
+        ],
+        [
+          80.503,
+          -490.651
+        ],
+        [
+          81.305,
+          -490.111
+        ],
+        [
+          82.254,
+          -489.919
+        ],
+        [
+          83.203,
+          -490.104
+        ],
+        [
+          84.01,
+          -490.639
+        ],
+        [
+          84.55,
+          -491.441
+        ]
+      ],
+      "floors": 3,
+      "parapetM": 0.92,
+      "windows": "none",
+      "colour": "trim",
+      "tower": true,
+      "rooftop": {
+        "units": 0,
+        "bulkhead": false
+      }
+    },
+    {
+      "outline": [
+        [
+          84.471,
+          -492.83
+        ],
+        [
+          83.519,
+          -494.265
+        ],
+        [
+          81.831,
+          -494.607
+        ],
+        [
+          80.396,
+          -493.655
+        ],
+        [
+          80.054,
+          -491.967
+        ],
+        [
+          81.006,
+          -490.532
+        ],
+        [
+          82.694,
+          -490.19
+        ],
+        [
+          84.129,
+          -491.142
+        ]
+      ],
+      "floors": 4,
+      "parapetM": 0.14,
+      "windows": "ribbon",
+      "colour": "trim",
+      "tower": true,
+      "rooftop": {
+        "units": 0,
+        "bulkhead": false
+      }
+    }
+  ],
   "faces": [
     {
       "edge": 6,
       "bays": [
         {
-          "w": 0,
+          "w": 2.58,
           "windows": [
             "shopfront",
-            "single",
-            "single"
-          ]
+            "pair"
+          ],
+          "windowW": 1.82,
+          "windowH": 2.25
         },
         {
-          "w": 0,
+          "w": 1.96,
           "windows": [
             "shopfront",
-            "single",
-            "single"
-          ]
+            "pair"
+          ],
+          "windowW": 1.5,
+          "windowH": 2.25
         },
         {
-          "w": 0,
+          "w": 3.34,
           "windows": [
             "door",
-            "single",
-            "single"
-          ]
+            "pair"
+          ],
+          "windowW": 1.94,
+          "windowH": 2.25,
+          "colour": "accent"
+        },
+        {
+          "w": 2.45,
+          "windows": [
+            "shopfront",
+            "pair"
+          ],
+          "windowW": 1.7,
+          "windowH": 2.25
         },
         {
           "w": 0,
-          "windows": [
-            "shopfront",
-            "single",
-            "single"
-          ]
+          "windows": "corner",
+          "windowH": 2.18
         }
       ],
       "features": [
         {
           "type": "eyebrow",
-          "storeys": [
-            1,
-            2
+          "y": [
+            7.64,
+            11.645
           ],
-          "out": 0.78,
-          "thick": 0.13,
+          "out": 0.58,
+          "thick": 0.18,
+          "colour": "trim",
+          "wrap": 1.75
+        },
+        {
+          "type": "eyebrow",
+          "u0": 10.32,
+          "y": [
+            13.07
+          ],
+          "out": 0.34,
+          "thick": 0.185,
+          "colour": "trim",
+          "wrap": 4.49
+        },
+        {
+          "type": "glassblock",
+          "u0": 10.51,
+          "u1": 11.32,
+          "y0": 12.33,
+          "y1": 12.9
+        },
+        {
+          "type": "stripe",
+          "u": 10.38,
+          "w": 0.14,
+          "y0": 11.85,
+          "y1": 13.06,
+          "colour": "accent",
+          "out": 0.07
+        },
+        {
+          "type": "stripe",
+          "u": 11.4,
+          "w": 0.09,
+          "y0": 11.85,
+          "y1": 13.06,
+          "colour": "accent2",
+          "out": 0.06
+        },
+        {
+          "type": "eyebrow",
+          "y": [
+            5.04
+          ],
+          "out": 0.235,
+          "thick": 0.105,
+          "colour": "trim",
+          "wrap": 1.38
+        },
+        {
+          "type": "eyebrow",
+          "y": [
+            5.145
+          ],
+          "out": 0.33,
+          "thick": 0.1,
+          "colour": "trim",
+          "wrap": 1.38
+        },
+        {
+          "type": "band",
+          "y0": 9.1,
+          "y1": 9.22,
+          "u0": 5.07,
+          "u1": 7.35,
+          "out": 0.23,
+          "colour": "trim"
+        },
+        {
+          "type": "stripe",
+          "u": 4.59,
+          "w": 0.11,
+          "y0": 5.25,
+          "y1": 13.14,
+          "colour": "accent2",
+          "out": 0.053
+        },
+        {
+          "type": "stripe",
+          "u": 7.83,
+          "w": 0.11,
+          "y0": 5.25,
+          "y1": 13.14,
+          "colour": "accent2",
+          "out": 0.053
+        },
+        {
+          "type": "motif",
+          "shape": "square",
+          "count": 13,
+          "u0": 5.16,
+          "u1": 7.26,
+          "y0": 8.46,
+          "y1": 8.46,
+          "size": 0.116,
+          "h": 1.19,
+          "colour": "accent2",
+          "out": 0.055
+        },
+        {
+          "type": "motif",
+          "shape": "square",
+          "count": 13,
+          "u0": 5.16,
+          "u1": 7.26,
+          "y0": 12.48,
+          "y1": 12.48,
+          "size": 0.116,
+          "h": 1.25,
+          "colour": "accent2",
+          "out": 0.055
+        },
+        {
+          "type": "eyebrow",
+          "y": [
+            3.75
+          ],
+          "out": 1.21,
+          "thick": 0.235,
+          "colour": "trim",
+          "wrap": 1.65
+        },
+        {
+          "type": "sign",
+          "u": 6.21,
+          "y": 4.135,
+          "w": 3.81,
+          "h": 0.64,
+          "out": 0.112,
+          "sign": {
+            "text": "WALLSDORF TOWERS HOTEL",
+            "colour": "neon",
+            "day": "#704745",
+            "glow": 1.95,
+            "tube": false
+          }
+        },
+        {
+          "type": "porch",
+          "u0": 0.15,
+          "out": 2.28,
+          "h": 0.33,
+          "rail": true,
+          "steps": true,
+          "cafe": 6,
+          "umbrellas": 6,
+          "umbrella": "awning",
+          "wrap": 1.5
+        }
+      ]
+    },
+    {
+      "edge": 7,
+      "bays": [
+        {
+          "w": 3.06,
+          "windows": "corner",
+          "windowH": 2.18
+        },
+        {
+          "w": 3.35,
+          "windows": [
+            "shopfront",
+            "pair"
+          ],
+          "windowW": 1.82,
+          "windowH": 2.25
+        },
+        {
+          "w": 1.78,
+          "windows": [
+            "shopfront",
+            "single"
+          ],
+          "windowW": 0.57,
+          "windowH": 2.25
+        },
+        {
+          "w": 3.45,
+          "windows": [
+            "shopfront",
+            "pair"
+          ],
+          "windowW": 1.82,
+          "windowH": 2.25
+        },
+        {
+          "w": 2.1,
+          "windows": [
+            "door",
+            "single"
+          ],
+          "windowW": 0.78,
+          "windowH": 2.25
+        },
+        {
+          "w": 3.27,
+          "windows": [
+            "shopfront",
+            "pair"
+          ],
+          "windowW": 1.82,
+          "windowH": 2.25
+        },
+        {
+          "w": 2.08,
+          "windows": [
+            "single",
+            "single"
+          ],
+          "windowW": 0.78,
+          "windowH": 2.25
+        },
+        {
+          "w": 3.65,
+          "windows": [
+            "none",
+            "pair"
+          ],
+          "windowW": 1.82,
+          "windowH": 2.25
+        },
+        {
+          "w": 2.4,
+          "windows": [
+            "single",
+            "single"
+          ],
+          "windowW": 0.78,
+          "windowH": 2.25
+        },
+        {
+          "w": 3.35,
+          "windows": [
+            "pair",
+            "pair"
+          ],
+          "windowW": 1.82,
+          "windowH": 2.25
+        },
+        {
+          "w": 3.72,
+          "windows": [
+            "pair",
+            "pair"
+          ],
+          "windowW": 1.82,
+          "windowH": 2.25
+        },
+        {
+          "w": 2.84,
+          "windows": [
+            "door",
+            "single"
+          ],
+          "windowW": 0.78,
+          "windowH": 2.25
+        },
+        {
+          "w": 0,
+          "windows": [
+            "pair",
+            "pair"
+          ],
+          "windowW": 1.82,
+          "windowH": 2.25
+        }
+      ],
+      "features": [
+        {
+          "type": "eyebrow",
+          "y": [
+            7.64,
+            11.645
+          ],
+          "out": 0.58,
+          "thick": 0.18,
+          "colour": "trim"
+        },
+        {
+          "type": "glassblock",
+          "u0": 2.45,
+          "u1": 3.02,
+          "y0": 12.33,
+          "y1": 12.9
+        },
+        {
+          "type": "stripe",
+          "u": 3.09,
+          "w": 0.095,
+          "y0": 11.85,
+          "y1": 13.06,
+          "colour": "accent",
+          "out": 0.07
+        },
+        {
+          "type": "sign",
+          "u": 10.1,
+          "y": 12.17,
+          "w": 3.81,
+          "h": 0.64,
+          "out": 0.105,
+          "sign": {
+            "text": "WALLSDORF TOWERS HOTEL",
+            "colour": "neon",
+            "day": "#704745",
+            "glow": 1.95,
+            "tube": false
+          }
+        },
+        {
+          "type": "eyebrow",
+          "y": [
+            3.75
+          ],
+          "u1": 13.72,
+          "out": 1.21,
+          "thick": 0.235,
           "colour": "trim"
         },
         {
           "type": "eyebrow",
           "y": [
-            3.66
+            5.04
           ],
-          "out": 0.78,
-          "thick": 0.16,
+          "u1": 3.81,
+          "out": 0.235,
+          "thick": 0.105,
           "colour": "trim"
         },
         {
-          "type": "band",
-          "y0": 12.49,
-          "y1": 12.84,
-          "colour": "trim",
-          "out": 0.02,
-          "lines": 3
-        },
-        {
-          "type": "crown",
-          "u0": 4.14,
-          "u1": 9.66,
-          "steps": [
-            {
-              "inset": 0,
-              "h": 0.6
-            },
-            {
-              "inset": 0.8,
-              "h": 0.5
-            }
-          ],
-          "colour": "wall"
-        },
-        {
-          "type": "fin",
-          "u": 3.6,
-          "w": 0.9,
-          "out": 1.1,
-          "y0": 4.31,
-          "y1": 14.64,
-          "shape": "plain",
-          "colour": "wall",
-          "neon": "neon"
-        },
-        {
-          "type": "canopy",
-          "u0": 7.03,
-          "u1": 10.23,
-          "y": 3.11,
-          "out": 2.6,
-          "thick": 0.45,
-          "colour": "wall",
-          "neon": "neon",
-          "sign": {
-            "text": "WALLSDORF TOWERS",
-            "colour": "neon"
-          }
-        },
-        {
-          "type": "porch",
-          "out": 3.2,
-          "h": 0.3,
-          "rail": true,
-          "steps": true,
-          "cafe": 3,
-          "umbrellas": 1,
-          "umbrella": "#f1ede4"
-        }
-      ]
-    },
-    {
-      "edge": 0,
-      "windows": [
-        "shopfront",
-        "single",
-        "single"
-      ],
-      "spacing": 3.4,
-      "features": [
-        {
           "type": "eyebrow",
-          "storeys": [
-            1,
-            2
+          "y": [
+            5.145
           ],
-          "out": 0.45,
-          "thick": 0.12,
-          "colour": "wall"
+          "u1": 3.81,
+          "out": 0.33,
+          "thick": 0.1,
+          "colour": "trim"
         }
       ]
     },
     {
       "edge": 5,
-      "windows": [
-        "none",
-        "single",
-        "single"
+      "bays": [
+        {
+          "w": 2.62,
+          "windows": [
+            "none",
+            "single"
+          ],
+          "windowW": 0.78,
+          "windowH": 2.25
+        },
+        {
+          "w": 2.9,
+          "windows": [
+            "shopfront",
+            "pair"
+          ],
+          "windowW": 1.82,
+          "windowH": 2.25
+        },
+        {
+          "w": 1.73,
+          "windows": [
+            "shopfront",
+            "single"
+          ],
+          "windowW": 0.64,
+          "windowH": 2.25
+        },
+        {
+          "w": 0,
+          "windows": [
+            "shopfront",
+            "pair"
+          ],
+          "windowW": 1.82,
+          "windowH": 2.25
+        }
       ],
-      "spacing": 4.6
-    },
-    {
-      "edge": 7,
-      "windows": [
-        "shopfront",
-        "single",
-        "single"
-      ],
-      "spacing": 3.4,
       "features": [
         {
           "type": "eyebrow",
-          "storeys": [
-            1,
-            2
+          "y": [
+            7.64,
+            11.645
           ],
-          "out": 0.45,
-          "thick": 0.12,
-          "colour": "wall"
+          "out": 0.58,
+          "thick": 0.18,
+          "colour": "trim",
+          "u1": 8.675
+        },
+        {
+          "type": "eyebrow",
+          "y": [
+            3.75
+          ],
+          "u0": 3.74,
+          "u1": 8.775,
+          "out": 1.21,
+          "thick": 0.235,
+          "colour": "trim"
+        },
+        {
+          "type": "eyebrow",
+          "y": [
+            5.04
+          ],
+          "u0": 8.4,
+          "u1": 9.045,
+          "out": 0.235,
+          "thick": 0.105,
+          "colour": "trim"
+        },
+        {
+          "type": "eyebrow",
+          "y": [
+            5.145
+          ],
+          "u0": 8.4,
+          "u1": 9.045,
+          "out": 0.33,
+          "thick": 0.1,
+          "colour": "trim"
         }
+      ]
+    },
+    {
+      "edge": 0,
+      "bays": [
+        {
+          "w": 3.59,
+          "windows": [
+            "single",
+            "single"
+          ],
+          "windowW": 0.78,
+          "windowH": 2.25
+        },
+        {
+          "w": 3.32,
+          "windows": [
+            "door",
+            "pair"
+          ],
+          "windowW": 1.82,
+          "windowH": 2.25
+        },
+        {
+          "w": 3.85,
+          "windows": [
+            "none",
+            "pair"
+          ],
+          "windowW": 1.82,
+          "windowH": 2.25
+        },
+        {
+          "w": 0,
+          "windows": [
+            "single",
+            "single"
+          ],
+          "windowW": 0.78,
+          "windowH": 2.25
+        }
+      ]
+    },
+    {
+      "edge": 1,
+      "spacing": 3.3,
+      "windows": [
+        "none",
+        "pair"
+      ]
+    },
+    {
+      "edge": 3,
+      "spacing": 3.68,
+      "windows": [
+        "none",
+        "pair"
       ]
     }
   ],
@@ -205,17 +703,21 @@
     "windows": "none"
   },
   "provenance": {
-    "roof": "measured",
     "footprint": "measured",
-    "floors": "published",
-    "colours": "published",
-    "features": "estimated"
+    "roof": "measured",
+    "floors": "photo",
+    "colours": "photo",
+    "features": "photo",
+    "volumes": "estimated",
+    "site": "estimated"
   },
   "refs": {
     "photos": [
-      "https://commons.wikimedia.org/wiki/File:Miami_Beach_-_Ocean_Drive_(2023).jpg",
-      "https://commons.wikimedia.org/wiki/File:Miami_Beach_-_Lummus_Park_and_hotels.jpg"
+      "https://commons.wikimedia.org/wiki/File:Waldorf_Towers_(Miami_Beach)-1.jpg",
+      "https://commons.wikimedia.org/wiki/File:Waldorf_Towers_(Miami_Beach)-2.jpg",
+      "https://commons.wikimedia.org/wiki/File:Miami_Beach_-_Waldorf_Towers_Hotel.jpg",
+      "https://commons.wikimedia.org/wiki/File:Ocean_Drive_at_Night_(2).jpg"
     ],
-    "notes": "GENERATED by tools/miami/src/frontage.ts (generic Ocean Drive frontage, seeded by footprint id): replace with a photo-first record (MI6)."
+    "notes": "Visitor7, 2014, CC BY-SA 3.0, views 1 and 2 show the restaurant rail, orange window hoods, glazed corner and 9th Street lettering. P. Hughes, 2011, CC BY-SA 4.0, shows the fluted central pier and orange-rimmed glass lantern. Tamanoeconomico, 2018, CC BY-SA 4.0, shows amber letters above the sheltered terrace at night. Lantern dimensions, rear openings, porch depth, roof equipment and lit rooms are estimates."
   }
 }

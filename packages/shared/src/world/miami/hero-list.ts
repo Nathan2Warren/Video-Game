@@ -38,6 +38,7 @@ const originals: readonly MiamiHero[] = [
   { key: 'edison', buildingId: 'sb-w380875540', place: 'addison' },
   { key: 'congress', buildingId: 'sb-w380875534', place: 'congrats' },
   { key: 'palace', buildingId: 'sb-w380875535', place: 'palais' },
+  { key: 'waldorf-towers', buildingId: 'sb-w380861939', place: 'wallsdorf' },
   ].sort((a, b) => a.buildingId.localeCompare(b.buildingId)),
 ];
 
