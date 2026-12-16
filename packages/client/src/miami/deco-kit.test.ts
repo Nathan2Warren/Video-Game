@@ -667,15 +667,17 @@ describe('the Deco kit, MI5 review 2 (day look, neon, dressing)', () => {
     expect(roof).toBeGreaterThan(0);
     // The glass-block bar's sides are lit glass round its box.
     const glass = parts.get('glass')!;
-    let block = 0;
+    let block = 0, glassTop = -Infinity;
     for (let i = 0; i < count(glass); i++) {
-      const [x, , z] = vtx(glass, i);
+      const [x, y, z] = vtx(glass, i);
       if (Math.abs(x - bar.x) < 1.6 && Math.abs(z - bar.z) < 0.5) {
         block++;
+        glassTop = Math.max(glassTop, y);
         expect(col(glass, i)[0]).toBeCloseTo(0.8, 5);
       }
     }
     expect(block).toBe(16);
+    expect(glassTop).toBeCloseTo(0.45 + 1.1, 4);
     expect(checkFacade(r, FOOTPRINT.outline, FOOTPRINT.roofM)).toEqual([]);
   });
 

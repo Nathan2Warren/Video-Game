@@ -12,7 +12,7 @@ import { MIAMI_BLOCKOUT_DATA } from './blockout-data';
 import { decodeBlockout } from './blockout';
 import { BlockoutColliders, blockoutColliderParts as partsOf } from './blockout-physics';
 import { HERO_KEEP_OUT, heroKeepOut, heroPartKey, heroPartsOf } from './hero-solids';
-import { facadeLayout, heroColliders, insideRing, layoutRing, placeFacade, placeFootprint, ringDistance as ringGap } from './deco-facade';
+import { facadeLayout, heroColliders, insideRing, layoutRing, placeFacade, placeFootprint, ringDistance as ringGap, type HeroFootprint } from './deco-facade';
 import { miamiToWorld as mi } from './frame';
 import { MIAMI_HERO_FOOTPRINTS, MIAMI_HERO_RECORDS } from './hero-data';
 import { MIAMI_FACADE_HEROES } from './hero-list';
@@ -20,6 +20,7 @@ import { MIAMI_HERO_IDS } from './heroes';
 import { lincolnParts } from './lincoln-site';
 import { MIAMI_SITE_BUILDINGS } from './blockout-sites-data';
 import { bayfrontParts } from './bayfront-park';
+import BUILDINGS from '../../../../../assets/miami/buildings.json';
 
 /**
  * Real Miami's hero hotels are solid as they are drawn (issue #1573): their own collider parts from their facade
@@ -96,7 +97,7 @@ describe("Miami's hero colliders as zone parts (issue #1573)", () => {
     }
     // The pool deck, its low walls and the steps are raised floors (a jump can't end inside them); the hotel isn't.
     const floors = parts.filter((p) => p.heroId === MIAMI_FACADE_HEROES.find((h) => h.key === 'clevelander')!.buildingId).flatMap((p) => p.hero!.floors ?? []);
-    expect(floors.some((f) => Math.abs(f.top - 0.45) < 0.01)).toBe(true);
+    expect(floors.some((f) => Math.abs(f.top - 1.02) < 0.01)).toBe(true);
     expect(floors.every((f) => f.top <= 1.5)).toBe(true);
     // Worked out once a process, whatever room asks.
     expect(heroPartsOf(heroes)).toBe(parts);
@@ -261,22 +262,6 @@ describe('walking into the hero hotels from Ocean Drive (issue #1573)', () => {
     expect(inDeck(deck()), `inside the deck at ${me().x.toFixed(2)}, ${me().y.toFixed(2)}, ${me().z.toFixed(2)}`).toBe(false);
   });
 
-  it('lands a jump onto the pool deck from the sidewalk on top of it, never inside it (a jump comes down at its take-off height)', () => {
-    // The deck's north side, which has no low wall: hopping south off the sidewalk, over its 0.45 m edge, then on.
-    // (Short of the edge, or into its face low, the jump just stops at it: the ledge and autostep don't take 0.45 m.)
-    const dk = deck();
-    const start = mi(105, -683.3);
-    put(start.x, start.z);
-    let under = '';
-    for (let i = 0; i < 2.5 / TICK_DT; i++) {
-      sim.applyInput(1, { seq: ++seq, moveX: 0, moveZ: -1, yaw: Math.PI, buttons: Buttons.Sprint | (i === 5 ? Buttons.Jump : 0) } satisfies InputCommand, TICK_DT);
-      if (!under && inDeck(dk) && (sim.players.get(1)!.move ?? 0) === 0) under = `${me().x.toFixed(2)}, ${me().y.toFixed(2)}, ${me().z.toFixed(2)}`;
-    }
-    expect(under, 'stood inside the deck').toBe('');
-    expect(insideRing(dk.ring, me().x, me().z), `got onto the deck: ${me().x - 4500}, ${me().y}, ${me().z + 8188}`).toBe(true);
-    expect(me().y).toBeCloseTo(dk.top, 2);
-  });
-
   it("finds no way into the Brooklyner hopping round either end of its deck's west side", () => {
     const inside = masses('clevelander');
     const dk = deck();
@@ -296,6 +281,35 @@ describe('walking into the hero hotels from Ocean Drive (issue #1573)', () => {
       }
     }
     expect(ends).toEqual([]);
+  });
+
+  // One metre through the gap in the low wall, under the south shade and short of the bar counter.
+  const southLanding = mi(104.74, -649.14);
+
+  it("walks up the Brooklyner's south steps from 10th Street and onto the shaded deck", () => {
+    const start = mi(103.49, -643.27);
+    put(start.x, start.z);
+    const yaw = toward(southLanding.x, southLanding.z);
+    for (let i = 0; i < 3 / TICK_DT && me().z > southLanding.z; i++) walk(yaw, TICK_DT);
+    expect(Math.hypot(me().x - southLanding.x, me().z - southLanding.z)).toBeLessThan(0.25);
+    expect(me().y).toBeCloseTo(1.02, 1);
+  });
+
+  it("keeps the Brooklyner's south shade at the surveyed roof, with open space below", () => {
+    const buildings = (BUILDINGS as unknown as { items: HeroFootprint[] }).items;
+    const way = buildings.find((b) => b.id === 'sb-w435737146')!;
+    const i = d.ids.indexOf(way.id);
+    expect(i).toBeGreaterThanOrEqual(0);
+    expect(partsOf(d).some((part) => part.buildings.includes(i))).toBe(false);
+    const r = record('clevelander');
+    const column = heroColliders(r, footprint(r.buildingId)).filter((s) => insideRing(s.rings[0]!, southLanding.x, southLanding.z));
+    expect(column.map((s) => s.kind).sort()).toEqual(['canopy', 'deck']);
+    const shade = column.find((s) => s.kind === 'canopy')!;
+    const floor = column.find((s) => s.kind === 'deck')!;
+    expect(floor.y1).toBeCloseTo(1.02);
+    expect(shade.y0 - floor.y1).toBeCloseTo(2.18);
+    expect(shade.y1).toBeCloseTo(way.roofM);
+    expect(shade.rings).toEqual([placeFootprint(way).outline]);
   });
 
   it("climbs the Brooklyner's deck steps from Ocean Drive's sidewalk and stands on the pool deck", () => {
@@ -362,6 +376,73 @@ describe('the heroes keep street lights and street trees off their buildings and
     const road = mi(48, -330);
     expect(keepOut(road.x + 30, road.z)).toBe(false);
   });
+});
+
+it('keeps the Brooklyner deck and pool clear of shipped terrain, lands a jump on the deck and walks through the pool', () => {
+  const field = shippedGround(`${(import.meta as unknown as { dirname: string }).dirname}/../../../../../assets/miami/ground`);
+  const ground = (x: number, z: number) => miamiGroundY(x, z, field);
+  const r = record('clevelander');
+  const fp = footprint(r.buildingId);
+  const base = Math.min(...fp.outline.map(([x, z]) => ground(x, z)));
+  const solids = heroColliders(r, fp);
+  const deck = solids.find((s) => s.kind === 'deck')!;
+  const pool = solids.find((s) => s.kind === 'pool')!;
+  const bars = solids.filter((s) => s.kind === 'bar');
+  expect(bars).toHaveLength(6);
+  for (const bar of bars) {
+    expect(bar.y0).toBeCloseTo(deck.y1);
+    expect(bar.y1 - deck.y1).toBeCloseTo(1.16);
+  }
+  expect(deck.y1 - pool.y1).toBeCloseTo(0.27);
+  for (const s of [deck, pool]) {
+    const ring = s.rings[0]!;
+    const xs = ring.map(([x]) => x), zs = ring.map(([, z]) => z);
+    let clearance = Infinity;
+    for (let x = Math.min(...xs); x <= Math.max(...xs); x += 0.2) {
+      for (let z = Math.min(...zs); z <= Math.max(...zs); z += 0.2) {
+        if (insideRing(ring, x, z)) clearance = Math.min(clearance, base + s.y1 - ground(x, z));
+      }
+    }
+    expect(Number.isFinite(clearance)).toBe(true);
+    expect(clearance, s.kind).toBeGreaterThan(0.03);
+  }
+
+  // The north sidewalk sits well above the hotel's lowest corner. Jump from its actual height.
+  const start = mi(105, -683.3);
+  const sim = new Simulation(withMiamiGround(CITY_WITH_BASE, field));
+  try {
+    sim.physics.openZone('miami');
+    sim.physics.fillZone('miami', [start], Infinity, 100, 100);
+    new BlockoutColliders(d, heroPartsOf(heroes), field).build(sim.physics, [start], Infinity, 100, 100);
+    const top = base + deck.y1;
+    const me = () => sim.players.get(1)!;
+    let seq = 0;
+    sim.setPlayer(1, { ...start, y: ground(start.x, start.z), yaw: 0, vx: 0, vz: 0, vehicle: 0 });
+    for (let i = 0; i < 2.5 / TICK_DT; i++) {
+      const buttons = Buttons.Sprint | (i === 5 ? Buttons.Jump : 0);
+      sim.applyInput(1, { seq: ++seq, moveX: 0, moveZ: -1, yaw: Math.PI, buttons }, TICK_DT);
+      const { x, z, y, move } = me();
+      if (!move && insideRing(deck.rings[0]!, x, z) && !insideRing(pool.rings[0]!, x, z)) {
+        expect(y, 'stood inside the deck').toBeGreaterThanOrEqual(top - 0.02);
+      }
+    }
+    expect(insideRing(deck.rings[0]!, me().x, me().z)).toBe(true);
+    expect(me().y).toBeCloseTo(top, 2);
+
+    const poolside = mi(105.3, -663.5);
+    sim.setPlayer(1, { ...poolside, y: top, yaw: 0, vx: 0, vz: 0, vehicle: 0 });
+    let lowest = Infinity;
+    for (let i = 0; i < 5.2 / TICK_DT; i++) {
+      sim.applyInput(1, { seq: ++seq, moveX: 0, moveZ: -1, yaw: i < 1.2 / TICK_DT ? 0 : -0.2, buttons: 0 }, TICK_DT);
+      if (insideRing(pool.rings[0]!, me().x, me().z)) lowest = Math.min(lowest, me().y);
+    }
+    expect(lowest).toBeCloseTo(base + pool.y1, 1);
+    expect(insideRing(pool.rings[0]!, me().x, me().z)).toBe(false);
+    expect(me().z).toBeLessThan(mi(0, -674.5).z);
+    expect(me().y).toBeCloseTo(top, 1);
+  } finally {
+    sim.physics.dispose();
+  }
 });
 
 it('keeps Casa Casualina’s pool and passage above the shipped terrain and walkable from the place', () => {

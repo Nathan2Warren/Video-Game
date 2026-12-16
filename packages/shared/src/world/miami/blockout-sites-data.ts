@@ -11,5 +11,6 @@ export const MIAMI_SITE_BUILDINGS: ReadonlySet<string> = new Set([
   ...LINCOLN_OPEN,
   ...BAYFRONT_BUILDINGS,
   ...MIAMI_STATION_BUILDINGS,
+  'sb-w435737146', // 1020 Ocean Drive, the Brooklyner's open south bar (clevelander.json).
   'sb-w436122659', // 740 Ocean Drive, the Boulevarde's open sidewalk café (ocean-drive-cafes-data.ts).
 ]);

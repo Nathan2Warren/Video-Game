@@ -174,6 +174,9 @@ describe("Miami's hero colliders match what is drawn (issue #1573)", () => {
     const tile = drawn(court, fp.outline);
     expect(tile.top(...at(1.85, 5), 2)).toBeCloseTo(1, 3);
     expect(tile.top(...at(2.15, 5), 2)).toBeCloseTo(1.32, 3);
+    // The two strips used to leave an open square at every convex corner.
+    expect(tile.top(...at(-0.15, -0.22), 2)).toBeCloseTo(1.32, 3);
+    expect(tile.top(...at(-0.36, -0.22), 2)).toBeCloseTo(1.27, 3);
   });
 
   it.each([1.27, 1.33, 2.04])('matches the tile and landing heights on a %s m raised pool court', (h) => {
@@ -234,6 +237,15 @@ describe("Miami's hero colliders match what is drawn (issue #1573)", () => {
           expect(rise, r.key).toBeGreaterThan(0);
           expect(rise, r.key).toBeLessThanOrEqual(0.17);
         }
+      } else if (r.key === 'clevelander') {
+        const deck = solids.find((s) => s.kind === 'deck')!;
+        // Both flights climb the same six risers to the raised pool court.
+        const heights = steps.map((s) => s.y1).sort((a, b) => a - b);
+        expect(heights).toHaveLength(10);
+        for (let i = 0; i < heights.length; i++) {
+          expect(heights[i]).toBeCloseTo((1 + Math.floor(i / 2)) * deck.y1 / 6, 6);
+        }
+        expect(deck.y1 / 6).toBeLessThanOrEqual(0.17 + 1e-9);
       } else for (const s of steps) expect(s.y1, r.key).toBeLessThan(0.45);
     }
     // The Brooklyner's pool: its floor within a step of the deck, so a player walks back out.

@@ -331,8 +331,8 @@ export type SiteItem =
    * (default 1.3 m) on a pole `h` tall (default 2.4), alternating `stripe`, its scalloped valance in `trim`; `table` sets a café table and two chairs under it, along `yaw` (radians, 0 = along x).
    */
   | { type: 'umbrella'; x: number; z: number; r?: number; h?: number; colour: ColourRef; stripe?: ColourRef; trim?: ColourRef; square?: boolean; table?: boolean; yaw?: number }
-  /** A flat roof on posts over `outline` (a bar's shade roof), its underside `h` above the ground or deck. */
-  | { type: 'canopy'; outline: [number, number][]; h: number; thick?: number; colour?: ColourRef }
+  /** A flat roof on posts over `outline` (a bar's shade roof), its underside `h` above ground or deck. Posts inset toward the centre (default 0.2 m). */
+  | { type: 'canopy'; outline: [number, number][]; h: number; thick?: number; inset?: number; colour?: ColourRef }
   /**
    * A flight of steps down from a deck's edge, along `points` (two points on the edge): treads 0.3 m deep stepping down
    * away from the deck to the ground, risers of at most 0.17 m (a deck higher than a step is climbed by these).
@@ -705,6 +705,7 @@ export function checkFacade(r: FacadeShape & { refs?: FacadeRecord['refs'] }, ou
   for (const it of r.site ?? []) {
     if (it.type === 'palm' && !((it.h ?? 9) >= 3 && (it.h ?? 9) <= 25)) errs.push(`${r.key}: a palm ${it.h} m tall (3 to 25)`);
     if (it.type === 'umbrella' && !((it.r ?? 1.3) > 0.3 && (it.r ?? 1.3) <= 4 && (it.h ?? 2.4) >= 1.5 && (it.h ?? 2.4) <= 4)) errs.push(`${r.key}: an umbrella ${it.r} m across on a ${it.h} m pole (0.3 to 4 m, 1.5 to 4 m)`);
+    if (it.type === 'canopy' && it.inset !== undefined && !(it.inset >= 0 && Number.isFinite(it.inset))) errs.push(`${r.key}: canopy post inset must be finite and nonnegative`);
     if (it.type === 'canopy' && (it.outline.length < 3 || !(it.h > 0))) errs.push(`${r.key}: a canopy needs 3 or more points and a height`);
     if (it.type === 'car' && !Number.isFinite(it.x + it.z + it.yaw)) errs.push(`${r.key}: a car needs x, z and yaw`);
     if (it.type === 'flagpole' && !((it.h ?? 5) >= 1 && (it.h ?? 5) <= 15)) errs.push(`${r.key}: a flagpole ${it.h} m tall (1 to 15)`);
@@ -1532,9 +1533,11 @@ export function heroColliders(record: FacadeGeometry, footprint: Pick<HeroFootpr
         case 'steps':
           siteSteps(it);
           break;
-        case 'bar':
-          wbox('bar', it.x, it.z, it.w / 2 + 0.15, it.d / 2 + 0.15, it.yaw, HERO_FOOT, 1.16);
+        case 'bar': {
+          const base = baseAt(it.x, it.z);
+          wbox('bar', it.x, it.z, it.w / 2 + 0.15, it.d / 2 + 0.15, it.yaw, foot(base), base + 1.16);
           break;
+        }
         case 'wall':
           for (let i = 0; i + 1 < it.points.length; i++) {
             const [ax, az] = it.points[i]!;
@@ -1562,7 +1565,7 @@ export function heroColliders(record: FacadeGeometry, footprint: Pick<HeroFootpr
           const [cx, cz] = ringCentroid(it.outline);
           const base = baseAt(cx, cz);
           solid('canopy', [it.outline.map(([x, z]): Pt => [x, z])], base + it.h, base + it.h + (it.thick ?? 0.22));
-          for (const [px, pz] of postRing(it.outline, 0.2)) wbox('post', px, pz, 0.05, 0.05, 0, base, base + it.h);
+          for (const [px, pz] of postRing(it.outline, it.inset)) wbox('post', px, pz, 0.05, 0.05, 0, base, base + it.h);
           break;
         }
         default:
@@ -1600,7 +1603,7 @@ export function ringCentroid(ring: readonly (readonly [number, number])[]): [num
 }
 
 /** A ring's points moved toward its centroid by d (a shade canopy's posts, set in from its edge). */
-export function postRing(ring: readonly (readonly [number, number])[], d: number): [number, number][] {
+export function postRing(ring: readonly (readonly [number, number])[], d = 0.2): [number, number][] {
   if (ring.length < 3) return ring.map(([x, z]) => [x, z]);
   const [cx, cz] = ringCentroid(ring);
   return ring.map(([x, z]) => {

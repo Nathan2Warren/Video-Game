@@ -10,6 +10,7 @@ import {
   bayStoreys,
   colourOf,
   deckStepFlight,
+  postRing,
   facadeHash,
   facadeLayout,
   faceFrames,
@@ -2436,6 +2437,8 @@ class HeroBuild {
         const ring = it.outline;
         const m = ring.length;
         const reverse = outlineArea(ring) < 0;
+        // Share the mitred outer corners between adjacent coping pieces, as on the solid kerb.
+        const edge = insetLayoutRing(ring, -0.35, reverse ? -1 : 1);
         for (let i = 0; i < m; i++) {
           const a = ring[i]!;
           const c = ring[(i + 1) % m]!;
@@ -2450,11 +2453,12 @@ class HeroBuild {
           const l = Math.hypot(nx, nz) || 1;
           const nn: V3 = [nx / l, 0, nz / l];
           b._quad('tile', [[a[0], y + floor, a[1]], [c[0], y + floor, c[1]], [c[0], y + rim, c[1]], [a[0], y + rim, a[1]]], nn, [[0, floor], [1, floor], [1, rim], [0, rim]], tile);
-          // The coping: a kerb on the rim.
-          const out: V3 = [-nn[0] * 0.35, 0, -nn[2] * 0.35];
-          b._quad('tile', [[a[0], y + rim + 0.05, a[1]], [c[0], y + rim + 0.05, c[1]], [c[0] + out[0], y + rim + 0.05, c[1] + out[2]], [a[0] + out[0], y + rim + 0.05, a[1] + out[2]]], [0, 1, 0], [[a[0], a[1]], [c[0], c[1]], [c[0] + out[0], c[1] + out[2]], [a[0] + out[0], a[1] + out[2]]], coping);
+          const [ax, az] = edge[i]!;
+          const [cx, cz] = edge[(i + 1) % m]!;
+          b._quad('tile', [[a[0], y + rim + 0.05, a[1]], [c[0], y + rim + 0.05, c[1]], [cx, y + rim + 0.05, cz], [ax, y + rim + 0.05, az]], [0, 1, 0], [[a[0], a[1]], [c[0], c[1]], [cx, cz], [ax, az]], coping);
           b._quad('tile', [[a[0], y + rim - 0.06, a[1]], [c[0], y + rim - 0.06, c[1]], [c[0], y + rim + 0.05, c[1]], [a[0], y + rim + 0.05, a[1]]], nn, [[0, 0], [1, 0], [1, 0.1], [0, 0.1]], coping);
-          if (!deck) b._quad('wall', [[a[0] + out[0], y - SINK, a[1] + out[2]], [c[0] + out[0], y - SINK, c[1] + out[2]], [c[0] + out[0], y + rim + 0.05, c[1] + out[2]], [a[0] + out[0], y + rim + 0.05, a[1] + out[2]]], [-nn[0], 0, -nn[2]], [[0, 0], [1, 0], [1, rim], [0, rim]], this.c.base ?? this.c.trim);
+          const bottom = deck ? y + rim : y - SINK;
+          b._quad(deck ? 'tile' : 'wall', [[ax, bottom, az], [cx, bottom, cz], [cx, y + rim + 0.05, cz], [ax, y + rim + 0.05, az]], [-nn[0], 0, -nn[2]], [[0, 0], [1, 0], [1, rim], [0, rim]], deck ? coping : this.c.base ?? this.c.trim);
         }
         const tris = THREE.ShapeUtils.triangulateShape(ring.map(([x, z]) => new THREE.Vector2(x, z)), []);
         for (const t of tris) {
@@ -2466,17 +2470,18 @@ class HeroBuild {
         break;
       }
       case 'bar': {
+        const base = y + this.siteBase(it.x, it.z);
         const c = this.col(it.colour, 'accent');
         const hw = it.w / 2;
         const hd = it.d / 2;
-        if (it.front === 'glassblock') this.glassBlockBox(it.x, y - SINK, it.z, hw, 1.1 + SINK, hd, it.yaw);
-        else b._wbox('wall', it.x, y - SINK, it.z, hw, 1.1 + SINK, hd, it.yaw, c);
-        b._wbox('tile', it.x, y + 1.1, it.z, hw + 0.15, 0.06, hd + 0.15, it.yaw, lin('#2c2a28'), []);
+        if (it.front === 'glassblock') this.glassBlockBox(it.x, base - SINK, it.z, hw, 1.1 + SINK, hd, it.yaw);
+        else b._wbox('wall', it.x, base - SINK, it.z, hw, 1.1 + SINK, hd, it.yaw, c);
+        b._wbox('tile', it.x, base + 1.1, it.z, hw + 0.15, 0.06, hd + 0.15, it.yaw, lin('#2c2a28'), []);
         if (it.neon) {
           const nc = this.col(it.neon, 'neon');
           const cy = Math.cos(it.yaw);
           const sy = Math.sin(it.yaw);
-          const pt = (u: number, o: number, yy: number): V3 => [it.x + cy * u + sy * o, y + yy, it.z - sy * u + cy * o];
+          const pt = (u: number, o: number, yy: number): V3 => [it.x + cy * u + sy * o, base + yy, it.z - sy * u + cy * o];
           const corners: [number, number][] = [[-hw - 0.16, -hd - 0.16], [hw + 0.16, -hd - 0.16], [hw + 0.16, hd + 0.16], [-hw - 0.16, hd + 0.16]];
           for (let k = 0; k < 4; k++) {
             const [a0, a1] = corners[k]!;
@@ -2486,7 +2491,7 @@ class HeroBuild {
             b._neonTube(pt(a0, a1, 1.08), pt(z0, z1, 1.08), nc, [(cy * mid[0] + sy * mid[2]) / l, 0, (-sy * mid[0] + cy * mid[2]) / l]);
           }
         }
-        b._spot([it.x, y + 0.03, it.z], [hw + 1.5, 0, 0], [0, 0, hd + 1.5], [0, 1, 0], shade(lin('#ffb86b'), 0.3));
+        b._spot([it.x, base + 0.03, it.z], [hw + 1.5, 0, 0], [0, 0, hd + 1.5], [0, 1, 0], shade(lin('#ffb86b'), 0.3));
         break;
       }
       case 'palm': {
@@ -2516,9 +2521,7 @@ class HeroBuild {
         const base = y + this.siteBase(cx, cz);
         const t = it.thick ?? 0.22;
         this.slabPoly(it.outline, base - y + it.h + t, this.col(it.colour, 'awning'), [], { from: base - y + it.h, slot: 'paint', edge: this.col(it.colour, 'awning'), under: true });
-        // Posts at its corners, a little in.
-        const inner = it.outline.length >= 3 ? insetRing(it.outline, 0.2) : it.outline;
-        for (const [px, pz] of inner) this.b._tube('metal', [px, base, pz], [px, base + it.h, pz], 0.05, lin('#d9d6cf'), 6);
+        for (const [px, pz] of postRing(it.outline, it.inset)) this.b._tube('metal', [px, base, pz], [px, base + it.h, pz], 0.05, lin('#d9d6cf'), 6);
         break;
       }
       case 'steps': {
@@ -2662,16 +2665,6 @@ function centroid(ring: readonly (readonly [number, number])[]): [number, number
     z += p[1];
   }
   return [x / ring.length, z / ring.length];
-}
-
-/** A ring moved toward its centroid by d (posts set in from a canopy's edge; a convex-ish ring is enough). */
-function insetRing(ring: readonly (readonly [number, number])[], d: number): [number, number][] {
-  const [cx, cz] = centroid(ring);
-  return ring.map(([x, z]) => {
-    const l = Math.hypot(x - cx, z - cz) || 1;
-    const k = Math.max(0, l - d) / l;
-    return [cx + (x - cx) * k, cz + (z - cz) * k];
-  });
 }
 
 /** Point in polygon (even-odd). */
