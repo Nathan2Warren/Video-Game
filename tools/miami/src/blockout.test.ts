@@ -4,6 +4,7 @@
  * Miami Beach outer ones whose centroid is on the built lands; none on the bay's islands waiting for their research),
  * each outline within 0.1 m of its source vertex for vertex, heights as built, and every street point on the lands.
  */
+import { kasayaPrisms } from '../../../packages/shared/src/world/miami/kasaya';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { MIAMI_BLOCKOUT_DATA } from '../../../packages/shared/src/world/miami/blockout-data';
@@ -130,7 +131,10 @@ describe("Miami's blockout data (MI3) against its sources", () => {
       // A building without parts built to its landmark's roof window (the tallest prism is the base).
       const window = parts.length ? undefined : windows.get(id)?.find(([part]) => part === null)?.[1];
       expect(Math.abs(d.prismTop[p]! - (window ?? base)), id).toBeLessThanOrEqual(0.051);
-      expect(d.prismBottom[p]).toBe(0);
+      // The full surveyed rings on Kasaya's two overhangs start at their soffits.
+      const design = kasayaPrisms(id, src.outline);
+      if (design) expect(d.prismBottom[p]).toBe(Math.fround(design.soffit));
+      else expect(d.prismBottom[p]).toBe(0);
       checked++;
     }
     expect(checked).toBe(d.ids.length);

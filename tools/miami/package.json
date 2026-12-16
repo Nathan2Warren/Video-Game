@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "hero-footprints": "tsx src/hero-footprints.ts",
+    "kasaya": "tsx src/kasaya.ts",
     "towers": "tsx src/towers.ts",
     "place-list": "tsx src/place-list.ts",
     "typecheck": "tsc -p tsconfig.json",

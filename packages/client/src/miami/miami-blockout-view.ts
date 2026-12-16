@@ -1,4 +1,6 @@
 import * as THREE from 'three/webgpu';
+import { float } from 'three/tsl';
+import { kasayaView } from './kasaya-view';
 import { blockoutTileBoxes } from '@game/shared/miami-blockout-physics';
 import { groundPieces } from '@game/shared/miami-ground';
 import { LINCOLN_OPEN } from '@game/shared/miami-lincoln';
@@ -51,6 +53,8 @@ export interface BlockoutMaterials {
   /** The shore material (vertex color and `wet`). */
   sand: THREE.Material;
   massing: THREE.Material;
+  /** The kit's shared day/night factor. Standalone blockout tests run in daylight. */
+  night?: THREE.Node<'float'> | undefined;
 }
 
 /**
@@ -148,7 +152,18 @@ class Arrays {
   }
 }
 
+type CivicMesh = THREE.Mesh<THREE.BufferGeometry, THREE.Material>;
+type CivicView = (out: Arrays, data: MiamiBlockout, b: number, base: number, night: THREE.Node<'float'>, field: MiamiGroundField | null) => CivicMesh[];
+const CIVIC: Readonly<Partial<Record<string, CivicView>>> = {
+  'dt-w25312625': kasayaView,
+  'dt-w128452685': kasayaView,
+  'dt-w128452681': kasayaView,
+  'dt-w741593660': kasayaView,
+};
+
 export class MiamiBlockoutView {
+  /** Glazing and signs have their own materials, but share their building's lifetime and cut. */
+  private readonly civic = new Map<number, CivicMesh[]>();
   readonly group = new THREE.Group();
   /** Each built unit's meshes (to free it whole). */
   private readonly built = new Map<number, THREE.Mesh[]>();
@@ -335,6 +350,7 @@ export class MiamiBlockoutView {
   private drop(key: number): void {
     const meshes = this.built.get(key);
     if (!meshes) return;
+    for (const b of this.civic.keys()) if (this.tileOf[b] === key) this.dropCivic(b);
     for (const m of meshes) {
       m.removeFromParent();
       this.counts.tiles--;
@@ -348,6 +364,17 @@ export class MiamiBlockoutView {
     this.massed.delete(key);
   }
 
+  private dropCivic(b: number): void {
+    for (const mesh of this.civic.get(b)!) {
+      mesh.removeFromParent();
+      this.counts.tiles--;
+      this.counts.triangles -= mesh.geometry.index!.count / 3;
+      mesh.geometry.dispose();
+      mesh.material.dispose();
+    }
+    this.civic.delete(b);
+  }
+
   /**
    * Leaves building `b` (its blockout index) out of its tile's massing, or puts it back: a building cut into chunks is
    * drawn by its own mesh until its rebuild. The tile's geometry is not rebuilt: the building's triangles in the
@@ -359,6 +386,7 @@ export class MiamiBlockoutView {
     if (cut) this.cut.add(b);
     else this.cut.delete(b);
     this.takeover?.cut(b, cut);
+    for (const mesh of this.civic.get(b) ?? []) mesh.visible = !cut;
     const tile = this.massed.get(this.tileOf[b] ?? -1);
     const run = tile?.runs.get(b);
     if (!tile || !run) return;
@@ -436,6 +464,19 @@ export class MiamiBlockoutView {
       const tone = massingTone(id, tallest);
       // Its base on Miami's ground (ground.ts miamiBaseY): the prisms' heights are over it, as its collider's are.
       const base = miamiBaseY(d, b, this.field);
+      const draw = CIVIC[id];
+      if (draw) {
+        const details = draw(a, d, b, base, this.materials.night ?? float(0), this.field);
+        runs.set(b, [first, a.idx.length - first]);
+        if (details.length) this.civic.set(b, details);
+        for (const mesh of details) {
+          mesh.visible = !this.cut.has(b);
+          this.group.add(mesh);
+          this.counts.tiles++;
+          this.counts.triangles += mesh.geometry.index!.count / 3;
+        }
+        continue;
+      }
       // A landmark drawn in full in the massing (its collider stays its prisms): freed and cut with it, no draw of its own.
       if (id === FREEDOM_TOWER_ID) {
         this.onFreedomTower?.(freedomTower(a, d, b, base));
@@ -880,6 +921,7 @@ export class MiamiBlockoutView {
 
   dispose(): void {
     this.group.removeFromParent();
+    for (const b of this.civic.keys()) this.dropCivic(b);
     for (const meshes of this.built.values()) for (const m of meshes) m.geometry.dispose();
     this.built.clear();
     this.massed.clear();

@@ -262,6 +262,7 @@ export class MiamiView {
       grass: this.own(layered(materials.grass.clone(), -1, -2)),
       sand: this.own(layered(ragged(shoreMaterial(materials.sand)), -1, -2)),
       massing,
+      night: materials.deco?.kit.night,
     }, this.field);
     this.blockout.onFreedomTower = (frame) => this.towerLight.place(frame);
     this.group.add(this.blockout.group);

@@ -184,6 +184,8 @@ export const PLACES: readonly PlaceSpec[] = [
   { id: 'miami-river', name: 'Miami: Riverwalk at the Miami River mouth', ...MIAMI_SPOTS.miamiRiver, look: mi(-6000, 510) },
   // Brickell Key's west side, facing Brickell's towers across the water.
   { id: 'brickell-key', name: 'Miami: Brickell Key, facing Brickell', ...mi(-5478, 811), look: mi(-5850, 830) },
+  // From the foot of Gate 7, facing up a clear lane between the handrails.
+  { id: 'bay-arena', name: 'Miami: Kasaya Center, 601 Biscayne Boulevard', ...mi(-5722, -662), look: mi(-5697, -662) },
   // Brickell Avenue at SE 8th Street, looking north up the avenue towards the river.
   { id: 'brickell-ave', name: 'Miami: Brickell Avenue at SE 8th Street', ...MIAMI_SPOTS.brickell, look: mi(-5892, 800) },
   // The tower kit's reference podiums (MI8, #1422), each from the pavement across its street.

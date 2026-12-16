@@ -3395,6 +3395,7 @@
      "license": "ODbL 1.0",
      "url": "https://www.openstreetmap.org/copyright",
      "files": [
+      "kasaya.json",
       "hero-footprints.json",
       "street-furniture-poses.json",
       "deck-links.json",
@@ -3429,6 +3430,7 @@
      "license": "CC0 1.0",
      "url": "https://www.fisheries.noaa.gov/inport/item/76028",
      "files": [
+      "kasaya.json",
       "facades/breakwater.json",
       "facades/cardozo.json",
       "facades/clevelander.json",

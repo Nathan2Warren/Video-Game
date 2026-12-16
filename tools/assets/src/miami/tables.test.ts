@@ -1,3 +1,4 @@
+import { KASAYA_BOWL, KASAYA_CANOPY } from '../../../../packages/shared/src/world/miami/kasaya';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -529,6 +530,17 @@ describe('Miami tables (#1551)', () => {
       const n = d.buildingPrism[k + 1]! - d.buildingPrism[k]!;
       expect(table.partAt(id, 0), id).toBeUndefined();
       expect(table.prismKit(id, 0), id).toEqual(table.get(id));
+      // Kasaya's appended solids are designed stairs, decks and the recessed lobby, never OSM parts.
+      // Each must resolve to its owning building's kit. kasaya.test.ts checks their geometry.
+      if (id === KASAYA_BOWL || id === KASAYA_CANOPY) {
+        expect(b.parts.some((p) => p.buildingId === id)).toBe(false);
+        expect(n).toBeGreaterThan(1);
+        for (let p = 1; p <= n; p++) {
+          expect(table.partAt(id, p), id).toBeUndefined();
+          expect(table.prismKit(id, p), id).toEqual(table.get(id));
+        }
+        continue;
+      }
       // Every prism past the base is exactly one part, and none past the last prism.
       for (let p = 1; p < n; p++) {
         const part = table.partAt(id, p);

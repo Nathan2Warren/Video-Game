@@ -167,6 +167,17 @@ def lines(g):
     return [p for p in getattr(g, "geoms", []) for p in lines(p)]
 
 
+def kasaya_override(out, design):
+    """Open the OSM eaves from below. Keep the surveyed outline and roof, then append
+    the solid lobby, plaza, stairs and canopy supports in the shared design's order."""
+    if len(out) != 1:
+        raise ValueError("Kasaya has new OSM parts: reconcile them with the arena survey")
+    _, top, rings = out[0]
+    return [(design["soffit"], top, rings), *(
+        (p["bottom"], p["top"], [p["ring"]]) for p in design["prisms"]
+    )]
+
+
 def valid(points):
     p = Polygon(points)
     return p if p.is_valid else shapely.make_valid(p)
@@ -199,6 +210,7 @@ def main(check: bool = False) -> int:
     prepared_built = shapely.prepared.prep(built)
 
     data = frame.load_placed(BUILDINGS)
+    kasaya = {b["id"]: b for b in frame.load_placed(BUILDINGS.with_name("kasaya.json"))["buildings"]}
     marks = frame.load_placed(LANDMARKS)["items"]
     appear = {it["key"]: it.get("appearance") for it in marks}
     # #1223 AC8: 1428 is the sole construction-stage tower with a footprint. The 3.92 m floor pitch is the
@@ -289,6 +301,8 @@ def main(check: bool = False) -> int:
                 continue
             out[k] = (lo, window, rs)
             roofed += 1
+        if b["id"] in kasaya:
+            out = kasaya_override(out, kasaya[b["id"]])
         bs.uint(len(out))
         for lo, hi, rs in out:
             qs = [q for q in (qring(r) for r in rs) if len(q) >= 3]

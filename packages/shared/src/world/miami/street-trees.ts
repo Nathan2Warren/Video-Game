@@ -646,6 +646,18 @@ export function miamiTreePoses(input: MiamiTreeInput): MiamiTree[] {
       }
     }
   }
+  // Kasaya's palm rows flank Gate 7 and the promenade (#1474). Keep them off the stair
+  // and use the same district instances and clearances as the rest of Biscayne.
+  for (const [x, z] of [[-5716, -682], [-5716, -673], [-5716, -657], [-5716, -649],
+    [-5706, -642], [-5699, -635], [-5691, -631], [-5683, -628], [-5674, -625],
+    [-5662, -625], [-5650, -625], [-5638, -625]] as const) {
+    const w = miamiToWorld(x, z);
+    if (free(w.x, w.z, 4) && roadClear(w.x, w.z) > MIAMI_TREE_SOLID_REACH) {
+      out.push(grow(w.x, w.z, 'royal', 'park'));
+      placed.add(w.x, w.z);
+    }
+  }
+
   // Lummus Park (#1446), last of the placement rules so every tree above stays where it was.
   lummusTrees(input, new AreaIndex(input.areas.filter((a) => a.osm === LUMMUS_PARK_OSM)), areas, (x, z) => clearOf(drawn, x, z), (x, z) => footprints.inside(x, z) || wet.at(x, z) >= 0 || lamps.any(x, z, MIAMI_TREE_LAMP_CLEAR) || !!input.keepOut?.(x, z), out);
 
