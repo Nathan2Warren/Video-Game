@@ -31,6 +31,7 @@ const originals: readonly MiamiHero[] = [
   ...OCEAN_DRIVE_FRONTAGE,
   { key: 'tides', buildingId: 'sb-w435564762', place: 'tydes' },
   { key: 'victor', buildingId: 'sb-w301712972', place: 'hotel-vector' },
+  { key: 'leslie', buildingId: 'sb-w380861927', place: 'lesley' },
   ].sort((a, b) => a.buildingId.localeCompare(b.buildingId)),
 ];
 
