@@ -29,7 +29,7 @@ import { miamiGroundY, withMiamiGround } from './ground';
 import { shippedGround as shippedField } from './shipped-ground.fixture';
 import { provideMiamiCoast } from './coast-provide';
 import { crossingLookup } from './crossings';
-import { ViaductIndex } from '../../viaduct';
+import { hasBarrier, ViaductIndex } from '../../viaduct';
 
 describe('physical deck lookups (#1339)', () => {
   const records = new Map(CROSSINGS_JSON.crossings.map((c) => [c.id, {
@@ -921,6 +921,71 @@ describe('driving the crossings end to end (AC5)', () => {
     expect(report.length).toBe(27);
     expect(open().filter(isLow).length).toBe(15);
   }, 300_000);
+
+  it('keeps Venetian open and sets just the Rickenbacker closures back from the edge (#1231)', () => {
+    expect(byId('venetian').data.ends).toEqual(['open', 'open']);
+    expect(crossingBoxes(byId('venetian')).some((b) => b.kind === 'end')).toBe(false);
+    for (const id of ['rickenbacker-eb', 'rickenbacker-wb']) {
+      const m = byId(id);
+      const road = m.viaduct;
+      const walls = crossingBoxes(m).filter((b) => b.kind === 'end');
+      expect(walls).toHaveLength(1);
+      const b = walls[0]!;
+      const edge = crossingPose(road, id === 'rickenbacker-eb' ? road.s.at(-1)! : 0);
+      expect(Math.hypot(b.x - edge.x, b.z - edge.z) - b.sx / 2).toBeGreaterThanOrEqual(10);
+      expect(b.sz).toBe(road.width);
+      for (const side of [-1, 1] as const) {
+        for (const s of road.s) if (sectionAt(m.data, s) !== 'land') expect(hasBarrier(road, side, s)).toBe(true);
+      }
+    }
+  });
+
+  // Approach both walls from Brickell. The westbound alignment is stored in reverse.
+  function approach(id: string, fromEdge: number, lateral: number, speed: number) {
+    const road = byId(id).viaduct;
+    const dir = id === 'rickenbacker-eb' ? 1 : -1;
+    const p = crossingPose(road, dir === 1 ? road.s.at(-1)! - fromEdge : fromEdge);
+    const dx = p.dx * dir, dz = p.dz * dir;
+    const yaw = Math.atan2(-dx, -dz);
+    sim.setVehicle({ ...createVehicle(1, p.x - dz * lateral, p.z + dx * lateral, yaw), y: p.h, speed });
+    const car = sim.vehicles.get(1)!;
+    const along = () => (car.x - p.x) * dx + (car.z - p.z) * dz;
+    const across = () => (car.z - p.z) * dx - (car.x - p.x) * dz;
+    return { car, along, across, yaw, height: p.h };
+  }
+
+  it.each(['rickenbacker-eb', 'rickenbacker-wb'])('stops a speeding car across the entire %s barricade (#1231)', (id) => {
+    const side = byId(id).viaduct.width / 2 - 1.7;
+    for (const offset of [-side, 0, side]) {
+      const { car, along, height } = approach(id, 60, offset, CRUISE);
+      let closest = Infinity;
+      for (let t = 0; t < 3 / TICK_DT; t++) {
+        sim.driveAI(car, { throttle: 0, steer: 0 }, TICK_DT);
+        closest = Math.min(closest, 60 - along());
+        expect(Math.abs(car.y - height)).toBeLessThan(0.3);
+      }
+      // The nose reaches the wall, never passes it, and the car loses its forward speed.
+      expect(Math.abs(closest - CHEETAH.halfLength - 12.25)).toBeLessThan(0.3);
+      expect(car.speed).toBeLessThan(1);
+      sim.removeVehicle(car.id);
+    }
+  });
+
+  it.each(['rickenbacker-eb', 'rickenbacker-wb'])('has room for a U-turn before the %s barricade (#1231)', (id) => {
+    const { car, along, across, yaw, height } = approach(id, 24, -4, 4);
+    const halfWidth = byId(id).viaduct.width / 2;
+    let turning = true;
+    for (let t = 0; t < 6 / TICK_DT; t++) {
+      if (Math.cos(car.yaw - yaw) < -0.99) turning = false;
+      sim.driveAI(car, { throttle: car.speed < 4 ? 0.4 : 0, steer: turning ? 1 : 0 }, TICK_DT);
+      expect(Math.abs(car.y - height)).toBeLessThan(0.3);
+      expect(Math.abs(across())).toBeLessThan(halfWidth);
+      expect(car.speed).toBeGreaterThan(2);
+    }
+    expect(Math.cos(car.yaw - yaw)).toBeLessThan(-0.95);
+    expect(along()).toBeLessThan(-6);
+    sim.removeVehicle(car.id);
+  });
 
   it('drives a car across the MacArthur\'s joints with I-395 along either barrier: no gap to drop into, no end to catch on', () => {
     // Regression: the wedge left open where MacArthur westbound met I-395 (1.5 m wide at one barrier) left the car with

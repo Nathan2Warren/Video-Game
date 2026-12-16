@@ -74,7 +74,7 @@ Open owner decisions are listed on epic [#1207] under *Questions for the owner*.
 | SPEC-3-11 | Past the west and north walls the mainland may continue as a far region meeting the Westshore backdrop (ends z 1780), with that seam exempt from farLandEdge so aircraft over playable Brickell aren't pushed back. *(§3 (Where it goes))* | world | [#1421] | Ticketed |
 | SPEC-3-12 | The MacArthur Causeway is driveable and links Downtown to South Beach via Watson Island. *(§3 (Where it goes))* | gameplay | [#1227] | Built (F2 #1570, PR awaiting the owner) |
 | SPEC-3-13 | Watson, Star, Palm, Hibiscus, Dodge (PortMiami) and Fisher are real solid Lands with real outlines and low-detail dressing: boats run aground on them and players can land. *(§3 (Where it goes))* | world | [#1193], [#1482], [#1486], [#1487], [#1488], [#1489], [#1494], [#1495] | Ticketed |
-| SPEC-3-14 | The Venetian and Rickenbacker causeways exist as short driveable stubs that end cleanly at the edge. *(§3 (Where it goes))* | gameplay | [#1231] | Built (F2 #1570, PR awaiting the owner) |
+| SPEC-3-14 | The Venetian and Rickenbacker causeways exist as short driveable stubs that end cleanly at the edge. *(§3 (Where it goes))* | gameplay | [#1231] | ✓ #1231 AC3 Rickenbacker barricades, impact and U-turn tests. Venetian stays open through both ends (#1656). See PR #2029. |
 | SPEC-3-15 | South Pointe (south of 5th St, outside the packet) is a simplified park plus the Government Cut jetty from Overture/OSM. *(§3 (Where it goes))* | world | [#1218], [#1436] | Ticketed |
 | SPEC-4-1 | Free Roam rooms offer 'Start in Miami' next to the usual spawn (home screen and lobby), server-validated like ?at=. *(§4 (Getting there))* | gameplay | [#1311] | Built (#1311) · server-validated Free Roam home and room starts |
 | SPEC-4-2 | ?at= places drop a player straight into Miami. *(§4 (Getting there))* | gameplay | [#1225], [#1515] | Built (#1515) |
@@ -220,7 +220,7 @@ Open owner decisions are listed on epic [#1207] under *Questions for the owner*.
 | SPEC-10-MI4-2 | South Miami Avenue bridge pair. *(§10 Phases table, MI4)* | world | [#1228] | Ticketed |
 | SPEC-10-MI4-3 | Brickell Avenue drawbridge on the existing drawbridge system. *(§10 Phases table, MI4)* | world | [#1229] | Ticketed |
 | SPEC-10-MI4-4 | Brickell Key Drive bridge. *(§10 Phases table, MI4)* | world | [#1230] | Ticketed |
-| SPEC-10-MI4-5 | Venetian and Rickenbacker causeway stubs. *(§10 Phases table, MI4)* | world | [#1231] | Built (F2 #1570, PR awaiting the owner) |
+| SPEC-10-MI4-5 | Venetian and Rickenbacker causeway stubs. *(§10 Phases table, MI4)* | world | [#1231] | ✓ #1656 crossings and #1775 starts. #1231 signs and sets back both Rickenbacker closures. See PR #2029. |
 | SPEC-10-MI4-6 | I-395/I-95 viaducts as solid scenery at the edge. *(§10 Phases table, MI4)* | world | [#1233] | Ticketed |
 | SPEC-10-MI4-7 | Place ?at=macarthur. *(§10 Phases table, MI4)* | names | [#1227] | Built (F2 #1570, PR awaiting the owner) |
 | SPEC-10-MI4-8 | MI4 gate: every bridge deck within 0.3 m of the LiDAR samples (test). *(§10 Phases table, MI4)* | test | [#1227], [#1228], [#1229], [#1230] | Ticketed |

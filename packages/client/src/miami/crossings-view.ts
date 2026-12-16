@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { uniform, vec3 } from 'three/tsl';
+import { materialColor, normalView, positionViewDirection, uniform, vec3 } from 'three/tsl';
+import { closureParts, closureSheet } from './crossings-closure';
 import { litPoolMaterial } from '../lit-pool';
 import { hasBarrier, VIADUCT_BARRIER, VIADUCT_BARRIER_WIDTH, WATER_LEVEL, type Land } from '@game/shared';
 import { crossingBoxes, GIRDER_DEPTH, noFillAt, type MiamiCrossing } from '@game/shared/miami-crossings-code';
@@ -45,6 +46,7 @@ interface Context {
   roads: Map<MiamiCrossing, Station[]>;
   /** Night: lenses under the lamp heads and the pools they throw. */
   night: { lens: Part[]; pools: Part[] };
+  closureFaces: Part[];
   /** Crossings whose tender house is placed (a twin pair of river bridges has one). */
   housed: Set<string>;
 }
@@ -189,7 +191,12 @@ function* crossingParts(m: MiamiCrossing, c: Context): Generator<void, void> {
 
   // Piers: columns or pile bents on the colliders' boxes, and their caps; walls across closed ends.
   pierParts(m, st, lands, fine, at);
-  for (const b of crossingBoxes(m)) if (b.kind === 'end') at(b.x, b.z, 'concrete', [tint(boxPart(b), TONE.barrier)]);
+  for (const b of crossingBoxes(m)) {
+    if (b.kind !== 'end') continue;
+    const parts = bucket(b.x, b.z).concrete;
+    parts.push(tint(boxPart(b), TONE.barrier));
+    if (m.crossing.kind === 'stub') closureParts(b, m.data.ends[0] === 'closed', parts, c.closureFaces);
+  }
 }
 
 /** The road's and the paint's polygon offsets (factor, units): the road over the ground's paving, the paint over the road. */
@@ -214,6 +221,7 @@ export class CrossingsView {
   private readonly glow = uniform(0);
   private readonly night: THREE.Mesh[] = [];
   private readonly poolMaterial: THREE.MeshBasicNodeMaterial;
+  private closureMap?: THREE.Texture;
 
   private readonly crossings: readonly MiamiCrossing[];
   private readonly lands: readonly Land[];
@@ -259,7 +267,7 @@ export class CrossingsView {
       roads.set(m, stationsOf(m, 0.05, LAND_SAG));
       yield;
     }
-    const context: Context = { lands, fine, bucket, stations, roads, night: { lens: [], pools: [] }, housed: new Set() };
+    const context: Context = { lands, fine, bucket, stations, roads, night: { lens: [], pools: [] }, closureFaces: [], housed: new Set() };
     for (const m of crossings) {
       yield* crossingParts(m, context);
       yield;
@@ -292,6 +300,16 @@ export class CrossingsView {
         this.group.add(mesh);
       }
       yield;
+    }
+
+    if (context.closureFaces.length) {
+      this.closureMap = closureSheet();
+      const sheet = this.own(new THREE.MeshStandardNodeMaterial({ map: this.closureMap, roughness: 0.5 }), 'miami-crossings-reflective');
+      // Approximate the return from headlights near the viewer. The sheet reads
+      // brightest straight on at night, without adding lights or changing keys.
+      const facing = normalView.dot(positionViewDirection).clamp(0, 1).pow(4);
+      sheet.emissiveNode = materialColor.rgb.mul(facing).mul(this.glow.mul(0.16).add(0.15));
+      this.group.add(this.merged(context.closureFaces, sheet, 'miami-crossings-closures')!);
     }
 
     // The lamps at night (as the highway's): warm lenses, and the pools of light they throw on the road; one mesh each.
@@ -356,6 +374,7 @@ export class CrossingsView {
     for (const g of this.geometries) g.dispose();
     this.geometries.length = 0;
     for (const m of this.materials) m.dispose();
+    this.closureMap?.dispose();
     this.materials.length = 0;
   }
 }

@@ -596,10 +596,12 @@ export function crossingBoxes(m: MiamiCrossing): readonly CrossingBox[] {
     });
     i = j;
   }
-  // A closed end: a wall the barrier's height across the road, standing on the deck.
+  // Leave the last 12 m of a drivable stub behind the barricade (#1231), including
+  // 11.75 m beyond its back face. Scenery still ends with its original edge wall.
+  const setback = m.crossing.kind === 'stub' ? 12 : 0.3;
   m.data.ends.forEach((e, i) => {
     if (e !== 'closed') return;
-    const s = i === 0 ? 0.3 : v.s[v.s.length - 1]! - 0.3;
+    const s = i === 0 ? setback : v.s[v.s.length - 1]! - setback;
     const p = crossingPose(v, s);
     out.push({ kind: 'end', x: p.x, y: p.h + 0.55, z: p.z, sx: 0.5, sy: 1.1, sz: v.width, yaw: Math.atan2(p.dz, p.dx) });
   });

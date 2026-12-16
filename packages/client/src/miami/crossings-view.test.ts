@@ -178,6 +178,43 @@ describe("Miami's crossings drawn (docs/MIAMI-ISLAND.md, MI4)", () => {
     }
   });
 
+  it('faces both Rickenbacker signs, reflectors and stripes toward Brickell in one draw (#1231)', () => {
+    const roads = byId('rickenbacker-stub');
+    const kit = new THREE.MeshStandardNodeMaterial();
+    const view = new CrossingsView(roads, lands, { asphalt: kit, concrete: kit, grass: kit }, false).buildAll();
+    try {
+      const panels = view.group.getObjectByName('miami-crossings-closures') as THREE.Mesh;
+      expect(panels).toBeDefined();
+      expect(roads).toHaveLength(2);
+      for (const m of roads) {
+        const wall = crossingBoxes(m).find((b) => b.kind === 'end')!;
+        const from = m.data.ends[0] === 'closed' ? 1 : -1;
+        const approach = new THREE.Vector3(Math.cos(wall.yaw), 0, Math.sin(wall.yaw)).multiplyScalar(from);
+        const right = new THREE.Vector3(approach.z, 0, -approach.x);
+        const top = new THREE.Vector3(wall.x, wall.y + wall.sy / 2, wall.z);
+        // A ray from the road only hits the front of the sheet. Check each
+        // feature against its own region of the atlas, including both edges.
+        const hit = (across: number, up: number) => {
+          const eye = top.clone().addScaledVector(approach, 10).addScaledVector(right, across);
+          eye.y += up;
+          return new THREE.Raycaster(eye, approach.clone().negate()).intersectObject(panels)[0]!;
+        };
+        expect(hit(0, 1).uv!.y).toBeGreaterThan(0.375);
+        for (const side of [-1, 1]) {
+          const button = hit(side * 1.65, 0.14).uv!.y;
+          expect(button).toBeGreaterThan(0.25);
+          expect(button).toBeLessThan(0.375);
+          const stripe = hit(side * (wall.sz / 2 - 1), -0.26);
+          expect(stripe.uv!.y).toBeLessThan(0.25);
+          expect(stripe.distance).toBeCloseTo(10 - wall.sx / 2, 1);
+        }
+      }
+    } finally {
+      view.dispose();
+      kit.dispose();
+    }
+  });
+
   it('builds every square in a bounded number of triangles, and frees it all', () => {
     const mat = () => new THREE.MeshStandardNodeMaterial();
     for (const [fine, cap] of [[false, 120_000], [true, 170_000]] as const) {
