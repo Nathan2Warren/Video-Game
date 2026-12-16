@@ -74,5 +74,6 @@ export const MIAMI_FACADE_HEROES: readonly MiamiHero[] = [
   { key: 'miami-beach-police-hq', buildingId: 'sb-w435512779', place: 'miami-beach-police-hq' },
   { key: 'old-city-hall', buildingId: 'sb-w436108380', place: 'old-city-hall' },
   { key: 'miami-beach-city-hall', buildingId: 'sb-w296949744', place: 'miami-beach-city-hall' },
+  { key: 'tiffany', buildingId: 'sb-w435578344', place: 'tiffeny' },
   { key: 'deco-welcome-center', buildingId: 'sb-w380875536', place: 'deco-welcome' },
 ];

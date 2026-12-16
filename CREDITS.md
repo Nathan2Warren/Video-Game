@@ -2681,6 +2681,7 @@ No Miami-Dade County GIS geometry or county-derived values are used in these fil
 - **Miami Beach Police Department Headquarters footprint via Overture, facade design estimated in game**: OpenStreetMap contributors. ODbL 1.0, https://www.openstreetmap.org/way/435512779. Files: `facades/miami-beach-police-hq.json`.
 - **Old City Hall footprint via Overture, facade design estimated in game**: OpenStreetMap contributors. ODbL 1.0, https://www.openstreetmap.org/way/436108380. Files: `facades/old-city-hall.json`.
 - **Miami Beach City Hall footprint via Overture, facade design estimated in game**: OpenStreetMap contributors. ODbL 1.0, https://www.openstreetmap.org/way/296949744. Files: `facades/miami-beach-city-hall.json`.
+- **The Tiffeny footprint via Overture, facade design estimated in game**: OpenStreetMap contributors. ODbL 1.0, https://www.openstreetmap.org/way/435578344. Files: `facades/tiffany.json`.
 
 ## Casa Casualina courtyard and garden
 

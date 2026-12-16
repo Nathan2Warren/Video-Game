@@ -1,0 +1,1607 @@
+{
+  "key": "tiffany",
+  "buildingId": "sb-w435578344",
+  "frame": "packet-local",
+  "gameName": "The Tiffeny",
+  "floors": 3,
+  "groundM": 4.25,
+  "floorToFloorM": 3.25,
+  "parapetM": 1.69,
+  "windowPattern": "punched",
+  "groundUse": "lobby",
+  "litShare": 0.33,
+  "wash": {
+    "colour": "#ffcf80",
+    "strength": 0.56
+  },
+  "colours": {
+    "wall": "#f5f4ef",
+    "trim": "#fbfaf3",
+    "accent": "#ede6d4",
+    "accent2": "#a8aba9",
+    "glass": "#548aa0",
+    "frame": "#b9bbb2",
+    "base": "#d2c7b7",
+    "porch": "#b05e51",
+    "awning": "#f6ecd8",
+    "neon": "#1bbfff"
+  },
+  "corners": [
+    {
+      "at": 3,
+      "radius": 1.15
+    }
+  ],
+  "rooftop": {
+    "units": 0,
+    "bulkhead": false
+  },
+  "volumes": [
+    {
+      "outline": [
+        [
+          -13.2457,
+          -397.0669
+        ],
+        [
+          -4.6341,
+          -395.4077
+        ],
+        [
+          -0.9694,
+          -414.4279
+        ],
+        [
+          -9.581,
+          -416.0871
+        ]
+      ],
+      "floors": 4,
+      "parapetM": 1.43,
+      "windows": "single",
+      "spacing": 3.4,
+      "rooftop": {
+        "units": 2,
+        "bulkhead": [
+          -5.8364,
+          -405.7113
+        ]
+      }
+    },
+    {
+      "outline": [
+        [
+          -1.7083,
+          -410.7513
+        ],
+        [
+          16.1237,
+          -407.3156
+        ],
+        [
+          16.8332,
+          -410.9979
+        ],
+        [
+          -0.9989,
+          -414.4336
+        ]
+      ],
+      "floors": 4,
+      "parapetM": 1.43,
+      "windows": "single",
+      "spacing": 3.6,
+      "rooftop": {
+        "units": 1,
+        "bulkhead": false
+      }
+    },
+    {
+      "outline": [
+        [
+          -17.0299,
+          -393.6003
+        ],
+        [
+          -17.0883,
+          -394.4161
+        ],
+        [
+          -17.5467,
+          -395.0934
+        ],
+        [
+          -18.2824,
+          -395.4507
+        ],
+        [
+          -19.0982,
+          -395.3923
+        ],
+        [
+          -19.7755,
+          -394.9338
+        ],
+        [
+          -20.1328,
+          -394.1981
+        ],
+        [
+          -20.0744,
+          -393.3823
+        ],
+        [
+          -19.6159,
+          -392.7051
+        ],
+        [
+          -18.8803,
+          -392.3477
+        ],
+        [
+          -18.0645,
+          -392.4061
+        ],
+        [
+          -17.3872,
+          -392.8646
+        ]
+      ],
+      "floors": 4,
+      "parapetM": 0.96,
+      "tower": true,
+      "windows": "none",
+      "colour": "accent",
+      "rooftop": {
+        "units": 0,
+        "bulkhead": false
+      }
+    }
+  ],
+  "faces": [
+    {
+      "edge": 2,
+      "bays": [
+        {
+          "w": 0.69,
+          "windows": "none",
+          "colour": "accent"
+        },
+        {
+          "w": 3.4,
+          "windows": [
+            "none",
+            "triple"
+          ],
+          "windowW": 2.53,
+          "windowH": 1.66
+        },
+        {
+          "w": 3.6,
+          "windows": [
+            "pair",
+            "triple"
+          ],
+          "windowW": 2.64,
+          "windowH": 1.66
+        },
+        {
+          "w": 0.65,
+          "windows": "none",
+          "colour": "accent",
+          "top": 12.73
+        },
+        {
+          "w": 2.69,
+          "windows": [
+            "arch",
+            "pair"
+          ],
+          "windowW": 1.49,
+          "windowH": 1.82,
+          "colour": "accent"
+        },
+        {
+          "w": 2.69,
+          "windows": [
+            "arch",
+            "pair"
+          ],
+          "windowW": 1.49,
+          "windowH": 1.82,
+          "colour": "accent"
+        },
+        {
+          "w": 2.69,
+          "windows": [
+            "arch",
+            "pair"
+          ],
+          "windowW": 1.49,
+          "windowH": 1.82,
+          "colour": "accent"
+        },
+        {
+          "w": 0.64,
+          "windows": "none",
+          "colour": "accent",
+          "top": 12.73
+        },
+        {
+          "w": 0,
+          "windows": [
+            "door",
+            "pair"
+          ],
+          "windowW": 1.48,
+          "windowH": 1.74
+        },
+        {
+          "w": 0,
+          "windows": [
+            "shopfront",
+            "pair"
+          ],
+          "windowW": 1.48,
+          "windowH": 1.74
+        },
+        {
+          "w": 0,
+          "windows": [
+            "door",
+            "pair"
+          ],
+          "windowW": 1.48,
+          "windowH": 1.74
+        },
+        {
+          "w": 0.65,
+          "windows": "none",
+          "colour": "accent",
+          "top": 12.83
+        },
+        {
+          "w": 1.88,
+          "windows": "corner",
+          "windowH": 1.92,
+          "colour": "accent"
+        }
+      ],
+      "features": [
+        {
+          "type": "eyebrow",
+          "u0": 0.66,
+          "u1": 7.7,
+          "y": [
+            6.87,
+            10.12
+          ],
+          "thick": 0.115,
+          "out": 0.34,
+          "colour": "trim"
+        },
+        {
+          "type": "band",
+          "u0": 0.66,
+          "u1": 7.7,
+          "y0": 5,
+          "y1": 5.13,
+          "colour": "trim",
+          "out": 0.09
+        },
+        {
+          "type": "band",
+          "u0": 0.66,
+          "u1": 7.7,
+          "y0": 8.25,
+          "y1": 8.38,
+          "colour": "trim",
+          "out": 0.09
+        },
+        {
+          "type": "motif",
+          "shape": "square",
+          "u0": 1.3900000000000001,
+          "u1": 6.970000000000001,
+          "y0": 11.17,
+          "y1": 11.17,
+          "count": 3,
+          "size": 0.31,
+          "h": 0.13,
+          "colour": "#8a8b87",
+          "out": 0.045
+        },
+        {
+          "type": "motif",
+          "shape": "square",
+          "u0": 1.3900000000000001,
+          "u1": 6.970000000000001,
+          "y0": 11.14,
+          "y1": 11.14,
+          "count": 3,
+          "size": 0.31,
+          "h": 0.026,
+          "colour": "#595c5d",
+          "out": 0.06
+        },
+        {
+          "type": "band",
+          "u0": 0.66,
+          "u1": 7.7,
+          "y0": 11.92,
+          "y1": 12.09,
+          "colour": "trim",
+          "out": 0.07
+        },
+        {
+          "type": "eyebrow",
+          "u0": 17.05,
+          "u1": 23.32,
+          "y": [
+            6.87,
+            10.12
+          ],
+          "thick": 0.115,
+          "out": 0.34,
+          "colour": "trim"
+        },
+        {
+          "type": "band",
+          "u0": 17.05,
+          "u1": 23.32,
+          "y0": 5,
+          "y1": 5.13,
+          "colour": "trim",
+          "out": 0.09
+        },
+        {
+          "type": "band",
+          "u0": 17.05,
+          "u1": 23.32,
+          "y0": 8.25,
+          "y1": 8.38,
+          "colour": "trim",
+          "out": 0.09
+        },
+        {
+          "type": "motif",
+          "shape": "square",
+          "u0": 17.78,
+          "u1": 22.59,
+          "y0": 11.17,
+          "y1": 11.17,
+          "count": 3,
+          "size": 0.31,
+          "h": 0.13,
+          "colour": "#8a8b87",
+          "out": 0.045
+        },
+        {
+          "type": "motif",
+          "shape": "square",
+          "u0": 17.78,
+          "u1": 22.59,
+          "y0": 11.14,
+          "y1": 11.14,
+          "count": 3,
+          "size": 0.31,
+          "h": 0.026,
+          "colour": "#595c5d",
+          "out": 0.06
+        },
+        {
+          "type": "band",
+          "u0": 17.05,
+          "u1": 23.32,
+          "y0": 11.92,
+          "y1": 12.09,
+          "colour": "trim",
+          "out": 0.07
+        },
+        {
+          "type": "awning",
+          "u0": 16.82,
+          "u1": 23.45,
+          "out": 1.62,
+          "drop": 0.56,
+          "y": 4.06,
+          "colour": "awning"
+        },
+        {
+          "type": "awning",
+          "u0": 23.46,
+          "u1": 25.83,
+          "out": 1.12,
+          "drop": 0.56,
+          "y": 4.06,
+          "colour": "awning"
+        },
+        {
+          "type": "band",
+          "u0": 16.99,
+          "u1": 23.32,
+          "y0": 4.07,
+          "y1": 4.82,
+          "colour": "accent",
+          "out": 0.06
+        },
+        {
+          "type": "band",
+          "u0": 8.06,
+          "u1": 16.47,
+          "y0": 3.93,
+          "y1": 4.05,
+          "colour": "trim",
+          "out": 0.11
+        },
+        {
+          "type": "band",
+          "u0": 8.06,
+          "u1": 16.47,
+          "y0": 4.63,
+          "y1": 4.76,
+          "colour": "trim",
+          "out": 0.11
+        },
+        {
+          "type": "glassblock",
+          "u0": 8.5,
+          "u1": 10.87,
+          "y0": 4.06,
+          "y1": 4.62
+        },
+        {
+          "type": "glassblock",
+          "u0": 11.19,
+          "u1": 13.56,
+          "y0": 4.06,
+          "y1": 4.62
+        },
+        {
+          "type": "glassblock",
+          "u0": 13.88,
+          "u1": 16.25,
+          "y0": 4.06,
+          "y1": 4.62
+        },
+        {
+          "type": "neonLine",
+          "u0": 8.5,
+          "u1": 10.87,
+          "y": 4.1,
+          "out": 0.083,
+          "colour": "#598ade",
+          "day": "#41607c"
+        },
+        {
+          "type": "neonLine",
+          "u0": 11.19,
+          "u1": 13.56,
+          "y": 4.1,
+          "out": 0.083,
+          "colour": "#598ade",
+          "day": "#41607c"
+        },
+        {
+          "type": "neonLine",
+          "u0": 13.88,
+          "u1": 16.25,
+          "y": 4.1,
+          "out": 0.083,
+          "colour": "#598ade",
+          "day": "#41607c"
+        },
+        {
+          "type": "stripe",
+          "u": 8.25,
+          "w": 0.105,
+          "y0": 4.72,
+          "y1": 12.39,
+          "colour": "trim",
+          "out": 0.12
+        },
+        {
+          "type": "stripe",
+          "u": 10.98,
+          "w": 0.105,
+          "y0": 4.72,
+          "y1": 12.39,
+          "colour": "trim",
+          "out": 0.12
+        },
+        {
+          "type": "stripe",
+          "u": 13.77,
+          "w": 0.105,
+          "y0": 4.72,
+          "y1": 12.39,
+          "colour": "trim",
+          "out": 0.12
+        },
+        {
+          "type": "stripe",
+          "u": 16.5,
+          "w": 0.105,
+          "y0": 4.72,
+          "y1": 12.39,
+          "colour": "trim",
+          "out": 0.12
+        },
+        {
+          "type": "stripe",
+          "u": 23.48,
+          "w": 0.21,
+          "y0": 3.99,
+          "y1": 12.82,
+          "colour": "trim",
+          "out": 0.17
+        },
+        {
+          "type": "stripe",
+          "u": 23.95,
+          "w": 0.095,
+          "y0": 3.99,
+          "y1": 12.73,
+          "colour": "trim",
+          "out": 0.15
+        },
+        {
+          "type": "stripe",
+          "u": 24.67,
+          "w": 0.086,
+          "y0": 4.04,
+          "y1": 12.4,
+          "colour": "trim",
+          "out": 0.12
+        },
+        {
+          "type": "band",
+          "u0": 23.46,
+          "u1": 24.69,
+          "y0": 3.96,
+          "y1": 4.14,
+          "colour": "trim",
+          "out": 0.27
+        },
+        {
+          "type": "sign",
+          "u": 25.11,
+          "y": 20.34,
+          "w": 0.435,
+          "h": 0.645,
+          "out": -1.19,
+          "sign": {
+            "text": "T",
+            "colour": "neon",
+            "vertical": true,
+            "day": "#252932",
+            "glow": 3,
+            "style": "letters",
+            "tube": false
+          }
+        },
+        {
+          "type": "sign",
+          "u": 25.11,
+          "y": 19.52,
+          "w": 0.435,
+          "h": 0.645,
+          "out": -1.19,
+          "sign": {
+            "text": "I",
+            "colour": "neon",
+            "vertical": true,
+            "day": "#252932",
+            "glow": 3,
+            "style": "letters",
+            "tube": false
+          }
+        },
+        {
+          "type": "sign",
+          "u": 25.11,
+          "y": 18.7,
+          "w": 0.435,
+          "h": 0.645,
+          "out": -1.19,
+          "sign": {
+            "text": "F",
+            "colour": "neon",
+            "vertical": true,
+            "day": "#252932",
+            "glow": 3,
+            "style": "letters",
+            "tube": false
+          }
+        },
+        {
+          "type": "sign",
+          "u": 25.11,
+          "y": 17.88,
+          "w": 0.435,
+          "h": 0.645,
+          "out": -1.19,
+          "sign": {
+            "text": "F",
+            "colour": "neon",
+            "vertical": true,
+            "day": "#252932",
+            "glow": 3,
+            "style": "letters",
+            "tube": false
+          }
+        },
+        {
+          "type": "sign",
+          "u": 25.11,
+          "y": 17.06,
+          "w": 0.435,
+          "h": 0.645,
+          "out": -1.19,
+          "sign": {
+            "text": "E",
+            "colour": "neon",
+            "vertical": true,
+            "day": "#252932",
+            "glow": 3,
+            "style": "letters",
+            "tube": false
+          }
+        },
+        {
+          "type": "sign",
+          "u": 25.11,
+          "y": 16.24,
+          "w": 0.435,
+          "h": 0.645,
+          "out": -1.19,
+          "sign": {
+            "text": "N",
+            "colour": "neon",
+            "vertical": true,
+            "day": "#252932",
+            "glow": 3,
+            "style": "letters",
+            "tube": false
+          }
+        },
+        {
+          "type": "sign",
+          "u": 25.11,
+          "y": 15.42,
+          "w": 0.435,
+          "h": 0.645,
+          "out": -1.19,
+          "sign": {
+            "text": "Y",
+            "colour": "neon",
+            "vertical": true,
+            "day": "#252932",
+            "glow": 3,
+            "style": "letters",
+            "tube": false
+          }
+        },
+        {
+          "type": "neonLine",
+          "u0": 24.41,
+          "u1": 25.81,
+          "y": 15.05,
+          "out": -1.155,
+          "colour": "neon",
+          "day": "#41607c"
+        },
+        {
+          "type": "neonLine",
+          "u0": 24.41,
+          "u1": 25.81,
+          "y": 15.28,
+          "out": -1.155,
+          "colour": "neon",
+          "day": "#41607c"
+        },
+        {
+          "type": "neonLine",
+          "u0": 24.41,
+          "u1": 25.81,
+          "y": 21.18,
+          "out": -1.155,
+          "colour": "neon",
+          "day": "#41607c"
+        },
+        {
+          "type": "neonLine",
+          "u0": 24.41,
+          "u1": 25.81,
+          "y": 21.43,
+          "out": -1.155,
+          "colour": "neon",
+          "day": "#41607c"
+        }
+      ]
+    },
+    {
+      "edge": 3,
+      "bays": [
+        {
+          "w": 1.88,
+          "windows": "corner",
+          "windowH": 1.92,
+          "colour": "accent"
+        },
+        {
+          "w": 0.65,
+          "windows": "none",
+          "colour": "accent",
+          "top": 12.83
+        },
+        {
+          "w": 0,
+          "windows": [
+            "shopfront",
+            "triple"
+          ],
+          "windowW": 2.66,
+          "windowH": 1.74
+        },
+        {
+          "w": 0,
+          "windows": [
+            "shopfront",
+            "triple"
+          ],
+          "windowW": 2.66,
+          "windowH": 1.74
+        },
+        {
+          "w": 0,
+          "windows": [
+            "shopfront",
+            "triple"
+          ],
+          "windowW": 2.66,
+          "windowH": 1.74
+        },
+        {
+          "w": 0.57,
+          "windows": "none",
+          "colour": "accent"
+        },
+        {
+          "w": 1.67,
+          "windows": [
+            "door",
+            "single"
+          ],
+          "windowW": 0.83,
+          "windowH": 1.74,
+          "colour": "accent",
+          "top": 12.77
+        }
+      ],
+      "features": [
+        {
+          "type": "eyebrow",
+          "u0": 2.53,
+          "u1": 13.36,
+          "y": [
+            6.87,
+            10.12
+          ],
+          "thick": 0.115,
+          "out": 0.34,
+          "colour": "trim"
+        },
+        {
+          "type": "band",
+          "u0": 2.53,
+          "u1": 13.36,
+          "y0": 5,
+          "y1": 5.13,
+          "colour": "trim",
+          "out": 0.09
+        },
+        {
+          "type": "band",
+          "u0": 2.53,
+          "u1": 13.36,
+          "y0": 8.25,
+          "y1": 8.38,
+          "colour": "trim",
+          "out": 0.09
+        },
+        {
+          "type": "motif",
+          "shape": "square",
+          "u0": 3.26,
+          "u1": 12.629999999999999,
+          "y0": 11.17,
+          "y1": 11.17,
+          "count": 5,
+          "size": 0.31,
+          "h": 0.13,
+          "colour": "#8a8b87",
+          "out": 0.045
+        },
+        {
+          "type": "motif",
+          "shape": "square",
+          "u0": 3.26,
+          "u1": 12.629999999999999,
+          "y0": 11.14,
+          "y1": 11.14,
+          "count": 5,
+          "size": 0.31,
+          "h": 0.026,
+          "colour": "#595c5d",
+          "out": 0.06
+        },
+        {
+          "type": "band",
+          "u0": 2.53,
+          "u1": 13.36,
+          "y0": 11.92,
+          "y1": 12.09,
+          "colour": "trim",
+          "out": 0.07
+        },
+        {
+          "type": "band",
+          "u0": 2.53,
+          "u1": 13.36,
+          "y0": 4.07,
+          "y1": 4.82,
+          "colour": "accent",
+          "out": 0.06
+        },
+        {
+          "type": "awning",
+          "u0": 0.05,
+          "u1": 2.44,
+          "out": 1.12,
+          "drop": 0.56,
+          "y": 4.06,
+          "colour": "awning"
+        },
+        {
+          "type": "awning",
+          "u0": 2.45,
+          "u1": 7.85,
+          "out": 1.62,
+          "drop": 0.56,
+          "y": 4.06,
+          "colour": "awning"
+        },
+        {
+          "type": "awning",
+          "u0": 7.86,
+          "u1": 13.47,
+          "out": 1.62,
+          "drop": 0.56,
+          "y": 4.06,
+          "colour": "awning"
+        },
+        {
+          "type": "awning",
+          "u0": 13.48,
+          "u1": 15.59,
+          "out": 1.27,
+          "drop": 0.56,
+          "y": 4.06,
+          "colour": "awning"
+        },
+        {
+          "type": "stripe",
+          "u": 2.37,
+          "w": 0.21,
+          "y0": 3.99,
+          "y1": 12.82,
+          "colour": "trim",
+          "out": 0.17
+        },
+        {
+          "type": "stripe",
+          "u": 1.9,
+          "w": 0.095,
+          "y0": 3.99,
+          "y1": 12.73,
+          "colour": "trim",
+          "out": 0.15
+        },
+        {
+          "type": "stripe",
+          "u": 1.18,
+          "w": 0.086,
+          "y0": 4.04,
+          "y1": 12.4,
+          "colour": "trim",
+          "out": 0.12
+        },
+        {
+          "type": "stripe",
+          "u": 13.72,
+          "w": 0.18,
+          "y0": 4.02,
+          "y1": 12.65,
+          "colour": "trim",
+          "out": 0.11
+        },
+        {
+          "type": "band",
+          "u0": 1.15,
+          "u1": 2.45,
+          "y0": 3.96,
+          "y1": 4.14,
+          "colour": "trim",
+          "out": 0.27
+        },
+        {
+          "type": "pylon",
+          "u0": 1.25,
+          "u1": 2.67,
+          "out": 0.03,
+          "depth": 1.5,
+          "y0": 14.0,
+          "y1": 21.37,
+          "colour": "wall"
+        },
+        {
+          "type": "sign",
+          "u": 1.96,
+          "y": 20.34,
+          "w": 0.435,
+          "h": 0.645,
+          "out": 0.082,
+          "sign": {
+            "text": "T",
+            "colour": "neon",
+            "vertical": true,
+            "day": "#252932",
+            "glow": 3,
+            "style": "letters",
+            "tube": false
+          }
+        },
+        {
+          "type": "sign",
+          "u": 1.96,
+          "y": 19.52,
+          "w": 0.435,
+          "h": 0.645,
+          "out": 0.082,
+          "sign": {
+            "text": "I",
+            "colour": "neon",
+            "vertical": true,
+            "day": "#252932",
+            "glow": 3,
+            "style": "letters",
+            "tube": false
+          }
+        },
+        {
+          "type": "sign",
+          "u": 1.96,
+          "y": 18.7,
+          "w": 0.435,
+          "h": 0.645,
+          "out": 0.082,
+          "sign": {
+            "text": "F",
+            "colour": "neon",
+            "vertical": true,
+            "day": "#252932",
+            "glow": 3,
+            "style": "letters",
+            "tube": false
+          }
+        },
+        {
+          "type": "sign",
+          "u": 1.96,
+          "y": 17.88,
+          "w": 0.435,
+          "h": 0.645,
+          "out": 0.082,
+          "sign": {
+            "text": "F",
+            "colour": "neon",
+            "vertical": true,
+            "day": "#252932",
+            "glow": 3,
+            "style": "letters",
+            "tube": false
+          }
+        },
+        {
+          "type": "sign",
+          "u": 1.96,
+          "y": 17.06,
+          "w": 0.435,
+          "h": 0.645,
+          "out": 0.082,
+          "sign": {
+            "text": "E",
+            "colour": "neon",
+            "vertical": true,
+            "day": "#252932",
+            "glow": 3,
+            "style": "letters",
+            "tube": false
+          }
+        },
+        {
+          "type": "sign",
+          "u": 1.96,
+          "y": 16.24,
+          "w": 0.435,
+          "h": 0.645,
+          "out": 0.082,
+          "sign": {
+            "text": "N",
+            "colour": "neon",
+            "vertical": true,
+            "day": "#252932",
+            "glow": 3,
+            "style": "letters",
+            "tube": false
+          }
+        },
+        {
+          "type": "sign",
+          "u": 1.96,
+          "y": 15.42,
+          "w": 0.435,
+          "h": 0.645,
+          "out": 0.082,
+          "sign": {
+            "text": "Y",
+            "colour": "neon",
+            "vertical": true,
+            "day": "#252932",
+            "glow": 3,
+            "style": "letters",
+            "tube": false
+          }
+        },
+        {
+          "type": "neonLine",
+          "u0": 1.26,
+          "u1": 2.66,
+          "y": 15.05,
+          "out": 0.117,
+          "colour": "neon",
+          "day": "#41607c"
+        },
+        {
+          "type": "neonLine",
+          "u0": 1.26,
+          "u1": 2.66,
+          "y": 15.28,
+          "out": 0.117,
+          "colour": "neon",
+          "day": "#41607c"
+        },
+        {
+          "type": "neonLine",
+          "u0": 1.26,
+          "u1": 2.66,
+          "y": 21.18,
+          "out": 0.117,
+          "colour": "neon",
+          "day": "#41607c"
+        },
+        {
+          "type": "neonLine",
+          "u0": 1.26,
+          "u1": 2.66,
+          "y": 21.43,
+          "out": 0.117,
+          "colour": "neon",
+          "day": "#41607c"
+        },
+        {
+          "type": "stripe",
+          "u": 1.35,
+          "w": 0.067,
+          "y0": 15,
+          "y1": 21.48,
+          "colour": "neon",
+          "out": 0.032,
+          "neon": true,
+          "glow": 0.95,
+          "day": "#41607c"
+        },
+        {
+          "type": "stripe",
+          "u": 2.57,
+          "w": 0.067,
+          "y0": 15,
+          "y1": 21.48,
+          "colour": "neon",
+          "out": 0.032,
+          "neon": true,
+          "glow": 0.95,
+          "day": "#41607c"
+        },
+        {
+          "type": "motif",
+          "shape": "scallop",
+          "point": "up",
+          "u0": 1.96,
+          "y0": 21.88,
+          "size": 1.24,
+          "h": 1.72,
+          "thick": 0.068,
+          "colour": "neon",
+          "day": "#41607c",
+          "glow": 1.25,
+          "out": 0.03
+        },
+        {
+          "type": "stripe",
+          "u": 1.96,
+          "w": 0.07,
+          "y0": 21.45,
+          "y1": 22.32,
+          "colour": "neon",
+          "out": 0.041,
+          "neon": true,
+          "glow": 1.29,
+          "day": "#41607c"
+        },
+        {
+          "type": "band",
+          "u0": 1.19,
+          "u1": 2.73,
+          "y0": 15.01,
+          "y1": 15.09,
+          "colour": "#525660",
+          "out": 0.07
+        },
+        {
+          "type": "band",
+          "u0": 1.19,
+          "u1": 2.73,
+          "y0": 15.24,
+          "y1": 15.32,
+          "colour": "#525660",
+          "out": 0.07
+        },
+        {
+          "type": "band",
+          "u0": 1.19,
+          "u1": 2.73,
+          "y0": 21.14,
+          "y1": 21.22,
+          "colour": "#525660",
+          "out": 0.07
+        },
+        {
+          "type": "band",
+          "u0": 1.19,
+          "u1": 2.73,
+          "y0": 21.39,
+          "y1": 21.47,
+          "colour": "#525660",
+          "out": 0.07
+        }
+      ]
+    },
+    {
+      "edge": 0,
+      "bays": [
+        {
+          "w": 0,
+          "windows": [
+            "none",
+            "single"
+          ],
+          "windowW": 1.17,
+          "windowH": 1.58
+        },
+        {
+          "w": 0,
+          "windows": [
+            "none",
+            "single"
+          ],
+          "windowW": 1.17,
+          "windowH": 1.58
+        },
+        {
+          "w": 0,
+          "windows": [
+            "none",
+            "single"
+          ],
+          "windowW": 1.17,
+          "windowH": 1.58
+        },
+        {
+          "w": 0,
+          "windows": [
+            "door",
+            "single"
+          ],
+          "windowW": 1.17,
+          "windowH": 1.58
+        },
+        {
+          "w": 0,
+          "windows": [
+            "none",
+            "single"
+          ],
+          "windowW": 1.17,
+          "windowH": 1.58
+        }
+      ],
+      "service": true
+    },
+    {
+      "edge": 1,
+      "bays": [
+        {
+          "w": 0,
+          "windows": [
+            "none",
+            "single"
+          ],
+          "windowW": 1.17,
+          "windowH": 1.58
+        },
+        {
+          "w": 0,
+          "windows": [
+            "none",
+            "single"
+          ],
+          "windowW": 1.17,
+          "windowH": 1.58
+        },
+        {
+          "w": 0,
+          "windows": [
+            "none",
+            "single"
+          ],
+          "windowW": 1.17,
+          "windowH": 1.58
+        },
+        {
+          "w": 0,
+          "windows": [
+            "none",
+            "single"
+          ],
+          "windowW": 1.17,
+          "windowH": 1.58
+        },
+        {
+          "w": 0,
+          "windows": [
+            "none",
+            "single"
+          ],
+          "windowW": 1.17,
+          "windowH": 1.58
+        },
+        {
+          "w": 0,
+          "windows": [
+            "door",
+            "single"
+          ],
+          "windowW": 1.17,
+          "windowH": 1.58
+        },
+        {
+          "w": 0,
+          "windows": [
+            "none",
+            "single"
+          ],
+          "windowW": 1.17,
+          "windowH": 1.58
+        },
+        {
+          "w": 0,
+          "windows": [
+            "none",
+            "single"
+          ],
+          "windowW": 1.17,
+          "windowH": 1.58
+        },
+        {
+          "w": 0,
+          "windows": [
+            "none",
+            "single"
+          ],
+          "windowW": 1.17,
+          "windowH": 1.58
+        },
+        {
+          "w": 0,
+          "windows": [
+            "none",
+            "single"
+          ],
+          "windowW": 1.17,
+          "windowH": 1.58
+        },
+        {
+          "w": 0,
+          "windows": [
+            "none",
+            "single"
+          ],
+          "windowW": 1.17,
+          "windowH": 1.58
+        },
+        {
+          "w": 0,
+          "windows": [
+            "none",
+            "single"
+          ],
+          "windowW": 1.17,
+          "windowH": 1.58
+        }
+      ],
+      "service": true
+    },
+    {
+      "edge": 4,
+      "bays": [
+        {
+          "w": 0,
+          "windows": [
+            "none",
+            "pair"
+          ],
+          "windowW": 1.5,
+          "windowH": 1.65
+        },
+        {
+          "w": 0,
+          "windows": [
+            "none",
+            "pair"
+          ],
+          "windowW": 1.5,
+          "windowH": 1.65
+        },
+        {
+          "w": 0,
+          "windows": [
+            "none",
+            "pair"
+          ],
+          "windowW": 1.5,
+          "windowH": 1.65
+        },
+        {
+          "w": 0,
+          "windows": [
+            "none",
+            "pair"
+          ],
+          "windowW": 1.5,
+          "windowH": 1.65
+        }
+      ],
+      "service": true
+    },
+    {
+      "edge": 5,
+      "bays": [
+        {
+          "w": 0,
+          "windows": [
+            "door",
+            "pair"
+          ],
+          "windowW": 1.53,
+          "windowH": 1.65
+        },
+        {
+          "w": 0,
+          "windows": [
+            "none",
+            "pair"
+          ],
+          "windowW": 1.53,
+          "windowH": 1.65
+        }
+      ],
+      "service": true
+    },
+    {
+      "edge": 6,
+      "bays": [
+        {
+          "w": 0,
+          "windows": [
+            "none",
+            "single"
+          ],
+          "windowW": 1.17,
+          "windowH": 1.58
+        }
+      ],
+      "service": true
+    },
+    {
+      "edge": 7,
+      "bays": [
+        {
+          "w": 0,
+          "windows": [
+            "none",
+            "pair"
+          ],
+          "windowW": 1.54,
+          "windowH": 1.64
+        },
+        {
+          "w": 0,
+          "windows": [
+            "door",
+            "pair"
+          ],
+          "windowW": 1.54,
+          "windowH": 1.64
+        },
+        {
+          "w": 0,
+          "windows": [
+            "none",
+            "pair"
+          ],
+          "windowW": 1.54,
+          "windowH": 1.64
+        },
+        {
+          "w": 0,
+          "windows": [
+            "none",
+            "pair"
+          ],
+          "windowW": 1.54,
+          "windowH": 1.64
+        },
+        {
+          "w": 0,
+          "windows": [
+            "none",
+            "pair"
+          ],
+          "windowW": 1.54,
+          "windowH": 1.64
+        },
+        {
+          "w": 0,
+          "windows": [
+            "none",
+            "pair"
+          ],
+          "windowW": 1.54,
+          "windowH": 1.64
+        }
+      ],
+      "service": true
+    }
+  ],
+  "site": [
+    {
+      "type": "deck",
+      "outline": [
+        [
+          -21.5091,
+          -393.2921
+        ],
+        [
+          -20.4706,
+          -391.758
+        ],
+        [
+          -18.7581,
+          -391.7132
+        ],
+        [
+          -18.357,
+          -393.7949
+        ],
+        [
+          -18.8878,
+          -394.5286
+        ],
+        [
+          -20.9106,
+          -394.9183
+        ]
+      ],
+      "h": 0.45,
+      "colour": "porch"
+    },
+    {
+      "type": "steps",
+      "points": [
+        [
+          -21.5091,
+          -393.2921
+        ],
+        [
+          -20.4706,
+          -391.758
+        ]
+      ],
+      "h": 0.45,
+      "colour": "porch"
+    },
+    {
+      "type": "wall",
+      "points": [
+        [
+          -18.5862,
+          -391.8124
+        ],
+        [
+          -8.2268,
+          -389.8165
+        ]
+      ],
+      "h": 0.86,
+      "colour": "#637146",
+      "coping": "#849855"
+    },
+    {
+      "type": "wall",
+      "points": [
+        [
+          -20.5465,
+          -396.1211
+        ],
+        [
+          -20.2513,
+          -397.6529
+        ]
+      ],
+      "h": 1.08,
+      "colour": "accent",
+      "coping": "trim"
+    }
+  ],
+  "provenance": {
+    "footprint": "measured",
+    "roof": "measured",
+    "spireHeight": "measured",
+    "streetStoreys": "photo",
+    "streetBays": "photo",
+    "cornerDrum": "photo",
+    "nameAndNeon": "photo",
+    "storeyHeights": "estimated",
+    "setbacks": "estimated",
+    "spireDimensions": "estimated",
+    "colours": "estimated",
+    "otherFaces": "estimated",
+    "site": "estimated",
+    "lighting": "estimated"
+  },
+  "refs": {
+    "photos": [
+      "https://commons.wikimedia.org/wiki/File:Miami_Beach_-_Tiffany_Hotel_(2024).jpg",
+      "https://commons.wikimedia.org/wiki/File:Miami_Beach_-_Tiffany_Hotel_(2021).jpg",
+      "https://commons.wikimedia.org/wiki/File:Tiffany.JPG",
+      "https://commons.wikimedia.org/wiki/File:ColonneTiffanyMiamiBeach.JPG",
+      "https://commons.wikimedia.org/wiki/File:Miami_Beach_-_Tiffany_Hotel_spire.jpg",
+      "https://commons.wikimedia.org/wiki/File:Miami_Beach_-_Tiffany_Hotel_(2011).jpg",
+      "https://commons.wikimedia.org/wiki/File:Miami_Beach_-_Terrace,_Tiffany_Hotel.jpg",
+      "https://commons.wikimedia.org/wiki/File:Miami_Beach_-_Tiffany_Hotel.jpg"
+    ],
+    "notes": "P. Hughes, 2024 and 2021, for the two-tone corner, three-storey street walls, arched Collins bay and awnings. Abujoy, 2013, for the hoops and channel letters. Summ, January 2008, for the blue neon and warm wash. The 2021 NOAA tile 20210410_318455N places the upper roof behind the frontage and the tip of the sign near 22.31 m. Setbacks, the faceted drum, spire width, unseen elevations and small terrace are estimates. TIFFENY is the game spelling."
+  }
+}
