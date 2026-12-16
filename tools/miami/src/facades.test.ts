@@ -49,6 +49,36 @@ describe('Miami hero facade records (MI5)', () => {
     // A world coordinate typed into a record (or one left from before a move) lands kilometres away once placed.
     for (const { record } of records) {
       const placed = placeFacade(record);
+      if (record.key === 'shelborne') {
+        // The Shellborne's detached court has no adjoining bungalow. Check the
+        // seven pieces against the independently surveyed water.
+        const site = placed.site ?? [];
+        const court = record.key === 'shelborne' ? site.slice(-7) : [];
+        if (record.key === 'shelborne') {
+          const land = JSON.parse(readFileSync(join(MIAMI_DATA_DIR, 'landuse.json'), 'utf8')) as {
+            items: { osm: string; class: string; outline: Pt[] }[];
+          };
+          const water = land.items.find((f) => f.osm === 'w762696897' && f.class === 'swimming_pool')!;
+          const ring = water.outline.map(([x, z]): Pt => {
+            const p = miamiToWorld(x, z);
+            return [p.x, p.z];
+          });
+          expect(court.map((item) => item.type)).toEqual(['deck', 'pool', 'palm', 'palm', ...Array(3).fill('umbrella')]);
+          expect(court[1]).toMatchObject({ outline: ring });
+          for (const item of court) {
+            for (const [x, z] of 'outline' in item ? item.outline : 'points' in item ? item.points : [[item.x, item.z] as Pt]) {
+              expect(distanceTo(ring, x, z)).toBeLessThan(6);
+            }
+          }
+        }
+        const pts = [
+          ...(placed.volumes ?? []).flatMap((v) => v.outline ?? []),
+          ...site.slice(0, site.length - court.length).flatMap((it) => ('outline' in it ? it.outline : 'points' in it ? it.points : [[it.x, it.z] as [number, number]])),
+        ];
+        const outline = byId.get(record.buildingId)!.outline;
+        for (const [x, z] of pts) expect(distanceTo(outline, x, z), `${record.key}: (${x}, ${z}) is off its lot`).toBeLessThan(40);
+        continue;
+      }
       if (record.key === 'raleigh') {
         // The Rally's detached pool court adjoins its beach pavilions. Check the
         // ten court pieces against both surveys, independently of the tower.

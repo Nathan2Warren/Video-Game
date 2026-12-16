@@ -31,7 +31,7 @@ const DIAGONAL = 'ot-w435807518'; // seven corners, two diagonal walls
 const TOWER = 'bk-w294683622'; // 11.4 x 25.5 m, 30 m tall (nine bands), 37 degrees
 const PODIUM = 'dt-w648127394'; // two towers to 108.7 m on a podium to 36.7 m (three prisms)
 const SMASHER = 'sb-w255437882'; // a 46.8 m tower with a 6 m building in the way of a fall toward +v
-const LEANER = 'sb-w436040891'; // a 49.6 m tower with one of 29 m in the way of a fall toward +u
+const LEANER = 'sb-w436040891'; // a 49.6 m tower with a 33.9 m neighbour toward -u
 
 const at = (id: string): number => {
   const b = d.ids.indexOf(id);
@@ -439,13 +439,16 @@ describe("polygon buildings stand and fall by the core city's rules", () => {
     // The other way a taller neighbour stops it: it leans there (a hard obstacle, not soft).
     const lean = fresh();
     const b2 = cut(lean, LEANER);
-    const block2 = toppleBlockOf(b2, 0, 0);
+    // Shellborne on the +u side is a protected hero. Test the hard contact on the opposite side.
+    expect(source.destructible[at('sb-w917311823')]).toBe(0);
+    const block2 = toppleBlockOf(b2, 0, 1);
     const all = toppleObstacles(lean, [], b2.index, block2.y0 + TOPPLE_SOFT * block2.height);
     const r = toppleStop(block2, all.obstacles);
     expect(r.hit).toBeGreaterThanOrEqual(0);
     expect(r.stop).toBeLessThan(90);
     expect(all.obstacles[r.hit]!.soft).toBeUndefined();
     expect(all.owners[r.hit]).toBeGreaterThanOrEqual(POLY_INDEX);
+    expect(d.ids[polyOfIndex(all.owners[r.hit]!)]).toBe('sb-w435848520');
   });
 
   it('keeps kit topples as they were: a kit toppler never looks at the polygon source', () => {

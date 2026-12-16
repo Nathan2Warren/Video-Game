@@ -3881,6 +3881,24 @@
      "files": [
       "facades/raleigh.json"
      ]
+    },
+    {
+     "title": "The Shellborne footprint via Overture, facade design estimated in game",
+     "author": "OpenStreetMap contributors",
+     "license": "ODbL 1.0",
+     "url": "https://www.openstreetmap.org/way/917311823",
+     "files": [
+      "facades/shelborne.json"
+     ]
+    },
+    {
+     "title": "The Shellborne pool outline via Overture",
+     "author": "OpenStreetMap contributors",
+     "license": "ODbL 1.0",
+     "url": "https://www.openstreetmap.org/way/762696897",
+     "files": [
+      "facades/shelborne.json"
+     ]
     }
    ]
   },

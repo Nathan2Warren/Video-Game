@@ -2639,6 +2639,8 @@ No Miami-Dade County GIS geometry or county-derived values are used in these fil
 - **The Sagamoor footprint via Overture, facade design estimated in game**: OpenStreetMap contributors. ODbL 1.0, https://www.openstreetmap.org/way/263592328. Files: `facades/sagamore.json`.
 - **The Rally footprint via Overture, facade design estimated in game**: OpenStreetMap contributors. ODbL 1.0, https://www.openstreetmap.org/way/263592316. Files: `facades/raleigh.json`.
 - **The Rally pool outline via Overture**: OpenStreetMap contributors. ODbL 1.0, https://www.openstreetmap.org/way/263592320. Files: `facades/raleigh.json`.
+- **The Shellborne footprint via Overture, facade design estimated in game**: OpenStreetMap contributors. ODbL 1.0, https://www.openstreetmap.org/way/917311823. Files: `facades/shelborne.json`.
+- **The Shellborne pool outline via Overture**: OpenStreetMap contributors. ODbL 1.0, https://www.openstreetmap.org/way/762696897. Files: `facades/shelborne.json`.
 
 ## Casa Casualina courtyard and garden
 

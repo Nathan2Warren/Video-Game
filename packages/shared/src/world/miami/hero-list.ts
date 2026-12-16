@@ -58,5 +58,6 @@ export const MIAMI_FACADE_HEROES: readonly MiamiHero[] = [
   { key: 'national', buildingId: 'sb-w263592327', place: 'nationale' },
   { key: 'sagamore', buildingId: 'sb-w263592328', place: 'sagamoor' },
   { key: 'raleigh', buildingId: 'sb-w263592316', place: 'rally' },
+  { key: 'shelborne', buildingId: 'sb-w917311823', place: 'shellborne' },
   { key: 'deco-welcome-center', buildingId: 'sb-w380875536', place: 'deco-welcome' },
 ];
