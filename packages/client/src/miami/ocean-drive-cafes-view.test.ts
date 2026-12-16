@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three/webgpu';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
@@ -23,6 +23,10 @@ function triangles(o: THREE.Object3D): number {
 }
 
 describe('Ocean Drive café terraces view (#1449)', () => {
+  // Exercise the headless atlas path even when a shared worker inherited a partial DOM.
+  beforeEach(() => { vi.stubGlobal('document', undefined); });
+  afterEach(() => { vi.unstubAllGlobals(); });
+
   const at8th = (): THREE.Vector3 => {
     // On the west sidewalk near 8th Street (the `ocean-drive` place link's block): the table nearest its middle. (Since
     // the widened kerb, 7th to 8th has no terrace; the nearest stands within a block of it.)

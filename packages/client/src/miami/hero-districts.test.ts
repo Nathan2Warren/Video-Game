@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three/webgpu';
 import { uniform } from 'three/tsl';
+import { miamiToWorld } from '@game/shared';
 import { HERO_DISTRICTS, type HeroDistrict, type HeroEntry } from '@game/shared/miami-hero-records';
 import { MIAMI_SPOTS } from '../../../shared/src/world/miami/map-points';
 import { MIAMI_TILE, tileKey, tileOf } from '../../../shared/src/world/miami/grid';
@@ -116,6 +117,46 @@ describe('Miami hero districts', () => {
     console.info('40 heroes, Low, Brickell 0 draws, Ocean Drive', visible, 'draws across', tiles.size, 'visible tiles of', south.tiles.length);
     view.update(brickell.x, brickell.z);
     expect(view.group.children).toHaveLength(0);
+    view.dispose();
+  });
+
+  it('trims either end of the Ocean Drive tile on Low while keeping every base triangle in one draw', async () => {
+    vi.stubGlobal('document', undefined);
+    const rows = (await HERO_DISTRICTS.find(d => d.id === 'south-beach')!.load())
+      .filter(e => e.record.key === 'mangos' || e.record.key === 'congress');
+    expect(rows).toHaveLength(2);
+    expect(rows[0]!.tile).toBe(rows[1]!.tile);
+    const view = new HeroDistricts(ctx, [district('beach', rows)]);
+    const move = (z: number) => {
+      const p = miamiToWorld(90, z);
+      view.update(p.x, p.z);
+    };
+    move(-622);
+    await view.ready;
+    expect(view.problems).toEqual([]);
+    const meshes: THREE.Mesh[] = [];
+    view.group.traverse(o => { if (o instanceof THREE.Mesh) meshes.push(o); });
+    expect(new Set(meshes.map(m => m.name)).size).toBe(meshes.length);
+    const ranges = (z: number) => {
+      move(z);
+      return meshes.map(({ geometry }) => {
+        const { start, count } = geometry.drawRange;
+        return [start, start + count] as const;
+      });
+    };
+    const far = ranges(-330);
+    const north = ranges(-760);
+    const south = ranges(-500);
+    const both = ranges(-622);
+    expect(north).not.toEqual(far);
+    expect(south).not.toEqual(far);
+    for (const [i, mesh] of meshes.entries()) {
+      const all = mesh.geometry.index!.count;
+      expect(both[i]).toEqual([0, all]);
+      expect(north[i]).toEqual([0, far[i]![1]]);
+      expect(south[i]).toEqual([far[i]![0], all]);
+    }
+    expect(ranges(-330)).toEqual(far);
     view.dispose();
   });
 

@@ -2712,6 +2712,22 @@ The 14.63 m east face is edge 2 of `sb-w380861924`. The six surveyed vertices an
 | Side, rear and roof | Two bands of smaller casements, service openings, short side ledges, a blank party wall and one roof unit. | The single confirmed café view gives little coverage beyond the corner. The return uses the photographed palette. The service wing, upper side windows and roof details are inferred. | Low |
 | Approach | The named arrival looks toward the porch centre from 24 m out. | Aligned it to the surveyed frontage and the step opening. The photo's camera geotag falls several blocks north of 800 Ocean Drive. | High face, medium distance |
 
+## Ocean Drive nightlife fronts, 2026-12-16 (#1265)
+
+These details build on the surveyed shells and photo references for #1247 and #1250 below. The ground-floor uses come from the two nightlife rows in the research packet. The sign names and operating status come from `landmarks.json`. The artists' lighting, lettering and stage dimensions are estimates. Both buildings keep their existing colliders under [the hero rule in §9](ARCHITECTURE.md).
+
+| Item | Local treatment and limits |
+| --- | --- |
+| Mangle’s lettering | The new 5.10 × 0.69 m face at 4.49 m enlarges the initial panel under the fruit motif. An italic name and smaller upright descriptor share one red-orange channel-letter graphic. Its width and #ff613e neon follow the available frame and palette. The #1247 lettering dimensions below describe the earlier panel. |
+| Mangle’s shade | The three blue-green awnings keep their contours. A 9.56 m mint #36e6a2 tube tracks the underside of the centre valance. |
+| Mangle’s stage | A 3.85 m opening looks 2.52 m into a shallow set with two original cutout dancers, a coral #ff4358 backdrop and gold #ffb443 footlights. Backlit shelves use a 0.48 m recess behind the shop panes. Setting `showBox` to false retires the set for #1316. The current doorway has no interior or trigger. |
+| Palais sign and awning | The existing 2.86 × 0.50 m lettering remains on the central dark shade. The pale violet #efaeff tube runs 3.48 m along its fascia. Both awning ribbons have a 27 mm radius and stay inside the 3 m projection. |
+| Palais stage | The central 1.80 m glazed doorway has a violet #bf4cfa and blue #47d5ff light fan 1.65 m inside the outline. The alternating bays carry shelf lighting and diagonal highlights. This is an exterior treatment. No rooftop use is inferred. |
+| Light pools | Each soft pool is centred 4.25 m in front of the doorway and follows the local grade. The radii along and across the face are 3.2 × 3.1 m at Mangle’s and 2.7 × 2.75 m at the Palais. |
+| Street performance | The future #1556 show starts beyond the 1052 steps, with a 2.82 m opening between existing furniture and one 6.70 × 2.40 m marked kerb bay. The polygon is a gameplay estimate. Café lights cross overhead. Future parking must respect this reservation. |
+| Older signs | The two faces of the Congrats vertical lettering share one warm circuit with a five-second cycle. Winter Heaven’s current canopy sign uses a seven-second cycle. The positions follow the two existing records. The dips and #ffba6a night lettering at the Congrats are artistic choices. Neither venue nor the Coloni has a dip. |
+| Approaches | The 10th Street night link uses the ticket’s point at the edge of the park lawn, looking north. The daytime route remains at 8th. The Mangle’s approach at (111.75, −523) in packet-local metres takes a straight line through the terrace to the porch. Palms overlap some letters from the park. |
+
 ## Mangle’s Tropical Café, 900 Ocean Drive, 2026-12-15 (#1247)
 
 The measured footprint `sb-w255402204` has a 27.80 m front on edge 3. These estimates describe the historical exterior. The view from directly across Ocean Drive is geotagged within 15 m of that wall. The palm pair, horizontal glass, fluted ends and awnings agree with the adjacent daytime views. Its title gives the neighbourhood and its overexposed letters cannot establish the venue on their own.

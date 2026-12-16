@@ -8,6 +8,14 @@ import { MIAMI_SPAWNS } from './miami/spawns';
 import { fromFirstMiamiFrame, miamiToWorld } from './miami/frame';
 
 describe('place links', () => {
+  it('faces north along Ocean Drive at 10th by night and keeps the 8th Street day approach', () => {
+    const origin = miamiToWorld(141, -648);
+    const look = miamiToWorld(155, -850);
+    expect(PLACES.find((p) => p.id === 'ocean-drive-night')).toMatchObject({ ...origin, look });
+    expect(resolvePlace(CITY_WITH_BASE, 'ocean-drive-night')).toMatchObject({ ...origin, sea: false });
+    expect(resolvePlace(CITY_WITH_BASE, 'ocean-drive')).toMatchObject(miamiToWorld(80, -335));
+  });
+
   it('looks down the Beachwalk from 17th and out to sea from Lincoln Road', () => {
     const north = resolvePlace(CITY_WITH_BASE, 'beachwalk-north')!;
     const crossing = resolvePlace(CITY_WITH_BASE, 'lincoln-beach')!;

@@ -223,9 +223,8 @@ export const PLACES: readonly PlaceSpec[] = [
   { id: 'bay-skyline', name: 'Miami: the Brickell skyline across the water from Brickell Key', ...mi(-5346, 1143), look: mi(-5830, 1230) },
   // Out on Biscayne Bay south-east of Brickell Key, looking north-west at Brickell Key, Brickell and Downtown.
   { id: 'bay', name: 'Miami: Biscayne Bay, the skyline from the water', ...mi(-4950, 1550), look: mi(-5750, 900), sea: true },
-  // The night views (docs/MIAMI-ISLAND.md section 10, MI6 and MI11): the same spots as Ocean Drive and the bay skyline;
-  // the room's clock is the night (a Night room, or add &time=22 to the link).
-  { id: 'ocean-drive-night', name: 'Miami: Ocean Drive at 8th Street at night (add &time=22)', ...MIAMI_SPOTS.oceanDrive, look: mi(103, -500) },
+  // Night views use a Night room or &time=22. Keep the 8th Street daytime/performance arrival above.
+  { id: 'ocean-drive-night', name: 'Miami: Ocean Drive at night (10th Street)', ...mi(141, -648), look: mi(155, -850) },
   { id: 'bay-night', name: 'Miami: the Brickell skyline from Brickell Key at night (add &time=22)', ...mi(-5346, 1143), look: mi(-5830, 1230) },
   // The construction sites (MI9): from Brickell Key's south-west seawall, the cranes of Okan Tower (Downtown, right),
   // The Residences at 1428 Brickell and Mercedes-Benz Places (Brickell, left) all in one look west.
@@ -249,7 +248,7 @@ export const PLACES: readonly PlaceSpec[] = [
   { id: 'lesley', name: 'Miami: The Lesley, 1244 Ocean Drive', ...mi(203.85, -980.59), look: mi(174.135, -984.72) },
   { id: 'pelicano', name: 'Miami: The Pelicano, 826 Ocean Drive', ...mi(95.84, -422.58), look: mi(72.81, -427.25) },
   { id: 'views-cafe', name: 'Miami: Views Cafe, 800 Ocean Drive', ...mi(87.85, -376.84), look: mi(64.304, -381.488) },
-  { id: 'mangles', name: 'Miami: Mangle\'s Tropical Café, 900 Ocean Drive', ...mi(118.62, -518.48), look: mi(91.175, -524.035) },
+  { id: 'mangles', name: 'Miami: Mangle\'s Tropical Café, 900 Ocean Drive', ...mi(111.75, -523), look: mi(91.337, -524.835) },
   { id: 'addison', name: 'Miami: The Addison, 960 Ocean Drive', ...mi(128.55, -617.567), look: mi(109.205, -621.49) },
   { id: 'congrats', name: 'Miami: The Congrats, 1036 Ocean Drive', ...mi(150.97, -706.63), look: mi(126.465, -711.595) },
   { id: 'palais', name: 'Miami: The Palais, 1052 Ocean Drive', ...mi(154.13, -721.76), look: mi(129.695, -727.06) },

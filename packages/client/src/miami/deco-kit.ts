@@ -1,4 +1,6 @@
 import { buildVilla } from './villa-view';
+import { venueFor, type VenueFront } from '@game/shared/miami-venue-fronts';
+import { venueLights, venueStage } from './venue-stage';
 import * as THREE from 'three/webgpu';
 import {
   createRng,
@@ -63,10 +65,11 @@ import { OD_CAFE } from '@game/shared/miami-ocean-drive-cafes';
  * Slots and their vertex colour: `wall` (stucco, tinted, with baked shading: walls, trim and the roof deck), `glass` (r:
  * night glow 0..1, g/b: the vertex's place up and across its pane, as the city kit's glass; `tint` attribute: the glass
  * colour by day), `metal` (tinted), `tile` (terrazzo, tinted), `paint` (awning canvas, umbrellas, furniture), `neon`
- * (tubes and sign letters: uv into the sign atlas; colour: the neon's; `glow` attribute: strength, and 1 on sign art),
+ * (tubes and sign letters: uv into the sign atlas; colour: the neon's; `glow` attribute: strength and sign circuit),
  * `halo` (additive night glow cards: sidewalk light pools and neon halos),
- * `water` (pools). Each slot's index list is ordered base first, then detail (`baseCount` indices): a far view draws
- * only the base (frames, mullions, rails, furniture and rooftop units are detail).
+ * `water` (pools). A far view draws only the `baseCount` indices at `baseStart` in each slot's index list.
+ * Frames, mullions, rails, furniture and rooftop units are detail. The tile view can put
+ * one group of detail before the base so each end can be trimmed independently in a single draw.
  */
 
 export const DECO_SLOTS = ['wall', 'glass', 'metal', 'tile', 'paint', 'neon', 'halo', 'water'] as const;
@@ -74,7 +77,8 @@ export const VILLA_SLOTS = ['clay', 'foliage'] as const;
 export type DecoSlot = (typeof DECO_SLOTS)[number] | (typeof VILLA_SLOTS)[number];
 
 /**
- * Floats per vertex in a slot's `extra` attribute (glass: tint rgb; neon: glow and 1 on sign art, 0 on tubes; wall: the
+ * Floats per vertex in a slot's `extra` attribute (glass: tint rgb; neon: glow and sign type, 0 on tubes, 1 on
+ * steady letters and 2/3 on the two historic circuits; wall: the
  * night's uplight wash, rgb and strength, stored as bytes: `unorm8`).
  */
 export const DECO_EXTRA: Record<DecoSlot, { name: string; size: number; unorm8?: true } | null> = {
@@ -84,7 +88,7 @@ export const DECO_EXTRA: Record<DecoSlot, { name: string; size: number; unorm8?:
   tile: { name: 'underlight', size: 1 },
   paint: null,
   neon: { name: 'glow', size: 2 },
-  halo: null,
+  halo: { name: 'signCircuit', size: 1 },
   water: null,
   clay: null,
   foliage: null,
@@ -97,7 +101,8 @@ export interface DecoPart {
   color: Float32Array;
   extra: Float32Array | null;
   index: Uint32Array;
-  /** Indices of the base (far) geometry; the rest are detail. */
+  /** Contiguous range of the base (far) geometry. The rest is detail. */
+  baseStart: number;
   baseCount: number;
 }
 
@@ -121,6 +126,8 @@ export interface DecoCar {
 
 /** A sign's lettering, resolved to colours. */
 export interface DecoSignArt {
+  script?: boolean;
+  circuit?: 1 | 2;
   text: string;
   colour: string;
   style: 'letters' | 'panel';
@@ -154,6 +161,10 @@ export interface DecoAtlas {
 export const PLAIN_ATLAS: DecoAtlas = { white: [0.5, 0.5], bar: [0, 0, 1, 1], spot: [0, 0, 1, 1], sign: () => [0, 0, 1, 1] };
 
 export interface DecoOptions {
+  /** Pack this building's detail before the base instead of after it. */
+  leadingDetail?: boolean;
+  /** Local previews of a closure or the handoff to an enterable interior. */
+  venue?: Partial<Pick<VenueFront, 'status2026' | 'showBox'>>;
   /** Ground height under a point (Miami's land is flat at 0 for now). */
   groundY?: (x: number, z: number) => number;
   atlas?: DecoAtlas;
@@ -167,7 +178,7 @@ type V3 = [number, number, number];
 type Rgb = [number, number, number];
 
 /** A face's frame lifted to 3D: P(u, y, o) = origin + U u + Y y + N o. */
-interface Frame {
+export interface DecoFrame {
   ox: number;
   oy: number;
   oz: number;
@@ -177,6 +188,7 @@ interface Frame {
   nz: number;
 }
 
+type Frame = DecoFrame;
 const P = (f: Frame, u: number, y: number, o: number): V3 => [f.ox + f.ux * u + f.nx * o, f.oy + y, f.oz + f.uz * u + f.nz * o];
 const D = (f: Frame, du: number, dy: number, dO: number): V3 => [f.ux * du + f.nx * dO, dy, f.uz * du + f.nz * dO];
 
@@ -191,6 +203,7 @@ class Acc {
   uv: number[] = [];
   col: number[] = [];
   ext: number[] = [];
+  leading: number[] = [];
   base: number[] = [];
   det: number[] = [];
   constructor(readonly extra: number) {}
@@ -335,11 +348,12 @@ type Arc = CornerArc;
 
 /**
  * Accumulates any number of heroes into one set of slot buffers (so all of them draw in one mesh per material). Add a
- * hero with `add`; `finish` returns the merged parts, base indices first.
+ * hero with `add`; `finish` returns the merged parts, base indices first by default.
  */
 export class DecoBuilder {
   private readonly acc = new Map<DecoSlot, Acc>();
   private detail = false;
+  private leadingDetail = false;
   private atlas: DecoAtlas = PLAIN_ATLAS;
   private halos = false;
   private haloGain = 1;
@@ -374,7 +388,8 @@ export class DecoBuilder {
 
   private tri(slot: DecoSlot, a: number, b: number, c: number): void {
     const s = this.slot(slot);
-    (this.detail ? s.det : s.base).push(a, b, c);
+    const indices = !this.detail ? s.base : this.leadingDetail ? s.leading : s.det;
+    indices.push(a, b, c);
   }
 
   /** A quad a-b-c-d (a loop) facing `n`, wound to match. `cols` per corner overrides `c`. */
@@ -489,10 +504,10 @@ export class DecoBuilder {
   }
 
   /** A soft round light pool / halo card centred at c, spanning axes ea and eb (half sizes), facing n. */
-  private spot(c: V3, ea: V3, eb: V3, n: V3, col: Rgb): void {
+  private spot(c: V3, ea: V3, eb: V3, n: V3, col: Rgb, circuit = 0): void {
     const [u0, v0, u1, v1] = this.atlas.spot;
     const p = (sa: number, sb: number): V3 => [c[0] + ea[0] * sa + eb[0] * sb, c[1] + ea[1] * sa + eb[1] * sb, c[2] + ea[2] * sa + eb[2] * sb];
-    this.quad('halo', [p(-1, -1), p(1, -1), p(1, 1), p(-1, 1)], n, [[u0, v0], [u1, v0], [u1, v1], [u0, v1]], col);
+    this.quad('halo', [p(-1, -1), p(1, -1), p(1, 1), p(-1, 1)], n, [[u0, v0], [u1, v0], [u1, v1], [u0, v1]], col, [circuit]);
   }
 
   /** A sign's art on a quad centred at c facing n (horizontal), w by h. Reads left to right from in front. */
@@ -503,11 +518,11 @@ export class DecoBuilder {
     const up = h / 2;
     const p = (sr: number, su: number): V3 => [c[0] + r[0] * sr, c[1] + up * su, c[2] + r[2] * sr];
     // The vertex colour is the tube's (what glows); the art's own colours are the letters' paint by day.
-    this.quad('neon', [p(-1, -1), p(1, -1), p(1, 1), p(-1, 1)], n, [[u0, v0], [u1, v0], [u1, v1], [u0, v1]], lin(art.colour), [art.tube ? art.glow / 3 : art.glow / 3 / FACE_GLOW, 1]);
+    this.quad('neon', [p(-1, -1), p(1, -1), p(1, 1), p(-1, 1)], n, [[u0, v0], [u1, v0], [u1, v1], [u0, v1]], lin(art.colour), [art.tube ? art.glow / 3 : art.glow / 3 / FACE_GLOW, 1 + (art.circuit ?? 0)]);
     if (this.halos && art.glow > 0) {
       const glowC = shade(lin(art.colour), 0.6 * Math.min(1.5, art.glow / 3) * this.haloGain);
       const k = (w / 2 + 0.5) / (w / 2);
-      this.spot([c[0] + n[0] * 0.04, c[1], c[2] + n[2] * 0.04], [r[0] * k, 0, r[2] * k], [0, up + 0.5, 0], n, glowC);
+      this.spot([c[0] + n[0] * 0.04, c[1], c[2] + n[2] * 0.04], [r[0] * k, 0, r[2] * k], [0, up + 0.5, 0], n, glowC, art.circuit);
     }
   }
 
@@ -521,6 +536,7 @@ export class DecoBuilder {
 
   /** As `add`, one face (or the corners, roof, site) per step, so a caller can spread a hero over frames. */
   *addSteps(r: FacadeShape, outline: readonly (readonly [number, number])[], opts: DecoOptions = {}): Generator<void> {
+    this.leadingDetail = !!opts.leadingDetail;
     this.atlas = opts.atlas ?? PLAIN_ATLAS;
     this.halos = !!opts.halos;
     this.haloGain = opts.haloGain ?? 1;
@@ -533,14 +549,16 @@ export class DecoBuilder {
     for (let i = from; i < wall.ext.length; i += 4) for (let k = 0; k < 4; k++) wall.ext[i + k] = wash[k]!;
   }
 
-  /** The merged buffers, base indices first. */
+  /** The merged buffers, with both optional detail ranges abutting the base. */
   finish(): Map<DecoSlot, DecoPart> {
     const out = new Map<DecoSlot, DecoPart>();
     for (const [slot, a] of this.acc) {
-      if (!a.base.length && !a.det.length) continue;
-      const index = new Uint32Array(a.base.length + a.det.length);
-      index.set(a.base);
-      index.set(a.det, a.base.length);
+      const count = a.leading.length + a.base.length + a.det.length;
+      if (!count) continue;
+      const index = new Uint32Array(count);
+      index.set(a.leading);
+      index.set(a.base, a.leading.length);
+      index.set(a.det, a.leading.length + a.base.length);
       out.set(slot, {
         position: new Float32Array(a.pos),
         normal: new Float32Array(a.nrm),
@@ -548,6 +566,7 @@ export class DecoBuilder {
         color: new Float32Array(a.col),
         extra: a.extra ? new Float32Array(a.ext) : null,
         index,
+        baseStart: a.leading.length,
         baseCount: a.base.length,
       });
     }
@@ -593,6 +612,8 @@ export class DecoBuilder {
 
 /** Builds a single hero into a DecoBuilder's buffers. */
 class HeroBuild {
+  private readonly venue: VenueFront | undefined;
+  private readonly ground: (x: number, z: number) => number;
   /** The record laid out on its footprint (shared deco-facade.ts facadeLayout: the colliders read the same). */
   private readonly layout: FacadeLayout;
   private readonly frames: FaceFrame[];
@@ -642,6 +663,8 @@ class HeroBuild {
     opts: DecoOptions,
   ) {
     const r = (this.r = seatFacade(record, outline));
+    const front = venueFor(r.key, r.buildingId);
+    this.venue = front && opts.venue ? { ...front, ...opts.venue } : front;
     const L = (this.layout = facadeLayout(r, outline));
     this.n = L.n;
     this.frames = L.frames;
@@ -654,7 +677,7 @@ class HeroBuild {
     this.roof = recordRoofM(r);
     this.deck = this.roof - r.parapetM;
     this.floors = r.floors;
-    const g = opts.groundY ?? (() => 0);
+    const g = this.ground = opts.groundY ?? (() => 0);
     this.y0 = Math.min(...outline.map(([x, z]) => g(x, z)));
     this.rng = createRng(hashString(r.buildingId));
     this.c = {
@@ -1042,7 +1065,7 @@ class HeroBuild {
       }
       for (const o of ops) {
         const from = b._glassCount;
-        this.opening(f, bay.colour, o, o.y1 <= wallTop + 1e-6 ? bay.out : -bay.setback);
+        this.opening(f, bay.colour, o, o.y1 <= wallTop + 1e-6 ? bay.out : -bay.setback, e);
         if (o.room) this.roomPart(o.room, o.lit, from);
       }
       // A base course along the ground, broken at doors and shopfronts.
@@ -1052,6 +1075,7 @@ class HeroBuild {
     this.occ = [];
     this.shopFace = true;
     for (const ft of spec?.features ?? []) this.feature(e, f, ft);
+    if (this.venue?.edge === e) venueLights(b, f, this.venue, this.ground);
   }
 
   /**
@@ -1168,7 +1192,7 @@ class HeroBuild {
   }
 
   /** The inside of an opening: reveals, glass, frame and mullions, sill. `o` is the wall plane it's cut in. */
-  private opening(f: Frame, wallC: Rgb, op: Opening, o: number): void {
+  private opening(f: Frame, wallC: Rgb, op: Opening, o: number, edge = -1): void {
     const b = this.b;
     const depth = op.kind === 'door' || op.kind === 'shopfront' ? DOOR_DEPTH : op.kind === 'glassblock' ? 0.09 : op.kind === 'porthole' ? 0.13 : WIN_DEPTH;
     const g = o - depth;
@@ -1204,7 +1228,12 @@ class HeroBuild {
     // The glass is flat and its UVs and room coordinates vary linearly across the opening.
     // Keep the two sashes of paired windows, including on raised bays. Elsewhere a single
     // sheet behind the metal grid carries the same shading at both detail levels.
-    if (op.kind === 'pair') {
+    const venue = this.venue;
+    const door = op.kind === 'door';
+    if (venue && y0 < 0.5 && ((door && edge === venue.edge) || (op.kind === 'shopfront' && venue.shopEdges.includes(edge)))) {
+      if (venue.showBox) venueStage(b, f, venue, door, gl, gr, y0, spring, g);
+      if (door && venue.key === 'mangos' && venue.status2026 === 'open') return;
+    } else if (op.kind === 'pair') {
       const mid = (gl + gr) / 2;
       this.pane(f, g, gl, mid, y0, spring, op, tint);
       this.pane(f, g, mid, gr, y0, spring, op, tint);
@@ -1693,7 +1722,15 @@ class HeroBuild {
         break;
       }
       case 'sign':
-        this.wallSign(f, ft.u, ft.y, ft.w, ft.h, ft.out ?? 0.06, ft.mount ?? 'face', ft.sign, ft.board ?? true);
+        if (this.venue?.edge === e) {
+          const { sign, entranceU, key, status2026 } = this.venue;
+          const art = this.art(ft.sign, false);
+          art.text = sign.text;
+          art.script = key === 'mangos';
+          if (status2026 !== 'open') art.glow = 0;
+          if (art.script) b._box(f, 'paint', entranceU - sign.width / 2, entranceU + sign.width / 2, sign.y, sign.y + sign.height, 1.1, sign.out - 0.014, lin('#103c35'), ['back']);
+          b._signQuad(P(f, entranceU, sign.y + sign.height / 2, sign.out), wallN, sign.width, sign.height, art);
+        } else this.wallSign(f, ft.u, ft.y, ft.w, ft.h, ft.out ?? 0.06, ft.mount ?? 'face', ft.sign, ft.board ?? true);
         break;
       case 'canopy': {
         const c = this.col(ft.colour, 'trim');
@@ -1739,6 +1776,8 @@ class HeroBuild {
         // Cut as an opening with the face's bays (featureOpenings).
         break;
       case 'neonLine':
+        // The Palais fascia already carries the venue ribbon below its letters.
+        if (this.venue?.key === 'palace' && this.venue.edge === e && ft.y < 3.2) break;
         b._neonTube(P(f, ft.u0, ft.y, ft.out ?? 0.08), P(f, ft.u1, ft.y, ft.out ?? 0.08), this.col(ft.colour, 'neon'), wallN, 1, ft.day ? colourOf(this.r, ft.day, 'neon') : undefined);
         break;
       case 'crown': {
@@ -1940,6 +1979,7 @@ class HeroBuild {
   }
 
   private art(s: SignSpec, onFin: boolean): DecoSignArt {
+    const blade = this.r.key === 'congress' && s.vertical;
     return {
       text: s.text,
       colour: colourOf(this.r, s.colour, 'neon'),
@@ -1949,6 +1989,8 @@ class HeroBuild {
       panel: colourOf(this.r, s.panel, 'wall'),
       day: s.day ? colourOf(this.r, s.day, 'neon') : defaultDayPaint(colourOf(this.r, s.colour, 'neon'), s.style ?? 'letters', s.glow ?? 3),
       tube: s.tube ?? true,
+      ...(blade ? { circuit: 1 as const, day: colourOf(this.r, s.colour, 'neon'), colour: '#ffba6a', glow: 1.45, tube: false } : {}),
+      ...(this.r.key === 'winter-haven' ? { circuit: 2 as const } : {}),
     };
   }
 

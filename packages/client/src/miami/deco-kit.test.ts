@@ -714,6 +714,27 @@ describe('the shipped hero records (assets/miami/facades) through the kit', () =
       expect(layout.scale, district.id).toBe(1);
       // At most 2048 x 1024 today (8 MB): a 2048 px square means per-tile atlases are due.
       expect(atlas.width * atlas.height, district.id).toBeLessThanOrEqual(2048 * 1024);
+      const { width, height } = atlas;
+      expect(atlas.layout(), district.id).toEqual(layout);
+      expect([atlas.width, atlas.height], district.id).toEqual([width, height]);
+
+      // Use the packed dimensions, including fins turned sideways and the four fixed patches.
+      // Two pixels around each item leave four pixels between neighbours.
+      expect(layout.rects, district.id).toHaveLength(atlas.signs + 4);
+      expect(layout.rects, district.id).not.toContain(null);
+      const padded = layout.rects.map((rect) => {
+        const [x, y, w, h] = rect!;
+        return { left: x - 2, top: y - 2, right: x + w + 2, bottom: y + h + 2 };
+      });
+      const overlaps: [number, number][] = [];
+      for (const [i, a] of padded.entries()) {
+        expect(a.left >= 0 && a.top >= 0 && a.right <= width && a.bottom <= height, `${district.id} item ${i}`).toBe(true);
+        for (let j = 0; j < i; j++) {
+          const b = padded[j]!;
+          if (a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom) overlaps.push([j, i]);
+        }
+      }
+      expect(overlaps, district.id).toEqual([]);
     }
   });
 
@@ -738,6 +759,15 @@ describe('the shipped hero records (assets/miami/facades) through the kit', () =
     small.sign(art('ONE'), 4, 1);
     small.layout();
     expect([small.width, small.height]).toEqual([1024, 1024]);
+  });
+
+  it('uses the space across two adjacent gaps before shrinking lettering', () => {
+    // With gutters the last row needs 32 + 24 px. A cut after the 44 px second row
+    // splits the free space below it and strands the final sign.
+    const layout = layoutAtlas([[52, 24], [40, 16], [28, 12], [20, 8]], 0, 64);
+    expect(layout.scale).toBe(1);
+    expect(layout.dropped).toEqual([]);
+    expect(layout.rects.map(r => r?.slice(2))).toEqual([[52, 24], [40, 16], [28, 12], [20, 8]]);
   });
 
   it('shrinks the signs to fit the atlas, and past that leaves out only the signs that still do not fit', () => {

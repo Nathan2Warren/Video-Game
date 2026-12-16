@@ -134,6 +134,20 @@ export function heroModules(buildings: readonly MiamiBuilding[] = loadBuildings(
   const byId = new Map(footprints.map((f) => [f.id, f]));
   const records = facadeShapes();
   const modules = new Map<string, string>();
+  // #1265. The renderer needs the approved street names and operating status, not the research table.
+  const landmarks = JSON.parse(readFileSync(join(MIAMI_DATA_DIR, 'landmarks.json'), 'utf8')) as {
+    items: { key: string; buildingId: string; gameName: string; status2026: string }[];
+  };
+  const venues = ['mangos', 'palace'].map((key) => {
+    const row = landmarks.items.find((item) => item.key === key);
+    if (!row?.gameName || !row.buildingId || !row.status2026) throw new Error(`missing venue landmark ${key}`);
+    const { buildingId, gameName, status2026 } = row;
+    return `  ${key}: ${JSON.stringify({ key, buildingId, gameName, status2026 })},`;
+  });
+  modules.set('venue-names.ts', GENERATED + `export const VENUE_NAMES = {
+${venues.join('\n')}
+} as const;
+`);
   const owners = new Map<string, number>();
   const groups = new Map<string, { key: string; tile: number }[]>();
   for (const record of records) {

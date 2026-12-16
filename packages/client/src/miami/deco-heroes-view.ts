@@ -1,9 +1,10 @@
 import { soundScape } from './soundscape';
 import type { AssetLibrary } from '../assets';
 import * as THREE from 'three/webgpu';
-import { attribute, color, cos, dot, exp, float, fract, max, mix, normalWorld, positionWorld, reflectVector, smoothstep, texture, uv, vec2, vec3, vertexColor } from 'three/tsl';
+import { attribute, color, cos, dot, exp, float, fract, max, mix, normalWorld, positionWorld, reflectVector, smoothstep, texture, uniform, uv, vec2, vec3, vertexColor } from 'three/tsl';
+import { legacySignPower } from '@game/shared/miami-venue-fronts';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { checkFacade, placeFacade, placeFootprint, type FacadeShape } from '@game/shared/miami-heroes';
+import { checkFacade, placeFacade, placeFootprint, tileCentre, type FacadeShape } from '@game/shared/miami-heroes';
 import { HERO_DISTRICTS } from '@game/shared/miami-hero-records';
 import { DecoBuilder, DECO_EXTRA, DECO_SLOTS, VILLA_SLOTS, FACE_GLOW, PLAIN_ATLAS, SHOP_LIT, type DecoAtlas, type DecoCar, type DecoPalm, type DecoPart, type DecoSignArt, type DecoSlot } from './deco-kit';
 import { PALM_FAR_MODEL, PALM_MODEL } from '../props';
@@ -46,6 +47,7 @@ export interface DecoModelSource extends Partial<Pick<AssetLibrary, 'material' |
 }
 
 export interface DecoContext {
+  roomTick?: () => number;
   kit: DecoKitSource;
   /** The game's models (for the site's palms: the city's own palm). Absent: no palms. */
   models?: DecoModelSource | null;
@@ -155,7 +157,7 @@ export class SignAtlas implements DecoAtlas {
     const k = Math.min(1, 960 / Math.max(pw, ph));
     pw = Math.round(pw * k);
     ph = Math.round(ph * k);
-    const key = `${art.text}|${art.colour}|${art.style}|${art.glow}|${art.vertical}|${art.panel}|${art.day}|${art.tube}|${pw}x${ph}`;
+    const key = `${art.text}|${art.colour}|${art.style}|${art.glow}|${art.vertical}|${art.panel}|${art.day}|${art.tube}|${art.script}|${pw}x${ph}`;
     let id = this.ids.get(key);
     if (id === undefined) {
       id = this.items.length;
@@ -265,7 +267,13 @@ export function layoutAtlas(given: readonly (readonly [number, number])[], fixed
   const at = (scale: number) => order.map((i): [number, number] => (i < fixed ? [sizes[i]![0], sizes[i]![1]] : [Math.ceil(sizes[i]![0] * scale), Math.ceil(sizes[i]![1] * scale)]));
   let scale = 1;
   for (;;) {
-    const placed = packGuillotine(at(scale), size, height);
+    const items = at(scale);
+    let placed = packGuillotine(items, size, height);
+    // A guillotine cut can split usable space across two adjacent gaps. Try maximal empty
+    // rectangles once before growing the district texture or shrinking any lettering.
+    if (scale === 1 && placed.includes(null) && items.reduce((area, [w, h]) => area + (w + 4) * (h + 4), 0) <= size * height) {
+      placed = packRects(items, size, height, 'maximal');
+    }
     if (placed.every((r) => r !== null)) return { rects: unorder(order, placed), turned, scale, dropped: [] };
     if (scale * 0.85 < MIN_SIGN_SCALE) break;
     scale *= 0.85;
@@ -295,10 +303,41 @@ function unorder<T>(order: readonly number[], placed: readonly T[]): T[] {
   return out;
 }
 
+type AtlasRect = [x: number, y: number, width: number, height: number];
+
 /** Places rects (w, h) in a `size` x `height` canvas with a 4 px gutter, in the order given; null for any that don't fit. */
-export function packGuillotine(sizes: readonly (readonly [number, number])[], size = ATLAS, height = size): ([number, number, number, number] | null)[] {
-  let free: [number, number, number, number][] = [[0, 0, size, height]];
-  const out: ([number, number, number, number] | null)[] = [];
+export function packGuillotine(sizes: readonly (readonly [number, number])[], size = ATLAS, height = size): (AtlasRect | null)[] {
+  return packRects(sizes, size, height, 'guillotine');
+}
+
+/** Maximal rectangles can overlap, so remove the occupied area from every gap it touches.
+ * Keep all four possible strips, discarding duplicates and gaps contained in another. */
+function subtractSign(free: AtlasRect[], left: number, top: number, right: number, bottom: number): AtlasRect[] {
+  const gaps: AtlasRect[] = [];
+  for (const box of free) {
+    const [x, y, w, h] = box;
+    if (x >= right || y >= bottom || x + w <= left || y + h <= top) {
+      gaps.push(box);
+      continue;
+    }
+    if (x < left) gaps.push([x, y, left - x, h]);
+    if (y < top) gaps.push([x, y, w, top - y]);
+    if (x + w > right) gaps.push([right, y, x + w - right, h]);
+    if (y + h > bottom) gaps.push([x, bottom, w, y + h - bottom]);
+  }
+  // The blank patch is the smallest item at 8 px, plus 4 px of padding.
+  return gaps.filter(([x, y, w, h], i) => {
+    if (w < 12 || h < 12) return false;
+    return !gaps.some(([a, b, width, height], j) => {
+      if (width === w && height === h) return j < i && a === x && b === y;
+      return a <= x && b <= y && a + width >= x + w && b + height >= y + h;
+    });
+  });
+}
+
+function packRects(sizes: readonly (readonly [number, number])[], size: number, height: number, mode: 'guillotine' | 'maximal'): (AtlasRect | null)[] {
+  let free: AtlasRect[] = [[0, 0, size, height]];
+  const out: (AtlasRect | null)[] = [];
   for (const [w, h] of sizes) {
     const [gw, gh] = [w + 4, h + 4];
     let best = -1;
@@ -314,12 +353,16 @@ export function packGuillotine(sizes: readonly (readonly [number, number])[], si
       continue;
     }
     const [fx, fy, fw, fh] = free[best]!;
+    out.push([fx + 2, fy + 2, w, h]);
+    if (mode === 'maximal') {
+      free = subtractSign(free, fx, fy, fx + gw, fy + gh);
+      continue;
+    }
     free.splice(best, 1);
     // Split so the larger leftover stays whole.
     if (fw - gw > fh - gh) free.push([fx + gw, fy, fw - gw, fh], [fx, fy + gh, gw, fh - gh]);
     else free.push([fx, fy + gh, fw, fh - gh], [fx + gw, fy, fw - gw, gh]);
     free = free.filter(([, , a, b]) => a > 8 && b > 8);
-    out.push([fx + 2, fy + 2, w, h]);
   }
   return out;
 }
@@ -369,12 +412,13 @@ function paintSign(g: CanvasRenderingContext2D, art: DecoSignArt, x: number, y: 
     g.fillRect(x, y, w, h);
   }
   const text = art.text.toUpperCase();
-  const glyph = (ch: string, cx: number, cy: number, px: number, maxW: number) => {
-    g.font = FONT(px);
+  const script = (px: number) => `italic 600 ${px}px "Georgia", "Times New Roman", serif`;
+  const glyph = (ch: string, cx: number, cy: number, px: number, maxW: number, font = FONT) => {
+    g.font = font(px);
     const m = g.measureText(ch).width;
     if (m > maxW) {
       px = Math.floor((px * maxW) / m);
-      g.font = FONT(px);
+      g.font = font(px);
     }
     g.textAlign = 'center';
     g.textBaseline = 'middle';
@@ -384,14 +428,18 @@ function paintSign(g: CanvasRenderingContext2D, art: DecoSignArt, x: number, y: 
     if (art.glow > 0 && art.tube) {
       // The tube: the neon's own colour (opaque: it is what lights), a little paler down its middle.
       g.strokeStyle = art.colour;
-      g.lineWidth = Math.max(2, px * 0.075);
+      g.lineWidth = Math.max(2, px * (art.script ? 0.04 : 0.075));
       g.strokeText(ch, cx, cy);
       g.strokeStyle = mixHex(art.colour, '#ffffff', 0.35);
-      g.lineWidth = Math.max(1, px * 0.025);
+      g.lineWidth = Math.max(1, px * (art.script ? 0.015 : 0.025));
       g.strokeText(ch, cx, cy);
     }
   };
-  if (art.vertical) {
+  if (art.script) {
+    const split = text.indexOf(' ');
+    glyph(text.slice(0, split), x + w * 0.295, y + h * 0.55, h * 0.94, w * 0.56, script);
+    glyph(text.slice(split + 1), x + w * 0.785, y + h * 0.55, h * 0.62, w * 0.39);
+  } else if (art.vertical) {
     const letters = [...text.replace(/\s+/g, '')];
     const pitch = h / Math.max(1, letters.length);
     // As big as the widest letter allows: stacked letters fill the blade (a fin's name reads from down the street).
@@ -572,11 +620,15 @@ const SHOP_GLOW = 0.6;
  * The glow is the neon's hue normalised and deepened (its brightest channel at NEON_NIGHT), so the core keeps its colour
  * through the tone mapping instead of burning white; the coloured halo cards carry the spill.
  */
-function neonMaterial(atlas: THREE.Texture, night: THREE.UniformNode<'float', number>): THREE.MeshStandardNodeMaterial {
+const signPower = () => uniform(new THREE.Vector2(1, 1));
+
+function neonMaterial(atlas: THREE.Texture, night: THREE.UniformNode<'float', number>, power: ReturnType<typeof signPower>): THREE.MeshStandardNodeMaterial {
   const art = texture(atlas, uv());
   const vc = vertexColor();
   const glow = attribute<'vec2'>('glow', 'vec2');
-  const onSign = glow.y;
+  const onSign = glow.y.min(1);
+  // Encoded in the existing sign flag. Other lettering and all tubes stay steady.
+  const intensity = mix(mix(float(1), power.x, glow.y.sub(1).clamp()), power.y, glow.y.sub(2).clamp());
   const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.3, metalness: 0, alphaTest: 0.5 });
   m.colorNode = mix(art.rgb.mul(vc), art.rgb, onSign);
   m.opacityNode = art.a;
@@ -585,7 +637,7 @@ function neonMaterial(atlas: THREE.Texture, night: THREE.UniformNode<'float', nu
   // off, where the mips blur its thin tubes into the paint); never a panel (alpha PANEL_ALPHA).
   const tube = mix(float(1), smoothstep(0.88, 0.97, art.a), onSign);
   const letter = mix(float(1), smoothstep(PANEL_ALPHA + 0.03, PAINT_ALPHA - 0.02, art.a), onSign);
-  const lit = night.mul(NEON_NIGHT).mul(letter).mul(tube.mul(1 - FACE_GLOW).add(FACE_GLOW)).add(tube.mul(NEON_DAY));
+  const lit = night.mul(NEON_NIGHT).mul(intensity).mul(letter).mul(tube.mul(1 - FACE_GLOW).add(FACE_GLOW)).add(tube.mul(NEON_DAY));
   m.emissiveNode = hue.mul(glow.x).mul(lit);
   m.name = 'deco-neon';
   return m;
@@ -594,9 +646,11 @@ function neonMaterial(atlas: THREE.Texture, night: THREE.UniformNode<'float', nu
 const NEON_NIGHT = 2.6;
 const NEON_DAY = 0.25;
 
-function haloMaterial(atlas: THREE.Texture, night: THREE.UniformNode<'float', number>): THREE.MeshBasicNodeMaterial {
+function haloMaterial(atlas: THREE.Texture, night: THREE.UniformNode<'float', number>, power: ReturnType<typeof signPower>): THREE.MeshBasicNodeMaterial {
   const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
-  m.colorNode = vertexColor().mul(texture(atlas, uv()).r).mul(night);
+  const circuit = attribute<'float'>('signCircuit', 'float');
+  const intensity = mix(mix(float(1), power.x, circuit.clamp()), power.y, circuit.sub(1).clamp());
+  m.colorNode = vertexColor().mul(texture(atlas, uv()).r).mul(night).mul(intensity);
   m.name = 'deco-halo';
   return m;
 }
@@ -633,14 +687,29 @@ export function partGeometry(slot: DecoSlot, p: DecoPart): THREE.BufferGeometry 
 /** Slots that cast shadows (the masonry and the solid furniture; not glass, neon, halos or water). */
 const CASTS = new Set<DecoSlot>(['wall', 'metal', 'paint', 'tile', 'clay', 'foliage']);
 
+// A tile spans 256 m along Ocean Drive. On Low the near end's frames and rails shouldn't
+// bring in the far end's too. Keep one static index buffer per slot and trim either end.
+const NORTH_DETAIL = 1;
+const SOUTH_DETAIL = 2;
+
 interface HeroBatch {
-  centres: [number, number][];
-  detail: boolean;
+  centres: [number, number, number][];
+  detail: number;
   ornaments: THREE.InstancedMesh[];
-  meshes: { mesh: THREE.Mesh; base: number; all: number }[];
+  // Plain site meshes (including SoundScape) have a single base range starting at zero.
+  meshes: { mesh: THREE.Mesh; base: number; baseStart?: number; all: number }[];
+}
+
+function drawDetail(batch: HeroBatch): void {
+  for (const { mesh, base, baseStart = 0, all } of batch.meshes) {
+    const start = batch.detail & NORTH_DETAIL ? 0 : baseStart;
+    const end = batch.detail & SOUTH_DETAIL ? all : baseStart + base;
+    mesh.geometry.setDrawRange(start, end - start);
+  }
 }
 
 export class DecoHeroesView {
+  private readonly circuits = signPower();
   readonly group = new THREE.Group();
   /** Resolves when every hero is built (or the view was disposed first). */
   readonly ready: Promise<void>;
@@ -695,10 +764,12 @@ export class DecoHeroesView {
       if (!builder) {
         builder = new DecoBuilder();
         builders.set(tile, builder);
-        this.batches.set(tile, { centres: [], detail: true, ornaments: [], meshes: [] });
+        this.batches.set(tile, { centres: [], detail: NORTH_DETAIL | SOUTH_DETAIL, ornaments: [], meshes: [] });
       }
+      const c = fp.outline.reduce((s, [x, z]) => [s[0] + x / fp.outline.length, s[1] + z / fp.outline.length], [0, 0]);
+      const leadingDetail = this.ctx.tier === 'low' && !!opts.tileById && c[1]! < tileCentre(tile).z;
       // A face at a time, pausing whenever a slice has run 6 ms, so no frame waits on a whole hotel.
-      const steps = builder.addSteps(r, fp.outline, { atlas: atlas ?? PLAIN_ATLAS, halos: true, haloGain: this.ctx.bloom ? 0.6 : 1, ...(opts.groundY ? { groundY: opts.groundY } : {}) });
+      const steps = builder.addSteps(r, fp.outline, { leadingDetail, atlas: atlas ?? PLAIN_ATLAS, halos: true, haloGain: this.ctx.bloom ? 0.6 : 1, ...(opts.groundY ? { groundY: opts.groundY } : {}) });
       while (!steps.next().done) {
         if (performance.now() - slice < 6) continue;
         await pause();
@@ -706,8 +777,7 @@ export class DecoHeroesView {
         slice = performance.now();
       }
       if (opts.groundY) for (const [x, z] of fp.outline) ground = Math.min(ground, opts.groundY(x, z));
-      const c = fp.outline.reduce((s, [x, z]) => [s[0] + x / fp.outline.length, s[1] + z / fp.outline.length], [0, 0]);
-      this.batches.get(tile)!.centres.push([c[0]!, c[1]!]);
+      this.batches.get(tile)!.centres.push([c[0]!, c[1]!, leadingDetail ? NORTH_DETAIL : SOUTH_DETAIL]);
       count++;
     }
     // The rest (merging, the sign atlas, buffers, the materials' first compile) is split by pauses too, and the meshes
@@ -738,8 +808,8 @@ export class DecoHeroesView {
       metal: () => kit.material('metal'),
       tile: () => own(tileMaterial(kit.material('tile'), kit.night)),
       paint: () => kit.material('paint'),
-      neon: () => own(neonMaterial(tex, kit.night)),
-      halo: () => own(haloMaterial(tex, kit.night)),
+      neon: () => own(neonMaterial(tex, kit.night, this.circuits)),
+      halo: () => own(haloMaterial(tex, kit.night, this.circuits)),
       water: () => own(waterMaterial(kit.night)),
       clay: () => own(new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.83 })),
       foliage: () => own(new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.8 })),
@@ -772,7 +842,7 @@ export class DecoHeroesView {
         mesh.matrixAutoUpdate = false;
         if (slot === 'halo') mesh.renderOrder = 3;
         if (slot === 'water') mesh.renderOrder = 1;
-        batch.meshes.push({ mesh, base: p.baseCount, all: p.index.length });
+        batch.meshes.push({ mesh, base: p.baseCount, baseStart: p.baseStart, all: p.index.length });
         this.triangles += p.index.length / 3;
         holder.add(mesh);
       }
@@ -803,10 +873,8 @@ export class DecoHeroesView {
     }
     for (const [tile, builder] of builders) {
       const batch = this.batches.get(tile)!;
-      for (const { mesh, base, all } of batch.meshes) {
-        mesh.geometry.setDrawRange(0, batch.detail ? all : base);
-        this.group.add(mesh);
-      }
+      drawDetail(batch);
+      for (const { mesh } of batch.meshes) this.group.add(mesh);
       if (builder.palms.length && this.ctx.models) await this.instanceProps(tile, builder.palms, this.ctx.models);
       if (this.disposed) return;
       if (this.ctx.models) for (const id of new Set(builder.ornaments.map((p) => p.id))) {
@@ -891,7 +959,7 @@ export class DecoHeroesView {
       inst.receiveShadow = true;
       if (model) {
         const batch = this.batches.get(tile)!;
-        inst.visible = batch.detail;
+        inst.visible = !!batch.detail;
         batch.ornaments.push(inst);
       }
       this.instances.push(inst);
@@ -950,19 +1018,23 @@ export class DecoHeroesView {
   }
 
   update(camX: number, camZ: number): void {
+    if (this.ctx.roomTick) {
+      const tick = this.ctx.roomTick();
+      this.circuits.value.set(legacySignPower(1, tick), legacySignPower(2, tick));
+    }
     const limit = DETAIL_RANGE[this.ctx.tier] ** 2;
     for (const batch of this.batches.values()) {
-      let near = false;
-      for (const [x, z] of batch.centres) {
+      let near = 0;
+      for (const [x, z, side] of batch.centres) {
         if ((x - camX) ** 2 + (z - camZ) ** 2 < limit) {
-          near = true;
-          break;
+          near |= side;
+          if (near === (NORTH_DETAIL | SOUTH_DETAIL)) break;
         }
       }
       if (near === batch.detail) continue;
       batch.detail = near;
-      for (const ornament of batch.ornaments) ornament.visible = near;
-      for (const m of batch.meshes) m.mesh.geometry.setDrawRange(0, near ? m.all : m.base);
+      for (const ornament of batch.ornaments) ornament.visible = !!near;
+      drawDetail(batch);
     }
   }
 
