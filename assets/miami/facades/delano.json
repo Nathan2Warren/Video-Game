@@ -1,0 +1,3227 @@
+{
+  "key": "delano",
+  "buildingId": "sb-w263592326",
+  "frame": "packet-local",
+  "gameName": "The Delayno",
+  "floors": 12,
+  "groundM": 5.42,
+  "floorToFloorM": 2.85,
+  "parapetM": 0.69,
+  "windowPattern": "punched",
+  "colours": {
+    "wall": "#f5f5f1",
+    "trim": "#fffefb",
+    "accent": "#5b6567",
+    "accent2": "#eeeeea",
+    "glass": "#576369",
+    "frame": "#c5c9c7",
+    "porch": "#e3ddd1",
+    "base": "#d3d0c8"
+  },
+  "groundUse": "lobby",
+  "litShare": 0.19,
+  "wash": {
+    "colour": "#fef9f2",
+    "strength": 0.86
+  },
+  "rooftop": {
+    "units": 2,
+    "bulkhead": [
+      274.9,
+      -1936.5
+    ]
+  },
+  "faces": [
+    {
+      "edge": 11,
+      "bays": [
+        {
+          "w": 0,
+          "windows": [
+            "pair",
+            "triple"
+          ],
+          "windowW": 2.86,
+          "windowH": 1.55
+        },
+        {
+          "w": 0,
+          "windows": [
+            "shopfront",
+            "pair"
+          ],
+          "windowW": 2.1,
+          "windowH": 1.55,
+          "top": 37.98
+        }
+      ],
+      "features": [
+        {
+          "type": "eyebrow",
+          "y": [
+            7.9,
+            10.75,
+            13.6,
+            16.45,
+            19.3,
+            22.15,
+            25.0,
+            27.85,
+            30.7,
+            33.55,
+            36.4
+          ],
+          "out": 0.34,
+          "thick": 0.16,
+          "colour": "trim",
+          "u0": 0,
+          "u1": 3.44,
+          "wrap": 0.38
+        },
+        {
+          "type": "band",
+          "y0": 37.83,
+          "y1": 37.98,
+          "out": 0.11,
+          "colour": "trim",
+          "u0": 4.08
+        }
+      ]
+    },
+    {
+      "edge": 5,
+      "bays": [
+        {
+          "w": 0,
+          "windows": [
+            "shopfront",
+            "pair",
+            "pair",
+            "pair",
+            "pair",
+            "pair",
+            "pair",
+            "pair",
+            "pair",
+            "pair",
+            "pair",
+            "none"
+          ],
+          "windowW": 2.03,
+          "windowH": 1.55,
+          "top": 35.95,
+          "setback": 1.75
+        },
+        {
+          "w": 0,
+          "windows": [
+            "single",
+            "triple",
+            "triple",
+            "triple",
+            "triple",
+            "triple",
+            "triple",
+            "triple",
+            "triple",
+            "triple",
+            "triple",
+            "none"
+          ],
+          "windowW": 2.83,
+          "windowH": 1.55,
+          "top": 34.8,
+          "setback": 2.5
+        }
+      ],
+      "features": [
+        {
+          "type": "eyebrow",
+          "y": [
+            7.9,
+            10.75,
+            13.6,
+            16.45,
+            19.3,
+            22.15,
+            25.0,
+            27.85,
+            30.7,
+            33.55
+          ],
+          "out": 0.34,
+          "thick": 0.16,
+          "colour": "trim",
+          "u0": 4.79,
+          "u1": 8.23,
+          "wrap": 0.38
+        },
+        {
+          "type": "band",
+          "y0": 34.59,
+          "y1": 34.81,
+          "out": 0.12,
+          "colour": "trim",
+          "u0": 4.12
+        },
+        {
+          "type": "band",
+          "y0": 35.73,
+          "y1": 35.94,
+          "out": 0.13,
+          "colour": "trim",
+          "u1": 4.12
+        }
+      ]
+    },
+    {
+      "edge": 13,
+      "bays": [
+        {
+          "w": 0,
+          "windows": [
+            "shopfront",
+            "triple"
+          ],
+          "windowW": 2.62,
+          "windowH": 1.65,
+          "top": 39.34
+        }
+      ],
+      "features": [
+        {
+          "type": "band",
+          "y0": 39.1,
+          "y1": 39.34,
+          "out": 0.15,
+          "colour": "trim"
+        }
+      ]
+    },
+    {
+      "edge": 3,
+      "bays": [
+        {
+          "w": 0,
+          "windows": [
+            "shopfront",
+            "triple"
+          ],
+          "windowW": 2.31,
+          "windowH": 1.65,
+          "top": 39.27
+        }
+      ],
+      "features": [
+        {
+          "type": "band",
+          "y0": 39.03,
+          "y1": 39.27,
+          "out": 0.15,
+          "colour": "trim"
+        }
+      ]
+    },
+    {
+      "edge": 15,
+      "bays": [
+        {
+          "w": 0,
+          "windows": [
+            "shopfront",
+            "single"
+          ],
+          "windowW": 1.2,
+          "windowH": 1.55,
+          "top": 45.88
+        }
+      ],
+      "features": [
+        {
+          "type": "band",
+          "y0": 44.95,
+          "y1": 45.24,
+          "out": 0.29,
+          "colour": "trim"
+        },
+        {
+          "type": "band",
+          "y0": 45.82,
+          "y1": 45.96,
+          "out": 0.12,
+          "colour": "trim"
+        }
+      ]
+    },
+    {
+      "edge": 1,
+      "bays": [
+        {
+          "w": 0,
+          "windows": [
+            "shopfront",
+            "single"
+          ],
+          "windowW": 1.32,
+          "windowH": 1.55,
+          "top": 45.88
+        }
+      ],
+      "features": [
+        {
+          "type": "band",
+          "y0": 44.95,
+          "y1": 45.24,
+          "out": 0.29,
+          "colour": "trim"
+        },
+        {
+          "type": "band",
+          "y0": 45.82,
+          "y1": 45.96,
+          "out": 0.12,
+          "colour": "trim"
+        }
+      ]
+    },
+    {
+      "edge": 17,
+      "bays": [
+        {
+          "w": 0,
+          "windows": [
+            "door",
+            "none"
+          ],
+          "top": 45.87
+        }
+      ],
+      "service": false,
+      "features": [
+        {
+          "type": "fin",
+          "u": 0.53,
+          "w": 0.31,
+          "out": 0.68,
+          "y0": 5.46,
+          "y1": 49.08,
+          "closed": true,
+          "colour": "trim"
+        },
+        {
+          "type": "band",
+          "y0": 44.96,
+          "y1": 45.23,
+          "out": 0.3,
+          "colour": "trim"
+        }
+      ]
+    },
+    {
+      "edge": 2,
+      "bays": [
+        {
+          "w": 0,
+          "windows": "none",
+          "top": 45.89
+        }
+      ],
+      "features": [
+        {
+          "type": "sign",
+          "u": 1.94,
+          "y": 42.7,
+          "w": 3.1,
+          "h": 0.55,
+          "sign": {
+            "text": "THE DELAYNO",
+            "colour": "accent",
+            "glow": 0
+          }
+        },
+        {
+          "type": "band",
+          "y0": 44.95,
+          "y1": 45.25,
+          "out": 0.29,
+          "colour": "trim"
+        }
+      ]
+    },
+    {
+      "edge": 14,
+      "bays": [
+        {
+          "w": 0,
+          "windows": "none",
+          "top": 45.91
+        }
+      ],
+      "features": [
+        {
+          "type": "sign",
+          "u": -0.91,
+          "y": 42.7,
+          "w": 3.1,
+          "h": 0.55,
+          "sign": {
+            "text": "THE DELAYNO",
+            "colour": "accent",
+            "glow": 0
+          }
+        },
+        {
+          "type": "band",
+          "y0": 44.95,
+          "y1": 45.25,
+          "out": 0.29,
+          "colour": "trim"
+        }
+      ]
+    },
+    {
+      "edge": [
+        0,
+        16
+      ],
+      "bays": [
+        {
+          "w": 0,
+          "windows": "none",
+          "top": 45.9
+        }
+      ],
+      "features": [
+        {
+          "type": "band",
+          "y0": 44.96,
+          "y1": 45.24,
+          "out": 0.29,
+          "colour": "trim"
+        }
+      ]
+    },
+    {
+      "edge": [
+        4,
+        12
+      ],
+      "bays": [
+        {
+          "w": 0,
+          "windows": "none",
+          "top": 39.26
+        }
+      ]
+    },
+    {
+      "edge": 6,
+      "bays": [
+        {
+          "w": 0,
+          "windows": "none"
+        }
+      ],
+      "features": [
+        {
+          "type": "band",
+          "y0": 5.22,
+          "y1": 5.39,
+          "out": 0.19,
+          "colour": "trim"
+        },
+        {
+          "type": "band",
+          "u0": 4.07,
+          "u1": 5.98,
+          "y0": 6.42,
+          "y1": 7.78,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 4.07,
+          "u1": 5.98,
+          "y0": 9.27,
+          "y1": 10.63,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 4.07,
+          "u1": 5.98,
+          "y0": 12.12,
+          "y1": 13.48,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 4.07,
+          "u1": 5.98,
+          "y0": 14.97,
+          "y1": 16.33,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 4.07,
+          "u1": 5.98,
+          "y0": 17.82,
+          "y1": 19.18,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 4.07,
+          "u1": 5.98,
+          "y0": 20.67,
+          "y1": 22.03,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 4.07,
+          "u1": 5.98,
+          "y0": 23.52,
+          "y1": 24.88,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 4.07,
+          "u1": 5.98,
+          "y0": 26.37,
+          "y1": 27.73,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 4.07,
+          "u1": 5.98,
+          "y0": 29.22,
+          "y1": 30.58,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 4.07,
+          "u1": 5.98,
+          "y0": 32.07,
+          "y1": 33.43,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 9.01,
+          "u1": 10.56,
+          "y0": 6.42,
+          "y1": 7.78,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 9.01,
+          "u1": 10.56,
+          "y0": 9.27,
+          "y1": 10.63,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 9.01,
+          "u1": 10.56,
+          "y0": 12.12,
+          "y1": 13.48,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 9.01,
+          "u1": 10.56,
+          "y0": 14.97,
+          "y1": 16.33,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 9.01,
+          "u1": 10.56,
+          "y0": 17.82,
+          "y1": 19.18,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 9.01,
+          "u1": 10.56,
+          "y0": 20.67,
+          "y1": 22.03,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 9.01,
+          "u1": 10.56,
+          "y0": 23.52,
+          "y1": 24.88,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 9.01,
+          "u1": 10.56,
+          "y0": 26.37,
+          "y1": 27.73,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 9.01,
+          "u1": 10.56,
+          "y0": 29.22,
+          "y1": 30.58,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 9.01,
+          "u1": 10.56,
+          "y0": 32.07,
+          "y1": 33.43,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 13.73,
+          "u1": 15.9,
+          "y0": 6.42,
+          "y1": 7.78,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 13.73,
+          "u1": 15.9,
+          "y0": 9.27,
+          "y1": 10.63,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 13.73,
+          "u1": 15.9,
+          "y0": 12.12,
+          "y1": 13.48,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 13.73,
+          "u1": 15.9,
+          "y0": 14.97,
+          "y1": 16.33,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 13.73,
+          "u1": 15.9,
+          "y0": 17.82,
+          "y1": 19.18,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 13.73,
+          "u1": 15.9,
+          "y0": 20.67,
+          "y1": 22.03,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 13.73,
+          "u1": 15.9,
+          "y0": 23.52,
+          "y1": 24.88,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 13.73,
+          "u1": 15.9,
+          "y0": 26.37,
+          "y1": 27.73,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 13.73,
+          "u1": 15.9,
+          "y0": 29.22,
+          "y1": 30.58,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 13.73,
+          "u1": 15.9,
+          "y0": 32.07,
+          "y1": 33.43,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 21.06,
+          "u1": 22.26,
+          "y0": 6.42,
+          "y1": 7.78,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 21.06,
+          "u1": 22.26,
+          "y0": 9.27,
+          "y1": 10.63,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 21.06,
+          "u1": 22.26,
+          "y0": 12.12,
+          "y1": 13.48,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 21.06,
+          "u1": 22.26,
+          "y0": 14.97,
+          "y1": 16.33,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 21.06,
+          "u1": 22.26,
+          "y0": 17.82,
+          "y1": 19.18,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 21.06,
+          "u1": 22.26,
+          "y0": 20.67,
+          "y1": 22.03,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 21.06,
+          "u1": 22.26,
+          "y0": 23.52,
+          "y1": 24.88,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 21.06,
+          "u1": 22.26,
+          "y0": 26.37,
+          "y1": 27.73,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 21.06,
+          "u1": 22.26,
+          "y0": 29.22,
+          "y1": 30.58,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 21.06,
+          "u1": 22.26,
+          "y0": 32.07,
+          "y1": 33.43,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 26.23,
+          "u1": 28.71,
+          "y0": 6.42,
+          "y1": 7.78,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 26.23,
+          "u1": 28.71,
+          "y0": 9.27,
+          "y1": 10.63,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 26.23,
+          "u1": 28.71,
+          "y0": 12.12,
+          "y1": 13.48,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 26.23,
+          "u1": 28.71,
+          "y0": 14.97,
+          "y1": 16.33,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 26.23,
+          "u1": 28.71,
+          "y0": 17.82,
+          "y1": 19.18,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 26.23,
+          "u1": 28.71,
+          "y0": 20.67,
+          "y1": 22.03,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 26.23,
+          "u1": 28.71,
+          "y0": 23.52,
+          "y1": 24.88,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 26.23,
+          "u1": 28.71,
+          "y0": 26.37,
+          "y1": 27.73,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 26.23,
+          "u1": 28.71,
+          "y0": 29.22,
+          "y1": 30.58,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 26.23,
+          "u1": 28.71,
+          "y0": 32.07,
+          "y1": 33.43,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 33.91,
+          "u1": 35.38,
+          "y0": 6.42,
+          "y1": 7.78,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 33.91,
+          "u1": 35.38,
+          "y0": 9.27,
+          "y1": 10.63,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 33.91,
+          "u1": 35.38,
+          "y0": 12.12,
+          "y1": 13.48,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 33.91,
+          "u1": 35.38,
+          "y0": 14.97,
+          "y1": 16.33,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 33.91,
+          "u1": 35.38,
+          "y0": 17.82,
+          "y1": 19.18,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 33.91,
+          "u1": 35.38,
+          "y0": 20.67,
+          "y1": 22.03,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 33.91,
+          "u1": 35.38,
+          "y0": 23.52,
+          "y1": 24.88,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 33.91,
+          "u1": 35.38,
+          "y0": 26.37,
+          "y1": 27.73,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 33.91,
+          "u1": 35.38,
+          "y0": 29.22,
+          "y1": 30.58,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 33.91,
+          "u1": 35.38,
+          "y0": 32.07,
+          "y1": 33.43,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 39.55,
+          "u1": 41.66,
+          "y0": 6.42,
+          "y1": 7.78,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 39.55,
+          "u1": 41.66,
+          "y0": 9.27,
+          "y1": 10.63,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 39.55,
+          "u1": 41.66,
+          "y0": 12.12,
+          "y1": 13.48,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 39.55,
+          "u1": 41.66,
+          "y0": 14.97,
+          "y1": 16.33,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 39.55,
+          "u1": 41.66,
+          "y0": 17.82,
+          "y1": 19.18,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 39.55,
+          "u1": 41.66,
+          "y0": 20.67,
+          "y1": 22.03,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 39.55,
+          "u1": 41.66,
+          "y0": 23.52,
+          "y1": 24.88,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 39.55,
+          "u1": 41.66,
+          "y0": 26.37,
+          "y1": 27.73,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 39.55,
+          "u1": 41.66,
+          "y0": 29.22,
+          "y1": 30.58,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 39.55,
+          "u1": 41.66,
+          "y0": 32.07,
+          "y1": 33.43,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 46.16,
+          "u1": 48.28,
+          "y0": 6.42,
+          "y1": 7.78,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 46.16,
+          "u1": 48.28,
+          "y0": 9.27,
+          "y1": 10.63,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 46.16,
+          "u1": 48.28,
+          "y0": 12.12,
+          "y1": 13.48,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 46.16,
+          "u1": 48.28,
+          "y0": 14.97,
+          "y1": 16.33,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 46.16,
+          "u1": 48.28,
+          "y0": 17.82,
+          "y1": 19.18,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 46.16,
+          "u1": 48.28,
+          "y0": 20.67,
+          "y1": 22.03,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 46.16,
+          "u1": 48.28,
+          "y0": 23.52,
+          "y1": 24.88,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 46.16,
+          "u1": 48.28,
+          "y0": 26.37,
+          "y1": 27.73,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 46.16,
+          "u1": 48.28,
+          "y0": 29.22,
+          "y1": 30.58,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 46.16,
+          "u1": 48.28,
+          "y0": 32.07,
+          "y1": 33.43,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 54.02,
+          "u1": 55.97,
+          "y0": 6.42,
+          "y1": 7.78,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 54.02,
+          "u1": 55.97,
+          "y0": 9.27,
+          "y1": 10.63,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 54.02,
+          "u1": 55.97,
+          "y0": 12.12,
+          "y1": 13.48,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 54.02,
+          "u1": 55.97,
+          "y0": 14.97,
+          "y1": 16.33,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 54.02,
+          "u1": 55.97,
+          "y0": 17.82,
+          "y1": 19.18,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 54.02,
+          "u1": 55.97,
+          "y0": 20.67,
+          "y1": 22.03,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 54.02,
+          "u1": 55.97,
+          "y0": 23.52,
+          "y1": 24.88,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 54.02,
+          "u1": 55.97,
+          "y0": 26.37,
+          "y1": 27.73,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 54.02,
+          "u1": 55.97,
+          "y0": 29.22,
+          "y1": 30.58,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 54.02,
+          "u1": 55.97,
+          "y0": 32.07,
+          "y1": 33.43,
+          "out": 0.01,
+          "colour": "accent"
+        }
+      ]
+    },
+    {
+      "edge": 10,
+      "bays": [
+        {
+          "w": 21.1,
+          "windows": "none"
+        },
+        {
+          "w": 0,
+          "windows": [
+            "wide",
+            "wide"
+          ],
+          "windowW": 3.06,
+          "windowH": 1.55
+        },
+        {
+          "w": 0,
+          "windows": [
+            "wide",
+            "wide"
+          ],
+          "windowW": 3.06,
+          "windowH": 1.55
+        },
+        {
+          "w": 0,
+          "windows": [
+            "wide",
+            "wide"
+          ],
+          "windowW": 3.06,
+          "windowH": 1.55
+        },
+        {
+          "w": 0,
+          "windows": [
+            "wide",
+            "wide"
+          ],
+          "windowW": 3.06,
+          "windowH": 1.55
+        },
+        {
+          "w": 13.62,
+          "windows": "none"
+        },
+        {
+          "w": 0,
+          "windows": [
+            "wide",
+            "wide"
+          ],
+          "windowW": 2.73,
+          "windowH": 1.55
+        }
+      ],
+      "features": [
+        {
+          "type": "band",
+          "y0": 5.22,
+          "y1": 5.39,
+          "out": 0.19,
+          "colour": "trim"
+        },
+        {
+          "type": "band",
+          "u0": 6.56,
+          "u1": 7.85,
+          "y0": 6.42,
+          "y1": 7.78,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 6.56,
+          "u1": 7.85,
+          "y0": 9.27,
+          "y1": 10.63,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 6.56,
+          "u1": 7.85,
+          "y0": 12.12,
+          "y1": 13.48,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 6.56,
+          "u1": 7.85,
+          "y0": 14.97,
+          "y1": 16.33,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 6.56,
+          "u1": 7.85,
+          "y0": 17.82,
+          "y1": 19.18,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 6.56,
+          "u1": 7.85,
+          "y0": 20.67,
+          "y1": 22.03,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 6.56,
+          "u1": 7.85,
+          "y0": 23.52,
+          "y1": 24.88,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 6.56,
+          "u1": 7.85,
+          "y0": 26.37,
+          "y1": 27.73,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 6.56,
+          "u1": 7.85,
+          "y0": 29.22,
+          "y1": 30.58,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 6.56,
+          "u1": 7.85,
+          "y0": 32.07,
+          "y1": 33.43,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 9.82,
+          "u1": 10.88,
+          "y0": 6.42,
+          "y1": 7.78,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 9.82,
+          "u1": 10.88,
+          "y0": 9.27,
+          "y1": 10.63,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 9.82,
+          "u1": 10.88,
+          "y0": 12.12,
+          "y1": 13.48,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 9.82,
+          "u1": 10.88,
+          "y0": 14.97,
+          "y1": 16.33,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 9.82,
+          "u1": 10.88,
+          "y0": 17.82,
+          "y1": 19.18,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 9.82,
+          "u1": 10.88,
+          "y0": 20.67,
+          "y1": 22.03,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 9.82,
+          "u1": 10.88,
+          "y0": 23.52,
+          "y1": 24.88,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 9.82,
+          "u1": 10.88,
+          "y0": 26.37,
+          "y1": 27.73,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 9.82,
+          "u1": 10.88,
+          "y0": 29.22,
+          "y1": 30.58,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 9.82,
+          "u1": 10.88,
+          "y0": 32.07,
+          "y1": 33.43,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 13.27,
+          "u1": 14.39,
+          "y0": 6.42,
+          "y1": 7.78,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 13.27,
+          "u1": 14.39,
+          "y0": 9.27,
+          "y1": 10.63,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 13.27,
+          "u1": 14.39,
+          "y0": 12.12,
+          "y1": 13.48,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 13.27,
+          "u1": 14.39,
+          "y0": 14.97,
+          "y1": 16.33,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 13.27,
+          "u1": 14.39,
+          "y0": 17.82,
+          "y1": 19.18,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 13.27,
+          "u1": 14.39,
+          "y0": 20.67,
+          "y1": 22.03,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 13.27,
+          "u1": 14.39,
+          "y0": 23.52,
+          "y1": 24.88,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 13.27,
+          "u1": 14.39,
+          "y0": 26.37,
+          "y1": 27.73,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 13.27,
+          "u1": 14.39,
+          "y0": 29.22,
+          "y1": 30.58,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 13.27,
+          "u1": 14.39,
+          "y0": 32.07,
+          "y1": 33.43,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 45.75,
+          "u1": 46.59,
+          "y0": 6.42,
+          "y1": 7.78,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 45.75,
+          "u1": 46.59,
+          "y0": 9.27,
+          "y1": 10.63,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 45.75,
+          "u1": 46.59,
+          "y0": 12.12,
+          "y1": 13.48,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 45.75,
+          "u1": 46.59,
+          "y0": 14.97,
+          "y1": 16.33,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 45.75,
+          "u1": 46.59,
+          "y0": 17.82,
+          "y1": 19.18,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 45.75,
+          "u1": 46.59,
+          "y0": 20.67,
+          "y1": 22.03,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 45.75,
+          "u1": 46.59,
+          "y0": 23.52,
+          "y1": 24.88,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 45.75,
+          "u1": 46.59,
+          "y0": 26.37,
+          "y1": 27.73,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 45.75,
+          "u1": 46.59,
+          "y0": 29.22,
+          "y1": 30.58,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 45.75,
+          "u1": 46.59,
+          "y0": 32.07,
+          "y1": 33.43,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 49.06,
+          "u1": 50.22,
+          "y0": 6.42,
+          "y1": 7.78,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 49.06,
+          "u1": 50.22,
+          "y0": 9.27,
+          "y1": 10.63,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 49.06,
+          "u1": 50.22,
+          "y0": 12.12,
+          "y1": 13.48,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 49.06,
+          "u1": 50.22,
+          "y0": 14.97,
+          "y1": 16.33,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 49.06,
+          "u1": 50.22,
+          "y0": 17.82,
+          "y1": 19.18,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 49.06,
+          "u1": 50.22,
+          "y0": 20.67,
+          "y1": 22.03,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 49.06,
+          "u1": 50.22,
+          "y0": 23.52,
+          "y1": 24.88,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 49.06,
+          "u1": 50.22,
+          "y0": 26.37,
+          "y1": 27.73,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 49.06,
+          "u1": 50.22,
+          "y0": 29.22,
+          "y1": 30.58,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 49.06,
+          "u1": 50.22,
+          "y0": 32.07,
+          "y1": 33.43,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "eyebrow",
+          "y": [
+            7.9,
+            10.75,
+            13.6,
+            16.45,
+            19.3,
+            22.15,
+            25.0,
+            27.85,
+            30.7,
+            33.55,
+            36.4
+          ],
+          "out": 0.24,
+          "thick": 0.12,
+          "colour": "trim",
+          "u0": 57.54,
+          "u1": 61.85
+        }
+      ]
+    },
+    {
+      "edge": [
+        8,
+        7
+      ],
+      "bays": [
+        {
+          "w": 0,
+          "windows": "none"
+        }
+      ]
+    },
+    {
+      "edge": 9,
+      "bays": [
+        {
+          "w": 0,
+          "windows": [
+            "shopfront",
+            "pair"
+          ],
+          "windowW": 3.57,
+          "windowH": 1.55
+        },
+        {
+          "w": 0,
+          "windows": [
+            "shopfront",
+            "none"
+          ]
+        },
+        {
+          "w": 0,
+          "windows": [
+            "door",
+            "wide"
+          ],
+          "windowW": 3.4,
+          "windowH": 2.03
+        },
+        {
+          "w": 0,
+          "windows": [
+            "shopfront",
+            "pair"
+          ],
+          "windowW": 2.29,
+          "windowH": 1.55
+        },
+        {
+          "w": 0,
+          "windows": [
+            "shopfront",
+            "none"
+          ]
+        }
+      ],
+      "features": [
+        {
+          "type": "band",
+          "u0": 6.66,
+          "u1": 9.14,
+          "y0": 6.42,
+          "y1": 7.78,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 6.66,
+          "u1": 9.14,
+          "y0": 9.27,
+          "y1": 10.63,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 6.66,
+          "u1": 9.14,
+          "y0": 12.12,
+          "y1": 13.48,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 6.66,
+          "u1": 9.14,
+          "y0": 14.97,
+          "y1": 16.33,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 6.66,
+          "u1": 9.14,
+          "y0": 17.82,
+          "y1": 19.18,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 6.66,
+          "u1": 9.14,
+          "y0": 20.67,
+          "y1": 22.03,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 6.66,
+          "u1": 9.14,
+          "y0": 23.52,
+          "y1": 24.88,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 6.66,
+          "u1": 9.14,
+          "y0": 26.37,
+          "y1": 27.73,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 6.66,
+          "u1": 9.14,
+          "y0": 29.22,
+          "y1": 30.58,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 6.66,
+          "u1": 9.14,
+          "y0": 32.07,
+          "y1": 33.43,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 6.66,
+          "u1": 9.14,
+          "y0": 34.92,
+          "y1": 36.28,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 22.61,
+          "u1": 24.7,
+          "y0": 6.42,
+          "y1": 7.78,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 22.61,
+          "u1": 24.7,
+          "y0": 9.27,
+          "y1": 10.63,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 22.61,
+          "u1": 24.7,
+          "y0": 12.12,
+          "y1": 13.48,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 22.61,
+          "u1": 24.7,
+          "y0": 14.97,
+          "y1": 16.33,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 22.61,
+          "u1": 24.7,
+          "y0": 17.82,
+          "y1": 19.18,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 22.61,
+          "u1": 24.7,
+          "y0": 20.67,
+          "y1": 22.03,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 22.61,
+          "u1": 24.7,
+          "y0": 23.52,
+          "y1": 24.88,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 22.61,
+          "u1": 24.7,
+          "y0": 26.37,
+          "y1": 27.73,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 22.61,
+          "u1": 24.7,
+          "y0": 29.22,
+          "y1": 30.58,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 22.61,
+          "u1": 24.7,
+          "y0": 32.07,
+          "y1": 33.43,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "u0": 22.61,
+          "u1": 24.7,
+          "y0": 34.92,
+          "y1": 36.28,
+          "out": 0.01,
+          "colour": "accent"
+        },
+        {
+          "type": "band",
+          "y0": 5.42,
+          "y1": 6.26,
+          "out": 1.28,
+          "colour": "trim",
+          "u0": 10.48,
+          "u1": 15.8
+        },
+        {
+          "type": "band",
+          "y0": 8.27,
+          "y1": 9.11,
+          "out": 1.28,
+          "colour": "trim",
+          "u0": 10.48,
+          "u1": 15.8
+        },
+        {
+          "type": "band",
+          "y0": 11.12,
+          "y1": 11.96,
+          "out": 1.28,
+          "colour": "trim",
+          "u0": 10.48,
+          "u1": 15.8
+        },
+        {
+          "type": "band",
+          "y0": 13.97,
+          "y1": 14.81,
+          "out": 1.28,
+          "colour": "trim",
+          "u0": 10.48,
+          "u1": 15.8
+        },
+        {
+          "type": "band",
+          "y0": 16.82,
+          "y1": 17.66,
+          "out": 1.28,
+          "colour": "trim",
+          "u0": 10.48,
+          "u1": 15.8
+        },
+        {
+          "type": "band",
+          "y0": 19.67,
+          "y1": 20.51,
+          "out": 1.28,
+          "colour": "trim",
+          "u0": 10.48,
+          "u1": 15.8
+        },
+        {
+          "type": "band",
+          "y0": 22.52,
+          "y1": 23.36,
+          "out": 1.28,
+          "colour": "trim",
+          "u0": 10.48,
+          "u1": 15.8
+        },
+        {
+          "type": "band",
+          "y0": 25.37,
+          "y1": 26.21,
+          "out": 1.28,
+          "colour": "trim",
+          "u0": 10.48,
+          "u1": 15.8
+        },
+        {
+          "type": "band",
+          "y0": 28.22,
+          "y1": 29.06,
+          "out": 1.28,
+          "colour": "trim",
+          "u0": 10.48,
+          "u1": 15.8
+        },
+        {
+          "type": "band",
+          "y0": 31.07,
+          "y1": 31.91,
+          "out": 1.28,
+          "colour": "trim",
+          "u0": 10.48,
+          "u1": 15.8
+        },
+        {
+          "type": "band",
+          "y0": 33.92,
+          "y1": 34.76,
+          "out": 1.28,
+          "colour": "trim",
+          "u0": 10.48,
+          "u1": 15.8
+        },
+        {
+          "type": "awning",
+          "u0": 0.92,
+          "u1": 10.67,
+          "y": 4.38,
+          "out": 2.94,
+          "drop": 0.97,
+          "colour": "trim"
+        },
+        {
+          "type": "awning",
+          "u0": 15.54,
+          "u1": 25.4,
+          "y": 4.38,
+          "out": 2.94,
+          "drop": 0.97,
+          "colour": "trim"
+        }
+      ]
+    }
+  ],
+  "volumes": [
+    {
+      "outline": [
+        [
+          230.63,
+          -1936.67
+        ],
+        [
+          230.78,
+          -1932.26
+        ],
+        [
+          240.88,
+          -1932.61
+        ],
+        [
+          240.73,
+          -1937.02
+        ]
+      ],
+      "floors": 15,
+      "windows": "none",
+      "rooftop": {
+        "units": 0,
+        "bulkhead": false
+      }
+    },
+    {
+      "outline": [
+        [
+          231.83,
+          -1939.94
+        ],
+        [
+          232.19,
+          -1929.42
+        ],
+        [
+          244.88,
+          -1929.85
+        ],
+        [
+          244.52,
+          -1940.37
+        ]
+      ],
+      "floors": 12,
+      "windows": "none",
+      "rooftop": {
+        "units": 0,
+        "bulkhead": false
+      },
+      "parapetM": 2.41
+    },
+    {
+      "outline": [
+        [
+          230.08,
+          -1934.88
+        ],
+        [
+          230.1,
+          -1934.18
+        ],
+        [
+          231.21,
+          -1934.22
+        ],
+        [
+          231.19,
+          -1934.92
+        ]
+      ],
+      "floors": 15,
+      "windows": "none",
+      "rooftop": {
+        "units": 0,
+        "bulkhead": false
+      },
+      "parapetM": 3.15,
+      "tower": true
+    },
+    {
+      "outline": [
+        [
+          234.67,
+          -1932.99
+        ],
+        [
+          234.69,
+          -1932.21
+        ],
+        [
+          235.61,
+          -1931.33
+        ],
+        [
+          235.58,
+          -1932.11
+        ]
+      ],
+      "floors": 15,
+      "windows": "none",
+      "rooftop": {
+        "units": 0,
+        "bulkhead": false
+      },
+      "parapetM": 1.35,
+      "tower": true
+    },
+    {
+      "outline": [
+        [
+          235.51,
+          -1932.17
+        ],
+        [
+          235.53,
+          -1931.39
+        ],
+        [
+          236.53,
+          -1930.62
+        ],
+        [
+          236.5,
+          -1931.4
+        ]
+      ],
+      "floors": 15,
+      "windows": "none",
+      "rooftop": {
+        "units": 0,
+        "bulkhead": false
+      },
+      "parapetM": 2.06,
+      "tower": true
+    },
+    {
+      "outline": [
+        [
+          236.42,
+          -1931.46
+        ],
+        [
+          236.45,
+          -1930.68
+        ],
+        [
+          237.59,
+          -1929.87
+        ],
+        [
+          237.56,
+          -1930.65
+        ]
+      ],
+      "floors": 15,
+      "windows": "none",
+      "rooftop": {
+        "units": 0,
+        "bulkhead": false
+      },
+      "parapetM": 2.72,
+      "tower": true
+    },
+    {
+      "outline": [
+        [
+          237.48,
+          -1930.73
+        ],
+        [
+          237.5,
+          -1929.95
+        ],
+        [
+          238.79,
+          -1929.34
+        ],
+        [
+          238.76,
+          -1930.12
+        ]
+      ],
+      "floors": 15,
+      "windows": "none",
+      "rooftop": {
+        "units": 0,
+        "bulkhead": false
+      },
+      "parapetM": 3.04,
+      "tower": true
+    },
+    {
+      "outline": [
+        [
+          234.55,
+          -1936.39
+        ],
+        [
+          234.53,
+          -1937.17
+        ],
+        [
+          235.37,
+          -1938.11
+        ],
+        [
+          235.4,
+          -1937.33
+        ]
+      ],
+      "floors": 15,
+      "windows": "none",
+      "rooftop": {
+        "units": 0,
+        "bulkhead": false
+      },
+      "parapetM": 1.35,
+      "tower": true
+    },
+    {
+      "outline": [
+        [
+          235.33,
+          -1937.25
+        ],
+        [
+          235.31,
+          -1938.03
+        ],
+        [
+          236.25,
+          -1938.88
+        ],
+        [
+          236.28,
+          -1938.1
+        ]
+      ],
+      "floors": 15,
+      "windows": "none",
+      "rooftop": {
+        "units": 0,
+        "bulkhead": false
+      },
+      "parapetM": 2.06,
+      "tower": true
+    },
+    {
+      "outline": [
+        [
+          236.2,
+          -1938.02
+        ],
+        [
+          236.17,
+          -1938.8
+        ],
+        [
+          237.25,
+          -1939.69
+        ],
+        [
+          237.28,
+          -1938.91
+        ]
+      ],
+      "floors": 15,
+      "windows": "none",
+      "rooftop": {
+        "units": 0,
+        "bulkhead": false
+      },
+      "parapetM": 2.72,
+      "tower": true
+    },
+    {
+      "outline": [
+        [
+          237.2,
+          -1938.83
+        ],
+        [
+          237.18,
+          -1939.61
+        ],
+        [
+          238.41,
+          -1940.3
+        ],
+        [
+          238.44,
+          -1939.52
+        ]
+      ],
+      "floors": 15,
+      "windows": "none",
+      "rooftop": {
+        "units": 0,
+        "bulkhead": false
+      },
+      "parapetM": 3.04,
+      "tower": true
+    }
+  ],
+  "site": [
+    {
+      "type": "deck",
+      "outline": [
+        [
+          218.11,
+          -1942.63
+        ],
+        [
+          218.69,
+          -1925.65
+        ],
+        [
+          234.79,
+          -1926.19
+        ],
+        [
+          234.21,
+          -1943.17
+        ]
+      ],
+      "h": 0.45,
+      "colour": "porch"
+    },
+    {
+      "type": "steps",
+      "points": [
+        [
+          218.29,
+          -1937.34
+        ],
+        [
+          218.51,
+          -1930.94
+        ]
+      ],
+      "colour": "porch"
+    },
+    {
+      "type": "canopy",
+      "outline": [
+        [
+          218.48,
+          -1942.09
+        ],
+        [
+          219.02,
+          -1926.21
+        ],
+        [
+          234.05,
+          -1926.72
+        ],
+        [
+          233.51,
+          -1942.6
+        ]
+      ],
+      "h": 4.33,
+      "thick": 0.76,
+      "colour": "trim"
+    },
+    {
+      "type": "canopy",
+      "outline": [
+        [
+          217.54,
+          -1937.42
+        ],
+        [
+          217.76,
+          -1930.8
+        ],
+        [
+          220.11,
+          -1930.88
+        ],
+        [
+          219.89,
+          -1937.5
+        ]
+      ],
+      "h": 4.17,
+      "thick": 0.38,
+      "colour": "accent2"
+    },
+    {
+      "type": "wall",
+      "points": [
+        [
+          219.64,
+          -1926.32
+        ],
+        [
+          219.15,
+          -1926.6
+        ],
+        [
+          219.52,
+          -1926.96
+        ],
+        [
+          219.08,
+          -1927.19
+        ]
+      ],
+      "h": 4.8,
+      "colour": "trim",
+      "coping": "trim"
+    },
+    {
+      "type": "wall",
+      "points": [
+        [
+          219.93,
+          -1928.23
+        ],
+        [
+          219.44,
+          -1928.51
+        ],
+        [
+          219.81,
+          -1928.87
+        ],
+        [
+          219.37,
+          -1929.1
+        ]
+      ],
+      "h": 4.8,
+      "colour": "trim",
+      "coping": "trim"
+    },
+    {
+      "type": "wall",
+      "points": [
+        [
+          219.44,
+          -1930.85
+        ],
+        [
+          218.95,
+          -1931.13
+        ],
+        [
+          219.32,
+          -1931.48
+        ],
+        [
+          218.88,
+          -1931.72
+        ]
+      ],
+      "h": 4.8,
+      "colour": "trim",
+      "coping": "trim"
+    },
+    {
+      "type": "wall",
+      "points": [
+        [
+          218.39,
+          -1930.51
+        ],
+        [
+          215.24,
+          -1930.4
+        ],
+        [
+          215.47,
+          -1923.86
+        ],
+        [
+          226.44,
+          -1924.24
+        ]
+      ],
+      "h": 2.28,
+      "colour": "#294523",
+      "coping": "#405c36"
+    },
+    {
+      "type": "wall",
+      "points": [
+        [
+          218.41,
+          -1930.02
+        ],
+        [
+          215.75,
+          -1929.93
+        ],
+        [
+          215.97,
+          -1923.39
+        ],
+        [
+          226.45,
+          -1923.75
+        ]
+      ],
+      "h": 2.34,
+      "colour": "#294523",
+      "coping": "#405c36"
+    },
+    {
+      "type": "wall",
+      "points": [
+        [
+          218.74,
+          -1931.2
+        ],
+        [
+          218.91,
+          -1926.33
+        ]
+      ],
+      "h": 0.78,
+      "colour": "wall",
+      "coping": "trim"
+    },
+    {
+      "type": "wall",
+      "points": [
+        [
+          219.1,
+          -1942.02
+        ],
+        [
+          218.63,
+          -1941.7
+        ],
+        [
+          219.02,
+          -1941.38
+        ],
+        [
+          218.6,
+          -1941.11
+        ]
+      ],
+      "h": 4.8,
+      "colour": "trim",
+      "coping": "trim"
+    },
+    {
+      "type": "wall",
+      "points": [
+        [
+          219.53,
+          -1940.13
+        ],
+        [
+          219.06,
+          -1939.81
+        ],
+        [
+          219.45,
+          -1939.49
+        ],
+        [
+          219.03,
+          -1939.22
+        ]
+      ],
+      "h": 4.8,
+      "colour": "trim",
+      "coping": "trim"
+    },
+    {
+      "type": "wall",
+      "points": [
+        [
+          219.22,
+          -1937.49
+        ],
+        [
+          218.75,
+          -1937.17
+        ],
+        [
+          219.14,
+          -1936.84
+        ],
+        [
+          218.72,
+          -1936.58
+        ]
+      ],
+      "h": 4.8,
+      "colour": "trim",
+      "coping": "trim"
+    },
+    {
+      "type": "wall",
+      "points": [
+        [
+          218.15,
+          -1937.75
+        ],
+        [
+          215.0,
+          -1937.64
+        ],
+        [
+          214.77,
+          -1944.18
+        ],
+        [
+          225.74,
+          -1944.56
+        ]
+      ],
+      "h": 2.28,
+      "colour": "#294523",
+      "coping": "#405c36"
+    },
+    {
+      "type": "wall",
+      "points": [
+        [
+          218.13,
+          -1938.24
+        ],
+        [
+          215.47,
+          -1938.15
+        ],
+        [
+          215.25,
+          -1944.69
+        ],
+        [
+          225.73,
+          -1945.05
+        ]
+      ],
+      "h": 2.34,
+      "colour": "#294523",
+      "coping": "#405c36"
+    },
+    {
+      "type": "wall",
+      "points": [
+        [
+          218.54,
+          -1937.08
+        ],
+        [
+          218.37,
+          -1941.95
+        ]
+      ],
+      "h": 0.78,
+      "colour": "wall",
+      "coping": "trim"
+    },
+    {
+      "type": "deck",
+      "outline": [
+        [
+          294,
+          -1939.87
+        ],
+        [
+          294,
+          -1927.77
+        ],
+        [
+          333.38,
+          -1928.79
+        ],
+        [
+          333.38,
+          -1940.89
+        ]
+      ],
+      "h": 0.13,
+      "colour": "#729452"
+    },
+    {
+      "type": "deck",
+      "outline": [
+        [
+          293,
+          -1943.28
+        ],
+        [
+          293,
+          -1924.93
+        ],
+        [
+          301.47,
+          -1925.15
+        ],
+        [
+          301.47,
+          -1943.5
+        ]
+      ],
+      "h": 0.45,
+      "colour": "porch"
+    },
+    {
+      "type": "steps",
+      "h": 0.45,
+      "points": [
+        [
+          301.47,
+          -1936.22
+        ],
+        [
+          301.47,
+          -1932.08
+        ]
+      ],
+      "colour": "trim"
+    },
+    {
+      "type": "palm",
+      "x": 305.8,
+      "z": -1928.92,
+      "h": 10.42,
+      "yaw": 0.46
+    },
+    {
+      "type": "palm",
+      "x": 317.7,
+      "z": -1929.23,
+      "h": 12.72,
+      "yaw": 0.17
+    },
+    {
+      "type": "palm",
+      "x": 329.9,
+      "z": -1929.55,
+      "h": 11.5,
+      "yaw": 0.72
+    },
+    {
+      "type": "palm",
+      "x": 305.8,
+      "z": -1939.48,
+      "h": 9.58,
+      "yaw": -0.46
+    },
+    {
+      "type": "palm",
+      "x": 317.7,
+      "z": -1939.79,
+      "h": 11.88,
+      "yaw": -0.17
+    },
+    {
+      "type": "palm",
+      "x": 329.9,
+      "z": -1940.11,
+      "h": 10.66,
+      "yaw": -0.72
+    },
+    {
+      "type": "deck",
+      "outline": [
+        [
+          339.73,
+          -1942.82
+        ],
+        [
+          339.85,
+          -1926.86
+        ],
+        [
+          371.44,
+          -1927.58
+        ],
+        [
+          371.44,
+          -1943.64
+        ]
+      ],
+      "h": 1.33,
+      "colour": "#efe8d7"
+    },
+    {
+      "type": "pool",
+      "outline": [
+        [
+          343.38,
+          -1939.35
+        ],
+        [
+          343.61,
+          -1930.85
+        ],
+        [
+          368.38,
+          -1931.5
+        ],
+        [
+          368.15,
+          -1940.01
+        ]
+      ],
+      "coping": "#fffefb",
+      "deck": "#efe8d7"
+    },
+    {
+      "type": "deck",
+      "outline": [
+        [
+          339.78,
+          -1936.25
+        ],
+        [
+          339.81,
+          -1933.05
+        ],
+        [
+          339.545,
+          -1933.05
+        ],
+        [
+          339.515,
+          -1936.25
+        ]
+      ],
+      "h": 1.1638,
+      "colour": "#efe8d7"
+    },
+    {
+      "type": "deck",
+      "outline": [
+        [
+          339.515,
+          -1936.25
+        ],
+        [
+          339.545,
+          -1933.05
+        ],
+        [
+          339.28,
+          -1933.05
+        ],
+        [
+          339.25,
+          -1936.25
+        ]
+      ],
+      "h": 0.9975,
+      "colour": "#efe8d7"
+    },
+    {
+      "type": "deck",
+      "outline": [
+        [
+          339.25,
+          -1936.25
+        ],
+        [
+          339.28,
+          -1933.05
+        ],
+        [
+          339.015,
+          -1933.05
+        ],
+        [
+          338.985,
+          -1936.25
+        ]
+      ],
+      "h": 0.8313,
+      "colour": "#efe8d7"
+    },
+    {
+      "type": "deck",
+      "outline": [
+        [
+          338.985,
+          -1936.25
+        ],
+        [
+          339.015,
+          -1933.05
+        ],
+        [
+          338.75,
+          -1933.05
+        ],
+        [
+          338.72,
+          -1936.25
+        ]
+      ],
+      "h": 0.665,
+      "colour": "#efe8d7"
+    },
+    {
+      "type": "deck",
+      "outline": [
+        [
+          338.72,
+          -1936.25
+        ],
+        [
+          338.75,
+          -1933.05
+        ],
+        [
+          338.485,
+          -1933.05
+        ],
+        [
+          338.455,
+          -1936.25
+        ]
+      ],
+      "h": 0.4988,
+      "colour": "#efe8d7"
+    },
+    {
+      "type": "deck",
+      "outline": [
+        [
+          338.455,
+          -1936.25
+        ],
+        [
+          338.485,
+          -1933.05
+        ],
+        [
+          338.22,
+          -1933.05
+        ],
+        [
+          338.19,
+          -1936.25
+        ]
+      ],
+      "h": 0.3325,
+      "colour": "#efe8d7"
+    },
+    {
+      "type": "deck",
+      "outline": [
+        [
+          338.19,
+          -1936.25
+        ],
+        [
+          338.22,
+          -1933.05
+        ],
+        [
+          337.955,
+          -1933.05
+        ],
+        [
+          337.925,
+          -1936.25
+        ]
+      ],
+      "h": 0.1663,
+      "colour": "#efe8d7"
+    },
+    {
+      "type": "umbrella",
+      "x": 345.4,
+      "z": -1929.19,
+      "h": 2.27,
+      "r": 1.52,
+      "colour": "#fffefb",
+      "trim": "#fffefb",
+      "table": false
+    },
+    {
+      "type": "umbrella",
+      "x": 355.56,
+      "z": -1929.46,
+      "h": 2.27,
+      "r": 1.52,
+      "colour": "#fffefb",
+      "trim": "#fffefb",
+      "table": true
+    },
+    {
+      "type": "umbrella",
+      "x": 365.87,
+      "z": -1929.72,
+      "h": 2.27,
+      "r": 1.52,
+      "colour": "#fffefb",
+      "trim": "#fffefb",
+      "table": false
+    },
+    {
+      "type": "umbrella",
+      "x": 345.4,
+      "z": -1941.27,
+      "h": 2.27,
+      "r": 1.52,
+      "colour": "#fffefb",
+      "trim": "#fffefb",
+      "table": false
+    },
+    {
+      "type": "umbrella",
+      "x": 355.56,
+      "z": -1941.54,
+      "h": 2.27,
+      "r": 1.52,
+      "colour": "#fffefb",
+      "trim": "#fffefb",
+      "table": true
+    },
+    {
+      "type": "umbrella",
+      "x": 365.87,
+      "z": -1941.8,
+      "h": 2.27,
+      "r": 1.52,
+      "colour": "#fffefb",
+      "trim": "#fffefb",
+      "table": false
+    }
+  ],
+  "provenance": {
+    "buildingId": "measured",
+    "roofM": "measured",
+    "floors": "photo",
+    "groundM": "estimated",
+    "floorToFloorM": "estimated",
+    "parapetM": "estimated",
+    "colours": "photo",
+    "faces": "photo",
+    "volumes": "estimated",
+    "fin": "estimated",
+    "site": "estimated",
+    "sign": "photo",
+    "rooftop": "estimated",
+    "wash": "estimated",
+    "litShare": "estimated"
+  },
+  "refs": {
+    "photos": [
+      "https://commons.wikimedia.org/wiki/File:Delano_South_Beach.jpg",
+      "https://commons.wikimedia.org/wiki/File:Miami_Beach_-_Delano_Hotel_%282011%29.jpg",
+      "https://commons.wikimedia.org/wiki/File:Southbeachdelanohotel01.JPG",
+      "https://commons.wikimedia.org/wiki/File:The_Delano_Hotel%2C_Miami%2C_South_Beach%2C_April_2019.jpg",
+      "https://commons.wikimedia.org/wiki/File:Delano_South_Beach_1.jpg",
+      "https://commons.wikimedia.org/wiki/File:Delano_Hotel_-_Miami.JPG",
+      "https://commons.wikimedia.org/wiki/File:Miami_Beach_-_Delano_Hotel%2C_under_renovation.jpg",
+      "https://commons.wikimedia.org/wiki/File:Delano_Hotel_Collins_Waterfront_Architectural_District.jpg",
+      "https://commons.wikimedia.org/wiki/File:The_Delano_Hotel%2C_Miami%2C_South_Beach%2C_April_2019.%282%29.jpg",
+      "https://commons.wikimedia.org/wiki/File:The_Delano_Hotel_%28pool_and_gardens%29%2C_Miami%2C_South_Beach%2C_April_2019.%282%29.jpg"
+    ],
+    "notes": "Gzzz (2016) establishes the stepped white entrance and dark sash rhythm. P. Hughes (2011, 2025) shows the crown lettering, and Daniel di Palma (2006) the warm lobby and pale fin by night. Only the massing survives from the construction view. Phillip Pessar (2008) and Eurovisa (2019) supply the rear balconies, terrace, garden axis and poolside palette. Heights below the 46.01 m control, the thin fins, side fenestration, drapes and lighting are estimates."
+  }
+}

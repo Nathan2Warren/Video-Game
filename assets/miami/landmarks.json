@@ -1032,11 +1032,13 @@
    "gameName": "The Delayno",
    "gameNamePending": null,
    "nameRule": "brand",
-   "status2026": null,
-   "statusEvidenceDate": null,
-   "statusSources": [],
-   "appearance": null,
-   "appearanceSource": null,
+   "status2026": "open",
+   "statusEvidenceDate": "2026-06",
+   "statusSources": [
+    "https://ennismore.com/latest-openings/"
+   ],
+   "appearance": "existing",
+   "appearanceSource": "spec-decision",
    "measuredRoofM": 46.01,
    "measuredRoofYear": 2021,
    "publishedHeightM": null,

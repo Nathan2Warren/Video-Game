@@ -3828,6 +3828,24 @@
      "files": [
       "facades/national.json"
      ]
+    },
+    {
+     "title": "The Delayno footprint via Overture, facade design estimated in game",
+     "author": "OpenStreetMap contributors",
+     "license": "ODbL 1.0",
+     "url": "https://www.openstreetmap.org/way/263592326",
+     "files": [
+      "facades/delano.json"
+     ]
+    },
+    {
+     "title": "The Delayno pool outline via Overture",
+     "author": "OpenStreetMap contributors",
+     "license": "ODbL 1.0",
+     "url": "https://www.openstreetmap.org/way/263592325",
+     "files": [
+      "facades/delano.json"
+     ]
     }
    ]
   },

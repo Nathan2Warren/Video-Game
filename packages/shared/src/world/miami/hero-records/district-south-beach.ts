@@ -13,6 +13,7 @@ export function load() {
     import('./record-congress').then((m) => m.hero),
     import('./record-crescent').then((m) => m.hero),
     import('./record-deco-welcome-center').then((m) => m.hero),
+    import('./record-delano').then((m) => m.hero),
     import('./record-edison').then((m) => m.hero),
     import('./record-leslie').then((m) => m.hero),
     import('./record-lincoln-theatre').then((m) => m.hero),

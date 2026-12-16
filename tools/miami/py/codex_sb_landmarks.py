@@ -578,6 +578,10 @@ def apply_items(items: list[dict], doc: dict | None = None, shipped: bool = Fals
     doc = doc or json.loads(OUT_FILE.read_text("utf-8"))
     items = [e for e in items if e.get("origin") != ORIGIN_TAG]
     by = {e["key"]: e for e in items}
+    # #1263. The operator dates the reopening after the construction photos.
+    by["delano"].update(status2026="open", statusEvidenceDate="2026-06",
+                        statusSources=["https://ennismore.com/latest-openings/"],
+                        appearance="existing", appearanceSource="spec-decision")
     for s in doc["supplements"]:
         e = by[s["key"]]
         e["measuredRoofM"], e["measuredRoofYear"] = s["measuredRoofM"], s["measuredRoofYear"]

@@ -15,14 +15,16 @@ import { HERO_DISTRICTS } from '../../../packages/shared/src/world/miami/hero-re
 import { HERO_TILES, MIAMI_HERO_FOOTPRINTS, MIAMI_HERO_RECORDS } from '../../../packages/shared/src/world/miami/hero-records/collision';
 import { MIAMI_FACADE_HEROES } from '../../../packages/shared/src/world/miami/hero-list';
 import { PLACES } from '../../../packages/shared/src/world/places';
-import { loadBuildings, MIAMI_DATA_DIR } from './data';
+import { miamiToWorld } from '../../../packages/shared/src/world/miami/frame';
+import { loadBuildings, MIAMI_DATA_DIR, type Pt } from './data';
 import { HERO_DATA_FILE, heroDataText, HERO_FOOTPRINTS_COMMAND, HERO_FOOTPRINTS_FILE, heroFootprints, heroFootprintsText, HERO_RECORDS_DIR, heroModules, type HeroFootprintDoc } from './hero-footprints';
 
 const DIR = join(MIAMI_DATA_DIR, 'facades');
 const files = existsSync(DIR) ? readdirSync(DIR).filter((f) => f.endsWith('.json')) : [];
 const records = files.map((f) => ({ file: f, record: JSON.parse(readFileSync(join(DIR, f), 'utf8')) as FacadeRecord }));
 
-const buildings = loadBuildings().items.filter((b) => MIAMI_FACADE_HEROES.some((h) => h.buildingId === b.id));
+const allBuildings = loadBuildings().items;
+const buildings = allBuildings.filter((b) => MIAMI_FACADE_HEROES.some((h) => h.buildingId === b.id));
 const byId = new Map(buildings.map((b) => [b.id, b]));
 
 describe('Miami hero facade records (MI5)', () => {
@@ -47,9 +49,32 @@ describe('Miami hero facade records (MI5)', () => {
     // A world coordinate typed into a record (or one left from before a move) lands kilometres away once placed.
     for (const { record } of records) {
       const placed = placeFacade(record);
+      // The Delayno's detached pool court adjoins its bungalow wing. Check the
+      // fifteen court pieces against both surveys, independently of the tower.
+      const site = placed.site ?? [];
+      const court = record.key === 'delano' ? site.slice(-15) : [];
+      if (court.length) {
+        const land = JSON.parse(readFileSync(join(MIAMI_DATA_DIR, 'landuse.json'), 'utf8')) as {
+          items: { osm: string; class: string; outline: Pt[] }[];
+        };
+        const water = land.items.find((f) => f.osm === 'w263592325' && f.class === 'swimming_pool')!;
+        const ring = water.outline.map(([x, z]): Pt => {
+          const p = miamiToWorld(x, z);
+          return [p.x, p.z];
+        });
+        const wing = allBuildings.find((b) => b.id === 'sb-w435388117')!;
+        expect(court.map((item) => item.type)).toEqual(['deck', 'pool', ...Array(7).fill('deck'), ...Array(6).fill('umbrella')]);
+        expect(court[1]).toMatchObject({ outline: ring });
+        for (const item of court) {
+          for (const [x, z] of 'outline' in item ? item.outline : 'points' in item ? item.points : [[item.x, item.z] as Pt]) {
+            expect(distanceTo(wing.outline, x, z)).toBeLessThan(20);
+            expect(distanceTo(ring, x, z)).toBeLessThan(5.6);
+          }
+        }
+      }
       const pts = [
         ...(placed.volumes ?? []).flatMap((v) => v.outline ?? []),
-        ...(placed.site ?? []).flatMap((it) => ('outline' in it ? it.outline : 'points' in it ? it.points : [[it.x, it.z] as [number, number]])),
+        ...site.slice(0, site.length - court.length).flatMap((it) => ('outline' in it ? it.outline : 'points' in it ? it.points : [[it.x, it.z] as [number, number]])),
       ];
       const outline = byId.get(record.buildingId)!.outline;
       for (const [x, z] of pts) expect(distanceTo(outline, x, z), `${record.key}: (${x}, ${z}) is off its lot`).toBeLessThan(40);

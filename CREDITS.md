@@ -2634,6 +2634,8 @@ No Miami-Dade County GIS geometry or county-derived values are used in these fil
 - **Lincoln Theatre footprint via Overture, facade design estimated in game**: OpenStreetMap contributors. ODbL 1.0, https://www.openstreetmap.org/way/120105957. Files: `facades/lincoln-theatre.json`.
 - **Deco Welcome Center footprint via Overture, facade design estimated in game**: OpenStreetMap contributors. ODbL 1.0, https://www.openstreetmap.org/way/380875536. Files: `facades/deco-welcome-center.json`.
 - **The Nationale footprint via Overture, facade design estimated in game**: OpenStreetMap contributors. ODbL 1.0, https://www.openstreetmap.org/way/263592327. Files: `facades/national.json`.
+- **The Delayno footprint via Overture, facade design estimated in game**: OpenStreetMap contributors. ODbL 1.0, https://www.openstreetmap.org/way/263592326. Files: `facades/delano.json`.
+- **The Delayno pool outline via Overture**: OpenStreetMap contributors. ODbL 1.0, https://www.openstreetmap.org/way/263592325. Files: `facades/delano.json`.
 
 ## Casa Casualina courtyard and garden
 
