@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu';
 import { float } from 'three/tsl';
 import { kasayaView } from './kasaya-view';
 import { courthouseView } from './courthouse-view';
+import { arshtView } from './arsht-view';
 import { blockoutTileBoxes } from '@game/shared/miami-blockout-physics';
 import { groundPieces } from '@game/shared/miami-ground';
 import { LINCOLN_OPEN } from '@game/shared/miami-lincoln';
@@ -161,6 +162,8 @@ const CIVIC: Readonly<Partial<Record<string, CivicView>>> = {
   'dt-w128452681': kasayaView,
   'dt-w741593660': kasayaView,
   'dt-w294683600': courthouseView,
+  'dt-w314061996': arshtView,
+  'dt-w316752905': arshtView,
 };
 
 export class MiamiBlockoutView {

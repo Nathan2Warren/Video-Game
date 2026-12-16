@@ -1184,6 +1184,11 @@ export function miamiFurniturePoses(input: MiamiFurnitureInput): MiamiFurnitureL
       }
     }
   }
+  // Thomson Plaza, between the palm pits and the hall (#1478). Keep the central approach clear.
+  const biscayne = '83a2e936-9092-495c-92e6-278f0026da23'; // OSM w86302353
+  if (byId.has(biscayne)) for (const [u, v] of [[-5784, -1406], [-5782, -1384], [-5766, -1391]] as const) {
+    tryPlace({ ...miamiToWorld(u, v), kind: 'bench', yaw: -Math.PI / 2, streetId: biscayne, nx: 1, nz: 0 });
+  }
   return { items, boarding, nudged, stops, parkPaths: [...parkPaths].sort(), junctions: junctionsOut };
 }
 

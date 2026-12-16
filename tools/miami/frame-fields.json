@@ -9,6 +9,7 @@
   "assets/miami/shoreline.json": ["outline", "holes", "points", "point", "site"],
   "assets/miami/streets.json": ["outline", "holes", "points", "point", "site"],
   "assets/miami/kasaya.json": ["ring"],
+  "assets/miami/arsht.json": ["ring"],
   "assets/miami/civic.json": ["outline", "holes", "points", "point", "site", "outlineSite", "crop", "xz", "start", "end"],
   "assets/miami/courthouse.json": ["ring"],
   "assets/miami/crossings.json": ["points", "axis", "outer", "join"],

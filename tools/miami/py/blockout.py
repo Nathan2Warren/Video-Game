@@ -178,6 +178,13 @@ def kasaya_override(out, design):
     )]
 
 
+def arsht_override(out, venue):
+    """Keep the OSM podium and high part in their original slots. Add the shells,
+    Carnival Arts Bridge, approaches and Sears tower as the view reads them."""
+    out[0] = (0, venue["podium"], out[0][2])
+    out.extend((p["bottom"], p["top"], [p["ring"]]) for p in venue["prisms"])
+
+
 def valid(points):
     p = Polygon(points)
     return p if p.is_valid else shapely.make_valid(p)
@@ -221,6 +228,7 @@ def main(check: bool = False) -> int:
     data = frame.load_placed(BUILDINGS)
     kasaya = {b["id"]: b for b in frame.load_placed(BUILDINGS.with_name("kasaya.json"))["buildings"]}
     courthouse = frame.load_placed(BUILDINGS.with_name("courthouse.json"))
+    arsht = {a["id"]: a for a in frame.load_placed(BUILDINGS.with_name("arsht.json"))["buildings"]}
     marks = frame.load_placed(LANDMARKS)["items"]
     appear = {it["key"]: it.get("appearance") for it in marks}
     # #1223 AC8: 1428 is the sole construction-stage tower with a footprint. The 3.92 m floor pitch is the
@@ -315,6 +323,8 @@ def main(check: bool = False) -> int:
             out = kasaya_override(out, kasaya[b["id"]])
         if b["id"] == courthouse["id"]:
             out = courthouse_override(out, courthouse)
+        if b["id"] in arsht:
+            arsht_override(out, arsht[b["id"]])
         bs.uint(len(out))
         for lo, hi, rs in out:
             qs = [q for q in (qring(r) for r in rs) if len(q) >= 3]

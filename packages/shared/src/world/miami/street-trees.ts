@@ -675,6 +675,14 @@ export function miamiTreePoses(input: MiamiTreeInput): MiamiTree[] {
     placed.add(x, z);
   }
 
+  // Thomson Plaza: palm borders flanking the walk from the bridge and the hall entrances (#1478).
+  for (const [u, v] of [[-5780, -1410], [-5788, -1402], [-5793, -1392], [-5787, -1383], [-5776, -1384],
+    [-5765, -1385], [-5766, -1396], [-5768, -1406], [-5727, -1401], [-5728, -1378], [-5732, -1362]] as const) {
+    const { x, z } = miamiToWorld(u, v);
+    if (!free(x, z, 5) || roadClear(x, z) < 0.5 || landings.any(x, z, MIAMI_TREE_CROSSWALK_CLEAR) || stops.any(x, z, MIAMI_TREE_STOP_CLEAR)) continue;
+    out.push(grow(x, z, 'coconut', 'street'));
+  }
+
   // Off the crossings' decks and ramps, and out from under them where the crown would reach the deck (every source,
   // the mapped trees too: an OpenStreetMap point under a viaduct is a tree at street level whose crown would show
   // through the road above). Last, so every rule above places the same trees it did before.

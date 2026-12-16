@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { inflateRawSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
+import { arshtParts, KNIGHT, ZIFF } from '../../../../packages/shared/src/world/miami/arsht';
 import { columnView, districtMapId, findSection, MIAMI_DISTRICT_CHUNKS, MIAMI_TABLE_IDS, readMiamiTable, readStrings, sectionData, STRINGS_COLUMN, WHOLE_TABLE, type Inflate, type MiamiColumn } from '../../../../packages/shared/src/world/miami/tables';
 import { decodeGroundTile } from '../../../../packages/shared/src/world/miami/ground-pack';
 import { MiamiGroundStore } from '../../../../packages/shared/src/world/miami/ground-store';
@@ -543,10 +544,13 @@ describe('Miami tables (#1551)', () => {
         continue;
       }
       // The Courthouse keeps its two mapped OSM parts, then adds the crown and entrance stairs.
-      const end = id === COURTHOUSE_ID ? 3 : n;
+      // The extra Arsht solids follow the existing hall parts and use the building's kit.
+      const hall = id === KNIGHT || id === ZIFF;
+      const end = id === COURTHOUSE_ID ? 3 : hall ? n - arshtParts(id).length : n;
       if (id === COURTHOUSE_ID) expect(n).toBeGreaterThan(end);
+      if (hall) expect(end).toBe(id === KNIGHT ? 2 : 1);
       for (let p = end; p < n; p++) {
-        expect(table.partAt(id, p)).toBeUndefined();
+        expect(table.partAt(id, p), id).toBeUndefined();
         expect(table.prismKit(id, p)).toEqual(table.get(id));
       }
       for (let p = 1; p < end; p++) {

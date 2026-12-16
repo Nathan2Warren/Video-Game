@@ -9,6 +9,7 @@
     "./miami-quay": "./src/world/miami/bayside-quay.ts",
     "./miami-lincoln": "./src/world/miami/lincoln-site.ts",
     "./miami-kasaya": "./src/world/miami/kasaya.ts",
+    "./miami-arsht": "./src/world/miami/arsht.ts",
     "./miami-bayfront": "./src/world/miami/bayfront-park.ts",
     "./miami-blockout": "./src/world/miami/blockout-data.ts",
     "./miami-blockout-physics": "./src/world/miami/blockout-physics.ts",

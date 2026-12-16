@@ -11,6 +11,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { MIAMI_BLOCKOUT_DATA } from '../../../packages/shared/src/world/miami/blockout-data';
 import { decodeBlockout, prismRings } from '../../../packages/shared/src/world/miami/blockout';
+import { ARSHT_PODIUM, KNIGHT, ZIFF, arshtParts } from '../../../packages/shared/src/world/miami/arsht';
 import { segDistance } from '../../../packages/shared/src/world/miami/street-lights';
 import { SUPERCAR_SPOT_PLACES } from '../../../packages/shared/src/world/supercar-spots';
 import { MIAMI_HERO_IDS } from '../../../packages/shared/src/world/miami/heroes';
@@ -138,7 +139,15 @@ describe("Miami's blockout data (MI3) against its sources", () => {
         const tread = courthouseData().prisms.findIndex(q => q.role === 'tread' && q.top === base);
         expect(tread).toBeGreaterThan(0);
         expect(Math.abs(d.prismTop[p + tread]! - base)).toBeLessThanOrEqual(0.051);
-      } else expect(Math.abs(d.prismTop[p]! - (window ?? base)), id).toBeLessThanOrEqual(0.051);
+      } else {
+        // The Arsht outlines are the full podium. The LiDAR return is on the theatre shell above.
+        const arsht = id === ZIFF || id === KNIGHT;
+        const extras = arsht ? arshtParts(id) : [];
+        const fly = d.buildingPrism[b + 1]! - extras.length + extras.findIndex((part) => part.role === 'fly');
+        const roof = arsht ? d.prismTop[fly]! : d.prismTop[p]!;
+        if (arsht) expect(Math.abs(d.prismTop[p]! - ARSHT_PODIUM), id).toBeLessThanOrEqual(0.051);
+        expect(Math.abs(roof - (window ?? base)), id).toBeLessThanOrEqual(0.051);
+      }
       // The full surveyed rings on Kasaya's two overhangs start at their soffits.
       const design = kasayaPrisms(id, src.outline);
       if (design) expect(d.prismBottom[p]).toBe(Math.fround(design.soffit));
@@ -161,7 +170,15 @@ describe("Miami's blockout data (MI3) against its sources", () => {
         const tiers = courthouseData().prisms.slice(1);
         expect(tops.length).toBe(tiers.length);
         tiers.forEach(({ top }, i) => expect(Math.abs(tops[i]! - top)).toBeLessThanOrEqual(0.051));
-      } else for (const t of tops) expect(want.some((w) => Math.abs(w - t) <= 0.051), id).toBe(true);
+      } else {
+        // Bespoke solids follow the original Knight high part, each at its own measured or designed level.
+        if (id === KNIGHT) {
+          const additions = arshtParts(id).map((p) => p.top);
+          expect(tops.length).toBe(1 + additions.length);
+          additions.forEach((h, i) => expect(Math.abs(tops[i + 1]! - h)).toBeLessThanOrEqual(0.051));
+        }
+        for (const t of (id === KNIGHT ? tops.slice(0, 1) : tops)) expect(want.some((w) => Math.abs(w - t) <= 0.051), id).toBe(true);
+      }
     }
   });
 
