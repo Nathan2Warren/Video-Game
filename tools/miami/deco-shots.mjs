@@ -5,6 +5,7 @@
  * Start the game first (`pnpm assets` once, then `pnpm dev`: server :8787, client :5173), then:
  *
  *   node tools/miami/deco-shots.mjs --key breakwater
+ *   node tools/miami/deco-shots.mjs --order    # MI6 numbered strips (cloud headless only, #1266)
  *   node tools/miami/deco-shots.mjs --key breakwater --view front,aerial --quality low --time 22
  *   node tools/miami/deco-shots.mjs --record path/to/draft.json            # a record not in assets/miami/facades yet
  *   node tools/miami/deco-shots.mjs --key colony --camera 60,8,-290,30,6,-310 --name porch
@@ -12,6 +13,7 @@
  *                                                                    # facing, which vertex u 0 is) and stop; or --id <footprint id>
  *
  * Options (comma lists make one shot per combination):
+ *   --order           Ocean Drive and Collins Avenue, 8 PNGs in /mnt/project-files/miami-island/mi6/order/
  *   --key <key>         hero key: reads assets/miami/facades/<key>.json (or MIAMI_HEROES' footprint with --record)
  *   --record <file>     a facade record JSON injected into the page (dev only, window.__decoRecords): it replaces the
  *                       shipped record with the same key or footprint, so a draft previews without being committed
@@ -50,6 +52,12 @@ if (!originMatch) throw new Error('MIAMI_ORIGIN not found in frame.ts');
 const [originX, originZ] = [Number(originMatch[1]), Number(originMatch[2])];
 const buildings = JSON.parse(readFileSync(join(root, 'assets/miami/buildings.json'), 'utf8'));
 if (buildings.meta.frame !== 'packet-local') throw new Error(`buildings.json frame ${JSON.stringify(buildings.meta.frame)}: expected packet-local`);
+if (args.order) {
+  const { captureOrder } = await import('./deco-order.mjs');
+  await captureOrder({ args, root, buildings, chromium, list });
+  process.exit(0);
+}
+
 for (const b of buildings.items) b.outline = b.outline.map(([x, z]) => [x + originX, z + originZ]);
 
 // --frames: print a footprint's faces (for writing a record) and stop.

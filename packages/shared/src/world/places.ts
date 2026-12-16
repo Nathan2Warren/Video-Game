@@ -235,11 +235,11 @@ export const PLACES: readonly PlaceSpec[] = [
   // there), on the sidewalk south of it, looking west along the street.
   { id: 'downtown', name: 'Miami: Downtown, by Flagler Street and SE 2nd Avenue', ...mi(-6073.2, 82.5), look: mi(-6300, 82.5) },
   // Miami's first four hero hotels (MI5, assets/miami/facades): across Ocean Drive from each front, looking at it. In
-  // packet-local metres (from Ocean Drive and 5th), placed by the frame's miamiToWorld.
-  { id: 'coloni', name: 'Miami: The Coloni, 736 Ocean Drive', ...mi(80, -302), look: mi(49, -308) },
-  { id: 'breakwaiter', name: 'Miami: The Breakwaiter, 940 Ocean Drive', ...mi(140, -578), look: mi(102, -585) },
-  { id: 'brooklyner', name: 'Miami: The Brooklyner pool deck, 1020 Ocean Drive', ...mi(145, -663), look: mi(100, -674) },
-  { id: 'cardoza', name: 'Miami: The Cardoza, 1300 Ocean Drive', ...mi(194, -1048), look: mi(182, -1051) },
+  // packet-local metres from Ocean Drive and 5th. Leave room for the chase camera and frame the signs between palms.
+  { id: 'coloni', name: 'Miami: The Coloni, 736 Ocean Drive', ...mi(72, -306), look: mi(49, -308), pitch: -0.06 },
+  { id: 'breakwaiter', name: 'Miami: The Breakwaiter, 940 Ocean Drive', ...mi(140, -581), look: mi(102, -585), pitch: -0.015 },
+  { id: 'brooklyner', name: 'Miami: The Brooklyner pool deck, 1020 Ocean Drive', ...mi(145, -665.7), look: mi(100, -674), pitch: -0.058 },
+  { id: 'cardoza', name: 'Miami: The Cardoza, 1300 Ocean Drive', ...mi(211, -1042), look: mi(182, -1049.5), pitch: -0.045 },
   { id: 'park-centrale', name: 'Miami: Park Centrale, 640 Ocean Drive', ...mi(48, -182), look: mi(7.7, -189.9) },
   { id: 'majestique', name: 'Miami: The Majestique, 660 Ocean Drive', ...mi(54, -215), look: mi(13.8, -222.4) },
   { id: 'avalone', name: 'Miami: The Avalone, 700 Ocean Drive', ...mi(60, -247), look: mi(20.2, -255.0) },

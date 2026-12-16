@@ -6,6 +6,9 @@ import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { loadBuildings, loadLandmarks, MIAMI_DATA_DIR, MIAMI_ORIGIN, readLocal, type MiamiBuilding, type Pt } from './data';
+import type { FacadeRecord } from '../../../packages/shared/src/world/miami/deco-facade';
+import { MIAMI_STREET_ORDER } from '../../../packages/shared/src/world/miami/street-order';
+import { VENUE_FRONTS } from '../../../packages/shared/src/world/miami/venue-fronts';
 import profiles from '../../../assets/miami/crossings.json';
 import { crossingLookup } from '../../../packages/shared/src/world/miami/crossings';
 
@@ -122,7 +125,9 @@ describe('Miami spot checks (packet controls, roofs within 0.5 m)', () => {
     // the west wing about 3 m east onto the roof; OSM's L was 5.19 m away.
     const b = buildingOf('clevelander');
     expect(b.outlineSource).toBe('lidar-2021-hand');
-    expect(b.outline.length).toBeLessThanOrEqual(16);
+    // The owner accepted this surveyed outline, including the offset to the open pool deck (#1239).
+    expect(b.outline).toHaveLength(16);
+    expect(dist(centroid(b.outline), world([98.37, -673.52]))).toBeCloseTo(4.98, 2);
     expect(distToOutline(b.outline, world([98.37, -673.52]))).toBeLessThanOrEqual(5.19);
     expect(Math.abs(b.roofM - 20.53)).toBeLessThanOrEqual(0.5);
     // No more than a sliver over any neighbour's (OSM) footprint.
@@ -306,6 +311,91 @@ describe('Miami landmarks', () => {
     for (const [key, name] of Object.entries(decided)) expect(lm(key).gameName, key).toBe(name);
   });
 
+  const words = (value: string): string => value.normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  const norm = (value: string): string => words(value).replace(/\b(the|hotel|south|beach|miami)\b/g, '').replace(/\s+/g, ' ').trim();
+
+  describe('landmark names and Deco lettering (#1266)', () => {
+    const protectedName = /\b(four seasons|waldorf astoria|baccarat|cipriani|mercedes benz|aston martin|paramount|sls|e11even|okan|brickell city centre)\b|^w$/;
+    // The public name rule covers civic places, streets and named lifeguard stations.
+    // These retained building names are not trading brands.
+    const nonBrand = new Map([
+      ['netherland', 'residential'], ['hispaniola', 'residential'], ['lincoln-theatre', 'historic-name'],
+    ]);
+
+    it('resolves all MI6 names, rejects real brands everywhere and allows only documented same-building aliases', () => {
+      const seen = new Map<string, typeof landmarks[number]>();
+      const pending: string[] = [];
+      for (const row of landmarks) {
+        if (row.gameNamePending) {
+          expect(row.gameNamePending, row.key).toMatch(/^MI(?:[7-9]|1[0-5])$/);
+          expect(row.gameName, row.key).toBeNull();
+          pending.push(row.key + ' (' + row.gameNamePending + ')');
+          continue;
+        }
+        const name = norm(row.gameName ?? '');
+        expect(name, row.key).not.toBe('');
+        expect(words(row.gameName ?? ''), row.key).not.toMatch(protectedName);
+        expect(name, row.key).not.toBe('w');
+        if (nonBrand.has(row.key)) {
+          expect(row.realNameReason, row.key).toBe(nonBrand.get(row.key));
+        } else if (row.nameRule === 'brand' || ['hotel', 'nightlife', 'retail'].includes(row.kind)
+          || (row.district === 'south-beach' && !row.realNameKept && row.kind !== 'public')) {
+          expect(name, row.key).not.toBe(norm(row.realName));
+        }
+        const previous = seen.get(name);
+        if (previous) {
+          expect([row.key, previous.key].sort(), name).toEqual(['clevelander', 'clevelander-beach-club']);
+          expect(row.buildingId, name).toBeTruthy();
+          expect(row.buildingId, name).toBe(previous.buildingId);
+        }
+        seen.set(name, row);
+      }
+      if (pending.length) console.log('Names pending in later phases', pending.join(', '));
+    });
+
+    it('uses the listed name on every Ocean Drive and Collins facade and venue front', () => {
+      for (const { key } of Object.values(MIAMI_STREET_ORDER).flat()) {
+        const row = lm(key);
+        const record = readLocal<FacadeRecord>('facades/' + key + '.json');
+        expect(row.gameNamePending, key).toBeNull();
+        expect(record.gameName, key).toBe(row.gameName);
+        const name = words(record.gameName).replaceAll(' ', '');
+        // Signs may split the name across fins, spell it one letter at a time or add HOTEL.
+        for (const face of [...(record.faces ?? []), record.defaultFace]) {
+          // Read a vertical blade top down and a horizontal marquee left to right.
+          // The Kant has both. Checking K, E, N and T separately would allow KENT.
+          const runs = new Map<string, [number, string][]>();
+          for (const feature of face?.features ?? []) {
+            if (!('sign' in feature) || !feature.sign) continue;
+            const text = words(feature.sign.text);
+            expect(text, key).not.toMatch(protectedName);
+            const letters = text.replace(/\bhotel\b/g, '').replaceAll(' ', '');
+            if (text === 'hotel') continue;
+            if (letters.length === 1 && feature.type === 'sign') {
+              for (const [axis, pos] of [['column' + feature.u, -feature.y], ['row' + feature.y, feature.u]] as const) {
+                const run = runs.get(axis) ?? [];
+                run.push([pos, letters]);
+                runs.set(axis, run);
+              }
+            }
+            expect(letters, key).not.toBe('');
+            expect(name, key + ' sign ' + text).toContain(letters);
+            if (row.nameRule === 'brand') expect(letters, key).not.toBe(norm(row.realName).replaceAll(' ', ''));
+          }
+          for (const run of runs.values()) {
+            if (run.length < 2) continue;
+            const word = run.sort(([a], [b]) => a - b).map(([, letter]) => letter).join('');
+            expect(name, key + ' sign ' + word).toContain(word);
+          }
+        }
+      }
+      for (const front of Object.values(VENUE_FRONTS)) {
+        expect(front.sign.text, front.key).toBe(lm(front.key).gameName?.toUpperCase());
+      }
+    });
+  });
+
   describe('South Beach names (every landmark, #1333)', () => {
     const southBeach = landmarks.filter((l) => l.district === 'south-beach');
     // nightlife.json (#1334) joins the table when it lands.
@@ -313,14 +403,6 @@ describe('Miami landmarks', () => {
     const nightlife: { key: string; gameName?: string | null; hostLandmark?: string }[] = existsSync(nightlifePath)
       ? ((JSON.parse(readFileSync(nightlifePath, 'utf8')) as { items: { key: string; gameName?: string | null }[] }).items ?? [])
       : [];
-    const norm = (s: string): string =>
-      s
-        .normalize('NFKD')
-        .replace(/[\u0300-\u036f]/g, '')
-        .toLowerCase()
-        .replace(/\b(the|hotel|south beach|miami)\b/g, ' ')
-        .replace(/[^a-z0-9]+/g, ' ')
-        .trim();
 
     it('gives every row a game name, and a reason wherever the real name is kept', () => {
       for (const l of southBeach) {
@@ -346,11 +428,7 @@ describe('Miami landmarks', () => {
       }
     });
 
-    it("never lets a parody spell its real name (once The, Hotel, South Beach and Miami are dropped) or the brand", () => {
-      for (const l of southBeach) {
-        if (!l.gameName || l.realNameKept || l.kind === 'public') continue;
-        expect(norm(l.gameName), l.key).not.toBe(norm(l.realName));
-      }
+    it('keeps the local brand spellings off the proposed South Beach parodies', () => {
       const banned: Record<string, RegExp> = {
         kent: /kent/i, crescent: /crescent/i, shelborne: /shelborne/i, sagamore: /sagamore/i, fillmore: /fillmore/i,
         'waldorf-towers': /waldorf/i, tiffany: /tiffany/i, wolfsonian: /wolfsonian/i, edison: /edison/i,

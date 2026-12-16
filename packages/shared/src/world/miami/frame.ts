@@ -137,7 +137,8 @@ export function inMiamiExtent(p: { x: number; z: number }): boolean {
 export const MIAMI_CHANNEL: Bounds = { west: 560, east: MIAMI_SEA.east, north: MIAMI_SEA.south, south: -3300 };
 
 /** The two detail areas (docs/MIAMI-ISLAND.md section 3), world metres. */
-export const SOUTH_BEACH_AREA: Bounds = placed(-1059, 500, -1955, 18);
+// Collins reaches the Rally and Shellborne above 17th Street, within the existing sea boundary (#1266).
+export const SOUTH_BEACH_AREA: Bounds = placed(-1059, 500, core.north, 18);
 export const BRICKELL_AREA: Bounds = placed(-7524, -4950, -1912, 2945);
 
 /**

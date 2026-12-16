@@ -5,7 +5,9 @@ import { PLACES, placeStart, resolvePlace } from './places';
 import { mapPois } from './map';
 import { BASE_SPAWN, CITY_WITH_BASE } from './military';
 import { MIAMI_SPAWNS } from './miami/spawns';
-import { fromFirstMiamiFrame, miamiToWorld } from './miami/frame';
+import { fromFirstMiamiFrame, miamiToLocal, miamiToWorld } from './miami/frame';
+import { segDistance } from './miami/street-lights';
+import TREES from '../../../../assets/miami/street-trees.json';
 
 describe('place links', () => {
   it('faces north along Ocean Drive at 10th by night and keeps the 8th Street day approach', () => {
@@ -23,6 +25,30 @@ describe('place links', () => {
     expect(-Math.cos(north.yaw)).toBeGreaterThan(0.98);
     expect(crossing).toMatchObject({ ...miamiToWorld(386.7, -1788.01), sea: false });
     expect(-Math.sin(crossing.yaw)).toBeGreaterThan(0.98);
+  });
+
+  it.each([
+    ['cardoza', 182, -1049.5],
+    ['breakwaiter', 102, -585],
+    ['coloni', 49, -308],
+    ['brooklyner', 100, -674],
+  ] as const)('keeps the player and third-person view of %s clear of trees', (id, hotelX, hotelZ) => {
+    const start = resolvePlace(CITY_WITH_BASE, id)!;
+    const { x, z } = miamiToLocal(start.x, start.z);
+    expect(start.yaw).toBeCloseTo(Math.atan2(x - hotelX, z - hotelZ));
+    expect(start.pitch).toBeGreaterThanOrEqual(-0.1);
+    expect(start.pitch).toBeLessThan(0);
+    // Approximate the default camera at 5 m behind the player, along the centre line.
+    const eyeX = x + 5 * Math.sin(start.yaw);
+    const eyeZ = z + 5 * Math.cos(start.yaw);
+    let playerClearance = Infinity;
+    let viewClearance = Infinity;
+    for (const [tx, tz] of TREES.trees) {
+      playerClearance = Math.min(playerClearance, Math.hypot(tx! - x, tz! - z));
+      viewClearance = Math.min(viewClearance, segDistance(tx!, tz!, eyeX, eyeZ, hotelX, hotelZ));
+    }
+    expect(playerClearance).toBeGreaterThanOrEqual(4);
+    expect(viewClearance).toBeGreaterThanOrEqual(1.5);
   });
 
   it('faces both ferry boards from a dry arrival on each walkway', () => {
