@@ -424,6 +424,7 @@ export function miamiLampPoses(input: MiamiLampInput): MiamiLamp[] {
   const northClear = northBeachwalkClearance(input.streets);
   const beachNorth = miamiToWorld(0, -1345).z;
   const fifthStreet = miamiToWorld(0, 0).z;
+  const fifthWalk = input.streets.find(s => s.osm === 'w1055757597')?.points.slice(-2);
   const sectionStreets = new Set<string>();
   for (const s of furniture.sections) for (const id of s.streetIds) sectionStreets.add(id);
 
@@ -606,10 +607,15 @@ export function miamiLampPoses(input: MiamiLampInput): MiamiLamp[] {
         // Evenly spaced and centred in the run, so its ends (the junctions) get a lamp within half a spacing of their
         // clearance; a run shorter than a spacing gets one in its middle.
         const stations: number[] = [];
-        const n = Math.floor(len / spacing) + 1;
-        const first = a + (len - (n - 1) * spacing) / 2 + stagger;
-        for (let i = 0; i < n; i++) {
-          const t = first + i * spacing;
+        // Ocean Drive's park lanterns sit on the narrow separator. A half-pitch stagger
+        // dropped the last lamp on every block, leaving up to 64 m dark at crossings.
+        // Anchor both ends of the junction-clear run, fitting whole intervals near 20 m.
+        const parkEdge = side.section === 'streetscape-02';
+        const intervals = parkEdge ? Math.min(Math.round(len / spacing), Math.floor(len / (0.8 * spacing))) : Math.floor(len / spacing);
+        const pitch = parkEdge && intervals ? Math.min(len / intervals, spacing * 1.2) : spacing;
+        const first = a + (len - intervals * pitch) / 2 + (parkEdge ? 0 : stagger);
+        for (let i = 0; i <= intervals; i++) {
+          const t = first + i * pitch;
           if (t >= a - 1e-6 && t <= b + 1e-6) stations.push(t);
         }
         if (!stations.length) stations.push(a + len / 2);
@@ -630,7 +636,25 @@ export function miamiLampPoses(input: MiamiLampInput): MiamiLamp[] {
       }
     }
     function tryPlace(t: number, type: MiamiLampType, sign: 1 | -1, offset: number, sideType: MiamiLampType, section?: string | null): void {
-      const q = line.at(t);
+      let q = line.at(t);
+      // At the bend into 5th the last leg of the hotel footway crosses the park kerb.
+      // Move the lantern one metre up the road and closer to the kerb to miss the cycleway too.
+      if (section === 'streetscape-02' && fifthWalk?.length === 2) {
+        const x = q.x - q.dz * sign * offset, z = q.z + q.dx * sign * offset;
+        if (segDistance(x, z, ...fifthWalk[0]!, ...fifthWalk[1]!) < 1.5 + MIAMI_LAMP_SPECS[type].radius) {
+          q = line.at(t - 1);
+          offset = half + 0.3;
+        }
+      }
+      // The southeast door of the 6th Street restroom (w255394301) opens onto this straight
+      // section of the Beachwalk. Keep a post beside the approach, clear of its 3 m walking strip.
+      if (s.osm === 'w293376001' && type === 'park-lantern') {
+        const door = miamiToWorld(61.98, -83.06);
+        const along = (q.x - door.x) * q.dx + (q.z - door.z) * q.dz;
+        if (Math.hypot(q.x - door.x, q.z - door.z) < 8 && Math.abs(along) < 1.5 + MIAMI_LAMP_SPECS[type].radius) {
+          q = line.at(t + 2 - along);
+        }
+      }
       // Low bollards light the dune tracks. Keep tall lanterns beside the promenade. Apply this
       // per station because the same OSM way continues south of 5th into South Pointe.
       const beachwalk = section === 'streetscape-07' && q.z >= beachNorth && q.z <= fifthStreet;

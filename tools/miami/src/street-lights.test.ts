@@ -10,10 +10,11 @@ import { decodeBlockout } from '../../../packages/shared/src/world/miami/blockou
 import { MIAMI_BLOCKOUT_DATA } from '../../../packages/shared/src/world/miami/blockout-data';
 import type { MiamiStreetFurnitureTable } from '../../../packages/shared/src/world/miami/furniture';
 import { miamiToWorld } from '../../../packages/shared/src/world/miami/frame';
-import { oceanDriveWestClearance } from '../../../packages/shared/src/world/miami/ocean-drive-street';
-import { MIAMI_DRIVABLE, MIAMI_LAMP_KERB_SETBACK, MIAMI_LAMP_MAPPED_CLEAR, MIAMI_LAMP_SPECS, miamiLampPoses, segDistance, type MiamiLamp, type MiamiLampStreet } from '../../../packages/shared/src/world/miami/street-lights';
+import { OCEAN_DRIVE_SECTION, OdLine, oceanDriveStreet, oceanDriveWestClearance } from '../../../packages/shared/src/world/miami/ocean-drive-street';
+import { OCEAN_DRIVE_STREET_INPUT } from '../../../packages/shared/src/world/miami/ocean-drive-street-data';
+import { MIAMI_DRIVABLE, MIAMI_LAMP_CROSSWALK_CLEAR, MIAMI_LAMP_JUNCTION_CLEAR, MIAMI_LAMP_KERB_SETBACK, MIAMI_LAMP_MAPPED_CLEAR, MIAMI_LAMP_SPECS, miamiLampPoses, segDistance, type MiamiLamp, type MiamiLampStreet } from '../../../packages/shared/src/world/miami/street-lights';
 import { MIAMI_DATA_DIR, readPlaced } from './data';
-import { computeStreetLights, formatStreetLights, STREET_LIGHTS_FILE } from './street-lights';
+import { computeStreetLights, formatStreetLights, STREET_LIGHTS_FILE, type StreetLightsDoc } from './street-lights';
 import { join } from 'node:path';
 
 const streets = readPlaced<{ items: (MiamiLampStreet & { osm?: string; name?: string; bridge?: boolean })[] }>('streets.json').items;
@@ -60,6 +61,32 @@ describe('Miami street lights (#1440)', () => {
       expect(shipped.some((l) => Math.hypot(l.x - w.x, l.z - w.z) < 0.1), p.id).toBe(true);
     }
     for (const l of lamps) if (!l.mapped) for (const m of shipped) expect(Math.hypot(l.x - m.x, l.z - m.z)).toBeGreaterThanOrEqual(MIAMI_LAMP_MAPPED_CLEAR);
+  });
+
+  it('lights the 5th Street crossing without narrowing the 3 m walk or the cycleway', () => {
+    const walk = streets.find(s => s.osm === 'w1055757597')!.points;
+    const bike = streets.find(s => s.osm === 'w1336637769')!;
+    const a = walk.at(-2)!, b = walk.at(-1)!;
+    const nearby = posts.filter(l => segDistance(l.x, l.z, ...a, ...b) < 3);
+    expect(nearby.some(l => l.type === 'park-lantern')).toBe(true);
+    for (const l of nearby) {
+      const radius = MIAMI_LAMP_SPECS[l.type].radius;
+      expect(segDistance(l.x, l.z, ...a, ...b) - radius).toBeGreaterThanOrEqual(1.5);
+      for (let i = 1; i < bike.points.length; i++) {
+        expect(segDistance(l.x, l.z, ...bike.points[i - 1]!, ...bike.points[i]!) - radius).toBeGreaterThanOrEqual(bike.widthM / 2);
+      }
+    }
+  });
+
+  it('keeps the 6th Street restroom lit with a clear 3 m approach from the Beachwalk', () => {
+    const walk = miamiToWorld(67.60, -82.81);
+    const door = miamiToWorld(61.98, -83.06);
+    const nearby = posts.filter(l => Math.hypot(l.x - walk.x, l.z - walk.z) < 8);
+    expect(nearby.filter(l => l.type === 'park-lantern')).toHaveLength(1);
+    for (const l of nearby) {
+      const gap = segDistance(l.x, l.z, walk.x, walk.z, door.x, door.z) - MIAMI_LAMP_SPECS[l.type].radius;
+      expect(gap).toBeGreaterThanOrEqual(1.5);
+    }
   });
 
   it('keeps the park lanterns on the continuation of the beach path south of 5th Street', () => {
@@ -175,6 +202,42 @@ describe('Miami street lights (#1440)', () => {
     // A street whose every station fell on a stop, a crosswalk, a footprint or a bigger street's lamp may be dark: at
     // most 3% of them, each sharing its kerb with a lit one.
     expect(unlit / (lit + unlit)).toBeLessThan(0.03);
+  });
+
+  it("keeps Ocean Drive's separator lit across junctions without crowding the crossings", () => {
+    const input = OCEAN_DRIVE_STREET_INPUT;
+    const line = new OdLine(input.oneWay);
+    const [start, end] = input.cycle;
+    const { radius, spacing } = MIAMI_LAMP_SPECS['park-lantern'];
+    const stations: number[] = [];
+    // Use the final rows after deck and building exclusions. Projection clamps beyond the ends.
+    const shipped = JSON.parse(readFileSync(STREET_LIGHTS_FILE, 'utf8')) as StreetLightsDoc;
+    for (const [x, z, , type] of shipped.lamps) {
+      if (shipped.meta.types[type] !== 'park-lantern') continue;
+      const { s, u } = line.project(x, z);
+      if (s <= start || s >= end || u >= 0 || u < OCEAN_DRIVE_SECTION.eastKerb) continue;
+      expect(u - radius).toBeGreaterThan(OCEAN_DRIVE_SECTION.islandEast);
+      expect(u + radius).toBeLessThan(OCEAN_DRIVE_SECTION.laneLeft);
+      stations.push(s);
+    }
+    expect(stations.length).toBeGreaterThan(0);
+    stations.sort((a, b) => a - b);
+    const gaps = stations.slice(1).map((s, i) => s - stations[i]!);
+    expect(Math.min(...gaps)).toBeGreaterThanOrEqual(spacing * 0.8 - 0.01);
+    // One pitch plus the widest street, the two mouth clearances and one sampling step at each end.
+    const widest = Math.max(...input.junctions.map(j => j.width));
+    const maxGap = Math.ceil(spacing + widest + 2 * (MIAMI_LAMP_JUNCTION_CLEAR + 1));
+    expect(Math.max(...gaps, stations[0]! - start, end - stations.at(-1)!)).toBeLessThanOrEqual(maxGap);
+
+    const nearest = (s: number) => Math.min(...stations.map(t => Math.abs(t - s)));
+    for (const j of input.junctions) {
+      expect(nearest(line.project(j.x, j.z).s) - j.width / 2, j.name).toBeGreaterThanOrEqual(MIAMI_LAMP_JUNCTION_CLEAR - 0.05);
+    }
+    const { crossings } = oceanDriveStreet(input);
+    for (let i = 0; i < crossings.length; i += 2) {
+      const { s, u } = line.project(crossings[i]!, crossings[i + 1]!);
+      if (u < 0) expect(nearest(s)).toBeGreaterThanOrEqual(MIAMI_LAMP_CROSSWALK_CLEAR);
+    }
   });
 
   it("stands Ocean Drive's west posts in the café band by the kerb, clear of the 1.83 m path by the buildings", () => {

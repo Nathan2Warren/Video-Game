@@ -386,6 +386,23 @@ describe('Miami street furniture (#1442)', () => {
     expect(missing.length).toBeLessThanOrEqual(Math.ceil(total * 0.002));
   });
 
+  it('keeps a corner bin beside the 15th Street access and 3 m clear through both turns', () => {
+    const walk = input.streets.find(s => s.osm === 'w1044493563')!.points;
+    const [x, z] = walk[1]!;
+    expect(items.some(it => it.kind === 'bin' && Math.hypot(it.x - x, it.z - z) < 5)).toBe(true);
+    for (let i = 1; i < walk.length; i++) {
+      const [ax, az] = walk[i - 1]!, [bx, bz] = walk[i]!;
+      const lane = furnitureRect((ax + bx) / 2, (az + bz) / 2, Math.atan2(az - bz, bx - ax), Math.hypot(bx - ax, bz - az) / 2, 1.5);
+      for (const j of near(lane.x, lane.z, lane.hx + 5)) {
+        const it = items[j]!, r = rectOf(it);
+        const label = `${it.kind} at ${it.x},${it.z}`;
+        expect(rectsOverlap(lane, r), label).toBe(false);
+        // The walking strip rounds each turn beyond the ends of the straight rectangles.
+        expect(Math.min(rectDistance(r, ax, az), rectDistance(r, bx, bz)), label).toBeGreaterThanOrEqual(lane.hz);
+      }
+    }
+  });
+
   it('gives every commercial junction a corner bin, and about one in four a row of 2 to 4 newspaper boxes at one corner', () => {
     const commercial = layout.junctions.filter((j) => j.commercial);
     expect(commercial.length).toBeGreaterThan(500);

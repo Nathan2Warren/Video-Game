@@ -702,6 +702,14 @@ export function miamiFurniturePoses(input: MiamiFurnitureInput): MiamiFurnitureL
   const groundY = input.groundY ?? (() => MIAMI_GROUND_DATUM);
   // The paths other tickets dress (the Beachwalk, #1446): no item of any street stands on them.
   const excludedPaths = new SegGrid(16);
+  // At 15th Street the U-shaped footway connects both sidewalks across the south side of
+  // the junction. Reserve the turns too, so the corner bin takes the next clear kerb spot.
+  const fifteenth = input.streets.find(s => s.osm === 'w1044493563');
+  if (fifteenth) {
+    for (let i = 1; i < fifteenth.points.length; i++) {
+      excludedPaths.add(...fifteenth.points[i - 1]!, ...fifteenth.points[i]!, 1.5, 1.5);
+    }
+  }
   // A side street can place its own furniture across the lane at a junction. Follow
   // the painted route through those junctions, including the park drive at 10th.
   const cycle = oceanDriveCycleBand();

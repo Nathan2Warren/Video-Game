@@ -13,7 +13,7 @@ export const MIAMI_PLACE_ROWS: readonly MiamiPlaceRow[] = [
   ["brooklyner","landmark","hotel","The Brooklyner · The Brooklyner Pool Deck","Miami: The Brooklyner, 1020 Ocean Drive","Art Deco hotel",[83.6,-664.6],[120.8,-662.2],[95.8,-677.8]],
   ["breakwaiter","landmark","hotel","The Breakwaiter","Miami: The Breakwaiter, 940 Ocean Drive","Art Deco hotel",[83.4,-589.5],[102.4,-559],[83.4,-589.5]],
   ["coloni","landmark","hotel","The Coloni","Miami: The Coloni, 736 Ocean Drive","Art Deco hotel",[30.9,-311.6],[49.3,-288.1],[30.9,-311.6]],
-  ["carlysle","landmark","hotel","The Carlysle","Miami: The Carlysle, 1250 Ocean Drive","Art Deco hotel",[157.2,-1012.2],[190.2,-995.4],[157.2,-1012.2]],
+  ["carlysle","landmark","hotel","The Carlysle","Miami: The Carlysle, 1250 Ocean Drive","Art Deco hotel",[157.2,-1012.2],[193.7,-1021.1],[157.2,-1012.2]],
   ["cardoza","landmark","hotel","The Cardoza","Miami: The Cardoza, 1300 Ocean Drive","Art Deco hotel",[163.8,-1055],[189.7,-1077],[163.8,-1055]],
   ["avalone","landmark","hotel","The Avalone","Miami: The Avalone, 700 Ocean Drive","Art Deco hotel",[20.2,-255],[51,-236.3],[20.2,-255]],
   ["hotel-vector","landmark","hotel","Hotel Vector","Miami: Hotel Vector, 1144 Ocean Drive","Art Deco hotel",[118.6,-847.6],[148.8,-810.6],[130.7,-850.7]],

@@ -2,8 +2,9 @@ import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three/webgpu';
-import { MIAMI_LANDS, groundFieldOf, miamiToWorld } from '@game/shared';
+import { miamiGroundY, miamiToWorld } from '@game/shared';
 import { MIAMI_LAMP_TINTS, MIAMI_LAMP_TYPES, lampRecordsOf } from '@game/shared/miami-tables';
+import { shippedGround } from '../../../shared/src/world/miami/shipped-ground.fixture';
 import { MiamiLampsView, lampGeometry, lampTriangles } from './miami-lamps-view';
 
 const repo = resolve(import.meta.dirname, '../../../..');
@@ -14,23 +15,24 @@ const records = lampRecordsOf(
     return { x: w.x, z: w.z, yaw: r[2]!, type: MIAMI_LAMP_TYPES[r[3]!]!, tint: MIAMI_LAMP_TINTS[r[4]!]!, span: r[5]!, mapped: r[6] === 1 };
   }),
 );
-const field = groundFieldOf(MIAMI_LANDS);
+const field = shippedGround(join(repo, 'assets/miami/ground'));
+const tenth = miamiToWorld(131.48, -658.89);
 
-/** Triangles drawn by the posts now (each type mesh's instances times its triangles). */
-function postTriangles(view: MiamiLampsView): number {
+/** Include the indexed pools and far heads in the same budget as the posts. */
+function visibleTriangles(view: MiamiLampsView): number {
   let t = 0;
   for (const m of view.group.children) {
-    if (!(m instanceof THREE.InstancedMesh) || !m.visible || !m.name.startsWith('miami-lamps-')) continue;
-    t += m.count * lampTriangles(m.name.slice('miami-lamps-'.length) as never);
+    if (!(m instanceof THREE.InstancedMesh) || !m.visible) continue;
+    t += m.count * (m.geometry.index?.count ?? m.geometry.getAttribute('position').count) / 3;
   }
   return t;
 }
 
 describe("real Miami's street lights view (#1440)", () => {
-  // Ocean Drive at 8th Street, and Washington Avenue at Española Way, where five or six lamp types meet.
-  const spots = [miamiToWorld(80, -335), miamiToWorld(-108, -1357)];
+  // Ocean Drive at 8th and 10th, and Washington Avenue at Española Way, where five or six lamp types meet.
+  const spots = [miamiToWorld(80, -335), tenth, miamiToWorld(-108, -1357)];
 
-  it('draws within the Low budget (6 draws, 40k post triangles) and the Medium one (8 draws), by day and night', () => {
+  it('draws within the Low budget (6 draws, 40k triangles) and the Medium one (8 draws), by day and night', () => {
     for (const [near, maxDraws] of [[150, 6], [300, 8]] as const) {
       const view = new MiamiLampsView(records, field, { near });
       for (const at of spots) {
@@ -39,7 +41,7 @@ describe("real Miami's street lights view (#1440)", () => {
           view.update(at.x, at.z);
           expect(view.counts.near).toBeGreaterThan(20);
           expect(view.counts.draws).toBeLessThanOrEqual(maxDraws);
-          if (near === 150) expect(postTriangles(view)).toBeLessThan(40_000);
+          if (near === 150) expect(visibleTriangles(view)).toBeLessThan(40_000);
           // Pools and far heads only at night.
           if (night === 0) expect(view.counts.draws).toBeLessThanOrEqual(maxDraws - 2);
           else expect(view.counts.far).toBeGreaterThan(500);
@@ -49,6 +51,51 @@ describe("real Miami's street lights view (#1440)", () => {
       view.dispose();
       expect(view.group.parent).toBeNull();
     }
+  });
+
+  it('drapes one night pool batch over the sloping pavement at Ocean Drive and 10th', () => {
+    const view = new MiamiLampsView(records, field, { near: 150 });
+    view.update(tenth.x, tenth.z);
+    const batches = view.group.children.filter((m): m is THREE.InstancedMesh => m instanceof THREE.InstancedMesh && m.name === 'miami-lamp-pools');
+    expect(batches).toHaveLength(1);
+    const pools = batches[0]!;
+    expect(pools.visible).toBe(false);
+    view.setNight(1);
+    expect(pools.visible).toBe(true);
+    expect((pools.material as THREE.MeshBasicNodeMaterial).positionNode).toBeTruthy();
+
+    // Find the separator lantern by its bulb, slightly offset from the foot of the post.
+    const matrix = new THREE.Matrix4();
+    let row = 0;
+    for (; row < pools.count; row++) {
+      pools.getMatrixAt(row, matrix);
+      if (Math.hypot(matrix.elements[12] - tenth.x, matrix.elements[14] - tenth.z) < 0.5) break;
+    }
+    expect(row).toBeLessThan(pools.count);
+    const pos = pools.geometry.getAttribute('position');
+    const index = pools.geometry.index!;
+    const { width, data } = view['poolHeights'].image;
+    expect(width).toBe(pos.count);
+    expect(index.count).toBe(4 * 4 * 6);
+    const clearance = (p: THREE.Vector3) => p.y - miamiGroundY(p.x, p.z, field);
+    const vertices = Array.from({ length: pos.count }, (_, i) => {
+      const p = new THREE.Vector3().fromBufferAttribute(pos, i).applyMatrix4(matrix);
+      p.y += data![row * width + i]!;
+      expect(clearance(p)).toBeCloseTo(0.13, 4);
+      return p;
+    });
+    // A flat pool cut diagonally into the cycle lane. Check the surface between samples
+    // too, including the shared diagonals. The highest road paint sits 0.068 m above ground.
+    for (let i = 0; i < index.count; i += 3) {
+      const a = vertices[index.getX(i)]!, b = vertices[index.getX(i + 1)]!, c = vertices[index.getX(i + 2)]!;
+      const centre = a.clone().add(b).add(c).divideScalar(3);
+      for (const p of [centre, a.clone().lerp(b, 0.5), b.clone().lerp(c, 0.5), c.clone().lerp(a, 0.5)]) {
+        expect(clearance(p)).toBeGreaterThan(0.068);
+      }
+    }
+    view.setNight(0);
+    expect(pools.visible).toBe(false);
+    view.dispose();
   });
 
   it('draws nothing near far from every lamp, and adds no real lights', () => {

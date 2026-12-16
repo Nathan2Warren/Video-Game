@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { attribute, float, instancedBufferAttribute, mix, uniform, vec3 } from 'three/tsl';
+import { attribute, float, instancedBufferAttribute, instanceIndex, ivec2, mix, positionLocal, textureLoad, uniform, vec3, vertexIndex } from 'three/tsl';
 import { miamiGroundY, type MiamiGroundField } from '@game/shared';
 import { MIAMI_LAMP_SPECS, MIAMI_LAMP_TINT_COLOURS, MIAMI_LAMP_TINTS, MIAMI_LAMP_TYPES, type MiamiLampRecords, type MiamiLampType } from '@game/shared/miami-tables';
 import { litPoolMaterial } from '../lit-pool';
@@ -29,6 +29,8 @@ const POOL_STRENGTH = 0.22;
 const POOL_SHARE: Partial<Record<MiamiLampType, number>> = { 'mast-twin': 0.5, cobra: 0.7 };
 /** The pools draw within this of the camera (m). */
 const POOL_RANGE = 120;
+/** Above the paint and paving but below the raised traffic islands (m). */
+const POOL_LIFT = 0.13;
 /** The far heads draw out to this (m) at night. */
 const FAR_RANGE = 2200;
 /** A far head's size grows with distance so it stays a couple of pixels wide (m per m). */
@@ -305,6 +307,7 @@ export class MiamiLampsView {
   private readonly pools: THREE.InstancedMesh;
   private readonly poolMaterial: THREE.MeshBasicNodeMaterial;
   private readonly poolTint: THREE.InstancedBufferAttribute;
+  private readonly poolHeights: THREE.DataTexture;
   private readonly far: THREE.InstancedMesh;
   private readonly farMaterial: THREE.MeshBasicNodeMaterial;
   private readonly farTint: THREE.InstancedBufferAttribute;
@@ -324,7 +327,7 @@ export class MiamiLampsView {
 
   constructor(
     private readonly r: MiamiLampRecords,
-    field: MiamiGroundField | null,
+    private readonly field: MiamiGroundField | null,
     private readonly options: MiamiLampsOptions,
   ) {
     this.group.name = 'miami-lamps';
@@ -345,11 +348,23 @@ export class MiamiLampsView {
     });
 
     // The painted pools: a disc stretched along the street under each light, tinted.
-    this.poolTint = new THREE.InstancedBufferAttribute(new Float32Array(4096 * 3), 3).setUsage(THREE.DynamicDrawUsage);
+    // The 240 m diameter touches at most four 256 m tiles. Only the nearby
+    // pools need a row of heights, even where the whole district is loaded.
+    let fullest = 1;
+    for (const [a, b] of r.tiles.values()) fullest = Math.max(fullest, b - a);
+    const capacity = Math.min(4096, 4 * fullest);
+    this.poolTint = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 3), 3).setUsage(THREE.DynamicDrawUsage);
     const poolTint = instancedBufferAttribute(this.poolTint, 'vec3') as unknown as ReturnType<typeof vec3>;
     this.poolMaterial = litPoolMaterial({ name: 'miami-lamp-pools', warmth: new THREE.Color(1, 1, 1), stretch: 0.8, strength: this.night.mul(POOL_STRENGTH) });
     this.poolMaterial.colorNode = (this.poolMaterial.colorNode as ReturnType<typeof vec3>).mul(poolTint);
-    this.pools = new THREE.InstancedMesh(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), this.poolMaterial, 4096);
+    // A flat quad intersects the sloping cycle lane at 10th, cutting a hard
+    // diagonal through the light. Drape a 4 × 4 grid per pool in the same draw.
+    const grid = new THREE.PlaneGeometry(2, 2, 4, 4).rotateX(-Math.PI / 2);
+    const width = grid.getAttribute('position').count;
+    this.poolHeights = new THREE.DataTexture(new Float32Array(width * capacity), width, capacity, THREE.RedFormat, THREE.FloatType);
+    const dy = textureLoad(this.poolHeights, ivec2(vertexIndex.toInt(), instanceIndex.toInt())).r;
+    this.poolMaterial.positionNode = positionLocal.add(vec3(0, dy, 0));
+    this.pools = new THREE.InstancedMesh(grid, this.poolMaterial, capacity);
     this.pools.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.pools.name = 'miami-lamp-pools';
     this.pools.renderOrder = 1;
@@ -385,6 +400,7 @@ export class MiamiLampsView {
     this.night.value = night;
     const on = night > 0.01;
     if (on !== was) this.farAt.x = Number.NaN;
+    if (on && !was) this.fitPools();
     this.pools.visible = on && this.pools.count > 0;
     this.far.visible = on && this.far.count > 0;
     this.countDraws();
@@ -444,7 +460,7 @@ export class MiamiLampsView {
       if (radius > 0 && d2 < POOL_RANGE * POOL_RANGE && pools < this.poolTint.count) {
         const b = bulbOffset(type);
         this.p.set(0, 0, b.z).applyQuaternion(this.q);
-        this.m.compose(this.p.set(r.x[i]! + this.p.x, this.footY[i]! + 0.13, r.z[i]! + this.p.z), this.q, this.s.set(radius, 1, radius));
+        this.m.compose(this.p.set(r.x[i]! + this.p.x, this.footY[i]! + POOL_LIFT, r.z[i]! + this.p.z), this.q, this.s.set(radius, 1, radius));
         this.pools.setMatrixAt(pools, this.m);
         const share = POOL_SHARE[type] ?? 1;
         this.poolTint.setXYZ(pools, c.r * share, c.g * share, c.b * share);
@@ -459,10 +475,28 @@ export class MiamiLampsView {
     this.pools.count = pools;
     this.pools.instanceMatrix.needsUpdate = true;
     this.poolTint.needsUpdate = true;
+    if (this.nightValue > 0.01) this.fitPools();
     this.pools.visible = this.nightValue > 0.01 && pools > 0;
     this.counts.near = near;
     this.counts.pools = pools;
     this.countDraws();
+  }
+
+  /** Match the pavement under each rotated pool. Height is a world-space
+   * offset applied after instancing. Refresh on a new set of nearby lamps. */
+  private fitPools(): void {
+    if (!this.pools.count) return;
+    const pos = this.pools.geometry.getAttribute('position');
+    const heights = this.poolHeights.image.data!;
+    let k = 0;
+    for (let i = 0; i < this.pools.count; i++) {
+      this.pools.getMatrixAt(i, this.m);
+      for (let j = 0; j < pos.count; j++) {
+        const p = this.p.fromBufferAttribute(pos, j).applyMatrix4(this.m);
+        heights[k++] = miamiGroundY(p.x, p.z, this.field) + POOL_LIFT - p.y;
+      }
+    }
+    this.poolHeights.needsUpdate = true;
   }
 
   private pickFar(x: number, z: number): void {
@@ -509,6 +543,7 @@ export class MiamiLampsView {
     }
     this.pools.geometry.dispose();
     this.pools.dispose();
+    this.poolHeights.dispose();
     this.poolMaterial.dispose();
     this.far.geometry.dispose();
     this.far.dispose();
