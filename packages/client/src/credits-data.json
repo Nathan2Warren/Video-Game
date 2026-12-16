@@ -4007,6 +4007,15 @@
      "files": [
       "facades/new-world-center.json"
      ]
+    },
+    {
+     "title": "Miami Beach Main Post Office footprint via Overture, facade design estimated in game",
+     "author": "OpenStreetMap contributors",
+     "license": "ODbL 1.0",
+     "url": "https://www.openstreetmap.org/way/316984493",
+     "files": [
+      "facades/miami-beach-post-office.json"
+     ]
     }
    ]
   },

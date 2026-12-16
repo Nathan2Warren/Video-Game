@@ -27,6 +27,7 @@ export function load() {
     import('./record-lincoln-theatre').then((m) => m.hero),
     import('./record-majestic').then((m) => m.hero),
     import('./record-mangos').then((m) => m.hero),
+    import('./record-miami-beach-post-office').then((m) => m.hero),
     import('./record-national').then((m) => m.hero),
     import('./record-netherland').then((m) => m.hero),
     import('./record-new-world-center').then((m) => m.hero),

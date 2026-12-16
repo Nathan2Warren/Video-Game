@@ -20,6 +20,7 @@ export const MIAMI_HERO_IDS: ReadonlySet<string> = new Set([
   'sb-w435740177',
   'sb-w449002308',
   'sb-w277037894',
+  'sb-w316984493',
   'sb-w380875536',
 ]);
 
