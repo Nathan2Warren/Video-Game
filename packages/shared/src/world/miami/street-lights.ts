@@ -250,6 +250,27 @@ export function lummusPassages(streets: readonly MiamiLampStreet[]): SegGrid {
   return grid;
 }
 
+/** Keep a 1.2 m lane through the east end of the SE 5th Street crossing and along
+ * Brickell Avenue to SE 8th. Both ways lack the usual crosswalk tag. Stop at
+ * the turn onto Brickell Key Drive, before w856861639 heads out to the island. */
+export function brickellWalkClearance(streets: readonly MiamiLampStreet[]): (x: number, z: number) => number {
+  const grid = new SegGrid(16);
+  const north = miamiToWorld(-5819.6, 736.18), south = miamiToWorld(-5868.21, 968.68);
+  for (const s of streets) {
+    if (s.osm !== 'w856861633' && s.osm !== 'w856861639') continue;
+    for (let i = 1; i < s.points.length; i++) {
+      const [x, z] = s.points[i - 1]!, [u, v] = s.points[i]!;
+      if (s.osm === 'w856861639' && (Math.min(z, v) < north.z || Math.max(z, v) > south.z)) continue;
+      grid.add(x, z, u, v, 0.6, 2);
+    }
+  }
+  return (x, z) => {
+    let least = Infinity;
+    for (const i of grid.near(x, z)) least = Math.min(least, grid.clearance(i, x, z));
+    return least;
+  };
+}
+
 export const NORTH_BEACHWALK_OSM = 'w150750994';
 
 /**

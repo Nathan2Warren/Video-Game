@@ -147,6 +147,8 @@ export const PLACES: readonly PlaceSpec[] = [
   { id: 'bayfront-riverwalk', name: 'Miami: Brickell skyline from the north bank', ...mi(-5564.39, 464.89), look: mi(-5735, 650), pitch: 0.335 },
   // From SE 4th Street, face south along the east sidewalk beside the northbound lanes.
   { id: 'bayfront-crossing', name: 'Miami: Walk to Brickell from SE 4th Street', ...mi(-5815.91, 477.86), look: mi(-5810.89, 564.39), pitch: 0.13 },
+  // South end of the bridge. Follow w856861633 across SE 5th to the east sidewalk.
+  { id: 'brickell-southbound', name: 'Miami: Brickell Avenue from SE 5th Street', ...mi(-5815.19, 716.48), look: mi(-5819.31, 734.32), pitch: -0.12 },
   // MI3's true-scale blockout (every building as plain massing at its real height; docs/MIAMI-ISLAND.md phase MI3).
   // Ocean Drive at 8th Street, on the Lummus Park side, looking north up the drive past the hotels.
   { id: 'ocean-drive', name: 'Miami: Ocean Drive at 8th Street', ...MIAMI_SPOTS.oceanDrive, look: mi(103, -500) },

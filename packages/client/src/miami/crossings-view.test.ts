@@ -156,12 +156,19 @@ describe("Miami's crossings drawn (docs/MIAMI-ISLAND.md, MI4)", () => {
           expect(hit, `${m.data.id} at ${s} across ${u}`).toBeDefined();
           return (hit!.object as THREE.Mesh).geometry.getAttribute('color').getX(hit!.face!.a);
         };
-        for (let s = i ? 56 : 42.5; s < (i ? 248.3 : 262); s += 1) {
+        for (let s = i ? 56 : 4.5; s < (i ? 248.3 : 262); s += 1) {
           colour(s, inner - 0.4);
           colour(s, inner - 1.4);
         }
         // Southern landings touch the edge of the asphalt beyond the ends of the barriers.
-        colour(i ? 248 : 43, inner + 0.22);
+        colour(i ? 248 : 4.5, inner + 0.22);
+        if (!i) {
+          // The asphalt extends over the first three stripes on the SE 5th Street side.
+          for (const s of [0.46, 1.66, 2.86]) {
+            expect(colour(s, inner - 1.2)).toBeGreaterThan(colour(5, inner - 1.2));
+            colour(s, inner + 0.22);
+          }
+        }
         const leaf = drawsOf(m)[0]!.centre + 5;
         expect(colour(leaf, inner - 0.9)).toBeGreaterThan(colour(leaf, 0));
       }

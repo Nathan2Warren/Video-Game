@@ -3124,7 +3124,22 @@ Along Biscayne Boulevard, six points move east by up to 2.5 m to pass behind the
 
 The ground map cuts the sidewalks at the water. On the bridge the line of OSM w618950093 would pass through the east barrier and drop below the ramp. On the west, w633038800 and w856861617 meet the raised part of the southbound road. The view follows the existing deck on each side.
 
-Each strip is an estimated 1.8 m wide, flush with the road inside the outer parapet. The east strip runs from 42 to 262 m along the northbound road, reaching level ground beyond the drop. The west runs from 55.57 to 248.3 m along the southbound road. Beyond the parapets the paving widens by 45 cm to the street edge. Concrete joints every 4 m and a lighter grey walking surface on the steel leaves are visual estimates. The four northbound lanes have 3.40 m each between the edge lines and the three southbound lanes have about 2.93 m each. The deck, barriers and collision surfaces keep their previous dimensions.
+Each strip is an estimated 1.8 m wide, flush with the road inside the outer parapet. The east strip runs from 4 to 262 m along the northbound road, reaching the crossing at SE 5th Street. The west runs from 55.57 to 248.3 m along the southbound road. Beyond the parapets the paving widens by 45 cm to the street edge. Concrete joints every 4 m and a lighter grey walking surface on the steel leaves are visual estimates. The four northbound lanes have 3.40 m each between the edge lines and the three southbound lanes have about 2.93 m each. The deck, barriers and collision surfaces keep their previous dimensions.
+
+### Brickell Avenue from SE 5th to SE 8th
+
+The linework comes from OpenStreetMap via Overture in `assets/miami/streets.json`. The two 9.9 m road ribbons follow w86302448 on the east and w132683100 and w86302373 on the west. The view assumes three equal lanes on each side, 15 cm paint, 3 m dashes every 12 m and a yellow line 35 cm from the median edge. Line breaks at intersections are estimates. The bridge keeps its own lane widths. Traffic, terrain and curbs are unchanged.
+
+The white bars mark where the following footways meet the road centrelines. Intersections are rounded to centimetres. Each 3 m by 60 cm bar has a 60 cm gap, following the game's Ocean Drive convention. At SE 5th the northbound bridge approach overlaps part of three bars, so the inner 1.87 m of each continues on its surface. This is an estimate of the markings, including at untagged crossings. Bars stop at the median. This pass omits diagonal paths and private drives.
+
+| Junction | Footways used for the bars |
+| --- | --- |
+| SE 5th | w856861633 on the east, w856861630 on the west and across the avenue south of the junction |
+| SE 6th | w856861628 on the west |
+| SE 7th | w856861626 on the west, w856861623 and w856861624 across the avenue |
+| SE 8th and Brickell Key Drive | w856861636 across the avenue north of the junction, w856861638 on the west and w856861637 on the east |
+
+The estimated planting and furniture positions leave a central 1.2 m walking lane through w856861633 and the section of w856861639 running south to the turn at Brickell Key Drive. One generated palm moves 0.5 m along the curb and two generated hydrants move 1 m each. The bus stop and bench stay in place. This clearance applies to the east side. The west sidewalk between SE 7th and SE 8th has a row of palms and posts close to its centre.
 
 ### North bank of the Miami River
 

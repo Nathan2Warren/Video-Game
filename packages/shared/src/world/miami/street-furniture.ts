@@ -7,7 +7,7 @@ import { miamiToWorld } from './frame';
 import { tileAt, tileKey } from './grid';
 import { OCEAN_DRIVE_BLOCKS } from './ocean-drive';
 import { OCEAN_DRIVE_SECTION, oceanDriveCycleBand, oceanDriveKerbOffset, oceanDriveParkLandings, oceanDriveWestClearance } from './ocean-drive-street';
-import { NORTH_BEACHWALK_OSM, northBeachwalkClearance } from './street-lights';
+import { brickellWalkClearance, NORTH_BEACHWALK_OSM, northBeachwalkClearance } from './street-lights';
 
 /**
  * Real Miami's small street furniture (#1442, docs/MIAMI-ISLAND.md MI7, AUD-13): the mapped bus stops and shelters where
@@ -723,6 +723,7 @@ export function miamiFurniturePoses(input: MiamiFurnitureInput): MiamiFurnitureL
     );
   }
   const northClear = northBeachwalkClearance(input.streets);
+  const brickellClear = brickellWalkClearance(input.streets);
   for (const section of furniture.sections) {
     if (!MIAMI_FURNITURE_EXCLUDED_SECTIONS.has(section.id)) continue;
     for (const id of section.streetIds) {
@@ -798,7 +799,7 @@ export function miamiFurniturePoses(input: MiamiFurnitureInput): MiamiFurnitureL
       if (roadLeast(x, z) < CARRIAGEWAY_MARGIN) return false;
       if (footprints.inside(x, z)) return false;
       if (!onLand(x, z)) return false;
-      if (excludedPaths.least(x, z) < 0 || northClear(x, z) < 0.1) return false;
+      if (excludedPaths.least(x, z) < 0 || northClear(x, z) < 0.1 || brickellClear(x, z) < 0) return false;
       for (const i of driveways.near(x, z)) if (driveways.clearance(i, x, z) < 0.3) return false;
     }
     if (landings.nearRect(r, MIAMI_FURNITURE_LANDING_CLEAR)) return false;

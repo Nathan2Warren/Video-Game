@@ -43,6 +43,8 @@ export interface DistrictPlan {
   id: MiamiDistrictChunk;
   /** Hard surfaces in world metres where decorative planting would grow through the paving. */
   pavedAt?: (x: number, z: number) => boolean;
+  /** Installed once the street records and ground tiles are ready. The district owns both resources. */
+  streetPaint?: (field: MiamiGroundField | null) => THREE.Mesh<THREE.BufferGeometry, THREE.Material>;
   /** Model ids used by this district, in addition to the shared tree kit. */
   models: readonly string[];
   build: (district: District) => Generator<void, void>;
@@ -65,6 +67,7 @@ export class District {
   marina: MarinaView | null = null;
   roads: CrossingsView | null = null;
   deck: THREE.Material | null = null;
+  private streetPaint?: THREE.Mesh<THREE.BufferGeometry, THREE.Material>;
   private jobs: Generator<void, void>[] = [];
   private pending = 0;
   private disposed = false;
@@ -91,6 +94,11 @@ export class District {
 
   private *buildStreets(): Generator<void, void> {
     const { lamps, trees, furniture } = this.streets;
+    if (this.plan.streetPaint) {
+      this.streetPaint = this.plan.streetPaint(this.options.field);
+      this.group.add(this.streetPaint);
+      yield;
+    }
     if (furniture && furniture.x.length > 0) {
       this.furniture = new MiamiFurnitureView(furniture, this.options.field, this.options.assets, this.options.trees.profile);
       this.group.add(this.furniture.group);
@@ -166,6 +174,8 @@ export class District {
     this.park?.dispose();
     this.marina?.dispose();
     this.deck?.dispose();
+    this.streetPaint?.geometry.dispose();
+    this.streetPaint?.material.dispose();
     this.stations?.dispose();
     this.rescue?.dispose();
     this.lummus?.dispose();

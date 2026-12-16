@@ -4,7 +4,7 @@ import type { MiamiBlockout } from './blockout';
 import { MiamiFurnitureIndex, type MiamiStreetFurnitureTable } from './furniture';
 import { miamiToWorld } from './frame';
 import { MIAMI_CELL, miamiCellKey, miamiCellOf, tileAt, tileKey, tileOf } from './grid';
-import { compassOf, Footprints, lampSeed, Line, lummusPassages, MIAMI_DRIVABLE, MIAMI_LAMP_KERB_SETBACK, northBeachwalkClearance, PointGrid, riverwalkFixtureRow, SegGrid, type MiamiLampStreet } from './street-lights';
+import { brickellWalkClearance, compassOf, Footprints, lampSeed, Line, lummusPassages, MIAMI_DRIVABLE, MIAMI_LAMP_KERB_SETBACK, northBeachwalkClearance, PointGrid, riverwalkFixtureRow, SegGrid, type MiamiLampStreet } from './street-lights';
 import type { MiamiDeckIndex } from './deck-clear';
 import { MIAMI_GROUND_DATUM } from './ground';
 import { oceanDriveKerbOffset, oceanDriveWestClearance } from './ocean-drive-street';
@@ -400,6 +400,7 @@ export function miamiTreePoses(input: MiamiTreeInput): MiamiTree[] {
   const lines = new Map<string, Line>();
   const arms = new Map<number, { n: number; x: number; z: number; w: number }>();
   const landings = new PointGrid(8);
+  const brickellClear = brickellWalkClearance(input.streets);
   for (const s of input.streets) {
     if (s.points.length < 2) continue;
     const line = new Line(s.points);
@@ -543,11 +544,15 @@ export function miamiTreePoses(input: MiamiTreeInput): MiamiTree[] {
         const original = pit(t);
         if (!original) continue;
         let place = original;
-        if (original.kerb !== null && blocked?.(original.x, original.z)) {
-          // Try the lamp line first, then slide along the same kerb. Recheck crossings, planting gaps and road clearance.
+        const brickell = brickellClear(original.x, original.z) < MIAMI_TRUNK_RADIUS + 0.02;
+        if (brickell || (original.kerb !== null && blocked?.(original.x, original.z))) {
+          // Slide along the same kerb. On Ocean Drive try the lamp line first.
+          // Recheck crossings, planting gaps and road clearance for every trial.
           const trial = (dt: number) => {
-            const p = pit(t + dt, MIAMI_LAMP_KERB_SETBACK);
-            return p && p.kerb !== null && !blocked(p.x, p.z) ? p : undefined;
+            const p = pit(t + dt, brickell ? MIAMI_TREE_KERB_SETBACK : MIAMI_LAMP_KERB_SETBACK);
+            if (!p) return;
+            if (brickell) return brickellClear(p.x, p.z) >= MIAMI_TRUNK_RADIUS + 0.02 ? p : undefined;
+            return p.kerb !== null && !blocked?.(p.x, p.z) ? p : undefined;
           };
           let next = trial(0);
           for (let d = 0.25; d <= 4 && !next; d += 0.25) next = trial(-d) ?? trial(d);

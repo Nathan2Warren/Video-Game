@@ -132,11 +132,11 @@ export const twoWay = (m: MiamiCrossing): boolean => m.data.twoWay ?? m.crossing
 const walkWidth = (m: MiamiCrossing): number =>
   m.data.id === 'brickell-ave-bridge' || m.data.id === 'brickell-ave-bridge-sb' ? 1.8 : 0;
 
-/** Distances along each road in travel order. Stay on the east ramp to the bends of w618950093.
+/** Distances along each road in travel order. Stay on the east ramp to the SE 5th crossing, w856861633.
  * In the west, start at w633038800 and follow the ramp past the parapet to the bend of w856861617. */
 function brickellWalk(m: MiamiCrossing, st: readonly Station[]): Station[] {
   if (!walkWidth(m)) return [];
-  return m.data.id === 'brickell-ave-bridge' ? slice(st, 42, 262) : slice(st, 55.57, 248.3);
+  return m.data.id === 'brickell-ave-bridge' ? slice(st, 4, 262) : slice(st, 55.57, 248.3);
 }
 
 /**
@@ -187,6 +187,14 @@ export function markings(m: MiamiCrossing, st: readonly Station[], stretches: re
     const width = walkWidth(m);
     const u = m.viaduct.width / 2 - VIADUCT_BARRIER_WIDTH - width / 2;
     const slabs: Part[] = [];
+    if (m.data.id === 'brickell-ave-bridge') {
+      // The approach overlaps the north half of SE 5th above the street mesh.
+      // Continue the first three bars of w856861633 (brickell-avenue.ts) on
+      // the actual deck. The footway centre is 0.37 m inside its east edge.
+      const across = 1.5 + 0.37;
+      const centre = (m.viaduct.width - across) / 2;
+      for (const s of [0.46, 1.66, 2.86]) slabs.push(band(st, s - 0.3, s + 0.3, centre, across, PAINT_LIFT, PAINT.white));
+    }
     // Flush with the deck. Stop the concrete at the steel leaves and leave the hinge plates and joint visible.
     for (const [a, b] of minus(path[0]!.s, path[path.length - 1]!.s, leaves)) {
       slabs.push(band(st, a, b, u, width, GRID_LIFT, TONE.deck));

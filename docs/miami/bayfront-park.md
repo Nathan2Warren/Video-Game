@@ -57,6 +57,14 @@ For a 3.40 km loop, stay on the east side at SE 4th Street and turn left onto th
 
 At the south end, follow the hairpin left, walk back towards the river below the bridge approach and turn east along the water. The [river mouth](https://goytheftauto.live/?at=miami-river) is about 230 m from the hairpin. Return to the hairpin, cross Brickell Avenue at the south end (w856861633 and w856861630), then take the west sidewalk back to Downtown. Cross back to SE 4th Street and follow the waterfront home. See [how the walks fit the bridge](approximations.md#walking-across-brickell-avenue-bridge).
 
+#### South on Brickell Avenue
+
+At the south end of the bridge, stay on the east sidewalk and go straight across SE 5th Street. For a shorter start, join here on [High at 2 p.m.](https://goytheftauto.live/?at=brickell-southbound&time=14&quality=high&resolution=sharp) or [High at 10 p.m.](https://goytheftauto.live/?at=brickell-southbound&time=22&quality=high&resolution=sharp). Keep the avenue on your right. Pass the bus stop and stay on the sidewalk where the Baywalk branches left.
+
+The northeast corner of SE 8th Street is 260 m from the bridge landing. [Look southwest across the junction](https://goytheftauto.live/?at=-1368.21,-7219.32,2.33&time=14&quality=high&resolution=sharp). Turn right to cross the two halves of Brickell Avenue, then left across SE 8th to the [Brickell Avenue start](https://goytheftauto.live/?at=brickell-ave). The median interrupts the white bars. Watch for traffic on both sides.
+
+For a 3.52 km loop from Bayfront's north pier, take Chopin Plaza, SE 4th and the east bridge walk on the way out. From the Brickell Avenue start, cross SE 8th again, keep to the building side of the palms on the west sidewalk, and continue north across SE 7th, SE 6th and SE 5th. Take the west bridge walk back to Downtown. Return via SE 4th and the waterfront. See the [road paint and clearance estimates](approximations.md#brickell-avenue-from-se-5th-to-se-8th).
+
 ## Ground on first arrival
 
 The server and client can build the site collision meshes before the Downtown terrain streams in. Those meshes keep their original heights. `bayfront-ground-data.ts` supplies the missing samples from the same DEM for that build only. It does not load or retain a live ground tile. The small table covers the park and the adjoining market because they share one collision builder.

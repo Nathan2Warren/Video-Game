@@ -224,6 +224,28 @@ describe('Miami data tables on the server (#1551)', () => {
     }
   });
 
+  it('walks straight off the bridge across SE 5th without the palm or hydrant deflecting the player', async () => {
+    const room = new Room(undefined, { ...quiet, miamiTables: new MiamiTables(assets) });
+    try {
+      await room.prepareStart('brickell-southbound');
+      const start = room.startAt('brickell-southbound')!;
+      expect(start).toMatchObject({ ...miamiToWorld(-5815.19, 716.48), exact: true, sea: false });
+      const player = room.addPlayer(start);
+      const end = miamiToWorld(-5819.31, 734.32);
+      // Joins only guarantee solids within 12 m. Load the far kerb for
+      // this 18 m physics walk, which doesn't step the room's streaming loop.
+      room.miami.wakeFor(end.x, end.z);
+      const dx = -Math.sin(start.yaw), dz = -Math.cos(start.yaw);
+      for (let i = 1; i <= 183; i++) {
+        const pos = room.sim.physics.moveCharacter(player.id, dx * 0.1, dz * 0.1);
+        const t = i / 183;
+        expect(Math.hypot(pos.x - start.x - t * (end.x - start.x), pos.z - start.z - t * (end.z - start.z))).toBeLessThan(0.12);
+      }
+    } finally {
+      room.dispose();
+    }
+  });
+
   it('walks both ways between the north-bank podium and the river without hitting the seawall', async () => {
     const room = new Room(undefined, { ...quiet, miamiTables: new MiamiTables(assets) });
     try {

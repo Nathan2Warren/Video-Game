@@ -10,6 +10,8 @@ import { describe, expect, it } from 'vitest';
 import { decodeBlockout } from '../../../packages/shared/src/world/miami/blockout';
 import { MIAMI_BLOCKOUT_DATA } from '../../../packages/shared/src/world/miami/blockout-data';
 import { miamiToWorld } from '../../../packages/shared/src/world/miami/frame';
+import { MIAMI_LAMP_SPECS } from '../../../packages/shared/src/world/miami/street-lights';
+import { MIAMI_TRUNK_RADIUS } from '../../../packages/shared/src/world/miami/street-trees';
 import {
   compassOf,
   furnitureDistrict,
@@ -112,6 +114,37 @@ function near(x: number, z: number, r: number): number[] {
 }
 
 describe('Miami street furniture (#1442)', () => {
+  it('keeps the middle 1.2 m clear from the Brickell bridge landing to SE 8th', () => {
+    // Sample the actual mapped walk independently of the placement grid. Include
+    // both hydrants, the signed bus stop and the bench on the east sidewalk.
+    const north = miamiToWorld(-5819.6, 736.18), south = miamiToWorld(-5868.21, 968.68);
+    const way = (osm: string) => input.streets.find(s => s.osm === osm)!.points;
+    const path = [
+      ...way('w856861633').slice(0, 3).reverse(),
+      ...way('w856861639').filter(([x, z]) => x <= north.x && z >= north.z && z <= south.z).reverse(),
+    ];
+    // The combined tree and lamp inputs only give centres. Reserve the larger
+    // post radius and check each point against the whole line, including bends.
+    expect(input.keepSources).toEqual(expect.arrayContaining(['assets/miami/street-trees.json', 'assets/miami/street-lights.json']));
+    const radius = Math.max(MIAMI_TRUNK_RADIUS, ...Object.values(MIAMI_LAMP_SPECS).map(s => s.radius));
+    const posts = input.keepClear.filter(p => p.x >= south.x - 2 && p.x <= path[0]![0] + 2 && p.z >= path[0]![1] - 2 && p.z <= south.z + 2);
+    expect(posts.length).toBeGreaterThan(0);
+    for (const p of posts) expect(lineDistance(path, p.x, p.z) - radius).toBeGreaterThanOrEqual(0.6);
+    let length = 0, clearance = Infinity;
+    for (let i = 1; i < path.length; i++) {
+      const [x, z] = path[i - 1]!, [u, v] = path[i]!;
+      const distance = Math.hypot(u - x, v - z);
+      length += distance;
+      const n = Math.ceil(distance / 0.1);
+      for (let j = 0; j <= n; j++) {
+        const px = x + (u - x) * j / n, pz = z + (v - z) * j / n;
+        for (const k of near(px, pz, 4)) clearance = Math.min(clearance, rectDistance(rectOf(items[k]!), px, pz));
+      }
+    }
+    expect(length).toBeCloseTo(260.1, 1);
+    expect(clearance).toBeGreaterThanOrEqual(0.6);
+  });
+
   it('prints the totals per district and kind', () => {
     const t: Record<string, Record<string, number>> = {};
     for (const it of items) {

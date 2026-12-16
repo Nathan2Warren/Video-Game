@@ -2,6 +2,7 @@ import { miamiToWorld, polygonInside } from '@game/shared';
 import { BAYWALK, PEPPER, PEPPER_APRON_RADIUS, walkWidth } from '@game/shared/miami-bayfront';
 import { harbourLayout, MOORED_MODELS } from '@game/shared/miami-crossings-code';
 import { BayfrontParkView } from './bayfront-park-view';
+import { brickellAvenuePaint } from './brickell-avenue';
 import { buildMarina } from './district-marina';
 import { buildRoads } from './district-roads';
 import { fiscalCenter } from './southeast-financial';
@@ -19,6 +20,7 @@ const fountain = miamiToWorld(...PEPPER);
 
 export const plan: DistrictPlan = {
   id: 'brickell-downtown',
+  streetPaint: brickellAvenuePaint,
   models: MOORED_MODELS,
   pavedAt(x, z) {
     if ((x - fountain.x) ** 2 + (z - fountain.z) ** 2 <= PEPPER_APRON_RADIUS ** 2) return true;
