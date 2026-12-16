@@ -3863,6 +3863,24 @@
      "files": [
       "facades/sagamore.json"
      ]
+    },
+    {
+     "title": "The Rally footprint via Overture, facade design estimated in game",
+     "author": "OpenStreetMap contributors",
+     "license": "ODbL 1.0",
+     "url": "https://www.openstreetmap.org/way/263592316",
+     "files": [
+      "facades/raleigh.json"
+     ]
+    },
+    {
+     "title": "The Rally pool outline via Overture",
+     "author": "OpenStreetMap contributors",
+     "license": "ODbL 1.0",
+     "url": "https://www.openstreetmap.org/way/263592320",
+     "files": [
+      "facades/raleigh.json"
+     ]
     }
    ]
   },

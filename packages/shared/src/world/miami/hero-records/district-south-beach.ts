@@ -59,6 +59,7 @@ export function load() {
     import('./record-palace').then((m) => m.hero),
     import('./record-park-central').then((m) => m.hero),
     import('./record-pelican').then((m) => m.hero),
+    import('./record-raleigh').then((m) => m.hero),
     import('./record-sagamore').then((m) => m.hero),
     import('./record-tides').then((m) => m.hero),
     import('./record-victor').then((m) => m.hero),

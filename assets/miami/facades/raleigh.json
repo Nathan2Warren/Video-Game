@@ -1,0 +1,1360 @@
+{
+  "key": "raleigh",
+  "buildingId": "sb-w263592316",
+  "frame": "packet-local",
+  "gameName": "The Rally",
+  "floors": 7,
+  "groundM": 5.2,
+  "floorToFloorM": 3.32,
+  "parapetM": 1.08,
+  "windowPattern": "punched",
+  "colours": {
+    "wall": "#faf5e9",
+    "trim": "#fffcf6",
+    "accent": "#a2b9ac",
+    "accent2": "#efe8d8",
+    "frame": "#d9d9cc",
+    "glass": "#344959",
+    "base": "#b2a18d",
+    "porch": "#e7dac7",
+    "neon": "#f6d490"
+  },
+  "groundUse": "lobby",
+  "litShare": 0.35,
+  "wash": {
+    "colour": "#fff0da",
+    "strength": 0.72
+  },
+  "rooftop": {
+    "units": 2,
+    "bulkhead": false
+  },
+  "defaultFace": {
+    "windows": "none"
+  },
+  "faces": [
+    {
+      "edge": [
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ],
+      "windows": [
+        "shopfront",
+        "ribbon"
+      ],
+      "windowH": 1.84,
+      "spacing": 3.7
+    },
+    {
+      "edge": 1,
+      "windowH": 1.76,
+      "bays": [
+        {
+          "w": 4.4,
+          "windows": [
+            "none",
+            "pair"
+          ],
+          "windowW": 1.78
+        },
+        {
+          "w": 3.95,
+          "windows": [
+            "none",
+            "pair"
+          ],
+          "windowW": 1.78
+        },
+        {
+          "w": 3.95,
+          "windows": [
+            "none",
+            "pair"
+          ],
+          "windowW": 1.78
+        },
+        {
+          "w": 3.3,
+          "windows": [
+            "door",
+            "pair"
+          ],
+          "windowW": 1.78
+        },
+        {
+          "w": 3.66,
+          "windows": [
+            "none",
+            "pair"
+          ],
+          "windowW": 1.78
+        },
+        {
+          "w": 2.97,
+          "windows": [
+            "none",
+            "pair"
+          ],
+          "windowW": 1.78
+        },
+        {
+          "w": 1.72,
+          "windows": "none"
+        },
+        {
+          "w": 0,
+          "windows": [
+            "shopfront",
+            "ribbon"
+          ]
+        },
+        {
+          "w": 0,
+          "windows": [
+            "shopfront",
+            "ribbon"
+          ]
+        }
+      ],
+      "features": [
+        {
+          "type": "porthole",
+          "u": 23.06,
+          "y": 6.680000000000001,
+          "r": 0.34,
+          "colour": "trim"
+        },
+        {
+          "type": "porthole",
+          "u": 23.06,
+          "y": 10.0,
+          "r": 0.34,
+          "colour": "trim"
+        },
+        {
+          "type": "porthole",
+          "u": 23.06,
+          "y": 13.32,
+          "r": 0.34,
+          "colour": "trim"
+        },
+        {
+          "type": "porthole",
+          "u": 23.06,
+          "y": 16.64,
+          "r": 0.34,
+          "colour": "trim"
+        },
+        {
+          "type": "porthole",
+          "u": 23.06,
+          "y": 19.96,
+          "r": 0.34,
+          "colour": "trim"
+        },
+        {
+          "type": "sign",
+          "u": 31.16,
+          "y": 30.37,
+          "w": 2.89,
+          "h": 0.57,
+          "out": -6.43,
+          "sign": {
+            "text": "RALLY",
+            "style": "letters",
+            "colour": "#ffd89c",
+            "day": "#745834",
+            "glow": 1.32,
+            "tube": false
+          }
+        }
+      ]
+    },
+    {
+      "edge": 8,
+      "bays": [
+        {
+          "w": 0.47,
+          "windows": "none",
+          "colour": "trim",
+          "top": 27.95
+        },
+        {
+          "w": 0,
+          "windows": [
+            "shopfront",
+            "triple"
+          ],
+          "windowW": 2.05,
+          "windowH": 1.94,
+          "top": 27.95,
+          "colour": "#ebe7de"
+        },
+        {
+          "w": 0.47,
+          "windows": "none",
+          "top": 27.95,
+          "colour": "trim"
+        }
+      ],
+      "features": [
+        {
+          "type": "stripe",
+          "u": 0.18,
+          "y0": 0,
+          "y1": 27.92,
+          "w": 0.33,
+          "colour": "trim",
+          "out": 0.075
+        },
+        {
+          "type": "stripe",
+          "u": 3.16,
+          "y0": 0,
+          "y1": 27.92,
+          "w": 0.33,
+          "colour": "trim",
+          "out": 0.075
+        },
+        {
+          "type": "stripe",
+          "u": 1.31,
+          "y0": 0.4,
+          "y1": 25.3,
+          "w": 0.095,
+          "colour": "trim",
+          "out": 0.12
+        },
+        {
+          "type": "stripe",
+          "u": 2.02,
+          "y0": 0.4,
+          "y1": 25.3,
+          "w": 0.095,
+          "colour": "trim",
+          "out": 0.12
+        },
+        {
+          "type": "band",
+          "u0": 0.02,
+          "u1": 3.3,
+          "y0": 25.18,
+          "y1": 27.84,
+          "colour": "trim",
+          "out": 0.09
+        },
+        {
+          "type": "sign",
+          "u": 1.53,
+          "y": 29.49,
+          "w": 1.11,
+          "h": 1.11,
+          "out": -3.7,
+          "sign": {
+            "text": "R",
+            "style": "letters",
+            "colour": "#ffd89c",
+            "day": "#4d4a3f",
+            "glow": 1.18,
+            "tube": false
+          }
+        },
+        {
+          "type": "stripe",
+          "u": 0.69,
+          "y0": 25.18,
+          "y1": 27.85,
+          "w": 0.022,
+          "colour": "#c4bba9",
+          "out": 0.1
+        },
+        {
+          "type": "stripe",
+          "u": 1.39,
+          "y0": 25.18,
+          "y1": 27.85,
+          "w": 0.022,
+          "colour": "#c4bba9",
+          "out": 0.1
+        },
+        {
+          "type": "stripe",
+          "u": 2.09,
+          "y0": 25.18,
+          "y1": 27.85,
+          "w": 0.022,
+          "colour": "#c4bba9",
+          "out": 0.1
+        },
+        {
+          "type": "stripe",
+          "u": 2.79,
+          "y0": 25.18,
+          "y1": 27.85,
+          "w": 0.022,
+          "colour": "#c4bba9",
+          "out": 0.1
+        },
+        {
+          "type": "band",
+          "u0": 0.02,
+          "u1": 3.31,
+          "y0": 25.86,
+          "y1": 25.881999999999998,
+          "colour": "#c4bba9",
+          "out": 0.112
+        },
+        {
+          "type": "band",
+          "u0": 0.02,
+          "u1": 3.31,
+          "y0": 26.56,
+          "y1": 26.581999999999997,
+          "colour": "#c4bba9",
+          "out": 0.112
+        },
+        {
+          "type": "band",
+          "u0": 0.02,
+          "u1": 3.31,
+          "y0": 27.26,
+          "y1": 27.282,
+          "colour": "#c4bba9",
+          "out": 0.112
+        }
+      ]
+    },
+    {
+      "edge": 9,
+      "windowH": 1.64,
+      "service": false,
+      "bays": [
+        {
+          "w": 0,
+          "windows": [
+            "shopfront",
+            "pair"
+          ],
+          "windowW": 1.61
+        },
+        {
+          "w": 0,
+          "windows": [
+            "door",
+            "pair"
+          ],
+          "windowW": 1.61
+        },
+        {
+          "w": 0,
+          "windows": [
+            "shopfront",
+            "pair"
+          ],
+          "windowW": 1.61
+        }
+      ],
+      "features": [
+        {
+          "type": "stripe",
+          "u": 0.115,
+          "y0": 0.44,
+          "y1": 5.61,
+          "w": 0.23,
+          "colour": "accent2",
+          "out": 0.21
+        },
+        {
+          "type": "stripe",
+          "u": 7.855,
+          "y0": 0.44,
+          "y1": 5.61,
+          "w": 0.23,
+          "colour": "accent2",
+          "out": 0.21
+        },
+        {
+          "type": "band",
+          "u0": 0,
+          "u1": 7.97,
+          "y0": 4.59,
+          "y1": 5.68,
+          "colour": "accent2",
+          "out": 0.17
+        },
+        {
+          "type": "band",
+          "u0": 0.005,
+          "u1": 7.96,
+          "y0": 5.64,
+          "y1": 5.76,
+          "colour": "trim",
+          "out": 0.24
+        },
+        {
+          "type": "stripe",
+          "u": 2.68,
+          "y0": 0.44,
+          "y1": 3.26,
+          "w": 0.18,
+          "colour": "#745834",
+          "out": 0.14
+        },
+        {
+          "type": "stripe",
+          "u": 5.29,
+          "y0": 0.44,
+          "y1": 3.26,
+          "w": 0.18,
+          "colour": "#745834",
+          "out": 0.14
+        },
+        {
+          "type": "band",
+          "u0": 2.6,
+          "u1": 5.37,
+          "y0": 3.12,
+          "y1": 3.33,
+          "colour": "#745834",
+          "out": 0.16
+        },
+        {
+          "type": "canopy",
+          "u0": 0.18,
+          "u1": 7.79,
+          "y": 4.36,
+          "out": 1.35,
+          "thick": 0.21,
+          "colour": "trim",
+          "rods": false
+        },
+        {
+          "type": "sign",
+          "u": 3.985,
+          "y": 4.805,
+          "w": 2.89,
+          "h": 0.57,
+          "out": 0.207,
+          "sign": {
+            "text": "RALLY",
+            "style": "letters",
+            "colour": "#ffd89c",
+            "day": "#745834",
+            "glow": 1.32,
+            "tube": false
+          }
+        },
+        {
+          "type": "stripe",
+          "u": 1.329,
+          "y0": 23.06,
+          "y1": 26.12,
+          "w": 0.24,
+          "colour": "#d5d2c5",
+          "out": 0.036
+        },
+        {
+          "type": "motif",
+          "shape": [
+            "diamond",
+            "square"
+          ],
+          "u0": 1.329,
+          "u1": 1.329,
+          "y0": 23.24,
+          "y1": 25.99,
+          "size": 0.126,
+          "h": 0.151,
+          "count": 14,
+          "colour": "#fdf9f1",
+          "out": 0.05
+        },
+        {
+          "type": "stripe",
+          "u": 3.985,
+          "y0": 23.06,
+          "y1": 26.12,
+          "w": 0.24,
+          "colour": "#d5d2c5",
+          "out": 0.036
+        },
+        {
+          "type": "motif",
+          "shape": [
+            "diamond",
+            "square"
+          ],
+          "u0": 3.985,
+          "u1": 3.985,
+          "y0": 23.24,
+          "y1": 25.99,
+          "size": 0.126,
+          "h": 0.151,
+          "count": 14,
+          "colour": "#fdf9f1",
+          "out": 0.05
+        },
+        {
+          "type": "stripe",
+          "u": 6.641,
+          "y0": 23.06,
+          "y1": 26.12,
+          "w": 0.24,
+          "colour": "#d5d2c5",
+          "out": 0.036
+        },
+        {
+          "type": "motif",
+          "shape": [
+            "diamond",
+            "square"
+          ],
+          "u0": 6.641,
+          "u1": 6.641,
+          "y0": 23.24,
+          "y1": 25.99,
+          "size": 0.126,
+          "h": 0.151,
+          "count": 14,
+          "colour": "#fdf9f1",
+          "out": 0.05
+        }
+      ]
+    },
+    {
+      "edge": 10,
+      "bays": [
+        {
+          "w": 0,
+          "windows": "none",
+          "colour": "accent2"
+        }
+      ],
+      "features": [
+        {
+          "type": "stripe",
+          "u": 0.28,
+          "y0": 5.32,
+          "y1": 26.13,
+          "w": 0.19,
+          "colour": "trim",
+          "out": 0.095
+        },
+        {
+          "type": "stripe",
+          "u": 0.59,
+          "y0": 5.32,
+          "y1": 26.13,
+          "w": 0.068,
+          "colour": "trim",
+          "out": 0.085
+        }
+      ]
+    },
+    {
+      "edge": 11,
+      "windowH": 1.7,
+      "bays": [
+        {
+          "w": 0,
+          "windows": [
+            "none",
+            "pair"
+          ],
+          "windowW": 1.76
+        }
+      ]
+    },
+    {
+      "edge": 12,
+      "windowH": 1.7,
+      "bays": [
+        {
+          "w": 0,
+          "windows": [
+            "none",
+            "single"
+          ],
+          "windowW": 1.24
+        }
+      ]
+    },
+    {
+      "edge": 13,
+      "windowH": 1.66,
+      "bays": [
+        {
+          "w": 4.02,
+          "windows": [
+            "none",
+            "pair"
+          ]
+        },
+        {
+          "w": 0,
+          "windows": "none"
+        },
+        {
+          "w": 3.1,
+          "windows": [
+            "none",
+            "single"
+          ]
+        },
+        {
+          "w": 0,
+          "windows": "none"
+        },
+        {
+          "w": 3.54,
+          "windows": [
+            "none",
+            "pair"
+          ]
+        },
+        {
+          "w": 0,
+          "windows": "none"
+        },
+        {
+          "w": 3.18,
+          "windows": [
+            "door",
+            "single"
+          ]
+        }
+      ]
+    },
+    {
+      "edge": 14,
+      "windowH": 1.75,
+      "service": false,
+      "bays": [
+        {
+          "w": 0,
+          "windows": [
+            "shopfront",
+            "pair"
+          ]
+        },
+        {
+          "w": 0,
+          "windows": [
+            "door",
+            "pair"
+          ]
+        }
+      ]
+    },
+    {
+      "edge": [
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21
+      ],
+      "windows": [
+        "shopfront",
+        "ribbon"
+      ],
+      "windowH": 1.59,
+      "spacing": 2.7
+    },
+    {
+      "edge": 22,
+      "windowH": 1.75,
+      "bays": [
+        {
+          "w": 0,
+          "windows": [
+            "shopfront",
+            "pair"
+          ]
+        }
+      ]
+    },
+    {
+      "edge": 0,
+      "windowH": 1.67,
+      "service": false,
+      "bays": [
+        {
+          "w": 3.03,
+          "windows": [
+            "shopfront",
+            "pair"
+          ]
+        },
+        {
+          "w": 3.12,
+          "windows": [
+            "shopfront",
+            "pair"
+          ]
+        },
+        {
+          "w": 3.02,
+          "windows": [
+            "door",
+            "pair"
+          ]
+        },
+        {
+          "w": 0,
+          "windows": [
+            "shopfront",
+            "pair"
+          ]
+        },
+        {
+          "w": 0,
+          "windows": [
+            "shopfront",
+            "pair"
+          ]
+        }
+      ],
+      "features": [
+        {
+          "type": "canopy",
+          "u0": 2.55,
+          "u1": 12.44,
+          "y": 3.86,
+          "out": 2.13,
+          "thick": 0.28,
+          "colour": "trim",
+          "rods": false
+        },
+        {
+          "type": "band",
+          "u0": 0,
+          "u1": 15,
+          "y0": 4.4,
+          "y1": 4.62,
+          "colour": "accent",
+          "out": 0.085
+        }
+      ]
+    }
+  ],
+  "volumes": [
+    {
+      "from": 1,
+      "to": 8,
+      "floors": 6,
+      "parapetM": 1.52,
+      "windows": "single",
+      "spacing": 4.6,
+      "rooftop": {
+        "units": 0,
+        "bulkhead": false
+      }
+    },
+    {
+      "from": 11,
+      "to": 14,
+      "floors": 6,
+      "parapetM": 1.37,
+      "windows": "single",
+      "spacing": 5.0,
+      "rooftop": {
+        "units": 0,
+        "bulkhead": false
+      }
+    },
+    {
+      "outline": [
+        [
+          268.9,
+          -2114.74
+        ],
+        [
+          269.12,
+          -2107.74
+        ],
+        [
+          285.3,
+          -2107.74
+        ],
+        [
+          285.11,
+          -2114.74
+        ]
+      ],
+      "floors": 8,
+      "parapetM": 0.95,
+      "windows": "pair",
+      "spacing": 3.72,
+      "rooftop": {
+        "units": 0,
+        "bulkhead": false
+      }
+    },
+    {
+      "outline": [
+        [
+          266.55,
+          -2119.1
+        ],
+        [
+          266.83,
+          -2115.02
+        ],
+        [
+          272.97,
+          -2115.21
+        ],
+        [
+          272.84,
+          -2119.3
+        ]
+      ],
+      "floors": 8,
+      "parapetM": 3.47,
+      "windows": "none",
+      "rooftop": {
+        "units": 0,
+        "bulkhead": false
+      }
+    },
+    {
+      "outline": [
+        [
+          266.94,
+          -2118.73
+        ],
+        [
+          267.17,
+          -2115.36
+        ],
+        [
+          272.63,
+          -2115.56
+        ],
+        [
+          272.51,
+          -2118.92
+        ]
+      ],
+      "floors": 8,
+      "parapetM": 4.01,
+      "windows": "none",
+      "rooftop": {
+        "units": 0,
+        "bulkhead": false
+      }
+    }
+  ],
+  "site": [
+    {
+      "type": "deck",
+      "outline": [
+        [
+          259.6609,
+          -2115.2067
+        ],
+        [
+          260.131,
+          -2107.4109
+        ],
+        [
+          263.5349,
+          -2107.6161
+        ],
+        [
+          263.0648,
+          -2115.412
+        ]
+      ],
+      "h": 0.45,
+      "colour": "porch"
+    },
+    {
+      "type": "steps",
+      "points": [
+        [
+          259.6814,
+          -2114.8673
+        ],
+        [
+          260.1106,
+          -2107.7502
+        ]
+      ],
+      "h": 0.45,
+      "colour": "porch"
+    },
+    {
+      "type": "flagpole",
+      "x": 269.78,
+      "z": -2117.06,
+      "y": 32.45,
+      "h": 3.4,
+      "colour": "#888376",
+      "flag": "#963728"
+    },
+    {
+      "type": "palm",
+      "x": 260.42,
+      "z": -2123.19,
+      "h": 8.4,
+      "yaw": 1.29
+    },
+    {
+      "type": "palm",
+      "x": 261.27,
+      "z": -2118.25,
+      "h": 6.87,
+      "yaw": 2.2
+    },
+    {
+      "type": "wall",
+      "points": [
+        [
+          259.55,
+          -2116.02
+        ],
+        [
+          259.4,
+          -2120.26
+        ],
+        [
+          259.76,
+          -2122.4
+        ],
+        [
+          260.18,
+          -2124.42
+        ],
+        [
+          262.14,
+          -2125.44
+        ]
+      ],
+      "h": 0.67,
+      "colour": "#35512e",
+      "coping": "#4e6b3f"
+    },
+    {
+      "type": "deck",
+      "outline": [
+        [
+          314.94,
+          -2124.56
+        ],
+        [
+          315.62,
+          -2099.53
+        ],
+        [
+          354.84,
+          -2100.55
+        ],
+        [
+          354.7,
+          -2106.18
+        ],
+        [
+          356.07,
+          -2107.58
+        ],
+        [
+          355.84,
+          -2117.34
+        ],
+        [
+          352.93,
+          -2119.45
+        ],
+        [
+          352.77,
+          -2125.54
+        ]
+      ],
+      "h": 0.26,
+      "colour": "#e5d4ad"
+    },
+    {
+      "type": "pool",
+      "outline": [
+        [
+          353.36,
+          -2113.61
+        ],
+        [
+          352.92,
+          -2115.0
+        ],
+        [
+          352.11,
+          -2115.53
+        ],
+        [
+          351.77,
+          -2117.31
+        ],
+        [
+          349.85,
+          -2116.83
+        ],
+        [
+          347.27,
+          -2117.82
+        ],
+        [
+          347.23,
+          -2120.16
+        ],
+        [
+          346.29,
+          -2121.08
+        ],
+        [
+          344.83,
+          -2120.85
+        ],
+        [
+          344.34,
+          -2119.77
+        ],
+        [
+          345.04,
+          -2118.48
+        ],
+        [
+          343.67,
+          -2117.93
+        ],
+        [
+          342.35,
+          -2118.28
+        ],
+        [
+          339.96,
+          -2119.99
+        ],
+        [
+          338.67,
+          -2119.4
+        ],
+        [
+          337.18,
+          -2119.65
+        ],
+        [
+          336.42,
+          -2120.45
+        ],
+        [
+          336.98,
+          -2121.7
+        ],
+        [
+          334.12,
+          -2122.47
+        ],
+        [
+          331.12,
+          -2122.39
+        ],
+        [
+          328.86,
+          -2121.84
+        ],
+        [
+          329.19,
+          -2120.99
+        ],
+        [
+          328.14,
+          -2120.25
+        ],
+        [
+          324.01,
+          -2119.23
+        ],
+        [
+          322.56,
+          -2117.84
+        ],
+        [
+          321.36,
+          -2117.44
+        ],
+        [
+          320.08,
+          -2117.9
+        ],
+        [
+          320.6,
+          -2118.59
+        ],
+        [
+          320.53,
+          -2119.84
+        ],
+        [
+          319.84,
+          -2120.42
+        ],
+        [
+          318.64,
+          -2120.48
+        ],
+        [
+          317.56,
+          -2119.3
+        ],
+        [
+          318.89,
+          -2116.11
+        ],
+        [
+          318.1,
+          -2113.2
+        ],
+        [
+          318.24,
+          -2104.36
+        ],
+        [
+          319.09,
+          -2103.17
+        ],
+        [
+          320.29,
+          -2103.17
+        ],
+        [
+          321.13,
+          -2104.38
+        ],
+        [
+          320.51,
+          -2105.79
+        ],
+        [
+          322.28,
+          -2106.27
+        ],
+        [
+          325.16,
+          -2104.33
+        ],
+        [
+          329.18,
+          -2103.94
+        ],
+        [
+          328.77,
+          -2102.76
+        ],
+        [
+          331.47,
+          -2101.95
+        ],
+        [
+          333.95,
+          -2101.93
+        ],
+        [
+          336.94,
+          -2102.78
+        ],
+        [
+          336.5,
+          -2103.76
+        ],
+        [
+          337.83,
+          -2104.21
+        ],
+        [
+          338.38,
+          -2105.05
+        ],
+        [
+          341.04,
+          -2105.21
+        ],
+        [
+          342.95,
+          -2106.72
+        ],
+        [
+          344.33,
+          -2107.03
+        ],
+        [
+          345.44,
+          -2106.61
+        ],
+        [
+          345.16,
+          -2104.94
+        ],
+        [
+          346.77,
+          -2104.24
+        ],
+        [
+          347.83,
+          -2105.13
+        ],
+        [
+          347.89,
+          -2107.49
+        ],
+        [
+          348.67,
+          -2108.33
+        ],
+        [
+          351.9,
+          -2108.45
+        ],
+        [
+          352.32,
+          -2110.43
+        ],
+        [
+          353.09,
+          -2110.46
+        ]
+      ],
+      "coping": "#fff8e8",
+      "deck": "#e5d4ad"
+    },
+    {
+      "type": "palm",
+      "x": 319.69,
+      "z": -2122.19,
+      "h": 11.45,
+      "yaw": 2.68
+    },
+    {
+      "type": "palm",
+      "x": 320.1,
+      "z": -2101.57,
+      "h": 10.26,
+      "yaw": 0.72
+    },
+    {
+      "type": "umbrella",
+      "x": 323.88,
+      "z": -2121.71,
+      "h": 2.38,
+      "r": 1.44,
+      "colour": "#fff7e4",
+      "stripe": "#4c9096",
+      "trim": "#fbf4e1",
+      "table": true,
+      "yaw": 0.5
+    },
+    {
+      "type": "umbrella",
+      "x": 343.18,
+      "z": -2123.09,
+      "h": 2.38,
+      "r": 1.44,
+      "colour": "#fff7e4",
+      "stripe": "#b46049",
+      "trim": "#fbf4e1",
+      "table": false,
+      "yaw": 0.82
+    },
+    {
+      "type": "umbrella",
+      "x": 326.24,
+      "z": -2101.63,
+      "h": 2.38,
+      "r": 1.44,
+      "colour": "#fff7e4",
+      "stripe": "#bd693b",
+      "trim": "#fbf4e1",
+      "table": false,
+      "yaw": 0.91
+    },
+    {
+      "type": "umbrella",
+      "x": 340.19,
+      "z": -2102.66,
+      "h": 2.38,
+      "r": 1.44,
+      "colour": "#fff7e4",
+      "stripe": "#5b9088",
+      "trim": "#fbf4e1",
+      "table": true,
+      "yaw": -0.48
+    },
+    {
+      "type": "wall",
+      "points": [
+        [
+          316.1,
+          -2124.1
+        ],
+        [
+          332.7,
+          -2124.54
+        ],
+        [
+          348.45,
+          -2124.92
+        ]
+      ],
+      "h": 0.7,
+      "colour": "#f7edd7",
+      "coping": "#8d4e41"
+    },
+    {
+      "type": "wall",
+      "points": [
+        [
+          317.25,
+          -2099.98
+        ],
+        [
+          333.26,
+          -2100.41
+        ],
+        [
+          348.88,
+          -2100.78
+        ]
+      ],
+      "h": 0.7,
+      "colour": "#f7edd7",
+      "coping": "#8d4e41"
+    }
+  ],
+  "refs": {
+    "photos": [
+      "https://commons.wikimedia.org/wiki/File:Miami_Beach_-_The_Raleigh_03.jpg",
+      "https://commons.wikimedia.org/wiki/File:Raleigh_Hotel,_Collins_Ave.,_Miami_Beach,_Florida._LOC_gsc.5a06570.jpg",
+      "https://commons.wikimedia.org/wiki/File:Miami_Beach_-_The_Raleigh_01.jpg",
+      "https://commons.wikimedia.org/wiki/File:Miami_Beach_-_The_Raleigh_under_reconstruction.jpg",
+      "https://commons.wikimedia.org/wiki/File:Miami_Beach_-_Swimming_Pool,_The_Raleigh_01.jpg",
+      "https://commons.wikimedia.org/wiki/File:Miami_Beach_-_A_fantasy_in_neon,_Collins_Avenue.jpg"
+    ],
+    "notes": "Unknown author (c. 1945) and the Gottscho-Schleisner Collection (1941) show the curved north wing, three window pairs and R tower. Colourpicture Publishers, Inc. (c. 1942, c. 1948 and c. 1950) supplies entrance, pool and night postcards. All five are public domain. P. Hughes (2025-10-31, CC BY 4.0) confirms the ribs, setback and tower during reconstruction. The restored hotel is a game appearance."
+  },
+  "provenance": {
+    "footprint": "measured OSM w263592316",
+    "roof": "measured NOAA LiDAR 2021, 32.45 m",
+    "floors": "photo, six-storey wings, seven-storey core and set-back eighth level with stair tower",
+    "storeyHeights": "estimated 5.20 m lobby and 3.32 m pitch. Parapets 1.52 m north, 1.37 m south, 1.08 m main, 0.95 m upper, 4.01 m at the stepped tower cap",
+    "front": "photo, west opening between two mapped aprons",
+    "colours": "estimated warm neutral finish with restrained bronze lettering",
+    "night": "estimated from a hand-tinted postcard",
+    "rear": "estimated return and sash layout on mapped outline",
+    "pool": "surveyed OSM w263592320, estimated furnishings and paving"
+  }
+}

@@ -49,6 +49,38 @@ describe('Miami hero facade records (MI5)', () => {
     // A world coordinate typed into a record (or one left from before a move) lands kilometres away once placed.
     for (const { record } of records) {
       const placed = placeFacade(record);
+      if (record.key === 'raleigh') {
+        // The Rally's detached pool court adjoins its beach pavilions. Check the
+        // ten court pieces against both surveys, independently of the tower.
+        const site = placed.site ?? [];
+        const court = record.key === 'raleigh' ? site.slice(-10) : [];
+        if (record.key === 'raleigh') {
+          const land = JSON.parse(readFileSync(join(MIAMI_DATA_DIR, 'landuse.json'), 'utf8')) as {
+            items: { osm: string; class: string; outline: Pt[] }[];
+          };
+          const water = land.items.find((f) => f.osm === 'w263592320' && f.class === 'swimming_pool')!;
+          const ring = water.outline.map(([x, z]): Pt => {
+            const p = miamiToWorld(x, z);
+            return [p.x, p.z];
+          });
+          const lot = [byId.get(record.buildingId)!, ...['sb-w435576057', 'sb-w435807524'].map((id) => allBuildings.find((b) => b.id === id)!)];
+          expect(court.map((item) => item.type)).toEqual(['deck', 'pool', 'palm', 'palm', ...Array(4).fill('umbrella'), 'wall', 'wall']);
+          expect(court[1]).toMatchObject({ outline: ring });
+          for (const item of court) {
+            for (const [x, z] of 'outline' in item ? item.outline : 'points' in item ? item.points : [[item.x, item.z] as Pt]) {
+              expect(Math.min(...lot.map((b) => distanceTo(b.outline, x, z)))).toBeLessThan(27);
+              expect(distanceTo(ring, x, z)).toBeLessThan(8.4);
+            }
+          }
+        }
+        const pts = [
+          ...(placed.volumes ?? []).flatMap((v) => v.outline ?? []),
+          ...site.slice(0, site.length - court.length).flatMap((it) => ('outline' in it ? it.outline : 'points' in it ? it.points : [[it.x, it.z] as [number, number]])),
+        ];
+        const outline = byId.get(record.buildingId)!.outline;
+        for (const [x, z] of pts) expect(distanceTo(outline, x, z), `${record.key}: (${x}, ${z}) is off its lot`).toBeLessThan(40);
+        continue;
+      }
       // The Delayno's detached pool court adjoins its bungalow wing. Check the
       // fifteen court pieces against both surveys, independently of the tower.
       const site = placed.site ?? [];

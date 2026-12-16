@@ -582,6 +582,10 @@ def apply_items(items: list[dict], doc: dict | None = None, shipped: bool = Fals
     by["delano"].update(status2026="open", statusEvidenceDate="2026-06",
                         statusSources=["https://ennismore.com/latest-openings/"],
                         appearance="existing", appearanceSource="spec-decision")
+    # #1264. Render the historic building restored, with its renovation status still explicit.
+    by["raleigh"].update(status2026="under_renovation", statusEvidenceDate="2026-12-10",
+                        statusSources=["https://www.miamiandbeaches.com/getmedia/d76f30f6-3519-40b8-8fe8-48269a9cb73d/2026_Jan_5_pipeline.pdf"],
+                        appearance="existing", appearanceSource="spec-decision")
     for s in doc["supplements"]:
         e = by[s["key"]]
         e["measuredRoofM"], e["measuredRoofYear"] = s["measuredRoofM"], s["measuredRoofYear"]
