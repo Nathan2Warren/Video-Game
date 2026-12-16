@@ -1,7 +1,7 @@
 import { CROSSING_BOX, type ZonePiece, type ZoneCrossings } from '../../physics';
 import { runQuat, viaductColliders } from '../../viaduct-physics';
 import { crossingBoxes, type MiamiCrossing } from './crossings';
-import { mooringPieces } from './harbour';
+import { harbourLayout, mooringPieces } from './harbour';
 import { marinaLayout } from './marina';
 import { stationPieces } from './stations';
 import { playgroundPieces } from './lummus-playground-physics';
@@ -97,7 +97,7 @@ export function zoneCrossings(crossings: readonly MiamiCrossing[]): ZoneCrossing
   if (!z) {
     const pieces = [...crossingPieces(crossings), ...mooringPieces(), ...stationPieces(),
       ...playgroundPieces(), ...promenadePieces(), ...gymPieces(), ...weightPieces(), ...lummusWallPieces()];
-    z = { pieces, viaducts: crossings.map((m) => m.viaduct), ladders: marinaLayout().ladders };
+    z = { pieces, viaducts: crossings.map((m) => m.viaduct), ladders: [...marinaLayout().ladders, ...harbourLayout().ladders] };
     ZONE_CROSSINGS.set(crossings, z);
   }
   return z;

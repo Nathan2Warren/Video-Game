@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three/webgpu';
-import { DECK_TOP, harbourLayout, marinaLayout } from '@game/shared/miami-crossings-code';
+import { miamiToLocal, polygonInside } from '@game/shared';
+import { DECK_TOP, harbourLayout, hullCorners, marinaLayout, onLand, quadsOverlap, RIVER_YARDS } from '@game/shared/miami-crossings-code';
+import type { AssetLibrary } from '../assets';
+import { cradle, riverYard } from './river-yard';
 import { provideCoast } from './coast';
 import { deckGeometry, deckPolygonGeometry, fixturesGeometry, MarinaView, mergeModel, withAnchorLight } from './marina-view';
 
@@ -116,5 +119,58 @@ describe('Miami Beach Marina view (#1510)', () => {
     }
     expect(lit).toBe(36);
     g.dispose();
+  });
+});
+
+describe('Miami River working waterfront (#1511)', () => {
+  it('sets two separate dry hulls on supported cradles inside the OSM yard', () => {
+    const yard = RIVER_YARDS.find(([id]) => id === 'w1363671585')![1];
+    const boats = riverYard(null);
+    expect(boats).toHaveLength(2);
+    expect(quadsOverlap(hullCorners(boats[0]!), hullCorners(boats[1]!))).toBe(false);
+    for (const b of boats) {
+      for (const [x, z] of hullCorners(b)) {
+        const local = miamiToLocal(x, z);
+        expect(onLand(x, z) && polygonInside(yard, local.x, local.z)).toBe(true);
+      }
+      const feet: number[] = [], bunks: number[] = [];
+      cradle(b, (_w, h, _d, _x, y, _z, _yaw, _color, glow) => {
+        if (y - h / 2 < 0) feet.push(y);
+        if (y > b.y) bunks.push(y);
+        expect(glow).toBe(0);
+      });
+      expect(feet).toHaveLength(4);
+      expect(bunks.length).toBeGreaterThanOrEqual(4);
+    }
+  });
+
+  it('fits the Low harbour in eight draws, with stationary dry instances in the small boat draws', async () => {
+    const material = new THREE.MeshStandardNodeMaterial();
+    const scene = new THREE.Mesh(new THREE.BoxGeometry(2, 3, 8).translate(0, 1.5, -1), material);
+    const assets = { has: () => true, lods: () => 4, gltf: async () => ({ scene }) } as unknown as AssetLibrary;
+    const view = new MarinaView(assets, material, 'low', harbourLayout(), 'brickell-downtown');
+    await view.ready;
+    const [yard] = riverYard(null);
+    view.pick(yard!.x, yard!.z);
+    const meshes = view.group.children as THREE.InstancedMesh[];
+    expect(meshes.length + meshes.filter((m) => m.castShadow).length).toBeLessThanOrEqual(8);
+    const tug = meshes.find((m) => m.name.includes('ss-minnow-iii'))!;
+    expect(tug.count).toBe(1);
+    // Only the hull is 38 ft long. The lamp can protrude 8 cm at the bow.
+    const hull = mergeModel(scene, true);
+    hull.computeBoundingBox();
+    expect(hull.boundingBox!.min.z).toBeCloseTo(-5.7912);
+    expect(hull.boundingBox!.max.z).toBeCloseTo(5.7912);
+    hull.dispose();
+    let dry = 0;
+    for (const m of meshes) {
+      if (!m.isInstancedMesh) continue;
+      const phases = m.geometry.getAttribute('bobPhase');
+      for (let i = 0; i < m.count; i++) if (phases.getX(i) < 0) dry++;
+    }
+    expect(dry).toBe(2);
+    view.dispose();
+    scene.geometry.dispose();
+    material.dispose();
   });
 });

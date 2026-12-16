@@ -3,7 +3,7 @@ import { readLocal } from './data';
 import { MIAMI_BLOCKOUT_DATA } from '../../../packages/shared/src/world/miami/blockout-data';
 import { decodeBlockout } from '../../../packages/shared/src/world/miami/blockout';
 import { BayfrontBuilder, type Plan } from '../../../packages/shared/src/world/miami/bayfront-shapes';
-import { marketSteps } from '../../../packages/shared/src/world/miami/bayside-market';
+import { MARKET_SIGNS, marketSteps } from '../../../packages/shared/src/world/miami/bayside-market';
 import { miamiToLocal } from '../../../packages/shared/src/world/miami/frame';
 import { MIAMARINA_OUTLINE, MIAMARINA_PIERS } from '../../../packages/shared/src/world/miami/marina-data';
 import { QUAY_LADDERS, QUAY_Y } from '../../../packages/shared/src/world/miami/bayside-quay';
@@ -25,6 +25,12 @@ const quay = readLocal<{ segments: { id: string; crest: number }[] }>('water/sea
 )!;
 const rows = civic.footprints.filter((f) => f.landmark === 'bayside-marketplace' && f.buildingId);
 describe('Bayside civic controls', () => {
+  it('keeps Rock Hard Cafe on the pavilion and Baysight Marketplace on the entrance', () => {
+    const [entrance, pavilion] = MARKET_SIGNS;
+    const hall = civic.landmarks.find((l) => l.key === 'bayside-marketplace')!.gameName;
+    expect(entrance.replace(/ +/g, ' ')).toBe(hall.toUpperCase());
+    expect(pavilion).toBe('Rock Hard Cafe');
+  });
   it('takes all four owner footprints at their surveyed heights and includes each perimeter in the actual mesh', () => {
     expect(rows).toHaveLength(4);
     const vertices: Plan[] = [];

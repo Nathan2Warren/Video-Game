@@ -110,6 +110,7 @@ DECO_NAMES = {
     # civic brands and naming rights (#1346); public places keep their real names
     "Kaseya Center": "Kasaya Center",
     "Bayside Marketplace": "Baysight Marketplace",
+    "Hard Rock Cafe": "Rock Hard Cafe",
     "News Cafe": "Views Cafe",
     "One Thousand Museum": "One Thousand Muses",
     "Southeast Financial Center": "Southeast Fiscal Center",

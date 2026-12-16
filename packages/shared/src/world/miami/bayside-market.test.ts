@@ -14,7 +14,7 @@ import { bayfrontParts } from './bayfront-park';
 import { miamiGroundY, withMiamiGround } from './ground';
 import { shippedGround } from './shipped-ground.fixture';
 import { shippedHeroParts } from './hero-solids';
-import { QUAY_LADDERS, QUAY_Y, withQuayLadders } from './bayside-quay';
+import { QUAY_LADDERS, QUAY_Y } from './bayside-quay';
 import { harbourLayout } from './harbour';
 import { DECK_TOP } from './marina';
 import { MIAMI_FERRY_SITES } from './ferry-sites';
@@ -33,7 +33,7 @@ describe('Baysight Marketplace and Miamarina', () => {
     const basin = mi(-5301.53, -412.34);
     const boats = layout.boats.filter((p) => Math.abs(p.x - basin.x) < 108 && Math.abs(p.z - basin.z) < 115);
     expect(boats.length).toBeGreaterThanOrEqual(Math.ceil(125 / 3));
-    expect(layout.ladders).toEqual(QUAY_LADDERS);
+    expect(layout.ladders.slice(0, QUAY_LADDERS.length)).toEqual(QUAY_LADDERS);
     expect(QUAY_LADDERS.length).toBeGreaterThan(10);
     for (const [i, p] of QUAY_LADDERS.entries()) {
       const q = QUAY_LADDERS[i - 1];
@@ -100,7 +100,7 @@ describe('Baysight Marketplace and Miamarina', () => {
     const d = decodeBlockout(MIAMI_BLOCKOUT_DATA);
     const world = new PhysicsWorld(CITY_WITH_BASE);
     try {
-      world.buildZone('miami', withQuayLadders(zoneCrossings(miamiCrossings(decodeCrossings(MIAMI_CROSSINGS_DATA)))));
+      world.buildZone('miami', zoneCrossings(miamiCrossings(decodeCrossings(MIAMI_CROSSINGS_DATA))));
       const colliders = new BlockoutColliders(d, shippedHeroParts());
       colliders.build(world, [mi(-5380, -342)], 0, 600);
       expect(world.zoneLadders).toContain(QUAY_LADDERS[0]);

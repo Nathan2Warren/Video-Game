@@ -14,6 +14,7 @@ import { baywalkSeating } from './baywalk-seating';
 import { BAYFRONT_BUILDINGS } from './bayfront-ids';
 
 export { BAYFRONT_BUILDINGS, BayfrontBuilder, marketSteps };
+export { MARKET_SIGNS } from './bayside-market';
 export { TORCH, TORCH_FLAME_HEIGHT } from './bayfront-memorial';
 export type { BayfrontBatch, Plan, Point3 } from './bayfront-shapes';
 

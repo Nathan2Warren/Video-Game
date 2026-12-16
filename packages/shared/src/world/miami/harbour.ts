@@ -1,3 +1,4 @@
+import { boatSpec } from '../../boat';
 import { QUAY_LADDERS } from './bayside-quay';
 import { miamiToWorld } from './frame';
 import { type ZonePiece } from '../../physics';
@@ -17,6 +18,7 @@ import {
   marinaGaps,
   marinaLayout,
   marinaPieces,
+  MIAMI_BOAT_MODELS,
   MOORED_HULLS,
   OCCUPANCY,
   onLand,
@@ -24,13 +26,15 @@ import {
   segDistance,
   slipBoat,
   world,
+  type MarinaBerth,
   type MarinaBoat,
+  type MarinaSlip,
   type MarinaLanding,
   type MarinaLayout,
   type MarinaSlab,
   type MooredModel,
 } from './marina';
-import { MIAMARINA_OUTLINE, MIAMARINA_PIERS, RIVER_BOX, RIVER_PIERS, RIVER_YARDS } from './marina-data';
+import { MIAMARINA_OUTLINE, MIAMARINA_PIERS, RIVER_BOX, RIVER_PIERS, RIVER_YARDS, RIVERWALK_FRONTS } from './marina-data';
 
 /**
  * Downtown's waterfront boats (#1511): Miamarina at Bayside (its OSM pier polygons as decks, fingers and all, with
@@ -62,7 +66,10 @@ const worldRing = (pts: Ring): [number, number][] => pts.map(world);
 /** A hull's footprint corners (world). */
 export function hullCorners(b: Pick<MarinaBoat, 'x' | 'z' | 'yaw' | 'scale' | 'model'>, pad = 0): [number, number][] {
   const h = MOORED_HULLS[b.model];
-  const [l, w] = [h.halfLength * b.scale + pad, h.halfBeam * b.scale + pad];
+  return rectangle(b, h.halfLength * b.scale + pad, h.halfBeam * b.scale + pad);
+}
+
+function rectangle(b: { x: number; z: number; yaw: number }, l: number, w: number): [number, number][] {
   const [c, s] = [Math.cos(b.yaw), Math.sin(b.yaw)];
   return ([[-w, -l], [w, -l], [w, l], [-w, l]] as const).map(([x, z]) => [b.x + x * c + z * s, b.z - x * s + z * c]);
 }
@@ -96,9 +103,30 @@ function quadSamples(q: readonly (readonly [number, number])[]): [number, number
   return out;
 }
 
+/** Intersect a convex footprint with a shore or deck boundary, including edges that cross between vertices. */
+function crosses(quad: Ring, lines: readonly Ring[], closed: boolean): boolean {
+  const xs = quad.map((p) => p[0]), zs = quad.map((p) => p[1]);
+  const west = Math.min(...xs), east = Math.max(...xs), north = Math.min(...zs), south = Math.max(...zs);
+  for (const line of lines) {
+    for (let i = closed ? 0 : 1; i < line.length; i++) {
+      const a = line[i]!;
+      const b = line[i ? i - 1 : line.length - 1]!;
+      if (Math.max(a[0], b[0]) < west || Math.min(a[0], b[0]) > east || Math.max(a[1], b[1]) < north || Math.min(a[1], b[1]) > south) continue;
+      if (quadsOverlap(quad, [a, b])) return true;
+    }
+  }
+  return false;
+}
+
 /** What a placed boat must keep clear of: land, decks, slabs and the boats already placed. */
 class Water {
   readonly hulls: [number, number][][] = [];
+  private readonly lanes: Ring[] = [];
+  private readonly fronts = RIVERWALK_FRONTS.map(worldRing);
+  // The south-bank I-95 supports, packet-local from crossingBoxes. Keep a
+  // continuous opening between them without loading the bridge bundle here.
+  private readonly i95 = worldRing([[-6782.12, 512.71], [-6775.54, 515.11], [-6756, 527.73]]);
+  private readonly banks = [DOWNTOWN_MIAMI, BRICKELL].map((l) => l.outline ?? []);
   constructor(
     private readonly decks: readonly Ring[],
     private readonly slabQuads: readonly (readonly (readonly [number, number])[])[],
@@ -109,13 +137,28 @@ class Water {
   }
 
   /** True (and the hull kept) when the hull is all on open water, clear of every deck, slab and hull. */
-  take(b: MarinaBoat): boolean {
+  take(b: MarinaBoat, riverOut?: readonly [number, number]): boolean {
     const hull = hullCorners(b);
     if (!quadSamples(hull).every(([x, z]) => this.open(x, z))) return false;
     for (const d of this.decks) for (const [x, z] of d) if (polygonInside(hull, x, z)) return false;
     if (this.slabQuads.some((q) => quadsOverlap(hull, q))) return false;
     const padded = hullCorners(b, 0.3);
     if (this.hulls.some((h) => quadsOverlap(padded, h))) return false;
+    if (riverOut) {
+      // Keep the full mapped Riverwalk frontage free, including 4 m past the ends of the surveyed reaches.
+      if (crosses(hullCorners(b, 4), this.fronts, false)) return false;
+      // Reserve the whole length of the hull plus a clear strip outboard. Strips may overlap each other,
+      // but neither existing nor future boats may use any of that water.
+      const h = MOORED_HULLS[b.model];
+      const half = RIVER_LANE / 2;
+      const centre = { x: b.x + riverOut[0] * half, z: b.z + riverOut[1] * half, yaw: b.yaw };
+      const lane = rectangle(centre, h.halfLength * b.scale, h.halfBeam * b.scale + half);
+      if (crosses(lane, this.banks, true) || crosses(lane, this.decks, true)) return false;
+      // Two metres around the support axes covers their 1.6 by 1.8 m feet.
+      if (crosses(rectangle(centre, h.halfLength * b.scale + 2, h.halfBeam * b.scale + half + 2), [this.i95], false)) return false;
+      if (this.slabQuads.some((q) => quadsOverlap(lane, q)) || this.hulls.some((q) => quadsOverlap(lane, q)) || this.lanes.some((q) => quadsOverlap(hull, q))) return false;
+      this.lanes.push(lane);
+    }
     this.hulls.push(hull);
     return true;
   }
@@ -134,7 +177,7 @@ export function slabQuad(s: MarinaSlab): [number, number][] {
  * kept only where `water` takes it and the hash keeps the berth occupied. One hull per berth, never rafted abreast: with
  * only the speedboat and RIB to draw, a raft read as every boat doubled (two near-identical hulls side by side).
  */
-function alongside(id: string, a: readonly [number, number], b: readonly [number, number], out: readonly [number, number], water: Water, opts: { cls: 'small' | 'large'; occupancy: number; lane?: number; keep?: (b: MarinaBoat) => boolean; freighter?: boolean }): MarinaBoat[] {
+function alongside(id: string, a: readonly [number, number], b: readonly [number, number], out: readonly [number, number], water: Water, opts: { cls: 'small' | 'large'; occupancy: number; river?: boolean; keep?: (b: MarinaBoat) => boolean; workboat?: 'tug' | 'freighter' }): MarinaBoat[] {
   const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
   if (len < FACE_MIN) return [];
   const [ux, uz] = [(b[0] - a[0]) / len, (b[1] - a[1]) / len];
@@ -142,7 +185,7 @@ function alongside(id: string, a: readonly [number, number], b: readonly [number
   let s = 1;
   for (let k = 0; s < len; k++) {
     const berth = `${id}:${k}`;
-    const proto = opts.freighter ? freighterBoat(berth) : slipBoat(berth, opts.cls, 0, 0, 0);
+    const proto = opts.workboat ? workingBoat(berth, opts.workboat) : slipBoat(berth, opts.cls, 0, 0, 0);
     const half = MOORED_HULLS[proto.model].halfLength * proto.scale;
     const beam = MOORED_HULLS[proto.model].halfBeam * proto.scale;
     if (s + 2 * half > len) break;
@@ -152,10 +195,10 @@ function alongside(id: string, a: readonly [number, number], b: readonly [number
       const mid = s + half;
       const off = ALONGSIDE + beam;
       const boat: MarinaBoat = { ...proto, x: a[0] + ux * mid + out[0] * off, z: a[1] + uz * mid + out[1] * off, yaw: Math.atan2(-ux, -uz) + flip, id: berth };
-      // The river's lane: open water for RIVER_LANE past the hull's outer side.
-      let clear = true;
-      for (let t = 1; opts.lane && t <= opts.lane && clear; t += 4) clear = water.open(boat.x + out[0] * (beam + t), boat.z + out[1] * (beam + t));
-      if (clear && (!opts.keep || opts.keep(boat)) && water.take(boat)) boats.push(boat);
+      if ((!opts.keep || opts.keep(boat)) && water.take(boat, opts.river ? out : undefined)) {
+        boats.push(boat);
+        if (opts.workboat === 'tug') break;
+      }
     }
     s += 2 * half + END_GAP;
   }
@@ -180,15 +223,16 @@ function slipHead(ring: Ring, a: readonly [number, number], b: readonly [number,
 /** River freighters' paints over the model's own (white, cream, pale grey). */
 const FREIGHTER_TINTS: readonly number[] = [0xffffff, 0xffffff, 0xefe8da, 0xdde2e4];
 /** A freighter at a boatyard's quay, and on a long upriver quay (m long or more) now and then. */
-const FREIGHTER_YARD = 0.75;
-const FREIGHTER_QUAY = 0.2;
+const FREIGHTER_YARD = 0.4;
+const FREIGHTER_QUAY = 0.1;
 const FREIGHTER_FACE = 55;
 
-/** A moored freighter for a berth: 36 to 47 m, keel at its draft under the sea. */
-function freighterBoat(id: string): MarinaBoat {
-  const model: MooredModel = 'boat-freighter';
-  const scale = 0.8 + hashId(id, 11) * 0.25;
-  const tint = FREIGHTER_TINTS[Math.floor(hashId(id, 13) * FREIGHTER_TINTS.length)]!;
+/** The scaled-down coastal freighter must clear South Miami Avenue closed (6.401 m), including the anchor lamp. */
+function workingBoat(id: string, kind: 'tug' | 'freighter'): MarinaBoat {
+  const tug = kind === 'tug';
+  const model: MooredModel = tug ? 'ss-minnow-iii' : 'boat-freighter';
+  const scale = tug ? 1.12 : 0.38 + hashId(id, 11) * 0.06;
+  const tint = tug ? 0xf2a342 : FREIGHTER_TINTS[Math.floor(hashId(id, 13) * FREIGHTER_TINTS.length)]!;
   return { id, x: 0, z: 0, yaw: 0, scale, model, tint, phase: hashId(id, 17) * Math.PI * 2, y: keelY(model, scale) };
 }
 
@@ -239,7 +283,7 @@ export function deckLandings(ring: Ring, decks: readonly (readonly [string, Ring
 /** Every deck polygon by the land its landing is on: Downtown's Miamarina piers and the river piers (both banks). */
 const DECKS: readonly (readonly [string, Ring])[] = [...MIAMARINA_PIERS.filter((p) => p[1] === 'deck').map((p) => [p[0], p[2]] as const), ...RIVER_PIERS];
 
-/** Seawall gaps (edge -> 2) per Miami land name for every dock landing: Miami Beach Marina's and the decks'. */
+/** Seawall gaps (2 opens the rail, 0 leaves the built quay) per Miami land name for every dock landing: Miami Beach Marina's and the decks'. */
 export function mooringGaps(rings: (name: string) => Ring | undefined): Map<string, Map<number, 0 | 2>> {
   const out = new Map<string, Map<number, 0 | 2>>();
   const beach = rings(MIAMI_BEACH.name);
@@ -247,7 +291,8 @@ export function mooringGaps(rings: (name: string) => Ring | undefined): Map<stri
   for (const land of [DOWNTOWN_MIAMI, BRICKELL]) {
     const ring = rings(land.name);
     if (!ring) continue;
-    const m = new Map<number, 0 | 2>(deckLandings(ring, DECKS).map((l) => [l.edge, 2 as const]));
+    const landings = deckLandings(ring, DECKS);
+    const m = new Map<number, 0 | 2>(landings.map((l) => [l.edge, 2 as const]));
     // The park's coping sits above the parapet. Its rails have openings at
     // the pier heads, so drop the standard rail over just those bank edges.
     if (land === DOWNTOWN_MIAMI) {
@@ -264,6 +309,10 @@ export function mooringGaps(rings: (name: string) => Ring | undefined): Map<stri
           if (segDistance(p.x, p.z, a[0], a[1], b[0], b[1]) < 2) m.set(i, 2);
         }
       }
+      // The east boardwalk has its own full-height, solid quay (bayside-market.ts).
+      // On the real ground the generic parapet through it crests above the ramp
+      // and throws walkers into the water. Keep just the built quay on this edge.
+      for (const l of landings) if (l.dock === BOARDING_PIER) m.set(l.edge, 0);
     }
     if (m.size) out.set(land.name, m);
   }
@@ -281,7 +330,36 @@ export function harbourLayout(): MarinaLayout {
   return (HARBOUR = buildHarbour());
 }
 
-function buildHarbour(): MarinaLayout {
+// Fixed vehicle ids immediately after Miami Beach Marina's 0xef90/91. These
+// two slip heads flank the same finger on the pier at the Miamarina arrival.
+export const MIAMARINA_IDS = [0xef92, 0xef93] as const;
+const BOARDING_PIER = 'w958820154';
+
+function boardingSlips(ring: Ring, water: Water) {
+  const face = (edge: number) => {
+    const a = ring[edge]!, b = ring[edge + 1]!;
+    const [nx, nz] = outward(ring, a, b);
+    return { x: (a[0] + b[0]) / 2, z: (a[1] + b[1]) / 2, nx, nz };
+  };
+  const slips: MarinaSlip[] = [];
+  const berths: MarinaBerth[] = [];
+  for (const [i, edge] of [5, 9].entries()) {
+    const head = face(edge);
+    const id = i === 0 ? 'Miamarina C1' : 'Miamarina C2';
+    slips.push({ ...head, id, dock: BOARDING_PIER, cls: 'large', boat: null, berth: true });
+    const model = MIAMI_BOAT_MODELS[i]!;
+    const { halfLength, halfWidth } = boatSpec({ model });
+    const yaw = Math.atan2(-head.nx, -head.nz);
+    const out = (d: number) => ({ x: head.x + d * head.nx, z: head.z + d * head.nz, yaw });
+    berths.push({ id: MIAMARINA_IDS[i]!, slip: id, model, ...out(halfLength + 1.2) });
+    // Reserve the berth and its straight run into the fairway before filling
+    // scenery. Nothing replaces the server boat when it leaves or sleeps.
+    water.hulls.push(rectangle(out(12), 12, halfWidth + 0.5));
+  }
+  return { slips, berths, ladder: { ...face(7), top: DECK_TOP } };
+}
+
+export function buildHarbour(): MarinaLayout {
   const slabs: MarinaSlab[] = [];
   const decks = DECKS.map(([id, pts]) => ({ id, ring: worldRing(pts) }));
   const landings: MarinaLanding[] = [];
@@ -312,6 +390,7 @@ function buildHarbour(): MarinaLayout {
     slabs.map(slabQuad),
   );
   const boats: MarinaBoat[] = [];
+  const { slips, berths, ladder } = boardingSlips(decks.find((d) => d.id === BOARDING_PIER)!.ring, water);
   // Miamarina: alongside every finger and face of its decks, within its polygon plus the margin.
   const marina = worldRing(MIAMARINA_OUTLINE);
   const inBayside = (b: MarinaBoat): boolean => polygonInside(marina, b.x, b.z) || marina.some((_, i) => segDistance(b.x, b.z, marina[i]![0], marina[i]![1], marina[(i + 1) % marina.length]![0], marina[(i + 1) % marina.length]![1]) <= BAYSIDE_MARGIN);
@@ -321,15 +400,17 @@ function buildHarbour(): MarinaLayout {
       const [a, b] = [d.ring[i]!, d.ring[(i + 1) % d.ring.length]!];
       const out = outward(d.ring, a, b);
       // A short face between two fingers is a slip's head: its boats lie alongside the fingers, not across the mouth.
-      if (slipHead(d.ring, a, b, out)) continue;
+      // No moorings against the south fender directly under Brickell Avenue Bridge.
+      if (d.id === 'w992802528' || slipHead(d.ring, a, b, out)) continue;
       const cls = river ? 'small' : hashId(`${d.id}:${i}`, 47) < 0.6 ? 'large' : 'small';
-      boats.push(...alongside(`${d.id}:${i}`, a, b, out, water, { cls, occupancy: river ? 0.85 : OCCUPANCY, ...(river ? { lane: RIVER_LANE } : { keep: inBayside }) }));
+      boats.push(...alongside(`${d.id}:${i}`, a, b, out, water, { cls, occupancy: river ? 0.85 : OCCUPANCY, ...(river ? { river: true } : { keep: inBayside }) }));
     }
   }
   // The river: both banks' walled quays in its stretch, where the far bank is within RIVER_ACROSS.
   const box = { west: world([RIVER_BOX.west, 0])[0], east: world([RIVER_BOX.east, 0])[0], north: world([0, RIVER_BOX.north])[1], south: world([0, RIVER_BOX.south])[1] };
   const inBox = (b: MarinaBoat): boolean => b.x >= box.west && b.x <= box.east && b.z >= box.north && b.z <= box.south;
   const yards = RIVER_YARDS.map(([, pts]) => worldRing(pts));
+  let tugPlaced = false;
   const nearYard = (x: number, z: number): boolean => yards.some((y) => polygonInside(y, x, z) || y.some((p, i) => segDistance(x, z, p[0], p[1], y[(i + 1) % y.length]![0], y[(i + 1) % y.length]![1]) < YARD_REACH));
   for (const land of [DOWNTOWN_MIAMI, BRICKELL]) {
     const ring = land.outline;
@@ -351,12 +432,17 @@ function buildHarbour(): MarinaLayout {
       if (across > RIVER_ACROSS) continue;
       const yard = nearYard(mx, mz);
       // About one boat per 40 m of quay: the occupancy that gives that at the hulls' length; most berths taken off a yard.
-      const occ = yard ? 0.8 : 0.32;
-      // Freighters first (a boatyard's quay, now and then a long one upriver), the small boats in the berths left.
+      const occ = yard ? 0.85 : 0.32;
+      if (yard && land === BRICKELL && !tugPlaced) {
+        const tug = alongside(`river:tug:${land.name}:${i}`, a, b, out, water, { cls: 'large', occupancy: 1, river: true, keep: inBox, workboat: 'tug' });
+        boats.push(...tug);
+        tugPlaced = tug.length > 0;
+      }
+      // Freighters at a yard or on a long quay, then small boats where there's still room.
       const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
       const freighters = yard ? FREIGHTER_YARD : len >= FREIGHTER_FACE ? FREIGHTER_QUAY : 0;
-      if (freighters) boats.push(...alongside(`freighter:${land.name}:${i}`, a, b, out, water, { cls: 'large', occupancy: freighters, lane: RIVER_LANE, keep: inBox, freighter: true }));
-      boats.push(...alongside(`river:${land.name}:${i}`, a, b, out, water, { cls: 'small', occupancy: occ, lane: RIVER_LANE, keep: inBox }));
+      if (freighters) boats.push(...alongside(`freighter:${land.name}:${i}`, a, b, out, water, { cls: 'large', occupancy: freighters, river: true, keep: inBox, workboat: 'freighter' }));
+      boats.push(...alongside(`river:${land.name}:${i}`, a, b, out, water, { cls: 'small', occupancy: occ, river: true, keep: inBox }));
     }
   }
   // Dock lamps along the decks' long faces, every LAMP_STEP m.
@@ -393,14 +479,14 @@ function buildHarbour(): MarinaLayout {
     const [ux, uz] = [(s.x1 - s.x0) / len, (s.z1 - s.z0) / len];
     for (let t = 1; t < len; t += PILE_STEP) for (const side of [-1, 1]) piles.push({ x: s.x0 + ux * t - uz * side * (s.width / 2 - 0.15), z: s.z0 + uz * t + ux * side * (s.width / 2 - 0.15) });
   }
-  return { slabs, slips: [], boats, landings, piles, lamps, fuel: null, decks, ladders: QUAY_LADDERS, berths: [] };
+  return { slabs, slips, boats, landings, piles, lamps, fuel: null, decks, ladders: [...QUAY_LADDERS, ladder], berths };
 }
 
 /** Every Miami mooring: Miami Beach Marina's (marina.ts) and Downtown's (Miamarina and the river). */
 export function miamiMoorings(): MarinaLayout {
   const a = marinaLayout();
   const b = harbourLayout();
-  return { slabs: [...a.slabs, ...b.slabs], slips: a.slips, boats: [...a.boats, ...b.boats], landings: [...a.landings, ...b.landings], piles: [...a.piles, ...b.piles], lamps: [...a.lamps, ...b.lamps], fuel: a.fuel, ladders: [...a.ladders, ...b.ladders], berths: a.berths, decks: [...a.decks, ...b.decks] };
+  return { slabs: [...a.slabs, ...b.slabs], slips: [...a.slips, ...b.slips], boats: [...a.boats, ...b.boats], landings: [...a.landings, ...b.landings], piles: [...a.piles, ...b.piles], lamps: [...a.lamps, ...b.lamps], fuel: a.fuel, ladders: [...a.ladders, ...b.ladders], berths: [...a.berths, ...b.berths], decks: [...a.decks, ...b.decks] };
 }
 
 /** A deck polygon's triangles (indices into its ring), land triangles left out (the walk is there already; `land` says where). */

@@ -2,12 +2,14 @@ import { copyFileSync, cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } f
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { initPhysics, miamiGroundY, miamiToWorld, resolvePlace, TICK_DT, tileAt, tileKey, tileOf, MIAMI_TILE } from '@game/shared';
+import { Buttons, MoveMode, VehicleModel, WATER_LEVEL, initPhysics, miamiGroundY, miamiToWorld, resolvePlace, TICK_DT, tileAt, tileKey, tileOf, MIAMI_TILE } from '@game/shared';
 import { shippedGround } from '../../shared/src/world/miami/shipped-ground.fixture';
 import { BAYWALK, PEPPER } from '@game/shared/miami-bayfront';
 import { buildMiamiTables } from '../../../tools/assets/src/miami/build';
 import { MiamiTables, miamiTablesDir } from './miami-tables';
 import { Room } from './room';
+import { RETURN_SECONDS } from './marina';
+import { DECK_TOP, harbourLayout, MIAMARINA_IDS } from '@game/shared/miami-crossings-code';
 import { startGameServer } from './game-server';
 
 /** #1551: the server reads Miami's tables from its own built files, once a process, only when a zone wakes. */
@@ -391,4 +393,79 @@ describe('Miami data tables on the server (#1551)', () => {
       await server.close();
     }
   });
+});
+
+describe('Miamarina boarding pier (#1511)', () => {
+  it.each(MIAMARINA_IDS)('walks to boat %i, drives clear, swims back and sees it return to its own slip', async (id) => {
+    const second = Math.round(1 / TICK_DT);
+    const room = new Room(undefined, { ...quiet, miamiTables: new MiamiTables(assets) });
+    try {
+      await room.prepareStart('miamarina');
+      const start = room.startAt('miamarina')!;
+      expect(start).toMatchObject({ ...miamiToWorld(-5249, -337), exact: true, sea: false });
+      const p = room.addPlayer(start);
+      let seq = 1;
+      const send = (moveZ = 0, yaw = 0, buttons = 0) => {
+        room.receiveInputs(p.id, [{ seq: seq++, moveX: 0, moveZ, yaw, buttons }]);
+        room.step();
+      };
+      const { slips, berths, ladders } = harbourLayout();
+      const berth = berths.find((b) => b.id === id)!;
+      const slip = slips.find((s) => s.id === berth.slip)!;
+      const ladder = ladders.at(-1)!;
+      const player = () => room.sim.players.get(p.id)!;
+      const distance = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
+      const go = (target: { x: number; z: number }, radius = 0.22) => {
+        for (let i = 0; i < 30 * second && distance(player(), target) > radius; i++) {
+          const q = player();
+          const yaw = Math.atan2(q.x - target.x, q.z - target.z);
+          send(-Math.min(1, distance(q, target)), yaw);
+        }
+        expect(distance(player(), target), JSON.stringify({ target, player: player() })).toBeLessThanOrEqual(radius);
+      };
+      expect(berths.map((b) => b.model)).toEqual([VehicleModel.Paloma, VehicleModel.Speedboat]);
+      expect(slip.boat).toBeNull();
+      // Enter across the ramp, follow the centreline, then step up to the stern.
+      // The terrain-following parapet used to pitch a fresh arrival under the ramp.
+      go(miamiToWorld(-5250.5, -338));
+      go(miamiToWorld(-5255, -339.6));
+      expect(player().mode ?? 0).toBe(0);
+      go({ x: slip.x - slip.nx * 1.65, z: slip.z - slip.nz * 1.65 });
+      go({ x: slip.x - slip.nx * 0.35, z: slip.z - slip.nz * 0.35 });
+      expect(player().y).toBeCloseTo(DECK_TOP, 1);
+      send(0, 0, Buttons.Use);
+      send();
+      expect(room.state(p.id)!.vehicle).toBe(id);
+      const boat = () => room.sim.vehicles.get(id)!;
+      for (let i = 0; i < second * 12 && distance(boat(), berth) < 16; i++) send(-0.5);
+      expect(distance(boat(), berth)).toBeGreaterThanOrEqual(16);
+      expect(boat().wrecked).toBeFalsy();
+      send(0, 0, Buttons.Use);
+      send();
+      expect(player().vehicle).toBe(0);
+      expect(player().mode).toBe(MoveMode.Swim);
+      go({ x: ladder.x + ladder.nx * 2, z: ladder.z + ladder.nz * 2 });
+      let climbed = false;
+      for (let i = 0; i < 6 * second; i++) {
+        send(-1, Math.atan2(ladder.nx, ladder.nz));
+        if (player().mode === MoveMode.Climb) climbed = true;
+        if (climbed && !player().mode) break;
+      }
+      expect(climbed).toBe(true);
+      expect(player().y).toBeCloseTo(DECK_TOP, 1);
+      // Follow the finger back to the pier, then leave both the boat and
+      // its berth unwatched without sleeping the zone or moving the player by fiat.
+      go({ x: ladder.x - ladder.nx * 11, z: ladder.z - ladder.nz * 11 });
+      go(miamiToWorld(-5361, -389.5), 1);
+      expect(distance(player(), berth)).toBeGreaterThan(70);
+      expect(distance(player(), boat())).toBeGreaterThan(70);
+      for (let i = 0; i < (RETURN_SECONDS - 12) * second; i++) send();
+      expect(distance(boat(), berth)).toBeGreaterThan(2);
+      for (let i = 0; i < 15 * second; i++) send();
+      expect(boat()).toMatchObject({ x: berth.x, z: berth.z, yaw: berth.yaw, model: berth.model, y: WATER_LEVEL, driver: 0 });
+      expect(room.snapshotVehicles().find((v) => v.id === id)).toMatchObject({ x: berth.x, z: berth.z, model: berth.model });
+    } finally {
+      room.dispose();
+    }
+  }, 120_000);
 });

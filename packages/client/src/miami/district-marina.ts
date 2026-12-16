@@ -10,7 +10,7 @@ export function buildMarina(d: District, layout: MarinaLayout): void {
   const deck = d.options.kit.concrete.clone() as THREE.MeshStandardMaterial;
   deck.color.multiply(new THREE.Color(0.78, 0.76, 0.72));
   d.deck = deck;
-  d.marina = new MarinaView(d.options.assets, deck, d.options.trees.profile.tier, layout, d.plan.id);
+  d.marina = new MarinaView(d.options.assets, deck, d.options.trees.profile.tier, layout, d.plan.id, d.options.field);
   d.group.add(d.marina.group);
   d.track(d.marina.ready);
 }

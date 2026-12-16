@@ -1,15 +1,18 @@
+import { boatSpec } from '../../boat';
+import { FERRY_DOCKS } from '../ferries';
 import { CROSSING_BOX } from '../../physics';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { WATER_LEVEL, coastWalls } from '../../water';
 import { insideLand, polygonInside } from '../block';
 import { provideMiamiCoast } from './coast-provide';
 import { COAST_PIECES } from './coast-data';
-import { COAST_LANDINGS } from './crossings-data';
+import { COAST_LANDINGS, MIAMI_CROSSINGS_DATA } from './crossings-data';
+import { crossingBoxes, decodeCrossings, miamiCrossings } from './crossings';
 import { miamiToWorld } from './frame';
-import { harbourLayout, hullCorners, miamiMoorings, mooringPieces, quadsOverlap, RIVER_LANE, deckLandings, deckTriangles } from './harbour';
+import { buildHarbour, harbourLayout, hullCorners, miamiMoorings, mooringPieces, quadsOverlap, RIVER_LANE, deckLandings, deckTriangles } from './harbour';
 import { BRICKELL, DOWNTOWN_MIAMI, MIAMI_LANDS } from './lands';
 import { DECK_TOP, GANGWAY_TOP, MOORED_HULLS, marinaLayout, type MarinaSlab } from './marina';
-import { MIAMARINA_OUTLINE, MIAMARINA_PIERS, RIVER_BOX, RIVER_PIERS } from './marina-data';
+import { MIAMARINA_OUTLINE, MIAMARINA_PIERS, RIVER_BOX, RIVER_PIERS, RIVERWALK_FRONTS } from './marina-data';
 
 beforeAll(() => provideMiamiCoast(COAST_PIECES, COAST_LANDINGS));
 
@@ -104,23 +107,96 @@ describe('Miamarina and the Miami River (#1511)', () => {
     expect(abreast).toEqual([]);
   });
 
-  it(`keeps the river's ${RIVER_LANE} m lane clear past every river boat's outer side`, () => {
-    const misses: string[] = [];
-    for (const b of harbourLayout().boats.filter((k) => isRiver(k.id))) {
-      const beam = MOORED_HULLS[b.model].halfBeam * b.scale;
-      // The beam's direction (bow along -Z turned by yaw): one side is the quay, the other the open river.
-      const [bx, bz] = [Math.cos(b.yaw), -Math.sin(b.yaw)];
-      const clear = [1, -1].some((side) => {
-        for (let t = 1; t <= RIVER_LANE; t += 2) if (onLand(b.x + bx * side * (beam + t), b.z + bz * side * (beam + t))) return false;
-        return true;
+  it(`keeps ${RIVER_LANE} m navigable alongside every river hull from bow to stern`, () => {
+    const { boats, decks, slabs } = harbourLayout();
+    const river = boats.filter((b) => isRiver(b.id));
+    const boundaries = [BRICKELL.outline!, DOWNTOWN_MIAMI.outline!, ...decks.map((d) => d.ring), ...slabs.map(slabCorners)];
+    const edges = boundaries.flatMap((ring) => ring.map((p, i) => [p, ring[(i + 1) % ring.length]!]));
+    // The river also passes through the I-95 spans. Check actual zone
+    // colliders, including a support completely inside the reserved strip.
+    const supports = miamiCrossings(decodeCrossings(MIAMI_CROSSINGS_DATA)).flatMap(crossingBoxes)
+      .filter((box) => box.y - box.sy / 2 <= WATER_LEVEL && box.y + box.sy / 2 >= WATER_LEVEL)
+      .map(({ x, z, yaw, sx, sz }) => {
+        const c = Math.cos(yaw), s = Math.sin(yaw);
+        return ([[-1, -1], [1, -1], [1, 1], [-1, 1]] as const).map(([u, v]): [number, number] =>
+          [x + (u * sx * c - v * sz * s) / 2, z + (u * sx * s + v * sz * c) / 2]);
       });
-      if (!clear) misses.push(b.id);
-    }
-    expect(misses).toEqual([]);
+    expect(supports.length).toBeGreaterThan(0);
+    const hulls = river.map((b) => hullCorners(b));
+    expect(RIVER_LANE).toBeGreaterThanOrEqual(25);
+    river.forEach((b, i) => {
+      expect(supports.some((q) => quadsOverlap(hulls[i]!, q)), b.id).toBe(false);
+      const clear = [-1, 1].some((side) => {
+        // Extrude either long edge of the hull over the entire lane.
+        const a = hulls[i]![side < 0 ? 0 : 1]!, d = hulls[i]![side < 0 ? 3 : 2]!;
+        const out = ([x, z]: [number, number]): [number, number] =>
+          [x + side * RIVER_LANE * Math.cos(b.yaw), z - side * RIVER_LANE * Math.sin(b.yaw)];
+        const strip = [a, d, out(d), out(a)];
+        return !strip.some(([x, z]) => onLand(x, z))
+          && !edges.some((edge) => quadsOverlap(strip, edge))
+          && !supports.some((q) => quadsOverlap(strip, q))
+          && !hulls.some((other, j) => j !== i && quadsOverlap(strip, other));
+      });
+      expect(clear, b.id).toBe(true);
+    });
   });
 
-  it('is the same on every machine', () => {
-    expect(JSON.stringify({ ...harbourLayout() })).toBe(JSON.stringify(harbourLayout()));
+  it('keeps Riverwalk landings and the Brickell bridge fender clear and working vessels under both bascules', () => {
+    const river = harbourLayout().boats.filter((b) => isRiver(b.id));
+    const fronts = RIVERWALK_FRONTS.map((line) => line.map(world));
+    expect(river.filter((b) => b.model === 'ss-minnow-iii')).toHaveLength(1);
+    expect(river.some((b) => b.model === 'boat-freighter')).toBe(true);
+    // Keel-to-top upper bounds of the source meshes in metres, Minnow on its 38 ft Paloma frame.
+    const heights = { 'ss-minnow-iii': 5.9, 'boat-freighter': 16.66, 'boat-speedboat': 2.35, 'boat-rib': 2.78 };
+    for (const b of river) {
+      expect(b.id).not.toMatch(/^w992802528:/);
+      const envelope = hullCorners(b, 4);
+      expect(fronts.some((line) => line.some((p, i) => i > 0 && quadsOverlap(envelope, [line[i - 1]!, p]))), b.id).toBe(false);
+      // Include the 16 cm light and top of the 5 cm heave in model space. The tighter of
+      // water/bridges.json's published main clearances is South Miami Avenue at 6.401 m.
+      expect(b.y - WATER_LEVEL + (heights[b.model] + 0.16 + 0.05) * b.scale, b.id).toBeLessThan(6.401);
+    }
+  });
+
+  it('keeps both named departures clear to the fairway, between the fingers and away from the ferry', () => {
+    const { slips, berths, decks, boats, slabs, ladders } = harbourLayout();
+    const outline = MIAMARINA_OUTLINE.map(world);
+    const ferry = FERRY_DOCKS.find((d) => d.id === 'bayside')!;
+    const obstacles = [...boats.map((b) => hullCorners(b)), ...slabs.map(slabCorners), ...ferry.deck.map((d) =>
+      [[d.west, d.north], [d.east, d.north], [d.east, d.south], [d.west, d.south]] as [number, number][]),
+      hullCorners({ ...ferry.berth, model: 'boat-speedboat', scale: 1 }, 0.5)];
+    expect(slips.map((s) => s.id)).toEqual(['Miamarina C1', 'Miamarina C2']);
+    expect(berths.map((b) => b.slip)).toEqual(slips.map((s) => s.id));
+    for (const [i, b] of berths.entries()) {
+      const s = slips[i]!;
+      expect(s.boat).toBeNull();
+      const dock = decks.find((d) => d.id === s.dock)!;
+      expect(ringDistance(dock.ring, s.x, s.z)).toBeLessThan(0.01);
+      const { halfWidth, halfLength } = boatSpec(b);
+      const side = halfWidth + 0.3;
+      const end = halfLength + 16;
+      const point = (across: number, along: number): [number, number] =>
+        [b.x + s.nx * along + s.nz * across, b.z + s.nz * along - s.nx * across];
+      // The full swept box, from the resting stern to the bow 16 m out.
+      const run = [point(side, -halfLength), point(-side, -halfLength), point(-side, end), point(side, end)];
+      for (const [x, z] of run) {
+        expect(polygonInside(outline, x, z) || ringDistance(outline, x, z) <= 40).toBe(true);
+        expect(onLand(x, z)).toBe(false);
+      }
+      for (const d of decks) {
+        expect(d.ring.some((a, k) => quadsOverlap(run, [a, d.ring[(k + 1) % d.ring.length]!]))).toBe(false);
+      }
+      expect(obstacles.some((q) => quadsOverlap(q, run))).toBe(false);
+      for (const l of ladders) {
+        expect(polygonInside(run, l.x, l.z)).toBe(false);
+        expect(ringDistance(run, l.x, l.z)).toBeGreaterThan(1);
+      }
+      obstacles.push(run);
+    }
+  });
+
+  it('rebuilds identical moorings independently of the layout cache', () => {
+    expect(buildHarbour()).toEqual(harbourLayout());
   });
 
   it('opens the wall rail where a deck lands, with a gangway pair over the parapet', () => {

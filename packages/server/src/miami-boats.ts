@@ -1,12 +1,12 @@
 import { createBoat, isDead, type Simulation } from '@game/shared';
-import { marinaLayout, type MarinaBerth } from '@game/shared/miami-crossings-code';
+import { harbourLayout, marinaLayout, type MarinaBerth } from '@game/shared/miami-crossings-code';
 
 /** A boat left out while the zone sleeps stays while anyone is this close to it (m): it never vanishes in front of them. */
 const WATCHED = 150;
 
 /**
- * Miami Beach Marina's two boats players can take (#1510 AC4, world/miami/marina.ts MarinaLayout.berths): a cabin cruiser
- * and a speedboat at their slips. Owned by the Room (online-ready rules 1 and 2) and stepped with its Miami zone: they're
+ * Miami Beach Marina (#1510) and Miamarina (#1511) each have a cabin cruiser and a speedboat.
+ * Owned by the Room and stepped with its Miami zone, they're
  * made at their berths when the zone wakes and taken away when it sleeps, so a room nobody brings near Miami never holds
  * them, sends them or steps them. While they exist they're ordinary vehicles with a spawn: the marina's return
  * (marina.ts RETURN_SECONDS) brings one left out back to its slip, and a wreck is replaced there like any boat's.
@@ -15,13 +15,13 @@ const WATCHED = 150;
  * it's left alone, then goes too.
  */
 export class MiamiBoats {
-  // A sleeping zone can retain one boat while the other berth needs restocking on the next wake.
+  // A sleeping zone can retain a boat while another berth needs restocking on the next wake.
   private state: 'empty' | 'awake' | 'retained' = 'empty';
 
   constructor(
     private readonly sim: Simulation,
-    /** The berths (marinaLayout's, by default; once the coast's rings are in, which the Room provides first). */
-    private readonly berths: () => readonly MarinaBerth[] = () => marinaLayout().berths,
+    /** Resolve both layouts after the Room has provided the coast rings. */
+    private readonly berths: () => readonly MarinaBerth[] = () => [...marinaLayout().berths, ...harbourLayout().berths],
   ) {}
 
   /** Once a tick, after the zone's update: `awake` is whether the Miami zone is. */

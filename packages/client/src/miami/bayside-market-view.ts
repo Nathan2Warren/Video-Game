@@ -1,15 +1,15 @@
 import * as THREE from 'three/webgpu';
 import { attribute, materialColor, materialRoughness, mx_noise_float, positionWorld, texture, vec3 } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { DECK_TOP, harbourLayout } from '@game/shared/miami-crossings-code';
 import { miamiToWorld } from '@game/shared';
 import { MIAMI_BLOCKOUT_DATA } from '@game/shared/miami-blockout';
 import { decodeBlockout } from '@game/shared/miami-blockout-code';
-import { BayfrontBuilder, marketSteps, type BayfrontBatch } from '@game/shared/miami-bayfront';
+import { BayfrontBuilder, MARKET_SIGNS, marketSteps, type BayfrontBatch } from '@game/shared/miami-bayfront';
 import type { MarineGrowth } from '../water/marine-growth';
 import type { District } from './district';
 
-// The civic parody for both the hall and its former restaurant. The latter
-// has no confirmed operator or retained roof icon.
+// The hall and the waterfront pavilion have separate rows in the sign atlas.
 function signs(b: BayfrontBuilder, night: THREE.Node<'float'>, hallBase: number) {
   const canvas = document.createElement('canvas');
   canvas.width = 1024;
@@ -18,8 +18,7 @@ function signs(b: BayfrontBuilder, night: THREE.Node<'float'>, hallBase: number)
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   for (const [i, text] of [
-    'BAYSIGHT   MARKETPLACE',
-    'BAYSIGHT',
+    ...MARKET_SIGNS,
     'MIAMARINA',
     'BAYSIGHT',
     'SALT COCINA',
@@ -35,7 +34,19 @@ function signs(b: BayfrontBuilder, night: THREE.Node<'float'>, hallBase: number)
     ctx.strokeRect(7, y + 7, 1010, 114);
     ctx.fillStyle = '#fff1cf';
     ctx.font = 'bold ' + (i === 0 ? 74 : 94) + 'px Georgia, serif';
-    ctx.fillText(text, 512, y + 70, 944);
+    ctx.fillText(text, 512, y + 70, i === 2 ? 730 : 944);
+  }
+  // The two ends of the marina row hold the slip numbers. Reuse the same
+  // lettering material for the painted deck plates, readable from the ramp.
+  const { slips } = harbourLayout();
+  for (const [i, slip] of slips.entries()) {
+    const left = i === 0 ? 0 : 896;
+    ctx.fillStyle = '#18494d';
+    ctx.fillRect(left, 256, 128, 128);
+    ctx.strokeRect(left + 6, 262, 116, 116);
+    ctx.fillStyle = '#fff1cf';
+    ctx.font = 'bold 74px sans-serif';
+    ctx.fillText(slip.id.split(' ').at(-1)!, left + 64, 323, 98);
   }
   const map = new THREE.CanvasTexture(canvas);
   map.name = 'miami-owned/brickell-downtown/market-lettering';
@@ -49,7 +60,10 @@ function signs(b: BayfrontBuilder, night: THREE.Node<'float'>, hallBase: number)
   const panel = (row: number, x: number, z: number, y: number, yaw: number, w: number, h: number) => {
     const plane = new THREE.PlaneGeometry(w, h);
     const uv = plane.getAttribute('uv');
-    for (let i = 0; i < uv.count; i++) uv.setY(i, (7 - row + 0.035 + uv.getY(i) * 0.93) / 8);
+    for (let i = 0; i < uv.count; i++) {
+      if (row === 2) uv.setX(i, 0.128 + uv.getX(i) * 0.744);
+      uv.setY(i, (7 - row + 0.035 + uv.getY(i) * 0.93) / 8);
+    }
     const p = miamiToWorld(x, z);
     plane.rotateY(yaw);
     plane.translate(p.x, y, p.z);
@@ -80,6 +94,14 @@ function signs(b: BayfrontBuilder, night: THREE.Node<'float'>, hallBase: number)
   panel(1, -5269.08, -304.73, pavilion + 5.1, Math.PI - 0.044, 11.2, 1.67);
   panel(1, -5294.52, -281.4, pavilion + 5.1, -Math.PI / 2 - 0.05, 11.2, 1.67);
   panel(2, -5301.24, -238.21, b.building('dt-w484563422').base + 3.84, -Math.PI / 2 - 0.373, 8.9, 1.46);
+  for (const [i, s] of slips.entries()) {
+    const plate = new THREE.PlaneGeometry(1.1, 1.1);
+    const uv = plate.getAttribute('uv');
+    for (let k = 0; k < uv.count; k++) uv.setXY(k, (i * 7 + 0.02 + uv.getX(k) * 0.96) / 8, (5.02 + uv.getY(k) * 0.96) / 8);
+    plate.rotateX(-Math.PI / 2).rotateY(Math.atan2(-s.nz, s.nx));
+    plate.translate(s.x - s.nx, DECK_TOP + 0.012, s.z - s.nz);
+    panels.push(plate);
+  }
   const g = mergeGeometries(panels);
   for (const plane of panels) plane.dispose();
   return new THREE.Mesh(g, m);

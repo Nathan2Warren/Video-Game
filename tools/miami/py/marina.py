@@ -2,6 +2,7 @@
 
 Reads assets/miami/landuse.json (OSM via Overture, ODbL) and writes, PACKET-LOCAL (metres from Ocean Drive and 5th),
 every OSM pier LINE inside the marina polygon's box plus 40 m (the ticket's selection), and the marina polygon itself.
+Also reads the CUSP edges with mapped OSM Riverwalk frontage in assets/miami/waterfront.json.
 Pier polygons (platforms) are left out: they are listed in the output's comment and in docs/miami/approximations.md.
 No county data is read. `--check` rebuilds in memory and fails if the committed file differs.
 
@@ -80,6 +81,20 @@ def build() -> str:
         cz = sum(p[1] for p in L) / len(L)
         if RIVER_BOX[0] <= cx <= RIVER_BOX[1] and RIVER_BOX[2] <= cz <= RIVER_BOX[3]:
             yards.append((i["osm"], L))
+    # Keep the promenade's CUSP shoreline free. Join adjacent reaches back into polylines,
+    # preserving their original vertices (including the two islands at the bridge fenders).
+    waterfront = json.loads((ROOT / "assets/miami/waterfront.json").read_text())
+    fronts: list[list[list[float]]] = []
+    for edge in waterfront["edges"]:
+        promenade = edge.get("promenade") or {}
+        if promenade.get("kind") != "riverwalk":
+            continue
+        assert edge["shorelineId"].startswith("cusp-") and promenade["osm"].startswith("w")
+        points = edge["points"]
+        if fronts and fronts[-1][-1] == points[0]:
+            fronts[-1].extend(points[1:])
+        else:
+            fronts.append(points.copy())
     bayside.sort()
     river.sort()
     yards.sort()
@@ -130,6 +145,11 @@ def build() -> str:
     for osm, pts in yards:
         out.append(f"  ['{osm}', {fmt(pts)}],")
     out += [
+        "];",
+        "",
+        "/** CUSP edges adjoining OSM Riverwalk promenades (waterfront.json), kept open for landings. */",
+        "export const RIVERWALK_FRONTS: readonly (readonly (readonly [number, number])[])[] = [",
+        *(f"  {fmt(line)}," for line in fronts),
         "];",
         "",
         f"/** The river's detail stretch (packet-local): x from Brickell's west edge to the mouth, z across both banks. */",

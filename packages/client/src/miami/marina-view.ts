@@ -1,8 +1,9 @@
 import * as THREE from 'three/webgpu';
 import { attribute, float, materialColor, positionLocal, sin, texture, time, uniform, uv, vec3 } from 'three/tsl';
 import { DECK_THICK, DECK_TOP, deckTriangles, FUEL_HEAD, miamiMoorings, MOORED_MODELS, type MarinaBoat, type MarinaLayout, type MooredModel } from '@game/shared/miami-crossings-code';
+import { cradle, riverYard } from './river-yard';
 import { BaysideBoats } from './bayside-boats';
-import { DOCK_LADDER_OUT, DOCK_LADDER_RAIL_HALF, DOCK_LADDER_RAIL_Y, DOCK_LADDER_TREADS, WATER_LEVEL } from '@game/shared';
+import { DOCK_LADDER_OUT, DOCK_LADDER_RAIL_HALF, DOCK_LADDER_RAIL_Y, DOCK_LADDER_TREADS, WATER_LEVEL, type MiamiGroundField } from '@game/shared';
 import type { AssetLibrary } from '../assets';
 
 /**
@@ -36,7 +37,7 @@ interface BoatSet {
 }
 
 /** Merges a model's meshes into one geometry: positions and normals in the scene's frame, each part's colour as vertex colour. */
-export function mergeModel(scene: THREE.Object3D): THREE.BufferGeometry {
+export function mergeModel(scene: THREE.Object3D, tug = false): THREE.BufferGeometry {
   scene.updateMatrixWorld(true);
   const pos: number[] = [];
   const nor: number[] = [];
@@ -57,7 +58,10 @@ export function mergeModel(scene: THREE.Object3D): THREE.BufferGeometry {
     const t = g.getAttribute('uv');
     if (t) textured = true;
     const m = (Array.isArray(mesh.material) ? mesh.material[0] : mesh.material) as THREE.MeshStandardMaterial | undefined;
-    const base = m?.color ?? new THREE.Color(1, 1, 1);
+    // The Minnow uses separate maps on dozens of parts. Bake dark glazing, trim and hull
+    // into the single merged tug instead of wrapping the first material over every surface.
+    const dark = tug && (m?.transparent || m?.name === 'acmat_30' || m?.name === 'acmat_43' || m?.name === 'acmat_20');
+    const base = dark ? new THREE.Color(0x253746) : m?.color ?? new THREE.Color(1, 1, 1);
     normalMatrix.getNormalMatrix(mesh.matrixWorld);
     const start = pos.length / 3;
     for (let i = 0; i < p.count; i++) {
@@ -81,6 +85,14 @@ export function mergeModel(scene: THREE.Object3D): THREE.BufferGeometry {
   out.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   if (textured) out.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   out.setIndex(idx);
+  if (tug) {
+    // The imported Minnow faces +Z with its centre off the origin. Fit the Paloma hull in metres.
+    out.computeBoundingBox();
+    const bounds = out.boundingBox!;
+    const centre = bounds.getCenter(new THREE.Vector3());
+    const scale = 11.5824 / (bounds.max.z - bounds.min.z);
+    out.translate(-centre.x, -bounds.min.y, -centre.z).rotateY(Math.PI).scale(scale, scale, scale);
+  }
   out.computeBoundingSphere();
   return out;
 }
@@ -223,7 +235,7 @@ function fuelSignTexture(): THREE.Texture {
  * sign. Vertex colours, and `glow` (0..1 per vertex) for what lights at night; uvs into the sign's canvas (the white
  * quarter for everything but the sign's face).
  */
-export function fixturesGeometry(layout: MarinaLayout): THREE.BufferGeometry {
+export function fixturesGeometry(layout: MarinaLayout, dry: readonly MarinaBoat[] = []): THREE.BufferGeometry {
   const parts: THREE.BufferGeometry[] = [];
   const add = (w: number, h: number, d: number, x: number, y: number, z: number, yaw: number, color: number, glow: number, face = false): void => {
     const b = new THREE.BoxGeometry(w, h, d);
@@ -241,6 +253,7 @@ export function fixturesGeometry(layout: MarinaLayout): THREE.BufferGeometry {
     b.translate(x, y, z);
     parts.push(b);
   };
+  for (const boat of dry) cradle(boat, add);
   for (const l of layout.lamps) {
     add(0.16, 0.8, 0.16, l.x, DECK_TOP + 0.4, l.z, 0, 0x3b4146, 0);
     add(0.24, 0.16, 0.24, l.x, DECK_TOP + 0.86, l.z, 0, 0xfff1d0, 1);
@@ -366,10 +379,11 @@ function boatMaterial(night: Night, src: THREE.MeshStandardMaterial | null = nul
     m.roughness = src.roughness;
     m.metalness = src.metalness;
   }
-  // The anchor light glows at night only.
-  m.emissiveNode = vec3(1, 0.96, 0.88).mul(attribute('glow', 'float')).mul(night.mul(2.4));
+  // The two dry hulls share these instances. They neither move nor show anchor lights.
   const phase = attribute('bobPhase', 'float');
-  m.positionNode = positionLocal.add(vec3(0, sin(time.mul(HEAVE_RATE).add(phase)).mul(float(HEAVE)), 0));
+  const afloat = phase.greaterThanEqual(0).select(1, 0);
+  m.emissiveNode = vec3(1, 0.96, 0.88).mul(attribute('glow', 'float')).mul(night.mul(2.4)).mul(afloat);
+  m.positionNode = positionLocal.add(vec3(0, sin(time.mul(HEAVE_RATE).add(phase)).mul(float(HEAVE)).mul(afloat), 0));
   return m;
 }
 
@@ -392,7 +406,7 @@ export class MarinaView {
   /** Boats drawn near and far at the last pick (tests, the debug readout). */
   counts = { near: 0, far: 0, boats: 0, slips: 0 };
 
-  constructor(assets: AssetLibrary | null, concrete: THREE.Material, tier: string, layout: MarinaLayout = miamiMoorings(), district = 'combined') {
+  constructor(assets: AssetLibrary | null, concrete: THREE.Material, tier: string, layout: MarinaLayout = miamiMoorings(), district = 'combined', field: MiamiGroundField | null = null) {
     this.group.name = 'miami-marina';
     this.layout = layout;
     if (district === 'brickell-downtown') this.market = new BaysideBoats(layout.boats, tier === 'low');
@@ -406,7 +420,8 @@ export class MarinaView {
     deckMesh.castShadow = tier !== 'low';
     this.group.add(deckMesh);
     // The lamps, pumps and fuel sign: one draw. Emissive only (no lights join the scene: lightKeyChanges stays 0).
-    const fixtures = fixturesGeometry(this.layout);
+    const dry = this.market ? riverYard(field) : [];
+    const fixtures = fixturesGeometry(this.layout, dry);
     this.geometries.push(fixtures);
     const sign = fuelSignTexture();
     sign.name = 'miami-owned/' + district + '/fixtures';
@@ -420,7 +435,7 @@ export class MarinaView {
     const fixtureMesh = new THREE.Mesh(fixtures, fm);
     fixtureMesh.name = 'miami-marina-fixtures';
     this.group.add(fixtureMesh);
-    for (const b of this.layout.boats) {
+    for (const b of [...this.layout.boats, ...dry]) {
       let list = this.byModel.get(b.model);
       if (!list) this.byModel.set(b.model, (list = []));
       list.push(b);
@@ -437,19 +452,24 @@ export class MarinaView {
       if (!boats.length) continue;
       const top = assets.lods(model) - 1;
       for (const [key, lod] of [['near', Math.min(1, top)], ['far', top]] as const) {
+        // Two fixed meshes, two draws per small hull model and one each for freighters and the tug on Low.
+        const tug = model === 'ss-minnow-iii';
+        if (key === 'near' && (tug || (model === 'boat-freighter' && this.reach === REACH.low))) continue;
         const gltf = await assets.gltf(model, lod).catch(() => null);
         if (this.disposed || !gltf) return;
-        const geometry = withAnchorLight(mergeModel(gltf.scene));
+        const geometry = withAnchorLight(mergeModel(gltf.scene, tug));
         const phase = new THREE.InstancedBufferAttribute(new Float32Array(boats.length), 1);
         geometry.setAttribute('bobPhase', phase);
         this.geometries.push(geometry);
-        const material = boatMaterial(this.night, texturedSource(gltf.scene));
+        const material = boatMaterial(this.night, tug ? null : texturedSource(gltf.scene));
         this.materials.push(material);
         const mesh = new THREE.InstancedMesh(geometry, material, boats.length);
         mesh.name = `miami-marina-${model}-${key}`;
         mesh.count = 0;
         mesh.frustumCulled = false;
-        mesh.castShadow = key === 'near';
+        // Count shadow submissions too. At the yard both small models draw
+        // alongside the tug and freighter, using all eight Low draws.
+        mesh.castShadow = key === 'near' && !(this.market && this.reach === REACH.low);
         mesh.receiveShadow = true;
         mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(boats.length * 3), 3);
         this.sets.set(`${model}:${key}`, { mesh, phase });
@@ -484,14 +504,14 @@ export class MarinaView {
     for (const [model, boats] of this.byModel) {
       const ns = this.sets.get(`${model}:near`);
       const fs = this.sets.get(`${model}:far`);
-      if (!ns || !fs) continue;
+      if (!fs) continue;
       let [n, f] = [0, 0];
       for (const b of boats) {
         const d = Math.hypot(b.x - x, b.z - z);
-        if (d > this.reach.far) continue;
+        if (d > this.reach.far || (model === 'ss-minnow-iii' && d > 320)) continue;
         const level = this.market?.level(b, d, this.reach.near) ?? (d <= this.reach.near ? 'near' : 'far');
         if (level === 'skip') continue;
-        const set: BoatSet = level === 'near' ? ns : fs;
+        const set: BoatSet = level === 'near' && ns ? ns : fs;
         const k = set === ns ? n++ : f++;
         this.q.setFromAxisAngle(this.up, b.yaw);
         this.m.compose(new THREE.Vector3(b.x, b.y, b.z), this.q, new THREE.Vector3(b.scale, b.scale, b.scale));
@@ -499,7 +519,7 @@ export class MarinaView {
         set.mesh.setColorAt(k, this.c.setHex(b.tint));
         set.phase.setX(k, b.phase);
       }
-      const counted: [BoatSet, number][] = [[ns, n], [fs, f]];
+      const counted: [BoatSet, number][] = ns ? [[ns, n], [fs, f]] : [[fs, f]];
       for (const [s, count] of counted) {
         s.mesh.count = count;
         if (this.market) s.mesh.visible = count > 0;

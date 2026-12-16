@@ -3,6 +3,9 @@ import { marketHalls } from './bayside-halls';
 import { BOARD_Y, QUAY, QUAY_LADDERS, QUAY_SEGMENTS, QUAY_Y } from './bayside-quay';
 import { miamiToWorld } from './frame';
 
+// Sign atlas order, from the Miami parody table in tools/miami/py/landmarks.py.
+export const MARKET_SIGNS = ['BAYSIGHT   MARKETPLACE', 'Rock Hard Cafe'] as const;
+
 const plaster = 0xedddc7,
   clay = 0xb25d49,
   enamel = 0x305c65,
@@ -11,8 +14,7 @@ const plaster = 0xedddc7,
 const center: Plan = [-5270.1, -280.5];
 const inset = (ring: Plan[], t: number): Plan[] => ring.map(([x, z]) => [center[0] + t * (x - center[0]), center[1] + t * (z - center[1])]);
 
-// The point pavilion keeps the octagonal roof landmark. There is no verified
-// successor or retained instrument sign, so the sign carries the venue name.
+// The octagonal pavilion's two waterfront fascias are in bayside-market-view.
 function point(b: BayfrontBuilder): void {
   const { base: y, height, ring } = b.building('dt-w263238667');
   const roof = y + height,

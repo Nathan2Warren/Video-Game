@@ -1,4 +1,3 @@
-import { withQuayLadders } from '@game/shared/miami-quay';
 import type { ZoneCrossings } from '@game/shared';
 import { decodeCrossings, miamiCrossings, provideMiamiCoast, zoneCrossings, type MiamiCrossing } from '@game/shared/miami-crossings-code';
 import { COAST_PIECES } from '@game/shared/miami-coast';
@@ -18,7 +17,7 @@ export function provideCoast(): readonly MiamiCrossing[] {
 
 /** provideCoast, handing back the crossings' collider pieces (world/miami/crossings-physics.ts) for the prediction zone. */
 export function provideCoastZone(): ZoneCrossings {
-  return withQuayLadders(zoneCrossings(provideCoast()));
+  return zoneCrossings(provideCoast());
 }
 
 /** The crossings alone, for the map (the coast must be in already: the map bakes Miami only once it is). */

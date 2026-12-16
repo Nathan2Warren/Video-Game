@@ -5,7 +5,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { MARINA_OUTLINE, MARINA_PIER_LINES, MIAMARINA_OUTLINE, MIAMARINA_PIERS, RIVER_PIERS, RIVER_YARDS } from '../../../packages/shared/src/world/miami/marina-data';
+import { MARINA_OUTLINE, MARINA_PIER_LINES, MIAMARINA_OUTLINE, MIAMARINA_PIERS, RIVER_PIERS, RIVER_YARDS, RIVERWALK_FRONTS } from '../../../packages/shared/src/world/miami/marina-data';
 
 const ROOT = join(__dirname, '../../..');
 const SHARED = join(ROOT, 'packages/shared/src/world/miami');
@@ -45,8 +45,23 @@ describe('Miami Beach Marina data (#1510)', () => {
     }
   });
 
-  it('ships no county data: its sources are the OSM pier lines and outline only', () => {
-    const src = readFileSync(join(SHARED, 'marina-data.ts'), 'utf8') + readFileSync(join(SHARED, 'marina.ts'), 'utf8') + readFileSync(join(SHARED, 'harbour.ts'), 'utf8');
+  it('keeps every CUSP Riverwalk segment tagged by OSM in waterfront.json (#1511)', () => {
+    type Point = readonly [number, number];
+    const { edges } = JSON.parse(readFileSync(join(ROOT, 'assets/miami/waterfront.json'), 'utf8')) as {
+      edges: { shorelineId: string | null; points: Point[]; promenade?: { kind: string; osm: string | null } }[];
+    };
+    const reaches = edges.filter((e) => e.promenade?.kind === 'riverwalk');
+    expect(reaches.length).toBeGreaterThan(0);
+    for (const e of reaches) {
+      expect(e.shorelineId).toMatch(/^cusp-/);
+      expect(e.promenade!.osm).toMatch(/^w[0-9]+$/);
+    }
+    const segments = (points: readonly Point[]) => points.slice(1).map((p, i) => [points[i], p]);
+    expect(RIVERWALK_FRONTS.flatMap(segments)).toEqual(reaches.flatMap((e) => segments(e.points)));
+  });
+
+  it('ships no county data for marina or river placement', () => {
+    const src = readFileSync(join(SHARED, 'marina-data.ts'), 'utf8') + readFileSync(join(SHARED, 'marina.ts'), 'utf8') + readFileSync(join(SHARED, 'harbour.ts'), 'utf8') + readFileSync(join(ROOT, 'packages/client/src/miami/river-yard.ts'), 'utf8');
     expect(src).not.toMatch(/county|miamidade|mdc-|folio/i);
     // The county marina inventory point (marinas.json's estimated point) is not used for any position.
     expect(src).not.toMatch(/-865\.65|423\.09/);

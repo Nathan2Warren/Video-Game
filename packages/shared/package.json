@@ -6,7 +6,6 @@
     ".": "./src/index.ts",
     "./miami-ambience": "./src/world/miami/ambience-zones.ts",
     "./miami-blockout-code": "./src/world/miami/blockout.ts",
-    "./miami-quay": "./src/world/miami/bayside-quay.ts",
     "./miami-lincoln": "./src/world/miami/lincoln-site.ts",
     "./miami-kasaya": "./src/world/miami/kasaya.ts",
     "./miami-arsht": "./src/world/miami/arsht.ts",

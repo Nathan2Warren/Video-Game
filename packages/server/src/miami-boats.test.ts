@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Buttons, CITY_WITH_BASE, initPhysics, MAX_HEALTH, MIAMI_LANDS, insideLand, miamiToWorld, MoveMode, SWIM_REST_Y, TICK_DT, VehicleModel } from '@game/shared';
-import { DECK_TOP, marinaEntrance, marinaLayout, MIAMI_BOAT_IDS, MOORED_HULLS } from '@game/shared/miami-crossings-code';
+import { Buttons, CITY_WITH_BASE, initPhysics, MAX_HEALTH, MIAMI_LANDS, insideLand, miamiToWorld, MoveMode, SWIM_REST_Y, TICK_DT, VehicleModel, WATER_LEVEL } from '@game/shared';
+import { DECK_TOP, harbourLayout, marinaEntrance, marinaLayout, MIAMARINA_IDS, MIAMI_BOAT_IDS, MOORED_HULLS } from '@game/shared/miami-crossings-code';
 import { Room } from './room';
 import { RETURN_SECONDS } from './marina';
 
@@ -29,21 +29,22 @@ const onLand = (x: number, z: number) => MIAMI_LANDS.some((l) => l.kind !== 'bri
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
 describe('Miami Beach Marina’s boats players can take (#1510 AC4)', () => {
-  it('moors a cabin cruiser and a speedboat at their slips while the zone is awake, and takes them away when it sleeps', async () => {
+  it('restocks both marinas on each wake and removes all four boats on sleep', async () => {
     const room = new Room(CITY_WITH_BASE, quiet);
     const home = room.addPlayer();
     for (let i = 0; i < 10; i++) room.step();
     // Nobody near Miami: no boats, nothing sent.
-    for (const id of MIAMI_BOAT_IDS) expect(room.sim.vehicles.has(id)).toBe(false);
+    for (const id of [...MIAMI_BOAT_IDS, ...MIAMARINA_IDS]) expect(room.sim.vehicles.has(id)).toBe(false);
     await room.prepareStart('miami-marina');
     const visitor = room.addPlayer(room.startAt('miami-marina')!);
     room.step();
-    const berths = marinaLayout().berths;
-    expect(berths.map((b) => b.model)).toEqual([VehicleModel.Paloma, VehicleModel.Speedboat]);
+    const berths = [...marinaLayout().berths, ...harbourLayout().berths];
+    expect(berths.map((b) => b.model)).toEqual([VehicleModel.Paloma, VehicleModel.Speedboat, VehicleModel.Paloma, VehicleModel.Speedboat]);
     for (const b of berths) {
       const v = room.sim.vehicles.get(b.id)!;
       expect(v).toBeDefined();
       expect(v.model).toBe(b.model);
+      expect(Math.abs(v.y - WATER_LEVEL)).toBeLessThan(0.1);
       expect([v.x, v.z, v.yaw]).toEqual([b.x, b.z, b.yaw]);
       expect(room.sim.spawns.get(b.id)).toMatchObject({ x: b.x, z: b.z, model: b.model });
       expect(room.snapshotVehicles().some((s) => s.id === b.id)).toBe(true);
@@ -51,11 +52,18 @@ describe('Miami Beach Marina’s boats players can take (#1510 AC4)', () => {
     room.removePlayer(visitor.id);
     for (let i = 0; i < 5 * SECOND; i++) room.step();
     expect(room.miami.active).toBe(false);
-    for (const id of MIAMI_BOAT_IDS) {
+    for (const id of [...MIAMI_BOAT_IDS, ...MIAMARINA_IDS]) {
       expect(room.sim.vehicles.has(id)).toBe(false);
       expect(room.sim.spawns.has(id)).toBe(false);
     }
     expect(room.sim.players.has(home.id)).toBe(true);
+    await room.prepareStart('miamarina');
+    room.addPlayer(room.startAt('miamarina')!);
+    room.step();
+    expect(room.miamiBoats.ids).toEqual(berths.map((b) => b.id));
+    for (const { id, model, x, z, yaw } of berths) {
+      expect(room.sim.vehicles.get(id)).toMatchObject({ model, x, z, yaw, y: WATER_LEVEL, driver: 0 });
+    }
     room.dispose();
   }, 120_000);
 
@@ -75,7 +83,7 @@ describe('Miami Beach Marina’s boats players can take (#1510 AC4)', () => {
       expect(room.sim.spawns.has(docked)).toBe(false);
 
       room.miamiBoats.step(true);
-      expect(room.miamiBoats.ids).toEqual([away, docked]);
+      expect(room.miamiBoats.ids).toEqual([away, docked, ...MIAMARINA_IDS]);
       expect(room.sim.vehicles.get(away)).toBe(kept);
       expect(kept.x).toBe(channel.x + 5);
       expect(room.sim.spawns.get(docked)).toEqual(berth);

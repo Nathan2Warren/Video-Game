@@ -1,5 +1,4 @@
 import { miamiToWorld, navd88ToGameY } from './frame';
-import type { ZoneCrossings } from '../../physics';
 import type { DockLadder } from '../dock-ladders';
 import type { Plan } from './bayfront-shapes';
 
@@ -53,8 +52,4 @@ for (const { length, nx, nz, at } of QUAY_SEGMENTS) {
     QUAY_LADDERS.push({ ...miamiToWorld(x, z), nx, nz, top: BOARD_Y });
   }
   walked += length;
-}
-
-export function withQuayLadders(zone: ZoneCrossings): ZoneCrossings {
-  return { ...zone, ladders: [...(zone.ladders ?? []), ...QUAY_LADDERS] };
 }
