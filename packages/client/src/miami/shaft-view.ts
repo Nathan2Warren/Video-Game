@@ -189,7 +189,68 @@ export function shaftSkinMaterial(night: THREE.UniformNode<'float', number>, det
   // there the windows give way to their average glow.
   const far = smoothstep(1.6, 4, py);
   const glowAvg = mix(color(0xffd3a0).mul(0.45), officeTone, office).mul(act).mul(0.4);
-  const glow = mix(roomNight, glowAvg, far).mul(0.62);
+  // Keep the original 2% daytime contribution intact, including its exact pane pattern. At full night only the
+  // grouped rooms below contribute. No new lights, textures or per-window state.
+  const dayGlow = mix(roomNight, glowAvg, far).mul(0.62);
+
+  // look3.x varies with each face. look3.y is the same packed use/activity on every wall of this tower. Hash it
+  // before interpolation. Every face shares the same preferences for group width, closed shades and neutral lamps.
+  const activitySteps = 2 ** 16; // activityFor receives two 16-bit rolls from shaft-kit.
+  const towerSeed = floor(look3.y.mul(activitySteps).add(0.5)).mul(4);
+  const tower = vec3(hash(towerSeed), hash(towerSeed.add(1)), hash(towerSeed.add(2))).toVarying().setInterpolation('flat');
+  const floorSeed = floor(tower.x.mul(activitySteps));
+  const workFloor = step(hash(floorSeed.add(fl.add(64).mul(1021))), act.mul(1.25));
+
+  // Choose a contiguous run of living-room panes inside each occupied flat. Reserve the last bay as a dark break
+  // where the flat is wide enough. A hotel room spans its whole bay. Office leases end at mullions, never mid-pane.
+  const flatPanes = floor(flatW.div(mull).add(0.5));
+  const leasePanes = floor(zoneW.div(mull).add(0.5)).max(2);
+  const group = mix(unit, floor(pane.div(leasePanes)), office);
+  // Leave space between group seeds so adjacent rooms never reuse one another's colour and intensity rolls.
+  const roll = (salt: number) => key(group.mul(16), fl, 41 + salt);
+  const meanPanes = flatPanes.mul(tower.x.mul(0.34).add(0.4)).max(2).min(flatPanes.sub(1).max(1));
+  const living = floor(meanPanes.add(roll(1)));
+  const start = floor(roll(2).mul(flatPanes.sub(living).max(1)));
+  const inFlat = pane.sub(unit.mul(flatPanes)).sub(start);
+  const occupied = step(roll(3), act);
+  const homeOn = occupied.mul(mix(step(0, inFlat).mul(step(inFlat.add(1), living)), float(1), hotel));
+  const workOn = max(workFloor.mul(step(roll(3), 0.78)), stray).mul(float(1).sub(mech));
+
+  // Dim, ordinary and occasional bright rooms. Shade coverage and colour are independent of the lamp's output.
+  // Keep the current surface projection and blind shape. A drawn shade mutes the entire room behind it.
+  const shadedShare = tower.y.mul(0.46).add(0.08).mul(mix(float(1), float(0.42), office));
+  const shadedRoom = step(roll(4), shadedShare);
+  const power = roll(5);
+  const intensity = power.mul(power).mul(0.6).add(0.14).add(smoothstep(0.93, 1, power).mul(0.34));
+  const neutralShare = tower.z.mul(0.72).add(0.08).mul(mix(float(1), float(0.45), hotel));
+  const white = mix(color(0xfff7e9), color(0xbcdcff), roll(6));
+  const amber = mix(color(0xffa356), color(0xffdfad), roll(6));
+  const homeTone = mix(amber, white, step(roll(7), neutralShare));
+  const workTone = mix(color(0xfff2dc), color(0xd4e7ff), tower.z);
+  const tone = mix(homeTone, workTone, office);
+  const surface = mix(roomLit, float(0.39), blind);
+  // Let the existing ceiling, wall and floor values show through. Keep even the brightest fittings below the
+  // landmark wash, and vary the amount of transmitted light without changing the glass itself.
+  const transmission = float(1).sub(shadedRoom.mul(0.8));
+  const output = surface.mul(intensity).mul(transmission).min(0.46);
+  const rooms = tone.mul(output).mul(mix(homeOn, workOn, office));
+
+  // At a distance, a pixel can cover several groups on a receding face even if floors still resolve. Converge
+  // to the tower's average lit area, tint and shade transmission. Keep visible service floors dark.
+  const meanTone = mix(mix(color(0xffc580), color(0xe0ebff), neutralShare), workTone, office);
+  const area = mix(meanPanes.div(flatPanes), float(1), hotel);
+  // Average intensity times projected surface brightness. On oblique walls keep the office floor pattern
+  // until the floors themselves disappear, even if individual leases are already subpixel.
+  const storeyBlur = smoothstep(0.33, 0.96, py.div(fh));
+  const workShare = mix(workFloor.mul(0.78).mul(float(1).sub(mech)), act.mul(0.975), storeyBlur);
+  const mean = meanTone.mul(mix(act.mul(area), workShare, office)).mul(float(1).sub(shadedShare.mul(0.8))).mul(0.17);
+  const groupWidth = mix(homeW, leasePanes.mul(mull), office);
+  const unresolved = max(storeyBlur, smoothstep(0.33, 0.96, px.div(groupWidth)));
+  const light = mix(rooms, mean, unresolved);
+  // A slight lead or lag through twilight only. Preserve the existing night multiplier and its day endpoint.
+  const onset = float(1).add(roll(8).sub(0.5).mul(0.56).mul(day).mul(float(1).sub(unresolved)));
+  const litRooms = light.mul(onset);
+  const glow = select(night.greaterThanEqual(0.12), litRooms, mix(dayGlow, litRooms, smoothstep(0, 0.12, night)));
 
   // ---- the glass ----
   // Dark, as glass is against a bright sky: the tint is most of what a pane shows, and the sky's own image comes from
