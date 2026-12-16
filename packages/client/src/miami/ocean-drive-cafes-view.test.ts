@@ -1,9 +1,14 @@
-import { describe, expect, it } from 'vitest';
+import { existsSync, readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three/webgpu';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import type { AssetManifest } from '../assets';
 import { miamiToWorld } from '@game/shared';
 import { OCEAN_DRIVE_CAFES, odCafeStrings } from '@game/shared/miami-ocean-drive-cafes';
 import { PROFILES } from '../quality';
-import { OceanDriveCafesView } from './ocean-drive-cafes-view';
+import { OCEAN_DRIVE_CAFE_MODEL, OceanDriveCafesView } from './ocean-drive-cafes-view';
 
 /** Triangles a mesh draws now (instances counted). */
 function triangles(o: THREE.Object3D): number {
@@ -42,6 +47,50 @@ describe('Ocean Drive café terraces view (#1449)', () => {
     expect(view.draws).toBe(1);
     view.dispose();
     expect(view.group.children.length).toBe(0);
+  });
+
+  it('loads the fitted furniture, retains both menu faces and frees only the view’s own meshes', async () => {
+    // Check the packed model, including its quantised node transforms. Unit jobs have only the source.
+    const root = resolve(import.meta.dirname, '../../../..');
+    const path = join(root, 'dist-assets/manifest.json');
+    const manifest = existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) as AssetManifest : null;
+    const lod = manifest?.models[OCEAN_DRIVE_CAFE_MODEL]?.lods[0];
+    const bytes = readFileSync(lod ? join(root, 'dist-assets', lod.file) : join(root, 'assets/models', OCEAN_DRIVE_CAFE_MODEL + '.glb'));
+    const model = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), '');
+    const shared = (model.scene.getObjectByName('Canopy') as THREE.Mesh).geometry;
+    const released = vi.spyOn(shared, 'dispose');
+    const assets = { has: (id: string) => id === OCEAN_DRIVE_CAFE_MODEL, gltf: vi.fn(async () => model) };
+    const view = new OceanDriveCafesView(null, PROFILES.low, assets);
+    view.update(at8th());
+    await view.ready;
+    view.update(at8th());
+    expect(assets.gltf).toHaveBeenCalledWith(OCEAN_DRIVE_CAFE_MODEL);
+    expect(view.draws).toBe(4);
+    expect(triangles(view.group)).toBeLessThan(80_000);
+    const shade = (view.group.getObjectByName('od-cafe-umbrellas') as THREE.InstancedMesh).geometry;
+    shade.computeBoundingBox();
+    expect(shade.boundingBox!.max.y).toBeCloseTo(2.627, 2);
+    expect(shade.boundingBox!.min.y).toBeCloseTo(1.876, 2);
+    const uv = (view.group.getObjectByName('od-cafe-static') as THREE.Mesh).geometry.getAttribute('uv');
+    let menus = 0;
+    for (let i = 0; i < uv.count; i++) if (uv.getY(i) > 0.001) menus++;
+    expect(menus).toBe(12 * OCEAN_DRIVE_CAFES.boards.length / 4);
+    const freed = vi.spyOn(shade, 'dispose');
+    view.dispose();
+    expect(freed).toHaveBeenCalledOnce();
+    expect(released).not.toHaveBeenCalled();
+    const late = new OceanDriveCafesView(null, PROFILES.low, assets);
+    late.dispose();
+    await late.ready;
+    expect(late.group.children).toHaveLength(0);
+  });
+
+  it('keeps the terrace when a model fetch fails', async () => {
+    const view = new OceanDriveCafesView(null, PROFILES.low, { has: () => true, gltf: async () => { throw new Error('offline'); } });
+    await view.ready;
+    view.update(at8th());
+    expect(view.draws).toBe(4);
+    view.dispose();
   });
 
   it('lights the string bulbs and the coves by vertex glow only (no lights)', () => {

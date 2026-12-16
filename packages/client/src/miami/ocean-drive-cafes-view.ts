@@ -3,6 +3,7 @@ import { attribute, float, texture, uniform, vertexColor } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { miamiGroundY, miamiToWorld, type MiamiGroundField } from '@game/shared';
 import { OCEAN_DRIVE_CAFES, OD_CAFE, odCafeStrings, type OceanDriveCafes } from '@game/shared/miami-ocean-drive-cafes';
+import type { AssetLibrary } from '../assets';
 import { CAFE_CHAIR, CAFE_CHAIR_FRAME, cafePartColour, cafePartGeometry, cafeTableParts, type CafePart } from '../cafe-furniture';
 import { drawSignLabel, signCanvas } from '../signs';
 import type { QualityProfile } from '../quality';
@@ -18,6 +19,7 @@ import type { QualityProfile } from '../quality';
  * glow at night (emissive only: no lights).
  */
 
+export const OCEAN_DRIVE_CAFE_MODEL = 'props/street/ocean-drive-cafe';
 const REACH = { low: 120, medium: 200, high: 260 } as const;
 const REPICK = 6;
 /** Numbers per instanced item: world x, z, ground y, yaw, scale x, scale z. */
@@ -63,6 +65,51 @@ function coloured(g: THREE.BufferGeometry, c: THREE.Color, glow = 0, uvAt: [numb
   return n;
 }
 
+type CafeAssets = Pick<AssetLibrary, 'has' | 'gltf'>;
+const WHITE_UV: [number, number] = [1 - 0.5 / ATLAS, 0.5 / ATLAS];
+
+/**
+ * The CC0 kit has four named meshes in metres. Bake the library's quantisation transforms into private, non-indexed
+ * geometry. The canopy takes its instance tint. Host and frame sample the white texel. Both menu faces read upright.
+ */
+function cafeKit(scene: THREE.Object3D) {
+  scene.updateMatrixWorld(true);
+  const meshes = ['Canopy', 'Host', 'Frame', 'Menu'].map((name) => scene.getObjectByName(name) as THREE.Mesh | undefined);
+  if (meshes.some((m) => !m?.isMesh || !m.geometry.attributes.color || !m.geometry.attributes.normal)) return null;
+  const part = (mesh: THREE.Mesh, menu = false): THREE.BufferGeometry => {
+    const source = mesh.geometry;
+    const count = source.index?.count ?? source.getAttribute('position').count;
+    const g = new THREE.BufferGeometry();
+    for (const name of ['position', 'normal', 'color']) {
+      const src = source.getAttribute(name);
+      const dst = new THREE.BufferAttribute(new Float32Array(count * 3), 3);
+      for (let i = 0; i < count; i++) {
+        const j = source.index?.getX(i) ?? i;
+        dst.setXYZ(i, src.getX(j), src.getY(j), src.getZ(j));
+      }
+      g.setAttribute(name, dst);
+    }
+    g.applyMatrix4(mesh.matrixWorld);
+    if (mesh.name === 'Canopy') return g;
+    g.setAttribute('glow', new THREE.BufferAttribute(new Float32Array(count), 1));
+    const uv = new THREE.BufferAttribute(new Float32Array(count * 2), 2);
+    if (menu) {
+      g.computeBoundingBox();
+      const { min, max } = g.boundingBox!;
+      const p = g.getAttribute('position');
+      for (let i = 0; i < count; i++) {
+        const u = (p.getX(i) - min.x) / (max.x - min.x);
+        uv.setXY(i, p.getZ(i) < 0 ? 1 - u : u, (p.getY(i) - min.y) / (max.y - min.y));
+      }
+    } else {
+      for (let i = 0; i < count; i++) uv.setXY(i, ...WHITE_UV);
+    }
+    g.setAttribute('uv', uv);
+    return g;
+  };
+  return { canopy: part(meshes[0]!), host: part(meshes[1]!), frame: part(meshes[2]!), menu: part(meshes[3]!, true) };
+}
+
 export class OceanDriveCafesView {
   readonly group = new THREE.Group();
   private readonly kinds: Kind[] = [];
@@ -71,9 +118,24 @@ export class OceanDriveCafesView {
   private readonly at = new THREE.Vector2(Infinity, Infinity);
   private readonly reach: number;
 
-  constructor(field: MiamiGroundField | null, profile: QualityProfile, data: OceanDriveCafes = OCEAN_DRIVE_CAFES) {
+  readonly ready: Promise<void>;
+  private disposed = false;
+
+  constructor(field: MiamiGroundField | null, profile: QualityProfile, assets: CafeAssets | null = null, data: OceanDriveCafes = OCEAN_DRIVE_CAFES) {
     this.group.name = 'miami-ocean-drive-cafes';
     this.reach = REACH[profile.tier as keyof typeof REACH] ?? REACH.low;
+    if (assets?.has(OCEAN_DRIVE_CAFE_MODEL)) {
+      this.ready = assets.gltf(OCEAN_DRIVE_CAFE_MODEL).then(
+        ({ scene }) => { if (!this.disposed) this.build(field, profile, data, cafeKit(scene)); },
+        () => { if (!this.disposed) this.build(field, profile, data, null); },
+      );
+    } else {
+      this.build(field, profile, data, null);
+      this.ready = Promise.resolve();
+    }
+  }
+
+  private build(field: MiamiGroundField | null, profile: QualityProfile, data: OceanDriveCafes, kit: ReturnType<typeof cafeKit>): void {
     const low = profile.tier === 'low';
     const shadows = !low && profile.propShadows;
     const ground = (x: number, z: number): number => miamiGroundY(x, z, field);
@@ -143,8 +205,8 @@ export class OceanDriveCafesView {
     this.kind('od-cafe-tables', furniture(tableParts, 0xffffff, [pole.clone()]), solidMat, tables, null, shadows);
     // Chairs: the seat white, tinted per hotel by the instance colour (the dark frame stays near black).
     this.kind('od-cafe-chairs', furniture(CAFE_CHAIR, 0xffffff), solidMat, Float32Array.from(chairs), Float32Array.from(chairTint), shadows);
-    // Umbrellas: an eight-panel canopy, its valance, and the finial, in white tinted per hotel.
-    this.kind('od-cafe-umbrellas', this.umbrella(), this.own(new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.92, side: THREE.DoubleSide, name: 'od-cafe-fabric' })), shades, shadeTint, shadows);
+    // One market canopy with its ribs and valance, tinted per hotel. Keep the old shape for a missing model.
+    this.kind('od-cafe-umbrellas', kit ? this.own(kit.canopy) : this.umbrella(), this.own(new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.92, side: THREE.DoubleSide, name: 'od-cafe-fabric' })), shades, shadeTint, shadows);
 
     // ---- The merged mesh: stands, boards, string lights and coves.
     const parts: THREE.BufferGeometry[] = [];
@@ -155,7 +217,7 @@ export class OceanDriveCafesView {
       ctx.fillStyle = '#ffffff';
       ctx.fillRect(0, 0, ATLAS, ATLAS);
     }
-    const white: [number, number] = [1 - 0.5 / ATLAS, 0.5 / ATLAS];
+    const white = WHITE_UV;
     const put = (g: THREE.BufferGeometry, x: number, z: number, yaw: number): void => {
       const [wx, wy, wz] = world(x, z);
       parts.push(g.rotateY(yaw).translate(wx, wy, wz));
@@ -165,11 +227,13 @@ export class OceanDriveCafesView {
       const { w, d, h } = OD_CAFE.stand;
       // A wooden podium, its sloping top toward the host (local -z), a brass reading lamp that glows at night.
       put(this.merge([
-        coloured(new THREE.BoxGeometry(w, h - 0.08, d).translate(0, (h - 0.08) / 2, 0), WOOD, 0, white),
-        coloured(new THREE.BoxGeometry(w + 0.06, 0.04, d + 0.04).translate(0, 0.02, 0), WOOD_DARK, 0, white),
-        coloured(new THREE.BoxGeometry(w + 0.08, 0.04, d + 0.1).rotateX(-0.25).translate(0, h - 0.04, -0.02), WOOD_DARK, 0, white),
-        coloured(new THREE.BoxGeometry(w - 0.08, 0.5, 0.012).translate(0, 0.55, d / 2 + 0.006), BRASS, 0, white),
-        coloured(new THREE.CylinderGeometry(0.012, 0.012, 0.22, 5).translate(w / 2 - 0.08, h + 0.1, -0.05), BRASS, 0, white),
+        ...(kit ? [kit.host.clone()] : [
+          coloured(new THREE.BoxGeometry(w, h - 0.08, d).translate(0, (h - 0.08) / 2, 0), WOOD, 0, white),
+          coloured(new THREE.BoxGeometry(w + 0.06, 0.04, d + 0.04).translate(0, 0.02, 0), WOOD_DARK, 0, white),
+          coloured(new THREE.BoxGeometry(w + 0.08, 0.04, d + 0.1).rotateX(-0.25).translate(0, h - 0.04, -0.02), WOOD_DARK, 0, white),
+          coloured(new THREE.BoxGeometry(w - 0.08, 0.5, 0.012).translate(0, 0.55, d / 2 + 0.006), BRASS, 0, white),
+        ]),
+        coloured(new THREE.CylinderGeometry(0.012, 0.012, 0.32, 5).translate(w / 2 - 0.08, h + 0.05, -0.05), BRASS, 0, white),
         coloured(new THREE.ConeGeometry(0.06, 0.06, 8, 1, true).translate(w / 2 - 0.08, h + 0.24, -0.05), BRASS, 0, white),
         coloured(new THREE.SphereGeometry(0.025, 6, 4).translate(w / 2 - 0.08, h + 0.2, -0.05), BULB, 1, white),
       ]), x, z, yaw);
@@ -182,7 +246,14 @@ export class OceanDriveCafesView {
       const [cx, cy] = [(cell % COLS) * CELL_W, Math.floor(cell / COLS) * CELL_H];
       if (ctx) this.chalk(ctx, terrace, cx, cy);
       const [u0, u1, v0, v1] = [cx / ATLAS, (cx + CELL_W) / ATLAS, 1 - (cy + CELL_H) / ATLAS, 1 - cy / ATLAS];
-      // An A-frame: two faces leaning together, each 0.6 x 0.85 m, the menu on both.
+      if (kit) {
+        const menu = kit.menu.clone();
+        const uv = menu.getAttribute('uv');
+        for (let k = 0; k < uv.count; k++) uv.setXY(k, u0 + uv.getX(k) * (u1 - u0), v0 + uv.getY(k) * (v1 - v0));
+        put(this.merge([kit.frame.clone(), menu]), x, z, yaw);
+        continue;
+      }
+      // Plain A-frame fallback.
       const { w, d, h: bh } = OD_CAFE.board;
       const lean = Math.atan2(d / 2, bh);
       const face = (side: 1 | -1): THREE.BufferGeometry => {
@@ -197,6 +268,9 @@ export class OceanDriveCafesView {
       const back = face(-1);
       put(this.merge([front, back, coloured(new THREE.BoxGeometry(w + 0.04, 0.03, 0.05).translate(0, bh, 0), WOOD_DARK, 0, white)]), x, z, yaw);
     }
+    kit?.host.dispose();
+    kit?.frame.dispose();
+    kit?.menu.dispose();
     // String lights: a sagging wire from pole top to pole top, warm bulbs along it.
     const spans = odCafeStrings(data, OD_CAFE.stringSpan);
     // (Festoon globes drawn a little large, and glowing twice as hard as the coves, so they read as points of light from the walk.)
@@ -337,7 +411,7 @@ export class OceanDriveCafesView {
 
   /** Picks each kind's instances within reach of the camera, once it has moved REPICK metres. */
   update(camera: THREE.Vector3): void {
-    if (Math.hypot(camera.x - this.at.x, camera.z - this.at.y) < REPICK) return;
+    if (!this.kinds.length || Math.hypot(camera.x - this.at.x, camera.z - this.at.y) < REPICK) return;
     this.at.set(camera.x, camera.z);
     const m = new THREE.Matrix4();
     const q = new THREE.Quaternion();
@@ -364,6 +438,7 @@ export class OceanDriveCafesView {
   }
 
   dispose(): void {
+    this.disposed = true;
     for (const k of this.kinds) {
       k.mesh.removeFromParent();
       k.mesh.dispose();

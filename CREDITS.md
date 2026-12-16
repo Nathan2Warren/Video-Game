@@ -2646,3 +2646,24 @@ These are the existing library assets used by the rebuilt house. No reference ph
 | Planter palms | evolveduk [Date Palm](https://sketchfab.com/3d-models/date-palm-11acf710e6c149daa8d6fb8cdc5d087f) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), scaled street palm and reduced distance model |
 | Pool urns | longtail [Garden Urn](https://sketchfab.com/3d-models/c0c7f5fa24704a23b0f3cbdd689b8176) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), scaled garden model |
 | Portal statues | 3dhdscan [Girl With Amphora](https://sketchfab.com/3d-models/71edd9efc26548758924ec455ac4a197) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), reduced garden model, scaled and rotated |
+
+## props/street/ocean-drive-cafe
+
+"Market patio umbrella 2.7 m, open, with base" by Innerscene Corp
+https://www.innerscene.com/tools/library/3d-parts/market-patio-umbrella-2-7-m-open-with-base-849fde6e
+Licensed under CC0 1.0 Universal (public domain)
+https://creativecommons.org/publicdomain/zero/1.0/
+
+"Wood lectern / podium (walnut, with microphone)" by Innerscene Corp
+https://www.innerscene.com/tools/library/3d-parts/wood-lectern-podium-walnut-with-microphone-044cbc5e
+Licensed under CC0 1.0 Universal (public domain)
+https://creativecommons.org/publicdomain/zero/1.0/
+
+"Standing Chalkboard 01" by ParzivalCG, from Poly Haven
+https://polyhaven.com/a/standing_chalkboard_01
+Licensed under CC0 1.0 Universal (public domain)
+https://creativecommons.org/publicdomain/zero/1.0/
+
+For Ocean Drive, the canopy and struts fit the existing table pole. The host desk keeps the lectern's shelves,
+reading lip and front plate. The microphone, base weights and small hardware are omitted. The two chalkboard faces
+carry the game's own menu. The three resized models share one GLB with vertex colours and no external textures.
