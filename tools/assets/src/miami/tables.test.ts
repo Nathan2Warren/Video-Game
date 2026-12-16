@@ -1,4 +1,5 @@
 import { KASAYA_BOWL, KASAYA_CANOPY } from '../../../../packages/shared/src/world/miami/kasaya';
+import { WALDORF_ID } from '../../../../packages/shared/src/world/miami/heroes';
 import { COURTHOUSE_ID } from '../../../../packages/shared/src/world/miami/courthouse';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -553,7 +554,8 @@ describe('Miami tables (#1551)', () => {
       }
       // Kasaya's appended solids are designed stairs, decks and the recessed lobby, never OSM parts.
       // Each must resolve to its owning building's kit. kasaya.test.ts checks their geometry.
-      if (id === KASAYA_BOWL || id === KASAYA_CANOPY) {
+      // Likewise, Waldorf's squares are designed volumes on the one OSM lot.
+      if (id === KASAYA_BOWL || id === KASAYA_CANOPY || id === WALDORF_ID) {
         expect(b.parts.some((p) => p.buildingId === id)).toBe(false);
         expect(n).toBeGreaterThan(1);
         for (let p = 1; p <= n; p++) {

@@ -65,6 +65,7 @@ from shapely.ops import substring, unary_union
 import frame
 import grid
 import podium_roofs
+import waldorf
 
 ROOT = Path(__file__).resolve().parents[3]
 BUILDINGS = ROOT / "assets" / "miami" / "buildings.json"
@@ -419,6 +420,8 @@ def main(check: bool = False) -> int:
             olympia_override(out, olympia, b["id"])
         if b["id"] == museum["buildingId"]:
             out = museum_override(out, named, museum)
+        if b["id"] == waldorf.BUILDING:
+            out = waldorf.prisms(out, next(it for it in marks if it["key"] == "waldorf-astoria"))
         bs.uint(len(out))
         for lo, hi, rs in out:
             qs = [q for q in (qring(r) for r in rs) if len(q) >= 3]

@@ -58,6 +58,14 @@ describe('Miami places (#1515)', () => {
     for (const [id] of Object.values(RENAMED)) expect(rows.some((r) => r[0] === id), id).toBe(true);
   });
 
+  it('starts Waldolph on the Biscayne lobby approach, separate from Wallsdorf on Ocean Drive', () => {
+    const tower = rows.find(r => r[0] === 'waldolph-astorium')!;
+    expect(tower[3]).toBe('Waldolph Astorium Hotel & Residences');
+    expect(tower[7][0]).toBeGreaterThan(tower[6][0]);
+    expect(Math.abs(tower[7][1] - tower[6][1])).toBeLessThan(5);
+    expect(rows.find(r => r[0] === 'wallsdorf')?.[3]).toBe('Wallsdorf Towers');
+  });
+
   it('skips only the places written down as having no game land yet, and stacks no pin on another', () => {
     for (const id of Object.keys(NO_LAND_YET)) expect(rows.some((r) => r[0] === id), id).toBe(false);
     const points = pins.map((p) => `${p.x},${p.z}`);

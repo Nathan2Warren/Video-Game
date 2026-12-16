@@ -23,7 +23,7 @@ import { decodeBlockout, prismRings, type MiamiBlockout } from '../../../package
 import { MIAMI_BLOCKOUT_DATA } from '../../../packages/shared/src/world/miami/blockout-data.ts';
 import { tileOf } from '../../../packages/shared/src/world/miami/grid.ts';
 import { groundOriginTile } from '../../../packages/shared/src/world/miami/ground-pack.ts';
-import { MIAMI_HERO_IDS } from '../../../packages/shared/src/world/miami/heroes.ts';
+import { MIAMI_HERO_IDS, WALDORF_ID } from '../../../packages/shared/src/world/miami/heroes.ts';
 import {
   ADJOIN_GAP_M,
   ADJOIN_GARAGE_M,
@@ -138,6 +138,11 @@ export function towerPrisms(d: MiamiBlockout, b: number, item: { roofM: number; 
   const fixed = parts.map((p) => podiumRoofOf({ id: p.id, levels: p.levels ?? null, roofM: p.roofM ?? 0 }, levelM, measured));
   const fixOf = (i: number): 'interior' | 'levels' | undefined => (fixed[i] === null ? undefined : measured[parts[i]!.id] !== undefined ? 'interior' : 'levels');
   const at = (k: number, part: MiamiBuildingPart | undefined, fix: 'interior' | 'levels' | undefined, source: string): TowerPrism => ({ k, bottom: dm(d.prismBottom[first + k]!), top: dm(d.prismTop[first + k]!), ring: prismRings(d, first + k)[0]! as Pt[], ...(part ? { part } : {}), corrected: fix !== undefined, ...(fix ? { fix } : {}), source });
+  // #1288: the site has no OSM parts. waldorf.py makes the podium and nine floating plates.
+  if (d.ids[b] === WALDORF_ID) {
+    if (parts.length || n !== 10) throw new Error('Rebuild the Waldorf stack with blockout.py');
+    return Array.from({ length: n }, (_, k) => at(k, undefined, undefined, k === 9 ? 'planned' : 'estimated'));
+  }
   const roofs = parts.map((p, i) => fixed[i] ?? p.roofM ?? 0);
   // The base is the lowest roof, as blockout.py takes it (from the data's own heights, not the blockout's decimetres).
   // Where that is a part the contamination rule lowered, the footprint's own prism is the rule's too.
@@ -433,7 +438,8 @@ export function towerEntries(inp: TowerInputs = loadTowerInputs()): TowerEntry[]
 
     // Which prisms are podium tiers.
     const isTier = (p: TowerPrism): boolean => tierSpec(p)?.tier ?? (p.top <= PODIUM_MAX_M + 0.05 && (whole || p.top <= PODIUM_SHARE * tallest));
-    let tierPrisms = prisms.filter(isTier);
+    // The first glass cube is short enough to be mistaken for parking.
+    let tierPrisms = id === WALDORF_ID ? [prisms[0]!] : prisms.filter(isTier);
     /** Where each prism above the podium starts ([prism, from]): its own foot, or the roof of the tier it stands in. */
     const starts = new Map<number, number>();
     let lobbyBasis: 'facade' | 'stepped' | 'lobby' | null = null;
@@ -625,7 +631,7 @@ export function towerEntries(inp: TowerInputs = loadTowerInputs()): TowerEntry[]
     if (starts.size) {
       const shaftPrisms = [...starts].sort((x, y) => x[0] - y[0]).map(([k, from]) => ({ p: prisms[k]!, from }));
       const rows = new Map((shaftRows.get(id) ?? []).map((r) => [r.partId!, r]));
-      entry.shafts = resolveShafts({
+      entry.shafts = (id === WALDORF_ID ? waldorfShafts : resolveShafts)({
         id,
         seedId,
         item,
@@ -794,6 +800,20 @@ export function towerTypeOf(ring: readonly Pt[], heightM: number, tops: number, 
 /** A slab's solid end walls: only on towers this low (m) and faces this short (m). Estimates. */
 const END_WALL_MAX_ROOF_M = 130;
 const END_WALL_MAX_M = 26;
+
+/** Each cube has its own storey datum and room lighting, in the same tile draw. */
+function waldorfShafts(inp: ShaftInputs): TowerShaft[] {
+  return inp.prisms.flatMap(({ p, from }) => resolveShafts({
+    ...inp,
+    prisms: [{ p, from }],
+    spec: {
+      ...inp.spec,
+      use: { value: p.k <= 3 ? 'hotel' : 'residential', provenance: 'published' },
+      shaftFromM: { value: from, provenance: 'estimated' },
+      roofM: { value: p.top, provenance: p.k === 9 ? 'published' : 'estimated' },
+    },
+  }));
+}
 
 /** The shafts of one building: its prisms above the podium, grouped by the part a record or a facade row gives its own skin. */
 function resolveShafts(inp: ShaftInputs): TowerShaft[] {

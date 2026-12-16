@@ -4,7 +4,7 @@ import type { ZoneFloor } from '../../physics';
 import { blockoutTiles, MASSING_FOOT, prismCap, prismRings, type MiamiBlockout } from './blockout';
 import { tileCentre } from './grid';
 import { miamiBaseY, MIAMI_GROUND_DATUM, MIAMI_GROUND_FIELD, miamiGroundY, type MiamiGroundField } from './ground';
-import { MIAMI_HERO_IDS } from './heroes';
+import { MIAMI_HERO_IDS, WALDORF_ID } from './heroes';
 import { groundWaits, GROUND_WAIT } from './ground-mesh';
 import { boxDistance2, TileResidency, type TileBox } from './residency';
 import { lincolnParts } from './lincoln-site';
@@ -304,6 +304,9 @@ function partsOf(d: MiamiBlockout): Parts {
       }
       for (let p = d.buildingPrism[b]!; p < d.buildingPrism[b + 1]!; p++) {
         const stairs = p === d.buildingPrism[b]! + 1 && d.ids[b] === MUSEUM_PARK_BUILDING;
+        // Leave the Waldorf podium in its street-level part. Start a new one at
+        // the first cube so all nine overhangs load together within the 200-triangle budget.
+        if (p === d.buildingPrism[b]! + 1 && d.ids[b] === WALDORF_ID) part = null;
         const t = prismTriangles(d, p) + (stairs ? FROST_STAIRS.length * 2 : 0);
         if (!part || (part.triangles > 0 && part.triangles + t > PART_TRIANGLES)) {
           if (list.length >= PARTS_A_TILE) throw new Error(`Miami tile ${tile}: more than ${PARTS_A_TILE} collider parts`);

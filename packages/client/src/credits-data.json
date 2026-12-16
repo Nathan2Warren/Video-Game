@@ -4162,6 +4162,15 @@
      "files": [
       "towers/aston-martin-residences.json"
      ]
+    },
+    {
+     "title": "300 Biscayne Boulevard footprint, glass volumes and finishes estimated from photographs",
+     "author": "OpenStreetMap contributors",
+     "license": "ODbL 1.0",
+     "url": "https://www.openstreetmap.org/way/1459955388",
+     "files": [
+      "towers/waldorf-astoria.json"
+     ]
     }
    ]
   },

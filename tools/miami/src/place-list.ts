@@ -63,6 +63,7 @@ const IDS: Record<string, string> = {
   avalon: 'avalone', beacon: 'deacon', 'news-cafe': 'views-cafe', pelican: 'pelicano', 'waldorf-towers': 'wallsdorf',
   mangos: 'mangles', edison: 'addison', 'deco-welcome-center': 'deco-welcome', congress: 'congrats',
   'freedom-tower': 'freedom-tower', 'miami-tower': 'miami-tower', 'brickell-city-centre': 'brickell-city-centre',
+  'waldorf-astoria': 'waldolph-astorium',
   'four-seasons': 'four-seasons', 'panorama-tower': 'panorama', 'icon-brickell-north-tower': 'icon-brickell',
   'southeast-financial-center': 'southeast-financial', 'bayside-marketplace': 'bayside', 'kaseya-center': 'bay-arena',
   'adrienne-arsht-center': 'arsht-center', 'miami-dade-county-courthouse': 'courthouse',
@@ -359,6 +360,7 @@ const BISCAYNE_APPROACHES: Record<string, Pt> = {
   'frost-science': [-5691, -1176],
   'one-thousand-museum': [-5797, -1018],
   'southeast-financial-center': [-5550, 321],
+  'waldorf-astoria': [-5666, -276],
 };
 
 export function placeRows(w = new Walkable()): Row[] {

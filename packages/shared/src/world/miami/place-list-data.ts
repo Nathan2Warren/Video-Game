@@ -48,6 +48,7 @@ export const MIAMI_PLACE_ROWS: readonly MiamiPlaceRow[] = [
   ["one-thousand-muses","landmark","landmark","One Thousand Muses","Miami: One Thousand Muses, 1000 Biscayne Boulevard","tower",[-5845,-1022.5],[-5792.8,-1018],[-5845,-1022.5]],
   ["freedom-tower","public","landmark","Freedom Tower","Miami: Freedom Tower, 600 Biscayne Boulevard","public building",[-5798.8,-586.9],[-5773.6,-620.2],[-5798.8,-586.9]],
   ["icon-brickell","landmark","","","Miami: a tower on Brickell ","tower",[-5677.8,659],[-5649.5,601.2],[-5677.8,659]],
+  ["waldolph-astorium","landmark","landmark","Waldolph Astorium Hotel & Residences","Miami: Waldolph Astorium Hotel & Residences, 300 Biscayne Boulevard","tower",[-5719.7,-274.2],[-5672.1,-275.2],[-5719.7,-274.2]],
   ["elsewhere-hotel-and-residences","landmark","landmark","The Elsewhere Hotel & Residences","Miami: The Elsewhere Hotel & Residences, 398 Northeast 5th Street","tower",[-5747.1,-417.4],[-5703.9,-459.6],[-5747.1,-417.4]],
   ["government-center","public","landmark","Stephen P. Clark Center","Miami: Stephen P. Clark Center, 111 NW 1st Street","public building",[-6488,-85.1],[-6469.5,6.5],[-6488,-85.1]],
   ["miami-beach-main-post-office","public","landmark","Miami Beach Main Post Office","Miami: Miami Beach Main Post Office, 1300 Washington Avenue","public building",[-66.7,-1093.8],[-40.4,-1069.8],[-66.7,-1093.8]],

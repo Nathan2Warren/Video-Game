@@ -1,4 +1,4 @@
-import type { MiamiBlockout } from '@game/shared';
+import { WALDORF_ID, type MiamiBlockout } from '@game/shared';
 import { prismCap, prismRings } from '@game/shared/miami-blockout-code';
 import { podiumHash, ringArea2, SHAFT_PARAPET_M, type RailLook, type ShaftFace, type ShaftSkin, type TowerEntry, type TowerShaft, type TowerUseName } from '@game/shared/miami-towers';
 import { activityFor, packUse, TowerUse } from '../skyline-towers';
@@ -318,7 +318,8 @@ export class ShaftBuilder {
     const use = SHAFT_USE[s.use];
     const night = packUse(use, activityFor(use, (h & 0xffff) / 0x10000, ((h >>> 16) & 0xffff) / 0x10000));
     // The glass: the podium's own shade of it (podium-kit.ts podiumStyle), so base and shaft are one building.
-    const glass = linear(s.colours.glass, podiumStyle(seedId.replace(/:\d+$/, '')).glassShade);
+    const towerId = seedId.replace(/:\d+$/, '');
+    const glass = linear(s.colours.glass, podiumStyle(towerId).glassShade);
     const frame = packColour(s.colours.frame);
     const spandrel = packColour(s.colours.spandrel);
     const roof = linear('#8f8e8a');
@@ -335,7 +336,9 @@ export class ShaftBuilder {
         const fin = style === ShaftStyle.Fins && deep ? fitPitch(w.len, s.finM) : 0;
         // The sign of the glass rail code opts this face into the coating. Keep seven attributes.
         const silver = pr.silvered && style === ShaftStyle.Ribbon && deep && s.rail === 'glass' ? pr.silvered : undefined;
-        const aux = silver ? -RAIL_CODE.glass : style === ShaftStyle.Ribbon ? (deep ? RAIL_CODE[s.rail] : 0) : fin;
+        // Waldorf's flat glazing uses the same daytime coating with its own planar normals.
+        const waldorfGlass = towerId === WALDORF_ID && style === ShaftStyle.Curtain;
+        const aux = silver || waldorfGlass ? -RAIL_CODE.glass : style === ShaftStyle.Ribbon ? (deep ? RAIL_CODE[s.rail] : 0) : fin;
         const seed = ((h % 9973) / 9973 + (pi * 31 + w.ring * 17 + w.i) * 0.0137) % 1;
         const l = [style, mullion, s.floorM, s.fromM];
         const l2 = [band, depth, aux, pr.parapetAt ?? pr.top];

@@ -109,7 +109,7 @@ Appearance is a game choice and never the 2026 status; both are in `assets/miami
 | Icon Brickell South Tower | pending (MI8) | completed | existing | OSM footprint named 'Icon Brickell South Tower' |
 | Icon Brickell Viceroy / W Miami | pending (MI8) | completed | existing | OSM footprint named 'Icon Brickell' |
 | Cipriani Residences Miami | pending (MI9) | structurally_topped_out | future-complete | **unresolved** |
-| Waldorf Astoria Hotel and Residences Miami | pending (MI9) | under_construction | future-complete | cvu-point point, inside the footprint |
+| Waldorf Astoria Hotel and Residences Miami | Waldolph Astorium Hotel & Residences (proposed, #1288) | under_construction | future-complete | cvu-point point, inside the footprint |
 | The Residences at 1428 Brickell | pending (MI9) | under_construction | construction | cvu-point point, inside the footprint |
 | Baccarat Residences Miami | pending (MI9) | under_construction | future-complete | cvu-point point, inside the footprint |
 | Mercedes-Benz Places | pending (MI9) | under_construction | construction | **unresolved** |
@@ -3500,3 +3500,31 @@ The proposed name awaits owner review under #1286. The placement and pin use `?a
 - **Night.** The [sunset reference](https://commons.wikimedia.org/wiki/File:Miami_Sunset_(45863661094).jpg) in the appearance research supports sparse office lights and a brighter base. The game uses the office schedule, with no illuminated roof trim, colour sequence or wall wash. Room occupancy and glass reflections are simulated. No reference imagery ships.
 
 Rebuild the facade with `pnpm --filter @game/miami exec tsx src/southeast-financial.ts` after generating the landmark names. Regenerate the hero footprints, solid flag and blockout, tower table, place list, Miami hash and client assets when integrating the record. The stepped geometry uses only this building's plates and the existing Downtown district hook.
+
+## 300 Biscayne Boulevard (#1288, Downtown)
+
+The [CVU planned top](https://www.skyscrapercenter.com/building/id/22859) is 317.30 m above the game base. [BAMO](https://bamo.com/projects/waldorf-astoria-hotel-residences-miami/) gives 1,049 ft (319.7 m) as an alternate. The landmark remains under construction on the evidence date of 2026-10-19. Its measured roof is unknown. Only the game appearance shows the complete building. The proposed name Waldolph Astorium Hotel & Residences is subject to owner review. Wallsdorf Towers remains on Ocean Drive.
+
+**Shaft footprints guessed from photos.** Each row below is an estimate from the [Bayfront Park oblique by Phillip Pessar](https://commons.wikimedia.org/wiki/File:Waldorf_Astoria_Hotel_and_Residences_Construction_Downtown_Miami.jpg), [October view by Flying pencil](https://commons.wikimedia.org/wiki/File:Waldorf_astoria_3.jpg) and BAMO's description of the completed design. No reference image ships. The first three cubes house the [hotel and amenities](https://therealdeal.com/miami/2021/10/21/planned-waldorf-astoria-miami-wins-approval/). The [upper floor plans](https://beginyourjourney.waldorfresidencesmiami.com/uploads/WACUBE06-Residence-03-BLACK.pdf) and the level bands recorded in `appearance.json` use marketing numbers up to 100. The model uses the registry's 98 floors, including two podium levels. It counts the occupied bands once, without extra storeys for the gaps at 69 and 89. The first three boundaries and all displacements and rotations are unverified.
+
+| Cube | Storeys | Model top (m) | East / south of site (m) | Side (m) | Clockwise yaw from east |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1 | 13 | 51.6 | 15.7 / −1.0 | 38 | −2° |
+| 2 | 12 | 90.0 | 11.8 / 0.4 | 36 | 1° |
+| 3 | 12 | 128.4 | 13.8 / −2.4 | 35 | −3° |
+| 4 | 10 | 160.4 | 15.6 / 0.4 | 36 | 2° |
+| 5 | 10 | 192.5 | 12.5 / −2.4 | 36 | −1° |
+| 6 | 9 | 221.3 | 10.3 / −1.8 | 37 | −3° |
+| 7 | 10 | 253.3 | 13.1 / 0.5 | 37 | 1° |
+| 8 | 9 | 282.1 | 16 / −2 | 36 | −2° |
+| 9 | 11 | 317.3 | 13 / −0.1 | 37 | −1° |
+
+For the 19 October 2026 comparison, the game camera used Pessar's geotag in Bayfront Park, at packet-local (−5388.26, 102.97). The Vizcayne roofs suggested a grid bearing of 318.35°, elevation of 25.96° and vertical field of view of 19.66°. The upper glass edges guided the widths and lateral shifts. Neighbouring centres differ by about 2.3 to 4.2 m. Depth and unfinished portions remain estimates.
+
+The four surveyed corners of `dt-w1459955388` bound the base. The 10 m podium, 6.8 m lobby, glazed mezzanine, stone panels, canopy dimensions, bronze finish, lettering, door positions and secondary south entry are estimates. The hotel entrance faces the boulevard on the east, as located by the parcel and street geometry. The kit lights rooms by use. No completed night program has been verified.
+
+The [Mohari renderings](https://moharihospitality.com/portfolio/waldorf-astoria-hotel/) show dark glass in shade and sky reflections on adjacent faces. The nine cubes use the existing reflective coating to soften the blinds, with a dark bronze undertone (`#742922`), warm charcoal frames (`#382627`) and spandrels (`#30282a`). Nominal 0.65 m mullion spacing and 0.10 m floor bands keep the joints subtle.
+
+The sky reflection overwhelmed the tint in the Bayfront Park comparison. A charcoal film on the 36 glazed faces reduces that reflection by day. At 57% opacity the film lets more of the sky highlight through. Its warm base (`#4f3912`) offsets the extra reflected blue to keep the glass charcoal grey. It fades with the daylight and leaves the lit rooms visible at night. The film follows the existing glass triangles, adding one draw and 72 triangles by day without changing the solid volumes. The finish and the darker lobby colours are visual estimates from the park photograph and game captures.
+
+The original single prism is replaced by the podium and nine solid prisms. Unlike the facade hotels in `MIAMI_HERO_IDS`, this building needs its prisms for both the tower kit and collision. It stays outside that set and has `destructible: false` on its own record. The `?at=waldolph-astorium` link uses the existing pavement on the east side.

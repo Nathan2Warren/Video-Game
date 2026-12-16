@@ -2690,6 +2690,7 @@ No Miami-Dade County GIS geometry or county-derived values are used in these fil
 - **Southeast Fiscal Center folded upper plate via Overture**: OpenStreetMap contributors. ODbL 1.0, https://www.openstreetmap.org/way/1105085923. Files: `facades/southeast-financial-center.json`.
 - **Southeast Fiscal Center roof enclosure via Overture**: OpenStreetMap contributors. ODbL 1.0, https://www.openstreetmap.org/way/1105085924. Files: `facades/southeast-financial-center.json`.
 - **Miami River sail tower footprint via Overture, profile and finishes estimated from photographs**: OpenStreetMap contributors. ODbL 1.0, https://www.openstreetmap.org/way/995059087. Files: `towers/aston-martin-residences.json`.
+- **300 Biscayne Boulevard footprint, glass volumes and finishes estimated from photographs**: OpenStreetMap contributors. ODbL 1.0, https://www.openstreetmap.org/way/1459955388. Files: `towers/waldorf-astoria.json`.
 
 ## Casa Casualina courtyard and garden
 

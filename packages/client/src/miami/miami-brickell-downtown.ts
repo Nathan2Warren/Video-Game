@@ -7,6 +7,7 @@ import { buildMarina } from './district-marina';
 import { buildRoads } from './district-roads';
 import { fiscalCenter } from './southeast-financial';
 import type { DistrictPlan } from './district';
+import { waldorfGlass } from './waldorf-glass';
 
 // Both edges follow the same bend points and kiosk widening as the paved baywalk.
 const edge = (inland: boolean) => BAYWALK.map(([x, z]) => {
@@ -27,6 +28,7 @@ export const plan: DistrictPlan = {
     return x >= west && x <= east && polygonInside(baywalk, x, z);
   },
   *build(d) {
+    waldorfGlass(d.options.root, d.group, d.options.kit.deco?.kit.night);
     d.addStreets();
     fiscalCenter(d);
     yield;

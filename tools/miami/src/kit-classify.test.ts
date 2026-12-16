@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { decodeBlockout } from '../../../packages/shared/src/world/miami/blockout';
 import { MIAMI_BLOCKOUT_DATA } from '../../../packages/shared/src/world/miami/blockout-data';
-import { MIAMI_HERO_IDS } from '../../../packages/shared/src/world/miami/heroes';
+import { MIAMI_HERO_IDS, WALDORF_ID } from '../../../packages/shared/src/world/miami/heroes';
 import { KIT_ERAS, KIT_RULES, KIT_TYPE_VARIANTS, KIT_TYPES, MIAMI_KIT_COLUMNS, type KitType } from '../../../packages/shared/src/world/miami/kit';
 import { withMiamiTestBlock } from '../../../packages/shared/src/world/miami/test-block';
 import { CITY_WITH_BASE } from '../../../packages/shared/src/world/military';
@@ -496,10 +496,10 @@ describe('kit fabric stays solid (SPEC-13-6, adjusted for F6 #1574)', () => {
   // checked here: the kit type decides how a footprint is dressed, never whether it can be destroyed.
   const d = decodeBlockout(MIAMI_BLOCKOUT_DATA);
 
-  it('leaves the destructible flag to the hero list: every hero is typed landmark, and no kit type changes a flag', () => {
+  it('keeps the heroes and Waldorf solid independently of their kit type', () => {
     for (let b = 0; b < d.ids.length; b++) {
       const id = d.ids[b]!;
-      expect(d.destructible[b], id).toBe(MIAMI_HERO_IDS.has(id) ? 0 : 1);
+      expect(d.destructible[b], id).toBe(id === WALDORF_ID || MIAMI_HERO_IDS.has(id) ? 0 : 1);
       if (!d.destructible[b] && !FRONTAGE.has(id)) expect(byId.get(id)?.type, id).toBe('landmark');
     }
     for (const b of inputs.buildings) if (b.destructible === false && !FRONTAGE.has(b.id)) expect(byId.get(b.id)?.type, b.id).toBe('landmark');

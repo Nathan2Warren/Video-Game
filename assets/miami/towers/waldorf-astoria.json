@@ -1,0 +1,43 @@
+{
+ "key": "waldorf-astoria",
+ "buildingId": "dt-w1459955388",
+ "frame": "packet-local",
+ "podium": {
+  "kind": "hotel",
+  "groundM": 6.8,
+  "levelM": 3.2,
+  "colours": { "wall": "#424449", "trim": "#30343a", "glass": "#293642", "screen": "#48494b", "canopy": "#967956" },
+  "faces": [
+   { "facing": 90, "ground": "L", "upper": "glazed" },
+   { "facing": 180, "ground": "L", "upper": "glazed" }
+  ],
+  "defaultCanopy": false,
+  "features": [
+   { "type": "canopy", "facing": 90, "w": 23, "y": 4.8, "out": 4.5, "thick": 0.75, "shape": "sweep", "text": "WALDOLPH ASTORIUM" },
+   { "type": "canopy", "facing": 180, "w": 13, "y": 4.1, "out": 2.8, "thick": 0.52, "shape": "glass", "text": "300" }
+  ]
+ },
+ "shaft": {
+  "type": { "value": "stepped-box", "provenance": "published", "note": "Nine offset cubes. Cube 9 closes the building at the planned CVU height." },
+  "floorToFloorM": { "value": 3.24, "provenance": "estimated", "note": "Gross pitch from the 98-floor facade row. Fit whole floors to each prism." },
+  "skin": {
+   "pattern": { "value": "curtain", "provenance": "published" },
+   "mullionM": { "value": 0.65, "provenance": "estimated" },
+   "bandM": { "value": 0.1, "provenance": "estimated" }
+  },
+  "glassTint": { "value": "#742922", "provenance": "estimated", "note": "Dark bronze undertone to balance the reflected blue sky against the glazed floors in the Bayfront Park photograph." },
+  "colours": { "value": { "frame": "#382627", "spandrel": "#30282a" }, "provenance": "estimated", "note": "Dark warm framing and spandrels keep the floor joints subdued behind the reflective finish." }
+ },
+ "provenance": {
+  "plan": "The OSM parcel carries a two-storey podium. The nine square plans, turns and offsets are visual estimates in tools/miami/py/waldorf.py.",
+  "use": "Hotel and amenities in the first three cubes, residences above. No verified night program.",
+  "entrances": "Estimated glazed Biscayne lobby with a bronze canopy. A secondary residential entrance faces south."
+ },
+ "refs": {
+  "height": "https://www.skyscrapercenter.com/building/id/22859",
+  "design": "https://bamo.com/projects/waldorf-astoria-hotel-residences-miami/",
+  "glazing": "https://moharihospitality.com/portfolio/waldorf-astoria-hotel/",
+  "park": "https://commons.wikimedia.org/wiki/File:Waldorf_Astoria_Hotel_and_Residences_Construction_Downtown_Miami.jpg",
+  "bands": "assets/miami/appearance.json shafts.waldorf-astoria"
+ }
+}

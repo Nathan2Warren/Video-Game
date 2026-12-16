@@ -35,3 +35,6 @@ export const MIAMI_HERO_IDS: ReadonlySet<string> = new Set([
 ]);
 
 export const isMiamiHero = (id: string): boolean => MIAMI_HERO_IDS.has(id);
+
+/** #1288 is solid like a hero but uses the tower kit, so it keeps its blockout prisms. */
+export const WALDORF_ID = 'dt-w1459955388';

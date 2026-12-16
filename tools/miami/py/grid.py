@@ -32,6 +32,7 @@ from shapely.geometry import LineString, Point, Polygon, box
 from shapely.ops import polylabel
 
 import frame
+import waldorf
 
 CELL = 64
 TILE = 256
@@ -105,7 +106,8 @@ def stamp(items) -> int:
     for b in items:
         x, z = owner_point(b)
         cell = list(cell_of(x, z))
-        destructible = b["id"] not in heroes
+        # #1288 stays in the tower batch. A Deco hero id would remove its prisms from collision.
+        destructible = b["id"] not in heroes and b["id"] != waldorf.BUILDING
         if b.get("owner") != [x, z] or b.get("cell") != cell or b.get("destructible", True) != destructible or b.get("destructible") is True:
             changed += 1
         b["owner"] = [x, z]

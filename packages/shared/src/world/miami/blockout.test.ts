@@ -6,9 +6,9 @@ import { placeStart } from '../places';
 import { MIAMI_BLOCKOUT_DATA } from './blockout-data';
 import { blockoutBuildingAt, blockoutTiles, bridgeHoles, decodeBlockout, decodeBlockoutTile, prismCap, prismRings, ringArea2 } from './blockout';
 import { tileOf } from './grid';
-import { BlockoutColliders, blockoutMeshes } from './blockout-physics';
+import { blockoutColliderParts, BlockoutColliders, blockoutMeshes } from './blockout-physics';
 import { MIAMI_HERO_FOOTPRINTS, MIAMI_HERO_RECORDS } from './hero-data';
-import { isMiamiHero, MIAMI_HERO_IDS } from './heroes';
+import { isMiamiHero, MIAMI_HERO_IDS, WALDORF_ID } from './heroes';
 import { heroPartsOf } from './hero-solids';
 import { miamiToWorld } from './frame';
 import { MIAMI_LANDS } from './lands';
@@ -34,12 +34,22 @@ describe("real Miami's blockout (docs/MIAMI-ISLAND.md, MI3)", () => {
     expect(d.useRing.length).toBe(d.useKind.length + 1);
   });
 
-  it('flags every building destructible except the heroes (#1574)', () => {
+  it('flags every building destructible except the heroes and the solid Waldorf (#1574, #1288)', () => {
     expect(d.destructible.length).toBe(d.ids.length);
-    d.ids.forEach((id, b) => expect(d.destructible[b], id).toBe(MIAMI_HERO_IDS.has(id) ? 0 : 1));
-    const heroesIn = d.ids.filter((id) => MIAMI_HERO_IDS.has(id));
-    for (const id of heroesIn) expect(d.destructible[d.ids.indexOf(id)]).toBe(0);
-    expect(d.destructible.reduce((n, v) => n + v, 0)).toBe(d.ids.length - heroesIn.length);
+    d.ids.forEach((id, b) => expect(d.destructible[b], id).toBe(id === WALDORF_ID || MIAMI_HERO_IDS.has(id) ? 0 : 1));
+    const solid = d.ids.filter((id) => id === WALDORF_ID || MIAMI_HERO_IDS.has(id));
+    for (const id of solid) expect(d.destructible[d.ids.indexOf(id)]).toBe(0);
+    expect(d.destructible.reduce((n, v) => n + v, 0)).toBe(d.ids.length - solid.length);
+  });
+
+  it('streams the nine Waldorf volumes together above the street-level podium (#1288)', () => {
+    const b = d.ids.indexOf(WALDORF_ID);
+    const podium = d.buildingPrism[b]!;
+    const parts = blockoutColliderParts(d).filter((part) => part.buildings.includes(b));
+    expect(parts).toHaveLength(2);
+    expect(parts[0]!.prisms).toContain(podium);
+    expect(parts[1]!.prisms.slice(0, 9)).toEqual(Array.from({ length: 9 }, (_, i) => podium + i + 1));
+    for (const part of parts) expect(part.triangles).toBeLessThanOrEqual(200);
   });
 
   it('reads every tile independently in reverse order with the full decode’s global ids, cells and geometry', () => {

@@ -464,7 +464,13 @@ describe('Miami landmarks', () => {
       expect(lm('shelborne').gameName).toBe('The Shellborne');
       expect(lm('sagamore').gameName).toBe('The Sagamoor');
       expect(lm('fillmore').gameName).toMatch(/^The Fillmoor\b.*Jackie Gleason Theater$/); // the city's theatre keeps its name
-      // Wallsdorf is Ocean Drive's: the Brickell Waldorf Astoria's parody (still pending) may not reuse it.
+      // The larger Downtown tower and the Ocean Drive hotel have separate names.
+      expect(lm('waldorf-astoria')).toMatchObject({
+        gameName: 'Waldolph Astorium Hotel & Residences', gameNamePending: null,
+        status2026: 'under_construction', statusEvidenceDate: '2026-10-19', appearance: 'future-complete',
+        measuredRoofM: null, plannedHeightM: 317.3, siteSource: 'osm-footprint',
+        realAddress: '300 Biscayne Boulevard', buildingId: 'dt-w1459955388',
+      });
       expect(lm('waldorf-astoria').gameName ?? '').not.toMatch(/wallsdorf/i);
     });
   });

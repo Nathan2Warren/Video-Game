@@ -274,6 +274,8 @@ describe("real Miami's tower table (MI8, #1422)", () => {
       'miami-river-phase-1 base data 29.8',
       // No part: the facade row's podium_height_m (estimated).
       'miami-tower base facade 28',
+      // #1288 builds the estimated two-storey base into the collision data.
+      'waldorf-astoria base data 10',
       'wells-fargo-center base facade 28',
     ]);
     // The estimated podium of a tower with a stepped roof and no podium in the data (the LiDAR's multi-level flag):

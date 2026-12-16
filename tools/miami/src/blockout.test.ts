@@ -15,7 +15,7 @@ import { decodeBlockout, prismRings } from '../../../packages/shared/src/world/m
 import { ARSHT_PODIUM, KNIGHT, ZIFF, arshtParts } from '../../../packages/shared/src/world/miami/arsht';
 import { segDistance } from '../../../packages/shared/src/world/miami/street-lights';
 import { SUPERCAR_SPOT_PLACES } from '../../../packages/shared/src/world/supercar-spots';
-import { MIAMI_HERO_IDS } from '../../../packages/shared/src/world/miami/heroes';
+import { MIAMI_HERO_IDS, WALDORF_ID } from '../../../packages/shared/src/world/miami/heroes';
 import { podiumRoofOf } from '../../../packages/shared/src/world/miami/tower-record';
 import { MIAMI_LANDS } from '../../../packages/shared/src/world/miami/lands';
 import { insideLand } from '../../../packages/shared/src/world/block';
@@ -104,9 +104,9 @@ describe("Miami's blockout data (MI3) against its sources", () => {
     expect(new Set(d.ids).size).toBe(d.ids.length);
   });
 
-  it("ships each building's destructible flag as buildings.json has it: every building but the heroes (#1574)", () => {
-    // buildings.json says it only where it is false (a hero): absent means true, so the stamp adds no bytes per building.
-    for (const b of source.items) expect(b.destructible, b.id).toBe(MIAMI_HERO_IDS.has(b.id) ? false : undefined);
+  it("ships each building's destructible flag as buildings.json has it (#1574, #1288)", () => {
+    // buildings.json says it only where it is false (heroes and Waldorf). Absent means true.
+    for (const b of source.items) expect(b.destructible, b.id).toBe(b.id === WALDORF_ID || MIAMI_HERO_IDS.has(b.id) ? false : undefined);
     d.ids.forEach((id, i) => expect(d.destructible[i] === 1, id).toBe(byId.get(id)!.destructible ?? true));
   });
 
@@ -138,7 +138,12 @@ describe("Miami's blockout data (MI3) against its sources", () => {
       const base = Math.min(id === framed.buildingId ? frameRoofM : src.roofM, ...parts.map(builtRoof));
       // A building without parts built to its landmark's roof window (the tallest prism is the base).
       const window = parts.length ? undefined : windows.get(id)?.find(([part]) => part === null)?.[1];
-      if (id === COURTHOUSE_ID) {
+      if (id === WALDORF_ID) {
+        expect(parts).toHaveLength(0);
+        expect(d.buildingPrism[b + 1]! - p).toBe(10);
+        expect(d.prismTop[p]).toBe(10);
+        expect(d.prismTop[p + 9]).toBeCloseTo(base, 1);
+      } else if (id === COURTHOUSE_ID) {
         // The full parcel stops at the colonnade roof. Its NOAA return is the second pyramid tread.
         expect(Math.abs(d.prismTop[p]! - COURTHOUSE_PODIUM)).toBeLessThanOrEqual(0.051);
         const tread = courthouseData().prisms.findIndex(q => q.role === 'tread' && q.top === base);
