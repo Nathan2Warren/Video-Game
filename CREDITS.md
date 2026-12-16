@@ -2679,6 +2679,7 @@ No Miami-Dade County GIS geometry or county-derived values are used in these fil
 - **The Fillmoor at the Jackie Gleason Theater footprint via Overture, facade design estimated in game**: OpenStreetMap contributors. ODbL 1.0, https://www.openstreetmap.org/way/590186837. Files: `facades/fillmore.json`.
 - **Fillmoor drive cover footprint via Overture**: OpenStreetMap contributors. ODbL 1.0, https://www.openstreetmap.org/way/1029423236. Files: `facades/fillmore.json`.
 - **Miami Beach Police Department Headquarters footprint via Overture, facade design estimated in game**: OpenStreetMap contributors. ODbL 1.0, https://www.openstreetmap.org/way/435512779. Files: `facades/miami-beach-police-hq.json`.
+- **Old City Hall footprint via Overture, facade design estimated in game**: OpenStreetMap contributors. ODbL 1.0, https://www.openstreetmap.org/way/436108380. Files: `facades/old-city-hall.json`.
 
 ## Casa Casualina courtyard and garden
 

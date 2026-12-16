@@ -4043,6 +4043,15 @@
      "files": [
       "facades/miami-beach-police-hq.json"
      ]
+    },
+    {
+     "title": "Old City Hall footprint via Overture, facade design estimated in game",
+     "author": "OpenStreetMap contributors",
+     "license": "ODbL 1.0",
+     "url": "https://www.openstreetmap.org/way/436108380",
+     "files": [
+      "facades/old-city-hall.json"
+     ]
     }
    ]
   },

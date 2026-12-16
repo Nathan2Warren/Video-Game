@@ -259,6 +259,7 @@ export const PLACES: readonly PlaceSpec[] = [
   { id: 'new-world-center', name: 'Miami: New World Center, 500 17th Street', ...mi(-107.164, -1877.814), look: mi(-143.145, -1876.65) },
   { id: 'miami-beach-main-post-office', name: 'Miami: Miami Beach Main Post Office, 1300 Washington Avenue', ...mi(-33.074, -1055.083), look: mi(-54.715, -1072.85) },
   { id: 'miami-beach-police-hq', name: 'Miami: Miami Beach Police Department Headquarters, 1100 Washington Avenue', ...mi(-80.571, -831.576), look: mi(-108.765, -852.315) },
+  { id: 'old-city-hall', name: 'Miami: Old City Hall, 1130 Washington Avenue', ...mi(-41.967, -874.944), look: mi(-70.415, -880.32) },
   { id: 'deacon', name: 'Miami: The Deacon, 720 Ocean Drive', ...mi(64, -270), look: mi(24.7, -277.2) },
   { id: 'watson-island', name: 'Miami: Watson Island', ...MIAMI_SPOTS.watsonIsland },
   { id: 'star-island', name: 'Miami: Star Island', ...mi(-1870, -314) },
