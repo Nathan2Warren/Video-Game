@@ -56,6 +56,15 @@ const ringDistance = (ring: readonly (readonly [number, number])[], x: number, z
   return best;
 };
 
+// Hotels also extend up Collins, beyond Ocean Drive's 800 m physics fill.
+// Exercise each named arrival with its own nearby geometry loaded.
+const hotelArrivals = MIAMI_FACADE_HEROES.flatMap(({ place }) => {
+  if (!place) return [];
+  const at = PLACES.find((p) => p.id === place)!;
+  return [{ x: at.x!, z: at.z! }];
+});
+const hotelZone = [OCEAN_DRIVE, mi(-799, -1740), ...hotelArrivals];
+
 describe("Miami's hero colliders as zone parts (issue #1573)", () => {
   it("leaves every hero's prism out of MI3's parts, and makes each hero one part of its own, keyed by its id", () => {
     const heroIndex = new Set([...MIAMI_HERO_IDS].map((id) => d.ids.indexOf(id)));
@@ -103,19 +112,19 @@ describe("Miami's hero colliders as zone parts (issue #1573)", () => {
     const colliders = new BlockoutColliders(d, heroPartsOf(heroes));
     expect(colliders.meshCount).toBe(partsOf(d).length + heroPartsOf(heroes).length + bayfrontParts(d, null).length + lincolnParts(d, null).length);
     physics.openZone('miami');
-    // Around the original hotels and Lincoln Road: every hero part comes with the first fill within `now`.
-    colliders.build(physics, [OCEAN_DRIVE, mi(-799, -1740)], 0, 800);
+    // Around the hotel arrivals and Lincoln Road: every hero part comes with the first fill within `now`.
+    colliders.build(physics, hotelZone, 0, 800);
     for (const p of heroPartsOf(heroes)) expect(physics.hasZoneMesh('miami', p.key), `${p.heroId} ${p.key}`).toBe(true);
     // Not twice.
     const count = physics.zoneMeshCount('miami');
-    colliders.build(physics, [OCEAN_DRIVE, mi(-799, -1740)], 0, 800);
+    colliders.build(physics, hotelZone, 0, 800);
     expect(physics.zoneMeshCount('miami')).toBe(count);
     physics.freeZone('miami');
     for (const p of heroPartsOf(heroes)) expect(physics.hasZoneMesh('miami', p.key)).toBe(false);
     expect(physics.colliderCount).toBe(before);
     // And again on the next wake.
     physics.openZone('miami');
-    colliders.build(physics, [OCEAN_DRIVE, mi(-799, -1740)], 0, 800);
+    colliders.build(physics, hotelZone, 0, 800);
     for (const p of heroPartsOf(heroes)) expect(physics.hasZoneMesh('miami', p.key)).toBe(true);
     physics.dispose();
   });
@@ -126,7 +135,7 @@ describe('walking into the hero hotels from Ocean Drive (issue #1573)', () => {
   let seq = 0;
   beforeAll(() => {
     sim.physics.buildZone('miami');
-    new BlockoutColliders(d, heroPartsOf(heroes)).build(sim.physics, [mi(120, -680)], 0, 800);
+    new BlockoutColliders(d, heroPartsOf(heroes)).build(sim.physics, [mi(120, -680), ...hotelArrivals], 0, 800);
   });
   const put = (x: number, z: number, y = 0) => sim.setPlayer(1, { x, y, z, vx: 0, vz: 0, yaw: 0, vehicle: 0 });
   const me = () => sim.players.get(1)!;
@@ -397,5 +406,34 @@ it('keeps Casa Casualina’s pool and passage above the shipped terrain and walk
     expect(emerged).toBe(true);
   } finally {
     sim.physics.dispose();
+  }
+});
+
+it('keeps the Nationale pool floor above the highest shipped terrain under the water', () => {
+  const field = shippedGround((import.meta as unknown as { dirname: string }).dirname + '/../../../../../assets/miami/ground');
+  const r = record('national');
+  const fp = footprint(r.buildingId);
+  const base = Math.min(...fp.outline.map(([x, z]) => miamiGroundY(x, z, field)));
+  const solids = heroColliders(r, fp);
+  const pool = solids.find((s) => s.kind === 'pool')!;
+  const ring = pool.rings[0]!;
+  const xs = ring.map(([x]) => x), zs = ring.map(([, z]) => z);
+  const deck = solids.find((s) => s.kind === 'deck' && insideRing(s.rings[0]!, ...ring[0]!))!;
+  expect(deck.y1 - pool.y1).toBeCloseTo(0.27);
+  let clearance = Infinity;
+  for (let x = Math.min(...xs); x <= Math.max(...xs); x += 0.2) {
+    for (let z = Math.min(...zs); z <= Math.max(...zs); z += 0.2) {
+      if (insideRing(ring, x, z)) clearance = Math.min(clearance, base + pool.y1 - miamiGroundY(x, z, field));
+    }
+  }
+  expect(Number.isFinite(clearance)).toBe(true);
+  expect(clearance).toBeGreaterThan(0.03);
+  const first = r.site!.findIndex((it) => it.type === 'pool') + 1;
+  const heights = r.site!.slice(first, first + 11).map((it) => it.type === 'deck' ? it.h! : NaN);
+  const flight = [deck.y1, ...heights, 0];
+  for (let j = 1; j < flight.length; j++) {
+    const rise = flight[j - 1]! - flight[j]!;
+    expect(rise).toBeGreaterThan(0);
+    expect(rise).toBeLessThanOrEqual(0.170001);
   }
 });
