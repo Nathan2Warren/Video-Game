@@ -4106,6 +4106,15 @@
      "files": [
       "facades/webster.json"
      ]
+    },
+    {
+     "title": "Miami River sail tower footprint via Overture, profile and finishes estimated from photographs",
+     "author": "OpenStreetMap contributors",
+     "license": "ODbL 1.0",
+     "url": "https://www.openstreetmap.org/way/995059087",
+     "files": [
+      "towers/aston-martin-residences.json"
+     ]
     }
    ]
   },

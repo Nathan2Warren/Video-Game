@@ -76,6 +76,45 @@ const wallVertices = (p: ShaftSkinPart) => {
 };
 
 describe("the tower kit's shaft skins (MI8, #1385)", () => {
+  it('opts only coated ribbon glazing and its glass rail into the reflective finish', () => {
+    const s = shaft('ribbon', { rail: 'glass', depthM: 1.8 });
+    const plate = { ...prism(), levels: [20] };
+    const normals = RING.map(() => [1, 0, 0]);
+    const coated = { ...plate, silvered: { foot: normals, head: normals } };
+    const plain = built(s, [plate]).part;
+    const finished = built(s, [coated]).part;
+    expect(finished.index).toEqual(plain.index);
+    expect(finished.position).toEqual(plain.position);
+    expect(finished.look2.map(Math.abs)).toEqual(plain.look2);
+    expect(wallVertices(finished).filter((v) => v.look2[2] === -1)).toHaveLength(8);
+    const rails = detailOf(s, [coated]).part!;
+    expect(rails.uv.map(Math.abs)).toEqual(detailOf(s, [plate]).part!.uv);
+    expect(rails.uv.includes(-DetailKind.GlassFront)).toBe(true);
+    expect(wallVertices(built({ ...s, rail: 'solid' }, [coated]).part).every((v) => v.look2[2]! >= 0)).toBe(true);
+    expect(detailOf({ ...s, rail: 'solid' }, [coated]).part!.uv.includes(-DetailKind.GlassFront)).toBe(false);
+  });
+
+  it('joins storeys without intermediate parapets, matches slab corners and isolates solid trim', () => {
+    const s = shaft('ribbon', { rail: 'glass', depthM: 1.8 });
+    const floor = { ...prism('FFFF'), top: 23.125, openTop: true, parapetAt: 120, levels: [20], depths: [1, 2, 2, 1] };
+    const skin = built(s, [floor]).part;
+    expect(skin.index.length).toBe(24);
+    expect(wallVertices(skin).every((v) => v.look2[3] === 120 && v.look2[1] === (v.x === 0 ? 1 : 2))).toBe(true);
+    const detail = detailOf(s, [floor]);
+    expect(detail.stats.slabs).toBe(4);
+    const divided = detailOf(s, [{ ...floor, dividers: [false, true, false, true] }]);
+    expect(divided.part!.index.length).toBe(detail.part!.index.length + 12);
+    expect(divided.stats.slabs).toBe(detail.stats.slabs);
+    const xs = detail.part!.position.filter((_, i) => i % 3 === 0);
+    expect(Math.min(...xs)).toBe(-1);
+    expect(Math.max(...xs)).toBe(44);
+    const rim = { ...prism('SSSS'), raised: true, finish: '#2f3438' };
+    const trim = built(s, [rim]).part;
+    expect(trim.index.length).toBe(36);
+    expect(trim.look3.every((v, i) => i % 4 !== 2 || v === packColour(rim.finish))).toBe(true);
+    expect(detailOf(s, [rim]).part).toBeNull();
+  });
+
   it('builds each of the four skins on a test footprint: mullions, spandrels, slabs with rails, recessed openings, fins (AC2)', () => {
     // A curtain wall: a mullion grid at the record's pitch (1.5 m by default) fitted to each face, a spandrel band a floor.
     const cw = built(shaft('curtain'));

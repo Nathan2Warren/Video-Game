@@ -1,0 +1,103 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 840" width="1200" height="840" role="img" aria-labelledby="title desc">
+  <title id="title">River elevation and three floor plates of the proposed sail tower</title>
+  <desc id="desc">The broad west side stops at the pool terrace. A dark frame projects west over the terrace while the east side sweeps back. Upper plates sit inside the same wedge.</desc>
+  <defs>
+    <linearGradient id="glass">
+      <stop stop-color="#537885"/><stop offset=".14" stop-color="#a8c2ca"/><stop offset=".26" stop-color="#7194a1"/>
+      <stop offset=".56" stop-color="#51798b"/><stop offset=".82" stop-color="#83a8b9"/><stop offset=".96" stop-color="#bad2d8"/><stop offset="1" stop-color="#7097a7"/>
+    </linearGradient>
+    <pattern id="floors" width="32" height="8.98704" patternUnits="userSpaceOnUse" y="723.68">
+      <path d="M0 .6H32" stroke="#f8fafa" stroke-width="1.5"/>
+      <path d="M0 7H32" stroke="#d6e6e9" stroke-width=".6"/>
+      <path d="M1 0V9 M9 0V9 M17 0V9 M25 0V9" stroke="#e6f1f2" stroke-opacity=".35" stroke-width=".7"/>
+      <path d="M1 0V9" stroke="#294d5c" stroke-opacity=".6" stroke-width=".85"/>
+    </pattern>
+    <pattern id="screen" width="7" height="4" patternUnits="userSpaceOnUse">
+      <rect width="7" height="4" fill="#243842"/><path d="M0 1H7" stroke="#6a838c" stroke-width="1"/>
+    </pattern>
+    <path id="wall" d="M157 724 V238.38 H272.3 L246 166.5 H260 V157.5 H265 V148.5 H271 Q272 140 279 140 H320 Q331 140 337 148.5 H347 V157.5 H356 V166.5 H364 Q383 199 393.6 238.38 Q408 302 412 440 Q419 591 420 724 Z"/>
+    <path id="lot" d="M0 8 L247 0 Q269 -1 269 14 Q270 23 261 27 L4 126 Z"/>
+    <path id="base" d="M56 12 L244 5 Q264 4 264 14 Q264 20 250 26 L65 98 C-4 123 -18 15 56 12Z"/>
+    <style>
+      text{font-family:Arial,Helvetica,sans-serif;fill:#173644}
+      .title{font-size:32px;font-weight:700;letter-spacing:-.8px}
+      .label{font-size:13px;font-weight:700;letter-spacing:1.65px;fill:#256c73}
+      .number{font-size:18px;font-weight:700}
+      .body{font-size:15px}
+      .note{font-size:14px;fill:#49636c}
+      .line{fill:none;stroke:#95aaae;stroke-width:1}
+      .call{fill:none;stroke:#197b79;stroke-width:1.35}
+      .dot{fill:#197b79;stroke:#f9faf8;stroke-width:1.5}
+      .lot{fill:#e8eeed;stroke:#869da1;stroke-dasharray:5 4;stroke-width:1.35}
+      .plate{fill:#88b4c1;stroke:#326579;stroke-width:1.5}
+    </style>
+  </defs>
+  <rect width="1200" height="840" fill="#f8faf8"/>
+  <text x="48" y="49" class="title">Sail tower at the Miami River</text>
+  <text x="1152" y="46" text-anchor="end" class="label">DESIGN STUDY  /  01</text>
+  <path class="line" d="M48 71H1152 M709 99V761 M48 782H1152"/>
+  <text x="48" y="104" class="label">RIVER ELEVATION</text>
+  <text x="748" y="104" class="label">FLOOR PLATES  /  NORTH UP</text>
+  <path class="line" stroke-dasharray="4 4" d="M59 140H283 M59 238.38H153 M59 440H153 M59 724H153"/>
+  <g text-anchor="end" class="note">
+    <text x="128" y="133">250.20 m</text><text x="128" y="231">209.01 m</text>
+    <text x="128" y="433">125 m</text><text x="128" y="717">6.80 m</text><text x="128" y="755">0 m</text>
+  </g>
+  <rect x="156" y="724" width="264" height="16" fill="#41606c"/>
+  <path d="M159 738H418" stroke="#e1ecee" stroke-width="3" stroke-dasharray="3 14"/>
+  <use href="#wall" fill="url(#glass)"/><use href="#wall" fill="url(#floors)"/>
+  <path d="M156 653H258V724H156Z" fill="url(#screen)"/>
+  <path d="M156 653H214V724H156Z" fill="url(#glass)"/><path d="M156 653H214V724H156Z" fill="url(#floors)"/>
+  <path d="M146 237 H275 L279 245 H146 Q142 241 146 237Z" fill="#233039"/>
+  <path d="M273 239 L246 166.5 H229" stroke="#202f39" stroke-width="5" fill="none"/>
+  <path d="M245 169L270 235L248 235L229 169Z" fill="#8aaab5" fill-opacity=".45"/>
+  <path d="M231 175H249 M234 184H253 M237 193H256 M239 202H259 M242 211H263 M245 220H266 M247 229H269" stroke="#acbfc1" stroke-width="2.4"/>
+  <ellipse cx="286" cy="140" rx="14" ry="2" fill="#637e84"/>
+  <path class="line" d="M59 740H665"/>
+  <text x="156" y="761" class="label">W</text><text x="419" y="761" class="label" text-anchor="end">E  /  BAY</text>
+  <path class="call" d="M306 141 H455 M251 182 L433 196H455 M195 240 L420 277H455 M406 358 H455 M298 498 H455 M237 682 H455"/>
+  <g class="dot">
+    <circle cx="306" cy="141" r="4"/><circle cx="251" cy="182" r="4"/><circle cx="195" cy="240" r="4"/>
+    <circle cx="406" cy="358" r="4"/><circle cx="298" cy="498" r="4"/><circle cx="237" cy="682" r="4"/>
+  </g>
+  <g class="number">
+    <text x="468" y="141">Rounded crown</text><text x="468" y="196">Sloping frame</text>
+    <text x="468" y="277">Pool terrace</text><text x="468" y="358">Bay edge</text>
+    <text x="468" y="498">Balcony ribbons</text><text x="468" y="682">River base</text>
+  </g>
+  <g class="body">
+    <text x="468" y="161">Three short setbacks.</text>
+    <text x="468" y="216">Open balconies inside</text><text x="468" y="235">a dark border.</text>
+    <text x="468" y="297">The rim wraps only the</text><text x="468" y="316">exposed west end.</text>
+    <text x="468" y="378">Almost vertical below.</text><text x="468" y="397">The curve tightens as</text><text x="468" y="416">it approaches the roof.</text>
+    <text x="468" y="518">Thin white edges ripple</text><text x="468" y="537">in plan. Each floor</text><text x="468" y="556">stays level.</text>
+    <text x="468" y="702">A dark screen breaks</text><text x="468" y="721">the lower bands.</text>
+  </g>
+  <g transform="translate(788 143)">
+    <use href="#lot" class="lot"/><use href="#base" class="plate"/>
+    <path d="M45 13Q57 10 73 13T100 11T128 10T156 9T184 8T212 7T240 6" fill="none" stroke="white" stroke-width="2"/>
+    <text x="-17" y="54" class="label" text-anchor="end">W</text><text x="286" y="18" class="label">E</text>
+    <text x="146" y="101" class="note">River side</text>
+  </g>
+  <text x="748" y="295" class="number">01  /  Lower shaft</text>
+  <text x="748" y="317" class="body">A broad west end tapers to a narrow, rounded nose.</text>
+  <g transform="translate(788 357)">
+    <use href="#lot" class="lot"/><use href="#base" fill="#d0dfdd"/>
+    <path d="M121 10L222 7Q240 7 240 19 Q241 27 228 32 L141 66 Q119 72 119 46Z" class="plate"/>
+    <path d="M120 10L55 11C-20 14 -5 126 65 100L139 72" fill="none" stroke="#243741" stroke-width="6"/>
+    <path d="M28 46 Q33 26 57 25 H102 V45 L52 62 Q27 70 28 46" fill="#5eaba8"/>
+  </g>
+  <text x="748" y="509" class="number">02  /  Just above the terrace</text>
+  <text x="748" y="531" class="body">The open deck takes the west part of the wedge.</text>
+  <g transform="translate(788 570)">
+    <use href="#lot" class="lot"/>
+    <path d="M121 10L222 7Q240 7 240 19 Q241 27 228 32 L141 66 Q119 72 119 46Z" fill="#d0dfdd"/>
+    <path d="M92 15 L179 10 Q213 10 210 30 Q208 41 184 49 L103 75Z" class="plate"/>
+    <path d="M104 76L92 14L125 12" fill="none" stroke="#243741" stroke-width="5"/>
+    <path d="M129 18 L157 16 Q179 16 178 30 Q178 40 157 46 L138 52 Q110 59 109 38 Q108 22 129 18Z" fill="#396579" stroke="#f8faf8" stroke-width="2"/>
+  </g>
+  <text x="748" y="719" class="number">03  /  Upper frame and cap</text>
+  <text x="748" y="741" class="body">The frame projects west. The cap steps back inside it.</text>
+  <text x="48" y="813" class="note">Schematic only. Heights are relative to the building base. Plan shapes and setbacks are estimates from photographs.</text>
+  <text x="1152" y="813" class="label" text-anchor="end">DT-W995059087</text>
+</svg>

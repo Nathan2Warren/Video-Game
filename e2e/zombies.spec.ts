@@ -235,7 +235,7 @@ test('a slow second street cannot consume the first countdown or take damage bef
   const world = await startGameServer({ host: '127.0.0.1', port: 0, traffic: 0, peds: 0 });
   const url = `${baseURL ?? 'http://127.0.0.1:5173'}/?play=zombies&quality=low&server=${encodeURIComponent(world.url)}`;
   try {
-    const first = await browser.newPage({ viewport: { width: 800, height: 450 } });
+    const first = await browser.newPage({ deviceScaleFactor: 0.5, viewport: { width: 800, height: 450 } });
     await first.goto(url);
     await expect.poll(() => game(first, g => g?.zombies.state?.joined), { timeout: 90_000 }).toBe(true);
     expect(await first.locator('.load:not(.done)').count()).toBe(0);
@@ -243,7 +243,7 @@ test('a slow second street cannot consume the first countdown or take damage bef
     const w = room.zombies.waves;
     expect(w.phase).toBe('countdown');
     expect(w.nextAt - room.tick).toBeGreaterThan(4 * TICK_HZ);
-    const second = await browser.newPage({ viewport: { width: 640, height: 360 }, hasTouch: true });
+    const second = await browser.newPage({ deviceScaleFactor: 0.5, viewport: { width: 640, height: 360 }, hasTouch: true });
     // Delay just this client's first playable draw. Snapshot and network traffic continue.
     await second.addInitScript(() => {
       const frame = window.requestAnimationFrame.bind(window);
@@ -275,6 +275,19 @@ test('a slow second street cannot consume the first countdown or take damage bef
   }
 });
 
+// A completed shader compile can still leave several frames queued on the
+// GPU. Check the active page can sustain the normal half-second renewals.
+const steadyFrames = (page: Page) => expect.poll(() => page.evaluate(async () => {
+  let last = performance.now();
+  for (let i = 0; i < 5; i++) {
+    await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+    const now = performance.now();
+    if (now - last >= 500) return false;
+    last = now;
+  }
+  return true;
+})).toBe(true);
+
 test('Last Crossing requires opt-in and two live confirmations, then a split squad stays together', async ({ browser, baseURL }) => {
   test.setTimeout(240_000);
   const { startGameServer } = await import('../packages/server/src/game-server');
@@ -282,7 +295,7 @@ test('Last Crossing requires opt-in and two live confirmations, then a split squ
   const slot = () => world.rooms.slots.get('last-crossing-1');
   const errors: string[] = [];
   const join = async (touch: boolean) => {
-    const page = await browser.newPage({ viewport: { width: 800, height: 500 }, hasTouch: touch });
+    const page = await browser.newPage({ deviceScaleFactor: 0.5, viewport: { width: 800, height: 500 }, hasTouch: touch });
     page.on('pageerror', e => errors.push(e.message));
     const link = touch ? 'room=last-crossing-1&touch' : 'play=crossing&notouch';
     await page.goto(`${baseURL ?? 'http://127.0.0.1:5173'}/?${link}&quality=low&server=${encodeURIComponent(world.url)}`);
@@ -318,7 +331,20 @@ test('Last Crossing requires opt-in and two live confirmations, then a split squ
       expect(w.resolved).toBe(w.quota);
       expect(w.phase).toBe('breather');
     };
-    const vote = async (action: string) => {
+    // A vote renews every third of a second and expires after one second.
+    // The observer still receives the room state over its socket, but yields
+    // the software renderer to the player holding the control.
+    const confirm = async (actor: Page, observer: Page, input: () => Promise<void>) => {
+      await game(observer, g => { g.frameBudget = 0; });
+      try {
+        await actor.bringToFront();
+        await steadyFrames(actor);
+        await input();
+      } finally {
+        await game(observer, g => { g.frameBudget = null; });
+      }
+    };
+    const vote = (action: string) => confirm(desk, phone, async () => {
       await expect(desk.locator('.lc-route button')).toContainText(action);
       await desk.keyboard.down('F8');
       try {
@@ -327,7 +353,7 @@ test('Last Crossing requires opt-in and two live confirmations, then a split squ
           return action === 'Delay' ? c?.delayed : c?.members.find(m => m.id === a)?.vote;
         }).toBe(true);
       } finally { await desk.keyboard.up('F8'); }
-    };
+    });
     put(a, 7, -156);
     put(b, 3, -50);
     fifth();
@@ -342,16 +368,18 @@ test('Last Crossing requires opt-in and two live confirmations, then a split squ
     await expect.poll(async () => (await read(desk))?.crossing?.members.find(m => m.id === a)).toMatchObject({ away: false, vote: false });
     expect(await game(desk, g => g.playerId)).toBe(a);
     await vote('Leave together');
-    const touch = phone.locator('.lc-route button');
-    await expect(touch).toContainText('Leave together');
-    const rect = (await touch.boundingBox())!;
-    const cdp = await phone.context().newCDPSession(phone);
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 }] });
-    try {
-      for (const page of [desk, phone]) await expect.poll(() => read(page)).toMatchObject({
-        phase: 'over', points: 125, crossing: { route: 'evacuated' },
-      });
-    } finally { await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); }
+    await confirm(phone, desk, async () => {
+      const touch = phone.locator('.lc-route button');
+      await expect(touch).toContainText('Leave together');
+      const rect = (await touch.boundingBox())!;
+      const cdp = await phone.context().newCDPSession(phone);
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 }] });
+      try {
+        for (const page of [desk, phone]) await expect.poll(() => read(page)).toMatchObject({
+          phase: 'over', points: 125, crossing: { route: 'evacuated' },
+        });
+      } finally { await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); }
+    });
     expect(await (await fetch(world.url + '/api/zombies/leaderboard')).json()).toEqual({ runs: [] });
     w.nextAt = room.tick;
     await expect.poll(() => w.phase).toBe('countdown');
@@ -712,18 +740,7 @@ test('a touch survivor and keyboard teammate share a drag, an interrupted revive
 
 async function survivorActions(room: Awaited<ReturnType<typeof survivorPair>>['room'], desk: Page, phone: Page, a: number, b: number) {
   const prompt = (page: Page) => page.locator('.care-buttons button').first();
-  // A completed shader compile can still leave several frames queued on the
-  // GPU. Check the active page can sustain the normal half-second renewals.
-  const ready = (page: Page) => expect.poll(() => page.evaluate(async () => {
-    let last = performance.now();
-    for (let i = 0; i < 5; i++) {
-      await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
-      const now = performance.now();
-      if (now - last >= 500) return false;
-      last = now;
-    }
-    return true;
-  })).toBe(true);
+  const ready = steadyFrames;
   const cdp = await phone.context().newCDPSession(phone);
   const use = async (page: Page, text: string, done: () => boolean) => {
     const touch = page === phone;
@@ -748,11 +765,16 @@ async function survivorActions(room: Awaited<ReturnType<typeof survivorPair>>['r
             longestGap = Math.max(longestGap, room.tick - last);
             return done() || room.zombies.stateFor(id).noticeSeq !== before.noticeSeq;
           }, { intervals: [50] }).toBe(true);
+          // Keep holding through the client's acknowledgement. Releasing on
+          // the server tick alone can skip the active drag frame entirely.
+          if (done()) {
+            if (text === 'Drag') await expect(prompt(page)).toContainText('Release to stop');
+            return;
+          }
         } finally {
           if (touch) await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
           else await game(desk, g => g.press('KeyE', false));
         }
-        if (done()) return;
         // A renderer stalled through two renewal periods can legitimately
         // lose a hold. Prove cancellation was free before one fresh press.
         const after = room.zombies.stateFor(id);

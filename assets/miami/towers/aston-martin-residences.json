@@ -1,0 +1,44 @@
+{
+ "key": "aston-martin-residences",
+ "buildingId": "dt-w995059087",
+ "frame": "packet-local",
+ "shaft": {
+  "type": { "value": "sail", "provenance": "photo", "note": "Pessar, 31 Dec 2023, first bend above mid-height." },
+  "use": { "value": "residential", "provenance": "published", "note": "30 April 2024 opening announcement." },
+  "skin": {
+   "pattern": { "value": "ribbon", "provenance": "photo", "note": "Continuous slabs wrap both ends." },
+   "rail": { "value": "glass", "provenance": "photo", "note": "Transparent returns above white slab edges." },
+   "bandM": { "value": 0.24, "provenance": "estimated", "note": "About one fifteenth of a storey." },
+   "depthM": { "value": 1.8, "provenance": "estimated", "note": "Mean projection between dividers." }
+  },
+  "glassTint": { "value": "#698998", "provenance": "estimated", "note": "Match the lobby glass below." },
+  "colours": { "value": { "frame": "#e6ebeb", "spandrel": "#e6ebeb" }, "provenance": "estimated", "note": "Cool white slab edges in the two October views." },
+  "loft": {
+   "provenance": "estimated",
+   "note": "Shares read from the river and air. Breaks at the 55th floor terrace and the projecting brow. Wave is peak to trough.",
+   "value": {
+    "profile": [
+     { "k": 0, "west": 0, "east": 1 },
+     { "k": 32, "west": 0, "east": 0.97 },
+     { "k": 44, "west": 0, "east": 0.94 },
+     { "k": 54, "west": 0, "east": 0.9, "side": "below" },
+     { "k": 54, "west": 0.44, "east": 0.9, "side": "above" },
+     { "k": 59, "west": 0.38, "east": 0.85 },
+     { "k": 62, "west": 0.34, "east": 0.79, "side": "below" },
+     { "k": 62, "west": 0.39, "east": 0.76, "side": "above" },
+     { "k": 63, "west": 0.41, "east": 0.72 },
+     { "k": 64, "west": 0.43, "east": 0.68 },
+     { "k": 65, "west": 0.44, "east": 0.64 }
+    ],
+    "round": 1, "bowM": 3, "insetM": 1.8,
+    "wave": { "pitchM": 9, "rangeM": 1.2 },
+    "rim": { "outM": 4, "thickM": 3.5, "colour": "#2f3438" },
+    "frame": { "thickM": 0.6, "colour": "#303b43" }
+   }
+  }
+ },
+ "refs": {
+  "photoRegister": ["p-7c93ba2082", "p-aea5ddd632", "p-4d3cfcc787"],
+  "evidence": "docs/miami/sail-tower-spec.md, section 1"
+ }
+}

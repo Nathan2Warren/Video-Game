@@ -156,6 +156,7 @@ export class DistrictStream {
   warmTextures(renderer: THREE.WebGPURenderer): void {
     for (const d of this.active.values()) {
       d.trees?.warmTextures(renderer);
+      d.lincoln?.warmTextures(renderer);
       d.park?.warmTextures(renderer);
       d.marina?.warmTextures(renderer);
       d.rescue?.warmTextures(renderer);

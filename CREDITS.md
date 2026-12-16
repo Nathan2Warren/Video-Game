@@ -2686,6 +2686,7 @@ No Miami-Dade County GIS geometry or county-derived values are used in these fil
 - **The Kant footprint via Overture, facade design estimated in game**: OpenStreetMap contributors. ODbL 1.0, https://www.openstreetmap.org/way/640953799. Files: `facades/kent.json`.
 - **The Marlon footprint via Overture, facade design estimated in game**: OpenStreetMap contributors. ODbL 1.0, https://www.openstreetmap.org/way/255402268. Files: `facades/marlin.json`.
 - **The Wobster footprint via Overture, facade design estimated in game**: OpenStreetMap contributors. ODbL 1.0, https://www.openstreetmap.org/way/255402013. Files: `facades/webster.json`.
+- **Miami River sail tower footprint via Overture, profile and finishes estimated from photographs**: OpenStreetMap contributors. ODbL 1.0, https://www.openstreetmap.org/way/995059087. Files: `towers/aston-martin-residences.json`.
 
 ## Casa Casualina courtyard and garden
 

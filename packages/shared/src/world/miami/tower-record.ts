@@ -204,6 +204,40 @@ export interface PodiumSpec {
 
 // ---- the shaft (#1385) ----
 
+/** Each pair of equal floor boundaries leaves a horizontal terrace between the two plates. */
+export interface SailLoft {
+  profile: { k: number; west: number; east: number; side?: 'below' | 'above' }[];
+  round: number;
+  bowM: number;
+  insetM: number;
+  wave: { pitchM: number; rangeM: number };
+  rim: { outM: number; thickM: number; colour: string };
+  frame: { thickM: number; colour: string };
+}
+
+function validLoft(value: unknown, depth: number, floors?: number): boolean {
+  const keys = (v: unknown, allowed: string[]) => !!v && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).every((k) => allowed.includes(k));
+  const within = (n: number, lo: number, hi: number) => Number.isFinite(n) && n >= lo && n <= hi;
+  if (!keys(value, ['profile', 'round', 'bowM', 'insetM', 'wave', 'rim', 'frame'])) return false;
+  const { profile, round, bowM, insetM, wave, rim, frame } = value as SailLoft;
+  if (!within(round, 0.1, 1) || !within(bowM, 0, 5) || !within(insetM, 0, 3)) return false;
+  if (!keys(wave, ['pitchM', 'rangeM']) || !within(wave.pitchM, 2, 30) || !within(wave.rangeM, 0, 6) || depth <= wave.rangeM / 2 || depth + wave.rangeM / 2 > 3) return false;
+  if (!keys(rim, ['outM', 'thickM', 'colour']) || !keys(frame, ['thickM', 'colour']) || !within(rim.outM, 0.1, 6)) return false;
+  if (![rim, frame].every((s) => within(s.thickM, 0.1, 4) && /^#[0-9a-f]{6}$/i.test(s.colour))) return false;
+  if (!Array.isArray(profile) || profile[0]?.k !== 0 || (floors !== undefined && profile.at(-1)?.k !== floors)) return false;
+  let breaks = 0;
+  for (const [i, p] of profile.entries()) {
+    if (!keys(p, ['k', 'west', 'east', 'side']) || !Number.isInteger(p.k) || !within(p.k, 0, 200) || !within(p.west, 0, 1) || !within(p.east, 0, 1) || p.west >= p.east) return false;
+    const prev = profile[i - 1];
+    if (prev && (p.k < prev.k || p.east > prev.east)) return false;
+    if (prev?.k === p.k) {
+      if (prev.side !== 'below' || p.side !== 'above' || p.west <= prev.west || !profile[i + 1]) return false;
+      breaks++;
+    } else if (p.side !== undefined && (p.side !== 'below' || !i || profile[i + 1]?.k !== p.k)) return false;
+  }
+  return breaks === 2;
+}
+
 /**
  * The thirteen tower silhouettes (client skyline-towers.ts TOWER_TYPES; a test holds the two lists equal). A Miami
  * tower's outline is its footprint's, never a type's: the type says which of the thirteen it is nearest, for the crown
@@ -260,6 +294,7 @@ export interface ShaftSkinSpec {
  * of a complex its own skin (Brickell City Centre's three towers).
  */
 export interface ShaftSpec {
+  loft?: Sourced<SailLoft>;
   type?: Sourced<TowerTypeId>;
   use?: Sourced<TowerUseName>;
   /** Storeys of the whole building, ground to roof. */
@@ -355,6 +390,8 @@ export const SHAFT_FACES: readonly ShaftFace[] = ['F', 'P', 'W', 'S'];
 
 /** A resolved shaft: the blockout prisms above the podium that share one skin. */
 export interface TowerShaft {
+  loft?: SailLoft;
+  loftProvenance?: Provenance;
   /** The part it is, where a record or a landmark row names one. */
   part?: string;
   /**
@@ -589,6 +626,7 @@ export function checkTowerEntry(e: TowerEntry): string[] {
     if (!TOWER_USES.includes(s.use)) say(`${what}: use "${s.use}"`);
     if (!SHAFT_SKINS.includes(s.skin)) say(`${what}: skin "${s.skin}"`);
     if (!RAIL_LOOKS.includes(s.rail)) say(`${what}: rail "${s.rail}"`);
+    if (s.loft !== undefined && (s.type !== 'sail' || s.prisms.length !== 1 || !s.loftProvenance || !PROVENANCES.includes(s.loftProvenance) || !validLoft(s.loft, s.depthM, s.floors))) say('invalid sail loft');
     if (!(s.roofM > s.fromM)) say(`${what} is empty (${s.fromM} to ${s.roofM})`);
     // (A shaft that is all plant, solid on every face, has no storeys to speak of.)
     const solid = s.faces.every((f) => /^S*$/.test(f));
@@ -666,11 +704,12 @@ export function checkTowerRecord(r: TowerRecord, data: TowerRecordData): string[
   const num = (lo: number, hi: number) => (x: unknown) => typeof x === 'number' && x >= lo && x <= hi;
   const hexOk = (x: unknown) => typeof x === 'string' && /^#[0-9a-fA-F]{6}$/.test(x);
   const one = (list: readonly string[]) => (x: unknown) => typeof x === 'string' && list.includes(x);
-  const SHAFT_KEYS = ['type', 'use', 'floors', 'floorToFloorM', 'shaftFromM', 'roofM', 'skin', 'colours', 'glassTint', 'parts', 'partId'];
+  const SHAFT_KEYS = ['type', 'use', 'floors', 'floorToFloorM', 'shaftFromM', 'roofM', 'skin', 'colours', 'glassTint', 'parts', 'partId', 'loft'];
   const SKIN_KEYS = ['pattern', 'mullionM', 'bandM', 'depthM', 'rail', 'finM', 'facing'];
   const shaft = (s: Omit<ShaftSpec, 'parts'>, where: string): void => {
     for (const k of Object.keys(s)) if (!SHAFT_KEYS.includes(k)) say(`${where}.${k}: not a shaft field`);
     sourced(s.type, `${where}.type`, one(TOWER_TYPE_IDS));
+    sourced(s.loft, `${where}.loft`, (v) => s.type?.value === 'sail' && validLoft(v, s.skin?.depthM?.value ?? 0));
     sourced(s.use, `${where}.use`, one(TOWER_USES));
     sourced(s.floors, `${where}.floors`, (x) => Number.isInteger(x) && (x as number) >= 1 && (x as number) <= 200);
     sourced(s.floorToFloorM, `${where}.floorToFloorM`, num(2.4, 9));

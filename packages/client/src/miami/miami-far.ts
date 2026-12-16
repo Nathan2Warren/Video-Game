@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { attribute, cameraFar, cameraPosition, cameraViewMatrix, float, mix, positionGeometry, select, smoothstep, uniform, vec4 } from 'three/tsl';
 import { MASSING_FOOT, prismRings } from '@game/shared/miami-blockout-code';
+import { SAIL_ID, sailSurfaces } from '@game/shared/miami-towers';
 import { groundFieldOf, type MiamiGroundField, miamiBaseY, miamiGroundY, squareIndex, triangulate, type Land, type MiamiBlockout } from '@game/shared';
 import { squeezePastFar } from '../far-layers';
 import { AERIAL_FAR, AERIAL_MAX, AERIAL_NEAR, HAZE_DAY_COLOR, HAZE_NIGHT_COLOR } from '../skyline';
@@ -196,6 +197,26 @@ export class MiamiFar {
       roof.copy(tone).multiplyScalar(ROOF_SHADE);
       // On its base (ground.ts miamiBaseY), as the near massing stands.
       const base = miamiBaseY(d, b, field);
+      if (d.ids[b] === SAIL_ID) {
+        const outline = prismRings(d, d.buildingPrism[b]!)[0]!;
+        const part = at(...outline[0]!);
+        const glass = new THREE.Color('#81a0ae'), rim = new THREE.Color('#323c44');
+        const a = new THREE.Vector3(), u = new THREE.Vector3(), v = new THREE.Vector3();
+        for (const { vertices, indices, trim } of sailSurfaces(outline, true)) {
+          for (let i = 0; i < indices.length; i += 3) {
+            a.fromArray(vertices, indices[i]! * 3);
+            u.fromArray(vertices, indices[i + 1]! * 3).sub(a);
+            v.fromArray(vertices, indices[i + 2]! * 3).sub(a);
+            const normal = u.cross(v).normalize().toArray();
+            for (let j = i; j < i + 3; j++) {
+              const k = indices[j]! * 3;
+              part.idx.push(part.vertices);
+              part.vertex(vertices[k]!, base + vertices[k + 1]!, vertices[k + 2]!, normal, trim ? rim : glass, MASSING_AO);
+            }
+          }
+        }
+        continue;
+      }
       for (let p = d.buildingPrism[b]!; p < d.buildingPrism[b + 1]!; p++) {
         const above = d.prismBottom[p]! > 0 ? d.prismBottom[p]! : MASSING_FOOT;
         foot.copy(tone).multiplyScalar(wallShade(above));

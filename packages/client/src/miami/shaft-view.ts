@@ -3,6 +3,7 @@ import { abs, attribute, cameraPosition, clamp, color, dot, float, floor, fract,
 import type { MiamiBlockout } from '@game/shared';
 import { SHAFT_PARAPET_M, type TowerEntry } from '@game/shared/miami-towers';
 import { DetailKind, RAIL_M, ShaftBuilder, ShaftDetailBuilder, shaftHasDetail, ShaftStyle, FIN_THICK_M, type ShaftDetailPart, type ShaftSkinPart, type ShaftStats } from './shaft-kit';
+import { silveredGlass } from './silvered-glass';
 
 /**
  * Real Miami's tower shafts (MI8, #1385; docs/miami/ARCHITECTURE.md "Towers"): the skin of every tower above its
@@ -80,7 +81,7 @@ export function shaftSkinMaterial(night: THREE.UniformNode<'float', number>, det
   const fh = max(look.z, 1);
   const bandM = look2.x;
   const depth = look2.y;
-  const aux = look2.z;
+  const aux = abs(look2.z);
   const topM = look2.w;
   const kind = floor(look3.y);
   const act = fract(look3.y);
@@ -319,13 +320,14 @@ export function shaftSkinMaterial(night: THREE.UniformNode<'float', number>, det
   const wallColour = isCurtain.mul(cwCol).add(isFins.mul(finsCol)).add(isRibbon.mul(rbCol)).add(isPunched.mul(pnCol)).add(isSolid.mul(solidCol)).add(isRoof.mul(roofCol));
   const window = isCurtain.mul(cwWindow).add(isFins.mul(finsWindow)).add(isRibbon.mul(rbWindow)).add(isPunched.mul(pnWindow));
   const glassy = isCurtain.mul(cwGlassy).add(isFins.mul(finsGlassy)).add(isRibbon.mul(rbGlassy)).add(isPunched.mul(pnGlassy)).clamp(0, 1);
-  m.colorNode = wallColour;
+  const silver = silveredGlass(look2.z, glassy, night, paneRoll);
+  m.colorNode = wallColour.mul(silver.transmission);
   // (At night a mirror-smooth pane would throw the moon back as a hard white spot: the glass is given a little haze.)
   m.roughnessNode = mix(float(0.82), mix(paneRoll.mul(0.08).add(0.05), float(0.1), float(1).sub(shown(px, mull))).add(night.mul(0.3)), glassy);
-  m.metalnessNode = glassy.mul(0.5);
+  m.metalnessNode = glassy.mul(0.5).add(silver.coat.mul(0.2));
   m.aoNode = float(SKY_SEEN);
   // Night: the rooms. By day a faint ghost of them, so a pane is never one flat mirror.
-  m.emissiveNode = glow.mul(window).mul(night.add(day.mul(0.02)));
+  m.emissiveNode = glow.mul(window).mul(night.add(day.mul(0.02))).add(silver.reflection);
   return m;
 }
 
@@ -335,12 +337,12 @@ export function shaftSkinMaterial(night: THREE.UniformNode<'float', number>, det
  * through as a tone) or solid, with its top rail. Drawn from both sides: a slab is its deck from above and its soffit
  * from below, a fin its blade from either hand.
  */
-export function shaftDetailMaterial(): THREE.MeshStandardNodeMaterial {
+export function shaftDetailMaterial(night: F = float(0)): THREE.MeshStandardNodeMaterial {
   const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.8, metalness: 0, side: THREE.DoubleSide });
   m.name = 'miami-shaft-detail';
   const paint = attribute<'vec4'>('paint', 'vec4');
   const t = uv();
-  const kind = t.x;
+  const kind = abs(t.x);
   const up = t.y;
   const w = max(fwidth(up), 1e-4);
   const front = step(0.5, kind).mul(step(kind, 2.5));
@@ -350,7 +352,9 @@ export function shaftDetailMaterial(): THREE.MeshStandardNodeMaterial {
   const railGlass = mix(vec3(0.2, 0.27, 0.27), paint.rgb.mul(0.4), 0.3);
   // A slab from below is its soffit: in the shade of itself, whatever the tier's shadows do.
   const soffit = select(frontFacing, float(1), mix(float(1), float(0.6), is(kind, DetailKind.Slab)));
-  m.colorNode = mix(mix(paint.rgb, paint.rgb.mul(0.93), rail), railGlass, glass).mul(soffit);
+  const silver = silveredGlass(t.x, glass, night, hash(floor(positionWorld.y.sub(up))));
+  m.colorNode = mix(mix(paint.rgb, paint.rgb.mul(0.93), rail), railGlass, glass).mul(soffit).mul(silver.transmission);
+  m.emissiveNode = silver.reflection;
   m.roughnessNode = mix(float(0.8), float(0.12), glass);
   m.metalnessNode = glass.mul(0.45).add(is(kind, DetailKind.Fin).mul(0.15));
   m.aoNode = float(SKY_SEEN);
@@ -431,7 +435,7 @@ export class ShaftLayer {
     this.group.add(this.detail);
     this.range = uniform(DETAIL_RANGE[tier]);
     this.skinMaterial = shaftSkinMaterial(night, this.range);
-    this.detailMaterial = shaftDetailMaterial();
+    this.detailMaterial = shaftDetailMaterial(night);
   }
 
   /** Throwaway meshes of both materials, for the shader warm-up (podium-view.ts warm). The caller frees the geometries. */

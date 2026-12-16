@@ -169,7 +169,7 @@ jobs:
   # Multiplayer end-to-end tests with real browser clients. The default project is
   # sharded test by test (every shard starts its own game server and Vite). The heavy
   # specs (the `casino` project: each walks the map for minutes on a game server of its
-  # own) are split into eight groups (E2E_HEAVY_GROUP, see
+  # own) are split into nine groups (E2E_HEAVY_GROUP, see
   # playwright.config.ts); the last is a catch-all. One worker per
   # runner: the default specs share their shard's game server and count its players.
   e2e:
@@ -208,7 +208,12 @@ jobs:
           # The comparison viewer and fitted hit reactions need the real rigs and clips.
           - name: damage and comparison viewer
             slot: 6
-            args: --project=damage --workers=1
+            args: "--project=damage --workers=1 --grep-invert 'agree through a conversion'"
+            assets: true
+          # The two Medium multiplayer cases need a fresh renderer and their own job window.
+          - name: multiplayer model comparisons
+            slot: 1
+            args: "--project=damage --workers=1 --grep 'agree through a conversion'"
             assets: true
           - name: casino, marine, basketball, friends
             slot: 5
@@ -219,10 +224,15 @@ jobs:
             slot: 6
             args: --project=casino --no-deps --workers=1
             heavy: 5
+          # Real multiplayer joins pushed the catch-all beyond its 20-minute job limit.
+          - name: zombie survival and Last Crossing
+            slot: 5
+            args: --project=casino --no-deps --workers=1
+            heavy: 8
           - name: other heavy specs
             slot: 2
             args: --project=casino --no-deps --workers=1
-            heavy: 8
+            heavy: 9
           - name: water police, bank, helicopter
             slot: 3
             args: --project=casino --no-deps --workers=1

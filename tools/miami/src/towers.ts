@@ -919,6 +919,7 @@ function resolveShafts(inp: ShaftInputs): TowerShaft[] {
     out.push({
       ...(part ? { part } : {}),
       prisms: prisms.map(({ p, from }) => [p.k, round(from)]),
+      ...(spec.loft ? { loft: spec.loft.value, loftProvenance: spec.loft.provenance } : {}),
       faces,
       type,
       use,

@@ -11,6 +11,8 @@ import { LINCOLN_OPEN, lincolnParts } from './lincoln-site';
 import { BAYFRONT_BUILDINGS } from './bayfront-ids';
 import { bayfrontParts } from './bayfront-park';
 import { MIAMI_STATION_BUILDINGS } from './stations';
+import { SAIL_ID } from './sail-profile-data';
+import { sailBatches, type SailBatch } from './sail-batches';
 
 /**
  * Real Miami's buildings as colliders (docs/MIAMI-ISLAND.md, MI3: every building solid): one static triangle mesh per
@@ -43,10 +45,11 @@ export interface MeshScratch {
  * `scratch`, the mesh's arrays are views into its buffers, good until the next call (Rapier copies them as the collider
  * is made): the server's zone makes ~1,260 of these over all of Miami, and fresh arrays for each were most of the garbage.
  */
-export function blockoutTileMesh(d: MiamiBlockout, key: number, buildings: readonly number[], scratch?: MeshScratch, field: MiamiGroundField | null = MIAMI_GROUND_FIELD): ZoneMesh {
+export function blockoutTileMesh(d: MiamiBlockout, key: number, buildings: readonly number[], scratch?: MeshScratch, field: MiamiGroundField | null = MIAMI_GROUND_FIELD, shape: 'packed' | 'resolved' = 'packed'): ZoneMesh {
   const prisms: number[] = [];
   for (const b of buildings) for (let p = d.buildingPrism[b]!; p < d.buildingPrism[b + 1]!; p++) prisms.push(p);
-  return prismsMesh(d, key, key, prisms, scratch, field);
+  // Keep the raw prism path for ground alignment checks, including buildings with authored shells.
+  return prismsMesh(d, key, key, prisms, scratch, field, shape === 'resolved' ? 'all' : undefined);
 }
 
 /** The building whose prisms hold prism `p` (buildingPrism is ascending). */
@@ -62,7 +65,7 @@ function buildingOfPrism(d: MiamiBlockout, p: number): number {
 }
 
 /** The collider mesh of some of a tile's prisms (BlockoutColliders' parts), measured from the tile's centre. */
-function prismsMesh(d: MiamiBlockout, key: number, tile: number, prisms: readonly number[], scratch?: MeshScratch, field: MiamiGroundField | null = MIAMI_GROUND_FIELD): ZoneMesh {
+function prismsMesh(d: MiamiBlockout, key: number, tile: number, prisms: readonly number[], scratch?: MeshScratch, field: MiamiGroundField | null = MIAMI_GROUND_FIELD, batch?: SailBatch | 'all'): ZoneMesh {
   const { x: ox, z: oz } = tileCentre(tile);
   const buf = scratch ?? { pos: new Float32Array(3072), idx: new Uint32Array(3072) };
   let nv = 0;
@@ -104,6 +107,15 @@ function prismsMesh(d: MiamiBlockout, key: number, tile: number, prisms: readonl
           buf.idx[ni++] = start + j;
           buf.idx[ni++] = start + k;
         });
+      }
+      if (batch && d.ids[b] === SAIL_ID) {
+        for (const { vertices, indices } of batch === 'all' ? sailBatches(d, p, PART_TRIANGLES) : [batch]) {
+          room(vertices.length / 3, indices.length);
+          const start = nv;
+          for (let i = 0; i < vertices.length; i += 3) vertex(vertices[i]!, base + vertices[i + 1]!, vertices[i + 2]!);
+          for (const v of indices) buf.idx[ni++] = start + v;
+        }
+        continue;
       }
       const bottom = base + (d.prismBottom[p]! > 0 ? d.prismBottom[p]! : MASSING_FOOT);
       const top = base + d.prismTop[p]!;
@@ -181,7 +193,7 @@ function capOf(d: MiamiBlockout, p: number): Cap {
 
 /** Every tile's collider mesh (tests). */
 export function blockoutMeshes(d: MiamiBlockout, field: MiamiGroundField | null = MIAMI_GROUND_FIELD): ZoneMesh[] {
-  return [...blockoutTiles(d)].map(([key, buildings]) => blockoutTileMesh(d, key, buildings, undefined, field));
+  return [...blockoutTiles(d)].map(([key, buildings]) => blockoutTileMesh(d, key, buildings, undefined, field, 'resolved'));
 }
 
 /** What adds a zone's meshes: the physics world (Physics.addZoneMesh and its counts). */
@@ -205,6 +217,7 @@ export const BLOCKOUT_PARTS_A_TILE = 128;
 const PARTS_A_TILE = BLOCKOUT_PARTS_A_TILE;
 
 interface Part {
+  sail?: SailBatch;
   key: number;
   tile: number;
   /** The buildings with a prism in it. */
@@ -275,6 +288,20 @@ function partsOf(d: MiamiBlockout): Parts {
       if (MIAMI_HERO_IDS.has(d.ids[b]!)) continue;
       // A lifeguard stand's OSM way: the station's own colliders stand there (stations.ts, with the crossings' pieces).
       if (LINCOLN_OPEN.has(d.ids[b]!) || BAYFRONT_BUILDINGS.has(d.ids[b]!) || MIAMI_STATION_BUILDINGS.has(d.ids[b]!)) continue;
+      if (d.ids[b] === SAIL_ID) {
+        const prism = d.buildingPrism[b]!;
+        const groups = sailBatches(d, prism, PART_TRIANGLES);
+        if (list.length + groups.length > PARTS_A_TILE) throw new Error(`Miami tile ${tile}: too many collider parts`);
+        span[b * 2] = parts.length;
+        span[b * 2 + 1] = groups.length;
+        for (const [i, sail] of groups.entries()) {
+          const piece = { key: tile * PARTS_A_TILE + list.length, tile, sail, buildings: [b], prisms: i ? [] : [prism], triangles: sail.indices.length / 3, box: sail.box };
+          list.push(piece);
+          parts.push(piece);
+        }
+        part = null;
+        continue;
+      }
       for (let p = d.buildingPrism[b]!; p < d.buildingPrism[b + 1]!; p++) {
         const stairs = p === d.buildingPrism[b]! + 1 && d.ids[b] === MUSEUM_PARK_BUILDING;
         const t = prismTriangles(d, p) + (stairs ? FROST_STAIRS.length * 2 : 0);
@@ -443,6 +470,11 @@ export class BlockoutColliders {
   /** A part's mesh as it stands now (its excluded buildings' prisms left out), or null when no building of it is left. */
   private mesh(part: Part): ZoneMesh | null {
     if (part.hero) return heroOnGround(part, this.field);
+    if (part.sail) {
+      const b = part.buildings[0]!;
+      if (this.out.has(b)) return null;
+      return prismsMesh(this.d, part.key, part.tile, [this.d.buildingPrism[b]!], (this.buffers ??= { pos: new Float32Array(4096), idx: new Uint32Array(4096) }), this.field, part.sail);
+    }
     const prisms = this.outIn.has(part) ? part.prisms.filter((p) => !this.out.has(buildingOfPrism(this.d, p))) : part.prisms;
     if (!prisms.length) return null;
     return prismsMesh(this.d, part.key, part.tile, prisms, (this.buffers ??= { pos: new Float32Array(4096), idx: new Uint32Array(4096) }), this.field);

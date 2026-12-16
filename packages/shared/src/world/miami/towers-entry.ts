@@ -5,3 +5,6 @@
  */
 export * from './tower-record';
 export * from './tower-table';
+export * from './sail-profile';
+export * from './sail-profile-data';
+export * from './sail-shell';

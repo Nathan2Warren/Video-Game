@@ -465,48 +465,50 @@ test("low views: triangles from the water, the air and Lantern Point's streets",
 // Real Miami (MI3's blockout, later its facades): the camera at each perf position looking four ways, Miami built whole.
 // Measured MI3 at Ocean Drive on Low: 148 draws and 282k triangles at worst (west), ~20 of the draws and 96k of the
 // triangles the core city's merged meshes 5 km off, wholly past the far plane (small-cull.ts pastFar).
-test('low views: draws and triangles in real Miami', async ({ page }) => {
+// Give each location its own page and hang timeout. Eight directions on
+// one software renderer could hit the timeout during the last sample.
+const miamiViews: Record<string, { triangles: number; drawCalls: number; groups: Groups }> = {};
+for (const id of MIAMI_VIEWS) test('low views: draws and triangles in real Miami at ' + id, async ({ page }) => {
   test.setTimeout(600_000);
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   const { bytes } = await open(page, 'low');
   const viewport = page.viewportSize()!;
   const target = await game<number[]>(page, 'const c = g.renderer.domElement; return [innerWidth, innerHeight, c.width, c.height]');
-  // SwiftShader ran out of time rasterizing the 80 warm-up frames. Keep
+  // SwiftShader ran out of time rasterizing the warm-up frames. Keep
   // all ten per direction and the same aspect ratio. Restore the original
   // drawing buffer for shader completion and the entire measured window.
   const warm = { width: viewport.width / 2, height: viewport.height / 2 };
   await page.setViewportSize(warm);
   await settle(page, bytes);
   await game(page, 'g.hideTraffic = true; g.setTime(21.5)');
-  const views: Record<string, { triangles: number; drawCalls: number; groups: Groups }> = {};
-  for (const id of MIAMI_VIEWS) {
-    const place = PLACES.find((p) => p.id === id);
-    if (!place || place.x === undefined || place.z === undefined) throw new Error(`no place ${id}`);
-    const look = place.look ?? { x: place.x, z: place.z - 1 };
-    const yaw = Math.atan2(look.x - place.x, look.z - place.z);
-    for (const [k, turn] of ['ahead', 'left', 'behind', 'right'].entries()) {
-      const a = yaw + (k * Math.PI) / 2;
-      const view = [place.x, 3, place.z, place.x + Math.sin(a) * 25, 2, place.z + Math.cos(a) * 25];
-      await page.setViewportSize(warm);
-      await game(page, `g.view = ${JSON.stringify(view)}`);
-      // Miami's view comes in with the camera (its chunk and blockout data), then is built whole at once.
-      await expect.poll(() => game<boolean>(page, 'return g.buildMiami()'), { timeout: 120_000 }).toBe(true);
-      await page.evaluate(async () => { for (let i = 0; i < 10; i++) await new Promise((r) => requestAnimationFrame(() => r(null))); });
-      await page.waitForTimeout(2000);
-      await page.setViewportSize(viewport);
-      // Let the game's resize handler run before forcing shader builds.
-      await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
-      expect(await game<number[]>(page, 'const c = g.renderer.domElement; return [innerWidth, innerHeight, c.width, c.height]')).toEqual(target);
-      await game<void>(page, 'return g.buildView()');
-      const { worst, groups } = await worstFrameAndGroups(page, 1500);
-      expect(worst.drawCalls, `drawn view at ${id} ${turn}`).toBeGreaterThan(0);
-      expect(worst.triangles).toBeGreaterThan(0);
-      views[`${id} ${turn}`] = { triangles: worst.triangles, drawCalls: worst.drawCalls, groups };
-    }
+  const views: typeof miamiViews = {};
+  const place = PLACES.find((p) => p.id === id);
+  if (!place || place.x === undefined || place.z === undefined) throw new Error(`no place ${id}`);
+  const look = place.look ?? { x: place.x, z: place.z - 1 };
+  const yaw = Math.atan2(look.x - place.x, look.z - place.z);
+  for (const [k, turn] of ['ahead', 'left', 'behind', 'right'].entries()) {
+    const a = yaw + (k * Math.PI) / 2;
+    const view = [place.x, 3, place.z, place.x + Math.sin(a) * 25, 2, place.z + Math.cos(a) * 25];
+    await page.setViewportSize(warm);
+    await game(page, `g.view = ${JSON.stringify(view)}`);
+    // Miami's view comes in with the camera (its chunk and blockout data), then is built whole at once.
+    await expect.poll(() => game<boolean>(page, 'return g.buildMiami()'), { timeout: 120_000 }).toBe(true);
+    await page.evaluate(async () => { for (let i = 0; i < 10; i++) await new Promise((r) => requestAnimationFrame(() => r(null))); });
+    await page.waitForTimeout(2000);
+    await page.setViewportSize(viewport);
+    // Let the game's resize handler run before forcing shader builds.
+    await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
+    expect(await game<number[]>(page, 'const c = g.renderer.domElement; return [innerWidth, innerHeight, c.width, c.height]')).toEqual(target);
+    await game<void>(page, 'return g.buildView()');
+    const { worst, groups } = await worstFrameAndGroups(page, 1500);
+    expect(worst.drawCalls, `drawn view at ${id} ${turn}`).toBeGreaterThan(0);
+    expect(worst.triangles).toBeGreaterThan(0);
+    views[`${id} ${turn}`] = { triangles: worst.triangles, drawCalls: worst.drawCalls, groups };
   }
   await game(page, 'g.view = null');
-  results.miamiViews = views;
+  Object.assign(miamiViews, views);
+  results.miamiViews = miamiViews;
   expect(errors).toEqual([]);
   for (const [name, view] of Object.entries(views)) {
     expect(view.drawCalls, `draws from ${name}`).toBeLessThan(MAIN_DRAWS);

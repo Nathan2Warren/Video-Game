@@ -1,4 +1,4 @@
-import type { MiamiBlockout } from './blockout';
+import { prismRings, type MiamiBlockout } from './blockout';
 import { tileAt, tileKey } from './grid';
 import { miamiBaseY, MIAMI_GROUND_FIELD, type MiamiGroundField } from './ground';
 import { groundPending } from './ground-mesh';
@@ -7,6 +7,8 @@ import { MIAMI_HERO_IDS } from './heroes';
 import { LINCOLN_OPEN } from './lincoln-site';
 import { BAYFRONT_BUILDINGS } from './bayfront-ids';
 import { MIAMI_STATION_BUILDINGS } from './stations';
+import { SAIL_ID } from './sail-profile-data';
+import { sailSpans } from './sail-shell';
 
 /**
  * Real Miami's buildings as `Destruction` reads them (docs/miami/ARCHITECTURE.md §9, F6): which exist, where, how tall,
@@ -216,6 +218,14 @@ function makeSource(d: SourceData, field: MiamiGroundField | null): PolySource {
     return y;
   };
 
+  const prisms = (b: number): PolyPrism[] => {
+    if (d.ids[b] !== SAIL_ID) return blockoutPrisms(d, b);
+    const outline = prismRings(d, d.buildingPrism[b]!)[0]!;
+    // Retain the major setbacks on handover. Trim and railings leave with the intact facade.
+    return sailSpans(outline, true).filter((s) => !s.finish || s.finish === 'canopy').map((s) => ({
+      bottom: Math.max(0, s.from), top: s.top, rings: [s.ring],
+    }));
+  };
   return {
     count,
     ids: d.ids,
@@ -225,8 +235,8 @@ function makeSource(d: SourceData, field: MiamiGroundField | null): PolySource {
     top,
     near,
     distance: (b, x, z) => Math.sqrt(distance2(b, x, z)),
-    prisms: (b) => blockoutPrisms(d, b),
-    fracture: (b, firstId) => polyFracture(blockoutPrisms(d, b), { building: d.ids[b]!, firstId, baseY: baseY(b) }),
+    prisms,
+    fracture: (b, firstId) => polyFracture(prisms(b), { building: d.ids[b]!, firstId, baseY: baseY(b) }),
   };
 }
 

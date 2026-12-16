@@ -225,6 +225,11 @@ export class LincolnView {
     this.ranges.push({ mesh, sphere: target.boundingSphere!, distance });
   }
 
+  /** The district residency check counts the sign atlas even beyond the signs' draw distance. */
+  warmTextures(renderer: THREE.WebGPURenderer): void {
+    for (const item of this.owned) if (item instanceof THREE.Texture) renderer.initTexture(item);
+  }
+
   setNight(value: number): void { this.night.value = value; }
 
   update(camera: THREE.PerspectiveCamera): void {

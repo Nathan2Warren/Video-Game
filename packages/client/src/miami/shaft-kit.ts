@@ -3,6 +3,7 @@ import { prismCap, prismRings } from '@game/shared/miami-blockout-code';
 import { podiumHash, ringArea2, SHAFT_PARAPET_M, type RailLook, type ShaftFace, type ShaftSkin, type TowerEntry, type TowerShaft, type TowerUseName } from '@game/shared/miami-towers';
 import { activityFor, packUse, TowerUse } from '../skyline-towers';
 import { linear, podiumStyle } from './podium-kit';
+import { sailLoft } from './sail-loft';
 
 /**
  * The tower kit's shafts (MI8, #1385): skins every prism of a tower above its podium, from its TowerEntry's `shafts`
@@ -59,8 +60,20 @@ export function fitPitch(len: number, pitch: number): number {
 /** A prism to skin: its rings (outline first), where its walls start and end (m over the base), and its faces. */
 export interface ShaftPrism {
   rings: Pt[][];
-  /** The outline at the top where it differs from the foot (a tapering piece of a skyline type). Miami's prisms have none. */
+  /** Matched to the foot, vertex for vertex, on a tapering wall. */
   topRing?: Pt[];
+  /** A continuous facade across shorter stacked prisms. Interior joints have no roof. */
+  parapetAt?: number;
+  openTop?: boolean;
+  /** Explicit slab ownership and depths at the foot of a shaped storey. */
+  levels?: number[];
+  depths?: number[];
+  /** Optional balcony partitions, indexed by the vertex where each partition starts. */
+  dividers?: boolean[];
+  /** Smooth outline normals for a silvered ribbon, ordered like the foot and top rings. */
+  silvered?: { foot: number[][]; head: number[][] };
+  /** Solid trim has its own finish on the sides, underside and cap. */
+  finish?: string;
   from: number;
   top: number;
   /** A raised prism (not standing on a podium tier or the ground): it gets an underside. */
@@ -73,6 +86,7 @@ export interface ShaftPrism {
 export function shaftPrisms(d: MiamiBlockout, b: number, shaft: TowerShaft): ShaftPrism[] {
   const first = d.buildingPrism[b]!;
   const count = d.buildingPrism[b + 1]! - first;
+  if (shaft.loft) return sailLoft(prismRings(d, first)[0]!, shaft);
   const out: ShaftPrism[] = [];
   shaft.prisms.forEach(([k, from], i) => {
     if (k >= count) return;
@@ -230,6 +244,7 @@ export class ShaftBuilder {
     const roof = linear('#8f8e8a');
     const walled: ShaftStats['shafts'][number]['walls'] = [];
     prisms.forEach((pr, pi) => {
+      const trim = pr.finish ? packColour(pr.finish) : frame;
       for (const w of walls(pr)) {
         // What this face paints: the shaft's skin, a slab's end wall (punched), or a solid wall.
         const style = w.face === 'S' ? ShaftStyle.Solid : w.face === 'W' ? ShaftStyle.Punched : SKIN_STYLE[s.skin];
@@ -238,18 +253,23 @@ export class ShaftBuilder {
         const band = w.face === 'W' ? END_WALL.sillM : s.bandM;
         const depth = style === ShaftStyle.Punched ? (w.face === 'W' ? END_WALL.depthM : s.depthM) : deep ? s.depthM : 0;
         const fin = style === ShaftStyle.Fins && deep ? fitPitch(w.len, s.finM) : 0;
-        const aux = style === ShaftStyle.Ribbon ? (deep ? RAIL_CODE[s.rail] : 0) : fin;
+        // The sign of the glass rail code opts this face into the coating. Keep seven attributes.
+        const silver = pr.silvered && style === ShaftStyle.Ribbon && deep && s.rail === 'glass' ? pr.silvered : undefined;
+        const aux = silver ? -RAIL_CODE.glass : style === ShaftStyle.Ribbon ? (deep ? RAIL_CODE[s.rail] : 0) : fin;
         const seed = ((h % 9973) / 9973 + (pi * 31 + w.ring * 17 + w.i) * 0.0137) % 1;
         const l = [style, mullion, s.floorM, s.fromM];
-        const l2 = [band, depth, aux, pr.top];
-        const l3 = [seed, night, frame, spandrel];
+        const l2 = [band, depth, aux, pr.parapetAt ?? pr.top];
+        const left = deep && pr.depths ? [band, pr.depths[w.i]!, aux, l2[3]!] : l2;
+        const right = deep && pr.depths ? [band, pr.depths[(w.i + 1) % pr.depths.length]!, aux, l2[3]!] : l2;
+        const l3 = [seed, night, trim, spandrel];
         const n = [w.nx, 0, w.nz];
         const [u0, u1] = w.flip ? [w.len, 0] : [0, w.len];
         const v0 = this.a.vertices;
-        this.a.vertex(w.a[0], base + pr.from, w.a[1], n, u0, pr.from, glass, l, l2, l3);
-        this.a.vertex(w.b[0], base + pr.from, w.b[1], n, u1, pr.from, glass, l, l2, l3);
-        this.a.vertex(w.tb[0], base + pr.top, w.tb[1], n, u1, pr.top, glass, l, l2, l3);
-        this.a.vertex(w.ta[0], base + pr.top, w.ta[1], n, u0, pr.top, glass, l, l2, l3);
+        const j = silver ? (w.i + 1) % silver.foot.length : 0;
+        this.a.vertex(w.a[0], base + pr.from, w.a[1], silver?.foot[w.i] ?? n, u0, pr.from, glass, l, left, l3);
+        this.a.vertex(w.b[0], base + pr.from, w.b[1], silver?.foot[j] ?? n, u1, pr.from, glass, l, right, l3);
+        this.a.vertex(w.tb[0], base + pr.top, w.tb[1], silver?.head[j] ?? n, u1, pr.top, glass, l, right, l3);
+        this.a.vertex(w.ta[0], base + pr.top, w.ta[1], silver?.head[w.i] ?? n, u0, pr.top, glass, l, left, l3);
         // Front face towards the normal, as the massing winds its walls.
         const out = (w.b[1] - w.a[1]) * w.nx - (w.b[0] - w.a[0]) * w.nz > 0;
         if (out) this.a.idx.push(v0, v0 + 2, v0 + 1, v0, v0 + 3, v0 + 2);
@@ -258,13 +278,14 @@ export class ShaftBuilder {
       }
       // The roof, and the underside of a raised prism: plain, in world metres.
       const topRings = pr.topRing ? [pr.topRing, ...pr.rings.slice(1)] : pr.rings;
-      const caps: [number, number, Pt[][]][] = [[pr.top, 1, topRings]];
+      const caps: [number, number, Pt[][]][] = pr.openTop ? [] : [[pr.top, 1, topRings]];
+      const capColour = pr.finish ? linear(pr.finish) : roof;
       if (pr.raised) caps.push([pr.from, -1, pr.rings]);
       for (const [y, up, rings] of caps) {
         const cap = prismCap(rings as [number, number][][]);
         const v0 = this.a.vertices;
         const l = [up > 0 ? ShaftStyle.Roof : ShaftStyle.Solid, 0, s.floorM, s.fromM];
-        for (const [x, z] of cap.ring) this.a.vertex(x, base + y, z, [0, up, 0], x, z, roof, l, [0, 0, 0, y], [0, night, frame, frame]);
+        for (const [x, z] of cap.ring) this.a.vertex(x, base + y, z, [0, up, 0], x, z, capColour, l, [0, 0, 0, y], [0, night, trim, trim]);
         for (let t = 0; t < cap.tris.length; t += 3) {
           if (up > 0) this.a.idx.push(v0 + cap.tris[t]!, v0 + cap.tris[t + 1]!, v0 + cap.tris[t + 2]!);
           else this.a.idx.push(v0 + cap.tris[t]!, v0 + cap.tris[t + 2]!, v0 + cap.tris[t + 1]!);
@@ -339,6 +360,7 @@ export class ShaftDetailBuilder {
     const frame = linear(s.colours.frame);
     const D = s.depthM;
     for (const pr of prisms) {
+      if (pr.finish) continue;
       const ring = pr.rings[0]!;
       const n = ring.length;
       const edges = new Map([...walls(pr)].filter((w) => w.ring === 0).map((w) => [w.i, w]));
@@ -370,20 +392,22 @@ export class ShaftDetailBuilder {
       // Balconies: a slab at every floor line along each F face, mitred into the next where that is one too.
       const T = s.bandM;
       const paint = [...frame, T];
-      const kind = s.rail === 'solid' ? DetailKind.SolidFront : DetailKind.GlassFront;
-      const levels = slabLevels(s, pr.from, pr.top);
+      // Match the signed rail code used by the painted balcony beyond detail range.
+      const kind = s.rail === 'solid' ? DetailKind.SolidFront : pr.silvered ? -DetailKind.GlassFront : DetailKind.GlassFront;
+      const levels = pr.levels ?? slabLevels(s, pr.from, pr.top);
       if (!levels.length) continue;
       /** Where the slab's outer edge stands at vertex i of the ring, for the face leaving it (`next`) or reaching it. */
       const outer = (i: number, next: boolean): Pt => {
+        const depth = pr.depths?.[i % n] ?? D;
         const [p, q] = [edges.get((i + n - 1) % n), edges.get(i % n)];
         const own = next ? q! : p!;
         const [x, z] = ring[i % n]!;
         if (p && q && p.face === 'F' && q.face === 'F') {
           const dot = p.nx * q.nx + p.nz * q.nz;
-          const k = D / Math.max(1 / 3, 1 + dot);
+          const k = depth / Math.max(1 / 3, 1 + dot);
           return [x + (p.nx + q.nx) * k, z + (p.nz + q.nz) * k];
         }
-        return [x + own.nx * D, z + own.nz * D];
+        return [x + own.nx * depth, z + own.nz * depth];
       };
       for (const w of edges.values()) {
         if (w.face !== 'F') continue;
@@ -394,6 +418,12 @@ export class ShaftDetailBuilder {
           // The slab (its soffit's level: seen from below and from above) and its front: the edge, then the rail.
           this.quad([[w.a[0], y - T, w.a[1]], [w.b[0], y - T, w.b[1]], [ob[0], y - T, ob[1]], [oa[0], y - T, oa[1]]], [0, 1, 0], paint, DetailKind.Slab, 0, 0);
           this.quad([[oa[0], y - T, oa[1]], [ob[0], y - T, ob[1]], [ob[0], y + RAIL_M, ob[1]], [oa[0], y + RAIL_M, oa[1]]], nrm, paint, kind, 0, T + RAIL_M);
+          if (pr.dividers?.[w.i]) {
+            const [x, z] = w.a;
+            const end = base + pr.top - T;
+            const normal = [(w.b[0] - w.a[0]) / w.len, 0, (w.b[1] - w.a[1]) / w.len];
+            this.quad([[x, y, z], [oa[0], y, oa[1]], [oa[0], end, oa[1]], [x, end, z]], normal, paint, DetailKind.Fin, 0, 0);
+          }
           if (!this.opts.coarse) {
             // A run's open ends: the slab's edge and the rail's return.
             if (!isF(w.i - 1)) this.quad([[w.a[0], y - T, w.a[1]], [oa[0], y - T, oa[1]], [oa[0], y + RAIL_M, oa[1]], [w.a[0], y + RAIL_M, w.a[1]]], [-(w.b[0] - w.a[0]) / w.len, 0, -(w.b[1] - w.a[1]) / w.len], paint, kind, 0, T + RAIL_M);

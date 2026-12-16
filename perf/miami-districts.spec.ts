@@ -300,8 +300,10 @@ for (const tier of ['low', 'medium'] as const) {
           expect(baseline.present).toBe(true);
           expect(baseline.count).toBeGreaterThan(0);
           expect(baseline.labels).toContain('miami-owned/' + home + '/fixtures');
-          if (beach) expect(baseline.labels).toContain('miami-owned/south-beach/letters');
-          else expect(baseline.labels).toContain('miami-owned/brickell-downtown/market-lettering');
+          if (beach) {
+            expect(baseline.labels).toContain('miami-owned/south-beach/letters');
+            expect(baseline.labels).toContain('miami-owned/south-beach/lincoln');
+          } else expect(baseline.labels).toContain('miami-owned/brickell-downtown/market-lettering');
         }
       }
       expect(failures).toEqual([]);

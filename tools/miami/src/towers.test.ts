@@ -610,15 +610,18 @@ describe("real Miami's tower table (MI8, #1422)", () => {
       for (const f of SHAFT_PROV_FIELDS) {
         const p = shaftProvenance(s, f);
         expect(PROVENANCES, `${e.id} ${f}`).toContain(p);
-        seen.add(p!);
+        if (s.loft) {
+          expect(e.id).toBe('dt-w995059087');
+          expect(p === 'photo').toBe(['type', 'skin', 'rail'].includes(f));
+          expect(s.loftProvenance).toBe('estimated');
+        } else seen.add(p!);
       }
       expect(TOWER_TYPE_IDS, e.id).toContain(s.type);
       expect(TOWER_USES, e.id).toContain(s.use);
       expect(SHAFT_SKINS, e.id).toContain(s.skin);
       for (const f of s.faces) for (const c of f) expect(SHAFT_FACES, e.id).toContain(c);
     }
-    // Measured roofs, published storey counts and guesses are all there, and nothing claims a photograph: none was
-    // opened for this table (docs/miami/approximations.md).
+    // The ordinary shafts still have no photo claims (docs/miami/approximations.md).
     expect([...seen].sort()).toEqual(['estimated', 'measured', 'published']);
     // The record's own values reach the table with the record's provenance.
     const east = entry('brickell-city-centre').shafts!.find((s) => s.skin === 'fins')!;

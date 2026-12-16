@@ -1,4 +1,4 @@
-import { devices, expect, test, type Page } from './fixtures';
+import { devices, expect, test, type Browser, type Page } from './fixtures';
 
 import { cohort, strike } from '../perf/gore-scene';
 import { MessageType, zombieLook } from '../packages/shared/src';
@@ -99,9 +99,17 @@ test('touch selection survives blocked storage, Auto resolution, room entry and 
   await expect(select).toHaveValue('reduced');
 });
 
-// Both tabs use the same software renderer. Reserve it for the joining tab
-// through its first snapshots and cast warm-up, including joins from the menu.
-// The peer's socket continues to receive the live room state.
+// Isolate each client's graphics process. Compiling two skinned casts in
+// the same process can lose a WebGL context during the second player's join.
+// The browser fixture closes all launched peers, also on a failed test.
+async function peerBrowser(browser: Browser): Promise<Browser> {
+  const { launchOptions, headless, channel } = test.info().project.use;
+  return browser.browserType().launch({ ...launchOptions, headless, channel });
+}
+
+// Both processes still share the runner's CPU. Reserve it for the joining
+// client through its first snapshots and cast warm-up. The peer's socket
+// continues to receive the live room state.
 async function whileJoining(peer: Page | undefined, enter: () => Promise<void>) {
   const hold = (on: boolean) => peer?.evaluate(v => { (window as GameWindow).__game.holdFrames = v; }, on);
   await hold(true);
@@ -143,9 +151,9 @@ test('Off and Full see the same driver reaction, confirmed hit and movement. Ext
   });
   // A second bystander stays upright for the same wound fixture after the rejoin.
   const bystander = world.room.peds.post(8.5, 30, Math.PI, 0);
-  const open = async () => (await browser.newContext({ viewport: { width: 640, height: 400 }, deviceScaleFactor: 0.5 })).newPage();
-  const a = await open();
-  const b = await open();
+  const open = async (owner: Browser) => (await owner.newContext({ viewport: { width: 640, height: 400 }, deviceScaleFactor: 0.5 })).newPage();
+  const a = await open(browser);
+  const b = await open(await peerBrowser(browser));
   const errors: string[] = [];
   for (const page of [a, b]) page.on('pageerror', (e) => errors.push(e.message));
   try {
@@ -229,7 +237,8 @@ test('Off and Full see the same driver reaction, confirmed hit and movement. Ext
       return { hits: g.gore?.hits ?? 0, wounds: g.woundsOn(key).length, cuts: g.dismember?.cuts ?? null, severed: g.severed(key) };
     }, 'n' + target);
     expect(await effects(a)).toEqual({ hits: 0, wounds: 0, cuts: null, severed: [] });
-    expect((await effects(b)).wounds).toBeGreaterThan(0);
+    // Receipt of the room event can precede the first rendered wound.
+    await expect.poll(async () => (await effects(b)).wounds).toBeGreaterThan(0);
     const before = await a.evaluate(() => (window as GameWindow).__game.bufferTicks.latest);
     await a.evaluate(() => (window as GameWindow).__game.press('KeyW', true));
     await expect.poll(async () => {
@@ -289,9 +298,9 @@ test('preview and normal clients receive the same room event once and reset thei
     pedAt: { x: 6.5, z: 30, yaw: Math.PI }, dayStartHour: 14, dayLength: 0,
   });
   world.room.peds.post(8.5, 30, Math.PI, 0);
-  const open = async () => (await browser.newContext({ viewport: { width: 800, height: 450 }, deviceScaleFactor: 0.5 })).newPage();
-  const normal = await open();
-  const preview = await open();
+  const open = async (owner: Browser) => (await owner.newContext({ viewport: { width: 800, height: 450 }, deviceScaleFactor: 0.5 })).newPage();
+  const normal = await open(browser);
+  const preview = await open(await peerBrowser(browser));
   const errors: string[] = [];
   for (const page of [normal, preview]) page.on('pageerror', (e) => errors.push(e.message));
   try {
@@ -390,11 +399,17 @@ test('preview and normal clients receive the same room event once and reset thei
 // Script the same short sequence for both sockets. The live input test above also exercises
 // the server's own targeting, collision, glass and HUD paths without any scripted snapshots.
 for (const other of ['off', 'extreme']) test('Full and ' + other + ' agree through a conversion, crawl, fall and respawn', async ({ browser, request }) => {
-  test.setTimeout(360_000);
+  // A cold software renderer can spend more than three minutes compiling
+  // the first Medium frame. The two clients join in sequence.
+  const timeout = 480_000;
+  test.setTimeout(timeout);
   // The browser CI job can run with source models and no built audio manifest.
   const recordings = await request.get(home + 'game-assets/manifest.json').then(r => r.json()).then(data => !!data.audio).catch(() => false);
   const { startGameServer } = await import('../packages/server/src/game-server');
   const world = await startGameServer({
+    // The room is scripted before either browser joins. A cold start can outlast
+    // the default idle limit and leave the clients in a new room without the cast.
+    roomIdleMs: timeout,
     host: '127.0.0.1', port: 0, spawn: { x: 6.5, z: 36, yaw: 0 },
     carAt: { x: 1, z: 30, yaw: 0, driver: 1 }, dayStartHour: 14, dayLength: 0,
   });
@@ -407,6 +422,10 @@ for (const other of ['off', 'extreme']) test('Full and ' + other + ' agree throu
     mire!.crawl = true;
     // Keep AI out of the fixture. The room still publishes the real codec and role feed.
     room.room.snapshotPeds = () => actors;
+    // Ambient NPCs can occupy the first event in a snapshot and exhaust
+    // the audio budget. Only the two players belong to this recording.
+    const takeShots = room.room.combat.takeShots.bind(room.room.combat);
+    room.room.combat.takeShots = () => takeShots().filter(shot => room.room.players.has(shot.shooter));
     room.room.zombies.flushInfected = (ids, send) => {
       for (const id of ids) send(id, { type: MessageType.InfectedState, infected: [
         { id: mire!.id, strain: 'mire', action: 'idle', until: 0, victim: 0, aim: 0 },
@@ -414,12 +433,19 @@ for (const other of ['off', 'extreme']) test('Full and ' + other + ' agree throu
     };
     const errors: string[] = [];
     const open = async (setting: string, peer?: Page) => {
-      const page = await (await browser.newContext({ viewport: { width: 640, height: 400 }, deviceScaleFactor: 0.5 })).newPage();
+      const owner = peer ? await peerBrowser(browser) : browser;
+      const page = await (await owner.newContext({ viewport: { width: 640, height: 400 }, deviceScaleFactor: 0.5 })).newPage();
       clients.push(page);
       page.on('pageerror', error => errors.push(error.message));
       await whileJoining(peer, async () => {
         await page.goto(home + '?room=zombies-1&quality=medium&webgl&damagePreview=1&gore=' + setting + '&server=' + encodeURIComponent(world.url));
-        await ready(page);
+        // Wait for the live socket and cast in the same document. Poll on
+        // a timer while shader compilation is stalling animation frames.
+        await page.waitForFunction(() => {
+          const g = (window as GameWindow).__game;
+          return g?.snapshots > 5 && g.pedsWarm && g.room === 'zombies-1' && g.peds.some(p => p.id === 31003);
+        }, undefined, { polling: 250, timeout: 240_000 });
+        expect(world.rooms.slots.get('zombies-1') === room, 'the client joined the scripted room').toBe(true);
         await page.keyboard.press('Shift');
         await page.evaluate(() => {
           const g = (window as GameWindow).__game;
@@ -433,10 +459,6 @@ for (const other of ['off', 'extreme']) test('Full and ' + other + ' agree throu
           });
           watch.observe(marker, { attributes: true, attributeFilter: ['class'] });
         });
-        await page.waitForFunction(() => {
-          const g = (window as GameWindow).__game;
-          return g.pedsWarm && g.room === 'zombies-1' && g.peds.some(p => p.id === 31003);
-        }, undefined, { timeout: 60_000 });
       });
       return page;
     };
@@ -506,7 +528,7 @@ for (const other of ['off', 'extreme']) test('Full and ' + other + ' agree throu
     for (const p of graphic) await expect.poll(async () => (await read(p)).injuries.sort(), { timeout: 20000 }).toEqual(['Lcalf', 'Rcalf']);
     if (other === 'extreme') await expect.poll(async () => (await read(b)).state.spills?.loose, { timeout: 30000 }).toBe(1);
     const [full, peer] = await Promise.all([read(a), read(b)]);
-    // Ambient NPC shots may predate the second join. Compare every raw hit in the recording.
+    // Compare every raw hit on the scripted actor in both recordings.
     const recorded = full.hits.filter(h => h.target === victim!.id);
     expect(recorded).toHaveLength(8);
     expect(recorded.map(hit => hit.shooter)).toEqual(ids.flatMap(id => Array(4).fill(id)));
