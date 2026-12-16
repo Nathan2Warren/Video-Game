@@ -6,6 +6,7 @@ import { BAYFRONT_BUILDINGS } from '@game/shared/miami-bayfront';
 import { MIAMI_STATION_BUILDINGS } from '@game/shared/miami-stations';
 import { blockoutTiles, MASSING_FOOT, prismCap, prismRings } from '@game/shared/miami-blockout-code';
 import { boxDistance2, groundFieldTouches, isMiamiHero, miamiBaseY, miamiGroundY, MIAMI_GROUND_FIELD, MIAMI_TILE_SLACK, squareIndex, tileKey, TileResidency, type MiamiBlockout, type MiamiGroundField, type TileBox } from '@game/shared';
+import { freedomTower, FREEDOM_TOWER_ID } from './freedom-tower';
 import { curvedRows, inRing, roundRing, SAND_FRINGE, sandFringe } from './smooth-outline';
 
 /**
@@ -433,6 +434,12 @@ export class MiamiBlockoutView {
       const tone = massingTone(id, tallest);
       // Its base on Miami's ground (ground.ts miamiBaseY): the prisms' heights are over it, as its collider's are.
       const base = miamiBaseY(d, b, this.field);
+      // A landmark drawn in full in the massing (its collider stays its prisms): freed and cut with it, no draw of its own.
+      if (id === FREEDOM_TOWER_ID) {
+        freedomTower(a, d, b, base);
+        runs.set(b, [first, a.idx.length - first]);
+        continue;
+      }
       for (let p = d.buildingPrism[b]!; p < d.buildingPrism[b + 1]!; p++) {
         // A prism a kit draws (a tower's podium) is left out; a shaft standing in one starts at its roof, with no
         // underside (it sits on the kit's roof there).
