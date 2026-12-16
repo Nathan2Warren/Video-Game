@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { COURT, COURT_STATE_TYPE, CourtEvent, CourtPhase, DUNK_LANDING, DUNK_RELEASE, HOOP, HoopShot, PASS_WINDUP, ResultFlag, TICK_DT, type CourtStateMessage } from '@game/shared';
 import { bounceAt, bounceY, contestLabel, courtNews, courtPrompt, courtStatus, DRIBBLE, dribblePhase, DUNK_CLIP, guarding, heldBall, Hoops, liftFor, PASS_CLIP } from './hoops';
 
@@ -27,7 +27,7 @@ const base = (over: Partial<CourtStateMessage> = {}): CourtStateMessage => ({
 /** Just enough DOM for the overlay the Hoops class builds (the tests here use its game logic, not its HUD). */
 function stubDocument(): void {
   const el = (): unknown => ({ style: {}, className: '', textContent: '', append() {}, remove() {}, classList: { toggle() {} } });
-  (globalThis as { document?: unknown }).document ??= { createElement: el, head: { append() {} }, body: { append() {} } };
+  vi.stubGlobal('document', { createElement: el, head: { append() {} }, body: { append() {} } });
 }
 
 /** A player (7) on Tide with their regulars Andre (1001) and Jules (1002). */
@@ -38,6 +38,8 @@ const shotOf = (over: Partial<NonNullable<CourtStateMessage['shot']>> = {}): Non
 });
 
 describe('basketball overlay', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
   it('offers a game on the court with a free slot, and says how to play from where you are in it', () => {
     expect(courtPrompt(base(), 7, COURT.x, COURT.z, true, false)).toBe('Press E to play 3-on-3 basketball');
     expect(courtPrompt(base(), 7, COURT.x, COURT.z, true, true)).toBe('Tap PLAY to play 3-on-3 basketball');

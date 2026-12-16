@@ -67,6 +67,7 @@ export function oceanDriveStreetInput(items: readonly Item[] = readLocal<{ items
       // A mapped crosswalk across its mouth: a crossing whose middle is on the cross street within 15 m.
       let mouth: number | null = null;
       let across: number | null = null;
+      let acrossSlope = 0;
       const s = line.project(p[0], p[1]).s;
       const [tx, tz] = (() => {
         const a = line.at(Math.max(0, s - 0.5));
@@ -84,7 +85,12 @@ export function oceanDriveStreetInput(items: readonly Item[] = readLocal<{ items
         const [wx, wz] = [b[0] - a[0], b[1] - a[1]];
         const across1 = Math.abs(wx * tx + wz * tz) / (Math.hypot(wx, wz) || 1) < 0.4;
         const pr = line.project(mx, mz);
-        if (across1 && Math.abs(pr.u) < 8 && Math.abs(pr.s - s) < 20 && Math.abs(pr.s - s) > it.widthM / 2) across = r2(pr.s - s);
+        if (across1 && Math.abs(pr.u) < 8 && Math.abs(pr.s - s) < 20 && Math.abs(pr.s - s) > it.widthM / 2) {
+          // The diagonal at the north end reaches the separator well south of the crossing midpoint.
+          // Measure its intercept at the road centre and the shift along the road for each metre across.
+          acrossSlope = s < 4 ? r3((wx * tx + wz * tz) / (wz * tx - wx * tz)) : 0;
+          across = r2(pr.s - s - pr.u * acrossSlope);
+        }
       }
       junctions.push({
         name: it.name ?? `${it.class}${it.subclass ? `/${it.subclass}` : ''}`,
@@ -92,6 +98,7 @@ export function oceanDriveStreetInput(items: readonly Item[] = readLocal<{ items
         approach: toward === null ? 'half' : toward ? 'all' : 'none',
         mouth: mouth === null ? null : r2(mouth),
         across,
+        ...(acrossSlope ? { acrossSlope } : {}),
       });
     }
   }

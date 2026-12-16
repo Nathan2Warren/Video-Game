@@ -11,12 +11,16 @@ import { OCEAN_DRIVE_BLOCKS } from '../../../packages/shared/src/world/miami/oce
 import { decodeBlockout } from '../../../packages/shared/src/world/miami/blockout';
 import { MIAMI_BLOCKOUT_DATA } from '../../../packages/shared/src/world/miami/blockout-data';
 import { heroKeepOut } from '../../../packages/shared/src/world/miami/hero-solids';
-import { bikeSymbol, OCEAN_DRIVE_SECTION, OD_GREEN, OD_WHITE, OdLine, oceanDriveKerbOffset, oceanDriveStreet, oceanDriveWestClearance, oceanDriveWestKerbAt, odSpans } from '../../../packages/shared/src/world/miami/ocean-drive-street';
+import { bikeSymbol, OCEAN_DRIVE_SECTION, OD_GREEN, OD_WHITE, OdLine, oceanDriveKerbOffset, oceanDriveParkLandings, oceanDriveStreet, oceanDriveWestClearance, oceanDriveWestKerbAt, odSpans } from '../../../packages/shared/src/world/miami/ocean-drive-street';
 import { OCEAN_DRIVE_STREET_INPUT } from '../../../packages/shared/src/world/miami/ocean-drive-street-data';
-import { MIAMI_FURNITURE_KINDS } from '../../../packages/shared/src/world/miami/street-furniture';
-import { Footprints } from '../../../packages/shared/src/world/miami/street-lights';
+import { furnitureRect, MIAMI_FURNITURE_KINDS, MIAMI_FURNITURE_LANDING_CLEAR, MIAMI_FURNITURE_SPACING, MIAMI_FURNITURE_SPECS, rectDistance, rectsOverlap, segDistance } from '../../../packages/shared/src/world/miami/street-furniture';
+import { Footprints, MIAMI_LAMP_SPECS, MIAMI_LAMP_TYPES } from '../../../packages/shared/src/world/miami/street-lights';
+import { MIAMI_TRUNK_RADIUS } from '../../../packages/shared/src/world/miami/street-trees';
 import { formatOceanDriveStreet, OD_STREET_DATA_FILE, oceanDriveStreetInput } from './ocean-drive-street';
 import { readLocal } from './data';
+import type { StreetFurniturePosesDoc } from './street-furniture';
+import type { StreetLightsDoc } from './street-lights';
+import type { StreetTreesDoc } from './street-trees';
 
 const input = oceanDriveStreetInput();
 const layout = oceanDriveStreet(input);
@@ -39,7 +43,7 @@ const inQuad = (q: readonly number[], at: number, x: number, z: number): boolean
   }
   return true;
 };
-const westJoins = input.junctions.map((j) => ({ j, s: line.project(j.x, j.z).s })).filter(({ j, s }) => s > 4 && s < line.length - 4 && j.dx < 0);
+const westJoins = input.junctions.map((j) => ({ j, s: line.project(j.x, j.z).s })).filter(({ j, s }) => s < line.length - 4 && j.dx < 0);
 
 describe('Ocean Drive street finish (#1451)', () => {
   it('ships the inputs the generator makes', () => {
@@ -53,14 +57,14 @@ describe('Ocean Drive street finish (#1451)', () => {
     expect(input.cycle[0]).toBeLessThan(5);
     // To just short of 6th Street's corner (the block south of it bends into 5th Street).
     expect(input.cycle[1]).toBeGreaterThan(line.project(21.91, -100.64).s + 30);
-    expect(westJoins.map((k) => k.j.name)).toEqual(['14th Street', '13th Street', '12th Street', '11th Street', '10th Street', '9th Street', '8th Street', '7th Street', '6th Street']);
+    expect(westJoins.map((k) => k.j.name)).toEqual(['14th Place', '14th Street', '13th Street', '12th Street', '11th Street', '10th Street', '9th Street', '8th Street', '7th Street', '6th Street']);
   });
 
   it('marks kerb parking in every one-way block, clear of each cross street and crossing by 6 m', () => {
     const at = [] as number[];
     for (let i = 0; i < layout.bays.length; i += 3) at.push(line.project(layout.bays[i]!, layout.bays[i + 1]!).s);
     // Every block from 6th Street north has bays (between its two cross streets).
-    const stations = [0, ...westJoins.map((k) => k.s)];
+    const stations = westJoins.map((k) => k.s);
     for (let b = 0; b + 1 < stations.length; b++) expect(at.some((s) => s > stations[b]! && s < stations[b + 1]!), `block ${b}`).toBe(true);
     for (const s of at) {
       for (const { j, s: sj } of westJoins) expect(Math.abs(s - sj)).toBeGreaterThan(j.width / 2 + S.parkingClear + S.bay / 2 - 0.01);
@@ -94,6 +98,49 @@ describe('Ocean Drive street finish (#1451)', () => {
     expect(layout.crossings.length / 2).toBe(westJoins.length * 2);
     const toward = westJoins.filter(({ j }) => j.approach !== 'none').length;
     expect(layout.stops.length / 2).toBe(toward);
+  });
+
+  it('keeps furniture clear of the ten painted crossings all the way onto the Lummus sidewalk (#1446)', () => {
+    const items = readLocal<StreetFurniturePosesDoc>('street-furniture-poses.json').items;
+    const blocked: string[] = [];
+    const landings = oceanDriveParkLandings();
+    expect(landings).toHaveLength(10);
+    for (const [wx, wz] of landings) {
+      const { x: a, z: b } = miamiToLocal(wx, wz);
+      for (const [x, z, yaw, id] of items) {
+        if (Math.hypot(x - a, z - b) > 10) continue;
+        const kind = MIAMI_FURNITURE_KINDS[id]!;
+        const { halfX, halfZ } = MIAMI_FURNITURE_SPECS[kind];
+        const d = rectDistance(furnitureRect(x, z, yaw, halfX, halfZ), a, b);
+        // Poses are rounded to the nearest centimetre.
+        if (d < MIAMI_FURNITURE_LANDING_CLEAR - 0.01) blocked.push(`${kind} at ${x}, ${z} leaves ${d.toFixed(2)} m`);
+      }
+    }
+    expect(blocked).toEqual([]);
+  });
+
+  it('follows the mapped 14th Place crossing through the separator and the two-way cycle lane', () => {
+    const streets = readLocal<{ items: { osm: string; points: [number, number][] }[] }>('streets.json').items;
+    const way = streets.find(w => w.osm === 'w1044493567')!.points;
+    const [ax, az] = way[0]!, [bx, bz] = way.at(-1)!;
+    const gap = (x: number, z: number) => segDistance(x, z, ax, az, bx, bz);
+    // The bars stay parallel to traffic, but their centres should follow the diagonal all the way across.
+    const bars = [];
+    for (let i = 0; i < layout.paint.length; i += 10) {
+      if (layout.paint[i] !== OD_WHITE || layout.paint[i + 1] !== 2) continue;
+      const x = (layout.paint[i + 2]! + layout.paint[i + 6]!) / 2;
+      const z = (layout.paint[i + 3]! + layout.paint[i + 7]!) / 2;
+      if (line.project(x, z).s < 14 && gap(x, z) < 0.1) bars.push(line.project(x, z).u);
+    }
+    expect(bars).toHaveLength(9);
+    expect(Math.max(...bars) + 0.3).toBeGreaterThan(S.westKerb - 0.6);
+    expect(Math.min(...bars) - 0.3).toBeLessThan(S.eastKerb + 0.6);
+    for (let i = 0; i < layout.islands.length; i += 2) {
+      expect(gap(layout.islands[i]!, layout.islands[i + 1]!)).toBeGreaterThan(1.5);
+    }
+    for (let i = 0; i < layout.bays.length; i += 3) {
+      expect(gap(layout.bays[i]!, layout.bays[i + 1]!)).toBeGreaterThan(S.parkingClear + S.bay / 2);
+    }
   });
 
   it('leaves the separator open at every crossing', () => {
@@ -133,6 +180,52 @@ describe('Ocean Drive street finish (#1451)', () => {
       parkSide++;
     }
     expect(parkSide).toBeGreaterThan(30);
+  });
+
+  it('keeps the full cycle lane clear of furniture footprints, posts and trunks through both ends', () => {
+    // The same quads as the green paint, extended to include both edge lines. Projecting the
+    // centre alone misses overhangs and clamps items beyond the lane to its first or last point.
+    const lane = line.band(...input.cycle, S.eastKerb, S.islandEast);
+    const items = readLocal<StreetFurniturePosesDoc>('street-furniture-poses.json').items;
+    const lamps = readLocal<StreetLightsDoc>('street-lights.json').lamps;
+    const trees = readLocal<StreetTreesDoc>('street-trees.json').trees;
+    const conflicts = new Set<string>();
+    for (let i = 0; i < lane.length; i += 8) {
+      const edges = [0, 2, 4, 6].map(k => {
+        const ax = lane[i + k]!, az = lane[i + k + 1]!;
+        const bx = lane[i + (k + 2) % 8]!, bz = lane[i + (k + 3) % 8]!;
+        const edge = furnitureRect((ax + bx) / 2, (az + bz) / 2, Math.atan2(az - bz, bx - ax), Math.hypot(bx - ax, bz - az) / 2, 0);
+        return { ax, az, bx, bz, edge };
+      });
+      const west = Math.min(...edges.map(e => e.ax)), east = Math.max(...edges.map(e => e.ax));
+      const north = Math.min(...edges.map(e => e.az)), south = Math.max(...edges.map(e => e.az));
+      const near = (x: number, z: number, r: number) => x + r >= west && x - r <= east && z + r >= north && z - r <= south;
+      for (const [x, z, yaw, id] of items) {
+        const kind = MIAMI_FURNITURE_KINDS[id]!;
+        const { halfX, halfZ } = MIAMI_FURNITURE_SPECS[kind];
+        if (!near(x, z, halfX + halfZ)) continue;
+        const item = furnitureRect(x, z, yaw, halfX, halfZ);
+        if (inQuad(lane, i, x, z) || edges.some(e => rectsOverlap(item, e.edge))) conflicts.add(`${kind} at ${x},${z}`);
+      }
+      const overlaps = (x: number, z: number, r: number) => r > 0 && near(x, z, r) &&
+        (inQuad(lane, i, x, z) || edges.some(e => segDistance(x, z, e.ax, e.az, e.bx, e.bz) < r));
+      for (const [x, z, , type] of lamps) {
+        if (overlaps(x, z, MIAMI_LAMP_SPECS[MIAMI_LAMP_TYPES[type]!].radius)) conflicts.add(`lamp at ${x},${z}`);
+      }
+      for (const [x, z, , , , , , , solid] of trees) {
+        if (solid && overlaps(x, z, MIAMI_TRUNK_RADIUS)) conflicts.add(`trunk at ${x},${z}`);
+      }
+    }
+    expect([...conflicts]).toEqual([]);
+  });
+
+  it('retains hydrants at 10th Street and the adjoining Lummus service entrance', () => {
+    const items = readLocal<StreetFurniturePosesDoc>('street-furniture-poses.json').items;
+    const hydrants = items.filter(row => MIAMI_FURNITURE_KINDS[row[3]] === 'hydrant');
+    for (const name of ['10th Street', 'service']) {
+      const j = input.junctions.find(j => j.name === name)!;
+      expect(hydrants.some(([x, z]) => Math.hypot(x - j.x, z - j.z) <= MIAMI_FURNITURE_SPACING.hydrantJunction), name).toBe(true);
+    }
   });
 
   it('lays the roadway at its real width: kerb parking and one wide lane west of the separator', () => {

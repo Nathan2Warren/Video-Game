@@ -6,7 +6,7 @@ import { MiamiFurnitureIndex, type MiamiCompassSide, type MiamiFurnitureSection,
 import { miamiToWorld } from './frame';
 import { tileAt, tileKey } from './grid';
 import { OCEAN_DRIVE_BLOCKS } from './ocean-drive';
-import { OCEAN_DRIVE_SECTION, oceanDriveKerbOffset, oceanDriveWestClearance } from './ocean-drive-street';
+import { OCEAN_DRIVE_SECTION, oceanDriveCycleBand, oceanDriveKerbOffset, oceanDriveParkLandings, oceanDriveWestClearance } from './ocean-drive-street';
 import { NORTH_BEACHWALK_OSM, northBeachwalkClearance } from './street-lights';
 
 /**
@@ -631,6 +631,8 @@ export function miamiFurniturePoses(input: MiamiFurnitureInput): MiamiFurnitureL
   const arms = new Map<number, { n: number; x: number; z: number; w: number; list: { street: MiamiFurnitureStreet; s: number; out: 1 | -1 }[] }>();
   const driveways = new SegGrid(8);
   const landings = new PointGrid(8);
+  // The park-side kerb is beyond the two-way cycle lane. Some painted crossings have no mapped endpoint there.
+  for (const [x, z] of oceanDriveParkLandings()) landings.add(x, z);
   for (const s of input.streets) {
     if (s.points.length < 2) continue;
     const line = new Line(s.points);
@@ -700,6 +702,18 @@ export function miamiFurniturePoses(input: MiamiFurnitureInput): MiamiFurnitureL
   const groundY = input.groundY ?? (() => MIAMI_GROUND_DATUM);
   // The paths other tickets dress (the Beachwalk, #1446): no item of any street stands on them.
   const excludedPaths = new SegGrid(16);
+  // A side street can place its own furniture across the lane at a junction. Follow
+  // the painted route through those junctions, including the park drive at 10th.
+  const cycle = oceanDriveCycleBand();
+  const halfCycle = (OCEAN_DRIVE_SECTION.islandEast - OCEAN_DRIVE_SECTION.eastKerb) / 2 + CARRIAGEWAY_MARGIN;
+  for (let i = 0; i < cycle.length; i += 8) {
+    // Midpoints of the two ends of each quad, including the mitres at bends.
+    excludedPaths.add(
+      (cycle[i]! + cycle[i + 6]!) / 2, (cycle[i + 1]! + cycle[i + 7]!) / 2,
+      (cycle[i + 2]! + cycle[i + 4]!) / 2, (cycle[i + 3]! + cycle[i + 5]!) / 2,
+      halfCycle, halfCycle,
+    );
+  }
   const northClear = northBeachwalkClearance(input.streets);
   for (const section of furniture.sections) {
     if (!MIAMI_FURNITURE_EXCLUDED_SECTIONS.has(section.id)) continue;

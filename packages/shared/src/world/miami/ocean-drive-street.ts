@@ -80,6 +80,8 @@ export interface OceanDriveJunction {
   readonly mouth: number | null;
   /** A mapped crosswalk across Ocean Drive beside it: its offset along Ocean Drive's travel from the junction (m), or null. */
   readonly across: number | null;
+  /** At the one-way entrance, change in longitudinal station per metre to the right across the carriageway. */
+  readonly acrossSlope?: number;
 }
 
 export interface OceanDriveStreetInput {
@@ -260,6 +262,46 @@ export function bikeSymbol(): number[][] {
 }
 const SYMBOL = bikeSymbol();
 
+function eastKerbAt(s: number, [start, end]: OceanDriveStreetInput['cycle']): number {
+  return s > start && s < end ? OCEAN_DRIVE_SECTION.eastKerb : -OCEAN_DRIVE_SECTION.mappedHalf;
+}
+
+function junctions(input: OceanDriveStreetInput, line: OdLine) {
+  // Each junction's place along the road and side: west (the cross streets) or east (the park's service road).
+  const joins = input.junctions.map((j) => {
+    const { s } = line.project(j.x, j.z);
+    const [tx, tz] = (() => {
+      const a = line.at(Math.max(0, s - 0.5));
+      const b = line.at(Math.min(line.length, s + 0.5));
+      const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+      return [(b[0] - a[0]) / l, (b[1] - a[1]) / l];
+    })();
+    const west = j.dx * -tz + j.dz * tx > 0;
+    return { j, s, west, half: j.width / 2 };
+  // The road changes direction rules at 14th Place. Both crossings are mapped there, even though the
+  // junction itself is the first point. Do not infer crossings on the unmapped bends into 5th.
+  }).filter(k => k.s < line.length - 4 && (k.s > 4 || (k.west && k.j.across !== null && k.j.mouth !== null)));
+
+  // Crosswalks across Ocean Drive: one at each west junction, on its mapped side or the north (upstream) side.
+  const across = joins.filter((k) => k.west).map((k) => {
+    const off = k.j.across ?? -(k.half + 1.5 + 1.0);
+    const s = k.s + off;
+    return { s, slope: k.j.acrossSlope ?? 0 };
+  });
+  return { joins, across };
+}
+
+/** World-space landings on the Lummus side, including the crossings inferred between mapped ones. */
+export function oceanDriveParkLandings(): OdXZ[] {
+  const input = OCEAN_DRIVE_STREET_INPUT;
+  const line = new OdLine(input.oneWay);
+  return junctions(input, line).across.map(({ s, slope }) => {
+    const u = eastKerbAt(s, input.cycle);
+    const { x, z } = miamiToWorld(...line.at(s + u * slope, u));
+    return [x, z];
+  });
+}
+
 export function oceanDriveStreet(input: OceanDriveStreetInput): OceanDriveStreet {
   const S = OCEAN_DRIVE_SECTION;
   const asphalt: number[] = [];
@@ -275,25 +317,13 @@ export function oceanDriveStreet(input: OceanDriveStreetInput): OceanDriveStreet
   const line = new OdLine(input.oneWay);
   const [c0, c1] = input.cycle;
 
-  // Each junction's place along the road and side: west (the cross streets) or east (the park's service road).
-  const joins = input.junctions.map((j) => {
-    const { s } = line.project(j.x, j.z);
-    const [tx, tz] = (() => {
-      const a = line.at(Math.max(0, s - 0.5));
-      const b = line.at(Math.min(line.length, s + 0.5));
-      const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
-      return [(b[0] - a[0]) / l, (b[1] - a[1]) / l];
-    })();
-    const west = j.dx * -tz + j.dz * tx > 0;
-    return { j, s, west, half: j.width / 2 };
-  }).filter((k) => k.s > 4 && k.s < line.length - 4);
-
-  // Crosswalks across Ocean Drive: one at each west junction, on its mapped side or the north (upstream) side.
-  const across = joins.filter((k) => k.west).map((k) => {
-    const off = k.j.across ?? -(k.half + 1.5 + 1.0);
-    return k.s + off;
+  const { joins, across } = junctions(input, line);
+  // Reserve the full diagonal so neither the separator nor the parking ticks cut through the walk.
+  const acrossCut = across.map(({ s, slope }) => {
+    const east = s + slope * eastKerbAt(s, input.cycle);
+    const west = s + slope * oceanDriveWestKerbAt(s, c1);
+    return [Math.min(east, west) - BAR_LONG / 2 - 0.4, Math.max(east, west) + BAR_LONG / 2 + 0.4] as const;
   });
-  const acrossCut = across.map((s) => [s - BAR_LONG / 2 - 0.4, s + BAR_LONG / 2 + 0.4] as const);
   const eastCut = joins.filter((k) => !k.west).map((k) => [k.s - k.half - 1, k.s + k.half + 1] as const);
 
   // The carriageway kerb to kerb along the cycle lane's run: the widening each side of the mapped 5 m road, and the
@@ -378,16 +408,18 @@ export function oceanDriveStreet(input: OceanDriveStreetInput): OceanDriveStreet
   }
 
   // Crosswalks across Ocean Drive, kerb to kerb (over the cycle lane too).
-  for (const s of across) {
-    const [u0, u1] = [S.eastKerb + 0.1, kerbAt(s) - 0.1];
-    const east = s > c0 && s < c1 ? u0 : -2.4;
+  for (const { s, slope } of across) {
+    const u1 = kerbAt(s) - 0.1;
+    const east = eastKerbAt(s, input.cycle) + 0.1;
     const n = Math.floor((u1 - east + BAR) / (2 * BAR));
     const first = (east + u1) / 2 - ((n - 1) * 2 * BAR) / 2;
     for (let i = 0; i < n; i++) {
       const u = first + i * 2 * BAR;
-      quads(OD_WHITE, 2, line.band(s - BAR_LONG / 2, s + BAR_LONG / 2, u - BAR / 2, u + BAR / 2));
+      const centre = s + u * slope;
+      quads(OD_WHITE, 2, line.band(centre - BAR_LONG / 2, centre + BAR_LONG / 2, u - BAR / 2, u + BAR / 2));
     }
-    crossings.push(...line.at(s, (east + u1) / 2));
+    const mid = (east + u1) / 2;
+    crossings.push(...line.at(s + mid * slope, mid));
   }
 
   // Each west cross street: a crosswalk across its mouth (mapped, or on the sidewalk's line) and a stop bar behind it.
@@ -457,6 +489,12 @@ const placedLine = (): NonNullable<typeof placed> => {
   placed = { line: new OdLine(pts), west: Math.min(...xs) - 20, east: Math.max(...xs) + 20, north: Math.min(...zs) - 20, south: Math.max(...zs) + 20 };
   return placed;
 };
+
+/** The full two-way cycle lane in world metres, including both edge lines. Same bends and endpoints as the paint. */
+export function oceanDriveCycleBand(): number[] {
+  const [start, end] = OCEAN_DRIVE_STREET_INPUT.cycle;
+  return placedLine().line.band(start, end, OCEAN_DRIVE_SECTION.eastKerb, OCEAN_DRIVE_SECTION.islandEast);
+}
 
 /**
  * How far the world point (x, z) stands west of Ocean Drive's west kerb on the one-way blocks (m): negative on the

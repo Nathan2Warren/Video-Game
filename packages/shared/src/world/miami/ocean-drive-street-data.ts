@@ -6,7 +6,7 @@ export const OCEAN_DRIVE_STREET_INPUT: OceanDriveStreetInput = {
   oneWay: [[230.05, -1335.76], [230.21, -1321.62], [209.32, -1163.53], [190.91, -1027.39], [172.52, -889.05], [149.57, -769.46], [123.66, -634.61], [98.25, -500.11], [72.42, -365.36], [46.6, -230.68], [21.91, -100.64], [12.48, -59.83], [3.79, -42.45], [-0.74, -17.25], [-3.75, -12.78], [-6.91, -9.3], [-11.27, -6.89], [-16.87, -4.93], [-26.43, -3.82]],
   cycle: [0, 1299.49],
   junctions: [
-    {name: '14th Place', x: 230.05, z: -1335.76, dx: -1, dz: 0.02, width: 3.5, approach: 'all', mouth: 6.79, across: 6.09},
+    {name: '14th Place', x: 230.05, z: -1335.76, dx: -1, dz: 0.02, width: 3.5, approach: 'all', mouth: 6.79, across: 6.24, acrossSlope: -0.347},
     {name: '14th Street', x: 209.32, z: -1163.53, dx: -0.991, dz: -0.133, width: 7, approach: 'half', mouth: 5.86, across: -7.57},
     {name: '13th Street', x: 190.91, z: -1027.39, dx: -0.992, dz: -0.127, width: 7, approach: 'half', mouth: 5.14, across: -7.57},
     {name: '12th Street', x: 172.52, z: -889.05, dx: -0.988, dz: -0.157, width: 7, approach: 'half', mouth: 6.31, across: null},
