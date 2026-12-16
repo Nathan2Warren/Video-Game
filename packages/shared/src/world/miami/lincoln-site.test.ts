@@ -5,7 +5,7 @@ import { MIAMI_HERO_FOOTPRINTS, MIAMI_HERO_RECORDS } from './hero-data';
 import { MIAMI_HERO_IDS } from './heroes';
 import { heroPartsOf, recordRoofM } from './hero-solids';
 import { miamiToLocal } from './frame';
-import { lincolnParts, LINCOLN_OPEN } from './lincoln-site';
+import { FILLMOOR_DRIVE, lincolnParts, LINCOLN_OPEN } from './lincoln-site';
 import { LINCOLN_EAST_CANOPIES } from './lincoln-east';
 import { LINCOLN_WEST_CANOPIES } from './lincoln-road';
 import { polySource } from './poly-source';
@@ -39,7 +39,8 @@ describe('Colonie Theatre and the pedestrian mall', () => {
   it('opens the eleven western and seven eastern shade prisms for the site meshes', () => {
     expect(LINCOLN_WEST_CANOPIES).toHaveLength(11);
     expect(LINCOLN_EAST_CANOPIES).toHaveLength(7);
-    expect(LINCOLN_OPEN.size).toBe(18);
+    expect(LINCOLN_OPEN.size).toBe(19);
+    expect(LINCOLN_OPEN.has(FILLMOOR_DRIVE)).toBe(true);
     for (const key of [...LINCOLN_WEST_CANOPIES, ...LINCOLN_EAST_CANOPIES]) expect(LINCOLN_OPEN.has(key)).toBe(true);
     for (const key of [id, ...LINCOLN_OPEN]) {
       const i = data.ids.indexOf(key);

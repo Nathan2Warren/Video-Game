@@ -495,3 +495,14 @@ it('keeps the Sagamoor pool floor above the highest shipped terrain under the wa
     expect(rise).toBeLessThanOrEqual(0.170001);
   }
 });
+
+it('keeps the Fillmoor drive open under the separately surveyed canopy', () => {
+  const r = record('fillmore');
+  const centre = mi(-86.8, -2024.7);
+  const overhead = heroColliders(r, footprint(r.buildingId)).filter((s) => insideRing(s.rings[0]!, centre.x, centre.z));
+  expect(overhead.some((s) => s.kind === 'canopy')).toBe(true);
+  expect(Math.min(...overhead.map((s) => s.y0))).toBeCloseTo(4.16);
+  const i = d.ids.indexOf('sb-w1029423236');
+  expect(i).toBeGreaterThanOrEqual(0);
+  expect(partsOf(d).some((part) => part.buildings.includes(i))).toBe(false);
+});

@@ -8,7 +8,8 @@ import { folly, signalSolids } from './lincoln-follies';
 
 export { lincolnEast, lincolnWest, type LincolnMall };
 export { LINCOLN_SIGNALS } from './lincoln-follies';
-export const LINCOLN_OPEN: ReadonlySet<string> = new Set([...LINCOLN_WEST_CANOPIES, ...LINCOLN_EAST_CANOPIES]);
+export const FILLMOOR_DRIVE = 'sb-w1029423236';
+export const LINCOLN_OPEN: ReadonlySet<string> = new Set([...LINCOLN_WEST_CANOPIES, ...LINCOLN_EAST_CANOPIES, FILLMOOR_DRIVE]);
 
 export function centre(ring: Plan[]): Plan {
   let x = 0, z = 0;

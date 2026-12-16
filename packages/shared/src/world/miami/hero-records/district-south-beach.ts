@@ -21,6 +21,7 @@ export function load() {
     import('./record-espanola-drexel-south').then((m) => m.hero),
     import('./record-espanola-esme').then((m) => m.hero),
     import('./record-espanola-way').then((m) => m.hero),
+    import('./record-fillmore').then((m) => m.hero),
     import('./record-hispaniola').then((m) => m.hero),
     import('./record-kill-your-idol').then((m) => m.hero),
     import('./record-leslie').then((m) => m.hero),

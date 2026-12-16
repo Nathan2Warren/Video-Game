@@ -255,6 +255,7 @@ export const PLACES: readonly PlaceSpec[] = [
   { id: 'shellborne', name: 'Miami: The Shellborne, 1801 Collins Avenue', ...mi(223.8, -2159.4), look: mi(255.3, -2160.59) },
   { id: 'hispaniola-apartments', name: 'Miami: Hispaniola Apartments, 1440 Pennsylvania Avenue', ...mi(-227.5539, -1364.9672), look: mi(-247.2235, -1364.327) },
   { id: 'wolfsonia', name: 'Miami: The Wolfsonia, 1001 Washington Avenue', ...mi(-101.86, -701.3), look: mi(-73.39, -695.69) },
+  { id: 'fillmoor', name: 'Miami: The Fillmoor at the Jackie Gleason Theater, 1700 Washington Avenue', ...mi(-62.277, -2025.507), look: mi(-94.26, -2024.465) },
   { id: 'new-world-center', name: 'Miami: New World Center, 500 17th Street', ...mi(-107.164, -1877.814), look: mi(-143.145, -1876.65) },
   { id: 'miami-beach-main-post-office', name: 'Miami: Miami Beach Main Post Office, 1300 Washington Avenue', ...mi(-33.074, -1055.083), look: mi(-54.715, -1072.85) },
   { id: 'deacon', name: 'Miami: The Deacon, 720 Ocean Drive', ...mi(64, -270), look: mi(24.7, -277.2) },
