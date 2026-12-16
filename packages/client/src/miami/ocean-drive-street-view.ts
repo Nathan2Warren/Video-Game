@@ -3,6 +3,7 @@ import { miamiGroundY, miamiToWorld, type MiamiGroundField } from '@game/shared'
 import { groundPieces } from '@game/shared/miami-ground';
 import { OCEAN_DRIVE_PAINT, OCEAN_DRIVE_SECTION, OCEAN_DRIVE_STREET_INPUT, oceanDriveStreet, type OceanDriveStreet } from '@game/shared/miami-ocean-drive-street';
 import { ASPHALT_Y, fanFacesUp } from './miami-blockout-view';
+import { stripRanges } from './strip-ranges';
 
 /**
  * Ocean Drive's street finish (#1451, shared ocean-drive-street.ts lays it out): the asphalt widened east under the
@@ -17,38 +18,6 @@ const PAINT_Y = ASPHALT_Y + 0.01;
 const LAYER_STEP = 0.004;
 const ISLAND = new THREE.Color(0xbdb8ad);
 const ISLAND_SIDE = new THREE.Color(0xa8a398);
-
-// A single bounding sphere covers 1.4 km. Keep the two draws but order each index
-// buffer along Ocean Drive once, so looking down the lane can skip the blocks behind us.
-function streetRanges(g: THREE.BufferGeometry) {
-  const index = g.index!.array;
-  const pos = g.getAttribute('position');
-  const strips = new Map<number, { bounds: THREE.Box3; indices: number[] }>();
-  const point = new THREE.Vector3();
-  for (let i = 0; i < index.length; i += 3) {
-    const key = Math.floor(pos.getZ(index[i]!) / 32);
-    let strip = strips.get(key);
-    if (!strip) {
-      strip = { bounds: new THREE.Box3(), indices: [] };
-      strips.set(key, strip);
-    }
-    // Keep whole triangles. Even a long marking spanning several strips is
-    // visible whenever any part of it enters the view.
-    for (let k = i; k < i + 3; k++) {
-      const vertex = index[k]!;
-      strip.bounds.expandByPoint(point.fromBufferAttribute(pos, vertex));
-      strip.indices.push(vertex);
-    }
-  }
-  let start = 0;
-  return [...strips.keys()].sort((a, b) => a - b).map((key) => {
-    const { bounds, indices } = strips.get(key)!;
-    index.set(indices, start);
-    const range = { bounds, start, end: start + indices.length };
-    start = range.end;
-    return range;
-  });
-}
 
 class Buffers {
   pos: number[] = [];
@@ -165,7 +134,7 @@ export class OceanDriveStreetView {
     mesh.receiveShadow = true;
     mesh.matrixAutoUpdate = false;
     mesh.updateMatrix();
-    const ranges = streetRanges(g);
+    const ranges = stripRanges(g, 32);
     const frustum = new THREE.Frustum();
     const projection = new THREE.Matrix4();
     // Use the camera of this pass, including map and reflection views. Only

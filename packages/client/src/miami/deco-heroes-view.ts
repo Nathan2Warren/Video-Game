@@ -1,4 +1,5 @@
 import { soundScape } from './soundscape';
+import { trimHeroDraw } from './hero-visibility';
 import type { AssetLibrary } from '../assets';
 import * as THREE from 'three/webgpu';
 import { attribute, color, cos, dot, exp, float, fract, max, mix, normalWorld, positionWorld, reflectVector, smoothstep, texture, uniform, uv, vec2, vec3, vertexColor } from 'three/tsl';
@@ -7,7 +8,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { checkFacade, placeFacade, placeFootprint, tileCentre, type FacadeShape } from '@game/shared/miami-heroes';
 import { HERO_DISTRICTS } from '@game/shared/miami-hero-records';
 import { DecoBuilder, DECO_EXTRA, DECO_SLOTS, VILLA_SLOTS, FACE_GLOW, PLAIN_ATLAS, SHOP_LIT, type DecoAtlas, type DecoCar, type DecoPalm, type DecoPart, type DecoSignArt, type DecoSlot } from './deco-kit';
-import { PALM_FAR_MODEL, PALM_MODEL } from '../props';
+import { PALM_DISTANT_MODEL, PALM_FAR_MODEL, PALM_MODEL } from '../props';
 import { toFloatGeometry } from '../car-fleet';
 
 /**
@@ -695,6 +696,7 @@ const SOUTH_DETAIL = 2;
 interface HeroBatch {
   centres: [number, number, number][];
   detail: number;
+  palms?: { placements: DecoPalm[]; full: THREE.InstancedMesh[]; distant: THREE.InstancedMesh[]; near: boolean };
   ornaments: THREE.InstancedMesh[];
   // Plain site meshes (including SoundScape) have a single base range starting at zero.
   meshes: { mesh: THREE.Mesh; base: number; baseStart?: number; all: number }[];
@@ -838,6 +840,10 @@ export class DecoHeroesView {
         mesh.userData.miamiTile = tile;
         mesh.name = `miami-heroes:${slot}`;
         mesh.castShadow = CASTS.has(slot);
+        // Leave small batches alone. Only the opaque slots can reorder their triangles.
+        if (this.ctx.tier !== 'high' && mesh.castShadow && p.index.length >= 3 * 512) {
+          trimHeroDraw(mesh, p.baseStart, p.baseCount);
+        }
         mesh.receiveShadow = slot !== 'halo' && slot !== 'neon';
         mesh.matrixAutoUpdate = false;
         if (slot === 'halo') mesh.renderOrder = 3;
@@ -926,10 +932,22 @@ export class DecoHeroesView {
     if (!models.has(id)) return;
     const gltf = await models.gltf(id, model ? 1 : undefined).catch(() => null);
     if (!gltf || this.disposed) return;
-    gltf.scene.updateMatrixWorld(true);
-    const height = new THREE.Box3().setFromObject(gltf.scene).getSize(new THREE.Vector3()).y || 1;
+    const full = this.placeProps(tile, placements, gltf.scene, model);
+    // Looking back from the Atlantic draws the hotel gardens twice, including
+    // the reflection. Reuse the distant palm already loaded for street trees.
+    if (model || this.ctx.tier !== 'medium' || !models.has(PALM_DISTANT_MODEL)) return;
+    const lighter = await models.gltf(PALM_DISTANT_MODEL).catch(() => null);
+    if (!lighter || this.disposed) return;
+    const distant = this.placeProps(tile, placements, lighter.scene, undefined, true);
+    if (distant.length) this.batches.get(tile)!.palms = { placements, full, distant, near: true };
+  }
+
+  private placeProps(tile: number, placements: DecoPalm[], scene: THREE.Object3D, model?: string, distant = false): THREE.InstancedMesh[] {
+    const low = this.ctx.tier === 'low';
+    scene.updateMatrixWorld(true);
+    const height = new THREE.Box3().setFromObject(scene).getSize(new THREE.Vector3()).y || 1;
     const subs: THREE.Mesh[] = [];
-    gltf.scene.traverse((o) => {
+    scene.traverse((o) => {
       if ((o as THREE.Mesh).isMesh) subs.push(o as THREE.Mesh);
     });
     // Low draws two parts, so the palms cost two draws: the fronds (the most triangles) and the trunk (the tallest of
@@ -944,10 +962,11 @@ export class DecoHeroesView {
     const place = new THREE.Matrix4();
     const turn = new THREE.Quaternion();
     const Y = new THREE.Vector3(0, 1, 0);
-    for (const src of parts) {
+    return parts.map((src) => {
       const inst = new THREE.InstancedMesh(src.geometry, src.material, placements.length);
       inst.userData.miamiTile = tile;
-      inst.name = model ? 'miami-heroes:' + id : `miami-heroes:palm-${src.name}`;
+      inst.name = model ? 'miami-heroes:' + model : `miami-heroes:palm-${distant ? 'distant-' : ''}${src.name}`;
+      inst.visible = !distant;
       placements.forEach((p, i) => {
         const k = p.h / height;
         place.compose(new THREE.Vector3(p.x, p.y, p.z), turn.setFromAxisAngle(Y, p.yaw), new THREE.Vector3(k, k, k)).multiply(src.matrixWorld);
@@ -964,7 +983,8 @@ export class DecoHeroesView {
       }
       this.instances.push(inst);
       this.group.add(inst);
-    }
+      return inst;
+    });
   }
 
   /**
@@ -1024,6 +1044,24 @@ export class DecoHeroesView {
     }
     const limit = DETAIL_RANGE[this.ctx.tier] ** 2;
     for (const batch of this.batches.values()) {
+      const palms = batch.palms;
+      if (palms) {
+        // Keep the whole garden detailed near any of its palms. The gap avoids
+        // swapping back and forth when the player walks along the boundary.
+        const reach = palms.near ? 165 : 150;
+        let close = false;
+        for (const p of palms.placements) {
+          if ((p.x - camX) ** 2 + (p.z - camZ) ** 2 < reach * reach) {
+            close = true;
+            break;
+          }
+        }
+        if (close !== palms.near) {
+          palms.near = close;
+          for (const part of palms.full) part.visible = close;
+          for (const part of palms.distant) part.visible = !close;
+        }
+      }
       let near = 0;
       for (const [x, z, side] of batch.centres) {
         if ((x - camX) ** 2 + (z - camZ) ** 2 < limit) {

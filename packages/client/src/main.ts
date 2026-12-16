@@ -97,6 +97,7 @@ import { StripWorksView } from './strip-works-view';
 import { GladesWorksView } from './glades-works-view';
 import { HouseRoofs } from './house-roofs';
 import { WaterSight } from './water/water-sight';
+import { dryMiamiGround } from './water/miami-water-sight';
 import { buildBlockGreybox, buildStreets, SEAWALL_FOOT, SEAWALL_THICKNESS, WATER_LEVEL } from './block-view';
 import { BayWater } from './water/water';
 import { MarineGrowth } from './water/marine-growth';
@@ -823,7 +824,11 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
    * Whether any of the bay is in sight (water/water-sight.ts): the planar reflection is drawn only then (Medium and High).
    * Cast as from the air: the sea's invisible edge walls (for boats and swimmers) hide no water.
    */
-  const waterSight = profile.water.reflection > 0 ? new WaterSight((ox, oy, oz, dx, dy, dz, max) => sim.physics.raycast(ox, oy, oz, dx, dy, dz, max, undefined, true)?.t ?? null) : null;
+  const waterSight = profile.water.reflection > 0 ? new WaterSight((ox, oy, oz, dx, dy, dz, max) => {
+    const hit = sim.physics.raycast(ox, oy, oz, dx, dy, dz, max, undefined, true);
+    if (hit) return hit.t;
+    return dryMiamiGround(miamiGround, ox + dx * max, oz + dz * max, WATER_LEVEL) ? max : null;
+  }) : null;
   let causeway: Causeway | null = null;
   let highway: HighwayView | null = null;
   /** Barnacles, algae and the splash band on everything standing in the sea; its detail texture loads on the first dive. */

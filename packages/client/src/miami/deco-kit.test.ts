@@ -272,31 +272,43 @@ describe('the hero view (deco-heroes-view.ts)', () => {
     expect(early.drawCalls).toBe(0);
   });
 
-  it("plants the site's palms from the game's palm model (two parts on Low), and frees only its instances", async () => {
+  it('switches site palms together on Medium, keeps two parts on Low and all on High, and frees only the instances', async () => {
     const { source } = kit();
     // A stand-in palm model: four parts, as the real one (fronds, trunk, and two small ones), 10 m tall.
     const scene = new THREE.Group();
+    const materials: THREE.Material[] = [];
     // Fronds (most triangles), a trunk (the tallest of the rest), leaf bases, coconuts.
     const geos = [[400, 8], [60, 10], [300, 6], [30, 2]].map(([tris, tall], i) => {
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(tris! * 9).map((_, k) => (k % 3 === 1 ? (k / (tris! * 9 - 2)) * tall! : 0)), 3));
       g.setIndex(Array.from({ length: tris! * 3 }, (_, k) => k));
       const m = new THREE.Mesh(g, new THREE.MeshStandardNodeMaterial());
+      materials.push(m.material);
       m.name = `part${i}`;
       scene.add(m);
       return g;
     });
+    const distant = new THREE.Mesh(new THREE.BoxGeometry(1, 4, 1).translate(0, 2, 0), new THREE.MeshStandardNodeMaterial());
+    distant.name = 'silhouette';
     const asked: string[] = [];
-    const models = { has: () => true, gltf: async (id: string) => (asked.push(id), { scene }) };
+    const models = {
+      has: () => true,
+      gltf: async (id: string) => (asked.push(id), { scene: id === 'marina-palm-distant' ? distant : scene }),
+    };
     const withPalms = { ...shipped, site: [...(shipped.site ?? []), { type: 'palm', x: 170, z: -1030, h: 12 }] } as FacadeRecord;
-    for (const [tier, parts] of [['low', 2], ['medium', 4]] as const) {
+    for (const [tier, parts] of [['low', 2], ['medium', 4], ['high', 4]] as const) {
       const view = new DecoHeroesView({ kit: source, tier, bloom: tier !== 'low', models }, { records: [withPalms], footprints, canvas: false, pause: async () => {} });
       await view.ready;
+      expect(view.problems).toEqual([]);
       const palms: THREE.InstancedMesh[] = [];
+      const silhouettes: THREE.InstancedMesh[] = [];
       view.group.traverse((o) => {
-        if ((o as THREE.InstancedMesh).isInstancedMesh && o.name.startsWith('miami-heroes:palm-')) palms.push(o as THREE.InstancedMesh);
+        if (!(o instanceof THREE.InstancedMesh) || !o.name.startsWith('miami-heroes:palm-')) return;
+        if (o.name.startsWith('miami-heroes:palm-distant-')) silhouettes.push(o);
+        else palms.push(o);
       });
       expect(palms).toHaveLength(parts);
+      expect(silhouettes).toHaveLength(tier === 'medium' ? 1 : 0);
       // The fixture's palm and this one; the 12 m palm is scaled from the 10 m model.
       expect(palms[0]!.count).toBe(2);
       const m = new THREE.Matrix4();
@@ -304,17 +316,57 @@ describe('the hero view (deco-heroes-view.ts)', () => {
       expect(new THREE.Vector3().setFromMatrixScale(m).y).toBeCloseTo(1.2, 3);
       // Low draws the fronds and the trunk.
       if (tier === 'low') expect(palms.map((p) => p.geometry)).toEqual([geos[0], geos[1]]);
+      if (tier === 'medium') {
+        const far = silhouettes[0]!;
+        expect(far.geometry).toBe(distant.geometry);
+        expect(far.material).toBe(distant.material);
+        expect(far.count).toBe(2);
+        const f = new THREE.Matrix4();
+        for (let i = 0; i < far.count; i++) {
+          far.getMatrixAt(i, f);
+          palms[0]!.getMatrixAt(i, m);
+          expect(new THREE.Vector3().setFromMatrixPosition(f)).toEqual(new THREE.Vector3().setFromMatrixPosition(m));
+          expect(new THREE.Vector3().setFromMatrixScale(f).y).toBeCloseTo(i === 0 ? 8 / 4 : 12 / 4, 3);
+        }
+      }
       expect(view.drawCalls).toBe(view.group.children.length);
+      const expectVisible = (far: boolean) => {
+        for (const p of palms) expect(p.visible).toBe(!far);
+        for (const p of silhouettes) expect(p.visible).toBe(far);
+      };
+      expectVisible(false);
+      // Approach from each end so only one palm is ever close. Either keeps the whole tile detailed,
+      // retaining the previous model between 150 and 165 m.
+      for (const [{ x, z }, direction] of [[at(164.6, -1050.5), -1], [at(170, -1030), 1]] as const) {
+        for (const [distance, far] of [[148, false], [158, false], [170, true], [158, true], [148, false]] as const) {
+          view.update(x, z + direction * distance);
+          expectVisible(tier === 'medium' && far);
+        }
+      }
       let freedInstances = 0;
-      for (const p of palms) p.addEventListener('dispose', () => freedInstances++);
+      for (const p of [...palms, ...silhouettes]) p.addEventListener('dispose', () => freedInstances++);
       let freedModel = 0;
-      for (const g of geos) g.addEventListener('dispose', () => freedModel++);
+      for (const g of [...geos, distant.geometry]) g.addEventListener('dispose', () => freedModel++);
+      for (const mat of [...materials, distant.material]) mat.addEventListener('dispose', () => freedModel++);
       view.dispose();
-      expect(freedInstances).toBe(parts);
+      expect(freedInstances).toBe(parts + silhouettes.length);
       expect(freedModel).toBe(0);
     }
     // The fixture also parks a car, asked for after the palms.
-    expect(asked).toEqual(['marina-palm-far', HERO_CAR_MODEL, 'marina-palm', HERO_CAR_MODEL]);
+    expect(asked).toEqual(['marina-palm-far', HERO_CAR_MODEL, 'marina-palm', 'marina-palm-distant', HERO_CAR_MODEL, 'marina-palm', HERO_CAR_MODEL]);
+  });
+
+  it('keeps the full site palm visible at range on Medium when the distant model is missing', async () => {
+    const scene = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardNodeMaterial());
+    scene.name = 'trunk';
+    const models = { has: (id: string) => id === 'marina-palm', gltf: async () => ({ scene }) };
+    const view = new DecoHeroesView({ kit: kit().source, tier: 'medium', bloom: true, models }, { records: [shipped], footprints, canvas: false, pause: async () => {} });
+    await view.ready;
+    expect(view.problems).toEqual([]);
+    const { x, z } = at(164.6, -1050.5);
+    view.update(x + 1000, z);
+    expect(view.group.getObjectByName('miami-heroes:palm-trunk')?.visible).toBe(true);
+    view.dispose();
   });
 
   it("parks the site's cars from the game's sedan: its parts merged by material, the paint in each car's colour, and frees only its own", async () => {

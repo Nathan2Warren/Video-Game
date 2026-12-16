@@ -38,9 +38,21 @@ const segDist = (a: LummusXZ, b: LummusXZ, x: number, z: number): number => {
   const t = l2 > 0 ? Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / l2)) : 0;
   return Math.hypot(a[0] + dx * t - x, a[1] + dz * t - z);
 };
+// The full strip has thousands of tufts. Skip a path only when its bounding box
+// cannot improve the closest distance, including the half-width of its paving.
+const pathBounds = input.paths.map(({ points, widthM }) => {
+  const xs = points.map(p => p[0]), zs = points.map(p => p[1]);
+  return { points, half: widthM / 2, x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs) };
+});
 const pathEdge = (x: number, z: number): number => {
   let best = Infinity;
-  for (const p of input.paths) for (let i = 1; i < p.points.length; i++) best = Math.min(best, segDist(p.points[i - 1]!, p.points[i]!, x, z) - p.widthM / 2);
+  for (const p of pathBounds) {
+    const reach = best + p.half;
+    if (x < p.x0 - reach || x > p.x1 + reach || z < p.z0 - reach || z > p.z1 + reach) continue;
+    for (let i = 1; i < p.points.length; i++) {
+      best = Math.min(best, segDist(p.points[i - 1]!, p.points[i]!, x, z) - p.half);
+    }
+  }
   return best;
 };
 const rows = (a: readonly number[], n: number): number[][] => Array.from({ length: a.length / n }, (_, i) => a.slice(i * n, i * n + n));
@@ -251,14 +263,15 @@ describe('Lummus Park and the beach (#1446)', () => {
     expect(tufts.filter(p => p[1]! >= parkNorth).length).toBeGreaterThan(2000);
     expect(tufts.filter(p => p[1]! < parkNorth).length).toBeGreaterThan(500);
     for (const [x, z, size] of tufts) {
+      const edge = pathEdge(x!, z!);
       if (z! >= parkNorth) expect(inDune(x!, z!, 'heath'), `${x},${z}`).toBe(true);
       else {
         expect(inArea(input.north.scrub, x!, z!), `${x},${z}`).toBe(true);
         expect(z!).toBeGreaterThanOrEqual(input.north.limit);
-        expect(pathEdge(x!, z!)).toBeGreaterThanOrEqual(0.5 + 0.7 * size!);
+        expect(edge).toBeGreaterThanOrEqual(0.5 + 0.7 * size!);
       }
       expect(size).toBeGreaterThanOrEqual(LUMMUS_DRESS.tuftSize[0]);
-      expect(pathEdge(x!, z!)).toBeGreaterThanOrEqual(LUMMUS_DRESS.tuftPathClear - 0.01);
+      expect(edge).toBeGreaterThanOrEqual(LUMMUS_DRESS.tuftPathClear - 0.01);
     }
     const sets = rows(LUMMUS_DRESSING.sets, 4);
     for (const key of ['lifeguard-15th', 'lifeguard-lincoln', 'lifeguard-17th']) {
