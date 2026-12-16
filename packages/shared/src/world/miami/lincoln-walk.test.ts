@@ -9,15 +9,18 @@ import { BlockoutColliders } from './blockout-physics';
 import { heroPartsOf } from './hero-solids';
 import { MIAMI_HERO_FOOTPRINTS, MIAMI_HERO_RECORDS } from './hero-data';
 import { miamiToWorld } from './frame';
-import { LINCOLN_WEST_WALK } from './lincoln-route';
+import { LINCOLN_WEST_WALK, LINCOLN_EAST_WALK } from './lincoln-route';
 
 // Placement tests cover the actual table rows. Here the live movement solver
 // also has to negotiate the mall's site meshes, old prisms and nearby heroes.
-it('walks from Alton to Meridian without teleporting through a collider', async () => {
+it.each([
+  ['Alton to Meridian', LINCOLN_WEST_WALK],
+  ['Meridian to Washington', LINCOLN_EAST_WALK],
+] as const)('walks from %s without teleporting through a collider', async (_, stations) => {
   await initPhysics();
   const sim = new Simulation(CITY_WITH_BASE);
   try {
-    const points = LINCOLN_WEST_WALK.map(([x, z]) => miamiToWorld(x, z));
+    const points = stations.map(([x, z]) => miamiToWorld(x, z));
     const solids = heroPartsOf({ records: MIAMI_HERO_RECORDS, footprints: MIAMI_HERO_FOOTPRINTS });
     sim.physics.buildZone('miami');
     new BlockoutColliders(decodeBlockout(MIAMI_BLOCKOUT_DATA), solids).build(sim.physics, points, 0, 80);

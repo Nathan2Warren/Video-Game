@@ -1,16 +1,18 @@
 import * as THREE from 'three/webgpu';
-import { attribute, cos, float, fract, mix, mx_noise_float, positionWorld, sin, smoothstep, texture, time, uniform, vec2, vec3 } from 'three/tsl';
+import { attribute, cos, float, fract, fwidth, mix, mx_noise_float, positionWorld, sin, smoothstep, step, texture, time, uniform, vec2, vec3 } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { miamiToWorld, type MiamiGroundField } from '@game/shared';
 import { MIAMI_BLOCKOUT_DATA } from '@game/shared/miami-blockout';
 import { decodeBlockout } from '@game/shared/miami-blockout-code';
 import { BayfrontBuilder, type Plan } from '@game/shared/miami-bayfront';
 import { groundPieces } from '@game/shared/miami-ground';
-import { centre, lincolnWest, mallSteps, type LincolnMall } from '@game/shared/miami-lincoln';
+import { centre, lincolnEast, lincolnWest, mallSteps, type LincolnMall } from '@game/shared/miami-lincoln';
 import { geyserMesh, mirrorWaterMaterial, type Geyser } from '../fountain-water';
 import { bistroSetting } from '../lantern-cafe';
 import { lampGeometry } from './miami-lamps-view';
 import { binLidOn } from './furniture-view';
+import { Kit } from '../kit/kit-view';
+import { approachSignals } from './lincoln-signals';
 import { theatreScreen } from './lincoln-theatre';
 import { bayfrontGeometry } from './site-geometry';
 import type { District } from './district';
@@ -48,7 +50,17 @@ function pavers() {
   const band = smoothstep(0.399, 0.413, diagonal).mul(float(1).sub(smoothstep(0.466, 0.48, diagonal)));
   const wear = mx_noise_float(uv.mul(3)).mul(0.1).add(mx_noise_float(uv.floor()).mul(0.13)).add(0.97);
   const colour = mix(vec3(0.65, 0.525, 0.398), vec3(0.29, 0.224, 0.177), band);
-  m.colorNode = colour.mul(wear).mul(float(1).sub(joints.mul(0.24)));
+  // Lincoln's contrasting stone bands follow the central garden walk. The
+  // outer pavement, west mall and the street east of Washington keep the pavers.
+  const meridian = miamiToWorld(-476, -1758.5);
+  const along = x.sub(meridian.x);
+  const across = positionWorld.z.sub(meridian.z).add(along.mul(0.034)).abs();
+  const inside = step(0, along).mul(step(along, 469)).mul(smoothstep(1.58, 1.62, across).oneMinus());
+  const phase = along.div(1.8);
+  const pixel = fwidth(phase).clamp(0.01, 0.24);
+  const stripe = smoothstep(float(0.25).sub(pixel), float(0.25).add(pixel), fract(phase).sub(0.5).abs());
+  const inlay = mix(vec3(0.065, 0.063, 0.061), vec3(0.77, 0.735, 0.655), stripe);
+  m.colorNode = mix(colour, inlay, inside).mul(wear).mul(float(1).sub(joints.mul(0.24)));
   return m;
 }
 
@@ -97,7 +109,7 @@ function water(b: BayfrontBuilder, rings: Plan[][], night: THREE.Node<'float'>, 
     });
     pools.push(new THREE.ShapeGeometry(new THREE.Shape(points)).rotateX(-Math.PI / 2).translate(0, y, 0));
     const width = Math.max(...ring.map(([x]) => x)) - Math.min(...ring.map(([x]) => x));
-    const count = width > 15 ? 7 : 3;
+    const count = width > 15 ? 7 : width < 3 ? 1 : 3;
     for (let j = 0; j < count; j++) {
       const k = j - (count - 1) / 2;
       const p = miamiToWorld(cx + k * width * 0.68 / count, cz - k * 0.075);
@@ -131,9 +143,24 @@ export class LincolnView {
     const { field, trees, assets } = d.options;
     const data = decodeBlockout(MIAMI_BLOCKOUT_DATA);
     const b = new BayfrontBuilder(data, field, true);
-    const layout = lincolnWest(data);
+    const west = lincolnWest(data), east = lincolnEast(data);
+    // Share the sign atlas, water and instance buffers along the entire street.
+    const layout = {
+      paving: [...west.paving, ...east.paving],
+      shops: [...west.shops, ...east.shops],
+      fountains: [...west.fountains, ...east.fountains],
+      lamps: [...west.lamps, ...east.lamps],
+      tables: [...west.tables, ...east.tables],
+      benches: [...west.benches, ...east.benches],
+      bins: [...west.bins, ...east.bins],
+    };
     this.add('paving', new THREE.Mesh(mallPavers(layout.paving, field), pavers()), 360);
-    yield* mallSteps(b, layout);
+    yield* mallSteps(b, west);
+    yield* mallSteps(b, east, 'east');
+    // The game supplies the city kit. The standalone facade preview provides
+    // a smaller material source without street geometry.
+    const kit = d.options.kit.deco?.kit;
+    if (kit instanceof Kit) this.add('signals', approachSignals(b, kit.pieces), 245);
     theatreScreen(b);
     yield;
     const stone = new THREE.MeshStandardNodeMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.79 });

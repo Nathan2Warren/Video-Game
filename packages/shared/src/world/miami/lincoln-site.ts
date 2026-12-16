@@ -3,9 +3,12 @@ import type { MiamiBlockout } from './blockout';
 import type { BlockoutPart } from './blockout-physics';
 import type { MiamiGroundField } from './ground';
 import { lincolnWest, LINCOLN_WEST_CANOPIES, type LincolnMall } from './lincoln-road';
+import { lincolnEast, LINCOLN_EAST_CANOPIES } from './lincoln-east';
+import { folly, signalSolids } from './lincoln-follies';
 
-export { lincolnWest, type LincolnMall };
-export const LINCOLN_OPEN: ReadonlySet<string> = new Set(LINCOLN_WEST_CANOPIES);
+export { lincolnEast, lincolnWest, type LincolnMall };
+export { LINCOLN_SIGNALS } from './lincoln-follies';
+export const LINCOLN_OPEN: ReadonlySet<string> = new Set([...LINCOLN_WEST_CANOPIES, ...LINCOLN_EAST_CANOPIES]);
 
 export function centre(ring: Plan[]): Plan {
   let x = 0, z = 0;
@@ -103,10 +106,12 @@ function shop(b: BayfrontBuilder, s: LincolnMall['shops'][number], i: number): v
   b.glow = 0;
 }
 
-export function* mallSteps(b: BayfrontBuilder, m: LincolnMall): Generator<void> {
+export function* mallSteps(b: BayfrontBuilder, m: LincolnMall, half: 'west' | 'east' = 'west'): Generator<void> {
   for (const ring of m.planters) { bed(b, ring, false); yield; }
   for (const ring of m.fountains) { bed(b, ring, true); yield; }
-  for (const s of m.shades) { shade(b, s); yield; }
+  const buildRoof = half === 'east' ? folly : shade;
+  for (const s of m.shades) { buildRoof(b, s); yield; }
+  if (half === 'east' && !b.visual) signalSolids(b);
   if (b.visual) {
     for (const [i, t] of m.tables.entries()) parasol(b, t.x, t.z, i);
     for (const [i, s] of m.shops.entries()) { shop(b, s, i); yield; }
@@ -129,7 +134,10 @@ export function lincolnParts(data: MiamiBlockout, field: MiamiGroundField | null
   const b = new BayfrontBuilder(data, field, false);
   const build = mallSteps(b, lincolnWest(data));
   while (!build.next().done) { /* build once at wake */ }
-  const result = siteParts(b, -120000);
+  const east = new BayfrontBuilder(data, field, false);
+  const buildEast = mallSteps(east, lincolnEast(data), 'east');
+  while (!buildEast.next().done) { /* share the same deterministic pass */ }
+  const result = [...siteParts(b, -120000), ...siteParts(east, -130000)];
   if (!field) parts.set(data, result);
   return result;
 }
