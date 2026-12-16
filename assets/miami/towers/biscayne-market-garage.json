@@ -1,0 +1,33 @@
+{
+ "key": "biscayne-market-garage",
+ "buildingId": "dt-r5984014",
+ "frame": "packet-local",
+ "podium": {
+  "kind": "parking",
+  "screen": "louvres",
+  "groundM": 4.55,
+  "levelM": 4.25,
+  "colours": { "wall": "#fefbf0", "trim": "#edece4", "glass": "#48646c", "screen": "#343634", "canopy": "#878984" },
+  "faces": [
+   { "facing": 268, "ground": "S" },
+   { "facing": 268, "rank": 1, "ground": "S" },
+   { "facing": 358, "ground": "S" },
+   { "facing": 358, "rank": 1, "ground": "S" },
+   { "facing": 358, "rank": 3, "ground": "P" },
+   { "facing": 178, "ground": "S" },
+   { "facing": 178, "rank": 3, "ground": "P" }
+  ],
+  "defaultCanopy": false,
+  "features": [
+   { "type": "canopy", "facing": 358, "rank": 3, "w": 0, "y": 3.14, "out": 2.8, "thick": 0.27, "shape": "flat" },
+   { "type": "canopy", "facing": 178, "rank": 3, "w": 0, "y": 3.14, "out": 2.8, "thick": 0.27, "shape": "flat" }
+  ]
+ },
+ "provenance": {
+  "heights": "Standalone parking structure. Keep the 8.85 m measured top and the original courtyard. The two low deck bands are an estimate.",
+  "look": "White slab edges, shadowed parking bays, metal rails and an entrance awning. The north and south openings follow the service road endpoints. Estimate column spacing, beams, rail height and shade. No drive-through and no inferred market tenancy."
+ },
+ "refs": {
+  "exterior": "https://www.miamibaysideboattour.com/bayside-parking"
+ }
+}

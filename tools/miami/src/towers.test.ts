@@ -365,8 +365,16 @@ describe("real Miami's tower table (MI8, #1422)", () => {
         expect(c.top, `${e.key ?? e.id} ${c.what}`).toBeLessThanOrEqual(CANOPY_SHAFT_SHARE * e.podium.shaftM);
         expect(c.top, `${e.key ?? e.id} ${c.what}`).toBeLessThanOrEqual(c.podiumTop + CANOPY_OVER_PODIUM_M);
       }
-      // The lowest shaft roof is a real roof over the podium.
-      expect(e.podium.shaftM, e.id).toBeGreaterThan(Math.max(...e.podium.tiers.filter((t) => !t.canopy).map((t) => t.y1)));
+      // Bayside's freestanding garage (#1405) has one measured deck and carries no tower.
+      // Its own roof is the canopy limit's datum. Every tower still needs a roof above the podium.
+      if (e.id === 'dt-r5984014') {
+        expect(e.of).toBeUndefined();
+        expect(e.shafts).toBeUndefined();
+        expect(e.podium.tiers).toMatchObject([{ prism: 0, kind: 'parking', basis: 'lidar', y0: 0, y1: 8.8, upper: 'screen' }]);
+        expect(e.podium.shaftM).toBe(tallestOf(index.get(e.id)!));
+      } else {
+        expect(e.podium.shaftM, e.id).toBeGreaterThan(Math.max(...e.podium.tiers.filter((t) => !t.canopy).map((t) => t.y1)));
+      }
     }
     expect(n).toBeGreaterThan(150);
     // Brickell City Centre: its lowest shaft is EAST (156.06 m LiDAR), so its retail front (14 m, the facade rows'

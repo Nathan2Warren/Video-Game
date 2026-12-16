@@ -300,6 +300,11 @@ export class PodiumBuilder {
         const signs = p.signs.filter((s) => s.tier === ti && s.edge === i);
         const door = p.canopies.find((c) => c.tier === ti && c.edge === i);
         let gate: Gate | null = null;
+        if (entry.id === 'dt-r5984014' && role !== 'P' && role !== 'B') {
+          coreOf(face, i, MASSING_FOOT, null);
+          this.baysideDeck(face, split, t.y1, col, false);
+          return;
+        }
         if (role === 'B') this.wallQuad('wall', face, 0, face.f.len, MASSING_FOOT, split, 0, col.wall, this.panel(0, 0));
         else if (role === 'S' || role === 'U') this.service(face, split, col, seed);
         else {
@@ -309,6 +314,17 @@ export class PodiumBuilder {
           gate = built.gate;
         }
         coreOf(face, i, MASSING_FOOT, gate);
+        if (entry.id === 'dt-r5984014' && role === 'P') return this.baysideDeck(face, split, t.y1, col, true);
+        if (entry.id === 'dt-w436126818') {
+          // North and west each have intermediate survey points along a straight run.
+          const corner = (other: EdgeFrame) => face.f.dx * other.dx + face.f.dz * other.dz < 0.999;
+          const left = corner(frames[(i + frames.length - 1) % frames.length]!);
+          const right = corner(frames[(i + 1) % frames.length]!);
+          return this.metOneParking(face, top, t.y1, p.levelM, col, left, right);
+        }
+        if (entry.id === 'dt-w204197048' && role === 'L') {
+          this.proud('wall', face, 0, face.f.len, 3.86, 5.12, -RECESS, 0.29, col.wall, this.panel(0, 0));
+        }
         if (t.y1 > top + 0.05) this.upper(face, top, t.y1, upper, p.screen, p.levelM, col, role === 'B', seed, !roofed);
       });
       // A courtyard's walls (a hole in the tier's outline): plain cladding looking into it.
@@ -330,7 +346,8 @@ export class PodiumBuilder {
       const frames = edgeFrames(ring);
       const f = frames[c.edge];
       if (!f) continue;
-      stats.canopyTops.push(this.canopy({ f, U: 0, base }, c, col));
+      const face = { f, U: 0, base };
+      stats.canopyTops.push(entry.id === 'dt-w204197048' ? this.portHotelAwning(face, c, col) : this.canopy(face, c, col));
     }
     const framed = entry.shafts?.find((s) => s.exoskeleton === 'muses');
     if (framed) {
@@ -603,6 +620,128 @@ export class PodiumBuilder {
   }
 
   // ---- above the ground storey ----
+
+  /** Met 1's white concrete perimeter surrounds a tall central screen. The outer
+   * pairs of bays have a much deeper spandrel at every parking level. */
+  private metOneParking(face: Face, foot: number, roof: number, pitch: number, col: Cols, left: boolean, right: boolean): void {
+    const w = face.f.len;
+    const plain = this.panel(0, 0);
+    if (w < 12) {
+      this.wallQuad('wall', face, 0, w, foot, roof, 0, col.wall, plain);
+      return;
+    }
+    const start = left ? 3.9 : 0.32;
+    const end = w - (right ? 3.9 : 0.32);
+    const columns = Math.max(2, Math.round((end - start) / 5.5));
+    const bay = (end - start) / columns;
+    const low = foot + 1.25;
+    const high = roof - 1.95;
+    const rows = Math.round((high - low) / pitch);
+    const step = (high - low) / rows;
+    this.wallQuad('wall', face, 0, w, foot, roof, -RECESS, col.screen, [WallStyle.Ribs, 0.18, step, low]);
+    for (const [a, b] of [[0, start], [end, w]] as const) {
+      this.proud('wall', face, a, b, foot, roof, -RECESS, 0.24, col.wall, plain);
+    }
+    for (const [a, b] of [[foot, low], [high, roof]] as const) {
+      this.proud('wall', face, start, end, a, b, -RECESS, 0.24, col.wall, plain, false);
+    }
+    for (let k = 1; k < columns; k++) {
+      const u = start + bay * k;
+      this.proud('wall', face, u - 0.32, u + 0.32, low, high, -RECESS, 0.18, col.trim, plain, true, false, false);
+    }
+    const outer = Math.min(2, columns - 1) * bay;
+    const screenStart = left ? start + outer : start;
+    const screenEnd = right ? end - outer : end;
+    for (let k = 0; k < columns; k++) {
+      const u = start + (k + 0.5) * bay;
+      this.wallQuad('wall', face, u - 0.048, u + 0.048, low, high, -0.16, col.trim, plain);
+    }
+    for (let j = 1; j < rows; j++) {
+      const y = low + step * j;
+      const crossbars = j === rows - 2 ? [[start, end]] as const
+        : [[start, screenStart], [screenEnd, end]] as const;
+      this.wallQuad('wall', face, screenStart, screenEnd, y - 0.06, y + 0.06, -0.19, col.trim, plain);
+      for (const [a, b] of crossbars) {
+        if (a === b) continue;
+        this.proud('wall', face, a, b, y - 0.5, y + 0.5, -RECESS, 0.13, col.trim, plain, false);
+      }
+    }
+  }
+
+  /** Bayside's two open-looking decks. Keep the recessed core behind the railings
+   * and the two existing parking throats on the actual service approaches. */
+  private baysideDeck(face: Face, split: number, roof: number, col: Cols, gate: boolean): void {
+    const w = face.f.len;
+    const bays = Math.max(1, Math.round(w / 7.8));
+    const plain = this.panel(0, 0);
+    const dark: V4 = [WallStyle.Soffit, 0, 1, 0.052];
+    for (const [foot, head] of [[MASSING_FOOT, split], [split, roof]] as const) {
+      if (gate && head === split) continue;
+      const beam = head - 1.13;
+      this.wallQuad('wall', face, 0, w, foot, head, -RECESS, col.screen, dark);
+      this.proud('wall', face, 0, w, beam, head, -RECESS, 0.22, col.wall, plain, false, true, false);
+      this.flatQuad('wall', face, 0, w, -RECESS, 0.22, beam, false, col.trim, [WallStyle.Soffit, 4, 0, 0.22]);
+      // A second row of supports and a fluorescent fixture in each recessed bay.
+      // The lit faces share the soffit material. No point lights on the deck.
+      const bay = w / bays;
+      for (let j = 0; j < bays && bay > 3; j++) {
+        const u = (j + 0.5) * bay;
+        this.wallQuad('wall', face, u - 0.16, u + 0.16, foot, beam, -0.24, linear('#585b58'), plain);
+        this.wallQuad('wall', face, u - 1.4, u + 1.4, beam - 0.37, beam - 0.27, -0.16, col.trim, [WallStyle.Soffit, 0, 1, 1.4]);
+      }
+      for (let j = 0; j <= bays; j++) {
+        const u = w * j / bays;
+        this.proud('wall', face, Math.max(0, u - 0.34), Math.min(w, u + 0.34), foot, beam, -RECESS, 0.08, col.trim, plain, true, false, false);
+      }
+      if (head === split) this.proud('wall', face, 0, w, foot, 1.16, -RECESS, 0.19, col.wall, plain, false, true, false);
+    }
+    for (const h of [0.29, 0.63, 1.01]) {
+      this.proud('wall', face, 0, w, split + h, split + h + 0.09, 0.105, 0.2, col.wall, plain, false);
+    }
+    for (let j = 0; j < bays * 2; j++) {
+      const u = Math.max(0.06, w * j / (bays * 2));
+      this.proud('wall', face, u - 0.055, u + 0.055, split, split + 1.1, 0, 0.16, col.trim, plain, true, false, false);
+    }
+    if (!gate) return;
+    // The ribbed entrance hood extends onto the bays flanking the gate.
+    const zinc: V4 = [WallStyle.Ribs, 0.36, 0, 0];
+    for (const [a, b] of [[-4, 0], [w, w + 4]] as const) {
+      this.proud('wall', face, a, b, 3.14, 3.41, 0, 2.8, col.canopy, zinc);
+    }
+    this.wallQuad('wall', face, -4, w + 4, 3.14, 3.41, 2.815, col.canopy, zinc);
+    const blue = linear('#116ca0');
+    this.proud('wall', face, w + 0.65, w + 3.8, 3.5, 4.52, 0.23, 0.39, blue, plain);
+    this.lettering(face, w + 2.225, 4, 0.6, 2.8, 0.41, 'PARK');
+    for (const u of [0.46, w - 0.46]) {
+      this.column(face, u, 1.65, 0.14, MASSING_FOOT, 1.48, 8, blue, 'top');
+      this.column(face, u, 1.65, 0.15, 1.18, 1.34, 8, col.wall, null);
+    }
+  }
+
+  /** The Port hotel's dark canvas hood has a shallow barrel vault over the doors. */
+  private portHotelAwning(face: Face, c: TowerCanopy, col: Cols): number {
+    const { f } = face;
+    const width = c.u1 - c.u0;
+    const metal: V4 = [WallStyle.Metal, 0, 0, 0];
+    const rise = width * 0.145;
+    const height = (t: number) => c.y + c.thick + 4 * rise * t * (1 - t);
+    const count = this.opts.coarse ? 8 : 14;
+    for (let j = 0; j < count; j++) {
+      const a = c.u0 + width * j / count, b = c.u0 + width * (j + 1) / count;
+      const ya = height(j / count), yb = height((j + 1) / count);
+      const slope = (ya - yb) / (b - a);
+      const scale = 1 / Math.hypot(1, slope);
+      const n: V3 = [f.dx * slope * scale, scale, f.dz * slope * scale];
+      const left = this.at(face, a, ya, c.out), right = this.at(face, b, yb, c.out);
+      this.slots.wall.quad(left, right, this.at(face, b, yb, 0), this.at(face, a, ya, 0), n, [a, 0, b, c.out], col.canopy, metal);
+      this.slots.wall.quad(this.at(face, a, c.y, c.out), this.at(face, b, c.y, c.out), right, left, [f.nx, 0, f.nz], [a, 0, b, c.thick], col.canopy, metal);
+    }
+    this.flatQuad('wall', face, c.u0, c.u1, 0, c.out, c.y, false, col.canopy, [WallStyle.Soffit, 2, 0, 0.48]);
+    this.sideQuad('wall', face, c.u0, 0, c.out, c.y, height(0), -1, col.canopy, metal);
+    this.sideQuad('wall', face, c.u1, 0, c.out, c.y, height(1), 1, col.canopy, metal);
+    if (c.text) this.lettering(face, (c.u0 + c.u1) / 2, c.y + 0.4, 0.43, width - 1, c.out + 0.02, c.text);
+    return height(0.5);
+  }
 
   /**
    * A face's storeys from y0 to y1 by its look. `blank`: a hidden or party wall, one plain quad. `banded`: a band

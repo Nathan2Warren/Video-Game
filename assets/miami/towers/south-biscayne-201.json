@@ -1,0 +1,35 @@
+{
+ "key": "south-biscayne-201",
+ "buildingId": "dt-w300267002",
+ "frame": "packet-local",
+ "podium": {
+  "kind": "office",
+  "colours": { "wall": "#d3c3a9", "trim": "#e5e5e0", "glass": "#527078", "canopy": "#e5e6df" },
+  "faces": [
+   { "facing": 268, "ground": "L" },
+   { "facing": 358, "ground": "R", "signs": ["", "", "Riverwalk Sea Oat House"] }
+  ],
+  "features": [
+   { "type": "canopy", "facing": 268, "w": 28, "y": 5.05, "out": 3.5, "thick": 0.46, "shape": "glass" }
+  ]
+ },
+ "shaft": {
+  "use": { "value": "office", "provenance": "published" },
+  "skin": {
+   "pattern": { "value": "punched", "provenance": "estimated" },
+   "mullionM": { "value": 2.38, "provenance": "estimated" },
+   "bandM": { "value": 1.48, "provenance": "estimated" },
+   "depthM": { "value": 0.32, "provenance": "estimated" }
+  },
+  "colours": { "value": { "frame": "#cebba3", "spandrel": "#c5b093" }, "provenance": "estimated" },
+  "glassTint": { "value": "#2e444e", "provenance": "estimated" }
+ },
+ "provenance": {
+  "heights": "Retain the 143.48 m measured roof and 34 mapped storeys.",
+  "look": "Stone-toned office grid and white-framed transparent lobby instead of the seeded residential base. Estimated reveals, glass tint, west canopy dimensions and north restaurant bay. Name from places.json. The adjacent garage retains its existing parent."
+ },
+ "refs": {
+  "exterior": "https://www.loopnet.com/Listing/201-S-Biscayne-Blvd-Miami-FL/4390363/",
+  "lobby": "https://www.loopnet.com/Listing/201-S-Biscayne-Blvd-Miami-FL/25293864/"
+ }
+}

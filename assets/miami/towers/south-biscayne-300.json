@@ -1,0 +1,44 @@
+{
+ "key": "south-biscayne-300",
+ "buildingId": "dt-w436126818",
+ "frame": "packet-local",
+ "podium": {
+  "kind": "parking",
+  "screen": "ribs",
+  "colours": { "wall": "#fffaf4", "trim": "#f4f0ed", "glass": "#559499", "screen": "#626373", "canopy": "#f4f2ee" },
+  "tiers": [{ "part": "base", "kind": "parking", "upper": "screen" }],
+  "faces": [
+   { "facing": 88, "ground": "L" },
+   { "facing": 178, "ground": "R", "signs": ["Lazy Bean", "", "", "Miami Sandpiper House", "", "Pastel Jasmine Kitchen"] },
+   { "facing": 358, "ground": "P" }
+  ],
+  "features": [
+   { "type": "porte-cochere", "facing": 88, "w": 20, "y": 4.9, "out": 3.8, "thick": 0.45, "shape": "glass", "columns": 0 }
+  ],
+  "levelM": 3.65
+ },
+ "shaft": {
+  "use": { "value": "residential", "provenance": "published" },
+  "skin": {
+   "pattern": { "value": "ribbon", "provenance": "estimated" },
+   "mullionM": { "value": 2.3, "provenance": "estimated" },
+   "bandM": { "value": 0.37, "provenance": "estimated" },
+   "depthM": { "value": 2.05, "provenance": "estimated" },
+   "rail": { "value": "glass", "provenance": "estimated" }
+  },
+  "colours": {
+   "value": { "frame": "#fffaf7", "spandrel": "#f4f3ed" },
+   "provenance": "estimated"
+  },
+  "glassTint": { "value": "#92c9c8", "provenance": "estimated" }
+ },
+ "provenance": {
+  "heights": "40 mapped storeys. Preserve the measured 43.92 m base, 140.63 m main part and all rooftop prisms.",
+  "look": "White concrete end walls and narrow window stacks separate the projecting balconies. The recessed central screen spans most parking levels, with smaller side bays. Stack widths, fins, stepped parapets below the round roof, glass tint, pier dimensions and canopy are estimates. Names from places.json."
+ },
+ "refs": {
+  "use": "https://www.sunnyislescondosre.com/miami-downtown/met-1/",
+  "entrance": "https://www.apartments.com/300-s-biscayne-blvd-miami-fl-unit-3004/50bw62q/",
+  "tower": "https://www.skyscrapercenter.com/building/met-1/4482"
+ }
+}

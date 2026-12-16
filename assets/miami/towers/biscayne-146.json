@@ -1,0 +1,33 @@
+{
+ "key": "biscayne-146",
+ "buildingId": "dt-w463472248",
+ "frame": "packet-local",
+ "podium": {
+  "kind": "hotel",
+  "colours": { "wall": "#d8e2d9", "trim": "#f4efe7", "glass": "#466570", "canopy": "#30545e" },
+  "faces": [
+   { "facing": 87, "ground": "L" },
+   { "facing": 359, "ground": "R", "signs": ["", "The Leeward Frigatebird", "", "Miami Gecko House"] }
+  ],
+  "features": [
+   { "type": "canopy", "facing": 87, "w": 14, "y": 4.05, "out": 2.35, "thick": 0.54, "shape": "flat", "text": "Shady Key Lime Hotel" }
+  ]
+ },
+ "shaft": {
+  "use": { "value": "hotel", "provenance": "published" },
+  "skin": {
+   "pattern": { "value": "punched", "provenance": "estimated" },
+   "mullionM": { "value": 3.08, "provenance": "estimated" },
+   "bandM": { "value": 1.32, "provenance": "estimated" }
+  },
+  "colours": { "value": { "frame": "#c3d4c7", "spandrel": "#d4dfd3" }, "provenance": "estimated" },
+  "glassTint": { "value": "#37525c", "provenance": "estimated" }
+ },
+ "provenance": {
+  "heights": "The existing 56.63 m roof and 17 mapped storeys set the hotel grid above the kit lobby.",
+  "look": "Pale green punched bays on the short hotel block between the office and condo towers. Estimated colours, spacing, canopy and NE 2nd Street restaurant positions. Names from places.json."
+ },
+ "refs": {
+  "exterior": "https://www.loopnet.com/Listing/146-Biscayne-Blvd-Miami-FL/14793215/"
+ }
+}

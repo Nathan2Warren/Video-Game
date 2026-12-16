@@ -1,0 +1,38 @@
+{
+ "key": "south-biscayne-100",
+ "buildingId": "dt-w435528257",
+ "frame": "packet-local",
+ "podium": {
+  "kind": "office",
+  "levelM": 3.95,
+  "colours": { "wall": "#d9c3a6", "trim": "#f1e3c9", "glass": "#3f565c", "screen": "#a59b89", "canopy": "#394a50" },
+  "tiers": [{ "part": "base", "upper": "screen" }],
+  "faces": [
+   { "facing": 87, "ground": "R", "upper": "glazed", "signs": ["", "Cypress Bistro", "", "", "Seagrape Supply", "", "Espanola Quick Mart", "", "Hibiscus Express"] },
+   { "facing": 178, "ground": "L", "upper": "glazed" },
+   { "facing": 178, "rank": 1, "ground": "P" },
+   { "facing": 358, "upper": "glazed" }
+  ],
+  "features": [
+   { "type": "canopy", "facing": 178, "w": 24, "y": 4.6, "out": 2.8, "thick": 0.52, "shape": "flat", "text": "100" }
+  ]
+ },
+ "shaft": {
+  "use": { "value": "office", "provenance": "published" },
+  "skin": {
+   "pattern": { "value": "ribbon", "provenance": "estimated" },
+   "rail": { "value": "none", "provenance": "estimated" },
+   "mullionM": { "value": 1.68, "provenance": "estimated" },
+   "bandM": { "value": 1.79, "provenance": "estimated" }
+  },
+  "colours": { "value": { "frame": "#9b8a75", "spandrel": "#dac5a7" }, "provenance": "estimated" },
+  "glassTint": { "value": "#344a51", "provenance": "estimated" }
+ },
+ "provenance": {
+  "heights": "Survey-era office and retail block. Keep the existing prism split at 18.56 m and the measured 74.57 m part top (within 0.5 m of the 74.33 m multi-level top).",
+  "look": "Beige office bands above the east shopping front. The default vehicle door faced Biscayne. Estimate the ramp on the western end of SE 2nd, the lobby canopy, bands, colours and individual shop positions. Signs from places.json."
+ },
+ "refs": {
+  "exterior": "https://www.loopnet.com/Listing/100-S-Biscayne-Blvd-Miami-FL/7727643/"
+ }
+}

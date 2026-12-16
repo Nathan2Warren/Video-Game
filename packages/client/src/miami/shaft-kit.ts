@@ -3,6 +3,7 @@ import { prismCap, prismRings } from '@game/shared/miami-blockout-code';
 import { podiumHash, ringArea2, SHAFT_PARAPET_M, type RailLook, type ShaftFace, type ShaftSkin, type TowerEntry, type TowerShaft, type TowerUseName } from '@game/shared/miami-towers';
 import { activityFor, packUse, TowerUse } from '../skyline-towers';
 import { linear, podiumStyle } from './podium-kit';
+import { metOneShaft, portHotelShaft } from './biscayne-frontage';
 import { sailLoft } from './sail-loft';
 import { musesFrame } from './muses-frame';
 
@@ -100,6 +101,8 @@ export function shaftPrisms(d: MiamiBlockout, b: number, shaft: TowerShaft): Sha
     if (!(top > from + 1e-3)) return;
     out.push({ rings: prismRings(d, first + k) as Pt[][], from, top, raised: bottom > 0 && from <= bottom + 0.05, faces });
   });
+  if (d.ids[b] === 'dt-w436126818') return metOneShaft(out, shaft);
+  if (d.ids[b] === 'dt-w204197048') return portHotelShaft(out, shaft);
   return out;
 }
 

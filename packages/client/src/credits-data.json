@@ -3817,6 +3817,9 @@
       "photo-credits.json",
       "towers/100-biscayne.json",
       "towers/50-biscayne.json",
+      "towers/biscayne-146.json",
+      "towers/biscayne-340.json",
+      "towers/biscayne-market-garage.json",
       "towers/brickell-city-centre.json",
       "towers/four-seasons.json",
       "towers/icon-brickell-viceroy.json",
@@ -3824,6 +3827,9 @@
       "towers/one-biscayne-tower.json",
       "towers/one-thousand-museum.json",
       "towers/panorama-tower.json",
+      "towers/south-biscayne-100.json",
+      "towers/south-biscayne-201.json",
+      "towers/south-biscayne-300.json",
       "towers/vizcayne-north-tower.json",
       "tower-table.json"
      ]

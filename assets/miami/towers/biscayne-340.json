@@ -1,0 +1,42 @@
+{
+ "key": "biscayne-340",
+ "buildingId": "dt-w204197048",
+ "frame": "packet-local",
+ "podium": {
+  "kind": "hotel",
+  "colours": { "wall": "#fff2db", "trim": "#f6ebd8", "glass": "#48645f", "canopy": "#29282a" },
+  "tiers": [{ "part": "base", "tier": false }],
+  "faces": [
+   { "facing": 80, "ground": "L" },
+   { "facing": 358, "ground": "R", "signs": ["", "Poinciana Supply", "", "Easterly Terrazzo & Co."] },
+   { "facing": 178, "ground": "B" }
+  ],
+  "features": [
+   { "type": "canopy", "facing": 80, "w": 7.6, "y": 3.38, "out": 3.9, "thick": 0.5, "shape": "sweep", "text": "Mellow Mangrove Hotel", "at": 0.39 }
+  ]
+ },
+ "shaft": {
+  "use": { "value": "hotel", "provenance": "published" },
+  "skin": {
+   "pattern": { "value": "ribbon", "provenance": "estimated", "note": "Approximate the paired windows as a ribbon with concrete divisions between rooms." },
+   "mullionM": { "value": 1.24, "provenance": "estimated" },
+   "bandM": { "value": 1.37, "provenance": "estimated" },
+   "depthM": { "value": 0, "provenance": "estimated" },
+   "rail": { "value": "none", "provenance": "estimated" }
+  },
+  "colours": {
+   "value": { "frame": "#fff1dc", "spandrel": "#cc734b" },
+   "provenance": "estimated"
+  },
+  "glassTint": { "value": "#89b7ab", "provenance": "estimated" }
+ },
+ "provenance": {
+  "heights": "Use the lobby split of the existing tower kit for the ten-storey hotel. Keep the measured 34.05 m prism, including its western recess.",
+  "look": "Cream concrete with terracotta bands below the top windows and above the lobby. Estimate paired room windows, corner ledges, slim mullions, warm red returns, dark entrance awning and NE 4th shops. Names from places.json."
+ },
+ "refs": {
+  "hotel": "https://ihg.com/holidayinn/hotels/us/en/miami/miabb/hoteldetail",
+  "day": "https://holiday-inn-hotel-port-of-miami-downtown.hotel-dir.com/en/",
+  "corner": "https://www.decolar.com/hoteis/h-312501/holiday-inn-port-of-miami---downtown-by-ihg-miami"
+ }
+}
