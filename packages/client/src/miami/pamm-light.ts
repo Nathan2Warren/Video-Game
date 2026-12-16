@@ -1,4 +1,4 @@
-import { abs, attribute, diffuseColor, dot, exp, float, floor, Fn, fract, If, normalWorld, positionWorld, smoothstep, step, uniform, vec2, vec3 } from 'three/tsl';
+import { abs, attribute, diffuseColor, dot, exp, float, floor, Fn, fract, If, positionWorld, smoothstep, step, uniform, vec2, vec3 } from 'three/tsl';
 import type * as THREE from 'three/webgpu';
 import { miamiToWorld } from '@game/shared';
 import {
@@ -17,12 +17,12 @@ import {
 import { PAMM_CANOPY_GRID, PAMM_SURFACES } from './pamm';
 
 /** Strengths at full night, tuned by eye against the Freedom Tower's wash and the street lamps. */
-const LOBBY = 1.5;
+const LOBBY = 0.75;
 const PENDANT = 7;
-const CANOPY = 1.0;
+const CANOPY = 0.45;
 const COLUMN = 1.3;
 const STAIR = 2.6;
-const GARDEN = 1.6;
+const GARDEN = 0.8;
 /** The warm white of the museum's lamps. */
 const WARM: [number, number, number] = [1, 0.74, 0.46];
 
@@ -57,10 +57,10 @@ export class PammLight {
       const q = positionWorld.xz.sub(vec2(o.x, o.z));
       return { u: dot(q, vec2(...PAMM_U)), v: dot(q, vec2(...PAMM_V)), h: positionWorld.y.sub(base) };
     };
-    // The pendants: between the primary beams along u, every fourth joist bay across v (a bay in from the edge).
+    // The downlights: under the primary beams (across the canopy every `su` m), every fourth joist bay along them.
     const su = L / PAMM_CANOPY_GRID.beams, bay = W / PAMM_CANOPY_GRID.joists, sv = bay * 4;
     const pendant = (u: THREE.Node<'float'>, v: THREE.Node<'float'>) => {
-      const du = fract(u.div(su)).sub(0.5).mul(su);
+      const du = fract(u.div(su).add(0.5)).sub(0.5).mul(su);
       const dv = fract(v.sub(bay * 1.5).div(sv).add(0.5)).sub(0.5).mul(sv);
       return vec2(du, dv).length();
     };
@@ -70,7 +70,8 @@ export class PammLight {
       const { u, v, h } = frame();
       If(night.greaterThan(0.01).and(u.greaterThan(-1)).and(u.lessThan(L + 1)).and(v.greaterThan(-1)).and(v.lessThan(W + 8)).and(h.greaterThan(-1)).and(h.lessThan(PAMM_CANOPY_TOP + 0.3)), () => {
         const albedo = attribute<'vec3'>('color', 'vec3');
-        const n = normalWorld;
+        // (The tile's massing is in world space, identity transform: its own normals, unflipped for faces seen from behind.)
+        const n = attribute<'vec3'>('normal', 'vec3');
         const is = (c: readonly [number, number, number]) => step(albedo.sub(vec3(...c)).length(), 0.004);
         const down = smoothstep(0.3, 0.8, n.y.negate());
         const up = smoothstep(0.5, 0.8, n.y);
@@ -84,17 +85,19 @@ export class PammLight {
         const gallery = glass.mul(step(PAMM_LOBBY_TOP + 0.05, h)).mul(0.3);
         const glow = vec3(1, 0.86, 0.66).mul(lobby.add(gallery).mul(LOBBY));
 
-        // The canopy: its undersides lit warm, the beams' and joists' sides catching it, the pendants and their halos on
-        // the timber between them; the gallery box's soffit over the lobby lit too.
+        // The canopy: its undersides lit warm, the beams' and joists' sides catching it, the downlights and their halos on
+        // the primary beams' undersides; the gallery box's soffit over the lobby lit too.
         const canopy = step(PAMM_CANOPY_BOTTOM - 0.05, h);
-        const slab = step(PAMM_CANOPY_TOP - 0.2, h).mul(down).mul(inCanopy);
-        const under = albedo.mul(warm).mul(canopy.mul(down.mul(1.1).add(upright.mul(0.45))).mul(CANOPY));
-        const lamps = vec3(1, 0.93, 0.8).mul(slab.mul(float(1).sub(smoothstep(0.1, 0.2, d)).mul(PENDANT).add(exp(d.mul(d).div(-0.6)).mul(0.5))));
+        const beam = step(h, PAMM_CANOPY_BOTTOM + 0.05).mul(down).mul(inCanopy);
+        // (Not the fascia's outer faces round the edge: the photo's canopy edge is dark against the sky.)
+        const inner = step(0.4, u).mul(step(u, L - 0.4)).mul(step(0.4, v)).mul(step(v, W - 0.4));
+        const under = albedo.mul(warm).mul(canopy.mul(inner).mul(down.mul(1.1).add(upright.mul(0.45))).mul(CANOPY));
+        const lamps = vec3(1, 0.93, 0.8).mul(beam.mul(float(1).sub(smoothstep(0.08, 0.15, d)).mul(PENDANT).add(exp(d.mul(d).div(-0.3)).mul(0.6))));
         const soffit = albedo.mul(warm).mul(down.mul(step(PAMM_LOBBY_TOP - 0.1, h)).mul(step(h, PAMM_LOBBY_TOP + 0.1)).mul(0.9));
 
         // The deck under the pendants: pools of light, and a little bounce everywhere under the canopy.
         const deck = up.mul(step(h, PAMM_PLINTH + 0.2)).mul(inCanopy);
-        const pools = albedo.mul(warm).mul(deck.mul(exp(d.mul(d).div(-5)).mul(0.8).add(0.1)));
+        const pools = albedo.mul(warm).mul(deck.mul(exp(d.mul(d).div(-2.5)).mul(0.5).add(0.04)));
 
         // The columns, uplit at their feet.
         const col = is(PAMM_SURFACES.column).add(is(PAMM_SURFACES.columnDark)).mul(step(h, PAMM_CANOPY_BOTTOM - 0.1)).mul(upright);
@@ -123,7 +126,7 @@ export class PammLight {
     this.gardens = Fn(() => {
       const leaf = diffuseColor.rgb;
       const lift = attribute<'float'>('glow', 'float');
-      return leaf.mul(vec3(0.8, 1, 0.82).mul(lift.mul(GARDEN)).add(warm.mul(0.12))).mul(night);
+      return leaf.mul(vec3(0.8, 1, 0.82).mul(lift.mul(GARDEN)).add(warm.mul(0.06))).mul(night);
     })();
   }
 

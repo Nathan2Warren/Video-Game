@@ -55,7 +55,8 @@ class Cards {
       this.nrm.push(shade.x, shade.y, shade.z);
       // (glTF uvs: v down the image, so the card's bottom edge takes the cell's lower v.)
       this.uv.push(u0 + uu * 0.5, v0 + vv * 0.5);
-      this.col.push(lum * (0.94 + 0.08 * (sy - 0.5)), lum, lum * 0.9);
+      // A little warmer and greener than the scans' grey-blue sheen, as the photos' shade-grown leaves read.
+      this.col.push(lum * (0.86 + 0.08 * (sy - 0.5)), lum, lum * 0.72);
       this.glow.push(glow(p.y));
     };
     corner(-1, 0, ax === x ? 0 : 1, 1);
@@ -94,7 +95,7 @@ export function pammGardenCards(base: number, tier: QualityTier): THREE.BufferGe
     const r = g.radius;
     const R = (k: number, s: number) => pammRand(i * 7919 + k, s);
     // The uplight from the planter at its foot, falling off up the tube (pamm-light.ts).
-    const glow = (yy: number) => Math.exp(-(yy - foot) / 3.2);
+    const glow = (yy: number) => Math.exp(-(yy - foot) / 2.6);
     const radial = (a: number) => out.set(Math.cos(a), 0, Math.sin(a));
     const at = (a: number, rr: number, yy: number) => b.set(w.x + Math.cos(a) * rr, yy, w.z + Math.sin(a) * rr);
     const rings = Math.max(2, Math.round(len / D.step));
@@ -115,7 +116,9 @@ export function pammGardenCards(base: number, tier: QualityTier): THREE.BufferGe
         const size = (0.85 + R(k, 24) * 0.45) * full * D.size * (0.75 + r);
         at(a, r * 0.8, yy + (R(k, 25) - 0.5) * D.step * 0.8);
         b.addScaledVector(y, -size / 2);
-        const lum = 0.62 + R(k, 26) * 0.45;
+        // (The head's cards stop under the beams.)
+        b.y -= Math.max(0, b.y + y.y * size - (base + PAMM_CANOPY_BOTTOM - 0.05));
+        const lum = 0.55 + R(k, 26) * 0.4;
         c.card(b.clone(), x.clone(), y.clone(), size, size, R(k, 27) < 0.4 ? LIGHT : CLUMP, out.clone(), lum, glow);
       }
       // A spray of big leaves standing out of it, now and then.

@@ -231,7 +231,10 @@ export class MiamiBlockoutView {
   onFreedomTower: ((frame: FreedomTowerFrame) => void) | null = null;
   /** Told the Pérez Art Museum's base each time its tile's massing is built (its night light: pamm-light.ts). */
   onPamm: ((base: number) => void) | null = null;
-  /** The museum's hanging gardens' leaves, while its tile is built (hidden while its building is cut into chunks). */
+  /**
+   * The museum's hanging gardens' leaves, while its tile is built (hidden while its building is cut into chunks): under
+   * `group` when there are leaves to draw (the owner gives it a detail range), freed with the tile.
+   */
   readonly gardens = new THREE.Group();
   private pammLeaves: { b: number; mesh: THREE.Mesh } | null = null;
 
@@ -974,6 +977,7 @@ export class MiamiBlockoutView {
 
   dispose(): void {
     this.group.removeFromParent();
+    this.pammLeaves = null;
     for (const b of this.civic.keys()) this.dropCivic(b);
     for (const meshes of this.built.values()) for (const m of meshes) m.geometry.dispose();
     this.built.clear();
