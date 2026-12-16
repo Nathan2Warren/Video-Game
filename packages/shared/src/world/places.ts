@@ -262,6 +262,7 @@ export const PLACES: readonly PlaceSpec[] = [
   { id: 'old-city-hall', name: 'Miami: Old City Hall, 1130 Washington Avenue', ...mi(-41.967, -874.944), look: mi(-70.415, -880.32) },
   { id: 'miami-beach-city-hall', name: 'Miami: Miami Beach City Hall, 1700 Convention Center Drive', ...mi(-303.52, -2018.735), look: mi(-333.906, -2017.792) },
   { id: 'tiffeny', name: 'Miami: The Tiffeny, 801 Collins Avenue', ...mi(-44.7, -377.4), look: mi(-20.82, -392.64) },
+  { id: 'essix-house', name: 'Miami: Essix House, 1001 Collins Avenue', ...mi(12.448, -669.037), look: mi(30.697, -665.55) },
   { id: 'deacon', name: 'Miami: The Deacon, 720 Ocean Drive', ...mi(64, -270), look: mi(24.7, -277.2) },
   { id: 'watson-island', name: 'Miami: Watson Island', ...MIAMI_SPOTS.watsonIsland },
   { id: 'star-island', name: 'Miami: Star Island', ...mi(-1870, -314) },

@@ -4070,6 +4070,15 @@
      "files": [
       "facades/tiffany.json"
      ]
+    },
+    {
+     "title": "Essix House footprint via Overture, facade design estimated in game",
+     "author": "OpenStreetMap contributors",
+     "license": "ODbL 1.0",
+     "url": "https://www.openstreetmap.org/way/435747736",
+     "files": [
+      "facades/essex-house.json"
+     ]
     }
    ]
   },
