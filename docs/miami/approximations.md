@@ -3034,3 +3034,15 @@ The [2020 project announcement](https://newsroom.fpl.com/Party-under-the-Panels-
 The centreline follows the mapped pedestrian ring behind the seats at an estimated 75.2 m radius over 92 degrees. Its 120.75 m length is about 396 feet. The 5.6 m width leaves the surrounding mapped trunks in place. Twelve supports, 360 visible panel divisions, a 1.04 m roof rise and the night colour are approximations. The game uses a fixed blue setting on the existing night control. The raised walkway and canopy have separate surfaces so a player can walk under the roof.
 
 The apron meets the first row over an estimated 1.4 m ramp. The 4 m DEM varies across the upper bowl, so the height of each row takes the highest of 13 samples along its back edge. The last 3 m of the lawn meets the path on a varying grade. The stage footprint and roof height are unchanged.
+
+## Maurice A. Ferré Park lawn and baywalk, 2026-12-16 (#1475)
+
+The outline is OSM w319426549. The NOAA 2023 orthophoto gives the open grass, waterfront apron, palm rows and the shape of the two paths that fan across the green. The photo comparisons use [Werner Bayer’s Miami City-8, 2019](https://www.flickr.com/photos/wbayercom/46561832935/) (CC0 1.0) and [Phillip Pessar’s Perez Museum Of Art Miami, 2017](https://www.flickr.com/photos/southbeachcars/27184990859/) (CC BY 2.0). Both are linked in the review. No photos ship with the game.
+
+| Feature | Treatment and limits |
+| --- | --- |
+| Lawn grade | Grass, walking height, railing feet and new paving follow the same NOAA 2021 bare-earth field. In packet coordinates the grass beside the museum at (−5484, −1135) is 4.70 m NAVD88. The centre at (−5521, −1021) is 2.94 m and the baywalk at (−5368, −1055) is 1.59 m. Walk triangles split on the terrain planes. The 5.5 to 9.2 cm surface lifts separate materials. |
+| Planting | The boundaries of the open green and the species bands come from the aerial, with about one crown of uncertainty at the edges. The three museum-side ranks, southern double row and curved avenue use existing royal palms at the mapped positions. 176 trees change species and 67 automatically scattered park trees are removed. All surveyed trees remain. |
+| Walks | The cross-park arcs follow w318160649. The connections from Biscayne, the spur to Frost and the route between the terraces and water use simplified centre lines with estimated widths of 3.1 to 5.6 m. Existing footways and benches remain. The broad baywalk extends about 5.5 m inland from the rail. |
+| Waterfront | The two projections and inset follow NOAA National Geodetic Survey CUSP shoreline corners, set back about 0.8 m. The existing Bayfront Park metal rail and its spacing approximate the edge. It is visual trim, with the original shoreline governing water entry. |
+| Night | The packet contains no night reference for this lawn. 81 additional standard warm park lanterns use estimated 20 to 22 m stations and the ordinary clearance filters. The existing emissive lamps and pools supply the light. |

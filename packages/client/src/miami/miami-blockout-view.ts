@@ -13,6 +13,7 @@ import { MIAMI_STATION_BUILDINGS } from '@game/shared/miami-stations';
 import { blockoutTiles, MASSING_FOOT, prismCap, prismRings } from '@game/shared/miami-blockout-code';
 import { boxDistance2, groundFieldTouches, isMiamiHero, miamiBaseY, miamiGroundY, MIAMI_GROUND_FIELD, MIAMI_TILE_SLACK, squareIndex, tileKey, TileResidency, type MiamiBlockout, type MiamiGroundField, type TileBox } from '@game/shared';
 import { freedomTower, FREEDOM_TOWER_ID, type FreedomTowerFrame } from './freedom-tower';
+import { ferrePark, isFerrePark } from './ferre-park';
 import { museumPark, MUSEUM_PARK_PRISM_COUNT } from './museum-park';
 import { pammGardenCards } from './pamm-gardens';
 import type { QualityTier } from '../quality';
@@ -610,6 +611,11 @@ export class MiamiBlockoutView {
     const grass = new Arrays();
     const sand = new Arrays();
     for (const u of uses) {
+      if (isFerrePark(d, u)) {
+        const { paths, rail } = ferrePark(d, this.field);
+        this.add(paths, this.materials.paving, 'miami-ferre-paths', false);
+        this.add(rail, this.materials.massing, 'miami-ferre-park', false);
+      }
       const isSand = d.useKind[u] === 1;
       const out = isSand ? sand : grass;
       const y = isSand ? SAND_Y : GRASS_Y;

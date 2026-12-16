@@ -1,3 +1,4 @@
+import { ferrePalm, ferreLawn } from './ferre-park';
 import { createRng } from '../../rng';
 import type { MiamiBlockout } from './blockout';
 import { MiamiFurnitureIndex, type MiamiStreetFurnitureTable } from './furniture';
@@ -464,6 +465,7 @@ export function miamiTreePoses(input: MiamiTreeInput): MiamiTree[] {
     if (mix) species = pick(mix, posHash(x, z, 5));
     else if (elsewhere.at(x, z) >= 0) species = 'coconut';
     else species = areas.at(x, z) >= 0 ? pick(MAPPED_IN_AREA, posHash(x, z, 5)) : 'coconut';
+    if (ferrePalm(x, z)) species = 'royal';
     const t = grow(x, z, species, 'mapped');
     t.solid = roadClear(x, z) < MIAMI_TREE_SOLID_REACH;
     out.push(t);
@@ -699,6 +701,12 @@ export function miamiTreePoses(input: MiamiTreeInput): MiamiTree[] {
   for (let i = 0; i < 12; i++) {
     frostBed(-5677.4, -1123 + 2.24 * i, 'seagrape');
     frostBed(-5673 + 1.98 * i, -1094.4 + i * 0.24, 'seagrape');
+  }
+
+  // Thin only after sampling, so no other seeded park changes (#1475).
+  for (let i = out.length - 1; i >= 0; i--) {
+    const t = out[i]!;
+    if (t.source === 'park' && ferreLawn(t.x, t.z)) out.splice(i, 1);
   }
 
   // Off the crossings' decks and ramps, and out from under them where the crown would reach the deck (every source,

@@ -1,3 +1,4 @@
+import { ferreLights } from './ferre-park';
 import { createRng } from '../../rng';
 import type { MiamiDeckIndex } from './deck-clear';
 import { MIAMI_GROUND_DATUM } from './ground';
@@ -610,6 +611,16 @@ export function miamiLampPoses(input: MiamiLampInput): MiamiLamp[] {
       }
     }
   }
+  // Ferré Park (#1475). Preserve the ordinary street pass, including both
+  // museum approaches. Add only the missing walk and waterfront lamps.
+  if (input.blockout.ids.includes('dt-w1381279639')) ferreLights((x, z, yaw) => {
+    if (mappedGrid.any(x, z, MIAMI_LAMP_MAPPED_CLEAR) || placed.any(x, z, 11)) return;
+    if (landings.any(x, z, MIAMI_LAMP_CROSSWALK_CLEAR) || stops.any(x, z, MIAMI_LAMP_STOP_CLEAR)) return;
+    if (footprints.inside(x, z) || inCarriageway(x, z) || input.keepOut?.(x, z)) return;
+    out.push({ x, z, yaw, type: 'park-lantern', tint: 'warm', span: 0, mapped: false, streetId: null });
+    placed.add(x, z);
+  });
+
   // Off the crossings' decks and ramps (deck-clear.ts), last so every rule above places what it did.
   const decks = input.decks;
   if (!decks) return out;

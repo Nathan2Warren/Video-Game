@@ -454,3 +454,5 @@ export function frostGalleries(): MuseumPrism[] {
   }
   return out;
 }
+
+export { FERRE_WALKS, FERRE_RAIL } from './ferre-park';
