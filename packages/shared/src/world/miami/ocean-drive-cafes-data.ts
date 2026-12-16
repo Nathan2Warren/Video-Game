@@ -29,7 +29,7 @@ export const OCEAN_DRIVE_CAFES: OceanDriveCafes = {
     { hotel: 'od-w380875538', name: 'The Snapper Social', block: '10th Street', umbrella: 0xf1ede4, seat: 0x245698 },
     { hotel: 'palace', name: 'The Palais', block: '10th Street', umbrella: 0xf4f1ea, seat: 0x5a9ca0 },
     { hotel: 'congress', name: 'The Congrats', block: '10th Street', umbrella: 0xe4ddd0, seat: 0x739c9c },
-    { hotel: 'clevelander', name: 'The Brooklyner', block: '10th Street', umbrella: 0x2f8f9b, seat: 0x3a98a4 },
+    { hotel: 'clevelander', name: 'The Brooklyner', block: '10th Street', umbrella: 0xe58a82, seat: 0xd77873 },
     { hotel: 'edison', name: 'The Addison', block: '9th Street', umbrella: 0xa3352f, seat: 0x9ca880 },
     { hotel: 'breakwater', name: 'The Breakwaiter', block: '9th Street', umbrella: 0xf5efdd, seat: 0x1f4f9e },
     { hotel: 'od-w255402008', name: 'Deco Walk', block: '9th Street', umbrella: 0xf1ede4, seat: 0x87b7b0 },
