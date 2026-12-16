@@ -32,7 +32,6 @@ export const OCEAN_DRIVE_FRONTAGE: readonly { key: string; buildingId: string }[
   { key: 'od-w380861943', buildingId: 'sb-w380861943' },
   { key: 'od-w380861949', buildingId: 'sb-w380861949' },
   { key: 'winter-haven', buildingId: 'sb-w380861954' },
-  { key: 'palace', buildingId: 'sb-w380875535' },
   { key: 'od-w380875538', buildingId: 'sb-w380875538' },
   { key: 'od-w380875539', buildingId: 'sb-w380875539' },
   { key: 'od-w435377745', buildingId: 'sb-w435377745' },

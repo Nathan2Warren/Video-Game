@@ -2717,3 +2717,17 @@ The four measured OSM vertices of `sb-w380875534` give a 12.03 m east face and a
 [congrats-flower]: https://commons.wikimedia.org/wiki/File:Art_Deco_South_Beach_-_Architectural_detail,_Miami_Beach.jpg
 
 The hotel entry shares the street floor with the existing dining terrace. Its two kerbside tables retain the shipped restaurant classification. Food service is inferred from the earlier record. The photographs chiefly show the lobby doors.
+
+## 2026-12-15 — The Palais, 1052 Ocean Drive (#1250, #1265)
+
+The measured outline of `sb-w380875535` and its 19.96 m LiDAR roof are retained. The 2017 and 2021 Congress views show the divider and the neighbouring building to its north. The January 2026 views from 10th Street show the current shade and lighting. The 2010 reverse view informs the balcony shape only. See the five Commons links in `assets/miami/facades/palace.json`.
+
+| Element | Estimate and reason |
+| --- | --- |
+| Storeys | The street view shows a bar and three balcony rows. A 4.40 m ground floor, 3.75 m upper floors and a 0.32 m parapet put the front roof at 15.97 m. The deeper roof is hidden. A 26 × 9 m recessed fifth-storey block with a 0.56 m parapet reaches 19.96 m. Its position, blank walls, single plant unit and lack of a bulkhead are estimates. |
+| Balcony profile | The footprint facets follow the curve. A shallow 0.94 m balcony with a 0.45 m fascia sits under two 1.66 m projections with 0.22 m edges. The top shade projects 1.96 m with a 0.20 m edge. Projections shorten on the north return to clear the low neighbour. Adjacent slabs overlap with a 1 cm stagger. The horizontal rails use the kit's two bars and simplified posts. Round openings visible in the slab undersides are omitted. |
+| Dividers and glazing | The white blade beside Congress rises to 18.28 m before coping, 0.38 m wide and projecting 2.06 m. Its depth, the three 0.20 m dividing webs, ribbon widths, 2.50 m window height, shopfronts and central doorway are judged by proportion. Rear service door, alley windows and sparse side windows are inferred. |
+| Terrace | Palms hide the floor. The deck is 0.30 m high and 2.72 m deep, with low side enclosures, a 3 m central opening and two 0.15 m rises over a 0.30 m tread. The deck sits inside the adjoining 3.20 m porch depth. The entry leaves about 3.56 m to the dressed west kerb. Dining sets and palms come from existing street placement. No bar interior, roof venue or performers are depicted. |
+| Shade and lettering | The dark 2026 shade replaces the older light fabric. Three connected 2.88 m projections at about 3.03 m use shallow flat slabs and simplified hanger rods. The obscured lettering is represented by the existing 2.86 × 0.50 m fictional name, centred on the street fascia 2.99 m above ground. The plaque and letter treatment are inferred. |
+| Colours and light | Powder-blue edges follow the 2017 daylight samples. White stucco, silver frames, shaded glass, deck grey, dark barriers and canopy are adjusted for outdoor lighting. Violet trim, warm-white unlit tubing, letter glow 2.8, blue-violet wall wash 0.92 and 12% lit upper glazing approximate the 2026 evening view. |
+| Arrival | The view from (154.13, −721.76) targets (129.695, −727.06) in packet-local metres, 25 m perpendicular to the entrance. The camera distance is chosen for framing and a clear path to the steps. |
