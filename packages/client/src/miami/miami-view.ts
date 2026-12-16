@@ -11,6 +11,7 @@ import { provideCoast } from './coast';
 import { miamiTestHill } from '@game/shared/miami-ground';
 import { drain, miamiGroundBuild, stepFor } from './miami-ground';
 import { MASSING_AO, massingTone, MiamiBlockoutView } from './miami-blockout-view';
+import { lummusMassing } from './lummus-massing';
 import { MiamiFar } from './miami-far';
 import { MiamiPolyView } from './miami-poly-view';
 import { PodiumView } from './podium-view';
@@ -258,6 +259,7 @@ export class MiamiView {
       massing,
     }, this.field);
     this.group.add(this.blockout.group);
+    lummusMassing.set(this.group, { data, view: this.blockout });
     if (materials.deco) {
       // The towers' podiums: built tile by tile after the massing, which is then merged again without them.
       const blockout = this.blockout;
@@ -313,6 +315,7 @@ export class MiamiView {
   }
 
   dispose(): void {
+    lummusMassing.delete(this.group);
     this.ambience.dispose();
     this.group.removeFromParent();
     this.poly?.dispose();

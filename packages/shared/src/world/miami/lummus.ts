@@ -30,6 +30,14 @@ export interface LummusInput {
   readonly dune: readonly LummusArea[];
   /** Footways and paths (streets.json, crosswalks and sidewalks left out). */
   readonly paths: readonly { readonly id: string; readonly widthM: number; readonly points: readonly LummusXZ[] }[];
+  /** Park-side ends of the numbered crossings and their connections to the boardwalk. */
+  readonly entries: readonly { readonly street: number; readonly point: LummusXZ }[];
+  /** Keep racks and shade kiosks clear of mapped buildings, paths and already placed street furniture. */
+  readonly obstacles: readonly LummusXZ[];
+  readonly buildings: readonly (readonly LummusXZ[])[];
+  readonly routes: readonly { readonly widthM: number; readonly points: readonly LummusXZ[] }[];
+  /** The shorter paved walks in the lawn, for edging. Each row is width followed by point pairs. */
+  readonly walks: number[][];
   /** The lifeguard stands (stations.ts MIAMI_STATIONS): packet-local centre and yaw (hut front, -z, to the sea). */
   readonly stations: readonly { readonly key: string; readonly x: number; readonly z: number; readonly yaw: number }[];
 }
@@ -68,6 +76,11 @@ export interface LummusDressing {
   sets: number[];
   /** Outdoor showers: x, z, yaw. */
   showers: number[];
+  /** Pairs of bicycle hoops and open information kiosks, x, z, yaw. */
+  racks: number[];
+  kiosks: number[];
+  /** Lawn walk centres, width followed by x, z pairs. */
+  walks: number[][];
   /** Low path lamps: x, z. */
   bollards: number[];
 }
@@ -138,7 +151,7 @@ export function lummusDressing(input: LummusInput): LummusDressing {
     for (const p of paths) for (let i = 1; i < p.points.length; i++) best = Math.min(best, segDist(p.points[i - 1]![0], p.points[i - 1]![1], p.points[i]![0], p.points[i]![1], x, z) - p.widthM / 2);
     return best;
   };
-  const out: LummusDressing = { tufts: [], sets: [], showers: [], bollards: [] };
+  const out: LummusDressing = { tufts: [], sets: [], showers: [], bollards: [], racks: [], kiosks: [], walks: input.walks };
 
   // Dune grass through the heath.
   const rnd = stream(0x1446);
@@ -202,6 +215,41 @@ export function lummusDressing(input: LummusInput): LummusDressing {
       if (!duneAt(x, z)) out.showers.push(r2(x), r2(z), r2(Math.atan2(e.ux, e.uz)));
     }
   }
+
+  // One paired bicycle rack per numbered crossing. The furniture survey has no park racks or kiosks,
+  // so infer a clear patch of lawn near the end of the mapped walk. Keep even the kiosk eaves off the paths.
+  const reserved: [number, number, number][] = [];
+  const place = (entry: LummusInput['entries'][number], radius: number, target: number[]): void => {
+    const [x0, z0] = entry.point;
+    for (let r = 4; r <= 23; r++) for (let j = 0; j < 24; j++) {
+      const angle = ((j % 2 ? 1 : -1) * Math.ceil(j / 2) * Math.PI) / 12 - 0.17;
+      const x = r2(x0 - Math.cos(angle) * r);
+      const z = r2(z0 + Math.sin(angle) * r);
+      if (!inRing(input.park, x, z) || ringDist(input.park, x, z) < radius || duneAt(x, z)) continue;
+      if (input.buildings.some((b) => inRing(b, x, z) || ringDist(b, x, z) < radius + 2)) continue;
+      if (input.obstacles.some(([a, b]) => Math.hypot(x - a, z - b) < radius + 1.5)) continue;
+      if (reserved.some(([a, b, d]) => Math.hypot(x - a, z - b) < radius + d + 1)) continue;
+      if (out.bollards.some((a, i) => i % 2 === 0 && Math.hypot(x - a, z - out.bollards[i + 1]!) < radius + 0.7)) continue;
+      let nearest = Infinity;
+      let yaw = 0;
+      for (const way of input.routes) for (let k = 1; k < way.points.length; k++) {
+        const [a, b] = way.points[k - 1]!;
+        const [c, d] = way.points[k]!;
+        const gap = segDist(a, b, c, d, x, z) - way.widthM / 2;
+        if (gap >= nearest) continue;
+        nearest = gap;
+        yaw = Math.atan2(b - d, c - a);
+        if ((a - x) * Math.sin(yaw) + (b - z) * Math.cos(yaw) < 0) yaw += Math.PI;
+      }
+      if (nearest < radius + 0.8) continue;
+      target.push(x, z, r2(yaw));
+      reserved.push([x, z, radius]);
+      return;
+    }
+    throw new Error(`No clear site at Lummus access ${entry.street}`);
+  };
+  for (const entry of input.entries) place(entry, 0.9, out.racks);
+  for (const entry of input.entries) place(entry, 2, out.kiosks);
 
   // Concessions either side of each stand inside the park's stretch.
   input.stations.forEach((st, si) => {

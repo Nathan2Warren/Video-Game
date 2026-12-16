@@ -5,12 +5,14 @@ import { miamiGroundY, miamiToWorld, type MiamiGroundField } from '@game/shared'
 import { LUMMUS_CANOPIES, LUMMUS_DRESSING, type LummusDressing } from '@game/shared/miami-lummus';
 import { canopy, grassTexture, lounger, paint } from '../beach-view';
 import type { QualityProfile } from '../quality';
+import { KIT_BUILDERS } from './furniture-kit';
+import { LummusRestrooms, parkEdging, parkKiosk } from './lummus-details';
 
 /**
  * Lummus Park's beach dressing (#1446): dune grass through the heath, an outdoor shower and low path lamps at every
  * walkover, and rental umbrellas with loungers either side of each lifeguard stand (shared lummus.ts places them). All
- * reused geometry (beach-view.ts's lounger, canopy and sea-oat texture); one instanced mesh per part, five draws in
- * all, their instances picked again round the camera whenever it has moved a few metres (the trees' pattern), so only
+ * beach furniture, the street kit's bike racks and the park's information shelters use one instanced mesh per part.
+ * Instances are picked again round the camera whenever it has moved a few metres (the trees' pattern), so only
  * what is within reach costs triangles.
  */
 
@@ -38,9 +40,14 @@ export class LummusView {
   private readonly night = uniform(0);
   private readonly at = new THREE.Vector2(Infinity, Infinity);
 
-  constructor(field: MiamiGroundField | null, profile: QualityProfile, data: Readonly<LummusDressing> = LUMMUS_DRESSING) {
+  private restrooms: LummusRestrooms | null = null;
+  private readonly edging: THREE.Mesh;
+  private readonly range: number;
+
+  constructor(private readonly field: MiamiGroundField | null, profile: QualityProfile, data: Readonly<LummusDressing> = LUMMUS_DRESSING) {
     this.group.name = 'miami-lummus';
     const reach = REACH[profile.tier as keyof typeof REACH] ?? REACH.low;
+    this.range = reach.fixtures * 1.5;
     const low = profile.tier === 'low';
     const items = (rows: readonly number[], stride: number, yawAt: number, scaleAt: number): Float32Array => {
       const n = rows.length / stride;
@@ -133,6 +140,19 @@ export class LummusView {
     const lampMat = this.own(new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.3, name: 'lummus-bollards' }));
     lampMat.emissiveNode = vertexColor().rgb.mul(attribute<'float'>('glow', 'float')).mul(this.night).mul(float(2.2)).add(vec3(0));
     this.kind('lummus-bollards', bollard, lampMat, items(data.bollards, 2, -1, -1), reach.fixtures, false);
+
+    this.kind('lummus-racks', this.own(KIT_BUILDERS['bike-rack']!()), frameMat, items(data.racks, 3, 2, -1), reach.fixtures, false);
+    this.kind('lummus-kiosks', this.own(parkKiosk()), frameMat, items(data.kiosks, 3, 2, -1), reach.fixtures, !low && profile.propShadows);
+    const border = this.own(new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.92, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }));
+    this.edging = new THREE.Mesh(this.own(parkEdging(data.walks, field)), border);
+    this.edging.name = 'lummus-pavers';
+    this.edging.receiveShadow = true;
+    this.group.add(this.edging);
+  }
+
+  attachRestrooms(root: THREE.Group): void {
+    this.restrooms = new LummusRestrooms(root, this.field, this.range);
+    this.group.add(this.restrooms.group);
   }
 
   private own<T extends { dispose(): void }>(x: T): T {
@@ -169,6 +189,8 @@ export class LummusView {
 
   /** Picks each part's instances within its reach of the camera, once it has moved REPICK metres. */
   update(camera: THREE.Vector3): void {
+    // A cut or streamed tile can change even when the camera has not moved.
+    this.restrooms?.update(camera);
     if (Math.hypot(camera.x - this.at.x, camera.z - this.at.y) < REPICK) return;
     this.at.set(camera.x, camera.z);
     const m = new THREE.Matrix4();
@@ -197,6 +219,8 @@ export class LummusView {
   }
 
   dispose(): void {
+    this.restrooms?.dispose();
+    this.edging.removeFromParent();
     for (const k of this.kinds) {
       k.mesh.removeFromParent();
       k.mesh.dispose();

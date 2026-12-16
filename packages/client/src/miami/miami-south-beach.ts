@@ -36,6 +36,7 @@ export const plan: DistrictPlan = {
     d.group.add(d.rescue.group);
     yield;
     d.lummus = new LummusView(d.options.field, d.options.trees.profile);
+    d.lummus.attachRestrooms(d.options.root);
     d.group.add(d.lummus.group);
     yield;
     // Ocean Drive's cross-section: parking, separator, green cycle lane, crossings (#1451).

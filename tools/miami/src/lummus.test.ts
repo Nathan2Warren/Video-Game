@@ -69,6 +69,33 @@ describe('Lummus Park and the beach (#1446)', () => {
     }
   });
 
+  it('keeps the rack and open information shade at every numbered approach clear of travel lines and obstructions', () => {
+    const rack = rows(LUMMUS_DRESSING.racks, 3);
+    const kiosk = rows(LUMMUS_DRESSING.kiosks, 3);
+    expect(input.entries).toHaveLength(11);
+    expect(rack).toHaveLength(input.entries.length);
+    expect(kiosk).toHaveLength(input.entries.length);
+    const occupied: [number, number, number][] = [];
+    for (const [i, { point }] of input.entries.entries()) {
+      for (const [items, radius] of [[rack, 0.9], [kiosk, 2]] as const) {
+        const [x, z] = items[i]! as [number, number, number];
+        expect(inRing(input.park, x, z)).toBe(true);
+        expect(inDune(x, z)).toBe(false);
+        expect(Math.hypot(x - point[0], z - point[1])).toBeLessThan(24);
+        let margin = Infinity;
+        for (const route of input.routes) for (let k = 1; k < route.points.length; k++) {
+          margin = Math.min(margin, segDist(route.points[k - 1]!, route.points[k]!, x, z) - route.widthM / 2);
+        }
+        expect(margin).toBeGreaterThanOrEqual(radius + 0.8);
+        expect(input.obstacles.some(([a, b]) => Math.hypot(x - a, z - b) < radius + 1.5)).toBe(false);
+        for (const [a, b, r] of occupied) expect(Math.hypot(x - a, z - b)).toBeGreaterThanOrEqual(radius + r + 1);
+        occupied.push([x, z, radius]);
+      }
+    }
+    expect(LUMMUS_DRESSING.walks).toHaveLength(4);
+    for (const [width] of LUMMUS_DRESSING.walks) expect(width).toBe(2.5);
+  });
+
   it('dresses every walkover (5th to 15th Street) with a shower on the sand and lamps at both ends', () => {
     const showers = rows(LUMMUS_DRESSING.showers, 3);
     // At least one walkover a block for the ten blocks.
