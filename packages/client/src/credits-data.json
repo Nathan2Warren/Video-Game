@@ -3514,6 +3514,7 @@
       "facades/victor.json",
       "facades/waldorf-towers.json",
       "facades/winter-haven.json",
+      "facades/southeast-financial-center.json",
       "deck-links.json",
       "buildings.json",
       "buildings-beyond.json",
@@ -3809,6 +3810,7 @@
       "facades/victor.json",
       "facades/waldorf-towers.json",
       "facades/winter-haven.json",
+      "facades/southeast-financial-center.json",
       "appearance.json",
       "transit.json",
       "photo-register.json",
@@ -4112,6 +4114,33 @@
      "url": "https://www.openstreetmap.org/way/255402013",
      "files": [
       "facades/webster.json"
+     ]
+    },
+    {
+     "title": "Southeast Fiscal Center footprint and estimated facade design via Overture",
+     "author": "OpenStreetMap contributors",
+     "license": "ODbL 1.0",
+     "url": "https://www.openstreetmap.org/way/398246359",
+     "files": [
+      "facades/southeast-financial-center.json"
+     ]
+    },
+    {
+     "title": "Southeast Fiscal Center folded upper plate via Overture",
+     "author": "OpenStreetMap contributors",
+     "license": "ODbL 1.0",
+     "url": "https://www.openstreetmap.org/way/1105085923",
+     "files": [
+      "facades/southeast-financial-center.json"
+     ]
+    },
+    {
+     "title": "Southeast Fiscal Center roof enclosure via Overture",
+     "author": "OpenStreetMap contributors",
+     "license": "ODbL 1.0",
+     "url": "https://www.openstreetmap.org/way/1105085924",
+     "files": [
+      "facades/southeast-financial-center.json"
      ]
     },
     {

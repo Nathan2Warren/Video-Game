@@ -4,6 +4,7 @@ import { harbourLayout, MOORED_MODELS } from '@game/shared/miami-crossings-code'
 import { BayfrontParkView } from './bayfront-park-view';
 import { buildMarina } from './district-marina';
 import { buildRoads } from './district-roads';
+import { fiscalCenter } from './southeast-financial';
 import type { DistrictPlan } from './district';
 
 // Both edges follow the same bend points and kiosk widening as the paved baywalk.
@@ -25,6 +26,8 @@ export const plan: DistrictPlan = {
   },
   *build(d) {
     d.addStreets();
+    fiscalCenter(d);
+    yield;
     buildMarina(d, harbourLayout());
     yield; // Keep the park footprint decode in a separate build step from marina setup.
     d.park = new BayfrontParkView(d);

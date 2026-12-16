@@ -196,6 +196,7 @@ export const PLACES: readonly PlaceSpec[] = [
   // Biscayne Boulevard at Flagler Street, on the boulevard's west side, looking across at Bayfront Park's side and its
   // bus stops (#1442).
   { id: 'biscayne-flagler', name: 'Miami: Biscayne Boulevard at Flagler Street', ...mi(-5575, 60), look: mi(-5532, 88) },
+  { id: 'southeast-financial', name: 'Miami: Southeast Fiscal Center, 200 S Biscayne Boulevard', ...mi(-5549.5, 321.2), look: mi(-5571, 321.4), pitch: 0.02 },
   // The Riverwalk on the Miami River's south (Brickell) bank by its mouth, at the wall, looking upriver along the
   // water with Downtown's towers on the right bank and Brickell's on the left.
   // MI2's lazy-destruction test block (world/miami/test-block.ts), on Flamingo Park's grass west of it, facing it. The

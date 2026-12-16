@@ -313,6 +313,16 @@ describe('Miami landmarks', () => {
     }
   });
 
+  it('names the completed 200 S Biscayne office without replacing its published height', () => {
+    const office = lm('southeast-financial-center');
+    expect(office).toMatchObject({
+      buildingId: 'dt-w398246359', status2026: 'completed', appearance: 'existing',
+      gameName: 'Southeast Fiscal Center', gameNamePending: null, publishedHeightM: 232.8,
+    });
+    expect(office.gameName).not.toBe(office.realName);
+    expect(landmarks.filter(l => l.gameName === office.gameName)).toHaveLength(1);
+  });
+
   it('uses the decided Deco parody names', () => {
     expect(lm('clevelander').gameName).toBe('The Brooklyner');
     expect(lm('breakwater').gameName).toBe('The Breakwaiter');
