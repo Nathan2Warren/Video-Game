@@ -11,7 +11,8 @@ import { StationsView } from './stations-view';
 import { RescueHqView } from './rescue-hq-view';
 import { LummusView } from './lummus-view';
 import { OceanDriveStreetView } from './ocean-drive-street-view';
-import { OCEAN_DRIVE_CAFE_MODEL, OceanDriveCafesView } from './ocean-drive-cafes-view';
+import { SouthBeachCafesView } from './espanola-view';
+import { OCEAN_DRIVE_CAFE_MODEL } from './ocean-drive-cafes-view';
 
 export const plan: DistrictPlan = {
   id: 'south-beach',
@@ -44,7 +45,7 @@ export const plan: DistrictPlan = {
     d.group.add(d.oceanDrive.group);
     yield;
     // The hotels' sidewalk café terraces on its west side (#1449).
-    d.cafes = new OceanDriveCafesView(d.options.field, d.options.trees.profile, d.options.assets);
+    d.cafes = new SouthBeachCafesView(d.options.field, d.options.trees.profile, d.options.assets);
     d.track(d.cafes.ready);
     d.group.add(d.cafes.group);
     yield;

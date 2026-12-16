@@ -7,7 +7,7 @@ import { boxDistance2, TileResidency, type TileBox } from './residency';
 import { MIAMI_FURNITURE_KINDS, MIAMI_FURNITURE_SPECS, type MiamiFurnitureSolid } from './street-furniture';
 import { miamiToWorld } from './frame';
 import { OD_CAFE_SOLIDS, type OceanDriveCafes } from './ocean-drive-cafes';
-import { OCEAN_DRIVE_CAFES } from './ocean-drive-cafes-data';
+import { ESPANOLA_BOLLARDS, LOST_WEAKEND_DISPLAY, SOUTH_BEACH_CAFES } from './espanola-data';
 
 /**
  * Real Miami's solid street furniture as colliders (#1442 AC6): bus shelters (their glass back, ad panel and roof:
@@ -48,8 +48,12 @@ interface SolidCells {
 }
 
 /** Each kind's solid, by MIAMI_FURNITURE_KINDS index, then Ocean Drive's café tables and hostess stands (withOceanDriveCafes). */
-const SOLIDS = [...MIAMI_FURNITURE_KINDS.map((k) => MIAMI_FURNITURE_SPECS[k].solid), ...OD_CAFE_SOLIDS.map((c) => c.solid)];
-const REACH = [...MIAMI_FURNITURE_KINDS.map((k) => Math.hypot(MIAMI_FURNITURE_SPECS[k].halfX, MIAMI_FURNITURE_SPECS[k].halfZ)), ...OD_CAFE_SOLIDS.map((c) => c.reach)];
+// Place the posts and the display glass with the table solids. All are based on the same terrain.
+const post = { type: 'cylinder', radius: 0.135, height: 0.89 } as const;
+const shop = LOST_WEAKEND_DISPLAY;
+const display = { type: 'boxes', boxes: [[0, 1.55, 0, shop.width / 2, 1.55, shop.depth / 2]] } as const;
+const SOLIDS = [...MIAMI_FURNITURE_KINDS.map((k) => MIAMI_FURNITURE_SPECS[k].solid), ...OD_CAFE_SOLIDS.map((c) => c.solid), post, display];
+const REACH = [...MIAMI_FURNITURE_KINDS.map((k) => Math.hypot(MIAMI_FURNITURE_SPECS[k].halfX, MIAMI_FURNITURE_SPECS[k].halfZ)), ...OD_CAFE_SOLIDS.map((c) => c.reach), post.radius, Math.hypot(shop.width, shop.depth) / 2];
 /** The kind index of a café solid in these records (past the street furniture's kinds). */
 export const odCafeSolidKind = (kind: (typeof OD_CAFE_SOLIDS)[number]['kind']): number => MIAMI_FURNITURE_KINDS.length + OD_CAFE_SOLIDS.findIndex((c) => c.kind === kind);
 
@@ -59,11 +63,15 @@ export const odCafeSolidKind = (kind: (typeof OD_CAFE_SOLIDS)[number]['kind']): 
  * colliders the room's Miami zone and the client's prediction build. Chairs, umbrellas and menu boards aren't solid.
  * Only the colliders read the added items (the furniture view draws the records it is given, never these).
  */
-export function withOceanDriveCafes(r: MiamiFurnitureRecords, cafes: OceanDriveCafes = OCEAN_DRIVE_CAFES): MiamiFurnitureRecords {
+export function withOceanDriveCafes(r: MiamiFurnitureRecords, cafes: OceanDriveCafes = SOUTH_BEACH_CAFES): MiamiFurnitureRecords {
   const add: [number, number, number, number][] = [];
   const row = new Set(cafes.kerbside);
   for (let i = 0; i < cafes.tables.length; i += 5) add.push([cafes.tables[i]!, cafes.tables[i + 1]!, cafes.tables[i + 2]!, odCafeSolidKind(row.has(i / 5) ? 'kerbside' : 'table')]);
   for (let i = 0; i < cafes.stands.length; i += 4) add.push([cafes.stands[i]!, cafes.stands[i + 1]!, cafes.stands[i + 2]!, odCafeSolidKind('stand')]);
+  if (cafes === SOUTH_BEACH_CAFES) {
+    for (const [x, z] of ESPANOLA_BOLLARDS) add.push([x, z, 0, SOLIDS.indexOf(post)]);
+    add.push([shop.x - Math.sin(shop.yaw) * shop.depth / 2, shop.z - Math.cos(shop.yaw) * shop.depth / 2, shop.yaw, SOLIDS.indexOf(display)]);
+  }
   const n = r.count + add.length;
   const x = new Float32Array(n);
   const z = new Float32Array(n);

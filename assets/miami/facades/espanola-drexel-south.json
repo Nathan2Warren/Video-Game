@@ -1,0 +1,835 @@
+{
+  "key": "espanola-drexel-south",
+  "buildingId": "sb-w827412352",
+  "gameName": "Española Way",
+  "frame": "packet-local",
+  "floors": 3,
+  "groundM": 4.24,
+  "floorToFloorM": 3.67,
+  "parapetM": 0.62,
+  "windowPattern": "punched",
+  "colours": {
+    "wall": "#E9D2AC",
+    "trim": "#E8AB9C",
+    "accent": "#9F563E",
+    "accent2": "#E8AB9C",
+    "glass": "#344345",
+    "frame": "#473839",
+    "awning": "#4B665A",
+    "base": "#9F563E",
+    "neon": "#ffca7e"
+  },
+  "groundUse": "cafe",
+  "litShare": 0.34,
+  "wash": {
+    "colour": "#ffdab0",
+    "strength": 0.53
+  },
+  "rooftop": {
+    "units": 0,
+    "bulkhead": false,
+    "tile": {
+      "rise": 0.34,
+      "run": 1.5,
+      "overhang": 0.28,
+      "colour": "#9F563E"
+    }
+  },
+  "defaultFace": {
+    "windows": "none"
+  },
+  "faces": [
+    {
+      "edge": 4,
+      "bays": [
+        {
+          "w": 3.61,
+          "windows": [
+            "arch",
+            "pair",
+            "pair"
+          ],
+          "windowW": 1.87
+        },
+        {
+          "w": 3.53,
+          "windows": [
+            "shopfront",
+            "pair",
+            "pair"
+          ],
+          "windowW": 1.72
+        },
+        {
+          "w": 3.81,
+          "windows": [
+            "door",
+            "pair",
+            "single"
+          ],
+          "windowW": 1.63
+        },
+        {
+          "w": 3.42,
+          "windows": [
+            "shopfront",
+            "single",
+            "single"
+          ]
+        },
+        {
+          "w": 3.71,
+          "windows": [
+            "shopfront",
+            "pair",
+            "single"
+          ]
+        },
+        {
+          "w": 3.62,
+          "windows": [
+            "arch",
+            "pair",
+            "pair"
+          ],
+          "windowW": 1.99
+        },
+        {
+          "w": 3.37,
+          "windows": [
+            "door",
+            "single",
+            "single"
+          ]
+        },
+        {
+          "w": 0,
+          "windows": [
+            "shopfront",
+            "pair",
+            "pair"
+          ]
+        }
+      ],
+      "features": [
+        {
+          "type": "stripe",
+          "u": 0.21,
+          "y0": 0,
+          "y1": 12.12,
+          "w": 0.38,
+          "colour": "#E8AB9C",
+          "out": 0.054
+        },
+        {
+          "type": "stripe",
+          "u": 28.779999999999998,
+          "y0": 0,
+          "y1": 12.12,
+          "w": 0.38,
+          "colour": "#E8AB9C",
+          "out": 0.054
+        },
+        {
+          "type": "band",
+          "u0": 0,
+          "u1": 28.98,
+          "y0": 4.1,
+          "y1": 4.33,
+          "colour": "#E8AB9C",
+          "out": 0.06
+        },
+        {
+          "type": "band",
+          "u0": 0,
+          "u1": 28.98,
+          "y0": 7.68,
+          "y1": 7.83,
+          "colour": "#E8AB9C",
+          "out": 0.06
+        },
+        {
+          "type": "awning",
+          "u0": 0.3,
+          "u1": 6.94,
+          "y": 3.65,
+          "out": 1.87,
+          "drop": 0.62,
+          "colour": "#a63c43"
+        },
+        {
+          "type": "awning",
+          "u0": 7.37,
+          "u1": 14.08,
+          "y": 3.72,
+          "out": 1.83,
+          "drop": 0.62,
+          "colour": "#fff1db"
+        },
+        {
+          "type": "awning",
+          "u0": 14.75,
+          "u1": 21.35,
+          "y": 3.7,
+          "out": 1.79,
+          "drop": 0.62,
+          "colour": "#4B665A"
+        },
+        {
+          "type": "awning",
+          "u0": 22,
+          "u1": 28.69,
+          "y": 3.7,
+          "out": 1.74,
+          "drop": 0.62,
+          "colour": "#4B665A"
+        },
+        {
+          "type": "eyebrow",
+          "u0": 0.675,
+          "u1": 2.9450000000000003,
+          "y": [
+            4.25
+          ],
+          "out": 0.72,
+          "thick": 0.15,
+          "colour": "#fff1db"
+        },
+        {
+          "type": "rail",
+          "u0": 0.7150000000000001,
+          "u1": 2.9050000000000002,
+          "y": 4.31,
+          "out": 0.65,
+          "colour": "#392E2D"
+        },
+        {
+          "type": "eyebrow",
+          "u0": 7.904999999999999,
+          "u1": 10.174999999999999,
+          "y": [
+            4.25
+          ],
+          "out": 0.72,
+          "thick": 0.15,
+          "colour": "#fff1db"
+        },
+        {
+          "type": "rail",
+          "u0": 7.944999999999999,
+          "u1": 10.135,
+          "y": 4.31,
+          "out": 0.65,
+          "colour": "#392E2D"
+        },
+        {
+          "type": "eyebrow",
+          "u0": 18.755,
+          "u1": 21.025000000000002,
+          "y": [
+            4.25
+          ],
+          "out": 0.72,
+          "thick": 0.15,
+          "colour": "#fff1db"
+        },
+        {
+          "type": "rail",
+          "u0": 18.794999999999998,
+          "u1": 20.985000000000003,
+          "y": 4.31,
+          "out": 0.65,
+          "colour": "#392E2D"
+        },
+        {
+          "type": "eyebrow",
+          "u0": 22.255,
+          "u1": 24.525000000000002,
+          "y": [
+            4.25
+          ],
+          "out": 0.72,
+          "thick": 0.15,
+          "colour": "#fff1db"
+        },
+        {
+          "type": "rail",
+          "u0": 22.294999999999998,
+          "u1": 24.485000000000003,
+          "y": 4.31,
+          "out": 0.65,
+          "colour": "#392E2D"
+        },
+        {
+          "type": "eyebrow",
+          "u0": 25.895,
+          "u1": 28.165000000000003,
+          "y": [
+            4.25
+          ],
+          "out": 0.72,
+          "thick": 0.15,
+          "colour": "#fff1db"
+        },
+        {
+          "type": "rail",
+          "u0": 25.935,
+          "u1": 28.125000000000004,
+          "y": 4.31,
+          "out": 0.65,
+          "colour": "#392E2D"
+        },
+        {
+          "type": "eyebrow",
+          "u0": 18.755,
+          "u1": 21.025000000000002,
+          "y": [
+            7.92
+          ],
+          "out": 0.72,
+          "thick": 0.15,
+          "colour": "#fff1db"
+        },
+        {
+          "type": "rail",
+          "u0": 18.794999999999998,
+          "u1": 20.985000000000003,
+          "y": 7.9799999999999995,
+          "out": 0.65,
+          "colour": "#392E2D"
+        },
+        {
+          "type": "eyebrow",
+          "u0": 25.895,
+          "u1": 28.165000000000003,
+          "y": [
+            7.92
+          ],
+          "out": 0.72,
+          "thick": 0.15,
+          "colour": "#fff1db"
+        },
+        {
+          "type": "rail",
+          "u0": 25.935,
+          "u1": 28.125000000000004,
+          "y": 7.9799999999999995,
+          "out": 0.65,
+          "colour": "#392E2D"
+        },
+        {
+          "type": "stripe",
+          "u": 4.36,
+          "y0": 5.06,
+          "y1": 6.76,
+          "w": 0.345,
+          "colour": "#4B665A",
+          "out": 0.028
+        },
+        {
+          "type": "stripe",
+          "u": 6.38,
+          "y0": 5.06,
+          "y1": 6.76,
+          "w": 0.345,
+          "colour": "#4B665A",
+          "out": 0.028
+        },
+        {
+          "type": "stripe",
+          "u": 11.65,
+          "y0": 5.06,
+          "y1": 6.76,
+          "w": 0.345,
+          "colour": "#4B665A",
+          "out": 0.028
+        },
+        {
+          "type": "stripe",
+          "u": 13.67,
+          "y0": 5.06,
+          "y1": 6.76,
+          "w": 0.345,
+          "colour": "#4B665A",
+          "out": 0.028
+        },
+        {
+          "type": "stripe",
+          "u": 0.39,
+          "y0": 2.35,
+          "y1": 2.98,
+          "w": 0.28,
+          "colour": "#392E2D",
+          "out": 0.105
+        },
+        {
+          "type": "motif",
+          "shape": "square",
+          "u0": 0.39,
+          "y0": 2.64,
+          "size": 0.203,
+          "h": 0.365,
+          "colour": "#ffca7e",
+          "out": 0.119,
+          "glow": 1.8
+        },
+        {
+          "type": "motif",
+          "shape": "diamond",
+          "u0": 0.39,
+          "y0": 2.95,
+          "size": 0.32,
+          "h": 0.19,
+          "colour": "#392E2D",
+          "out": 0.108
+        },
+        {
+          "type": "stripe",
+          "u": 7.19,
+          "y0": 2.35,
+          "y1": 2.98,
+          "w": 0.28,
+          "colour": "#392E2D",
+          "out": 0.105
+        },
+        {
+          "type": "motif",
+          "shape": "square",
+          "u0": 7.19,
+          "y0": 2.64,
+          "size": 0.203,
+          "h": 0.365,
+          "colour": "#ffca7e",
+          "out": 0.119,
+          "glow": 1.8
+        },
+        {
+          "type": "motif",
+          "shape": "diamond",
+          "u0": 7.19,
+          "y0": 2.95,
+          "size": 0.32,
+          "h": 0.19,
+          "colour": "#392E2D",
+          "out": 0.108
+        },
+        {
+          "type": "stripe",
+          "u": 14.34,
+          "y0": 2.35,
+          "y1": 2.98,
+          "w": 0.28,
+          "colour": "#392E2D",
+          "out": 0.105
+        },
+        {
+          "type": "motif",
+          "shape": "square",
+          "u0": 14.34,
+          "y0": 2.64,
+          "size": 0.203,
+          "h": 0.365,
+          "colour": "#ffca7e",
+          "out": 0.119,
+          "glow": 1.8
+        },
+        {
+          "type": "motif",
+          "shape": "diamond",
+          "u0": 14.34,
+          "y0": 2.95,
+          "size": 0.32,
+          "h": 0.19,
+          "colour": "#392E2D",
+          "out": 0.108
+        },
+        {
+          "type": "stripe",
+          "u": 21.74,
+          "y0": 2.35,
+          "y1": 2.98,
+          "w": 0.28,
+          "colour": "#392E2D",
+          "out": 0.105
+        },
+        {
+          "type": "motif",
+          "shape": "square",
+          "u0": 21.74,
+          "y0": 2.64,
+          "size": 0.203,
+          "h": 0.365,
+          "colour": "#ffca7e",
+          "out": 0.119,
+          "glow": 1.8
+        },
+        {
+          "type": "motif",
+          "shape": "diamond",
+          "u0": 21.74,
+          "y0": 2.95,
+          "size": 0.32,
+          "h": 0.19,
+          "colour": "#392E2D",
+          "out": 0.108
+        },
+        {
+          "type": "stripe",
+          "u": 25.08,
+          "y0": 2.35,
+          "y1": 2.98,
+          "w": 0.28,
+          "colour": "#392E2D",
+          "out": 0.105
+        },
+        {
+          "type": "motif",
+          "shape": "square",
+          "u0": 25.08,
+          "y0": 2.64,
+          "size": 0.203,
+          "h": 0.365,
+          "colour": "#ffca7e",
+          "out": 0.119,
+          "glow": 1.8
+        },
+        {
+          "type": "motif",
+          "shape": "diamond",
+          "u0": 25.08,
+          "y0": 2.95,
+          "size": 0.32,
+          "h": 0.19,
+          "colour": "#392E2D",
+          "out": 0.108
+        },
+        {
+          "type": "stripe",
+          "u": 28.58,
+          "y0": 2.35,
+          "y1": 2.98,
+          "w": 0.28,
+          "colour": "#392E2D",
+          "out": 0.105
+        },
+        {
+          "type": "motif",
+          "shape": "square",
+          "u0": 28.58,
+          "y0": 2.64,
+          "size": 0.203,
+          "h": 0.365,
+          "colour": "#ffca7e",
+          "out": 0.119,
+          "glow": 1.8
+        },
+        {
+          "type": "motif",
+          "shape": "diamond",
+          "u0": 28.58,
+          "y0": 2.95,
+          "size": 0.32,
+          "h": 0.19,
+          "colour": "#392E2D",
+          "out": 0.108
+        }
+      ]
+    },
+    {
+      "edge": 5,
+      "bays": [
+        {
+          "w": 4.62,
+          "windows": [
+            "arch",
+            "pair",
+            "pair"
+          ],
+          "windowW": 1.97
+        },
+        {
+          "w": 4.61,
+          "windows": [
+            "door",
+            "pair",
+            "single"
+          ]
+        },
+        {
+          "w": 4.05,
+          "windows": [
+            "shopfront",
+            "single",
+            "single"
+          ]
+        },
+        {
+          "w": 4.06,
+          "windows": [
+            "shopfront",
+            "pair",
+            "pair"
+          ]
+        },
+        {
+          "w": 0,
+          "windows": [
+            "door",
+            "pair",
+            "pair"
+          ]
+        }
+      ],
+      "features": [
+        {
+          "type": "stripe",
+          "u": 0.19,
+          "y0": 0.1,
+          "y1": 12.1,
+          "w": 0.38,
+          "colour": "#E8AB9C",
+          "out": 0.054
+        },
+        {
+          "type": "stripe",
+          "u": 21.689999999999998,
+          "y0": 0.1,
+          "y1": 12.1,
+          "w": 0.38,
+          "colour": "#E8AB9C",
+          "out": 0.054
+        },
+        {
+          "type": "band",
+          "u0": 0,
+          "u1": 21.87,
+          "y0": 4.1,
+          "y1": 4.33,
+          "colour": "#E8AB9C",
+          "out": 0.06
+        },
+        {
+          "type": "band",
+          "u0": 0,
+          "u1": 21.87,
+          "y0": 7.68,
+          "y1": 7.83,
+          "colour": "#E8AB9C",
+          "out": 0.06
+        },
+        {
+          "type": "eyebrow",
+          "u0": 1.175,
+          "u1": 3.4450000000000003,
+          "y": [
+            4.25
+          ],
+          "out": 0.72,
+          "thick": 0.15,
+          "colour": "#fff1db"
+        },
+        {
+          "type": "rail",
+          "u0": 1.215,
+          "u1": 3.4050000000000002,
+          "y": 4.31,
+          "out": 0.65,
+          "colour": "#392E2D"
+        },
+        {
+          "type": "eyebrow",
+          "u0": 5.785,
+          "u1": 8.055,
+          "y": [
+            4.25
+          ],
+          "out": 0.72,
+          "thick": 0.15,
+          "colour": "#fff1db"
+        },
+        {
+          "type": "rail",
+          "u0": 5.825,
+          "u1": 8.015,
+          "y": 4.31,
+          "out": 0.65,
+          "colour": "#392E2D"
+        },
+        {
+          "type": "eyebrow",
+          "u0": 1.175,
+          "u1": 3.4450000000000003,
+          "y": [
+            7.92
+          ],
+          "out": 0.72,
+          "thick": 0.15,
+          "colour": "#fff1db"
+        },
+        {
+          "type": "rail",
+          "u0": 1.215,
+          "u1": 3.4050000000000002,
+          "y": 7.9799999999999995,
+          "out": 0.65,
+          "colour": "#392E2D"
+        },
+        {
+          "type": "awning",
+          "u0": 0.38,
+          "u1": 8.85,
+          "y": 3.72,
+          "out": 1.32,
+          "drop": 0.62,
+          "colour": "#4B665A"
+        },
+        {
+          "type": "awning",
+          "u0": 9.44,
+          "u1": 17.14,
+          "y": 3.72,
+          "out": 1.32,
+          "drop": 0.62,
+          "colour": "#E9D2AC"
+        },
+        {
+          "type": "stripe",
+          "u": 0.42,
+          "y0": 2.26,
+          "y1": 2.8899999999999997,
+          "w": 0.28,
+          "colour": "#392E2D",
+          "out": 0.105
+        },
+        {
+          "type": "motif",
+          "shape": "square",
+          "u0": 0.42,
+          "y0": 2.55,
+          "size": 0.203,
+          "h": 0.365,
+          "colour": "#ffca7e",
+          "out": 0.119,
+          "glow": 1.8
+        },
+        {
+          "type": "motif",
+          "shape": "diamond",
+          "u0": 0.42,
+          "y0": 2.86,
+          "size": 0.32,
+          "h": 0.19,
+          "colour": "#392E2D",
+          "out": 0.108
+        },
+        {
+          "type": "stripe",
+          "u": 4.59,
+          "y0": 2.26,
+          "y1": 2.8899999999999997,
+          "w": 0.28,
+          "colour": "#392E2D",
+          "out": 0.105
+        },
+        {
+          "type": "motif",
+          "shape": "square",
+          "u0": 4.59,
+          "y0": 2.55,
+          "size": 0.203,
+          "h": 0.365,
+          "colour": "#ffca7e",
+          "out": 0.119,
+          "glow": 1.8
+        },
+        {
+          "type": "motif",
+          "shape": "diamond",
+          "u0": 4.59,
+          "y0": 2.86,
+          "size": 0.32,
+          "h": 0.19,
+          "colour": "#392E2D",
+          "out": 0.108
+        },
+        {
+          "type": "stripe",
+          "u": 9.22,
+          "y0": 2.26,
+          "y1": 2.8899999999999997,
+          "w": 0.28,
+          "colour": "#392E2D",
+          "out": 0.105
+        },
+        {
+          "type": "motif",
+          "shape": "square",
+          "u0": 9.22,
+          "y0": 2.55,
+          "size": 0.203,
+          "h": 0.365,
+          "colour": "#ffca7e",
+          "out": 0.119,
+          "glow": 1.8
+        },
+        {
+          "type": "motif",
+          "shape": "diamond",
+          "u0": 9.22,
+          "y0": 2.86,
+          "size": 0.32,
+          "h": 0.19,
+          "colour": "#392E2D",
+          "out": 0.108
+        },
+        {
+          "type": "stripe",
+          "u": 17.36,
+          "y0": 2.26,
+          "y1": 2.8899999999999997,
+          "w": 0.28,
+          "colour": "#392E2D",
+          "out": 0.105
+        },
+        {
+          "type": "motif",
+          "shape": "square",
+          "u0": 17.36,
+          "y0": 2.55,
+          "size": 0.203,
+          "h": 0.365,
+          "colour": "#ffca7e",
+          "out": 0.119,
+          "glow": 1.8
+        },
+        {
+          "type": "motif",
+          "shape": "diamond",
+          "u0": 17.36,
+          "y0": 2.86,
+          "size": 0.32,
+          "h": 0.19,
+          "colour": "#392E2D",
+          "out": 0.108
+        }
+      ]
+    }
+  ],
+  "provenance": {
+    "footprint": "measured",
+    "roofM": "measured",
+    "storeyPitch": "estimated",
+    "features": "photo",
+    "palette": "estimated",
+    "night": "estimated",
+    "rear": "estimated"
+  },
+  "refs": {
+    "photos": [
+      "https://commons.wikimedia.org/wiki/File:Espanola_Way_looking_east_from_Drexel_Avenue.jpeg",
+      "https://commons.wikimedia.org/wiki/File:Espanola_Way_South_Beach,_Miami_Beach_Florida_January_2026_-_19.jpg",
+      "https://commons.wikimedia.org/wiki/File:The_Street_View_up_close_.jpg"
+    ],
+    "notes": "Pale southern block with coral corner pilasters, projecting balcony pairs and low green shades at the Drexel entrance. Storeys within the surveyed height are estimated."
+  }
+}

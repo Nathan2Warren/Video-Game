@@ -2666,6 +2666,13 @@ No Miami-Dade County GIS geometry or county-derived values are used in these fil
 - **The Shellborne footprint via Overture, facade design estimated in game**: OpenStreetMap contributors. ODbL 1.0, https://www.openstreetmap.org/way/917311823. Files: `facades/shelborne.json`.
 - **The Shellborne pool outline via Overture**: OpenStreetMap contributors. ODbL 1.0, https://www.openstreetmap.org/way/762696897. Files: `facades/shelborne.json`.
 - **Hispaniola Apartments footprint via Overture, facade design estimated in game**: OpenStreetMap contributors. ODbL 1.0, https://www.openstreetmap.org/way/435740177. Files: `facades/hispaniola.json`.
+- **Española Way, espanola-drexel-north footprint via Overture**: OpenStreetMap contributors. ODbL 1.0, https://www.openstreetmap.org/way/435736930. Files: `facades/espanola-drexel-north.json`.
+- **Española Way, espanola-arcade footprint via Overture**: OpenStreetMap contributors. ODbL 1.0, https://www.openstreetmap.org/way/435738067. Files: `facades/espanola-arcade.json`.
+- **Española Way, espanola-way footprint via Overture**: OpenStreetMap contributors. ODbL 1.0, https://www.openstreetmap.org/way/640953833. Files: `facades/espanola-way.json`.
+- **Española Way, espanola-drexel-south footprint via Overture**: OpenStreetMap contributors. ODbL 1.0, https://www.openstreetmap.org/way/827412352. Files: `facades/espanola-drexel-south.json`.
+- **Española Way, espanola-cafes footprint via Overture**: OpenStreetMap contributors. ODbL 1.0, https://www.openstreetmap.org/way/827412351. Files: `facades/espanola-cafes.json`.
+- **Española Way, espanola-esme footprint via Overture**: OpenStreetMap contributors. ODbL 1.0, https://www.openstreetmap.org/way/827412350. Files: `facades/espanola-esme.json`.
+- **Española Way, kill-your-idol footprint via Overture**: OpenStreetMap contributors. ODbL 1.0, https://www.openstreetmap.org/way/381111127. Files: `facades/kill-your-idol.json`.
 
 ## Casa Casualina courtyard and garden
 

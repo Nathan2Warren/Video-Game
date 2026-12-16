@@ -59,6 +59,13 @@ export const MIAMI_FACADE_HEROES: readonly MiamiHero[] = [
   { key: 'sagamore', buildingId: 'sb-w263592328', place: 'sagamoor' },
   { key: 'raleigh', buildingId: 'sb-w263592316', place: 'rally' },
   { key: 'shelborne', buildingId: 'sb-w917311823', place: 'shellborne' },
+  { key: 'espanola-drexel-north', buildingId: 'sb-w435736930' },
+  { key: 'espanola-arcade', buildingId: 'sb-w435738067' },
+  { key: 'espanola-way', buildingId: 'sb-w640953833' },
+  { key: 'espanola-drexel-south', buildingId: 'sb-w827412352' },
+  { key: 'espanola-cafes', buildingId: 'sb-w827412351' },
+  { key: 'espanola-esme', buildingId: 'sb-w827412350' },
+  { key: 'kill-your-idol', buildingId: 'sb-w381111127' },
   { key: 'hispaniola', buildingId: 'sb-w435740177', place: 'hispaniola-apartments' },
   { key: 'deco-welcome-center', buildingId: 'sb-w380875536', place: 'deco-welcome' },
 ];

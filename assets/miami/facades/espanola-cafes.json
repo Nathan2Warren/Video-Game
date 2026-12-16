@@ -1,0 +1,502 @@
+{
+  "key": "espanola-cafes",
+  "buildingId": "sb-w827412351",
+  "gameName": "Española Way",
+  "frame": "packet-local",
+  "floors": 2,
+  "groundM": 4.01,
+  "floorToFloorM": 3.17,
+  "parapetM": 0.51,
+  "windowPattern": "punched",
+  "colours": {
+    "wall": "#E9D2AC",
+    "trim": "#E8AB9C",
+    "accent": "#9F563E",
+    "accent2": "#E8AB9C",
+    "glass": "#344345",
+    "frame": "#473839",
+    "awning": "#4B665A",
+    "base": "#9F563E",
+    "neon": "#ffca7e"
+  },
+  "groundUse": "cafe",
+  "litShare": 0.34,
+  "wash": {
+    "colour": "#ffdab0",
+    "strength": 0.53
+  },
+  "rooftop": {
+    "units": 0,
+    "bulkhead": false,
+    "tile": {
+      "rise": 0.34,
+      "run": 1.5,
+      "overhang": 0.29,
+      "colour": "#9F563E"
+    }
+  },
+  "defaultFace": {
+    "windows": "none"
+  },
+  "faces": [
+    {
+      "edge": 0,
+      "bays": [
+        {
+          "w": 3.42,
+          "windows": [
+            "arch",
+            "pair"
+          ],
+          "windowW": 2.16
+        },
+        {
+          "w": 3.41,
+          "windows": [
+            "shopfront",
+            "pair"
+          ]
+        },
+        {
+          "w": 3.52,
+          "windows": [
+            "door",
+            "single"
+          ]
+        },
+        {
+          "w": 4.12,
+          "windows": [
+            "arch",
+            "arch"
+          ],
+          "colour": "#E8AB9C",
+          "windowW": 2.58
+        },
+        {
+          "w": 3.6,
+          "windows": [
+            "arch",
+            "pair"
+          ],
+          "windowW": 2.04
+        },
+        {
+          "w": 3.4,
+          "windows": [
+            "shopfront",
+            "single"
+          ]
+        },
+        {
+          "w": 0,
+          "windows": [
+            "shopfront",
+            "pair"
+          ]
+        }
+      ],
+      "features": [
+        {
+          "type": "band",
+          "u0": 0,
+          "u1": 25.15,
+          "y0": 3.86,
+          "y1": 4.07,
+          "colour": "#E8AB9C",
+          "out": 0.06
+        },
+        {
+          "type": "band",
+          "u0": 0,
+          "u1": 25.15,
+          "y0": 7.2,
+          "y1": 7.44,
+          "colour": "#fff1db",
+          "out": 0.19
+        },
+        {
+          "type": "stripe",
+          "u": 0.19,
+          "y0": 0.08,
+          "y1": 7.42,
+          "w": 0.38,
+          "colour": "#E8AB9C",
+          "out": 0.054
+        },
+        {
+          "type": "stripe",
+          "u": 24.97,
+          "y0": 0.08,
+          "y1": 7.42,
+          "w": 0.38,
+          "colour": "#E8AB9C",
+          "out": 0.054
+        },
+        {
+          "type": "eyebrow",
+          "u0": 0.575,
+          "u1": 2.8449999999999998,
+          "y": [
+            4.05
+          ],
+          "out": 0.72,
+          "thick": 0.15,
+          "colour": "#fff1db"
+        },
+        {
+          "type": "rail",
+          "u0": 0.615,
+          "u1": 2.8049999999999997,
+          "y": 4.109999999999999,
+          "out": 0.65,
+          "colour": "#392E2D"
+        },
+        {
+          "type": "eyebrow",
+          "u0": 3.9850000000000003,
+          "u1": 6.255,
+          "y": [
+            4.05
+          ],
+          "out": 0.72,
+          "thick": 0.15,
+          "colour": "#fff1db"
+        },
+        {
+          "type": "rail",
+          "u0": 4.025,
+          "u1": 6.215,
+          "y": 4.109999999999999,
+          "out": 0.65,
+          "colour": "#392E2D"
+        },
+        {
+          "type": "eyebrow",
+          "u0": 11.275,
+          "u1": 13.545,
+          "y": [
+            4.05
+          ],
+          "out": 0.72,
+          "thick": 0.15,
+          "colour": "#fff1db"
+        },
+        {
+          "type": "rail",
+          "u0": 11.315,
+          "u1": 13.505,
+          "y": 4.109999999999999,
+          "out": 0.65,
+          "colour": "#392E2D"
+        },
+        {
+          "type": "stripe",
+          "u": 7.645,
+          "y0": 4.89,
+          "y1": 6.55,
+          "w": 0.345,
+          "colour": "#4B665A",
+          "out": 0.028
+        },
+        {
+          "type": "stripe",
+          "u": 9.535,
+          "y0": 4.89,
+          "y1": 6.55,
+          "w": 0.345,
+          "colour": "#4B665A",
+          "out": 0.028
+        },
+        {
+          "type": "stripe",
+          "u": 15.325,
+          "y0": 4.89,
+          "y1": 6.55,
+          "w": 0.345,
+          "colour": "#4B665A",
+          "out": 0.028
+        },
+        {
+          "type": "stripe",
+          "u": 17.215,
+          "y0": 4.89,
+          "y1": 6.55,
+          "w": 0.345,
+          "colour": "#4B665A",
+          "out": 0.028
+        },
+        {
+          "type": "stripe",
+          "u": 18.825,
+          "y0": 4.89,
+          "y1": 6.55,
+          "w": 0.345,
+          "colour": "#4B665A",
+          "out": 0.028
+        },
+        {
+          "type": "stripe",
+          "u": 20.715,
+          "y0": 4.89,
+          "y1": 6.55,
+          "w": 0.345,
+          "colour": "#4B665A",
+          "out": 0.028
+        },
+        {
+          "type": "stripe",
+          "u": 22.365,
+          "y0": 4.89,
+          "y1": 6.55,
+          "w": 0.345,
+          "colour": "#4B665A",
+          "out": 0.028
+        },
+        {
+          "type": "stripe",
+          "u": 24.255,
+          "y0": 4.89,
+          "y1": 6.55,
+          "w": 0.345,
+          "colour": "#4B665A",
+          "out": 0.028
+        },
+        {
+          "type": "awning",
+          "u0": 0.3,
+          "u1": 6.59,
+          "y": 3.53,
+          "out": 1.32,
+          "drop": 0.62,
+          "colour": "#a63c43"
+        },
+        {
+          "type": "awning",
+          "u0": 7.06,
+          "u1": 10.18,
+          "y": 3.53,
+          "out": 1.32,
+          "drop": 0.62,
+          "colour": "#a63c43"
+        },
+        {
+          "type": "awning",
+          "u0": 14.69,
+          "u1": 21.33,
+          "y": 3.53,
+          "out": 1.32,
+          "drop": 0.62,
+          "colour": "#E9D2AC"
+        },
+        {
+          "type": "awning",
+          "u0": 21.66,
+          "u1": 24.85,
+          "y": 3.53,
+          "out": 1.32,
+          "drop": 0.62,
+          "colour": "#E9D2AC"
+        },
+        {
+          "type": "stripe",
+          "u": 0.36,
+          "y0": 2.26,
+          "y1": 2.8899999999999997,
+          "w": 0.28,
+          "colour": "#392E2D",
+          "out": 0.105
+        },
+        {
+          "type": "motif",
+          "shape": "square",
+          "u0": 0.36,
+          "y0": 2.55,
+          "size": 0.203,
+          "h": 0.365,
+          "colour": "#ffca7e",
+          "out": 0.119,
+          "glow": 1.8
+        },
+        {
+          "type": "motif",
+          "shape": "diamond",
+          "u0": 0.36,
+          "y0": 2.86,
+          "size": 0.32,
+          "h": 0.19,
+          "colour": "#392E2D",
+          "out": 0.108
+        },
+        {
+          "type": "stripe",
+          "u": 6.83,
+          "y0": 2.26,
+          "y1": 2.8899999999999997,
+          "w": 0.28,
+          "colour": "#392E2D",
+          "out": 0.105
+        },
+        {
+          "type": "motif",
+          "shape": "square",
+          "u0": 6.83,
+          "y0": 2.55,
+          "size": 0.203,
+          "h": 0.365,
+          "colour": "#ffca7e",
+          "out": 0.119,
+          "glow": 1.8
+        },
+        {
+          "type": "motif",
+          "shape": "diamond",
+          "u0": 6.83,
+          "y0": 2.86,
+          "size": 0.32,
+          "h": 0.19,
+          "colour": "#392E2D",
+          "out": 0.108
+        },
+        {
+          "type": "stripe",
+          "u": 10.39,
+          "y0": 2.26,
+          "y1": 2.8899999999999997,
+          "w": 0.28,
+          "colour": "#392E2D",
+          "out": 0.105
+        },
+        {
+          "type": "motif",
+          "shape": "square",
+          "u0": 10.39,
+          "y0": 2.55,
+          "size": 0.203,
+          "h": 0.365,
+          "colour": "#ffca7e",
+          "out": 0.119,
+          "glow": 1.8
+        },
+        {
+          "type": "motif",
+          "shape": "diamond",
+          "u0": 10.39,
+          "y0": 2.86,
+          "size": 0.32,
+          "h": 0.19,
+          "colour": "#392E2D",
+          "out": 0.108
+        },
+        {
+          "type": "stripe",
+          "u": 14.45,
+          "y0": 2.26,
+          "y1": 2.8899999999999997,
+          "w": 0.28,
+          "colour": "#392E2D",
+          "out": 0.105
+        },
+        {
+          "type": "motif",
+          "shape": "square",
+          "u0": 14.45,
+          "y0": 2.55,
+          "size": 0.203,
+          "h": 0.365,
+          "colour": "#ffca7e",
+          "out": 0.119,
+          "glow": 1.8
+        },
+        {
+          "type": "motif",
+          "shape": "diamond",
+          "u0": 14.45,
+          "y0": 2.86,
+          "size": 0.32,
+          "h": 0.19,
+          "colour": "#392E2D",
+          "out": 0.108
+        },
+        {
+          "type": "stripe",
+          "u": 21.56,
+          "y0": 2.26,
+          "y1": 2.8899999999999997,
+          "w": 0.28,
+          "colour": "#392E2D",
+          "out": 0.105
+        },
+        {
+          "type": "motif",
+          "shape": "square",
+          "u0": 21.56,
+          "y0": 2.55,
+          "size": 0.203,
+          "h": 0.365,
+          "colour": "#ffca7e",
+          "out": 0.119,
+          "glow": 1.8
+        },
+        {
+          "type": "motif",
+          "shape": "diamond",
+          "u0": 21.56,
+          "y0": 2.86,
+          "size": 0.32,
+          "h": 0.19,
+          "colour": "#392E2D",
+          "out": 0.108
+        },
+        {
+          "type": "stripe",
+          "u": 24.76,
+          "y0": 2.26,
+          "y1": 2.8899999999999997,
+          "w": 0.28,
+          "colour": "#392E2D",
+          "out": 0.105
+        },
+        {
+          "type": "motif",
+          "shape": "square",
+          "u0": 24.76,
+          "y0": 2.55,
+          "size": 0.203,
+          "h": 0.365,
+          "colour": "#ffca7e",
+          "out": 0.119,
+          "glow": 1.8
+        },
+        {
+          "type": "motif",
+          "shape": "diamond",
+          "u0": 24.76,
+          "y0": 2.86,
+          "size": 0.32,
+          "h": 0.19,
+          "colour": "#392E2D",
+          "out": 0.108
+        }
+      ]
+    }
+  ],
+  "provenance": {
+    "footprint": "measured",
+    "roofM": "measured",
+    "storeyPitch": "estimated",
+    "features": "photo",
+    "palette": "estimated",
+    "night": "estimated",
+    "rear": "estimated"
+  },
+  "refs": {
+    "photos": [
+      "https://commons.wikimedia.org/wiki/File:Espanola_Way_South_Beach,_Miami_Beach_Florida_January_2026_-_20.jpg",
+      "https://commons.wikimedia.org/wiki/File:Espanola_Way_looking_west_past_Washington_Avenue.jpeg",
+      "https://commons.wikimedia.org/wiki/File:Espanola_Way_South_Beach,_Miami_Beach_Florida_January_2026_-_19.jpg",
+      "https://commons.wikimedia.org/wiki/File:Espanola_Way_South_Beach,_Miami_Beach_Florida_January_2026_-_10.jpg"
+    ],
+    "notes": "The internal courtyard stairs, bistro lights and tables fix the warm cream, rose and green palette. Estimates include the passage arch, shutter spacing, rear and valance widths."
+  }
+}

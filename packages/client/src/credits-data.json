@@ -3926,6 +3926,69 @@
      "files": [
       "facades/hispaniola.json"
      ]
+    },
+    {
+     "title": "Española Way, espanola-drexel-north footprint via Overture",
+     "author": "OpenStreetMap contributors",
+     "license": "ODbL 1.0",
+     "url": "https://www.openstreetmap.org/way/435736930",
+     "files": [
+      "facades/espanola-drexel-north.json"
+     ]
+    },
+    {
+     "title": "Española Way, espanola-arcade footprint via Overture",
+     "author": "OpenStreetMap contributors",
+     "license": "ODbL 1.0",
+     "url": "https://www.openstreetmap.org/way/435738067",
+     "files": [
+      "facades/espanola-arcade.json"
+     ]
+    },
+    {
+     "title": "Española Way, espanola-way footprint via Overture",
+     "author": "OpenStreetMap contributors",
+     "license": "ODbL 1.0",
+     "url": "https://www.openstreetmap.org/way/640953833",
+     "files": [
+      "facades/espanola-way.json"
+     ]
+    },
+    {
+     "title": "Española Way, espanola-drexel-south footprint via Overture",
+     "author": "OpenStreetMap contributors",
+     "license": "ODbL 1.0",
+     "url": "https://www.openstreetmap.org/way/827412352",
+     "files": [
+      "facades/espanola-drexel-south.json"
+     ]
+    },
+    {
+     "title": "Española Way, espanola-cafes footprint via Overture",
+     "author": "OpenStreetMap contributors",
+     "license": "ODbL 1.0",
+     "url": "https://www.openstreetmap.org/way/827412351",
+     "files": [
+      "facades/espanola-cafes.json"
+     ]
+    },
+    {
+     "title": "Española Way, espanola-esme footprint via Overture",
+     "author": "OpenStreetMap contributors",
+     "license": "ODbL 1.0",
+     "url": "https://www.openstreetmap.org/way/827412350",
+     "files": [
+      "facades/espanola-esme.json"
+     ]
+    },
+    {
+     "title": "Española Way, kill-your-idol footprint via Overture",
+     "author": "OpenStreetMap contributors",
+     "license": "ODbL 1.0",
+     "url": "https://www.openstreetmap.org/way/381111127",
+     "files": [
+      "facades/kill-your-idol.json"
+     ]
     }
    ]
   },
