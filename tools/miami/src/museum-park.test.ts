@@ -18,6 +18,18 @@ import {
   pammColumns,
   pammGardens,
   pammPrisms,
+  FROST_ARM_BOTTOM,
+  FROST_BRIDGE,
+  FROST_BRIDGE_DEPTH,
+  FROST_DECK,
+  FROST_SHADE,
+  FROST_SITE,
+  FROST_SPHERE,
+  FROST_STAIR,
+  FROST_VISTA,
+  FROST_AQ_LOW,
+  frostPrisms,
+  museumParkPrisms,
 } from '../../../packages/shared/src/world/miami/museum-park.ts';
 import { museumParkJson } from './museum-park.ts';
 
@@ -56,7 +68,7 @@ describe('Pérez Art Museum prisms (#1475)', () => {
   });
 
   it('leaves nothing of the old slab under the canopy above the plinth (no stray walls on its stairs)', () => {
-    const last = d.buildingPrism[b + 1]! - prisms.length;
+    const last = d.buildingPrism[b + 1]! - museumParkPrisms().length;
     for (let k = d.buildingPrism[b]!; k < last; k++) {
       if (d.prismTop[k]! <= PAMM_PLINTH + 0.06) continue;
       for (const [x, z] of prismRings(d, k)[0]!) {
@@ -81,5 +93,75 @@ describe('Pérez Art Museum prisms (#1475)', () => {
     }
     expect(pammGardens().length).toBe(67);
     expect(pammColumns().length).toBeGreaterThan(20);
+  });
+});
+
+/** Is a packet-local point inside a ring (even-odd)? */
+const inRing = (ring: readonly (readonly [number, number])[], x: number, z: number): boolean => {
+  let c = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, zi] = ring[i]!, [xj, zj] = ring[j]!;
+    if (zi > z !== zj > z && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) c = !c;
+  }
+  return c;
+};
+
+describe('Frost Museum of Science prisms (#1475)', () => {
+  const frost = frostPrisms();
+  const all = museumParkPrisms();
+
+  it('comes just before PAMM\'s at the end of its building, prism for prism', () => {
+    expect(all.length).toBe(frost.length + prisms.length);
+    const first = d.buildingPrism[b + 1]! - all.length;
+    expect(first).toBeGreaterThan(d.buildingPrism[b]!);
+    frost.forEach((p, i) => {
+      const k = first + i;
+      expect(Math.abs(d.prismTop[k]! - p.top), `${p.role} ${i} top`).toBeLessThan(0.06);
+      expect(Math.abs(d.prismBottom[k]! - p.bottom), `${p.role} ${i} bottom`).toBeLessThan(0.06);
+      const ring = prismRings(d, k)[0]!;
+      expect(ring.length).toBe(p.ring.length);
+      p.ring.forEach(([x, z], j) => {
+        const w = miamiToWorld(x, z);
+        expect(Math.hypot(ring[j]![0] - w.x, ring[j]![1] - w.z)).toBeLessThan(0.12);
+      });
+    });
+  });
+
+  it('leaves no OSM slab on its site (the old 24 to 31 m parts over the plaza and courtyard)', () => {
+    const last = d.buildingPrism[b + 1]! - all.length;
+    for (let k = d.buildingPrism[b]!; k < last; k++) {
+      for (const [wx, wz] of prismRings(d, k)[0]!) {
+        // World to packet-local: the frame is a translation (miamiToWorld of the site's first corner).
+        const o = miamiToWorld(FROST_SITE[0]![0], FROST_SITE[0]![1]);
+        const [x, z] = [wx - o.x + FROST_SITE[0]![0], wz - o.z + FROST_SITE[0]![1]];
+        // A point 0.25 m in from a vertex would be inside if the vertex were on the site.
+        const inside = [[0.25, 0], [-0.25, 0], [0, 0.25], [0, -0.25]].every(([dx, dz]) => inRing(FROST_SITE, x + dx!, z + dz!));
+        expect(inside, `prism ${k} (top ${d.prismTop[k]!.toFixed(1)}) vertex at ${x.toFixed(1)}, ${z.toFixed(1)}`).toBe(false);
+      }
+    }
+  });
+
+  it('can be walked: the stair within the step-up, headroom under the arm, bridges, shade and aquarium', () => {
+    const steps = [FROST_DECK, ...frost.filter((p) => p.role === 'frost-step').map((p) => p.top)];
+    expect(steps.length).toBe(FROST_STAIR.steps + 1);
+    for (let i = 1; i < steps.length; i++) expect(steps[i - 1]! - steps[i]!).toBeLessThanOrEqual(0.3);
+    // The last step to the park lawn (LiDAR +1.35 to +1.7 over the base).
+    expect(steps.at(-1)! - 1.35).toBeLessThanOrEqual(0.3);
+    expect(FROST_ARM_BOTTOM - FROST_DECK).toBeGreaterThan(4.5);
+    expect(FROST_BRIDGE - FROST_BRIDGE_DEPTH - FROST_DECK).toBeGreaterThan(10);
+    expect(FROST_SHADE.bottom - FROST_DECK).toBeGreaterThan(15);
+    expect(FROST_AQ_LOW - FROST_DECK).toBeGreaterThan(6);
+    // Everything raised clears the deck by more than a storey; the bridges and the Vista are floors.
+    for (const p of frost) if (p.bottom > 0 && p.role !== 'frost-sphere') expect(p.bottom - FROST_DECK, p.role).toBeGreaterThan(2.5);
+    expect(frost.filter((p) => p.role === 'frost-bridge').some((p) => Math.abs(p.top - FROST_VISTA) < 0.01)).toBe(true);
+  });
+
+  it('builds the sphere from slices that hold it, from the deck to its crown', () => {
+    const slices = frost.filter((p) => p.role === 'frost-sphere');
+    expect(slices[0]!.bottom).toBeCloseTo(FROST_DECK, 5);
+    expect(slices.at(-1)!.top).toBeCloseTo(FROST_SPHERE.y + FROST_SPHERE.r, 5);
+    for (let i = 1; i < slices.length; i++) expect(slices[i]!.bottom).toBeCloseTo(slices[i - 1]!.top, 5);
+    // The crown measured by the LiDAR: 21.47 m over the base.
+    expect(FROST_SPHERE.y + FROST_SPHERE.r).toBeCloseTo(21.5, 0);
   });
 });

@@ -2500,6 +2500,25 @@ The museum shares one OSM building (dt-w1381279639) with the Frost Museum of Sci
 | Hanging gardens | 67 hanging planters in seven groups along the verandas and west entrance. A single mesh of leaf cards adds foliage at close range using the four CC0 sources in CREDITS.md. | The lengths range from 8.5 m to the published 15.5 m. Individual positions and foliage density are estimates. The planters have no collision. |
 | Night | The glazed galleries, canopy, columns, stairs and hanging gardens use emissive shading without extra scene lights. | The bay stair event photo above guides the placement. The everyday warm white colour and brightness are estimates. |
 
+## Phillip and Patricia Frost Museum of Science, 1101 Biscayne Boulevard (#1475, `packages/shared/src/world/miami/museum-park.ts`, `packages/client/src/miami/frost.ts`)
+
+**2026-12-16.** The two museums share dt-w1381279639. The Frost cut replaces solid OSM parts w1381279642, w1381279640, w484587351 and w484587349. The generated Frost prisms precede the full PAMM suffix. Opaque surfaces share the tile. Glass, screens and the sphere use one extra batch and a locally drawn texture.
+
+Dimensions follow OSM and the NOAA 2021 LiDAR. The 2023 NOAA orthophoto locates the planting beds. Photo references are [Beanjamin’s causeway view](https://commons.wikimedia.org/wiki/File:Frost_Science_museum_viewed_from_the_MacArthur_Causeway.jpg) (CC BY-SA 4.0), [Dan Lundberg’s oculus](https://commons.wikimedia.org/wiki/File:20170829_Miami_1881_Frost_Science_Museum_sRGB.jpg) (CC BY-SA 2.0), [Phillip Pessar’s park frontage](https://www.flickr.com/photos/southbeachcars/51733246476/) (CC BY 2.0) and [Werner Bayer’s Miami City-8](https://www.flickr.com/photos/wbayercom/46561832935/) (CC0). The PR pairs the photos with game views. No photo pixels ship.
+
+| Item | Current build | Basis and limits |
+| --- | --- | --- |
+| Deck and plaza | The shared deck stands 4.05 m above the building base, or about 6.1 m NAVD88. Nine 0.29 m steps at the south opening lead to the park. | The LiDAR deck return is +4.03 m. The single stair approximates the unsurveyed ramp and stair routes. Royal palms, ornamental palms and seagrape reuse existing models at estimated bed intervals. |
+| Wings | OSM w484587351 with LiDAR roofs at +24.35 and +24.75 m. Rooftop plant rises to +28.3 and the west core to +32. | The 5.06 m floor pitch, screen perforations, square window groups, fins, roof planting, entrance lettering and return windows are inferred from the photos. The small north terrace shares the wing roof. |
+| Arm and core | A raised curved band joins the wings around the globe. The central core reaches +31.4 m. | The band follows the curved OSM arm. Its four piers and open undercroft are estimated. |
+| Planetarium | The shell fits the LiDAR sphere at 13.24 m radius, centre +8.28 m, crown +21.52 m. | The published 67 ft (20.42 m) is interpreted as the interior dome. The glazed foyer and smooth exterior omit individual panel joints. The place link uses a clear approach on the Biscayne side and faces the shell. |
+| Gulf Stream | Straight generators connect the 30.48 m rim to a 9.45 m lens 8.23 m lower, offset and tilted 21 degrees. | The lens position and angle follow the civic controls. Fish, ripples and the turquoise light around the lens are static original artwork. |
+| Viewing levels | The lower deck is at +10.9 m. Two halves of the ship’s bow surround the lightwell at +16.8 m. The Vista is at +24.15 m. | Upper heights are LiDAR returns. The lower level, supporting walls, aperture and diamond panel seams are estimated. Three outdoor flights connect the plaza, oculus gallery, west bridge and Vista. The slot, tread counts and landings are estimates. The walk planes follow the pitch of the treads within 0.21 m. The wings remain solid. |
+| Vista cover | Eight masts and inclined supports hold a scalloped white membrane above the pool. | LiDAR gives a +27.1 m crown. The 13.9 m radius, rim height +26.15 m, sag and frame positions are estimates. Strut tips project 0.32 m above the fabric. |
+| Bridges and shade | Three bridges at +16.8 and one at +24.15 m. A strip of shade spans the west slot. | Widths, balustrades and exact spans approximate the LiDAR strips. |
+| Collision | The same rings define the slabs and the physics surface. The sphere uses four faceted slices, the vessel three stepped envelopes and the water a low capped drum. | Small piers, guardrails, fabric and trim are visual. The curved collision envelopes approximate the analytic surfaces. |
+| Night | A steady blue-white gradient uplights the shell. The tank, lens and warm and blue gallery glazing emit light. | No night photograph appears in the civic packet. Colours and intensities are estimates. |
+
 ## The Brooklyner at 1020 Ocean Drive, 2026-12-15
 
 This pass supersedes the MI5 facade and pool-deck appearance estimates. The surveyed footprint `sb-w688392280`, the measured pool and the multi-level roof remain fixed. The five-storey street wing reaches 17.80 m, the four-storey west wing 15.05 m and the back block 20.70 m at the LiDAR roof datum. The narrow rooftop stack rises to 24.80 m.

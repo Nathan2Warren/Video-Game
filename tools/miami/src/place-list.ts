@@ -23,7 +23,7 @@ import { miamiDistance } from '../../../packages/shared/src/world/miami/lands.ts
 import { COAST_PIECES } from '../../../packages/shared/src/world/miami/coast-data.ts';
 import { COAST_LANDINGS } from '../../../packages/shared/src/world/miami/crossings-data.ts';
 import { provideMiamiCoast } from '../../../packages/shared/src/world/miami/coast-provide.ts';
-import { PAMM_LENGTH, PAMM_WIDTH, pammXZ } from '../../../packages/shared/src/world/miami/museum-park.ts';
+import { FROST_SPHERE, PAMM_LENGTH, PAMM_WIDTH, pammXZ } from '../../../packages/shared/src/world/miami/museum-park.ts';
 
 export const PLACE_LIST_FILE = resolve(MIAMI_DATA_DIR, '../../packages/shared/src/world/miami/place-list-data.ts');
 export const PLACE_LIST_COMMAND = 'pnpm --filter @game/miami place-list';
@@ -49,9 +49,13 @@ const inExtent = ([x, z]: Pt): boolean => x >= EXTENT.west && x <= EXTENT.east &
  */
 /**
  * A landmark sharing its building with another stands at its own site: the Pérez Art Museum (the centre of its canopy,
- * shared world/miami/museum-park.ts) shares the Frost museum's OSM building and centroid.
+ * shared world/miami/museum-park.ts) and the Frost Museum of Science (its planetarium
+ * sphere) share one OSM building, whose centroid is the deck between them.
  */
-const SITES: Record<string, Pt> = { 'perez-art-museum': pammXZ(PAMM_LENGTH / 2, PAMM_WIDTH / 2) };
+const SITES: Record<string, Pt> = {
+  'perez-art-museum': pammXZ(PAMM_LENGTH / 2, PAMM_WIDTH / 2),
+  'frost-science': [FROST_SPHERE.x, FROST_SPHERE.z],
+};
 
 const IDS: Record<string, string> = {
   clevelander: 'brooklyner', 'clevelander-beach-club': 'brooklyner-pool', breakwater: 'breakwaiter', colony: 'coloni',
@@ -384,7 +388,12 @@ export function placeRows(w = new Walkable()): Row[] {
     const site = SITES[l.key] ?? l.site;
     const built = building(site, l.buildingId, l.realAddress);
     // Its own site is what it looks at too (the shared building's centre is the other landmark's).
-    const [look, stand] = [SITES[l.key] ? site : built.look, built.stand];
+    const look = SITES[l.key] ? site : built.look;
+    // A wide, clear view of the globe from the Biscayne side. Use the
+    // ordinary pavement and clearance solver, centred on that approach.
+    const stand = l.key === 'frost-science'
+      ? w.stand([-5691, -1176], { ideal: 0, max: 15, reach: 15 }) ?? built.stand
+      : built.stand;
     const street = w.streetNear(site[0], site[1]);
     const kind: Kind = l.kind === 'public' || l.kind === 'museum' || l.kind === 'theatre' || l.kind === 'street' ? 'public' : l.kind === 'nightlife' || l.kind === 'venue' ? 'venue' : 'landmark';
     const pin: Pin = pending ? '' : l.kind === 'hotel' ? 'hotel' : l.kind === 'nightlife' ? 'club' : 'landmark';

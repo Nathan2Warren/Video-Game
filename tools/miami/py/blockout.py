@@ -71,7 +71,7 @@ BUILDINGS = ROOT / "assets" / "miami" / "buildings.json"
 STREETS = ROOT / "assets" / "miami" / "streets.json"
 LANDUSE = ROOT / "assets" / "miami" / "landuse.json"
 LANDMARKS = ROOT / "assets" / "miami" / "landmarks.json"
-# The Pérez Art Museum's bespoke prisms (#1475, tools/miami/src/museum-park.ts): see museum_override.
+# The Museum Park museums' bespoke prisms (#1475, tools/miami/src/museum-park.ts): see museum_override.
 MUSEUM_PARK = ROOT / "assets" / "miami" / "museum-park.json"
 APPEARANCE = ROOT / "assets" / "miami" / "appearance.json"
 COAST = ROOT / "packages" / "shared" / "src" / "world" / "miami" / "coast-data.ts"
@@ -201,14 +201,14 @@ def olympia_override(out, design, building_id):
 
 
 def museum_override(out, named, m):
-    """A building with bespoke prisms (assets/miami/museum-park.json, #1475): its own prisms less the `cut` outline,
+    """A building with bespoke prisms (assets/miami/museum-park.json, #1475): its own prisms less the `cuts` outlines,
     every part from the ground but those in `drop` (the parts in `partTops` to that height), the base only where no part stands, then the
     bespoke prisms in their order (the client's drawing counts them from the end)."""
     def placed(ring):
         return [frame.placed_pair(x, z) for x, z in ring]
 
     # A little over the cut: OSM parts drawn to the same corners leave slivers along its sides otherwise.
-    cut = valid(placed(m["cut"])).buffer(0.3, join_style="mitre")
+    cut = unary_union([valid(placed(c)).buffer(0.3, join_style="mitre") for c in m["cuts"]])
     part_at = {k: pid for pid, k in named.items()}
     parts = unary_union([valid(rs[0]) for k, (_, _, rs) in enumerate(out) if k])
     new = []

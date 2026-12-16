@@ -683,6 +683,24 @@ export function miamiTreePoses(input: MiamiTreeInput): MiamiTree[] {
     out.push(grow(x, z, 'coconut', 'street'));
   }
 
+  // Frost Science (#1475). The planted beds under the punched south and
+  // west elevations, not a scatter across the plaza or the south stair.
+  const frostBed = (u: number, v: number, species: MiamiTreeSpecies) => {
+    const { x, z } = miamiToWorld(u, v);
+    if (!free(x, z, species === 'seagrape' ? 1.6 : 4) || clearOf(drawn, x, z) < 0.7) return;
+    out.push(grow(x, z, species, 'park'));
+    placed.add(x, z);
+  };
+  for (let i = 0; i < 4; i++) {
+    frostBed(-5678.8, -1123 + 7 * i, i % 2 ? 'royal' : 'ornamental');
+    frostBed(-5672 + 6 * i, -1092.6 + i * 0.75, i % 2 ? 'ornamental' : 'royal');
+    frostBed(-5634 + 8 * i, -1094 - 3.2 * i, 'royal');
+  }
+  for (let i = 0; i < 12; i++) {
+    frostBed(-5677.4, -1123 + 2.24 * i, 'seagrape');
+    frostBed(-5673 + 1.98 * i, -1094.4 + i * 0.24, 'seagrape');
+  }
+
   // Off the crossings' decks and ramps, and out from under them where the crown would reach the deck (every source,
   // the mapped trees too: an OpenStreetMap point under a viaduct is a tree at street level whose crown would show
   // through the road above). Last, so every rule above places the same trees it did before.

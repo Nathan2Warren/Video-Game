@@ -1,3 +1,5 @@
+import { FROST_STAIRS, frostStairMesh } from './frost-stairs';
+import { MUSEUM_PARK_BUILDING } from './museum-park';
 import type { ZoneFloor } from '../../physics';
 import { blockoutTiles, MASSING_FOOT, prismCap, prismRings, type MiamiBlockout } from './blockout';
 import { tileCentre } from './grid';
@@ -91,6 +93,17 @@ function prismsMesh(d: MiamiBlockout, key: number, tile: number, prisms: readonl
       if (b < 0 || p < d.buildingPrism[b]! || p >= d.buildingPrism[b + 1]!) {
         b = buildingOfPrism(d, p);
         base = miamiBaseY(d, b, field);
+      }
+      // Frost follows the building's single residual OSM deck. Attach the
+      // stair planes once to its plinth, so exclude/include cuts both.
+      if (p === d.buildingPrism[b]! + 1 && d.ids[b] === MUSEUM_PARK_BUILDING) {
+        room(FROST_STAIRS.length * 4, FROST_STAIRS.length * 6);
+        const start = nv;
+        frostStairMesh(base, vertex, (i, j, k) => {
+          buf.idx[ni++] = start + i;
+          buf.idx[ni++] = start + j;
+          buf.idx[ni++] = start + k;
+        });
       }
       const bottom = base + (d.prismBottom[p]! > 0 ? d.prismBottom[p]! : MASSING_FOOT);
       const top = base + d.prismTop[p]!;
@@ -263,7 +276,8 @@ function partsOf(d: MiamiBlockout): Parts {
       // A lifeguard stand's OSM way: the station's own colliders stand there (stations.ts, with the crossings' pieces).
       if (LINCOLN_OPEN.has(d.ids[b]!) || BAYFRONT_BUILDINGS.has(d.ids[b]!) || MIAMI_STATION_BUILDINGS.has(d.ids[b]!)) continue;
       for (let p = d.buildingPrism[b]!; p < d.buildingPrism[b + 1]!; p++) {
-        const t = prismTriangles(d, p);
+        const stairs = p === d.buildingPrism[b]! + 1 && d.ids[b] === MUSEUM_PARK_BUILDING;
+        const t = prismTriangles(d, p) + (stairs ? FROST_STAIRS.length * 2 : 0);
         if (!part || (part.triangles > 0 && part.triangles + t > PART_TRIANGLES)) {
           if (list.length >= PARTS_A_TILE) throw new Error(`Miami tile ${tile}: more than ${PARTS_A_TILE} collider parts`);
           part = { key: tile * PARTS_A_TILE + list.length, tile, buildings: [], prisms: [], triangles: 0, box: { west: Infinity, east: -Infinity, north: Infinity, south: -Infinity } };

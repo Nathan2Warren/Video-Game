@@ -13,7 +13,7 @@ import { MIAMI_STATION_BUILDINGS } from '@game/shared/miami-stations';
 import { blockoutTiles, MASSING_FOOT, prismCap, prismRings } from '@game/shared/miami-blockout-code';
 import { boxDistance2, groundFieldTouches, isMiamiHero, miamiBaseY, miamiGroundY, MIAMI_GROUND_FIELD, MIAMI_TILE_SLACK, squareIndex, tileKey, TileResidency, type MiamiBlockout, type MiamiGroundField, type TileBox } from '@game/shared';
 import { freedomTower, FREEDOM_TOWER_ID, type FreedomTowerFrame } from './freedom-tower';
-import { pamm, PAMM_PRISM_COUNT } from './pamm';
+import { museumPark, MUSEUM_PARK_PRISM_COUNT } from './museum-park';
 import { pammGardenCards } from './pamm-gardens';
 import type { QualityTier } from '../quality';
 import { MUSEUM_PARK_BUILDING } from '@game/shared/miami-museum-park';
@@ -215,6 +215,7 @@ export class MiamiBlockoutView {
    * Buildings left out of their tile's massing (setCut): cut into chunks and drawn by their own mesh
    * (miami-poly-view.ts, F6 #1574). Kept apart from the tiles' residency: a tile built later is built without them.
    */
+  private frostGlass: THREE.Mesh | null = null;
   private readonly cut = new Set<number>();
   /** Each building's tile (the key of massingTiles). */
   private readonly tileOf: Float64Array;
@@ -413,6 +414,7 @@ export class MiamiBlockoutView {
     if (cut === this.cut.has(b)) return;
     if (cut) this.cut.add(b);
     else this.cut.delete(b);
+    if (this.frostGlass && this.d.ids[b] === MUSEUM_PARK_BUILDING) this.frostGlass.visible = !cut;
     this.takeover?.cut(b, cut);
     for (const mesh of this.civic.get(b) ?? []) mesh.visible = !cut;
     if (this.pammLeaves?.b === b) this.pammLeaves.mesh.visible = !cut;
@@ -512,9 +514,9 @@ export class MiamiBlockoutView {
         runs.set(b, [first, a.idx.length - first]);
         continue;
       }
-      // The Pérez Art Museum's prisms (the last of its building's) are its collider; pamm.ts draws the museum.
+      // The Frost and Pérez museums' prisms (the last of their building's) are their colliders; frost.ts and pamm.ts draw them.
       const museum = id === MUSEUM_PARK_BUILDING;
-      const drawn = museum ? d.buildingPrism[b + 1]! - PAMM_PRISM_COUNT : d.buildingPrism[b + 1]!;
+      const drawn = museum ? d.buildingPrism[b + 1]! - MUSEUM_PARK_PRISM_COUNT : d.buildingPrism[b + 1]!;
       for (let p = d.buildingPrism[b]!; p < drawn; p++) {
         // A prism a kit draws (a tower's podium) is left out; a shaft standing in one starts at its roof, with no
         // underside (it sits on the kit's roof there).
@@ -565,7 +567,10 @@ export class MiamiBlockoutView {
         }
       }
       if (museum) {
-        pamm(a, base);
+        const { g: glass, m } = museumPark(a, base);
+        this.frostGlass = this.add(glass, m, 'miami-frost-glass', true);
+        if (this.frostGlass) this.frostGlass.visible = !this.cut.has(b);
+        glass.addEventListener('dispose', () => { this.frostGlass = null; });
         this.onPamm?.(base);
         const g = this.materials.gardens;
         const mesh = g ? this.add(pammGardenCards(base, g.tier), g.material, 'pamm-gardens', false, this.gardens) : null;
