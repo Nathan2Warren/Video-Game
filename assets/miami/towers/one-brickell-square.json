@@ -1,0 +1,29 @@
+{
+ "key": "one-brickell-square",
+ "buildingId": "bk-w299469143",
+ "frame": "packet-local",
+ "podium": {
+  "kind": "office",
+  "colours": { "wall": "#e3e4df", "trim": "#f1f1ed", "glass": "#527080", "screen": "#c8cecf", "canopy": "#eeeeeb" }
+ },
+ "shaft": {
+  "use": { "value": "office", "provenance": "published" },
+  "skin": {
+   "pattern": { "value": "punched", "provenance": "estimated", "note": "One recessed opening per short step along the avenue." },
+   "mullionM": { "value": 4.2, "provenance": "estimated" },
+   "bandM": { "value": 0.86, "provenance": "estimated" },
+   "depthM": { "value": 0.36, "provenance": "estimated" }
+  },
+  "colours": { "value": { "frame": "#e7e8e3" }, "provenance": "estimated" },
+  "glassTint": { "value": "#395569", "provenance": "estimated" }
+ },
+ "provenance": {
+  "heights": "Keep the LiDAR roof, the OSM storey count and the existing lobby split. The avenue wing and east garage keep their measured roofs.",
+  "look": "The stepped outline follows the mapped tower. The white cladding, blue-grey glass and recess dimensions are estimates from the leasing exterior and the plaza photographs."
+ },
+ "refs": {
+  "office": "https://www.colliers.com/en/news/miami/colliers-brokers-leases-at-801-brickell",
+  "exterior": "https://801brickellmia.com/wp-content/uploads/2025/10/801Brickell_10.2025.pdf#page=3",
+  "plaza": "https://origingc.com/portfolio/801-brickell-streetscape"
+ }
+}

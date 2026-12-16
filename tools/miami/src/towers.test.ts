@@ -493,6 +493,24 @@ describe("real Miami's tower table (MI8, #1422)", () => {
     expect(new Set(MIAMI_TOWERS.flatMap((e) => e.podium.canopies.filter((c) => c.type === 'canopy').map((c) => c.shape)))).toEqual(new Set(['flat', 'sweep', 'glass']));
   });
 
+  it('keeps One Brickell Square an office with recessed windows above the existing avenue entrance', () => {
+    const office = entry('one-brickell-square');
+    expect(office.id).toBe('bk-w299469143');
+    expect(office.podium.kind).toBe('office');
+    expect(office.shafts).toMatchObject([{
+      type: 'sawtooth', use: 'office', skin: 'punched', rail: 'none', fromM: 6.8, roofM: 109.6,
+    }]);
+    const shaft = office.shafts![0]!;
+    expect(shaft.depthM).toBeGreaterThan(0);
+    expect(shaftProvenance(shaft, 'roofM')).toBe('measured');
+    const wing = MIAMI_TOWERS.find((e) => e.id === 'bk-w299469145')!;
+    expect(wing.of).toBe(office.id);
+    expect(wing.podium.colours).toEqual(office.podium.colours);
+    expect(wing.podium.tiers[0]).toMatchObject({ y1: 10.9, basis: 'lidar' });
+    expect(wing.podium.canopies).toMatchObject([{ tier: 0, edge: 7, shape: 'glass', columns: 0 }]);
+    expect(wing.podium.tiers[0]!.faces[7]).toBe('L');
+  });
+
   it('reads the hand records: packet-local, named for their file, every one a tower, the five reference podiums among them', () => {
     const files = readdirSync(TOWERS_DIR).filter((f) => f.endsWith('.json'));
     expect(files.length).toBeGreaterThanOrEqual(5);

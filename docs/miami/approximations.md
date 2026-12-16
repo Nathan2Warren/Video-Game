@@ -3152,6 +3152,12 @@ The ground map cuts the sidewalks at the water. On the bridge the line of OSM w6
 
 Each strip is an estimated 1.8 m wide, flush with the road inside the outer parapet. The east strip runs from 4 to 262 m along the northbound road, reaching the crossing at SE 5th Street. The west runs from 55.57 to 248.3 m along the southbound road. Beyond the parapets the paving widens by 45 cm to the street edge. Concrete joints every 4 m and a lighter grey walking surface on the steel leaves are visual estimates. The four northbound lanes have 3.40 m each between the edge lines and the three southbound lanes have about 2.93 m each. The deck, barriers and collision surfaces keep their previous dimensions.
 
+### One Brickell Square at SE 8th
+
+The [leasing photograph](https://801brickellmia.com/wp-content/uploads/2025/10/801Brickell_10.2025.pdf#page=3) shows white frames and recessed windows on the stepped faces of 801 Brickell. A 4.2 m bay fitted to each face gives most short returns one window. The 86 cm sill height, 36 cm recess, blue-grey glass and pale cladding are estimates. The [plaza photographs](https://origingc.com/portfolio/801-brickell-streetscape) guide the lighter base. The avenue wing and east garage share its palette. The existing glass canopy represents only the entrance portion of the longer colonnade. The game uses the office lighting schedule.
+
+The shaft follows `bk-w299469143` to the measured 109.56 m roof. The 28 levels in OSM agree with [Colliers in 2019](https://www.colliers.com/en/news/miami/colliers-brokers-leases-at-801-brickell). [Colliers in 2025](https://www.colliers.com/en/news/miami/801-brickell-tower) reports 26 storeys. The difference is unresolved. The kit keeps the existing 6.8 m lobby estimate and fits 26 upper floors above it. The roofs of `bk-w299469145` and `bk-w299469144` remain at 10.94 m and 26.4 m respectively, rounded to decimetres for rendering.
+
 ### Brickell Avenue from SE 5th to SE 8th
 
 The linework comes from OpenStreetMap via Overture in `assets/miami/streets.json`. The two 9.9 m road ribbons follow w86302448 on the east and w132683100 and w86302373 on the west. The view assumes three equal lanes on each side, 15 cm paint, 3 m dashes every 12 m and a yellow line 35 cm from the median edge. Line breaks at intersections are estimates. The bridge keeps its own lane widths. Traffic, terrain and curbs are unchanged.
