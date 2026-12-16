@@ -7,6 +7,7 @@ import { OLYMPIA_MARQUEE, OLYMPIA_OFFICE, OLYMPIA_SOLIDS } from '../../../../pac
 import { inflateRawSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { arshtParts, KNIGHT, ZIFF } from '../../../../packages/shared/src/world/miami/arsht';
+import { MUSEUM_PARK_BUILDING } from '../../../../packages/shared/src/world/miami/museum-park';
 import { columnView, districtMapId, findSection, MIAMI_DISTRICT_CHUNKS, MIAMI_TABLE_IDS, readMiamiTable, readStrings, sectionData, STRINGS_COLUMN, WHOLE_TABLE, type Inflate, type MiamiColumn } from '../../../../packages/shared/src/world/miami/tables';
 import { decodeGroundTile } from '../../../../packages/shared/src/world/miami/ground-pack';
 import { MiamiGroundStore } from '../../../../packages/shared/src/world/miami/ground-store';
@@ -533,6 +534,11 @@ describe('Miami tables (#1551)', () => {
       const n = d.buildingPrism[k + 1]! - d.buildingPrism[k]!;
       expect(table.partAt(id, 0), id).toBeUndefined();
       expect(table.prismKit(id, 0), id).toEqual(table.get(id));
+      // A building with bespoke prisms (museum-park.json) maps none to a part: every prism is the building's kit.
+      if (id === MUSEUM_PARK_BUILDING) {
+        for (let p = 0; p < n; p++) expect(table.partAt(id, p), `${id} prism ${p}`).toBeUndefined();
+        continue;
+      }
       // The booth and cap belong to the marquee, the blade to the office.
       // Each purpose-built prism inherits its own building's kit.
       if (id === OLYMPIA_OFFICE || id === OLYMPIA_MARQUEE) {

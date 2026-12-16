@@ -66,6 +66,12 @@
      "url": "https://sketchfab.com/3d-models/animated-dog-shiba-inu-9abfce885a834399b2c3ccaed51cd474"
     },
     {
+     "title": "Anthurium Botany 01",
+     "author": "Rob Tuytel and Rico Cilliers",
+     "license": "CC0 1.0",
+     "url": "https://polyhaven.com/a/anthurium_botany_01"
+    },
+    {
      "title": "Antique Bronze & Crystal Chandelier",
      "author": "crystal_3D",
      "license": "CC BY 4.0",
@@ -208,6 +214,12 @@
      "author": "Daniil Lebedev (seedee)",
      "license": "CC BY 4.0",
      "url": "https://sketchfab.com/3d-models/bronze-ornamental-vase-b6ee5655b0fb48769e277304af985313"
+    },
+    {
+     "title": "Calathea Orbifolia 01",
+     "author": "Rob Tuytel and Rico Cilliers",
+     "license": "CC0 1.0",
+     "url": "https://polyhaven.com/a/calathea_orbifolia_01"
     },
     {
      "title": "Calcite (“druse”)",
@@ -463,7 +475,7 @@
     },
     {
      "title": "Fern 02",
-     "author": "Poly Haven (scanned by Rob Tuytel, modelled by Rico Cilliers)",
+     "author": "Rob Tuytel and Rico Cilliers",
      "license": "CC0 1.0",
      "url": "https://polyhaven.com/a/fern_02"
     },
@@ -1087,7 +1099,7 @@
     },
     {
      "title": "Shrub 02",
-     "author": "Poly Haven",
+     "author": "Rico Cilliers",
      "license": "CC0 1.0",
      "url": "https://polyhaven.com/a/shrub_02"
     },
@@ -3396,6 +3408,7 @@
      "url": "https://www.openstreetmap.org/copyright",
      "files": [
       "kasaya.json",
+      "museum-park.json",
       "olympia.json",
       "arsht.json",
       "courthouse.json",
@@ -3434,6 +3447,7 @@
      "url": "https://www.fisheries.noaa.gov/inport/item/76028",
      "files": [
       "kasaya.json",
+      "museum-park.json",
       "olympia.json",
       "arsht.json",
       "courthouse.json",

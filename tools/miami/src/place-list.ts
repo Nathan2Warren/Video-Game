@@ -23,6 +23,7 @@ import { miamiDistance } from '../../../packages/shared/src/world/miami/lands.ts
 import { COAST_PIECES } from '../../../packages/shared/src/world/miami/coast-data.ts';
 import { COAST_LANDINGS } from '../../../packages/shared/src/world/miami/crossings-data.ts';
 import { provideMiamiCoast } from '../../../packages/shared/src/world/miami/coast-provide.ts';
+import { PAMM_LENGTH, PAMM_WIDTH, pammXZ } from '../../../packages/shared/src/world/miami/museum-park.ts';
 
 export const PLACE_LIST_FILE = resolve(MIAMI_DATA_DIR, '../../packages/shared/src/world/miami/place-list-data.ts');
 export const PLACE_LIST_COMMAND = 'pnpm --filter @game/miami place-list';
@@ -46,6 +47,12 @@ const inExtent = ([x, z]: Pt): boolean => x >= EXTENT.west && x <= EXTENT.east &
  * Ids the spec and other tickets fixed (docs/MIAMI-ISLAND.md section 10, #1515's adopted list), by source key.
  * Everything else takes its id from its game name.
  */
+/**
+ * A landmark sharing its building with another stands at its own site: the Pérez Art Museum (the centre of its canopy,
+ * shared world/miami/museum-park.ts) shares the Frost museum's OSM building and centroid.
+ */
+const SITES: Record<string, Pt> = { 'perez-art-museum': pammXZ(PAMM_LENGTH / 2, PAMM_WIDTH / 2) };
+
 const IDS: Record<string, string> = {
   clevelander: 'brooklyner', 'clevelander-beach-club': 'brooklyner-pool', breakwater: 'breakwaiter', colony: 'coloni',
   cardozo: 'cardoza', delano: 'delano', m2: 'club-m3', 'park-central': 'park-centrale', majestic: 'majestique',
@@ -374,15 +381,18 @@ export function placeRows(w = new Walkable()): Row[] {
     if (l.kind === 'lifeguard-station' || !l.site || !inExtent(l.site) || GONE.test(l.status2026 ?? '')) continue;
     const pending = !l.gameName || !!l.gameNamePending;
     if (pending && !PENDING_LINKED.has(l.key)) continue;
-    const { look, stand } = building(l.site, l.buildingId, l.realAddress);
-    const street = w.streetNear(l.site[0], l.site[1]);
+    const site = SITES[l.key] ?? l.site;
+    const built = building(site, l.buildingId, l.realAddress);
+    // Its own site is what it looks at too (the shared building's centre is the other landmark's).
+    const [look, stand] = [SITES[l.key] ? site : built.look, built.stand];
+    const street = w.streetNear(site[0], site[1]);
     const kind: Kind = l.kind === 'public' || l.kind === 'museum' || l.kind === 'theatre' || l.kind === 'street' ? 'public' : l.kind === 'nightlife' || l.kind === 'venue' ? 'venue' : 'landmark';
     const pin: Pin = pending ? '' : l.kind === 'hotel' ? 'hotel' : l.kind === 'nightlife' ? 'club' : 'landmark';
     const id = IDS[l.key] ?? slug(l.gameName ?? l.key);
     // A brand's real address is public; its real name never shows (place-list.test.ts).
     const where = l.nameRule === 'brand' ? (l.realAddress ?? (street ? `on ${street}` : '')) : (l.realAddress ?? '');
     const name = pending ? `Miami: a tower on ${street ?? 'Brickell'} ` : `Miami: ${l.gameName}${where ? `, ${where}` : ''}`;
-    add(id, kind, pin, l.gameName ?? '', name, NOTES[l.kind] ?? '', l.site, stand, look);
+    add(id, kind, pin, l.gameName ?? '', name, NOTES[l.kind] ?? '', site, stand, look);
   }
   for (const v of readLocal<{ items: Venue[] }>('nightlife.json').items) {
     if (v.placement !== 'build' || !v.site || landmarkKeys.has(v.key) || !inExtent(v.site)) continue;

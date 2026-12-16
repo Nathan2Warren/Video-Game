@@ -10,7 +10,8 @@
     "typecheck": "tsc -p tsconfig.json",
     "hash": "node --experimental-strip-types --no-warnings src/data-hash.ts",
     "kit": "tsx src/kit-classify.ts",
-    "frontage": "tsx src/frontage.ts"
+    "frontage": "tsx src/frontage.ts",
+    "museum-park": "tsx src/museum-park.ts"
   },
   "devDependencies": {
     "@types/node": "^22.19.0",

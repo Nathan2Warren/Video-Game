@@ -19,6 +19,7 @@ import { MIAMI_HERO_IDS } from '../../../packages/shared/src/world/miami/heroes'
 import { podiumRoofOf } from '../../../packages/shared/src/world/miami/tower-record';
 import { MIAMI_LANDS } from '../../../packages/shared/src/world/miami/lands';
 import { insideLand } from '../../../packages/shared/src/world/block';
+import { MUSEUM_PARK_BUILDING } from '../../../packages/shared/src/world/miami/museum-park';
 import { loadLandmarks, loadPodiumRoofs, MIAMI_ORIGIN, readLocal, readPlaced, type Pt } from './data';
 
 /** Packet-local metres (Ocean Drive and 5th Street origin) to world metres. */
@@ -55,6 +56,8 @@ const mark = (key: string) => marks.find((m) => m.key === key)!;
 const framed = mark('1428-brickell');
 const frameRoofM = 30 * 3.92; // #1223 AC8, October 2026 framing and the estimated facade pitch.
 const d = decodeBlockout(MIAMI_BLOCKOUT_DATA);
+// Buildings built from bespoke prisms instead of their OSM parts: museum-park.test.ts checks them against their design.
+const BESPOKE = new Set([MUSEUM_PARK_BUILDING]);
 /** Landmarks' LiDAR roof windows (py/blockout.py builds the prism a window names to it): building id -> [part id or null (the tallest prism), roof]. */
 const windows = new Map<string, [string | null, number][]>();
 for (const m of marks) {
@@ -116,6 +119,7 @@ describe("Miami's blockout data (MI3) against its sources", () => {
   it('keeps every outline within 0.1 m of its source, vertex for vertex, and builds each to its roof', () => {
     let checked = 0;
     for (const [id, b] of index) {
+      if (BESPOKE.has(id)) continue;
       const src = byId.get(id)!;
       const p = d.buildingPrism[b]!;
       const rings = prismRings(d, p);
@@ -157,11 +161,11 @@ describe("Miami's blockout data (MI3) against its sources", () => {
       else expect(d.prismBottom[p]).toBe(0);
       checked++;
     }
-    expect(checked).toBe(d.ids.length);
+    expect(checked).toBe(d.ids.length - BESPOKE.size);
   });
 
   it('draws a building with parts as its base up to the lowest part, and each part above it to its roof', () => {
-    const withParts = d.ids.filter((id) => source.parts.some((q) => q.buildingId === id));
+    const withParts = d.ids.filter((id) => !BESPOKE.has(id) && source.parts.some((q) => q.buildingId === id));
     expect(withParts.length).toBeGreaterThan(20);
     for (const id of withParts) {
       const b = index.get(id)!;

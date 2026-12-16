@@ -13,6 +13,10 @@ import { MIAMI_STATION_BUILDINGS } from '@game/shared/miami-stations';
 import { blockoutTiles, MASSING_FOOT, prismCap, prismRings } from '@game/shared/miami-blockout-code';
 import { boxDistance2, groundFieldTouches, isMiamiHero, miamiBaseY, miamiGroundY, MIAMI_GROUND_FIELD, MIAMI_TILE_SLACK, squareIndex, tileKey, TileResidency, type MiamiBlockout, type MiamiGroundField, type TileBox } from '@game/shared';
 import { freedomTower, FREEDOM_TOWER_ID, type FreedomTowerFrame } from './freedom-tower';
+import { pamm, PAMM_PRISM_COUNT } from './pamm';
+import { pammGardenCards } from './pamm-gardens';
+import type { QualityTier } from '../quality';
+import { MUSEUM_PARK_BUILDING } from '@game/shared/miami-museum-park';
 import { curvedRows, inRing, roundRing, SAND_FRINGE, sandFringe } from './smooth-outline';
 
 /**
@@ -59,6 +63,11 @@ export interface BlockoutMaterials {
   massing: THREE.Material;
   /** The kit's shared day/night factor. Standalone blockout tests run in daylight. */
   night?: THREE.Node<'float'> | undefined;
+  /**
+   * The Pérez Art Museum's hanging gardens' leaf cards (pamm-gardens.ts) and the tier's density: one more mesh in the
+   * museum's tile, under `gardens` (the detail range's root). Absent: the tubes' cores only.
+   */
+  gardens?: { material: THREE.Material; tier: QualityTier };
 }
 
 /**
@@ -218,6 +227,11 @@ export class MiamiBlockoutView {
   private takeover: MassingTakeover | null = null;
   /** Told where the Freedom Tower stands each time its tile's massing is built (its night light: freedom-tower-light.ts). */
   onFreedomTower: ((frame: FreedomTowerFrame) => void) | null = null;
+  /** Told the Pérez Art Museum's base each time its tile's massing is built (its night light: pamm-light.ts). */
+  onPamm: ((base: number) => void) | null = null;
+  /** The museum's hanging gardens' leaves, while its tile is built (hidden while its building is cut into chunks). */
+  readonly gardens = new THREE.Group();
+  private pammLeaves: { b: number; mesh: THREE.Mesh } | null = null;
 
   constructor(
     private readonly d: MiamiBlockout,
@@ -226,6 +240,8 @@ export class MiamiBlockoutView {
     private readonly field: MiamiGroundField | null = MIAMI_GROUND_FIELD,
   ) {
     this.group.name = 'miami-blockout';
+    this.gardens.name = 'pamm-gardens';
+    if (materials.gardens) this.group.add(this.gardens);
     const boxes = new Map<number, TileBox>();
     // Buildings, by their tile (the same grouping and boxes as their colliders: blockout-physics.ts).
     this.massingTiles = blockoutTiles(d);
@@ -363,6 +379,7 @@ export class MiamiBlockoutView {
     if (!meshes) return;
     for (const b of this.civic.keys()) if (this.tileOf[b] === key) this.dropCivic(b);
     for (const m of meshes) {
+      if (m === this.pammLeaves?.mesh) this.pammLeaves = null;
       m.removeFromParent();
       this.counts.tiles--;
       this.counts.triangles -= m.geometry.index!.count / 3;
@@ -398,6 +415,7 @@ export class MiamiBlockoutView {
     else this.cut.delete(b);
     this.takeover?.cut(b, cut);
     for (const mesh of this.civic.get(b) ?? []) mesh.visible = !cut;
+    if (this.pammLeaves?.b === b) this.pammLeaves.mesh.visible = !cut;
     const tile = this.massed.get(this.tileOf[b] ?? -1);
     const run = tile?.runs.get(b);
     if (!tile || !run) return;
@@ -435,7 +453,7 @@ export class MiamiBlockoutView {
     return n;
   }
 
-  private add(g: THREE.BufferGeometry, material: THREE.Material, name: string, shadows: boolean): THREE.Mesh | null {
+  private add(g: THREE.BufferGeometry, material: THREE.Material, name: string, shadows: boolean, parent: THREE.Object3D = this.group): THREE.Mesh | null {
     if (!g.index?.count) {
       g.dispose();
       return null;
@@ -446,7 +464,7 @@ export class MiamiBlockoutView {
     mesh.castShadow = shadows;
     mesh.matrixAutoUpdate = false;
     mesh.updateMatrix();
-    this.group.add(mesh);
+    parent.add(mesh);
     this.built.get(this.building)!.push(mesh);
     this.counts.tiles++;
     this.counts.triangles += g.index.count / 3;
@@ -494,7 +512,10 @@ export class MiamiBlockoutView {
         runs.set(b, [first, a.idx.length - first]);
         continue;
       }
-      for (let p = d.buildingPrism[b]!; p < d.buildingPrism[b + 1]!; p++) {
+      // The Pérez Art Museum's prisms (the last of its building's) are its collider; pamm.ts draws the museum.
+      const museum = id === MUSEUM_PARK_BUILDING;
+      const drawn = museum ? d.buildingPrism[b + 1]! - PAMM_PRISM_COUNT : d.buildingPrism[b + 1]!;
+      for (let p = d.buildingPrism[b]!; p < drawn; p++) {
         // A prism a kit draws (a tower's podium) is left out; a shaft standing in one starts at its roof, with no
         // underside (it sits on the kit's roof there).
         const taken = this.takeover?.prism(b, p - d.buildingPrism[b]!);
@@ -541,6 +562,16 @@ export class MiamiBlockoutView {
             if (up > 0) a.idx.push(v0 + cap.tris[t]!, v0 + cap.tris[t + 1]!, v0 + cap.tris[t + 2]!);
             else a.idx.push(v0 + cap.tris[t]!, v0 + cap.tris[t + 2]!, v0 + cap.tris[t + 1]!);
           }
+        }
+      }
+      if (museum) {
+        pamm(a, base);
+        this.onPamm?.(base);
+        const g = this.materials.gardens;
+        const mesh = g ? this.add(pammGardenCards(base, g.tier), g.material, 'pamm-gardens', false, this.gardens) : null;
+        if (mesh) {
+          mesh.visible = !this.cut.has(b);
+          this.pammLeaves = { b, mesh };
         }
       }
       runs.set(b, [first, a.idx.length - first]);

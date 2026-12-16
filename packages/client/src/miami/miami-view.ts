@@ -12,6 +12,8 @@ import { miamiTestHill } from '@game/shared/miami-ground';
 import { drain, miamiGroundBuild, stepFor } from './miami-ground';
 import { MASSING_AO, massingTone, MiamiBlockoutView } from './miami-blockout-view';
 import { FreedomTowerLight } from './freedom-tower-light';
+import { PammLight } from './pamm-light';
+import { pammGardenMaterial } from './pamm-gardens';
 import { lummusMassing } from './lummus-massing';
 import { MiamiFar } from './miami-far';
 import { MiamiPolyView } from './miami-poly-view';
@@ -125,13 +127,18 @@ function ragged<T extends THREE.MeshStandardNodeMaterial>(m: T): T {
 }
 
 /** The blockout's massing: vertex-coloured concrete, its sky light cut (MASSING_AO) so it doesn't fade into the haze. */
-function massingMaterial(light: FreedomTowerLight): THREE.MeshStandardNodeMaterial {
+function massingMaterial(light: FreedomTowerLight, pamm: PammLight): THREE.MeshStandardNodeMaterial {
   const m = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.88, metalness: 0, name: 'miami-massing' });
   m.aoNode = float(MASSING_AO);
-  // The Freedom Tower is drawn in the massing: its night floodlighting is this material's only emissive.
-  m.emissiveNode = light.emissive;
+  // The Freedom Tower and the Pérez Art Museum are drawn in the massing: their night lighting is this material's emissive.
+  m.emissiveNode = light.emissive.add(pamm.massing);
   return m;
 }
+
+/** The Pérez Art Museum's hanging gardens' leaf sheet (tools/assets/src/make-hanging-garden-cards.ts). */
+const PAMM_LEAVES = 'props/garden/hanging-garden-cards';
+/** Its leaves are drawn within this of the camera (m, times the tier's detailScale: main.ts DETAIL.foliage). */
+const PAMM_LEAVES_RANGE = 150;
 
 export class MiamiView {
   readonly ambience = new MiamiAmbience();
@@ -155,6 +162,10 @@ export class MiamiView {
   private readonly kit: MiamiMaterials;
   /** The Freedom Tower's night floodlighting (in the massing material). */
   private readonly towerLight = new FreedomTowerLight();
+  /** The Pérez Art Museum's night lighting (in the massing material and its gardens' leaves). */
+  private readonly pammLight = new PammLight();
+  private readonly assets: AssetLibrary | null;
+  private disposed = false;
   /** The ground's build while it runs (update). */
   private job: Generator<void, void> | null;
   /**
@@ -183,6 +194,7 @@ export class MiamiView {
   constructor(layout: BlockLayout, materials: MiamiMaterials, apron: ((sea: SkyMeshData) => { dispose(): void }) | undefined,
     testHill: number | undefined, lookup: MiamiTableLookup, lampNear: number, trees: MiamiTreesOptions, assets: AssetLibrary | null, ground: LiveGroundField | null = null) {
     this.ground = ground;
+    this.assets = assets;
     this.field = testHill === undefined ? ground : miamiTestHill(testHill);
     this.group.name = 'miami';
     this.tables = new MiamiTablesClient(lookup, undefined, undefined, ground);
@@ -252,7 +264,22 @@ export class MiamiView {
   attachBlockout(data: MiamiBlockout, destruction?: Destruction): MiamiBlockoutView {
     if (this.blockout) return this.blockout;
     const materials = this.kit;
-    const massing = this.own(massingMaterial(this.towerLight));
+    const massing = this.own(massingMaterial(this.towerLight, this.pammLight));
+    // The museum's hanging gardens' leaves: hidden until their leaf sheet is in (the library's texture, freed with it).
+    const leaves = this.own(pammGardenMaterial(null, this.pammLight.gardens));
+    leaves.visible = false;
+    const assets = this.assets;
+    if (assets?.has(PAMM_LEAVES)) {
+      void assets.gltf(PAMM_LEAVES).then((gltf) => {
+        if (this.disposed) return;
+        gltf.scene.traverse((o) => {
+          const map = ((o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined)?.map;
+          if (map && !leaves.map) leaves.map = map;
+        });
+        leaves.needsUpdate = true;
+        leaves.visible = !!leaves.map;
+      }, (e: unknown) => console.warn('hanging garden leaves failed to load', e));
+    }
     this.blockout = new MiamiBlockoutView(data, {
       asphalt: this.own(layered(materials.asphalt.clone(), -2, -4)),
       // Footways and paths in the ground's own mottled paving (both take world-metre uvs): OSM traces where people walk, not
@@ -263,8 +290,11 @@ export class MiamiView {
       sand: this.own(layered(ragged(shoreMaterial(materials.sand)), -1, -2)),
       massing,
       night: materials.deco?.kit.night,
+      gardens: { material: leaves, tier: materials.deco?.tier ?? 'medium' },
     }, this.field);
     this.blockout.onFreedomTower = (frame) => this.towerLight.place(frame);
+    this.blockout.onPamm = (base) => this.pammLight.place(base);
+    materials.detail?.add(this.blockout.gardens, PAMM_LEAVES_RANGE);
     this.group.add(this.blockout.group);
     lummusMassing.set(this.group, { data, view: this.blockout });
     if (materials.deco) {
@@ -318,11 +348,14 @@ export class MiamiView {
 
   setNight(night: number): void {
     this.towerLight.night.value = night;
+    this.pammLight.night.value = night;
     this.far?.setNight(night);
     this.districts.setNight(night);
   }
 
   dispose(): void {
+    this.disposed = true;
+    if (this.blockout) this.kit.detail?.remove(this.blockout.gardens);
     lummusMassing.delete(this.group);
     this.ambience.dispose();
     this.group.removeFromParent();

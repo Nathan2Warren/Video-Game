@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DISTRICT_TABLES, MIAMI_DISTRICT_CHUNKS, WHOLE_TABLE, districtMapId, districtTableId, type MiamiDistrictChunk, type MiamiTableId } from '../../../../packages/shared/src/world/miami/tables';
+import { MUSEUM_PARK_BUILDING } from '../../../../packages/shared/src/world/miami/museum-park';
 import { MIAMI_PLACE_COLUMNS, MIAMI_PLACE_FLOORS, MIAMI_STOREFRONTS } from '../../../../packages/shared/src/world/miami/places';
 import { MIAMI_LAMP_COLUMNS, MIAMI_LAMP_SOURCES } from '../../../../packages/shared/src/world/miami/lamps-table';
 import { MIAMI_LAMP_TINTS, MIAMI_LAMP_TYPES } from '../../../../packages/shared/src/world/miami/street-lights';
@@ -433,7 +434,8 @@ const base: readonly MiamiTableSpec[] = [
       const partPrism = new Map<string, { building: string; prism: number }>();
       for (const x of b.items) {
         const ps = partsOf.get(x.id);
-        if (ps) for (const [id, prism] of kitPartPrisms(x.roofM, ps)) partPrism.set(id, { building: x.id, prism });
+        // A building with bespoke prisms (the Pérez Art Museum's, museum-park.json) has no part prisms: all its kit.
+        if (ps && x.id !== MUSEUM_PARK_BUILDING) for (const [id, prism] of kitPartPrisms(x.roofM, ps)) partPrism.set(id, { building: x.id, prism });
       }
       const tileOf = new Map(b.items.map((x) => [x.id, localTile(x.owner[0], x.owner[1])]));
       // A part in its building's tile; the few parts with no building in its own first vertex's.

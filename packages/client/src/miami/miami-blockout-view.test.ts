@@ -4,6 +4,7 @@ import { blockoutColliderParts } from '@game/shared/miami-blockout-physics';
 import { decodeBlockout } from '@game/shared/miami-blockout-code';
 import { districtOfTile, tileOf, MIAMI_HERO_IDS, MIAMI_LANDS, CITY_WITH_BASE, miamiToWorld, tileCentre } from '@game/shared';
 import { MIAMI_BLOCKOUT_DATA } from '@game/shared/miami-blockout';
+import { MUSEUM_PARK_BUILDING } from '@game/shared/miami-museum-park';
 import { MiamiBlockoutView } from './miami-blockout-view';
 import { miamiGround } from './miami-ground';
 import { LINCOLN_OPEN } from '@game/shared/miami-lincoln';
@@ -18,6 +19,7 @@ describe("real Miami's blockout view (docs/MIAMI-ISLAND.md, MI3)", () => {
 
   it('builds tiles nearest the camera first, a few a frame, then everything, each mesh one draw within the vertex-buffer limit', () => {
     const view = new MiamiBlockoutView(d, materials());
+    expect(view.gardens.parent).toBeNull();
     const total = view.size;
     expect(view.pending).toBe(0);
     // Ocean Drive at 8th Street (packet-local 80, -335).
@@ -39,6 +41,23 @@ describe("real Miami's blockout view (docs/MIAMI-ISLAND.md, MI3)", () => {
     expect(view.counts.triangles).toBeLessThan(400_000);
     view.dispose();
     expect(view.group.parent).toBeNull();
+  });
+
+  it('attaches the hanging gardens when configured and hides them with the museum', () => {
+    const view = new MiamiBlockoutView(d, { ...materials(), gardens: { material: material(), tier: 'low' } });
+    const at = miamiToWorld(-5456, -1224);
+    view.update(at.x, at.z, Infinity, 1000);
+    expect(view.gardens.parent).toBe(view.group);
+    expect(view.gardens.children).toHaveLength(1);
+    const leaves = view.gardens.children[0]!;
+    expect(leaves.visible).toBe(true);
+    const museum = d.ids.indexOf(MUSEUM_PARK_BUILDING);
+    expect(museum).toBeGreaterThanOrEqual(0);
+    view.setCut(museum, true);
+    expect(leaves.visible).toBe(false);
+    view.setCut(museum, false);
+    expect(leaves.visible).toBe(true);
+    view.dispose();
   });
 
   it('keeps only the units within its reach of the camera, frees the rest a tile past it, and builds them again on return (F4 #1572)', () => {

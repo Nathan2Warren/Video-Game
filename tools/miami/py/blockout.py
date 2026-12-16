@@ -52,6 +52,7 @@ and collider triangles. `--check` writes nothing and fails if either output woul
 from __future__ import annotations
 
 import base64
+import json
 import math
 import re
 import sys
@@ -70,6 +71,8 @@ BUILDINGS = ROOT / "assets" / "miami" / "buildings.json"
 STREETS = ROOT / "assets" / "miami" / "streets.json"
 LANDUSE = ROOT / "assets" / "miami" / "landuse.json"
 LANDMARKS = ROOT / "assets" / "miami" / "landmarks.json"
+# The Pérez Art Museum's bespoke prisms (#1475, tools/miami/src/museum-park.ts): see museum_override.
+MUSEUM_PARK = ROOT / "assets" / "miami" / "museum-park.json"
 APPEARANCE = ROOT / "assets" / "miami" / "appearance.json"
 COAST = ROOT / "packages" / "shared" / "src" / "world" / "miami" / "coast-data.ts"
 OUT = ROOT / "packages" / "shared" / "src" / "world" / "miami" / "blockout-data.ts"
@@ -197,6 +200,36 @@ def olympia_override(out, design, building_id):
                if part["owner"] == building_id)
 
 
+def museum_override(out, named, m):
+    """A building with bespoke prisms (assets/miami/museum-park.json, #1475): its own prisms less the `cut` outline,
+    every part from the ground but those in `drop` (the parts in `partTops` to that height), the base only where no part stands, then the
+    bespoke prisms in their order (the client's drawing counts them from the end)."""
+    def placed(ring):
+        return [frame.placed_pair(x, z) for x, z in ring]
+
+    # A little over the cut: OSM parts drawn to the same corners leave slivers along its sides otherwise.
+    cut = valid(placed(m["cut"])).buffer(0.3, join_style="mitre")
+    part_at = {k: pid for pid, k in named.items()}
+    parts = unary_union([valid(rs[0]) for k, (_, _, rs) in enumerate(out) if k])
+    new = []
+    for k, (lo, hi, rs) in enumerate(out):
+        shape = valid(rs[0])
+        for hole in rs[1:]:
+            shape = shape.difference(valid(hole))
+        shape = shape.difference(cut)
+        if k == 0:
+            shape = shape.difference(parts)
+        if part_at.get(k) in m["drop"]:
+            continue
+        top = m["partTops"].get(part_at.get(k), hi)
+        for piece in polys(shape):
+            if piece.area < 5.0 or piece.buffer(-0.6).is_empty:
+                continue
+            new.append((0.0 if k else lo, top, [list(piece.exterior.coords), *(list(i.coords) for i in piece.interiors)]))
+    new.extend((p["bottom"], p["top"], [placed(p["ring"])]) for p in m["prisms"])
+    return new
+
+
 def valid(points):
     p = Polygon(points)
     return p if p.is_valid else shapely.make_valid(p)
@@ -242,6 +275,8 @@ def main(check: bool = False) -> int:
     courthouse = frame.load_placed(BUILDINGS.with_name("courthouse.json"))
     arsht = {a["id"]: a for a in frame.load_placed(BUILDINGS.with_name("arsht.json"))["buildings"]}
     olympia = frame.load_placed(BUILDINGS.with_name("olympia.json"))
+    museum = json.loads(MUSEUM_PARK.read_text("utf-8"))
+    frame.require_local(museum, MUSEUM_PARK.name)
     marks = frame.load_placed(LANDMARKS)["items"]
     appear = {it["key"]: it.get("appearance") for it in marks}
     # #1223 AC8: 1428 is the sole construction-stage tower with a footprint. The 3.92 m floor pitch is the
@@ -340,6 +375,8 @@ def main(check: bool = False) -> int:
             arsht_override(out, arsht[b["id"]])
         if b["id"] in (olympia["id"], olympia["marquee"]):
             olympia_override(out, olympia, b["id"])
+        if b["id"] == museum["buildingId"]:
+            out = museum_override(out, named, museum)
         bs.uint(len(out))
         for lo, hi, rs in out:
             qs = [q for q in (qring(r) for r in rs) if len(q) >= 3]

@@ -29,7 +29,8 @@
     "./miami-poly": "./src/world/miami/poly-source.ts",
     "./miami-stations": "./src/world/miami/stations.ts",
     "./miami-lummus": "./src/world/miami/lummus-view-data.ts",
-    "./miami-towers": "./src/world/miami/towers-entry.ts"
+    "./miami-towers": "./src/world/miami/towers-entry.ts",
+    "./miami-museum-park": "./src/world/miami/museum-park.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json"
