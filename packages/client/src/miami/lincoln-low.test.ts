@@ -41,7 +41,8 @@ it('keeps the Low cinema to three kit passes plus the screen, even after a retur
         expect(Object.keys(o.geometry.attributes).length).toBeLessThanOrEqual(8);
       });
       expect(draws + 1).toBe(4);
-      expect(triangles).toBe(6874 - 20);
+      // The flat glass saves 236 triangles and the closed frames save 912.
+      expect(triangles).toBe(5706);
       expect(triangles + 4756).toBeLessThan(20000);
     }
   } finally {

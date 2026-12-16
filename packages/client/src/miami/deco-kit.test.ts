@@ -1182,6 +1182,31 @@ describe('the Deco kit, MI6 extensions (stripes, lettering, motifs, glazed corne
     expect(errors(car({ yaw: undefined })).join()).toMatch(/a car needs x, z and yaw/);
   });
 
+  it('uses one flat glass quad behind the bars and preserves the full curtain and room coordinates', () => {
+    const window = (kind: WindowKind) => build(bare({
+      groundUse: 'cafe',
+      faces: [{ edge: 7, bays: [{ w: 0, windows: [kind, 'none', 'none'] }] }],
+    }));
+    for (const kind of ['triple', 'glassblock', 'shopfront'] as const) {
+      const parts = window(kind);
+      const glass = parts.get('glass')!;
+      expect(tris(glass), kind).toBe(2);
+      expect(glass.baseCount).toBe(6);
+      const corners = Array.from({ length: count(glass) }, (_, i) => col(glass, i));
+      expect(corners.map(([, y, x]) => [x, y])).toEqual([[0, 0], [1, 0], [1, 1], [0, 1]]);
+      expect(new Set(corners.map(([lit]) => lit)).size).toBe(1);
+      if (kind === 'shopfront') expect(corners[0]![0]).toBe(SHOP_LIT + 1);
+      // The metal grid still sits in front of the glass at close range.
+      const metal = parts.get('metal')!;
+      const detailTriangles = (metal.index.length - metal.baseCount) / 3;
+      expect(detailTriangles).toBeGreaterThan(12);
+      // Four frame rails with two exposed sides each, plus three bars with three sides.
+      if (kind === 'triple') expect(detailTriangles).toBe(4 * 4 + 3 * 6);
+      const depth = inFace(7, glass, 0)[2];
+      expect(Array.from({ length: count(metal) }, (_, i) => inFace(7, metal, i)[2]).some((d) => d > depth + 0.03)).toBe(true);
+    }
+  });
+
   it('dims a service door at night: a door on a face with no shopfront or porch, or one marked so', () => {
     /** The lit values (glass red) of the ground storey's panes on the front. */
     const ground = (face: Record<string, unknown>) => {

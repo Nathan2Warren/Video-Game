@@ -1200,20 +1200,27 @@ class HeroBuild {
         this.paneTri(f, g, [cu, spring], pa, pz, op, tint, u0, u1, y0, y1);
       }
     }
-    // The glass, in panes between the bars.
-    const us = [gl, ...op.vbars.filter((x) => x > gl + 0.02 && x < gr - 0.02), gr];
-    const ys = [y0, ...op.hbars.filter((y) => y > y0 + 0.02 && y < spring - 0.02), spring];
-    for (let i = 0; i + 1 < us.length; i++) for (let j = 0; j + 1 < ys.length; j++) this.pane(f, g, us[i]!, us[i + 1]!, ys[j]!, ys[j + 1]!, op, tint);
+    // The glass is flat and its UVs and room coordinates vary linearly across the opening.
+    // Keep the two sashes of paired windows, including on raised bays. Elsewhere a single
+    // sheet behind the metal grid carries the same shading at both detail levels.
+    if (op.kind === 'pair') {
+      const mid = (gl + gr) / 2;
+      this.pane(f, g, gl, mid, y0, spring, op, tint);
+      this.pane(f, g, mid, gr, y0, spring, op, tint);
+    } else this.pane(f, g, gl, gr, y0, spring, op, tint);
     // Frame and bars (detail): metal in the frame colour, standing just proud of the glass.
     const was = b._setDetail(true);
     const fo = g + 0.05;
     const fc = op.kind === 'glassblock' ? lin('#e9ece6') : this.c.frame;
     const bar = op.kind === 'glassblock' ? 0.025 : MULLION;
     if (op.kind !== 'glassblock') {
-      if (!op.openL) b._box(f, 'metal', u0, u0 + FRAME, y0, spring, g, fo, fc, ['back', 'left']);
-      if (!op.openR) b._box(f, 'metal', u1 - FRAME, u1, y0, spring, g, fo, fc, ['back', 'right']);
-      if (!arch) b._box(f, 'metal', gl, gr, y1 - FRAME, y1, g, fo, fc, ['back', 'top']);
-      b._box(f, 'metal', gl, gr, y0, y0 + FRAME * 1.4, g, fo + 0.01, fc, ['back', 'bottom']);
+      // The ends of a closed rectangular frame are against the reveals or inside
+      // the sill. Keep the exposed caps at arches, ribbon joints and wrapped corners.
+      const closed = !arch && !op.openL && !op.openR;
+      if (!op.openL) b._box(f, 'metal', u0, u0 + FRAME, y0, spring, g, fo, fc, closed ? ['back', 'left', 'top', 'bottom'] : ['back', 'left']);
+      if (!op.openR) b._box(f, 'metal', u1 - FRAME, u1, y0, spring, g, fo, fc, closed ? ['back', 'right', 'top', 'bottom'] : ['back', 'right']);
+      if (!arch) b._box(f, 'metal', gl, gr, y1 - FRAME, y1, g, fo, fc, closed ? ['back', 'top', 'left', 'right'] : ['back', 'top']);
+      b._box(f, 'metal', gl, gr, y0, y0 + FRAME * 1.4, g, fo + 0.01, fc, closed ? ['back', 'bottom', 'left', 'right'] : ['back', 'bottom']);
     }
     for (const x of op.vbars) if (x > gl + 0.02 && x < gr - 0.02) b._box(f, 'metal', x - bar / 2, x + bar / 2, y0, spring, g, fo, fc, ['back', 'top', 'bottom']);
     for (const y of op.hbars) if (y > y0 + 0.02 && y < spring - 0.02) b._box(f, 'metal', gl, gr, y - bar / 2, y + bar / 2, g, fo - 0.01, fc, ['back', 'left', 'right']);
