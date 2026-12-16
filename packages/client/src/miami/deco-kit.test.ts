@@ -3,7 +3,7 @@ import * as THREE from 'three/webgpu';
 import { uniform } from 'three/tsl';
 import { miamiToWorld } from '@game/shared';
 import { HERO_DISTRICTS } from '@game/shared/miami-hero-records';
-import { checkFacade, faceFrames, heroColliders, HERO_CAR, MOTIF_SHAPES, placeFacade, placeFootprint, recordRoofM, type Bay, type FacadeRecord, type Feature, type MotifShape, type WindowKind } from '@game/shared/miami-heroes';
+import { checkFacade, faceFrames, heroColliders, HERO_CAR, MOTIF_SHAPES, placeFacade, placeFootprint, recordRoofM, villaPlan, type Bay, type FacadeRecord, type Feature, type MotifShape, type WindowKind } from '@game/shared/miami-heroes';
 import { buildDeco, DecoBuilder, DECO_SLOTS, defaultDayPaint, FACE_GLOW, frontFace, PLAIN_ATLAS, pointIn, SHOP_LIT, washOf, type DecoAtlas, type DecoPart, type DecoSignArt } from './deco-kit';
 import { DecoHeroesView, HERO_CAR_MODEL, HERO_CAR_PAINT, layoutAtlas, loadFacadeRecords, loadHeroFootprints, partGeometry, SignAtlas, type HeroFootprint } from './deco-heroes-view';
 import sample from './__fixtures__/deco-sample.json';
@@ -1365,6 +1365,36 @@ describe('the Deco kit, MI6 extensions (stripes, lettering, motifs, glazed corne
 });
 
 describe('Casa Casualina courtyard villa', () => {
+  it('exposes both twin-palm planters beyond the lattice and keeps the bell gable at the street eaves', async () => {
+    const casa = (await loadFacadeRecords()).find((r) => r.key === 'casa-casuarina')!;
+    const fp = (await loadHeroFootprints([casa.buildingId])).get(casa.buildingId)!;
+    const v = casa.villa!, f = faceFrames(fp.outline)[v.edge]!;
+    const plan = villaPlan(v, f, fp.outline, recordRoofM(casa), casa.site);
+    const pots = plan.boxes.filter((p) => p.finish === 'planter');
+    const hedges = plan.boxes.filter((p) => p.finish === 'hedge');
+    const b = new DecoBuilder();
+    b.add(casa, fp.outline, { atlas: PLAIN_ATLAS });
+    const depth = (x: number, z: number) => (x - f.x) * f.nx + (z - f.z) * f.nz;
+    expect(pots).toHaveLength(2);
+    expect(hedges).toHaveLength(2);
+    for (const p of pots) {
+      expect(b.palms.filter(({ x, z }) => {
+        const u = (x - f.x) * f.ux + (z - f.z) * f.uz;
+        return u > p.u0 && u < p.u1 && depth(x, z) > p.o0 && depth(x, z) < p.o1;
+      })).toHaveLength(2);
+      expect(hedges.every((h) => h.u1 <= p.u0 || h.u0 >= p.u1)).toBe(true);
+      expect(plan.boxes.some((s) => s.finish === 'screen' && s.u0 < p.u0 && s.u1 > p.u1 && s.o1 < p.o0)).toBe(true);
+      expect(p.u1 <= plan.a || p.u0 >= plan.b).toBe(true);
+    }
+    const wall = b.finish().get('wall')!.position;
+    let front = -Infinity;
+    for (let i = 0; i < wall.length; i += 3) {
+      if (wall[i + 1]! > fp.roofM + 0.5) front = Math.max(front, depth(wall[i]!, wall[i + 2]!));
+    }
+    expect(front).toBeGreaterThan(-1);
+    expect(front).toBeLessThan(0);
+  });
+
   it('keeps the court open, hips below the survey ridge and stepped eaves 80 cm apart', async () => {
     const casa = (await loadFacadeRecords()).find((r) => r.key === 'casa-casuarina')!;
     const fp = (await loadHeroFootprints([casa.buildingId])).get(casa.buildingId)!;

@@ -26,7 +26,7 @@ export interface VillaBox {
   y1: number;
   kind: HeroSolidKind;
   /** Some solid bounds are represented by profiled surfaces or open ironwork instead of a box. */
-  finish: 'stucco' | 'stone' | 'hedge' | 'screen' | 'iron' | 'arcade' | 'fountain' | 'cypress';
+  finish: 'stucco' | 'stone' | 'hedge' | 'screen' | 'iron' | 'arcade' | 'fountain' | 'cypress' | 'planter';
 }
 
 export type Hip = Pick<VillaBox, 'u0' | 'u1' | 'o0' | 'o1' | 'y0' | 'y1'>;
@@ -114,15 +114,15 @@ export function villaPlan(v: VillaSpec, f: FaceFrame, outline: readonly (readonl
     box(u1 - 0.8, u1, o - 0.55, o + 0.55, 1.06, 1.46, 'column', 'fountain');
   }
   // Narrow stepped bell gable. The two posts leave daylight under the cap.
-  const tower = a - 0.33;
-  box(tower - 0.53, tower + 0.53, -3.65, -2.48, high, cap - 1.5);
-  box(tower - 0.62, tower + 0.62, -3.75, -2.39, cap - 1.63, cap - 1.5, 'parapet', 'stone');
-  box(tower - 0.43, tower + 0.43, -3.59, -2.54, cap - 1.5, cap - 0.66);
+  const tower = a - 0.33, towerFront = -0.38;
+  box(tower - 0.53, tower + 0.53, towerFront - 1.17, towerFront, high, cap - 1.5);
+  box(tower - 0.62, tower + 0.62, towerFront - 1.27, towerFront + 0.09, cap - 1.63, cap - 1.5, 'parapet', 'stone');
+  box(tower - 0.43, tower + 0.43, towerFront - 1.11, towerFront - 0.06, cap - 1.5, cap - 0.66);
   for (const s of [-1, 1]) {
     const x = tower + s * 0.275;
-    box(x - 0.085, x + 0.085, -3.5, -2.63, cap - 0.66, cap - 0.14);
+    box(x - 0.085, x + 0.085, towerFront - 1.02, towerFront - 0.15, cap - 0.66, cap - 0.14);
   }
-  box(tower - 0.38, tower + 0.38, -3.53, -2.6, cap - 0.14, cap, 'parapet');
+  box(tower - 0.38, tower + 0.38, towerFront - 1.05, towerFront - 0.12, cap - 0.14, cap, 'parapet');
 
   // Limestone piers, open iron leaves, and the clipped street border, behind the terrace steps.
   for (const s of [-1, 1]) {
@@ -131,7 +131,10 @@ export function villaPlan(v: VillaSpec, f: FaceFrame, outline: readonly (readonl
     const end = s < 0 ? pier - 0.38 : f.length - 0.12;
     box(start, end, 3.13, 3.44, -0.5, 0.92, 'wall', 'stone');
     box(start, end, 3.21, 3.34, 0.92, 2.62, 'rail', 'screen');
-    box(start, end, 3.47, 4.29, -0.5, 1.56, 'wall', 'hedge');
+    // A pair of palms shares a glazed planter in the gap at each end of the clipped border.
+    const pot = u + s * 3.16;
+    box(pot - 0.58, pot + 0.58, 3.47, 4.63, -0.5, 0.86, 'column', 'planter');
+    box(s < 0 ? start : pot + 0.58, s < 0 ? pot - 0.58 : end, 3.47, 4.29, -0.5, 1.56, 'wall', 'hedge');
     box(pier - 0.38, pier + 0.38, 2.93, 3.68, -0.5, 1.26, 'wall', 'stone');
     box(pier - 0.35, pier + 0.35, 2.97, 3.64, 1.26, 2.91, 'column', 'screen');
     const leaf = u + s * 1.4;
@@ -139,7 +142,7 @@ export function villaPlan(v: VillaSpec, f: FaceFrame, outline: readonly (readonl
     const jamb = u + s * (w / 2 + 0.38);
     box(jamb - 0.38, jamb + 0.38, 0, 0.75, -0.5, 6.85, 'pylon', 'stone');
   }
-  const cypresses = [[1.33, 7.72], [4.65, 8.54], [15.36, 8.15], [18.86, 7.54]] as const;
+  const cypresses = [[1.33, 8.03], [4.65, 10.25], [15.36, 9.23], [18.86, 7.78]] as const;
   for (const [x] of cypresses) box(x - 0.83, x + 0.83, 0.76, 2.42, -0.5, 2.22, 'column', 'cypress');
-  return { plinth, cap, cypresses, urns, boxes, roofs, high, low, a, b, back, left, near, far, tower, arcades };
+  return { plinth, cap, cypresses, urns, boxes, roofs, high, low, a, b, back, left, near, far, tower, towerFront, arcades };
 }

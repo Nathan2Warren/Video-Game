@@ -26,7 +26,7 @@ export function* buildVilla(b: DecoBuilder, r: FacadeShape, v: VillaSpec, face: 
   const plan = villaPlan(v, face, outline, recordRoofM(r), r.site);
   base += plan.plinth;
   const f: Frame = { ox: face.x, oy: base, oz: face.z, ux: face.ux, uz: face.uz, nx: face.nx, nz: face.nz };
-  const { a, b: right, back, left, near, far, tower, high } = plan;
+  const { a, b: right, back, left, near, far, tower, towerFront, high, low } = plan;
   const { u, w, u1 } = v;
   const wall = rgb(r.colours.wall), stone = rgb(r.colours.trim), clay = rgb(r.colours.accent!);
   const glass = rgb(r.colours.glass), trim = rgb(r.colours.frame);
@@ -49,12 +49,12 @@ export function* buildVilla(b: DecoBuilder, r: FacadeShape, v: VillaSpec, face: 
       at(g, x2 + dx, y2 + dy, o), at(g, x2 - dx, y2 - dy, o)];
     for (const s of both ? [1, -1] : [1]) b._quad('paint', points, dir(g, 0, 0, s), [[0, 0], [0, 1], [1, 1], [1, 0]], c);
   }
-  function lattice(g: Frame, x: number, end: number, y: number, top: number, o: number, pitch: number) {
+  function lattice(g: Frame, x: number, end: number, y: number, top: number, o: number, pitch: number, both = true) {
     const width = end - x, h = top - y;
     for (const s of [-1, 1]) for (let t = -h + pitch / 2; t < width - 0.01; t += pitch) {
       const lo = Math.max(0, -t), hi = Math.min(h, width - t);
       const start = s === 1 ? x : end;
-      line(g, start + s * (t + lo), y + lo, start + s * (t + hi), y + hi, o + s * 0.012, pitch * 0.23, iron, true);
+      line(g, start + s * (t + lo), y + lo, start + s * (t + hi), y + hi, o + s * 0.012, pitch * 0.23, iron, both);
     }
   }
   function rosette(g: Frame, x: number, y: number, o: number, size: number, c: V) {
@@ -70,14 +70,16 @@ export function* buildVilla(b: DecoBuilder, r: FacadeShape, v: VillaSpec, face: 
     const p = (i: number, j: number): V => {
       const [r, h] = profile[j]!;
       const a = 2 * pi * i / sides;
-      const radius = foliage && j > 1 ? r * (1 + 0.09 * Math.sin(37 * (i % sides) + 43 * j)) : r;
-      return at(g, x + radius * Math.cos(a), y + h, o + radius * Math.sin(a));
+      // De-correlate neighbouring sprays. A repeated wave around a ring reads as a spiral at street distance.
+      const ripple = foliage && j > 1 ? Math.sin(4.3 * x + j * 7.41 + (i % sides) * (1.7 + j * 2.21)) : 0;
+      const radius = r * (1 + 0.065 * ripple);
+      return at(g, x + radius * Math.cos(a), y + h + 0.06 * ripple * r, o + radius * Math.sin(a));
     };
     for (let i = 0; i < sides; i++) for (let j = 1; j < profile.length; j++) {
       const [r0, y0] = profile[j - 1]!, [r1, y1] = profile[j]!;
       const a = 2 * pi * (i + 0.5) / sides, d = Math.hypot(y1 - y0, r1 - r0);
       const n = dir(g, Math.cos(a) * (y1 - y0) / d, (r0 - r1) / d, Math.sin(a) * (y1 - y0) / d);
-      const k = foliage ? 0.86 + 0.15 * Math.sin(i * 26 + j * 65) : 1;
+      const k = foliage ? 0.61 + 0.14 * Math.sin(i * (3.7 + j * 2.3) + j * 13 + x) : 0.76 + 0.24 * Math.sin(a);
       const du = foliage ? 4 / sides : 1 / sides;
       b._quad(slot, [p(i, j - 1), p(i + 1, j - 1), p(i + 1, j), p(i, j)], n,
         [[i * du, y0], [(i + 1) * du, y0], [(i + 1) * du, y1], [i * du, y1]], tint(c, k));
@@ -120,20 +122,41 @@ export function* buildVilla(b: DecoBuilder, r: FacadeShape, v: VillaSpec, face: 
     }
   }
   for (const p of plan.boxes) {
-    if (p.finish !== 'hedge' && p.finish !== 'stucco' && p.finish !== 'stone') continue;
-    const green = p.finish === 'hedge';
-    // Overlap the clipped face with small crowns. Break the outline without a mesh per shrub.
-    if (green) {
-      const count = Math.ceil((p.u1 - p.u0) / 0.69);
-      for (let j = 0; j < count; j++) {
-        const x = p.u0 + (p.u1 - p.u0) * (j + 0.5) / count;
-        const h = 0.14 + 0.036 * Math.cos(19 * j);
-        lathe(f, x, 3.90, p.y1 - 0.05, [[0.38, 0], [0.385, h * 0.63], [0.28, h], [0, h + 0.035]],
-          tint(leaf, 0.78 + 0.21 * Math.sin(31 * j)), 'foliage', 5);
+    if (p.finish === 'planter') {
+      const x = (p.u0 + p.u1) / 2, o = (p.o0 + p.o1) / 2;
+      // Sunken foot, ochre ceramic belly, bronze lip and scalloped garland around the double palms.
+      lathe(f, x, o, p.y1, [[0.42, p.y0 - p.y1], [0.42, -0.82], [0.56, -0.39], [0.53, -0.12],
+        [0.58, -0.09], [0.58, 0], [0.49, 0], [0.47, -0.12]], hexToLinear(0xd66a14), 'paint', 16);
+      lathe(f, x, o, p.y1, [[0.475, -0.11], [0, -0.11]], shadow, 'paint');
+      for (let j = 0; j < 24; j++) {
+        const garland = (k: number) => {
+          const t = pi * k / 12;
+          return at(f, x + 0.556 * Math.cos(t), p.y1 - 0.33 + 0.085 * Math.cos(t * 6), o + 0.556 * Math.sin(t));
+        };
+        b._tube('metal', garland(j), garland(j + 1), 0.034, gold, 4);
       }
+    } else if (p.finish === 'hedge') {
+      // Shade the clipped face in small sections. Keep it plumb against the solid up to the crowns.
+      b._box(f, 'foliage', p.u0, p.u1, p.y0, p.y1, p.o0, p.o1, tint(leaf, 0.44), ['bottom', 'front']);
+      const count = Math.ceil((p.u1 - p.u0) / 0.62);
+      const pitch = (p.u1 - p.u0) / count;
+      for (let j = 0; j < count; j++) {
+        const x = p.u0 + pitch * (j + 0.5);
+        const h = 0.14 + 0.07 * Math.cos(19 * j), c = tint(leaf, 0.62 + 0.09 * Math.sin(2.72 * j));
+        lathe(f, x, 3.90, p.y1 - 0.04, [[0.385, 0], [0.39, h * 0.59], [0.3, h], [0, h + 0.04]], c, 'foliage', 7);
+        // Share edge colours between adjoining sections. Irregular leaf clusters catch more sky at the top.
+        const shade = (i: number, k: number) => tint(leaf, (0.19 + 0.064 * k) * (1 + 0.28 * Math.sin(i * 34.7 + k * (7.9 + i))));
+        const a = x - pitch / 2, z = x + pitch / 2;
+        for (let k = 0; k < 6; k++) {
+          const y0 = p.y0 + (p.y1 - p.y0) * k / 6, y1 = p.y0 + (p.y1 - p.y0) * (k + 1) / 6;
+          b._quad('foliage', [at(f, a, y0, p.o1), at(f, z, y0, p.o1), at(f, z, y1, p.o1), at(f, a, y1, p.o1)],
+            dir(f, 0, 0, 1), [[a, y0], [z, y0], [z, y1], [a, y1]], c, [],
+            [shade(j, k), shade(j + 1, k), shade(j + 1, k + 1), shade(j, k + 1)]);
+        }
+      }
+    } else if (p.finish === 'stucco' || p.finish === 'stone') {
+      b._box(f, 'wall', p.u0, p.u1, p.y0, p.y1, p.o0, p.o1, p.finish === 'stone' ? stone : wall, p.y0 < 0 ? ['bottom'] : []);
     }
-    b._box(f, green ? 'foliage' : 'wall', p.u0, p.u1, p.y0, p.y1, p.o0, p.o1,
-      green ? leaf : p.finish === 'stone' ? stone : wall, p.y0 < 0 ? ['bottom'] : []);
   }
   for (const roof of plan.roofs) {
     hip(roof);
@@ -163,8 +186,9 @@ export function* buildVilla(b: DecoBuilder, r: FacadeShape, v: VillaSpec, face: 
     for (let j = 1; j < 4; j++) panel(g, x, y + j * (top - y) / 4, width, 0.032, 0.101, c);
     band(g, l - 0.11, end + 0.11, y - 0.08, 0.09, 0.17, trim);
     if (bars) {
-      for (let j = 0; j <= 7; j++) bar(g, l + width * j / 7, y, l + width * j / 7, top + 0.08, 0.16, 0.018);
-      for (const yy of [y + 0.17, top - 0.17]) bar(g, l - 0.05, yy, end + 0.05, yy, 0.16, 0.03);
+      // The opaque glass backs these fine strips. Save full tubes for the freestanding railings.
+      for (let j = 0; j <= 7; j++) line(g, l + width * j / 7, y, l + width * j / 7, top + 0.08, 0.16, 0.036);
+      for (const yy of [y + 0.17, top - 0.17]) line(g, l - 0.05, yy, end + 0.05, yy, 0.162, 0.06);
     }
     detail(false);
   }
@@ -175,10 +199,27 @@ export function* buildVilla(b: DecoBuilder, r: FacadeShape, v: VillaSpec, face: 
     for (let i = 0; i <= n; i++) {
       const x = l + (end - l) * i / n;
       if (i % 4 === 2) rosette(g, x, y + 0.54, o + 0.02, 0.13, gold);
-      bar(g, x, y, x, y + 1, o, i === 0 || i === n ? 0.029 : 0.016);
+      if (i === 0 || i === n) bar(g, x, y, x, y + 1, o, 0.029);
+      else line(g, x, y, x, y + 1, o, 0.032, iron, true);
     }
   }
   // Street elevation. Three arched doors over the south balcony, a triplet of little windows below.
+  function ledgeShade(l: number, end: number, y: number, drop: number, depth: number, c: V) {
+    const dark = tint(c, 0.28);
+    b._quad('wall', [at(f, l, y - drop, depth), at(f, end, y - drop, depth), at(f, end, y, depth), at(f, l, y, depth)],
+      dir(f, 0, 0, 1), [[l, y - drop], [end, y - drop], [end, y], [l, y]], c, [], [c, c, dark, dark]);
+  }
+  ledgeShade(0, a, high - 0.44, 0.42, 0.008, wall);
+  ledgeShade(a, face.length, low - 0.13, 0.52, 0.008, wall);
+  // The barrel mouths and shadow line should still read on the shaded east elevation.
+  for (const [l, end, y] of [[-0.32, a + 0.32, high], [a + 0.32, face.length + 0.32, low]] as const) {
+    const count = Math.ceil((end - l) / 0.235);
+    b._front(f, 'paint', l, end, y - 0.12, y, 0.325, shadow);
+    for (let i = 0; i < count; i++) {
+      const x = l + (i + 0.5) * (end - l) / count;
+      panel(f, x, y - 0.055, 0.18, 0.095, 0.332, tint(clay, 0.37 + (i % 4) * 0.1), 'paint');
+    }
+  }
   band(f, -0.08, a + 0.08, high - 0.45, 0.22, 0.25, trim);
   band(f, a, face.length, 7.77, 0.12, 0.17, trim);
   band(f, 0, 3.9, 4.95, 0.1, 0.18, trim);
@@ -192,6 +233,7 @@ export function* buildVilla(b: DecoBuilder, r: FacadeShape, v: VillaSpec, face: 
   for (const x of [1.13, 3.32, 5.34, 7, 12.8, 14.74, 16.75, 19]) window(f, x, 1.22, 1.04, 1.95, false, true);
   for (const [l, end, y, d] of [[0.53, 7.53, 8.26, 1.18], [5.22, 7.47, 4.38, 0.84],
     [u - 0.83, u + 0.83, 7.78, 1], [12, 15.36, 4.5, 0.88]] as const) {
+    ledgeShade(l, end, y - 0.17, d * 0.94, 0.009, wall);
     band(f, l, end, y - 0.17, 0.17, d, trim);
     detail(true);
     rail(f, l, end, y, d - 0.05);
@@ -200,17 +242,25 @@ export function* buildVilla(b: DecoBuilder, r: FacadeShape, v: VillaSpec, face: 
   }
   yield;
   // The limestone portal is successive orders of pointed archivolts, stepped down to the oak tympanum.
-  band(f, a - 0.74, right + 0.74, 3.45, 3.38, 0.49, stone);
+  band(f, a - 0.74, right + 0.74, 3.45, 3.38, 0.49, tint(stone, 0.62));
+  ledgeShade(a, right, 6.44, 0.68, 0.502, tint(stone, 0.62));
   panel(f, u, 3.45, w, 0.75, 0.5, oak);
   for (const side of [-1, 1]) {
     const jamb = u + side * (w / 2 + 0.37);
+    panel(f, jamb, 0.32, 0.72, 6.34, 0.76, tint(stone, 0.32));
     for (const dx of [-0.19, 0.12]) {
       lathe(f, jamb + dx * side, 0.75, 0.3, [[0.18, 0], [0.18, 0.26], [0.128, 0.36], [0.128, 3.47],
         [0.19, 3.57], [0.19, 3.78], [0.132, 3.85], [0.132, 5.78], [0.206, 5.98], [0.216, 6.29]], stone, 'wall', 8);
     }
     for (const y of [3.82, 6.27]) {
-      band(f, jamb - 0.39, jamb + 0.39, y, 0.14, 0.91, tint(stone, 0.84));
-      for (let j = -1; j <= 1; j++) rosette(f, jamb + j * 0.19, y + 0.14, 0.93, 0.095, white);
+      band(f, jamb - 0.39, jamb + 0.39, y - 0.08, 0.1, 0.925, shadow);
+      band(f, jamb - 0.39, jamb + 0.39, y, 0.27, 0.95, tint(stone, 0.39));
+      band(f, jamb - 0.44, jamb + 0.44, y + 0.27, 0.085, 1.02, stone);
+      for (let j = -1; j <= 1; j++) {
+        const x = jamb + j * 0.23;
+        rosette(f, x, y + 0.14, 0.965, 0.101, white);
+        band(f, x - 0.04, x + 0.04, y + 0.085, 0.1, 0.10, stone, 0.931);
+      }
     }
     b._spot(at(f, jamb, 3.96, 0.97), dir(f, 1.08, 0, 0), [0, 2.6, 0], dir(f, 0, 0, 1), [0.38, 0.19, 0.059]);
     // Fold the two panelled leaves in against the passage reveals.
@@ -232,31 +282,56 @@ export function* buildVilla(b: DecoBuilder, r: FacadeShape, v: VillaSpec, face: 
       const p = arch(t, 0, 0.51), q = arch(t1, 0, 0.51);
       b._quad('wall', [p, q, [q[0], base + 3.45, q[2]], [p[0], base + 3.45, p[2]]],
         dir(f, 0, 0, 1), [[0, 0], [0.2, 0], [0.2, 2], [0, 2]], tint(oak, i % 2 ? 0.7 : 0.85));
-      for (const [offset, d, radius, c] of [[0, 0.57, 0.084, shadow], [0.11, 0.64, 0.084, stone],
-        [0.25, 0.69, 0.067, white], [0.4, 0.69, 0.109, stone], [0.54, 0.59, 0.052, shadow]] as const) {
+      for (const [offset, d, radius, c] of [[0, 0.57, 0.084, shadow], [0.11, 0.66, 0.084, stone],
+        [0.25, 0.62, 0.068, shadow], [0.4, 0.72, 0.109, stone], [0.54, 0.59, 0.052, shadow]] as const) {
         b._tube('wall', arch(t, offset, d), arch(t1, offset, d), radius, tint(c, 0.93 + (i % 3) * 0.067), 6);
       }
     }
-    for (let j = 1; j < 9; j++) {
-      const x = u + side * j * 0.14;
-      bar(f, x, 3.46, x, 4.95 - 0.096 * j, 0.54, 0.018);
-      panel(f, x, 4.47 - 0.08 * j, 0.055, 0.065, 0.565, gold);
+    // Two rows of bronze studs across planked oak below the pointed arch.
+    for (let j = 0; j < 6; j++) {
+      const x = u + side * (j + 0.5) * w / 12;
+      for (const y of [3.71, 4.05]) {
+        panel(f, x, y, 0.079, 0.089, 0.55, iron, 'paint');
+        panel(f, x, y + 0.03, 0.05, 0.05, 0.562, gold, 'metal');
+      }
     }
   }
   for (const [y, h, d, c] of [[6.45, 0.15, 0.77, stone], [6.67, 0.36, 0.64, stone],
     [7.02, 0.16, 0.81, shadow], [7.17, 0.3, 0.78, stone], [7.47, 0.21, 0.97, stone]] as const) {
     band(f, a - d, right + d, y, h, d, c);
   }
-  for (let i = -7; i <= 7; i++) band(f, u + 0.27 * i - 0.076, u + 0.27 * i + 0.076, 7.24, 0.21, 0.92, white);
+  panel(f, u, 7.18, w + 1.55, 0.29, 0.788, tint(stone, 0.32));
+  for (let i = -7; i <= 7; i++) band(f, u + 0.27 * i - 0.076, u + 0.27 * i + 0.076, 7.24, 0.21, 0.92, stone);
+  for (let i = -2; i <= 2; i++) {
+    const x = u + i * 0.54;
+    panel(f, x, 6.17, 0.25, 0.54, 0.54, shadow);
+    band(f, x - 0.105, x + 0.105, 6.29, 0.27, 0.86, tint(stone, 0.81));
+    band(f, x - 0.14, x + 0.14, 6.52, 0.11, 0.9, stone);
+  }
   panel(f, u, 5.94, 0.7, 0.42, 0.55, iron);
   rosette(f, u, 6.14, 0.56, 0.14, gold);
   b._spot(at(f, u, 6.78, 1.01), dir(f, 2.2, 0, 0), [0, 1.65, 0], dir(f, 0, 0, 1), [0.4, 0.21, 0.06]);
   const ledge = plan.cap - 1.63;
 
-  rosette(f, tower, plan.cap - 1.06, -2.52, 0.205, stone);
-  for (let i = 0; i < 10; i++) {
-    const p = (t: number) => at(f, tower + Math.cos(t * pi / 10) * 0.34, ledge - 0.4 + Math.sin(t * pi / 10) * 0.34, -2.45);
-    b._tube('wall', p(i), p(i + 1), 0.056, stone, 5);
+  // The campanile's two blind arches sit above the diagonal tiled shoulder of the south wing.
+  for (const [y, radius, depth] of [[ledge - 0.49, 0.33, towerFront], [plan.cap - 1.2, 0.22, towerFront - 0.06]] as const) {
+    const p = (t: number) => at(f, tower + Math.cos(t * pi / 10) * radius, y + Math.sin(t * pi / 10) * radius, depth + 0.024);
+    for (let i = 0; i < 10; i++) {
+      b._tri3('wall', [at(f, tower, y, depth + 0.024), p(i), p(i + 1)], dir(f, 0, 0, 1), [[0, 0], [0.1, 0], [0.1, 0.1]], tint(stone, 0.52));
+      b._tube('wall', p(i), p(i + 1), 0.051, trim, 5);
+    }
+    band(f, tower - radius, tower + radius, y - 0.06, 0.06, 0.089, stone, depth);
+  }
+  const verge = (t: number, o: number) => at(f, tower + 0.36 + t * 2.64, low + (1 - t) * (v.step + 0.38), o);
+  for (const o of [-0.2, 0.16]) {
+    b._tri3('wall', [verge(0, o), verge(1, o), at(f, tower + 0.36, low, o)],
+      dir(f, 0, 0, Math.sign(o)), [[0, 1], [2.64, 0], [0, 0]], wall);
+  }
+  b._quad('wall', [verge(0, -0.2), verge(0, 0.16), verge(1, 0.16), verge(1, -0.2)],
+    [0, 1, 0], [[0, 0], [0, 0.36], [2.64, 0.36], [2.64, 0]], clay);
+  for (let i = 0; i < 12; i++) {
+    const c = tint(clay, 0.66 + 0.12 * (i % 4));
+    b._tube('paint', verge(i / 12, 0.14), verge((i + 1) / 12, 0.14), 0.115 - 0.009 * (i % 2), c, 7);
   }
   yield;
 
@@ -327,7 +402,7 @@ export function* buildVilla(b: DecoBuilder, r: FacadeShape, v: VillaSpec, face: 
     band(pool, x - 1.45, x + 1.45, 0.31, 3.73, 0.15, stone);
     panel(pool, x, 0.49, 2.52, 3.26, 0.16, white);
     panel(pool, x, 0.64, 2.22, 2.94, 0.17, hexToLinear(0x315575));
-    lattice(pool, x - 1.1, x + 1.1, 0.65, 3.58, 0.19, 0.43);
+    lattice(pool, x - 1.1, x + 1.1, 0.65, 3.58, 0.19, 0.43, false);
     rosette(pool, x, 2.16, 0.25, 0.8, gold);
     b._spot(at(pool, x, 1.18, 0.31), dir(pool, 1.47, 0, 0), [0, 1.83, 0], dir(pool, 0, 0, 1), [0.81, 0.42, 0.12]);
     for (const side of [-1, 1]) lathe(pool, x + side * 1.35, 0.29, 0.3,
@@ -411,21 +486,18 @@ export function* buildVilla(b: DecoBuilder, r: FacadeShape, v: VillaSpec, face: 
     for (const y of [0.38, 2.59]) bar(g, 0, y, 1.4, y, 0, 0.053);
     for (const x of [0, 1.4]) bar(g, x, 0.34, x, 2.68, 0, 0.063);
     rosette(g, 0.7, 1.46, 0.03, 0.38, gold);
-    // Paired bronze-coloured pots around the two double palms.
-    for (const dx of [2.8, 3.95]) {
-      lathe(f, u + s * dx, 2.39, 0.3, [[0.34, 0], [0.42, 0.07], [0.47, 0.73], [0.5, 0.77], [0.5, 0.88], [0.4, 0.88], [0.38, 0.78]], hexToLinear(0xbf712e), 'wall');
-      rosette(f, u + s * dx, 0.84, 2.87, 0.16, gold);
-    }
     b._spot(at(f, u + s * 1.84, 1.17, 3.8), dir(f, 0.67, 0, 0), [0, 1.56, 0], dir(f, 0, 0, 1), [0.36, 0.19, 0.06]);
     ornament('props/casino/statue-marble-amphora', u + s * 2.44, 0.74, 0.91, 1.65, -s * 0.56);
     b._spot(at(f, u + s * 1.85, 0.33, 1.21), dir(f, 1.28, 0, 0), dir(f, 0, 0, 1.45), [0, 1, 0], [0.81, 0.39, 0.16]);
   }
   for (const [x, h] of plan.cypresses) {
-    const profile: Point[] = [[1.02, 0], [1.02, 1.96]];
-    for (let i = 1; i <= 14; i++) {
-      const t = i / 14;
-      profile.push([1.17 * (1 - Math.pow(t, 2.45)) + 0.035, 1.96 + (h - 1.96) * t]);
+    const profile: Point[] = [[0.9, 0], [1.02, 1.96]];
+    // Clipped cypresses broaden above the fence, then narrow continuously to a round crown.
+    for (let i = 1; i <= 23; i++) {
+      const t = i / 23, y = 1.96 + (h - 1.96) * t;
+      const radius = (1.14 + 0.06 * Math.sin(x)) * Math.sqrt(1 - t * t) * (1 + 0.075 * Math.sin(t * 2 * pi));
+      profile.push([radius, y]);
     }
-    lathe(f, x, 1.59, 0.3, profile, tint(leaf, 0.72 + 0.21 * Math.sin(x)), 'foliage', 14);
+    lathe(f, x, 1.59, 0.3, profile, tint(leaf, 0.52 + 0.09 * Math.sin(x)), 'foliage', 15);
   }
 }
