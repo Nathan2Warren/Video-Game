@@ -3854,6 +3854,15 @@
      "files": [
       "facades/delano.json"
      ]
+    },
+    {
+     "title": "The Sagamoor footprint via Overture, facade design estimated in game",
+     "author": "OpenStreetMap contributors",
+     "license": "ODbL 1.0",
+     "url": "https://www.openstreetmap.org/way/263592328",
+     "files": [
+      "facades/sagamore.json"
+     ]
     }
    ]
   },

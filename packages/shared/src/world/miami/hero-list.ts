@@ -56,5 +56,6 @@ export const MIAMI_FACADE_HEROES: readonly MiamiHero[] = [
   lincoln,
   { key: 'delano', buildingId: 'sb-w263592326', place: 'delano' },
   { key: 'national', buildingId: 'sb-w263592327', place: 'nationale' },
+  { key: 'sagamore', buildingId: 'sb-w263592328', place: 'sagamoor' },
   { key: 'deco-welcome-center', buildingId: 'sb-w380875536', place: 'deco-welcome' },
 ];

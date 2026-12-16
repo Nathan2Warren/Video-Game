@@ -245,6 +245,7 @@ export const PLACES: readonly PlaceSpec[] = [
   { id: 'deco-welcome', name: 'Miami: Deco Welcome Center, 1001 Ocean Drive', ...mi(126.44, -624.365), look: mi(136.459, -622.33) },
   { id: 'delano', name: 'Miami: The Delayno, 1685 Collins Avenue', ...mi(211.7, -1935.7), look: mi(230.5, -1935.775) },
   { id: 'nationale', name: 'Miami: The Nationale, 1677 Collins Avenue', ...mi(187.07, -1902.7), look: mi(230.04, -1904.295) },
+  { id: 'sagamoor', name: 'Miami: The Sagamoor, 1671 Collins Avenue', ...mi(185.85, -1879.78), look: mi(222.465, -1880.86) },
   { id: 'deacon', name: 'Miami: The Deacon, 720 Ocean Drive', ...mi(64, -270), look: mi(24.7, -277.2) },
   { id: 'watson-island', name: 'Miami: Watson Island', ...MIAMI_SPOTS.watsonIsland },
   { id: 'star-island', name: 'Miami: Star Island', ...mi(-1870, -314) },

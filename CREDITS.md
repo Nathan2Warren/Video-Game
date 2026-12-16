@@ -2636,6 +2636,7 @@ No Miami-Dade County GIS geometry or county-derived values are used in these fil
 - **The Nationale footprint via Overture, facade design estimated in game**: OpenStreetMap contributors. ODbL 1.0, https://www.openstreetmap.org/way/263592327. Files: `facades/national.json`.
 - **The Delayno footprint via Overture, facade design estimated in game**: OpenStreetMap contributors. ODbL 1.0, https://www.openstreetmap.org/way/263592326. Files: `facades/delano.json`.
 - **The Delayno pool outline via Overture**: OpenStreetMap contributors. ODbL 1.0, https://www.openstreetmap.org/way/263592325. Files: `facades/delano.json`.
+- **The Sagamoor footprint via Overture, facade design estimated in game**: OpenStreetMap contributors. ODbL 1.0, https://www.openstreetmap.org/way/263592328. Files: `facades/sagamore.json`.
 
 ## Casa Casualina courtyard and garden
 

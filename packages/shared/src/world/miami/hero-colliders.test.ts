@@ -466,3 +466,32 @@ it('keeps the Nationale pool floor above the highest shipped terrain under the w
     expect(rise).toBeLessThanOrEqual(0.170001);
   }
 });
+
+it('keeps the Sagamoor pool floor above the highest shipped terrain under the water', () => {
+  const field = shippedGround((import.meta as unknown as { dirname: string }).dirname + '/../../../../../assets/miami/ground');
+  const r = record('sagamore');
+  const fp = footprint(r.buildingId);
+  const base = Math.min(...fp.outline.map(([x, z]) => miamiGroundY(x, z, field)));
+  const solids = heroColliders(r, fp);
+  const pool = solids.find((s) => s.kind === 'pool')!;
+  const ring = pool.rings[0]!;
+  const xs = ring.map(([x]) => x), zs = ring.map(([, z]) => z);
+  const deck = solids.find((s) => s.kind === 'deck' && insideRing(s.rings[0]!, ...ring[0]!))!;
+  expect(deck.y1 - pool.y1).toBeCloseTo(0.27);
+  let clearance = Infinity;
+  for (let x = Math.min(...xs); x <= Math.max(...xs); x += 0.2) {
+    for (let z = Math.min(...zs); z <= Math.max(...zs); z += 0.2) {
+      if (insideRing(ring, x, z)) clearance = Math.min(clearance, base + pool.y1 - miamiGroundY(x, z, field));
+    }
+  }
+  expect(Number.isFinite(clearance)).toBe(true);
+  expect(clearance).toBeGreaterThan(0.03);
+  const first = r.site!.findIndex((it) => it.type === 'pool') + 1;
+  const heights = r.site!.slice(first, first + 7).map((it) => it.type === 'deck' ? it.h! : NaN);
+  const flight = [deck.y1, ...heights, 0];
+  for (let j = 1; j < flight.length; j++) {
+    const rise = flight[j - 1]! - flight[j]!;
+    expect(rise).toBeGreaterThan(0);
+    expect(rise).toBeLessThanOrEqual(0.170001);
+  }
+});
