@@ -65,9 +65,9 @@ describe('The Lummus Park promenade', () => {
   it.each(['low', 'medium'] as const)('only lays shade beneath rendered clump palms when tree records arrive late (%s)', tier => {
     const view = new LummusPromenade(field, PROFILES[tier], LUMMUS_DRESSING.park);
     const at = miamiToWorld(123, -500);
-    const clump = treeRecordsOf([0, 12].map(dx => ({
-      ...at, x: at.x + dx, height: 9, species: 'coconut', source: 'lummus', lean: 0, leanYaw: 0, yaw: 0, solid: false,
-    })));
+    const palm = { ...at, height: 9, species: 'coconut', source: 'lummus', lean: 0, leanYaw: 0, yaw: 0, solid: false };
+    // A dune shrub ahead of the clump must not switch which trunk receives shade on Low.
+    const clump = treeRecordsOf([{ ...palm, species: 'seagrape' }, palm, { ...palm, x: at.x + 12 }]);
     const shadows = () => (view.group.children as THREE.Mesh[]).filter(m => m.name === 'lummus-palm-shade');
     for (let i = 0; i < 12; i++) view.update(at.x, at.z);
     expect(shadows()).toHaveLength(0);

@@ -83,11 +83,23 @@ describe('Lummus Park and the beach (#1446)', () => {
     }
   });
 
+  it('keeps one coconut at each OSM tree and leaves park planting to the Lummus pass', () => {
+    const land = readLocal<{ items: { class: string; point?: LummusXZ; osm: string }[] }>('landuse.json');
+    const points = land.items.filter((a) => a.class === 'tree' && a.point && inRing(input.park, ...a.point));
+    const park = trees.map((t) => ({ ...t, ...miamiToLocal(t.x, t.z) })).filter((t) => inRing(input.park, t.x, t.z));
+    const mapped = park.filter((t) => t.source === 'mapped');
+    expect(points).toHaveLength(207);
+    expect(mapped).toHaveLength(points.length);
+    for (const { osm, point } of points) {
+      const [x, z] = point!;
+      const matches = park.filter((t) => Math.hypot(t.x - x, t.z - z) <= 0.5);
+      expect(matches, osm).toEqual([expect.objectContaining({ source: 'mapped', species: 'coconut' })]);
+    }
+    // The small restroom buildings are not houses with private yards.
+    expect(park.filter((t) => t.source === 'yard')).toEqual([]);
+  });
+
   it('continues the Ocean Drive café cross sections across the park and dune to the Atlantic', () => {
-    const mapped = trees.filter((t) => t.source === 'mapped').map((t) => ({ ...t, ...miamiToLocal(t.x, t.z) }))
-      .filter((t) => inRing(input.park, t.x, t.z));
-    expect(mapped).toHaveLength(207);
-    expect(mapped.every((t) => t.species === 'coconut')).toBe(true);
     const lines = (name: string) => streets.filter((s) => s.name === name).map((s) => s.points);
     const water = readLocal<{ items: { points: LummusXZ[] }[] }>('shoreline.json').items.map((s) => s.points);
     // Packet-local transects at 5th (width control), 7th, 10th (width control) and 13th.

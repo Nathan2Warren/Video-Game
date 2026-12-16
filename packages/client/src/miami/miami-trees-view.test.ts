@@ -104,6 +104,24 @@ describe("real Miami's street trees view (#1445)", () => {
     view.dispose();
   });
 
+  it('keeps the same Low clump palms and every mapped trunk when a yard tree disappears (#1446)', async () => {
+    const palm = { ...miamiToWorld(123, -500), yaw: 0, species: 'coconut', height: 10, lean: 0, leanYaw: 0, source: 'lummus', solid: false };
+    const clump = [palm, { ...palm, x: palm.x + 3 }, { ...palm, source: 'mapped', x: palm.x + 5 }];
+    for (const rows of [clump, [{ ...palm, source: 'yard', x: palm.x - 5 }, ...clump]]) {
+      const view = new MiamiTreesView(treeRecordsOf(rows), field, { gltf, profile: PROFILES.low });
+      await view.ready;
+      view.update(cameraAt(palm.x + 15, palm.z, Math.PI / 2));
+      const mesh = view.group.getObjectByName('miami-palms') as THREE.InstancedMesh;
+      const m = new THREE.Matrix4();
+      const trunks = Array.from({ length: mesh.count }, (_, i) => {
+        mesh.getMatrixAt(i, m);
+        return m.elements[12];
+      });
+      expect(trunks.filter(x => x >= palm.x)).toEqual([palm.x, palm.x + 5]);
+      view.dispose();
+    }
+  });
+
   it('keeps generated sea grapes off both paved Bayfront pier approaches', async () => {
     const view = new MiamiTreesView(records, field, { gltf, profile: PROFILES.medium }, downtown);
     await view.ready;

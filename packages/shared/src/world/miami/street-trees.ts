@@ -595,6 +595,7 @@ export function miamiTreePoses(input: MiamiTreeInput): MiamiTree[] {
     }
   }
 
+  const park = new AreaIndex(input.areas.filter((a) => a.osm === LUMMUS_PARK_OSM));
   // Yards: the blockout's houses, building by building (seeded by its id).
   for (let b = 0; b < d.ids.length; b++) {
     const p = d.buildingPrism[b]!;
@@ -614,6 +615,8 @@ export function miamiTreePoses(input: MiamiTreeInput): MiamiTree[] {
     if (m2 > YARD_HOUSE_M2 || m2 < 40 || a1 - a0 < 3) continue;
     cx /= a1 - a0;
     cz /= a1 - a0;
+    // The Lummus restrooms also pass the house size limits. Only the park pass plants around them.
+    if (park.at(cx, cz) >= 0) continue;
     const hint = input.density.get(miamiCellKey(miamiCellOf(cx, cz).cx, miamiCellOf(cx, cz).cz)) ?? MIAMI_DEFAULT_DENSITY;
     const want = 1 + Math.round(((YARD_LOT_FACTOR - 1) * m2 * hint) / YARD_M2_PER_TREE);
     const rng = createRng(lampSeed(`yard:${d.ids[b]}`));
@@ -691,7 +694,6 @@ export function miamiTreePoses(input: MiamiTreeInput): MiamiTree[] {
   }
 
   // Lummus Park (#1446), last of the placement rules so every tree above stays where it was.
-  const park = new AreaIndex(input.areas.filter((a) => a.osm === LUMMUS_PARK_OSM));
   lummusTrees(input, park, areas, (x, z) => clearOf(drawn, x, z), (x, z) => footprints.inside(x, z) || wet.at(x, z) >= 0 || lamps.any(x, z, MIAMI_TREE_LAMP_CLEAR) || !!input.keepOut?.(x, z), out);
   clearBeachPaths(input, park, out);
 

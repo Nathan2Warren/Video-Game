@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { miamiCellOf, miamiGroundY, miamiToLocal, miamiToWorld, type MiamiGroundField } from '@game/shared';
 import { groundPending, groundPieces } from '@game/shared/miami-ground';
 import { MIAMI_TREE_SPECIES, type MiamiTreeRecords } from '@game/shared/miami-tables';
-import { omitClumpPalm } from './miami-trees-view';
+import { lowClumpOmissions } from './miami-trees-view';
 import { inLummusRing, type LummusDressing, LUMMUS_BENCHES, LUMMUS_ENTRIES, NINTH_SHADE as shade } from '@game/shared/miami-lummus';
 import { LUMMUS_GYM } from '@game/shared/miami-lummus-gym';
 import { paint } from '../beach-view';
@@ -334,10 +334,11 @@ export class LummusPromenade {
     this.planted = true;
     const strips = new Map<number, { palms: number[]; bounds: THREE.Box2 }>();
     const coconut = MIAMI_TREE_SPECIES.indexOf('coconut');
+    const omitted = this.low ? lowClumpOmissions(trees) : null;
     const ground = new THREE.Box2().setFromPoints(this.park.map(([x, z]) => new THREE.Vector2(x, z)));
     const point = new THREE.Vector2();
     for (let i = 0; i < trees.count; i++) {
-      if (trees.species[i] !== coconut || (this.low && omitClumpPalm(trees, i))) continue;
+      if (trees.species[i] !== coconut || omitted?.[i]) continue;
       const { x, z } = miamiToLocal(trees.x[i]!, trees.z[i]!);
       if (!ground.containsPoint(point.set(x, z)) || !inLummusRing(this.park, x, z)) continue;
       const key = sectionAt(z);

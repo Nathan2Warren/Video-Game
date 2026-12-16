@@ -45,8 +45,20 @@ const REPICK = 4;
 /** Lummus Park's clump palms (#1446) on Low: every other one is left out and the rest go to the card past the lighter
  * palm, since Low's flora budget (80k triangles along Ocean Drive) has no room for a few hundred more palm models. */
 const LUMMUS_SOURCE = MIAMI_TREE_SOURCES.indexOf('lummus');
-export function omitClumpPalm(r: MiamiTreeRecords, i: number): boolean {
-  return r.source[i] === LUMMUS_SOURCE && i % 2 === 1;
+
+/** Count only the park's generated palms. A single unrelated yard tree earlier in the district table
+ * used to swap every following clump palm with its neighbour, including the shade under it. */
+export function lowClumpOmissions(r: MiamiTreeRecords): Uint8Array | null {
+  const coconut = MIAMI_TREE_SPECIES.indexOf('coconut');
+  let mask: Uint8Array | null = null;
+  let count = 0;
+  for (let i = 0; i < r.count; i++) {
+    if (r.source[i] !== LUMMUS_SOURCE || r.species[i] !== coconut) continue;
+    if (count++ % 2 === 0) continue;
+    mask ??= new Uint8Array(r.count);
+    mask[i] = 1;
+  }
+  return mask;
 }
 const RETURN = 0.12;
 /** The near palms out of view still draw within this of the view (their shadows can fall into it). */
@@ -131,7 +143,7 @@ export class MiamiTreesView {
   /** What is drawn now (tests and the debug readout): instances per band, draws and triangles. */
   readonly counts = { trees: 0, palmNear: 0, palmFar: 0, palmDistant: 0, palmCards: 0, oakNear: 0, oakCards: 0, scrub: 0, draws: 0, triangles: 0, ready: false };
   private readonly footY: Float32Array;
-  private readonly onPaving?: Uint8Array;
+  private readonly omitted: Uint8Array | null;
   private readonly owned: { dispose(): void }[] = [];
   private bands: { palm: Band[]; card: Band | null; oak: Band[]; scrub: Band | null } | null = null;
   /** Each model family's native height (m): a tree's scale is its height over this. */
@@ -164,15 +176,16 @@ export class MiamiTreesView {
     this.counts.trees = r.count;
     this.footY = new Float32Array(r.count);
     for (let i = 0; i < r.count; i++) this.footY[i] = miamiGroundY(r.x[i]!, r.z[i]!, field);
+    this.omitted = this.tier === 'low' ? lowClumpOmissions(r) : null;
     // Test the district's paving once, before any model, card or shadow is picked.
     // The same records feed physics. Preserve all mapped plants and solid trunks.
     if (district?.pavedAt) {
-      this.onPaving = new Uint8Array(r.count);
+      this.omitted ??= new Uint8Array(r.count);
       for (let i = 0; i < r.count; i++) {
         if (r.solid[i]) continue;
         const source = MIAMI_TREE_SOURCES[r.source[i]!];
         if (source !== 'park' && source !== 'yard' && source !== 'hedge') continue;
-        if (district.pavedAt(r.x[i]!, r.z[i]!)) this.onPaving[i] = 1;
+        if (district.pavedAt(r.x[i]!, r.z[i]!)) this.omitted[i] = 1;
       }
     }
     this.model = MIAMI_TREE_SPECIES.map((s) => MIAMI_TREE_SPECS[s].model);
@@ -338,14 +351,13 @@ export class MiamiTreesView {
         const dx = r.x[i]! - x;
         const dz = r.z[i]! - z;
         const d2 = dx * dx + dz * dz;
-        if (d2 > r2 || this.onPaving?.[i]) continue;
+        if (d2 > r2 || this.omitted?.[i]) continue;
         const d = Math.sqrt(d2);
         const model = this.model[r.species[i]!]!;
         const h = r.height[i]!;
         const y = this.footY[i]!;
         const seen = this.frustum.intersectsSphere(this.sphere.set(this.p.set(r.x[i]!, y + h * 0.55, r.z[i]!), h * 0.6 + 1));
         if (model === 'palm') {
-          if (tier === 'low' && omitClumpPalm(r, i)) continue;
           let band: Band | null;
           if (d <= palmNear) band = seen || (prof.propShadows && d < SHADOW_REACH) ? b.palm[0]! : null;
           else if (!seen) band = null;
