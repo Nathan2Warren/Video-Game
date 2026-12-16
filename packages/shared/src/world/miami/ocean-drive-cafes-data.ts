@@ -17,7 +17,7 @@ export const OCEAN_DRIVE_CAFES: OceanDriveCafes = {
     { hotel: 'netherland', name: 'Netherland Condominium', block: '13th Street', umbrella: 0x2e6f62, seat: 0x90765d },
     { hotel: 'od-w255402236', name: 'The Cavalero', block: '13th Street', umbrella: 0xe4ddd0, seat: 0x82a0a0 },
     { hotel: 'cardozo', name: 'The Cardoza', block: '13th Street', umbrella: 0xf29c61, seat: 0xcbada1 },
-    { hotel: 'carlyle', name: 'The Carlysle', block: '12th Street', umbrella: 0xf3f1ea, seat: 0xa9cbbd },
+    { hotel: 'carlyle', name: 'The Carlysle', block: '12th Street', umbrella: 0xe8bf48, seat: 0xbdd7cc },
     { hotel: 'leslie', name: 'The Lesley', block: '12th Street', umbrella: 0x2e6f62, seat: 0xf3efdb },
     { hotel: 'od-r13417477-1', name: 'Trattoria Spoonbill', block: '12th Street', umbrella: 0xf1ede4, seat: 0x79a7a1 },
     { hotel: 'od-r13417477', name: 'Hotel Oceano', block: '12th Street', umbrella: 0xf4f1ea, seat: 0x87b7b0 },
