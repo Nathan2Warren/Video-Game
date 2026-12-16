@@ -112,6 +112,7 @@ DECO_NAMES = {
     "News Cafe": "Views Cafe",
     "One Thousand Museum": "One Thousand Muses",
     "Southeast Financial Center": "Southeast Fiscal Center",
+    "The Elser Hotel & Residences": "The Elsewhere Hotel & Residences",
 }
 # Packet landmarks the Deco table lacks: named in their landmark ticket.
 SB_PENDING: dict[str, str] = {}

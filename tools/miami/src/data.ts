@@ -206,13 +206,13 @@ export interface MiamiLidarTraceMeta {
 
 export interface MiamiBuildingPart {
   id: string;
-  /** The OSM building part; absent on shafts traced from the LiDAR (`pt-lidar-*`, outlineSource `lidar-2021`). */
+  /** Absent on derived parts, including the Elser's estimated plates from the USGS roof plan. */
   osm?: string;
-  outlineSource?: 'lidar-2021';
+  outlineSource?: 'lidar-2021' | 'usgs-2024-hand' | 'estimate';
   buildingId: string | null;
   outline: Pt[];
   roofM?: number;
-  roofSource?: RoofSource;
+  roofSource?: RoofSource | 'usgs-2024';
   roofConfidence?: RoofConfidence;
   minHeightM?: number;
   levels?: number;

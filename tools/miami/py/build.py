@@ -37,6 +37,7 @@ from shapely.geometry import Point, Polygon
 from shapely.strtree import STRtree
 
 import blockout
+import elser
 import facades
 import footprint_source
 import frame
@@ -309,7 +310,7 @@ def main(argv=None):
                                       + (f" over {lv} levels" if lv else " with no level count")))
             newer = lm and (lm.get("appearance") in ("future-complete", "construction")
                             or (lm.get("yearBuilt") or 0) >= 2021)
-            if pub and newer and pub > top + 20:
+            if pub and newer and (pub > top + 20 or elser.finished_after_survey(lm)):
                 is_planned = not lm.get("publishedHeightM")
                 roof, src, conf = pub, "planned" if is_planned else "published", "published"
                 note = f"changed after 2021: LiDAR roof {lidar:.1f} m, {src} height {pub:.1f} m ({lm['key']})"
@@ -393,6 +394,7 @@ def main(argv=None):
 
     # Hand fixes from the LiDAR roof plan (py/handfix.json): the Clevelander's outline, tower shafts as parts.
     handfix.apply_overrides(out, part_out)
+    elser.add_parts(out, part_out)
     # F1 (#1569): each building's owner point and 64 m cell, after the hand fixes (they redraw outlines).
     grid.stamp(out)
     # #1335: the island each building stands on, and the island buildings that changed after the 2021 LiDAR.

@@ -266,6 +266,11 @@ describe("real Miami's tower table (MI8, #1422)", () => {
       'dt-r6719022 pt-w1548933388 data 28',
       'dt-r6719022 pt-w1548933389 data 28',
       'dt-w1471985340 base data 17',
+      // #1457: NE 5th, the low return, USGS deck and estimated supports beneath the blue band.
+      'elser-hotel-and-residences base data 6.8',
+      'elser-hotel-and-residences pt-elser-core data 44.5',
+      'elser-hotel-and-residences pt-elser-deck data 37.9',
+      ...Array.from({ length: 6 }, (_, i) => `elser-hotel-and-residences pt-elser-pier-${i} data 44.5`),
       'miami-river-phase-1 base data 29.8',
       // No part: the facade row's podium_height_m (estimated).
       'miami-tower base facade 28',
@@ -622,6 +627,8 @@ describe("real Miami's tower table (MI8, #1422)", () => {
           expect(e.id).toBe('dt-w995059087');
           expect(p === 'photo').toBe(['type', 'skin', 'rail'].includes(f));
           expect(s.loftProvenance).toBe('estimated');
+        } else if (e.id === 'dt-w952486637') {
+          expect(p === 'photo').toBe(s.part !== 'pt-elser-cap' && f === 'skin');
         } else seen.add(p!);
       }
       expect(TOWER_TYPE_IDS, e.id).toContain(s.type);

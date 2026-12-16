@@ -1,0 +1,79 @@
+{
+ "key": "elser-hotel-and-residences",
+ "buildingId": "dt-w952486637",
+ "frame": "packet-local",
+ "podium": {
+  "kind": "hotel",
+  "groundM": 6.8,
+  "levelM": 3.45,
+  "screen": "perforated",
+  "colours": { "wall": "#dce1df", "trim": "#f3efe6", "glass": "#324f67", "screen": "#a8b5c3", "canopy": "#353b43" },
+  "tiers": [
+   { "part": "pt-elser-deck", "kind": "parking", "upper": "screen", "roof": "pool" },
+   { "part": "pt-elser-pier-0", "upper": "solid" },
+   { "part": "pt-elser-pier-1", "upper": "solid" },
+   { "part": "pt-elser-pier-2", "upper": "solid" },
+   { "part": "pt-elser-pier-3", "upper": "solid" },
+   { "part": "pt-elser-pier-4", "upper": "solid" },
+   { "part": "pt-elser-pier-5", "upper": "solid" },
+   { "part": "pt-elser-lounge", "tier": false }
+  ],
+  "faces": [
+   { "facing": 0, "ground": "L" },
+   { "facing": 0, "rank": 1, "ground": "P" },
+   { "facing": 90, "ground": "R", "signs": ["COCONUT CAFE", "HIBISCUS"] },
+   { "part": "pt-elser-deck", "facing": 0, "upper": "solid" }
+  ],
+  "defaultCanopy": false,
+  "features": [
+   { "type": "canopy", "facing": 0, "w": 21, "at": 0.46, "y": 4.3, "out": 3.6, "thick": 0.48, "shape": "flat", "text": "THE ELSEWHERE" }
+  ]
+ },
+ "shaft": {
+  "type": { "value": "blade-slab", "provenance": "estimated", "note": "Bent slab with a diagonal return under the pale roof band." },
+  "use": { "value": "hotel", "provenance": "published" },
+  "shaftFromM": { "value": 57.3, "provenance": "estimated", "note": "Above the open level and three dark glazed storeys." },
+  "floors": { "value": 49, "provenance": "published", "note": "CVU 31349. The upper 32 rows run between the blue lounge band and cap." },
+  "skin": {
+   "pattern": { "value": "ribbon", "provenance": "photo" },
+   "rail": { "value": "none", "provenance": "estimated", "note": "The photographed glass guards read as part of the dark glazing. Use a flush ribbon to keep the light trim on the slab lip alone." },
+   "bandM": { "value": 0.15, "provenance": "estimated", "note": "A narrow light gray slab edge at each floor line." },
+   "depthM": { "value": 0, "provenance": "estimated", "note": "Represent the balcony profile in the glass plane to avoid a broad reflective stripe." },
+   "mullionM": { "value": 1.65, "provenance": "estimated" }
+  },
+  "glassTint": { "value": "#020d23", "provenance": "estimated", "note": "Deep blue glazing in the shade behind the glass rails." },
+  "colours": { "value": { "frame": "#a4abb0", "spandrel": "#16283b" }, "provenance": "estimated", "note": "Light gray slab edges over navy glass. The roof fascia stays bright white." },
+  "parts": [
+   {
+    "partId": "pt-elser-cap",
+    "type": { "value": "blade-slab", "provenance": "estimated" },
+    "shaftFromM": { "value": 169.3, "provenance": "estimated" },
+    "roofM": { "value": 174.65, "provenance": "published", "note": "CVU architectural top. Keep the unrounded value above the 174.6 m blockout surface." },
+    "colours": { "value": { "frame": "#ffffff", "spandrel": "#ffffff" }, "provenance": "estimated", "note": "White solid fascia above the top balcony, without occupied floors." }
+   },
+   {
+    "partId": "pt-elser-lounge",
+    "type": { "value": "blade-slab", "provenance": "estimated" },
+    "use": { "value": "office", "provenance": "estimated", "note": "Cooler glazing and sparser night occupancy below the hotel rooms." },
+    "shaftFromM": { "value": 44.5, "provenance": "estimated" },
+    "floorToFloorM": { "value": 4.25, "provenance": "estimated" },
+    "skin": {
+     "pattern": { "value": "curtain", "provenance": "photo" },
+     "bandM": { "value": 0.45, "provenance": "estimated" },
+     "mullionM": { "value": 1.45, "provenance": "estimated" }
+    },
+    "glassTint": { "value": "#0b3053", "provenance": "estimated" },
+    "colours": { "value": { "frame": "#294253", "spandrel": "#0c243e" }, "provenance": "estimated" }
+   }
+  ]
+ },
+ "provenance": {
+  "geometry": "OSM w952486637, USGS 2024 LID2024_318451_0901 and handoff-3 massing-additions-v2. See tools/miami/py/elser.py and the #1457 phase note for estimates.",
+  "finishes": "Illustrative handoff-2 v3 colours, glass rails, perforated parking screen and glazed band from Phillip Pessar's southeast and northeast photographs. Entrance, canopy, piers and colours are estimates."
+ },
+ "refs": {
+  "southeast": "https://commons.wikimedia.org/wiki/File:Society_Biscayne_Miami_Construction_Street.jpg",
+  "northeast": "https://www.flickr.com/photos/southbeachcars/52907188659",
+  "identity": "https://floridayimby.com/2022/07/pmg-and-greybrook-shift-49-story-downtown-miami-project-to-condos-and-short-term-rentals-launched-as-the-elser-hotel-residences.html"
+ }
+}

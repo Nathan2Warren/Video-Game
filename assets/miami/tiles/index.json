@@ -144,7 +144,7 @@
 {"t":[-8,-34],"district":2,"bounds":[-2079.5,-8879.5,-1774,-8413.9,153.2],"buildings":8,"colliderTris":1030},
 {"t":[-7,-34],"district":2,"bounds":[-1800.7,-8685.7,-1523.3,-8431.3,153.7],"buildings":10,"colliderTris":1436},
 {"t":[-6,-34],"district":2,"bounds":[-1529,-8731.9,-1238,-8437,105.7],"buildings":16,"colliderTris":597},
-{"t":[-5,-34],"district":2,"bounds":[-1284.9,-8710.5,-1008.4,-8438.5,317.3],"buildings":9,"colliderTris":297},
+{"t":[-5,-34],"district":2,"bounds":[-1284.9,-8710.5,-1008.4,-8438.5,317.3],"buildings":9,"colliderTris":537},
 {"t":[-4,-34],"district":2,"bounds":[-1027.1,-8713.8,-745.6,-8417.4,15.1],"buildings":15,"colliderTris":531},
 {"t":[-3,-34],"district":2,"bounds":[-746.7,-8602.7,-682.3,-8525.2,7.3],"buildings":4,"colliderTris":60},
 {"t":[13,-34],"district":0,"bounds":[3398,-8718.5,3591.5,-8459,38.8],"buildings":12,"colliderTris":252},
