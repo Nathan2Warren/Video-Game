@@ -2632,6 +2632,7 @@ No Miami-Dade County GIS geometry or county-derived values are used in these fil
 
 - **Colonie Theatre footprint via Overture, facade design estimated in game**: OpenStreetMap contributors. ODbL 1.0, https://www.openstreetmap.org/way/589360337. Files: `facades/colonie-theatre.json`.
 - **Lincoln Theatre footprint via Overture, facade design estimated in game**: OpenStreetMap contributors. ODbL 1.0, https://www.openstreetmap.org/way/120105957. Files: `facades/lincoln-theatre.json`.
+- **Deco Welcome Center footprint via Overture, facade design estimated in game**: OpenStreetMap contributors. ODbL 1.0, https://www.openstreetmap.org/way/380875536. Files: `facades/deco-welcome-center.json`.
 
 ## Casa Casualina courtyard and garden
 

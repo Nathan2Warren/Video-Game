@@ -54,4 +54,5 @@ export const MIAMI_FACADE_HEROES: readonly MiamiHero[] = [
   ...originals,
   { key: 'colonie-theatre', buildingId: 'sb-w589360337' },
   lincoln,
+  { key: 'deco-welcome-center', buildingId: 'sb-w380875536', place: 'deco-welcome' },
 ];
