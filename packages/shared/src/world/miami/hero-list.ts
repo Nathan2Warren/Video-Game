@@ -26,7 +26,11 @@ const originals: readonly MiamiHero[] = [
   { key: 'casa-casuarina', buildingId: 'sb-w380875533', place: 'casa-casualina' },
   { key: 'carlyle', buildingId: 'sb-w380861944', place: 'carlysle' },
   // The rest of Ocean Drive's west side: generic Deco records (tools/miami/src/frontage.ts) until each gets a photo-first one.
+  // Retain the original frontage order in MIAMI_HERO_IDS when a hotel becomes hand-built.
+  ...[
   ...OCEAN_DRIVE_FRONTAGE,
+  { key: 'tides', buildingId: 'sb-w435564762', place: 'tydes' },
+  ].sort((a, b) => a.buildingId.localeCompare(b.buildingId)),
 ];
 
 const lincoln: MiamiHero = { key: 'lincoln-theatre', buildingId: 'sb-w120105957' };

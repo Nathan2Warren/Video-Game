@@ -43,7 +43,6 @@ export const OCEAN_DRIVE_FRONTAGE: readonly { key: string; buildingId: string }[
   { key: 'od-w380875539', buildingId: 'sb-w380875539' },
   { key: 'edison', buildingId: 'sb-w380875540' },
   { key: 'od-w435377745', buildingId: 'sb-w435377745' },
-  { key: 'tides', buildingId: 'sb-w435564762' },
   { key: 'od-w435568014', buildingId: 'sb-w435568014' },
   { key: 'od-w435807813', buildingId: 'sb-w435807813' },
   { key: 'od-w567675306', buildingId: 'sb-w567675306' },
