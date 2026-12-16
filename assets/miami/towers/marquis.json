@@ -1,0 +1,47 @@
+{
+ "key": "marquis",
+ "buildingId": "dt-w483326775",
+ "frame": "packet-local",
+ "podium": {
+  "kind": "parking",
+  "groundM": 7.4,
+  "levelM": 3.4,
+  "screen": "louvres",
+  "colours": { "wall": "#959fa7", "trim": "#9b8874", "glass": "#334657", "screen": "#465563", "canopy": "#333b46" },
+  "tiers": [
+   { "part": "base", "kind": "hotel", "upper": "screen", "roof": "plain" },
+   { "part": "pt-w992530820", "kind": "residential", "upper": "glazed", "roof": "terrace" }
+  ],
+  "faces": [
+   { "facing": 0, "ground": "G" },
+   { "facing": 90, "ground": "L", "upper": "glazed" },
+   { "facing": 270, "ground": "P" }
+  ],
+  "features": [
+   { "type": "porte-cochere", "facing": 90, "shape": "flat", "w": 23, "y": 5.15, "out": 5.3, "thick": 0.64, "columns": 4, "text": "1100" }
+  ]
+ },
+ "shaft": {
+  "type": { "value": "blade-slab", "provenance": "estimated" },
+  "use": { "value": "residential", "provenance": "published" },
+  "floors": { "value": 63, "provenance": "published", "note": "Published facade count takes precedence over the 67 OSM levels." },
+  "skin": {
+   "pattern": { "value": "ribbon", "provenance": "estimated" },
+   "facing": { "value": [95, 358], "provenance": "estimated", "note": "Narrow east and north rails. The much deeper pairs of projecting terraces face south." },
+   "mullionM": { "value": 1.7, "provenance": "estimated" },
+   "bandM": { "value": 0.2, "provenance": "estimated" },
+   "depthM": { "value": 0.62, "provenance": "estimated", "note": "Keep the exposed slab narrow from below so the dark glass remains visible on the long east elevation." },
+   "rail": { "value": "glass", "provenance": "estimated" }
+  },
+  "colours": { "value": { "frame": "#536779", "spandrel": "#374659" }, "provenance": "estimated", "note": "The main east wall has much darker rails than the edges of the exposed side terraces." },
+  "glassTint": { "value": "#354c65", "provenance": "estimated", "note": "Darken the illustrative #4a6175 toward the north elevation photograph." }
+ },
+ "provenance": {
+  "heights": "NOAA 2021 LiDAR pt-w992530819 212.88 m, parking base pt-w992530821 38.26 m and raised west wing pt-w992530820 44.65 m. The light parapet is within the main roof. The separate rooftop enclosure is outside this shaft pass and the 214 m architectural cap stays unchanged.",
+  "look": "Preserve the eight-edge L plan and the two measured podium tiers. Fine silver lines and a dark corner reveal divide the long blue face. Side terraces stack every second level. Reach, rail height, upper mechanical screen, hotel frontage and drop-off are estimates. The fascia ends at the surveyed top."
+ },
+ "refs": {
+  "side": "https://commons.wikimedia.org/wiki/File:Marquis_Miami_20090208.jpg",
+  "bay": "https://commons.wikimedia.org/wiki/File:Park_West_in_Downtown_Miami.jpg"
+ }
+}

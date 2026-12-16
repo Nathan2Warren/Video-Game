@@ -1,0 +1,43 @@
+{
+ "key": "ten-museum-park",
+ "buildingId": "dt-w237435619",
+ "frame": "packet-local",
+ "podium": {
+  "kind": "parking",
+  "screen": "perforated",
+  "levelM": 4.25,
+  "colours": { "wall": "#e5e9ea", "trim": "#f1f0ea", "glass": "#314e64", "screen": "#a1abb2", "canopy": "#f2f3ee" },
+  "tiers": [{ "part": "base", "kind": "residential", "upper": "screen", "roof": "terrace" }],
+  "faces": [
+   { "facing": 90, "ground": "L", "upper": "glazed" },
+   { "facing": 90, "rank": 1, "ground": "G", "upper": "solid" },
+   { "facing": 0, "ground": "P" }
+  ],
+  "features": [
+   { "type": "canopy", "facing": 90, "shape": "flat", "y": 4.65, "out": 3.1, "thick": 0.58, "w": 10.4, "text": "1040" }
+  ]
+ },
+ "shaft": {
+  "type": { "value": "chamfer-slab", "provenance": "estimated" },
+  "use": { "value": "residential", "provenance": "published" },
+  "floors": { "value": 50, "provenance": "published", "note": "landmarks.json facade." },
+  "skin": {
+   "pattern": { "value": "fins", "provenance": "estimated", "note": "Biscayne elevation of four structural bays with paired storeys. Projecting concrete surrounds follow the three long-face bays and the short north return." },
+   "facing": { "value": [88, 268], "provenance": "estimated" },
+   "finM": { "value": 7.5, "provenance": "estimated", "note": "Three bays fit the 22.7 m face. The 7.2 m return supplies the fourth. The structural frame carries across the join." },
+   "mullionM": { "value": 1.82, "provenance": "estimated" },
+   "bandM": { "value": 0.22, "provenance": "estimated" },
+   "depthM": { "value": 1.26, "provenance": "estimated" }
+  },
+  "colours": { "value": { "frame": "#fffefa", "spandrel": "#a4b9c0" }, "provenance": "estimated" },
+  "glassTint": { "value": "#6695a4", "provenance": "estimated", "note": "Blue-green glazing recessed behind the white structure in the east view." }
+ },
+ "provenance": {
+  "heights": "NOAA 2021 LiDAR pt-w992524265 161.08 m and pt-w992524266 32.38 m. No extension to the 161.5 m architectural cap.",
+  "look": "Paired floors between broad white crossbars, four glazed bays across the east elevation, pale flanks and six bands above the dark lobby. Frame sections, shadow reveals, terrace fascia, transverse spacing and cheek widths are estimated. The uppermost bay stays backed by the surveyed blockout."
+ },
+ "refs": {
+  "front": "https://commons.wikimedia.org/wiki/File:Ten_Museum_Park.jpg",
+  "bay": "https://commons.wikimedia.org/wiki/File:Park_West_in_Downtown_Miami.jpg"
+ }
+}

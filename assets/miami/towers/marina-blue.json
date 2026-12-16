@@ -1,0 +1,50 @@
+{
+ "key": "marina-blue",
+ "buildingId": "dt-w319427739",
+ "frame": "packet-local",
+ "podium": {
+  "kind": "parking",
+  "levelM": 3,
+  "screen": "louvres",
+  "colours": { "wall": "#bcd6d7", "trim": "#f1f0e5", "glass": "#3795a6", "screen": "#596876", "canopy": "#d7e5e6" },
+  "tiers": [
+   { "part": "base", "kind": "residential", "upper": "glazed", "roof": "terrace" },
+   { "part": "pt-w992534446", "roof": "pool" }
+  ],
+  "faces": [
+   { "facing": 90, "ground": "L" },
+   { "facing": 180, "ground": "G", "upper": "screen" },
+   { "facing": 270, "ground": "P", "upper": "screen" },
+   { "facing": 0, "upper": "screen" }
+  ],
+  "features": [
+   { "type": "canopy", "facing": 90, "shape": "sweep", "y": 4.3, "out": 3.6, "thick": 0.34, "w": 19, "text": "888" },
+   { "type": "canopy", "facing": 180, "shape": "glass", "y": 4, "out": 1.8, "w": 42 }
+  ]
+ },
+ "shaft": {
+  "type": { "value": "sail", "provenance": "estimated" },
+  "use": { "value": "residential", "provenance": "published" },
+  "floors": { "value": 57, "provenance": "published", "note": "landmarks.json facade, including the base." },
+  "skin": {
+   "pattern": { "value": "ribbon", "provenance": "estimated", "note": "Curving balcony bands over the curtain wall, particularly on the long southeast face." },
+   "facing": { "value": [145, 48], "provenance": "estimated" },
+   "mullionM": { "value": 1.55, "provenance": "estimated" },
+   "bandM": { "value": 0.24, "provenance": "estimated" },
+   "depthM": { "value": 0.95, "provenance": "estimated" },
+   "rail": { "value": "glass", "provenance": "estimated" }
+  },
+  "colours": { "value": { "frame": "#b9d8d8", "spandrel": "#8ca8b1" }, "provenance": "estimated", "note": "Pale balcony lips over blue-green ribbon glazing." },
+  "glassTint": { "value": "#18cdbc", "provenance": "estimated", "note": "The sky-facing panels read turquoise in the eastern reference. The glass under the balcony decks is shaded." }
+ },
+ "provenance": {
+  "heights": "NOAA 2021 LiDAR pt-w1105396197 182.95 m and pt-w1105396199 164.36 m. Both prisms share one storey datum. Podium parts measure 39.92, 40.13 and 40.89 m. The blockout resolves these to a common foot and a raised south deck.",
+  "look": "The 2015 oblique view reads as an incline. Keep the two surveyed tops and the convex facets from the east and bay views. Pale upper edges sit within each measured height. The deck V braces, slab depth, curtain-wall mullions, pool terrace and entry dimensions are estimates. No commercial artwork or added roof height.",
+  "site": "The older match note reports a 5.3 m gap for the CVU point. The current osm-footprint site is inside dt-w319427739. Neither point nor footprint moved."
+ },
+ "refs": {
+  "oblique": "https://commons.wikimedia.org/wiki/File:MarinaBlue,_June_2015.jpg",
+  "east": "https://commons.wikimedia.org/wiki/File:Marinablue_from_the_east.jpg",
+  "bay": "https://commons.wikimedia.org/wiki/File:Park_West_in_Downtown_Miami.jpg"
+ }
+}

@@ -1,0 +1,51 @@
+{
+ "key": "900-biscayne-bay",
+ "buildingId": "dt-w319427738",
+ "frame": "packet-local",
+ "podium": {
+  "kind": "parking",
+  "screen": "ribs",
+  "groundM": 7.2,
+  "levelM": 3.8,
+  "colours": { "wall": "#c8dadb", "trim": "#f7f5eb", "glass": "#389fa7", "screen": "#92a8ad", "canopy": "#f1f3ee" },
+  "tiers": [{ "part": "base", "kind": "residential", "upper": "screen", "roof": "pool" }],
+  "faces": [
+   { "facing": 90, "ground": "L", "upper": "glazed" },
+   { "facing": 90, "rank": 1, "ground": "G", "upper": "glazed" },
+   { "facing": 90, "rank": 2, "upper": "glazed" },
+   { "facing": 80, "rank": 3, "upper": "glazed" },
+   { "facing": 80, "rank": 4, "upper": "glazed" },
+   { "facing": 80, "rank": 5, "upper": "glazed" },
+   { "facing": 80, "rank": 6, "upper": "glazed" },
+   { "facing": 80, "rank": 7, "upper": "glazed" },
+   { "facing": 270, "ground": "P" }
+  ],
+  "features": [
+   { "type": "canopy", "facing": 90, "w": 36, "y": 5.8, "out": 4, "thick": 0.5, "shape": "flat", "columns": 6, "text": "900" },
+   { "type": "canopy", "facing": 90, "rank": 1, "w": 20, "y": 5.8, "out": 4, "thick": 0.5, "shape": "flat", "columns": 4 }
+  ]
+ },
+ "shaft": {
+  "type": { "value": "stadium-condo", "provenance": "estimated" },
+  "use": { "value": "residential", "provenance": "published" },
+  "floors": { "value": 63, "provenance": "published", "note": "landmarks.json facade." },
+  "skin": {
+   "pattern": { "value": "fins", "provenance": "estimated", "note": "Turquoise wall behind white uprights and projecting deck edges. The second long facet and north return carry the bowed balcony stack." },
+   "facing": { "value": [100, 24], "provenance": "estimated" },
+   "finM": { "value": 10.2, "provenance": "estimated" },
+   "mullionM": { "value": 1.65, "provenance": "estimated" },
+   "bandM": { "value": 0.2, "provenance": "estimated" },
+   "depthM": { "value": 1.38, "provenance": "estimated" }
+  },
+  "colours": { "value": { "frame": "#fffcf4", "spandrel": "#68a4ae" }, "provenance": "estimated" },
+  "glassTint": { "value": "#2bc5b6", "provenance": "estimated", "note": "Strengthen the green channel of the illustrative #70a4ae to keep the glazing turquoise under sky reflections." }
+ },
+ "provenance": {
+  "heights": "NOAA 2021 LiDAR pt-w992533619 197.36 m and pt-w992533620 45.59 m. Keep the nearly flat measured top below the published 198 m cap.",
+  "look": "Paired piers meet the podium roof. Glazing wraps down the curved north end to the lobby. Terrace edges follow an estimated storey pitch between the measured roof and deck. The projection, slab edges, rail colour, transfer opening, pier widths, rear screens and deck use are estimated from the bay view."
+ },
+ "refs": {
+  "front": "https://commons.wikimedia.org/wiki/File:900_Biscayne_Bay.jpg",
+  "bay": "https://commons.wikimedia.org/wiki/File:Park_West_in_Downtown_Miami.jpg"
+ }
+}

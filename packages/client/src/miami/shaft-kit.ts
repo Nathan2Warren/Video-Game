@@ -6,6 +6,7 @@ import { linear, podiumStyle } from './podium-kit';
 import { metOneShaft, portHotelShaft } from './biscayne-frontage';
 import { sailLoft } from './sail-loft';
 import { musesFrame } from './muses-frame';
+import { biscayneFacades } from './biscayne-facades';
 
 /**
  * The tower kit's shafts (MI8, #1385): skins every prism of a tower above its podium, from its TowerEntry's `shafts`
@@ -228,6 +229,7 @@ export class ShaftBuilder {
         const prisms = shaftPrisms(d, b, s);
         stats.shafts.push(this.shaft(prisms, s, base, `${entry.of ?? entry.id}:${si}`));
         if (s.exoskeleton === 'muses') this.muses(prisms, s, base, entry.podium.colours.wall);
+        biscayneFacades({ d, b, entry, shaft: s, prisms, base, mesh: this.a, solid: ShaftStyle.Solid, packColour });
         const wave = entry.crown?.wave;
         if (wave) this.waveTrim(prisms, s, base, wave.facing, wave.colour);
       });
