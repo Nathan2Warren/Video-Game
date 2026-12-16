@@ -45,9 +45,17 @@ For the Riverwalk, stay beside the water at the end of w995059088. Follow the na
 
 ### Continuing across the Miami River
 
-At the end of w995059088, turn right onto the short path between the towers (w465520734). Walk north to SE 4th Street, turn left and follow the sidewalk west. Cross at the north end of Brickell Avenue Bridge to its west sidewalk and turn south. Follow the bend onto the Brickell bank. For the return, retrace the crossing and take the waterfront path back to the park.
+At the end of w995059088, turn right onto the short path between the towers (w465520734). Walk north to SE 4th Street, turn left and follow the sidewalk west. For the shorter loop, cross at the north end of Brickell Avenue Bridge to its west sidewalk and turn south. Follow the bend onto the Brickell bank. Retrace the crossing and take the waterfront path back to the park.
 
 This loop from the north pier is about 2.95 km. The SE 4th Street turn leads to the bridge deck. The Riverwalk stays on the north bank below it.
+
+#### Both sides of the bridge and the south bank
+
+Start on foot at [SE 4th Street by day](https://goytheftauto.live/?at=bayfront-crossing&time=14) or [at night](https://goytheftauto.live/?at=bayfront-crossing&time=22) to face the Brickell skyline along the east sidewalk.
+
+For a 3.40 km loop, stay on the east side at SE 4th Street and turn left onto the bridge. Follow the pale strip inside the parapet, including the lighter steel plates on the drawbridge. Stay on the ramp until it meets the sidewalk. The path below the east side is several metres lower.
+
+At the south end, follow the hairpin left, walk back towards the river below the bridge approach and turn east along the water. The [river mouth](https://goytheftauto.live/?at=miami-river) is about 230 m from the hairpin. Return to the hairpin, cross Brickell Avenue at the south end (w856861633 and w856861630), then take the west sidewalk back to Downtown. Cross back to SE 4th Street and follow the waterfront home. See [how the walks fit the bridge](approximations.md#walking-across-brickell-avenue-bridge).
 
 ## Ground on first arrival
 

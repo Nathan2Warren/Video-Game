@@ -206,6 +206,24 @@ describe('Miami data tables on the server (#1551)', () => {
     }
   });
 
+  it('joins the east sidewalk from SE 4th Street and walks south up the Brickell ramp', async () => {
+    const room = new Room(undefined, { ...quiet, miamiTables: new MiamiTables(assets) });
+    try {
+      await room.prepareStart('bayfront-crossing');
+      const start = room.startAt('bayfront-crossing')!;
+      expect(start).toMatchObject({ ...miamiToWorld(-5815.91, 477.86), exact: true, sea: false });
+      const player = room.addPlayer(start);
+      const dx = -Math.sin(start.yaw), dz = -Math.cos(start.yaw);
+      let pos = { x: start.x, y: start.y, z: start.z };
+      for (let i = 0; i < 100; i++) pos = room.sim.physics.moveCharacter(player.id, dx * 0.1, dz * 0.1);
+      const sidewalk = miamiToWorld(-5815.54, 487.85);
+      expect(Math.hypot(pos.x - sidewalk.x, pos.z - sidewalk.z)).toBeLessThan(0.35);
+      expect(pos.y).toBeGreaterThan(start.y + 0.4);
+    } finally {
+      room.dispose();
+    }
+  });
+
   it('walks both ways between the north-bank podium and the river without hitting the seawall', async () => {
     const room = new Room(undefined, { ...quiet, miamiTables: new MiamiTables(assets) });
     try {

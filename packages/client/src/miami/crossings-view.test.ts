@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three/webgpu';
-import { CITY_WITH_BASE } from '@game/shared';
+import { CITY_WITH_BASE, VIADUCT_BARRIER_WIDTH } from '@game/shared';
 import { crossingBoxes, measuredY } from '@game/shared/miami-crossings-code';
-import { stationsOf, type Part } from './crossings-geometry';
+import { stationAt, stationsOf, type Part } from './crossings-geometry';
 import { drawsOf, laneLines, LANE_TAPER, paintedSpan, pierParts } from './crossings-dress';
-import { CrossingsView } from './crossings-view';
+import { CrossingsView, LAND_SAG } from './crossings-view';
 import { provideCoast } from './coast';
 
 const lands = CITY_WITH_BASE.lands;
@@ -130,6 +130,44 @@ describe("Miami's crossings drawn (docs/MIAMI-ISLAND.md, MI4)", () => {
       view.dispose();
       whole.dispose();
       material.dispose();
+    }
+  });
+
+  it('keeps a continuous strip inside both Brickell parapets, including across the moving leaves', () => {
+    const pair = ['brickell-ave-bridge', 'brickell-ave-bridge-sb'].map((id) => byId(id)[0]!);
+    const mat = new THREE.MeshStandardNodeMaterial();
+    const view = new CrossingsView(pair, lands, { asphalt: mat, concrete: mat, grass: mat }, false).buildAll();
+    try {
+      const paint = view.group.children.filter((o) => o.name.startsWith('miami-crossings-paint'));
+      for (const [i, m] of pair.entries()) {
+        const st = stationsOf(m, 0.05, LAND_SAG);
+        const inner = m.viaduct.width / 2 - VIADUCT_BARRIER_WIDTH;
+        const lines = laneLines(m, 120);
+        const lanes = [lines.edges[1]!, ...lines.dashed, lines.edges[0]!];
+        expect(lanes.length - 1).toBe(i ? 3 : 4);
+        for (let k = 1; k < lanes.length; k++) expect(lanes[k]! - lanes[k - 1]!).toBeGreaterThanOrEqual(2.9);
+        expect(inner - lanes.at(-1)!).toBeGreaterThan(1.8);
+        // Sample the actual merged meshes on both sides of the walking line. The deck itself is asphalt,
+        // so a break shows up as no paint hit. Check the steel too, where the road has a darker grid.
+        const colour = (s: number, u: number) => {
+          const q = stationAt(st, s);
+          const origin = new THREE.Vector3(q.x + q.rx * u, q.h + 1, q.z + q.rz * u);
+          const hit = new THREE.Raycaster(origin, new THREE.Vector3(0, -1, 0), 0, 2).intersectObjects(paint)[0];
+          expect(hit, `${m.data.id} at ${s} across ${u}`).toBeDefined();
+          return (hit!.object as THREE.Mesh).geometry.getAttribute('color').getX(hit!.face!.a);
+        };
+        for (let s = i ? 56 : 42.5; s < (i ? 248.3 : 262); s += 1) {
+          colour(s, inner - 0.4);
+          colour(s, inner - 1.4);
+        }
+        // Southern landings touch the edge of the asphalt beyond the ends of the barriers.
+        colour(i ? 248 : 43, inner + 0.22);
+        const leaf = drawsOf(m)[0]!.centre + 5;
+        expect(colour(leaf, inner - 0.9)).toBeGreaterThan(colour(leaf, 0));
+      }
+    } finally {
+      view.dispose();
+      mat.dispose();
     }
   });
 

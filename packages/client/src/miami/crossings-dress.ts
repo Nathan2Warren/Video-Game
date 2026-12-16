@@ -127,6 +127,18 @@ const MERGE_GAP = 0.6;
  */
 export const twoWay = (m: MiamiCrossing): boolean => m.data.twoWay ?? m.crossing.carriageways.length === 1;
 
+// The two mapped sidewalks are cut from the ground over the river. Follow the outside of each one-way deck:
+// using the map line directly would put people on the parapet or below the northbound ramp.
+const walkWidth = (m: MiamiCrossing): number =>
+  m.data.id === 'brickell-ave-bridge' || m.data.id === 'brickell-ave-bridge-sb' ? 1.8 : 0;
+
+/** Distances along each road in travel order. Stay on the east ramp to the bends of w618950093.
+ * In the west, start at w633038800 and follow the ramp past the parapet to the bend of w856861617. */
+function brickellWalk(m: MiamiCrossing, st: readonly Station[]): Station[] {
+  if (!walkWidth(m)) return [];
+  return m.data.id === 'brickell-ave-bridge' ? slice(st, 42, 262) : slice(st, 55.57, 248.3);
+}
+
 /**
  * Where the paint goes across the road at distance s: the edge lines (u, right of travel positive) and the dashed lane
  * lines. The edge lines stay on the pavement's edge all the way. A one-way carriageway restriped for more lanes on part
@@ -151,13 +163,17 @@ export function laneLines(m: MiamiCrossing, s: number): { edges: readonly number
     // Eased, so the lines leave and join their straight runs without a kink.
     n = Math.max(n, n + (k - n) * t * t * (3 - 2 * t));
   }
-  const laneW = (2 * inner) / n;
+  // Where there is a walk, divide only the remaining pavement between the edge lines.
+  const walk = walkWidth(m);
+  const right = walk ? inner - walk - LINE : e;
+  const start = walk ? -e : -inner;
+  const laneW = (walk ? right - start : 2 * inner) / n;
   const dashed: number[] = [];
   for (let k = 1; k < Math.ceil(n); k++) {
-    const u = -inner + k * laneW;
-    if (u < e - MERGE_GAP && u > -e + MERGE_GAP) dashed.push(u);
+    const u = start + k * laneW;
+    if (u < right - MERGE_GAP && u > -e + MERGE_GAP) dashed.push(u);
   }
-  return { edges: [e, -e], dashed, centre: [] };
+  return { edges: [right, -e], dashed, centre: [] };
 }
 
 /**
@@ -166,6 +182,27 @@ export function laneLines(m: MiamiCrossing, s: number): { edges: readonly number
  * Along `stretches` (paintedSpan: not where the road has become a city street), and not over a drawbridge's steel leaves.
  */
 export function markings(m: MiamiCrossing, st: readonly Station[], stretches: readonly Station[][], leaves: readonly (readonly [number, number])[], out: (run: Station[], parts: Part[]) => void): void {
+  const path = brickellWalk(m, st);
+  if (path.length) {
+    const width = walkWidth(m);
+    const u = m.viaduct.width / 2 - VIADUCT_BARRIER_WIDTH - width / 2;
+    const slabs: Part[] = [];
+    // Flush with the deck. Stop the concrete at the steel leaves and leave the hinge plates and joint visible.
+    for (const [a, b] of minus(path[0]!.s, path[path.length - 1]!.s, leaves)) {
+      slabs.push(band(st, a, b, u, width, GRID_LIFT, TONE.deck));
+      // Carry the paving to the actual street edge once the parapet ends.
+      for (const gap of m.viaduct.gaps) {
+        const lo = Math.max(a, gap.s0), hi = Math.min(b, gap.s1);
+        if (gap.side === 1 && hi > lo + 0.05) {
+          slabs.push(band(st, lo, hi, (m.viaduct.width - VIADUCT_BARRIER_WIDTH) / 2, VIADUCT_BARRIER_WIDTH, GRID_LIFT, TONE.deck));
+        }
+      }
+      for (let s = a + 4; s < b - 0.1; s += 4) {
+        slabs.push(band(st, s - 0.025, s + 0.025, u, width, GRID_LIFT + 0.004, 0x837f77));
+      }
+    }
+    out(path, slabs);
+  }
   const both = twoWay(m);
   const at0 = laneLines(m, 0);
   const solid = [
@@ -343,7 +380,9 @@ export function drawParts(m: MiamiCrossing, st: readonly Station[], lands: reado
   const inner = w - VIADUCT_BARRIER_WIDTH;
   const [s0, s1] = leafSpan(d);
   const mid = stationAt(st, d.centre);
-  const paint: Part[] = [band(st, s0, s1, 0, 2 * inner, GRID_LIFT, PAINT.grid)];
+  const walk = walkWidth(m);
+  const paint: Part[] = [band(st, s0, s1, -walk / 2, 2 * inner - walk, GRID_LIFT, PAINT.grid)];
+  if (walk) paint.push(band(st, s0, s1, inner - walk / 2, walk, GRID_LIFT, PAINT.gridPlate));
   if (fine) for (const s of [s0, s1]) paint.push(band(st, s - 0.25, s + 0.25, 0, 2 * inner, GRID_LIFT + 0.004, PAINT.gridPlate));
   if (d.leaves === 2) paint.push(band(st, d.centre - 0.05, d.centre + 0.05, 0, 2 * inner, GRID_LIFT + 0.006, PAINT.joint));
   else paint.push(band(st, s1 - 0.05, s1 + 0.05, 0, 2 * inner, GRID_LIFT + 0.006, PAINT.joint));

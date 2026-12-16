@@ -3104,6 +3104,12 @@ About 39 m of the centre line of OSM w1225121659 passes through the game's solid
 
 Along Biscayne Boulevard, six points move east by up to 2.5 m to pass behind the bus stop and clear the trunks on the road side. Both endpoints, the source map, the building outlines and the positions of the street furniture are unchanged.
 
+### Walking across Brickell Avenue Bridge
+
+The ground map cuts the sidewalks at the water. On the bridge the line of OSM w618950093 would pass through the east barrier and drop below the ramp. On the west, w633038800 and w856861617 meet the raised part of the southbound road. The view follows the existing deck on each side.
+
+Each strip is an estimated 1.8 m wide, flush with the road inside the outer parapet. The east strip runs from 42 to 262 m along the northbound road, reaching level ground beyond the drop. The west runs from 55.57 to 248.3 m along the southbound road. Beyond the parapets the paving widens by 45 cm to the street edge. Concrete joints every 4 m and a lighter grey walking surface on the steel leaves are visual estimates. The four northbound lanes have 3.40 m each between the edge lines and the three southbound lanes have about 2.93 m each. The deck, barriers and collision surfaces keep their previous dimensions.
+
 ### North bank of the Miami River
 
 The NOAA CUSP edge between packet-local (−5847.90, 530.34) and (−5729.90, 531.79) leaves about 9 cm beside dt-w995059089. Clipping OSM w387368664 to that edge removed 47.5 m of the Riverwalk. The game moves the two ends of the edge 1.9 m south. The rebuilt Downtown ring stays within 1.91 m of CUSP, inside the 2 m limit. The source coast, terrain surveys, bridge decks and podium footprints are unchanged.
