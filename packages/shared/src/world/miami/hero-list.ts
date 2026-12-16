@@ -77,6 +77,7 @@ export const MIAMI_FACADE_HEROES: readonly MiamiHero[] = [
   { key: 'tiffany', buildingId: 'sb-w435578344', place: 'tiffeny' },
   { key: 'essex-house', buildingId: 'sb-w435747736', place: 'essix-house' },
   { key: 'kent', buildingId: 'sb-w640953799', place: 'kant' },
+  { key: 'webster', buildingId: 'sb-w255402013', place: 'wobster' },
   { key: 'marlin', buildingId: 'sb-w255402268', place: 'marlon' },
   { key: 'deco-welcome-center', buildingId: 'sb-w380875536', place: 'deco-welcome' },
 ];

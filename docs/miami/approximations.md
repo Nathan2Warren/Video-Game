@@ -3267,3 +3267,27 @@ The model retains OSM way w255402268 at its four measured vertices and the 12.00
 | 12th Street, north and rear | Repeated pairs and narrow casements on the south, quieter north and alley walls with service doors | The side awning and front bays are visible. The western spacing follows the postcard. The north and rear layouts are inferred | Low |
 | Roof rooms and services | Two plain rooftop rooms reach 15.05 m and 14.61 m over a combined 32.0 m², with four kit air conditioners | Approximate outlines and tops from 2021 returns. Equipment count and placement are estimates | Medium |
 | Night | Warm lobby and wash, 35% of rooms lit and low warm-white light in the letters | All reference views show daylight. The glow and occupied room fraction are estimates | Low |
+
+## The Wobster, 1220 Collins Avenue · #1260 · 2026-12-15
+
+The measured outline is [OSM w255402013](https://www.openstreetmap.org/way/255402013) via Overture, ODbL 1.0. The [2021 NOAA survey](https://noaa-nos-coastal-lidar-pds.s3.amazonaws.com/laz/geoid18/10338/20210410_318455F.copc.laz) places two roof blocks behind a lower three-storey street front. The front follows [P. Hughes, 8 November 2024](https://commons.wikimedia.org/wiki/File:Miami_Beach_-_The_Webster.jpg), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The [Colourpicture Publishers postcard, circa 1950](https://commons.wikimedia.org/wiki/File:Miami_Beach_-_Hotel_Webster.jpg), public domain, informs the historic massing and south wall. The [Miami Design Preservation League survey](https://www.ruskinarc.com/mdpl/Ocean-CollinsDistrict/4820-1220%20Collins%20Ave/view) records the curved neon marquee and decorative panels.
+
+| Feature | Approximation and basis |
+| --- | --- |
+| Form and intended use | The Wobster uses the landmark table’s parody. The 2024 view shows a retail entrance inside the former hotel. The 1950 striped awning, café tables, hotel room signage and side lawn are omitted. Appearance and 2026 status remain undecided. |
+| Storeys and parapet | The photograph’s six upper casements give a 4.39 m ground storey and two upper floors at 3.24 m pitch. A 1.33 m parapet places the street edge at 12.20 m. The flat kit deck at 10.87 m sits below the measured roof field around 11.63 m. |
+| Service blocks | Two unglazed roof enclosures sit 6.18 m and 34.06 m back. Each uses the footprint’s 14.61 m roof reference. The forward enclosure is about 0.36 m below the median of that cluster. The rear one ends inside the surveyed footprint. Small pipework and service plant are omitted. |
+| Lift cap | A 2.55 × 3.82 m cap rises to 16.90 m over the forward enclosure, based on the highest compact roof return cluster. The lift use is inferred. |
+| Raised axis | A 5.93 m wide stepped central bay rises to 13.10 m. Its 5.5 m pole and pale flag approximate the photograph. The small flag emblem is omitted. |
+| Outer casements | Three paired bays per upper floor. Four columns and four rows of small panes approximate the 2024 photograph. Upper openings are 1.91–1.93 × 1.60 m. The central jambs and crossbars use kit trim. |
+| Storefront | Two 1.92 m wide display windows run from 0.45 to 3.59 m. Dark glass, a 1.91 m glazed door, brass trim and the dark 1220 transom follow the photo. The kit supplies room light behind the glass. The small repeated shop logo, furniture, fans, merchandise and interior are omitted. |
+| Surround | Layered cream reveals enclose pink vertical shell panels and ten narrow stepped folds each side of the central windows. Scallops, diamonds and chevrons suggest the original sculpted relief. |
+| Spandrels | The two floral panels between the central casements use modelled rosettes, stems and leaf pairs. Background carving, curls, stamps and the outer cornice are simplified. |
+| Marquee | The entrance canopy is 4.85 m wide. Seven short facets on each side suggest the round ends. The projection is 1.90 m. The lower edge is 4.01 m above base, with the top at 5.50 m near the surveyed leading edge. |
+| Lettering | Two lines of modelled tubing spell THE WOBSTER. The 0.41 and 0.44 m letter heights, charcoal finish, cream horizontal tubes at the outer bays and pink evening light are estimates. The three tubes in each outer group follow the photograph. |
+| Paint | Sunlit samples guide warm ivory #ECE5D7, silver-grey #DBDAD4, pink #D7AEA0 and blue-green #B0D3D5. Render colours are brighter than the sampled surfaces to allow for shade. |
+| Arcade | Stepped blue-green brackets stand in for the curved porch cutouts. The solid piers project 0.715 m. The porch is compressed to leave the public footway open. |
+| Landing | The 0.811 m deep terrazzo porch stands 0.444 m above base. Three 0.148 m rises use 0.30 m treads. The sidewalk covers most of the lowest rise. The front lip projects 0.04 m beyond the landing. The bottom step stops 0.065 m before the mapped footway. |
+| Hedges | Two low green walls with a lighter clipped top approximate the front hedges. Their 1.45 m height, length and setback are estimates. The entry path stays open. |
+| Side walls and alley | Narrow side gaps limit the view. Bay spacing and pale returns follow the postcard loosely. The current north windows and the two rear service doors are estimated. |
+| Night | The references are daytime. The display windows use the shop setting, with a 0.20 lit share upstairs. The warm facade wash has strength 0.24. The letters glow at 1.0. No extra light sources. |

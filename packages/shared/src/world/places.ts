@@ -264,6 +264,7 @@ export const PLACES: readonly PlaceSpec[] = [
   { id: 'tiffeny', name: 'Miami: The Tiffeny, 801 Collins Avenue', ...mi(-44.7, -377.4), look: mi(-20.82, -392.64) },
   { id: 'essix-house', name: 'Miami: Essix House, 1001 Collins Avenue', ...mi(12.448, -669.037), look: mi(30.697, -665.55) },
   { id: 'kant', name: 'Miami: The Kant, 1131 Collins Avenue', ...mi(49.796, -864.549), look: mi(68.417, -860.981) },
+  { id: 'wobster', name: 'Miami: The Wobster, 1220 Collins Avenue', ...mi(80, -950), look: mi(41.4, -955) },
   { id: 'marlon', name: 'Miami: The Marlon, 1200 Collins Avenue', ...mi(76, -920), look: mi(36.91, -925.25) },
   { id: 'deacon', name: 'Miami: The Deacon, 720 Ocean Drive', ...mi(64, -270), look: mi(24.7, -277.2) },
   { id: 'watson-island', name: 'Miami: Watson Island', ...MIAMI_SPOTS.watsonIsland },

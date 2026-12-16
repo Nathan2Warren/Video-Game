@@ -83,6 +83,7 @@ export function load() {
     import('./record-tiffany').then((m) => m.hero),
     import('./record-victor').then((m) => m.hero),
     import('./record-waldorf-towers').then((m) => m.hero),
+    import('./record-webster').then((m) => m.hero),
     import('./record-winter-haven').then((m) => m.hero),
     import('./record-wolfsonian').then((m) => m.hero),
   ]);

@@ -2685,6 +2685,7 @@ No Miami-Dade County GIS geometry or county-derived values are used in these fil
 - **Essix House footprint via Overture, facade design estimated in game**: OpenStreetMap contributors. ODbL 1.0, https://www.openstreetmap.org/way/435747736. Files: `facades/essex-house.json`.
 - **The Kant footprint via Overture, facade design estimated in game**: OpenStreetMap contributors. ODbL 1.0, https://www.openstreetmap.org/way/640953799. Files: `facades/kent.json`.
 - **The Marlon footprint via Overture, facade design estimated in game**: OpenStreetMap contributors. ODbL 1.0, https://www.openstreetmap.org/way/255402268. Files: `facades/marlin.json`.
+- **The Wobster footprint via Overture, facade design estimated in game**: OpenStreetMap contributors. ODbL 1.0, https://www.openstreetmap.org/way/255402013. Files: `facades/webster.json`.
 
 ## Casa Casualina courtyard and garden
 
