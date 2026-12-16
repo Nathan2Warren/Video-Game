@@ -137,7 +137,7 @@ describe('Bayfront Park walkable geometry', () => {
       // In particular the convex bank at the fountain, the flare behind the
       // north kiosks, and the dip south of the skyline arrival.
       let clearance = Infinity, step = 0;
-      for (const z of [-141, -105, -48, -33, 36, 44, 56, 70.6, 75.5, 84, 98, 110, 180, 205, 231]) {
+      for (const z of [-141, -105, -48, -33, 36, 44, 56, 70.6, 75.5, 84, 98, 110, 180, 205, 231, 244, 246, 248, 249]) {
         const i = BAYWALK.findIndex((p) => p[1] >= z);
         const [x, a] = BAYWALK[i - 1]!, [u, c] = BAYWALK[i]!;
         const bank = x + (u - x) * (z - a) / (c - a);
@@ -147,6 +147,7 @@ describe('Bayfront Park walkable geometry', () => {
           const hit = world.surfaceRay(p.x, 1.8, p.z, 0, -1, 0, 3)!;
           const gap = 1.8 - hit.t - b.ground(bank - d, z);
           clearance = Math.min(clearance, gap);
+          if (z === 249 && d >= 1.5) expect(gap).toBeLessThan(0.16);
           if (d === end) step = Math.max(step, gap);
         }
       }
@@ -157,6 +158,12 @@ describe('Bayfront Park walkable geometry', () => {
       // fountain. Every corner of every bench shoe must meet solid paving.
       const visual = new BayfrontBuilder(data, field, true);
       buildPark(visual);
+      // The last lamp stands on the raised curb beside the descending path.
+      const [lampX, lampY, lampZ] = visual.lamps.at(-1)!;
+      for (const dx of [-0.105, 0.105]) for (const dz of [-0.105, 0.105]) {
+        const hit = world.surfaceRay(lampX + dx, 2, lampZ + dz, 0, -1, 0, 2)!;
+        expect(2 - hit.t).toBeCloseTo(lampY, 3);
+      }
       const corners = new Map<string, { x: number; z: number; top: number; bottom: number }>();
       for (const { colors, xyz } of visual.batches.values()) {
         for (let i = 0; i < colors.length; i++) {
@@ -206,20 +213,37 @@ describe('Bayfront Park walkable geometry', () => {
       if (t === undefined) throw new Error('Missing deck at ' + [x, z]);
       return from - t;
     };
+    const [lastX, lastZ] = BAYWALK.at(-1)!;
     for (let i = 1; i < BAYWALK.length; i++) {
       const [x, z] = BAYWALK[i - 1]!,
         [u, v] = BAYWALK[i]!;
       const n = Math.ceil(Math.hypot(u - x, v - z) / 2);
-      for (let j = 0; j < n; j++)
-        expect(
-          Math.abs(down(x + ((u - x) * j) / n - walkWidth(z + ((v - z) * j) / n) + 2.5, z + ((v - z) * j) / n) - navd88ToGameY(1.34))
-        ).toBeLessThan(0.1);
+      // On the flat fixture the last six metres descend from the seawall
+      // to the paving just above zero.
+      for (let j = 0; j < n; j++) {
+        const at = z + ((v - z) * j) / n;
+        const height = down(x + ((u - x) * j) / n - walkWidth(at) + 2.5, at);
+        const remaining = Math.min(1, (lastZ - at) / 6);
+        const target = 0.12 + (navd88ToGameY(1.34) - 0.12) * remaining;
+        expect(Math.abs(height - target)).toBeLessThan(0.1);
+      }
     }
+    // Sample just inside the last face to avoid rounding off the mesh.
+    expect(down(lastX - 2.65, lastZ - 0.04)).toBeCloseTo(0.12, 2);
     for (const line of Object.values(PARK_PIERS))
       for (let i = 1; i < line.length; i++) {
         const [x, z] = line[i - 1]!,
           [u, v] = line[i]!;
         expect(down((x + u) / 2, (z + v) / 2)).toBeGreaterThan(0.6);
+        // Follow the outside lane around the bend as well. Two square-cut
+        // spans alone leave the outer quarter of each turn over open water.
+        const next = line[i + 1];
+        if (next) {
+          const a = 0.9 / Math.hypot(u - x, v - z);
+          const b = 0.9 / Math.hypot(u - next[0], v - next[1]);
+          const corner = down(u + (u - x) * a + (u - next[0]) * b, v + (v - z) * a + (v - next[1]) * b);
+          expect(corner).toBeCloseTo(down(u - (u - x) * a, v - (v - z) * a), 1);
+        }
       }
     for (const [x, z, end] of [
       [-5555, -81, -5320],

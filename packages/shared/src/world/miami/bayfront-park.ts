@@ -153,18 +153,27 @@ export const walkWidth = (z: number) => 5 + 7 * Math.min(1, Math.max(0, (-90 - z
 // Only the coping follows the seawall datum. The plaza behind it rises
 // toward Pepper Fountain, then dips again south of the bend. Sample both
 // sides of the border and the middle of the approach on each paving joint.
-function walkSection(b: BayfrontBuilder, [x, z]: Plan) {
+function walkSection(b: BayfrontBuilder, [x, z]: Plan, descent = 0) {
   const y = crest(z);
   const w = walkWidth(z);
-  const land = (d: number, floor: number, lift = 0.13): Point3 =>
-    [x - d, Math.max(floor, b.ground(x - d, z) + lift), z];
+  const land = (d: number, floor: number, lift = 0.13): Point3 => {
+    const ground = b.ground(x - d, z) + lift;
+    const top = Math.max(floor, ground);
+    return [x - d, top + (ground - top) * descent, z];
+  };
   const coping: Point3 = [x - 0.6, y, z];
+  // South of the last pier the river path (w50433794) is lower than the
+  // promenade. Ease the paving down to grade, leaving the seawall level.
   const border = land(w, y);
-  const shoulder = land(w + 0.35, y);
+  // The bank dips under the inland half of the landing. Taper the overlay
+  // from 13 to 9 cm so there is no high lip at that low point.
+  const lift = 0.13 - 0.04 * descent;
+  const shoulder = land(w + 0.35, y, lift);
   const edge = land(w + 4, -Infinity, 0.1);
-  const mid = land(w + (0.35 + 4) / 2, (shoulder[1] + edge[1]) / 2);
+  const mid = land(w + (0.35 + 4) / 2, (shoulder[1] + edge[1]) / 2, lift);
   const foot: Point3 = [edge[0], edge[1] - 0.22, z];
-  return { coping, border, shoulder, mid, edge, foot };
+  const ramp = descent > 0 ? land(1.2, y, 0.11) : undefined;
+  return { coping, ramp, border, shoulder, mid, edge, foot };
 }
 
 // The thin joint follows the same crossfall as the panel.
@@ -179,6 +188,7 @@ function baywalk(b: BayfrontBuilder): void {
     if (b.visual) b.walkPanels.push([left, nextLeft, nextRight, right]);
   };
   const seaward = ([x, y, z]: Point3): Point3 => [x + 1.22, y, z];
+  const inset = ([x, y, z]: Point3, d: number): Point3 => [x - d, y, z];
   let distance = 0, lamp = 0;
   let row = walkSection(b, BAYWALK[0]!);
   for (let i = 1; i < BAYWALK.length; i++) {
@@ -197,8 +207,19 @@ function baywalk(b: BayfrontBuilder): void {
     const len = Math.hypot(a[0] - end[0], a[1] - end[1]);
     const panels = Math.ceil(len / 2);
     for (let j = 1; j <= panels; j++) {
-      const next = walkSection(b, along(a, end, j / panels));
-      panel(row.border, next.border, next.coping, row.coping, 0xd2c3ae);
+      // Only the last three panels (~5.9 m) descend. A narrow raised strip
+      // under the final lamp keeps its base flush with the coping.
+      const descent = i === BAYWALK.length - 1 ? Math.max(0, 1 - (panels - j) / 3) : 0;
+      const next = walkSection(b, along(a, end, j / panels), descent);
+      let path = row.coping;
+      const nextPath = next.ramp ?? next.coping;
+      if (next.ramp) {
+        path = row.ramp ?? inset(row.coping, 0.6);
+        const curb = inset(row.coping, 0.45), nextCurb = inset(next.coping, 0.45);
+        panel(curb, nextCurb, next.coping, row.coping, 0xd2c3ae);
+        panel(path, nextPath, nextCurb, curb, 0x926747);
+      }
+      panel(row.border, next.border, nextPath, path, 0xd2c3ae);
       panel(row.shoulder, next.shoulder, next.border, row.border, 0x9f7658);
       panel(row.mid, next.mid, next.shoulder, row.shoulder, concrete);
       panel(row.edge, next.edge, next.mid, row.mid, concrete);
@@ -208,7 +229,7 @@ function baywalk(b: BayfrontBuilder): void {
         b.walkPanels.push([row.coping, next.coping, seaward(next.coping), seaward(row.coping)]);
         b.quad(row.foot, next.foot, next.edge, row.edge, 0x998471, false);
         b.quad(
-          joint(row.coping, next.coping, 0), joint(row.coping, next.coping, 0.018),
+          joint(path, nextPath, 0), joint(path, nextPath, 0.018),
           joint(row.border, next.border, 0.018), joint(row.border, next.border, 0),
           0x92836d, false
         );
@@ -234,6 +255,16 @@ function baywalk(b: BayfrontBuilder): void {
       if (!b.visual) b.box(x - 0.86, crest(z) + 1.5, z, 0.14, 3, 0.14, 0, iron, true);
     }
     distance += len;
+  }
+  // Close the exposed end below the paving without putting a vertical
+  // collider across the route back from the river.
+  if (b.visual && row.ramp) {
+    const rim = [row.edge, row.mid, row.shoulder, row.border, row.ramp, inset(row.coping, 0.45), row.coping, seaward(row.coping)];
+    const foot = ([x, , z]: Point3): Point3 => [x, row.coping[1] - 1, z];
+    for (let i = 1; i < rim.length; i++) {
+      const left = rim[i - 1]!, right = rim[i]!;
+      b.quad(left, foot(left), foot(right), right, 0x998471, false);
+    }
   }
 }
 
@@ -304,6 +335,18 @@ function pierEnd(p: Plan, other: Plan): Plan {
   return a < 0 && b > 0 ? along(p, other, -a / (b - a)) : p;
 }
 
+// The centre lines meet at the ends of two square-cut beams. Fill the
+// outside of the turn up to the intersection of their outer edges.
+function pierCorner(b: BayfrontBuilder, p: Plan, next: Plan, yaw: number, half: number, y: number): void {
+  const turn = Math.atan2(next[1] - p[1], next[0] - p[0]);
+  const side = half * Math.sign(Math.sin(turn - yaw));
+  const edge = (angle: number): Plan => [p[0] + side * Math.sin(angle), p[1] - side * Math.cos(angle)];
+  const a = edge(yaw), c = edge(turn);
+  const run = Math.abs(side * Math.tan((turn - yaw) / 2));
+  const corner: Plan = [a[0] + run * Math.cos(yaw), a[1] + run * Math.sin(yaw)];
+  b.slab([p, a, corner, c], y - 0.3, y + 0.022, 0xb89572);
+}
+
 function piers(b: BayfrontBuilder): void {
   pierShelters(b);
   // Short approach to the existing w484563418 deck, just above its lip.
@@ -323,6 +366,8 @@ function piers(b: BayfrontBuilder): void {
       b.finish = 'timber';
       const width = 2.6;
       b.beam(a, end, y - 0.15, 0.3, width, 0x9c7d62);
+      const next = path[i + 1];
+      if (next) pierCorner(b, end, next, yaw, width / 2, y);
       for (let j = 0, n = Math.ceil(length / 5); j <= n; j++) {
         const [x, z] = along(a, end, j / n);
         for (const sign of [-1, 1])

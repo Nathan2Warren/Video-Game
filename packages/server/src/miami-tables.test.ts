@@ -4,7 +4,7 @@ import { join, resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { initPhysics, miamiGroundY, miamiToWorld, resolvePlace, TICK_DT, tileAt, tileKey, tileOf, MIAMI_TILE } from '@game/shared';
 import { shippedGround } from '../../shared/src/world/miami/shipped-ground.fixture';
-import { PEPPER } from '@game/shared/miami-bayfront';
+import { BAYWALK, PEPPER } from '@game/shared/miami-bayfront';
 import { buildMiamiTables } from '../../../tools/assets/src/miami/build';
 import { MiamiTables, miamiTablesDir } from './miami-tables';
 import { Room } from './room';
@@ -160,6 +160,29 @@ describe('Miami data tables on the server (#1551)', () => {
         expect(pos.y).toBeCloseTo(0.75, 1);
       }
       expect(Math.hypot(pos.x - start.x - dx * 10, pos.z - start.z - dz * 10)).toBeLessThan(0.1);
+    } finally {
+      room.dispose();
+    }
+  });
+
+  it('walks back onto the south end of the Baywalk from the lower river path', async () => {
+    const room = new Room(undefined, { ...quiet, miamiTables: new MiamiTables(assets) });
+    try {
+      const landing = miamiToWorld(...BAYWALK.at(-1)!);
+      for (const inland of [1.95, 2.65, 3.45]) {
+        const link = [landing.x - inland, landing.z + 3].join(',');
+        await room.prepareStart(link);
+        const start = room.startAt(link)!;
+        expect(start).toMatchObject({ exact: true, sea: false });
+        const player = room.addPlayer(start);
+        let pos: { y: number; z: number } = start;
+        for (const direction of [-1, 1]) {
+          for (let i = 0; i < 90; i++) pos = room.sim.physics.moveCharacter(player.id, 0, direction * 0.1);
+          const end = direction < 0 ? start.z - 9 : start.z;
+          expect(Math.abs(pos.z - end), `lane ${inland} m from the wall`).toBeLessThan(0.12);
+        }
+        room.removePlayer(player.id);
+      }
     } finally {
       room.dispose();
     }

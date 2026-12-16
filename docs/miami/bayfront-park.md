@@ -29,7 +29,11 @@ Open `?at=bayfront-skyline&time=14` or `?at=bayfront-skyline&time=22` on a build
 
 Open `?at=bayfront-river&time=14` or `?at=bayfront-river&time=22` on a fresh join. The outer corner of the northern pier loop (OSM w301237011) looks south along the deck toward the Riverwalk marker at the river mouth. The water is on the left and the park is on the right. One Miami and the Southeast Financial Center frame the central view. From the southern landings the nearest hotel blocks this angle.
 
-Walk forward 10 m, then turn right at the bend to return to the promenade. The existing `?at=miami-river` starts on the opposite bank in Brickell.
+Walk forward 10 m, then turn right at the bend to return to the promenade. At each of the five bends a timber corner fills the gap between the ends of adjacent spans. When sprinting, start turning about 2 m early or ease off before the bend. Momentum can carry you into the water if you wait until the edge. The existing `?at=miami-river` starts on the opposite bank in Brickell.
+
+For the southern exit, start at `?at=-824,-7958,3.14159`. Walk south about 25 m past the last lamp, then turn around and walk back into the park. The last three paving panels slope down over 5.9 m to the lower waterfront path (OSM w50433794). The narrow strip under the lamp stays level with the seawall.
+
+To reach the north bank, keep the bay on your left, follow the waterfront around the hotel and take the short jog toward the water onto w995059088. The route from the northern pier via the south gate to the end of that path is about 986 m each way. The inland alternative (w1225121659) intersects the solid hotel footprint dt-w463472237. Stay on the park side of the projecting corner until you clear it to the west.
 
 ## Ground on first arrival
 
