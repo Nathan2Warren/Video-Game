@@ -97,7 +97,11 @@ export const HERO_FLOOR_MAX = 1.5;
 export function heroFloors(solids: readonly HeroSolid[]): ZoneFloor[] {
   const out: ZoneFloor[] = [];
   for (const s of solids) {
-    if (s.y0 > HERO_FOOT + 0.01 || s.y1 > HERO_FLOOR_MAX || s.y1 <= 0) continue;
+    // A pool deck can sit well above the lowest corner of a long hotel
+    // and still be a single step above the adjacent garden. Its cutout and
+    // basin both need landing surfaces when jumping from the high side.
+    const court = s.kind === 'pool' || (s.kind === 'deck' && s.rings.length > 1);
+    if (s.y0 > HERO_FOOT + 0.01 || (!court && s.y1 > HERO_FLOOR_MAX) || s.y1 <= 0) continue;
     let [west, east, north, south] = [Infinity, -Infinity, Infinity, -Infinity];
     for (const [x, z] of s.rings[0]!) [west, east, north, south] = [Math.min(west, x), Math.max(east, x), Math.min(north, z), Math.max(south, z)];
     out.push({ rings: s.rings, top: s.y1, west, east, north, south });

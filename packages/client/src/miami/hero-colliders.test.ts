@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { facadeLayout, heroColliderMesh, HERO_POOL_STEP, heroColliders, insideRing, layoutRing, placeFacade, placeFootprint, recordRoofM, type FacadeShape, type HeroSolidKind } from '@game/shared/miami-heroes';
+import { facadeLayout, heroColliderMesh, heroFloors, HERO_POOL_STEP, heroColliders, insideRing, layoutRing, placeFacade, placeFootprint, recordRoofM, type FacadeShape, type HeroSolidKind } from '@game/shared/miami-heroes';
 import { buildDeco, type DecoSlot } from './deco-kit';
 import { loadFacadeRecords, loadHeroFootprints, type HeroFootprint } from './deco-heroes-view';
 import sample from './__fixtures__/deco-sample.json';
@@ -162,6 +162,38 @@ describe("Miami's hero colliders match what is drawn (issue #1573)", () => {
   // The kit's fixture: every feature type on the Cardozo's footprint, with what the shipped records don't have yet (a
   // projecting corner bay, a fin standing on a proud bay, a raised bay's extra storey, a bulkhead stood at a point).
   const fixture = placeFacade(sample as unknown as FacadeShape);
+  it.each([false, true])('keeps coping out of the water at a concave return (reverse %s)', (reverse) => {
+    const fp = footprints.get(fixture.buildingId)!;
+    const x = Math.max(...fp.outline.map(([u]) => u)) + 12, z = fp.outline[0]![1];
+    const at = (u: number, v: number): [number, number] => [x + u, z + v];
+    const ring = [at(0, 0), at(8, 0), at(8, 2), at(2, 2), at(2, 8), at(0, 8)];
+    const court: FacadeShape = { ...fixture, site: [
+      { type: 'deck', outline: [at(-2, -2), at(10, -2), at(10, 10), at(-2, 10)], h: 1.27 },
+      { type: 'pool', outline: reverse ? ring.reverse() : ring },
+    ] };
+    const tile = drawn(court, fp.outline);
+    expect(tile.top(...at(1.85, 5), 2)).toBeCloseTo(1, 3);
+    expect(tile.top(...at(2.15, 5), 2)).toBeCloseTo(1.32, 3);
+  });
+
+  it.each([1.27, 1.33, 2.04])('matches the tile and landing heights on a %s m raised pool court', (h) => {
+    const fp = footprints.get(fixture.buildingId)!;
+    const x = Math.max(...fp.outline.map(([u]) => u)) + 12, z = fp.outline[0]![1];
+    const box = (r: number): [number, number][] => [[x - r, z - r], [x + r, z - r], [x + r, z + r], [x - r, z + r]];
+    const raised: FacadeShape = { ...fixture, site: [
+      { type: 'deck', outline: box(5), h },
+      { type: 'pool', outline: box(3) },
+    ] };
+    const surface = drawn(raised, fp.outline);
+    const court = heroColliders(raised, fp).filter((s) => s.kind === 'deck' || s.kind === 'pool');
+    const floors = heroFloors(court);
+    expect(floors).toHaveLength(2);
+    expect(surface.top(x, z, h + 1)).toBeCloseTo(h - HERO_POOL_STEP, 3);
+    expect(surface.top(x + 4, z, h + 1)).toBeCloseTo(h, 3);
+    expect(floors.map((f) => f.top)).toEqual([h, h - HERO_POOL_STEP]);
+    expect(court[0]!.rings).toHaveLength(2);
+  });
+
   it('the kit fixture: the same grid of rays, over every feature type', async () => {
     const fp = footprints.get(fixture.buildingId)!;
     const c = await compare(fixture, fp);

@@ -12,6 +12,7 @@ import {
   facadeLayout,
   faceFrames,
   finBase,
+  HERO_POOL_STEP,
   insetLayoutRing,
   layoutBays,
   layoutCornerFill,
@@ -2384,22 +2385,23 @@ class HeroBuild {
         const rim = deck ? (deck.h ?? 0.3) : 0.5;
         const coping = this.col(it.coping, 'trim');
         const tile = lin('#7fc4d2');
-        const floor = this.r.villa ? rim - 0.26 : Math.max(0.04, rim - 1.3);
+        // A raised court sits above sloping terrain. Draw its tiled bottom at the
+        // same shallow depth as its walkable floor so ground cannot cover it.
+        const floor = this.r.villa ? rim - 0.26 : rim > 0.5 ? rim - HERO_POOL_STEP : 0.04;
         const water = rim - 0.14;
         // Shallow water over lit inlay transmits more of the colour beneath it.
         const density: Rgb = this.r.villa ? [0.47, 0.47, 0.47] : [1, 1, 1];
         const ring = it.outline;
         const m = ring.length;
-        const cx = centroid(ring);
+        const reverse = outlineArea(ring) < 0;
         for (let i = 0; i < m; i++) {
           const a = ring[i]!;
           const c = ring[(i + 1) % m]!;
-          // Inner wall faces the pool's centre.
-          const mx = (a[0] + c[0]) / 2;
-          const mz = (a[1] + c[1]) / 2;
+          // The centroid can lie outside a concave pool. Use winding so
+          // even a re-entrant edge carries its coping on the dry side.
           let nx = -(c[1] - a[1]);
           let nz = c[0] - a[0];
-          if (nx * (cx[0] - mx) + nz * (cx[1] - mz) < 0) {
+          if (reverse) {
             nx = -nx;
             nz = -nz;
           }
