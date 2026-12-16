@@ -33,7 +33,9 @@ Walk forward 10 m, then turn right at the bend to return to the promenade. At ea
 
 For the southern exit, start at `?at=-824,-7958,3.14159`. Walk south about 25 m past the last lamp, then turn around and walk back into the park. The last three paving panels slope down over 5.9 m to the lower waterfront path (OSM w50433794). The narrow strip under the lamp stays level with the seawall.
 
-To reach the north bank, keep the bay on your left, follow the waterfront around the hotel and take the short jog toward the water onto w995059088. The route from the northern pier via the south gate to the end of that path is about 986 m each way. The inland alternative (w1225121659) intersects the solid hotel footprint dt-w463472237. Stay on the park side of the projecting corner until you clear it to the west.
+To reach the north bank, keep the bay on your left, follow the waterfront around the hotel and take the short jog toward the water onto w995059088. The route from the northern pier via the south gate to the end of that path is about 986 m each way.
+
+The inland route via Chopin Plaza is about 1.03 km each way. At the south exit turn right, follow the path along the park side of the hotel, then turn left around its western end. Both walks meet at the same jog toward the river. For a shorter check, start at `?at=-844,-7937.5,1.57` and follow the paving west past the projecting corner.
 
 ## Ground on first arrival
 

@@ -5,7 +5,7 @@ import { inflateRawSync } from 'node:zlib';
 import { resolve } from 'node:path';
 import { aimHeight, CITY_WITH_BASE, miamiBaseY, miamiGroundY, miamiToWorld, resolvePlace, SHOULDER_OFFSET } from '@game/shared';
 import { MIAMI_BLOCKOUT_DATA } from '@game/shared/miami-blockout';
-import { decodeBlockout, prismRings } from '@game/shared/miami-blockout-code';
+import { blockoutBuildingAt, decodeBlockout, prismRings } from '@game/shared/miami-blockout-code';
 import { MIAMI_LAMP_SPECS, MIAMI_MAP_USES, readMiamiMap, readMiamiTable } from '@game/shared/miami-tables';
 import { BASIN_RADIUS, BayfrontBuilder, buildPark, PEPPER, PEPPER_APRON_RADIUS, TORCH, TORCH_FLAME_HEIGHT } from '@game/shared/miami-bayfront';
 import { MIAMI_TABLES } from '../../../../tools/assets/src/miami/registry';
@@ -14,10 +14,41 @@ import { shippedGround } from '../../../shared/src/world/miami/shipped-ground.fi
 import { bayfrontGeometry, baywalkPools, parkPaving } from './bayfront-park-view';
 import { baywalkLightCentres, baywalkLightGeometry, baywalkLights } from './baywalk-lights';
 import { pepperColours, pepperFans } from './pepper-fountain';
+import { curvedRows } from './smooth-outline';
 import { ZOOM_RANGES } from '../camera-zoom';
 import { orbitPosition } from '../orbit-camera';
 
 describe('Bayfront drawing', () => {
+  it('keeps the full Chopin Plaza footpath clear of the hotel on the way to the river', () => {
+    const d = decodeBlockout(MIAMI_BLOCKOUT_DATA);
+    // Identify w1225121659 by the two retained points either side of the
+    // hotel. Test the rendered curves, including the long runs between bends.
+    const at = (x: number, z: number) => {
+      const p = miamiToWorld(x, z);
+      return d.streetXz.findIndex((u, i) => i % 2 === 0 && Math.hypot(u - p.x, d.streetXz[i + 1]! - p.z) < 0.08) / 2;
+    };
+    const west = at(-5467.87, 265.36), east = at(-5378.97, 252.04);
+    const s = d.streetStart.findIndex((i) => i > west) - 1;
+    expect(west).toBeGreaterThanOrEqual(0);
+    expect(east).toBeGreaterThan(west);
+    expect(east).toBeLessThan(d.streetStart[s + 1]!);
+    expect(d.streetKind[s]).toBe(1);
+    expect(d.streetWidth[s]).toBe(2.5);
+    const half = d.streetWidth[s]! / 2;
+    for (let p = west; p < east; p++) {
+      const rows = curvedRows(d.streetXz, p, d.streetStart[s]!, d.streetStart[s + 1]! - 1, half);
+      const centres = rows.map(([[x, z], [u, v]]) => [(x + u) / 2, (z + v) / 2] as const);
+      for (let i = 1; i < centres.length; i++) {
+        const [x, z] = centres[i - 1]!, [u, v] = centres[i]!;
+        const n = Math.max(1, Math.ceil(Math.hypot(u - x, v - z)));
+        for (let j = 0; j <= n; j++) {
+          const b = blockoutBuildingAt(d, x + (u - x) * j / n, z + (v - z) * j / n, half + 0.5);
+          expect(b, d.ids[b]).toBe(-1);
+        }
+      }
+    }
+  });
+
   it.each([[1024, 576], [640, 480]])('frames the fountain and keeps the five roofs clear of the minimap at %i × %i', (width, height) => {
     const field = shippedGround(resolve(import.meta.dirname, '../../../../assets/miami/ground'));
     const { x, z, yaw, pitch } = resolvePlace(CITY_WITH_BASE, 'bayfront-skyline')!;
@@ -145,6 +176,13 @@ describe('Bayfront drawing', () => {
     const p = g.getAttribute('position'),
       index = g.index!;
     let area = 0;
+    // The offset plaza used to show through this stretch of the raised
+    // brown border when viewed from above the south pier.
+    const border = miamiToWorld(-5325.9, 240);
+    const rays = Array.from({ length: 15 }, (_, i) => new Ray(
+      new Vector3(border.x, 5, border.z - 8 + i), new Vector3(0, -1, 0)
+    ));
+    const hit = new Vector3();
     const west = miamiToWorld(-5680, -547),
       east = miamiToWorld(-5190, 258);
     for (let i = 0; i < index.count; i += 3) {
@@ -157,9 +195,12 @@ describe('Bayfront drawing', () => {
       const twice = (p.getZ(b) - z) * (p.getX(c) - x) - (p.getX(b) - x) * (p.getZ(c) - z);
       expect(twice).toBeGreaterThanOrEqual(0);
       area += twice / 2;
+      const tri = new Triangle().setFromAttributeAndIndices(p, a, b, c);
+      expect(rays.some((ray) => ray.intersectTriangle(tri.a, tri.b, tri.c, false, hit))).toBe(false);
     }
     // r10091151 exterior less 18 holes, plus w730272244 and w730272243.
-    expect(Math.abs(area - (67662.885 - 41473.044 + 141.518 + 60.214))).toBeLessThan(1);
+    // The overlap with the south deck measures 272.378 m² on the source polygons.
+    expect(Math.abs(area + 272.378 - (67662.885 - 41473.044 + 141.518 + 60.214))).toBeLessThan(1);
     g.dispose();
   });
 

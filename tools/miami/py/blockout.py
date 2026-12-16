@@ -142,6 +142,21 @@ class Stream:
         return base64.b64encode(bytes(self.buf)).decode("ascii")
 
 
+def street_points(item):
+    """Route the Bayfront footway around the game's solid hotel at Chopin Plaza."""
+    points = item["points"]
+    if item.get("osm") != "w1225121659":
+        return points
+    # Nearly 39 m of the mapped walk runs inside dt-w463472237. Keep both
+    # approaches and take the 2.5 m path around the park side of the podium.
+    # Anchor the detour to the source vertices so a new trace can't silently
+    # move it onto another stretch of the walk.
+    west = points.index(list(frame.placed_pair(-5467.87, 265.36)))
+    east = points.index(list(frame.placed_pair(-5378.97, 252.04)), west + 1)
+    detour = [(-5447, 264), (-5434, 248.5), (-5396, 246.9), (-5391, 248.5)]
+    return points[:west + 1] + [frame.placed_pair(x, z) for x, z in detour] + points[east:]
+
+
 def qring(coords, closed=True):
     """Coordinates to decimetres, repeats (and the closing point) dropped."""
     q = []
@@ -410,7 +425,7 @@ def main(check: bool = False) -> int:
         if it.get("level") not in (None, 0):
             cut["level"] += 1
             continue
-        line = LineString(it["points"])
+        line = LineString(street_points(it))
         if line.length < MIN_LINE:
             continue
         # The fractions along the line that are on the ground (not a bridge's or a tunnel's).

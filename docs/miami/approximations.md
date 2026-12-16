@@ -3031,6 +3031,10 @@ At night, the coping and approach pick up the changing colour of the outer jets.
 
 The [baywalk](bayfront-park.md) keeps the estimated crest at the water. The plaza rises above that line near the fountain. Paving panels at most 2 m long follow the DEM toward the park, with a 0.35 m border and a 4 m transition measured from its outer edge. Estimated allowances of 0.13 m over the ground at the border and 0.10 m at the inland edge keep the slabs above the underlying plaza. These construction details are visual estimates.
 
+### Chopin Plaza footpath
+
+About 39 m of the centre line of OSM w1225121659 passes through the game's solid hotel podium dt-w463472237. The [Bayfront route](bayfront-park.md) uses an estimated alternative on the park side of that corner. The blockout generator keeps the 2.5 m width and both approaches and replaces only the bend between packet-local (−5467.87, 265.36) and (−5378.97, 252.04). The source map and building outlines are unchanged.
+
 ### Torch of Friendship
 
 The [State Archives of Florida](https://floridamemory.com/items/show/87557) record an 18 ft obelisk and a curved wall 40 ft long and 8 ft high. The game keeps the column at 5.49 m, the wall at 2.44 m and its existing twelve straight sections spanning 12 m. The [Smithsonian survey](https://www.si.edu/es/object/torch-friendship-sculpture%3Asiris_ari_302196) identifies concrete, coral stone and bronze and describes a conical torch above the column. The bronze cup widens to an estimated 0.55 m radius beneath the flame at 6.10 m. The seven stone courses and warm light fading down the shaft are estimates. The game keeps the flame lit.
