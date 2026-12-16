@@ -146,7 +146,10 @@ export const PLACES: readonly PlaceSpec[] = [
   // MI3's true-scale blockout (every building as plain massing at its real height; docs/MIAMI-ISLAND.md phase MI3).
   // Ocean Drive at 8th Street, on the Lummus Park side, looking north up the drive past the hotels.
   { id: 'ocean-drive', name: 'Miami: Ocean Drive at 8th Street', ...MIAMI_SPOTS.oceanDrive, look: mi(103, -500) },
-  // Lummus Park's lawn between Ocean Drive and the beach, facing the hotels across the drive (the lawn in front).
+  // Stand on the sideline or on the open sand facing the gym racks, clear of fixtures.
+  { id: 'beach-volleyball', name: 'Miami: Lummus Park volleyball courts', ...mi(137.93, -302.79), look: MIAMI_SPOTS.beachVolleyball },
+  { id: 'muscle-beach', name: 'Miami: Muscle Beach at 9th Street', ...mi(136.32, -467.88), look: mi(146, -469.54) },
+  // Lummus Park's lawn between Ocean Drive and the beach, facing the hotels across the drive.
   { id: 'lummus-park', name: 'Miami: Lummus Park lawn', ...MIAMI_SPOTS.lummusPark, look: mi(40, -555) },
   // Miami Beach Marina (#1510, world/miami/marina.ts): on the bay walk at the head of a dock off Alton Road, looking
   // down the dock past its finger slips and moored boats to the basin.

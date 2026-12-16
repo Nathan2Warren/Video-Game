@@ -10,6 +10,9 @@ export const MIAMI_SPOTS = {
   oceanDrive: at(80, -335),
   /** Lummus Park's lawn between Ocean Drive and the beach, at 10th Street (25.7795 N, 80.1307 W). */
   lummusPark: at(145, -540),
+  /** Centre of pitch w313194239 and the 9th Street fitness area, respectively. */
+  beachVolleyball: at(132.12, -305.30),
+  muscleBeach: at(143.1, -454.2),
   /** The Riverwalk on the Miami River's south (Brickell) bank by its mouth, at the wall (about 25.7697 N, 80.1888 W). */
   miamiRiver: at(-5700, 584),
   /** Brickell Avenue at SE 8th Street (25.7661 N, 80.1909 W). */

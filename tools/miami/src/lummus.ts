@@ -69,6 +69,9 @@ export function formatLummus(d: LummusDressing): string {
 import type { LummusDressing } from './lummus';
 
 export const LUMMUS_DRESSING: Readonly<LummusDressing> = {
+  park: [
+    ${d.park.map(([x, z]) => `[${x}, ${z}]`).join(',\n    ')},
+  ],
   tufts: [
 ${rows(d.tufts, 4)}
   ],

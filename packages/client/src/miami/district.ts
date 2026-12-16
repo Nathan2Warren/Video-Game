@@ -135,7 +135,7 @@ export class District {
     this.lamps?.update(camera.position.x, camera.position.z);
     this.trees?.update(camera);
     this.stations?.update(camera.position);
-    this.lummus?.update(camera.position);
+    this.lummus?.update(camera.position, this.streets.trees);
     this.cafes?.update(camera.position);
   }
 

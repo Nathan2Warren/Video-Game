@@ -4,6 +4,9 @@ import { crossingBoxes, type MiamiCrossing } from './crossings';
 import { mooringPieces } from './harbour';
 import { marinaLayout } from './marina';
 import { stationPieces } from './stations';
+import { gymPieces, weightPieces } from './lummus-gym-physics';
+import { promenadePieces } from './lummus-promenade-physics';
+import { lummusWallPieces } from './lummus-wall';
 
 /**
  * Miami's crossings as the physics takes them (Physics.openZone): their collider pieces and roads. Its own module, with
@@ -89,7 +92,12 @@ const ZONE_CROSSINGS = new WeakMap<readonly MiamiCrossing[], ZoneCrossings>();
 export function zoneCrossings(crossings: readonly MiamiCrossing[]): ZoneCrossings {
   let z = ZONE_CROSSINGS.get(crossings);
   // With them every mooring's docks, fingers, gangways and pier decks (marina.ts, harbour.ts) and the beach's lifeguard
-  // stations (stations.ts), loaded and freed per tile.
-  if (!z) ZONE_CROSSINGS.set(crossings, (z = { pieces: [...crossingPieces(crossings), ...mooringPieces(), ...stationPieces()], viaducts: crossings.map((m) => m.viaduct), ladders: marinaLayout().ladders }));
+  // stations and park facilities, loaded and freed per tile.
+  if (!z) {
+    const pieces = [...crossingPieces(crossings), ...mooringPieces(), ...stationPieces(),
+      ...promenadePieces(), ...gymPieces(), ...weightPieces(), ...lummusWallPieces()];
+    z = { pieces, viaducts: crossings.map((m) => m.viaduct), ladders: marinaLayout().ladders };
+    ZONE_CROSSINGS.set(crossings, z);
+  }
   return z;
 }

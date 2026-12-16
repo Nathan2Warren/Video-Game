@@ -7,6 +7,12 @@ import { canopy, grassTexture, lounger, paint } from '../beach-view';
 import type { QualityProfile } from '../quality';
 import { KIT_BUILDERS } from './furniture-kit';
 import { LummusRestrooms, parkEdging, parkKiosk } from './lummus-details';
+import type { MiamiTreeRecords } from '@game/shared/miami-tables';
+import { LummusCourts } from './lummus-courts';
+import { LummusPromenade } from './lummus-promenade';
+import type { AssetLibrary } from '../assets';
+import { LummusWeights } from './lummus-weights';
+import { LummusWall } from './lummus-wall';
 
 /**
  * Lummus Park's beach dressing (#1446): dune grass through the heath, an outdoor shower and low path lamps at every
@@ -42,9 +48,14 @@ export class LummusView {
 
   private restrooms: LummusRestrooms | null = null;
   private readonly edging: THREE.Mesh;
+  private readonly courts: LummusCourts;
+  private readonly promenade: LummusPromenade;
+  private readonly wall: LummusWall;
+  private readonly weights?: LummusWeights;
   private readonly range: number;
 
-  constructor(private readonly field: MiamiGroundField | null, profile: QualityProfile, data: Readonly<LummusDressing> = LUMMUS_DRESSING) {
+  constructor(private readonly field: MiamiGroundField | null, profile: QualityProfile,
+    data: Readonly<LummusDressing> = LUMMUS_DRESSING, assets?: AssetLibrary | null) {
     this.group.name = 'miami-lummus';
     const reach = REACH[profile.tier as keyof typeof REACH] ?? REACH.low;
     this.range = reach.fixtures * 1.5;
@@ -148,6 +159,14 @@ export class LummusView {
     this.edging.name = 'lummus-pavers';
     this.edging.receiveShadow = true;
     this.group.add(this.edging);
+    if (assets) {
+      this.weights = new LummusWeights(assets, field, profile);
+      this.group.add(this.weights.group);
+    }
+    this.courts = new LummusCourts(field, profile);
+    this.wall = new LummusWall(field, profile);
+    this.promenade = new LummusPromenade(field, profile, data.park);
+    this.group.add(this.courts.group, this.wall.group, this.promenade.group);
   }
 
   attachRestrooms(root: THREE.Group): void {
@@ -185,12 +204,17 @@ export class LummusView {
 
   setNight(value: number): void {
     this.night.value = value;
+    this.promenade.setNight(value);
   }
 
   /** Picks each part's instances within its reach of the camera, once it has moved REPICK metres. */
-  update(camera: THREE.Vector3): void {
+  update(camera: THREE.Vector3, trees?: MiamiTreeRecords): void {
     // A cut or streamed tile can change even when the camera has not moved.
     this.restrooms?.update(camera);
+    this.weights?.update(camera.x, camera.z);
+    this.courts.update(camera.x, camera.z);
+    this.wall.update(camera.x, camera.z);
+    this.promenade.update(camera.x, camera.z, trees);
     if (Math.hypot(camera.x - this.at.x, camera.z - this.at.y) < REPICK) return;
     this.at.set(camera.x, camera.z);
     const m = new THREE.Matrix4();
@@ -219,6 +243,11 @@ export class LummusView {
   }
 
   dispose(): void {
+    this.weights?.dispose();
+    this.courts.dispose();
+    this.wall.dispose();
+    this.promenade.dispose();
+    this.group.remove(this.courts.group, this.wall.group, this.promenade.group);
     this.restrooms?.dispose();
     this.edging.removeFromParent();
     for (const k of this.kinds) {

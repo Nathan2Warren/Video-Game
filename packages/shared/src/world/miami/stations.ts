@@ -218,7 +218,7 @@ export function hqBoxes(ground = miamiGroundY): number[] {
  * A piece each, in the tile it stands in (residency.ts), its boxes on the datum and lifted onto Miami's ground at its
  * centre as they're made (ZonePiece.lift), so one cached list serves every field.
  */
-function piecesOf(groups: readonly { x: number; z: number; boxes: number[] }[]): ZonePiece[] {
+export function beachColliderPieces(groups: readonly { x: number; z: number; boxes: number[] }[]): ZonePiece[] {
   return groups.map((g) => {
     const w = stationWorld(g);
     const { tx, tz } = tileAt(w.x, w.z);
@@ -239,6 +239,6 @@ const PIECES = new WeakMap<readonly MiamiStation[], readonly ZonePiece[]>();
 /** Every station's and the headquarters' collider pieces (a derived table of constant data, worked out once a process; Rapier copies what it's given). */
 export function stationPieces(stations: readonly MiamiStation[] = MIAMI_STATIONS): readonly ZonePiece[] {
   let pieces = PIECES.get(stations);
-  if (!pieces) PIECES.set(stations, (pieces = piecesOf([...stations.map((s) => ({ x: s.x, z: s.z, boxes: stationBoxes(s, datum) })), { x: OCEAN_RESCUE_HQ.x, z: OCEAN_RESCUE_HQ.z, boxes: hqBoxes(datum) }])));
+  if (!pieces) PIECES.set(stations, (pieces = beachColliderPieces([...stations.map((s) => ({ x: s.x, z: s.z, boxes: stationBoxes(s, datum) })), { x: OCEAN_RESCUE_HQ.x, z: OCEAN_RESCUE_HQ.z, boxes: hqBoxes(datum) }])));
   return pieces;
 }

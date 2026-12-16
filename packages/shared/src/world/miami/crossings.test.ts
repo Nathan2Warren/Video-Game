@@ -4,6 +4,9 @@ import { TICK_DT } from '../../constants';
 import { initPhysics, PhysicsWorld, zonePieces } from '../../physics';
 import { crossingPieces, zoneCrossings } from './crossings-physics';
 import { stationPieces } from './stations';
+import { gymPieces, weightPieces } from './lummus-gym-physics';
+import { promenadePieces } from './lummus-promenade-physics';
+import { lummusWallPieces } from './lummus-wall';
 import { Simulation } from '../../sim';
 import { CHEETAH, carSpec, createVehicle } from '../../vehicle';
 import { coastGrid } from '../coast-grid';
@@ -704,8 +707,9 @@ describe('Miami crossings in the zone (sliced fill)', () => {
     physics.openZone('miami', zoneCrossings(crossings()));
     // Take every tile, make nothing (a zero budget): all of them wait.
     physics.fillZone('miami', [], 0);
-    // With them every mooring's docks (marina.ts, harbour.ts) and the beach's lifeguard stations (stations.ts, #1447).
-    expect(physics.zonePending('miami')).toBe(ground.length + crossingPieces(crossings()).length + mooringPieces().length + stationPieces().length);
+    // Docks, rescue stations and park fixtures share this queue with the crossings.
+    const park = gymPieces().length + weightPieces().length + promenadePieces().length + lummusWallPieces().length;
+    expect(physics.zonePending('miami')).toBe(ground.length + crossingPieces(crossings()).length + mooringPieces().length + stationPieces().length + park);
     physics.freeZone('miami');
     physics.dispose();
   });

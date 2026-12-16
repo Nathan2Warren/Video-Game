@@ -245,6 +245,8 @@ export function mapPois(layout: BlockLayout): MapPoi[] {
   if (has(MIAMI_BEACH)) {
     out.push({ id: 'miami-south-beach', kind: PoiKind.Town, name: 'South Beach', note: 'Miami Beach: Art Deco hotels, the beach', ...S.southBeach });
     out.push({ id: 'miami-ocean-drive', kind: PoiKind.Town, name: 'Ocean Drive', note: 'the Deco hotels along Lummus Park', ...S.oceanDrive });
+    out.push({ id: 'miami-lummus-courts', kind: PoiKind.Court, name: 'Lummus Park volleyball courts', note: 'on the sand by 7th Street', ...S.beachVolleyball });
+    out.push({ id: 'miami-muscle-beach', kind: PoiKind.Park, name: 'Muscle Beach', note: 'outdoor gym at 9th Street', ...S.muscleBeach });
     out.push({ id: 'miami-lummus-park', kind: PoiKind.Park, name: 'Lummus Park', note: 'the lawn and palms between Ocean Drive and the beach', ...S.lummusPark });
   }
   if (has(DOWNTOWN_MIAMI)) {

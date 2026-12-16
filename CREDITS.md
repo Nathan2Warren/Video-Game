@@ -2722,3 +2722,18 @@ https://creativecommons.org/publicdomain/zero/1.0/
 For Ocean Drive, the canopy and struts fit the existing table pole. The host desk keeps the lectern's shelves,
 reading lip and front plate. The microphone, base weights and small hardware are omitted. The two chalkboard faces
 carry the game's own menu. The three resized models share one GLB with vertex colours and no external textures.
+
+## Muscle Beach strength equipment
+
+"Gym and Fitness Studio" by 3DAssets.dev
+https://3dassets.dev/packs/gym-and-fitness-studio
+CC0 1.0 Universal Public Domain Dedication
+https://creativecommons.org/publicdomain/zero/1.0/
+
+The pack lists the models as AI-generated. The source for `props/beach/muscle-beach` combines twelve
+version 1 GLBs. The power rack (33574), flat and incline benches (33575, 33577), dumbbell and
+rack (33560, 33561), loaded bar (33563), kettlebell and rack (33564, 33565), plate tree and stack
+(33566, 33567), battle ropes (33579) and medicine ball rack (33580) are available individually in
+the [pack manifest](https://3dassets.dev/api/v1/packs/gym-and-fitness-studio). Transforms are baked,
+the loose bar and dumbbell are resized, the spare plates are straightened, the press variant lowers
+the bar and hooks, and the materials are repainted as vertex colours.

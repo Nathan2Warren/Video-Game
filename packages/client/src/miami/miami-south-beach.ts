@@ -9,6 +9,7 @@ import { LincolnView } from './lincoln-view';
 import { HeroDistricts } from './hero-districts';
 import { StationsView } from './stations-view';
 import { RescueHqView } from './rescue-hq-view';
+import { WEIGHT_MODEL } from './lummus-weights';
 import { LummusView } from './lummus-view';
 import { OceanDriveStreetView } from './ocean-drive-street-view';
 import { SouthBeachCafesView } from './espanola-view';
@@ -16,7 +17,7 @@ import { OCEAN_DRIVE_CAFE_MODEL } from './ocean-drive-cafes-view';
 
 export const plan: DistrictPlan = {
   id: 'south-beach',
-  models: [LIFEGUARD_MODEL, 'boat-speedboat', 'boat-rib', OCEAN_DRIVE_CAFE_MODEL],
+  models: [LIFEGUARD_MODEL, WEIGHT_MODEL, 'boat-speedboat', 'boat-rib', OCEAN_DRIVE_CAFE_MODEL],
   *build(d) {
     d.addStreets();
     if (d.options.kit.deco) {
@@ -36,7 +37,7 @@ export const plan: DistrictPlan = {
     d.rescue = new RescueHqView(d.options.field);
     d.group.add(d.rescue.group);
     yield;
-    d.lummus = new LummusView(d.options.field, d.options.trees.profile);
+    d.lummus = new LummusView(d.options.field, d.options.trees.profile, undefined, d.options.assets);
     d.lummus.attachRestrooms(d.options.root);
     d.group.add(d.lummus.group);
     yield;

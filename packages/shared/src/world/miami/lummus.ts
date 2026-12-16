@@ -70,6 +70,8 @@ export const LUMMUS_DRESS = {
 export const LUMMUS_CANOPIES = [0x1d3c78, 0xf0c14a, 0x2b62b5, 0x2a8f8c] as const;
 
 export interface LummusDressing {
+  /** Park perimeter for filtering the district’s streamed trees. */
+  park: readonly LummusXZ[];
   /** Dune grass tufts: x, z, size, yaw. */
   tufts: number[];
   /** Concession sets (an umbrella between two loungers): x, z, yaw (as rotation.y: the loungers' feet, their +x, to the sea; side by side along z), colour index. */
@@ -85,7 +87,7 @@ export interface LummusDressing {
   bollards: number[];
 }
 
-function inRing(r: readonly LummusXZ[], x: number, z: number): boolean {
+export function inRing(r: readonly LummusXZ[], x: number, z: number): boolean {
   let inside = false;
   for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
     const [xi, zi] = r[i]!;
@@ -151,7 +153,7 @@ export function lummusDressing(input: LummusInput): LummusDressing {
     for (const p of paths) for (let i = 1; i < p.points.length; i++) best = Math.min(best, segDist(p.points[i - 1]![0], p.points[i - 1]![1], p.points[i]![0], p.points[i]![1], x, z) - p.widthM / 2);
     return best;
   };
-  const out: LummusDressing = { tufts: [], sets: [], showers: [], bollards: [], racks: [], kiosks: [], walks: input.walks };
+  const out: LummusDressing = { park: input.park, tufts: [], sets: [], showers: [], bollards: [], racks: [], kiosks: [], walks: input.walks };
 
   // Dune grass through the heath.
   const rnd = stream(0x1446);

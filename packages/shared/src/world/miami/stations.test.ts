@@ -7,6 +7,9 @@ import { COAST_LANDINGS, MIAMI_CROSSINGS_DATA } from './crossings-data';
 import { decodeCrossings, miamiCrossings } from './crossings';
 import { crossingPieces, zoneCrossings } from './crossings-physics';
 import { mooringPieces } from './harbour';
+import { gymPieces, weightPieces } from './lummus-gym-physics';
+import { promenadePieces } from './lummus-promenade-physics';
+import { lummusWallPieces } from './lummus-wall';
 import { provideMiamiCoast } from './coast-provide';
 import { decodeBlockout } from './blockout';
 import { MIAMI_BLOCKOUT_DATA } from './blockout-data';
@@ -131,7 +134,8 @@ describe('South Beach lifeguard stations (#1447)', () => {
     const crossings = miamiCrossings(decodeCrossings(MIAMI_CROSSINGS_DATA));
     const z = zoneCrossings(crossings);
     // (With every mooring's docks: marina.ts, harbour.ts, #1510 #1511.)
-    expect(z.pieces.length).toBe(crossingPieces(crossings).length + mooringPieces().length + stationPieces().length);
+    const park = gymPieces().length + weightPieces().length + promenadePieces().length + lummusWallPieces().length;
+    expect(z.pieces.length).toBe(crossingPieces(crossings).length + mooringPieces().length + stationPieces().length + park);
     const boxes = stationPieces().reduce((n, p) => n + p.boxes!.length / CROSSING_BOX, 0);
     expect(boxes).toBe(MIAMI_STATIONS.reduce((n, s) => n + stationBoxes(s).length / CROSSING_BOX, 0) + hqBoxes().length / CROSSING_BOX);
     for (const p of stationPieces()) {
