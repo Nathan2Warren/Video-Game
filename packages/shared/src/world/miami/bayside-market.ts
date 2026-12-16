@@ -158,11 +158,12 @@ function* boardwalk(b: BayfrontBuilder): Generator<void> {
   }
 }
 
-export function* marketSteps(b: BayfrontBuilder): Generator<void> {
-  yield* marketHalls(b);
+export function* marketSteps(b: BayfrontBuilder): Generator<void, number> {
+  const hallBase = yield* marketHalls(b);
   point(b);
   yield;
   annex(b);
   yield;
   yield* boardwalk(b);
+  return hallBase;
 }

@@ -11,6 +11,8 @@ import { BlockoutColliders } from './blockout-physics';
 import { MIAMI_BLOCKOUT_DATA } from './blockout-data';
 import { decodeBlockout } from './blockout';
 import { bayfrontParts } from './bayfront-park';
+import { miamiGroundY, withMiamiGround } from './ground';
+import { shippedGround } from './shipped-ground.fixture';
 import { shippedHeroParts } from './hero-solids';
 import { QUAY_LADDERS, QUAY_Y, withQuayLadders } from './bayside-quay';
 import { harbourLayout } from './harbour';
@@ -43,6 +45,55 @@ describe('Baysight Marketplace and Miamarina', () => {
     expect(arrivals).toHaveLength(1);
     expect(resolvePlace(CITY_WITH_BASE, 'bayside', MIAMI_LISTED_PLACES)).toMatchObject(mi(-5289.3, -247.4));
     expect(arrivals[0]).toMatchObject({ ...mi(-5289.3, -247.4), look: mi(-5371.8, -267.6) });
+  });
+
+  it('keeps both arcades level above the shipped paving and the route from the quay open', () => {
+    const field = shippedGround(`${(import.meta as unknown as { dirname: string }).dirname}/../../../../../assets/miami/ground`);
+    const d = decodeBlockout(MIAMI_BLOCKOUT_DATA);
+    const yaw = Math.atan2(49.73, 124.13);
+    const at = (u: number, v: number) => mi(-5373 + u * Math.cos(yaw) - v * Math.sin(yaw), -256 + u * Math.sin(yaw) + v * Math.cos(yaw));
+    const world = new PhysicsWorld(withMiamiGround(CITY_WITH_BASE, field));
+    try {
+      const center = at(0, 0);
+      world.openZone('miami');
+      world.fillZone('miami', [center], Infinity, 0, 150);
+      new BlockoutColliders(d, shippedHeroParts(), field).build(world, [center], 0, 150, 150);
+      const floor = (x: number, z: number) => 3.5 - world.surfaceRay(x, 3.5, z, 0, -1, 0, 5)!.t;
+      const level = floor(center.x, center.z);
+      expect(level - miamiGroundY(center.x, center.z, field)).toBeLessThan(0.2);
+      for (const v of [-18.5, 0, 8.5]) {
+        for (let u = -65; u <= 63; u += 4) {
+          const { x, z } = at(u, v);
+          expect(floor(x, z), 'arcade at ' + [u, v]).toBeCloseTo(level, 2);
+          expect(level).toBeGreaterThan(miamiGroundY(x, z, field) + 0.044);
+          expect(world.surfaceRay(x, 3.5, z, 0, 1, 0, 5)!.t + 3.5 - level).toBeGreaterThan(3.9);
+        }
+      }
+      // The lower edge must clear the pedestrian paving without a high step.
+      for (let u = -69; u <= 64; u++) {
+        const { x, z } = at(u, -26.35);
+        const step = floor(x, z) - miamiGroundY(x, z, field);
+        expect(step).toBeGreaterThan(0.044);
+        expect(step).toBeLessThan(0.25);
+      }
+
+      // Walk under the east pavilion and up the central passage, then back.
+      const start = at(35, -30);
+      let p = { ...start, y: floor(start.x, start.z) };
+      world.addCharacter(1, p.x, p.y, p.z);
+      for (const target of [at(0, -30), at(0, 9), at(0, -30), start]) {
+        const gap = () => Math.hypot(target.x - p.x, target.z - p.z);
+        const limit = Math.ceil(gap() * 12);
+        for (let i = 0; i < limit && gap() > 0.1; i++) {
+          const step = 0.1 / gap();
+          p = world.moveCharacter(1, (target.x - p.x) * step, (target.z - p.z) * step);
+        }
+        expect(gap(), 'walk to ' + [target.x, target.z]).toBeLessThanOrEqual(0.1);
+        expect(Math.abs(p.y - floor(p.x, p.z))).toBeLessThan(0.1);
+      }
+    } finally {
+      world.dispose();
+    }
   });
 
   it('walks from Biscayne through the arcade, follows the quay and boards w958820158 without teleporting', () => {

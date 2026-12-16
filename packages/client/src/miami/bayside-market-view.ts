@@ -10,7 +10,7 @@ import type { District } from './district';
 
 // The civic parody for both the hall and its former restaurant. The latter
 // has no confirmed operator or retained roof icon.
-function signs(b: BayfrontBuilder, night: THREE.Node<'float'>) {
+function signs(b: BayfrontBuilder, night: THREE.Node<'float'>, hallBase: number) {
   const canvas = document.createElement('canvas');
   canvas.width = 1024;
   canvas.height = 1024;
@@ -55,13 +55,12 @@ function signs(b: BayfrontBuilder, night: THREE.Node<'float'>) {
     plane.translate(p.x, y, p.z);
     panels.push(plane);
   };
-  const north = b.building('dt-r7417722').base;
-  panel(0, -5364.77, -276.55, north + 10.48, Math.PI - 0.381, 14, 1.75);
+  panel(0, -5364.77, -276.55, hallBase + 10.48, Math.PI - 0.381, 14, 1.75);
   const angle = Math.atan2(49.73, 124.13),
     cs = Math.cos(angle),
     sn = Math.sin(angle);
   const onHall = (row: number, u: number, v: number, h: number, yaw: number, w: number, height: number) =>
-    panel(row, -5373 + cs * u - sn * v, -256 + sn * u + cs * v, north + h, yaw - angle, w, height);
+    panel(row, -5373 + cs * u - sn * v, -256 + sn * u + cs * v, hallBase + h, yaw - angle, w, height);
   // Fascias sit on the shop return walls behind the gallery, clear of columns.
   onHall(3, 61.24, -9.65, 3.68, Math.PI / 2, 9.6, 1.25);
   onHall(3, -66.24, -9.65, 3.68, -Math.PI / 2, 9.6, 1.25);
@@ -108,7 +107,7 @@ export function* marketView(
   add: (mesh: THREE.Mesh, distance: number) => void
 ): Generator<void, THREE.Texture> {
   const b = new BayfrontBuilder(decodeBlockout(MIAMI_BLOCKOUT_DATA), d.options.field, true);
-  yield* marketSteps(b);
+  const hallBase = yield* marketSteps(b);
   tideBand(d, growth);
   for (const finish of ['concrete', 'timber', 'stone'] as const) {
     const pieces: THREE.BufferGeometry[] = [];
@@ -128,7 +127,7 @@ export function* marketView(
     add(mesh, finish === 'stone' ? 425 : 108);
     yield;
   }
-  const lettering = signs(b, night);
+  const lettering = signs(b, night, hallBase);
   lettering.name = 'baysight-lettering';
   add(lettering, 210);
   return lettering.material.map!;

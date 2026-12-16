@@ -1,4 +1,4 @@
-import type { BayfrontBuilder, Point3 } from './bayfront-shapes';
+import type { BayfrontBuilder, Plan, Point3 } from './bayfront-shapes';
 
 // The two wings of OSM r7417722 share an axis. u increases toward the point,
 // v toward the park. The halls meet the quay on the negative-v side.
@@ -55,13 +55,14 @@ function pitched(a: Hall, u: number, v: number, width: number, depth: number, ri
   if (b.visual) beam(0, rise - 0.075, 0.24, 0.15, 0x9e4733);
 }
 
-function column(a: Hall, u: number, v: number) {
+function column(a: Hall, u: number, v: number, drop = 0) {
   const { box, b } = a;
-  box(u, 4.48, v, 0.43, 8.84, 0.43, PLASTER, true);
+  box(u, 4.48 - drop / 2, v, 0.43, 8.84 + drop, 0.43, PLASTER, true);
   if (!b.visual) return;
   for (const y of [0, PITCH]) {
-    box(u, y + 0.36, v, 0.55, 0.56, 0.55, TEAL);
-    box(u, y + 0.68, v, 0.61, 0.1, 0.61, IVORY);
+    const foot = y === 0 ? -drop : y;
+    box(u, foot + 0.36, v, 0.55, 0.56, 0.55, TEAL);
+    box(u, foot + 0.68, v, 0.61, 0.1, 0.61, IVORY);
     box(u, y + 4.01, v, 0.74, 0.33, 0.66, IVORY);
   }
 }
@@ -206,22 +207,61 @@ function galleries(a: Hall, north: boolean) {
   }
 }
 
-function quayPavilion(a: Hall, u: number) {
+function quayPavilion(a: Hall, u: number, drop: number) {
   // The two projecting bays are open below. The western landing of
   // w484563418 remains clear on the east side of the first pavilion.
-  for (const dir of [-1, 1]) column(a, u + dir * 5.76, -34.55);
+  for (const dir of [-1, 1]) column(a, u + dir * 5.76, -34.55, drop);
   balcony(a, u - 5.94, u + 5.94, -34.69);
   pitched(a, u, -28.39, 12.35, 13.24, 13.79, true);
 }
 
-export function* marketHalls(b: BayfrontBuilder): Generator<void> {
+// The pavilions project over the boardwalk. Only the upper decks extend
+// that far. Ease the front of the arcade down into the sloping quay paving.
+function quayFloor(b: BayfrontBuilder, ring: Plan[], bottom: number, top: number) {
+  const v = ([x, z]: Plan) => (z + 256) * C - (x + 5373) * S;
+  const floor = ring.filter((p) => v(p) >= -22.5);
+  b.slab(floor, bottom, top, 0xb0967c);
+  // Keep the sill straight in plan, sampling the bank at each paving joint
+  // so the lower edge stays one small step above the tiles along its length.
+  const front = floor.filter((p) => v(p) < -21.5).sort(([x], [u]) => u - x);
+  function section(x: number, z: number) {
+    const u = x + 4.5 * S, w = z - 4.5 * C;
+    const y = b.ground(u, w) + 0.15;
+    // Ease into the descent above the bank's convex shoulder.
+    const mid: Point3 = [(x + u) / 2, Math.min(top, (top + y) / 2 + 0.15), (z + w) / 2];
+    const lip: Point3 = [x, top, z], toe: Point3 = [u, y, w], foot: Point3 = [u, y - 0.25, w];
+    return { lip, mid, toe, foot };
+  }
+  const close = ({ lip, mid, toe, foot }: ReturnType<typeof section>) =>
+    b.face([lip, mid, toe, foot, [lip[0], bottom, lip[2]]], [0, 1, 4, 1, 2, 4, 2, 3, 4], 0xb0967c);
+  let last = section(...front[0]!);
+  close(last);
+  for (let i = 1; i < front.length; i++) {
+    const [x, z] = front[i - 1]!, [u, w] = front[i]!;
+    const n = Math.ceil(Math.hypot(u - x, w - z) / 1.2);
+    for (let j = 1; j <= n; j++) {
+      const next = section(x + (u - x) * j / n, z + (w - z) * j / n);
+      const color = j % 2 ? 0xb0967c : 0xac9278;
+      b.quad(last.lip, next.lip, next.mid, last.mid, color);
+      b.quad(last.mid, next.mid, next.toe, last.toe, color);
+      b.quad(last.toe, next.toe, next.foot, last.foot, 0x927b65);
+      last = next;
+    }
+  }
+  close(last);
+}
+
+export function* marketHalls(b: BayfrontBuilder): Generator<void, number> {
   b.finish = 'stone';
+  const waterfront = b.building('dt-r7417722');
+  // The two galleries share a level plaza. The lowest footprint corner is
+  // a piling in the marina, usable for foundations but not shop thresholds.
+  const base = Math.max(...waterfront.ring.map(([x, z]) => b.ground(x, z)));
   for (const north of [true, false]) {
-    const { base, height, ring } = b.building(north ? 'dt-r7417722' : 'dt-r7417722-1');
+    const { base: foot, height, ring } = north ? waterfront : b.building('dt-r7417722-1');
     const a = hallAxes(b, base);
-    // Exact OSM perimeter for the ground, terrace and roof decks. Walkable
-    // ground passages at u = 0 across both wings and v = 0 along the north.
-    b.slab(ring, base - 0.12, base + 0.1, 0xb0967c);
+    if (north && foot < base) quayFloor(b, ring, foot - 0.12, base + 0.1);
+    else b.slab(ring, foot - 0.12, base + 0.1, 0xb0967c);
     b.slab(ring, base + 4.21, base + 4.6, 0xc4b097);
     b.slab(ring, base + 8.78, base + 9.07, IVORY);
     yield;
@@ -232,8 +272,8 @@ export function* marketHalls(b: BayfrontBuilder): Generator<void> {
       yield;
       shopRow(a, 4, 61, -16, -3.3, 5);
       yield;
-      quayPavilion(a, -40.51);
-      quayPavilion(a, 25.26);
+      quayPavilion(a, -40.51, base - foot);
+      quayPavilion(a, 25.26, base - foot);
       pitched(a, -38, -9.5, 60, 21, 12.55, false);
       pitched(a, 35.5, -9.5, 55, 21, 12.55, false);
       pitched(a, 0, -9.5, 16, 24.68, height, true);
@@ -250,4 +290,5 @@ export function* marketHalls(b: BayfrontBuilder): Generator<void> {
     yield;
   }
   b.site();
+  return base;
 }
