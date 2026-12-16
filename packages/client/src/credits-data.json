@@ -3917,6 +3917,15 @@
      "files": [
       "facades/shelborne.json"
      ]
+    },
+    {
+     "title": "Hispaniola Apartments footprint via Overture, facade design estimated in game",
+     "author": "OpenStreetMap contributors",
+     "license": "ODbL 1.0",
+     "url": "https://www.openstreetmap.org/way/435740177",
+     "files": [
+      "facades/hispaniola.json"
+     ]
     }
    ]
   },

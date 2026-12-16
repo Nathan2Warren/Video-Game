@@ -15,6 +15,7 @@ export function load() {
     import('./record-deco-welcome-center').then((m) => m.hero),
     import('./record-delano').then((m) => m.hero),
     import('./record-edison').then((m) => m.hero),
+    import('./record-hispaniola').then((m) => m.hero),
     import('./record-leslie').then((m) => m.hero),
     import('./record-lincoln-theatre').then((m) => m.hero),
     import('./record-majestic').then((m) => m.hero),
