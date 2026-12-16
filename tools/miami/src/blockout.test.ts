@@ -9,6 +9,7 @@ import { COURTHOUSE_ID, COURTHOUSE_PODIUM } from '../../../packages/shared/src/w
 import { courthouseData } from './courthouse';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { OLYMPIA_MARQUEE, OLYMPIA_SOFFIT } from '../../../packages/shared/src/world/miami/olympia';
 import { MIAMI_BLOCKOUT_DATA } from '../../../packages/shared/src/world/miami/blockout-data';
 import { decodeBlockout, prismRings } from '../../../packages/shared/src/world/miami/blockout';
 import { ARSHT_PODIUM, KNIGHT, ZIFF, arshtParts } from '../../../packages/shared/src/world/miami/arsht';
@@ -151,6 +152,8 @@ describe("Miami's blockout data (MI3) against its sources", () => {
       // The full surveyed rings on Kasaya's two overhangs start at their soffits.
       const design = kasayaPrisms(id, src.outline);
       if (design) expect(d.prismBottom[p]).toBe(Math.fround(design.soffit));
+      // East Flagler's canopy is raised above the ticket-booth passage.
+      else if (id === OLYMPIA_MARQUEE) expect(d.prismBottom[p]).toBe(Math.fround(OLYMPIA_SOFFIT));
       else expect(d.prismBottom[p]).toBe(0);
       checked++;
     }

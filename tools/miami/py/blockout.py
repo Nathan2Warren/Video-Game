@@ -185,6 +185,18 @@ def arsht_override(out, venue):
     out.extend((p["bottom"], p["top"], [p["ring"]]) for p in venue["prisms"])
 
 
+def olympia_override(out, design, building_id):
+    """The readerboard is its own OSM way above the sidewalk. Keep both
+    original OSM roofs and plans, with the kiosk under the hood and the blade on the office."""
+    if len(out) != 1:
+        raise ValueError("Reconcile Olympia's new OSM parts with the marquee before baking")
+    if building_id == design["marquee"]:
+        _, roof, rings = out[0]
+        out[0] = (design["soffit"], roof, rings)
+    out.extend((part["bottom"], part["top"], [part["ring"]]) for part in design["prisms"]
+               if part["owner"] == building_id)
+
+
 def valid(points):
     p = Polygon(points)
     return p if p.is_valid else shapely.make_valid(p)
@@ -229,6 +241,7 @@ def main(check: bool = False) -> int:
     kasaya = {b["id"]: b for b in frame.load_placed(BUILDINGS.with_name("kasaya.json"))["buildings"]}
     courthouse = frame.load_placed(BUILDINGS.with_name("courthouse.json"))
     arsht = {a["id"]: a for a in frame.load_placed(BUILDINGS.with_name("arsht.json"))["buildings"]}
+    olympia = frame.load_placed(BUILDINGS.with_name("olympia.json"))
     marks = frame.load_placed(LANDMARKS)["items"]
     appear = {it["key"]: it.get("appearance") for it in marks}
     # #1223 AC8: 1428 is the sole construction-stage tower with a footprint. The 3.92 m floor pitch is the
@@ -325,6 +338,8 @@ def main(check: bool = False) -> int:
             out = courthouse_override(out, courthouse)
         if b["id"] in arsht:
             arsht_override(out, arsht[b["id"]])
+        if b["id"] in (olympia["id"], olympia["marquee"]):
+            olympia_override(out, olympia, b["id"])
         bs.uint(len(out))
         for lo, hi, rs in out:
             qs = [q for q in (qring(r) for r in rs) if len(q) >= 3]

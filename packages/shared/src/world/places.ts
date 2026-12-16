@@ -182,6 +182,8 @@ export const PLACES: readonly PlaceSpec[] = [
   // elsewhere this is open park ground.
   { id: 'miami-test-block', name: 'Miami: lazy destruction test block, Flamingo Park (local test only)', ...MIAMI_TEST_SPOT, look: MIAMI_TEST_LOOK },
   { id: 'miami-river', name: 'Miami: Riverwalk at the Miami River mouth', ...MIAMI_SPOTS.miamiRiver, look: mi(-6000, 510) },
+  // From the opposite Flagler sidewalk, looking past the projecting blade to the ticket window.
+  { id: 'olympia-theater-and-office-build', name: 'Miami: Olympia Theater and Office Building, 174 E Flagler Street', ...mi(-5876.4, 76.8), look: mi(-5872, 90) },
   // Brickell Key's west side, facing Brickell's towers across the water.
   { id: 'brickell-key', name: 'Miami: Brickell Key, facing Brickell', ...mi(-5478, 811), look: mi(-5850, 830) },
   // From the foot of Gate 7, facing up a clear lane between the handrails.

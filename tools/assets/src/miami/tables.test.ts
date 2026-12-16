@@ -3,6 +3,7 @@ import { COURTHOUSE_ID } from '../../../../packages/shared/src/world/miami/court
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { OLYMPIA_MARQUEE, OLYMPIA_OFFICE, OLYMPIA_SOLIDS } from '../../../../packages/shared/src/world/miami/olympia';
 import { inflateRawSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { arshtParts, KNIGHT, ZIFF } from '../../../../packages/shared/src/world/miami/arsht';
@@ -532,6 +533,18 @@ describe('Miami tables (#1551)', () => {
       const n = d.buildingPrism[k + 1]! - d.buildingPrism[k]!;
       expect(table.partAt(id, 0), id).toBeUndefined();
       expect(table.prismKit(id, 0), id).toEqual(table.get(id));
+      // The booth and cap belong to the marquee, the blade to the office.
+      // Each purpose-built prism inherits its own building's kit.
+      if (id === OLYMPIA_OFFICE || id === OLYMPIA_MARQUEE) {
+        expect(b.parts.filter(p => p.buildingId === id)).toHaveLength(0);
+        expect(n).toBe(1 + OLYMPIA_SOLIDS.filter(s => s.owner === id).length);
+        for (let p = 1; p < n; p++) {
+          expect(table.partAt(id, p)).toBeUndefined();
+          expect(table.prismKit(id, p)).toEqual(table.get(id));
+        }
+        expect(table.partAt(id, n)).toBeUndefined();
+        continue;
+      }
       // Kasaya's appended solids are designed stairs, decks and the recessed lobby, never OSM parts.
       // Each must resolve to its owning building's kit. kasaya.test.ts checks their geometry.
       if (id === KASAYA_BOWL || id === KASAYA_CANOPY) {

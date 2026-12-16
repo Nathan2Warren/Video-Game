@@ -5,6 +5,7 @@
   "assets/miami/buildings-beyond.json": ["outline", "holes", "points", "point", "site", "owner"],
   "assets/miami/landmarks.json": ["outline", "holes", "points", "point", "site"],
   "assets/miami/landuse.json": ["outline", "holes", "points", "point", "site"],
+  "assets/miami/olympia.json": ["ring"],
   "assets/miami/rail.json": ["outline", "holes", "points", "point", "site"],
   "assets/miami/shoreline.json": ["outline", "holes", "points", "point", "site"],
   "assets/miami/streets.json": ["outline", "holes", "points", "point", "site"],
