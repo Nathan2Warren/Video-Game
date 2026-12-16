@@ -1,12 +1,13 @@
 import * as THREE from 'three/webgpu';
 import { attribute, float, uniform, vec3, vertexColor } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { miamiGroundY, miamiToWorld, type MiamiGroundField } from '@game/shared';
+import { BEACH_UMBRELLA, LOUNGER, miamiGroundY, miamiToWorld, type MiamiGroundField } from '@game/shared';
 import { LUMMUS_CANOPIES, LUMMUS_DRESSING, type LummusDressing } from '@game/shared/miami-lummus';
 import { canopy, grassTexture, lounger, paint } from '../beach-view';
 import type { QualityProfile } from '../quality';
 import { KIT_BUILDERS } from './furniture-kit';
 import { LummusRestrooms, parkEdging, parkKiosk } from './lummus-details';
+import { lummusPlayground } from './lummus-playground';
 import type { MiamiTreeRecords } from '@game/shared/miami-tables';
 import { LummusCourts } from './lummus-courts';
 import { LummusPromenade } from './lummus-promenade';
@@ -37,6 +38,33 @@ interface Kind {
   reach: number;
   /** Per-item colours (r, g, b), where the part is tinted per instance. */
   colours?: Float32Array;
+  /** Ground-aligned orientations shared by both batches of rental furniture. */
+  rotations?: Float32Array;
+}
+
+const SEAT_OFFSET = 0.9;
+
+/** A rigid frame per pair of chairs. Fit the four outside supports once, before distance culling. */
+function seatOnSand(items: Float32Array, field: MiamiGroundField): Float32Array {
+  const rotations = new Float32Array(items.length / 5 * 4);
+  const front = LOUNGER.length / 2 - 0.1, rear = -LOUNGER.length / 2 + 0.12;
+  const half = SEAT_OFFSET + LOUNGER.width / 2;
+  const up = new THREE.Vector3(0, 1, 0), normal = new THREE.Vector3();
+  const tilt = new THREE.Quaternion(), rotation = new THREE.Quaternion();
+  for (let i = 0; i < items.length / 5; i++) {
+    const x = items[i * 5]!, z = items[i * 5 + 1]!, yaw = items[i * 5 + 3]!;
+    const cos = Math.cos(yaw), sin = Math.sin(yaw);
+    const height = (u: number, v: number) => miamiGroundY(x + cos * u + sin * v, z - sin * u + cos * v, field);
+    const a = height(front, -half), b = height(front, half);
+    const c = height(rear, -half), d = height(rear, half);
+    const along = (a + b - c - d) / (2 * (front - rear));
+    const across = (b + d - a - c) / (4 * half);
+    // Embed the feet by 6 mm to hide small variations in the sand between supports.
+    items[i * 5 + 2] = (a + b + c + d) / 4 - along * (front + rear) / 2 - 0.006;
+    tilt.setFromUnitVectors(up, normal.set(-along, 1, -across).normalize());
+    rotation.setFromAxisAngle(up, yaw).multiply(tilt).toArray(rotations, i * 4);
+  }
+  return rotations;
 }
 
 export class LummusView {
@@ -48,6 +76,7 @@ export class LummusView {
 
   private restrooms: LummusRestrooms | null = null;
   private readonly edging: THREE.Mesh;
+  private readonly playground: THREE.Mesh;
   private readonly courts: LummusCourts;
   private readonly promenade: LummusPromenade;
   private readonly wall: LummusWall;
@@ -79,26 +108,29 @@ export class LummusView {
     };
     const frames: THREE.BufferGeometry[] = [];
     const fabric: THREE.BufferGeometry[] = [];
-    for (const z of [-0.9, 0.9]) {
+    for (const z of [-SEAT_OFFSET, SEAT_OFFSET]) {
       const k = lounger(low ? 1 : 2);
       for (const f of k.frame) frames.push(paint(set(f, z), FRAME));
       for (const c of k.cushion) fabric.push(paint(set(c, z), new THREE.Color(1, 1, 1)));
-      for (const c of k.piping) fabric.push(paint(set(c, z), new THREE.Color(0.92, 0.92, 0.92)));
+      for (const c of k.piping) frames.push(paint(set(c, z), FRAME));
     }
-    const pole = new THREE.CylinderGeometry(0.025, 0.025, 2.3, 6, 1, true).translate(0, 1.15, 0);
+    const height = BEACH_UMBRELLA.height;
+    const pole = new THREE.CylinderGeometry(0.025, 0.025, height, 6, 1, true).translate(0, height / 2, 0);
     const rod = pole.toNonIndexed();
     rod.deleteAttribute('uv');
     frames.push(paint(rod, new THREE.Color(0xd9d4c7)));
     pole.dispose();
-    // The canopy's tinted panels come out white here: the instance colour tints them (its white panels stay near white).
-    const top = canopy(new THREE.Color(1, 1, 1));
-    top.deleteAttribute('uv');
-    fabric.push(top);
+    // Instance colour multiplies every vertex. Separate the white gores and piping so they stay white.
+    const white = new THREE.Color(1, 1, 1);
+    frames.push(canopy(white, 'white'));
+    fabric.push(canopy(white, 'tinted'));
     const setItems = items(data.sets, 4, 2, -1);
     const frameMat = this.own(new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.45, metalness: 0.2, name: 'lummus-frames' }));
     const fabricMat = this.own(new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.95, side: THREE.DoubleSide, name: 'lummus-fabric' }));
-    this.kind('lummus-set-frames', this.merge(frames), frameMat, setItems, reach.sets, !low && profile.propShadows);
+    const fixedMat = this.own(new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.7, side: THREE.DoubleSide, name: 'lummus-rentals' }));
+    const fixedKind = this.kind('lummus-set-frames', this.merge(frames), fixedMat, setItems, reach.sets, !low && profile.propShadows);
     const fabricKind = this.kind('lummus-set-fabric', this.merge(fabric), fabricMat, setItems, reach.sets, !low && profile.propShadows);
+    if (field) fixedKind.rotations = fabricKind.rotations = seatOnSand(setItems, field);
     const tint = new THREE.Color();
     const n = data.sets.length / 4;
     fabricKind.colours = new Float32Array(n * 3);
@@ -159,6 +191,11 @@ export class LummusView {
     this.edging.name = 'lummus-pavers';
     this.edging.receiveShadow = true;
     this.group.add(this.edging);
+    this.playground = new THREE.Mesh(this.own(lummusPlayground(field)), border);
+    this.playground.name = 'lummus-playground';
+    this.playground.receiveShadow = true;
+    this.playground.visible = false;
+    this.group.add(this.playground);
     if (assets) {
       this.weights = new LummusWeights(assets, field, profile);
       this.group.add(this.weights.group);
@@ -217,6 +254,8 @@ export class LummusView {
     this.promenade.update(camera.x, camera.z, trees);
     if (Math.hypot(camera.x - this.at.x, camera.z - this.at.y) < REPICK) return;
     this.at.set(camera.x, camera.z);
+    const centre = this.playground.geometry.boundingSphere!.center;
+    this.playground.visible = Math.hypot(camera.x - centre.x, camera.z - centre.z) < this.range;
     const m = new THREE.Matrix4();
     const q = new THREE.Quaternion();
     const up = new THREE.Vector3(0, 1, 0);
@@ -224,14 +263,16 @@ export class LummusView {
     const s = new THREE.Vector3();
     const c = new THREE.Color();
     for (const k of this.kinds) {
-      const { items, mesh, reach, colours } = k;
+      const { items, mesh, reach, colours, rotations } = k;
       let n = 0;
       for (let i = 0; i < items.length / 5; i++) {
         const x = items[i * 5]!;
         const z = items[i * 5 + 1]!;
         if (Math.hypot(x - camera.x, z - camera.z) > reach) continue;
         const sc = items[i * 5 + 4]!;
-        mesh.setMatrixAt(n, m.compose(p.set(x, items[i * 5 + 2]!, z), q.setFromAxisAngle(up, items[i * 5 + 3]!), s.set(sc, sc, sc)));
+        if (rotations) q.fromArray(rotations, i * 4);
+        else q.setFromAxisAngle(up, items[i * 5 + 3]!);
+        mesh.setMatrixAt(n, m.compose(p.set(x, items[i * 5 + 2]!, z), q, s.set(sc, sc, sc)));
         if (colours) mesh.setColorAt(n, c.fromArray(colours, i * 3));
         n++;
       }
@@ -250,6 +291,7 @@ export class LummusView {
     this.group.remove(this.courts.group, this.wall.group, this.promenade.group);
     this.restrooms?.dispose();
     this.edging.removeFromParent();
+    this.playground.removeFromParent();
     for (const k of this.kinds) {
       k.mesh.removeFromParent();
       k.mesh.dispose();

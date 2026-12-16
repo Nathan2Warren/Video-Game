@@ -37,7 +37,7 @@ Encoding (decoded by shared world/miami/blockout.ts): each stream is unsigned LE
 coordinates in decimetres as steps from the previous coordinate written to the same stream.
 - buildings: in tile order, per building: prisms, then per prism: bottom dm, top dm, rings, then per ring: vertices,
   steps. Each tile starts at (0, 0) so it can be read independently.
-- streets: count, then per line: kind (0 asphalt, 1 paving), width dm, points, steps.
+- streets: count, then per line: kind (0 asphalt, 1 paving, 2 Beachwalk paving), width dm, points, steps.
 - landuse: count, then per polygon: kind (0 grass, 1 sand), rings, then per ring: vertices, steps.
 - ids: the buildings' ids, comma-separated, in order.
 - offsets (#1361): tile count, then per tile its column and row as steps from the previous tile's, district index,
@@ -441,6 +441,10 @@ def main(check: bool = False) -> int:
             cut["bridge" if it.get("bridgeAt") else "tunnel"] += 1
         pieces = [substring(line, a, b, normalized=True) for a, b in keep if b - a > 1e-6]
         kind = 1 if it["class"] in PAVING else 0
+        # The same paving continues to the 17th Street turn, where the next OSM way begins.
+        # Keep the 6 m section north of 14th Place at its recorded width.
+        if kind and (it.get("name") == "Lummus Park Boardwalk" or it.get("osm") == "w150750994"):
+            kind = 2
         width = round(it["widthM"] / QUANT)
         for piece in pieces:
             if piece.geom_type != "LineString" or piece.length < MIN_LINE:
@@ -541,7 +545,7 @@ def main(check: bool = False) -> int:
     print(f"buildings: {len(picked)} ({prisms} prisms, {vertices} vertices, {roofed} built to a landmark roof window); skipped {skipped}; dropped off the lands: {len(dropped)}")
     for d in dropped:
         print(f"  dropped {d[0]} at ({d[1]}, {d[2]}) [{d[3]}]")
-    print(f"streets: {len(kept)} lines ({sum(1 for k in kept if k[0] == 0)} asphalt, {sum(1 for k in kept if k[0] == 1)} paving), {sum(len(k[2]) for k in kept)} points; items cut: {cut}")
+    print(f"streets: {len(kept)} lines ({sum(1 for k in kept if k[0] == 0)} asphalt, {sum(1 for k in kept if k[0] != 0)} paving), {sum(len(k[2]) for k in kept)} points; items cut: {cut}")
     print(f"landuse: {len(shapes)} polygons ({sum(1 for s in shapes if s[0] == 0)} grass, {sum(1 for s in shapes if s[0] == 1)} sand)")
     print(f"stream bytes: " + ", ".join(f"{k} {len(v)}" for k, v in streams.items()) + f"; file {size} bytes")
     print(f"tiles: {len(tiles)}; by district: " + ", ".join(f"{d['id']} {sum(1 for t in tiles if district[t] == i)}" for i, d in enumerate(grid.DISTRICTS)))

@@ -384,6 +384,13 @@ def strip_defaults(item):
     return {k: v for k, v in item.items() if not (k in SEG_DEFAULTS and SEG_DEFAULTS[k] == v and type(SEG_DEFAULTS[k]) is type(v))}
 
 
+def lummus_width(name, cls, width, source):
+    """#1446. streetscape-07 estimates 3–5 m for the shared Beachwalk. Preserve tagged widths."""
+    if source == "class-default" and cls == "pedestrian" and name == "Lummus Park Boardwalk":
+        return 5.0, "streetscape-07"
+    return width, source
+
+
 def build_segments():
     rows = of.load("transportation", "segment").to_pylist()
     dx, dz = 0.0, 0.0              # packet-local (#1644): the generators place the data through the frame
@@ -435,6 +442,7 @@ def build_segments():
         if width is None and r["subtype"] == "road":
             two, one = LINK_WIDTH if link else CLASS_WIDTH.get(cls, CLASS_WIDTH["unknown"])
             width, wsrc = (two if oneway == "both" else one), "class-default"
+            width, wsrc = lummus_width(primary_name(r), cls, width, wsrc)
         refs = sorted({route_ref(rt) for rt in (r.get("routes") or []) if rt.get("ref")})
         speed = None
         for sl in r.get("speed_limits") or []:
@@ -639,7 +647,7 @@ def main():
     n2 = write_json(frame.CACHE / "building-parts.json", meta, parts)
 
     roads, rails, conns, sdrop = build_segments()
-    width_note = {"widthRule": "osm width (Overture width_rules) if tagged; else lanes x 3.3 m (Overture carries no lane counts, so lanes is always null); else class default",
+    width_note = {"widthRule": "osm width (Overture width_rules) if tagged; else lanes x 3.3 m (Overture carries no lane counts, so lanes is always null); else streetscape-07 estimate for Lummus Park Boardwalk or class default",
                   "classDefaultsM": {k: {"twoWay": v[0], "oneWay": v[1]} for k, v in CLASS_WIDTH.items()} | {"*_link": {"twoWay": LINK_WIDTH[0], "oneWay": LINK_WIDTH[1]}},
                   "connectors": "top-level connectors[i] = Overture connector id; item.connectors = [[i, at]] with at 0..1 along the full (unclipped) Overture segment; segments sharing i meet there",
                   "defaults": SEG_DEFAULTS | {"note": "a field missing from an item holds this value; lanes is always null (Overture carries no OSM lane counts)"},

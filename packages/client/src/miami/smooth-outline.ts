@@ -82,7 +82,7 @@ function dir(xz: Float64Array, a: number, b: number): [number, number, number] {
  * CURVE_SHARE of the way back along the segment in to as far along the one out, the point its control. A line's
  * end, or a gentle bend, is the point itself with the bend's bisector (the mitre's direction) as its tangent.
  */
-function bend(xz: Float64Array, p: number, first: number, last: number, w: number, ts: (k: number) => number[]): [number, number, number, number][] {
+function bend(xz: Float64Array, p: number, first: number, last: number, w: number, ts: (k: number) => number[], maxInset?: number): [number, number, number, number][] {
   const [px, pz] = [xz[p * 2]!, xz[p * 2 + 1]!];
   const before = p > first ? dir(xz, p - 1, p) : null;
   const after = p < last ? dir(xz, p, p + 1) : null;
@@ -91,12 +91,24 @@ function bend(xz: Float64Array, p: number, first: number, last: number, w: numbe
     return [[px, pz, tx, tz]];
   }
   const a = Math.abs(turn(before[0], before[1], after[0], after[1]));
-  if (a < (w < CURVE_NARROW ? CURVE_MIN_TURN_NARROW : CURVE_MIN_TURN) || a > Math.PI - 1e-3) {
-    const [ux, uz] = [before[0] + after[0], before[1] + after[1]];
+  let c = Math.min(CURVE_SHARE * before[2], CURVE_SHARE * after[2], CURVE_REACH, CURVE_WIDTHS * 2 * w);
+  let tight = false;
+  if (maxInset !== undefined && a > 0) {
+    // The quadratic's midpoint cuts c sin(a/2) / 2 off the trace. If its radius there would
+    // fall below the half-width, keep the node instead of folding the inside of the ribbon.
+    const sin = Math.sin(a / 2);
+    c = Math.min(c, 2 * maxInset / sin);
+    tight = c * (1 - sin * sin) <= w * sin;
+  }
+  if (tight || a < (w < CURVE_NARROW ? CURVE_MIN_TURN_NARROW : CURVE_MIN_TURN) || a > Math.PI - 1e-3) {
+    // In tight bends bias the bisector towards very short segments (under 2 m), so successive
+    // rows don't cross on the closely spaced nodes of the Beachwalk's hairpin.
+    const u = tight ? Math.min(2, after[2]) : 1;
+    const v = tight ? Math.min(2, before[2]) : 1;
+    const [ux, uz] = [u * before[0] + v * after[0], u * before[1] + v * after[1]];
     const len = Math.hypot(ux, uz);
     return [len > 1e-6 ? [px, pz, ux / len, uz / len] : [px, pz, before[0], before[1]]];
   }
-  const c = Math.min(CURVE_SHARE * before[2], CURVE_SHARE * after[2], CURVE_REACH, CURVE_WIDTHS * 2 * w);
   const [sx, sz, ex, ez] = [px - before[0] * c, pz - before[1] * c, px + after[0] * c, pz + after[1] * c];
   return ts(Math.max(1, Math.min(Math.ceil(a / 2 / CURVE_STEP), Math.floor(c / CURVE_MIN_PIECE)))).map((t) => {
     const [u, v, w] = [(1 - t) * (1 - t), 2 * t * (1 - t), t * t];
@@ -109,11 +121,11 @@ function bend(xz: Float64Array, p: number, first: number, last: number, w: numbe
  * point p's bend, the straight run, the first half of point p + 1's (bend). Rounding each bend as an arc rather than
  * a mitred corner bends a serpentine walk instead of kinking it at every OSM node; neighbouring pieces meet at the
  * arc's middle, computed alike by both, so edge to edge, and each piece's rows are its own (a piece can be drawn
- * alone). The arcs cut inside the traced corner by at most a couple of metres.
+ * alone). Pass maxInset to bound how far the arcs may cut inside the traced corners, in metres.
  */
-export function curvedRows(xz: Float64Array, p: number, first: number, last: number, w: number): RibbonRow[] {
+export function curvedRows(xz: Float64Array, p: number, first: number, last: number, w: number, maxInset?: number): RibbonRow[] {
   const half = (from: number) => (k: number) => Array.from({ length: k + 1 }, (_, j) => from + (0.5 * j) / k);
-  const centre = [...bend(xz, p, first, last, w, half(0.5)), ...bend(xz, p + 1, first, last, w, half(0))];
+  const centre = [...bend(xz, p, first, last, w, half(0.5), maxInset), ...bend(xz, p + 1, first, last, w, half(0), maxInset)];
   return centre.map(([x, z, tx, tz]) => {
     const len = Math.hypot(tx, tz) || 1;
     // Left of the walk with x right and z down the map: (-dz, dx), as offset() in miami-blockout-view.ts.

@@ -11,7 +11,7 @@ import { cellInTile, miamiCellKey, parseDistricts, tileKey, tileOfCell, type Mia
  * step from the previous coordinate of the same stream):
  * - buildings: per building: prisms; per prism: bottom dm, top dm, rings; per ring: vertices, then the steps. Each
  *   tile starts at (0, 0), independent of the previous tile.
- * - streets: count; per line: kind (0 asphalt, 1 paving), width dm, points, then the steps.
+ * - streets: count; per line: kind (0 asphalt, 1 paving, 2 Beachwalk paving), width dm, points, then the steps.
  * - landuse: count; per polygon: kind (0 grass, 1 sand), rings; per ring: vertices, then the steps.
  * - ids: the buildings' ids, comma-separated, in order.
  * - offsets: tile count, then per tile the column and row steps, district index, building count, building byte
@@ -55,7 +55,7 @@ export interface MiamiBlockout extends TileDistricts {
   readonly ringStart: Uint32Array;
   /** Every ring's vertices, x then z. */
   readonly xz: Float64Array;
-  /** Streets: per line, kind (0 asphalt, 1 paving), width (m) and first point (CSR into streetXz, in points). */
+  /** Streets: per line, kind (0 asphalt, 1 paving, 2 Beachwalk paving), width (m) and first point (CSR into streetXz, in points). */
   readonly streetKind: Uint8Array;
   readonly streetWidth: Float32Array;
   readonly streetStart: Uint32Array;

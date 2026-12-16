@@ -8,6 +8,15 @@ import { MIAMI_SPAWNS } from './miami/spawns';
 import { fromFirstMiamiFrame, miamiToWorld } from './miami/frame';
 
 describe('place links', () => {
+  it('looks down the Beachwalk from 17th and out to sea from Lincoln Road', () => {
+    const north = resolvePlace(CITY_WITH_BASE, 'beachwalk-north')!;
+    const crossing = resolvePlace(CITY_WITH_BASE, 'lincoln-beach')!;
+    expect(north).toMatchObject({ ...miamiToWorld(420.97, -1956.06), sea: false });
+    expect(-Math.cos(north.yaw)).toBeGreaterThan(0.98);
+    expect(crossing).toMatchObject({ ...miamiToWorld(386.7, -1788.01), sea: false });
+    expect(-Math.sin(crossing.yaw)).toBeGreaterThan(0.98);
+  });
+
   it('faces both ferry boards from a dry arrival on each walkway', () => {
     expect(FERRY_DOCKS.map((d) => d.place)).toEqual(['isla-ferry', 'city-ferry', 'miami-ferry', 'bayside-ferry']);
     for (const d of FERRY_DOCKS) {

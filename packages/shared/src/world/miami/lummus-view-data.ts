@@ -2,3 +2,4 @@
 export { inRing as inLummusRing, LUMMUS_CANOPIES, LUMMUS_DRESS, type LummusDressing } from './lummus';
 export { LUMMUS_DRESSING } from './lummus-data';
 export { LUMMUS_BENCHES, LUMMUS_ENTRIES, NINTH_SHADE } from './lummus-promenade-data';
+export { LUMMUS_PLAYGROUND } from './lummus-playground-data';

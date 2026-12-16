@@ -8,6 +8,7 @@ import { LUMMUS_WALL_HALF, LUMMUS_WALL_HEIGHT, LUMMUS_WALLS, lummusWallPieces } 
 import { shippedGround } from '../../../shared/src/world/miami/shipped-ground.fixture';
 import { segDistance } from '../../../shared/src/world/miami/street-lights';
 import { PROFILES } from '../quality';
+import { BEACHWALK_INSET } from './miami-blockout-view';
 import { curvedRows } from './smooth-outline';
 import { LummusWall } from './lummus-wall';
 
@@ -16,16 +17,11 @@ const field = shippedGround(resolve(import.meta.dirname, '../../../../assets/mia
 describe('coral limestone seating at the Lummus courts', () => {
   it('leaves the full Beachwalk clear including the rounded bend by the game court', () => {
     const d = decodeBlockout(MIAMI_BLOCKOUT_DATA);
-    // Main and connecting paths share one paving kind. Check every nearby rendered walk.
-    const start = miamiToWorld(60, -460), end = miamiToWorld(180, -120);
-    const spans = Array.from(d.streetKind.keys()).filter(i => d.streetKind[i] !== 0).flatMap(i => {
+    const spans = Array.from(d.streetKind.keys()).filter(i => d.streetKind[i] === 2).flatMap(i => {
       const a = d.streetStart[i]!, b = d.streetStart[i + 1]! - 1, half = d.streetWidth[i]! / 2;
       const spans: number[][] = [];
       for (let k = a; k < b; k++) {
-        const x = d.streetXz[2 * k]!, z = d.streetXz[2 * k + 1]!;
-        const u = d.streetXz[2 * k + 2]!, v = d.streetXz[2 * k + 3]!;
-        if (Math.max(x, u) < start.x || Math.min(x, u) > end.x || Math.max(z, v) < start.z || Math.min(z, v) > end.z) continue;
-        const rows = curvedRows(d.streetXz, k, a, b, half);
+        const rows = curvedRows(d.streetXz, k, a, b, half, BEACHWALK_INSET);
         const centre = rows.map(([l, r]) => [(l[0] + r[0]) / 2, (l[1] + r[1]) / 2]);
         for (let j = 1; j < centre.length; j++) spans.push([...centre[j - 1]!, ...centre[j]!, half]);
       }

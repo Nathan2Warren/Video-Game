@@ -48,7 +48,7 @@ export function shadeLocal(u: number, v: number): { x: number; z: number } {
 
 /** Street number, x, z. The last entry is 14th Place. */
 export const LUMMUS_ENTRIES = [
-  ["5", 22.14, -24.21],
+  ["5", 22.14, -23.81],
   ["6", 38.06, -96.56],
   ["7", 62.78, -223.55],
   ["8", 87.67, -357.61],
@@ -58,5 +58,5 @@ export const LUMMUS_ENTRIES = [
   ["12", 187.31, -881.74],
   ["13", 205.74, -1022.81],
   ["14", 225.88, -1163.51],
-  ["14 PL", 246.7, -1324.35],
+  ["14 PL", 246.7, -1324.75],
 ] as const;

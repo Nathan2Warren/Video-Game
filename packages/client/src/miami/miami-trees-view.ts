@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { float, vec3 } from 'three/tsl';
 import { miamiGroundY, type MiamiGroundField } from '@game/shared';
-import { MIAMI_TREE_SOURCES, MIAMI_TREE_SPECIES, MIAMI_TREE_SPECS, type MiamiTreeModel, type MiamiTreeRecords } from '@game/shared/miami-tables';
+import { MIAMI_TREE_SOURCES, MIAMI_TREE_SPECIES, MIAMI_TREE_SPECS, scrubSpread, type MiamiTreeModel, type MiamiTreeRecords } from '@game/shared/miami-tables';
 import { OAK_FAR_MODEL, OAK_MODEL, treeMaterial } from '../glades-flora';
 import { SCRUB_MODEL, scrubCardMaterial } from '../cays-flora';
 import { paintPalmCard, palmCardGeometry, PALM_CARD_RANGE } from '../palm-card';
@@ -371,8 +371,8 @@ export class MiamiTreesView {
         } else if (b.scrub && seen && d <= SCRUB_RANGE[tier]) {
           const s = h / this.native.scrub;
           this.q.setFromAxisAngle(UP, r.yaw[i]!);
-          // A hedge: wider than tall.
-          this.m.compose(this.p.set(r.x[i]!, y - 0.05, r.z[i]!), this.q, this.s.set(s * 1.4, s, s * 1.4));
+          const spread = s * scrubSpread(MIAMI_TREE_SOURCES[r.source[i]!]!);
+          this.m.compose(this.p.set(r.x[i]!, y - 0.05, r.z[i]!), this.q, this.s.set(spread, s, spread));
           b.scrub.put(this.m, this.scratch);
         }
       }

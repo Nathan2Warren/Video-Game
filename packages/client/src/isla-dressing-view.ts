@@ -33,6 +33,7 @@ import { BACK_TILT, canopy } from './beach-view';
 import { scrubCardMaterial, SCRUB_DRY, SCRUB_GREEN, SCRUB_MODEL } from './cays-flora';
 import { grassMaterial, treeMaterial, OAK_FAR_MODEL, OAK_MODEL } from './glades-flora';
 import { disposeInstances, metreBox, metreCylinder } from './interior-kit';
+import { playgroundKit } from './playground-kit';
 import { palmSets, PALM_DISTANT_MODEL, PALM_FAR_MODEL, PALM_MODEL } from './props';
 import { PROFILES, type QualityTier } from './quality';
 
@@ -424,38 +425,18 @@ export class IslaDressingView {
       }
     }
 
-    // The playground: a slide tower (deck on posts, a roof, the slide), a swing frame, a climbing dome's frame.
     if (this.site.town) {
-      const P = PLAYGROUND;
-      const [tx, tz] = [P.x - 4, P.z - 1.5];
-      for (const [dx, dz] of [[-0.9, -0.9], [0.9, -0.9], [-0.9, 0.9], [0.9, 0.9]] as const) big.add(steel, metreCylinder(0.06, 0.06, 2.8, 10), 0x2f7ab8, tx + dx, 1.4, tz + dz);
-      big.box(S.deck, 2, 0.1, 2, tx, 1.5, tz, 0, 0xc2ab8a);
-      big.add(painted, new THREE.ConeGeometry(1.6, 0.7, 4, 1).rotateY(Math.PI / 4), 0xe0452f, tx, 3.15, tz);
-      // The slide: down toward +z from the deck's edge.
-      const run = 3.2;
-      const slope = Math.atan2(1.45, run);
-      big.add(painted, metreBox(0.6, 0.05, Math.hypot(run, 1.45)).rotateX(slope), 0xf2c230, tx, 0.78, tz + 1 + run / 2);
-      for (const side of [-1, 1]) big.add(painted, metreBox(0.05, 0.25, Math.hypot(run, 1.45)).rotateX(slope), 0xf2c230, tx + side * 0.32, 0.9, tz + 1 + run / 2);
-      // A ladder up the back.
-      for (const side of [-1, 1]) big.add(steel, metreCylinder(0.03, 0.03, 1.6, 8), 0x2f7ab8, tx + side * 0.3, 0.8, tz - 1.25);
-      for (let r = 0.3; r < 1.5; r += 0.3) big.box(steel, 0.6, 0.04, 0.04, tx, r, tz - 1.25, 0, 0x2f7ab8);
-      // The swing frame: two A-frames and the beam, two swings.
-      const [sx, sz] = [P.x + 2.5, P.z - 2.5];
-      for (const lx of [-2.2, 2.2]) for (const lz of [-0.9, 0.9]) {
-        const leg = metreCylinder(0.05, 0.05, 2.55, 8).rotateX(-lz * 0.36);
-        big.add(steel, leg, 0x2f7ab8, sx + lx, 1.2, sz + lz / 2);
-      }
-      big.add(steel, metreCylinder(0.06, 0.06, 4.5, 10).rotateZ(Math.PI / 2), 0x2f7ab8, sx, 2.4, sz);
-      for (const lx of [-1, 1]) {
-        for (const lz of [-0.22, 0.22]) big.add(steel, metreCylinder(0.01, 0.01, 1.85, 4), 0x999999, sx + lx, 1.45, sz + lz);
-        big.box(painted, 0.45, 0.04, 0.2, sx + lx, 0.5, sz, Math.PI / 2, 0x222222);
-      }
-      // The climbing frame: a cube of bars.
-      const [cx, cz] = [P.x + 3, P.z + 3];
-      for (const dx of [-1.1, 0, 1.1]) for (const dz of [-1.1, 0, 1.1]) big.add(steel, metreCylinder(0.035, 0.035, 1.8, 6), 0x4caf50, cx + dx, 0.9, cz + dz);
-      for (const y of [0.6, 1.2, 1.8]) for (const d of [-1.1, 0, 1.1]) {
-        big.box(steel, 2.2, 0.05, 0.05, cx, y, cz + d, 0, 0x4caf50);
-        big.box(steel, 0.05, 0.05, 2.2, cx + d, y, cz, 0, 0x4caf50);
+      const { x, z } = PLAYGROUND;
+      const materials = { steel, deck: S.deck, paint: painted };
+      const pieces = [
+        ['slide', x - 4, z - 1.5],
+        ['swings', x + 2.5, z - 2.5],
+        ['climber', x + 3, z + 3],
+      ] as const;
+      for (const [part, px, pz] of pieces) {
+        playgroundKit(part, (material, geometry, colour, dx, y, dz, yaw) => {
+          big.add(materials[material], geometry, colour, px + dx, y, pz + dz, yaw);
+        });
       }
     }
     // The park's lamp posts: dark green posts, a lantern on top that glows after dark (no light of its own).

@@ -60,7 +60,7 @@ describe('access to the sand courts', () => {
     const physics = new PhysicsWorld({ ...CITY_WITH_BASE, lands });
     try {
       physics.openZone('miami', zoneCrossings(miamiCrossings(decodeCrossings(MIAMI_CROSSINGS_DATA))));
-      const start = miamiToWorld(93.5, -275.4), gap = miamiToWorld(92, -287);
+      const start = miamiToWorld(93, -275.4), gap = miamiToWorld(92, -287);
       physics.fillZone('miami', [start, gap], Infinity, 20, 20);
       physics.addCharacter(1, start.x, miamiGroundY(start.x, start.z, field), start.z);
       const walk = (step: number) => {

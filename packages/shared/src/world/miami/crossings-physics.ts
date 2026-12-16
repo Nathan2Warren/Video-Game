@@ -4,6 +4,7 @@ import { crossingBoxes, type MiamiCrossing } from './crossings';
 import { mooringPieces } from './harbour';
 import { marinaLayout } from './marina';
 import { stationPieces } from './stations';
+import { playgroundPieces } from './lummus-playground-physics';
 import { gymPieces, weightPieces } from './lummus-gym-physics';
 import { promenadePieces } from './lummus-promenade-physics';
 import { lummusWallPieces } from './lummus-wall';
@@ -95,7 +96,7 @@ export function zoneCrossings(crossings: readonly MiamiCrossing[]): ZoneCrossing
   // stations and park facilities, loaded and freed per tile.
   if (!z) {
     const pieces = [...crossingPieces(crossings), ...mooringPieces(), ...stationPieces(),
-      ...promenadePieces(), ...gymPieces(), ...weightPieces(), ...lummusWallPieces()];
+      ...playgroundPieces(), ...promenadePieces(), ...gymPieces(), ...weightPieces(), ...lummusWallPieces()];
     z = { pieces, viaducts: crossings.map((m) => m.viaduct), ladders: marinaLayout().ladders };
     ZONE_CROSSINGS.set(crossings, z);
   }

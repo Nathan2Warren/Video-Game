@@ -4,6 +4,7 @@ import { TICK_DT } from '../../constants';
 import { initPhysics, PhysicsWorld, zonePieces } from '../../physics';
 import { crossingPieces, zoneCrossings } from './crossings-physics';
 import { stationPieces } from './stations';
+import { playgroundPieces } from './lummus-playground-physics';
 import { gymPieces, weightPieces } from './lummus-gym-physics';
 import { promenadePieces } from './lummus-promenade-physics';
 import { lummusWallPieces } from './lummus-wall';
@@ -708,7 +709,7 @@ describe('Miami crossings in the zone (sliced fill)', () => {
     // Take every tile, make nothing (a zero budget): all of them wait.
     physics.fillZone('miami', [], 0);
     // Docks, rescue stations and park fixtures share this queue with the crossings.
-    const park = gymPieces().length + weightPieces().length + promenadePieces().length + lummusWallPieces().length;
+    const park = playgroundPieces().length + gymPieces().length + weightPieces().length + promenadePieces().length + lummusWallPieces().length;
     expect(physics.zonePending('miami')).toBe(ground.length + crossingPieces(crossings()).length + mooringPieces().length + stationPieces().length + park);
     physics.freeZone('miami');
     physics.dispose();

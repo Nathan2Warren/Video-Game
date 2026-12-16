@@ -79,13 +79,15 @@ export function lounger(segments = 2): { frame: THREE.BufferGeometry[]; cushion:
 }
 
 /** An umbrella's canopy: eight panels, alternately white and `tint`, with a short valance, over the pole. */
-export function canopy(tint: THREE.Color): THREE.BufferGeometry {
+export function canopy(tint: THREE.Color, panelsToDraw: 'all' | 'white' | 'tinted' = 'all'): THREE.BufferGeometry {
   const { height: H, radius: R } = BEACH_UMBRELLA;
   const panels = 8;
   const pos: number[] = [];
   const col: number[] = [];
   const rim = H - 0.42;
   for (let i = 0; i < panels; i++) {
+    // Instanced concessions tint only the coloured panels. Keep the poles and white fabric in the fixed batch.
+    if (panelsToDraw !== 'all' && (i % 2 ? 'white' : 'tinted') !== panelsToDraw) continue;
     const a0 = (i / panels) * Math.PI * 2;
     const a1 = ((i + 1) / panels) * Math.PI * 2;
     const c = i % 2 ? WHITE : tint;

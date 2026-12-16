@@ -7,6 +7,7 @@ import { miamiToWorld } from './frame';
 import { tileAt, tileKey } from './grid';
 import { OCEAN_DRIVE_BLOCKS } from './ocean-drive';
 import { OCEAN_DRIVE_SECTION, oceanDriveKerbOffset, oceanDriveWestClearance } from './ocean-drive-street';
+import { NORTH_BEACHWALK_OSM, northBeachwalkClearance } from './street-lights';
 
 /**
  * Real Miami's small street furniture (#1442, docs/MIAMI-ISLAND.md MI7, AUD-13): the mapped bus stops and shelters where
@@ -204,6 +205,7 @@ export interface MiamiFurniturePose {
 /** What the placement reads of a streets.json item (world metres). */
 export interface MiamiFurnitureStreet {
   readonly id: string;
+  readonly osm?: string | null;
   readonly class: string;
   readonly subclass?: string | null;
   readonly widthM: number;
@@ -698,6 +700,7 @@ export function miamiFurniturePoses(input: MiamiFurnitureInput): MiamiFurnitureL
   const groundY = input.groundY ?? (() => MIAMI_GROUND_DATUM);
   // The paths other tickets dress (the Beachwalk, #1446): no item of any street stands on them.
   const excludedPaths = new SegGrid(16);
+  const northClear = northBeachwalkClearance(input.streets);
   for (const section of furniture.sections) {
     if (!MIAMI_FURNITURE_EXCLUDED_SECTIONS.has(section.id)) continue;
     for (const id of section.streetIds) {
@@ -773,7 +776,7 @@ export function miamiFurniturePoses(input: MiamiFurnitureInput): MiamiFurnitureL
       if (roadLeast(x, z) < CARRIAGEWAY_MARGIN) return false;
       if (footprints.inside(x, z)) return false;
       if (!onLand(x, z)) return false;
-      if (excludedPaths.least(x, z) < 0) return false;
+      if (excludedPaths.least(x, z) < 0 || northClear(x, z) < 0.1) return false;
       for (const i of driveways.near(x, z)) if (driveways.clearance(i, x, z) < 0.3) return false;
     }
     if (landings.nearRect(r, MIAMI_FURNITURE_LANDING_CLEAR)) return false;
@@ -1123,13 +1126,14 @@ export function miamiFurniturePoses(input: MiamiFurnitureInput): MiamiFurnitureL
     if (!runs.length) continue;
     const mid = line.at(L / 2);
     const beach = onMiamiBeach(d, mid.x, mid.z);
+    // At the walkovers try the next gap between the lamps before giving up a seat.
+    const nudges = s.osm === NORTH_BEACHWALK_OSM ? [0, 1.5, -1.5, 3, -3, 4.5, -4.5, 6, -6, 7.5, -7.5] : [0, 1.5, -1.5, 3];
     // A line of items every `spacing` from `phase` into each run (plus a little seeded jitter), on one side, where it passes `need`.
     const every = (sign: 1 | -1, kind: MiamiFurnitureKind, spacing: number, phase: number, need: (side: Side) => boolean, jitter = 2): void => {
       for (const [a, b] of runs) {
         for (let t = a + phase; t <= b + 1e-6; t += spacing) {
           const j = (rng.next() * 2 - 1) * jitter;
-          // Try the spot, then a metre or two either way.
-          for (const nudge of [0, 1.5, -1.5, 3]) if (t + j + nudge >= a && t + j + nudge <= b && atStreet(s, line, t + j + nudge, sign, kind, {}, need)) break;
+          for (const nudge of nudges) if (t + j + nudge >= a && t + j + nudge <= b && atStreet(s, line, t + j + nudge, sign, kind, {}, need)) break;
         }
       }
     };

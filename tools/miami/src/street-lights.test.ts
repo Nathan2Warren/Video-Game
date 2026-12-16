@@ -16,7 +16,7 @@ import { MIAMI_DATA_DIR, readPlaced } from './data';
 import { computeStreetLights, formatStreetLights, STREET_LIGHTS_FILE } from './street-lights';
 import { join } from 'node:path';
 
-const streets = readPlaced<{ items: (MiamiLampStreet & { name?: string; bridge?: boolean })[] }>('streets.json').items;
+const streets = readPlaced<{ items: (MiamiLampStreet & { osm?: string; name?: string; bridge?: boolean })[] }>('streets.json').items;
 const furniture = JSON.parse(readFileSync(join(MIAMI_DATA_DIR, 'street-furniture.json'), 'utf8')) as MiamiStreetFurnitureTable;
 const blockout = decodeBlockout(MIAMI_BLOCKOUT_DATA);
 const lamps = miamiLampPoses({ streets, furniture, blockout });
@@ -60,6 +60,14 @@ describe('Miami street lights (#1440)', () => {
       expect(shipped.some((l) => Math.hypot(l.x - w.x, l.z - w.z) < 0.1), p.id).toBe(true);
     }
     for (const l of lamps) if (!l.mapped) for (const m of shipped) expect(Math.hypot(l.x - m.x, l.z - m.z)).toBeGreaterThanOrEqual(MIAMI_LAMP_MAPPED_CLEAR);
+  });
+
+  it('keeps the park lanterns on the continuation of the beach path south of 5th Street', () => {
+    const id = streets.find((s) => s.osm === 'w313194244')!.id;
+    const fifth = miamiToWorld(0, 0);
+    const south = lamps.filter((l) => l.streetId === id && l.z > fifth.z && l.type === 'park-lantern');
+    expect(south).toHaveLength(18);
+    expect(lamps.some((l) => l.streetId === id && l.z < fifth.z)).toBe(false);
   });
 
   it('stands no post inside a building footprint or in a drawn carriageway', () => {

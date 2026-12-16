@@ -1,20 +1,120 @@
-import { describe, expect, it, vi } from 'vitest';
+import { resolve } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three/webgpu';
-import { miamiToWorld } from '@game/shared';
+import { BEACH_UMBRELLA, LOUNGER, miamiGroundY, miamiToWorld } from '@game/shared';
+import { shippedGround } from '../../../shared/src/world/miami/shipped-ground.fixture';
 import { decodeBlockout, prismRings } from '@game/shared/miami-blockout-code';
 import { MIAMI_BLOCKOUT_DATA } from '@game/shared/miami-blockout';
 import { LUMMUS_DRESSING } from '@game/shared/miami-lummus';
 import { PROFILES } from '../quality';
+import * as beach from '../beach-view';
 import { lummusMassing } from './lummus-massing';
 import { LummusView } from './lummus-view';
 import { MiamiBlockoutView } from './miami-blockout-view';
 
-vi.mock('../beach-view', async (imports) => ({
-  ...await imports<typeof import('../beach-view')>(),
-  grassTexture: () => new THREE.Texture(),
-}));
+// Other Miami suites can load the view before this file in a shared worker. Stub the live export
+// for each test so the node renderer never tries to create a DOM canvas.
+beforeEach(() => {
+  // The restroom atlas also branches on document. A DOM stub from another suite may lack a canvas.
+  vi.stubGlobal('document', undefined);
+  vi.spyOn(beach, 'grassTexture').mockReturnValue(new THREE.CanvasTexture());
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
 
 describe('Lummus Park facilities (#1446)', () => {
+  it.each(['low', 'medium'] as const)('keeps alternating canopy panels separate from the rental tint and attached to the pole (%s)', (tier) => {
+    const park = new LummusView(null, PROFILES[tier]);
+    const frame = park.group.getObjectByName('lummus-set-frames') as THREE.InstancedMesh;
+    const fabric = park.group.getObjectByName('lummus-set-fabric') as THREE.InstancedMesh;
+    expect(frame.instanceColor).toBeNull();
+    expect(fabric.instanceColor).not.toBeNull();
+    const panels = (mesh: THREE.InstancedMesh) => {
+      const pos = mesh.geometry.getAttribute('position');
+      const angles: number[] = [];
+      let poleTop = 0;
+      for (let i = 0; i < pos.count; i++) {
+        const radius = Math.hypot(pos.getX(i), pos.getZ(i));
+        if (radius > 0.01 && radius < 0.04) poleTop = Math.max(poleTop, pos.getY(i));
+        if (radius < 0.001 && pos.getY(i) > 2) {
+          angles.push(Math.atan2(pos.getZ(i + 1), pos.getX(i + 1)));
+        }
+      }
+      return { angles, poleTop };
+    };
+    const fixed = panels(frame), tinted = panels(fabric);
+    expect(fixed.poleTop).toBeCloseTo(BEACH_UMBRELLA.height, 4);
+    expect(fixed.angles).toHaveLength(4);
+    expect(tinted.angles).toHaveLength(4);
+    const clockwise = [...fixed.angles, ...tinted.angles].sort((a, b) => a - b);
+    for (let i = 1; i < clockwise.length; i++) {
+      expect(clockwise[i]! - clockwise[i - 1]!).toBeCloseTo(Math.PI / 4, 4);
+      expect(fixed.angles.includes(clockwise[i]!)).not.toBe(fixed.angles.includes(clockwise[i - 1]!));
+    }
+    park.dispose();
+  });
+
+  it('seats both chairs on the shipped beach slope without detaching the cushions', () => {
+    const field = shippedGround(resolve(import.meta.dirname, '../../../../assets/miami/ground'));
+    const park = new LummusView(field, PROFILES.low);
+    const frame = park.group.getObjectByName('lummus-set-frames') as THREE.InstancedMesh;
+    const fabric = park.group.getObjectByName('lummus-set-fabric') as THREE.InstancedMesh;
+    const matrix = new THREE.Matrix4(), cover = new THREE.Matrix4();
+    const p = new THREE.Vector3();
+    const checked = new Set<string>();
+    let highest = -Infinity, lowest = Infinity;
+    const sets = LUMMUS_DRESSING.sets;
+    for (let i = 0; i < sets.length; i += 4) {
+      const at = miamiToWorld(sets[i]!, sets[i + 1]!);
+      if (checked.has(at.x.toFixed(2) + ',' + at.z.toFixed(2))) continue;
+      park.update(p.set(at.x, 2, at.z));
+      expect(fabric.count).toBe(frame.count);
+      for (let j = 0; j < frame.count; j++) {
+        frame.getMatrixAt(j, matrix);
+        fabric.getMatrixAt(j, cover);
+        expect(matrix.equals(cover)).toBe(true);
+        p.setFromMatrixPosition(matrix);
+        checked.add(p.x.toFixed(2) + ',' + p.z.toFixed(2));
+        // Front feet and rear wheels of the actual lounger frame, measured at their lowest points.
+        for (const z of [-0.9, 0.9]) for (const side of [-1, 1]) {
+          for (const [u, v] of [[LOUNGER.length / 2 - 0.1, LOUNGER.width / 2 - 0.03], [-LOUNGER.length / 2 + 0.12, LOUNGER.width / 2 + 0.005]] as const) {
+            p.set(u, 0, z + v * side).applyMatrix4(matrix);
+            const gap = p.y - miamiGroundY(p.x, p.z, field);
+            highest = Math.max(highest, gap);
+            lowest = Math.min(lowest, gap);
+          }
+        }
+      }
+    }
+    expect(checked.size).toBe(sets.length / 4);
+    expect(highest).toBeLessThan(0.015);
+    expect(lowest).toBeGreaterThan(-0.04);
+    park.dispose();
+  });
+
+  it('batches the play area on shipped ground and releases it when the park unloads', () => {
+    const field = shippedGround(resolve(import.meta.dirname, '../../../../assets/miami/ground'));
+    const park = new LummusView(field, PROFILES.low);
+    const slide = miamiToWorld(236, -980);
+    park.update(new THREE.Vector3(slide.x, 2, slide.z));
+    const mesh = park.group.getObjectByName('lummus-playground') as THREE.Mesh;
+    expect(mesh.visible).toBe(true);
+    expect(Array.isArray(mesh.material)).toBe(false);
+    const g = mesh.geometry;
+    expect(g.index).toBeNull();
+    expect(g.getAttribute('position').count / 3).toBeLessThan(3200);
+    g.computeBoundingBox();
+    expect(g.boundingBox!.max.y).toBeCloseTo(miamiGroundY(slide.x, slide.z, field) + 4.35, 3);
+    park.update(new THREE.Vector3());
+    expect(mesh.visible).toBe(false);
+    const disposed = vi.fn();
+    g.addEventListener('dispose', disposed);
+    park.dispose();
+    expect(disposed).toHaveBeenCalledOnce();
+  });
+
   it('follows each original solid through a cut, restore and tile unload, even with a stationary camera', () => {
     const root = new THREE.Group();
     const data = decodeBlockout(MIAMI_BLOCKOUT_DATA);
@@ -75,6 +175,32 @@ describe('Lummus Park facilities (#1446)', () => {
     expect(dispose).toHaveBeenCalledOnce();
     mass.dispose();
     mat.dispose();
+  });
+
+  it.each(['low', 'medium'] as const)('draws the facilities at the 15th Street junction and sand exit on shipped ground (%s)', (tier) => {
+    const field = shippedGround(resolve(import.meta.dirname, '../../../../assets/miami/ground'));
+    const park = new LummusView(field, PROFILES[tier]);
+    // Walkway w267785167 meets the promenade here. The shower is at the far end of w100348836.
+    const junction = miamiToWorld(351.75, -1446.46);
+    const exit = miamiToWorld(383.59, -1446.95);
+    park.update(new THREE.Vector3(junction.x, 4, junction.z));
+    const matrix = new THREE.Matrix4();
+    const position = new THREE.Vector3();
+    for (const [name, near, min] of [['racks', junction, 1], ['kiosks', junction, 1], ['bollards', junction, 2], ['showers', exit, 1]] as const) {
+      const mesh = park.group.getObjectByName('lummus-' + name) as THREE.InstancedMesh;
+      expect(mesh.visible, name).toBe(true);
+      let count = 0;
+      for (let i = 0; i < mesh.count; i++) {
+        mesh.getMatrixAt(i, matrix);
+        position.setFromMatrixPosition(matrix);
+        const { x, y, z } = position;
+        if (Math.hypot(x - near.x, z - near.z) >= 12) continue;
+        expect(y, name).toBeCloseTo(miamiGroundY(x, z, field), 2);
+        count++;
+      }
+      expect(count, name).toBeGreaterThanOrEqual(min);
+    }
+    park.dispose();
   });
 
   it('draws nearby racks and shelters as two batches and lays every paver face up', () => {

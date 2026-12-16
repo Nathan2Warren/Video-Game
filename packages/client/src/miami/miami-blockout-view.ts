@@ -18,7 +18,7 @@ import { museumPark, MUSEUM_PARK_PRISM_COUNT } from './museum-park';
 import { pammGardenCards } from './pamm-gardens';
 import type { QualityTier } from '../quality';
 import { MUSEUM_PARK_BUILDING } from '@game/shared/miami-museum-park';
-import { curvedRows, inRing, roundRing, SAND_FRINGE, sandFringe } from './smooth-outline';
+import { curvedRows, inRing, roundRing, SAND_FRINGE, sandFringe, type RibbonRow } from './smooth-outline';
 
 /**
  * Real Miami's blockout (docs/MIAMI-ISLAND.md, MI3, "every building as plain solid massing at its height"): the streets
@@ -41,6 +41,9 @@ const GRASS_Y = 0.02;
 const SAND_Y = 0.025;
 const PAVING_Y = 0.035;
 export const ASPHALT_Y = 0.05;
+/** Lummus Park and the Boardwalk to 17th (blockout.py). Leave room for the bake's 0.1 m grid within 0.5 m. */
+const BEACHWALK = 2;
+export const BEACHWALK_INSET = 0.4;
 /** A street's mitre at a sharp turn is capped at this many half-widths. */
 const MITRE_CAP = 2.5;
 /**
@@ -143,6 +146,8 @@ class Arrays {
   readonly nrm: number[] = [];
   readonly uv: number[] = [];
   readonly col: number[] = [];
+  /** Vertex runs of warm edging in the near paving batch, if it contains the Beachwalk. */
+  readonly edges: [number, number][] = [];
   readonly wet: number[] = [];
   /** Sand only: 1 on and in its outline, falling to 0 across its ragged fringe over the lawn (sandFringe). */
   readonly reach: number[] = [];
@@ -156,6 +161,11 @@ class Arrays {
     g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nrm, 3));
     if (kind !== 'color') g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
     if (kind !== 'uv') g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
+    if (this.edges.length) {
+      const tint = new THREE.BufferAttribute(new Float32Array(this.pos.length).fill(1), 3);
+      for (const [start, end] of this.edges) for (let i = start; i < end; i++) tint.setXYZ(i, 0.82, 0.72, 0.61);
+      g.setAttribute('color', tint);
+    }
     if (kind === 'shore') {
       g.setAttribute('wet', new THREE.Float32BufferAttribute(this.wet, 1));
       g.setAttribute('reach', new THREE.Float32BufferAttribute(this.reach, 1));
@@ -247,6 +257,8 @@ export class MiamiBlockoutView {
     this.group.name = 'miami-blockout';
     this.gardens.name = 'pamm-gardens';
     if (materials.gardens) this.group.add(this.gardens);
+    // The dedicated paving material also draws the near Beachwalk's tinted paver course.
+    materials.paving.vertexColors = true;
     const boxes = new Map<number, TileBox>();
     // Buildings, by their tile (the same grouping and boxes as their colliders: blockout-physics.ts).
     this.massingTiles = blockoutTiles(d);
@@ -766,7 +778,7 @@ export class MiamiBlockoutView {
   private rows(s: number, p: number, w: number): (readonly [readonly [number, number], readonly [number, number]])[] {
     const d = this.d;
     const [first, last] = [d.streetStart[s]!, d.streetStart[s + 1]! - 1];
-    if (d.streetKind[s] !== 0) return curvedRows(d.streetXz, p, first, last, w);
+    if (d.streetKind[s] !== 0) return curvedRows(d.streetXz, p, first, last, w, d.streetKind[s] === BEACHWALK ? BEACHWALK_INSET : undefined);
     const [a, b, c, e] = segmentQuad(d.streetXz, p, first, last, w);
     return [[a, b], [e, c]];
   }
@@ -828,6 +840,10 @@ export class MiamiBlockoutView {
         if (boxDistance2({ west, east, north, south }, cx, cz) > r2 || !this.onField(corners)) continue;
         const [out, y] = d.streetKind[s] === 0 ? [roads, ASPHALT_Y] : [paths, PAVING_Y];
         for (let j = 0; j + 1 < rows.length; j++) {
+          if (d.streetKind[s] === BEACHWALK) {
+            this.beachwalk(out, rows[j]!, rows[j + 1]!, w * 2);
+            continue;
+          }
           const [[q0, q1], [q3, q2]] = [rows[j]!, rows[j + 1]!];
           this.onGround(out, [q0, q1, q2], y, false);
           this.onGround(out, [q0, q2, q3], y, false);
@@ -837,6 +853,18 @@ export class MiamiBlockoutView {
       }
     }
     return { segments, roads, paths };
+  }
+
+  /** A 22 cm course inside each edge, recessed 3 mm so crossing paths interrupt it. Three adjoining
+   * strips cut on the same ground, replacing the plain quad in the near batch. No overlay or extra draw. */
+  private beachwalk(out: Arrays, [a, b]: RibbonRow, [d, c]: RibbonRow, width: number): void {
+    const t = 0.22 / width;
+    const [l0, r0, r1, l1] = [lerp2(a, b, t), lerp2(b, a, t), lerp2(c, d, t), lerp2(d, c, t)];
+    this.onGround(out, [l0, r0, r1, l1], PAVING_Y, false);
+    const start = out.vertices;
+    this.onGround(out, [a, l0, l1, d], PAVING_Y - 0.003, false);
+    this.onGround(out, [r0, b, c, r1], PAVING_Y - 0.003, false);
+    out.edges.push([start, out.vertices]);
   }
 
   private swapNear(at: string, next: { segments: Set<number>; roads: Arrays; paths: Arrays }): void {
@@ -948,9 +976,9 @@ export class MiamiBlockoutView {
     return groundFieldTouches(this.field, w, e, n, s);
   }
 
-  /** A flat triangle laid on Miami's ground `lift` m up, cut along its height samples, facing up (sand: shore attributes). */
-  private onGround(out: Arrays, tri: readonly (readonly [number, number])[], lift: number, sand: boolean): void {
-    groundPieces(this.field, tri, (pts, ys) => this.piece(out, pts, ys, lift, sand));
+  /** A convex piece laid on Miami's ground `lift` m up, cut along its height samples, facing up (sand: shore attributes). */
+  private onGround(out: Arrays, poly: readonly (readonly [number, number])[], lift: number, sand: boolean): void {
+    groundPieces(this.field, poly, (pts, ys) => this.piece(out, pts, ys, lift, sand));
   }
 
   /** A flat mesh (points, triangles) laid on the ground as onGround lays a triangle: whole leaf squares two triangles each (ground-mesh.ts cutMesh). */

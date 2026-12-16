@@ -4,7 +4,7 @@ import type { MiamiBlockout } from './blockout';
 import { MiamiFurnitureIndex, type MiamiStreetFurnitureTable } from './furniture';
 import { miamiToWorld } from './frame';
 import { MIAMI_CELL, miamiCellKey, miamiCellOf, tileAt, tileKey, tileOf } from './grid';
-import { compassOf, Footprints, lampSeed, Line, MIAMI_DRIVABLE, PointGrid, SegGrid, type MiamiLampStreet } from './street-lights';
+import { compassOf, Footprints, lampSeed, Line, lummusPassages, MIAMI_DRIVABLE, northBeachwalkClearance, PointGrid, SegGrid, type MiamiLampStreet } from './street-lights';
 import type { MiamiDeckIndex } from './deck-clear';
 import { MIAMI_GROUND_DATUM } from './ground';
 import { oceanDriveKerbOffset, oceanDriveWestClearance } from './ocean-drive-street';
@@ -30,6 +30,9 @@ export type MiamiTreeSpecies = (typeof MIAMI_TREE_SPECIES)[number];
 /** Where a tree comes from, in the table's enum order. */
 export const MIAMI_TREE_SOURCES = ['mapped', 'street', 'park', 'yard', 'hedge', 'lummus'] as const;
 export type MiamiTreeSource = (typeof MIAMI_TREE_SOURCES)[number];
+
+/** Horizontal scale relative to height. Keep low, compact thickets along the dune walkovers. */
+export const scrubSpread = (source: MiamiTreeSource): number => source === 'lummus' ? 0.75 : 1.4;
 
 /** The model family a species is drawn with (the existing assets). */
 export type MiamiTreeModel = 'palm' | 'oak' | 'scrub';
@@ -166,9 +169,9 @@ const PARKS_ELSEWHERE = /lummus/i;
 
 /**
  * Lummus Park's planting (#1446): "recurrent clusters of tall coconut palms" over the lawn (the packet's visual
- * specification) and the sea grape on its dune. Every mapped tree in the park is a clump's first palm with 1 to 3 more
- * round it; clumps of 2 to 4 fill the lawn's open stretches about every `clumpGap` metres (the 2023 Ocean Drive photo:
- * from the sidewalk they screen most of the sea); the dune's scrub is sea grape thicket and its heath sea grape in
+ * specification) and the sea grape on its dune. Each mapped tree gets one or two candidate neighbours. Clumps of
+ * two or three start at least `clumpGap` metres from other palms on stretches of open lawn. The 2023 Ocean Drive
+ * photo provides the reference for how much sea they screen. The dune's scrub is sea grape thicket and its heath sea grape in
  * patches. Estimates from the photos, docs/miami/approximations.md "Lummus Park".
  */
 export const LUMMUS_PLANTING = {
@@ -661,7 +664,9 @@ export function miamiTreePoses(input: MiamiTreeInput): MiamiTree[] {
   }
 
   // Lummus Park (#1446), last of the placement rules so every tree above stays where it was.
-  lummusTrees(input, new AreaIndex(input.areas.filter((a) => a.osm === LUMMUS_PARK_OSM)), areas, (x, z) => clearOf(drawn, x, z), (x, z) => footprints.inside(x, z) || wet.at(x, z) >= 0 || lamps.any(x, z, MIAMI_TREE_LAMP_CLEAR) || !!input.keepOut?.(x, z), out);
+  const park = new AreaIndex(input.areas.filter((a) => a.osm === LUMMUS_PARK_OSM));
+  lummusTrees(input, park, areas, (x, z) => clearOf(drawn, x, z), (x, z) => footprints.inside(x, z) || wet.at(x, z) >= 0 || lamps.any(x, z, MIAMI_TREE_LAMP_CLEAR) || !!input.keepOut?.(x, z), out);
+  clearBeachPaths(input, park, out);
 
   // Historic Courthouse, Flagler side (#1477). Tree wells flank the stairs.
   for (const [u, v, species] of [
@@ -802,6 +807,35 @@ function lummusTrees(
       grapes.add(x, z);
     }
   });
+}
+
+function clearBeachPaths(input: MiamiTreeInput, park: AreaIndex, out: MiamiTree[]): void {
+  // The scrub-a cards span 5.40 m from the centre at 2.73 m high before horizontal scaling. A centre
+  // outside a path can still put a whole card across it. The southernmost cards can reach into the
+  // park from just beyond its outline. Preserve the seed sequence, all mapped trees and solid trunks.
+  const passages = lummusPassages(input.streets);
+  const northClear = northBeachwalkClearance(input.streets);
+  let kept = 0;
+  for (const t of out) {
+    if (!t.solid && t.source === 'street') {
+      // Path intersections can put a generated street palm on a narrower branch.
+      if (northClear(t.x, t.z) < MIAMI_TRUNK_RADIUS + 0.02) continue;
+      if (park.at(t.x, t.z) >= 0 && passages.near(t.x, t.z).some((j) => passages.clearance(j, t.x, t.z) < MIAMI_TRUNK_RADIUS)) continue;
+    }
+    if (!t.solid && t.species === 'seagrape' && (t.source === 'lummus' || t.source === 'hedge')) {
+      // Fit shorter shrubs along the northern dune edges when the species' minimum still fits.
+      // Round down to the same decimetres as the baked table so quantisation can't close the path.
+      const spread = 2 * scrubSpread(t.source);
+      const fits = Math.floor((northClear(t.x, t.z) - 0.1) / spread * 10) / 10;
+      if (fits < MIAMI_TREE_SPECS.seagrape.height[0]) continue;
+      t.height = Math.min(t.height, fits);
+      const reach = spread * (Math.round(t.height * 10) / 10) + 0.1;
+      const inBelt = park.boxes.some((b) => t.x >= b.w && t.x <= b.e + LUMMUS_DUNE_REACH && t.z >= b.n - reach && t.z <= b.s + reach);
+      if (inBelt && passages.near(t.x, t.z).some((j) => passages.clearance(j, t.x, t.z) < reach)) continue;
+    }
+    out[kept++] = t;
+  }
+  out.length = kept;
 }
 
 /** Trees in a 256 m tile (grid.ts), by tile key: what a reader takes near it. */

@@ -95,6 +95,7 @@ export interface MiamiLamp {
 /** What miamiLampPoses reads of a streets.json item (world metres). */
 export interface MiamiLampStreet {
   readonly id: string;
+  readonly osm?: string | null;
   readonly class: string;
   readonly subclass?: string | null;
   readonly widthM: number;
@@ -219,6 +220,55 @@ export class SegGrid {
     const s = this.segs;
     return segDistance(x, z, s[i * 5]!, s[i * 5 + 1]!, s[i * 5 + 2]!, s[i * 5 + 3]!) - s[i * 5 + 4]!;
   }
+}
+
+/** Minimum clear half-width through the park (#1446). The narrow sand tracks have walkable shoulders.
+ * Include the crossing legs and the long tracks that continue beyond streetscape-07. Offline placement only. */
+export function lummusPassages(streets: readonly MiamiLampStreet[]): SegGrid {
+  const grid = new SegGrid(16);
+  const nw = miamiToWorld(0, -1360), se = miamiToWorld(530, 15);
+  for (const s of streets) {
+    if (s.class !== 'path' && s.class !== 'footway' && s.class !== 'pedestrian') continue;
+    const half = Math.max(1.5, s.widthM / 2);
+    for (let i = 1; i < s.points.length; i++) {
+      const [x, z] = s.points[i - 1]!, [u, v] = s.points[i]!;
+      if (Math.max(x, u) < nw.x || Math.min(x, u) > se.x || Math.max(z, v) < nw.z || Math.min(z, v) > se.z) continue;
+      grid.add(x, z, u, v, half, half + 12);
+    }
+  }
+  return grid;
+}
+
+export const NORTH_BEACHWALK_OSM = 'w150750994';
+
+/**
+ * The South Beach Boardwalk from 14th Place to 17th, continuing beyond the Lummus design
+ * section. Keep a 3 m walking strip down its 6 m paving and through each crossing, including
+ * the shoulders of the narrower sand paths. Discover just the legs that touch this way
+ * (the mapped joins differ by up to 7 cm), without following them onto hotel grounds.
+ */
+export function northBeachwalkClearance(streets: readonly MiamiLampStreet[]): (x: number, z: number) => number {
+  const walk = streets.find(s => s.osm === NORTH_BEACHWALK_OSM);
+  if (!walk) return () => Infinity;
+  const grid = new SegGrid(16);
+  const half = 1.5;
+  const add = (s: MiamiLampStreet) => {
+    for (let i = 1; i < s.points.length; i++) {
+      const [x, z] = s.points[i - 1]!, [u, v] = s.points[i]!;
+      grid.add(x, z, u, v, half, half + 12);
+    }
+  };
+  add(walk);
+  // Collect before adding, so a branch of a branch never depends on the street order.
+  const legs = streets.filter(s =>
+    (s.class === 'path' || s.class === 'footway' || s.class === 'cycleway') &&
+    s.points.some(([x, z]) => grid.near(x, z).some(i => grid.clearance(i, x, z) + half < 0.15)));
+  for (const s of legs) add(s);
+  return (x, z) => {
+    let least = Infinity;
+    for (const i of grid.near(x, z)) least = Math.min(least, grid.clearance(i, x, z));
+    return least;
+  };
 }
 
 export class PointGrid {
@@ -370,6 +420,10 @@ const rank = (cls: string): number => {
 export function miamiLampPoses(input: MiamiLampInput): MiamiLamp[] {
   const { blockout: d, furniture } = input;
   const index = new MiamiFurnitureIndex(furniture);
+  const passages = lummusPassages(input.streets);
+  const northClear = northBeachwalkClearance(input.streets);
+  const beachNorth = miamiToWorld(0, -1345).z;
+  const fifthStreet = miamiToWorld(0, 0).z;
   const sectionStreets = new Set<string>();
   for (const s of furniture.sections) for (const id of s.streetIds) sectionStreets.add(id);
 
@@ -561,7 +615,7 @@ export function miamiLampPoses(input: MiamiLampInput): MiamiLamp[] {
         if (!stations.length) stations.push(a + len / 2);
         const extra: { t: number; type: MiamiLampType }[] = stations.map((t) => ({ t, type: side.type }));
         if (side.section && PED_BETWEEN.has(side.section)) for (let i = 0; i + 1 < stations.length; i++) extra.push({ t: (stations[i]! + stations[i + 1]!) / 2, type: 'ped-pole' });
-        for (const { t, type } of extra) tryPlace(t, type, side.sign, offset, side.type);
+        for (const { t, type } of extra) tryPlace(t, type, side.sign, offset, side.type, side.section);
       }
     });
     // A street none of whose stations could take a post (a stop, a crosswalk, a footprint or a bigger street's lamp on
@@ -575,8 +629,13 @@ export function miamiLampPoses(input: MiamiLampInput): MiamiLamp[] {
         for (const t of k ? [m - k, m + k] : [m]) for (const sign of [side.sign, side.sign === 1 ? -1 : 1] as const) if (!placedFor) tryPlace(t, side.type, sign, offset, side.type);
       }
     }
-    function tryPlace(t: number, type: MiamiLampType, sign: 1 | -1, offset: number, sideType: MiamiLampType): void {
+    function tryPlace(t: number, type: MiamiLampType, sign: 1 | -1, offset: number, sideType: MiamiLampType, section?: string | null): void {
       const q = line.at(t);
+      // Low bollards light the dune tracks. Keep tall lanterns beside the promenade. Apply this
+      // per station because the same OSM way continues south of 5th into South Pointe.
+      const beachwalk = section === 'streetscape-07' && q.z >= beachNorth && q.z <= fifthStreet;
+      if (beachwalk && s.class === 'path') return;
+      if (beachwalk) offset = Math.max(half, 1.5) + 0.45;
       const nx = -q.dz * sign;
       const nz = q.dx * sign;
       // (Ocean Drive's hotel side: back from its real kerb, not the mapped road's edge.)
@@ -584,6 +643,8 @@ export function miamiLampPoses(input: MiamiLampInput): MiamiLamp[] {
       const off = kerb !== null ? kerb + MIAMI_LAMP_KERB_SETBACK : offset;
       const x = q.x + nx * off;
       const z = q.z + nz * off;
+      if (beachwalk && passages.near(x, z).some((i) => passages.clearance(i, x, z) < 0.25)) return;
+      if (paved && northClear(x, z) < MIAMI_LAMP_SPECS[type].radius + 0.1) return;
       if (mappedGrid.any(x, z, MIAMI_LAMP_MAPPED_CLEAR)) return;
       if (MIAMI_LAMP_SPECS[type].radius > 0 && placed.any(x, z, DEDUPE)) return;
       if (stops.any(x, z, MIAMI_LAMP_STOP_CLEAR)) return;

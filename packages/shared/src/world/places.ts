@@ -151,6 +151,11 @@ export const PLACES: readonly PlaceSpec[] = [
   { id: 'muscle-beach', name: 'Miami: Muscle Beach at 9th Street', ...mi(136.32, -467.88), look: mi(146, -469.54) },
   // Lummus Park's lawn between Ocean Drive and the beach, facing the hotels across the drive.
   { id: 'lummus-park', name: 'Miami: Lummus Park lawn', ...MIAMI_SPOTS.lummusPark, look: mi(40, -555) },
+  // The Beachwalk at the 13th Street crossing and the 5th Street sand track to the Atlantic.
+  { id: 'beachwalk', name: 'Miami: Lummus Park Beachwalk at 13th Street', ...mi(236.48, -1021.02), look: mi(278.24, -1014.88) },
+  { id: 'beachwalk-north', name: 'Miami: Beachwalk at 17th Street', ...mi(420.97, -1956.06), look: mi(419.47, -1946.21) },
+  { id: 'lincoln-beach', name: 'Miami: Lincoln Road beach access', ...mi(386.7, -1788.01), look: mi(403.58, -1790.09) },
+  { id: 'lummus-beach', name: 'Miami: 5th Street beach access', ...mi(129.8, -8.2), look: mi(191.74, -10.27) },
   // Miami Beach Marina (#1510, world/miami/marina.ts): on the bay walk at the head of a dock off Alton Road, looking
   // down the dock past its finger slips and moored boats to the basin.
   { id: 'miami-marina', name: 'Miami: Miami Beach Marina, at the head of a dock', ...mi(-710, 509), look: mi(-812, 572) },
