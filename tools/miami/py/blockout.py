@@ -203,6 +203,15 @@ def podium_roof(part, level_m, measured=None):
     return round(levels * level_m, 2)
 
 
+def courthouse_override(out, design):
+    """The P90 falls on the pyramid. Keep the three surveyed rings in their
+    original kit slots, lowering the outer walls to their own roof levels."""
+    prisms = design["prisms"]
+    if len(out) != 3 or any(p["ring"] != rs[0] for p, (_, _, rs) in zip(prisms, out)):
+        raise ValueError("Regenerate the Historic Courthouse from the current OSM parts")
+    return [(p["bottom"], p["top"], [p["ring"]]) for p in prisms]
+
+
 def main(check: bool = False) -> int:
     land = lands()
     built = unary_union([land[n][1] for n in LANDS])
@@ -211,6 +220,7 @@ def main(check: bool = False) -> int:
 
     data = frame.load_placed(BUILDINGS)
     kasaya = {b["id"]: b for b in frame.load_placed(BUILDINGS.with_name("kasaya.json"))["buildings"]}
+    courthouse = frame.load_placed(BUILDINGS.with_name("courthouse.json"))
     marks = frame.load_placed(LANDMARKS)["items"]
     appear = {it["key"]: it.get("appearance") for it in marks}
     # #1223 AC8: 1428 is the sole construction-stage tower with a footprint. The 3.92 m floor pitch is the
@@ -303,6 +313,8 @@ def main(check: bool = False) -> int:
             roofed += 1
         if b["id"] in kasaya:
             out = kasaya_override(out, kasaya[b["id"]])
+        if b["id"] == courthouse["id"]:
+            out = courthouse_override(out, courthouse)
         bs.uint(len(out))
         for lo, hi, rs in out:
             qs = [q for q in (qring(r) for r in rs) if len(q) >= 3]

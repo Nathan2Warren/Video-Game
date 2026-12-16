@@ -1,3 +1,4 @@
+import { civicCanvas, whiteTexel } from './civic-canvas';
 import * as THREE from 'three/webgpu';
 import { attribute, texture } from 'three/tsl';
 
@@ -19,11 +20,9 @@ const WHITE: Rect = [420, 710, 422, 712];
 /** Per-resident-tile paint. No ads or team branding. The transparent-looking panes
  * are opaque to avoid a sorting pass. White mullions stay dark in the night mask. */
 function paint(): THREE.Texture {
-  if (typeof document === 'undefined') return new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
-  const canvas = document.createElement('canvas');
-  canvas.width = ATLAS_WIDTH;
-  canvas.height = ATLAS_HEIGHT;
-  const ctx = canvas.getContext('2d')!;
+  const surface = civicCanvas(ATLAS_WIDTH, ATLAS_HEIGHT);
+  if (!surface) return whiteTexel();
+  const { canvas, context: ctx } = surface;
   ctx.fillStyle = 'white';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   for (const x of [0, 256]) {

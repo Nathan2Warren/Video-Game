@@ -10,6 +10,7 @@
   "assets/miami/streets.json": ["outline", "holes", "points", "point", "site"],
   "assets/miami/kasaya.json": ["ring"],
   "assets/miami/civic.json": ["outline", "holes", "points", "point", "site", "outlineSite", "crop", "xz", "start", "end"],
+  "assets/miami/courthouse.json": ["ring"],
   "assets/miami/crossings.json": ["points", "axis", "outer", "join"],
   "assets/miami/hero-footprints.json": ["outline"],
   "tools/miami/py/handfix.json": ["outline", "holes", "points", "point", "site", "osmOutline"],

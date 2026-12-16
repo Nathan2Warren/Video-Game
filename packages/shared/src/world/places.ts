@@ -197,6 +197,8 @@ export const PLACES: readonly PlaceSpec[] = [
   { id: 'icon-brickell', name: "Miami: Icon Brickell's shared podium and entrance court", ...mi(-5741, 628), look: mi(-5738, 666) },
   // Biscayne Boulevard's west sidewalk (OSM w1060301532), facing north under the I-395 approach to the MacArthur.
   { id: 'i-395', name: 'Miami: I-395 over Biscayne Boulevard', ...mi(-5765.4, -1176.25), look: mi(-5756.4, -1206) },
+  // Flagler Street, facing the south portico and its central flight.
+  { id: 'courthouse', name: 'Miami: Historic Miami-Dade County Courthouse, 73 W Flagler Street', ...mi(-6338, 91), look: mi(-6338, 75) },
   // Brickell Key's south-west seawall (its open south end), looking west across the water at Brickell's bayfront
   // towers (Panorama ahead, the Four Seasons to the left).
   { id: 'bay-skyline', name: 'Miami: the Brickell skyline across the water from Brickell Key', ...mi(-5346, 1143), look: mi(-5830, 1230) },

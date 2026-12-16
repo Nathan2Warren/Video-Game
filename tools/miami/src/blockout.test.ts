@@ -5,6 +5,8 @@
  * each outline within 0.1 m of its source vertex for vertex, heights as built, and every street point on the lands.
  */
 import { kasayaPrisms } from '../../../packages/shared/src/world/miami/kasaya';
+import { COURTHOUSE_ID, COURTHOUSE_PODIUM } from '../../../packages/shared/src/world/miami/courthouse';
+import { courthouseData } from './courthouse';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { MIAMI_BLOCKOUT_DATA } from '../../../packages/shared/src/world/miami/blockout-data';
@@ -130,7 +132,13 @@ describe("Miami's blockout data (MI3) against its sources", () => {
       const base = Math.min(id === framed.buildingId ? frameRoofM : src.roofM, ...parts.map(builtRoof));
       // A building without parts built to its landmark's roof window (the tallest prism is the base).
       const window = parts.length ? undefined : windows.get(id)?.find(([part]) => part === null)?.[1];
-      expect(Math.abs(d.prismTop[p]! - (window ?? base)), id).toBeLessThanOrEqual(0.051);
+      if (id === COURTHOUSE_ID) {
+        // The full parcel stops at the colonnade roof. Its NOAA return is the second pyramid tread.
+        expect(Math.abs(d.prismTop[p]! - COURTHOUSE_PODIUM)).toBeLessThanOrEqual(0.051);
+        const tread = courthouseData().prisms.findIndex(q => q.role === 'tread' && q.top === base);
+        expect(tread).toBeGreaterThan(0);
+        expect(Math.abs(d.prismTop[p + tread]! - base)).toBeLessThanOrEqual(0.051);
+      } else expect(Math.abs(d.prismTop[p]! - (window ?? base)), id).toBeLessThanOrEqual(0.051);
       // The full surveyed rings on Kasaya's two overhangs start at their soffits.
       const design = kasayaPrisms(id, src.outline);
       if (design) expect(d.prismBottom[p]).toBe(Math.fround(design.soffit));
@@ -147,7 +155,13 @@ describe("Miami's blockout data (MI3) against its sources", () => {
       const b = index.get(id)!;
       const tops = Array.from({ length: d.buildingPrism[b + 1]! - d.buildingPrism[b]! - 1 }, (_, k) => d.prismTop[d.buildingPrism[b]! + 1 + k]!);
       const want = [...source.parts.filter((q) => q.buildingId === id).map(builtRoof), ...(windows.get(id) ?? []).map(([, roof]) => roof)];
-      for (const t of tops) expect(want.some((w) => Math.abs(w - t) <= 0.051), id).toBe(true);
+      if (id === COURTHOUSE_ID) {
+        // Its part heights are returns on one stepped roof. Check every return and every bespoke solid.
+        for (const w of want) expect(tops.some(t => Math.abs(w - t) <= 0.051), id).toBe(true);
+        const tiers = courthouseData().prisms.slice(1);
+        expect(tops.length).toBe(tiers.length);
+        tiers.forEach(({ top }, i) => expect(Math.abs(tops[i]! - top)).toBeLessThanOrEqual(0.051));
+      } else for (const t of tops) expect(want.some((w) => Math.abs(w - t) <= 0.051), id).toBe(true);
     }
   });
 

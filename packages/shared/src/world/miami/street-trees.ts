@@ -661,6 +661,20 @@ export function miamiTreePoses(input: MiamiTreeInput): MiamiTree[] {
   // Lummus Park (#1446), last of the placement rules so every tree above stays where it was.
   lummusTrees(input, new AreaIndex(input.areas.filter((a) => a.osm === LUMMUS_PARK_OSM)), areas, (x, z) => clearOf(drawn, x, z), (x, z) => footprints.inside(x, z) || wet.at(x, z) >= 0 || lamps.any(x, z, MIAMI_TREE_LAMP_CLEAR) || !!input.keepOut?.(x, z), out);
 
+  // Historic Courthouse, Flagler side (#1477). Tree wells flank the stairs.
+  for (const [u, v, species] of [
+    [-6360.5, 79.4, 'oak'], [-6354.4, 80.1, 'ornamental'], [-6322.3, 79.4, 'ornamental'],
+    [-6316.6, 78.7, 'oak'], [-6309, 70.4, 'coconut'], [-6309.2, 58.5, 'coconut'],
+    [-6367.6, 68, 'coconut'], [-6368.1, 57.2, 'coconut'],
+  ] as const) {
+    const { x, z } = miamiToWorld(u, v);
+    if (!free(x, z, 5) || roadClear(x, z) < 0.5 || landings.any(x, z, MIAMI_TREE_CROSSWALK_CLEAR) || stops.any(x, z, MIAMI_TREE_STOP_CLEAR)) continue;
+    const tree = grow(x, z, species, 'street');
+    tree.solid = roadClear(x, z) < MIAMI_TREE_SOLID_REACH;
+    out.push(tree);
+    placed.add(x, z);
+  }
+
   // Off the crossings' decks and ramps, and out from under them where the crown would reach the deck (every source,
   // the mapped trees too: an OpenStreetMap point under a viaduct is a tree at street level whose crown would show
   // through the road above). Last, so every rule above places the same trees it did before.

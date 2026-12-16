@@ -1,4 +1,5 @@
 import { KASAYA_BOWL, KASAYA_CANOPY } from '../../../../packages/shared/src/world/miami/kasaya';
+import { COURTHOUSE_ID } from '../../../../packages/shared/src/world/miami/courthouse';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -541,8 +542,14 @@ describe('Miami tables (#1551)', () => {
         }
         continue;
       }
-      // Every prism past the base is exactly one part, and none past the last prism.
-      for (let p = 1; p < n; p++) {
+      // The Courthouse keeps its two mapped OSM parts, then adds the crown and entrance stairs.
+      const end = id === COURTHOUSE_ID ? 3 : n;
+      if (id === COURTHOUSE_ID) expect(n).toBeGreaterThan(end);
+      for (let p = end; p < n; p++) {
+        expect(table.partAt(id, p)).toBeUndefined();
+        expect(table.prismKit(id, p)).toEqual(table.get(id));
+      }
+      for (let p = 1; p < end; p++) {
         const part = table.partAt(id, p);
         expect(part, `${id} prism ${p}`).toBeDefined();
         const src = partById.get(part!)!;

@@ -178,7 +178,7 @@
 {"t":[-11,-32],"district":1,"bounds":[-2818.7,-8197.9,-2594.6,-7954.3,43.8],"buildings":26,"colliderTris":720},
 {"t":[-10,-32],"district":2,"bounds":[-2579.8,-8182.8,-2283.6,-7980.1,94.9],"buildings":7,"colliderTris":141},
 {"t":[-9,-32],"district":2,"bounds":[-2307,-8174.4,-2026.5,-7914.5,48],"buildings":8,"colliderTris":192},
-{"t":[-8,-32],"district":2,"bounds":[-2057,-8178.9,-1812.2,-7951.9,104.9],"buildings":14,"colliderTris":398},
+{"t":[-8,-32],"district":2,"bounds":[-2057,-8178.9,-1812.2,-7951.9,104.9],"buildings":14,"colliderTris":1118},
 {"t":[-7,-32],"district":2,"bounds":[-1790.5,-8196.4,-1522.1,-7919.9,170.7],"buildings":44,"colliderTris":915},
 {"t":[-6,-32],"district":2,"bounds":[-1547.2,-8207.6,-1252,-7925.9,130.8],"buildings":51,"colliderTris":1224},
 {"t":[-5,-32],"district":2,"bounds":[-1285.8,-8212.4,-1087.2,-7934.9,168],"buildings":9,"colliderTris":319},

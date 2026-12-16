@@ -3396,6 +3396,7 @@
      "url": "https://www.openstreetmap.org/copyright",
      "files": [
       "kasaya.json",
+      "courthouse.json",
       "hero-footprints.json",
       "street-furniture-poses.json",
       "deck-links.json",
@@ -3431,6 +3432,7 @@
      "url": "https://www.fisheries.noaa.gov/inport/item/76028",
      "files": [
       "kasaya.json",
+      "courthouse.json",
       "facades/breakwater.json",
       "facades/cardozo.json",
       "facades/clevelander.json",
