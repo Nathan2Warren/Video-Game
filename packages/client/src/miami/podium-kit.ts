@@ -1,4 +1,5 @@
 import type { MiamiBlockout } from '@game/shared';
+import { vizcayneDeck, vizcayneFront } from './vizcayne-podium';
 import { musesFrame } from './muses-frame';
 import { MASSING_FOOT, prismCap, prismRings } from '@game/shared/miami-blockout-code';
 import { baysOf, edgeFrames, lobbyGlass, offsetRing, podiumBayM, podiumHash, pointInRing, RETAIL_CANOPY, ringArea2, shaftStarts, type EdgeFrame, type FaceRole, type ScreenLook, type TowerCanopy, type TowerEntry, type TowerTier, type UpperLook } from '@game/shared/miami-towers';
@@ -315,6 +316,10 @@ export class PodiumBuilder {
         }
         coreOf(face, i, MASSING_FOOT, gate);
         if (entry.id === 'dt-r5984014' && role === 'P') return this.baysideDeck(face, split, t.y1, col, true);
+        if (entry.id === 'dt-w1105389913' && upper === 'glazed') {
+          return vizcayneFront(this.slots, face.f, base, top, t.y1, style.bayM, door,
+            (...args) => this.lettering(face, ...args));
+        }
         if (entry.id === 'dt-w436126818') {
           // North and west each have intermediate survey points along a straight run.
           const corner = (other: EdgeFrame) => face.f.dx * other.dx + face.f.dz * other.dz < 0.999;
@@ -336,6 +341,12 @@ export class PodiumBuilder {
           if (f.len >= 0.05) this.wallQuad('wall', { f: into, U: HU, base }, 0, f.len, t.y0 > 0 ? t.y0 : MASSING_FOOT, t.y1, 0, col.wall, this.panel(3.6, p.levelM / 2));
           HU += f.len;
         }
+      }
+      if (roofed && entry.id === 'dt-w1105389913' && t.roof === 'pool') {
+        const south = p.canopies.find(c => c.shape === 'glass')!;
+        return vizcayneDeck(this.slots, ring, base + t.y1, south.edge, !!this.opts.coarse, (x, z, yaw) => {
+          if (this.opts.lounger) this.stamp(this.opts.lounger, x, base + t.y1, z, yaw, 1);
+        });
       }
       if (roofed) this.roof(t, rings, base, col, tierPrisms, ringsOf, count, podiumHash(entry.id + ti));
     });

@@ -45,6 +45,7 @@ import grid
 import handfix
 import islands
 import lidar_trace
+from landmarks import apply_vizcayne
 
 CACHE = frame.CACHE
 OUT = frame.OUT
@@ -421,7 +422,9 @@ def main(argv=None):
                      "footprints": source.meta(), "levelM": LEVEL_M, "counts": counts,
                      **({"lidarTraces": trace_meta} if trace_meta else {})},
             "items": out, "parts": part_out}
-    write(OUT / "buildings.json", frame.unplace(json.loads(json.dumps(bdoc)), OUT / "buildings.json"))
+    local = frame.unplace(json.loads(json.dumps(bdoc)), OUT / "buildings.json")
+    apply_vizcayne(landmarks, local["parts"])
+    write(OUT / "buildings.json", local)
     lm_doc["meta"]["matched"] = now
     lm_doc["meta"]["frame"] = frame.FRAME                 # its sites are packet-local here already
     ship = json.loads(json.dumps(lm_doc))

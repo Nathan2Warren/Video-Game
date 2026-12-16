@@ -50,6 +50,8 @@ export const MIAMI_PLACE_ROWS: readonly MiamiPlaceRow[] = [
   ["icon-brickell","landmark","","","Miami: a tower on Brickell ","tower",[-5677.8,659],[-5649.5,601.2],[-5677.8,659]],
   ["waldolph-astorium","landmark","landmark","Waldolph Astorium Hotel & Residences","Miami: Waldolph Astorium Hotel & Residences, 300 Biscayne Boulevard","tower",[-5719.7,-274.2],[-5672.1,-275.2],[-5719.7,-274.2]],
   ["elsewhere-hotel-and-residences","landmark","landmark","The Elsewhere Hotel & Residences","Miami: The Elsewhere Hotel & Residences, 398 Northeast 5th Street","tower",[-5747.1,-417.4],[-5703.9,-459.6],[-5747.1,-417.4]],
+  ["vizcaina-north-tower","landmark","landmark","Vizcaína North Tower","Miami: Vizcaína North Tower, 244 Biscayne Boulevard","tower",[-5690.6,-221.7],[-5642.4,-230.3],[-5663,-223]],
+  ["vizcaina-south-tower","landmark","landmark","Vizcaína South Tower","Miami: Vizcaína South Tower, 251-265 NE 2nd Street","tower",[-5733.2,-167.9],[-5698.4,-134.2],[-5696.7,-147]],
   ["government-center","public","landmark","Stephen P. Clark Center","Miami: Stephen P. Clark Center, 111 NW 1st Street","public building",[-6488,-85.1],[-6469.5,6.5],[-6488,-85.1]],
   ["miami-beach-main-post-office","public","landmark","Miami Beach Main Post Office","Miami: Miami Beach Main Post Office, 1300 Washington Avenue","public building",[-66.7,-1093.8],[-40.4,-1069.8],[-66.7,-1093.8]],
   ["views-cafe","venue","landmark","Views Cafe","Miami: Views Cafe, 800 Ocean Drive","venue",[45.3,-385],[76.5,-371.3],[45.3,-385]],

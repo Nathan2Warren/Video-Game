@@ -34,6 +34,18 @@ describe('Biscayne Boulevard from Bayfront Park', () => {
     const { entry, prisms, shaft } = block('dt-w1105389913');
     expect(entry.shafts).toHaveLength(2);
     expect(entry.podium.tiers.filter((t) => t.y0 === 0)).toMatchObject([{ y1: 37.4, roof: 'pool', faces: expect.stringContaining('R') }]);
+    expect(entry.podium.tiers.map((t) => [t.prism, t.y0, t.y1, t.roof])).toEqual([
+      [0, 0, 37.4, 'pool'], [2, 37.4, 42.4, 'plain'], [3, 37.4, 42.4, 'plain'],
+    ]);
+    expect(entry.podium.canopies).toMatchObject([
+      { tier: 0, edge: 11, text: '244', shape: 'flat' }, { tier: 0, edge: 6, text: '253', shape: 'glass' },
+    ]);
+    const owners = [...entry.podium.tiers.map((t) => t.prism), ...entry.shafts!.flatMap((s) => s.prisms.map(([k]) => k))];
+    expect(owners.sort((a, b) => a - b)).toEqual(prisms.map((_, i) => i));
+    const podium = data.parts.filter((p) => p.buildingId === entry.id && p.roofM && p.roofM < 45);
+    expect(podium.map((p) => [p.id, p.roofM]).sort()).toEqual([
+      ['pt-w1105389914', 37.35], ['pt-w1105389916', 42.42], ['pt-w1105389917', 42.39],
+    ]);
     for (const [part, crown, roof, top] of [
       ['pt-w463472263', 'pt-w1105389918', 165.16, 168.32],
       ['pt-w463472270', 'pt-w1105389915', 164.95, 168.15],

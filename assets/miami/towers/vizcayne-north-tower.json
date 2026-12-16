@@ -5,7 +5,7 @@
  "podium": {
   "kind": "parking",
   "screen": "louvres",
-  "colours": { "wall": "#d7d7cf", "trim": "#eeeeea", "glass": "#577f8b", "screen": "#a4b5b8", "canopy": "#e6e4df" },
+  "colours": { "wall": "#e6dccb", "trim": "#f6f0e4", "glass": "#326f89", "screen": "#96a9aa", "canopy": "#958877" },
   "tiers": [
    { "part": "base", "kind": "residential", "upper": "screen", "roof": "pool" },
    { "part": "pt-w1105389916", "kind": "residential", "upper": "solid" },
@@ -13,6 +13,10 @@
   ],
   "faces": [
    { "facing": 71, "ground": "L", "upper": "glazed" },
+   { "facing": 71, "rank": 1, "ground": "G", "upper": "glazed" },
+   { "facing": 71, "rank": 2, "ground": "G", "upper": "glazed" },
+   { "facing": 130, "ground": "G", "upper": "glazed" },
+   { "facing": 130, "rank": 1, "ground": "G", "upper": "glazed" },
    { "facing": 0, "ground": "R" },
    { "facing": 0, "rank": 1, "ground": "R", "upper": "glazed" },
    { "facing": 180, "ground": "L", "upper": "glazed" },
@@ -20,8 +24,8 @@
    { "facing": 180, "rank": 2, "ground": "P" }
   ],
   "features": [
-   { "type": "canopy", "facing": 71, "at": 0.79, "w": 11, "y": 5.05, "out": 3.1, "thick": 0.38, "shape": "flat", "text": "244" },
-   { "type": "canopy", "facing": 180, "at": 0.26, "w": 15, "y": 4.5, "out": 3.2, "shape": "glass" }
+   { "type": "canopy", "facing": 71, "at": 0.82143, "w": 12.5, "y": 4.4, "out": 3.5, "thick": 0.48, "shape": "flat", "text": "244" },
+   { "type": "canopy", "facing": 180, "at": 0.29167, "w": 14, "y": 4.35, "out": 3.5, "shape": "glass", "text": "253" }
   ]
  },
  "shaft": {
@@ -34,12 +38,12 @@
     "skin": {
      "pattern": { "value": "ribbon", "provenance": "estimated" },
      "mullionM": { "value": 1.75, "provenance": "estimated" },
-     "bandM": { "value": 0.27, "provenance": "estimated" },
-     "depthM": { "value": 1.65, "provenance": "estimated" },
+     "bandM": { "value": 0.25, "provenance": "estimated" },
+     "depthM": { "value": 1.85, "provenance": "estimated" },
      "rail": { "value": "glass", "provenance": "published" }
     },
-    "colours": { "value": { "frame": "#eeeeea", "spandrel": "#e3e8e5" }, "provenance": "estimated" },
-    "glassTint": { "value": "#608995", "provenance": "estimated" }
+    "colours": { "value": { "frame": "#fbfaf5", "spandrel": "#538ba3" }, "provenance": "estimated" },
+    "glassTint": { "value": "#008b9e", "provenance": "estimated" }
    },
    {
     "partId": "pt-w463472270",
@@ -49,20 +53,24 @@
     "skin": {
      "pattern": { "value": "ribbon", "provenance": "estimated" },
      "mullionM": { "value": 1.75, "provenance": "estimated" },
-     "bandM": { "value": 0.27, "provenance": "estimated" },
-     "depthM": { "value": 1.65, "provenance": "estimated" },
+     "bandM": { "value": 0.25, "provenance": "estimated" },
+     "depthM": { "value": 1.85, "provenance": "estimated" },
      "rail": { "value": "glass", "provenance": "published" }
     },
-    "colours": { "value": { "frame": "#eeeeea", "spandrel": "#e3e8e5" }, "provenance": "estimated" },
-    "glassTint": { "value": "#608995", "provenance": "estimated" }
+    "colours": { "value": { "frame": "#fbfaf5", "spandrel": "#538ba3" }, "provenance": "estimated" },
+    "glassTint": { "value": "#008b9e", "provenance": "estimated" }
    }
   ]
  },
  "provenance": {
   "heights": "One record for the block. The north and south towers rise from the same 37.35 m podium (pt-w1105389914). NOAA 2021 LiDAR roof and crown controls are 165.16 and 168.32 m for the north, 164.95 and 168.15 m for the south. Both measured roofs exceed the published 164 m.",
-  "look": "Retail on three frontages, lower lofts, shared pool deck and glass balcony rails. The kit approximates the staggered balconies with continuous pale bands. Blue-green tints, spacing, projection, canopy positions and deck treatment are estimates."
+  "look": "Retail on three frontages, lower lofts, shared pool deck and glass balcony rails. The long and short sides change balcony widths, recessed window banks and corner returns in stages. The exposed ends have a projecting, chamfered glass strip, white mullions and solid matching screens to the surveyed enclosure tops. Estimated three-storey shoulder setbacks. Teal recessed windows, brighter blue balcony doors and glass ends, blue loft panes, slab shading, divisions, parapet trim, canopy dimensions, storefronts and pool layout estimated from photos."
  },
  "refs": {
+  "entrances": "https://www.vizcayne.com/contact/",
+  "east": "https://commons.wikimedia.org/wiki/File:Everglades_towers.jpg",
+  "south": "https://commons.wikimedia.org/wiki/File:Everglades_on_the_Bay_south_20080514.jpg",
+  "night": "https://commons.wikimedia.org/wiki/File:Freedom_Tower_(Miami).jpg",
   "retail": "https://res.cloudinary.com/jll-global-hirise/image/upload/v1550633841/prod/listing/brochures/vizcayne_etzgwd.pdf#page=2",
   "balconies": "https://www.luisgarciagroup.com/downtown-miami/vizcayne-condos/",
   "towers": "https://commons.wikimedia.org/wiki/File:Vizcayne-Everglades_on_the_Bay_north_and_south_towers.JPG"

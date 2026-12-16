@@ -159,6 +159,35 @@ describe("real Miami's tower podiums (MI8, #1422)", () => {
     blockout.dispose();
   });
 
+  it('streams both Vizcayne shafts from one terrace without duplicate massing on return', () => {
+    const { blockout, podiums } = wired();
+    const entry = entryOf('vizcayne-north-tower'), b = index.get(entry.id)!;
+    const base = miamiBaseY(d, b, MIAMI_GROUND_FIELD);
+    const here = miamiToWorld(-5690.63, -221.71);
+    const move = ({ x, z }: { x: number; z: number }) => {
+      do {
+        blockout.update(x, z, Infinity, 1000);
+        podiums.update(x, z, Infinity);
+      } while (blockout.pending || podiums.pending);
+    };
+    podiums.activate();
+    for (let visit = 0; visit < 2; visit++) {
+      move(here);
+      expect(massingSpan(blockout, b)).toBeNull();
+      expect(podiums.stats.get(b)?.tierTops).toEqual([37.4, 42.4, 42.4]);
+      expect(podiums.shafts.stats.get(b)?.shafts).toHaveLength(2);
+      const [foot, top] = skinSpan(podiums, b)!;
+      expect(foot).toBeCloseTo(base + entry.podium.tiers[0]!.y1, 3);
+      expect(Math.abs(top - base - 168.32)).toBeLessThan(0.1);
+      move(miamiToWorld(80, -335));
+      expect(blockout.has(d.buildingTile[b]!)).toBe(false);
+      expect(podiums.stats.has(b)).toBe(false);
+      expect(podiums.shafts.has(b)).toBe(false);
+    }
+    podiums.dispose();
+    blockout.dispose();
+  });
+
   it('frees a tile\'s podiums with its massing, builds them again on return, and frees everything on dispose', () => {
     const ranges: THREE.Object3D[] = [];
     const { blockout, podiums } = wired('low', { add: (o) => ranges.push(o), remove: (o) => ranges.splice(ranges.indexOf(o), 1) });

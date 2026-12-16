@@ -136,8 +136,8 @@ Appearance is a game choice and never the 2026 status; both are in `assets/miami
 | Solitair Brickell | pending (MI10) | completed | existing | cvu-point point, inside the footprint |
 | Brickell Heights North Tower | pending (MI10) | completed | existing | cvu-point point, inside the footprint |
 | 1010 Brickell | pending (MI10) | completed | existing | cvu-point point, inside the footprint |
-| Vizcayne, North Tower | pending (MI10) | completed | existing | cvu-point point, inside the footprint |
-| Vizcayne, South Tower | pending (MI10) | completed | existing | cvu-point point, inside the footprint |
+| Vizcayne, North Tower | Vizcaína North Tower | completed | existing | OSM shaft pt-w463472263 centroid, inside the footprint |
+| Vizcayne, South Tower | Vizcaína South Tower | completed | existing | OSM shaft pt-w463472270 centroid, inside the footprint |
 | Avant at Met Square | pending (MI10) | completed | existing | cvu-point point, inside the footprint |
 | Ten Museum Park | pending (MI10) | completed | existing | cvu-point point, inside the footprint |
 | Brickell Heights South Tower | pending (MI10) | completed | existing | cvu-point point, inside the footprint |
@@ -1748,6 +1748,8 @@ Standing landmarks in this register whose selected height differs from the footp
 | brickell-city-centre-rise | bk-w813418718 | 156.12 | 158.28 | landmark LiDAR roof |
 | four-seasons | bk-w933174532 | 224.62 | 236.735 | landmark LiDAR roof |
 | jade-at-brickell-bay | bk-w300492232 | 153.31 | 147.16 | landmark LiDAR roof |
+| vizcayne-north-tower | dt-w1105389913 | 159.0 | 165.16 | landmark LiDAR roof |
+| vizcayne-south-tower | dt-w1105389913 | 159.0 | 164.95 | landmark LiDAR roof |
 
 #### Appearance proposals for review
 
@@ -3122,7 +3124,7 @@ The tower table follows the existing OSM prisms and NOAA 2021 heights in `buildi
 | One Biscayne Tower | Office part pt-w994074733 at 133.79. Garage pt-w994074734 uses the existing 31.38 clear-area measurement. | [39-storey office](https://www.icri.org/wp-content/uploads/2024/04/CRBNovDec13-OneBiscayneTower.pdf#page=1). [Pale fins and dark glass](https://s3.us-east-2.amazonaws.com/media.myelisting.com/listings/8/187873/onebiscaynetowersublease2020-834-ZoE.pdf#page=1). Assumed 3.04 m module and 0.8 m projection. |
 | 50 Biscayne | pt-w398246362 at 168.05 over a 33.30 podium. The 168.86 published architectural top is above this roof. | 55 storeys. Blue-grey glass and pale bands follow the register. [Colonnade reference](https://elpasospeak.com/wp-content/uploads/2017/11/downtownhighrise.pdf#page=42). The ten posts, 2.25 m balcony depth, 0.44 m slab edge, pool and warm trim are estimates. The [offering memorandum](https://images1.showcase.com/d2/2mb8QJ42Gy6TW6REd7hu_0moeBeH3Bp1hc3vizOBCM0/document.pdf#page=4) shows the curved roof trim and describes its orange night lighting. On the park side the estimated profile crests 0.78 m above the encoded roof, with a 0.36 m pale edge. Hue, fall and projection are estimates. The mural remains unresolved. |
 | 100 Biscayne | dt-w463472254 at 105.92. Estimated 6.8 lobby. | 30 levels in OSM. [Dark glazed office grid](https://www.cbre.com/resources/fileassets/US-SMPL-190262/e4a61975/df619de2-403f-4af9-b781-6e5e368f73e7.pdf#page=1) with an estimated 1.55 m mullion spacing. The adjoining garage dt-w463472247 inherits the palette. |
-| Vizcayne South and North | South pt-w463472270 at 164.95 with pt-w1105389915 at 168.15. North pt-w463472263 at 165.16 with pt-w1105389918 at 168.32. Both measured tops exceed the published 164.0. | Two matching 49-storey shafts and solid rooftop enclosures over one 37.35 podium. [Retail frontage](https://res.cloudinary.com/jll-global-hirise/image/upload/v1550633841/prod/listing/brochures/vizcayne_etzgwd.pdf#page=2) and [residential amenities](https://www.luisgarciagroup.com/downtown-miami/vizcayne-condos/). Estimated 1.65 m balconies, 0.27 m slab edges, glazing, canopy and deck treatments. |
+| Vizcayne South and North | NOAA 2021 LiDAR controls the two roofs and enclosures. South pt-w463472270 at 164.95 with pt-w1105389915 at 168.15. North pt-w463472263 at 165.16 with pt-w1105389918 at 168.32. Both main roofs exceed the published 164 and aggregate footprint 159. North owns the shared 37.35 podium pt-w1105389914 and tiers pt-w1105389916/17 at 42.42/42.39. | 49 storeys each including the base. [Bay photo](https://commons.wikimedia.org/wiki/File:Everglades_towers.jpg), [retail](https://res.cloudinary.com/jll-global-hirise/image/upload/v1550633841/prod/listing/brochures/vizcayne_etzgwd.pdf#page=2), [deck](https://www.luisgarciagroup.com/downtown-miami/vizcayne-condos/) and [entrances](https://www.vizcayne.com/contact/). The narrow framed ends rise above shoulders set back three storeys, estimated from the [northwest photograph](https://commons.wikimedia.org/wiki/File:Vizcayne-Everglades_on_the_Bay_north_and_south_towers.JPG). The [south view](https://commons.wikimedia.org/wiki/File:Everglades_on_the_Bay_south_20080514.jpg) and bay photo inform the darker teal windows, brighter blue balcony doors and end glazing, cool undersides and deeper blue loft panes. Estimated tints, 1.12–2.48 m staggered balconies, 0.25 m edges, loft bays, screens, pool outlines and canopy dimensions. North faces 244 Biscayne Boulevard. South retains 251–265 NE 2nd Street with the door marked 253. |
 
 ### Pepper Fountain and the waterfront plaza
 

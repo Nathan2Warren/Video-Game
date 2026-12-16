@@ -7,6 +7,7 @@ import { metOneShaft, portHotelShaft } from './biscayne-frontage';
 import { sailLoft } from './sail-loft';
 import { musesFrame } from './muses-frame';
 import { biscayneFacades } from './biscayne-facades';
+import { shadeVizcayneSlabs, VIZCAYNE_BAY_GLASS, VIZCAYNE_ID, vizcayneShaft } from './vizcayne-facade';
 
 /**
  * The tower kit's shafts (MI8, #1385): skins every prism of a tower above its podium, from its TowerEntry's `shafts`
@@ -102,6 +103,7 @@ export function shaftPrisms(d: MiamiBlockout, b: number, shaft: TowerShaft): Sha
     if (!(top > from + 1e-3)) return;
     out.push({ rings: prismRings(d, first + k) as Pt[][], from, top, raised: bottom > 0 && from <= bottom + 0.05, faces });
   });
+  if (d.ids[b] === VIZCAYNE_ID) return vizcayneShaft(out, shaft);
   if (d.ids[b] === 'dt-w436126818') return metOneShaft(out, shaft);
   if (d.ids[b] === 'dt-w204197048') return portHotelShaft(out, shaft);
   return out;
@@ -319,7 +321,9 @@ export class ShaftBuilder {
     const night = packUse(use, activityFor(use, (h & 0xffff) / 0x10000, ((h >>> 16) & 0xffff) / 0x10000));
     // The glass: the podium's own shade of it (podium-kit.ts podiumStyle), so base and shaft are one building.
     const towerId = seedId.replace(/:\d+$/, '');
-    const glass = linear(s.colours.glass, podiumStyle(towerId).glassShade);
+    const panes = linear(s.colours.glass, podiumStyle(towerId).glassShade);
+    const vizcayne = towerId === VIZCAYNE_ID;
+    const bayGlass = vizcayne ? linear(VIZCAYNE_BAY_GLASS) : panes;
     const frame = packColour(s.colours.frame);
     const spandrel = packColour(s.colours.spandrel);
     const roof = linear('#8f8e8a');
@@ -330,6 +334,7 @@ export class ShaftBuilder {
         // What this face paints: the shaft's skin, a slab's end wall (punched), or a solid wall.
         const style = w.face === 'S' ? ShaftStyle.Solid : w.face === 'W' ? ShaftStyle.Punched : SKIN_STYLE[s.skin];
         const deep = w.face === 'F';
+        const glass = deep || w.face === 'P' ? bayGlass : panes;
         const mullion = fitPitch(w.len, style === ShaftStyle.Solid ? PANEL_M : w.face === 'W' ? END_WALL.bayM : s.mullionM);
         const band = w.face === 'W' ? END_WALL.sillM : s.bandM;
         const depth = style === ShaftStyle.Punched ? (w.face === 'W' ? END_WALL.depthM : s.depthM) : deep ? s.depthM : 0;
@@ -344,7 +349,8 @@ export class ShaftBuilder {
         const l2 = [band, depth, aux, pr.parapetAt ?? pr.top];
         const left = deep && pr.depths ? [band, pr.depths[w.i]!, aux, l2[3]!] : l2;
         const right = deep && pr.depths ? [band, pr.depths[(w.i + 1) % pr.depths.length]!, aux, l2[3]!] : l2;
-        const l3 = [seed, night, trim, spandrel];
+        // Beyond the real balconies, keep the same cool shade in their recesses.
+        const l3 = [seed, night, vizcayne && deep ? spandrel : trim, spandrel];
         const n = [w.nx, 0, w.nz];
         const [u0, u1] = w.flip ? [w.len, 0] : [0, w.len];
         const v0 = this.a.vertices;
@@ -430,7 +436,13 @@ export class ShaftDetailBuilder {
   add(d: MiamiBlockout, b: number, entry: TowerEntry, base: number): ShaftDetailStats {
     const first = this.idx.length;
     const stats: ShaftDetailStats = { triangles: 0, slabs: 0, slabDepthM: 0, slabEdgeM: 0, fins: 0, finDepthM: 0, finPitches: [] };
-    for (const s of entry.shafts ?? []) this.shaft(shaftPrisms(d, b, s), s, base, stats);
+    for (const s of entry.shafts ?? []) {
+      const start = this.pos.length / 3;
+      this.shaft(shaftPrisms(d, b, s), s, base, stats);
+      if (entry.id === VIZCAYNE_ID) {
+        shadeVizcayneSlabs(this.paint, this.uv, start, DetailKind.Slab, linear(s.colours.spandrel));
+      }
+    }
     const n = this.idx.length - first;
     if (n) this.runs.set(b, [first, n]);
     stats.triangles = n / 3;

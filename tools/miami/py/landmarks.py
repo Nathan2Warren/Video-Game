@@ -1,6 +1,7 @@
 """Landmark table from the research packet's CSVs (docs/MIAMI-ISLAND.md sections 5, 6 and 8 "Names").
 
     python3 tools/miami/py/landmarks.py
+    python3 tools/miami/py/landmarks.py --vizcayne   # refresh the two shipped rows from buildings.json
 
 Reads landmarks-southbeach.csv, landmarks-brickell.csv, nightlife-southbeach.csv and tower-roof-controls.csv from
 the pinned packet commit and writes:
@@ -114,6 +115,8 @@ DECO_NAMES = {
     "Southeast Financial Center": "Southeast Fiscal Center",
     "The Elser Hotel & Residences": "The Elsewhere Hotel & Residences",
     "Waldorf Astoria Hotel and Residences Miami": "Waldolph Astorium Hotel & Residences",
+    "Vizcayne, North Tower": "Vizcaína North Tower",
+    "Vizcayne, South Tower": "Vizcaína South Tower",
 }
 # Packet landmarks the Deco table lacks: named in their landmark ticket.
 SB_PENDING: dict[str, str] = {}
@@ -239,7 +242,30 @@ def name_south_beach(e, name):
         e["gameNamePending"] = SB_PENDING[name]   # KeyError = an unlisted packet row: decide before shipping
 
 
+def apply_vizcayne(items, parts):
+    """#1458: use the two OSM shaft footprints on the same block, in packet-local metres."""
+    from shapely.geometry import Polygon
+
+    rows = {row["key"]: row for row in items}
+    shafts = {p["id"]: p for p in parts if p["buildingId"] == "dt-w1105389913"}
+    for key, part_id in (("vizcayne-north-tower", "pt-w463472263"), ("vizcayne-south-tower", "pt-w463472270")):
+        row, part = rows[key], shafts[part_id]
+        if row["buildingId"] != part["buildingId"] or part["roofSource"] != "lidar-2021":
+            raise Fail(f"{key}: recheck shaft and LiDAR control for {part_id}")
+        center = Polygon(part["outline"]).centroid
+        row.update(gameName=DECO_NAMES[row["realName"]], gameNamePending=None,
+                   partId=part_id, site=[round(center.x, 2), round(center.y, 2)], siteSource="osm-footprint",
+                   locatedBy=f"OSM shaft {part_id} centroid", measuredRoofM=part["roofM"], measuredRoofYear=2021)
+
+
 def main() -> int:
+    if sys.argv[1:] == ["--vizcayne"]:
+        path = frame.OUT / "landmarks.json"
+        doc = json.loads(path.read_text("utf-8"))
+        apply_vizcayne(doc["items"], json.loads((frame.OUT / "buildings.json").read_text("utf-8"))["parts"])
+        path.write_text(json.dumps(doc, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+        return 0
+
     sb = list(csv.DictReader(open(frame.packet_file("landmarks-southbeach.csv"), newline="", encoding="utf-8")))
     bk = list(csv.DictReader(open(frame.packet_file("landmarks-brickell.csv"), newline="", encoding="utf-8")))
     nl = list(csv.DictReader(open(frame.packet_file("nightlife-southbeach.csv"), newline="", encoding="utf-8")))

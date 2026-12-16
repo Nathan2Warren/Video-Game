@@ -6,7 +6,7 @@ import { decodeBlockout, prismRings } from '@game/shared/miami-blockout-code';
 import { MIAMI_BLOCKOUT_DATA } from '@game/shared/miami-blockout';
 import { edgeFrames, shaftProvenance, SHAFT_MULLION_M, SHAFT_PROV_FIELDS, SHAFT_SLAB_MIN_M, TOWER_TYPE_IDS, type ShaftSkin, type TowerEntry, type TowerShaft, type TowerUseName } from '@game/shared/miami-towers';
 import { activityFor, packUse, TOWER_TYPES, TowerUse, type TowerPiece } from '../skyline-towers';
-import { DetailKind, fitPitch, packColour, RAIL_M, SHAFT_USE, ShaftBuilder, ShaftDetailBuilder, ShaftStyle, slabLevels, type ShaftDetailStats, type ShaftPrism, type ShaftSkinPart } from './shaft-kit';
+import { DetailKind, fitPitch, packColour, RAIL_M, SHAFT_USE, ShaftBuilder, ShaftDetailBuilder, shaftPrisms, ShaftStyle, slabLevels, type ShaftDetailStats, type ShaftPrism, type ShaftSkinPart } from './shaft-kit';
 
 /** The towers as they ship: the tower tables' source (tests may read it; game code reads the built tables by id). */
 const MIAMI_TOWERS = (JSON.parse(readFileSync(resolve(import.meta.dirname, '../../../../assets/miami/tower-table.json'), 'utf8')) as { towers: TowerEntry[] }).towers;
@@ -93,20 +93,56 @@ it('keeps the orange wave on the park side of 50 Biscayne, in the same cut as it
   }
 });
 
-it('skins only the exposed parts of the two Vizcayne enclosures and keeps windows below the roof', () => {
+it('keeps Vizcayne’s staggered balcony runs on the surveyed shafts and the enclosures solid', () => {
   const entry = MIAMI_TOWERS.find((e) => e.id === 'dt-w1105389913')!;
-  const stats = new ShaftBuilder().add(d, index.get(entry.id)!, entry, 0);
+  const b = index.get(entry.id)!;
+  const stats = new ShaftBuilder().add(d, b, entry, 0);
   expect(stats.shafts).toHaveLength(2);
-  for (const { walls, floors } of stats.shafts) {
-    const cap = walls.filter((w) => w.style === ShaftStyle.Solid);
-    expect(cap).toHaveLength(16);
-    for (const w of cap) {
-      expect(w.from).toBeCloseTo(floors.roofM);
-      expect(w.top - w.from).toBeCloseTo(3.2, 0);
+  for (const [i, { walls, floors }] of stats.shafts.entries()) {
+    const shaft = entry.shafts![i]!;
+    const prisms = shaftPrisms(d, b, shaft);
+    const cap = prisms.filter((p) => !p.finish && /^S+$/.test(p.faces));
+    expect(cap).toHaveLength(1);
+    expect(cap[0]!.faces).toEqual('S'.repeat(16));
+    expect(cap[0]!.from).toBeCloseTo(floors.roofM);
+    expect(cap[0]!.top - cap[0]!.from).toBeCloseTo(3.2, 0);
+    expect(prisms.every((p) => p.top <= cap[0]!.top)).toBe(true);
+    const k = shaft.prisms.find((_, j) => shaft.faces[j] === 'FFFF')![0];
+    const outline = prismRings(d, d.buildingPrism[b]! + k)[0]!;
+    const sections = prisms.filter((p) => p.levels);
+    expect(sections.map((p) => p.from)).toEqual([0, 17, 28, 35].map((n) => floors.fromM + n * floors.floorM));
+    expect(sections.flatMap((p) => p.levels!)).toEqual(Array.from({ length: 37 }, (_, n) => floors.fromM + (n + 1) * floors.floorM));
+    expect(new Set(sections.map((p) => p.faces)).size).toBe(4);
+    for (const p of sections) {
+      expect(p.parapetAt).toBeCloseTo(floors.roofM);
+      expect(p.depths).toHaveLength(p.faces.length);
+      for (const role of 'WPF') expect(p.faces).toContain(role);
+      if (p !== sections.at(-1)) {
+        for (const corner of outline) expect(p.rings[0]).toContainEqual(corner);
+      }
     }
-    const windows = walls.filter((w) => w.style === ShaftStyle.Ribbon);
-    expect(windows).toHaveLength(4);
-    for (const w of windows) expect(w.top).toBeCloseTo(floors.roofM);
+    // The last three levels pull away from the corners, leaving two slim,
+    // six-sided screened ends above the apartments on each rotated tower.
+    const upper = sections.at(-1)!;
+    for (const corner of outline) expect(upper.rings[0]).not.toContainEqual(corner);
+    const screens = prisms.filter((p) => p.finish && p.faces === 'SSSSSS');
+    expect(screens).toHaveLength(2);
+    for (const screen of screens) {
+      expect(screen.from).toBeCloseTo(floors.roofM);
+      expect(cap[0]!.top - screen.top).toBeCloseTo(0.08);
+      expect(screen.top - upper.from).toBeGreaterThan(12);
+      for (const point of screen.rings[0]!.slice(1, -1)) expect(upper.rings[0]).toContainEqual(point);
+    }
+    const windows = walls.filter((w) => w.style !== ShaftStyle.Solid);
+    expect(windows.some((w) => w.style === ShaftStyle.Punched)).toBe(true);
+    expect(windows.some((w) => w.style === ShaftStyle.Ribbon)).toBe(true);
+    expect(Math.max(...windows.map((w) => w.top))).toBeCloseTo(floors.roofM);
+    expect(Math.min(...windows.map((w) => w.from))).toBeCloseTo(floors.fromM);
+  }
+  for (const coarse of [true, false]) {
+    const detail = new ShaftDetailBuilder({ coarse }).add(d, b, entry, 0);
+    expect(detail.slabs).toBeGreaterThan(700);
+    expect(stats.triangles + detail.triangles).toBeLessThan(25_000);
   }
 });
 
@@ -155,6 +191,34 @@ const wallVertices = (p: ShaftSkinPart) => {
 };
 
 describe("the tower kit's shaft skins (MI8, #1385)", () => {
+  it('keeps both Vizcayne glass ends and balcony doors bluer than the small windows, with pale slab edges', () => {
+    const entry = MIAMI_TOWERS.find((e) => e.id === 'dt-w1105389913')!;
+    const b = index.get(entry.id)!;
+    for (const s of entry.shafts!) {
+      const skin = built(s, shaftPrisms(d, b, s), entry.id).part;
+      const blue = new Set<number>();
+      for (let i = 0; i < skin.position.length / 3; i++) {
+        if (skin.look[i * 4] !== ShaftStyle.Ribbon) continue;
+        blue.add(skin.color[i * 3 + 2]!);
+      }
+      expect(blue.size).toBe(1);
+      const inset = skin.look.findIndex((style, j) => j % 4 === 0 && style === ShaftStyle.Punched) / 4;
+      expect(inset).toBeGreaterThanOrEqual(0);
+      expect(Math.min(...blue)).toBeGreaterThan(skin.color[inset * 3 + 2]!);
+    }
+    for (const coarse of [true, false]) {
+      const builder = new ShaftDetailBuilder({ coarse });
+      builder.add(d, b, entry, 0);
+      const { paint, uv } = builder.finish()!;
+      const slab = uv.findIndex((kind, j) => j % 2 === 0 && kind === DetailKind.Slab) * 2;
+      const edge = uv.findIndex((kind, j) => j % 2 === 0 && kind === DetailKind.GlassFront) * 2;
+      expect(paint[slab + 2]).toBeLessThan(paint[slab + 10]!); // Wall to outer edge.
+      expect(paint[slab + 10]).toBeGreaterThan(paint[slab + 8]!);
+      expect(paint[edge]).toBeGreaterThan(0.9);
+      expect(paint[edge + 3]).toBeCloseTo(entry.shafts![0]!.bandM);
+    }
+  });
+
   it('opts only coated ribbon glazing and its glass rail into the reflective finish', () => {
     const s = shaft('ribbon', { rail: 'glass', depthM: 1.8 });
     const plate = { ...prism(), levels: [20] };

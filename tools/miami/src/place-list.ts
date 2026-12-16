@@ -161,7 +161,7 @@ function edgeDist(px: number, pz: number, ring: readonly Pt[]): number {
   return d;
 }
 
-function centroid(ring: readonly Pt[]): Pt {
+export function centroid(ring: readonly Pt[]): Pt {
   let [a, cx, cz] = [0, 0, 0];
   for (let i = 0; i < ring.length; i++) {
     const [x0, z0] = ring[i]!;
@@ -361,6 +361,15 @@ const BISCAYNE_APPROACHES: Record<string, Pt> = {
   'one-thousand-museum': [-5797, -1018],
   'southeast-financial-center': [-5550, 321],
   'waldorf-astoria': [-5666, -276],
+  'vizcayne-north-tower': [-5642.4, -230.3],
+  'vizcayne-south-tower': [-5698.4, -134.3],
+};
+
+// The pin belongs to the shaft. Aim each approach at its doorway on the shared podium instead.
+// Bay centres checked against the resolved entrance canopies in vizcayne-sites.test.ts.
+const VIZCAYNE_DOORS: Record<string, Pt> = {
+  'vizcayne-north-tower': [-5663.0, -223.0],
+  'vizcayne-south-tower': [-5696.7, -147.0],
 };
 
 export function placeRows(w = new Walkable()): Row[] {
@@ -395,7 +404,7 @@ export function placeRows(w = new Walkable()): Row[] {
     const site = SITES[l.key] ?? l.site;
     const built = building(site, l.buildingId, l.realAddress);
     // Its own site is what it looks at too (the shared building's centre is the other landmark's).
-    const look = SITES[l.key] ? site : built.look;
+    const look = VIZCAYNE_DOORS[l.key] ?? (SITES[l.key] ? site : built.look);
     // Centre the pavement and clearance solver on the Biscayne approaches to the globe and the lobby arches.
     const approach = BISCAYNE_APPROACHES[l.key];
     const stand = approach

@@ -6730,8 +6730,8 @@
    "district": "downtown",
    "realName": "Vizcayne, North Tower",
    "realAddress": "244 Biscayne Boulevard",
-   "gameName": null,
-   "gameNamePending": "MI10",
+   "gameName": "Vizcaína North Tower",
+   "gameNamePending": null,
    "nameRule": "brand",
    "status2026": "completed",
    "statusEvidenceDate": "2026-12-10",
@@ -6740,8 +6740,8 @@
    ],
    "appearance": "existing",
    "appearanceSource": "packet-proposal",
-   "measuredRoofM": null,
-   "measuredRoofYear": null,
+   "measuredRoofM": 165.16,
+   "measuredRoofYear": 2021,
    "publishedHeightM": 164.0,
    "publishedHeightType": "CVU architectural",
    "plannedHeightM": null,
@@ -6760,12 +6760,12 @@
     "https://github.com/BigOleHealz/Video-Game/tree/7bc65fbefd09a31fcc61c169542a20e946df730a/docs/miami-recreation/data"
    ],
    "site": [
-    -5714.75,
-    -189.44
+    -5690.63,
+    -221.71
    ],
    "siteSource": "osm-footprint",
    "buildingId": "dt-w1105389913",
-   "locatedBy": "cvu-point point, inside the footprint",
+   "locatedBy": "OSM shaft pt-w463472263 centroid",
    "facade": {
     "floors": 49,
     "floorsBasis": "published",
@@ -6799,7 +6799,8 @@
      "https://github.com/BigOleHealz/Video-Game/blob/7bc65fbefd09a31fcc61c169542a20e946df730a/docs/miami-recreation/data/requirements.md"
     ]
    },
-   "appearanceProposal": "existing_completed"
+   "appearanceProposal": "existing_completed",
+   "partId": "pt-w463472263"
   },
   {
    "key": "vizcayne-south-tower",
@@ -6807,8 +6808,8 @@
    "district": "downtown",
    "realName": "Vizcayne, South Tower",
    "realAddress": "251-265 NE 2nd Street",
-   "gameName": null,
-   "gameNamePending": "MI10",
+   "gameName": "Vizcaína South Tower",
+   "gameNamePending": null,
    "nameRule": "brand",
    "status2026": "completed",
    "statusEvidenceDate": "2026-12-10",
@@ -6817,8 +6818,8 @@
    ],
    "appearance": "existing",
    "appearanceSource": "packet-proposal",
-   "measuredRoofM": null,
-   "measuredRoofYear": null,
+   "measuredRoofM": 164.95,
+   "measuredRoofYear": 2021,
    "publishedHeightM": 164.0,
    "publishedHeightType": "CVU architectural",
    "plannedHeightM": null,
@@ -6837,12 +6838,12 @@
     "https://github.com/BigOleHealz/Video-Game/tree/7bc65fbefd09a31fcc61c169542a20e946df730a/docs/miami-recreation/data"
    ],
    "site": [
-    -5714.75,
-    -189.44
+    -5733.23,
+    -167.93
    ],
    "siteSource": "osm-footprint",
    "buildingId": "dt-w1105389913",
-   "locatedBy": "cvu-point point, inside the footprint",
+   "locatedBy": "OSM shaft pt-w463472270 centroid",
    "facade": {
     "floors": 49,
     "floorsBasis": "published",
@@ -6876,7 +6877,8 @@
      "https://github.com/BigOleHealz/Video-Game/blob/7bc65fbefd09a31fcc61c169542a20e946df730a/docs/miami-recreation/data/requirements.md"
     ]
    },
-   "appearanceProposal": "existing_completed"
+   "appearanceProposal": "existing_completed",
+   "partId": "pt-w463472270"
   },
   {
    "key": "avant-at-met-square",
