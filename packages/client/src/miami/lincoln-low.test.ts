@@ -22,7 +22,7 @@ it('keeps the Low cinema to three kit passes plus the screen, even after a retur
   const rows = await south.load();
   const entry = rows.find(e => e.record.key === 'lincoln-theatre')!;
   const residents = rows.filter(e => e.tile === entry.tile);
-  expect(residents.map(e => e.record.key).sort()).toEqual(['lincoln-theatre', 'new-world-center']);
+  expect(residents.map(e => e.record.key).sort()).toEqual(['lincoln-theatre', 'miami-beach-city-hall', 'new-world-center']);
   expect(residents.filter(e => e.record.key === 'lincoln-theatre')).toHaveLength(1);
   const district = { id: 'cinema', tiles: [entry.tile], load: async () => [entry] };
   const view = new HeroDistricts(ctx, [district], undefined, undefined, undefined, compactCinema);

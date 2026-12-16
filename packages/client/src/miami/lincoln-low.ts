@@ -8,7 +8,7 @@ import type { HeroEntry } from '@game/shared/miami-hero-records';
  * Preserve the kit's night and window shaders, including the lettering atlas. */
 export function compactCinema(group: THREE.Group, entries: readonly HeroEntry[]): (() => void) | undefined {
   const cinema = entries.find(e => e.record.key === 'lincoln-theatre');
-  if (!cinema || entries.some(e => e !== cinema && e.tile === cinema.tile && e.record.key !== 'new-world-center')) return;
+  if (!cinema || entries.some(e => e !== cinema && e.tile === cinema.tile && !['new-world-center', 'miami-beach-city-hall'].includes(e.record.key))) return;
   const parts = new Map<string, THREE.Mesh>();
   group.traverse(o => {
     if (o instanceof THREE.Mesh && o.userData.miamiTile === cinema.tile) parts.set(o.name, o);

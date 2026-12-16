@@ -4052,6 +4052,15 @@
      "files": [
       "facades/old-city-hall.json"
      ]
+    },
+    {
+     "title": "Miami Beach City Hall footprint via Overture, facade design estimated in game",
+     "author": "OpenStreetMap contributors",
+     "license": "ODbL 1.0",
+     "url": "https://www.openstreetmap.org/way/296949744",
+     "files": [
+      "facades/miami-beach-city-hall.json"
+     ]
     }
    ]
   },
