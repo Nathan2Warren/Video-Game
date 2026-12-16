@@ -30,6 +30,7 @@ export function load() {
     import('./record-lincoln-theatre').then((m) => m.hero),
     import('./record-majestic').then((m) => m.hero),
     import('./record-mangos').then((m) => m.hero),
+    import('./record-marlin').then((m) => m.hero),
     import('./record-miami-beach-city-hall').then((m) => m.hero),
     import('./record-miami-beach-police-hq').then((m) => m.hero),
     import('./record-miami-beach-post-office').then((m) => m.hero),
