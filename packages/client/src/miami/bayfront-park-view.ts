@@ -21,8 +21,9 @@ import {
 import { miamiToWorld, WATER_LEVEL, type MiamiGroundField } from '@game/shared';
 import { decodeBlockout } from '@game/shared/miami-blockout-code';
 import { MIAMI_BLOCKOUT_DATA } from '@game/shared/miami-blockout';
-import { parkSteps, BASIN_RADIUS, BayfrontBuilder, BAYWALK, PEPPER, PEPPER_APRON_RADIUS, pepperLevels, TORCH, TORCH_FLAME_HEIGHT, walkWidth } from '@game/shared/miami-bayfront';
-import { clipToBox, groundPieces } from '@game/shared/miami-ground';
+import { parkSteps, BASIN_RADIUS, BayfrontBuilder, PEPPER, PEPPER_APRON_RADIUS, pepperLevels, TORCH, TORCH_FLAME_HEIGHT } from '@game/shared/miami-bayfront';
+import { groundPieces } from '@game/shared/miami-ground';
+import { paveOutsideRamp } from './baywalk-paving';
 import { districtMapId, MIAMI_LAMP_SPECS, MIAMI_MAP_USES, readMiamiMap, type MiamiMapLayer } from '@game/shared/miami-tables';
 import { litPoolMaterial } from '../lit-pool';
 import { arcMesh, geyserMesh, GRAVITY, mirrorWaterMaterial, type Arc, type Geyser } from '../fountain-water';
@@ -43,13 +44,6 @@ export function parkPaving(layer: MiamiMapLayer, field: MiamiGroundField | null)
   const xyz: number[] = [],
     uv: number[] = [],
     idx: number[] = [];
-  // The plaza's depth bias can draw it through the south ramp at oblique
-  // angles. Omit only the rectangle covered by the entire last straight
-  // span, leaving 10 cm of overlap inside the 4 m inland apron.
-  const last = BAYWALK.at(-1)!;
-  const { x: east, z: north } = miamiToWorld(...BAYWALK.at(-2)!);
-  const { x, z: south } = miamiToWorld(...last);
-  const west = x - walkWidth(last[1]) - 3.9;
   const pave = (plan: readonly (readonly [number, number])[]) => {
     groundPieces(field, plan, (points, ys) => {
       const first = xyz.length / 3;
@@ -72,14 +66,7 @@ export function parkPaving(layer: MiamiMapLayer, field: MiamiGroundField | null)
     const pts = rings.flat();
     for (const tri of tris) {
       const plan = tri.map((k) => [pts[k]!.x, pts[k]!.y] as const);
-      if (plan.every(([, z]) => z <= north) || plan.every(([x]) => x <= west)) {
-        pave(plan);
-        continue;
-      }
-      pave(clipToBox(plan, -Infinity, Infinity, -Infinity, north));
-      pave(clipToBox(plan, -Infinity, Infinity, south, Infinity));
-      pave(clipToBox(plan, -Infinity, west, north, south));
-      pave(clipToBox(plan, east, Infinity, north, south));
+      paveOutsideRamp(plan, pave);
     }
   }
   const g = new THREE.BufferGeometry();

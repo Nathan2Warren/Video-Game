@@ -147,14 +147,21 @@ def street_points(item):
     points = item["points"]
     if item.get("osm") != "w1225121659":
         return points
-    # Nearly 39 m of the mapped walk runs inside dt-w463472237. Keep both
-    # approaches and take the 2.5 m path around the park side of the podium.
-    # Anchor the detour to the source vertices so a new trace can't silently
-    # move it onto another stretch of the walk.
-    west = points.index(list(frame.placed_pair(-5467.87, 265.36)))
-    east = points.index(list(frame.placed_pair(-5378.97, 252.04)), west + 1)
-    detour = [(-5447, 264), (-5434, 248.5), (-5396, 246.9), (-5391, 248.5)]
-    return points[:west + 1] + [frame.placed_pair(x, z) for x, z in detour] + points[east:]
+    # The source runs from the river to the park. Use the original joins so
+    # a retrace can't silently move these bends to another part of the walk.
+    south = points.index(list(frame.placed_pair(-5534.06, 390.55)))
+    north = points.index(list(frame.placed_pair(-5526.1, 257.43)), south + 1)
+    # Keep the palms and the bus stop between the path and Biscayne Boulevard.
+    sidewalk = [(-5534, 362.3), (-5534.5, 323.3), (-5534.2, 298.9),
+                (-5533.6, 293.1), (-5527.4, 268), (-5526, 261.4)]
+    # Nearly 39 m ran through dt-w463472237. Cross the service lane onto
+    # the park side instead of drawing the footway under its asphalt.
+    west = points.index(list(frame.placed_pair(-5467.87, 265.36)), north + 1)
+    east = points.index(list(frame.placed_pair(-5336.39, 250.99)), west + 1)
+    detour = [(-5449, 263.9), (-5441.5, 241.5), (-5397, 241), (-5393, 250),
+              (-5378.97, 252.04), (-5343.9, 251.9), (-5337.8, 251.6)]
+    return (points[:south + 1] + [frame.placed_pair(x, z) for x, z in sidewalk]
+            + points[north:west + 1] + [frame.placed_pair(x, z) for x, z in detour] + points[east:])
 
 
 def qring(coords, closed=True):

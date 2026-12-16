@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { resolve } from 'node:path';
 import * as THREE from 'three/webgpu';
 import { blockoutColliderParts } from '@game/shared/miami-blockout-physics';
 import { decodeBlockout } from '@game/shared/miami-blockout-code';
@@ -10,12 +11,43 @@ import { miamiGround } from './miami-ground';
 import { LINCOLN_OPEN } from '@game/shared/miami-lincoln';
 import { BAYFRONT_BUILDINGS } from '@game/shared/miami-bayfront';
 import { MIAMI_STATION_BUILDINGS } from '@game/shared/miami-stations';
+import { shippedGround } from '../../../shared/src/world/miami/shipped-ground.fixture';
 
 const d = decodeBlockout(MIAMI_BLOCKOUT_DATA);
 const material = () => new THREE.MeshBasicNodeMaterial();
 const materials = () => ({ asphalt: material(), paving: material(), grass: material(), sand: material(), massing: material() });
 
 describe("real Miami's blockout view (docs/MIAMI-ISLAND.md, MI3)", () => {
+
+  it('joins the footways to the south Baywalk without drawing through the deck at either detail level', () => {
+    const field = shippedGround(resolve(import.meta.dirname, '../../../../assets/miami/ground'));
+    const at = miamiToWorld(-5325.8, 244.35);
+    for (const terrain of [null, field]) {
+      const view = new MiamiBlockoutView(d, materials(), terrain);
+      const probe = (x: number, z: number) => {
+        const p = miamiToWorld(x, z);
+        const ray = new THREE.Raycaster(new THREE.Vector3(p.x, 5, p.z), new THREE.Vector3(0, -1, 0));
+        return ray.intersectObjects(view.group.children.filter((m) => m.name === 'miami-paths')).length;
+      };
+      // Look from up the walk, then from the landing. The two footpaths
+      // intersect here and drew over the stripe in the south-facing view.
+      for (const distance of [200, 0]) {
+        // updateNear has its own frame budget. Drain the whole job before
+        // probing so a slow runner cannot test the far mesh twice.
+        const clock = vi.spyOn(performance, 'now').mockReturnValue(0);
+        try {
+          view.update(at.x, at.z - distance, Infinity, 512);
+        } finally {
+          clock.mockRestore();
+        }
+        expect(probe(-5325.8, 244.35)).toBe(0);
+        expect(probe(-5324.8, 247.56)).toBe(0);
+        expect(probe(-5324.3, 250)).toBeGreaterThan(0);
+        expect(probe(-5332.3, 248.8)).toBeGreaterThan(0);
+      }
+      view.dispose();
+    }
+  });
 
   it('builds tiles nearest the camera first, a few a frame, then everything, each mesh one draw within the vertex-buffer limit', () => {
     const view = new MiamiBlockoutView(d, materials());

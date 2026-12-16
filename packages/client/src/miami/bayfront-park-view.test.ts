@@ -6,7 +6,7 @@ import { resolve } from 'node:path';
 import { aimHeight, CITY_WITH_BASE, miamiBaseY, miamiGroundY, miamiToWorld, resolvePlace, SHOULDER_OFFSET } from '@game/shared';
 import { MIAMI_BLOCKOUT_DATA } from '@game/shared/miami-blockout';
 import { blockoutBuildingAt, decodeBlockout, prismRings } from '@game/shared/miami-blockout-code';
-import { MIAMI_LAMP_SPECS, MIAMI_MAP_USES, readMiamiMap, readMiamiTable } from '@game/shared/miami-tables';
+import { MIAMI_LAMP_SPECS, MIAMI_MAP_USES, PointGrid, readMiamiFurniture, readMiamiLamps, readMiamiMap, readMiamiTable, readMiamiTrees, SegGrid } from '@game/shared/miami-tables';
 import { BASIN_RADIUS, BayfrontBuilder, buildPark, PEPPER, PEPPER_APRON_RADIUS, TORCH, TORCH_FLAME_HEIGHT } from '@game/shared/miami-bayfront';
 import { MIAMI_TABLES } from '../../../../tools/assets/src/miami/registry';
 import { writeMiamiTable } from '../../../../tools/assets/src/miami/container';
@@ -19,7 +19,7 @@ import { ZOOM_RANGES } from '../camera-zoom';
 import { orbitPosition } from '../orbit-camera';
 
 describe('Bayfront drawing', () => {
-  it('keeps the full Chopin Plaza footpath clear of the hotel on the way to the river', () => {
+  it('keeps the Chopin Plaza path clear of the hotel and street furniture and crosses service lanes briefly', async () => {
     const d = decodeBlockout(MIAMI_BLOCKOUT_DATA);
     // Identify w1225121659 by the two retained points either side of the
     // hotel. Test the rendered curves, including the long runs between bends.
@@ -35,18 +35,41 @@ describe('Bayfront drawing', () => {
     expect(d.streetKind[s]).toBe(1);
     expect(d.streetWidth[s]).toBe(2.5);
     const half = d.streetWidth[s]! / 2;
-    for (let p = west; p < east; p++) {
+    const obstacles = new PointGrid(4);
+    for (const [id, read] of [['miami/trees', readMiamiTrees], ['miami/lamps', readMiamiLamps], ['miami/furniture', readMiamiFurniture]] as const) {
+      const source = MIAMI_TABLES.find((table) => table.id === id)!;
+      const file = readMiamiTable(writeMiamiTable(source.build(resolve(import.meta.dirname, '../../../..'))));
+      const records = await read(file, async (bytes) => inflateRawSync(bytes));
+      for (let i = 0; i < records.count; i++) obstacles.add(records.x[i]!, records.z[i]!);
+    }
+    const roads = new SegGrid(16);
+    d.streetKind.forEach((kind, street) => {
+      if (kind !== 0) return;
+      const w = d.streetWidth[street]! / 2;
+      for (let i = d.streetStart[street]! * 2; i < (d.streetStart[street + 1]! - 1) * 2; i += 2) {
+        roads.add(d.streetXz[i]!, d.streetXz[i + 1]!, d.streetXz[i + 2]!, d.streetXz[i + 3]!, w, w);
+      }
+    });
+    let crossing = 0, longest = 0;
+    for (let p = d.streetStart[s]!; p < d.streetStart[s + 1]! - 1; p++) {
       const rows = curvedRows(d.streetXz, p, d.streetStart[s]!, d.streetStart[s + 1]! - 1, half);
       const centres = rows.map(([[x, z], [u, v]]) => [(x + u) / 2, (z + v) / 2] as const);
       for (let i = 1; i < centres.length; i++) {
         const [x, z] = centres[i - 1]!, [u, v] = centres[i]!;
-        const n = Math.max(1, Math.ceil(Math.hypot(u - x, v - z)));
-        for (let j = 0; j <= n; j++) {
-          const b = blockoutBuildingAt(d, x + (u - x) * j / n, z + (v - z) * j / n, half + 0.5);
+        const length = Math.hypot(u - x, v - z);
+        const n = Math.max(1, Math.ceil(length / 0.5));
+        for (let j = 0; j < n; j++) {
+          const px = x + (u - x) * j / n, pz = z + (v - z) * j / n;
+          const b = blockoutBuildingAt(d, px, pz, half + 0.5);
           expect(b, d.ids[b]).toBe(-1);
+          expect(obstacles.any(px, pz, half + 0.5), `street furniture near ${px}, ${pz}`).toBe(false);
+          crossing = roads.near(px, pz).some((k) => roads.clearance(k, px, pz) < 0) ? crossing + length / n : 0;
+          longest = Math.max(longest, crossing);
         }
       }
     }
+    // A driveway crossing is about 4 m. The old bend ran along the asphalt for 47 m.
+    expect(longest).toBeLessThan(8);
   });
 
   it.each([[1024, 576], [640, 480]])('frames the fountain and keeps the five roofs clear of the minimap at %i × %i', (width, height) => {

@@ -35,7 +35,13 @@ For the southern exit, start at `?at=-824,-7958,3.14159`. Walk south about 25 m 
 
 To reach the north bank, keep the bay on your left, follow the waterfront around the hotel and take the short jog toward the water onto w995059088. The route from the northern pier via the south gate to the end of that path is about 986 m each way.
 
-The inland route via Chopin Plaza is about 1.03 km each way. At the south exit turn right, follow the path along the park side of the hotel, then turn left around its western end. Both walks meet at the same jog toward the river. For a shorter check, start at `?at=-844,-7937.5,1.57` and follow the paving west past the projecting corner.
+The inland route via Chopin Plaza is about 1.05 km each way. At the south exit turn right. Cross the service lane onto the park side, follow the path west past the hotel corner, then cross back. Turn left at Biscayne Boulevard and pass behind the bus stop with the palms on your right. Both walks meet at the same jog toward the river. For a shorter check, start at `?at=-854,-7936.1,1.57` and follow the paving west.
+
+### Continuing across the Miami River
+
+At the end of w995059088, turn right onto the short path between the towers (w465520734). Walk north to SE 4th Street, turn left and follow the sidewalk west. Cross at the north end of Brickell Avenue Bridge to its west sidewalk and turn south. Follow the bend onto the Brickell bank. For the return, retrace the crossing and take the waterfront path back to the park.
+
+This loop from the north pier is about 2.95 km. The direct route west beside EPIC is interrupted where the mapped Riverwalk extends beyond the game's land. The SE 4th Street turn avoids that gap.
 
 ## Ground on first arrival
 

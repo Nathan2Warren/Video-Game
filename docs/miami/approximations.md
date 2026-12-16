@@ -3046,7 +3046,9 @@ The [baywalk](bayfront-park.md) keeps the estimated crest at the water. The plaz
 
 ### Chopin Plaza footpath
 
-About 39 m of the centre line of OSM w1225121659 passes through the game's solid hotel podium dt-w463472237. The [Bayfront route](bayfront-park.md) uses an estimated alternative on the park side of that corner. The blockout generator keeps the 2.5 m width and both approaches and replaces only the bend between packet-local (−5467.87, 265.36) and (−5378.97, 252.04). The source map and building outlines are unchanged.
+About 39 m of the centre line of OSM w1225121659 passes through the game's solid hotel podium dt-w463472237. The [Bayfront route](bayfront-park.md) uses an estimated alternative on the park side of that corner. The 2.5 m wide walk crosses the Chopin Plaza service lane (w484573204) twice. The estimated line between the crossings passes north of the two palms beside the lane. The eastern approach bends clear of a lamp.
+
+Along Biscayne Boulevard, six points move east by up to 2.5 m to pass behind the bus stop and clear the trunks on the road side. Both endpoints, the source map, the building outlines and the positions of the street furniture are unchanged.
 
 ### Torch of Friendship
 

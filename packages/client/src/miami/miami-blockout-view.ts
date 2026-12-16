@@ -19,6 +19,7 @@ import { pammGardenCards } from './pamm-gardens';
 import type { QualityTier } from '../quality';
 import { MUSEUM_PARK_BUILDING } from '@game/shared/miami-museum-park';
 import { curvedRows, inRing, roundRing, SAND_FRINGE, sandFringe, type RibbonRow } from './smooth-outline';
+import { meetsSouthRamp, paveOutsideRamp } from './baywalk-paving';
 
 /**
  * Real Miami's blockout (docs/MIAMI-ISLAND.md, MI3, "every building as plain solid massing at its height"): the streets
@@ -747,9 +748,17 @@ export class MiamiBlockoutView {
       const out = kind === 0 ? roads : paths;
       const y = kind === 0 ? ASPHALT_Y : PAVING_Y;
       const rows = this.rows(s, p, w);
-      if (this.onField(rows.flat())) {
+      const corners = rows.flat();
+      const onField = this.onField(corners);
+      // Keep the same cut on the coarse tile and its detailed replacement.
+      // Terrain can arrive between those two builds.
+      const landing = d.streetKind[s] === 1 && meetsSouthRamp(corners);
+      if (onField || landing) {
         const start = out.idx.length;
-        this.farRibbon(out, s, p, w, y);
+        if (onField) {
+          this.farRibbon(out, s, p, w, y);
+          if (landing) this.clipLanding(out, start);
+        } else this.landingPaths(out, rows, null);
         runs[kind]!.set(p, [start, out.idx.length - start]);
         continue;
       }
@@ -781,6 +790,39 @@ export class MiamiBlockoutView {
     if (d.streetKind[s] !== 0) return curvedRows(d.streetXz, p, first, last, w, d.streetKind[s] === BEACHWALK ? BEACHWALK_INSET : undefined);
     const [a, b, c, e] = segmentQuad(d.streetXz, p, first, last, w);
     return [[a, b], [e, c]];
+  }
+
+  // Keep the distant path on its original planes. Resampling the ground here
+  // would break the shared edge heights computed by farRibbon for the next span.
+  private clipLanding(out: Arrays, start: number): void {
+    const indices = out.idx.splice(start);
+    const vertex = (i: number) => new THREE.Vector3().fromArray(out.pos, i * 3);
+    for (let i = 0; i < indices.length; i += 3) {
+      const a = indices[i]!, b = indices[i + 1]!, c = indices[i + 2]!;
+      const tri = [vertex(a), vertex(b), vertex(c)] as const;
+      const plan = tri.map((v) => [v.x, v.z] as const);
+      if (!meetsSouthRamp(plan)) {
+        out.idx.push(a, b, c);
+        continue;
+      }
+      const { normal, constant } = new THREE.Plane().setFromCoplanarPoints(...tri);
+      if (Math.abs(normal.y) < 1e-8) continue;
+      paveOutsideRamp(plan, (points) => {
+        if (points.length < 3) return;
+        const y = points.map(([x, z]) => -(constant + normal.x * x + normal.z * z) / normal.y);
+        this.piece(out, points, y, 0, false);
+      });
+    }
+  }
+
+  private landingPaths(out: Arrays, rows: ReturnType<typeof curvedRows>, field: MiamiGroundField | null): void {
+    const pave = (poly: readonly (readonly [number, number])[]) =>
+      groundPieces(field, poly, (pts, ys) => this.piece(out, pts, ys, PAVING_Y, false));
+    for (let j = 0; j + 1 < rows.length; j++) {
+      const [[a, b], [d, c]] = [rows[j]!, rows[j + 1]!];
+      paveOutsideRamp([a, b, c], pave);
+      paveOutsideRamp([a, c, d], pave);
+    }
   }
 
   /** Hides (or shows again) segments' far ribbons, in every built square or the entries given. */
@@ -839,7 +881,8 @@ export class MiamiBlockoutView {
         for (const [qx, qz] of corners) [west, east, north, south] = [Math.min(west, qx), Math.max(east, qx), Math.min(north, qz), Math.max(south, qz)];
         if (boxDistance2({ west, east, north, south }, cx, cz) > r2 || !this.onField(corners)) continue;
         const [out, y] = d.streetKind[s] === 0 ? [roads, ASPHALT_Y] : [paths, PAVING_Y];
-        for (let j = 0; j + 1 < rows.length; j++) {
+        if (d.streetKind[s] === 1 && meetsSouthRamp(corners)) this.landingPaths(paths, rows, this.field);
+        else for (let j = 0; j + 1 < rows.length; j++) {
           if (d.streetKind[s] === BEACHWALK) {
             this.beachwalk(out, rows[j]!, rows[j + 1]!, w * 2);
             continue;
