@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu';
 import {
   attribute,
   cos,
+  dot,
   float,
   length,
   mix,
@@ -10,20 +11,23 @@ import {
   positionWorld,
   sin,
   smoothstep,
+  step,
   time,
   uniform,
+  varying,
   vec2,
   vec3,
 } from 'three/tsl';
 import { miamiToWorld, WATER_LEVEL, type MiamiGroundField } from '@game/shared';
 import { decodeBlockout } from '@game/shared/miami-blockout-code';
 import { MIAMI_BLOCKOUT_DATA } from '@game/shared/miami-blockout';
-import { parkSteps, BayfrontBuilder, PEPPER, pepperLevels, TORCH } from '@game/shared/miami-bayfront';
+import { parkSteps, BASIN_RADIUS, BayfrontBuilder, PEPPER, PEPPER_APRON_RADIUS, pepperLevels, TORCH, TORCH_FLAME_HEIGHT } from '@game/shared/miami-bayfront';
 import { groundPieces } from '@game/shared/miami-ground';
-import { districtMapId, MIAMI_MAP_USES, readMiamiMap, type MiamiMapLayer } from '@game/shared/miami-tables';
+import { districtMapId, MIAMI_LAMP_SPECS, MIAMI_MAP_USES, readMiamiMap, type MiamiMapLayer } from '@game/shared/miami-tables';
+import { litPoolMaterial } from '../lit-pool';
 import { arcMesh, geyserMesh, GRAVITY, mirrorWaterMaterial, type Arc, type Geyser } from '../fountain-water';
 import { MarineGrowth } from '../water/marine-growth';
-import { lampGeometry } from './miami-lamps-view';
+import { baywalkLightCentres, baywalkLights } from './baywalk-lights';
 import { marketView } from './bayside-market-view';
 import { pepperColours, pepperFans } from './pepper-fountain';
 import { browserInflate, MiamiTablesClient } from './miami-tables';
@@ -69,8 +73,36 @@ export function parkPaving(layer: MiamiMapLayer, field: MiamiGroundField | null)
   return g;
 }
 
+/** Project each lantern onto the walk's own triangles. Flat discs would float over the seawall and cut into the slope. */
+export function baywalkPools(b: BayfrontBuilder): THREE.BufferGeometry {
+  const radius = MIAMI_LAMP_SPECS['park-lantern'].pool;
+  const centres = baywalkLightCentres(b);
+  const positions: number[] = [], uv: number[] = [], indices: number[] = [];
+  for (const panel of b.walkPanels) {
+    const corners = panel.map(([u, y, v]) => ({ ...miamiToWorld(u, v), y }));
+    const xs = corners.map((p) => p.x);
+    const west = Math.min(...xs) - radius, east = Math.max(...xs) + radius;
+    const north = corners[0]!.z - radius, south = corners[1]!.z + radius;
+    for (const { x, z } of centres) {
+      if (z < north || z > south || x < west || x > east) continue;
+      const i = positions.length / 3;
+      for (const p of corners) {
+        positions.push(p.x, p.y, p.z);
+        uv.push(0.5 + (p.x - x) / (2 * radius), 0.5 + (p.z - z) / (2 * radius));
+      }
+      indices.push(i, i + 1, i + 2, i, i + 2, i + 3);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(indices);
+  return g;
+}
+
 export class BayfrontParkView {
   private readonly night = uniform(0);
+  private pools?: THREE.Mesh;
   private readonly growth: MarineGrowth;
   private readonly group = new THREE.Group();
   private readonly range: { mesh: THREE.Mesh; distance: number }[] = [];
@@ -98,7 +130,15 @@ export class BayfrontParkView {
     const rgb = attribute('color', 'vec3');
     const weather = mx_noise_float(positionWorld.mul(1.34)).mul(0.048).add(0.992);
     stone.colorNode = vec3(1, 0.98, 0.93).mul(weather);
-    stone.emissiveNode = rgb.mul(attribute('glow', 'float')).mul(this.night);
+    // Only the coping and three paving courses catch the cycling jet colours.
+    // Evaluate per vertex so the rest of the park keeps its original light
+    // without another draw, vertex attribute or per-pixel distance test.
+    const centre = miamiToWorld(...PEPPER);
+    const delta = positionGeometry.xz.sub(vec2(centre.x, centre.z));
+    const radius2 = dot(delta, delta);
+    const rim = step((BASIN_RADIUS - 1) ** 2, radius2).mul(step(radius2, PEPPER_APRON_RADIUS ** 2));
+    const tint = mix(vec3(1), pepperColours().edge, rim);
+    stone.emissiveNode = varying(rgb.mul(attribute('glow', 'float')).mul(tint).mul(this.night));
     const concrete = new THREE.MeshStandardNodeMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.85 });
     const timber = concrete.clone();
     this.growth.apply(concrete, 'concrete');
@@ -110,12 +150,13 @@ export class BayfrontParkView {
       this.add(mesh, batch.finish === 'stone' ? 450 : 280);
       yield;
     }
-    const post = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.56 });
-    post.emissiveNode = vec3(1, 0.77, 0.49).mul(attribute('glow', 'float')).mul(this.night).mul(3);
-    const lamps = new THREE.InstancedMesh(lampGeometry('park-lantern'), post, b.lamps.length);
-    b.lamps.forEach((p, i) => lamps.setMatrixAt(i, new THREE.Matrix4().makeTranslation(...p)));
-    lamps.name = 'bayfront-lanterns';
-    this.add(lamps, 260);
+    this.add(baywalkLights(b, this.night, low), 260);
+    const pool = litPoolMaterial({ name: 'baywalk-lantern-light', strength: this.night.mul(0.22) });
+    this.pools = new THREE.Mesh(baywalkPools(b), pool);
+    this.pools.name = 'baywalk-lanterns';
+    this.pools.renderOrder = 1;
+    this.pools.visible = false;
+    this.add(this.pools, 120);
     yield;
     this.water(b, low);
     yield;
@@ -230,7 +271,7 @@ export class BayfrontParkView {
     ].map(([x, y]) => new THREE.Vector2(x, y));
     const flame = new THREE.Mesh(new THREE.LatheGeometry(profile, 12), m);
     const p = miamiToWorld(...TORCH);
-    flame.position.set(p.x, b.ground(...TORCH) + 6.1, p.z);
+    flame.position.set(p.x, b.ground(...TORCH) + TORCH_FLAME_HEIGHT, p.z);
     flame.name = 'torch-of-friendship';
     this.add(flame, 215);
   }
@@ -244,6 +285,7 @@ export class BayfrontParkView {
         mesh instanceof THREE.InstancedMesh
           ? Math.hypot(p.x - miamiToWorld(...PEPPER).x, p.z - miamiToWorld(...PEPPER).z) < 410
           : Math.hypot(p.x - mesh.position.x - sphere.center.x, p.z - mesh.position.z - sphere.center.z) < distance + sphere.radius;
+      if (mesh === this.pools && this.night.value <= 0.001) mesh.visible = false;
     }
   }
 

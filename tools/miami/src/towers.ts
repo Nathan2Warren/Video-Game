@@ -606,6 +606,7 @@ export function towerEntries(inp: TowerInputs = loadTowerInputs()): TowerEntry[]
       id,
       ...(key ? { key } : {}),
       ...(hostId ? { of: hostId } : {}),
+      ...(record?.crown?.wave ? { crown: { wave: record.crown.wave.value } } : {}),
       podium: {
         kind,
         ...(use ? { use } : {}),

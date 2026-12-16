@@ -9,6 +9,7 @@ import {
   BASIN_RADIUS,
   BayfrontBuilder,
   BAYFRONT_BUILDINGS,
+  BAYWALK,
   buildPark,
   PARK_PIERS,
   PEPPER,
@@ -64,6 +65,42 @@ describe('Downtown park #1468', () => {
     }
   });
 
+  it('lights both edges of the centre aisle for every row and keeps the stage wash on the visible faces', () => {
+    const left: number[] = [], right: number[] = [];
+    const trunks = land.filter((o) => o.class === 'tree' && Math.hypot(o.point[0] + 5429.76, o.point[1] + 136.66) < 45);
+    const deck: number[] = [], backdrop: number[] = [];
+    for (const { xyz, colors, glow, finish } of b.batches.values()) {
+      expect(glow.length).toBe(colors.length);
+      for (let i = 0; i < colors.length; i++) {
+        if (colors[i] === 0x373437) deck.push(glow[i]!);
+        if (colors[i] === 0x171f26) backdrop.push(glow[i]!);
+        if (colors[i] !== 0xffc683) continue;
+        const p = miamiToLocal(xyz[3 * i]!, xyz[3 * i + 2]!);
+        expect(trunks.some(({ point: [x, z] }) => Math.hypot(p.x - x, p.z - z) < 0.8)).toBe(false);
+        const dx = p.x + 5429.76, dz = p.z + 136.66;
+        const cross = (dx - dz) * Math.SQRT1_2;
+        if (Math.abs(cross) > 2) continue;
+        // The middle metre stays clear. The nearest seat pan begins at 0.78 m.
+        expect(finish).toBe('stone');
+        expect(glow[i]).toBeGreaterThan(0);
+        expect(Math.abs(cross)).toBeGreaterThan(0.5);
+        expect(Math.abs(cross)).toBeLessThan(0.72);
+        (cross < 0 ? left : right).push(Math.hypot(dx, dz));
+      }
+    }
+    expect(left).toHaveLength((10 + 12) * 4);
+    expect(right).toHaveLength(left.length);
+    left.sort((a, b) => a - b);
+    right.sort((a, b) => a - b);
+    left.forEach((r, i) => expect(right[i]).toBeCloseTo(r, 4));
+    for (const panel of [deck, backdrop]) {
+      expect(Math.min(...panel)).toBe(0);
+      expect(Math.max(...panel)).toBeGreaterThan(1);
+      expect(Math.max(...panel)).toBeLessThan(1.65); // truss work lights
+      expect(panel.some((v) => v > 0.1 && v < 0.5)).toBe(true);
+    }
+  });
+
   it('covers nearly 400 feet of paved walk with two illuminated eaves clear of the mapped trunks', () => {
     const plaza = item('r10091151');
     const trees = land.filter((o) => o.class === 'tree' && Math.hypot(o.point[0] + 5429.76, o.point[1] + 136.66) < 82);
@@ -98,6 +135,29 @@ describe('Downtown park #1468', () => {
     }
     expect(length).toBeGreaterThan(118);
     expect(length).toBeLessThan(122);
+  });
+
+  it('keeps the green Baywalk seats and baskets off the mapped trunks and clear of the fountain approach', () => {
+    const trees = land.filter((o) => o.class === 'tree' && o.point[0] > -5370 && o.point[0] < -5290);
+    const { items } = readLocal<{ items: number[][] }>('street-furniture-poses.json');
+    const nearby = items.filter(([x, z]) => x! > -5370 && x! < -5290 && z! > -50 && z! < 190);
+    let clearance = Infinity, count = 0;
+    for (const { xyz, colors } of b.batches.values()) {
+      for (let i = 0; i < colors.length; i++) {
+        if (colors[i] !== 0x23715a && colors[i] !== 0x39816a) continue;
+        const { x, z } = miamiToLocal(xyz[i * 3]!, xyz[i * 3 + 2]!);
+        const k = BAYWALK.findIndex((p) => p[1] > z);
+        const [a, u] = BAYWALK[k - 1]!, [c, v] = BAYWALK[k]!;
+        const bank = a + (c - a) * (z - u) / (v - u);
+        clearance = Math.min(clearance, bank - x);
+        expect(z < 56 || z > 90).toBe(true);
+        expect(trees.some(({ point: [px, pz] }) => Math.hypot(px - x, pz - z) < 1.5)).toBe(false);
+        expect(nearby.some(([px, pz]) => Math.hypot(px! - x, pz! - z) < 2)).toBe(false);
+        count++;
+      }
+    }
+    expect(count).toBeGreaterThan(0);
+    expect(clearance).toBeGreaterThan(4.6);
   });
 
   it('matches the mapped basin, the Torch monument and all seven piers with no duplicate marina deck', () => {

@@ -14,6 +14,46 @@ const LANDMARKS = (JSON.parse(readFileSync(resolve(import.meta.dirname, '../../.
 const d = decodeBlockout(MIAMI_BLOCKOUT_DATA);
 const index = new Map(d.ids.map((id, b) => [id, b]));
 
+it('keeps the orange wave on the park side of 50 Biscayne, in the same cut as its tower', () => {
+  const entry = MIAMI_TOWERS.find((e) => e.key === '50-biscayne')!;
+  const b = index.get(entry.id)!;
+  const base = 1.35;
+  const plain = new ShaftBuilder(), withTrim = new ShaftBuilder();
+  plain.add(d, b, { ...entry, crown: {} }, base);
+  const before = plain.finish()!;
+  const stats = withTrim.add(d, b, entry, base);
+  const part = withTrim.finish()!;
+  expect(part.runs.get(b)).toEqual([0, part.index.length]);
+  expect(part.index.slice(0, before.index.length)).toEqual(before.index);
+  expect(part.position.slice(0, before.position.length)).toEqual(before.position);
+  expect(stats.triangles - before.index.length / 3).toBe(132);
+  const roof = stats.shafts[0]!.floors.roofM;
+  const heights: number[] = [];
+  for (let i = before.position.length / 3; i < part.position.length / 3; i++) {
+    const height = part.position[3 * i + 1]! - base;
+    expect(height).toBeLessThan(168.86);
+    if (part.look[i * 4] !== ShaftStyle.LitTrim) continue;
+    expect(part.normal[3 * i]).toBeGreaterThan(0.99);
+    const [r, g, blue] = part.color.slice(3 * i, 3 * i + 3);
+    expect(r).toBe(1);
+    expect(g!).toBeGreaterThan(blue!);
+    heights.push(height - roof);
+  }
+  expect(Math.max(...heights)).toBeCloseTo(0.42);
+  expect(Math.min(...heights)).toBeCloseTo(-2.17);
+  expect(heights[1]).toBeCloseTo(heights.at(-1)!);
+  expect(heights[1]).toBeLessThan(0);
+  // Check winding of the soffit, lit face, pale lip, roof return and both end caps.
+  for (let i = before.index.length; i < part.index.length; i += 3) {
+    const [a, b, c] = Array.from(part.index.slice(i, i + 3), (j) => j * 3) as [number, number, number];
+    const p = part.position, n = part.normal;
+    const u = (j: number) => p[b + j]! - p[a + j]!;
+    const v = (j: number) => p[c + j]! - p[a + j]!;
+    const cross = (j: number, k: number) => u(j) * v(k) - u(k) * v(j);
+    expect(cross(1, 2) * n[a]! + cross(2, 0) * n[a + 1]! + cross(0, 1) * n[a + 2]!).toBeGreaterThan(0);
+  }
+});
+
 it('skins only the exposed parts of the two Vizcayne enclosures and keeps windows below the roof', () => {
   const entry = MIAMI_TOWERS.find((e) => e.id === 'dt-w1105389913')!;
   const stats = new ShaftBuilder().add(d, index.get(entry.id)!, entry, 0);
@@ -306,7 +346,7 @@ describe("the tower kit's shaft skins (MI8, #1385)", () => {
     expect(acts.office.length).toBeGreaterThan(40);
     expect(acts.office.filter((a) => a * 1.25 < 0.5).length / acts.office.length).toBeGreaterThan(0.9);
     for (const a of [...acts.residential, ...acts.hotel]) expect(a).toBeLessThanOrEqual(0.5);
-    // No programs: a landmark's night notes (and anything #1423 will keep under `night` or `crown`) change nothing the
+    // A landmark's night notes and generic light flags leave any explicitly modelled trim intact and change nothing the
     // skin builder makes. Every landmark the kit skins is built with and without them: the same arrays to the byte.
     const noted = LANDMARKS.filter((l) => l.buildingId && l.nightNotes && MIAMI_TOWERS.some((e) => e.id === l.buildingId && e.shafts));
     expect(noted.length).toBeGreaterThan(20);
@@ -316,7 +356,7 @@ describe("the tower kit's shaft skins (MI8, #1385)", () => {
       const b = index.get(e.id)!;
       const [plain, programmed] = [new ShaftBuilder(), new ShaftBuilder()];
       plain.add(d, b, e, 0);
-      programmed.add(d, b, { ...e, night: { notes: l.nightNotes, program: 'colour-wash', colours: ['#ff00aa', '#00ffee'] }, crown: { lit: true } }, 0);
+      programmed.add(d, b, { ...e, night: { notes: l.nightNotes, program: 'colour-wash', colours: ['#ff00aa', '#00ffee'] }, crown: { ...e.crown, lit: true } }, 0);
       const [p, q] = [plain.finish()!, programmed.finish()!];
       for (const k of ['position', 'normal', 'uv', 'color', 'look', 'look2', 'look3'] as const) expect(q[k], `${l.key} ${k}`).toEqual(p[k]);
       // And a skin has no channel a program could ride in: seven attributes, the night in one float of one of them.

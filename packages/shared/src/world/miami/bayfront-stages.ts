@@ -29,6 +29,37 @@ function axes(b: BayfrontBuilder, cx: number, cz: number, yaw: number, y: number
   return { at, box };
 }
 
+/** Bake spill from the existing work lights into the front of a thin panel. The back and edges stay unlit. */
+function stagePanel(
+  b: BayfrontBuilder, color: number, width: number, length: number,
+  point: (u: number, v: number, back: boolean) => Point, wash: (u: number, v: number) => number
+): void {
+  const points: Point[] = [], indices: number[] = [], glow: number[] = [];
+  const cols = 18, rows = 10;
+  for (let j = 0; j <= rows; j++) {
+    const v = length * j / rows;
+    for (let i = 0; i <= cols; i++) {
+      const u = width * (i / cols - 0.5);
+      const k = points.length;
+      points.push(point(u, v, false));
+      glow.push(wash(u, v));
+      const previous = k - (cols + 1);
+      if (j && i) indices.push(previous - 1, k - 1, k, previous - 1, k, previous);
+    }
+  }
+  b.face(points, indices, color, false, glow);
+  const corners = (back: boolean) => [
+    point(-width / 2, 0, back), point(-width / 2, length, back),
+    point(width / 2, length, back), point(width / 2, 0, back),
+  ];
+  const front = corners(false), rear = corners(true);
+  b.quad(rear[3]!, rear[2]!, rear[1]!, rear[0]!, color, false);
+  for (let i = 0; i < 4; i++) {
+    const next = (i + 1) % 4;
+    b.quad(front[i]!, rear[i]!, rear[next]!, front[next]!, color, false);
+  }
+}
+
 function amphitheatre(b: BayfrontBuilder, { base, height, ring }: House): void {
   const { at, box } = axes(b, -5429.76, -136.66, -44.83 * RAD, base);
   const deck = 1.2;
@@ -45,9 +76,18 @@ function amphitheatre(b: BayfrontBuilder, { base, height, ring }: House): void {
   }
   if (b.visual === false) return;
   // Proscenium in shadow, open sides at the apron, a deep double-chord roof truss.
-  box(0, deck + 0.035, 0, 21.8, 0.07, 19, 0x373437, false);
+  // Three soft pools across the apron and a dimmer wash on the back wall.
+  // Keep the measured envelope, with the same deck and panel thicknesses by day.
+  const spill = (u: number, v: number) => Math.exp(-u * u - v * v);
+  stagePanel(b, 0x373437, 21.8, 19,
+    (u, v, back) => at(u, deck + (back ? 0 : 0.07), v - 9.5),
+    (u, v) => 0.09 + 1.15 * spill(u / 3.4, (v - 5) / 4.5) + 0.88 * spill((Math.abs(u) - 6) / 2.7, (v - 5) / 4.5)
+  );
   box(0, deck / 2, -9.65, 11.8, deck, 0.08, 0x353333, false);
-  box(0, 6.6, 8.05, 17, 9.4, 0.2, 0x171f26, false);
+  stagePanel(b, 0x171f26, 17, 9.4,
+    (u, v, back) => at(u, 1.9 + v, back ? 8.15 : 7.95),
+    (u, v) => 0.09 + 1.05 * spill(u / 4.6, (v - 3.3) / 4) + 0.66 * spill((Math.abs(u) - 5.5) / 2.3, (v - 4.1) / 3.5)
+  );
   for (const side of [-1, 1]) {
     for (let i = 0; i < 13; i++) box(side * 9.85, 6.5, -2.9 + i * 0.85, 0.6, 10.6, 0.62, 0x202225, false);
     for (let i = 0; i < 8; i++) box(side * 9.05, 10.58 - i * 0.46, -8.8 - i * i * 0.01, 1.15, 0.41, 0.92, 0x191d20, false);
@@ -88,8 +128,14 @@ function seats(b: BayfrontBuilder, r: number, a: number, y: number, aisle: boole
   const width = 2 * r * Math.sin(5 * RAD);
   const start = (aisle ? 0.78 : 0.02) / width,
     end = 1 - (aisle ? 0.02 : 0.78) / width;
-  // Tree wells for the five OSM trunks inside the two seat banks. Leave
-  // the aisle pavement under the canopy, with no seat pan across a trunk.
+  // Each half-row borders an aisle. Mark the pavement even where a tree well
+  // interrupts the seats. Fixed metre offsets leave the middle metre clear.
+  const near = aisle ? 0.52 / width : 1 - 0.68 / width;
+  const far = near + 0.16 / width;
+  b.glow = 1.05;
+  b.quad(seat(-0.31, 0.025, near), seat(-0.31, 0.025, far), seat(0.29, 0.025, far), seat(0.29, 0.025, near), 0xffc683, false);
+  b.glow = 0;
+  // Tree wells for the five OSM trunks inside the two seat banks.
   if (
     [
       [20.8, -33.7],
@@ -100,11 +146,6 @@ function seats(b: BayfrontBuilder, r: number, a: number, y: number, aisle: boole
     ].some(([radius, angle]) => Math.abs(r - radius!) < 1.3 && angle! > a - 1 && angle! < a + 11)
   )
     return;
-  if (aisle) {
-    b.glow = 1.8;
-    b.quad(seat(-0.36, 0.025, 0.045), seat(-0.36, 0.025, 0.071), seat(0.35, 0.025, 0.071), seat(0.35, 0.025, 0.045), 0xffc683, false);
-    b.glow = 0;
-  }
   const count = Math.floor(((end - start) * width) / 0.58);
   const pitch = (end - start) / count;
   b.quad(seat(-0.18, 0.43, start), seat(-0.18, 0.43, end), seat(0.23, 0.43, end), seat(0.23, 0.43, start), 0x273744, false);
@@ -112,14 +153,13 @@ function seats(b: BayfrontBuilder, r: number, a: number, y: number, aisle: boole
   for (let j = 0; j < count; j++) {
     const left = start + j * pitch,
       right = left + pitch * 0.91;
-    b.quad(
-      seat(0.2, 0.41, left),
-      seat(0.2, 0.41, right),
-      seat(0.3, 0.87, right - 0.03 * pitch),
-      seat(0.3, 0.87, left + 0.03 * pitch),
-      j % 3 === 0 ? 0x394859 : 0x34424e,
-      false
-    );
+    // Reflected light catches the exposed top edge, strongest beside the aisle.
+    const gap = width * (aisle ? left - start : end - right);
+    const rim = 0.09 + 0.23 / (1 + gap * gap);
+    b.face([
+      seat(0.2, 0.41, left), seat(0.2, 0.41, right),
+      seat(0.3, 0.87, right - 0.03 * pitch), seat(0.3, 0.87, left + 0.03 * pitch),
+    ], [0, 1, 2, 0, 2, 3], j % 3 === 0 ? 0x394859 : 0x34424e, false, [0, 0, rim, rim]);
   }
 }
 

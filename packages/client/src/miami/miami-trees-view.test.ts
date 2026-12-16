@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three/webgpu';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { MIAMI_LANDS, groundFieldOf, miamiToWorld, resolvePlace, CITY_WITH_BASE } from '@game/shared';
+import { PEPPER, PEPPER_APRON_RADIUS } from '@game/shared/miami-bayfront';
 import { MIAMI_TREE_SOURCES, MIAMI_TREE_SPECIES, treeRecordsOf } from '@game/shared/miami-tables';
 import { PROFILES } from '../quality';
 import { plan as downtown } from './miami-brickell-downtown';
@@ -63,6 +64,46 @@ function cameraAt(x: number, z: number, yaw: number): THREE.PerspectiveCamera {
 }
 
 describe("real Miami's street trees view (#1445)", () => {
+  it('leaves Pepper Fountain and its three paving courses clear in the skyline view', async () => {
+    const { x, z, yaw } = resolvePlace(CITY_WITH_BASE, 'bayfront-skyline')!;
+    const centre = miamiToWorld(...PEPPER);
+    const view = new MiamiTreesView(records, field, { gltf, profile: PROFILES.medium }, downtown);
+    await view.ready;
+    view.update(cameraAt(x, z, yaw));
+    const matrix = new THREE.Matrix4();
+    let nearest = Infinity;
+    for (const mesh of view.group.children) {
+      if (!(mesh instanceof THREE.InstancedMesh) || !mesh.visible) continue;
+      for (let i = 0; i < mesh.count; i++) {
+        mesh.getMatrixAt(i, matrix);
+        nearest = Math.min(nearest, Math.hypot(matrix.elements[12] - centre.x, matrix.elements[14] - centre.z));
+      }
+    }
+    expect(nearest).toBeGreaterThan(PEPPER_APRON_RADIUS);
+    expect(nearest).toBeLessThan(35);
+    view.dispose();
+  });
+
+  it('preserves physical and mapped trunks while clearing only decorative trees from the paving', async () => {
+    const palm = { ...miamiToWorld(-5360.74, 84.7), yaw: 0, species: 'coconut', height: 10, lean: 0, leanYaw: 0, source: 'park', solid: false };
+    const oak = { ...palm, ...miamiToWorld(-5283.5, -169.59), species: 'oak', source: 'yard' };
+    const trees = treeRecordsOf([
+      palm,
+      { ...palm, source: 'mapped' },
+      { ...palm, solid: true },
+      { ...palm, z: palm.z + 4 },
+      oak,
+      { ...oak, source: 'mapped' },
+    ]);
+    const view = new MiamiTreesView(trees, field, { gltf, profile: PROFILES.low }, downtown);
+    await view.ready;
+    view.update(cameraAt(palm.x + 12, palm.z, Math.PI / 2));
+    expect(view.counts.palmNear).toBe(3);
+    view.update(cameraAt(oak.x + 10, oak.z, Math.PI / 2));
+    expect(view.counts.oakNear).toBe(1);
+    view.dispose();
+  });
+
   it('keeps generated sea grapes off both paved Bayfront pier approaches', async () => {
     const view = new MiamiTreesView(records, field, { gltf, profile: PROFILES.medium }, downtown);
     await view.ready;

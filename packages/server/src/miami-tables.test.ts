@@ -121,7 +121,7 @@ describe('Miami data tables on the server (#1551)', () => {
       const start = room.startAt('bayfront-skyline')!;
       expect(start).toMatchObject({ exact: true, sea: false });
       // Joins build only the first 12 m immediately. The middle of the
-      // fountain is 37 m away and streams in during the first second.
+      // fountain is about 36 m away and streams in during the first second.
       const player = room.addPlayer(start);
       for (let i = 0; i < Math.round(1 / TICK_DT); i++) room.step();
       const physics = room.sim.physics;
@@ -139,6 +139,27 @@ describe('Miami data tables on the server (#1551)', () => {
       for (let i = 0; i < 88; i++) at = physics.moveCharacter(player.id, 0.1, 0);
       expect(Math.abs(at.x - start.x - 8.8)).toBeLessThan(0.15);
       expect(at.y).toBeGreaterThan(0.7);
+    } finally {
+      room.dispose();
+    }
+  });
+
+  it('starts on the Bayfront pier facing the river and stays on the deck for the first ten metres', async () => {
+    const room = new Room(undefined, { ...quiet, miamiTables: new MiamiTables(assets) });
+    try {
+      await room.prepareStart('bayfront-river');
+      const start = room.startAt('bayfront-river')!;
+      const river = resolvePlace(room.sim.layout, 'miami-river')!;
+      expect(start).toMatchObject({ exact: true, sea: false });
+      expect(start.yaw).toBeCloseTo(Math.atan2(start.x - river.x, start.z - river.z), 5);
+      const player = room.addPlayer(start);
+      const dx = -Math.sin(start.yaw), dz = -Math.cos(start.yaw);
+      let pos: { x: number; y: number; z: number } = start;
+      for (let i = 0; i < 100; i++) {
+        pos = room.sim.physics.moveCharacter(player.id, dx * 0.1, dz * 0.1);
+        expect(pos.y).toBeCloseTo(0.75, 1);
+      }
+      expect(Math.hypot(pos.x - start.x - dx * 10, pos.z - start.z - dz * 10)).toBeLessThan(0.1);
     } finally {
       room.dispose();
     }

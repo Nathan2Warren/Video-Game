@@ -128,6 +128,7 @@ export class MiamiTreesView {
   /** What is drawn now (tests and the debug readout): instances per band, draws and triangles. */
   readonly counts = { trees: 0, palmNear: 0, palmFar: 0, palmDistant: 0, palmCards: 0, oakNear: 0, oakCards: 0, scrub: 0, draws: 0, triangles: 0, ready: false };
   private readonly footY: Float32Array;
+  private readonly onPaving?: Uint8Array;
   private readonly owned: { dispose(): void }[] = [];
   private bands: { palm: Band[]; card: Band | null; oak: Band[]; scrub: Band | null } | null = null;
   /** Each model family's native height (m): a tree's scale is its height over this. */
@@ -160,6 +161,17 @@ export class MiamiTreesView {
     this.counts.trees = r.count;
     this.footY = new Float32Array(r.count);
     for (let i = 0; i < r.count; i++) this.footY[i] = miamiGroundY(r.x[i]!, r.z[i]!, field);
+    // Test the district's paving once, before any model, card or shadow is picked.
+    // The same records feed physics. Preserve all mapped plants and solid trunks.
+    if (district?.pavedAt) {
+      this.onPaving = new Uint8Array(r.count);
+      for (let i = 0; i < r.count; i++) {
+        if (r.solid[i]) continue;
+        const source = MIAMI_TREE_SOURCES[r.source[i]!];
+        if (source !== 'park' && source !== 'yard' && source !== 'hedge') continue;
+        if (district.pavedAt(r.x[i]!, r.z[i]!)) this.onPaving[i] = 1;
+      }
+    }
     this.model = MIAMI_TREE_SPECIES.map((s) => MIAMI_TREE_SPECS[s].model);
     this.ready = this.load();
   }
@@ -323,7 +335,7 @@ export class MiamiTreesView {
         const dx = r.x[i]! - x;
         const dz = r.z[i]! - z;
         const d2 = dx * dx + dz * dz;
-        if (d2 > r2) continue;
+        if (d2 > r2 || this.onPaving?.[i]) continue;
         const d = Math.sqrt(d2);
         const model = this.model[r.species[i]!]!;
         const h = r.height[i]!;
@@ -354,8 +366,6 @@ export class MiamiTreesView {
           this.m.compose(this.p.set(r.x[i]!, y - 0.15, r.z[i]!), this.q, this.s.set(s, s, s));
           band.put(this.m, this.scratch);
         } else if (b.scrub && seen && d <= SCRUB_RANGE[tier]) {
-          // Only decorative hedge fill yields to paving. Preserve surveyed plants and every physical trunk.
-          if (!r.solid[i] && MIAMI_TREE_SOURCES[r.source[i]!] === 'hedge' && this.district?.pavedAt?.(r.x[i]!, r.z[i]!)) continue;
           const s = h / this.native.scrub;
           this.q.setFromAxisAngle(UP, r.yaw[i]!);
           // A hedge: wider than tall.

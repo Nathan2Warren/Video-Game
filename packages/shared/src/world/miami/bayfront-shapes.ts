@@ -20,7 +20,10 @@ export interface BayfrontBatch {
  * The physics pass drops trim, paint and other non-solid details before allocating vertices. */
 export class BayfrontBuilder {
   readonly batches = new Map<string, BayfrontBatch>();
-  readonly lamps: Point3[] = [];
+  /** The foot is in world metres. Local -x points from the rail onto the walk. */
+  readonly lamps: [x: number, y: number, z: number, yaw: number][] = [];
+  /** Visual pass only. Exact triangles of the graded promenade for the lanterns' pools. */
+  readonly walkPanels: [Point3, Point3, Point3, Point3][] = [];
   finish: Finish = 'stone';
   glow = 0;
   private owner: number | undefined;
@@ -69,24 +72,26 @@ export class BayfrontBuilder {
     return batch;
   }
 
-  face(points: Point3[], indices: readonly number[], color: number, solid = true): void {
+  /** A night wash can vary over a face. Otherwise the whole face takes the current glow. */
+  face(points: Point3[], indices: readonly number[], color: number, solid = true, wash?: readonly number[]): void {
     if (!solid && !this.visual) return;
     const a = points[0]!;
     const batch = this.batch(a[0], a[2]);
     const offset = batch.xyz.length / 3;
-    for (const [x, y, z] of points) {
+    for (let i = 0; i < points.length; i++) {
+      const [x, y, z] = points[i]!;
       const p = miamiToWorld(x, z);
       batch.xyz.push(p.x, y, p.z);
       if (this.visual) {
         batch.colors.push(color);
-        batch.glow.push(this.glow);
+        batch.glow.push(wash?.[i] ?? this.glow);
       }
     }
     for (const i of indices) batch.indices.push(offset + i);
   }
 
-  quad(a: Point3, b: Point3, c: Point3, d: Point3, color: number, solid = true): void {
-    this.face([a, b, c, d], [0, 1, 2, 0, 2, 3], color, solid);
+  quad(a: Point3, b: Point3, c: Point3, d: Point3, color: number, solid = true, wash?: readonly [number, number, number, number]): void {
+    this.face([a, b, c, d], [0, 1, 2, 0, 2, 3], color, solid, wash);
   }
 
   slab(ring: Plan[], bottom: number, top: number, color: number, solid = true): void {
@@ -112,7 +117,10 @@ export class BayfrontBuilder {
     }
   }
 
-  box(x: number, y: number, z: number, width: number, height: number, depth: number, yaw: number, color: number, solid = true): void {
+  box(
+    x: number, y: number, z: number, width: number, height: number, depth: number, yaw: number, color: number,
+    solid = true, bottom: 'closed' | 'covered' = 'closed'
+  ): void {
     if (!solid && !this.visual) return;
     const c = Math.cos(yaw),
       s = Math.sin(yaw);
@@ -130,7 +138,7 @@ export class BayfrontBuilder {
     const lo = corners(y - height / 2),
       hi = corners(y + height / 2);
     this.quad(hi[0]!, hi[3]!, hi[2]!, hi[1]!, color, solid);
-    this.quad(lo[0]!, lo[1]!, lo[2]!, lo[3]!, color, solid);
+    if (solid || bottom === 'closed') this.quad(lo[0]!, lo[1]!, lo[2]!, lo[3]!, color, solid);
     for (let i = 0; i < 4; i++) {
       const j = (i + 1) % 4;
       this.quad(lo[i]!, lo[j]!, hi[j]!, hi[i]!, color, solid);

@@ -3,8 +3,8 @@
  * for a tower over the blockout's massing. Two sections so far: `podium` (#1422: the street-level part of a tower, its
  * tiers at their measured heights, parking screens, lobby and retail glazing, canopies, porte-cochères, pool decks) and
  * `shaft` (#1385: the skin of everything above it, a curtain wall, balcony bands, punched windows or fins, with its
- * floors, colours and use). Crowns and night programs (#1423), LOD (#1424) and construction stages (#1455) add `crown`,
- * `night`, `lod` and `stage` beside them: reserved here, read by nothing yet.
+ * floors, colours and use). A record can also pick a lit wave along a roof edge. General night programs (#1423),
+ * LOD (#1424) and construction stages (#1455) remain reserved.
  *
  * Two shapes:
  * - `TowerRecord`: a hand-written file, assets/miami/towers/<key>.json (packet-local, like the hero facades). Every
@@ -312,6 +312,12 @@ export interface ShaftSpec {
   parts?: (Omit<ShaftSpec, 'parts'> & { partId: string })[];
 }
 
+/** The bearing of the outer wall (degrees clockwise from north) and its illuminated fascia. */
+export interface WaveTrim {
+  facing: number;
+  colour: string;
+}
+
 export interface TowerRecord {
   key: string;
   /** The blockout building (buildings.json id). Its outline is read from there by this id: a record never holds one. */
@@ -319,8 +325,7 @@ export interface TowerRecord {
   frame: 'packet-local';
   podium?: PodiumSpec;
   shaft?: ShaftSpec;
-  /** Reserved for #1423 (crowns, night programs), #1424 (LOD) and #1455 (construction stages). */
-  crown?: unknown;
+  crown?: { wave?: Sourced<WaveTrim>; [key: string]: unknown };
   night?: unknown;
   lod?: unknown;
   stage?: unknown;
@@ -440,7 +445,7 @@ export const SHAFT_SLAB_MIN_M = 0.15;
 /** The solid band that closes a shaft prism's wall under its roof (m): the parapet. */
 export const SHAFT_PARAPET_M = 1.1;
 
-/** What ships per tower (tower-table.json). `crown`, `night`, `lod` and `stage` are reserved for #1423, #1424 and #1455. */
+/** What ships per tower (tower-table.json). */
 export interface TowerEntry {
   /** The blockout building's id, and the record or landmark key it has (if any). */
   id: string;
@@ -450,7 +455,7 @@ export interface TowerEntry {
   podium: TowerPodium;
   /** The shafts over the podium (absent: a podium polygon with no tower of its own). */
   shafts?: TowerShaft[];
-  crown?: unknown;
+  crown?: { wave?: WaveTrim; [key: string]: unknown };
   night?: unknown;
   lod?: unknown;
   stage?: unknown;
@@ -703,6 +708,10 @@ export function checkTowerRecord(r: TowerRecord, data: TowerRecordData): string[
   };
   const num = (lo: number, hi: number) => (x: unknown) => typeof x === 'number' && x >= lo && x <= hi;
   const hexOk = (x: unknown) => typeof x === 'string' && /^#[0-9a-fA-F]{6}$/.test(x);
+  sourced(r.crown?.wave, 'crown.wave', (x) => {
+    const wave = x as Partial<WaveTrim> | null;
+    return num(0, 360)(wave?.facing) && hexOk(wave?.colour);
+  });
   const one = (list: readonly string[]) => (x: unknown) => typeof x === 'string' && list.includes(x);
   const SHAFT_KEYS = ['type', 'use', 'floors', 'floorToFloorM', 'shaftFromM', 'roofM', 'skin', 'colours', 'glassTint', 'parts', 'partId', 'loft'];
   const SKIN_KEYS = ['pattern', 'mullionM', 'bandM', 'depthM', 'rail', 'finM', 'facing'];

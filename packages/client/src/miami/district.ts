@@ -41,7 +41,7 @@ export interface DistrictOptions {
 
 export interface DistrictPlan {
   id: MiamiDistrictChunk;
-  /** Paved areas in world metres where generated shoreline hedges would cover the walk. */
+  /** Hard surfaces in world metres where decorative planting would grow through the paving. */
   pavedAt?: (x: number, z: number) => boolean;
   /** Model ids used by this district, in addition to the shared tree kit. */
   models: readonly string[];

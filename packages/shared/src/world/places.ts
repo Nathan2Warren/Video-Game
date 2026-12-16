@@ -139,8 +139,10 @@ export const PLACES: readonly PlaceSpec[] = [
   // north up the beach (on the sand east of the hotels: the MI3 blockout's buildings stand where MI1's slab was bare).
   { ...MIAMI_SPAWNS[0], id: 'miami', name: 'Miami (South Beach, Ocean Drive and 5th)', look: MIAMI_START_LOOK },
   { ...MIAMI_SPAWNS[1], id: 'bayfront-park', name: 'Miami (Downtown, Bayfront Park)' },
-  // The waterfront plaza, clear of the oak canopy. Look back across the fountain to the boulevard.
-  { id: 'bayfront-skyline', name: 'Miami: Bayfront Park skyline', poi: 'miami-pepper-fountain', from: [35, 12], pitch: 0.11 },
+  // Look across the jets between the trees. Leave room above the roofs and beside the minimap on 4:3 screens.
+  { id: 'bayfront-skyline', name: 'Miami: Bayfront Park skyline', poi: 'miami-pepper-fountain', from: [35, 6], pitch: 0.19 },
+  // Outer corner of Bayfront's north pier loop (w301237011). Look down the deck toward the river mouth.
+  { id: 'bayfront-river', name: 'Miami: Bayfront Park toward the Miami River', ...mi(-5264.67, -155.38), look: MIAMI_SPOTS.miamiRiver, pitch: 0.08 },
   // MI3's true-scale blockout (every building as plain massing at its real height; docs/MIAMI-ISLAND.md phase MI3).
   // Ocean Drive at 8th Street, on the Lummus Park side, looking north up the drive past the hotels.
   { id: 'ocean-drive', name: 'Miami: Ocean Drive at 8th Street', ...MIAMI_SPOTS.oceanDrive, look: mi(103, -500) },

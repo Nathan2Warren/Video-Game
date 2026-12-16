@@ -119,6 +119,7 @@ export function shaftSkinMaterial(night: THREE.UniformNode<'float', number>, det
   const isFins = is(style, ShaftStyle.Fins);
   const isSolid = is(style, ShaftStyle.Solid);
   const isRoof = is(style, ShaftStyle.Roof);
+  const trim = tint.mul(is(style, ShaftStyle.LitTrim));
   const office = step(kind, 0.5);
   const hotel = step(1.5, kind);
   const day = float(1).sub(night);
@@ -321,13 +322,13 @@ export function shaftSkinMaterial(night: THREE.UniformNode<'float', number>, det
   const window = isCurtain.mul(cwWindow).add(isFins.mul(finsWindow)).add(isRibbon.mul(rbWindow)).add(isPunched.mul(pnWindow));
   const glassy = isCurtain.mul(cwGlassy).add(isFins.mul(finsGlassy)).add(isRibbon.mul(rbGlassy)).add(isPunched.mul(pnGlassy)).clamp(0, 1);
   const silver = silveredGlass(look2.z, glassy, night, paneRoll);
-  m.colorNode = wallColour.mul(silver.transmission);
+  m.colorNode = wallColour.mul(silver.transmission).add(trim);
   // (At night a mirror-smooth pane would throw the moon back as a hard white spot: the glass is given a little haze.)
   m.roughnessNode = mix(float(0.82), mix(paneRoll.mul(0.08).add(0.05), float(0.1), float(1).sub(shown(px, mull))).add(night.mul(0.3)), glassy);
   m.metalnessNode = glassy.mul(0.5).add(silver.coat.mul(0.2));
   m.aoNode = float(SKY_SEEN);
   // Night: the rooms. By day a faint ghost of them, so a pane is never one flat mirror.
-  m.emissiveNode = glow.mul(window).mul(night.add(day.mul(0.02))).add(silver.reflection);
+  m.emissiveNode = glow.mul(window).mul(night.add(day.mul(0.02))).add(silver.reflection).add(trim.mul(night).mul(1.6));
   return m;
 }
 

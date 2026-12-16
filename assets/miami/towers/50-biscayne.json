@@ -38,9 +38,12 @@
    }
   ]
  },
+ "crown": {
+  "wave": { "value": { "facing": 90, "colour": "#ff651e" }, "provenance": "estimated", "note": "The offering memorandum describes the orange night crown and shows its curved fascia. Hue and profile approximated on the park side." }
+ },
  "provenance": {
   "heights": "NOAA 2021 LiDAR 33.30 m podium (pt-w463472273) and 168.05 m main roof (pt-w398246362). The 168.86 m published architectural height is a cap, not a measured roof.",
-  "look": "Broad pale balcony bands above a raised pool deck. The park-facing podium has a colonnade and glazing with screened parking behind. Warm trim suggests the colour of its decorated columns. Canopy, column count, balcony sizes and podium palette are estimates. The kit does not reproduce the murals or curved roof trim."
+  "look": "Broad pale balcony bands above a raised pool deck. The park-facing podium has a colonnade and glazing with screened parking behind. Warm trim suggests the colour of its decorated columns. Canopy, column count, balcony sizes and podium palette are estimates. The murals are omitted."
  },
  "refs": {
   "slab": "https://commons.wikimedia.org/wiki/File:50_Biscayne_20100707.jpg",

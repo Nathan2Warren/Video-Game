@@ -27,7 +27,7 @@ import { sailLoft } from './sail-loft';
  */
 
 /** `look.x` of the skin: what the material paints on a wall. */
-export const ShaftStyle = { Curtain: 0, Ribbon: 1, Punched: 2, Fins: 3, Solid: 4, Roof: 5 } as const;
+export const ShaftStyle = { Curtain: 0, Ribbon: 1, Punched: 2, Fins: 3, Solid: 4, Roof: 5, LitTrim: 6 } as const;
 const SKIN_STYLE: Record<ShaftSkin, number> = { curtain: ShaftStyle.Curtain, ribbon: ShaftStyle.Ribbon, punched: ShaftStyle.Punched, fins: ShaftStyle.Fins };
 const RAIL_CODE: Record<RailLook, number> = { none: 0, glass: 1, solid: 2 };
 export const SHAFT_USE: Record<TowerUseName, TowerUse> = { office: TowerUse.Office, residential: TowerUse.Residential, hotel: TowerUse.Hotel };
@@ -220,7 +220,12 @@ export class ShaftBuilder {
     const mark = this.a.mark();
     try {
       const stats: ShaftStats = { triangles: 0, shafts: [] };
-      (entry.shafts ?? []).forEach((s, si) => stats.shafts.push(this.shaft(shaftPrisms(d, b, s), s, base, `${entry.of ?? entry.id}:${si}`)));
+      (entry.shafts ?? []).forEach((s, si) => {
+        const prisms = shaftPrisms(d, b, s);
+        stats.shafts.push(this.shaft(prisms, s, base, `${entry.of ?? entry.id}:${si}`));
+        const wave = entry.crown?.wave;
+        if (wave) this.waveTrim(prisms, s, base, wave.facing, wave.colour);
+      });
       const n = this.a.idx.length - mark[7]!;
       if (n) this.a.runs.set(b, [mark[7]!, n]);
       stats.triangles = n / 3;
@@ -229,6 +234,55 @@ export class ShaftBuilder {
     } catch (err) {
       this.a.rewind(mark);
       throw err;
+    }
+  }
+
+  /** A curved lip over the last balcony, in the shaft's own draw and destruction range. The roof itself stays level. */
+  private waveTrim(prisms: readonly ShaftPrism[], s: TowerShaft, base: number, facing: number, colour: string): void {
+    const angle = facing * Math.PI / 180;
+    const front = prisms.filter((p) => Math.abs(p.top - s.roofM) < 0.1)
+      .flatMap((p) => [...walls(p)])
+      .filter((w) => w.ring === 0 && w.nx * Math.sin(angle) - w.nz * Math.cos(angle) > 0.94)
+      .sort((a, b) => b.len - a.len)[0];
+    if (!front) return;
+    const { nx, nz, len } = front;
+    const [x, z] = front.flip ? front.tb : front.ta;
+    const y = base + s.roofM;
+    const depth = (front.face === 'F' ? s.depthM : 0) + 0.08;
+    const lit = linear(colour), pale = linear(s.colours.frame);
+    const frame = packColour(s.colours.frame);
+    // u follows (nz, -nx). Each section goes from the wall under the soffit, up the face and back to the roof.
+    const edge = (u: number) => {
+      const wave = (1 - Math.cos(2 * Math.PI * u / len)) / 2;
+      const top = 0.15 + 0.63 * wave;
+      const low = -1.25 - 0.92 * wave;
+      const point = (out: number, h: number) => [x + nz * u + nx * out, y + h, z - nx * u + nz * out] as const;
+      return [point(0, low), point(depth, low), point(depth, top - 0.36), point(depth, top), point(0, 0)] as const;
+    };
+    const segments = 16;
+    const normals = [[0, -1, 0], [nx, 0, nz], [nx, 0, nz], [0, 1, 0]];
+    const stride = normals.length * 2;
+    const sectionStart = this.a.vertices;
+    const vertex = ([px, py, pz]: readonly [number, number, number], n: number[], u: number, light = false) => {
+      const style = light ? ShaftStyle.LitTrim : ShaftStyle.Solid;
+      this.a.vertex(px, py, pz, n, u, py - base, light ? lit : pale, [style, PANEL_M, s.floorM, s.fromM], [0, 0, 0, s.roofM], [0, 0, frame, frame]);
+    };
+    for (let i = 0; i <= segments; i++) {
+      const u = len * i / segments;
+      const section = edge(u);
+      for (const [k, n] of normals.entries()) {
+        const v = this.a.vertices;
+        vertex(section[k]!, n, u, k === 1);
+        vertex(section[k + 1]!, n, u, k === 1);
+        const prev = v - stride;
+        if (prev >= sectionStart) this.a.idx.push(prev, v, v + 1, prev, v + 1, prev + 1);
+      }
+    }
+    for (const sign of [-1, 1]) {
+      const v = this.a.vertices;
+      const end = edge(sign < 0 ? 0 : len);
+      for (const k of sign < 0 ? [0, 1, 3, 4] : [4, 3, 1, 0]) vertex(end[k]!, [nz * sign, 0, -nx * sign], k === 1 || k === 3 ? depth : 0);
+      this.a.idx.push(v, v + 1, v + 2, v, v + 2, v + 3);
     }
   }
 

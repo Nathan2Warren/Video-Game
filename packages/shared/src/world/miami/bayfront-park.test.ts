@@ -3,9 +3,9 @@ import { initPhysics, PhysicsWorld } from '../../physics';
 import { CITY_WITH_BASE } from '../military';
 import { MIAMI_BLOCKOUT_DATA } from './blockout-data';
 import { decodeBlockout } from './blockout';
-import { BASIN_RADIUS, BayfrontBuilder, bayfrontParts, BAYWALK, PARK_PIERS, PEPPER, pepperLevels, walkWidth } from './bayfront-park';
+import { BASIN_RADIUS, BayfrontBuilder, bayfrontParts, BAYWALK, buildPark, PARK_PIERS, PEPPER, pepperLevels, TORCH, walkWidth } from './bayfront-park';
 import { shippedGround } from './shipped-ground.fixture';
-import { liveGroundField } from './ground';
+import { liveGroundField, miamiGroundY } from './ground';
 import { tileAt, tileKey } from './grid';
 import { miamiToWorld as mi, navd88ToGameY } from './frame';
 import { BlockoutColliders } from './blockout-physics';
@@ -41,6 +41,48 @@ describe('Bayfront Park walkable geometry', () => {
         expect(p.hero!.indices).toEqual(expected.hero!.indices);
       }
     }
+  });
+
+  it('covers the Torch plaza above the lawn and meets the grade around all four edges', () => {
+    const field = parkGround();
+    const b = new BayfrontBuilder(data, field, true);
+    buildPark(b);
+    const center = mi(...TORCH);
+    const brick = new Set([0xad705d, 0xb57260, 0xa86a59, 0xb97863]);
+    let paving = 0, border = 0, lowest = Infinity, highest = -Infinity;
+    const edges = new Set<string>();
+    for (const { colors, xyz, indices } of b.batches.values()) {
+      for (let i = 0; i < indices.length; i += 3) {
+        const a = indices[i]!, color = colors[a]!;
+        if (!brick.has(color) && color !== 0xb9aa96) continue;
+        const p = a * 3, q = indices[i + 1]! * 3, r = indices[i + 2]! * 3;
+        const x = xyz[p]!, z = xyz[p + 2]!;
+        if (Math.hypot(x - center.x, z - center.z) > 10) continue;
+        const area = ((xyz[q + 2]! - z) * (xyz[r]! - x) - (xyz[q]! - x) * (xyz[r + 2]! - z)) / 2;
+        if (color === 0xb9aa96) {
+          border += area;
+          for (const k of [p, q, r]) {
+            const u = xyz[k]!, v = xyz[k + 2]!;
+            if (xyz[k + 1]! - miamiGroundY(u, v, field) >= 0.02) continue;
+            if (u < center.x - 4.98) edges.add('west');
+            if (u > center.x + 4.28) edges.add('east');
+            if (v < center.z - 6.78) edges.add('north');
+            if (v > center.z + 6.78) edges.add('south');
+          }
+          continue;
+        }
+        paving += area;
+        const mean = (k: number) => (xyz[p + k]! + xyz[q + k]! + xyz[r + k]!) / 3;
+        const lift = mean(1) - miamiGroundY(mean(0), mean(2), field);
+        lowest = Math.min(lowest, lift);
+        highest = Math.max(highest, lift);
+      }
+    }
+    expect(paving).toBeCloseTo(8.8 * 13.1, 4);
+    expect(paving + border).toBeCloseTo(9.28 * 13.58, 4);
+    expect(edges.size).toBe(4);
+    expect(lowest).toBeGreaterThan(0.02); // The grass layer is 2 cm above terrain.
+    expect(highest).toBeLessThan(0.065);
   });
 
   it('exposes the rim and holds a level, shallow basin above the shipped terrain depression', () => {
@@ -110,6 +152,29 @@ describe('Bayfront Park walkable geometry', () => {
       }
       expect(clearance).toBeGreaterThan(0.044); // parkPaving offset over the terrain
       expect(step).toBeLessThan(0.18);
+
+      // The same walk pitches down to the water and rises toward the
+      // fountain. Every corner of every bench shoe must meet solid paving.
+      const visual = new BayfrontBuilder(data, field, true);
+      buildPark(visual);
+      const corners = new Map<string, { x: number; z: number; top: number; bottom: number }>();
+      for (const { colors, xyz } of visual.batches.values()) {
+        for (let i = 0; i < colors.length; i++) {
+          if (colors[i] !== 0x143731) continue;
+          const x = xyz[3 * i]!, y = xyz[3 * i + 1]!, z = xyz[3 * i + 2]!;
+          const key = x + ',' + z;
+          const corner = corners.get(key) ?? { x, z, top: y, bottom: y };
+          corner.top = Math.max(corner.top, y);
+          corner.bottom = Math.min(corner.bottom, y);
+          corners.set(key, corner);
+        }
+      }
+      expect(corners.size).toBe(18 * 2 * 4);
+      for (const { x, z, top, bottom } of corners.values()) {
+        const hit = world.surfaceRay(x, 2, z, 0, -1, 0, 2)!;
+        expect(2 - hit.t).toBeGreaterThan(bottom);
+        expect(2 - hit.t).toBeLessThan(top);
+      }
     } finally {
       world.dispose();
     }
@@ -126,6 +191,15 @@ describe('Bayfront Park walkable geometry', () => {
     world.buildZone('miami', zoneCrossings(miamiCrossings(decodeCrossings(MIAMI_CROSSINGS_DATA))));
     all.build(world, [mi(-5400, 0)], 0, 600);
     expect(parts.every((p) => world.hasZoneMesh('miami', p.key))).toBe(true);
+    // Every visible pole has a solid lower shaft. The walk immediately
+    // inland stays clear for people passing under the lights.
+    const visual = new BayfrontBuilder(data, null, true);
+    buildPark(visual);
+    expect(visual.lamps).toHaveLength(36);
+    for (const [x, y, z, yaw] of visual.lamps) {
+      expect(world.surfaceRay(x, y + 4, z, 0, -1, 0, 4)?.t).toBeCloseTo(1, 2);
+      expect(world.surfaceRay(x - Math.cos(yaw), y + 2, z + Math.sin(yaw), 0, -1, 0, 1.6)).toBeNull();
+    }
     const down = (x: number, z: number, from = 10) => {
       const p = mi(x, z);
       const t = world.surfaceRay(p.x, from, p.z, 0, -1, 0, from + 1)?.t;

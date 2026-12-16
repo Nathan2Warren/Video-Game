@@ -58,6 +58,7 @@ describe('Biscayne Boulevard from Bayfront Park', () => {
   it('gives 50 Biscayne its broad pale balconies above a pool deck and glazed colonnade facing the park', () => {
     const { entry, prisms, shaft } = block('dt-w587693106');
     const s = shaft('pt-w398246362');
+    expect(entry.crown?.wave).toEqual({ facing: 90, colour: '#ff651e' });
     expect(entry.shafts).toHaveLength(1);
     expect(s).toMatchObject({
       type: 'chamfer-slab', skin: 'ribbon', rail: 'glass', use: 'residential', fromM: 33.3,

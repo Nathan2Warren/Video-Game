@@ -1,5 +1,5 @@
 import { miamiToWorld, polygonInside } from '@game/shared';
-import { BAYWALK, walkWidth } from '@game/shared/miami-bayfront';
+import { BAYWALK, PEPPER, PEPPER_APRON_RADIUS, walkWidth } from '@game/shared/miami-bayfront';
 import { harbourLayout, MOORED_MODELS } from '@game/shared/miami-crossings-code';
 import { BayfrontParkView } from './bayfront-park-view';
 import { buildMarina } from './district-marina';
@@ -12,11 +12,17 @@ const edge = (inland: boolean) => BAYWALK.map(([x, z]) => {
   return [p.x, p.z] as const;
 });
 const baywalk = [...edge(false), ...edge(true).reverse()];
+const west = Math.min(...baywalk.map(([x]) => x));
+const east = Math.max(...baywalk.map(([x]) => x));
+const fountain = miamiToWorld(...PEPPER);
 
 export const plan: DistrictPlan = {
   id: 'brickell-downtown',
   models: MOORED_MODELS,
-  pavedAt: (x, z) => polygonInside(baywalk, x, z),
+  pavedAt(x, z) {
+    if ((x - fountain.x) ** 2 + (z - fountain.z) ** 2 <= PEPPER_APRON_RADIUS ** 2) return true;
+    return x >= west && x <= east && polygonInside(baywalk, x, z);
+  },
   *build(d) {
     d.addStreets();
     buildMarina(d, harbourLayout());
