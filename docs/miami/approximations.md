@@ -2482,6 +2482,8 @@ The following quantities extend the park reference in `streetscape-07` beyond it
 
 ## Lummus Park (#1446)
 
+**Dune crossing w313194254 (#2025).** The [2023 NOAA orthophoto](../miami-recreation/geography/south-beach-sand-profiles.md) at UTM 17N (587334, 2851958) shows a narrow diagonal opening through vegetation that widens into sand. It gives the alignment only. The 2021 bare-earth grid averages terrain over 4 m, twice the path width. The 19 design heights in `ground.py` are estimates in NAVD88 fitted to the original centre profile and both edges of the curved paving. The largest cut is 0.63 m and the largest fill is 0.57 m at grid points beside the path. The crest stays at about 3.86 m in game coordinates. The path trace, Beachwalk and vegetation placements are unchanged.
+
 The footways where 5th and 15th Streets meet Ocean Drive (OSM w1055757597 and w1044493563) are 2.5 m wide in the packet. The 3 m clear walking strip includes 25 cm of shoulder on either side. At the 5th Street bend the generated park lantern sits 1 m farther north along the road with a 30 cm kerb setback to fit between the footway and cycleway. At 15th the corner bin and hydrant use the next free kerb positions outside both turns of the U-shaped footway. These placements are estimates. No marked crossing is inferred.
 
 The southeast door on the 6th Street restroom (w255394301) sits near (61.98, −83.06) in packet coordinates, measured on the game model. The generated lantern on the adjacent Beachwalk (w293376001) sits 2 m along the path from the door’s perpendicular approach to leave a 3 m walking strip. This is a placement estimate. The mapped lamps stay in place.

@@ -3,9 +3,10 @@ import { resolve } from 'node:path';
 import * as THREE from 'three/webgpu';
 import { blockoutColliderParts, MIAMI_SITE_BUILDINGS } from '@game/shared/miami-blockout-physics';
 import { decodeBlockout } from '@game/shared/miami-blockout-code';
-import { districtOfTile, tileOf, MIAMI_HERO_IDS, MIAMI_LANDS, CITY_WITH_BASE, miamiToWorld, tileCentre } from '@game/shared';
+import { districtOfTile, tileOf, MIAMI_HERO_IDS, MIAMI_LANDS, CITY_WITH_BASE, miamiGroundY, miamiToWorld, tileCentre } from '@game/shared';
 import { MIAMI_BLOCKOUT_DATA } from '@game/shared/miami-blockout';
 import { MUSEUM_PARK_BUILDING } from '@game/shared/miami-museum-park';
+import { curvedRows } from './smooth-outline';
 import { MiamiBlockoutView } from './miami-blockout-view';
 import { miamiGround } from './miami-ground';
 import { shippedGround } from '../../../shared/src/world/miami/shipped-ground.fixture';
@@ -162,6 +163,53 @@ describe("real Miami's blockout view (docs/MIAMI-ISLAND.md, MI3)", () => {
       expect(g.attributes && Object.keys(g.attributes).length).toBeLessThanOrEqual(8);
     }
     for (const g of [...parts.paving, ...parts.seawall, ...parts.sand]) g.dispose();
+  });
+
+  it('limits crossfall without flattening the climb on the Lummus dune crossing (#2025)', () => {
+    const field = shippedGround(resolve(import.meta.dirname, '../../../../assets/miami/ground'));
+    // Follow w313194254's curved ribbon through the fork and dune. The blockout rounds to decimetres.
+    const bend = miamiToWorld(291, -942.7);
+    const s = d.streetStart.findIndex((first) => d.streetXz[2 * (first + 2)] === bend.x && d.streetXz[2 * (first + 2) + 1] === bend.z);
+    expect(s).toBeGreaterThanOrEqual(0);
+    const first = d.streetStart[s]!, last = d.streetStart[s + 1]! - 1;
+    expect(last - first).toBe(4);
+    expect(d.streetWidth[s]).toBe(2);
+    const view = new MiamiBlockoutView(d, materials(), field);
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(0);
+    try {
+      view.update(bend.x, bend.z, Infinity, 512);
+    } finally {
+      clock.mockRestore();
+    }
+    const paths = view.group.children.filter((m) => m.name === 'miami-paths');
+    const ray = new THREE.Raycaster(new THREE.Vector3(), new THREE.Vector3(0, -1, 0));
+    let maxCrossfall = 0, crest = -Infinity;
+    for (let p = first; p < last; p++) {
+      const rows = curvedRows(d.streetXz, p, first, last, 1);
+      for (let i = 1; i < rows.length; i++) {
+        const [l0, r0] = rows[i - 1]!, [l1, r1] = rows[i]!;
+        const count = Math.ceil(Math.hypot(l1[0] - l0[0], l1[1] - l0[1]) * 2);
+        for (let k = 0; k < count; k++) {
+          const t = (k + 0.5) / count;
+          const left = new THREE.Vector2(...l0).lerp(new THREE.Vector2(...l1), t);
+          const right = new THREE.Vector2(...r0).lerp(new THREE.Vector2(...r1), t);
+          const heightAt = (u: number) => {
+            const { x, y: z } = left.clone().lerp(right, u);
+            ray.ray.origin.set(x, 10, z);
+            const hit = ray.intersectObjects(paths)[0]!;
+            const y = miamiGroundY(x, z, field);
+            expect(Math.abs(hit.point.y - y - 0.035)).toBeLessThan(0.002);
+            return y;
+          };
+          // One centimetre inside each edge keeps ray tests clear of float32 rounding.
+          maxCrossfall = Math.max(maxCrossfall, Math.abs(heightAt(0.005) - heightAt(0.995)));
+          crest = Math.max(crest, heightAt(0.5));
+        }
+      }
+    }
+    view.dispose();
+    expect(maxCrossfall).toBeLessThan(0.06);
+    expect(crest).toBeCloseTo(3.85, 1); // Keep the climb over the dune.
   });
 
   it("draws Lummus Park's lawn, sand and serpentine walk without hard polygon corners (owner report 2026-12-15)", () => {

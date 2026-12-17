@@ -16,7 +16,7 @@ of the South Beach mosaic; and on land, coast-data.ts, that an island mosaic cli
 ground instead fades from the DEM's edge to the game's datum over FILL samples, where the game reads ground off the table. Land is clamped to MSL + 0.1 m (ticket criterion 4).
 
 The shipped heights are not the raw samples but the DEM SIMPLIFIED (simplify): a quadtree per tile of squares (4 m to
-256 m) each split on its north-west to south-east diagonal into two planes, within TOLERANCE of the DEM at every land
+256 m) each split on its north-west to south-east diagonal into two planes, within TOLERANCE of the locally graded DEM at every land
 sample outside a building footprint, with every corner that lies on a bigger neighbour's edge put on that edge (no
 cracks, across tile edges too). The lattice holds that surface at every sample, so the game's per-cell triangle reading
 (ground.ts sampleTile) is exactly it, and each tile's `leaves` (its quadtree, leaf_bits) lets a cut follow the squares
@@ -591,6 +591,46 @@ def street_surface():
             for (tx, tz), h in heights.items()}
 
 
+def grade_lummus_crossing(target: dict, levels: dict, surface: dict):
+    """Keep w313194254's climb but ease the crossfall on the two-metre dune path (#2025).
+    Packet-local (x, z) and design heights in metres NAVD88. Fit to the simplified
+    centre profile and paired edges, from the fork to the sand (approximations.md).
+    Only move lattice points supporting the walk. Keep every other sample on its
+    original plane, including hanging points when we subdivide a coarse leaf.
+    """
+    controls = [
+        (280, -952, 2.76), (284, -952, 2.92),
+        (284, -948, 3.17), (288, -948, 3.44),
+        (284, -944, 3.33), (288, -944, 3.81), (292, -944, 4.16),
+        (292, -940, 4.39), (296, -940, 4.50),
+        (292, -936, 4.49), (296, -936, 4.48), (300, -936, 4.29),
+        (296, -932, 4.29), (304, -932, 3.95),
+        (300, -928, 3.95), (304, -928, 3.81), (308, -928, 3.67),
+        (304, -924, 3.67), (308, -924, 3.44),
+    ]
+    pins = {}
+    for x, z, y in controls:
+        wx, wz = frame.local_to_world(x, z)
+        assert wx % STEP == wz % STEP == 0
+        tx, i = divmod(int(wx) // STEP, N)
+        tz, j = divmod(int(wz) // STEP, N)
+        assert i and j  # all controls lie strictly inside a tile
+        key = tx, tz
+        pins[key, j, i] = y
+        lv = levels[key]
+        for row in (j - 1, j):
+            for col in (i - 1, i):
+                if not lv[row, col]:
+                    continue
+                size = 1 << int(lv[row, col])
+                r, c = row - row % size, col - col % size
+                lv[r:r + size, c:c + size] = 0
+                block = np.s_[r:r + size + 1, c:c + size + 1]
+                target[key][block] = surface[key][block]
+    for (key, j, i), y in pins.items():
+        target[key][j, i] = y
+
+
 def build():
     ft = frame_ts()
     msl = ft["msl"]
@@ -604,6 +644,7 @@ def build():
     # Under a road the cut follows the street the road was baked on (to ROAD_TOLERANCE), cut down to the road where it
     # comes up through it; elsewhere the cut DEM (to TOLERANCE, as before).
     target = {k: np.where(np.isfinite(c), np.minimum(surface0[k], c), heights0[k]) for k, c in ceilings.items()}
+    grade_lummus_crossing(target, street, surface0)
     levels, heights, report = simplify(target, keep, ceilings, start=street)
     blob, index = bytearray(), []
     for key in tiles:
@@ -623,7 +664,8 @@ def build():
                   "Value = q * scale metres NAVD88; game y = navd88ToGameY(value) (shared frame.ts) applied by the loader. "
                   "Each tile entry's `leaves` is its quadtree (leaf_bits): the heights are planar on each half of every leaf.",
         "surface": f"The DEM simplified to a crack-free quadtree of planar triangle pairs (simplify), within {TOLERANCE} m of the "
-                   "DEM at every land sample outside a building footprint; read per 4 m cell as two triangles split north-west to "
+                   "locally graded DEM (crossing roads and Lummus path w313194254) at every land sample outside a building "
+                   "footprint; read per 4 m cell as two triangles split north-west to "
                    "south-east (shared ground.ts sampleTile), which is this surface exactly.",
         "tileM": TILE, "stepM": STEP, "samplesPerSide": N + 1, "scale": QUANT, "datum": "NAVD88 (metres), NOAA 2021 bare earth, 4 m cells",
         "tileIndex": "packet-local: world tile minus floor(MIAMI_ORIGIN / 256), so a move of the origin by whole tiles changes nothing here",
