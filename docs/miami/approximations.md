@@ -2590,6 +2590,29 @@ at (−936, −152). The north side climbs back to 1.67 m at (−948, −164).
 The largest cut and fill are 1.13 m and 1.47 m. See the
 [grade and traversal checks](review/2059/README.md).
 
+## Commodore and Rickenbacker mainland trails (#2063)
+
+The [2023 NOAA orthophoto](https://www.fisheries.noaa.gov/inport/item/71599)
+for tile 579000e2850000n shows the high road, the lower parallel path, the
+toll approach and the two shore-side entrances. The existing OSM ways
+w135234445 and w135234458 locate the fork. The intervening path crosses
+beneath the carriageways, where the photograph cannot establish its height.
+
+`MAINLAND_TRAILS` in `tools/miami/py/walk_profiles.py` fits the 2.5 m paths
+to the 4 m terrain grid. The elevations are design estimates in metres
+NAVD88. The deepest cut is 4.005 m beneath the westbound deck. The two
+low passages drain toward the shore. The embankment, both overhead
+carriageways and the ground beyond the mainland bridge cut keep their
+separate levels. Nine existing heights keep nearby ramp and verge samples
+fixed during subdivision.
+
+At the shore, the designed clearance below the road would bias the
+2–6 m ground strip for estimated seawall c261455-1-2-est.97. For these
+controls the waterfront generator samples the same ungraded NOAA surface
+used for the crossing bake. The estimate stays at 1.30 m NAVD88.
+
+See the [player routes and grade checks](review/2063/README.md).
+
 ## Lummus Park (#1446)
 
 **Dune crossing w313194254 (#2025).** The [2023 NOAA orthophoto](../miami-recreation/geography/south-beach-sand-profiles.md) at UTM 17N (587334, 2851958) shows a narrow diagonal opening through vegetation that widens into sand. It gives the alignment only. The 2021 bare-earth grid averages terrain over 4 m, twice the path width. The 19 design heights in `ground.py` are estimates in NAVD88 fitted to the original centre profile and both edges of the curved paving. The largest cut is 0.63 m and the largest fill is 0.57 m at grid points beside the path. The crest stays at about 3.86 m in game coordinates. The path trace, Beachwalk and vegetation placements are unchanged.

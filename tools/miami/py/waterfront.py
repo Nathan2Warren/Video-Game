@@ -82,6 +82,7 @@ from shapely.strtree import STRtree
 import codex_sources as cs
 import frame
 from coast import ISLAND_NAMES
+from walk_profiles import MAINLAND_TRAILS
 
 OUT = frame.OUT / "waterfront.json"
 H2 = frame.ROOT / "docs" / "miami-recreation" / "handoff-2"
@@ -222,6 +223,20 @@ class Dem:
                 self.no_dem[(t["tx"], t["tz"])] = bits.reshape(self.side, self.side).astype(bool)
             data = zlib.decompress(blob[t["offset"]:t["offset"] + t["bytes"]], -15)
             self.tiles[(t["tx"], t["tz"])] = self._decode(data) * scale
+
+    def restore_trail_survey(self):
+        """Exclude the #2063 underpass clearance cuts from the 2–6 m seawall crest strip.
+        Use the same ungraded 2021 surface as the crossing bake at these grid points."""
+        import ground
+
+        survey = ground.street_surface()
+        for x, z, _ in MAINLAND_TRAILS:
+            wx, wz = frame.local_to_world(x, z)
+            tx, i = divmod(wx, self.tile)
+            tz, j = divmod(wz, self.tile)
+            key = tx - self.otx, tz - self.otz
+            row, col = j // self.step, i // self.step
+            self.tiles[key][row, col] = survey[key][row * self.side + col] * ground.QUANT
 
     def _decode(self, data: bytes) -> np.ndarray:
         side = self.side
@@ -461,6 +476,7 @@ def build() -> dict:
         if cs.is_county(json.dumps(f["properties"])):
             raise SystemExit(f"county-sourced feature in {SEAWALLS_GEOJSON.name}: {f['properties'].get('name')}")
     dem = Dem()
+    dem.restore_trail_survey()
     sea_box = box(*frame.SEA_LOCAL)
 
     rings, runs, excluded = shore_runs(shore)
