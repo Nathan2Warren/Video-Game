@@ -417,7 +417,9 @@ export function placeRows(w = new Walkable()): Row[] {
     // A brand's real address is public; its real name never shows (place-list.test.ts).
     const where = l.nameRule === 'brand' ? (l.realAddress ?? (street ? `on ${street}` : '')) : (l.realAddress ?? '');
     const name = pending ? `Miami: a tower on ${street ?? 'Brickell'} ` : `Miami: ${l.gameName}${where ? `, ${where}` : ''}`;
-    add(id, kind, pin, l.gameName ?? '', name, NOTES[l.kind] ?? '', site, stand, look);
+    // Keep the full institutional name in the link list and its established URL.
+    const label = l.key === 'frost-science' ? 'Frost Science' : l.gameName ?? '';
+    add(id, kind, pin, label, name, NOTES[l.kind] ?? '', site, stand, look);
   }
   for (const v of readLocal<{ items: Venue[] }>('nightlife.json').items) {
     if (v.placement !== 'build' || !v.site || landmarkKeys.has(v.key) || !inExtent(v.site)) continue;

@@ -2,6 +2,8 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { inflateRawSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
+import { MIAMI_BLOCKOUT_DATA } from '../../../packages/shared/src/world/miami/blockout-data';
+import { decodeBlockout } from '../../../packages/shared/src/world/miami/blockout';
 import { miamiToWorld, navd88ToGameY } from '../../../packages/shared/src/world/miami/frame';
 import { miamiGroundY } from '../../../packages/shared/src/world/miami/ground';
 import { makeGroundField } from '../../../packages/shared/src/world/miami/ground-mesh';
@@ -14,6 +16,33 @@ import { MIAMI_DATA_DIR } from './data';
 const table = (name: string) => JSON.parse(readFileSync(join(MIAMI_DATA_DIR, name + '.json'), 'utf8'));
 
 describe('Ferré Park placements (#1475)', () => {
+  it('uses the OSM park and dog park, with no county park input in the bake or runtime', () => {
+    const d = decodeBlockout(MIAMI_BLOCKOUT_DATA);
+    const { items } = table('landuse') as { items: { osm: string; class: string; outline: [number, number][] }[] };
+    for (const [osm, kind, count] of [['w319426549', 'park', 26], ['w1161845310', 'dog_park', 4]] as const) {
+      const item = items.find(i => i.osm === osm)!;
+      expect(item.class).toBe(kind);
+      // The grass bake clips four waterside corners to the actual coastline.
+      const points = item.outline.map(([x, z]) => miamiToWorld(x, z));
+      let matches = 0;
+      for (let i = 0; i < d.useKind.length; i++) {
+        if (d.useKind[i] !== 0) continue;
+        const ring = d.useRing[i]!;
+        const found = points.filter(p => {
+          for (let j = d.useRingStart[ring]!; j < d.useRingStart[ring + 1]!; j++) {
+            if (Math.hypot(p.x - d.useXz[2 * j]!, p.z - d.useXz[2 * j + 1]!) < 0.15) return true;
+          }
+          return false;
+        });
+        if (found.length >= count) matches++;
+      }
+      expect(matches, osm).toBe(1);
+    }
+    for (const path of ['tools/miami/py/blockout.py', 'packages/shared/src/world/miami/ferre-park.ts', 'packages/client/src/miami/ferre-park.ts']) {
+      expect(readFileSync(join(MIAMI_DATA_DIR, '../..', path), 'utf8')).not.toMatch(/parks-beach/i);
+    }
+  });
+
   it('keeps the three main ranks and the waterfront avenue without scattering trees across the grass', () => {
     const { trees, meta } = table('street-trees') as { trees: number[][]; meta: { species: string[]; sources_enum: string[] } };
     const ranks = [0, 0, 0];

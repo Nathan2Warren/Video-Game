@@ -4,6 +4,7 @@ import { CAY_BANK_BOUNDS, cayBankY } from './world/cay-bank';
 import { GLADE_BOX, gladesBedY, gladeWadeY } from './world/glades-bank';
 import { NORTH_POINT_BANK_BOUNDS, northPointBankY } from './world/north-point-bank';
 import { MIAMI_BANK_BOUNDS, miamiBankY } from './world/miami/bank';
+import { miamiWallProfile } from './world/miami/lands';
 import { MIAMI_CHANNEL, MIAMI_SEA } from './world/miami/frame';
 import type { MiamiBathymetry } from './world/miami/bathymetry';
 import { groundFieldOf, miamiGroundY, type MiamiGroundField } from './world/miami/ground';
@@ -563,12 +564,22 @@ export const BEACH_REACH = (BEACH_TOE_Y + BEACH_TOE * BEACH_DROP - (WATER_LEVEL 
 /** The ordinary shelf `d` metres out from a seawall's outer face. */
 const shelfAt = (d: number): number => WATER_LEVEL - SHELF_DEPTH - (FLOOR_DEPTH - SHELF_DEPTH) * Math.min(1, Math.max(0, d) / SHELF_REACH);
 
+export function seawallCrest(x: number, z: number): number | undefined {
+  return miamiWallProfile()?.museumWallCrest(x, z);
+}
+
+export function seawallCuts(ax: number, az: number, bx: number, bz: number): number[] {
+  return miamiWallProfile()?.museumWallCuts(ax, az, bx, bz) ?? [];
+}
+
 /**
- * A seawall's crest at its two ends over Miami's ground (#1338; an interim until #1217's measured crests,
+ * Use #1341's crest at Museum Park. Elsewhere fall back to Miami's ground (#1338; pending #1217's measured crests,
  * docs/miami/approximations.md): SEAWALL_TOP over the ground at each end, the line between lifted to clear the ground
  * along it (every 4 m), so no slit opens between the ground's edge and the wall. SEAWALL_TOP at both off the field.
  */
 export function seawallTops(field: MiamiGroundField | null | undefined, ax: number, az: number, bx: number, bz: number): [number, number] {
+  const crest = seawallCrest((ax + bx) / 2, (az + bz) / 2);
+  if (crest !== undefined) return [crest, crest];
   if (!field?.tiles.size) return [SEAWALL_TOP, SEAWALL_TOP];
   const [ga, gb] = [miamiGroundY(ax, az, field), miamiGroundY(bx, bz, field)];
   const n = Math.ceil(Math.hypot(bx - ax, bz - az) / 4);

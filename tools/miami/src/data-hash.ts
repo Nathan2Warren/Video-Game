@@ -35,6 +35,7 @@ export const EXTRA_SHIPPED_DATA: readonly string[] = [
   'packages/shared/src/world/miami/lummus-courts.ts',
   'packages/shared/src/world/miami/lummus-gym.ts',
   'packages/shared/src/world/miami/lummus-wall.ts',
+  'packages/shared/src/world/miami/museum-seawall.ts',
   // Streamed South Beach prop ids must describe the same objects on both peers.
   'packages/shared/src/world/miami/street-props.ts',
   'assets/miami/buildings.json',

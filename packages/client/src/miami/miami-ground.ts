@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { clipToBox, groundPieces } from '@game/shared/miami-ground';
-import { beachProfileFrom, BRICKELL, BRICKELL_KEY, DOWNTOWN_MIAMI, FLOOR_DEPTH, WATER_LEVEL, coastGrid, coastWalls, groundFieldOf, groundTilePieces, zoneGroundMesh, groundFieldTouches, insideLand, miamiGroundY, SEA_BOUNDS, seawallTops, squareIndex, squareSize, triangulate, type Land, type MiamiGroundField } from '@game/shared';
+import { beachProfileFrom, BRICKELL, BRICKELL_KEY, DOWNTOWN_MIAMI, FLOOR_DEPTH, WATER_LEVEL, coastGrid, coastWalls, seawallCrest, seawallCuts, groundFieldOf, groundTilePieces, zoneGroundMesh, groundFieldTouches, insideLand, miamiGroundY, SEA_BOUNDS, seawallTops, squareIndex, squareSize, triangulate, type Land, type MiamiGroundField } from '@game/shared';
 import { SEAWALL_THICKNESS, SEAWALL_TOP } from '../block-view';
 import { coastNormals, faceUp, sandTone, SHORE_PROFILE, sweep, tint, wetness, type Station } from '../beach-shore';
 
@@ -242,7 +242,8 @@ class WallBuilder {
       const closed = run.length === n;
       // The run's points: the start of its first edge, then each edge's end; the offset out at each (mitred where two
       // walled edges meet, the edge's own normal at a run's end). Long edges get points between, every WALL_PIECE.
-      const pts: WallPoint[] = [];
+      let pts: WallPoint[] = [];
+      let startHeight = closed ? undefined : foot;
       const first = run[0]!;
       const at = (e: number, end: 'a' | 'b') => (end === 'a' ? [g.ax[e]!, g.az[e]!] : [g.bx[e]!, g.bz[e]!]) as [number, number];
       const push = (x: number, z: number, e1: number | null, e2: number | null) => {
@@ -263,17 +264,50 @@ class WallBuilder {
         const [bx, bz] = at(e, 'b');
         const [x, z] = at(e, 'a');
         const steps = Math.ceil(Math.hypot(x - bx, z - bz) / piece);
-        for (let q = 1; q < steps; q++) push(bx + ((x - bx) * q) / steps, bz + ((z - bz) * q) / steps, e, e);
+        // Finish a strip at each change of crest. One double-sided end
+        // face closes the step, without blending either height into its neighbour.
+        let q = 1;
+        for (const t of [...seawallCuts(bx, bz, x, z), 1]) {
+          for (; q / steps < t; q++) push(bx + ((x - bx) * q) / steps, bz + ((z - bz) * q) / steps, e, e);
+          if (t === 1) break;
+          push(bx + (x - bx) * t, bz + (z - bz) * t, e, e);
+          startHeight = this.strip(pts, startHeight, false, foot, field);
+          pts = [pts.at(-1)!];
+        }
         push(x, z, e, next);
       });
-      this.strip(pts, !closed, foot, field);
+      this.strip(pts, startHeight, !closed, foot, field);
     }
   }
 
-  private strip(pts: WallPoint[], ends: boolean, foot: number, field: MiamiGroundField | null = null): void {
-    // Each point's crest: over Miami's ground, as the physics' seawalls (water.ts seawallTops: an interim until #1217's
-    // measured crests), each piece's line lifted clear of the ground along it and the higher of the two pieces' at a
-    // joint, so the wall's top runs on without a step and never dips under the ground's edge.
+  // At a low crest the DEM can stand above the cap. Close the exposed
+  // paving edge on its own triangle boundaries, without raising the wall.
+  private pavingEdge(part: Part, p: WallPoint, q: WallPoint, crest: number, field: MiamiGroundField): void {
+    const dx = q.x - p.x, dz = q.z - p.z;
+    const onEdge = ([x, z]: readonly [number, number]) => Math.abs((x - p.x) * dz - (z - p.z) * dx) < 1e-7;
+    groundPieces(field, [[p.x, p.z], [q.x, q.z], [q.ox, q.oz], [p.ox, p.oz]], (pts, ys) => {
+      for (let i = 0; i < pts.length; i++) {
+        const j = (i + 1) % pts.length;
+        const a = pts[i]!, b = pts[j]!;
+        if (!onEdge(a) || !onEdge(b)) continue;
+        const ha = ys[i]! + PAVING_LIFT, hb = ys[j]! + PAVING_LIFT;
+        if (Math.max(ha, hb) <= crest) continue;
+        const v = part.pos.length / 3;
+        part.pos.push(a[0], ha, a[1], a[0], Math.min(ha, crest), a[1], b[0], hb, b[1], b[0], Math.min(hb, crest), b[1]);
+        for (let k = 0; k < 4; k++) part.nrm.push(p.nx, 0, p.nz);
+        const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        part.uv.push(0, ha, 0, Math.min(ha, crest), len, hb, len, Math.min(hb, crest));
+        const forward = (b[1] - a[1]) * p.nx > (b[0] - a[0]) * p.nz;
+        const left = forward ? v + 2 : v + 1, right = forward ? v + 1 : v + 2;
+        if (ha > crest) part.idx.push(v, left, right);
+        if (hb > crest) part.idx.push(right, left, v + 3);
+      }
+    });
+  }
+
+  private strip(pts: WallPoint[], startHeight: number | undefined, endCap: boolean, foot: number, field: MiamiGroundField | null): number {
+    // A source run stays level until its next break. On fallback runs join
+    // the terrain-following pieces at the higher of their two end heights.
     const top = new Float64Array(pts.length).fill(-Infinity);
     for (let i = 0; i + 1 < pts.length; i++) {
       const [a, b] = seawallTops(field, pts[i]!.x, pts[i]!.z, pts[i + 1]!.x, pts[i + 1]!.z);
@@ -296,6 +330,9 @@ class WallBuilder {
       const len = Math.hypot(q.x - p.x, q.z - p.z);
       if (len < 1e-6) continue;
       const part = this.tiles.at((p.x + q.x) / 2, (p.z + q.z) / 2);
+      if (field && seawallCrest((p.x + q.x) / 2, (p.z + q.z) / 2) !== undefined) {
+        this.pavingEdge(part, p, q, TOP(p), field);
+      }
       for (const f of faces) {
         const v0 = part.pos.length / 3;
         const [a0, b0, a1, b1] = [f.a(p), f.b(p), f.a(q), f.b(q)];
@@ -312,18 +349,19 @@ class WallBuilder {
       }
       s += len;
     }
-    if (!ends) return;
-    // The ends, where the wall meets a beach or a neighbouring land (both sides drawn).
-    for (const [p, q] of [[pts[0]!, pts[1]!], [pts.at(-1)!, pts.at(-2)!]] as const) {
+    // An open end extends to the bed. At a step close only the height difference.
+    for (const [base, p, q] of [[startHeight, pts[0]!, pts[1]!], [endCap ? foot : undefined, pts.at(-1)!, pts.at(-2)!]] as const) {
+      if (base === undefined || base === TOP(p)) continue;
       const [dx, dz] = [p.x - q.x, p.z - q.z];
       const len = Math.hypot(dx, dz) || 1;
       const part = this.tiles.at(p.x, p.z);
       const v0 = part.pos.length / 3;
-      part.pos.push(p.x, foot, p.z, p.ox, foot, p.oz, p.ox, TOP(p), p.oz, p.x, TOP(p), p.z);
+      part.pos.push(p.x, base, p.z, p.ox, base, p.oz, p.ox, TOP(p), p.oz, p.x, TOP(p), p.z);
       for (let k = 0; k < 4; k++) part.nrm.push(dx / len, 0, dz / len);
-      part.uv.push(0, foot, SEAWALL_THICKNESS, foot, SEAWALL_THICKNESS, TOP(p), 0, TOP(p));
+      part.uv.push(0, base, SEAWALL_THICKNESS, base, SEAWALL_THICKNESS, TOP(p), 0, TOP(p));
       part.idx.push(v0, v0 + 1, v0 + 2, v0, v0 + 2, v0 + 3, v0, v0 + 2, v0 + 1, v0, v0 + 3, v0 + 2);
     }
+    return top.at(-1)!;
   }
 }
 

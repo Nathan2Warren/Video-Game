@@ -73,7 +73,7 @@ import { HIGHWAY_EB, noseColliders } from './world/airport-interchange';
 import { BRIDGE_PARAPET, BRIDGE_RISE, bridgesOf, DECK_DEPTH, deckAt, deckHeight, deckSlabs, deckStations, frameTurn, leafOf, localFootprints, nearestTip, overBridge, PARAPET_HEIGHT, toLocal, toWorld, type Bridge } from './bridge';
 import type { DockLadder } from './world/dock-ladders';
 import { rampsIn, rampSurface, RAMP_HEIGHT, RAMP_LENGTH, RAMP_WIDTH, type StuntRamp } from './world/stunts';
-import { coastWalls, seaWalls, BEACH_REACH, BEACH_SLOPE, DEEP_DEPTH, POCKET_ZONE, beachGround, carGround, type CarGround, FLOOR_DEPTH, SEAWALL_THICKNESS, seabedY, seawallTops, SEAWALL_TOP, WATER_LEVEL } from './water';
+import { coastWalls, seawallCuts, seaWalls, BEACH_REACH, BEACH_SLOPE, DEEP_DEPTH, POCKET_ZONE, beachGround, carGround, type CarGround, FLOOR_DEPTH, SEAWALL_THICKNESS, seabedY, seawallTops, SEAWALL_TOP, WATER_LEVEL } from './water';
 
 let ready: Promise<void> | null = null;
 
@@ -4211,7 +4211,19 @@ function coastWallPieces(all: readonly Land[], l: Land): ZonePiece[] {
     const key = Math.floor(cx / ZONE_WALL_BIN) * 65536 + Math.floor(cz / ZONE_WALL_BIN);
     let bin = bins.get(key);
     if (!bin) bins.set(key, (bin = { nums: [], west: Infinity, east: -Infinity, north: Infinity, south: -Infinity }));
-    bin.nums.push(cx, cz, half, Math.atan2(-dz, dx), walls[i] === 1 ? 1 : 0);
+    // Preserve corner padding only at the original ends, never across a crest step.
+    const cuts = seawallCuts(bx, bz, ax, az);
+    const yaw = Math.atan2(-dz, dx);
+    const rail = walls[i] === 1 ? 1 : 0;
+    if (!cuts.length) bin.nums.push(cx, cz, half, yaw, rail);
+    else {
+      let from = -half;
+      for (const to of [...cuts.map((t) => (t - 0.5) * len - mid), half]) {
+        const offset = (from + to) / 2;
+        bin.nums.push(cx + offset * dx, cz + offset * dz, (to - from) / 2, yaw, rail);
+        from = to;
+      }
+    }
     bin.west = Math.min(bin.west, ax, bx);
     bin.east = Math.max(bin.east, ax, bx);
     bin.north = Math.min(bin.north, az, bz);

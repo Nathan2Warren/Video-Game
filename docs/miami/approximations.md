@@ -3481,6 +3481,12 @@ The apron meets the first row over an estimated 1.4 m ramp. The 4 m DEM varies a
 
 The empty venue at night has a soft wash on the stage deck and backdrop, with a little reflected light on the seat backs. These are estimated effects of the work lights. Pairs of recessed amber markers sit 0.52 to 0.68 m from the aisle centreline on each seating step. Colour, brightness and spacing are estimates for visibility from the upper lawn. They use the existing night material and leave the walking surfaces unchanged.
 
+## Museum Park seawall and checks, 2026-12-17 (#1475)
+
+The bay steps at PAMM and the Ferré Park waterfront, including the south return, follow the nine estimated NAVD88 crests in `assets/miami/waterfront.json` from `c261455-1-1#0-est.13` through `.21` (#1341). These are reference estimates. A measured survey may supersede them under #1217. The wall follows the existing decimetre coast, with each source boundary projected onto the nearest edge. The same breaks divide the concrete cap and the solid boxes. A vertical paving edge closes the exposed grade where the DEM rises above the cap. Other shores retain the terrain rule.
+
+The [civic inventory](civic-sites.md) keeps the museum envelope as context. The roof checks use the surface visible above each overlapping part, including the canopy above the gallery, the Vista above the plaza footprint and the tensile cover above the aquarium. The deck stays at the walkable plinth level. The 3.67 m site structure has one plain mass with no inferred use. The park bake clips the OSM grass to the coast. The dog park is a separate OSM grass polygon. The event photograph of the PAMM steps guides the camera only. There is no evidence for a regular coloured lighting programme.
+
 ## Maurice A. Ferré Park lawn and baywalk, 2026-12-16 (#1475)
 
 The outline is OSM w319426549. The NOAA 2023 orthophoto gives the open grass, waterfront apron, palm rows and the shape of the two paths that fan across the green. The photo comparisons use [Werner Bayer’s Miami City-8, 2019](https://www.flickr.com/photos/wbayercom/46561832935/) (CC0 1.0) and [Phillip Pessar’s Perez Museum Of Art Miami, 2017](https://www.flickr.com/photos/southbeachcars/27184990859/) (CC BY 2.0). Both are linked in the review. No photos ship with the game.

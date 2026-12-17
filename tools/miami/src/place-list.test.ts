@@ -73,6 +73,12 @@ describe('Miami places (#1515)', () => {
     expect(pins.find((p) => p.id === 'brooklyner')?.name).toContain('Pool');
   });
 
+  it('labels the three Museum Park pins by their public names (#1475)', () => {
+    expect(pins.find(p => p.id === 'museum-park')?.name).toBe('Maurice A. Ferré Park');
+    expect(pins.find(p => p.id === 'phillip-and-patricia-frost-museu')?.name).toBe('Frost Science');
+    expect(pins.find(p => p.id === 'perez-art-museum-miami')?.name).toBe('Pérez Art Museum Miami');
+  });
+
   it('shows no pin label for a landmark whose name is still pending', () => {
     const pending = new Set(landmarks.filter((l) => !l.gameName || l.gameNamePending).map((l) => l.key));
     const ids = new Set(rows.filter((r) => r[2] === '').map((r) => r[0]));

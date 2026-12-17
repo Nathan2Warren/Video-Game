@@ -48,6 +48,10 @@ let realRings: readonly (readonly (readonly [number, number])[])[] | null = null
 /** Each land's seawall gaps where the crossings land (Land.seawallGaps), set with the rings. */
 let realGaps: readonly (ReadonlyMap<number, 0 | 2> | undefined)[] | null = null;
 
+type WallProfile = typeof import('./museum-seawall');
+let profile: WallProfile | undefined;
+export const miamiWallProfile = () => profile;
+
 /** Every Miami land, in a fixed order (appended after the city's and the base's, so no other land's index moves). */
 export const MIAMI_LANDS: readonly Land[] = COAST_LANDS.map(([name, kind, w, e, n, s], i) => ({
   name,
@@ -76,7 +80,9 @@ export const miamiCentroid = (l: Land): { x: number; z: number } | undefined => 
 export const miamiCoastReady = (): boolean => realRings !== null;
 
 /** Sets the lands' real rings and seawall gaps, once (coast-provide.ts provideMiamiCoast decodes them). */
-export function setMiamiCoast(rings: typeof realRings & {}, gaps: typeof realGaps & {}): void {
+export function setMiamiCoast(rings: typeof realRings & {}, gaps: typeof realGaps & {}, walls: WallProfile): void {
+  if (realRings) return;
+  profile = walls;
   realGaps = gaps;
   realRings = rings;
 }

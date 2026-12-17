@@ -4,7 +4,10 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { decodeBlockout, prismRings } from '../../../packages/shared/src/world/miami/blockout.ts';
 import { MIAMI_BLOCKOUT_DATA } from '../../../packages/shared/src/world/miami/blockout-data.ts';
-import { miamiToWorld } from '../../../packages/shared/src/world/miami/frame.ts';
+import { segDistance } from '../../../packages/shared/src/world/miami/street-lights';
+import { miamiBaseY } from '../../../packages/shared/src/world/miami/ground';
+import { shippedGround } from '../../../packages/shared/src/world/miami/shipped-ground.fixture';
+import { miamiToWorld, navd88ToGameY } from '../../../packages/shared/src/world/miami/frame.ts';
 import {
   MUSEUM_PARK_BUILDING,
   PAMM_BAY_STAIR,
@@ -19,6 +22,8 @@ import {
   pammGardens,
   pammPrisms,
   FROST_ARM_BOTTOM,
+  FROST_COVER,
+  FROST_PLANT,
   FROST_BRIDGE,
   FROST_BRIDGE_DEPTH,
   FROST_DECK,
@@ -44,6 +49,64 @@ const frameOf = (x: number, z: number): [number, number] => {
   const [dx, dz] = [x - o.x, z - o.z];
   return [dx * PAMM_U[0] + dz * PAMM_U[1], dx * PAMM_V[0] + dz * PAMM_V[1]];
 };
+
+describe('Museum Park sources (#1475)', () => {
+  type Footprint = { id: string; outline: [number, number][]; roofM: number; groundNavd88: number; buildingId?: string };
+  const { items, parts } = JSON.parse(readFileSync(resolve(ROOT, 'assets/miami/buildings.json'), 'utf8')) as {
+    items: Footprint[]; parts: Footprint[];
+  };
+  const complex = items.find(i => i.id === MUSEUM_PARK_BUILDING)!;
+  const field = shippedGround(resolve(ROOT, 'assets/miami/ground'));
+  const base = miamiBaseY(d, b, field);
+
+  it('keeps the shared OSM outline on the built deck and the two museum footprints', () => {
+    const first = d.buildingPrism[b]!;
+    const canopy = d.buildingPrism[b + 1]! - prisms.length + prisms.findIndex(p => p.role === 'canopy');
+    // Shared plaza, Frost plinth, PAMM canopy. Exterior stairs extend onto the lawn.
+    const rings = [first, first + 1, canopy].map(k => prismRings(d, k)[0]!);
+    for (const [x, z] of complex.outline) {
+      const w = miamiToWorld(x, z);
+      const distances = rings.flatMap(r => r.map(([ax, az], i) => {
+        const [bx, bz] = r[(i + 1) % r.length]!;
+        return segDistance(w.x, w.z, ax, az, bx, bz);
+      }));
+      expect(Math.min(...distances), [x, z].join()).toBeLessThanOrEqual(0.5);
+    }
+  });
+
+  it('checks a roof return for every overlapping OSM part on the shipped terrain', () => {
+    // LiDAR sees the highest surface in a column. Above the gallery it sees
+    // the canopy. The shared deck footprint includes the Vista and bridges.
+    const all = museumParkPrisms();
+    const first = d.buildingPrism[b + 1]! - all.length;
+    const roof = (role: string) => Math.max(...all.flatMap((p, i) => p.role === role ? [d.prismTop[first + i]!] : []));
+    const heights: Record<string, number> = {
+      'pt-w484587327': roof('canopy'),
+      'pt-w316749780': roof('canopy'),
+      'pt-w484587328': roof('frost-vista'),
+      'pt-w1381279642': FROST_COVER.crown,
+      'pt-w484587351': FROST_PLANT[0]!.top,
+      'pt-w1381279640': roof('frost-core'),
+      'pt-w484587349': roof('frost-sphere'),
+    };
+    const site = parts.filter(p => p.buildingId === complex.id);
+    expect(site.map(p => p.id).sort()).toEqual(Object.keys(heights).sort());
+    for (const p of site) {
+      const target = navd88ToGameY(complex.groundNavd88 + p.roofM);
+      expect(Math.abs(base + heights[p.id]! - target), p.id).toBeLessThanOrEqual(0.5);
+    }
+  });
+
+  it('keeps the unclassified small campus roof exactly once, separate from the station', () => {
+    const roof = items.find(i => i.id === 'dt-w1381279641')!;
+    const i = d.ids.indexOf(roof.id);
+    expect(d.ids.filter(id => id === roof.id)).toHaveLength(1);
+    expect(d.buildingPrism[i + 1]! - d.buildingPrism[i]!).toBe(1);
+    const top = miamiBaseY(d, i, field) + d.prismTop[d.buildingPrism[i]!]!;
+    expect(Math.abs(top - navd88ToGameY(roof.groundNavd88 + roof.roofM))).toBeLessThanOrEqual(0.5);
+    expect(d.ids.indexOf('dt-w484587329')).toBeGreaterThanOrEqual(0);
+  });
+});
 
 describe('Pérez Art Museum prisms (#1475)', () => {
   it('assets/miami/museum-park.json is what the design writes (pnpm --filter @game/miami museum-park)', () => {

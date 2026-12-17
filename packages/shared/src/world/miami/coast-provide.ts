@@ -1,6 +1,7 @@
 import { FERRY_DOCKS } from '../ferries';
 import type { CoastPiece } from './coast-data';
 import { MIAMI_LANDS, miamiCoastReady, setMiamiCoast } from './lands';
+import * as museumWalls from './museum-seawall';
 import { mooringGaps } from './harbour';
 
 /**
@@ -101,5 +102,5 @@ export function provideMiamiCoast(pieces: readonly CoastPiece[], landings: reado
     for (const [edge, mode] of gaps.get(name) ?? []) merged.set(edge, mode);
     gaps.set(name, merged);
   }
-  setMiamiCoast(Object.freeze(rings), Object.freeze(MIAMI_LANDS.map((l) => gaps.get(l.name))));
+  setMiamiCoast(Object.freeze(rings), Object.freeze(MIAMI_LANDS.map((l) => gaps.get(l.name))), museumWalls);
 }

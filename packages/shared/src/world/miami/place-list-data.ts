@@ -62,7 +62,7 @@ export const MIAMI_PLACE_ROWS: readonly MiamiPlaceRow[] = [
   ["old-city-hall","public","landmark","Old City Hall","Miami: Old City Hall, 1130 Washington Avenue","public building",[-78.2,-881.8],[-68.1,-922.4],[-78.2,-881.8]],
   ["miami-1111-lincoln-road","public","landmark","1111 Lincoln Road","Miami: 1111 Lincoln Road, 1111 Lincoln Road","public building",[-904,-1783],[-928.6,-1744.3],[-904,-1783]],
   ["bay-arena","venue","landmark","Kasaya Center","Miami: Kasaya Center, 601 Biscayne Boulevard","venue",[-5622.5,-706.4],[-5626.4,-789],[-5622.5,-706.4]],
-  ["phillip-and-patricia-frost-museu","public","landmark","Phillip and Patricia Frost Museum of Science","Miami: Phillip and Patricia Frost Museum of Science, 1101 Biscayne Boulevard","public building",[-5661.9,-1151],[-5692.3,-1180.2],[-5661.9,-1151]],
+  ["phillip-and-patricia-frost-museu","public","landmark","Frost Science","Miami: Phillip and Patricia Frost Museum of Science, 1101 Biscayne Boulevard","public building",[-5661.9,-1151],[-5692.3,-1180.2],[-5661.9,-1151]],
   ["museum-park","public","landmark","Maurice A. Ferré Park","Miami: Maurice A. Ferré Park, 1075 Biscayne Boulevard","public building",[-5532.1,-1005.6],[-5509.9,-997.4],[-5532.1,-1005.6]],
   ["perez-art-museum-miami","public","landmark","Pérez Art Museum Miami","Miami: Pérez Art Museum Miami, 1103 Biscayne Boulevard","public building",[-5456.4,-1223.8],[-5472.9,-1160.7],[-5456.4,-1223.8]],
   ["bayside","venue","landmark","Baysight Marketplace","Miami: Baysight Marketplace, 401 Biscayne Boulevard","venue",[-5371.8,-267.6],[-5289.3,-247.4],[-5371.8,-267.6]],
