@@ -9,10 +9,11 @@ import { gymPieces, weightPieces } from './lummus-gym-physics';
 import { promenadePieces } from './lummus-promenade-physics';
 import { lummusWallPieces } from './lummus-wall';
 import { Simulation } from '../../sim';
+import { aircraftSpec, createAircraft, farLandEdge, stepAircraft } from '../../aircraft';
 import { boatSpec, createBoat, DESTROYER, underDeck, VehicleModel } from '../../boat';
 import { CHEETAH, carSpec, createVehicle } from '../../vehicle';
 import { coastGrid } from '../coast-grid';
-import { coastWalls, SEAWALL_TOP, WATER_LEVEL } from '../../water';
+import { coastWalls, SEA_BOUNDS, SEAWALL_TOP, WATER_LEVEL } from '../../water';
 import { CITY_WITH_BASE } from '../military';
 import { SUPERCAR_SPOT_PLACES } from '../supercar-spots';
 import { COAST_PIECES } from './coast-data';
@@ -30,7 +31,7 @@ import { miamiGroundY, withMiamiGround } from './ground';
 import { shippedGround as shippedField } from './shipped-ground.fixture';
 import { provideMiamiCoast } from './coast-provide';
 import { crossingLookup } from './crossings';
-import { hasBarrier, ViaductIndex, viaductRuns } from '../../viaduct';
+import { hasBarrier, ViaductIndex, viaductDepth, viaductRuns } from '../../viaduct';
 import { viaductColliders } from '../../viaduct-physics';
 
 describe('physical deck lookups (#1339)', () => {
@@ -576,10 +577,11 @@ describe('Miami crossings data (MI4, baked F2 #1570)', () => {
 
   it('keeps the complete columns clear of the asphalt below the interstates and all four I-95 ends closed (#1233)', () => {
     const strips = mi3Strips();
-    for (const id of ['i-95-nb', 'i-95-sb', 'i-395-eb', 'i-395-wb']) {
-      const boxes = crossingBoxes(byId(id));
+    for (const id of ['i-95-nb', 'i-95-sb', 'i-395-eb', 'i-395-wb', 'macarthur-eb', 'macarthur-wb']) {
+      const m = byId(id);
+      const boxes = crossingBoxes(m);
       expect(boxes.filter((b) => b.kind === 'end')).toHaveLength(id.startsWith('i-95') ? 2 : 0);
-      const columns = boxes.filter((b) => b.kind === 'pier');
+      const columns = boxes.filter((b) => b.kind === 'pier' && !m.data.structures?.some((r) => r.start <= b.station! && b.station! <= r.end));
       expect(columns.length).toBeGreaterThan(5);
       for (const b of columns) {
         const reach = Math.hypot(b.sx, b.sz) / 2;
@@ -1107,6 +1109,39 @@ describe('driving the crossings end to end (AC5)', () => {
     }
   });
 
+  it('hits the I-95 river parapet in low flight and clears it above the deck without a far-land push (#1233)', () => {
+    const road = byId('i-95-nb').viaduct;
+    const p = crossingPose(road, 3065);
+    // From open water on the east, fly across the road normal at the same speed.
+    const heading = Math.atan2(-p.dz, p.dx);
+    for (const low of [true, false]) {
+      const heli = createAircraft(901, p.x - p.dz * 40, p.z + p.dx * 40, heading, VehicleModel.Apache, p.h + (low ? -2 : 15));
+      Object.assign(heli, { speed: 30, vy: 0, steer: 1 });
+      sim.setVehicle(heli);
+      const v = sim.vehicles.get(heli.id)!;
+      let impact = 0;
+      const distance = () => (v.z - p.z) * p.dx - (v.x - p.x) * p.dz;
+      try {
+        for (let i = 0; i < 3 / TICK_DT && !impact && distance() > -10; i++) {
+          expect(farLandEdge(v.x, v.z)).toBeNull();
+          stepAircraft(v, { forward: 1, side: 0, lift: 0, heading, aim: 0 }, TICK_DT, true, sim.physics, {
+            crash: (_, speed) => { impact = speed; },
+          }, SEA_BOUNDS);
+        }
+        if (low) {
+          expect(impact).toBeGreaterThan(aircraftSpec(v).safeLanding);
+          expect(distance()).toBeGreaterThan(road.width / 2);
+          expect(distance()).toBeLessThan(road.width / 2 + 12);
+        } else {
+          expect(impact).toBe(0);
+          expect(distance()).toBeLessThan(-road.width / 2);
+        }
+      } finally {
+        sim.removeVehicle(heli.id);
+      }
+    }
+  });
+
   it('runs all civilian hulls both ways beneath the two modeled I-95 river decks (#1233)', () => {
     // A game route within the river, independent of the unresolved position of the 22.8 m opening.
     const a = miamiPlaceExact(-6795, 450), b = miamiPlaceExact(-6718, 540);
@@ -1126,7 +1161,7 @@ describe('driving the crossings end to end (AC5)', () => {
           const deck = index.viaducts[road.viaduct]!;
           seen.add(deck.id);
           expect(underDeck([], boatSpec(boat), v.x, v.z, v.yaw, [], index)).toBe(false);
-          expect(road.h - deck.depth - WATER_LEVEL).toBeGreaterThanOrEqual(Math.max(3.6, boatSpec(boat).airDraft) + 1);
+          expect(road.h - viaductDepth(deck, road.along) - WATER_LEVEL).toBeGreaterThanOrEqual(Math.max(3.6, boatSpec(boat).airDraft) + 1);
         }
         sim.removeVehicle(boat.id);
         expect(left()).toBeLessThanOrEqual(0);

@@ -19,8 +19,8 @@ import { lummusWallPieces } from './lummus-wall';
  * (m) of it. Looser than the city's flyovers: Miami's curves are long and gentle, and its barrier joints glance
  * (joinedWallNormal), so a few centimetres more between the drawn and the solid face buy a third fewer colliders.
  */
-const CROSSING_RUN_TURN = 0.04;
-const CROSSING_RUN_FIT = 0.08;
+export const CROSSING_RUN_TURN = 0.04;
+export const CROSSING_RUN_FIT = 0.08;
 /** The squares (m) a crossing's colliders are grouped in by their centre: a few dozen each, under a fill tick's budget. */
 const CROSSING_BIN = 48;
 

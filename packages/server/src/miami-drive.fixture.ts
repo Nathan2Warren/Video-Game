@@ -13,6 +13,12 @@ export const drives = [
   { name: 'Brickell Avenue', metres: 3032, ids: '417c2fdd 37869d0b 26d7561a e53abc1e 480ca057 27a54e5a 888d149a e6b18b24 2a97b32c 77f3df70 ae210cf0 910f7e74 ecbab3a7 6b7ce4fb 071d44ef f6bab9d0 a14c7978 2ee2bdbc 1ea27a28 86d807a4 926d2e1d b53c5405 562ac8b0 5a0e024e 699fed10 a46c8975 1855f134 035e4a2f' },
   { name: 'Biscayne Boulevard', metres: 1975, ids: '0866e8e9 1fa7a86d 6d1d8961 1027ff42 133b3f97 11e020fd 02eb636a c3d2b243 80061423 898ca416 77750f2d 8870649b c116bd6e 1a4cad87 711b1fdf 2ae5fc79 9855ff42 a8ebd59a 6fb087c2' },
   { name: 'South Miami Avenue through Brickell City Centre', metres: 295, ids: 'a6286aa1 dccb72a2 47a3c4f6' },
+  { name: 'Biscayne Boulevard southbound under I-395', metres: 258, ids: 'd8e51102 eaafe936 979d20d5 68c2ff3d' },
+  { name: 'the skew link under the westbound I-395 joint', metres: 132, ids: 'fcc20cdb' },
+  { name: 'NW 1st Avenue under I-395', metres: 245, ids: '2cb80939 e520fe86' },
+  { name: 'North Miami Avenue under I-395', metres: 251, ids: 'cd256fb8 441a3dcc 488c8249 8543dee9' },
+  { name: 'NW 4th Street under I-95', metres: 166, ids: '7e24b4d3 ff3b89c1' },
+  { name: 'NW 10th Street under I-95', metres: 335, ids: '5d8ed36a' },
   { name: 'NW 5th Street under MiamiCentral', metres: 149, ids: 'd73fb5ce' },
 ];
 
@@ -22,7 +28,7 @@ function path(ids: string) {
     const [road, duplicate] = streets.items.filter((r) => r.id.startsWith(key));
     if (!road || duplicate) throw new Error(key);
     const reverse = key === '6fb087c2';
-    if (reverse) expect(road.oneway).toBeUndefined();
+    if (reverse || ['2cb80939', 'e520fe86', '7e24b4d3', 'ff3b89c1'].includes(key)) expect(road.oneway).toBeUndefined();
     else expect(road.oneway).toBe('forward');
     const line = reverse ? road.points.slice().reverse() : road.points;
     const from = key === '417c2fdd' ? 3 : 0;

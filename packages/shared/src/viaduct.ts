@@ -45,6 +45,8 @@ export interface Viaduct {
   width: number;
   /** Depth of the structure under the road (m): its soffit is what passes under it must clear. */
   depth: number;
+  /** Different girder depths between abutments, independent of any navigation openings. */
+  girders?: readonly { start: number; end: number; depth: number }[];
   /** One half of a shared deck, extending beyond the traffic barriers on both sides.
    * The chart gives a limiting soffit but no position for a passage. */
   pairedDeck?: { start: number; end: number; leftM: number; rightM: number; soffit: number };
@@ -83,7 +85,11 @@ export function onPairedDeck(v: Viaduct, seg: number): boolean {
 
 /** Structural depth changes at a bridge boundary without changing the drivable section. */
 export function viaductDepth(v: Viaduct, s: number): number {
-  return v.structures?.find((r) => s >= r.start && s <= r.end)?.depth ?? v.depth;
+  return v.structures?.find((r) => s >= r.start && s <= r.end)?.depth
+    // Girder limits are baked to the nearest centimetre. Include the true
+    // endpoint of the path when its last station rounds down at a joint.
+    ?? v.girders?.find((r) => s >= r.start - 0.005 && s <= r.end + 0.005)?.depth
+    ?? v.depth;
 }
 
 /** A road under the wheels: which viaduct, where along it, its height and the slope along it. */
@@ -441,9 +447,9 @@ export function viaductRuns(v: Viaduct, maxTurn = 0.02, tolerance = 0.04): { i0:
   for (let i = 1; i < v.points.length; i++) {
     // Do not merge through a change in girder depth. Over a charted opening,
     // follow each short chord so a long crest chord cannot lower the soffit.
-    const split = v.structures && i - i0 > 1 && (
+    const split = (v.girders || v.structures) && i - i0 > 1 && (
       viaductDepth(v, (v.s[i0]! + v.s[i0 + 1]!) / 2) !== viaductDepth(v, (v.s[i - 1]! + v.s[i]!) / 2) ||
-      v.structures.some(({ opening: [a, b] }) => v.s[i]! >= a - 0.2 && v.s[i0]! <= b + 0.2)
+      v.structures?.some(({ opening: [a, b] }) => v.s[i]! >= a - 0.2 && v.s[i0]! <= b + 0.2)
     );
     const abutment = v.pairedDeck && onPairedDeck(v, i0) !== onPairedDeck(v, i - 1);
     if (i - i0 > 1 && (split || abutment || !fits(i0, i))) {

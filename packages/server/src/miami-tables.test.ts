@@ -32,7 +32,7 @@ beforeAll(async () => {
 afterAll(() => rmSync(staticDir, { recursive: true, force: true }));
 
 describe('Miami data tables on the server (#1551)', () => {
-  it.each(drives)('drives a player along $name end to end (#1221)', async ({ ids, metres }) => {
+  it.each(drives)('drives a player along $name end to end (#1221, #1233)', async ({ ids, metres }) => {
     const room = new Room(undefined, { ...quiet, miamiTables: new MiamiTables(assets) });
     try {
       await room.miami.ready();

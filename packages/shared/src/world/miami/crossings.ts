@@ -93,6 +93,8 @@ export interface CarriagewayData {
   noFill?: readonly (readonly [number, number])[];
   /** Baked stretches [s0, s1] kept free of piers for a road underneath or a draw's navigation opening. */
   pierClear?: readonly (readonly [number, number])[];
+  /** Estimated interstate boxes by bridge section, independent of surveyed marine structures. */
+  girders?: Viaduct['girders'];
   /** A low bridge's carriageway that carries both directions on one deck (F7 #1575); otherwise a lone one does. */
   twoWay?: boolean;
   /** Set on a low bridge's carriageway (F7 #1575): deck from the LiDAR where it reads, else flat at its approaches (L). */
@@ -452,6 +454,7 @@ export function miamiCrossings(data: CrossingsData): readonly MiamiCrossing[] {
       path.map((p) => ({ s: p.s, h: roadY(c, p.s) })),
     );
     const viaduct = buildViaduct({ id: `miami:${c.id}`, path, along: path.map((p) => p.s), height: (s) => roadY(c, s), width: c.widthM, depth: GIRDER_DEPTH[span.girder], gaps, ...(joins[i]!.some(Boolean) ? { joins: joins[i] } : {}) });
+    if (c.girders) viaduct.girders = c.girders;
     let clear = c.pierClear ?? [];
     if (c.soffitNavd88 !== undefined && crossing.bascule) {
       // The two NOAA transects peak at different northings. Keep the charted

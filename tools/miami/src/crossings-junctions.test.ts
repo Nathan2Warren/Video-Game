@@ -11,6 +11,7 @@ import { ViaductIndex } from '../../../packages/shared/src/viaduct';
 import { viaductColliders, type ViaductCollider } from '../../../packages/shared/src/viaduct-physics';
 import { MIAMI_DATA_DIR, readLocal, readPlaced } from './data';
 import { crossingBoxes, crossingPose, decodeCrossings, miamiCrossings, roadY, sectionAt, type CarriagewayData, type CrossingBox, type CrossingsData } from '../../../packages/shared/src/world/miami/crossings';
+import { CROSSING_RUN_FIT, CROSSING_RUN_TURN } from '../../../packages/shared/src/world/miami/crossings-physics';
 import { MIAMI_CROSSINGS_DATA } from '../../../packages/shared/src/world/miami/crossings-data';
 import { miamiGroundY } from '../../../packages/shared/src/world/miami/ground';
 import { shippedGround } from '../../../packages/shared/src/world/miami/shipped-ground.fixture';
@@ -173,7 +174,10 @@ function underside(b: ViaductCollider, x: number, z: number): number {
   return Math.abs(along) <= b.hx && Math.abs(across) <= b.hz ? b.y + dy : Infinity;
 }
 
-it('detects new or worsening shortfalls against BH13 and the 4.1 m floor at interstate cross streets (#1233)', () => {
+it.each([
+  { fit: 'standard', turn: undefined, tolerance: undefined },
+  { fit: 'Miami zone', turn: CROSSING_RUN_TURN, tolerance: CROSSING_RUN_FIT },
+])('clears BH13 and the 4.1 m floor at interstate cross streets with $fit colliders (#1233)', ({ turn, tolerance }) => {
   type Street = Item & { level?: number; levelRules?: [number, number, number][]; tunnel?: boolean; tunnelAt?: [number, number][]; osmWays?: [string, [number, number]][] };
   const { interstate } = readLocal<{ interstate: { nbi: string; roadClearanceFt: number[] }[] }>('water/bridges.json');
   // Rounded bridge start station on this directional road. These are road
@@ -183,12 +187,17 @@ it('detects new or worsening shortfalls against BH13 and the 4.1 m floor at inte
     'nb:744': '870448', 'nb:1453': '870451', 'nb:1973': '870452', 'nb:2465': '870453', 'nb:4537': '870454',
   };
   const least = new Map<string, { gap: number; street: string; at: number }>();
-  for (const m of built.filter((b) => b.crossing.id === 'i-95' || b.crossing.id === 'i-395')) {
+  const roads = built.filter((b) => ['i-95', 'i-395', 'macarthur'].includes(b.crossing.id));
+  // The ends overlap. Include the adjoining box even when surfaceAt still
+  // returns I-395 (the last 15 cm on westbound used to clip the clearance).
+  const boxes = viaductColliders(roads.map((m) => m.viaduct), turn, tolerance).filter((b) => b.kind === 'deck');
+  for (const m of roads) {
     // Both directions include surface approaches that touch their twin at
     // the median. Neither is a cross street beneath the opposing slab.
     const own = new Set(FULL.crossings.find((c) => c.id === m.crossing.id)!.carriageways.flatMap((c) => (c as Full).osmWays ?? []));
     const index = new ViaductIndex([m.viaduct]);
-    const boxes = viaductColliders([m.viaduct]).filter((b) => b.kind === 'deck');
+    const xs = m.viaduct.points.map((p) => p.x), zs = m.viaduct.points.map((p) => p.z);
+    const west = Math.min(...xs), east = Math.max(...xs), north = Math.min(...zs), south = Math.max(...zs);
     for (const it of ALL as Street[]) {
       if (it.level || (!DRIVABLE.has(it.class) && it.class !== 'unknown') || own.has(it.osm) || it.osmWays?.some(([id]) => own.has(id))) continue;
       if ((it.bridge && !it.bridgeAt) || (it.tunnel && !it.tunnelAt)) continue;
@@ -202,12 +211,18 @@ it('detects new or worsening shortfalls against BH13 and the 4.1 m floor at inte
         if (l < 1e-6) continue;
         const start = s;
         s += l;
+        const reach = (it.widthM + m.viaduct.width) / 2 + 1;
+        if (Math.max(ax, bx) < west - reach || Math.min(ax, bx) > east + reach
+          || Math.max(az, bz) < north - reach || Math.min(az, bz) > south + reach) continue;
         const near = boxes.filter((b) => {
           const pad = b.hx + b.hz + b.hy + it.widthM / 2;
           return b.x >= Math.min(ax, bx) - pad && b.x <= Math.max(ax, bx) + pad && b.z >= Math.min(az, bz) - pad && b.z <= Math.max(az, bz) + pad;
         });
         if (!near.length) continue;
-        const n = Math.ceil(l * 2), w = Math.ceil(it.widthM * 2);
+        // The skew street at the joint clipped the end box by less than a
+        // quarter metre. Include both kerbs and sample it at 12.5 cm.
+        const rate = it.osm === 'w1228196958' ? 8 : 2;
+        const n = Math.ceil(l * rate), w = Math.ceil(it.widthM * rate);
         for (let i = 0; i <= n; i++) {
           const f = (start + l * i / n) / len;
           if (cuts.some(([a, b]) => a <= f && f <= b)) continue;
@@ -218,31 +233,37 @@ it('detects new or worsening shortfalls against BH13 and the 4.1 m floor at inte
             if (!road) continue;
             const sec = m.sections.find((a) => a.s0 <= road.along && road.along < a.s1);
             if (sec?.kind !== 'bridge') continue;
+            // The unbound mainland spans on the MacArthur lines carry I-395
+            // to Biscayne. Its two surveyed marine spans belong to #1227.
+            if (m.data.structures?.some((r) => r.start <= road.along && road.along <= r.end)) continue;
             const gap = Math.min(...near.map((b) => underside(b, x, z))) - groundY(x, z);
-            const key = m.data.id.slice(-2) + ':' + Math.round(sec.s0);
+            const key = (m.crossing.id === 'macarthur' ? m.data.id : m.data.id.slice(-2)) + ':' + Math.round(sec.s0);
             if (gap < (least.get(key)?.gap ?? Infinity)) least.set(key, { gap, street: it.name ?? it.osm, at: road.along });
           }
         }
       }
     }
   }
-  // Open AC5 shortfalls, metres in the shipped game to the nearest millimetre.
-  // Keep these visible until a specific soffit/road survey can replace the
-  // box assumption. A new deficit or any worsening fails this regression.
-  const unresolved: Record<string, number> = {
-    'eb:105': 2.909, 'eb:804': 3.080, 'eb:875': 3.745, 'wb:0': 3.739,
-    'sb:349': 3.745, 'sb:1150': 5.630, 'sb:1559': 3.699, 'sb:3760': 3.817, 'sb:4292': 6.841, 'sb:4979': 3.604,
-    'nb:744': 3.658, 'nb:1453': 6.998, 'nb:1973': 4.254, 'nb:2465': 3.695, 'nb:4537': 3.745, 'nb:5013': 3.561,
-  };
-  const short = new Set<string>();
-  expect(least.size).toBeGreaterThanOrEqual(17);
+  // A removed or reclassified street must not silently drop a formerly failing section.
+  const unassigned = [
+    'eb:105', 'eb:804', 'eb:875', 'wb:0', 'sb:4979', 'nb:5013', 'nb:265',
+    'macarthur-eb:0', 'macarthur-wb:5386', 'macarthur-wb:5737', 'macarthur-wb:5909',
+  ];
+  for (const key of [...Object.keys(structures), ...unassigned]) expect(least.has(key), key).toBe(true);
   for (const [key, { gap, street, at }] of least) {
     const record = interstate.find((r) => r.nbi === structures[key]);
     const required = Math.max(4.1, record ? Math.min(...record.roadClearanceFt) * 0.3048 : 0);
     if (structures[key]) expect(record, key).toBeDefined();
-    if (gap < required) short.add(key);
     const label = key + ' over ' + street + ' at ' + at.toFixed(1) + ' m, needs ' + required.toFixed(3) + ' m';
-    expect.soft(gap, label).toBeGreaterThanOrEqual(unresolved[key] === undefined ? required : unresolved[key] - 0.0005);
+    expect.soft(gap, label).toBeGreaterThanOrEqual(required);
   }
-  expect(short, 'Review changed AC5 shortfalls against approximations.md').toEqual(new Set(Object.keys(unresolved)));
 }, 30_000);
+
+it('sets the westbound I-395 abutment clear of both kerbs of the skew street at the joint (#1233)', () => {
+  const street = ALL.find((it) => it.osm === 'w1228196958')!;
+  const westbound = built.find((m) => m.data.id === 'macarthur-wb')!;
+  const walls = crossingBoxes(westbound).filter((b) => b.kind === 'fill');
+  expect(walls.length).toBeGreaterThan(0);
+  const blocked = strip(street).find(([x, z]) => walls.some((b) => overBox(b, x, z)));
+  expect(blocked).toBeUndefined();
+});

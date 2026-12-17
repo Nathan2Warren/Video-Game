@@ -1,6 +1,8 @@
+import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three/webgpu';
-import { CITY_WITH_BASE, LANE_WIDTH, VIADUCT_BARRIER_WIDTH } from '@game/shared';
+import { CITY_WITH_BASE, LANE_WIDTH, miamiGroundY, miamiToWorld, viaductDepth, VIADUCT_BARRIER_WIDTH } from '@game/shared';
+import { shippedGround } from '../../../shared/src/world/miami/shipped-ground.fixture';
 import { crossingBoxes, measuredY } from '@game/shared/miami-crossings-code';
 import { stationAt, stationsOf, type Part } from './crossings-geometry';
 import { drawsOf, laneLines, LANE_TAPER, paintedSpan, pierParts } from './crossings-dress';
@@ -12,6 +14,51 @@ const crossings = provideCoast();
 const byId = (id: string) => crossings.filter((m) => m.data.id === id || m.crossing.id === id);
 
 describe("Miami's crossings drawn (docs/MIAMI-ISLAND.md, MI4)", () => {
+  it.each([false, true])('keeps the rendered interstate girders and pier caps above traffic, fine=%s (#1233)', (fine) => {
+    // Street samples hit by the old boxes or the tips of the old hammerheads.
+    // Packet metres and minimum headroom (BH13 in feet, or the 4.1 m floor).
+    const probes = [
+      [-6476.37, -1268.86, 4.1], // NW 1st Avenue
+      [-5747.46, -1217.18, 4.1], // Biscayne Boulevard
+      [-7042.39, -1084.82, 21.1 * 0.3048], // NW 11th Terrace
+      [-6805.71, 1557.23, 14.1 * 0.3048], // SW 3rd Avenue
+      [-6812.24, 1959.47, 24.9 * 0.3048], // SW 1st Avenue
+      [-7330.74, -1824.41, 4.1], // NW 17th Street
+      [-6795.27, 1946.3, 25.1 * 0.3048], // SW 1st Avenue
+      [-6782.85, 1540.56, 15.1 * 0.3048], // SW 3rd Avenue
+    ] as const;
+    const field = shippedGround(resolve(import.meta.dirname, '../../../../assets/miami/ground'));
+    const mat = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide });
+    const roads = crossings.filter((m) => ['i-95', 'i-395', 'macarthur'].includes(m.crossing.id));
+    const view = new CrossingsView(roads, lands, { asphalt: mat, concrete: mat, grass: mat }, fine).buildAll();
+    try {
+      const solids = view.group.children.filter((o) => /^miami-crossings-(concrete|wet|road)-/.test(o.name));
+      for (const [u, v, required] of probes) {
+        const { x, z } = miamiToWorld(u, v);
+        const ray = new THREE.Raycaster(new THREE.Vector3(x, miamiGroundY(x, z, field), z), new THREE.Vector3(0, 1, 0));
+        const hit = ray.intersectObjects(solids, false)[0];
+        expect(hit?.distance, [u, v].join(',')).toBeGreaterThanOrEqual(required);
+      }
+      // Looking along the narrower MacArthur box, the exposed 5 cm lip on
+      // each sloping face of I-395 used to show daylight through the joint.
+      for (const [id, facing] of [['i-395-wb', -1], ['i-395-eb', 1]] as const) {
+        const m = byId(id)[0]!;
+        const q = stationsOf(m, 0.05).at(facing === 1 ? -1 : 0)!;
+        const y = q.h - (0.4 + viaductDepth(m.viaduct, q.s)) / 2;
+        const toward = new THREE.Vector3(-q.rz * facing, 0, q.rx * facing);
+        for (const side of [-1, 1]) {
+          const u = side * (m.viaduct.width / 2 - 2 - 0.025);
+          const origin = new THREE.Vector3(q.x + u * q.rx, y, q.z + u * q.rz).addScaledVector(toward, -0.1);
+          const ray = new THREE.Raycaster(origin, toward, 0, 0.15);
+          expect(ray.intersectObjects(solids, false)[0]?.distance, id).toBeCloseTo(0.1, 2);
+        }
+      }
+    } finally {
+      view.dispose();
+      mat.dispose();
+    }
+  });
+
   it.each([false, true])('closes the concrete ends of both SW 2nd Avenue dividers, fine=%s (#1221)', (fine) => {
     const pair = byId('sw-2nd-ave-bridge');
     expect(pair).toHaveLength(2);

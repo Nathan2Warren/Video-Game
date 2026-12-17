@@ -1044,30 +1044,37 @@ Every building whose height is not measured or published.
 - MI4: **crossing widths** are LiDAR barrier-to-barrier only for MacArthur EB, Rickenbacker, Port Boulevard and I-95; South Miami Avenue uses the FHWA widths below (#1228), Brickell Key has a separate structural envelope (#1230), the rest are lanes × 3.66 m plus shoulders, and MacArthur WB is a hand-set 13.1 m (its barriers can't be told from EB's in the point cloud).
 - MI4 (#1231): **temporary Rickenbacker closures** sit 12 m from the baked end of the eastbound deck and 12 m from the start of the westbound deck. This gameplay setback leaves 11.75 m behind each existing 0.5 m thick wall. The two-post ROAD CLOSED boards, orange and white bands and amber reflectors are illustrative. The client approximates headlight reflection by brightening the sheeting most when viewed head-on at night. Both walls follow the existing road heights and widths. Remove them when those ends open toward Virginia Key. Venetian Way already runs through.
 - **Interstate supports (#1233).** I-95 and I-395 use the MI3 asphalt footprint, including Northwest 1st Avenue (class `unknown`), excluding tunnel and bridge fractions. Both pier rows follow each shifted road. The generator reserves 1.6 m from a column centre for its 1.6 × 1.8 m footprint and tolerance. Pitch and cross sections remain estimates. The two I-95 directions retain 14.8 and 11.5 m barrier widths and three estimated lanes each. I-395 retains 13.2 m each and the design count of three lanes each.
-- **Miami River.** [NOAA ENC](https://charts.noaa.gov/ENCs/ENCs.shtml) US5MIACB BRIDGE 02261FE2407B1CE4 (source date 200806, transformed with `frame.lonlat_to_local`) covers the fairway. Reserve the entire projection plus footing room, SB stations 2780.65–2881.64 and NB 3014.43–3115.28. No centre for the narrower 22.8 m opening is inferred. The ENC and Coast Pilot 4 refer to the triple group 870356/870453/870479. The MHW transfer of +0.060 m gives approximate soffits of 22.860 and 22.920 m NAVD88 respectively. With estimated 2.2 m boxes the peaks allow only 22.420 and 22.300 m. The actual passage, girder sections and third deck are unresolved. A civilian game traversal verifies only the modeled pair.
+- **Miami River.** [NOAA ENC](https://charts.noaa.gov/ENCs/ENCs.shtml) US5MIACB BRIDGE 02261FE2407B1CE4 (source date 200806, transformed with `frame.lonlat_to_local`) covers the fairway. Reserve the entire projection plus footing room, SB stations 2780.65–2881.64 and NB 3014.43–3115.28. No centre for the narrower 22.8 m opening is inferred. The ENC and Coast Pilot 4 refer to the triple group 870356/870453/870479. The MHW transfer of +0.060 m gives approximate soffits of 22.860 and 22.920 m NAVD88 respectively. The estimated 1.3 m SB and 1.4 m NB boxes on the two long street viaducts continue over the river. Their peak undersides are about 23.32 and 23.10 m NAVD88, up from 22.42 and 22.30 m with uniform 2.2 m boxes. Neither peak identifies the channel minimum. The actual passage, girder sections and third deck are unresolved. A civilian game traversal verifies only the modeled pair.
 - **Deck checks.** 2021 NBI point medians from `water/bridges.json` test SB 870354/355/357/358 and NB 870451/452/454 on the named cross streets within 0.3 m. Hold 870350/455 for ramp or interchange level, 870356/448/453 outside the slab, 870359/548 beyond the clipped ends. 870150/300/366/456 belong to SR 836, with conflicting directions for 870366. No replacement I-395 sample exists among the 18. The 7.5 m profile estimate is deck over bare ground before easing. The design minima of 7.620 m east and 5.791 m west of the FEC describe clear space. Finished I-395 measurements remain open. Legacy 870373/575 do not set the replacement profile.
-- **Street clearance remains open (AC5).** `crossings-junctions.test.ts` samples cross streets at ≤0.5 m against pitched collider undersides and shipped terrain. BH13 values in feet are relative minima with an unknown controlling location. The table gives the screening minimum in metres, with 4.1 m for unassigned sections. The test guards against further losses and new shortfalls. The measured deficits below are unresolved, pending span-specific girder sections and control locations. No deck or ground was moved to make the check pass.
+- **Interstate street clearance (#1233, amended AC5).** FHWA BH13 gives relative minima. The controlling grade and low member remain unknown. Use the minimum for each matched inventory structure in `water/bridges.json` (feet × 0.3048), with a floor of 4.1 m on every section. The 6c method and 7c Signature status delta at `adbf9a33ab` leave the replacement I-395 clearance open. Its design and legacy records cannot locate the low member on this reconstruction.
+- **Estimated sections.** Preserve the baked road and the shipped ground. Starting from the old 2.2 m box, reduce depth by the larger shortfall in the two collider fits plus roughly 0.1–0.2 m for grade, sampling and fit. Use tenths of a metre and one depth between abutments. Match the I-395 joints on both sides. These gameplay estimates in `crossings-manifest.json` (`estimatedBoxDepthM`, keyed by rounded start station) imply no structural design or as-built dimensions. The 0.9 m NW 1st box is particularly shallow. Replace estimates with measured sections if the controlling grades and matching stations become available.
+- **Supports.** The four mainland sections on the MacArthur lines carry the approach through NE 1st and NE 2nd to Biscayne. Apply the same asphalt exclusions there. At Biscayne the EB pair moves from station 297.97 to 291.13 and the WB pair from 5427.45 to 5434.14. The pitched westbound abutment at w1228196958 clips the edge of the street at the OSM cut. Start the bridge one chord earlier (5909.38 instead of 5912.87), dropping one land-only street sample. Near a reserved strip use individual 1.8 × 2.0 m bearing seats, 0.6 m tall, instead of allowing hammerhead tips across a skew street. The columns and their spacing remain estimates. At the open I-395 joins, cap the exposed 5 cm edges of the 13.2 m box and parapets where they meet the narrower 13.1 m MacArthur cut. Both road widths are preserved.
+- **Checks.** `crossings-junctions.test.ts` samples both edges and the interior every ≤0.5 m (≤0.125 m at the skew joint) against the pitched lower faces, including overlapping boxes. Values below are metres, rounded after comparison. Standard and zone use the default viaduct fit and the live Miami fit respectively. The prior value uses the standard fit on #2048. The four newly screened approaches are marked with an asterisk. South Dixie Highway (NB 265) also passes without a depth change.
 
-| Direction and bridge start (m) | Controlling game sample | Game gap (m) | Target (m) |
-|---|---|---:|---:|
-| I-395 EB 105 | NW 1st Ave | 2.909 | 4.100 |
-| EB 804 | N Miami Ave | 3.080 | 4.100 |
-| EB 875 | NE 1st Ave | 3.745 | 4.100 |
-| WB 0 | Link w1228196958 | 3.739 | 4.100 |
-| I-95 SB 349 | NW 17th St | 3.745 | 4.389 |
-| SB 1150 | NW 10th St | 5.630 | 6.431 |
-| SB 1559 | NW 4th St | 3.699 | 4.420 |
-| SB 3760 | SW 15th Rd | 3.817 | 4.298 |
-| SB 4292 | SW 1st Ave | 6.841 | 7.590 |
-| SB 4979 | SW 26th Rd | 3.604 | 4.100 |
-| NB 744 | SW 25th Rd | 3.658 | 4.511 |
-| NB 1453 | SW 1st Ave | 6.998 | 7.650 |
-| NB 1973 | SW 3rd Ave | 4.254 | 4.602 |
-| NB 2465 | NW 4th St | 3.695 | 4.267 |
-| NB 4537 | NW 10th St | 3.745 | 4.724 |
-| NB 5013 | NW 14th St | 3.561 | 4.100 |
+| Direction and start (m) | Street | Prior | Depth | Standard | Zone | Target |
+|---|---|---:|---:|---:|---:|---:|
+| I-395 EB 105 | NW 1st Ave | 2.909 | 0.9 | 4.209 | 4.213 | 4.100 |
+| EB 804 | N Miami Ave | 3.080 | 1.0 | 4.280 | 4.280 | 4.100 |
+| EB 875 | NE 1st Ave | 3.745 | 1.7 | 4.245 | 4.280 | 4.100 |
+| WB 0 | Link w1228196958 | 3.739 | 1.5 | 4.432 | 4.432 | 4.100 |
+| EB 0* | NE 2nd Ave | 3.992 | 1.7 | 4.492 | 4.492 | 4.100 |
+| WB 5386* | NE 2nd Ave | 4.036 | 1.9 | 4.336 | 4.351 | 4.100 |
+| WB 5737* | NE 1st Ave | 3.585 | 1.5 | 4.285 | 4.285 | 4.100 |
+| WB 5909* | Link w1228196958 | 3.582 | 1.5 | 4.278 | 4.278 | 4.100 |
+| I-95 SB 349 | NW 17th St | 3.745 | 1.4 | 4.546 | 4.533 | 4.389 |
+| SB 1150 | NW 10th St | 5.630 | 1.2 | 6.630 | 6.571 | 6.431 |
+| SB 1559 | NW 4th St | 3.699 | 1.3 | 4.599 | 4.618 | 4.420 |
+| SB 3760 | SW 15th Rd | 3.817 | 1.5 | 4.517 | 4.478 | 4.298 |
+| SB 4292 | SW 1st Ave | 6.841 | 1.3 | 7.741 | 7.740 | 7.590 |
+| SB 4979 | SW 26th Rd | 3.604 | 1.5 | 4.332 | 4.283 | 4.100 |
+| NB 744 | SW 25th Rd | 3.658 | 1.2 | 4.682 | 4.636 | 4.511 |
+| NB 1453 | SW 1st Ave | 6.998 | 1.4 | 7.798 | 7.807 | 7.650 |
+| NB 1973 | SW 3rd Ave | 4.254 | 1.7 | 4.754 | 4.711 | 4.602 |
+| NB 2465 | NW 4th St | 3.695 | 1.4 | 4.495 | 4.530 | 4.267 |
+| NB 4537 | NW 10th St | 3.745 | 1.1 | 4.835 | 4.827 | 4.724 |
+| NB 5013 | NW 14th St | 3.561 | 1.5 | 4.262 | 4.230 | 4.100 |
 
-- **Coverage.** Retain the open MacArthur joint (#1820) and four I-95 end walls. The existing I-95 twin separation shifts reach 1.359 and 1.353 m, beyond the 0.5 m plan target. Resolving the median needs surveyed barrier edges. The SR 836, SR 970 and ramp stack, separation and closed-ramp review remain outside these four modeled roads.
+- **Coverage.** Retain the open MacArthur joint (#1820) and four I-95 end walls. The existing I-95 twin separation shifts reach 1.359 and 1.353 m, beyond the 0.5 m plan target. Resolving the median needs surveyed barrier edges. The SR 836, SR 970 and ramp stack, separation and closed-ramp review remain open. Surface ramp traces w38837482 and w38838114 overlap I-95 retained fill near their merge ends. Their grade transitions and closure decisions are outside the street-under-bridge check.
 - **MacArthur (#1227).** The [NOAA ENC](https://charts.noaa.gov/ENCs/ENCs.shtml) BRIDGE features carrying HORCLR and VERCLR bound the main openings. In the manifest, `openingRing` is each exterior ring in packet metres (WGS84 to UTM 17N through the packet frame, rounded to cm, closing vertex omitted). West uses US5MIACB edition 5 update 1, LNAM 022625F17E7D1CE4 WB and 02262EDC464D1CE4 EB. East uses US5MIACC edition 7 update 0, 02261D8FCAA11CE4 on both paths. The bake projects every corner to its own shifted carriageway and rounds out, then excludes another 1.6 m per end for columns and footings. These are game controls. Pier locations are estimated, with pitch 44 m west and 30 m east. Lamp pitch remains an estimate.
 - **Headroom.** Published west opening 27.432 m across, 19.812 m over local MHW +0.060 gives 19.872 m NAVD88. East 22.860 m across, 10.668 m over +0.077 gives 10.745 m. These values from `water/bridges.json` retain more precision than ENC attributes. Collision and drawing use estimated 2.2 m boxes west and 1.3 m beams east, with a simplified solid section at Low. The game caps air draft at the published soffit inside each projection and follows the underside elsewhere on these bridges. The 50 m approach fits on either side of each join remain estimates constrained by grades and the ground. The NOAA samples are deck tops only.
 - **Outer edges unresolved.** FHWA 2026 870771 WB 24.293 m and 870772 EB 23.866 m are separate structural widths. 870077 is one 30.998 m structure spanning both paths. These are inventory controls, separate from the existing 13.1 m road widths. The ENC outlines sampled at the channel give about 23 m per western deck and 28.8 m combined east. The western polygons stop short of Watson and the western road axes approach within 17 m. Obtain dimensioned cross sections with offsets and transition stations before fitting cantilevers, shoulders or a shared eastern median. No approval of physical outer edges or as-built pier positions.

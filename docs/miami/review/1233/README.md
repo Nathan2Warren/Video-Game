@@ -1,5 +1,7 @@
 # I-95 and I-395 · #1233
 
+**Follow-up** · [Street clearances, drives and comparison views](clearance/README.md). The original #2042 observations below describe the earlier build.
+
 Local game review on the original three-ticket stack, before rebasing onto main. The bridge geometry is unchanged. The screenshots include the other two bridge changes and do not capture subsequent unrelated changes on main. Chrome WebGL2, 1080 × 608, HUD hidden, fixed debug cameras. Start at `?play&at=i-395`.
 
 The two modeled river decks have no support in the charted area. The third span, the location of the 22.8 m opening and actual girder depths remain unresolved. Sixteen modeled sections fall short of their street clearance targets.

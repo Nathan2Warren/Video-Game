@@ -68,6 +68,20 @@ describe('Miami district residency (#1361)', () => {
     stream.dispose();
   });
 
+  it('draws both sides of each I-395 joint from a cold Low street view (#1233)', async () => {
+    for (const p of [miamiToWorld(-6212, -1280), miamiToWorld(-6067, -1166)]) {
+      const { stream, move, flush, dispose } = fixture();
+      move(p);
+      await flush();
+      expect(stream.counts.loaded.sort()).toEqual(['brickell-downtown', 'crossings']);
+      move(brickell);
+      await flush();
+      expect(stream.counts.loaded).toEqual(['brickell-downtown']);
+      expect(dispose).toHaveBeenCalledWith('crossings');
+      stream.dispose();
+    }
+  });
+
   it('uses tile edges, the tier reach and departure slack, including disconnected tile sets', () => {
     const { tx, tz } = tileAt(ocean.x, ocean.z);
     const index = new Map([[tileKey(tx, tz), 'south-beach' as const], [tileKey(tx + 20, tz), 'south-beach' as const]]);

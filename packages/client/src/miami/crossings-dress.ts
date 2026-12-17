@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
-import { hasBarrier, LANE_WIDTH, onLandOrWall, seabedY, VIADUCT_BARRIER, VIADUCT_BARRIER_WIDTH, WATER_LEVEL, type Land } from '@game/shared';
-import { crossingBoxes, isDown, measuredY, ON_STREET, spanAt, GIRDER_DEPTH, type MiamiCrossing } from '@game/shared/miami-crossings-code';
+import { hasBarrier, viaductDepth, LANE_WIDTH, onLandOrWall, seabedY, VIADUCT_BARRIER, VIADUCT_BARRIER_WIDTH, WATER_LEVEL, type Land } from '@game/shared';
+import { crossingBoxes, isDown, measuredY, ON_STREET, spanAt, type MiamiCrossing } from '@game/shared/miami-crossings-code';
 import { boxPart, chamferPlan, column, place, prism, rectPlan, roundPlan, slice, stationAt, strut, tint, yawOf, type Part, type Station } from './crossings-geometry';
 
 /**
@@ -479,6 +479,13 @@ const PILE_OFF = 0.52;
  */
 export function pierParts(m: MiamiCrossing, st: readonly Station[], lands: readonly Land[], fine: boolean, out: (x: number, z: number, b: keyof Buckets, parts: Part[]) => void): void {
   const v = m.viaduct;
+  // At a skew underpass the columns clear the road but a full hammerhead
+  // between them can hang into a traffic lane. Use individual bearing seats
+  // within the column clearance where the cap could reach a reserved strip.
+  const w = v.width / 2;
+  const compact = (s: number): boolean =>
+    !!v.girders?.some((r) => s >= r.start && s <= r.end)
+    && !!m.data.pierClear?.some(([a, b]) => s >= a - w && s <= b + w);
   for (const b of crossingBoxes(m)) {
     if (b.kind !== 'pier') continue;
     // Drawn from the bed (the collider goes on down to CROSSING_FOOT).
@@ -490,6 +497,9 @@ export function pierParts(m: MiamiCrossing, st: readonly Station[], lands: reado
     const box = spanAt(m, b.station!).girder === 'box';
     if (box || (!fine && m.data.structures)) {
       parts.push(tint(place(column(fine ? chamferPlan(b.sx, b.sz, COLUMN_CHAMFER) : rectPlan(b.sx, b.sz), y0, y1), b.x, 0, b.z, b.yaw), TONE.pier));
+      if (compact(b.station!)) {
+        parts.push(tint(boxPart({ x: b.x, y: y1 - 0.1, z: b.z, sx: b.sx + 0.2, sy: 0.6, sz: b.sz + 0.2, yaw: b.yaw }), TONE.cap));
+      }
       if (fine && WATER_LEVEL + FOOTING_TOP - y0 > 0.3) {
         parts.push(tint(place(column(rectPlan(b.sx + 2 * FOOTING_OUT, b.sz + 2 * FOOTING_OUT), y0, WATER_LEVEL + FOOTING_TOP, true), b.x, 0, b.z, b.yaw), TONE.pier));
       }
@@ -502,12 +512,12 @@ export function pierParts(m: MiamiCrossing, st: readonly Station[], lands: reado
   }
 
   // The caps, at each pier station under the soffit.
-  const w = v.width / 2;
   const cols = crossingBoxes(m).filter((b) => b.kind === 'pier');
   for (const s of m.piers) {
+    if (compact(s)) continue;
     const q = stationAt(st, s);
     const { girder } = spanAt(m, s);
-    const soffit = q.h - GIRDER_DEPTH[girder];
+    const soffit = q.h - viaductDepth(v, s);
     const yaw = yawOf(q);
     if (girder === 'box') {
       if (soffit - WATER_LEVEL < CAP_MIN_CLEAR) continue;

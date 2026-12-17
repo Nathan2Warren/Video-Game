@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { materialColor, normalView, positionViewDirection, uniform, vec3 } from 'three/tsl';
 import { closureParts, closureSheet } from './crossings-closure';
 import { litPoolMaterial } from '../lit-pool';
-import { hasBarrier, VIADUCT_BARRIER, VIADUCT_BARRIER_WIDTH, WATER_LEVEL, type Land } from '@game/shared';
+import { hasBarrier, viaductDepth, VIADUCT_BARRIER, VIADUCT_BARRIER_WIDTH, WATER_LEVEL, type Land } from '@game/shared';
 import { crossingBoxes, GIRDER_DEPTH, noFillAt, spanAt, type MiamiCrossing } from '@game/shared/miami-crossings-code';
 import { boxPart, capAt, runs, stationAt, stationsOf, sweep, sweepBy, sweepSection, tint, type Part, type Station } from './crossings-geometry';
 import { bedY, drawParts, drawsOf, kindAt, lamps, leafSpan, markings, outerSide, paintedSpan, pierParts, raised, TONE, twoWay, type Buckets } from './crossings-dress';
@@ -86,8 +86,11 @@ function* crossingParts(m: MiamiCrossing, c: Context): Generator<void, void> {
   /** Caps a run's two ends with `section` (relative to the road unless `absolute` gives it per station). */
   const capEnds = (run: Station[], k: keyof Buckets, hex: number, section: (q: Station) => [number, number][], absolute = false, when: (q: Station, facing: 1 | -1) => boolean = () => true): void => {
     const [a, b] = [run[0]!, run[run.length - 1]!];
-    if (a.s > 0.01 && when(a, -1)) at(a.x, a.z, k, [tint(capAt(a, section(a), -1, absolute), hex)]);
-    if (b.s < end - 0.01 && when(b, 1)) at(b.x, b.z, k, [tint(capAt(b, section(b), 1, absolute), hex)]);
+    // At the MacArthur joints the ends share a cut, but I-395 is 5 cm
+    // wider on each side. Close the exposed girder and parapet edges.
+    const wider = m.crossing.id === 'i-395';
+    if ((a.s > 0.01 || (wider && v.joins?.[0])) && when(a, -1)) at(a.x, a.z, k, [tint(capAt(a, section(a), -1, absolute), hex)]);
+    if ((b.s < end - 0.01 || (wider && v.joins?.[1])) && when(b, 1)) at(b.x, b.z, k, [tint(capAt(b, section(b), 1, absolute), hex)]);
   };
   /** Whether the road beyond a run's end (facing along travel or back) is a bridge. */
   const bridgeBeyond = (q: Station, facing: 1 | -1): boolean => kindAt(m, q.s + facing * 0.5) === 'bridge';
@@ -99,7 +102,7 @@ function* crossingParts(m: MiamiCrossing, c: Context): Generator<void, void> {
   // closed where they stop.
   for (const bridge of runs(st, (a, b) => kindOf(a, b) === 'bridge')) {
     const { girder: style } = spanAt(m, bridge[Math.floor(bridge.length / 2)]!.s);
-    const d = GIRDER_DEPTH[style];
+    const d = viaductDepth(v, (bridge[0]!.s + bridge.at(-1)!.s) / 2);
     // The shoulders and median are behind the existing parapets. Draw
     // concrete there, keeping the asphalt and all lane marks on the road.
     const slab = v.pairedDeck;

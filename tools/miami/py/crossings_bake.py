@@ -283,6 +283,12 @@ def sections_of(cw, path, coast, retained=(0.0, 0.0)):
         return a, b
 
     bridges = [trim(a, b) for a, b in cw["bridges"]]
+    if cw["id"] == "macarthur-wb":
+        # The I-395 joint crosses w1228196958 at a skew. Its street edge
+        # starts 0.8 m before the OSM centreline cut. Set the abutment back
+        # one chord so neither the fill nor its overlapping slab clips it.
+        a, b = bridges[-1]
+        bridges[-1] = (a - VIADUCT_STEP, b)
     if cw["id"] in ("s-miami-ave-nb", "s-miami-ave-sb"):
         # Each physical deck spans the short gaps between its three OSM bridge ranges.
         bridges = [(bridges[0][0], bridges[-1][1])]
@@ -1168,7 +1174,10 @@ def interstate_clear(cw, path, items, river, existing):
     from shapely.ops import substring
     from blockout import MIN_LINE, PAVING
 
-    bridges = [(a, b) for a, b, kind in cw["sections"] if kind == "bridge"]
+    # The western approaches of the MacArthur paths carry I-395 to Biscayne.
+    # Leave the two surveyed marine structures to their own charted openings.
+    marine = {(r["start"], r["end"]) for r in cw.get("structures", ())}
+    bridges = [(a, b) for a, b, kind in cw["sections"] if kind == "bridge" and (a, b) not in marine]
     runs = list(existing)
     axis = shapely.LineString([(x, z) for x, z, _ in path])
     if river:
@@ -1235,6 +1244,9 @@ def depth_at(c, cw, s):
     for r in cw.get("structures", ()):
         if r["start"] <= s <= r["end"]:
             return GIRDER_DEPTH[c["spans"][r["span"]]["girder"]]
+    for r in cw.get("girders", ()):
+        if r["start"] <= s <= r["end"]:
+            return r["depth"]
     return GIRDER_DEPTH[span_of(c)["girder"]]
 
 
@@ -1398,6 +1410,18 @@ def main() -> int:
         if bindings := plan[cw["id"]].get("structures"):
             c.pop("bridgeNames", None)
             cw["structures"] = bind_structures(cw, path, bindings, charts[c["id"]], survey)
+        # AC5 gameplay envelopes. Bind each estimate by rounded start station
+        # to a complete bridge. Never override a charted structure or silently
+        # move an estimate across a changed abutment on the next road bake.
+        cw.pop("girders", None)
+        if depths := plan[cw["id"]].get("estimatedBoxDepthM"):
+            marine = {(r["start"], r["end"]) for r in cw.get("structures", ())}
+            girders = []
+            for station, depth in depths.items():
+                (start, end), = [(a, b) for a, b, kind in cw["sections"]
+                                 if kind == "bridge" and round(a) == int(station) and (a, b) not in marine]
+                girders.append({"start": start, "end": end, "depth": depth})
+            cw["girders"] = girders
         cw.pop("junctions", None)
         cw.pop("junctionsDropped", None)
         cw.pop("noFill", None)
@@ -1481,7 +1505,7 @@ def main() -> int:
     rivers = {c["id"]: c["river"] for c in manifest if "river" in c}
     for c, cw, path, _ in baked:
         cw.pop("pierClear", None)
-        if c["id"] in ("i-95", "i-395"):
+        if c["id"] in ("i-95", "i-395", "macarthur"):
             clear[cw["id"]] = interstate_clear(cw, path, items, rivers.get(c["id"]), clear.get(cw["id"], []))
         if c["id"] == "south-miami-ave-bridge":
             # The minimum charted opening about the survey peak. The shared

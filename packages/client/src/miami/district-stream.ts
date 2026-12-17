@@ -47,9 +47,10 @@ export function fallbackIndex(data: MiamiBlockout): ViewIndex {
 }
 
 /** Measure to the nearest tile edge, including empty space inside a tile. No district bounding boxes. */
-export function wantedDistricts(owners: ViewIndex, p: Position, ranges: Ranges, current: ReadonlySet<Name>): Set<Name> {
+export function wantedDistricts(owners: ViewIndex, p: Position, ranges: Ranges, current: ReadonlySet<Name>, bayJoins?: ReadonlySet<number>): Set<Name> {
   const wanted = new Set<Name>();
   const limit = ranges.reach + ranges.slack;
+  const reach2 = (name: Name) => (current.has(name) ? limit : ranges.reach) ** 2;
   const start = tileAt(p.x - limit, p.z - limit);
   const end = tileAt(p.x + limit, p.z + limit);
   // Include the tile ending exactly on a lower search edge. tileAt on
@@ -57,11 +58,14 @@ export function wantedDistricts(owners: ViewIndex, p: Position, ranges: Ranges, 
   for (let tx = start.tx - 1; tx <= end.tx; tx++) {
     const dx = Math.max(0, tx * MIAMI_TILE - p.x, p.x - (tx + 1) * MIAMI_TILE);
     for (let tz = start.tz - 1; tz <= end.tz; tz++) {
-      const name = owners.get(tileKey(tx, tz));
-      if (!name || wanted.has(name)) continue;
+      const key = tileKey(tx, tz);
+      const name = owners.get(key);
+      const joint = bayJoins?.has(key);
+      if (!joint && (!name || wanted.has(name))) continue;
       const dz = Math.max(0, tz * MIAMI_TILE - p.z, p.z - (tz + 1) * MIAMI_TILE);
-      const r = ranges.reach + (current.has(name) ? ranges.slack : 0);
-      if (dx * dx + dz * dz <= r * r) wanted.add(name);
+      const d2 = dx * dx + dz * dz;
+      if (name && d2 <= reach2(name)) wanted.add(name);
+      if (joint && d2 <= reach2('crossings')) wanted.add('crossings');
     }
   }
   return wanted;
@@ -69,6 +73,7 @@ export function wantedDistricts(owners: ViewIndex, p: Position, ranges: Ranges, 
 
 export class DistrictStream {
   private owners: ViewIndex | null = null;
+  private readonly bayJoins = new Set<number>();
   private readonly active = new Map<Name, District>();
   private readonly loading = new Map<Name, Promise<unknown>>();
   private wanted = new Set<Name>();
@@ -94,6 +99,20 @@ export class DistrictStream {
   constructor(private readonly options: DistrictOptions, private readonly ranges: Ranges, private readonly loaders = imports) {}
 
   attach(data: MiamiBlockout, tables: MiamiTablesClient | null): void {
+    // Downtown owns the ground tiles at both I-395 joints, but the MacArthur
+    // halves of the decks are drawn by crossings. Request both views there
+    // without changing the street tables that prediction loads for the player.
+    this.bayJoins.clear();
+    for (const m of coastCrossings()) {
+      const { points, joins } = m.viaduct;
+      if (!isBayRoad(m) || !joins) continue;
+      for (const [i, joined] of joins.entries()) {
+        if (!joined) continue;
+        const p = points[i ? points.length - 1 : 0]!;
+        const { tx, tz } = tileAt(p.x, p.z);
+        this.bayJoins.add(tileKey(tx, tz));
+      }
+    }
     const fallback = () => { if (!this.disposed) this.owners = fallbackIndex(data); };
     if (!tables || !this.options.lookup?.('miami/districts')) return fallback();
     void tables.districtData('miami/districts', viewIndex).then((index) => {
@@ -134,7 +153,7 @@ export class DistrictStream {
     if (p.x !== this.last.x || p.z !== this.last.z) {
       this.last.x = p.x;
       this.last.z = p.z;
-      const next = wantedDistricts(this.owners, p, this.ranges, this.wanted);
+      const next = wantedDistricts(this.owners, p, this.ranges, this.wanted, this.bayJoins);
       const previous = this.wanted;
       this.wanted = next;
       for (const id of previous) {
