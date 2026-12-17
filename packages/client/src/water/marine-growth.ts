@@ -119,7 +119,9 @@ function wallNoise(fs: number, fy: number, seed: number): FloatNode {
   return mx_noise_float(vec2(p.x.add(p.z).mul(fs).add(seed), p.y.mul(fy).sub(seed * 0.7)));
 }
 
-const luminance = (c: Vec3Node): FloatNode => c.x.mul(0.3).add(c.y.mul(0.59)).add(c.z.mul(0.11));
+// Reading channels separately from the detail sample's .rgb emits nested swizzles (sample.xyz.x)
+// that Chromium's Tint compiler fails to lower on Metal.
+const luminance = (c: Vec3Node): FloatNode => c.dot(vec3(0.3, 0.59, 0.11));
 
 /** The colour, roughness and emissive (caustics) nodes for a structure standing in the sea. */
 function growth(base: Vec3Node, surface: GrowthSurface, bed: GrowthBed | undefined, detail: THREE.TextureNode, detailOn: FloatNode) {

@@ -46,6 +46,22 @@ describe('marine growth', () => {
 });
 
 describe('marine growth shaders', () => {
+  it.each(['concrete', 'timber'] as const)('reads the %s detail texture without nested swizzles', (surface) => {
+    const growth = new MarineGrowth(null);
+    const wet = growth.material(new THREE.MeshStandardNodeMaterial(), surface, WATER_LEVEL - 6);
+    const nested: string[] = [];
+    let samples = 0;
+    wet.colorNode?.traverse((n) => {
+      if (n instanceof THREE.TextureNode) samples++;
+      if (n instanceof THREE.SplitNode && n.node instanceof THREE.SplitNode && n.node.node instanceof THREE.TextureNode) {
+        nested.push(`${n.node.components}.${n.components}`);
+      }
+    });
+    expect(samples).toBeGreaterThan(0);
+    expect(nested).toEqual([]);
+    growth.dispose();
+  });
+
   // The seawall and the causeway stand on different floors. Baked in as a constant, the floor gave each its own ~35 KB
   // shader (among the costliest for SwiftShader to build at the spawn); as a uniform they generate the same code.
   it('takes a numeric floor as a uniform, not a constant baked into the shader', () => {
