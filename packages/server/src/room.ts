@@ -156,7 +156,7 @@ import { Ejections } from './ejections';
 import { FALL_GLASS_MARGIN, Glass } from './glass';
 import { WeaponPickups } from './pickups';
 import { PATROL_COUNT, Traffic } from './traffic';
-import { BEAT_SHARE, Pedestrians, PUNCH_DAMAGE } from './pedestrians';
+import { BEAT_SHARE, EJECT_AIR_TICKS, EJECT_DOWN_TICKS, Pedestrians, PUNCH_DAMAGE } from './pedestrians';
 import { Police, POLICE_LOOKS } from './police';
 import { Marine } from './marine';
 import { BITE_DAMAGE, Dogs, K9_MAX } from './dogs';
@@ -1581,7 +1581,7 @@ export class Room {
     const v = this.sim.vehicles.get(id);
     if (!v) return;
     if (v.occupant || (v.police && (this.pursuit.cruisers.has(id) || this.patrol.boats.has(id)))) this.police.record(thief, 'theft', this.tick);
-    // A carjack's haul ends with the driver standing just out of the door, thrown out and back (shared carjack.ts).
+    // A carjack's haul ends with the driver falling out and back from the door (shared carjack.ts).
     const thrown = this.jackedOut.has(id) ? jackEject(v) : null;
     if (v.slumped) return this.dragOutBody(v, thief, thrown);
     if (v.police && this.patrol.isPatrol(id)) {
@@ -1603,7 +1603,7 @@ export class Room {
         // The officer the thief hauled out lands where the haul threw them; a partner scrambles out after.
         if (thrown && i === 0) {
           const officer = this.police.deploy(thief, thrown.x, thrown.z, thrown.yaw, this.tick, look);
-          this.police.knockDown(officer, this.tick, thrown.vx, thrown.vz, 45);
+          this.police.knockDown(officer, this.tick, thrown.vx, thrown.vz, EJECT_DOWN_TICKS, EJECT_AIR_TICKS);
           return;
         }
         const officer = this.police.deploy(thief, door.x + door.lx * i * 0.8, door.z + door.lz * i * 0.8, v.yaw, this.tick, look);

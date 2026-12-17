@@ -31,6 +31,8 @@ import {
   SIGNAL_AMBER,
   barred,
   KNOCKDOWN_TICKS,
+  JACK_GET_UP_TICKS,
+  JACK_STAND_TICKS,
   TICK_DT,
   type PedSnapshot,
   type VehicleState,
@@ -126,8 +128,10 @@ export const ISLE_NEAR = 450;
 export const ISLE_FORGET = 650;
 /** How many far-island walkers can appear at one check (every 20 ticks): a town filling in over a few seconds. */
 const ISLE_SPAWNS_PER_CHECK = 2;
-/** A driver pulled from their car lies this long before getting up (1.5 s). */
-export const EJECT_DOWN_TICKS = 45;
+/** Give the stand-up clip two seconds to finish before the first chase or flee step. */
+export const EJECT_DOWN_TICKS = JACK_GET_UP_TICKS + JACK_STAND_TICKS;
+/** The driver's weight is off the road for the first part of the fall. Delay ground friction accordingly. */
+export const EJECT_AIR_TICKS = 7;
 /** Share of drivers pulled from their car who get up and go for the thief rather than run. */
 export const FIGHT_CHANCE = 0.35;
 /**
@@ -214,7 +218,7 @@ interface Ped {
   /** Knockback velocity while down. */
   kvx: number;
   kvz: number;
-  /** Ticks still in the air after a throw through a windscreen (knockback.ts): sliding without friction, over the cars. */
+  /** Ticks still airborne in a throw, before ground friction and car contacts kick in (knockback.ts). */
   fly?: number | undefined;
   /** The injury a thrown person takes when they come down (fly reaches 0), through onLand. */
   landHurt?: number | undefined;
@@ -225,6 +229,8 @@ interface Ped {
   posted?: boolean | undefined;
   /** Tick a pending shove lands (a driver pulled out falls a moment after appearing at the door), 0 for none. */
   knockAt: number;
+  /** The door to run away from until a fleeing driver rejoins the sidewalk. */
+  door?: { x: number; z: number } | undefined;
   /** The player this person is fighting (off the sidewalk graph while they are), 0 for nobody. */
   fight: number;
   fightUntil: number;
@@ -283,7 +289,7 @@ export interface DogOwner {
   fleeZ: number;
 }
 
-const PED_LATER = { passLane: undefined, sideX: 0, sideZ: 0, crossAt: 0, posted: undefined, begs: undefined, cowerUntil: undefined, pauseUntil: undefined, calling: undefined, errand: undefined, route: undefined, dwellUntil: undefined, party: undefined, act: undefined, fixedY: undefined, restY: undefined, stance: undefined, panic: undefined, bodyTicks: undefined, fly: undefined, landHurt: undefined, isle: undefined } as const;
+const PED_LATER = { passLane: undefined, sideX: 0, sideZ: 0, crossAt: 0, posted: undefined, door: undefined, begs: undefined, cowerUntil: undefined, pauseUntil: undefined, calling: undefined, errand: undefined, route: undefined, dwellUntil: undefined, party: undefined, act: undefined, fixedY: undefined, restY: undefined, stance: undefined, panic: undefined, bodyTicks: undefined, fly: undefined, landHurt: undefined, isle: undefined } as const;
 
 /**
  * Server-side pedestrians: people walking the sidewalk graph, waiting at crosswalks for the traffic
@@ -527,8 +533,8 @@ export class Pedestrians {
 
   /**
    * A driver leaving their car at (x, z), facing `yaw`, with the street-cast body `look`. Thrown out
-   * (`shove` set, m/s), they appear standing at the door and are knocked down a tick later (so every
-   * client sees the fall), lie for EJECT_DOWN_TICKS, then either run or, with FIGHT_CHANCE, go for
+   * (`shove` set, m/s), they fall from the doorway and start sliding the following tick,
+   * lie for EJECT_DOWN_TICKS, then either run or, with FIGHT_CHANCE, go for
    * `attacker`. Not thrown (a burning car), they just run. They count against the pedestrian total
    * like anyone else on the street. Returns the new person's id.
    */
@@ -550,7 +556,10 @@ export class Pedestrians {
       if (attacker) {
         const roll = this.rng.next();
         if (roll < this.fightChance) ped.fight = attacker;
-        else if (roll < this.fightChance + this.begChance) ped.begs = true;
+        else {
+          ped.door = { x, z };
+          if (roll < this.fightChance + this.begChance) ped.begs = true;
+        }
       }
     } else {
       this.scare(ped, x, z, tick, false);
@@ -561,7 +570,7 @@ export class Pedestrians {
   /**
    * A traffic driver thrown out through the windscreen (ejections.ts): a person at the start of the throw, down at once
    * and carried at (vx, vz) without friction for `airTicks` (the arc the clients' ragdolls fly), then sliding to a stop.
-   * They lie a while longer than a carjack's throw, then run. Returns the new person's id.
+   * Their three seconds of recovery after flight are independent of the carjack animation. Returns the new person's id.
    */
   throwOut(x: number, z: number, yaw: number, look: number, tick: number, vx: number, vz: number, airTicks: number, damage: number): number {
     const id = this.eject(x, z, yaw, look, tick, { x: vx, z: vz });
@@ -569,7 +578,7 @@ export class Pedestrians {
     p.knockAt = 0;
     p.fight = 0;
     p.begs = undefined;
-    this.knockDown(id, tick, vx, vz, airTicks + EJECT_DOWN_TICKS * 2);
+    this.knockDown(id, tick, vx, vz, airTicks + 3 * 30);
     p.fly = airTicks;
     p.landHurt = damage;
     return id;
@@ -629,6 +638,16 @@ export class Pedestrians {
       p.from = a;
       p.to = to;
       p.s = edgeGap(this.nodes[a]!, this.nodes[to]!, p.x, p.z).s;
+      // Join the path facing away from the car, even if the nearer end of the edge is behind us.
+      if (p.door) {
+        const dx = this.nodes[to]!.x - this.nodes[a]!.x;
+        const dz = this.nodes[to]!.z - this.nodes[a]!.z;
+        if (dx * (p.x - p.door.x) + dz * (p.z - p.door.z) < 0) {
+          p.from = to;
+          p.to = a;
+          p.s = Math.hypot(dx, dz) - p.s;
+        }
+      }
     }
     const x = p.x;
     const z = p.z;
@@ -784,7 +803,7 @@ export class Pedestrians {
     }
     const x = a.x + (b.x - a.x) * t + p.sideX + p.ox;
     const z = a.z + (b.z - a.z) * t + p.sideZ + p.oz;
-    if (tick === undefined || p.fleeUntil > tick) p.yaw = Math.atan2(-dx, -dz);
+    if (tick === undefined || (p.fleeUntil > tick && !p.door)) p.yaw = Math.atan2(-dx, -dz);
     else if (!waiting && (x !== p.x || z !== p.z)) this.face(p, Math.atan2(p.x - x, p.z - z));
     p.x = x;
     p.z = z;
@@ -1110,7 +1129,7 @@ export class Pedestrians {
       }
       if (p.knockAt && tick >= p.knockAt) {
         p.knockAt = 0;
-        this.knockDown(p.id, tick, p.kvx, p.kvz, EJECT_DOWN_TICKS);
+        this.knockDown(p.id, tick, p.kvx, p.kvz, EJECT_DOWN_TICKS, EJECT_AIR_TICKS);
       }
       if (p.knockAt) continue;
       if (p.downUntil) {
@@ -1134,6 +1153,8 @@ export class Pedestrians {
         }
         p.downUntil = 0;
         p.fly = undefined;
+        // Rejoin from the landing. The original offset still leads back to the door.
+        if (p.door) this.attach(p);
         if (p.fight) {
           p.fightUntil = tick + FIGHT_TICKS;
           p.nextPunch = tick + PUNCH_TICKS;
@@ -1143,10 +1164,10 @@ export class Pedestrians {
           p.begs = false;
           p.cowerUntil = tick + BEG_MIN_TICKS + this.rng.int(0, BEG_SPREAD_TICKS);
           p.fleeUntil = p.cowerUntil + FLEE_TICKS;
-          p.fleeX = p.x;
-          p.fleeZ = p.z;
+          p.fleeX = p.door?.x ?? p.x;
+          p.fleeZ = p.door?.z ?? p.z;
           p.speed = 0;
-        } else this.scare(p, p.x, p.z, tick, false);
+        } else this.scare(p, p.door?.x ?? p.x, p.door?.z ?? p.z, tick, false);
       }
       if (this.burning?.(p.id)) {
         this.panic(p, tick);
@@ -1179,7 +1200,15 @@ export class Pedestrians {
         p.ox = p.oz = 0;
         continue;
       }
-      if (p.ox || p.oz) {
+      if (p.door) {
+        // Cross back to the kerb at a running pace, even several lanes from the path.
+        const distance = Math.hypot(p.ox, p.oz);
+        const step = p.speed * TICK_DT * 0.5;
+        const k = distance > step ? 1 - step / distance : 0;
+        p.ox *= k;
+        p.oz *= k;
+        if (!k) p.door = undefined;
+      } else if (p.ox || p.oz) {
         p.ox *= 0.92;
         p.oz *= 0.92;
         if (Math.abs(p.ox) + Math.abs(p.oz) < 0.02) p.ox = p.oz = 0;
@@ -1524,7 +1553,7 @@ export class Pedestrians {
   snapshot(): PedSnapshot[] {
     const out: PedSnapshot[] = [];
     for (const p of this.peds.values()) {
-      const s: PedSnapshot = { id: p.id, x: p.x, y: p.y, z: p.z, yaw: p.yaw, health: p.health, running: p.health > 0 && !p.downUntil && !p.knockAt && p.speed > PED_WALK_SPEED * 1.5, look: p.look, down: p.health > 0 && p.downUntil > 0, cower: p.health > 0 && !p.downUntil && (p.cowerUntil ?? 0) > 0 };
+      const s: PedSnapshot = { id: p.id, x: p.x, y: p.y, z: p.z, yaw: p.yaw, health: p.health, running: p.health > 0 && !p.downUntil && !p.knockAt && p.speed > PED_WALK_SPEED * 1.5, look: p.look, down: p.health > 0 && (p.downUntil > 0 || p.knockAt > 0), cower: p.health > 0 && !p.downUntil && (p.cowerUntil ?? 0) > 0 };
       if (isOceanPed(p.id)) s.serverHeight = true;
       if (p.act && p.health > 0 && !p.downUntil && !p.knockAt && !p.cowerUntil) s.act = p.act;
       out.push(s);

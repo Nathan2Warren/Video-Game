@@ -491,6 +491,7 @@ export class Locomotion {
   private rise: { idle: THREE.AnimationAction; out: THREE.AnimationAction } | null = null;
   /** Seconds into a get-up, or -1 when not getting up. */
   private rising = -1;
+  private standSeconds = 0;
   private phase = 0;
   private estimator = new SpeedEstimator();
   /** Treading water and the swimming stroke, when the clip set has them. */
@@ -961,14 +962,16 @@ export class Locomotion {
    * Returns how long the ragdoll should blend into the clips and how long the whole get-up lasts,
    * or null when this clip set has no crouch clips (the ragdoll then blends straight into idle).
    */
-  getUp(): { blend: number; total: number } | null {
+  getUp(maxSeconds = Infinity): { blend: number; total: number } | null {
     if (!this.rise) return null;
     this.rising = 0;
     this.crouchState = { phase: 'stand', t: 0 };
     this.crouchClips?.in.setEffectiveWeight(0);
     this.rise.out.reset().play();
     this.rise.out.paused = true;
-    return { blend: GETUP_INTO_CROUCH, total: GETUP_INTO_CROUCH + this.rise.out.getClip().duration };
+    // Keep the transition from the floor intact and fit the stand-up to the time before the first step.
+    this.standSeconds = Math.min(this.rise.out.getClip().duration, Math.max(GETUP_HANDBACK, maxSeconds - GETUP_INTO_CROUCH));
+    return { blend: GETUP_INTO_CROUCH, total: GETUP_INTO_CROUCH + this.standSeconds };
   }
 
   /** True when the clip set can swim. */
@@ -1071,13 +1074,13 @@ export class Locomotion {
     if (this.rise && this.rising >= 0) {
       this.rising += dt;
       const out = this.rise.out;
-      const length = out.getClip().duration;
+      const length = this.standSeconds;
       // Already on the move (up before the stand-up is over, and running off): straight to its hand-back to the gaits,
       // rather than crouched and rising while they run.
       if (this.travel && Math.hypot(this.travel.vx, this.travel.vz) > GETUP_ABORT_SPEED) this.rising = Math.max(this.rising, GETUP_INTO_CROUCH + length - GETUP_HANDBACK);
       const into = this.rising < GETUP_INTO_CROUCH;
       out.paused = into;
-      if (!into) out.time = Math.min(length, this.rising - GETUP_INTO_CROUCH);
+      if (!into) out.time = out.getClip().duration * Math.min(1, (this.rising - GETUP_INTO_CROUCH) / length);
       const left = GETUP_INTO_CROUCH + length - this.rising;
       gait = left < GETUP_HANDBACK ? 1 - Math.max(0, left) / GETUP_HANDBACK : 0;
       this.rise.idle.setEffectiveWeight(into ? 1 : 0);

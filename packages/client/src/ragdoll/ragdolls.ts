@@ -1,6 +1,6 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import * as THREE from 'three/webgpu';
-import { Axle, axlesCrossed, beachSlabs, BLAST_RADIUS, BODY_BUMP_MIN_SPEED, CAR_THROW_SIDE, CHEETAH, KNOCKDOWN_TICKS, THROW_LIE_TICKS, TICK_DT, WATER_LEVEL, type PhysicsWorld } from '@game/shared';
+import { Axle, axlesCrossed, beachSlabs, BLAST_RADIUS, BODY_BUMP_MIN_SPEED, CAR_THROW_SIDE, CHEETAH, JACK_GET_UP_TICKS, JACK_STAND_TICKS, KNOCKDOWN_TICKS, THROW_LIE_TICKS, TICK_DT, WATER_LEVEL, type PhysicsWorld } from '@game/shared';
 import { buildRig, GROUP, groups, type Rig } from './rig';
 import { CAUSE_WINDOW, carContact, carDistance, chooseImpact, contactPoint, SHOT_WINDOW, shotPush, standClear, type BlastRecord, type CarPoseLite, type Impact, type ShotRecord } from './impact';
 
@@ -13,7 +13,7 @@ export const GETUP_SECONDS = 1.1;
 const GETUP_EARLY = 0.66;
 
 /** Starts a person's stand-up clip; returns its blend-in and total seconds, or null to blend straight into the clips. */
-export type GetUp = () => { blend: number; total: number } | null;
+export type GetUp = (maxSeconds?: number) => { blend: number; total: number } | null;
 /**
  * Seconds a fresh ragdoll ignores cars, when the car that hit them wasn't found to start them at its bumper (it's
  * usually overlapping them then). A body started at the bumper meets the car's body at once and rolls over it.
@@ -149,6 +149,8 @@ export interface Launch {
   vz: number;
   vy?: number;
   thrown?: boolean;
+  /** A carjacked driver already posed for impact, hips this far above the road. */
+  hipHeight?: number;
   eject?: boolean;
 }
 
@@ -195,6 +197,8 @@ interface Limp {
   asleep: number;
   /** Seconds the server's position has stood still (the throw or slide is over): the get-up waits for it. */
   stopped: number;
+  /** Stand up in place while the server still holds this driver at the landing. */
+  riseAt?: number;
   rootY: number;
   rootYaw: number;
   /** Bones need one write (restored from cache onto a fresh model). */
@@ -596,7 +600,8 @@ export class Ragdolls {
       else p.predicted = null;
     }
     const sample = !p.limp && !p.blend && p.rig ? s.instance : undefined;
-    const wasUp = (p.alive && !p.down) || !!sample;
+    const hauled = s.launch?.hipHeight !== undefined;
+    const wasUp = (p.alive && !p.down) || !!sample || hauled;
     // A fast car touching them as drawn: down now, at its bumper, not when the server's word catches up.
     let predicted: Impact | null = null;
     if (!falls && wasUp && !fresh && p.rig && !rigNew && s.alive && !s.launch) {
@@ -621,7 +626,7 @@ export class Ragdolls {
     let struck: Impact | null = null;
     const eject = !!s.launch?.eject;
     p.ejecting = eject && s.down;
-    if (falls && wasUp && (!fresh || eject) && s.launch) struck = { kind: 'none' };
+    if (falls && wasUp && (!fresh || eject || hauled) && s.launch) struck = { kind: 'none' };
     else if (falls && wasUp && (!fresh || sample)) {
       struck = predicted ?? this.cause(s);
       if (struck.kind === 'car' && struck.car !== undefined) this.onCarHit?.(struck.car, s.x, s.z, Math.hypot(struck.vx, struck.vz));
@@ -630,9 +635,8 @@ export class Ragdolls {
     // Someone first drawn on the way down with a shove to carry (a driver thrown out of a car) is drawn standing until
     // their rig is in and has been animated once, so the body is built from a posed skeleton (not tipped over while it
     // loaded, nor the model's unposed one), and then tumbles out with the shove.
-    // Thrown through a windscreen, the skeleton is already posed (seated at the wheel the frame before): limp at once,
-    // from the seated pose, before the body has flown on ahead of where it's drawn.
-    const launching = falls && !!s.launch && s.alive && (fresh || rigNew || !p.rig) && !(eject && p.rig);
+    // An ejection through the windscreen or a handoff at the door already has the posed skeleton. Fall immediately.
+    const launching = falls && !!s.launch && s.alive && (fresh || rigNew || !p.rig) && !((eject || hauled) && p.rig);
     if (launching) p.down = false;
 
     if (!p.rig) {
@@ -668,7 +672,7 @@ export class Ragdolls {
     if (falls && !p.limp && !(p.risen && s.alive)) {
       if (launching) {
         // Standing this frame (above).
-      } else if (sample || (!fresh && !rigNew) || (eject && wasUp)) {
+      } else if (sample || hauled || (!fresh && !rigNew) || (eject && wasUp)) {
         const launch: Launch | null = wasUp && s.launch ? s.launch : null;
         this.goLimp(p, s, wasUp || p.blend ? (struck ?? this.cause(s)) : { kind: 'none' }, false, launch);
       } else {
@@ -683,7 +687,8 @@ export class Ragdolls {
     } else if (!falls && p.limp) {
       if (respawned) this.release(p);
       else this.startGetUp(p, s, getUp);
-    } else if (p.limp && !s.patient && s.down && p.limp.age > KNOCKDOWN_TICKS * TICK_DT - GETUP_EARLY && p.limp.stopped > THROW_LIE_TICKS * TICK_DT - GETUP_EARLY) {
+    } else if (p.limp && !s.patient && s.alive && s.down && p.limp.stopped > THROW_LIE_TICKS * TICK_DT - GETUP_EARLY &&
+      (p.limp.riseAt !== undefined ? this.clock >= p.limp.riseAt : p.limp.age > KNOCKDOWN_TICKS * TICK_DT - GETUP_EARLY)) {
       // Start getting up a little before the server lets them go, so they're on their feet when it does. The server
       // keeps a thrown body down until it has lain still a while (knock-throw.ts), so this waits for that too.
       this.startGetUp(p, s, getUp);
@@ -919,6 +924,10 @@ export class Ragdolls {
       poses.push({ p: tmp.p.clone(), q: tmp.q.clone().multiply(part.restInv) });
       scales.push(tmp.s.clone());
     }
+    if (launch?.hipHeight !== undefined) {
+      const dy = s.y + launch.hipHeight - poses[0]!.p.y;
+      for (const pose of poses) pose.p.y += dy;
+    }
     if (lying) {
       // Tip the standing pose onto its back about the feet (a dog onto its side), a little off the ground, and let it settle.
       const axis = rig.spec.lie === 'side' ? new THREE.Vector3(-Math.sin(s.yaw), 0, -Math.cos(s.yaw)) : new THREE.Vector3(Math.cos(s.yaw), 0, -Math.sin(s.yaw));
@@ -931,6 +940,12 @@ export class Ragdolls {
       }
     }
     const limp: Limp = { bodies: null, scales, poses, age: lying ? 1 : 0, still: 0, asleep: 0, stopped: 0, rootY: s.y, rootYaw: s.yaw, dirty: true, groupsOn: false, shove: !lying && !launch && impact.kind === 'none' && s.alive ? { t: 0, x: s.x, z: s.z } : null, follow: s.alive && (!!launch || impact.kind === 'car' || impact.kind === 'blast'), squash: null };
+    if (launch?.hipHeight !== undefined) {
+      // The whole shove is already in the pose and launch velocity. Following delayed snapshots here
+      // pushes the driver past the landing and pulls them back to the door as the stand-up starts.
+      limp.follow = false;
+      limp.riseAt = this.clock + JACK_GET_UP_TICKS * TICK_DT;
+    }
     // Car, splat and crush already own their impact audio. Never replay a cached fall.
     if (impact.kind === 'car') {
       const speed = Math.hypot(impact.vx, impact.vz);
@@ -1005,7 +1020,7 @@ export class Ragdolls {
     // Bone world poses as they lie, to blend from.
     const from = p.rig.parts.map((part, i) => ({ p: limp.poses[i]!.p.clone(), q: limp.poses[i]!.q.clone().multiply(part.rest) }));
     const pelvis = limp.poses[0]!.p;
-    const clip = getUp?.() ?? null;
+    const clip = getUp?.(limp.riseAt === undefined ? undefined : JACK_STAND_TICKS * TICK_DT) ?? null;
     p.blend = { t: 0, from, offX: pelvis.x - s.x, offZ: pelvis.z - s.z, into: clip?.blend ?? GETUP_SECONDS, total: clip?.total ?? GETUP_SECONDS };
     // Too far to walk off smoothly (shouldn't happen with the server's slide): snap.
     if (Math.hypot(p.blend.offX, p.blend.offZ) > 4) p.blend.offX = p.blend.offZ = 0;

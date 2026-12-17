@@ -1,7 +1,12 @@
 import * as THREE from 'three/webgpu';
 import { describe, expect, it } from 'vitest';
-import { CHEETAH, JACK_EJECT, JACK_SPOTS, jackSpot } from '@game/shared';
-import { carToWorld, EntryBlend, haulPose, JackClock, JackThrows, lerpAngle, SIT_AT, thiefPose } from './carjack-view';
+import { CHEETAH, JACK_EJECT, JACK_GET_UP_TICKS, JACK_SPOTS, jackSpot, initPhysics, MAINLAND, PhysicsWorld } from '@game/shared';
+import { carToWorld, EntryBlend, haulPose, JackClock, lerpAngle, thiefPose } from './carjack-view';
+import type { AssetLibrary } from './assets';
+import { DriversView } from './drivers-view';
+import { avatar } from './ragdoll/test-avatar';
+import { Ragdolls } from './ragdoll/ragdolls';
+import { PedestrianView } from './pedestrians-view';
 import { driverFit, STYLES } from './car-styles';
 import { doorHinge, doorProfile, doorTriangles, splitAtDoor } from './car-fleet';
 
@@ -32,24 +37,28 @@ describe('carjack drawing', () => {
     expect(thiefPose(0.6, fit).pull).toBeNull();
     expect(thiefPose(0.6, fit).sit).toBeNull();
     // Weight onto the seat once well into the way in.
-    expect(thiefPose(0.6 + 0.26 * SIT_AT + 0.02, fit).sit).not.toBeNull();
+    expect(thiefPose(0.7, fit).sit).toBeGreaterThan(0);
   });
 
   it('keeps the thief out of the car body until they get in', () => {
     for (let u = 0; u < 0.6; u += 0.01) expect(thiefPose(u, fit).x).toBeLessThan(-CHEETAH.halfWidth - 0.2);
   });
 
-  it('hauls the driver from their seat, up over the sill, to standing where the server throws them from', () => {
+  it('hauls the driver from their seat, up over the sill, dropping as the server throws them', () => {
     const start = haulPose(0.1, fit, 0.94);
     expect(start.hip.toArray()).toEqual(fit.hip.toArray());
     expect(start.flinch).toBeGreaterThan(0);
     const out = haulPose(JACK_EJECT, fit, 0.94);
     expect(out.hip.x).toBeCloseTo(JACK_SPOTS.out.x, 6);
     expect(out.hip.z).toBeCloseTo(JACK_SPOTS.out.z, 6);
-    expect(out.hip.y).toBeCloseTo(0.94, 6);
+    expect(out.hip.y).toBeLessThan(0.9);
+    const prior = haulPose(JACK_EJECT - 0.01, fit, 0.94);
+    expect(out.hip.x).toBeLessThan(prior.hip.x - 0.09);
+    expect(out.hip.y).toBeLessThan(prior.hip.y);
     expect(out.yaw).toBeCloseTo(Math.PI / 2, 6);
     // Over the sill on the way, not through the door's bottom.
-    const mid = haulPose(0.4, fit, 0.94);
+    expect(haulPose(0.4, fit, 0.94).hip.y).toBeLessThan(fit.hip.y + 0.1);
+    const mid = haulPose(0.45, fit, 0.94);
     expect(mid.hip.y).toBeGreaterThan(fit.hip.y + 0.2);
   });
 
@@ -91,22 +100,86 @@ describe('carjack drawing', () => {
     avatar.position.set(3, 0, 0);
     bone.quaternion.setFromAxisAngle(new THREE.Vector3(1, 0, 0), 1);
     blend.blend(avatar, 0.5);
-    expect(avatar.position.x).toBeCloseTo(2, 6);
-    expect(2 * Math.acos(bone.quaternion.w)).toBeCloseTo(0.5, 5);
+    expect(avatar.position.x).toBeCloseTo(1.5, 6);
+    expect(2 * Math.acos(bone.quaternion.w)).toBeCloseTo(0.75, 5);
   });
 });
 
 describe('thrown drivers', () => {
-  it('gives the shove to whoever goes down near the throw, soon after it, and forgets it after', () => {
-    const t = new JackThrows();
-    t.add(7, 10, 20, -3.9, 1, 5);
-    expect(t.taken(7)).toBe(false);
-    expect(t.near(10.5, 20.3, 5.2)).toEqual({ vx: -3.9, vz: 1, thrown: true });
-    // The thrown person is drawn now: the hauled body at the door can go.
-    expect(t.taken(7)).toBe(true);
-    expect(t.near(13, 20, 5.2)).toBeNull();
-    expect(t.near(10, 20, 7)).toBeNull();
-    expect(t.size).toBe(0);
+  it('restores a cancelled pull and can hand off even if a later frame skips straight to the thief sitting down', async () => {
+    const { model, bones } = avatar();
+    const assets = { has: () => true, instantiate: async () => model } as unknown as AssetLibrary;
+    const material = new THREE.MeshBasicMaterial();
+    const camera = new THREE.PerspectiveCamera();
+    const drivers = new DriversView(assets, material, 1, 60, 3, 0, (_c, out) => out.identity());
+    const car = { id: 7, x: 0, y: 0, z: 0, yaw: 0, wrecked: false, occupant: 3 };
+    drivers.update([car], camera);
+    await Promise.resolve();
+    const hand = bones.get('L_Hand')!;
+    const wheel = hand.getWorldPosition(new THREE.Vector3());
+    drivers.update([{ ...car, jack: 0.42 }], camera);
+    drivers.update([car], camera);
+    expect(hand.getWorldPosition(new THREE.Vector3()).distanceTo(wheel)).toBeLessThan(0.001);
+    expect(drivers.releasing).toBe(0);
+    drivers.update([{ ...car, jack: 0.84, occupant: 0 }], camera);
+    expect(drivers.takeDriver(2, JACK_SPOTS.out.x, JACK_SPOTS.out.z)?.model).toBe(model);
+    drivers.dispose();
+    material.dispose();
+  });
+
+  it('pulls the limbs off the controls without clips and hands the same bent body to physics exactly once', async () => {
+    await initPhysics();
+    const { model, bones } = avatar(13, true);
+    const pos = (name: string) => bones.get(name)!.getWorldPosition(new THREE.Vector3());
+    const assets = { has: () => true, instantiate: async () => model, clipSet: async () => null } as unknown as AssetLibrary;
+    const material = new THREE.MeshBasicMaterial();
+    const camera = new THREE.PerspectiveCamera();
+    const drivers = new DriversView(assets, material, 2, 60, 3, 0, (_c, out) => out.identity());
+    const peds = new PedestrianView(assets, material, 2, 60);
+    const physics = new PhysicsWorld(MAINLAND);
+    const dolls = new Ragdolls(physics, 2);
+    peds.ragdolls = dolls;
+    peds.takeDriver = (look, x, z) => drivers.takeDriver(look, x, z);
+    const car = { id: 7, x: 0, y: 0, z: 0, yaw: 0, wrecked: false, occupant: 3 };
+    drivers.update([car], camera);
+    await Promise.resolve();
+    const wheel = pos('L_Hand');
+    drivers.update([{ ...car, jack: 0.22 }], camera);
+    expect(pos('L_Hand').distanceTo(wheel)).toBeGreaterThan(0.18);
+    drivers.update([{ ...car, jack: 0.51, occupant: 0 }], camera);
+    const hip = pos('Pelvis');
+    const head = pos('Head');
+    expect(head.x).toBeLessThan(hip.x - 0.2);
+    expect(pos('L_Foot').y).toBeLessThan(pos('R_Foot').y - 0.15);
+    expect(pos('R_Foot').x).toBeGreaterThan(hip.x + 0.2);
+    expect(drivers.takeDriver(1, hip.x, hip.z)).toBeNull();
+    expect(drivers.takeDriver(2, hip.x + 3, hip.z)).toBeNull();
+    const ped = { id: 40, look: 2, health: 100, x: hip.x, y: 0, z: hip.z, yaw: Math.PI / 2, down: true, cower: false, running: false };
+    peds.update([ped], camera, 1 / 60);
+    expect(drivers.takeDriver(2, hip.x, hip.z)).toBeNull();
+    expect(drivers.spares).toBe(0);
+    expect(peds.group.children[0]!.children).toContain(model);
+    expect(dolls.mode('n40')).toBe('limp');
+    expect(pos('Head').distanceTo(head)).toBeLessThan(0.005);
+    expect(pos('Pelvis').distanceTo(hip)).toBeLessThan(0.005);
+    for (let i = 0; i < 48; i++) {
+      dolls.step(1 / 60);
+      ped.x -= Math.max(0, 3.8 - i * 7 / 60) / 60;
+      peds.update([ped], camera, 1 / 60);
+    }
+    expect(pos('Pelvis').x).toBeLessThan(hip.x - 0.6);
+    expect(pos('Head').y).toBeLessThan(0.55);
+    // The server is still holding the landing. Start standing before it sends any chase or flee movement.
+    for (let i = 48; i < JACK_GET_UP_TICKS * 2 + 4; i++) {
+      dolls.step(1 / 60);
+      peds.update([ped], camera, 1 / 60);
+    }
+    expect(dolls.mode('n40')).toBe('blend');
+    expect(dolls.spawned).toBe(1);
+    peds.dispose();
+    drivers.dispose();
+    dolls.dispose();
+    material.dispose();
   });
 });
 

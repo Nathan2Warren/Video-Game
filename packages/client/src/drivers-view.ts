@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu';
 import type { AssetLibrary } from './assets';
 import type { CarPose } from './car-fleet';
 import { driverFit, STYLES, styleFor } from './car-styles';
-import { POLICE_LOOK } from '@game/shared';
+import { JACK_EJECT, jackEject, POLICE_LOOK } from '@game/shared';
 import { officerCast, PED_CAST, POLICE_CAST, streetCast } from './pedestrians-view';
 import { beheadBody, defaultFit, fitToRoof, headRise, HEADROOM, leanBody, MAX_LEAN, seatBody, slumpAim, slumpFromPush, slumpSpring, slumpTo, type DriverFit, type SlumpAim } from './seated-pose';
 import { releaseClone } from './release';
@@ -38,9 +38,6 @@ const BOAT_CREW_FITS = BOAT_CREW_SEATS.map(defaultFit);
 /** The seat a `boatCrew` pose sits in: the helm for the boat's id, the forward seat for its negation. */
 export const boatCrewSeat = (crew: CarPose): DriverFit => BOAT_CREW_FITS[crew.id < 0 ? 1 : 0]!;
 
-/** Seconds into the stomach-hit clip the hauled driver's stagger is taken from: doubled over, off balance. */
-const STAGGER_AT = 0.22;
-
 /** Metres of grace a seated driver gets before a nearer car takes their place. */
 const HOLD = 4;
 
@@ -58,17 +55,12 @@ interface Seated {
   haul?: DriverHaul;
   /** Seen sitting up (not already dead when first drawn): its slump is sprung into, not snapped. */
   sawUpright?: boolean;
-  /** Frames a hauled body is still drawn after the server has let go of them (the car's seat shows empty). */
-  hold?: number;
+  /** The seat can empty one snapshot before the pedestrian is drawn. */
+  release?: ReturnType<typeof jackEject>;
 }
 
-/**
- * Frames (about a fifth of a second) a hauled-out driver stays drawn, standing where the haul left them, once the car
- * shows them gone: the person the server throws out is drawn a tick later (and their model takes a frame or two), so
- * without it they blink out at the door.
- */
-const HAUL_HOLD_FRAMES = 12;
-
+/** Distance from the door that a driver can slide between the throw and their first snapshot. */
+const THROW_NEAR = 1.3;
 
 /**
  * The people at the wheel of traffic cars: a street-cast body posed in the driving seat once (no
@@ -222,31 +214,41 @@ export class DriversView {
   /** Poses a driver being carjacked at progress `u` (the haul starts with the door: shared carjack.ts). */
   private haul(seat: Seated, car: CarPose, u: number): void {
     const body = seat.body!;
-    if (!seat.haul) {
-      seat.haul = new DriverHaul(body, !!car.slumped);
-      const haul = seat.haul;
-      const cast = seat.look >= POLICE_LOOK ? officerCast(seat.look) : streetCast(seat.look, this.castSize);
-      // The flinch from the hold-up set (fetched the first time anyone is carjacked), the stagger from the body's own set.
-      void Promise.all([this.assets?.clipSet(cast.clips) ?? null, this.assets?.clipSet(`${cast.clips}-hostage`) ?? null])
-        .then(([own, hostage]) => {
-          if (seat.haul !== haul) return;
-          const cower = car.id % 2 === 0;
-          const flinch = hostage?.clips.get(cower ? 'cowerIn' : 'handsUpIn') ?? own?.clips.get('hitHead') ?? null;
-          const stagger = own?.clips.get('hitStomach') ?? null;
-          haul.sample(flinch, cower ? 0.75 : 0.8, stagger, STAGGER_AT);
-        })
-        .catch((e: unknown) => console.warn('carjack clips failed to load', e));
-    }
+    seat.haul ??= new DriverHaul(body, !!car.slumped);
     seat.haul.apply(u, seat.seat, body.userData.hip as THREE.Vector3);
   }
 
-  /** Whether the driver thrown out of car `id` is drawn as a person on the street yet (they take over from the haul). */
-  thrownOut?: (id: number) => boolean;
+  grab(id: number, avatar: THREE.Object3D, u: number): void {
+    this.seated.get(id)?.haul?.grab(avatar, u);
+  }
 
-  /** A car whose hauled-out driver is still drawn though its seat shows empty, until the thrown person is (HAUL_HOLD_FRAMES). */
+  /** Transfer the actual driver once, when their matching pedestrian first appears at the open door. */
+  takeDriver(look: number, x: number, z: number) {
+    for (const [id, seat] of this.seated) {
+      const at = seat.release;
+      const model = seat.body;
+      if (!at || !model || seat.look !== look || Math.hypot(x - at.x, z - at.z) > THROW_NEAR) continue;
+      const hipHeight = model.position.y + (model.userData.hip as THREE.Vector3).y;
+      model.removeFromParent();
+      model.position.set(0, 0, 0);
+      model.quaternion.identity();
+      this.remove(id);
+      const speed = seat.haul?.dead ? 0.45 : 1;
+      return { model, launch: { vx: at.vx * speed, vz: at.vz * speed, vy: -0.45, thrown: true, hipHeight } };
+    }
+    return null;
+  }
+
+  get releasing(): number {
+    return [...this.seated.values()].filter((s) => s.release).length;
+  }
+
+  /** Bridge the snapshot gap at any frame rate. Stop holding by the time the thief sits. */
   private holding(c: CarPose): boolean {
+    if (c.jack === undefined) return false;
     const seat = this.seated.get(c.id);
-    return !!seat?.haul && c.jack !== undefined && (seat.hold ?? HAUL_HOLD_FRAMES) > 0 && !this.thrownOut?.(c.id);
+    // A slow frame can skip the entire pull. Still transfer the last visible driver on that first empty frame.
+    return !!seat?.body?.userData.hip && (!seat.release || c.jack < 0.7);
   }
 
   /** Cars whose driver is being hauled out right now (for tests). */
@@ -294,7 +296,7 @@ export class DriversView {
     for (const [id, seat] of [...this.seated]) {
       // A car that changed hands keeps its id but not its driver's body.
       const car = near.find((e) => e.c.id === id)?.c;
-      if (!keep.has(id) || (car && car.occupant! - 1 !== seat.look && !(seat.haul && !car.occupant))) this.remove(id);
+      if (!keep.has(id) || (car?.occupant && car.occupant - 1 !== seat.look)) this.remove(id);
     }
     for (const id of this.headless) if (!cars.some((c) => c.id === id && c.slumped)) this.headless.delete(id);
     // A round's direction is kept for the few seconds the snapshot takes to say the driver is down.
@@ -330,8 +332,10 @@ export class DriversView {
       }
       if (seat.body?.userData.hip && c.slumped && this.headless.has(c.id) && !seat.body.userData.headless) beheadBody(seat.body);
       // A carjacker at the door: the flinch as it comes open, then hauled out over the sill.
-      if (c.jack !== undefined && seat.body?.userData.hip) this.haul(seat, c, c.jack);
-      if (seat.haul && !c.occupant) seat.hold = (seat.hold ?? HAUL_HOLD_FRAMES) - 1;
+      if (c.jack !== undefined && seat.body?.userData.hip) {
+        this.haul(seat, c, c.occupant ? c.jack : JACK_EJECT);
+        if (!c.occupant) seat.release ??= jackEject({ ...c, speed: c.speed ?? 0 });
+      }
       this.bodyMatrix(c, this.m);
       seat.root.matrix.copy(this.m);
       seat.root.matrixWorldNeedsUpdate = true;

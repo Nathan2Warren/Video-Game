@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Buttons, initPhysics, jackEject, jackPull, JACK_APPROACH_TICKS, JACK_EJECT_TICKS, JACK_TICKS, MAX_HEALTH, PUNCH_WINDUP, signalLight, TICK_DT, VEHICLE_HEALTH, type Lane } from '@game/shared';
+import { Buttons, initPhysics, jackEject, jackPull, jackSpot, JACK_APPROACH_TICKS, JACK_EJECT_TICKS, JACK_GET_UP_TICKS, JACK_TICKS, MAX_HEALTH, PUNCH_WINDUP, signalLight, TICK_DT, VEHICLE_HEALTH, type Lane } from '@game/shared';
 import { Room } from './room';
 import { EJECT_DOWN_TICKS, PED_LOOKS, PUNCH_DAMAGE } from './pedestrians';
 
@@ -49,6 +49,23 @@ const idle = (room: Room, player: number, ticks: number) => {
 const pedsNear = (room: Room, x: number, z: number, r: number) => room.snapshotPeds().filter((p) => Math.hypot(p.x - x, p.z - z) < r);
 
 describe('carjacking', () => {
+  it.each([
+    { x: -1.31, z: 0, yaw: 0 },
+    { x: 1.4, z: 0, yaw: 0 },
+    { x: 4.8, z: 0, yaw: 1.15 },
+    { x: 1.6, z: -1.4, yaw: 1.15 },
+    { x: 0, z: 2.62, yaw: 0 },
+  ])('finishes on a single Use from ($x, $z) beside a car facing $yaw', ({ x, z, yaw }) => {
+    const room = new Room(undefined, { traffic: 0, peds: 0, carAt: { x: 2.5, z: 37, yaw, driver: 3 } });
+    const car = [...room.sim.vehicles.values()].find((v) => v.occupant === 3)!;
+    const p = room.addPlayer();
+    room.sim.setPlayer(p.id, { ...jackSpot(car, { x, z }), y: 0, vx: 0, vz: 0, yaw, vehicle: 0, health: MAX_HEALTH });
+    use(room, p.id);
+    expect(room.state(p.id)).toMatchObject({ vehicle: car.id, jack: 0 });
+    expect(car.driver).toBe(p.id);
+    expect(room.snapshotPeds().filter((ped) => ped.look === 2 && ped.down)).toHaveLength(1);
+  });
+
   it('every traffic car has somebody from the street cast at the wheel, sent to clients', () => {
     const room = new Room(undefined, { traffic: 6 });
     const traffic = room.snapshotVehicles().filter((v) => room.traffic.isTraffic(v.id));
@@ -167,14 +184,14 @@ describe('carjacking', () => {
     const [driver] = pedsNear(room, v.x, v.z, 4);
     expect(driver).toBeDefined();
     expect(driver!.look).toBe(look);
-    // Beside the driver's (west) door, standing for a tick so every client sees the fall start.
+    // Beside the driver's (west) door, already falling in the first snapshot.
     expect(driver!.x).toBeLessThan(v.x - 1);
-    expect(driver!.down).toBe(false);
+    expect(driver!.down).toBe(true);
     room.step();
     room.step();
     const thrown = room.snapshotPeds().find((q) => q.id === driver!.id)!;
     expect(thrown.down).toBe(true);
-    // Down for about a second and a half, sliding away from the car.
+    // First thrown clear, then held at the landing while standing up.
     run(room, EJECT_DOWN_TICKS - 4);
     const lying = room.snapshotPeds().find((q) => q.id === driver!.id)!;
     expect(lying.down).toBe(true);
@@ -211,6 +228,39 @@ describe('carjacking', () => {
     const fled = room.snapshotPeds().find((q) => q.id === driver!.id)!;
     expect(fled.cower).toBe(false);
     expect(Math.hypot(fled.x - v.x, fled.z - v.z)).toBeGreaterThan(6);
+  });
+
+  it('starts fleeing from the landing and takes the crosswalk away from the stolen car', () => {
+    const room = new Room(undefined, { traffic: 0, peds: 0, carAt: { x: 2.5, z: 37, yaw: 0, driver: 4 } });
+    room.peds.fightChance = room.peds.begChance = 0;
+    const car = [...room.sim.vehicles.values()].find((v) => v.occupant === 4)!;
+    const p = room.addPlayer();
+    room.sim.setPlayer(p.id, { x: 1.19, z: 37.1, y: 0, vx: 0, vz: 0, yaw: 0, vehicle: 0, health: MAX_HEALTH });
+    throwOut(room, p.id, car.id);
+    const driver = pedsNear(room, car.x, car.z, 4)[0]!;
+    run(room, EJECT_DOWN_TICKS);
+    const current = () => room.snapshotPeds().find((q) => q.id === driver.id)!;
+    const landing = current();
+    run(room, 15, () => expect(current().x).toBeLessThanOrEqual(landing.x));
+    expect(current().x).toBeLessThan(landing.x - 1);
+  });
+
+  it('holds a fighter at the landing through the stand-up before they run back to the door', () => {
+    const room = new Room(undefined, { traffic: 0, peds: 0 });
+    room.peds.fightChance = 1;
+    const { id, v, p } = stoppedCar(room);
+    throwOut(room, p.id, id);
+    const driver = pedsNear(room, v.x, v.z, 4)[0]!;
+    const current = () => room.snapshotPeds().find((q) => q.id === driver.id)!;
+    run(room, JACK_GET_UP_TICKS);
+    const landing = current();
+    expect(landing.x).toBeLessThan(driver.x - 1.35);
+    run(room, 48, () => {
+      expect(current()).toMatchObject({ x: landing.x, z: landing.z, down: true, running: false });
+    });
+    run(room, 20);
+    expect(current().down).toBe(false);
+    expect(current().x).toBeGreaterThan(landing.x + 0.5);
   });
 
   it('a driver who fights back runs at the thief and punches them', () => {

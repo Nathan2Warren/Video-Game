@@ -143,6 +143,16 @@ describe('Locomotion get-up', () => {
     expect(bone.position.y).toBeCloseTo(1, 2);
   });
 
+  it('fits a long stand-up to the stationary recovery window before the first step', () => {
+    const { root, bone, loco } = rig(true);
+    expect(loco.getUp(0.9)).toEqual({ blend: GETUP_INTO_CROUCH, total: 0.9 });
+    loco.update(0.6, root.position);
+    expect(bone.position.y).toBeCloseTo(0.64, 2);
+    loco.update(0.31, root.position);
+    expect(bone.position.y).toBeCloseTo(1, 2);
+    expect(loco.getUp()?.total).toBeCloseTo(1.4);
+  });
+
   it('says so when the clip set has no stand-up', () => {
     expect(rig(false).loco.getUp()).toBeNull();
   });

@@ -37,7 +37,7 @@ import { BiscayneCape } from './biscayne-cape';
 import { BARS, CAFE, inLucero, ownDrawn, LUCERO, LUCERO_PARTITION, luceroPlan, luceroRoomAt } from '@game/shared';
 import { ACCESS_CODE_CLOSE, facingBarricade, ZOMBIE_ARMOR_MAX, ZOMBIE_LOOK, gunStoreCounter, GUN_STORE } from '@game/shared';
 import { GunStoreUi, spareOf } from './gun-store-ui';
-import { FORT_MOAT, tyreSurface, poolFloorAt, poolSurfaceAt, COURT, DOOR_SWING, JACK_EJECT, jackEject, jackPull, JACK_TICKS, PUNCH_WINDUP, towerRoomAt, Weapon, ESTATES, houseAt, housesIn, roomCeiling, SPEAR_HEIGHT, spearRay, SPEAR_RANGE, SPEAR_RELOAD_TICKS, canSpearfish, RIDE_SPECS, RideKind, type PlayerState, isThrown, ejectsOccupants, BELT_STILL_SPEED, BELT_TICKS, RESORT_TOWER, LANTERN_POINT, walkInRoomAt, SAFE_SITES, WRECK_STRONGBOX } from '@game/shared';
+import { FORT_MOAT, tyreSurface, poolFloorAt, poolSurfaceAt, COURT, DOOR_SWING, JACK_EJECT, jackPull, JACK_TICKS, PUNCH_WINDUP, towerRoomAt, Weapon, ESTATES, houseAt, housesIn, roomCeiling, SPEAR_HEIGHT, spearRay, SPEAR_RANGE, SPEAR_RELOAD_TICKS, canSpearfish, RIDE_SPECS, RideKind, type PlayerState, isThrown, ejectsOccupants, BELT_STILL_SPEED, BELT_TICKS, RESORT_TOWER, LANTERN_POINT, walkInRoomAt, SAFE_SITES, WRECK_STRONGBOX } from '@game/shared';
 import { frameToWorld, MessageType, TICK_HZ, type ToppleMessage, type WallStateMessage } from '@game/shared';
 import { CAST_CHARGE_SECONDS, fishable, FishingPhase, groundAt, lureWater } from '@game/shared';
 import { GRENADE_FUSE_TICKS, ThrownKind, throwOrigin, throwVelocity, type FirePool, type Thrown } from '@game/shared';
@@ -243,7 +243,7 @@ import { footCameraEye, helicopterCockpitSeat, vehicleCameraEye } from './first-
 import { FirstPersonBody } from './first-person-body';
 import { footViewRay } from '@game/shared';
 import { cabinFor, driverFit, policeFleetIndex, styleFor, stylesFor, styleIndexFor } from './car-styles';
-import { carToWorld, doorReach, EntryBlend, JackClock, JackThrows, pullDoorShut, thiefPose } from './carjack-view';
+import { carToWorld, doorReach, EntryBlend, JackClock, pullDoorShut, thiefPose } from './carjack-view';
 import { GUARD_CAST, POLICE_CAST, PedestrianView, tierCast, type PedAct } from './pedestrians-view';
 import { boatCrew, boatCrewSeat, DriversView } from './drivers-view';
 import { ZombieDelivery } from './zombie-delivery';
@@ -2040,9 +2040,6 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   const jackers = new Map<number, number | null>();
   const entryBlend = new EntryBlend();
   const jackAt = new THREE.Vector3();
-  /** Each drawn jack's progress last frame (to catch the throw), and the throws people tumble out with. */
-  const jackWas = new Map<number, number>();
-  const jackThrows = new JackThrows();
   const carView = new ViewShadowTest();
   /** Debug: draw no cars, drivers or people, so the perf check can count the rest of the world on its own. */
   let hideTraffic = false;
@@ -2225,8 +2222,8 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   dogView.players = (id) => avatars.get(id) ?? null;
   // A dog thrown into the bay: a splash about its size.
   dogView.onSplash = (x, z) => fx.splash(x, z, 0.6);
-  pedView.launch = (id, x, z) => pedThrows.get(id)?.launch ?? (jackThrows.size ? jackThrows.near(x, z, performance.now() / 1000) : null);
-  drivers.thrownOut = (id) => jackThrows.taken(id);
+  pedView.launch = (id) => pedThrows.get(id)?.launch ?? null;
+  pedView.takeDriver = (look, x, z) => drivers.takeDriver(look, x, z);
   // A car knocking someone down: a thud from the spot, and a jolt through the camera if it's the car we're driving.
   ragdolls.onCarHit = (car, x, z, speed) => {
     audio.personHit({ x, y: 1, z }, speed);
@@ -5649,7 +5646,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     /** Cars whose driver is being hauled out this frame (tests). */
     get hauling() { return drivers.hauling; },
     /** Carjack throws waiting for someone to go down near them. */
-    get jackThrows() { return jackThrows.size; },
+    get jackThrows() { return drivers.releasing; },
     /** Where person `id` is drawn (feet), or null. */
     drawnAt: (id: number) => { const v = drawnAt(id); return v ? { x: v.x, y: v.y, z: v.z } : null; },
     /** Extra cars drawn as if from a snapshot (for visual checks of liveries, light bars and drivers). */
@@ -6441,18 +6438,6 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     if (ownJack !== null && predictor?.state?.jack) jackTargets.set(predictor.state.jack, { thief: playerId, u: ownJack });
     if (debug.jack) jackTargets.set(debug.jack.car, { thief: playerId, u: debug.jack.u });
     jackClock.update(jackTargets, frameDt);
-    // The driver is thrown as a jack passes JACK_EJECT: whoever the server puts there tumbles out with the shove.
-    for (const j of jackClock.live()) {
-      if ((jackWas.get(j.car) ?? 1) < JACK_EJECT && j.u >= JACK_EJECT) {
-        const v = vehicles.find((c) => c.id === j.car) ?? debug.extraCars.find((c) => c.id === j.car);
-        if (v) {
-          const e = jackEject({ x: v.x, z: v.z, yaw: v.yaw, speed: v.speed ?? 0 });
-          jackThrows.add(j.car, e.x, e.z, e.vx, e.vz, now / 1000);
-        }
-      }
-      jackWas.set(j.car, j.u);
-    }
-    for (const id of jackWas.keys()) if (!jackClock.get(id)) jackWas.delete(id);
     for (const v of vehicles) {
       seenCars.add(v.id);
       const predicted = v.id === driving ? sim.vehicles.get(driving) : undefined;
@@ -8399,6 +8384,10 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     carLights.setNight(world.night);
     carLights.update(shownCars, camera);
     drivers.update(holdPeople ? [] : shownCars, camera);
+    for (const j of jackClock.live()) {
+      const avatar = avatars.get(j.thief);
+      if (avatar && jackers.has(j.thief)) drivers.grab(j.car, avatar, j.u);
+    }
     carGlass.update(shownCars, frameDt);
     if (fortified) forts.draw(zombieUi.latest!, barricades.panels, hideTraffic ? [] : shownCars, rescue.preview, camera.position, estimatedTick);
     boatCrewView.update(holdPeople ? [] : boatCrew(boatPoses), camera);

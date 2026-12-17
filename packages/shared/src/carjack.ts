@@ -9,7 +9,7 @@ import { CHEETAH, type VehicleState } from './vehicle';
  * 0.00 - 0.07  a hand on the handle
  * 0.07 - 0.24  the door is yanked open; the driver flinches and throws their arms up
  * 0.20 - 0.30  leaning in, a fistful of collar
- * 0.30 - 0.50  the driver is hauled up out of the seat, legs swinging out over the sill
+ * 0.30 - 0.50  shoulders first, one leg trailing over the sill
  * 0.50         thrown: the server lets go of them (a person on the street, knocked flat by the shove)
  * 0.55 - 0.86  the thief steps into the doorway, turns and drops into the seat
  * 0.85 - 1.00  the door is pulled shut
@@ -23,6 +23,10 @@ export const JACK_EJECT = 0.5;
 
 /** The `jackTicks` value (ticks left) on the tick the driver is thrown out. */
 export const JACK_EJECT_TICKS = Math.round(JACK_TICKS * (1 - JACK_EJECT));
+
+/** From release to the first move to stand. The server holds the landing through the stand-up clip. */
+export const JACK_GET_UP_TICKS = 45;
+export const JACK_STAND_TICKS = 60;
 
 const clamp01 = (x: number): number => (x < 0 ? 0 : x > 1 ? 1 : x);
 /** 0..1 through the span [a, b]. */
@@ -54,7 +58,7 @@ export interface JackBeats {
   door: number;
   /** The driver's flinch (arms up, leaning away), 0..1. */
   flinch: number;
-  /** How far the driver has been hauled from the seat to standing outside, 0..1 (eased). */
+  /** How far the driver has been pulled from the seat toward the street, 0..1. */
   haul: number;
   /** The thief's door pull clip, 0..1 through the reach and the haul; null once they let go. */
   pull: number | null;
@@ -70,7 +74,8 @@ export function jackBeats(u: number): JackBeats {
   return {
     door: jackDoor(c),
     flinch: smooth(span(c, 0.08, 0.2)),
-    haul: smooth(span(c, 0.3, JACK_EJECT)),
+    // Accelerate through release, so the hip is already moving at the speed of the shove.
+    haul: span(c, 0.3, JACK_EJECT) ** 2,
     pull: c <= 0.56 ? span(c, 0, JACK_EJECT) : null,
     step: smooth(span(c, 0.55, 0.63)),
     enter: smooth(span(c, 0.6, 0.86)),
@@ -86,8 +91,8 @@ export const JACK_SPOTS = {
   handle: { x: -CHEETAH.halfWidth - 0.42, z: -0.05 },
   /** Stepped back clear of the door's swing, hauling. */
   haul: { x: -CHEETAH.halfWidth - 0.6, z: 0.32 },
-  /** The driver standing out of the car when they're thrown (feet), facing out from it. */
-  out: { x: -CHEETAH.halfWidth - 0.38, z: -0.12 },
+  /** The driver's hips clear the sill as the thief releases them. */
+  out: { x: -CHEETAH.halfWidth - 0.55, z: -0.16 },
   /** The doorway, where the thief turns to sit. */
   doorway: { x: -CHEETAH.halfWidth - 0.28, z: -0.02 },
 } as const;
@@ -96,7 +101,7 @@ export const JACK_SPOTS = {
 export const JACK_THROW = { speed: 3.9, x: -0.97, z: 0.24 } as const;
 
 /**
- * The driver as they're thrown out of car `v`: where they stand (world), which way they face (out from the car) and the
+ * The driver as they're thrown out of car `v`: the release point (world), which way they face (out from the car) and the
  * shove (m/s, world), carrying some of the car's own motion.
  */
 export function jackEject(v: Pick<VehicleState, 'x' | 'z' | 'yaw' | 'speed'>): { x: number; z: number; yaw: number; vx: number; vz: number } {

@@ -10,6 +10,7 @@ import { BiteMotion, dropInfectedPose, infect, unposeInfected, poseInfected } fr
 import { NeckBite, type BiteSpray } from './neck-bite';
 import { dropBurnPose, poseBurning, unposeBurning } from './burn-pose';
 import { GAITS, groundIdleClip, Locomotion, type HoopPose, type VolleyPose } from './locomotion';
+import type { DriversView } from './drivers-view';
 import type { AssetLibrary } from './assets';
 import type { Launch, Ragdolls } from './ragdoll/ragdolls';
 import { castCharacterShadows, setCasting, ViewShadowTest } from './shadow-casters';
@@ -164,8 +165,9 @@ export class PedestrianView {
   infectedLife?: (id: number) => import('./damage-events').DamageLife | undefined;
   beforeTurn?: (id: number) => void;
   private readonly wardrobe = new Map<number, ReturnType<typeof pedStyle>>();
-  /** The shove of a driver just thrown out of a car (person `id`, or anyone near (x, z)), if any: they go down tumbling out with it. */
-  launch?: (id: number, x: number, z: number) => Launch | null;
+  /** Through the windscreen, or pulled from the door with the seated driver's existing skeleton. */
+  launch?: (id: number) => Launch | null;
+  takeDriver?: DriversView['takeDriver'];
   /** Whether someone is on fire (the snapshot): they flail as they run. */
   burning?: (id: number) => boolean;
   private readonly crawlers = new CrawlerHistory();
@@ -371,7 +373,7 @@ export class PedestrianView {
     return p;
   }
 
-  private create(id: number, look: number, x = 0, z = 0): View {
+  private create(id: number, look: number, x = 0, z = 0, driver?: ReturnType<DriversView['takeDriver']>): View {
     const root = new THREE.Group();
     // The infected wear the body the server names (the bitten person's own: a street body, or an officer's), sickly and tinted.
     // The Brute wears civilian-37, a broad male scan already loaded on every tier.
@@ -392,16 +394,21 @@ export class PedestrianView {
     this.views.set(id, view);
     this.group.add(root);
     if (this.assets?.has(cast.model)) {
-      const street = !isInfected(outfit) && !isOfficer(outfit) && !isClubLook(outfit) && !this.uniform?.(id);
+      if (driver) {
+        // Already posed for impact. Start physics this frame, without waiting for a second model or any clips.
+        root.add(driver.model);
+        view.model = driver.model;
+      }
+      const street = !driver && !isInfected(outfit) && !isOfficer(outfit) && !isClubLook(outfit) && !this.uniform?.(id);
       // Some of the street's women wear another woman's head (head-swap.ts), from a body this tier already holds.
       // The Miami atlas contains the native head, hair and clothing of each scan. Keep that
       // silhouette when the same civilian gains a rig, including during the first batch load.
       const nativeCast = !!this.miamiCrowd && outfit < PED_CAST.length && inMiamiExtent({ x, z });
       const donorId = !nativeCast && street && this.setting ? headDonor(id, cast.model, this.heldModels) : null;
-      void Promise.all([this.assets.instantiate(cast.model, this.lod), this.clips(cast.clips), donorId ? this.assets.instantiate(donorId, this.lod).catch(() => null) : null])
+      void Promise.all([driver?.model ?? this.assets.instantiate(cast.model, this.lod), this.clips(cast.clips), donorId ? this.assets.instantiate(donorId, this.lod).catch(() => null) : null])
         .then(([model, set, donor]) => {
           if (this.views.get(id) !== view) {
-            releaseClone(model);
+            if (!driver) releaseClone(model);
             if (donor) releaseClone(donor);
             return;
           }
@@ -426,7 +433,7 @@ export class PedestrianView {
             });
           }
           model.traverse((o) => { if ((o as THREE.Mesh).isMesh && o.castShadow) view.casters.push(o); });
-          root.add(model);
+          if (!driver) root.add(model);
           if (set) {
             view.loco = new Locomotion(model, set.clips.clips, set.info);
             // Out of step with everyone else, and (once the idle set is in) standing about in an idle of their own.
@@ -815,7 +822,9 @@ export class PedestrianView {
     this.marchers?.begin();
     let pending = 0;
     for (const { p, pose, staged } of near) {
-      let view = this.views.get(p.id) ?? this.create(p.id, p.look, p.x, p.z);
+      const existing = this.views.get(p.id);
+      const driver = !existing && (p.down || p.health <= 0) ? this.takeDriver?.(p.look, p.x, p.z) : null;
+      let view = existing ?? this.create(p.id, p.look, p.x, p.z, driver);
       if (isInfected(p.look) && !isInfected(view.look)) view = this.turn(p.id, view, p.look);
       // Keep drawing the same instance until both the skin and its optional clip are resident.
       if (pose && view.loco) {
@@ -858,7 +867,7 @@ export class PedestrianView {
         },
       } : undefined;
       const mode = this.ragdolls
-        ? this.ragdolls.track(key, view.root, { id: p.id, x: p.x, y: p.y, z: p.z, yaw: p.yaw, alive: p.health > 0, down, tick, instance, launch: down ? (this.launch?.(p.id, p.x, p.z) ?? tug) : null }, dt, () => view.loco?.getUp() ?? null)
+        ? this.ragdolls.track(key, view.root, { id: p.id, x: p.x, y: p.y, z: p.z, yaw: p.yaw, alive: p.health > 0, down, tick, instance, launch: driver?.launch ?? (down ? this.launch?.(p.id) ?? tug : null) }, dt, (seconds) => view.loco?.getUp(seconds) ?? null)
         : p.health <= 0 ? 'limp' : 'anim';
       if (staged) {
         if (mode === 'anim' || !batch!.reserve()) {
