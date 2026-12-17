@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { miamiToWorld } from '@game/shared';
 import type { MiamiCrossing } from '@game/shared/miami-crossings-code';
 
 /**
@@ -37,6 +38,7 @@ export function stationsOf(m: MiamiCrossing, tol: number, landSag = tol): Statio
   // Section boundaries are stations of their own (the structure changes there).
   const must = new Set<number>();
   for (const r of m.sections) for (const at of [r.s0, r.s1]) must.add(s.findIndex((q) => q >= at - 1e-6));
+  if (m.data.id === 's-miami-ave-nb') must.add(p.findIndex((q) => q.z >= miamiToWorld(-6176.87, 673.22).z));
   // Keep the north walk on the actual deck profile through its mainland
   // landing. A 5 cm chord error here would expose the street underneath.
   const walk = portWalk(m);
@@ -116,7 +118,7 @@ export function sweep(st: readonly Station[], a: readonly [number, number], b: r
 }
 
 /** A quad strip along the stations between two points given per station as (u right of the centreline, absolute y). */
-export function sweepBy(st: readonly Station[], a: (q: Station) => [number, number], b: (q: Station) => [number, number]): Part {
+export function sweepBy<T extends Station>(st: readonly T[], a: (q: T) => [number, number], b: (q: T) => [number, number]): Part {
   const pos: number[] = [];
   const uv: number[] = [];
   for (const q of st) {

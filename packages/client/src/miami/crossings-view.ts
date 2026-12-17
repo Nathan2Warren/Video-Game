@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { materialColor, normalView, positionViewDirection, uniform, vec3 } from 'three/tsl';
+import { southMiamiFenderParts, southMiamiFork, southMiamiRail } from './south-miami-avenue';
 import { closureParts, closureSheet } from './crossings-closure';
 import { litPoolMaterial } from '../lit-pool';
 import { hasBarrier, viaductDepth, VIADUCT_BARRIER, VIADUCT_BARRIER_WIDTH, WATER_LEVEL, type Land } from '@game/shared';
@@ -39,7 +40,7 @@ function toned(parts: Part[], section: readonly (readonly [number, number])[], t
 interface Context {
   lands: readonly Land[];
   fine: boolean;
-  bucket: (x: number, z: number) => Buckets;
+  bucket: (x: number, z: number, cell: number) => Buckets;
   /** Every carriageway's stations (lamps and tender houses keep to the side away from a twin). */
   stations: Map<MiamiCrossing, Station[]>;
   /** The road's own stations, closer on land's crests (LAND_SAG): the road and its paint follow these. */
@@ -53,7 +54,10 @@ interface Context {
 
 /** One crossing's parts, into the buckets of the square each station falls in. */
 function* crossingParts(m: MiamiCrossing, c: Context): Generator<void, void> {
-  const { lands, fine, bucket } = c;
+  const { lands, fine } = c;
+  const pair = m.crossing.id === 'south-miami-ave-bridge';
+  const cell = pair ? 64 : CELL;
+  const bucket = (x: number, z: number) => c.bucket(x, z, cell);
   const st = c.stations.get(m)!;
   const rt = c.roads.get(m)!;
   const v = m.viaduct;
@@ -75,7 +79,7 @@ function* crossingParts(m: MiamiCrossing, c: Context): Generator<void, void> {
       let cur: Station[] = [r[0]!];
       for (let i = 1; i < r.length; i++) {
         cur.push(r[i]!);
-        if (r[i]!.s - cur[0]!.s > CELL / 2 && i + 1 < r.length) {
+        if (r[i]!.s - cur[0]!.s > cell / 2 && i + 1 < r.length) {
           out.push(cur);
           cur = [r[i]!];
         }
@@ -101,7 +105,7 @@ function* crossingParts(m: MiamiCrossing, c: Context): Generator<void, void> {
   // Bridge decks: a box girder (trapezoid), a slab on beams, or a short canal bridge's slab (F7 #1575) under the road,
   // closed where they stop.
   for (const bridge of runs(st, (a, b) => kindOf(a, b) === 'bridge')) {
-    const { girder: style } = spanAt(m, bridge[Math.floor(bridge.length / 2)]!.s);
+    const style = pair && !fine ? 'slab' : spanAt(m, bridge[Math.floor(bridge.length / 2)]!.s).girder;
     const d = viaductDepth(v, (bridge[0]!.s + bridge.at(-1)!.s) / 2);
     // The shoulders and median are behind the existing parapets. Draw
     // concrete there, keeping the asphalt and all lane marks on the road.
@@ -173,7 +177,11 @@ function* crossingParts(m: MiamiCrossing, c: Context): Generator<void, void> {
         ? [[-w, -0.3], [-w, VIADUCT_BARRIER], [-w + 0.2, VIADUCT_BARRIER], [-w + bw - 0.17, 0.33], [-w + bw - 0.08, 0.08], [-w + bw, 0]]
         : [[w - bw, 0], [w - bw + 0.08, 0.08], [w - bw + 0.17, 0.33], [w - 0.2, VIADUCT_BARRIER], [w, VIADUCT_BARRIER], [w, -0.3]];
     const walls = runs(st, (a, b) => hasBarrier(v, side, (a.s + b.s) / 2));
-    for (const run of pieces(walls)) into(run, (b) => b.concrete, sweepSection(run, [...section].reverse()).map((p) => tint(p, TONE.barrier)));
+    for (const run of pieces(walls)) {
+      // On Low the top face is the rail cap, flush with the concrete.
+      into(run, (b) => b.concrete, sweepSection(run, [...section].reverse()).map((p, i) => tint(p, pair && !fine && i === 1 ? TONE.galvanised : TONE.barrier)));
+    }
+    if (pair && fine) for (const run of pieces(walls)) into(run, (b) => b.concrete, southMiamiRail(run, side * (w - 0.1)));
     // Its ends rounded off square, not left open (a step down where the barrier stops at a street).
     for (const run of walls) {
       capEnds(run, 'concrete', TONE.barrier, () => section);
@@ -187,12 +195,19 @@ function* crossingParts(m: MiamiCrossing, c: Context): Generator<void, void> {
     yield;
   }
 
-  // Lane paint from the first structure to the last (paintedSpan), kept off the drawbridges' steel leaves.
+  // Keep the three lanes striped over the two fixed South Miami Avenue
+  // leaves. Elsewhere leave the steel clear, including moving bascules.
   const draws = drawsOf(m);
-  const leaves = draws.map(leafSpan);
+  const leaves = pair ? [] : draws.map(leafSpan);
   const span = paintedSpan(m, rt);
   if (span) markings(m, rt, pieces(runs(rt, (a, b) => a.s >= span[0] - 0.01 && b.s <= span[1] + 0.01)), leaves, (run, parts) => into(run, (b) => b.paint, parts));
   yield;
+
+  if (m.data.id === 's-miami-ave-nb') {
+    southMiamiFork(m, lands, fine, bucket);
+    southMiamiFenderParts(m, lands, fine, bucket);
+    yield;
+  }
 
   // The drawbridges' leaves, and the tender's house (one per river crossing; one per draw on the two-way Venetian).
   const siblings = m.crossing.carriageways.length > 1 ? [...c.stations].filter(([o]) => o !== m && o.crossing === m.crossing).map(([, s]) => s) : [];
@@ -269,8 +284,8 @@ export class CrossingsView {
   *build(): Generator<void, void> {
     const { crossings, lands, fine, kit: materials } = this;
     const squares = new Map<string, Buckets>();
-    const bucket = (x: number, z: number): Buckets => {
-      const key = `${Math.floor(x / CELL)},${Math.floor(z / CELL)}`;
+    const bucket = (x: number, z: number, cell = CELL): Buckets => {
+      const key = `${Math.floor(x / cell)},${Math.floor(z / cell)}`;
       let b = squares.get(key);
       if (!b) squares.set(key, (b = { road: [], concrete: [], wet: [], grass: [], paint: [] }));
       return b;

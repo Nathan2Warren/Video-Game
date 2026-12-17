@@ -690,12 +690,11 @@ def grade_walks(target: dict, levels: dict, surface: dict, ceilings: dict):
         target[key][j, i] = y
 
 
-def grade_macarthur_paths(heights, levels, ceilings):
+def grade_path_rows(heights, levels, ceilings, rows):
     """Refine just the leaves incident to the fitted path samples (#2062)."""
-    from macarthur_paths import PATH_ROWS
 
     added = 0
-    for z, start, *row in PATH_ROWS:
+    for z, start, *row in rows:
         for offset, mm in enumerate(row):
             wx, wz = frame.local_to_world(start + STEP * offset, z)
             assert wx % STEP == wz % STEP == 0
@@ -776,7 +775,19 @@ def build():
     grade_walks(target, street, surface0, ceilings)
     bayfront_plaza(target)
     levels, heights, report = simplify(target, keep, ceilings, start=street)
-    report["leaves"] += grade_macarthur_paths(heights, levels, ceilings)
+    from macarthur_paths import PATH_ROWS
+    report["leaves"] += grade_path_rows(heights, levels, ceilings, PATH_ROWS)
+    # South Miami Avenue southbound (#1228). The square ramp end crosses
+    # the outside through lane obliquely. Continue its 6.25% plane under
+    # a49587bf until the bank catches up. Packet z, first x, then estimated
+    # NAVD88 millimetres every 4 m, 1 cm below the running surface.
+    report["leaves"] += grade_path_rows(heights, levels, ceilings, [
+        (732, -6192, 2862, 2967),
+        (736, -6196, 2531, 2636, 2741),
+        (740, -6196, 2305, 2409),
+        (744, -6200, 1973, 2078, 2183),
+        (748, -6200, 1746),
+    ])
     blob, index = bytearray(), []
     for key in tiles:
         q = np.round(heights[key] / QUANT).astype(np.int64)

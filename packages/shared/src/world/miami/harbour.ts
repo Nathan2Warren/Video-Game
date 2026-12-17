@@ -123,9 +123,13 @@ class Water {
   readonly hulls: [number, number][][] = [];
   private readonly lanes: Ring[] = [];
   private readonly fronts = RIVERWALK_FRONTS.map(worldRing);
-  // The south-bank I-95 supports, packet-local from crossingBoxes. Keep a
-  // continuous opening between them without loading the bridge bundle here.
-  private readonly i95 = worldRing([[-6782.12, 512.71], [-6775.54, 515.11], [-6756, 527.73]]);
+  // Packet-local guards for the outboard lane, without loading the bridge bundle.
+  private readonly riverObstacles = [
+    // South-bank I-95 supports from crossingBoxes.
+    worldRing([[-6782.12, 512.71], [-6775.54, 515.11], [-6756, 527.73]]),
+    // South Miami Avenue (#1228), southeast flare of NOAA SLCONS 424 beside the quay.
+    worldRing([[-6140.309, 590.904], [-6147.49, 592.443], [-6153.907, 596.016], [-6157.327, 599.204]]),
+  ];
   private readonly banks = [DOWNTOWN_MIAMI, BRICKELL].map((l) => l.outline ?? []);
   constructor(
     private readonly decks: readonly Ring[],
@@ -154,8 +158,8 @@ class Water {
       const centre = { x: b.x + riverOut[0] * half, z: b.z + riverOut[1] * half, yaw: b.yaw };
       const lane = rectangle(centre, h.halfLength * b.scale, h.halfBeam * b.scale + half);
       if (crosses(lane, this.banks, true) || crosses(lane, this.decks, true)) return false;
-      // Two metres around the support axes covers their 1.6 by 1.8 m feet.
-      if (crosses(rectangle(centre, h.halfLength * b.scale + 2, h.halfBeam * b.scale + half + 2), [this.i95], false)) return false;
+      // Two metres cover the 1.6 by 1.8 m feet and the width and curvature of the fender.
+      if (crosses(rectangle(centre, h.halfLength * b.scale + 2, h.halfBeam * b.scale + half + 2), this.riverObstacles, false)) return false;
       if (this.slabQuads.some((q) => quadsOverlap(lane, q)) || this.hulls.some((q) => quadsOverlap(lane, q)) || this.lanes.some((q) => quadsOverlap(hull, q))) return false;
       this.lanes.push(lane);
     }

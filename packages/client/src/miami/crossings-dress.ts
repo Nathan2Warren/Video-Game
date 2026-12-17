@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { hasBarrier, viaductDepth, LANE_WIDTH, onLandOrWall, seabedY, VIADUCT_BARRIER, VIADUCT_BARRIER_WIDTH, WATER_LEVEL, type Land } from '@game/shared';
+import { hasBarrier, viaductDepth, LANE_WIDTH, miamiToWorld, onLandOrWall, seabedY, VIADUCT_BARRIER, VIADUCT_BARRIER_WIDTH, WATER_LEVEL, type Land } from '@game/shared';
 import { crossingBoxes, isDown, measuredY, ON_STREET, spanAt, type MiamiCrossing } from '@game/shared/miami-crossings-code';
 import { boxPart, chamferPlan, column, place, portWalk, prism, rectPlan, roundPlan, slice, stationAt, strut, tint, yawOf, type Part, type Station } from './crossings-geometry';
 
@@ -184,7 +184,7 @@ export function laneLines(m: MiamiCrossing, s: number, walk = walkWidth(m)): { e
 /**
  * Lane paint: a solid edge line inside each barrier (white on the right, yellow on a one-way carriageway's left, as in
  * Florida), dashed white lane lines between lanes (laneLines), and a double yellow centre line on a two-way crossing.
- * Along `stretches` (paintedSpan: not where the road has become a city street), and not over a drawbridge's steel leaves.
+ * Along `stretches` (paintedSpan: not where the road has become a city street), except over the leaves passed in.
  */
 export function markings(m: MiamiCrossing, st: readonly Station[], stretches: readonly Station[][], leaves: readonly (readonly [number, number])[], out: (run: Station[], parts: Part[]) => void): void {
   const port = portWalk(m);
@@ -221,6 +221,8 @@ export function markings(m: MiamiCrossing, st: readonly Station[], stretches: re
     }
     out(path, slabs);
   }
+  // The surveyed taper takes over the lane lines at the OSM split.
+  const fork = m.data.id === 's-miami-ave-nb' ? st.find((q) => q.z >= miamiToWorld(-6176.87, 673.22).z) : undefined;
   const both = twoWay(m);
   const at0 = laneLines(m, 0);
   // Ease the three existing lines into the mainland sidewalk over the
@@ -237,7 +239,7 @@ export function markings(m: MiamiCrossing, st: readonly Station[], stretches: re
   ];
   for (const run of stretches) {
     const parts: Part[] = [];
-    for (const [s0, s1] of minus(run[0]!.s, run[run.length - 1]!.s, leaves)) {
+    for (const [s0, s1] of minus(run[0]!.s, Math.min(run.at(-1)!.s, fork?.s ?? Infinity), leaves)) {
       for (const l of solid) parts.push(band(st, s0, s1, l.u, LINE, PAINT_LIFT, l.hex));
       // Dashes keep their phase along the whole line, so they run on across a change of section; each sits at its
       // line's offset at its middle (dashes are 3 m: a taper moves a line 2 cm along one).
@@ -254,7 +256,7 @@ export function markings(m: MiamiCrossing, st: readonly Station[], stretches: re
 }
 
 /** Crossings with street lamps (the causeways and highways; the old Venetian and the river bridges have their own). */
-const LIT = new Set(['macarthur', 'rickenbacker-stub', 'port-blvd', 'i-395', 'i-95']);
+const LIT = new Set(['south-miami-ave-bridge', 'macarthur', 'rickenbacker-stub', 'port-blvd', 'i-395', 'i-95']);
 /** Lamp spacing along the road (m), the head's height over the road and the arm's reach in over it. */
 const LAMP_EVERY = 55;
 export const LAMP_HEIGHT = 12;
@@ -299,6 +301,7 @@ export function lamps(
     const q = stationAt(st, s);
     const ahead = stationAt(st, s + 1);
     if (!raised(m, q, ahead)) continue;
+    if (v.passage && m.crossing.id === 'south-miami-ave-bridge' && Math.abs(s - v.passage.centre) < m.crossing.bascule!.leafM) continue;
     const side = outerSide(q, siblings);
     if (!hasBarrier(v, side, s)) continue;
     const yaw = yawOf(q);
@@ -509,7 +512,10 @@ export function pierParts(m: MiamiCrossing, st: readonly Station[], lands: reado
     // At Low the closely paired piles read as a single bent, matching the
     // solid footprint. Keep separate piles at Medium and the existing LOD elsewhere.
     const box = spanAt(m, b.station!).girder === 'box';
-    if (box || (!fine && m.data.structures)) {
+    if (m.crossing.id === 'south-miami-ave-bridge') {
+      // Rectangular columns follow the entire footprint down to the bed.
+      parts.push(tint(place(column(rectPlan(b.sx, b.sz), y0, y1), b.x, 0, b.z, b.yaw), TONE.pier));
+    } else if (box || (!fine && m.data.structures)) {
       parts.push(tint(place(column(fine ? chamferPlan(b.sx, b.sz, COLUMN_CHAMFER) : rectPlan(b.sx, b.sz), y0, y1), b.x, 0, b.z, b.yaw), TONE.pier));
       if (compact(b.station!)) {
         parts.push(tint(boxPart({ x: b.x, y: y1 - 0.1, z: b.z, sx: b.sx + 0.2, sy: 0.6, sz: b.sz + 0.2, yaw: b.yaw }), TONE.cap));

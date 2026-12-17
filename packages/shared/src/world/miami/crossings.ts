@@ -1,5 +1,6 @@
 import { buildViaduct, viaductDepth, VIADUCT_STEP, type BarrierGap, type Viaduct } from '../../viaduct';
 import { FLOOR_DEPTH, WATER_LEVEL } from '../../water';
+import { southMiamiFenders, southMiamiKerbs, southMiamiPierClear } from './south-miami-avenue';
 import { navd88ToGameY } from './frame';
 export { crossingAxis, crossingLookup, deckNavd88At, loadCrossingProfiles, readCrossingProfiles, type CrossingProfiles } from './crossing-profiles';
 
@@ -462,6 +463,7 @@ export function miamiCrossings(data: CrossingsData): readonly MiamiCrossing[] {
       const peak = viaduct.points.reduce((k, p, j, points) => p.h > points[k]!.h ? j : k, 0);
       const centre = viaduct.s[peak]!;
       const leaf = crossing.bascule.leafM;
+      if (crossing.id === 'south-miami-ave-bridge') clear = [...clear, southMiamiPierClear(viaduct)];
       clear = [[Math.min(centre - leaf, ...clear.map(([a]) => a)), Math.max(centre + leaf, ...clear.map(([, b]) => b))]];
       viaduct.passage = { start: c.bridges[0]![0], end: c.bridges.at(-1)![1], centre, soffit: navd88ToGameY(c.soffitNavd88) };
     }
@@ -477,7 +479,12 @@ export function miamiCrossings(data: CrossingsData): readonly MiamiCrossing[] {
     const m = { crossing, data: c, viaduct, sections, piers: [] as number[], span };
     for (const section of sections) {
       const local = spanAt(m, (section.s0 + section.s1) / 2);
-      m.piers.push(...piersOf([section], local.spanM, clear));
+      const piers = piersOf([section], local.spanM, clear);
+      // Moving a bent away from the diagonal can stack it just 4–6 m
+      // from the next estimate. Keep one support there, clear of the cut.
+      if (crossing.id === 'south-miami-ave-bridge') {
+        m.piers.push(...piers.filter((s, k) => !k || s - piers[k - 1]! > local.spanM / 2));
+      } else m.piers.push(...piers);
     }
     made.push(m);
   }
@@ -487,7 +494,7 @@ export function miamiCrossings(data: CrossingsData): readonly MiamiCrossing[] {
 
 /** A static box: centre, full sizes (x along the road, y up, z across) and the plan heading of its x axis. */
 export interface CrossingBox {
-  kind: 'pier' | 'fill' | 'end';
+  kind: 'pier' | 'fill' | 'end' | 'fender' | 'island';
   x: number;
   y: number;
   z: number;
@@ -500,7 +507,7 @@ export interface CrossingBox {
   yaw: number;
   /** Rise per metre along +x (the box pitched to it, viaduct-physics runQuat); level when missing. */
   grade?: number;
-  /** Fill: ends that meet the next chord's box at a bend (1 start, 2 end), as ViaductCollider.joined. */
+  /** Fill and fenders: ends that meet the next chord's box at a bend (1 start, 2 end), as ViaductCollider.joined. */
   joined?: number;
 }
 
@@ -583,6 +590,8 @@ export function crossingBoxes(m: MiamiCrossing): readonly CrossingBox[] {
   if (known) return known;
   const v = m.viaduct;
   const out: CrossingBox[] = [];
+  // Both spans share the same fenders. Attach the pair once to the southbound road.
+  if (m.data.id === 's-miami-ave-nb') out.push(...southMiamiFenders(CROSSING_FOOT), ...southMiamiKerbs(v));
   for (const s of m.piers) {
     const p = crossingPose(v, s);
     const soffit = p.h - viaductDepth(v, s);

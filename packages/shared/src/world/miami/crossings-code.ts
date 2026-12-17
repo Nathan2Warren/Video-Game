@@ -9,3 +9,4 @@ export * from './coast-provide';
 export * from './harbour';
 export * from './marina';
 export * from './marina-data';
+export { southMiamiIsland } from './south-miami-avenue';
