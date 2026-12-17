@@ -274,6 +274,12 @@ describe("the kit's topples are what they were", () => {
     const eat = (s: string): void => {
       for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619) >>> 0;
     };
+    // Math.sin/cos differ in the last bit on ARM64 and x64. Round only the landing
+    // coordinates to a nanometre for the checksum, including landings through soft obstacles.
+    const coordinate = (metres: number) => Number(metres.toFixed(9));
+    const landing = (block: ToppleBlock, stop: number) => toppleLanding(block, stop).map(({ x, y, z, r }) => ({
+      x: coordinate(x), y: coordinate(y), z: coordinate(z), r,
+    }));
     let n = 0;
     for (const b of dest.buildings) {
       if (!b.plan.tower) continue;
@@ -285,13 +291,14 @@ describe("the kit's topples are what they were", () => {
           for (const o of obstacles) expect(o.outline).toBeUndefined();
           const r = toppleStop(block, obstacles);
           expect(toppleSpots(b, block, r.stop)).toEqual(toppleLanding(block, r.stop));
-          eat(JSON.stringify([b.id, storey, dir, r, owners, toppleLanding(block, r.stop), toppleField(block, r.stop), r.through.map((t) => toppleLanding(block, Math.min(r.stop, t.deg + 8)))]));
+          const through = r.through.map((t) => landing(block, Math.min(r.stop, t.deg + 8)));
+          eat(JSON.stringify([b.id, storey, dir, r, owners, landing(block, r.stop), toppleField(block, r.stop), through]));
           n++;
         }
       }
     }
-    // The same loop at commit 25248b3 (before polygon destruction): 72 falls, this checksum.
+    // The same loop at 5a117ff56 (parent of F6), with the same coordinate rounding on ARM64 and x64.
     expect(n).toBe(72);
-    expect(h).toBe(2250498857);
+    expect(h).toBe(1810760164);
   });
 });
