@@ -579,6 +579,99 @@ describe('hit by a car as drawn', () => {
     await initPhysics();
     physics = new PhysicsWorld(MAINLAND);
   });
+  it('transfers the visible pose once and carries opposite corner hits apart on raised roads', () => {
+    const r = new Ragdolls(physics, 3);
+    const car = { id: 5, x: spawn.x, y: 1.3, z: spawn.z + CHEETAH.halfLength + .15, yaw: 0, speed: 12 };
+    r.setCars([car]);
+    let samples = 0;
+    for (const sign of [-1, 1]) {
+      const { root, bones } = avatar();
+      const s = person({ x: spawn.x + sign * .78, y: 1.3, alive: false, instance: {
+        y: 1.3, yaw: 0, exit: .34,
+        pose: () => { samples++; bones.get('Pelvis')!.position.y = .57; },
+      } });
+      root.position.set(s.x, s.y, s.z);
+      // First seen with a rig already dead: the last frame was a seated instance.
+      expect(r.track('n' + sign, root, s, 1 / 60)).toBe('limp');
+      expect(at(bones.get('Pelvis')!).y).toBeCloseTo(1.87);
+      r.track('n' + sign, root, s, 1 / 60);
+    }
+    expect(samples).toBe(2);
+    r.step(1 / 60);
+    expect(r['cars'].get(5)!.body.translation().y).toBeCloseTo(1.3);
+    const [a, b] = r.bodies();
+    expect(a!.x).toBeLessThan(spawn.x - .78);
+    expect(b!.x).toBeGreaterThan(spawn.x + .78);
+    expect(a!.z).toBeLessThan(spawn.z);
+    r.dispose();
+  });
+
+  it('does not convert a quarter-second draw hitch into a high-speed bumper hit', () => {
+    const r = new Ragdolls(physics, 3);
+    const { root } = avatar();
+    const car = { id: 5, x: spawn.x, y: 1.3, z: spawn.z + 6, yaw: 0, speed: 11 };
+    r.setCars([car]);
+    run(r, root, person({ alive: false }), .1);
+    r.setCars([{ ...car, z: car.z - 2.75 }]);
+    r.step(.25);
+    const bumper = r['cars'].get(5)!.body;
+    expect(bumper.translation().z).toBeCloseTo(car.z - 2.75);
+    expect(Math.abs(bumper.linvel().z)).toBeLessThan(14);
+    r.dispose();
+  });
+
+  it('limits an overlapping bumper correction without flattening the tumble', () => {
+    const r = new Ragdolls(physics, 3);
+    const { root } = avatar();
+    run(r, root, person(), .1);
+    const car = { id: 5, x: spawn.x, z: spawn.z + CHEETAH.halfLength + .15, yaw: 0, speed: 11 };
+    r.setCars([car]);
+    run(r, root, person({ alive: false }), 1 / 60);
+    const bodies = r['people'].get('p7')!.limp!.bodies!;
+    // Reproduce the solver's depenetration spike after a missed frame.
+    for (const b of bodies) b.setLinvel({ x: 20, y: 15, z: -42 }, true);
+    r.step(1 / 60);
+    const hips = bodies[0]!.linvel(), chest = bodies[6]!.linvel();
+    expect(Math.abs((hips.x + chest.x) / 2)).toBeLessThan(5);
+    expect((hips.y + chest.y) / 2).toBeLessThan(5);
+    expect((hips.z + chest.z) / 2).toBeCloseTo(-13.65);
+    r.dispose();
+  });
+
+  it('finishes all four falls on a rising sidewalk within the three-body Low budget', () => {
+    const r = new Ragdolls({
+      lands: physics.lands,
+      forEachStaticNear: physics.forEachStaticNear.bind(physics),
+      hasCollider: physics.hasCollider.bind(physics),
+      roadAt: (_x, z) => z < spawn.z - 1 ? .2 : 0,
+    }, 3);
+    const car = { id: 5, x: spawn.x, z: spawn.z + CHEETAH.halfLength + .1, yaw: 0, speed: 10 };
+    r.setCars([car]);
+    const people = [-.8, -.35, .35, .8].map((dx, i) => {
+      const { root } = avatar();
+      const s = person({ id: 10 + i, x: spawn.x + dx });
+      r.track('n' + s.id, root, s, 1 / 60);
+      return { root, s: { ...s, alive: false } };
+    });
+    for (let frame = 0; frame < 75; frame++) {
+      r.step(1 / 60);
+      for (const { root, s } of people) r.track('n' + s.id, root, s, 1 / 60);
+      expect(r.active).toBeLessThanOrEqual(3);
+      r.setCars([]);
+    }
+    const first = r.bodies()[0]!;
+    expect(first.z).toBeLessThan(spawn.z - 1);
+    expect(first.y).toBeCloseTo(.2 + .16);
+    expect(r.active).toBe(3);
+    // The wheels catch up after the fourth person lands. Keep the three other falls live.
+    for (let i = 0; i < 3; i++) {
+      r.setCars([{ ...car, x: first.x, z: first.z + CHEETAH.halfLength - i * .16 }]);
+      r.step(1 / 60);
+    }
+    expect(r.bodies().map(b => b.simulating)).toEqual([false, true, true, true]);
+    r.dispose();
+  });
+
   /** How deep (m) any joint below the bonnet is inside a car's lower body (0 when clear of it). */
   function inside(bones: Map<string, THREE.Bone>, car: { x: number; z: number; yaw: number }): number {
     let worst = 0;

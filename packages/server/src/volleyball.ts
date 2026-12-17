@@ -51,6 +51,7 @@ import {
   ATHLETE_LOOKS,
   VOLLEY_BALL_RADIUS,
   VOLLEY_COURT,
+  type VolleyFrame,
   VOLLEY_PRIZE,
   VOLLEY_PRIZE_EFFORT,
   VOLLEY_STATE_TYPE,
@@ -77,6 +78,7 @@ import {
  * stand, how fast they're going, what they're doing and at what height, for a jump), and the prize is cash.
  */
 export interface VolleyHooks {
+  initial?(slot: number): { x: number; z: number };
   post(x: number, z: number, yaw: number, look: number, slot?: number): number;
   stage(id: number, x: number, z: number, yaw: number, speed: number, act: number, y: number): void;
   isAlive(id: number): boolean;
@@ -236,18 +238,26 @@ export class Volleyball {
     private sim: Simulation,
     private hooks: VolleyHooks,
     seed = 0x5eaba11,
+    readonly frame?: VolleyFrame,
   ) {
     this.rng = createRng(seed);
     this.athletes = [0, 1, 2, 3].map((slot) => {
-      const { x, z } = restSpot(slot);
+      const { x, z } = hooks.initial?.(slot) ?? restSpot(slot);
       const yaw = volleyYaw(x, z, C.x, C.z);
       return { id: hooks.post(x, z, yaw, ATHLETE_LOOKS[slot]!, slot), x, z, yaw, back: 0, hop: -1e9, blockAt: 0, down: 0, cheer: 0 };
     });
-    this.crowd = CROWD_SPOTS.map((s) => {
+    this.crowd = (frame ? [] : CROWD_SPOTS).map((s) => {
       const yaw = volleyYaw(s.x, s.z, C.x, s.z + (C.z - s.z) * 0.5);
       return { id: hooks.post(s.x, s.z, yaw, s.look), x: s.x, z: s.z, yaw, cheer: 0 };
     });
     this.prepare(0);
+  }
+
+  private player(id: number) {
+    const p = this.sim.players.get(id);
+    if (!p || !this.frame) return p;
+    return { ...this.frame.local(p.x, p.z), y: p.y - this.sim.physics.roadAt(p.x, p.z),
+      vehicle: p.vehicle, health: p.health, mode: p.mode ?? 0 };
   }
 
   slotOf(id: number): number {
@@ -272,10 +282,10 @@ export class Volleyball {
     this.tick = tick;
     const slot = this.slotOf(id);
     if (slot >= 0) return this.leave(slot);
-    const p = this.sim.players.get(id);
+    const p = this.player(id);
     if (!p || p.vehicle !== 0 || (p.health ?? 1) <= 0 || !atVolleyCourt(p.x, p.y, p.z, JOIN_MARGIN)) return;
     const half = courtSide(p.z);
-    const side = halfOf(half, this.swapped);
+    const side = halfOf(half, this.players.some(Boolean) && this.swapped);
     const preferred = 2 * side + (p.x >= C.x ? 1 : 0);
     const free = [preferred, preferred ^ 1, preferred ^ 2, preferred ^ 3].find((s) => this.players[s] === 0);
     if (free === undefined) return;
@@ -327,6 +337,7 @@ export class Volleyball {
     this.tick = tick;
     const slot = this.slotOf(id);
     if (slot < 0) return;
+    if (this.frame) yaw = this.frame.aim(yaw);
     const was = this.held.get(id) ?? false;
     const wasReload = this.reloadHeld.get(id) ?? false;
     this.held.set(id, fire);
@@ -353,7 +364,7 @@ export class Volleyball {
   /** A player's serve, Fire held for `samples` input samples. Off the service line it doesn't count (and isn't used up). */
   private serve(slot: number, samples: number, yaw: number): void {
     const id = this.players[slot]!;
-    const p = this.sim.players.get(id);
+    const p = this.player(id);
     this.charge.set(id, -1);
     if (!p || !canServe(slot, p.x, p.y, p.z, this.swapped)) {
       this.charge.delete(id);
@@ -365,7 +376,7 @@ export class Volleyball {
 
   private strike(slot: number, intent: Intent, lag: number, yaw: number): void {
     const id = this.players[slot]!;
-    const p = this.sim.players.get(id);
+    const p = this.player(id);
     const f = this.flight;
     if (!p || !f || this.phase !== VolleyPhase.Rally || this.tick < (this.cooldown.get(id) ?? 0)) return;
     const side = slotSide(slot);
@@ -385,7 +396,7 @@ export class Volleyball {
   /** Gets a side ready to serve: the partner who didn't serve last time it had the ball, a player before an athlete at first. */
   private prepare(side: number, keep = false): void {
     // A car knocked the net over mid-game: it's back up for the next serve.
-    this.sim.restoreKind(PropKind.VolleyNet);
+    if (!this.frame) this.sim.restoreKind(PropKind.VolleyNet);
     const last = this.lastServer[side]!;
     let server: number;
     if (keep && last >= 0) server = last;
@@ -630,7 +641,7 @@ export class Volleyball {
   private feetOf(slot: number): Feet | null {
     const id = this.players[slot]!;
     if (id) {
-      const p = this.sim.players.get(id);
+      const p = this.player(id);
       return p ? { x: p.x, y: p.y, z: p.z } : null;
     }
     const a = this.athletes[slot]!;
@@ -651,15 +662,20 @@ export class Volleyball {
     return r < poor ? Quality.Poor : r < poor + perfect ? Quality.Perfect : Quality.Good;
   }
 
-  step(tick: number): void {
+  step(tick: number, interrupted = false): void {
     this.tick = tick;
     // Players who died, got in a car or walked off the sand are out of the game. Note who's in the air, for blocks.
     for (let slot = 0; slot < 4; slot++) {
       const id = this.players[slot]!;
       if (!id) continue;
-      const p = this.sim.players.get(id);
+      const p = this.player(id);
       if (!p || p.vehicle !== 0 || (p.health ?? 1) <= 0 || !atVolleyCourt(p.x, p.y, p.z, LEAVE_MARGIN)) this.leave(slot);
       else if (isJumping(p)) this.airborne.set(id, tick);
+    }
+    // Miami's athletes are also locals. Hold the score and controls until the actual group returns.
+    if (interrupted) {
+      this.interrupt();
+      return;
     }
     // An athlete who was hurt leaves the court; another walks on from the sideline later.
     for (const [slot, a] of this.athletes.entries()) {
@@ -680,6 +696,15 @@ export class Volleyball {
     this.stepCrowd();
   }
 
+  private interrupt(): void {
+    this.phase = VolleyPhase.Interrupted;
+    this.flight = null;
+    this.windup = null;
+    this.pending.fill(null);
+    this.plans.fill(null);
+    this.charge.clear();
+  }
+
   private stepPlay(): void {
     const tick = this.tick;
     if (this.phase === VolleyPhase.Point || this.phase === VolleyPhase.Game) {
@@ -696,13 +721,7 @@ export class Volleyball {
     // A slot nobody can play stops the game until someone is back.
     const short = [0, 1, 2, 3].some((s) => !this.players[s] && !this.athletes[s]!.id);
     if (short) {
-      if (this.phase !== VolleyPhase.Interrupted) {
-        this.phase = VolleyPhase.Interrupted;
-        this.flight = null;
-        this.windup = null;
-        this.pending.fill(null);
-        this.plans.fill(null);
-      }
+      if (this.phase !== VolleyPhase.Interrupted) this.interrupt();
       return;
     }
     if (this.phase === VolleyPhase.Interrupted) return this.prepare(slotSide(this.server), true);
@@ -992,6 +1011,7 @@ export class Volleyball {
   state(): VolleyStateMessage {
     return {
       type: VOLLEY_STATE_TYPE,
+      ...(this.frame ? { court: this.frame.number } : {}),
       tick: this.tick,
       phase: this.phase,
       scores: [this.scores[0], this.scores[1]],
@@ -1023,7 +1043,7 @@ export class Volleyball {
   near(ids: Iterable<number>): number[] {
     const out: number[] = [];
     for (const id of ids) {
-      const p = this.sim.players.get(id);
+      const p = this.player(id);
       if (p && Math.hypot(p.x - C.x, p.z - C.z) <= VOLLEY_VIEW_RADIUS) out.push(id);
     }
     return out;

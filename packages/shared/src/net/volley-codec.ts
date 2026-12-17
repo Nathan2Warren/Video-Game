@@ -1,3 +1,4 @@
+import { LUMMUS_COURTS } from '../world/miami/lummus-courts';
 import { POINT_REASONS, SHOT_KINDS, type PointReason, type Quality, type ShotKind, type VolleyFlight } from '../leisure/volleyball';
 
 /** Wire body for the beach volleyball court's state. codec.ts owns the header and dispatches here. */
@@ -22,6 +23,9 @@ export interface VolleyShot extends VolleyFlight {
  */
 export interface VolleyStateMessage {
   type: typeof VOLLEY_STATE_TYPE;
+  /** One-based Lummus court, omitted on Harbor Key. Only the selected game owns the HUD. */
+  court?: number;
+  background?: boolean;
   tick: number;
   phase: VolleyPhase;
   scores: [number, number];
@@ -54,7 +58,7 @@ const FLIGHT = 2 + 4 + 1 + 7 * 4 + 1 + 1 + 1;
 const WINDUP = 1 + 4;
 const POINT = 2 + 1 + 1 + 1 + 1 + 3 * 4;
 const FINAL = 2 + 1 + 1 + 1 + 2;
-const FIXED = 4 + 1 + 2 + 8 + 8 + 1 + 4 + 1 + 1 + 1;
+const FIXED = 4 + 2 + 2 + 8 + 8 + 1 + 4 + 1 + 1 + 1;
 
 export function volleySize(m: VolleyStateMessage): number {
   return FIXED + (m.flight ? FLIGHT : 0) + (m.windup ? WINDUP : 0) + (m.point ? POINT : 0) + (m.final ? FINAL : 0);
@@ -65,6 +69,7 @@ const u8 = (v: number): number => Math.max(0, Math.min(0xff, Math.round(v)));
 export function writeVolley(m: VolleyStateMessage, view: DataView, start: number): void {
   let o = start;
   view.setUint32(o, m.tick >>> 0); o += 4;
+  view.setUint8(o++, (m.court ?? 0) | (m.background ? 128 : 0));
   view.setUint8(o++, m.phase);
   for (const s of m.scores) view.setUint8(o++, u8(s));
   for (const id of m.players) { view.setUint16(o, id); o += 2; }
@@ -111,6 +116,9 @@ export function readVolley(view: DataView, start: number, need: (bytes: number) 
   let o = start;
   need(FIXED);
   const tick = view.getUint32(o); o += 4;
+  const place = view.getUint8(o++);
+  const court = place & 127;
+  if (court > LUMMUS_COURTS.length || place === 128) throw new VolleyCodecError('bad volleyball court');
   const phase = view.getUint8(o++);
   if (phase > VolleyPhase.Interrupted) throw new VolleyCodecError('bad volleyball phase');
   const scores: [number, number] = [view.getUint8(o++), view.getUint8(o++)];
@@ -153,5 +161,5 @@ export function readVolley(view: DataView, start: number, need: (bytes: number) 
   if (flags & 8) {
     final = { serial: view.getUint16(o), winner: view.getUint8(o + 2) & 1, scores: [view.getUint8(o + 3), view.getUint8(o + 4)], prize: view.getUint16(o + 5) };
   }
-  return { type: VOLLEY_STATE_TYPE, tick, phase: phase as VolleyPhase, scores, players, athletes, server, swapped: (flags & 16) !== 0, until, hits, touches, flight, windup, point, final };
+  return { type: VOLLEY_STATE_TYPE, ...(court ? { court } : {}), ...(place & 128 ? { background: true } : {}), tick, phase: phase as VolleyPhase, scores, players, athletes, server, swapped: (flags & 16) !== 0, until, hits, touches, flight, windup, point, final };
 }

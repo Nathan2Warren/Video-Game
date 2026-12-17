@@ -87,6 +87,34 @@ describe('Miami crowd batches', () => {
     mesh.dispose();
   });
 
+  it.each(['rocketbox/male', 'rocketbox/female'])('passes the %s seat height and stride to a packed skeleton', rig => {
+    const mesh = new CrowdMesh(Uint8Array.from(gunzipSync(read('low'))).buffer, 1);
+    const model = new THREE.Group(), hips = new THREE.Group(), bone = new THREE.Bone();
+    hips.position.y = rig.endsWith('/male') ? .89518 : .92329;
+    hips.scale.setScalar(.01);
+    model.position.set(4676, 1.22, -9153);
+    model.rotation.y = 1.43;
+    model.add(hips);
+    hips.add(bone);
+    // Packed mesh coordinates have a different origin from the animation skeleton.
+    const skin = new THREE.SkinnedMesh();
+    skin.skeleton = new THREE.Skeleton([bone], [new THREE.Matrix4().makeTranslation(0, .05, -.12)]);
+    model.add(skin);
+    const { eat, jog } = mesh.batch.loops[rig]!;
+    const sample = (frame: number) => {
+      mesh.pose(model, frame);
+      return model.worldToLocal(bone.getWorldPosition(new THREE.Vector3()));
+    };
+    const seat = sample(eat!.first + 9.4);
+    expect(seat.y).toBeCloseTo(.57, 2);
+    expect(seat.z).toBeCloseTo(.035, 2);
+    const a = sample(jog!.first), b = sample(jog!.first + 1);
+    expect(a.y).toBeGreaterThan(.7);
+    expect(a.distanceTo(b)).toBeGreaterThan(.001);
+    expect(sample(jog!.first + .5).distanceTo(a.lerp(b, .5))).toBeLessThan(.001);
+    mesh.dispose();
+  });
+
   it('keeps the debug fan opt-in and bounded inside Miami', () => {
     for (const flag of [null, '', '0', '-1', '1.5', 'true']) expect(testCount(flag)).toBe(0);
     const c = camera();

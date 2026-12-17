@@ -116,6 +116,7 @@ import { LuceroCrowd } from './club-lucero';
 import { CampCrowd } from './pilar-camp-people';
 import { PilarMarch } from './pilar-march';
 import { Basketball } from './basketball';
+import { OceanDrive } from './ocean-drive';
 import { Volleyball } from './volleyball';
 import { SkatePark } from './skate-park';
 import { BeachClub } from './beach-club';
@@ -287,6 +288,7 @@ export class Room {
   readonly basketball: Basketball | null;
   /** Harbor Key's beach volleyball court, alongside it. */
   readonly volleyball: Volleyball | null;
+  readonly ocean: OceanDrive | null;
   /** The Beach Club's cast on its deck. */
   readonly beachClub: BeachClub | null;
   /** Harbor Key Skate Park's racked boards and bikes and its timed runs. */
@@ -913,6 +915,7 @@ export class Room {
           players: () => this.sim.players.values(),
         })
       : null;
+    this.ocean = this.mode === 'zombies' || this.mode === 'gungame' ? null : new OceanDrive(this.sim, this.peds, this.wallet, this.day);
     this.volleyball = this.basketball
       ? new Volleyball(this.sim, {
           post: (x, z, yaw, look, slot) => this.peds.postPartier(x, z, yaw, look, 0, slot === undefined ? undefined : `volleyball:${slot}`),
@@ -1153,6 +1156,7 @@ export class Room {
     this.casino.remove(id, this.tick);
     this.basketball?.remove(id);
     this.volleyball?.remove(id);
+    for (const game of this.ocean?.matches ?? []) game.remove(id);
     this.skatePark?.remove(id);
     for (const bank of this.banks) bank.remove(id, this.tick);
     this.truck?.remove(id);
@@ -1298,6 +1302,7 @@ export class Room {
     // Real Miami's colliders (and later its streets and people) exist only while a player is near it (miami-zone.ts).
     this.miami.update(this.zoneWatchers(true), this.zoneHolders());
     this.miamiBoats.step(this.miami.active);
+    this.ocean?.step(this.tick);
     this.districts.update(this.zoneWatchers());
     this.glass.now = this.tick;
     // An e2e server's scheduled blast (BLAST_AT): a rocket's worth of explosion, at nobody's hand.
@@ -1375,7 +1380,7 @@ export class Room {
         if (input.buttons & Buttons.Use && !dogUse && !this.fortGuns?.use(player.id, this.tick) && !this.towers.use(player.id) && !this.estates.use(player.id, this.tick) && !this.smuggling.use(player.id, this.tick)) {
           this.casino.use(player.id, this.tick);
           this.basketball?.use(player.id, this.tick);
-          this.volleyball?.use(player.id, this.tick);
+          (this.ocean?.selected(player.id) ?? this.volleyball)?.use(player.id, this.tick);
         }
         // On a court, Fire shoots (or hits) the ball, and Reload passes it (basketball) or plays it straight over (volleyball).
         const fire = (input.buttons & Buttons.Fire) !== 0;
@@ -1384,8 +1389,9 @@ export class Room {
           this.basketball!.fire(player.id, fire, this.tick);
           this.basketball!.passInput(player.id, (input.buttons & Buttons.Reload) !== 0, this.tick);
         }
-        const volleying = !!this.volleyball?.isPlaying(player.id);
-        if (volleying) this.volleyball!.input(player.id, fire, (input.buttons & Buttons.Reload) !== 0, input.yaw, input.view ?? 0, this.tick);
+        const game = this.ocean?.playing(player.id) ?? this.volleyball;
+        const volleying = !!game?.isPlaying(player.id);
+        if (volleying) game!.input(player.id, fire, (input.buttons & Buttons.Reload) !== 0, input.yaw, input.view ?? 0, this.tick);
         // Head under with breath left, Fire fires the speargun.
         const spearing = this.spearfish.input(player.id, input, fire, this.tick);
         // A rod out where they can fish: Fire casts and reels.
@@ -1457,6 +1463,7 @@ export class Room {
     this.casino.step(this.tick);
     this.basketball?.step(this.tick);
     this.volleyball?.step(this.tick);
+    this.ocean?.play(this.tick);
     this.beachClub?.step(this.tick);
     this.luceroCrowd.step(this.tick);
     this.campCrowd.step(this.tick);
@@ -1725,8 +1732,9 @@ export class Room {
   }
 
   private shoves(): void {
-    for (const p of this.sim.players.values()) {
+    for (const [id, p] of this.sim.players) {
       if (p.vehicle || p.down || isDead(p) || p.mode || isRiding(p)) continue;
+      if (this.ocean?.matches.size && this.ocean.playing(id)) continue;
       this.peds.shove(p.x, p.y, p.z, p.vx, p.vz, this.tick);
     }
   }

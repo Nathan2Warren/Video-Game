@@ -1,3 +1,4 @@
+import { isOceanPed, OCEAN_ID } from '@game/shared/ocean-ids';
 import { POPULATION, populationLimit } from './city-population';
 import {
   SearchHeap,
@@ -16,7 +17,6 @@ import {
   isDead,
   createRng,
   POLICE_LOOK,
-  BANK_PED_ID_BASE,
   PED_HEALTH,
   PERSON_RADIUS,
   RUNOVER_SPEED,
@@ -362,7 +362,7 @@ export class Pedestrians {
   ) {
     if (net.survival) this.survival = { slots: new WeakMap(), vacancies: new Map(), walkers: 0, islanders: 0 };
     this.nodes = net.nodes ?? buildSidewalks(sim.layout);
-    [this.idBase, this.idEnd] = net.ids ?? [PED_ID_BASE, BANK_PED_ID_BASE];
+    [this.idBase, this.idEnd] = net.ids ?? [PED_ID_BASE, OCEAN_ID];
     this.nextId = this.idBase;
     // People start in the city, not on the far islands' sidewalks (Isla Larga, 4.5 km out).
     this.homes = this.nodes.flatMap((n, i) => (onFarIsland(sim.layout, n.x, n.z) ? [] : [i]));
@@ -462,8 +462,8 @@ export class Pedestrians {
   }
 
   /** A partier at the Beach Club: posted like the staff, but they take fright and run (BeachClub moves them). Returns their id. */
-  postPartier(x: number, z: number, yaw: number, look: number, y: number, role?: string): number {
-    const id = this.post(x, z, yaw, look, y, 0, role);
+  postPartier(x: number, z: number, yaw: number, look: number, y: number, role?: string, fixedId = 0): number {
+    const id = this.post(x, z, yaw, look, y, fixedId, role);
     const p = this.peds.get(id);
     if (!p) return id;
     p.party = true;
@@ -1525,6 +1525,7 @@ export class Pedestrians {
     const out: PedSnapshot[] = [];
     for (const p of this.peds.values()) {
       const s: PedSnapshot = { id: p.id, x: p.x, y: p.y, z: p.z, yaw: p.yaw, health: p.health, running: p.health > 0 && !p.downUntil && !p.knockAt && p.speed > PED_WALK_SPEED * 1.5, look: p.look, down: p.health > 0 && p.downUntil > 0, cower: p.health > 0 && !p.downUntil && (p.cowerUntil ?? 0) > 0 };
+      if (isOceanPed(p.id)) s.serverHeight = true;
       if (p.act && p.health > 0 && !p.downUntil && !p.knockAt && !p.cowerUntil) s.act = p.act;
       out.push(s);
     }

@@ -84,6 +84,7 @@ export class CrowdMesh {
   private readonly state: THREE.InstancedBufferAttribute;
   private readonly palette: THREE.DataTexture;
   private readonly colours: Float32Array;
+  private readonly joints: Uint16Array;
   private readonly textures: THREE.DataTexture[];
   private readonly transform = new THREE.Matrix4();
   private readonly styles: (Dye | undefined)[] = [];
@@ -98,7 +99,8 @@ export class CrowdMesh {
       return view;
     };
     const slots = b.looks.length;
-    const matrices = lookup('joints', halves(b.joints * b.frames * 12), b.joints * 3, b.frames, true);
+    this.joints = halves(b.joints * b.frames * 12);
+    const matrices = lookup('joints', this.joints, b.joints * 3, b.frames, true);
     const indices = lookup('corners', halves(slots * b.triangles * 3), b.triangles * 3, slots, false, true);
     const records = lookup('vertices', halves(slots * b.vertices * 16), b.vertices * 4, slots);
     const atlas = lookup('atlas', new Uint8Array(buffer, offset), b.tile * b.columns, b.tile * 1.5 * Math.ceil(slots / b.columns), true);
@@ -117,6 +119,40 @@ export class CrowdMesh {
     this.mesh.count = 0;
     this.mesh.visible = false;
     this.mesh.boundingSphere = new THREE.Sphere();
+  }
+
+  /** Transfer the exact last instance pose once, when a person leaves the batch.
+   * The atlas holds three rows of jointWorld * inverseBind in Rocketbox bone order.
+   * Interpolate just as the shader does, undo the bind and recover local rotations.
+   * Keep authored bone lengths and scales, including on scans with extra end bones. */
+  pose(model: THREE.Object3D, frame: number): void {
+    const skin = model.getObjectByProperty('isSkinnedMesh', true) as THREE.SkinnedMesh | undefined;
+    if (!skin) return;
+    const { bones, boneInverses } = skin.skeleton;
+    const stride = this.batch.joints * 12;
+    const f = Math.floor(frame), t = frame - f;
+    const row = new THREE.Matrix4(), local = new THREE.Matrix4();
+    const xyz = new THREE.Vector3(), scale = new THREE.Vector3();
+    const half = THREE.DataUtils.fromHalfFloat;
+    model.updateWorldMatrix(true, true);
+    // Parents precede children. Never read a half-updated parent matrix.
+    for (let i = 0; i < Math.min(bones.length, this.batch.joints); i++) {
+      const bone = bones[i]!, start = f * stride + i * 12;
+      for (let j = 0; j < 12; j++) {
+        const at = start + j;
+        row.elements[(j % 4) * 4 + Math.floor(j / 4)] = THREE.MathUtils.lerp(half(this.joints[at]!), half(this.joints[at + stride]!), t);
+      }
+      local.copy(boneInverses[i]!).invert();
+      // Optimized scans have mesh-local quantization offsets baked into their inverse
+      // binds. The atlas was baked from the source skeleton, rooted at Bip01.
+      if (i === 0) local.setPosition(0, bone.parent!.position.y, 0);
+      local.premultiply(row).premultiply(model.matrixWorld);
+      local.premultiply(row.copy(bone.parent!.matrixWorld).invert());
+      local.decompose(xyz, bone.quaternion, scale);
+      bone.quaternion.normalize();
+      if (i === 0) bone.position.copy(xyz);
+      bone.updateWorldMatrix(false, false);
+    }
   }
 
   add(slot: number, frame: number, x: number, y: number, z: number, yaw: number, dye: Dye | undefined): void {

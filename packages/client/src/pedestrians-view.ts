@@ -377,7 +377,9 @@ export class PedestrianView {
     // The Brute wears civilian-37, a broad male scan already loaded on every tier.
     const body = look === ZOMBIE_BRUTE_LOOK ? 16 : isInfected(look) ? zombieBody(look) : -1;
     const outfit = this.infectedLife?.(id)?.convertedFrom ?? look;
-    const cast = isInfected(outfit)
+    // A staged diner or athlete keeps the same clothes and body when they leave the baked animation.
+    const oceanDye = this.miamiCrowd?.life?.dyes.get(id);
+    const cast = oceanDye && PED_CAST[outfit] ? PED_CAST[outfit]! : isInfected(outfit)
       ? body >= ZOMBIE_POLICE_BODY ? POLICE_CAST[(body - ZOMBIE_POLICE_BODY) % POLICE_CAST.length]! : streetCast(body, this.castSize)
       : isOfficer(outfit) ? officerCast(outfit) : isClubLook(outfit) ? clubCast(outfit) : isCampLook(outfit) ? streetCast(outfit - CAMP_LOOK, this.castSize) : protesterOf(outfit) >= 0 ? protesterCast(protesterOf(outfit)) : isMarchLook(outfit) ? marchCast(outfit, this.castSize) : (this.uniform?.(id) ?? streetCast(outfit, this.castSize));
     const view: View = { root, loco: null, look, loading: true, clips: cast.clips, casters: [] };
@@ -405,7 +407,8 @@ export class PedestrianView {
           }
           const swapped = !!donor && swapHead(model, donor);
           if (donor) releaseClone(donor);
-          if (street) this.style(id, model, cast.model, cast.clips === 'rocketbox/female', x, z, swapped, nativeCast);
+          if (oceanDye) dyeModel(model, cast.model, oceanDye);
+          else if (street) this.style(id, model, cast.model, cast.clips === 'rocketbox/female', x, z, swapped, nativeCast);
           castCharacterShadows(model, this.cardShadows);
           view.model = model;
           if (isInfected(look)) this.infectView(id, view, model, cast.model);
@@ -725,10 +728,11 @@ export class PedestrianView {
     for (const id of this.partiers) if (!this.seen.has(id)) this.partiers.delete(id);
     let crowd = 0;
     let others = 0;
+    let standby = 0;
     // The dance floor is the party: when the crowd's allowance runs short (a phone), the dancers are drawn first, and
     // in an outbreak the infected come ahead of everyone (drawRank).
     const ranked = peds
-      .map<{ p: PedSnapshot; d: number; score: number; priority: number; flexible: boolean; pose?: ReturnType<MiamiCrowd['pose']> }>((p) => {
+      .map<{ p: PedSnapshot; d: number; score: number; priority: number; flexible: boolean; staged?: boolean; pose?: ReturnType<MiamiCrowd['pose']> }>((p) => {
         const d = Math.hypot(p.x - this.camPos.x, p.z - this.camPos.z);
         return { p, d, score: drawRank(p, d), priority: 0, flexible: false };
       })
@@ -754,6 +758,17 @@ export class PedestrianView {
       // Ephue Bank's protesters are a crowd too: they take the crowd's allowance (unused out there), not the street's.
       .filter((e) => {
         const { p, d } = e;
+        if (batch?.staged(p)) {
+          // These rigs track movement and predict contact, but do no animation or drawing
+          // until hit. Keep them inside the existing party budget, even on a packed terrace.
+          if (!this.ragdolls || crowd >= this.crowdLimit) return false;
+          const predicting = this.views.has(p.id) && this.ragdolls.mode(`n${p.id}`) !== 'anim';
+          if (!predicting && (standby >= Math.min(this.limit, 12) || !batch.prepareImpact(p.id, d, this.views.has(p.id)))) return false;
+          e.staged = true;
+          standby++;
+          crowd++;
+          return true;
+        }
         const party = this.partiers.has(p.id) || protesterOf(p.look) >= 0;
         const room = party ? crowd < this.crowdLimit : others < this.limit;
         if (batch && e.flexible) {
@@ -799,7 +814,7 @@ export class PedestrianView {
     }
     this.marchers?.begin();
     let pending = 0;
-    for (const { p, pose } of near) {
+    for (const { p, pose, staged } of near) {
       let view = this.views.get(p.id) ?? this.create(p.id, p.look, p.x, p.z);
       if (isInfected(p.look) && !isInfected(view.look)) view = this.turn(p.id, view, p.look);
       // Keep drawing the same instance until both the skin and its optional clip are resident.
@@ -807,10 +822,17 @@ export class PedestrianView {
         if (p.act && !view.loco.hasParty) this.addParty(view);
         if (p.cower && !view.loco.hasHostage) this.addHostage(view);
       }
+      const previous = batch?.life?.drawn.get(p.id);
+      if (!staged && previous && view.loading && !view.model) {
+        view.root.visible = false;
+        batch!.retain(p.id);
+        pending++;
+        continue;
+      }
       // A newly hit instance also stays present while its reaction rig is loading.
       const waiting = pose ? !view.loco?.hasCrowdClip(pose.clip) && pose
         : view.loading && !view.model && !isInfected(p.look) && batch?.pose(p.id);
-      if (waiting) {
+      if (!staged && waiting) {
         view.root.visible = false;
         batch!.draw(p, waiting);
         pending++;
@@ -828,9 +850,24 @@ export class PedestrianView {
       const key = `n${p.id}`;
       const down = p.down && !this.grabbed.get(p.id)?.holding;
       const tug = view.biteTug && tick <= view.biteTug.until ? view.biteTug.launch : null;
+      const instance = previous && batch ? {
+        y: previous.y, yaw: previous.yaw, exit: staged ? 0 : previous.act === 'eat' ? .34 : .16,
+        pose: (model: THREE.Object3D) => {
+          batch.poseForImpact(model, previous.frame);
+          view.loco?.resync();
+        },
+      } : undefined;
       const mode = this.ragdolls
-        ? this.ragdolls.track(key, view.root, { id: p.id, x: p.x, y: p.y, z: p.z, yaw: p.yaw, alive: p.health > 0, down, tick, launch: down ? (this.launch?.(p.id, p.x, p.z) ?? tug) : null }, dt, () => view.loco?.getUp() ?? null)
+        ? this.ragdolls.track(key, view.root, { id: p.id, x: p.x, y: p.y, z: p.z, yaw: p.yaw, alive: p.health > 0, down, tick, instance, launch: down ? (this.launch?.(p.id, p.x, p.z) ?? tug) : null }, dt, () => view.loco?.getUp() ?? null)
         : p.health <= 0 ? 'limp' : 'anim';
+      if (staged) {
+        if (mode === 'anim' || !batch!.reserve()) {
+          view.root.visible = false;
+          pending++;
+          continue;
+        }
+        batch!.life!.replace(p.id);
+      }
       this.reactions?.beforeClips(key, mode);
       const role = isInfected(p.look) ? this.roles.get(p.id) : undefined;
       if (!p.crawl) view.calfCuts = false;

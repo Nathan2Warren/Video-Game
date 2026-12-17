@@ -195,6 +195,23 @@ export class VolleyView {
     this.group.add(this.puff);
   }
 
+  private readonly adjacent: THREE.Mesh[] = [];
+
+  showAdjacent(each: (draw: (at: { x: number; y: number; z: number }) => void) => void): void {
+    let count = 0;
+    each(at => {
+      let ball = this.adjacent[count++];
+      if (!ball) {
+        ball = this.ball.clone();
+        this.adjacent.push(ball);
+        this.group.add(ball);
+      }
+      ball.visible = true;
+      ball.position.copy(at);
+    });
+    for (let i = count; i < this.adjacent.length; i++) this.adjacent[i]!.visible = false;
+  }
+
   /** Shows the timing ring at (x, z), `left` ticks before the press (it closes on the disc at 0), or hides it. */
   setCue(cue: { x: number; z: number; left: number; near: boolean } | null): void {
     this.cue.visible = !!cue;
@@ -209,8 +226,8 @@ export class VolleyView {
   }
 
   /** Kicks up sand at (x, z). */
-  kick(x: number, z: number, size: number): void {
-    this.puff.position.set(x, C.y + 0.02, z);
+  kick(x: number, z: number, size: number, ground = 0): void {
+    this.puff.position.set(x, ground + 0.02, z);
     this.puff.scale.setScalar(size);
     this.puffAge = 0;
     this.puff.visible = true;

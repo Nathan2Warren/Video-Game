@@ -1,6 +1,6 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import * as THREE from 'three/webgpu';
-import { Axle, axlesCrossed, beachSlabs, BLAST_RADIUS, BODY_BUMP_MIN_SPEED, CHEETAH, KNOCKDOWN_TICKS, THROW_LIE_TICKS, TICK_DT, WATER_LEVEL, type PhysicsWorld } from '@game/shared';
+import { Axle, axlesCrossed, beachSlabs, BLAST_RADIUS, BODY_BUMP_MIN_SPEED, CAR_THROW_SIDE, CHEETAH, KNOCKDOWN_TICKS, THROW_LIE_TICKS, TICK_DT, WATER_LEVEL, type PhysicsWorld } from '@game/shared';
 import { buildRig, GROUP, groups, type Rig } from './rig';
 import { CAUSE_WINDOW, carContact, carDistance, chooseImpact, contactPoint, SHOT_WINDOW, shotPush, standClear, type BlastRecord, type CarPoseLite, type Impact, type ShotRecord } from './impact';
 
@@ -130,6 +130,14 @@ export interface PersonState {
    * they get up where the server has them.
    */
   launch?: Launch | null;
+  /** Last visible instance. Only sample the skeleton on contact or on leaving its loop. */
+  instance?: {
+    pose(model: THREE.Object3D): void;
+    yaw: number;
+    y: number;
+    /** Zero while the batch still draws them. Otherwise blend into locomotion over this many seconds. */
+    exit: number;
+  } | undefined;
 }
 
 /**
@@ -172,6 +180,10 @@ interface Limp {
   listenForContact?: boolean;
   /** Null once frozen: the pose stays, the bodies are gone. */
   bodies: RAPIER.RigidBody[] | null;
+  /** A car can hit a whole table in one frame. Keep an evicted body's momentum
+   * until it lands, without allocating more physics bodies on Low. */
+  carHit?: { x: number; z: number; speed: number } | undefined;
+  coast?: THREE.Vector3 | undefined;
   /** Each part's bone world scale, kept from when it went limp. */
   scales: THREE.Vector3[];
   /** Last body poses (world). */
@@ -317,7 +329,7 @@ export class Ragdolls {
   /** Ragdolls created since start, for tests. */
   spawned = 0;
 
-  constructor(private source: Pick<PhysicsWorld, 'lands' | 'forEachStaticNear' | 'hasCollider'>, private maxActive: number) {
+  constructor(private source: Pick<PhysicsWorld, 'lands' | 'forEachStaticNear' | 'hasCollider'> & Partial<Pick<PhysicsWorld, 'roadAt'>>, private maxActive: number) {
     this.world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
     this.world.timestep = RAGDOLL_STEP;
     this.warm();
@@ -395,6 +407,7 @@ export class Ragdolls {
       const dir = tmp.v.set(s.to[0] - s.from[0], s.to[1] - s.from[1], s.to[2] - s.from[2]).normalize();
       const bodies = p.limp.bodies!;
       loosen(bodies);
+      p.limp.carHit = undefined;
       p.limp.still = Math.min(p.limp.still, SETTLE_AFTER - 0.6);
       p.limp.asleep = 0;
       const body = nearestBody(bodies, s.to[0], s.to[1], s.to[2]);
@@ -429,6 +442,7 @@ export class Ragdolls {
       loosen(bodies);
       p.limp.still = 0;
       p.limp.asleep = 0;
+      p.limp.carHit = undefined;
       applyImpact(bodies, { kind: 'blast', x: b.x, y: b.y, z: b.z, strength }, p.key);
     }
   }
@@ -455,16 +469,18 @@ export class Ragdolls {
       this.staticClock = STATIC_REFRESH;
       this.refreshStatics(active);
     }
-    this.syncCars(active);
     this.accumulator += dt;
     const steps = Math.min(MAX_STEPS, Math.floor(this.accumulator / RAGDOLL_STEP));
     this.accumulator -= steps * RAGDOLL_STEP;
     if (this.accumulator > RAGDOLL_STEP) this.accumulator = 0;
+    if (steps) this.syncCars(active, steps * RAGDOLL_STEP);
     for (let k = 0; k < steps; k++) {
       const a = (k + 1) / steps;
       for (const c of this.cars.values()) {
         const yaw = c.from.yaw + Math.atan2(Math.sin(c.to.yaw - c.from.yaw), Math.cos(c.to.yaw - c.from.yaw)) * a;
-        c.body.setNextKinematicTranslation({ x: c.from.x + (c.to.x - c.from.x) * a, y: 0, z: c.from.z + (c.to.z - c.from.z) * a });
+        // Keep the bumper, bonnet and wheels on the same raised road as the rendered car.
+        const y = THREE.MathUtils.lerp(c.from.y ?? 0, c.to.y ?? 0, a);
+        c.body.setNextKinematicTranslation({ x: c.from.x + (c.to.x - c.from.x) * a, y, z: c.from.z + (c.to.z - c.from.z) * a });
         c.body.setNextKinematicRotation(yawQuat(yaw));
       }
       for (const p of active) {
@@ -475,6 +491,10 @@ export class Ragdolls {
         if (p.grip) this.pin(p, p.grip, a, (k + 1) * RAGDOLL_STEP);
       }
       this.world.step();
+      for (const p of active) {
+        const limp = p.limp!;
+        if (limp.carHit && limp.age < 1) limitCarImpulse(limp.bodies!, limp.carHit);
+      }
       if (this.onBodyContact) for (const p of active) {
         const limp = p.limp!;
         if (!limp.listenForContact) continue;
@@ -575,7 +595,8 @@ export class Ragdolls {
       if (this.clock - p.predicted < CONFIRM_SECONDS) falls = true;
       else p.predicted = null;
     }
-    const wasUp = p.alive && !p.down;
+    const sample = !p.limp && !p.blend && p.rig ? s.instance : undefined;
+    const wasUp = (p.alive && !p.down) || !!sample;
     // A fast car touching them as drawn: down now, at its bumper, not when the server's word catches up.
     let predicted: Impact | null = null;
     if (!falls && wasUp && !fresh && p.rig && !rigNew && s.alive && !s.launch) {
@@ -601,7 +622,7 @@ export class Ragdolls {
     const eject = !!s.launch?.eject;
     p.ejecting = eject && s.down;
     if (falls && wasUp && (!fresh || eject) && s.launch) struck = { kind: 'none' };
-    else if (falls && wasUp && !fresh) {
+    else if (falls && wasUp && (!fresh || sample)) {
       struck = predicted ?? this.cause(s);
       if (struck.kind === 'car' && struck.car !== undefined) this.onCarHit?.(struck.car, s.x, s.z, Math.hypot(struck.vx, struck.vz));
     }
@@ -629,11 +650,25 @@ export class Ragdolls {
       return p.mode;
     }
 
+    if (sample && (falls || sample.exit)) {
+      // Start at the actual seat/stride height even if the remote terrain tile loaded late.
+      root.rotation.set(0, sample.yaw, 0);
+      root.position.y = sample.y;
+      sample.pose(p.rig.model);
+      if (falls) s = { ...s, y: sample.y, yaw: sample.yaw };
+      else {
+        root.updateWorldMatrix(true, true);
+        const from = p.rig.parts.map(({ bone }) => ({ p: bone.getWorldPosition(new THREE.Vector3()), q: bone.getWorldQuaternion(new THREE.Quaternion()) }));
+        p.blend = { from, offX: 0, offZ: 0, t: 0, into: sample.exit, total: sample.exit };
+        root.rotation.set(0, s.yaw, 0);
+        root.position.y = s.y;
+      }
+    }
     if (!s.down || s.patient) p.risen = false;
     if (falls && !p.limp && !(p.risen && s.alive)) {
       if (launching) {
         // Standing this frame (above).
-      } else if ((!fresh && !rigNew) || (eject && wasUp)) {
+      } else if (sample || (!fresh && !rigNew) || (eject && wasUp)) {
         const launch: Launch | null = wasUp && s.launch ? s.launch : null;
         this.goLimp(p, s, wasUp || p.blend ? (struck ?? this.cause(s)) : { kind: 'none' }, false, launch);
       } else {
@@ -656,6 +691,7 @@ export class Ragdolls {
     if (p.limp) {
       p.mode = 'limp';
       const limp = p.limp;
+      if (limp.coast) coastToGround(limp, limp.coast, dt, this.source);
       limp.stopped = Math.hypot(p.vx, p.vz) < STOPPED_SPEED ? limp.stopped + dt : 0;
       if (s.patient) limp.shove = null;
       if (limp.shove && limp.bodies) {
@@ -857,10 +893,18 @@ export class Ragdolls {
     const rig = p.rig!;
     p.blend = null;
     // Hit by a car we can see: start at its bumper (or side), out of its body, and let the body meet it at once.
+    let sideX = 0, sideZ = 0;
     let carNow = impact.kind !== 'car';
     if (impact.kind === 'car' && impact.car !== undefined) {
       const car = this.carList.find((c) => c.id === impact.car);
       if (car) {
+        // Match the server's corner throws. People on opposite edges peel off
+        // opposite sides, even when a fatal hit has no subsequent slide snapshots.
+        const rx = Math.cos(car.yaw), rz = -Math.sin(car.yaw);
+        const across = ((s.x - car.x) * rx + (s.z - car.z) * rz) / CHEETAH.halfWidth;
+        const side = THREE.MathUtils.clamp(across, -1, 1) * CAR_THROW_SIDE * Math.abs(car.speed);
+        sideX = rx * side;
+        sideZ = rz * side;
         const at = contactPoint(car, s.x, s.z);
         s = { ...s, x: at.x, z: at.z };
         carNow = true;
@@ -888,6 +932,10 @@ export class Ragdolls {
     }
     const limp: Limp = { bodies: null, scales, poses, age: lying ? 1 : 0, still: 0, asleep: 0, stopped: 0, rootY: s.y, rootYaw: s.yaw, dirty: true, groupsOn: false, shove: !lying && !launch && impact.kind === 'none' && s.alive ? { t: 0, x: s.x, z: s.z } : null, follow: s.alive && (!!launch || impact.kind === 'car' || impact.kind === 'blast'), squash: null };
     // Car, splat and crush already own their impact audio. Never replay a cached fall.
+    if (impact.kind === 'car') {
+      const speed = Math.hypot(impact.vx, impact.vz);
+      if (speed) limp.carHit = { x: impact.vx / speed, z: impact.vz / speed, speed };
+    }
     limp.listenForContact = !!this.onBodyContact && !lying && !['car', 'splat', 'crush'].includes(impact.kind);
     p.limp = limp;
     this.makeRoom();
@@ -900,7 +948,7 @@ export class Ragdolls {
       p.vx = launch.vx;
       p.vz = launch.vz;
     }
-    const inherit = lying ? { x: 0, z: 0 } : { x: p.vx, z: p.vz };
+    const inherit = lying ? { x: 0, z: 0 } : { x: p.vx + sideX, z: p.vz + sideZ };
     const lift = launch ? (launch.vy ?? BAIL_LIFT) : 0;
     for (const b of limp.bodies) b.setLinvel({ x: inherit.x, y: lift, z: inherit.z }, true);
     // Out through the windscreen: the head and shoulders lead and the legs trail out of the footwell, so the body goes
@@ -1189,6 +1237,7 @@ export class Ragdolls {
     if (!limp || !p.rig) return false;
     if (limp.bodies) return true;
     this.makeRoom();
+    limp.coast = undefined;
     limp.bodies = this.createBodies(p.rig, limp.poses);
     cutBodies(p);
     limp.groupsOn = true;
@@ -1199,7 +1248,14 @@ export class Ragdolls {
   /** Freezes the oldest simulating bodies to stay within the budget. */
   private makeRoom(): void {
     const active = [...this.people.values()].filter((p) => p.limp?.bodies).sort((a, b) => b.limp!.age - a.limp!.age);
-    while (active.length >= this.maxActive) this.dropBodies(active.shift()!);
+    while (active.length >= this.maxActive) {
+      const oldest = active.shift()!, limp = oldest.limp!;
+      if (limp.carHit && limp.poses[0]!.p.y > limp.rootY + .3) {
+        const v = limp.bodies![0]!.linvel();
+        limp.coast = new THREE.Vector3(v.x, v.y, v.z).clampLength(0, 16);
+      }
+      this.dropBodies(oldest);
+    }
   }
 
   private createBodies(rig: Rig, poses: Pose[]): RAPIER.RigidBody[] {
@@ -1288,23 +1344,31 @@ export class Ragdolls {
     for (const p of active) this.copyStatics(p.limp!.poses[0]!.p.x, p.limp!.poses[0]!.p.z);
   }
 
-  private syncCars(active: Person[]): void {
+  private syncCars(active: Person[], seconds: number): void {
     const near = new Set<number>();
     for (const c of this.carList) {
       if (!active.some((p) => Math.hypot(p.limp!.poses[0]!.p.x - c.x, p.limp!.poses[0]!.p.z - c.z) < CAR_RANGE)) continue;
       near.add(c.id);
       const known = this.cars.get(c.id);
       if (known) {
-        // A jump (respawn, teleport) moves the box without sweeping bodies along.
-        if (Math.hypot(known.from.x - c.x, known.from.z - c.z) > 4) {
-          known.body.setTranslation({ x: c.x, y: 0, z: c.z }, true);
+        // A hitch can advance the drawn car by several metres while the solver
+        // only gets four substeps. Skip the missed distance, or the kinematic
+        // bumper imparts several times the car's actual speed. Allow for drift.
+        const from = known.from;
+        const dx = from.x - c.x, dy = (from.y ?? 0) - (c.y ?? 0), dz = from.z - c.z;
+        const distance = Math.hypot(dx, dy, dz);
+        const sweep = (Math.max(Math.abs(from.speed), Math.abs(c.speed)) + 2) * seconds;
+        if (distance > sweep || distance > 4) {
+          const k = distance > 4 ? 0 : sweep / distance;
+          const start = { x: c.x + dx * k, y: (c.y ?? 0) + dy * k, z: c.z + dz * k };
+          known.body.setTranslation(start, true);
           known.body.setRotation(yawQuat(c.yaw), true);
-          known.from = { ...c };
+          known.from = { ...c, ...start };
         }
         known.to = { ...c };
         continue;
       }
-      const body = this.world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(c.x, 0, c.z).setRotation(yawQuat(c.yaw)));
+      const body = this.world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(c.x, c.y ?? 0, c.z).setRotation(yawQuat(c.yaw)));
       const g = (GROUP.car << 16) | GROUP.torso | GROUP.arm | GROUP.leg;
       // Body below the beltline, its floor high enough for a body lying in the road to pass under between the wheels,
       // then the low cabin (a supercar is about 1.2 m tall).
@@ -1337,7 +1401,13 @@ export class Ragdolls {
    */
   private underCars(): void {
     const lying: Person[] = [];
-    for (const p of this.people.values()) if (p.limp && p.mode === 'limp') lying.push(p);
+    // A wheel crossing the fourth person at a table must not evict another
+    // moving body or restart a frozen pose already wedged under the car.
+    let spare = this.maxActive;
+    for (const p of this.people.values()) {
+      if (p.limp?.bodies) spare--;
+      if (p.limp && p.mode === 'limp') lying.push(p);
+    }
     if (lying.length) {
       for (const c of this.carList) {
         const pace = Math.abs(c.speed);
@@ -1346,7 +1416,8 @@ export class Ragdolls {
         for (const p of lying) {
           const at = p.limp!.poses[0]!.p;
           if (Math.abs(at.x - c.x) > CHEETAH.halfLength + 2 || Math.abs(at.z - c.z) > CHEETAH.halfLength + 2) continue;
-          if (carDistance(c, at.x, at.z) < 0.6 && !p.limp!.bodies && this.thaw(p)) {
+          if (spare > 0 && !p.limp!.bodies && !p.limp!.coast && carDistance(c, at.x, at.z) < 0.6 && this.thaw(p)) {
+            spare--;
             loosen(p.limp!.bodies!);
             p.limp!.still = 0;
             p.limp!.asleep = 0;
@@ -1365,6 +1436,54 @@ export class Ragdolls {
     for (const c of this.cars.values()) this.world.removeRigidBody(c.body);
     this.cars.clear();
   }
+}
+
+// Even a bounded sweep can start inside the body after a dropped frame. Remove
+// excess translation from the whole skeleton, preserving the limbs' relative
+// velocities and rotation. Use the trunk, so a flailing hand never steers a fall.
+function limitCarImpulse(bodies: RAPIER.RigidBody[], hit: NonNullable<Limp['carHit']>): void {
+  const hips = bodies[0]!.linvel(), chest = bodies[6]!.linvel();
+  const vx = (hips.x + chest.x) / 2, vz = (hips.z + chest.z) / 2;
+  const excess = (v: number, max: number) => v - THREE.MathUtils.clamp(v, -max, max);
+  const along = excess(vx * hit.x + vz * hit.z, hit.speed * 1.15 + 1);
+  const side = excess(vx * hit.z - vz * hit.x, hit.speed * CAR_THROW_SIDE + 1.5);
+  const lift = Math.max(0, (hips.y + chest.y) / 2 - Math.min(5.5, hit.speed * .32 + 1));
+  if (!along && !side && !lift) return;
+  for (const b of bodies) {
+    const v = b.linvel();
+    v.x -= along * hit.x + side * hit.z;
+    v.y -= lift;
+    v.z -= along * hit.z - side * hit.x;
+    b.setLinvel(v, true);
+  }
+}
+
+// The small-tier overflow case only. Finish the arc as a single pose, rolling the
+// trunk flat as it lands. No joints or colliders and no per-frame allocations.
+function coastToGround(limp: Limp, v: THREE.Vector3, dt: number, ground: Partial<Pick<PhysicsWorld, 'roadAt'>>): void {
+  const origin = tmp.p.copy(limp.poses[0]!.p);
+  const up = tmp.v.subVectors(limp.poses[7]!.p, origin).normalize();
+  const flat = tmp.w.set(up.x, 0, up.z);
+  if (flat.lengthSq() < .01) flat.set(-v.x, 0, -v.z);
+  const next = tmp.s.copy(origin).addScaledVector(v, dt);
+  next.y -= 4.905 * dt * dt;
+  v.y -= 9.81 * dt;
+  // The sidewalk can rise between the chair and the landing. Only sample
+  // near touchdown and stay on the current level under bridges or on roofs.
+  if (v.y < 0 && next.y <= limp.rootY + .8) {
+    const y = ground.roadAt?.(next.x, next.z, limp.rootY) ?? limp.rootY;
+    const floor = (Math.abs(y - limp.rootY) < .6 ? y : limp.rootY) + .16;
+    if (next.y <= floor) {
+      next.y = floor;
+      limp.coast = undefined;
+    }
+  }
+  tmp.q.identity().slerp(tmp.q2.setFromUnitVectors(up, flat.normalize()), limp.coast ? 1 - Math.exp(-8 * dt) : 1);
+  for (const pose of limp.poses) {
+    pose.p.sub(origin).applyQuaternion(tmp.q).add(next);
+    pose.q.premultiply(tmp.q);
+  }
+  limp.dirty = true;
 }
 
 function personId(p: Person): number {

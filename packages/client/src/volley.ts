@@ -17,6 +17,7 @@ import {
   tickAtHeight,
   VOLLEY_BALL_RADIUS,
   VOLLEY_COURT as C,
+  VolleyFrame,
   VOLLEY_TEAMS,
   VolleyPhase,
   type ShotKind,
@@ -43,7 +44,7 @@ export function volleyPrompt(s: VolleyStateMessage | null, me: number, x: number
   if (s.players.includes(me as never)) {
     return `${control('fire', touch, 'HIT')}: bump, set, spike · ${control('reload', touch, 'OVER')}: straight over · ${control('jump', touch)} at the net: block · aim with the camera · ${control('leave', touch, 'LEAVE')} to stop`;
   }
-  if (!atVolleyCourt(x, y, z, JOIN_MARGIN) || !s.players.includes(0 as never)) return null;
+  if (s.phase === VolleyPhase.Interrupted || !atVolleyCourt(x, y, z, JOIN_MARGIN) || !s.players.includes(0 as never)) return null;
   return `${pressHint('use', touch, 'PLAY')} to play beach volleyball`;
 }
 
@@ -330,7 +331,8 @@ export class Volley {
 
   constructor(
     private readonly touch: boolean,
-    private readonly sound: VolleySoundHook,
+    private readonly playSound: VolleySoundHook,
+    private readonly ground: (x: number, z: number) => number = () => 0,
   ) {
     this.style.textContent = CSS;
     this.root.className = 'vb';
@@ -391,11 +393,66 @@ export class Volley {
     document.body.append(this.root);
   }
 
+  private beach?: VolleyFrame | undefined;
+  private readonly other = new Map<number, { state: VolleyStateMessage; frame: VolleyFrame }>();
+
+  get centre() { return this.beach?.court ?? C; }
+
+  sand(x: number, z: number): number {
+    return this.beach ? this.ground(x, z) : C.y;
+  }
+
+  world(at: { x: number; y: number; z: number }, frame = this.beach) {
+    if (!frame) return at;
+    const p = frame.world(at);
+    return { ...p, y: at.y + this.ground(p.x, p.z) };
+  }
+
+  private sound(kind: VolleySoundKind, at: { x: number; y: number; z: number }) {
+    this.playSound(kind, this.world(at));
+  }
+
+  private reset(): void {
+    this.latest = this.previous = this.current = null;
+    this.pointSerial = this.heard = this.landed = this.called = -1;
+    this.toastUntil = this.bannerUntil = this.callUntil = this.held = 0;
+    this.queue.length = 0;
+    this.beach = undefined;
+  }
+
+  /** A match can end when everyone leaves or an athlete is hit. Don't keep a stale HUD or ball. */
+  expire(tick: number): void {
+    if (this.latest?.court && tick - this.latest.tick > 15) this.reset();
+    for (const [id, other] of this.other) if (tick - other.state.tick > 15) this.other.delete(id);
+  }
+
+  /** Only one scoreboard. Adjacent live courts still show their own ball. */
+  sideBalls(tick: number, poseOf: (id: number) => Pose | null, draw: (p: { x: number; y: number; z: number }) => void): void {
+    for (const { state: s, frame } of this.other.values()) {
+      if (s.phase === VolleyPhase.Rally && s.flight) draw(this.world(sampleFlight(s.flight, tick), frame));
+      else if (s.phase === VolleyPhase.Serve) {
+        const pose = poseOf(s.players[s.server]! || s.athletes[s.server]!);
+        if (pose) draw(servingBall(pose, 0));
+      } else if (s.point && s.phase !== VolleyPhase.Interrupted) draw(this.world(s.point, frame));
+    }
+  }
+
   /** A court state from the server. */
   update(state: VolleyStateMessage, me: number): void {
+    if (state.court && state.background) {
+      const frame = this.other.get(state.court)?.frame ?? new VolleyFrame(state.court);
+      this.other.set(state.court, { frame, state });
+      return;
+    }
+    if (this.latest?.court !== state.court) {
+      this.reset();
+      if (state.court) this.beach = new VolleyFrame(state.court);
+    }
+    if (state.court) this.other.delete(state.court);
     const prev = this.latest;
     this.queue.push(...volleyNews(prev, state, me));
     this.latest = state;
+    if (state.phase === VolleyPhase.Interrupted) this.previous = this.current = null;
     if (state.flight && state.flight.serial !== this.current?.serial) {
       this.previous = this.current;
       this.current = state.flight;
@@ -510,7 +567,7 @@ export class Volley {
         }
       }
       const b = sampleFlight(f, renderTick);
-      return { x: b.x, y: b.y, z: b.z, spin: (renderTick - f.tick) * (f.kind === 'spike' ? 0.8 : 0.35) };
+      return { ...this.world(b), spin: (renderTick - f.tick) * (f.kind === 'spike' ? 0.8 : 0.35) };
     }
     if (pointed && s.point) {
       // Where the rally ended, dropping to the sand (off the net tape, or already down).
@@ -522,7 +579,7 @@ export class Volley {
         this.sound('land', { x: p.x, y, z: p.z });
         this.puffs.push({ x: p.x, z: p.z, size: 0.6 });
       }
-      return { x: p.x, y, z: p.z, spin: 0 };
+      return { ...this.world({ x: p.x, y, z: p.z }), spin: 0 };
     }
     // The serve hasn't reached our drawn time yet: still in the server's hands (tossed up as ours charges).
     const c = this.current;
@@ -550,18 +607,26 @@ export class Volley {
     const slot = s.players.indexOf(me as never);
     const f = this.flightAt(renderTick);
     if (slot < 0 || !f || sideToPlay(s, f) !== slotSide(slot) || renderTick < f.tick) return null;
-    return { x: f.to[0], z: f.to[2] };
+    const at = { x: f.to[0], z: f.to[2] };
+    return this.beach?.world(at) ?? at;
   }
 
   /** The timing ring for our next touch at `renderTick`, or null. */
   ring(me: number, x: number, y: number, z: number, renderTick: number): ReturnType<typeof timingCue> {
     const s = this.latest;
-    return s ? ringFor(s, this.flightAt(renderTick), me, x, y, z, renderTick) : null;
+    if (!s) return null;
+    const p = this.beach?.local(x, z) ?? { x, z };
+    const cue = ringFor(s, this.flightAt(renderTick), me, p.x, y - this.sand(x, z), p.z, renderTick);
+    return cue && this.beach ? { ...cue, ...this.beach.world(cue) } : cue;
   }
 
   /** Per frame: the scoreboard (shown when `show`), the prompt where we stand, the meter, the calls and the next toast. */
   frame(me: number, x: number, y: number, z: number, onFoot: boolean, show: boolean, tick: number, now: number): void {
     const s = this.latest;
+    if (this.beach) {
+      y -= this.sand(x, z);
+      ({ x, z } = this.beach.local(x, z));
+    }
     const near = !!s && show;
     if (!volleyAlertsVisible(this.isPlaying(me), Math.hypot(x - C.x, z - C.z))) {
       // Passing by: no banner, call or queued toast (the athletes play on their own).

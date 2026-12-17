@@ -340,6 +340,17 @@ export async function startGameServer(options: GameServerOptions): Promise<GameS
         if (ws?.readyState === WebSocket.OPEN && ws.bufferedAmount <= MAX_BUFFERED) ws.send(bytes);
       }
     }
+    if (room.ocean?.matches.size) {
+      for (const [id, ws] of sockets) {
+        if (ws.readyState !== WebSocket.OPEN || ws.bufferedAmount > MAX_BUFFERED) continue;
+        const selected = room.ocean.selected(id);
+        if (!selected) continue;
+        for (const match of room.ocean.matches) {
+          if (match === selected) ws.send(encode(match.state()));
+          else if (match.near([id]).length) ws.send(encode({ ...match.state(), background: true }));
+        }
+      }
+    }
     // The racked boards and bikes, to everyone, when one is taken, left or put back.
     const rides = room.skatePark?.takeRides();
     if (rides) {
@@ -352,7 +363,7 @@ export async function startGameServer(options: GameServerOptions): Promise<GameS
       if (ws.readyState !== WebSocket.OPEN || ws.bufferedAmount > MAX_BUFFERED) continue;
       const ack = room.players.get(id)?.ack ?? 0;
       const vehicles = frame.forRecipient(net.sentVehicles.get(ws));
-      ws.send(encode({ type: MessageType.Snapshot, tick: room.tick, ack, players: net.entry?.snapshot(id, players) ?? players, vehicles, chunks: room.takeChunks(id), shots, blasts, peds: pedsFor(id), drops: room.dropsFor(id), swings, pickups, marine: room.snapshotMarine(id), helis, treasures: room.treasuresFor(id), bridges: room.sim.bridgeStates, glass: room.takeGlass(id), rockets: room.combat.rocketList(), flares: room.combat.flareList(), burning, flaming, squashed, splatted, ...(ejected.length ? { ejected } : {}), threats: room.combat.threatList(room.tick), smoke: room.combat.smokeList(), charges: room.combat.charges.snapshot(), thrown: room.combat.throwables.thrownList(), fires: room.combat.throwables.fireList(), winding: room.combat.windingList(), dogs: dogsFor(id), drones: room.combat.drones.snapshot(), mags: room.magsFor(id) }));
+      ws.send(encode({ type: MessageType.Snapshot, tick: room.tick, ack, players: net.entry?.snapshot(id, players) ?? players, vehicles, chunks: room.takeChunks(id), shots, blasts, peds: room.ocean?.visible(id, pedsFor(id)) ?? pedsFor(id), drops: room.dropsFor(id), swings, pickups, marine: room.snapshotMarine(id), helis, treasures: room.treasuresFor(id), bridges: room.sim.bridgeStates, glass: room.takeGlass(id), rockets: room.combat.rocketList(), flares: room.combat.flareList(), burning, flaming, squashed, splatted, ...(ejected.length ? { ejected } : {}), threats: room.combat.threatList(room.tick), smoke: room.combat.smokeList(), charges: room.combat.charges.snapshot(), thrown: room.combat.throwables.thrownList(), fires: room.combat.throwables.fireList(), winding: room.combat.windingList(), dogs: dogsFor(id), drones: room.combat.drones.snapshot(), mags: room.magsFor(id) }));
       net.sentVehicles.set(ws, room.tick);
     }
   };
@@ -543,7 +554,7 @@ export async function startGameServer(options: GameServerOptions): Promise<GameS
     if (rides) ws.send(encode({ type: MessageType.Rides, rides }));
     // Send a baseline at once so the joiner doesn't wait for the next snapshot.
     const active = room.snapshotPlayers();
-    ws.send(encode({ type: MessageType.Snapshot, tick: room.tick, ack: room.players.get(id)?.ack ?? 0, players: net.entry?.snapshot(id, active) ?? active, vehicles: room.snapshotVehicles(), chunks: room.takeChunks(id), shots: [], blasts: [], peds: room.snapshotPeds(), drops: room.dropsFor(id), pickups: room.arena ? [] : room.pickups.list(), marine: room.snapshotMarine(id), helis: room.helis.snapshot(), treasures: room.treasuresFor(id), bridges: room.sim.bridgeStates, glass: room.takeGlass(id), rockets: room.combat.rocketList(), flares: room.combat.flareList(), burning: room.combat.burningList(), flaming: room.combat.flamingList(room.tick), threats: room.combat.threatList(room.tick), smoke: room.combat.smokeList(), charges: room.combat.charges.snapshot(), thrown: room.combat.throwables.thrownList(), fires: room.combat.throwables.fireList(), winding: room.combat.windingList(), dogs: room.dogs.snapshot(), drones: room.combat.drones.snapshot(), mags: room.magsFor(id) }));
+    ws.send(encode({ type: MessageType.Snapshot, tick: room.tick, ack: room.players.get(id)?.ack ?? 0, players: net.entry?.snapshot(id, active) ?? active, vehicles: room.snapshotVehicles(), chunks: room.takeChunks(id), shots: [], blasts: [], peds: room.ocean?.visible(id, room.snapshotPeds()) ?? room.snapshotPeds(), drops: room.dropsFor(id), pickups: room.arena ? [] : room.pickups.list(), marine: room.snapshotMarine(id), helis: room.helis.snapshot(), treasures: room.treasuresFor(id), bridges: room.sim.bridgeStates, glass: room.takeGlass(id), rockets: room.combat.rocketList(), flares: room.combat.flareList(), burning: room.combat.burningList(), flaming: room.combat.flamingList(room.tick), threats: room.combat.threatList(room.tick), smoke: room.combat.smokeList(), charges: room.combat.charges.snapshot(), thrown: room.combat.throwables.thrownList(), fires: room.combat.throwables.fireList(), winding: room.combat.windingList(), dogs: room.dogs.snapshot(), drones: room.combat.drones.snapshot(), mags: room.magsFor(id) }));
     // The browser echoes a control ping without game traffic. Only trust the server's clock and the current token.
     let pending: Buffer | undefined;
     let sentAt = 0;

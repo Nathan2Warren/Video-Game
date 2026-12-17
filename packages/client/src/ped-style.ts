@@ -1,3 +1,4 @@
+import { roll } from '@game/shared/cast-roll';
 import { EYEWEAR, HATS } from '@game/shared';
 import type { Dye } from './outfit-dye';
 import { tonesOf } from './outfit-dye';
@@ -56,12 +57,7 @@ const hatIndex = (kind: string): number => HATS.findIndex((h) => h.kind === kind
 const eyesIndex = (kind: string): number => EYEWEAR.findIndex((e) => e.kind === kind) + 1;
 
 /** A repeatable 0..1 for person `id` and roll `salt` (integer hash; no Math.random, so every client agrees). */
-export function roll(id: number, salt: number): number {
-  let h = (Math.imul(id | 0, 0x9e3779b1) ^ Math.imul(salt + 1, 0x85ebca6b)) >>> 0;
-  h = Math.imul(h ^ (h >>> 16), 0x7feb352d) >>> 0;
-  h = Math.imul(h ^ (h >>> 15), 0x846ca68b) >>> 0;
-  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
-}
+export { roll };
 
 const pick = <T>(list: readonly T[], r: number): T => list[Math.min(list.length - 1, Math.floor(r * list.length))]!;
 

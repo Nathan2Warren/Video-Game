@@ -1,3 +1,4 @@
+import { isOceanPed } from '@game/shared/ocean-ids';
 import * as THREE from 'three/webgpu';
 import { inMiamiExtent, LUCERO_BODIES, LUCERO_LOOK, PartyAct, PED_HEALTH, TICK_HZ, type PedSnapshot } from '@game/shared';
 import type { AssetLibrary } from '../assets';
@@ -112,12 +113,33 @@ export class MiamiCrowd {
     this.life?.props.clear();
     if (!this.url || !inMiamiExtent(camera.position)) return false;
     this.frustum.setCamera(camera);
+    this.life?.sync(ids, nearby);
     this.showLife = !this.count && this.lifeEnabled && !!this.life?.prepare(camera.position, this.frustum, range, seconds);
     if (!this.showLife && !ids.size) return false;
     if (!this.controller && (this.showLife || nearby.some(({ p }) => inMiamiExtent(p) && (p.look < PED_CAST.length || LUCERO_BODIES[p.look - LUCERO_LOOK])))) {
       void this.load(parent);
     }
     return true;
+  }
+
+  /** Calm locals keep the same baked poses and props on both sides of the activation radius. */
+  staged(p: PedSnapshot): boolean {
+    return !!this.batch?.batch.loops['rocketbox/male']?.eat && this.lifeEnabled && !!this.life && !this.count && isOceanPed(p.id) && !!p.act && !p.down && !p.cower && p.health > 0;
+  }
+
+  /** A handful of nearby rigs wait behind the instances. Leave distant actors entirely batched. */
+  prepareImpact(id: number, distance: number, held: boolean): boolean {
+    return !!this.life?.drawn.has(id) && useSkin(distance, Math.min(16, this.profile.crowd.distance), held);
+  }
+
+  /** Give a loading actor's reserved draw back to their existing instance. */
+  retain(id: number): void {
+    this.life!.retain(id);
+    this.used--;
+  }
+
+  poseForImpact(model: THREE.Object3D, frame: number): void {
+    this.batch?.pose(model, frame);
   }
 
   inView(p: PedSnapshot): boolean {
@@ -140,14 +162,15 @@ export class MiamiCrowd {
   choose(p: PedSnapshot, d: number, room: boolean, size: number, tick: number, idle: string,
     setting?: (x: number, z: number) => PedSetting): 'rig' | 'tier' | 'skip' | null {
     if (!this.batch) return null;
-    const street = p.look < PED_CAST.length ? streetCast(p.look, size) : null;
+    const dye = this.life?.dyes.get(p.id);
+    const street = p.look < PED_CAST.length ? (dye ? PED_CAST[p.look] : streetCast(p.look, size)) : null;
     const model = street?.model ?? LUCERO_BODIES[p.look - LUCERO_LOOK]?.model;
     const slot = model && this.slots.get(model);
     if (typeof slot !== 'number') return null;
     if (!this.reserve()) return 'skip';
     let person = this.people.get(p.id);
     if (!person || person.slot !== slot) {
-      const style = street && setting ? pedStyle(p.id, street.model, street.clips === 'rocketbox/female', setting(p.x, p.z)) : undefined;
+      const style = dye ? { dye, hat: 0, eyes: 0, extras: 0 } : street && setting ? pedStyle(p.id, street.model, street.clips === 'rocketbox/female', setting(p.x, p.z)) : undefined;
       this.people.set(p.id, person = { slot, style, position: new THREE.Vector3(p.x, p.y, p.z), yaw: p.yaw, movingUntil: -1, clip: '', frame: 0, time: 0 });
     }
     if (Math.hypot(p.x - person.position.x, p.z - person.position.z) > .002) person.movingUntil = tick + TICK_HZ * .15;
@@ -186,6 +209,7 @@ export class MiamiCrowd {
 
   finish(camera: THREE.Vector3, range: number, seconds: number): void {
     if (!this.batch) return;
+    this.life?.drawn.clear();
     if (this.showLife) this.life?.draw(this.batch, this.slots, this.profile.crowd.limit - this.used, seconds);
     this.batch.finish(camera, range);
   }

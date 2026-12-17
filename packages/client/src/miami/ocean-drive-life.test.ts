@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import * as THREE from 'three/webgpu';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { miamiGroundY, miamiToWorld, VOLLEY_BALL_RADIUS } from '@game/shared';
+import { miamiGroundY, miamiToWorld, VOLLEY_BALL_RADIUS, type PedSnapshot } from '@game/shared';
 import { BEACH_PROP } from '@game/shared/miami-furniture-physics';
 import type { StreetPose } from '../props-view';
 import { OCEAN_DRIVE_CAFES, odCafeSeats } from '@game/shared/miami-ocean-drive-cafes';
@@ -62,6 +62,49 @@ describe('Ocean Drive activity', () => {
     life.props.dispose();
   });
 
+  it('keeps the remaining diners through a predicted furniture hit and hands off one actor at a time', async () => {
+    const street = { poses: new Map<number, StreetPose>(), revision: 0 };
+    const life = new OceanDriveLife(field, 50, street);
+    const table = life['parties'].find(p => p.supports && p.people.length === 4)!;
+    const people = table.people.map(a => ({ p: { ...a, down: false, running: false, look: 0, health: 40, act: 5 } }));
+    const ids = new Set(people.map(({ p }) => p.id));
+    const camera = new THREE.PerspectiveCamera(70, 1.5, .1, 180);
+    camera.position.copy(table.centre).add(new THREE.Vector3(7, 1, 0));
+    camera.lookAt(table.centre);
+    const crowd = new MiamiCrowd({ crowdUrl: () => 'test' }, PROFILES.low, null);
+    const group = new THREE.Group();
+    const file = readdirSync(cache).find(n => n.startsWith('low.'))!;
+    vi.stubGlobal('fetch', async () => new Response(Uint8Array.from(readFileSync(resolve(cache, file)))));
+    crowd.life = life;
+    await crowd.load(group);
+    const draw = () => {
+      crowd.begin(camera, group, ids, people, 50, 0);
+      crowd.finish(camera.position, 50, 0);
+      return people.filter(({ p }) => life.drawn.has(p.id)).length;
+    };
+    expect(draw()).toBe(4);
+    const first = people[0]!.p;
+    expect(crowd.prepareImpact(first.id, 10, false)).toBe(true);
+    expect(crowd.prepareImpact(first.id, 30, true)).toBe(false);
+    street.poses.set(table.supports![1]!, { x: 1, y: 0, z: 1, qx: 1, qy: 0, qz: 0, qw: 0, settled: false });
+    expect(draw()).toBe(4);
+    first.down = true;
+    expect(draw()).toBe(3);
+    expect(life.drawn.has(first.id)).toBe(false);
+    crowd.dispose();
+    life.props.dispose();
+  });
+
+  it('keeps a vacated chair empty even if its occupant runs outside the camera range', () => {
+    const life = new OceanDriveLife(field, 50);
+    const id = life['parties'][0]!.people[0]!.id;
+    life.sync(new Set([id]), []);
+    expect(life['displaced'].has(id)).toBe(true);
+    life.sync(new Set(), []);
+    expect(life['displaced'].size).toBe(0);
+    life.props.dispose();
+  });
+
   it('keeps joggers on the park path at the Ocean Drive start and moves them in the direction they face', () => {
     const life = new OceanDriveLife(field, 50);
     const start = miamiToWorld(80, -335);
@@ -116,10 +159,10 @@ describe('Ocean Drive activity', () => {
     const group = new THREE.Group();
     await crowd.load(group);
     const mesh = group.getObjectByName('Miami pedestrians') as THREE.InstancedMesh;
-    const draw = (p: { x: number; z: number }, seconds: number, reserve = 0) => {
+    const draw = (p: { x: number; z: number }, seconds: number, reserve = 0, locals: PedSnapshot[] = []) => {
       camera.position.set(p.x + 18, height(p) + 2.8, p.z + 2);
       camera.lookAt(p.x, height(p) + 1, p.z);
-      const active = crowd.begin(camera, group, new Set(), [], 65, seconds);
+      const active = crowd.begin(camera, group, new Set(locals.map(a => a.id)), locals.map(p => ({ p })), 65, seconds);
       for (let i = 0; i < reserve; i++) crowd.reserve();
       if (active) crowd.finish(camera.position, 65, seconds);
       expect(mesh.count + reserve).toBeLessThanOrEqual(profile.crowd.limit);
@@ -144,6 +187,20 @@ describe('Ocean Drive activity', () => {
     draw(LUMMUS_COURTS[7]!, 2);
     expect(count('ball')).toBeGreaterThan(0);
     const games = count('ball');
+    const players = life['parties'].find(p => p.game?.court === 7)!.people;
+    const live = players.map(a => ({ ...a, act: 0, health: 100, look: 0, running: true, down: false }));
+    // One live game uses exactly four rig slots. Its old scripted ball and four bodies vanish together.
+    const beforePlay = mesh.count;
+    draw(LUMMUS_COURTS[7]!, 2, 4, live);
+    expect(count('ball')).toBe(games - 1);
+    expect(mesh.count).toBe(beforePlay - 4);
+    expect(crowd.staged(live[0]!)).toBe(false);
+    const runner = life['parties'].find(p => p.run !== undefined)!.people[0]!;
+    const ped = { ...live[0]!, id: runner.id, look: 123 + runner.body - 19 };
+    expect(crowd.choose(ped, 8, true, 5, 60, 'idle')).toBe('rig');
+    expect(crowd.pose(ped.id)?.style?.dye).toEqual(runner.dye);
+    expect(crowd.staged({ ...live[0]!, act: 4 })).toBe(true);
+    expect(crowd.staged({ ...live[0]!, act: 4, health: 0 })).toBe(false);
     life.night = 1;
     draw(LUMMUS_COURTS[7]!, 2);
     expect(count('ball')).toBeLessThan(games);

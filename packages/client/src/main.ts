@@ -37,7 +37,7 @@ import { BiscayneCape } from './biscayne-cape';
 import { BARS, CAFE, inLucero, ownDrawn, LUCERO, LUCERO_PARTITION, luceroPlan, luceroRoomAt } from '@game/shared';
 import { ACCESS_CODE_CLOSE, facingBarricade, ZOMBIE_ARMOR_MAX, ZOMBIE_LOOK, gunStoreCounter, GUN_STORE } from '@game/shared';
 import { GunStoreUi, spareOf } from './gun-store-ui';
-import { FORT_MOAT, tyreSurface, poolFloorAt, poolSurfaceAt, COURT, DOOR_SWING, JACK_EJECT, jackEject, jackPull, JACK_TICKS, PUNCH_WINDUP, towerRoomAt, VOLLEY_COURT, Weapon, ESTATES, houseAt, housesIn, roomCeiling, SPEAR_HEIGHT, spearRay, SPEAR_RANGE, SPEAR_RELOAD_TICKS, canSpearfish, RIDE_SPECS, RideKind, type PlayerState, isThrown, ejectsOccupants, BELT_STILL_SPEED, BELT_TICKS, RESORT_TOWER, LANTERN_POINT, walkInRoomAt, SAFE_SITES, WRECK_STRONGBOX } from '@game/shared';
+import { FORT_MOAT, tyreSurface, poolFloorAt, poolSurfaceAt, COURT, DOOR_SWING, JACK_EJECT, jackEject, jackPull, JACK_TICKS, PUNCH_WINDUP, towerRoomAt, Weapon, ESTATES, houseAt, housesIn, roomCeiling, SPEAR_HEIGHT, spearRay, SPEAR_RANGE, SPEAR_RELOAD_TICKS, canSpearfish, RIDE_SPECS, RideKind, type PlayerState, isThrown, ejectsOccupants, BELT_STILL_SPEED, BELT_TICKS, RESORT_TOWER, LANTERN_POINT, walkInRoomAt, SAFE_SITES, WRECK_STRONGBOX } from '@game/shared';
 import { frameToWorld, MessageType, TICK_HZ, type ToppleMessage, type WallStateMessage } from '@game/shared';
 import { CAST_CHARGE_SECONDS, fishable, FishingPhase, groundAt, lureWater } from '@game/shared';
 import { GRENADE_FUSE_TICKS, ThrownKind, throwOrigin, throwVelocity, type FirePool, type Thrown } from '@game/shared';
@@ -2607,7 +2607,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   /** Harbor Key beach volleyball beside it: the net, the ball and its landing marker, the scoreboard and prompts. */
   const volleyView = new VolleyView(profile.tier !== 'low');
   world.scene.add(volleyView.group);
-  const volley = new Volley(detectTouch(location.search), (kind, at) => audio.volley(kind, at));
+  const volley = new Volley(detectTouch(location.search), (kind, at) => audio.volley(kind, at), (x, z) => sim.physics.roadAt(x, z));
   /** Our timing ring as last drawn, for tests. */
   let volleyCueNow: ReturnType<typeof volley.ring> = null;
   /** Harbor Key Beach Club: the deck, pool, bar, cabanas and DJ stage (its cast are posted pedestrians). */
@@ -8239,6 +8239,8 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       return ped ? { x: ped.x, y: ped.y, z: ped.z, yaw: ped.yaw } : null;
     };
     // The volleyball: on the flight the server is judging, sampled at the same render tick as everyone on the sand.
+    volley.expire(estimatedTick);
+    volleyView.showAdjacent(draw => volley.sideBalls(estimatedTick - INTERP_DELAY_TICKS, poseOf, draw));
     const volleyAt = volley.ballAt(estimatedTick - INTERP_DELAY_TICKS, poseOf, playerId);
     volleyView.ball.visible = !!volleyAt;
     if (volleyAt) {
@@ -8247,12 +8249,16 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     }
     const landing = volley.landing(playerId, estimatedTick - INTERP_DELAY_TICKS);
     volleyView.marker.visible = !!landing;
-    if (landing) volleyView.marker.position.set(landing.x, volleyView.marker.position.y, landing.z);
+    if (landing) volleyView.marker.position.set(landing.x, volley.sand(landing.x, landing.z) + .02, landing.z);
     // Our timing ring, and sand kicked up by dives and the ball landing.
     const meNow = predictor?.state;
     volleyCueNow = meNow && volley.isPlaying(playerId) ? volley.ring(playerId, meNow.x, meNow.y, meNow.z, estimatedTick - INTERP_DELAY_TICKS) : null;
     volleyView.setCue(volleyCueNow);
-    for (const p of volley.puffs.splice(0)) volleyView.kick(p.x, p.z, p.size);
+    if (volleyCueNow) volleyView.cue.position.y = volley.sand(volleyCueNow.x, volleyCueNow.z) + .03;
+    for (const p of volley.puffs.splice(0)) {
+      const at = volley.world({ ...p, y: 0 });
+      volleyView.kick(at.x, at.z, p.size, at.y);
+    }
     volleyView.tick(frameDt);
     const listener = droneNow ? { x: droneNow.x, y: droneNow.y, z: droneNow.z, yaw: input.yaw } : { x: target.x, y: self?.y ?? 0, z: target.z, yaw: input.viewYaw };
     // Only the renderer and rotor mixer see the supply flight. It never enters vehicle, target or NPC lists.
@@ -8731,7 +8737,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       drunkUi.frame(predictor.state.x, predictor.state.z, !car && !predictor.state.down, !!selfSnap?.drinking, drunkShown, !!predictor.state.down && (selfSnap?.drunk ?? 0) >= 90);
       // One scoreboard at a time: the nearer court's.
       const me = predictor.state;
-      const toVolley = Math.hypot(me.x - VOLLEY_COURT.x, me.z - VOLLEY_COURT.z);
+      const toVolley = Math.hypot(me.x - volley.centre.x, me.z - volley.centre.z);
       const volleyFirst = volley.isPlaying(playerId) || (!hoops.isPlaying(playerId) && toVolley < Math.hypot(me.x - COURT.x, me.z - COURT.z));
       hoops.frame(playerId, me.x, me.z, !car, now, !volleyFirst);
       volley.frame(playerId, me.x, me.y, me.z, !car, volleyFirst && toVolley < VOLLEY_WATCH_RADIUS, estimatedTick - INTERP_DELAY_TICKS, now);
