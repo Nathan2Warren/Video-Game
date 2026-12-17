@@ -1091,8 +1091,7 @@ def pier_clear(baked, low, streets=None):
     Per carriageway, the stretches [[s0, s1]] of its bridge sections where no pier may stand (F7 #1575): a pier's column
     there would stand in a low bridge's road (I-95's piers over W Flagler, SW 1st Street and NW 14th Street), or one of
     a low bridge's own in another carriageway's road or in one of MI3's streets under it (`streets`: per low bridge's
-    index, street_strips). Only pairs with a low bridge in them: MI4's carriageways keep the piers they had among
-    themselves and over MI3's streets. The runtime (crossings.ts piersOf) moves a pier out to the nearer end.
+    index, street_strips). Only pairs with a low bridge in them: interstate_clear adds the streets beneath I-95 and I-395. The runtime (crossings.ts piersOf) moves a pier out to the nearer end.
     """
     import numpy as np
 
@@ -1148,6 +1147,71 @@ def pier_clear(baked, low, streets=None):
                     runs.append([s, s])
             out[cb["id"]] = [[round(a - PIER_REACH, 1), round(b + PIER_REACH, 1)] for a, b in runs]
     return out
+
+
+def interstate_clear(cw, path, items, river, existing):
+    """Keep the columns clear of MI3 asphalt and the I-95 chart footprint (#1233).
+    Work along each row of columns on the shifted deck. Project the intersections
+    back into the OSM stations piersOf uses, including on the inside of a bend.
+    """
+    import numpy as np
+    import shapely
+    from shapely.ops import substring
+    from blockout import MIN_LINE, PAVING
+
+    bridges = [(a, b) for a, b, kind in cw["sections"] if kind == "bridge"]
+    runs = list(existing)
+    axis = shapely.LineString([(x, z) for x, z, _ in path])
+    if river:
+        ring = river["riverRing"]
+        if not axis.crosses(shapely.Polygon(ring)):
+            raise ValueError(f"{cw['id']} misses the charted river")
+        stations = [project_station(path, p)[1] for p in ring]
+        if not any(a < min(stations) < max(stations) < b for a, b in bridges):
+            raise ValueError(f"{cw['id']} has no bridge across the charted river")
+        runs.append([min(stations) - PIER_REACH, max(stations) + PIER_REACH])
+
+    # Match blockout.py's cuts, including split ways. No column may
+    # stand in a usable strip even if its controlling BH13 point is unknown.
+    x0, z0, x1, z1 = axis.bounds
+    strips = []
+    for it in items:
+        if it["class"] in PAVING or it.get("level", 0) or any(
+                it.get(k) and not it.get(k + "At") for k in ("bridge", "tunnel")):
+            continue
+        xs, zs = zip(*it["points"])
+        pad = it["widthM"] / 2 + PIER_REACH + cw["widthM"] / 2
+        if max(xs) < x0 - pad or min(xs) > x1 + pad or max(zs) < z0 - pad or min(zs) > z1 + pad:
+            continue
+        line = shapely.LineString(it["points"])
+        start = 0.0
+        for a, b in sorted([*it.get("bridgeAt", []), *it.get("tunnelAt", []), [1, 1]]):
+            if (a - start) * line.length >= MIN_LINE:
+                piece = substring(line, start, a, normalized=True)
+                strips.append(piece.buffer(it["widthM"] / 2 + PIER_REACH))
+            start = max(start, b)
+    tree = shapely.STRtree(strips)
+    nrm = normals(path)
+    for offset in pier_columns(cw["widthM"]):
+        column = shifted(path, nrm, [offset] * len(path))
+        line = shapely.LineString([(x, z) for x, z, _ in column])
+        lengths = np.r_[0, np.cumsum(np.linalg.norm(np.diff(line.coords, axis=0), axis=1))]
+        stations = [s for _, _, s in path]
+        for i in tree.query(line, predicate="intersects"):
+            for piece in shapely.get_parts(line.intersection(strips[i])):
+                ends = [line.project(shapely.Point(piece.coords[j])) for j in (0, -1)]
+                lo, hi = np.interp(sorted(ends), lengths, stations)
+                for a, b in bridges:
+                    if lo < b and hi > a:
+                        runs.append([max(a, float(lo)), min(b, float(hi))])
+    merged = []
+    for a, b in sorted(runs):
+        a, b = round(a, 2), round(b, 2)
+        if merged and a <= merged[-1][1]:
+            merged[-1][1] = max(merged[-1][1], b)
+        else:
+            merged.append([a, b])
+    return merged
 
 
 def span_of(crossing):
@@ -1378,8 +1442,11 @@ def main() -> int:
     low_baked = {i for i, (c, cw, _, _) in enumerate(baked) if cw.get("deckProfile", c.get("deckProfile")) == "low"}
     strips = {i: street_strips(baked[i][1], items, set(plan.get(baked[i][1]["id"], {}).get("names", []))) for i in low_baked}
     clear = pier_clear(baked, low_baked, strips)
-    for c, cw, _, _ in baked:
+    rivers = {c["id"]: c["river"] for c in manifest if "river" in c}
+    for c, cw, path, _ in baked:
         cw.pop("pierClear", None)
+        if c["id"] in ("i-95", "i-395"):
+            clear[cw["id"]] = interstate_clear(cw, path, items, rivers.get(c["id"]), clear.get(cw["id"], []))
         if c["id"] == "south-miami-ave-bridge":
             # The minimum charted opening about the survey peak. The shared
             # crossing builder also clears the entire leaf on the fitted road.

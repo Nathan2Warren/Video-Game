@@ -10,6 +10,8 @@ import type { FacadeRecord } from '../../../packages/shared/src/world/miami/deco
 import { MIAMI_STREET_ORDER } from '../../../packages/shared/src/world/miami/street-order';
 import { VENUE_FRONTS } from '../../../packages/shared/src/world/miami/venue-fronts';
 import profiles from '../../../assets/miami/crossings.json';
+import { WATER_LEVEL } from '../../../packages/shared/src/water';
+import { ViaductIndex } from '../../../packages/shared/src/viaduct';
 import { navd88ToGameY } from '../../../packages/shared/src/world/miami/frame';
 import { crossingLookup, crossingPose, miamiCrossings, type CrossingsData } from '../../../packages/shared/src/world/miami/crossings';
 
@@ -626,6 +628,98 @@ describe('Miami physical crossings (#1339)', () => {
     }
     return { station, distance, h: crossingPose(v, station).h };
   }
+
+  it('checks the 18 interstate observations against their own structures and levels (#1233)', () => {
+    // Only the seven direct matches test a road height. A disk brushing a barrier,
+    // a ramp median or the nearest other corridor cannot set a mainline height.
+    const matches: Record<string, [string, string]> = {
+      870354: ['sb', 'Southwest 1st Avenue'], 870451: ['nb', 'Southwest 1st Avenue'],
+      870355: ['sb', 'Southwest 3rd Avenue'], 870452: ['nb', 'Southwest 3rd Avenue'],
+      870357: ['sb', 'Northwest 10th Street'], 870454: ['nb', 'Northwest 10th Street'],
+      870358: ['sb', 'Northwest 17th Street'],
+    };
+    const outside: Record<string, string> = { 870356: 'sb', 870453: 'nb', 870448: 'nb' };
+    const pastEnd: Record<string, string> = { 870359: 'sb', 870548: 'nb' };
+    const level = ['870350', '870455'];
+    const other = ['870150', '870300', '870366', '870456'];
+    type Observation = { nbi: string; x: number; z: number; route: string; name: string; note: string; surveyYear: number; deckMedian: number; radiusM: number };
+    const { interstate } = readLocal<{ interstate: Observation[] }>('water/bridges.json');
+    expect(interstate.map((d) => d.nbi).sort()).toEqual([...Object.keys(matches), ...Object.keys(outside), ...Object.keys(pastEnd), ...level, ...other].sort());
+    const { items } = readLocal<{ items: { name?: string; points: Pt[] }[] }>('streets.json');
+    const roads = miamiCrossings(readPlaced<{ drivable: CrossingsData }>('crossings.json').drivable);
+    for (const d of interstate) {
+      const id = d.nbi;
+      expect(d.surveyYear).toBe(2021);
+      if (other.includes(id)) {
+        expect(d.route).toContain('SR 836');
+        if (id === '870366') {
+          expect(d.name).toMatch(/^EB /);
+          expect(d.route).toMatch(/^WB /);
+        }
+        continue;
+      }
+      const match = matches[id];
+      const dir = match?.[0] ?? outside[id] ?? pastEnd[id] ?? 'nb';
+      const m = roads.find((r) => r.data.id === 'i-95-' + dir)!;
+      const v = m.viaduct;
+      const p = onRoad(v, d.x, d.z);
+      const surface = new ViaductIndex([v]).surfaceAt(...world([d.x, d.z]));
+      if (pastEnd[id]) {
+        expect(surface).toBeUndefined();
+        expect(p.station).toBe(dir === 'sb' ? 0 : v.s.at(-1));
+        continue;
+      }
+      if (outside[id]) {
+        expect(surface).toBeUndefined();
+        expect(p.distance - v.width / 2).toBeGreaterThan(0);
+        expect(p.distance - v.width / 2).toBeLessThan(d.radiusM);
+        continue;
+      }
+      if (level.includes(id)) {
+        expect(d.note).toContain('ramp or interchange');
+        continue;
+      }
+      const section = m.sections.find((s) => s.kind === 'bridge' && s.s0 <= p.station && p.station <= s.s1)!;
+      // Require the named cross street to run under this same bridge section.
+      const street = items.filter((it) => it.name === match![1]);
+      const over = (s: number) => {
+        const q = crossingPose(v, s);
+        const at: Pt = [q.x - MIAMI_ORIGIN[0], q.z - MIAMI_ORIGIN[1]];
+        return street.some(({ points }) => points.some((b, i) => i > 0 && distToSegment(at, points[i - 1]!, b) <= 0.5));
+      };
+      let s = section.s0;
+      while (s < section.s1 && !over(s)) s += 0.5;
+      expect(s, id).toBeLessThan(section.s1);
+      expect(Math.abs(surface!.h - navd88ToGameY(d.deckMedian)), id).toBeLessThanOrEqual(0.3);
+    }
+  });
+
+  it('keeps the full I-95 ENC area free of columns without inferring the opening centre (#1233)', () => {
+    type River = { source: string; riverRing: Pt[] };
+    const manifest = readLocal<{ crossings: { id: string; river?: River }[] }>('../../tools/miami/py/crossings-manifest.json');
+    const river = manifest.crossings.find((c) => c.id === 'i-95')!.river!;
+    type Limit = { id: string; source: string; nbi: string[]; horizontalValue?: number; verticalValue: number; unit: string; mhwNavd88: number; soffitNavd88: number };
+    const { interstateMarineSoffits } = readLocal<{ interstateMarineSoffits: Limit[] }>('water/bridges.json');
+    const enc = interstateMarineSoffits.find((c) => c.id === 'i95-miami-river-noaa-enc')!;
+    expect(enc.source).toBe(river.source);
+    expect(enc.horizontalValue).toBe(22.8);
+    for (const row of [enc, interstateMarineSoffits.find((c) => c.id === 'i95-miami-river-cp4')!]) {
+      expect(row.nbi).toEqual(['870356', '870453', '870479']);
+      expect(row.soffitNavd88).toBeCloseTo(row.mhwNavd88 + row.verticalValue * (row.unit === 'ft' ? 0.3048 : 1), 3);
+    }
+    const roads = miamiCrossings(readPlaced<{ drivable: CrossingsData }>('crossings.json').drivable);
+    for (const id of ['i-95-sb', 'i-95-nb']) {
+      const m = roads.find((r) => r.data.id === id)!;
+      const v = m.viaduct;
+      const ss = river.riverRing.map(([x, z]) => onRoad(v, x, z).station);
+      const min = Math.min(...ss), max = Math.max(...ss);
+      expect(max - min).toBeGreaterThan(enc.horizontalValue!);
+      expect(m.piers.every((s) => s < min - 1.5 || s > max + 1.5)).toBe(true);
+      for (let s = min; s < max; s += 0.5) {
+        expect(crossingPose(v, s).h - v.depth - WATER_LEVEL).toBeGreaterThan(3.6 + 1);
+      }
+    }
+  });
 
   it('checks the 38 independent MacArthur controls and all 141 OSM samples on the correct directional decks (#1227)', () => {
     const { drivable } = readPlaced<{ drivable: CrossingsData }>('crossings.json');

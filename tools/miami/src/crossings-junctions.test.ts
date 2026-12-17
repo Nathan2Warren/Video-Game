@@ -7,7 +7,9 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { MIAMI_DATA_DIR, readPlaced } from './data';
+import { ViaductIndex } from '../../../packages/shared/src/viaduct';
+import { viaductColliders, type ViaductCollider } from '../../../packages/shared/src/viaduct-physics';
+import { MIAMI_DATA_DIR, readLocal, readPlaced } from './data';
 import { crossingBoxes, crossingPose, decodeCrossings, miamiCrossings, roadY, sectionAt, type CarriagewayData, type CrossingBox, type CrossingsData } from '../../../packages/shared/src/world/miami/crossings';
 import { MIAMI_CROSSINGS_DATA } from '../../../packages/shared/src/world/miami/crossings-data';
 import { miamiGroundY } from '../../../packages/shared/src/world/miami/ground';
@@ -159,3 +161,88 @@ describe('low bridges meet their streets (F7 #1575)', () => {
     expect(over).toBeGreaterThan(10);
   });
 });
+
+/** Intersect a vertical line with the pitched lower face of a game deck box.
+ * Rotate the box's local axes into the world using its unit quaternion. */
+function underside(b: ViaductCollider, x: number, z: number): number {
+  const { x: i, y: j, z: k, w: r } = b.q;
+  const u = x - b.x, v = z - b.z;
+  const dy = (-b.hy - 2 * (i * j - r * k) * u - 2 * (j * k + r * i) * v) / (1 - 2 * (i * i + k * k));
+  const along = (1 - 2 * (j * j + k * k)) * u + 2 * (i * j + r * k) * dy + 2 * (i * k - r * j) * v;
+  const across = 2 * (i * k + r * j) * u + 2 * (j * k - r * i) * dy + (1 - 2 * (i * i + j * j)) * v;
+  return Math.abs(along) <= b.hx && Math.abs(across) <= b.hz ? b.y + dy : Infinity;
+}
+
+it('detects new or worsening shortfalls against BH13 and the 4.1 m floor at interstate cross streets (#1233)', () => {
+  type Street = Item & { level?: number; levelRules?: [number, number, number][]; tunnel?: boolean; tunnelAt?: [number, number][]; osmWays?: [string, [number, number]][] };
+  const { interstate } = readLocal<{ interstate: { nbi: string; roadClearanceFt: number[] }[] }>('water/bridges.json');
+  // Rounded bridge start station on this directional road. These are road
+  // structure matches only. A median outside the slab cannot set the top.
+  const structures: Record<string, string> = {
+    'sb:349': '870358', 'sb:1150': '870357', 'sb:1559': '870356', 'sb:3760': '870355', 'sb:4292': '870354',
+    'nb:744': '870448', 'nb:1453': '870451', 'nb:1973': '870452', 'nb:2465': '870453', 'nb:4537': '870454',
+  };
+  const least = new Map<string, { gap: number; street: string; at: number }>();
+  for (const m of built.filter((b) => b.crossing.id === 'i-95' || b.crossing.id === 'i-395')) {
+    // Both directions include surface approaches that touch their twin at
+    // the median. Neither is a cross street beneath the opposing slab.
+    const own = new Set(FULL.crossings.find((c) => c.id === m.crossing.id)!.carriageways.flatMap((c) => (c as Full).osmWays ?? []));
+    const index = new ViaductIndex([m.viaduct]);
+    const boxes = viaductColliders([m.viaduct]).filter((b) => b.kind === 'deck');
+    for (const it of ALL as Street[]) {
+      if (it.level || (!DRIVABLE.has(it.class) && it.class !== 'unknown') || own.has(it.osm) || it.osmWays?.some(([id]) => own.has(id))) continue;
+      if ((it.bridge && !it.bridgeAt) || (it.tunnel && !it.tunnelAt)) continue;
+      const cuts = [...it.bridgeAt ?? [], ...it.tunnelAt ?? []];
+      for (const [level, a, b] of it.levelRules ?? []) if (level) cuts.push([a, b]);
+      const len = it.points.reduce((sum, [x, z], i, ps) => i ? sum + Math.hypot(x - ps[i - 1]![0], z - ps[i - 1]![1]) : 0, 0);
+      let s = 0;
+      for (let j = 1; j < it.points.length; j++) {
+        const [ax, az] = it.points[j - 1]!, [bx, bz] = it.points[j]!;
+        const dx = bx - ax, dz = bz - az, l = Math.hypot(dx, dz);
+        if (l < 1e-6) continue;
+        const start = s;
+        s += l;
+        const near = boxes.filter((b) => {
+          const pad = b.hx + b.hz + b.hy + it.widthM / 2;
+          return b.x >= Math.min(ax, bx) - pad && b.x <= Math.max(ax, bx) + pad && b.z >= Math.min(az, bz) - pad && b.z <= Math.max(az, bz) + pad;
+        });
+        if (!near.length) continue;
+        const n = Math.ceil(l * 2), w = Math.ceil(it.widthM * 2);
+        for (let i = 0; i <= n; i++) {
+          const f = (start + l * i / n) / len;
+          if (cuts.some(([a, b]) => a <= f && f <= b)) continue;
+          for (let k = 0; k <= w; k++) {
+            const d = it.widthM * (k / w - 0.5);
+            const x = ax + dx * i / n - dz * d / l, z = az + dz * i / n + dx * d / l;
+            const road = index.surfaceAt(x, z);
+            if (!road) continue;
+            const sec = m.sections.find((a) => a.s0 <= road.along && road.along < a.s1);
+            if (sec?.kind !== 'bridge') continue;
+            const gap = Math.min(...near.map((b) => underside(b, x, z))) - groundY(x, z);
+            const key = m.data.id.slice(-2) + ':' + Math.round(sec.s0);
+            if (gap < (least.get(key)?.gap ?? Infinity)) least.set(key, { gap, street: it.name ?? it.osm, at: road.along });
+          }
+        }
+      }
+    }
+  }
+  // Open AC5 shortfalls, metres in the shipped game to the nearest millimetre.
+  // Keep these visible until a specific soffit/road survey can replace the
+  // box assumption. A new deficit or any worsening fails this regression.
+  const unresolved: Record<string, number> = {
+    'eb:105': 2.909, 'eb:804': 3.080, 'eb:875': 3.745, 'wb:0': 3.739,
+    'sb:349': 3.745, 'sb:1150': 5.630, 'sb:1559': 3.699, 'sb:3760': 3.817, 'sb:4292': 6.841, 'sb:4979': 3.604,
+    'nb:744': 3.658, 'nb:1453': 6.998, 'nb:1973': 4.254, 'nb:2465': 3.695, 'nb:4537': 3.745, 'nb:5013': 3.561,
+  };
+  const short = new Set<string>();
+  expect(least.size).toBeGreaterThanOrEqual(17);
+  for (const [key, { gap, street, at }] of least) {
+    const record = interstate.find((r) => r.nbi === structures[key]);
+    const required = Math.max(4.1, record ? Math.min(...record.roadClearanceFt) * 0.3048 : 0);
+    if (structures[key]) expect(record, key).toBeDefined();
+    if (gap < required) short.add(key);
+    const label = key + ' over ' + street + ' at ' + at.toFixed(1) + ' m, needs ' + required.toFixed(3) + ' m';
+    expect.soft(gap, label).toBeGreaterThanOrEqual(unresolved[key] === undefined ? required : unresolved[key] - 0.0005);
+  }
+  expect(short, 'Review changed AC5 shortfalls against approximations.md').toEqual(new Set(Object.keys(unresolved)));
+}, 30_000);

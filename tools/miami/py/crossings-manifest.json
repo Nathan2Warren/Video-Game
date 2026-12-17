@@ -650,6 +650,18 @@
     },
     {
       "id": "i-95",
+      "river": {
+        "source": "ENC US5MIACB 02261FE2407B1CE4",
+        "scope": "Entire BRIDGE area at the charted fairway, not a centreline for HORCLR",
+        "riverRing": [
+          [-6798.699, 506.894],
+          [-6771.334, 439.014],
+          [-6770.191, 440.591],
+          [-6726.908, 500.267],
+          [-6749.364, 552.622],
+          [-6760.526, 542.623]
+        ]
+      },
       "name": "I-95",
       "kind": "scenery",
       "detail": "low",

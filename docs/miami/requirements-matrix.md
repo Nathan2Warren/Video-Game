@@ -223,7 +223,7 @@ Open owner decisions are listed on epic [#1207] under *Questions for the owner*.
 | SPEC-10-MI4-3 | Brickell Avenue drawbridge on the existing drawbridge system. *(§10 Phases table, MI4)* | world | [#1229] | Ticketed |
 | SPEC-10-MI4-4 | Brickell Key Drive bridge. *(§10 Phases table, MI4)* | world | [#1230] | Ticketed |
 | SPEC-10-MI4-5 | Venetian and Rickenbacker causeway stubs. *(§10 Phases table, MI4)* | world | [#1231] | ✓ #1656 crossings and #1775 starts. #1231 signs and sets back both Rickenbacker closures. See PR #2029. |
-| SPEC-10-MI4-6 | I-395/I-95 viaducts as solid scenery at the edge. *(§10 Phases table, MI4)* | world | [#1233] | Ticketed |
+| SPEC-10-MI4-6 | I-395/I-95 viaducts as solid scenery at the edge. *(§10 Phases table, MI4)* | world | [#1233] | Partial. Four carriageways, asphalt and river pier exclusions. Street and marine clearance, additional corridors and owner review open. |
 | SPEC-10-MI4-7 | Place ?at=macarthur. *(§10 Phases table, MI4)* | names | [#1227] | Built (F2 #1570, PR awaiting the owner) |
 | SPEC-10-MI4-8 | MI4 gate: every bridge deck within 0.3 m of the LiDAR samples (test). *(§10 Phases table, MI4)* | test | [#1227], [#1228], [#1229], [#1230] | Ticketed |
 | SPEC-10-MI5-1 | New Deco kit pieces and materials built from the Deco spec list. *(§10 Phases table, MI5)* | visual | [#1234] | Ticketed |
@@ -1191,7 +1191,7 @@ Ticket bodies #1216 to #1549 (islands, port, causeways, data) were re-read again
 | #1496 | AA and C tests use the new polygons; Garage AA is 31 m; berth 10 is out; Garage A is 0.83 m lower than Terminal A. |
 | #1497 | Terminal G dates and stage (steel in place July 2026, operational 2027-12-01 target); F identified by its polygon; V is estimated, not published; check E against Terminal 10. |
 | #1498 | Yard envelope is the 74 ha polygon; straddle carriers become rubber-tyred gantries; no crane model exists in `assets/models`. |
-| #1227, #1233 | #1227: 4 lanes each way on the west structure only (3 on the east); published soffits (19.872 m, 10.745 m) replace the estimate. #1233: add the 18 NBI deck medians as controls; the flat 4.5 m street clearance fails real NBI values (4.1 to 4.7 m). Both now blocked by #1570. |
+| #1227, #1233 | #1227: 4 lanes each way on the west structure only (3 on the east); published soffits (19.872 m, 10.745 m) replace the estimate. #1233: add the 18 NBI deck medians as controls; the flat 4.5 m street clearance fails real NBI values (4.1 to 4.7 m). The #1570 bake landed in #1656. See approximations.md for remaining span and street clearances. |
 | #1347 | All but the open gaps is delivered; stays open as the home for them (Terminal G floors, berths 8 to 9, I-395 as-built, channel footprints, container blocks, portal header, ship air drafts). |
 | #1449 | AC1's 1.83 m clear path holds behind every band group; where the widened kerb leaves 2.52 to 3.53 m to the porches, a kerbside row of small two-tops keeps 1.52 m (5 ft ADA passing width) instead (docs/miami/approximations.md, "Ocean Drive café terraces"). |
 

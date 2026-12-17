@@ -552,6 +552,24 @@ describe('Miami crossings data (MI4, baked F2 #1570)', () => {
     expect(piers).toBeGreaterThan(10);
   });
 
+  it('keeps the complete columns clear of the asphalt below the interstates and all four I-95 ends closed (#1233)', () => {
+    const strips = mi3Strips();
+    for (const id of ['i-95-nb', 'i-95-sb', 'i-395-eb', 'i-395-wb']) {
+      const boxes = crossingBoxes(byId(id));
+      expect(boxes.filter((b) => b.kind === 'end')).toHaveLength(id.startsWith('i-95') ? 2 : 0);
+      const columns = boxes.filter((b) => b.kind === 'pier');
+      expect(columns.length).toBeGreaterThan(5);
+      for (const b of columns) {
+        const reach = Math.hypot(b.sx, b.sz) / 2;
+        for (const [ax, az, bx, bz, half] of strips) {
+          const limit = half + reach;
+          if (b.x < Math.min(ax, bx) - limit || b.x > Math.max(ax, bx) + limit || b.z < Math.min(az, bz) - limit || b.z > Math.max(az, bz) + limit) continue;
+          expect(toSeg(b.x, b.z, ax, az, bx, bz), id + ' at ' + b.station).toBeGreaterThan(limit);
+        }
+      }
+    }
+  });
+
   it('stands one pier where two move out of a clear stretch to its same end (F7 #1575)', () => {
     // Piers every 10 m; 20 and 30 are both nearer the clear stretch's start (15) than its end (50).
     const piers = piersOf([{ s0: 0, s1: 100, kind: 'bridge' }], 10, [[15, 50]]);
@@ -1040,6 +1058,34 @@ describe('driving the crossings end to end (AC5)', () => {
       const { trace, reached } = drive(road, 0, end);
       expect(reached).toBeGreaterThanOrEqual(end - 1);
       for (const p of trace) expect(Math.abs(p.y - p.road)).toBeLessThan(0.3);
+    }
+  });
+
+  it('runs all civilian hulls both ways beneath the two modeled I-95 river decks (#1233)', () => {
+    // A game route within the river, independent of the unresolved position of the 22.8 m opening.
+    const a = miamiPlaceExact(-6795, 450), b = miamiPlaceExact(-6718, 540);
+    for (const model of [VehicleModel.Paloma, VehicleModel.JetSki, VehicleModel.Speedboat, VehicleModel.Rib, VehicleModel.Airboat]) {
+      for (const [from, to] of [[a, b], [b, a]] as const) {
+        const dx = to[0] - from[0], dz = to[1] - from[1];
+        const boat = createBoat(1, from[0], from[1], Math.atan2(-dx, -dz), model);
+        const seen = new Set<string>();
+        sim.setVehicle(boat);
+        const v = sim.vehicles.get(boat.id)!;
+        const left = () => (to[0] - v.x) * dx + (to[1] - v.z) * dz;
+        for (let i = 0; i < 25 / TICK_DT && left() > 0; i++) {
+          sim.driveAI(v, { throttle: 1, steer: 0 }, TICK_DT);
+          const index = sim.physics.viaducts;
+          const road = index.surfaceAt(v.x, v.z);
+          if (!road) continue;
+          const deck = index.viaducts[road.viaduct]!;
+          seen.add(deck.id);
+          expect(underDeck([], boatSpec(boat), v.x, v.z, v.yaw, [], index)).toBe(false);
+          expect(road.h - deck.depth - WATER_LEVEL).toBeGreaterThanOrEqual(Math.max(3.6, boatSpec(boat).airDraft) + 1);
+        }
+        sim.removeVehicle(boat.id);
+        expect(left()).toBeLessThanOrEqual(0);
+        expect([...seen].sort()).toEqual(['miami:i-95-nb', 'miami:i-95-sb']);
+      }
     }
   });
 

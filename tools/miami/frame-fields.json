@@ -16,7 +16,7 @@
   "assets/miami/crossings.json": ["points", "axis", "outer", "join"],
   "assets/miami/hero-footprints.json": ["outline"],
   "tools/miami/py/handfix.json": ["outline", "holes", "points", "point", "site", "osmOutline"],
-  "tools/miami/py/crossings-manifest.json": ["from", "to", "openingRing"]
+  "tools/miami/py/crossings-manifest.json": ["from", "to", "openingRing", "riverRing"]
  },
  "cells": ["assets/miami/buildings.json", "assets/miami/buildings-beyond.json"]
 }
