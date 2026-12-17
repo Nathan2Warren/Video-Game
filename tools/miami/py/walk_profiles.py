@@ -163,6 +163,21 @@ WALK_PROFILES = [
     (-932, -128, 1.62), (-928, -128, 1.51), (-924, -128, 1.34), (-920, -128, 1.14),
     (-944, -124, 1.32), (-940, -124, 1.33), (-936, -124, 1.26), (-932, -124, 1.24),
     (-928, -124, 1.20), (-924, -124, 1.08), (-920, -124, 1.03),
+    # South River Drive (w11165259) below SW 1st Street (#2064). The DEM
+    # follows the upper road. Join the two lower approaches across the street
+    # and both walks. Leave the west abutment and the river edge in place.
+    (-6968, 224, 0.82),
+    *((x, z, y) for z, y in [(224, 0.68), (228, 0.70), (232, 0.71),
+                            (236, 0.72), (240, 0.72), (244, 0.71)]
+      for x in range(-6964 if z <= 232 else -6960, -6943, 4)),
+    (-6960, 248, 0.98), (-6956, 248, 0.86),
+    # Ease up to the adjoining park paths where they meet the east sidewalk.
+    *((x, z, y) for x, y in [(-6940, 0.81), (-6936, 0.90), (-6932, 0.99),
+                            (-6928, 1.06), (-6924, 1.08), (-6920, 1.20)]
+      for z in range(220, 245, 4)),
+    *((-6916, z, 1.02) for z in range(224, 245, 4)),
+    (-6936, 216, 0.87), (-6932, 216, 0.91), (-6928, 216, 0.87),
+    (-6936, 248, 0.94), (-6932, 248, 1.02), (-6928, 248, 1.03),
 ]
 
 

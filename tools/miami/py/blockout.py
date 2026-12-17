@@ -175,6 +175,18 @@ BRICKELL_WALKS = {
 }
 
 
+# Upper paving over South River Drive (#2064). Stop the ground ribbons
+# at the west abutment of SW 1st Street (station 98.12), not on the slope
+# beneath the deck. The last 8 mm of road otherwise round to a 90° kerb
+# turn. Only trim the named end near the lip: the south walk loops back
+# under the same bridge. Values are (endpoint index, packet-local z).
+SW_FIRST_ABUTMENT = {
+    "w86662980": (-1, 235.25),
+    "w1253512894": (0, 227.73),
+    "w1253512899": (0, 242.75),
+}
+
+
 def street_points(item):
     """Keep footways on the usable paving at Brickell and Chopin Plaza."""
     points = item["points"]
@@ -688,6 +700,13 @@ def main(check: bool = False) -> int:
             width = round(metres / QUANT)
             if piece.geom_type != "LineString" or piece.length < minimum:
                 continue
+            end = SW_FIRST_ABUTMENT.get(it.get("osm"))
+            if end:
+                index, z = end
+                lip = shapely.Point(frame.placed_pair(-6968.4, z))
+                if lip.distance(shapely.Point(piece.coords[index])) < 3:
+                    at = piece.project(lip)
+                    piece = substring(piece, at, piece.length) if index == 0 else substring(piece, 0, at)
             on = lines(piece.intersection(built))
             if sum(l.length for l in on) < piece.length - 0.5:
                 cut["water"] += 1

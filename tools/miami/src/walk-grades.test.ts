@@ -29,6 +29,7 @@ it('keeps both axes of the plaza and the full width of the repaired walks traver
   const lower = region('lawn', -5544, -1094, 10, 5, 0.10, 0.18, 0.12);
   const mainland = [
     upper, lower,
+    region('South River Drive under SW 1st (#2064)', -6949, 232, 11, 13, 0.10, 0.10, 0.06),
     region('lower sidewalk', -5367.5, -210.2, 3, 1.8, 0.12, 0.30, 0.19),
     region('amphitheatre', -5341, -171, 19, 9, 0.12, 0.11, 0.06),
     region('w618950092', -5636, 800, 1.7, 4, 0.10, 0.15, 0.07),

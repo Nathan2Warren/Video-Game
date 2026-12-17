@@ -1085,6 +1085,52 @@ describe('driving the crossings end to end (AC5)', () => {
     }
   });
 
+  it('keeps the paving on South River Drive clear of the SW 1st Street deck (#2064)', () => {
+    const field = shippedGround();
+    const v = byId('sw-1st-st').viaduct;
+    // The old terrain reached the road surface at station 122.7. Include
+    // both verges and reserve 10 cm for the kerb above the ground mesh.
+    let clearance = Infinity;
+    for (let s = 108; s <= 142; s += 0.5) {
+      const p = crossingPose(v, s);
+      for (let offset = -v.width / 2; offset <= v.width / 2; offset += 0.5) {
+        const ground = miamiGroundY(p.x - p.dz * offset, p.z + p.dx * offset, field);
+        clearance = Math.min(clearance, p.h - v.depth - ground - 0.1);
+      }
+    }
+    expect(clearance).toBeGreaterThan(4.5);
+  });
+
+  it('walks the South River Drive sidewalk under SW 1st Street and back (#2064)', () => {
+    const field = shippedGround();
+    const world = sim.physics;
+    const route = [
+      miamiPlaceExact(-6958.8, 214), miamiPlaceExact(-6948.9, 230.2),
+      miamiPlaceExact(-6943.7, 240.8), miamiPlaceExact(-6939.2, 254),
+    ];
+    const [x, z] = route[0]!;
+    world.addCharacter(1, x, miamiGroundY(x, z, field), z);
+    try {
+      let error = 0, lift = 0;
+      for (const path of [route, [...route].reverse()]) {
+        for (let i = 1; i < path.length; i++) {
+          const [ax, az] = path[i - 1]!, [bx, bz] = path[i]!;
+          const steps = Math.ceil(Math.hypot(bx - ax, bz - az) * 10);
+          const dx = (bx - ax) / steps, dz = (bz - az) / steps;
+          for (let j = 1; j <= steps; j++) {
+            const p = world.moveCharacter(1, dx, dz);
+            error = Math.max(error, Math.hypot(p.x - ax - dx * j, p.z - az - dz * j));
+            lift = Math.max(lift, Math.abs(p.y - miamiGroundY(p.x, p.z, field)));
+          }
+        }
+      }
+      expect(error).toBeLessThan(0.3);
+      expect(lift).toBeLessThan(0.1);
+    } finally {
+      world.removeCharacter(1);
+    }
+  });
+
   it.each([
     { ids: ['sw-2nd-ave-nb', 'sw-2nd-ave-sb'], a: miamiPlaceExact(-6612, 665), b: miamiPlaceExact(-6545, 697) },
     { ids: ['sw-1st-st'], a: miamiPlaceExact(-6909, 193), b: miamiPlaceExact(-6871, 249) },
