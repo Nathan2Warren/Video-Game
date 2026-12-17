@@ -1,5 +1,6 @@
 /** #1266. Read the same district entries the client loads. All survey geometry stays in packet metres. */
 import { createHash } from 'node:crypto';
+import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ringArea2 } from '../../../packages/shared/src/world/miami/blockout';
 import { checkFacade, insideRing, tallestRoofM, type FacadeRecord } from '../../../packages/shared/src/world/miami/deco-facade';
@@ -12,7 +13,7 @@ import { segDistance } from '../../../packages/shared/src/world/miami/street-lig
 import { MIAMI_STREET_ORDER } from '../../../packages/shared/src/world/miami/street-order';
 import { VENUE_FRONTS } from '../../../packages/shared/src/world/miami/venue-fronts';
 import { PLACES } from '../../../packages/shared/src/world/places';
-import { readLocal, type MiamiBuilding, type MiamiLandmark, type Pt } from './data';
+import { MIAMI_DATA_DIR, readLocal, type MiamiBuilding, type MiamiLandmark, type Pt } from './data';
 
 type Street = keyof typeof MIAMI_STREET_ORDER;
 type Way = { id: string; name?: string; points: Pt[] };
@@ -221,6 +222,24 @@ describe('South Beach landmark order (#1266)', () => {
       });
     }
   }
+
+  it('labels each site once in the north-up strips, with its street number and shipped name', async () => {
+    // Exercise the capture tool without launching a browser. The panels run north to
+    // south on screen, while the numbering within each panel runs south to north.
+    const { orderStrips } = await import(new URL('../deco-order.mjs', import.meta.url).href);
+    const strips: { street: Street; panels: { labels: unknown[] }[] }[] =
+      orderStrips(resolve(MIAMI_DATA_DIR, '../..'), { items: buildings });
+    expect(strips.map(s => s.street)).toEqual(Object.keys(MIAMI_STREET_ORDER));
+    for (const { street, panels } of strips) {
+      const labels = panels.toReversed().flatMap(p => p.labels);
+      expect(labels).toMatchObject(MIAMI_STREET_ORDER[street].map(({ key, buildingId, side, address }, i) => {
+        const b = byId.get(buildingId)!;
+        const { x, z } = miamiToWorld(...b.owner!);
+        const name = landmarks.find(l => l.key === key)!.gameName;
+        return { key, name, number: i + 1, side, address, roof: [x, b.roofM, z] };
+      }));
+    }
+  });
 
   it('keeps the Tydes the tallest hotel on Ocean Drive', () => {
     const heights = MIAMI_STREET_ORDER['Ocean Drive'].map(({ key }) => ({ key, h: tallestRoofM(entries.find(e => e.record.key === key)!.record) }));

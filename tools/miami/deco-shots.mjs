@@ -13,7 +13,10 @@
  *                                                                    # facing, which vertex u 0 is) and stop; or --id <footprint id>
  *
  * Options (comma lists make one shot per combination):
- *   --order           Ocean Drive and Collins Avenue, 8 PNGs in /mnt/project-files/miami-island/mi6/order/
+ *   --order             Ocean Drive and Collins Avenue, 8 PNGs in /mnt/project-files/miami-island/mi6/order/
+ *   --starts            with --order, save fresh player views and frame counts before detaching the camera
+ *   --comparisons       with --order, also check the two original street angles on Low at 14:00
+ *   --channel chrome    with --order, use installed Chrome (Metal on macOS)
  *   --key <key>         hero key: reads assets/miami/facades/<key>.json (or MIAMI_HEROES' footprint with --record)
  *   --record <file>     a facade record JSON injected into the page (dev only, window.__decoRecords): it replaces the
  *                       shipped record with the same key or footprint, so a draft previews without being committed
