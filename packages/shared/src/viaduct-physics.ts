@@ -1,6 +1,6 @@
 import { BEACH_REACH, isleGroundY } from './water';
 import { basinBox, type Land } from './world/block';
-import { hasBarrier, VIADUCT_BARRIER, VIADUCT_BARRIER_WIDTH, ViaductIndex, viaductRuns, type Viaduct } from './viaduct';
+import { hasBarrier, VIADUCT_BARRIER, VIADUCT_BARRIER_WIDTH, ViaductIndex, viaductDepth, viaductRuns, type Viaduct } from './viaduct';
 
 export { ViaductIndex };
 
@@ -63,7 +63,7 @@ export function viaductColliders(viaducts: readonly Viaduct[], maxTurn?: number,
       const [mx, mz, mh] = [(a.x + b.x) / 2, (a.z + b.z) / 2, (a.h + b.h) / 2];
       // Up, square to the slab (the box's own +y, tilted back by the grade).
       const [ux, uy, uz] = [(-dx * grade) / slope, 1 / slope, (-dz * grade) / slope];
-      const deckHalf = v.depth / 2;
+      const deckHalf = viaductDepth(v, (v.s[i0]! + v.s[i1]!) / 2) / 2;
       out.push({ kind: 'deck', x: mx - ux * deckHalf, y: mh - uy * deckHalf, z: mz - uz * deckHalf, hx: half, hy: deckHalf, hz: v.width / 2, q });
       const s0 = v.s[i0]!;
       const s1 = v.s[i1]!;

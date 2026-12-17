@@ -3654,7 +3654,8 @@
      "url": "https://charts.noaa.gov/ENCs/ENCs.shtml",
      "files": [
       "water/bridges.json",
-      "water/seawalls.json"
+      "water/seawalls.json",
+      "crossings.json"
      ]
     },
     {

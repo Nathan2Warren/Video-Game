@@ -4,7 +4,7 @@ import { materialColor, normalView, positionViewDirection, uniform, vec3 } from 
 import { closureParts, closureSheet } from './crossings-closure';
 import { litPoolMaterial } from '../lit-pool';
 import { hasBarrier, VIADUCT_BARRIER, VIADUCT_BARRIER_WIDTH, WATER_LEVEL, type Land } from '@game/shared';
-import { crossingBoxes, GIRDER_DEPTH, noFillAt, type MiamiCrossing } from '@game/shared/miami-crossings-code';
+import { crossingBoxes, GIRDER_DEPTH, noFillAt, spanAt, type MiamiCrossing } from '@game/shared/miami-crossings-code';
 import { boxPart, capAt, runs, stationAt, stationsOf, sweep, sweepBy, sweepSection, tint, type Part, type Station } from './crossings-geometry';
 import { bedY, drawParts, drawsOf, kindAt, lamps, leafSpan, markings, outerSide, paintedSpan, pierParts, raised, TONE, twoWay, type Buckets } from './crossings-dress';
 
@@ -59,7 +59,6 @@ function* crossingParts(m: MiamiCrossing, c: Context): Generator<void, void> {
   const v = m.viaduct;
   const w = v.width / 2;
   const bw = VIADUCT_BARRIER_WIDTH;
-  const d = v.depth;
   const end = v.s[v.s.length - 1]!;
   const kindOf = (a: Station, b: Station): string => kindAt(m, (a.s + b.s) / 2);
   const into = (run: Station[], f: (b: Buckets) => Part[], parts: Part[]): void => {
@@ -98,15 +97,18 @@ function* crossingParts(m: MiamiCrossing, c: Context): Generator<void, void> {
 
   // Bridge decks: a box girder (trapezoid), a slab on beams, or a short canal bridge's slab (F7 #1575) under the road,
   // closed where they stop.
-  const girder: [number, number][] =
-    m.span.girder === 'box'
-      ? [[-w, 0], [-w, -0.3], [-w + 1.4, -0.4], [-w + 2.6, -d], [w - 2.6, -d], [w - 1.4, -0.4], [w, -0.3], [w, 0]]
-      : m.span.girder === 'slab'
-        ? [[-w, 0], [-w, -d], [w, -d], [w, 0]]
-        : [[-w, 0], [-w, -0.35], [-w + 0.6, -0.35], [-w + 0.6, -d], [w - 0.6, -d], [w - 0.6, -0.35], [w, -0.35], [w, 0]];
-  const bridges = runs(st, (a, b) => kindOf(a, b) === 'bridge');
-  for (const run of pieces(bridges)) into(run, (b) => b.concrete, toned(sweepSection(run, girder), girder, TONE.deck, TONE.soffit));
-  for (const run of bridges) capEnds(run, 'concrete', TONE.soffit, () => girder);
+  for (const bridge of runs(st, (a, b) => kindOf(a, b) === 'bridge')) {
+    const { girder: style } = spanAt(m, bridge[Math.floor(bridge.length / 2)]!.s);
+    const d = GIRDER_DEPTH[style];
+    const girder: [number, number][] =
+      style === 'box'
+        ? [[-w, 0], [-w, -0.3], [-w + 1.4, -0.4], [-w + 2.6, -d], [w - 2.6, -d], [w - 1.4, -0.4], [w, -0.3], [w, 0]]
+        : style === 'slab' || (!fine && m.data.structures && style === 'beams')
+          ? [[-w, 0], [-w, -d], [w, -d], [w, 0]]
+          : [[-w, 0], [-w, -0.35], [-w + 0.6, -0.35], [-w + 0.6, -d], [w - 0.6, -d], [w - 0.6, -0.35], [w, -0.35], [w, 0]];
+    for (const run of pieces([bridge])) into(run, (b) => b.concrete, toned(sweepSection(run, girder), girder, TONE.deck, TONE.soffit));
+    capEnds(bridge, 'concrete', TONE.soffit, () => girder);
+  }
   yield;
 
   // On land: a kerb-deep edge either side so the road's side doesn't show a raw edge where it stands above the street;

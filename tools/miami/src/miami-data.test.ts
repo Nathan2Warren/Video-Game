@@ -610,6 +610,51 @@ describe('Miami physical crossings (#1339)', () => {
     }
   });
 
+  // Project onto the built chords, retaining their OSM stations through the rounded corners.
+  function onRoad(v: ReturnType<typeof miamiCrossings>[number]['viaduct'], x: number, z: number) {
+    const [px, pz] = world([x, z]);
+    let distance = Infinity, station = 0;
+    for (let i = 1; i < v.points.length; i++) {
+      const a = v.points[i - 1]!, b = v.points[i]!;
+      const dx = b.x - a.x, dz = b.z - a.z;
+      const t = Math.max(0, Math.min(1, ((px - a.x) * dx + (pz - a.z) * dz) / (dx * dx + dz * dz)));
+      const d = Math.hypot(px - a.x - t * dx, pz - a.z - t * dz);
+      if (d < distance) {
+        station = v.s[i - 1]! + t * (v.s[i]! - v.s[i - 1]!);
+        distance = d;
+      }
+    }
+    return { station, distance, h: crossingPose(v, station).h };
+  }
+
+  it('checks the 38 independent MacArthur controls and all 141 OSM samples on the correct directional decks (#1227)', () => {
+    const { drivable } = readPlaced<{ drivable: CrossingsData }>('crossings.json');
+    const decks = miamiCrossings(drivable);
+    const samples = csv(h2 + 'bridge-deck-samples.csv').filter((r) => r[1] === 'macarthur-causeway');
+    expect(samples).toHaveLength(141);
+    expect(new Set(samples.map((r) => r[0])).size).toBe(9);
+    for (const [dir, nbi, spans] of [
+      ['eb', '870772', ['2a5772ca', '0f4a79b8', '434b78ca', '93bfc772', '367ad5ce']],
+      ['wb', '870771', ['dcfe07e1', 'ee5fd767', '8643da6b', '87885114']],
+    ] as const) {
+      const { viaduct: v } = decks.find((m) => m.data.id === 'macarthur-' + dir)!;
+      const controls = csv('data/bridge-deck-controls.csv').filter((r) => r[0] === nbi);
+      expect(controls).toHaveLength(19);
+      for (const r of controls) {
+        const point = onRoad(v, Number(r[5]), Number(r[6]));
+        expect(point.distance).toBeLessThan(10);
+        expect(Math.abs(point.h - navd88ToGameY(Number(r[7])))).toBeLessThan(0.3);
+      }
+      const rows = samples.filter((r) => spans.some((id) => r[0]!.startsWith(id)));
+      expect(rows).toHaveLength(dir === 'eb' ? 71 : 70);
+      for (const r of rows) {
+        const point = onRoad(v, Number(r[3]), Number(r[4]));
+        expect(point.distance).toBeLessThan(5);
+        expect(Math.abs(point.h - navd88ToGameY(Number(r[5])))).toBeLessThan(0.3);
+      }
+    }
+  });
+
   it('checks all 20 South Miami Avenue samples on their own drivable deck, including the approaches (#1228)', () => {
     const { drivable } = readPlaced<{ drivable: CrossingsData }>('crossings.json');
     const decks = miamiCrossings(drivable);

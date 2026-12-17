@@ -511,8 +511,14 @@ export function underDeck(bridges: readonly Bridge[], spec: BoatSpec, x: number,
     if (fixed) {
       const deck = fixed.surfaceAt(px, pz);
       if (!deck) continue;
-      const span = fixed.viaducts[deck.viaduct]!.passage;
+      const road = fixed.viaducts[deck.viaduct]!;
+      const span = road.passage;
       if (span && deck.along >= span.start && deck.along <= span.end && top > span.soffit) return true;
+      if (road.structures) for (const r of road.structures) {
+        if (deck.along < r.start || deck.along > r.end) continue;
+        // Off the main opening the same deck can be much lower.
+        if (top > deck.h - r.depth || (deck.along >= r.opening[0] && deck.along <= r.opening[1] && top > r.soffit)) return true;
+      }
     }
   }
   return false;

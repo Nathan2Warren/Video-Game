@@ -32,6 +32,12 @@ export function stationsOf(m: MiamiCrossing, tol: number, landSag = tol): Statio
   // Section boundaries are stations of their own (the structure changes there).
   const must = new Set<number>();
   for (const r of m.sections) for (const at of [r.s0, r.s1]) must.add(s.findIndex((q) => q >= at - 1e-6));
+  // Preserve the chords bracketing a charted opening. A 5 cm simplification
+  // across a crest can use up the eastern MacArthur bridge's entire margin.
+  for (const { opening: [start, end] } of m.viaduct.structures ?? []) {
+    must.add(s.findLastIndex((q) => q <= start));
+    must.add(s.findIndex((q) => q >= end));
+  }
   const land = m.sections.filter((r) => r.kind === 'land');
   const onLand = (q: number) => land.some((r) => q >= r.s0 - 1e-6 && q <= r.s1 + 1e-6);
   let a = 0;

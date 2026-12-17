@@ -474,7 +474,6 @@ def water_clear(c, cw, path, ys, coast):
     The least clearance (m) a carriageway's soffit keeps over the water along the middle half of each bridge section
     over water (its middle not on land), or None if it has none (NW 14th Street over I-95, the Alton Road flyover).
     """
-    depth = GIRDER_DEPTH[span_of(c)["girder"]]
     S = [p[2] for p in path]
     out = None
     for a, b, k in cw["sections"]:
@@ -484,6 +483,7 @@ def water_clear(c, cw, path, ys, coast):
         i = min(range(len(S)), key=lambda j: abs(S[j] - m))
         if coast.inside(path[i][0], path[i][1]):
             continue
+        depth = depth_at(c, cw, m)
         q = (b - a) / 4
         lo = min(interp(list(zip(S, ys)), a + q + (b - a) / 2 * f / 8) for f in range(9)) - depth - SEA_Y
         out = lo if out is None else min(out, lo)
@@ -925,6 +925,14 @@ def design(crossing, cw, path, ys, land, ends, pins=()):
     # #1228: the steepest surveyed intervals are 6.3% west and 6.6% east. Leave room for rounding.
     grade = {"s-miami-ave-nb": 0.0625, "s-miami-ave-sb": 0.0655}.get(cw["id"], MAX_GRADE)
     g = grade * 4.0
+    # Only the surveyed approaches (50 m outside each join). The mainland
+    # interchange and the westbound exit have their own design grades.
+    if cw.get("structures"):
+        g = np.full(n - 1, g)
+        limit = {"macarthur-eb": 0.0585, "macarthur-wb": 0.0525}[cw["id"]]
+        for r in cw["structures"]:
+            for end in (r["start"], r["end"]):
+                g[(s[:-1] <= end + 50) & (s[1:] >= end - 50)] = limit * 4.0
     lo = np.where(np.array(land), gr + STREET_LIFT, -np.inf)
     rho = RHO
     Ainv = np.linalg.inv(np.diag(w) + rho * (D.T @ D) + rho * (G.T @ G) + rho * np.eye(n))
@@ -946,7 +954,7 @@ def design(crossing, cw, path, ys, land, ends, pins=()):
         Gh = G @ h
         z3 = np.clip(Gh + u3, -g, g)
         u3 += Gh - z3
-        if it % 50 == 49 and np.max(np.abs(Dh - z1) / c) < 0.01 and np.max(np.abs(h - z2)) < 1e-3 and np.max(np.abs(Gh - z3)) < g * 0.01:
+        if it % 50 == 49 and np.max(np.abs(Dh - z1) / c) < 0.01 and np.max(np.abs(h - z2)) < 1e-3 and np.all(np.abs(Gh - z3) < g * 0.01):
             break
     Dh = D @ h
     over = float(max(np.max(Dh / ch), np.max(Dh / cl)))
@@ -979,14 +987,13 @@ def landings(crossings, coast):
     """Per land, {edge index: mode} for the seawall edges the crossings' roads cross (0 open, 2 parapet only)."""
     roads = []  # (path, ys, half width + margin, girder depth)
     for c, cw, path, ys in crossings:
-        span = span_of(c)
-        roads.append((path, ys, cw["widthM"] / 2 + MARGIN, GIRDER_DEPTH[span["girder"]]))
+        roads.append((path, ys, cw["widthM"] / 2 + MARGIN, c, cw))
     out = {}
     for (name, kind, ring), (w, e, n, s) in zip(coast.rings, coast.boxes):
         if kind == "sand":
             continue
         edges = {}
-        for path, ys, reach, depth in roads:
+        for path, ys, reach, c, cw in roads:
             xs = [p[0] for p in path]
             zs = [p[1] for p in path]
             if max(xs) + reach < w or min(xs) - reach > e or max(zs) + reach < n or min(zs) - reach > s:
@@ -1001,7 +1008,7 @@ def landings(crossings, coast):
                         continue
                     if seg_dist(p[0], p[1], q[0], q[1], bx, bz, ax, az) > reach:
                         continue
-                    soffit = min(ys[k], ys[k + 1]) - depth
+                    soffit = min(ys[k], ys[k + 1]) - depth_at(c, cw, (p[2] + q[2]) / 2)
                     if soffit >= RAIL_TOP + CLEAR:
                         continue
                     mode = 2 if soffit >= SEAWALL_TOP + UNDER else 0
@@ -1057,14 +1064,15 @@ def pier_clear(baked, low, streets=None):
     geo = []
     for c, cw, path, ys in baked:
         P = np.array([(x, z) for x, z, _ in path])
-        geo.append((cw, P, np.array([s for *_, s in path]), np.array(ys), cw["widthM"] / 2, GIRDER_DEPTH[span_of(c)["girder"]]))
+        geo.append((cw, P, np.array([s for *_, s in path]), np.array(ys), cw["widthM"] / 2, c))
     out = {}
-    for bi, (cb, Pb, Sb, Yb, hb, depth) in enumerate(geo):
+    for bi, (cb, Pb, Sb, Yb, hb, crossing) in enumerate(geo):
         bridges = [(a, b) for a, b, k in cb["sections"] if k == "bridge"]
         if not bridges:
             continue
         bad = []
         for a, b in bridges:
+            depth = depth_at(crossing, cb, (a + b) / 2)
             for s in np.arange(a, b, 0.5):
                 i = max(0, min(len(Sb) - 2, int(np.searchsorted(Sb, s, side="right")) - 1))
                 t = (s - Sb[i]) / max(Sb[i + 1] - Sb[i], 1e-9)
@@ -1112,6 +1120,48 @@ def span_of(crossing):
     spans = crossing.get("spans") or {}
     named = next((v for k, v in spans.items() if k != "default"), None)
     return named or spans.get("default") or {"spanM": 30, "spanSource": "estimate", "girder": "beams"}
+
+
+
+def depth_at(c, cw, s):
+    for r in cw.get("structures", ()):
+        if r["start"] <= s <= r["end"]:
+            return GIRDER_DEPTH[c["spans"][r["span"]]["girder"]]
+    return GIRDER_DEPTH[span_of(c)["girder"]]
+
+
+def project_station(path, point):
+    """Nearest point on the shifted road, retaining original OSM stationing."""
+    def candidate(a, b):
+        dx, dz = b[0] - a[0], b[1] - a[1]
+        x, z = point[0] - a[0], point[1] - a[1]
+        t = min(1, max(0, (dx * x + dz * z) / max(dx * dx + dz * dz, 1e-12)))
+        return math.hypot(x - dx * t, z - dz * t), a[2] + t * (b[2] - a[2])
+    return min(candidate(a, b) for a, b in zip(path, path[1:]))
+
+
+def bind_structures(cw, path, bindings, charts, survey):
+    """NOAA ENC BRIDGE clearance polygons, never the whole bridge outline.
+    Keep the entire skewed projection plus footing room free of piers.
+    """
+    records = []
+    for key, span in bindings.items():
+        row = survey[key]
+        ring = charts[key]["openingRing"]
+        offsets = [project_station(path, p) for p in ring]
+        a, b = min(s for _, s in offsets), max(s for _, s in offsets)
+        horizontal = row["horizontalClearanceM"]
+        if (min(d for d, _ in offsets) > row["widthM"] or abs(b - a - horizontal) > 2
+                or abs(row["soffitNavd88"] - row["navClearanceM"] - row["localMhwNavd88"]) > 0.001
+                or row["widthSource"] != "fhwa"):
+            raise ValueError(f"Recheck chart, datum and inventory for {key}")
+        (start, end), = [(x, y) for x, y, kind in cw["sections"] if kind == "bridge" and x < a < b < y]
+        if abs(end - start - row["lengthM"]) > 5:
+            raise ValueError(f"Recheck bridge limits for {key}")
+        records.append(dict(surveyId=key, start=start, end=end, span=span, outerWidthM=row["widthM"],
+                            opening=[math.floor(a * 100) / 100, math.ceil(b * 100) / 100],
+                            soffitNavd88=row["soffitNavd88"], horizontalM=horizontal))
+    return sorted(records, key=lambda r: r["start"])
 
 
 # ---------------------------------------------------------------- main
@@ -1167,7 +1217,8 @@ def main() -> int:
     survey = {s["id"]: s for s in source["crossings"]}
     # Lanes from the manifest (assets/miami/water/bridges.json's published counts): a carriageway's own, and runs
     # [[s0, s1, lanes]] where a bridge carries more (the MacArthur's widened west bridge).
-    manifest = json.loads(MANIFEST.read_text("utf-8"))["crossings"]
+    manifest = frame.load_placed(MANIFEST)["crossings"]
+    charts = {c["id"]: c["openings"] for c in manifest if "openings" in c}
     plan = {cw["id"]: cw for c in manifest for cw in c["carriageways"]}
     # (And a one-deck bridge's flag, F7 #1575: crossings.py copies it too, but the LiDAR pass needn't rerun for it.)
     one = {c["id"] for c in manifest if c.get("oneDeck")}
@@ -1200,6 +1251,10 @@ def main() -> int:
         path = shifted(path0, normals(path0), shift)
         cw["shift"] = shift_runs(path0, shift)
         cw["sections"] = sections_of(cw, path, coast, plan.get(cw["id"], {}).get("retainedM", (0.0, 0.0)))
+        cw.pop("structures", None)
+        if bindings := plan[cw["id"]].get("structures"):
+            c.pop("bridgeNames", None)
+            cw["structures"] = bind_structures(cw, path, bindings, charts[c["id"]], survey)
         cw.pop("junctions", None)
         cw.pop("junctionsDropped", None)
         cw.pop("noFill", None)
@@ -1292,6 +1347,9 @@ def main() -> int:
         elif cw["id"] in clear:
             cw["pierClear"] = clear[cw["id"]]
             print(f"  {cw['id']}: no pier over another's road at {clear[cw['id']]}", file=sys.stderr)
+        for r in cw.get("structures", ()):
+            a, b = r["opening"]
+            cw.setdefault("pierClear", []).append([round(a - PIER_REACH, 2), round(b + PIER_REACH, 2)])
     doc["meta"]["baked"] = "sections, road and the coast's landings by tools/miami/py/crossings_bake.py against coast-data.ts"
     CROSSINGS.write_text(json.dumps(frame.unplace(json.loads(json.dumps(source)), CROSSINGS), separators=(",", ":")) + "\n", "utf-8")
     for name, edges in lands.items():

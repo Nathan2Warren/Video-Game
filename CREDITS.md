@@ -2640,7 +2640,7 @@ then CC BY; no Megascans or Fab, no stylised low-poly packs; each credited here,
 - **Continuously Updated DEM (CUDEM) ninth arc-second topobathy (nearshore seabed)**: NOAA National Centers for Environmental Information. Public domain, https://www.ncei.noaa.gov/products/coastal-elevation-models. Files: `water/bathymetry.json`, `water/bathymetry.bin`.
 - **Tidal datums, Virginia Key 8723214 and nearby stations**: NOAA CO-OPS. Public domain, https://tidesandcurrents.noaa.gov/. Files: `water/bathymetry.json`, `water/bathymetry-west.json`, `water/bridges.json`.
 - **VDatum datum transformation**: NOAA National Geodetic Survey. Public domain, https://vdatum.noaa.gov/. Files: `water/bathymetry-west.json`.
-- **Electronic Navigational Charts**: NOAA Office of Coast Survey. Public domain, https://charts.noaa.gov/ENCs/ENCs.shtml. Files: `water/bridges.json`, `water/seawalls.json`.
+- **Electronic Navigational Charts**: NOAA Office of Coast Survey. Public domain, https://charts.noaa.gov/ENCs/ENCs.shtml. Files: `water/bridges.json`, `water/seawalls.json`, `crossings.json`.
 - **United States Coast Pilot 4 (bridge clearances)**: NOAA Office of Coast Survey. Public domain, https://nauticalcharts.noaa.gov/publications/coast-pilot/. Files: `water/bridges.json`.
 - **National Bridge Inventory 2026 (bridge dimensions, clearances, spans and lanes)**: Federal Highway Administration. Public domain, https://www.fhwa.dot.gov/bridge/nbi.cfm. Files: `crossings.json`, `water/bridges.json`.
 - **Drawbridge operating rules, 33 CFR 117**: Office of the Federal Register. Public domain, https://www.govinfo.gov/. Files: `water/bridges.json`.

@@ -35,7 +35,11 @@
               4
             ]
           ],
-          "lanesSource": "bridges.json: west ICW bridge 4 EB (NBI 870772, widened 2013), east channel bridge 3"
+          "lanesSource": "bridges.json: west ICW bridge 4 EB (NBI 870772, widened 2013), east channel bridge 3",
+          "structures": {
+            "macarthur-eb": "macarthur-west",
+            "macarthur-east": "default"
+          }
         },
         {
           "id": "macarthur-wb",
@@ -66,7 +70,11 @@
               4
             ]
           ],
-          "lanesSource": "bridges.json: west ICW bridge 4 WB (NBI 870771; the fourth serves the mainland exit), east channel bridge 3"
+          "lanesSource": "bridges.json: west ICW bridge 4 WB (NBI 870771; the fourth serves the mainland exit), east channel bridge 3",
+          "structures": {
+            "macarthur-wb": "macarthur-west",
+            "macarthur-east": "default"
+          }
         }
       ],
       "spans": {
@@ -81,15 +89,154 @@
           "girder": "beams"
         }
       },
-      "bridgeNames": [
-        {
-          "s": [
-            -900,
-            -150
-          ],
-          "name": "macarthur-west"
+      "openings": {
+        "macarthur-wb": {
+          "cell": "US5MIACB",
+          "lnam": "022625F17E7D1CE4",
+          "openingRing": [
+            [
+              -4959.88,
+              -1374.25
+            ],
+            [
+              -4932.37,
+              -1376.15
+            ],
+            [
+              -4932.51,
+              -1379.59
+            ],
+            [
+              -4932.91,
+              -1389.73
+            ],
+            [
+              -4933.29,
+              -1399.29
+            ],
+            [
+              -4954.45,
+              -1397.81
+            ],
+            [
+              -4960.79,
+              -1397.38
+            ],
+            [
+              -4960.67,
+              -1395.61
+            ],
+            [
+              -4960.0,
+              -1377.65
+            ]
+          ]
+        },
+        "macarthur-eb": {
+          "cell": "US5MIACB",
+          "lnam": "02262EDC464D1CE4",
+          "openingRing": [
+            [
+              -4959.27,
+              -1347.15
+            ],
+            [
+              -4939.54,
+              -1348.54
+            ],
+            [
+              -4931.46,
+              -1349.12
+            ],
+            [
+              -4931.48,
+              -1349.51
+            ],
+            [
+              -4932.1,
+              -1369.3
+            ],
+            [
+              -4932.12,
+              -1369.81
+            ],
+            [
+              -4932.21,
+              -1372.09
+            ],
+            [
+              -4959.73,
+              -1370.3
+            ],
+            [
+              -4959.64,
+              -1367.93
+            ],
+            [
+              -4959.54,
+              -1365.33
+            ],
+            [
+              -4959.28,
+              -1347.79
+            ]
+          ]
+        },
+        "macarthur-east": {
+          "cell": "US5MIACC",
+          "lnam": "02261D8FCAA11CE4",
+          "openingRing": [
+            [
+              -1253.66,
+              143.23
+            ],
+            [
+              -1253.6,
+              143.21
+            ],
+            [
+              -1242.31,
+              138.34
+            ],
+            [
+              -1232.26,
+              134.0
+            ],
+            [
+              -1242.62,
+              109.82
+            ],
+            [
+              -1243.54,
+              107.46
+            ],
+            [
+              -1243.63,
+              107.49
+            ],
+            [
+              -1244.51,
+              107.88
+            ],
+            [
+              -1262.01,
+              115.38
+            ],
+            [
+              -1265.19,
+              116.77
+            ],
+            [
+              -1264.33,
+              118.53
+            ],
+            [
+              -1253.84,
+              142.68
+            ]
+          ]
         }
-      ]
+      }
     },
     {
       "id": "brickell-ave-bridge",

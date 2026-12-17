@@ -591,7 +591,7 @@ def main():
             if cr["id"] in previous:
                 crossings.append(previous[cr["id"]])
             continue
-        out_c = {k: v for k, v in cr.items() if k not in ("carriageways", "bridgeNames")}
+        out_c = {k: v for k, v in cr.items() if k not in ("carriageways", "bridgeNames", "openings")}
         out_c["carriageways"] = []
         for cw in cr["carriageways"]:
             t = time.time()

@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { hasBarrier, LANE_WIDTH, onLandOrWall, seabedY, VIADUCT_BARRIER, VIADUCT_BARRIER_WIDTH, WATER_LEVEL, type Land } from '@game/shared';
-import { crossingBoxes, isDown, measuredY, ON_STREET, type MiamiCrossing } from '@game/shared/miami-crossings-code';
+import { crossingBoxes, isDown, measuredY, ON_STREET, spanAt, GIRDER_DEPTH, type MiamiCrossing } from '@game/shared/miami-crossings-code';
 import { boxPart, chamferPlan, column, place, prism, rectPlan, roundPlan, slice, stationAt, strut, tint, yawOf, type Part, type Station } from './crossings-geometry';
 
 /**
@@ -479,14 +479,16 @@ const PILE_OFF = 0.52;
  */
 export function pierParts(m: MiamiCrossing, st: readonly Station[], lands: readonly Land[], fine: boolean, out: (x: number, z: number, b: keyof Buckets, parts: Part[]) => void): void {
   const v = m.viaduct;
-  const box = m.span.girder === 'box';
   for (const b of crossingBoxes(m)) {
     if (b.kind !== 'pier') continue;
     // Drawn from the bed (the collider goes on down to CROSSING_FOOT).
     const [y0, y1] = [Math.max(b.y - b.sy / 2, Math.min(bedY(lands, b.x, b.z), WATER_LEVEL - 0.5)), b.y + b.sy / 2];
     if (y1 - y0 < 0.5) continue;
     const parts: Part[] = [];
-    if (box) {
+    // At Low the closely paired piles read as a single bent, matching the
+    // solid footprint. Keep separate piles at Medium and the existing LOD elsewhere.
+    const box = spanAt(m, b.station!).girder === 'box';
+    if (box || (!fine && m.data.structures)) {
       parts.push(tint(place(column(fine ? chamferPlan(b.sx, b.sz, COLUMN_CHAMFER) : rectPlan(b.sx, b.sz), y0, y1), b.x, 0, b.z, b.yaw), TONE.pier));
       if (fine && WATER_LEVEL + FOOTING_TOP - y0 > 0.3) {
         parts.push(tint(place(column(rectPlan(b.sx + 2 * FOOTING_OUT, b.sz + 2 * FOOTING_OUT), y0, WATER_LEVEL + FOOTING_TOP, true), b.x, 0, b.z, b.yaw), TONE.pier));
@@ -504,9 +506,10 @@ export function pierParts(m: MiamiCrossing, st: readonly Station[], lands: reado
   const cols = crossingBoxes(m).filter((b) => b.kind === 'pier');
   for (const s of m.piers) {
     const q = stationAt(st, s);
-    const soffit = q.h - v.depth;
+    const { girder } = spanAt(m, s);
+    const soffit = q.h - GIRDER_DEPTH[girder];
     const yaw = yawOf(q);
-    if (box) {
+    if (girder === 'box') {
       if (soffit - WATER_LEVEL < CAP_MIN_CLEAR) continue;
       // Columns at this pier: their offsets across (from the colliders near this station).
       const offs = cols.filter((c) => Math.hypot(c.x - q.x, c.z - q.z) < w + 2).map((c) => (c.x - q.x) * q.rx + (c.z - q.z) * q.rz);

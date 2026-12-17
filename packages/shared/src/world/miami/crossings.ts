@@ -1,4 +1,4 @@
-import { buildViaduct, VIADUCT_STEP, type BarrierGap, type Viaduct } from '../../viaduct';
+import { buildViaduct, viaductDepth, VIADUCT_STEP, type BarrierGap, type Viaduct } from '../../viaduct';
 import { FLOOR_DEPTH, WATER_LEVEL } from '../../water';
 import { navd88ToGameY } from './frame';
 export { crossingAxis, crossingLookup, deckNavd88At, loadCrossingProfiles, readCrossingProfiles, type CrossingProfiles } from './crossing-profiles';
@@ -40,6 +40,17 @@ export interface CarriagewayData {
   /** Road width between the barriers' outer faces (m). */
   widthM: number;
   widthSource?: string;
+  /** Matched structures. The inventory width covers the whole structure, including any opposing carriageway. */
+  structures?: readonly {
+    surveyId: string;
+    start: number;
+    end: number;
+    span: string;
+    outerWidthM: number;
+    opening: readonly [number, number];
+    soffitNavd88: number;
+    horizontalM: number;
+  }[];
   /** Published clearance transferred to the local vertical datum, for closed draws. */
   soffitNavd88?: number;
   /** Whether each end runs on into a street ('open') or stops at the area's edge or a blocked island ('closed'). */
@@ -317,6 +328,12 @@ function spanOf(crossing: CrossingData): SpanData {
   return (named?.[1] ?? crossing.spans?.['default']) ?? { spanM: 30, spanSource: 'estimate', girder: 'beams' };
 }
 
+/** The unbound sections keep their original span, including the interchange. */
+export function spanAt(m: MiamiCrossing, s: number): SpanData {
+  const bound = m.data.structures?.find((r) => s >= r.start && s <= r.end);
+  return bound ? m.crossing.spans![bound.span]! : m.span;
+}
+
 /** How near a bridge section's ends (m) a pier moved out of a `pierClear` stretch may stand; nearer, it's left out. */
 const PIER_END_ROOM = 2;
 
@@ -443,7 +460,16 @@ export function miamiCrossings(data: CrossingsData): readonly MiamiCrossing[] {
       clear = [[Math.min(centre - leaf, ...clear.map(([a]) => a)), Math.max(centre + leaf, ...clear.map(([, b]) => b))]];
       viaduct.passage = { start: c.bridges[0]![0], end: c.bridges.at(-1)![1], centre, soffit: navd88ToGameY(c.soffitNavd88) };
     }
-    made.push({ crossing, data: c, viaduct, sections, piers: piersOf(sections, span.spanM, clear), span });
+    if (c.structures) viaduct.structures = c.structures.map((r) => ({
+      start: r.start, end: r.end, depth: GIRDER_DEPTH[crossing.spans![r.span]!.girder],
+      opening: r.opening, soffit: navd88ToGameY(r.soffitNavd88),
+    }));
+    const m = { crossing, data: c, viaduct, sections, piers: [] as number[], span };
+    for (const section of sections) {
+      const local = spanAt(m, (section.s0 + section.s1) / 2);
+      m.piers.push(...piersOf([section], local.spanM, clear));
+    }
+    made.push(m);
   }
   CROSSINGS.set(data, (out = made));
   return out;
@@ -458,6 +484,8 @@ export interface CrossingBox {
   sx: number;
   sy: number;
   sz: number;
+  /** Pier station, for the matching column and cap style. */
+  station?: number;
   /** Heading of +x: atan2(dz, dx) in plan. */
   yaw: number;
   /** Rise per metre along +x (the box pitched to it, viaduct-physics runQuat); level when missing. */
@@ -547,13 +575,13 @@ export function crossingBoxes(m: MiamiCrossing): readonly CrossingBox[] {
   const out: CrossingBox[] = [];
   for (const s of m.piers) {
     const p = crossingPose(v, s);
-    const soffit = p.h - v.depth;
+    const soffit = p.h - viaductDepth(v, s);
     const n = pierColumns(v.width);
     if (soffit - CROSSING_FOOT < 0.5) continue;
     for (let k = 0; k < n; k++) {
       const off = n === 1 ? 0 : -((n - 1) * PIER.gap) / 2 + k * PIER.gap;
       const [x, z] = [p.x - p.dz * off, p.z + p.dx * off];
-      out.push({ kind: 'pier', x, y: (soffit + CROSSING_FOOT) / 2, z, sx: PIER.along, sy: soffit - CROSSING_FOOT, sz: PIER.across, yaw: Math.atan2(p.dz, p.dx) });
+      out.push({ kind: 'pier', station: s, x, y: (soffit + CROSSING_FOOT) / 2, z, sx: PIER.along, sy: soffit - CROSSING_FOOT, sz: PIER.across, yaw: Math.atan2(p.dz, p.dx) });
     }
   }
   // Under the road wherever it stands on something solid: causeway fill, and an embankment on land (ON_STREET or more

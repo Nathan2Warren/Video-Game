@@ -45,6 +45,8 @@ export interface Viaduct {
   width: number;
   /** Depth of the structure under the road (m): its soffit is what passes under it must clear. */
   depth: number;
+  /** Local fixed bridges on a longer road. The projected channel limits are along the road. */
+  structures?: readonly { start: number; end: number; depth: number; opening: readonly [number, number]; soffit: number }[];
   /** Fixed span with a charted low point. The soffit is in game y. */
   passage?: { start: number; end: number; centre: number; soffit: number };
   /** Barrier gaps; side -1 is the left of the direction of travel along the points, 1 the right. */
@@ -66,6 +68,11 @@ export interface Viaduct {
    * widths differ by a few centimetres instead of catching on its end.
    */
   joins?: readonly [boolean, boolean];
+}
+
+/** Structural depth changes at a bridge boundary without changing the drivable section. */
+export function viaductDepth(v: Viaduct, s: number): number {
+  return v.structures?.find((r) => s >= r.start && s <= r.end)?.depth ?? v.depth;
 }
 
 /** A road under the wheels: which viaduct, where along it, its height and the slope along it. */
@@ -226,7 +233,17 @@ export class ViaductIndex {
   readonly lowestSoffit: number;
 
   constructor(readonly viaducts: readonly Viaduct[]) {
-    this.lowestSoffit = viaducts.reduce((min, v) => Math.min(min, v.passage?.soffit ?? Infinity), Infinity);
+    let lowest = Infinity;
+    for (const v of viaducts) {
+      lowest = Math.min(lowest, v.passage?.soffit ?? Infinity);
+      for (const r of v.structures ?? []) {
+        lowest = Math.min(lowest, r.soffit);
+        for (let i = 1; i < v.s.length; i++) {
+          if (v.s[i]! >= r.start && v.s[i - 1]! <= r.end) lowest = Math.min(lowest, Math.min(v.points[i - 1]!.h, v.points[i]!.h) - r.depth);
+        }
+      }
+    }
+    this.lowestSoffit = lowest;
     this.geometry = viaducts.map(segmentGeometry);
     viaducts.forEach((v, vi) => {
       const pad = v.width / 2 + (v.backing?.width ?? 0) + 1;
@@ -404,7 +421,13 @@ export function viaductRuns(v: Viaduct, maxTurn = 0.02, tolerance = 0.04): { i0:
     return true;
   };
   for (let i = 1; i < v.points.length; i++) {
-    if (i - i0 > 1 && !fits(i0, i)) {
+    // Do not merge through a change in girder depth. Over a charted opening,
+    // follow each short chord so a long crest chord cannot lower the soffit.
+    const split = v.structures && i - i0 > 1 && (
+      viaductDepth(v, (v.s[i0]! + v.s[i0 + 1]!) / 2) !== viaductDepth(v, (v.s[i - 1]! + v.s[i]!) / 2) ||
+      v.structures.some(({ opening: [a, b] }) => v.s[i]! >= a - 0.2 && v.s[i0]! <= b + 0.2)
+    );
+    if (i - i0 > 1 && (split || !fits(i0, i))) {
       runs.push({ i0, i1: i - 1 });
       i0 = i - 1;
     }

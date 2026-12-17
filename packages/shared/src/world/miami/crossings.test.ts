@@ -30,7 +30,8 @@ import { miamiGroundY, withMiamiGround } from './ground';
 import { shippedGround as shippedField } from './shipped-ground.fixture';
 import { provideMiamiCoast } from './coast-provide';
 import { crossingLookup } from './crossings';
-import { hasBarrier, ViaductIndex } from '../../viaduct';
+import { hasBarrier, ViaductIndex, viaductRuns } from '../../viaduct';
+import { viaductColliders } from '../../viaduct-physics';
 
 describe('physical deck lookups (#1339)', () => {
   const records = new Map(CROSSINGS_JSON.crossings.map((c) => [c.id, {
@@ -302,6 +303,47 @@ describe('Miami crossings data (MI4, baked F2 #1570)', () => {
       for (const turn of [...turns(v, near, v.points.length), ...turns(o.viaduct, 0, far), across]) expect(turn, `${m.data.id} into ${o.data.id}`).toBeLessThan(0.025);
     }
     expect(joints).toBe(2);
+  });
+
+  it('keeps the full skewed MacArthur windows clear of footings and pitched deck boxes (#1227)', () => {
+    for (const [id, grade] of [['macarthur-eb', 0.061], ['macarthur-wb', 0.053]] as const) {
+      const m = byId(id), v = m.viaduct;
+      const runs = viaductRuns(v, 0.04, 0.08);
+      const boxes = viaductColliders([v], 0.04, 0.08).filter((b) => b.kind === 'deck');
+      expect(m.data.structures).toHaveLength(2);
+      expect(v.width).toBe(13.1);
+      for (const r of m.data.structures!) {
+        const east = r.surveyId === 'macarthur-east';
+        const survey = CROSSINGS_JSON.crossings.find((x) => x.id === r.surveyId)!;
+        expect(r.outerWidthM).toBe(survey.widthM);
+        expect(Math.abs(r.end - r.start - survey.lengthM!)).toBeLessThan(5);
+        const [a, b] = r.opening;
+        expect(b - a).toBeGreaterThanOrEqual(r.horizontalM);
+        expect(lanesAt(m.data, a)).toBe(east ? 3 : 4);
+        expect(r.soffitNavd88).toBeCloseTo(survey.localMhwNavd88! + survey.navClearanceM!, 3);
+        const piers = m.piers.filter((s) => s > r.start && s < r.end);
+        expect(piers).toHaveLength(east ? 21 : 16);
+        for (const s of piers) expect(Math.max(a - s, s - b)).toBeGreaterThan(PIER.along / 2 + 0.3);
+        for (let i = 1; i < v.s.length; i++) {
+          if (![r.start, r.end].some((s) => v.s[i]! >= s - 50 && v.s[i - 1]! <= s + 50)) continue;
+          const p = v.points[i - 1]!, q = v.points[i]!;
+          expect(Math.abs(q.h - p.h) / Math.hypot(q.x - p.x, q.z - p.z)).toBeLessThanOrEqual(grade);
+        }
+        let checked = 0;
+        for (const [i, run] of runs.entries()) {
+          if (v.s[run.i1]! < a - 0.2 || v.s[run.i0]! > b + 0.2) continue;
+          const box = boxes[i]!;
+          const slope = Math.atan2(v.points[run.i1]!.h - v.points[run.i0]!.h, v.s[run.i1]! - v.s[run.i0]!);
+          const bottom = box.y - box.hy * Math.cos(slope) - box.hx * Math.abs(Math.sin(slope));
+          expect(2 * box.hy).toBe(east ? 1.3 : 2.2);
+          expect(bottom).toBeGreaterThanOrEqual(navd88ToGameY(r.soffitNavd88));
+          checked++;
+        }
+        expect(checked).toBeGreaterThan(4);
+      }
+      const [first, last] = m.data.structures!;
+      expect(m.sections).toContainEqual({ s0: first!.end, s1: last!.start, kind: 'land' });
+    }
   });
 
   it("carries the lane counts the bridges' records publish (assets/miami/water/bridges.json)", () => {
@@ -727,7 +769,8 @@ describe('Miami crossings in the zone (sliced fill)', () => {
     const { loaded, total } = physics.zoneTiles('miami');
     expect(loaded).toBeGreaterThan(0);
     expect(loaded).toBeLessThan(total);
-    expect(physics.viaducts.lowestSoffit).toBeCloseTo(navd88ToGameY(6.461), 3);
+    expect(byId('s-miami-ave-nb').viaduct.passage!.soffit).toBeCloseTo(navd88ToGameY(6.461), 3);
+    expect(physics.viaducts.lowestSoffit).toBeLessThan(navd88ToGameY(6.461));
     // The crest's deck is solid (a car rests on it) though far crossings aren't made.
     expect(Math.abs(physics.carGround(crest.x, crest.z, crest.h + 0.5).y - crest.h)).toBeLessThan(0.05);
     const all = crossingPieces(crossings()).reduce((t, p) => t + p.cost, 0);
@@ -901,6 +944,30 @@ describe('driving the crossings end to end (AC5)', () => {
     return { trace, reached: s };
   }
 
+  it('sails all civilian hulls through the two NOAA MacArthur openings and stops an overheight bow (#1227)', () => {
+    const eb = byId('macarthur-eb'), wb = byId('macarthur-wb');
+    for (const r of eb.data.structures!) {
+      const other = wb.data.structures!.find((q) => q.horizontalM === r.horizontalM)!;
+      const centre = (m: MiamiCrossing, [a, b]: readonly number[]) => crossingPose(m.viaduct, (a! + b!) / 2);
+      const p = centre(eb, r.opening), q = centre(wb, other.opening);
+      const yaw = Math.atan2(p.x - q.x, p.z - q.z);
+      const fx = -Math.sin(yaw), fz = -Math.cos(yaw);
+      const blocked = (s: number) => underDeck([], DESTROYER, p.x + fx * (s - DESTROYER.halfLength), p.z + fz * (s - DESTROYER.halfLength), yaw, [], sim.physics.viaducts);
+      expect(blocked(-12)).toBe(false);
+      expect(blocked(0)).toBe(true);
+      for (const model of [VehicleModel.Paloma, VehicleModel.JetSki, VehicleModel.Speedboat, VehicleModel.Rib, VehicleModel.Airboat]) {
+        const boat = createBoat(1, p.x - 30 * fx, p.z - 30 * fz, yaw, model);
+        expect(boatSpec(boat).airDraft + 1).toBeLessThan(CROSSINGS_JSON.crossings.find((x) => x.id === r.surveyId)!.navClearanceM!);
+        sim.setVehicle(boat);
+        const v = sim.vehicles.get(boat.id)!;
+        const past = () => (v.x - q.x) * fx + (v.z - q.z) * fz;
+        for (let i = 0; i < 25 / TICK_DT && past() < 25; i++) sim.driveAI(v, { throttle: 1, steer: 0 }, TICK_DT);
+        sim.removeVehicle(boat.id);
+        expect(past(), r.surveyId + ' model ' + model).toBeGreaterThanOrEqual(25);
+      }
+    }
+  });
+
   it('drives South Miami Avenue south on the west deck and north on the east deck, street to street (#1228)', () => {
     // The original carriageway keys have reversed suffixes. Travel follows the OSM points.
     const west = byId('s-miami-ave-nb'), east = byId('s-miami-ave-sb');
@@ -941,7 +1008,7 @@ describe('driving the crossings end to end (AC5)', () => {
     for (const model of [VehicleModel.Paloma, VehicleModel.JetSki, VehicleModel.Speedboat, VehicleModel.Rib, VehicleModel.Airboat]) {
       const boat = createBoat(1, crest(west).x - 23, z, yaw, model);
       const target = crest(east).x + 23;
-      expect(boatSpec(boat).airDraft + 0.5).toBeLessThan(viaducts.lowestSoffit - WATER_LEVEL);
+      expect(boatSpec(boat).airDraft + 0.5).toBeLessThan(Math.min(west.viaduct.passage!.soffit, east.viaduct.passage!.soffit) - WATER_LEVEL);
       sim.setVehicle(boat);
       const v = sim.vehicles.get(boat.id)!;
       for (let i = 0; i < 25 / TICK_DT && v.x < target; i++) sim.driveAI(v, { throttle: 1, steer: 0 }, TICK_DT);
