@@ -63,6 +63,25 @@ describe('Miami street trees (#1445)', () => {
     expect(near.length).toBe(0);
   });
 
+  it.each([
+    { x: 4308.44, z: -7183.35, count: 4, ways: ['w117915449', 'w293376011'] },
+    { x: 4586.36, z: -7055.61, count: 5, ways: ['w266301726', 'w293376011', 'w810116898'] },
+  ])('keeps the South Pointe palm row off every arm of the junction near $x, $z (#2023)', ({ x, z, count, ways }) => {
+    const paths = input.streets.filter((s) => s.osm && ways.includes(s.osm));
+    expect(paths).toHaveLength(ways.length);
+    const row = street.filter((t) => Math.hypot(t.x - x, t.z - z) < 14);
+    expect(row).toHaveLength(count);
+    expect(row.filter((t) => t.species === 'coconut')).toHaveLength(3);
+    for (const tree of row) {
+      for (const path of paths) {
+        for (let i = 1; i < path.points.length; i++) {
+          const distance = segDistance(tree.x, tree.z, ...path.points[i - 1]!, ...path.points[i]!);
+          expect(distance - path.widthM / 2, `${tree.x}, ${tree.z} by ${path.osm}`).toBeGreaterThan(MIAMI_TRUNK_RADIUS);
+        }
+      }
+    }
+  });
+
   it('leaves a passing lane between Ocean Drive’s west-side trunks and the hotel steps', () => {
     const blocks = heroKeepOut(undefined, OD_CAFE.kerbside.clear + MIAMI_TRUNK_RADIUS, 2.2);
     const pits = street.filter((t) => oceanDriveWestClearance(t.x, t.z) <= MIAMI_TREE_KERB_SETBACK + 0.05);

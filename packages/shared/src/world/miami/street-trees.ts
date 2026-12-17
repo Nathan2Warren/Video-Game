@@ -403,10 +403,13 @@ export function miamiTreePoses(input: MiamiTreeInput): MiamiTree[] {
   const arms = new Map<number, { n: number; x: number; z: number; w: number }>();
   const landings = new PointGrid(8);
   const brickellClear = brickellWalkClearance(input.streets);
+  const southPointe = new PointGrid(16);
   for (const s of input.streets) {
     if (s.points.length < 2) continue;
     const line = new Line(s.points);
     lines.set(s.id, line);
+    // The footway and South of Fifth Boardwalk both end at South Pointe Park Walk (#2023).
+    if (s.osm === 'w117915449' || s.osm === 'w266301726') southPointe.add(...s.points[s.points.length - 1]!);
     if (s.subclass === 'crosswalk' || s.subclass === 'driveway') {
       const a = s.points[0]!;
       const b = s.points[s.points.length - 1]!;
@@ -525,14 +528,14 @@ export function miamiTreePoses(input: MiamiTreeInput): MiamiTree[] {
     const offset = paved ? Math.max(0, half - 1.2) : half + MIAMI_TREE_KERB_SETBACK;
     lit.forEach((side, k) => {
       const stagger = layout === 'staggered' && k === 1 ? side.spacing / 2 : 0;
-      const pit = (station: number, setback = MIAMI_TREE_KERB_SETBACK) => {
+      const pit = (station: number, setback = MIAMI_TREE_KERB_SETBACK, rowOffset = offset) => {
         if (station < 0 || station >= L) return;
         const q = line.at(station);
         if (!(riverwalkFixtureRow(s, q.x, half) ?? centreDrawn(q.x, q.z))) return;
         const nx = -q.dz * side.sign;
         const nz = q.dx * side.sign;
         const kerb = oceanDriveKerbOffset(s.id, q.x, q.z, nx, nz);
-        const off = kerb !== null ? kerb + setback : offset;
+        const off = kerb !== null ? kerb + setback : rowOffset;
         const x = q.x + nx * off;
         const z = q.z + nz * off;
         if (!paved && nearJunction(x, z)) return;
@@ -547,10 +550,17 @@ export function miamiTreePoses(input: MiamiTreeInput): MiamiTree[] {
         if (!original) continue;
         let place = original;
         const brickell = brickellClear(original.x, original.z) < MIAMI_TRUNK_RADIUS + 0.02;
-        if (brickell || (original.kerb !== null && blocked?.(original.x, original.z))) {
+        // Within one planting interval of these two junctions, put the row in the verge.
+        // A pit outside its own path can still land in the full width of a crossing arm.
+        const verge = paved && southPointe.any(original.x, original.z, side.spacing);
+        if (verge || brickell || (original.kerb !== null && blocked?.(original.x, original.z))) {
           // Slide along the same kerb. On Ocean Drive try the lamp line first.
           // Recheck crossings, planting gaps and road clearance for every trial.
           const trial = (dt: number) => {
+            if (verge) {
+              const p = pit(t + dt, MIAMI_TREE_KERB_SETBACK, half + MIAMI_TREE_KERB_SETBACK);
+              return p && clearOf(drawn, p.x, p.z) >= CARRIAGEWAY_MARGIN ? p : undefined;
+            }
             const p = pit(t + dt, brickell ? MIAMI_TREE_KERB_SETBACK : MIAMI_LAMP_KERB_SETBACK);
             if (!p) return;
             if (brickell) return brickellClear(p.x, p.z) >= MIAMI_TRUNK_RADIUS + 0.02 ? p : undefined;
@@ -568,6 +578,8 @@ export function miamiTreePoses(input: MiamiTreeInput): MiamiTree[] {
         tree.z = place.z;
         tree.solid = roadClear(tree.x, tree.z) < MIAMI_TREE_SOLID_REACH;
         out.push(tree);
+        // Keep the original gap too so the next arm cannot backfill the vacated junction.
+        if (verge) placed.add(x, z);
         placed.add(tree.x, tree.z);
       }
     });
