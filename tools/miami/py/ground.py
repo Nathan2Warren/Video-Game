@@ -46,6 +46,7 @@ import numpy as np
 import tifffile
 
 import frame
+from walk_profiles import WALK_PROFILES
 
 SRC = frame.ROOT / "docs" / "miami-recreation" / "handoff-2" / "ground"
 OUT_DIR = frame.OUT / "ground"
@@ -616,6 +617,7 @@ def grade_walks(target: dict, levels: dict, surface: dict):
         (-5728, 588, 0.84), (-5712, 588, 0.92), (-5712, 584, 0.82),
         *((x, z, 1.081) for x in (-5724, -5720, -5716) for z in (584, 588)),
     ])
+    controls.extend(WALK_PROFILES)
     pins = {}
     for x, z, y in controls:
         wx, wz = frame.local_to_world(x, z)
@@ -624,6 +626,7 @@ def grade_walks(target: dict, levels: dict, surface: dict):
         tz, j = divmod(int(wz) // STEP, N)
         assert i and j  # all controls lie strictly inside a tile
         key = tx, tz
+        assert (key, j, i) not in pins, (x, z)
         pins[key, j, i] = y
         lv = levels[key]
         for row in (j - 1, j):
@@ -713,7 +716,7 @@ def build():
                   "Value = q * scale metres NAVD88; game y = navd88ToGameY(value) (shared frame.ts) applied by the loader. "
                   "Each tile entry's `leaves` is its quadtree (leaf_bits): the heights are planar on each half of every leaf.",
         "surface": f"The DEM simplified to a crack-free quadtree of planar triangle pairs (simplify), within {TOLERANCE} m of the "
-                   "locally graded DEM (crossing roads, Lummus path w313194254, Miami River south quay and Bayfront southwest plaza) "
+                   "locally graded DEM (crossing roads, public walks, Miami River south quay and Bayfront southwest plaza) "
                    "at every land sample outside a building "
                    "footprint; read per 4 m cell as two triangles split north-west to "
                    "south-east (shared ground.ts sampleTile), which is this surface exactly.",

@@ -2526,6 +2526,29 @@ The following quantities extend the park reference in `streetscape-07` beyond it
 - Four pairs of bike racks sit landward of the 6 m path at 15th Street, the cycleway south of 16th, Lincoln Road and 17th Street. A shaded information kiosk marks 15th, distinct from the one at 14th Place. The two sand spurs at 16th meet a hotel loop. The racks serve the nearby cycleway so they stay off the commercial grounds and the dune.
 - At 15th, Lincoln and 17th, the same two rows on each side of each stand add 60 umbrella sets and 120 loungers. The nine stations from the park through 17th have 180 sets in total. The stands and approaches retain a clear corridor to the water. Each pair of chairs follows the slope sampled at its four outer supports, with an estimated 6 mm of settling into the sand. The shared umbrella model uses alternating ivory and rental-colour panels, a 2.4 m pole and a 1.35 m radius. These finishes and the solid-colour cushions with light piping are estimates.
 
+## Public walks at Lummus, Bayfront, Ferré and Brickell Park (#2021)
+
+The [local 2023 NOAA orthophotos](../miami-recreation/geography/south-beach-sand-profiles.md)
+and OSM paths establish the openings, forks and distinct walking levels. The photos
+do not measure elevations. `tools/miami/py/walk_profiles.py` records estimated 4 m
+corner heights in metres NAVD88 on the same lattice as #2025. The fit sampled the
+curved paving at both edges and along the centre. It balanced the original
+longitudinal profile against a smaller edge-to-edge difference and a smooth
+change in slope. The heights are design controls rounded to centimetres.
+
+- At Lummus the six branches retain their climbs, with a common grade where
+  paths fork. The earlier w313194254 controls and the Beachwalk trace stay in place.
+- The east Bayfront landing follows the high circular plaza down to the head of
+  the stair flights. The largest fill beside the walk is 2.97 m. The low lane
+  and the amphitheatre slope remain separate from the upper walk.
+- At Ferré the two walks share some supporting triangles. The estimate fits both
+  levels together and keeps the change in level across the lawn.
+- At Brickell Park only the inland corners at the northern bend move, by up to
+  24 cm. The southern dip, drainage and waterfront edge keep their prior heights.
+
+See the [route review](review/2021/README.md) for the measured grades, coverage
+and remaining structural transitions.
+
 ## Lummus Park (#1446)
 
 **Dune crossing w313194254 (#2025).** The [2023 NOAA orthophoto](../miami-recreation/geography/south-beach-sand-profiles.md) at UTM 17N (587334, 2851958) shows a narrow diagonal opening through vegetation that widens into sand. It gives the alignment only. The 2021 bare-earth grid averages terrain over 4 m, twice the path width. The 19 design heights in `ground.py` are estimates in NAVD88 fitted to the original centre profile and both edges of the curved paving. The largest cut is 0.63 m and the largest fill is 0.57 m at grid points beside the path. The crest stays at about 3.86 m in game coordinates. The path trace, Beachwalk and vegetation placements are unchanged.
