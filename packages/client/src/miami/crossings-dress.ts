@@ -379,6 +379,8 @@ function crest(m: MiamiCrossing, s0: number, s1: number): { s: number; y: number
 export function drawsOf(m: MiamiCrossing): Draw[] {
   const b = m.crossing.bascule;
   if (b) {
+    const cut = m.viaduct.moving;
+    if (cut) return [{ centre: (cut.start + cut.end) / 2, leaf: b.leafM, leaves: 2 }];
     if (m.viaduct.passage) return [{ centre: m.viaduct.passage.centre, leaf: b.leafM, leaves: 2 }];
     let best: { r: readonly [number, number]; y: number } | null = null;
     for (const r of m.data.bridges) {

@@ -1,5 +1,5 @@
 import { DistrictStreets } from './district-streets';
-import { MIAMI_PREDICT_REACH, MIAMI_TILE_SLACK, MIAMI_LANDS, miamiCentroid, MIAMI_TILE, tileAt, tileKey, type MiamiBlockout } from '@game/shared';
+import { type BridgeState, MIAMI_PREDICT_REACH, MIAMI_TILE_SLACK, MIAMI_LANDS, miamiCentroid, MIAMI_TILE, tileAt, tileKey, type MiamiBlockout } from '@game/shared';
 import { MIAMI_DISTRICT_CHUNKS, type MiamiDistrictChunk } from '@game/shared/miami-tables';
 import type { ZoneMeshHost } from '@game/shared/miami-blockout-physics';
 import type { ZonePostHost } from '@game/shared/miami-lamp-physics';
@@ -213,6 +213,10 @@ export class DistrictStream {
       if (!this.records(id).predict(host, p) && wantedDistricts(this.owners, p, { reach: 40, slack: 0 }, previous).has(id)) ready = false;
     }
     return ready;
+  }
+
+  updateDraw(state: BridgeState, tick: number, angle: number): void {
+    this.active.get('brickell-downtown')?.roads?.updateDraw(state, tick, angle);
   }
 
   setNight(value: number): void {

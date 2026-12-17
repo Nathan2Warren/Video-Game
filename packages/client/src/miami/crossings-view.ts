@@ -4,7 +4,8 @@ import { materialColor, normalView, positionViewDirection, uniform, vec3 } from 
 import { southMiamiFenderParts, southMiamiFork, southMiamiRail } from './south-miami-avenue';
 import { closureParts, closureSheet } from './crossings-closure';
 import { litPoolMaterial } from '../lit-pool';
-import { hasBarrier, viaductDepth, VIADUCT_BARRIER, VIADUCT_BARRIER_WIDTH, WATER_LEVEL, type Land } from '@game/shared';
+import { railPost, brickellFixed, brickellLeaf, gateParts } from './brickell-draw';
+import { deckAt, gateLines, LeafPhase, PHASE_TICKS, type BridgeState, hasBarrier, viaductDepth, VIADUCT_BARRIER, VIADUCT_BARRIER_WIDTH, WATER_LEVEL, type Land } from '@game/shared';
 import { crossingBoxes, GIRDER_DEPTH, noFillAt, spanAt, type MiamiCrossing } from '@game/shared/miami-crossings-code';
 import { boxPart, capAt, runs, stationAt, stationsOf, sweep, sweepBy, sweepSection, tint, type Part, type Station } from './crossings-geometry';
 import { bedY, drawParts, drawsOf, kindAt, lamps, leafSpan, markings, outerSide, paintedSpan, pierParts, raised, TONE, twoWay, type Buckets } from './crossings-dress';
@@ -61,6 +62,8 @@ function* crossingParts(m: MiamiCrossing, c: Context): Generator<void, void> {
   const st = c.stations.get(m)!;
   const rt = c.roads.get(m)!;
   const v = m.viaduct;
+  const cut = v.moving;
+  const fixed = (a: Station, b: Station) => !cut || b.s <= cut.start || a.s >= cut.end;
   const w = v.width / 2;
   const bw = VIADUCT_BARRIER_WIDTH;
   const end = v.s[v.s.length - 1]!;
@@ -100,11 +103,11 @@ function* crossingParts(m: MiamiCrossing, c: Context): Generator<void, void> {
   const bridgeBeyond = (q: Station, facing: 1 | -1): boolean => kindAt(m, q.s + facing * 0.5) === 'bridge';
 
   // The road: one strip between the barriers' feet (all the way across where there are none).
-  for (const run of pieces([rt])) into(run, (b) => b.road, [sweep(run, [w, 0], [-w, 0])]);
+  for (const run of pieces(cut ? runs(rt, fixed) : [rt])) into(run, (b) => b.road, [sweep(run, [w, 0], [-w, 0])]);
 
   // Bridge decks: a box girder (trapezoid), a slab on beams, or a short canal bridge's slab (F7 #1575) under the road,
   // closed where they stop.
-  for (const bridge of runs(st, (a, b) => kindOf(a, b) === 'bridge')) {
+  for (const bridge of runs(st, (a, b) => fixed(a, b) && kindOf(a, b) === 'bridge')) {
     const style = pair && !fine ? 'slab' : spanAt(m, bridge[Math.floor(bridge.length / 2)]!.s).girder;
     const d = viaductDepth(v, (bridge[0]!.s + bridge.at(-1)!.s) / 2);
     // The shoulders and median are behind the existing parapets. Draw
@@ -114,7 +117,7 @@ function* crossingParts(m: MiamiCrossing, c: Context): Generator<void, void> {
       ? [[-w, 0], [-slab.leftM, 0], [-slab.leftM, -d], [slab.rightM, -d], [slab.rightM, 0], [w, 0]]
       : style === 'box'
         ? [[-w, 0], [-w, -0.3], [-w + 1.4, -0.4], [-w + 2.6, -d], [w - 2.6, -d], [w - 1.4, -0.4], [w, -0.3], [w, 0]]
-        : style === 'slab' || (!fine && m.data.structures && style === 'beams')
+        : style === 'slab' || (!fine && (m.data.structures || cut) && style === 'beams')
           ? [[-w, 0], [-w, -d], [w, -d], [w, 0]]
           : [[-w, 0], [-w, -0.35], [-w + 0.6, -0.35], [-w + 0.6, -d], [w - 0.6, -d], [w - 0.6, -0.35], [w, -0.35], [w, 0]];
     for (const run of pieces([bridge])) into(run, (b) => b.concrete, toned(sweepSection(run, girder), girder, TONE.deck, TONE.soffit));
@@ -176,7 +179,22 @@ function* crossingParts(m: MiamiCrossing, c: Context): Generator<void, void> {
       : side < 0
         ? [[-w, -0.3], [-w, VIADUCT_BARRIER], [-w + 0.2, VIADUCT_BARRIER], [-w + bw - 0.17, 0.33], [-w + bw - 0.08, 0.08], [-w + bw, 0]]
         : [[w - bw, 0], [w - bw + 0.08, 0.08], [w - bw + 0.17, 0.33], [w - 0.2, VIADUCT_BARRIER], [w, VIADUCT_BARRIER], [w, -0.3]];
-    const walls = runs(st, (a, b) => hasBarrier(v, side, (a.s + b.s) / 2));
+    const walls = runs(st, (a, b) => fixed(a, b) && hasBarrier(v, side, (a.s + b.s) / 2));
+    if (cut && side === 1) {
+      for (const wall of walls) {
+        // The two long faces of each rail and the cap. At distance the centre rail merges into the posts.
+        const rails = fine ? [0.12, 0.57, 1.1] : [1.1];
+        for (const h of rails) {
+          const section: [number, number][] = [[w - bw, h - 0.12], [w - bw, h], [w, h], [w, h - 0.12]];
+          into(wall, b => b.concrete, sweepSection(wall, section).map(g => tint(g, TONE.stucco)));
+        }
+        for (let s = wall[0]!.s; s < wall.at(-1)!.s; s += fine ? 2.05 : 4.8) {
+          const q = stationAt(wall, s);
+          at(q.x, q.z, 'concrete', railPost(q.x + q.rx * (w - 0.2), q.h + 0.55, q.z + q.rz * (w - 0.2), Math.atan2(-q.rz, q.rx)));
+        }
+      }
+      continue;
+    }
     for (const run of pieces(walls)) {
       // On Low the top face is the rail cap, flush with the concrete.
       into(run, (b) => b.concrete, sweepSection(run, [...section].reverse()).map((p, i) => tint(p, pair && !fine && i === 1 ? TONE.galvanised : TONE.barrier)));
@@ -198,7 +216,7 @@ function* crossingParts(m: MiamiCrossing, c: Context): Generator<void, void> {
   // Keep the three lanes striped over the two fixed South Miami Avenue
   // leaves. Elsewhere leave the steel clear, including moving bascules.
   const draws = drawsOf(m);
-  const leaves = pair ? [] : draws.map(leafSpan);
+  const leaves = cut ? [[cut.start, cut.end] as const] : pair ? [] : draws.map(leafSpan);
   const span = paintedSpan(m, rt);
   if (span) markings(m, rt, pieces(runs(rt, (a, b) => a.s >= span[0] - 0.01 && b.s <= span[1] + 0.01)), leaves, (run, parts) => into(run, (b) => b.paint, parts));
   yield;
@@ -211,7 +229,7 @@ function* crossingParts(m: MiamiCrossing, c: Context): Generator<void, void> {
 
   // The drawbridges' leaves, and the tender's house (one per river crossing; one per draw on the two-way Venetian).
   const siblings = m.crossing.carriageways.length > 1 ? [...c.stations].filter(([o]) => o !== m && o.crossing === m.crossing).map(([, s]) => s) : [];
-  for (const dr of draws) {
+  if (!cut) for (const dr of draws) {
     const house = !c.housed.has(m.crossing.id) || twoWay(m) ? outerSide(stationAt(st, dr.centre), siblings) : 0;
     c.housed.add(m.crossing.id);
     drawParts(m, st, lands, dr, fine, house, at);
@@ -254,6 +272,9 @@ export class CrossingsView {
   private readonly night: THREE.Mesh[] = [];
   private readonly poolMaterial: THREE.MeshBasicNodeMaterial;
   private closureMap?: THREE.Texture;
+  private readonly leaves: THREE.Mesh[] = [];
+  private readonly gates: THREE.Mesh[] = [];
+  private warning: THREE.Mesh | undefined;
 
   private readonly crossings: readonly MiamiCrossing[];
   private readonly lands: readonly Land[];
@@ -305,6 +326,13 @@ export class CrossingsView {
       yield;
     }
 
+    const draw = crossings.find(m => m.draw)?.draw;
+    if (draw) {
+      const f = draw.survey!;
+      brickellFixed(draw, bucket(f.x, f.z), fine);
+      yield;
+    }
+
     // The kit's concrete with vertex tints (weathered tones, steel, stucco: one draw), the same for the wet concrete.
     const concrete = this.own((materials.concrete as THREE.MeshStandardNodeMaterial).clone(), 'miami-crossings-concrete');
     const wet = this.own(((materials.seawall ?? materials.concrete) as THREE.MeshStandardNodeMaterial).clone(), 'miami-crossings-wet');
@@ -317,6 +345,40 @@ export class CrossingsView {
     // Paint (and the grid decks): matt, pulled further toward the camera so it never fights the road under it.
     const paint = this.own(new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.72, metalness: 0, polygonOffset: true, polygonOffsetFactor: PAINT_OFFSET[0], polygonOffsetUnits: PAINT_OFFSET[1] }), 'miami-crossings-paint');
 
+    if (draw) {
+      const f = draw.survey!, lines = gateLines(draw);
+      const pair = crossings.filter(m => m.draw === draw);
+      // One face for a thin steel plate or post. The opposite view uses its back face.
+      const leafFinish = this.own(paint.clone(), 'brickell-steel');
+      leafFinish.side = THREE.DoubleSide;
+      for (const side of [1, -1]) {
+        const leaf = this.merged(brickellLeaf(draw, pair, side, fine), leafFinish, 'miami-crossings-paint-leaf')!;
+        leaf.position.set(f.x + side * draw.openSouth * f.sin, f.baseY, f.z + side * draw.openSouth * f.cos);
+        leaf.rotation.set(0, f.yaw, 0, 'YXZ');
+        leaf.castShadow = leaf.receiveShadow = true;
+        this.group.add(leaf);
+        this.leaves.push(leaf);
+        yield;
+      }
+      // Opposite banks share a pivot axis. Each side's two booms are a single draw.
+      const warning = this.own(new THREE.MeshBasicNodeMaterial({ color: 0xff2109 }), 'brickell-warning');
+      const gate = this.own(new THREE.MeshBasicNodeMaterial({ vertexColors: true, side: THREE.DoubleSide }), 'brickell-gates');
+      const lamps: Part[] = [];
+      for (const side of [1, -1]) {
+        const x = side * (draw.width / 2 - 0.65);
+        const arms = this.merged(gateParts(Math.abs(x), lines, fine), gate, 'brickell-gate')!;
+        arms.position.set(f.x + f.cos * x, deckAt(draw, lines.south)!.h + 1.2, f.z - f.sin * x);
+        arms.rotation.set(0, f.yaw, 0, 'YXZ');
+        this.group.add(arms);
+        this.gates.push(arms);
+        for (const z of [lines.south, lines.north]) lamps.push(boxPart({ x: arms.position.x + f.sin * z, y: arms.position.y + 0.4,
+          z: arms.position.z + f.cos * z, sx: 0.32, sy: 0.34, sz: 0.32, yaw: -f.yaw }));
+      }
+      this.warning = this.merged(lamps, warning, 'brickell-warning')!;
+      this.warning.visible = false;
+      this.group.add(this.warning);
+      this.group.updateMatrixWorld(true);
+    }
     for (const [key, b] of squares) {
       for (const [name, parts, material, shadow] of [
         ['road', b.road, road, false],
@@ -393,6 +455,21 @@ export class CrossingsView {
     for (const o of this.night) o.visible = this.nightOn;
   }
 
+  /** Only replicated state drives the leaves and the gate signals. */
+  updateDraw(state: BridgeState, tick: number, angle: number): void {
+    if (!this.warning) return;
+    const age = tick - state.since;
+    const sweep = PHASE_TICKS[LeafPhase.Clearing];
+    const down = state.phase === LeafPhase.Closed ? 0 : state.phase === LeafPhase.Warning ? Math.min(1, Math.max(0, (age - 15) / sweep))
+      : state.phase === LeafPhase.Clearing ? Math.max(0, 1 - age / sweep) : 1;
+    this.warning.visible = state.phase !== LeafPhase.Closed && Math.floor(tick / 15) % 2 === 0;
+    for (let i = 0; i < 2; i++) {
+      const sense = i === 0 ? 1 : -1;
+      this.leaves[i]!.rotation.x = sense * angle;
+      this.gates[i]!.rotation.z = sense * down * Math.PI / 2;
+    }
+  }
+
   /** Whether the night meshes show (kept for those made after setNight). */
   private nightOn = false;
 
@@ -407,7 +484,9 @@ export class CrossingsView {
     this.geometries.length = 0;
     for (const m of this.materials) m.dispose();
     this.closureMap?.dispose();
-    this.materials.length = 0;
+    this.materials.length = this.leaves.length = this.gates.length = this.night.length = 0;
+    this.warning = undefined;
+    this.group.clear();
   }
 }
 

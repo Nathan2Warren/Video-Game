@@ -874,6 +874,7 @@ function integrate(
 
 /** Sweeps the step's motion against the world, resolving hits as impulses at the touching corner. */
 export function collide(v: VehicleState, yaw0: number, dx: number, dz: number, dt: number, physics: PhysicsWorld, hooks?: VehicleHooks): void {
+  const x0 = v.x, z0 = v.z;
   // Turning in place into a wall would leave the box inside it: keep the old heading instead. If
   // the car is already a little inside (it was turned there by a hit), push it back out.
   const blocked = v.yaw !== yaw0 && physics.boxBlocked(v.id, v.x, v.z, v.yaw);
@@ -980,6 +981,12 @@ export function collide(v: VehicleState, yaw0: number, dx: number, dz: number, d
   if (contacted) {
     setWorldVelocity(v, vx, vz);
     if (hooks?.crash && hardest > 0) hooks.crash(v, hardest, hardestX, hardestZ, hardestAt);
+  }
+  // All road vehicles, including tanks, sweep through here. Stop only on entry.
+  if (physics.zoneGatesDown && physics.gateBlocks(x0, v.y, z0, v.x - x0, v.z - z0, landShape(v).halfLength)) {
+    v.x = x0;
+    v.z = z0;
+    v.speed = v.lateral = v.spin = 0;
   }
   physics.placeBox(v.id, v.x, v.z, v.yaw);
 }

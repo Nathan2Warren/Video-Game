@@ -47,6 +47,8 @@ export interface Viaduct {
   depth: number;
   /** Different girder depths between abutments, independent of any navigation openings. */
   girders?: readonly { start: number; end: number; depth: number }[];
+  /** Stations between the hinges carried by a Bridge instead of the fixed viaduct. */
+  moving?: { start: number; end: number };
   /** One half of a shared deck, extending beyond the traffic barriers on both sides.
    * The chart gives a limiting soffit but no position for a passage. */
   pairedDeck?: { start: number; end: number; leftM: number; rightM: number; soffit: number };
@@ -271,6 +273,7 @@ export class ViaductIndex {
     viaducts.forEach((v, vi) => {
       const pad = Math.max(v.width / 2 + (v.backing?.width ?? 0), v.pairedDeck?.leftM ?? 0, v.pairedDeck?.rightM ?? 0) + 1;
       for (let i = 0; i + 1 < v.points.length; i++) {
+        if (v.moving && v.s[i]! >= v.moving.start && v.s[i]! < v.moving.end) continue;
         const [a, b] = [v.points[i]!, v.points[i + 1]!];
         const c0 = Math.floor((Math.min(a.x, b.x) - pad) / CELL);
         const c1 = Math.floor((Math.max(a.x, b.x) + pad) / CELL);
@@ -452,7 +455,8 @@ export function viaductRuns(v: Viaduct, maxTurn = 0.02, tolerance = 0.04): { i0:
       v.structures?.some(({ opening: [a, b] }) => v.s[i]! >= a - 0.2 && v.s[i0]! <= b + 0.2)
     );
     const abutment = v.pairedDeck && onPairedDeck(v, i0) !== onPairedDeck(v, i - 1);
-    if (i - i0 > 1 && (split || abutment || !fits(i0, i))) {
+    const hinge = v.moving && (v.s[i - 1] === v.moving.start || v.s[i - 1] === v.moving.end);
+    if (i - i0 > 1 && (split || abutment || hinge || !fits(i0, i))) {
       runs.push({ i0, i1: i - 1 });
       i0 = i - 1;
     }

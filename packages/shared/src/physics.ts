@@ -70,7 +70,7 @@ import { ISLA_LARGA } from './world/isla-larga';
 import { islaDressing, islaStatics, islaTrunks } from './world/isla-dressing';
 import { stripDressing } from './world/strip-dressing';
 import { HIGHWAY_EB, noseColliders } from './world/airport-interchange';
-import { BRIDGE_PARAPET, BRIDGE_RISE, bridgesOf, DECK_DEPTH, deckAt, deckHeight, deckSlabs, deckStations, frameTurn, leafOf, localFootprints, nearestTip, overBridge, PARAPET_HEIGHT, toLocal, toWorld, type Bridge } from './bridge';
+import { barred, gatesDown, type BridgeState, BRIDGE_PARAPET, BRIDGE_RISE, bridgesOf, DECK_DEPTH, deckAt, deckHeight, deckSlabs, deckStations, frameTurn, leafOf, localFootprints, nearestTip, overBridge, PARAPET_HEIGHT, toLocal, toWorld, type Bridge } from './bridge';
 import type { DockLadder } from './world/dock-ladders';
 import { rampsIn, rampSurface, RAMP_HEIGHT, RAMP_LENGTH, RAMP_WIDTH, type StuntRamp } from './world/stunts';
 import { coastWalls, seawallCuts, seaWalls, BEACH_REACH, BEACH_SLOPE, DEEP_DEPTH, POCKET_ZONE, beachGround, carGround, type CarGround, FLOOR_DEPTH, SEAWALL_THICKNESS, seabedY, seawallTops, SEAWALL_TOP, WATER_LEVEL } from './water';
@@ -524,7 +524,23 @@ export class PhysicsWorld {
   /** Isles with hills (the tropical keys, cays.ts): walkers stand on their heightfield's own surface, as on a beach. */
   private readonly reliefs: readonly Land[];
   /** The layout's bridges, whose raised decks people and cars stand on (bridge.ts). */
-  readonly bridges: readonly Bridge[];
+  readonly bridges: Bridge[];
+  private zoneDraw: Bridge | undefined;
+  private gateState: BridgeState | undefined;
+
+  /** Skip the gate sweep and vehicle shape lookup while Miami sleeps or the road is open. */
+  get zoneGatesDown(): boolean {
+    return !!this.gateState && gatesDown(this.gateState);
+  }
+
+  /** The Miami gate stops entry only. A vehicle already past it can still jump the gap. */
+  gateBlocks(x: number, y: number, z: number, dx: number, dz: number, nose = 0): boolean {
+    const b = this.zoneDraw;
+    const state = this.gateState;
+    if (!b || !state || y < b.survey!.baseY - 2) return false;
+    const reach = 1 + nose / (Math.hypot(dx, dz) || 1);
+    return barred([b], [state], [], x, z, x + dx * reach, z + dz * reach, true);
+  }
   /** Each bridge's leaf angle now (rad, 0 closed), by index: the room's bridge state sets it (setBridgeAngles). */
   readonly bridgeAngles: number[] = [];
   /** The stunt ramps this layout has (world/stunts.ts): wedges of ground a car drives up and leaves off the lip. */
@@ -1104,9 +1120,11 @@ export class PhysicsWorld {
   }
 
   private walkFrom(t: { x: number; y: number; z: number }, dx: number, dz: number, height: number, leaping: boolean, id?: number): { x: number; y: number; z: number } {
+    if (this.zoneGatesDown && this.gateBlocks(t.x, t.y - CAPSULE_LIFT, t.z, dx, dz, PLAYER_RADIUS)) dx = dz = 0;
     // Left in the gap as the leaves lifted: onto the nearer leaf's tip (not while a jump is carrying them across it).
     for (let i = 0; i < this.bridges.length && !leaping; i++) {
       const b = this.bridges[i]!;
+      if (b.survey && t.y - CAPSULE_LIFT < b.survey.baseY - b.survey.depth) continue;
       if (!overBridge(b, t.x, t.z) || deckHeight([b], t.x, t.z, [this.bridgeAngles[i]!]) !== null) continue;
       const [lx, lz] = toLocal(b, t.x, t.z);
       const [x, z] = toWorld(b, lx, nearestTip(b, lz, this.bridgeAngles[i]!));
@@ -1149,7 +1167,8 @@ export class PhysicsWorld {
     if (this.barricades.length) [nx, nz] = slideBarricades(this.barricades, t.x, feet0, t.z, nx, nz, PLAYER_RADIUS, height);
     // Stepping off the sand's edge onto a beach's slope, or onto a bridge's ramp.
     // (Not down in the Sunbreak Caves' flooded level, where the key's ground is far overhead.)
-    const beach = feet0 < WATER_LEVEL - 2 && this.slopeAt(nx, nz, feet0) === undefined ? undefined : this.slopeAt(nx, nz);
+    const beach = feet0 < WATER_LEVEL - 2 && this.slopeAt(nx, nz, feet0) === undefined ? undefined
+      : this.slopeAt(nx, nz, this.zoneDraw && overBridge(this.zoneDraw, nx, nz) ? feet0 : undefined);
     let feet = beach;
     if (feet === undefined) {
       const floor = this.floorAt(nx, nz, t.y - CAPSULE_LIFT);
@@ -1333,7 +1352,7 @@ export class PhysicsWorld {
   }
 
   private slopeUnder(x: number, z: number, ref?: number): number | undefined {
-    const deck = deckHeight(this.bridges, x, z, this.bridgeAngles);
+    const deck = deckHeight(this.bridges, x, z, this.bridgeAngles, ref);
     // The gap between raised leaves has no ground of its own: what stands there is the leaf's tip (barred() keeps people off).
     if (deck !== undefined) return deck ?? undefined;
     // Sawgrass Island's boardwalk, observation tower and station porch (by storey in the tower: `ref` picks it).
@@ -1722,6 +1741,11 @@ export class PhysicsWorld {
       // profile through carGround).
       pieces = withCrossings(own, crossings);
       this.viaducts = indexWith(this.coreViaducts, crossings);
+      if (crossings.draw) {
+        this.zoneDraw = crossings.draw;
+        this.bridges.push(crossings.draw);
+        this.bridgeAngles.push(0);
+      }
       // Roads came: carGround's cache may hold the water under them.
       this.groundSand.fill(0);
     }
@@ -1866,6 +1890,7 @@ export class PhysicsWorld {
   }
 
   private removeZoneCollider(c: RAPIER.Collider): void {
+    if (this.leafHandles.delete(c.handle)) this.leaves = this.leaves.filter(l => l.collider !== c);
     this.ground.delete(c.handle);
     this.rails.delete(c.handle);
     this.joinedWalls.delete(c.handle);
@@ -2002,6 +2027,26 @@ export class PhysicsWorld {
         made.push(rail);
       }
     }
+    if (piece.draw) {
+      // Two rigid leaves and their rails, inserted and removed with the nearest crossing tile.
+      const b = piece.draw, index = this.bridges.indexOf(b);
+      const { baseY, depth } = b.survey!;
+      for (const sense of [1, -1] as const) {
+        const hinge = sense === 1 ? b.openSouth : b.openNorth;
+        const slab = (x: number, y: number, width: number, height: number, ground: boolean) => {
+          const z = hinge / 2;
+          const collider = this.world.createCollider(RAPIER.ColliderDesc.cuboid(width / 2, height / 2, Math.abs(z)));
+          if (ground) this.addGround(collider.handle);
+          this.leafHandles.add(collider.handle);
+          const l = { collider, bridge: index, hinge, sense, x, y, z, phi: 0 };
+          this.leaves.push(l);
+          this.poseLeaf(l);
+          made.push(collider);
+        };
+        slab(0, baseY - depth / 2, b.width, depth, true);
+        for (const side of [-1, 1]) slab(side * (b.width - BRIDGE_PARAPET) / 2, baseY + PARAPET_HEIGHT / 2, BRIDGE_PARAPET, PARAPET_HEIGHT, false);
+      }
+    }
     if (piece.boxes) {
       // A crossing's stretch: deck slabs (ground: people stand on them, cars ride their profile), barriers, piers, fill
       // and end walls.
@@ -2067,6 +2112,12 @@ export class PhysicsWorld {
     for (const list of open.made.values()) for (const c of list) this.removeZoneCollider(c);
     // (Only Miami's zone stands on a live field: its ground meshes made ahead go with it.)
     if (zone === 'miami') this.groundMeshes?.clear();
+    if (this.zoneDraw) {
+      this.bridges.pop();
+      this.bridgeAngles.pop();
+      this.zoneDraw = undefined;
+      this.gateState = undefined;
+    }
     this.zonesOpen.delete(zone);
     this.zoneLadders = [];
     this.dirty = true;
@@ -2893,7 +2944,7 @@ export class PhysicsWorld {
     // Inside the Mudshark Tunnel the road is under the ground (or the sea): it's what the wheels are on.
     const road = this.tunnel ? tunnelRoadAt(x, z, ref) : undefined;
     if (road !== undefined) return { y: road, sand: false };
-    const base = this.baseGround(x, z);
+    const base = this.baseGround(x, z, ref);
     if (this.viaducts.empty) return base;
     const v = this.viaducts.surfaceAt(x, z, ref);
     return v && v.h > base.y && !this.viaducts.viaducts[v.viaduct]!.tunnel ? { y: v.h, sand: false } : base;
@@ -2909,11 +2960,11 @@ export class PhysicsWorld {
     if (this.viaducts.empty) return undefined;
     const v = this.viaducts.surfaceAt(x, z, ref);
     if (v && this.viaducts.viaducts[v.viaduct]!.tunnel) return tunnelRoadAt(x, z, ref) !== undefined ? v : undefined;
-    return v && v.h > this.baseGround(x, z).y ? v : undefined;
+    return v && v.h > this.baseGround(x, z, ref).y ? v : undefined;
   }
 
   /** The ground under a car leaving the viaducts out: a bridge's deck, else water.ts carGround. */
-  private baseGround(x: number, z: number): CarGround {
+  private baseGround(x: number, z: number, ref: number): CarGround {
     // The Beach Club's deck, its stage's step, or down into its pool.
     const club = this.club ? beachClubFloor(x, z) : undefined;
     if (club !== undefined) return { y: club, sand: false };
@@ -2925,7 +2976,7 @@ export class PhysicsWorld {
     }
     const ramp = this.ramps.length ? rampSurface(this.ramps, x, z) : undefined;
     if (ramp) return { y: ramp.h, sand: false };
-    const deck = deckHeight(this.bridges, x, z, this.bridgeAngles);
+    const deck = deckHeight(this.bridges, x, z, this.bridgeAngles, ref);
     // Over the gap between raised leaves: the water, or the seabed under it.
     if (deck === null) return { y: seabedY(this.lands, x, z), sand: true };
     return deck === undefined ? carGround(this.lands, x, z) : { y: deck ?? 0, sand: false };
@@ -3352,11 +3403,23 @@ export class PhysicsWorld {
     return { t: hit.timeOfImpact, nx: hit.normal.x, ny: hit.normal.y, nz: hit.normal.z };
   }
 
+  private poseLeaf(l: PhysicsWorld['leaves'][number]): void {
+    const b = this.bridges[l.bridge]!;
+    const base = b.survey?.baseY ?? BRIDGE_RISE;
+    const turn = l.sense * this.bridgeAngles[l.bridge]!;
+    const [c, s] = [Math.cos(turn), Math.sin(turn)];
+    const [dy, dz] = [l.y - base, l.z - l.hinge];
+    const pose = framePose(b, base + dy * c - dz * s, l.hinge + dy * s + dz * c, l.x, l.phi + turn);
+    l.collider.setTranslation(pose);
+    l.collider.setRotation(pose.q);
+  }
+
   /**
    * Sets each bridge's leaf angle (rad, 0 closed), turning the leaves' slabs about their hinges so shots meet the
    * road where it's drawn. People and cars stand on the profile itself (slopeAt, carGround), which reads these angles.
    */
-  setBridgeAngles(angles: readonly number[]): void {
+  setBridgeAngles(angles: readonly number[], states?: readonly BridgeState[]): void {
+    this.gateState = this.zoneDraw ? states?.[this.bridges.length - 1] : undefined;
     let moved = false;
     for (let i = 0; i < this.bridgeAngles.length; i++) {
       const a = angles[i] ?? 0;
@@ -3365,14 +3428,7 @@ export class PhysicsWorld {
       moved = true;
     }
     if (!moved) return;
-    for (const l of this.leaves) {
-      const turn = l.sense * this.bridgeAngles[l.bridge]!;
-      const [c, s] = [Math.cos(turn), Math.sin(turn)];
-      const [dy, dz] = [l.y - BRIDGE_RISE, l.z - l.hinge];
-      const pose = framePose(this.bridges[l.bridge]!, BRIDGE_RISE + dy * c - dz * s, l.hinge + dy * s + dz * c, l.x, l.phi + turn);
-      l.collider.setTranslation(pose);
-      l.collider.setRotation(pose.q);
-    }
+    for (const l of this.leaves) this.poseLeaf(l);
     // The ground under a leaf moved with it (carGround's cache).
     this.groundSand.fill(0);
     this.dirty = true;
@@ -3779,6 +3835,7 @@ export function seawallPieces(e: ShoreEdge, gaps: readonly { at: number; from: n
  * wakes.
  */
 export interface ZonePiece {
+  draw?: Bridge;
   /** Its box (nearest first, and the `now` reach). */
   west: number;
   east: number;
@@ -4282,6 +4339,7 @@ export const CROSSING_BOX = 11;
  * Made once a process per crossings list; the index built over its roads is cached on this object.
  */
 export interface ZoneCrossings {
+  draw?: Bridge;
   pieces: readonly ZonePiece[];
   viaducts: readonly Viaduct[];
   /** The zone's dock ladders (world/miami/marina.ts): swimmers climb them while the zone is open (Physics.zoneLadders). */

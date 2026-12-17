@@ -5,7 +5,7 @@ import { PostColliders, LampColliders, TreeColliders } from '@game/shared/miami-
 import { tilesWithin, type MiamiFurnitureRecords, type MiamiGroundStore, type MiamiLampRecords, type MiamiTreeRecords } from '@game/shared/miami-tables';
 import type { MiamiTables } from './miami-tables';
 import { decodeBlockout } from '@game/shared/miami-blockout-code';
-import { BLAST_CHUNK_RADIUS, tileAt, groundFieldOf, HIMARS_REACH, isMiamiDistrict, MIAMI_SERVER_REACH, MIAMI_TILE_SLACK, MIAMI_ZONE_LINGER, MIAMI_ZONE_REACH, miamiDistance, TICK_DT, TICK_HZ, ZoneGroundMeshes, type MiamiBlockout, type MiamiGroundField, type PhysicsWorld, type Simulation, type ZoneCrossings } from '@game/shared';
+import { deckAt, isAircraft, isBoat, landShape, leafAngle, leafLength, overBridge, restingOnWheels, toLocal, unset, BLAST_CHUNK_RADIUS, tileAt, groundFieldOf, HIMARS_REACH, isMiamiDistrict, MIAMI_SERVER_REACH, MIAMI_TILE_SLACK, MIAMI_ZONE_LINGER, MIAMI_ZONE_REACH, miamiDistance, TICK_DT, TICK_HZ, ZoneGroundMeshes, type MiamiBlockout, type MiamiGroundField, type PhysicsWorld, type Simulation, type ZoneCrossings } from '@game/shared';
 import { decodeCrossings, miamiCrossings, zoneCrossings } from '@game/shared/miami-crossings-code';
 import { MIAMI_CROSSINGS_DATA } from '@game/shared/miami-crossings';
 import { Districts } from './districts';
@@ -604,7 +604,34 @@ export class MiamiZone {
     if (meshes !== true) await meshes;
   }
 
+  /** A parked car can outlive the zone. Its support returns closed on the next wake. */
+  private lowerParkedCars(): void {
+    const { bridges, bridgeAngles } = this.physics;
+    const draw = bridges.at(-1);
+    const angle = bridgeAngles.at(-1);
+    if (!draw?.survey || !angle) return;
+    const state = this.sim.bridgeStates[bridges.length - 1]!;
+    const previous = leafAngle(state, this.sim.bridgeTick - 1);
+    // At any fixed wheel position, height is distance from hinge times tan(angle).
+    const roadStep = leafLength(draw) * Math.abs(Math.tan(angle) - Math.tan(previous));
+    const road = (x: number, z: number) => overBridge(draw, x, z) ? deckAt(draw, toLocal(draw, x, z)[1], angle)?.h : undefined;
+    for (const v of this.sim.vehicles.values()) {
+      if (v.driver || isBoat(v) || isAircraft(v) || !overBridge(draw, v.x, v.z)) continue;
+      const along = toLocal(draw, v.x, v.z)[1];
+      if (along <= draw.openNorth || along >= draw.openSouth) continue;
+      if (!restingOnWheels(v, landShape(v), road, roadStep, TICK_DT)) continue;
+      // Residual suspension motion alone would step the car against the
+      // unloaded riverbed, even once the centre is back on the road.
+      v.speed = v.lateral = v.spin = v.pitch = v.roll = v.pitchRate = v.rollRate = 0;
+      unset(v, 'vy');
+      this.physics.setBoxLift(v.id, 0);
+      v.y = Math.fround(draw.survey.baseY);
+      this.physics.placeBox(v.id, v.x, v.z, v.yaw, v.y);
+    }
+  }
+
   private sleep(): void {
+    this.lowerParkedCars();
     this.ground?.release(this);
     this.groundAt = '';
     this.groundKeys = new Set();

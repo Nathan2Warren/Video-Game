@@ -1,7 +1,7 @@
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three/webgpu';
-import { CITY_WITH_BASE, LANE_WIDTH, miamiGroundY, miamiToWorld, viaductDepth, VIADUCT_BARRIER_WIDTH } from '@game/shared';
+import { LeafPhase, LEAF_OPEN, toWorld, CITY_WITH_BASE, LANE_WIDTH, miamiGroundY, miamiToWorld, viaductDepth, VIADUCT_BARRIER_WIDTH } from '@game/shared';
 import { shippedGround } from '../../../shared/src/world/miami/shipped-ground.fixture';
 import { crossingBoxes, measuredY } from '@game/shared/miami-crossings-code';
 import { stationAt, stationsOf, type Part } from './crossings-geometry';
@@ -228,7 +228,7 @@ describe("Miami's crossings drawn (docs/MIAMI-ISLAND.md, MI4)", () => {
         const inner = m.viaduct.width / 2 - VIADUCT_BARRIER_WIDTH;
         const lines = laneLines(m, 120);
         const lanes = [lines.edges[1]!, ...lines.dashed, lines.edges[0]!];
-        expect(lanes.length - 1).toBe(i ? 3 : 4);
+        expect(lanes.length - 1).toBe(i ? 2 : 3);
         for (let k = 1; k < lanes.length; k++) expect(lanes[k]! - lanes[k - 1]!).toBeGreaterThanOrEqual(2.9);
         expect(inner - lanes.at(-1)!).toBeGreaterThan(1.8);
         // Sample the actual merged meshes on both sides of the walking line. The deck itself is asphalt,
@@ -256,6 +256,18 @@ describe("Miami's crossings drawn (docs/MIAMI-ISLAND.md, MI4)", () => {
         const leaf = drawsOf(m)[0]!.centre + 5;
         expect(colour(leaf, inner - 0.9)).toBeGreaterThan(colour(leaf, 0));
       }
+      const b = pair[0]!.draw!;
+      const [x, z] = toWorld(b, 5, 0.5);
+      const roadHit = () => new THREE.Raycaster(new THREE.Vector3(x, 25, z), new THREE.Vector3(0, -1, 0), 0, 20)
+        .intersectObject(view.group, true)[0];
+      expect(roadHit()).toBeDefined();
+      view.updateDraw({ phase: LeafPhase.Open, since: 0 }, 120, LEAF_OPEN);
+      view.group.updateMatrixWorld(true);
+      expect(roadHit()).toBeUndefined();
+      expect(view.group.getObjectByName('brickell-warning')!.visible).toBe(true);
+      view.updateDraw({ phase: LeafPhase.Closed, since: 121 }, 121, 0);
+      view.group.updateMatrixWorld(true);
+      expect(roadHit()).toBeDefined();
     } finally {
       view.dispose();
       mat.dispose();

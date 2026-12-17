@@ -1,13 +1,15 @@
 import { mooringPieces } from './harbour';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { bridgeSurface, clearanceAt, deckAt, gateLines, LeafPhase, LEAF_OPEN, toLocal, toWorld } from '../../bridge';
 import { TICK_DT } from '../../constants';
 import { initPhysics, PhysicsWorld, zonePieces } from '../../physics';
-import { crossingPieces, zoneCrossings } from './crossings-physics';
+import { crossingPieces, fenderLine, zoneCrossings } from './crossings-physics';
 import { stationPieces } from './stations';
 import { playgroundPieces } from './lummus-playground-physics';
 import { gymPieces, weightPieces } from './lummus-gym-physics';
 import { promenadePieces } from './lummus-promenade-physics';
 import { lummusWallPieces } from './lummus-wall';
+import { Predictor } from '../../prediction';
 import { Simulation } from '../../sim';
 import { aircraftSpec, createAircraft, farLandEdge, stepAircraft } from '../../aircraft';
 import { boatSpec, createBoat, DESTROYER, underDeck, VehicleModel } from '../../boat';
@@ -148,7 +150,7 @@ describe('Miami crossings data (MI4, baked F2 #1570)', () => {
       return crossings().some((o) => o !== c && [o.viaduct.points[0]!, o.viaduct.points[o.viaduct.points.length - 1]!].some((q) => Math.hypot(q.x - p.x, q.z - p.z) < 1));
     });
 
-  const RAMPED = new Set(['brickell-ave-bridge']);
+
 
   it('follows the measured profile off the land within the design pass\'s reach, and every control within 0.3 m', () => {
     for (const c of crossings()) {
@@ -163,7 +165,7 @@ describe('Miami crossings data (MI4, baked F2 #1570)', () => {
         // The river's drawbridges: their ends come down to MI3's flat streets (y 0 until #1571) steeper than the measured
         // decks allow, so the ramps and the curves into them lower the decks (docs/miami/approximations.md).
         // The low bridges (F7 #1575): their own test below bounds what the flat streets lower each by.
-        if (c.crossing.kind === 'scenery' || RAMPED.has(c.data.id) || isLow(c)) return;
+        if (c.crossing.kind === 'scenery' || isLow(c)) return;
         // (A station on a land section's end belongs to it: the bake eases it.)
         if (c.data.sections.some(([a, b, k]) => k === 'land' && s >= a - 0.02 && s <= b + 0.02)) return;
         // Within half a metre of the measured deck (vertical curves through it), but where an open end's ramp brings it
@@ -181,7 +183,7 @@ describe('Miami crossings data (MI4, baked F2 #1570)', () => {
         const len = cw.profile[cw.profile.length - 1]![0];
         const m = byId(cw.id);
         for (const [s, navd] of cw.controls ?? []) {
-          if (RAMPED.has(cw.id) || navd88ToGameY(navd) > rampCap(cw.id, cw.ends, joinedEnds(m), len, s, cw.junctions) - 0.01) continue;
+          if (navd88ToGameY(navd) > rampCap(cw.id, cw.ends, joinedEnds(m), len, s, cw.junctions) - 0.01) continue;
           expect(Math.abs(roadY(cw, s) - navd88ToGameY(navd)), `${cw.id} control at ${s}`).toBeLessThan(0.3);
           held++;
         }
@@ -1015,6 +1017,216 @@ describe('driving the crossings end to end (AC5)', () => {
     sim.removeVehicle(car.id);
     return { trace, reached: s };
   }
+
+  const brickell = () => byId('brickell-ave-bridge').draw!;
+
+  it('matches FHWA 870759 and all 13 independent closed-deck returns on both ways (#1229)', () => {
+    const b = brickell();
+    expect(b.width).toBeCloseTo(30.4, 1);
+    expect(b.south - b.north).toBeCloseTo(127.7, 1);
+    expect(b.survey!.channel).toBeCloseTo(27.432, 3);
+    const [x, z] = toWorld(b, 0, 0);
+    expect(clearanceAt([b], x, z) + WATER_LEVEL - navd88ToGameY(0.06)).toBeCloseTo(6.98, 3);
+    // County z for matching the six cross-sections only, then handoff-2 OSM stations. No county plan ships.
+    const samples = [[625.76, 7.591], [605.76, 8.791], [585.76, 9.511], [565.76, 9.671], [535.76, 9.281], [505.76, 7.751],
+      [630.72, 7.351], [611.59, 8.481], [592.47, 9.321], [573.35, 9.641], [554.23, 9.621], [535.12, 9.261], [516.02, 8.341]] as const;
+    for (const [id, lanes] of [['brickell-ave-bridge', 3], ['brickell-ave-bridge-sb', 2]] as const) {
+      const m = byId(id), v = m.viaduct;
+      expect(m.data.lanes).toBe(lanes);
+      expect(m.draw).toBe(b);
+      expect(Math.sign(v.points.at(-1)!.z - v.points[0]!.z)).toBe(lanes === 3 ? -1 : 1);
+      for (const [localZ, navd] of samples) {
+        const z = miamiPlaceExact(0, localZ)[1];
+        const i = v.points.findIndex((p, k) => k && (p.z - z) * (v.points[k - 1]!.z - z) <= 0);
+        const a = v.points[i - 1]!, c = v.points[i]!;
+        const x = a.x + (c.x - a.x) * (z - a.z) / (c.z - a.z);
+        const actual = sim.physics.carGround(x, z).y;
+        expect(Math.abs(actual - navd88ToGameY(navd)), id + ' sample ' + localZ).toBeLessThan(0.3);
+        // The southbound pavement shifts west to meet the median. Check the raw OSM way
+        // against the whole inventory width and the shifted lanes against their own edges.
+        const way = m.data.points;
+        const j = way.findIndex((q, k) => k > 0 && (q[1] - z) * (way[k - 1]![1] - z) <= 0);
+        const [ax, az] = way[j - 1]!, [cx, cz] = way[j]!;
+        const centre = ax + (cx - ax) * (z - az) / (cz - az);
+        expect(Math.abs(toLocal(b, centre, z)[0]) + 9.9 / 2 + 1).toBeLessThan(b.width / 2 - 0.45);
+        expect(v.width / 2 - 0.45 - lanes * 3.3 / 2).toBeGreaterThan(1);
+      }
+    }
+  });
+
+  it('drives Brickell north and south from street to street without a joint impact or jump (#1229)', () => {
+    for (const id of ['brickell-ave-bridge', 'brickell-ave-bridge-sb']) {
+      const m = byId(id), end = m.viaduct.s.at(-1)!;
+      const { trace, reached } = drive(m, 0, end);
+      expect(reached, id).toBeGreaterThanOrEqual(end - 1);
+      for (const p of trace) {
+        expect(Math.abs(p.lateral)).toBeLessThan(m.viaduct.width / 2 - 1);
+        expect(Math.abs(p.y - p.road)).toBeLessThan(0.3);
+        if (p.s > 75 && p.s < 220) expect(p.speed).toBeGreaterThan(15);
+      }
+    }
+  });
+
+  it('keeps the lower level below the approaches and water under the leaves separate from the roadway (#1229)', () => {
+    const b = brickell();
+    for (const s of [-42, 0, 42]) {
+      const [x, z] = toWorld(b, 5, s);
+      const top = deckAt(b, s)!.h;
+      expect(sim.physics.slopeAt(x, z, top)).toBeCloseTo(top, 3);
+      expect(sim.physics.slopeAt(x, z, WATER_LEVEL)).toBeUndefined();
+      expect(sim.physics.carGround(x, z, WATER_LEVEL).y).toBeLessThan(top - b.survey!.depth);
+      expect(sim.physics.walkNpc(x, WATER_LEVEL, z, 0.05, 0).y).toBeLessThan(top - b.survey!.depth);
+    }
+  });
+
+  it('walks both outside sidewalks through the closed hinges with the player capsule (#1229)', () => {
+    const b = brickell(), f = b.survey!, physics = sim.physics;
+    const id = 60_001;
+    for (const side of [-1, 1]) {
+      const lane = side * (b.width / 2 - 1.35);
+      const [x, z] = toWorld(b, lane, side * 41);
+      physics.addCharacter(id, x, physics.carGround(x, z).y, z);
+      try {
+        let farthest = 0;
+        for (let step = 0; step < 500; step++) {
+          const p = physics.moveCharacter(id, -side * f.sin / 6, -side * f.cos / 6);
+          const [across, along] = toLocal(b, p.x, p.z);
+          expect(Math.abs(across - lane)).toBeLessThan(0.45);
+          expect(Math.abs(p.y - deckAt(b, along)!.h)).toBeLessThan(0.25);
+          farthest = -side * along;
+        }
+        expect(farthest).toBeGreaterThan(40);
+      } finally {
+        physics.removeCharacter(id);
+      }
+    }
+  });
+
+  it('stops walkers and car noses at both Brickell gates, lets a trapped driver launch and leaves no phantom slab (#1229)', () => {
+    const b = brickell(), physics = sim.physics, index = physics.bridges.indexOf(b);
+    expect(index).toBe(4);
+    sim.bridgeStates[index] = { phase: LeafPhase.Open, since: 0 };
+    sim.setBridgeTick(1);
+    try {
+      for (const side of [1, -1]) {
+        const line = gateLines(b).south;
+        const [x, z] = toWorld(b, side * 6, side * (line + 8));
+        const yaw = b.survey!.yaw + (side < 0 ? Math.PI : 0);
+        const y = physics.carGround(x, z).y;
+        sim.setVehicle({ ...createVehicle(1, x, z, yaw), y, speed: 20 });
+        const car = sim.vehicles.get(1)!;
+        for (let t = 0; t < 45; t++) sim.driveAI(car, { throttle: 1, steer: 0 }, TICK_DT);
+        const along = () => side * toLocal(b, car.x, car.z)[1];
+        expect(along()).toBeGreaterThan(line + 1.8);
+        expect(along()).toBeLessThan(line + 4);
+        expect(car.speed).toBe(0);
+        sim.removeVehicle(1);
+        let p = { x, y, z };
+        for (let t = 0; t < 90; t++) p = physics.walkNpc(p.x, p.y, p.z, -Math.sin(yaw) / 6, -Math.cos(yaw) / 6);
+        expect(side * toLocal(b, p.x, p.z)[1]).toBeGreaterThanOrEqual(line);
+        expect(side * toLocal(b, p.x, p.z)[1]).toBeLessThan(line + 1);
+        const [cx, cz] = toWorld(b, side * 6, side * 12);
+        sim.setVehicle({ ...createVehicle(1, cx, cz, yaw), y: deckAt(b, side * 12, LEAF_OPEN)!.h, speed: 34 });
+        const fast = sim.vehicles.get(1)!;
+        let airborne = false;
+        for (let i = 0; i < 30; i++) {
+          sim.driveAI(fast, { throttle: 1, steer: 0 }, TICK_DT);
+          if ((fast.vy ?? 0) > 0) airborne = true;
+        }
+        expect(airborne).toBe(true);
+        expect(side * toLocal(b, fast.x, fast.z)[1]).toBeLessThan(-3);
+        sim.removeVehicle(1);
+      }
+      const [x, z] = toWorld(b, 4, 0);
+      expect(bridgeSurface(physics.bridges, x, z, physics.bridgeAngles)).toBeNull();
+      expect(physics.carGround(x, z).y).toBeLessThan(0);
+      expect(physics.raycast(x, 20, z, 0, -1, 0, 15)).toBeFalsy();
+    } finally {
+      sim.removeVehicle(1);
+      sim.bridgeStates[index] = { phase: LeafPhase.Closed, since: 0 };
+      sim.setBridgeTick(2);
+    }
+  });
+
+  it('predicts a driver past both Brickell hinges on the streamed client and stops on a warning (#1229)', () => {
+    const b = brickell(), f = b.survey!;
+    const client = new Simulation(withMiamiGround(layout, shippedGround()));
+    const zone = zoneCrossings(crossings());
+    client.physics.openZone('miami', zone);
+    while (client.physics.fillZone('miami', [f], 80, 0, MIAMI_PREDICT_REACH) > 0);
+    try {
+      expect(client.physics.bridges[4]).toBe(b);
+      for (const phase of [LeafPhase.Closed, LeafPhase.Warning]) {
+        const [x, z] = toWorld(b, 6, 40);
+        const yaw = f.yaw;
+        for (const world of [sim, client]) {
+          world.bridgeStates[4] = { phase, since: 0 };
+          world.setBridgeTick(0);
+          world.setVehicle({ ...createVehicle(1, x, z, yaw), y: deckAt(b, 40)!.h, speed: 20, driver: 1 });
+          world.setPlayer(1, { x, y: world.vehicles.get(1)!.y, z, vx: 0, vz: 0, yaw, vehicle: 1 });
+        }
+        const predict = new Predictor(client, 1);
+        for (let tick = 1; tick <= 100; tick++) {
+          const input = { seq: tick, moveX: 0, moveZ: -1, yaw, buttons: 0 };
+          sim.setBridgeTick(tick);
+          sim.applyInput(1, input, TICK_DT);
+          predict.apply(input);
+          const car = sim.vehicles.get(1)!;
+          expect(predict.vehicle).toMatchObject({ x: car.x, y: car.y, z: car.z, speed: car.speed });
+          if (tick % 10 === 0) predict.reconcile({ ...sim.players.get(1)! }, [{ ...car }], tick, { states: sim.bridgeStates, tick });
+        }
+        const car = predict.vehicle!;
+        const along = toLocal(b, car.x, car.z)[1];
+        if (phase === LeafPhase.Warning) expect(along).toBeGreaterThan(gateLines(b).south);
+        else expect(along).toBeLessThan(b.openNorth);
+      }
+    } finally {
+      sim.removePlayer(1);
+      sim.removeVehicle(1);
+      sim.bridgeStates[4] = { phase: LeafPhase.Closed, since: 0 };
+      sim.setBridgeTick(0);
+      client.dispose();
+    }
+  });
+
+  it('stops jet skis and speedboats at the piles and between them on both Brickell fenders (#1229)', () => {
+    const b = brickell();
+    for (const side of [1, -1]) for (const model of [VehicleModel.JetSki, VehicleModel.Speedboat]) {
+      for (const across of [0, 5.4, 16.2, -12.6]) {
+        const [x, z] = toWorld(b, across, 0);
+        const yaw = b.survey!.yaw + (side === 1 ? Math.PI : 0);
+        sim.setVehicle(createBoat(1, x, z, yaw, model));
+        const v = sim.vehicles.get(1)!;
+        try {
+          for (let i = 0; i < 120; i++) {
+            sim.driveAI(v, { throttle: 1, steer: 0 }, TICK_DT);
+            const [q, s] = toLocal(b, v.x, v.z);
+            expect(side * s).toBeLessThan(fenderLine(b, q));
+          }
+          expect(side * toLocal(b, v.x, v.z)[1]).toBeGreaterThan(7);
+        } finally {
+          sim.removeVehicle(1);
+        }
+      }
+    }
+  });
+
+  it('passes a cruiser both ways under closed Brickell and requires an opening for an 8 m mast (#1229)', () => {
+    const b = brickell();
+    for (const sign of [1, -1]) {
+      const [x, z] = toWorld(b, 34 * sign, 0);
+      const boat = createBoat(1, x, z, b.survey!.yaw + sign * Math.PI / 2);
+      const mast = { ...boatSpec(boat), airDraft: 8 };
+      const f = b.survey!;
+      expect(underDeck([b], mast, f.x, f.z, boat.yaw, [0], sim.physics.viaducts)).toBe(true);
+      expect(underDeck([b], mast, f.x, f.z, boat.yaw, [LEAF_OPEN], sim.physics.viaducts)).toBe(false);
+      sim.setVehicle(boat);
+      const v = sim.vehicles.get(1)!;
+      for (let t = 0; t < 18 / TICK_DT && sign * toLocal(b, v.x, v.z)[0] > -32; t++) sim.driveAI(v, { throttle: 1, steer: 0 }, TICK_DT);
+      sim.removeVehicle(1);
+      expect(sign * toLocal(b, v.x, v.z)[0]).toBeLessThanOrEqual(-32);
+    }
+  });
 
   it('drives a continuous round trip from Brickell Avenue around the island entry circle (#1230)', () => {
     // OSM street ids in travel order. This is only the steering guide.

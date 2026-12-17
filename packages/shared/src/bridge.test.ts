@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { bentPositions, BRIDGE_PARAPET, BRIDGE_RISE, DECK_DEPTH, LEAF_LENGTH, LEAF_OPEN, LeafPhase, leafAngle, MIN_CLOSED_TICKS, PHASE_TICKS, bridgeSurface, bridgesOf, clearanceAt, deckAt, overBridge, rampGrade, stepBridge, tallBoatAt, barred, gateLines } from './bridge';
+import { CITY_WITH_BASE } from './world/military';
+import { bridgeFootprints, bentPositions, BRIDGE_PARAPET, BRIDGE_RISE, DECK_DEPTH, LEAF_LENGTH, LEAF_OPEN, LeafPhase, leafAngle, MIN_CLOSED_TICKS, PHASE_TICKS, bridgeSurface, bridgesOf, clearanceAt, deckAt, overBridge, rampGrade, stepBridge, tallBoatAt, barred, gateLines } from './bridge';
 import { initPhysics } from './physics';
 import { Simulation } from './sim';
 import { TICK_DT } from './constants';
@@ -18,6 +19,15 @@ const bridges = bridgesOf(CITY.lands);
 const causeway = bridges.find((b) => b.name === 'Causeway')!;
 
 describe('bridges', () => {
+  it('preserves the four original gate lines, support footprints and deck profiles (#1229)', () => {
+    // FNV-1a of these exact fixtures on 1565f3c71, before supporting skewed surveyed draws.
+    expect(bridgesOf(CITY_WITH_BASE.lands).map(b => {
+      const samples = Array.from({ length: 101 }, (_, i) => deckAt(b, b.north + (b.south - b.north) * i / 100));
+      const raw = JSON.stringify([gateLines(b), bridgeFootprints(b), samples]);
+      return [b.name, Array.from(raw).reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261)];
+    })).toEqual([['Causeway', 2834051324], ['Lantern Bridge', 655982471], ['Airport bridge', 197316182], ['Military Bridge', 1408013245]]);
+  });
+
   it('finds the causeway, the Lantern Bridge and the airport drawbridge', () => {
     expect(bridges.map((b) => b.name).sort()).toEqual(['Airport bridge', 'Causeway', 'Lantern Bridge']);
   });

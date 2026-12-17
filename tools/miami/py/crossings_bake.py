@@ -1370,6 +1370,18 @@ def main() -> int:
     one = {c["id"] for c in manifest if c.get("oneDeck")}
     for c in doc["crossings"]:
         c.pop("pairedDeck", None)
+        if c["id"] == "brickell-ave-bridge":
+            row = survey["brickell-avenue"]
+            ways = [plan[cw["id"]] for cw in c["carriageways"]]
+            if (row["movable"] != "bascule" or row["widthSource"] != "fhwa"
+                    or abs(sum(w["widthM"] for w in ways) - row["widthM"]) > 0.001
+                    or sum(w["lanes"] for w in ways) != row["lanes"]
+                    or abs(row["soffitNavd88"] - row["localMhwNavd88"] - row["navClearanceM"]) > 0.001):
+                raise ValueError("Recheck Brickell Avenue draw and lane split")
+            c["draw"] = dict(length=row["lengthM"], width=row["widthM"], channel=row["horizontalClearanceM"],
+                             soffitNavd88=row["soffitNavd88"])
+            for cw, way in zip(c["carriageways"], ways):
+                cw.update(widthM=way["widthM"], widthSource=way["widthSource"])
         if row := paired.get(c["id"]):
             if row["widthSource"] != "fhwa" or abs(row["soffitNavd88"] - row["localMhwNavd88"] - row["navClearanceM"]) > 0.001:
                 raise ValueError(f"Recheck paired deck {row['id']}")

@@ -51,6 +51,7 @@ export function viaductColliders(viaducts: readonly Viaduct[], maxTurn?: number,
       return [(b.x - a.x) / len, (b.z - a.z) / len];
     };
     runs.forEach(({ i0, i1 }, r) => {
+      if (v.moving && v.s[i0]! >= v.moving.start && v.s[i0]! < v.moving.end) return;
       const [a, b] = [v.points[i0]!, v.points[i1]!];
       const len = Math.hypot(b.x - a.x, b.z - a.z);
       if (len < 1e-6) return;

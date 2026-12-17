@@ -99,6 +99,7 @@ describe('place links (?at=)', () => {
       // Forward is (-sin yaw, -cos yaw). North is -Z, east is +X.
       const forward = toward === 'north' ? Math.cos(at.yaw) : -Math.sin(at.yaw);
       expect(forward, id).toBeGreaterThan(0.98);
+      if (id === 'brickell-avenue-bridge') expect(Math.abs(at.y - navd88ToGameY(9.671))).toBeLessThan(0.2);
       if (id === 'south-miami-avenue-bridge') expect(Math.abs(at.y - navd88ToGameY(9.736))).toBeLessThan(0.2);
       const player = room.addPlayer(at);
       for (let i = 0; i < Math.round(1 / TICK_DT); i++) room.step();

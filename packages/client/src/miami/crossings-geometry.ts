@@ -47,6 +47,8 @@ export function stationsOf(m: MiamiCrossing, tol: number, landSag = tol): Statio
     const last = s.findIndex((at) => at >= walk.end);
     for (let i = first; i <= last; i++) must.add(i);
   }
+  const cut = m.viaduct.moving;
+  if (cut) for (const at of [cut.start, cut.end]) must.add(s.indexOf(at));
   // Preserve the chords bracketing a charted opening. A 5 cm simplification
   // across a crest can use up the eastern MacArthur bridge's entire margin.
   for (const { opening: [start, end] } of m.viaduct.structures ?? []) {
@@ -78,6 +80,15 @@ export function stationsOf(m: MiamiCrossing, tol: number, landSag = tol): Statio
     const [dx, dz] = [next.x - prev.x, next.z - prev.z];
     const l = Math.hypot(dx, dz) || 1;
     // Right of travel (x east, z south): (-dz, dx).
+    if (cut && (s[i] === cut.start || s[i] === cut.end)) {
+      // Both decks terminate on exactly the same hinge, square to the rotating leaf.
+      const b = m.draw!, f = b.survey!;
+      const side = m.data === m.crossing.carriageways[0] ? 1 : -1;
+      const offset = side * (b.width - m.viaduct.width) / 2;
+      const z = side * (s[i] === cut.start ? b.openSouth : b.openNorth);
+      return { x: f.x + f.cos * offset + f.sin * z, z: f.z - f.sin * offset + f.cos * z,
+        h: f.baseY, s: s[i]!, rx: side * f.cos, rz: -side * f.sin };
+    }
     return { x: p[i]!.x, z: p[i]!.z, h: p[i]!.h, s: s[i]!, rx: -dz / l, rz: dx / l };
   });
 }

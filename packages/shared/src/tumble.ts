@@ -275,6 +275,37 @@ export function groundAttitude(ground: (x: number, z: number) => number, body: P
   return { pitch, roll, height: (fl + fr + bl + br) / 4 };
 }
 
+/** A parked car can ride both tips even when its centre has no road.
+ * At unload, bound how far the road and the sprung body can move in one tick. */
+export function restingOnWheels(
+  v: VehicleState, body: Pick<TumbleBody, 'halfWidth' | 'halfLength'>,
+  ground: (x: number, z: number) => number | undefined, roadStep: number, dt: number,
+): boolean {
+  const liftSpeed = roadStep / dt;
+  const vertical = Math.max(0, Math.abs(v.vy ?? 0) - liftSpeed);
+  if (v.sinking || offWheels(v) || Math.hypot(v.speed, v.lateral, vertical) > REST_SPEED
+    || Math.abs(v.pitchRate) > REST_RATE + liftSpeed / body.halfLength
+    || Math.max(Math.abs(v.rollRate), Math.abs(v.spin)) > REST_RATE) return false;
+  // Once the tyres take over from the airborne simulation the centre
+  // follows the deck directly, with pitch and roll relative to the slope.
+  const centre = ground(v.x, v.z);
+  if (v.vy === undefined && centre !== undefined && Math.abs(centre - v.y) <= 0.05) return true;
+  // The two axles can rock in opposite directions as the leaves move. A fixed
+  // span gets exactly the suspension limits used by stepTumble.
+  const sweep = roadStep ? roadStep + (liftSpeed + REST_SPEED) * dt : 0;
+  const s = Math.sin(v.yaw), c = Math.cos(v.yaw);
+  for (const [sx, top, sz] of CORNERS) {
+    if (top) continue;
+    const q = corner(sx * body.halfWidth, -BODY_PIVOT, sz * body.halfLength,
+      Math.sin(v.pitch), Math.cos(v.pitch), Math.sin(v.roll), Math.cos(v.roll));
+    const y = ground(v.x + c * q.x1 + s * q.z2, v.z - s * q.x1 + c * q.z2);
+    if (y === undefined) return false;
+    const depth = y - (v.y + BODY_PIVOT + q.h);
+    if (depth < -WHEEL_DROOP - sweep || depth > WHEEL_TRAVEL + sweep) return false;
+  }
+  return true;
+}
+
 /**
  * One step of a tumbling car, or of one in the air off a ramp. `ground` gives the height of the road (or seabed) at a
  * point, `move` sweeps the step's travel against the world (the driving model's collide, at the car's height) and

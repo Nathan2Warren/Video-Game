@@ -201,9 +201,18 @@ for (const tier of ['low', 'medium'] as const) {
       expect([...new Set(loaded)].sort()).toEqual(['core', home].sort());
       expect(entry.districts!.loaded).toEqual([home]);
       expect([...entry.districts!.tables].sort()).toEqual(['miami/' + home + '-furniture', 'miami/' + home + '-lamps', 'miami/' + home + '-trees']);
-      for (const file of files.filter((path) => path.endsWith('.bin'))) {
-        expect(file.includes('/' + home + '-') || file.includes('/districts.') || file.includes('/ground.'), file).toBe(true);
-      }
+      // The graded shore needs both sides of the join (#1218). On entry
+      // the lazy core fetches the bed with the ground (#1344). Require the
+      // current files and reject every foreign district. Both the map and
+      // the district stream read the directory independently.
+      const { miami } = JSON.parse(readFileSync('dist-assets/manifest.json', 'utf8')) as {
+        miami: Record<string, { file: string }>;
+      };
+      const file = (id: string) => '/game-assets/' + miami['miami/' + id]!.file;
+      const shared = files.filter((path) => path.endsWith('.bin') && !path.includes('/' + home + '-'));
+      const directory = file('districts');
+      expect(shared).toContain(directory);
+      expect(shared.filter((path) => path !== directory).sort()).toEqual([file('bathymetry'), file('ground')]);
       await expect(page.locator('#frame-stats')).toContainText('MB textures');
       const map = await page.locator('.mm').first().boundingBox();
       if (map) expect((await page.locator('#frame-stats').boundingBox())!.y).toBeGreaterThan(map.y + map.height);

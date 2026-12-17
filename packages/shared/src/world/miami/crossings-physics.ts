@@ -1,3 +1,5 @@
+import { bridgeBounds, frameTurn, toWorld, type Bridge } from '../../bridge';
+import { WATER_LEVEL } from '../../water';
 import { CROSSING_BOX, type ZonePiece, type ZoneCrossings } from '../../physics';
 import { runQuat, viaductColliders } from '../../viaduct-physics';
 import { crossingBoxes, type MiamiCrossing } from './crossings';
@@ -79,9 +81,57 @@ export function crossingPieces(crossings: readonly MiamiCrossing[]): readonly Zo
       // fill as ground let a car on the street drive into an embankment).
       add(b.x, b.y, b.z, b.sx / 2, b.sy / 2, b.sz / 2, q, false, b.joined ?? 0);
     }
+  const draw = crossings.find(m => m.draw)?.draw;
+  if (draw) {
+    const halfYaw = frameTurn(draw) / 2;
+    const rotation = { x: 0, y: Math.sin(halfYaw), z: 0, w: Math.cos(halfYaw) };
+    // The rails span the spaces between piles even for a jet ski. Rotate each
+    // run into the same bend as the rendered timber, outside the clear reach.
+    for (const side of [-1, 1]) {
+      for (const [a, b] of [[-21.6, FENDER_KNEE], [FENDER_KNEE, 21.6]] as const) {
+        const za = side * (fenderLine(draw, a) + 0.28), zb = side * (fenderLine(draw, b) + 0.28);
+        const [x, z] = toWorld(draw, (a + b) / 2, (za + zb) / 2);
+        const yaw = halfYaw - Math.atan2(zb - za, b - a) / 2;
+        add(x, WATER_LEVEL + 0.85, z, Math.hypot(b - a, zb - za) / 2, 0.95, 0.18,
+          { x: 0, y: Math.sin(yaw), z: 0, w: Math.cos(yaw) }, false);
+      }
+      for (const edge of [-1, 1]) {
+        const [x, z] = toWorld(draw, edge * (draw.width / 2 + 1.65), side * (draw.openSouth + draw.pierLength / 2));
+        const bottom = WATER_LEVEL - 12, top = draw.survey!.baseY - 1;
+        add(x, (bottom + top) / 2, z, 1.8, (top - bottom) / 2, 3.3, rotation, false);
+      }
+    }
+    for (const box of drawSupports(draw)) {
+      const [x, z] = toWorld(draw, box.x, box.z);
+      const bottom = WATER_LEVEL - 12;
+      add(x, (bottom + box.top) / 2, z, box.width / 2, (box.top - bottom) / 2, box.length / 2, rotation, false);
+    }
+  }
   const out = [...bins.values()].flatMap((b) => split(b.nums, CROSSING_BIN));
+  if (draw) out.push({ ...bridgeBounds(draw), cost: 6, draw });
   CROSSING_PIECES.set(crossings, out);
   return out;
+}
+
+// Flare the upriver ends outside the straight reach. The channel bends north as it
+// leaves the span, so a straight continuation would catch bows on the last piles.
+export const FENDER_KNEE = -7.2;
+export const fenderLine = (b: Bridge, x: number): number => b.survey!.channel / 2 + Math.max(0, FENDER_KNEE - x) / 3;
+
+/** Structural piers at the hinges and fenders flanking the published navigation window, in the draw frame. */
+export function drawSupports(b: Bridge) {
+  const f = b.survey!;
+  const boxes = [];
+  for (const side of [-1, 1]) {
+    boxes.push({ pier: true, x: 0, z: side * (b.openSouth + b.pierLength / 2), width: b.pierWidth,
+      length: b.pierLength, top: f.baseY - f.depth });
+    for (let i = -6; i <= 6; i++) {
+      const size = i % 3 === 0 ? 0.84 : 0.48;
+      boxes.push({ pier: false, x: i * 3.6, z: side * (fenderLine(b, i * 3.6) + size / 2), width: size,
+        length: size, top: WATER_LEVEL + (size > 0.5 ? 2.8 : 2.1) });
+    }
+  }
+  return boxes;
 }
 
 const ZONE_CROSSINGS = new WeakMap<readonly MiamiCrossing[], ZoneCrossings>();
@@ -97,7 +147,8 @@ export function zoneCrossings(crossings: readonly MiamiCrossing[]): ZoneCrossing
   if (!z) {
     const pieces = [...crossingPieces(crossings), ...mooringPieces(), ...stationPieces(),
       ...playgroundPieces(), ...promenadePieces(), ...gymPieces(), ...weightPieces(), ...lummusWallPieces()];
-    z = { pieces, viaducts: crossings.map((m) => m.viaduct), ladders: [...marinaLayout().ladders, ...harbourLayout().ladders] };
+    const draw = crossings.find(m => m.draw)?.draw;
+    z = { ...(draw ? { draw } : {}), pieces, viaducts: crossings.map((m) => m.viaduct), ladders: [...marinaLayout().ladders, ...harbourLayout().ladders] };
     ZONE_CROSSINGS.set(crossings, z);
   }
   return z;

@@ -457,7 +457,8 @@ describe('codec', () => {
   it('round-trips a car in the air (its vertical speed exactly) between cars on the ground, and the bridges\' leaf cycles', () => {
     const car = { id: 7, x: 3, y: 6.25, z: -107, yaw: 0, speed: 30, lateral: 0, spin: 0, steer: 0, pitch: 0, pitchRate: 0, roll: 0, rollRate: 0, driver: 5, shift: 0, health: 250, wrecked: false, occupant: 0, police: false, siren: false, fuel: 100 };
     const flying = { ...car, id: 8, vy: Math.fround(-3.1418919563293457) };
-    const bridges = [{ phase: LeafPhase.Open, since: 4000 }, { phase: LeafPhase.Closed, since: -1500 }];
+    const bridges = [{ phase: LeafPhase.Open, since: 4000 }, { phase: LeafPhase.Closed, since: -1500 },
+      { phase: LeafPhase.Raising, since: 4200 }, { phase: LeafPhase.Clearing, since: 4300 }, { phase: LeafPhase.Warning, since: 4270 }];
     const decoded = decode(encode({ type: MessageType.Snapshot, tick: 4321, ack: 1, players: [], vehicles: [car, flying, { ...car, id: 9 }], chunks: [], shots: [], blasts: [], peds: [], bridges }));
     if (decoded.type !== MessageType.Snapshot) throw new Error('wrong type');
     expect(decoded.vehicles.map((v) => v.vy)).toEqual([undefined, flying.vy, undefined]);

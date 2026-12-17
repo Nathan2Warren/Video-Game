@@ -1867,7 +1867,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   const carGroundTilt = (x: number, z: number, yaw: number, y?: number) => {
     const deck = sim.physics.viaductUnder(x, z, y ?? Infinity);
     if (deck) return viaductTilt(deck, yaw);
-    return bridgeSurface(decks, x, z) !== undefined ? roadTilt(decks, x, z, yaw, sim.physics.bridgeAngles) : carTilt(layout.lands, x, z, yaw, CHEETAH.halfLength, CHEETAH.halfWidth);
+    return bridgeSurface(sim.physics.bridges, x, z) !== undefined ? roadTilt(sim.physics.bridges, x, z, yaw, sim.physics.bridgeAngles) : carTilt(layout.lands, x, z, yaw, CHEETAH.halfLength, CHEETAH.halfWidth);
   };
   for (const f of fleets) f.ground = carGroundTilt;
   const airTilt = new AirTilt(carGroundTilt);
@@ -8624,6 +8624,8 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     // The drawbridges' leaves where the prediction has them (the own car drives on them), the gates on game time.
     if (debug.openBridges) sim.setBridges(sim.bridgeStates.map(() => ({ phase: LeafPhase.Open, since: 0 })), 1000);
     causeway?.update(sim.bridgeStates, sim.bridgeTick, sim.physics.bridgeAngles);
+    const draw = sim.bridgeStates[decks.length];
+    if (draw) miamiView?.districts.updateDraw(draw, sim.bridgeTick, sim.physics.bridgeAngles[decks.length] ?? 0);
     highway?.update(camera.position.x, camera.position.z);
     cays?.update(camera.position.x, camera.position.z, underwater.submerged, camera);
     seaOats?.update(camera);

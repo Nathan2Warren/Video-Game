@@ -19,6 +19,12 @@ import {
   hasBase,
   jackEject,
   boatSpec,
+  LeafPhase,
+  LEAF_OPEN,
+  PLAYER_RADIUS,
+  deckAt,
+  nearestTip,
+  toLocal,
   stepBridge,
   tallBoatAt,
   type Bridge,
@@ -1029,13 +1035,28 @@ export class Room {
     this.districts.wakeFor(at.x, at.z);
     // The place's supercar, wherever it was left, is back at its spot for whoever arrives by the link.
     this.spotCars.recall(at.x, at.z);
+    if (at.id === 'brickell-avenue-bridge') {
+      const { bridges, bridgeAngles } = this.sim.physics;
+      const index = bridges.findIndex(b => b.survey);
+      const draw = bridges[index];
+      if (!draw) return null;
+      const angle = bridgeAngles[index]!;
+      // Keep the exact crest when closed. During motion allow room for the
+      // entire capsule even at full opening, on the same northbound road.
+      return this.clearStart(at, false, (x, z) => {
+        const [across, along] = toLocal(draw, x, z);
+        if (across <= 0 || across >= draw.width / 2 - PLAYER_RADIUS) return undefined;
+        if (angle > 0 && Math.abs(along) < Math.abs(nearestTip(draw, along, LEAF_OPEN)) + PLAYER_RADIUS) return undefined;
+        return deckAt(draw, along, angle)?.h;
+      });
+    }
     const spot = this.clearSpot(at);
     return spot && at.id === CRASH_TEST_PLACE && !spot.sea ? { ...spot, crashTest: true } : spot;
   }
 
   /** Place links can start in water. A ferry admits only safe points on its own deck. */
   clearSpot(at: { x: number; z: number; yaw: number }, onDeck?: (x: number, z: number) => boolean): PlaceSpawn | null {
-    return this.clearStart(at, true, onDeck);
+    return this.clearStart(at, true, onDeck ? (x, z) => onDeck(x, z) ? 0 : undefined : undefined);
   }
 
   // Character capsules are deliberately excluded from standingAt. The ID spread repeats every eight players.
@@ -1044,12 +1065,14 @@ export class Room {
     return false;
   }
 
-  private clearStart(at: { x: number; z: number; yaw: number }, allowSwimming: boolean, onDeck?: (x: number, z: number) => boolean): PlaceSpawn | null {
+  private clearStart(at: { x: number; z: number; yaw: number }, allowSwimming: boolean, deckY?: (x: number, z: number) => number | undefined): PlaceSpawn | null {
     for (const [dx, dz] of PLACE_SEARCH) {
       const [x, z] = [at.x + dx, at.z + dz];
-      if (!inBay(x, z, 2) || (onDeck && !onDeck(x, z))) continue;
+      if (!inBay(x, z, 2)) continue;
+      const expected = deckY?.(x, z);
+      if (deckY && expected === undefined) continue;
       const stand = this.sim.physics.standingAt(x, z);
-      if (onDeck && (stand.feet === null || Math.abs(stand.feet) > 0.3)) continue;
+      if (expected !== undefined && (stand.feet === null || Math.abs(stand.feet - expected) > 0.3)) continue;
       if (stand.feet === null || stand.feet < SWIM_REST_Y) {
         if (allowSwimming) return { x, z, yaw: at.yaw, y: SWIM_REST_Y, sea: true, exact: true };
         continue;
@@ -1319,7 +1342,13 @@ export class Room {
     }
     if (this.fireAt && this.tick === this.fireAt.tick) this.buildingFire.light(this.buildingFire.cells.nearest(this.fireAt.x, this.fireAt.y, this.fireAt.z, 4), this.tick);
     // The bridges' leaves: up on their schedule, or early for a tall boat at the opening; everything moves on them.
+    const sleeping = this.sim.bridgeStates[this.sim.physics.bridges.length];
+    if (sleeping && sleeping.since !== -1) {
+      sleeping.phase = LeafPhase.Closed;
+      sleeping.since = -1;
+    }
     if (this.drawbridges) this.sim.physics.bridges.forEach((b, i) => {
+      if (b.survey && this.sim.bridgeStates[i]!.since === -1) this.sim.bridgeStates[i]!.since = this.tick;
       const tall = this.tallBoatAt(b);
       if (!this.zombies.crossing?.route.hold(b, tall)) stepBridge(this.sim.bridgeStates[i]!, this.tick, tall);
     });

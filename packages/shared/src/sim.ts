@@ -38,7 +38,7 @@ import type { PolySource } from './world/miami/poly-source';
 
 import { PhysicsWorld, PLAYER_RADIUS, quatRotate } from './physics';
 import { shaped, unset, type Fields } from './shape';
-import { initialBridgeStates, leafAngle, type BridgeState } from './bridge';
+import { LeafPhase, initialBridgeStates, leafAngle, overBridge, type BridgeState } from './bridge';
 import { TICK_DT } from './constants';
 import { stepFuel } from './fuel';
 import { isDiving, stepDive, tryDive } from './dive';
@@ -335,6 +335,8 @@ export class Simulation {
     this.physics = new PhysicsWorld(layout, options);
     this.miamiDestruction = options.miamiDestruction ?? true;
     this.bridgeStates = initialBridgeStates(this.physics.bridges.length);
+    // A stable wire slot after the layout bridges, even when the Miami zone is asleep.
+    if (this.physics.zones.includes('miami')) this.bridgeStates.push({ phase: LeafPhase.Closed, since: -1 });
     this.destruction = new Destruction(layout);
     this.addBuildings(this.destruction.buildings);
     // A lazy district's collision comes with its table, whoever builds it (a player near, its first hit, the server's word).
@@ -1483,8 +1485,8 @@ export class Simulation {
   setBridgeTick(tick: number): void {
     this.bridgeTick = tick;
     const angles = this.bridgeStates.map((s) => leafAngle(s, tick));
-    this.leavesMoving = angles.some((a, i) => a !== this.physics.bridgeAngles[i]);
-    this.physics.setBridgeAngles(angles);
+    this.leavesMoving = this.physics.bridgeAngles.some((a, i) => a !== angles[i]);
+    this.physics.setBridgeAngles(angles, this.bridgeStates);
   }
 
   /** Takes the bridges' states from a snapshot taken at `tick`. */
@@ -1519,11 +1521,19 @@ export class Simulation {
           stepBoat(v, IDLE, dt, this.physics, this.hooks);
           shoveBoatFromWhales(v, this.clock() * TICK_DT, this.whaleScratch);
         }
-      } else if (vehicleActive(v) || (this.leavesMoving && this.physics.carGround(v.x, v.z, v.y).y !== v.y)) {
+      } else if (vehicleActive(v) || (this.leavesMoving && this.bridgeHeightChanged(v))) {
         if (isTank(v)) stepTank(v, IDLE, dt, this.physics, this.hooks);
         else stepVehicle(v, IDLE, dt, this.physics, this.hooks);
       } else if (!v.wrecked) this.turnParked(v, dt);
     }
+  }
+
+  // A draw elsewhere must not wake a parked car over a sleeping zone's absent road.
+  private bridgeHeightChanged(v: VehicleState): boolean {
+    for (const b of this.physics.bridges) {
+      if (overBridge(b, v.x, v.z)) return this.physics.carGround(v.x, v.z, v.y).y !== v.y;
+    }
+    return false;
   }
 
   /**

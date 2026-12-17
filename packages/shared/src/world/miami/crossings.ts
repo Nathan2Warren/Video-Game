@@ -1,3 +1,4 @@
+import { toLocal, type Bridge } from '../../bridge';
 import { buildViaduct, viaductDepth, VIADUCT_STEP, type BarrierGap, type Viaduct } from '../../viaduct';
 import { FLOOR_DEPTH, WATER_LEVEL } from '../../water';
 import { southMiamiFenders, southMiamiKerbs, southMiamiPierClear } from './south-miami-avenue';
@@ -117,6 +118,8 @@ export interface CrossingData {
   blocked?: string;
   carriageways: readonly CarriagewayData[];
   spans?: Readonly<Record<string, SpanData>>;
+  /** Inventory and navigation limits for a single operating structure across both directions. */
+  draw?: { length: number; width: number; channel: number; soffitNavd88: number };
   bascule?: { centreFrac: number; leafM: number; leafSource: string };
   /** A low bridge (F7 #1575): its carriageways' decks from the LiDAR where it reads, else flat at the approaches (L). */
   deckProfile?: 'low';
@@ -156,6 +159,7 @@ export interface CrossingSection {
 }
 
 export interface MiamiCrossing {
+  draw?: Bridge;
   crossing: CrossingData;
   data: CarriagewayData;
   viaduct: Viaduct;
@@ -488,8 +492,63 @@ export function miamiCrossings(data: CrossingsData): readonly MiamiCrossing[] {
     }
     made.push(m);
   }
+  for (const crossing of data.crossings) {
+    if (crossing.draw) fitDraw(made.filter(m => m.crossing === crossing), crossing.draw, crossing.bascule!.leafM);
+  }
   CROSSINGS.set(data, (out = made));
   return out;
+}
+
+/**
+ * One bascule on the two OSM ways. Centre the structure on the northbound crest and offset to
+ * the middle of the whole deck. Keep the baked approach heights. The rigid leaves share a level
+ * joint, halfway between the surveyed crest and the mean height of the two heels.
+ */
+function fitDraw(roads: MiamiCrossing[], limits: NonNullable<CrossingData['draw']>, leaf: number): void {
+  const nb = roads[0]!;
+  const v = nb.viaduct;
+  const peak = v.s[v.points.reduce((best, p, i) => p.h > v.points[best]!.h ? i : best, 0)]!;
+  const p = crossingPose(v, peak);
+  const yaw = Math.atan2(-p.dx, -p.dz);
+  const cos = Math.cos(yaw), sin = Math.sin(yaw);
+  const offset = (limits.width - v.width) / 2;
+  const height = (z: number) => roadY(nb.data, peak - z);
+  const baseY = (height(0) * 2 + height(leaf) + height(-leaf)) / 4;
+  const fixed = (z: number) => {
+    const hinge = Math.sign(z) * leaf;
+    return height(z) + (baseY - height(hinge)) * Math.max(0, 1 - Math.abs(z - hinge) / 10);
+  };
+  const bridge: Bridge = {
+    name: nb.crossing.name, axis: 'ns', x: 0, width: limits.width, south: limits.length / 2, north: -limits.length / 2,
+    openSouth: leaf, openNorth: -leaf, pierLength: 7, pierWidth: limits.width, bentSpacing: 26, columnOffset: 7, column: 1.6,
+    survey: {
+      x: p.x - offset * cos, z: p.z + offset * sin, yaw, sin, cos,
+      baseY, depth: baseY - navd88ToGameY(limits.soffitNavd88), channel: limits.channel,
+      profile: z => ({ h: fixed(z), grade: (fixed(z - 0.25) - fixed(z + 0.25)) * 2 }),
+    },
+  };
+  for (const m of roads) {
+    m.draw = bridge;
+    const road = m.viaduct;
+    // Insert the exact hinge cuts in each direction. Keep the full polyline for routing and
+    // the measured profile, but no static slab, parapet, pier or wheel support under either leaf.
+    const local = road.points.map(q => toLocal(bridge, q.x, q.z)[1]);
+    const at = (z: number) => {
+      const i = local.findIndex((a, j) => j > 0 && (a - z) * (local[j - 1]! - z) <= 0);
+      const t = (z - local[i - 1]!) / (local[i]! - local[i - 1]!);
+      return road.s[i - 1]! + t * (road.s[i]! - road.s[i - 1]!);
+    };
+    const a = at(leaf), b = at(-leaf);
+    const start = Math.min(a, b), end = Math.max(a, b);
+    road.moving = { start, end };
+    const stations = [...road.s.filter(s => Math.abs(s - a) > 0.01 && Math.abs(s - b) > 0.01), start, end].sort((x, y) => x - y);
+    road.points = stations.map(s => {
+      const { x, z } = crossingPose(road, s);
+      return { x, z, h: roadY(m.data, s) };
+    });
+    road.s = stations;
+    m.piers = m.piers.filter(s => s < start - bridge.pierLength || s > end + bridge.pierLength);
+  }
 }
 
 /** A static box: centre, full sizes (x along the road, y up, z across) and the plan heading of its x axis. */

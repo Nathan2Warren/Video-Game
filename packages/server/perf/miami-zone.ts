@@ -5,6 +5,7 @@
  *
  *   pnpm --filter @game/server perf:miami          # 30 s of ticks per phase
  *   pnpm --filter @game/server perf:miami --night  # same workload in a Night room
+ *   PERF_BRICKELL=1 pnpm --filter @game/server perf:miami    # #1229, waiting cruiser with a test mast
  *   PERF_SECONDS=10 pnpm --filter @game/server perf:miami
  *   PERF_LAYOUT=without pnpm --filter @game/server perf:miami   # the same room before Miami, to compare
  *   PERF_PRIME=0 pnpm --filter @game/server perf:miami         # without the warm-up's prime (a cold first wake)
@@ -21,7 +22,7 @@
  *     node --v8-pool-size=1 --max-semi-space-size=16 --expose-gc --import tsx perf/miami-zone.ts
  */
 import { performance, PerformanceObserver } from 'node:perf_hooks';
-import { CITY_WITH_BASE, NIGHT_DAY_HOUR, initPhysics, MIAMI_CHANNEL, MIAMI_ZONE_REACH, miamiDistance, miamiToWorld, type BlockLayout } from '@game/shared';
+import { createBoat, LeafPhase, MIN_CLOSED_TICKS, PALOMA, toWorld, CITY_WITH_BASE, NIGHT_DAY_HOUR, initPhysics, MIAMI_CHANNEL, MIAMI_ZONE_REACH, miamiDistance, miamiToWorld, type BlockLayout } from '@game/shared';
 import type { MiamiLampRecords, MiamiTreeRecords } from '@game/shared/miami-tables';
 import { MiamiTables, miamiTablesDir } from '../src/miami-tables';
 import { Room } from '../src/room';
@@ -229,9 +230,11 @@ const wakeTickMs = performance.now() - tWake;
 if (!room.miami.active) throw new Error('the zone did not wake');
 room.removePlayer(boat.id);
 // (The buildings' data loads at the first wake, between ticks; a place link's join waits for it.)
-await room.prepareStart('ocean-drive');
+const brickell = process.env.PERF_BRICKELL === '1';
+const place = brickell ? 'brickell-avenue-bridge' : 'ocean-drive';
+await room.prepareStart(place);
 const wakeStart = performance.now();
-const start = room.startAt('ocean-drive')!;
+const start = room.startAt(place)!;
 const wakeMs = performance.now() - wakeStart;
 const visitor = room.addPlayer(start);
 let fillTicks = 0;
@@ -250,7 +253,22 @@ fillTimes.sort((a, b) => a - b);
 const fillP99 = fillTimes[Math.floor(fillTimes.length * 0.99)] ?? 0;
 const fillMean = fillTimes.reduce((s, t) => s + t, 0) / Math.max(1, fillTimes.length);
 run(room, 60);
+const airDraft = PALOMA.airDraft;
+if (brickell) {
+  const draw = room.sim.physics.bridges[4]!;
+  const [x, z] = toWorld(draw, 26, 0);
+  PALOMA.airDraft = 8;
+  room.sim.setVehicle(createBoat(60_000, x, z, draw.survey!.yaw + Math.PI / 2));
+  room.sim.bridgeStates[4]!.since = room.tick - MIN_CLOSED_TICKS;
+}
 const awake = run(room, TICKS);
+if (brickell) {
+  const phase = room.sim.bridgeStates[4]!.phase;
+  if (phase === LeafPhase.Closed) throw new Error('Waiting boat did not call the draw');
+  console.log('Brickell with 8 m test mast, phase after timed ticks:', phase);
+  room.sim.removeVehicle(60_000);
+  PALOMA.airDraft = airDraft;
+}
 const memAwake = mem();
 const colliders = room.sim.physics.zoneBuilt('miami');
 const tiles = room.miami.tiles;

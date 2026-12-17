@@ -261,7 +261,9 @@
             -5805.0,
             453.0
           ],
-          "lanes": 4,
+          "lanes": 3,
+          "widthM": 16.8,
+          "widthSource": "Retain MI4 east approach and outside sidewalk, three northbound lanes (#1229)",
           "ends": [
             "open",
             "open"
@@ -282,13 +284,13 @@
             -5838.0,
             713.3
           ],
-          "lanes": 3,
+          "lanes": 2,
           "ends": [
             "open",
             "open"
           ],
-          "widthM": 12.0,
-          "widthSource": "lidar: the bridge's class-17 deck is 30 m edge to edge across both directions (F7 #1575); less the northbound carriageway's 16.8 m (an estimate), and set to meet the deck's measured west edge with the northbound one kept where MI4 put it",
+          "widthM": 13.589,
+          "widthSource": "FHWA 870759 full width less the east carriageway, two southbound lanes (#1229)",
           "deckProfile": "low"
         }
       ],
