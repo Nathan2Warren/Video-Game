@@ -1,3 +1,4 @@
+import { polygonInside } from '../block';
 import type { MiamiBlockout } from './blockout';
 import type { BlockoutPart } from './blockout-physics';
 import type { MiamiGroundField } from './ground';
@@ -150,6 +151,27 @@ const PIER_GATES = [-161, -150, -129, -118, 218, 229, 240];
 
 /** The north promenade passes behind two 5 m-deep waterfront kiosks. */
 export const walkWidth = (z: number) => 5 + 7 * Math.min(1, Math.max(0, (-90 - z) / 13));
+
+// Both edges follow the same bend points and kiosk widening as the paved Baywalk.
+const edge = (inland: boolean) => BAYWALK.map(([x, z]) => {
+  const p = miamiToWorld(inland ? x - walkWidth(z) : x, z);
+  return [p.x, p.z] as const;
+});
+const baywalkRing = [...edge(false), ...edge(true).reverse()];
+const west = Math.min(...baywalkRing.map(([x]) => x));
+const east = Math.max(...baywalkRing.map(([x]) => x));
+const fountainCentre = miamiToWorld(...PEPPER);
+
+export function bayfrontPavedAt(x: number, z: number): boolean {
+  if ((x - fountainCentre.x) ** 2 + (z - fountainCentre.z) ** 2 <= PEPPER_APRON_RADIUS ** 2) return true;
+  return x >= west && x <= east && polygonInside(baywalkRing, x, z);
+}
+
+// Include the four-metre inland apron that slopes back down to the lawn.
+// Decorative exclusions still stop at the promenade border.
+export function baywalkAt(x: number, z: number): boolean {
+  return x >= west - 4 && x <= east && (polygonInside(baywalkRing, x, z) || polygonInside(baywalkRing, x + 4, z));
+}
 
 // Only the coping follows the seawall datum. The plaza behind it rises
 // toward Pepper Fountain, then dips again south of the bend. Sample both

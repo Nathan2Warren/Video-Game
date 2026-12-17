@@ -43,6 +43,8 @@ export interface DistrictPlan {
   id: MiamiDistrictChunk;
   /** Hard surfaces in world metres where decorative planting would grow through the paving. */
   pavedAt?: (x: number, z: number) => boolean;
+  /** These wells follow the raised panels, not the surface underneath. */
+  raisedWalkAt?: (x: number, z: number) => boolean;
   /** Installed once the street records and ground tiles are ready. The district owns both resources. */
   streetPaint?: (field: MiamiGroundField | null, trees?: MiamiTreeRecords) => THREE.Mesh<THREE.BufferGeometry, THREE.Material>;
   /** Model ids used by this district, in addition to the shared tree kit. */

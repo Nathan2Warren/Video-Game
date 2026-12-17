@@ -14,6 +14,7 @@ import {
   step,
   time,
   uniform,
+  uv,
   varying,
   vec2,
   vec3,
@@ -21,10 +22,11 @@ import {
 import { miamiToWorld, WATER_LEVEL, type MiamiGroundField } from '@game/shared';
 import { decodeBlockout } from '@game/shared/miami-blockout-code';
 import { MIAMI_BLOCKOUT_DATA } from '@game/shared/miami-blockout';
-import { parkSteps, BASIN_RADIUS, BayfrontBuilder, PEPPER, PEPPER_APRON_RADIUS, pepperLevels, TORCH, TORCH_FLAME_HEIGHT } from '@game/shared/miami-bayfront';
+import { baywalkAt, parkSteps, BASIN_RADIUS, BayfrontBuilder, PEPPER, PEPPER_APRON_RADIUS, pepperLevels, TORCH, TORCH_FLAME_HEIGHT } from '@game/shared/miami-bayfront';
 import { groundPieces } from '@game/shared/miami-ground';
+import { wellFoot } from './tree-wells';
 import { paveOutsideRamp } from './baywalk-paving';
-import { districtMapId, MIAMI_LAMP_SPECS, MIAMI_MAP_USES, readMiamiMap, type MiamiMapLayer } from '@game/shared/miami-tables';
+import { districtMapId, MIAMI_LAMP_SPECS, MIAMI_MAP_USES, readMiamiMap, type MiamiTreeRecords, type MiamiMapLayer } from '@game/shared/miami-tables';
 import { litPoolMaterial } from '../lit-pool';
 import { arcMesh, geyserMesh, GRAVITY, mirrorWaterMaterial, type Arc, type Geyser } from '../fountain-water';
 import { MarineGrowth } from '../water/marine-growth';
@@ -79,16 +81,42 @@ export function parkPaving(layer: MiamiMapLayer, field: MiamiGroundField | null)
 
 /** Project each lantern onto the walk's own triangles. Flat discs would float over the seawall and cut into the slope. */
 export function baywalkPools(b: BayfrontBuilder): THREE.BufferGeometry {
-  const radius = MIAMI_LAMP_SPECS['park-lantern'].pool;
-  const centres = baywalkLightCentres(b);
+  return onPanels(b, baywalkLightCentres(b), MIAMI_LAMP_SPECS['park-lantern'].pool);
+}
+
+/** A mapped row on the raised promenade needs its own panel height, even
+ * where the ground underneath is considerably below the seawall. */
+export function baywalkWells(b: BayfrontBuilder, trees: MiamiTreeRecords) {
+  const centres = [];
+  for (const i of trees.wells ?? []) {
+    const x = trees.x[i]!, z = trees.z[i]!;
+    if (baywalkAt(x, z)) centres.push(wellFoot(trees, i));
+  }
+  if (!centres.length) return;
+  const material = new THREE.MeshStandardNodeMaterial({
+    side: THREE.DoubleSide, roughness: 0.94, alphaTest: 0.5,
+    polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8,
+  });
+  const r = length(uv().sub(0.5));
+  material.colorNode = mix(vec3(0.067, 0.038, 0.019), vec3(0.223, 0.175, 0.125), step(0.415, r));
+  material.opacityNode = float(1).sub(step(0.5, r));
+  const g = onPanels(b, centres, 0.65);
+  g.computeVertexNormals();
+  const mesh = new THREE.Mesh(g, material);
+  mesh.name = 'baywalk-wells';
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
+function onPanels(b: BayfrontBuilder, centres: readonly { x: number; z: number; radius?: number }[], fallback: number) {
   const positions: number[] = [], uv: number[] = [], indices: number[] = [];
   for (const panel of b.walkPanels) {
     const corners = panel.map(([u, y, v]) => ({ ...miamiToWorld(u, v), y }));
     const xs = corners.map((p) => p.x);
-    const west = Math.min(...xs) - radius, east = Math.max(...xs) + radius;
-    const north = corners[0]!.z - radius, south = corners[1]!.z + radius;
-    for (const { x, z } of centres) {
-      if (z < north || z > south || x < west || x > east) continue;
+    const west = Math.min(...xs), east = Math.max(...xs);
+    const north = corners[0]!.z, south = corners[1]!.z;
+    for (const { x, z, radius = fallback } of centres) {
+      if (z < north - radius || z > south + radius || x < west - radius || x > east + radius) continue;
       const i = positions.length / 3;
       for (const p of corners) {
         positions.push(p.x, p.y, p.z);
@@ -154,6 +182,11 @@ export class BayfrontParkView {
       this.add(mesh, batch.finish === 'stone' ? 450 : 280);
       yield;
     }
+    d.track(d.streets.ready.then(() => {
+      if (this.disposed || !d.streets.trees) return;
+      const wells = baywalkWells(b, d.streets.trees);
+      if (wells) this.add(wells, 90);
+    }));
     this.add(baywalkLights(b, this.night, low), 260);
     const pool = litPoolMaterial({ name: 'baywalk-lantern-light', strength: this.night.mul(0.22) });
     this.pools = new THREE.Mesh(baywalkPools(b), pool);

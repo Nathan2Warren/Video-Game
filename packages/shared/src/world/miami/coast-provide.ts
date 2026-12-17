@@ -10,7 +10,7 @@ import { mooringGaps } from './harbour';
  */
 
 /** A piece's ring, decoded from decimetre steps (coast-data.ts) to world metres. */
-function decode(piece: CoastPiece): [number, number][] {
+export function decodeCoastRing(piece: CoastPiece): [number, number][] {
   const d = piece.d.split(',').map(Number);
   const ring: [number, number][] = [];
   let x = d[0]!;
@@ -86,7 +86,7 @@ export function provideMiamiCoast(pieces: readonly CoastPiece[], landings: reado
   for (const name of gaps.keys()) if (!MIAMI_LANDS.some((l) => l.name === name)) throw new Error(`Miami landings name no land ${name}`);
   const rings = pieces.map((p, i) => {
     if (p.name !== MIAMI_LANDS[i]!.name) throw new Error(`Miami coast data out of order at ${p.name}`);
-    const ring = decode(p);
+    const ring = decodeCoastRing(p);
     openFerryWalks(p.name, ring, gaps);
     return Object.freeze(ring);
   });

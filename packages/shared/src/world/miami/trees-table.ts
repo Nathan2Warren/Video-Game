@@ -28,6 +28,8 @@ export const MIAMI_TREE_COLUMNS: readonly MiamiColumn[] = [
 ];
 
 export interface MiamiTreesMeta {
+  /** Optional decorative insets, in this table's tile-sorted record order. */
+  readonly wells?: readonly number[];
   readonly columns: readonly MiamiColumn[];
   readonly enums: { readonly species: readonly string[]; readonly source: readonly string[]; readonly solid: readonly string[] };
   /** [tx, tz, records] for every tile with trees (packet-local tile indices), in record order. */
@@ -36,6 +38,7 @@ export interface MiamiTreesMeta {
 
 /** Decoded trees in world metres, as flat columns, and each tile's record range by grid.ts tileKey. */
 export interface MiamiTreeRecords {
+  readonly wells?: readonly number[];
   readonly count: number;
   readonly x: Float32Array;
   readonly z: Float32Array;
@@ -59,6 +62,8 @@ function same(a: readonly string[], b: readonly string[]): boolean {
 export function treesMeta(file: MiamiTableFile): MiamiTreesMeta {
   const meta = file.meta as unknown as MiamiTreesMeta;
   if (
+    (meta.wells !== undefined && (!Array.isArray(meta.wells) || meta.wells.some((i, k, a) =>
+      !Number.isInteger(i) || i < 0 || i >= file.records || (k > 0 && i <= a[k - 1]!)))) ||
     !Array.isArray(meta.columns) ||
     !same(meta.columns.map((c) => `${c.name}:${c.type}`), MIAMI_TREE_COLUMNS.map((c) => `${c.name}:${c.type}`)) ||
     !same(meta.enums?.species ?? [], MIAMI_TREE_SPECIES) ||
@@ -100,7 +105,7 @@ export async function readMiamiTrees(file: MiamiTableFile, inflate: Inflate): Pr
     tiles.set(tileKey(tx + o.tx, tz + o.tz), [at, at + k]);
     at += k;
   }
-  return { count: n, x, z, yaw: cm(yaw), species: Uint8Array.from(species), height: cm(height), lean: Float32Array.from(lean), leanYaw: cm(leanYaw), source: Uint8Array.from(source), solid: Uint8Array.from(solid), tiles };
+  return { count: n, wells: meta.wells ?? [], x, z, yaw: cm(yaw), species: Uint8Array.from(species), height: cm(height), lean: Float32Array.from(lean), leanYaw: cm(leanYaw), source: Uint8Array.from(source), solid: Uint8Array.from(solid), tiles };
 }
 
 /** Tree records from the plain tree list (tests, and anything without the built table): world metres, tiled. */

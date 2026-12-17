@@ -9,6 +9,7 @@ import { paintPalmCard, palmCardGeometry, PALM_CARD_RANGE } from '../palm-card';
 import { mergePalm } from '../palm-merge';
 import { PALM_DISTANT_MODEL, PALM_FAR_MODEL, PALM_MODEL } from '../props';
 import type { QualityProfile } from '../quality';
+import { treeWells } from './tree-wells';
 import type { DistrictPlan } from './district';
 
 /**
@@ -142,6 +143,7 @@ export class MiamiTreesView {
   readonly group = new THREE.Group();
   /** What is drawn now (tests and the debug readout): instances per band, draws and triangles. */
   readonly counts = { trees: 0, palmNear: 0, palmFar: 0, palmDistant: 0, palmCards: 0, oakNear: 0, oakCards: 0, scrub: 0, draws: 0, triangles: 0, ready: false };
+  private readonly wells: ReturnType<typeof treeWells>;
   private readonly footY: Float32Array;
   private readonly omitted: Uint8Array | null;
   private readonly owned: { dispose(): void }[] = [];
@@ -187,6 +189,12 @@ export class MiamiTreesView {
         if (source !== 'park' && source !== 'yard' && source !== 'hedge') continue;
         if (district.pavedAt(r.x[i]!, r.z[i]!)) this.omitted[i] = 1;
       }
+    }
+    this.wells = treeWells(r, field, district?.raisedWalkAt);
+    if (this.wells) {
+      const { mesh } = this.wells;
+      this.group.add(mesh);
+      this.owned.push(mesh.geometry, mesh.material);
     }
     this.model = MIAMI_TREE_SPECIES.map((s) => MIAMI_TREE_SPECS[s].model);
     this.ready = this.load();
@@ -389,8 +397,8 @@ export class MiamiTreesView {
         }
       }
     }
-    let draws = 0;
-    let triangles = 0;
+    let triangles = this.wells?.pick(x, z) ?? 0;
+    let draws = triangles ? 1 : 0;
     for (const band of all) {
       if (!band) continue;
       band.finish();

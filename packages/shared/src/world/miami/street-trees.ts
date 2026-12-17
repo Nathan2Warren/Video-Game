@@ -1,4 +1,5 @@
-import { FERRE_CROSSING, ferrePalm, ferreLawn } from './ferre-park';
+import { treeRoot } from './tree-root';
+import { FERRE_CROSSING, FERRE_RAIL, FERRE_WALKS, ferrePalm, ferreLawn } from './ferre-park';
 import { createRng } from '../../rng';
 import type { MiamiBlockout } from './blockout';
 import { MiamiFurnitureIndex, type MiamiStreetFurnitureTable } from './furniture';
@@ -217,6 +218,8 @@ export interface MiamiTree {
   source: MiamiTreeSource;
   /** A trunk by a carriageway: a collider on the server. */
   solid: boolean;
+  /** A flush soil inset on a paved promenade. Kept with the tree through filtering. */
+  well?: boolean;
 }
 
 /** A planted area of landuse.json (world metres): its class, outer ring and holes. */
@@ -245,8 +248,11 @@ export interface MiamiTreeInput {
   readonly wet: readonly MiamiTreeArea[];
   /** Sand, pitches and playgrounds (landuse.json): Lummus Park's lawn clumps stay off them (#1446). */
   readonly bare?: readonly MiamiTreeArea[];
-  /** Bayfront Park pedestrian relation r10091151, including its lawn openings. */
-  readonly bayfrontPaving?: MiamiTreeArea;
+  /** The drawn plaza polygons, including their lawn openings, and the playable land rings. */
+  readonly plazas: readonly MiamiTreeArea[];
+  readonly land: readonly MiamiTreeArea[];
+  readonly baywalkAt: (x: number, z: number) => boolean;
+  readonly bayfrontPavedAt: (x: number, z: number) => boolean;
   /** The density hint per 64 m cell (grid.ts miamiCellKey), 0..1. */
   readonly density: ReadonlyMap<number, number>;
   /** The shoreline's lines (world metres, shoreline.json): sea grape hedges where a park meets the water. */
@@ -378,11 +384,13 @@ export function miamiTreePoses(input: MiamiTreeInput): MiamiTree[] {
 
   // What is drawn: every street and path with its half width (no tree on one), and the carriageways alone.
   const drawn = new SegGrid(16);
+  const walkId: number[] = [];
   const asphalt = new SegGrid(16);
   for (let i = 0; i < d.streetKind.length; i++) {
     const half = d.streetWidth[i]! / 2;
     for (let p = d.streetStart[i]!; p < d.streetStart[i + 1]! - 1; p++) {
       const [x0, z0, x1, z1] = [d.streetXz[p * 2]!, d.streetXz[p * 2 + 1]!, d.streetXz[p * 2 + 2]!, d.streetXz[p * 2 + 3]!];
+      walkId.push(d.streetKind[i] === 0 ? -1 : i);
       drawn.add(x0, z0, x1, z1, half, half + 2);
       if (d.streetKind[i] === 0) asphalt.add(x0, z0, x1, z1, half, half + 2);
     }
@@ -395,6 +403,34 @@ export function miamiTreePoses(input: MiamiTreeInput): MiamiTree[] {
   const centreDrawn = (x: number, z: number): boolean => clearOf(drawn, x, z) < 0;
   // The carriageways' edges: the blockout's ribbons, and Ocean Drive's west side out to its real kerb (ocean-drive-street.ts).
   const roadClear = (x: number, z: number): number => Math.min(clearOf(asphalt, x, z), oceanDriveWestClearance(x, z));
+  const land = new AreaIndex(input.land);
+  const plazas = new AreaIndex(input.plazas);
+  // Include lawn islands. Keep the entire trunk inside a gap, even on
+  // models whose root is offset from the centre of the crown.
+  const plazaEdges = new SegGrid(16);
+  for (const area of input.plazas) {
+    for (const ring of [area.outline, ...(area.holes ?? [])]) {
+      ring.forEach((a, i) => plazaEdges.add(...a, ...ring[(i + 1) % ring.length]!, 0, 2));
+    }
+  }
+  const ferre = new SegGrid(16);
+  // The quay runs clockwise. Its apron reaches 5.5 m inland and 55 cm out.
+  for (const { points, width } of [...FERRE_WALKS, { points: FERRE_RAIL, width: 11 }]) {
+    for (let i = 1; i < points.length; i++) {
+      const a = miamiToWorld(...points[i - 1]!), b = miamiToWorld(...points[i]!);
+      ferre.add(a.x, a.z, b.x, b.z, width / 2, width / 2 + 3);
+    }
+  }
+  const crossesWalk = (x: number, z: number): boolean => {
+    let first = -1;
+    for (const i of drawn.near(x, z)) {
+      const id = walkId[i]!;
+      if (id < 0 || drawn.clearance(i, x, z) > MIAMI_TRUNK_RADIUS) continue;
+      if (first !== -1 && first !== id) return true;
+      first = id;
+    }
+    return false;
+  };
   const footprints = new Footprints(d);
   const wet = new AreaIndex(input.wet);
 
@@ -462,6 +498,19 @@ export function miamiTreePoses(input: MiamiTreeInput): MiamiTree[] {
       sectionOfSeg.push(sl.mix);
     }
   }
+  // Mapped rows between Bayfront and the arena and beside the 5th St
+  // shopfronts. Leave the surveyed spacing and the route on either side.
+  const tiledRows = new SegGrid(16);
+  const frontages = new Set([
+    'w1020896303', 'w1020896296', 'w587577221',
+    'w1059396552', 'w1059396553', 'w1060133619', 'w1059399039',
+  ]);
+  for (const s of input.streets) {
+    if (!frontages.has(s.osm ?? '')) continue;
+    for (let i = 1; i < s.points.length; i++) {
+      tiledRows.add(...s.points[i - 1]!, ...s.points[i]!, s.widthM / 2, s.widthM / 2 + 1);
+    }
+  }
   input.mapped.forEach(([x, z]) => {
     let mix: Mix | null = null;
     let best = 14;
@@ -479,6 +528,8 @@ export function miamiTreePoses(input: MiamiTreeInput): MiamiTree[] {
     if (ferrePalm(x, z)) species = 'royal';
     const t = grow(x, z, species, 'mapped');
     t.solid = roadClear(x, z) < MIAMI_TREE_SOLID_REACH;
+    // Never shift a mapped row. Where the tile reaches a trunk, seat it in a flush well.
+    if (plazas.at(x, z) >= 0 || input.baywalkAt(x, z) || clearOf(ferre, x, z) <= 0 || clearOf(tiledRows, x, z) <= 0) t.well = true;
     out.push(t);
     mappedGrid.add(x, z);
     placed.add(x, z);
@@ -494,6 +545,14 @@ export function miamiTreePoses(input: MiamiTreeInput): MiamiTree[] {
     wet.at(x, z) < 0;
 
   // Street trees: street by street, each side from its section or the class default.
+  const promenades = new Set([
+    'w76683251', 'w293376011', 'w266301726', 'w266382359', 'w810116898', // South of Fifth
+    'w1020313768', 'w823175684', 'w1198194464', 'w823175681', 'w823175683', 'w1198194474', 'w741593659', // Worldcenter
+    'w414284733', 'w161932685', 'w11167952', // Museum approach and 4th St
+  ]);
+  // Wide tiled promenades have distinct planting bands beside a clear through walk.
+  const tiled = new Set(['w399537060', 'w1127398062', 'w1017291502']);
+  const narrow = new Set(['w117628016', 'w117628021', 'w117635466', 'w387368664', 'w387368661']);
   const frostCrossing = miamiToWorld(...FERRE_CROSSING);
   const streets = input.streets.filter((s) => s.points.length >= 2).slice().sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   for (const s of streets) {
@@ -552,18 +611,28 @@ export function miamiTreePoses(input: MiamiTreeInput): MiamiTree[] {
       for (let t = side.spacing / 2 + stagger + rng.next() * 2; t < L; t += side.spacing) {
         const original = pit(t);
         if (!original) continue;
+        // Use the seeded model and yaw while testing the verge, including
+        // the offset between the tree's pivot and the visible base.
+        const { x, z, nx, nz } = original;
+        const tree = grow(x, z, pick(side.mix, posHash(x, z, 5)), 'street', Math.atan2(-nx, -nz));
         let place = original;
         const brickell = brickellClear(original.x, original.z) < MIAMI_TRUNK_RADIUS + 0.02;
-        // Within one planting interval of these two junctions, put the row in the verge.
+        // Keep the two South Pointe junctions and other crossing arms clear.
         // A pit outside its own path can still land in the full width of a crossing arm.
-        const verge = paved && southPointe.any(original.x, original.z, side.spacing);
+        const verge = paved && (southPointe.any(original.x, original.z, side.spacing) ||
+          (promenades.has(s.osm ?? '') && crossesWalk(original.x, original.z)) ||
+          (narrow.has(s.osm ?? '') && riverwalkFixtureRow(s, original.x, half) === undefined && centreDrawn(original.x, original.z)) ||
+          (s.osm === 'w484587330' && clearOf(ferre, original.x, original.z) < CARRIAGEWAY_MARGIN));
         if (verge || brickell || (original.kerb !== null && blocked?.(original.x, original.z))) {
           // Slide along the same kerb. On Ocean Drive try the lamp line first.
           // Recheck crossings, planting gaps and road clearance for every trial.
+          const root = treeRoot(MIAMI_TREE_SPECS[tree.species].model, tree.height, tree.yaw);
           const trial = (dt: number) => {
             if (verge) {
               const p = pit(t + dt, MIAMI_TREE_KERB_SETBACK, half + MIAMI_TREE_KERB_SETBACK);
-              return p && clearOf(drawn, p.x, p.z) >= CARRIAGEWAY_MARGIN ? p : undefined;
+              return p && clearOf(drawn, p.x, p.z) >= CARRIAGEWAY_MARGIN && clearOf(ferre, p.x, p.z) >= CARRIAGEWAY_MARGIN &&
+                clearOf(drawn, p.x + root.dx, p.z + root.dz) >= MIAMI_TRUNK_RADIUS + 0.02 &&
+                land.at(p.x, p.z) >= 0 && roadClear(p.x, p.z) >= MIAMI_TREE_SOLID_REACH ? p : undefined;
             }
             const p = pit(t + dt, brickell ? MIAMI_TREE_KERB_SETBACK : MIAMI_LAMP_KERB_SETBACK);
             if (!p) return;
@@ -575,12 +644,13 @@ export function miamiTreePoses(input: MiamiTreeInput): MiamiTree[] {
           if (!next) continue;
           place = next;
         }
-        // Keep the seeded species, height, rotation and lean when moving a pit.
-        const { x, z, nx, nz } = original;
-        const tree = grow(x, z, pick(side.mix, posHash(x, z, 5)), 'street', Math.atan2(-nx, -nz));
         tree.x = place.x;
         tree.z = place.z;
         tree.solid = roadClear(tree.x, tree.z) < MIAMI_TREE_SOLID_REACH;
+        // On these walks, even the ground beyond the ribbon is tile, unless the
+        // verge is a mapped lawn. Keep the established rows out of the through line.
+        if ((tiled.has(s.osm ?? '') || promenades.has(s.osm ?? '') || narrow.has(s.osm ?? '') || s.osm === 'w484587330') &&
+            (centreDrawn(tree.x, tree.z) || areas.at(tree.x, tree.z) < 0)) tree.well = true;
         out.push(tree);
         // Keep the original gap too so the next arm cannot backfill the vacated junction.
         if (verge) placed.add(x, z);
@@ -756,14 +826,33 @@ export function miamiTreePoses(input: MiamiTreeInput): MiamiTree[] {
   }
 
   // Thin only after sampling, so no other seeded park changes (#1475, #2020).
-  // Limit r10091151 to the junction southwest of the amphitheatre.
-  const nw = miamiToWorld(-5520, -96);
-  const se = miamiToWorld(-5464, -40);
+  // Do not repopulate the repaired southwest junction (#2020).
+  const nw = miamiToWorld(-5520, -96), se = miamiToWorld(-5464, -40);
   for (let i = out.length - 1; i >= 0; i--) {
     const t = out[i]!;
-    if (t.source !== 'park') continue;
-    const plaza = !t.solid && input.bayfrontPaving && t.x >= nw.x && t.x <= se.x && t.z >= nw.z && t.z <= se.z && inArea(input.bayfrontPaving, t.x, t.z);
-    if (plaza || ferreLawn(t.x, t.z)) out.splice(i, 1);
+    if (t.solid || (t.source !== 'park' && t.source !== 'hedge' && t.source !== 'yard')) continue;
+    if (t.source === 'park' && (ferreLawn(t.x, t.z) || (t.x >= nw.x && t.x <= se.x && t.z >= nw.z && t.z <= se.z && plazas.at(t.x, t.z) >= 0))) {
+      out.splice(i, 1);
+      continue;
+    }
+    if (input.bayfrontPavedAt(t.x, t.z) || (plazas.at(t.x, t.z) < 0 && clearOf(ferre, t.x, t.z) >= 1.2)) continue;
+    // Try the closest free piece of lawn, keeping the original seed and canopy.
+    const margin = t.species === 'seagrape' ? 2.1 : t.species === 'oak' ? 1.55 : 1.2;
+    let found = false;
+    for (let radius = 4; radius <= 29 && !found; radius++) {
+      for (let j = 0; j < 6 * radius; j++) {
+        const a = j * Math.PI / (3 * radius);
+        const x = t.x + radius * Math.cos(a), z = t.z + radius * Math.sin(a);
+        if (areas.at(x, z) < 0 || land.at(x, z) < 0 || ferreLawn(x, z) || input.bayfrontPavedAt(x, z) || plazas.at(x, z) >= 0 ||
+            clearOf(plazaEdges, x, z) < margin || clearOf(drawn, x, z) < margin || clearOf(ferre, x, z) < margin || !free(x, z, t.source === 'hedge' ? 2.5 : 5)) continue;
+        t.x = x;
+        t.z = z;
+        placed.add(x, z);
+        found = true;
+        break;
+      }
+    }
+    if (!found) out.splice(i, 1);
   }
 
   // Off the crossings' decks and ramps, and out from under them where the crown would reach the deck (every source,

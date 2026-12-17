@@ -292,9 +292,10 @@ const base: readonly MiamiTableSpec[] = [
     id: 'miami/trees',
     sources: ['assets/miami/street-trees.json'],
     schemaVersion: 1,
-    shipped: ['columns', 'enums', 'tiles'],
+    shipped: ['columns', 'enums', 'tiles', 'wells'],
     build(repo) {
-      const src = json(repo, this.sources[0]!) as unknown as { trees: number[][] };
+      const src = json(repo, this.sources[0]!) as unknown as { trees: number[][]; wells: number[] };
+      const wells = new Set(src.wells);
       const o = groundOriginTile();
       const tileOf = (r: readonly number[]): [number, number] => {
         const t = tileAt(r[0]! + MIAMI_ORIGIN.x, r[1]! + MIAMI_ORIGIN.z);
@@ -321,7 +322,7 @@ const base: readonly MiamiTableSpec[] = [
         schemaVersion: this.schemaVersion,
         records: order.length,
         sourceSha256: sourcesSha256(this.sources.map((f) => read(repo, f))),
-        meta: { columns: MIAMI_TREE_COLUMNS, enums, tiles },
+        meta: { columns: MIAMI_TREE_COLUMNS, enums, tiles, wells: order.flatMap(({ i }, j) => wells.has(i) ? [j] : []) },
         sections: encodeColumns(order, MIAMI_TREE_COLUMNS, get, enums).sections,
       };
     },

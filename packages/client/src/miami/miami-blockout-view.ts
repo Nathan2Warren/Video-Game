@@ -1226,7 +1226,7 @@ function offset(xz: Float64Array, p: number, first: number, last: number, w: num
 }
 
 /** Segment p's quad (left start, right start, right end, left end): its points offset by their mitred normals. */
-function segmentQuad(xz: Float64Array, p: number, first: number, last: number, w: number): [[number, number], [number, number], [number, number], [number, number]] {
+export function segmentQuad(xz: Float64Array, p: number, first: number, last: number, w: number): [[number, number], [number, number], [number, number], [number, number]] {
   const [l0x, l0z] = offset(xz, p, first, last, w);
   const [l1x, l1z] = offset(xz, p + 1, first, last, w);
   const [ax, az, bx, bz] = [xz[p * 2]!, xz[p * 2 + 1]!, xz[p * 2 + 2]!, xz[p * 2 + 3]!];

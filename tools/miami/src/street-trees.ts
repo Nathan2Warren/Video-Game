@@ -10,6 +10,13 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { polygonInside } from '../../../packages/shared/src/world/block';
+import { placeLincolnPosts } from '../../../packages/shared/src/world/miami/lincoln-route';
+import { treeRecordsOf } from '../../../packages/shared/src/world/miami/trees-table';
+import { lincolnEast, lincolnWest } from '../../../packages/shared/src/world/miami/lincoln-site';
+import { bayfrontPavedAt, baywalkAt } from '../../../packages/shared/src/world/miami/bayfront-park';
+import { COAST_PIECES } from '../../../packages/shared/src/world/miami/coast-data';
+import { decodeCoastRing } from '../../../packages/shared/src/world/miami/coast-provide';
 import { decodeBlockout } from '../../../packages/shared/src/world/miami/blockout';
 import { MIAMI_BLOCKOUT_DATA } from '../../../packages/shared/src/world/miami/blockout-data';
 import type { MiamiStreetFurnitureTable } from '../../../packages/shared/src/world/miami/furniture';
@@ -38,6 +45,8 @@ export interface StreetTreesDoc {
     sources_enum: string[];
     counts: Record<string, number>;
   };
+  /** Row indices of trees set in flush paving wells. */
+  wells: number[];
   trees: TreeRow[];
 }
 
@@ -68,8 +77,9 @@ export function streetTreesInput(): MiamiTreeInput {
   const areas = landuse.filter((i) => i.outline && i.outline.length >= 3 && i.class in MIAMI_PLANTING).map(area);
   const wet = landuse.filter((i) => i.outline && i.outline.length >= 3 && WET.has(i.class)).map(area);
   const bare = landuse.filter((i) => i.outline && i.outline.length >= 3 && BARE.has(i.class)).map(area);
-  const plaza = landuse.find((i) => i.osm === 'r10091151');
-  if (!plaza?.outline) throw new Error('Missing Bayfront Park paving (r10091151)');
+  const plazas = landuse.filter((i) => i.outline && ['r10091151', 'w730272243', 'w730272244'].includes(i.osm ?? '')).map(area);
+  if (plazas.length !== 3) throw new Error('Missing Bayfront Park paving');
+  const land = COAST_PIECES.map(piece => ({ class: piece.kind, outline: decodeCoastRing(piece) }));
   // vegetation-density.json is packet-local (its meta): each cell's centre to the world, then its key.
   const density = new Map<number, number>();
   for (const c of (read('vegetation-density.json') as { items: { center: [number, number]; density: number }[] }).items) {
@@ -87,14 +97,26 @@ export function streetTreesInput(): MiamiTreeInput {
   // The crossings' decks and ramps (MI4), as the game builds them: no tree on, under or poking through one.
   // Match the shallow kerbside row's minimum passage. Allow a centimetre for rounding the pit to the shipped grid.
   const blocksWalk = heroKeepOut(undefined, OD_CAFE.kerbside.clear + MIAMI_TRUNK_RADIUS + 0.01, 2.2);
-  return { streets, furniture, blockout: decodeBlockout(MIAMI_BLOCKOUT_DATA), mapped, areas, wet, bare, bayfrontPaving: area(plaza), density, lamps, shore, keepOut: heroKeepOut(), blocksWalk, ...deckClear() };
+  return { streets, furniture, blockout: decodeBlockout(MIAMI_BLOCKOUT_DATA), mapped, areas, wet, bare, plazas, land, bayfrontPavedAt, baywalkAt, density, lamps, shore, keepOut: heroKeepOut(), blocksWalk, ...deckClear() };
 }
 
 const r2 = (v: number): number => Math.round(v * 100) / 100;
 const r3 = (v: number): number => Math.round(v * 1000) / 1000;
 
 export function computeStreetTrees(): StreetTreesDoc {
-  const trees = miamiTreePoses(streetTreesInput());
+  const input = streetTreesInput();
+  const trees = miamiTreePoses(input);
+  // Lincoln Road has raised garden islands and paved shop margins. Check
+  // post-decode positions so a palm moved into an island gets no second bed.
+  const malls = [lincolnWest(input.blockout), lincolnEast(input.blockout)];
+  const mall = malls.flatMap(m => m.paving), beds = malls.flatMap(m => m.planters);
+  for (const t of trees) {
+    const { x, z } = miamiToLocal(t.x, t.z);
+    if (x < -950 || x > 210 || z < -1800 || z > -1700) continue;
+    const posts = placeLincolnPosts(treeRecordsOf([t]));
+    const p = miamiToLocal(posts.x[0]!, posts.z[0]!);
+    if (mall.some(r => polygonInside(r, p.x, p.z)) && !beds.some(r => polygonInside(r, p.x, p.z))) t.well = true;
+  }
   const counts: Record<string, number> = {};
   for (const t of trees) {
     counts[t.species] = (counts[t.species] ?? 0) + 1;
@@ -116,6 +138,7 @@ export function computeStreetTrees(): StreetTreesDoc {
       sources_enum: [...MIAMI_TREE_SOURCES],
       counts,
     },
+    wells: trees.flatMap((tree, i) => tree.well ? [i] : []),
     trees: rows,
   };
 }
@@ -123,7 +146,7 @@ export function computeStreetTrees(): StreetTreesDoc {
 /** One tree a line, so a diff shows what moved. */
 export function formatStreetTrees(doc: StreetTreesDoc): string {
   const head = JSON.stringify({ meta: doc.meta }, null, 2).replace(/\n}$/, '');
-  return `${head},\n  "trees": [\n${doc.trees.map((r) => `    ${JSON.stringify(r)}`).join(',\n')}\n  ]\n}\n`;
+  return `${head},\n  "wells": ${JSON.stringify(doc.wells)},\n  "trees": [\n${doc.trees.map((r) => `    ${JSON.stringify(r)}`).join(',\n')}\n  ]\n}\n`;
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
