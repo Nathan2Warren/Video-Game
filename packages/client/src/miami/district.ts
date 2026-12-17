@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
-import type { BlockLayout, MiamiGroundField } from '@game/shared';
+import type { StreetPoses } from '../props-view';
+import type { BlockLayout, PropField, MiamiGroundField } from '@game/shared';
 import type { MiamiDistrictChunk, MiamiTreeRecords } from '@game/shared/miami-tables';
 import type { DistrictStreets } from './district-streets';
 import type { ViewIndex } from './district-index';
@@ -23,6 +24,7 @@ import { MiamiTreesView, type MiamiTreesOptions } from './miami-trees-view';
 
 export interface DistrictOptions {
   root: THREE.Group;
+  impacts?: { field: PropField; street: StreetPoses } | undefined;
   layout: BlockLayout;
   kit: MiamiMaterials;
   /** The ground it's drawn on (Miami's own, or `?groundtest`'s hill). */
@@ -140,15 +142,16 @@ export class District {
       else this.setNight(this.night);
     }
     this.heroes?.update(camera.position.x, camera.position.z);
-    this.furniture?.update(camera.position.x, camera.position.z);
+    const street = this.plan.id === 'south-beach' ? this.options.impacts?.street : undefined;
+    this.furniture?.update(camera.position.x, camera.position.z, street);
     this.lincoln?.update(camera);
     this.park?.update(camera);
     this.marina?.update(camera);
-    this.lamps?.update(camera.position.x, camera.position.z);
+    this.lamps?.update(camera.position.x, camera.position.z, street);
     this.trees?.update(camera);
     this.stations?.update(camera.position);
     this.lummus?.update(camera.position, this.streets.trees);
-    this.cafes?.update(camera.position);
+    this.cafes?.update(camera.position, street);
   }
 
   setNight(value: number): void {

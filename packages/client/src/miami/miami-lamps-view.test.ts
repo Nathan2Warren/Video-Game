@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three/webgpu';
 import { miamiGroundY, miamiToWorld } from '@game/shared';
 import { MIAMI_LAMP_TINTS, MIAMI_LAMP_TYPES, lampRecordsOf } from '@game/shared/miami-tables';
+import { BEACH_PROP } from '@game/shared/miami-furniture-physics';
 import { shippedGround } from '../../../shared/src/world/miami/shipped-ground.fixture';
 import { MiamiLampsView, lampGeometry, lampTriangles } from './miami-lamps-view';
 
@@ -31,6 +32,38 @@ function visibleTriangles(view: MiamiLampsView): number {
 describe("real Miami's street lights view (#1440)", () => {
   // Ocean Drive at 8th and 10th, and Washington Avenue at Española Way, where five or six lamp types meet.
   const spots = [miamiToWorld(80, -335), tenth, miamiToWorld(-108, -1357)];
+
+  it('animates a fallen park light without moving the camera and removes both near and far light', () => {
+    const r = lampRecordsOf([{ ...tenth, type: 'park-lantern', yaw: 0, span: 0, tint: 'warm', mapped: false }]);
+    const view = new MiamiLampsView(r, field, { near: 150 });
+    const mesh = view.group.getObjectByName('miami-lamps-park-lantern') as THREE.InstancedMesh;
+    const matrix = new THREE.Matrix4();
+    const y = miamiGroundY(tenth.x, tenth.z, field);
+    const pose = { ...tenth, y, qx: 0, qy: 0, qz: 0, qw: 1, settled: false };
+    const street = { poses: new Map([[BEACH_PROP.lamp, pose]]), revision: 1 };
+    view.setNight(1);
+    view.update(tenth.x, tenth.z);
+    expect(view.counts.pools).toBe(1);
+    view.update(tenth.x, tenth.z, street);
+    expect(view.counts.pools).toBe(0);
+    pose.qx = pose.qw = Math.SQRT1_2;
+    pose.settled = true;
+    view.update(tenth.x, tenth.z, street);
+    mesh.getMatrixAt(0, matrix);
+    expect(matrix.elements[5]).toBeCloseTo(0);
+    expect(matrix.elements[13]).toBeCloseTo(y);
+    view.update(tenth.x + 200, tenth.z, street);
+    expect(view.counts.far).toBe(0);
+    street.poses.clear();
+    street.revision++;
+    view.update(tenth.x + 200, tenth.z, street);
+    expect(view.counts.far).toBe(1);
+    view.update(tenth.x, tenth.z, street);
+    mesh.getMatrixAt(0, matrix);
+    expect(matrix.elements[5]).toBe(1);
+    expect(view.counts.pools).toBe(1);
+    view.dispose();
+  });
 
   it('draws within the Low budget (6 draws, 40k triangles) and the Medium one (8 draws), by day and night', () => {
     for (const [near, maxDraws] of [[150, 6], [300, 8]] as const) {

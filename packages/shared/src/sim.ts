@@ -283,7 +283,7 @@ export class Simulation {
     vehicle: (id) => this.vehicles.get(id),
     bump: (v, other, closing, nx, nz, contact) => this.onBump?.(v, other, closing, nx, nz, contact),
     slam: (v, speed, corner) => this.onSlam?.(v, speed, corner),
-    propWall: (id) => PROP_KINDS[this.props.props[id]?.kind ?? PropKind.Lounger].wallHit ?? 1,
+    propWall: (id) => PROP_KINDS[this.props.get(id)?.kind ?? PropKind.Lounger].wallHit ?? 1,
   };
 
   /**
@@ -348,6 +348,7 @@ export class Simulation {
       this.onPolyWake?.(building);
     };
     this.props = new PropField(layout);
+    this.physics.propStanding = (id) => this.props.isStanding(id);
     for (const p of this.props.props) {
       this.physics.addProp(p.id, propColliders(p));
       // Chairs and stools a person walking into goes over: bucketed into 8 m cells so each step looks only nearby.
@@ -464,7 +465,7 @@ export class Simulation {
    * hoop takes a proper hit to go over, and costs the car more of its speed; slower, it's a wall.
    */
   private knock: KnockHandler = (v, hit, vx, vz, incoming) => {
-    const prop = this.props.props[hit.prop];
+    const prop = this.props.get(hit.prop);
     if (!prop) return null;
     const spec = PROP_KINDS[prop.kind];
     const tank = this.snapsTrees(v);
@@ -573,8 +574,8 @@ export class Simulation {
   restoreKind(kind: PropKind): number[] {
     const up: number[] = [];
     for (const id of [...this.props.knocked.keys()]) {
-      const p = this.props.props[id]!;
-      if (p.kind !== kind) continue;
+      const p = this.props.get(id);
+      if (p?.kind !== kind) continue;
       let blocked = false;
       for (const v of this.vehicles.values()) if (Math.hypot(v.x - p.x, v.z - p.z) < PROP_RESPAWN_VEHICLE_CLEAR) blocked = true;
       if (!blocked && this.restoreProp(id)) up.push(id);

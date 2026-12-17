@@ -347,13 +347,16 @@ export function odCafeHostesses(c: OceanDriveCafes): OdCafeHostess[] {
 }
 
 /** String-light spans: pole top to pole top between neighbouring umbrella tables of a terrace, not the kerbside rows' parasols (x0, z0, x1, z1: 4 each). */
-export function odCafeStrings(c: OceanDriveCafes, maxSpan = 5.5): number[] {
+export function odCafeStrings(c: OceanDriveCafes, maxSpan = 5.5, starts?: number[]): number[] {
   const out: number[] = [];
   const row = new Set(c.kerbside);
   for (let i = 5; i < c.tables.length; i += 5) {
     if (c.tables[i + 4] !== c.tables[i - 1] || row.has(i / 5) || row.has(i / 5 - 1)) continue;
     const [x0, z0, x1, z1] = [c.tables[i - 5]!, c.tables[i - 4]!, c.tables[i]!, c.tables[i + 1]!];
-    if (Math.hypot(x1 - x0, z1 - z0) <= maxSpan) out.push(x0, z0, x1, z1);
+    if (Math.hypot(x1 - x0, z1 - z0) <= maxSpan) {
+      starts?.push(i / 5 - 1);
+      out.push(x0, z0, x1, z1);
+    }
   }
   return out;
 }

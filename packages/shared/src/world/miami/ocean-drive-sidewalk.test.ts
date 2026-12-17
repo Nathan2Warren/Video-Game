@@ -7,11 +7,11 @@ import { decodeBlockout } from './blockout';
 import { MIAMI_BLOCKOUT_DATA } from './blockout-data';
 import { BlockoutColliders } from './blockout-physics';
 import { miamiToLocal, miamiToWorld } from './frame';
-import { FurnitureColliders, withOceanDriveCafes } from './furniture-physics';
+import { beachFurniture, FurnitureColliders, withOceanDriveCafes } from './furniture-physics';
 import { furnitureRecordsOf } from './furniture-table';
 import { miamiGroundY, withMiamiGround } from './ground';
 import { shippedHeroParts } from './hero-solids';
-import { LampColliders, TreeColliders } from './lamp-physics';
+import { LampColliders, PostColliders, TreeColliders } from './lamp-physics';
 import { lampRecordsOf } from './lamps-table';
 import { MIAMI_LAMP_TINTS, MIAMI_LAMP_TYPES } from './street-lights';
 import { MIAMI_TREE_SOURCES, MIAMI_TREE_SPECIES } from './street-trees';
@@ -49,7 +49,10 @@ it.each([
       leanYaw: leanYaw!, source: MIAMI_TREE_SOURCES[source!]!, solid: solid === 1,
     })));
     new TreeColliders(palms, field).build(sim.physics, path, Infinity, 100, 100);
-    new FurnitureColliders(withOceanDriveCafes(furnitureRecordsOf([])), field).build(sim.physics, path, Infinity, 100, 100);
+    const records = furnitureRecordsOf([]);
+    const loose = beachFurniture(records, 'south-beach');
+    new PostColliders(loose.source, field, 0.25).build(sim.physics, path, Infinity, 100, 100);
+    new FurnitureColliders(withOceanDriveCafes(records), field).build(sim.physics, path, Infinity, 100, 100);
 
     // The centreline runs south. Forward input faces -z, so holding this yaw walks north.
     const yaw = road.yaw(s);

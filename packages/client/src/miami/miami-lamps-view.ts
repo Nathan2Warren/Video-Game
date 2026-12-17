@@ -1,3 +1,6 @@
+import { BEACH_PROP } from '@game/shared/miami-furniture-physics';
+import type { StreetPoses } from '../props-view';
+import { StreetInstances } from './street-instances';
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { attribute, float, instancedBufferAttribute, instanceIndex, ivec2, mix, positionLocal, textureLoad, uniform, vec3, vertexIndex } from 'three/tsl';
@@ -301,6 +304,7 @@ class TypeMesh {
 
 export class MiamiLampsView {
   readonly group = new THREE.Group();
+  private readonly falls = new StreetInstances();
   private readonly night = uniform(0);
   private readonly types: TypeMesh[] = [];
   private readonly byType: (TypeMesh | undefined)[] = [];
@@ -406,15 +410,21 @@ export class MiamiLampsView {
     this.countDraws();
   }
 
+  private farRevision = 0;
+
   /** Each frame: picks the lamps round the camera again once it has moved a few metres. */
-  update(x: number, z: number): void {
-    if (!(Math.hypot(x - this.at.x, z - this.at.z) < REPICK)) {
+  update(x: number, z: number, street?: StreetPoses): void {
+    if (this.falls.repick(street, !(Math.hypot(x - this.at.x, z - this.at.z) < REPICK))) {
       this.at = { x, z };
-      this.pickNear(x, z);
+      this.pickNear(x, z, street);
+    }
+    if (this.farRevision !== (street?.revision ?? 0)) {
+      this.farRevision = street?.revision ?? 0;
+      this.farAt.x = NaN;
     }
     if (this.nightValue > 0.01 && !(Math.hypot(x - this.farAt.x, z - this.farAt.z) < REPICK_FAR)) {
       this.farAt = { x, z };
-      this.pickFar(x, z);
+      this.pickFar(x, z, street);
     }
   }
 
@@ -435,7 +445,7 @@ export class MiamiLampsView {
     }
   }
 
-  private pickNear(x: number, z: number): void {
+  private pickNear(x: number, z: number, street?: StreetPoses): void {
     const r = this.r;
     for (const t of this.types) t.mesh.count = 0;
     let pools = 0;
@@ -447,6 +457,14 @@ export class MiamiLampsView {
       const type = t.type;
       const range = rangeOf(type, this.options.near);
       if (range < this.options.near && (r.x[i]! - x) ** 2 + (r.z[i]! - z) ** 2 > range * range) continue;
+      const pose = street?.poses.get(BEACH_PROP.lamp + i);
+      if (pose) {
+        this.falls.bind(t.mesh, k, pose);
+        t.tint.setXYZ(k, 0, 0, 0);
+        t.mesh.count++;
+        near++;
+        continue;
+      }
       this.q.setFromAxisAngle(this.up, r.yaw[i]!);
       const span = type === 'string-lights' ? r.span[i]! : 1;
       this.m.compose(this.p.set(r.x[i]!, this.footY[i]!, r.z[i]!), this.q, this.s.set(1, 1, span));
@@ -499,10 +517,11 @@ export class MiamiLampsView {
     this.poolHeights.needsUpdate = true;
   }
 
-  private pickFar(x: number, z: number): void {
+  private pickFar(x: number, z: number, street?: StreetPoses): void {
     const r = this.r;
     let n = 0;
     for (const i of this.within(x, z, FAR_RANGE)) {
+      if (street?.poses.has(BEACH_PROP.lamp + i)) continue;
       const type = MIAMI_LAMP_TYPES[r.type[i]!]!;
       if (type === 'string-lights' || type === 'wall-lantern') continue;
       const d2 = (r.x[i]! - x) ** 2 + (r.z[i]! - z) ** 2;

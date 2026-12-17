@@ -5,9 +5,11 @@ import * as THREE from 'three/webgpu';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import type { AssetManifest } from '../assets';
+import { BEACH_PROP } from '@game/shared/miami-furniture-physics';
 import { miamiToWorld } from '@game/shared';
-import { OCEAN_DRIVE_CAFES, odCafeStrings } from '@game/shared/miami-ocean-drive-cafes';
+import { OCEAN_DRIVE_CAFES, OD_CAFE, odCafeStrings } from '@game/shared/miami-ocean-drive-cafes';
 import { PROFILES } from '../quality';
+import { SouthBeachCafesView } from './espanola-view';
 import { OCEAN_DRIVE_CAFE_MODEL, OceanDriveCafesView } from './ocean-drive-cafes-view';
 
 /** Triangles a mesh draws now (instances counted). */
@@ -37,6 +39,42 @@ describe('Ocean Drive café terraces view (#1449)', () => {
     const w = miamiToWorld(t[i]!, t[i + 1]!);
     return new THREE.Vector3(w.x, 2, w.z);
   };
+
+  it('moves the canopy with a struck table, drops its light span and restores it after a repick', () => {
+    const view = new SouthBeachCafesView(null, PROFILES.low, null);
+    const starts: number[] = [];
+    odCafeStrings(OCEAN_DRIVE_CAFES, OD_CAFE.stringSpan, starts);
+    const i = starts[0]!;
+    const at = miamiToWorld(OCEAN_DRIVE_CAFES.tables[i * 5]!, OCEAN_DRIVE_CAFES.tables[i * 5 + 1]!);
+    const camera = new THREE.Vector3(at.x, 3, at.z);
+    const pose = { x: at.x + 3, y: 1, z: at.z, qx: 0, qy: 0, qz: Math.SQRT1_2, qw: Math.SQRT1_2, settled: true };
+    const street = { poses: new Map([[BEACH_PROP.table + i, pose]]), revision: 1 };
+    const positions = (view.group.getObjectByName('od-cafe-static') as THREE.Mesh).geometry.getAttribute('position');
+    const version = (positions as THREE.BufferAttribute).version;
+    view.update(camera, street);
+    expect((positions as THREE.BufferAttribute).version).toBeGreaterThan(version);
+    const moved = (name: string) => {
+      const mesh = view.group.getObjectByName(name) as THREE.InstancedMesh;
+      const m = new THREE.Matrix4();
+      for (let k = 0; k < mesh.count; k++) {
+        mesh.getMatrixAt(k, m);
+        if (Math.abs(m.elements[12] - pose.x) < 0.01 && Math.abs(m.elements[5]) < 0.01) return true;
+      }
+      return false;
+    };
+    expect(moved('od-cafe-tables')).toBe(true);
+    expect(moved('od-cafe-umbrellas')).toBe(true);
+    expect(moved('od-cafe-chairs')).toBe(false);
+    view.update(new THREE.Vector3(), street);
+    view.update(camera, street);
+    expect(moved('od-cafe-umbrellas')).toBe(true);
+    street.poses.clear();
+    street.revision++;
+    view.update(camera, street);
+    expect(moved('od-cafe-tables')).toBe(false);
+    expect((positions as THREE.BufferAttribute).version).toBe(version + 2);
+    view.dispose();
+  });
 
   it('draws in four meshes on Low within its triangle share, and nothing far from Ocean Drive', () => {
     const view = new OceanDriveCafesView(null, PROFILES.low);

@@ -22,6 +22,14 @@ export interface ZonePost {
   z: number;
   radius: number;
   height: number;
+  prop?: ZoneProp | undefined;
+}
+
+/** Some streamed colliders can be removed individually on impact. */
+export interface ZoneProp {
+  id: number;
+  box?: { hx: number; hz: number; yaw: number };
+  vehicleOnly?: boolean;
 }
 
 /** What adds a zone's posts: the physics world (Physics.addZonePosts and its counts). */
@@ -66,6 +74,7 @@ export interface PostSource {
   readonly z: Float32Array;
   radius(i: number): number;
   height(i: number): number;
+  prop?(i: number): ZoneProp | undefined;
 }
 
 const CELLS = new WeakMap<PostSource, PostCells>();
@@ -159,6 +168,7 @@ export class PostColliders {
     private readonly r: PostSource,
     private readonly field: MiamiGroundField | null = MIAMI_GROUND_FIELD,
     private readonly keyShift = 0,
+    private readonly props?: ReadonlyMap<number, ZoneProp>,
   ) {
     const c = cellsOf(r);
     this.cells = c.cells;
@@ -272,6 +282,7 @@ export class PostColliders {
       p.y = miamiGroundY(x, z, this.field);
       p.radius = r.radius(l);
       p.height = r.height(l);
+      p.prop = this.props?.get(l) ?? r.prop?.(l);
     }
     return out;
   }
@@ -300,8 +311,8 @@ export class PostColliders {
 
 /** Miami's lamp posts (#1440): the PostColliders over the lamps' records. */
 export class LampColliders extends PostColliders {
-  constructor(r: MiamiLampRecords, field: MiamiGroundField | null = MIAMI_GROUND_FIELD) {
-    super(lampPostSource(r), field, 0);
+  constructor(r: MiamiLampRecords, field: MiamiGroundField | null = MIAMI_GROUND_FIELD, props?: ReadonlyMap<number, ZoneProp>) {
+    super(lampPostSource(r), field, 0, props);
   }
 }
 

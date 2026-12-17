@@ -31,7 +31,7 @@ export class Props {
     const field = this.sim.props;
     for (const [id, knock] of field.knocked) {
       if (tick - knock.at < PROP_RESPAWN_TICKS) continue;
-      const prop = field.props[id]!;
+      const prop = field.get(id)!;
       if (this.seen(prop.x, prop.z) || this.blocked(prop.x, prop.z)) continue;
       this.sim.restoreProp(id);
     }

@@ -1,3 +1,6 @@
+import { BEACH_PROP } from '@game/shared/miami-furniture-physics';
+import type { StreetPoses } from '../props-view';
+import { StreetInstances } from './street-instances';
 import * as THREE from 'three/webgpu';
 import { attribute, float, texture, uniform, vertexColor } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -41,6 +44,7 @@ const POLE = new THREE.Color(0xd9d4c7);
 const MENU = ['Café cubano 4', 'Cortadito 5', 'Mojito 14', 'Piña colada 15', 'Ceviche 19', 'Stone crab MP', 'Cuban sandwich 16', 'Conch fritters 13', 'Key lime pie 9', 'Mahi tacos 18', 'Croquetas 11', 'Frosé 15', 'Churrasco 34', 'Lobster roll 29', 'Guava pastelito 5', 'Sangria 13'];
 
 interface Kind {
+  base: number;
   mesh: THREE.InstancedMesh;
   /** World x, z, ground y, yaw, scale across (local x) and along (local z) per item (ITEM numbers each). */
   items: Float32Array;
@@ -112,11 +116,14 @@ function cafeKit(scene: THREE.Object3D) {
 
 export class OceanDriveCafesView {
   readonly group = new THREE.Group();
+  private readonly falls = new StreetInstances();
   private readonly kinds: Kind[] = [];
   private readonly owned: { dispose(): void }[] = [];
   private readonly night = uniform(0);
   private readonly at = new THREE.Vector2(Infinity, Infinity);
   private readonly reach: number;
+  private readonly strings: { id: number; start: number; end: number; saved?: Float32Array }[] = [];
+  private fixtures?: THREE.BufferGeometry;
 
   readonly ready: Promise<void>;
   private disposed = false;
@@ -202,11 +209,11 @@ export class OceanDriveCafesView {
     // The pole, and the thin dark light mast it carries on above the canopy.
     const pole = this.merge([rod(0.022, 0.76, OD_CAFE.poleTop, POLE), rod(0.016, OD_CAFE.poleTop, OD_CAFE.mastTop, POLE)]);
     const tableParts = cafeTableParts(OD_CAFE.table4.r).filter((p) => !(low && p.shape === 'ball'));
-    this.kind('od-cafe-tables', furniture(tableParts, 0xffffff, [pole.clone()]), solidMat, tables, null, shadows);
+    this.kind(BEACH_PROP.table, 'od-cafe-tables', furniture(tableParts, 0xffffff, [pole.clone()]), solidMat, tables, null, shadows);
     // Chairs: the seat white, tinted per hotel by the instance colour (the dark frame stays near black).
-    this.kind('od-cafe-chairs', furniture(CAFE_CHAIR, 0xffffff), solidMat, Float32Array.from(chairs), Float32Array.from(chairTint), shadows);
+    this.kind(BEACH_PROP.chair, 'od-cafe-chairs', furniture(CAFE_CHAIR, 0xffffff), solidMat, Float32Array.from(chairs), Float32Array.from(chairTint), shadows);
     // One market canopy with its ribs and valance, tinted per hotel. Keep the old shape for a missing model.
-    this.kind('od-cafe-umbrellas', kit ? this.own(kit.canopy) : this.umbrella(), this.own(new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.92, side: THREE.DoubleSide, name: 'od-cafe-fabric' })), shades, shadeTint, shadows);
+    this.kind(BEACH_PROP.table, 'od-cafe-umbrellas', kit ? this.own(kit.canopy) : this.umbrella(), this.own(new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.92, side: THREE.DoubleSide, name: 'od-cafe-fabric' })), shades, shadeTint, shadows);
 
     // ---- The merged mesh: stands, boards, string lights and coves.
     const parts: THREE.BufferGeometry[] = [];
@@ -272,10 +279,13 @@ export class OceanDriveCafesView {
     kit?.frame.dispose();
     kit?.menu.dispose();
     // String lights: a sagging wire from pole top to pole top, warm bulbs along it.
-    const spans = odCafeStrings(data, OD_CAFE.stringSpan);
+    const starts: number[] = [];
+    const spans = odCafeStrings(data, OD_CAFE.stringSpan, starts);
+    let vertex = parts.reduce((n, g) => n + g.getAttribute('position').count, 0);
     // (Festoon globes drawn a little large, and glowing twice as hard as the coves, so they read as points of light from the walk.)
     const bulb = (): THREE.BufferGeometry => new THREE.IcosahedronGeometry(0.065, 0);
     for (let i = 0; i < spans.length; i += 4) {
+      const first = parts.length;
       const [a, b] = [world(spans[i]!, spans[i + 1]!), world(spans[i + 2]!, spans[i + 3]!)];
       const len = Math.hypot(b[0] - a[0], b[2] - a[2]);
       const at = (t: number): THREE.Vector3 => new THREE.Vector3(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t + OD_CAFE.mastTop - 0.03 - Math.min(0.4, (OD_CAFE.sag * len) / 4) * 4 * t * (1 - t), a[2] + (b[2] - a[2]) * t);
@@ -291,6 +301,9 @@ export class OceanDriveCafesView {
         const p = at(k / bulbs);
         parts.push(coloured(bulb().translate(p.x, p.y - 0.07, p.z), BULB, 4, white));
       }
+      const start = vertex;
+      for (let j = first; j < parts.length; j++) vertex += parts[j]!.getAttribute('position').count;
+      this.strings.push({ id: BEACH_PROP.table + starts[i / 4]!, start: start * 3, end: vertex * 3 });
     }
     // Cove strips: a warm line under each terrace porch's lip, facing the street.
     for (let i = 0; i < data.coves.length; i += 5) {
@@ -312,7 +325,7 @@ export class OceanDriveCafesView {
     } else staticMat.colorNode = vertexColor().rgb;
     staticMat.emissiveNode = vertexColor().rgb.mul(glow).mul(this.night.mul(float(2.4)).add(float(0.05)));
     if (parts.length) {
-      const merged = this.merge(parts);
+      const merged = this.fixtures = this.merge(parts);
       const mesh = new THREE.Mesh(merged, staticMat);
       mesh.name = 'od-cafe-static';
       mesh.castShadow = false;
@@ -385,7 +398,7 @@ export class OceanDriveCafesView {
     return this.own(g);
   }
 
-  private kind(name: string, geometry: THREE.BufferGeometry, material: THREE.Material, items: Float32Array, colours: Float32Array | null, shadows: boolean): Kind {
+  private kind(base: number, name: string, geometry: THREE.BufferGeometry, material: THREE.Material, items: Float32Array, colours: Float32Array | null, shadows: boolean): Kind {
     const mesh = new THREE.InstancedMesh(geometry, material, Math.max(1, items.length / ITEM));
     mesh.name = name;
     mesh.count = 0;
@@ -395,7 +408,7 @@ export class OceanDriveCafesView {
     // Instances span the street: the picks keep them near the camera, so the mesh itself isn't culled.
     mesh.frustumCulled = false;
     this.group.add(mesh);
-    const k = { mesh, items, colours };
+    const k = { base, mesh, items, colours };
     this.kinds.push(k);
     return k;
   }
@@ -409,9 +422,29 @@ export class OceanDriveCafesView {
     this.night.value = value;
   }
 
+  /** Drop only spans whose supports fell. Degenerate their triangles in the
+   * merged draw until both tables stand again, keeping the original positions. */
+  private updateStrings(street?: StreetPoses): void {
+    if (!this.fixtures) return;
+    const position = this.fixtures.getAttribute('position') as THREE.BufferAttribute;
+    const points = position.array as Float32Array;
+    for (const span of this.strings) {
+      const down = street?.poses.has(span.id) || street?.poses.has(span.id + 1);
+      if (down && !span.saved) {
+        span.saved = points.slice(span.start, span.end);
+        points.fill(0, span.start, span.end);
+      } else if (!down && span.saved) {
+        points.set(span.saved, span.start);
+        delete span.saved;
+      } else continue;
+      position.needsUpdate = true;
+    }
+  }
+
   /** Picks each kind's instances within reach of the camera, once it has moved REPICK metres. */
-  update(camera: THREE.Vector3): void {
-    if (!this.kinds.length || Math.hypot(camera.x - this.at.x, camera.z - this.at.y) < REPICK) return;
+  update(camera: THREE.Vector3, street?: StreetPoses): void {
+    if (!this.kinds.length || !this.falls.repick(street, Math.hypot(camera.x - this.at.x, camera.z - this.at.y) >= REPICK)) return;
+    this.updateStrings(street);
     this.at.set(camera.x, camera.z);
     const m = new THREE.Matrix4();
     const q = new THREE.Quaternion();
@@ -419,14 +452,16 @@ export class OceanDriveCafesView {
     const p = new THREE.Vector3();
     const s = new THREE.Vector3();
     const c = new THREE.Color();
-    for (const { items, mesh, colours } of this.kinds) {
+    for (const { base, items, mesh, colours } of this.kinds) {
       let n = 0;
       for (let i = 0; i < items.length / ITEM; i++) {
         const o = i * ITEM;
         const x = items[o]!;
         const z = items[o + 1]!;
         if (Math.hypot(x - camera.x, z - camera.z) > this.reach) continue;
-        mesh.setMatrixAt(n, m.compose(p.set(x, items[o + 2]!, z), q.setFromAxisAngle(up, items[o + 3]!), s.set(items[o + 4]!, 1, items[o + 5]!)));
+        const pose = street?.poses.get(base + i);
+        if (pose) this.falls.bind(mesh, n, pose, new THREE.Matrix4().makeScale(items[o + 4]!, 1, items[o + 5]!));
+        else mesh.setMatrixAt(n, m.compose(p.set(x, items[o + 2]!, z), q.setFromAxisAngle(up, items[o + 3]!), s.set(items[o + 4]!, 1, items[o + 5]!)));
         if (colours) mesh.setColorAt(n, c.fromArray(colours, i * 3));
         n++;
       }

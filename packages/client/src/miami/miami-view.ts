@@ -194,7 +194,7 @@ export class MiamiView {
    * stands on (null: the datum, tests).
    */
   constructor(layout: BlockLayout, materials: MiamiMaterials, apron: ((sea: SkyMeshData) => { dispose(): void }) | undefined,
-    testHill: number | undefined, lookup: MiamiTableLookup, lampNear: number, trees: MiamiTreesOptions, assets: AssetLibrary | null, ground: LiveGroundField | null = null, crowdTest: string | null = null) {
+    testHill: number | undefined, lookup: MiamiTableLookup, lampNear: number, trees: MiamiTreesOptions, assets: AssetLibrary | null, ground: LiveGroundField | null = null, crowdTest: string | null = null, impacts?: import('./district').DistrictOptions['impacts']) {
     this.crowd = assets ? new MiamiCrowd(assets, trees.profile, crowdTest) : null;
     this.ground = ground;
     this.assets = assets;
@@ -206,7 +206,7 @@ export class MiamiView {
     provideCoast(); // the same immutable road axes as the prediction world
     // (Its dressing and solid posts stand on the ground once its heights are in: districts wait for groundIn.)
     this.districts = new DistrictStream({ root: this.group, layout, kit: materials, field: this.field, ground,
-      groundIn: this.groundIn, lookup, trees, lampNear, assets }, trees.profile.miamiDistrict);
+      groundIn: this.groundIn, lookup, trees, lampNear, assets, impacts }, trees.profile.miamiDistrict);
     this.job = this.build(layout);
     const m = MIAMI_APRON_MARGIN;
     this.apron = apron ? apron(apronCells({ west: MIAMI_SEA.west - m, east: MIAMI_SEA.east + m, north: MIAMI_SEA.north - m, south: MIAMI_CHANNEL.south }, LOW_SEA_BOX)) : null;

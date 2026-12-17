@@ -1,7 +1,13 @@
-import { propGround, WATER_LEVEL, simulateKnock, TICK_HZ, tumbleLength, tumblePose, type Knock, type Land, type PropPose, type PropStateMessage, type Simulation } from '@game/shared';
+import { groundFieldOf, miamiGroundY, STREAMED_PROP_START, propGround, WATER_LEVEL, simulateKnock, TICK_HZ, tumbleLength, tumblePose, type Knock, type Land, type PropPose, type PropStateMessage, type Simulation } from '@game/shared';
 
 /** A knock this client predicted stands this long (ticks, 1 s) before the server must have confirmed it. */
 const PREDICTED_GRACE = TICK_HZ;
+
+export type StreetPose = PropPose & { settled: boolean };
+export interface StreetPoses {
+  poses: ReadonlyMap<number, StreetPose>;
+  revision: number;
+}
 
 /**
  * Knockable props on the client: takes the server's knocked list into the prediction's world (so our car meets the
@@ -9,6 +15,11 @@ const PREDICTED_GRACE = TICK_HZ;
  * moment it's hit to where it comes to rest. Our own car's knocks start tumbling at once (predicted).
  */
 export class PropsView {
+  /** Poses survive changes of visible instance slots and unloading the district.
+   * Only a change of standing state requires a new pick (e.g. removing a light pool). */
+  readonly street = { poses: new Map<number, StreetPose>(), revision: 0 };
+  private readonly streetGround: (x: number, z: number) => number;
+  private pendingStreet = false;
   /** Tumbles under way or at rest, by prop id. */
   private readonly tumbles = new Map<number, { knock: Knock; frames: Float32Array; length: number; settled: boolean; wet: boolean }>();
   private latest: PropStateMessage | null = null;
@@ -19,6 +30,8 @@ export class PropsView {
   private readonly ground: (x: number, z: number) => number;
 
   constructor(private readonly sim: Simulation, lands: readonly Land[], private readonly place: (id: number, pose: PropPose | null) => void) {
+    const field = groundFieldOf(lands);
+    this.streetGround = (x, z) => miamiGroundY(x, z, field);
     this.ground = (x, z) => propGround(lands, x, z);
     // Our car knocked one over: tumble it now; the server's state confirms it.
     sim.onKnock = (id, knock) => this.start(id, knock);
@@ -33,10 +46,16 @@ export class PropsView {
   private apply(now: number): void {
     if (!this.latest) return;
     const { down, up } = this.sim.applyProps(this.latest.knocked, now, PREDICTED_GRACE);
-    for (const id of down) this.start(id, this.sim.props.knocked.get(id)!);
+    for (const id of down) {
+      // A confirmed push can replace our prediction. Rebind even a settled
+      // instance and sample the new path at the current tick.
+      if (id >= STREAMED_PROP_START && this.tumbles.delete(id)) this.street.poses.delete(id);
+      this.start(id, this.sim.props.knocked.get(id)!);
+    }
     for (const id of up) {
       this.tumbles.delete(id);
-      this.place(id, null);
+      if (id < STREAMED_PROP_START) this.place(id, null);
+      else if (this.street.poses.delete(id)) this.street.revision++;
     }
   }
 
@@ -46,9 +65,13 @@ export class PropsView {
   }
 
   private start(id: number, knock: Knock): void {
-    const prop = this.sim.props.props[id];
-    if (!prop || this.tumbles.has(id)) return;
-    const frames = simulateKnock(prop, knock, this.ground);
+    if (this.tumbles.has(id)) return;
+    const prop = this.sim.props.get(id);
+    if (!prop) {
+      if (id >= STREAMED_PROP_START) this.pendingStreet = true;
+      return;
+    }
+    const frames = simulateKnock(prop, knock, id >= STREAMED_PROP_START ? this.streetGround : this.ground);
     this.tumbles.set(id, { knock, frames, length: tumbleLength(frames), settled: false, wet: false });
   }
 
@@ -59,16 +82,34 @@ export class PropsView {
       this.recheck = 0;
       this.apply(now);
     }
+    // A spectator or late joiner can receive the whole down list before the
+    // district tables and terrain. Sample at the current tick when they arrive.
+    if (this.pendingStreet && (this.sim.props.streetFurniture || this.sim.props.streetLights)) {
+      this.pendingStreet = false;
+      for (const [id, k] of this.sim.props.knocked) if (id >= STREAMED_PROP_START) this.start(id, k);
+    }
     for (const [id, t] of this.tumbles) {
       if (t.settled) continue;
       const seconds = (now - t.knock.at) / TICK_HZ;
-      this.place(id, tumblePose(t.frames, seconds, this.pose));
+      tumblePose(t.frames, seconds, this.pose);
+      t.settled = seconds >= t.length;
+      if (id >= STREAMED_PROP_START) {
+        const pose = this.street.poses.get(id);
+        if (pose) {
+          Object.assign(pose, this.pose);
+          pose.settled = t.settled;
+        } else {
+          this.street.poses.set(id, { ...this.pose, settled: t.settled });
+          this.street.revision++;
+        }
+        continue;
+      }
+      this.place(id, this.pose);
       // Coming down into open water: one splash as it goes under.
       if (!t.wet && this.pose.y < WATER_LEVEL) {
         t.wet = true;
         this.onSplash?.(id, this.pose.x, this.pose.z);
       }
-      if (seconds >= t.length) t.settled = true;
     }
   }
 
@@ -82,5 +123,6 @@ export class PropsView {
   dispose(): void {
     if (this.sim.onKnock) delete this.sim.onKnock;
     this.tumbles.clear();
+    this.street.poses.clear();
   }
 }

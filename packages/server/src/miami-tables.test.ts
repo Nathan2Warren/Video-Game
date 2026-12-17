@@ -2,11 +2,13 @@ import { copyFileSync, cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } f
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { Buttons, boatSpec, SPEEDBOAT, seabedY, SWIM_REST_Y, MoveMode, VehicleModel, WATER_LEVEL, initPhysics, miamiGroundY, miamiToWorld, resolvePlace, TICK_DT, tileAt, tileKey, tileOf, MIAMI_TILE } from '@game/shared';
+import { Buttons, PropKind, createVehicle, VEHICLE_HEALTH, boatSpec, SPEEDBOAT, seabedY, SWIM_REST_Y, MoveMode, VehicleModel, WATER_LEVEL, initPhysics, miamiGroundY, miamiToWorld, resolvePlace, TICK_DT, tileAt, tileKey, tileOf, MIAMI_TILE } from '@game/shared';
 import { shippedGround } from '../../shared/src/world/miami/shipped-ground.fixture';
 import { BAYWALK, PEPPER } from '@game/shared/miami-bayfront';
 import { buildMiamiTables } from '../../../tools/assets/src/miami/build';
-import { MiamiTables, miamiTablesDir } from './miami-tables';
+import { readMiamiFurniture, readMiamiLamps, placeLincolnPosts } from '@game/shared/miami-tables';
+import { beachFurniture, beachLamps } from '@game/shared/miami-furniture-physics';
+import { MiamiTables, miamiTablesDir, inflate } from './miami-tables';
 import { drives, driveStreet } from './miami-drive.fixture';
 import { Room } from './room';
 import { RETURN_SECONDS } from './marina';
@@ -37,6 +39,59 @@ describe('Miami data tables on the server (#1551)', () => {
     try {
       await room.miami.ready();
       await driveStreet(room, ids, metres);
+    } finally {
+      room.dispose();
+    }
+  }, 120_000);
+
+  it('matches the South Beach client rows and drives through Ocean Drive props, denting the car once at a lamp', async () => {
+    const tables = new MiamiTables(assets);
+    const room = new Room(undefined, { ...quiet, miamiTables: tables });
+    const sim = room.sim;
+    try {
+      await room.prepareStart('ocean-drive');
+      const lights = placeLincolnPosts(await readMiamiLamps(await tables.load('miami/south-beach-lamps'), inflate));
+      const furniture = await readMiamiFurniture(await tables.load('miami/south-beach-furniture'), inflate);
+      expect([...sim.props.streetLights!.values()]).toEqual([...beachLamps(lights, 'south-beach').props.values()]);
+      expect([...sim.props.streetFurniture!.values()]).toEqual([...beachFurniture(furniture, 'south-beach').props.values()]);
+      const targets = [
+        [PropKind.StreetLight, 69.78, -335.15, 1.381],
+        [PropKind.Bin, 74.48, -337.32, 1.381],
+        [PropKind.Bench, 75.91, -344.53, 1.381],
+        // Follow the kerb through two tables. A perpendicular approach
+        // here would also hit the hotel immediately behind the chairs.
+        [PropKind.ParasolTable, 55.75, -307.63, -0.189],
+      ] as const;
+      for (const [kind, x, z, facing] of targets) {
+        const at = miamiToWorld(x, z);
+        const list = kind === PropKind.StreetLight ? sim.props.streetLights! : sim.props.streetFurniture!;
+        const target = [...list.values()].find((p) => p.kind === kind && Math.hypot(p.x - at.x, p.z - at.z) < 0.02)!;
+        expect(target).toBeDefined();
+        room.miami.wakeFor(at.x, at.z);
+        const dx = Math.sin(facing), dz = Math.cos(facing);
+        const run = () => {
+          const car = createVehicle(999, at.x - dx * 4, at.z - dz * 4, facing + Math.PI);
+          car.speed = 15;
+          sim.setVehicle(car);
+          const v = sim.vehicles.get(car.id)!;
+          for (let i = 0; i < 13; i++) sim.driveAI(v, { throttle: 0, steer: 0 }, TICK_DT);
+          sim.removeVehicle(car.id);
+          return v;
+        };
+        const car = run();
+        expect(sim.props.isStanding(target.id), 'missed kind ' + kind).toBe(false);
+        expect((car.x - at.x) * dx + (car.z - at.z) * dz, 'blocked at ' + kind).toBeGreaterThan(0);
+        expect(car.speed).toBeGreaterThan(8);
+        if (kind === PropKind.StreetLight) {
+          expect(car.health).toBeLessThan(VEHICLE_HEALTH);
+          expect(car.health).toBeGreaterThan(VEHICLE_HEALTH - 9);
+          expect(car.dents?.[0]).toBeGreaterThan(0);
+          expect(run().health ?? VEHICLE_HEALTH).toBe(VEHICLE_HEALTH);
+        }
+      }
+      const fallen = [...sim.props.knocked.keys()].map((id) => sim.props.get(id)?.kind);
+      expect(fallen.filter((kind) => kind === PropKind.ParasolTable)).toHaveLength(2);
+      expect(fallen.filter((kind) => kind === PropKind.CafeChair)).toHaveLength(4);
     } finally {
       room.dispose();
     }
@@ -91,8 +146,8 @@ describe('Miami data tables on the server (#1551)', () => {
       a.miami.wakeFor(at.x, at.z);
       b.miami.wakeFor(at.x, at.z);
       await Promise.all([a.miami.ready(), b.miami.ready()]);
-      // The ground, bathymetry, street lights, trees and furniture, each once for both rooms.
-      expect(tables.reads).toBe(5);
+      // The ground, bathymetry, street lights, district index, trees and furniture, each once for both rooms.
+      expect(tables.reads).toBe(6);
       expect(a.miami.groundField?.bathymetry).toBeTruthy();
       expect(a.miami.groundField?.bathymetry).toBe(b.miami.groundField?.bathymetry);
       expect(await tables.lamps()).toBe(await tables.lamps());

@@ -5275,7 +5275,8 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     signalStanding: (i: number) => props?.signalStanding(i) ?? false,
     palmStanding: (i: number) => props?.palmStanding(i) ?? false,
     propIds: () => ({ signal: firstSignal, palm: firstPalm }),
-    propAt: (id: number) => sim.props.props[id],
+    propAt: (id: number) => sim.props.get(id),
+    streetPose: (id: number) => propsView.street.poses.get(id),
     get walls() { return { broken: [...sim.walls.broken.keys()], panels: sim.walls.panels.length, views: wallViews.map((w) => w.counts) }; },
     knockProp: (id: number, vx: number, vz: number) => propsView.knock(id, vx, vz, serverTick()),
     get compileInFlight() { return compileQueue.inFlight; },
@@ -5840,7 +5841,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
             // ?groundtest (or ?groundtest=6, its height in m): Miami drawn on a test hill (world/miami/ground-mesh.ts
             // miamiTestHill; the drawing only, not the physics).
             const hill = new URLSearchParams(location.search).get('groundtest');
-            miamiView = new MiamiView(layout, materials, profile.skylineFill ? undefined : (sea) => skyline.addApron(sea), hill === null ? undefined : Number(hill) || 2, (id) => assets.miamiTable(id), Math.min(profile.drawDistance, profile.tier === 'low' ? 150 : 300), { gltf: (id, lod) => (assets.has(id) ? assets.gltf(id, Math.min(lod ?? 0, Math.max(0, assets.lods(id) - 1))).catch(() => null) : Promise.resolve(null)), profile }, haveAssets ? assets : null, miamiGround, params.get('crowdtest'));
+            miamiView = new MiamiView(layout, materials, profile.skylineFill ? undefined : (sea) => skyline.addApron(sea), hill === null ? undefined : Number(hill) || 2, (id) => assets.miamiTable(id), Math.min(profile.drawDistance, profile.tier === 'low' ? 150 : 300), { gltf: (id, lod) => (assets.has(id) ? assets.gltf(id, Math.min(lod ?? 0, Math.max(0, assets.lods(id) - 1))).catch(() => null) : Promise.resolve(null)), profile }, haveAssets ? assets : null, miamiGround, params.get('crowdtest'), { field: sim.props, street: propsView.street });
             world.scene.add(miamiView.group);
           }
         })

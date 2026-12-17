@@ -1,3 +1,4 @@
+export { BEACH_PROP, beachFurniture, beachLamps } from './street-props';
 import { miamiCellOf, tileKey, tileOfCell } from './grid';
 import { miamiGroundY, MIAMI_GROUND_FIELD, type MiamiGroundField } from './ground';
 import type { ZoneMesh, ZoneMeshHost } from './blockout-physics';
@@ -12,8 +13,8 @@ import { ESPANOLA_BOLLARDS, LOST_WEAKEND_DISPLAY, SOUTH_BEACH_CAFES } from './es
 /**
  * Real Miami's solid street furniture as colliders (#1442 AC6): bus shelters (their glass back, ad panel and roof:
  * boxes, so you can walk in and sit), hydrants, bus-stop sign posts, pay stations and parking meters (upright
- * six-sided prisms standing in for cylinders). Benches, bins, newspaper boxes and bike racks are walk-through (a
- * flagged approximation). One static triangle mesh a 64 m cell (Physics.addZoneMesh: one fixed collider a cell, under
+ * six-sided prisms standing in for cylinders). Benches and bins remain walk-through. South Beach cars meet them
+ * through street-props.ts, along with the café tables and chairs. One static triangle mesh a 64 m cell (Physics.addZoneMesh: one fixed collider a cell, under
  * a key of its own, negative so it never meets a building part's), standing on Miami's ground, made from the same
  * `miami/furniture` records the client draws. The room's Miami zone adds them a cell at a time once it wakes, nearest
  * the players first, in the 256 m tiles within reach of them (residency.ts), and frees the tiles nobody is near (trim)
@@ -59,9 +60,8 @@ export const odCafeSolidKind = (kind: (typeof OD_CAFE_SOLIDS)[number]['kind']): 
 
 /**
  * The street furniture's records with Ocean Drive's café terraces added (#1449 AC10): every table and hostess stand as
- * a solid item (world metres), so they collide as the Lanterna terrace's tables do, in the same one-mesh-a-cell
- * colliders the room's Miami zone and the client's prediction build. Chairs, umbrellas and menu boards aren't solid.
- * Only the colliders read the added items (the furniture view draws the records it is given, never these).
+ * a record (world metres). The static mesh uses only the stands, bollards and display case.
+ * The tables have independent colliders from street-props.ts so they can be knocked down.
  */
 export function withOceanDriveCafes(r: MiamiFurnitureRecords, cafes: OceanDriveCafes = SOUTH_BEACH_CAFES): MiamiFurnitureRecords {
   const add: [number, number, number, number][] = [];
@@ -106,7 +106,11 @@ function cellsOf(r: MiamiFurnitureRecords): SolidCells {
   const tiles = new Map<number, SolidCell[]>();
   const boxes = new Map<number, TileBox>();
   let solids = 0;
+  // Tables have individual knockable cylinders. Never leave an unbreakable
+  // copy inside the static mesh after a driver sends one flying.
+  const table = odCafeSolidKind('table'), kerb = odCafeSolidKind('kerbside');
   for (let i = 0; i < r.count; i++) {
+    if (r.kind[i] === table || r.kind[i] === kerb) continue;
     const solid = SOLIDS[r.kind[i]!];
     if (!solid) continue;
     const x = r.x[i]!;

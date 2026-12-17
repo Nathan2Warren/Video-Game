@@ -1,3 +1,6 @@
+import { BEACH_PROP } from '@game/shared/miami-furniture-physics';
+import type { StreetPoses } from '../props-view';
+import { StreetInstances } from './street-instances';
 import * as THREE from 'three/webgpu';
 import { attribute, instanceColor, mix, texture, uniform, uv, vec3 } from 'three/tsl';
 import { miamiCellKey, miamiCellOf, miamiGroundY, type MiamiGroundField } from '@game/shared';
@@ -166,6 +169,7 @@ export interface FurnitureViewQuality {
 
 export class MiamiFurnitureView {
   readonly group = new THREE.Group();
+  private readonly falls = new StreetInstances();
   private readonly kinds = new Map<MiamiFurnitureKind, KindMesh>();
   private readonly geometries: THREE.BufferGeometry[] = [];
   private readonly materials: THREE.Material[] = [];
@@ -321,13 +325,12 @@ export class MiamiFurnitureView {
   }
 
   /** Once a frame: picks the items in range again once the camera has moved a few metres (or a model came in). */
-  update(x: number, z: number): void {
+  update(x: number, z: number, street?: StreetPoses): void {
     if (this.disposed) return;
-    if (Math.hypot(x - this.from.x, z - this.from.y) < REPICK) return;
-    this.pick(x, z);
+    if (this.falls.repick(street, Math.hypot(x - this.from.x, z - this.from.y) >= REPICK)) this.pick(x, z, street);
   }
 
-  private pick(x: number, z: number): void {
+  private pick(x: number, z: number, street?: StreetPoses): void {
     this.from.set(x, z);
     const r = this.records;
     // Each kind's chosen records, from the 64 m cells the widest range reaches.
@@ -359,9 +362,11 @@ export class MiamiFurnitureView {
         const i = list[n]!;
         const wx = r.x[i]!;
         const wz = r.z[i]!;
+        const pose = street?.poses.get(BEACH_PROP.furniture + i);
         const world = this.m.compose(this.at.set(wx, miamiGroundY(wx, wz, this.field), wz), this.turn.setFromAxisAngle(this.up, r.yaw[i]!), this.one);
         for (const { mesh, local } of k.meshes) {
-          mesh.setMatrixAt(n, this.m2.multiplyMatrices(world, local));
+          if (pose) this.falls.bind(mesh, n, pose, local);
+          else mesh.setMatrixAt(n, this.m2.multiplyMatrices(world, local));
           if (mesh.instanceColor) mesh.setColorAt(n, this.colour.setHex(k.kind === 'bin' ? BIN_TINTS[binTint(wx, wz)]! : MIAMI_NEWS_COLOURS[r.variant[i]! % MIAMI_NEWS_COLOURS.length]!, THREE.SRGBColorSpace));
         }
       }

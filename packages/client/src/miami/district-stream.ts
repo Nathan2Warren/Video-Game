@@ -82,7 +82,7 @@ export class DistrictStream {
 
   private records(id: Name): DistrictStreets {
     let rows = this.streets.get(id);
-    if (!rows) this.streets.set(id, rows = new DistrictStreets(id, this.options.lookup, this.options.ground ?? null, this.options.groundIn));
+    if (!rows) this.streets.set(id, rows = new DistrictStreets(id, this.options.lookup, this.options.ground ?? null, this.options.groundIn, this.options.impacts?.field));
     return rows;
   }
 

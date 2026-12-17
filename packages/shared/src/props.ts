@@ -34,7 +34,7 @@ import { promenadeBenchPoses } from './world/ground-zones';
  * knockableProps(). The client draws each prop from a vertex range of a merged mesh (props-mesh.ts) or an instance.
  */
 
-export const PropKind = { Lounger: 0, Umbrella: 1, LampPost: 2, Hoop: 3, VolleyNet: 4, Stool: 5, ClubTable: 6, Sofa: 7, Daybed: 8, Bin: 9, Hydrant: 10, Bench: 11, Meter: 12, CafeTable: 13, CafeChair: 14, Signal: 15, Palm: 16, Planter: 17, PlanterSide: 18, Booth: 19, Speaker: 20, Cabana: 21, SeatChair: 22, SeatStool: 23, SeatArmchair: 24 } as const;
+export const PropKind = { Lounger: 0, Umbrella: 1, LampPost: 2, Hoop: 3, VolleyNet: 4, Stool: 5, ClubTable: 6, Sofa: 7, Daybed: 8, Bin: 9, Hydrant: 10, Bench: 11, Meter: 12, CafeTable: 13, CafeChair: 14, Signal: 15, Palm: 16, Planter: 17, PlanterSide: 18, Booth: 19, Speaker: 20, Cabana: 21, SeatChair: 22, SeatStool: 23, SeatArmchair: 24, StreetLight: 25, ParasolTable: 26 } as const;
 export type PropKind = (typeof PropKind)[keyof typeof PropKind];
 
 /** A collider box in a prop's own frame: foot at the origin, unturned (half sizes, centre). */
@@ -235,6 +235,21 @@ export const PROP_KINDS: Readonly<Record<PropKind, PropKindSpec>> = {
     tip: 1,
     hinge: { minLean: 0.25, maxLean: 1.3, snap: 10 },
   },
+  // Miami's different-height posts fall about their actual foot. Keeping the hinge avoids
+  // using a seven-metre cobra's tumble contacts for a short park lantern.
+  [PropKind.StreetLight]: {
+    colliders: [], // The streamed lamp supplies its own radius and height.
+    keep: 0.82, minSpeed: 1.5, launch: 0.55, damage: 6,
+    com: 2.6, inertia: [2.4, 0.2, 2.4], contacts: [], tip: 1,
+    hinge: { minLean: 1.51, maxLean: 1.51, snap: Infinity },
+  },
+  // The table, canopy and light mast move as one. Include the rim in ground contacts.
+  [PropKind.ParasolTable]: {
+    ...boxBody(0.76, 0.76, 0.76, 0.95, 0.8),
+    com: 1.25, inertia: [1, 0.4, 1],
+    contacts: [[0, -1.25, 0], [0, 1.8, 0], ...Array.from({ length: 8 }, (_, i) =>
+      [Math.cos(i * Math.PI / 4) * 1.2, 0.97, Math.sin(i * Math.PI / 4) * 1.2] as const)],
+  },
   [PropKind.Hoop]: {
     colliders: [{ x: 0, y: 1.6, z: 0, hx: 0.12, hy: 1.6, hz: 0.12 }],
     keep: 0.65,
@@ -333,6 +348,8 @@ export interface KnockableProp {
   x: number;
   z: number;
   yaw: number;
+  /** Height of a streamed street light. Its head comes to rest on the local grade. */
+  postHeight?: number;
   /**
    * An indoor seat: the model it is drawn with, the height it is fitted to (m) and, when it stands in a room, the
    * walls its tumble stays inside (a chair sent flying stops at the wall instead of passing through it). `pocket` marks a
@@ -547,6 +564,9 @@ export function knockPush(kind: PropKind, cvx: number, cvz: number, nx: number, 
   return { vx: Math.round(vx * 100) / 100, vz: Math.round(vz * 100) / 100 };
 }
 
+/** Upper half of the existing u16 prop id space is reserved for streamed districts. */
+export const STREAMED_PROP_START = 0x8000;
+
 /**
  * Which props stand and which are down, for one simulation (a room's, or a client's prediction). Bumps `revision`
  * on every change.
@@ -558,6 +578,15 @@ export class PropField {
 
   constructor(layout: BlockLayout) {
     this.props = knockableProps(layout);
+    if (this.props.length > STREAMED_PROP_START) throw new Error('Core prop ids overlap streamed props');
+  }
+
+  // Shared immutable placement tables. No holes in the core array or changes to its wire ids.
+  streetLights?: ReadonlyMap<number, KnockableProp>;
+  streetFurniture?: ReadonlyMap<number, KnockableProp>;
+
+  get(id: number): KnockableProp | undefined {
+    return this.props[id] ?? this.streetLights?.get(id) ?? this.streetFurniture?.get(id);
   }
 
   isStanding(id: number): boolean {
@@ -566,7 +595,7 @@ export class PropField {
 
   /** Knocks a standing prop. Returns false if it was already down. */
   knock(id: number, knock: Knock): boolean {
-    if (this.knocked.has(id) || !this.props[id]) return false;
+    if (this.knocked.has(id) || !this.get(id)) return false;
     this.knocked.set(id, knock);
     this.revision++;
     return true;
@@ -582,16 +611,20 @@ export class PropField {
   /**
    * A client takes the server's word: what the server has down is down (with the server's push, unless this client
    * already knocked it itself), and what the server has standing stands, except a knock this client predicted in
-   * the last `grace` ticks, which the server's next state will confirm. Returns the props whose standing changed.
+   * the last `grace` ticks, which the server's next state will confirm. A small difference in predicted speed can
+   * send a bin metres further down the street. Include corrected district pushes in `down` to resample the tumble.
    */
   applyServer(knocked: readonly ({ id: number } & Knock)[], now: number, grace: number): { down: number[]; up: number[] } {
     const down: number[] = [];
     const up: number[] = [];
     const server = new Set<number>();
     for (const k of knocked) {
-      if (!this.props[k.id]) continue;
+      // A join can arrive before its district. Remember the down state so the first
+      // collider created there is already disabled.
+      if (k.id < STREAMED_PROP_START && !this.props[k.id]) continue;
       server.add(k.id);
-      if (!this.knocked.has(k.id)) {
+      const local = this.knocked.get(k.id);
+      if (!local || (k.id >= STREAMED_PROP_START && (local.at !== k.at || local.vx !== k.vx || local.vz !== k.vz))) {
         this.knocked.set(k.id, { at: k.at, vx: k.vx, vz: k.vz });
         down.push(k.id);
       }
@@ -867,8 +900,20 @@ export function simulateBend(prop: KnockableProp, knock: Knock, ground: (x: numb
     const side = dx * lx + dz * lz >= 0 ? 1 : -1;
     [dx, dz] = [lx * side, lz * side];
   }
-  const target = Math.min(hinge.maxLean, hinge.minLean + 0.1 * speed);
+  let target = Math.min(hinge.maxLean, hinge.minLean + 0.1 * speed);
   const base = ground(prop.x, prop.z);
+  // On a sloped sidewalk a fixed angle buries the shaft uphill and leaves
+  // the head floating downhill. Support the shaft and lantern on the grade.
+  const lift = prop.postHeight ? 0.14 : 0;
+  if (prop.postHeight) {
+    let slope = -0.15;
+    for (let i = 1; i <= 4; i++) {
+      const distance = prop.postHeight * i / 4;
+      const grade = ground(prop.x + dx * distance, prop.z + dz * distance) - base;
+      slope = Math.max(slope, (grade + (i === 4 ? 0.15 : 0)) / distance);
+    }
+    target = Math.PI / 2 - Math.atan(slope);
+  }
   // Toppling about the foot: θ'' = g·com / (I + com²) · sin θ, with unit mass.
   const pull = (GRAVITY * spec.com) / (spec.inertia[0] + spec.com * spec.com);
   const [sy, cy] = [Math.sin(prop.yaw / 2), Math.cos(prop.yaw / 2)];
@@ -878,7 +923,7 @@ export function simulateBend(prop: KnockableProp, knock: Knock, ground: (x: numb
   const push = () => {
     // About up × push = (dz, 0, -dx): the top goes with the push.
     const [s, c] = [Math.sin(lean / 2), Math.cos(lean / 2)];
-    frames.push(prop.x, base, prop.z, ...qmul(dz * s, 0, -dx * s, c, 0, sy, 0, cy));
+    frames.push(prop.x, base + lift * Math.sin(lean), prop.z, ...qmul(dz * s, 0, -dx * s, c, 0, sy, 0, cy));
   };
   push();
   const dt = 1 / (SAMPLE_HZ * SUBSTEPS);

@@ -57,6 +57,7 @@ import { airportStatics, hasAirport } from './world/airport';
 import { basinGround, edgeOf, insideLand, polygonDistance, shoreEdges, type Basin, type BlockLayout, type Bounds, type Land, type ShoreEdge } from './world/block';
 import { coastGrid } from './world/coast-grid';
 import { triangulate } from './world/triangulate';
+import type { ZonePost } from './world/miami/lamp-physics';
 import { MIAMI_TILE, tileAt, tileKey } from './world/miami/grid';
 import { GroundMeshBuffers, groundFieldOf, groundMesh, miamiGroundY, type MiamiGroundField } from './world/miami/ground';
 import { TileResidency, type TileBox } from './world/miami/residency';
@@ -596,6 +597,8 @@ export class PhysicsWorld {
   private readonly vaultDoors: (RAPIER.Collider | null)[] = [];
   /** The layout has the walk-in bank (and so a vault door). */
   private hasBank = false;
+  /** A streamed prop may already be down when its tile arrives. */
+  propStanding?: (id: number) => boolean;
   /** Knockable props (props.ts), by prop id, and back by handle. A knocked prop's collider is disabled until it stands again. */
   private props = new Map<number, RAPIER.Collider[]>();
   private propByHandle = new Map<number, number>();
@@ -2156,20 +2159,46 @@ export class PhysicsWorld {
   private readonly zonePostTotals = new Map<string, number>();
 
   /**
-   * Adds a group of static cylinders standing on their bases to an open zone under one key (a cell of Miami's lamp
+   * Adds a group of cylinders or oriented furniture boxes standing on their bases to an open zone under one key (a cell of Miami's lamp
    * posts: solid to walkers, cars, boats, aircraft and shots; the camera slips past them, thin). freeZone frees them
    * with the zone, removeZonePosts on their own. False if the zone isn't open, the key is in, or there are none.
    */
-  addZonePosts(zone: NonNullable<Land['zone']>, key: number, posts: readonly { x: number; y: number; z: number; radius: number; height: number }[]): boolean {
+  addZonePosts(zone: NonNullable<Land['zone']>, key: number, posts: readonly ZonePost[]): boolean {
     if (!this.zonesOpen.has(zone) || !posts.length) return false;
     const keys = this.zonePosts.get(zone) ?? this.zonePosts.set(zone, new Map()).get(zone)!;
     if (keys.has(key)) return false;
     const made: RAPIER.Collider[] = [];
-    for (const p of posts) made.push(this.world.createCollider(RAPIER.ColliderDesc.cylinder(p.height / 2, p.radius).setTranslation(p.x, p.y + p.height / 2, p.z)));
+    for (const p of posts) {
+      const box = p.prop?.box;
+      const desc = box ? RAPIER.ColliderDesc.cuboid(box.hx, p.height / 2, box.hz).setRotation(yawQuat(box.yaw))
+        : RAPIER.ColliderDesc.cylinder(p.height / 2, p.radius);
+      const c = this.world.createCollider(desc.setTranslation(p.x, p.y + p.height / 2, p.z));
+      if (p.prop) {
+        const { id, vehicleOnly } = p.prop;
+        this.props.set(id, [c]);
+        this.propByHandle.set(c.handle, id);
+        if (vehicleOnly) {
+          c.setCollisionGroups(CAR_ONLY);
+          this.vehicleWalls.add(c.handle);
+          this.carBlocks.add(c.handle);
+        }
+        if (this.propStanding?.(id) === false) c.setEnabled(false);
+      }
+      made.push(c);
+    }
     keys.set(key, made);
     this.zonePostTotals.set(zone, (this.zonePostTotals.get(zone) ?? 0) + made.length);
     this.dirty = true;
     return true;
+  }
+
+  private removePost(c: RAPIER.Collider): void {
+    const id = this.propByHandle.get(c.handle);
+    if (id !== undefined) {
+      this.props.delete(id);
+      this.propByHandle.delete(c.handle);
+    }
+    this.removeZoneCollider(c);
   }
 
   /** Frees one of a zone's post groups (addZonePosts) by its key. False if it held none. */
@@ -2177,7 +2206,7 @@ export class PhysicsWorld {
     const keys = this.zonePosts.get(zone);
     const made = keys?.get(key);
     if (!keys || !made) return false;
-    for (const c of made) this.world.removeCollider(c, false);
+    for (const c of made) this.removePost(c);
     keys.delete(key);
     this.zonePostTotals.set(zone, this.zonePostTotals.get(zone)! - made.length);
     this.dirty = true;
@@ -2197,7 +2226,7 @@ export class PhysicsWorld {
   private freeZonePosts(zone: NonNullable<Land['zone']>): void {
     const keys = this.zonePosts.get(zone);
     if (!keys) return;
-    for (const made of keys.values()) for (const c of made) this.world.removeCollider(c, false);
+    for (const made of keys.values()) for (const c of made) this.removePost(c);
     this.zonePosts.delete(zone);
     this.zonePostTotals.delete(zone);
     this.dirty = true;

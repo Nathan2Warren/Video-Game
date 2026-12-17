@@ -606,7 +606,7 @@ export class Room {
     };
     // Knocking over a lamp post or the hoop dents the car a little (sunbeds and umbrellas don't).
     this.sim.onKnock = (id, _knock, v, incoming) => {
-      const prop = this.sim.props.props[id]!;
+      const prop = this.sim.props.get(id)!;
       // Smashing the club's furniture scares the party: partiers near it run for the exits.
       if (isClubKind(prop.kind)) this.peds.alarm(prop.x, prop.z, CLUB_ALARM_RADIUS, this.tick);
       // Someone on foot knocked it over: no damage to anyone.

@@ -5,6 +5,7 @@ import { miamiGroundY, miamiToWorld, type MiamiGroundField } from '@game/shared'
 import { ESPANOLA_AXIS, ESPANOLA_BOLLARDS, LOST_WEAKEND_DISPLAY as shop, SOUTH_BEACH_CAFES, espanolaAt } from '@game/shared/miami-ocean-drive-cafes';
 import type { AssetLibrary } from '../assets';
 import type { QualityProfile } from '../quality';
+import type { StreetPoses } from '../props-view';
 import { POOL_TABLE } from '../venue-props';
 import { mallPavers } from './lincoln-view';
 import { OceanDriveCafesView } from './ocean-drive-cafes-view';
@@ -146,8 +147,8 @@ export class SouthBeachCafesView extends OceanDriveCafesView {
     this.brightness.value = value;
   }
 
-  override update(camera: THREE.Vector3) {
-    super.update(camera);
+  override update(camera: THREE.Vector3, impacts?: StreetPoses) {
+    super.update(camera, impacts);
     const c = miamiToWorld(-58, -1357.6);
     this.street.visible = Math.hypot(camera.x - c.x, camera.z - c.z) < 203;
     const w = this.shopfront.window;
