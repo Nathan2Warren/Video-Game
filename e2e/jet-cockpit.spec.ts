@@ -5,6 +5,9 @@ interface Pilot {
   snapshots: number;
   miamiStart: { shown: boolean };
   press(code: string, down: boolean): void;
+  lastOwnShot: { to: [number, number, number] } | null;
+  screenOf(x: number, y: number, z: number): { x: number; y: number } | null;
+  gunRoundsActive(): number;
   cockpit: {
     pull: number;
     roll: number;
@@ -35,6 +38,17 @@ test('the jet pilot grips both controls through a pull, a throttle change and a 
     await expect.poll(now, wait).not.toBeNull();
     await game(g => g.press('KeyE', false));
     const idle = (await now())!;
+
+    // On the runway the pilot looks slightly down. Shots should cluster at the nose sight, above the missile cross.
+    const ring = page.locator('.hud-gun.jet');
+    await expect(ring).toBeVisible(wait);
+    await game(g => g.press('Mouse0', true));
+    await expect.poll(() => game(g => g.gunRoundsActive()), wait).toBeGreaterThan(0);
+    await game(g => g.press('Mouse0', false));
+    const to = await game(g => g.screenOf(...g.lastOwnShot!.to));
+    const bounds = (await ring.boundingBox())!;
+    expect(Math.hypot(bounds.x + bounds.width / 2 - to!.x, bounds.y + bounds.height / 2 - to!.y)).toBeLessThan(8);
+    await expect.poll(() => game(g => g.gunRoundsActive()), wait).toBe(0);
 
     await game(g => { g.press('KeyD', true); g.press('Space', true); });
     await expect.poll(() => game(g => g.cockpit!.pull), wait).toBeGreaterThan(0.24);

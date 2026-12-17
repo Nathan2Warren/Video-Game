@@ -78,6 +78,9 @@ const CSS = `
 .hud-stick u{position:absolute;left:8px;top:20px;width:14px;height:6px;border-radius:3px;background:#fff;box-shadow:0 0 2px rgba(0,0,0,.7)}
 .hud-stick em{position:absolute;left:-10px;right:-10px;bottom:-14px;font-style:normal;opacity:.7}
 .hud-gun{position:absolute;left:0;top:0;width:30px;height:30px;margin:-15px 0 0 -15px;border:2px solid rgba(255,255,255,.75);border-radius:50%;box-shadow:0 0 2px rgba(0,0,0,.7),inset 0 0 2px rgba(0,0,0,.7);display:none;pointer-events:none}
+.hud-gun.jet{color:#baff9e;box-sizing:border-box;width:24px;height:24px;margin:-12px 0 0 -12px;border:1.5px solid;filter:drop-shadow(0 1px 1px #08180c)}
+.hud-gun.jet::before,.hud-gun.jet::after{content:"";position:absolute;left:50%;top:50%;margin:-3px -1px;width:2px;height:6px;box-shadow:0 -13px,0 13px}
+.hud-gun.jet::after{transform:rotate(90deg)}
 .hud-gun.loading{border-color:rgba(255,190,90,.6);border-style:dashed}
 .hud-tank{position:absolute;left:calc(env(safe-area-inset-left) + 20px);bottom:calc(env(safe-area-inset-bottom) + 70px);font-size:13px;letter-spacing:.06em;display:none}
 .hud-tank b{display:block;width:120px;height:4px;margin-top:4px;background:rgba(255,255,255,.2)}.hud-tank b i{display:block;height:100%;background:#fff}
@@ -144,7 +147,7 @@ export interface HudState {
   missiles?: MissileView | undefined;
   /** In a tank: smoke salvos left in the dischargers. */
   smoke?: number | undefined;
-  /** Where the tank's gun points on screen (px), or null off screen. */
+  /** Where a mounted gun points on screen (px), or null off screen. */
   gunAt?: { x: number; y: number } | null;
   /** Manning a Black Hawk's door gun: `gunAt` is where its rounds go (it stops at its arc while the view looks on). */
   doorGun?: boolean;
@@ -247,6 +250,8 @@ export interface FlightView {
   stall?: boolean;
   /** It carries a gun (the crosshair shows). */
   gun: boolean;
+  /** Projected cannon sight, so the visor can leave room for it. */
+  gunAt?: { x: number; y: number } | null;
   /** Countermeasure flares left (X dispenses a salvo). */
   flares?: number;
   /** The jet's stick on its wings, -1 push .. 1 pull (the mouse's vertical): drawn as a small gauge. */
@@ -523,7 +528,11 @@ export class Hud {
     this.bar.style.width = `${Math.max(0, Math.min(100, (s.health / MAX_HEALTH) * 100))}%`;
     this.health.classList.toggle('low', s.health < 35);
     this.dead.classList.toggle('on', dead && !s.survival);
-    this.cross.style.display = crosshairShown(s) || (!dead && !!s.flight?.gun) ? '' : 'none';
+    // Keep the white missile cross at the pilot's gaze. The cannon ring follows the nose.
+    const jet = !dead && !!s.flight?.jet && s.flight.gun;
+    const sight = jet ? s.gunAt : null;
+    const overlap = sight && Math.hypot(sight.x - innerWidth / 2, sight.y - innerHeight / 2) < 28;
+    this.cross.style.display = !overlap && (crosshairShown(s) || (!dead && !!s.flight?.gun)) ? '' : 'none';
     const flight = !s.cockpit && !dead && s.flight ? flightLines(s.flight) : null;
     this.flight.style.display = flight ? 'block' : 'none';
     if (flight) {
@@ -663,9 +672,10 @@ export class Hud {
       if (this.tankHint.textContent !== TANK_HINT) this.tankHint.textContent = TANK_HINT;
       this.tankBar.style.width = `${(Math.min(1, s.tank!) * 100).toFixed(0)}%`;
     }
-    const gun = (tank || (!dead && !!s.doorGun)) && s.gunAt;
+    const gun = (jet || tank || (!dead && !!s.doorGun)) && s.gunAt;
     this.gun.style.display = gun ? 'block' : 'none';
     if (gun) {
+      this.gun.classList.toggle('jet', jet);
       this.gun.style.transform = `translate(${s.gunAt!.x.toFixed(0)}px,${s.gunAt!.y.toFixed(0)}px)`;
       this.gun.classList.toggle('loading', tank && (mount ? !!s.mount!.locked : naval ? s.naval!.load < 1 : s.tank! < 1));
     }

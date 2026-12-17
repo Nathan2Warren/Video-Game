@@ -285,15 +285,18 @@ export class CockpitDisplay {
       c.restore();
       const vel = airVelocity(v);
       const d = this.direction.copy(vel).applyQuaternion(inv);
+      const clearOfSight = (x: number, y: number) => !f.gunAt || Math.hypot(x + w / 2 - f.gunAt.x, y + h / 2 - f.gunAt.y) > 34;
       if (f.hover) {
         const dx = Math.max(-39, Math.min(39, v.lateral * 2));
         const dy = Math.max(-39, Math.min(39, -v.speed * 2));
-        c.beginPath();
-        c.arc(dx, dy, 4, 0, Math.PI * 2);
-        c.fill();
+        if (clearOfSight(dx, dy)) {
+          c.beginPath();
+          c.arc(dx, dy, 4, 0, Math.PI * 2);
+          c.fill();
+        }
       } else if (kt >= 5 && d.z < -0.01) {
         const dx = -d.x * focal / d.z, dy = d.y * focal / d.z;
-        if (Math.hypot(dx, dy) > 24 && Math.abs(dx) < w / 2 - 22 && Math.abs(dy) < h / 2 - 18) {
+        if (Math.hypot(dx, dy) > 24 && clearOfSight(dx, dy) && Math.abs(dx) < w / 2 - 22 && Math.abs(dy) < h / 2 - 18) {
           c.beginPath();
           c.arc(dx, dy, 7, 0, Math.PI * 2);
           c.stroke();

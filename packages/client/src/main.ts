@@ -2676,7 +2676,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   const burstIndex = new Map<number, number>();
   const blastsSeen: { x: number; y: number; z: number; tick: number }[] = [];
   /** Where a pilot's gun muzzle is on the aircraft as drawn now (null if they aren't flying a gunship). */
-  const gunshipOf = (shooter: number, snapshot: { players: readonly { id: number; vehicle?: number; seat?: number }[]; drones?: readonly Drone[] }): { muzzle: [number, number, number]; interval: number; robot?: true } | null => {
+  const gunshipOf = (shooter: number, snapshot: { players: readonly { id: number; vehicle?: number; seat?: number }[]; drones?: readonly Drone[] }): { muzzle: [number, number, number]; interval: number; robot?: true; jetRange?: number } | null => {
     // Walking a robot dog: from the muzzle of its machine gun as it's drawn. Its rounds are rifle-calibre: an ordinary
     // tracer and the ordinary impacts, not an aircraft cannon's streak and burst.
     const robot = snapshot.drones?.find((d) => d.owner === shooter && d.kind === DroneKind.Robot && d.state === DroneState.Flying);
@@ -2700,9 +2700,16 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     }
     const gun = who.seat ? null : aircraftGun(pose);
     if (!gun) return null;
+    if (isJet(pose)) {
+      // The model banks about its centre. Keep the visible gun on the port shoulder in a roll.
+      const m = gun.muzzle;
+      const at = AircraftView.modelPoint(pose, m.right, m.up, -m.forward, jetMuzzlePoint);
+      return { muzzle: [at.x, at.y, at.z], interval: gun.weapon.interval, jetRange: gun.weapon.range };
+    }
     const ray = aircraftGunRay(pose, gun, pose.yaw, 0);
     return { muzzle: [ray.ox, ray.oy, ray.oz], interval: gun.weapon.interval };
   };
+  const jetMuzzlePoint = new THREE.Vector3();
   const doorMuzzlePoint = new THREE.Vector3();
   /** When each player last fired, for spinning a door gun's barrels while its gunner holds the trigger. */
   const lastShotAt = new Map<number, number>();
@@ -4196,9 +4203,16 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
           if (gunship.robot) tracers.add(gunship.muzzle, shot.to);
           else {
             burstIndex.set(shot.shooter, n + 1);
-            gunRounds.add(gunship.muzzle, shot.to, Math.min(n * gunship.interval * TICK_DT, 0.1));
+            // A miss at full range has no surface to kick up dust from. Compare the server endpoints,
+            // since the rendered aircraft can already be metres beyond that shot's origin.
+            const range = gunship.jetRange;
+            const delay = Math.min(n * gunship.interval * TICK_DT, 0.1);
+            gunRounds.add(gunship.muzzle, shot.to, delay, { jet: range !== undefined, impact: range === undefined || slen < range - 0.01 });
           }
-          fx.muzzleFlash(gunship.muzzle[0], gunship.muzzle[1], gunship.muzzle[2], dir[0], dir[1], dir[2], gunship.interval >= 3 || (n === 0 && snapshot.tick % 8 < 2));
+          // In the jet the eye is beside the barrel. A world-sized flash would cover half the canopy.
+          if (gunship.jetRange === undefined || shot.shooter !== playerId || !jetCockpit?.root.visible) {
+            fx.muzzleFlash(gunship.muzzle[0], gunship.muzzle[1], gunship.muzzle[2], dir[0], dir[1], dir[2], gunship.interval >= 3 || (n === 0 && snapshot.tick % 8 < 2));
+          }
           if (shot.shooter === playerId) {
             lastOwnShot = { tick: snapshot.tick, from: shot.from, to: shot.to, target: shot.target };
             if (shot.target) hud.marker(shot.head);
@@ -6234,6 +6248,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
         // The pilot's gun: one round every few ticks, as the server fires them. The sound is ours at once.
         nextLocalShot = localTick + aircraftGun(myAircraft)!.weapon.interval;
         audio.localAircraftShot(isJet(myAircraft) ? 'cannon' : 'chain');
+        if (isJet(myAircraft) && !reducedFlash) jetCockpit?.cannonShot();
       } else if (dogTriggerHeld || (me && !me.vehicle && dogCarriers.has(playerId))) {
         // A dog in our arms: the trigger throws it (the server's arc draws it), and stays the dog's until let go.
         dogTriggerHeld = fireHeld;
@@ -8015,6 +8030,20 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       gunPoint.set(m.x + m.dx * t, m.y + m.dy * t, m.z + m.dz * t).project(camera);
       if (gunPoint.z < 1) gunAt = { x: ((gunPoint.x + 1) / 2) * window.innerWidth, y: ((1 - gunPoint.y) / 2) * window.innerHeight };
     }
+    // The F-35's cannon follows the airframe, even when the pilot looks around. Sight down the
+    // drawn muzzle, with the same unscattered ray as the server and parallax against nearby surfaces.
+    if (alive && own && isJet(own) && !own.wrecked) {
+      const jet = cockpitPose ?? aircraftPoses.find((a) => a.id === own.id);
+      const gun = jet && aircraftGun(jet);
+      if (jet && gun) {
+        const r = aircraftGunRay(jet, gun, jet.yaw, 0);
+        const t = sim.physics.raycast(r.ox, r.oy, r.oz, r.dx, r.dy, r.dz, gun.weapon.range, own.id, true)?.t ?? gun.weapon.range;
+        gunPoint.set(r.ox + r.dx * t, r.oy + r.dy * t, r.oz + r.dz * t).project(camera);
+        if (gunPoint.z < 1 && Math.abs(gunPoint.x) < 1 && Math.abs(gunPoint.y) < 1) {
+          gunAt = { x: (1 + gunPoint.x) * window.innerWidth / 2, y: (1 - gunPoint.y) * window.innerHeight / 2 };
+        }
+      }
+    }
     // A door gunner: where their minigun's rounds would land, for its pipper (the gun stops at its arc; the view doesn't).
     if (gunnerIn && gunnerGun && (selfSnap?.health ?? 0) > 0) {
       const r = doorGunRay(gunnerIn, gunnerGun, input.yaw, input.pitch);
@@ -8081,7 +8110,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       const cue = hud.zombieDamage.update(now, playing ? state.squad.runId : undefined, selfSnap?.health ?? 0, state?.armor ?? 0, reducedFlash);
       if (cue) audio.survivorHit(cue);
     }
-    const instruments = own && isAircraft(own) ? { ...flightView(own, own.y - groundUnder(own.x, own.y, own.z, own.id)), ...(input.stickMode ? { stick: cockpitPose && jetCockpit ? jetCockpit.controls.pull : input.stick } : {}) } : undefined;
+    const instruments = own && isAircraft(own) ? { ...flightView(own, own.y - groundUnder(own.x, own.y, own.z, own.id)), gunAt, ...(input.stickMode ? { stick: cockpitPose && jetCockpit ? jetCockpit.controls.pull : input.stick } : {}) } : undefined;
     if (cockpitPose && own && instruments) jetCockpit?.update(camera, cockpitPose, own, instruments, world.sunDir, world.night, frameDt, cockpitBusy);
     if (selfSnap) hud.update({ cockpit: !!cockpitPose, survival: zombieRoom, tank: tankLoad, naval, mount: mountHud, missiles: missilesHud, gunAt, smoke: tankNow && isTank(tankNow) ? tankNow.flares ?? 0 : undefined, doorGun: !!gunnerGun, health: selfSnap.health, weapon: selfSnap.weapon, ammo: selfSnap.ammo, reserve: zombieRoom ? zombieUi.reserve(selfSnap.weapon) : spareOf(storeUi.latest, selfSnap.weapon) ?? undefined, armor: zombieRoom ? (zombieUi.latest?.armor ?? 0) / ZOMBIE_ARMOR_MAX : storeUi.armorShare, reloading: selfSnap.reloading, driving: (driving !== 0 && !drivingBy()) || !!gunnerGun, car: ownSnap && !isCoastalGun(ownSnap) ? Math.max(0, Math.min(1, ownSnap.health / VEHICLE_HEALTH)) : undefined, wanted: selfSnap.wanted, fuel: own && !isSub(own) && !isDestroyer(own) && !isCoastalGun(own) ? fuelOf(own) : undefined, pump: own && !isSub(own) && !isDestroyer(own) && !isCoastalGun(own) ? fuelSiteAt(own, isBoat(own))?.name : undefined, helm: own && isDestroyer(own) ? helmView(own) : undefined, depth: own && isSub(own) ? subDepth(own) : undefined, owned: selfSnap.owned, scoped, scopeZoom: scoped && ads?.zooms ? scope.magnification : undefined, breath: scope.breath / BREATH_HOLD, winded: scope.winded > 0, touchScope: touchUi, sights: (atEye && !scoped && adsK > 0.85) || !!mortarAimNow || !!droneNow, detonate: input.detonateMode && input.touch.charges && !touchUi, mortar: mortarAimNow ? { range: mortarAimNow.range, flight: mortarAimNow.flight, blocked: !mortarAimNow.clear, ready: input.mortarReady, reloading: selfSnap.reloading || selfSnap.ammo <= 0, edge: mortarAimNow.edge, refused: !!mortarAimNow.warn && mortarAimNow.clear, touch: !!touchUi } : input.mortarMode ? { carried: true, range: 0, flight: 0, touch: !!touchUi } : undefined, himars: laying ? { state: !himarsAimNow ? 'stowed' : !himarsAimNow.clear ? 'blocked' : !himarsAimNow.laid ? 'laying' : 'ready', range: himarsAimNow?.range, flight: himarsAimNow?.flight, rounds: podRounds === 0 && localTick >= salvoLoaded ? SALVO_ROCKETS : podRounds, load: podRounds === 0 && localTick < salvoLoaded ? 1 - Math.max(0, salvoLoaded - localTick) / HIMARS_RELOAD_TICKS : (podRounds || SALVO_ROCKETS) / SALVO_ROCKETS } : undefined, cash: selfSnap.cash, sport: hoops.isPlaying(playerId) || volley.isPlaying(playerId), swimming: !!self && inWater(self), air: self?.air !== undefined ? self.air / BREATH : undefined, scooter: predictor?.state?.scooter ? batteryShare(predictor.state) : undefined, scuba: self?.scuba ? { left: tankOf(self) / SCUBA_TANK, seconds: tankOf(self) } : undefined, underwater: murk, spear: !!predictor?.state && !predictor.state.vehicle && canSpearfish(predictor.state), rod: rodReady(), speedo: own && !isAircraft(own) && !isDestroyer(own) && !isCoastalGun(own) ? { speed: own.speed, top: topSpeedOf(own), unit: speedUnit } : undefined, flight: instruments });
     // The weapon selector: on foot everything, in a seat the window weapons, off where the hands or keys are busy.

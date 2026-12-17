@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
-import { attribute, cameraProjectionMatrix, dot, float, length, mix, normalView, normalWorld, positionLocal, positionView, positionViewDirection, screenUV, smoothstep, uniform, vec2, vec3, vec4 } from 'three/tsl';
-import { hoverSet, type VehicleState } from '@game/shared';
+import { attribute, cameraProjectionMatrix, dot, float, length, mix, normalView, normalWorld, positionLocal, positionView, positionViewDirection, positionWorld, screenUV, smoothstep, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import { aircraftGun, hoverSet, type VehicleState } from '@game/shared';
 import { type AircraftPose, AircraftView } from './aircraft-view';
 import type { InputSampler } from './input';
 import type { MapUi } from './map-ui';
@@ -25,6 +25,8 @@ export class JetCockpit {
   private readonly sun = uniform(new THREE.Vector3());
   private readonly daylight = uniform(1);
   private readonly reveal = uniform(0);
+  private readonly muzzle = uniform(new THREE.Vector3());
+  private readonly flash = uniform(0);
   private readonly eye = new THREE.Vector3();
   private readonly head = new THREE.Euler();
   private readonly inverse = new THREE.Quaternion();
@@ -51,7 +53,12 @@ export class JetCockpit {
     const night = tint.mul(vec3(0.19, 0.32, 0.47)).mul(up.add(0.55));
     const rim = float(1).sub(dot(normalView, positionViewDirection).abs()).pow(3);
     const sheen = vec3(0.026, 0.041, 0.05).mul(rim).mul(up.add(0.2));
-    this.paint.colorNode = mix(night, day, this.daylight).add(sheen).add(tint.mul(smoothstep(0.6, 0.9, tint.r)));
+    // The gun is just behind the pilot on the left. Its light catches the coaming and gloves,
+    // leaving the view out of the canopy and the instruments alone.
+    const toGun = this.muzzle.sub(positionWorld);
+    const reflected = dot(normalWorld, toGun.normalize()).max(0).mul(this.flash).div(dot(toGun, toGun).add(0.4));
+    const firelight = tint.add(0.012).mul(vec3(1, 0.32, 0.055)).mul(reflected);
+    this.paint.colorNode = mix(night, day, this.daylight).add(sheen).add(tint.mul(smoothstep(0.6, 0.9, tint.r))).add(firelight);
     // A feathered opening across the pilot's lap or the wing, with the frame still visible at the edges.
     const radius = length(screenUV.sub(0.5).mul(vec2(1.55, 1.25)));
     const mask = float(1).sub(this.reveal.mul(float(1).sub(smoothstep(0.39, 0.81, radius))).mul(0.89));
@@ -84,6 +91,11 @@ export class JetCockpit {
     panel.renderOrder = 51;
   }
 
+  /** The local trigger also drives the cannon sound. Let the light decay between shots. */
+  cannonShot(): void {
+    if (this.id) this.flash.value = 2.8;
+  }
+
   place(camera: THREE.PerspectiveCamera, pose: AircraftPose, v: VehicleState, chaseHeading: number | null, dt: number, busy: boolean): void {
     if (this.id !== v.id) this.hide();
     this.id = v.id;
@@ -108,12 +120,16 @@ export class JetCockpit {
   update(camera: THREE.PerspectiveCamera, pose: AircraftPose, v: VehicleState, flight: FlightView, sun: THREE.Vector3, night: number, dt: number, busy: boolean): void {
     this.sun.value.copy(sun);
     this.daylight.value = 1 - night;
+    const mount = aircraftGun(pose)!.muzzle;
+    AircraftView.modelPoint(pose, mount.right, mount.up, -mount.forward, this.muzzle.value);
     this.display.update(camera, pose, v, flight, this.reveal.value, dt, busy);
+    this.flash.value *= Math.exp(-dt * 18);
   }
 
   hide(): void {
     if (!this.id) return;
     this.id = 0;
+    this.flash.value = 0;
     this.root.visible = false;
     this.input.setCockpit(0, false);
     this.controls.reset();
