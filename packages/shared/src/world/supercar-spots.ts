@@ -29,9 +29,10 @@ export const SUPERCAR_SPOT_PLACES: readonly { place: string; id: number; at?: Po
   // blockout's street data, or 8 m ahead of the place's start on a causeway), skipped while the place isn't in the layout,
   // so each appears when its branch merges. A rebuilt street moves its car: redo the pose. Poses are packet-local
   // metres placed by the Miami frame, so they follow a move of the origin.
-  // Ocean Drive (Miami Beach LTC 409-2025) and the selected carriageways of Washington and Brickell run south.
-  { place: 'ocean-drive', id: 25, at: { ...mi(69.4, -343.2), yaw: 2.95 } },
-  { place: 'lummus-park', id: 26, at: { ...mi(107.2, -541.1), yaw: 2.95 } },
+  // Ocean Drive's six cars face south in the painted west bays (oceanDriveStreet.bays, #1220).
+  // Keep just the poses here so the street geometry stays in the lazy Miami chunk.
+  { place: 'ocean-drive', id: 25, at: { ...mi(65.121, -346.939), yaw: 2.9522 } },
+  { place: 'lummus-park', id: 26, at: { ...mi(102.131, -540.583), yaw: 2.9549 } },
   { place: 'south-beach', id: 27, at: { ...mi(-227.7, -8.8), yaw: 2.95 } },
   { place: 'miami-river', id: 28 },
   { place: 'brickell-ave', id: 29, at: { ...mi(-5900.9, 984.7), yaw: 2.94 } },
@@ -39,10 +40,10 @@ export const SUPERCAR_SPOT_PLACES: readonly { place: string; id: number; at?: Po
   { place: 'venetian', id: 43, at: { ...mi(-5351.9, -1627.5), yaw: -1.512 } },
   { place: 'brickell-bridge', id: 44, at: { ...mi(-5813.7, 685.4), yaw: -0.16 } },
   { place: 'rickenbacker', id: 45, at: { ...mi(-7200.5, 2760.9), yaw: -2.49 } },
-  { place: 'brooklyner', id: 46, at: { ...mi(132.0, -671.6), yaw: 2.95 } },
-  { place: 'coloni', id: 47, at: { ...mi(63.3, -311.3), yaw: 2.95 } },
-  { place: 'breakwaiter', id: 48, at: { ...mi(114.0, -576.8), yaw: 2.95 } },
-  { place: 'cardoza', id: 49, at: { ...mi(195.7, -1053.8), yaw: 3.01 } },
+  { place: 'brooklyner', id: 46, at: { ...mi(127.689, -675.187), yaw: 2.9518 } },
+  { place: 'coloni', id: 47, at: { ...mi(58.813, -314.038), yaw: 2.9522 } },
+  { place: 'breakwaiter', id: 48, at: { ...mi(109.593, -580.084), yaw: 2.9549 } },
+  { place: 'cardoza', id: 49, at: { ...mi(191.012, -1055.757), yaw: 3.0072 } },
 ];
 
 export { isSupercarSpot };

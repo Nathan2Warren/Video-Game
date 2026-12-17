@@ -1,81 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import { insideLand } from '../../../packages/shared/src/world/block';
-import { blockoutBuildingAt, decodeBlockout } from '../../../packages/shared/src/world/miami/blockout';
-import { MIAMI_BLOCKOUT_DATA } from '../../../packages/shared/src/world/miami/blockout-data';
 import { BRICKELL_AREA } from '../../../packages/shared/src/world/miami/frame';
-import { MIAMI_TILE, miamiCellKey, miamiCellOf, tileAt } from '../../../packages/shared/src/world/miami/grid';
+import { MIAMI_TILE, tileAt } from '../../../packages/shared/src/world/miami/grid';
 import { miamiGroundY } from '../../../packages/shared/src/world/miami/ground';
 import { shippedGround } from '../../../packages/shared/src/world/miami/shipped-ground.fixture';
 import { MIAMI_LANDS } from '../../../packages/shared/src/world/miami/lands';
 import { segDistance } from '../../../packages/shared/src/world/miami/street-lights';
-import { MIAMI_DATA_DIR, type Pt, readLocal, readPlaced } from './data';
+import { MIAMI_DATA_DIR, type Pt, readLocal } from './data';
+import { data, decks, key, measure, meta, motor, type Road, wallAt } from './streets.fixture';
 
-interface Road {
-  id: string; osm: string; name?: string; class: string; level?: number; oneway?: string;
-  points: Pt[]; connectors: [number, number][]; widthM: number; link?: boolean;
-  tunnel?: boolean; tunnelAt?: Pt[]; bridge?: boolean; bridgeAt?: Pt[];
-}
-const { items, meta } = readPlaced<{ items: Road[]; meta: { classDefaultsM: Record<string, { oneWay: number; twoWay: number }> } }>('streets.json');
-const { ranges, meta: { rules } } = readLocal<{ ranges: { street: string; cw?: string }[]; meta: { rules: { drivable: string[] } } }>('deck-links.json');
-const motor = items.filter((r) => rules.drivable.includes(r.class) || r.class === 'unknown');
-const decks = new Set(ranges.filter((r) => r.cw).map((r) => r.street));
 const mainland = MIAMI_LANDS.filter((l) => ['Downtown Miami', 'Brickell', 'Spring Garden'].includes(l.name));
 const { north, south, east, west } = BRICKELL_AREA;
 const inArea = ([x, z]: Pt) => x >= west && x <= east && z >= north && z <= south && mainland.some((l) => insideLand(l, x, z));
-const data = decodeBlockout(MIAMI_BLOCKOUT_DATA);
 const covered = new Set(['w834177495', 'w1170421098', 'w1041291404', 'w132683355', 'w907910069', 'w1121236884', 'w230852029']);
 
-function key(x: number, z: number) {
-  const { cx, cz } = miamiCellOf(x, z);
-  return miamiCellKey(cx, cz);
-}
-
-// Narrow the shipped point-in-building check to ground footprints in
-// each cell, with enough overlap for the widest pad checked below.
-const cells = new Map<number, (typeof data)[]>();
-data.ids.forEach((id, b) => {
-  const { buildingPrism, prismRing, ringStart, xz } = data;
-  let west = Infinity, east = -Infinity, north = Infinity, south = -Infinity;
-  for (let p = buildingPrism[b]!; p < buildingPrism[b + 1]!; p++) {
-    if (data.prismBottom[p]! > 0) continue;
-    const r = prismRing[p]!;
-    for (let i = ringStart[r]!; i < ringStart[r + 1]!; i++) {
-      const x = xz[2 * i]!, z = xz[2 * i + 1]!;
-      west = Math.min(west, x);
-      east = Math.max(east, x);
-      north = Math.min(north, z);
-      south = Math.max(south, z);
-    }
-  }
-  if (!Number.isFinite(west)) return;
-  const a = miamiCellOf(west - 10, north - 10), c = miamiCellOf(east + 10, south + 10);
-  const building = { ...data, ids: [id], buildingPrism: buildingPrism.subarray(b, b + 2) };
-  for (let x = a.cx; x <= c.cx; x++) for (let z = a.cz; z <= c.cz; z++) {
-    const k = miamiCellKey(x, z);
-    if (!cells.has(k)) cells.set(k, []);
-    cells.get(k)!.push(building);
-  }
-});
-const wallAt = (x: number, z: number, pad: number) =>
-  cells.get(key(x, z))?.find((d) => blockoutBuildingAt(d, x, z, pad) >= 0)?.ids[0];
-
-function measure({ points }: Road) {
-  const dist = [0];
-  for (let i = 1; i < points.length; i++) {
-    const [x, z] = points[i - 1]!, [u, v] = points[i]!;
-    dist.push(dist[i - 1]! + Math.hypot(x - u, z - v));
-  }
-  const length = dist.at(-1)!;
-  function at(f: number): Pt {
-    const s = f * length;
-    let j = 1;
-    while (j + 1 < dist.length && dist[j]! < s) j++;
-    const a = points[j - 1]!, b = points[j]!;
-    const t = (s - dist[j - 1]!) / (dist[j]! - dist[j - 1]!);
-    return [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])];
-  }
-  return { length, at };
-}
 const detail = motor.filter((r) => r.class !== 'motorway' && !r.level && (!r.tunnel || r.tunnelAt) && inArea(measure(r).at(0.5)));
 
 // Explicit exceptions to a round trip on the directed surface graph. Access
@@ -132,7 +70,7 @@ describe('Brickell and Downtown streets (#1221)', () => {
   it('accounts for every end and gives every public dead end turning room clear of walls', () => {
     const arms = new Map<number, number>();
     for (const r of motor) for (const [n, t] of r.connectors) arms.set(n, (arms.get(n) ?? 0) + (t === 0 || t === 1 ? 1 : 2));
-    const { apronXz } = data;
+    const apronXz = data.apronXz.filter((_, i) => inArea([data.apronXz[i & ~1]!, data.apronXz[i | 1]!]));
     let turns = 0, entrances = 0;
     const confined: string[] = [];
     for (const r of detail) for (const k of [0, -1]) {

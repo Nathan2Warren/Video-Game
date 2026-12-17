@@ -12,6 +12,7 @@ import { Room } from './room';
 import { RETURN_SECONDS } from './marina';
 import { DECK_TOP, harbourLayout, MIAMARINA_IDS } from '@game/shared/miami-crossings-code';
 import { startGameServer } from './game-server';
+import { oceanRoute } from './ocean-route.fixture';
 
 /** #1551: the server reads Miami's tables from its own built files, once a process, only when a zone wakes. */
 const repo = resolve(import.meta.dirname, '../../..');
@@ -654,3 +655,12 @@ describe('Miamarina boarding pier (#1511)', () => {
     }
   }, 120_000);
 });
+
+it.each(['car', 'bike', 'walk'] as const)('traverses all eleven Ocean Drive blocks (%s) with streamed colliders (#1220)', async (mode) => {
+  const room = new Room(undefined, { ...quiet, miamiTables: new MiamiTables(assets) });
+  try {
+    await oceanRoute(room, mode);
+  } finally {
+    room.dispose();
+  }
+}, 120_000);

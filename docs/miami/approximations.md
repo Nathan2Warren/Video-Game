@@ -3718,3 +3718,24 @@ The [Mohari renderings](https://moharihospitality.com/portfolio/waldorf-astoria-
 The sky reflection overwhelmed the tint in the Bayfront Park comparison. A charcoal film on the 36 glazed faces reduces that reflection by day. At 57% opacity the film lets more of the sky highlight through. Its warm base (`#4f3912`) offsets the extra reflected blue to keep the glass charcoal grey. It fades with the daylight and leaves the lit rooms visible at night. The film follows the existing glass triangles, adding one draw and 72 triangles by day without changing the solid volumes. The finish and the darker lobby colours are visual estimates from the park photograph and game captures.
 
 The original single prism is replaced by the podium and nine solid prisms. Unlike the facade hotels in `MIAMI_HERO_IDS`, this building needs its prisms for both the tower kit and collision. It stays outside that set and has `destructible: false` on its own record. The `?at=waldolph-astorium` link uses the existing pavement on the east side.
+
+### South Beach street surfaces and ends (#1220)
+
+The inventory uses the mean vertex in the ticket's packet-local rectangle, including the parts of each selected way on bridges. The centreline and direction come from OpenStreetMap via Overture 2026-11-18.0. Width priority is a tagged width, then a known lane count × 3.3 m, then the estimates below. All 1,114 motor ways use the class estimates in `streets.json`. Parking outside the Ocean Drive overlay is part of the mapped street envelope. No county dimensions enter the build.
+
+| Class | Two-way pavement (m) | One-way pavement (m) | Typical walk per side (m) |
+| --- | ---: | ---: | ---: |
+| trunk | 19.8 | 9.9 | 2.0 |
+| primary | 13.2 | 9.9 | 2.8 |
+| secondary | 9.9 | 6.6 | 2.4 |
+| tertiary | 7.4 | 5.0 | 2.0 |
+| residential | 7.0 | 4.5 | 1.5 |
+| unclassified | 6.6 | 4.5 | 1.5 |
+| living street | 5.5 | 4.0 | shared |
+| service | 4.5 | 3.5 | mapped paths only |
+| link | 8.0 | 5.0 | parent class |
+
+- **Pavement.** The two Lincoln Road footways use 2.5 m each and the Española Way pedestrian section uses 6 m, with the existing plaza paving around them. They stay outside the motor network. The five Lummus Park Boardwalk ways keep the 5 m estimate from the 3–5 m Beachwalk range in `streetscape-07`. At the northern survey line (local z −1702.59 m) Collins Avenue and the South Beach Boardwalk take the place of Ocean Drive and Lummus, which both end farther south.
+- **Walks.** Take the midpoint of the `street-furniture.json` ranges to the nearest decimetre. The mapped stretches of Collins Avenue, Washington Avenue and West Avenue use 2.7, 3.0 and 2.5 m per side. Kerbs rise 6.5 cm above the paving datum with breaks at intersecting streets, drives, turning pads and crossing footways. They are visual. Walking and vehicle support follow the same terrain as the road.
+- **Ocean Drive.** See *Ocean Drive access* above for the September 2025 configuration (LTC 409-2025), March 2025 section (LTC 141-2025) and the [5th Street extension](https://www.miamibeachfl.gov/projects/oceandrive5streetbikelaneextension/) in the March 2026 packet. The ten blocks from 14th Place to 5th take southbound cars and the 15th Street approach takes traffic both ways. No permanent closure is recorded. The city's section widens the 5 m Overture ribbon to include a west parking strip (outer edge 4.9 m from the centreline) and protected east cycleway (outer edge 6.4 m), with the existing tapers. Six place-link cars now use painted bays. The 2021 historical section gives 1.8288 m clear plus 2.5908 m café space on the west and 3.2004 m on the park side, including kerbs. On the two-way approach the west walk returns to the 2 m tertiary estimate. These figures do not establish current surveyed widths or legal parking at a specific door.
+- **Ends.** Nine two-way dead ends and 20 northern cuts receive estimated 4 m radius pads for multi-point turns. The cut pads sit 22–38 m back to clear lamps and trees and allow space to brake. Two intermediate pads link the paired Alton Road and Washington Avenue carriageways. The causeways and six listed canal approaches already have crossings. Service lots use a clear spot on the drive or connecting aisle, including the two indoor garage stubs at 1111 Lincoln and Ten30. The [street tests](../../tools/miami/src/south-beach-streets.test.ts) list all 31 service exceptions to a directed round trip (eight entry-only, nine exit-only, four isolated and ten with underground segments). No route through a building or unbuilt tunnel is assumed.

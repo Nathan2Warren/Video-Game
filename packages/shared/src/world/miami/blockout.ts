@@ -11,7 +11,7 @@ import { cellInTile, miamiCellKey, parseDistricts, tileKey, tileOfCell, type Mia
  * step from the previous coordinate of the same stream):
  * - buildings: per building: prisms; per prism: bottom dm, top dm, rings; per ring: vertices, then the steps. Each
  *   tile starts at (0, 0), independent of the previous tile.
- * - streets: count; per line: kind (0 asphalt, 1 paving, 2 Beachwalk paving, sidewalk dm above the two kind bits, bit 8 custom kerb),
+ * - streets: count; per line: kind (0 asphalt, 1 paving, 2 Beachwalk paving, sidewalk dm above the two kind bits, bit 8 custom kerb, bit 9 widened Ocean Drive),
  *   width dm, points, then the steps. Finally the turning apron centres.
  * - landuse: count; per polygon: kind (0 grass, 1 sand), rings; per ring: vertices, then the steps.
  * - ids: the buildings' ids, comma-separated, in order.
@@ -59,7 +59,7 @@ export interface MiamiBlockout extends TileDistricts {
   /** Streets: per line, kind (0 asphalt, 1 paving, 2 Beachwalk paving), width (m) and first point (CSR into streetXz, in points). */
   readonly streetKind: Uint8Array;
   readonly streetWidth: Float32Array;
-  /** Mainland sidewalk width per side in decimetres (bit 6 for a custom kerb) and the x,z pairs of public turning aprons. */
+  /** Sidewalk depth in dm (bit 6 for a custom kerb, bit 7 for Ocean Drive’s asymmetric section) and the x,z pairs of public turning aprons. */
   readonly sidewalk: Uint8Array;
   readonly apronXz: Float64Array;
   readonly streetStart: Uint32Array;

@@ -16,6 +16,7 @@ import { pammGardenCards } from './pamm-gardens';
 import type { QualityTier } from '../quality';
 import { MUSEUM_PARK_BUILDING } from '@game/shared/miami-museum-park';
 import { curvedRows, inRing, roundRing, SAND_FRINGE, sandFringe, type RibbonRow } from './smooth-outline';
+import { oceanDriveEdges, SOUTH_BEACH_STREETS } from './south-beach-sidewalks';
 import { meetsSouthRamp, paveOutsideRamp } from './baywalk-paving';
 
 /**
@@ -139,7 +140,7 @@ interface Unit {
 const FLAT_KEY = 2 ** 33;
 
 type PlanPoint = readonly [number, number];
-type Lane = { s: number; a: PlanPoint; b: PlanPoint; c: PlanPoint; d: PlanPoint; west: number; east: number; north: number; south: number };
+type Lane = { s: number; depths?: number[]; beachPath?: boolean; a: PlanPoint; b: PlanPoint; c: PlanPoint; d: PlanPoint; west: number; east: number; north: number; south: number };
 
 /** Leave junctions, driveways and mapped footway landings flush. Clip a
  * kerb line against the four sides of each nearby ribbon in plan. */
@@ -149,6 +150,13 @@ function kerbGaps(a: PlanPoint, b: PlanPoint, owner: number, lanes: Lane[], apro
   const gaps: [number, number][] = [];
   for (const lane of lanes) {
     if (lane.s === owner || lane.east < west || lane.west > east || lane.south < north || lane.north > south) continue;
+    // A sidewalk following the kerb (especially the park-side walk)
+    // should not erase it. Keep gaps at paths approaching across it.
+    if (lane.beachPath) {
+      const dx = lane.d[0] - lane.a[0], dz = lane.d[1] - lane.a[1];
+      const ux = b[0] - a[0], uz = b[1] - a[1];
+      if (Math.abs(dx * uz - dz * ux) < 0.2 * Math.hypot(dx, dz) * Math.hypot(ux, uz)) continue;
+    }
     let lo = 0, hi = 1;
     const cut = (p: PlanPoint, q: PlanPoint) => {
       const dx = q[0] - p[0], dz = q[1] - p[1];
@@ -185,7 +193,7 @@ class Arrays {
   readonly nrm: number[] = [];
   readonly uv: number[] = [];
   readonly col: number[] = [];
-  /** Warm edging in the near paving batch, on the Beachwalk and mainland kerbs. */
+  /** Warm edging in the near paving batch, on the Beachwalk and kerbs. */
   readonly edges: [number, number][] = [];
   readonly wet: number[] = [];
   /** Sand only: 1 on and in its outline, falling to 0 across its ragged fringe over the lawn (sandFringe). */
@@ -912,7 +920,8 @@ export class MiamiBlockoutView {
     const paths = new Arrays();
     const segments = new Set<number>();
     const lanes: Lane[] = [];
-    const mainland = boxDistance2(BRICKELL_AREA, cx, cz) <= (2 * NEAR_DETAIL) ** 2;
+    const beach = boxDistance2(SOUTH_BEACH_STREETS, cx, cz) <= (2 * NEAR_DETAIL) ** 2;
+    const verges = beach || boxDistance2(BRICKELL_AREA, cx, cz) <= (2 * NEAR_DETAIL) ** 2;
     const r2 = NEAR_DETAIL * NEAR_DETAIL;
     let work = 0;
     for (const sq of this.squares) {
@@ -932,7 +941,12 @@ export class MiamiBlockoutView {
             continue;
           }
           const [[q0, q1], [q3, q2]] = [rows[j]!, rows[j + 1]!];
-          if (mainland) lanes.push({ s, a: q0, b: q1, c: q2, d: q3, west, east, north, south });
+          if (d.sidewalk[s]! & 128) {
+            for (const strip of oceanDriveEdges(q0, q1, q2, q3, w * 2)) {
+              lanes.push({ ...strip, s, west: west - 5, east: east + 5, north: north - 5, south: south + 5 });
+            }
+          } else if (verges) lanes.push({ s, a: q0, b: q1, c: q2, d: q3, west, east, north, south,
+            beachPath: beach && d.streetKind[s] !== 0 });
           this.onGround(out, [q0, q1, q2], y, false);
           this.onGround(out, [q0, q2, q3], y, false);
         }
@@ -961,11 +975,13 @@ export class MiamiBlockoutView {
     const width = this.d.streetWidth[s]!;
     const walk = this.d.sidewalk[s]!;
     const depth = (walk & 63) / 10;
-    const side = (p: PlanPoint, q: PlanPoint, acrossP: PlanPoint, acrossQ: PlanPoint) => {
-      const from = (m: number) => lerp2(p, acrossP, -m / width);
-      const to = (m: number) => lerp2(q, acrossQ, -m / width);
-      this.onGround(paths, [p, q, to(depth)], PAVING_Y - 0.006, false);
-      this.onGround(paths, [p, to(depth), from(depth)], PAVING_Y - 0.006, false);
+    const side = (p: PlanPoint, q: PlanPoint, acrossP: PlanPoint, acrossQ: PlanPoint, metres = depth) => {
+      const startWidth = lane.depths ? Math.hypot(p[0] - acrossP[0], p[1] - acrossP[1]) : width;
+      const endWidth = lane.depths ? Math.hypot(q[0] - acrossQ[0], q[1] - acrossQ[1]) : width;
+      const from = (m: number) => lerp2(p, acrossP, -m / startWidth);
+      const to = (m: number) => lerp2(q, acrossQ, -m / endWidth);
+      this.onGround(paths, [p, q, to(metres)], PAVING_Y - 0.006, false);
+      this.onGround(paths, [p, to(metres), from(metres)], PAVING_Y - 0.006, false);
       // The street-specific stone courses and planter openings on Brickell
       // are already drawn with the avenue paint.
       if (walk & 64) return;
@@ -1001,8 +1017,8 @@ export class MiamiBlockoutView {
       }
       build(1);
     };
-    side(a, d, b, c);
-    side(b, c, a, d);
+    side(a, d, b, c, lane.depths?.[0]);
+    side(b, c, a, d, lane.depths?.[1]);
   }
 
   /** A 22 cm course inside each edge, recessed 3 mm so crossing paths interrupt it. Three adjoining

@@ -14,6 +14,8 @@ import { MIAMI_BLOCKOUT_DATA } from '../../../packages/shared/src/world/miami/bl
 import { decodeBlockout, prismRings } from '../../../packages/shared/src/world/miami/blockout';
 import { ARSHT_PODIUM, KNIGHT, ZIFF, arshtParts } from '../../../packages/shared/src/world/miami/arsht';
 import { segDistance } from '../../../packages/shared/src/world/miami/street-lights';
+import { oceanDriveStreet, OCEAN_DRIVE_SECTION, OCEAN_DRIVE_STREET_INPUT } from '../../../packages/shared/src/world/miami/ocean-drive-street-entry';
+import { miamiToLocal } from '../../../packages/shared/src/world/miami/frame';
 import { SUPERCAR_SPOT_PLACES } from '../../../packages/shared/src/world/supercar-spots';
 import { MIAMI_HERO_IDS, WALDORF_ID } from '../../../packages/shared/src/world/miami/heroes';
 import { podiumRoofOf } from '../../../packages/shared/src/world/miami/tower-record';
@@ -239,15 +241,31 @@ describe("Miami's blockout data (MI3) against its sources", () => {
       breakwaiter: 'Ocean Drive',
       cardoza: 'Ocean Drive',
     };
+    const { bays } = oceanDriveStreet(OCEAN_DRIVE_STREET_INPUT);
+    const occupied = new Set<number>();
     for (const [place, name] of Object.entries(roads)) {
       const drive = items.filter((s) => s.name === name && s.oneway === 'forward');
       const { x, z, yaw } = SUPERCAR_SPOT_PLACES.find((s) => s.place === place)!.at!;
+      // Ocean Drive was widened for parking (#1908). Require a unique painted bay
+      // and check the direction against the source lane immediately to its east.
+      let laneX = x, laneZ = z;
+      if (name === 'Ocean Drive') {
+        const p = miamiToLocal(x, z);
+        const i = bays.findIndex((bx, j) => j % 3 === 0 && Math.hypot(bx - p.x, bays[j + 1]! - p.z) < 0.01);
+        expect(i, place).toBeGreaterThanOrEqual(0);
+        expect(occupied.has(i), place).toBe(false);
+        occupied.add(i);
+        expect(Math.cos(yaw - bays[i + 2]!), place).toBeLessThan(-minAlignment);
+        const inset = (OCEAN_DRIVE_SECTION.westKerb + OCEAN_DRIVE_SECTION.parkingLine) / 2;
+        laneX += Math.cos(bays[i + 2]!) * inset;
+        laneZ -= Math.sin(bays[i + 2]!) * inset;
+      }
       // A car's forward vector (-sin yaw, -cos yaw) must follow the way at its own block.
       const aligned = drive.some(({ points, widthM }) =>
         points.some(([bx, bz], i) => {
           if (!i) return false;
           const [ax, az] = points[i - 1]!;
-          if (segDistance(x, z, ax, az, bx, bz) > widthM / 2) return false;
+          if (segDistance(laneX, laneZ, ax, az, bx, bz) > widthM / 2) return false;
           return -Math.sin(yaw) * (bx - ax) - Math.cos(yaw) * (bz - az) > minAlignment * Math.hypot(bx - ax, bz - az);
         }),
       );

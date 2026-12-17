@@ -38,7 +38,7 @@ coordinates in decimetres as steps from the previous coordinate written to the s
 - buildings: in tile order, per building: prisms, then per prism: bottom dm, top dm, rings, then per ring: vertices,
   steps. Each tile starts at (0, 0) so it can be read independently.
 - streets: count, then per line: kind (0 asphalt, 1 paving, 2 Beachwalk paving, sidewalk dm above
-  the two kind bits, bit 8 custom kerb), width dm, points, steps. Then a run of turning apron centres.
+  the two kind bits, bit 8 custom kerb, bit 9 widened Ocean Drive), width dm, points, steps. Then a run of turning apron centres.
 - landuse: count, then per polygon: kind (0 grass, 1 sand), rings, then per ring: vertices, steps.
 - ids: the buildings' ids, comma-separated, in order.
 - offsets (#1361): tile count, then per tile its column and row as steps from the previous tile's, district index,
@@ -411,13 +411,14 @@ def passage_prisms(out, cut, building):
     )]
 
 
-def mainland_walks(items, land, picked):
-    """#1221. Keep the two verges separate from the carriageway width. The
-    installed streetscape table is in metres per side, by segment then class."""
+def street_walks(items, land, picked):
+    """#1220, #1221. Use metres per side from the installed street section, else class."""
     furniture = json.loads(STREETS.with_name("street-furniture.json").read_text())
     estimates = {sid: section["sidewalkWidthM"] for section in furniture["sections"]
                  for sid in section["streetIds"] if section["sidewalkWidthM"]}
+    ocean = next(s["streetIds"] for s in furniture["sections"] if s["id"] == "streetscape-02")
     mainland = unary_union([land[name][1] for name in ("Downtown Miami", "Spring Garden", "Brickell")])
+    beach = unary_union([land[name][1] for name in ("Miami Beach", "Miami Beach sand", "Miami Beach north of Collins Canal")])
     buildings = shapely.STRtree([grid.footprint(b) for _, b in picked])
     arms = Counter()
     for it in items:
@@ -425,34 +426,67 @@ def mainland_walks(items, land, picked):
             for connector, t in it["connectors"]:
                 arms[connector] += 1 if t in (0, 1) else 2
     walks, aprons = {}, []
+    pairs = {}
     for it in items:
-        if it["class"] in PAVING or it.get("level", 0) or it["class"] in {"motorway", "service"}:
+        if it["class"] in PAVING or it.get("level", 0) or it["class"] == "motorway":
             continue
         line = LineString(it["points"])
         mid = line.interpolate(0.5, normalized=True)
         x, z = frame.world_to_local(mid.x, mid.y)
-        if not (-7524 <= x <= -4950 and -1912 <= z <= 2945 and mainland.contains(mid)):
+        if -7524 <= x <= -4950 and -1912 <= z <= 2945 and mainland.contains(mid):
+            area = mainland
+        elif -1100 <= x <= 600 and -2250 <= z <= 900 and beach.intersects(line):
+            area = beach
+        else:
             continue
-        widths = estimates.get(it["id"]) or furniture["classDefaults"][it["class"]]["sidewalkWidthM"]
+        # Garage entries turn in their lots. A clipped drive at the north
+        # edge needs turning space too, even if the original road continues.
+        clipped = area is beach and it.get("clipped")
+        if it["class"] == "service" and not clipped:
+            continue
+        # The section table also tags the stub south of 5th. Only widen
+        # the ten one-way blocks and the 14th Place to 15th approach.
+        widened = it["id"] in ocean and (it.get("oneway") or it["osm"] == "w535444898")
+        widths = estimates.get(it["id"]) if it["id"] not in ocean or widened else None
+        widths = widths or furniture["classDefaults"][it["class"]]["sidewalkWidthM"]
         if widths:
             # SE 8th–14th already has hand-placed kerbs around palm beds and driveways.
             custom = it.get("name") == "Brickell Avenue" and 975 <= z <= 1623
-            walks[it["id"]] = round(sum(widths) / 2 / QUANT) | (64 if custom else 0)
-        # Public cul-de-sacs: find room for a multi-point turn before the
-        # very end, clear of the seawall and solid massing. Private driveways
-        # and garage entries keep their own mapped centre lines.
+            walks[it["id"]] = round(sum(widths) / 2 / QUANT) | (64 if custom else 128 if widened else 0)
         for i in (0, -1):
-            if arms[it["connectors"][i][0]] != 1 or it.get("clipped") or it.get("oneway"):
+            if clipped:
+                if it["points"][i][1] != beach.bounds[1]:
+                    continue
+            elif arms[it["connectors"][i][0]] != 1 or it.get("clipped") or it.get("oneway"):
                 continue
-            for back in range(min(50, int(line.length)) + 1):
+            # Leave braking room before the world limit. The two Washington
+            # carriageways and the Collins forecourt need extra clearance
+            # around the planted median and lamps (south-beach-streets.test).
+            setback = 0
+            if clipped:
+                setback = {"w190659958": 26, "w287648873": 26, "w612306507": 38}.get(it["osm"], 22)
+            for back in range(setback, min(50, int(line.length)) + 1):
                 site = line.interpolate(back if i == 0 else line.length - back)
-                if mainland.contains(site) and site.distance(mainland.boundary) > 4.1 and not len(
+                if area.contains(site) and site.distance(area.boundary) > 4.1 and not len(
                     buildings.query(site, predicate="dwithin", distance=4.1)
                 ):
                     aprons.append((round(site.x / QUANT), round(site.y / QUANT)))
+                    if clipped and it["class"] != "service" and it.get("oneway"):
+                        pairs.setdefault(it["name"], []).append(site)
                     break
             else:
                 raise ValueError(f'No turn at {it["osm"]}')
+    # Join paired carriageways inside the playable edge. The two source
+    # endpoints needn't share a connector (Alton), and a shared connector
+    # may actually be outside the clipped data (Washington).
+    for name, (a, b) in pairs.items():
+        link = LineString([a, b])
+        if link.length > 14 or link.distance(beach.boundary) <= 4.1 or len(
+            buildings.query(link, predicate="dwithin", distance=4.1)
+        ):
+            raise ValueError(f"Recheck the north turn at {name}")
+        centre = link.interpolate(0.5, normalized=True)
+        aprons.append((round(centre.x / QUANT), round(centre.y / QUANT)))
     return walks, aprons
 
 
@@ -599,7 +633,7 @@ def main(check: bool = False) -> int:
 
     # Streets.
     ss = Stream()
-    walks, aprons = mainland_walks(items, land, picked)
+    walks, aprons = street_walks(items, land, picked)
     kept = []
     cut = {"bridge": 0, "tunnel": 0, "level": 0, "water": 0}
     for it in items:
@@ -614,7 +648,7 @@ def main(check: bool = False) -> int:
             continue
         # Keep even the 0.93 m arc of the w475883944 roundabout. The
         # general one-metre filter is for clipped fragments, not a whole
-        # mainland arm with junctions at both ends.
+        # street arm with junctions at both ends.
         minimum = QUANT if it["id"] in walks and not it.get("clipped") else MIN_LINE
         line = LineString(street_points(it))
         if line.length < minimum:
