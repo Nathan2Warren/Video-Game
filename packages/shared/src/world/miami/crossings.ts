@@ -119,6 +119,8 @@ export interface CrossingData {
   deckProfile?: 'low';
   /** A low bridge built as one deck split at its median (F7 #1575): the bake holds its two halves level side by side. */
   oneDeck?: boolean;
+  /** Structural limits on curved paired paths. Both travel with the median to the left. */
+  pairedDeck?: { surveyId: string; outerWidthM: number; leftM: number; rightM: number; soffitNavd88: number };
   note?: string;
 }
 
@@ -459,6 +461,11 @@ export function miamiCrossings(data: CrossingsData): readonly MiamiCrossing[] {
       const leaf = crossing.bascule.leafM;
       clear = [[Math.min(centre - leaf, ...clear.map(([a]) => a)), Math.max(centre + leaf, ...clear.map(([, b]) => b))]];
       viaduct.passage = { start: c.bridges[0]![0], end: c.bridges.at(-1)![1], centre, soffit: navd88ToGameY(c.soffitNavd88) };
+    }
+    if (crossing.pairedDeck) {
+      const { leftM, rightM, soffitNavd88 } = crossing.pairedDeck;
+      const bridge = sections.find((section) => section.kind === 'bridge')!;
+      viaduct.pairedDeck = { start: bridge.s0, end: bridge.s1, leftM, rightM, soffit: navd88ToGameY(soffitNavd88) };
     }
     if (c.structures) viaduct.structures = c.structures.map((r) => ({
       start: r.start, end: r.end, depth: GIRDER_DEPTH[crossing.spans![r.span]!.girder],

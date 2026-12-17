@@ -21,7 +21,7 @@ import { decodeBlockout } from './blockout';
 import { BlockoutColliders } from './blockout-physics';
 import { shippedHeroParts } from './hero-solids';
 import { MIAMI_BLOCKOUT_DATA } from './blockout-data';
-import { controlError, crossingBoxes, crossingPose, decodeCrossings, lanesAt, measuredY, miamiCrossings, noFillAt, ON_STREET, PIER, piersOf, roadY, sectionAt, type CarriagewayData, type CrossingBox, type CrossingsData, type MiamiCrossing } from './crossings';
+import { controlError, resample, crossingBoxes, crossingPose, decodeCrossings, lanesAt, measuredY, miamiCrossings, noFillAt, ON_STREET, PIER, piersOf, roadY, sectionAt, type CarriagewayData, type CrossingBox, type CrossingsData, type MiamiCrossing } from './crossings';
 import { miamiPlaceExact, navd88ToGameY } from './frame';
 import { MIAMI_PREDICT_REACH, MIAMI_TILE_SLACK } from './residency';
 import CROSSINGS_JSON from '../../../../../assets/miami/crossings.json';
@@ -305,6 +305,35 @@ describe('Miami crossings data (MI4, baked F2 #1570)', () => {
     expect(joints).toBe(2);
   });
 
+  it('supports one FHWA-width Brickell Key slab behind the original barriers and limits the ramps (#1230)', () => {
+    const roads = ['brickell-key-in', 'brickell-key-out'].map((id) => byId(id).viaduct);
+    const index = new ViaductIndex(roads);
+    for (const v of roads) {
+      const slab = v.pairedDeck!;
+      expect(v.width).toBe(6);
+      expect(slab.soffit).toBeCloseTo(navd88ToGameY(2.438 + 0.060), 3);
+      expect(v.passage).toBeUndefined();
+      for (let i = 1; i < v.points.length; i++) {
+        const s = (v.s[i - 1]! + v.s[i]!) / 2;
+        const p = v.points[i - 1]!, q = v.points[i]!;
+        if (s < slab.start || s > slab.end) {
+          expect(Math.abs(q.h - p.h) / Math.hypot(q.x - p.x, q.z - p.z), v.id + ' ' + s).toBeLessThanOrEqual(0.027);
+          continue;
+        }
+        const pose = crossingPose(v, s);
+        const support = (d: number) => index.surfaceAt(pose.x + d * pose.dz, pose.z - d * pose.dx);
+        if (s < slab.start + 5 || s > slab.end - 5) continue;
+        for (let d = 3; d < 9; d += 0.2) expect(support(d), v.id + ' median at ' + s).toBeDefined();
+        let width = slab.rightM;
+        while (width < 22 && support(width - slab.rightM)) width += 0.05;
+        expect(Math.abs(width - 20.117)).toBeLessThan(0.5);
+      }
+      const solids = viaductColliders([v], 0.04, 0.08).filter((b) => b.kind === 'deck' && b.hz > v.width / 2);
+      expect(solids.length).toBeGreaterThan(5);
+      for (const b of solids) expect(b.hz * 2).toBeCloseTo(slab.leftM + slab.rightM);
+    }
+  });
+
   it('keeps the full skewed MacArthur windows clear of footings and pitched deck boxes (#1227)', () => {
     for (const [id, grade] of [['macarthur-eb', 0.061], ['macarthur-wb', 0.053]] as const) {
       const m = byId(id), v = m.viaduct;
@@ -461,9 +490,9 @@ describe('Miami crossings data (MI4, baked F2 #1570)', () => {
     expect(held).toBeGreaterThan(250);
   });
 
-  it('keeps a one-deck low bridge\'s halves level across its median: no step between them on the bridge (F7 #1575)', () => {
+  it('keeps a shared bridge\'s halves level across its median: no step between them on the bridge (F7 #1575)', () => {
     const decks = DATA.crossings.filter((c) => c.oneDeck);
-    expect(decks.map((c) => c.id).sort()).toEqual(['nw-5th-st-bridge', 'sw-2nd-ave-bridge']);
+    expect(decks.map((c) => c.id).sort()).toEqual(['brickell-key-bridge', 'nw-5th-st-bridge', 'sw-2nd-ave-bridge']);
     let side = 0;
     for (const c of decks) {
       const [a, b] = c.carriageways.map((cw) => byId(cw.id));
@@ -480,7 +509,7 @@ describe('Miami crossings data (MI4, baked F2 #1570)', () => {
             if (d < best) [best, h] = [d, q.h + (r.h - q.h) * t];
           }
           // Side by side (barrier to barrier on the median): level within the bake's tolerance.
-          if (best > (m.data.widthM + o.data.widthM) / 2 + 1) return;
+          if (!c.pairedDeck && best > (m.data.widthM + o.data.widthM) / 2 + 1) return;
           expect(Math.abs(p.h - h), `${m.data.id} at ${m.viaduct.s[i]!.toFixed(0)}`).toBeLessThan(0.1);
           side++;
         });
@@ -907,7 +936,7 @@ describe('driving the crossings end to end (AC5)', () => {
    * Drives a Cheetah along the carriageway from `s0` to `s1`, steering for a point ahead on its centreline (or `aim`
    * metres right of it: past a barrier, it keeps pressing into it).
    */
-  function drive(m: MiamiCrossing, s0: number, s1: number, aim = 0) {
+  function drive(m: Pick<MiamiCrossing, 'viaduct'>, s0: number, s1: number, aim = 0, city = false) {
     const v0 = m.viaduct;
     const p = crossingPose(v0, s0);
     const yaw = Math.atan2(-p.dx, -p.dz);
@@ -919,7 +948,7 @@ describe('driving the crossings end to end (AC5)', () => {
     const v = sim.vehicles.get(car.id)!;
     const trace: { s: number; y: number; road: number; lateral: number; speed: number }[] = [];
     let s = s0;
-    const limit = Math.ceil((s1 - s0) / 8 / TICK_DT) + 600;
+    const limit = Math.ceil((s1 - s0) / (city ? 5 : 8) / TICK_DT) + 600;
     for (let t = 0; t < limit && s < s1; t++) {
       // Where along the line the car is: the nearest point, searched forward from the last.
       let best = Infinity;
@@ -931,18 +960,47 @@ describe('driving the crossings end to end (AC5)', () => {
       const here = crossingPose(v0, s);
       const lateral = (v.x - here.x) * -here.dz + (v.z - here.z) * here.dx;
       trace.push({ s, y: v.y, road: here.h, lateral, speed: v.speed });
-      const ahead = crossingPose(v0, Math.min(s1 + 20, s + 10 + Math.abs(v.speed) * 0.6));
+      const ahead = crossingPose(v0, Math.min(s1 + 20, s + (city ? 3 : 10) + Math.abs(v.speed) * 0.6));
       const want = Math.atan2(-(ahead.x - ahead.dz * aim - v.x), -(ahead.z + ahead.dx * aim - v.z));
       let err = want - v.yaw;
       while (err > Math.PI) err -= 2 * Math.PI;
       while (err < -Math.PI) err += 2 * Math.PI;
       // The barrier scrape still attacks the wall at full cruise. On a normal run, ease off and brake before turns.
-      const throttle = aim ? (v.speed < CRUISE ? 1 : 0) : Math.max(-1, Math.min(1, (cornerSpeed(v0, s) - v.speed) * 0.5));
+      const throttle = aim ? (v.speed < CRUISE ? 1 : 0) : Math.max(-1, Math.min(1, ((city ? 8 : cornerSpeed(v0, s)) - v.speed) * 0.5));
       sim.driveAI(v, { throttle, steer: Math.max(-1, Math.min(1, -err * 3)) }, TICK_DT);
     }
     sim.removeVehicle(car.id);
     return { trace, reached: s };
   }
+
+  it('drives a continuous round trip from Brickell Avenue around the island entry circle (#1230)', () => {
+    // OSM street ids in travel order. This is only the steering guide.
+    // All surfaces, buildings and collisions are from the live zone.
+    const proc = (globalThis as unknown as { process: { getBuiltinModule(n: string): { readFileSync(path: string, enc: string): string } } }).process;
+    const { items } = JSON.parse(proc.getBuiltinModule('node:fs').readFileSync(`${(import.meta as unknown as { dirname: string }).dirname}/../../../../../assets/miami/streets.json`, 'utf8')) as {
+      items: { id: string; points: [number, number][] }[];
+    };
+    const route = ['8b3ed51b', '2513baa6', '9b9991bf', '99c8148b', '8706aac7', '62133d9c', '22507870', '12516378', '5ea52fbc', 'e81f70fe', '77d108ff'];
+    const guide = resample(route.flatMap((id) => items.find((s) => s.id.startsWith(id))!.points.map(([x, z]) => miamiPlaceExact(x, z))));
+    const points = guide.map((p) => ({ ...p, h: sim.physics.viaducts.surfaceAt(p.x, p.z)?.h ?? miamiGroundY(p.x, p.z, shippedGround()) }));
+    const end = guide.at(-1)!.s;
+    const { reached, trace } = drive({ viaduct: { id: 'guide', points, s: guide.map((p) => p.s), width: 6, depth: 0, gaps: [] } }, 1, end - 2, 0, true);
+    expect(reached).toBeGreaterThan(end - 4);
+    for (const p of trace) expect(Math.abs(p.lateral), 'at ' + p.s).toBeLessThan(3);
+  }, 60_000);
+
+  it('applies Brickell Key headroom to the full slab without declaring a navigation station (#1230)', () => {
+    const road = byId('brickell-key-in').viaduct;
+    const p = crossingPose(road, 235);
+    const yaw = Math.atan2(p.dz, -p.dx);
+    const test = (model: number, off: number) => {
+      const boat = createBoat(1, p.x, p.z, yaw, model);
+      return underDeck([], boatSpec(boat), p.x - p.dz * off, p.z + p.dx * off, yaw, [], sim.physics.viaducts);
+    };
+    expect(test(VehicleModel.Paloma, 0)).toBe(true);
+    expect(test(VehicleModel.Paloma, 24)).toBe(false);
+    expect(test(VehicleModel.JetSki, 0)).toBe(false);
+  });
 
   it('sails all civilian hulls through the two NOAA MacArthur openings and stops an overheight bow (#1227)', () => {
     const eb = byId('macarthur-eb'), wb = byId('macarthur-wb');

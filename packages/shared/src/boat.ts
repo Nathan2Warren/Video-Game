@@ -1,5 +1,5 @@
 import type { PhysicsWorld } from './physics';
-import type { ViaductIndex } from './viaduct';
+import { onPairedDeck, type ViaductIndex } from './viaduct';
 import { clearanceAt, type Bridge } from './bridge';
 import type { DriveInput, VehicleHooks, VehicleState } from './vehicle';
 import { seabedY, WATER_LEVEL } from './water';
@@ -512,6 +512,9 @@ export function underDeck(bridges: readonly Bridge[], spec: BoatSpec, x: number,
       const deck = fixed.surfaceAt(px, pz);
       if (!deck) continue;
       const road = fixed.viaducts[deck.viaduct]!;
+      // A known limiting height without channel coordinates cannot grant
+      // passage. Cap headroom at the lower of it and the actual local slab.
+      if (road.pairedDeck && onPairedDeck(road, deck.seg) && top > Math.min(road.pairedDeck.soffit, deck.h - road.depth)) return true;
       const span = road.passage;
       if (span && deck.along >= span.start && deck.along <= span.end && top > span.soffit) return true;
       if (road.structures) for (const r of road.structures) {

@@ -45,6 +45,9 @@ export interface Viaduct {
   width: number;
   /** Depth of the structure under the road (m): its soffit is what passes under it must clear. */
   depth: number;
+  /** One half of a shared deck, extending beyond the traffic barriers on both sides.
+   * The chart gives a limiting soffit but no position for a passage. */
+  pairedDeck?: { start: number; end: number; leftM: number; rightM: number; soffit: number };
   /** Local fixed bridges on a longer road. The projected channel limits are along the road. */
   structures?: readonly { start: number; end: number; depth: number; opening: readonly [number, number]; soffit: number }[];
   /** Fixed span with a charted low point. The soffit is in game y. */
@@ -68,6 +71,14 @@ export interface Viaduct {
    * widths differ by a few centimetres instead of catching on its end.
    */
   joins?: readonly [boolean, boolean];
+}
+
+/** Whole chords on the structural span, including their two end cuts. */
+export function onPairedDeck(v: Viaduct, seg: number): boolean {
+  const d = v.pairedDeck;
+  if (!d) return false;
+  const s = (v.s[seg]! + v.s[seg + 1]!) / 2;
+  return s >= d.start && s <= d.end;
 }
 
 /** Structural depth changes at a bridge boundary without changing the drivable section. */
@@ -236,6 +247,12 @@ export class ViaductIndex {
     let lowest = Infinity;
     for (const v of viaducts) {
       lowest = Math.min(lowest, v.passage?.soffit ?? Infinity);
+      if (v.pairedDeck) {
+        lowest = Math.min(lowest, v.pairedDeck.soffit);
+        for (let i = 1; i < v.s.length; i++) {
+          if (onPairedDeck(v, i - 1)) lowest = Math.min(lowest, Math.min(v.points[i - 1]!.h, v.points[i]!.h) - v.depth);
+        }
+      }
       for (const r of v.structures ?? []) {
         lowest = Math.min(lowest, r.soffit);
         for (let i = 1; i < v.s.length; i++) {
@@ -246,7 +263,7 @@ export class ViaductIndex {
     this.lowestSoffit = lowest;
     this.geometry = viaducts.map(segmentGeometry);
     viaducts.forEach((v, vi) => {
-      const pad = v.width / 2 + (v.backing?.width ?? 0) + 1;
+      const pad = Math.max(v.width / 2 + (v.backing?.width ?? 0), v.pairedDeck?.leftM ?? 0, v.pairedDeck?.rightM ?? 0) + 1;
       for (let i = 0; i + 1 < v.points.length; i++) {
         const [a, b] = [v.points[i]!, v.points[i + 1]!];
         const c0 = Math.floor((Math.min(a.x, b.x) - pad) / CELL);
@@ -366,7 +383,8 @@ function segmentSurface(v: Viaduct, geo: Float64Array, vi: number, seg: number, 
   const dz = geo[o + 1]!;
   const lateral = ax * -dz + az * dx;
   // A backed (median) side reaches across its half of the gap to the twin deck: no hole between them to fall into.
-  const reach = v.backing && Math.sign(lateral) === v.backing.side ? v.width / 2 + v.backing.width : v.width / 2;
+  const reach = v.pairedDeck && onPairedDeck(v, seg) ? (lateral < 0 ? v.pairedDeck.leftM : v.pairedDeck.rightM)
+    : v.backing && Math.sign(lateral) === v.backing.side ? v.width / 2 + v.backing.width : v.width / 2;
   if (Math.abs(lateral) > reach) return undefined;
   const t = Math.max(0, Math.min(1, (ax * dx + az * dz) / len));
   const grade = (b.h - a.h) / len;
@@ -427,7 +445,8 @@ export function viaductRuns(v: Viaduct, maxTurn = 0.02, tolerance = 0.04): { i0:
       viaductDepth(v, (v.s[i0]! + v.s[i0 + 1]!) / 2) !== viaductDepth(v, (v.s[i - 1]! + v.s[i]!) / 2) ||
       v.structures.some(({ opening: [a, b] }) => v.s[i]! >= a - 0.2 && v.s[i0]! <= b + 0.2)
     );
-    if (i - i0 > 1 && (split || !fits(i0, i))) {
+    const abutment = v.pairedDeck && onPairedDeck(v, i0) !== onPairedDeck(v, i - 1);
+    if (i - i0 > 1 && (split || abutment || !fits(i0, i))) {
       runs.push({ i0, i1: i - 1 });
       i0 = i - 1;
     }

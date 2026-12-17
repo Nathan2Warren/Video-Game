@@ -655,6 +655,34 @@ describe('Miami physical crossings (#1339)', () => {
     }
   });
 
+  it('keeps both Brickell Key ways within their OSM and LiDAR controls (#1230)', () => {
+    const decks = miamiCrossings(readPlaced<{ drivable: CrossingsData }>('crossings.json').drivable);
+    const streets = readLocal<{ items: { id: string; points: Pt[]; oneway: string }[] }>('streets.json');
+    const county = csv('data/bridge-deck-controls.csv').filter((r) => r[0] === 'brickell_key');
+    expect(county).toHaveLength(12);
+    for (const [id, prefix, count] of [['brickell-key-in', '2513baa6', 13], ['brickell-key-out', 'e81f70fe', 12]] as const) {
+      const { viaduct: v, crossing } = decks.find((m) => m.data.id === id)!;
+      const street = streets.items.find((r) => r.id.startsWith(prefix))!;
+      expect(street.oneway).toBe('forward');
+      const road = street.points.map(world);
+      for (const p of v.points) expect(project(road, p.x, p.z).distance).toBeLessThan(0.5);
+      const row = structure('brickell-key-drive');
+      expect(crossing.pairedDeck!.outerWidthM).toBe(row.widthM);
+      expect(Math.abs(v.pairedDeck!.end - v.pairedDeck!.start - row.lengthM!)).toBeLessThan(5);
+      for (const r of county) {
+        const point = onRoad(v, Number(r[5]), Number(r[6]));
+        expect(Math.abs(point.h - navd88ToGameY(Number(r[7])))).toBeLessThan(0.3);
+      }
+      const samples = csv(h2 + 'bridge-deck-samples.csv').filter((r) => r[0]!.startsWith(prefix));
+      expect(samples).toHaveLength(count);
+      for (const r of samples) {
+        const point = onRoad(v, Number(r[3]), Number(r[4]));
+        expect(point.distance).toBeLessThan(0.5);
+        expect(Math.abs(point.h - navd88ToGameY(Number(r[5])))).toBeLessThan(0.3);
+      }
+    }
+  });
+
   it('checks all 20 South Miami Avenue samples on their own drivable deck, including the approaches (#1228)', () => {
     const { drivable } = readPlaced<{ drivable: CrossingsData }>('crossings.json');
     const decks = miamiCrossings(drivable);

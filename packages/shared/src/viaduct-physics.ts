@@ -1,6 +1,6 @@
 import { BEACH_REACH, isleGroundY } from './water';
 import { basinBox, type Land } from './world/block';
-import { hasBarrier, VIADUCT_BARRIER, VIADUCT_BARRIER_WIDTH, ViaductIndex, viaductDepth, viaductRuns, type Viaduct } from './viaduct';
+import { hasBarrier, onPairedDeck, VIADUCT_BARRIER, VIADUCT_BARRIER_WIDTH, ViaductIndex, viaductDepth, viaductRuns, type Viaduct } from './viaduct';
 
 export { ViaductIndex };
 
@@ -64,7 +64,10 @@ export function viaductColliders(viaducts: readonly Viaduct[], maxTurn?: number,
       // Up, square to the slab (the box's own +y, tilted back by the grade).
       const [ux, uy, uz] = [(-dx * grade) / slope, 1 / slope, (-dz * grade) / slope];
       const deckHalf = viaductDepth(v, (v.s[i0]! + v.s[i1]!) / 2) / 2;
-      out.push({ kind: 'deck', x: mx - ux * deckHalf, y: mh - uy * deckHalf, z: mz - uz * deckHalf, hx: half, hy: deckHalf, hz: v.width / 2, q });
+      const slab = onPairedDeck(v, i0) ? v.pairedDeck : undefined;
+      const offset = slab ? (slab.rightM - slab.leftM) / 2 : 0;
+      const hz = slab ? (slab.rightM + slab.leftM) / 2 : v.width / 2;
+      out.push({ kind: 'deck', x: mx - ux * deckHalf - dz * offset, y: mh - uy * deckHalf, z: mz - uz * deckHalf + dx * offset, hx: half, hy: deckHalf, hz, q });
       const s0 = v.s[i0]!;
       const s1 = v.s[i1]!;
       for (const side of [-1, 1] as const) {

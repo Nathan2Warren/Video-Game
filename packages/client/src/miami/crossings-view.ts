@@ -100,8 +100,12 @@ function* crossingParts(m: MiamiCrossing, c: Context): Generator<void, void> {
   for (const bridge of runs(st, (a, b) => kindOf(a, b) === 'bridge')) {
     const { girder: style } = spanAt(m, bridge[Math.floor(bridge.length / 2)]!.s);
     const d = GIRDER_DEPTH[style];
-    const girder: [number, number][] =
-      style === 'box'
+    // The shoulders and median are behind the existing parapets. Draw
+    // concrete there, keeping the asphalt and all lane marks on the road.
+    const slab = v.pairedDeck;
+    const girder: [number, number][] = slab
+      ? [[-w, 0], [-slab.leftM, 0], [-slab.leftM, -d], [slab.rightM, -d], [slab.rightM, 0], [w, 0]]
+      : style === 'box'
         ? [[-w, 0], [-w, -0.3], [-w + 1.4, -0.4], [-w + 2.6, -d], [w - 2.6, -d], [w - 1.4, -0.4], [w, -0.3], [w, 0]]
         : style === 'slab' || (!fine && m.data.structures && style === 'beams')
           ? [[-w, 0], [-w, -d], [w, -d], [w, 0]]

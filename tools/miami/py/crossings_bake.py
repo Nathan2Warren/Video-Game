@@ -603,6 +603,27 @@ def one_deck(baked, staged):
     for ks in by.values():
         if len(ks) != 2:
             raise SystemExit(f"oneDeck wants two carriageways, not {len(ks)}")
+        pair = baked[ks[0]][0].get("pairedDeck")
+        if pair:
+            # Both paths run forward. The other one must be on the left.
+            # Use one shared width. Fit a constant outer ledge to the range
+            # of separations, overlap the inner edges behind the barriers.
+            gaps = []
+            for a, b in (ks, ks[::-1]):
+                _, cw, path, _ = baked[a]
+                opath = baked[b][2]
+                (start, end), = [(x, y) for x, y, kind in cw["sections"] if kind == "bridge"]
+                for p, q in zip(path, path[1:]):
+                    if start - 0.01 <= p[2] <= end + 0.01:
+                        gap, station = project_station(opath, p)
+                        x, z = pose_xz(opath, station)
+                        if (q[0] - p[0]) * (z - p[1]) >= (q[1] - p[1]) * (x - p[0]):
+                            raise ValueError(f"Check paired road direction: {cw['id']}")
+                        gaps.append(gap)
+            if max(gaps) - min(gaps) > 0.98:
+                raise ValueError("Variable outer ledge required")
+            pair["leftM"] = round(max(gaps) / 2 + 0.15, 3)
+            pair["rightM"] = round((pair["outerWidthM"] - (max(gaps) + min(gaps)) / 2) / 2, 3)
         for _ in range(4):
             lowest = {}
             for a, b in (ks, ks[::-1]):
@@ -619,7 +640,13 @@ def one_deck(baked, staged):
                     Q = P[:-1] + V * tt[:, None]
                     d = np.hypot(Q[:, 0] - x, Q[:, 1] - z)
                     j = int(d.argmin())
-                    if d[j] <= reach:
+                    if pair:
+                        # Neither direction is pinned to a street on the span.
+                        # Share the measured crown, leaving each land approach
+                        # free to meet its own ground.
+                        if any(x - 0.01 <= path[i][2] <= y + 0.01 and kind == "bridge" for x, y, kind in cw["sections"]):
+                            out[i] = (out[i] + float(Y[j] + (Y[j + 1] - Y[j]) * tt[j])) / 2
+                    elif d[j] <= reach:
                         out[i] = min(out[i], float(Y[j] + (Y[j + 1] - Y[j]) * tt[j]))
                 lowest[a] = out
             for a in ks:
@@ -933,6 +960,10 @@ def design(crossing, cw, path, ys, land, ends, pins=()):
         for r in cw["structures"]:
             for end in (r["start"], r["end"]):
                 g[(s[:-1] <= end + 50) & (s[1:] >= end - 50)] = limit * 4.0
+    if crossing.get("pairedDeck"):
+        # Hold the estimated approaches through the abutments, retaining
+        # the steeper measured rise farther out on the bridge.
+        g = np.where(np.array(land[:-1]) | np.array(land[1:]), 4.0 * 0.026, g)
     lo = np.where(np.array(land), gr + STREET_LIFT, -np.inf)
     rho = RHO
     Ainv = np.linalg.inv(np.diag(w) + rho * (D.T @ D) + rho * (G.T @ G) + rho * np.eye(n))
@@ -987,7 +1018,8 @@ def landings(crossings, coast):
     """Per land, {edge index: mode} for the seawall edges the crossings' roads cross (0 open, 2 parapet only)."""
     roads = []  # (path, ys, half width + margin, girder depth)
     for c, cw, path, ys in crossings:
-        roads.append((path, ys, cw["widthM"] / 2 + MARGIN, c, cw))
+        reach = c["pairedDeck"]["rightM"] if c.get("pairedDeck") else cw["widthM"] / 2
+        roads.append((path, ys, reach + MARGIN, c, cw))
     out = {}
     for (name, kind, ring), (w, e, n, s) in zip(coast.rings, coast.boxes):
         if kind == "sand":
@@ -1006,7 +1038,10 @@ def landings(crossings, coast):
                     p, q = path[k], path[k + 1]
                     if max(p[0], q[0]) < ew or min(p[0], q[0]) > ee or max(p[1], q[1]) < en or min(p[1], q[1]) > es:
                         continue
-                    if seg_dist(p[0], p[1], q[0], q[1], bx, bz, ax, az) > reach:
+                    local_reach = reach
+                    if c.get("pairedDeck") and not any(a <= (p[2] + q[2]) / 2 <= b and kind == "bridge" for a, b, kind in cw["sections"]):
+                        local_reach = cw["widthM"] / 2 + MARGIN
+                    if seg_dist(p[0], p[1], q[0], q[1], bx, bz, ax, az) > local_reach:
                         continue
                     soffit = min(ys[k], ys[k + 1]) - depth_at(c, cw, (p[2] + q[2]) / 2)
                     if soffit >= RAIL_TOP + CLEAR:
@@ -1220,9 +1255,17 @@ def main() -> int:
     manifest = frame.load_placed(MANIFEST)["crossings"]
     charts = {c["id"]: c["openings"] for c in manifest if "openings" in c}
     plan = {cw["id"]: cw for c in manifest for cw in c["carriageways"]}
+    paired = {c["id"]: survey[c["pairedSurvey"]] for c in manifest if "pairedSurvey" in c}
     # (And a one-deck bridge's flag, F7 #1575: crossings.py copies it too, but the LiDAR pass needn't rerun for it.)
     one = {c["id"] for c in manifest if c.get("oneDeck")}
     for c in doc["crossings"]:
+        c.pop("pairedDeck", None)
+        if row := paired.get(c["id"]):
+            if row["widthSource"] != "fhwa" or abs(row["soffitNavd88"] - row["localMhwNavd88"] - row["navClearanceM"]) > 0.001:
+                raise ValueError(f"Recheck paired deck {row['id']}")
+            # No georeferenced passage in the ENC. Keep the measured low
+            # point as an upper limit on headroom, never a channel location.
+            c["pairedDeck"] = dict(surveyId=row["id"], outerWidthM=row["widthM"], soffitNavd88=row["soffitNavd88"])
         c.pop("oneDeck", None)
         if c["id"] in one:
             c["oneDeck"] = True

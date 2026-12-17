@@ -367,6 +367,8 @@
     },
     {
       "id": "brickell-key-bridge",
+      "oneDeck": true,
+      "pairedSurvey": "brickell-key-drive",
       "name": "Brickell Key Drive Bridge",
       "kind": "bridge",
       "detail": "medium",
