@@ -939,6 +939,21 @@ describe('the Deco kit, MI6 extensions (stripes, lettering, motifs, glazed corne
   const plainFront = bare({ faces: [{ edge: 7, windows: 'none' }] });
   const withFront = (features: Feature[], face: Record<string, unknown> = { windows: 'none' }) => bare({ faces: [{ edge: 7, ...face, features }] as NonNullable<FacadeRecord['faces']> });
 
+  it('carries neon from the sidewalk into the parking lane and stops the added spill at the wall', () => {
+    // A plain front isolates the two ground spots from the separate glow under signs and ledges.
+    const hotel = bare({ key: 'colony', wash: { strength: 1 } });
+    const halo = build(hotel, { oceanDrive: true, halos: true }).get('halo')!;
+    expect(count(halo)).toBe(8); // One quad per pool on flat ground.
+    const depth = (i: number) => inFace(7, halo, i)[2];
+    const lane = span([0, 1, 2, 3].map(depth));
+    const sidewalk = span([4, 5, 6, 7].map(depth));
+    expect(lane[1]).toBeCloseTo(19.5, 2);
+    expect(sidewalk[0]).toBeCloseTo(0, 2);
+    expect(sidewalk[1]).toBeCloseTo(18.2, 2);
+    expect(col(halo, 0)[2]).toBeCloseTo(0.17);
+    expect(col(halo, 4)[2]).toBeCloseTo(0.26);
+  });
+
   it('paints a vertical stripe a few millimetres proud of the surface it is on, or runs it as a neon tube with a day colour', () => {
     const stripe: Feature = { type: 'stripe', u: 10, y0: 5, y1: 10, w: 0.2, colour: RED };
     const r = withFront([stripe]);

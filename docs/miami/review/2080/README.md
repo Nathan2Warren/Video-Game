@@ -2,6 +2,14 @@
 
 [Issue #2080](https://github.com/BigOleHealz/Video-Game/issues/2080) covers 23 landmarks and 34 smaller fronts between 5th and 15th. The second pass adds colored light on the plaster, under the ledges and across the parking lane. Blue-white bulbs wrap the street palms. The sign artwork, unlit rooms and global exposure, bloom and sky settings stay the same.
 
+## Sidewalk glow
+
+The same view looking south past the Boulevarde at 22:00 on Medium. The added pool carries each hotel's color under the café tables and into the parking lane. These review captures use the same fixed camera with traffic and pedestrians disabled.
+
+| Before | Soft glow |
+| --- | --- |
+| ![Original parking-lane light](sidewalk-before.webp) | ![Light spreading under the café tables and into the parking lane](sidewalk-after.webp) |
+
 ## Revised lighting at 22:00
 
 Each pair shows the [previous draft](https://github.com/BigOleHealz/Video-Game/commit/bb944122953fbe3b69b8e64025e36d297dadc47a) on the left and the revision on the right. Open an image to inspect the lettering. The first row uses a player spawn with the HUD on in WebGL2. The other pairs use fixed WebGPU cameras in the game. Traffic and pedestrians were disabled. Avatars, clouds and passing effects can vary between runs.

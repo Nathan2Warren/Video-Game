@@ -540,17 +540,20 @@ export class DecoBuilder {
     this.quad('halo', [p(-1, -1), p(1, -1), p(1, 1), p(-1, 1)], n, [[u0, v0], [u1, v0], [u1, v1], [u0, v1]], col, [circuit]);
   }
 
-  /** Project one soft spot onto the paving and parking lane. Cut it to the same
-   * terrain planes as the street so neither edge sinks into a slope. */
-  private streetSpill(f: FaceFrame, light: Rgb, field?: MiamiGroundField | null): void {
+  /** Project a soft spot onto the street's terrain planes. Dimensions are in metres from the front face. */
+  private streetSpill(
+    f: FaceFrame, light: Rgb,
+    { width, offset, reach, clipAtWall }: { width: number; offset: number; reach: number; clipAtWall?: boolean },
+    field?: MiamiGroundField | null,
+  ): void {
     this.streetLit = true;
-    const width = Math.min(16, f.length * 0.83);
-    const reach = 11;
-    const x = f.x + f.ux * f.length / 2 + f.nx * 8.5;
-    const z = f.z + f.uz * f.length / 2 + f.nz * 8.5;
+    const x = f.x + f.ux * f.length / 2 + f.nx * offset;
+    const z = f.z + f.uz * f.length / 2 + f.nz * offset;
     const corner = (u: number, v: number): [number, number] =>
       [x + f.ux * u + f.nx * v, z + f.uz * u + f.nz * v];
-    const quad = [corner(-width, -reach), corner(width, -reach), corner(width, reach), corner(-width, reach)];
+    // Clip the wide sidewalk pool at the wall without stretching its falloff across the road.
+    const near = clipAtWall ? -offset : -reach;
+    const quad = [corner(-width, near), corner(width, near), corner(width, reach), corner(-width, reach)];
     if (f.uz * f.nx < f.ux * f.nz) quad.reverse();
     const [u0, v0, u1, v1] = this.atlas.spot;
     const halo = this.slot('halo');
@@ -626,7 +629,15 @@ export class DecoBuilder {
       for (let k = 0; k < 3; k++) wall.ext[i + k] = light[k]! * gain;
       wall.ext[i + 3] = Math.max(FLOOD_MIN, Math.min(255, FLOOD_STOREY_ZERO + storey * FLOOD_STEPS)) / WASH_PERCENT;
     }
-    if (f && light && this.halos) this.streetSpill(f, shade(light, wash[3] * 0.17), opts.groundField);
+    if (f && light && this.halos) {
+      // Keep the parking-lane pool and carry the same hue back under the café tables.
+      this.streetSpill(f, shade(light, wash[3] * 0.17), {
+        width: Math.min(16, f.length * 0.83), offset: 8.5, reach: 11,
+      }, opts.groundField);
+      this.streetSpill(f, shade(light, wash[3] * 0.26), {
+        width: Math.min(25, f.length * 1.08), offset: 4.2, reach: 14, clipAtWall: true,
+      }, opts.groundField);
+    }
   }
 
   /** The merged buffers, with both optional detail ranges abutting the base. */
