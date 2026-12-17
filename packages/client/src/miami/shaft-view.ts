@@ -139,7 +139,7 @@ export function shaftSkinMaterial(night: THREE.UniformNode<'float', number>, det
     const hit = min(tx, min(ty, tz));
     const deep = min(hit.mul(vn), dp).div(dp);
     // Where the ray lands: metres into the room, and along it.
-    return { ceil: cf.mul(up), floor: cf.mul(float(1).sub(up)), back: back.sub(desk), desk, side, deep, inM: deep.mul(dp), atM: lx.add(vt.mul(hit)) };
+    return { ceil: cf.mul(up), floor: cf.mul(float(1).sub(up)), back: back.sub(desk), desk, side, deep, inM: deep.mul(dp), atY: ly.add(vy.mul(hit)), atM: lx.add(vt.mul(hit)) };
   };
   const shade = (r: ReturnType<typeof room>, c: number, b: number, d: number, s: number, f: number, fall: number): F =>
     r.ceil.mul(c).add(r.back.mul(b)).add(r.desk.mul(d)).add(r.side.mul(s)).add(r.floor.mul(f)).mul(float(1).sub(r.deep.mul(fall)));
@@ -217,7 +217,6 @@ export function shaftSkinMaterial(night: THREE.UniformNode<'float', number>, det
   const workOn = max(workFloor.mul(step(roll(3), 0.78)), stray).mul(float(1).sub(mech));
 
   // Dim, ordinary and occasional bright rooms. Shade coverage and colour are independent of the lamp's output.
-  // Keep the current surface projection and blind shape. A drawn shade mutes the entire room behind it.
   const shadedShare = tower.y.mul(0.46).add(0.08).mul(mix(float(1), float(0.42), office));
   const shadedRoom = step(roll(4), shadedShare);
   const power = roll(5);
@@ -228,11 +227,52 @@ export function shaftSkinMaterial(night: THREE.UniformNode<'float', number>, det
   const homeTone = mix(amber, white, step(roll(7), neutralShare));
   const workTone = mix(color(0xfff2dc), color(0xd4e7ff), tower.z);
   const tone = mix(homeTone, workTone, office);
-  const surface = mix(roomLit, float(0.39), blind);
-  // Let the existing ceiling, wall and floor values show through. Keep even the brightest fittings below the
-  // landmark wash, and vary the amount of transmitted light without changing the glass itself.
-  const transmission = float(1).sub(shadedRoom.mul(0.8));
-  const output = surface.mul(intensity).mul(transmission).min(0.46);
+
+  // Project the whole illuminated run as one room. A lamp spans adjacent panes, even where
+  // the daytime projection's regular three-pane grid would have put a wall in the middle.
+  const width = mix(mix(living.mul(mull), hotelW, hotel), leasePanes.mul(mull), office);
+  const left = mix(unit.mul(homeW).add(start.mul(mull).mul(float(1).sub(hotel))), group.mul(width), office);
+  const x = clamp(along.sub(left), 0, width);
+  const depthM = mix(float(5), float(8), office);
+  const hit = room(width, x, fy, depthM);
+
+  // Fixed lamp positions in room metres, independent of the eye. Offices repeat a soft
+  // panel every three metres. The same source lights a wider patch on the floor and back wall.
+  const lampX = roll(9).mul(0.56).add(0.22).mul(width);
+  const lampZ = roll(10).mul(0.34).add(0.32).mul(depthM);
+  const panel = (v: F) => fract(v.div(3)).sub(0.5).mul(3);
+  const dx = mix(hit.atM.sub(lampX), panel(hit.atM), office);
+  const dz = mix(hit.inM.sub(lampZ), panel(hit.inM), office);
+  const radius2 = dx.mul(dx).add(dz.mul(dz));
+  const spill = float(1).div(radius2.mul(0.55).add(1));
+  const source = float(1).sub(smoothstep(0, 0.32, radius2));
+  const ceiling = spill.mul(1.1).add(0.44).add(source.mul(1.2));
+  const floorLight = spill.mul(0.64).add(0.1);
+  const wallY = hit.atY.sub(fh.mul(mix(float(0.64), float(0.88), office)));
+  const wash = float(1).div(dx.mul(dx).mul(0.62).add(wallY.mul(wallY)).add(1));
+  const wall = wash.mul(0.86).add(0.2);
+  const interior = hit.ceil.mul(ceiling).add(hit.floor.mul(floorLight)).add(hit.back.mul(wall))
+    .add(hit.side.mul(0.16)).add(hit.desk.mul(0.11));
+
+  // Fabric stays at the opening as the view changes. A roller diffuses the light behind
+  // it. Opaque drapes gather to either side, meeting completely in some shaded rooms.
+  const drop = roll(11).mul(1.35).sub(0.6).max(0).mul(fh);
+  const covered = sat(fy.sub(fh.sub(drop)).div(py).add(0.5));
+  const shadeLight = mix(interior, interior.mul(0.17).add(0.1), covered);
+  const drape = roll(12);
+  const gap = mix(float(1), mix(float(0.75), float(0.05), drape), shadedRoom);
+  const margin = float(1).sub(gap).mul(width);
+  const edge = margin.mul(roll(13));
+  const gapLight = band(x, edge, edge.add(gap.mul(width)), px);
+  const blackout = shadedRoom.mul(step(0.83, drape));
+  const curtains = gapLight.mul(float(1).sub(blackout));
+  const near = shadeLight.mul(mix(curtains, float(1).sub(shadedRoom.mul(0.8)), office));
+
+  // Keep Phase 1's pattern as the fittings disappear. At a grazing angle let the
+  // existing mirrored sky and street dominate, without changing the glass itself.
+  const surface = mix(roomLit, float(0.39), blind).mul(float(1).sub(shadedRoom.mul(0.8)));
+  const detail = min(fittings, shown(px, mull));
+  const output = mix(surface, near, detail).mul(intensity).min(0.46).mul(float(1).sub(fresnel));
   const rooms = tone.mul(output).mul(mix(homeOn, workOn, office));
 
   // At a distance, a pixel can cover several groups on a receding face even if floors still resolve. Converge
