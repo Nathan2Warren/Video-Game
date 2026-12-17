@@ -4,7 +4,9 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three/webgpu';
 import { CARBINE_SIGHT_MODEL, GUN_AT, STINGER_LENGTH, Weapons, aimedHold, bendBone, boneBend, driveByHand, driveByReach, driveByReadyDir, HOLDS, type Hold, sightEye, settleShoulder, solveElbow, SQUARE_MAX, squareTwist } from './weapons';
-import { AIM_HEIGHT, footViewRay, TICK_DT, Weapon, WEAPONS } from '@game/shared';
+import { avatar } from './ragdoll/test-avatar';
+import { footCameraEye } from './first-person-camera';
+import { AIM_HEIGHT, AIM_HEIGHTS, footViewRay, TICK_DT, Weapon, WEAPONS } from '@game/shared';
 
 const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 
@@ -470,4 +472,42 @@ describe('the support hand on a long gun', () => {
       expect(Math.abs(Math.atan2(forward.x, -forward.z))).toBeLessThan(0.02);
     });
   }
+});
+
+it('keeps the shotgun and wrists below the reticle at full pitch, clear of the ground even when prone', () => {
+  const { root, bones } = avatar(1, true);
+  const camera = new THREE.PerspectiveCamera(60, 4 / 3, 0.03, 500);
+  const weapons = new Weapons({ light: false });
+  const shoulder = bones.get('L_UpperArm')!;
+  const rest = shoulder.position.clone();
+  const restScale = shoulder.scale.clone();
+  root.position.set(12, 3, -10);
+  for (const height of AIM_HEIGHTS) {
+    for (const pitch of [-1.4, 0, 1.4]) {
+      const yaw = pitch + 0.8;
+      root.rotation.y = yaw;
+      footCameraEye(root.position.clone().add(v(0, height, 0)), height, yaw, camera.position);
+      camera.rotation.set(pitch, yaw, 0, 'YXZ');
+      camera.updateMatrixWorld();
+      weapons.pose(1, root, Weapon.Shotgun, pitch, false, 1, height < AIM_HEIGHT, {
+        on: false, aimHeight: height, firstPerson: true, eye: camera.position,
+      });
+      const muzzle = weapons.muzzle(1)!;
+      expect(muzzle.y).toBeGreaterThan(root.position.y);
+      const tip = muzzle.project(camera);
+      expect(tip.x).toBeGreaterThan(0.1);
+      expect(tip.x).toBeLessThan(0.5);
+      expect(tip.y).toBeGreaterThan(-0.6);
+      expect(tip.y).toBeLessThan(-0.1);
+      for (const side of ['L', 'R']) {
+        const wrist = bones.get(side + '_Hand')!.getWorldPosition(new THREE.Vector3()).project(camera);
+        expect(wrist.y).toBeLessThan(-0.2);
+      }
+      weapons.restoreEyeHold();
+      expect(shoulder.position).toEqual(rest);
+      expect(shoulder.scale).toEqual(restScale);
+      expect(root.getObjectByName('gun-root')!.scale.toArray()).toEqual([1, 1, 1]);
+    }
+  }
+  weapons.dispose();
 });

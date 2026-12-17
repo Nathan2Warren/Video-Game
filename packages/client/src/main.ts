@@ -239,6 +239,7 @@ import { DESTROYER_SUPERSTRUCTURE, enterBoxFraction, insideBoxFraction, MIN_DIST
 import { CameraCollision, HIDE_BODY_WITHIN, seabedClearance, withCaveStone, type SphereCast } from './camera-collision';
 import { CameraZoom, ZOOM_RANGES, type ZoomMode } from './camera-zoom';
 import { footCameraEye, vehicleCameraEye } from './first-person-camera';
+import { FirstPersonBody } from './first-person-body';
 import { footViewRay } from '@game/shared';
 import { cabinFor, driverFit, policeFleetIndex, styleFor, stylesFor, styleIndexFor } from './car-styles';
 import { carToWorld, doorReach, EntryBlend, JackClock, JackThrows, pullDoorShut, thiefPose } from './carjack-view';
@@ -6888,7 +6889,8 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       if (Math.abs(camera.fov - fov) < 0.05) camera.fov = fov;
       camera.updateProjectionMatrix();
     }
-    const firstPerson = !!cabinEye || (useEyes && !inside && shoulderCam);
+    const footView = useEyes && !inside && shoulderCam;
+    const firstPerson = !!cabinEye || footView;
     const cockpitJet = cabinEye && driving && !self?.seat && predictor?.vehicle && isJet(predictor.vehicle) && (predictor.vehicle.health ?? 1) > 0 ? predictor.vehicle : null;
     const cockpitPose = cockpitJet && aircraftPoses.find(a => a.id === driving && isJet(a) && !a.wrecked);
     const cockpitBusy = input.freeMouse || controlsScreen.isOpen;
@@ -7869,8 +7871,11 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     else if (mine && locomotion.has(playerId) && !swimmers.has(playerId) && !riderFrames.has(playerId) && !seatings.has(playerId) && !onLedge(predictor?.state ?? {}) && !isWing(predictor?.state ?? {}) && !(predictor?.state && onLadder(predictor.state)) && (modes.get(playerId) ?? 'anim') === 'anim') {
       const cradle = cradling(playerId);
       if (cradle !== null) weapons.cradle(playerId, mine, cradle);
-      else if (myBall === null) weapons.pose(playerId, mine, selfSnap?.weapon ?? 0, input.pitch, selfSnap?.reloading ?? false, frameDt, !!predictor?.state?.stance || (locomotion.get(playerId)?.low ?? 0) > 0.01, { on: input.wantsSights, aimHeight: eyeHeight, firstPerson: true, laid: laidMortars.has(playerId) });
-      else if (myBall >= 0) weapons.ball(playerId, mine, myBall);
+      else if (myBall === null) {
+        // At rest or strafing the simulated body can face away from the view. Keep our grip with the camera.
+        if (footView) mine.rotation.y = input.yaw;
+        weapons.pose(playerId, mine, selfSnap?.weapon ?? 0, input.pitch, selfSnap?.reloading ?? false, frameDt, !!predictor?.state?.stance || (locomotion.get(playerId)?.low ?? 0) > 0.01, { on: input.wantsSights, aimHeight: eyeHeight, firstPerson: true, eye: footView ? camera.position : undefined, laid: laidMortars.has(playerId) });
+      } else if (myBall >= 0) weapons.ball(playerId, mine, myBall);
       else weapons.remove(playerId);
     } else if (!seatings.has(playerId)) weapons.remove(playerId);
     // Both hands on the door and the driver: no gun.
@@ -8744,19 +8749,24 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       bay.reflectionUnseen = !waterSight.update(camera, WATER_LEVEL, camera.far);
     }
     let spawnReady = false;
-    // Hide only the local face for this draw. Preserve any existing seat or sight pose, even on a camera change.
-    const face = firstPerson && body?.visible ? body.getObjectByName('Bip01_Head') : undefined;
-    const hideCapsule = firstPerson && body?.visible && !body.userData.body;
+    // On foot, looking down through the neck puts the shirt and chain in front of the crosshair.
+    // In a vehicle keep the seated body, hiding just the face as before.
+    const localBody = firstPerson && body?.visible ? body.userData.body as THREE.Object3D | undefined : undefined;
+    const face = inside ? localBody?.getObjectByName('Bip01_Head') : undefined;
+    const hideCapsule = firstPerson && body?.visible && !localBody;
     if (face) {
       faceScale.copy(face.scale);
       face.scale.setScalar(0.001);
     } else if (hideCapsule) body.visible = false;
+    const arms = footView && localBody ? FirstPersonBody.show(localBody) : undefined;
     try {
       if (cockpitPose) jetCockpit?.maskLocal(body, ownAircraft);
       if (wheelDriver?.visible) carCockpit?.grip.hold(wheelDriver);
       if (loading.finished) render();
       else spawnReady = backgroundPipelines.drawReady(render);
     } finally {
+      arms?.restore();
+      weapons.restoreEyeHold();
       if (cockpitPose) jetCockpit?.restore();
       carCockpit?.grip.restore();
       if (face) face.scale.copy(faceScale);

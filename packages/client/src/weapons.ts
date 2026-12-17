@@ -709,6 +709,8 @@ export interface AimDown {
   on: boolean;
   aimHeight: number;
   firstPerson: boolean;
+  /** Always-first-person on foot, including when the sights are down. */
+  eye?: THREE.Vector3 | undefined;
   /** The mortar is laid on the ground in front of them (mortar-view.ts draws it there): nothing in the hands. */
   laid?: boolean;
 }
@@ -1414,6 +1416,7 @@ export class Weapons {
     // A long gun, or a launcher carried on the shoulder (the RPG, the Stinger, the mortar until it's laid): it rides the
     // shoulder and keeps the chest square to it, or the arms holding it stretch and fold every stride (#719, #1073).
     const gun = def?.kind === 'gun' || def?.kind === 'launcher';
+    const eyeHold = gun && weapon !== Weapon.Mortar ? aim?.eye : undefined;
     // A gun up holds the collarbones where they sit standing: the run clip's shoulder swing is for free arms.
     v.clavicles ??= v.arms.map((a) => (a.upper.parent as THREE.Bone | null)?.name.includes('Clavicle') ? (a.upper.parent as THREE.Bone) : null);
     v.arms.forEach((a, i) => {
@@ -1478,10 +1481,10 @@ export class Weapons {
     }
     // The head keeps looking where the clip has it look (down the aim), however the chest was turned under it.
     if (twist !== 0 || v.headTurned) this.tipHead(v, avatar, k, !!aim?.firstPerson, -twist);
-    // The gun rides the shoulder away from where it sits standing still: down into a crouch or onto the belly, and (a
-    // gun) with each stride's bob and lean. Down the sights the gun is at the eye, which already sits at the stance's
-    // aim height.
-    if ((low || gun) && k < 1) {
+    if (eyeHold) {
+      this.placeEyeHold(v, v.arms, eyeHold, pitch, k, hold, reloading);
+    } else if ((low || gun) && k < 1) {
+      // In third person the gun rides the shoulder's bob and lean until raised to the eye.
       v.root.position.set(...(melee ? swing.at : hold.pivot)).addScaledVector(tmp.v0.subVectors(clipShoulder, v.restShoulder), 1 - k);
       v.root.updateMatrixWorld(true);
     }
@@ -1793,12 +1796,65 @@ export class Weapons {
     this.reachArms(v, avatar, reach ? { ...hold, right: reach, left: reach } : hold, side);
   }
 
+  private eyeView: View | null = null;
+  private readonly shoulderRest = [0, 1].map(() => ({ position: new THREE.Vector3(), scale: new THREE.Vector3() }));
+  private readonly gunPivot = new THREE.Vector3();
+
+  /** In the on-foot view the gun and both shoulders pivot together around the eye. The
+   * normal arm solve still follows the pump and bolt, even while looking straight down. */
+  private placeEyeHold(v: View, arms: Arm[], eye: THREE.Vector3, pitch: number, raised: number, hold: Hold, reloading: boolean): void {
+    this.restoreEyeHold();
+    this.eyeView = v;
+    const { root, avatar } = v;
+    // At ground level, bring the whole hold closer along the view rays so the floor
+    // can't cut the barrel in half. Leave room for the hands below the bore.
+    const clearance = Math.max(0.3, eye.y - avatar.position.y - 0.04);
+    const depth = Math.max(0, -Math.sin(pitch)) * Math.abs(hold.muzzle[2]) + 0.22;
+    const scale = Math.min(1, clearance / depth);
+    const centre = avatar.worldToLocal(tmp.v0.copy(eye));
+    const sidearm = v.weapon === Weapon.Sidearm;
+    // The sidearm's bore already sits left of its pivot. The offset vanishes in ADS.
+    root.position.set(sidearm ? 0.215 : 0.14, sidearm ? -0.07 : -0.15, 0.09)
+      .applyAxisAngle(tmp.v1.set(1, 0, 0), pitch).multiplyScalar(1 - raised);
+    this.gunPivot.copy(root.position).add(centre);
+    root.position.multiplyScalar(scale).add(centre);
+    root.scale.setScalar(scale);
+    if (reloading) root.rotation.set(pitch - 0.7, 0.35, 0, 'XYZ');
+    root.updateMatrixWorld(true);
+    root.getWorldQuaternion(tmp.wq);
+    for (let i = 0; i < arms.length; i++) {
+      const { upper, side } = arms[i]!;
+      const rest = this.shoulderRest[i]!;
+      rest.position.copy(upper.position);
+      rest.scale.copy(upper.scale);
+      tmp.s.set(side * 0.16, -0.21, -0.04).multiplyScalar(scale).applyQuaternion(tmp.wq).add(eye);
+      upper.position.copy(upper.parent!.worldToLocal(tmp.s));
+      upper.scale.multiplyScalar(scale);
+    }
+  }
+
+  /** Return the rig to the clip and the muzzle to world scale after the local draw. */
+  restoreEyeHold(): void {
+    const v = this.eyeView;
+    if (!v) return;
+    v.root.scale.setScalar(1);
+    v.root.position.copy(this.gunPivot);
+    v.arms?.forEach(({ upper }, i) => {
+      upper.position.copy(this.shoulderRest[i]!.position);
+      upper.scale.copy(this.shoulderRest[i]!.scale);
+    });
+    this.eyeView = null;
+  }
+
   /** Two-bone IK for the arms onto `hold` (in the gun root's frame); `only` limits it to one side. */
   private reachArms(v: View, avatar: THREE.Object3D, hold: Hold, only?: 1 | -1): void {
     for (const arm of v.arms ?? []) {
       if (only && arm.side !== only) continue;
       const local = arm.side === 1 ? hold.right : hold.left;
       tmp.t.set(...local);
+      // Cup the pump from below, with the thumb clear of the sight line.
+      const pump = v === this.eyeView && arm.side === -1 && v.weapon === Weapon.Shotgun;
+      if (pump) tmp.t.add(tmp.v0.set(-0.043, -0.018, 0.01));
       v.root.localToWorld(tmp.t);
       arm.upper.getWorldPosition(tmp.s);
       arm.fore.getWorldPosition(tmp.e);
@@ -1806,7 +1862,7 @@ export class Weapons {
       const a = tmp.s.distanceTo(tmp.e);
       const b = tmp.e.distanceTo(tmp.h);
       // Elbows hang down and out to their own side, a little back.
-      tmp.pole.set(arm.side * 0.7, -1, 0.35).transformDirection(avatar.matrixWorld);
+      tmp.pole.set(arm.side * 0.7, -1, 0.35).transformDirection(v === this.eyeView ? v.root.matrixWorld : avatar.matrixWorld);
       const { elbow, reach } = solveElbow(tmp.s, tmp.t, a, b, tmp.pole, new THREE.Vector3());
       aimBone(arm.upper, tmp.e, elbow);
       arm.hand.getWorldPosition(tmp.h);
@@ -1818,7 +1874,7 @@ export class Weapons {
         tmp.v0.set(...(arm.side === 1 ? rf : lf)).normalize().applyQuaternion(tmp.pq);
         tmp.v1.set(...(arm.side === 1 ? rt : lt)).normalize().applyQuaternion(tmp.pq);
         turnHand(arm, tmp.v0, tmp.v1);
-        curlFingers(arm, hold.curl[arm.side === 1 ? 0 : 1]);
+        curlFingers(arm, pump ? ADS_SUPPORT_CURL : hold.curl[arm.side === 1 ? 0 : 1]);
       }
     }
   }
