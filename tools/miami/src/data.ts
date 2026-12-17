@@ -247,6 +247,26 @@ export interface MiamiFacade {
   sources: string[] | null;
 }
 
+export interface LandmarkPhoto {
+  url: string;
+  licence: 'CC0' | 'Public domain' | `CC BY${'' | '-SA'} ${'1.0' | '2.0' | '2.5' | '3.0' | '4.0'}`;
+  licenceUrl: string | null;
+  artist: string;
+  attribution: string;
+  attributionBasis: 'commons' | 'handoff-5b' | 'civic';
+  view: string;
+  viewBasis: 'estimated' | 'published' | 'estimated-from-title' | 'civic' | null;
+  year: number | null;
+  stage: 'unknown' | 'construction' | 'reopening' | 'dusk' | 'night' | 'finished';
+  stageBasis: 'undated' | 'subject-audit' | 'notes' | 'before-completion' | 'status2026' | 'view' | 'title' | 'estimated';
+  metadataBasis: 'published' | 'civic';
+  confidence: 'high' | 'med';
+  notes: string | null;
+  /** False keeps rejected evidence auditable. Always check flags before using a comparison. */
+  usable: boolean;
+  flags: string[];
+}
+
 export interface MiamiLandmark {
   key: string;
   kind: string;
@@ -278,7 +298,8 @@ export interface MiamiLandmark {
   signatureFeatures?: string | null;
   siteFeatures?: string[];
   buildingIds?: string[];
-  photos?: string[];
+  photos: LandmarkPhoto[];
+  podiumIds?: string[];
   crownApexM?: number;
   heightNote?: string;
   /** South Beach additions (sb-landmarks.json, #1333): extra fields. */
@@ -308,7 +329,7 @@ export interface MiamiLandmarkRecord extends MiamiLandmark {
 /** assets/miami/sb-landmarks.json (tools/miami/py/codex_sb_landmarks.py, #1333): packet-local metres. */
 export interface MiamiSbLandmarks {
   meta: { packetFrame: { utmOriginE: number; utmOriginN: number }; dropped: Record<string, number> } & Record<string, unknown>;
-  rows: MiamiLandmark[];
+  rows: (Omit<MiamiLandmark, 'photos'> & { photos: string[] })[];
   supplements: { key: string; buildingId: string; measuredRoofM: number; measuredRoofYear: number; packetRoofM: number; roofSource: string }[];
   footprints: {
     key: string;

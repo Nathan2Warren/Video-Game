@@ -635,7 +635,7 @@ def venue_layouts(r: Reader, rej: Rejects) -> list[dict]:
 # ---- landmark rows -------------------------------------------------------------------------------------------------
 def landmark_rows(fac: list[dict], raw: dict, fps: list[dict], sites: list[dict], phs: list[dict], r: Reader,
                   rej: Rejects) -> list[dict]:
-    from landmarks import COMMONS_FILE, DECO_NAMES, PACKET_URL, base
+    from landmarks import COMMONS_FILE, DECO_NAMES, base, packet_url
 
     nc = r.rows("landmarks/news-cafe-landmark.csv")[0]
     by_fp: dict[str, list[dict]] = {}
@@ -685,7 +685,7 @@ def landmark_rows(fac: list[dict], raw: dict, fps: list[dict], sites: list[dict]
         e["photos"] = sorted({p["url"] for p in phs if p["landmark"] == lid and p["kind"] == "photo"
                               and p["quality"] != "not-a-photo" and COMMONS_FILE.match(p["url"])})
         src = sorted({u for fld in f.get("sources", {}).values() for u in fld if u.startswith("http")})[:6]
-        e["sources"] = src + [PACKET_URL.replace(frame.PACKET_COMMIT, "codex/miami-specs-5a").replace(
+        e["sources"] = src + [packet_url().replace(frame.PACKET_COMMIT, "codex/miami-specs-5a").replace(
             "docs/miami-recreation/data", "docs/miami-recreation")]
         e["civicBuildingId"] = main_id
         if part:
@@ -905,6 +905,10 @@ def merge(doc: dict) -> dict:
 
             supplement = json.loads(sb.OUT_FILE.read_text("utf-8"))
             sb._fill(row, next(s for s in supplement["rows"] if s["key"] == row["key"]))
+        if "facade" in old:
+            from landmark_photos import civic_photos
+
+            row["photos"] = old["photos"] if old["facade"] else civic_photos(row, doc)
         # #1515's naming rule is derived from the row: recompute it, so a re-import keeps every row's `nameRule`.
         from name_rules import name_rule
 

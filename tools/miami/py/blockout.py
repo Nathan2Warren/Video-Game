@@ -482,6 +482,10 @@ def main(check: bool = False) -> int:
     # Roof windows: building id -> [(part id or None for the tallest prism, roof m)].
     windows = {}
     for it in marks:
+        # A footprint P90 copied for the landmark register is not a separate roof
+        # window. Applying it to a part would change the silhouette of a complex.
+        if it.get("roofSource") == "lidar-2021 (footprint)":
+            continue
         if it.get("measuredRoofM") is not None and it.get("buildingId"):
             windows.setdefault(it["buildingId"], []).append((it.get("partId"), float(it["measuredRoofM"])))
     parts_of = {}

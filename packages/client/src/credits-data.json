@@ -3750,7 +3750,7 @@
     },
     {
      "title": "Landmark facts (heights, years, styles, status) and the research packet's own tables (facades, massing, night looks, construction stages, transit stations and the photo register)",
-     "author": "Public sources named per row in the files; photo references are research links only, never bundled, with author, licence and attribution kept per photo in `photo-credits.json`",
+     "author": "Public sources named per row in the files. Wikimedia Commons references are links only. See `landmarks.json` for each file’s author, licence and attribution and `photo-credits.json` for the wider research register",
      "license": "Facts, not copyrightable",
      "url": "https://github.com/BigOleHealz/Video-Game/tree/main/docs/miami-recreation",
      "files": [

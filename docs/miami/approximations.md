@@ -1778,7 +1778,7 @@ No existing height differs from its corresponding packet field by more than 0.5 
 
 #### Facade controls and building roofs
 
-Standing landmarks in this register whose selected height differs from the footprint roof by more than 0.5 m. A roof sample may fall on a tower within a larger footprint. Architectural tops stay separate.
+Landmarks whose selected height differs from the footprint roof by more than 0.5 m. A roof sample may fall on a tower within a larger footprint. Architectural tops stay separate.
 
 | Landmark | Footprint | Footprint roof (m) | Control (m) | Reason |
 | --- | --- | ---: | ---: | --- |
@@ -1786,7 +1786,11 @@ Standing landmarks in this register whose selected height differs from the footp
 | brickell-city-centre-reach | bk-w813418718 | 156.12 | 158.36 | landmark LiDAR roof |
 | brickell-city-centre-rise | bk-w813418718 | 156.12 | 158.28 | landmark LiDAR roof |
 | four-seasons | bk-w933174532 | 224.62 | 236.735 | landmark LiDAR roof |
+| frost-science | dt-w1381279639 | 24.88 | 31.07 | landmark LiDAR roof |
 | jade-at-brickell-bay | bk-w300492232 | 153.31 | 147.16 | landmark LiDAR roof |
+| miami-dade-county-courthouse | dt-w294683600 | 89.45 | 87.5 | landmark LiDAR roof |
+| perez-art-museum | dt-w1381279639 | 24.88 | 21.0 | landmark LiDAR roof |
+| santander-tower | bk-w671949120 | 54.96 | 233.17 | post-2021 top, omitted project on earlier footprint |
 | vizcayne-north-tower | dt-w1105389913 | 159.0 | 165.16 | landmark LiDAR roof |
 | vizcayne-south-tower | dt-w1105389913 | 159.0 | 164.95 | landmark LiDAR roof |
 
@@ -1801,6 +1805,47 @@ The table retains the existing art choices. For undecided proposals the default 
 | legacy-hotels-and-residences | undecided | omit | omit |
 | lofty-brickell | undecided | omit | omit |
 | santander-tower | undecided | existing | omit |
+
+#### Footprints at or above 150 m without a primary landmark
+
+Checked both roofM and roofTopM in buildings.json. The measured heights are NOAA 2021 LiDAR. OSM heights are estimates. Each link identifies the footprint.
+
+| Footprint | Roof (m) | Top (m) | Source | Explanation |
+| --- | ---: | ---: | --- | --- |
+| [bk-w1552890381](https://www.openstreetmap.org/way/1552890381) | 188.0 |  | osm-height | Citadel HQ. OSM estimate only. [Construction resumed in October 2026](https://www.bisnow.com/news/national/construction-development/after-rig-collapse-citadel-hq-project-resumes-with-safety-protocol-update). No measured finished roof. Appearance unresolved, keep the existing massing. |
+| [bk-w300220079](https://www.openstreetmap.org/way/300220079) | 43.63 | 170.11 | lidar-2021 | Podium of icon-brickell-viceroy. The landmark now points to the shaft bk-w296968437. |
+| [bk-w300486578](https://www.openstreetmap.org/way/300486578) | 153.95 |  | lidar-2021 | Brickell World Plaza. Named in OSM, outside the 118 facade keys. Retain the measured massing. |
+| [bk-w300486581](https://www.openstreetmap.org/way/300486581) | 40.31 | 154.28 | lidar-2021 | Podium next to Brickell World Plaza. Its towerIds names bk-w300486578, not a second tower. |
+| [dt-w468023529](https://www.openstreetmap.org/way/468023529) | 161.29 |  | lidar-2021 | Unnamed in the footprint data. Identity unresolved. Retain the measured massing. |
+| [ot-w468023505](https://www.openstreetmap.org/way/468023505) | 157.06 | 163.76 | lidar-2021 | Quantum on the Bay. Outer district, outside the facade register. Retain both LiDAR levels. |
+| [ot-w927927331](https://www.openstreetmap.org/way/927927331) | 161.82 |  | lidar-2021 | Aria on the Bay. Outer district, outside the facade register. Retain the measured massing. |
+
+#### Landmark photo evidence
+
+This is the original v3 inventory. [Current photo coverage](photo-coverage.md) tracks later candidates separately for #1345. North Squared needs no photo. The civic selection uses civic.json and excludes ortho tiles. The 5b credits and the later subject audits supersede the earlier assumptions. Night looks come from appearance.json (7b).
+
+All 159 packet links matched the 5b attribution register and the Commons file licences on 2026-12-17. Eight files specify explicit attribution. Author labels that say assumed remain unresolved. Finished is an estimate from the capture year and available evidence. A view label alone does not establish daylight or completion. The three missing v3 years stay unknown here, including Delano and Marlin where the later register supplies candidate years.
+
+First-packet South Beach links dropped for lack of a matching v3 row
+
+None.
+
+**No v3 photo (40)** `1428-brickell`, `avant-at-met-square`, `baccarat`, `deco-welcome-center`, `downtown-5th-east-tower`, `downtown-5th-west-tower`, `downtown-6th`, `e11even-beyond`, `e11even-hotel`, `espanola-way`, `fillmore`, `hispaniola`, `legacy-hotels-and-residences`, `lifeguard-10th`, `lifeguard-12th`, `lifeguard-13th`, `lifeguard-14th`, `lifeguard-15th`, `lifeguard-17th`, `lifeguard-5th`, `lifeguard-6th`, `lifeguard-lincoln`, `lincoln-theatre`, `lofty-brickell`, `majestic`, `mercedes-benz-places`, `miami-beach-post-office`, `miami-river-phase-1`, `miami-world-towers-1`, `netherland`, `okan-tower`, `parkline-south`, `pelican`, `sagamore`, `santander-tower`, `shelborne`, `tiffany`, `una-residences`, `waldorf-towers`, `wolfsonian`
+
+**No packet front label (98)** `1010-brickell`, `1428-brickell`, `1450-brickell`, `50-biscayne`, `830-brickell`, `900-biscayne-bay`, `aston-martin-residences`, `avalon`, `avant-at-met-square`, `avenue-brickell-tower`, `baccarat`, `beacon`, `bezel-at-miami-worldcenter`, `brickell-city-centre`, `brickell-city-centre-east`, `brickell-city-centre-north-squared`, `brickell-city-centre-reach`, `brickell-city-centre-rise`, `brickell-flatiron`, `brickell-heights-north-tower`, `brickell-heights-south-tower`, `brickellhouse`, `cardozo`, `casa-casuarina`, `cipriani`, `colony`, `crescent`, `deco-welcome-center`, `downtown-1st`, `downtown-5th-east-tower`, `downtown-5th-west-tower`, `downtown-6th`, `e11even-beyond`, `e11even-hotel`, `echo-brickell`, `elser-hotel-and-residences`, `epic-residences`, `espanola-way`, `essex-house`, `fillmore`, `freedom-tower`, `hispaniola`, `icon-brickell-north-tower`, `icon-brickell-south-tower`, `icon-brickell-viceroy`, `infinity-at-brickell`, `ivy`, `legacy-hotels-and-residences`, `lifeguard-10th`, `lifeguard-12th`, `lifeguard-13th`, `lifeguard-14th`, `lifeguard-15th`, `lifeguard-17th`, `lifeguard-5th`, `lifeguard-6th`, `lifeguard-8th`, `lifeguard-lincoln`, `lincoln-theatre`, `lofty-brickell`, `majestic`, `marina-blue`, `marquis`, `mercedes-benz-places`, `met-2-marriott-marquis`, `miami-beach-post-office`, `miami-river-phase-1`, `miami-tower`, `miami-world-towers-1`, `mint-at-riverfront`, `netherland`, `ocean-rescue-hq`, `okan-tower`, `one-thousand-museum`, `panorama-tower`, `paramount-worldcenter`, `parkline-south`, `pelican`, `plaza-on-brickell-tower-i`, `plaza-on-brickell-tower-ii`, `sagamore`, `santa-maria`, `santander-tower`, `shelborne`, `sls-brickell`, `sls-lux-brickell`, `solitair-brickell`, `stephen-p-clark-center`, `ten-museum-park`, `tiffany`, `una-residences`, `vizcayne-north-tower`, `vizcayne-south-tower`, `waldorf-astoria`, `waldorf-towers`, `wind`, `winter-haven`, `wolfsonian`
+
+**No packet night label (109)** `1010-brickell`, `1428-brickell`, `1450-brickell`, `50-biscayne`, `830-brickell`, `900-biscayne-bay`, `aston-martin-residences`, `avalon`, `avant-at-met-square`, `avenue-brickell-tower`, `baccarat`, `bezel-at-miami-worldcenter`, `brickell-city-centre`, `brickell-city-centre-east`, `brickell-city-centre-north-squared`, `brickell-city-centre-reach`, `brickell-city-centre-rise`, `brickell-flatiron`, `brickell-heights-north-tower`, `brickell-heights-south-tower`, `brickellhouse`, `cardozo`, `carlyle`, `cipriani`, `clevelander`, `colony`, `congress`, `deco-welcome-center`, `delano`, `downtown-1st`, `downtown-5th-east-tower`, `downtown-5th-west-tower`, `downtown-6th`, `e11even-beyond`, `e11even-hotel`, `echo-brickell`, `edison`, `elser-hotel-and-residences`, `epic-residences`, `espanola-way`, `essex-house`, `fillmore`, `four-seasons`, `freedom-tower`, `hispaniola`, `icon-brickell-north-tower`, `icon-brickell-south-tower`, `icon-brickell-viceroy`, `ivy`, `jade-at-brickell-bay`, `kent`, `legacy-hotels-and-residences`, `leslie`, `lifeguard-10th`, `lifeguard-12th`, `lifeguard-13th`, `lifeguard-14th`, `lifeguard-15th`, `lifeguard-17th`, `lifeguard-5th`, `lifeguard-6th`, `lifeguard-8th`, `lifeguard-lincoln`, `lincoln-theatre`, `lofty-brickell`, `majestic`, `marina-blue`, `marlin`, `marquis`, `mercedes-benz-places`, `met-2-marriott-marquis`, `miami-beach-post-office`, `miami-river-phase-1`, `miami-world-towers-1`, `mint-at-riverfront`, `natiivo`, `national`, `netherland`, `ocean-rescue-hq`, `okan-tower`, `one-thousand-museum`, `paramount-worldcenter`, `park-central`, `parkline-south`, `pelican`, `plaza-on-brickell-tower-i`, `plaza-on-brickell-tower-ii`, `raleigh`, `sagamore`, `santa-maria`, `santander-tower`, `shelborne`, `sls-brickell`, `sls-lux-brickell`, `solitair-brickell`, `southeast-financial-center`, `stephen-p-clark-center`, `ten-museum-park`, `tides`, `tiffany`, `una-residences`, `vizcayne-north-tower`, `vizcayne-south-tower`, `waldorf-astoria`, `waldorf-towers`, `webster`, `wells-fargo-center`, `wind`, `wolfsonian`
+
+Title estimates and rejected subjects are listed below. A rejected row is retained only for audit. Comparison views must also check each row’s flags for context, lighting and historical limitations.
+
+| Landmark | File | Review |
+| --- | --- | --- |
+| avenue-brickell-tower | Avenue_(Miami)_west_tower.jpg | excluded: subject-mismatch |
+| kent | Miami_Beach_-_Kent_Hotel_02.jpg | excluded: not-a-photo |
+| lifeguard-8th | 20130820_Miami_Beach_3373_lifeguard_stand_(8th_Street).jpg | street estimated from title |
+| national | Miami_Beach_-_National_Hotel_02.jpg | excluded: not-a-photo |
+| ocean-rescue-hq | Miamibeachrescue.jpg | excluded: subject-mismatch |
+| sls-lux-brickell | Brickell_neighborhood_skyline_(60062p).jpg | skyline estimated from title |
 
 <!-- /facades-1332 -->
 

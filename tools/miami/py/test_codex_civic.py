@@ -36,6 +36,7 @@ class CivicMergeTest(unittest.TestCase):
                     for key, row in rows.items():
                         if row.get("siteSource") == "osm-outline":
                             self.assertEqual(merged[key]["site"], row["site"], key)
+                        self.assertEqual(merged[key]["photos"], row["photos"], key)
                     self.assertIsNone(merged[hall["key"]]["facade"])
                     self.assertIsNone(merged[hall["key"]]["appearanceProposal"])
                     self.assertEqual(merged[hall["key"]]["measuredRoofM"], 17.13)

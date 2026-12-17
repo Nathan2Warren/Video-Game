@@ -26,9 +26,11 @@ import json
 import re
 import sys
 
-import frame
 
-PACKET_URL = f"https://github.com/BigOleHealz/Video-Game/tree/{frame.PACKET_COMMIT}/{frame.PACKET_DIR}"
+def packet_url():
+    import frame
+    return f"https://github.com/BigOleHealz/Video-Game/tree/{frame.PACKET_COMMIT}/{frame.PACKET_DIR}"
+
 
 # Deco District table (docs/PLAN.md, Slice 3): packet name -> parody. Decided; carried over exactly.
 DECO_NAMES = {
@@ -259,7 +261,34 @@ def apply_vizcayne(items, parts):
                    locatedBy=f"OSM shaft {part_id} centroid", measuredRoofM=part["roofM"], measuredRoofYear=2021)
 
 
+# The original site point falls on the street podium. Keep the artist's podium
+# attachment in buildings.json and locate the landmark itself on its named shaft.
+SHAFTS = {
+    "icon-brickell-viceroy": ("bk-w296968437", "bk-w300220079"),
+    "plaza-on-brickell-tower-ii": ("bk-w300211767", "bk-w300211768"),
+}
+
+
+def apply_footprints(items, buildings):
+    """Final pass in packet-local metres, after the handoff's roof-window measurements."""
+    for item in items:
+        key = item["key"]
+        if key in SHAFTS:
+            shaft, podium = SHAFTS[key]
+            if item["buildingId"] not in (podium, shaft) or buildings[podium].get("landmark") != key:
+                raise ValueError(f"Recheck shaft and podium for {key}")
+            b = buildings[shaft]
+            item.update(buildingId=shaft, podiumIds=[podium], site=list(b["owner"]),
+                        siteSource="osm-footprint", locatedBy=f"OSM shaft '{b['name']}' above podium {podium}")
+        b = buildings.get(item.get("buildingId"))
+        if b and b["roofSource"] == "lidar-2021" and (item["measuredRoofM"] is None or
+                                                       item.get("roofSource") == "lidar-2021 (footprint)"):
+            item.update(measuredRoofM=b["roofM"], measuredRoofYear=2021, roofSource="lidar-2021 (footprint)")
+
+
 def main() -> int:
+    import frame
+    PACKET_URL = packet_url()
     if sys.argv[1:] == ["--vizcayne"]:
         path = frame.OUT / "landmarks.json"
         doc = json.loads(path.read_text("utf-8"))

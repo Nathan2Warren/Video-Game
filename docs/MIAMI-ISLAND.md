@@ -242,7 +242,9 @@ Use the [placement checks](miami/approximations.md#placement-checks-islandsrequi
 
 To verify the footprint counts against `island-building-coverage.csv`, run `python3 tools/miami/py/islands.py --check` from the repository root. The [Miami tests](../tools/miami/src/) check source rights, placement and roof coverage.
 
-**Landmark checks (#1332).** The handoff-2 join matches 118 facade rows and checks all 159 photo references against their landmark keys. MI6–MI10 can use the facade fields for planning. Keep using `photo-register.json` and `photo-credits.json` for comparison links and attribution. A matched key alone does not verify a photo’s viewpoint or construction stage.
+**Landmark checks (#1332).** MI6–MI10 can now read 118 facade records and the 159 linked v3 references directly from `landmarks.json`. The join checks attribution against [handoff 5b](https://github.com/BigOleHealz/Video-Game/blob/617f71e282fa1a661328e01227fe9a432a1b8db2/docs/miami-recreation/handoff-5b/photos/photo-attribution-v3.csv) and preserves the existing civic selection. Use only `usable` rows, read their flags, and check stage and lighting separately. A finished stage alone cannot confirm a daylight view. [The register](miami/approximations.md#landmark-photo-evidence) lists exclusions, missing views and estimates. [Later candidates](miami/photo-coverage.md) stay with #1345.
+
+Generate the links-only [contact sheet](../tools/miami/py/facade_sheet.py) with `python3 tools/miami/py/facade_sheet.py /mnt/project-files/miami-island/data/d1a-facades/index.html` or supply a local HTML path. Refresh the join and height reports with `python3 tools/miami/py/facades.py`. Use `--check` to detect stale output. Neither step fetches photos.
 
 ## 9. What this supersedes
 

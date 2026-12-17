@@ -434,7 +434,7 @@ def main(argv=None):
         for sh in lm.get("shafts") or []:
             if sh.get("site"):
                 sh["site"] = [round(v, 2) for v in sh["site"]]
-    facades.apply(ship)
+    facades.apply(ship, {b["id"]: b for b in local["items"]})
     write(OUT / "landmarks.json", ship, pretty=True)
     meta = {
         "generated": now,

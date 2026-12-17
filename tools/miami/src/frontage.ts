@@ -94,7 +94,7 @@ const round = (v: number, d = 2) => Math.round(v * 10 ** d) / 10 ** d;
 /** The streetscape the generic records are styled from (Commons; links only, docs/miami/facades.md). */
 const STREETSCAPE = ['https://commons.wikimedia.org/wiki/File:Miami_Beach_-_Ocean_Drive_(2023).jpg', 'https://commons.wikimedia.org/wiki/File:Miami_Beach_-_Lummus_Park_and_hotels.jpg'];
 
-interface Landmark { key: string; photos?: (string | { url?: string })[]; buildingId?: string; gameName?: string; kind?: string; facade?: { coloursHex?: string[] | null; floors?: number | null; floorToFloorM?: number | null } | null }
+interface Landmark { key: string; photos?: (string | { url?: string; usable: boolean })[]; buildingId?: string; gameName?: string; kind?: string; facade?: { coloursHex?: string[] | null; floors?: number | null; floorToFloorM?: number | null } | null }
 
 /** Ocean Drive's centreline, south to north, as one polyline (streets.json segments named Ocean Drive). */
 function oceanDrive(): Pt[] {
@@ -303,7 +303,7 @@ export function frontageRecord(b: MiamiBuilding, landmark: Landmark | undefined,
     // triangles within Low's budget (every window is relief: reveals, sill, frame).
     defaultFace: { windows: 'none' },
     provenance: { roof: 'measured', footprint: 'measured', floors: landmark?.facade?.floors ? 'published' : 'estimated', colours: hex.length ? 'published' : 'estimated', features: 'estimated' },
-    refs: { photos: [...new Set([...(landmark?.photos ?? []).map((ph) => (typeof ph === 'string' ? ph : ph.url)).filter((u): u is string => !!u && u.includes('commons.wikimedia.org/wiki/File:')), ...STREETSCAPE])], notes: `${GENERATED} (generic Ocean Drive frontage, seeded by footprint id): replace with a photo-first record (MI6).` },
+    refs: { photos: [...new Set([...(landmark?.photos ?? []).filter((ph) => typeof ph === 'string' || ph.usable).map((ph) => (typeof ph === 'string' ? ph : ph.url)).filter((u): u is string => !!u && u.includes('commons.wikimedia.org/wiki/File:')), ...STREETSCAPE])], notes: `${GENERATED} (generic Ocean Drive frontage, seeded by footprint id): replace with a photo-first record (MI6).` },
   };
 }
 

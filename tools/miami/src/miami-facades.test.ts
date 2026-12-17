@@ -83,11 +83,86 @@ describe('Miami handoff-2 facade records (#1332)', () => {
     }
   });
 
+  it('preserves licensed Commons credits, audit exclusions and all 159 packet rows', () => {
+    const packet = items.flatMap((l) => l.facade ? l.photos.map(() => l.key) : []);
+    expect(packet.sort()).toEqual(keys('landmark-photos-v3.csv').sort());
+    const photos = items.flatMap((l) => l.facade ? l.photos : []);
+    expect(photos.filter((p) => !p.usable)).toHaveLength(4);
+    expect(photos.filter((p) => p.attributionBasis === 'commons')).toHaveLength(8);
+    expect(photos.filter((p) => p.viewBasis === 'estimated-from-title')).toHaveLength(2);
+    expect(photos.filter((p) => p.view === 'unlabelled')).toHaveLength(93);
+    for (const p of items.flatMap((l) => l.photos)) {
+      expect(p.url).toMatch(/^https:\/\/commons\.wikimedia\.org\/wiki\/File:[^?#\s]+$/);
+      expect(p.licence, p.url).toMatch(/^(CC0|Public domain|CC BY(-SA)? (1\.0|2\.0|2\.5|3\.0|4\.0))$/);
+      if (p.licence !== 'Public domain') expect(p.licenceUrl, p.url).toMatch(/^https:\/\/creativecommons\.org\//);
+      expect(p.artist.trim(), p.url).toBeTruthy();
+      expect(p.attribution.trim(), p.url).toBeTruthy();
+      expect(p.view && p.stage && p.stageBasis, p.url).toBeTruthy();
+      if (p.flags.includes('subject-mismatch') || p.flags.includes('not-a-photo')) expect(p.usable).toBe(false);
+    }
+  });
+
+  it('distinguishes dates, construction, renovation and dusk from ordinary finished views', () => {
+    const photos = items.flatMap((l) => l.facade ? l.photos : []);
+    const undated = photos.filter((p) => p.year === null);
+    expect(undated.map((p) => p.url.split('File:')[1]).sort()).toEqual([
+      'Delano_Hotel_-_Miami.JPG', 'Jade-at-Brickell-Bay.jpg', 'Marlin_Hotel_Art_Deco.jpg',
+    ]);
+    for (const p of undated) expect(p.stage).toBe('unknown');
+    for (const k of ['cipriani', 'waldorf-astoria', 'aston-martin-residences']) {
+      expect(records.get(k)!.photos.map((p) => p.stage)).toContain('construction');
+    }
+    expect(records.get('delano')!.photos.find((p) => p.view === 'front')!.stage).toBe('construction');
+    expect(records.get('infinity-at-brickell')!.photos.find((p) => p.view === 'night')).toMatchObject({
+      stage: 'dusk', attribution: 'Jedi94 at English Wikipedia', flags: ['view-mismatch'],
+    });
+    for (const l of items) {
+      if (l.appearance) expect(l.status2026).not.toBe(l.appearance);
+      if (l.kind === 'tower' && l.status2026 !== 'completed') expect(l.yearBuilt).toBeNull();
+      for (const p of l.photos) {
+        if (p.usable && p.year && l.yearBuilt && p.year < l.yearBuilt) expect(p.stage, l.key).toBe('construction');
+      }
+    }
+  });
+
+  it('links named shafts separately from podiums and accounts for every roof at or above 150 m', () => {
+    const buildings = loadBuildings().items;
+    const byId = new Map(buildings.map((b) => [b.id, b]));
+    expect(records.get('icon-brickell-viceroy')).toMatchObject({
+      buildingId: 'bk-w296968437', podiumIds: ['bk-w300220079'], measuredRoofM: 165.39,
+    });
+    expect(records.get('plaza-on-brickell-tower-ii')).toMatchObject({
+      buildingId: 'bk-w300211767', podiumIds: ['bk-w300211768'], measuredRoofM: 138.48,
+    });
+    for (const l of items) {
+      const b = byId.get(l.buildingId!);
+      if (b?.roofSource === 'lidar-2021') expect(l.measuredRoofM, l.key).toBeGreaterThan(0);
+      if (l.roofSource === 'lidar-2021 (footprint)') {
+        expect(b, l.key).toMatchObject({ roofSource: 'lidar-2021', roofM: l.measuredRoofM });
+        expect(l.measuredRoofYear).toBe(2021);
+      }
+    }
+    const primary = new Set(items.map((l) => l.buildingId));
+    const tall = buildings.filter((b) => !primary.has(b.id) && Math.max(b.roofM, b.roofTopM ?? 0) >= 150);
+    const lines = register.split('\n').filter((line) => line.startsWith('| [') && line.includes('openstreetmap.org/'));
+    expect(lines).toHaveLength(tall.length);
+    for (const b of tall) {
+      const line = lines.find((s) => s.startsWith('| [' + b.id + ']'));
+      expect(line, b.id).toBeDefined();
+      const [, , roof, top, source, reason] = line!.split('|').map((s) => s.trim());
+      expect(Number(roof), b.id).toBe(b.roofM);
+      expect(top ? Number(top) : undefined, b.id).toBe(b.roofTopM);
+      expect(source, b.id).toBe(b.roofSource);
+      expect(reason, b.id).toBeTruthy();
+    }
+  });
+
   it('excludes category placeholders and never uses photo URLs to support dimensions', () => {
     expect(joined.filter((f) => f.visualBasis === 'placeholder')).toHaveLength(27);
     expect(records.get('majestic')!.facade?.visualBasis).toBe('placeholder');
     for (const l of items) {
       expect(JSON.stringify(l), l.key).not.toMatch(/\/wiki\/Category:/i);
+      expect(l.roofSource ?? '', l.key).not.toMatch(/commons\.wikimedia/i);
       const f = l.facade;
       if (!f) continue;
       for (const url of [...f.floorsSource ?? [], ...f.roofReferenceSource ?? [], ...f.sources ?? []]) {

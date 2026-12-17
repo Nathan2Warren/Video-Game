@@ -3,7 +3,7 @@
     python3 tools/miami/py/facades.py [--check]
 
 No network or MI0 caches needed. build.py also runs the join after matching footprints.
-The photo register and credits retain ownership of photo metadata.
+The photo register supplies later subject audits. The v3 CSV pair defines the packet scope.
 """
 from __future__ import annotations
 
@@ -12,6 +12,9 @@ import csv
 import json
 from collections import Counter
 from pathlib import Path
+
+import landmark_photos
+from landmarks import apply_footprints
 
 ROOT = Path(__file__).resolve().parents[3]
 DATA = ROOT / "assets/miami"
@@ -67,7 +70,7 @@ def parse(r):
     }
 
 
-def apply(doc):
+def apply(doc, buildings=None):
     """Patch just the facade fields. A newer observation or an existing art decision wins."""
     records = rows(FACADES)
     by_key = {r["landmark_id"]: r for r in records}
@@ -76,7 +79,8 @@ def apply(doc):
         raise ValueError("Duplicate facade or landmark key")
     if missing := by_key.keys() - keys:
         raise ValueError(f"Unmatched facade keys: {sorted(missing)}")
-    photos = Counter(p["landmark_id"] for p in rows(PHOTOS))
+    photo_rows = rows(PHOTOS)
+    photos = Counter(p["landmark_id"] for p in photo_rows)
     expected = {k: int(r["photo_count"]) for k, r in by_key.items()}
     if photos.keys() - expected.keys() or any(photos[k] != n for k, n in expected.items()):
         raise ValueError("The handoff-2 photo ids or counts disagree with the facade register")
@@ -101,6 +105,89 @@ def apply(doc):
                 if field == "measuredRoofM":
                     item["measuredRoofYear"] = 2021
                     item["roofSource"] = "lidar-2021 (handoff-2)"
+
+    doc["meta"]["sources"]["photos"] = (
+        f"{PHOTOS.relative_to(ROOT)} @ {PIN}. Credits from handoff-5b/photos/photo-attribution-v3.csv "
+        f"@ {landmark_photos.ATTRIBUTION_PIN} and civic.json. Subject flags from photo-register.json.")
+    landmark_photos.apply(doc, photo_rows, DATA)
+    apply_footprints(doc["items"], buildings if buildings is not None else load_buildings())
+
+
+def load_buildings():
+    return {b["id"]: b for b in json.loads((DATA / "buildings.json").read_text("utf-8"))["items"]}
+
+
+# Review a new unmatched high roof before it enters the register. These are
+# explanations of current OSM features, not proposed new landmark records.
+TALL = {
+    "bk-w300486578": "Brickell World Plaza. Named in OSM, outside the 118 facade keys. Retain the measured massing.",
+    "bk-w300486581": "Podium next to Brickell World Plaza. Its towerIds names bk-w300486578, not a second tower.",
+    "bk-w1552890381": "Citadel HQ. OSM estimate only. [Construction resumed in October 2026]"
+                      "(https://www.bisnow.com/news/national/construction-development/"
+                      "after-rig-collapse-citadel-hq-project-resumes-with-safety-protocol-update). "
+                      "No measured finished roof. Appearance unresolved, keep the existing massing.",
+    "ot-w468023505": "Quantum on the Bay. Outer district, outside the facade register. Retain both LiDAR levels.",
+    "ot-w927927331": "Aria on the Bay. Outer district, outside the facade register. Retain the measured massing.",
+    "dt-w468023529": "Unnamed in the footprint data. Identity unresolved. Retain the measured massing.",
+}
+
+
+def tall_footprints(items, buildings):
+    primary = {row.get("buildingId") for row in items}
+    podiums = {pid: row for row in items for pid in row.get("podiumIds", [])}
+    lines = ["#### Footprints at or above 150 m without a primary landmark", "",
+             "Checked both roofM and roofTopM in buildings.json. The measured heights are NOAA 2021 LiDAR. "
+             "OSM heights are estimates. Each link identifies the footprint.", "",
+             "| Footprint | Roof (m) | Top (m) | Source | Explanation |", "| --- | ---: | ---: | --- | --- |"]
+    for bid, b in sorted(buildings.items()):
+        if bid in primary or max(b["roofM"], b.get("roofTopM") or 0) < 150:
+            continue
+        note = TALL.get(bid)
+        if bid in podiums:
+            row = podiums[bid]
+            note = f"Podium of {row['key']}. The landmark now points to the shaft {row['buildingId']}."
+        if not note:
+            raise ValueError(f"Unexplained tall footprint: {bid}")
+        kind = {"w": "way", "r": "relation"}[b["osm"][0]]
+        url = f"https://www.openstreetmap.org/{kind}/{b['osm'][1:]}"
+        lines.append(f"| [{bid}]({url}) | {b['roofM']} | {b.get('roofTopM', '')} | {b['roofSource']} | {note} |")
+    return [*lines, ""]
+
+
+def photo_coverage(items):
+    def keys(rows):
+        return ", ".join(f"`{row['key']}`" for row in rows) or "None"
+
+    legacy = {r["name"]: r["photo_urls"].split("|") for r in rows(HANDOFF.parents[1] / "data/landmarks-southbeach.csv")}
+    dropped = [f"- {i['key']} — {url}" for i in items for url in legacy.get(i["realName"], [])
+               if url and url not in {p["url"] for p in i["photos"]}]
+    # Omitted projects other than North Squared are still part of the research list.
+    missing = [i for i in items if not i["photos"] and i["key"] != "brickell-city-centre-north-squared"]
+    lines = ["#### Landmark photo evidence", "",
+             "This is the original v3 inventory. [Current photo coverage](photo-coverage.md) tracks later "
+             "candidates separately for #1345. North Squared needs no photo. The civic selection uses civic.json "
+             "and excludes ortho tiles. The 5b credits and the later subject audits supersede the earlier "
+             "assumptions. Night looks come from appearance.json (7b).", "",
+             "All 159 packet links matched the 5b attribution register and the Commons file licences on "
+             "2026-12-17. Eight files specify explicit attribution. Author labels that say assumed remain "
+             "unresolved. Finished is an estimate from the capture year and available evidence. A view label "
+             "alone does not establish daylight or completion. The three missing v3 years stay unknown "
+             "here, including Delano and Marlin where the later register supplies candidate years.", "",
+             "First-packet South Beach links dropped for lack of a matching v3 row", "", *(dropped or ["None."]), "",
+             f"**No v3 photo ({len(missing)})** {keys(missing)}", ""]
+    for view in ("front", "night"):
+        absent = [i for i in items if not any(p["view"] == view and p["viewBasis"] in ("published", "estimated")
+                                              for p in i["photos"])]
+        lines += [f"**No packet {view} label ({len(absent)})** {keys(absent)}", ""]
+    lines += ["Title estimates and rejected subjects are listed below. A rejected row is retained only for audit. "
+              "Comparison views must also check each row’s flags for context, lighting and historical limitations.",
+              "", "| Landmark | File | Review |", "| --- | --- | --- |"]
+    for item in items:
+        for p in item["photos"]:
+            if not p["usable"] or p["viewBasis"] == "estimated-from-title":
+                reason = "excluded: " + ", ".join(p["flags"]) if not p["usable"] else p["view"] + " estimated from title"
+                lines.append(f"| {item['key']} | {p['url'].split('File:')[1]} | {reason} |")
+    return [*lines, ""]
 
 
 def register(doc, buildings, old):
@@ -136,31 +223,36 @@ def register(doc, buildings, old):
                 proposed = "existing" if b and b["roofSource"] == "lidar-2021" else "omit"
             if proposal == "undecided" or proposed != item["appearance"]:
                 choices.append(f"| {key} | {proposal} | {proposed} | {item['appearance']} |")
-        if not b or item["appearance"] in ("omit", "cleared-lot"):
+
+    for item in sorted(doc["items"], key=lambda x: x["key"]):
+        b = buildings.get(item.get("buildingId"))
+        if not b:
             continue
-        after = (item.get("yearBuilt") or 0) > 2021 or item["status2026"] in ("under_construction", "structurally_topped_out")
+        after = ((item.get("yearBuilt") or 0) > 2021 or b["roofSource"] in ("published", "planned")
+                 or item["status2026"] in ("under_construction", "structurally_topped_out"))
         measured = item.get("measuredRoofM")
-        if measured is None and b["roofSource"] == "lidar-2021":
-            measured = b["roofM"]
         top = item.get("publishedHeightM") or item.get("plannedHeightM")
         use_top = top is not None and (after or measured is None)
         chosen = top if use_top else measured
         if chosen is not None and abs(chosen - b["roofM"]) > .5:
             why = ("post-2021 top" if after else "no measured roof") if use_top else "landmark LiDAR roof"
-            differences.append(f"| {key} | {b['id']} | {b['roofM']} | {chosen} | {why} |")
+            if item["appearance"] == "omit":
+                why += ", omitted project on earlier footprint"
+            differences.append(f"| {item['key']} | {b['id']} | {b['roofM']} | {chosen} | {why} |")
 
     lines += ["", "#### Facade height conflicts", ""]
     lines += (["| Landmark | Field | Retained (m) | Packet (m) |", "| --- | --- | ---: | ---: |", *conflicts]
               if conflicts else ["No existing height differs from its corresponding packet field by more than 0.5 m."])
     lines += ["", "#### Facade controls and building roofs", "",
-              "Standing landmarks in this register whose selected height differs from the footprint roof by more "
+              "Landmarks whose selected height differs from the footprint roof by more "
               "than 0.5 m. A roof sample may fall on a tower within a larger footprint. Architectural tops stay separate.", "",
               "| Landmark | Footprint | Footprint roof (m) | Control (m) | Reason |",
               "| --- | --- | ---: | ---: | --- |", *differences, "",
               "#### Appearance proposals for review", "",
               "The table retains the existing art choices. For undecided proposals the default depends on whether "
               "the footprint has a 2021 LiDAR roof. That roof may belong to an earlier building.", "",
-              "| Landmark | Proposal | Default | Retained |", "| --- | --- | --- | --- |", *choices, "", END]
+              "| Landmark | Proposal | Default | Retained |", "| --- | --- | --- | --- |", *choices, "",
+              *tall_footprints(doc["items"], buildings), *photo_coverage(items), END]
     section = "\n".join(lines)
     if START in old:
         return old[:old.index(START)] + section + old[old.index(END) + len(END):]
@@ -172,9 +264,9 @@ def register(doc, buildings, old):
 
 def main(check):
     doc = json.loads(LANDMARKS.read_text("utf-8"))
-    apply(doc)
-    buildings = json.loads((DATA / "buildings.json").read_text("utf-8"))
-    report = register(doc, {b["id"]: b for b in buildings["items"]}, REGISTER.read_text("utf-8"))
+    buildings = load_buildings()
+    apply(doc, buildings)
+    report = register(doc, buildings, REGISTER.read_text("utf-8"))
     result = json.dumps(doc, indent=1, ensure_ascii=False) + "\n"
     for path, content in [(LANDMARKS, result), (REGISTER, report)]:
         if path.read_text("utf-8") != content:

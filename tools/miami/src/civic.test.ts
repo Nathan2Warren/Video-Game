@@ -228,7 +228,7 @@ describe('civic photo references', () => {
   });
 
   it('lists only Commons file pages on the landmark rows', () => {
-    for (const k of civicKeys) for (const u of lm(k).photos ?? []) expect(u, k).toMatch(/^https:\/\/commons\.wikimedia\.org\/wiki\/File:/);
+    for (const k of civicKeys) for (const { url } of lm(k).photos) expect(url, k).toMatch(/^https:\/\/commons\.wikimedia\.org\/wiki\/File:/);
   });
 });
 

@@ -303,7 +303,7 @@ describe('South Beach additions: rights (#1333)', () => {
     expect(String(sb.meta.sources && (sb.meta.sources as Record<string, string>).footprints)).toMatch(/OpenStreetMap/);
     for (const k of ADDITIONS) {
       for (const u of lm(k).sources) expect(u, k).not.toMatch(/Category:[a-z%0-9_]+$/); // generic view-type labels dropped
-      for (const u of lm(k).photos ?? []) expect(u, k).toMatch(/^https:\/\/commons\.wikimedia\.org\/wiki\/File:/);
+      for (const { url } of lm(k).photos) expect(url, k).toMatch(/^https:\/\/commons\.wikimedia\.org\/wiki\/File:/);
     }
   });
 

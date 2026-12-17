@@ -313,7 +313,11 @@ export function towerEntries(inp: TowerInputs = loadTowerInputs()): TowerEntry[]
   for (const it of inp.landmarks) {
     if (!it.buildingId || (it.kind !== 'tower' && it.kind !== 'complex')) continue;
     if (it.partId) (shaftRows.get(it.buildingId) ?? shaftRows.set(it.buildingId, []).get(it.buildingId)!).push(it);
-    else if (!rowOf.has(it.buildingId) || it.kind === 'complex') rowOf.set(it.buildingId, it);
+    // Ground-floor use, entrance colours and hand-authored podium details belong to
+    // the separate street footprint when the landmark now locates the shaft (#1332).
+    else for (const id of it.podiumIds ?? [it.buildingId]) {
+      if (!rowOf.has(id) || it.kind === 'complex') rowOf.set(id, it);
+    }
   }
   // Buildings a landmark row names as something other than a tower, complex, hotel or apartment block (the Freedom
   // Tower, the courthouse, the duPont Building, a museum or theatre): their own landmark tickets build them, so the
