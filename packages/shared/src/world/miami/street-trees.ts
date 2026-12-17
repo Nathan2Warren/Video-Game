@@ -1,4 +1,4 @@
-import { ferrePalm, ferreLawn } from './ferre-park';
+import { FERRE_CROSSING, ferrePalm, ferreLawn } from './ferre-park';
 import { createRng } from '../../rng';
 import type { MiamiBlockout } from './blockout';
 import { MiamiFurnitureIndex, type MiamiStreetFurnitureTable } from './furniture';
@@ -494,6 +494,7 @@ export function miamiTreePoses(input: MiamiTreeInput): MiamiTree[] {
     wet.at(x, z) < 0;
 
   // Street trees: street by street, each side from its section or the class default.
+  const frostCrossing = miamiToWorld(...FERRE_CROSSING);
   const streets = input.streets.filter((s) => s.points.length >= 2).slice().sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   for (const s of streets) {
     const line = lines.get(s.id)!;
@@ -531,6 +532,9 @@ export function miamiTreePoses(input: MiamiTreeInput): MiamiTree[] {
       const pit = (station: number, setback = MIAMI_TREE_KERB_SETBACK, rowOffset = offset) => {
         if (station < 0 || station >= L) return;
         const q = line.at(station);
+        // The pedestrian street's default planting bands are tiled across the
+        // Frost junction. Leave the nearest 8 m of each approach open (#2022).
+        if (s.osm === 'w484587330' && Math.hypot(q.x - frostCrossing.x, q.z - frostCrossing.z) < 8) return;
         if (!(riverwalkFixtureRow(s, q.x, half) ?? centreDrawn(q.x, q.z))) return;
         const nx = -q.dz * side.sign;
         const nz = q.dx * side.sign;

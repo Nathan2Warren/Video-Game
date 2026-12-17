@@ -4,6 +4,10 @@ import { miamiToWorld } from './frame';
  * share a point at the terrace stair. w318160649 provides both arcs.
  * Widths and planted edges follow the 2023 NOAA orthophoto. */
 type Plan = [number, number];
+// From the foot of the Frost stairs, cross w484587330 and thread the
+// gaps in both mapped palm rows before joining the lawn walk (#2022).
+export const FERRE_CROSSING: Plan = [-5645.6, -1079.2];
+
 export const FERRE_WALKS: { width: number; points: Plan[] }[] = [
   { width: 5.6, points: [
     [-5699.9, -1091.2], [-5688, -1086.5], [-5682, -1084], [-5660, -1080.1], [-5653, -1079.5],
@@ -17,7 +21,7 @@ export const FERRE_WALKS: { width: number; points: Plan[] }[] = [
     [-5655.28, -1049.86], [-5612, -1070.2], [-5558, -1095.4], [-5526, -1110.6], [-5507, -1118.6],
   ] },
   { width: 3.6, points: [[-5507, -1118.6], [-5505.22, -1108.23]] },
-  { width: 3.4, points: [[-5645.6, -1086.95], [-5644.6, -1079.2], [-5634.3, -1059.6]] },
+  { width: 3.4, points: [[-5645.6, -1086.95], FERRE_CROSSING, [-5637.4, -1058.26]] },
   { width: 3.1, points: [
     [-5608.55, -898], [-5588.24, -907.96], [-5572.7, -917.53], [-5548.75, -936.42],
     [-5532.64, -955.35], [-5521.03, -972.49], [-5512.86, -989.2], [-5505.55, -1009.13],

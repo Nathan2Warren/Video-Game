@@ -10,7 +10,7 @@ import { groundPieces } from '@game/shared/miami-ground';
 import { blockoutTiles, MASSING_FOOT, prismCap, prismRings } from '@game/shared/miami-blockout-code';
 import { boxDistance2, groundFieldTouches, isMiamiHero, miamiBaseY, miamiGroundY, MIAMI_GROUND_FIELD, MIAMI_TILE_SLACK, squareIndex, tileKey, TileResidency, type MiamiBlockout, type MiamiGroundField, type TileBox } from '@game/shared';
 import { freedomTower, FREEDOM_TOWER_ID, type FreedomTowerFrame } from './freedom-tower';
-import { ferrePark, isFerrePark } from './ferre-park';
+import { FERRE_PALM_BED, ferrePark, isFerrePark } from './ferre-park';
 import { museumPark, MUSEUM_PARK_PRISM_COUNT } from './museum-park';
 import { pammGardenCards } from './pamm-gardens';
 import type { QualityTier } from '../quality';
@@ -625,6 +625,8 @@ export class MiamiBlockoutView {
     for (const u of uses) {
       if (isFerrePark(d, u)) {
         const { paths, rail } = ferrePark(d, this.field);
+        // Meet the park lawn just below its surface in the same grass draw.
+        this.onGround(grass, FERRE_PALM_BED, GRASS_Y - 0.003, false);
         this.add(paths, this.materials.paving, 'miami-ferre-paths', false);
         this.add(rail, this.materials.massing, 'miami-ferre-park', false);
       }

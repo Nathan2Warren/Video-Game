@@ -15,6 +15,15 @@ export function isFerrePark(d: MiamiBlockout, u: number): boolean {
     Math.abs(d.useXz[v + 2]! - south.x) < 0.1 && Math.abs(d.useXz[v + 3]! - south.z) < 0.1;
 }
 
+// The mapped park boundary ends between the palm rows. Carry the grass
+// under the north row up to the museum walk on both sides of the spur.
+export const FERRE_PALM_BED: Plan[] = ([
+  [-5655.5, -1078.5], [-5630, -1079.5], [-5630, -1066.5], [-5655.5, -1065],
+] as const).map(([x, z]) => {
+  const w = miamiToWorld(x, z);
+  return [w.x, w.z];
+});
+
 /** Mitre both verges about the centre line. Identical corner coordinates
  * on adjacent strips avoid gaps on the curves and the harbour recess. */
 function verge(points: Plan[], offset: number): Plan[] {

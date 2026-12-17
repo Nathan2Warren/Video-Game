@@ -7,6 +7,8 @@ import { miamiGroundY } from '../../../packages/shared/src/world/miami/ground';
 import { makeGroundField } from '../../../packages/shared/src/world/miami/ground-mesh';
 import { decodeGroundTile, groundPackTileKey, type GroundPackMeta, type GroundPackTile } from '../../../packages/shared/src/world/miami/ground-pack';
 import { FERRE_WALKS, FERRE_RAIL, ferreLawn, ferrePalm } from '../../../packages/shared/src/world/miami/ferre-park';
+import { segDistance } from '../../../packages/shared/src/world/miami/street-lights';
+import { MIAMI_TRUNK_RADIUS } from '../../../packages/shared/src/world/miami/street-trees';
 import { MIAMI_DATA_DIR } from './data';
 
 const table = (name: string) => JSON.parse(readFileSync(join(MIAMI_DATA_DIR, name + '.json'), 'utf8'));
@@ -31,6 +33,34 @@ describe('Ferré Park placements (#1475)', () => {
     }
     expect(Math.min(...ranks)).toBeGreaterThan(12);
     expect(south).toBeGreaterThan(75);
+  });
+
+  it('keeps the Frost connector and both turns clear without moving the mapped palms (#2022)', () => {
+    const { trees, meta } = table('street-trees') as { trees: number[][]; meta: { species: string[]; sources_enum: string[] } };
+    const spur = FERRE_WALKS.find(w => w.points[0]![0] === -5645.6 && w.points[0]![1] === -1086.95)!;
+    expect(spur.width).toBeGreaterThanOrEqual(3.4);
+    const crossing = spur.points[1]!, junction = spur.points.at(-1)!;
+    const distance = (x: number, z: number, walk: typeof spur) =>
+      Math.min(...walk.points.slice(1).map((b, i) => segDistance(x, z, ...walk.points[i]!, ...b)));
+    const museum = FERRE_WALKS.find(w => w.width === 5.6)!;
+    const lawn = FERRE_WALKS.find(w => w.width === 4.6)!;
+    expect(distance(...crossing, museum)).toBeLessThan(0.2);
+    expect(distance(...junction, lawn)).toBeLessThan(0.2);
+
+    // Both pairs of royal palms straddling the route, including OSM n9408534791.
+    for (const [x, z] of [[-5635.73, -1063.39], [-5642.56, -1060.49], [-5638.75, -1070.52], [-5644.65, -1068.28]] as const) {
+      const tree = trees.find(t => t[0] === x && t[1] === z)!;
+      expect(meta.sources_enum[tree[7]!]).toBe('mapped');
+      expect(meta.species[tree[3]!]).toBe('royal');
+      expect(distance(x, z, spur) - spur.width / 2).toBeGreaterThan(1);
+    }
+    for (const t of trees) {
+      const x = t[0]!, z = t[1]!;
+      if (distance(x, z, spur) > 8) continue;
+      for (const walk of [spur, museum, lawn]) {
+        expect(distance(x, z, walk) - walk.width / 2, 'trunk at ' + [x, z]).toBeGreaterThan(MIAMI_TRUNK_RADIUS);
+      }
+    }
   });
 
   it('lights the bay and both park approaches with standard warm park lanterns', () => {

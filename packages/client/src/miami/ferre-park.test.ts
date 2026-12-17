@@ -27,6 +27,26 @@ describe('Ferré Park (#1475)', () => {
     mat.dispose();
   });
 
+  it('shows grass at the four mapped palm bases and paving through both gaps (#2022)', () => {
+    const mat = new THREE.MeshBasicNodeMaterial();
+    const view = new MiamiBlockoutView(d, { asphalt: mat, grass: mat, paving: mat, sand: mat, massing: mat });
+    const w = miamiToWorld(-5640, -1068);
+    view.update(w.x, w.z, Infinity);
+    const surface = (x: number, z: number) => {
+      const at = miamiToWorld(x, z);
+      const ray = new THREE.Raycaster(new THREE.Vector3(at.x, 10, at.z), new THREE.Vector3(0, -1, 0));
+      return ray.intersectObjects(view.group.children).find(hit => ['miami-grass', 'miami-ferre-paths', 'miami-paths'].includes(hit.object.name))?.object.name;
+    };
+    expect(surface(-5635.73, -1063.39)).toBe('miami-grass');
+    expect(surface(-5642.56, -1060.49)).toBe('miami-grass');
+    expect(surface(-5638.75, -1070.52)).toBe('miami-grass');
+    expect(surface(-5644.65, -1068.28)).toBe('miami-grass');
+    expect(surface(-5641.7, -1069.4)).toBe('miami-ferre-paths');
+    expect(surface(-5639.15, -1061.94)).toBe('miami-ferre-paths');
+    view.dispose();
+    mat.dispose();
+  });
+
   it('shares uninterrupted beams along straight waterfront runs on level ground', () => {
     const { paths, rail } = ferrePark(d, null);
     // A post at most every 2.1 m, three continuous beams on each edge, plus the coping.
