@@ -64,6 +64,15 @@ for (const m of marks) {
   if (m.buildingId && m.measuredRoofM !== null) (windows.get(m.buildingId) ?? windows.set(m.buildingId, []).get(m.buildingId)!).push([m.partId ?? null, m.measuredRoofM]);
 }
 
+// #1221: retain the whole outline above the covered street. Ground-floor
+// supports are additional prisms, checked against the street in mainland-streets.test.ts.
+const PASSAGES = new Map([
+  ['dt-w436123238', 5.5], ['bk-w644378878', 4.5], ['bk-w1296756252', 3.8],
+  ['bk-w813418718', 6.8], ['dt-w583609776', 8], ['dt-r6719022', 6.8],
+  ['dt-w454118783', 5.5], ['dt-w995322725', 5.5], ['dt-w652081847', 5.5], ['dt-w301421310', 5.5],
+  ['dt-w444351432', 5.5], ['dt-w704206422', 5.5], ['dt-w652081849', 5.5],
+]);
+const supports = (id: string) => id === 'dt-w583609776' || id === 'bk-w813418718' ? 3 : 2;
 const BUILT = ['Miami Beach', 'Miami Beach sand', 'Miami Beach north of Collins Canal', 'Downtown Miami', 'Spring Garden', 'Brickell', 'Brickell Key'];
 const lands = MIAMI_LANDS.filter((l) => BUILT.includes(l.name));
 const BLOCKED = ['venetian-islands', 'palm-island', 'hibiscus-island', 'star-island', 'fisher-island', 'dodge-island', 'virginia-key', 'watson-island'];
@@ -163,7 +172,16 @@ describe("Miami's blockout data (MI3) against its sources", () => {
       if (design) expect(d.prismBottom[p]).toBe(Math.fround(design.soffit));
       // East Flagler's canopy is raised above the ticket-booth passage.
       else if (id === OLYMPIA_MARQUEE) expect(d.prismBottom[p]).toBe(Math.fround(OLYMPIA_SOFFIT));
-      else expect(d.prismBottom[p]).toBe(0);
+      else if (PASSAGES.has(id)) {
+        const soffit = Math.fround(PASSAGES.get(id)!);
+        expect(d.prismBottom[p], id).toBe(soffit);
+        const end = d.buildingPrism[b + 1]!;
+        expect(end - p, id).toBeGreaterThan(supports(id));
+        for (let support = end - supports(id); support < end; support++) {
+          expect(d.prismBottom[support], id).toBe(0);
+          expect(d.prismTop[support], id).toBe(soffit);
+        }
+      } else expect(d.prismBottom[p]).toBe(0);
       checked++;
     }
     expect(checked).toBe(d.ids.length - BESPOKE.size);
@@ -183,6 +201,18 @@ describe("Miami's blockout data (MI3) against its sources", () => {
         expect(tops.length).toBe(tiers.length);
         tiers.forEach(({ top }, i) => expect(Math.abs(tops[i]! - top)).toBeLessThanOrEqual(0.051));
       } else {
+        if (PASSAGES.has(id)) {
+          // The last prisms are the supports checked above. Every original
+          // part above the base still reaches its measured roof.
+          tops.splice(-supports(id));
+          const base = d.prismTop[d.buildingPrism[b]!]!;
+          for (const part of source.parts.filter((q) => q.buildingId === id)) {
+            if (builtRoof(part) < base + 0.3) continue;
+            // The landmark's measured window supersedes that part's P90.
+            const roof = windows.get(id)?.find(([key]) => key === part.id)?.[1] ?? builtRoof(part);
+            expect(tops.some((t) => Math.abs(roof - t) <= 0.051), part.id).toBe(true);
+          }
+        }
         // Bespoke solids follow the original Knight high part, each at its own measured or designed level.
         if (id === KNIGHT) {
           const additions = arshtParts(id).map((p) => p.top);

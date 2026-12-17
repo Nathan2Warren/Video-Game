@@ -567,7 +567,15 @@ describe('Miami tables (#1551)', () => {
       // The Courthouse keeps its two mapped OSM parts, then adds the crown and entrance stairs.
       // The extra Arsht solids follow the existing hall parts and use the building's kit.
       const hall = id === KNIGHT || id === ZIFF;
-      const end = id === COURTHOUSE_ID ? 3 : hall ? n - arshtParts(id).length : n;
+      // #1221. Ground wings appended to a raised base inherit its kit.
+      // Measured parts between that slab and its supports keep their own.
+      const first = d.buildingPrism[k]!;
+      const soffit = d.prismBottom[first]!;
+      let end = id === COURTHOUSE_ID ? 3 : hall ? n - arshtParts(id).length : n;
+      if (soffit > 0) {
+        while (end > 1 && d.prismBottom[first + end - 1] === 0 && d.prismTop[first + end - 1] === soffit) end--;
+        expect(n - end, id).toBe(['dt-w583609776', 'bk-w813418718'].includes(id) ? 3 : 2);
+      }
       if (id === COURTHOUSE_ID) expect(n).toBeGreaterThan(end);
       if (hall) expect(end).toBe(id === KNIGHT ? 2 : 1);
       for (let p = end; p < n; p++) {

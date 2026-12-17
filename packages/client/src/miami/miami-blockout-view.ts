@@ -8,7 +8,7 @@ import { dupontView } from './dupont-view';
 import { blockoutTileBoxes, MIAMI_SITE_BUILDINGS } from '@game/shared/miami-blockout-physics';
 import { groundPieces } from '@game/shared/miami-ground';
 import { blockoutTiles, MASSING_FOOT, prismCap, prismRings } from '@game/shared/miami-blockout-code';
-import { boxDistance2, groundFieldTouches, isMiamiHero, miamiBaseY, miamiGroundY, MIAMI_GROUND_FIELD, MIAMI_TILE_SLACK, squareIndex, tileKey, TileResidency, type MiamiBlockout, type MiamiGroundField, type TileBox } from '@game/shared';
+import { BRICKELL_AREA, boxDistance2, groundFieldTouches, isMiamiHero, miamiBaseY, miamiGroundY, MIAMI_GROUND_FIELD, MIAMI_TILE_SLACK, squareIndex, tileKey, TileResidency, type MiamiBlockout, type MiamiGroundField, type TileBox } from '@game/shared';
 import { freedomTower, FREEDOM_TOWER_ID, type FreedomTowerFrame } from './freedom-tower';
 import { FERRE_PALM_BED, ferrePark, isFerrePark } from './ferre-park';
 import { museumPark, MUSEUM_PARK_PRISM_COUNT } from './museum-park';
@@ -138,13 +138,54 @@ interface Unit {
 /** Flat squares' keys are tileKey(sx, sz) offset by this, so they never meet a building tile's in one map. */
 const FLAT_KEY = 2 ** 33;
 
+type PlanPoint = readonly [number, number];
+type Lane = { s: number; a: PlanPoint; b: PlanPoint; c: PlanPoint; d: PlanPoint; west: number; east: number; north: number; south: number };
+
+/** Leave junctions, driveways and mapped footway landings flush. Clip a
+ * kerb line against the four sides of each nearby ribbon in plan. */
+function kerbGaps(a: PlanPoint, b: PlanPoint, owner: number, lanes: Lane[], aprons: Float64Array): [number, number][] {
+  const west = Math.min(a[0], b[0]) - 0.5, east = Math.max(a[0], b[0]) + 0.5;
+  const north = Math.min(a[1], b[1]) - 0.5, south = Math.max(a[1], b[1]) + 0.5;
+  const gaps: [number, number][] = [];
+  for (const lane of lanes) {
+    if (lane.s === owner || lane.east < west || lane.west > east || lane.south < north || lane.north > south) continue;
+    let lo = 0, hi = 1;
+    const cut = (p: PlanPoint, q: PlanPoint) => {
+      const dx = q[0] - p[0], dz = q[1] - p[1];
+      const margin = Math.hypot(dx, dz) * 0.45;
+      const start = dx * (a[1] - p[1]) - dz * (a[0] - p[0]) + margin;
+      const end = dx * (b[1] - p[1]) - dz * (b[0] - p[0]) + margin;
+      if (start < 0 && end < 0) hi = -1;
+      else if (start < 0) lo = Math.max(lo, start / (start - end));
+      else if (end < 0) hi = Math.min(hi, start / (start - end));
+    };
+    cut(lane.a, lane.b);
+    cut(lane.b, lane.c);
+    cut(lane.c, lane.d);
+    cut(lane.d, lane.a);
+    if (lo < hi) gaps.push([lo, hi]);
+  }
+  // A terminal apron widens the carriageway through its kerb.
+  const dx = b[0] - a[0], dz = b[1] - a[1];
+  const length2 = dx * dx + dz * dz;
+  for (let i = 0; i < aprons.length && length2 > 0; i += 2) {
+    const x = aprons[i]! - a[0], z = aprons[i + 1]! - a[1];
+    const t = (dx * x + dz * z) / length2;
+    const disc = 4.4 ** 2 - (x - t * dx) ** 2 - (z - t * dz) ** 2;
+    if (disc <= 0) continue;
+    const span = Math.sqrt(disc / length2);
+    if (t - span < 1 && t + span > 0) gaps.push([t - span, t + span]);
+  }
+  return gaps.sort((l, r) => l[0] - r[0]);
+}
+
 /** Grows a mesh's arrays (positions, normals, uvs or colours, indices). */
 class Arrays {
   readonly pos: number[] = [];
   readonly nrm: number[] = [];
   readonly uv: number[] = [];
   readonly col: number[] = [];
-  /** Vertex runs of warm edging in the near paving batch, if it contains the Beachwalk. */
+  /** Warm edging in the near paving batch, on the Beachwalk and mainland kerbs. */
   readonly edges: [number, number][] = [];
   readonly wet: number[] = [];
   /** Sand only: 1 on and in its outline, falling to 0 across its ragged fringe over the lawn (sandFringe). */
@@ -542,7 +583,6 @@ export class MiamiBlockoutView {
         const top = base + d.prismTop[p]!;
         const rings = prismRings(d, p);
         // Each ring's walls, facing out (the outline counter-clockwise, holes clockwise, as prismCap winds them).
-        const cap = prismCap(rings);
         const foot = colour.copy(tone).multiplyScalar(wallShade(above)).toArray();
         const head = colour.copy(tone).multiplyScalar(wallShade(d.prismTop[p]!)).toArray();
         rings.forEach((ring, k) => {
@@ -565,6 +605,10 @@ export class MiamiBlockoutView {
             else a.idx.push(v0, v0 + 1, v0 + 2, v0, v0 + 2, v0 + 3);
           }
         });
+        // Ground wings at a covered street end exactly at the soffit of
+        // the full footprint. Only that slab's underside faces the road.
+        if (d.prismBottom[p] === 0 && d.prismTop[p] === d.prismBottom[d.buildingPrism[b]!]) continue;
+        const cap = prismCap(rings);
         colour.copy(tone).multiplyScalar(ROOF_SHADE);
         for (const [y, up] of raised ? ([[top, 1], [bottom, -1]] as const) : ([[top, 1]] as const)) {
           const v0 = a.vertices;
@@ -867,6 +911,8 @@ export class MiamiBlockoutView {
     const roads = new Arrays();
     const paths = new Arrays();
     const segments = new Set<number>();
+    const lanes: Lane[] = [];
+    const mainland = boxDistance2(BRICKELL_AREA, cx, cz) <= (2 * NEAR_DETAIL) ** 2;
     const r2 = NEAR_DETAIL * NEAR_DETAIL;
     let work = 0;
     for (const sq of this.squares) {
@@ -886,6 +932,7 @@ export class MiamiBlockoutView {
             continue;
           }
           const [[q0, q1], [q3, q2]] = [rows[j]!, rows[j + 1]!];
+          if (mainland) lanes.push({ s, a: q0, b: q1, c: q2, d: q3, west, east, north, south });
           this.onGround(out, [q0, q1, q2], y, false);
           this.onGround(out, [q0, q2, q3], y, false);
         }
@@ -893,7 +940,69 @@ export class MiamiBlockoutView {
         if (++work % 24 === 0) yield;
       }
     }
+    for (const lane of lanes) {
+      if (!d.sidewalk[lane.s]) continue;
+      this.sidewalks(paths, lane, lanes);
+      if (++work % 8 === 0) yield;
+    }
+    for (let i = 0; i < d.apronXz.length; i += 2) {
+      const x = d.apronXz[i]!, z = d.apronXz[i + 1]!;
+      if ((x - cx) ** 2 + (z - cz) ** 2 > r2) continue;
+      const rim = (j: number): PlanPoint => [x + 4 * Math.cos(j * Math.PI / 8), z + 4 * Math.sin(j * Math.PI / 8)];
+      for (let j = 0; j < 16; j++) this.onGround(roads, [[x, z], rim(j), rim(j + 1)], ASPHALT_Y, false);
+    }
     return { segments, roads, paths };
+  }
+
+  /** Keep the through walk below the mapped footways and asphalt. Only the
+   * bevelled kerb rises, in the same near paving batch as the Beachwalk. */
+  private sidewalks(paths: Arrays, lane: Lane, lanes: Lane[]): void {
+    const { s, a, b, c, d } = lane;
+    const width = this.d.streetWidth[s]!;
+    const walk = this.d.sidewalk[s]!;
+    const depth = (walk & 63) / 10;
+    const side = (p: PlanPoint, q: PlanPoint, acrossP: PlanPoint, acrossQ: PlanPoint) => {
+      const from = (m: number) => lerp2(p, acrossP, -m / width);
+      const to = (m: number) => lerp2(q, acrossQ, -m / width);
+      this.onGround(paths, [p, q, to(depth)], PAVING_Y - 0.006, false);
+      this.onGround(paths, [p, to(depth), from(depth)], PAVING_Y - 0.006, false);
+      // The street-specific stone courses and planter openings on Brickell
+      // are already drawn with the avenue paint.
+      if (walk & 64) return;
+      const length = Math.hypot(p[0] - q[0], p[1] - q[1]);
+      let start = 0;
+      const build = (end: number) => {
+        if ((end - start) * length < 0.45) return;
+        const row = (m: number) => [lerp2(from(m), to(m), start), lerp2(from(m), to(m), end)] as const;
+        const [l, r] = row(0.015), [u, v] = row(0.08), [w, x] = row(0.23), [y, z] = row(0.32);
+        const first = paths.vertices;
+        // Split on the DEM before lifting the narrow crown. The surrounding
+        // footways, aprons and asphalt can still run uninterrupted through gaps.
+        const bevel = (a: PlanPoint, b: PlanPoint, c: PlanPoint, d: PlanPoint, rise: boolean) => {
+          const dx = b[0] - a[0], dz = b[1] - a[1];
+          const distance = ([x, z]: PlanPoint) => dx * (z - a[1]) - dz * (x - a[0]);
+          const span = distance(c);
+          if (Math.abs(span) < 1e-6) return;
+          groundPieces(this.field, [a, b, c, d], (pts, ys) => {
+            this.piece(paths, pts, ys.map((h, i) => {
+              const t = distance(pts[i]!) / span;
+              return h + 0.065 * (rise ? t : 1 - t);
+            }), PAVING_Y, false);
+          });
+        };
+        bevel(l, r, v, u, true);
+        this.onGround(paths, [u, v, x, w], PAVING_Y + 0.065, false);
+        bevel(w, x, z, y, false);
+        paths.edges.push([first, paths.vertices]);
+      };
+      for (const [lo, hi] of kerbGaps(p, q, s, lanes, this.d.apronXz)) {
+        build(lo);
+        start = Math.max(hi, start);
+      }
+      build(1);
+    };
+    side(a, d, b, c);
+    side(b, c, a, d);
   }
 
   /** A 22 cm course inside each edge, recessed 3 mm so crossing paths interrupt it. Three adjoining

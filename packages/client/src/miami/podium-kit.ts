@@ -250,6 +250,7 @@ export class PodiumBuilder {
     const style = (this.style = podiumStyle(seedId));
     const first = d.buildingPrism[b]!;
     const count = d.buildingPrism[b + 1]! - first;
+    const soffit = d.prismBottom[first]!;
     const stats: PodiumStats = { triangles: { wall: 0, glass: 0, sign: 0, detail: 0 }, lobbyGlass: [], canopyTops: [], signHeights: [], tierTops: [] };
     const tierPrisms = new Set(p.tiers.flatMap((t) => [t.prism, ...(t.also ?? [])]));
     // What stands on the podium's roofs (the shafts, and tiers on tiers): pools and plant keep clear of them.
@@ -276,7 +277,7 @@ export class PodiumBuilder {
       const height = t.y1 - t.y0;
       // The ground storey: a lobby base is all of it; a low tier (under a storey and a half over it) too.
       const split = t.y0 === 0 && height >= p.groundM + 2.6 ? p.groundM : height;
-      const ribbon = t.y0 === 0 && p.ribbonM !== undefined && p.ribbonM < t.y1 - 1 ? p.ribbonM : 0;
+      const ribbon = (t.y0 === 0 || t.prism === 0) && p.ribbonM !== undefined && p.ribbonM < t.y1 - 1 ? p.ribbonM : 0;
       const roofed = !shaftStarts(entry).some(([k, from]) => k === t.prism && Math.abs(from - t.y1) < 0.01);
       // The core wall's line: the outline moved in. A sliver too thin to hold one (the line would cross itself and
       // stand outside the far face) goes without: nothing is recessed deep enough in it to matter.
@@ -293,7 +294,13 @@ export class PodiumBuilder {
         const upper: UpperLook = role === 'B' ? 'solid' : ({ s: 'screen', g: 'glazed', p: 'solid' } as const)[t.uppers?.[i] as 's' | 'g' | 'p'] ?? t.upper;
         if (t.y0 > 0) {
           coreOf(face, i, t.y0, null);
-          this.upper(face, t.y0, t.y1, role === 'B' ? 'solid' : upper, p.screen, p.levelM, col, role === 'B', seed, !roofed);
+          // The second level of shops continues over the open street.
+          const band = role !== 'B' && ribbon > t.y0 + 2 ? ribbon : t.y0;
+          if (band > t.y0) {
+            this.upper(face, t.y0, band, 'glazed', p.screen, p.levelM, col, false, seed, true);
+            this.proud('wall', face, 0, face.f.len, band - 0.9, band, 0, 0.4, col.canopy, [WallStyle.Metal, 0, 0, 0]);
+          }
+          this.upper(face, band, t.y1, role === 'B' ? 'solid' : upper, p.screen, p.levelM, col, role === 'B', seed, !roofed);
           return;
         }
         // On the ground: the storey at the street by role, then (a retail ribbon, then) the storeys above.
@@ -342,6 +349,10 @@ export class PodiumBuilder {
           HU += f.len;
         }
       }
+      // The street sees the underside of the overhang. The ground-floor
+      // wings meet it directly without exposed roofs, plant or parapets.
+      if (soffit > 0 && t.prism === 0) this.cap(rings, base + soffit, col.wall, [WallStyle.Panel, 0, 0, 0], -1);
+      if (soffit > 0 && t.y0 === 0 && Math.abs(t.y1 - soffit) < 0.01) return;
       if (roofed && entry.id === 'dt-w1105389913' && t.roof === 'pool') {
         const south = p.canopies.find(c => c.shape === 'glass')!;
         return vizcayneDeck(this.slots, ring, base + t.y1, south.edge, !!this.opts.coarse, (x, z, yaw) => {
@@ -810,6 +821,20 @@ export class PodiumBuilder {
 
   // ---- roofs ----
 
+  private cap(rings: readonly Pt[][], y: number, deck: RGB, look: V4, normal: 1 | -1): void {
+    const wall = this.slots.wall;
+    const cap = prismCap(rings.map((r) => r.map(([x, z]) => [x, z] as [number, number])));
+    const v0 = wall.vertices;
+    for (const [x, z] of cap.ring) {
+      wall.pos.push(x, y, z);
+      wall.nrm.push(0, normal, 0);
+      wall.uv.push(x, z);
+      wall.col.push(deck[0], deck[1], deck[2]);
+      wall.look.push(look[0], look[1], look[2], look[3]);
+    }
+    for (let k = 0; k < cap.tris.length; k += 3) wall.idx.push(v0 + cap.tris[k]!, v0 + cap.tris[k + (normal > 0 ? 1 : 2)]!, v0 + cap.tris[k + (normal > 0 ? 2 : 1)]!);
+  }
+
   private roof(t: TowerTier, rings: readonly Pt[][], base: number, col: Cols, tiers: ReadonlySet<number>, ringsOf: (k: number) => Pt[][], prisms: number, seed: number): void {
     const wall = this.slots.wall;
     const ring = rings[0]!;
@@ -817,17 +842,7 @@ export class PodiumBuilder {
     const used = t.roof !== 'plain';
     const deck: RGB = used ? linear('#d8cfbd') : ROOF;
     const look: V4 = used ? [WallStyle.Deck, 0.6, 0, 0] : [WallStyle.Panel, 0, 0, 0];
-    // The deck: the prism's own cap (holes bridged in), in world metres.
-    const cap = prismCap(rings.map((r) => r.map(([x, z]) => [x, z] as [number, number])));
-    const v0 = wall.vertices;
-    for (const [x, z] of cap.ring) {
-      wall.pos.push(x, y, z);
-      wall.nrm.push(0, 1, 0);
-      wall.uv.push(x, z);
-      wall.col.push(deck[0], deck[1], deck[2]);
-      wall.look.push(look[0], look[1], look[2], look[3]);
-    }
-    for (let k = 0; k < cap.tris.length; k += 3) wall.idx.push(v0 + cap.tris[k]!, v0 + cap.tris[k + 1]!, v0 + cap.tris[k + 2]!);
+    this.cap(rings, y, deck, look, 1);
     // The coping (a parapet round a deck people use): proud of the wall, 0.3 m thick; round a courtyard too.
     const h = used ? PARAPET_M : COPING_M;
     const frames = edgeFrames(ring);

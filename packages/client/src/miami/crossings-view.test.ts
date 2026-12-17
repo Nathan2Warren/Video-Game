@@ -12,6 +12,28 @@ const crossings = provideCoast();
 const byId = (id: string) => crossings.filter((m) => m.data.id === id || m.crossing.id === id);
 
 describe("Miami's crossings drawn (docs/MIAMI-ISLAND.md, MI4)", () => {
+  it.each([false, true])('closes the concrete ends of both SW 2nd Avenue dividers, fine=%s (#1221)', (fine) => {
+    const pair = byId('sw-2nd-ave-bridge');
+    expect(pair).toHaveLength(2);
+    const mat = new THREE.MeshStandardNodeMaterial();
+    const view = new CrossingsView(pair, lands, { asphalt: mat, concrete: mat, grass: mat }, fine).buildAll();
+    try {
+      const concrete = view.group.children.filter((o) => o.name.startsWith('miami-crossings-concrete'));
+      for (const m of pair) {
+        const northbound = m.data.id.endsWith('-nb');
+        const q = stationsOf(m, 0.05).at(northbound ? 0 : -1)!;
+        const u = -m.viaduct.width / 2 + 0.1; // The divider is on the left in each direction.
+        const dir = new THREE.Vector3(q.rz, 0, -q.rx).multiplyScalar(northbound ? 1 : -1);
+        const end = new THREE.Vector3(q.x + q.rx * u, q.h + 0.4, q.z + q.rz * u);
+        const ray = new THREE.Raycaster(end.sub(dir), dir, 0, 1.01);
+        expect(ray.intersectObjects(concrete, false)[0]?.distance, m.data.id).toBeCloseTo(1, 2);
+      }
+    } finally {
+      view.dispose();
+      mat.dispose();
+    }
+  });
+
   it('finds each drawbridge at the crest of its measured deck', () => {
     const [brickell] = byId('brickell-ave-bridge');
     const draws = drawsOf(brickell!);

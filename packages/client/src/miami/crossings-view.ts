@@ -172,7 +172,15 @@ function* crossingParts(m: MiamiCrossing, c: Context): Generator<void, void> {
     const walls = runs(st, (a, b) => hasBarrier(v, side, (a.s + b.s) / 2));
     for (const run of pieces(walls)) into(run, (b) => b.concrete, sweepSection(run, [...section].reverse()).map((p) => tint(p, TONE.barrier)));
     // Its ends rounded off square, not left open (a step down where the barrier stops at a street).
-    for (const run of walls) capEnds(run, 'concrete', TONE.barrier, () => section);
+    for (const run of walls) {
+      capEnds(run, 'concrete', TONE.barrier, () => section);
+      // On SW 2nd the terminal barriers meet the open street. Unlike a
+      // joint between structures their square ends are visible to drivers.
+      if (m.crossing.id !== 'sw-2nd-ave-bridge') continue;
+      const a = run[0]!, b = run.at(-1)!;
+      if (a.s <= 0.01) at(a.x, a.z, 'concrete', [tint(capAt(a, section, -1), TONE.barrier)]);
+      if (b.s >= end - 0.01) at(b.x, b.z, 'concrete', [tint(capAt(b, section, 1), TONE.barrier)]);
+    }
     yield;
   }
 

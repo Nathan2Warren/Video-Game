@@ -11,7 +11,8 @@ import { cellInTile, miamiCellKey, parseDistricts, tileKey, tileOfCell, type Mia
  * step from the previous coordinate of the same stream):
  * - buildings: per building: prisms; per prism: bottom dm, top dm, rings; per ring: vertices, then the steps. Each
  *   tile starts at (0, 0), independent of the previous tile.
- * - streets: count; per line: kind (0 asphalt, 1 paving, 2 Beachwalk paving), width dm, points, then the steps.
+ * - streets: count; per line: kind (0 asphalt, 1 paving, 2 Beachwalk paving, sidewalk dm above the two kind bits, bit 8 custom kerb),
+ *   width dm, points, then the steps. Finally the turning apron centres.
  * - landuse: count; per polygon: kind (0 grass, 1 sand), rings; per ring: vertices, then the steps.
  * - ids: the buildings' ids, comma-separated, in order.
  * - offsets: tile count, then per tile the column and row steps, district index, building count, building byte
@@ -58,6 +59,9 @@ export interface MiamiBlockout extends TileDistricts {
   /** Streets: per line, kind (0 asphalt, 1 paving, 2 Beachwalk paving), width (m) and first point (CSR into streetXz, in points). */
   readonly streetKind: Uint8Array;
   readonly streetWidth: Float32Array;
+  /** Mainland sidewalk width per side in decimetres (bit 6 for a custom kerb) and the x,z pairs of public turning aprons. */
+  readonly sidewalk: Uint8Array;
+  readonly apronXz: Float64Array;
   readonly streetStart: Uint32Array;
   readonly streetXz: Float64Array;
   /** Land use: per polygon, kind (0 grass, 1 sand) and first ring (CSR into useRingStart); rings' points in useXz. */
@@ -254,17 +258,23 @@ function decode(data: MiamiBlockoutData, tile?: BlockoutRange): MiamiBlockout {
   // Streets and ground polygons cross ownership boundaries. Only the full decode reads these shared streams.
   const s = new Reader(tile ? Uint8Array.of(0) : fromBase64(data.streets));
   const ns = s.uint();
+  const kindBits = 2; // The two low bits encode asphalt, paving or Beachwalk.
   const streetKind = new Uint8Array(ns);
+  const sidewalk = new Uint8Array(ns);
   const streetWidth = new Float32Array(ns);
   const streetStart = new Uint32Array(ns + 1);
   const sxz: number[] = [];
   for (let i = 0; i < ns; i++) {
-    streetKind[i] = s.uint();
+    const kind = s.uint();
+    streetKind[i] = kind & ((1 << kindBits) - 1);
+    sidewalk[i] = kind >>> kindBits;
     streetWidth[i] = s.uint() / 10;
     streetStart[i] = sxz.length / 2;
     s.points(sxz);
   }
   streetStart[ns] = sxz.length / 2;
+  const aprons: number[] = [];
+  if (!tile) s.points(aprons);
 
   const u = new Reader(tile ? Uint8Array.of(0) : fromBase64(data.landuse));
   const nu = u.uint();
@@ -299,6 +309,8 @@ function decode(data: MiamiBlockoutData, tile?: BlockoutRange): MiamiBlockout {
     xz: xzs,
     streetKind,
     streetWidth,
+    sidewalk,
+    apronXz: Float64Array.from(aprons),
     streetStart,
     streetXz: Float64Array.from(sxz),
     useKind,

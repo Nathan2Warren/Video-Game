@@ -187,6 +187,28 @@ describe('Miami crossings data (MI4, baked F2 #1570)', () => {
     expect(held).toBeGreaterThan(600);
   });
 
+  it.each(['sw-2nd-ave-nb', 'sw-2nd-ave-sb', 'sw-1st-st', 'w-flagler'])('keeps the fixed %s ramps within 6% and the channel open (#1221)', (id) => {
+    const c = byId(id);
+    const v = c.viaduct;
+    let approaches = 0;
+    for (const { s0, s1, kind } of c.sections) {
+      if (kind === 'bridge') {
+        const mid = (s0 + s1) / 2;
+        expect(roadY(c.data, mid) - v.depth - WATER_LEVEL).toBeGreaterThan(3.45);
+        continue;
+      }
+      if (kind !== 'land') continue;
+      approaches++;
+      for (let i = 1; i < v.s.length; i++) {
+        const start = v.s[i - 1]!, end = v.s[i]!;
+        if ((start + end) / 2 < s0 || (start + end) / 2 > s1) continue;
+        const rise = Math.abs(v.points[i]!.h - v.points[i - 1]!.h);
+        expect(rise / (end - start), id + ' at ' + start).toBeLessThanOrEqual(0.06);
+      }
+    }
+    expect(approaches).toBe(2);
+  });
+
   it('never steps: the road rises and falls smoothly, the ease onto the street included', () => {
     for (const c of crossings()) {
       const v = c.viaduct;
@@ -1058,6 +1080,30 @@ describe('driving the crossings end to end (AC5)', () => {
       const { trace, reached } = drive(road, 0, end);
       expect(reached).toBeGreaterThanOrEqual(end - 1);
       for (const p of trace) expect(Math.abs(p.y - p.road)).toBeLessThan(0.3);
+    }
+  });
+
+  it.each([
+    { ids: ['sw-2nd-ave-nb', 'sw-2nd-ave-sb'], a: miamiPlaceExact(-6612, 665), b: miamiPlaceExact(-6545, 697) },
+    { ids: ['sw-1st-st'], a: miamiPlaceExact(-6909, 193), b: miamiPlaceExact(-6871, 249) },
+    { ids: ['w-flagler'], a: miamiPlaceExact(-6956, 65), b: miamiPlaceExact(-6925, 128) },
+  ])('takes a civilian boat through the river under $ids in both directions (#1221)', ({ ids, a, b }) => {
+    for (const [from, to] of [[a, b], [b, a]] as const) {
+      const dx = to[0] - from[0], dz = to[1] - from[1];
+      const boat = createBoat(1, from[0], from[1], Math.atan2(-dx, -dz), VehicleModel.Speedboat);
+      sim.setVehicle(boat);
+      const v = sim.vehicles.get(boat.id)!;
+      const seen = new Set<string>();
+      const left = () => (to[0] - v.x) * dx + (to[1] - v.z) * dz;
+      for (let i = 0; i < 20 / TICK_DT && left() > 0; i++) {
+        sim.driveAI(v, { throttle: 1, steer: 0 }, TICK_DT);
+        const index = sim.physics.viaducts;
+        const road = index.surfaceAt(v.x, v.z);
+        if (road) seen.add(index.viaducts[road.viaduct]!.id);
+      }
+      sim.removeVehicle(boat.id);
+      expect(left(), [v.x, v.z].join(',')).toBeLessThanOrEqual(0);
+      for (const id of ids) expect(seen).toContain(`miami:${id}`);
     }
   });
 

@@ -7,6 +7,7 @@ import { shippedGround } from '../../shared/src/world/miami/shipped-ground.fixtu
 import { BAYWALK, PEPPER } from '@game/shared/miami-bayfront';
 import { buildMiamiTables } from '../../../tools/assets/src/miami/build';
 import { MiamiTables, miamiTablesDir } from './miami-tables';
+import { drives, driveStreet } from './miami-drive.fixture';
 import { Room } from './room';
 import { RETURN_SECONDS } from './marina';
 import { DECK_TOP, harbourLayout, MIAMARINA_IDS } from '@game/shared/miami-crossings-code';
@@ -30,6 +31,16 @@ beforeAll(async () => {
 afterAll(() => rmSync(staticDir, { recursive: true, force: true }));
 
 describe('Miami data tables on the server (#1551)', () => {
+  it.each(drives)('drives a player along $name end to end (#1221)', async ({ ids, metres }) => {
+    const room = new Room(undefined, { ...quiet, miamiTables: new MiamiTables(assets) });
+    try {
+      await room.miami.ready();
+      await driveStreet(room, ids, metres);
+    } finally {
+      room.dispose();
+    }
+  }, 120_000);
+
   it('finds the built tables under STATIC_DIR and reads a table by its manifest id', async () => {
     expect(miamiTablesDir(staticDir)).toBe(assets);
     const tables = new MiamiTables(assets);

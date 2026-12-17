@@ -951,7 +951,16 @@ def design(crossing, cw, path, ys, land, ends, pins=()):
     G[q, q + 1] = 4.0 / dd
     # #1228: the steepest surveyed intervals are 6.3% west and 6.6% east. Leave room for rounding.
     grade = {"s-miami-ave-nb": 0.0625, "s-miami-ave-sb": 0.0655}.get(cw["id"], MAX_GRADE)
+    # #1221: cap the approach ramps at 6% including station rounding.
+    if cw["id"] in {"sw-1st-st", "w-flagler"}:
+        grade = 0.0595
     g = grade * 4.0
+    if crossing["id"] == "sw-2nd-ave-bridge":
+        # The measured steel deck climbs faster than the land approaches.
+        # Allow slightly more margin for the lower south bank's steep rise.
+        south = s[:-1] < s[-1] / 2 if cw["id"].endswith("-nb") else s[:-1] > s[-1] / 2
+        ramp = np.where(south, 0.0592, 0.0598)
+        g = np.where(np.array(land[:-1]) | np.array(land[1:]), 4.0 * ramp, g)
     # Only the surveyed approaches (50 m outside each join). The mainland
     # interchange and the westbound exit have their own design grades.
     if cw.get("structures"):
@@ -1268,6 +1277,31 @@ def bind_structures(cw, path, bindings, charts, survey):
 RUNTIME_DROP = ("controls", "osmWays", "widthSource", "deckOffsetM", "deckSamples", "junctions", "junctionsDropped", "street")
 
 
+def second_avenue(cw):
+    """Carry the split ramps to the merge on SW 2nd (w965031114/117), leaving
+    the OSM bridge and every measured station in place. The two halves share
+    one straight run up to the divider, before the OSM centre lines converge."""
+    north = cw["id"].endswith("-nb")
+    points = cw["points"]
+    end, inner = (points[0], points[1]) if north else (points[-1], points[-2])
+    z = frame.placed_pair(0, 843.11)[1]
+    if abs(z - end[1]) < 0.01:
+        return
+    x = round(end[0] + (z - end[1]) * (end[0] - inner[0]) / (end[1] - inner[1]), 2)
+    length = round(math.dist(end, (x, z)), 2)
+    outer = round(ground_y(x, z) - game_y(0), 3)
+    if north:
+        points.insert(0, [x, z])
+        cw["bridges"] = [[round(s + length, 2) for s in span] for span in cw["bridges"]]
+        for field in ("profile", "deckSamples"):
+            for row in cw[field]:
+                row[0] = round(row[0] + length, 2)
+        cw["profile"].insert(0, [0.0, outer, "A"])
+    else:
+        points.append([x, z])
+        cw["profile"].append([round(resample(points)[-1][2], 2), outer, "A"])
+
+
 def south_miami_avenue(cw, survey):
     """#1228: FHWA 2026 FL26.geojson 874663 west (southbound) and 874664 east (northbound).
     Keep the historical MI4 keys for deck links. Their suffixes are backwards. The proximity
@@ -1336,6 +1370,8 @@ def main() -> int:
         for cw in c["carriageways"]:
             mf = plan.get(cw["id"], {})
             cw["lanes"] = mf.get("lanes", cw["lanes"])
+            if c["id"] == "sw-2nd-ave-bridge":
+                second_avenue(cw)
             if c["id"] == "south-miami-ave-bridge":
                 cw["name"] = mf["name"]
                 south_miami_avenue(cw, survey[mf["surveyId"]])

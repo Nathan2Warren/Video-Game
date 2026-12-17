@@ -263,6 +263,9 @@ describe("real Miami's tower table (MI8, #1422)", () => {
     expect(estimated.sort()).toEqual([
       // Roofs the data has from a source other than LiDAR (a published or tagged height: buildings.json roofSource).
       'bk-w1363671583 base data 10',
+      // #1221: ground-floor wings under the complete outline at the recorded storey height.
+      ...Array<string>(3).fill('brickell-city-centre base data 6.8'),
+      ...Array<string>(2).fill('dt-r6719022 base data 6.8'),
       'dt-r6719022 pt-w1548933388 data 28',
       'dt-r6719022 pt-w1548933389 data 28',
       'dt-w1471985340 base data 17',
@@ -274,6 +277,7 @@ describe("real Miami's tower table (MI8, #1422)", () => {
       'miami-river-phase-1 base data 29.8',
       // No part: the facade row's podium_height_m (estimated).
       'miami-tower base facade 28',
+      ...Array<string>(3).fill('miamicentral base data 8'),
       // #1288 builds the estimated two-storey base into the collision data.
       'waldorf-astoria base data 10',
       'wells-fargo-center base facade 28',
@@ -543,8 +547,13 @@ describe("real Miami's tower table (MI8, #1422)", () => {
     // PARK entry (review of #1834).
     const station = entry('miamicentral').podium;
     expect(station.kind).toBe('retail');
-    expect(station.tiers[0]).toMatchObject({ y0: 0, y1: 21.6, basis: 'interior', kind: 'retail', upper: 'glazed' });
-    expect(station.tiers[0]!.faces).toContain('L');
+    expect(station.tiers[0]).toMatchObject({ y0: 8, y1: 21.6, basis: 'interior', kind: 'retail', upper: 'glazed' });
+    const wings = station.tiers.filter((t) => t.y0 === 0);
+    expect(wings).toHaveLength(3);
+    expect(wings.every((t) => t.y1 === 8 && t.kind === 'retail')).toBe(true);
+    expect(wings.filter((t) => t.faces.includes('L'))).toHaveLength(1);
+    const canopy = station.canopies.find((c) => c.y === 6.2)!;
+    expect(station.tiers[canopy.tier]!.faces[canopy.edge]).toBe('L');
     expect(station.tiers.every((t) => !t.faces.includes('P') && t.upper !== 'screen')).toBe(true);
   });
 

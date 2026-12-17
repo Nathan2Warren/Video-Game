@@ -37,7 +37,8 @@ Encoding (decoded by shared world/miami/blockout.ts): each stream is unsigned LE
 coordinates in decimetres as steps from the previous coordinate written to the same stream.
 - buildings: in tile order, per building: prisms, then per prism: bottom dm, top dm, rings, then per ring: vertices,
   steps. Each tile starts at (0, 0) so it can be read independently.
-- streets: count, then per line: kind (0 asphalt, 1 paving, 2 Beachwalk paving), width dm, points, steps.
+- streets: count, then per line: kind (0 asphalt, 1 paving, 2 Beachwalk paving, sidewalk dm above
+  the two kind bits, bit 8 custom kerb), width dm, points, steps. Then a run of turning apron centres.
 - landuse: count, then per polygon: kind (0 grass, 1 sand), rings, then per ring: vertices, steps.
 - ids: the buildings' ids, comma-separated, in order.
 - offsets (#1361): tile count, then per tile its column and row as steps from the previous tile's, district index,
@@ -52,6 +53,7 @@ and collider triangles. `--check` writes nothing and fails if either output woul
 from __future__ import annotations
 
 import base64
+from collections import Counter
 import json
 import math
 import re
@@ -350,6 +352,110 @@ def courthouse_override(out, design):
     return [(p["bottom"], p["top"], [p["ring"]]) for p in prisms]
 
 
+# Level-zero covered public ways. The tunnel tags here denote short
+# passages through a building/station, not a road under the ground. Preserve
+# the full surveyed roof and support it on either side of the passage.
+COVERED = {
+    "w834177495": "dt-w436123238",
+    "w1170421098": "bk-w644378878",  # SW 5th Street
+    "w1041291404": "bk-w1296756252",  # SW 2nd Court and its service bay
+    "w132683355": None,              # cross-block link, no building
+    "w907910069": "dt-w444351432",    # NE Miami Place
+    "w1121236884": "dt-w704206422",   # NE 11th Street
+    "w230852029": "dt-w652081849",    # NE 1st Avenue
+}
+
+
+# Other public streets run beneath joined upper floors without an OSM
+# tunnel tag. The building polygon spans both blocks across the street.
+OVERHANGS = {
+    "w793665657": "bk-w813418718",  # Brickell City Centre, South Miami Avenue
+    "w159220175": "bk-w813418718",  # SE 7th Street
+    "w373870700": "dt-w583609776",  # MiamiCentral, NW 1st Avenue
+    "w996949781": "dt-w583609776",  # NW 5th Street
+    "w190680598": "dt-w583609776",  # NW 6th Street
+    "w135335311": "dt-w454118783",  # NW 1st Avenue
+    "w161932686": "dt-r6719022",    # NE 4th Street
+    "w1067911621": "dt-w995322725", # South Miami Avenue
+    "w190557248": "dt-w652081847",  # South Miami Avenue
+    "w49234656": "dt-w301421310",   # SE 4th Street
+}
+
+
+def passages(items):
+    cuts = {}
+    for it in items:
+        building = COVERED.get(it["osm"]) if it.get("tunnelAt") else OVERHANGS.get(it["osm"])
+        if building:
+            walk = 3.4 if it["osm"] == "w793665657" else 1.5
+            cut = LineString(it["points"]).buffer(it["widthM"] / 2 + walk, join_style="mitre")
+            if it["osm"] == "w1041291404":
+                service = next(i for i in items if i["osm"] == "w1296756250")
+                bay = LineString(service["points"]).buffer(4.1, quad_segs=4)
+                cut = cut.union(bay)
+            cuts[building] = cuts[building].union(cut) if building in cuts else cut
+    return cuts
+
+
+def passage_prisms(out, cut, building):
+    _, top, rings = out[0]
+    # Keep the full height of existing podium storefronts (tower records).
+    storey = {"bk-w813418718": 6.8, "dt-w583609776": 8, "dt-r6719022": 6.8}
+    soffit = min(storey.get(building, 5.5), round(top - 0.4, 1))
+    supports = Polygon(rings[0], rings[1:]).difference(cut)
+    if soffit < 3.5 or supports.is_empty:
+        raise ValueError("Recheck height and supports of covered street")
+    return [(soffit, top, rings), *out[1:], *(
+        (0, soffit, [part.exterior.coords, *(h.coords for h in part.interiors)])
+        for part in polys(supports) if part.area >= 1
+    )]
+
+
+def mainland_walks(items, land, picked):
+    """#1221. Keep the two verges separate from the carriageway width. The
+    installed streetscape table is in metres per side, by segment then class."""
+    furniture = json.loads(STREETS.with_name("street-furniture.json").read_text())
+    estimates = {sid: section["sidewalkWidthM"] for section in furniture["sections"]
+                 for sid in section["streetIds"] if section["sidewalkWidthM"]}
+    mainland = unary_union([land[name][1] for name in ("Downtown Miami", "Spring Garden", "Brickell")])
+    buildings = shapely.STRtree([grid.footprint(b) for _, b in picked])
+    arms = Counter()
+    for it in items:
+        if it["class"] not in PAVING:
+            for connector, t in it["connectors"]:
+                arms[connector] += 1 if t in (0, 1) else 2
+    walks, aprons = {}, []
+    for it in items:
+        if it["class"] in PAVING or it.get("level", 0) or it["class"] in {"motorway", "service"}:
+            continue
+        line = LineString(it["points"])
+        mid = line.interpolate(0.5, normalized=True)
+        x, z = frame.world_to_local(mid.x, mid.y)
+        if not (-7524 <= x <= -4950 and -1912 <= z <= 2945 and mainland.contains(mid)):
+            continue
+        widths = estimates.get(it["id"]) or furniture["classDefaults"][it["class"]]["sidewalkWidthM"]
+        if widths:
+            # SE 8th–14th already has hand-placed kerbs around palm beds and driveways.
+            custom = it.get("name") == "Brickell Avenue" and 975 <= z <= 1623
+            walks[it["id"]] = round(sum(widths) / 2 / QUANT) | (64 if custom else 0)
+        # Public cul-de-sacs: find room for a multi-point turn before the
+        # very end, clear of the seawall and solid massing. Private driveways
+        # and garage entries keep their own mapped centre lines.
+        for i in (0, -1):
+            if arms[it["connectors"][i][0]] != 1 or it.get("clipped") or it.get("oneway"):
+                continue
+            for back in range(min(50, int(line.length)) + 1):
+                site = line.interpolate(back if i == 0 else line.length - back)
+                if mainland.contains(site) and site.distance(mainland.boundary) > 4.1 and not len(
+                    buildings.query(site, predicate="dwithin", distance=4.1)
+                ):
+                    aprons.append((round(site.x / QUANT), round(site.y / QUANT)))
+                    break
+            else:
+                raise ValueError(f'No turn at {it["osm"]}')
+    return walks, aprons
+
+
 def main(check: bool = False) -> int:
     land = lands()
     built = unary_union([land[n][1] for n in LANDS])
@@ -409,6 +515,8 @@ def main(check: bool = False) -> int:
     tile_of = {b["id"]: grid.tile_of_cell(*b["cell"]) for _, b in picked}
     picked.sort(key=lambda cb: (tile_of[cb[1]["id"]][1], tile_of[cb[1]["id"]][0], cb[1]["id"]))
 
+    items = frame.load_placed(STREETS)["items"]
+    cuts = passages(items)
     bs = Stream()
     ids = []
     prisms = 0
@@ -465,6 +573,8 @@ def main(check: bool = False) -> int:
             out = museum_override(out, named, museum)
         if b["id"] == waldorf.BUILDING:
             out = waldorf.prisms(out, next(it for it in marks if it["key"] == "waldorf-astoria"))
+        if b["id"] in cuts:
+            out = passage_prisms(out, cuts[b["id"]], b["id"])
         bs.uint(len(out))
         for lo, hi, rs in out:
             qs = [q for q in (qring(r) for r in rs) if len(q) >= 3]
@@ -484,8 +594,8 @@ def main(check: bool = False) -> int:
             prisms += 1
 
     # Streets.
-    items = frame.load_placed(STREETS)["items"]
     ss = Stream()
+    walks, aprons = mainland_walks(items, land, picked)
     kept = []
     cut = {"bridge": 0, "tunnel": 0, "level": 0, "water": 0}
     for it in items:
@@ -498,11 +608,16 @@ def main(check: bool = False) -> int:
         if it.get("level") not in (None, 0):
             cut["level"] += 1
             continue
+        # Keep even the 0.93 m arc of the w475883944 roundabout. The
+        # general one-metre filter is for clipped fragments, not a whole
+        # mainland arm with junctions at both ends.
+        minimum = QUANT if it["id"] in walks and not it.get("clipped") else MIN_LINE
         line = LineString(street_points(it))
-        if line.length < MIN_LINE:
+        if line.length < minimum:
             continue
         # The fractions along the line that are on the ground (not a bridge's or a tunnel's).
-        gone = sorted([*(it.get("bridgeAt") or []), *(it.get("tunnelAt") or [])])
+        tunnels = [] if it["osm"] in COVERED else it.get("tunnelAt") or []
+        gone = sorted([*(it.get("bridgeAt") or []), *tunnels])
         keep, t = [], 0.0
         for a, b in gone:
             if a > t:
@@ -523,22 +638,23 @@ def main(check: bool = False) -> int:
             kind = 2
         for piece, metres in pieces:
             width = round(metres / QUANT)
-            if piece.geom_type != "LineString" or piece.length < MIN_LINE:
+            if piece.geom_type != "LineString" or piece.length < minimum:
                 continue
             on = lines(piece.intersection(built))
             if sum(l.length for l in on) < piece.length - 0.5:
                 cut["water"] += 1
             for l in on:
                 q = qring(l.coords, closed=False)
-                if len(q) >= 2 and l.length >= MIN_LINE:
-                    kept.append((kind, width, q))
+                if len(q) >= 2 and l.length >= minimum:
+                    kept.append((kind, width, q, walks.get(it["id"], 0)))
     # Asphalt first, then paving; each in a stable order (by first point).
     kept.sort(key=lambda k: (k[0], k[2][0][1] // 2560, k[2][0][0] // 2560, k[2]))
     ss.uint(len(kept))
-    for kind, width, q in kept:
-        ss.uint(kind)
+    for kind, width, q, walk in kept:
+        ss.uint(kind | (walk << 2))
         ss.uint(width)
         ss.points(q)
+    ss.points(aprons)
 
     # Land use.
     uses = frame.load_placed(LANDUSE)["items"]

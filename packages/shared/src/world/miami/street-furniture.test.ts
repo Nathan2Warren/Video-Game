@@ -25,6 +25,8 @@ function blockoutOf(points: readonly (readonly [number, number])[], width: numbe
     prismRing: new Uint32Array(0),
     ringStart: new Uint32Array(1),
     xz: new Float64Array(0),
+    sidewalk: new Uint8Array(1),
+    apronXz: new Float64Array(),
     streetKind: new Uint8Array([0]),
     streetWidth: new Float32Array([width]),
     streetStart: new Uint32Array([0, points.length]),

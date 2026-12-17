@@ -159,6 +159,17 @@ export function towerPrisms(d: MiamiBlockout, b: number, item: { roofM: number; 
     const got = out[out.length - 1]!;
     if (Math.abs(got.bottom - lo) > 0.11) throw new Error(`${d.ids[b]} ${p.id}: starts at ${got.bottom} m in the blockout, ${lo} m in the data (re-run blockout.py)`);
   }
+  // At a covered street the complete outline starts at the soffit.
+  // Each ground-floor support after the measured parts is its own shop
+  // or garage frontage. Keep the original shaft and canopy prism indices.
+  const soffit = out[0]!.bottom;
+  if (soffit > 0) {
+    while (out.length < n) {
+      const support = at(out.length, undefined, undefined, 'estimated');
+      if (support.bottom !== 0 || support.top !== soffit) break;
+      out.push(support);
+    }
+  }
   if (out.length !== n) throw new Error(`${d.ids[b]}: ${n} prisms in the blockout, ${out.length} from the data (re-run blockout.py)`);
   return out;
 }
@@ -512,6 +523,9 @@ export function towerEntries(inp: TowerInputs = loadTowerInputs()): TowerEntry[]
     // Who lives over it: the tower's own facade row, or (an adjoining podium) its tower's.
     const lives = use ?? hostRow?.facade?.groundFloorUse ?? '';
 
+    // A record's street entrance and canopy belong to a ground wing,
+    // never the complete slab above a covered street.
+    const entrance = tierPrisms.find((p) => p.bottom === 0);
     const tiers: TowerTier[] = [];
     const frames: EdgeFrame[][] = [];
     for (const p of tierPrisms) {
@@ -539,7 +553,7 @@ export function towerEntries(inp: TowerInputs = loadTowerInputs()): TowerEntry[]
         const retail = tierKind === 'retail' || shops;
         fronts.forEach((i, n) => {
           // The entrance front is the tower's own: an adjoining garage has shop or lobby glass on its street, no door.
-          if (n === 0 && p === tierPrisms[0] && !(host !== undefined && tierKind === 'parking')) roles[i] = retail && tierKind === 'retail' ? 'R' : 'L';
+          if (n === 0 && p === entrance && !(host !== undefined && tierKind === 'parking')) roles[i] = retail && tierKind === 'retail' ? 'R' : 'L';
           else roles[i] = retail ? 'R' : 'G';
         });
         // The garage's way in: the longest front on another, narrower street than the entrance's.
@@ -565,7 +579,7 @@ export function towerEntries(inp: TowerInputs = loadTowerInputs()): TowerEntry[]
       for (const fs of spec.faces ?? []) {
         if ((fs.part ?? 'base') !== (p.part?.id ?? 'base') && (fs.part ?? 'base') !== (on?.part?.id ?? '\0')) continue;
         const i = pickEdge(f, fs, `${record!.key} face`);
-        if (fs.ground) roles[i] = fs.ground;
+        if (fs.ground && (fs.part || p === entrance)) roles[i] = fs.ground;
         if (fs.upper) (uppers ??= f.map(() => '-'))[i] = fs.upper === 'screen' ? 's' : fs.upper === 'glazed' ? 'g' : 'p';
       }
       frames.push(f);
@@ -575,7 +589,7 @@ export function towerEntries(inp: TowerInputs = loadTowerInputs()): TowerEntry[]
     // Canopies: the record's, and (unless it says not) one over the entrance, its type by the tower's seed. (Every shop front has its own thin one: the kit's rule, RETAIL_CANOPY.)
     const canopies: TowerCanopy[] = [];
     const tierOfPart = (part: string | undefined, what: string): number => {
-      const t = tiers.findIndex((x) => (x.part ?? 'base') === (part ?? 'base'));
+      const t = tiers.findIndex((x) => part && part !== 'base' ? x.part === part : x.prism === entrance?.k);
       if (t < 0) throw new Error(`${what}: no tier "${part ?? 'base'}"`);
       return t;
     };
