@@ -107,7 +107,7 @@ export interface HudState {
   reloading: boolean;
   driving: boolean;
   /** At the wheel of a car, boat or other non-aircraft vehicle: its forward speed and top speed (m/s), and the unit to show. */
-  speedo?: { speed: number; top: number; unit: SpeedUnit } | undefined;
+  speedo?: { speed: number; top: number; unit: SpeedUnit; compact?: boolean } | undefined;
   /** Health of the car being driven, 0..1. */
   car?: number | undefined;
   wanted?: WantedView | undefined;

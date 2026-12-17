@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { abs, attribute, cos, exp2, float, floor, instancedDynamicBufferAttribute, materialColor, max, min, mix, mod, normalView, positionGeometry, positionLocal, positionView, positionViewDirection, select, sin, smoothstep, step, vec2, vec3 } from 'three/tsl';
+import { abs, attribute, cos, exp2, float, floor, instanceIndex, instancedDynamicBufferAttribute, materialColor, max, min, mix, mod, normalView, positionGeometry, positionLocal, positionView, positionViewDirection, select, sin, smoothstep, step, uniform, vec2, vec3 } from 'three/tsl';
 type TslNode = THREE.Node<'float'>;
 import { BODY_PIVOT, CHEETAH, DOOR_SWING, CRUSH_CELLS, CRUSH_COLS, CRUSH_ROWS, Dent, DENT_FULL, offWheels, paneAt, shatteredMask, Wheel } from '@game/shared';
 import { sampleCrush } from './crush-view';
@@ -724,6 +724,9 @@ export class CarFleet {
   /** Each car's wheel rotation (rad) per corner, by car id: rolled on from its speed every frame. */
   private rolled = new Map<number, Float64Array>();
   private seen = new Set<number>();
+  /** Only this instance replaces its stock dashboard with the first-person interior. */
+  cockpitId = 0;
+  private readonly cockpitSlot = uniform(-1);
   private base = new THREE.Matrix4();
   private wheelM = new THREE.Matrix4();
   private flatAt = new THREE.Vector3();
@@ -976,6 +979,23 @@ export class CarFleet {
             const gone = step(0, pane).mul(mod(floor(mask.div(exp2(pane.max(0)))), 2));
             mat.opacityNode = float(mat.opacity).mul(float(1).sub(gone));
           }
+        }
+        if (crumples && this.style === CHEETAH_STYLE && material.name === 'Cheetah_Black' && mat instanceof THREE.NodeMaterial) {
+          // The scan closes the windowsill with a black shelf over the occupants. Remove only
+          // the middle of it on the seated camera's instance, retaining the wheel arches and trim.
+          const p = positionGeometry;
+          const shelf = p.y.greaterThan(0.66).and(p.y.lessThan(0.865))
+            .and(abs(p.x).lessThan(0.736)).and(p.z.greaterThan(-1.1)).and(p.z.lessThan(0.56));
+          mat.maskNode = float(instanceIndex).notEqual(this.cockpitSlot).or(shelf.not());
+        } else if (crumples && mat instanceof THREE.NodeMaterial && (CABIN.test(material.name) || material.name === 'Pickup_Trim')) {
+          // The static wheel and dash share the seat upholstery material (the pickup uses its trim).
+          // Leave the doors, headliner, footwell and every other car in the batch intact.
+          const c = cabinFor(this.style);
+          const p = positionGeometry;
+          const dash = p.z.lessThan(this.style.seat.z - 0.115).and(p.z.greaterThan(c.frontLow))
+            .and(abs(p.x).lessThan(c.halfWidth - 0.038)).and(p.y.greaterThan(this.style.cabin.floor + 0.04))
+            .and(p.y.lessThan(c.belt + 0.16));
+          mat.maskNode = float(instanceIndex).notEqual(this.cockpitSlot).or(dash.not());
         }
         if (body && mat.color) {
           this.bodyBase.copy(mat.color);
@@ -1307,6 +1327,7 @@ export class CarFleet {
     const ex = eye?.x ?? 0;
     const ez = eye?.z ?? 0;
     this.seen.clear();
+    this.cockpitSlot.value = -1;
     let n = 0;
     for (const car of cars) {
       if (n >= this.capacity) break;
@@ -1316,6 +1337,7 @@ export class CarFleet {
       }
       const i = n++;
       this.seen.add(car.id);
+      if (car.id === this.cockpitId) this.cockpitSlot.value = i;
       // Yaw, then the body's pitch (about its right axis) and roll (about its length). The car's
       // forward is -Z, so a nose-down pitch is a negative rotation about +X, and a lean to the
       // right a negative one about +Z.

@@ -78,6 +78,7 @@ const CSS = `
 .spd .red{stroke:#ff6a4a}
 .spd b{position:absolute;left:0;right:0;top:36%;text-align:center;font-size:34px;line-height:1;font-weight:600;letter-spacing:.01em}
 .spd span{position:absolute;left:0;right:0;top:66%;text-align:center;font-size:10px;letter-spacing:.16em;opacity:.75}
+@media (pointer:fine) and (max-width:1100px){.spd.compact{transform-origin:bottom right;transform:scale(.64)}}
 @media (pointer:coarse){.spd{right:auto;left:calc(env(safe-area-inset-left) + ${PHONE_GAUGE.l}px);bottom:calc(env(safe-area-inset-bottom) + ${PHONE_GAUGE.b}px);width:${PHONE_GAUGE.s}px;height:${PHONE_GAUGE.s}px}.spd b{font-size:22px}.spd span{font-size:8px}}`;
 
 /** The gauge's DOM, owned by the Hud (removed with it). */
@@ -103,17 +104,18 @@ export class SpeedGauge {
   }
 
   /** Shows the gauge for a speed (m/s) and the vehicle's top speed, or hides it with null. */
-  update(v: { speed: number; top: number; unit: SpeedUnit } | null): void {
+  update(v: { speed: number; top: number; unit: SpeedUnit; compact?: boolean } | null): void {
     if (!v) {
       if (this.key !== 'off') this.root.style.display = 'none';
       this.key = 'off';
       return;
     }
     const r = speedReadout(v.speed, v.top, v.unit);
-    const key = `${r.value}:${r.max}:${v.unit}`;
+    const key = `${r.value}:${r.max}:${v.unit}:${!!v.compact}`;
     if (key === this.key) return;
     if (this.key === 'off' || !this.key) this.root.style.display = 'block';
     this.key = key;
+    this.root.classList.toggle('compact', !!v.compact);
     this.number.textContent = String(r.value);
     this.value.setAttribute('d', arcPath(r.share));
     const dial = `${r.max}:${v.unit}`;

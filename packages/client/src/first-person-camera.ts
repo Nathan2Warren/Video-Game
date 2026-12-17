@@ -22,6 +22,7 @@ interface VehicleCameraFrame {
   aircraftPoses: readonly AircraftPose[];
   fleets: readonly Pick<CarFleet, 'loaded' | 'style' | 'bodyMatrix'>[];
   carStyles: number;
+  aimingOut?: boolean;
 }
 
 const body = new THREE.Matrix4();
@@ -60,6 +61,8 @@ export function vehicleCameraEye(frame: VehicleCameraFrame, out: THREE.Vector3):
     if (cabin.belt >= cabin.roof || (seat >= 2 && !cabin.rearRow)) return null;
     const [x, y, z] = cabinHead(cabin, seat);
     out.set(x, Math.min(y + DRIVE_BY_EYE_LIFT, cabin.roof - DRIVE_BY_ROOF_CLEAR), z - FACE_FORWARD);
+    // Sit below the pickup's deep headliner. While aiming, keep the shared firing line.
+    if (fleet.style.id === 'pickup' && !frame.aimingOut) out.y -= 0.064;
     return out.applyMatrix4(fleet.bodyMatrix(car, body));
   }
 

@@ -587,6 +587,10 @@ export class GameAudio {
     this.refreshRadio();
   }
 
+  get stationName(): string { return RADIO_STATIONS[this.rideStation] ?? ''; }
+  get songTitle(): string { return this.radio?.title ?? ''; }
+  carEngine(id: number) { return this.running ? this.engines?.carEngine(id) : null; }
+
   private refreshRadio(): void {
     this.radioButton.hidden = !this.driving;
     const text = radioLabel(this.rideStation, !!this.options.touch);

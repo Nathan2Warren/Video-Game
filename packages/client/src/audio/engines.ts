@@ -366,6 +366,11 @@ export class EngineSounds {
     return out;
   }
 
+  carEngine(id: number) {
+    const voice = this.voices.get(id);
+    return voice instanceof Voice ? voice.last : null;
+  }
+
   get playing(): { id: number; voice: string; gear: number; rpm: number; load: number; complete: boolean }[] {
     const out: { id: number; voice: string; gear: number; rpm: number; load: number; complete: boolean }[] = [];
     for (const v of this.voices.values()) {

@@ -317,6 +317,7 @@ import { AirTilt } from './air-tilt';
 import { AIRCRAFT_ROOF, aircraftSeatShown, armorSeat, BLACK_HAWK_CABIN_ROOF, boatRoof, boatSeat, cabinSeat, carSeat, gunnerSeat, pilotSeat, seatAvatar, SeatKind, unseatAvatar, type Seat } from './vehicle-seat';
 import { SnapshotBuffer } from './interpolation';
 import { JetCockpit } from './jet-cockpit';
+import { cockpitCar, cockpitStyle, CarCockpit } from './car-cockpit';
 import { ChaseYaw, JetCamera } from './chase-camera';
 import { loadQualitySetting, loadResolutionSetting, renderScale, resolveQuality, type DeviceHints, type ResolutionSetting } from './quality';
 import { World } from './world';
@@ -2320,6 +2321,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   };
   const aircraftPanel = new AircraftPanel(document.body, touchUi);
   let jetCockpit: JetCockpit | undefined;
+  let carCockpit: CarCockpit | undefined;
   const lockHud = new LockHud();
   const bountyView = new BountyView(() => playerId, () => predictor?.state ?? null);
   const seatHud = new SeatHud();
@@ -5624,6 +5626,9 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     get seated() { return [...seatedLast].map((id) => { const a = avatars.get(id); return { id, visible: !!a?.visible, at: a ? [a.position.x, a.position.y, a.position.z] : null, scale: a?.scale.x }; }); },
     /** The military aircraft as drawn this frame, ours where prediction puts it (screenshots and tests). */
     get aircraft() { return aircraftPoses; },
+    get carCockpit() {
+      return carCockpit?.root.visible ? { ...carCockpit.panel, style: carCockpit.style.id, shell: carCockpit.shell.id, turn: carCockpit.wheel.rotation.z } : null;
+    },
     get cockpit() {
       if (!jetCockpit?.root.visible) return null;
       const c = jetCockpit.controls;
@@ -6865,19 +6870,23 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     const robotSights = droneNow?.kind === DroneKind.Robot && input.wantsScope;
     // Off a stunt ramp the camera swings out and the view widens until the car is down (the server judges the jump itself).
     const stuntK = stuntCam.update(stuntFlight.update(sim.physics.ramps, predictor?.vehicle ? predictor.vehicle : null), frameDt);
-    const fov = (robotSights ? 32 : droneNow ? DRONE_SPECS[droneNow.kind].fov : ads ? 60 + (adsFov - 60) * adsK : 60) + (ads || droneNow ? 0 : STUNT_FOV * stuntK);
+    // Keep dedicated views and the downed player's camera. The saved choice resumes when control returns.
+    const useEyes = alwaysFirstPerson && !!self && (selfSnap?.health ?? 0) > 0 && !self.down &&
+      !seatedNow && !droneNow && !photo.active && !killFrame && !debug.view && !debug.follow && !pinnedCamera;
+    const aimingOut = drivingBy();
+    const cabinEye = useEyes && inside ? vehicleCameraEye({
+      id: inside, seat: self.seat ?? 0, aimingOut, carPoses, boatPoses, aircraftPoses, fleets, carStyles: profile.carStyles,
+    }, seatEye) : null;
+    const cabinCar = cabinEye ? cockpitCar(inside, carPoses) : undefined;
+    const cabinFleet = cabinCar ? fleets[styleIndexFor(cabinCar.id, cabinCar.police, profile.carStyles)] : undefined;
+    const dashView = cabinCar && !aimingOut;
+    const fov = (robotSights ? 32 : droneNow ? DRONE_SPECS[droneNow.kind].fov : dashView ? 69 : ads ? 60 + (adsFov - 60) * adsK : 60) + (ads || droneNow ? 0 : STUNT_FOV * stuntK);
     if (Math.abs(camera.fov - fov) > 0.01) {
       // Easing back from a zoom when the gun changes or the camera leaves the eye; following the raise exactly otherwise.
       camera.fov = adsK > 0 ? fov : camera.fov + (fov - camera.fov) * Math.min(1, frameDt * 18);
       if (Math.abs(camera.fov - fov) < 0.05) camera.fov = fov;
       camera.updateProjectionMatrix();
     }
-    // Keep dedicated views and the downed player's camera. The saved choice resumes when control returns.
-    const useEyes = alwaysFirstPerson && !!self && (selfSnap?.health ?? 0) > 0 && !self.down &&
-      !seatedNow && !droneNow && !photo.active && !killFrame && !debug.view && !debug.follow && !pinnedCamera;
-    const cabinEye = useEyes && inside ? vehicleCameraEye({
-      id: inside, seat: self.seat ?? 0, carPoses, boatPoses, aircraftPoses, fleets, carStyles: profile.carStyles,
-    }, seatEye) : null;
     const firstPerson = !!cabinEye || (useEyes && !inside && shoulderCam);
     const cockpitJet = cabinEye && driving && !self?.seat && predictor?.vehicle && isJet(predictor.vehicle) && (predictor.vehicle.health ?? 1) > 0 ? predictor.vehicle : null;
     const cockpitPose = cockpitJet && aircraftPoses.find(a => a.id === driving && isJet(a) && !a.wrecked);
@@ -6888,8 +6897,8 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       shaderBuilds.urgent(jetCockpit.root);
     }
     if (!cockpitPose) jetCockpit?.hide();
-    // At eye level, keep nearby hands and the dashboard in view.
-    const near = firstPerson || (atEye && adsK > 0) || seatedNow ? 0.03 : 0.1;
+    // In a car, clear the back of the collar when leaning into the wheel. The hands and rim are farther away.
+    const near = dashView ? 0.12 : firstPerson || (atEye && adsK > 0) || seatedNow ? 0.03 : 0.1;
     if (camera.near !== near) {
       camera.near = near;
       camera.updateProjectionMatrix();
@@ -6977,8 +6986,6 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     // Under the water in a sub the camera stays under the surface with it (looking up at the waves from below).
     const ceiling = driveByCamK > 0.05 && driveByRoof < Infinity ? driveByRoof : casino ? CASINO_ROOM.height - 0.4 : indoors ? roomCeiling(indoors.room, target.x, target.z) - 0.35 : subUnder ? WATER_LEVEL - 0.4 : sunbreakRoof !== null ? sunbreakRoof - 0.35 : tunnelCam && tunnelCutAt(target.x, target.z) < 0 ? tunnelRoad + TUNNEL_HEADROOM - 0.35 : Infinity;
     // At the helm the camera rides a few metres higher, looking down over the stern so the wake shows.
-    // Shooting out of the window the helm camera drops its lift, so the crosshair is on the shot's line.
-    const aimingOut = drivingBy();
     // On foot the orbit's point comes in off a wall at the right shoulder (camera-collision.ts).
     const onFootCam = !inside;
     const camCast = caveCam ? caveSphereCast : sphereCast;
@@ -7045,7 +7052,8 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     }
     if (firstPerson) {
       camera.position.copy(camTarget);
-      camera.rotation.set(input.viewPitch, input.viewYaw, 0, 'YXZ');
+      // Leave more road above the low dash. Drive-by aiming keeps the unmodified shot direction.
+      camera.rotation.set(input.viewPitch + (dashView ? 0.065 : 0), input.viewYaw, 0, 'YXZ');
       if (cockpitPose && cockpitJet) jetCockpit?.place(camera, cockpitPose, cockpitJet, jetHeading, frameDt, cockpitBusy);
     } else camera.lookAt(camTarget);
     // With the camera that close, the player's own body would fill the screen.
@@ -8112,7 +8120,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     }
     const instruments = own && isAircraft(own) ? { ...flightView(own, own.y - groundUnder(own.x, own.y, own.z, own.id)), gunAt, ...(input.stickMode ? { stick: cockpitPose && jetCockpit ? jetCockpit.controls.pull : input.stick } : {}) } : undefined;
     if (cockpitPose && own && instruments) jetCockpit?.update(camera, cockpitPose, own, instruments, world.sunDir, world.night, frameDt, cockpitBusy);
-    if (selfSnap) hud.update({ cockpit: !!cockpitPose, survival: zombieRoom, tank: tankLoad, naval, mount: mountHud, missiles: missilesHud, gunAt, smoke: tankNow && isTank(tankNow) ? tankNow.flares ?? 0 : undefined, doorGun: !!gunnerGun, health: selfSnap.health, weapon: selfSnap.weapon, ammo: selfSnap.ammo, reserve: zombieRoom ? zombieUi.reserve(selfSnap.weapon) : spareOf(storeUi.latest, selfSnap.weapon) ?? undefined, armor: zombieRoom ? (zombieUi.latest?.armor ?? 0) / ZOMBIE_ARMOR_MAX : storeUi.armorShare, reloading: selfSnap.reloading, driving: (driving !== 0 && !drivingBy()) || !!gunnerGun, car: ownSnap && !isCoastalGun(ownSnap) ? Math.max(0, Math.min(1, ownSnap.health / VEHICLE_HEALTH)) : undefined, wanted: selfSnap.wanted, fuel: own && !isSub(own) && !isDestroyer(own) && !isCoastalGun(own) ? fuelOf(own) : undefined, pump: own && !isSub(own) && !isDestroyer(own) && !isCoastalGun(own) ? fuelSiteAt(own, isBoat(own))?.name : undefined, helm: own && isDestroyer(own) ? helmView(own) : undefined, depth: own && isSub(own) ? subDepth(own) : undefined, owned: selfSnap.owned, scoped, scopeZoom: scoped && ads?.zooms ? scope.magnification : undefined, breath: scope.breath / BREATH_HOLD, winded: scope.winded > 0, touchScope: touchUi, sights: (atEye && !scoped && adsK > 0.85) || !!mortarAimNow || !!droneNow, detonate: input.detonateMode && input.touch.charges && !touchUi, mortar: mortarAimNow ? { range: mortarAimNow.range, flight: mortarAimNow.flight, blocked: !mortarAimNow.clear, ready: input.mortarReady, reloading: selfSnap.reloading || selfSnap.ammo <= 0, edge: mortarAimNow.edge, refused: !!mortarAimNow.warn && mortarAimNow.clear, touch: !!touchUi } : input.mortarMode ? { carried: true, range: 0, flight: 0, touch: !!touchUi } : undefined, himars: laying ? { state: !himarsAimNow ? 'stowed' : !himarsAimNow.clear ? 'blocked' : !himarsAimNow.laid ? 'laying' : 'ready', range: himarsAimNow?.range, flight: himarsAimNow?.flight, rounds: podRounds === 0 && localTick >= salvoLoaded ? SALVO_ROCKETS : podRounds, load: podRounds === 0 && localTick < salvoLoaded ? 1 - Math.max(0, salvoLoaded - localTick) / HIMARS_RELOAD_TICKS : (podRounds || SALVO_ROCKETS) / SALVO_ROCKETS } : undefined, cash: selfSnap.cash, sport: hoops.isPlaying(playerId) || volley.isPlaying(playerId), swimming: !!self && inWater(self), air: self?.air !== undefined ? self.air / BREATH : undefined, scooter: predictor?.state?.scooter ? batteryShare(predictor.state) : undefined, scuba: self?.scuba ? { left: tankOf(self) / SCUBA_TANK, seconds: tankOf(self) } : undefined, underwater: murk, spear: !!predictor?.state && !predictor.state.vehicle && canSpearfish(predictor.state), rod: rodReady(), speedo: own && !isAircraft(own) && !isDestroyer(own) && !isCoastalGun(own) ? { speed: own.speed, top: topSpeedOf(own), unit: speedUnit } : undefined, flight: instruments });
+    if (selfSnap) hud.update({ cockpit: !!cockpitPose, survival: zombieRoom, tank: tankLoad, naval, mount: mountHud, missiles: missilesHud, gunAt, smoke: tankNow && isTank(tankNow) ? tankNow.flares ?? 0 : undefined, doorGun: !!gunnerGun, health: selfSnap.health, weapon: selfSnap.weapon, ammo: selfSnap.ammo, reserve: zombieRoom ? zombieUi.reserve(selfSnap.weapon) : spareOf(storeUi.latest, selfSnap.weapon) ?? undefined, armor: zombieRoom ? (zombieUi.latest?.armor ?? 0) / ZOMBIE_ARMOR_MAX : storeUi.armorShare, reloading: selfSnap.reloading, driving: (driving !== 0 && !drivingBy()) || !!gunnerGun, car: ownSnap && !isCoastalGun(ownSnap) ? Math.max(0, Math.min(1, ownSnap.health / VEHICLE_HEALTH)) : undefined, wanted: selfSnap.wanted, fuel: own && !isSub(own) && !isDestroyer(own) && !isCoastalGun(own) ? fuelOf(own) : undefined, pump: own && !isSub(own) && !isDestroyer(own) && !isCoastalGun(own) ? fuelSiteAt(own, isBoat(own))?.name : undefined, helm: own && isDestroyer(own) ? helmView(own) : undefined, depth: own && isSub(own) ? subDepth(own) : undefined, owned: selfSnap.owned, scoped, scopeZoom: scoped && ads?.zooms ? scope.magnification : undefined, breath: scope.breath / BREATH_HOLD, winded: scope.winded > 0, touchScope: touchUi, sights: (atEye && !scoped && adsK > 0.85) || !!mortarAimNow || !!droneNow, detonate: input.detonateMode && input.touch.charges && !touchUi, mortar: mortarAimNow ? { range: mortarAimNow.range, flight: mortarAimNow.flight, blocked: !mortarAimNow.clear, ready: input.mortarReady, reloading: selfSnap.reloading || selfSnap.ammo <= 0, edge: mortarAimNow.edge, refused: !!mortarAimNow.warn && mortarAimNow.clear, touch: !!touchUi } : input.mortarMode ? { carried: true, range: 0, flight: 0, touch: !!touchUi } : undefined, himars: laying ? { state: !himarsAimNow ? 'stowed' : !himarsAimNow.clear ? 'blocked' : !himarsAimNow.laid ? 'laying' : 'ready', range: himarsAimNow?.range, flight: himarsAimNow?.flight, rounds: podRounds === 0 && localTick >= salvoLoaded ? SALVO_ROCKETS : podRounds, load: podRounds === 0 && localTick < salvoLoaded ? 1 - Math.max(0, salvoLoaded - localTick) / HIMARS_RELOAD_TICKS : (podRounds || SALVO_ROCKETS) / SALVO_ROCKETS } : undefined, cash: selfSnap.cash, sport: hoops.isPlaying(playerId) || volley.isPlaying(playerId), swimming: !!self && inWater(self), air: self?.air !== undefined ? self.air / BREATH : undefined, scooter: predictor?.state?.scooter ? batteryShare(predictor.state) : undefined, scuba: self?.scuba ? { left: tankOf(self) / SCUBA_TANK, seconds: tankOf(self) } : undefined, underwater: murk, spear: !!predictor?.state && !predictor.state.vehicle && canSpearfish(predictor.state), rod: rodReady(), speedo: own && !isAircraft(own) && !isDestroyer(own) && !isCoastalGun(own) ? { speed: own.speed, top: topSpeedOf(own), unit: speedUnit, compact: !!cabinCar } : undefined, flight: instruments });
     // The weapon selector: on foot everything, in a seat the window weapons, off where the hands or keys are busy.
     {
       const me = predictor?.state;
@@ -8165,6 +8173,8 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
           const taken = v ? remotes.filter((r) => r.vehicle === v.id && r.seat).length : 0;
           line = boardPrompt(v, taken, touchUi, v !== null && v.model === VehicleModel.Destroyer && onDeck(v, me.x, me.y, me.z));
         }
+        // Keep the six-second boarding hint off the instruments.
+        if (line) vehicleLine.root.style.bottom = cabinCar ? 'calc(env(safe-area-inset-bottom) + 24px)' : '';
         vehicleLine.show(line);
         debug.vehiclePrompt = line;
       }
@@ -8272,6 +8282,21 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       warning: lockHud.warning,
       own: own && ownSnap ? { id: driving, x: own.x, y: own.y, z: own.z, yaw: own.yaw, speed: own.speed, lateral: own.lateral, wheelspin: own.wheelspin, surface: tyreSurface(layout, own.x, own.z), driver: playerId, wrecked: false, health: ownSnap.health, spin: own.spin, throttle: driveThrottle, ...(ownSnap.police ? { police: true } : {}), ...(own.model !== undefined ? { model: own.model } : {}), ...(marine.airborne(driving) ? { air: true } : {}) } : undefined,
     });
+    const seatedCar = cabinCar && (driving ? own : vehicles.find(v => v.id === inside));
+    // Wait for the correct body to replace its temporary stand-in. Only the local occupant gets a detailed cabin.
+    if (cabinCar && seatedCar && cabinFleet?.loaded) {
+      const style = cockpitStyle(cabinCar);
+      if (!carCockpit || carCockpit.style !== style || carCockpit.shell !== cabinFleet.style) {
+        carCockpit?.dispose();
+        carCockpit = new CarCockpit(style, cabinFleet.style);
+        world.scene.add(carCockpit.root);
+        shaderBuilds.urgent(carCockpit.root);
+      }
+      carCockpit.update(cabinFleet, cabinCar, seatedCar, {
+        driver: !!driving, throttle: driving ? driveThrottle : 0, audio, unit: speedUnit,
+        sun: world.sunDir, night: world.night, dt: frameDt,
+      });
+    } else if (carCockpit) carCockpit.root.visible = false;
     for (const list of fleetCars) list.length = 0;
     crushView.update(carPoses, armorPoses, frameDt);
     // Low draws only the nearest few cars in view, so busy traffic can't push the frame over its triangle budget.
@@ -8296,7 +8321,10 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       const hold = debug.lampHold[car.id];
       if (hold) Object.assign(car, hold);
     }
-    fleets.forEach((f, i) => f.update(fleetCars[i]!, frameDt, camera, profile.carRange));
+    fleets.forEach((f, i) => {
+      f.cockpitId = f === cabinFleet && carCockpit?.root.visible ? inside : 0;
+      f.update(fleetCars[i]!, frameDt, camera, profile.carRange);
+    });
     // The cash truck's armoured box rides its cab, drawn only while the cab is (its own model, not a stand-in while that loads).
     truckCar = truckState?.vehicle ? carPoses.find((c) => c.id === truckState!.vehicle) : undefined;
     truckWhy.shown = !!truckCar && shownCars.includes(truckCar);
@@ -8347,6 +8375,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     for (const piece of aircraftView.pieces(wreckPieces)) fx.burningPiece(piece, frameDt * debug.fxSpeed);
     // Players at the controls: carried with the car body or the hull as drawn this frame, hands on the wheel or bars.
     selfDriveByPose = '';
+    let wheelDriver: THREE.Object3D | undefined;
     for (const [id, st] of seatings) {
       const avatar = avatars.get(id);
       if (!avatar) continue;
@@ -8373,6 +8402,8 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
         if (!st.dead && t > HIT_REACTION_TIME) seatHits.delete(id);
       } else if (hit) seatHits.delete(id);
       const pilot = cockpitPose && id === playerId && st.vid === driving ? jetCockpit?.controls.seat : undefined;
+      const grip = st.car && st.car === cabinCar && !st.seat.free && !st.dead && carCockpit?.root.visible ? carCockpit.grip : undefined;
+      grip?.fit(st.seat);
       seatAvatar(avatar, pilot ?? st.seat, m, st.steer, st.roof, st.dead, react);
       // Our own head is shrunk away at the table: the camera is in it.
       if (stool && id === playerId) setHeadShown(avatar, false);
@@ -8389,6 +8420,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
         pullDoorShut(avatar, m, fl.hinge, fl.style.door, jackClock.door(st.car.id) * DOOR_SWING, doorReach(jacked.u));
       }
       // The sidearm out of the window, over the hands on the wheel.
+      let handsFree = false;
       if (id === playerId && rodReady()) weapons.rod(id, avatar, fishingView.rodPose(id, avatar.position.x, avatar.position.z, avatar.rotation.y, castFrom >= 0 ? Math.min(1, (localTick - castFrom) / (CAST_CHARGE_SECONDS * TICK_HZ)) : null));
       else if (id !== playerId && fishingView.has(id)) weapons.rod(id, avatar, fishingView.rodPose(id, avatar.position.x, avatar.position.z, avatar.rotation.y, null));
       else if (id === playerId) {
@@ -8397,13 +8429,18 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
         if (drivingBy()) weapons.driveBy(id, avatar, input.yaw, input.pitch, frameDt, driveByWeapon(selfSnap!.weapon, selfSnap!.owned ?? 0) ?? DRIVE_BY_WEAPON, !!selfSnap!.reloading, stance);
         // Holding a one-handed weapon in a car or boat: out over the sill, ready (#778).
         else if (selfSnap && readyAt(st, selfSnap)) weapons.driveBy(id, avatar, 0, 0, frameDt, selfSnap.weapon, !!selfSnap.reloading, { ...stance, ready: true });
-        else weapons.remove(id);
+        else handsFree = true;
       } else {
         const p = remotes.find((r) => r.id === id);
         const stance = { ready: false, seatSide: seatSideOf(st) };
         if (p?.driveBy !== undefined) weapons.driveBy(id, avatar, p.driveBy, p.aim ?? 0, frameDt, p.weapon, !!p.reloading, stance);
         else if (p && readyAt(st, p)) weapons.driveBy(id, avatar, 0, 0, frameDt, p.weapon, !!p.reloading, { ...stance, ready: true });
-        else weapons.remove(id);
+        else handsFree = true;
+      }
+      if (handsFree) {
+        weapons.remove(id);
+        // Passengers also see the driver gripping the wheel. Keep entry and door reach animations intact.
+        if (grip && sitting === undefined) wheelDriver = avatar;
       }
     }
     // Fishing lines from each rod tip, now every rod (standing or seated) is posed for this frame.
@@ -8715,10 +8752,12 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     } else if (hideCapsule) body.visible = false;
     try {
       if (cockpitPose) jetCockpit?.maskLocal(body, ownAircraft);
+      if (wheelDriver?.visible) carCockpit?.grip.hold(wheelDriver);
       if (loading.finished) render();
       else spawnReady = backgroundPipelines.drawReady(render);
     } finally {
       if (cockpitPose) jetCockpit?.restore();
+      carCockpit?.grip.restore();
       if (face) face.scale.copy(faceScale);
       else if (hideCapsule) body.visible = true;
     }
@@ -8801,6 +8840,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     touchControls?.dispose();
     unmountStats?.();
     jetCockpit?.dispose();
+    carCockpit?.dispose();
     aircraftPanel.dispose();
     hud.dispose();
     lockHud.dispose();

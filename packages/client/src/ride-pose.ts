@@ -32,11 +32,14 @@ export interface Rig {
   fingers: Record<Side, THREE.Object3D | null>;
 }
 
-const rigs = new WeakMap<THREE.Object3D, Rig | null>();
+const rigs = new WeakMap<THREE.Object3D, Rig>();
 
 /** An avatar's Bip01 bones for posing over its clips (null until the model is in). */
 export function riderRig(avatar: THREE.Object3D): Rig | null {
-  if (rigs.has(avatar)) return rigs.get(avatar)!;
+  // A wardrobe change reuses the player holder but replaces the skeleton inside it.
+  const model = avatar.userData.body instanceof THREE.Object3D ? avatar.userData.body : avatar;
+  const cached = rigs.get(model);
+  if (cached) return cached;
   const get = (name: string): THREE.Object3D | undefined => avatar.getObjectByName(name) ?? avatar.getObjectByName(name.replace(/_/g, ' '));
   const chain = (a: string, b: string, c: string): [THREE.Object3D, THREE.Object3D, THREE.Object3D] | null => {
     const x = get(a);
@@ -56,7 +59,7 @@ export function riderRig(avatar: THREE.Object3D): Rig | null {
     arms: { L: chain('Bip01_L_UpperArm', 'Bip01_L_Forearm', 'Bip01_L_Hand'), R: chain('Bip01_R_UpperArm', 'Bip01_R_Forearm', 'Bip01_R_Hand') },
     fingers: { L: get('Bip01_L_Finger2') ?? null, R: get('Bip01_R_Finger2') ?? null },
   };
-  rigs.set(avatar, rig);
+  rigs.set(model, rig);
   return rig;
 }
 
