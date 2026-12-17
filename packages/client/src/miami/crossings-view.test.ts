@@ -214,11 +214,14 @@ describe("Miami's crossings drawn (docs/MIAMI-ISLAND.md, MI4)", () => {
           eye.y += up;
           return new THREE.Raycaster(eye, approach.clone().negate()).intersectObject(panels)[0]!;
         };
-        expect(hit(0, 1).uv!.y).toBeGreaterThan(0.375);
+        const sign = hit(0, 1).uv!;
+        expect(sign.x).toBeCloseTo(0.5);
+        expect(sign.y).toBeGreaterThan(0.375);
         for (const side of [-1, 1]) {
-          const button = hit(side * 1.65, 0.14).uv!.y;
-          expect(button).toBeGreaterThan(0.25);
-          expect(button).toBeLessThan(0.375);
+          const button = hit(side * 1.65, 0.14).uv!;
+          expect(button.x).toBeCloseTo(1 / 16); // centre of the first eighth of the sheet
+          expect(button.y).toBeGreaterThan(0.25);
+          expect(button.y).toBeLessThan(0.375);
           const stripe = hit(side * (wall.sz / 2 - 1), -0.26);
           expect(stripe.uv!.y).toBeLessThan(0.25);
           expect(stripe.distance).toBeCloseTo(10 - wall.sx / 2, 1);
