@@ -669,6 +669,16 @@ def main(check: bool = False) -> int:
             pieces = riverwalk_sections(it["points"], it["widthM"])
         else:
             pieces = [(substring(line, a, b, normalized=True), it["widthM"]) for a, b in keep if b - a > 1e-6]
+        if it["osm"] == "w1425055937":
+            # The north walk climbs on Port Boulevard. Its mapped bridge cut
+            # is already outside the parapet, on the bare-earth bank (#2061).
+            # Keep the island piece as cut. Lead only the mainland end onto
+            # the open deck at station 1625, before the levels separate.
+            west = it["points"][-2:]
+            if west[0] != list(frame.placed_pair(-5552.44, -591.58)) or len(pieces) != 2:
+                raise ValueError("Recheck the Port Boulevard mainland sidewalk")
+            join = [(-5465.9, -598.1), (-5470, -599.3), (-5477, -599.7)]
+            pieces[-1] = (LineString([*(frame.placed_pair(x, z) for x, z in join), *west]), it["widthM"])
         kind = 1 if it["class"] in PAVING else 0
         # The same paving continues to the 17th Street turn, where the next OSM way begins.
         # Keep the 6 m section north of 14th Place at its recorded width.
@@ -703,6 +713,14 @@ def main(check: bool = False) -> int:
         if "outline" not in it or (cls not in GRASS and cls not in SAND):
             continue
         p = valid(it["outline"]) if not it.get("holes") else shapely.make_valid(Polygon(it["outline"], it["holes"]))
+        if it.get("osm") == "w463476228":
+            # The mainland's default tiled surface would still read as a
+            # second sidewalk on the slope below the new deck walk (#2061).
+            # Carry the existing verge to the north kerb, clear of the underpass.
+            bank = [(-5478, -603), (-5477, -598.3), (-5450, -600.4),
+                    (-5410, -602.4), (-5384, -602.4), (-5376, -610.9),
+                    (-5392.29, -610.6), (-5435.23, -609.04)]
+            p = p.union(Polygon([frame.placed_pair(x, z) for x, z in bank]))
         on = p.intersection(lawn_ground if cls in GRASS else built)
         for piece in polys(on):
             if piece.area < MIN_AREA:

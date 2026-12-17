@@ -9,6 +9,11 @@ import type { MiamiCrossing } from '@game/shared/miami-crossings-code';
 
 export type Part = THREE.BufferGeometry;
 
+// The north sidewalk of Port Boulevard crosses the open edge at s=1629.
+// Leave a drainage margin clear of the parapet and its collision boxes.
+const PORT_WALK = { start: 1500, end: 1635, width: 1.8, margin: 0.25, taper: 100 };
+export const portWalk = (m: MiamiCrossing) => m.data.id === 'port-blvd-wb' ? PORT_WALK : undefined;
+
 export interface Station {
   x: number;
   z: number;
@@ -32,6 +37,14 @@ export function stationsOf(m: MiamiCrossing, tol: number, landSag = tol): Statio
   // Section boundaries are stations of their own (the structure changes there).
   const must = new Set<number>();
   for (const r of m.sections) for (const at of [r.s0, r.s1]) must.add(s.findIndex((q) => q >= at - 1e-6));
+  // Keep the north walk on the actual deck profile through its mainland
+  // landing. A 5 cm chord error here would expose the street underneath.
+  const walk = portWalk(m);
+  if (walk && landSag < tol) {
+    const first = s.findLastIndex((at) => at <= walk.start);
+    const last = s.findIndex((at) => at >= walk.end);
+    for (let i = first; i <= last; i++) must.add(i);
+  }
   // Preserve the chords bracketing a charted opening. A 5 cm simplification
   // across a crest can use up the eastern MacArthur bridge's entire margin.
   for (const { opening: [start, end] } of m.viaduct.structures ?? []) {

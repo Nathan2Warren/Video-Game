@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { hasBarrier, viaductDepth, LANE_WIDTH, onLandOrWall, seabedY, VIADUCT_BARRIER, VIADUCT_BARRIER_WIDTH, WATER_LEVEL, type Land } from '@game/shared';
 import { crossingBoxes, isDown, measuredY, ON_STREET, spanAt, type MiamiCrossing } from '@game/shared/miami-crossings-code';
-import { boxPart, chamferPlan, column, place, prism, rectPlan, roundPlan, slice, stationAt, strut, tint, yawOf, type Part, type Station } from './crossings-geometry';
+import { boxPart, chamferPlan, column, place, portWalk, prism, rectPlan, roundPlan, slice, stationAt, strut, tint, yawOf, type Part, type Station } from './crossings-geometry';
 
 /**
  * The crossings' dressing (docs/MIAMI-ISLAND.md, MI4), on top of the swept roads and decks of crossings-view.ts: lane
@@ -87,14 +87,15 @@ function minus(s0: number, s1: number, cut: readonly (readonly [number, number])
 }
 
 /** A flat strip over the road from s0 to s1, centred u right of the centreline, `width` across, `lift` over the road. */
-function band(st: readonly Station[], s0: number, s1: number, u: number, width: number, lift: number, hex: number): Part {
+function band(st: readonly Station[], s0: number, s1: number, u: number | ((s: number) => number), width: number, lift: number, hex: number): Part {
   const pos: number[] = [];
   const uv: number[] = [];
   const q = slice(st, s0, s1);
   // From +u to -u, as the road is swept: faces up.
   for (const p of q) {
+    const centre = typeof u === 'number' ? u : u(p.s);
     for (const du of [width / 2, -width / 2]) {
-      pos.push(p.x + p.rx * (u + du), p.h + lift, p.z + p.rz * (u + du));
+      pos.push(p.x + p.rx * (centre + du), p.h + lift, p.z + p.rz * (centre + du));
       uv.push(p.s, du);
     }
   }
@@ -127,7 +128,7 @@ const MERGE_GAP = 0.6;
  */
 export const twoWay = (m: MiamiCrossing): boolean => m.data.twoWay ?? m.crossing.carriageways.length === 1;
 
-// The two mapped sidewalks are cut from the ground over the river. Follow the outside of each one-way deck:
+// The mapped sidewalks are cut from the ground over the water. Follow the outside of each one-way deck:
 // using the map line directly would put people on the parapet or below the northbound ramp.
 const walkWidth = (m: MiamiCrossing): number =>
   m.data.id === 'brickell-ave-bridge' || m.data.id === 'brickell-ave-bridge-sb' ? 1.8 : 0;
@@ -147,7 +148,7 @@ function brickellWalk(m: MiamiCrossing, st: readonly Station[]): Station[] {
  * (a lane added) or goes out into it (a lane dropped) and the others ease to their new spacing; a line within MERGE_GAP
  * of an edge line isn't painted, so no dashed line ever runs beside a solid one.
  */
-export function laneLines(m: MiamiCrossing, s: number): { edges: readonly number[]; dashed: readonly number[]; centre: readonly number[] } {
+export function laneLines(m: MiamiCrossing, s: number, walk = walkWidth(m)): { edges: readonly number[]; dashed: readonly number[]; centre: readonly number[] } {
   const inner = m.viaduct.width / 2 - VIADUCT_BARRIER_WIDTH;
   // The inventory measures the whole structure, including the margins outside the three lanes.
   if (m.crossing.id === 'south-miami-ave-bridge') {
@@ -169,7 +170,6 @@ export function laneLines(m: MiamiCrossing, s: number): { edges: readonly number
     n = Math.max(n, n + (k - n) * t * t * (3 - 2 * t));
   }
   // Where there is a walk, divide only the remaining pavement between the edge lines.
-  const walk = walkWidth(m);
   const right = walk ? inner - walk - LINE : e;
   const start = walk ? -e : -inner;
   const laneW = (walk ? right - start : 2 * inner) / n;
@@ -187,10 +187,14 @@ export function laneLines(m: MiamiCrossing, s: number): { edges: readonly number
  * Along `stretches` (paintedSpan: not where the road has become a city street), and not over a drawbridge's steel leaves.
  */
 export function markings(m: MiamiCrossing, st: readonly Station[], stretches: readonly Station[][], leaves: readonly (readonly [number, number])[], out: (run: Station[], parts: Part[]) => void): void {
-  const path = brickellWalk(m, st);
+  const port = portWalk(m);
+  const path = port ? slice(st, port.start, port.end) : brickellWalk(m, st);
   if (path.length) {
-    const width = walkWidth(m);
-    const u = m.viaduct.width / 2 - VIADUCT_BARRIER_WIDTH - width / 2;
+    const width = port?.width ?? walkWidth(m);
+    const margin = port?.margin ?? 0;
+    const u = m.viaduct.width / 2 - VIADUCT_BARRIER_WIDTH - margin - width / 2;
+    // The last mapped ground asphalt also runs under this approach.
+    const lift = port ? 0.045 : GRID_LIFT;
     const slabs: Part[] = [];
     if (m.data.id === 'brickell-ave-bridge') {
       // The approach overlaps the north half of SE 5th above the street mesh.
@@ -202,24 +206,32 @@ export function markings(m: MiamiCrossing, st: readonly Station[], stretches: re
     }
     // Flush with the deck. Stop the concrete at the steel leaves and leave the hinge plates and joint visible.
     for (const [a, b] of minus(path[0]!.s, path[path.length - 1]!.s, leaves)) {
-      slabs.push(band(st, a, b, u, width, GRID_LIFT, TONE.deck));
+      slabs.push(band(st, a, b, u, width, lift, TONE.deck));
       // Carry the paving to the actual street edge once the parapet ends.
       for (const gap of m.viaduct.gaps) {
         const lo = Math.max(a, gap.s0), hi = Math.min(b, gap.s1);
         if (gap.side === 1 && hi > lo + 0.05) {
-          slabs.push(band(st, lo, hi, (m.viaduct.width - VIADUCT_BARRIER_WIDTH) / 2, VIADUCT_BARRIER_WIDTH, GRID_LIFT, TONE.deck));
+          const extra = VIADUCT_BARRIER_WIDTH + margin;
+          slabs.push(band(st, lo, hi, (m.viaduct.width - extra) / 2, extra, lift, TONE.deck));
         }
       }
       for (let s = a + 4; s < b - 0.1; s += 4) {
-        slabs.push(band(st, s - 0.025, s + 0.025, u, width, GRID_LIFT + 0.004, 0x837f77));
+        slabs.push(band(st, s - 0.025, s + 0.025, u, width, lift + 0.004, 0x837f77));
       }
     }
     out(path, slabs);
   }
   const both = twoWay(m);
   const at0 = laneLines(m, 0);
+  // Ease the three existing lines into the mainland sidewalk over the
+  // last 100 m before its paving. Leave the offshore and island paint alone.
+  const landing = port && laneLines(m, 0, port.width + port.margin);
+  const offset = (u: number, to?: number) => {
+    if (!port || to === undefined) return u;
+    return (s: number) => u + (to - u) * Math.max(0, Math.min(1, 1 + (s - port.start) / port.taper));
+  };
   const solid = [
-    { u: at0.edges[0]!, hex: PAINT.white },
+    { u: offset(at0.edges[0]!, landing?.edges[0]), hex: PAINT.white },
     { u: at0.edges[1]!, hex: both ? PAINT.white : PAINT.yellow },
     ...at0.centre.map((u) => ({ u, hex: PAINT.yellow })),
   ];
@@ -232,7 +244,9 @@ export function markings(m: MiamiCrossing, st: readonly Station[], stretches: re
       for (let d = Math.floor(s0 / DASH_CYCLE) * DASH_CYCLE; d < s1; d += DASH_CYCLE) {
         const [a, b] = [Math.max(d, s0), Math.min(d + DASH, s1)];
         if (b - a <= 0.3) continue;
-        for (const u of laneLines(m, (a + b) / 2).dashed) parts.push(band(st, a, b, u, LINE * 0.8, PAINT_LIFT, PAINT.white));
+        for (const [i, u] of laneLines(m, (a + b) / 2).dashed.entries()) {
+          parts.push(band(st, a, b, offset(u, landing?.dashed[i]), LINE * 0.8, PAINT_LIFT, PAINT.white));
+        }
       }
     }
     if (parts.length) out(run, parts);
