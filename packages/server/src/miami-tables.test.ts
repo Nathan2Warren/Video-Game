@@ -353,9 +353,11 @@ describe('Miami data tables on the server (#1551)', () => {
         const road = viaducts.surfaceAt(x, z);
         return road && viaducts.viaducts[road.viaduct]!.id;
       };
-      let atEdge = 0;
+      let consecutiveEdgeTicks = 0;
       for (let tick = 0; tick < 15 / TICK_DT && sign * (end.z - hull.z) > 0; tick++) {
+        const previousZ = hull.z;
         input(-1);
+        if (model === VehicleModel.Speedboat) expect(sign * (hull.z - previousZ), `forward progress at tick ${tick}`).toBeGreaterThan(0);
         expect(hull.x).toBeCloseTo(start.x, 2);
         expect(hull.y).toBe(WATER_LEVEL);
         let near = false;
@@ -374,12 +376,12 @@ describe('Miami data tables on the server (#1551)', () => {
             if (deck) decks[i]!.add(deck);
           }
         }
-        if (near) atEdge++;
+        consecutiveEdgeTicks = near ? consecutiveEdgeTicks + 1 : 0;
       }
       expect(hull.driver).toBe(player.id);
       expect(hull.wrecked).toBeFalsy();
       if (model === VehicleModel.Paloma) {
-        expect(atEdge).toBeGreaterThan(3 / TICK_DT);
+        expect(consecutiveEdgeTicks).toBeGreaterThan(3 / TICK_DT);
         expect(Math.abs(hull.speed)).toBeLessThan(0.1);
       } else {
         for (const seen of decks) expect([...seen]).toEqual([first, second]);
