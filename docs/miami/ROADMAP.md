@@ -282,7 +282,7 @@ Phase issues (#1193 to #1206) and the epic are left out. "Codex" shows the drop 
 | #1265 | MI6 | MI6: Ocean Drive nightlife fronts (Mangle's, the Palais, lit facades) | #1239, #1247, #1250, **#1571**, **#1573**, **#1577** |  | hero, destr |
 | #1266 | MI6 | MI6: landmark order test and `delano`/`ocean-drive-night` places | #1235, #1236, #1237, #1238, #1240, #1241, #1242, #1243, #1244, #1245, #1246, #1247, #1248, #1249, #1250, #1251, #1252, #1253, #1254, #1255, #1256, #1257, #1258, #1259, #1260, #1261, #1262, #1263, #1264, #1265, #1333, #1425, #1426, #1427, #1428, **#1571**, **#1573**, **#1577** |  | base, hero |
 | #1425 | MI6 | MI6: Crescent Hotel (1420 Ocean Dr) · [The Cressent](review/1266/README.md#the-cressent-at-1420-ocean-drive) | #1239, #1333, **#1571**, **#1573**, **#1577** | 5b | base, hero, destr |
-| #1426 | MI6 | MI6: Netherland Condominium (1330 Ocean Dr) | #1239, #1333, **#1571**, **#1573**, **#1577** | 5b | base, hero, destr |
+| #1426 | MI6 | MI6: [Netherland Condominium](review/1266/README.md#netherland-condominium-at-1330-ocean-drive) (1330 Ocean Dr) | #1239, #1333, **#1571**, **#1573**, **#1577** | 5b | base, hero, destr |
 | #1427 | MI6 | MI6: Shelborne South Beach (1801 Collins Ave) (parody TBD) | #1239, #1333, **#1571**, **#1573**, **#1577** | 5b | base, hero, destr |
 | #1428 | MI6 | MI6: Sagamore Hotel (1671 Collins Ave) (parody TBD) | #1239, #1333, **#1571**, **#1573**, **#1577** | 5b | base, hero, destr |
 | #1270 | MI7 | MI7: The Wolfsonia (1001 Washington Ave) | #1215, #1239, #1333, **#1571**, **#1573**, **#1577** | 5b | base, hero, destr |

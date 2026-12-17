@@ -45,7 +45,7 @@ Three Ocean Drive labels use the shipped names in place of the early wording in 
 
 ## Individual landmark reviews
 
-The following figures come from the original facade PRs. The Low counts are individual arrival frames at the named places. The street-order review above measured different starts over multiple frames. Matt waived the six remaining Medium views for [#1425](https://github.com/BigOleHealz/Video-Game/issues/1425) on 2026-12-16. These were the right corner, aerial and street views at 14:00 and 22:00.
+The following figures come from the original facade PRs. The Low counts are individual arrival frames at the named places. The street-order review above measured different starts over multiple frames. Matt waived the six remaining Medium views per landmark for [#1425](https://github.com/BigOleHealz/Video-Game/issues/1425) and [#1426](https://github.com/BigOleHealz/Video-Game/issues/1426) on 2026-12-16. These were the right corner, aerial and street views at 14:00 and 22:00.
 
 ### The Cressent at 1420 Ocean Drive
 
@@ -56,6 +56,16 @@ The canopy letters share one sign panel. Short facets approximate the curved ban
 [Game gallery at `1ad60d8e2`](https://github.com/BigOleHealz/Video-Game/tree/bf74b52e6b4b0c0bee1cce8dd3477c6949727e00/docs/screenshots/miami-island/cressent/1ad60d8e2) · [Low captures](https://github.com/BigOleHealz/Video-Game/actions/runs/49622962892) and [replacement Medium captures](https://github.com/BigOleHealz/Video-Game/actions/runs/49636614034)
 
 The facade used 8,216 triangles. The Low arrival measured 149 draws and 592,852 triangles at 14:00 and 153 draws and 607,514 triangles at 22:00. Medium used an eye-height camera at the same spawn and heading after the player camera unloaded Miami.
+
+### Netherland Condominium at 1330 Ocean Drive
+
+[PR #1946](https://github.com/BigOleHealz/Video-Game/pull/1946) placed [Netherland Condominium](https://goytheftauto.live/?at=netherland-condominium) (marker 22) on `sb-w380861921` with a 33.75 m LiDAR roof. A seven-storey base steps up to eight-storey shoulders and a ten-storey tower. The arrival faces the north terrace steps through a gap in the café tables. The separate residential entrance stays at street level.
+
+Painted recesses suggest the loggias. The upper balcony, fountain and entrance relief are simplified. Rear openings and warm night lighting are estimates. [Estimates and photo credits](../../approximations.md#netherland-condominium--1330-ocean-drive--1426--2026-12-15) cover the facade, including the 29% lit-window setting.
+
+[Game gallery at `c3ec40c38`](https://github.com/BigOleHealz/Video-Game/tree/af9d4428a4dc1ed299b078053b75a8e61e19c5eb/docs/screenshots/miami-island/netherland-condominium/c3ec40c38) · [Low and Medium captures](https://github.com/BigOleHealz/Video-Game/actions/runs/49627948551)
+
+The facade used 18,910 triangles. The Low arrival measured 141 draws and 570,658 triangles at 14:00 and 141 draws and 528,910 triangles at 22:00.
 
 ## Reproduction
 
