@@ -4,7 +4,7 @@ import { MoveMode } from '../movement';
 import { initPhysics } from '../physics';
 import { Simulation } from '../sim';
 import { coastWalls } from '../water';
-import { FERRY_DOCKS, ferryBooth } from './ferries';
+import { FERRY_DOCKS, ferryBooth, ferryGangway } from './ferries';
 import { CITY_WITH_BASE } from './military';
 import { decodeBlockout } from './miami/blockout';
 import { MIAMI_BLOCKOUT_DATA } from './miami/blockout-data';
@@ -13,6 +13,8 @@ import { COAST_PIECES } from './miami/coast-data';
 import { provideMiamiCoast } from './miami/coast-provide';
 import { decodeCrossings, miamiCrossings, zoneCrossings } from './miami/crossings-code';
 import { COAST_LANDINGS, MIAMI_CROSSINGS_DATA } from './miami/crossings-data';
+import { withMiamiGround } from './miami/ground';
+import { shippedGround } from './miami/shipped-ground.fixture';
 import { shippedHeroParts } from './miami/hero-solids';
 import { DOWNTOWN_MIAMI } from './miami/lands';
 
@@ -21,10 +23,11 @@ beforeAll(async () => {
   provideMiamiCoast(COAST_PIECES, COAST_LANDINGS);
 });
 
-it('walks from shore onto each boarding platform and back without climbing or swimming', () => {
-  const sim = new Simulation(CITY_WITH_BASE);
+it.each([false, true])('walks from shore onto each boarding platform and back without climbing or swimming (terrain %s)', (terrain) => {
+  const field = terrain ? shippedGround((import.meta as unknown as { dirname: string }).dirname + '/../../../../assets/miami/ground') : null;
+  const sim = new Simulation(field ? withMiamiGround(CITY_WITH_BASE, field) : CITY_WITH_BASE);
   try {
-    const buildings = new BlockoutColliders(decodeBlockout(MIAMI_BLOCKOUT_DATA), shippedHeroParts());
+    const buildings = new BlockoutColliders(decodeBlockout(MIAMI_BLOCKOUT_DATA), shippedHeroParts(), field);
     sim.physics.openZone('miami', zoneCrossings(miamiCrossings(decodeCrossings(MIAMI_CROSSINGS_DATA))));
     for (const dock of FERRY_DOCKS) {
       if (dock.zone) {
@@ -34,13 +37,22 @@ it('walks from shore onto each boarding platform and back without climbing or sw
       const booth = ferryBooth(dock);
       expect(sim.physics.standingAt(booth.x, booth.z).feet, dock.name).toBeCloseTo(booth.height, 2);
       const [walk, head] = dock.deck;
+      const gangway = ferryGangway(walk);
+      expect(gangway).toHaveLength(dock.zone ? 2 : 0);
+      if (dock.zone) {
+        // Midway down the outer panel, beyond the land. The tilted box carries the walker.
+        const { x, z } = gangway[1]!;
+        expect(sim.physics.standingAt(x, z).feet, dock.name).toBeCloseTo(0.25, 2);
+      }
       const platform = (head.west + head.east) / 2;
       const out = Math.sign(platform - dock.arrival.x);
-      const inland = out > 0 ? walk.west - 3 : walk.east + 3;
+      const tie = out > 0 ? walk.west : walk.east;
+      const inland = tie - out * 3;
       const { z } = dock.arrival;
       const { feet, clear } = sim.physics.standingAt(inland, z);
       expect(clear, dock.name).toBe(true);
-      expect(feet, dock.name).toBeCloseTo(0, 1);
+      if (terrain && dock.zone) expect(feet, dock.name).toBeGreaterThan(0);
+      else expect(feet, dock.name).toBeCloseTo(0, 1);
       sim.setPlayer(1, { x: inland, y: feet!, z, vx: 0, vz: 0, yaw: 0, vehicle: 0 });
       let seq = 0;
       for (const end of [platform, inland]) {
@@ -51,7 +63,9 @@ it('walks from shore onto each boarding platform and back without climbing or sw
           sim.applyInput(1, { seq: ++seq, moveX: dir, moveZ: 0, yaw: 0, buttons: 0 }, TICK_DT);
           p = sim.players.get(1)!;
           expect(p.mode ?? MoveMode.Walk, dock.name).toBe(MoveMode.Walk);
-          expect(Math.abs(p.y), dock.name).toBeLessThan(0.1);
+          const along = (p.x - tie) * out;
+          if (!dock.zone || along >= 8 || (!terrain && along <= 0)) expect(Math.abs(p.y), dock.name).toBeLessThan(0.1);
+          else if (along >= 3.5) expect(p.y, dock.name).toBeCloseTo((8 - along) / 11, 1);
         }
         expect(p.x, dock.name).toBeCloseTo(end, 0);
         expect(p.z, dock.name).toBeCloseTo(z, 0);
@@ -66,8 +80,9 @@ it('walks from shore onto each boarding platform and back without climbing or sw
     }
     sim.physics.freeZone('miami');
     for (const dock of FERRY_DOCKS.filter((d) => d.zone)) {
-      const { x, z } = ferryBooth(dock);
-      expect(sim.physics.standingAt(x, z).feet ?? -99, dock.name).toBeLessThan(0);
+      for (const { x, z } of [ferryBooth(dock), ...ferryGangway(dock.deck[0])]) {
+        expect(sim.physics.standingAt(x, z).feet ?? -99, dock.name).toBeLessThan(0);
+      }
     }
   } finally {
     sim.dispose();

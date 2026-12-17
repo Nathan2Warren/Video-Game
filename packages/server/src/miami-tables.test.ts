@@ -2,7 +2,7 @@ import { copyFileSync, cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } f
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { Buttons, PropKind, createVehicle, VEHICLE_HEALTH, boatSpec, SPEEDBOAT, seabedY, SWIM_REST_Y, MoveMode, VehicleModel, WATER_LEVEL, initPhysics, miamiGroundY, miamiToWorld, resolvePlace, TICK_DT, tileAt, tileKey, tileOf, MIAMI_TILE } from '@game/shared';
+import { Buttons, FERRY_DOCKS, FERRY_FADE_TICKS, TICK_HZ, PropKind, createVehicle, VEHICLE_HEALTH, boatSpec, SPEEDBOAT, seabedY, SWIM_REST_Y, MoveMode, VehicleModel, WATER_LEVEL, initPhysics, miamiGroundY, miamiToWorld, resolvePlace, TICK_DT, tileAt, tileKey, tileOf, MIAMI_TILE } from '@game/shared';
 import { shippedGround } from '../../shared/src/world/miami/shipped-ground.fixture';
 import { BAYWALK, PEPPER } from '@game/shared/miami-bayfront';
 import { buildMiamiTables } from '../../../tools/assets/src/miami/build';
@@ -34,6 +34,52 @@ beforeAll(async () => {
 afterAll(() => rmSync(staticDir, { recursive: true, force: true }));
 
 describe('Miami data tables on the server (#1551)', () => {
+  it('lands all eight ferries together on the built terrain with someone waiting at each place link', async () => {
+    const tables = new MiamiTables(assets);
+    const room = new Room(undefined, { ...quiet, miamiTables: tables });
+    try {
+      const groups = new Map<string, number[]>();
+      for (const dock of FERRY_DOCKS) {
+        await room.prepareStart(dock.place);
+        const start = room.startAt(dock.place)!;
+        expect(start, dock.place).toMatchObject({ ...dock.arrival, sea: false });
+        const x = dock.boarding[0].x;
+        const z = dock.arrival.z;
+        const bed = seabedY(room.sim.physics.lands, x, z);
+        if (dock.zone) expect(bed, dock.place).toBe(tables.groundField.bathymetry!.bedY(x, z));
+        expect(WATER_LEVEL - bed, dock.place).toBeGreaterThanOrEqual(2);
+        groups.set(dock.id, [room.addPlayer(start).id]);
+      }
+      expect(tables.groundField.tiles.size).toBeGreaterThan(0);
+      for (const dock of FERRY_DOCKS) for (const spot of dock.boarding) {
+        const { id } = room.addPlayer({ x: spot.x, z: spot.z, yaw: dock.arrival.yaw, y: 0, exact: true, sea: false });
+        groups.get(spot.to)!.push(id);
+        room.receiveInputs(id, [{ seq: 1, buttons: Buttons.Use, yaw: dock.arrival.yaw, moveX: 0, moveZ: 0 }]);
+      }
+      room.step();
+      for (const ids of groups.values()) {
+        expect(ids).toHaveLength(3);
+        expect(ids.map((id) => room.ferries.riding(id))).toEqual([false, true, true]);
+      }
+      for (const ticks of [FERRY_FADE_TICKS, 5 * TICK_HZ]) {
+        for (let t = 0; t < ticks; t++) room.step();
+        expect(room.ferries.active).toBe(false);
+        for (const dock of FERRY_DOCKS) {
+          const people = groups.get(dock.id)!.map((id) => room.state(id)!);
+          expect(people[0]).toMatchObject({ x: dock.arrival.x, z: dock.arrival.z });
+          for (const [i, p] of people.entries()) {
+            expect(p.mode ?? MoveMode.Walk, dock.place).toBe(MoveMode.Walk);
+            expect(p.y, dock.place).toBeCloseTo(0, 2);
+            expect(Math.hypot(p.x - dock.arrival.x, p.z - dock.arrival.z)).toBeLessThanOrEqual(3);
+            for (const q of people.slice(0, i)) expect(Math.hypot(p.x - q.x, p.z - q.z)).toBeGreaterThanOrEqual(1);
+          }
+        }
+      }
+    } finally {
+      room.dispose();
+    }
+  });
+
   it.each(drives)('drives a player along $name end to end (#1221, #1233)', async ({ ids, metres }) => {
     const room = new Room(undefined, { ...quiet, miamiTables: new MiamiTables(assets) });
     try {

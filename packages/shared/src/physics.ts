@@ -65,7 +65,7 @@ import { TileResidency, type TileBox } from './world/miami/residency';
 import { basinField, buildViaductIndex, isleField, isleFieldAt, isleSurfaceAt, viaductColliders } from './viaduct-physics';
 import { ViaductIndex, type Viaduct, type ViaductSurface } from './viaduct';
 import { highwayStructureColliders, highwayTerminalHulls } from './world/isla-highway';
-import { FERRY_DOCKS, ferryBooth } from './world/ferries';
+import { FERRY_DOCKS, ferryBooth, ferryGangway } from './world/ferries';
 import { ISLA_LARGA } from './world/isla-larga';
 import { islaDressing, islaStatics, islaTrunks } from './world/isla-dressing';
 import { stripDressing } from './world/strip-dressing';
@@ -1197,7 +1197,12 @@ export class PhysicsWorld {
     }
     // On Miami's land with height data: its one ground (nothing to ask without data: the datum is street level).
     if (this.miamiGround) {
-      for (const l of this.zoneLands.get('miami')!) if (l.kind !== 'bridge' && insideLand(l, x, z)) return miamiGroundY(x, z, this.miamiGround);
+      for (const l of this.zoneLands.get('miami')!) {
+        if (l.kind === 'bridge' || !insideLand(l, x, z)) continue;
+        // A piled ferry deck is a flat slab. A high shore sample would lift passengers off it.
+        if (l.piled) return 0;
+        return miamiGroundY(x, z, this.miamiGround);
+      }
     }
     return 0;
   }
@@ -2039,6 +2044,12 @@ export class PhysicsWorld {
       made.push(slab, ...this.addSeawalls(edges, this.lands));
       const booth = this.addFerryBooth(l);
       if (booth) made.push(booth);
+      for (const b of ferryGangway(l)) {
+        const ramp = this.world.createCollider(RAPIER.ColliderDesc.cuboid(b.hx, b.hy, b.hz)
+          .setTranslation(b.x, b.y, b.z).setRotation({ x: 0, y: 0, z: Math.sin(b.pitch / 2), w: Math.cos(b.pitch / 2) }));
+        this.addGround(ramp.handle);
+        made.push(ramp);
+      }
     }
   }
 
@@ -3901,7 +3912,7 @@ function makeZonePieces(all: readonly Land[], lands: readonly Land[]): ZonePiece
     for (const land of rects) {
       const { west, east, north, south } = land;
       const edges = coast.filter((e) => edgeOf(e, land));
-      out.push({ west, east, north, south, cost: 1 + 2 * edges.length, slab: { land, edges } });
+      out.push({ west, east, north, south, cost: 1 + 2 * edges.length + ferryGangway(land).length, slab: { land, edges } });
     }
   }
   for (const l of lands) {

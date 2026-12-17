@@ -44,8 +44,14 @@ export interface GroundCutScratch {
 export interface LiveGroundField extends MiamiGroundField { bathymetry: MiamiBathymetry | null; tiles: Map<number, Float32Array>; leaves: Map<number, Uint8Array>; cut: MiamiGroundField['cut']; pending: (key: number) => boolean }
 export const liveGroundField = (): LiveGroundField => ({ bathymetry: null, step: 4, tiles: new Map(), leaves: new Map(), cut: () => {}, pending: () => true });
 
-/** The layout with Miami's lands on `field` (getters kept: a spread would freeze the outline). */
-export const withMiamiGround = <T extends { lands: readonly Land[] }>(layout: T, field: MiamiGroundField): T => ({ ...layout, lands: layout.lands.map((l): Land => (l.zone ? Object.create(l, { groundField: { value: field } }) : l)) });
+/**
+ * Keep outline getters live on terrain. Piled decks stand above the water at a fixed height.
+ * Map pins, ladders, booths and the client match them to their ferry dock by identity.
+ */
+export const withMiamiGround = <T extends { lands: readonly Land[] }>(layout: T, field: MiamiGroundField): T => ({
+  ...layout,
+  lands: layout.lands.map((l): Land => (l.zone && !l.piled ? Object.create(l, { groundField: { value: field } }) : l)),
+});
 
 type Pt = readonly [number, number];
 

@@ -105,10 +105,12 @@ describe('Baysight Marketplace and Miamarina', () => {
       colliders.build(world, [mi(-5380, -342)], 0, 600);
       expect(world.zoneLadders).toContain(QUAY_LADDERS[0]);
       const ferry = MIAMI_FERRY_SITES.bayside;
-      // Nothing above the existing level gangway, all the way across its width.
+      // The quay and the piled deck stay level. Only the ferry gangway rises between them.
+      // Check the full two-panel profile across its width, with no obstruction above it.
       for (const dz of [-1, 0, 1]) {
-        for (let dx = -2; dx <= 3; dx++) {
-          expect(world.standingAt(ferry.x + dx, ferry.z + dz).feet).toBeCloseTo(0, 2);
+        for (let dx = -2; dx <= 9; dx += 0.5) {
+          const height = Math.max(0, Math.min(dx * 0.2, (8 - dx) / 11));
+          expect(world.standingAt(ferry.x + dx, ferry.z + dz).feet).toBeCloseTo(height, 2);
         }
       }
       const parts = bayfrontParts(d, null).filter((p) => p.key <= -110000);

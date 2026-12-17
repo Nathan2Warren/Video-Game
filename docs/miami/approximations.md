@@ -2061,6 +2061,10 @@ These four stops are for the game. The two Miami placements use the shipped OSM 
 
 All dimensions are design estimates. A 3 m piled walkway joins a 4.5 × 8.5 m platform at street height, 0.9 m above still water. The extra length fits two non-overlapping 2 m boarding circles. The nearby seawall opens only across the walkway. The Miami heads have about 3.35 m and 3.77 m of water at their centres respectively, interpolating the 10 m bathymetry grid at the survey's mean sea level. These are coarse estimates. Collision tests also check the game's seabed below the heads and hulls.
 
+The [2023 NOAA Miami imagery](https://coastalimagery.blob.core.windows.net/digitalcoast/MiamiFL_RGBN_2023_9996/index.html) shows the marina tie in the opening between the causeway and the first row of slips (tile `585000e2853000n`). At Bayside, the east-facing tie shares a stretch of quay with moored boats in the image (tile `579000e2853000n`). The game leaves the ferry berth clear. Neither image verifies a water taxi stop.
+
+The walking surface stays at street height even where the elevation grid extends into the basin. At the centre of each 3 m shore opening, the packed ground rises about 0.43 m above the walk at Miami Beach Marina and 0.42 m at Bayside. A short steel gangway bridges each step. Its two panels rise 0.5 m over the first 2.5 m from the shore tie and descend to deck height over the next 5.5 m. The gangway dimensions, finish and yellow edge markings are estimates for the game. The arrival points and boarding circles remain on the flat deck.
+
 The shelter, booth, lamps, painted boarding marks and ten-minute timetable are invented. The yellow taxi reuses the speedboat at LOD 1 with a canvas top, a painted hull stripe and 5 cm of bob. It is scenery. Travel and controls belong to #1509.
 
 ## Bridge and wall seams (#1217)

@@ -10,6 +10,9 @@ import { insideLand, polygonDistance, polygonInside, type Bounds } from './block
 import { EAST_QUAY, MARINA_BERTHS, RENTAL_BERTHS } from './city';
 import { dockLadders } from './dock-ladders';
 import { FERRY_DOCKS } from './ferries';
+import { mapPois, PoiKind } from './map';
+import { resolvePlace } from './places';
+import { groundFieldOf, liveGroundField, withMiamiGround } from './miami/ground';
 import { CROSSING_Z, ISLA_WEST_SHORE } from './isla-larga';
 import { CITY_WITH_BASE } from './military';
 import { COAST_PIECES } from './miami/coast-data';
@@ -29,6 +32,23 @@ const sites = CITY_WITH_BASE.lands;
 const shore = sites.filter((l) => !FERRY_DOCKS.some((d) => d.deck.includes(l)));
 
 describe('water taxi landings', () => {
+  it('keeps the four dock pins, arrivals and ladders on the layout with live terrain', () => {
+    const field = liveGroundField();
+    const layout = withMiamiGround(CITY_WITH_BASE, field);
+    expect(groundFieldOf(layout.lands)).toBe(field);
+    const pins = mapPois(layout).filter((p) => p.kind === PoiKind.Ferry);
+    const ladders = dockLadders(layout.lands);
+    expect(pins).toHaveLength(FERRY_DOCKS.length);
+    for (const { place, name, arrival, deck, boarding } of FERRY_DOCKS) {
+      expect(pins.find((p) => p.id === place), place).toMatchObject({ name });
+      expect(resolvePlace(layout, place), place).toMatchObject({ ...arrival, sea: false });
+      expect(ladders.some((l) => l.x === boarding[0].x && l.z === deck[1].north), place).toBe(true);
+      for (const part of deck) {
+        expect(layout.lands.includes(part), part.name).toBe(true);
+      }
+    }
+  });
+
   it('anchors Isla Larga off the town and keeps East Quay and its boat turning circles clear', () => {
     const isla = FERRY_DOCKS.find((d) => d.id === 'isla')!;
     const city = FERRY_DOCKS.find((d) => d.id === 'city')!;

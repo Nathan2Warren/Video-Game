@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { initPhysics, PhysicsWorld, zonePieces, zoneGroundMesh } from '../../physics';
 import { carGround } from '../../water';
+import { FERRY_DOCKS } from '../ferries';
 import { CITY_WITH_BASE } from '../military';
 import { insideLand, type BlockLayout, type Land } from '../block';
 import { MIAMI_BLOCKOUT_DATA } from './blockout-data';
@@ -8,7 +9,7 @@ import { blockoutBuildingAt, blockoutTiles, decodeBlockout, MASSING_FOOT } from 
 import { blockoutTileMesh } from './blockout-physics';
 import { miamiToWorld } from './frame';
 import { MIAMI_TILE, tileAt, tileCentre, tileKey } from './grid';
-import { groundFieldOf, groundMesh, miamiBaseY, miamiGroundY, MIAMI_GROUND_DATUM, MIAMI_GROUND_FIELD, type MiamiGroundField } from './ground';
+import { groundFieldOf, groundMesh, miamiBaseY, miamiGroundY, withMiamiGround, MIAMI_GROUND_DATUM, MIAMI_GROUND_FIELD, type MiamiGroundField } from './ground';
 import { clipToBox, groundPieces, makeGroundField } from './ground-mesh';
 
 beforeAll(() => initPhysics());
@@ -33,7 +34,7 @@ const tile = tileAt(OCEAN_DRIVE.x, OCEAN_DRIVE.z);
 const [X0, Z0] = [tile.tx * MIAMI_TILE, tile.tz * MIAMI_TILE];
 const field = tentField(tile.tx, tile.tz);
 /** The world with Miami's lands on the test field. */
-const raised: BlockLayout = { ...CITY_WITH_BASE, lands: CITY_WITH_BASE.lands.map((l) => (l.zone ? { ...l, groundField: field } : l)) };
+const raised: BlockLayout = withMiamiGround(CITY_WITH_BASE, field);
 const miamiLands = (lands: readonly Land[]) => lands.filter((l) => l.zone === 'miami');
 /** Points across the tile on Miami's land and out of every building (with room for a walker). */
 const open: { x: number; z: number }[] = [];
@@ -68,6 +69,25 @@ describe("Miami's one ground height (F3 #1571, docs/miami/ARCHITECTURE.md sectio
     expect(miamiGroundY(STEP * 0.25, STEP * 0.75, saddle)).toBeCloseTo(1, 6);
     expect(() => makeGroundField(3, saddle.tiles)).toThrow();
     expect(() => makeGroundField(STEP, new Map([[0, new Float32Array(9)]]))).toThrow();
+  });
+
+  it('keeps the walking floor at deck level over raised shore samples at both ferry stops', () => {
+    for (const dock of FERRY_DOCKS.filter((d) => d.zone)) {
+      const { x, z } = dock.arrival;
+      const { tx, tz } = tileAt(x, z);
+      const bank = tentField(tx, tz);
+      expect(miamiGroundY(x, z, bank)).toBeGreaterThan(0);
+      const layout = withMiamiGround(CITY_WITH_BASE, bank);
+      const world = new PhysicsWorld(layout);
+      try {
+        for (const p of [dock.arrival, ...dock.boarding]) {
+          expect(world.floorAt(p.x, p.z), dock.place).toBe(0);
+          expect(carGround(layout.lands, p.x, p.z).y, dock.place).toBe(0);
+        }
+      } finally {
+        world.dispose();
+      }
+    }
   });
 
   it('cuts flat ground along the samples only where the field has a tile, keeping the winding', () => {

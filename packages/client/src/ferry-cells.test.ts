@@ -1,6 +1,6 @@
 import { Group, MeshBasicMaterial } from 'three/webgpu';
 import { afterEach, expect, it, vi } from 'vitest';
-import { CITY_WITH_BASE, FERRY_DOCKS } from '@game/shared';
+import { CITY_WITH_BASE, FERRY_DOCKS, liveGroundField, withMiamiGround } from '@game/shared';
 import { ferryCells } from './ferry-cells';
 
 const calls = vi.hoisted(() => ({ build: vi.fn(), dispose: vi.fn(), update: vi.fn() }));
@@ -18,7 +18,8 @@ it('loads only the nearby stop, with a live Miami owner for the two distant cell
   const scene = new Group();
   const miami = new Group();
   const timber = new MeshBasicMaterial();
-  const cells = ferryCells(CITY_WITH_BASE.lands, scene, null, { deck: timber, timber }, 500);
+  const layout = withMiamiGround(CITY_WITH_BASE, liveGroundField());
+  const cells = ferryCells(layout.lands, scene, null, { deck: timber, timber }, 500);
   cells.update(0, 0, 0, 0, null);
   for (const d of FERRY_DOCKS.filter((d) => d.zone)) cells.update(d.arrival.x, d.arrival.z, 0, 0, null);
   await vi.dynamicImportSettled();

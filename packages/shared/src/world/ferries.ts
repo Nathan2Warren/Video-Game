@@ -80,6 +80,24 @@ export function ferryBooth(dock: FerryDock) {
   return { x: x + Math.sign(dock.berth.x - x) * 1.52, z, width: 1.1, height: 2.32, depth: 1.38 };
 }
 
+/** Two anti-slip panels bridge the Miami quay lips (about 0.42 m) to the flat piled walks.
+ * Taper both ends into the deck so the same gangway works with or without the ground table. */
+export function ferryGangway(walk: Land) {
+  const dock = FERRY_DOCKS.find((d) => d.zone && d.deck[0] === walk);
+  if (!dock) return [];
+  const out = Math.sign(dock.berth.x - dock.arrival.x);
+  const tie = out > 0 ? walk.west : walk.east;
+  const panel = (a: number, b: number, rise: number) => {
+    const pitch = out * Math.atan2(rise, b - a);
+    const hy = 0.045;
+    return {
+      x: tie + out * (a + b) / 2 + hy * Math.sin(pitch), y: 0.25 - hy * Math.cos(pitch), z: dock.arrival.z,
+      hx: Math.hypot(b - a, rise) / 2, hy, hz: (walk.south - walk.north) / 2, pitch,
+    };
+  };
+  return [panel(0, 2.5, 0.5), panel(2.5, 8, -0.5)];
+}
+
 export const FERRY_FADE_TICKS = 24;
 export const FERRY_COOLDOWN_S = 60;
 

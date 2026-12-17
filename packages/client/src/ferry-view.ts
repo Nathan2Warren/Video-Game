@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { attribute, mix, positionGeometry, step, uniform, vec3, vertexColor } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { DOCK_LADDER_OUT, DOCK_LADDER_RAIL_HALF, DOCK_LADDER_RAIL_Y, DOCK_LADDER_TREADS, SPEEDBOAT, WATER_LEVEL, MIAMI_LANDS, insideLand, ferryBooth, type FerryDock } from '@game/shared';
+import { DOCK_LADDER_OUT, DOCK_LADDER_RAIL_HALF, DOCK_LADDER_RAIL_Y, DOCK_LADDER_TREADS, SPEEDBOAT, WATER_LEVEL, MIAMI_LANDS, insideLand, ferryBooth, ferryGangway, type FerryDock } from '@game/shared';
 import type { AssetLibrary } from './assets';
 import { toFloatGeometry } from './car-fleet';
 import { DECK_TOP } from './dock-plan';
@@ -42,6 +42,13 @@ function shelter(dock: FerryDock, out: number, centreZ: number) {
       id: dock.id, kind: 'face', text, x: u * out, y, z, yaw: (back ? out : -out) * Math.PI / 2, w, h, paint: ink, glow: 1.25,
     });
   };
+
+  // Fold the gangway and its yellow edge strips into the same draw as the booth.
+  for (const b of ferryGangway(dock.deck[0])) {
+    const panel = (g: THREE.BufferGeometry) => put(g.rotateZ(b.pitch).translate(b.x - dock.boarding[0].x, b.y, 0));
+    panel(box(b.hx * 2, b.hy * 2, b.hz * 2, 0, 0, 0, 0x566973));
+    for (const side of [-1, 1]) panel(box(b.hx * 2, 0.008, 0.08, 0, b.hy, side * (b.hz - 0.1), GOLD));
+  }
 
   // Two spans of shallow standing-seam roof over the queues, supported only at the corners.
   const roof = dock.zone ? TEAL : 0x216488;
