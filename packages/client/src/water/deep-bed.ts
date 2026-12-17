@@ -16,7 +16,7 @@ const CORNER_SEGMENTS = 8;
  * vertices between the corners: under 1k triangles for the whole open sea. Faces up; its inner ring meets the reef
  * wall's outer edge.
  */
-export function deepBedGeometry(rings: readonly number[] = DEEP_RINGS, yAt: (x: number, z: number, o: number) => number = openSeabedY): THREE.BufferGeometry {
+export function deepBedGeometry(rings: readonly number[] = DEEP_RINGS, yAt: (x: number, z: number, o: number) => number = (x, z) => openSeabedY(x, z)): THREE.BufferGeometry {
   const { west, east, north, south } = SHELF_BOUNDS;
   // Corner centres in order round the rectangle, with the angle each corner's arc starts at (x right, z south).
   const corners: [number, number, number][] = [

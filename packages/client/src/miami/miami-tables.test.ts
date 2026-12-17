@@ -6,7 +6,7 @@ import { decodeBlockout } from '@game/shared/miami-blockout-code';
 import { MIAMI_BLOCKOUT_DATA } from '@game/shared/miami-blockout';
 import type { ZoneMeshHost } from '@game/shared/miami-blockout-physics';
 import type { ZonePostHost } from '@game/shared/miami-lamp-physics';
-import { CITY_WITH_BASE, liveGroundField, miamiGroundY, miamiToWorld, tileAt, tileKey, tileOf, MIAMI_TILE } from '@game/shared';
+import { CITY_WITH_BASE, liveGroundField, miamiGroundY, seabedY, WATER_LEVEL, withMiamiGround, miamiToWorld, tileAt, tileKey, tileOf, MIAMI_TILE } from '@game/shared';
 import { shippedGround } from '../../../shared/src/world/miami/shipped-ground.fixture';
 import { districtTableId, DISTRICT_TABLES, groundOriginTile, MIAMI_DISTRICT_CHUNKS, readMiamiTable, type MiamiTableEntry, type MiamiTableId } from '@game/shared/miami-tables';
 import { writeMiamiTable } from '../../../../tools/assets/src/miami/container';
@@ -64,10 +64,19 @@ describe("Miami's data tables on the client (#1551)", () => {
     // Before the table: every tile waits, and the ground is the datum.
     expect(field.pending(t)).toBe(true);
     expect(miamiGroundY(at.x, at.z, field)).toBe(0);
+    // Use the same lands before and after loading. An open-water cell has no nearby Miami land of its own.
+    const { lands } = withMiamiGround(CITY_WITH_BASE, field);
+    const shoal = miamiToWorld(-1905, 1295);
+    const bed = () => seabedY(lands, shoal.x, shoal.z);
+    const estimate = bed();
+    expect(WATER_LEVEL - estimate).toBeGreaterThan(2);
     const all = c.groundEverywhere();
     expect(c.groundDone).toBe(false);
     await all;
     expect(c.groundDone).toBe(true);
+    expect(bed()).toBe(field.bathymetry!.bedY(shoal.x, shoal.z));
+    expect(WATER_LEVEL - bed()).toBeCloseTo(0.138, 3);
+    expect(seabedY(CITY_WITH_BASE.lands, shoal.x, shoal.z)).toBe(estimate);
     const store = (await c.groundStore())!;
     expect(c.groundField?.tiles).toBe(field.tiles);
     expect(field.tiles.size).toBe([...store.keys()].length);
@@ -95,7 +104,27 @@ describe("Miami's data tables on the client (#1551)", () => {
     expect(field.pending(t)).toBe(true);
     expect(c.counts).toEqual({ fetched: [], groundTiles: 0 });
     expect(await c.groundStore()).toBeNull();
-    expect(urls).toHaveLength(1);
+    expect(field.bathymetry).toBeNull();
+    expect(bed()).toBe(estimate);
+    expect(urls.map((url) => url.split('#')[1]).sort()).toEqual(['miami/bathymetry', 'miami/ground']);
+  });
+
+  it('does not reinstall a late bed into a new view on the same field', async () => {
+    const field = liveGroundField();
+    const id = 'miami/bathymetry';
+    const next = { bedY: () => null };
+    const c = new MiamiTablesClient(lookup, async (url) => ({
+      ok: true, arrayBuffer: async () => bytes.get(url.split('#')[1] as MiamiTableId)!.slice().buffer,
+    }), async (data) => {
+      const decoded = new Uint8Array(inflateRawSync(data));
+      if (decoded.length === lookup(id)!.entry.records * 2) {
+        c.dispose();
+        field.bathymetry = next;
+      }
+      return decoded;
+    }, field);
+    await c.groundEverywhere();
+    expect(field.bathymetry).toBe(next);
   });
 
   it('starts no work from a late request after the view closes', async () => {

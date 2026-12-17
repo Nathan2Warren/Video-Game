@@ -5,7 +5,8 @@ import { GLADE_BOX, gladesBedY, gladeWadeY } from './world/glades-bank';
 import { NORTH_POINT_BANK_BOUNDS, northPointBankY } from './world/north-point-bank';
 import { MIAMI_BANK_BOUNDS, miamiBankY } from './world/miami/bank';
 import { MIAMI_CHANNEL, MIAMI_SEA } from './world/miami/frame';
-import { miamiGroundY, type MiamiGroundField } from './world/miami/ground';
+import type { MiamiBathymetry } from './world/miami/bathymetry';
+import { groundFieldOf, miamiGroundY, type MiamiGroundField } from './world/miami/ground';
 import { isFerryDeck } from './world/ferries';
 
 /**
@@ -207,26 +208,26 @@ export function outsideShelf(x: number, z: number): number {
 }
 
 /** The open seabed at (x, z), ignoring shores: the flat bay floor on the plateau, the reef wall and the deep past it. */
-export function deepSeabedY(x: number, z: number): number {
+export function deepSeabedY(x: number, z: number, survey?: MiamiBathymetry | null): number {
   // North of the keys, Sawgrass Island's flats and marsh (world/glades-bank.ts).
   // All the banks and the Arches are outside the plateau. Its open floor is
   // flat, so an animal over it needs neither the offshore profile nor the banks.
   const b = SHELF_BOUNDS;
   if (x >= b.west && x <= b.east && z >= b.north && z <= b.south) return WATER_LEVEL - FLOOR_DEPTH;
-  return Math.max(openSeabedY(x, z), gladesBedY(x, z));
+  return Math.max(openSeabedY(x, z, survey), gladesBedY(x, z));
 }
 
 /**
  * deepSeabedY without Sawgrass Island's bed: the open sea's floor, which the client draws coarsely over the whole sea
  * (the island draws its own bed, in tiles, where it stands higher).
  */
-export function openSeabedY(x: number, z: number): number {
+export function openSeabedY(x: number, z: number, survey?: MiamiBathymetry | null): number {
   const y = WATER_LEVEL - FLOOR_DEPTH - wallDrop(x, z, outsideShelf(x, z));
   // Under the Arches' spur (sea-arches.ts) the floor is let down to the wall's foot, inside the spur's stone.
   const drop = archFloorDrop(x, z);
   // The tropical keys' shallow bank rises out of the deep north of the highway (world/cay-bank.ts).
   // And North Point's flats and Atlantic shelf (world/north-point-bank.ts).
-  return Math.max(drop > 0 ? y + (ARCH_FLOOR - y) * drop : y, cayBankY(x, z), northPointBankY(x, z), miamiBankY(x, z));
+  return Math.max(drop > 0 ? y + (ARCH_FLOOR - y) * drop : y, cayBankY(x, z), northPointBankY(x, z), miamiBankY(x, z, survey));
 }
 
 /** Where the Arches (sea-arches.ts) meet the plateau's edge: their frame's origin (u out to sea, west; v along, north). */
@@ -456,7 +457,7 @@ const grids = new WeakMap<readonly Land[], (readonly Land[])[]>();
 const FAR_CELL = 128;
 const FAR_COLS = Math.ceil((SEA_EXTENT.east - SEA_EXTENT.west) / FAR_CELL);
 const FAR_ROWS = Math.ceil((SEA_EXTENT.south - SEA_EXTENT.north) / FAR_CELL);
-const farGrids = new WeakMap<readonly Land[], (readonly Land[])[]>();
+const farGrids = new WeakMap<readonly Land[], { cells: (readonly Land[])[]; field: MiamiGroundField | null }>();
 
 /**
  * The lands within LAND_REACH of (x, z), from a grid over the plateau built once per lands array: every land
@@ -488,7 +489,7 @@ function farLands(lands: readonly Land[], x: number, z: number): readonly Land[]
   const col = Math.floor((x - SEA_EXTENT.west) / FAR_CELL);
   const row = Math.floor((z - SEA_EXTENT.north) / FAR_CELL);
   if (col < 0 || col >= FAR_COLS || row < 0 || row >= FAR_ROWS) return lands;
-  let grid = farGrids.get(lands);
+  let grid = farGrids.get(lands)?.cells;
   if (!grid) {
     grid = [];
     // Neighbouring cells mostly hold the same lands (real Miami's boxes span hundreds of cells): one list each, shared.
@@ -507,7 +508,8 @@ function farLands(lands: readonly Land[], x: number, z: number): readonly Land[]
         grid.push(list);
       }
     }
-    farGrids.set(lands, grid);
+    // Keep the field, not a particular survey. It may load or unload after this grid was built.
+    farGrids.set(lands, { cells: grid, field: groundFieldOf(lands) });
   }
   return grid[row * FAR_COLS + col]!;
 }
@@ -739,7 +741,9 @@ export function seabedY(lands: readonly Land[], x: number, z: number): number {
   // seabed stands higher than a shore's shelf (the keys' bank), it wins there too.
   // (A hair's tolerance: the shelf's own sum lands on the floor's height give or take a rounding.)
   // Only the bank can stand above a shelf, so only inside its box is the (costly) open seabed asked for there.
-  if (y <= WATER_LEVEL - FLOOR_DEPTH + 1e-9) return deepSeabedY(x, z);
+  // The far grid covers open water too, where none of the nearby lands may carry the session's field.
+  const survey = z <= MIAMI_BANK_BOUNDS.south ? farGrids.get(lands)?.field?.bathymetry : undefined;
+  if (y <= WATER_LEVEL - FLOOR_DEPTH + 1e-9) return deepSeabedY(x, z, survey);
   const b = CAY_BANK_BOUNDS;
   const g = GLADE_BOX;
   const n = NORTH_POINT_BANK_BOUNDS;
@@ -749,7 +753,7 @@ export function seabedY(lands: readonly Land[], x: number, z: number): number {
     (x >= g.west && x <= g.east && z >= g.north && z <= g.south) ||
     (x >= n.west && x <= n.east && z >= n.north && z <= n.south) ||
     (x >= m.west && x <= m.east && z >= m.north && z <= m.south);
-  return raised ? Math.max(y, deepSeabedY(x, z)) : y;
+  return raised ? Math.max(y, deepSeabedY(x, z, survey)) : y;
 }
 
 /**

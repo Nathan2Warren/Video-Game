@@ -1,5 +1,5 @@
 import { type LiveGroundField } from '@game/shared';
-import { MiamiGroundStore, readMiamiTable, type Inflate, type MiamiTableEntry, type MiamiTableFile, type MiamiTableId } from '@game/shared/miami-tables';
+import { MiamiGroundStore, readMiamiBathymetry, readMiamiTable, type Inflate, type MiamiTableEntry, type MiamiTableFile, type MiamiTableId } from '@game/shared/miami-tables';
 
 /** A table's manifest entry and its URL (AssetLibrary.miamiTable), or null when the build has none. */
 export type MiamiTableLookup = (id: MiamiTableId) => { url: string; entry: MiamiTableEntry } | null;
@@ -108,18 +108,24 @@ export class MiamiTablesClient {
     return this.groundLoad;
   }
 
-  /** Decodes every ground tile into the field: resolves once they're all in, or there's no ground table (never rejects). */
+  /** The view and prediction share the field. A late decode must not write into the next view's field. */
+  private async loadBed(): Promise<void> {
+    if (!this.field || this.disposed) return;
+    const survey = await this.districtData('miami/bathymetry', (file) => readMiamiBathymetry(file, this.inflate));
+    this.files.delete('miami/bathymetry');
+    if (!this.disposed && survey) this.field.bathymetry = survey;
+  }
+
+  /** The bed and every ground tile must be in before the view bakes its meshes. */
   groundEverywhere(): Promise<void> {
-    this.groundAll ??= this.groundStore()
-      .then((store) => (store && !this.disposed ? store.want(this, store.keys()) : undefined))
-      .catch((error: unknown) => {
+    this.groundAll ??= Promise.all([
+      this.loadBed(),
+      this.groundStore().then((store) => (store && !this.disposed ? store.want(this, store.keys()) : undefined)).catch((error: unknown) => {
         if (this.disposed) return;
         console.warn('Miami ground tiles', error);
         if (this.field) this.field.pending = () => false;
-      })
-      .finally(() => {
-        this.groundDone = true;
-      });
+      }),
+    ]).then(() => { this.groundDone = true; });
     return this.groundAll;
   }
 
@@ -141,6 +147,7 @@ export class MiamiTablesClient {
     this.groundAll = null;
     // The session's field stays (the prediction world holds it), empty and waiting until a view fills it again.
     if (this.field) {
+      this.field.bathymetry = null;
       this.field.tiles.clear();
       this.field.leaves.clear();
       this.field.pending = () => true;

@@ -864,6 +864,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   let miamiBlockoutLoading = false;
   let miamiPlayerNear = false;
   // A development build without dist-assets has no post records or rendered MiamiView.
+  const miamiHasBed = !!assets.miamiTable('miami/bathymetry');
   const miamiHasPostTables = !!assets.miamiTable('miami/districts');
   /**
    * In Miami's zone before the prediction world has its colliders round the player (its coast's rings or the blockout
@@ -879,6 +880,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   const miamiHoldTimer = new MiamiHold(15_000);
   /** Whether a ground tile within 40 m of (x, z) (what the prediction makes at once) still waits for its heights. */
   const miamiGroundWaits = (x: number, z: number): boolean => {
+    if (miamiHasBed && !miamiGround.bathymetry) return true;
     const [a, b] = [tileAt(x - 40, z - 40), tileAt(x + 40, z + 40)];
     for (let tx = a.tx; tx <= b.tx; tx++) for (let tz = a.tz; tz <= b.tz; tz++) if (miamiGround.pending(tileKey(tx, tz))) return true;
     // (And their ground meshes, cut between frames: physics.ts ZoneGroundMeshes.)

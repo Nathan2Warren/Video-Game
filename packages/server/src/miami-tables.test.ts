@@ -2,7 +2,7 @@ import { copyFileSync, cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } f
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { Buttons, MoveMode, VehicleModel, WATER_LEVEL, initPhysics, miamiGroundY, miamiToWorld, resolvePlace, TICK_DT, tileAt, tileKey, tileOf, MIAMI_TILE } from '@game/shared';
+import { Buttons, boatSpec, SPEEDBOAT, seabedY, MoveMode, VehicleModel, WATER_LEVEL, initPhysics, miamiGroundY, miamiToWorld, resolvePlace, TICK_DT, tileAt, tileKey, tileOf, MIAMI_TILE } from '@game/shared';
 import { shippedGround } from '../../shared/src/world/miami/shipped-ground.fixture';
 import { BAYWALK, PEPPER } from '@game/shared/miami-bayfront';
 import { buildMiamiTables } from '../../../tools/assets/src/miami/build';
@@ -48,8 +48,8 @@ describe('Miami data tables on the server (#1551)', () => {
     const tables = new MiamiTables(dir);
 
     // Concurrent room requests share the failed attempt, without permanently losing any table.
-    const failed = await Promise.allSettled([tables.groundStore(), tables.groundStore(), tables.lamps(), tables.has('miami/trees')]);
-    expect(failed.map((r) => r.status)).toEqual(['rejected', 'rejected', 'rejected', 'rejected']);
+    const failed = await Promise.allSettled([tables.groundStore(), tables.groundStore(), tables.lamps(), tables.bathymetry(), tables.has('miami/trees')]);
+    expect(failed.map((r) => r.status)).toEqual(['rejected', 'rejected', 'rejected', 'rejected', 'rejected']);
     expect(tables.reads).toBe(0);
 
     copyFileSync(join(assets, 'manifest.json'), manifest);
@@ -61,6 +61,10 @@ describe('Miami data tables on the server (#1551)', () => {
     expect(await tables.has('miami/trees')).toBe(true);
     expect(await tables.lamps()).toBe(await tables.lamps());
     expect(tables.reads).toBe(2);
+    expect(tables.groundField.bathymetry).toBeNull();
+    await tables.bathymetry();
+    expect(tables.groundField.bathymetry).toBeTruthy();
+    expect(tables.reads).toBe(3);
   });
 
   it('two rooms waking Miami read and decode each table once, and share the ground tiles', async () => {
@@ -75,8 +79,10 @@ describe('Miami data tables on the server (#1551)', () => {
       a.miami.wakeFor(at.x, at.z);
       b.miami.wakeFor(at.x, at.z);
       await Promise.all([a.miami.ready(), b.miami.ready()]);
-      // The ground, the street lights (#1440) and the trees (#1445), each once for both rooms.
-      expect(tables.reads).toBe(4);
+      // The ground, bathymetry, street lights, trees and furniture, each once for both rooms.
+      expect(tables.reads).toBe(5);
+      expect(a.miami.groundField?.bathymetry).toBeTruthy();
+      expect(a.miami.groundField?.bathymetry).toBe(b.miami.groundField?.bathymetry);
       expect(await tables.lamps()).toBe(await tables.lamps());
       expect(a.miami.tiles.lamps.total).toBeGreaterThan(100);
       expect(a.miami.tiles.furniture.total).toBeGreaterThan(0);
@@ -141,6 +147,99 @@ describe('Miami data tables on the server (#1551)', () => {
       for (let i = 0; i < 88; i++) at = physics.moveCharacter(player.id, 0.1, 0);
       expect(Math.abs(at.x - start.x - 8.8)).toBeLessThan(0.15);
       expect(at.y).toBeGreaterThan(0.7);
+    } finally {
+      room.dispose();
+    }
+  });
+
+  it.each([
+    { name: 'a speedboat', model: VehicleModel.Speedboat, approach: [[-4650, 480], [-5120, 420], [-5310, 450], [-5500, 510]] },
+    // The deeper-draft cruiser takes the direct approach past the 0.608 m shoal at Brickell Key.
+    { name: 'the Paloma', model: VehicleModel.Paloma, approach: [[-4650, 630], [-5150, 490], [-5500, 525]] },
+  ])('runs $name from Government Cut across the bay and up the Miami River without grounding (#1344)', async ({ model, approach }) => {
+    const room = new Room(undefined, { ...quiet, miamiTables: new MiamiTables(assets) });
+    try {
+      // Enter from the Atlantic, take the south side of the port and pass north of Brickell Key.
+      // Local metres. Steer through the actual channel, including the river bridges.
+      const start = miamiToWorld(620, 1540);
+      const route = [
+        [100, 1316], [-300, 1133], [-550, 1030], [-1600, 1050], [-2600, 1040], [-3400, 970],
+        [-4100, 870], ...approach, [-5800, 564], [-6000, 518],
+        [-6100, 532], [-6200, 618], [-6300, 683], [-6400, 703], [-6500, 705], [-6600, 673],
+      ].map(([x, z]) => miamiToWorld(x!, z!));
+      const yaw = Math.atan2(start.x - route[0]!.x, start.z - route[0]!.z);
+      await room.miami.readyAt(start.x, start.z);
+      const id = room.sim.parkVehicle({ ...start, yaw, model });
+      const boat = room.sim.vehicles.get(id)!;
+      const spec = boatSpec(boat);
+      const lands = room.sim.physics.lands;
+      const survey = room.miami.groundField!.bathymetry!;
+      expect(seabedY(lands, boat.x, boat.z)).toBe(survey.bedY(boat.x, boat.z));
+      let leg = 0;
+      let shallowest = Infinity;
+      let minSpeed = Infinity;
+      let maxLift = 0;
+      let missing = 0;
+      for (let i = 0; i < 8500 / spec.ahead / TICK_DT && leg < route.length; i++) {
+        const target = route[leg]!;
+        const dx = boat.x - target.x, dz = boat.z - target.z;
+        if (Math.hypot(dx, dz) < 12) {
+          leg++;
+          continue;
+        }
+        const error = Math.atan2(dx, dz) - boat.yaw;
+        const steer = -2.5 * Math.atan2(Math.sin(error), Math.cos(error));
+        // Stream collisions every 2.7 m at most. The boat itself runs every tick.
+        if (i % 5 === 0) room.miami.update([boat]);
+        room.sim.driveAI(boat, { throttle: 1, steer: Math.max(-1, Math.min(1, steer)) }, TICK_DT);
+        const bed = survey.bedY(boat.x, boat.z);
+        if (bed === null) missing++;
+        shallowest = Math.min(shallowest, WATER_LEVEL - seabedY(lands, boat.x, boat.z));
+        if (i > 10 / TICK_DT) minSpeed = Math.min(minSpeed, boat.speed);
+        maxLift = Math.max(maxLift, boat.y - WATER_LEVEL);
+        // Give the streaming zone time to decode ground tiles and cut meshes between simulation ticks.
+        if (i % 10 === 0) await new Promise<void>((done) => setImmediate(done));
+      }
+      expect(leg, 'next waypoint ' + JSON.stringify(route[leg])).toBe(route.length);
+      expect(missing).toBe(0);
+      expect(maxLift).toBe(0);
+      expect(boat.wrecked).toBeFalsy();
+      expect(shallowest).toBeGreaterThan(WATER_LEVEL - spec.keel);
+      expect(minSpeed).toBe(spec.ahead);
+    } finally {
+      room.dispose();
+    }
+  }, 90_000);
+
+  it('lifts and slows the speedboat at full throttle on the flats south of the port (#1344)', async () => {
+    const tables = new MiamiTables(assets);
+    const room = new Room(undefined, { ...quiet, miamiTables: tables });
+    try {
+      const start = miamiToWorld(-1905, 1055);
+      const shoal = miamiToWorld(-1905, 1295);
+      const lands = room.sim.physics.lands;
+      const depth = (p: { x: number; z: number }) => WATER_LEVEL - seabedY(lands, p.x, p.z);
+      const draft = WATER_LEVEL - SPEEDBOAT.keel;
+      expect(depth(shoal)).toBeGreaterThan(draft);
+      await room.miami.readyAt(start.x, start.z);
+      room.miami.wakeFor(start.x, start.z);
+      expect(depth(shoal)).toBeLessThan(draft);
+      const id = room.sim.parkVehicle({ ...start, yaw: Math.PI, model: VehicleModel.Speedboat });
+      const boat = room.sim.vehicles.get(id)!;
+      let lifted = false;
+      let slowest = SPEEDBOAT.ahead;
+      for (let i = 0; i < 30 / TICK_DT && boat.z < shoal.z + 30; i++) {
+        room.sim.driveAI(boat, { throttle: 1, steer: 0 }, TICK_DT);
+        if (boat.y > WATER_LEVEL + 0.001) {
+          if (!lifted) expect(boat.speed).toBe(SPEEDBOAT.ahead);
+          lifted = true;
+          slowest = Math.min(slowest, boat.speed);
+        }
+      }
+      expect(boat.z).toBeGreaterThan(shoal.z);
+      expect(boat.wrecked).toBeFalsy();
+      expect(lifted).toBe(true);
+      expect(slowest).toBeLessThan(SPEEDBOAT.ahead / 2);
     } finally {
       room.dispose();
     }

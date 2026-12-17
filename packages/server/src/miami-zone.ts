@@ -231,6 +231,7 @@ export class MiamiZone {
   /** The real ground's tiles, once its table has loaded (from the first wake): this zone holds those round its players. */
   private ground: MiamiGroundStore | null = null;
   private groundLoad: Promise<void> | null = null;
+  private bedLoad: Promise<void> | null = null;
   /** The tiles the players stood in when the held set was last worked out (it changes only when one crosses a tile). */
   private groundAt = '';
   /** The ground tiles it holds (holdGround). */
@@ -440,7 +441,7 @@ export class MiamiZone {
     if (!this.awake) this.wake();
     if (!this.awake) return false;
     // The shared ground promise remains cached after it resolves. Only a missing store means it is still loading.
-    if (respawn && (!this.colliders || (this.groundLoad && !this.ground) || this.lampLoad || this.treeLoad || this.furnitureLoad)) {
+    if (respawn && (!this.colliders || this.bedLoad || (this.groundLoad && !this.ground) || this.lampLoad || this.treeLoad || this.furnitureLoad)) {
       if (!this.loading) void this.ready().catch(() => { /* retry while the player waits */ });
       return false;
     }
@@ -548,7 +549,12 @@ export class MiamiZone {
     this.loadLamps();
     this.loadTrees();
     this.loadFurniture();
-    const extra = [this.groundLoad, this.lampLoad, this.treeLoad, this.furnitureLoad].filter((p) => p !== null);
+    if (this.tables && !this.groundField?.bathymetry) {
+      this.bedLoad ??= this.tables.bathymetry()
+        .catch((error: unknown) => console.error('Miami bathymetry, using the estimated bank', error))
+        .finally(() => { this.bedLoad = null; });
+    }
+    const extra = [this.bedLoad, this.groundLoad, this.lampLoad, this.treeLoad, this.furnitureLoad].filter((p) => p !== null);
     return extra.length ? Promise.all([this.loading, ...extra]).then(() => undefined) : this.loading;
   }
 
@@ -558,7 +564,7 @@ export class MiamiZone {
    */
   needsLoad(x: number, z: number): boolean {
     if (!this.present || miamiDistance(x, z, MIAMI_ZONE_REACH + 1) > MIAMI_ZONE_REACH) return false;
-    if (!this.colliders) return true;
+    if (!this.colliders || this.bedLoad) return true;
     const field = this.groundField;
     // (Its heights, then the ground meshes cut on them between ticks: what's round a start is made at once.)
     return !!field?.pending && (tilesWithin(x, z, START_TILE_REACH).some((k) => field.pending!(k)) || this.physics.zoneGroundReady('miami', x, z, START_TILE_REACH) !== true);

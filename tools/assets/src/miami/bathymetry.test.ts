@@ -1,7 +1,9 @@
+import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { inflateRawSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { readMiamiBathymetry, readMiamiTable, WHOLE_TABLE, type Inflate } from '../../../../packages/shared/src/world/miami/tables-entry';
+import { miamiBankY } from '../../../../packages/shared/src/world/miami/bank';
 import { miamiToWorld, MSL_NAVD88, navd88ToGameY } from '../../../../packages/shared/src/world/miami/frame';
 import { writeMiamiTable, type TableIn } from './container';
 import { MIAMI_TABLES } from './registry';
@@ -48,6 +50,9 @@ describe('Miami bathymetry sampling (#1344)', () => {
     const { x, z } = miamiToWorld(0, 0);
     expect(grid.bedY(x + 11, z + 9)).toBeNull(); // CUSP land, even beside a water cell.
     expect(grid.bedY(x + 5, z + 15)).toBeNull(); // A roof return cannot create an island.
+    expect(miamiBankY(x + 11, z + 9, grid)).toBe(miamiBankY(x + 11, z + 9));
+    expect(miamiBankY(x + 5, z + 15, grid)).toBe(miamiBankY(x + 5, z + 15));
+    expect(miamiBankY(x + 20, z, grid)).toBe(miamiBankY(x + 20, z));
     expect(grid.bedY(x + 9, z + 5)).toBeCloseTo(navd88ToGameY(-2));
     expect(grid.bedY(x + 10, z + 10)).toBeCloseTo(navd88ToGameY(-4));
   });
@@ -58,6 +63,47 @@ describe('Miami bathymetry sampling (#1344)', () => {
     await expect(decode(bad)).rejects.toThrow(/bathymetry/);
     await expect(decode({ ...fixture(), sections: [] })).rejects.toThrow(/bathymetry/);
     await expect(decode(fixture([-200]))).rejects.toThrow(/bathymetry/);
+  });
+
+  it('keeps a metre under the waterline on the direct bay approach without deepening the surrounding flats', () => {
+    const sea = navd88ToGameY(MSL_NAVD88);
+    const bank = (z: number, depth: number) => {
+      const p = miamiToWorld(-5250, z);
+      return sea - miamiBankY(p.x, p.z, { bedY: () => sea - depth });
+    };
+    expect(bank(500, 0.608)).toBeCloseTo(1);
+    expect(bank(535, 0.608)).toBeCloseTo(1);
+    expect(bank(548, 0.608)).toBeGreaterThan(0.608);
+    expect(bank(548, 0.608)).toBeLessThan(1);
+    expect(bank(565, 0.608)).toBeCloseTo(0.608);
+    expect(bank(500, 4)).toBeCloseTo(4);
+  });
+
+  it('records the interpolated depths on the 51 Atlantic profiles separately from the source cells (#1743)', async () => {
+    const repo = resolve(import.meta.dirname, '../../../..');
+    const { profiles } = JSON.parse(readFileSync(resolve(repo, 'assets/miami/water/beach.json'), 'utf8')) as {
+      profiles: { waterlineX: number; z: number }[];
+    };
+    expect(profiles).toHaveLength(51);
+    const grid = await decode(MIAMI_TABLES.find((s) => s.id === 'miami/bathymetry')!.build(repo));
+    const sea = navd88ToGameY(MSL_NAVD88);
+    const deep = [];
+    for (let east = 10; east <= 200; east += 10) {
+      const depths = profiles.map(({ waterlineX, z }) => {
+        const p = miamiToWorld(waterlineX + east, z);
+        const y = grid.bedY(p.x, p.z);
+        expect(y).not.toBeNull();
+        // The bank leaves the beach shallows alone and clears the two marina boats along the shelf.
+        const bank = miamiBankY(p.x, p.z, grid);
+        if (east >= 50) expect(sea - bank).toBeGreaterThanOrEqual(1 - 1e-9);
+        if (east === 10 || sea - y! >= 1) expect(bank).toBe(y);
+        return sea - y!;
+      });
+      deep.push(depths.filter((d) => d >= 4).length);
+    }
+    // Observations, not a new cutoff. tools/miami/src/water.test.ts measures the containing cells.
+    expect(deep.slice(0, 14)).toEqual(Array(14).fill(0));
+    expect(deep.slice(14)).toEqual([3, 21, 36, 40, 47, 48]);
   });
 
   it('reads the shipped flats, Government Cut, river banks and Atlantic shelf through the manifest table', async () => {

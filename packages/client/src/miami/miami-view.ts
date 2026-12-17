@@ -239,6 +239,7 @@ export class MiamiView {
 
   /** Builds the ground, bed, blockout and far view now (tests, the perf check's Miami views). */
   buildAll(): boolean {
+    if (!this.groundReady) return false;
     if (this.job) drain(this.job);
     this.job = null;
     // Between polls, camera streaming frees distant tiles. Build the whole city

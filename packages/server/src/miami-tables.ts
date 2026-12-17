@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { inflateRaw } from 'node:zlib';
 import { liveGroundField, withMiamiGround, type BlockLayout, type LiveGroundField } from '@game/shared';
-import { MiamiGroundStore, readMiamiFurniture, placeLincolnPosts, readMiamiLamps, readMiamiTable, readMiamiTrees, type Inflate, type MiamiFurnitureRecords, type MiamiLampRecords, type MiamiTreeRecords, type MiamiTableEntry, type MiamiTableFile, type MiamiTableId } from '@game/shared/miami-tables';
+import { MiamiGroundStore, readMiamiBathymetry, readMiamiFurniture, placeLincolnPosts, readMiamiLamps, readMiamiTable, readMiamiTrees, type Inflate, type MiamiFurnitureRecords, type MiamiLampRecords, type MiamiTreeRecords, type MiamiTableEntry, type MiamiTableFile, type MiamiTableId } from '@game/shared/miami-tables';
 
 /** About what a ground collider's triangle takes of Rapier's heap (measured: 118k triangles of Miami's ground, 14.8 MB). */
 const RAPIER_BYTES_PER_TRIANGLE = 80;
@@ -25,6 +25,7 @@ export const inflate: Inflate = (bytes) => new Promise((done, fail) => inflateRa
 export class MiamiTables {
   private manifest: Promise<Record<string, MiamiTableEntry>> | null = null;
   private readonly files = new Map<MiamiTableId, Promise<MiamiTableFile>>();
+  private bed: Promise<void> | null = null;
   private ground: Promise<MiamiGroundStore> | null = null;
   /**
    * Miami's ground for every room of the process (#1338): its tiles are the ground store's, decoded round the players of
@@ -107,6 +108,18 @@ export class MiamiTables {
       this.files.set(id, p);
     }
     return p;
+  }
+
+  /** One survey per process, first requested by a waking zone. Keep only the inflated centimetres (~1.25 MiB). */
+  bathymetry(): Promise<void> {
+    if (!this.bed) {
+      this.bed = this.load('miami/bathymetry')
+        .then((file) => readMiamiBathymetry(file, inflate))
+        .then((survey) => { this.groundField.bathymetry = survey; })
+        .finally(() => this.files.delete('miami/bathymetry'));
+      this.bed.catch(() => { this.bed = null; }); // A later wake can retry.
+    }
+    return this.bed;
   }
 
   /** The real ground's tiles (miami/ground), as one store every room's zone holds tiles in. */

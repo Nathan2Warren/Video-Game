@@ -4,6 +4,7 @@
  * grass 2 to 4 m deep, and the Atlantic off South Beach a sand shelf that deepens slowly. So, as North Point and the keys
  * have, Miami has a bank of its own, merged into the seabed by taking the higher of it and the open sea's floor.
  *
+ * The live survey (#1344) supersedes the estimates below, with minimum clearance in two boating lanes.
  * MI1's bank: the bay flats (about 3 m, with a gentle swell of the floor), the Atlantic shelf east of Miami Beach's real
  * waterline (3 m at the beach to about 11 m at the east wall: MI3 follows the real waterline), and a fall south into the
  * deep channel towards Sawgrass Island and North Point (Miami stands north of the original map). MI3 adds the dredged channels (CHANNELS: the Miami River, Brickell Key's channel, the
@@ -13,6 +14,7 @@
  * the world's: only frame.ts's MIAMI_ORIGIN places it. It imports nothing else (water.ts asks it for the seabed, and
  * everything imports water.ts; frame.ts is pure data).
  */
+import type { MiamiBathymetry } from './bathymetry';
 import { MIAMI_ORIGIN } from './frame';
 
 
@@ -117,10 +119,19 @@ const CHANNELS: readonly Channel[] = [
   ], 13, 60, 110),
 ];
 
-/** The deepest a dredged channel makes the water at packet-local (x, z) (m), 0 off them all. */
-function dredged(x: number, z: number): number {
+// Gameplay clearance (#1344 AC8/9). The marina's Paloma draws 0.78 m. Leave room for it to steer
+// past Brickell Key and along South Beach without flattening the shoals or changing the survey.
+const BOAT_DEPTH = 1;
+const BOAT_LANES: readonly Channel[] = [
+  channel([[-4100, 870], [-4650, 630], [-5150, 490], [-5500, 525]], BOAT_DEPTH, 40, 60),
+  // Follow the Atlantic beach 60 m offshore as far south as South Pointe, before the Cut.
+  channel(ATLANTIC_SHORE.filter(([z]) => z <= 1179).map(([z, x]) => [x + 60, z]), BOAT_DEPTH, 25, 40),
+];
+
+/** The deepest a channel makes the water at packet-local (x, z) (m), 0 off them all. */
+function channelDepth(channels: readonly Channel[], x: number, z: number): number {
   let most = 0;
-  for (const c of CHANNELS) {
+  for (const c of channels) {
     if (x < c.west || x > c.east || z < c.north || z > c.south) continue;
     let d2 = Infinity;
     for (let i = 1; i < c.line.length; i++) {
@@ -138,12 +149,15 @@ function dredged(x: number, z: number): number {
 }
 
 /** The Miami bank's seabed at world (x, z), or -Infinity outside its box. */
-export function miamiBankY(wx: number, wz: number): number {
+export function miamiBankY(wx: number, wz: number, survey?: MiamiBathymetry | null): number {
   const b = MIAMI_BANK_BOUNDS;
   if (wx < b.west || wx > b.east || wz < b.north || wz > b.south) return -Infinity;
+  const measured = survey?.bedY(wx, wz);
+  if (measured != null && measured <= SURFACE - BOAT_DEPTH) return measured;
   // Everything below is packet-local.
   const x = wx - MIAMI_ORIGIN.x;
   const z = wz - MIAMI_ORIGIN.z;
+  if (measured != null) return Math.min(measured, SURFACE - channelDepth(BOAT_LANES, x, z));
   // A broad, slow swell on the flats (sand ridges and grass beds a few hundred metres across).
   const swell = FLATS_SWELL * (0.6 * Math.sin(x * 0.0071 + z * 0.0043) + 0.4 * Math.sin(x * -0.0029 + z * 0.0113 + 1.7));
   let depth = FLATS + swell;
@@ -151,7 +165,7 @@ export function miamiBankY(wx: number, wz: number): number {
   const out = x - atlanticShoreX(z);
   if (out > 0) depth = FLATS + SHELF_GAIN * smooth(0, SHELF_RUN, out) + swell * (1 - smooth(0, 200, out));
   // The dredged channels, where they're deeper than the bank (the channel's sides ease into it).
-  depth = Math.max(depth, dredged(x, z));
+  depth = Math.max(depth, channelDepth(CHANNELS, x, z));
   // South of the Miami sea, the bank falls away into the channel's deep water (where the open seabed takes over).
   const fall = smooth(FALL_TOP, FALL_FOOT, z);
   return SURFACE - depth - 70 * fall;
