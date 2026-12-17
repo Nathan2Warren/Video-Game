@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { inflateRawSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
+import { curvedRows } from '../../../packages/client/src/miami/smooth-outline';
 import { MIAMI_ORIGIN, MSL_NAVD88, miamiToWorld, navd88ToGameY } from '../../../packages/shared/src/world/miami/frame';
 import { decodeGroundLeaves, decodeGroundTile, groundPackTileKey, type GroundPackMeta, type GroundPackTile } from '../../../packages/shared/src/world/miami/ground-pack';
 import { miamiGroundY, type MiamiGroundField } from '../../../packages/shared/src/world/miami/ground';
@@ -157,6 +158,38 @@ describe('ground tables (#1338)', () => {
     ] as const) {
       expect(Math.abs(at(x, z) - navd88ToGameY(height)), `${x}, ${z}`).toBeLessThanOrEqual(0.3);
     }
+  });
+
+  it('keeps the mainland Baywalk level across the Brickell Key Drive turn and both approaches (#2060)', () => {
+    // w354196357, packet-local. Follow the same 2.5 m ribbon as the mesh from the bridge to the next junction.
+    const line = new Float64Array([-5679.7, 1039.1, -5643.4, 1046.9, -5662.4, 1240.7, -5691.7, 1233.9, -5693.2, 1241.5]);
+    type Point = readonly [number, number];
+    const mix = (a: Point, b: Point, t: number): Point => [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])];
+    const distance = (a: Point, b: Point) => Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const grade = (a: Point, b: Point) => Math.abs(at(...a) - at(...b)) / distance(a, b);
+    let across = 0, along = 0;
+    for (let p = 0; p < 3; p++) {
+      const rows = curvedRows(line, p, 0, 4, 1.25);
+      for (let i = 1; i < rows.length; i++) {
+        const [a, b] = rows[i - 1]!;
+        const [c, d] = rows[i]!;
+        const steps = Math.ceil(Math.max(distance(a, c), distance(b, d)) * 4);
+        let previous: Point[] = [];
+        for (let j = 0; j <= steps; j++) {
+          const left = mix(a, c, j / steps), right = mix(b, d, j / steps);
+          const row = [0, 0.25, 0.5, 0.75, 1].map((t) => mix(left, right, t));
+          for (const [k, point] of row.entries()) {
+            if (k) across = Math.max(across, grade(row[k - 1]!, point));
+            if (j) along = Math.max(along, grade(previous[k]!, point));
+          }
+          previous = row;
+        }
+      }
+    }
+    expect(across).toBeLessThan(0.025);
+    expect(along).toBeLessThan(0.055);
+    expect(navd(-5645, 1062)).toBeCloseTo(1.04, 1);
+    expect(navd(-5656, 1060)).toBeGreaterThan(5); // terrace above the walk
   });
 
   it('matches the 2021 DEM beach controls within 0.5 m (coastal sections, local coordinates)', () => {

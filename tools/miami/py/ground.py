@@ -592,11 +592,51 @@ def street_surface():
             for (tx, tz), h in heights.items()}
 
 
-def grade_walks(target: dict, levels: dict, surface: dict):
+def brickell_baywalk():
+    """Mainland w354196357 from the bridge approach to the next inland junction (#2060).
+
+    Fit the 2.5 m ribbon and its rounded corners to the low seawall bench.
+    Heights are estimates in metres NAVD88 and positions are packet-local.
+    See approximations.md for the landing and building controls.
+    """
+    # Turn off the approach below the fixed road cut, down to the first low reach.
+    for x, north, south, h in [
+        (-5680, 1036, 1044, 1.29), (-5676, 1036, 1044, 1.39), (-5672, 1036, 1044, 1.48),
+        (-5668, 1040, 1044, 1.56), (-5664, 1040, 1044, 1.60), (-5660, 1040, 1048, 1.55),
+        (-5656, 1040, 1048, 1.40), (-5652, 1040, 1048, 1.24), (-5648, 1044, 1048, 1.10),
+        (-5644, 1044, 1048, 1.04), (-5640, 1048, 1048, 1.04),
+    ]:
+        for z in range(north, south + STEP, STEP):
+            yield x, z, h
+
+    # Rise to the higher landing at w300206094 and ease back to the south bend.
+    stations = [1048, 1096, 1104, 1140, 1160, 1180, 1208, 1212, 1232]
+    heights = [1.04, 1.04, 1.06, 2.72, 2.72, 2.40, 1.09, 1.02, 1.32]
+    for x, north, south in [
+        (-5640, 1052, 1068), (-5644, 1052, 1108), (-5648, 1052, 1148),
+        (-5652, 1080, 1192), (-5656, 1120, 1232), (-5660, 1160, 1232), (-5664, 1200, 1232),
+    ]:
+        for z in range(north, south + STEP, STEP):
+            yield x, z, float(np.interp(z, stations, heights))
+
+    # Preserve the Blue Parrot Grill base where its east corner shares a
+    # triangle with the walk. These two inland samples sit on the podium.
+    yield -5664, 1176, 4.910
+    yield -5664, 1180, 4.997
+
+    # Return west to the footway junction at w387368674.
+    for z, west, east in [
+        (1232, -5692, -5680), (1236, -5692, -5660), (1240, -5688, -5660), (1244, -5668, -5660),
+    ]:
+        for x in range(west, east + STEP, STEP):
+            yield x, z, float(np.interp(x, [-5692, -5676], [1.802, 1.32]))
+
+
+def grade_walks(target: dict, levels: dict, surface: dict, ceilings: dict):
     """Pin surveyed or graded walks to the 4 m lattice.
     Packet-local (x, z) and design heights in metres NAVD88. See approximations.md.
-    Only move lattice points supporting the walk. Keep every other sample on its
-    original plane, including hanging points when we subdivide a coarse leaf.
+    Keep unpinned samples on the original plane or below the road cut,
+    including hanging points when we subdivide a coarse leaf.
     """
     # Keep w313194254's climb but ease the crossfall on the two-metre dune path (#2025).
     controls = [
@@ -617,6 +657,7 @@ def grade_walks(target: dict, levels: dict, surface: dict):
         (-5728, 588, 0.84), (-5712, 588, 0.92), (-5712, 584, 0.82),
         *((x, z, 1.081) for x in (-5724, -5720, -5716) for z in (584, 588)),
     ])
+    controls.extend(brickell_baywalk())
     controls.extend(WALK_PROFILES)
     pins = {}
     for x, z, y in controls:
@@ -631,14 +672,21 @@ def grade_walks(target: dict, levels: dict, surface: dict):
         lv = levels[key]
         for row in (j - 1, j):
             for col in (i - 1, i):
-                if not lv[row, col]:
-                    continue
-                size = 1 << int(lv[row, col])
-                r, c = row - row % size, col - col % size
-                lv[r:r + size, c:c + size] = 0
-                block = np.s_[r:r + size + 1, c:c + size + 1]
-                target[key][block] = surface[key][block]
+                # Subdivide large leaves in stages. A single pin at the edge
+                # of the bay would otherwise force 1,024 cells over the water.
+                # Split at most a 32 m block directly to 4 m cells, keeping
+                # the road cut when restoring the original plane.
+                while lv[row, col]:
+                    size = 1 << int(lv[row, col])
+                    r, c = row - row % size, col - col % size
+                    lv[r:r + size, c:c + size] = int(lv[row, col]) - 1 if size > 8 else 0
+                    block = np.s_[r:r + size + 1, c:c + size + 1]
+                    target[key][block] = np.fmin(surface[key][block], ceilings[key][block])
     for (key, j, i), y in pins.items():
+        # A pinned sample above a road cannot be resolved by further splits.
+        ceiling = ceilings[key][j, i]
+        if np.isfinite(ceiling) and y > ceiling + ROAD_CLEAR:
+            raise ValueError(f"Walk control at {key}, row {j}, column {i} would pierce a road")
         target[key][j, i] = y
 
 
@@ -695,7 +743,7 @@ def build():
     # Under a road the cut follows the street the road was baked on (to ROAD_TOLERANCE), cut down to the road where it
     # comes up through it; elsewhere the cut DEM (to TOLERANCE, as before).
     target = {k: np.where(np.isfinite(c), np.minimum(surface0[k], c), heights0[k]) for k, c in ceilings.items()}
-    grade_walks(target, street, surface0)
+    grade_walks(target, street, surface0, ceilings)
     bayfront_plaza(target)
     levels, heights, report = simplify(target, keep, ceilings, start=street)
     blob, index = bytearray(), []
@@ -716,7 +764,7 @@ def build():
                   "Value = q * scale metres NAVD88; game y = navd88ToGameY(value) (shared frame.ts) applied by the loader. "
                   "Each tile entry's `leaves` is its quadtree (leaf_bits): the heights are planar on each half of every leaf.",
         "surface": f"The DEM simplified to a crack-free quadtree of planar triangle pairs (simplify), within {TOLERANCE} m of the "
-                   "locally graded DEM (crossing roads, public walks, Miami River south quay and Bayfront southwest plaza) "
+                   "locally graded DEM (crossing roads, public walks, Brickell Baywalk, Miami River south quay and Bayfront southwest plaza) "
                    "at every land sample outside a building "
                    "footprint; read per 4 m cell as two triangles split north-west to "
                    "south-east (shared ground.ts sampleTile), which is this surface exactly.",
