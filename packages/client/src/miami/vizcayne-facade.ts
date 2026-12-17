@@ -14,8 +14,8 @@ export const VIZCAYNE_BAY_GLASS = '#009ee9';
 export function shadeVizcayneSlabs(
   paint: number[], uv: readonly number[], start: number, slab: number, colour: readonly [number, number, number],
 ): void {
-  for (let v = start; v < uv.length / 2; v += 4) {
-    if (uv[v * 2] !== slab) continue;
+  for (let v = start; v < uv.length / 4; v += 4) {
+    if (uv[v * 4] !== slab) continue;
     for (let k = 0; k < 4; k++) {
       const i = (v + k) * 4, shade = k < 2 ? 0.3 : 1.4;
       paint[i] = colour[0] * shade;

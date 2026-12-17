@@ -125,9 +125,9 @@ export interface ShaftSkinPart {
 export interface ShaftDetailPart {
   position: Float32Array;
   normal: Float32Array;
-  /** rgb: the paint (linear); a: a balcony slab's edge (m). */
+  /** rgb: linear paint. a: slab thickness in metres, or the pitches on a projected glass front. */
   paint: Float32Array;
-  /** x: DetailKind; y: metres up a balcony's front from the slab's underside. */
+  /** xy: kind and height, zw: unused except on glass fronts (see below). */
   uv: Float32Array;
   index: Uint32Array;
   runs: Map<number, [number, number]>;
@@ -213,6 +213,14 @@ function* walls(pr: ShaftPrism): Generator<{ ring: number; i: number; a: Pt; b: 
     }
   }
 }
+
+function packedActivity(h: number, name: TowerUseName): number {
+  const use = SHAFT_USE[name];
+  return packUse(use, activityFor(use, (h & 0xffff) / 0x10000, ((h >>> 16) & 0xffff) / 0x10000));
+}
+
+const faceSeed = (h: number, pi: number, ring: number, i: number) =>
+  ((h % 9973) / 9973 + (pi * 31 + ring * 17 + i) * 0.0137) % 1;
 
 /** Builds the skins of a tile's shafts into one part. */
 export class ShaftBuilder {
@@ -317,8 +325,7 @@ export class ShaftBuilder {
   /** One shaft's skin on its prisms. `seedId` seeds what no record says: tonight's lights, each pane's shade. */
   shaft(prisms: readonly ShaftPrism[], s: TowerShaft, base: number, seedId: string): ShaftStats['shafts'][number] {
     const h = podiumHash(`shaft:${seedId}`);
-    const use = SHAFT_USE[s.use];
-    const night = packUse(use, activityFor(use, (h & 0xffff) / 0x10000, ((h >>> 16) & 0xffff) / 0x10000));
+    const night = packedActivity(h, s.use);
     // The glass: the podium's own shade of it (podium-kit.ts podiumStyle), so base and shaft are one building.
     const towerId = seedId.replace(/:\d+$/, '');
     const panes = linear(s.colours.glass, podiumStyle(towerId).glassShade);
@@ -344,7 +351,7 @@ export class ShaftBuilder {
         // Waldorf's flat glazing uses the same daytime coating with its own planar normals.
         const waldorfGlass = towerId === WALDORF_ID && style === ShaftStyle.Curtain;
         const aux = silver || waldorfGlass ? -RAIL_CODE.glass : style === ShaftStyle.Ribbon ? (deep ? RAIL_CODE[s.rail] : 0) : fin;
-        const seed = ((h % 9973) / 9973 + (pi * 31 + w.ring * 17 + w.i) * 0.0137) % 1;
+        const seed = faceSeed(h, pi, w.ring, w.i);
         const l = [style, mullion, s.floorM, s.fromM];
         const l2 = [band, depth, aux, pr.parapetAt ?? pr.top];
         const left = deep && pr.depths ? [band, pr.depths[w.i]!, aux, l2[3]!] : l2;
@@ -423,7 +430,7 @@ export class ShaftDetailBuilder {
       this.pos.push(x, y, z);
       this.nrm.push(n[0]!, n[1]!, n[2]!);
       this.paint.push(paint[0]!, paint[1]!, paint[2]!, paint[3]!);
-      this.uv.push(kind, k < 2 ? m0 : m1);
+      this.uv.push(kind, k < 2 ? m0 : m1, 0, 0);
     });
     // Wound to face its normal (drawn from both sides, but lit by which side the winding says is the front).
     const [a, b, c] = [p[0]!, p[1]!, p[2]!];
@@ -433,12 +440,31 @@ export class ShaftDetailBuilder {
     else this.idx.push(v0, v0 + 2, v0 + 1, v0, v0 + 3, v0 + 2);
   }
 
+  /** Attach the wall projection to the just-written glass quad. Packed integers of
+   * at most 24 bits fit exactly in float attributes. Keep the two varying quantities
+   * (activity and metres along the face) at full precision. */
+  private projectGlass(code: number, activity: number, pitch: number, width: number,
+    alongA: number, alongB: number, depthA: number, depthB: number): void {
+    if (!code) return;
+    for (let k = 0; k < 4; k++) {
+      const i = this.uv.length - 16 + k * 4;
+      const a = k === 0 || k === 3;
+      this.uv[i] = code;
+      this.uv[i + 1] = k < 2 ? -activity : activity;
+      this.uv[i + 2] = a ? alongA : alongB;
+      // Width in 5 cm increments, depth in mm. Negative marks a perpendicular return.
+      this.uv[i + 3] = (width < 0 ? -1 : 1) * (Math.abs(width) * 4096 + (a ? depthA : depthB));
+      this.paint[i + 3] = pitch;
+    }
+  }
+
   add(d: MiamiBlockout, b: number, entry: TowerEntry, base: number): ShaftDetailStats {
     const first = this.idx.length;
     const stats: ShaftDetailStats = { triangles: 0, slabs: 0, slabDepthM: 0, slabEdgeM: 0, fins: 0, finDepthM: 0, finPitches: [] };
-    for (const s of entry.shafts ?? []) {
+    for (let si = 0; si < (entry.shafts?.length ?? 0); si++) {
+      const s = entry.shafts![si]!;
       const start = this.pos.length / 3;
-      this.shaft(shaftPrisms(d, b, s), s, base, stats);
+      this.shaft(shaftPrisms(d, b, s), s, base, stats, `${entry.of ?? entry.id}:${si}`);
       if (entry.id === VIZCAYNE_ID) {
         shadeVizcayneSlabs(this.paint, this.uv, start, DetailKind.Slab, linear(s.colours.spandrel));
       }
@@ -450,11 +476,14 @@ export class ShaftDetailBuilder {
   }
 
   /** One shaft's balconies or fins, on the F faces of its prisms. */
-  shaft(prisms: readonly ShaftPrism[], s: TowerShaft, base: number, stats: ShaftDetailStats): void {
+  shaft(prisms: readonly ShaftPrism[], s: TowerShaft, base: number, stats: ShaftDetailStats, seedId: string): void {
     if (!shaftHasDetail(s)) return;
     const frame = linear(s.colours.frame);
     const D = s.depthM;
-    for (const pr of prisms) {
+    const h = podiumHash(`shaft:${seedId}`);
+    const activity = packedActivity(h, s.use);
+    for (let pi = 0; pi < prisms.length; pi++) {
+      const pr = prisms[pi]!;
       if (pr.finish) continue;
       const ring = pr.rings[0]!;
       const n = ring.length;
@@ -508,11 +537,34 @@ export class ShaftDetailBuilder {
         if (w.face !== 'F') continue;
         const [oa, ob] = [outer(w.i, true), outer(w.i + 1, false)];
         const nrm = [w.nx, 0, w.nz];
+        // The detail draw is opaque, even for glass. Let its shader trace the same lit room
+        // from the rail. Pack constants as exact integers within 24 bits in the existing
+        // four buffers. Metres along the face still interpolate at full precision.
+        const seed = Math.round(Math.fround(faceSeed(h, pi, 0, w.i)) * 997);
+        const pitch = Math.round(fitPitch(w.len, s.mullionM) * 1000);
+        const storey = Math.round(s.floorM * 500);
+        const length = Math.floor(w.len * 20);
+        const origin = w.flip ? w.b : w.a;
+        const alongA = (oa[0] - origin[0]) * w.nz - (oa[1] - origin[1]) * w.nx;
+        const alongB = (ob[0] - origin[0]) * w.nz - (ob[1] - origin[1]) * w.nx;
+        const depthA = Math.round((pr.depths?.[w.i] ?? D) * 1000);
+        const depthB = Math.round((pr.depths?.[(w.i + 1) % n] ?? D) * 1000);
+        const edge = Math.round(T * 100);
+        const projects = s.rail === 'glass' && edge < 64 && pitch < 4096 && storey < 4096 &&
+          length > 0 && length < 4096 && Math.max(depthA, depthB) < 4096;
         for (const level of levels) {
           const y = base + level;
           // The slab (its soffit's level: seen from below and from above) and its front: the edge, then the rail.
           this.quad([[w.a[0], y - T, w.a[1]], [w.b[0], y - T, w.b[1]], [ob[0], y - T, ob[1]], [oa[0], y - T, oa[1]]], [0, 1, 0], paint, DetailKind.Slab, 0, 0);
           this.quad([[oa[0], y - T, oa[1]], [ob[0], y - T, ob[1]], [ob[0], y + RAIL_M, ob[1]], [oa[0], y + RAIL_M, oa[1]]], nrm, paint, kind, 0, T + RAIL_M);
+          const floor = Math.round((level - s.fromM) / s.floorM);
+          // Above the three plain kinds, pack the face seed, floor and slab cm.
+          // Keep the sign for coated glass. Unrepresentable dimensions stay plain.
+          const code = projects && floor >= 0 && floor < 128 ? kind * (4 + seed + 1024 * (floor + 128 * edge)) : 0;
+          // Pane pitch in mm, floor height in 2 mm steps. Stop at the parapet.
+          const roomHeight = Math.min(storey, Math.round(((pr.parapetAt ?? pr.top) - level - SHAFT_PARAPET_M + T) * 500));
+          const layout = pitch * 4096 + Math.max(0, roomHeight);
+          this.projectGlass(code, activity, layout, length, alongA, alongB, depthA, depthB);
           if (pr.dividers?.[w.i]) {
             const [x, z] = w.a;
             const end = base + pr.top - T;
@@ -521,8 +573,14 @@ export class ShaftDetailBuilder {
           }
           if (!this.opts.coarse) {
             // A run's open ends: the slab's edge and the rail's return.
-            if (!isF(w.i - 1)) this.quad([[w.a[0], y - T, w.a[1]], [oa[0], y - T, oa[1]], [oa[0], y + RAIL_M, oa[1]], [w.a[0], y + RAIL_M, w.a[1]]], [-(w.b[0] - w.a[0]) / w.len, 0, -(w.b[1] - w.a[1]) / w.len], paint, kind, 0, T + RAIL_M);
-            if (!isF(w.i + 1)) this.quad([[w.b[0], y - T, w.b[1]], [ob[0], y - T, ob[1]], [ob[0], y + RAIL_M, ob[1]], [w.b[0], y + RAIL_M, w.b[1]]], [(w.b[0] - w.a[0]) / w.len, 0, (w.b[1] - w.a[1]) / w.len], paint, kind, 0, T + RAIL_M);
+            if (!isF(w.i - 1)) {
+              this.quad([[w.a[0], y - T, w.a[1]], [oa[0], y - T, oa[1]], [oa[0], y + RAIL_M, oa[1]], [w.a[0], y + RAIL_M, w.a[1]]], [-(w.b[0] - w.a[0]) / w.len, 0, -(w.b[1] - w.a[1]) / w.len], paint, kind, 0, T + RAIL_M);
+              this.projectGlass(code, activity, layout, -length, alongA, alongA, 0, depthA);
+            }
+            if (!isF(w.i + 1)) {
+              this.quad([[w.b[0], y - T, w.b[1]], [ob[0], y - T, ob[1]], [ob[0], y + RAIL_M, ob[1]], [w.b[0], y + RAIL_M, w.b[1]]], [(w.b[0] - w.a[0]) / w.len, 0, (w.b[1] - w.a[1]) / w.len], paint, kind, 0, T + RAIL_M);
+              this.projectGlass(code, activity, layout, -length, alongB, alongB, 0, depthB);
+            }
           }
           stats.slabs++;
         }

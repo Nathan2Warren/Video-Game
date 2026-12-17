@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { abs, attribute, cameraPosition, clamp, color, dot, float, floor, fract, frontFacing, fwidth, hash, length, max, min, mix, mx_noise_float, normalGeometry, positionWorld, select, sin, smoothstep, step, time, uniform, uv, vec2, vec3 } from 'three/tsl';
+import { abs, attribute, cameraPosition, clamp, color, dot, float, floor, Fn, fract, frontFacing, fwidth, hash, If, length, max, min, mix, mx_noise_float, normalGeometry, positionWorld, select, sin, smoothstep, step, time, uint, uniform, uv, vec2, vec3, vec4 } from 'three/tsl';
 import type { MiamiBlockout } from '@game/shared';
 import { SHAFT_PARAPET_M, type TowerEntry } from '@game/shared/miami-towers';
 import { DetailKind, RAIL_M, ShaftBuilder, ShaftDetailBuilder, shaftHasDetail, ShaftStyle, FIN_THICK_M, type ShaftDetailPart, type ShaftSkinPart, type ShaftStats } from './shaft-kit';
@@ -31,6 +31,8 @@ const FADE_FROM = 0.15;
 const FADE_TO = 0.5;
 /** How much of the sky's image light a shaft's wall takes. */
 const SKY_SEEN = 0.8;
+const GLASS_THROUGH = 0.45;
+const CAP_M = 0.06;
 
 const sat = (x: F): F => clamp(x, 0, 1);
 const is = (x: F, s: number): F => step(abs(x.sub(s)), 0.5);
@@ -49,77 +51,16 @@ const unpack = (v: F): V3 => {
   return vec3(r, g, b).div(127).pow(vec3(2.2));
 };
 
-/**
- * Every wall, roof and window of the shafts, in one material. `look.x` is what a wall is (shaft-kit.ts ShaftStyle) and
- * the rest is painted from the facade metres in `uv` (along the face, up from the ground):
- * - a curtain wall: panes between mullions (`look.y` apart), a spandrel band (`look2.x` high) at every floor line
- *   (`look.z` apart, from `look.w`), transoms either side of it;
- * - ribbon: a slab edge at every floor line and, on a face with balconies (`look2.z`: the rail), the slab, its fascia
- *   and its rail where the view ray would meet them `look2.y` metres out, so a balcony tower seen from the street
- *   shows its soffits and from the air its decks; unit walls between the flats;
- * - punched: openings in a solid wall, the glass set `look2.y` back, so each opening shows a jamb, its sill or its
- *   head by where it is seen from;
- * - fins: a curtain wall behind fins (`look2.z` apart, `look2.y` deep), each covering what the view ray would cross;
- * - a solid wall in panels, and a roof.
- * Behind the glass is a room (interior mapping, as the far skyline's: skyline.ts), dark by day with its blinds part
- * drawn, lit at night by who uses the tower (`look3.y`: skyline-towers.ts packUse). Every pattern gives way to its
- * average tone once it is finer than a pixel, and the lit windows to their average glow, so a far tower never crawls.
- * `detailRange` (m): within it the kit's real balconies and fins stand on the F faces, and the painted ones fade out.
- */
-export function shaftSkinMaterial(night: THREE.UniformNode<'float', number>, detailRange: THREE.UniformNode<'float', number>): THREE.MeshStandardNodeMaterial {
-  const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.5, metalness: 0 });
-  m.name = 'miami-shaft-skin';
-  const look = attribute<'vec4'>('look', 'vec4');
-  const look2 = attribute<'vec4'>('look2', 'vec4');
-  const look3 = attribute<'vec4'>('look3', 'vec4');
-  const tint = attribute<'vec3'>('color', 'vec3');
-  const t = uv();
-  const along = t.x;
-  const height = t.y;
-  const style = look.x;
-  const mull = max(look.y, 0.3);
-  const fh = max(look.z, 1);
-  const bandM = look2.x;
-  const depth = look2.y;
-  const aux = abs(look2.z);
-  const topM = look2.w;
-  const kind = floor(look3.y);
-  const act = fract(look3.y);
-  const frameCol = unpack(look3.z);
-  const spanCol = unpack(look3.w);
-  const px = max(fwidth(along), 1e-4);
-  const py = max(fwidth(height), 1e-4);
-  const hgt = height.sub(look.w);
-  const fl = floor(hgt.div(fh));
-  /** Metres above the floor line below. */
-  const fy = fract(hgt.div(fh)).mul(fh);
+// Both the wall and a glass balcony front see this same room. Work in facade
+// metres at the wall intersection, including when the ray starts at the rail.
+function roomLighting(along: F, fy: F, fl: F, fh: F, mull: F, seedN: F, use: F,
+  vt: F, vy: F, vn: F, fresnel: F, px: F, py: F, night: F) {
+  const kind = floor(use);
+  const act = fract(use);
   const pane = floor(along.div(mull));
-  const fx = fract(along.div(mull)).mul(mull);
-  // Whole numbers for the hashes: a seed a hair off between pixels would turn each lit window to salt and pepper.
-  const seedN = floor(look3.x.mul(997).add(0.5));
   const key = (a: F, b: F, salt: number): F => hash(a.add(b.add(64).mul(1021)).add(seedN.mul(9973)).add(salt));
   const own = (salt: number): F => hash(seedN.mul(9973).add(salt));
 
-  const toEye = positionWorld.sub(cameraPosition);
-  const dist = toEye.length();
-  const view = toEye.normalize();
-  // The wall's tangent runs the way the facade metres do (shaft-kit.ts walls).
-  const tangent = vec3(normalGeometry.z, 0, normalGeometry.x.negate());
-  const vt = dot(view, tangent);
-  const vy = view.y;
-  const facing = dot(view, normalGeometry).negate();
-  const vn = max(facing, 0.08);
-  /** How far along and up the view ray moves for each metre it goes into the wall. */
-  const slopeA = vt.div(vn);
-  const slopeY = vy.div(vn);
-  const fresnel = float(1).sub(sat(facing)).pow(3);
-  const isCurtain = is(style, ShaftStyle.Curtain);
-  const isRibbon = is(style, ShaftStyle.Ribbon);
-  const isPunched = is(style, ShaftStyle.Punched);
-  const isFins = is(style, ShaftStyle.Fins);
-  const isSolid = is(style, ShaftStyle.Solid);
-  const isRoof = is(style, ShaftStyle.Roof);
-  const trim = tint.mul(is(style, ShaftStyle.LitTrim));
   const office = step(kind, 0.5);
   const hotel = step(1.5, kind);
   const day = float(1).sub(night);
@@ -196,7 +137,7 @@ export function shaftSkinMaterial(night: THREE.UniformNode<'float', number>, det
   // look3.x varies with each face. look3.y is the same packed use/activity on every wall of this tower. Hash it
   // before interpolation. Every face shares the same preferences for group width, closed shades and neutral lamps.
   const activitySteps = 2 ** 16; // activityFor receives two 16-bit rolls from shaft-kit.
-  const towerSeed = floor(look3.y.mul(activitySteps).add(0.5)).mul(4);
+  const towerSeed = floor(use.mul(activitySteps).add(0.5)).mul(4);
   const tower = vec3(hash(towerSeed), hash(towerSeed.add(1)), hash(towerSeed.add(2))).toVarying().setInterpolation('flat');
   const floorSeed = floor(tower.x.mul(activitySteps));
   const workFloor = step(hash(floorSeed.add(fl.add(64).mul(1021))), act.mul(1.25));
@@ -290,6 +231,81 @@ export function shaftSkinMaterial(night: THREE.UniformNode<'float', number>, det
   // A slight lead or lag through twilight only. Preserve the existing night multiplier and its day endpoint.
   const onset = float(1).add(roll(8).sub(0.5).mul(0.56).mul(day).mul(float(1).sub(unresolved)));
   const litRooms = light.mul(onset);
+  return { litRooms, dayGlow, roomDay, mech, flatW, key, own };
+}
+
+/**
+ * Every wall, roof and window of the shafts, in one material. `look.x` is what a wall is (shaft-kit.ts ShaftStyle) and
+ * the rest is painted from the facade metres in `uv` (along the face, up from the ground):
+ * - a curtain wall: panes between mullions (`look.y` apart), a spandrel band (`look2.x` high) at every floor line
+ *   (`look.z` apart, from `look.w`), transoms either side of it;
+ * - ribbon: a slab edge at every floor line and, on a face with balconies (`look2.z`: the rail), the slab, its fascia
+ *   and its rail where the view ray would meet them `look2.y` metres out, so a balcony tower seen from the street
+ *   shows its soffits and from the air its decks; unit walls between the flats;
+ * - punched: openings in a solid wall, the glass set `look2.y` back, so each opening shows a jamb, its sill or its
+ *   head by where it is seen from;
+ * - fins: a curtain wall behind fins (`look2.z` apart, `look2.y` deep), each covering what the view ray would cross;
+ * - a solid wall in panels, and a roof.
+ * Behind the glass is a room (interior mapping, as the far skyline's: skyline.ts), dark by day with its blinds part
+ * drawn, lit at night by who uses the tower (`look3.y`: skyline-towers.ts packUse). Every pattern gives way to its
+ * average tone once it is finer than a pixel, and the lit windows to their average glow, so a far tower never crawls.
+ * `detailRange` (m): within it the kit's real balconies and fins stand on the F faces, and the painted ones fade out.
+ */
+export function shaftSkinMaterial(night: THREE.UniformNode<'float', number>, detailRange: THREE.UniformNode<'float', number>): THREE.MeshStandardNodeMaterial {
+  const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.5, metalness: 0 });
+  m.name = 'miami-shaft-skin';
+  const look = attribute<'vec4'>('look', 'vec4');
+  const look2 = attribute<'vec4'>('look2', 'vec4');
+  const look3 = attribute<'vec4'>('look3', 'vec4');
+  const tint = attribute<'vec3'>('color', 'vec3');
+  const t = uv();
+  const along = t.x;
+  const height = t.y;
+  const style = look.x;
+  const mull = max(look.y, 0.3);
+  const fh = max(look.z, 1);
+  const bandM = look2.x;
+  const depth = look2.y;
+  const aux = abs(look2.z);
+  const topM = look2.w;
+  const kind = floor(look3.y);
+  const frameCol = unpack(look3.z);
+  const spanCol = unpack(look3.w);
+  const px = max(fwidth(along), 1e-4);
+  const py = max(fwidth(height), 1e-4);
+  const hgt = height.sub(look.w);
+  const fl = floor(hgt.div(fh));
+  /** Metres above the floor line below. */
+  const fy = fract(hgt.div(fh)).mul(fh);
+  const pane = floor(along.div(mull));
+  const fx = fract(along.div(mull)).mul(mull);
+  // Whole numbers for the hashes: a seed a hair off between pixels would turn each lit window to salt and pepper.
+  const seedN = floor(look3.x.mul(997).add(0.5));
+  const toEye = positionWorld.sub(cameraPosition);
+  const dist = toEye.length();
+  const view = toEye.normalize();
+  // The wall's tangent runs the way the facade metres do (shaft-kit.ts walls).
+  const tangent = vec3(normalGeometry.z, 0, normalGeometry.x.negate());
+  const vt = dot(view, tangent);
+  const vy = view.y;
+  const facing = dot(view, normalGeometry).negate();
+  const vn = max(facing, 0.08);
+  /** How far along and up the view ray moves for each metre it goes into the wall. */
+  const slopeA = vt.div(vn);
+  const slopeY = vy.div(vn);
+  const fresnel = float(1).sub(sat(facing)).pow(3);
+  const isCurtain = is(style, ShaftStyle.Curtain);
+  const isRibbon = is(style, ShaftStyle.Ribbon);
+  const isPunched = is(style, ShaftStyle.Punched);
+  const isFins = is(style, ShaftStyle.Fins);
+  const isSolid = is(style, ShaftStyle.Solid);
+  const isRoof = is(style, ShaftStyle.Roof);
+  const trim = tint.mul(is(style, ShaftStyle.LitTrim));
+  const office = step(kind, 0.5);
+  const day = float(1).sub(night);
+
+  const { litRooms, dayGlow, roomDay, mech, flatW, key, own } = roomLighting(along, fy, fl, fh, mull, seedN, look3.y,
+    vt, vy, vn, fresnel, px, py, night);
   const glow = select(night.greaterThanEqual(0.12), litRooms, mix(dayGlow, litRooms, smoothstep(0, 0.12, night)));
 
   // ---- the glass ----
@@ -344,7 +360,8 @@ export function shaftSkinMaterial(night: THREE.UniformNode<'float', number>, det
   const finAvg = sat(abs(finShift).add(FIN_THICK_M).div(finPitch));
   // Painted only past the range the kit's real fins stand in (and only on a face that has them).
   const painted = smoothstep(detailRange.sub(DETAIL_FADE), detailRange, dist);
-  const finCover = mix(finAvg, finNear, shown(px, finPitch)).mul(step(0.5, aux)).mul(step(0.01, depth)).mul(painted).mul(float(1).sub(parapet));
+  const projecting = step(0.5, aux).mul(step(0.01, depth));
+  const finCover = mix(finAvg, finNear, shown(px, finPitch)).mul(projecting).mul(painted).mul(float(1).sub(parapet));
   const finEdge = band(finAt, -FIN_THICK_M / 2, FIN_THICK_M / 2, px).add(band(finAt.sub(finPitch), -FIN_THICK_M / 2, FIN_THICK_M / 2, px)).min(1);
   const finPaint = frameCol.mul(mix(float(0.78), float(1), finEdge));
   const finsCol = mix(cwCol, finPaint, finCover);
@@ -355,7 +372,7 @@ export function shaftSkinMaterial(night: THREE.UniformNode<'float', number>, det
   // On the wall: the slab's edge under each floor line, the flats' party walls, door frames between panes; the
   // glazing darker towards its head, in the shade of the slab above.
   const slabWall = band(fy, fh.sub(bandM), fh.add(1), py);
-  const hasRail = step(0.5, aux).mul(step(0.01, depth));
+  const hasRail = projecting;
   const party = band(fract(along.div(flatW)).mul(flatW), 0, 0.3, px).mul(shown(px, flatW)).mul(hasRail);
   const door = sat(float(0.03).sub(mullionEdge).div(px).add(0.5)).mul(shown(px, mull));
   const shaded = float(1).sub(smoothstep(fh.sub(bandM).sub(depth.mul(0.8)), fh.sub(bandM), fy).mul(0.4).mul(hasRail));
@@ -372,7 +389,7 @@ export function shaftSkinMaterial(night: THREE.UniformNode<'float', number>, det
   const q = wrap(fy.sub(reach).add(bandM), fh);
   const fascia = band(q, 0, bandM, py);
   const railBand = band(q, bandM, bandM.add(RAIL_M), py);
-  const railCap = band(q, bandM.add(RAIL_M - 0.06), bandM.add(RAIL_M), py);
+  const railCap = band(q, bandM.add(RAIL_M - CAP_M), bandM.add(RAIL_M), py);
   const solidRail = step(1.5, aux);
   const balcony = hasRail.mul(painted).mul(float(1).sub(parapet));
   const behindRail = mix(mix(rbWallNear, frameCol.mul(0.5), soffit.mul(balcony)), frameCol.mul(0.95), deck.mul(balcony));
@@ -421,6 +438,37 @@ export function shaftSkinMaterial(night: THREE.UniformNode<'float', number>, det
 
   const wallColour = isCurtain.mul(cwCol).add(isFins.mul(finsCol)).add(isRibbon.mul(rbCol)).add(isPunched.mul(pnCol)).add(isSolid.mul(solidCol)).add(isRoof.mul(roofCol));
   const window = isCurtain.mul(cwWindow).add(isFins.mul(finsWindow)).add(isRibbon.mul(rbWindow)).add(isPunched.mul(pnWindow));
+  // Night coverage is the opening left by the ray, before it is filtered.
+  // Averaging the front and back independently lets an entirely closed gap glow.
+  // Keep the original masks above for daylight, coatings and reflected light.
+  const clear = (a: F, b: F, at: F, pixel: F, period: F, resolved: F) =>
+    max(mix(b.sub(a).div(period), band(at, a, b, pixel), resolved), 0);
+
+  // A blade runs from its foot to the projecting edge. Use this silhouette
+  // even while the detail tile is streaming or fading into the painted fins.
+  const finGap = clear(finHi, finPitch.add(finLo), finAt, px, finPitch, shown(px, finPitch));
+  const finLight = cwWindow.mul(mix(float(1), finGap, projecting));
+
+  // Intersect the clear height of the wall with the front of the balcony.
+  // Above the cap the ray is clear. Below it only glass transmits light.
+  const head = fh.sub(bandM);
+  const shift = reach.mul(hasRail);
+  const upper = min(head, head.add(shift));
+  const railTop = shift.add(hasRail.mul(RAIL_M));
+  const above = clear(max(0, railTop), upper, fy, py, fh, storeys);
+  const behind = clear(max(0, shift), min(upper, railTop.sub(CAP_M)), fy, py, fh, storeys);
+  const ribbonLight = above.add(behind.mul(float(1).sub(solidRail)).mul(GLASS_THROUGH))
+    .mul(float(1).sub(max(party, door))).mul(float(1).sub(parapet));
+
+  // The glass and its frame are recessed. Intersect both panes with the
+  // masonry opening on each axis, including when only one axis resolves.
+  const rx = depth.mul(slopeA), ry = depth.mul(slopeY);
+  const acrossOpening = (a: F, b: F) => clear(max(x0, a.sub(rx)), min(x1, b.sub(rx)), fx, px, mull, shown(px, mull));
+  const centre = mull.mul(0.5);
+  const panes = acrossOpening(x0.add(0.06), centre.sub(0.03)).add(acrossOpening(centre.add(0.03), x1.sub(0.06)));
+  const vertical = clear(max(y0, y0.add(0.06).sub(ry)), min(y1, y1.sub(0.06).sub(ry)), fy, py, fh, storeys);
+  const punchedLight = panes.mul(vertical).mul(float(1).sub(parapet));
+  const openingLight = isCurtain.mul(cwWindow).add(isFins.mul(finLight)).add(isRibbon.mul(ribbonLight)).add(isPunched.mul(punchedLight));
   const glassy = isCurtain.mul(cwGlassy).add(isFins.mul(finsGlassy)).add(isRibbon.mul(rbGlassy)).add(isPunched.mul(pnGlassy)).clamp(0, 1);
   const silver = silveredGlass(look2.z, glassy, night, paneRoll);
   m.colorNode = wallColour.mul(silver.transmission).add(trim);
@@ -429,34 +477,82 @@ export function shaftSkinMaterial(night: THREE.UniformNode<'float', number>, det
   m.metalnessNode = glassy.mul(0.5).add(silver.coat.mul(0.2));
   m.aoNode = float(SKY_SEEN);
   // Night: the rooms. By day a faint ghost of them, so a pane is never one flat mirror.
-  m.emissiveNode = glow.mul(window).mul(night.add(day.mul(0.02))).add(silver.reflection).add(trim.mul(night).mul(1.6));
+  m.emissiveNode = glow.mul(mix(window, openingLight, smoothstep(0, 0.12, night))).mul(night.add(day.mul(0.02))).add(silver.reflection).add(trim.mul(night).mul(1.6));
   return m;
 }
 
 /**
- * Balcony slabs, their fronts and fins (shaft-kit.ts ShaftDetailBuilder): the paint in `paint.rgb`, the kind in `uv.x`.
- * A balcony's front is its slab edge (`paint.a` metres) under a rail: glass (pale and green, the wall behind showing
- * through as a tone) or solid, with its top rail. Drawn from both sides: a slab is its deck from above and its soffit
+ * Balcony slabs, their fronts and fins (shaft-kit.ts ShaftDetailBuilder).
+ * A balcony's front is its slab edge under a rail: glass (pale green, transmitting
+ * room light) or solid, with its top rail. Drawn from both sides: a slab is its deck from above and its soffit
  * from below, a fin its blade from either hand.
  */
 export function shaftDetailMaterial(night: F = float(0)): THREE.MeshStandardNodeMaterial {
   const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.8, metalness: 0, side: THREE.DoubleSide });
   m.name = 'miami-shaft-detail';
   const paint = attribute<'vec4'>('paint', 'vec4');
-  const t = uv();
-  const kind = abs(t.x);
-  const up = t.y;
+  const t = attribute<'vec4'>('uv', 'vec4');
+  // Unpack the glass front in the vertex shader. Other quads carry their
+  // original kind and height. Do not interpolate packed fields.
+  const projected = abs(t.x).greaterThanEqual(4);
+  const code = max(abs(t.x).sub(4), 0);
+  const level = floor(code.div(1024));
+  const edge = floor(level.div(128));
+  const slab = select(projected, edge.div(100), paint.a);
+  const width = floor(abs(t.w).div(4096));
+  const pitch = floor(paint.a.div(4096));
+  // Reproduce the original float32 height exactly. From 1 to 2 m the
+  // spacing is 2^-23. Round cm * 2^23 / 100 in integers (cancel 4 first)
+  // so a GPU reciprocal cannot shift a daylight rail edge one step.
+  const cm = uint(edge.add(Math.round(RAIL_M * 100)));
+  const top = float(cm.mul(uint(2 ** 21)).add(uint(12)).div(uint(25))).mul(2 ** -23);
+  const frontData = vec4(slab, select(projected, step(0, t.y).mul(top), t.y),
+    select(projected, float(DetailKind.GlassFront), abs(t.x)), abs(t.w).sub(width.mul(4096)).mul(0.001)).toVarying();
+  const thickness = frontData.x, up = frontData.y, kind = frontData.z, depth = frontData.w;
   const w = max(fwidth(up), 1e-4);
   const front = step(0.5, kind).mul(step(kind, 2.5));
-  const rail = sat(up.sub(paint.a).div(w).add(0.5)).mul(front);
-  const cap = sat(up.sub(paint.a.add(RAIL_M - 0.06)).div(w).add(0.5)).mul(front);
+  const rail = sat(up.sub(thickness).div(w).add(0.5)).mul(front);
+  const cap = sat(up.sub(thickness.add(RAIL_M - CAP_M)).div(w).add(0.5)).mul(front);
   const glass = rail.mul(is(kind, DetailKind.GlassFront)).mul(float(1).sub(cap));
   const railGlass = mix(vec3(0.2, 0.27, 0.27), paint.rgb.mul(0.4), 0.3);
   // A slab from below is its soffit: in the shade of itself, whatever the tier's shadows do.
   const soffit = select(frontFacing, float(1), mix(float(1), float(0.6), is(kind, DetailKind.Slab)));
   const silver = silveredGlass(t.x, glass, night, hash(floor(positionWorld.y.sub(up))));
   m.colorNode = mix(mix(paint.rgb, paint.rgb.mul(0.93), rail), railGlass, glass).mul(soffit).mul(silver.transmission);
-  m.emissiveNode = silver.reflection;
+  // Opaque depth still hides the wall. Only the glass between the fascia and
+  // cap reproduces its attenuated room emission, with no transparent draw.
+  const layout = vec3(max(pitch.mul(0.001), 0.3), max(paint.a.sub(pitch.mul(4096)).mul(0.002), 1),
+    width.mul(0.05)).toVarying().setInterpolation('flat');
+  const roomKey = vec3(code.sub(level.mul(1024)), level.sub(edge.mul(128)), abs(t.y)).toVarying().setInterpolation('flat');
+  const mull = layout.x, fh = layout.y;
+  // A return faces along the wall. Turn its normal back towards the balcony
+  // front so that the returning glass projects into exactly the same room.
+  const normal = normalGeometry;
+  const side = vec3(normal.z.negate(), 0, normal.x).mul(select(t.z.greaterThan(0), float(1), float(-1)));
+  const outward = select(t.w.lessThan(0), side, normal);
+  const view = positionWorld.sub(cameraPosition).normalize();
+  const facing = dot(view, outward).negate();
+  const vn = max(facing, 0.08);
+  const vt = dot(view, vec3(outward.z, 0, outward.x.negate()));
+  const along = t.z.add(depth.mul(vt.div(vn)));
+  const fy = up.sub(thickness).add(depth.mul(view.y.div(vn)));
+  const transmitted = Fn(() => {
+    const light = vec3(0).toVar();
+    const px = max(fwidth(along), 1e-4).toVar();
+    const py = max(fwidth(fy), 1e-4).toVar();
+    If(projected.and(glass.greaterThan(0)).and(night.greaterThan(0)).and(facing.greaterThan(0)), () => {
+      const { litRooms, flatW } = roomLighting(along, fy, roomKey.y, fh, mull, roomKey.x, roomKey.z, vt, view.y, vn,
+        float(1).sub(sat(facing)).pow(3), px, py, night);
+      const fx = wrap(along, mull);
+      const door = sat(float(0.03).sub(min(fx, mull.sub(fx))).div(px).add(0.5)).mul(shown(px, mull));
+      const party = band(wrap(along, flatW), 0, 0.3, px).mul(shown(px, flatW));
+      const visible = band(fy, 0, fh.sub(thickness), py).mul(band(along, 0, layout.z, px))
+        .mul(float(1).sub(max(door, party)));
+      light.assign(litRooms.mul(visible).mul(glass).mul(GLASS_THROUGH).mul(night));
+    });
+    return light;
+  })();
+  m.emissiveNode = silver.reflection.add(transmitted);
   m.roughnessNode = mix(float(0.8), float(0.12), glass);
   m.metalnessNode = glass.mul(0.45).add(is(kind, DetailKind.Fin).mul(0.15));
   m.aoNode = float(SKY_SEEN);
@@ -485,7 +581,7 @@ export function shaftDetailGeometry(p: ShaftDetailPart): THREE.BufferGeometry {
   g.setAttribute('position', new THREE.BufferAttribute(p.position, 3));
   g.setAttribute('normal', new THREE.BufferAttribute(p.normal, 3));
   g.setAttribute('paint', new THREE.BufferAttribute(p.paint, 4));
-  g.setAttribute('uv', new THREE.BufferAttribute(p.uv, 2));
+  g.setAttribute('uv', new THREE.BufferAttribute(p.uv, 4));
   g.setIndex(new THREE.BufferAttribute(p.index, 1));
   g.computeBoundingSphere();
   g.computeBoundingBox();
@@ -546,7 +642,7 @@ export class ShaftLayer {
     const skin = new THREE.Mesh(shaftSkinGeometry({ ...tri, color: new Float32Array(9), look: new Float32Array(12), look2: new Float32Array(12), look3: new Float32Array(12) }), this.skinMaterial);
     skin.castShadow = true;
     skin.receiveShadow = true;
-    const detail = new THREE.Mesh(shaftDetailGeometry({ ...tri, paint: new Float32Array(12) }), this.detailMaterial);
+    const detail = new THREE.Mesh(shaftDetailGeometry({ ...tri, uv: new Float32Array(12), paint: new Float32Array(12) }), this.detailMaterial);
     detail.castShadow = this.tier !== 'low';
     detail.receiveShadow = true;
     return [skin, detail];

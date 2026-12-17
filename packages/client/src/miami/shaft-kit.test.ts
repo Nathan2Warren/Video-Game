@@ -177,7 +177,7 @@ const built = (s: TowerShaft, prisms: ShaftPrism[] = [prism(s.faces[0])], seed =
 const detailOf = (s: TowerShaft, prisms: ShaftPrism[] = [prism(s.faces[0])], coarse = false) => {
   const b = new ShaftDetailBuilder({ coarse });
   const stats: ShaftDetailStats = { triangles: 0, slabs: 0, slabDepthM: 0, slabEdgeM: 0, fins: 0, finDepthM: 0, finPitches: [] };
-  b.shaft(prisms, s, 2, stats);
+  b.shaft(prisms, s, 2, stats, 'test:0');
   return { stats, part: b.finish() };
 };
 /** The wall vertices of a skin part (those whose normal is level), as [x, y, z, u, v, look..., look2..., look3...]. */
@@ -210,13 +210,48 @@ describe("the tower kit's shaft skins (MI8, #1385)", () => {
       const builder = new ShaftDetailBuilder({ coarse });
       builder.add(d, b, entry, 0);
       const { paint, uv } = builder.finish()!;
-      const slab = uv.findIndex((kind, j) => j % 2 === 0 && kind === DetailKind.Slab) * 2;
-      const edge = uv.findIndex((kind, j) => j % 2 === 0 && kind === DetailKind.GlassFront) * 2;
+      const slab = uv.findIndex((kind, j) => j % 4 === 0 && kind === DetailKind.Slab);
+      const edge = uv.findIndex((kind, j) => j % 4 === 0 && kind >= 4);
       expect(paint[slab + 2]).toBeLessThan(paint[slab + 10]!); // Wall to outer edge.
       expect(paint[slab + 10]).toBeGreaterThan(paint[slab + 8]!);
       expect(paint[edge]).toBeGreaterThan(0.9);
-      expect(paint[edge + 3]).toBeCloseTo(entry.shafts![0]!.bandM);
+      expect(Math.floor((uv[edge]! - 4) / (1024 * 128)) / 100).toBeCloseTo(entry.shafts![0]!.bandM);
     }
+  });
+
+  it('matches every shipped glass rail to the same pane pitch, wall seed, slab and activity as the skin', () => {
+    let fronts = 0, returns = 0;
+    for (const entry of MIAMI_TOWERS) {
+      if (!entry.shafts?.some(s => s.skin === 'ribbon' && s.rail === 'glass')) continue;
+      const b = index.get(entry.id)!;
+      const skin = new ShaftBuilder(), detail = new ShaftDetailBuilder();
+      skin.add(d, b, entry, 0);
+      detail.add(d, b, entry, 0);
+      const rails = detail.finish();
+      if (!rails) continue;
+      const { look, look2, look3 } = skin.finish()!;
+      const faces = new Set<string>();
+      for (let i = 0; i < look.length; i += 4) {
+        if (look[i] !== ShaftStyle.Ribbon || Math.abs(look2[i + 2]!) !== 1) continue;
+        faces.add([Math.round(look3[i]! * 997), look3[i + 1], Math.round(look[i + 1]! * 1000), Math.round(look2[i]! * 100)].join());
+      }
+      // Four vertices per detail quad. Packed glass uses codes >= 4. A plain
+      // GlassFront means the face fell outside the layout's representable range.
+      const unmatched = new Set<string>();
+      for (let i = 0; i < rails.uv.length; i += 16) {
+        const code = Math.abs(rails.uv[i]!);
+        if (code === DetailKind.GlassFront) unmatched.add('unprojected');
+        if (code < 4) continue;
+        const seed = (code - 4) % 1024, edge = Math.floor((code - 4) / (1024 * 128));
+        const face = [seed, Math.abs(rails.uv[i + 1]!), Math.floor(rails.paint[i + 3]! / 4096), edge].join();
+        if (!faces.has(face)) unmatched.add(face);
+        if (rails.uv[i + 3]! < 0) returns++;
+        else fronts++;
+      }
+      expect([...unmatched], entry.id).toEqual([]);
+    }
+    expect(fronts).toBeGreaterThan(0);
+    expect(returns).toBeGreaterThan(0);
   });
 
   it('opts only coated ribbon glazing and its glass rail into the reflective finish', () => {
@@ -231,10 +266,10 @@ describe("the tower kit's shaft skins (MI8, #1385)", () => {
     expect(finished.look2.map(Math.abs)).toEqual(plain.look2);
     expect(wallVertices(finished).filter((v) => v.look2[2] === -1)).toHaveLength(8);
     const rails = detailOf(s, [coated]).part!;
-    expect(rails.uv.map(Math.abs)).toEqual(detailOf(s, [plate]).part!.uv);
-    expect(rails.uv.includes(-DetailKind.GlassFront)).toBe(true);
+    expect(rails.uv.map((v, i) => i % 4 ? v : Math.abs(v))).toEqual(detailOf(s, [plate]).part!.uv);
+    expect(rails.uv.some((code, i) => i % 4 === 0 && code <= -4)).toBe(true);
     expect(wallVertices(built({ ...s, rail: 'solid' }, [coated]).part).every((v) => v.look2[2]! >= 0)).toBe(true);
-    expect(detailOf({ ...s, rail: 'solid' }, [coated]).part!.uv.includes(-DetailKind.GlassFront)).toBe(false);
+    expect(detailOf({ ...s, rail: 'solid' }, [coated]).part!.uv.some((code, i) => i % 4 === 0 && code < 0)).toBe(false);
   });
 
   it('joins storeys without intermediate parapets, matches slab corners and isolates solid trim', () => {
@@ -295,20 +330,25 @@ describe("the tower kit's shaft skins (MI8, #1385)", () => {
     let [zMin, zMax, fronts] = [Infinity, -Infinity, 0];
     for (let i = 0; i < dp.position.length / 3; i++) {
       [zMin, zMax] = [Math.min(zMin, dp.position[i * 3 + 2]!), Math.max(zMax, dp.position[i * 3 + 2]!)];
-      if (dp.uv[i * 2] === DetailKind.GlassFront) fronts++;
+      if (dp.uv[i * 4]! >= 4) fronts++;
     }
     expect(zMin).toBeCloseTo(-1.8, 5);
     expect(zMax).toBeCloseTo(25.8, 5);
     // Medium: a front a slab, and the two ends of each run (its faces either side have no balcony).
     expect(fronts).toBe(4 * 3 * balconies.stats.slabs);
-    const railTop = Math.max(...Array.from({ length: dp.uv.length / 2 }, (_, i) => dp.uv[i * 2 + 1]!));
+    const railTop = Math.max(...Array.from({ length: dp.uv.length / 4 }, (_, i) => {
+      const code = dp.uv[i * 4]!, up = dp.uv[i * 4 + 1]!;
+      if (code < 4) return up;
+      const edge = Math.floor((code - 4) / (1024 * 128)) / 100;
+      return up > 0 ? RAIL_M + edge : 0;
+    }));
     expect(railTop).toBeCloseTo(0.2 + RAIL_M, 5);
     // Low drops the end caps: two quads a slab, four triangles.
     const low = detailOf(rb, undefined, true);
     expect(low.part!.index.length / 3).toBe(4 * low.stats.slabs);
     expect(dp.index.length / 3).toBe(8 * balconies.stats.slabs);
     // A solid rail is a different front; an office's ribbon (no rail) has strip windows and no balconies at all.
-    expect(detailOf(shaft('ribbon', { rail: 'solid' })).part!.uv.includes(DetailKind.SolidFront)).toBe(true);
+    expect(detailOf(shaft('ribbon', { rail: 'solid' })).part!.uv.some((kind, i) => i % 4 === 0 && kind === DetailKind.SolidFront)).toBe(true);
     expect(detailOf(shaft('ribbon', { rail: 'none', depthM: 0, bandM: 1.3 })).part).toBeNull();
 
     // Punched: every wall carries its reveal's depth (the material sets the glass that far back in each opening).
@@ -337,7 +377,7 @@ describe("the tower kit's shaft skins (MI8, #1385)", () => {
     expect(fMin).toBeCloseTo(-0.6, 5);
     expect(fMax).toBeCloseTo(24.6, 5);
     // The blades of one face stand a pitch apart along it.
-    const xs = [...new Set(Array.from({ length: fp.position.length / 3 }, (_, i) => (fp.position[i * 3 + 2]! < -0.59 && fp.uv[i * 2] === DetailKind.Fin ? Math.round(fp.position[i * 3]! * 1000) / 1000 : NaN)).filter((x) => !Number.isNaN(x)))].sort((a, b) => a - b);
+    const xs = [...new Set(Array.from({ length: fp.position.length / 3 }, (_, i) => (fp.position[i * 3 + 2]! < -0.59 && fp.uv[i * 4] === DetailKind.Fin ? Math.round(fp.position[i * 3]! * 1000) / 1000 : NaN)).filter((x) => !Number.isNaN(x)))].sort((a, b) => a - b);
     const middles = xs.filter((_, i) => i % 3 === 1);
     expect(middles.length).toBe(29);
     for (let i = 1; i < middles.length; i++) expect(middles[i]! - middles[i - 1]!).toBeCloseTo(1.5, 2);
