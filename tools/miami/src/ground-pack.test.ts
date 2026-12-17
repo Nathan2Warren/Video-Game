@@ -118,6 +118,20 @@ describe('ground tables (#1338)', () => {
     expect(count * 6).toBeLessThan(index.meta.stats.land!);
   });
 
+  it('keeps Canopy Park’s two levels, lawn fall and 6th Street tie-ins (#2059)', () => {
+    const entrance = navd(-936, -132);
+    const bend = navd(-944, -145);
+    const lawn = navd(-936, -152);
+    expect(entrance - bend).toBeGreaterThan(0.45);
+    expect(entrance - bend).toBeLessThan(1);
+    expect(bend - lawn).toBeGreaterThan(0.1);
+    expect(navd(-948, -164) - lawn).toBeGreaterThan(0.45);
+    // Original 6th Street levels west, at the service drive and east.
+    expect(navd(-968, -106)).toBeCloseTo(1.365, 2);
+    expect(navd(-943, -113)).toBeCloseTo(1.668, 2);
+    expect(navd(-916, -107)).toBeCloseTo(0.773, 2);
+  });
+
   it('keeps each island\'s ground: median within 0.15 m of the DEM summary (island-terrain-summary.csv, #1338 criterion 9)', () => {
     const islands = (JSON.parse(readFileSync(join(MIAMI_DATA_DIR, 'islands.json'), 'utf8')) as { items: { id: string; outline: [number, number][]; groundNavd88: { p50: number }; beyondSea: boolean }[] }).items;
     const inside = (ring: [number, number][], x: number, z: number) => {

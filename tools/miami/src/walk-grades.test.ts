@@ -14,6 +14,10 @@ it('keeps both axes of the plaza and the full width of the repaired walks traver
   const dune = region('#2025', 292, -942, 5, 5, 0.15, 0.12, 0.03);
   const beach = [
     dune,
+    // Canopy Park (#2059). Include the loop, the cross paths at the bend
+    // and the north exit, where the two paths meet again.
+    region('Canopy Park junction', -931, -145, 18, 23, 0.12, 0.105, 0.06),
+    region('Canopy Park north', -945, -170, 7, 12, 0.11, 0.09, 0.05),
     region('w313194234', 165, -276, 9, 9, 0.15, 0.11, 0.05),
     region('w313194235', 167, -289, 7, 3, 0.18, 0.08, 0.04),
     region('w313194269', 212, -495, 7, 6, 0.13, 0.09, 0.04),
@@ -30,7 +34,7 @@ it('keeps both axes of the plaza and the full width of the repaired walks traver
     region('w618950092', -5636, 800, 1.7, 4, 0.10, 0.15, 0.07),
   ];
   const plaza = miamiToWorld(-5505, -80);
-  const divide = miamiToWorld(0, 0).x;
+  const divide = miamiToWorld(-2000, 0).x; // In the bay, west of Canopy Park.
   let east = 0, south = 0;
   const field = shippedGround(resolve(MIAMI_DATA_DIR, 'ground'));
   screenWalks(field, (id, axis, x, z, grade) => {

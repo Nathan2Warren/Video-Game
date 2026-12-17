@@ -2574,6 +2574,22 @@ change in slope. The heights are design controls rounded to centimetres.
 See the [route review](review/2021/README.md) for the measured grades, coverage
 and remaining structural transitions.
 
+## Canopy Park at 6th Street (#2059)
+
+At the bend on w1232070228, the 2021 DEM has a rectangular depression
+reaching −0.17 m NAVD88 and a ridge above 2.6 m. The [2023 NOAA image](../miami-recreation/geography/south-beach-sand-profiles.md)
+in tile 585000e2853000n shows a pavilion roof beside the paths and
+construction to the south. It establishes the layout only. The park
+levels in `tools/miami/py/walk_profiles.py` are estimates.
+
+The 4 m corner heights fit the centres and edges of the six connected
+walks and the service entrance together, tapering into the existing banks.
+In packet metres the upper landing at (−936, −132) is 1.66 m NAVD88,
+the lower bend at (−944, −145) is 1.17 m and the lawn dips to 0.89 m
+at (−936, −152). The north side climbs back to 1.67 m at (−948, −164).
+The largest cut and fill are 1.13 m and 1.47 m. See the
+[grade and traversal checks](review/2059/README.md).
+
 ## Lummus Park (#1446)
 
 **Dune crossing w313194254 (#2025).** The [2023 NOAA orthophoto](../miami-recreation/geography/south-beach-sand-profiles.md) at UTM 17N (587334, 2851958) shows a narrow diagonal opening through vegetation that widens into sand. It gives the alignment only. The 2021 bare-earth grid averages terrain over 4 m, twice the path width. The 19 design heights in `ground.py` are estimates in NAVD88 fitted to the original centre profile and both edges of the curved paving. The largest cut is 0.63 m and the largest fill is 0.57 m at grid points beside the path. The crest stays at about 3.86 m in game coordinates. The path trace, Beachwalk and vegetation placements are unchanged.
