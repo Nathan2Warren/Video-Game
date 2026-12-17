@@ -295,6 +295,7 @@ export interface MiamiLandmark {
   /** Civic landmarks (civic.json, #1346): extra fields. */
   origin?: string;
   ticket?: number | null;
+  visualRequirements?: string | null;
   signatureFeatures?: string | null;
   siteFeatures?: string[];
   buildingIds?: string[];
@@ -404,6 +405,26 @@ export interface CivicFootprint {
   outline?: Pt[];
 }
 
+export interface CivicMeasure {
+  basis: 'measured' | 'estimated' | 'published' | 'unknown' | 'not_applicable';
+  /** A range or a non-applicable measurement need not have a scalar value. */
+  m?: number;
+  uncertaintyM?: number;
+  minM?: number;
+  maxM?: number;
+  notes?: string;
+}
+
+export interface CivicFacade extends Record<string, unknown> {
+  id: string;
+  colours: string[];
+  signatureFeatures: string;
+  floorToFloor?: CivicMeasure;
+  podium?: CivicMeasure;
+  sitePhotoCount: number;
+  sources: Record<string, string[]>;
+}
+
 export interface CivicPhotoRef {
   landmark: string;
   kind: string;
@@ -414,6 +435,13 @@ export interface CivicPhotoRef {
   author: string;
   quality: 'good' | 'doubtful' | 'not-a-photo';
   flags: string[];
+  register: string;
+  scope?: 'site' | 'interior';
+  use?: 'link-only' | 'reference-only';
+  people?: string;
+  viewBasis?: string;
+  metadataBasis?: string;
+  verifiedDate?: string;
 }
 
 export interface CivicSiteFeature {
@@ -434,7 +462,7 @@ export interface MiamiCivic {
   meta: { generated: string; counts: Record<string, unknown>; rejected: Record<string, unknown> };
   tickets: { ticket: number; title: string; landmarks: string[]; status: 'ready' | 'partial'; fields: string[]; gaps: string[] }[];
   landmarks: Record<string, unknown>[];
-  facades: Record<string, unknown>[];
+  facades: CivicFacade[];
   footprints: CivicFootprint[];
   siteFeatures: CivicSiteFeature[];
   finControls: Record<string, unknown>[];

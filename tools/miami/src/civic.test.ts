@@ -89,12 +89,63 @@ describe('civic landmarks: the new rows', () => {
   });
 });
 
+describe('civic facade evidence', () => {
+  it('joins each facade and its site features without replacing the Post Office or nightlife records', () => {
+    const expected = [...civicKeys.filter((k) => k !== 'miami-beach-post-office'), 'mangos', 'palace'];
+    expect(civic.facades.map((f) => f.id).sort()).toEqual(expected.sort());
+    for (const f of civic.facades) {
+      expect(f.colours.length, f.id).toBeGreaterThanOrEqual(2);
+      expect(f.signatureFeatures, f.id).toBeTruthy();
+      expect(f.sources.visual?.length, f.id).toBeGreaterThan(0);
+      expect(f.appearanceBasis, f.id).toBe('estimated');
+      if (f.status2026 !== 'unverified') expect(f.statusBasis, f.id).toBe('published');
+      if (f.groundFloorUse) expect(f.groundFloorBasis, f.id).toBe('published');
+      if (f.id === 'mangos' || f.id === 'palace') continue;
+      const row = lm(f.id);
+      expect(row.signatureFeatures, f.id).toBe(f.signatureFeatures);
+      expect(row.visualRequirements, f.id).toBeTruthy();
+      expect(row.siteFeatures, f.id).toEqual(civic.siteFeatures.filter((s) => s.landmark === f.id).map((s) => s.id));
+    }
+    expect(lm('miami-beach-post-office').buildingId).toBe('sb-w316984493');
+    expect(lm('perez-art-museum').partId).toBe('pt-w484587327');
+    expect(lm('frost-science').partId).toBe('pt-w484587349');
+    expect(lm('olympia-theater').buildingIds).toContain('dt-w467892175');
+    expect(lm('kaseya-center').buildingIds).toEqual(['dt-w128452681', 'dt-w128452685', 'dt-w741593660']);
+  });
+
+  it('keeps the v4 ranges, measurement scope and non-applicable podiums separate from missing data', () => {
+    const facade = (key: string) => civic.facades.find((f) => f.id === key)!;
+    expect(facade('new-world-center').floorToFloor).toEqual({
+      minM: 4.2, maxM: 5.1, uncertaintyM: 0.6, basis: 'estimated', notes: expect.stringContaining('south office'),
+    });
+    expect(facade('1111-lincoln-road').floorToFloor).toEqual({
+      minM: 2.6, maxM: 7.5, uncertaintyM: 0.4, basis: 'estimated', notes: expect.stringContaining('west section'),
+    });
+    expect(facade('adrienne-arsht-center').floorToFloor?.basis).toBe('unknown');
+    expect(facade('adrienne-arsht-center').podium?.notes).toContain('Knight');
+    expect(facade('palace').podium?.notes).toContain('excludes the taller');
+    expect(facade('kaseya-center').podium?.notes).toContain('West approach');
+    expect(facade('miami-dade-county-courthouse')).not.toHaveProperty('statusBasis');
+    expect(facade('old-city-hall')).not.toHaveProperty('floorsBasis');
+    expect(civic.facades.filter((f) => f.podium?.basis === 'not_applicable')).toHaveLength(11);
+    for (const f of civic.facades) {
+      if (f.podium?.basis === 'not_applicable') {
+        expect(f.podium.m).toBeUndefined();
+        expect(f.gaps).toBeUndefined();
+      } else {
+        expect(f.podium?.m, f.id).toBeGreaterThan(0);
+        expect(f.sources.podium_height?.length, f.id).toBeGreaterThan(0);
+      }
+    }
+  });
+});
+
 describe('civic footprints (OSM ways)', () => {
   it('sits every attached footprint within 0.5 m of its buildings.json outline, roof within 0.5 m', () => {
     const attached = civic.footprints.filter((f) => f.inBuildings);
     expect(attached.length).toBe(33);
     for (const f of attached) {
-      expect(byId.has(f.buildingId!), `${f.landmark} ${f.osm}`).toBe(true);
+      expect(byId.get(f.buildingId!)?.osm, f.landmark).toBe(f.osm);
       expect(f.deviationM!, `${f.landmark} ${f.osm}`).toBeLessThanOrEqual(0.5);
       const b = byId.get(f.buildingId!)!;
       if (f.roofM !== undefined && b.roofM !== undefined && 'roofSource' in b && b.roofSource === 'lidar-2021')
@@ -208,6 +259,30 @@ describe('civic photo references', () => {
   });
 
   const licence = /^(CC0 1\.0|Public domain|CC BY(-SA)? \d\.\d)$/;
+  it('counts site views after filtering and keeps the review restrictions on their original links', () => {
+    const exterior = civic.photos.filter((p) => p.kind === 'photo' && p.scope === 'site' && p.quality !== 'not-a-photo');
+    expect(exterior).toHaveLength(62);
+    expect(civic.photos.filter((p) => p.scope === 'interior')).toHaveLength(9);
+    expect(exterior.filter((p) => p.landmark === 'mangos').map((p) => p.year).sort()).toEqual([2007, 2023]);
+    expect(exterior.some((p) => p.flags.includes('interior-only'))).toBe(false);
+    expect(exterior.find((p) => p.view === 'south-side-perpendicular')?.flags).not.toContain('distant');
+    expect(exterior.filter((p) => p.landmark === 'frost-science').map((p) => p.view)).toEqual(['front', 'side']);
+    for (const f of civic.facades) {
+      const refs = exterior.filter((p) => p.landmark === f.id);
+      expect(f.sitePhotoCount, f.id).toBe(new Set(refs.map((p) => p.url)).size);
+      for (const p of refs) {
+        expect(p.verifiedDate, p.url).toBe('2026-12-11');
+        expect(p.metadataBasis, p.url).toBe('published');
+        expect(p.viewBasis, p.url).toMatch(/^(published|estimated)$/);
+      }
+    }
+    expect(exterior.find((p) => p.view === 'night-bayside-stair')).toMatchObject({
+      landmark: 'perez-art-museum', use: 'link-only', people: 'foreground visitors',
+    });
+    expect(exterior.filter((p) => p.use === 'reference-only').map((p) => p.landmark))
+      .toEqual(['miami-beach-city-hall', 'miami-beach-police-hq']);
+  });
+
   it('are references only: https URLs, open licences, an author, no image bytes', () => {
     expect(civic.photos.length).toBeGreaterThan(60);
     for (const p of civic.photos) {
@@ -250,13 +325,15 @@ describe('civic controls and tickets', () => {
     for (const [ticket, field, landmark] of [
       [1432, 'projectionControls', 'miami-beach-convention-center'],
       [1433, 'floorIntervals', 'new-world-center'],
-      [1434, 'siteControls', 'holocaust-memorial'],
+      [1592, 'siteControls', 'holocaust-memorial'],
+      [1593, 'siteFeatures', 'miami-beach-botanical-garden'],
       [1435, 'floorIntervals', '1111-lincoln-road'],
       [1273, 'facadeRhythm', 'miami-beach-police-hq'],
       [1475, 'siteControls', 'frost-science'],
     ] as const) {
       const t = civic.tickets.find((row) => row.ticket === ticket)!;
       expect(t.landmarks).toContain(landmark);
+      expect(lm(landmark).ticket).toBe(ticket);
       expect(t.fields.some((f) => f.startsWith(field)), t.title).toBe(true);
       expect(civic).toHaveProperty(field, expect.arrayContaining([expect.objectContaining({ landmark })]));
     }

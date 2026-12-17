@@ -214,6 +214,7 @@
  "facades": [
   {
    "address": "1111 Lincoln Road",
+   "appearanceBasis": "estimated",
    "appearanceProposal": "existing_reference",
    "colours": [
     "#C0B9AA",
@@ -222,9 +223,17 @@
    ],
    "confidence": "med",
    "district": "south-beach",
+   "floorToFloor": {
+    "basis": "estimated",
+    "maxM": 7.5,
+    "minM": 2.6,
+    "notes": "Irregular west section intervals, from street to recessed occupied pavilion: 5.11, 7.52, 2.65, 2.60, 6.73, 2.60 and 6.22 m. The pavilion-to-cover interval is 3.99 m. Scaled at printed 1:200 from the 650 mm sheet. South section differs with position. The scalar is blank because levels have unequal pitches.",
+    "uncertaintyM": 0.4
+   },
    "floors": 8,
    "floorsBasis": "published",
    "glassTint": "clear neutral",
+   "groundFloorBasis": "published",
    "groundFloorUse": "Glazed retail at street level; parking and mixed upper-level uses.",
    "id": "1111-lincoln-road",
    "identityBasis": "published",
@@ -233,6 +242,7 @@
    "podium": {
     "basis": "estimated",
     "m": 5.0,
+    "notes": "Street-to-lowest elevated parking plate, over the glazed Lincoln Road retail edge. Use the existing deck elevations record for the slab stack.",
     "uncertaintyM": 0.9
    },
    "roofReference": {
@@ -242,6 +252,7 @@
    },
    "setbacks": "Exposed, irregularly projecting concrete plates; wide multi-height gaps and open guardrails; rooftop residence sits back under the roof.",
    "signatureFeatures": "Alternating deck heights, angular V-shaped piers, exposed sloped plates and central sculptural stair, transparent Lincoln Road retail base, planted upper pavilion.",
+   "sitePhotoCount": 3,
    "sources": {
     "appearance": [
      "https://www.herzogdemeuron.com/projects/279-1111-lincoln-road/"
@@ -276,11 +287,13 @@
     ]
    },
    "status2026": "built and operating; contemporary retail roster unverified",
+   "statusBasis": "published",
    "visualBasis": "estimated",
    "windowPattern": "Open decks with slender metal guardrails; clear glazing recessed at base and upper pavilion."
   },
   {
    "address": "1300 Biscayne Boulevard",
+   "appearanceBasis": "estimated",
    "appearanceProposal": "existing_reference",
    "colours": [
     "#DED2AC",
@@ -289,9 +302,17 @@
    ],
    "confidence": "med",
    "district": "downtown",
+   "floorToFloor": {
+    "basis": "unknown",
+    "notes": "Both halls have raked seating and variable-height auditoria and lobbies. The operator guides provide production dimensions. University of Miami ARC5000 inventories 1996 Ziff Ballet Opera House and Knight Concert Hall sections. Public scans with readable occupied-slab elevations remain unverified."
+   },
    "floors": 5,
    "floorsBasis": "published",
+   "gaps": [
+    "occupied floor intervals"
+   ],
    "glassTint": "cool gray-green",
+   "groundFloorBasis": "published",
    "groundFloorUse": "Concert hall and opera house entries, performance venues and common plaza.",
    "id": "adrienne-arsht-center",
    "identityBasis": "published",
@@ -300,6 +321,7 @@
    "podium": {
     "basis": "estimated",
     "m": 1.5,
+    "notes": "Knight’s front entrance terrace rise from the lower pedestrian approach. Roughly 8–10 visible step risers at an assumed 0.15–0.19 m each. Ziff is a distinct building with a different lobby and forecourt grade.",
     "uncertaintyM": 0.5
    },
    "roofReference": {
@@ -309,6 +331,7 @@
    },
    "setbacks": "Two stepped masses across the boulevard. Stage fly loft and roof shells rise behind lower public lobby terraces.",
    "signatureFeatures": "Paired pale limestone theater volumes with tall glass lobbies; open pedestrian bridge; stepped 1929 Art Deco tower on Ziff side.",
+   "sitePhotoCount": 6,
    "sources": {
     "appearance": [
      "https://pcparch.com/work/adrienne-arsht"
@@ -342,11 +365,13 @@
     ]
    },
    "status2026": "operating",
+   "statusBasis": "published",
    "visualBasis": "estimated",
    "windowPattern": "Tall transparent lobby curtainwalls between limestone fins and terraces; mostly blank high auditorium volumes."
   },
   {
    "address": "169 E Flagler Street",
+   "appearanceBasis": "estimated",
    "appearanceProposal": "existing_reference",
    "colours": [
     "#D9CCB4",
@@ -358,11 +383,13 @@
    "floorToFloor": {
     "basis": "estimated",
     "m": 3.9,
+    "notes": "Gross upper-office proxy. The measured 75.52 m roof control minus the ≈16.7 m banking base, divided by the 15 floors above the first two, gives ≈3.9 m. The repetitive shaft windows corroborate using one representative office interval.",
     "uncertaintyM": 0.7
    },
    "floors": 17,
    "floorsBasis": "published",
    "glassTint": "gray-blue",
+   "groundFloorBasis": "published",
    "groundFloorUse": "Historic banking hall, lobby and retail frontage.",
    "id": "alfred-i-dupont-building",
    "identityBasis": "published",
@@ -371,6 +398,7 @@
    "podium": {
     "basis": "estimated",
     "m": 16.7,
+    "notes": "Sidewalk to the floral belt above the tall second-story bank windows. The operator gives up to 36 ft (10.97 m) for the banking hall interior. Photo scale against the storefront doors puts the ground story at roughly 5 m. An allowance for the upper band and structure is included. This is a façade band on the main building mass.",
     "uncertaintyM": 2.5
    },
    "roofReference": {
@@ -380,6 +408,7 @@
    },
    "setbacks": "Tower edges mostly vertical above the corner base, with taller banking hall and a stepped profile near the top.",
    "signatureFeatures": "Tall pale Modern/Art Deco corner shaft, stone pilasters, dark base and decorated bronze/metal bank-entry panels.",
+   "sitePhotoCount": 3,
    "sources": {
     "appearance": [
      "https://npgallery.nps.gov/NRHP/GetAsset/NRHP/88002984_text#page=5"
@@ -414,11 +443,13 @@
     ]
    },
    "status2026": "completed historic building; current tenant mix unverified",
+   "statusBasis": "published",
    "visualBasis": "estimated",
    "windowPattern": "Tall ordered vertical window groups, stone mullions and decorated metal panels; prominent double-height banking windows."
   },
   {
    "address": "401 Biscayne Boulevard",
+   "appearanceBasis": "estimated",
    "appearanceProposal": "existing_reference",
    "colours": [
     "#EDDDC7",
@@ -430,19 +461,22 @@
    "floorToFloor": {
     "basis": "estimated",
     "m": 4.5,
+    "notes": "Retained gross estimate for the market-hall shopping decks only. The two floors are visible below high roof and parapet structures. LiDAR hall roof figures include those features and cannot set a fixed structural pitch.",
     "uncertaintyM": 1.5
    },
    "floors": 2,
    "floorsBasis": "published",
-   "gaps": [
-    "podium height blank in the research"
-   ],
    "glassTint": "mostly clear",
+   "groundFloorBasis": "published",
    "groundFloorUse": "Retail and food halls around open waterfront walkways.",
    "id": "bayside-marketplace",
    "identityBasis": "published",
    "name": "Bayside Marketplace",
    "notes": "Pitch 4.5 ±1.5 m estimated from the two shopping levels and raised roof features. Night: warm shopfronts, denser brighter signs and shaded lower arcade; former restaurant lighting/sign retention unverified. Second hall roof 14.39 m. Site source includes marina; operator contact page still carries historical Hard Rock listing.",
+   "podium": {
+    "basis": "not_applicable",
+    "notes": "The two market floors form low wings at the marina. Their continuous open upper shopping gallery is treated as a floor rather than a separate podium."
+   },
    "roofReference": {
     "basis": "measured",
     "m": 15.08,
@@ -450,6 +484,7 @@
    },
    "setbacks": "Two low wings and stepped roof strips frame open courts; separately placed former restaurant at the point.",
    "signatureFeatures": "Open two-tier market frontage, waterside terraces, warm-toned pitched roof accents and railings on Miamarina; distinct former Hard Rock point building.",
+   "sitePhotoCount": 4,
    "sources": {
     "appearance": [
      "https://baysidemarketplace.com/contact/"
@@ -482,11 +517,13 @@
     ]
    },
    "status2026": "market operating; point Hard Rock closed 2026-08-19; successor unverified",
+   "statusBasis": "published",
    "visualBasis": "estimated",
    "windowPattern": "Two low parallel building wings at the south edge of the marina frame open courts; separate octagonal former restaurant pavilion at the point."
   },
   {
    "address": "1101 Biscayne Boulevard",
+   "appearanceBasis": "estimated",
    "appearanceProposal": "existing_reference",
    "colours": [
     "#E7E7E1",
@@ -498,11 +535,13 @@
    "floorToFloor": {
     "basis": "estimated",
     "m": 4.9,
+    "notes": "Gross exhibition-wing proxy. Grimshaw shows five stacked levels from Plaza through L5 plus the roof. Subtracting the 3.71 m parking-to-first floor rise from the 4a 28.02 m wing roof scale and dividing by five gives ≈4.9 m. The street photograph shows that the wings and raised approaches differ. Local grade, slab alignments and individual exhibit/bridge heights remain uncertain.",
     "uncertaintyM": 1.7
    },
    "floors": 5,
    "floorsBasis": "published",
    "glassTint": "pale blue / blue-gray",
+   "groundFloorBasis": "published",
    "groundFloorUse": "Outdoor arrival plaza and circulation, exhibit spaces above and below.",
    "id": "frost-science",
    "identityBasis": "published",
@@ -511,6 +550,7 @@
    "podium": {
     "basis": "published",
     "m": 3.71,
+    "notes": "Operator reports +21 ft 8 in first floor and +9 ft 6 in parking/foundation on a common sea-level reference. The 12 ft 2 in difference is the local parking-to-first-floor rise. Local lawn and garden levels vary.",
     "uncertaintyM": 0.3
    },
    "roofReference": {
@@ -520,6 +560,7 @@
    },
    "setbacks": "Separate campus wings around the open, south-facing entrance slot; aquarium flares above lower galleries; planetarium sits forward of wings.",
    "signatureFeatures": "White spherical planetarium, ship-bow aquarium and outdoor stacked viewing levels, with south opening to park.",
+   "sitePhotoCount": 2,
    "sources": {
     "appearance": [
      "https://www.frostscience.org/about-the-building/"
@@ -554,11 +595,13 @@
     ]
    },
    "status2026": "operating",
+   "statusBasis": "published",
    "visualBasis": "estimated",
    "windowPattern": "Rounded opaque planetarium; layered glazed viewing and circulation bands on the wings and tank surround."
   },
   {
    "address": "1933 Meridian Avenue",
+   "appearanceBasis": "estimated",
    "appearanceProposal": "existing_reference",
    "colours": [
     "#5D6C59",
@@ -567,16 +610,23 @@
    ],
    "confidence": "med",
    "district": "south-beach",
-   "gaps": [
-    "podium height blank in the research"
-   ],
+   "floorToFloor": {
+    "basis": "not_applicable",
+    "notes": "Landscape memorial site. The later education center is an independent structure."
+   },
+   "groundFloorBasis": "published",
    "groundFloorUse": "Public remembrance and education site.",
    "id": "holocaust-memorial",
    "identityBasis": "published",
    "name": "Holocaust Memorial Miami Beach",
    "notes": "Night: subtle approach and tunnel lighting, with reduced visibility of landscaping. The City documented an open education center in May 2026. Exact addition footprint, elevations and current night-lighting regime remain unverified.",
+   "podium": {
+    "basis": "not_applicable",
+    "notes": "Separate controls cover the lowering of the court, the pool and the colonnade."
+   },
    "setbacks": "Low perimeter and sunken central plaza contrast with the upright central bronze sculpture.",
    "signatureFeatures": "Circular reflecting pool and memorial walk, pale stone colonnade, black granite inscriptions and sheltered tunnel leading to the central bronze sculpture.",
+   "sitePhotoCount": 2,
    "sources": {
     "appearance": [
      "https://www.miamibeachfl.gov/2022election-info/holocaust-memorial-miami-beach/"
@@ -596,10 +646,12 @@
     ]
    },
    "status2026": "active memorial; education center opened by May 2026",
+   "statusBasis": "published",
    "visualBasis": "estimated"
   },
   {
    "address": "601 Biscayne Boulevard",
+   "appearanceBasis": "estimated",
    "appearanceProposal": "existing_reference",
    "colours": [
     "#D9DCDD",
@@ -613,11 +665,13 @@
     "m": 4.5,
     "maxM": 5.0,
     "minM": 4.1,
+    "notes": "Applies to the seating-bowl section. Measured 30–33 px between event, mezzanine, main, suite and upper slabs on the 2012 precedent drawing at the audit image scale. The arena span of 949 px is bracketed by the drawing’s 426–470 ft plan dimensions. Slab intervals vary beyond this cut.",
     "uncertaintyM": 0.6
    },
    "floors": 4,
    "floorsBasis": "published",
    "glassTint": "cool blue-gray",
+   "groundFloorBasis": "published",
    "groundFloorUse": "Arena entry and concourses above partial below-grade parking; waterfront café and event functions.",
    "id": "kaseya-center",
    "identityBasis": "published",
@@ -626,6 +680,7 @@
    "podium": {
     "basis": "measured",
     "m": 5.9,
+    "notes": "West approach from Biscayne Boulevard-side pavement to the higher concourse landing. Nearby ground-class medians at game z≈−720 to −730 m are ≈1.9 m NAVD88 near x≈−5745 and ≈7.5–7.8 m near x≈−5710 to −5705. East plaza and event-floor datums differ.",
     "uncertaintyM": 0.6
    },
    "roofReference": {
@@ -635,6 +690,7 @@
    },
    "setbacks": "Low raised oval concourse around a taller broad arena roof. East support wings and canopy step down toward the bay.",
    "signatureFeatures": "Wide pale curving bowl, overhanging west entry, raised entry promenade and broad Gate 7 stair, east canopy pierced by 14 circular PV skylights.",
+   "sitePhotoCount": 4,
    "sources": {
     "appearance": [
      "https://www.kaseyacenter.com/about"
@@ -668,11 +724,13 @@
     ]
    },
    "status2026": "operating",
+   "statusBasis": "published",
    "visualBasis": "estimated",
    "windowPattern": "Long horizontal strips of glazing and broad mostly blank curved cladding. Tall glazed bays under the west entry sweep."
   },
   {
    "address": "900 Ocean Drive",
+   "appearanceBasis": "estimated",
    "appearanceProposal": "existing_reference",
    "colours": [
     "#E5AC35",
@@ -684,19 +742,22 @@
    "floorToFloor": {
     "basis": "published",
     "m": 2.84,
+    "notes": "Scope is the existing Ocean Drive frontage in Beilinson Gomez EXIST-201. Existing second finished floor is 9 ft 4 in above the main first floor. Use the separately identified parapet and roof levels for façade massing.",
     "uncertaintyM": 0.15
    },
    "floors": 2,
    "floorsBasis": "published",
-   "gaps": [
-    "podium height blank in the research"
-   ],
    "glassTint": "largely open or clear",
+   "groundFloorBasis": "published",
    "groundFloorUse": "Restaurant, performance and nightclub.",
    "id": "mangos",
    "identityBasis": "published",
    "name": "Mango’s Tropical Café",
    "notes": "Night: bright saturated signage, warm open-front light and club color after dark; event colors vary.",
+   "podium": {
+    "basis": "not_applicable",
+    "notes": "Two adjoining two-story structures share this street front. The existing sheet places the sidewalk 1 ft 1 in (0.33 m) below the first finish floor. This is an entrance rise."
+   },
    "roofReference": {
     "basis": "measured",
     "m": 8.47,
@@ -704,6 +765,7 @@
    },
    "setbacks": "Low street wall open at ground, with upper tropical-color sections and facade sign band.",
    "signatureFeatures": "Tropical yellow/green painted frontage, bright signature lettering and open sidewalk-facing service/entertainment openings.",
+   "sitePhotoCount": 2,
    "sources": {
     "appearance": [
      "https://miami.mangos.com/"
@@ -735,11 +797,13 @@
     ]
    },
    "status2026": "operating",
+   "statusBasis": "published",
    "visualBasis": "estimated",
    "windowPattern": "Open/clear multi-bay doors at ground, intermittent punched upper openings and canopies."
   },
   {
    "address": "1075 Biscayne Boulevard",
+   "appearanceBasis": "estimated",
    "appearanceProposal": "existing_reference",
    "colours": [
     "#5D7848",
@@ -747,16 +811,23 @@
    ],
    "confidence": "med",
    "district": "downtown",
-   "gaps": [
-    "podium height blank in the research"
-   ],
+   "floorToFloor": {
+    "basis": "not_applicable",
+    "notes": "Named park parcel covers paths and grounds."
+   },
+   "groundFloorBasis": "published",
    "groundFloorUse": "Public landscaped park.",
    "id": "maurice-a-ferre-park",
    "identityBasis": "published",
    "name": "Maurice A. Ferré Park",
    "notes": "Night: path illumination inferred from park use; preserved open dark lawn. Grounds and structure heights use separate controls. Published 21 acres is the named park; the mapped boundary is about 7.41 ha.",
+   "podium": {
+    "basis": "not_applicable",
+    "notes": "Named park parcel contains landscaped terraces and separate museum parcels."
+   },
    "setbacks": "Open waterfront park with paths between pockets of shade and broad open ground.",
    "signatureFeatures": "Bay-facing open lawns, palm rows and walk, broad cross-park connections from Biscayne and museum terraces.",
+   "sitePhotoCount": 3,
    "sources": {
     "appearance": [
      "https://www.bayfrontparkmiami.com/maurice-a-ferre-park/"
@@ -776,10 +847,12 @@
     ]
    },
    "status2026": "open public park",
+   "statusBasis": "published",
    "visualBasis": "estimated"
   },
   {
    "address": "2000 Convention Center Drive",
+   "appearanceBasis": "estimated",
    "appearanceProposal": "existing_reference",
    "colours": [
     "#527044",
@@ -788,16 +861,23 @@
    ],
    "confidence": "med",
    "district": "south-beach",
-   "gaps": [
-    "podium height blank in the research"
-   ],
+   "floorToFloor": {
+    "basis": "not_applicable",
+    "notes": "This site row covers a garden with independent low pavilions."
+   },
+   "groundFloorBasis": "published",
    "groundFloorUse": "Public botanical garden and event space.",
    "id": "miami-beach-botanical-garden",
    "identityBasis": "published",
    "name": "Miami Beach Botanical Garden",
    "notes": "Night: routine access is daytime. The operator lists daytime hours; after-hours event conditions and landscape-lighting scheme unverified.",
+   "podium": {
+    "basis": "not_applicable",
+    "notes": "No continuous podium applies to the botanical garden parcel."
+   },
    "setbacks": "Low garden pavilions and open lawns interspersed with tropical plantings and ponds.",
    "signatureFeatures": "Curved paths under palms, Great Lawn, water garden and red bridge at Japanese Garden.",
+   "sitePhotoCount": 3,
    "sources": {
     "appearance": [
      "https://www.mbgarden.org/visit"
@@ -817,10 +897,12 @@
     ]
    },
    "status2026": "open public garden",
+   "statusBasis": "published",
    "visualBasis": "estimated"
   },
   {
    "address": "1700 Convention Center Drive",
+   "appearanceBasis": "estimated",
    "appearanceProposal": "existing_reference",
    "colours": [
     "#E0DFD5",
@@ -832,19 +914,22 @@
    "floorToFloor": {
     "basis": "estimated",
     "m": 4.3,
+    "notes": "Gross proxy for four administrative stories. Architect’s photo shows uneven slab-band spacing. LiDAR 17.13 m roof divided by four gives 4.28 m.",
     "uncertaintyM": 0.7
    },
    "floors": 4,
    "floorsBasis": "published",
-   "gaps": [
-    "podium height blank in the research"
-   ],
    "glassTint": "dark smoke blue-gray",
+   "groundFloorBasis": "published",
    "groundFloorUse": "Municipal public service and administration.",
    "id": "miami-beach-city-hall",
    "identityBasis": "published",
    "name": "Miami Beach City Hall",
    "notes": "Gross pitch 17.13/4 ≈ 4.3 ±0.7 m. Night: working civic building with intermittent warm lobby/window light, an appearance estimate. Night reference unverified.",
+   "podium": {
+    "basis": "not_applicable",
+    "notes": "The architect's exterior image shows a raised, sloping lawn under the stepped block. NOAA ground-class points at x≈−335,z≈−2030 are ≈2.9 m NAVD88 versus ≈1.2 m at the nearby sidewalk, a local landscape rise ≈1.7 m ±0.6 m. There is no discrete built podium in the reviewed source."
+   },
    "roofReference": {
     "basis": "measured",
     "m": 17.13,
@@ -852,6 +937,7 @@
    },
    "setbacks": "Tiered horizontal projections and low sheltered entry; rounded end volume and broad thin roof edge.",
    "signatureFeatures": "Stacked pale horizontal bands, dark ribbon windows, rounded end forms and projecting eaves.",
+   "sitePhotoCount": 1,
    "sources": {
     "appearance": [
      "https://www.miamibeachfl.gov/city-hall/city-clerk/city-commission-meeting-dates/"
@@ -884,11 +970,13 @@
     ]
    },
    "status2026": "operating",
+   "statusBasis": "published",
    "visualBasis": "estimated",
    "windowPattern": "Recessed continuous dark ribbon glazing framed by white projecting bands."
   },
   {
    "address": "1901 Convention Center Drive",
+   "appearanceBasis": "estimated",
    "appearanceProposal": "existing_reference",
    "colours": [
     "#E6E6E2",
@@ -902,19 +990,22 @@
     "m": 4.88,
     "maxM": 9.14,
     "minM": 2.03,
+    "notes": "Fentress A2125. Selected East Level 01(E)→02 East is 16 ft. Level 01→02 West is 6.40 m, Level 02 East→03 is 3.66 m, Level 02 West→03 is a 2.03 m split, Level 03→04 is 4.06 m and Level 04→05 is 9.14 m. These are drawing datums across separate wings and uses.",
     "uncertaintyM": 0.15
    },
    "floors": 3,
    "floorsBasis": "published",
-   "gaps": [
-    "podium height blank in the research"
-   ],
    "glassTint": "cool reflective gray-blue",
+   "groundFloorBasis": "published",
    "groundFloorUse": "Glass public prefunction halls, perimeter corridors and flat-floor exhibitions.",
    "id": "miami-beach-convention-center",
    "identityBasis": "published",
    "name": "Miami Beach Convention Center",
    "notes": "Three publicly mapped levels; double-height exhibit and ballroom volumes. Nominal approved fin pitch 1.83 m O.C. and 30 degrees north lean. Mid-Am's 0.203 m square tube is a member dimension; external fin projection varies and design evidence is recorded separately. Night: interior and wash light pick out the fins as a continuous bright white ripple.",
+   "podium": {
+    "basis": "not_applicable",
+    "notes": "Mixed-height halls have no continuous stepped tower podium. Level 01 drawing elevation is 7.45 ft NAVD (2.27 m). It is about 0.69 m above nominal local LiDAR grade, for reference at approaches."
+   },
    "roofReference": {
     "basis": "measured",
     "m": 25.74,
@@ -922,6 +1013,7 @@
    },
    "setbacks": "Large low exhibit halls behind front-of-house levels, taller raised ballroom and deep swing-out entry canopies.",
    "signatureFeatures": "White screen of individually profiled aluminum fins that lean and flare into broad ocean-wave canopies above the east and west arrival lobbies.",
+   "sitePhotoCount": 3,
    "sources": {
     "appearance": [
      "https://www.miamibeachconvention.com/floor-plans-map"
@@ -955,11 +1047,13 @@
     ]
    },
    "status2026": "operating",
+   "statusBasis": "published",
    "visualBasis": "estimated",
    "windowPattern": "Tall unitized blue-gray curtain wall set behind diagonal fins; rear hall walls more opaque."
   },
   {
    "address": "1100 Washington Avenue",
+   "appearanceBasis": "estimated",
    "appearanceProposal": "existing_reference",
    "colours": [
     "#CCCAC1",
@@ -971,11 +1065,13 @@
    "floorToFloor": {
     "basis": "estimated",
     "m": 4.0,
+    "notes": "Five-story facility in the City inventory. 20.14 m LiDAR roof over five gives a gross 4.03 m rhythm. The lobby and corner drum have different heights.",
     "uncertaintyM": 0.7
    },
    "floors": 5,
    "floorsBasis": "published",
    "glassTint": "dark smoke gray-blue",
+   "groundFloorBasis": "published",
    "groundFloorUse": "Public police lobby and working headquarters.",
    "id": "miami-beach-police-hq",
    "identityBasis": "published",
@@ -984,6 +1080,7 @@
    "podium": {
     "basis": "estimated",
     "m": 1.0,
+    "notes": "Local front-entry landing above the Washington Avenue approach. The daytime photo shows several visible steps between approach and door threshold. Approximate rise assumes ordinary stair risers and varies along the forecourt.",
     "uncertaintyM": 0.5
    },
    "roofReference": {
@@ -993,6 +1090,7 @@
    },
    "setbacks": "Low institutional mass with a recessed entry, projecting horizontal bands and a curved/creased corner treatment.",
    "signatureFeatures": "Street-facing police lettering, striped pale concrete volumes and identifiable recessed Washington Avenue entry.",
+   "sitePhotoCount": 4,
    "sources": {
     "appearance": [
      "https://miamibeach.novusagenda.com/AgendaPublic/CoverSheet.aspx?ItemID=13193&MeetingID=662"
@@ -1025,11 +1123,13 @@
     ]
    },
    "status2026": "operating facility; exact phasing of renovations unverified",
+   "statusBasis": "published",
    "visualBasis": "estimated",
    "windowPattern": "Broad curved entrance volume projects from the horizontally layered office blocks. Steps and white piers define the street forecourt."
   },
   {
    "address": "73 W Flagler Street",
+   "appearanceBasis": "estimated",
    "appearanceProposal": "existing_historic_reuse_status_open",
    "colours": [
     "#D3CBBB",
@@ -1041,9 +1141,9 @@
    "floorToFloor": {
     "basis": "estimated",
     "m": 3.2,
+    "notes": "Gross tower pitch including base and crown. Courtroom intervals unresolved.",
     "uncertaintyM": 0.6
    },
-   "floorsBasis": "published",
    "glassTint": "dark gray",
    "id": "miami-dade-county-courthouse",
    "identityBasis": "published",
@@ -1052,6 +1152,7 @@
    "podium": {
     "basis": "measured",
     "m": 14.7,
+    "notes": "Primary outer setback roof at ≈18.05 m NAVD88 minus 3.38 m local grade. Secondary platform around the shaft at ≈31.4 m NAVD88 gives ≈28.0 m AGL. Class-6 point bands line up with the National Register description of two successive three-story bases. The published sidewalk-to-terrace and terrace-to-first-floor rises total ≈3.35 m.",
     "uncertaintyM": 0.5
    },
    "roofReference": {
@@ -1061,6 +1162,7 @@
    },
    "setbacks": "Broad lower base; narrower central tower and progressive crown steps leading to pyramidal top.",
    "signatureFeatures": "Historic broad masonry base, tall ribbed central shaft, narrow setbacks and stepped pyramid crown.",
+   "sitePhotoCount": 2,
    "sources": {
     "appearance": [
      "https://npgallery.nps.gov/GetAsset/53544e69-c245-43d1-b0de-13982f767c9e#page=5"
@@ -1091,6 +1193,7 @@
   },
   {
    "address": "500 17th Street",
+   "appearanceBasis": "estimated",
    "appearanceProposal": "existing_reference",
    "colours": [
     "#ECEBE6",
@@ -1099,17 +1202,26 @@
    ],
    "confidence": "med",
    "district": "south-beach",
+   "floorToFloor": {
+    "basis": "estimated",
+    "maxM": 5.1,
+    "minM": 4.2,
+    "notes": "Five-story south office stack only. Four occupied-floor intervals are approximately 5.1, 5.1, 4.2 and 4.2 m. The upper terrace attribution is inferred. Gehry graphic calibrated at 3.53 px/m using the matching hall outer span in the Nagata section. Auditorium and atrium have independent heights.",
+    "uncertaintyM": 0.6
+   },
    "floors": 6,
    "floorsBasis": "published",
-   "gaps": [
-    "podium height blank in the research"
-   ],
    "glassTint": "clear to gray-blue",
+   "groundFloorBasis": "published",
    "groundFloorUse": "Public arrival atrium and performance facilities.",
    "id": "new-world-center",
    "identityBasis": "published",
    "name": "New World Center",
    "notes": "Operator describes a six-story atrium volume. Night: warm interior through glass and a bright moving image for scheduled WALLCAST programs; white wall is quiet between screenings. The wall area is 650.32 m² published. Separate dimension and position estimates in the feature register.",
+   "podium": {
+    "basis": "not_applicable",
+    "notes": "Park-side atrium and performance wall meet the public approach as one box. The raised rooftop terrace is a separate element."
+   },
    "roofReference": {
     "basis": "measured",
     "m": 31.4,
@@ -1117,6 +1229,7 @@
    },
    "setbacks": "Rectilinear white envelope with recessed glass entry and sculptural forms visible behind it. Opaque projection panel beside the atrium.",
    "signatureFeatures": "Tall east-facing transparent atrium with visible interior forms beside the blank white WALLCAST panel facing the SoundScape lawn.",
+   "sitePhotoCount": 3,
    "sources": {
     "appearance": [
      "https://www.nws.edu/new-world-center/"
@@ -1152,11 +1265,13 @@
     ]
    },
    "status2026": "operating",
+   "statusBasis": "published",
    "visualBasis": "estimated",
    "windowPattern": "Large tall rectangular panes held by regular dark vertical mullions and thinner horizontal divisions across the park-side atrium."
   },
   {
    "address": "800 Ocean Drive",
+   "appearanceBasis": "estimated",
    "appearanceProposal": "existing_reference",
    "colours": [
     "#E7D8BF",
@@ -1169,20 +1284,23 @@
    "floorToFloor": {
     "basis": "estimated",
     "m": 2.7,
+    "notes": "Upper hotel floor interval from the gap between the stacked balcony edges in the 2024 front photo, scaled against the 9.73 m LiDAR roof. The street café floor is taller and has split levels per the FBC. The Florida Building Commission confirms three floors.",
     "uncertaintyM": 0.6
    },
    "floors": 3,
    "floorsBasis": "published",
-   "gaps": [
-    "podium height blank in the research"
-   ],
    "glassTint": "clear at storefront",
+   "groundFloorBasis": "published",
    "groundFloorUse": "Cafe, restaurant and news-themed hospitality below hotel rooms.",
    "id": "news-cafe",
    "identityBasis": "published",
    "name": "News Café",
    "notes": "Night: warm cafe seating, illuminated lettering and darker upper windows. Hotel identifies this as its 800 Ocean Drive annex; reopening release uses 804 for the ground-floor venue, current operator lists 800.",
    "openedYear": 1988,
+   "podium": {
+    "basis": "not_applicable",
+    "notes": "The cafe and two levels of hotel rooms read as one low building. Balcony and awning projections are independent of podium height."
+   },
    "roofReference": {
     "basis": "measured",
     "m": 9.73,
@@ -1190,6 +1308,7 @@
    },
    "setbacks": "Low three-level street frontage with shallow canopy and wraparound café terrace.",
    "signatureFeatures": "The corner NEWS CAFE frontage, deep shaded open-air terrace under the awning, pale upper hotel frontage and low corner scale.",
+   "sitePhotoCount": 3,
    "sources": {
     "appearance": [
      "https://newscafesouthbeach.com/about-us/"
@@ -1224,12 +1343,14 @@
     ]
    },
    "status2026": "operating; reopened 2023",
+   "statusBasis": "published",
    "style": "Low Ocean Drive historic commercial / hotel frontage",
    "visualBasis": "estimated",
    "windowPattern": "Wide corner cafe openings and doors below two levels of repeated rectangular hotel windows."
   },
   {
    "address": "1130 Washington Avenue",
+   "appearanceBasis": "estimated",
    "appearanceProposal": "existing_reference",
    "colours": [
     "#DEC9A4",
@@ -1241,10 +1362,11 @@
    "floorToFloor": {
     "basis": "estimated",
     "m": 4.4,
+    "notes": "Tower only. The taller street floor and crown floors vary.",
     "uncertaintyM": 1.0
    },
-   "floorsBasis": "published",
    "glassTint": "dark neutral",
+   "groundFloorBasis": "published",
    "groundFloorUse": "Historic civic rooms and street-level cultural use including cinema.",
    "id": "old-city-hall",
    "identityBasis": "published",
@@ -1253,6 +1375,7 @@
    "podium": {
     "basis": "measured",
     "m": 10.3,
+    "notes": "Representative wing roof plane above local grade. NOAA class-6 wing surface medians ≈11.6 m NAVD88 minus 1.3 m grade, with eaves ~11.0 m and ridges ~13.5–14.1 m NAVD88. The contractor documents two two-story wings. Model the ridges separately.",
     "uncertaintyM": 0.5
    },
    "roofReference": {
@@ -1262,6 +1385,7 @@
    },
    "setbacks": "Narrow tower with a decorative upper stage and stepped crown normal to Washington Avenue; low wings and adjacent institutional mass.",
    "signatureFeatures": "Mediterranean Revival tower, compact vertical proportions, pale masonry and a more ornate lantern-like crown with arched openings.",
+   "sitePhotoCount": 3,
    "sources": {
     "appearance": [
      "https://npgallery.nps.gov/NRHP/GetAsset/NRHP/85000553_text#page=17"
@@ -1293,11 +1417,13 @@
     ]
    },
    "status2026": "historic building in use",
+   "statusBasis": "published",
    "visualBasis": "estimated",
    "windowPattern": "Deep punched openings, clustered arches and decorative top-stage openings."
   },
   {
    "address": "174 E Flagler Street",
+   "appearanceBasis": "estimated",
    "appearanceProposal": "existing_reference",
    "colours": [
     "#CDC0A6",
@@ -1309,19 +1435,22 @@
    "floorToFloor": {
     "basis": "estimated",
     "m": 4.2,
+    "notes": "Retained gross estimate for the ten-story Flagler Street office block from its 41.77 m roof and stacked front sash. The tall theater volume to the rear uses its own section.",
     "uncertaintyM": 0.8
    },
    "floors": 10,
    "floorsBasis": "published",
-   "gaps": [
-    "podium height blank in the research"
-   ],
    "glassTint": "muted gray-green",
+   "groundFloorBasis": "published",
    "groundFloorUse": "Historic cinema entry, ticket booth and theater lobby.",
    "id": "olympia-theater",
    "identityBasis": "published",
    "name": "Olympia Theater and Office Building",
    "notes": "Rear auditorium roof 23.07 m. Office pitch ~4.2 ±0.8 m from gross roof divided by 10. Night: marquee and blade read as warm lamp bands and colored sign accents when lit; preservation materials discuss marquee restoration so activation and current colors at night remain unverified.",
+   "podium": {
+    "basis": "not_applicable",
+    "notes": "Marquee and storefronts stand under the continuous Flagler office frontage. The larger rear auditorium is a separate 23.07 m LiDAR roof volume and its relationship to the front block is lateral."
+   },
    "roofReference": {
     "basis": "measured",
     "m": 41.77,
@@ -1329,6 +1458,7 @@
    },
    "setbacks": "Ten-story street-front office block over a much lower and broader rear auditorium; irregular ornamental parapet.",
    "signatureFeatures": "Green and gold vertical OLYMPIA blade over a projecting illuminated marquee and freestanding ticket booth; narrow ornamental tower above.",
+   "sitePhotoCount": 4,
    "sources": {
     "appearance": [
      "https://npgallery.nps.gov/AssetDetail/1be43fb8-7d21-43b3-9236-d4eaf3086d3c"
@@ -1362,11 +1492,13 @@
     ]
    },
    "status2026": "restoration initiative published; current work stage and performance schedule unverified",
+   "statusBasis": "published",
    "visualBasis": "estimated",
    "windowPattern": "Repeated paired office openings, terra-cotta accents near crown, largely opaque taller auditorium wall behind."
   },
   {
    "address": "1052 Ocean Drive",
+   "appearanceBasis": "estimated",
    "appearanceProposal": "existing_reference",
    "colours": [
     "#E8DDCD",
@@ -1378,11 +1510,13 @@
    "floorToFloor": {
     "basis": "published",
     "m": 2.86,
+    "notes": "Studio McG A3.00 existing Ocean Drive elevation. The two-story frontage uses +8 ft 9 in NGVD ground level to +18 ft 1½ in NGVD Level 2. The separate four-story volume’s floor intervals were unavailable.",
     "uncertaintyM": 0.15
    },
    "floors": 2,
    "floorsBasis": "published",
    "glassTint": "clear with dark framing",
+   "groundFloorBasis": "published",
    "groundFloorUse": "Restaurant/bar and sidewalks-facing shows; rooftop bar above.",
    "id": "palace",
    "identityBasis": "published",
@@ -1391,6 +1525,7 @@
    "podium": {
     "basis": "published",
     "m": 5.49,
+    "notes": "Existing east elevation’s +26 ft 9 in NGVD low roof minus its +8 ft 9 in ground datum. Controls the contributing two-story street frontage and excludes the taller 2007 block.",
     "uncertaintyM": 0.25
    },
    "roofReference": {
@@ -1400,6 +1535,7 @@
    },
    "setbacks": "Two-story 1950 front scale under/alongside a four-story 2007 rear/upper mass. Separate frontage from Congress at 1036.",
    "signatureFeatures": "Street-facing terrace and stage energy, low pale facade, projecting canopy and the vivid Palace sign.",
+   "sitePhotoCount": 1,
    "sources": {
     "appearance": [
      "https://palacesouthbeach.com/"
@@ -1433,11 +1569,13 @@
     ]
    },
    "status2026": "operating",
+   "statusBasis": "published",
    "visualBasis": "estimated",
    "windowPattern": "Wide/open ground-level frontage behind a canopy, thin modern horizontal openings above and terrace railings."
   },
   {
    "address": "1103 Biscayne Boulevard",
+   "appearanceBasis": "estimated",
    "appearanceProposal": "existing_reference",
    "colours": [
     "#CBC4B5",
@@ -1451,11 +1589,13 @@
     "m": 4.88,
     "maxM": 7.32,
     "minM": 4.88,
+    "notes": "Lower gallery interval in the architect section is 16 ft. The next gallery-to-office interval is 24 ft (7.32 m), derived from drawn elevations. The upper office deck is +60 ft and the roof is +77 ft. Section precision and variation away from this section both matter.",
     "uncertaintyM": 0.3
    },
    "floors": 3,
    "floorsBasis": "published",
    "glassTint": "clear with cool reflections",
+   "groundFloorBasis": "published",
    "groundFloorUse": "Elevated public galleries and veranda over parking.",
    "id": "perez-art-museum",
    "identityBasis": "published",
@@ -1464,6 +1604,7 @@
    "podium": {
     "basis": "published",
     "m": 3.66,
+    "notes": "Section shows +20 ft entrance veranda above a +8 ft lower parking slab, a 12 ft rise. Nearby landscape grade varies.",
     "uncertaintyM": 0.3
    },
    "roofReference": {
@@ -1473,6 +1614,7 @@
    },
    "setbacks": "Galleries recede from continuous canopy; stepped/terraced raised plinth; deeply shaded bay and park verandas.",
    "signatureFeatures": "Broad thin timber-slat canopy, hanging tropical cylinders, slender columns, lifted gallery volumes and stepped waterfront terrace.",
+   "sitePhotoCount": 4,
    "sources": {
     "appearance": [
      "https://www.pamm.org/en/about-the-building/"
@@ -1504,11 +1646,13 @@
     ]
    },
    "status2026": "operating",
+   "statusBasis": "published",
    "visualBasis": "estimated",
    "windowPattern": "Large openings and glazed links alternate with closed concrete gallery boxes; fine vertical slats at the canopy."
   },
   {
    "address": "17th Street and Washington Avenue",
+   "appearanceBasis": "estimated",
    "appearanceProposal": "existing_reference",
    "colours": [
     "#668151",
@@ -1517,16 +1661,23 @@
    ],
    "confidence": "med",
    "district": "south-beach",
-   "gaps": [
-    "podium height blank in the research"
-   ],
+   "floorToFloor": {
+    "basis": "not_applicable",
+    "notes": "This row covers a public park parcel."
+   },
+   "groundFloorBasis": "published",
    "groundFloorUse": "Public park and outdoor concert viewing.",
    "id": "soundscape-park",
    "identityBasis": "published",
    "name": "SoundScape Park",
    "notes": "Night: park-side screen activates on program evenings, with lower path and pergola lights; landscaping remains primarily in shadow. Whole mapped park envelope is 103.1 × 103.2 m; lawn is smaller.",
+   "podium": {
+    "basis": "not_applicable",
+    "notes": "Park landform, low concrete ribbons and pergolas have individual heights."
+   },
    "setbacks": "Central lawn and low landscaped ridges meet perimeter pergolas and hard paths.",
    "signatureFeatures": "Open viewing lawn, wavy pale concrete ribbons, buxom bougainvillea canopies on sculptural aluminum pergolas and backdrop of the screen.",
+   "sitePhotoCount": 2,
    "sources": {
     "appearance": [
      "https://www.west8.com/projects/miami-beach-soundscape/"
@@ -1546,6 +1697,7 @@
     ]
    },
    "status2026": "open public park",
+   "statusBasis": "published",
    "visualBasis": "estimated"
   }
  ],
@@ -2330,7 +2482,7 @@
     ],
     [
      -5615.43,
-     -1190.0
+     -1190
     ],
     [
      -5619.2,
@@ -2460,7 +2612,7 @@
     ],
     [
      -5636.27,
-     -1142.0
+     -1142
     ],
     [
      -5638.07,
@@ -2519,7 +2671,7 @@
      -1098.2
     ],
     [
-     -5632.0,
+     -5632,
      -1097.74
     ],
     [
@@ -2634,7 +2786,7 @@
    "osm": "w92334592",
    "outline": [
     [
-     -480.0,
+     -480,
      -2250.21
     ],
     [
@@ -2841,7 +2993,7 @@
     ],
     [
      -5359.38,
-     -953.0
+     -953
     ],
     [
      -5359.79,
@@ -3668,7 +3820,7 @@
     "https://www.miamibeachfl.gov/jewish-mayors-and-municipal-leaders-association-kickoff-meeting/"
    ],
    "style": null,
-   "ticket": 1434,
+   "ticket": 1592,
    "visualRequirements": "Setbacks: Low perimeter and sunken central plaza contrast with the upright central bronze sculpture. | Ground floor: Public remembrance and education site.",
    "yearBuilt": null,
    "yearForecast": null
@@ -3724,7 +3876,7 @@
     "https://www.mbgarden.org/visit"
    ],
    "style": null,
-   "ticket": 1434,
+   "ticket": 1593,
    "visualRequirements": "Setbacks: Low garden pavilions and open lawns interspersed with tropical plantings and ponds. | Ground floor: Public botanical garden and event space.",
    "yearBuilt": null,
    "yearForecast": null
@@ -4405,8 +4557,8 @@
    "landmarks": 20,
    "maxFootprintDeviationM": 0.0,
    "photoQuality": {
-    "doubtful": 17,
-    "good": 54,
+    "doubtful": 16,
+    "good": 55,
     "not-a-photo": 22
    },
    "photoReferences": 93,
@@ -4417,7 +4569,7 @@
   },
   "description": "Civic landmark research of the Codex lane A drops (docs/miami/ROADMAP.md section 5): facade records, site features, fin and canopy controls, venue layouts, footprint checks and a photo REFERENCE register. Packet-local metres; x east, z south. No image bytes ship.",
   "frame": "packet-local",
-  "generated": "2026-12-12T21:12:21Z",
+  "generated": "2026-12-17T11:35:57Z",
   "generator": "tools/miami/py/codex_civic.py",
   "photoCoverage": [
    {
@@ -4762,10 +4914,14 @@
    "landmark": "1111-lincoln-road",
    "licence": "CC BY 2.0",
    "licenceUrl": "https://creativecommons.org/licenses/by/2.0",
+   "metadataBasis": "published",
    "quality": "good",
    "register": "landmark-photos-additions.csv",
+   "scope": "site",
    "url": "https://commons.wikimedia.org/wiki/File:111_Lincoln_Road_Parking_(51067696598).jpg",
+   "verifiedDate": "2026-12-11",
    "view": "detail",
+   "viewBasis": "estimated",
    "year": 2015
   },
   {
@@ -4777,10 +4933,14 @@
    "landmark": "1111-lincoln-road",
    "licence": "CC BY 2.0",
    "licenceUrl": "https://creativecommons.org/licenses/by/2.0",
+   "metadataBasis": "published",
    "quality": "good",
    "register": "landmark-photos-additions.csv",
+   "scope": "site",
    "url": "https://commons.wikimedia.org/wiki/File:Miami_beach_(47889019021).jpg",
+   "verifiedDate": "2026-12-11",
    "view": "detail",
+   "viewBasis": "estimated",
    "year": 2015
   },
   {
@@ -4792,10 +4952,14 @@
    "landmark": "1111-lincoln-road",
    "licence": "CC BY-SA 3.0",
    "licenceUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+   "metadataBasis": "published",
    "quality": "good",
    "register": "landmark-photos-additions.csv",
+   "scope": "site",
    "url": "https://commons.wikimedia.org/wiki/File:1111_Lincoln_Road_at_night.jpg",
+   "verifiedDate": "2026-12-11",
    "view": "night",
+   "viewBasis": "estimated",
    "year": 2011
   },
   {
@@ -4837,10 +5001,14 @@
    "landmark": "adrienne-arsht-center",
    "licence": "CC BY 3.0",
    "licenceUrl": "https://creativecommons.org/licenses/by/3.0",
+   "metadataBasis": "published",
    "quality": "good",
    "register": "landmark-photos-additions.csv",
+   "scope": "site",
    "url": "https://commons.wikimedia.org/wiki/File:Knightconcerthall.jpg",
+   "verifiedDate": "2026-12-11",
    "view": "corner",
+   "viewBasis": "estimated",
    "year": 2006
   },
   {
@@ -4852,10 +5020,14 @@
    "landmark": "adrienne-arsht-center",
    "licence": "CC BY-SA 3.0",
    "licenceUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+   "metadataBasis": "published",
    "quality": "good",
    "register": "landmark-photos-additions.csv",
+   "scope": "site",
    "url": "https://commons.wikimedia.org/wiki/File:Miami_FL_Arsht_Center01.jpg",
+   "verifiedDate": "2026-12-11",
    "view": "corner",
+   "viewBasis": "estimated",
    "year": 2011
   },
   {
@@ -4869,10 +5041,14 @@
    "landmark": "adrienne-arsht-center",
    "licence": "CC BY-SA 2.0",
    "licenceUrl": "https://creativecommons.org/licenses/by-sa/2.0",
+   "metadataBasis": "published",
    "quality": "good",
    "register": "landmark-photos-additions.csv",
+   "scope": "site",
    "url": "https://commons.wikimedia.org/wiki/File:Knight_Concert_Hall.jpg",
+   "verifiedDate": "2026-12-11",
    "view": "front",
+   "viewBasis": "published",
    "year": 2006
   },
   {
@@ -4887,10 +5063,14 @@
    "landmark": "adrienne-arsht-center",
    "licence": "Public domain",
    "licenceUrl": "https://commons.wikimedia.org/wiki/Template:PD-self",
+   "metadataBasis": "published",
    "quality": "doubtful",
    "register": "landmark-photos-additions.csv",
+   "scope": "site",
    "url": "https://commons.wikimedia.org/wiki/File:The_Arsht_Center_From_Highway.JPG",
+   "verifiedDate": "2026-12-11",
    "view": "night",
+   "viewBasis": "estimated",
    "year": 2008
   },
   {
@@ -4904,10 +5084,14 @@
    "landmark": "adrienne-arsht-center",
    "licence": "CC BY-SA 2.0",
    "licenceUrl": "https://creativecommons.org/licenses/by-sa/2.0/",
+   "metadataBasis": "published",
    "quality": "good",
    "register": "landmark-photos-additions.csv",
+   "scope": "site",
    "url": "https://www.flickr.com/photos/knightfoundation/12120807834/",
+   "verifiedDate": "2026-12-11",
    "view": "night",
+   "viewBasis": "estimated",
    "year": 2006
   },
   {
@@ -4921,10 +5105,14 @@
    "landmark": "adrienne-arsht-center",
    "licence": "CC BY 2.0",
    "licenceUrl": "https://creativecommons.org/licenses/by/2.0/",
+   "metadataBasis": "published",
    "quality": "good",
    "register": "landmark-photos-additions.csv",
+   "scope": "site",
    "url": "https://www.flickr.com/photos/miamism/4409429467/",
+   "verifiedDate": "2026-12-11",
    "view": "night",
+   "viewBasis": "estimated",
    "year": 2010
   },
   {
@@ -4964,10 +5152,14 @@
    "landmark": "alfred-i-dupont-building",
    "licence": "CC BY 2.0",
    "licenceUrl": "https://creativecommons.org/licenses/by/2.0",
+   "metadataBasis": "published",
    "quality": "good",
    "register": "landmark-photos-additions.csv",
+   "scope": "site",
    "url": "https://commons.wikimedia.org/wiki/File:Alfred_I._DuPont_Building_Downtown_Miami_1937-1939_(29760714997).jpg",
+   "verifiedDate": "2026-12-11",
    "view": "corner",
+   "viewBasis": "estimated",
    "year": 2018
   },
   {
@@ -4979,10 +5171,14 @@
    "landmark": "alfred-i-dupont-building",
    "licence": "CC BY-SA 3.0",
    "licenceUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+   "metadataBasis": "published",
    "quality": "good",
    "register": "landmark-photos-additions.csv",
+   "scope": "site",
    "url": "https://commons.wikimedia.org/wiki/File:Miami_FL_Downtown_HD_Dupont_Bldg_tall_pano01.jpg",
+   "verifiedDate": "2026-12-11",
    "view": "corner",
+   "viewBasis": "estimated",
    "year": 2011
   },
   {
@@ -4996,10 +5192,14 @@
    "landmark": "alfred-i-dupont-building",
    "licence": "CC BY-SA 3.0",
    "licenceUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+   "metadataBasis": "published",
    "quality": "good",
    "register": "landmark-photos-additions.csv",
+   "scope": "site",
    "url": "https://commons.wikimedia.org/wiki/File:Entrance_Alfred_I._DuPont_Building.jpg",
+   "verifiedDate": "2026-12-11",
    "view": "detail",
+   "viewBasis": "estimated",
    "year": 2010
   },
   {
@@ -5041,10 +5241,14 @@
    "landmark": "bayside-marketplace",
    "licence": "CC BY 3.0",
    "licenceUrl": "https://creativecommons.org/licenses/by/3.0",
+   "metadataBasis": "published",
    "quality": "good",
    "register": "landmark-photos-additions.csv",
+   "scope": "site",
    "url": "https://commons.wikimedia.org/wiki/File:Bayside_Marketplace_front.jpg",
+   "verifiedDate": "2026-12-11",
    "view": "front",
+   "viewBasis": "estimated",
    "year": 2008
   },
   {
@@ -5058,10 +5262,14 @@
    "landmark": "bayside-marketplace",
    "licence": "CC BY 3.0",
    "licenceUrl": "https://creativecommons.org/licenses/by/3.0",
+   "metadataBasis": "published",
    "quality": "doubtful",
    "register": "landmark-photos-additions.csv",
+   "scope": "site",
    "url": "https://commons.wikimedia.org/wiki/File:Bayside305.jpg",
+   "verifiedDate": "2026-12-11",
    "view": "night",
+   "viewBasis": "published",
    "year": 2010
   },
   {
@@ -5073,10 +5281,14 @@
    "landmark": "bayside-marketplace",
    "licence": "CC BY-SA 4.0",
    "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+   "metadataBasis": "published",
    "quality": "good",
    "register": "landmark-photos-additions.csv",
+   "scope": "site",
    "url": "https://commons.wikimedia.org/wiki/File:Bayside_Marketplace_Waterside.jpg",
+   "verifiedDate": "2026-12-11",
    "view": "side",
+   "viewBasis": "estimated",
    "year": 2018
   },
   {
@@ -5090,10 +5302,14 @@
    "landmark": "bayside-marketplace",
    "licence": "CC BY 2.0",
    "licenceUrl": "https://creativecommons.org/licenses/by/2.0",
+   "metadataBasis": "published",
    "quality": "doubtful",
    "register": "landmark-photos-additions.csv",
+   "scope": "site",
    "url": "https://commons.wikimedia.org/wiki/File:Hard_Rock_Cafe_Miami_-_Bayside_Marketplace,_Miami,_Florida.jpg",
+   "verifiedDate": "2026-12-11",
    "view": "side",
+   "viewBasis": "estimated",
    "year": 2013
   },
   {
@@ -5105,10 +5321,14 @@
    "landmark": "clevelander-beach-club",
    "licence": "CC BY 2.0",
    "licenceUrl": "https://creativecommons.org/licenses/by/2.0/",
+   "metadataBasis": "published",
    "quality": "good",
    "register": "venue-photo-additions.csv",
+   "scope": "interior",
    "url": "https://www.flickr.com/photos/southbeachcars/48931978477/",
+   "verifiedDate": "2026-12-11",
    "view": "detail",
+   "viewBasis": "estimated",
    "year": 2019
   },
   {
@@ -5120,10 +5340,14 @@
    "landmark": "club-space",
    "licence": "CC BY 4.0",
    "licenceUrl": "https://creativecommons.org/licenses/by/4.0/",
+   "metadataBasis": "published",
    "quality": "good",
    "register": "venue-photo-additions.csv",
+   "scope": "interior",
    "url": "https://commons.wikimedia.org/wiki/File:Coco_and_Breezy_at_Club_Space_2025.png",
+   "verifiedDate": "2026-12-11",
    "view": "detail",
+   "viewBasis": "estimated",
    "year": 2025
   },
   {
@@ -5137,10 +5361,14 @@
    "landmark": "club-space",
    "licence": "CC BY 2.0",
    "licenceUrl": "https://creativecommons.org/licenses/by/2.0/",
+   "metadataBasis": "published",
    "quality": "doubtful",
    "register": "venue-photo-additions.csv",
+   "scope": "interior",
    "url": "https://commons.wikimedia.org/wiki/File:Club_Space_Miami_Go-go_Dancer.jpg",
+   "verifiedDate": "2026-12-11",
    "view": "night",
+   "viewBasis": "estimated",
    "year": 2013
   },
   {
@@ -5152,10 +5380,13 @@
    "landmark": "club-space",
    "licence": "CC BY-SA 4.0",
    "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+   "metadataBasis": "published",
    "quality": "good",
    "register": "venue-photo-additions.csv",
+   "scope": "interior",
    "url": "https://commons.wikimedia.org/wiki/File:SPACE_TERRACE.jpg",
    "view": "night",
+   "viewBasis": "published",
    "year": 2019
   },
   {
@@ -5195,10 +5426,14 @@
    "landmark": "frost-science",
    "licence": "CC BY-SA 2.0",
    "licenceUrl": "https://creativecommons.org/licenses/by-sa/2.0",
+   "metadataBasis": "published",
    "quality": "good",
    "register": "landmark-photos-additions.csv",
+   "scope": "interior",
    "url": "https://commons.wikimedia.org/wiki/File:20170829_Miami_1881_Frost_Science_Museum_sRGB.jpg",
+   "verifiedDate": "2026-12-11",
    "view": "detail",
+   "viewBasis": "estimated",
    "year": 2017
   },
   {
@@ -5210,10 +5445,14 @@
    "landmark": "frost-science",
    "licence": "CC BY 2.0",
    "licenceUrl": "https://creativecommons.org/licenses/by/2.0/",
+   "metadataBasis": "published",
    "quality": "good",
    "register": "landmark-photos-additions.csv",
+   "scope": "site",
    "url": "https://www.flickr.com/photos/southbeachcars/51733246476/",
+   "verifiedDate": "2026-12-11",
    "view": "front",
+   "viewBasis": "estimated",
    "year": 2021
   },
   {
@@ -5227,10 +5466,14 @@
    "landmark": "frost-science",
    "licence": "CC BY-SA 4.0",
    "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+   "metadataBasis": "published",
    "quality": "doubtful",
    "register": "landmark-photos-additions.csv",
+   "scope": "site",
    "url": "https://commons.wikimedia.org/wiki/File:Frost_Science_museum_viewed_from_the_MacArthur_Causeway.jpg",
+   "verifiedDate": "2026-12-11",
    "view": "side",
+   "viewBasis": "estimated",
    "year": 2022
   },
   {
@@ -5287,10 +5530,14 @@
    "landmark": "holocaust-memorial",
    "licence": "CC BY-SA 3.0",
    "licenceUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+   "metadataBasis": "published",
    "quality": "good",
    "register": "landmark-photos-additions.csv",
+   "scope": "site",
    "url": "https://commons.wikimedia.org/wiki/File:Miami_Beach_FL_Holocaust_Memorial03.jpg",
+   "verifiedDate": "2026-12-11",
    "view": "front",
+   "viewBasis": "estimated",
    "year": 2011
   },
   {
@@ -5302,10 +5549,14 @@
    "landmark": "holocaust-memorial",
    "licence": "CC BY-SA 3.0",
    "licenceUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+   "metadataBasis": "published",
    "quality": "good",
    "register": "landmark-photos-additions.csv",
+   "scope": "site",
    "url": "https://commons.wikimedia.org/wiki/File:Miami_Beach_FL_Holocaust_Memorial04.jpg",
+   "verifiedDate": "2026-12-11",
    "view": "side",
+   "viewBasis": "estimated",
    "year": 2011
   },
   {
@@ -5345,10 +5596,14 @@
    "landmark": "kaseya-center",
    "licence": "CC BY 2.0",
    "licenceUrl": "https://creativecommons.org/licenses/by/2.0",
+   "metadataBasis": "published",
    "quality": "good",
    "register": "landmark-photos-additions.csv",
+   "scope": "site",
    "url": "https://commons.wikimedia.org/wiki/File:Kaseya_Center_Downtown_Miami_FL,_5_April_2024.jpg",
+   "verifiedDate": "2026-12-11",
    "view": "corner",
+   "viewBasis": "estimated",
    "year": 2024
   },
   {
@@ -5362,10 +5617,14 @@
    "landmark": "kaseya-center",
    "licence": "CC BY-SA 3.0",
    "licenceUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+   "metadataBasis": "published",
    "quality": "doubtful",
    "register": "landmark-photos-additions.csv",
+   "scope": "site",
    "url": "https://commons.wikimedia.org/wiki/File:AmericanAirlines_Arena_(Miami,_Florida)_001.jpg",
+   "verifiedDate": "2026-12-11",
    "view": "front",
+   "viewBasis": "estimated",
    "year": 2013
   },
   {
@@ -5379,10 +5638,14 @@
    "landmark": "kaseya-center",
    "licence": "CC BY 3.0",
    "licenceUrl": "https://creativecommons.org/licenses/by/3.0",
+   "metadataBasis": "published",
    "quality": "good",
    "register": "landmark-photos-additions.csv",
+   "scope": "site",
    "url": "https://commons.wikimedia.org/wiki/File:AAArena_Night.jpg",
+   "verifiedDate": "2026-12-11",
    "view": "night",
+   "viewBasis": "estimated",
    "year": 2007
   },
   {
@@ -5396,10 +5659,14 @@
    "landmark": "kaseya-center",
    "licence": "CC BY-SA 4.0",
    "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+   "metadataBasis": "published",
    "quality": "doubtful",
    "register": "landmark-photos-additions.csv",
+   "scope": "site",
    "url": "https://commons.wikimedia.org/wiki/File:AmericanAirlines_Arena,_Miami,_Southeast_view_20160709_1.jpg",
+   "verifiedDate": "2026-12-11",
    "view": "side",
+   "viewBasis": "estimated",
    "year": 2016
   },
   {
@@ -5441,10 +5708,13 @@
    "landmark": "mangos",
    "licence": "CC BY-SA 3.0",
    "licenceUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+   "metadataBasis": "published",
    "quality": "doubtful",
    "register": "venue-photo-additions.csv",
+   "scope": "interior",
    "url": "https://commons.wikimedia.org/wiki/File:Mango%27s_Tropical_Caf%C3%A9,_Miami,_Florida,_USA.jpg",
    "view": "detail",
+   "viewBasis": "estimated",
    "year": 2007
   },
   {
@@ -5458,10 +5728,14 @@
    "landmark": "mangos",
    "licence": "CC BY-SA 3.0",
    "licenceUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+   "metadataBasis": "published",
    "quality": "good",
    "register": "landmark-photos-additions.csv",
+   "scope": "interior",
    "url": "https://commons.wikimedia.org/wiki/File:Mango's_Tropical_Caf%C3%A9,_Miami,_Florida,_USA.jpg",
+   "verifiedDate": "2026-12-11",
    "view": "detail",
+   "viewBasis": "estimated",
    "year": 2007
   },
   {
@@ -5475,10 +5749,14 @@
    "landmark": "mangos",
    "licence": "CC BY-SA 2.0",
    "licenceUrl": "https://creativecommons.org/licenses/by-sa/2.0/",
+   "metadataBasis": "published",
    "quality": "good",
    "register": "venue-photo-additions.csv",
+   "scope": "interior",
    "url": "https://www.flickr.com/photos/eschipul/2618721067/",
+   "verifiedDate": "2026-12-11",
    "view": "detail",
+   "viewBasis": "estimated",
    "year": 2008
   },
   {
@@ -5492,10 +5770,14 @@
    "landmark": "mangos",
    "licence": "CC BY 2.0",
    "licenceUrl": "https://creativecommons.org/licenses/by/2.0/",
+   "metadataBasis": "published",
    "quality": "doubtful",
    "register": "nightlife-exterior-photo-additions.csv",
+   "scope": "site",
    "url": "https://www.flickr.com/photos/southbeachcars/52885081895/",
+   "verifiedDate": "2026-12-11",
    "view": "detail",
+   "viewBasis": "estimated",
    "year": 2023
   },
   {
@@ -5510,10 +5792,14 @@
    "landmark": "mangos",
    "licence": "CC BY 2.0",
    "licenceUrl": "https://creativecommons.org/licenses/by/2.0/",
+   "metadataBasis": "published",
    "quality": "doubtful",
    "register": "landmark-photos-additions.csv",
+   "scope": "interior",
    "url": "https://www.flickr.com/photos/stignygaard/460083213/",
+   "verifiedDate": "2026-12-11",
    "view": "detail",
+   "viewBasis": "estimated",
    "year": 2007
   },
   {
@@ -5527,10 +5813,14 @@
    "landmark": "mangos",
    "licence": "CC BY 2.0",
    "licenceUrl": "https://creativecommons.org/licenses/by/2.0/",
+   "metadataBasis": "published",
    "quality": "good",
    "register": "nightlife-exterior-photo-additions.csv",
+   "scope": "site",
    "url": "https://www.flickr.com/photos/stignygaard/460286645/",
+   "verifiedDate": "2026-12-11",
    "view": "front",
+   "viewBasis": "estimated",
    "year": 2007
   },
   {
@@ -5572,10 +5862,14 @@
    "landmark": "maurice-a-ferre-park",
    "licence": "CC BY 3.0",
    "licenceUrl": "https://creativecommons.org/licenses/by/3.0",
+   "metadataBasis": "published",
    "quality": "doubtful",
    "register": "landmark-photos-additions.csv",
+   "scope": "site",
    "url": "https://commons.wikimedia.org/wiki/File:Museum_Park_20120502_(cropped).JPG",
+   "verifiedDate": "2026-12-11",
    "view": "construction",
+   "viewBasis": "estimated",
    "year": 2012
   },
   {
@@ -5587,10 +5881,14 @@
    "landmark": "maurice-a-ferre-park",
    "licence": "CC0 1.0",
    "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "metadataBasis": "published",
    "quality": "good",
    "register": "landmark-photos-additions.csv",
+   "scope": "site",
    "url": "https://www.flickr.com/photos/wbayercom/46561832935/",
+   "verifiedDate": "2026-12-11",
    "view": "front",
+   "viewBasis": "estimated",
    "year": 2019
   },
   {
@@ -5602,10 +5900,14 @@
    "landmark": "maurice-a-ferre-park",
    "licence": "CC BY 2.0",
    "licenceUrl": "https://creativecommons.org/licenses/by/2.0/",
+   "metadataBasis": "published",
    "quality": "good",
    "register": "landmark-photos-additions.csv",
+   "scope": "site",
    "url": "https://www.flickr.com/photos/southbeachcars/27184990859/",
+   "verifiedDate": "2026-12-11",
    "view": "side",
+   "viewBasis": "estimated",
    "year": 2017
   },
   {
@@ -5647,10 +5949,14 @@
    "landmark": "miami-beach-botanical-garden",
    "licence": "Public domain",
    "licenceUrl": "https://commons.wikimedia.org/wiki/Template:PD-self",
+   "metadataBasis": "published",
    "quality": "good",
    "register": "landmark-photos-additions.csv",
+   "scope": "site",
    "url": "https://commons.wikimedia.org/wiki/File:Miami_Beach_Botanical_Garden_-_IMG_8009.JPG",
+   "verifiedDate": "2026-12-11",
    "view": "detail",
+   "viewBasis": "estimated",
    "year": 2010
   },
   {
@@ -5658,17 +5964,20 @@
    "author": "Daderot",
    "confidence": "med",
    "flags": [
-    "interior-only",
     "old-photo"
    ],
    "kind": "photo",
    "landmark": "miami-beach-botanical-garden",
    "licence": "Public domain",
    "licenceUrl": "https://commons.wikimedia.org/wiki/Template:PD-self",
+   "metadataBasis": "published",
    "quality": "doubtful",
    "register": "landmark-photos-additions.csv",
+   "scope": "site",
    "url": "https://commons.wikimedia.org/wiki/File:Miami_Beach_Botanical_Garden_-_IMG_8010.JPG",
+   "verifiedDate": "2026-12-11",
    "view": "side",
+   "viewBasis": "estimated",
    "year": 2010
   },
   {
@@ -5680,10 +5989,14 @@
    "landmark": "miami-beach-botanical-garden",
    "licence": "CC BY-SA 3.0",
    "licenceUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+   "metadataBasis": "published",
    "quality": "good",
    "register": "landmark-photos-additions.csv",
+   "scope": "site",
    "url": "https://commons.wikimedia.org/wiki/File:Pond_at_MBBG.JPG",
+   "verifiedDate": "2026-12-11",
    "view": "side",
+   "viewBasis": "estimated",
    "year": 2012
   },
   {
@@ -5723,10 +6036,16 @@
    "landmark": "miami-beach-city-hall",
    "licence": "CC BY-SA 4.0",
    "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+   "metadataBasis": "published",
+   "people": "blurred or too distant to identify",
    "quality": "good",
    "register": "landmark-photos-additions.csv",
+   "scope": "site",
    "url": "https://www.mapillary.com/app/?pKey=1368371936873689&focus=photo&x=0.6218499284179488&y=0.4289649448987827&zoom=0",
+   "use": "reference-only",
+   "verifiedDate": "2026-12-11",
    "view": "front-panorama",
+   "viewBasis": "estimated",
    "year": 2015
   },
   {
@@ -5766,10 +6085,14 @@
    "landmark": "miami-beach-convention-center",
    "licence": "CC BY-SA 4.0",
    "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+   "metadataBasis": "published",
    "quality": "good",
    "register": "landmark-photos-additions.csv",
+   "scope": "site",
    "url": "https://commons.wikimedia.org/wiki/File:Miami_Beach_Convention_Center_back_corner.jpg",
+   "verifiedDate": "2026-12-11",
    "view": "corner",
+   "viewBasis": "estimated",
    "year": 2019
   },
   {
@@ -5781,10 +6104,14 @@
    "landmark": "miami-beach-convention-center",
    "licence": "CC BY-SA 4.0",
    "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+   "metadataBasis": "published",
    "quality": "good",
    "register": "landmark-photos-additions.csv",
+   "scope": "site",
    "url": "https://commons.wikimedia.org/wiki/File:Miami_Beach_Convention_Center_main_entrance.jpg",
+   "verifiedDate": "2026-12-11",
    "view": "front",
+   "viewBasis": "estimated",
    "year": 2019
   },
   {
@@ -5796,10 +6123,14 @@
    "landmark": "miami-beach-convention-center",
    "licence": "CC BY-SA 4.0",
    "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+   "metadataBasis": "published",
    "quality": "good",
    "register": "landmark-photos-additions.csv",
+   "scope": "site",
    "url": "https://commons.wikimedia.org/wiki/File:MBCC_WP2.jpg",
+   "verifiedDate": "2026-12-11",
    "view": "side",
+   "viewBasis": "estimated",
    "year": 2019
   },
   {
@@ -5839,10 +6170,14 @@
    "landmark": "miami-beach-police-hq",
    "licence": "CC BY 2.0",
    "licenceUrl": "https://creativecommons.org/licenses/by/2.0/",
+   "metadataBasis": "published",
    "quality": "good",
    "register": "landmark-photos-additions.csv",
+   "scope": "site",
    "url": "https://www.flickr.com/photos/edgarzunigajr/23484642685",
+   "verifiedDate": "2026-12-11",
    "view": "corner",
+   "viewBasis": "estimated",
    "year": 2015
   },
   {
@@ -5856,10 +6191,14 @@
    "landmark": "miami-beach-police-hq",
    "licence": "CC BY-SA 3.0",
    "licenceUrl": "http://creativecommons.org/licenses/by-sa/3.0/",
+   "metadataBasis": "published",
    "quality": "good",
    "register": "landmark-photos-additions.csv",
+   "scope": "site",
    "url": "https://commons.wikimedia.org/wiki/File:Miami_Beach_Police_headquarters.jpg",
+   "verifiedDate": "2026-12-11",
    "view": "front",
+   "viewBasis": "estimated",
    "year": 2008
   },
   {
@@ -5871,27 +6210,35 @@
    "landmark": "miami-beach-police-hq",
    "licence": "CC BY 2.0",
    "licenceUrl": "https://creativecommons.org/licenses/by/2.0/",
+   "metadataBasis": "published",
    "quality": "good",
    "register": "landmark-photos-additions.csv",
+   "scope": "site",
    "url": "https://www.flickr.com/photos/chrigro/39677197515",
+   "verifiedDate": "2026-12-11",
    "view": "night",
+   "viewBasis": "estimated",
    "year": 2014
   },
   {
    "attribution": "Microsoft StreetSide via Mapillary, image 937854506946911, CC BY-SA 4.0.",
    "author": "microsoft (Microsoft StreetSide)",
    "confidence": "high",
-   "flags": [
-    "distant"
-   ],
+   "flags": [],
    "kind": "photo",
    "landmark": "miami-beach-police-hq",
    "licence": "CC BY-SA 4.0",
    "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
-   "quality": "doubtful",
+   "metadataBasis": "published",
+   "people": "none in view; distant or blurred elsewhere",
+   "quality": "good",
    "register": "landmark-photos-additions.csv",
+   "scope": "site",
    "url": "https://www.mapillary.com/app/?pKey=937854506946911&focus=photo&x=0.2464&y=0.435&zoom=0",
+   "use": "reference-only",
+   "verifiedDate": "2026-12-11",
    "view": "south-side-perpendicular",
+   "viewBasis": "estimated",
    "year": 2015
   },
   {
@@ -5931,10 +6278,14 @@
    "landmark": "miami-dade-county-courthouse",
    "licence": "CC BY-SA 3.0",
    "licenceUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+   "metadataBasis": "published",
    "quality": "good",
    "register": "landmark-photos-additions.csv",
+   "scope": "site",
    "url": "https://commons.wikimedia.org/wiki/File:Southwest_side_of_the_Dade_County_Courthouse_in_March_2011.jpg",
+   "verifiedDate": "2026-12-11",
    "view": "corner",
+   "viewBasis": "estimated",
    "year": 2011
   },
   {
@@ -5948,10 +6299,14 @@
    "landmark": "miami-dade-county-courthouse",
    "licence": "CC BY 2.0",
    "licenceUrl": "https://creativecommons.org/licenses/by/2.0",
+   "metadataBasis": "published",
    "quality": "doubtful",
    "register": "landmark-photos-additions.csv",
+   "scope": "site",
    "url": "https://commons.wikimedia.org/wiki/File:Dade_County_Courthouse.jpg",
+   "verifiedDate": "2026-12-11",
    "view": "front",
+   "viewBasis": "estimated",
    "year": 2008
   },
   {
@@ -5991,10 +6346,14 @@
    "landmark": "new-world-center",
    "licence": "CC BY-SA 3.0",
    "licenceUrl": "https://creativecommons.org/licenses/by-sa/3.0/",
+   "metadataBasis": "published",
    "quality": "good",
    "register": "landmark-photos-additions.csv",
+   "scope": "site",
    "url": "https://commons.wikimedia.org/wiki/File:Miami_New_World_Center.jpg",
+   "verifiedDate": "2026-12-11",
    "view": "front",
+   "viewBasis": "estimated",
    "year": 2014
   },
   {
@@ -6006,10 +6365,14 @@
    "landmark": "new-world-center",
    "licence": "CC BY-SA 3.0",
    "licenceUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+   "metadataBasis": "published",
    "quality": "good",
    "register": "landmark-photos-additions.csv",
+   "scope": "site",
    "url": "https://commons.wikimedia.org/wiki/File:New_World_Center_main_entrance_and_lobby.jpg",
+   "verifiedDate": "2026-12-11",
    "view": "front",
+   "viewBasis": "estimated",
    "year": 2011
   },
   {
@@ -6021,10 +6384,14 @@
    "landmark": "new-world-center",
    "licence": "CC BY-SA 3.0",
    "licenceUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+   "metadataBasis": "published",
    "quality": "good",
    "register": "landmark-photos-additions.csv",
+   "scope": "site",
    "url": "https://commons.wikimedia.org/wiki/File:New_World_Center_wallcast_with_Johannes_Moser_playing.jpg",
+   "verifiedDate": "2026-12-11",
    "view": "night",
+   "viewBasis": "estimated",
    "year": 2011
   },
   {
@@ -6064,10 +6431,14 @@
    "landmark": "news-cafe",
    "licence": "CC BY 2.0",
    "licenceUrl": "https://creativecommons.org/licenses/by/2.0/",
+   "metadataBasis": "published",
    "quality": "good",
    "register": "landmark-photos-additions.csv",
+   "scope": "site",
    "url": "https://www.flickr.com/photos/southbeachcars/6787151470/",
+   "verifiedDate": "2026-12-11",
    "view": "corner",
+   "viewBasis": "estimated",
    "year": 2012
   },
   {
@@ -6079,10 +6450,14 @@
    "landmark": "news-cafe",
    "licence": "CC BY 2.0",
    "licenceUrl": "https://creativecommons.org/licenses/by/2.0",
+   "metadataBasis": "published",
    "quality": "good",
    "register": "landmark-photos-additions.csv",
+   "scope": "site",
    "url": "https://commons.wikimedia.org/wiki/File:News_Cafe,_Ocean_Drive,_South_Beach,_Miami,_October_2024.jpg",
+   "verifiedDate": "2026-12-11",
    "view": "front",
+   "viewBasis": "estimated",
    "year": 2024
   },
   {
@@ -6096,10 +6471,14 @@
    "landmark": "news-cafe",
    "licence": "CC BY 2.0",
    "licenceUrl": "https://creativecommons.org/licenses/by/2.0/",
+   "metadataBasis": "published",
    "quality": "doubtful",
    "register": "landmark-photos-additions.csv",
+   "scope": "site",
    "url": "https://www.flickr.com/photos/kyletaylor/1398616716/",
+   "verifiedDate": "2026-12-11",
    "view": "night",
+   "viewBasis": "estimated",
    "year": 2007
   },
   {
@@ -6142,10 +6521,14 @@
    "landmark": "old-city-hall",
    "licence": "Public domain",
    "licenceUrl": "https://commons.wikimedia.org/wiki/Template:PD-US-no_notice",
+   "metadataBasis": "published",
    "quality": "doubtful",
    "register": "landmark-photos-additions.csv",
+   "scope": "site",
    "url": "https://commons.wikimedia.org/wiki/File:Miami_Beach_-_Aerial_view,_City_Hall_in_foreground.jpg",
+   "verifiedDate": "2026-12-11",
    "view": "aerial",
+   "viewBasis": "estimated",
    "year": 1944
   },
   {
@@ -6157,10 +6540,14 @@
    "landmark": "old-city-hall",
    "licence": "CC BY-SA 3.0",
    "licenceUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+   "metadataBasis": "published",
    "quality": "good",
    "register": "landmark-photos-additions.csv",
+   "scope": "site",
    "url": "https://commons.wikimedia.org/wiki/File:Miami_Beach_FL_Arch_Dist_city_hall02.jpg",
+   "verifiedDate": "2026-12-11",
    "view": "corner",
+   "viewBasis": "estimated",
    "year": 2011
   },
   {
@@ -6172,10 +6559,14 @@
    "landmark": "old-city-hall",
    "licence": "CC BY-SA 4.0",
    "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+   "metadataBasis": "published",
    "quality": "good",
    "register": "landmark-photos-additions.csv",
+   "scope": "site",
    "url": "https://commons.wikimedia.org/wiki/File:Miami_Beach_-_South_Beach_buildings_-_Old_City_Hall.jpg",
+   "verifiedDate": "2026-12-11",
    "view": "front",
+   "viewBasis": "estimated",
    "year": 2017
   },
   {
@@ -6215,10 +6606,14 @@
    "landmark": "olympia-theater",
    "licence": "CC BY-SA 3.0",
    "licenceUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+   "metadataBasis": "published",
    "quality": "good",
    "register": "landmark-photos-additions.csv",
+   "scope": "site",
    "url": "https://commons.wikimedia.org/wiki/File:Miami_FL_Downtown_HD_Olympia_Theater_tall_pano01.jpg",
+   "verifiedDate": "2026-12-11",
    "view": "corner",
+   "viewBasis": "estimated",
    "year": 2011
   },
   {
@@ -6230,10 +6625,14 @@
    "landmark": "olympia-theater",
    "licence": "CC BY-SA 4.0",
    "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+   "metadataBasis": "published",
    "quality": "good",
    "register": "landmark-photos-additions.csv",
+   "scope": "site",
    "url": "https://commons.wikimedia.org/wiki/File:Olympia_Theatre_(Miami,_Florida)_1.jpg",
+   "verifiedDate": "2026-12-11",
    "view": "corner",
+   "viewBasis": "estimated",
    "year": 2018
   },
   {
@@ -6245,10 +6644,14 @@
    "landmark": "olympia-theater",
    "licence": "CC BY 2.0",
    "licenceUrl": "https://creativecommons.org/licenses/by/2.0",
+   "metadataBasis": "published",
    "quality": "good",
    "register": "landmark-photos-additions.csv",
+   "scope": "site",
    "url": "https://commons.wikimedia.org/wiki/File:Olympia_Theater_Ticket_Booth_Downtown_Miami_-_Flickr_-_Phillip_Pessar.jpg",
+   "verifiedDate": "2026-12-11",
    "view": "detail",
+   "viewBasis": "estimated",
    "year": 2018
   },
   {
@@ -6260,10 +6663,14 @@
    "landmark": "olympia-theater",
    "licence": "CC BY 2.0",
    "licenceUrl": "https://creativecommons.org/licenses/by/2.0",
+   "metadataBasis": "published",
    "quality": "good",
    "register": "landmark-photos-additions.csv",
+   "scope": "site",
    "url": "https://commons.wikimedia.org/wiki/File:Olympia_Theatre_Miami_exterior_2016.jpg",
+   "verifiedDate": "2026-12-11",
    "view": "front",
+   "viewBasis": "estimated",
    "year": 2016
   },
   {
@@ -6305,10 +6712,14 @@
    "landmark": "palace",
    "licence": "CC BY 2.0",
    "licenceUrl": "https://creativecommons.org/licenses/by/2.0/",
+   "metadataBasis": "published",
    "quality": "doubtful",
    "register": "nightlife-exterior-photo-additions.csv",
+   "scope": "site",
    "url": "https://www.flickr.com/photos/southbeachcars/48930916728/",
+   "verifiedDate": "2026-12-11",
    "view": "front",
+   "viewBasis": "estimated",
    "year": 2019
   },
   {
@@ -6348,10 +6759,14 @@
    "landmark": "perez-art-museum",
    "licence": "CC BY 2.0",
    "licenceUrl": "https://creativecommons.org/licenses/by/2.0",
+   "metadataBasis": "published",
    "quality": "good",
    "register": "landmark-photos-additions.csv",
+   "scope": "site",
    "url": "https://commons.wikimedia.org/wiki/File:Perez_museum,_Miami,_Florida,_Usa_(51015332721).jpg",
+   "verifiedDate": "2026-12-11",
    "view": "detail",
+   "viewBasis": "estimated",
    "year": 2015
   },
   {
@@ -6363,10 +6778,14 @@
    "landmark": "perez-art-museum",
    "licence": "CC BY-SA 3.0",
    "licenceUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+   "metadataBasis": "published",
    "quality": "good",
    "register": "landmark-photos-additions.csv",
+   "scope": "site",
    "url": "https://commons.wikimedia.org/wiki/File:Perez_Art_Museum_Miami.jpg",
+   "verifiedDate": "2026-12-11",
    "view": "front",
+   "viewBasis": "estimated",
    "year": 2014
   },
   {
@@ -6378,10 +6797,16 @@
    "landmark": "perez-art-museum",
    "licence": "CC BY-SA 2.0",
    "licenceUrl": "https://creativecommons.org/licenses/by-sa/2.0/",
+   "metadataBasis": "published",
+   "people": "foreground visitors",
    "quality": "good",
    "register": "landmark-photos-additions.csv",
+   "scope": "site",
    "url": "https://commons.wikimedia.org/wiki/File:PAMM_MRD_20.jpg",
+   "use": "link-only",
+   "verifiedDate": "2026-12-11",
    "view": "night-bayside-stair",
+   "viewBasis": "estimated",
    "year": 2015
   },
   {
@@ -6393,10 +6818,14 @@
    "landmark": "perez-art-museum",
    "licence": "CC BY 2.0",
    "licenceUrl": "https://creativecommons.org/licenses/by/2.0",
+   "metadataBasis": "published",
    "quality": "good",
    "register": "landmark-photos-additions.csv",
+   "scope": "site",
    "url": "https://commons.wikimedia.org/wiki/File:Perez_Museum,_Miami,_Florida,_USA_(51015423222).jpg",
+   "verifiedDate": "2026-12-11",
    "view": "side",
+   "viewBasis": "estimated",
    "year": 2015
   },
   {
@@ -6436,10 +6865,14 @@
    "landmark": "soundscape-park",
    "licence": "CC BY-SA 3.0",
    "licenceUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+   "metadataBasis": "published",
    "quality": "good",
    "register": "landmark-photos-additions.csv",
+   "scope": "site",
    "url": "https://commons.wikimedia.org/wiki/File:New_World_Center_and_park.jpg",
+   "verifiedDate": "2026-12-11",
    "view": "front",
+   "viewBasis": "estimated",
    "year": 2011
   },
   {
@@ -6451,10 +6884,14 @@
    "landmark": "soundscape-park",
    "licence": "CC BY-SA 3.0",
    "licenceUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+   "metadataBasis": "published",
    "quality": "good",
    "register": "landmark-photos-additions.csv",
+   "scope": "site",
    "url": "https://commons.wikimedia.org/wiki/File:New_World_Center_people_watching_wallcast.jpg",
+   "verifiedDate": "2026-12-11",
    "view": "night",
+   "viewBasis": "estimated",
    "year": 2011
   }
  ],
@@ -7533,8 +7970,7 @@
    ],
    "gaps": [
     "as-built fin schedule and ordinary east glass-to-tip depth unverified",
-    "outline reaches north of the playable boundary: scope decision is the build ticket's",
-    "no podium height (blank in the facade row)"
+    "uncut north outline belongs to MI15 after the south build"
    ],
    "landmarks": [
     "miami-beach-convention-center"
@@ -7552,8 +7988,7 @@
     "photos"
    ],
    "gaps": [
-    "curtain-wall sill elevations and secondary grid",
-    "no podium height"
+    "curtain-wall sill elevations and secondary grid"
    ],
    "landmarks": [
     "new-world-center",
@@ -7567,24 +8002,54 @@
    "fields": [
     "facades",
     "footprints",
-    "siteFeatures (hand, pool, colonnade, pond)",
-    "siteControls (visible roof ends)",
     "photos (City Hall ground-level entrance panorama, 2015)"
    ],
    "gaps": [
-    "memorial education center profile",
-    "end-column positions and column spacing",
-    "garden pond banks and depth"
+    "only one open-licence view of the current City Hall, no eligible side or night view"
    ],
    "landmarks": [
     "miami-beach-city-hall",
-    "old-city-hall",
-    "holocaust-memorial",
-    "miami-beach-botanical-garden"
+    "old-city-hall"
    ],
    "status": "partial",
    "ticket": 1434,
-   "title": "City Hall, Holocaust Memorial, Botanical Garden"
+   "title": "City Hall and Old City Hall"
+  },
+  {
+   "fields": [
+    "facades",
+    "footprints",
+    "siteFeatures (hand, pool, colonnade, tunnel)",
+    "siteControls (visible roof ends)",
+    "photos"
+   ],
+   "gaps": [
+    "memorial education center profile",
+    "end-column positions and column spacing"
+   ],
+   "landmarks": [
+    "holocaust-memorial"
+   ],
+   "status": "partial",
+   "ticket": 1592,
+   "title": "Holocaust Memorial"
+  },
+  {
+   "fields": [
+    "facades",
+    "footprints",
+    "siteFeatures (pond, bridge, paths)",
+    "photos"
+   ],
+   "gaps": [
+    "garden pond banks and depth"
+   ],
+   "landmarks": [
+    "miami-beach-botanical-garden"
+   ],
+   "status": "partial",
+   "ticket": 1593,
+   "title": "Botanical Garden"
   },
   {
    "fields": [
@@ -7673,7 +8138,7 @@
     "photos (PAMM night stair is link-only due to foreground visitors)"
    ],
    "gaps": [
-    "pavilion-to-part mapping open",
+    "exact pavilion divisions unverified",
     "eligible people-free night views of both museums",
     "individual hanger positions"
    ],
@@ -7769,7 +8234,7 @@
     "photos"
    ],
    "gaps": [
-    "no current ground-level photo of 1052 Ocean",
+    "only a 2019 terrace in the civic register, see the separate 2026 street views in facades/palace.json",
     "built canopy depth open"
    ],
    "landmarks": [

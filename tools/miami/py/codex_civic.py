@@ -75,16 +75,20 @@ TICKETS = [
      "fields": ["facades", "footprints (uncut OSM outline, outside buildings.json: ships its own)", "finControls",
                 "canopyControls", "projectionControls (west lobby drawing maximum and one east entry cantilever)", "siteFeatures"],
      "gaps": ["as-built fin schedule and ordinary east glass-to-tip depth unverified",
-              "outline reaches north of the playable boundary: scope decision is the build ticket's",
-              "no podium height (blank in the facade row)"]},
+              "uncut north outline belongs to MI15 after the south build"]},
     {"ticket": 1433, "title": "New World Center and SoundScape", "landmarks": ["new-world-center", "soundscape-park"],
      "status": "ready", "fields": ["facades", "footprints", "siteFeatures (projection wall, lawn)", "floorIntervals", "photos"],
-     "gaps": ["curtain-wall sill elevations and secondary grid", "no podium height"]},
-    {"ticket": 1434, "title": "City Hall, Holocaust Memorial, Botanical Garden",
-     "landmarks": ["miami-beach-city-hall", "old-city-hall", "holocaust-memorial", "miami-beach-botanical-garden"],
-     "status": "partial", "fields": ["facades", "footprints", "siteFeatures (hand, pool, colonnade, pond)",
-              "siteControls (visible roof ends)", "photos (City Hall ground-level entrance panorama, 2015)"],
-     "gaps": ["memorial education center profile", "end-column positions and column spacing", "garden pond banks and depth"]},
+     "gaps": ["curtain-wall sill elevations and secondary grid"]},
+    {"ticket": 1434, "title": "City Hall and Old City Hall", "landmarks": ["miami-beach-city-hall", "old-city-hall"],
+     "status": "partial", "fields": ["facades", "footprints", "photos (City Hall ground-level entrance panorama, 2015)"],
+     "gaps": ["only one open-licence view of the current City Hall, no eligible side or night view"]},
+    {"ticket": 1592, "title": "Holocaust Memorial", "landmarks": ["holocaust-memorial"],
+     "status": "partial", "fields": ["facades", "footprints", "siteFeatures (hand, pool, colonnade, tunnel)",
+                                    "siteControls (visible roof ends)", "photos"],
+     "gaps": ["memorial education center profile", "end-column positions and column spacing"]},
+    {"ticket": 1593, "title": "Botanical Garden", "landmarks": ["miami-beach-botanical-garden"],
+     "status": "partial", "fields": ["facades", "footprints", "siteFeatures (pond, bridge, paths)", "photos"],
+     "gaps": ["garden pond banks and depth"]},
     {"ticket": 1435, "title": "1111 Lincoln Road", "landmarks": ["1111-lincoln-road"], "status": "ready",
      "fields": ["facades", "footprints (main garage plus the low auxiliary outer)", "deckElevations", "floorIntervals", "siteFeatures",
                 "photos"],
@@ -107,7 +111,7 @@ TICKETS = [
      "status": "partial", "fields": ["facades", "footprints (shared shell, parts, extra OSM roofs)", "siteFeatures "
                                       "(hanging gardens, canopy, Gulf Stream cone)", "siteControls (estimated tank and oculus centers)",
                                       "photos (PAMM night stair is link-only due to foreground visitors)"],
-     "gaps": ["pavilion-to-part mapping open", "eligible people-free night views of both museums", "individual hanger positions"]},
+     "gaps": ["exact pavilion divisions unverified", "eligible people-free night views of both museums", "individual hanger positions"]},
     {"ticket": 1476, "title": "Bayside Marketplace and marina", "landmarks": ["bayside-marketplace"], "status": "ready",
      "fields": ["facades", "footprints (two halls, point pavilion, basin, pier)", "siteFeatures", "photos"],
      "gaps": ["the Hard Rock Cafe point closed 2026-08-19: successor and guitar sign unverified", "slip layout"]},
@@ -126,7 +130,8 @@ TICKETS = [
      "gaps": ["no current licensed exterior photo", "dance-floor geometry estimated from the 2024 filing"]},
     {"ticket": 1250, "title": "Palace", "landmarks": ["palace"], "status": "partial",
      "fields": ["facades (5.49 m street frontage)", "footprints (19.96 m combined roof)", "venueLayouts", "photos"],
-     "gaps": ["no current ground-level photo of 1052 Ocean", "built canopy depth open"]},
+     "gaps": ["only a 2019 terrace in the civic register, see the separate 2026 street views in facades/palace.json",
+              "built canopy depth open"]},
     {"ticket": 1332, "title": "Landmark table", "landmarks": [], "status": "ready",
      "fields": ["landmarks (20 new rows with buildingId, measuredRoofM, features, visualRequirements, photos)"], "gaps": []},
     {"ticket": 1334, "title": "Nightlife interiors", "landmarks": [], "status": "partial",
@@ -162,10 +167,23 @@ EXISTING = {"mangos", "palace"}
 # Landmark with no facade row but a footprint (the packet's "footprint only" instruction).
 FOOTPRINT_ONLY = {"miami-beach-post-office": ("Miami Beach Main Post Office", "1300 Washington Avenue", "south-beach")}
 
+# Preserve the shared table's original civic sequence across ticket reassignments.
+# A clean landmarks.py build reads this list from civic.json without access to the preceding build.
+CIVIC_ORDER = (
+    "miami-beach-post-office", "news-cafe", "miami-beach-police-hq", "miami-beach-convention-center",
+    "new-world-center", "soundscape-park", "holocaust-memorial", "miami-beach-botanical-garden",
+    "miami-beach-city-hall", "old-city-hall", "1111-lincoln-road", "kaseya-center", "frost-science",
+    "maurice-a-ferre-park", "perez-art-museum", "bayside-marketplace", "alfred-i-dupont-building",
+    "miami-dade-county-courthouse", "olympia-theater", "adrienne-arsht-center",
+)
+
 # Facade columns whose value is owned by a *_source_url column: the value goes when every one of its URLs is a county's.
 VALUE_OF_SOURCE = {
-    "floors_source_url": ["floors"], "floor_to_floor_source_url": ["floor_to_floor_m"],
-    "podium_height_source_url": ["podium_height_m"], "ground_floor_source_url": ["ground_floor_use"],
+    "floors_source_url": ["floors"],
+    "floor_to_floor_source_url": ["floor_to_floor_m", "floor_to_floor_min_m", "floor_to_floor_max_m",
+                                  "floor_to_floor_uncertainty_m", "floor_to_floor_notes"],
+    "podium_height_source_url": ["podium_height_m", "podium_height_uncertainty_m", "podium_height_notes"],
+    "ground_floor_source_url": ["ground_floor_use"],
     "status_source_url": ["observed_2026_status"], "roof_reference_source_url": ["roof_reference_m"],
     "visual_source_url": ["setbacks", "window_pattern", "glass_tint", "main_colours_hex", "signature_features"],
 }
@@ -329,7 +347,8 @@ def footprints(r: Reader, buildings: dict, rej: Rejects) -> list[dict]:
     out = []
     for ft in gj["features"]:
         p = ft["properties"]
-        ring = [world(x, z) for x, z in ft["geometry"]["coordinates"][0][:-1]]
+        # Compare full precision before rounding the deviation or serialising a standalone outline.
+        ring = [frame.placed_pair(x, z) for x, z in ft["geometry"]["coordinates"][0][:-1]]
         if signed_area(ring) > 0:
             ring.reverse()   # tests expect the buildings.json winding (negative area on x east, z south)
         bid = p.get("footprint_id")
@@ -350,10 +369,16 @@ def footprints(r: Reader, buildings: dict, rej: Rejects) -> list[dict]:
         if rec["buildingId"] is None and p["osm_way"] in by_osm:
             rec["buildingId"] = by_osm[p["osm_way"]]["id"]
         match = by_id.get(rec["buildingId"]) if rec["buildingId"] else None
+        if bid and not match:
+            raise ValueError(f"Missing civic footprint {bid} for {rec['osm']}")
         if match:
+            if match["osm"] != rec["osm"]:
+                raise ValueError(f"{bid}: expected {rec['osm']}, got {match['osm']}")
             a = LinearRing(ring)
             b = LinearRing(match["outline"])
             dev = max(max(b.distance(Point(v)) for v in ring), max(a.distance(Point(v)) for v in match["outline"]))
+            if dev > DEV_LIMIT_M:
+                raise ValueError(f"{bid}: {dev:.6f} m from {rec['osm']}, limit {DEV_LIMIT_M} m")
             rec["deviationM"] = round(dev, 3)
             rec["inBuildings"] = True
             if match.get("roofM") is not None and rec["roofM"] is not None:
@@ -361,7 +386,7 @@ def footprints(r: Reader, buildings: dict, rej: Rejects) -> list[dict]:
         else:
             rec["buildingId"] = None
             rec["inBuildings"] = False
-            rec["outline"] = ring   # OSM outline from the packet, outside buildings.json
+            rec["outline"] = [[round(x, 2), round(z, 2)] for x, z in ring]
         out.append({k: v for k, v in rec.items() if v is not None and v != ""})
     out.sort(key=lambda f: (f["landmark"], f["osm"], f.get("buildingId", "")))
     return out
@@ -378,7 +403,7 @@ def centroid(ring):
 # ---- photos --------------------------------------------------------------------------------------------------------
 PHOTO_FLAGS = [
     (r"predate", "predates-current-design"), (r"postcard", "historic-postcard"), (r"branding", "old-branding"),
-    (r"\bdistant\b", "distant"), (r"historical (interior|bar)|interior details", "interior-only"),
+    (r"historical (interior(?! garden)|bar)|interior details", "interior-only"),
     (r"unverified", "partly-unverified"), (r"early concept|published rendering", "rendering"),
 ]
 
@@ -406,7 +431,14 @@ def photos(r: Reader, rej: Rejects) -> list[dict]:
                 rej.counts["photosDuplicate"] += 1
                 continue
             note = f"{row.get('notes', '')} {row.get('verified_note', '')}"
-            flags = sorted({f for pat, f in PHOTO_FLAGS if re.search(pat, note, re.I)})
+            flags = [f for pat, f in PHOTO_FLAGS if re.search(pat, note, re.I)]
+            # The 7a verification notes describe distant pedestrians, not a distant building.
+            if re.search(r"\bdistant\b", row.get("notes", ""), re.I):
+                flags.append("distant")
+            # 5a includes the oculus and two historical stage/bar studies in the landmark register.
+            # A walk inside a garden still shows the outdoor site.
+            interior = logical.startswith("interiors/") or re.search(
+                r"interior architecture reference|interior detail only|licensed historical interior", note, re.I)
             year = int(row["year_taken"]) if (row.get("year_taken") or "").isdigit() else None
             if year is None:
                 flags.append("no-year")
@@ -419,7 +451,12 @@ def photos(r: Reader, rej: Rejects) -> list[dict]:
                         "year": year, "licence": row["licence"].strip(), "licenceUrl": row["licence_url"],
                         "author": row["artist"], "attribution": row["attribution_text"],
                         "confidence": row["confidence"], "quality": quality, "flags": sorted(set(flags)),
-                        "register": logical.split("/")[-1]}
+                        "register": logical.split("/")[-1], "scope": "interior" if interior else "site"}
+            # Carry the research restrictions alongside the link. Never copy signed image URLs.
+            for field, source in (("use", "use"), ("people", "people"), ("viewBasis", "view_basis"),
+                                  ("metadataBasis", "metadata_basis"), ("verifiedDate", "verified_date")):
+                if row.get(source):
+                    out[key][field] = row[source]
     # NOAA orthophoto crops and the published rendering: references, flagged not-a-photo.
     for row in r.rows("photos/landmark-ortho-references.csv"):
         out[(row["landmark_id"], row["tile_url"])] = {
@@ -447,15 +484,16 @@ def photos(r: Reader, rej: Rejects) -> list[dict]:
 
 
 # ---- facades -------------------------------------------------------------------------------------------------------
-def measure(row: dict, col: str, extra=()):
-    v = num(row.get(col))
-    if v is None:
+def measure(row: dict, field: str) -> dict | None:
+    """6a distinguishes unequal rises, unknown slab spacing and sites without a podium."""
+    rec = {"basis": row.get(field + "_basis"), "notes": row.get(field + "_notes")}
+    for name, suffix in (("m", "_m"), ("uncertaintyM", "_uncertainty_m"), ("minM", "_min_m"), ("maxM", "_max_m")):
+        value = num(row.get(field + suffix))
+        if value is not None:
+            rec[name] = value
+    if rec["basis"] not in ("not_applicable", "unknown") and not any(k in rec for k in ("m", "minM", "maxM")):
         return None
-    rec = {"m": v, "basis": row.get(col.replace("_m", "") + "_basis") or None}
-    for name, c in extra:
-        if num(row.get(c)) is not None:
-            rec[name] = num(row.get(c))
-    return {k: x for k, x in rec.items() if x is not None}
+    return {k: v for k, v in rec.items() if v is not None and v != ""}
 
 
 def facades(r: Reader, rej: Rejects) -> tuple[list[dict], dict[str, dict]]:
@@ -473,25 +511,34 @@ def facades(r: Reader, rej: Rejects) -> tuple[list[dict], dict[str, dict]]:
         rec = {
             "id": lid, "name": row["name"], "address": row["address"], "district": row["district"],
             "identityBasis": row["identity_basis"], "confidence": row["confidence"],
-            "floors": int(row["floors"]) if row["floors"].isdigit() else None, "floorsBasis": row["floors_basis"] or None,
-            "floorToFloor": measure(row, "floor_to_floor_m", [("uncertaintyM", "floor_to_floor_uncertainty_m"),
-                                                              ("minM", "floor_to_floor_min_m"), ("maxM", "floor_to_floor_max_m")]),
-            "podium": measure(row, "podium_height_m", [("uncertaintyM", "podium_height_uncertainty_m")]),
+            "floors": int(row["floors"]) if row["floors"].isdigit() else None,
+            "floorsBasis": row["floors_basis"] if row["floors"].isdigit() else None,
+            "floorToFloor": measure(row, "floor_to_floor"),
+            "podium": measure(row, "podium_height"),
             "setbacks": row["setbacks"] or None, "windowPattern": row["window_pattern"] or None,
             "glassTint": row["glass_tint"] or None,
             "colours": [c for c in row["main_colours_hex"].split() if c.startswith("#")],
             "signatureFeatures": row["signature_features"] or None, "visualBasis": row["visual_basis"] or None,
             "groundFloorUse": row["ground_floor_use"] or None,
-            "status2026": status, "appearanceProposal": row["game_appearance_proposal"] or None,
+            "groundFloorBasis": row["ground_floor_basis"] if row["ground_floor_use"] else None,
+            "status2026": status, "statusBasis": row["status_basis"] if row["observed_2026_status"] else None,
+            "appearanceProposal": row["game_appearance_proposal"] or None,
+            "appearanceBasis": row["appearance_basis"] if row["game_appearance_proposal"] else None,
             "roofReference": ({"m": num(row["roof_reference_m"]), "type": row["roof_reference_type"],
                                "basis": row["roof_reference_basis"]} if num(row["roof_reference_m"]) is not None else None),
             "notes": row["notes"] or None, "sources": srcs,
         }
-        for k in ("floorToFloor", "podium"):
-            if rec[k] is None:
-                rec[k] = None
-        if rec["podium"] is None:
-            rec["gaps"] = ["podium height blank in the research"]
+        # Both 6a pitches quote a rejected floor count in prose. Retain only independently sourced scope.
+        if row0["floors"] and not row["floors"] and rec["floorToFloor"]:
+            rec["floorToFloor"].pop("notes", None)
+            if lid == "miami-dade-county-courthouse":
+                rec["floorToFloor"]["notes"] = "Gross tower pitch including base and crown. Courtroom intervals unresolved."
+            elif lid == "old-city-hall":
+                rec["floorToFloor"]["notes"] = "Tower only. The taller street floor and crown floors vary."
+        gaps = [label for k, label in (("floorToFloor", "occupied floor intervals"), ("podium", "podium height"))
+                if not rec[k] or rec[k].get("basis") == "unknown"]
+        if gaps:
+            rec["gaps"] = gaps
         if lid == "news-cafe" and "sb-w380861924" in nc:
             n = nc["sb-w380861924"]
             rec["openedYear"] = int(n["year"])
@@ -729,7 +776,8 @@ def landmark_rows(fac: list[dict], raw: dict, fps: list[dict], sites: list[dict]
             site = [x["outline"] for x in by_fp.get(e["key"], []) if x.get("outline")]
             e["outlineSite"] = centroid(site[0]) if site else None   # world centroid, outside buildings.json
         e["siteSource"] = "osm-pending"
-    rows.sort(key=lambda e: (e["ticket"] or 0, e["key"]))
+    order = {key: i for i, key in enumerate(CIVIC_ORDER)}
+    rows.sort(key=lambda e: (order.get(e["key"], len(order)), e["key"]))
     return rows
 
 
@@ -767,6 +815,10 @@ def build(local: Path | None = None) -> dict:
     rhythm = facade_rhythm(r, rej)
     layouts = venue_layouts(r, rej)
     phs = photos(r, rej)
+    # The 6a photo_count includes restricted links and misses 7a. Keep historical context separate from eligibility.
+    site_counts = Counter(p["landmark"] for p in phs if p.get("scope") == "site" and p["quality"] != "not-a-photo")
+    for facade in fac:
+        facade["sitePhotoCount"] = site_counts[facade["id"]]
     rows = landmark_rows(fac, raw, fps, sites, phs, r, rej)
     notes = height_notes(r, rej)
     # per-landmark photo coverage
@@ -877,16 +929,21 @@ def merge(doc: dict) -> dict:
             # frame.unplace mutates position pairs. Keep the input usable for another merge.
             e["site"], e["siteSource"] = list(src["outlineSite"]), "osm-outline"
         added.append(e)
-    # `landmark` on the main footprint, first claimant wins (build.py's lm_by_fp)
-    for line_no, x in parsed.items():
-        if x.get("landmark") in new_keys:
-            del x["landmark"]
+    # First claimant wins. Keep existing field order: buildings.json bytes are hashed for client compatibility.
     for e in added:
         bid = e["buildingId"]
         if bid and bid not in claimed:
             claimed[bid] = e["key"]
-            parsed[ids[bid]]["landmark"] = e["key"]
     for line_no, x in parsed.items():
+        claimant = claimed.get(x["id"])
+        if x.get("landmark") == claimant:
+            continue
+        if claimant in new_keys:
+            x["landmark"] = claimant
+        elif x.get("landmark") in new_keys:
+            del x["landmark"]
+        else:
+            continue
         last = lines[line_no].endswith(",")
         lines[line_no] = json.dumps(x, ensure_ascii=False, separators=(",", ":")) + ("," if last else "")
     BUILDINGS_FILE.write_text("\n".join(lines), "utf-8")
@@ -913,7 +970,9 @@ def merge(doc: dict) -> dict:
         from name_rules import name_rule
 
         row["nameRule"] = name_rule(row)
-    lm_doc["items"] = items + added
+        # Preserve the full pipeline's row and field order without retaining stale civic fields.
+        previous[row["key"]] = {k: row[k] for k in old if k in row} | row
+    lm_doc["items"] = list(previous.values())
     lm_doc["meta"]["sources"]["civic"] = "Codex lane A civic research (assets/miami/civic.json); OSM outlines, NOAA 2021 LiDAR, venue and architect pages. No county data."
     LANDMARKS_FILE.write_text(json.dumps(lm_doc, indent=1, ensure_ascii=False) + "\n", "utf-8")
     return {"landmarksAdded": len(added), "located": sum(1 for e in added if e["buildingId"])}
@@ -921,28 +980,34 @@ def merge(doc: dict) -> dict:
 
 def write_register(doc: dict) -> None:
     c, rej = doc["meta"]["counts"], doc["meta"]["rejected"]
+    fac = doc["facades"]
+    podiums = sum("m" in f.get("podium", {}) for f in fac)
+    no_podium = sum(f.get("podium", {}).get("basis") == "not_applicable" for f in fac)
+    site_photos = sum(f["sitePhotoCount"] for f in fac)
     L = [OPEN_MARK,
-         "- **Civic landmarks (#1346, `tools/miami/py/codex_civic.py` -> `assets/miami/civic.json`, Codex handoffs 4a and 5a).** "
+         "- **Civic landmarks (#1346, `tools/miami/py/codex_civic.py` -> `assets/miami/civic.json`, Codex handoffs 4a–7a).** "
          f"{c['landmarks']} landmark rows, {c['facades']} facade records, {c['siteFeatures']} site features, "
          f"{c['footprints']} OSM outlines ({c['footprintsInBuildings']} attached to `buildings.json`, largest deviation "
-         f"{c['maxFootprintDeviationM']} m), {c['photoReferences']} photo references ({c['photoQuality']}); no image bytes ship.",
-         "- Civic roofs are our NOAA 2021 LiDAR (class-6 P90 minus class-2 P50) as the research measured them; they equal the "
-         "`buildings.json` roofs. Published heights are not used: no civic site was finished or altered after 2021.",
+         f"{c['maxFootprintDeviationM']} m), {c['photoReferences']} references. No image bytes ship.",
+         "- Footprint roofs use NOAA 2021 LiDAR (class-6 P90 minus class-2 P50). Facade controls may describe a ledge or "
+         "one part of a complex. The Palace street front is 5.49 m under the 19.96 m combined roof. "
+         "See the [site register and remaining gaps](civic-sites.md) for the museum parts and shared outlines.",
          "- **Courthouse crown:** `buildings.json` roof 89.45 m is a stepped-roof tread; the cupola apex 102.4 m (+-0.5 m, LiDAR return "
          "cluster plus the National Register's 336 ft) is `heightNotes` in `civic.json`. A larger overall figure from a county document is "
          "**not shipped** (county-derived); MI10 builds the pyramid from the 87.3-87.6 m ledge to the apex.",
          "- **Police HQ and Old City Hall** stay 15.31 m apart as mapped (open paved approach in the 2023 ortho; a connector, if any, is "
          "unverified): feature `hq-old-city-hall-gap`.",
-         "- **Estimated in the research (not measured):** podium heights are blank for most sites; floor-to-floor values carry their "
-         "own uncertainty; site-feature positions and sizes read from the orthophoto or drawings are estimates (see each row's `basis`, "
-         "`positionUncertaintyM`); the Convention Center fin projection (0.99 m, band 0.89-1.09 m) and east canopy depth (18-23 m) are "
-         "scaled from drawings and the aerial; 1111 Lincoln Road deck elevations are +-0.9 m estimates; the Arsht bridge clearance "
-         "6.1 +-0.6 m is estimated.",
+         f"- **Intervals and bases.** The register has {podiums} scoped base heights and {no_podium} sites without a separate podium. "
+         "New World Center office rises and 1111 Lincoln Road deck intervals vary by level. Occupied floor intervals at Arsht "
+         "remain unknown. Its estimated bridge clearance is 6.1 ± 0.6 m.",
+         "- **Convention Center.** The 0.99 m fin projection is a concept estimate. The 18–23 m east roof transect measures joint "
+         "to rim. The published 11.58 m east cantilever applies to one entry. Ordinary east glass-to-tip depth remains unresolved. "
+         "The 7a west drawing maximum is 11.0 ± 0.5 m.",
          f"- **Rejected under the county rule:** {rej['droppedValues']} values dropped (listed in `civic.json` `meta.rejected`), "
-         f"{rej['strippedSourceUrls']} county URLs stripped, {rej['cutNoteSentences']} note sentences cut.",
-         "- **Photos:** references only. NOAA orthophoto tiles and the one published rendering are flagged `not-a-photo`; rows with "
-         "confidence below high or a stale-design flag are `doubtful`.",
-         "- The generated **Landmarks** table above lists these rows after the next full `build.py` run.",
+         f"{rej['strippedSourceUrls']} county URLs stripped, {rej['cutNoteSentences']} note "
+         f"sentence{'s' if rej['cutNoteSentences'] != 1 else ''} cut.",
+         f"- **Photos.** {site_photos} site references include doubtful and historical views. Counts exclude interiors, NOAA tiles and renderings. "
+         "The Commons subset in `landmarks.json` stays separate. Reuse restrictions and visible people are recorded where supplied.",
          CLOSE_MARK]
     text = DOC_FILE.read_text("utf-8")
     block = "\n".join(L) + "\n"

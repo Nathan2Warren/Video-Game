@@ -11520,7 +11520,7 @@
     "memorial-tunnel",
     "reflecting-pool"
    ],
-   "ticket": 1434,
+   "ticket": 1592,
    "origin": "codex-civic",
    "buildingId": null,
    "locatedBy": null,
@@ -11593,7 +11593,6 @@
      "notes": null,
      "usable": false,
      "flags": [
-      "interior-only",
       "old-photo"
      ],
      "stage": "unknown",
@@ -11635,7 +11634,7 @@
     "japanese-bridge",
     "water-garden-pond"
    ],
-   "ticket": 1434,
+   "ticket": 1593,
    "origin": "codex-civic",
    "buildingId": null,
    "locatedBy": null,
