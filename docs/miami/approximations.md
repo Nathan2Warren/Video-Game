@@ -1122,6 +1122,24 @@ Every building whose height is not measured or published.
 - The generated **Landmarks** table above lists these rows after the next full `build.py` run.
 <!-- codex-civic:end -->
 
+### MacArthur Causeway mainland paths (#2062)
+
+The [2023 NOAA orthophoto](https://coastalimagery.blob.core.windows.net/digitalcoast/MiamiFL_RGBN_2023_9996/579000e2853000n.tif)
+shows two approaches on the high side of the retaining edge, outside the traffic barriers.
+It provides plan evidence only. The bare-earth grid averages the upper walk with the lower bank.
+The heights in [macarthur_paths.py](../../tools/miami/py/macarthur_paths.py) are design estimates
+in NAVD88 millimetres. They follow the two 2 m ribbons in the blockout from their lower footway
+connections to the mainland ends of the mapped bridge ranges in `streets.json`. At the upper
+ends the adjacent carriageway at the same easting supplies the target level. The lateral
+separation and the existing closed barriers remain.
+
+A constrained fit sampled the centre and both edges on the NW–SE ground triangles. It reduced
+crossfall and changes of longitudinal grade while limiting changes to nearby streets and steps.
+It kept the building base and bridge controls fixed.
+The fit includes shoulder samples where the same triangles carry a ramp edge. The ground build
+splits only leaves touching these controls after the road cut, preserving all other lattice
+heights. See the [two approach comparisons and traversal checks](review/2062/README.md).
+
 <!-- codex-sb-landmarks:begin (tools/miami/py/codex_sb_landmarks.py rewrites this block) -->
 ### South Beach landmark additions (#1333, `tools/miami/py/codex_sb_landmarks.py` -> `assets/miami/sb-landmarks.json`)
 

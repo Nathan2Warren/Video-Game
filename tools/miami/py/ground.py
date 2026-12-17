@@ -690,6 +690,36 @@ def grade_walks(target: dict, levels: dict, surface: dict, ceilings: dict):
         target[key][j, i] = y
 
 
+def grade_macarthur_paths(heights, levels, ceilings):
+    """Refine just the leaves incident to the fitted path samples (#2062)."""
+    from macarthur_paths import PATH_ROWS
+
+    added = 0
+    for z, start, *row in PATH_ROWS:
+        for offset, mm in enumerate(row):
+            wx, wz = frame.local_to_world(start + STEP * offset, z)
+            assert wx % STEP == wz % STEP == 0
+            # At a tile boundary the same vertex lives in both tiles.
+            for tx in range((wx - 1) // TILE, wx // TILE + 1):
+                for tz in range((wz - 1) // TILE, wz // TILE + 1):
+                    i, j = (wx - tx * TILE) // STEP, (wz - tz * TILE) // STEP
+                    ceiling = ceilings[tx, tz][j, i]
+                    y = mm / 1000
+                    assert np.isnan(ceiling) or y <= ceiling, (wx, wz, y, ceiling)
+                    heights[tx, tz][j, i] = y
+                    # Split each touching square down to this corner, preserving
+                    # its other samples on their existing planes.
+                    lv = levels[tx, tz]
+                    for r in range(max(0, j - 1), min(N, j + 1)):
+                        for c in range(max(0, i - 1), min(N, i + 1)):
+                            while lv[r, c]:
+                                size = 1 << int(lv[r, c])
+                                a, b = r - r % size, c - c % size
+                                lv[a:a + size, b:b + size] -= 1
+                                added += 3
+    return added
+
+
 def bayfront_plaza(target: dict) -> None:
     """Grade the southwest amphitheatre junction on r10091151 (#2020).
 
@@ -746,6 +776,7 @@ def build():
     grade_walks(target, street, surface0, ceilings)
     bayfront_plaza(target)
     levels, heights, report = simplify(target, keep, ceilings, start=street)
+    report["leaves"] += grade_macarthur_paths(heights, levels, ceilings)
     blob, index = bytearray(), []
     for key in tiles:
         q = np.round(heights[key] / QUANT).astype(np.int64)
@@ -764,7 +795,7 @@ def build():
                   "Value = q * scale metres NAVD88; game y = navd88ToGameY(value) (shared frame.ts) applied by the loader. "
                   "Each tile entry's `leaves` is its quadtree (leaf_bits): the heights are planar on each half of every leaf.",
         "surface": f"The DEM simplified to a crack-free quadtree of planar triangle pairs (simplify), within {TOLERANCE} m of the "
-                   "locally graded DEM (crossing roads, public walks, Brickell Baywalk, Miami River south quay and Bayfront southwest plaza) "
+                   "locally graded DEM (crossing roads, public walks, Brickell Baywalk, MacArthur paths, Miami River south quay and Bayfront southwest plaza) "
                    "at every land sample outside a building "
                    "footprint; read per 4 m cell as two triangles split north-west to "
                    "south-east (shared ground.ts sampleTile), which is this surface exactly.",
