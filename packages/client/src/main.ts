@@ -8934,6 +8934,12 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
  */
 function boot(): void {
   const params = new URLSearchParams(location.search);
+  if (import.meta.env.DEV && params.has('decokit')) {
+    void import('./miami/deco-demo').then(({ showDecoDemo }) => showDecoDemo(params)).catch((error: unknown) => {
+      document.body.textContent = 'Could not load the Deco kit. ' + String(error);
+    });
+    return;
+  }
   // `?offline` only: keep game files on disk and fetch the rest of the world in the background. Every other
   // page removes the worker, so the default game never runs with one.
   const offline = setupOfflineCache();

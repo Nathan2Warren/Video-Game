@@ -2062,6 +2062,10 @@ Every footprint (9,982, the 570 LiDAR traces included) and part (447) gets a kit
 
 The view requests a district within 800 m on Low or 1,200 m on Medium and High of any of its hero owner tiles. The extra 300 m on departure prevents repeated rebuilds at the boundary. These are rendering choices. The existing models, survey heights and collider shapes are unchanged. The shipped Breakwaiter front terrace is its 0.45 m porch. The older audit’s 11.33 m roof wing is absent from this record.
 
+## Deco kit gallery (MI5, #1234)
+
+`?decokit` uses synthetic 8 × 7 m shop fronts for comparison, with illustrative spacing, heights, colours and lighting. These examples have no site or surveyed dimensions. DECO-K9 uses the existing travertine panels tinted warm coral as a keystone substitute. DECO-K10 uses the hero kit's tinted tile for terrazzo. DECO-N5 places its emissive tube under a canopy. The examples live only in the dev client and change no landmark records.
+
 ## Ocean Drive landmarks (MI6, `assets/miami/facades/`)
 
 Each MI6 hotel was rebuilt against Wikimedia Commons photographs (side-by-sides in the project files, `miami-island/MI6/<place>/compare-*.png`; photos are references only, never bundled). Order of authority: the measured footprint and LiDAR roof, then the photos, then the ticket and the handoff-2 research row (which were wrong about several signature features: fins, storey counts, colours sampled from sunset photos). Every departure from the ticket is a row below. Kit changes made with these records: `docs/miami/facades.md`. Since these registers were written, the kit's glass became a dielectric that mirrors the street (it read sky blue), white stucco takes a stronger warm fill in shade, and café umbrellas hang sagging cloth with a scalloped valance (the Deacon's are square, white with an orange valance, from the 2014 photo); rows that blame the kit for those are kept as the record of why.

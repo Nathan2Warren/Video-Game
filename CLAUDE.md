@@ -4,6 +4,7 @@ Browser open-world multiplayer crime sandbox (fictional Miami bay), realistic vi
 
 ## Where to look (open only what applies)
 - Docs map (design, plan, online, destruction, fish, audio, Miami...): `docs/INDEX.md`. Commands, URL flags, deploy, CI detail: `docs/DEV-OPS.md`.
+- Dev only, `?decokit` opens the labelled Miami facade samples. For neon, use `?decokit=signs&quality=low&time=22`.
 - Nested rules: `packages/client`, `packages/server`, `packages/shared`, `packages/shared/src/world/miami`, `tools/assets`, `tools/miami`.
 - Commands: `pnpm typecheck | lint | test`, one file: `pnpm test -- <file>`, `pnpm dev`, `pnpm assets`, `pnpm e2e --trace off`. e2e specs import `test`/`expect` from `e2e/fixtures.ts`.
 - Old reference game: https://github.com/BigOleHealz/crowd-sourced-game (`reference/claude-systems/`). Read for gameplay/sync; don't copy rendering.

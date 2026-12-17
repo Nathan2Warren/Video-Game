@@ -400,21 +400,21 @@ Open owner decisions are listed on epic [#1207] under *Questions for the owner*.
 | DECO-WA13 | Café terraces in front of every Ocean Drive hotel: tables, umbrellas and hostess stands on the pavement. *(§Slice 3 Deco District, Layout)* | visual | [#1449] | Built (#1449, PR awaiting the owner: `ocean-drive-cafes.ts`, `ocean-drive-cafes-view.ts`; `ocean-drive-cafes.test.ts`) |
 | DECO-HB1 | Each iconic building is a hand-written facade record in shared data from its OSM footprint and photos: massing (main block, towers, setbacks, rounded corners), bays storey by storey, each eyebrow/porthole/fin/glass-block/keystone/sign placed, real colours and parody sign text; no hashes, no random styles. *(§Slice 3 Deco District, What hand-built means)* | data | [#1235], [#1236], [#1237], [#1238], [#1240], [#1241], [#1242], [#1243], [#1244], [#1245], [#1246], [#1247], [#1248], [#1249], [#1250], [#1251], [#1252], [#1253], [#1254], [#1255], [#1256], [#1257], [#1258], [#1259], [#1260], [#1261], [#1262], [#1263], [#1264], [#1270], [#1271], [#1272], [#1273], [#1425], [#1426], [#1427], [#1428] | Ticketed |
 | DECO-HB2 | The kit assembles each record from Deco pieces so destruction still cuts the building along its fracture() chunks. *(§Slice 3 Deco District, What hand-built means)* | server | [#1234], [#1235], [#1236], [#1237], [#1238], [#1240], [#1241], [#1242], [#1243], [#1244], [#1245], [#1246], [#1247], [#1248], [#1249], [#1250] | Ticketed |
-| DECO-K1 | Deco kit piece: eyebrow ledge, straight, shown in the kit demo view. *(§Slice 3 Deco District, Deco kit pieces)* | visual | [#1234] | Ticketed |
-| DECO-K2 | Deco kit piece: eyebrow ledge, wraparound, shown in the kit demo view. *(§Slice 3 Deco District, Deco kit pieces)* | visual | [#1234] | Ticketed |
-| DECO-K3 | Deco kit piece: porthole, shown in the kit demo view. *(§Slice 3 Deco District, Deco kit pieces)* | visual | [#1234] | Ticketed |
-| DECO-K4 | Deco kit piece: glass-block panel, shown in the kit demo view. *(§Slice 3 Deco District, Deco kit pieces)* | visual | [#1234] | Ticketed |
-| DECO-K5 | Deco kit piece: rounded-corner wall panels (Streamline curves), shown in the kit demo view. *(§Slice 3 Deco District, Deco kit pieces)* | visual | [#1234] | Ticketed |
-| DECO-K6 | Deco kit piece: ziggurat crown, shown in the kit demo view. *(§Slice 3 Deco District, Deco kit pieces)* | visual | [#1234] | Ticketed |
-| DECO-K7 | Deco kit piece: stepped parapet crown, shown in the kit demo view. *(§Slice 3 Deco District, Deco kit pieces)* | visual | [#1234] | Ticketed |
-| DECO-K8 | Deco kit piece: speed-line bands, shown in the kit demo view. *(§Slice 3 Deco District, Deco kit pieces)* | visual | [#1234] | Ticketed |
-| DECO-K9 | Deco kit piece: keystone cladding, shown in the kit demo view. *(§Slice 3 Deco District, Deco kit pieces)* | visual | [#1234] | Ticketed |
-| DECO-K10 | Deco kit piece: terrazzo porch floor, shown in the kit demo view. *(§Slice 3 Deco District, Deco kit pieces)* | visual | [#1234] | Ticketed |
-| DECO-K11 | Deco kit piece: tubular porch rail, shown in the kit demo view. *(§Slice 3 Deco District, Deco kit pieces)* | visual | [#1234] | Ticketed |
-| DECO-K12 | Deco kit piece: canvas awning, shown in the kit demo view. *(§Slice 3 Deco District, Deco kit pieces)* | visual | [#1234] | Ticketed |
-| DECO-K13 | Deco kit piece: arched loggia (Mediterranean), shown in the kit demo view. *(§Slice 3 Deco District, Deco kit pieces)* | visual | [#1234] | Ticketed |
-| DECO-K14 | Deco kit piece: barrel-tile roof, shown in the kit demo view. *(§Slice 3 Deco District, Deco kit pieces)* | visual | [#1234] | Ticketed |
-| DECO-K15 | Deco kit piece: vertical fin in three variants: plain, stepped, and with a sign face. *(§Slice 3 Deco District, Deco kit pieces)* | visual | [#1234] | Ticketed |
+| DECO-K1 | Deco kit piece: eyebrow ledge, straight, shown in the kit demo view. *(§Slice 3 Deco District, Deco kit pieces)* | visual | [#1234] | Built (`?decokit` gallery) |
+| DECO-K2 | Deco kit piece: eyebrow ledge, wraparound, shown in the kit demo view. *(§Slice 3 Deco District, Deco kit pieces)* | visual | [#1234] | Built (`?decokit` gallery) |
+| DECO-K3 | Deco kit piece: porthole, shown in the kit demo view. *(§Slice 3 Deco District, Deco kit pieces)* | visual | [#1234] | Built (`?decokit` gallery) |
+| DECO-K4 | Deco kit piece: glass-block panel, shown in the kit demo view. *(§Slice 3 Deco District, Deco kit pieces)* | visual | [#1234] | Built (`?decokit` gallery) |
+| DECO-K5 | Deco kit piece: rounded-corner wall panels (Streamline curves), shown in the kit demo view. *(§Slice 3 Deco District, Deco kit pieces)* | visual | [#1234] | Built (`?decokit` gallery) |
+| DECO-K6 | Deco kit piece: ziggurat crown, shown in the kit demo view. *(§Slice 3 Deco District, Deco kit pieces)* | visual | [#1234] | Built (`?decokit` gallery) |
+| DECO-K7 | Deco kit piece: stepped parapet crown, shown in the kit demo view. *(§Slice 3 Deco District, Deco kit pieces)* | visual | [#1234] | Built (`?decokit` gallery) |
+| DECO-K8 | Deco kit piece: speed-line bands, shown in the kit demo view. *(§Slice 3 Deco District, Deco kit pieces)* | visual | [#1234] | Built (`?decokit` gallery) |
+| DECO-K9 | Deco kit piece: keystone cladding, shown in the kit demo view. *(§Slice 3 Deco District, Deco kit pieces)* | visual | [#1234] | Built (`?decokit=walls`, tinted travertine) |
+| DECO-K10 | Deco kit piece: terrazzo porch floor, shown in the kit demo view. *(§Slice 3 Deco District, Deco kit pieces)* | visual | [#1234] | Built (`?decokit` gallery) |
+| DECO-K11 | Deco kit piece: tubular porch rail, shown in the kit demo view. *(§Slice 3 Deco District, Deco kit pieces)* | visual | [#1234] | Built (`?decokit` gallery) |
+| DECO-K12 | Deco kit piece: canvas awning, shown in the kit demo view. *(§Slice 3 Deco District, Deco kit pieces)* | visual | [#1234] | Built (`?decokit` gallery) |
+| DECO-K13 | Deco kit piece: arched loggia (Mediterranean), shown in the kit demo view. *(§Slice 3 Deco District, Deco kit pieces)* | visual | [#1234] | Built (`?decokit` gallery) |
+| DECO-K14 | Deco kit piece: barrel-tile roof, shown in the kit demo view. *(§Slice 3 Deco District, Deco kit pieces)* | visual | [#1234] | Built (`?decokit` gallery) |
+| DECO-K15 | Deco kit piece: vertical fin in three variants: plain, stepped, and with a sign face. *(§Slice 3 Deco District, Deco kit pieces)* | visual | [#1234] | Built (`?decokit` gallery) |
 | DECO-K16 | Shapes the kit can't make well (Versace villa courtyard, Raleigh pool) may be bespoke meshes with solid collision. *(§Slice 3 Deco District, Deco kit pieces)* | visual | [#1251], [#1264] | Ticketed |
 | DECO-K17 | New Deco material sets, existing stucco/glass/concrete first, then CC0 from ambientCG or Poly Haven: terrazzo, keystone (coral stone), painted stucco, glass block, barrel tile, canvas; KTX2 through the pipeline; credited. *(§Slice 3 Deco District, Assets)* | visual | [#1234], [#1558] | Ticketed |
 | DECO-K18 | Props reuse existing assets first (palms, Caffè Lanterna furniture, umbrellas, loungers, street furniture, cars, volleyball set); missing ones (bistro chairs, hostess stands, DJ booth, gym bars, railcar diner) from CC0 then CC BY, each credited. *(§Slice 3 Deco District, Assets)* | visual | [#1271], [#1277], [#1317], [#1324], [#1449], [#1533], [#1558] | #1449 built (Lanterna furniture reused; hostess stands, menu boards and umbrellas code-built, no new asset) |
@@ -424,7 +424,7 @@ Open owner decisions are listed on epic [#1207] under *Questions for the owner*.
 | DECO-N2 | Neon is merged into one mesh per block. *(§Slice 3 Deco District, Neon and night)* | perf | [#1234] | Ticketed |
 | DECO-N3 | A slow flicker uniform on a few old signs. *(§Slice 3 Deco District, Neon and night)* | visual | [#1234], [#1265] | #1265 tests the two historic circuits in `venue-stage.test.ts`. They use the room tick. |
 | DECO-N4 | Medium and High get neon glow from bloom; Low (no bloom) gets an additive halo card per sign. *(§Slice 3 Deco District, Neon and night)* | visual | [#1234] | Ticketed |
-| DECO-N5 | Porch ceilings and terraces glow from emissive cove strips. *(§Slice 3 Deco District, Neon and night)* | visual | [#1234] | Ticketed |
+| DECO-N5 | Porch ceilings and terraces glow from emissive cove strips. *(§Slice 3 Deco District, Neon and night)* | visual | [#1234] | `?decokit=shelter` shows the canopy strip. Production coverage remains separate. |
 | DECO-N6 | The Brooklyner's pool glows from its water shader, as the Strip's pools do. *(§Slice 3 Deco District, Neon and night)* | visual | [#1320] | Ticketed |
 | DECO-N7 | Neon is visible by day as coloured tubes; the district is busy by day (cafés, beach) as well as by night (clubs). *(§Slice 3 Deco District, Neon and night)* | visual | [#1265] | #1265 shows the daytime faces, awnings and reduced tube glow. Street crowds await #1519. |
 | DECO-N8 | Night: a 'Free Roam: Night' choice in the lobby, its rooms held at 22:00; other rooms stay at 14:00. *(§Slice 3 Deco District, Owner decisions 2026-12-10 #1)* | net | [#1553] | Built (#1553) · night rooms hold at 22:00 |

@@ -5,6 +5,7 @@
  * Start the game first (`pnpm assets` once, then `pnpm dev`: server :8787, client :5173), then:
  *
  *   node tools/miami/deco-shots.mjs --key breakwater
+ *   node tools/miami/deco-shots.mjs --kit      # labelled dev gallery, all groups (#1234)
  *   node tools/miami/deco-shots.mjs --order    # MI6 numbered strips (cloud headless only, #1266)
  *   node tools/miami/deco-shots.mjs --key breakwater --view front,aerial --quality low --time 22
  *   node tools/miami/deco-shots.mjs --record path/to/draft.json            # a record not in assets/miami/facades yet
@@ -45,6 +46,12 @@ const args = Object.fromEntries(
   process.argv.slice(2).reduce((acc, a, i, all) => (a.startsWith('--') ? [...acc, [a.slice(2), all[i + 1]?.startsWith('--') || all[i + 1] === undefined ? 'true' : all[i + 1]]] : acc), []),
 );
 const list = (v, d) => (v ?? d).split(',').filter(Boolean);
+
+if (args.kit) {
+  const { captureKit } = await import('./deco-kit-shots.mjs');
+  await captureKit({ args, chromium, list });
+  process.exit(0);
+}
 
 // buildings.json is packet-local (#1644, `"frame": "packet-local"`); the game places it at MIAMI_ORIGIN (frame.ts, one
 // segment). The shots work in world metres, so place the outlines here; --camera stays packet-local, so a camera written
