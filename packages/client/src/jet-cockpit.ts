@@ -5,8 +5,8 @@ import { type AircraftPose, AircraftView } from './aircraft-view';
 import type { InputSampler } from './input';
 import type { MapUi } from './map-ui';
 import type { FlightView } from './hud';
-import { screenOnly, SCREEN_ONLY_LAYER } from './screen-only';
-import { SHADOW_ONLY_LAYER } from './shadow-casters';
+import { screenOnly } from './screen-only';
+import { CockpitMask } from './cockpit-mask';
 import { CockpitDisplay } from './jet-cockpit-display';
 import { cabinGeometry, gripGeometry, PANEL_HEIGHT, PANEL_TILT, PANEL_WIDTH, PANEL_Y, PANEL_Z } from './jet-cockpit-model';
 import { JetControls, SLEEVE_END } from './jet-cockpit-pose';
@@ -30,7 +30,7 @@ export class JetCockpit {
   private readonly eye = new THREE.Vector3();
   private readonly head = new THREE.Euler();
   private readonly inverse = new THREE.Quaternion();
-  private readonly masked = new Map<THREE.Object3D, number>();
+  private readonly mask = new CockpitMask();
   private readonly reduced = matchMedia('(prefers-reduced-motion: reduce)');
   private id = 0;
 
@@ -138,26 +138,17 @@ export class JetCockpit {
 
   /** Keep shadows and reflection layers intact. The close-up body replaces only our own main-view avatar. */
   maskLocal(body: THREE.Object3D | undefined, plane: THREE.Object3D | null): void {
-    const mask = (o: THREE.Object3D) => {
-      if (!(o as THREE.Mesh).isMesh && !(o as THREE.Sprite).isSprite) return;
-      const layers = o.layers;
-      this.masked.set(o, layers.mask);
-      if (layers.isEnabled(0)) layers.enable(SHADOW_ONLY_LAYER);
-      layers.disable(0);
-      layers.disable(SCREEN_ONLY_LAYER);
-    };
-    body?.traverse(mask);
+    body?.traverse(this.mask.hide);
     if (this.reveal.value > 0) plane?.traverse(o => {
       if (o instanceof THREE.Mesh && o.layers.isEnabled(0) && !Array.isArray(o.material) && !o.material.transparent) {
         this.ghosted.set(o, o.material);
         o.material = this.shell;
-      } else mask(o);
+      } else this.mask.hide(o);
     });
   }
 
   restore(): void {
-    for (const [mesh, mask] of this.masked) mesh.layers.mask = mask;
-    this.masked.clear();
+    this.mask.restore();
     for (const [mesh, original] of this.ghosted) mesh.material = original;
     this.ghosted.clear();
   }

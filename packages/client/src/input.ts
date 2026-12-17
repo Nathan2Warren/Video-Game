@@ -205,12 +205,14 @@ export class InputSampler {
 
   private cockpitId = 0;
   private visorDrop = 0;
+  private glanceAngle = 1.15;
   private glance = 0;
   visorBlend = 0;
   private reducedMotion = false;
 
   /** A signed id distinguishes hover from wing flight. A held key must not carry across camera changes. */
-  setCockpit(id: number, reducedMotion: boolean): void {
+  setCockpit(id: number, reducedMotion: boolean, glanceAngle = 1.15): void {
+    this.glanceAngle = glanceAngle;
     this.reducedMotion = reducedMotion;
     if (id === this.cockpitId) return;
     if (this.cockpitId) this.clearCockpitLook();
@@ -462,7 +464,7 @@ export class InputSampler {
   press(code: string, down: boolean): void {
     if (down && !this.keys.has(code)) {
       if (code === 'KeyB' && this.cockpitId) {
-        this.visorDrop = this.inspecting || this.reducedMotion ? 0 : 1.15;
+        this.visorDrop = this.inspecting || this.reducedMotion ? 0 : this.glanceAngle;
       }
       if (code === 'KeyE') {
         // E with the mortar laid picks it up (and doesn't also get into a car beside it).

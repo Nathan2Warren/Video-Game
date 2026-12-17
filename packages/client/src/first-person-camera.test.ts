@@ -85,7 +85,7 @@ describe('first-person vehicle camera', () => {
     }
   });
 
-  it('places the pilot beneath a tilted canopy and leaves dedicated seats and built-in pilots alone', () => {
+  it('places the pilot beneath a tilted canopy and keeps both door guns on their dedicated cameras', () => {
     const id = 12;
     const eye = (model: number, seat: number) => vehicleCameraEye({
       ...empty, id, seat, aircraftPoses: [{ id, model, ...pose, steer: 0, shift: 0, siren: false, health: 250 }],
@@ -101,8 +101,25 @@ describe('first-person vehicle camera', () => {
       expect(local.y).toBeGreaterThan(pilot.hip.y + 0.5);
       expect(local.y).toBeLessThan(AIRCRAFT_ROOF[model]!);
     }
-    for (const seat of [0, 1, 2, 3, 8]) expect(eye(VehicleModel.BlackHawk, seat)).toBeNull();
+    for (const seat of [1, 2, 8]) expect(eye(VehicleModel.BlackHawk, seat)).toBeNull();
     expect(eye(VehicleModel.BlackHawk, 4)).not.toBeNull();
+  });
+
+  it('anchors both Black Hawk eyes and the raised Apache eye in the drawn airframe', () => {
+    const view = new AircraftView(null, new THREE.MeshBasicMaterial());
+    for (const [id, model, seat] of [[11, VehicleModel.BlackHawk, 0], [12, VehicleModel.BlackHawk, 3], [13, VehicleModel.Apache, 0]] as const) {
+      const hip = model === VehicleModel.BlackHawk ? new THREE.Vector3(...seatPoint({ id, model, police: false }, seat).at) : pilotSeat(model)!.hip;
+      const expected = hip.clone().add(new THREE.Vector3(0, 0.68, 0.1));
+      for (const [y, pitch, roll] of [[0, 0, 0], [12, 0.24, -0.4], [1, -0.15, 0.2]] as const) {
+        const air = { ...pose, id, model, y, pitch, roll, steer: 1, shift: 0, siren: false, health: 250 };
+        view.update([air], 1 / 60);
+        const eye = vehicleCameraEye({ ...empty, seat, id, aircraftPoses: [air] }, new THREE.Vector3())!;
+        const local = eye.applyMatrix4(view.matrixOf(id, new THREE.Matrix4())!.invert());
+        expect(local.distanceTo(expected)).toBeLessThan(1e-6);
+        expect(vehicleCameraEye({ ...empty, seat, id, aircraftPoses: [{ ...air, wrecked: true }] }, eye)).toBeNull();
+      }
+    }
+    view.dispose();
   });
 
   it('keeps the cockpit eye fixed in the drawn jet from runway rotation through a steep climb', () => {

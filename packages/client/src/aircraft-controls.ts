@@ -133,6 +133,8 @@ const CSS = `
 .ac-wpn.cockpit{min-width:0;bottom:auto;top:calc(env(safe-area-inset-top) + 174px)}
 .ac-wpn.cockpit div{font-size:10px;padding:3px 6px;gap:6px}
 .ac-hint.cockpit{bottom:auto;top:calc(env(safe-area-inset-top) + 260px);opacity:1;white-space:pre-line;line-height:1.6;text-align:right}
+.ac-wpn.cockpit.heli{top:auto;bottom:calc(env(safe-area-inset-bottom) + 16px)}
+.ac-hint.cockpit.heli{top:auto;bottom:calc(env(safe-area-inset-bottom) + 104px);padding:3px 6px;background:rgba(10,14,12,.5);border-radius:4px}
 }
 @media (pointer:fine) and (max-height:650px){
 .ac-card.cockpit{font-size:12px;line-height:1.25}
@@ -221,7 +223,10 @@ export class AircraftPanel {
       this.card.classList.remove('fade');
       this.card.innerHTML = `<h4>${card.title} · CONTROLS</h4>${card.rows.map(([k, w]) => `<div class="r${k === 'LMB' || k === 'RMB' || k === 'X' ? ' w' : ''}"><b>${k}</b><span>${w}</span></div>`).join('')}<p>${card.note} H hides this.</p>`;
       if (fresh) this.wpn.innerHTML = card.weapons.map((w) => { const badge = weaponBadge(w.key, s.kind, this.touch); return `<div data-k="${w.key}">${badge === w.name ? '' : `<b>${badge}</b>`}${w.name}<i>∞</i></div>`; }).join('');
-      if (this.cockpit) {
+      const heli = this.cockpit && s.kind !== 'f35';
+      if (heli) {
+        this.card.insertAdjacentHTML('beforeend', '<div class="r"><b>Alt / Option</b><span>Hold to look around</span></div><div class="r"><b>B</b><span>Hold to look down</span></div>');
+      } else if (this.cockpit) {
         this.card.insertAdjacentHTML('beforeend', '<div class="r"><b>B</b><span>Hold to see through the jet</span></div>');
         if (s.hover) this.card.insertAdjacentHTML('beforeend', '<div class="r"><b>Alt / Option</b><span>Hold to look around</span></div>');
       }
@@ -229,7 +234,9 @@ export class AircraftPanel {
       this.card.classList.toggle('on', !this.cockpit || this.pinned);
       this.wpn.classList.toggle('cockpit', this.cockpit);
       this.hint.classList.toggle('cockpit', this.cockpit);
-      this.hint.textContent = this.cockpit ? 'ALT  LOOK   ·   B  VISOR\nH  CONTROLS' : 'H  CONTROLS';
+      this.wpn.classList.toggle('heli', heli);
+      this.hint.classList.toggle('heli', heli);
+      this.hint.textContent = heli ? 'ALT  LOOK   ·   B  PANEL\nH  CONTROLS' : this.cockpit ? 'ALT  LOOK   ·   B  VISOR\nH  CONTROLS' : 'H  CONTROLS';
       this.wpn.classList.add('on');
       this.hint.style.display = 'block';
       this.wpnKey = '';

@@ -1,7 +1,7 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { expect, test, type BrowserContext, type Page } from './fixtures';
 
-// Two players spawn beside the flight line's Black Hawk (helipad 1, nose east): the first one in takes the controls,
+// Two players spawn beside the flight line's Black Hawk (southern helipad, nose west): the first one in takes the controls,
 // the second a door gun; then number keys move them round the seats, and both clients agree on who sits where.
 const PORT = 8825;
 const SERVER = `http://127.0.0.1:${PORT}`;
@@ -27,13 +27,16 @@ interface GameDebug {
   remotes: Remote[];
   driving: number;
   seats: SeatRow[] | null;
+  camera: { x: number; y: number; z: number };
+  aircraft: { id: number; x: number; y: number; z: number; yaw: number }[];
   press(code: string, down: boolean): void;
 }
 
 const game = <T>(page: Page, fn: (g: GameDebug) => T) => page.evaluate(`(${fn.toString()})(window.__game)`) as Promise<T>;
 
 async function join(page: Page): Promise<void> {
-  await page.goto(`http://127.0.0.1:5173/?play&quality=low&server=${encodeURIComponent(SERVER)}`);
+  await page.addInitScript(() => localStorage.setItem('first-person', 'on'));
+  await page.goto(`${test.info().project.use.baseURL ?? 'http://127.0.0.1:5173'}/?play&quality=low&server=${encodeURIComponent(SERVER)}`);
   await expect.poll(() => page.evaluate(() => (window as unknown as { __game?: GameDebug }).__game?.snapshots ?? 0), { timeout: 60_000 }).toBeGreaterThan(2);
 }
 
@@ -87,18 +90,40 @@ test('Black Hawk: first in flies, second takes a door gun, and number keys move 
   const seats = (pilot: number, at: Record<number, number>) => Array.from({ length: 8 }, (_, s) => (s === 0 ? pilot : at[s] ?? 0));
   await both(seats(idA, { [gunner]: idB }));
 
+  // With the aircraft level on the pad, project the real camera onto its right and forward axes.
+  const eye = (p: Page) => game(p, g => {
+    const air = g.aircraft.find(v => v.id === g.self?.vehicle);
+    if (!air) return null;
+    const dx = g.camera.x - air.x, dz = g.camera.z - air.z;
+    const c = Math.cos(air.yaw), s = Math.sin(air.yaw);
+    return [dx * c - dz * s, g.camera.y - air.y, -dx * s - dz * c].map(x => Math.round(x * 100));
+  });
+  const pilot = [55, 193, 490];
+  const copilot = [-55, 193, 490];
+  const toggle = (p: Page) => p.locator('[data-setting="first-person"]').evaluate((el: HTMLElement) => el.click());
+  await expect.poll(() => eye(a)).toEqual(pilot);
+  await expect(b.locator('.ac-hint')).not.toHaveClass(/cockpit/);
+
   // B presses 1: the pilot's seat is taken, nothing happens. Then 4: the co-pilot's chair.
   await tap(b, 'Digit1');
   await b.waitForTimeout(1_500);
   expect(await game(b, (g) => g.self?.seat)).toBe(gunner);
   await tap(b, 'Digit4');
   await both(seats(idA, { 3: idB }));
+  await expect.poll(() => eye(b)).toEqual(copilot);
+  await toggle(b);
+  await expect.poll(async () => (await eye(b))?.[2]).toBeLessThan(0);
+  await expect.poll(() => eye(a)).toEqual(pilot);
+  await toggle(b);
+  await expect.poll(() => eye(b)).toEqual(copilot);
 
   // A moves back to the right door gun (3), and B climbs forward into the pilot's seat (1).
   await tap(a, 'Digit3');
   await both(seats(0, { 2: idA, 3: idB }));
   await tap(b, 'Digit1');
   await both(seats(idB, { 2: idA }));
+  await expect.poll(() => eye(b)).toEqual(pilot);
+  await expect(a.locator('.ac-hint')).not.toHaveClass(/cockpit/);
   expect(await game(b, (g) => g.driving)).toBe(hawk);
   expect(await game(b, (g) => g.self?.seat ?? 0)).toBe(0);
   expect(errors).toEqual([]);

@@ -1,9 +1,9 @@
 import * as THREE from 'three/webgpu';
-import { firstPersonOffset, cabinHead, doorGun, DRIVE_BY_EYE_LIFT, DRIVE_BY_ROOF_CLEAR, isBoat, isDestroyer, isSub, SEATED_HEAD, seatCount, type VehicleSnapshot } from '@game/shared';
+import { BLACK_HAWK_COPILOT, VehicleModel, firstPersonOffset, cabinHead, doorGun, DRIVE_BY_EYE_LIFT, DRIVE_BY_ROOF_CLEAR, isBoat, isDestroyer, isSub, SEATED_HEAD, seatCount, type VehicleSnapshot } from '@game/shared';
 import { AircraftView, type AircraftPose } from './aircraft-view';
 import type { CarFleet, CarPose } from './car-fleet';
 import { cabinFor, styleIndexFor } from './car-styles';
-import { AIRCRAFT_ROOF, aircraftSeatShown, BLACK_HAWK_CABIN_ROOF, boatRoof, boatSeat, cabinSeat, pilotSeat, type Seat, seatedScale, SeatKind } from './vehicle-seat';
+import { AIRCRAFT_ROOF, BLACK_HAWK_CABIN_ROOF, boatRoof, boatSeat, cabinSeat, pilotSeat, type Seat, seatedScale, SeatKind } from './vehicle-seat';
 
 /**
  * Start at the smoothed stance height so running never bobs the view. The crouch and crawl
@@ -46,6 +46,10 @@ function seatEye(s: Seat, roof: number, out: THREE.Vector3): void {
   out.y = Math.min(out.y + 0.04, roof - DRIVE_BY_ROOF_CLEAR);
 }
 
+export function helicopterCockpitSeat(model: number | undefined, seat: number): boolean {
+  return model === VehicleModel.BlackHawk ? seat === 0 || seat === BLACK_HAWK_COPILOT : model === VehicleModel.Apache && seat === 0;
+}
+
 /** World eye from this frame's interpolated pose. Null leaves the existing view in charge. */
 export function vehicleCameraEye(frame: VehicleCameraFrame, out: THREE.Vector3): THREE.Vector3 | null {
   const { id, seat, fleets } = frame;
@@ -75,9 +79,13 @@ export function vehicleCameraEye(frame: VehicleCameraFrame, out: THREE.Vector3):
   }
 
   const air = frame.aircraftPoses.find((a) => a.id === id);
-  if (!air || air.wrecked || seat >= seatCount(air) || !aircraftSeatShown(air.model, seat) || doorGun(air, seat)) return null;
-  const place = seat ? cabinSeat(air.model, seat) : pilotSeat(air.model);
-  if (!place) return null;
-  seatEye(place, seat ? BLACK_HAWK_CABIN_ROOF : AIRCRAFT_ROOF[air.model!] ?? Infinity, out);
+  if (!air || air.wrecked || seat >= seatCount(air) || doorGun(air, seat)) return null;
+  // The Black Hawk's two front seats have shared hip points even though the exterior has built-in pilots.
+  if (air.model === VehicleModel.BlackHawk) seatEye(cabinSeat(air.model, seat), BLACK_HAWK_CABIN_ROOF, out);
+  else {
+    const place = pilotSeat(air.model);
+    if (!place) return null;
+    seatEye(place, AIRCRAFT_ROOF[air.model!] ?? Infinity, out);
+  }
   return AircraftView.modelPoint(air, out.x, out.y, out.z, out);
 }
