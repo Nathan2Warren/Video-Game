@@ -7,6 +7,7 @@ import { pedStyle, type PedSetting, type PedStyle } from '../ped-style';
 import type { QualityProfile } from '../quality';
 import { ViewShadowTest } from '../shadow-casters';
 import type { CrowdLoop } from './crowd-format';
+import type { OceanDriveLife } from './ocean-drive-life';
 import { CrowdMesh } from './crowd-mesh';
 
 /** New arrivals use the nominal radius. Subsequent transitions have a 2m dead band. */
@@ -56,6 +57,9 @@ interface Person {
 /** Owned and released by the lazy Miami view, including in-flight loads. A Miami
  * visit with no actual candidates pays no GPU or download cost for the batch. */
 export class MiamiCrowd {
+  life: OceanDriveLife | null = null;
+  lifeEnabled = true;
+  private showLife = false;
   private controller?: AbortController;
   private batch?: CrowdMesh;
   private readonly slots = new Map<string, number>();
@@ -97,18 +101,22 @@ export class MiamiCrowd {
     }
   }
 
-  begin(camera: THREE.Camera, parent: THREE.Group, ids: Set<number>, nearby: readonly { p: PedSnapshot }[]): boolean {
+  begin(camera: THREE.Camera, parent: THREE.Group, ids: Set<number>, nearby: readonly { p: PedSnapshot }[], range: number, seconds: number): boolean {
     this.ids.length = this.used = 0;
     if (this.batch) {
       this.batch.mesh.visible = false;
       this.batch.mesh.count = 0;
     }
     for (const id of this.people.keys()) if (!ids.has(id)) this.people.delete(id);
-    if (!this.url || !ids.size || !inMiamiExtent(camera.position)) return false;
-    if (!this.controller && nearby.some(({ p }) => inMiamiExtent(p) && (p.look < PED_CAST.length || LUCERO_BODIES[p.look - LUCERO_LOOK]))) {
+    this.showLife = false;
+    this.life?.props.clear();
+    if (!this.url || !inMiamiExtent(camera.position)) return false;
+    this.frustum.setCamera(camera);
+    this.showLife = !this.count && this.lifeEnabled && !!this.life?.prepare(camera.position, this.frustum, range, seconds);
+    if (!this.showLife && !ids.size) return false;
+    if (!this.controller && (this.showLife || nearby.some(({ p }) => inMiamiExtent(p) && (p.look < PED_CAST.length || LUCERO_BODIES[p.look - LUCERO_LOOK])))) {
       void this.load(parent);
     }
-    this.frustum.setCamera(camera);
     return true;
   }
 
@@ -176,7 +184,11 @@ export class MiamiCrowd {
     this.ids.push(p.id);
   }
 
-  finish(camera: THREE.Vector3, range: number): void { this.batch?.finish(camera, range); }
+  finish(camera: THREE.Vector3, range: number, seconds: number): void {
+    if (!this.batch) return;
+    if (this.showLife) this.life?.draw(this.batch, this.slots, this.profile.crowd.limit - this.used, seconds);
+    this.batch.finish(camera, range);
+  }
 
   dispose(): void {
     this.controller?.abort();

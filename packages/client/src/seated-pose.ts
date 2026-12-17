@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
-import { solveElbow } from './weapons';
+import { aimBone, solveElbow, turnBone } from './limb-ik';
+export { aimBone, turnBone } from './limb-ik';
 
 /**
  * A driving pose for a Rocketbox body, built once from its bind pose by turning bones toward
@@ -56,35 +57,7 @@ export function defaultFit(hip: THREE.Vector3): DriverFit {
   };
 }
 
-const tmp = {
-  s: new THREE.Vector3(),
-  v0: new THREE.Vector3(),
-  v1: new THREE.Vector3(),
-  q: new THREE.Quaternion(),
-  pq: new THREE.Quaternion(),
-  wq: new THREE.Quaternion(),
-};
-
-/** Turns `bone` so the direction from it to `childPos` points at `goal` instead (all world space). */
-export function aimBone(bone: THREE.Object3D, childPos: THREE.Vector3, goal: THREE.Vector3): void {
-  bone.getWorldPosition(tmp.s);
-  tmp.v0.subVectors(childPos, tmp.s).normalize();
-  tmp.v1.subVectors(goal, tmp.s).normalize();
-  tmp.q.setFromUnitVectors(tmp.v0, tmp.v1);
-  bone.getWorldQuaternion(tmp.wq).premultiply(tmp.q);
-  bone.parent!.getWorldQuaternion(tmp.pq);
-  bone.quaternion.copy(tmp.pq.invert().multiply(tmp.wq));
-  bone.updateMatrixWorld(true);
-}
-
-/** Rotates `bone` by `angle` about a world axis, keeping its position. */
-export function turnBone(bone: THREE.Object3D, axis: THREE.Vector3, angle: number): void {
-  tmp.q.setFromAxisAngle(axis, angle);
-  bone.getWorldQuaternion(tmp.wq).premultiply(tmp.q);
-  bone.parent!.getWorldQuaternion(tmp.pq);
-  bone.quaternion.copy(tmp.pq.invert().multiply(tmp.wq));
-  bone.updateMatrixWorld(true);
-}
+const orientation = new THREE.Quaternion();
 
 /**
  * Turns a bone by `angle` about `axis` (world) over the clip's pose, for a pose held frame after frame. The mixer only
@@ -206,7 +179,7 @@ export const MAX_LEAN = 0.15;
 /** The body's own left-to-right axis in the world (the axis a seated body reclines about), wherever its car has turned it. */
 function sideAxis(model: THREE.Object3D): THREE.Vector3 {
   model.updateWorldMatrix(true, false);
-  return new THREE.Vector3(1, 0, 0).applyQuaternion(model.getWorldQuaternion(tmp.pq)).normalize();
+  return new THREE.Vector3(1, 0, 0).applyQuaternion(model.getWorldQuaternion(orientation)).normalize();
 }
 
 /**
@@ -316,7 +289,7 @@ export function slumpTo(model: THREE.Object3D, aim: SlumpAim, k: number): void {
   const { side, lat, fwd } = aim;
   // The body's own axes: it may already sit in a car that has turned (turnBone works in the world).
   const X = sideAxis(model);
-  const Z = new THREE.Vector3(0, 0, 1).applyQuaternion(model.getWorldQuaternion(tmp.pq)).normalize();
+  const Z = new THREE.Vector3(0, 0, 1).applyQuaternion(model.getWorldQuaternion(orientation)).normalize();
   model.updateMatrixWorld(true);
   turnBone(spine, X, -SLUMP_FORWARD * fwd * delta);
   turnBone(spine, Z, side * 0.12 * lat * delta);

@@ -12,6 +12,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { PED_CAST } from '../../../packages/client/src/ped-cast';
 import type { CrowdBatch, CrowdLoop } from '../../../packages/client/src/miami/crowd-format';
 import { LUCERO_BODIES } from '../../../packages/shared/src/world/club-lucero-people';
+import { beachLoops, beachPose, type BeachLoop } from './ocean-drive-poses';
 import { loadBody } from './crowd';
 import { reduceBody } from './crowd-bake';
 import { groundClips, GROUNDED_SETS } from './ground-clips';
@@ -45,6 +46,17 @@ async function bakeRig(body: Object3D, rig: string, matrices: number[], batch: C
   const matrix = new Matrix4();
   // No prone PartyAct yet. Lay the neutral breathing loop on its back, centred at the hips.
   const recumbent = new Matrix4().makeRotationX(-Math.PI / 2).setPosition(0, 0.15, 0.9);
+  function sample(lie: boolean) {
+    body.updateMatrixWorld(true);
+    for (let i = 0; i < batch.joints; i++) {
+      if (i >= bones.length) { matrices.push(...Array(12).fill(0)); continue; }
+      matrix.multiplyMatrices(bones[i]!.matrixWorld, boneInverses[i]!);
+      if (lie) matrix.premultiply(recumbent);
+      const e = matrix.elements;
+      for (let j = 0; j < 3; j++) matrices.push(e[j]!, e[j + 4]!, e[j + 8]!, e[j + 12]!);
+    }
+    batch.frames++;
+  }
   for (const [suffix, rates] of Object.entries(sets)) {
     const id = rig + suffix;
     const doc = await io.read(animation(id));
@@ -58,15 +70,29 @@ async function bakeRig(body: Object3D, rig: string, matrices: number[], batch: C
       loops[name] = { first: batch.frames, duration: clip.duration, count };
       for (let frame = 0; frame <= count; frame++) {
         mixer.setTime((frame % count) * clip.duration / count);
-        body.updateMatrixWorld(true);
-        for (let i = 0; i < batch.joints; i++) {
-          if (i >= bones.length) { matrices.push(...Array(12).fill(0)); continue; }
-          matrix.multiplyMatrices(bones[i]!.matrixWorld, boneInverses[i]!);
-          if (name === 'lie') matrix.premultiply(recumbent);
-          const e = matrix.elements;
-          for (let j = 0; j < 3; j++) matrices.push(e[j]!, e[j + 4]!, e[j + 8]!, e[j + 12]!);
+        sample(name === 'lie');
+      }
+      // Pose against a fixed sample, restoring even unkeyed bones between
+      // frames. A mixer can skip tracks whose value hasn't changed.
+      if (name === 'sit' || name === 'idle') {
+        mixer.setTime(0);
+        const rest = [body, ...bones].map(b => ({ b, p: b.position.clone(), q: b.quaternion.clone() }));
+        const reset = () => {
+          for (const { b, p, q } of rest) { b.position.copy(p); b.quaternion.copy(q); }
+          body.updateMatrixWorld(true);
+        };
+        for (const act of Object.keys(beachLoops) as BeachLoop[]) {
+          if ((act === 'eat') !== (name === 'sit')) continue;
+          const duration = beachLoops[act], count = duration * (act === 'jumpSet' ? 16 : 8);
+          const loop = loops[act] = { first: batch.frames, duration, count } as CrowdLoop;
+          for (let f = 0; f <= count; f++) {
+            reset();
+            const grips = beachPose(body, act, (f % count) / count);
+            if (grips.length) (loop.grips ??= []).push(...grips);
+            sample(false);
+          }
         }
-        batch.frames++;
+        reset();
       }
       action.stop();
     }
@@ -145,7 +171,7 @@ export async function buildCrowdBatches(out: string, cache = join(root, 'crowd-c
   mkdirSync(cache, { recursive: true });
   mkdirSync(join(out, 'crowd'), { recursive: true });
   const key = createHash('sha256').update(JSON.stringify([...cast]));
-  for (const file of ['crowd-batch.ts', 'crowd-bake.ts', 'crowd.ts', 'ground-clips.ts']) key.update(readFileSync(join(import.meta.dirname, file)));
+  for (const file of ['crowd-batch.ts', 'crowd-bake.ts', 'crowd.ts', 'ground-clips.ts', 'ocean-drive-poses.ts', '../../../packages/client/src/limb-ik.ts']) key.update(readFileSync(join(import.meta.dirname, file)));
   for (const model of cast.keys()) key.update(readFileSync(source(model)));
   for (const rig of new Set(cast.values())) for (const suffix of Object.keys(sets)) key.update(readFileSync(animation(rig + suffix)));
   let baked = 0;

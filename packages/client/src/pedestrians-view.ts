@@ -733,7 +733,7 @@ export class PedestrianView {
         return { p, d, score: drawRank(p, d), priority: 0, flexible: false };
       })
       .filter((e) => e.d < this.range);
-    const batch = this.miamiCrowd?.begin(camera, this.group, this.seen, ranked) ? this.miamiCrowd : null;
+    const batch = this.miamiCrowd?.begin(camera, this.group, this.seen, ranked, this.range, this.seconds) ? this.miamiCrowd : null;
     // Reserve every living threat once, whether it gets a rig or the separate distant-infected draw.
     const threats = batch && hasInfected ? peds.filter((p) => distantThreat(p, this.camPos, this.range) && batch.reserve()) : null;
     if (batch) for (const e of ranked) {
@@ -941,7 +941,7 @@ export class PedestrianView {
     }
     for (const bite of this.grabbed.values()) bite.pose(this.views.get(bite.attacker)!.root, this.biteSpray);
     this.marchers?.end();
-    batch?.finish(this.camPos, this.range);
+    batch?.finish(this.camPos, this.range, this.seconds);
     this.drawn = near.length - pending + (batch ? batch.ids.length + (this.distant?.count ?? 0) : 0);
   }
 

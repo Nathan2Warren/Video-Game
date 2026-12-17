@@ -11,6 +11,7 @@ import { StationsView } from './stations-view';
 import { RescueHqView } from './rescue-hq-view';
 import { WEIGHT_MODEL } from './lummus-weights';
 import { LummusView } from './lummus-view';
+import { OceanDriveLife } from './ocean-drive-life';
 import { oceanDrivePalms } from './ocean-drive-palms';
 import { OceanDriveStreetView } from './ocean-drive-street-view';
 import { SouthBeachCafesView } from './espanola-view';
@@ -52,6 +53,12 @@ export const plan: DistrictPlan = {
     d.track(d.cafes.ready);
     d.group.add(d.cafes.group);
     yield;
+    if (d.options.crowd) {
+      d.life = new OceanDriveLife(d.options.field, d.options.trees.profile.crowd.limit, d.options.impacts?.street);
+      d.options.crowd.life = d.life;
+      d.group.add(d.life.props.group);
+      yield;
+    }
     d.lincoln = new LincolnView();
     d.group.add(d.lincoln.group);
     yield* d.lincoln.build(d);

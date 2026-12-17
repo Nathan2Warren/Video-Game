@@ -1,6 +1,8 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { float } from 'three/tsl';
+import { solveElbow } from './limb-ik';
+export { solveElbow } from './limb-ik';
 import { framesDrawn } from './pedestrians-view';
 import type { Hurry } from './deferred-builds';
 import { AIM_HEIGHT, SIGHT_EYE_FORWARD, SIGHT_EYE_LIFT, SIGHT_EYE_RIGHT, TICK_DT, Weapon, WEAPONS } from '@game/shared';
@@ -571,21 +573,6 @@ export function settleShoulder(rest: (THREE.Vector3 & { seen?: boolean }) | unde
     rest.seen = true;
   } else if (body === 'still' || (body === 'moving' && !rest.seen && drift)) rest.lerp(shoulder, 1 - Math.exp(-dt * (body === 'still' ? REST_SETTLE : REST_SETTLE_UNSEEN)));
   return rest;
-}
-
-/** Analytic two-bone IK: the elbow position for a shoulder, a target and bone lengths, bent toward `pole`. Exported for tests. */
-export function solveElbow(shoulder: THREE.Vector3, target: THREE.Vector3, upper: number, lower: number, pole: THREE.Vector3, out = new THREE.Vector3()): { elbow: THREE.Vector3; reach: THREE.Vector3 } {
-  const d = new THREE.Vector3().subVectors(target, shoulder);
-  const len = d.length() || 1e-6;
-  const dir = d.divideScalar(len);
-  const c = Math.min(Math.max(len, Math.abs(upper - lower) + 1e-4), upper + lower - 1e-4);
-  const cosA = THREE.MathUtils.clamp((upper * upper + c * c - lower * lower) / (2 * upper * c), -1, 1);
-  const sinA = Math.sqrt(1 - cosA * cosA);
-  const perp = pole.clone().addScaledVector(dir, -pole.dot(dir));
-  if (perp.lengthSq() < 1e-8) perp.set(0, -1, 0).addScaledVector(dir, dir.y);
-  perp.normalize();
-  out.copy(shoulder).addScaledVector(dir, upper * cosA).addScaledVector(perp, upper * sinA);
-  return { elbow: out, reach: shoulder.clone().addScaledVector(dir, c) };
 }
 
 /** A compact polymer pistol, barrel along -Z, grip below the origin, origin at the bore line over the grip. */

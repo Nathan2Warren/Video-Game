@@ -4,6 +4,8 @@ export interface CrowdLoop {
   first: number;
   count: number;
   duration: number;
+  /** Optional local palm xyz (both hands for the press), including the seam frame. */
+  grips?: number[];
 }
 
 export interface CrowdBatch {

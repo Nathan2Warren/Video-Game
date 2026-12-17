@@ -206,7 +206,7 @@ export class MiamiView {
     provideCoast(); // the same immutable road axes as the prediction world
     // (Its dressing and solid posts stand on the ground once its heights are in: districts wait for groundIn.)
     this.districts = new DistrictStream({ root: this.group, layout, kit: materials, field: this.field, ground,
-      groundIn: this.groundIn, lookup, trees, lampNear, assets, impacts }, trees.profile.miamiDistrict);
+      groundIn: this.groundIn, lookup, trees, lampNear, assets, impacts, crowd: this.crowd }, trees.profile.miamiDistrict);
     this.job = this.build(layout);
     const m = MIAMI_APRON_MARGIN;
     this.apron = apron ? apron(apronCells({ west: MIAMI_SEA.west - m, east: MIAMI_SEA.east + m, north: MIAMI_SEA.north - m, south: MIAMI_CHANNEL.south }, LOW_SEA_BOX)) : null;

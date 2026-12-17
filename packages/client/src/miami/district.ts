@@ -13,6 +13,8 @@ import type { LincolnView } from './lincoln-view';
 import type { BayfrontParkView } from './bayfront-park-view';
 import type { MarinaView } from './marina-view';
 import type { StationsView } from './stations-view';
+import type { MiamiCrowd } from './crowd';
+import type { OceanDriveLife } from './ocean-drive-life';
 import type { LummusView } from './lummus-view';
 import type { OceanDriveStreetView } from './ocean-drive-street-view';
 import type { OceanDriveCafesView } from './ocean-drive-cafes-view';
@@ -34,6 +36,7 @@ export interface DistrictOptions {
   /** Resolves once every ground tile is in: the solid posts wait for it (nothing is made on a tile still waiting). */
   groundIn?: Promise<void>;
   assets: AssetLibrary | null;
+  crowd?: MiamiCrowd | null;
   trees: MiamiTreesOptions;
   lampNear: number;
   lookup: MiamiTableLookup;
@@ -63,6 +66,7 @@ export class District {
   lamps: MiamiLampsView | null = null;
   trees: MiamiTreesView | null = null;
   stations: StationsView | null = null;
+  life: OceanDriveLife | null = null;
   lummus: LummusView | null = null;
   oceanDrive: OceanDriveStreetView | null = null;
   cafes: OceanDriveCafesView | null = null;
@@ -166,6 +170,7 @@ export class District {
     this.rescue?.setNight(value);
     this.lummus?.setNight(value);
     this.cafes?.setNight(value);
+    if (this.life) this.life.night = value;
   }
 
   dispose(): void {
@@ -189,5 +194,9 @@ export class District {
     this.lummus?.dispose();
     this.oceanDrive?.dispose();
     this.cafes?.dispose();
+    if (this.life) {
+      if (this.options.crowd?.life === this.life) this.options.crowd.life = null;
+      this.life.props.dispose();
+    }
   }
 }

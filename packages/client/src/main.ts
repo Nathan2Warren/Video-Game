@@ -8532,6 +8532,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     };
     // Ephue Bank's protesters hold their placards up over their heads (until they cower).
     pedView.miamiCrowd = miamiView?.crowd ?? null;
+    if (pedView.miamiCrowd) pedView.miamiCrowd.lifeEnabled = !holdPeople && !zombieRoom;
     const visiblePeds = holdPeople ? [] : pedView.miamiCrowd?.input(shown, camera, (x, z) => pedFloor(sim.physics, x, z)) ?? shown;
     pedView.update(visiblePeds, camera, frameDt, viewTick, bankDown, (id, look) => (look !== undefined && protesterOf(look) >= 0 ? 'handsUp' : bankAct(id, hostagesDown, managerHanding)));
     zombieHits?.frame(now, !!zombieUi.latest?.joined && !!selfSnap?.health && !killFrame && !photo.active && !droneNow, camera, sim.physics);
