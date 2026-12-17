@@ -2,12 +2,12 @@ import { soundScape } from './soundscape';
 import { trimHeroDraw } from './hero-visibility';
 import type { AssetLibrary } from '../assets';
 import * as THREE from 'three/webgpu';
-import { attribute, color, cos, dot, exp, float, fract, max, mix, normalWorld, positionWorld, reflectVector, smoothstep, texture, uniform, uv, vec2, vec3, vertexColor } from 'three/tsl';
+import { attribute, color, cos, dot, exp, float, fract, max, mix, normalWorld, positionWorld, reflectVector, smoothstep, texture, uniform, uv, varying, vec2, vec3, vertexColor } from 'three/tsl';
 import { legacySignPower } from '@game/shared/miami-venue-fronts';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { checkFacade, placeFacade, placeFootprint, tileCentre, type FacadeShape } from '@game/shared/miami-heroes';
+import { checkFacade, OCEAN_DRIVE_HEROES, placeFacade, placeFootprint, tileCentre, type FacadeShape } from '@game/shared/miami-heroes';
 import { HERO_DISTRICTS } from '@game/shared/miami-hero-records';
-import { DecoBuilder, DECO_EXTRA, DECO_SLOTS, VILLA_SLOTS, FACE_GLOW, PLAIN_ATLAS, SHOP_LIT, type DecoAtlas, type DecoCar, type DecoPalm, type DecoPart, type DecoSignArt, type DecoSlot } from './deco-kit';
+import { DecoBuilder, DECO_EXTRA, DECO_SLOTS, VILLA_SLOTS, FACE_GLOW, WASH_PERCENT, FLOOD_MIN, FLOOD_STOREY_ZERO, FLOOD_STEPS, FLOOD_SHOP, PLAIN_ATLAS, SHOP_LIT, type DecoAtlas, type DecoCar, type DecoPalm, type DecoPart, type DecoSignArt, type DecoSlot } from './deco-kit';
 import { PALM_DISTANT_MODEL, PALM_FAR_MODEL, PALM_MODEL } from '../props';
 import { toFloatGeometry } from '../car-fleet';
 
@@ -48,6 +48,7 @@ export interface DecoModelSource extends Partial<Pick<AssetLibrary, 'material' |
 }
 
 export interface DecoContext {
+  groundField?: import('@game/shared').MiamiGroundField | null;
   roomTick?: () => number;
   kit: DecoKitSource;
   /** The game's models (for the site's palms: the city's own palm). Absent: no palms. */
@@ -87,6 +88,7 @@ export async function loadHeroFootprints(ids: readonly string[]): Promise<Map<st
 /** Detail (frames, rails, furniture, rooftop units) drawn within this far of a hero (m). */
 const DETAIL_RANGE = { low: 150, medium: 300, high: 450 } as const;
 const ATLAS = 1024;
+const OCEAN_DRIVE_KEYS = new Set(OCEAN_DRIVE_HEROES.map((h) => h.key));
 
 /** Atlas items that are not signs: the white patch, the bar, the spot and a blank cell (a dropped sign maps there). */
 const FIXED_ITEMS = 4;
@@ -525,7 +527,6 @@ function stuccoMaterial(base: THREE.Material, night: THREE.UniformNode<'float', 
     const grain = fine.sub(1).mul(1.25).add(1);
     const mottle = coarse.sub(1).mul(0.6).add(1);
     paint = vec3(grain.mul(mottle).clamp(0.55, 1.3));
-    m.colorNode = paint;
     if (src.normalMap) {
       m.normalMap = src.normalMap;
       m.normalScale.set(1.4, 1.4);
@@ -537,11 +538,26 @@ function stuccoMaterial(base: THREE.Material, night: THREE.UniformNode<'float', 
   const facing = float(0.75).sub(normalWorld.y.mul(0.25));
   const bounce = vertexColor().mul(paint).mul(color(0xffdcb0)).mul(max(facing, 0.4)).mul(float(1).sub(night)).mul(STUCCO_BOUNCE);
   const wash = attribute<'vec4'>('wash', 'vec4');
+  // Restore the original 1/255 increments at the vertex, including on streets sharing this material.
+  const code = wash.a.mul(255);
+  const flood = varying(code.greaterThan(FLOOD_MIN - 0.5).select(float(1), float(0)));
+  const strength = varying(code.mul(255 / WASH_PERCENT).round().div(255));
   const h = positionWorld.y.sub(ground).max(0);
   const fade = exp(h.div(-4)).mul(0.65).add(exp(h.div(-14)).mul(0.35));
   const below = float(1).sub(normalWorld.y.mul(0.6));
-  const uplight = vertexColor().mul(paint).mul(wash.rgb).mul(wash.a).mul(fade).mul(below).mul(night).mul(WASH);
-  m.emissiveNode = bounce.add(uplight);
+  const uplight = vertexColor().mul(paint).mul(wash.rgb).mul(strength).mul(fade).mul(below).mul(night).mul(WASH);
+  // Light catches the fascia and the underside of each projecting ledge,
+  // with a dimmer band across the bedroom windows between storeys.
+  const level = code.sub(FLOOD_STOREY_ZERO).div(FLOOD_STEPS);
+  const edge = cos(level.mul(2 * Math.PI)).mul(0.5).add(0.5);
+  const pier = cos(uv().x.mul(1.5)).mul(0.5).add(0.5).pow(3);
+  const ledge = edge.pow(5).mul(1.08).add(0.12).add(pier.mul(0.15));
+  const canopy = float(1).sub(smoothstep(0.0, 0.42, level.abs())).mul(0.9);
+  const spill = wash.rgb.mul(ledge.add(canopy)).mul(below).mul(paint)
+    .mul(vertexColor().mul(0.7).add(0.3)).mul(night);
+  // Reduce the neutral sky fill on floodlit plaster so the coloured wash stays saturated.
+  m.colorNode = paint.mul(float(1).sub(flood.mul(night).mul(0.96)));
+  m.emissiveNode = bounce.add(mix(uplight, spill, flood));
   return m;
 }
 
@@ -570,7 +586,8 @@ function tileMaterial(base: THREE.Material, night: THREE.UniformNode<'float', nu
 function glassMaterial(night: THREE.UniformNode<'float', number>): THREE.MeshStandardNodeMaterial {
   const pane = vertexColor();
   const shop = pane.r.greaterThan(SHOP_LIT - 0.5);
-  const lit = shop.select(pane.r.sub(SHOP_LIT), pane.r);
+  const bright = pane.r.greaterThan(FLOOD_SHOP - 0.5);
+  const lit = shop.select(pane.r.sub(bright.select(float(FLOOD_SHOP), float(SHOP_LIT))), pane.r);
   const bulb = mix(color(0xffb566), color(0xcfe0ff), fract(lit.mul(13.7)).pow(3));
   const up = pane.g.clamp(0, 1);
   const across = pane.b.clamp(0, 1);
@@ -594,7 +611,7 @@ function glassMaterial(night: THREE.UniformNode<'float', number>): THREE.MeshSta
   const people = smoothstep(0.02, 0.08, up).mul(float(1).sub(smoothstep(top.sub(0.03), top, up))).mul(figure.greaterThan(0.4).select(float(0.6), float(0.35)));
   const cafe = back.add(ceilingBand).add(shades).mul(float(1).sub(people)).mul(float(1).sub(across.sub(0.5).abs().mul(0.3)));
   const shopBulb = mix(color(0xff9a48), color(0xffbe78), fract(along.mul(0.071)));
-  const glow = shop.select(shopBulb.mul(cafe).mul(lit.min(1).mul(SHOP_GLOW)), bulb.mul(lit.mul(lit)).mul(room).mul(1.1));
+  const glow = shop.select(shopBulb.mul(cafe).mul(lit.min(1).mul(bright.select(float(3.6), float(SHOP_GLOW)))), bulb.mul(lit.mul(lit)).mul(room).mul(1.1));
   // Glass is a dielectric (4% straight on, a mirror only at a glance): the old 0.2 metalness mirrored the sky into
   // every pane, and the panes read as flat sky-blue paint.
   const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.08, metalness: 0 });
@@ -638,8 +655,10 @@ function neonMaterial(atlas: THREE.Texture, night: THREE.UniformNode<'float', nu
   // off, where the mips blur its thin tubes into the paint); never a panel (alpha PANEL_ALPHA).
   const tube = mix(float(1), smoothstep(0.88, 0.97, art.a), onSign);
   const letter = mix(float(1), smoothstep(PANEL_ALPHA + 0.03, PAINT_ALPHA - 0.02, art.a), onSign);
-  const lit = night.mul(NEON_NIGHT).mul(intensity).mul(letter).mul(tube.mul(1 - FACE_GLOW).add(FACE_GLOW)).add(tube.mul(NEON_DAY));
-  m.emissiveNode = hue.mul(glow.x).mul(lit);
+  // The gain belongs only to the night term. Even bare tubes have a small daytime glow.
+  const gain = glow.x.lessThan(0).select(onSign.mul(2).add(3.5), float(1));
+  const lit = night.mul(NEON_NIGHT).mul(gain).mul(intensity).mul(letter).mul(tube.mul(1 - FACE_GLOW).add(FACE_GLOW)).add(tube.mul(NEON_DAY));
+  m.emissiveNode = hue.mul(glow.x.abs()).mul(lit);
   m.name = 'deco-neon';
   return m;
 }
@@ -675,8 +694,8 @@ export function partGeometry(slot: DecoSlot, p: DecoPart): THREE.BufferGeometry 
   g.setAttribute('color', new THREE.BufferAttribute(p.color, 3));
   const extra = DECO_EXTRA[slot];
   if (extra && p.extra) {
-    // The wall's wash is colour and strength in 0..1: a byte each (a quarter of the floats).
-    const data = extra.unorm8 ? Uint8Array.from(p.extra, (v) => Math.round(Math.min(1, Math.max(0, v)) * 255)) : p.extra;
+    // RGB remains normalized. The fourth byte holds the wash strength or storey height.
+    const data = extra.unorm8 ? Uint8Array.from(p.extra, (v, i) => Math.round(Math.min(255, Math.max(0, v * (i % 4 === 3 ? WASH_PERCENT : 255))))) : p.extra;
     g.setAttribute(extra.name, new THREE.BufferAttribute(data, extra.size, !!extra.unorm8));
   }
   g.setIndex(new THREE.BufferAttribute(p.index, 1));
@@ -771,7 +790,12 @@ export class DecoHeroesView {
       const c = fp.outline.reduce((s, [x, z]) => [s[0] + x / fp.outline.length, s[1] + z / fp.outline.length], [0, 0]);
       const leadingDetail = this.ctx.tier === 'low' && !!opts.tileById && c[1]! < tileCentre(tile).z;
       // A face at a time, pausing whenever a slice has run 6 ms, so no frame waits on a whole hotel.
-      const steps = builder.addSteps(r, fp.outline, { leadingDetail, atlas: atlas ?? PLAIN_ATLAS, halos: true, haloGain: this.ctx.bloom ? 0.6 : 1, ...(opts.groundY ? { groundY: opts.groundY } : {}) });
+      const steps = builder.addSteps(r, fp.outline, {
+        leadingDetail, atlas: atlas ?? PLAIN_ATLAS, halos: true, haloGain: this.ctx.bloom ? 0.6 : 1,
+        oceanDrive: OCEAN_DRIVE_KEYS.has(r.key),
+        groundField: this.ctx.groundField ?? null,
+        ...(opts.groundY ? { groundY: opts.groundY } : {}),
+      });
       while (!steps.next().done) {
         if (performance.now() - slice < 6) continue;
         await pause();
@@ -818,6 +842,7 @@ export class DecoHeroesView {
     };
     const holder = new THREE.Group();
     const shared = new Map<DecoSlot, THREE.Material>();
+    let streetHalos: THREE.Material | undefined;
     for (const [tile, builder] of builders) {
       const batch = this.batches.get(tile)!;
       const parts = builder.finish();
@@ -835,6 +860,12 @@ export class DecoHeroesView {
             if (this.disposed) return;
           }
           shared.set(slot, material);
+        }
+        // Match Ocean Drive's road paint depth bias. Otherwise the asphalt hides
+        // the far half of each light pool at a shallow viewing angle.
+        if (slot === 'halo' && builder.streetLit) {
+          streetHalos ??= Object.assign(own(material.clone()), { polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -8 });
+          material = streetHalos;
         }
         const mesh = new THREE.Mesh(geo, material);
         mesh.userData.miamiTile = tile;

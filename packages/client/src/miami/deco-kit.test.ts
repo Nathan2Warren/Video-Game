@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three/webgpu';
 import { uniform } from 'three/tsl';
-import { miamiToWorld } from '@game/shared';
+import { MIAMI_LANDS, groundFieldOf, miamiGroundY, miamiToWorld } from '@game/shared';
 import { HERO_DISTRICTS } from '@game/shared/miami-hero-records';
 import { checkFacade, faceFrames, heroColliders, HERO_CAR, MOTIF_SHAPES, placeFacade, placeFootprint, recordRoofM, villaPlan, type Bay, type FacadeRecord, type Feature, type MotifShape, type WindowKind } from '@game/shared/miami-heroes';
 import { buildDeco, DecoBuilder, DECO_SLOTS, defaultDayPaint, FACE_GLOW, frontFace, PLAIN_ATLAS, pointIn, SHOP_LIT, washOf, type DecoAtlas, type DecoPart, type DecoSignArt } from './deco-kit';
@@ -447,6 +447,56 @@ describe('the hero view (deco-heroes-view.ts)', () => {
     }
     // Low takes the model's far cut, the others its middle one.
     expect(asked).toEqual([[HERO_CAR_MODEL, 2], [HERO_CAR_MODEL, 1]]);
+  });
+
+  it.each(['low', 'medium'] as const)('keeps Ocean Drive night gains local inside one shared %s batch', async (tier) => {
+    // Identical features isolate the address from the paint, signs and window layout.
+    const keys = ['delano', 'colony', 'od-w1178292583', 'deco-welcome-center'];
+    const records = keys.map((key) => ({ ...shipped, key, wash: { strength: 1 } }));
+    const view = new DecoHeroesView({ kit: kit().source, tier, bloom: tier === 'medium' }, { records, footprints, canvas: false, pause: async () => {} });
+    await view.ready;
+    expect(view.problems).toEqual([]);
+    const geometry = (slot: string) => (view.group.getObjectByName(`miami-heroes:${slot}`) as THREE.Mesh).geometry;
+    const glow = geometry('neon').getAttribute('glow');
+    const wash = geometry('wall').getAttribute('wash');
+    const glass = geometry('glass').getAttribute('color');
+    const lit = Array.from({ length: glow.count / keys.length }, (_, i) => i).find((i) => glow.getX(i) > 0)!;
+    expect(glow.getX(lit)).toBeGreaterThan(0);
+    for (const [i, boosted] of [false, true, true, false].entries()) {
+      const j = i * glow.count / keys.length + lit;
+      expect(glow.getX(j)).toBe(glow.getX(lit) * (boosted ? -1 : 1));
+      expect(glow.getY(j)).toBe(glow.getY(lit));
+      const peak = (a: typeof wash, channel: number) => {
+        let value = 0;
+        const n = a.count / keys.length;
+        for (let k = i * n; k < (i + 1) * n; k++) value = Math.max(value, a.getComponent(k, channel));
+        return value;
+      };
+      expect(peak(wash, 3) * 255 > 100).toBe(boosted);
+      expect(peak(glass, 0) > 3).toBe(boosted);
+    }
+    view.dispose();
+  });
+
+  it('puts a soft patch of the hotel colour on the terrain only for lit Ocean Drive fronts', () => {
+    const groundField = groundFieldOf(MIAMI_LANDS);
+    const groundY = (x: number, z: number) => miamiGroundY(x, z, groundField);
+    const hotel = (key: string, strength: number, oceanDrive = true) =>
+      buildDeco({ ...record, key, wash: { strength } }, FOOTPRINT.outline, { oceanDrive, halos: true, groundField, groundY });
+    const ordinary = hotel('colony', 1, false).get('halo')!;
+    const dark = hotel('colony', 0).get('halo')!;
+    expect(dark.position).toEqual(ordinary.position);
+    expect(dark.color[0]).toBeCloseTo(ordinary.color[0]! * 2.25);
+    for (const [key, channel] of [['colony', 2], ['od-w380861902', 0]] as const) {
+      const halo = hotel(key, 1).get('halo')!;
+      expect(halo.position.length).toBeGreaterThan(dark.position.length);
+      const last = halo.position.length / 3 - 1;
+      const [x, y, z] = vtx(halo, last);
+      expect(y - groundY(x, z)).toBeCloseTo(0.085, 3);
+      expect(nrm(halo, last)).toEqual([0, 1, 0]);
+      expect(col(halo, last)[channel]).toBeGreaterThan(0.1);
+      expect(col(halo, last)[2 - channel]).toBeLessThan(0.01);
+    }
   });
 
   it('loads only hero records from assets/miami/facades', async () => {

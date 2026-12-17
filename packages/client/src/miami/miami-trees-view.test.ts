@@ -7,6 +7,7 @@ import { MIAMI_LANDS, groundFieldOf, miamiToWorld, resolvePlace, CITY_WITH_BASE 
 import { PEPPER, PEPPER_APRON_RADIUS } from '@game/shared/miami-bayfront';
 import { MIAMI_TREE_SOURCES, MIAMI_TREE_SPECIES, treeRecordsOf } from '@game/shared/miami-tables';
 import { PROFILES } from '../quality';
+import { plan as beach } from './miami-south-beach';
 import { plan as downtown } from './miami-brickell-downtown';
 import { MiamiTreesView } from './miami-trees-view';
 
@@ -64,6 +65,32 @@ function cameraAt(x: number, z: number, yaw: number): THREE.PerspectiveCamera {
 }
 
 describe("real Miami's street trees view (#1445)", () => {
+  it.each(['low', 'medium'] as const)('wraps only nearby Ocean Drive street palms after dark on %s', async (tier) => {
+    const palm = { ...miamiToWorld(56.09, -311), yaw: 0.11, species: 'coconut', height: 12.1, lean: 0.082, leanYaw: 1.72, source: 'street', solid: true };
+    const trees = treeRecordsOf([palm, { ...palm, source: 'park' }, { ...palm, x: palm.x - 12 }]);
+    const view = new MiamiTreesView(trees, field, { gltf, profile: PROFILES[tier] }, beach);
+    await view.ready;
+    const camera = cameraAt(palm.x + 10, palm.z, Math.PI / 2);
+    const lights = view.group.getObjectByName('ocean-drive-palm-lights') as THREE.InstancedMesh;
+    view.update(camera);
+    const day = { ...view.counts };
+    expect(lights.visible).toBe(false);
+    view.setNight(1);
+    view.update(camera);
+    expect(lights.count).toBe(1);
+    expect(view.counts.draws).toBe(day.draws + 1);
+    expect(view.counts.triangles).toBe(day.triangles + 16);
+    const matrix = new THREE.Matrix4();
+    lights.getMatrixAt(0, matrix);
+    expect(matrix.elements[12]).toBeCloseTo(palm.x, 3);
+    expect(matrix.elements[14]).toBeCloseTo(palm.z, 3);
+    view.setNight(0);
+    view.update(camera);
+    expect(lights.visible).toBe(false);
+    expect(view.counts).toEqual(day);
+    view.dispose();
+  });
+
   it('leaves Pepper Fountain and its three paving courses clear in the skyline view', async () => {
     const { x, z, yaw } = resolvePlace(CITY_WITH_BASE, 'bayfront-skyline')!;
     const centre = miamiToWorld(...PEPPER);

@@ -47,6 +47,7 @@ export interface DistrictPlan {
   raisedWalkAt?: (x: number, z: number) => boolean;
   /** Installed once the street records and ground tiles are ready. The district owns both resources. */
   streetPaint?: (field: MiamiGroundField | null, trees?: MiamiTreeRecords) => THREE.Mesh<THREE.BufferGeometry, THREE.Material>;
+  palmLights?: typeof import('./ocean-drive-palms').oceanDrivePalms;
   /** Model ids used by this district, in addition to the shared tree kit. */
   models: readonly string[];
   build: (district: District) => Generator<void, void>;
@@ -115,6 +116,7 @@ export class District {
     }
     if (trees) {
       this.trees = new MiamiTreesView(trees, this.options.field, this.options.trees, this.plan);
+      this.trees.setNight(this.night);
       this.group.add(this.trees.group);
       this.track(this.trees.ready);
     }
@@ -153,6 +155,7 @@ export class District {
     this.night = value;
     this.furniture?.setNight(value);
     this.lamps?.setNight(value);
+    this.trees?.setNight(value);
     this.roads?.setNight(value);
     this.lincoln?.setNight(value);
     this.park?.setNight(value);

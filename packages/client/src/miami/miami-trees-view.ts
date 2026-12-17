@@ -143,6 +143,7 @@ export class MiamiTreesView {
   readonly group = new THREE.Group();
   /** What is drawn now (tests and the debug readout): instances per band, draws and triangles. */
   readonly counts = { trees: 0, palmNear: 0, palmFar: 0, palmDistant: 0, palmCards: 0, oakNear: 0, oakCards: 0, scrub: 0, draws: 0, triangles: 0, ready: false };
+  private readonly wraps?: ReturnType<NonNullable<DistrictPlan['palmLights']>> & { band: Band };
   private readonly wells: ReturnType<typeof treeWells>;
   private readonly footY: Float32Array;
   private readonly omitted: Uint8Array | null;
@@ -189,6 +190,12 @@ export class MiamiTreesView {
         if (source !== 'park' && source !== 'yard' && source !== 'hedge') continue;
         if (district.pavedAt(r.x[i]!, r.z[i]!)) this.omitted[i] = 1;
       }
+    }
+    if (district?.palmLights) {
+      const lights = district.palmLights(r);
+      this.owned.push(lights.geometry, lights.material, lights.map);
+      const part = this.instanced(lights.geometry, lights.material, 40, 'ocean-drive-palm-lights', false, IDENTITY);
+      this.wraps = { ...lights, band: new Band('palm-lights', [part], 40) };
     }
     this.wells = treeWells(r, field, district?.raisedWalkAt);
     if (this.wells) {
@@ -324,6 +331,13 @@ export class MiamiTreesView {
     return { mesh, src };
   }
 
+  setNight(value: number): void {
+    if (!this.wraps) return;
+    const { night } = this.wraps;
+    if ((night.value > 0) !== (value > 0)) this.lastEye.set(Infinity, 0, 0);
+    night.value = value;
+  }
+
   /** Each frame: picks the trees round the camera again once it has moved a few metres or turned. */
   update(camera: THREE.Camera): void {
     const b = this.bands;
@@ -348,7 +362,8 @@ export class MiamiTreesView {
     const modelRange = Math.min(prof.palmRange, MODEL_RANGE[tier]);
     const oakNear = Math.min(palmNear, OAK_NEAR[tier]);
     const reach = Math.max(PALM_CARD_RANGE, OAK_CARDS[tier]);
-    const all = [...b.palm, b.card, ...b.oak, b.scrub];
+    const wraps = this.wraps;
+    const all = [...b.palm, b.card, ...b.oak, b.scrub, wraps?.band];
     for (const band of all) if (band) band.count = 0;
     const r2 = reach * reach;
     for (const [, [a, e]] of r.tiles) {
@@ -378,7 +393,10 @@ export class MiamiTreesView {
             const s = h / this.native.card;
             this.q.setFromAxisAngle(UP, Math.atan2(-dx, -dz));
             this.m.compose(this.p.set(r.x[i]!, y - 0.1, r.z[i]!), this.q, this.s.set(s, s, s));
-          } else this.palmMatrix(i, y);
+          } else {
+            this.palmMatrix(i, y);
+            if (wraps && wraps.night.value > 0 && seen && d < wraps.range && wraps.mask[i]) wraps.band.put(this.m, this.scratch);
+          }
           band.put(this.m, this.scratch);
         } else if (model === 'oak') {
           if (!b.oak.length) continue;

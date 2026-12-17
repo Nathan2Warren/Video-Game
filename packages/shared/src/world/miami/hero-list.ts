@@ -14,7 +14,8 @@ export interface MiamiHero {
 
 import { OCEAN_DRIVE_FRONTAGE } from './frontage-list';
 
-const originals: readonly MiamiHero[] = [
+/** The west side of Ocean Drive from 5th to 15th, including the generated frontage between landmarks. */
+export const OCEAN_DRIVE_HEROES: readonly MiamiHero[] = [
   { key: 'colony', buildingId: 'sb-w435587753', place: 'coloni' },
   { key: 'breakwater', buildingId: 'sb-w380875541', place: 'breakwaiter' },
   { key: 'clevelander', buildingId: 'sb-w688392280', place: 'brooklyner' },
@@ -46,12 +47,12 @@ const originals: readonly MiamiHero[] = [
 ];
 
 const lincoln: MiamiHero = { key: 'lincoln-theatre', buildingId: 'sb-w120105957' };
-export const MIAMI_HEROES: readonly MiamiHero[] = [...originals, lincoln];
+export const MIAMI_HEROES: readonly MiamiHero[] = [...OCEAN_DRIVE_HEROES, lincoln];
 
 // The kit has already reserved these landmarks. Include them in the hero
 // bake and collisions without claiming the same footprint twice in the classifier.
 export const MIAMI_FACADE_HEROES: readonly MiamiHero[] = [
-  ...originals,
+  ...OCEAN_DRIVE_HEROES,
   { key: 'colonie-theatre', buildingId: 'sb-w589360337' },
   lincoln,
   { key: 'delano', buildingId: 'sb-w263592326', place: 'delano' },

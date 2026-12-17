@@ -1,3 +1,4 @@
+import { groundPieces } from '@game/shared/miami-ground';
 import { buildVilla } from './villa-view';
 import { venueFor, type VenueFront } from '@game/shared/miami-venue-fronts';
 import { venueLights, venueStage } from './venue-stage';
@@ -5,6 +6,7 @@ import * as THREE from 'three/webgpu';
 import {
   createRng,
   type Rng,
+  type MiamiGroundField,
 } from '@game/shared';
 import {
   bayStoreys,
@@ -78,9 +80,9 @@ export const VILLA_SLOTS = ['clay', 'foliage'] as const;
 export type DecoSlot = (typeof DECO_SLOTS)[number] | (typeof VILLA_SLOTS)[number];
 
 /**
- * Floats per vertex in a slot's `extra` attribute (glass: tint rgb; neon: glow and sign type, 0 on tubes, 1 on
- * steady letters and 2/3 on the two historic circuits; wall: the
- * night's uplight wash, rgb and strength, stored as bytes: `unorm8`).
+ * Extra vertex data. Glass carries the tint. Neon carries glow (negative marks Ocean Drive)
+ * and sign type (0 for tubes, 1 for steady letters, 2/3 for historic circuits). Walls carry
+ * the uplight colour and strength, packed into four bytes on upload.
  */
 export const DECO_EXTRA: Record<DecoSlot, { name: string; size: number; unorm8?: true } | null> = {
   wall: { name: 'wash', size: 4, unorm8: true },
@@ -168,10 +170,13 @@ export interface DecoOptions {
   venue?: Partial<Pick<VenueFront, 'status2026' | 'showBox'>>;
   /** Ground height under a point (Miami's land is flat at 0 for now). */
   groundY?: (x: number, z: number) => number;
+  groundField?: MiamiGroundField | null;
   atlas?: DecoAtlas;
   /** Additive halo cards round neon and signs. Light pools are drawn either way. */
   halos?: boolean;
-  /** The halos' strength (1 on Low, which has no bloom; less where bloom adds its own). */
+  /** Boost only the night emission of the west side of Ocean Drive. */
+  oceanDrive?: boolean;
+  /** Base halo gain (1 on Low, lower where bloom adds its own). */
   haloGain?: number;
 }
 
@@ -302,6 +307,29 @@ const SERVICE_LIT = 0.3;
 /** Added to a lit ground-floor pane's glow value to mark it a shopfront (glass vertex colour red over 1.5). */
 export const SHOP_LIT = 2;
 
+/** Photo-guided spill colors. Sign artwork and daytime paint remain authored independently. */
+const FACADE_LIGHTS: Readonly<Record<string, string>> = {
+  colony: '#0084ff',
+  'od-w380861902': '#ff0003', // Boulevarde, the red frontage beside the Coloni
+  'od-w380861941': '#ff008a', // Starlight
+  breakwater: '#002bff',
+  clevelander: '#6025ff',
+  'winter-haven': '#00e1de',
+};
+
+function floodColour(r: FacadeShape): Rgb {
+  const c = lin(FACADE_LIGHTS[r.key] ?? r.colours.neon ?? r.colours.accent ?? r.colours.trim);
+  return shade(c, 1 / Math.max(...c, 0.001)).map(x => x ** 1.35) as Rgb;
+}
+
+// The wash byte holds 0..100 for a conventional uplight. For hotel floodlighting
+// use the upper half for height in storeys so the light follows each hotel's ledges.
+export const WASH_PERCENT = 100;
+export const FLOOD_MIN = 128;
+export const FLOOD_STOREY_ZERO = 144;
+export const FLOOD_STEPS = 8;
+export const FLOOD_SHOP = 4;
+
 /** The warm white of the street's floodlights (about 3500 K, linear) and how far a hotel's own colour tints them. */
 const WASH_WARM: Rgb = [1, 0.9, 0.78];
 const WASH_TINT = 0.2;
@@ -360,6 +388,7 @@ export class DecoBuilder {
   private haloGain = 1;
   /** Heroes added. */
   heroes = 0;
+  streetLit = false;
   /** Palms the site items stand (the game's palm model: the view instances it; the kit only places them). */
   readonly palms: DecoPalm[] = [];
   /** Cars the site items park (the game's sedan model: the view instances it; the kit only places them). */
@@ -511,6 +540,32 @@ export class DecoBuilder {
     this.quad('halo', [p(-1, -1), p(1, -1), p(1, 1), p(-1, 1)], n, [[u0, v0], [u1, v0], [u1, v1], [u0, v1]], col, [circuit]);
   }
 
+  /** Project one soft spot onto the paving and parking lane. Cut it to the same
+   * terrain planes as the street so neither edge sinks into a slope. */
+  private streetSpill(f: FaceFrame, light: Rgb, field?: MiamiGroundField | null): void {
+    this.streetLit = true;
+    const width = Math.min(16, f.length * 0.83);
+    const reach = 11;
+    const x = f.x + f.ux * f.length / 2 + f.nx * 8.5;
+    const z = f.z + f.uz * f.length / 2 + f.nz * 8.5;
+    const corner = (u: number, v: number): [number, number] =>
+      [x + f.ux * u + f.nx * v, z + f.uz * u + f.nz * v];
+    const quad = [corner(-width, -reach), corner(width, -reach), corner(width, reach), corner(-width, reach)];
+    if (f.uz * f.nx < f.ux * f.nz) quad.reverse();
+    const [u0, v0, u1, v1] = this.atlas.spot;
+    const halo = this.slot('halo');
+    groundPieces(field, quad, (points, heights) => {
+      const start = halo.count;
+      for (const [i, [px, pz]] of points.entries()) {
+        const u = ((px - x) * f.ux + (pz - z) * f.uz) / width;
+        const v = ((px - x) * f.nx + (pz - z) * f.nz) / reach;
+        this.vert(halo, [px, heights[i]! + 0.085, pz], [0, 1, 0],
+          [u0 + (u1 - u0) * (u + 1) / 2, v0 + (v1 - v0) * (v + 1) / 2], light, [0]);
+        if (i > 1) this.tri('halo', start, start + i - 1, start + i);
+      }
+    });
+  }
+
   /** A sign's art on a quad centred at c facing n (horizontal), w by h. Reads left to right from in front. */
   private signQuad(c: V3, n: V3, w: number, h: number, art: DecoSignArt): void {
     const [u0, v0, u1, v1] = this.atlas.sign(art, w, h);
@@ -540,14 +595,38 @@ export class DecoBuilder {
     this.leadingDetail = !!opts.leadingDetail;
     this.atlas = opts.atlas ?? PLAIN_ATLAS;
     this.halos = !!opts.halos;
-    this.haloGain = opts.haloGain ?? 1;
+    this.haloGain = (opts.haloGain ?? 1) * (opts.oceanDrive ? 2.25 : 1);
     this.heroes++;
     const wall = this.slot('wall');
     const from = wall.ext.length;
-    yield* new HeroBuild(this, r, outline, opts).build();
+    const neon = this.slot('neon');
+    const firstGlow = neon.ext.length;
+    const hero = new HeroBuild(this, r, outline, opts);
+    yield* hero.build();
     // Every wall vertex of this hero carries its uplight wash (the night's floodlit stucco, deco-heroes-view.ts).
     const wash = washOf(r);
-    for (let i = from; i < wall.ext.length; i += 4) for (let k = 0; k < 4; k++) wall.ext[i + k] = wash[k]!;
+    if (opts.oceanDrive) {
+      // Use the sign of the existing strength, leaving the day value and sign circuits intact.
+      for (let i = firstGlow; i < neon.ext.length; i += 2) neon.ext[i] = -neon.ext[i]!;
+    }
+    const f = opts.oceanDrive && wash[3] > 0 ? frontFace(outline) : null;
+    const light = f ? floodColour(r) : null;
+    for (let i = from; i < wall.ext.length; i += 4) {
+      const j = i / 4 * 3;
+      const facing = f ? wall.nrm[j]! * f.nx + wall.nrm[j + 2]! * f.nz : 0;
+      if (!f || !light || facing < -0.5) {
+        for (let k = 0; k < 4; k++) wall.ext[i + k] = wash[k]!;
+        continue;
+      }
+      // Let the colour fall off around the corner. Rear-facing walls retain the ordinary wash.
+      const depth = (f.x - wall.pos[j]!) * f.nx + (f.z - wall.pos[j + 2]!) * f.nz;
+      const reach = Math.min(1, Math.max(0, (12 - depth) / 8));
+      const gain = reach * wash[3] * (0.38 + 0.62 * Math.max(0, facing));
+      const storey = (wall.pos[j + 1]! - hero.y0 - r.groundM) / r.floorToFloorM;
+      for (let k = 0; k < 3; k++) wall.ext[i + k] = light[k]! * gain;
+      wall.ext[i + 3] = Math.max(FLOOD_MIN, Math.min(255, FLOOD_STOREY_ZERO + storey * FLOOD_STEPS)) / WASH_PERCENT;
+    }
+    if (f && light && this.halos) this.streetSpill(f, shade(light, wash[3] * 0.17), opts.groundField);
   }
 
   /** The merged buffers, with both optional detail ranges abutting the base. */
@@ -582,6 +661,7 @@ export class DecoBuilder {
   /** @internal */ _wbox = this.wbox.bind(this);
   /** @internal */ _tube = this.tube.bind(this);
   /** @internal */ _neonTube = this.neonTube.bind(this);
+  /** @internal */ _haloBar = this.haloBar.bind(this);
   /** @internal */ _spot = this.spot.bind(this);
   /** @internal */ _signQuad = this.signQuad.bind(this);
   /** @internal */ _setDetail(on: boolean): boolean {
@@ -629,7 +709,7 @@ class HeroBuild {
   private readonly wingEnds: Set<number>;
   /** Blocks standing on the roof being furnished (its AC units and bulkhead keep off them). */
   private blocks: [number, number][][] = [];
-  private readonly y0: number;
+  readonly y0: number;
   private readonly rng: Rng;
   private readonly arcs: Map<number, Arc>;
   /** Per edge, the run of the face left after rounded corners: [ua, ub]. */
@@ -653,6 +733,8 @@ class HeroBuild {
    * a door is a dim service door.
    */
   private shopFace = true;
+  private readonly shopLight: number;
+  private readonly ledgeLight?: Rgb;
 
   /** The record with its decks and low walls seated against the building (shared seatFacade: the colliders read the same). */
   private readonly r: FacadeShape;
@@ -663,6 +745,10 @@ class HeroBuild {
     private readonly outline: readonly (readonly [number, number])[],
     opts: DecoOptions,
   ) {
+    this.shopLight = opts.oceanDrive ? FLOOD_SHOP : SHOP_LIT;
+    if (opts.oceanDrive && opts.halos && (record.wash?.strength ?? 1) > 0) {
+      this.ledgeLight = shade(floodColour(record), (record.wash?.strength ?? 1) * (opts.haloGain ?? 1));
+    }
     const r = (this.r = seatFacade(record, outline));
     const front = venueFor(r.key, r.buildingId);
     this.venue = front && opts.venue ? { ...front, ...opts.venue } : front;
@@ -793,7 +879,7 @@ class HeroBuild {
       this.rng.next();
       // A service door (on a side or rear wall: see `shopFace`) has a dim room behind it, not the café.
       if (kind === 'door' && service) return v > 0 ? SERVICE_LIT : 0;
-      return v > 0 ? SHOP_LIT + v : 0;
+      return v > 0 ? this.shopLight + v : 0;
     }
     const share = this.r.litShare ?? 0.35;
     const roll = this.rng.next();
@@ -1943,6 +2029,12 @@ class HeroBuild {
   /** An eyebrow slab: a thin ledge standing out of the wall, its front edge a touch thicker. */
   private slab(f: Frame, u0: number, u1: number, y: number, thick: number, out: number, c: Rgb): void {
     this.b._box(f, 'wall', u0, u1, y, y + thick, -0.02, out, c, ['back']);
+    // Light just under projecting brows, including the short returns round a corner.
+    if (this.ledgeLight && out > 0.28 && D(f, 0, 0, 1)[0] > -0.4) {
+      const coloni = this.r.key === 'colony';
+      const light = coloni ? lin('#00aaff') : this.ledgeLight;
+      this.b._haloBar(P(f, u0, y, out), P(f, u1, y, out), D(f, 0, 0, 1), coloni ? 0.73 : 0.58, shade(light, coloni ? 4.8 : 1.15));
+    }
   }
 
   /** Carries an eyebrow round edge e's end: along the rounded corner's arc, then onto the next face. */
@@ -2033,6 +2125,11 @@ class HeroBuild {
     if (ft.neon) {
       const nc = this.col(ft.neon, 'neon');
       const o = base + ft.out - 0.06;
+      // The Boulevarde's fin faces the park. Its existing tubes light both sides of the blade.
+      if (this.ledgeLight && this.r.key === 'od-w380861902') {
+        const rim = shade(lin('#ff9500'), 6);
+        for (const u of [u0, u1]) b._haloBar(P(f, u, ft.y0, base + ft.out), P(f, u, ft.y1, base + ft.out), D(f, 0, 0, 1), 0.94, rim);
+      }
       const day = ft.neonDay ? colourOf(this.r, ft.neonDay, 'neon') : undefined;
       for (const [u, s] of [[u0 - 0.03, -1], [u1 + 0.03, 1]] as const) b._neonTube(P(f, u, ft.y0 + 0.2, o), P(f, u, ft.y1 - 0.2, o), nc, D(f, s, 0, 0), 1, day);
     }

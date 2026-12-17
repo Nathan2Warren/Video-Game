@@ -11,12 +11,14 @@ import { StationsView } from './stations-view';
 import { RescueHqView } from './rescue-hq-view';
 import { WEIGHT_MODEL } from './lummus-weights';
 import { LummusView } from './lummus-view';
+import { oceanDrivePalms } from './ocean-drive-palms';
 import { OceanDriveStreetView } from './ocean-drive-street-view';
 import { SouthBeachCafesView } from './espanola-view';
 import { OCEAN_DRIVE_CAFE_MODEL } from './ocean-drive-cafes-view';
 
 export const plan: DistrictPlan = {
   id: 'south-beach',
+  palmLights: oceanDrivePalms,
   models: [LIFEGUARD_MODEL, WEIGHT_MODEL, 'boat-speedboat', 'boat-rib', OCEAN_DRIVE_CAFE_MODEL],
   *build(d) {
     d.addStreets();
@@ -24,7 +26,7 @@ export const plan: DistrictPlan = {
       // (On the ground, as their colliders stand: blockout-physics.ts heroOnGround.)
       const field = d.options.field;
       d.heroes = new HeroDistricts(
-        d.options.kit.deco, undefined, (work) => d.track(work), undefined,
+        { ...d.options.kit.deco, groundField: field }, undefined, (work) => d.track(work), undefined,
         field ? (x, z) => miamiGroundY(x, z, field) : undefined,
         d.options.kit.deco.tier === 'low' ? compactCinema : undefined,
       );
