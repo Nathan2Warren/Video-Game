@@ -766,6 +766,14 @@ export class Locomotion {
   party: PartyClip | null = null;
   partyOffset = 0;
   partyRate = 1;
+  /** Miami only. Same world-time sample as the baked instance, even on the first skinned frame. */
+  crowdPose: { clip: string; time: number } | undefined;
+
+  hasCrowdClip(clip: string): boolean {
+    return this.idle.getClip().name === clip || GAITS.some((g) => g === clip) ||
+      !!this.partyClips?.has(clip as PartyClip) || !!this.hostageClips?.has(clip);
+  }
+
   private partyClock = 0;
   private partyClips: Map<PartyClip, { action: THREE.AnimationAction; weight: number }> | null = null;
 
@@ -1329,7 +1337,21 @@ export class Locomotion {
       forgetWritten(this.mixer);
       this.stale = false;
     }
-    this.mixer.update(this.rise && this.rising >= 0 ? 0 : dt);
+    const pose = this.crowdPose;
+    if (pose && !this.overlay && this.rising < 0 && !swimming && !this.hoop && !this.volley && !this.surrender) {
+      const sample = (a: THREE.AnimationAction) => {
+        const active = a.getClip().name === pose.clip;
+        a.setEffectiveWeight(active ? 1 : 0);
+        if (active) a.time = pose.time;
+        return active ? 1 : 0;
+      };
+      sample(this.idle);
+      this.gaits.forEach(sample);
+      if (this.partyClips) for (const c of this.partyClips.values()) c.weight = sample(c.action);
+      const cower = this.hostageClips?.get('cowerHold');
+      if (cower) sample(cower);
+      this.mixer.update(0);
+    } else this.mixer.update(this.rise && this.rising >= 0 ? 0 : dt);
   }
 
   /** Set when something other than the clips posed the bones (a ragdoll, a get-up blend): the next update writes every bone. */

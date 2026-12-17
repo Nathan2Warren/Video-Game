@@ -18,6 +18,7 @@ export interface AssetManifest {
   environments?: Record<string, string>;
   /** Real Miami's data tables by id (`miami/ground`, ...), read only by the lazy Miami chunk (miami/miami-tables.ts). */
   miami?: Record<string, MiamiTableEntry>;
+  crowd?: Record<string, string>;
 }
 
 export interface MaterialEntry {
@@ -106,6 +107,11 @@ export class AssetLibrary {
   triangles(id: string, lod = 0): number {
     const lods = this.manifest?.models[id]?.lods;
     return lods?.[Math.min(lod, lods.length - 1)]?.triangles ?? 0;
+  }
+
+  crowdUrl(id: 'crowd/low' | 'crowd/medium'): string | null {
+    const file = this.manifest?.crowd?.[id];
+    return file ? this.url(file) : null;
   }
 
   /** A Miami data table's manifest entry and URL by id (#1551), or null when the build has none. */

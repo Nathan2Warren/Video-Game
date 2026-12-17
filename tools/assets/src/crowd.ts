@@ -5,6 +5,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { NodeIO } from '@gltf-transform/core';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clipSetKey, listClipSets } from './animations';
@@ -27,7 +28,7 @@ const assets = resolve(import.meta.dirname, '../../../assets');
 
 /** Node has no image decoder. Keep material names and UVs but don't ask the loader for pixels. */
 export async function loadBody(bytes: Uint8Array) {
-  const io = new NodeIO();
+  const io = new NodeIO().registerExtensions(ALL_EXTENSIONS);
   const body = await io.readBinary(bytes);
   for (const texture of body.getRoot().listTextures()) texture.dispose();
   const stripped = await io.writeBinary(body);

@@ -2,7 +2,7 @@ import { MeshoptSimplifier } from 'meshoptimizer';
 import { AnimationMixer, SkinnedMesh, Vector3, Vector4, type AnimationClip, type Object3D } from 'three';
 
 /** Intermediate mesh for a single look. Retain the source indices until we have sampled the skin. */
-function reduceBody(body: Object3D, budget: number) {
+export function reduceBody(body: Object3D, budget: number) {
   const meshes: SkinnedMesh[] = [];
   body.traverse((o) => { if (o instanceof SkinnedMesh) meshes.push(o); });
   const sourceTriangles = meshes.reduce((n, m) => n + m.geometry.index!.count / 3, 0);

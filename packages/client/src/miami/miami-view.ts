@@ -5,6 +5,7 @@ import { decodeBlockout } from '@game/shared/miami-blockout-code';
 import { groundFieldOf, type Destruction, type LiveGroundField, type MiamiGroundField, MIAMI_BANK_BOUNDS, MIAMI_CHANNEL, MIAMI_LANDS, MIAMI_SEA, MIAMI_VIEW_MARGIN, seabedY, WATER_LEVEL, type BlockLayout, type Land, type MiamiBlockout } from '@game/shared';
 import { shoreMaterial } from '../beach-shore';
 import { apronCells, LOW_SEA_BOX, type SkyMeshData } from '../skyline-plan';
+import { MiamiCrowd } from './crowd';
 import { MiamiAmbience } from './ambience';
 import type { DecoContext } from './deco-heroes-view';
 import { provideCoast } from './coast';
@@ -164,6 +165,7 @@ export class MiamiView {
   private readonly towerLight = new FreedomTowerLight();
   /** The Pérez Art Museum's night lighting (in the massing material and its gardens' leaves). */
   private readonly pammLight = new PammLight();
+  readonly crowd: MiamiCrowd | null;
   private readonly assets: AssetLibrary | null;
   private disposed = false;
   /** The ground's build while it runs (update). */
@@ -192,7 +194,8 @@ export class MiamiView {
    * stands on (null: the datum, tests).
    */
   constructor(layout: BlockLayout, materials: MiamiMaterials, apron: ((sea: SkyMeshData) => { dispose(): void }) | undefined,
-    testHill: number | undefined, lookup: MiamiTableLookup, lampNear: number, trees: MiamiTreesOptions, assets: AssetLibrary | null, ground: LiveGroundField | null = null) {
+    testHill: number | undefined, lookup: MiamiTableLookup, lampNear: number, trees: MiamiTreesOptions, assets: AssetLibrary | null, ground: LiveGroundField | null = null, crowdTest: string | null = null) {
+    this.crowd = assets ? new MiamiCrowd(assets, trees.profile, crowdTest) : null;
     this.ground = ground;
     this.assets = assets;
     this.field = testHill === undefined ? ground : miamiTestHill(testHill);
@@ -359,6 +362,7 @@ export class MiamiView {
     if (this.blockout) this.kit.detail?.remove(this.blockout.gardens);
     lummusMassing.delete(this.group);
     this.ambience.dispose();
+    this.crowd?.dispose();
     this.group.removeFromParent();
     this.poly?.dispose();
     this.poly = null;

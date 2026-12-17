@@ -100,6 +100,7 @@ export interface Manifest {
   environments?: Record<string, string>;
   /** Real Miami's data tables by id (`miami/ground`, ...): tools/assets/src/miami/, read by shared/world/miami/tables.ts. */
   miami?: Record<string, MiamiTableEntry>;
+  crowd?: Record<string, string>;
 }
 
 export const MATERIAL_SIZES = [1024, 512] as const;

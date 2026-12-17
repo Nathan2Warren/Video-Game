@@ -3,7 +3,7 @@
 Browser open-world multiplayer crime sandbox (fictional Miami bay), realistic visuals. Keep the game's name out of code identifiers, package names and URLs. Area rules live in nested CLAUDE.md files that load only when you work in that directory; don't read other areas.
 
 ## Where to look (open only what applies)
-- Docs map (design, plan, online, destruction, fish, audio, Miami...): `docs/INDEX.md`. Commands, URL flags, deploy, CI detail: `docs/DEV-OPS.md`.
+- Docs map (design, plan, online, destruction, fish, audio, Miami...): `docs/INDEX.md`. Commands, URL flags, deploy, CI detail: `docs/DEV-OPS.md`. In Miami, `?at=ocean-drive-night&time=22&crowdtest=300&stats` adds up to 300 debug candidates to the pedestrian renderer only. Omit `crowdtest` for normal play.
 - Dev only, `?decokit` opens the labelled Miami facade samples. For neon, use `?decokit=signs&quality=low&time=22`.
 - Nested rules: `packages/client`, `packages/server`, `packages/shared`, `packages/shared/src/world/miami`, `tools/assets`, `tools/miami`.
 - Commands: `pnpm typecheck | lint | test`, one file: `pnpm test -- <file>`, `pnpm dev`, `pnpm assets`, `pnpm e2e --trace off`. e2e specs import `test`/`expect` from `e2e/fixtures.ts`.

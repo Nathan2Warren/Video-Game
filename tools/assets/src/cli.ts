@@ -1,3 +1,4 @@
+import { buildCrowdBatches } from './crowd-batch';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -161,6 +162,9 @@ async function build(): Promise<void> {
   manifest.audio = buildAudio(repo, outRoot);
   manifest.menu = buildMenu(repo, outRoot);
   manifest.environments = buildEnvironments();
+  const crowd = await buildCrowdBatches(outRoot);
+  manifest.crowd = crowd.manifest;
+  console.log(`crowd: ${crowd.baked} new bakes`);
   manifest.miami = buildMiamiTables(repo, outRoot, cache as unknown as Parameters<typeof buildMiamiTables>[2]);
   writeFileSync(join(outRoot, 'manifest.json'), JSON.stringify(manifest, null, 2));
   const packed = precompress(outRoot);

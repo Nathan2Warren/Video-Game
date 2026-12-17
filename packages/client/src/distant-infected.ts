@@ -27,6 +27,12 @@ class Pose {
   } satisfies InfectedFit;
 }
 
+/** Also used to reserve the same people in Miami's combined crowd budget. */
+export function distantThreat(p: PedSnapshot, camera: THREE.Vector3, range: number): boolean {
+  const radius = Math.max(range, ZOMBIE_SPAWN_FAR + 10);
+  return p.look >= ZOMBIE_LOOK && p.health > 0 && (p.x - camera.x) ** 2 + (p.z - camera.z) ** 2 <= radius * radius;
+}
+
 /** A single dynamic draw for living infected outside the expensive animated cast.
  * All parts use the same rounded, indexed geometry. No second skeleton, shadow
  * pass, per-person materials or texture downloads. Local forward is -Z. */
@@ -57,18 +63,17 @@ export class DistantInfected {
     this.mesh.count = 0;
   }
 
+  get count(): number { return this.active.size; }
   ids(): Iterable<number> { return this.active.keys(); }
   fit(id: number): InfectedFit | null { return this.active.get(id)?.fit ?? null; }
 
   update(peds: readonly PedSnapshot[], near: ReadonlySet<number>, roles: ReadonlyMap<number, InfectedRole>,
     camera: THREE.Vector3, range: number, seconds: number, dt: number): void {
-    const radius = Math.max(range, ZOMBIE_SPAWN_FAR + 10);
     const mesh = this.mesh;
     mesh.count = 0;
     this.active.clear();
     for (const p of peds) {
-      if (p.look < ZOMBIE_LOOK || p.health <= 0 || near.has(p.id)) continue;
-      if ((p.x - camera.x) ** 2 + (p.z - camera.z) ** 2 > radius * radius) continue;
+      if (!distantThreat(p, camera, range) || near.has(p.id)) continue;
       const i = this.active.size;
       if (i === HORDE_CAP) break;
       const pose = this.poses[i] ??= new Pose();

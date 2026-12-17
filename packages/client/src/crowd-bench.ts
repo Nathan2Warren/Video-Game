@@ -1,6 +1,7 @@
 /**
  * Vite dev page only. Run pnpm assets, pnpm --filter @game/client dev, then open /crowd-bench.html?quality=low
  * or ?quality=medium. Append &webgl to force WebGL2. No server, shadows, postprocessing or world geometry.
+ * Append &batch to check one instanced draw, GPU texture bytes and disposal after both original passes.
  * The second pass shows the cost of raising the street cap with today's skinned bodies, before GPU batching.
  */
 import * as THREE from 'three/webgpu';
@@ -102,7 +103,8 @@ async function main() {
     const baseline = await measure(renderer, assets, limit);
     output.textContent = `Measuring ${tier} on ${backend} with ${target} skinned pedestrians…`;
     const stress = await measure(renderer, assets, target);
-    output.dataset.report = JSON.stringify({ tier, backend, candidates: people.length, baseline, stress });
+    const batch = params.has('batch') ? await (await import('./crowd-batch-check')).checkCrowdBatch(renderer, assets, tier) : undefined;
+    output.dataset.report = JSON.stringify({ tier, backend, candidates: people.length, baseline, stress, batch });
     output.textContent = `${tier} on ${backend} · ${people.length} candidates · ${stress.frames} sampled frames per pass`;
     const table = document.querySelector('table')!;
     for (const pass of [baseline, stress]) {
@@ -111,6 +113,7 @@ async function main() {
         row.insertCell().textContent = String(value);
       }
     }
+    if (batch) output.textContent += `\n${batch.instances} instances · ${batch.draws} draw · ${batch.bytes} texture bytes · released`;
     table.hidden = false;
     output.dataset.status = 'done';
   } finally {

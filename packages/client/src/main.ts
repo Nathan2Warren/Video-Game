@@ -3399,7 +3399,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     const avatar = avatars.get(id);
     if (avatar) return avatar.visible ? avatar.position : null;
     const body = pedView.drawnAs(id)?.root ?? dogView.drawnAs(id);
-    return body?.visible ? body.position : null;
+    return body?.visible ? body.position : pedView.miamiCrowd?.instance(id)?.position ?? null;
   };
   /** A vehicle as drawn this frame, for a charge riding on it (null if it isn't drawn). */
   const chargeVehicle = (id: number): BodyPose | null => {
@@ -3410,7 +3410,9 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   const chargePerson = (id: number): DrawnPerson | null => {
     // A dog carries its charge on its flank, in the same frame as a person's (feet, facing).
     const body = avatars.get(id) ?? pedView.drawnAs(id)?.root ?? dogView.drawnAs(id);
-    return body?.visible ? { x: body.position.x, y: body.position.y, z: body.position.z, yaw: body.rotation.y } : null;
+    if (body?.visible) return { x: body.position.x, y: body.position.y, z: body.position.z, yaw: body.rotation.y };
+    const person = pedView.miamiCrowd?.instance(id);
+    return person ? { x: person.position.x, y: person.position.y, z: person.position.z, yaw: person.yaw } : null;
   };
   /**
    * Where a sprayer's fire goes: from their gun's nozzle at the hip into the crosshair's line (the server burns
@@ -5214,6 +5216,8 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
      * buffer doesn't hold it). Tests compare two clients here: each page's last drawn frame is at a tick of its own.
      */
     worldAt: (tick: number) => (buffer.hasTick(tick) ? { players: buffer.sample(tick, TICK_DT), vehicles: buffer.sampleVehicles(tick, TICK_DT), peds: buffer.samplePeds(tick, TICK_DT) } : null),
+    get crowdIds() { return pedView.miamiCrowd?.ids ?? []; },
+    frameTimes: () => frameStats.summary(),
     get pedsDrawn() { return pedView.drawn; },
     /** Quads of the march's placards and banner drawn this frame (pilar-march-view.ts). */
     get marchSigns() { return marchView.shown; },
@@ -5817,7 +5821,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
             // ?groundtest (or ?groundtest=6, its height in m): Miami drawn on a test hill (world/miami/ground-mesh.ts
             // miamiTestHill; the drawing only, not the physics).
             const hill = new URLSearchParams(location.search).get('groundtest');
-            miamiView = new MiamiView(layout, materials, profile.skylineFill ? undefined : (sea) => skyline.addApron(sea), hill === null ? undefined : Number(hill) || 2, (id) => assets.miamiTable(id), Math.min(profile.drawDistance, profile.tier === 'low' ? 150 : 300), { gltf: (id, lod) => (assets.has(id) ? assets.gltf(id, Math.min(lod ?? 0, Math.max(0, assets.lods(id) - 1))).catch(() => null) : Promise.resolve(null)), profile }, haveAssets ? assets : null, miamiGround);
+            miamiView = new MiamiView(layout, materials, profile.skylineFill ? undefined : (sea) => skyline.addApron(sea), hill === null ? undefined : Number(hill) || 2, (id) => assets.miamiTable(id), Math.min(profile.drawDistance, profile.tier === 'low' ? 150 : 300), { gltf: (id, lod) => (assets.has(id) ? assets.gltf(id, Math.min(lod ?? 0, Math.max(0, assets.lods(id) - 1))).catch(() => null) : Promise.resolve(null)), profile }, haveAssets ? assets : null, miamiGround, params.get('crowdtest'));
             world.scene.add(miamiView.group);
           }
         })
@@ -8423,7 +8427,9 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       return !!who && hostagesDown(who.site.index);
     };
     // Ephue Bank's protesters hold their placards up over their heads (until they cower).
-    pedView.update(holdPeople ? [] : shown, camera, frameDt, viewTick, bankDown, (id, look) => (look !== undefined && protesterOf(look) >= 0 ? 'handsUp' : bankAct(id, hostagesDown, managerHanding)));
+    pedView.miamiCrowd = miamiView?.crowd ?? null;
+    const visiblePeds = holdPeople ? [] : pedView.miamiCrowd?.input(shown, camera, (x, z) => pedFloor(sim.physics, x, z)) ?? shown;
+    pedView.update(visiblePeds, camera, frameDt, viewTick, bankDown, (id, look) => (look !== undefined && protesterOf(look) >= 0 ? 'handsUp' : bankAct(id, hostagesDown, managerHanding)));
     zombieHits?.frame(now, !!zombieUi.latest?.joined && !!selfSnap?.health && !killFrame && !photo.active && !droneNow, camera, sim.physics);
     infected?.frame(estimatedTick, zombieUi.latest?.joined && selfSnap && selfSnap.health > 0 ? playerId : 0, shown);
     // The dogs after their walkers, so each leash runs to the hand as it was just posed.

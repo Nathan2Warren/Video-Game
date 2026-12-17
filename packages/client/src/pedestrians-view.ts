@@ -1,8 +1,8 @@
 import * as THREE from 'three/webgpu';
-import { CAMP_LOOK, isCampLook, deepWater, EXTRAS, EYEWEAR, HATS, isGuardLook, LUCERO_BODIES, LUCERO_ATHLETE_BODY, LUCERO_INDOOR_BODY, LUCERO_LOOK, officerBody, PartyAct, POLICE_LOOK, ZOMBIE_BRUTE_LOOK, ZOMBIE_STOMP_RADIUS, ZOMBIE_STOMP_TICKS, ZOMBIE_LOOK, ZOMBIE_LUNGE_TICKS, ZOMBIE_POLICE_BODY, TICK_HZ, zombieBody, protesterOf, isMarchLook, MARCH_LOOK, MARCHER_LOOKS, type PedSnapshot, type InfectedRole } from '@game/shared';
+import { inMiamiExtent, CAMP_LOOK, isCampLook, deepWater, EXTRAS, EYEWEAR, HATS, isGuardLook, LUCERO_BODIES, LUCERO_ATHLETE_BODY, LUCERO_INDOOR_BODY, LUCERO_LOOK, officerBody, PartyAct, POLICE_LOOK, ZOMBIE_BRUTE_LOOK, ZOMBIE_STOMP_RADIUS, ZOMBIE_STOMP_TICKS, ZOMBIE_LOOK, ZOMBIE_LUNGE_TICKS, ZOMBIE_POLICE_BODY, TICK_HZ, zombieBody, protesterOf, isMarchLook, MARCH_LOOK, MARCHER_LOOKS, type PedSnapshot, type InfectedRole } from '@game/shared';
 import { Placards, protesterCast, protesterLook, protesterScale } from './protest-placards';
 import { dyeBody } from './outfit-dye';
-import { DistantInfected } from './distant-infected';
+import { DistantInfected, distantThreat } from './distant-infected';
 import { UndeadHeads } from './undead-heads';
 import type { GorePolicy } from './gore';
 import { fitInfected, type InfectedFit } from './infected-outfits';
@@ -18,6 +18,8 @@ import type { Hurry } from './deferred-builds';
 import { lightCopies } from './venue-light';
 import { wear } from './worn';
 import { PELVIS_ON_SEAT, partyClip, partySpotAt, personal, SWIMMER_ROOT_Y } from './party-pose';
+import { PED_CAST, streetCast, tierCast } from './ped-cast';
+import type { MiamiCrowd } from './miami/crowd';
 import { drawRank } from './people-rank';
 import { dyeModel } from './outfit-dye';
 import { dressModel } from './accessories';
@@ -27,57 +29,7 @@ import { headDonor, swapHead } from './head-swap';
 type ClipSet = NonNullable<Awaited<ReturnType<AssetLibrary['clipSet']>>>;
 type GaitInfo = Record<(typeof GAITS)[number], { duration: number; groundSpeed: number }>;
 
-/**
- * The street cast: everyday Rocketbox bodies (not the police, staff or sports casts), with the clip
- * set for their skeleton. The server's `look` indexes this list, so keep its length in step with
- * PED_LOOKS on the server.
- */
-export const PED_CAST: readonly { model: string; clips: 'rocketbox/female' | 'rocketbox/male' }[] = [
-  { model: 'characters/civilian-1', clips: 'rocketbox/female' },
-  { model: 'characters/civilian-2', clips: 'rocketbox/male' },
-  { model: 'characters/civilian-3', clips: 'rocketbox/female' },
-  { model: 'characters/civilian-4', clips: 'rocketbox/male' },
-  { model: 'characters/civilian-5', clips: 'rocketbox/female' },
-  { model: 'characters/civilian-9', clips: 'rocketbox/male' },
-  { model: 'characters/civilian-10', clips: 'rocketbox/female' },
-  { model: 'characters/civilian-11', clips: 'rocketbox/female' },
-  { model: 'characters/civilian-12', clips: 'rocketbox/female' },
-  { model: 'characters/civilian-13', clips: 'rocketbox/male' },
-  { model: 'characters/civilian-14', clips: 'rocketbox/female' },
-  { model: 'characters/civilian-15', clips: 'rocketbox/female' },
-  { model: 'characters/civilian-16', clips: 'rocketbox/female' },
-  { model: 'characters/civilian-17', clips: 'rocketbox/male' },
-  { model: 'characters/civilian-18', clips: 'rocketbox/male' },
-  // Added 2026-12-06 for a crowd that looks like Miami's: more men, and more than one darker skin tone.
-  // 15: was civilian-36 (a full-length hooded cloak that read as a grey shroud on the beach, with a hat over the hood); the slot keeps its index so server looks still map
-  { model: 'characters/civilian-21', clips: 'rocketbox/female' }, // 15
-  { model: 'characters/civilian-37', clips: 'rocketbox/male' }, // 16
-  { model: 'characters/civilian-38', clips: 'rocketbox/male' }, // 17
-  { model: 'characters/civilian-39', clips: 'rocketbox/male' }, // 18
-  { model: 'characters/civilian-31', clips: 'rocketbox/male' }, // 19
-  { model: 'characters/civilian-30', clips: 'rocketbox/male' }, // 20
-  { model: 'characters/civilian-27', clips: 'rocketbox/female' }, // 21
-  { model: 'characters/civilian-28', clips: 'rocketbox/female' }, // 22
-  { model: 'characters/civilian-29', clips: 'rocketbox/female' }, // 23
-  { model: 'characters/civilian-32', clips: 'rocketbox/male' }, // 24
-];
-
-/**
- * The order tiers take bodies from PED_CAST: a tier holding `n` bodies holds the first `n` of these, so Low (5) and
- * Medium (10) each get an even mix of women and men and of skin tones, and leave out civilian-1 (every new player's
- * default body, so a passer-by is never taken for a player). Append-only like PED_CAST.
- */
-export const CAST_ORDER: readonly number[] = [15, 16, 4, 17, 2, 1, 6, 18, 8, 5, 0, 3, 7, 9, 10, 11, 12, 13, 14, 19, 20, 21, 22, 23, 24];
-
-/** The street body a tier holding `size` bodies draws for `look`: that look's own body if the tier holds it, else one it does. */
-export function streetCast(look: number, size: number): (typeof PED_CAST)[number] {
-  const n = Math.max(1, Math.min(CAST_ORDER.length, size));
-  const at = CAST_ORDER.indexOf(look % PED_CAST.length);
-  return PED_CAST[at >= 0 && at < n ? CAST_ORDER[at]! : CAST_ORDER[look % n]!]!;
-}
-
-/** The bodies a tier holding `size` bodies loads. */
-export const tierCast = (size: number): (typeof PED_CAST)[number][] => CAST_ORDER.slice(0, Math.max(1, size)).map((i) => PED_CAST[i]!);
+export { CAST_ORDER, PED_CAST, streetCast, tierCast } from './ped-cast';
 
 /** Officers: the patrol and security scans. The server's officer `look` (from POLICE_LOOK up) indexes this; keep its length in step with POLICE_LOOKS on the server. */
 export const POLICE_CAST: readonly { model: string; clips: 'rocketbox/female' | 'rocketbox/male' }[] = [
@@ -183,8 +135,12 @@ export class PedestrianView {
   venueLight: (() => Promise<{ env: THREE.Texture | null; intensity: number }>) | null = null;
   private views = new Map<number, View>();
   private distant?: DistantInfected;
+  miamiCrowd: MiamiCrowd | null = null;
   /** Ids of the people drawn now (debug and tests). */
-  drawnIds(): number[] { return [...this.views.keys(), ...(this.distant?.ids() ?? [])]; }
+  drawnIds(): number[] {
+    const ids = [...this.views.keys()].filter((id) => this.views.get(id)!.root.visible);
+    return [...ids, ...(this.distant?.ids() ?? []), ...(this.miamiCrowd?.ids ?? [])];
+  }
   private clipSets = new Map<string, Promise<{ clips: ClipSet; info: GaitInfo } | null>>();
   private capsule = new THREE.CapsuleGeometry(0.28, 1.15, 4, 8).translate(0, 0.86, 0);
   private camPos = new THREE.Vector3();
@@ -393,15 +349,15 @@ export class PedestrianView {
   role?: (id: number, x: number, z: number) => PedRole | null;
 
   /** Gives a street-cast body its own colours and accessories (before any clip plays: accessories ride the bind pose). */
-  private style(id: number, model: THREE.Object3D, modelId: string, female: boolean, x: number, z: number, swappedHead = false): void {
+  private style(id: number, model: THREE.Object3D, modelId: string, female: boolean, x: number, z: number, swappedHead: boolean, nativeCast: boolean): void {
     if (!this.setting) return;
     // A converted civilian can re-enter view in a different neighbourhood.
-    const st = this.wardrobe.get(id) ?? pedStyle(id, modelId, female, this.setting(x, z), this.role?.(id, x, z) ?? null);
+    const st = this.wardrobe.get(id) ?? this.miamiCrowd?.pose(id)?.style ?? pedStyle(id, modelId, female, this.setting(x, z), this.role?.(id, x, z) ?? null);
     if (this.infectedLife?.(id)) this.wardrobe.set(id, st);
     // A swapped head's hair and fit are its donor's: leave its hair colour and anything worn on the head alone.
-    const dye = swappedHead || !this.accessories ? { ...st.dye, hat: null, ...(swappedHead ? { hair: null } : {}) } : st.dye;
+    const dye = nativeCast || swappedHead || !this.accessories ? { ...st.dye, hat: null, ...(swappedHead ? { hair: null } : {}) } : st.dye;
     dyeModel(model, modelId, dye);
-    if (this.accessories) dressModel(model, modelId, swappedHead ? { ...st, hat: 0, eyes: 0 } : st);
+    if (!nativeCast && this.accessories) dressModel(model, modelId, swappedHead ? { ...st, hat: 0, eyes: 0 } : st);
   }
   private zombieSets = new Map<string, Promise<Map<string, THREE.AnimationClip> | null>>();
 
@@ -436,7 +392,10 @@ export class PedestrianView {
     if (this.assets?.has(cast.model)) {
       const street = !isInfected(outfit) && !isOfficer(outfit) && !isClubLook(outfit) && !this.uniform?.(id);
       // Some of the street's women wear another woman's head (head-swap.ts), from a body this tier already holds.
-      const donorId = street && this.setting ? headDonor(id, cast.model, this.heldModels) : null;
+      // The Miami atlas contains the native head, hair and clothing of each scan. Keep that
+      // silhouette when the same civilian gains a rig, including during the first batch load.
+      const nativeCast = !!this.miamiCrowd && outfit < PED_CAST.length && inMiamiExtent({ x, z });
+      const donorId = !nativeCast && street && this.setting ? headDonor(id, cast.model, this.heldModels) : null;
       void Promise.all([this.assets.instantiate(cast.model, this.lod), this.clips(cast.clips), donorId ? this.assets.instantiate(donorId, this.lod).catch(() => null) : null])
         .then(([model, set, donor]) => {
           if (this.views.get(id) !== view) {
@@ -446,7 +405,7 @@ export class PedestrianView {
           }
           const swapped = !!donor && swapHead(model, donor);
           if (donor) releaseClone(donor);
-          if (street) this.style(id, model, cast.model, cast.clips === 'rocketbox/female', x, z, swapped);
+          if (street) this.style(id, model, cast.model, cast.clips === 'rocketbox/female', x, z, swapped, nativeCast);
           castCharacterShadows(model, this.cardShadows);
           view.model = model;
           if (isInfected(look)) this.infectView(id, view, model, cast.model);
@@ -633,7 +592,7 @@ export class PedestrianView {
   /** A drawn person's body and locomotion (for the basketball in a regular's hands). */
   drawnAs(id: number): { root: THREE.Object3D; loco: Locomotion; female: boolean } | null {
     const v = this.views.get(id);
-    return v?.loco ? { root: v.root, loco: v.loco, female: v.clips === 'rocketbox/female' } : null;
+    return v?.loco && v.root.visible ? { root: v.root, loco: v.loco, female: v.clips === 'rocketbox/female' } : null;
   }
 
   swimming(id: number): boolean {
@@ -768,20 +727,59 @@ export class PedestrianView {
     let others = 0;
     // The dance floor is the party: when the crowd's allowance runs short (a phone), the dancers are drawn first, and
     // in an outbreak the infected come ahead of everyone (drawRank).
-    const rank = drawRank;
-    const near = peds
-      .map((p) => ({ p, d: Math.hypot(p.x - this.camPos.x, p.z - this.camPos.z) }))
-      .filter((e) => e.d < this.range)
-      .sort((a, b) => rank(a.p, a.d) - rank(b.p, b.d))
+    const ranked = peds
+      .map<{ p: PedSnapshot; d: number; score: number; priority: number; flexible: boolean; pose?: ReturnType<MiamiCrowd['pose']> }>((p) => {
+        const d = Math.hypot(p.x - this.camPos.x, p.z - this.camPos.z);
+        return { p, d, score: drawRank(p, d), priority: 0, flexible: false };
+      })
+      .filter((e) => e.d < this.range);
+    const batch = this.miamiCrowd?.begin(camera, this.group, this.seen, ranked) ? this.miamiCrowd : null;
+    // Reserve every living threat once, whether it gets a rig or the separate distant-infected draw.
+    const threats = batch && hasInfected ? peds.filter((p) => distantThreat(p, this.camPos, this.range) && batch.reserve()) : null;
+    if (batch) for (const e of ranked) {
+      const { p } = e;
+      e.d = Math.hypot(e.d, p.y - this.camPos.y);
+      e.flexible = batch.supports(p) && !this.burning?.(p.id) && !this.uniform?.(p.id) &&
+        !this.role?.(p.id, p.x, p.z) && !this.hoop?.(p.id) && !this.volley?.(p.id) &&
+        !this.grabbed.has(p.id) && !act?.(p.id, p.look);
+      // Reserve rigs for visible people with no substitute (officers, casualties, special acts).
+      // Others can use the crowd or distant-infected pass. Offscreen shadow casters get spares.
+      const fallback = e.flexible || (isInfected(p.look) && p.health > 0);
+      e.priority = !batch.inView(p) ? 2 : fallback ? 1 : 0;
+      // Keep drawRank's priorities and a two-metre round-trip band at the last rig slot too.
+      e.score = drawRank(p, e.d) - (this.views.has(p.id) ? 1 : 0);
+    }
+    const near = ranked
+      .sort((a, b) => a.priority - b.priority || a.score - b.score)
       // Ephue Bank's protesters are a crowd too: they take the crowd's allowance (unused out there), not the street's.
-      .filter((e) => (this.partiers.has(e.p.id) || protesterOf(e.p.look) >= 0 ? crowd++ < this.crowdLimit : others++ < this.limit));
+      .filter((e) => {
+        const { p, d } = e;
+        const party = this.partiers.has(p.id) || protesterOf(p.look) >= 0;
+        const room = party ? crowd < this.crowdLimit : others < this.limit;
+        if (batch && e.flexible) {
+          if (e.priority === 2) return false;
+          const idle = IDLE_CLIPS[Math.floor(personal(p.id, 5) * (IDLE_CLIPS.length + 1))] ?? 'idle';
+          const choice = batch.choose(p, d, room, this.castSize, this.seconds * TICK_HZ, idle, this.setting);
+          if (choice === 'skip' || choice === 'tier') return false;
+          if (choice === 'rig') e.pose = batch.pose(p.id);
+        }
+        if (room) {
+          if (batch && !e.pose) {
+            const threat = isInfected(p.look) && p.health > 0;
+            if (threat ? !threats?.includes(p) : !batch.reserve()) return false;
+          }
+          if (party) crowd++;
+          else others++;
+        }
+        return room;
+      });
     const keep = new Set(near.map((e) => e.p.id));
     for (const id of [...this.views.keys()]) if (!keep.has(id)) this.remove(id);
     if (hasInfected && !this.distant && peds.some((p) => isInfected(p.look) && p.health > 0 && !keep.has(p.id))) {
       this.distant = new DistantInfected();
       this.group.add(this.distant.mesh);
     }
-    this.distant?.update(peds, keep, this.roles, this.camPos, this.range, this.seconds, dt);
+    this.distant?.update(threats ?? peds, keep, this.roles, this.camPos, this.range, this.seconds, dt);
     // Hold only a witnessed conversion. Off-screen, interrupted or already completed bites fall normally.
     for (const [id, bite] of this.grabbed) {
       const victim = this.views.get(id), source = this.views.get(bite.attacker);
@@ -800,9 +798,25 @@ export class PedestrianView {
       }
     }
     this.marchers?.begin();
-    for (const { p } of near) {
+    let pending = 0;
+    for (const { p, pose } of near) {
       let view = this.views.get(p.id) ?? this.create(p.id, p.look, p.x, p.z);
       if (isInfected(p.look) && !isInfected(view.look)) view = this.turn(p.id, view, p.look);
+      // Keep drawing the same instance until both the skin and its optional clip are resident.
+      if (pose && view.loco) {
+        if (p.act && !view.loco.hasParty) this.addParty(view);
+        if (p.cower && !view.loco.hasHostage) this.addHostage(view);
+      }
+      // A newly hit instance also stays present while its reaction rig is loading.
+      const waiting = pose ? !view.loco?.hasCrowdClip(pose.clip) && pose
+        : view.loading && !view.model && !isInfected(p.look) && batch?.pose(p.id);
+      if (waiting) {
+        view.root.visible = false;
+        batch!.draw(p, waiting);
+        pending++;
+        continue;
+      }
+      view.root.visible = true;
       // A partier swimming (or running out of the deep end) floats with the waterline at the root, like a player.
       const partier = this.partiers.has(p.id);
       const swimming = partier && (p.act === PartyAct.Swim || deepWater(p.x, p.z)) && p.health > 0 && !p.down;
@@ -851,7 +865,7 @@ export class PedestrianView {
         if (held === 'handOver' && view.heldAct !== 'handOver') view.loco.startHandOver();
         view.heldAct = held;
         const gathering = role && role.until > tick && (role.action === 'rest' || (role.action === 'windup' && (role.strain === 'vault' || role.strain === 'hitch')));
-        view.loco.crouch = !posed && ((crouched?.(p.id) ?? false) || !!p.cower || !!gathering);
+        view.loco.crouch = !pose && !posed && ((crouched?.(p.id) ?? false) || !!p.cower || !!gathering);
         view.loco.hoop = this.hoop?.(p.id) ?? null;
         if (view.loco.hoop && !view.loco.hasHoops) this.addHoops(view);
         const move = this.volley?.(p.id);
@@ -880,6 +894,7 @@ export class PedestrianView {
         inf.crawl.idle.play().setEffectiveWeight(moving ? 0 : 1);
         inf.crawl.mixer.update(dt);
       } else {
+        if (view.loco) view.loco.crowdPose = mode === 'anim' ? pose : undefined;
         view.loco?.update(dt, view.root.position, swimming, view.attacking?.holding || this.grabbed.get(p.id)?.holding);
         view.attacking?.plant(view.root.position);
       }
@@ -926,7 +941,8 @@ export class PedestrianView {
     }
     for (const bite of this.grabbed.values()) bite.pose(this.views.get(bite.attacker)!.root, this.biteSpray);
     this.marchers?.end();
-    this.drawn = near.length;
+    batch?.finish(this.camPos, this.range);
+    this.drawn = near.length - pending + (batch ? batch.ids.length + (this.distant?.count ?? 0) : 0);
   }
 
   dispose(): void {

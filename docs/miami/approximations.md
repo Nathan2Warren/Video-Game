@@ -986,6 +986,12 @@ Every building whose height is not measured or published.
 
 ## Phase notes
 
+### MI13 · Distant pedestrians (#1517)
+
+- The test fan at Ocean Drive places 300 candidates in staggered rows on the ground in front of the first camera. It measures renderer capacity only. The formation, clothing distribution and density are synthetic. No placements enter the world or the server.
+- Each distant model retains the Rocketbox scan's UVs, pose and skin weights on a simplified surface. The single atlas uses a 128 px body tile on Low and 192 px on Medium and High. Head and hair tiles have half that side length. The shader approximates the close clothing dye with four measured colour clusters. Both Miami paths use the scan's native head and silhouette, without donor swaps or accessory layers. The atlas approximates the close hair dye on the hair cards. The original map keeps its normal accessories and donor heads.
+- A clip's sample rate follows its movement, from 3 Hz for standing still to 16 Hz for dancing and walking, with interpolated joint matrices. While walking, the tier infers movement from successive snapshot positions and uses the native clip cadence. The sleeping pose rotates the neutral breathing loop onto its back about the hips, with a 15 cm lift and a 90 cm longitudinal offset. No current party act requests it.
+
 ### The Elsewhere Hotel & Residences · 398 NE 5th Street · #1457, Elser only
 
 - `elser-hotel-and-residences` keeps OSM `dt-w952486637` and its original site. The 2021 footprint P90 is 22.13 m short of the [2022 CVU architectural height](https://www.skyscrapercenter.com/building/id/31349). The solid cap reaches 174.65 m above the shared terrain base (174.6 m at blockout precision). The main roof under it is estimated at 169.3 m. The parody name is subject to owner review.
