@@ -245,6 +245,8 @@ export interface MiamiTreeInput {
   readonly wet: readonly MiamiTreeArea[];
   /** Sand, pitches and playgrounds (landuse.json): Lummus Park's lawn clumps stay off them (#1446). */
   readonly bare?: readonly MiamiTreeArea[];
+  /** Bayfront Park pedestrian relation r10091151, including its lawn openings. */
+  readonly bayfrontPaving?: MiamiTreeArea;
   /** The density hint per 64 m cell (grid.ts miamiCellKey), 0..1. */
   readonly density: ReadonlyMap<number, number>;
   /** The shoreline's lines (world metres, shoreline.json): sea grape hedges where a park meets the water. */
@@ -737,10 +739,15 @@ export function miamiTreePoses(input: MiamiTreeInput): MiamiTree[] {
     frostBed(-5673 + 1.98 * i, -1094.4 + i * 0.24, 'seagrape');
   }
 
-  // Thin only after sampling, so no other seeded park changes (#1475).
+  // Thin only after sampling, so no other seeded park changes (#1475, #2020).
+  // Limit r10091151 to the junction southwest of the amphitheatre.
+  const nw = miamiToWorld(-5520, -96);
+  const se = miamiToWorld(-5464, -40);
   for (let i = out.length - 1; i >= 0; i--) {
     const t = out[i]!;
-    if (t.source === 'park' && ferreLawn(t.x, t.z)) out.splice(i, 1);
+    if (t.source !== 'park') continue;
+    const plaza = !t.solid && input.bayfrontPaving && t.x >= nw.x && t.x <= se.x && t.z >= nw.z && t.z <= se.z && inArea(input.bayfrontPaving, t.x, t.z);
+    if (plaza || ferreLawn(t.x, t.z)) out.splice(i, 1);
   }
 
   // Off the crossings' decks and ramps, and out from under them where the crown would reach the deck (every source,

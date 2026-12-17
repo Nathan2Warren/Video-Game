@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { readLocal } from './data';
+import type { StreetTreesDoc } from './street-trees';
 import { polygonInside } from '../../../packages/shared/src/world/block';
 import { MIAMI_BLOCKOUT_DATA } from '../../../packages/shared/src/world/miami/blockout-data';
 import { decodeBlockout, ringArea2 } from '../../../packages/shared/src/world/miami/blockout';
@@ -17,7 +18,9 @@ import {
   type Plan,
 } from '../../../packages/shared/src/world/miami/bayfront-park';
 import { MIAMARINA_PIERS } from '../../../packages/shared/src/world/miami/marina-data';
-import { miamiToLocal } from '../../../packages/shared/src/world/miami/frame';
+import { miamiGroundY } from '../../../packages/shared/src/world/miami/ground';
+import { shippedGround } from '../../../packages/shared/src/world/miami/shipped-ground.fixture';
+import { miamiToLocal, miamiToWorld } from '../../../packages/shared/src/world/miami/frame';
 
 type Use = { osm: string; outline: Plan[]; holes?: Plan[][]; points: Plan[]; point: Plan; class: string };
 const land = readLocal<{ items: Use[] }>('landuse.json').items;
@@ -46,6 +49,43 @@ describe('Downtown park #1468', () => {
     ]) {
       expect(readFileSync(resolve(import.meta.dirname, '../../../packages', f), 'utf8')).not.toMatch(/parks-beach|county|FPL Solar/i);
     }
+  });
+
+  it('grades the southwest plaza into both walks without a trough (#2020)', () => {
+    const field = shippedGround(resolve(import.meta.dirname, '../../../assets/miami/ground'));
+    const height = (x: number, z: number) => {
+      const p = miamiToWorld(x, z);
+      return miamiGroundY(p.x, p.z, field);
+    };
+    // The two samples in the report used to differ by 3.5 m across continuous tile.
+    expect(Math.abs(height(-5508, -80) - height(-5500, -80))).toBeLessThan(0.15);
+    expect(height(-5504, -96) - height(-5496, -40)).toBeGreaterThan(3.5);
+    // Check both axes on the actual paving, including the west and east forks.
+    const { outline, holes } = item('r10091151');
+    let samples = 0;
+    for (let z = -94; z < -38; z++) {
+      for (let x = -5536; x < -5468; x++) {
+        if (!polygonInside(outline, x, z) || holes!.some((hole) => polygonInside(hole, x, z))) continue;
+        const y = height(x, z);
+        const slope = Math.hypot(height(x + 0.25, z) - y, height(x, z + 0.25) - y) / 0.25;
+        expect(slope, `grade at ${x},${z}`).toBeLessThan(0.12);
+        samples++;
+      }
+    }
+    expect(samples).toBeGreaterThan(1500);
+  });
+
+  it('keeps the southwest junction open and retains the palms along its lawn (#2020)', () => {
+    const { outline, holes } = item('r10091151');
+    const trees = readLocal<StreetTreesDoc>('street-trees.json').trees.filter(
+      ([x, z]) => x >= -5520 && x <= -5464 && z >= -96 && z <= -40,
+    );
+    const onTile = trees.filter(([x, z]) => polygonInside(outline, x, z) && !holes!.some((hole) => polygonInside(hole, x, z)));
+    expect(onTile).toEqual([]);
+    // Mapped row west of the crossing, and the generated palm south of the east walk.
+    expect(trees.map((tree) => tree.slice(0, 2))).toEqual(expect.arrayContaining([
+      [-5512.15, -82.65], [-5513.27, -75.74], [-5513.1, -70.47], [-5512.38, -66.74], [-5512.1, -62.18], [-5465.02, -66.75],
+    ]));
   });
 
   it('keeps all geometry inside the slice and both buildings on their shipped outlines and LiDAR roofs', () => {

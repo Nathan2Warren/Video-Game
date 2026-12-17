@@ -631,6 +631,46 @@ def grade_lummus_crossing(target: dict, levels: dict, surface: dict):
         target[key][j, i] = y
 
 
+def bayfront_plaza(target: dict) -> None:
+    """Grade the southwest amphitheatre junction on r10091151 (#2020).
+
+    The bare-earth returns inside the triangular recess are not a walkable
+    surface. Interpolate between the upper path and the lower fork, easing
+    the east walk into the slope. Rows are packet-local z, the two limits
+    of the graded strip and estimated NAVD88 levels (west, centre, east).
+    Blend back to the survey through the adjacent grass before simplifying.
+    """
+    sections = [
+        (-96, -5508, -5484, 6.55, 6.58, 6.35),
+        (-88, -5512, -5480, 6.18, 6.15, 6.20),
+        (-76, -5512, -5464, 5.21, 5.19, 5.58),
+        (-68, -5512, -5464, 4.55, 4.52, 4.82),
+        (-60, -5512, -5476, 3.89, 3.84, 3.84),
+        (-52, -5520, -5476, 3.23, 3.18, 2.98),
+        (-48, -5532, -5476, 2.76, 2.97, 2.80),
+        (-44, -5528, -5484, 2.65, 2.83, 2.77),
+        (-40, -5528, -5484, 2.57, 2.72, 2.74),
+    ]
+    zs, *columns = np.array(sections).T
+    shoulder = 16
+    xmin = min(row[1] for row in sections) - shoulder
+    xmax = max(row[2] for row in sections) + shoulder
+    for z in range(sections[0][0], sections[-1][0] + STEP, STEP):
+        west, east, left, middle, right = (np.interp(z, zs, col) for col in columns)
+        for x in range(xmin, xmax, STEP):
+            blend = 1 - max(west - x, x - east, 0) / shoulder
+            if blend <= 0:
+                continue
+            y = np.interp(x, [west, -5496, east], [left, middle, right])
+            wx, wz = frame.local_to_world(x, z)
+            # A tile boundary belongs to both of its neighbours.
+            for tx in range((wx - 1) // TILE, wx // TILE + 1):
+                for tz in range((wz - 1) // TILE, wz // TILE + 1):
+                    tile = target[tx, tz]
+                    i, j = (wx - tx * TILE) // STEP, (wz - tz * TILE) // STEP
+                    tile[j, i] += blend * (y - tile[j, i])
+
+
 def build():
     ft = frame_ts()
     msl = ft["msl"]
@@ -645,6 +685,7 @@ def build():
     # comes up through it; elsewhere the cut DEM (to TOLERANCE, as before).
     target = {k: np.where(np.isfinite(c), np.minimum(surface0[k], c), heights0[k]) for k, c in ceilings.items()}
     grade_lummus_crossing(target, street, surface0)
+    bayfront_plaza(target)
     levels, heights, report = simplify(target, keep, ceilings, start=street)
     blob, index = bytearray(), []
     for key in tiles:
@@ -664,7 +705,8 @@ def build():
                   "Value = q * scale metres NAVD88; game y = navd88ToGameY(value) (shared frame.ts) applied by the loader. "
                   "Each tile entry's `leaves` is its quadtree (leaf_bits): the heights are planar on each half of every leaf.",
         "surface": f"The DEM simplified to a crack-free quadtree of planar triangle pairs (simplify), within {TOLERANCE} m of the "
-                   "locally graded DEM (crossing roads and Lummus path w313194254) at every land sample outside a building "
+                   "locally graded DEM (crossing roads, Lummus path w313194254 and Bayfront southwest plaza) "
+                   "at every land sample outside a building "
                    "footprint; read per 4 m cell as two triangles split north-west to "
                    "south-east (shared ground.ts sampleTile), which is this surface exactly.",
         "tileM": TILE, "stepM": STEP, "samplesPerSide": N + 1, "scale": QUANT, "datum": "NAVD88 (metres), NOAA 2021 bare earth, 4 m cells",

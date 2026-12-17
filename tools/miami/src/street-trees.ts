@@ -68,6 +68,8 @@ export function streetTreesInput(): MiamiTreeInput {
   const areas = landuse.filter((i) => i.outline && i.outline.length >= 3 && i.class in MIAMI_PLANTING).map(area);
   const wet = landuse.filter((i) => i.outline && i.outline.length >= 3 && WET.has(i.class)).map(area);
   const bare = landuse.filter((i) => i.outline && i.outline.length >= 3 && BARE.has(i.class)).map(area);
+  const plaza = landuse.find((i) => i.osm === 'r10091151');
+  if (!plaza?.outline) throw new Error('Missing Bayfront Park paving (r10091151)');
   // vegetation-density.json is packet-local (its meta): each cell's centre to the world, then its key.
   const density = new Map<number, number>();
   for (const c of (read('vegetation-density.json') as { items: { center: [number, number]; density: number }[] }).items) {
@@ -85,7 +87,7 @@ export function streetTreesInput(): MiamiTreeInput {
   // The crossings' decks and ramps (MI4), as the game builds them: no tree on, under or poking through one.
   // Match the shallow kerbside row's minimum passage. Allow a centimetre for rounding the pit to the shipped grid.
   const blocksWalk = heroKeepOut(undefined, OD_CAFE.kerbside.clear + MIAMI_TRUNK_RADIUS + 0.01, 2.2);
-  return { streets, furniture, blockout: decodeBlockout(MIAMI_BLOCKOUT_DATA), mapped, areas, wet, bare, density, lamps, shore, keepOut: heroKeepOut(), blocksWalk, ...deckClear() };
+  return { streets, furniture, blockout: decodeBlockout(MIAMI_BLOCKOUT_DATA), mapped, areas, wet, bare, bayfrontPaving: area(plaza), density, lamps, shore, keepOut: heroKeepOut(), blocksWalk, ...deckClear() };
 }
 
 const r2 = (v: number): number => Math.round(v * 100) / 100;

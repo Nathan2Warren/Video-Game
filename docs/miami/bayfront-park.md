@@ -81,6 +81,10 @@ The server and client can build the site collision meshes before the Downtown te
 
 After changing solid geometry or the DEM, run `pnpm miami:bayfront`, then `pnpm miami:hash`. The generator records which grid samples the normal interpolation reads. Tests compare the site meshes with no tiles, one tile and all tiles loaded, then walk from the skyline arrival toward the bay in a room that loaded the blockout first.
 
+## Southwest plaza
+
+[Approach from the northwest](https://goytheftauto.live/?at=-1003,-8281,-2.45&quality=medium&time=14) and walk southeast to the middle of the junction. Turn left for the east path, or keep heading downhill to the lower fork. [Look uphill at night](https://goytheftauto.live/?at=-994,-8229.5,0.12&quality=medium&time=22). The [plaza grade](approximations.md#southwest-plaza-at-bayfront-park-amphitheater-2020) is part of the shared terrain. The pedestrian relation keeps its lawn openings and the generated park trees stay off the tile here.
+
 ## Amphitheater review route
 
 Start at `?at=-972.186,-8367.086,-2.3562&time=14` to look down the lawn at the stage. At `?at=-962.287,-8357.187,0.7854&time=22` the camera looks up the centre aisle toward the canopy. Walk uphill to check both sides of the columns. The eastern end of the front row is at `?at=-931.067,-8339.603,0.0873`.

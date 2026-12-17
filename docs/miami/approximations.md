@@ -3291,6 +3291,12 @@ The [Louis Poulsen gallery](https://www.louispoulsen.com/en-us/professional/appl
 
 The 1.8 m bench length, 0.46 m seat height, slat pattern, frame, bin profile and colours are estimates. Each leg follows the paving grade independently to keep the seat level. A little light on the exposed edges falls off with distance along the walk to the nearest lamp. As with the other Miami street benches and bins, these are visual details with no collision.
 
+### Southwest plaza at Bayfront Park Amphitheater (#2020)
+
+[NOAA's 2023 Miami orthophoto](https://coastalimagery.blob.core.windows.net/digitalcoast/MiamiFL_RGBN_2023_9996/579000e2853000n.tif) shows paving around a triangular feature between the upper walk, the east path and the lower fork. The 2021 bare-earth grid falls into that feature. OSM r10091151 spans it with a continuous pedestrian surface. The game keeps that open junction and the mapped lawn boundaries. It approximates the walking surface across the depression without reconstructing the central feature.
+
+The nine cross sections in `ground.py` estimate the transition between about 6.6 and 2.7 m NAVD88 from the adjoining 4 m samples. A 16 m blend ties the sides back into the grass. The change stays between packet-local z −96 and −40, clear of the seating and steps. Three decorative palms and three decorative oaks on tile are omitted after park planting. The western row stands on the mapped lawn.
+
 ### Amphitheater and solar canopy
 
 The [2020 project announcement](https://newsroom.fpl.com/Party-under-the-Panels-FPL-Solar-Installation-Takes-Center-Stage-at-Bayfront-Park-in-Advance-of-Big-Game) puts the covered walkway just under 400 feet. It reports 500 panels for the installation including seven solar trees. The game models only the curved canopy here. The [manufacturer's project gallery](https://lumossolar.com/projects/miami-bayfront-park/), [steelwork description](https://galvanizeit.org/project-gallery/fpl-solar) and [day and night references on page 98](https://www.floridapsc.com/library/filings/2020/06079-2020/06079-2020.pdf#page=98) inform the steel forks, dark modules and blue outline.
