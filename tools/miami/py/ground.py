@@ -591,13 +591,13 @@ def street_surface():
             for (tx, tz), h in heights.items()}
 
 
-def grade_lummus_crossing(target: dict, levels: dict, surface: dict):
-    """Keep w313194254's climb but ease the crossfall on the two-metre dune path (#2025).
-    Packet-local (x, z) and design heights in metres NAVD88. Fit to the simplified
-    centre profile and paired edges, from the fork to the sand (approximations.md).
+def grade_walks(target: dict, levels: dict, surface: dict):
+    """Pin surveyed or graded walks to the 4 m lattice.
+    Packet-local (x, z) and design heights in metres NAVD88. See approximations.md.
     Only move lattice points supporting the walk. Keep every other sample on its
     original plane, including hanging points when we subdivide a coarse leaf.
     """
+    # Keep w313194254's climb but ease the crossfall on the two-metre dune path (#2025).
     controls = [
         (280, -952, 2.76), (284, -952, 2.92),
         (284, -948, 3.17), (288, -948, 3.44),
@@ -608,6 +608,14 @@ def grade_lummus_crossing(target: dict, levels: dict, surface: dict):
         (300, -928, 3.95), (304, -928, 3.81), (308, -928, 3.67),
         (304, -924, 3.67), (308, -924, 3.44),
     ]
+    # Miami River south quay (#1219). The 2021 LiDAR strip at (-5720.1, 587.25)
+    # falls on a NoData cell in the 4 m DEM. Carry its level across the supporting
+    # triangles and ease the two ends into the existing bank. Keep the inland row
+    # at z=592 on the DEM and let CUSP clip the water side as before.
+    controls.extend([
+        (-5728, 588, 0.84), (-5712, 588, 0.92), (-5712, 584, 0.82),
+        *((x, z, 1.081) for x in (-5724, -5720, -5716) for z in (584, 588)),
+    ])
     pins = {}
     for x, z, y in controls:
         wx, wz = frame.local_to_world(x, z)
@@ -684,7 +692,7 @@ def build():
     # Under a road the cut follows the street the road was baked on (to ROAD_TOLERANCE), cut down to the road where it
     # comes up through it; elsewhere the cut DEM (to TOLERANCE, as before).
     target = {k: np.where(np.isfinite(c), np.minimum(surface0[k], c), heights0[k]) for k, c in ceilings.items()}
-    grade_lummus_crossing(target, street, surface0)
+    grade_walks(target, street, surface0)
     bayfront_plaza(target)
     levels, heights, report = simplify(target, keep, ceilings, start=street)
     blob, index = bytearray(), []
@@ -705,7 +713,7 @@ def build():
                   "Value = q * scale metres NAVD88; game y = navd88ToGameY(value) (shared frame.ts) applied by the loader. "
                   "Each tile entry's `leaves` is its quadtree (leaf_bits): the heights are planar on each half of every leaf.",
         "surface": f"The DEM simplified to a crack-free quadtree of planar triangle pairs (simplify), within {TOLERANCE} m of the "
-                   "locally graded DEM (crossing roads, Lummus path w313194254 and Bayfront southwest plaza) "
+                   "locally graded DEM (crossing roads, Lummus path w313194254, Miami River south quay and Bayfront southwest plaza) "
                    "at every land sample outside a building "
                    "footprint; read per 4 m cell as two triangles split north-west to "
                    "south-east (shared ground.ts sampleTile), which is this surface exactly.",

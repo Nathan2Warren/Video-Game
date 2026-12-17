@@ -9,8 +9,9 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { outlineSpans, polygonDistance } from '../../../packages/shared/src/world/block';
-import { miamiToWorld } from '../../../packages/shared/src/world/miami/frame';
+import { MIAMI_SEA, miamiToLocal, miamiToWorld } from '../../../packages/shared/src/world/miami/frame';
 import { BRICKELL_KEY, MIAMI_LANDS } from '../../../packages/shared/src/world/miami/lands';
+import { MiamiWaterfrontIndex, type MiamiWaterfrontTable } from '../../../packages/shared/src/world/miami/waterfront';
 import { MIAMI_DATA_DIR, MIAMI_ORIGIN, readPlaced, type Pt } from './data';
 
 const TOLERANCE = 2;
@@ -56,6 +57,38 @@ describe("Miami's coast as game land (MI3) against NOAA CUSP", () => {
     }
   });
 
+  it('matches both directions of each mainland and Key shoreline and types the built edges (#1219)', () => {
+    const table = JSON.parse(readFileSync(join(MIAMI_DATA_DIR, 'waterfront.json'), 'utf8')) as MiamiWaterfrontTable;
+    const waterfront = new MiamiWaterfrontIndex(table);
+    for (const [name, id] of [
+      ['Downtown Miami', '261455-1-1#0'], ['Spring Garden', '261455-1-1#1'], ['Brickell', '261455-1-2'],
+      ['Brickell Key', '28615-1-1'], ['Rickenbacker Causeway west', '28593-1-1'],
+    ] as const) {
+      const land = MIAMI_LANDS.find((l) => l.name === name)!.outline as readonly Pt[];
+      const source = cusp.get(id)!;
+      for (const [from, to] of [[land, source], [source, land]] as const) {
+        let worst = 0;
+        from.forEach((a, i) => {
+          const b = from[(i + 1) % from.length]!;
+          // Clip lines and the triangles coast.py adds out to the sea walls are inland.
+          if (onWall(a) && onWall(b)) return;
+          const dx = b[0] - a[0], dz = b[1] - a[1];
+          const count = Math.ceil(Math.hypot(dx, dz) / 10);
+          for (let j = 0; j < count; j++) {
+            const t = (j + 0.5) / count;
+            const p: Pt = [a[0] + t * dx, a[1] + t * dz];
+            worst = Math.max(worst, toRing(p, to));
+            if (from !== land) continue;
+            const { x, z } = miamiToLocal(...p);
+            const hit = waterfront.edgeAt(x, z, 2);
+            expect(hit?.edge.type, `${name} at ${x}, ${z}`).toMatch(/^(seawall|bulkhead|quay|riprap|natural|beach)$/);
+          }
+        });
+        expect(worst, name).toBeLessThanOrEqual(TOLERANCE);
+      }
+    }
+  });
+
   // #1219 AC2/3: the CUSP controls in docs/miami-recreation/data/requirements.md, in packet-local UTM metres.
   // Latitude and longitude lines tilt in this projection. Rotate the shore onto the measured line before cutting it.
   function section(start: Pt, end: Pt) {
@@ -71,6 +104,17 @@ describe("Miami's coast as game land (MI3) against NOAA CUSP", () => {
         .map(([from, to]) => ({ name, from: Math.max(0, from), to: Math.min(length, to) }));
     }).sort((p, q) => p.from - q.from);
   }
+
+  it('reaches the north, south and west walls with open water for the river to the west (#1219)', () => {
+    const { north, south, west } = MIAMI_SEA;
+    const downtown = MIAMI_LANDS.find((l) => l.name === 'Downtown Miami')!;
+    const brickell = MIAMI_LANDS.find((l) => l.name === 'Brickell')!;
+    expect(downtown.outline).toContainEqual([west, north]);
+    expect(brickell.outline).toContainEqual([west, south]);
+    const banks = section([-8099, -900], [-8099, -600]);
+    expect(banks.map((s) => s.name)).toEqual(['Spring Garden', 'Brickell']);
+    expect(banks[1]!.from - banks[0]!.to).toBeGreaterThan(50);
+  });
 
   it('measures Brickell Key across latitude 25.767°', () => {
     const key = section([-6019.11, 886.42], [-4815.74, 878.99]).filter((s) => s.name === BRICKELL_KEY.name);

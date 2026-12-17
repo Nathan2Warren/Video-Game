@@ -164,10 +164,38 @@ describe('Miami data tables on the server (#1551)', () => {
   });
 
   it.each([
+    { name: 'south quay across the surveyed strip', from: [-5728, 591.2], to: [-5711, 585.6] },
+    { name: 'north quay beside the Epic podium', from: [-5805, 531.8], to: [-5787, 531.9] },
+    { name: 'Brickell Key east shore', from: [-5157.96, 880.99], to: [-5163, 899] },
+  ] as const)('walks the $name on the streamed terrain (#1219)', async ({ from, to }) => {
+    const room = new Room(undefined, { ...quiet, miamiTables: new MiamiTables(assets) });
+    try {
+      const a = miamiToWorld(from[0], from[1]), b = miamiToWorld(to[0], to[1]);
+      const link = [a.x, a.z].join(',');
+      await room.prepareStart(link);
+      const start = room.startAt(link)!;
+      expect(start).toMatchObject({ ...a, exact: true, sea: false });
+      const { id } = room.addPlayer(start);
+      room.miami.wakeFor(b.x, b.z);
+      const steps = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 0.1);
+      const dx = (b.x - a.x) / steps, dz = (b.z - a.z) / steps;
+      let p = { x: a.x, y: start.y, z: a.z };
+      for (let i = 1; i <= steps; i++) {
+        const x = a.x + dx * i, z = a.z + dz * i;
+        p = room.sim.physics.moveCharacter(id, x - p.x, z - p.z);
+        expect(Math.hypot(p.x - x, p.z - z)).toBeLessThan(0.05);
+        expect(Math.abs(p.y - miamiGroundY(p.x, p.z, room.miami.groundField))).toBeLessThan(0.08);
+      }
+    } finally {
+      room.dispose();
+    }
+  });
+
+  it.each([
     { name: 'a speedboat', model: VehicleModel.Speedboat, approach: [[-4650, 480], [-5120, 420], [-5310, 450], [-5500, 510]] },
     // The deeper-draft cruiser takes the direct approach past the 0.608 m shoal at Brickell Key.
     { name: 'the Paloma', model: VehicleModel.Paloma, approach: [[-4650, 630], [-5150, 490], [-5500, 525]] },
-  ])('runs $name from Government Cut across the bay and up the Miami River without grounding (#1344)', async ({ model, approach }) => {
+  ])('runs $name from Government Cut across the bay and under I-95 without grounding (#1344, #1219)', async ({ model, approach }) => {
     const room = new Room(undefined, { ...quiet, miamiTables: new MiamiTables(assets) });
     try {
       // Enter from the Atlantic, take the south side of the port and pass north of Brickell Key.
@@ -177,6 +205,8 @@ describe('Miami data tables on the server (#1551)', () => {
         [100, 1316], [-300, 1133], [-550, 1030], [-1600, 1050], [-2600, 1040], [-3400, 970],
         [-4100, 870], ...approach, [-5800, 564], [-6000, 518],
         [-6100, 532], [-6200, 618], [-6300, 683], [-6400, 703], [-6500, 705], [-6600, 673],
+        // Continue through both I-95 decks on the same streamed run, past the bend at SW 2nd.
+        [-6700, 580], [-6718, 540], [-6795, 450],
       ].map(([x, z]) => miamiToWorld(x!, z!));
       const yaw = Math.atan2(start.x - route[0]!.x, start.z - route[0]!.z);
       await room.miami.readyAt(start.x, start.z);
@@ -191,6 +221,7 @@ describe('Miami data tables on the server (#1551)', () => {
       let minSpeed = Infinity;
       let maxLift = 0;
       let missing = 0;
+      const decks = new Set<string>();
       for (let i = 0; i < 8500 / spec.ahead / TICK_DT && leg < route.length; i++) {
         const target = route[leg]!;
         const dx = boat.x - target.x, dz = boat.z - target.z;
@@ -203,6 +234,9 @@ describe('Miami data tables on the server (#1551)', () => {
         // Stream collisions every 2.7 m at most. The boat itself runs every tick.
         if (i % 5 === 0) room.miami.update([boat]);
         room.sim.driveAI(boat, { throttle: 1, steer: Math.max(-1, Math.min(1, steer)) }, TICK_DT);
+        const index = room.sim.physics.viaducts;
+        const road = index.surfaceAt(boat.x, boat.z);
+        if (road) decks.add(index.viaducts[road.viaduct]!.id);
         const bed = survey.bedY(boat.x, boat.z);
         if (bed === null) missing++;
         shallowest = Math.min(shallowest, WATER_LEVEL - seabedY(lands, boat.x, boat.z));
@@ -212,6 +246,7 @@ describe('Miami data tables on the server (#1551)', () => {
         if (i % 10 === 0) await new Promise<void>((done) => setImmediate(done));
       }
       expect(leg, 'next waypoint ' + JSON.stringify(route[leg])).toBe(route.length);
+      expect([...decks]).toEqual(expect.arrayContaining(['miami:i-95-nb', 'miami:i-95-sb']));
       expect(missing).toBe(0);
       expect(maxLift).toBe(0);
       expect(boat.wrecked).toBeFalsy();

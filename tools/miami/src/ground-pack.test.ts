@@ -145,11 +145,18 @@ describe('ground tables (#1338)', () => {
     expect(checked).toBeGreaterThanOrEqual(14);
   });
 
-  it('samples at pixel centres: the Miami River south bank reads 1.081 m NAVD88 (ticket control)', () => {
-    // The ticket's control (UTM E 581322.3, N 2850428.5 = local (-5720.1, 587.3)) falls on a NoData river cell of the 4 m
-    // mosaic; the 1.081 m cell is 12 m west and 16 m south of it, whose centre is local (-5734, 602) (finding on #1338).
+  it('keeps the measured south quay top above the river fade and follows the banks inland (#1219)', () => {
+    // The 4 m mosaic has NoData at the quay. This is the 2 x 0.5 m LiDAR strip, not the DEM pixel 20 m inland.
+    expect(Math.abs(at(-5720.1, 587.25) - navd88ToGameY(1.081))).toBeLessThanOrEqual(0.1);
+    expect(navd(-5720.1, 580)).toBeLessThan(navd(-5720.1, 587.25));
     expect(Math.abs(navd(-5734, 602) - 1.081)).toBeLessThan(0.3);
-    expect(navd(-5720.1, 587.3)).toBeLessThan(1.081); // the river cell fades to the sea, never up
+    // Handoff 2 seawalls.geojson near_bank_ground_control, in packet-local metres.
+    for (const [x, z, height] of [
+      [-5465.25, 883.04, 1.20], [-5157.96, 880.99, 1.16],
+      [-5720.46, 523.18, 1.81], [-5720.10, 591.75, 0.91],
+    ] as const) {
+      expect(Math.abs(at(x, z) - navd88ToGameY(height)), `${x}, ${z}`).toBeLessThanOrEqual(0.3);
+    }
   });
 
   it('matches the 2021 DEM beach controls within 0.5 m (coastal sections, local coordinates)', () => {

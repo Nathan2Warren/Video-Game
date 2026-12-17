@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CITY_WITH_BASE, MIAMI_CHANNEL, MIAMI_LANDS, MIAMI_SEA, WATER_LEVEL } from '@game/shared';
+import { BRICKELL, BRICKELL_KEY, CITY_WITH_BASE, DOWNTOWN_MIAMI, FLOOR_DEPTH, MIAMI_CHANNEL, MIAMI_LANDS, MIAMI_SEA, WATER_LEVEL } from '@game/shared';
 import { miamiGround, miamiGroundBuild } from './miami-ground';
 import { apronCells, LOW_SEA_BOX } from '../skyline-plan';
 import { bedBuild, bedTiles } from './miami-view';
@@ -38,6 +38,29 @@ describe("real Miami's lazy view (docs/MIAMI-ISLAND.md, MI1)", () => {
     const bed = bedBuild();
     while (!bed.next().done) bedSteps++;
     expect(bedSteps).toBeGreaterThan(bedTiles().length * 2);
+  });
+
+  it('extends the river, Downtown and Key walls below the dredged bed to the collision foot (#1219)', () => {
+    const parts = miamiGround([DOWNTOWN_MIAMI, BRICKELL, BRICKELL_KEY], CITY_WITH_BASE.lands);
+    try {
+      // A -6 m face left daylight below the Downtown quay on the surveyed bed.
+      // Check the bottom vertices of every outer face, including the ends of open runs.
+      let feet = 0;
+      let highest = -Infinity;
+      for (const wall of parts.seawall) {
+        const pos = wall.attributes.position!;
+        for (let i = 0; i < pos.count; i++) {
+          const y = pos.getY(i);
+          if (y >= WATER_LEVEL) continue;
+          feet++;
+          highest = Math.max(highest, y);
+        }
+      }
+      expect(feet).toBeGreaterThan(1000);
+      expect(highest).toBeCloseTo(WATER_LEVEL - FLOOR_DEPTH - 0.5);
+    } finally {
+      for (const g of [...parts.paving, ...parts.seawall]) g.dispose();
+    }
   });
 
   it("adds Low's far sea only where the plan's stops, over and past the Miami sea", () => {

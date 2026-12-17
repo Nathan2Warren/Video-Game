@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { clipToBox, groundPieces } from '@game/shared/miami-ground';
-import { beachProfileFrom, coastGrid, coastWalls, groundFieldOf, groundTilePieces, zoneGroundMesh, groundFieldTouches, insideLand, miamiGroundY, SEA_BOUNDS, seawallTops, squareIndex, squareSize, triangulate, type Land, type MiamiGroundField } from '@game/shared';
+import { beachProfileFrom, BRICKELL, BRICKELL_KEY, DOWNTOWN_MIAMI, FLOOR_DEPTH, WATER_LEVEL, coastGrid, coastWalls, groundFieldOf, groundTilePieces, zoneGroundMesh, groundFieldTouches, insideLand, miamiGroundY, SEA_BOUNDS, seawallTops, squareIndex, squareSize, triangulate, type Land, type MiamiGroundField } from '@game/shared';
 import { SEAWALL_THICKNESS, SEAWALL_TOP } from '../block-view';
 import { coastNormals, faceUp, sandTone, SHORE_PROFILE, sweep, tint, wetness, type Station } from '../beach-shore';
 
@@ -11,8 +11,6 @@ import { coastNormals, faceUp, sandTone, SHORE_PROFILE, sweep, tint, wetness, ty
  * meets the water (water.ts coastWalls, the same edges the physics walls).
  */
 
-/** The seawall's foot (m): below the bay bed's shallowest at the coast, so no gap shows under it. */
-const WALL_FOOT = -6;
 /** The drawn ground's lift over Miami's ground (ground.ts miamiGroundY): a centimetre up, as the city's paving. */
 const PAVING_LIFT = 0.01;
 
@@ -217,6 +215,10 @@ class WallBuilder {
 
   coast(l: Land, walls: Uint8Array, field: MiamiGroundField | null = null): void {
     const piece = field?.tiles.size ? WALL_PIECE_ON_FIELD : WALL_PIECE;
+    // The survey and the 6 m fallback channel can put the rendered bed below y -6.
+    // Carry the mainland and Key quays down to the foot of their collision boxes.
+    const foot = [DOWNTOWN_MIAMI, BRICKELL, BRICKELL_KEY].some((land) => land.name === l.name)
+      ? WATER_LEVEL - FLOOR_DEPTH - 0.5 : -6;
     const g = coastGrid(l.outline!);
     const n = walls.length;
     // Runs of walled edges (coast-grid numbering: edge i from vertex i - 1 to vertex i).
@@ -264,11 +266,11 @@ class WallBuilder {
         for (let q = 1; q < steps; q++) push(bx + ((x - bx) * q) / steps, bz + ((z - bz) * q) / steps, e, e);
         push(x, z, e, next);
       });
-      this.strip(pts, !closed, field);
+      this.strip(pts, !closed, foot, field);
     }
   }
 
-  private strip(pts: WallPoint[], ends: boolean, field: MiamiGroundField | null = null): void {
+  private strip(pts: WallPoint[], ends: boolean, foot: number, field: MiamiGroundField | null = null): void {
     // Each point's crest: over Miami's ground, as the physics' seawalls (water.ts seawallTops: an interim until #1217's
     // measured crests), each piece's line lifted clear of the ground along it and the higher of the two pieces' at a
     // joint, so the wall's top runs on without a step and never dips under the ground's edge.
@@ -286,7 +288,7 @@ class WallBuilder {
     const faces: { a: (p: WallPoint) => [number, number, number]; b: (p: WallPoint) => [number, number, number]; normal: (p: WallPoint) => [number, number, number]; v: (p: WallPoint) => [number, number] }[] = [
       { a: (p) => [p.x, FOOT(p), p.z], b: (p) => [p.x, TOP(p), p.z], normal: (p) => [-p.nx, 0, -p.nz], v: (p) => [FOOT(p), TOP(p)] },
       { a: (p) => [p.x, TOP(p), p.z], b: (p) => [p.ox, TOP(p), p.oz], normal: () => [0, 1, 0], v: () => [0, SEAWALL_THICKNESS] },
-      { a: (p) => [p.ox, TOP(p), p.oz], b: (p) => [p.ox, WALL_FOOT, p.oz], normal: (p) => [p.nx, 0, p.nz], v: (p) => [TOP(p), WALL_FOOT] },
+      { a: (p) => [p.ox, TOP(p), p.oz], b: (p) => [p.ox, foot, p.oz], normal: (p) => [p.nx, 0, p.nz], v: (p) => [TOP(p), foot] },
     ];
     let s = 0;
     for (let i = 0; i + 1 < pts.length; i++) {
@@ -317,9 +319,9 @@ class WallBuilder {
       const len = Math.hypot(dx, dz) || 1;
       const part = this.tiles.at(p.x, p.z);
       const v0 = part.pos.length / 3;
-      part.pos.push(p.x, WALL_FOOT, p.z, p.ox, WALL_FOOT, p.oz, p.ox, TOP(p), p.oz, p.x, TOP(p), p.z);
+      part.pos.push(p.x, foot, p.z, p.ox, foot, p.oz, p.ox, TOP(p), p.oz, p.x, TOP(p), p.z);
       for (let k = 0; k < 4; k++) part.nrm.push(dx / len, 0, dz / len);
-      part.uv.push(0, WALL_FOOT, SEAWALL_THICKNESS, WALL_FOOT, SEAWALL_THICKNESS, TOP(p), 0, TOP(p));
+      part.uv.push(0, foot, SEAWALL_THICKNESS, foot, SEAWALL_THICKNESS, TOP(p), 0, TOP(p));
       part.idx.push(v0, v0 + 1, v0 + 2, v0, v0 + 2, v0 + 3, v0, v0 + 2, v0 + 1, v0, v0 + 3, v0 + 2);
     }
   }
