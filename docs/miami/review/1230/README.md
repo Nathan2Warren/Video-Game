@@ -2,7 +2,16 @@
 
 Local game review on the original three-ticket stack, before rebasing onto main. The bridge geometry is unchanged. The screenshots include the other two bridge changes and do not capture subsequent unrelated changes on main. Chrome WebGL2, 1080 × 608, HUD hidden, fixed debug cameras. Start at `?play&at=brickell-key-bridge`.
 
-The two roads share the structural width. The 14.935 m navigation opening remains unlocated. The modeled jet ski headroom check at a single point does not establish a through route.
+## Boat passage
+
+The [server regression](../../../../packages/server/src/miami-tables.test.ts) checks a 130 m run under both decks after the depth survey landed in #2043. Run `pnpm exec vitest run --maxWorkers=1 packages/server/src/miami-tables.test.ts -t '#1230'`.
+
+A swimmer boards each boat in a quiet game room. With the Miami zone awake and the built depth table loaded, the player holds forward from rest. The route follows packet-local x −5582 between z 980 and 1110 in both directions. The test samples the seabed at the center and both edges of each hull on every tick.
+
+- The 2.70 m wide speedboat passes under both decks in order and reaches open water on the other side.
+- The Paloma stays afloat. Its bow stops within 10 cm of the first deck and stays outside under continued throttle.
+
+This track is a gameplay check between estimated piers. The position of the charted 14.935 m opening remains unresolved.
 
 See [measurement limits and open items](../../approximations.md).
 

@@ -2,7 +2,7 @@ import { copyFileSync, cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } f
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { Buttons, boatSpec, SPEEDBOAT, seabedY, MoveMode, VehicleModel, WATER_LEVEL, initPhysics, miamiGroundY, miamiToWorld, resolvePlace, TICK_DT, tileAt, tileKey, tileOf, MIAMI_TILE } from '@game/shared';
+import { Buttons, boatSpec, SPEEDBOAT, seabedY, SWIM_REST_Y, MoveMode, VehicleModel, WATER_LEVEL, initPhysics, miamiGroundY, miamiToWorld, resolvePlace, TICK_DT, tileAt, tileKey, tileOf, MIAMI_TILE } from '@game/shared';
 import { shippedGround } from '../../shared/src/world/miami/shipped-ground.fixture';
 import { BAYWALK, PEPPER } from '@game/shared/miami-bayfront';
 import { buildMiamiTables } from '../../../tools/assets/src/miami/build';
@@ -257,6 +257,83 @@ describe('Miami data tables on the server (#1551)', () => {
       room.dispose();
     }
   }, 90_000);
+
+  it.each([
+    { direction: 'north', boat: 'speedboat', model: VehicleModel.Speedboat },
+    { direction: 'south', boat: 'speedboat', model: VehicleModel.Speedboat },
+    { direction: 'north', boat: 'Paloma', model: VehicleModel.Paloma },
+    { direction: 'south', boat: 'Paloma', model: VehicleModel.Paloma },
+  ])('checks the $boat going $direction at the Brickell Key bridge (#1230)', async ({ direction, model }) => {
+    const room = new Room(undefined, { ...quiet, miamiTables: new MiamiTables(assets) });
+    try {
+      // A straight game route between modeled supports. The charted opening remains unlocated.
+      const north = direction === 'north';
+      const sign = north ? -1 : 1;
+      const yaw = north ? 0 : Math.PI;
+      const start = miamiToWorld(-5582, north ? 1110 : 980);
+      const end = miamiToWorld(-5582, north ? 980 : 1110);
+      await room.miami.readyAt(start.x, start.z);
+      expect(room.miami.wakeFor(start.x, start.z)).toBe(true);
+      const survey = room.miami.groundField!.bathymetry!;
+      const { lands, viaducts } = room.sim.physics;
+      const id = room.sim.parkVehicle({ ...start, yaw, model });
+      const hull = room.sim.vehicles.get(id)!;
+      const spec = boatSpec(hull);
+      const player = room.addPlayer({ x: start.x + spec.halfWidth + 0.8, z: start.z, yaw, exact: true, sea: true, y: SWIM_REST_Y });
+      let seq = 0;
+      const input = (moveZ = 0, buttons = 0) => {
+        room.receiveInputs(player.id, [{ seq: ++seq, moveX: 0, moveZ, buttons, yaw }]);
+        room.step();
+      };
+      input();
+      input(0, Buttons.Use);
+      input();
+      expect(hull.driver).toBe(player.id);
+
+      const sides = [-spec.halfWidth, 0, spec.halfWidth];
+      const decks = sides.map(() => new Set<string>());
+      const first = north ? 'miami:brickell-key-in' : 'miami:brickell-key-out';
+      const second = north ? 'miami:brickell-key-out' : 'miami:brickell-key-in';
+      const deckAt = (x: number, z: number) => {
+        const road = viaducts.surfaceAt(x, z);
+        return road && viaducts.viaducts[road.viaduct]!.id;
+      };
+      let atEdge = 0;
+      for (let tick = 0; tick < 15 / TICK_DT && sign * (end.z - hull.z) > 0; tick++) {
+        input(-1);
+        expect(hull.x).toBeCloseTo(start.x, 2);
+        expect(hull.y).toBe(WATER_LEVEL);
+        let near = false;
+        for (const [i, offset] of sides.entries()) {
+          const x = hull.x + offset;
+          const bed = seabedY(lands, x, hull.z);
+          expect(bed).toBe(survey.bedY(x, hull.z));
+          expect(bed).toBeLessThan(spec.keel);
+          if (model === VehicleModel.Paloma) {
+            // Require the bow to reach the leading edge and remain outside under sustained throttle.
+            const bow = hull.z + sign * spec.halfLength;
+            expect(deckAt(x, bow)).toBeUndefined();
+            if (deckAt(x, bow + sign * 0.1) === first) near = true;
+          } else {
+            const deck = deckAt(x, hull.z);
+            if (deck) decks[i]!.add(deck);
+          }
+        }
+        if (near) atEdge++;
+      }
+      expect(hull.driver).toBe(player.id);
+      expect(hull.wrecked).toBeFalsy();
+      if (model === VehicleModel.Paloma) {
+        expect(atEdge).toBeGreaterThan(3 / TICK_DT);
+        expect(Math.abs(hull.speed)).toBeLessThan(0.1);
+      } else {
+        for (const seen of decks) expect([...seen]).toEqual([first, second]);
+        expect(sign * (hull.z - end.z)).toBeGreaterThanOrEqual(0);
+      }
+    } finally {
+      room.dispose();
+    }
+  });
 
   it('lifts and slows the speedboat at full throttle on the flats south of the port (#1344)', async () => {
     const tables = new MiamiTables(assets);
