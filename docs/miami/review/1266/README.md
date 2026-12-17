@@ -2,7 +2,7 @@
 
 Map data © OpenStreetMap contributors, via Overture Maps.
 
-Local review of `5dabfa140` on 2026-12-16. [PR #2003](https://github.com/BigOleHealz/Video-Game/pull/2003) supplied the order checks and revised arrivals. Matt approved the MI6 street order and player views for [#1198](https://github.com/BigOleHealz/Video-Game/issues/1198) on 2026-12-16. [#1425](https://github.com/BigOleHealz/Video-Game/issues/1425) and [#1426](https://github.com/BigOleHealz/Video-Game/issues/1426) remain open despite the merged facades.
+Local review of `5dabfa140` on 2026-12-16. [PR #2003](https://github.com/BigOleHealz/Video-Game/pull/2003) supplied the order checks and revised arrivals. Matt [approved the MI6 street order and the two player starts](https://github.com/BigOleHealz/Video-Game/issues/1198#issuecomment-7790383274) on 2026-12-16. See the [individual landmark reviews](#individual-landmark-reviews) for facade evidence.
 
 ## Player starts
 
@@ -42,6 +42,20 @@ The saved strips contained 48 panels and 136 labels. Every label matched the str
 Each stem has `-low-14.png`, `-low-22.png`, `-medium-14.png` and `-medium-22.png` variants. Read the north-up panels from bottom to top. Each street starts at #1. Overlapping panels assign each site one marker at its footprint's interior point, projected through the live camera. The two Collins panels covering 14th to 16th retain street continuity without adding landmarks. The mapped avenue ends short of the 19th Street intersection.
 
 Three Ocean Drive labels use the shipped names in place of the early wording in #1266. They are #6 [Views Cafe](https://github.com/BigOleHealz/Video-Game/pull/1940), #22 [Netherland Condominium](https://github.com/BigOleHealz/Video-Game/pull/1946) and #24 [The Cressent](https://github.com/BigOleHealz/Video-Game/pull/1947). Netherland Condominium follows the documented residential exception. No survey controls, facade records, palette or game code changed.
+
+## Individual landmark reviews
+
+The following figures come from the original facade PRs. The Low counts are individual arrival frames at the named places. The street-order review above measured different starts over multiple frames. Matt waived the six remaining Medium views for [#1425](https://github.com/BigOleHealz/Video-Game/issues/1425) on 2026-12-16. These were the right corner, aerial and street views at 14:00 and 22:00.
+
+### The Cressent at 1420 Ocean Drive
+
+[PR #1947](https://github.com/BigOleHealz/Video-Game/pull/1947) placed [The Cressent](https://goytheftauto.live/?at=cressent) (marker 24) on `sb-w380861934` with a 14.95 m LiDAR roof. The three-storey hotel has a curved roof rib, six small discs and a large roundel. Three 15 cm steps lead to the off-centre entrance. The sign reads THE CRESSENT.
+
+The canopy letters share one sign panel. Short facets approximate the curved bands. The shop glass, rear openings and blue-violet night wash are estimates. [Estimates and photo credits](../../approximations.md#the-cressent--1420-ocean-drive--1425--2026-12-15) cover the facade, including the 21% lit-window setting.
+
+[Game gallery at `1ad60d8e2`](https://github.com/BigOleHealz/Video-Game/tree/bf74b52e6b4b0c0bee1cce8dd3477c6949727e00/docs/screenshots/miami-island/cressent/1ad60d8e2) · [Low captures](https://github.com/BigOleHealz/Video-Game/actions/runs/49622962892) and [replacement Medium captures](https://github.com/BigOleHealz/Video-Game/actions/runs/49636614034)
+
+The facade used 8,216 triangles. The Low arrival measured 149 draws and 592,852 triangles at 14:00 and 153 draws and 607,514 triangles at 22:00. Medium used an eye-height camera at the same spawn and heading after the player camera unloaded Miami.
 
 ## Reproduction
 
