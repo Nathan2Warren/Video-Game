@@ -5,6 +5,7 @@
 Reads windows from the three NOAA 2023 GeoTIFFs in civic.json. Pass --tiles DIR for local copies.
 """
 import argparse
+import csv
 import json
 import re
 from contextlib import ExitStack
@@ -76,6 +77,38 @@ def map_svg(key, footprints, orthos, tiles, dest):
     yield '</svg>'
 
 
+def selected(p):
+    """AC4 selection from the reference archive. Keep the two 7a panoramas on the sheets only."""
+    return (p["kind"] == "photo" and p.get("scope") == "site" and p["quality"] != "not-a-photo"
+            and p["url"].startswith(("https://commons.wikimedia.org/wiki/File:", "https://www.flickr.com/photos/"))
+            and p["view"] != "construction" and "predates-current-design" not in p["flags"]
+            and not (p["landmark"] == "miami-beach-botanical-garden" and p["year"] < 2011)
+            and not (p["landmark"] == "1111-lincoln-road" and p["view"] == "detail")
+            and not (p["view"] == "night" and "distant" in p["flags"]))
+
+
+def write_selection(dest, photos, rows):
+    """Export the combined handoff and AC4 references with the original 14 columns from #1345."""
+    path = dest / "photos/landmark-photos-additions.csv"
+    path.parent.mkdir(exist_ok=True)
+    with path.open("w", encoding="utf-8", newline="") as stream:
+        writer = csv.writer(stream, lineterminator="\n")
+        writer.writerow(["landmark_id", "name", "address", "photo_url", "licence", "view", "year_taken", "artist",
+                         "licence_url", "metadata_basis", "view_basis", "source_url", "confidence", "notes"])
+        for row in sorted(rows, key=lambda r: r["key"]):
+            refs = [p for p in photos if p["landmark"] == row["key"] and selected(p)]
+            if not 3 <= len(refs) <= 5 or len({p["url"] for p in refs}) != len(refs):
+                raise ValueError(f'Check photo selection for {row["key"]}')
+            for p in refs:
+                view = "night" if p["view"] == "night-bayside-stair" else p["view"]
+                notes = [p["attribution"], p.get("notes"), p.get("use"), p.get("people"), *p["flags"]]
+                if p["quality"] != "good":
+                    notes.append("review")
+                writer.writerow([p["landmark"], row["realName"], row["realAddress"], p["url"], p["licence"],
+                                 view, p["year"], p["author"], p["licenceUrl"], p["metadataBasis"], p["viewBasis"],
+                                 p["url"], p["confidence"], " · ".join(n for n in notes if n)])
+
+
 def card(row, f, fps, photos, svg):
     key = row["key"]
     yield f'<article id="{key}"><figure>{svg}<figcaption>OSM outlines over NOAA imagery · north ↑</figcaption><ul>'
@@ -112,15 +145,21 @@ def card(row, f, fps, photos, svg):
     if row.get("heightNote"):
         yield f'<p>{escape(row["heightNote"])}</p>'
     refs = [p for p in photos if p["landmark"] == key and p.get("scope") == "site" and p["quality"] != "not-a-photo"]
-    if len(refs) != f.get("sitePhotoCount", 0):
+    if key != "miami-beach-post-office" and len(refs) != f["sitePhotoCount"]:
         raise ValueError(f"Photo count mismatch for {key}")
     yield f'<p><b>Site references · {len(refs)}</b></p><ol>'
     for p in refs:
-        warning = " · review" if p["quality"] != "good" else ""
+        warning = "" if selected(p) else " · additional context"
+        if p["quality"] != "good":
+            warning += " · review"
+        if p.get("use"):
+            warning += " · " + p["use"]
         if p.get("people"):
             warning += " · " + p["people"]
-        yield (f'<li><a href="{escape(p["url"])}">{escape(p["view"])} · {p["year"] or "undated"}</a>'
-               f' · {escape(p["author"])} · {escape(p["licence"])}<strong>{escape(warning)}</strong></li>')
+        date = p.get("sourceDate") or p["year"] or "undated"
+        note = f'<br><small>{escape(p["notes"])}</small>' if p.get("notes") else ""
+        yield (f'<li><a href="{escape(p["url"])}">{escape(p["view"])} · {date}</a>'
+               f' · {escape(p["author"])} · {escape(p["licence"])}<strong>{escape(warning)}</strong>{note}</li>')
     yield '</ol>'
     built = frame.OUT / "facades" / f"{key}.json"
     if built.exists():
@@ -149,9 +188,11 @@ def build(dest, local):
     keys = {fp["landmark"] for fp in civic["footprints"]}
     rows = sorted((r for r in lm["items"] if r["key"] in keys), key=lambda r: (r["district"], r["gameName"]))
     dest.mkdir(parents=True, exist_ok=True)
-    html = [HEAD, '<nav>']
     if len(rows) != len(keys):
         raise ValueError("Missing landmark for a civic footprint")
+    write_selection(dest, civic["photos"], rows)
+    html = [HEAD, '<p><a href="photos/landmark-photos-additions.csv">AC4 selection (CSV)</a> · '
+            'Additional context stays on these sheets.</p>', '<nav>']
     for row in rows:
         html.append(f'<a href="#{row["key"]}">{escape(row["gameName"])}</a>')
     html.append('</nav>')

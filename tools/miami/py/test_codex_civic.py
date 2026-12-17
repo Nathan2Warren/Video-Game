@@ -1,4 +1,5 @@
 """Exercise the in-place civic merge on disposable copies of the shared tables."""
+import csv
 import json
 import shutil
 import tempfile
@@ -51,6 +52,65 @@ class CivicEvidenceTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Missing civic footprint"):
             civic.footprints(reader, {"items": [], "parts": []}, civic.Rejects())
 
+    def test_reviewed_rows_match_the_register_and_reject_conflicting_evidence(self):
+        doc = json.loads(civic.OUT_FILE.read_text("utf-8"))
+        sites = {fp["landmark"] for fp in doc["footprints"]}
+        register = civic.SITE_PHOTOS.relative_to(frame.ROOT).as_posix()
+        existing = {(p["landmark"], p["url"]): p for p in doc["photos"] if p["register"] != register}
+        added = {(p["landmark"], p["url"]): p for p in doc["photos"] if p["register"] == register}
+        rows = civic.reviewed_photos(sites, existing)
+        self.assertEqual(len(rows), len(added))
+        for row in rows:
+            photo = added[row["landmark_id"], row["photo_url"]]
+            for src, dst in (("notes", "notes"), ("source_date", "sourceDate"), ("licence_url", "licenceUrl"),
+                             ("artist", "author"), ("attribution_text", "attribution"), ("use", "use"), ("view", "view")):
+                self.assertEqual(row[src], photo[dst])
+            self.assertEqual(photo["scope"], "site")
+            self.assertEqual(row["people"], photo.get("people", ""))
+        with self.assertRaisesRegex(ValueError, "duplicate"):
+            civic.reviewed_photos(sites, added)
+        flickr = next(row for row in rows if "www.flickr.com" in row["photo_url"])
+        alias = "https://www.flickr.com/photos/alias/" + flickr["photo_url"].rstrip("/").split("/")[-1]
+        with self.assertRaisesRegex(ValueError, "duplicate"):
+            civic.reviewed_photos(sites, {(flickr["landmark_id"], alias): {}})
+        with tempfile.TemporaryDirectory() as tmp, patch.object(civic, "SITE_PHOTOS", Path(tmp) / "test.csv"):
+            for change in ({"licence": "CC BY-NC 4.0"}, {"licence_url": "https://example.com"},
+                           {"landmark_id": "adjacent-hotel"}, {"year_taken": "1900"}, {"verified_http": "404"},
+                           {"people": "visitor", "use": "reference-only"}, {"source_date": "2099-01-01"}, {"image_url": "https://example.com/raw.jpg"},
+                           {"photo_url": "https://example.com/image", "source_url": "https://example.com/image"}):
+                with self.subTest(change=change):
+                    with civic.SITE_PHOTOS.open("w", encoding="utf-8", newline="") as stream:
+                        writer = csv.DictWriter(stream, fieldnames=rows[0])
+                        writer.writeheader()
+                        writer.writerow(rows[0] | change)
+                    with self.assertRaises(ValueError):
+                        civic.reviewed_photos(sites, {})
+
+    def test_combined_selection_counts_only_distinct_eligible_site_links(self):
+        doc = json.loads(civic.OUT_FILE.read_text("utf-8"))
+        keys = {fp["landmark"] for fp in doc["footprints"]}
+        rows = [r for r in json.loads(civic.LANDMARKS_FILE.read_text("utf-8"))["items"] if r["key"] in keys]
+        with tempfile.TemporaryDirectory() as tmp:
+            civic_sheet.write_selection(Path(tmp), doc["photos"], rows)
+            path = Path(tmp) / "photos/landmark-photos-additions.csv"
+            self.assertEqual(path.read_bytes(), (frame.DOCS / "civic/photos" / path.name).read_bytes())
+            with path.open(encoding="utf-8") as stream:
+                selection = list(csv.DictReader(stream))
+        self.assertEqual({p["landmark_id"] for p in selection}, keys)
+        for key in keys:
+            photos = [p for p in selection if p["landmark_id"] == key]
+            self.assertIn(len(photos), range(3, 6))
+            views = {p["view"] for p in photos}
+            self.assertIn("front", views, key)
+            self.assertTrue(views & {"side", "corner"}, key)
+            self.assertEqual(len(photos), len({p["photo_url"] for p in photos}))
+            for photo in photos:
+                self.assertTrue(all(photo.values()), photo)
+                self.assertIn(photo["view"], ("front", "corner", "side", "night", "detail", "aerial"))
+                self.assertNotIn("mapillary", photo["photo_url"])
+        self.assertTrue(any(p["landmark_id"] == "perez-art-museum" and p["view"] == "night"
+                            and "link-only" in p["notes"] for p in selection))
+
     def test_palace_sheet_distinguishes_the_street_front_from_the_combined_roof(self):
         doc = json.loads(civic.OUT_FILE.read_text("utf-8"))
         landmarks = json.loads(civic.LANDMARKS_FILE.read_text("utf-8"))["items"]
@@ -60,6 +120,9 @@ class CivicEvidenceTest(unittest.TestCase):
         self.assertIn("Street frontage · 5.49 ± 0.25 m", html)
         self.assertIn("Combined roof P90 · 19.96 m", html)
         self.assertNotIn("Facade height · 19.96", html)
+        self.assertIn("2026-01-28", html)
+        self.assertIn("Congress blade", html)
+        self.assertIn("link-only", html)
 
 
 class CivicMergeTest(unittest.TestCase):

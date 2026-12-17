@@ -442,6 +442,10 @@ export interface CivicPhotoRef {
   viewBasis?: string;
   metadataBasis?: string;
   verifiedDate?: string;
+  sourceDate?: string;
+  notes?: string;
+  attribution: string;
+  licenceUrl: string;
 }
 
 export interface CivicSiteFeature {

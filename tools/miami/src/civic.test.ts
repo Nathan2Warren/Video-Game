@@ -261,26 +261,62 @@ describe('civic photo references', () => {
   const licence = /^(CC0 1\.0|Public domain|CC BY(-SA)? \d\.\d)$/;
   it('counts site views after filtering and keeps the review restrictions on their original links', () => {
     const exterior = civic.photos.filter((p) => p.kind === 'photo' && p.scope === 'site' && p.quality !== 'not-a-photo');
-    expect(exterior).toHaveLength(62);
+    const supplement = 'docs/miami/civic/photos/ac4-supplement.csv';
+    const original = exterior.filter((p) => p.register !== supplement);
+    expect(original).toHaveLength(62);
     expect(civic.photos.filter((p) => p.scope === 'interior')).toHaveLength(9);
-    expect(exterior.filter((p) => p.landmark === 'mangos').map((p) => p.year).sort()).toEqual([2007, 2023]);
+    expect(original.filter((p) => p.landmark === 'mangos').map((p) => p.year).sort()).toEqual([2007, 2023]);
     expect(exterior.some((p) => p.flags.includes('interior-only'))).toBe(false);
     expect(exterior.find((p) => p.view === 'south-side-perpendicular')?.flags).not.toContain('distant');
-    expect(exterior.filter((p) => p.landmark === 'frost-science').map((p) => p.view)).toEqual(['front', 'side']);
+    expect(original.filter((p) => p.landmark === 'frost-science').map((p) => p.view)).toEqual(['front', 'side']);
     for (const f of civic.facades) {
       const refs = exterior.filter((p) => p.landmark === f.id);
       expect(f.sitePhotoCount, f.id).toBe(new Set(refs.map((p) => p.url)).size);
-      for (const p of refs) {
+    }
+    for (const p of exterior) {
+      expect(p.metadataBasis, p.url).toBe('published');
+      expect(p.viewBasis, p.url).toMatch(/^(published|estimated)$/);
+      if (p.register !== supplement) {
         expect(p.verifiedDate, p.url).toBe('2026-12-11');
-        expect(p.metadataBasis, p.url).toBe('published');
-        expect(p.viewBasis, p.url).toMatch(/^(published|estimated)$/);
+        continue;
       }
+      expect(p.sourceDate, p.url).toMatch(new RegExp('^' + p.year + '-[0-9]{2}-[0-9]{2}$'));
+      expect(p.verifiedDate, p.url).toBe('2026-12-17');
+      expect(p.notes, p.url).toBeTruthy();
+      expect(p.attribution, p.url).toBeTruthy();
+      expect(p.licenceUrl, p.url).toMatch(/^https:\/\/creativecommons\.org\//);
+      expect(p.use, p.url).toBe(p.people ? 'link-only' : 'reference-only');
     }
     expect(exterior.find((p) => p.view === 'night-bayside-stair')).toMatchObject({
       landmark: 'perez-art-museum', use: 'link-only', people: 'foreground visitors',
     });
-    expect(exterior.filter((p) => p.use === 'reference-only').map((p) => p.landmark))
+    expect(original.filter((p) => p.use === 'reference-only').map((p) => p.landmark))
       .toEqual(['miami-beach-city-hall', 'miami-beach-police-hq']);
+  });
+
+  it('has three distinct site photographs per footprint even without the two 7a panoramas', () => {
+    const sites = new Set(civic.footprints.map((fp) => fp.landmark));
+    expect(sites.size).toBe(22);
+    for (const key of sites) {
+      const refs = civic.photos.filter((p) => p.landmark === key && p.kind === 'photo' && p.scope === 'site'
+        && p.quality !== 'not-a-photo');
+      const pages = refs.filter((p) => /^https:\/\/(commons\.wikimedia\.org|www\.flickr\.com)\//.test(p.url));
+      expect(new Set(pages.map((p) => p.url)).size, key).toBeGreaterThanOrEqual(3);
+      expect(pages.some((p) => p.view === 'side' || p.view === 'corner'), key).toBe(true);
+      expect(pages.some((p) => p.view === 'front'), key).toBe(true);
+    }
+    for (const [key, view, year] of [
+      ['1111-lincoln-road', 'corner', 2019], ['miami-beach-botanical-garden', 'front', 2014],
+      ['miami-beach-city-hall', 'front', 2009], ['miami-beach-city-hall', 'night', 2009],
+      ['miami-beach-city-hall', 'side', 2009], ['miami-beach-city-hall', 'corner', 2026],
+      ['miami-beach-post-office', 'front', 2025], ['soundscape-park', 'side', 2015],
+      ['holocaust-memorial', 'front', 2023], ['frost-science', 'corner', 2017], ['frost-science', 'aerial', 2024],
+      ['miami-dade-county-courthouse', 'night', 2020], ['miami-dade-county-courthouse', 'aerial', 2014],
+      ['mangos', 'front', 2025], ['mangos', 'corner', 2011], ['mangos', 'night', 2011],
+      ['miami-beach-post-office', 'side', 2010], ['palace', 'front', 2025], ['palace', 'night', 2026],
+    ] as const) {
+      expect(civic.photos).toContainEqual(expect.objectContaining({ landmark: key, scope: 'site', view, year }));
+    }
   });
 
   it('are references only: https URLs, open licences, an author, no image bytes', () => {

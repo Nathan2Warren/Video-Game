@@ -47,7 +47,9 @@ import subprocess
 import sys
 from collections import Counter
 from pathlib import Path
+from urllib.parse import unquote
 
+import civic_sheet
 import codex_sources as cs
 import frame
 
@@ -57,6 +59,7 @@ BUILDINGS_FILE = frame.OUT / "buildings.json"
 DOC_FILE = frame.DOCS / "approximations.md"
 ORIGIN = frame.MIAMI_ORIGIN
 DEV_LIMIT_M = 0.5
+SITE_PHOTOS = frame.DOCS / "civic/photos/ac4-supplement.csv"
 ALLOWED_LICENCE = re.compile(r"^(CC0 1\.0|Public domain|CC BY(-SA)? \d\.\d)$")
 OPEN_MARK = "<!-- codex-civic:begin -->"
 CLOSE_MARK = "<!-- codex-civic:end -->"
@@ -80,8 +83,8 @@ TICKETS = [
      "status": "ready", "fields": ["facades", "footprints", "siteFeatures (projection wall, lawn)", "floorIntervals", "photos"],
      "gaps": ["curtain-wall sill elevations and secondary grid"]},
     {"ticket": 1434, "title": "City Hall and Old City Hall", "landmarks": ["miami-beach-city-hall", "old-city-hall"],
-     "status": "partial", "fields": ["facades", "footprints", "photos (City Hall ground-level entrance panorama, 2015)"],
-     "gaps": ["only one open-licence view of the current City Hall, no eligible side or night view"]},
+     "status": "partial", "fields": ["facades", "footprints", "photos (City Hall entrance, north return, plaza and pre-dawn frontage)"],
+     "gaps": ["2009 race lighting does not establish typical night lighting at the current City Hall"]},
     {"ticket": 1592, "title": "Holocaust Memorial", "landmarks": ["holocaust-memorial"],
      "status": "partial", "fields": ["facades", "footprints", "siteFeatures (hand, pool, colonnade, tunnel)",
                                     "siteControls (visible roof ends)", "photos"],
@@ -92,7 +95,7 @@ TICKETS = [
     {"ticket": 1435, "title": "1111 Lincoln Road", "landmarks": ["1111-lincoln-road"], "status": "ready",
      "fields": ["facades", "footprints (main garage plus the low auxiliary outer)", "deckElevations", "floorIntervals", "siteFeatures",
                 "photos"],
-     "gaps": ["deck elevations are estimates (+-0.9 m)", "no daylight street-level photo set"]},
+     "gaps": ["deck elevations are estimates (+-0.9 m)"]},
     {"ticket": 1244, "title": "Views Cafe (800 Ocean Drive)", "landmarks": ["news-cafe"], "status": "partial",
      "fields": ["landmark row", "facades", "footprints", "photos", "venueLayouts"],
      "gaps": ["no current floor plan after the 2023 reopening (2008 plan only)", "only a historic night terrace reference from 2007",
@@ -120,17 +123,17 @@ TICKETS = [
      "status": "ready", "fields": ["facades", "footprints (Olympia office front plus auditorium)", "siteFeatures "
                                     "(marquee, blade sign)", "heightNotes (courthouse pyramid from 87.5 m parapet to 102.4 m cupola)",
                                     "photos"],
-     "gaps": ["no night photos"]},
+     "gaps": ["no verified night views of Olympia or duPont"]},
     {"ticket": 1478, "title": "Arsht Center", "landmarks": ["adrienne-arsht-center"], "status": "ready",
      "fields": ["facades", "footprints (two halls plus the high roof part)", "siteFeatures (bridge, Sears tower)",
                 "photos"],
      "gaps": ["bridge clearance 6.1 +-0.6 m is estimated", "tower crown profile", "occupied floor intervals"]},
     {"ticket": 1247, "title": "Mango's", "landmarks": ["mangos"], "status": "partial",
      "fields": ["facades", "footprints", "venueLayouts", "photos"],
-     "gaps": ["no current licensed exterior photo", "dance-floor geometry estimated from the 2024 filing"]},
+     "gaps": ["last full exterior view from October 2025", "dance-floor geometry estimated from the 2024 filing"]},
     {"ticket": 1250, "title": "Palace", "landmarks": ["palace"], "status": "partial",
      "fields": ["facades (5.49 m street frontage)", "footprints (19.96 m combined roof)", "venueLayouts", "photos"],
-     "gaps": ["only a 2019 terrace in the civic register, see the separate 2026 street views in facades/palace.json",
+     "gaps": ["2026 street views show only part of 1052 beyond the Congress",
               "built canopy depth open"]},
     {"ticket": 1332, "title": "Landmark table", "landmarks": [], "status": "ready",
      "fields": ["landmarks (20 new rows with buildingId, measuredRoofM, features, visualRequirements, photos)"], "gaps": []},
@@ -408,15 +411,57 @@ PHOTO_FLAGS = [
 ]
 
 
-def photos(r: Reader, rej: Rejects) -> list[dict]:
+def reviewed_photos(sites: set[str], previous: dict) -> list[dict]:
+    """Local AC4 delta. Never overwrite a handoff row or accept a thumbnail as a source page."""
+    with SITE_PHOTOS.open(encoding="utf-8", newline="") as stream:
+        rows = list(csv.DictReader(stream))
+    def page_key(site, url):
+        # One Flickr ID may have several owner aliases. Commons treats spaces and underscores alike.
+        if url.startswith("https://www.flickr.com/photos/"):
+            return site, "flickr", url.rstrip("/").split("/")[-1]
+        return site, "page", unquote(url).replace(" ", "_")
+
+    seen = {page_key(site, url) for site, url in previous}
+    for row in rows:
+        site, url = row["landmark_id"], row["photo_url"]
+        key = page_key(site, url)
+        if site not in sites or key in seen:
+            raise ValueError(f"Unknown site or duplicate civic photo: {site} {url}")
+        seen.add(key)
+        capture = dt.date.fromisoformat(row["source_date"])
+        verified = dt.date.fromisoformat(row["verified_date"])
+        licence = row["licence"]
+        terms = ("publicdomain/zero/1.0" if licence == "CC0 1.0" else
+                 "licenses/" + licence[3:].lower().replace(" ", "/"))
+        if not (ALLOWED_LICENCE.fullmatch(licence) and row["licence_url"].startswith("https://")
+                and (licence == "Public domain" or row["licence_url"].removesuffix("deed.en").rstrip("/")
+                     == "https://creativecommons.org/" + terms)
+                and re.fullmatch(r"https://(?:commons\.wikimedia\.org/wiki/File:[^?#\s]+|www\.flickr\.com/photos/[^/?#]+/\d+/?)", url)
+                and row["source_url"] == url and not row["image_url"] and row["verified_http"] == "200"
+                and row["artist"].strip() and row["attribution_text"].strip() and row["notes"].strip()
+                and row["metadata_basis"] == "published" and row["view_basis"] in ("estimated", "published")
+                and row["confidence"] in ("high", "med", "low") and row["use"] in ("link-only", "reference-only")
+                and (not row["people"] or row["use"] == "link-only")
+                and row["view"] in ("front", "side", "corner", "aerial", "night", "detail", "construction")
+                and capture <= verified and str(capture.year) == row["year_taken"] and not cs.is_county(*row.values())):
+            raise ValueError(f"Invalid civic photo evidence: {site} {url}")
+    return rows
+
+
+def photos(r: Reader, rej: Rejects, sites: set[str]) -> list[dict]:
     # The 5a gap file repeats seven rows from the main register. It is never an independent source.
     srcs = ["photos/landmark-photos-additions.csv", "photos/nightlife-exterior-photo-additions.csv",
             "interiors/venue-photo-additions.csv"]
     out: dict[tuple, dict] = {}
-    for logical in srcs:
-        key_of = lambda x: (x["landmark_id"], x["photo_url"])
-        # 6a and 7a are deltas on 5a. The earlier v1/v2 registers were superseded.
-        rows = r.layered(logical, key_of) if logical.startswith("interiors") else r.layered(logical, key_of, last=3)
+    supplement = SITE_PHOTOS.relative_to(frame.ROOT).as_posix()
+    for logical in [*srcs, supplement]:
+        if logical == supplement:
+            rows = reviewed_photos(sites, out)
+            r.used[logical] = "AC4 site photo supplement"
+        else:
+            # 6a and 7a are deltas on 5a. The earlier v1/v2 registers were superseded.
+            key_of = lambda x: (x["landmark_id"], x["photo_url"])
+            rows = r.layered(logical, key_of, last=None if logical.startswith("interiors") else 3)
         for row in rows:
             key = (row["landmark_id"], row["photo_url"])
             if cs.is_county(*row.values()):
@@ -452,6 +497,8 @@ def photos(r: Reader, rej: Rejects) -> list[dict]:
                         "author": row["artist"], "attribution": row["attribution_text"],
                         "confidence": row["confidence"], "quality": quality, "flags": sorted(set(flags)),
                         "register": logical.split("/")[-1], "scope": "interior" if interior else "site"}
+            if logical == supplement:
+                out[key].update(register=supplement, sourceDate=row["source_date"], notes=row["notes"])
             # Carry the research restrictions alongside the link. Never copy signed image URLs.
             for field, source in (("use", "use"), ("people", "people"), ("viewBasis", "view_basis"),
                                   ("metadataBasis", "metadata_basis"), ("verifiedDate", "verified_date")):
@@ -814,7 +861,7 @@ def build(local: Path | None = None) -> dict:
     projections = projection_controls(r, rej)
     rhythm = facade_rhythm(r, rej)
     layouts = venue_layouts(r, rej)
-    phs = photos(r, rej)
+    phs = photos(r, rej, set(raw) | set(FOOTPRINT_ONLY))
     # The 6a photo_count includes restricted links and misses 7a. Keep historical context separate from eligibility.
     site_counts = Counter(p["landmark"] for p in phs if p.get("scope") == "site" and p["quality"] != "not-a-photo")
     for facade in fac:
@@ -983,9 +1030,9 @@ def write_register(doc: dict) -> None:
     fac = doc["facades"]
     podiums = sum("m" in f.get("podium", {}) for f in fac)
     no_podium = sum(f.get("podium", {}).get("basis") == "not_applicable" for f in fac)
-    site_photos = sum(f["sitePhotoCount"] for f in fac)
+    site_photos = sum(p.get("scope") == "site" and p["quality"] != "not-a-photo" for p in doc["photos"])
     L = [OPEN_MARK,
-         "- **Civic landmarks (#1346, `tools/miami/py/codex_civic.py` -> `assets/miami/civic.json`, Codex handoffs 4a–7a).** "
+         "- **Civic landmarks (#1346, `tools/miami/py/codex_civic.py` -> `assets/miami/civic.json`, Codex handoffs 4a–7a and AC4 supplement).** "
          f"{c['landmarks']} landmark rows, {c['facades']} facade records, {c['siteFeatures']} site features, "
          f"{c['footprints']} OSM outlines ({c['footprintsInBuildings']} attached to `buildings.json`, largest deviation "
          f"{c['maxFootprintDeviationM']} m), {c['photoReferences']} references. No image bytes ship.",
@@ -1032,6 +1079,9 @@ def main() -> int:
     if not args.no_merge:
         print("merge:", merge(doc))
         write_register(doc)
+        keys = {fp["landmark"] for fp in doc["footprints"]}
+        rows = json.loads(LANDMARKS_FILE.read_text("utf-8"))["items"]
+        civic_sheet.write_selection(frame.DOCS / "civic", doc["photos"], [r for r in rows if r["key"] in keys])
     return 0
 
 

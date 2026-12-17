@@ -11263,6 +11263,26 @@
    "visualRequirements": "Setbacks: Rectilinear white envelope with recessed glass entry and sculptural forms visible behind it. Opaque projection panel beside the atrium. | Windows: Large tall rectangular panes held by regular dark vertical mullions and thinner horizontal divisions across the park-side atrium. | Glass: clear to gray-blue | Ground floor: Public arrival atrium and performance facilities.",
    "photos": [
     {
+     "url": "https://commons.wikimedia.org/wiki/File:Flight_Miami_-_Z%C3%BCrich_(24776465412).jpg",
+     "licence": "CC BY 2.0",
+     "licenceUrl": "https://creativecommons.org/licenses/by/2.0",
+     "artist": "Kambui",
+     "attribution": "Flight Miami - Zürich (24776465412) — Kambui (CC BY 2.0)",
+     "attributionBasis": "civic",
+     "view": "aerial",
+     "viewBasis": "civic",
+     "year": 2011,
+     "metadataBasis": "civic",
+     "confidence": "med",
+     "notes": "Distant block view south across the former convention hall. The white performance hall adjoins the striped parking roof at the park. Roof context only.",
+     "usable": false,
+     "flags": [
+      "distant"
+     ],
+     "stage": "unknown",
+     "stageBasis": "subject-audit"
+    },
+    {
      "url": "https://commons.wikimedia.org/wiki/File:Miami_New_World_Center.jpg",
      "licence": "CC BY-SA 3.0",
      "licenceUrl": "https://creativecommons.org/licenses/by-sa/3.0/",
@@ -11279,6 +11299,26 @@
      "flags": [],
      "stage": "finished",
      "stageBasis": "estimated"
+    },
+    {
+     "url": "https://commons.wikimedia.org/wiki/File:New_World_Center_-_Image01.jpg",
+     "licence": "CC BY 2.0",
+     "licenceUrl": "https://creativecommons.org/licenses/by/2.0",
+     "artist": "miamism",
+     "attribution": "New World Center - Image01 — miamism (CC BY 2.0)",
+     "attributionBasis": "civic",
+     "view": "side",
+     "viewBasis": "civic",
+     "year": 2010,
+     "metadataBasis": "civic",
+     "confidence": "med",
+     "notes": "Oblique view along the glazed wall under the projecting white canopy. Night lighting before the hall opened.",
+     "usable": false,
+     "flags": [
+      "old-photo"
+     ],
+     "stage": "unknown",
+     "stageBasis": "subject-audit"
     },
     {
      "url": "https://commons.wikimedia.org/wiki/File:New_World_Center_main_entrance_and_lobby.jpg",
@@ -11375,6 +11415,24 @@
    "visualRequirements": "Setbacks: Central lawn and low landscaped ridges meet perimeter pergolas and hard paths. | Ground floor: Public park and outdoor concert viewing.",
    "photos": [
     {
+     "url": "https://commons.wikimedia.org/wiki/File:City_Center,_Miami_Beach,_FL_33139,_USA_-_panoramio.jpg",
+     "licence": "CC BY-SA 3.0",
+     "licenceUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+     "artist": "Madison L. Pereira",
+     "attribution": "City Center, Miami Beach, FL 33139, USA - panoramio — Madison L. Pereira (CC BY-SA 3.0)",
+     "attributionBasis": "civic",
+     "view": "side",
+     "viewBasis": "civic",
+     "year": 2015,
+     "metadataBasis": "civic",
+     "confidence": "high",
+     "notes": "Angled view down the path between palms and planted white wire pergolas.",
+     "usable": true,
+     "flags": [],
+     "stage": "finished",
+     "stageBasis": "estimated"
+    },
+    {
      "url": "https://commons.wikimedia.org/wiki/File:New_World_Center_and_park.jpg",
      "licence": "CC BY-SA 3.0",
      "licenceUrl": "https://creativecommons.org/licenses/by-sa/3.0",
@@ -11464,6 +11522,42 @@
    "nightNotes": null,
    "visualRequirements": "Setbacks: Low perimeter and sunken central plaza contrast with the upright central bronze sculpture. | Ground floor: Public remembrance and education site.",
    "photos": [
+    {
+     "url": "https://commons.wikimedia.org/wiki/File:Memoriale_dell%27olocausto_di_Miami_Beach.jpg",
+     "licence": "CC BY-SA 4.0",
+     "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+     "artist": "Giu.gent93",
+     "attribution": "Memoriale dell'olocausto di Miami Beach — Giu.gent93 (CC BY-SA 4.0)",
+     "attributionBasis": "civic",
+     "view": "front",
+     "viewBasis": "civic",
+     "year": 2023,
+     "metadataBasis": "civic",
+     "confidence": "high",
+     "notes": "Across the reflecting pool towards the raised hand, circular wall and colonnade. The pool edge frames the foreground.",
+     "usable": true,
+     "flags": [],
+     "stage": "finished",
+     "stageBasis": "estimated"
+    },
+    {
+     "url": "https://commons.wikimedia.org/wiki/File:Miami_Beach_-_South_Beach_Monuments_-_Holocaust_Memorial_25.jpg",
+     "licence": "CC BY-SA 4.0",
+     "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+     "artist": "Daniel Di Palma",
+     "attribution": "Miami Beach - South Beach Monuments - Holocaust Memorial 25 — Daniel Di Palma (CC BY-SA 4.0)",
+     "attributionBasis": "civic",
+     "view": "detail",
+     "viewBasis": "civic",
+     "year": 2017,
+     "metadataBasis": "civic",
+     "confidence": "high",
+     "notes": "Oblique view in the outdoor court. The sculpture meets the paving inside the curved inscription wall.",
+     "usable": true,
+     "flags": [],
+     "stage": "finished",
+     "stageBasis": "estimated"
+    },
     {
      "url": "https://commons.wikimedia.org/wiki/File:Miami_Beach_FL_Holocaust_Memorial03.jpg",
      "licence": "CC BY-SA 3.0",
@@ -11671,7 +11765,28 @@
    "crownNotes": null,
    "nightNotes": null,
    "visualRequirements": "Setbacks: Tiered horizontal projections and low sheltered entry; rounded end volume and broad thin roof edge. | Windows: Recessed continuous dark ribbon glazing framed by white projecting bands. | Glass: dark smoke blue-gray | Ground floor: Municipal public service and administration.",
-   "photos": [],
+   "photos": [
+    {
+     "url": "https://commons.wikimedia.org/wiki/File:Flight_Miami_-_Z%C3%BCrich_(24776465412).jpg",
+     "licence": "CC BY 2.0",
+     "licenceUrl": "https://creativecommons.org/licenses/by/2.0",
+     "artist": "Kambui",
+     "attribution": "Flight Miami - Zürich (24776465412) — Kambui (CC BY 2.0)",
+     "attributionBasis": "civic",
+     "view": "aerial",
+     "viewBasis": "civic",
+     "year": 2011,
+     "metadataBasis": "civic",
+     "confidence": "med",
+     "notes": "Distant pale, low roof and stepped wings beside the parking lot below the striped garage. Historical context for the 17th Street block only.",
+     "usable": false,
+     "flags": [
+      "distant"
+     ],
+     "stage": "unknown",
+     "stageBasis": "subject-audit"
+    }
+   ],
    "sources": [
     "https://assets.ctfassets.net/7obzj0odnsj4/2jhcdTJruVJKKB3dpk1y2g/5ecbe997381a456ccb7efd27bcf42986/Miami_Beach_City_Hall.pdf#page=1",
     "https://www.fisheries.noaa.gov/inport/item/76028",
@@ -11871,6 +11986,26 @@
      "stageBasis": "estimated"
     },
     {
+     "url": "https://commons.wikimedia.org/wiki/File:Flight_Miami_-_Z%C3%BCrich_(24776465412).jpg",
+     "licence": "CC BY 2.0",
+     "licenceUrl": "https://creativecommons.org/licenses/by/2.0",
+     "artist": "Kambui",
+     "attribution": "Flight Miami - Zürich (24776465412) — Kambui (CC BY 2.0)",
+     "attributionBasis": "civic",
+     "view": "aerial",
+     "viewBasis": "civic",
+     "year": 2011,
+     "metadataBasis": "civic",
+     "confidence": "med",
+     "notes": "The illuminated open garage decks show the roof at the west end of Lincoln Road, just right of the street grid below centre. Distant context only.",
+     "usable": false,
+     "flags": [
+      "distant"
+     ],
+     "stage": "unknown",
+     "stageBasis": "subject-audit"
+    },
+    {
      "url": "https://commons.wikimedia.org/wiki/File:Miami_beach_(47889019021).jpg",
      "licence": "CC BY 2.0",
      "licenceUrl": "https://creativecommons.org/licenses/by/2.0",
@@ -12008,6 +12143,24 @@
      ],
      "stage": "unknown",
      "stageBasis": "subject-audit"
+    },
+    {
+     "url": "https://commons.wikimedia.org/wiki/File:Flight_Miami_-_Z%C3%BCrich_(24598936020).jpg",
+     "licence": "CC BY 2.0",
+     "licenceUrl": "https://creativecommons.org/licenses/by/2.0",
+     "artist": "Kambui",
+     "attribution": "Flight Miami - Zürich (24598936020) — Kambui (CC BY 2.0)",
+     "attributionBasis": "civic",
+     "view": "aerial",
+     "viewBasis": "civic",
+     "year": 2011,
+     "metadataBasis": "civic",
+     "confidence": "high",
+     "notes": "The oval arena roof, apron and bay edge north of the marina. Historical roof and plaza configuration in 2011.",
+     "usable": true,
+     "flags": [],
+     "stage": "finished",
+     "stageBasis": "estimated"
     },
     {
      "url": "https://commons.wikimedia.org/wiki/File:Kaseya_Center_Downtown_Miami_FL,_5_April_2024.jpg",
@@ -12281,10 +12434,10 @@
      "metadataBasis": "civic",
      "confidence": "high",
      "notes": null,
-     "usable": true,
+     "usable": false,
      "flags": [],
-     "stage": "night",
-     "stageBasis": "view"
+     "stage": "unknown",
+     "stageBasis": "subject-audit"
     },
     {
      "url": "https://commons.wikimedia.org/wiki/File:Perez_Art_Museum_Miami.jpg",
@@ -12462,6 +12615,24 @@
      "stageBasis": "estimated"
     },
     {
+     "url": "https://commons.wikimedia.org/wiki/File:Flight_Miami_-_Z%C3%BCrich_(24598936020).jpg",
+     "licence": "CC BY 2.0",
+     "licenceUrl": "https://creativecommons.org/licenses/by/2.0",
+     "artist": "Kambui",
+     "attribution": "Flight Miami - Zürich (24598936020) — Kambui (CC BY 2.0)",
+     "attributionBasis": "civic",
+     "view": "aerial",
+     "viewBasis": "civic",
+     "year": 2011,
+     "metadataBasis": "civic",
+     "confidence": "high",
+     "notes": "The two hall roofs flank the marina just above the arena on the left. The basin, pier and boats show the historical 2011 arrangement.",
+     "usable": true,
+     "flags": [],
+     "stage": "finished",
+     "stageBasis": "estimated"
+    },
+    {
      "url": "https://commons.wikimedia.org/wiki/File:Hard_Rock_Cafe_Miami_-_Bayside_Marketplace,_Miami,_Florida.jpg",
      "licence": "CC BY 2.0",
      "licenceUrl": "https://creativecommons.org/licenses/by/2.0",
@@ -12563,6 +12734,26 @@
      "stageBasis": "estimated"
     },
     {
+     "url": "https://commons.wikimedia.org/wiki/File:Downtown_Miami_historic_CBD.jpg",
+     "licence": "CC0",
+     "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/deed.en",
+     "artist": "B137",
+     "attribution": "Downtown Miami historic CBD — B137 (CC0)",
+     "attributionBasis": "civic",
+     "view": "aerial",
+     "viewBasis": "civic",
+     "year": 2013,
+     "metadataBasis": "civic",
+     "confidence": "med",
+     "notes": "The pale stepped office wings frame the deep recess left of centre, below the black and white SunTrust tower. Distant skyline view above Flagler.",
+     "usable": false,
+     "flags": [
+      "distant"
+     ],
+     "stage": "unknown",
+     "stageBasis": "subject-audit"
+    },
+    {
      "url": "https://commons.wikimedia.org/wiki/File:Entrance_Alfred_I._DuPont_Building.jpg",
      "licence": "CC BY-SA 3.0",
      "licenceUrl": "https://creativecommons.org/licenses/by-sa/3.0",
@@ -12581,6 +12772,24 @@
      ],
      "stage": "finished",
      "stageBasis": "estimated"
+    },
+    {
+     "url": "https://commons.wikimedia.org/wiki/File:Miami_FL_Downtown_HD_Dupont_Bldg01.jpg",
+     "licence": "CC BY-SA 3.0",
+     "licenceUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+     "artist": "Ebyabe",
+     "attribution": "Miami FL Downtown HD Dupont Bldg01 — Ebyabe (CC BY-SA 3.0)",
+     "attributionBasis": "civic",
+     "view": "front",
+     "viewBasis": "civic",
+     "year": 2011,
+     "metadataBasis": "civic",
+     "confidence": "high",
+     "notes": "Street view of the banking base, tall grilles and green awnings over the entrance.",
+     "usable": false,
+     "flags": [],
+     "stage": "unknown",
+     "stageBasis": "subject-audit"
     },
     {
      "url": "https://commons.wikimedia.org/wiki/File:Miami_FL_Downtown_HD_Dupont_Bldg_tall_pano01.jpg",
@@ -12671,6 +12880,42 @@
      ],
      "stage": "unknown",
      "stageBasis": "subject-audit"
+    },
+    {
+     "url": "https://commons.wikimedia.org/wiki/File:Dade_County_Courthouse_(1).jpg",
+     "licence": "CC BY-SA 4.0",
+     "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+     "artist": "Tamanoeconomico",
+     "attribution": "Dade County Courthouse (1) — Tamanoeconomico (CC BY-SA 4.0)",
+     "attributionBasis": "civic",
+     "view": "front",
+     "viewBasis": "civic",
+     "year": 2018,
+     "metadataBasis": "civic",
+     "confidence": "high",
+     "notes": "Street approach to the Flagler colonnade, steps and statue. The upper crown is outside this study.",
+     "usable": true,
+     "flags": [],
+     "stage": "finished",
+     "stageBasis": "estimated"
+    },
+    {
+     "url": "https://commons.wikimedia.org/wiki/File:Establishing_shot_-_Miami.jpg",
+     "licence": "CC BY-SA 4.0",
+     "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+     "artist": "B137",
+     "attribution": "Establishing shot - Miami — B137 (CC BY-SA 4.0)",
+     "attributionBasis": "civic",
+     "view": "aerial",
+     "viewBasis": "civic",
+     "year": 2014,
+     "metadataBasis": "civic",
+     "confidence": "high",
+     "notes": "Elevated skyline view of the stepped pyramid and cupola above the viaducts. Use for the crown silhouette.",
+     "usable": true,
+     "flags": [],
+     "stage": "finished",
+     "stageBasis": "estimated"
     },
     {
      "url": "https://commons.wikimedia.org/wiki/File:Southwest_side_of_the_Dade_County_Courthouse_in_March_2011.jpg",

@@ -100,11 +100,12 @@ def civic_photos(item, civic):
     refs = {p["url"]: p for p in civic["photos"] if p["landmark"] == item["key"] and p["kind"] == "photo"}
     urls = next(x["photos"] for x in civic["landmarks"] if x["key"] == item["key"])
     return [finish(item, {
-        "url": p["url"], "licence": p["licence"], "licenceUrl": p["licenceUrl"].replace("http:", "https:"),
+        "url": p["url"], "licence": "CC0" if p["licence"] == "CC0 1.0" else p["licence"],
+        "licenceUrl": p["licenceUrl"].replace("http:", "https:"),
         "artist": p["author"], "attribution": p["attribution"], "attributionBasis": "civic",
         "view": p["view"], "viewBasis": "civic", "year": p["year"],
-        "metadataBasis": "civic", "confidence": p["confidence"], "notes": None,
-        "usable": p["quality"] == "good", "flags": p["flags"],
+        "metadataBasis": "civic", "confidence": p["confidence"], "notes": p.get("notes"),
+        "usable": p["quality"] == "good" and p.get("use") != "link-only", "flags": p["flags"],
     }) for p in (refs[u] for u in urls)]
 
 
