@@ -1,4 +1,5 @@
 import type { PhysicsWorld } from './physics';
+import type { ViaductIndex } from './viaduct';
 import { clearanceAt, type Bridge } from './bridge';
 import type { DriveInput, VehicleHooks, VehicleState } from './vehicle';
 import { seabedY, WATER_LEVEL } from './water';
@@ -497,14 +498,22 @@ export function boatActive(v: VehicleState): boolean {
  * Whether a hull at (x, z) heading `yaw` meets a bridge's deck: less air over the water than her air draft anywhere
  * along her (bow, stern, both sides and amidships).
  */
-export function underDeck(bridges: readonly Bridge[], spec: BoatSpec, x: number, z: number, yaw: number, angles?: readonly number[]): boolean {
-  if (!bridges.length) return false;
+export function underDeck(bridges: readonly Bridge[], spec: BoatSpec, x: number, z: number, yaw: number, angles?: readonly number[], viaducts?: ViaductIndex): boolean {
+  const top = WATER_LEVEL + spec.airDraft;
+  const fixed = viaducts && top > viaducts.lowestSoffit ? viaducts : undefined;
+  if (!bridges.length && !fixed) return false;
   const [fx, fz] = [-Math.sin(yaw), -Math.cos(yaw)];
   const [rx, rz] = [Math.cos(yaw), -Math.sin(yaw)];
   for (const [a, b] of HULL_POINTS) {
     const px = x + fx * a * spec.halfLength + rx * b * spec.halfWidth;
     const pz = z + fz * a * spec.halfLength + rz * b * spec.halfWidth;
     if (clearanceAt(bridges, px, pz, angles) < spec.airDraft) return true;
+    if (fixed) {
+      const deck = fixed.surfaceAt(px, pz);
+      if (!deck) continue;
+      const span = fixed.viaducts[deck.viaduct]!.passage;
+      if (span && deck.along >= span.start && deck.along <= span.end && top > span.soffit) return true;
+    }
   }
   return false;
 }
@@ -515,7 +524,7 @@ function collide(v: VehicleState, spec: BoatSpec, yaw0: number, vx: number, vz: 
   const heavy = isDestroyer(v);
   // A sub under the water passes under a bridge's deck its dome is clear of.
   if (isSub(v)) spec = { ...spec, airDraft: spec.airDraft + (v.y - WATER_LEVEL) };
-  const clear0 = !underDeck(physics.bridges, spec, x0, z0, yaw0, physics.bridgeAngles);
+  const clear0 = !underDeck(physics.bridges, spec, x0, z0, yaw0, physics.bridgeAngles, physics.viaducts);
   // A turn that would swing the hull into a wall doesn't happen.
   if (v.yaw !== yaw0 && physics.boxBlocked(v.id, v.x, v.z, v.yaw)) {
     if (physics.boxBlocked(v.id, v.x, v.z, yaw0)) {
@@ -586,7 +595,7 @@ function collide(v: VehicleState, spec: BoatSpec, yaw0: number, vx: number, vz: 
     if (Math.hypot(mx, mz) < 1e-5) break;
   }
   // Too tall to pass under a bridge's deck here: she stops short of it, as against a wall, and backs off a little.
-  if (clear0 && underDeck(physics.bridges, spec, v.x, v.z, v.yaw, physics.bridgeAngles)) {
+  if (clear0 && underDeck(physics.bridges, spec, v.x, v.z, v.yaw, physics.bridgeAngles, physics.viaducts)) {
     hardest = Math.max(hardest, Math.hypot(vx, vz));
     v.x = x0;
     v.z = z0;

@@ -217,7 +217,7 @@ Open owner decisions are listed on epic [#1207] under *Questions for the owner*.
 | SPEC-10-MI3-P7 | ?at=south-beach added to PLACES and drops the player at the spot. *(§10 Phases table, MI3 places)* | names | [#1225] | Ticketed |
 | SPEC-10-MI3-9 | MI3 gate: owner review 1 (scale and placement) approved before anything is dressed. *(§10 Phases table, MI3)* | process | [#1226] | Ticketed |
 | SPEC-10-MI4-1 | MacArthur Causeway: paired high carriageways from the LiDAR profile, 752/748 m structures, repeated thin piers, lamps. *(§10 Phases table, MI4)* | world | [#1227] | Built (F2 #1570, PR awaiting the owner) |
-| SPEC-10-MI4-2 | South Miami Avenue bridge pair. *(§10 Phases table, MI4)* | world | [#1228] | Ticketed |
+| SPEC-10-MI4-2 | South Miami Avenue bridge pair. *(§10 Phases table, MI4)* | world | [#1228] | Ticketed · ✓ #1228 deck and drive checks |
 | SPEC-10-MI4-3 | Brickell Avenue drawbridge on the existing drawbridge system. *(§10 Phases table, MI4)* | world | [#1229] | Ticketed |
 | SPEC-10-MI4-4 | Brickell Key Drive bridge. *(§10 Phases table, MI4)* | world | [#1230] | Ticketed |
 | SPEC-10-MI4-5 | Venetian and Rickenbacker causeway stubs. *(§10 Phases table, MI4)* | world | [#1231] | ✓ #1656 crossings and #1775 starts. #1231 signs and sets back both Rickenbacker closures. See PR #2029. |
@@ -530,7 +530,7 @@ Open owner decisions are listed on epic [#1207] under *Questions for the owner*.
 | MEAS-23 | Bridge deck samples (class 17, 6 m along × 5 m across, ≥25 points; Brickell Ave 6×8 m strips) are re-stationed along OSM bridge ways; the county Bridge GIS x/z axes never ship; FHWA length is a separate boundary definition from noaa_axis_span_m. *(§Streets and crossings)* | rights | [#1227], [#1228], [#1229], [#1230], [#1339] | Ticketed · ✓ #1339 survey data |
 | MEAS-24 | MacArthur westbound deck (FHWA 870771) within 0.3 m of its 19 samples 7.023–22.324 m NAVD88; eastbound (870772) of its 19 samples 6.883–22.204 m. *(§Streets and crossings)* | test | [#1227] | Ticketed |
 | MEAS-25 | MacArthur directional structures are about 752.2 m (WB) and 748.0 m (EB) long with 24.3 m and 23.9 m out-to-out widths (FHWA). *(§Streets and crossings)* | world | [#1227] | Ticketed |
-| MEAS-26 | South Miami Avenue west (874663) deck within 0.3 m of 10 samples 5.776–9.746 m NAVD88 and east (874664) of 10 samples 5.776–9.736 m. *(§Streets and crossings)* | test | [#1228] | Ticketed |
+| MEAS-26 | South Miami Avenue west (874663) deck within 0.3 m of 10 samples 5.776–9.746 m NAVD88 and east (874664) of 10 samples 5.776–9.736 m. *(§Streets and crossings)* | test | [#1228] | Ticketed · ✓ #1228 deck and drive checks |
 | MEAS-27 | Brickell Key Drive bridge deck within 0.3 m of its 12 samples 2.719–4.242 m NAVD88. *(§Streets and crossings)* | test | [#1230] | Ticketed |
 | MEAS-28 | Brickell Avenue bridge (FHWA 870759): deck within 0.3 m of 6 samples 7.591–9.671 m NAVD88; structure 127.7 m long and 30.4 m wide. *(§Streets and crossings)* | world | [#1229] | Ticketed |
 | MEAS-29 | Movable-leaf state, deck underside, span/shore extents and clearance above tidal water are not in the deck samples: soffit, piers and navigation clearance are estimates in the register (Brickell Ave samples describe the closed leaf). *(§Streets and crossings)* | data | [#1227], [#1228], [#1229], [#1485] | Ticketed |
@@ -582,7 +582,7 @@ Open owner decisions are listed on epic [#1207] under *Questions for the owner*.
 | PKT-REQ-20 | Paved widths and travel directions follow the measured methods (pavement-edge width medians, lane-based estimates flagged), checked against current local evidence on redesigned streets. *(§Geographic checks)* | world | [#1220], [#1221], [#1450] | Ticketed |
 | PKT-REQ-21 | Where a recent change affects a recognizable block (Ocean Drive 5th Street bike-lane extension / Ocean Drive access), traffic access and cycle-lane placement follow independent municipal evidence (City of Miami Beach Ocean Drive project). *(§Geographic checks)* | world | [#1220], [#1450], [#1451] | Ticketed |
 | PKT-REQ-22 | MacArthur Causeway: paired high carriageways (752/748 m structures, LiDAR deck 6.9-22.3 m NAVD88), decks within 0.3 m of samples, distinct from the narrower low Venetian spans. *(§Geographic checks)* | world | [#1227], [#1231], [#1485] | Ticketed |
-| PKT-REQ-23 | Paired South Miami Avenue spans over the river, decks within 0.3 m of the LiDAR samples. *(§Geographic checks)* | world | [#1228] | Ticketed |
+| PKT-REQ-23 | Paired South Miami Avenue spans over the river, decks within 0.3 m of the LiDAR samples. *(§Geographic checks)* | world | [#1228] | Ticketed · ✓ #1228 deck and drive checks |
 | PKT-REQ-24 | Brickell Avenue drawbridge over the river (drawbridge system), decks within 0.3 m of samples. *(§Geographic checks)* | world | [#1229] | Ticketed |
 | PKT-REQ-25 | Brickell Key Drive bridge/approach from the deck controls. *(§Geographic checks)* | world | [#1230] | Ticketed |
 | PKT-REQ-26 | Rickenbacker Causeway keeps its real alignment. *(§Geographic checks)* | world | [#1231], [#1232], [#1492] | Ticketed |

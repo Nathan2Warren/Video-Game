@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { CITY_WITH_BASE, initPhysics, MIAMI_SPAWNS, miamiGroundY, miamiToWorld, yawTowards, onBoardwalk, isSwimming, MoveMode, PLACES, placeStart, POCKET_ZONE, TICK_DT, WATER_LEVEL } from '@game/shared';
+import { CITY_WITH_BASE, initPhysics, MIAMI_SPAWNS, navd88ToGameY, miamiGroundY, miamiToWorld, yawTowards, onBoardwalk, isSwimming, MoveMode, PLACES, placeStart, POCKET_ZONE, TICK_DT, WATER_LEVEL } from '@game/shared';
 import { MIAMI_LISTED_PLACES } from '@game/shared/miami-places';
 import { miamiZoneCrossings } from './miami-zone';
 import { Room } from './room';
@@ -99,6 +99,7 @@ describe('place links (?at=)', () => {
       // Forward is (-sin yaw, -cos yaw). North is -Z, east is +X.
       const forward = toward === 'north' ? Math.cos(at.yaw) : -Math.sin(at.yaw);
       expect(forward, id).toBeGreaterThan(0.98);
+      if (id === 'south-miami-avenue-bridge') expect(Math.abs(at.y - navd88ToGameY(9.736))).toBeLessThan(0.2);
       const player = room.addPlayer(at);
       for (let i = 0; i < Math.round(1 / TICK_DT); i++) room.step();
       const state = room.sim.players.get(player.id)!;

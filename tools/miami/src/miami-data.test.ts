@@ -10,7 +10,8 @@ import type { FacadeRecord } from '../../../packages/shared/src/world/miami/deco
 import { MIAMI_STREET_ORDER } from '../../../packages/shared/src/world/miami/street-order';
 import { VENUE_FRONTS } from '../../../packages/shared/src/world/miami/venue-fronts';
 import profiles from '../../../assets/miami/crossings.json';
-import { crossingLookup } from '../../../packages/shared/src/world/miami/crossings';
+import { navd88ToGameY } from '../../../packages/shared/src/world/miami/frame';
+import { crossingLookup, crossingPose, miamiCrossings, type CrossingsData } from '../../../packages/shared/src/world/miami/crossings';
 
 const buildings = loadBuildings();
 const landmarks = loadLandmarks().items;
@@ -606,6 +607,33 @@ describe('Miami physical crossings (#1339)', () => {
     expect([fallback, holdout]).toEqual([20, 1]);
     for (const [id, peak] of [['port-blvd-n', 23.32], ['port-blvd-s', 23.29], ['874545', 26.97]] as const) {
       expect(Math.abs(Math.max(...structure(id).deck.map((p) => p.deckTopNavd88)) - peak)).toBeLessThan(0.3);
+    }
+  });
+
+  it('checks all 20 South Miami Avenue samples on their own drivable deck, including the approaches (#1228)', () => {
+    const { drivable } = readPlaced<{ drivable: CrossingsData }>('crossings.json');
+    const decks = miamiCrossings(drivable);
+    const packetRows = csv('data/bridge-deck-controls.csv');
+    for (const [id, key, direction] of [['874663', 's-miami-ave-nb', 1], ['874664', 's-miami-ave-sb', -1]] as const) {
+      const survey = structure(id);
+      const { viaduct: v, data, sections } = decks.find((m) => m.data.id === key)!;
+      expect(data.lanes).toBe(3);
+      expect(data.lanes).toBe(survey.lanes);
+      expect(v.width).toBe(survey.widthM);
+      expect(Math.sign(v.points.at(-1)!.z - v.points[0]!.z)).toBe(direction);
+      const spans = sections.filter((s) => s.kind === 'bridge');
+      expect(spans).toHaveLength(1);
+      expect(Math.abs(spans[0]!.s1 - spans[0]!.s0 - survey.lengthM!)).toBeLessThan(5);
+      const samples = packetRows.filter((r) => r[0] === id).sort((a, b) => direction * (Number(a[6]) - Number(b[6])));
+      expect(samples).toHaveLength(10);
+      expect(data.controls).toHaveLength(10);
+      for (const [i, r] of samples.entries()) {
+        const [s, h] = data.controls![i]!;
+        const p = crossingPose(v, s);
+        expect(h).toBe(Number(r[7]));
+        expect(Math.abs(p.z - world([0, Number(r[6])])[1])).toBeLessThan(0.1);
+        expect(Math.abs(p.h - navd88ToGameY(h)), id + ' at ' + s).toBeLessThan(0.3);
+      }
     }
   });
 

@@ -54,6 +54,22 @@ describe('deck-links.json (F7 #1575)', () => {
     expect(links.meta.inputs).toEqual({ streets: sha(join(MIAMI_DATA_DIR, 'streets.json')), crossings: sha(join(MIAMI_DATA_DIR, 'crossings.json')), manifest: sha(MANIFEST) });
   });
 
+  it('links the eight one-way South Miami Avenue intervals to their correct banks and fork (#1228)', () => {
+    for (const [id, prefixes, sign] of [
+      ['s-miami-ave-nb', ['1b56fef7', '1b56fef7', '1b56fef7', '8fbc754b', 'a49587bf'], 1],
+      ['s-miami-ave-sb', ['49015227', '49015227', '49015227'], -1],
+    ] as const) {
+      const linked = links.ranges.filter((r) => r.cw === id);
+      expect(linked.map((r) => r.street.slice(0, 8)).sort()).toEqual(prefixes);
+      for (const r of linked) {
+        const item = byStreet.get(r.street)!;
+        expect(item.oneway).toBe('forward');
+        const samples = along(item, ...r.at);
+        expect(Math.sign(samples.at(-1)![1] - samples[0]![1])).toBe(sign);
+      }
+    }
+  });
+
   it('has every bridged range of streets.json once: on a deck, or non-routable with a reason', () => {
     const want = new Set(items.flatMap((it) => (it.bridgeAt ?? (it.bridge ? [[0, 1] as [number, number]] : [])).map((at) => key(it.id, at))));
     const got = links.ranges.map((r) => key(r.street, r.at));

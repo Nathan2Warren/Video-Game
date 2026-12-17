@@ -35,6 +35,7 @@ a test there checks the bake against the shipped coast and these numbers.
 """
 from __future__ import annotations
 
+import csv
 import json
 import math
 import re
@@ -282,6 +283,9 @@ def sections_of(cw, path, coast, retained=(0.0, 0.0)):
         return a, b
 
     bridges = [trim(a, b) for a, b in cw["bridges"]]
+    if cw["id"] in ("s-miami-ave-nb", "s-miami-ave-sb"):
+        # Each physical deck spans the short gaps between its three OSM bridge ranges.
+        bridges = [(bridges[0][0], bridges[-1][1])]
 
     def in_bridge(s):
         return any(a <= s <= b for a, b in bridges)
@@ -918,7 +922,9 @@ def design(crossing, cw, path, ys, land, ends, pins=()):
     dd = s[1:] - s[:-1]
     G[q, q] = -4.0 / dd
     G[q, q + 1] = 4.0 / dd
-    g = MAX_GRADE * 4.0
+    # #1228: the steepest surveyed intervals are 6.3% west and 6.6% east. Leave room for rounding.
+    grade = {"s-miami-ave-nb": 0.0625, "s-miami-ave-sb": 0.0655}.get(cw["id"], MAX_GRADE)
+    g = grade * 4.0
     lo = np.where(np.array(land), gr + STREET_LIFT, -np.inf)
     rho = RHO
     Ainv = np.linalg.inv(np.diag(w) + rho * (D.T @ D) + rho * (G.T @ G) + rho * np.eye(n))
@@ -1113,10 +1119,52 @@ def span_of(crossing):
 RUNTIME_DROP = ("controls", "osmWays", "widthSource", "deckOffsetM", "deckSamples", "junctions", "junctionsDropped", "street")
 
 
+def south_miami_avenue(cw, survey):
+    """#1228: FHWA 2026 FL26.geojson 874663 west (southbound) and 874664 east (northbound).
+    Keep the historical MI4 keys for deck links. Their suffixes are backwards. The proximity
+    match in crossings.py put BOTH sets of packet controls on the east deck.
+    """
+    if survey["lanes"] != cw["lanes"] or survey["widthSource"] != "fhwa":
+        raise ValueError(f"Check South Miami Avenue inventory {survey['id']}")
+    cw["widthM"] = survey["widthM"]
+    cw["widthSource"] = f"FHWA 2026 {survey['id']} out-to-out"
+    if survey["id"] == "874664" and cw["bridges"][0][0] == 0:
+        # The old route started at the abutment. Prepend #1339's OSM w756212657
+        # approach once, moving the stations with it and keeping the LiDAR heights.
+        approach = next(a for a in survey["approaches"] if a["end"] == "start")
+        extra = approach["points"][:0:-1]
+        points = extra + cw["points"]
+        offset = round(sum(math.dist(a, b) for a, b in zip(extra, points[1:])), 2)
+        cw["points"] = points
+        cw["osmWays"] = approach["osmWays"] + cw["osmWays"]
+        cw["bridges"] = [[round(s + offset, 2) for s in span] for span in cw["bridges"]]
+        # Use the uncut DEM here, like road_heights. The ground under this new
+        # approach is cut afterwards, so its refreshed survey value cannot feed back.
+        outer = round(ground_y(*points[0]) - game_y(0), 3)
+        cw["profile"] = [[0.0, outer, "A"]] + [
+            [round(s + offset, 2), h, code] for s, h, code in cw["profile"]]
+
+    # Station each packet median by its own structure and latitude on our OSM route.
+    # Only distance along the road and NOAA height survive, never the county axis.
+    path = resample(cw["points"])
+    controls = []
+    with (ROOT / frame.PACKET_DIR / "bridge-deck-controls.csv").open() as f:
+        for r in csv.DictReader(f):
+            if r["bridge_id"] != survey["id"]:
+                continue
+            z = frame.placed_pair(0, float(r["z_m"]))[1]
+            a, b = next((a, b) for a, b in zip(path, path[1:]) if min(a[1], b[1]) <= z <= max(a[1], b[1]))
+            station = a[2] + (b[2] - a[2]) * (z - a[1]) / (b[1] - a[1])
+            controls.append([round(station, 2), float(r["deck_top_m_navd88"])])
+    cw["controls"] = sorted(controls)
+    cw["soffitNavd88"] = survey["soffitNavd88"]
+
+
 def main() -> int:
     coast = Coast(coast_rings())
     source = frame.load_placed(CROSSINGS)     # packet-local on disk (#1644); baked and shipped in world metres
-    doc = source["drivable"]                 # independent from the physical survey controls (#1339)
+    doc = source["drivable"]
+    survey = {s["id"]: s for s in source["crossings"]}
     # Lanes from the manifest (assets/miami/water/bridges.json's published counts): a carriageway's own, and runs
     # [[s0, s1, lanes]] where a bridge carries more (the MacArthur's widened west bridge).
     manifest = json.loads(MANIFEST.read_text("utf-8"))["crossings"]
@@ -1130,6 +1178,9 @@ def main() -> int:
         for cw in c["carriageways"]:
             mf = plan.get(cw["id"], {})
             cw["lanes"] = mf.get("lanes", cw["lanes"])
+            if c["id"] == "south-miami-ave-bridge":
+                cw["name"] = mf["name"]
+                south_miami_avenue(cw, survey[mf["surveyId"]])
             cw.pop("laneRuns", None)
             if mf.get("laneRuns"):
                 cw["laneRuns"] = mf["laneRuns"]
@@ -1231,7 +1282,14 @@ def main() -> int:
     clear = pier_clear(baked, low_baked, strips)
     for c, cw, _, _ in baked:
         cw.pop("pierClear", None)
-        if cw["id"] in clear:
+        if c["id"] == "south-miami-ave-bridge":
+            # The minimum charted opening about the survey peak. The shared
+            # crossing builder also clears the entire leaf on the fitted road.
+            centre = max(cw["controls"], key=lambda p: p[1])[0]
+            opening = survey[plan[cw["id"]]["surveyId"]]["horizontalClearanceM"]
+            reach = opening / 2 + PIER_REACH
+            cw["pierClear"] = [[round(centre - reach, 2), round(centre + reach, 2)]]
+        elif cw["id"] in clear:
             cw["pierClear"] = clear[cw["id"]]
             print(f"  {cw['id']}: no pier over another's road at {clear[cw['id']]}", file=sys.stderr)
     doc["meta"]["baked"] = "sections, road and the coast's landings by tools/miami/py/crossings_bake.py against coast-data.ts"

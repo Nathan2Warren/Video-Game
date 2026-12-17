@@ -9,9 +9,10 @@ import { gymPieces, weightPieces } from './lummus-gym-physics';
 import { promenadePieces } from './lummus-promenade-physics';
 import { lummusWallPieces } from './lummus-wall';
 import { Simulation } from '../../sim';
+import { boatSpec, createBoat, DESTROYER, underDeck, VehicleModel } from '../../boat';
 import { CHEETAH, carSpec, createVehicle } from '../../vehicle';
 import { coastGrid } from '../coast-grid';
-import { coastWalls, SEAWALL_TOP } from '../../water';
+import { coastWalls, SEAWALL_TOP, WATER_LEVEL } from '../../water';
 import { CITY_WITH_BASE } from '../military';
 import { SUPERCAR_SPOT_PLACES } from '../supercar-spots';
 import { COAST_PIECES } from './coast-data';
@@ -144,7 +145,7 @@ describe('Miami crossings data (MI4, baked F2 #1570)', () => {
       return crossings().some((o) => o !== c && [o.viaduct.points[0]!, o.viaduct.points[o.viaduct.points.length - 1]!].some((q) => Math.hypot(q.x - p.x, q.z - p.z) < 1));
     });
 
-  const RAMPED = new Set(['brickell-ave-bridge', 's-miami-ave-nb', 's-miami-ave-sb']);
+  const RAMPED = new Set(['brickell-ave-bridge']);
 
   it('follows the measured profile off the land within the design pass\'s reach, and every control within 0.3 m', () => {
     for (const c of crossings()) {
@@ -726,6 +727,7 @@ describe('Miami crossings in the zone (sliced fill)', () => {
     const { loaded, total } = physics.zoneTiles('miami');
     expect(loaded).toBeGreaterThan(0);
     expect(loaded).toBeLessThan(total);
+    expect(physics.viaducts.lowestSoffit).toBeCloseTo(navd88ToGameY(6.461), 3);
     // The crest's deck is solid (a car rests on it) though far crossings aren't made.
     expect(Math.abs(physics.carGround(crest.x, crest.z, crest.h + 0.5).y - crest.h)).toBeLessThan(0.05);
     const all = crossingPieces(crossings()).reduce((t, p) => t + p.cost, 0);
@@ -736,6 +738,7 @@ describe('Miami crossings in the zone (sliced fill)', () => {
     expect(physics.zoneBuilt('miami')).toBe(0);
     expect(physics.colliderCount).toBe(before);
     physics.freeZone('miami');
+    expect(physics.viaducts.lowestSoffit).toBe(Infinity);
     physics.dispose();
   });
 });
@@ -897,6 +900,56 @@ describe('driving the crossings end to end (AC5)', () => {
     sim.removeVehicle(car.id);
     return { trace, reached: s };
   }
+
+  it('drives South Miami Avenue south on the west deck and north on the east deck, street to street (#1228)', () => {
+    // The original carriageway keys have reversed suffixes. Travel follows the OSM points.
+    const west = byId('s-miami-ave-nb'), east = byId('s-miami-ave-sb');
+    expect(west.viaduct.points[0]!.x).toBeLessThan(east.viaduct.points.at(-1)!.x);
+    for (const [road, direction, limit] of [[west, 1, 0.063], [east, -1, 0.066]] as const) {
+      const { points, s } = road.viaduct;
+      for (let i = 1; i < points.length; i++) {
+        expect((points[i]!.z - points[i - 1]!.z) * direction).toBeGreaterThan(0);
+        expect(Math.abs(points[i]!.h - points[i - 1]!.h) / (s[i]! - s[i - 1]!)).toBeLessThanOrEqual(limit);
+      }
+      const end = s.at(-1)!;
+      const { trace, reached } = drive(road, 0, end);
+      expect(reached).toBeGreaterThanOrEqual(end - 1);
+      for (const p of trace) expect(Math.abs(p.y - p.road)).toBeLessThan(0.3);
+    }
+  });
+
+  it('passes civilian boats under both closed leaves and stops an overheight bow at the opening (#1228)', () => {
+    const west = byId('s-miami-ave-nb'), east = byId('s-miami-ave-sb');
+    const crest = (m: MiamiCrossing) => m.viaduct.points.reduce((a, b) => a.h > b.h ? a : b);
+    const z = (crest(west).z + crest(east).z) / 2;
+    const yaw = -Math.PI / 2;
+    const { viaducts } = sim.physics;
+    for (const m of [west, east]) {
+      const survey = CROSSINGS_JSON.crossings.find((s) => s.id === (m === west ? '874663' : '874664'))!;
+      const span = m.viaduct.passage!;
+      expect(span.soffit).toBeCloseTo(navd88ToGameY(survey.localMhwNavd88! + survey.navClearanceM!), 3);
+      for (const b of crossingBoxes(m).filter((b) => b.kind === 'pier')) {
+        expect(Math.abs(b.z - z) - PIER.along / 2).toBeGreaterThanOrEqual(survey.horizontalClearanceM! / 2);
+      }
+      // Approach the outer edge from open water, never from inside the neighbouring span.
+      const sign = m === west ? 1 : -1;
+      const edge = crest(m).x - sign * m.viaduct.width / 2;
+      const blocked = (offset: number) => underDeck([], DESTROYER, edge + sign * (offset - DESTROYER.halfLength), z, sign * yaw, [], viaducts);
+      expect(blocked(-1)).toBe(false);
+      expect(blocked(1)).toBe(true);
+    }
+    for (const model of [VehicleModel.Paloma, VehicleModel.JetSki, VehicleModel.Speedboat, VehicleModel.Rib, VehicleModel.Airboat]) {
+      const boat = createBoat(1, crest(west).x - 23, z, yaw, model);
+      const target = crest(east).x + 23;
+      expect(boatSpec(boat).airDraft + 0.5).toBeLessThan(viaducts.lowestSoffit - WATER_LEVEL);
+      sim.setVehicle(boat);
+      const v = sim.vehicles.get(boat.id)!;
+      for (let i = 0; i < 25 / TICK_DT && v.x < target; i++) sim.driveAI(v, { throttle: 1, steer: 0 }, TICK_DT);
+      sim.removeVehicle(boat.id);
+      expect(v.x, 'model ' + model).toBeGreaterThanOrEqual(target);
+      expect(Math.abs(v.z - z)).toBeLessThan(1);
+    }
+  });
 
   it('the Cheetah drives every open carriageway from end to end: never stopped by a wall, on the deck all the way', () => {
     expect(CHEETAH.maxSpeed).toBeGreaterThan(CRUISE);

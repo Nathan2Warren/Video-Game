@@ -164,7 +164,7 @@
       "carriageways": [
         {
           "id": "s-miami-ave-nb",
-          "name": "South Miami Avenue Bridge northbound",
+          "name": "South Miami Avenue Bridge southbound",
           "names": [
             "South Miami Avenue"
           ],
@@ -176,15 +176,16 @@
             -6180.0,
             740.0
           ],
-          "lanes": 2,
+          "lanes": 3,
           "ends": [
             "open",
             "open"
-          ]
+          ],
+          "surveyId": "874663"
         },
         {
           "id": "s-miami-ave-sb",
-          "name": "South Miami Avenue Bridge southbound",
+          "name": "South Miami Avenue Bridge northbound",
           "names": [
             "South Miami Avenue"
           ],
@@ -196,11 +197,12 @@
             -6170.0,
             457.0
           ],
-          "lanes": 2,
+          "lanes": 3,
           "ends": [
             "open",
             "open"
-          ]
+          ],
+          "surveyId": "874664"
         }
       ],
       "bascule": {

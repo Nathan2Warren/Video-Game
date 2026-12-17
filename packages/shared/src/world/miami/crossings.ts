@@ -40,6 +40,8 @@ export interface CarriagewayData {
   /** Road width between the barriers' outer faces (m). */
   widthM: number;
   widthSource?: string;
+  /** Published clearance transferred to the local vertical datum, for closed draws. */
+  soffitNavd88?: number;
   /** Whether each end runs on into a street ('open') or stops at the area's edge or a blocked island ('closed'). */
   ends: readonly ['open' | 'closed', 'open' | 'closed'];
   osmWays?: readonly string[];
@@ -78,7 +80,7 @@ export interface CarriagewayData {
    * street (it meets the road as a T on its ramp).
    */
   noFill?: readonly (readonly [number, number])[];
-  /** Baked (F7 #1575): stretches [s0, s1] of its bridge sections where another carriageway's road runs under it, so no pier stands there. */
+  /** Baked stretches [s0, s1] kept free of piers for a road underneath or a draw's navigation opening. */
   pierClear?: readonly (readonly [number, number])[];
   /** A low bridge's carriageway that carries both directions on one deck (F7 #1575); otherwise a lone one does. */
   twoWay?: boolean;
@@ -431,7 +433,17 @@ export function miamiCrossings(data: CrossingsData): readonly MiamiCrossing[] {
       path.map((p) => ({ s: p.s, h: roadY(c, p.s) })),
     );
     const viaduct = buildViaduct({ id: `miami:${c.id}`, path, along: path.map((p) => p.s), height: (s) => roadY(c, s), width: c.widthM, depth: GIRDER_DEPTH[span.girder], gaps, ...(joins[i]!.some(Boolean) ? { joins: joins[i] } : {}) });
-    made.push({ crossing, data: c, viaduct, sections, piers: piersOf(sections, span.spanM, c.pierClear), span });
+    let clear = c.pierClear ?? [];
+    if (c.soffitNavd88 !== undefined && crossing.bascule) {
+      // The two NOAA transects peak at different northings. Keep the charted
+      // opening clear and extend it to both heels of the leaves on the fitted deck.
+      const peak = viaduct.points.reduce((k, p, j, points) => p.h > points[k]!.h ? j : k, 0);
+      const centre = viaduct.s[peak]!;
+      const leaf = crossing.bascule.leafM;
+      clear = [[Math.min(centre - leaf, ...clear.map(([a]) => a)), Math.max(centre + leaf, ...clear.map(([, b]) => b))]];
+      viaduct.passage = { start: c.bridges[0]![0], end: c.bridges.at(-1)![1], centre, soffit: navd88ToGameY(c.soffitNavd88) };
+    }
+    made.push({ crossing, data: c, viaduct, sections, piers: piersOf(sections, span.spanM, clear), span });
   }
   CROSSINGS.set(data, (out = made));
   return out;

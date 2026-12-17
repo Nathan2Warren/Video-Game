@@ -45,6 +45,8 @@ export interface Viaduct {
   width: number;
   /** Depth of the structure under the road (m): its soffit is what passes under it must clear. */
   depth: number;
+  /** Fixed span with a charted low point. The soffit is in game y. */
+  passage?: { start: number; end: number; centre: number; soffit: number };
   /** Barrier gaps; side -1 is the left of the direction of travel along the points, 1 the right. */
   gaps: readonly BarrierGap[];
   /** Whether the ends have barriers across them (a dead end); joined ends don't. */
@@ -220,7 +222,11 @@ export class ViaductIndex {
    */
   private readonly geometry: Float64Array[];
 
+  /** Boats below every charted soffit can skip the viaduct lookup entirely. */
+  readonly lowestSoffit: number;
+
   constructor(readonly viaducts: readonly Viaduct[]) {
+    this.lowestSoffit = viaducts.reduce((min, v) => Math.min(min, v.passage?.soffit ?? Infinity), Infinity);
     this.geometry = viaducts.map(segmentGeometry);
     viaducts.forEach((v, vi) => {
       const pad = v.width / 2 + (v.backing?.width ?? 0) + 1;

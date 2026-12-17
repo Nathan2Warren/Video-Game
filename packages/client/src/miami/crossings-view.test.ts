@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three/webgpu';
-import { CITY_WITH_BASE, VIADUCT_BARRIER_WIDTH } from '@game/shared';
+import { CITY_WITH_BASE, LANE_WIDTH, VIADUCT_BARRIER_WIDTH } from '@game/shared';
 import { crossingBoxes, measuredY } from '@game/shared/miami-crossings-code';
 import { stationAt, stationsOf, type Part } from './crossings-geometry';
 import { drawsOf, laneLines, LANE_TAPER, paintedSpan, pierParts } from './crossings-dress';
 import { CrossingsView, LAND_SAG } from './crossings-view';
-import { provideCoast } from './coast';
+import { provideCoast, provideCoastZone } from './coast';
 
 const lands = CITY_WITH_BASE.lands;
 const crossings = provideCoast();
@@ -89,6 +89,21 @@ describe("Miami's crossings drawn (docs/MIAMI-ISLAND.md, MI4)", () => {
     const [eb] = byId('macarthur-eb');
     expect(laneLines(eb!, 1000).dashed).toHaveLength(3);
     expect(laneLines(eb!, 1428.7 + LANE_TAPER + 10).dashed).toHaveLength(2);
+  });
+
+  it('paints three one-way lanes on each South Miami Avenue prediction deck (#1228)', () => {
+    const pair = byId('south-miami-ave-bridge');
+    expect(pair).toHaveLength(2);
+    for (const m of pair) {
+      expect(provideCoastZone().viaducts).toContain(m.viaduct);
+      for (const [a, b] of m.data.bridges) {
+        const paint = laneLines(m, (a + b) / 2);
+        expect(paint.centre).toEqual([]);
+        expect(paint.dashed).toHaveLength(2);
+        const lines = [paint.edges[1]!, ...paint.dashed, paint.edges[0]!];
+        for (let i = 1; i < lines.length; i++) expect(lines[i]! - lines[i - 1]!).toBeCloseTo(LANE_WIDTH);
+      }
+    }
   });
 
   it('draws each pier on its collider, within a metre', () => {

@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { hasBarrier, onLandOrWall, seabedY, VIADUCT_BARRIER, VIADUCT_BARRIER_WIDTH, WATER_LEVEL, type Land } from '@game/shared';
+import { hasBarrier, LANE_WIDTH, onLandOrWall, seabedY, VIADUCT_BARRIER, VIADUCT_BARRIER_WIDTH, WATER_LEVEL, type Land } from '@game/shared';
 import { crossingBoxes, isDown, measuredY, ON_STREET, type MiamiCrossing } from '@game/shared/miami-crossings-code';
 import { boxPart, chamferPlan, column, place, prism, rectPlan, roundPlan, slice, stationAt, strut, tint, yawOf, type Part, type Station } from './crossings-geometry';
 
@@ -149,6 +149,11 @@ function brickellWalk(m: MiamiCrossing, st: readonly Station[]): Station[] {
  */
 export function laneLines(m: MiamiCrossing, s: number): { edges: readonly number[]; dashed: readonly number[]; centre: readonly number[] } {
   const inner = m.viaduct.width / 2 - VIADUCT_BARRIER_WIDTH;
+  // The inventory measures the whole structure, including the margins outside the three lanes.
+  if (m.crossing.id === 'south-miami-ave-bridge') {
+    const edge = (m.data.lanes * LANE_WIDTH) / 2;
+    return { edges: [edge, -edge], dashed: [LANE_WIDTH - edge, edge - LANE_WIDTH], centre: [] };
+  }
   const e = inner - EDGE_IN;
   if (twoWay(m)) {
     const lanes = Math.max(1, m.data.lanes);
@@ -351,12 +356,13 @@ function crest(m: MiamiCrossing, s0: number, s1: number): { s: number; y: number
 
 /**
  * A carriageway's draws. The river bridges carry theirs in the data (`bascule`: the leaf, and the centre as a fraction
- * of the OSM bridge stretch it is in, which is the one where the measured deck crests). The Venetian's two are where
+ * of the OSM bridge stretch it is in). South Miami Avenue centres its pair on the fitted crests. The Venetian's two are where
  * its deck humps over the channels (its data names them, not where they are).
  */
 export function drawsOf(m: MiamiCrossing): Draw[] {
   const b = m.crossing.bascule;
   if (b) {
+    if (m.viaduct.passage) return [{ centre: m.viaduct.passage.centre, leaf: b.leafM, leaves: 2 }];
     let best: { r: readonly [number, number]; y: number } | null = null;
     for (const r of m.data.bridges) {
       const c = crest(m, r[0], r[1]);
@@ -398,7 +404,8 @@ export function drawParts(m: MiamiCrossing, st: readonly Station[], lands: reado
 
   // The leaves' fascia: dark steel plate girders standing just proud of the deck's edges.
   const q = slice(st, s0, s1);
-  const depth = v.depth - 0.05;
+  // On surveyed closed leaves the outer steel marks the same low point a boat meets.
+  const bottom = (h: number) => v.passage?.soffit ?? (h - (v.depth - 0.05));
   const fascia: Part[] = [];
   for (const side of [-1, 1] as const) {
     const u = side * (w + 0.04);
@@ -408,8 +415,8 @@ export function drawParts(m: MiamiCrossing, st: readonly Station[], lands: reado
       const [ta, tb, ba, bb] = [
         [a.x + a.rx * u, a.h - 0.02, a.z + a.rz * u],
         [b.x + b.rx * u, b.h - 0.02, b.z + b.rz * u],
-        [a.x + a.rx * u, a.h - depth, a.z + a.rz * u],
-        [b.x + b.rx * u, b.h - depth, b.z + b.rz * u],
+        [a.x + a.rx * u, bottom(a.h), a.z + a.rz * u],
+        [b.x + b.rx * u, bottom(b.h), b.z + b.rz * u],
       ];
       // Faces out (side): right of travel winds one way, left the other.
       if (side > 0) pos.push(...ta!, ...ba!, ...tb!, ...tb!, ...ba!, ...bb!);
