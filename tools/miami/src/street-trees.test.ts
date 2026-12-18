@@ -23,20 +23,19 @@ import {
   MIAMI_TREE_SPECS,
   MIAMI_TREE_STOP_CLEAR,
   MIAMI_TRUNK_RADIUS,
-  miamiTreePoses,
 } from '../../../packages/shared/src/world/miami/street-trees';
 import { miamiToWorld } from '../../../packages/shared/src/world/miami/frame';
-import { computeStreetTrees, formatStreetTrees, STREET_TREES_FILE, streetTreesInput } from './street-trees';
+import { computeStreetTrees, formatStreetTrees, placeStreetTrees, STREET_TREES_FILE, streetTreesInput } from './street-trees';
 
 const input = streetTreesInput();
-const trees = miamiTreePoses(input);
+const trees = placeStreetTrees(input);
 const mapped = trees.filter((t) => t.source === 'mapped');
 const street = trees.filter((t) => t.source === 'street');
 
 describe('Miami street trees (#1445)', () => {
   it('ships exactly what the shared placement makes, and the placement is the same twice', () => {
-    expect(readFileSync(STREET_TREES_FILE, 'utf8')).toBe(formatStreetTrees(computeStreetTrees()));
-    const again = miamiTreePoses(streetTreesInput());
+    const again = placeStreetTrees(streetTreesInput());
+    expect(readFileSync(STREET_TREES_FILE, 'utf8')).toBe(formatStreetTrees(computeStreetTrees(again)));
     expect(again.length).toBe(trees.length);
     expect(again.every((t, i) => t.x === trees[i]!.x && t.z === trees[i]!.z && t.species === trees[i]!.species && t.height === trees[i]!.height && t.yaw === trees[i]!.yaw)).toBe(true);
   });
