@@ -18,7 +18,7 @@ import { MiamiHold } from './miami/hold';
 import { crossingBriefing } from './crossing-briefing';
 import { CROSSING_VAN } from '@game/shared';
 import { CrossingUi } from './crossing-ui';
-import { type Road, lawnRects, lawnEdges, STRIP_LANDS, STRIP_ROADS, STRIP_BEACH, stripDressing, STRIP_X, STRIP_NORTH, STRIP_SOUTH, hasAirport, ISLA_LARGA, shopClerks, CAY_LANDINGS, CAYS, cayOf, NATURAL_ISLES, NORTH_POINT_ISLE, NORTH_POINT_LANDING, mangroveStands, DOCK_LANDS, GLADE_DOCK, GLADE_MOUND_LAND, gladeZoneAt, GladeZone, isAirboat, GLADES_LANDS, SCUBA_TANK, tankOf, AIM_HEIGHT, BASE_SPAWN, doorGun, doorGunAim, doorGunRay, doorGuns, MINIGUN, seatKeys, LeafPhase, aimHeight, flareSalvo, aimRay, airborne, aircraftGun, aircraftGunRay, aircraftLauncher, aircraftSpec, airVelocity, bailVelocity, BANK_DESK, BANK_MANAGER_INDEX, BANK_PEOPLE, bankRoomAt, type BankStateMessage, BLACKJACK_STOOLS, BREATH, bridgesOf, bridgeSurface, buildingsByCell, Buttons, cabinHead, carCabin, DRIVE_BY_ROOF_CLEAR, carTilt, CASINO_ARRIVE, CASINO_BOUNDS, CASINO_DOOR_EXIT, CASINO_ROOM, type CasinoStateMessage, cellKey, CHEETAH, CITY_WITH_BASE, DIVE_TOWER, DRIVE_BY_WEAPON, DRIVE_BY_WEAPONS, driveByEye, driveByExit, driveByRay, driveByThrowFrom, driveByWeapon, flameOrigin, fromCarFrame, fuelOf, fuelSiteAt, gearUp, GlassMap, glassEntry, hasBase, type HeliSnapshot, hoverSet, inBankRoom, inCasinoRoom, initPhysics, inWater, isAircraft, isBoat, isFalling, isWing, isChute, sinkSpeed, isHelicopter, isJet, isJumping, ledgeTicks, lockTargets, MarinePhase, type MarineSnapshot, MoveMode, nozzle, onLandOrWall, onLedge, type PedSnapshot, pelletRays, type PlayerSnapshot, power, PANE_GONE, Predictor, quantizeInput, roadTilt, viaductTilt, seabedY, seabedOutcrops, swimFloor, inCave, inSunbreakFlood, seekerFrame, SHOULDER_OFFSET, SIGHT_EYE_FORWARD, SIGHT_EYE_LIFT, SIGHT_EYE_RIGHT, sightsAtEye, Simulation, Species, STALL_SPEED, stanceBusy, stanceOf, SWIM_DRAFT, SWIM_REST_Y, TICK_DT, VAULT_DOOR, VEHICLE_HEALTH, vehicleEye, VehicleModel, type VehicleSnapshot, type VehicleState, weaponBit, WEAPONS, wheelAngle, type HouseDoor, isJetting, atJetPump, jetFuelOf, isJetWing, pathAngle, throttleShare, CRUISE_THROTTLE, wantsJetWing, flyerTargets, batteryShare, type TruckStateMessage, TruckPhase, TruckActionCode, isSub, isDestroyer, telegraphNotch, destroyerFloor, DESTROYER_KEEL, DESTROYER_BEAM, DESTROYER_LENGTH, subSubmerged, subDepth, ViaductIndex, isDestroyerGunner, DESTROYER_GUN_SEAT, MK45_MOUNT, isNavalShell, mk45Fall, mk45Fire, mk45Muzzle, mk45Ready, MK45_INTERVAL_TICKS, newMk45Loader, shipMount, mountRay, mountPose, PHALANX, newPhalanxHeat, phalanxTick, isMissileStation, shipPoint, STATION_EYE, MISSILE_MODES, MissileMode, AIR_MISSILE_LOCK_RANGE, LAND_MISSILE_RANGE, aimPoint, isLandMissile, isAirMissile, isTorpedo, onDeck } from '@game/shared';
+import { type Road, lawnRects, lawnEdges, STRIP_LANDS, STRIP_ROADS, STRIP_BEACH, stripDressing, STRIP_X, STRIP_NORTH, STRIP_SOUTH, hasAirport, ISLA_LARGA, shopClerks, CAY_LANDINGS, CAYS, cayOf, NATURAL_ISLES, NORTH_POINT_ISLE, NORTH_POINT_LANDING, mangroveStands, DOCK_LANDS, GLADE_DOCK, GLADE_MOUND_LAND, gladeZoneAt, GladeZone, isAirboat, GLADES_LANDS, SCUBA_TANK, tankOf, AIM_HEIGHT, BASE_SPAWN, doorGun, doorGunAim, doorGunRay, doorGuns, MINIGUN, seatKeys, LeafPhase, aimHeight, flareSalvo, aimRay, airborne, aircraftGun, aircraftGunRay, aircraftLauncher, aircraftSpec, airVelocity, bailVelocity, BANK_DESK, BANK_MANAGER_INDEX, BANK_PEOPLE, bankRoomAt, type BankStateMessage, BLACKJACK_STOOLS, BREATH, bridgesOf, bridgeSurface, buildingsByCell, Buttons, cabinHead, carCabin, DRIVE_BY_ROOF_CLEAR, carTilt, CASINO_ARRIVE, CASINO_BOUNDS, CASINO_DOOR_EXIT, CASINO_ROOM, type CasinoStateMessage, cellKey, CHEETAH, CITY_WITH_BASE, DIVE_TOWER, DRIVE_BY_WEAPON, DRIVE_BY_WEAPONS, driveByEye, driveByExit, driveByRay, driveByThrowFrom, driveByWeapon, flameOrigin, fromCarFrame, fuelOf, fuelSiteAt, gearUp, GlassMap, glassEntry, hasBase, type HeliSnapshot, hoverSet, inBankRoom, inCasinoRoom, initPhysics, inWater, isAircraft, isBoat, isFalling, isWing, isChute, sinkSpeed, isHelicopter, isJet, isJumping, ledgeTicks, lockTargets, MarinePhase, type MarineSnapshot, MoveMode, nozzle, onLandOrWall, onLedge, type PedSnapshot, pelletRays, type PlayerSnapshot, power, PANE_GONE, Predictor, quantizeInput, roadTilt, viaductTilt, seabedY, seabedOutcrops, swimFloor, inCave, inSunbreakFlood, seekerFrame, SHOULDER_OFFSET, SIGHT_EYE_FORWARD, SIGHT_EYE_LIFT, SIGHT_EYE_RIGHT, sightsAtEye, Simulation, Species, STALL_SPEED, stanceBusy, stanceOf, SWIM_DRAFT, SWIM_REST_Y, TICK_DT, VAULT_DOOR, VEHICLE_HEALTH, vehicleEye, VehicleModel, type VehicleSnapshot, type VehicleState, hasWeapon, WEAPONS, wheelAngle, type HouseDoor, isJetting, atJetPump, jetFuelOf, isJetWing, pathAngle, throttleShare, CRUISE_THROTTLE, wantsJetWing, flyerTargets, batteryShare, type TruckStateMessage, TruckPhase, TruckActionCode, isSub, isDestroyer, telegraphNotch, destroyerFloor, DESTROYER_KEEL, DESTROYER_BEAM, DESTROYER_LENGTH, subSubmerged, subDepth, ViaductIndex, isDestroyerGunner, DESTROYER_GUN_SEAT, MK45_MOUNT, isNavalShell, mk45Fall, mk45Fire, mk45Muzzle, mk45Ready, MK45_INTERVAL_TICKS, newMk45Loader, shipMount, mountRay, mountPose, PHALANX, newPhalanxHeat, phalanxTick, isMissileStation, shipPoint, STATION_EYE, MISSILE_MODES, MissileMode, AIR_MISSILE_LOCK_RANGE, LAND_MISSILE_RANGE, aimPoint, isLandMissile, isAirMissile, isTorpedo, onDeck } from '@game/shared';
 import { GLADE_BOX } from '@game/shared';
 import { BANK_SITES, bankPersonOf, bankSitesIn, nearestBankSite, protesterOf, type BankSite } from '@game/shared';
 import { type MannedGun } from '@game/shared';
@@ -269,7 +269,7 @@ import { PoliceLights } from './police-lights';
 import { CarLights } from './car-lights';
 import { BREATH_HOLD, Scope } from './scope';
 import { Recoil } from './recoil';
-import { ADS_TIME, CARBINE_MODEL, CARBINE_SIGHT_MODEL, FLAMETHROWER_MODEL, LAUNCHER_MODEL, SHOTGUN_MODEL, SNIPER_MODEL, SMG_MODEL, LMG_MODEL, STINGER_MODEL, Weapons } from './weapons';
+import { ADS_TIME, CARBINE_MODEL, CARBINE_SIGHT_MODEL, FLAMETHROWER_MODEL, LAUNCHER_MODEL, PACK_MODELS, SMG_MODEL, STINGER_MODEL, Weapons } from './weapons';
 import { RocketsView } from './rockets-view';
 import { ThrowablesView } from './throwables-view';
 import { MortarView, type MortarAimView } from './mortar-view';
@@ -1653,8 +1653,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   const weapons = new Weapons({ light: profile.tier !== 'low', shadows: profile.tier !== 'low' });
   if (weapons.light) world.scene.add(weapons.light);
   if (haveAssets && assets.has(CARBINE_MODEL)) void Promise.all([assets.instantiate(CARBINE_MODEL), assets.has(CARBINE_SIGHT_MODEL) ? assets.instantiate(CARBINE_SIGHT_MODEL) : Promise.resolve(undefined)]).then(([m, sight]) => weapons.setCarbine(m, sight)).catch((e: unknown) => console.warn('carbine failed to load', e));
-  // The shotgun, launcher, flamethrower and sniper rifle download the first time anyone in view holds one (the stand-in
-  // shows meanwhile), not in the first download.
+  // Fetch individual weapon models only when they first appear in view.
   const lateGuns = new Map<number, () => void>();
   const lateGun = (weapon: number, id: string, set: (m: THREE.Object3D) => void, name: string): void => {
     if (!(haveAssets && assets.has(id))) return;
@@ -1665,12 +1664,10 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       void assets.instantiate(id).then(set).catch((e: unknown) => console.warn(`${name} failed to load`, e));
     });
   };
-  lateGun(Weapon.Shotgun, SHOTGUN_MODEL, (m) => weapons.setShotgun(m), 'shotgun');
+  for (const [slot, id] of PACK_MODELS) lateGun(slot, id, (m) => weapons.setPackModel(slot, m), id);
   lateGun(Weapon.Launcher, LAUNCHER_MODEL, (m) => weapons.setLauncher(m), 'rocket launcher');
-  lateGun(Weapon.Rifle, SNIPER_MODEL, (m) => weapons.setSniper(m), 'sniper rifle');
   lateGun(Weapon.Flamethrower, FLAMETHROWER_MODEL, (m) => weapons.setFlamethrower(m), 'flamethrower');
   lateGun(Weapon.Smg, SMG_MODEL, (m) => weapons.setFlatGun(Weapon.Smg, m), 'SMG');
-  lateGun(Weapon.Lmg, LMG_MODEL, (m) => weapons.setFlatGun(Weapon.Lmg, m), 'LMG');
   weapons.onWant = (weapon) => lateGuns.get(weapon)?.();
   // The Stinger is only found on the military base, so it downloads once the camera comes near the base (nearBase).
   let stingerAsked = !(haveAssets && hasBase(layout) && assets.has(STINGER_MODEL));
@@ -2533,7 +2530,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     // A pickup or a completed switch can arrive between frames. Use the latest inventory,
     // cycling from a pending number pick only until the server confirms it.
     const owned = selfSnap.owned ?? 0;
-    const inHand = numberPick && performance.now() - numberPick.at < 1500 && (owned & weaponBit(numberPick.weapon)) ? numberPick.weapon : selfSnap.weapon;
+    const inHand = numberPick && performance.now() - numberPick.at < 1500 && hasWeapon(owned, numberPick.weapon) ? numberPick.weapon : selfSnap.weapon;
     const weapon = cycleIn(n, owned, inHand, selectNow.mode, lastPrimary);
     if (weapon === null) return undefined;
     if (n === 1) lastPrimary = weapon;
@@ -3004,7 +3001,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   // F takes out a throw weapon: the grenade, then the Molotov, then round again.
   input.nextThrowable = () => {
     const owned = selfSnap?.owned ?? 0;
-    const throws = WEAPONS.map((w, i) => (w.kind === 'throw' && owned & (1 << i) ? i : -1)).filter((i) => i >= 0);
+    const throws = WEAPONS.map((w, i) => (w.kind === 'throw' && hasWeapon(owned, i) ? i : -1)).filter((i) => i >= 0);
     if (!throws.length) return undefined;
     const at = throws.indexOf(selfSnap?.weapon ?? -1);
     return throws[(at + 1) % throws.length];
@@ -4521,7 +4518,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
         cameraCollision.reset();
       }
       // Remember primaries drawn through F2, quick swap and pickups too.
-      if (lastPrimary >= 0 && !((self.owned ?? 0) & weaponBit(lastPrimary))) lastPrimary = -1;
+      if (lastPrimary >= 0 && !hasWeapon(self.owned ?? 0, lastPrimary)) lastPrimary = -1;
       if (self.weapon !== selfSnap?.weapon && categoryOf(self.weapon) === 0) lastPrimary = self.weapon;
       if (numberPick?.weapon === self.weapon) numberPick = null;
       selfSnap = self;
@@ -6464,7 +6461,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
         const sights = (cmd.buttons & Buttons.Sights) !== 0 && sightsAtEye(selfSnap.weapon);
         const aim = footViewRay(me, cmd, sights);
         weapons.fire(playerId);
-        if (selfSnap.weapon === Weapon.Rifle && sights) scope.shot();
+        if (WEAPONS[selfSnap.weapon]?.ads?.view === 'scope' && sights) scope.shot();
         else if (weapon.kind === 'gun') recoil.shot(selfSnap.weapon, localTick, stanceOf(me), sights);
         audio.localShot(selfSnap.weapon);
         // A rocket: ours flies at once, and the server's takes it over when it arrives. No tracers.
@@ -7069,7 +7066,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       const slotsKey = `${carried.owned ?? 0}:${carried.weapon}`;
       if (slotsKey !== touchSlotsKey) {
         touchSlotsKey = slotsKey;
-        input.touch.slots = WEAPONS.flatMap((w, i) => ((carried.owned ?? 0) & weaponBit(i) ? [{ slot: i, key: slotKey(i), name: w.name, on: i === carried.weapon, ...(w.kind === 'throw' || i === Weapon.CameraDrone || i === Weapon.BombDrone ? { extra: true } : {}) }] : []));
+        input.touch.slots = WEAPONS.flatMap((w, i) => (hasWeapon(carried.owned ?? 0, i) ? [{ slot: i, key: slotKey(i), name: w.name, on: i === carried.weapon, ...(w.kind === 'throw' || i === Weapon.CameraDrone || i === Weapon.BombDrone ? { extra: true } : {}) }] : []));
       }
     }
     input.detonateMode = selfSnap?.weapon === Weapon.C4 && !!self && !inside && (selfSnap?.health ?? 0) > 0;

@@ -2755,3 +2755,21 @@ rack (33560, 33561), loaded bar (33563), kettlebell and rack (33564, 33565), pla
 the [pack manifest](https://3dassets.dev/api/v1/packs/gym-and-fitness-studio). Transforms are baked,
 the loose bar and dumbbell are resized, the spare plates are straightened, the press variant lowers
 the bar and hooks, and the materials are repainted as vertex colours.
+
+## weapons/lowpoly-pro
+
+"Weapons Pack Lowpoly Pro" by 00amza
+https://sketchfab.com/3d-models/weapons-pack-lowpoly-pro-094a428a5dc54bb1a7a06eabae6b7f87
+Licensed under Creative Commons Attribution 4.0 International (CC BY 4.0)
+https://creativecommons.org/licenses/by/4.0/
+
+Split the Sketchfab GLB into individual textured models, rotated to face -Z and scaled and aligned
+for the game. The weapon menu and store icons use simplified side profiles of these meshes.
+
+Models in `assets/models/weapons/` include
+
+- `m9`, `g18`, `m1917`, `desert-eagle` and `mini-uzi`
+- `m1014`, `m1873` and `m249`
+- `ak47`, `m4a1`, `scar-l`, `g36`, `groza`, `an94` and `m14`
+- `awp`, `kar98k`, `m24` and `m82b`
+- `katana` (Katana_01), `knife` (Knife_01) and `baseball-bat` (BaseballBat)

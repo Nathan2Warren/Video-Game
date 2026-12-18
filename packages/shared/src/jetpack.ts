@@ -1,4 +1,4 @@
-import { Weapon } from './combat';
+import { Weapon, WEAPONS } from './combat';
 import { FUEL_SITES } from './fuel';
 import { splashDown, type Landing } from './fall';
 import type { InputCommand } from './input';
@@ -213,7 +213,7 @@ export function stepJet(pid: number, p: PlayerState, input: Pick<InputCommand, '
 
 /** Weapons that can't be raised while thrusting (two hands and a shoulder): the RPG, the sniper rifle, the mortar and the Stinger. */
 export const JET_GROUNDED_WEAPONS: readonly number[] = [Weapon.Launcher, Weapon.Rifle, Weapon.Mortar, Weapon.Stinger];
-export const jetBlocksWeapon = (p: Pick<PlayerState, 'mode' | 'side'>, weapon: number): boolean => isJetting(p) && JET_GROUNDED_WEAPONS.includes(weapon);
+export const jetBlocksWeapon = (p: Pick<PlayerState, 'mode' | 'side'>, weapon: number): boolean => isJetting(p) && JET_GROUNDED_WEAPONS.includes(WEAPONS[weapon]?.family ?? weapon);
 
 /**
  * Lock-on ids for flyers on a pack (homing.ts LockTarget): JET_TARGET + the player's id, clear of vehicle ids, the

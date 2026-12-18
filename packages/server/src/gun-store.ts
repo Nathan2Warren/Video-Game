@@ -6,7 +6,7 @@ import {
   refillRounds,
   soakArmor,
   storeQuote,
-  weaponBit,
+  hasWeapon,
   FREE_RELOADS,
   GUN_STORE,
   GUN_STORE_STATE_TYPE,
@@ -117,7 +117,7 @@ export class GunStore {
       notice = StoreNotice.AmmoBought;
     } else if (quote.action === 'box') {
       for (const w of GUN_STORE_WEAPONS) {
-        if (WEAPONS[w]!.kind === 'throw' || !(kit.owned & weaponBit(w)) || !finiteAmmo(this.options.armory, w)) continue;
+        if (WEAPONS[w]!.kind === 'throw' || !hasWeapon(kit.owned, w) || !finiteAmmo(this.options.armory, w)) continue;
         this.hooks.addSpare(id, w, refillRounds({ owned: kit.owned, reserve: kit.reserve ?? [] }, w));
       }
       notice = StoreNotice.AmmoBought;
@@ -161,7 +161,7 @@ export class GunStore {
     const c = this.customers.get(id);
     if (!c) return null;
     const kit = this.hooks.kit(id);
-    const spare = GUN_STORE_WEAPONS.map((w) => (kit?.reserve && kit.owned & weaponBit(w) && finiteAmmo(this.options.armory, w) ? kit.reserve[w] ?? 0 : FREE_RELOADS));
+    const spare = GUN_STORE_WEAPONS.map((w) => (kit?.reserve && hasWeapon(kit.owned, w) && finiteAmmo(this.options.armory, w) ? kit.reserve[w] ?? 0 : FREE_RELOADS));
     return { type: GUN_STORE_STATE_TYPE, armor: c.armor, bought: kit?.bought ?? 0, spare, notice: c.notice, noticeSeq: c.noticeSeq, receiptItem: c.receiptItem, receiptPrice: c.receiptPrice, closed: tick < c.bannedUntil || !this.hooks.staffed() };
   }
 

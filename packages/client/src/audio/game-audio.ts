@@ -1,4 +1,4 @@
-import { FROZEN_DAY_HOUR, carSpec, isAircraft, isBoat, CLUB_DJ, CLUB_TEMPO, FLARE_RIPPLE_TICKS, FLARES_PER_SALVO, ROCKET_SPEED, ROBOT_SHOT_PERIOD, TICK_DT, WATER_LEVEL, WEAPONS, type BlastEvent, type PlayerSnapshot, type ShotEvent, VehicleModel } from '@game/shared';
+import { FROZEN_DAY_HOUR, carSpec, isAircraft, isBoat, CLUB_DJ, CLUB_TEMPO, FLARE_RIPPLE_TICKS, FLARES_PER_SALVO, ROCKET_SPEED, ROBOT_SHOT_PERIOD, TICK_DT, WATER_LEVEL, Weapon, WEAPONS, type BlastEvent, type PlayerSnapshot, type ShotEvent, VehicleModel } from '@game/shared';
 import type { ToggleHandle } from '../settings-menu';
 import type { MiamiAmbience } from '../miami/ambience';
 import { Chain, type Bus } from './chain';
@@ -673,7 +673,7 @@ export class GameAudio {
   }
 
   private gunshot(weapon: number, from: { x: number; y: number; z: number }, own: boolean, sound?: string, timing: { after?: number; cut?: number; level?: number } = {}): void {
-    const name = sound ?? WEAPONS[weapon]?.name ?? 'carbine';
+    const name = sound ?? WEAPONS[WEAPONS[weapon]?.family ?? weapon]?.name ?? 'carbine';
     const listener = this.listener;
     if (!listener) return;
     const d = own ? 0 : Math.hypot(from.x - listener.x, from.y - listener.y, from.z - listener.z);
@@ -692,18 +692,13 @@ export class GameAudio {
     // The flamethrower's roar is a loop on whoever sprays (flames in the frame), not a report per pulse.
     if (name === 'flamethrower') return;
     if (name === 'shotgun') {
-      // No 12-gauge recording yet: the heavy rifle's report pitched down reads as a shotgun's deeper boom, and the
-      // pump's clack-clack (a light metal knock, twice) follows it. A stand-in until a CC0 take is added.
+      // Pitch down the heavy rifle's report for the shotgun's deeper boom.
       if (far < 1) this.play('shotgun-boom', from, PROFILES.gun, { own, level: (1 - far) * 1.1, rate: 0.74 });
       if (far > 0) this.play('shotgun-boom-far', from, PROFILES.gun, { own, level: far, rate: 0.8 });
-      if (far < 0.7) {
-        this.play('metal-hit', from, PROFILES.melee, { own, level: 0.18 * (1 - far), rate: 2.2, after: 0.42 });
-        this.play('metal-hit', from, PROFILES.melee, { own, level: 0.2 * (1 - far), rate: 1.9, after: 0.6 });
-      }
       return;
     }
     if (name === 'sniper') {
-      this.sniperShot(from, own, far, d);
+      this.sniperShot(from, own, far, d, weapon !== Weapon.M82B);
       return;
     }
     // Each shot gets its own small level change on top of the take and pitch variation, so a run of shots never repeats exactly.
@@ -758,13 +753,13 @@ export class GameAudio {
    * as the client animates it (SNIPER_BOLT in weapons.ts): lifted, drawn back, run home and turned down, four light
    * metal knocks. The bolt only carries a short way, so far shots are the report alone.
    */
-  private sniperShot(from: { x: number; y: number; z: number }, own: boolean, far: number, d: number): void {
+  private sniperShot(from: { x: number; y: number; z: number }, own: boolean, far: number, d: number, boltAction: boolean): void {
     const jitter = 0.94 + 0.12 * unit(this.counter * 7 + 3);
     const near = own && this.bank?.has('rifle-own') ? 'rifle-own' : 'rifle';
     if (far < 1) this.play(near, from, PROFILES.gun, { own, level: (1 - far) * 1.25 * jitter });
     this.play('rifle-far', from, PROFILES.gun, { own, level: (0.45 + 0.75 * far) * jitter, rate: 0.72 });
     if (this.indoors && far < 0.8 && this.bank?.has('carbine-room')) this.play('carbine-room', from, PROFILES.gun, { own, level: (1 - far) * 0.9, rate: 0.8, after: 0.012 });
-    if (d > SNIPER_BOLT_HEARD) return;
+    if (!boltAction || d > SNIPER_BOLT_HEARD) return;
     const bolt = own ? 0.32 : 0.22 * (1 - d / SNIPER_BOLT_HEARD);
     for (const [at, rate, level] of SNIPER_BOLT_SOUNDS) this.play('metal-hit', from, PROFILES.melee, { own, level: bolt * level, rate, after: at });
   }
@@ -967,7 +962,7 @@ export class GameAudio {
     this.ground = probe;
   }
 
-  /** A casing hits the ground a moment after a shot (a pump or bolt gun drops it when the action is worked). */
+  /** A casing hits the ground a moment after a shot (a bolt gun drops it when the action is worked). */
   private eject(weapon: number, from: { x: number; y: number; z: number }, own: boolean): void {
     const h = handlingFor(weapon);
     if (!h.casing) return;
