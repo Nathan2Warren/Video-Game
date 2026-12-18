@@ -1,9 +1,12 @@
 import { expect, it } from 'vitest';
 import * as THREE from 'three/webgpu';
 import { uniform } from 'three/tsl';
-import { CITY_WITH_BASE, resolvePlace } from '@game/shared';
+import { CITY_WITH_BASE, insideLand, MIAMI_LANDS, resolvePlace } from '@game/shared';
 import { pointInRing, SHAFT_SKINS, TOWER_TYPE_IDS, TOWER_USES } from '@game/shared/miami-towers';
 import { crownPrisms } from './crown-kit';
+import { COAST_PIECES } from '../../../shared/src/world/miami/coast-data';
+import { COAST_LANDINGS } from '../../../shared/src/world/miami/crossings-data';
+import { provideMiamiCoast } from '../../../shared/src/world/miami/coast-provide';
 import { CrownLight } from './crown-light';
 import { DetailKind, ShaftStyle } from './shaft-kit';
 import { crownRow, demoTower, towerRow } from './tower-demo';
@@ -12,11 +15,21 @@ it('faces the review lot from the bay viewpoint and retains the separate crown s
   const bay = resolvePlace(CITY_WITH_BASE, 'bay-skyline')!;
   const row = resolvePlace(CITY_WITH_BASE, 'tower-kit')!;
   expect(row).toMatchObject({ x: bay.x, z: bay.z, id: 'tower-kit' });
-  expect(Math.cos(row.yaw)).toBeCloseTo(-1);
+  const centre = demoTower('podium-setback', true).footprint.xz;
+  expect(row.x - 676 * Math.sin(row.yaw)).toBeCloseTo((centre[0]! + centre[4]!) / 2);
+  expect(row.z - 676 * Math.cos(row.yaw)).toBeCloseTo((centre[1]! + centre[5]!) / 2);
   const swatches = crownRow(uniform(0), new CrownLight());
   expect(swatches.name).toBe('miami-crown-demo');
   swatches.geometry.dispose();
   swatches.material.dispose();
+});
+
+it('keeps every display platform clear of the measured shoreline', () => {
+  provideMiamiCoast(COAST_PIECES, COAST_LANDINGS);
+  for (const id of TOWER_TYPE_IDS) {
+    const platform = demoTower(id, false).prisms.at(-1)!.rings[0]!;
+    for (const [x, z] of platform) expect(MIAMI_LANDS.some(land => insideLand(land, x, z)), id).toBe(false);
+  }
 });
 
 it('keeps the mechanical well inside the narrow cap of the octagonal pyramid', () => {
@@ -36,7 +49,7 @@ it.each(['low', 'medium'] as const)('batches the complete 13-type row on %s with
   const glass = meshes.find(m => m.name.endsWith(':glass'))!.geometry;
   expect(meshes).toHaveLength(4);
   expect(new Set(meshes.map(m => m.material.name)).size).toBe(meshes.length);
-  const resolveX = resolvePlace(CITY_WITH_BASE, 'tower-kit')!.x;
+  const row = resolvePlace(CITY_WITH_BASE, 'tower-kit')!;
   const byLot = new Map<string, number>();
   for (const m of meshes) {
     const g = m.geometry;
@@ -46,8 +59,15 @@ it.each(['low', 'medium'] as const)('batches the complete 13-type row on %s with
     const pos = g.getAttribute('position');
     const seen = new Set<number>();
     for (let i = 0; i < g.index!.count; i += 3) {
-      const x = (pos.getX(g.index!.getX(i)) + pos.getX(g.index!.getX(i + 1)) + pos.getX(g.index!.getX(i + 2))) / 3;
-      const lot = Math.min(12, Math.round((resolveX - x) / 84) + 6);
+      // Project the triangle centroid onto the axis of the row.
+      let across = 0;
+      for (let j = 0; j < 3; j++) {
+        const vertex = g.index!.getX(i + j);
+        across += (pos.getX(vertex) - row.x) * Math.cos(row.yaw) - (pos.getZ(vertex) - row.z) * Math.sin(row.yaw);
+      }
+      const lot = Math.round(across / (3 * 84)) + 6;
+      // End faces at the shared platform seams belong to either adjacent lot.
+      if ((lot < 0 || lot > 12) && Math.abs(Math.abs(across / 3) - 546) < 0.01) continue;
       const id = TOWER_TYPE_IDS[lot]!;
       if (!id) throw new Error('Outside review lot');
       seen.add(lot);

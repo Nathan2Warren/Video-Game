@@ -225,9 +225,10 @@ export const PLACES: readonly PlaceSpec[] = [
   { id: 'i-395', name: 'Miami: I-395 over Biscayne Boulevard', ...mi(-5765.4, -1176.25), look: mi(-5756.4, -1206) },
   // Flagler Street, facing the south portico and its central flight.
   { id: 'courthouse', name: 'Miami: Historic Miami-Dade County Courthouse, 73 W Flagler Street', ...mi(-6338, 91), look: mi(-6338, 75) },
+  // The review row is southeast of the seawall, clear of the measured Brickell shoreline.
+  { id: 'tower-kit', name: 'Miami: tower kit review from Brickell Key', ...mi(-5346, 1143), look: mi(-5086, 1767), pitch: 0.14 },
   // Brickell Key's south-west seawall (its open south end), looking west across the water at Brickell's bayfront
   // towers (Panorama ahead, the Four Seasons to the left).
-  { id: 'tower-kit', name: 'Miami: tower kit review from Brickell Key', ...mi(-5346, 1143), look: mi(-5346, 1813), pitch: 0.14 },
   { id: 'bay-skyline', name: 'Miami: the Brickell skyline across the water from Brickell Key', ...mi(-5346, 1143), look: mi(-5830, 1230) },
   // Out on Biscayne Bay south-east of Brickell Key, looking north-west at Brickell Key, Brickell and Downtown.
   { id: 'bay', name: 'Miami: Biscayne Bay, the skyline from the water', ...mi(-4950, 1550), look: mi(-5750, 900), sea: true },

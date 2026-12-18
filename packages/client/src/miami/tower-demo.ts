@@ -13,7 +13,7 @@ import { shaftDetailGeometry, shaftDetailMaterial, shaftSkinGeometry, shaftSkinM
 
 export { crownRow } from './crown-demo';
 
-// Review lot in open water, left to right looking south from Brickell Key. These are sample
+// Review lot in open water, left to right looking southeast from Brickell Key. These are sample
 // dimensions, never substitutes for the measured outlines, heights or records in the city.
 const samples: Record<TowerShaft['type'], [number, ShaftSkin, string]> = {
   'arc-crown': [185, 'curtain', '#65818c'],
@@ -36,7 +36,12 @@ const styles = { glass: 1, condo: 2, crown: 3, plant: 4, beacon: 5 };
 
 export function demoTower(id: TowerShaft['type'], coarse: boolean) {
   const index = TOWER_TYPE_IDS.indexOf(id);
-  const { x, z } = miamiToWorld(-5346 + (6 - index) * 84, 1813);
+  // A 5:12 bearing from the seawall clears the mainland at the west end.
+  const { x, z } = miamiToWorld(-5086, 1767);
+  function place(u: number, v: number): [number, number] {
+    const across = (6 - index) * 84 + u;
+    return [x + (12 * across + 5 * v) / 13, z + (12 * v - 5 * across) / 13];
+  }
   const [h, skin, glass] = samples[id];
   const type = towerType(id);
   const use = TOWER_USES[type.use]!;
@@ -47,15 +52,15 @@ export function demoTower(id: TowerShaft['type'], coarse: boolean) {
     const solid = p.style === styles.plant;
     const face = solid ? 'S' : ribbon || fins ? 'F' : 'P';
     return {
-      rings: [p.outline.map(([u, v]) => [x + u, z + v])],
-      ...(p.taper ? { topRing: p.outline.map(([u, v]) => [x + u * p.taper!, z + v * p.taper!]) } : {}),
+      rings: [p.outline.map(([u, v]) => place(u, v))],
+      ...(p.taper ? { topRing: p.outline.map(([u, v]) => place(u * p.taper!, v * p.taper!)) } : {}),
       faces: face.repeat(p.outline.length), from: p.y0, top: p.y0 + p.h, raised: false,
     };
   });
   const roofM = Math.max(...prisms.map(p => p.top));
   // A low plinth joins the samples at the waterline. The side walls and cap share the skin draw.
   prisms.push({
-    rings: [rect(84, 70).map(([u, v]) => [x + u, z + v])], faces: 'SSSS', raised: false,
+    rings: [rect(84, 70).map(([u, v]) => place(u, v))], faces: 'SSSS', raised: false,
     from: -platformM - 1, top: 0, finish: '#afa99f',
   });
   const floors = Math.round((roofM - fromM) / (use === 'office' ? 4 : 3.2));
@@ -79,7 +84,7 @@ export function demoTower(id: TowerShaft['type'], coarse: boolean) {
   const footprint = {
     buildingPrism: Uint32Array.of(0, 1), prismBottom: Float32Array.of(0),
     prismRing: Uint32Array.of(0, 1), ringStart: Uint32Array.of(0, 4),
-    xz: Float64Array.from(rect(72, 50).flatMap(([u, v]) => [x + u, z + v])),
+    xz: Float64Array.from(rect(72, 50).flatMap(([u, v]) => place(u, v))),
   };
   return { entry, footprint, shaft, prisms };
 }

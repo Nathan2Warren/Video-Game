@@ -56,15 +56,19 @@ function headings(name, x, z, lx, lz, y = 3) {
   }));
 }
 // Stand clear of the avatar at the spawn. The row is only present with --at tower-kit.
+function rowView(u, y, v, targetU, targetY) {
+  const at = (a, b, height) => [-5086 + (12 * a + 5 * b) / 13, height, 1767 + (12 * b - 5 * a) / 13];
+  return [...at(u, v, y), ...at(targetU, 0, targetY)];
+}
 const ROW = {
   'tower-kit': null,
-  'tower-kit-row': [-5346, 7, 1143, -5346, 106, 1813],
-  'tower-kit-detail': [-5346, 28, 1530, -5346, 87, 1813],
-  'tower-kit-podiums': [-5350, 6, 1710, -5360, 21, 1813],
-  'tower-kit-ribbon': [-5094, 4, 1726, -5094, 37, 1813],
-  'tower-kit-fins': [-5570, 5, 1728, -5598, 36, 1813],
+  'tower-kit-row': rowView(0, 7, -676, 0, 106),
+  'tower-kit-detail': rowView(0, 28, -283, 0, 87),
+  'tower-kit-podiums': rowView(-4, 6, -103, -14, 21),
+  'tower-kit-ribbon': rowView(252, 4, -87, 252, 37),
+  'tower-kit-fins': rowView(-224, 5, -85, -252, 36),
 };
-const ROW_GATE = headings('gate-tower-kit', -5346, 1143, -5346, 1813, 7);
+const ROW_GATE = headings('gate-tower-kit', -5346, 1143, -5086, 1767, 7);
 const GATE = { ...headings('gate-brickell-ave', -5905, 990, -5892, 800), ...headings('gate-bay-skyline', -5346, 1143, -5830, 1230) };
 
 /** [x, y, z, tx, ty, tz], packet-local. Street shots stand on a pavement at eye level and look up the tower. */

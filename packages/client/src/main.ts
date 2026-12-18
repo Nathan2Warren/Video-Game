@@ -4053,7 +4053,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       if (join.at && !hello.resumed) {
         const place = resolvePlace(layout, join.at);
         if (place) {
-          input.yaw = place.yaw;
+          input.yaw = import.meta.env.DEV && place.id === 'tower-kit' && params.has('crownRow') ? Math.PI : place.yaw;
           if (place.pitch !== undefined) input.pitch = place.pitch;
         } else {
           // Real Miami's listed places (landmarks, venues, marinas, parks) load with their own chunk.
