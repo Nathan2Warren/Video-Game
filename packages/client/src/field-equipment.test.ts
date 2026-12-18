@@ -35,7 +35,7 @@ it('leaves normal Use and existing actions first, offering only nearby unpacked 
   const s = state(item('ammoBox', 4), item('turret', 5, true), item('remote', 6), { ...item('wire', 7), y: CARE_REACH + 1 });
   const actions = () => careChoices(s, 1, p, []).map(c => c.action);
   expect(actions()).toEqual(['site', 'resupply', 'pack']);
-  s.care = { patients: [{ id: 4, bleedAt: 600, pingUntil: 0 }], holds: [], infection: 0, terminalAt: 0, used: false, backup: false, protectedUntil: 0 };
+  s.care = { patients: [{ id: 4, bleedAt: 600, pingUntil: 0 }], holds: [], protectedUntil: 0 };
   expect(careChoices(s, 1, p, [{ ...p, id: 4 }]).map(c => c.action)).toEqual(['revive', 'drag', 'resupply', 'pack']);
   s.crossing = { job: 'waiting' } as NonNullable<ZombieStateMessage['crossing']>;
   expect(actions()).toEqual([]);
@@ -77,7 +77,7 @@ it('never spends on selection, requires a fresh press, renews once and disarms a
   sample(true);
   expect(sent).toEqual([{ care: 'turret', target: 1, generation: 1, renew: false, runId: 4, purchases: 8 }]);
   s.care = { patients: [], holds: [{ player: 1, action: 'turret', target: 1, endsAt: 61 }],
-    infection: 0, terminalAt: 0, used: false, backup: false, protectedUntil: 0 };
+    protectedUntil: 0 };
   ui.renew(s, 1, TICK_HZ, true, false);
   expect(sent[1]).toEqual({ ...sent[0], renew: true });
   s.care.holds = [];

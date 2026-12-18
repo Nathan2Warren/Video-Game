@@ -10,7 +10,6 @@ import {
   crossingBarricade,
   facingBarricade,
   MessageType,
-  PLAZA_MEDIC,
   PLAYER_RADIUS,
   poolSurfaceAt,
   REPAIR_COST,
@@ -158,7 +157,7 @@ export class Barricades {
       const z = pt.z - panel.z;
       return Math.abs(x * c - z * s) < BARRICADE_HALF_SPAN + pad && Math.abs(x * s + z * c) < DEPTH + pad;
     };
-    if (overlaps(PLAZA_MEDIC, 1.65) || ZOMBIE_SHOP.some((spot) => overlaps(spot, 0.9))) return 'BarricadeBlocked';
+    if (ZOMBIE_SHOP.some((spot) => overlaps(spot, 0.9))) return 'BarricadeBlocked';
     for (const player of sim.players.values()) {
       if (Math.abs(player.y - panel.y) < 1.5 && overlaps(player, PLAYER_RADIUS)) return 'BarricadeBlocked';
     }

@@ -5,7 +5,7 @@ import { Vector3, type Camera } from 'three/webgpu';
 import {
   carAction, crossingBarricade, fortAction, fortTicks, helping, paneLevel, seatWindow, SHATTERED, streetCar,
   gearAction, ZombieNotice, type GearAction, type GearKind, type VehicleSnapshot, type Barricade, type FortAction,
-  Buttons, CARE_REACH, DROP_OPEN, DROP_SCRAP, dropSite, PASSIVE_INFECTION_THRESHOLD, PHARMACY, PLAZA_MEDIC, REVIVE_TICKS, TICK_HZ, TREAT_COST, TREAT_TICKS,
+  Buttons, CARE_REACH, DROP_OPEN, DROP_SCRAP, dropSite, REVIVE_TICKS, TICK_HZ,
   atSupplyFloor, shopAt, supplyAt, type CareAction, type CareOrder, type InputCommand,
   type PlayerSnapshot, type SimPlayer, type ZombieStateMessage,
 } from '@game/shared';
@@ -16,31 +16,17 @@ import { bearingArrow } from './zombie-ui';
 type Peer = Pick<PlayerSnapshot, 'id' | 'x' | 'y' | 'z'>;
 type Choice = { action: CareAction | 'site' | 'blocked'; target: number; generation: number; reason?: string };
 type Obstructed = (from: SimPlayer, to: Peer) => boolean;
-type Labels = { open: string; revive: string; drag: string; treat: string; inject: string; ping: string; next: string; build: Record<Exclude<FortAction, GearAction> | 'close', string> };
+type Labels = { open: string; revive: string; drag: string; ping: string; next: string; build: Record<Exclude<FortAction, GearAction> | 'close', string> };
 const healthy: NonNullable<ZombieStateMessage['care']> = {
-  holds: [], patients: [], infection: 0, terminalAt: 0, backup: false, used: false, protectedUntil: 0,
+  holds: [], patients: [], protectedUntil: 0,
 };
 const seconds = (end: number, tick: number) => Math.max(0, Math.ceil((end - tick) / TICK_HZ));
-/** The server pauses exposure between waves and recalculates the deadline after each new bite. */
-export function infectionWarning(percent: number, terminalAt: number, tick: number): string {
-  if (!percent) return '';
-  if (percent < PASSIVE_INFECTION_THRESHOLD) return 'INFECTED ' + percent + '%  ·  Stable until ' + PASSIVE_INFECTION_THRESHOLD + '%';
-  const left = seconds(terminalAt, tick);
-  const time = Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0');
-  return 'INFECTED ' + percent + '%  ·  ' + (terminalAt ? 'You turn in ' + time : 'Timer paused');
-}
 
 const css = `
 .care-hud,.care-buttons,.care-tag{position:fixed;left:50%;z-index:26;transform:translateX(-50%);font:700 13px/1.3 system-ui;color:#fff8eb;text-shadow:0 1px 3px #000;pointer-events:none;font-variant-numeric:tabular-nums}
 .care-hud{top:calc(env(safe-area-inset-top) + 94px);padding:5px 11px;border-left:3px solid #f7bd78;background:#171916e8;border-radius:3px 8px 8px 3px;max-width:68vw;width:max-content;text-align:center;white-space:pre-line}
 .care-hud:empty,.care-buttons[hidden],.care-tag[hidden]{display:none}
 .care-hud.urgent{background:#491e1df5;border-color:#ff8a76}
-.care-hud.infected{background:#0c2116f2;border-color:#91f656;color:#eaffdf;line-height:1.5}
-.care-hud.infected::first-line{font-size:1.16em;font-weight:900;letter-spacing:.02em;color:#b5ff7b}
-.care-hud.infected.urgent{background:#1f300af7;box-shadow:0 0 0 1px #c1ff5d}
-.care-infection{position:fixed;inset:0;pointer-events:none;z-index:4;box-shadow:inset 0 0 0 3px #a2ff60b0,inset 0 0 8vmin 1vmin #50da21a6;background:radial-gradient(ellipse closest-side,transparent 69%,#53d52612 95%,#459a0ccc 165%)}
-.care-infection.urgent{box-shadow:inset 0 0 0 4px #bcff60dc,inset 0 0 13vmin 2vmin #56ec1bbc}
-.care-infection[hidden]{display:none}
 .care-buttons{bottom:calc(env(safe-area-inset-bottom) + 82px);display:flex;align-items:center;gap:6px;width:max-content;max-width:70vw}
 body:has(.care-buttons:not([hidden])) .harbor-radio{top:auto!important;bottom:calc(env(safe-area-inset-bottom) + 138px)}
 body:has(.care-hud:empty + .care-buttons:not([hidden])) .harbor-radio{bottom:auto;top:calc(env(safe-area-inset-top) + 94px)!important}
@@ -77,9 +63,6 @@ export function careChoices(state: ZombieStateMessage, id: number, p: SimPlayer,
   }
   for (const q of choices.slice()) choices.push({ ...q, action: 'drag' });
   if (!choices.length && warning) choices.push(warning);
-  if (c.infection && near(c.backup || c.cabinetUsed ? PLAZA_MEDIC : PHARMACY)) {
-    choices.push({ action: c.cabinetUsed ? 'emergency' : c.backup ? 'backup' : 'cabinet', target: 0, generation: state.wave });
-  }
   const d = state.drop;
   if (d?.landed && !d.opened && near(dropSite(d.site)!)) {
     choices.push({ action: 'open', target: d.site, generation: d.landsAt });
@@ -95,17 +78,6 @@ export function careChoices(state: ZombieStateMessage, id: number, p: SimPlayer,
     if (!choices.length && gear.length) choices.push({ action: 'site', target: 0, generation: 0 });
     choices.push(...gear);
   }
-  // Keep E actions first. The dedicated injection shortcut can select a dose directly.
-  if (!c.used && !p.airborne) {
-    const available = (target: number) => !c.holds.some(h => h.action === 'inject' && h.target === target && h.player !== id);
-    if (c.infection && available(id)) choices.push({ action: 'inject', target: id, generation: state.wave });
-    for (const target of c.infectedPeers ?? []) {
-      const peer = peers.find(b => b.id === target);
-      if (!peer || !near(peer) || !available(target) || crossingBarricade(panels, p, peer.x, peer.y, peer.z, Infinity) ||
-          obstructed?.(p, peer)) continue;
-      choices.push({ action: 'inject', target, generation: state.wave });
-    }
-  }
   return choices;
 }
 
@@ -113,7 +85,6 @@ export function careChoices(state: ZombieStateMessage, id: number, p: SimPlayer,
 export class RescueUi {
   private readonly style = document.createElement('style');
   private readonly status = document.createElement('div');
-  private readonly edge = document.createElement('div');
   private readonly buttons = document.createElement('div');
   private readonly action = document.createElement('button');
   private readonly label = document.createTextNode('');
@@ -167,8 +138,6 @@ export class RescueUi {
     this.style.textContent = css;
     document.head.append(this.style);
     this.status.className = 'care-hud';
-    this.edge.className = 'care-infection';
-    this.edge.hidden = true;
     this.buttons.className = 'care-buttons';
     this.buttons.hidden = true;
     this.cycle.textContent = labels.next + keyTag('F7', touch);
@@ -188,7 +157,7 @@ export class RescueUi {
       if (this.pointer === e.pointerId) this.pointer = null;
     };
     this.action.oncontextmenu = e => e.preventDefault();
-    document.body.append(this.edge, this.status, this.buttons);
+    document.body.append(this.status, this.buttons);
     window.addEventListener('keydown', this.key);
     window.addEventListener('blur', this.release);
   }
@@ -233,22 +202,20 @@ export class RescueUi {
     this.index = 0;
     this.buttons.hidden = true;
     this.status.textContent = '';
-    this.edge.hidden = true;
     for (const tag of this.tags.values()) tag.remove();
     this.tags.clear();
   }
 
   get focused(): boolean {
     const action = this.choices[this.index]?.action;
-    return !!action && action !== 'site' && (action !== 'inject' || !!this.order);
+    return !!action && action !== 'site';
   }
 
   /** Network snapshots can renew an acknowledged hold through a slow frame, never begin one. */
-  renew(s: ZombieStateMessage | null, id: number, tick: number, key: boolean, busy: boolean, injectHeld = false): void {
+  renew(s: ZombieStateMessage | null, id: number, tick: number, key: boolean, busy: boolean): void {
     const q = this.order;
     if (!q || !s || q.runId !== s.squad.runId || tick - this.renewed < TICK_HZ / 2) return;
-    const pressed = q.care === 'inject' ? injectHeld : key;
-    if (busy || document.hidden || (!pressed && this.pointer === null)) return this.release();
+    if (busy || document.hidden || (!key && this.pointer === null)) return this.release();
     if (s.care?.holds.some(h => h.player === id && h.action === q.care && h.target === q.target)) {
       this.send({ ...q, renew: true });
       this.renewed = tick;
@@ -256,7 +223,7 @@ export class RescueUi {
   }
 
   sample(s: ZombieStateMessage | null, id: number, p: SimPlayer | undefined | null, tick: number,
-    input: InputCommand, key: boolean, busy: boolean, injectHeld = false): boolean {
+    input: InputCommand, key: boolean, busy: boolean): boolean {
     if (!this.armed && this.released && !s?.drop && !s?.care && !s?.fort && !this.choices.length && !this.order && !this.panels.length &&
         (!p || p.x < 8 || p.x > 25 || p.z < -264 || p.z > -166)) return false;
     if (s && s.squad.runId !== this.run) {
@@ -284,17 +251,12 @@ export class RescueUi {
     this.index = !previous || this.index === 0 ? 0 : Math.max(0, choices.findIndex(q => q.target === previous.target &&
       q.action === previous.action && q.generation === previous.generation));
     this.choices = choices;
-    if (injectHeld && !this.order && this.released && choices[this.index]?.action !== 'inject') {
-      const dose = choices.findIndex(choice => choice.action === 'inject');
-      if (dose >= 0) this.index = dose;
-    }
     const q = choices[this.index];
-    const injecting = q?.action === 'inject';
     this.fittingPanel = placement?.action === 'electric' && placement.target === q?.target ? placement.target : undefined;
     const instant = q?.action === 'toggle' || q?.action === 'ping';
-    const held = (injecting ? injectHeld : key) || this.pointer !== null || (instant && (this.tap || !!(input.buttons & Buttons.Use)));
+    const held = key || this.pointer !== null || (instant && (this.tap || !!(input.buttons & Buttons.Use)));
     this.tap = false;
-    if (!held && !injectHeld && !key) this.released = true;
+    if (!held) this.released = true;
     if (this.order && (!held || !q || this.order.care !== q.action || this.order.target !== q.target ||
       this.order.generation !== q.generation)) this.release();
     if (this.buttons.hidden === !!q) this.buttons.hidden = !q;
@@ -309,12 +271,6 @@ export class RescueUi {
       (q.action === 'site' && s.fort?.offer ? 'Enter car · ' : '') + this.labels.next) + keyTag('F7', this.touch);
     if (this.cycle.textContent !== next) this.cycle.textContent = next;
     if (q.action === 'site') return !this.released;
-    if (injecting && !held && this.released) {
-      this.meter.hidden = true;
-      const hint = holdHint('inject', this.touch) + ' · ' + (q.target === id ? 'Self' : this.name(q.target)) + ' · 2s';
-      if (this.label.data !== hint) this.label.data = hint;
-      return false;
-    }
     input.buttons &= ~Buttons.Use;
     if (q.action === 'blocked') {
       if (held) this.released = false;
@@ -343,13 +299,12 @@ export class RescueUi {
     }
     const gear = gearAction(q.action) ? gearPrompt(q.action, q.target, s) : null;
     const build = !gear && fortAction(q.action) ? buildPrompt({ ...q, action: q.action }, s, this.panels) : null;
-    const verb = injecting ? this.labels.inject + ' · ' + (q.target === id ? 'Self' : this.name(q.target)) : gear ? gear.verb : build && !gearAction(build.verb) ? this.labels.build[build.verb] : q.action === 'ping' ? this.labels.ping : q.action === 'revive' ? this.labels.revive :
-      q.action === 'drag' ? this.labels.drag : q.action === 'open' ? this.labels.open : this.labels.treat;
-    const cost = gear ? '\n' + gear.detail : build ? (build.detail ? '\n' + build.detail : '') : q.action === 'emergency' ? ' · ' + TREAT_COST + ' scrap · ' + s.scrap + ' available' :
-      q.action === 'open' ? ' · Free · +' + DROP_SCRAP + ' scrap (' + s.scrap + ' held)' :
-      !q.target && q.action !== 'ping' ? ' · Free' : '';
-    const duration = q.action === 'open' ? DROP_OPEN : fortAction(q.action) ? fortTicks(q.action) : q.action === 'revive' ? REVIVE_TICKS : TREAT_TICKS;
-    const hint = instant ? pressHint('use', this.touch, verb) : holdHint(injecting ? 'inject' : 'use', this.touch, verb);
+    const verb = gear ? gear.verb : build && !gearAction(build.verb) ? this.labels.build[build.verb] : q.action === 'ping' ? this.labels.ping : q.action === 'revive' ? this.labels.revive :
+      q.action === 'drag' ? this.labels.drag : this.labels.open;
+    const cost = gear ? '\n' + gear.detail : build ? (build.detail ? '\n' + build.detail : '') :
+      q.action === 'open' ? ' · Free · +' + DROP_SCRAP + ' scrap (' + s.scrap + ' held)' : '';
+    const duration = q.action === 'open' ? DROP_OPEN : fortAction(q.action) ? fortTicks(q.action) : REVIVE_TICKS;
+    const hint = instant ? pressHint('use', this.touch, verb) : holdHint('use', this.touch, verb);
     const prompt = hint + (this.touch ? '' : ' · ' + verb) + (helping(q.action) ? ' ' + this.name(q.target) : '') +
       (q.action === 'drag' || instant ? '' : ' · ' + duration / TICK_HZ + 's') + cost;
     const label = mine ? verb + (mine.endsAt ? ' · ' + seconds(mine.endsAt, tick) + 's' : ' · Release to stop') + cost :
@@ -418,26 +373,12 @@ export class RescueUi {
       if (breach) lines.push('Window breached · Exposed to bites');
       if (kit) lines.push([kit.guard >= 0 && 'Guards ' + kit.guard + ' HP', kit.buffer >= 0 && 'Plating ' + kit.buffer + ' HP'].filter(Boolean).join(' · '));
     }
-    const infected = s.joined && c.infection > 0;
-    const urgent = infected && c.infection >= 80;
-    if (this.edge.hidden === infected) this.edge.hidden = !infected;
-    this.edge.classList.toggle('urgent', urgent);
-    this.status.classList.toggle('infected', infected);
-    if (infected) {
-      const at = c.backup || c.cabinetUsed ? PLAZA_MEDIC : PHARMACY;
-      const dx = at.x - p.x, dz = at.z - p.z;
-      const cure = !c.used
-        ? '1 antidote · ' + (p.vehicle ? 'Exit vehicle to inject' : holdHint('inject', this.touch) + ' for 2s')
-        : 'Refill next wave · ' + bearingArrow(dx, dz, yaw) + (at === PHARMACY ? ' Bayside Pharmacy' : ' Plaza rack') +
-          ' · ' + Math.round(Math.hypot(dx, dz)) + ' m · ' + (c.cabinetUsed ? TREAT_COST + ' scrap' : 'Free');
-      lines.unshift(infectionWarning(c.infection, c.terminalAt, tick), cure);
-    }
     if (c.protectedUntil > tick) lines.push('Bite protection · ' + seconds(c.protectedUntil, tick) + 's');
     if (s.drop && s.joined) {
       const message = deliveryText(s.drop, tick, p.x, p.z, yaw);
       if (message) lines.push(message);
     }
-    this.status.classList.toggle('urgent', urgent || breach);
+    this.status.classList.toggle('urgent', breach);
     const message = lines.join('\n');
     if (this.status.textContent !== message) this.status.textContent = message;
   }
@@ -446,7 +387,6 @@ export class RescueUi {
     window.removeEventListener('keydown', this.key);
     window.removeEventListener('blur', this.release);
     this.reset();
-    this.edge.remove();
     this.status.remove();
     this.buttons.remove();
     this.style.remove();

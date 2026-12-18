@@ -38,7 +38,7 @@ it('keeps power-ups separate from crossing, supply drop, trail and care data', (
       members: [{ id: 7, vote: true, inside: true, away: false, patient: false }] },
     drop: { site: 1, landsAt: 400050, landed: false, rerouted: false, opened: false },
     trail: { kind: 'rise', x: 30.5, z: -240, until: 400300 },
-    care: { infection: 55, terminalAt: 401000, used: false, protectedUntil: 0, backup: false, patients: [], holds: [] },
+    care: { protectedUntil: 401000, patients: [], holds: [] },
   };
   const packet = new Uint8Array(encode(room));
   expect(decode(packet)).toEqual(room);

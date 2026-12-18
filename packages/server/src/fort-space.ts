@@ -1,5 +1,5 @@
 import {
-  BARRICADE_HALF_DEPTH, panelSpan, PHARMACY, SHOPS, SOCKETS, type Barricade,
+  BARRICADE_HALF_DEPTH, panelSpan, SHOPS, SOCKETS, type Barricade,
 } from '@game/shared';
 
 /** Keep the entrance lane, interaction points and the path between them free,
@@ -22,5 +22,5 @@ export function blocksShop<T extends Pick<Barricade, 'x' | 'y' | 'z' | 'yaw' | '
       if (near(s.x + (site.x - s.x) * n / 16, s.z + (site.z - s.z) * n / 16, 0.65)) return true;
     }
   }
-  return near(PHARMACY.x, PHARMACY.z, 1.6);
+  return false;
 }

@@ -63,8 +63,6 @@ export const CONTROL_GROUPS: readonly ControlGroup[] = [
       row(['KeyE'], ['Open door', 'Close door', 'Repair', 'Dismantle', 'Refuel'], 'Toggle a reinforced door or hold to repair, dismantle or refuel', 'Tap to operate a door or hold to repair, dismantle or refuel'),
       row(['F7'], ['Next'], 'Cycle nearby actions before holding', 'Tap Next to cycle nearby actions'),
       row(['KeyE'], ['Open'], 'Hold for three seconds to open a landed supply drop', 'Hold Open for three seconds at a landed supply drop'),
-      row(['F9'], ['Inject'], 'Hold for two seconds to use your antidote on yourself or a teammate. Cycle targets with F7.', 'Hold Inject for two seconds to use your antidote. Tap Next to choose a teammate.'),
-      row(['KeyE'], ['Treat'], 'Hold for two seconds at the medicine cabinet or plaza rack', 'Hold Treat for two seconds at the medicine cabinet or plaza rack'),
       row(['KeyE'], ['Ping'], 'Call for help while downed', 'Tap Ping while downed to call for help'),
       row(['KeyG'], ['WEAPON'], 'Toss the primary in hand. Carry up to two. Walk over a teammate’s toss to collect it.', 'Open the Weapons menu and tap Toss with a primary in hand. Carry up to two. Walk over a tossed weapon to collect it.'),
       row(['F6'], null, 'Show or hide wave details, supply directions and squad actions'),

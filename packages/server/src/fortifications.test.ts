@@ -198,7 +198,7 @@ describe('Harbor Key fortifications', () => {
     expect(paneLevel(car().glass, seatWindow(1))).toBe(0);
     expect(room.state(first)!.health).toBe(MAX_HEALTH);
     strike();
-    expect(state().care?.infection).toBe(15);
+    expect(room.state(first)!.health).toBeLessThan(MAX_HEALTH);
     z.downUntil = room.tick + 3000;
     room.sim.exitVehicle(first); put(first, 28, -216);
     buy('refit', model, g);
@@ -207,7 +207,7 @@ describe('Harbor Key fortifications', () => {
     put(first, 34, -216);
     boardCar(other); strike();
     expect(kit().guard).toBe(45);
-    expect(state(other).care?.infection ?? 0).toBe(0);
+    expect(room.state(other)!.health).toBe(MAX_HEALTH);
   });
 
   it('never charges for motion or occupied cars, protects against crashes only, and invalidates a reused ID', () => {

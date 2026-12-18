@@ -53,19 +53,12 @@ it('replaces searched cases with consoles until upgraded, giving restocked loot 
   cases.dispose();
 });
 
-it('grounds the cases, console and cabinet and frees their shared material on leaving the room', () => {
+it('grounds the cases and console and frees their shared material on leaving the room', () => {
   const cases = new SupplyCases();
   const scene = new THREE.Scene();
   scene.add(cases.group);
   const meshes = cases.group.children as THREE.Mesh<THREE.BufferGeometry, THREE.Material>[];
-  const cabinet = cases.group.getObjectByName('medicine')!;
-  expect(cabinet.visible).toBe(false);
-  cases.treatment(true, false);
-  const pharmacy = cabinet.position.clone();
-  cases.treatment(true, true);
-  expect(cabinet.position.distanceTo(pharmacy)).toBeGreaterThan(30);
-  expect(cabinet.visible).toBe(true);
-  expect(meshes).toHaveLength(4);
+  expect(meshes).toHaveLength(3);
   let disposed = 0;
   meshes[0]!.material.addEventListener('dispose', () => disposed++);
   for (const mesh of meshes) {
@@ -77,5 +70,5 @@ it('grounds the cases, console and cabinet and frees their shared material on le
   }
   cases.dispose();
   expect(scene.children).toHaveLength(0);
-  expect(disposed).toBe(8);
+  expect(disposed).toBe(7);
 });
