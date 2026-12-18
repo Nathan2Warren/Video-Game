@@ -47,23 +47,39 @@ describe('Zombie Survival overlay', () => {
 
   it('cycles revive, drag, treatment and the rack without quoting another player’s allowance', () => {
     const care = { patients: [{ id: 8, bleedAt: 1000, pingUntil: 0 }], infection: 80, terminalAt: 500,
-      backup: true, used: false, protectedUntil: 0, holds: [] };
+      backup: true, used: false, cabinetUsed: false, protectedUntil: 0, holds: [] };
     const me = { ...PLAZA_MEDIC, yaw: 0, vx: 0, vz: 0, vehicle: 0 };
     const s = state({ care, joined: true, phase: 'wave', wave: 5 });
     const targets = [{ ...me, id: 8 }];
     const choices = () => careChoices(s, 1, me, targets).map(q => q.action);
-    expect(choices()).toEqual(['revive', 'drag', 'backup', 'site']);
+    expect(choices()).toEqual(['revive', 'drag', 'backup', 'site', 'inject']);
     expect(careChoices(s, 1, me, targets, [], () => true)[0]).toMatchObject({ action: 'blocked', reason: 'Path blocked' });
     expect(careChoices(s, 1, me, [{ ...targets[0]!, x: me.x + 2 }])[0]).toMatchObject({ action: 'blocked', target: 8 });
     expect(careChoices(s, 1, me, [{ ...targets[0]!, x: me.x + 3.1 }])[0]?.action).toBe('backup');
     expect(careChoices(s, 8, me, targets)).toEqual([{ action: 'ping', generation: 1000, target: 0 }]);
     care.used = true;
+    expect(choices()).toEqual(['revive', 'drag', 'backup', 'site']);
+    care.cabinetUsed = true;
     expect(choices()).toEqual(['revive', 'drag', 'emergency', 'site']);
     care.used = false;
+    care.cabinetUsed = false;
     care.backup = false;
-    expect(choices()).toEqual(['revive', 'drag', 'site']);
+    expect(choices()).toEqual(['revive', 'drag', 'site', 'inject']);
     expect(careChoices(s, 1, { ...me, ...PHARMACY }, targets)[0]).toMatchObject({ action: 'cabinet', generation: 5 });
     s.phase = 'over';
+    expect(choices()).toEqual([]);
+  });
+
+  it('offers the pocket dose to self first and only to reachable infected teammates', () => {
+    const me = { x: 30, y: 0, z: -216, yaw: 0, vx: 0, vz: 0, vehicle: 0 };
+    const s = state({ joined: true, phase: 'wave', wave: 4, care: { patients: [], holds: [], infection: 15, terminalAt: 0,
+      backup: false, used: false, protectedUntil: 0, infectedPeers: [2, 3, 4] } });
+    const targets = [2, 3, 4, 5].map(id => ({ ...me, id, x: id === 3 ? 32 : 31 }));
+    const choices = () => careChoices(s, 1, me, targets, [], (_, peer) => peer.id === 4);
+    expect(choices()).toEqual([{ action: 'inject', target: 1, generation: 4 }, { action: 'inject', target: 2, generation: 4 }]);
+    s.care!.infection = 0;
+    expect(choices()).toEqual([{ action: 'inject', target: 2, generation: 4 }]);
+    s.care!.used = true;
     expect(choices()).toEqual([]);
   });
 

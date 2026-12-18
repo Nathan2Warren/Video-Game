@@ -188,9 +188,10 @@ export class SquadUi {
     const s = this.state;
     if (!s) return;
     const c = s.care;
-    const source = c?.used ? 'Plaza armor rack · ' + TREAT_COST + ' scrap' : (c?.backup ? 'Plaza armor rack' : 'Bayside Pharmacy') + ' · Free this wave';
+    const source = c?.cabinetUsed ? 'Plaza armor rack · ' + TREAT_COST + ' scrap' : (c?.backup ? 'Plaza armor rack' : 'Bayside Pharmacy') + ' · Free this wave';
     this.medical.textContent = 'Rescue within 30s · ' + (c?.patients.length ?? 0) + ' down. Revive for 4s or drag to cover. Infection ' +
-      (c?.infection ?? 0) + '% · ' + source + '. Hold for 2s to treat. Healing does not cure infection.';
+      (c?.infection ?? 0) + '% · ' + (c?.used ? 'Antidote used · Refills next wave' : '1 antidote · Use on yourself or a teammate') +
+      '. Infection grows on its own from 50%. Extra treatment at ' + source + '.';
     this.delivery.hidden = !s.drop;
     if (s.drop) {
       const status = s.drop.opened ? 'Secured' : s.drop.landed ? 'On the ground' : s.drop.rerouted ? 'Diverted' : 'Inbound';

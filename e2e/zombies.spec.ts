@@ -631,7 +631,7 @@ async function survivorPair(browser: import('@playwright/test').Browser, baseURL
   }
 }
 
-test('a touch survivor and keyboard teammate share a drag, an interrupted revive across a clear and pharmacy fallback', async ({ browser, baseURL }) => {
+test('a touch survivor and keyboard teammate share a drag, an interrupted revive, portable antidotes and pharmacy fallback', async ({ browser, baseURL }) => {
   test.setTimeout(240_000);
   const capture = process.env.HARBOR_RESCUE_CAPTURE;
   const { helper, patient, peers, errors, room, close } = await survivorPair(browser, baseURL, capture);
@@ -716,8 +716,21 @@ test('a touch survivor and keyboard teammate share a drag, an interrupted revive
     expect(room.state(victim)!.health).toBe(35);
     expect(room.tallyOf(victim).deaths).toBe(0);
     expect(room.zombies.stateFor(rescuer).left).toBe(0);
-    // Keep this isolated room in its break while testing treatment at the destroyed shop's backup.
-    if (!capture) waves.nextAt += 60 * TICK_HZ;
+    // Extend just this break to test both inputs and the independent cabinet allowance.
+    waves.nextAt += 90 * TICK_HZ;
+    await expect(patient.locator('.care-hud')).toContainText('Stable until 50%');
+    await expect(prompt).toContainText('F9');
+    await helper.keyboard.down('F9');
+    await expect.poll(() => care(helper)).toMatchObject({ used: true, holds: [] });
+    await helper.keyboard.up('F9');
+    await expect.poll(async () => (await care(patient))?.infection ?? 0).toBe(0);
+    room.zombies.care.bite(victim, room.tick);
+    await expect(touch).toContainText('Inject');
+    const pocket = (await touch.boundingBox())!;
+    await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: pocket.x + pocket.width / 2, y: pocket.y + pocket.height / 2 }] });
+    await expect.poll(() => care(patient)).toMatchObject({ used: true, infection: 0, holds: [] });
+    await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    room.zombies.care.bite(victim, room.tick);
     const pharmacy = room.sim.destruction.buildings.find(b => b.id === 'deco-e1')!;
     room.sim.breakChunks(Array.from({ length: pharmacy.count }, (_, i) => pharmacy.first + i));
     put(victim, 20.25, -209.05, Math.PI * 0.75);
@@ -728,10 +741,10 @@ test('a touch survivor and keyboard teammate share a drag, an interrupted revive
     if (capture) await patient.screenshot({ path: capture + '/medicine-touch.jpg', quality: 89 });
     const bounds = (await touch.boundingBox())!;
     await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 }] });
-    await expect.poll(() => care(patient)).toMatchObject({ used: true, infection: 0, holds: [] });
+    await expect.poll(() => care(patient)).toMatchObject({ used: true, cabinetUsed: true, infection: 0, holds: [] });
     await expect(patient.locator('.care-infection')).toBeHidden();
     await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-    expect((await care(helper))?.used).toBeFalsy();
+    expect((await care(helper))?.used).toBe(true);
     expect(errors).toEqual([]);
   } finally {
     await close();

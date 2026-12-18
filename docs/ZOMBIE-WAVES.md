@@ -55,9 +55,11 @@ Approach within 1.6 m with a clear path. Hold **E** or **Revive** for four secon
 
 Within three metres of a patient, a blocked route, busy helper or gap beyond reach takes priority over car upgrades. Move closer and press again, or explicitly cycle to a different action. A held rescue never becomes a purchase.
 
-Only bites that remove health transmit infection. The first adds 15%, later bites add 10% each. Each two seconds standing in a fight adds another point. The clock pauses during breaks and while downed. At 50% follow the marker to medicine. At 80% the timer shows active seconds left without another bite. At 100% death is final. A fatal infected attack or terminal infection can produce one rise after four seconds while the team survives. A rise due during a break waits for the next fight.
+Only bites that remove health transmit infection. The first adds 15% and each later bite adds 10%. Below 50% the infection stays stable between bites. The fifth bite brings it to 55%. At or above 50%, infection grows one point every two seconds of active combat while standing. The HUD shows the time left assuming no new bites. The timer pauses during breaks and while downed. At 100% death is final. A fatal infected attack or terminal infection can produce one rise after four seconds while the team survives. A rise due during a break waits for the next fight.
 
-Hold **E** or **Treat** for two seconds at the Bayside Pharmacy cabinet for one free dose per infected survivor per wave. Searching the separate case leaves the cabinet available. A blocked, destroyed or unsafe pharmacy moves the free dose to the plaza armor rack. Once used, an emergency dose at the rack costs 60 shared scrap. Breaks use the wave just cleared. Healing, new armor and revives leave infection intact.
+Each survivor carries one antidote, refilled at the start of each wave. Unused doses do not stack. Stand still on foot and hold **F9** or **Inject** for two seconds to cure yourself or a standing infected teammate within 1.6 m with a clear path. Select a teammate with **F7** or **Next** before holding. The person giving the injection spends their dose only when it succeeds. Taking damage on either side, moving away or losing contact stops treatment. Revive downed teammates first. A break uses the wave just cleared.
+
+For extra treatment, hold **E** or **Treat** for two seconds at Bayside Pharmacy. Each survivor can use the cabinet once per wave for free, independently of their portable antidote and the supply case. A blocked, destroyed or unsafe pharmacy moves the free treatment to the plaza armor rack. Further emergency treatment at the rack costs 60 shared scrap. Healing, new armor and revives leave infection intact.
 
 While down or eliminated, use the arrow keys or tap the spectator banner to switch between teammates. A revival returns the camera to your survivor. After results, the team returns to the lobby spawn with fresh kits, parked vehicles and a restored city.
 
@@ -93,7 +95,7 @@ Stand within 1.6 m and hold **E** or **Open** for three seconds. The first compl
 
 ## Larger hordes on test servers
 
-Set `ZOMBIE_HORDES=1` on an isolated test server to exercise the expanded crowd. Live rooms retain the 36 to 64 progression above. The separate trial stays off pending the performance gate. Clients on every graphics tier use the same server limits. Protocol 175 allows up to 100 simultaneous infected roles.
+Set `ZOMBIE_HORDES=1` on an isolated test server to exercise the expanded crowd. Live rooms retain the 36 to 64 progression above. The separate trial stays off pending the performance gate. Clients on every graphics tier use the same server limits. Both profiles support up to 100 simultaneous infected roles.
 
 | Wave | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12+ |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |

@@ -326,7 +326,7 @@ import {
   finiteAmmo,
   spareCap,
   BOUGHT_SPARE_MAGS,
-  type KillHow, ZombieNotice, DeathCause, type DeathCauseId, } from '@game/shared';
+  type KillHow, DeathCause, type DeathCauseId, } from '@game/shared';
 
 export interface Arms {
   weapon: number;
@@ -2835,7 +2835,7 @@ export class Combat {
       amount = this.zombies.squad.damage(amount, tick);
       if (amount <= 0) return false;
       this.zombies.interruptUpgrade(id);
-      this.zombies.care.cancel(id, ZombieNotice.Interrupted);
+      this.zombies.care.hurt(id);
     }
     p.health = Math.max(0, (p.health ?? MAX_HEALTH) - amount);
     arms.lastHit = tick;

@@ -85,6 +85,8 @@ export interface ZombieStateMessage {
 const SQUAD_BYTES = 4 + 4 + 1 + 4 + 1 + 1;
 const HAS_CHANNEL = 128;
 const CHANNEL_BYTES = 1 + 4 + 4;
+const CABINET_USED = 4;
+const HAS_INFECTED_PEERS = 8;
 // Reuse the joined byte. Append the revision and optional fields after the reserves.
 const JOINED = 1;
 const HAS_CITY = 2;
@@ -120,7 +122,10 @@ export function zombieSize(m: ZombieStateMessage | ZombieActionMessage): number 
     if ('upgrade' in m) return 2;
     return ORDER_BYTES + (m.supply === 'build' ? 2 : 0);
   }
-  return BODY_BYTES + (m.crossing ? crossingSize(m.crossing) : 0) + (m.drop ? DROP_BYTES : 0) + (m.fort ? fortSize(m.fort) : 0) + (m.care ? 12 + 12 * m.care.patients.length + 13 * m.care.holds.length : 0) + (m.squad.channel ? CHANNEL_BYTES : 0)
+  const care = m.care;
+  const careBytes = care ? 12 + 12 * care.patients.length + 13 * care.holds.length
+    + (care.infectedPeers?.length ? 1 + 4 * care.infectedPeers.length : 0) : 0;
+  return BODY_BYTES + (m.crossing ? crossingSize(m.crossing) : 0) + (m.drop ? DROP_BYTES : 0) + (m.fort ? fortSize(m.fort) : 0) + careBytes + (m.squad.channel ? CHANNEL_BYTES : 0)
     + (m.city ? CITY_BYTES : 0) + (m.blackoutWarningTick !== undefined ? 4 : 0) + (m.trail ? TRAIL_BYTES : 0)
     + Math.min(m.board.length, ZOMBIE_BOARD_SIZE) * ENTRY_BYTES + OWN_BYTES + Math.min(m.reserve.length, 255) * RESERVE_BYTES;
 }
@@ -226,12 +231,17 @@ export function writeZombie(m: ZombieStateMessage | ZombieActionMessage, view: D
   if (m.fort) o = writeFort(m.fort, view, o);
   if (m.care) {
     const c = m.care;
-    view.setUint8(o++, Number(c.backup) | (Number(c.used) << 1));
+    view.setUint8(o++, Number(c.backup) | (Number(c.used) << 1) | (c.cabinetUsed ? CABINET_USED : 0) |
+      (c.infectedPeers?.length ? HAS_INFECTED_PEERS : 0));
     view.setUint8(o++, c.infection);
     view.setUint32(o, c.terminalAt); o += 4;
     view.setUint32(o, c.protectedUntil); o += 4;
     view.setUint8(o++, c.patients.length);
     view.setUint8(o++, c.holds.length);
+    if (c.infectedPeers?.length) {
+      view.setUint8(o++, c.infectedPeers.length);
+      for (const id of c.infectedPeers) { view.setUint32(o, id); o += 4; }
+    }
     for (const p of c.patients) {
       view.setUint32(o, p.id); view.setUint32(o + 4, p.bleedAt); view.setUint32(o + 8, p.pingUntil);
       o += 12;
@@ -259,7 +269,9 @@ function checkDrop(m: ZombieStateMessage, d: DropState): void {
 }
 
 function checkCareOrder(m: CareOrder): void {
-  if (!CARE_ACTIONS.includes(m.care) || !m.runId || (helping(m.care) || fortAction(m.care) || m.care === 'open') !== !!m.target ||
+  const targeted = helping(m.care) || fortAction(m.care) || m.care === 'open' || m.care === 'inject';
+  if (!CARE_ACTIONS.includes(m.care) || !m.runId || targeted !== !!m.target ||
+      (m.target >>> 0) !== m.target || (m.generation >>> 0) !== m.generation ||
       (m.care === 'open' && !dropSite(m.target)) ||
       (!m.generation && m.care !== 'release') || (m.renew && (m.care === 'release' || m.care === 'ping'))) {
     throw new ZombieCodecError('bad care request');
@@ -275,10 +287,18 @@ function checkCare(c: CareState, drop?: DropState): void {
     if (!p.id || !p.bleedAt || ids.has(p.id)) throw new ZombieCodecError('bad patient');
     ids.add(p.id);
   }
+  if (c.infectedPeers) {
+    const peers = new Set(c.infectedPeers);
+    if (peers.size > 255 || peers.size !== c.infectedPeers.length) throw new ZombieCodecError('bad infected peers');
+    for (const id of peers) {
+      if (!id || (id >>> 0) !== id || ids.has(id)) throw new ZombieCodecError('bad infected peer');
+    }
+  }
   for (const h of c.holds) {
     if (!h.player || ids.has(h.player) || !CARE_ACTIONS.includes(h.action) ||
         (h.action === 'drag') === !!h.endsAt ||
-        (h.action === 'open' ? !drop?.landed || drop.opened || drop.site !== h.target :
+        (h.action === 'inject' ? !h.target || (h.target >>> 0) !== h.target :
+          h.action === 'open' ? !drop?.landed || drop.opened || drop.site !== h.target :
           helping(h.action) ? helped.has(h.target) || !c.patients.some(p => p.id === h.target) : fortAction(h.action) !== !!h.target)) {
       throw new ZombieCodecError('bad care hold');
     }
@@ -435,8 +455,16 @@ export function readZombie(view: DataView, start: number, need: (bytes: number) 
     const protectedUntil = view.getUint32(o); o += 4;
     const down = view.getUint8(o++);
     const active = view.getUint8(o++);
-    if (flags > 3 || o + down * 12 + active * 13 !== view.byteLength) throw new ZombieCodecError('bad care state length');
+    const hasPeers = !!(flags & HAS_INFECTED_PEERS);
+    if (flags & ~(3 | CABINET_USED | HAS_INFECTED_PEERS) || (hasPeers && o >= view.byteLength)) throw new ZombieCodecError('bad care flags');
+    const peers = hasPeers ? view.getUint8(o++) : 0;
+    if ((hasPeers && !peers) || o + peers * 4 + down * 12 + active * 13 !== view.byteLength) throw new ZombieCodecError('bad care state length');
     const c: CareState = { infection, terminalAt, protectedUntil, backup: !!(flags & 1), used: !!(flags & 2), patients: [], holds: [] };
+    if (flags & CABINET_USED) c.cabinetUsed = true;
+    if (peers) {
+      c.infectedPeers = [];
+      for (let i = 0; i < peers; i++, o += 4) c.infectedPeers.push(view.getUint32(o));
+    }
     for (let i = 0; i < down; i++, o += 12) {
       c.patients.push({ id: view.getUint32(o), bleedAt: view.getUint32(o + 4), pingUntil: view.getUint32(o + 8) });
     }
