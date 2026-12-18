@@ -34,6 +34,28 @@ describe('special infected models', () => {
     expect(intact.some((part) => [0xa85b4c, 0x742d2f, 0x421d25, 0x280e15].includes(part.color))).toBe(false);
   });
 
+  it.each([true, false])('keeps role accents on the head or torso across both model tiers (wounds %s)', (wounds) => {
+    const sections = buildForms(wounds);
+    for (const strain of INFECTED_STRAINS) {
+      const parts = sections.filter(part => part.strain === strain);
+      if (strain === 'ordinary' || strain === 'brute') {
+        expect(parts.some(part => part.accent), strain).toBe(false);
+        continue;
+      }
+      // The head and chest are guaranteed on both the full rig and crowd body, even without arm mounts.
+      expect(parts.some(part => part.accent && (part.mount === 'head' || part.mount === 'chest')), strain).toBe(true);
+      expect(parts.some(part => !part.accent), strain).toBe(true);
+    }
+  });
+
+  it('distinguishes the two grasping strains by shoulder height even without color', () => {
+    const sections = buildForms();
+    const peak = (strain: 'vault' | 'hitch') => Math.max(...sections
+      .filter(part => part.strain === strain && part.mount === 'chest')
+      .flatMap(part => part.path.map(([, y]) => y)));
+    expect(peak('vault') - peak('hitch')).toBeGreaterThan(15); // centimetres above the sternum
+  });
+
   it('draws a mixed horde with arm pieces in a single shared batch', () => {
     const scene = new THREE.Group();
     const outfits = new InfectedOutfits(scene);
