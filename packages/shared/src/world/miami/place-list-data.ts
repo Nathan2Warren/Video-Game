@@ -40,7 +40,7 @@ export const MIAMI_PLACE_ROWS: readonly MiamiPlaceRow[] = [
   ["mack-s-club-douce","venue","club","Mack's Club Douce","Miami: Mack's Club Douce, 222 14th Street","bar and club",[32.3,-1163.7],[45.4,-1192.3],[32.3,-1163.7]],
   ["abbot-brewing-company","venue","club","The Abbot Brewing Company","Miami: The Abbot Brewing Company, 1115-1117 16th Street","bar and club",[-847.7,-1593.3],[-883.5,-1583.6],[-847.7,-1593.3]],
   ["botega-taqueria-y-mezcal","venue","club","Botega Taqueria y Mezcal","Miami: Botega Taqueria y Mezcal, 1220 16th Street","bar and club",[-986.6,-1545.3],[-963.5,-1562.5],[-986.6,-1545.3]],
-  ["miami-tower","landmark","landmark","Prism Tower","Miami: Prism Tower, 100 SE 2nd Street","tower",[-5977.5,301],[-6002.4,257.1],[-5977.5,301]],
+  ["miami-tower","landmark","landmark","Prism Tower","Miami: Prism Tower, 100 SE 2nd Street","tower",[-5977.5,301],[-5997.2,263.1],[-5977.5,301]],
   ["southeast-financial","landmark","landmark","Southeast Fiscal Center","Miami: Southeast Fiscal Center, 200 S Biscayne Boulevard","tower",[-5592.9,310.9],[-5549.5,321.2],[-5592.9,310.9]],
   ["four-seasons","landmark","","","Miami: a tower on Southeast 14th Terrace ","tower",[-5965.3,1798.2],[-6045.1,1720.4],[-5965.3,1798.2]],
   ["panorama","landmark","","","Miami: a tower on Southeast 11th Street ","tower",[-5852.2,1323.7],[-5770.6,1375.9],[-5852.2,1323.7]],

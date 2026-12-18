@@ -19,7 +19,7 @@ describe('place links', () => {
   });
 
   it('faces Prism Tower from the SE 2nd Street walk at the listed approach', () => {
-    const start = miamiToWorld(-6002.4, 257.1);
+    const start = miamiToWorld(-5997.2, 263.1);
     expect(PLACES.find(p => p.id === 'miami-tower')).toMatchObject({ ...start, look: miamiToWorld(-5977.5, 301) });
     expect(resolvePlace(CITY_WITH_BASE, 'miami-tower')).toMatchObject({ ...start, sea: false });
   });
