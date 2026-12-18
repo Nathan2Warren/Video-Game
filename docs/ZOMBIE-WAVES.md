@@ -36,6 +36,21 @@ Solo waves add 24 arrivals each round through wave 8. After that they add eight 
 
 With three infected left, listen for a single directional rattle. The caption, bearing, distance, nearest approach and relative floor also work with sound off. A pending rise or hidden return takes priority over a distance.
 
+## Special rounds
+
+Watch the wave panel during the break. It announces the next event, keeps a reminder visible during the fight and confirms when it ends. The city clock keeps running underneath. When the wave clears, the lighting and weather return to the current city conditions.
+
+Standard Survival gets one event on wave 2 or 3. Last Crossing skips that event to protect the rescue. Waves 4–8 stay clear for the ferry, grid failure and storm. From wave 9 onward, events rotate in a shuffled order with two to four waves between starts. A horde or a regular Brute wave moves the event to the next eligible fight. No event adds to the wave quota or street limit.
+
+| Event | What to expect |
+| --- | --- |
+| Blood Moon | The sky turns red. Infected pursue you 20% faster. Hit, kill and wave-clear points double. Scrap and kill counts stay the same. |
+| Runner stampede | Every ordinary arrival is a runner. Watch your flanks. |
+| Heavy fog | Distant streets disappear into fog. Stay close enough to cover each other. |
+| Specialist outbreak | An extra specialist replaces one ordinary arrival in each group of five. |
+| Siege Brute | Dodge its orange close-range stomp. Its red shockwave targets a fixed spot up to 14 metres away. Leave the ring within 1.5 seconds or get behind cover. |
+| Total blackout | Public lights go out and the sky darkens. Use your shoulder light outdoors and fuel a shop generator for local light. |
+
 ## Last Crossing playtest
 
 Choose **Last Crossing** under Zombie Survival or open `?play=crossing`. Read the briefing before joining. Share the room link with a partner. Regular **Play** still starts standard Survival. Last Crossing has local results only.

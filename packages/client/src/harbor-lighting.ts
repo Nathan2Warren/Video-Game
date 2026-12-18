@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { mix, positionWorld, step, uniform } from 'three/tsl';
-import { TICK_HZ, ZOMBIE_CITY_STAGES, zombieWeatherBlend, type ZombieCityStage, type ZombieCityState } from '@game/shared';
+import { TICK_HZ, ZOMBIE_CITY_STAGES, zombieWeatherBlend, type ZombieCityStage, type ZombieCityState, type ZombieRoundEvent } from '@game/shared';
 import { litPoolMaterial } from './lit-pool';
 
 // Streets dividing the market, Deco and Pelican blocks. The same split drives
@@ -31,11 +31,22 @@ const targets: Record<ZombieCityStage, [number, number, THREE.Vector4]> = {
 };
 
 const ease = (seconds: number, duration: number) => THREE.MathUtils.smoothstep(seconds, 0, duration);
+const CITY_FOG = new THREE.Color(0x202f40);
+const EVENT_FOG = {
+  fog: new THREE.Color(0x536574),
+  'blood-moon': new THREE.Color(0x651828),
+  blackout: new THREE.Color(0x0a1020),
+};
 
 /** Absolute room time, never the machine clock. Capture the current blend on interruption. */
 export class HarborLighting {
   hour = 17.5;
   fog = 0;
+  readonly fogColor = CITY_FOG.clone();
+  /** Signed sky transition from blackout (-1) through normal (0) to Blood Moon (1). */
+  sky = 0;
+  private weather: keyof typeof EVENT_FOG | null = null;
+  private fade = 0;
   readonly banks = FULL_POWER.clone();
   shoulder = false;
   private current: ZombieCityState | undefined;
@@ -43,7 +54,12 @@ export class HarborLighting {
   private fromFog = 0;
   private fromBanks = FULL_POWER.clone();
 
-  update(city: ZombieCityState | undefined, tick: number, warning?: number): void {
+  update(city: ZombieCityState | undefined, tick: number, warning?: number, event: ZombieRoundEvent = null, dt = 2): void {
+    if (this.current?.runId !== city?.runId) {
+      this.weather = null;
+      this.fade = this.sky = 0;
+      this.fogColor.copy(CITY_FOG);
+    }
     if (!city) {
       this.current = undefined;
       this.hour = 17.5;
@@ -69,6 +85,30 @@ export class HarborLighting {
     }
     this.shoulder = warning !== undefined || city.stage === 'grid-failure' || city.stage === 'storm' || city.stage === 'isolation';
     this.sample(city, tick);
+    // Apply the fight after sampling so the next transition always starts from
+    // the actual city clock, even when evacuation begins during the event.
+    const active = event === 'fog' || event === 'blood-moon' || event === 'blackout';
+    if (active && this.weather !== event) {
+      this.weather = event;
+      this.fade = this.sky = 0;
+    }
+    if (!this.weather) return;
+    this.fade = THREE.MathUtils.clamp(this.fade + (active ? dt : -dt) / 2, 0, 1);
+    const k = ease(this.fade, 1);
+    this.fogColor.lerpColors(CITY_FOG, EVENT_FOG[this.weather], k);
+    if (this.weather === 'fog') {
+      // Exponential fog retains 70% contrast at 20 m and 4% at 60 m.
+      this.fog = THREE.MathUtils.lerp(this.fog, 0.03, k);
+    } else {
+      this.hour = THREE.MathUtils.lerp(this.hour, 22.5, k);
+      this.sky = this.weather === 'blackout' ? -k : k;
+      if (this.weather === 'blackout' && k > 0) {
+        this.banks.multiplyScalar(1 - k);
+        this.shoulder = true;
+      }
+      this.fog = Math.max(this.fog, 0.006 * k);
+    }
+    if (!k) this.weather = null;
   }
 
   private sample(city: ZombieCityState, tick: number): void {
@@ -99,10 +139,13 @@ export class ShoulderLight {
     if (!projectedOnly) scene.add(this.fill);
   }
 
-  update(p: { x: number; y: number; z: number } | undefined, yaw: number): void {
+  update(p: { x: number; y: number; z: number } | undefined, yaw: number, blackout = 0): void {
     this.pool.visible = !!p;
     this.fill.visible = !!p && !this.projectedOnly;
     if (!p) return;
+    // The projected beam multiplies the road's own brightness. Compensate for
+    // lost moonlight on Low, where there is no point light to fill the scene.
+    if (this.projectedOnly) this.pool.material.opacity = 1 + 5 * blackout;
     const dx = -Math.sin(yaw), dz = -Math.cos(yaw);
     this.pool.rotation.y = yaw;
     this.pool.position.set(p.x + 6 * dx, p.y + 0.045, p.z + 6 * dz);

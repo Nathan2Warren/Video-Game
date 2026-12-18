@@ -7411,7 +7411,8 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     }
     {
       const was = hour;
-      harbor.update(zombieCity.state, estimatedTick, zombieCity.warningTick);
+      const priorSky = harbor.sky;
+      harbor.update(zombieCity.state, estimatedTick, zombieCity.warningTick, zombieCity.event, frameDt);
       if (rain) {
         storm.update(zombieCity.state, zombieUi.latest?.phase ?? 'idle', estimatedTick);
         rain.update(storm, camera, estimatedTick * TICK_DT, frameDt, sim.destruction.order.length, underwater.submerged, reducedFlash,
@@ -7423,14 +7424,14 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       else if (pinnedHour !== null) hour = pinnedHour;
       else if (dayClock) hour = hourAt(dayClock, estimatedTick);
       if (dayClock) miamiView?.podiums?.shafts.crown.update(dayClock, estimatedTick);
-      if (hour !== was) world.setTimeOfDay(hour);
+      if (hour !== was || harbor.sky !== priorSky) world.setTimeOfDay(hour, false, harbor.sky);
       world.stepEnvironment();
       if (zombieRoom && underwater.fog.density === 0 && harbor.fog > 0) {
         underwater.fog.density = harbor.fog;
-        underwater.fog.color.setHex(0x202f40);
+        underwater.fog.color.copy(harbor.fogColor);
       }
       const walker = predictor?.state;
-      shoulderLight.update(harbor.shoulder && walker && !inside && !inWater(walker) && selfSnap?.health ? walker : undefined, input.yaw);
+      shoulderLight.update(harbor.shoulder && walker && !inside && !inWater(walker) && selfSnap?.health ? walker : undefined, input.yaw, Math.max(0, -harbor.sky));
     }
     // Ragdolls: cars as drawn (ours where prediction puts it) push bodies; then each player on foot is tracked before their clips run.
     ragdolls.setCars(carPoses.map((c) => ({ id: c.id, x: c.x, y: c.y, z: c.z, yaw: c.yaw, wrecked: c.wrecked, speed: c.id === driving ? (sim.vehicles.get(driving)?.speed ?? 0) : (c.speed ?? 0) })));

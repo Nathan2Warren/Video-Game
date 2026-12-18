@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import {
-  infectedInput, MAX_INFECTED_ZONES, HORDE_CAP, type InfectedRole, type InfectedStateMessage,
+  infectedInput, MAX_INFECTED_ZONES, HORDE_CAP, ZOMBIE_STOMP_RADIUS, type InfectedRole, type InfectedStateMessage,
   type InfectedStrain, type InfectedZone, type InputCommand, type PedSnapshot,
 } from '@game/shared';
 import { ACCENTS, InfectedOutfits, type InfectedFit } from './infected-outfits';
@@ -32,6 +32,9 @@ export function threat(state: InfectedStateMessage, player: number, tick: number
   if (!player) return '';
   const hold = activeHold(state, player, tick);
   if (hold) return HOLDS[hold.action]!;
+  if (state.infected.some(r => r.victim === player && r.until > tick && r.strain === 'brute' && r.action === 'call')) {
+    return 'Siege Brute · Leave the red ring';
+  }
   const attack = state.infected.find((r) => r.victim === player && r.until > tick && r.action === 'windup');
   if (attack) return WARNINGS[attack.strain] ?? '';
   const mark = state.marks.find((m) => m.id === player && m.end > tick);
@@ -88,12 +91,15 @@ export class InfectedSignals {
     if (state) {
       for (const zone of state.zones) {
         if (tick >= zone.end || tick < zone.start) continue;
-        const colour = ZONES[zone.kind];
+        // The boss uses the same fixed footprint as its stomp, but centered on the target.
+        const siege = zone.kind === 'warning' && zone.r === ZOMBIE_STOMP_RADIUS &&
+          state.infected.some(r => r.strain === 'brute' && r.action === 'call' && r.until === zone.end);
+        const colour = siege ? 0xff1741 : ZONES[zone.kind];
         this.stamp(this.rings, colour, zone, zone.r);
         if (zone.kind === 'seep' || zone.kind === 'warning' || zone.kind === 'mire') this.stamp(this.pools, colour, zone, zone.r);
         if (!reduced && zone.kind !== 'seep') {
           const t = (tick - zone.start) / (zone.end - zone.start);
-          this.stamp(this.rings, colour, zone, zone.r * (zone.kind === 'warning' ? 1 - t : t));
+          this.stamp(this.rings, colour, zone, zone.r * (zone.kind === 'warning' && !siege ? 1 - t : t));
         }
       }
       for (const r of state.infected) {

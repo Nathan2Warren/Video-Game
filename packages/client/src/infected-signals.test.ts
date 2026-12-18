@@ -37,6 +37,30 @@ describe('infected warnings', () => {
     expect(heldInput(s, 9, 30, intent)).toBe(intent);
   });
 
+  it('gives a Siege Brute a separate red target, with an expanding timer and a static reduced-motion boundary', () => {
+    const scene = new THREE.Group();
+    const cues = new InfectedSignals(scene);
+    const s = state([role({ strain: 'brute', action: 'call', until: 55 })], [{ ...area, r: 3.2, end: 55 }]);
+    expect(threat(s, 9, 20)).toContain('red ring');
+    expect(threat(s, 7, 20)).toBe('');
+    expect(threat(s, 9, 55)).toBe('');
+    const render = (tick: number, reduced = false) => cues.frame(s, tick, [], () => null, () => null, reduced);
+    render(25);
+    const rings = visible(scene).find(m => m.geometry instanceof THREE.RingGeometry)!;
+    const colour = new THREE.Color(), matrix = new THREE.Matrix4();
+    rings.getColorAt(0, colour);
+    expect(colour.getHex()).toBe(0xff1741);
+    rings.getMatrixAt(1, matrix);
+    expect(matrix.elements[0]).toBeCloseTo(3.2 / 3);
+    render(40, true);
+    expect(rings.count).toBe(1);
+    rings.getMatrixAt(0, matrix);
+    expect(matrix.elements[0]).toBeCloseTo(3.2);
+    render(55);
+    expect(visible(scene)).toHaveLength(0);
+    cues.dispose();
+  });
+
   it('keeps the hazard boundary at the server radius, including on floors and with reduced motion', () => {
     const scene = new THREE.Group();
     const cues = new InfectedSignals(scene);

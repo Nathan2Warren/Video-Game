@@ -550,10 +550,11 @@ export class Zombies {
     z.health = Math.max(0, z.health - amount);
     const purse = attacker && this.joined.has(attacker) ? this.purse(attacker) : null;
     if (purse) {
-      purse.points += ZOMBIE_HIT_POINTS;
-      // One real kill on both boards. Only its finishing bonus is multiplied.
+      const multiplier = this.waves.event === 'blood-moon' ? 2 : 1;
+      purse.points += ZOMBIE_HIT_POINTS * multiplier;
+      // One real kill on both boards, regardless of the points multiplier.
       if (z.health <= 0) {
-        purse.points += ZOMBIE_KILL_POINTS[how] * (brute ? 10 : 1);
+        purse.points += ZOMBIE_KILL_POINTS[how] * (brute ? 10 : 1) * multiplier;
         purse.kills++;
         // Kills can still drop spare rounds between supply runs.
         if (this.rng.next() < ZOMBIE_AMMO_DROP) this.host.scavenge?.(attacker);
@@ -675,7 +676,7 @@ export class Zombies {
       for (const id of this.joined) this.squadNotice(id, ZombieNotice.WaveOff);
     }
     const beacon = this.drops.beacon(tick);
-    const spawn = this.waves.beginTick(tick, this.population, up.length, this.joined.size, !!beacon);
+    const spawn = this.waves.beginTick(tick, this.population, up.length, this.joined.size, !!beacon, !!this.crossing);
     if (this.waves.phase === 'idle') {
       if (phase === 'over') this.resetRun();
       return;
@@ -799,6 +800,7 @@ export class Zombies {
     // Settle the roster before emitting a transition or paying the wave bonus.
     if (this.waves.phase === 'wave') {
       const previous = this.waves.city;
+      const event = this.waves.event;
       const cleared = this.waves.endTick(tick, this.population + this.rising.length + this.reinforcements, this.joined.size);
       if (this.returns.update(tick, this.left, this.rising)) this.waves.revision++;
       if (this.waves.city && this.waves.city !== previous) this.host.cityChanged?.(this.waves.city);
@@ -811,7 +813,8 @@ export class Zombies {
       if (!this.joined.size) this.rising.length = 0;
       if (cleared) {
         this.squad.clearWave();
-        for (const id of this.joined) this.purse(id).points += ZOMBIE_WAVE_POINTS * cleared;
+        const bonus = ZOMBIE_WAVE_POINTS * cleared * (event === 'blood-moon' ? 2 : 1);
+        for (const id of this.joined) this.purse(id).points += bonus;
       }
     }
     this.crossing?.step(tick, phase === 'wave' && this.waves.phase === 'breather' && this.waves.wave === 5);
@@ -1274,9 +1277,9 @@ export class Zombies {
       this.spawnWave = this.waves.wave;
       this.spawnSlot = 0;
     }
-    const strain = reinforcement ? 'ordinary' : infectedStrain(this.waves.wave, this.spawnSlot++);
+    const strain = reinforcement ? 'ordinary' : infectedStrain(this.waves.wave, this.spawnSlot++, this.waves.event);
     const brute = strain === 'brute';
-    const runner = reinforcement || (strain === 'ordinary' && this.rng.next() < runnerShare(this.waves.wave));
+    const runner = reinforcement || (strain === 'ordinary' && (this.waves.event === 'stampede' || this.rng.next() < runnerShare(this.waves.wave)));
     const health = Math.round(baseHealth(runner, brute) * infectedHealth(strain) * zombieHealthScale(this.waves.wave));
     const z: Zombie = { scheduled: !reinforcement, strain, lure: 0, lureUntil: 0, id, x: node.x, y: this.sim.physics.roadAt(node.x, node.z), z: node.z, yaw: this.rng.next() * Math.PI * 2, health, runner, maxHealth: health, crawling: strain === 'mire', nextBite: 0, biteAt: 0, downUntil: 0, diedAt: 0, wore: -1, body: brute ? ZOMBIE_BRUTE_BODY : id % PED_LOOKS };
     if (z.crawling) z.stance = 2;
@@ -1448,6 +1451,8 @@ export class Zombies {
     const closing = this.left <= 4 && !z.biteAt;
     const huntPlayers = closing || stomp || (z.strain !== 'ordinary' && !z.crawling);
     const responsive = z.strain !== 'muffler';
+    // Chase and diversion movement only. Preserve windups, attack travel and dodge windows.
+    const paceScale = this.waves.event === 'blood-moon' ? 1.2 : 1;
     for (const p of prey) {
       // A planted stomp threatens players only. A passer-by cannot bait the leader away.
       if (p.id === z.id || (huntPlayers && p.kind !== 'player')) continue;
@@ -1466,6 +1471,7 @@ export class Zombies {
       priority = rank;
       target = p;
     }
+    if (stomp && this.waves.event === 'boss' && this.special.shockwave(z, target, best, tick, this.waves.wave)) return;
     // Horde sense: one that heard a player's gunfire goes for them, unless someone is already within reach of its straight run.
     if (z.lure && tick < z.lureUntil && best > STRAIGHT_RANGE && target && !this.special.marked(target.id)) {
       const lured = prey.find((p) => p.id === z.lure && p.kind === 'player');
@@ -1482,7 +1488,7 @@ export class Zombies {
       if (pad) {
         const d = Math.hypot(pad.x - z.x, pad.z - z.z);
         if (d < 1 || this.barricades.attack(z, pad.x, pad.z, tick, this.waves.wave, brute)) return;
-        const pace = (z.crawling ? ZOMBIE_CRAWL_SPEED : zombieWalkSpeed(this.waves.wave)) * TICK_DT;
+        const pace = (z.crawling ? ZOMBIE_CRAWL_SPEED : zombieWalkSpeed(this.waves.wave)) * paceScale * TICK_DT;
         z.yaw = Math.atan2(z.x - pad.x, z.z - pad.z);
         if (this.tryStep(z, z.x + pace * (pad.x - z.x) / d, z.z + pace * (pad.z - z.z) / d) || !beacon) return;
         // A wall on the direct approach uses the same route table as the officers.
@@ -1518,7 +1524,7 @@ export class Zombies {
     const reach = z.crawling ? CRAWL_REACH : ZOMBIE_REACH;
     const height = z.crawling ? PRONE_HEAD_Y : CHEST;
     if ((aim !== target || best > reach * 0.8) && len > 1e-6) {
-      const step = Math.min(len, speed * TICK_DT);
+      const step = Math.min(len, speed * paceScale * TICK_DT);
       const oldX = z.x, oldZ = z.z;
       const direct = this.pursue(z, dx / len * step, dz / len * step);
       // Skirt the obstacle while the room's shared search budget is busy. A

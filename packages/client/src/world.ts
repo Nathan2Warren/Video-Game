@@ -8,6 +8,9 @@ import { SkyLight } from './sky-light';
 
 /** Moonlight at full night (the directional light, cool). */
 const MOON_INTENSITY = 0.38;
+const BLOOD_SKY = new THREE.Color(4.8, 0.09, 0.15);
+const BLOOD_LIGHT = new THREE.Color(1, 0.3, 0.18);
+const BLACKOUT_SKY = new THREE.Color(0.32, 0.32, 0.4);
 /** How much of the shadow the moon's light loses at full night (0 keeps the sun's full-strength shadow). */
 const MOON_SHADOW_FADE = 0.55;
 /** Extra image light from the night dome, and the hemisphere fill, at full night. */
@@ -53,6 +56,8 @@ export class World {
   /** 0 by day and night, 1 in the golden hour (low sun, still up). */
   golden = 0;
   private nightSky: NightSkyUniforms;
+  private skyBias = 0;
+  private pendingNightFill = false;
 
   setCloudCover(value: number): void {
     this.nightSky.cloud.value = value;
@@ -117,8 +122,10 @@ export class World {
    * hour: 0..24. Moves the sun, sets light colour and strength, and refreshes image lighting when it has changed enough.
    * `settle` bakes that light at once instead of over the next few frames (a jump in time, a screenshot).
    */
-  setTimeOfDay(hour: number, settle = false): void {
+  setTimeOfDay(hour: number, settle = false, skyBias = this.skyBias): void {
     this.hour = hour;
+    const skyChanged = skyBias !== this.skyBias;
+    this.skyBias = skyBias;
     const { elevation, azimuth } = sunAngles(hour);
     this.sunDirection.setFromSphericalCoords(1, Math.PI / 2 - elevation, azimuth);
     this.sky.sunPosition.value.copy(this.sunDirection);
@@ -130,6 +137,9 @@ export class World {
     this.night = nightOf(this.sunDirection.y);
     this.dusk = duskOf(this.sunDirection.y);
     this.nightSky.night.value = this.night;
+    const tint = this.nightSky.nightLight.value.setScalar(1);
+    if (skyBias) tint.lerp(skyBias > 0 ? BLOOD_SKY : BLACKOUT_SKY, Math.abs(skyBias));
+    tint.multiplyScalar(this.night);
     this.nightSky.dusk.value = this.dusk;
     // Golden hour: the low sun warms to amber, and the hazy glow round it (Mie scattering) is thinned, or the sky it
     // bakes into the image light flooded every shaded wall facing the sun near-white.
@@ -147,12 +157,17 @@ export class World {
       this.sunDirection.normalize();
       this.sun.intensity = MOON_INTENSITY * this.night;
       this.sun.color.setHSL(0.6, 0.45, 0.78);
+      if (skyBias > 0) this.sun.color.lerp(BLOOD_LIGHT, skyBias);
     }
     // Moon shadows are faint: crisp black palm shadows on a night road read as daylight (#916).
     this.updateShadows();
     // The physical sky is very bright as an environment; scale it so the sun stays the key light. At night the baked
     // sky is the dim blue dome (night-sky.ts), so it's opened up to give the shade a cool fill instead of black.
-    this.scene.environmentIntensity = 0.04 + 0.22 * Math.min(1, up * 2.5) * (1 - GOLDEN_ENV_CUT * golden) + NIGHT_ENV * this.night;
+    // During a short event fade the current environment may still contain the
+    // bright afternoon sun. Never amplify that texture with the night exposure.
+    if (skyChanged && skyBias && this.envSunY > 0 && this.night > 0) this.pendingNightFill = true;
+    this.scene.environmentIntensity = 0.04 + 0.22 * Math.min(1, up * 2.5) * (1 - GOLDEN_ENV_CUT * golden)
+      + (this.pendingNightFill ? 0 : NIGHT_ENV * this.night);
     // Sky fill: pale blue by day; by night a moonlit blue that keeps faces and streets readable away from the lamps.
     this.hemi.intensity = 0.04 + NIGHT_HEMI * this.night;
     this.hemi.color.setHSL(0.6, 0.5 + 0.1 * this.night, 0.7 - 0.08 * this.night);
@@ -180,6 +195,13 @@ export class World {
       this.hemi.intensity += k * (ROOM_FILL_DAY * day + ROOM_FILL_NIGHT * this.night);
       this.renderer.toneMappingExposure += ROOM_EXPOSURE * k * day;
     }
+    if (skyBias < 0) {
+      // Leave exposure and local sources alone. A working generator or shoulder
+      // beam still cuts through a blackout after the public grid is already off.
+      this.sun.intensity *= 1 + 0.64 * skyBias;
+      this.hemi.intensity *= 1 + 0.52 * skyBias;
+      this.scene.environmentIntensity *= 1 + 0.6 * skyBias;
+    }
     if (this.indoors) {
       // The room brings its own image light on its own materials: the scene's environment is never swapped, as that is
       // part of every lit shader's key and would rebuild (and black out) everything in view at the door.
@@ -196,15 +218,18 @@ export class World {
     // The sky is re-baked into image lighting only when it has visibly changed: the sun's height in steps, finer round
     // the horizon where the colours move fast, coarse in the full night where only the moon creeps along. A step of the
     // day is spread over a few frames (SkyLight); a jump of more than a couple of steps is baked at once.
+    // A sky event can cross many time buckets in two seconds, or change the
+    // tint at a fixed hour. Request a single spread bake at the end of each fade.
+    if (skyBias && Math.abs(skyBias) < 1 && this.skyLight.texture && !settle) return;
     const sunY = this.sky.sunPosition.value.y;
     const step = this.night >= 0.999 ? 0.15 : Math.abs(sunY) < 0.3 ? 0.04 : 0.1;
     const bucket = Math.round(sunY / step) * 1000 + Math.round(step * 100);
-    if (bucket !== this.envHour) {
+    if (skyChanged || bucket !== this.envHour) {
       this.envHour = bucket;
       this.envBakes++;
       const jump = !(Math.abs(sunY - this.envSunY) <= 2.5 * step);
       this.envSunY = sunY;
-      if (settle || jump || !this.skyLight.texture) this.skyLight.bakeNow();
+      if (settle || !this.skyLight.texture || (jump && !skyChanged)) this.skyLight.bakeNow();
       else this.skyLight.request();
       const texture = this.skyLight.texture;
       if (texture) this.scene.environment = texture;
@@ -216,6 +241,10 @@ export class World {
   /** Runs the next part of a spread sky bake. Call once a frame. */
   stepEnvironment(): void {
     this.skyLight.step();
+    if (this.pendingNightFill && !this.skyLight.baking && (this.skyBias === 0 || Math.abs(this.skyBias) === 1)) {
+      this.pendingNightFill = false;
+      this.setTimeOfDay(this.hour);
+    }
   }
 
   /** Turns the outside light off (or back on) for a pocket interior that lights itself. */

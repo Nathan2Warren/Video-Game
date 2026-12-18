@@ -502,6 +502,12 @@ test('Harbor Key shares live stages but gives a late join and a resumed socket s
     };
     start(1);
     await expect.poll(() => read(first)).toEqual({ ...waves.city, baseline: false });
+    // Close the first fight with a real transition. The warning must precede
+    // the Blood Moon, and the live round must survive a new socket mid-fight.
+    waves.toSpawn = 0;
+    room.step();
+    waves.nextAt += 300 * TICK_HZ;
+    await expect.poll(() => hud(first)).toContain('Next · Blood Moon');
     start(2);
     resolveTo(36);
     const evacuation = waves.city!;
@@ -517,6 +523,15 @@ test('Harbor Key shares live stages but gives a late join and a resumed socket s
     await expect.poll(() => read(first)).toEqual({ ...evacuation, baseline: true });
     expect(await game(first, (g) => g.playerId)).toBe(player);
     expect(await game(first, (g) => g.zombies.radio)).toBe('');
+    for (const page of [first, second]) {
+      await expect.poll(() => hud(page)).toContain('Blood Moon · Faster infected · 2× points');
+    }
+    waves.toSpawn = 0;
+    room.step();
+    waves.nextAt += 300 * TICK_HZ;
+    for (const page of [first, second]) {
+      await expect.poll(() => hud(page)).toContain('Blood Moon ended');
+    }
 
     const both = (expected: unknown) => Promise.all([first, second].map((page) => expect.poll(() => read(page)).toEqual(expected)));
     start(4);

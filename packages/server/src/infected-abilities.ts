@@ -4,6 +4,9 @@ import {
   MAX_INFECTED_ZONES,
   MessageType,
   TICK_DT,
+  TICK_HZ,
+  ZOMBIE_STOMP_RADIUS,
+  zombieBite,
   type InfectedAction,
   type InfectedMark,
   type InfectedRole,
@@ -143,6 +146,37 @@ export class InfectedAbilities {
   stomp(z: Zombie, victim: number): void {
     const role = this.roles.get(z.id);
     if (role) this.set(role, z.biteAt ? 'windup' : 'idle', z.biteAt, victim, z.yaw);
+  }
+
+  /** A Siege Brute calls a shockwave onto a fixed patch of ground. Keep its
+   * ordinary orange stomp at close range and use the red warning for this attack. */
+  shockwave(z: Zombie, target: Prey | undefined, gap: number, tick: number, wave: number): boolean {
+    const role = this.roles.get(z.id);
+    if (!role || role.strain !== 'brute') return false;
+    if (role.action === 'call') {
+      if (tick < role.until) return true;
+      const area = this.warnings.get(z.id);
+      if (area && this.host.clear(z, area)) {
+        for (const [id, p] of this.host.players) {
+          if (dist(area, p) <= area.r && this.onFoot(id, tick) && this.host.clear(area, p)) {
+            this.host.strike(id, zombieBite(wave), tick);
+          }
+        }
+      }
+      this.release(role, tick);
+      z.nextBite = tick + TICK_HZ;
+      return true;
+    }
+    if (gap <= ZOMBIE_STOMP_RADIUS || gap > 14 || target?.kind !== 'player' || z.falling ||
+        tick < z.nextBite || tick < (z.returnUntil ?? 0) || tick < (this.ready.get(z.id) ?? 0) ||
+        !this.onFoot(target.id, tick) || !this.host.clear(z, target)) return false;
+    // Never deal damage without a visible warning, even if every zone slot is full.
+    const area = this.zone('warning', target, ZOMBIE_STOMP_RADIUS, tick, tick + Math.round(1.5 * TICK_HZ));
+    if (!area) return false;
+    z.yaw = facing(z, target);
+    this.set(role, 'call', area.end, target.id, z.yaw);
+    this.warnings.set(z.id, area);
+    return true;
   }
 
   private release(role: InfectedRole, tick: number): void {
