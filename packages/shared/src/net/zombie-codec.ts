@@ -35,7 +35,7 @@ const BUILD = 254;
 const UPGRADE = 253;
 const CARE = 252;
 const CARE_BYTES = 18;
-const CARE_HEADER_BYTES = 7;
+const CARE_HEADER_BYTES = 6;
 const HAS_CARE = 16;
 const HAS_FORT = 32;
 const HAS_DROP = 64;
@@ -252,7 +252,7 @@ export function zombieSize(m: ZombieStateMessage | ZombieActionMessage): number 
   }
   const care = m.care;
   const careBytes = care ? CARE_HEADER_BYTES + 12 * care.patients.length + 13 * care.holds.length
-    + RECALL_BYTES * (care.recalls?.length ?? 0) : 0;
+    + (care.recalls?.length ? 1 + RECALL_BYTES * care.recalls.length : 0) : 0;
   return BODY_BYTES + (m.crossing ? crossingSize(m.crossing) : 0) + (m.drop ? DROP_BYTES : 0) + (m.fort ? fortSize(m.fort) : 0) + careBytes + (m.squad.channel ? CHANNEL_BYTES : 0)
     + (m.city ? CITY_BYTES : 0) + (m.blackoutWarningTick !== undefined ? 4 : 0) + (m.trail ? TRAIL_BYTES : 0)
     + (m.powers ? powerBytes(m.powers.pickups.length, m.powers.effects.length, !!m.powers.last) : 0)
@@ -388,8 +388,8 @@ export function writeZombie(m: ZombieStateMessage | ZombieActionMessage, view: D
     view.setUint32(o, c.protectedUntil); o += 4;
     view.setUint8(o++, c.patients.length);
     view.setUint8(o++, c.holds.length);
-    view.setUint8(o++, c.recalls?.length ?? 0);
     if (c.recalls?.length) {
+      view.setUint8(o++, c.recalls.length);
       for (const site of c.recalls) {
         view.setUint8(o++, site.id);
         view.setFloat32(o, site.x); view.setFloat32(o + 4, site.y); view.setFloat32(o + 8, site.z);
@@ -665,12 +665,13 @@ export function readZombie(view: DataView, start: number, need: (bytes: number) 
     const protectedUntil = view.getUint32(o); o += 4;
     const down = view.getUint8(o++);
     const active = view.getUint8(o++);
-    const count = view.getUint8(o++);
-    if (count > RECALL_SITES || o + count * RECALL_BYTES + down * 12 + active * 13 !== view.byteLength) {
-      throw new ZombieCodecError('bad care state length');
-    }
+    // Care is the final section. Keep its original size outside revive waves.
+    const extra = view.byteLength - o - down * 12 - active * 13;
+    if (extra < 0) throw new ZombieCodecError('bad care state length');
     const c: CareState = { protectedUntil, patients: [], holds: [] };
-    if (count) {
+    if (extra) {
+      const count = view.getUint8(o++);
+      if (!count || count > RECALL_SITES || extra !== 1 + count * RECALL_BYTES) throw new ZombieCodecError('bad recall count');
       c.recalls = [];
       for (let i = 0; i < count; i++, o += RECALL_BYTES) {
         c.recalls.push({ id: view.getUint8(o), x: view.getFloat32(o + 1), y: view.getFloat32(o + 5),
