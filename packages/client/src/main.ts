@@ -241,7 +241,7 @@ import { CameraZoom, ZOOM_RANGES, type ZoomMode } from './camera-zoom';
 import { HelicopterCockpit } from './helicopter-cockpit';
 import { footCameraEye, helicopterCockpitSeat, vehicleCameraEye } from './first-person-camera';
 import { FirstPersonBody } from './first-person-body';
-import { footViewRay } from '@game/shared';
+import { footViewRay, isDiving, jetBlocksWeapon } from '@game/shared';
 import { cabinFor, driverFit, policeFleetIndex, styleFor, stylesFor, styleIndexFor } from './car-styles';
 import { carToWorld, doorReach, EntryBlend, JackClock, pullDoorShut, thiefPose } from './carjack-view';
 import { GUARD_CAST, POLICE_CAST, PedestrianView, tierCast, type PedAct } from './pedestrians-view';
@@ -261,6 +261,7 @@ import { CrushView } from './crush-view';
 import { PoliceLights } from './police-lights';
 import { CarLights } from './car-lights';
 import { BREATH_HOLD, Scope } from './scope';
+import { Recoil } from './recoil';
 import { ADS_TIME, CARBINE_MODEL, CARBINE_SIGHT_MODEL, FLAMETHROWER_MODEL, LAUNCHER_MODEL, SHOTGUN_MODEL, SNIPER_MODEL, SMG_MODEL, LMG_MODEL, STINGER_MODEL, Weapons } from './weapons';
 import { RocketsView } from './rockets-view';
 import { ThrowablesView } from './throwables-view';
@@ -3368,6 +3369,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   let selfDriveByPose: '' | 'aim' | 'ready' = '';
   /** Local mirror of the fire rate, so our own tracer shows at once instead of a round trip later. */
   let nextLocalShot = 0;
+  const recoil = new Recoil();
   // Fire held on the last step: a charge goes out once per press, as the server's does.
   let fireWasDown = false;
   let wasFireHeld = false;
@@ -4400,6 +4402,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       audio.snapshot(gunners || coaxGunners || robotGunners ? { ...audible, ...(gunners && { gunners }), ...(coaxGunners && { coaxGunners }), ...(robotGunners && { robotGunners }) } : audible, playerId);
       const self = snapshot.players.find((p) => p.id === playerId);
       if (!self) return;
+      if (!self.health || self.down || self.vehicle || self.weapon !== selfSnap?.weapon) recoil.reset(input);
       if (miamiFrameAck !== null && snapshot.ack === miamiFrameAck && connection.open) {
         miamiFrameAck = null;
         miamiFrameConfirmed = true;
@@ -4438,6 +4441,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       selfSnap = self;
       if (ferryUi.passage.snapshot(self, snapshot.tick)) {
         // Old inputs, interpolation and smoothing all belong to the departure dock.
+        recoil.reset(input);
         sim.setPlayer(playerId, { ...self });
         predictor = new Predictor(sim, playerId);
         previous = null;
@@ -4457,6 +4461,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     },
     onCasino(state) {
       if (state.inside !== (casino !== null)) {
+        recoil.reset(input);
         fade.flash();
         // Through a door: the view turns the way the server stood them (into the lobby, or out onto the forecourt), so a
         // key still held walks them on into the room instead of the way the camera looked outside.
@@ -6026,6 +6031,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     lastEstimatedTick = estimatedTick;
     debug.viewTick = estimatedTick - INTERP_DELAY_TICKS;
     input.viewTick = Math.max(0, Math.round(estimatedTick - INTERP_DELAY_TICKS));
+    if (predictor?.state?.vehicle || predictor?.state?.pilot || photo.active || killFrame) recoil.reset(input);
 
     // A door gunner looks out of their door: the view turns only as far as the gun does (so the camera never swings
     // round into the cabin), and taking the gun faces it straight out.
@@ -6104,6 +6110,8 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       }
       // Keep held keys and the touch stick from moving the player behind a cold ground build.
       if (showingRespawn) continue;
+      // Sample the same view that is drawn between ticks, even when a slow frame sends several inputs.
+      recoil.apply(input, localTick + 1);
       const bent = drunkInput.bend(input.sample(), drunkShown, localTick, predictor.state?.vehicle !== 0 && !!predictor.state?.vehicle);
       // A fish heavier than the bag is carried at half pace, with no sprint and no diving (the server sees only this input).
       const raw = arena ? arena.input(bent) : fishUi.hauling && !predictor.state?.vehicle ? haulInput(bent) : bent;
@@ -6162,8 +6170,9 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       // Predict the hold, but send the player's intent. A teammate can free us while the command is in flight.
       const actor = predictor.state;
       const dragging = zombieRoom && zombieUi.latest?.care?.holds.some(h => h.action === 'drag' && h.player === playerId);
-      predictor.apply(dragging ? dragInput(cmd) : infected?.state && zombieUi.latest?.joined && actor && !actor.vehicle && !actor.ride && !actor.mode && !actor.down && !actor.pilot && !actor.jack
-        ? heldInput(infected.state, playerId, Math.floor(estimatedTick), cmd) : cmd);
+      const predicted = dragging ? dragInput(cmd) : infected?.state && zombieUi.latest?.joined && actor && !actor.vehicle && !actor.ride && !actor.mode && !actor.down && !actor.pilot && !actor.jack
+        ? heldInput(infected.state, playerId, Math.floor(estimatedTick), cmd) : cmd;
+      predictor.apply(predicted);
       driveThrottle = -cmd.moveZ;
       if (jetCockpit?.root.visible && craft && isJet(craft)) jetCockpit.controls.sample(craft, cmd);
       connection.sendInput(cmd);
@@ -6175,7 +6184,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       const me = predictor.state;
       const weapon = WEAPONS[selfSnap?.weapon ?? 0]!;
       // In the water Fire is the speargun (or nothing): the server's shot draws it.
-      const armed = (cmd.buttons & Buttons.Fire) !== 0 && localTick >= nextLocalShot && !(predictor.state && inWater(predictor.state)) && !angling;
+      const armed = (predicted.buttons & Buttons.Fire) !== 0 && localTick >= nextLocalShot && !(me && inWater(me)) && !angling;
       const firePress = (cmd.buttons & Buttons.Fire) !== 0 && !fireWasDown;
       fireWasDown = (cmd.buttons & Buttons.Fire) !== 0;
       // A click on the laid mortar that can't fire (under cover, the last round just gone, the next still loading):
@@ -6322,10 +6331,15 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
         // Under cover, or the next round not yet down the tube, it won't fire (the server refuses too): no sound and no
         // muzzle flash (the readout says why, above).
       } else if (armed && me && selfSnap && selfSnap.health > 0 && !me.vehicle && !stanceBusy(me) && !onLedge(me) && !selfSnap.reloading && selfSnap.ammo > 0) {
+        // A blocked trigger must not move the camera or play a local shot.
+        if (weapon.kind === 'gun' && (me.down || selfSnap.down || me.pilot || me.jack || isDiving(me) || isWing(me) ||
+          jetBlocksWeapon(me, selfSnap.weapon) || ((cmd.buttons & Buttons.Reload) && selfSnap.ammo < weapon.magazine))) continue;
         nextLocalShot = localTick + weapon.interval;
-        const aim = footViewRay(me, cmd, (cmd.buttons & Buttons.Sights) !== 0 && sightsAtEye(selfSnap.weapon));
+        const sights = (cmd.buttons & Buttons.Sights) !== 0 && sightsAtEye(selfSnap.weapon);
+        const aim = footViewRay(me, cmd, sights);
         weapons.fire(playerId);
-        if (selfSnap.weapon === Weapon.Rifle) scope.shot();
+        if (selfSnap.weapon === Weapon.Rifle && sights) scope.shot();
+        else if (weapon.kind === 'gun') recoil.shot(selfSnap.weapon, localTick, stanceOf(me), sights);
         audio.localShot(selfSnap.weapon);
         // A rocket: ours flies at once, and the server's takes it over when it arrives. No tracers.
         if (weapon.mortar) {
@@ -6361,6 +6375,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
         }
       }
     }
+    recoil.apply(input, localTick + accumulator / TICK_DT);
     const sampled = buffer.sample(estimatedTick - INTERP_DELAY_TICKS, TICK_DT);
     const remotes = sampled.filter((p) => p.id !== playerId);
     // The replay shows us too: the buffer's pose of our own body, as another player (the real body is dead where it fell).
