@@ -336,16 +336,20 @@ export class MiamiView {
       });
       blockout.setTakeover(this.podiums);
       this.group.add(this.podiums.group, this.podiums.shafts.group);
-      if (import.meta.env.DEV && typeof location !== 'undefined') {
+      if (typeof location !== 'undefined') {
         const params = new URLSearchParams(location.search);
-        if (params.get('at') === 'tower-kit' || params.has('crownRow')) {
-          const kit = materials.deco.kit;
-          void import('./crown-demo').then(({ crownRow }) => {
-            if (!this.podiums || !this.far) return;
-            const demo = crownRow(kit.night, this.podiums.shafts.crown);
-            this.geometries.push(demo.geometry);
-            this.own(demo.material);
-            this.far.group.add(demo);
+        const swatches = import.meta.env.DEV && params.has('crownRow');
+        if (swatches || params.get('at')?.trim().toLowerCase() === 'tower-kit') {
+          const { kit, tier } = materials.deco;
+          const owner = this.podiums;
+          void import('./tower-demo').then(({ towerRow, crownRow }) => {
+            if (owner !== this.podiums || !this.far) return;
+            const meshes = swatches ? [crownRow(kit.night, owner.shafts.crown)] : towerRow(kit, tier);
+            for (const mesh of meshes) {
+              this.geometries.push(mesh.geometry);
+              this.own(mesh.material);
+              this.far.group.add(mesh);
+            }
           });
         }
       }
