@@ -70,6 +70,17 @@ describe("real Miami's tower shafts in the scene (MI8, #1385)", () => {
       expect(meshes(shafts.group).filter((m) => m.name === 'miami-shafts:detail').length).toBe(shafts.counts.detailTiles);
       expect(shafts.counts.detailTiles).toBeLessThanOrEqual(shafts.counts.tiles);
       expect(shafts.counts.draws).toBe(shafts.counts.tiles + shafts.counts.detailTiles);
+      // Cross-kit near tier (#1279). Four podium slots (including separately culled
+      // furniture), the skin with its crown and one rail/fin pass, merged across the tile.
+      for (const m of meshes(towers.group)) {
+        const key = m.userData.tile as number;
+        expect(Object.keys(m.geometry.attributes).length).toBeLessThanOrEqual(8);
+        perTile.set(key, [...(perTile.get(key) ?? []), m.name]);
+      }
+      for (const slots of perTile.values()) {
+        expect(new Set(slots).size).toBe(slots.length);
+        expect(slots.length).toBeLessThanOrEqual(8);
+      }
       // Two materials for every shaft in Miami: glass, frames, slabs, spandrels and lit windows share the skin's.
       expect(new Set(meshes(shafts.group).map((m) => m.material)).size).toBe(2);
       // Night is emissive: nothing here is a light.
@@ -80,8 +91,9 @@ describe("real Miami's tower shafts in the scene (MI8, #1385)", () => {
         const b = index.get(e.id)!;
         const detail = new ShaftDetailBuilder({ coarse: tier === 'low' }).add(d, b, e, 0).triangles;
         const total = shafts.stats.get(b)!.triangles + detail;
-        worst = Math.max(worst, total / e.shafts!.length);
-        expect(total, e.key ?? e.id).toBeLessThan((tier === 'low' ? 60_000 : 150_000) * e.shafts!.length);
+        worst = Math.max(worst, total);
+        // Bound even a multi-shaft tower as a whole, so averaging cannot hide an expensive shaft.
+        expect(total, e.key ?? e.id).toBeLessThan(tier === 'low' ? 60_000 : 150_000);
       }
       expect(worst).toBeGreaterThan(1000);
       // The skins of every tower in Miami together are a few tens of thousands of triangles.
