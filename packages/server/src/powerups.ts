@@ -1,5 +1,5 @@
 import {
-  createRng, isDead, isFalling, isRiding, POWER_KINDS, POWER_LIFETIME, POWER_LIMIT, POWER_TICKS, TICK_HZ,
+  createRng, isDead, isFalling, isRiding, POWER_KINDS, POWER_LIFETIME, POWER_LIMIT, POWER_REACH, POWER_TICKS, TICK_HZ,
   type PowerKind, type PowerPickup, type PowerState, type Simulation, type ZombieWaves,
 } from '@game/shared';
 import type { Barricades } from './barricades';
@@ -51,7 +51,7 @@ export class PowerUps {
     for (const id of standing) {
       const p = this.sim.players.get(id);
       if (!p || isDead(p) || p.down || p.vehicle || isRiding(p) || isFalling(p)) continue;
-      if (Math.abs(p.y - drop.y) > 0.65 || Math.hypot(p.x - drop.x, p.z - drop.z) > 1.25) continue;
+      if (Math.abs(p.y - drop.y) > 0.65 || Math.hypot(p.x - drop.x, p.z - drop.z) > POWER_REACH) continue;
       if (reachable(this.sim, this.panels, p, drop)) return true;
     }
     return false;

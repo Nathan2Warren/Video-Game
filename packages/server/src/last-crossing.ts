@@ -1,5 +1,5 @@
 import {
-  CROSSING_RADIUS, DELAY_COST, isDead, LIFT_BOOTH, TICK_HZ,
+  CROSSING_HOLD, CROSSING_RADIUS, DELAY_COST, isDead, LIFT_BOOTH, TICK_HZ,
   type CrossingCommand, type CrossingMember, type CrossingOrder, type CrossingState, type Simulation, type SimPlayer,
 } from '@game/shared';
 import { gap, MechanicEscort } from './mechanic-escort';
@@ -88,7 +88,7 @@ export class LastCrossing {
       return;
     }
     if (h || (q.crossing === 'delay' && (!this.game.squad.current(q.runId, q.purchases) || this.game.squad.scrap < DELAY_COST))) return;
-    this.holds.set(id, { q, renew: tick, start: { x: p.x, y: p.y, z: p.z }, end: tick + 2 * TICK_HZ });
+    this.holds.set(id, { q, renew: tick, start: { x: p.x, y: p.y, z: p.z }, end: tick + CROSSING_HOLD });
     w.revision++;
   }
 

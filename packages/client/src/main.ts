@@ -193,6 +193,8 @@ import { RacesView } from './races-view';
 import { SupplyCases } from './supply-cases';
 import { TeamGraves } from './team-graves';
 import { Powerups } from './powerups';
+import { ObjectiveBeacons } from './objective-beacons';
+import { projectObjectives } from './survival-objectives';
 import { ALL_SUPPLIES } from '@game/shared';
 import { ZombieShopView } from './zombie-shop-view';
 import { ZombieMerchantView } from './zombie-merchant-view';
@@ -1691,6 +1693,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     mapUi.setMerchant(merchant, merchant ? merchantWavesLeft(merchant, wave) : 0);
   }
   let supplyCases: SupplyCases | undefined;
+  let objectives: ObjectiveBeacons | undefined;
   let graves: TeamGraves | undefined;
   let powerups: Powerups | undefined;
   const barricades = new BarricadeView();
@@ -4092,6 +4095,8 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
         zombieUi.update(null);
         supplyCases?.dispose();
         supplyCases = undefined;
+        objectives?.dispose();
+        objectives = undefined;
         mapUi.setSupplies(ALL_SUPPLIES);
       }
       squadUi.update(null);
@@ -4689,13 +4694,13 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
         zombieUi.update(state, playerId);
         if (state.powers && !powerups) {
           powerups = new Powerups(zombieUi.powerExtras);
-          world.scene.add(powerups.group);
         }
         if (!crossing && state.phase === 'breather' && state.wave === MERCHANT_INTERVAL - 1) void merchantView.prepare();
         showMerchant(state.merchant, state.wave + Number(state.phase === 'breather'));
         if (!supplyCases) {
           supplyCases = new SupplyCases();
-          world.scene.add(supplyCases.group);
+          objectives = new ObjectiveBeacons();
+          world.scene.add(supplyCases.group, objectives.mesh);
         }
         const active = state.joined && state.phase !== 'over' && state.phase !== 'idle';
         const mask = active ? state.squad.searched : ALL_SUPPLIES;
@@ -8395,7 +8400,12 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     // Only the renderer and rotor mixer see the supply flight. It never enters vehicle, target or NPC lists.
     const flight = delivery.update(zombieRoom ? zombieUi.latest?.drop : undefined, estimatedTick, reducedFlash, listener, audio.harborOutput?.bus);
     supplyCases?.project(camera.position, estimatedTick, reducedFlash);
-    powerups?.update(zombieUi.latest, estimatedTick, meNow, input.yaw, reducedFlash);
+    if (objectives) {
+      objectives.begin(camera.position, estimatedTick, reducedFlash);
+      if (zombieRoom && zombieUi.latest) projectObjectives(objectives, zombieUi.latest, estimatedTick, playerId, meNow, remotes);
+      objectives.end();
+    }
+    powerups?.update(zombieUi.latest, estimatedTick, meNow, input.yaw);
     cityEvent.update(zombieRoom && zombieUi.latest?.joined ? zombieUi.latest.event : undefined, estimatedTick);
     const fortified = zombieRoom && forts.begin(zombieUi.latest);
     if (fortified) forts.sound.update(audio.harborOutput?.bus, forts.mask, estimatedTick, listener,
@@ -9162,6 +9172,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     graves?.dispose();
     powerups?.dispose();
     merchantView.dispose();
+    objectives?.dispose();
     supplyCases?.dispose();
     barricadePreview.dispose();
     barricades.dispose();
