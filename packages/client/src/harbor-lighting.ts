@@ -54,7 +54,7 @@ export class HarborLighting {
   private fromFog = 0;
   private fromBanks = FULL_POWER.clone();
 
-  update(city: ZombieCityState | undefined, tick: number, warning?: number, event: ZombieRoundEvent = null, dt = 2): void {
+  update(city: ZombieCityState | undefined, tick: number, warning?: number, event: ZombieRoundEvent = null, dt = 2, cityPowerUntil = 0): void {
     if (this.current?.runId !== city?.runId) {
       this.weather = null;
       this.fade = this.sky = 0;
@@ -85,6 +85,8 @@ export class HarborLighting {
     }
     this.shoulder = warning !== undefined || city.stage === 'grid-failure' || city.stage === 'storm' || city.stage === 'isolation';
     this.sample(city, tick);
+    // Leave the underlying blackout and weather clocks running during a repair.
+    if (tick < cityPowerUntil) this.banks.copy(FULL_POWER);
     // Apply the fight after sampling so the next transition always starts from
     // the actual city clock, even when evacuation begins during the event.
     const active = event === 'fog' || event === 'blood-moon' || event === 'blackout';
@@ -102,7 +104,7 @@ export class HarborLighting {
     } else {
       this.hour = THREE.MathUtils.lerp(this.hour, 22.5, k);
       this.sky = this.weather === 'blackout' ? -k : k;
-      if (this.weather === 'blackout' && k > 0) {
+      if (this.weather === 'blackout' && tick >= cityPowerUntil && k > 0) {
         this.banks.multiplyScalar(1 - k);
         this.shoulder = true;
       }

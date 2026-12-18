@@ -701,9 +701,9 @@ export class Room {
         return this.combat.throwables.fireList().some(f => tick >= f.tick && nearMedicineRoute(f.x, f.z, fireRadius(f, tick)));
       },
       kit: (id) => this.combat.kit(id),
-      arm: (id, weapon, tick) => {
+      arm: (id, weapon, tick, draw = true) => {
         if (!this.combat.give(id, weapon, tick)) return false;
-        this.combat.draw(id, weapon, tick);
+        if (draw) this.combat.draw(id, weapon, tick);
         return true;
       },
       refill: (id, weapon) => this.combat.refill(id, weapon),

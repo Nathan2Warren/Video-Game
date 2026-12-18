@@ -807,6 +807,9 @@ describe('codec', () => {
     const opening = { ...fortified, wave: 6, drop: delivered.drop, care: { ...rescue.care,
       holds: [{ player: 70002, action: 'open' as const, target: 4, endsAt: 400400 }] } };
     expect(decode(encode(opening))).toEqual(opening);
+    const powered = { ...opening, crossing, trail, cityPowerUntil: 410000, blackoutWarningTick: 400800 };
+    expect(decode(encode(powered))).toEqual(powered);
+    expect(encode(powered).byteLength).toBe(encode({ ...opening, crossing, trail }).byteLength + 8);
     expect(() => encode({ ...opening, drop: { ...delivered.drop, opened: true } })).toThrow();
     const open = { ...action, care: 'open' as const, target: 4, generation: 400300 };
     expect(decode(encode(open))).toEqual(open);
@@ -908,6 +911,47 @@ describe('codec', () => {
       expect(() => encode({ ...order, renew, generation: 0 })).toThrow();
       expect(() => encode({ ...order, renew, target: 2 ** 32 })).toThrow();
     }
+  });
+
+  it('carries an optional city event and its claim across waves and breathers', () => {
+    const base = {
+      type: MessageType.ZombieState, revision: 5, phase: 'wave' as const, wave: 7, left: 10, nextAt: 0, kills: 36, joined: true, board: [], scrap: 400,
+      squad: { searched: 0, upgraded: 0, channel: null, runId: 12, purchases: 0, guard: 0, recovery: 0, salvage: 0, injured: false, shelterUsed: false, shelterUntil: 0 },
+      points: 0, myKills: 0, armor: 0, reserve: [], roll: { weapon: -1, at: 0 }, notice: 0, noticeSeq: 0,
+    };
+    const event = { kind: 'power' as const, site: 1, expiresAt: 200500 };
+    const offer = { ...base, event };
+    const claimed = { ...base, phase: 'breather' as const, event: { ...event, claimedBy: 70001 }, cityPowerUntil: 206000 };
+    const bytes = new Uint8Array(encode(claimed));
+    const size = encode(base).byteLength;
+    expect(encode(offer).byteLength).toBe(size + 6);
+    const powered = { ...base, cityPowerUntil: 206000 };
+    expect(encode(powered).byteLength).toBe(size + 4);
+    expect(decode(encode(powered))).toEqual(powered);
+    expect(bytes.length).toBe(size + 14);
+    expect(decode(encode(offer))).toEqual(offer);
+    expect(decode(bytes)).toEqual(claimed);
+    for (const kind of ['cache', 'helicopter', 'convoy'] as const) {
+      const salvage = { ...base, event: { ...event, kind, claimedBy: 70001, salvaged: true } };
+      expect(encode(salvage).byteLength).toBe(size + 10);
+      expect(decode(encode(salvage))).toEqual(salvage);
+    }
+    const unclaimed = new Uint8Array(encode({ ...base, event: { ...event, kind: 'cache' } }));
+    unclaimed[size] = unclaimed[size]! | 128;
+    expect(() => decode(unclaimed)).toThrow(ProtocolError);
+    expect(() => encode({ ...base, event: { ...claimed.event, salvaged: true } })).toThrow();
+    for (let i = size; i < bytes.length; i++) expect(() => decode(bytes.slice(0, i))).toThrow(ProtocolError);
+    for (const [offset, count, value] of [[0, 1, 255], [1, 1, 255], [2, 4, 0], [6, 4, 0], [10, 4, 0]] as const) {
+      const bad = bytes.slice();
+      bad.fill(value, size + offset, size + offset + count);
+      expect(() => decode(bad)).toThrow(ProtocolError);
+    }
+    expect(() => encode({ ...offer, phase: 'over' })).toThrow();
+    expect(() => encode({ ...offer, squad: { ...base.squad, runId: 0 } })).toThrow();
+    expect(() => encode({ ...base, event: { ...event, site: 255 } })).toThrow();
+    expect(() => encode({ ...base, event: { ...event, claimedBy: 0 } })).toThrow();
+    expect(() => encode({ ...base, event: { ...event, expiresAt: -1 } })).toThrow();
+    expect(() => encode({ ...base, cityPowerUntil: 2 ** 32 })).toThrow();
   });
 
   it('round-trips a zombie buy and refuses a buy point that does not exist', () => {

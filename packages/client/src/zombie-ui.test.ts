@@ -1,13 +1,47 @@
 import { careChoices } from './rescue-ui';
 import { LastThree } from './last-three';
-import { DROP_SITES, PLAZA_MEDIC, PHARMACY } from '@game/shared';
+import { CITY_EVENTS, CITY_EVENT_RADIUS, CITY_EVENT_SITES, CITY_SPARE_SCRAP, DROP_SITES, PLAZA_MEDIC, PHARMACY } from '@game/shared';
 import { ZombieCity } from './zombie-city';
 import { describe, expect, it } from 'vitest';
 import { ALL_SUPPLIES, SUPPLY_SITES, MessageType, TICK_HZ, zombieRoundEvent, type ZombieStateMessage } from '@game/shared';
 import { Weapon, weaponBit, ZOMBIE_LOOK, ZOMBIE_SHOP } from '@game/shared';
-import { gunName, infectedGuide, shopPrompt, supplyGuide, supplyNews, zombieHud } from './zombie-ui';
+import { cityEventGuide, gunName, infectedGuide, shopPrompt, supplyGuide, supplyNews, zombieHud } from './zombie-ui';
 
 const state = (over: Partial<ZombieStateMessage> = {}): ZombieStateMessage => ({ type: MessageType.ZombieState, revision: 1, phase: 'idle', wave: 0, left: 0, nextAt: 0, kills: 0, joined: false, board: [], scrap: 120, squad: { searched: 0, upgraded: 0, channel: null, runId: 0, purchases: 0, guard: 0, recovery: 0, salvage: 0, injured: false, shelterUsed: false, shelterUntil: 0 }, points: 0, myKills: 0, armor: 0, reserve: [], roll: { weapon: -1, at: 0 }, notice: 0, noticeSeq: 0, ...over });
+
+describe('Optional city event directions', () => {
+  const site = CITY_EVENT_SITES[0];
+  const event = { kind: 'truck', site: site.id, expiresAt: 90 * TICK_HZ } as const;
+  const offer = state({ phase: 'wave', joined: true, event });
+  const guide = (s: ZombieStateMessage, tick = 0, owned = 0) => cityEventGuide(s, tick, site.x, site.z + 100, 0, 1, owned);
+
+  it('quotes the squad reward and updates heading, range and time even between snapshots', () => {
+    expect(guide(offer, 1)).toEqual({ ...CITY_EVENTS.truck, route: `↑ ${site.name} · 100 m`, timer: '90s' });
+    expect(cityEventGuide({ ...offer, phase: 'breather' }, event.expiresAt - 1, site.x, site.z + 20, Math.PI, 1, 0))
+      .toMatchObject({ route: `↓ ${site.name} · 20 m`, timer: '1s' });
+    expect(cityEventGuide(offer, 0, site.x + CITY_EVENT_RADIUS + 4, site.z, 0, 1, 0)?.route).toContain('Reach on foot');
+    expect(guide(offer, event.expiresAt)).toBeNull();
+    expect(guide({ ...offer, event: { ...event, site: 0 } })).toBeNull();
+    expect(guide({ ...offer, joined: false })).toBeNull();
+    expect(guide({ ...offer, phase: 'over' })).toBeNull();
+  });
+
+  it('previews slot limits and then shows the actual payout regardless of the local loadout', () => {
+    const convoy = { ...event, kind: 'convoy' } as const;
+    const full = weaponBit(Weapon.Smg) | weaponBit(Weapon.Rifle);
+    const s = { ...offer, event: convoy };
+    expect(guide(s)?.reward).toContain('Carbine');
+    expect(guide(s, 0, full)?.reward).toContain(`+${CITY_SPARE_SCRAP}`);
+    expect(guide(s, 0, weaponBit(Weapon.Carbine))?.reward).toContain('scrap');
+    expect(guide({ ...s, roll: { weapon: Weapon.Rifle, at: 10 } }, 0, weaponBit(Weapon.Smg))?.reward).toContain('scrap');
+    const mine = { ...s, event: { ...convoy, claimedBy: 1 } };
+    expect(guide(mine, 0, full)).toMatchObject({ timer: '', route: '✓ You claimed it', reward: CITY_EVENTS.convoy.reward });
+    const squad = { ...s, event: { ...convoy, claimedBy: 2, salvaged: true } };
+    expect(guide(squad)).toMatchObject({ timer: '', route: '✓ Teammate claimed it', reward: expect.stringContaining('scrap') });
+    expect(guide(squad)?.reward).toContain('ammo');
+    expect(guide(squad, event.expiresAt)).toBeNull();
+  });
+});
 
 describe('Zombie Survival overlay', () => {
   it('distinguishes bridges and levels, captioning one live transition even when muted', () => {

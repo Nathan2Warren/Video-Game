@@ -1,4 +1,5 @@
 import { SupplyUpgradeUi } from './supply-upgrade';
+import { CITY_EVENTS, CITY_EVENT_RADIUS, cityEventReward, cityEventSite, cityEventWeapon } from '@game/shared';
 import { canAddWeapon, PRIMARY_LIMIT, primaryCount, ALL_SUPPLIES, SUPPLY_BOOST, SUPPLY_HEAL, SUPPLY_SCRAP, SUPPLY_SITES, supplyBonus, bruteWave, hordeWave, zombieRoundEvent, shopAt, shopOffer, TICK_HZ, WEAPONS, ZOMBIE_NOTICES, ZOMBIE_SHOP, ZombieNotice, type ZombieRoundEvent, type ZombieStateMessage } from '@game/shared';
 import { approachName, nearestInfected, LastThree, type Contact } from './last-three';
 import { WaveClock } from './wave-clock';
@@ -14,6 +15,9 @@ export interface ZombieHud {
 
 const seconds = (ticks: number): number => Math.max(0, Math.ceil(ticks / TICK_HZ));
 const points = (n: number): string => `${n.toLocaleString('en-US')} points`;
+const setText = (el: HTMLElement, text = ''): void => {
+  if (el.textContent !== text) el.textContent = text;
+};
 
 const events: Record<NonNullable<ZombieRoundEvent>, { live: string; end: string }> = {
   'blood-moon': { live: 'Blood Moon · Faster infected · 2× points', end: 'Blood Moon ended' },
@@ -141,6 +145,28 @@ export function bearingArrow(dx: number, dz: number, yaw: number): string {
   return arrows[Math.round(bearing * 4 / Math.PI) & 7]!;
 }
 
+/** The open offer follows the camera. A claim always shows the server's payout, even if our inventory changed. */
+export function cityEventGuide(state: ZombieStateMessage | null, tick: number, x: number, z: number, yaw: number, id: number, owned: number) {
+  if (!state?.joined || (state.phase !== 'wave' && state.phase !== 'breather')) return null;
+  const event = state.event;
+  if (!event || event.expiresAt <= tick) return null;
+  const site = cityEventSite(event.site);
+  if (!site) return null;
+  const { title } = CITY_EVENTS[event.kind];
+  if (event.claimedBy !== undefined) {
+    const route = event.claimedBy === id ? '✓ You claimed it' : '✓ Teammate claimed it';
+    return { title, route, timer: '', reward: cityEventReward(event) };
+  }
+  const dx = site.x - x, dz = site.z - z;
+  const distance = Math.hypot(dx, dz);
+  const route = distance <= CITY_EVENT_RADIUS + 5
+    ? `${site.name} · Reach on foot`
+    : `${bearingArrow(dx, dz, yaw)} ${site.name} · ${Math.round(distance)} m`;
+  const weapon = cityEventWeapon(event.kind);
+  const salvaged = weapon !== undefined && !canAddWeapon(owned, weapon, state.roll.weapon);
+  return { title, route, timer: seconds(event.expiresAt - tick) + 's', reward: cityEventReward(salvaged ? { ...event, salvaged } : event) };
+}
+
 /** Only help with cleanup. Use the same interpolated people as the street, never a stale last-known position. */
 export function infectedGuide(state: ZombieStateMessage | null, peds: readonly Contact[], x: number, z: number, yaw: number, y = 0, caption = false): string {
   if (!state?.joined || state.phase !== 'wave' || state.left < 1) return '';
@@ -233,6 +259,16 @@ const CSS = `
 .zb-upgrade:active{background:#24536c}
 .zb .zb-guide strong{border-left:1px solid #ffffff45;padding-left:6px;color:#f7f7e9;font-size:11px}
 .zb .zb-guide span{font-size:inherit}
+.zb-event:not([hidden]){position:fixed;left:calc(env(safe-area-inset-left) + 12px);top:calc(env(safe-area-inset-top) + 170px);z-index:18;pointer-events:none;display:grid;grid-template-columns:1fr auto;gap:2px 6px;width:214px;padding:7px 10px;background:#101c16e6;border-left:3px solid #ffce80;border-radius:3px 8px 8px 3px;font:600 12px/1.3 system-ui,sans-serif;font-variant-numeric:tabular-nums;color:#f4efe2;text-wrap:balance}
+.zb-event-title,.zb-event-timer{color:#ffda98;font-weight:800}
+.zb-event-route,.zb-event-reward,.zb-event-power{grid-column:1/-1}
+.zb-event-reward{color:#b8e986}
+.zb-event-power{color:#8edaff}
+.zb-event :empty{display:none}
+@media(max-height:429px){.zb-event:not([hidden]){top:calc(env(safe-area-inset-top) + 154px)}}
+@media(max-height:480px),(max-width:760px){.zb-event:not([hidden]){width:192px;padding:4px 6px;gap:1px 4px;font-size:11px}}
+@media(max-width:760px) and (min-height:361px){.zb:not(.zb-compact) + .zb-event:not([hidden]){top:calc(env(safe-area-inset-top) + 224px)}}
+@media(max-width:540px) and (orientation:portrait){.zb-event:not([hidden]){top:calc(env(safe-area-inset-top) + 224px)}}
 @media(max-height:480px),(max-width:540px){.zb .zb-guide{font-size:10px;padding:2px 4px;gap:4px;margin-top:2px;white-space:normal}.zb .zb-guide strong{font-size:10px}}
 .zs{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 84px);transform:translateX(-50%);z-index:28;display:none;flex-direction:column;align-items:center;gap:6px;max-width:calc(100vw - 24px);pointer-events:none;font:600 13px system-ui,sans-serif;color:#f4efe2;text-shadow:0 1px 2px rgba(0,0,0,.6)}
 .zs div{background:rgba(20,28,16,.74);border:1px solid rgba(140,200,90,.6);border-radius:999px;padding:8px 16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
@@ -259,6 +295,14 @@ export class ZombieUi {
   private readonly direction = document.createElement('span');
   private readonly bonus = document.createElement('strong');
   private readonly toast = document.createElement('div');
+  private readonly event = document.createElement('aside');
+  private readonly eventTitle = document.createElement('strong');
+  private readonly eventTimer = document.createElement('span');
+  private readonly eventRoute = document.createElement('span');
+  private readonly eventReward = document.createElement('span');
+  private readonly eventPower = document.createElement('span');
+  private playerId = 0;
+  private owned = 0;
   private state: ZombieStateMessage | null = null;
   private readonly clock = new WaveClock();
   private lastThree = new LastThree();
@@ -304,7 +348,16 @@ export class ZombieUi {
     this.root.append(this.record);
     this.shop.className = 'zs';
     this.toast.className = 'zt';
-    document.body.append(this.root, this.shop, this.toast, this.upgrade.prompt);
+    this.event.className = 'zb-event';
+    this.event.hidden = true;
+    this.event.setAttribute('aria-label', 'Optional city event');
+    this.eventTitle.className = 'zb-event-title';
+    this.eventTimer.className = 'zb-event-timer';
+    this.eventRoute.className = 'zb-event-route';
+    this.eventReward.className = 'zb-event-reward';
+    this.eventPower.className = 'zb-event-power';
+    this.event.append(this.eventTitle, this.eventTimer, this.eventRoute, this.eventReward, this.eventPower);
+    document.body.append(this.root, this.event, this.shop, this.toast, this.upgrade.prompt);
     window.addEventListener('keydown', this.onKey);
   }
 
@@ -320,6 +373,7 @@ export class ZombieUi {
 
   /** Each frame with the local player: where they are, on foot or not, what they carry and hold. */
   shopFrame(x: number, z: number, onFoot: boolean, owned: number, inHand: number): void {
+    this.owned = owned;
     this.offer = shopPrompt(this.state, x, z, onFoot, owned, inHand, this.touch);
     const o = this.offer;
     const key = o ? `${o.title}|${o.label}` : '';
@@ -377,6 +431,7 @@ export class ZombieUi {
   }
 
   update(state: ZombieStateMessage | null, id = 0): void {
+    this.playerId = id;
     this.lastThree.observe(this.state, state);
     if (!state || state.phase === 'idle' || state.phase === 'countdown') this.cause.textContent = '';
     this.patient = state?.care?.patients.some(a => a.id === id) ? id : 0;
@@ -394,6 +449,7 @@ export class ZombieUi {
     const first = this.lastSeq < 0;
     const news = state ? supplyNews(this.state, state) : '';
     this.state = state;
+    if (!this.active || this.downed) this.event.hidden = true;
     if (!state?.joined) this.upgrade.prompt.hidden = true;
     if (this.active && state) {
       const power = supplyBonus(state.squad);
@@ -424,8 +480,24 @@ export class ZombieUi {
     return this.state?.reserve.find((r) => r.weapon === weapon)?.rounds;
   }
 
+  private eventFrame(tick: number, x: number, z: number, yaw: number): void {
+    if (!this.state?.event && !this.state?.cityPowerUntil && this.event.hidden) return;
+    const event = cityEventGuide(this.state, tick, x, z, yaw, this.playerId, this.owned);
+    const power = seconds((this.state?.cityPowerUntil ?? 0) - tick);
+    const visible = this.active && !this.downed && (!!event || power > 0);
+    if (this.event.hidden === visible) this.event.hidden = !visible;
+    if (!visible) return;
+    const powerClaim = event && this.state?.event?.kind === 'power' && this.state.event.claimedBy !== undefined;
+    setText(this.eventPower, power > 0 && !powerClaim ? `City power · ${power}s` : '');
+    setText(this.eventTitle, event?.title);
+    setText(this.eventTimer, event?.timer);
+    setText(this.eventRoute, event?.route);
+    setText(this.eventReward, event?.reward);
+  }
+
   /** Each frame. Rewrites the text only when it changes. */
   frame(tick: number, x: number, z: number, yaw: number, peds: readonly Contact[], target?: typeof SUPPLY_SITES[number], y = 0, bus?: Bus): void {
+    this.eventFrame(tick, x, z, yaw);
     this.clock.update(this.state, tick, bus);
     this.upgrade.frame(this.state?.squad.channel, tick);
     const caption = this.lastThree.update(this.state, tick, peds, { x, y, z, yaw }, bus);
@@ -471,6 +543,7 @@ export class ZombieUi {
     window.removeEventListener('keydown', this.onKey);
     this.upgrade.dispose();
     this.root.remove();
+    this.event.remove();
     this.shop.remove();
     this.toast.remove();
     this.style.remove();
