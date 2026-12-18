@@ -35,6 +35,7 @@ import {
   isHumvee,
   isTank,
   onMine,
+  targetHeight,
   personToWorld,
   throwVehicle,
   tumbleBody,
@@ -300,8 +301,9 @@ export class Charges {
       personToWorld(p.x, p.y, p.z, yaw, c.lx, c.ly, c.lz, c);
       return;
     }
-    const ly = Math.max(CHEST_Y_MIN, Math.min(CHEST_Y_MAX, l.y));
-    Object.assign(c, { hold: ChargeHold.Person, x, y, z, lx: nx * CHEST_OUT, ly, lz: nz * CHEST_OUT, nx, ny: 0, nz, vx: 0, vy: 0, vz: 0, tick, target: p.id });
+    const ly = Math.max(targetHeight(p, CHEST_Y_MIN), Math.min(targetHeight(p, CHEST_Y_MAX), l.y));
+    const out = CHEST_OUT * (p.bodySize?.width ?? 1);
+    Object.assign(c, { hold: ChargeHold.Person, x, y, z, lx: nx * out, ly, lz: nz * out, nx, ny: 0, nz, vx: 0, vy: 0, vz: 0, tick, target: p.id });
     personToWorld(p.x, p.y, p.z, yaw, c.lx, c.ly, c.lz, c);
   }
 
@@ -391,7 +393,7 @@ export function launch(v: VehicleState, mx: number, mz: number): void {
  * a person's upright body (feet to head), or null. Tested on the ground plane, then against the body's height.
  */
 function segmentMeetsBody(from: { x: number; y: number; z: number }, dx: number, dy: number, dz: number, length: number, p: ChargePerson): number | null {
-  const radius = p.dog ? DOG_C4_RADIUS : C4_PERSON_RADIUS;
+  const radius = p.dog ? DOG_C4_RADIUS : C4_PERSON_RADIUS * (p.bodySize?.width ?? 1);
   const h2 = dx * dx + dz * dz;
   const ox = p.x - from.x;
   const oz = p.z - from.z;
@@ -401,6 +403,6 @@ function segmentMeetsBody(from: { x: number; y: number; z: number }, dx: number,
   const cz = from.z + dz * t - p.z;
   if (cx * cx + cz * cz > radius * radius) return null;
   const y = from.y + dy * t;
-  if (y < p.y - 0.1 || y > p.y + (p.dog ? DOG_C4_TOP : 1.85)) return null;
+  if (y < p.y - 0.1 || y > p.y + (p.dog ? DOG_C4_TOP : targetHeight(p, 1.85))) return null;
   return t;
 }

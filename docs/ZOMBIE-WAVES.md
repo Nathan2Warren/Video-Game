@@ -24,6 +24,7 @@ The break between waves lasts ten seconds. A clock ticks at 3, 2 and 1 before th
 
 **Esc → Quick access → Infected field guide** opens all 18 profiles during Survival and Last Crossing. The room keeps running. Escape or Close returns to settings.
 
+- The Brute and Siege Brute stand twice as tall as a walker and have 30 times its base health. The wave 5 Brute has 3,000 HP. Aim high for headshots.
 - The Reeler pulls without dealing damage. A later bite can still hurt.
 - The Vault crouches for 0.6 seconds, then jumps toward the spot it lined up. Sidestep before it lands to avoid the pin.
 - Look for the Boomer’s huge belly and amber sacs. Its death blast deals up to 30 damage within four metres, with cover and armour protection. If any living survivor is within four metres when it dies, five additional runners join the queue once, even through cover. These extras count toward the remaining enemies and kills. Only scheduled infected advance city objectives.

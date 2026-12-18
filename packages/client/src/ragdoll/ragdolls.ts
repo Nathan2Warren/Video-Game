@@ -1141,7 +1141,7 @@ export class Ragdolls {
     for (const p of this.people.values()) {
       if (p.alive || !p.limp || !p.rig) continue;
       const pelvis = p.limp.poses[0]!.p;
-      if (segmentPointDistance(a, b, pelvis) > 1.6) continue;
+      if (segmentPointDistance(a, b, pelvis) > 1.6 * Math.max(1, p.rig.model.scale.y)) continue;
       const k = p.rig.model.getWorldScale(tmp.s).x;
       for (const part of p.rig.parts) {
         if (p.torn.some((t) => t.part === part.def.name || p.rig!.isBelow(part.index, t.part))) continue;

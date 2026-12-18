@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { HORDE_CAP, ZOMBIE_BRUTE_LOOK, ZOMBIE_LOOK, ZOMBIE_SPAWN_FAR, type InfectedRole, type PedSnapshot } from '@game/shared';
+import { BRUTE_SIZE } from './infected';
 import type { InfectedFit } from './infected-outfits';
 
 const SHIRTS = [0x514341, 0x574439, 0x363e45, 0x606156, 0x57474b, 0x3b4540];
@@ -133,11 +134,12 @@ export class DistantInfected {
     const swing = Math.sin(stride) * moving;
     const sway = Math.sin(phase) * 0.035 + swing * 0.04;
     const lean = windup ? 0.3 : p.running ? 0.2 : 0.12;
-    const size = brute ? 1.24 : 0.96 + (p.id % 9) * 0.01;
-    const width = brute ? 1.65 : 0.93 + (p.look % 6) * 0.034;
-    const lift = low ? 0.31 : moving * 0.035 * Math.abs(Math.sin(stride));
+    const size = brute ? BRUTE_SIZE.y : 0.96 + (p.id % 9) * 0.01;
+    const width = brute ? BRUTE_SIZE.x : 0.93 + (p.look % 6) * 0.034;
+    const depth = brute ? BRUTE_SIZE.z : size;
+    const lift = low ? (brute ? 0.31 * depth : 0.31) : moving * 0.035 * Math.abs(Math.sin(stride));
     this.turn.setFromEuler(this.tilt.set(low ? -Math.PI / 2 : 0, p.yaw, low ? 0 : sway, 'YXZ'));
-    this.body.compose(this.position.set(p.x, p.y + lift, p.z), this.turn, this.scale.set(width, size, size));
+    this.body.compose(this.position.set(p.x, p.y + lift, p.z), this.turn, this.scale.set(width, size, depth));
     // Rotate a prone body around its centre so it remains over the network position.
     if (low) this.body.multiply(this.local.makeTranslation(0, -0.86, 0));
     const shirt = SHIRTS[p.look % SHIRTS.length]!;

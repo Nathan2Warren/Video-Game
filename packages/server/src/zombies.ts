@@ -28,6 +28,7 @@ import {
   PRONE_HEAD,
   PRONE_HEAD_Y,
   severs,
+  targetHeight,
   zonePoint,
   isDead,
   MessageType,
@@ -45,6 +46,8 @@ import {
   type InfectedStateMessage,
   type InputCommand,
   ZOMBIE_BRUTE_BODY,
+  ZOMBIE_BRUTE_HEALTH,
+  ZOMBIE_BRUTE_SIZE,
   ZOMBIE_STOMP_RADIUS,
   ZOMBIE_STOMP_TICKS,
   ZOMBIE_CRAWL_BELOW,
@@ -216,6 +219,7 @@ export interface Zombie {
   crawling: boolean;
   /** Prone (stance.ts) once crawling: it's hit as a body lying along its facing. */
   stance?: number;
+  bodySize?: Target['bodySize'];
   maxHealth: number;
   /** Tick it gets up from a knock, 0 when on its feet. */
   downUntil: number;
@@ -282,7 +286,7 @@ const STOMP_TRIGGER = 2.8;
 const STOMP_RECOVERY = Math.round(2.5 * TICK_HZ);
 const TURN_RATE = 6;
 /** The farthest a prone head can touch a survivor's legs when facing them. */
-const CRAWL_REACH = PRONE_HEAD + HEAD_RADIUS + PLAYER_RADIUS;
+const crawlReach = (size: number): number => (PRONE_HEAD + HEAD_RADIUS) * size + PLAYER_RADIUS;
 const ALLY_SENSE_TICKS = 6;
 const ALLY_WALK_SPEED = 1.5;
 const ALLY_RUN_SPEED = 4.5;
@@ -311,14 +315,15 @@ function turnToward(z: Zombie, yaw: number): void {
 
 /** Test the prone head against the target at ankle height after this tick's step and turn. */
 function crawlerTouches(z: Zombie, target: Prey): boolean {
-  const dx = z.x - Math.sin(z.yaw) * PRONE_HEAD - target.x;
-  const dz = z.z - Math.cos(z.yaw) * PRONE_HEAD - target.z;
-  return dx * dx + dz * dz + (z.y - target.y) ** 2 <= (HEAD_RADIUS + PLAYER_RADIUS) ** 2;
+  const size = z.bodySize?.height ?? 1;
+  const dx = z.x - Math.sin(z.yaw) * PRONE_HEAD * size - target.x;
+  const dz = z.z - Math.cos(z.yaw) * PRONE_HEAD * size - target.z;
+  return dx * dx + dz * dz + (z.y - target.y) ** 2 <= (HEAD_RADIUS * size + PLAYER_RADIUS) ** 2;
 }
 
 /** Spawning and critical hits must apply the same wave multiplier to each kind. */
 function baseHealth(runner: boolean, brute = false): number {
-  if (brute) return 6 * ZOMBIE_WALKER_HEALTH;
+  if (brute) return ZOMBIE_BRUTE_HEALTH;
   return runner ? ZOMBIE_RUNNER_HEALTH : ZOMBIE_WALKER_HEALTH;
 }
 
@@ -539,7 +544,7 @@ export class Zombies {
     for (const zb of this.living) {
       if (zb.health <= 0) continue;
       const d = Math.hypot(zb.x - x, zb.z - z);
-      if (d < bd && this.clear(x, y + EYE, z, zb.x, zb.y + CHEST, zb.z)) {
+      if (d < bd && this.clear(x, y + EYE, z, zb.x, zb.y + targetHeight(zb, CHEST), zb.z)) {
         best = zb;
         bd = d;
       }
@@ -1452,6 +1457,7 @@ export class Zombies {
     const runner = reinforcement || (strain === 'ordinary' && (this.waves.event === 'stampede' || this.rng.next() < runnerShare(this.waves.wave)));
     const health = Math.round(baseHealth(runner, brute) * infectedHealth(strain) * zombieHealthScale(this.waves.wave));
     const z: Zombie = { scheduled: !reinforcement, strain, lure: 0, lureUntil: 0, id, x: node.x, y: this.sim.physics.roadAt(node.x, node.z), z: node.z, yaw: this.rng.next() * Math.PI * 2, health, runner, maxHealth: health, crawling: strain === 'mire', nextBite: 0, biteAt: 0, downUntil: 0, diedAt: 0, wore: -1, body: brute ? ZOMBIE_BRUTE_BODY : id % PED_LOOKS };
+    if (brute) z.bodySize = ZOMBIE_BRUTE_SIZE;
     if (z.crawling) z.stance = 2;
     this.special.spawn(z, tick);
     this.zombies.set(id, z);
@@ -1525,7 +1531,7 @@ export class Zombies {
       p.x = z.x;
       p.y = z.y;
       p.z = z.z;
-      p.radius = z.strain === 'boomer' ? 0.6 : z.strain === 'brute' ? 0.54 : 0.38;
+      p.radius = z.strain === 'boomer' ? 0.6 : 0.38 * (z.bodySize?.width ?? 1);
       p.fixed = this.piles.held.has(z) || !!z.downUntil || (z.strain !== 'ordinary' && this.special.committed(z.id));
     }
     // Follow-up passes handle neighbours displaced by the first. Scratch storage covers the largest supported horde.
@@ -1694,8 +1700,9 @@ export class Zombies {
     const dx = tx - z.x;
     const dz = tz - z.z;
     const len = Math.hypot(dx, dz);
-    const reach = z.crawling ? CRAWL_REACH : ZOMBIE_REACH;
-    const height = z.crawling ? PRONE_HEAD_Y : CHEST;
+    const size = z.bodySize?.height ?? 1;
+    const reach = z.crawling ? crawlReach(size) : ZOMBIE_REACH;
+    const height = z.crawling ? PRONE_HEAD_Y * size : CHEST;
     if ((aim !== target || best > reach * 0.8) && len > 1e-6) {
       const step = Math.min(len, speed * paceScale * TICK_DT);
       const oldX = z.x, oldZ = z.z;
@@ -1829,7 +1836,7 @@ export class Zombies {
           this.host.shot(shot);
         } else {
           // A miss goes past the shoulder, across the line of fire.
-          const to: [number, number, number] = [target.x + (dz / (d || 1)) * miss * side, target.y + CHEST, target.z - (dx / (d || 1)) * miss * side];
+          const to: [number, number, number] = [target.x + (dz / (d || 1)) * miss * side, target.y + targetHeight(target, CHEST), target.z - (dx / (d || 1)) * miss * side];
           this.host.shot({ shooter: a.id, from, to, target: 0, head: false });
         }
       }
@@ -1929,7 +1936,7 @@ export class Zombies {
     near.sort((p, q) => p.d - q.d || p.z.id - q.z.id);
     for (let i = 0; i < Math.min(3, near.length); i++) {
       const z = near[i]!.z;
-      if (this.clear(a.x, a.y + EYE, a.z, z.x, z.y + CHEST, z.z)) return z.id;
+      if (this.clear(a.x, a.y + EYE, a.z, z.x, z.y + targetHeight(z, CHEST), z.z)) return z.id;
     }
     return 0;
   }
