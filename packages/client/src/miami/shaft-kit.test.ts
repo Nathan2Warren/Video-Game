@@ -4,9 +4,11 @@ import { describe, expect, it } from 'vitest';
 import { createRng } from '@game/shared';
 import { decodeBlockout, prismRings } from '@game/shared/miami-blockout-code';
 import { MIAMI_BLOCKOUT_DATA } from '@game/shared/miami-blockout';
+import { HERO_DISTRICTS } from '@game/shared/miami-hero-records';
 import { edgeFrames, shaftProvenance, SHAFT_MULLION_M, SHAFT_PROV_FIELDS, SHAFT_SLAB_MIN_M, TOWER_TYPE_IDS, type ShaftSkin, type TowerEntry, type TowerShaft, type TowerUseName } from '@game/shared/miami-towers';
 import { activityFor, packUse, TOWER_TYPES, TowerUse, type TowerPiece } from '../skyline-towers';
 import { PodiumBuilder } from './podium-kit';
+import { iconSkin } from './icon-brickell';
 import { DetailKind, fitPitch, packColour, RAIL_M, SHAFT_USE, ShaftBuilder, ShaftDetailBuilder, shaftPrisms, ShaftStyle, slabLevels, type ShaftDetailStats, type ShaftPrism, type ShaftSkinPart } from './shaft-kit';
 
 /** The towers as they ship: the tower tables' source (tests may read it; game code reads the built tables by id). */
@@ -480,7 +482,7 @@ describe("the tower kit's shaft skins (MI8, #1385)", () => {
     }
   });
 
-  it('lights windows by who uses the tower and ignores unverified colour flags (AC5)', () => {
+  it('lights windows by who uses the tower and ignores unverified colour flags (AC5)', async () => {
     // look3.y is the use and tonight's activity, as the far skyline packs them: nothing else of the night is in a skin.
     const seedOf = (s: TowerShaft) => wallVertices(built(s, undefined, 'bk-w1:0').part)[0]!.look3[1]!;
     for (const use of ['office', 'residential', 'hotel'] as const) {
@@ -510,16 +512,27 @@ describe("the tower kit's shaft skins (MI8, #1385)", () => {
     for (const a of [...acts.residential, ...acts.hotel]) expect(a).toBeLessThanOrEqual(0.5);
     // A landmark's night notes and generic light flags leave any explicitly modelled trim intact and change nothing the
     // skin builder makes. Every landmark the kit skins is built with and without them: the same arrays to the byte.
-    const noted = LANDMARKS.filter((l) => l.buildingId && l.nightNotes && MIAMI_TOWERS.some((e) => e.id === l.buildingId && e.shafts));
+    // The three Icon shafts still use the same builder through their district's facade records.
+    const brickell = (await HERO_DISTRICTS.find(h => h.id === 'brickell')!.load()).filter(h => h.record.key.startsWith('icon-brickell-'));
+    const noted = LANDMARKS.filter((l) => l.buildingId && l.nightNotes &&
+      (MIAMI_TOWERS.some((e) => e.id === l.buildingId && e.shafts) || brickell.some(h => h.record.buildingId === l.buildingId)));
     expect(noted.length).toBeGreaterThan(20);
     expect(noted.some((l) => l.key === 'miami-tower' || l.key === 'freedom-tower')).toBe(true);
     for (const l of noted) {
-      const e = MIAMI_TOWERS.find((x) => x.id === l.buildingId)!;
-      const b = index.get(e.id)!;
       const [plain, programmed] = [new ShaftBuilder(), new ShaftBuilder()];
-      plain.add(d, b, { ...e, night: 'windows' }, 0);
-      const stray = { ...e, night: { notes: l.nightNotes, program: 'colour-wash', colours: ['#ff00aa', '#00ffee'] }, crown: { ...e.crown, lit: true } };
-      programmed.add(d, b, stray as unknown as TowerEntry, 0);
+      const night = { notes: l.nightNotes, program: 'colour-wash', colours: ['#ff00aa', '#00ffee'] };
+      const hero = brickell.find(h => h.record.buildingId === l.buildingId);
+      if (hero) {
+        const stray = { ...hero.record, night, crown: { lit: true } };
+        iconSkin(hero, 0, plain, new ShaftDetailBuilder());
+        iconSkin({ ...hero, record: stray }, 0, programmed, new ShaftDetailBuilder());
+      } else {
+        const e = MIAMI_TOWERS.find((x) => x.id === l.buildingId)!;
+        const b = index.get(e.id)!;
+        plain.add(d, b, { ...e, night: 'windows' }, 0);
+        const stray = { ...e, night, crown: { ...e.crown, lit: true } };
+        programmed.add(d, b, stray as unknown as TowerEntry, 0);
+      }
       const [p, q] = [plain.finish()!, programmed.finish()!];
       for (const k of ['position', 'normal', 'uv', 'color', 'look', 'look2', 'look3'] as const) expect(q[k], `${l.key} ${k}`).toEqual(p[k]);
       // Seven attributes even with the optional programme marker in the face seed.

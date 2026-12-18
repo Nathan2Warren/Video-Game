@@ -84,4 +84,9 @@ export const MIAMI_FACADE_HEROES: readonly MiamiHero[] = [
   { key: 'marlin', buildingId: 'sb-w255402268', place: 'marlon' },
   { key: 'deco-welcome-center', buildingId: 'sb-w380875536', place: 'deco-welcome' },
   { key: 'southeast-financial-center', buildingId: 'dt-w398246359', place: 'southeast-financial' },
+  { key: 'icon-brickell-north-tower', buildingId: 'bk-w296968438' },
+  { key: 'icon-brickell-south-tower', buildingId: 'bk-w296968436' },
+  { key: 'icon-brickell-viceroy', buildingId: 'bk-w296968437' },
+  { key: 'icon-brickell-annex', buildingId: 'bk-w300220078' },
+  { key: 'icon-brickell-pavilion', buildingId: 'bk-w436125027' },
 ];

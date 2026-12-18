@@ -220,7 +220,7 @@ export const PLACES: readonly PlaceSpec[] = [
   // Brickell Avenue's east sidewalk (the mapped footway, 9 m past the northbound carriageway's centre line), 16 m
   // from the hotel's front and facing the drop-off.
   { id: 'four-seasons', name: "Miami: Four Seasons' porte-cochère on Brickell Avenue", ...mi(-6059.2, 1794.5), look: mi(-6045, 1806) },
-  { id: 'icon-brickell', name: "Miami: Icon Brickell's shared podium and entrance court", ...mi(-5741, 628), look: mi(-5738, 666) },
+  { id: 'icon-brickell', name: 'Miami: Idol Brickell from the river', ...mi(-5809.6, 593), look: mi(-5691, 686), pitch: 0.44 },
   // Biscayne Boulevard's west sidewalk (OSM w1060301532), facing north under the I-395 approach to the MacArthur.
   { id: 'i-395', name: 'Miami: I-395 over Biscayne Boulevard', ...mi(-5765.4, -1176.25), look: mi(-5756.4, -1206) },
   // Flagler Street, facing the south portico and its central flight.

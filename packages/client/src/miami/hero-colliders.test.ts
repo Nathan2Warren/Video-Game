@@ -122,8 +122,10 @@ async function compare(r: FacadeShape, fp: HeroFootprint, drop: readonly HeroSol
   // there would start inside it and meet whatever the kit tucks into it: over one, both are cast from just over its top
   // (under anything wider above it, like the piers' upper pylon), so the pier itself is what they compare.
   const tall = solids.filter((s) => s.kind === 'pylon' && s.y0 < LOW_RAY && s.y1 > LOW_RAY).map((s) => ({ ring: s.rings[0]!, top: s.y1 }));
-  for (let x = Math.min(...xs) - pad + STEP / 2; x < Math.max(...xs) + pad; x += STEP)
-    for (let z = Math.min(...zs) - pad + STEP / 2; z < Math.max(...zs) + pad; z += STEP) {
+  // Keep the minimum ray count even on small sites such as Brickell Point's 20 m² pavilion.
+  const step = Math.max(...xs) - Math.min(...xs) < 8 ? STEP / 2 : STEP;
+  for (let x = Math.min(...xs) - pad + step / 2; x < Math.max(...xs) + pad; x += step)
+    for (let z = Math.min(...zs) - pad + step / 2; z < Math.max(...zs) + pad; z += step) {
       if (thin.some((f) => f(x, z))) continue;
       // Within 0.3 m of the footprint's outline the wall's reveals, sills and plinth are finer than the grid.
       if (ring.some((p, i) => segDist(x, z, ...p, ...ring[(i + 1) % ring.length]!) < 0.3)) continue;
@@ -150,7 +152,7 @@ const footprints = new Map([...(await loadHeroFootprints(records.map((r) => r.bu
 
 describe("Miami's hero colliders match what is drawn (issue #1573)", () => {
   for (const r of records) {
-    it(`${r.key}: a 0.5 m grid of rays over its footprint and site meets the collider where it meets the drawn hotel`, async () => {
+    it(`${r.key}: a grid of rays at most 0.5 m apart over its footprint and site meets the collider where it meets the drawn hotel`, async () => {
       const fp = footprints.get(r.buildingId)!;
       const c = await compare(r, fp);
       expect(c.inside).toBeGreaterThan(200);

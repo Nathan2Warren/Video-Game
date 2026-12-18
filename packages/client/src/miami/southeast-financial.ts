@@ -5,6 +5,7 @@ import { HERO_DISTRICTS, type HeroEntry } from '@game/shared/miami-hero-records'
 import { faceFrames, insetLayoutRing, outlineArea, placeFacade, placeFootprint, recordRoofM, volumeRoofM } from '@game/shared/miami-heroes';
 import type { TowerShaft } from '@game/shared/miami-towers';
 import type { District } from './district';
+import { iconBrickell } from './icon-brickell';
 import { HeroDistricts } from './hero-districts';
 import { ShaftBuilder, type ShaftPrism } from './shaft-kit';
 import { DETAIL_RANGE, shaftSkinGeometry, shaftSkinMaterial } from './shaft-view';
@@ -70,8 +71,9 @@ export function fiscalCenter(d: District): void {
   if (!ctx) return;
   const field = d.options.field;
   const ground = (x: number, z: number) => field ? miamiGroundY(x, z, field) : 0;
-  const sources = HERO_DISTRICTS.filter(s => s.id === 'downtown');
+  const sources = HERO_DISTRICTS.filter(s => s.id === 'downtown' || s.id === 'brickell');
   d.heroes = new HeroDistricts(ctx, sources, work => d.track(work), undefined, ground, (group, entries) => {
+    iconBrickell(group, entries, ctx, ground);
     const entry = entries.find(e => e.record.buildingId === ID);
     if (!entry) return;
     const base = Math.min(...placeFootprint(entry.footprint).outline.map(([x, z]) => ground(x, z)));
