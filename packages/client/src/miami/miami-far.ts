@@ -51,6 +51,7 @@ class Part {
   readonly col: number[] = [];
   readonly ao: number[] = [];
   readonly idx: number[] = [];
+  readonly starts = new Map<number, number>();
   get vertices(): number {
     return this.pos.length / 3;
   }
@@ -107,6 +108,9 @@ export class MiamiFar {
   private readonly night = uniform(0);
   private readonly haze = uniform(HAZE_DAY_COLOR.clone());
   private readonly tiles: { mesh: THREE.Mesh; sphere: THREE.Sphere }[] = [];
+  // Original box index ranges, including prisms straddling two proxy squares.
+  private readonly boxes = new Map<number, { index: THREE.BufferAttribute; start: number; end: number; saved?: THREE.TypedArray }[]>();
+  private readonly replaced = new Set<number>();
   private readonly frustum = new THREE.Frustum();
   private readonly matrix = new THREE.Matrix4();
   /** The build, while it runs (step). */
@@ -165,9 +169,12 @@ export class MiamiFar {
   private *build(d: MiamiBlockout, lands: readonly Land[], field: MiamiGroundField | null): Generator<void, void> {
     const m = this.material;
     const parts = new Map<string, Part>();
+    let building = -1;
     const at = (x: number, z: number) => {
       const key = `${squareIndex(x, PROXY_TILES)},${squareIndex(z, PROXY_TILES)}`;
-      return parts.get(key) ?? parts.set(key, new Part()).get(key)!;
+      const part = parts.get(key) ?? parts.set(key, new Part()).get(key)!;
+      if (building >= 0 && !part.starts.has(building)) part.starts.set(building, part.idx.length);
+      return part;
     };
     const up = [0, 1, 0] as const;
     // On Miami's ground heights (world/miami/ground.ts): far off, each piece's corners on them (a few metres off a curve is lost in the haze).
@@ -211,6 +218,7 @@ export class MiamiFar {
     const roof = new THREE.Color();
     for (let b = 0; b < d.ids.length; b++) {
       if (b && b % BUILDINGS_A_STEP === 0) yield;
+      building = b;
       let tallest = 0;
       for (let p = d.buildingPrism[b]!; p < d.buildingPrism[b + 1]!; p++) tallest = Math.max(tallest, d.prismTop[p]!);
       const muses = d.ids[b] === MUSES_ID;
@@ -343,6 +351,13 @@ export class MiamiFar {
       g.setAttribute('ao', new THREE.Float32BufferAttribute(part.ao, 1));
       yield;
       g.setIndex(part.idx);
+      let end = part.idx.length;
+      for (const [b, start] of [...part.starts].reverse()) {
+        const runs = this.boxes.get(b) ?? this.boxes.set(b, []).get(b)!;
+        runs.push({ index: g.index!, start, end });
+        if (this.replaced.has(b)) this.replaceTower(b, true);
+        end = start;
+      }
       yield;
       g.computeBoundingSphere();
       const mesh = new THREE.Mesh(g, m);
@@ -375,6 +390,23 @@ export class MiamiFar {
     this.counts.drawn = drawn;
   }
 
+  /** Swap the old box for the district's exact prism, even during an incremental far build. */
+  replaceTower(b: number, replace: boolean) {
+    if (replace) this.replaced.add(b);
+    else this.replaced.delete(b);
+    for (const run of this.boxes.get(b) ?? []) {
+      const live = run.index.array;
+      if (replace && !run.saved) {
+        run.saved = live.slice(run.start, run.end);
+        live.fill(0, run.start, run.end);
+      } else if (!replace && run.saved) {
+        live.set(run.saved, run.start);
+        delete run.saved;
+      } else continue;
+      run.index.needsUpdate = true;
+    }
+  }
+
   setNight(night: number): void {
     this.night.value = night;
     this.haze.value.copy(HAZE_DAY_COLOR).lerp(HAZE_NIGHT_COLOR, night);
@@ -384,6 +416,9 @@ export class MiamiFar {
     this.group.removeFromParent();
     for (const { mesh } of this.tiles) mesh.geometry.dispose();
     this.tiles.length = 0;
+    this.boxes.clear();
+    this.replaced.clear();
+    this.job = null;
     this.material.dispose();
   }
 }
