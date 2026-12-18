@@ -80,7 +80,7 @@ try {
           }
         }
       });
-      const url = `${client}/?at=${at}&quality=${quality}&time=22&webgl&server=${encodeURIComponent(server)}`;
+      const url = `${client}/?at=${at}${at === 'tower-kit' ? '&crownRow' : ''}&quality=${quality}&time=22&webgl&server=${encodeURIComponent(server)}`;
       console.log(url);
       await page.goto(url, { timeout: 300000 });
       await page.waitForFunction(() => window.__game?.snapshots > 2, null, { timeout: 300000 });
