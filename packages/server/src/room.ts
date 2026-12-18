@@ -72,6 +72,7 @@ import {
   type MarineSnapshot,
   type CashDrop,
   type Treasure,
+  MAX_PEDS_PER_SNAPSHOT,
   type PedSnapshot,
   type PlayerSnapshot,
   type VehicleSnapshot,
@@ -1937,6 +1938,23 @@ export class Room {
   snapshotPeds(): PedSnapshot[] {
     if (this.arena) return [];
     return [...this.peds.snapshot(), ...this.police.snapshot(), ...this.zombies.snapshot()];
+  }
+
+  /** A fast clear can leave an entire wave of bodies alongside the next wave for six seconds.
+   * Bound the wire copy only. Evacuation checks still need the complete population. */
+  networkPeds(): PedSnapshot[] {
+    const people = this.snapshotPeds();
+    if (this.mode !== 'zombies' || people.length <= MAX_PEDS_PER_SNAPSHOT) return people;
+    const { zombies, allies, crossing } = this.zombies;
+    const priority = (p: PedSnapshot) => {
+      const actor = zombies.get(p.id) ?? allies.get(p.id);
+      if (p.health <= 0) return actor?.diedAt ?? 0;
+      // Keep live threats, allies and the escort ahead of bystanders, then the newest bodies.
+      return this.tick + (actor || crossing?.escort.actor.id === p.id ? 2 : 1);
+    };
+    people.sort((a, b) => priority(b) - priority(a));
+    people.length = MAX_PEDS_PER_SNAPSHOT;
+    return people;
   }
 
   /** Sea life near a player (or near the spawn for a player not yet placed). */
