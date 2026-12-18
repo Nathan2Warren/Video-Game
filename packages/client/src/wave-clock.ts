@@ -10,7 +10,7 @@ function clockTick({ ctx, dry }: Bus): void {
     const t = i / rate;
     const strike = Math.sin(2 * Math.PI * 2640 * t) + 0.6 * Math.sin(2 * Math.PI * 4270 * t);
     const stop = Math.max(0, t - 0.009);
-    samples[i] = 0.19 * strike * Math.exp(-460 * t) + 0.13 * Math.sin(2 * Math.PI * 1160 * stop) * Math.exp(-180 * stop);
+    samples[i] = 0.38 * strike * Math.exp(-460 * t) + 0.26 * Math.sin(2 * Math.PI * 1160 * stop) * Math.exp(-180 * stop);
   }
   const source = ctx.createBufferSource();
   source.buffer = buffer;
