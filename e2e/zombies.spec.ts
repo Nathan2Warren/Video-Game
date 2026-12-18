@@ -681,6 +681,10 @@ test('the traveling merchant shares stock and requires a confirmed squad spend o
       await steadyFrames(desk);
       await desk.screenshot({ path: capture + '/van.jpg', quality: 92 });
     }
+    // Even beside the van, B reaches the squad shop and F3 reaches the merchant.
+    await desk.keyboard.press('b');
+    await expect(desk.getByRole('dialog', { name: 'Squad shop' })).toBeVisible();
+    await desk.keyboard.press('b');
     await desk.keyboard.press('F3');
     await phone.locator('.zm-beacon').tap();
     const shop = (page: Page) => page.getByRole('dialog', { name: 'Armored merchant' });
@@ -767,7 +771,7 @@ test('both survivors see the perk before pickup and G passes the exact rare maga
   }
 });
 
-test('a touch survivor and keyboard teammate share a drag, an interrupted revive, portable antidotes and pharmacy fallback', async ({ browser, baseURL }) => {
+test('a touch survivor and keyboard teammate share a drag and an interrupted revive after a bite', async ({ browser, baseURL }) => {
   test.setTimeout(240_000);
   const capture = process.env.HARBOR_RESCUE_CAPTURE;
   const { helper, patient, peers, errors, room, close } = await survivorPair(browser, baseURL, capture);
@@ -793,7 +797,7 @@ test('a touch survivor and keyboard teammate share a drag, an interrupted revive
     const care = (page: Page) => game(page, g => g.zombies.state?.care);
     const deadline = room.zombies.care.patients.get(victim)!.bleedAt;
     for (const page of peers) await expect.poll(() => care(page)).toMatchObject({
-      infection: page === patient ? 15 : 0, patients: [{ id: victim, bleedAt: deadline }],
+      patients: [{ id: victim, bleedAt: deadline }],
     });
     const prompt = helper.locator('.care-buttons button').first();
     await expect(prompt).toContainText('Revive');
@@ -843,51 +847,21 @@ test('a touch survivor and keyboard teammate share a drag, an interrupted revive
       await expect.poll(() => room.tick, { intervals: [80] }).toBeGreaterThanOrEqual(endsAt - 2 * TICK_HZ);
       await helper.screenshot({ path: capture + '/rescue.jpg', quality: 89 });
     }
-    await expect.poll(() => game(patient, g => g.zombies.state)).toMatchObject({ joined: true, care: { patients: [], infection: 15 } });
-    await expect(patient.locator('.care-infection')).toBeVisible();
-    await expect(patient.locator('.care-hud')).toContainText('INFECTED 15%');
-    await expect(helper.locator('.care-infection')).toBeHidden();
+    for (const page of peers) {
+      await expect.poll(() => game(page, g => {
+        const s = g.zombies.state;
+        return s?.joined && !s.care?.patients.length && !s.care?.holds.length;
+      })).toBe(true);
+      await expect(page.locator('.care-infection')).toHaveCount(0);
+      await expect(page.locator('.care-hud')).not.toContainText(/INFECTED|antidote/i);
+      await expect(page.locator('.care-buttons')).toBeHidden();
+    }
     await game(helper, g => g.press('KeyE', false));
     await expect.poll(() => game(patient, g => g.zombies.watching)).toBe(0);
+    if (capture) await patient.screenshot({ path: capture + '/revived-touch.jpg', quality: 89 });
     expect(room.state(victim)!.health).toBe(35);
     expect(room.tallyOf(victim).deaths).toBe(0);
     expect(room.zombies.stateFor(rescuer).left).toBe(0);
-    // Extend just this break to test both inputs and the independent cabinet allowance.
-    waves.nextAt += 90 * TICK_HZ;
-    await expect(patient.locator('.care-hud')).toContainText('Stable until 50%');
-    // Let the helper sample the released revive key before starting the next hold.
-    await steadyFrames(helper);
-    await expect(prompt).toBeVisible();
-    await expect(prompt).toContainText('F9');
-    await helper.keyboard.down('F9');
-    await expect.poll(() => care(helper)).toMatchObject({ used: true, holds: [] });
-    await helper.keyboard.up('F9');
-    await expect.poll(async () => (await care(patient))?.infection ?? 0).toBe(0);
-    room.zombies.care.bite(victim, room.tick);
-    // The hidden button can still contain its previous label until the new bite arrives.
-    await expect.poll(async () => (await care(patient))?.infection ?? 0).toBeGreaterThan(0);
-    await expect(touch).toBeVisible();
-    await expect(touch).toContainText('Inject');
-    const pocket = (await touch.boundingBox())!;
-    await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: pocket.x + pocket.width / 2, y: pocket.y + pocket.height / 2 }] });
-    await expect.poll(() => care(patient)).toMatchObject({ used: true, infection: 0, holds: [] });
-    await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-    room.zombies.care.bite(victim, room.tick);
-    const pharmacy = room.sim.destruction.buildings.find(b => b.id === 'deco-e1')!;
-    room.sim.breakChunks(Array.from({ length: pharmacy.count }, (_, i) => pharmacy.first + i));
-    put(victim, 20.25, -209.05, Math.PI * 0.75);
-    await setYaw(patient, Math.PI);
-    await expect.poll(async () => (await care(patient))?.backup).toBe(true);
-    await expect(touch).toBeVisible();
-    await expect(touch).toContainText('Treat');
-    if (capture) await expect(patient.locator('.care-hud')).not.toContainText('Bite protection');
-    if (capture) await patient.screenshot({ path: capture + '/medicine-touch.jpg', quality: 89 });
-    const bounds = (await touch.boundingBox())!;
-    await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 }] });
-    await expect.poll(() => care(patient)).toMatchObject({ used: true, cabinetUsed: true, infection: 0, holds: [] });
-    await expect(patient.locator('.care-infection')).toBeHidden();
-    await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-    expect((await care(helper))?.used).toBe(true);
     expect(errors).toEqual([]);
   } finally {
     await close();
@@ -1119,7 +1093,7 @@ test('Harbor Key shares supply flights, keyboard and touch claims, and a blackou
   const capture = process.env.HARBOR_DROP_CAPTURE;
   const { room, helper: desk, patient: phone, peers, errors, close } = await survivorPair(browser, baseURL, capture, true);
   try {
-    const { waves, zombies, allies, drops, care, squad } = room.zombies;
+    const { waves, zombies, allies, drops, squad } = room.zombies;
     const a = await game(desk, g => g.playerId);
     const b = await game(phone, g => g.playerId);
     const { use, ready } = await survivorActions(room, desk, phone, a, b);
@@ -1154,7 +1128,6 @@ test('Harbor Key shares supply flights, keyboard and touch claims, and a blackou
       for (const p of peers) await expect(p.locator('.care-hud')).toContainText('Beacon');
       put(a, site.x + 1.25, site.z);
       put(b, site.x, site.z + 1.25);
-      care.bite(a, room.tick); care.bite(b, room.tick);
       const before = squad.scrap;
       const actor = wave === 3 ? desk : phone;
       await expect(actor.locator('.care-buttons button').first()).toContainText('Open');
@@ -1167,7 +1140,6 @@ test('Harbor Key shares supply flights, keyboard and touch claims, and a blackou
       await use(actor, 'Open', () => squad.scrap === before + DROP_SCRAP);
       await sync({ scrap: before + DROP_SCRAP });
       for (const p of peers) {
-        await expect.poll(() => game(p, g => g.zombies.state?.care?.infection ?? 0)).toBe(0);
         await expect(p.locator('.care-buttons button').first()).toBeHidden();
       }
       // Neither the helicopter nor the alarm may hold up the break.
@@ -1221,14 +1193,30 @@ test('walking onto a power-up shares one deadline with a touch teammate', async 
         pickups: [], effects: [{ kind: 'double', until }],
       });
     }));
+    for (const page of peers) {
+      const notice = page.locator('.power-notice');
+      await expect(notice).toContainText('Double Points');
+      await expect(notice).toContainText('Squad');
+      await expect(notice).toContainText('2× points for hits, kills and wave clears');
+    }
     if (capture) await patient.screenshot({ path: capture + '/squad.jpg', quality: 90 });
+    // An instant pickup gets its own explanation while the original countdown continues.
+    powers.place('max', room.state(teammate)!, room.tick);
+    for (const page of peers) {
+      const notice = page.locator('.power-notice');
+      await expect(notice).toContainText('Max Ammo');
+      await expect(notice).toContainText('Squad · Instant');
+      await expect(notice).toContainText('including reserves');
+      await expect(page.locator('.power-tray')).toContainText('Double Points');
+    }
+    if (capture) await helper.screenshot({ path: capture + '/instant.jpg', quality: 90 });
     expect(errors).toEqual([]);
   } finally {
     await close();
   }
 });
 
-test('a touch teammate can pack field equipment and the squad can relocate it without a second purchase', async ({ browser, baseURL }) => {
+test('squad shop previews place once without firing and a touch teammate can pack field equipment for free redeployment', async ({ browser, baseURL }) => {
   test.setTimeout(240_000);
   const capture = process.env.HARBOR_GEAR_CAPTURE;
   const { room, helper: desk, patient: phone, peers, errors, close } = await survivorPair(browser, baseURL, capture);
@@ -1236,13 +1224,20 @@ test('a touch teammate can pack field equipment and the squad can relocate it wi
     const { waves, zombies, allies, squad, fort } = room.zombies;
     const a = await game(desk, g => g.playerId);
     const b = await game(phone, g => g.playerId);
-    const { ready, use } = await survivorActions(room, desk, phone, a, b);
+    const { ready, use, prompt } = await survivorActions(room, desk, phone, a, b);
     const put = (id: number, x: number, z: number) => room.sim.setPlayer(id, { ...room.state(id)!, x, y: 0, z, vx: 0, vz: 0 });
     const team = (page: Page) => game(page, g => ({ gear: g.zombies.state?.fort?.gear, scrap: g.zombies.state?.scrap }));
-    const menu = async () => {
+    const shop = desk.getByRole('dialog', { name: 'Squad shop' });
+    const menu = async (group: RegExp) => {
       await ready(desk);
-      await desk.keyboard.press('F3');
-      await desk.getByRole('button', { name: /^Equipment/ }).click();
+      await desk.keyboard.press('b');
+      await shop.getByRole('button', { name: group }).click();
+    };
+    const aim = async (yaw: number) => {
+      const { width, height } = desk.viewportSize()!;
+      // Move off the shop button before setting the heading. Under pointer lock this move also turns the camera.
+      await desk.mouse.move(width / 2, height / 2);
+      await setYaw(desk, yaw);
     };
     put(a, 30, -216);
     put(b, 35, -216);
@@ -1255,12 +1250,31 @@ test('a touch teammate can pack field equipment and the squad can relocate it wi
     allies.clear();
     for (const z of zombies.values()) z.downUntil = room.tick + 220 * TICK_HZ;
     await expect.poll(() => team(desk)).toMatchObject({ scrap: 200 });
-    await menu();
-    const buy = desk.getByRole('button', { name: /^Spotlight · 25 scrap/ });
+    const arms = room.combat.arms.get(a)!;
+    const ammo = arms.ammo[Weapon.Sidearm];
+    expect(arms.weapon).toBe(Weapon.Sidearm);
+    await desk.keyboard.down('Tab');
+    await expect(desk.locator('.room-standings')).toBeVisible();
+    await expect(shop).toBeHidden();
+    await desk.keyboard.up('Tab');
+    await expect(desk.locator('.room-standings')).toBeHidden();
+    await menu(/^Equipment/);
+    const buy = shop.getByRole('button', { name: /^Spotlight · 25 scrap/ });
     await expect(buy).toBeEnabled();
     if (capture) await desk.screenshot({ path: capture + '/equipment-shop.jpg', quality: 90 });
     await buy.click();
-    await use(desk, 'Place Spotlight', () => fort.gear.items.length === 1);
+    await expect(prompt(desk)).toContainText('Place Spotlight');
+    expect(fort.gear.items).toHaveLength(0);
+    expect(squad.scrap).toBe(200);
+    await aim(0);
+    await desk.mouse.down();
+    await desk.mouse.up();
+    // Looking away during installation must not redirect the kit.
+    await setYaw(desk, Math.PI);
+    await expect.poll(() => fort.gear.items.length).toBe(1);
+    expect(fort.gear.items[0]!.z).toBeCloseTo(-217.8, 1);
+    await setYaw(desk, 0);
+    expect(arms.ammo[Weapon.Sidearm]).toBe(ammo);
     for (const page of peers) await expect.poll(() => team(page)).toMatchObject({
       scrap: 175, gear: [{ kind: 'spotlight', packed: false, owner: a }],
     });
@@ -1276,13 +1290,73 @@ test('a touch teammate can pack field equipment and the squad can relocate it wi
     expect(fort.gear.items[0]!.id).not.toBe(id);
     put(a, 33, -209);
     await expect.poll(() => game(desk, g => g.self?.x)).toBeCloseTo(33, 1);
-    await menu();
-    await desk.getByRole('button', { name: /^Deploy free · Spotlight/ }).click();
+    await menu(/^Equipment/);
+    await shop.getByRole('button', { name: /^Deploy free · Spotlight/ }).click();
     await use(desk, 'Deploy Spotlight', () => !fort.gear.items[0]!.packed);
     for (const page of peers) await expect.poll(() => team(page)).toMatchObject({
       scrap: 175, gear: [{ kind: 'spotlight', packed: false, x: expect.closeTo(33, 1) }],
     });
     expect(squad.purchases).toBe(1);
+
+    // Use the same pair for the quick-build shortcut and the shop. Neither selection spends scrap.
+    await test.step('cancel a quick build, then turn before placing a barricade from the shop', async () => {
+      put(a, 30, -216);
+      put(b, 35, -216);
+      await expect.poll(() => game(desk, g => g.self?.x)).toBeCloseTo(30, 1);
+      await setYaw(desk, 0);
+      await desk.keyboard.press('F4');
+      await expect(prompt(desk)).toContainText('Place Wooden barricade');
+      await desk.keyboard.press('Escape');
+      await expect(prompt(desk).filter({ hasText: 'Place Wooden barricade' })).toBeHidden();
+      await expect(desk.locator('.sm')).toBeHidden();
+      await menu(/^Supplies/);
+      await expect(shop.getByRole('button', { name: /^Guard ·/ })).toBeVisible();
+      await desk.keyboard.press('ArrowRight');
+      await expect(shop.getByRole('button', { name: /^Structures/ })).toHaveAttribute('aria-pressed', 'true');
+      await expect(buy).toBeHidden();
+      if (capture) await desk.screenshot({ path: capture + '/structures-shop.jpg', quality: 90 });
+      await shop.getByRole('button', { name: /^Wooden barricade/ }).click();
+      await expect(prompt(desk)).toContainText('Place Wooden barricade');
+      await aim(-Math.PI / 2);
+      await expect.poll(() => arms.aim).toBeCloseTo(-Math.PI / 2, 2);
+      expect(room.zombies.barricades.panels).toHaveLength(0);
+      expect(squad.scrap).toBe(175);
+      if (capture) {
+        // Frame the player beside the panel so the preview and the built model can be compared.
+        await game(desk, g => { g.view = [27.5, 2.8, -212.8, 31.6, 1.1, -216]; });
+        await ready(desk);
+        await desk.screenshot({ path: capture + '/barricade-preview.jpg', quality: 90 });
+      }
+      await desk.mouse.down();
+      await desk.mouse.up();
+      for (const page of peers) {
+        await expect.poll(() => game(page, g => g.zombies.barricades)).toMatchObject([
+          { x: expect.closeTo(32.25, 1), z: expect.closeTo(-216, 1), yaw: expect.closeTo(-Math.PI / 2, 2) },
+        ]);
+        await expect.poll(() => game(page, g => g.zombies.state?.scrap)).toBe(135);
+      }
+      expect(squad.purchases).toBe(2);
+      expect(arms.ammo[Weapon.Sidearm]).toBe(ammo);
+      if (capture) {
+        await ready(desk);
+        await expect.poll(() => game(desk, g => g.compileInFlight)).toBe(0);
+        await desk.screenshot({ path: capture + '/barricade-placed.jpg', quality: 90 });
+      }
+    });
+    await test.step('tap Build to preview and tap Place to confirm on touch', async () => {
+      await setYaw(phone, 0);
+      await phone.locator('.zb-toggle').tap();
+      await phone.locator('.sq-bar').getByRole('button', { name: /^Build/ }).tap();
+      await expect(prompt(phone)).toContainText('Place Wooden barricade');
+      expect(squad.scrap).toBe(135);
+      if (capture) await phone.screenshot({ path: capture + '/barricade-touch.jpg', quality: 90 });
+      await prompt(phone).tap();
+      for (const page of peers) {
+        await expect.poll(() => game(page, g => g.zombies.barricades.length)).toBe(2);
+        await expect.poll(() => game(page, g => g.zombies.state?.scrap)).toBe(95);
+      }
+      expect(squad.purchases).toBe(3);
+    });
     expect(errors).toEqual([]);
   } finally {
     await close();

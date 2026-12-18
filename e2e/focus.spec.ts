@@ -75,6 +75,17 @@ test('after leaving the window and coming back, the player walks, looks and shoo
   await expect.poll(() => locked(page)).toBe('CANVAS');
   await walks(page);
 
+  // Checking scores frees the mouse for mutes, then resumes mouse look without another click.
+  await page.keyboard.down('Tab');
+  await expect(page.locator('.room-standings')).toBeVisible();
+  await expect.poll(() => locked(page)).toBeNull();
+  await page.keyboard.up('Tab');
+  await expect.poll(() => locked(page)).toBe('CANVAS');
+  await page.keyboard.press('Tab');
+  await expect(page.locator('.room-standings')).toBeHidden();
+  await expect.poll(() => locked(page)).toBe('CANVAS');
+  await expect(page.locator('.sm')).toBeHidden();
+
   // Away mid-stride (W still down: its keyup goes to the other app), and back.
   await page.keyboard.down('KeyW');
   await leave(page);

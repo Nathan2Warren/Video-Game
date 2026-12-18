@@ -43,6 +43,11 @@ export const ZOMBIE_POLICE_BODY = 32;
 /** Reserve the last street-body slot for the Brute. A late arrival can identify it from the usual look byte. */
 export const ZOMBIE_BRUTE_BODY = ZOMBIE_POLICE_BODY - 1;
 export const ZOMBIE_BRUTE_LOOK = ZOMBIE_LOOK + ZOMBIE_BRUTE_BODY;
+/** Multipliers relative to an ordinary walker, shared by the rig and hit volumes. */
+export const ZOMBIE_BRUTE_SCALE = 2;
+export const ZOMBIE_BRUTE_WIDTH = ZOMBIE_BRUTE_SCALE * 1.3;
+/** The walking Brute leans forward, with the head partly over the chest. */
+export const ZOMBIE_BRUTE_SIZE = { height: ZOMBIE_BRUTE_SCALE, width: ZOMBIE_BRUTE_WIDTH, headForward: 0.22 } as const;
 export const bruteWave = (wave: number): boolean => wave > 0 && wave % 5 === 0;
 /** A standing Brute plants its feet and raises its arms before striking everyone inside the marked circle. */
 export const ZOMBIE_STOMP_RADIUS = 3.2;
@@ -63,6 +68,7 @@ export const ZOMBIE_RUN_SPEED = 6.2;
 /** Give survivors more room to react early. Runners recover their full pace by wave seven. */
 export const zombieRunSpeed = (wave: number): number => Math.min(ZOMBIE_RUN_SPEED, 5 + 0.2 * Math.max(0, wave - 1));
 export const ZOMBIE_WALKER_HEALTH = 50;
+export const ZOMBIE_BRUTE_HEALTH = 30 * ZOMBIE_WALKER_HEALTH;
 /** Hurt below this share of its health, the legs go: a zombie drops and crawls, slowly, still reaching for you. */
 export const ZOMBIE_CRAWL_BELOW = 0.4;
 export const ZOMBIE_CRAWL_SPEED = 0.8;

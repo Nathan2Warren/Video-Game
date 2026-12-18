@@ -537,7 +537,6 @@ describe('rooms', () => {
     await waitFor(() => !game.care.protected(id, room.tick));
     room.state(id)!.health = 43;
     room.combat.arms.get(id)!.lastHit = room.tick;
-    game.care.bite(id, room.tick);
     const back = enter(server.url, first.room, first.resume, PROTOCOL_VERSION, 'zombies');
     expect((await back.hello()).resumed).toBe(true);
     back.ws.send(ready);
@@ -545,7 +544,6 @@ describe('rooms', () => {
     await waitFor(() => room.tick > tick + 2);
     expect(game.care.protected(id, room.tick)).toBe(false);
     expect(room.state(id)!.health).toBe(43);
-    expect(game.stateFor(id).care?.infection).toBeGreaterThanOrEqual(15);
     expect(w.quota).toBe(48);
     active.ws.close();
     back.ws.close();
@@ -1089,7 +1087,7 @@ describe('room voice on the game socket', () => {
     ]);
   });
 
-  it('isolates rooms and only relays for two ready survivors until elimination', async () => {
+  it('isolates rooms and keeps ready peers connected through elimination', async () => {
     const { a, b, first, second, room, url } = await pair();
     const outsider = enter(url);
     const free = await outsider.hello();
@@ -1128,14 +1126,22 @@ describe('room voice on the game socket', () => {
       { kind: 'answer', peer: second.playerId, data: 'answer' },
       { kind: 'ice', peer: second.playerId, data: 'candidate' },
     ]);
-    // Peers can be silent indefinitely. No further signaling should be needed for revocation.
     room.combat.hurt(second.playerId, 999, room.tick);
-    await waitFor(() => voices(b).at(-1)?.kind === 'unavailable' && voices(a).at(-1)?.kind === 'leave');
+    await waitFor(() => room.zombies.awaitingNextRun(second.playerId));
+    send(a, 'ice', second.playerId, 'to spectator');
+    send(b, 'ice', first.playerId, 'from spectator');
+    await waitFor(() => voices(a).at(-1)?.data === 'from spectator' && voices(b).at(-1)?.data === 'to spectator');
+    expect(voices(a).some(m => m.kind === 'leave')).toBe(false);
+    expect(voices(b).some(m => m.kind === 'unavailable')).toBe(false);
+
+    // A spectator can explicitly opt out and back in without waiting for a new run.
+    send(b, 'leave');
+    await waitFor(() => voices(a).at(-1)?.kind === 'leave');
     expect(voices(a).at(-1)?.peer).toBe(second.playerId);
-    const replies = voices(b).length;
     send(b, 'join');
-    await waitFor(() => voices(b).length === replies + 1);
-    expect(voices(b).at(-1)).toMatchObject({ kind: 'unavailable', peer: 0 });
+    send(b, 'ready');
+    await waitFor(() => voices(a).at(-1)?.kind === 'peer' && voices(b).at(-1)?.kind === 'peer');
+    expect(voices(b).slice(-2)).toMatchObject([{ kind: 'joined', peer: second.playerId }, { kind: 'peer', peer: first.playerId }]);
     expect(voices(outsider)).toHaveLength(1);
     expect(voices(other)).toMatchObject([{ kind: 'joined', peer: guest.playerId }]);
   });

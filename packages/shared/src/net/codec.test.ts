@@ -811,13 +811,13 @@ describe('codec', () => {
     expect(() => encode({ ...state, trail: { ...trail, until: 0 } })).toThrow();
     expect(() => encode({ ...state, trail: { ...trail, x: Infinity } })).toThrow();
     const rescue = { ...state, care: {
-      infection: 85, terminalAt: 401000, used: true, protectedUntil: 400010, backup: true,
+      protectedUntil: 400010,
       patients: [{ id: 70001, bleedAt: 400500, pingUntil: 400100 }],
       holds: [{ player: 70002, action: 'revive' as const, target: 70001, endsAt: 400120 }],
     } };
     const packed = new Uint8Array(encode(rescue));
     expect(decode(packed)).toEqual(rescue);
-    expect(packed.byteLength - encode(state).byteLength).toBe(37);
+    expect(packed.byteLength - encode(state).byteLength).toBe(6 + 12 + 13);
     expect(() => decode(packed.slice(0, -1))).toThrow(ProtocolError);
     const fortified = { ...rescue, fort: { power: [3, 0, 7], missing: 8, offer: { id: 50000, generation: 77, health: 240 },
       cars: [{ id: 50000, guard: 0, buffer: 12.5 }, { id: 1, guard: 60, buffer: -1 }] } };
@@ -908,30 +908,37 @@ describe('codec', () => {
     expect(() => decode(bad)).toThrow(ProtocolError);
   });
 
-  it('sends only infected teammate IDs and tracks cabinet and pocket doses separately', () => {
-    const hold = { action: 'inject' as const, player: 70001, target: 70002, endsAt: 900 };
-    const care = { infection: 15, terminalAt: 0, protectedUntil: 0, backup: false, used: false,
-      cabinetUsed: true, infectedPeers: [70002, 70003], patients: [], holds: [hold] };
+  it('carries bounded revive points, holds and renewals alongside the other rescue data', () => {
+    const site = { id: 1, x: -40.5, y: 0, z: 75.25, player: 70003 };
+    const hold = { action: 'recall' as const, player: 1, target: site.id, endsAt: 900 };
+    const care = { protectedUntil: 0, patients: [{ id: 3, bleedAt: 500, pingUntil: 0 }], holds: [hold],
+      recalls: [site, { ...site, id: 2, x: 4, player: 0 }] };
     const state = {
-      type: MessageType.ZombieState, revision: 2, phase: 'wave' as const, wave: 1, left: 48, nextAt: 0, kills: 0, joined: true, board: [], scrap: 120,
+      type: MessageType.ZombieState, revision: 2, phase: 'wave' as const, wave: 3, left: 48, nextAt: 0, kills: 0, joined: true, board: [], scrap: 120,
       squad: { searched: 0, upgraded: 0, channel: null, runId: 1, purchases: 0, guard: 0, recovery: 0, salvage: 0, injured: false, shelterUsed: false, shelterUntil: 0 },
       points: 0, myKills: 0, armor: 0, reserve: [], roll: { weapon: -1, at: 0 }, notice: 0, noticeSeq: 0,
     };
     const packet = new Uint8Array(encode({ ...state, care }));
     expect(decode(packet)).toEqual({ ...state, care });
-    expect(packet.length - encode(state).byteLength).toBe(12 + 1 + 2 * 4 + 13);
-    expect(() => decode(packet.slice(0, -1))).toThrow(ProtocolError);
-    const invalid = packet.slice();
-    invalid.fill(0, invalid.length - 8, invalid.length - 4); // Missing injection recipient.
-    expect(() => decode(invalid)).toThrow(ProtocolError);
-    for (const infectedPeers of [[0], [70002, 70002], [-1], [2 ** 32], Array.from({ length: 256 }, (_, i) => i + 1)]) {
-      expect(() => encode({ ...state, care: { ...care, infectedPeers } })).toThrow();
+    const count = packet.length - (1 + 2 * 17 + 12 + 13);
+    for (const size of [0, 3, 255]) {
+      const broken = packet.slice();
+      broken[count] = size;
+      expect(() => decode(broken)).toThrow(ProtocolError);
     }
-    expect(() => encode({ ...state, care: { ...care, holds: [{ ...hold, endsAt: 0 }] } })).toThrow();
+    expect(() => decode(packet.slice(0, count + 3))).toThrow(ProtocolError);
+    for (const recalls of [[site, site], [{ ...site, player: 0 }], [{ ...site, x: NaN }], [{ ...site, id: 3 }]]) {
+      expect(() => encode({ ...state, care: { ...care, recalls } })).toThrow();
+    }
+    for (const renew of [true, false]) {
+      const q = { type: MessageType.ZombieAction, care: 'recall' as const, runId: 1, purchases: 0, target: 2, generation: 3, renew };
+      expect(decode(encode(q))).toEqual(q);
+      expect(() => encode({ ...q, target: 3 })).toThrow();
+    }
   });
 
-  it('requires a recipient and wave for portable antidote orders and renewals', () => {
-    const order = { type: MessageType.ZombieAction, care: 'inject' as const, runId: 2, purchases: 0, target: 70001, generation: 1 };
+  it('requires a patient and bleed deadline for revive orders and renewals', () => {
+    const order = { type: MessageType.ZombieAction, care: 'revive' as const, runId: 2, purchases: 0, target: 70001, generation: 1 };
     for (const renew of [false, true]) {
       const packet = new Uint8Array(encode({ ...order, renew }));
       expect(decode(packet)).toEqual({ ...order, renew });
@@ -1295,7 +1302,7 @@ describe('death notice', () => {
     expect(decode(encode(m))).toEqual(m);
     const fall: DeathMessage = { type: MessageType.Death, killer: 0, cause: DeathCause.Fall, weapon: NO_WEAPON, name: '' };
     expect(decode(encode(fall))).toEqual(fall);
-    for (const cause of [DeathCause.Infection, DeathCause.Fire]) {
+    for (const cause of [DeathCause.Zombie, DeathCause.Fire]) {
       const delayed = { ...fall, cause };
       expect(decode(encode(delayed))).toEqual(delayed);
     }

@@ -14,7 +14,6 @@ export interface Hint {
 
 export const HINTS = {
   use: { key: 'E', touch: 'ENTER' },
-  inject: { key: 'F9', touch: 'Inject' },
   leave: { key: 'E', touch: 'EXIT' },
   jump: { key: 'Space', touch: 'JUMP' },
   flare: { key: 'X', touch: 'FLARE' },
@@ -25,7 +24,7 @@ export const HINTS = {
   aim: { key: 'right-click', touch: 'FIRE' },
   reload: { key: 'R', touch: 'RELOAD' },
   pass: { key: 'R', touch: 'PASS' },
-  weapon: { key: 'Tab', touch: 'WEAPON' },
+  weapon: { key: 'F2', touch: 'WEAPON' },
   stomp: { key: 'X', touch: 'STOMP' },
   jets: { key: 'X', touch: 'JET' },
   crouch: { key: 'C', touch: 'CROUCH' },

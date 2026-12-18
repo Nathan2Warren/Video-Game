@@ -61,7 +61,7 @@ export function fitInfected(model: THREE.Object3D, modelId: string): InfectedFit
 const SIDES = 10;
 const RINGS = 8;
 const VERTICES = SIDES * RINGS;
-const TEXELS = VERTICES * 3; // position, normal and linear colour
+const TEXELS = VERTICES * 3; // position, normal and linear colour with emission in alpha
 
 function grid(): THREE.BufferGeometry {
   const geometry = new THREE.BufferGeometry();
@@ -80,9 +80,11 @@ function grid(): THREE.BufferGeometry {
 }
 
 /** Sweep changing cross-sections along a bent centreline. A transported frame keeps straps from twisting. */
-function bake(geometry: THREE.BufferGeometry, { path, color, rigid }: Section, row: number, data: Uint16Array): void {
+function bake(geometry: THREE.BufferGeometry, { strain, path, color, rigid, accent }: Section, row: number, data: Uint16Array): void {
   const centers = path.map(([x, y, z]) => new THREE.Vector3(x, y, z));
   const tint = new THREE.Color(color);
+  // Match the warning colors while preserving some of the original tissue or equipment hue.
+  if (accent) tint.lerp(new THREE.Color(ACCENTS[strain]), .58);
   const position = geometry.getAttribute('position');
   const axis = new THREE.Vector3();
   const v = new THREE.Vector3(0, 0, 1);
@@ -120,6 +122,7 @@ function bake(geometry: THREE.BufferGeometry, { path, color, rigid }: Section, r
       data[at + 8] = THREE.DataUtils.toHalfFloat(tint.r * light);
       data[at + 9] = THREE.DataUtils.toHalfFloat(tint.g * light);
       data[at + 10] = THREE.DataUtils.toHalfFloat(tint.b * light);
+      data[at + 11] = THREE.DataUtils.toHalfFloat(accent ? .14 : 0);
     }
   }
   geometry.computeVertexNormals();
@@ -157,11 +160,13 @@ class FormMaterial extends THREE.MeshStandardNodeMaterial {
   constructor(private readonly atlas: THREE.DataTexture) {
     super({ roughness: .72 });
     const p = this.read(0).xyz.toVarying();
-    const tint = this.read(2).rgb.toVarying();
+    const tint = this.read(2).toVarying();
     const uv = vec2(p.x.sub(p.z.mul(.73)), p.y.add(p.z.mul(.44))).mul(vec2(3.1, 2.3));
     const grain = texture(this.grime, uv).r;
     const stain = grain.smoothstep(.17, .48);
-    this.colorNode = mix(vec3(.036, .005, .002), tint.mul(grain.mul(1.85).add(.06)), stain);
+    this.colorNode = mix(vec3(.036, .005, .002), tint.rgb.mul(grain.mul(1.85).add(.06)), stain);
+    // A low emission floor keeps the same cues visible in shadow and at night.
+    this.emissiveNode = tint.rgb.mul(tint.a);
     this.roughnessNode = stain.mul(.46).add(.30);
   }
 

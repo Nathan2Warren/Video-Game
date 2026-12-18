@@ -1,10 +1,13 @@
-import { PILE_BRACE, PILE_CLIMB, TICK_HZ, ZOMBIE_LUNGE_TICKS, type PedSnapshot } from '@game/shared';
+import { PILE_BRACE, PILE_CLIMB, TICK_HZ, ZOMBIE_BRUTE_SCALE, ZOMBIE_BRUTE_WIDTH, ZOMBIE_LUNGE_TICKS, type PedSnapshot } from '@game/shared';
 import * as THREE from 'three/webgpu';
 import { abs, color, dot, float, materialColor, max, mix, positionGeometry, smoothstep, texture, uniform, uv, vec2, vec3, vec4 } from 'three/tsl';
 import { aimBone, turnBone } from './seated-pose';
 import { solveElbow } from './weapons';
 import type { Decay } from './damage-events';
 import { decayAmount, infectedWear } from './infected-wear';
+
+/** Scale the whole scan about its planted feet, including the skeleton and mutation mounts. */
+export const BRUTE_SIZE = new THREE.Vector3(ZOMBIE_BRUTE_WIDTH, ZOMBIE_BRUTE_SCALE, 1.15 * ZOMBIE_BRUTE_SCALE);
 
 const cache = new WeakMap<THREE.Material, THREE.Material>();
 type Grade = 'palette' | 'detail';
@@ -116,8 +119,7 @@ export function infectedMaterial(source: THREE.Material, bruteSkins?: Map<THREE.
 
 /** Gives a body the infected skin in place (the materials are shared, so nothing is cloned or needs freeing per body). */
 export function infect(model: THREE.Object3D, bruteSkins?: Map<THREE.Material, THREE.Material>, wounds = true, appearance?: { decay: Decay; low?: boolean }): void {
-  // Broaden the silhouette while keeping the head at normal height and the rig planted.
-  if (bruteSkins) model.scale.multiply(new THREE.Vector3(1.3, 1, 1.15));
+  if (bruteSkins) model.scale.multiply(BRUTE_SIZE);
   const grade = wounds && appearance ? (appearance.low ? 'palette' : 'detail') : undefined;
   const skin = (m: THREE.Material) => infectedMaterial(m, bruteSkins, wounds, grade);
   model.traverse((o) => {

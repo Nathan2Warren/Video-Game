@@ -87,7 +87,7 @@ function standings(runs: Run[]): HTMLTableElement {
   return table;
 }
 
-/** Shared by the lobby and F2. Native modal focus returns to the opener on close. */
+/** Shared by the lobby and room standings. Native modal focus returns to the opener on close. */
 export class ZombieLeaderboard {
   private dialog: HTMLDialogElement | undefined;
 

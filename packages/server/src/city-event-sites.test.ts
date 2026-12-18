@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   buildRoadGraph, CITY, CITY_EVENT_SITES, CITY_WITH_BASE, cityEventSite, createVehicle, DROP_SITES,
-  initPhysics, LeafPhase, MAINLAND, nearestRoad, PLAZA_MEDIC, Simulation, SOCKETS, SUPPLY_SITES,
+  initPhysics, LeafPhase, MAINLAND, nearestRoad, Simulation, SOCKETS, SUPPLY_SITES,
   ZOMBIE_SHOP, ZOMBIE_ZONE, type CityEventSite,
 } from '@game/shared';
 import { selectCityEventSite } from './city-event-sites';
@@ -28,7 +28,7 @@ describe('Zombie Survival city event routes', () => {
         expect(curb.dist).toBeGreaterThan(graph.roads[curb.road]!.width / 2 + 1);
         expect(site.x + Math.sin(site.yaw) * curb.dist).toBeCloseTo(curb.pt.x);
         expect(site.z + Math.cos(site.yaw) * curb.dist).toBeCloseTo(curb.pt.z);
-        for (const p of [PLAZA_MEDIC, ...ZOMBIE_SHOP, ...SOCKETS, ...SUPPLY_SITES, ...DROP_SITES]) {
+        for (const p of [...ZOMBIE_SHOP, ...SOCKETS, ...SUPPLY_SITES, ...DROP_SITES]) {
           expect(Math.hypot(p.x - site.x, p.z - site.z)).toBeGreaterThan(3);
         }
       }

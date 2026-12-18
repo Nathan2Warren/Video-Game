@@ -1,6 +1,7 @@
 import {
   HEAVY_ROUND,
-  BODY_RADIUS,
+  targetRadius,
+  targetHeight,
   CHEETAH,
   FIRE_DAMAGE,
   FIRE_PERIOD,
@@ -51,8 +52,7 @@ export interface ThrowHost {
   glass?(): Glass | undefined;
 }
 
-/** People this close to a bottle's flight (body radius plus the bottle's) take it in the chest and it breaks on them. */
-const BOTTLE_HIT = BODY_RADIUS + 0.08;
+const BOTTLE_RADIUS = 0.08;
 /** How far (m) below a splash's point the fuel can find ground to burn on (a step, a kerb): further and it's lost over an edge. */
 const SPILL_DROP = 3;
 /** Fire scares people this far out (m). */
@@ -152,10 +152,11 @@ export class Throwables {
       s = Math.max(0, Math.min(1, s));
       const cx = x0 + mx * s - p.x;
       const cz = z0 + mz * s - p.z;
-      if (cx * cx + cz * cz > BOTTLE_HIT * BOTTLE_HIT) continue;
+      const radius = targetRadius(p) + BOTTLE_RADIUS;
+      if (cx * cx + cz * cz > radius * radius) continue;
       const y = y0 + my * s;
       // A dog only stops a bottle that comes in low (knee high).
-      if (y < p.y || y > p.y + (isDogId(p.id) ? DOG_TOP : HEAD_Y + 0.15)) continue;
+      if (y < p.y || y > p.y + (isDogId(p.id) ? DOG_TOP : targetHeight(p, HEAD_Y) + 0.15 * (p.bodySize?.height ?? 1))) continue;
       if (!best || s < best.s) best = { id: p.id, x: x0 + mx * s, y, z: z0 + mz * s, s };
     }
     return best;
@@ -211,7 +212,7 @@ export class Throwables {
       if (r <= 0) continue;
       const attacker = f.thrower && this.host.isPlayer(f.thrower) ? f.thrower : 0;
       for (const p of people) {
-        if (!inFire(f, p.x, p.y, p.z, tick, BODY_RADIUS * 0.5)) continue;
+        if (!inFire(f, p.x, p.y, p.z, tick, targetRadius(p) * 0.5)) continue;
         this.host.ignite(p.id, tick, attacker);
         this.host.hurt(p.id, FIRE_DAMAGE, tick, attacker);
       }

@@ -37,7 +37,7 @@ describe('Survival fort equipment', () => {
     expect(gear).toHaveLength(GEAR_LIMIT);
     const full: ZombieStateMessage = { ...state,
       fort: { ...fort, gear, offer: { id: 1, generation: 55, health: 100 }, cars: [{ id: 1, guard: 23, buffer: -1 }] },
-      care: { infection: 0, terminalAt: 0, used: false, protectedUntil: 0, backup: false, patients: [],
+      care: { protectedUntil: 0, patients: [],
         holds: [{ action: 'deploy', player: 255, target: 2, endsAt: 1000 }] },
     };
     expect(decode(encode(full))).toStrictEqual(full);

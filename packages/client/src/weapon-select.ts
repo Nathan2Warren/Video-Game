@@ -3,7 +3,7 @@ import type { WeaponIcon } from './weapon-icons';
 
 /**
  * The weapon selector's rules (weapon-select-ui.ts draws it). Laid out like a tactical shooter's buy menu, but it only
- * ever selects what you carry: numbered columns by weapon type, numbered weapons in each. Hold Tab (or tap the weapon
+ * ever selects what you carry: numbered columns by weapon type, numbered weapons in each. Hold F2 (or tap the weapon
  * chip on a phone): a number picks a column, another number a weapon in it, or mouse flicks step the highlight round
  * the grid; letting go draws. With the menu closed a number jumps to its column, and the same number again cycles
  * through what you carry there. Weapons you don't carry stay in place, dimmed, so the grid looks the same every time.

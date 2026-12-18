@@ -487,7 +487,11 @@ export interface Target {
   stance?: number | undefined;
   /** Facing, for a prone body (it lies along it). */
   yaw?: number | undefined;
+  /** Body proportions relative to a human. Kept in rewind history, never sent over the wire. */
+  bodySize?: { readonly height: number; readonly width: number; readonly headForward?: number } | undefined;
 }
+
+export const targetRadius = (t: Target): number => BODY_RADIUS * (t.bodySize?.width ?? 1);
 
 /** A crouched body: the head and the top of the body segment, above the feet. */
 export const CROUCH_HEAD_Y = 0.96;
@@ -504,24 +508,39 @@ export const PRONE_HEAD = 0.62;
 export const PRONE_HEAD_Y = 0.28;
 const PRONE_SPHERES = 8;
 
+/** Scale a projectile or aim point above the feet, keeping it low when a large target crawls. */
+export function targetHeight(t: Target, height: number): number {
+  if (!t.bodySize) return height;
+  return (t.stance === 2 ? PRONE_HEAD_Y : height) * t.bodySize.height;
+}
+
 /** Where a ray meets one target's head and body (distances along it, or null). */
 function targetHits(r: Ray, p: Target): { head: number | null; body: number | null } {
-  if (p.stance === 1) {
-    return { head: raySphere(r, p.x, p.y + CROUCH_HEAD_Y, p.z, HEAD_RADIUS), body: rayCapsule(r, p.x, p.y + BODY_BOTTOM, p.y + CROUCH_BODY_TOP, p.z, BODY_RADIUS) };
-  }
+  const size = p.bodySize?.height ?? 1;
   if (p.stance === 2) {
     // Forward is (-sin, -cos) of the facing.
     const fx = -Math.sin(p.yaw ?? 0);
     const fz = -Math.cos(p.yaw ?? 0);
     let body: number | null = null;
     for (let i = 0; i < PRONE_SPHERES; i++) {
-      const along = -PRONE_BACK + ((PRONE_BACK + PRONE_FRONT) * i) / (PRONE_SPHERES - 1);
-      const t = raySphere(r, p.x + fx * along, p.y + PRONE_Y, p.z + fz * along, PRONE_RADIUS);
+      const along = (-PRONE_BACK + ((PRONE_BACK + PRONE_FRONT) * i) / (PRONE_SPHERES - 1)) * size;
+      const t = raySphere(r, p.x + fx * along, p.y + PRONE_Y * size, p.z + fz * along, PRONE_RADIUS * size);
       if (t !== null && (body === null || t < body)) body = t;
     }
-    return { head: raySphere(r, p.x + fx * PRONE_HEAD, p.y + PRONE_HEAD_Y, p.z + fz * PRONE_HEAD, HEAD_RADIUS), body };
+    return { head: raySphere(r, p.x + fx * PRONE_HEAD * size, p.y + PRONE_HEAD_Y * size, p.z + fz * PRONE_HEAD * size, HEAD_RADIUS * size), body };
   }
-  return { head: raySphere(r, p.x, p.y + HEAD_Y, p.z, HEAD_RADIUS), body: rayCapsule(r, p.x, p.y + BODY_BOTTOM, p.y + BODY_TOP, p.z, BODY_RADIUS) };
+  const head = p.stance === 1 ? CROUCH_HEAD_Y : HEAD_Y;
+  const top = p.stance === 1 ? CROUCH_BODY_TOP : BODY_TOP;
+  const radius = targetRadius(p);
+  const lean = p.bodySize?.headForward ?? 0;
+  const hx = lean ? p.x - Math.sin(p.yaw ?? 0) * lean : p.x;
+  const hz = lean ? p.z - Math.cos(p.yaw ?? 0) * lean : p.z;
+  // A broader chest must not also move the shoulders up and mask close, upward headshots.
+  const shoulders = p.bodySize ? Math.max(radius, (top + BODY_RADIUS) * size - radius) : top;
+  return {
+    head: raySphere(r, hx, p.y + head * size, hz, HEAD_RADIUS * size),
+    body: rayCapsule(r, p.x, p.y + radius, p.y + shoulders, p.z, radius),
+  };
 }
 
 export interface TargetHit {
@@ -568,11 +587,12 @@ export function meleeTarget(x: number, y: number, z: number, yaw: number, weapon
     const dx = t.x - x;
     const dz = t.z - z;
     const distance = Math.hypot(dx, dz);
-    if (distance - BODY_RADIUS > weapon.range) continue;
+    const radius = targetRadius(t);
+    if (distance - radius > weapon.range) continue;
     // Bodies pressed together count whatever the angle.
-    if (distance > BODY_RADIUS) {
+    if (distance > radius) {
       const angle = Math.acos(Math.max(-1, Math.min(1, (dx * fx + dz * fz) / distance)));
-      if (angle > arc + Math.atan(BODY_RADIUS / distance)) continue;
+      if (angle > arc + Math.atan(radius / distance)) continue;
     }
     if (!best || distance < best.distance) best = { id: t.id, distance };
   }
@@ -616,7 +636,7 @@ export function hitZone(t: Target, x: number, y: number, z: number, head: boolea
   if (head) return HitZone.Head;
   if (t.stance === 2) return proneZone(t, x - t.x, z - t.z);
   const scale = t.stance === 1 ? (CROUCH_BODY_TOP + BODY_RADIUS) / (BODY_TOP + BODY_RADIUS) : 1;
-  const h = (y - t.y) / scale;
+  const h = (y - t.y) / (scale * (t.bodySize?.height ?? 1));
   const dx = x - t.x;
   const dz = z - t.z;
   // The body's right: (cos, -sin) of its facing (forward is (-sin, -cos)).
@@ -632,7 +652,7 @@ export function hitZone(t: Target, x: number, y: number, z: number, head: boolea
     if (h < KNEE_Y) return right ? HitZone.RCalf : HitZone.LCalf;
     return right ? HitZone.RThigh : HitZone.LThigh;
   }
-  if (Math.abs(across) >= ARM_OUT && h < SHOULDER_Y) {
+  if (Math.abs(across) >= ARM_OUT * (t.bodySize?.width ?? 1) && h < SHOULDER_Y) {
     if (h < ELBOW_Y) return right ? HitZone.RForearm : HitZone.LForearm;
     return right ? HitZone.RUpperArm : HitZone.LUpperArm;
   }
@@ -645,7 +665,7 @@ export function hitZone(t: Target, x: number, y: number, z: number, head: boolea
  */
 function proneZone(t: Target, dx: number, dz: number): HitZone {
   const yaw = t.yaw ?? 0;
-  const along = -dx * Math.sin(yaw) - dz * Math.cos(yaw);
+  const along = (-dx * Math.sin(yaw) - dz * Math.cos(yaw)) / (t.bodySize?.height ?? 1);
   const right = dx * Math.cos(yaw) - dz * Math.sin(yaw) > 0;
   if (along < PRONE_HIP) return along < PRONE_KNEE ? (right ? HitZone.RCalf : HitZone.LCalf) : right ? HitZone.RThigh : HitZone.LThigh;
   if (along > PRONE_ELBOW) return right ? HitZone.RForearm : HitZone.LForearm;
@@ -680,17 +700,20 @@ export function zonePoint(t: Target, zone: HitZone): [number, number, number] {
   const rz = -Math.sin(yaw);
   const fx = -Math.sin(yaw);
   const fz = -Math.cos(yaw);
+  const height = t.bodySize?.height ?? 1;
+  const width = t.bodySize?.width ?? 1;
   const side = zone === HitZone.Head || zone === HitZone.Torso ? 0 : (zone === HitZone.LUpperArm || zone === HitZone.LForearm || zone === HitZone.LThigh || zone === HitZone.LCalf) ? -1 : 1;
   if (t.stance === 2) {
-    const along = [0, PRONE_HEAD, 0.38, 0.55, 0.38, 0.55, -0.3, -0.7, -0.3, -0.7][zone]!;
-    const out = zone === HitZone.Head ? 0 : 0.12 * side;
-    return [t.x + fx * along + rx * out, t.y + (zone === HitZone.Head ? PRONE_HEAD_Y : PRONE_Y), t.z + fz * along + rz * out];
+    const along = [0, PRONE_HEAD, 0.38, 0.55, 0.38, 0.55, -0.3, -0.7, -0.3, -0.7][zone]! * height;
+    const out = zone === HitZone.Head ? 0 : 0.12 * side * width;
+    return [t.x + fx * along + rx * out, t.y + (zone === HitZone.Head ? PRONE_HEAD_Y : PRONE_Y) * height, t.z + fz * along + rz * out];
   }
   const scale = t.stance === 1 ? (CROUCH_BODY_TOP + BODY_RADIUS) / (BODY_TOP + BODY_RADIUS) : 1;
   const arm = zone >= HitZone.LUpperArm && zone <= HitZone.RForearm;
   const h = zone === HitZone.Head ? (t.stance === 1 ? CROUCH_HEAD_Y : HEAD_Y) : [1.25, 0, 1.3, 1.0, 1.3, 1.0, 0.71, 0.3, 0.71, 0.3][zone]! * scale;
-  const out = arm ? (ARM_OUT + 0.05) * side : side * 0.1;
-  return [t.x + rx * out, t.y + h, t.z + rz * out];
+  const lean = zone === HitZone.Head ? (t.bodySize?.headForward ?? 0) : 0;
+  const out = (arm ? ARM_OUT + 0.05 : 0.1) * side * width;
+  return [t.x + rx * out + fx * lean, t.y + h * height, t.z + rz * out + fz * lean];
 }
 
 /**

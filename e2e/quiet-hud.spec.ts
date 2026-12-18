@@ -17,10 +17,10 @@ test('Esc respects overlays, releases held input and keeps the Quiet HUD prefere
   await page.keyboard.press('Escape');
   await expect(page.locator('.mp.on')).toHaveCount(0);
   await expect(settings).toBeHidden();
-  await page.keyboard.down('Tab');
+  await page.keyboard.down('F2');
   await expect(page.locator('.ws.open')).toBeVisible();
   await page.keyboard.press('Escape');
-  await page.keyboard.up('Tab');
+  await page.keyboard.up('F2');
   await expect(page.locator('.ws.open')).toHaveCount(0);
   await expect(settings).toBeHidden();
   // focus.spec.ts covers a browser that consumes Escape to unlock the canvas.

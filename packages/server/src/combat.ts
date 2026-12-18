@@ -72,6 +72,8 @@ import {
   MAX_SHOTS_PER_SNAPSHOT,
   MAX_SWINGS_PER_SNAPSHOT,
   BODY_RADIUS,
+  targetHeight,
+  targetRadius,
   hitZone,
   HitZone,
   severs,
@@ -641,7 +643,7 @@ export class Combat {
   /** Scratch: who cars can run down besides players (runOver). */
   private runOverTargets: Target[] = [];
   /**
-   * Where runOverTargets stood when gathered, x then z: read in the per-car loop instead of the targets themselves,
+   * Where runOverTargets stood when gathered, x, z and radius: read in the per-car loop instead of the targets themselves,
    * which are pedestrians, officers, zombies and dogs (four shapes). Reading x and z through a property load that has
    * seen that many shapes boxes a fresh number every time: about 70 KB of garbage a tick with traffic about.
    */
@@ -1322,7 +1324,7 @@ export class Combat {
       const dx = (t.x - p.x) / (hit.distance || 1);
       const dz = (t.z - p.z) / (hit.distance || 1);
       const wall = hit.distance > 0.05 ? this.sim.physics.raycast(p.x, y, p.z, dx, 0, dz, hit.distance) : null;
-      if (!wall || wall.t >= hit.distance - BODY_RADIUS) {
+      if (!wall || wall.t >= hit.distance - targetRadius(t)) {
         const swing: SwingEvent = { attacker: id, kind: 'person', target: hit.id };
         if (this.swings.length < MAX_SWINGS_PER_SNAPSHOT) this.swings.push(swing);
         this.peds?.alarm(p.x, p.z, MELEE_SCARE, tick);
@@ -1547,7 +1549,7 @@ export class Combat {
   private spreadPerk(first: Zombie, tick: number, shooter: number, chain: boolean): void {
     const { chainRange, blastRadius, chainDamage, blastDamage, chainTargets, blastTargets } = RARE_PERKS;
     const range = chain ? chainRange : blastRadius;
-    const height = (z: Zombie) => z.y + (z.crawling ? 0.3 : 1);
+    const height = (z: Zombie) => z.y + targetHeight(z, z.crawling ? 0.3 : 1);
     const center = (z: Zombie) => ({ x: z.x, y: height(z), z: z.z });
     let from = center(first);
     // A visual burst only. A normal blast breaks windows and hurts people, vehicles and buildings.
@@ -1864,7 +1866,7 @@ export class Combat {
     const near = [...(this.history[this.history.length - 1]?.players ?? []), ...(this.dogs?.targets() ?? [])].filter((t) => t.id !== id && Math.abs(t.x - o.x) < range + 1 && Math.abs(t.z - o.z) < range + 1 && this.alive(t.id));
     for (const t of flameTargets(o.x, o.y, o.z, yaw, pitch, range, cone, near, id)) {
       const body = near.find((b) => b.id === t.id)!;
-      if (this.shielded(o, body.x, body.y + 1, body.z, 0.4)) continue;
+      if (this.shielded(o, body.x, body.y + targetHeight(body, 1), body.z, targetRadius(body) + 0.05)) continue;
       // Someone already alight is mostly left to the fire on them (it's what kills, slowly enough that they run about
       // screaming); the stream only adds a little, every FLAME_REBURN_EVERY pulses.
       if (!this.burningPeople.has(t.id) || tick % (weapon.interval * FLAME_REBURN_EVERY) === 0) this.hurt(t.id, weapon.damage, tick, id, 'other', DeathCause.Other, this.arena?.source(id));
@@ -2943,7 +2945,7 @@ export class Combat {
       amount = this.zombies.squad.damage(amount, tick);
       if (amount <= 0) return false;
       this.zombies.interruptUpgrade(id);
-      this.zombies.care.hurt(id);
+      this.zombies.care.hurt(id, cause === DeathCause.Zombie);
     }
     p.health = Math.max(0, (p.health ?? MAX_HEALTH) - amount);
     arms.lastHit = tick;
@@ -3091,7 +3093,8 @@ export class Combat {
     // Copied first: a death changes the live lists.
     const people = [...(this.peds?.targets() ?? []), ...(this.police?.targets() ?? []), ...(this.zombies?.targets() ?? []), ...(this.dogs?.targets() ?? [])];
     for (const t of people) {
-      const d = Math.hypot(t.x - x, 0.9 - y, t.z - z);
+      const center = t.bodySize ? t.y + targetHeight(t, 0.9) : 0.9;
+      const d = Math.hypot(t.x - x, center - y, t.z - z);
       const kx = t.x - x;
       const kz = t.z - z;
       if (d >= radius) continue;
@@ -3199,7 +3202,7 @@ export class Combat {
   private crushLanding(near: ToppleUnder, by: number, tick: number): void {
     const attacker = by && this.sim.players.has(by) ? by : 0;
     for (const t of this.peopleNow()) {
-      if (!near(t.x, t.y, t.z, PERSON_RADIUS)) continue;
+      if (!near(t.x, t.y, t.z, PERSON_RADIUS * (t.bodySize?.width ?? 1))) continue;
       if (this.hurt(t.id, CRUSH_DAMAGE, tick, attacker) && this.squashed.length < 255) this.squashed.push(t.id);
     }
     for (const v of this.sim.vehicles.values()) {
@@ -3214,7 +3217,9 @@ export class Combat {
       const out: RubbleTarget[] = [];
       for (const t of this.peopleNow()) {
         const dog = isDogId(t.id);
-        out.push({ id: t.id, x: t.x, y: t.y, z: t.z, height: dog ? 0.7 : (BODY_HEIGHTS[t.stance ?? 0] ?? BODY_HEIGHTS[0]), radius: dog || t.stance === Stance.Prone ? 0.6 : PERSON_RADIUS });
+        const height = dog ? 0.7 : (BODY_HEIGHTS[t.stance ?? 0] ?? BODY_HEIGHTS[0]) * (t.bodySize?.height ?? 1);
+        const radius = (dog || t.stance === Stance.Prone ? 0.6 : PERSON_RADIUS) * (t.bodySize?.width ?? 1);
+        out.push({ id: t.id, x: t.x, y: t.y, z: t.z, height, radius });
       }
       return out;
     }, (id, by) => {
@@ -3306,8 +3311,9 @@ export class Combat {
       const shape = isBoat(v) ? boatSpec(v) : isAircraft(v) ? aircraftSpec(v) : landShape(v);
       const fx = -Math.sin(v.yaw);
       const fz = -Math.cos(v.yaw);
-      const reachAlong = shape.halfLength + 0.35;
-      const reachSide = shape.halfWidth + 0.35;
+      const { halfLength, halfWidth } = shape;
+      const reachAlong = halfLength + BODY_RADIUS;
+      const reachSide = halfWidth + BODY_RADIUS;
       // A swimmer deep enough to pass under a hull is missed.
       for (const id of this.sim.players.keys()) {
         const p = this.sim.players.get(id)!;
@@ -3324,11 +3330,12 @@ export class Combat {
         for (const t of this.police?.targets() ?? []) others.push(t);
         for (const t of this.zombies?.targets() ?? []) others.push(t);
         for (const t of this.dogs?.targets() ?? []) others.push(t);
-        if (this.runOverAt.length < others.length * 2) this.runOverAt = new Float64Array(others.length * 4);
+        if (this.runOverAt.length < others.length * 3) this.runOverAt = new Float64Array(others.length * 6);
         const at = this.runOverAt;
         for (let i = 0; i < others.length; i++) {
-          at[i * 2] = others[i]!.x;
-          at[i * 2 + 1] = others[i]!.z;
+          at[i * 3] = others[i]!.x;
+          at[i * 3 + 1] = others[i]!.z;
+          at[i * 3 + 2] = targetRadius(others[i]!);
         }
         stale = false;
       }
@@ -3337,9 +3344,10 @@ export class Combat {
       let hit = false;
       for (let i = 0; i < others.length; i++) {
         const p = others[i]!;
-        const dx = (hit ? p.x : at[i * 2]!) - v.x;
-        const dz = (hit ? p.z : at[i * 2 + 1]!) - v.z;
-        if (Math.abs(dx * fx + dz * fz) > reachAlong || Math.abs(dx * -fz + dz * fx) > reachSide) continue;
+        const dx = (hit ? p.x : at[i * 3]!) - v.x;
+        const dz = (hit ? p.z : at[i * 3 + 1]!) - v.z;
+        const radius = at[i * 3 + 2]!;
+        if (Math.abs(dx * fx + dz * fz) > halfLength + radius || Math.abs(dx * -fz + dz * fx) > halfWidth + radius) continue;
         if (this.runOverHit(v, p.id, dx + v.x, dz + v.z, pace, fx, fz, tick)) stale = hit = true;
       }
     }
@@ -3527,6 +3535,21 @@ export class Combat {
     }
   }
 
+  /** Both a normal respawn and a squad recall use the loadout retained by finishDeath. */
+  respawnAt(id: number, at: { x: number; z: number; y?: number; yaw?: number }, lastHit = -Infinity): boolean {
+    const p = this.sim.players.get(id);
+    const arms = this.arms.get(id);
+    if (!p || !arms || !isDead(p) || this.zombies?.care.pending(id)) return false;
+    this.dropCorpse(id, p, false);
+    this.sim.setPlayer(id, { x: at.x, y: at.y ?? 0, z: at.z, vx: 0, vz: 0, yaw: at.yaw ?? p.yaw, vehicle: 0, health: MAX_HEALTH, down: false });
+    arms.ammo = WEAPONS.map((w) => w.magazine);
+    arms.reserve = this.startReserve(arms.owned).reserve;
+    arms.lastHit = lastHit;
+    arms.sights = arms.driveBy = arms.fireHeld = false;
+    unset(arms, 'reloadSlot');
+    return true;
+  }
+
   /** Once per tick, after movement: reloads, regeneration, respawns, vehicles, and the rewind history. */
   step(tick: number): void {
     this.stepStomps(tick);
@@ -3570,12 +3593,7 @@ export class Combat {
           }
           const at = this.respawn(id, tick - arms.diedAt - RESPAWN_TICKS);
           if (!at) continue; // The destination's immediate colliders are still loading.
-          this.dropCorpse(id, p, false);
-          this.sim.setPlayer(id, { x: at.x, y: at.y ?? 0, z: at.z, vx: 0, vz: 0, yaw: at.yaw, vehicle: 0, health: MAX_HEALTH, down: false });
-          arms.ammo = WEAPONS.map((w) => w.magazine);
-          // A bought gun comes back loaded with nothing spare: dying costs the ammo, not the gun.
-          arms.reserve = this.startReserve(arms.owned).reserve;
-          arms.lastHit = -Infinity;
+          this.respawnAt(id, at);
         }
         continue;
       }
@@ -3669,7 +3687,7 @@ export class Combat {
     // Facings go along for the hit zones (which arm or leg a round took).
     for (const t of this.peds?.targets() ?? []) slot.players.push(keep(slot, t.id, t.x, t.y, t.z, t.stance, t.yaw));
     for (const t of this.police?.targets() ?? []) slot.players.push(keep(slot, t.id, t.x, t.y, t.z, t.stance, t.yaw));
-    for (const t of this.zombies?.targets() ?? []) slot.players.push(keep(slot, t.id, t.x, t.y, t.z, t.stance, t.yaw));
+    for (const t of this.zombies?.targets() ?? []) slot.players.push(keep(slot, t.id, t.x, t.y, t.z, t.stance, t.yaw, t.bodySize));
     let n = 0;
     for (const v of this.sim.vehicles.values()) {
       const pose = slot.poses[n] ?? (slot.poses[n] = { id: 0, x: 0, y: 0, z: 0, yaw: 0 });
@@ -3748,10 +3766,10 @@ interface Round {
 export const SHOTGUN_GIB_RANGE = 6;
 
 /** Every Target field, so the history's pooled targets share one shape (shape.ts). */
-const TARGET_FIELDS: Fields<Target> = { id: 0, x: 0, y: 0, z: 0, stance: undefined, yaw: undefined };
+const TARGET_FIELDS: Fields<Target> = { id: 0, x: 0, y: 0, z: 0, stance: undefined, yaw: undefined, bodySize: undefined };
 
 /** The slot's next pooled target (the one after those already in `slot.players`), set to this person. */
-function keep(slot: HistorySlot, id: number, x: number, y: number, z: number, stance: number | undefined, yaw: number | undefined): Target {
+function keep(slot: HistorySlot, id: number, x: number, y: number, z: number, stance: number | undefined, yaw: number | undefined, bodySize?: Target['bodySize']): Target {
   const i = slot.players.length;
   const t = slot.people[i] ?? (slot.people[i] = shaped(TARGET_FIELDS, { id, x, y, z }));
   t.id = id;
@@ -3760,6 +3778,7 @@ function keep(slot: HistorySlot, id: number, x: number, y: number, z: number, st
   t.z = z;
   t.stance = stance;
   t.yaw = yaw;
+  t.bodySize = bodySize;
   return t;
 }
 

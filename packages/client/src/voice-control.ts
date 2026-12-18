@@ -1,22 +1,24 @@
 import type { VoiceMessage } from '@game/shared';
 import type { SettingsMenu, ToggleHandle } from './settings-menu';
+import { MixChannel } from './audio/mix-channel';
 import type { TeamVoice } from './team-voice';
 
-const NO_TEAM = 'Only active survivors can join voice. Wait for the next run.';
+const INVITE = 'Open mic for everyone in this room, including spectators. Direct calls can reveal your IP address to other players.';
 
-/** A fresh opt-in for each team. Loading the game never requests the mic or loads WebRTC code. */
+/** A fresh opt-in for each room connection. Loading the game never requests the mic or loads WebRTC code. */
 export class VoiceControl {
+  private readonly volume = new MixChannel('voice', level => this.session?.setPlaybackVolume(level));
   private readonly toggle: ToggleHandle;
   private readonly mute: ToggleHandle;
   private readonly indicator = document.createElement('button');
   private eligible = false;
-  private invite = '';
   private session: TeamVoice | null = null;
   // A listener's choices stay with the player through score changes and voice rejoins in this room.
   private readonly silenced = new Set<number>();
   private request = 0;
 
   constructor(menu: SettingsMenu, badge: HTMLElement, private readonly send: (message: VoiceMessage) => void) {
+    menu.addVolume('Incoming voice', this.volume);
     this.toggle = menu.addToggle({
       id: 'team-voice', title: 'Voice chat', detail: '',
       onChange: (on) => { if (on) void this.start(); else this.stop(); },
@@ -36,18 +38,12 @@ export class VoiceControl {
 
   get connected(): boolean { return this.session !== null; }
 
-  room(survival: boolean): void {
-    this.invite = `Open mic for ${survival ? 'active survivors' : 'everyone in this room'}. Direct calls can reveal your IP address to other players.`;
-    this.toggle.lock(survival ? NO_TEAM : null);
-    this.team(!survival);
-  }
-
-  team(eligible: boolean): void {
+  setAvailable(eligible: boolean): void {
     if (eligible === this.eligible) return;
     this.eligible = eligible;
     if (!eligible) this.stop();
-    this.toggle.lock(eligible ? null : NO_TEAM);
-    if (eligible) this.toggle.set(false, this.invite);
+    this.toggle.lock(eligible ? null : 'Joining room…');
+    if (eligible) this.toggle.set(false, INVITE);
   }
 
   private async start(): Promise<void> {
@@ -70,6 +66,7 @@ export class VoiceControl {
           this.setMuted(false);
         }
       }, (reason) => this.stop(reason), this.silenced);
+      this.session.setPlaybackVolume(this.volume.percent / 100);
       this.session.start();
     } catch {
       if (this.request === request) this.stop('Could not load voice chat. Try again.');
@@ -87,7 +84,7 @@ export class VoiceControl {
   setPlayerMuted(id: number, muted: boolean): void {
     if (muted) this.silenced.add(id);
     else this.silenced.delete(id);
-    this.session?.setPlayerMuted(id, muted);
+    this.session?.refreshPlayerMute(id);
   }
 
   private setMuted(muted: boolean): void {
@@ -101,7 +98,7 @@ export class VoiceControl {
     if (document.hidden) this.stop('Voice turned off when you left this tab. Tap to rejoin.');
   };
 
-  private stop(detail = this.invite): void {
+  private stop(detail = INVITE): void {
     this.request++;
     document.removeEventListener('visibilitychange', this.onVisibility);
     this.session?.close();

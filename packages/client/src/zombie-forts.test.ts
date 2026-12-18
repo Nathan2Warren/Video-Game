@@ -145,7 +145,7 @@ describe('Harbor fittings', () => {
     const state = s();
     const p = at(3);
     state.care = { patients: [{ id: 11, bleedAt: 900, pingUntil: 0 }], holds: [{ player: 3, target: 11, action: 'repair', endsAt: 88 }],
-      backup: false, used: false, protectedUntil: 0, infection: 0, terminalAt: 0 };
+      protectedUntil: 0 };
     const door = { ...piece, ...SOCKETS[3]!, socket: 4, id: 11, open: true };
     const choices = careChoices(state, 1, p, [{ ...p, id: 11 }], [door]);
     expect(choices.map(q => q.action)).toEqual(['revive', 'drag', 'toggle', 'repair', 'dismantle']);

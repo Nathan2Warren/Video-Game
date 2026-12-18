@@ -1,7 +1,7 @@
 import { PILE_BRACE, PILE_CLIMB, TICK_HZ, ZOMBIE_LUNGE_TICKS } from '@game/shared';
 import * as THREE from 'three/webgpu';
 import { describe, expect, it } from 'vitest';
-import { BiteMotion, dropInfectedPose, poseInfected, unposeInfected, type InfectedFrame } from './infected';
+import { BiteMotion, dropInfectedPose, infect, poseInfected, unposeInfected, type InfectedFrame } from './infected';
 import { loadGlb } from './test/glb';
 
 const frame: InfectedFrame = { yaw: 0, time: 1, seed: 0, lunge: 0, running: false };
@@ -131,7 +131,9 @@ describe('infected posture on the street rigs', () => {
 
   it('raises both hands above the head only as the Brute winds up', async () => {
     const { root, at } = await body(37);
-    root.scale.set(1.3, 1, 1.15);
+    const height = at('Head').y;
+    infect(root, new Map());
+    expect(at('Head').y).toBeCloseTo(2 * height, 4);
     for (const lunge of [0, 1]) {
       poseInfected(root, { ...frame, strain: 'brute', stomp: true, lunge });
       for (const hand of ['L_Hand', 'R_Hand']) expect(at(hand).y > at('Head').y).toBe(lunge === 1);

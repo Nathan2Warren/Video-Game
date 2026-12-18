@@ -1,5 +1,5 @@
 import { SupplyUpgradeUi } from './supply-upgrade';
-import { CITY_EVENTS, CITY_EVENT_RADIUS, cityEventReward, cityEventSite, cityEventWeapon } from '@game/shared';
+import { CITY_EVENTS, CITY_EVENT_RADIUS, RECALL_INTERVAL, RECALL_TICKS, cityEventReward, cityEventSite, cityEventWeapon } from '@game/shared';
 import { canAddWeapon, PRIMARY_LIMIT, primaryCount, rareWeapon, weaponBit, ALL_SUPPLIES, SUPPLY_BOOST, SUPPLY_HEAL, SUPPLY_SCRAP, SUPPLY_SITES, supplyBonus, bruteWave, hordeWave, zombieRoundEvent, shopAt, shopOffer, TICK_HZ, WEAPONS, ZOMBIE_NOTICES, ZOMBIE_SHOP, ZombieNotice, type ZombieRoundEvent, type ZombieStateMessage } from '@game/shared';
 import { approachName, nearestInfected, LastThree, type Contact } from './last-three';
 import { WaveClock } from './wave-clock';
@@ -89,8 +89,7 @@ export function shopPrompt(state: ZombieStateMessage | null, x: number, z: numbe
 
 /**
  * What the Zombie Survival overlay says, or null with nothing to say (no game state: not a Zombie Survival room).
- * Everyone in the room plays; a player who went down sits out until the next game. `tick` is the server tick as the
- * client estimates it. Pure, so the wording is unit-tested.
+ * `tick` is the server tick as the client estimates it. Pure, so the wording is unit-tested.
  */
 export function zombieHud(state: ZombieStateMessage | null, tick: number, compact = false, id = 0): ZombieHud | null {
   if (!state) return null;
@@ -117,7 +116,18 @@ export function zombieHud(state: ZombieStateMessage | null, tick: number, compac
     return { title: revive ? `Being revived · ${seconds(revive.endsAt - tick)}s` : `Down · ${seconds(patient.bleedAt - tick)}s to rescue`,
       lines: ['A teammate can help you up.'] };
   }
-  if (!state.joined) return { title, lines: ['You’re down. You’re back in the next game.'] };
+  if (!state.joined) {
+    const site = id && state.care?.recalls?.find(r => r.player === id);
+    if (site) {
+      const hold = state.care?.holds.find(h => h.action === 'recall' && h.target === site.id);
+      if (hold) return { title, lines: ['♥ Being revived · ' + seconds(hold.endsAt - tick) + 's'] };
+      if (state.phase === 'wave') return { title, lines: ['♥ Your squad can revive you at a heart marker · ' + seconds(RECALL_TICKS) + 's'] };
+    } else if (state.phase === 'wave' && state.care?.recalls?.length) {
+      return { title, lines: ['♥ Waiting for a free revive point'] };
+    }
+    const next = state.wave + RECALL_INTERVAL - state.wave % RECALL_INTERVAL;
+    return { title, lines: [state.crossing && next > 5 ? 'Watching your squad until the next run.' : '♥ Next revive points · Wave ' + next] };
+  }
   const wait = seconds(state.nextAt - tick);
   const countdown = `Zombies in ${wait}`;
   const brute = state.phase === 'breather' && bruteWave(state.wave + 1);
@@ -313,6 +323,7 @@ export class ZombieUi {
   private readonly stat = document.createElement('span');
   private expanded = false;
   private readonly summary = document.createElement('div');
+  readonly powerExtras = document.createElement('div');
   private readonly record = document.createElement('span');
   private readonly cause = document.createElement('span');
   private recordRequest?: AbortController;
@@ -374,7 +385,7 @@ export class ZombieUi {
     this.root.append(this.toggle, this.cause, this.summary, this.guide, this.upgrade.channel);
     if (this.actions) this.root.append(this.actions);
     this.record.className = 'record';
-    this.root.append(this.record);
+    this.root.append(this.record, this.powerExtras);
     this.shop.className = 'zs';
     this.toast.className = 'zt';
     this.event.className = 'zb-event';
@@ -476,7 +487,7 @@ export class ZombieUi {
   update(state: ZombieStateMessage | null, id = 0): void {
     this.playerId = id;
     this.lastThree.observe(this.state, state);
-    if (!state || state.phase === 'idle' || state.phase === 'countdown') this.cause.textContent = '';
+    if (!state || state.joined || state.phase === 'idle' || state.phase === 'countdown') this.cause.textContent = '';
     this.patient = state?.care?.patients.some(a => a.id === id) ? id : 0;
     // Once on entering the result screen. The room's own scores remain available offline.
     if (state?.phase !== this.state?.phase) {
@@ -562,7 +573,7 @@ export class ZombieUi {
         this.direction.textContent = text;
       }
     }
-    const hud = zombieHud(this.state, tick, compact, this.patient);
+    const hud = zombieHud(this.state, tick, compact, this.playerId);
     if (hud && this.patient && this.state?.phase !== 'over') hud.lines = [];
     const text = hud ? `${hud.title}\n${hud.stat ?? ''}\n${hud.lines.join('\n')}` : '';
     if (text === this.shown) return;

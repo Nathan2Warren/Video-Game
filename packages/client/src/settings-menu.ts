@@ -97,6 +97,7 @@ const icons: Record<string, string> = {
   sound: 'M3 9h4l5-4v14l-5-4H3z M16 9q3 3 0 6 M19 6q6 6 0 12',
   music: 'M9 17V5l12-2v12 M9 9l12-2 M9 17a3.5 3 0 1 1-7 0 3.5 3 0 1 1 7 0 M21 15a3.5 3 0 1 1-7 0 3.5 3 0 1 1 7 0',
   fx: 'M3 12h4l3-9 4 18 3-9h4',
+  voice: 'M3 14v-2a9 9 0 0 1 18 0v2 M3 13h4v8H5a2 2 0 0 1-2-2z M21 13h-4v8h2a2 2 0 0 0 2-2z',
   'team-voice': 'M3 10v4m4-8v12m5-15v18m5-15v12m4-8v4',
   'mute-mic': 'M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0z M5 11v1a7 7 0 0 0 14 0v-1M12 19v3',
   police: 'M12 2 3 6v5q0 7 9 11 9-4 9-11V6z M9 12l2 2 4-5',
@@ -336,12 +337,16 @@ export class SettingsMenu {
     };
   }
 
+  // Mark intentional unlocks even if a quick Tab tap closes the scoreboard before pointerlockchange.
+  releasePointer(): void {
+    this.hadLock = false;
+    document.exitPointerLock?.();
+  }
+
   open(): void {
     if (this.isOpen) return;
-    this.hadLock = false;
     this.game.release();
-    // Free the mouse so the menu can be clicked; the game takes it back on the next click.
-    document.exitPointerLock?.();
+    this.releasePointer();
     this.root.classList.add('open');
     this.rows.scrollTop = 0;
     this.resume.focus({ preventScroll: true });

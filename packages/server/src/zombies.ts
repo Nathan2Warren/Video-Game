@@ -6,6 +6,8 @@ import { FieldEquipment } from './field-equipment';
 import { MerchantVisits } from './merchant-visits';
 import { reachable } from './rescue-ground';
 import { Fortifications } from './fortifications';
+import { RecallSites } from './recall-sites';
+import { SurvivorRecalls } from './survivor-recalls';
 import { SurvivorCare } from './survivor-care';
 import { POPULATION, populationLimit } from './city-population';
 import { SquadFund } from './squad-fund';
@@ -28,6 +30,7 @@ import {
   PRONE_HEAD,
   PRONE_HEAD_Y,
   severs,
+  targetHeight,
   zonePoint,
   isDead,
   MessageType,
@@ -45,6 +48,8 @@ import {
   type InfectedStateMessage,
   type InputCommand,
   ZOMBIE_BRUTE_BODY,
+  ZOMBIE_BRUTE_HEALTH,
+  ZOMBIE_BRUTE_SIZE,
   ZOMBIE_STOMP_RADIUS,
   ZOMBIE_STOMP_TICKS,
   ZOMBIE_CRAWL_BELOW,
@@ -129,12 +134,14 @@ export interface ZombieHost {
   blast?(x: number, y: number, z: number): void;
   death?(id: number, tick: number, attacker: number, cause: DeathCauseId): void;
   revive?(id: number, tick: number): void;
+  returnSurvivor?(id: number, at: Feet, tick: number): boolean;
   burning?(id: number): boolean;
   carImpact?(id: number, amount: number, tick: number): void;
   unsafeLanding?(site: { x: number; z: number }, tick: number): boolean;
-  hazard?(tick: number): boolean;
   /** Camera heading from the last applied input. Standing still does not turn the body. */
   lookYaw?(id: number): number | undefined;
+  /** Newest accepted but unapplied camera heading for a placement order. */
+  placementYaw?(id: number): number | undefined;
   /** What a player carries, the weapon in hand, and their spare rounds (null where reloads are free). */
   kit?(id: number): { owned: number; rare?: number; weapon: number; reserve: readonly number[] | null } | null;
   /** Purchases draw the gun. Walking over loot should leave a held weapon in hand. */
@@ -217,6 +224,7 @@ export interface Zombie {
   crawling: boolean;
   /** Prone (stance.ts) once crawling: it's hit as a body lying along its facing. */
   stance?: number;
+  bodySize?: Target['bodySize'];
   maxHealth: number;
   /** Tick it gets up from a knock, 0 when on its feet. */
   downUntil: number;
@@ -283,7 +291,7 @@ const STOMP_TRIGGER = 2.8;
 const STOMP_RECOVERY = Math.round(2.5 * TICK_HZ);
 const TURN_RATE = 6;
 /** The farthest a prone head can touch a survivor's legs when facing them. */
-const CRAWL_REACH = PRONE_HEAD + HEAD_RADIUS + PLAYER_RADIUS;
+const crawlReach = (size: number): number => (PRONE_HEAD + HEAD_RADIUS) * size + PLAYER_RADIUS;
 const ALLY_SENSE_TICKS = 6;
 const ALLY_WALK_SPEED = 1.5;
 const ALLY_RUN_SPEED = 4.5;
@@ -312,14 +320,15 @@ function turnToward(z: Zombie, yaw: number): void {
 
 /** Test the prone head against the target at ankle height after this tick's step and turn. */
 function crawlerTouches(z: Zombie, target: Prey): boolean {
-  const dx = z.x - Math.sin(z.yaw) * PRONE_HEAD - target.x;
-  const dz = z.z - Math.cos(z.yaw) * PRONE_HEAD - target.z;
-  return dx * dx + dz * dz + (z.y - target.y) ** 2 <= (HEAD_RADIUS + PLAYER_RADIUS) ** 2;
+  const size = z.bodySize?.height ?? 1;
+  const dx = z.x - Math.sin(z.yaw) * PRONE_HEAD * size - target.x;
+  const dz = z.z - Math.cos(z.yaw) * PRONE_HEAD * size - target.z;
+  return dx * dx + dz * dz + (z.y - target.y) ** 2 <= (HEAD_RADIUS * size + PLAYER_RADIUS) ** 2;
 }
 
 /** Spawning and critical hits must apply the same wave multiplier to each kind. */
 function baseHealth(runner: boolean, brute = false): number {
-  if (brute) return 6 * ZOMBIE_WALKER_HEALTH;
+  if (brute) return ZOMBIE_BRUTE_HEALTH;
   return runner ? ZOMBIE_RUNNER_HEALTH : ZOMBIE_WALKER_HEALTH;
 }
 
@@ -354,6 +363,7 @@ export class Zombies {
   private readonly joined = new Set<number>();
   /** Final fatalities only. A patient may rejoin immediately. */
   private readonly fallen = new Set<number>();
+  private readonly away = new Set<number>();
   private readonly routes = new Map<number, Route>();
   private readonly pursuit: ZombiePursuit | undefined;
   private readonly returns: ZombieReturns;
@@ -421,12 +431,23 @@ export class Zombies {
     this.drops = new SupplyDrops(sim, this.barricades, this.waves, occupants, (site, tick) => host.unsafeLanding?.(site, tick) ?? false);
     this.merchant = new MerchantVisits(sim, this.barricades, this.waves, occupants, (site, tick) => host.unsafeLanding?.(site, tick) ?? false);
     if (on) sim.onVehicleRemoved = id => this.fort.cars.remove(id);
-    this.care = new SurvivorCare(sim, this.barricades, this.waves, this.squad, this.fort, this.drops, {
+    const sites = new RecallSites(sim, nodes, this.barricades, (at, tick) => this.safeEntry(at.x, at.z, tick));
+    const recalls = new SurvivorRecalls(this.waves, sites, this.fallen, this.away, (id, at, tick) => {
+      if (!host.returnSurvivor?.(id, at, tick)) return false;
+      // Preserve this run's purse and kills. A returning player isn't a late join.
+      this.fallen.delete(id);
+      this.joined.add(id);
+      this.dirty.add(id);
+      this.waves.revision++;
+      return true;
+    });
+    this.care = new SurvivorCare(sim, this.barricades, this.waves, this.squad, this.fort, this.drops, recalls, {
       openDrop: (site, tick) => {
         this.refillSquad();
         this.rareDrop('drop', dropSite(site)!, tick);
       },
       standing: this.joined,
+      placementYaw: id => this.placementYaw(id),
       interruptUpgrade: id => this.interruptUpgrade(id),
       incapacitate: id => {
         this.interruptUpgrade(id);
@@ -436,13 +457,12 @@ export class Zombies {
         const p = sim.players.get(id)!;
         this.fallen.add(id);
         host.death?.(id, tick, hit.attacker, hit.cause);
-        if (this.joined.size && (hit.cause === DeathCause.Zombie || hit.cause === DeathCause.Infection)) {
+        if (this.joined.size && hit.cause === DeathCause.Zombie) {
           this.rising.push({ x: p.x, y: p.y, z: p.z, yaw: p.yaw, at: tick + ZOMBIE_PLAYER_RISE_TICKS });
         }
       },
       notice: (id, notice) => this.squadNotice(id, notice),
       revive: (id, tick) => host.revive?.(id, tick),
-      hazard: tick => host.hazard?.(tick) ?? false,
     });
     this.special = new InfectedAbilities({
       players: sim.players,
@@ -482,8 +502,16 @@ export class Zombies {
     this.dirty.add(id);
   }
 
+  connection(id: number, away: boolean): void {
+    this.crossing?.connection(id, away);
+    if (!this.on || this.away.has(id) === away) return;
+    if (away) this.away.add(id);
+    else this.away.delete(id);
+    if (this.fallen.has(id)) this.waves.revision++;
+  }
+
   remove(id: number): void {
-    this.crossing?.connection(id, false);
+    this.connection(id, false);
     this.fort.cars.offers.delete(id);
     this.care.remove(id);
     this.interruptUpgrade(id);
@@ -492,7 +520,7 @@ export class Zombies {
     this.purses.delete(id);
     this.ownSent.delete(id);
     this.joined.delete(id);
-    this.fallen.delete(id);
+    if (this.fallen.delete(id)) this.waves.revision++;
     this.routes.delete(id);
     this.dirty.delete(id);
   }
@@ -541,7 +569,7 @@ export class Zombies {
     for (const zb of this.living) {
       if (zb.health <= 0) continue;
       const d = Math.hypot(zb.x - x, zb.z - z);
-      if (d < bd && this.clear(x, y + EYE, z, zb.x, zb.y + CHEST, zb.z)) {
+      if (d < bd && this.clear(x, y + EYE, z, zb.x, zb.y + targetHeight(zb, CHEST), zb.z)) {
         best = zb;
         bd = d;
       }
@@ -729,12 +757,12 @@ export class Zombies {
     // Restock before checking positions, so a final pickup on the wave boundary can't pay twice.
     if (this.waves.phase === 'breather' && tick >= this.waves.nextAt) this.squad.restock();
     // Settle a hit from any source before the roster can lock. A breather's final
-    // tick still belongs to the cleared wave for medicine and rescue completions.
+    // tick still belongs to the cleared wave for rescue completions.
     if (phase === 'wave' || phase === 'breather') {
       this.fort.checkMounts();
       this.fort.gear.checkSupport();
       this.fort.cars.update(tick, this.joined);
-      this.care.settle(tick, phase === 'wave');
+      this.care.settle(tick);
       if (phase === 'breather') this.care.advance(tick);
     }
     const up = this.upPlayers();
@@ -771,6 +799,7 @@ export class Zombies {
         if (!this.crossing) this.events.start(tick, up);
         if (this.events.companion) this.regroupCompanion(up[0]!);
       }
+      this.care.recalls.update(tick, this.joined, this.drops.state && dropSite(this.drops.state.site));
       if (!this.crossing) this.merchant.arrive(tick, phase !== 'wave');
       this.special.advance(tick);
       const returning = this.returns.next(tick, up, this.living);
@@ -859,7 +888,7 @@ export class Zombies {
     // A remote charge can finish the wave on the last tick of its hold. Resolve
     // that damage before publishing hit targets and counting remaining enemies.
     if (this.waves.phase === 'wave') {
-      this.care.settle(tick, phase !== 'wave');
+      this.care.settle(tick);
       if (phase !== 'breather') this.care.advance(tick);
     }
     this.refreshLiving();
@@ -955,8 +984,7 @@ export class Zombies {
     this.living.push(z);
   }
 
-  /** Only bites getting through both armor and squad protection transmit infection. */
-  private strike(id: number, amount: number, tick: number, bite = false): void {
+  private strike(id: number, amount: number, tick: number): void {
     if (this.waves.phase !== 'wave') return;
     if (this.isPlaying(id) && (this.squad.protected(tick) || this.care.protected(id, tick))) return;
     const p = this.sim.players.get(id);
@@ -966,11 +994,9 @@ export class Zombies {
     if (purse) purse.armor -= soaked;
     if (soaked) {
       this.interruptUpgrade(id);
-      this.care.hurt(id);
+      this.care.hurt(id, true);
     }
-    const hp = p.health ?? MAX_HEALTH;
     if (soaked < amount) this.host.hurt(id, amount - soaked, tick);
-    if (bite && (p.health ?? MAX_HEALTH) < hp) this.care.bite(id, tick);
     if (isDead(p)) this.care.lethal(id, tick, 0, DeathCause.Zombie);
   }
 
@@ -981,7 +1007,7 @@ export class Zombies {
   private bite(target: Prey, tick: number, power = 1): void {
     const bite = zombieBite(this.waves.wave) * power;
     if (target.kind === 'player') {
-      this.strike(target.id, bite, tick, true);
+      this.strike(target.id, bite, tick);
       return;
     }
     const full = this.population >= this.waves.livingLimit;
@@ -1188,6 +1214,10 @@ export class Zombies {
     return false;
   }
 
+  private placementYaw(id: number): number {
+    return this.host.placementYaw?.(id) ?? this.host.lookYaw?.(id) ?? this.sim.players.get(id)!.yaw;
+  }
+
   private build(id: number, tick: number, repairId: number): boolean {
     const p = this.sim.players.get(id)!;
     if (p.vehicle || p.down || p.ride || p.mode || p.jack || p.pilot || p.airborne) return this.squadNotice(id, ZombieNotice.BarricadeOnFoot);
@@ -1195,7 +1225,7 @@ export class Zombies {
     const purse = this.purse(id);
     if (purse.lastBuild === tick) return false;
     purse.lastBuild = tick;
-    const result = this.barricades.build(this.sim, p, this.host.lookYaw?.(id) ?? p.yaw, repairId, this.zombies.values(), this.squad);
+    const result = this.barricades.build(this.sim, p, this.placementYaw(id), repairId, this.zombies.values(), this.squad);
     this.squadNotice(id, ZombieNotice[result]);
     return result === 'Built' || result === 'Repaired';
   }
@@ -1457,6 +1487,7 @@ export class Zombies {
     const runner = reinforcement || (strain === 'ordinary' && (this.waves.event === 'stampede' || this.rng.next() < runnerShare(this.waves.wave)));
     const health = Math.round(baseHealth(runner, brute) * infectedHealth(strain) * zombieHealthScale(this.waves.wave));
     const z: Zombie = { scheduled: !reinforcement, strain, lure: 0, lureUntil: 0, id, x: node.x, y: this.sim.physics.roadAt(node.x, node.z), z: node.z, yaw: this.rng.next() * Math.PI * 2, health, runner, maxHealth: health, crawling: strain === 'mire', nextBite: 0, biteAt: 0, downUntil: 0, diedAt: 0, wore: -1, body: brute ? ZOMBIE_BRUTE_BODY : id % PED_LOOKS };
+    if (brute) z.bodySize = ZOMBIE_BRUTE_SIZE;
     if (z.crawling) z.stance = 2;
     this.special.spawn(z, tick);
     this.zombies.set(id, z);
@@ -1530,7 +1561,7 @@ export class Zombies {
       p.x = z.x;
       p.y = z.y;
       p.z = z.z;
-      p.radius = z.strain === 'boomer' ? 0.6 : z.strain === 'brute' ? 0.54 : 0.38;
+      p.radius = z.strain === 'boomer' ? 0.6 : 0.38 * (z.bodySize?.width ?? 1);
       p.fixed = this.piles.held.has(z) || !!z.downUntil || (z.strain !== 'ordinary' && this.special.committed(z.id));
     }
     // Follow-up passes handle neighbours displaced by the first. Scratch storage covers the largest supported horde.
@@ -1603,7 +1634,7 @@ export class Zombies {
     const brute = z.body === ZOMBIE_BRUTE_BODY;
     const stomp = brute && !z.crawling;
     // A Brute uses the existing lunge flag for its wind-up. Stay put so the warning never follows a dodging player.
-    if (z.biteAt && this.fort.cars.resolve(z, tick, id => this.strike(id, zombieBite(this.waves.wave) * (brute ? 2 : 1), tick, true))) return;
+    if (z.biteAt && this.fort.cars.resolve(z, tick, id => this.strike(id, zombieBite(this.waves.wave) * (brute ? 2 : 1), tick))) return;
     if (stomp && z.biteAt) {
       if (tick >= z.biteAt) {
         z.biteAt = 0;
@@ -1699,8 +1730,9 @@ export class Zombies {
     const dx = tx - z.x;
     const dz = tz - z.z;
     const len = Math.hypot(dx, dz);
-    const reach = z.crawling ? CRAWL_REACH : ZOMBIE_REACH;
-    const height = z.crawling ? PRONE_HEAD_Y : CHEST;
+    const size = z.bodySize?.height ?? 1;
+    const reach = z.crawling ? crawlReach(size) : ZOMBIE_REACH;
+    const height = z.crawling ? PRONE_HEAD_Y * size : CHEST;
     if ((aim !== target || best > reach * 0.8) && len > 1e-6) {
       const step = Math.min(len, speed * paceScale * TICK_DT);
       const oldX = z.x, oldZ = z.z;
@@ -1834,7 +1866,7 @@ export class Zombies {
           this.host.shot(shot);
         } else {
           // A miss goes past the shoulder, across the line of fire.
-          const to: [number, number, number] = [target.x + (dz / (d || 1)) * miss * side, target.y + CHEST, target.z - (dx / (d || 1)) * miss * side];
+          const to: [number, number, number] = [target.x + (dz / (d || 1)) * miss * side, target.y + targetHeight(target, CHEST), target.z - (dx / (d || 1)) * miss * side];
           this.host.shot({ shooter: a.id, from, to, target: 0, head: false });
         }
       }
@@ -1934,7 +1966,7 @@ export class Zombies {
     near.sort((p, q) => p.d - q.d || p.z.id - q.z.id);
     for (let i = 0; i < Math.min(3, near.length); i++) {
       const z = near[i]!.z;
-      if (this.clear(a.x, a.y + EYE, a.z, z.x, z.y + CHEST, z.z)) return z.id;
+      if (this.clear(a.x, a.y + EYE, a.z, z.x, z.y + targetHeight(z, CHEST), z.z)) return z.id;
     }
     return 0;
   }

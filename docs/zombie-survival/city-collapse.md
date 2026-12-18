@@ -127,6 +127,8 @@ One generator per shop, outside the panel budget. Install or refuel in three sec
 
 ### D8. Infection and medicine
 
+> Retired. The [current rules](../ZOMBIE-WAVES.md#rescue-and-fatal-bites) keep bite damage and fatal rises. Disregard player infection, medicine and treatment throughout this proposal.
+
 Give players time to react and a reason to leave cover. **Health and infection are separate.** Only a bite that actually removes survivor HP transmits infection, including a bite through a breached car window. Fully absorbed hits, specialist effects other than bites and attacks on structures add nothing.
 
 - First exposure sets infection to 15%. Each further penetrating bite adds 10 percentage points. While infected and standing in active waves add one point every two seconds of accumulated exposure. Pause during breathers and while downed. No spontaneous infection. At 50% show the closest medicine source and at 80% add an urgent cue and time remaining without further bites. Do not impair movement or vision. From one bite alone the player has 170 active seconds.
