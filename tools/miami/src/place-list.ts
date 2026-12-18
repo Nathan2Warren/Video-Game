@@ -79,7 +79,7 @@ const IDS: Record<string, string> = {
 };
 
 /** Landmarks with their name still pending that a spec or ticket links to anyway: the spot works before the name. */
-const PENDING_LINKED = new Set(['panorama-tower', 'brickell-city-centre']);
+const PENDING_LINKED = new Set(['panorama-tower']);
 /** Statuses never built open (closed, demolished): no place. */
 const GONE = /^(closed|demolished)/;
 
@@ -329,10 +329,11 @@ export class Walkable {
 // The list
 
 interface Landmark {
+  shafts?: { key: string; site: Pt }[];
   key: string; kind: string; realName: string; realAddress?: string | null; gameName: string | null;
   gameNamePending: string | null; status2026: string | null; site: Pt | null; buildingId?: string | null; nameRule?: string;
 }
-interface Venue { key: string; type: string; gameName: string; realAddress?: string; site: Pt | null; buildingId?: string | null; placement: string }
+interface Venue { hostLandmark?: string; key: string; type: string; gameName: string; realAddress?: string; site: Pt | null; buildingId?: string | null; placement: string }
 interface Marina { id: string; name: string; x?: number; z?: number; gridScope?: string | null }
 interface LandUse { osm: string; class: string; name?: string; outline?: Pt[]; point?: Pt }
 interface Island { id: string; name: string; beyondSea: boolean; outline: Pt[] }
@@ -400,14 +401,17 @@ export function placeRows(w = new Walkable()): Row[] {
 
   const landmarks = readLocal<{ items: Landmark[] }>('landmarks.json').items;
   const landmarkKeys = new Set(landmarks.map((l) => l.key));
+  // These three named towers share the complex parcel. Pin them at their separate survey samples.
+  const shafts = landmarks.find(l => l.key === 'brickell-city-centre')?.shafts;
   for (const l of landmarks) {
     if (l.kind === 'lifeguard-station' || !l.site || !inExtent(l.site) || GONE.test(l.status2026 ?? '')) continue;
     const pending = !l.gameName || !!l.gameNamePending;
     if (pending && !PENDING_LINKED.has(l.key)) continue;
-    const site = SITES[l.key] ?? l.site;
+    const shaft = shafts?.find(s => s.key === l.key);
+    const site = shaft?.site ?? SITES[l.key] ?? l.site;
     const built = building(site, l.buildingId, l.realAddress);
     // Its own site is what it looks at too (the shared building's centre is the other landmark's).
-    const look = VIZCAYNE_DOORS[l.key] ?? (SITES[l.key] ? site : built.look);
+    const look = shaft?.site ?? VIZCAYNE_DOORS[l.key] ?? (SITES[l.key] ? site : built.look);
     // Centre the pavement and clearance solver on each reviewed approach.
     const approach = LANDMARK_APPROACHES[l.key];
     const stand = approach
@@ -427,8 +431,9 @@ export function placeRows(w = new Walkable()): Row[] {
   for (const v of readLocal<{ items: Venue[] }>('nightlife.json').items) {
     if (v.placement !== 'build' || !v.site || landmarkKeys.has(v.key) || !inExtent(v.site)) continue;
     const id = IDS[v.key] ?? slug(v.gameName);
-    const { look, stand } = building(v.site, v.buildingId, v.realAddress);
-    add(id, 'venue', 'club', v.gameName, `Miami: ${v.gameName}${v.realAddress ? `, ${v.realAddress}` : ''}`, VENUE_NOTES[v.type] ?? 'bar and club', v.site, stand, look);
+    const site = shafts?.find(s => s.key === v.hostLandmark)?.site ?? v.site;
+    const { look, stand } = building(site, v.buildingId, v.realAddress);
+    add(id, 'venue', 'club', v.gameName, `Miami: ${v.gameName}${v.realAddress ? `, ${v.realAddress}` : ''}`, VENUE_NOTES[v.type] ?? 'bar and club', site, stand, look);
   }
 
   // Marinas: a basin point where the data has one, else the OSM outline's centre; stand on the quay facing it.

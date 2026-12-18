@@ -135,7 +135,7 @@ describe("real Miami's blockout view (docs/MIAMI-ISLAND.md, MI3)", () => {
     view.dispose();
   });
 
-  it('draws no massing for a hero (its own view, deco-heroes-view.ts, draws it)', () => {
+  it('leaves facade heroes to their own view and retains tower kit heroes until their tiles take over', () => {
     const view = new MiamiBlockoutView(d, materials());
     view.buildAll();
     expect(MIAMI_HERO_IDS.size).toBeGreaterThanOrEqual(4);

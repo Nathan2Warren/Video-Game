@@ -3,7 +3,7 @@ import { bayfrontParts } from '@game/shared/miami-bayfront';
 import { shippedHeroParts } from '@game/shared/miami-heroes';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { BLAST_CHUNK_RADIUS, CITY_WITH_BASE, initPhysics, POLY_INDEX, polyOfChunk, TICK_DT, type RebuildMessage } from '@game/shared';
-import { BlockoutColliders, blockoutColliderParts } from '@game/shared/miami-blockout-physics';
+import { BlockoutColliders, cityCentreParts, blockoutColliderParts } from '@game/shared/miami-blockout-physics';
 import { POLY_SWEEP_TICKS } from './miami-zone';
 import { facade, MIAMI, outside, polyAt, polyIndex, SOURCE, wakeAt } from './miami-poly-util';
 import { Room } from './room';
@@ -58,7 +58,7 @@ describe("the zone owns Miami's polygon destruction", () => {
     // Every part of the tiles loaded round the visitor (per-tile residency, F4 #1572), and not all of Miami's.
     const loaded = new Set((room.miami as unknown as { colliders: BlockoutColliders }).colliders.loadedTiles().map((t) => t.key));
     expect(loaded.size).toBeGreaterThan(0);
-    expect(meshes).toBe([...blockoutColliderParts(MIAMI), ...shippedHeroParts(), ...bayfrontParts(MIAMI, null), ...lincolnParts(MIAMI, null)].filter((part) => loaded.has(part.tile)).length);
+    expect(meshes).toBe([...blockoutColliderParts(MIAMI), ...shippedHeroParts(), ...bayfrontParts(MIAMI, null), ...lincolnParts(MIAMI, null), ...cityCentreParts(MIAMI)].filter((part) => loaded.has(part.tile)).length);
     expect(meshes).toBeLessThan(new BlockoutColliders(MIAMI, shippedHeroParts()).meshCount);
 
     // A rocket on its wall, another on the tower's: both cut, both damaged.

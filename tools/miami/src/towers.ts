@@ -24,7 +24,7 @@ import { MIAMI_BLOCKOUT_DATA } from '../../../packages/shared/src/world/miami/bl
 import { tileOf } from '../../../packages/shared/src/world/miami/grid.ts';
 import { groundOriginTile } from '../../../packages/shared/src/world/miami/ground-pack.ts';
 import { PRISM_TOWER, prismShaft } from './prism-tower.ts';
-import { isTowerKitHero, MIAMI_HERO_IDS, WALDORF_ID } from '../../../packages/shared/src/world/miami/heroes.ts';
+import { CITY_CENTRE, isTowerKitHero, MIAMI_HERO_IDS, WALDORF_ID } from '../../../packages/shared/src/world/miami/heroes.ts';
 import { segDistance } from '../../../packages/shared/src/world/miami/street-lights.ts';
 import {
   ADJOIN_GAP_M,
@@ -997,12 +997,14 @@ function resolveShafts(inp: ShaftInputs): TowerShaft[] {
     const finM = take('finM', spec.skin?.finM, () => [skin === 'fins' ? pick([1.5, 3, 2.25, 1.5], 21) : 0, 'estimated']);
 
     // Colours: the podium's own (so a tower is one building from the street to the roof), the frame by the skin.
-    const glass = take('glass', spec.glassTint, () => [inp.podium.glass, 'estimated']).toLowerCase();
+    // The City Centre record shares a retail palette. Each named shaft has its own facade pair.
+    const pair = inp.item.id === CITY_CENTRE && part ? facade?.coloursHex : undefined;
+    const glass = take('glass', spec.glassTint, () => [pair?.[use === 'hotel' ? 0 : 1] ?? inp.podium.glass, 'estimated']).toLowerCase();
     const given = spec.colours?.value ?? {};
-    const pale = inp.podium.trim;
+    const pale = pair?.[use === 'hotel' ? 1 : 0] ?? inp.podium.trim;
     const metal = pick(MULLIONS, 23);
     const frame = (given.frame ?? (skin === 'punched' ? inp.podium.wall : skin === 'ribbon' ? pale : skin === 'fins' ? (luma(metal) > 0.5 ? metal : pale) : metal)).toLowerCase();
-    const spandrel = (given.spandrel ?? (skin === 'curtain' || skin === 'fins' ? ((h >>> 26) % 4 === 0 ? mixHex(pale, glass, 0.3) : mixHex(glass, '#1c262c', 0.4)) : frame)).toLowerCase();
+    const spandrel = (given.spandrel ?? (pair && use === 'hotel' ? glass : skin === 'curtain' || skin === 'fins' ? ((h >>> 26) % 4 === 0 ? mixHex(pale, glass, 0.3) : mixHex(glass, '#1c262c', 0.4)) : frame)).toLowerCase();
     prov.set('colours', spec.colours?.provenance ?? 'estimated');
 
     // Faces. Plant on the roof (a low prism high up, or a small one near the top) is solid: its crown is #1423's.

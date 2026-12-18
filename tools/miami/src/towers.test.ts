@@ -125,7 +125,7 @@ describe("real Miami's tower table (MI8, #1422)", () => {
     expect(texts.size).toBeLessThanOrEqual(PODIUM_SIGN_CELLS);
   });
 
-  it('has an entry for every tower of the kit (45 m or 14 storeys in Brickell and Downtown, 60 m elsewhere) that is not a hero or a construction frame, each sound', () => {
+  it('has an entry for every tower of the kit (45 m or 14 storeys in Brickell and Downtown, 60 m elsewhere) outside the facade heroes and construction frames, each sound', () => {
     expect([TOWER_MIN_M, TOWER_MIN_LEVELS, TOWER_LEVELS_ROOF_M, TOWER_ELSEWHERE_M]).toEqual([45, 14, 36.4, 60]);
     expect(isKitTower({ tallestM: 45, district: 'brickell' })).toBe(true);
     expect(isKitTower({ tallestM: 44.9, district: 'downtown' })).toBe(false);
