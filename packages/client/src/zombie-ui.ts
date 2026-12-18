@@ -1,3 +1,4 @@
+import { holdCss } from './survival-hold';
 import { SupplyUpgradeUi } from './supply-upgrade';
 import { CITY_EVENTS, CITY_EVENT_RADIUS, RECALL_INTERVAL, RECALL_TICKS, cityEventReward, cityEventSite, cityEventWeapon } from '@game/shared';
 import { canAddWeapon, PRIMARY_LIMIT, primaryCount, rareWeapon, weaponBit, ALL_SUPPLIES, SUPPLY_BOOST, SUPPLY_HEAL, SUPPLY_SCRAP, SUPPLY_SITES, supplyBonus, bruteWave, hordeWave, zombieRoundEvent, shopAt, shopOffer, TICK_HZ, WEAPONS, ZOMBIE_NOTICES, ZOMBIE_SHOP, ZombieNotice, type ZombieRoundEvent, type ZombieStateMessage } from '@game/shared';
@@ -252,6 +253,7 @@ export function supplyNews(before: ZombieStateMessage | null, after: ZombieState
 }
 
 const CSS = `
+${holdCss}
 .zb{position:fixed;top:calc(env(safe-area-inset-top) + 56px);left:50%;transform:translateX(-50%);z-index:20;pointer-events:none;text-align:center;font:600 13px system-ui,sans-serif;color:#f4efe2;text-shadow:0 1px 2px rgba(0,0,0,.7);background:rgba(20,28,16,.65);border:1px solid rgba(140,200,90,.55);border-radius:10px;padding:6px 12px;display:none;max-width:calc(100vw - 24px)}
 .zb{width:max-content;box-sizing:border-box}
 .zb .record{color:#ffd27a;margin-top:4px}
@@ -284,10 +286,11 @@ const CSS = `
 .zb .zb-guide[data-kind=aid]{color:#71f5d8}
 .zb .zb-guide[hidden],.zb-channel[hidden],.zb-upgrade[hidden]{display:none}
 .zb .zb-guide[data-kind=upgrade]{color:#8edaff}
-.zb-channel{min-width:165px;margin:4px 0 0;color:#a2e1ff}
-.zb-channel progress{display:block;width:100%;height:9px;accent-color:#54c8ff;margin:2px 0}
-.zb-upgrade{position:fixed;z-index:28;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom) + 84px);border:1px solid #60caff;background:#102a3bf0;color:#b6eaff;border-radius:12px;padding:8px 12px;max-width:85vw;width:max-content;min-height:44px;font:700 13px system-ui,sans-serif;touch-action:none;user-select:none;-webkit-touch-callout:none}
-.zb-upgrade:active{background:#24536c}
+.zb-channel{min-width:165px;margin:4px 0 0;padding:4px 7px 6px;border-radius:7px;color:var(--edge);background:linear-gradient(125deg,var(--base),#111822);font-variant-numeric:tabular-nums}
+.zb-channel span{opacity:1;font-weight:700}
+.zb-upgrade{position:fixed;z-index:28;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom) + 84px);padding:7px 12px;max-width:70vw;width:max-content;min-height:44px;font:700 13px system-ui,sans-serif;touch-action:none;user-select:none;-webkit-touch-callout:none}
+.zb-upgrade:active{filter:brightness(1.12)}
+@media(max-height:480px){.zb-upgrade{font-size:11px;bottom:calc(env(safe-area-inset-bottom) + 54px)}}
 .zb .zb-guide strong{border-left:1px solid #ffffff45;padding-left:6px;color:#f7f7e9;font-size:11px}
 .zb .zb-guide span{font-size:inherit}
 .zb-event:not([hidden]){position:fixed;left:calc(env(safe-area-inset-left) + 12px);top:calc(env(safe-area-inset-top) + 170px);z-index:18;pointer-events:none;display:grid;grid-template-columns:1fr auto;gap:2px 6px;width:214px;padding:7px 10px;background:#101c16e6;border-left:3px solid #ffce80;border-radius:3px 8px 8px 3px;font:600 12px/1.3 system-ui,sans-serif;font-variant-numeric:tabular-nums;color:#f4efe2;text-wrap:balance}

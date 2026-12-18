@@ -1,3 +1,4 @@
+import { careTone, drawHold, setHoldTone } from './survival-hold';
 import { deliveryText } from './drop-flight';
 import { buildChoices, buildPrompt } from './fort-choices';
 import { gearChoice, gearPrompt, nearbyGear, type GearSelection } from './field-equipment';
@@ -34,7 +35,6 @@ body:has(.care-buttons:not([hidden])) .harbor-radio{top:auto!important;bottom:ca
 body:has(.care-hud:empty + .care-buttons:not([hidden])) .harbor-radio{bottom:auto;top:calc(env(safe-area-inset-top) + 94px)!important}
 .care-buttons button{border:1px solid #73dbc2;color:#eefffa;border-radius:10px;background:#102b28f5;min-height:46px;min-width:48px;padding:6px 13px;pointer-events:auto;touch-action:none;user-select:none;-webkit-touch-callout:none;white-space:pre-line;font:inherit;cursor:pointer}
 .care-buttons button+button{background:#1c262cfa;border-color:#9aafb9}
-.care-buttons.detonate button:first-child{background:#4c1b19;border-color:#ff957e;color:#ffebe2}
 .care-buttons progress{display:block;width:100%;height:6px;accent-color:#75f5cd;margin:4px 0 0}
 .care-buttons.recall button:first-child{border-color:#deb1ff;background:linear-gradient(125deg,#502478fa,#231b44fa);box-shadow:inset 0 0 10px #ad69ff30,0 0 12px #7a42dd70;color:#fff6ff}
 .care-buttons.recall button:first-child:before{content:'♥';color:#edbcff;text-shadow:0 0 6px #bb5aff;padding-right:7px}
@@ -354,7 +354,8 @@ export class RescueUi {
     this.cycle.hidden = (!this.armed && choices.length < 2) || (held && !this.autoPlacing);
     this.action.hidden = q.action === 'site';
     this.buttons.classList.toggle('recall', q.action === 'recall');
-    this.buttons.classList.toggle('detonate', q.action === 'detonate');
+    const kit = q.action === 'pack' || q.action === 'deploy' ? s.fort?.gear?.find(item => item.id === q.target)?.kind : undefined;
+    setHoldTone(this.action, careTone(kit ?? q.action));
     const following = choices[(this.index + 1) % choices.length]!;
     const next = (this.armed ? 'Cancel' : gearAction(following.action) ? gearPrompt(following.action, following.target, s).verb :
       (q.action === 'site' && s.fort?.offer ? 'Enter car · ' : '') + this.labels.next) + keyTag('F7', this.touch);
@@ -410,7 +411,7 @@ export class RescueUi {
     const recalled = q.action === 'recall' && s.care?.recalls?.find(site => site.id === q.target)?.player;
     const verb = recalled ? this.labels.revive + ' ' + this.name(recalled) :
       gear ? gear.verb : build && !gearAction(build.verb) ? this.labels.build[build.verb] : q.action === 'ping' ? this.labels.ping : q.action === 'revive' ? this.labels.revive :
-      q.action === 'drag' ? this.labels.drag : this.labels.open;
+      q.action === 'drag' ? this.labels.drag : this.labels.open + ' supply drop';
     const cost = gear ? '\n' + gear.detail : build ? (build.detail ? '\n' + build.detail : '') :
       q.action === 'open' ? ' · Free · +' + DROP_SCRAP + ' scrap (' + s.scrap + ' held)' : '';
     const duration = q.action === 'recall' ? RECALL_TICKS : q.action === 'open' ? DROP_OPEN : fortAction(q.action) ? fortTicks(q.action) : REVIVE_TICKS;
@@ -418,11 +419,11 @@ export class RescueUi {
       instant ? pressHint('use', this.touch, verb) : holdHint('use', this.touch, verb);
     const prompt = hint + (this.touch ? '' : ' · ' + verb) + (helping(q.action) ? ' ' + this.name(q.target) : '') +
       (q.action === 'drag' || instant ? '' : ' · ' + duration / TICK_HZ + 's') + cost;
-    const label = mine ? verb + (mine.endsAt ? ' · ' + seconds(mine.endsAt, tick) + 's' : ' · Release to stop') + cost :
+    const task = q.action === 'revive' ? verb + ' ' + this.name(q.target) : verb;
+    const label = mine ? task + (mine.endsAt ? ' · ' + seconds(mine.endsAt, tick) + 's' : ' · Release to stop') + cost :
       held && !this.order ? 'Release to retry' : prompt;
     if (this.label.data !== label) this.label.data = label;
-    this.meter.hidden = !mine?.endsAt;
-    if (mine?.endsAt) this.meter.value = Math.min(1, Math.max(0, 1 - (mine.endsAt - tick) / duration));
+    drawHold(this.meter, task, mine?.action === q.action && mine.target === q.target ? mine.endsAt : undefined, tick, duration);
     return true;
   }
 

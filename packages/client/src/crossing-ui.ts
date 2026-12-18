@@ -2,7 +2,8 @@ import {
   BACKUP_PICKUP, CROSSING_RADIUS, CROSSING_VAN, DELAY_COST, LIFT_BOOTH, MECHANIC, PICKUP, TICK_HZ, ZOMBIE_ALLY_ID_END,
   type CrossingCommand, type CrossingOrder, type PedSnapshot, type SimPlayer, type VehicleSnapshot, type ZombieStateMessage,
 } from '@game/shared';
-import { BoxGeometry, CanvasTexture, DoubleSide, Group, Mesh, MeshBasicMaterial, PlaneGeometry, RingGeometry, SRGBColorSpace } from 'three/webgpu';
+import { BoxGeometry, CanvasTexture, DoubleSide, Group, Mesh, MeshBasicMaterial, PlaneGeometry, SRGBColorSpace } from 'three/webgpu';
+import { CROSSING_HOLD, crossingTone, drawHold, setHoldTone } from './survival-hold';
 import type { LiveMarker } from './map-ui';
 import { bearingArrow } from './zombie-ui';
 import type { Bus } from './audio/chain';
@@ -18,7 +19,7 @@ const styles = `
 .lc-route b{display:block;color:#8cffd7;font:800 11px/1.5 monospace;letter-spacing:.08em}
 .lc-route div{white-space:pre-line;overflow-wrap:anywhere}
 .lc-route button{display:block;pointer-events:auto;touch-action:none;user-select:none;-webkit-touch-callout:none;margin-top:6px;
-  color:#081b20;background:linear-gradient(90deg,#ffcb83 var(--held,0%),#94f2d6 var(--held,0%));font:800 13px/1.2 system-ui;
+  color:#081b20;background:#94f2d6;font:800 13px/1.2 system-ui;
   min-height:44px;border:0;width:100%;padding:6px 10px;border-radius:5px}
 .lc-route button[hidden],.lc-route[hidden]{display:none}
 .lc-route[data-urgent=true]{border-color:#ffba72;background:#2e1a13f2}
@@ -30,9 +31,6 @@ const styles = `
 function marker(text: string, colour: string, radius: number): Group {
   const group = new Group();
   const paint = new MeshBasicMaterial({ color: colour, side: DoubleSide, toneMapped: false });
-  const ring = new Mesh(new RingGeometry(radius - 0.13, radius, 64), paint);
-  ring.rotation.x = -Math.PI / 2;
-  ring.position.y = 0.055;
   const pole = new Mesh(new BoxGeometry(0.08, 3.5, 0.08), paint);
   pole.position.set(radius - 0.2, 1.75, 0);
   const c = document.createElement('canvas');
@@ -51,7 +49,7 @@ function marker(text: string, colour: string, radius: number): Group {
   map.colorSpace = SRGBColorSpace;
   const face = new Mesh(new BoxGeometry(3.4, 0.85, 0.08), new MeshBasicMaterial({ map, toneMapped: false }));
   face.position.set(pole.position.x, 3.35, 0);
-  group.add(ring, pole, face);
+  group.add(pole, face);
   return group;
 }
 
@@ -82,6 +80,8 @@ export class CrossingUi {
   private heading = document.createElement('b');
   private copy = document.createElement('div');
   private button = document.createElement('button');
+  private readonly caption = document.createTextNode('');
+  private readonly meter = document.createElement('progress');
   private names = new Map<number, string>();
   private order: CrossingOrder | undefined;
   private renewed = 0;
@@ -97,6 +97,7 @@ export class CrossingUi {
     document.head.append(this.style);
     this.root.className = 'lc-route';
     this.root.hidden = true;
+    this.button.append(this.caption, this.meter);
     this.root.append(this.heading, this.copy, this.button);
     document.body.append(this.root);
     this.button.onpointerdown = e => {
@@ -252,10 +253,15 @@ export class CrossingUi {
     }
     this.button.hidden = !c.action;
     if (c.action) {
-      const text = (c.action === 'cancel' ? '' : 'Hold ') + (this.touch ? '' : 'F8 · ') + labels[c.action] +
-        (this.disabled && c.action === 'delay' ? ' · ' + s.scrap + ' held' : '');
-      if (this.button.textContent !== text) this.button.textContent = text;
-      this.button.style.setProperty('--held', (c.endsAt ? Math.max(0, 100 - (c.endsAt - tick) * 50 / TICK_HZ) : 0) + '%');
+      const tone = crossingTone(c.action);
+      setHoldTone(this.button, tone);
+      const end = tone ? c.endsAt : 0;
+      const prompt = end ? '' : (tone ? 'Hold ' : '') + (this.touch ? '' : 'F8 · ');
+      const seconds = end ? Math.max(0, Math.ceil((end - tick) / TICK_HZ)) : CROSSING_HOLD / TICK_HZ;
+      const detail = this.disabled && c.action === 'delay' ? ' · ' + s.scrap + ' held' : tone ? ' · ' + seconds + 's' : '';
+      const text = prompt + labels[c.action] + detail;
+      if (this.caption.data !== text) this.caption.data = text;
+      drawHold(this.meter, labels[c.action], end, tick, CROSSING_HOLD);
     }
   }
 

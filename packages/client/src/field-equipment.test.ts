@@ -47,8 +47,10 @@ afterEach(() => vi.unstubAllGlobals());
 /** Exercise the real hold and renewal code with keyboard and captured touch input. */
 function controls(s: ZombieStateMessage, touch = false) {
   const buttons: HTMLButtonElement[] = [];
+  const meter = { position: -1 };
   const element = (name = '') => {
-    const el = { append() {}, remove() {}, setPointerCapture() {}, classList: { toggle() {} } } as unknown as HTMLButtonElement;
+    if (name === 'progress') return meter;
+    const el = { dataset: {}, append() {}, remove() {}, setPointerCapture() {}, classList: { toggle() {} } } as unknown as HTMLButtonElement;
     if (name === 'button') buttons.push(el);
     return el;
   };
@@ -62,24 +64,27 @@ function controls(s: ZombieStateMessage, touch = false) {
     return input.buttons;
   };
   const event = { pointerId: 2, preventDefault() {}, stopPropagation() {} } as PointerEvent;
-  return { ui, sent, sample, touchStart: () => buttons[0]!.onpointerdown!(event),
+  return { ui, sent, sample, meter, action: buttons[0]!, touchStart: () => buttons[0]!.onpointerdown!(event),
     touchEnd: () => buttons[0]!.onpointerup!(event), cycle: () => buttons[1]!.onclick!({} as PointerEvent) };
 }
 
 it('installs once on a short click and holds that heading through camera turns, renewals and release', () => {
   const s = state();
-  const { ui, sample, sent } = controls(s);
+  const { ui, sample, sent, meter, action } = controls(s);
   ui.armGear({ action: 'turret', kind: 'turret', target: 1, runId: 4 });
   expect(ui.placementButton(0, 1.2)).toBe(true);
   const cmd = { seq: 1, yaw: 0, moveX: 0, moveZ: 0, buttons: 0 };
   ui.sample(s, 1, p, 1, cmd, false, false);
   expect(cmd.yaw).toBe(1.2);
+  expect(action.dataset.hold).toBe('build');
+  expect(meter).toMatchObject({ hidden: true });
   expect(sent).toEqual([{ care: 'turret', runId: 4, purchases: 8, target: 1, generation: 1, renew: false }]);
   s.care = { patients: [], holds: [{ player: 1, action: 'turret', target: 1, endsAt: 61 }],
     protectedUntil: 0 };
   expect(ui.placementButton(0, -2)).toBe(true);
   sample();
   expect(ui.placementYaw).toBe(1.2);
+  expect(meter).toMatchObject({ hidden: false, max: 2 * TICK_HZ, value: 0 });
   ui.renew(s, 1, TICK_HZ, false, false);
   expect(sent).toEqual([sent[0], { ...sent[0], renew: true }]);
   expect(ui.placementButton(2, 0)).toBe(true);

@@ -2,6 +2,7 @@ import {
   atSupplyFloor, breaksUpgrade, Buttons, supplyAt, SUPPLY_BOOST, SUPPLY_CHANNEL_SECONDS, SUPPLY_CHANNEL_TICKS,
   SUPPLY_SITES, TICK_HZ, type InputCommand, type SimPlayer, type SupplyChannel, type ZombieStateMessage,
 } from '@game/shared';
+import { drawHold } from './survival-hold';
 import { holdHint } from './input-hints';
 
 /** Heartbeats carry only intent. Only the server can set an end time or award the upgrade. */
@@ -58,12 +59,11 @@ export class SupplyUpgradeUi {
     this.hold = new UpgradeHold(send);
     this.channel.className = 'zb-channel';
     this.channel.hidden = true;
-    this.meter.max = SUPPLY_CHANNEL_TICKS;
-    this.meter.setAttribute('aria-label', 'Squad upgrade');
+    this.channel.dataset.hold = this.prompt.dataset.hold = 'upgrade';
     this.channel.append(this.caption, this.meter);
     this.prompt.className = 'zb-upgrade';
     this.prompt.hidden = true;
-    this.hint = holdHint('use', touch, 'UPGRADE') + ' · ' + SUPPLY_CHANNEL_SECONDS + 's · +' + SUPPLY_BOOST + '% squad damage';
+    this.hint = holdHint('use', touch, 'Upgrade') + (touch ? '' : ' · Upgrade') + ' · ' + SUPPLY_CHANNEL_SECONDS + 's · +' + SUPPLY_BOOST + '% squad damage';
     if (touch) {
       this.prompt.onpointerdown = (e) => {
         if (this.pointer !== null) return;
@@ -112,7 +112,7 @@ export class SupplyUpgradeUi {
     const label = (this.id === active.player ? 'Upgrading' : 'Cover') + ' · ' + SUPPLY_SITES[active.site]!.name +
       ' · ' + Math.ceil(remaining / TICK_HZ) + 's';
     if (this.caption.textContent !== label) this.caption.textContent = label;
-    this.meter.value = Math.max(0, SUPPLY_CHANNEL_TICKS - remaining);
+    drawHold(this.meter, 'Squad upgrade', active.endsAt, tick, SUPPLY_CHANNEL_TICKS);
   }
 
   private release = (): void => {
