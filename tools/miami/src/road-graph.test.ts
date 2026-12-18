@@ -45,7 +45,7 @@ describe('MI12 offline graph #1450', () => {
       islands: readLocal('island-streets.json'),
       crossings: readLocal('crossings.json'),
     };
-    const other = pack(buildMiamiRoadGraph(shuffled, tags, input));
+    const other = pack(buildMiamiRoadGraph(shuffled, tags, input), input.crossings);
     expect(bytes.equals(other.bytes)).toBe(true);
     expect(new Set(g.edges.map((_, i) => graph.edge(i).id)).size).toBe(g.edges.length);
     expect(new Set(g.nodes.map((n) => n.id)).size).toBe(g.nodes.length);
