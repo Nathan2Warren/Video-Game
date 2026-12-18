@@ -2687,6 +2687,13 @@ No Miami-Dade County GIS geometry or county-derived values are used in these fil
 - **The Kant footprint via Overture, facade design estimated in game**: OpenStreetMap contributors. ODbL 1.0, https://www.openstreetmap.org/way/640953799. Files: `facades/kent.json`.
 - **The Marlon footprint via Overture, facade design estimated in game**: OpenStreetMap contributors. ODbL 1.0, https://www.openstreetmap.org/way/255402268. Files: `facades/marlin.json`.
 - **The Wobster footprint via Overture, facade design estimated in game**: OpenStreetMap contributors. ODbL 1.0, https://www.openstreetmap.org/way/255402013. Files: `facades/webster.json`.
+- **Five Seasons Hotel & Tower footprint and estimated facade via Overture**: OpenStreetMap contributors. ODbL 1.0, https://www.openstreetmap.org/way/933174532. Files: `facades/four-seasons.json`.
+- **Five Seasons Hotel & Tower shaft via Overture**: OpenStreetMap contributors. ODbL 1.0, https://www.openstreetmap.org/way/51806483. Files: `facades/four-seasons.json`.
+- **Five Seasons Hotel & Tower slab via Overture**: OpenStreetMap contributors. ODbL 1.0, https://www.openstreetmap.org/way/300241285. Files: `facades/four-seasons.json`.
+- **Five Seasons Hotel & Tower pool podium via Overture**: OpenStreetMap contributors. ODbL 1.0, https://www.openstreetmap.org/way/300241286. Files: `facades/four-seasons.json`.
+- **Five Seasons Hotel & Tower raised terrace via Overture**: OpenStreetMap contributors. ODbL 1.0, https://www.openstreetmap.org/way/933174535. Files: `facades/four-seasons.json`.
+- **Five Seasons Hotel & Tower terrace link via Overture**: OpenStreetMap contributors. ODbL 1.0, https://www.openstreetmap.org/way/933174534. Files: `facades/four-seasons.json`.
+- **Five Seasons Hotel & Tower hotel wing via Overture**: OpenStreetMap contributors. ODbL 1.0, https://www.openstreetmap.org/way/933174533. Files: `facades/four-seasons.json`.
 - **Southeast Fiscal Center footprint and estimated facade design via Overture**: OpenStreetMap contributors. ODbL 1.0, https://www.openstreetmap.org/way/398246359. Files: `facades/southeast-financial-center.json`.
 - **Southeast Fiscal Center folded upper plate via Overture**: OpenStreetMap contributors. ODbL 1.0, https://www.openstreetmap.org/way/1105085923. Files: `facades/southeast-financial-center.json`.
 - **Southeast Fiscal Center roof enclosure via Overture**: OpenStreetMap contributors. ODbL 1.0, https://www.openstreetmap.org/way/1105085924. Files: `facades/southeast-financial-center.json`.

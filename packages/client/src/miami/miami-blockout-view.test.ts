@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import * as THREE from 'three/webgpu';
 import { blockoutColliderParts, MIAMI_SITE_BUILDINGS } from '@game/shared/miami-blockout-physics';
 import { decodeBlockout } from '@game/shared/miami-blockout-code';
-import { districtOfTile, tileOf, MIAMI_HERO_IDS, MIAMI_LANDS, CITY_WITH_BASE, miamiGroundY, miamiToWorld, tileCentre } from '@game/shared';
+import { districtOfTile, tileOf, isTowerKitHero, MIAMI_HERO_IDS, MIAMI_LANDS, CITY_WITH_BASE, miamiGroundY, miamiToWorld, tileCentre } from '@game/shared';
 import { MIAMI_BLOCKOUT_DATA } from '@game/shared/miami-blockout';
 import { MUSEUM_PARK_BUILDING } from '@game/shared/miami-museum-park';
 import { curvedRows } from './smooth-outline';
@@ -139,8 +139,9 @@ describe("real Miami's blockout view (docs/MIAMI-ISLAND.md, MI3)", () => {
     const view = new MiamiBlockoutView(d, materials());
     view.buildAll();
     expect(MIAMI_HERO_IDS.size).toBeGreaterThanOrEqual(4);
-    expect(view.counts.heroesSkipped).toBe(MIAMI_HERO_IDS.size);
-    expect(view.counts.buildings).toBe(d.ids.length - MIAMI_HERO_IDS.size - MIAMI_SITE_BUILDINGS.size);
+    const skipped = [...MIAMI_HERO_IDS].filter(id => !isTowerKitHero(id)).length;
+    expect(view.counts.heroesSkipped).toBe(skipped);
+    expect(view.counts.buildings).toBe(d.ids.length - skipped - MIAMI_SITE_BUILDINGS.size);
     view.dispose();
   });
 

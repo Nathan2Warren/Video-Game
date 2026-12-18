@@ -1,3 +1,4 @@
+import { isTowerKitHero } from '@game/shared';
 import { soundScape } from './soundscape';
 import { trimHeroDraw } from './hero-visibility';
 import type { AssetLibrary } from '../assets';
@@ -758,7 +759,7 @@ export class DecoHeroesView {
   }
 
   private async build(opts: DecoHeroesOptions): Promise<void> {
-    const records = opts.records;
+    const records = opts.records.filter(r => !isTowerKitHero(r.buildingId));
     if (!records.length) return;
     const footprints = await (opts.footprints ?? loadHeroFootprints)(records.map((r) => r.buildingId));
     if (this.disposed) return;

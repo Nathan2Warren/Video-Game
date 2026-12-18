@@ -15,5 +15,6 @@ export interface HeroDistrict {
 
 export const HERO_DISTRICTS: readonly HeroDistrict[] = [
   { id: 'south-beach', tiles: [2148433881,2148564952,2148564954,2148564956,2148630488,2148630490,2148630491,2148630492,2148630493,2148630494,2148630495,2148696023,2148696024,2148696026,2148696027,2148696028,2148696029], load: () => import('./district-south-beach').then((m) => m.load()) },
+  { id: 'brickell', tiles: [2147123175], load: () => import('./district-brickell').then((m) => m.load()) },
   { id: 'downtown', tiles: [2147188705], load: () => import('./district-downtown').then((m) => m.load()) },
 ];
