@@ -40,11 +40,12 @@ const mem = () => {
   const m = process.memoryUsage();
   return { heap: m.heapUsed / 2 ** 20, rss: m.rss / 2 ** 20, buffers: m.arrayBuffers / 2 ** 20 };
 };
-const run = (room: Room, ticks: number) => {
+const run = (room: Room, ticks: number, controls?: () => void) => {
   const times: number[] = [];
   for (let i = 0; i < ticks; i++) {
     const t = performance.now();
     room.step();
+    controls?.();
     times.push(performance.now() - t);
   }
   times.sort((a, b) => a - b);
@@ -267,7 +268,37 @@ if (brickell) {
   room.sim.setVehicle(createBoat(60_000, x, z, draw.survey!.yaw + Math.PI / 2));
   room.sim.bridgeStates[4]!.since = room.tick - MIN_CLOSED_TICKS;
 }
-const awake = run(room, TICKS);
+// #1500. Isolate approach checks using the real awake table pending #1501's population.
+const samples: number[] = [];
+let checks: (() => void) | undefined;
+if (process.env.PERF_JUNCTIONS === '1') {
+  const { approach, permittedAdvance } = await import('../src/miami-junctions');
+  const roads = room.miami.roads;
+  if (!roads) throw new Error('PERF_JUNCTIONS=1 requires PERF_GROUND=1 and built roads');
+  const ids = [...roads.junctionControl.gates.keys()];
+  for (let i = 0; i < roads.graph.laneCount && ids.length < TRAFFIC_COUNT; i++) {
+    if (roads.junctionControl.kind(i) !== 'none' && roads.graph.lane(i).public) ids.push(i);
+  }
+  const drivers = ids.map(id => approach(roads, id));
+  let distance = 0;
+  const step = () => {
+    for (const car of drivers) distance += permittedAdvance(car, room.tick, 0.3, room.sim.bridgeStates);
+  };
+  for (let i = 0; i < 500; i++) step();
+  checks = () => {
+    const t = performance.now();
+    step();
+    samples.push(performance.now() - t);
+    if (!Number.isFinite(distance)) throw new Error('Invalid junction advance');
+  };
+  console.log('Junction approach probes per tick', drivers.length);
+}
+const awake = run(room, TICKS, checks);
+if (samples.length) {
+  samples.sort((a, b) => a - b);
+  const mean = samples.reduce((sum, n) => sum + n, 0) / samples.length;
+  console.log('Junction checks (ms)', { mean, p99: samples[Math.floor(samples.length * 0.99)] });
+}
 if (brickell) {
   const phase = room.sim.bridgeStates[4]!.phase;
   if (phase === LeafPhase.Closed) throw new Error('Waiting boat did not call the draw');

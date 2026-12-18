@@ -132,7 +132,7 @@ const base: readonly MiamiTableSpec[] = [
   {
     id: 'miami/roads',
     sources: ['assets/miami/road-graph.json', 'assets/miami/road-graph.bin'],
-    schemaVersion: 1,
+    schemaVersion: 2,
     shipped: ['lengths'],
     build(repo) {
       const index = read(repo, this.sources[0]!);
