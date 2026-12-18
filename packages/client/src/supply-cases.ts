@@ -61,7 +61,6 @@ function siteGeometry(kind: 'aid' | 'ammo' | 'upgrade' | 'recall'): THREE.Buffer
     box(0.55, 0.028, 0.345, 0, 0.832, 0, blue, 1.8);
     add(new RoundedBoxGeometry(0.57, 0.07, 0.37, 1, 0.022).translate(0, 0.878, 0), strap);
     box(0.32, 0.012, 0.126, 0, 0.913, 0, blue, 2.4);
-    for (const y of [1.16, 1.3]) add(chevron().rotateZ(Math.PI).translate(0, y, 0), blue, 2.4);
     return finish();
   }
 
@@ -111,7 +110,6 @@ function siteGeometry(kind: 'aid' | 'ammo' | 'upgrade' | 'recall'): THREE.Buffer
     mark(side === 1 ? 0 : Math.PI, 0.188, 0.207, side * 0.276);
   }
 
-  add(chevron().translate(0, 0.62, 0), glow, 2.4);
   return finish();
 }
 

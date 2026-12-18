@@ -57,9 +57,9 @@ function skinned(parent: Skin, geometry: THREE.BufferGeometry, material: THREE.M
   return mesh;
 }
 
-// Front cloth panels checked on the matching civilian pairs in damage-review. The base hoodie
-// also covers the broadened Brute. Unlisted outfits and seams retain the weighted surface mark.
+// Front panels checked in damage-review. The Brute's geometry is in metres, independent of scan LOD.
 const chestPanels = new Map<string, readonly [number, number, number]>([
+  ['brute_body', [.20, 1.22, 1.46]],
   ['m023_body', [0.155, 0.29, 0.59]], // 37, hoodie
   ['f003_body', [0.1, 0.42, 0.52]], // 1, player
   ['m017_body', [0.13, 0.35, 0.52]], // 2, T-shirt
@@ -69,6 +69,7 @@ const chestPanels = new Map<string, readonly [number, number, number]>([
 
 // The abdominal panels use a separate band, clear of the waistband and side seams.
 const abdomenPanels = new Map<string, readonly [number, number, number]>([
+  ['brute_body', [.10, .99, 1.20]],
   ['m023_body', [0.094, 0.145, 0.295]],
   ['f003_body', [0.074, 0.212, 0.342]],
   ['m017_body', [0.092, 0.142, 0.295]],
@@ -114,7 +115,9 @@ export function projectSkin(rig: Rig, site: Site, bone: THREE.Bone, material: TH
   const v = new THREE.Vector3();
   const triangle = new THREE.Triangle();
   const indices = g.index;
-  const reach = 0.25 / scale;
+  // The Brute's pecs project past the human rig's chest capsule. Its rest mesh uses metres.
+  const projection = skin.material.name === 'brute_body' ? 0.18 : 0.095 / scale;
+  const reach = projection + 0.155 / scale;
   for (let i = 0; i < indices.count; i += 3) {
     const a = indices.getX(i), b = indices.getX(i + 1), c = indices.getX(i + 2);
     triangle.a.fromBufferAttribute(pos, a);
@@ -125,7 +128,7 @@ export function projectSkin(rig: Rig, site: Site, bone: THREE.Bone, material: TH
     if (triangle.closestPointToPoint(point, v).distanceToSquared(point) > reach * reach) continue;
     faces.push({ triangle: triangle.clone(), vertices: [a, b, c], normal: triangle.getNormal(new THREE.Vector3()) });
   }
-  const hit = facing(faces, point, normal, 0.095 / scale);
+  const hit = facing(faces, point, normal, projection);
   if (!hit) return null;
   const centre = hit.at;
   const geom = new THREE.BufferGeometry();

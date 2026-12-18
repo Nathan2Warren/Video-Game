@@ -193,6 +193,8 @@ import { RacesView } from './races-view';
 import { SupplyCases } from './supply-cases';
 import { TeamGraves } from './team-graves';
 import { Powerups } from './powerups';
+import { ObjectiveBeacons } from './objective-beacons';
+import { projectObjectives } from './survival-objectives';
 import { ALL_SUPPLIES } from '@game/shared';
 import { ZombieShopView } from './zombie-shop-view';
 import { ZombieMerchantView } from './zombie-merchant-view';
@@ -269,7 +271,7 @@ import { PoliceLights } from './police-lights';
 import { CarLights } from './car-lights';
 import { BREATH_HOLD, Scope } from './scope';
 import { Recoil } from './recoil';
-import { ADS_TIME, CARBINE_MODEL, CARBINE_SIGHT_MODEL, FLAMETHROWER_MODEL, LAUNCHER_MODEL, PACK_MODELS, SMG_MODEL, STINGER_MODEL, Weapons } from './weapons';
+import { ADS_TIME, CARBINE_MODEL, CARBINE_SIGHT_MODEL, FLAMETHROWER_MODEL, LAUNCHER_MODEL, PACK_MODELS, SIDEARM_MODEL, SMG_MODEL, STINGER_MODEL, Weapons } from './weapons';
 import { RocketsView } from './rockets-view';
 import { ThrowablesView } from './throwables-view';
 import { MortarView, type MortarAimView } from './mortar-view';
@@ -1664,6 +1666,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       void assets.instantiate(id).then(set).catch((e: unknown) => console.warn(`${name} failed to load`, e));
     });
   };
+  lateGun(Weapon.Sidearm, SIDEARM_MODEL, (m) => weapons.setSidearm(m), 'sidearm');
   for (const [slot, id] of PACK_MODELS) lateGun(slot, id, (m) => weapons.setPackModel(slot, m), id);
   lateGun(Weapon.Launcher, LAUNCHER_MODEL, (m) => weapons.setLauncher(m), 'rocket launcher');
   lateGun(Weapon.Flamethrower, FLAMETHROWER_MODEL, (m) => weapons.setFlamethrower(m), 'flamethrower');
@@ -1691,6 +1694,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     mapUi.setMerchant(merchant, merchant ? merchantWavesLeft(merchant, wave) : 0);
   }
   let supplyCases: SupplyCases | undefined;
+  let objectives: ObjectiveBeacons | undefined;
   let graves: TeamGraves | undefined;
   let powerups: Powerups | undefined;
   const barricades = new BarricadeView();
@@ -2429,6 +2433,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       const len = Math.hypot(dx, dy, dz);
       return len >= 0.01 && !!sim.physics.raycast(a.x, a.y + 0.85, a.z, dx / len, dy / len, dz / len, len);
     });
+  zombieUi.stack.append(rescue.status);
   const startPlacement = (choice: Parameters<typeof rescue.armGear>[0]) => {
     input.releaseForMenu();
     rescue.armGear(choice);
@@ -4092,6 +4097,8 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
         zombieUi.update(null);
         supplyCases?.dispose();
         supplyCases = undefined;
+        objectives?.dispose();
+        objectives = undefined;
         mapUi.setSupplies(ALL_SUPPLIES);
       }
       squadUi.update(null);
@@ -4689,13 +4696,13 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
         zombieUi.update(state, playerId);
         if (state.powers && !powerups) {
           powerups = new Powerups(zombieUi.powerExtras);
-          world.scene.add(powerups.group);
         }
         if (!crossing && state.phase === 'breather' && state.wave === MERCHANT_INTERVAL - 1) void merchantView.prepare();
         showMerchant(state.merchant, state.wave + Number(state.phase === 'breather'));
         if (!supplyCases) {
           supplyCases = new SupplyCases();
-          world.scene.add(supplyCases.group);
+          objectives = new ObjectiveBeacons();
+          world.scene.add(supplyCases.group, objectives.mesh);
         }
         const active = state.joined && state.phase !== 'over' && state.phase !== 'idle';
         const mask = active ? state.squad.searched : ALL_SUPPLIES;
@@ -6287,8 +6294,9 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       // Predict the hold, but send the player's intent. A teammate can free us while the command is in flight.
       const actor = predictor.state;
       const dragging = zombieRoom && zombieUi.latest?.care?.holds.some(h => h.action === 'drag' && h.player === playerId);
-      const predicted = dragging ? dragInput(cmd) : infected?.state && zombieUi.latest?.joined && actor && !actor.vehicle && !actor.ride && !actor.mode && !actor.down && !actor.pilot && !actor.jack
+      const affected = infected?.state && zombieUi.latest?.joined && actor && !actor.vehicle && !actor.ride && !actor.mode && !actor.down && !actor.pilot && !actor.jack
         ? heldInput(infected.state, playerId, Math.floor(estimatedTick), cmd) : cmd;
+      const predicted = dragging ? dragInput(affected) : affected;
       predictor.apply(predicted);
       driveThrottle = -cmd.moveZ;
       if (jetCockpit?.root.visible && craft && isJet(craft)) jetCockpit.controls.sample(craft, cmd);
@@ -7688,6 +7696,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       void assets.clipSet(JUMP_CLIPS).then((set) => {
         if (!set) return;
         jumpAnims = set.clips;
+        pedView.jumpClips = set.clips;
         for (const loco of locomotion.values()) loco.addJumpClips(set.clips);
       }).catch((e: unknown) => console.warn('jump clips failed to load', e));
       void assets.clipSet(STRAFE_CLIPS).then((set) => {
@@ -8394,7 +8403,12 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     // Only the renderer and rotor mixer see the supply flight. It never enters vehicle, target or NPC lists.
     const flight = delivery.update(zombieRoom ? zombieUi.latest?.drop : undefined, estimatedTick, reducedFlash, listener, audio.harborOutput?.bus);
     supplyCases?.project(camera.position, estimatedTick, reducedFlash);
-    powerups?.update(zombieUi.latest, estimatedTick, meNow, input.yaw, reducedFlash);
+    if (objectives) {
+      objectives.begin(camera.position, estimatedTick, reducedFlash);
+      if (zombieRoom && zombieUi.latest) projectObjectives(objectives, zombieUi.latest, estimatedTick, playerId, meNow, remotes);
+      objectives.end();
+    }
+    powerups?.update(zombieUi.latest, estimatedTick, meNow, input.yaw);
     cityEvent.update(zombieRoom && zombieUi.latest?.joined ? zombieUi.latest.event : undefined, estimatedTick);
     const fortified = zombieRoom && forts.begin(zombieUi.latest);
     if (fortified) forts.sound.update(audio.harborOutput?.bus, forts.mask, estimatedTick, listener,
@@ -9161,6 +9175,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     graves?.dispose();
     powerups?.dispose();
     merchantView.dispose();
+    objectives?.dispose();
     supplyCases?.dispose();
     barricadePreview.dispose();
     barricades.dispose();

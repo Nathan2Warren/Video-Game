@@ -17,7 +17,7 @@ export const INFECTED_TYPES = {
   brute: { name: 'Brute', tip: 'The heavy wave leader stomps in a wide circle.' },
   cinder: { name: 'Cinder', tip: 'Sealed gear keeps it from burning.' },
   rattle: { name: 'Rattle', tip: 'Its calls rally the nearby horde.' },
-  mire: { name: 'Mire', tip: 'Crawls and splashes mud at close range.' },
+  mire: { name: 'Mire', tip: 'Crawls and sprays sticky sludge within 2.5 m. Move 35% slower for 1.4 seconds.' },
   muffler: { name: 'Muffler', tip: 'Ignores calls and marks, pursuing the nearest survivor.' },
   guard: { name: 'Guard', tip: 'Front plating absorbs most direct hits.' },
   courier: { name: 'Courier', tip: 'Flees at first and carries 25 extra scrap.' },
@@ -52,6 +52,13 @@ export function infectedStrain(wave: number, slot: number, event: ZombieRoundEve
     if (Math.round((group + 1) * extra / 20) > previous) return DISRUPTORS[(wave + previous) % DISRUPTORS.length]!;
   }
   return 'ordinary';
+}
+
+/** Preserve partial stick input and cap diagonals before applying the speed loss. */
+export function mireInput(input: InputCommand): InputCommand {
+  if (!input.moveX && !input.moveZ) return input;
+  const scale = 0.65 / Math.max(1, Math.hypot(input.moveX, input.moveZ));
+  return { ...input, moveX: input.moveX * scale, moveZ: input.moveZ * scale };
 }
 
 /** A hold changes movement only. Players can still aim and act, including to escape on their own. */

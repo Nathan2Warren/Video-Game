@@ -1,3 +1,4 @@
+import { TICK_HZ } from '../constants';
 import { ARMORED_TRUCK_ID_BASE, ARMORED_TRUCK_IDS } from '../vehicle';
 
 export const CROSSING_VAN = ARMORED_TRUCK_ID_BASE + ARMORED_TRUCK_IDS - 1;
@@ -7,6 +8,7 @@ export const PICKUP = { x: 0, y: 0, z: -50 };
 export const BACKUP_PICKUP = { x: 30, y: 0, z: -216 };
 export const LIFT_BOOTH = { x: 7, y: 0, z: -156 };
 export const CROSSING_RADIUS = 6;
+export const CROSSING_HOLD = 2 * TICK_HZ;
 export const DELAY_COST = 100;
 export const JOBS = ['quiet', 'waiting', 'follow', 'stay', 'riding', 'safe', 'lost', 'missed'] as const;
 export const ROUTES = ['south', 'plaza', 'gone', 'evacuated'] as const;

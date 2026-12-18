@@ -77,22 +77,22 @@ export function buildForms(wounds = true): Section[] {
     }
   }
 
-  // The Boomer carries its mass low. Overlapping folds wrap the waist and upper arms.
+  // The clothed rig carries the weight. Only the amber growths sit on top of it.
   {
     const cut = sculpt('boomer');
     const mark = sculpt('boomer', true);
-    cut('chest', rot, [[0,-69,-13,12,13], [0,-64,-16,31,29], [0,-51,-17,47,42], [0,-34,-16,54,46], [0,-16,-10,51,41], [0,1,-3,46,33], [0,11,0,39,28], [0,15,4,21,15]]);
-    cut('chest', 0x696344, [[0,-47,-18,36,38], [0,-40,-19,52,46], [0,-24,-16,55,46], [0,-11,-11,47,39]]);
-    cut('chest', hide, [[0,-24,15,20,18], [0,-8,18,35,25], [0,10,16,32,23], [0,19,12,14,10]]);
-    cut('head', hide, [[0,-20,3,7], [0,-15,3,17,13], [0,-11,3,15,11], [0,-8,4,9]]);
-    for (const s of sides) {
-      cut(s > 0 ? 'rightArm' : 'leftArm', rot, [[0,-8,0,9],[0,6,0,18],[0,18,0,17],[0,29,0,10]]);
-      cut(s > 0 ? 'rightForearm' : 'leftForearm', hide, [[0,-4,0,8],[0,7,0,13],[0,19,0,10],[0,26,0,5]]);
-      for (const [x,y,z,r] of [[16,-25,-55,14],[39,-19,-39,13],[13,-4,-38,10],[19,13,16,14],[39,4,2,12]] as const) {
-        mark('chest', y > 0 ? 0xbb591f : 0xe78127, [[x*s,y-r,z,r*.3], [x*s,y-r*.4,z,r], [x*s,y+r*.3,z,r], [x*s,y+r,z,r*.3]]);
-        cut('chest', pus, [[x*s,y,z-r,.5], [(x+2)*s,y+r*.3,z-r,2], [x*s,y+r*.7,z-r*.7,1]]);
-      }
-      for (const y of [-36,-22,-8]) cut('chest', bone, [[s*16,y+3,20,2], [s*52,y,-4,3], [s*46,y-4,-39,2.5], [s*18,y-8,-65,.6]]);
+    for (const [x,y,z,r] of [
+      [-26,12,-13,6.5], [-32,8,-10,5], [-20,10,-16,4], [-29,5,-15,3],
+      [23,14,-11,6], [28,10,-9,3.5], [20,8,-15,3.5],
+      [31,-27,-36,6], [27,-30,-41,4], [35,-31,-32,3], [30,-34,-39,3.5],
+      [-14,-33,-50,6], [-19,-36,-49,4], [-16,-40,-52,3.5],
+      [15,10,21,7], [22,9,19,5], [16,4,21,4],
+      [-21,0,24,6], [-25,-5,24,4], [-17,-3,27,4],
+    ] as const) {
+      const out = Math.sign(z);
+      const mount = y < -15 ? 'belly' : 'chest';
+      if (r >= 4) cut(mount, bruise, [[x,y-r,z-out*2,r*.35], [x,y,z-out*2,r*1.2], [x,y+r,z-out*2,r*.4]]);
+      mark(mount, 0xb95119, [[x,y-r,z,r*.2], [x,y-r*.65,z,r*.78], [x,y,z,r], [x,y+r*.6,z,r*.8], [x,y+r,z,r*.22]]);
     }
   }
 
@@ -126,58 +126,31 @@ export function buildForms(wounds = true): Section[] {
     for (const s of sides) mark('head', 0x7e803e, [[s*4,-6,-11,1.2], [s*4,-11,-13,1.4], [s*5,-18,-15,.55], [s*4,-22,-17,.3], [s*4,-26-3*s,-17,.65]]);
   }
 
-  // Ram pushes with one outsized, calcified arm. Brute has a deep chest and two exposed muscle groups.
-  for (const strain of ['ram','brute'] as const) {
-    const cut = sculpt(strain);
-    const mark = sculpt(strain, true);
-    const ram = strain === 'ram';
-    cut('chest', ram ? hide : marrow, [[0,-12,0,9], [0,-4,0,16,14], [0,8,2,20,15], [1,14,4,18,12], [1,18,7,13,9], [1,21,8,4]]);
-    // The tapered rib cage joins the pectorals to the waist.
-    if (!ram) cut('chest', bruise, [[0,-26,0,11,9], [0,-21,-2,16,13], [0,-13,-3,19,15], [0,-5,-3,23,17], [0,7,0,26,17], [0,15,0,16,12]]);
-    for (const s of sides) {
-      if (ram && s === -1) continue;
-      const upper = s === 1 ? 'rightArm' : 'leftArm';
-      const arm = s === 1 ? 'rightForearm' : 'leftForearm';
-      const bulk = ram ? 14.5 : 11;
-      cut('chest', ram || !wounds ? hide : 0x864638, [[s*5,-6,-8,3], [s*10,3,-9,11,9], [s*16,10,-5,12], [s*17,15,1,10], [s*14,19,4,8], [s*9,21,5,2]]);
-      cut(upper, ram ? hide : bruise, [[0,-9,0,4], [0,-2,0,bulk], [0,4,1,bulk+1], [0,13,0,bulk-2], [0,21,0,bulk-3], [0,29,0,7]]);
-      cut(arm, !wounds ? hide : ram ? 0x614139 : 0x6b3831, [[0,-6,0,4], [0,1,0,9], [0,8,0,bulk], [0,17,0,bulk-2], [0,28,0,7], [0,36,0,6]]);
-      for (let i = -1; i <= 1; i++) {
-        const x = i*4.5;
-        cut(upper, i ? marrow : tendon, [[x,1,-9,1], [x,9,-bulk+1,4], [x,16,-bulk+3,4], [x/2,24,-9,3], [x/2,29,-7,1]]);
-        cut(arm, ram ? gristle : tendon, [[x,1,-6,2], [x,8,-bulk+1,3], [x,18,-bulk+3,3], [x,29,-5,2], [x,34,-5,1]]);
-        cut(arm, i ? hide : gristle, [[x,26,-1,2], [x,33,-2,4], [x,39,-2,4], [x,43,1,3.6], [x,40,6,2.5]]);
-        cut(arm, ram ? bone : tendon, [[x,30,3,1], [x,38,5,2], [x,43,5,2.4], [x,43,2,1]]);
-        if (ram) {
-          cut(arm, i ? gristle : bone, [[x,1,6,1.5], [x,6,13,3], [x,12,15,3.8], [x,18,12,3], [x,24,9,1.7], [x,32,5,.4]]);
-          cut(upper, i ? marrow : gristle, [[x,2,11,1], [x,7,14,2.5], [x,17,12,2.6], [x,27,6,1]]);
-        }
-      }
-      if (!ram) {
-        // Broad, paired pectorals. Keep the split at the sternum and taper the outer edges into
-        // the deltoids. The back and shoulders flare above the waist even when seen from behind.
-        const muscle = wounds ? 0x843d30 : hide;
-        cut('chest', muscle, [
-          [s*0.6,2,-13,7,4], [s*2.4,2,-15,10,7], [s*7,2,-15,11.5,10],
-          [s*14,3,-14,11.5,10], [s*21,6,-10,9,8], [s*28,10,-4,5,4],
-        ], true);
-        cut('chest', muscle, [[s*20,0,-2,6], [s*26,6,-3,10,12], [s*26,13,-2,11,12], [s*21,20,0,7,8], [s*17,21,1,2]]);
-        cut('chest', bruise, [[s*9,-26,4,5], [s*12,-14,6,8,9], [s*15,0,7,12,11], [s*14,11,6,14,12], [s*10,19,5,7]]);
-        cut('chest', muscle, [[s*27,10,0,5], [s*20,15,1,9,10], [s*12,18,2,9,11], [s*7,22,3,7,8], [s*5,24,4,3]]);
-        for (const y of [-6, 0, 6]) {
-          cut('chest', wounds ? 0xa55540 : gristle, [[s*1,y,-20,.25], [s*6,y+1,-25,.76], [s*12,y+2,-24,.88], [s*18,6+y*.7,-21,.7], [s*23,10+y*.35,-15,.23]]);
-        }
-      }
-      if (ram) {
-        for (let i = 0; i < 3; i++) {
-          const y = 9-i*4;
-          cut('chest', gristle, [[s*2,y-5,-15,.6], [s*7,y-4,-18,1.2], [s*13,y,-18,1.3], [s*20,y+4,-10,.8]]);
-        }
-        for (let i = 0; i < 4; i++) {
-          const x = 11+i*5, y=29-i*2;
-          mark('chest', i%2 ? gristle : bone, [[x-2,7,-7,2], [x,14,-8,5,4], [x+2,y-4,-4,6,3], [x+5,y,2,3], [x+8,y+2,9,.8]]);
-        }
-      }
+  // The Ram's calcified right arm. The Brute now has a skinned torso of its own.
+  {
+    const cut = sculpt('ram');
+    const mark = sculpt('ram', true);
+    cut('chest', hide, [[0,-12,0,9], [0,-4,0,16,14], [0,8,2,20,15], [1,14,4,18,12], [1,18,7,13,9], [1,21,8,4]]);
+    const upper = 'rightArm', arm = 'rightForearm', bulk = 14.5;
+    cut('chest', hide, [[5,-6,-8,3], [10,3,-9,11,9], [16,10,-5,12], [17,15,1,10], [14,19,4,8], [9,21,5,2]]);
+    cut(upper, hide, [[0,-9,0,4], [0,-2,0,bulk], [0,4,1,bulk+1], [0,13,0,bulk-2], [0,21,0,bulk-3], [0,29,0,7]]);
+    cut(arm, !wounds ? hide : 0x614139, [[0,-6,0,4], [0,1,0,9], [0,8,0,bulk], [0,17,0,bulk-2], [0,28,0,7], [0,36,0,6]]);
+    for (let i = -1; i <= 1; i++) {
+      const x = i*4.5;
+      cut(upper, i ? marrow : tendon, [[x,1,-9,1], [x,9,-bulk+1,4], [x,16,-bulk+3,4], [x/2,24,-9,3], [x/2,29,-7,1]]);
+      cut(arm, gristle, [[x,1,-6,2], [x,8,-bulk+1,3], [x,18,-bulk+3,3], [x,29,-5,2], [x,34,-5,1]]);
+      cut(arm, i ? hide : gristle, [[x,26,-1,2], [x,33,-2,4], [x,39,-2,4], [x,43,1,3.6], [x,40,6,2.5]]);
+      cut(arm, bone, [[x,30,3,1], [x,38,5,2], [x,43,5,2.4], [x,43,2,1]]);
+      cut(arm, i ? gristle : bone, [[x,1,6,1.5], [x,6,13,3], [x,12,15,3.8], [x,18,12,3], [x,24,9,1.7], [x,32,5,.4]]);
+      cut(upper, i ? marrow : gristle, [[x,2,11,1], [x,7,14,2.5], [x,17,12,2.6], [x,27,6,1]]);
+    }
+    for (let i = 0; i < 3; i++) {
+      const y = 9-i*4;
+      cut('chest', gristle, [[2,y-5,-15,.6], [7,y-4,-18,1.2], [13,y,-18,1.3], [20,y+4,-10,.8]]);
+    }
+    for (let i = 0; i < 4; i++) {
+      const x = 11+i*5, y=29-i*2;
+      mark('chest', i%2 ? gristle : bone, [[x-2,7,-7,2], [x,14,-8,5,4], [x+2,y-4,-4,6,3], [x+5,y,2,3], [x+8,y+2,9,.8]]);
     }
   }
 

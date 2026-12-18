@@ -61,6 +61,35 @@ describe('the Stinger hold', () => {
 });
 
 describe('HOLDS', () => {
+  it('swaps in the G19 without interrupting aim and shares its meshes with later drivers', () => {
+    const weapons = new Weapons({ light: false, shadows: true });
+    const shooter = rig().avatar;
+    const driver = rig().avatar;
+    const requested: number[] = [];
+    weapons.onWant = (weapon) => requested.push(weapon);
+    weapons.pose(1, shooter, Weapon.Sidearm, 0, false, 1, false, { on: true, aimHeight: AIM_HEIGHT, firstPerson: true });
+    const held = shooter.getObjectByName('gun-root')!.children[Weapon.Sidearm]!;
+    const raised = held.position.clone();
+    const standIn = held.children[0]!;
+    const model = new THREE.Group();
+    const mesh = new THREE.Mesh();
+    mesh.name = 'G19';
+    model.add(mesh);
+    weapons.setSidearm(model);
+    expect(standIn.parent).toBeNull();
+    expect(held.visible).toBe(true);
+    expect(held.position).toEqual(raised);
+    const drawn = held.getObjectByName('G19') as THREE.Mesh;
+    expect(drawn.castShadow).toBe(true);
+    weapons.driveBy(2, driver, 0, 0, 1 / 60);
+    const other = driver.getObjectByName('G19') as THREE.Mesh;
+    expect(requested).toEqual([Weapon.Sidearm, Weapon.Sidearm]);
+    expect(other).not.toBe(drawn);
+    expect(other.geometry).toBe(drawn.geometry);
+    expect(other.material).toBe(drawn.material);
+    weapons.dispose();
+  });
+
   it('only attaches the Survival model on equip and shares one mesh geometry across players', () => {
     const weapons = new Weapons({ light: false });
     const players = [rig().avatar, rig().avatar];

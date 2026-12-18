@@ -172,21 +172,28 @@ describe('the evolving horde', () => {
     }
   });
 
-  it('takes off even at bite range, pins only on landing and misses a sidestep', () => {
+  it.each([0.4, 1, 4.8])('Vault pounces two metres high from %s m, pinning only on landing unless dodged', (gap) => {
     for (const evade of [false, true]) {
-      const s = arena('vault', 1);
+      const s = arena('vault', gap);
       s.step(18);
       expect(s.action()).toBe('windup');
-      expect(s.z.z).toBe(1);
+      expect(s.z.z).toBe(gap);
+      const takeoff = s.state().infected[0]!.until;
       if (evade) s.p.x += 2;
-      s.step(9);
+      s.step();
+      expect(s.state().infected[0]).toMatchObject({ action: 'leap', until: takeoff + 24 });
+      expect(s.fx.lift(s.z.id, takeoff)).toBe(0);
+      s.step(12);
+      expect(s.fx.lift(s.z.id, takeoff + 12)).toBeCloseTo(2);
+      s.step(11);
       expect(s.action()).toBe('leap');
-      expect(s.fx.lift(s.z.id, 44)).toBeGreaterThan(0.7);
+      expect(s.fx.lift(s.z.id, takeoff + 23)).toBeGreaterThan(0);
       expect(s.p.health).toBe(100);
-      s.step(8);
+      s.step();
+      expect(s.z.z).toBeCloseTo(Math.min(gap, 0.5));
       expect(s.action()).toBe(evade ? 'idle' : 'pin');
       expect(s.p.health).toBe(evade ? 100 : 92);
-      expect(s.fx.lift(s.z.id, 52)).toBe(0);
+      expect(s.fx.lift(s.z.id, takeoff + 24)).toBe(0);
     }
   });
 
@@ -258,6 +265,29 @@ describe('the evolving horde', () => {
     expect(mire.state().marks[0]).toMatchObject({ id: 1, kind: 'mire' });
   });
 
+  it('slows diagonal sprint input for exactly 42 ticks, preserving aim and actions', () => {
+    const s = arena('mire', 2.5);
+    const input = { seq: 3, yaw: 1, moveX: 1, moveZ: -1, buttons: 3 };
+    s.step();
+    const slowed = s.fx.input(1, input, 18);
+    expect(Math.hypot(slowed.moveX, slowed.moveZ)).toBeCloseTo(0.65);
+    expect(slowed).toMatchObject({ seq: 3, yaw: 1, buttons: 3 });
+    const speed = (cmd: Parameters<typeof stepPlayer>[1]) => {
+      let p = stepPlayer(s.p, cmd, TICK_DT);
+      for (let i = 1; i < 42; i++) p = stepPlayer(p, cmd, TICK_DT);
+      return Math.hypot(p.vx, p.vz);
+    };
+    expect(speed(slowed) / speed(input)).toBeCloseTo(0.65);
+    expect(s.fx.input(1, input, 59)).toEqual(slowed);
+    expect(s.fx.input(1, input, 60)).toBe(input);
+    s.p.vehicle = 1;
+    expect(s.fx.input(1, input, 59)).toBe(input);
+    const blocked = arena('mire', 2);
+    blocked.block();
+    blocked.step();
+    expect(blocked.fx.input(1, input, 19)).toBe(input);
+  });
+
   it('rouses sleepers and drifters and distinguishes the two fleeing carriers', () => {
     for (const strain of ['sleeper', 'drifter'] as const) {
       const s = arena(strain, 7);
@@ -280,7 +310,7 @@ describe('the evolving horde', () => {
     }
   });
 
-  it('moves the Vault hit volume and snapshot together in flight, then lands on interruption', () => {
+  it.each(['knockdown', 'ceiling'])('keeps Vault hit targets and snapshots aligned through a %s', (cause) => {
     const room = new Room(CITY, { mode: 'zombies' });
     const { id } = room.addPlayer();
     try {
@@ -300,14 +330,28 @@ describe('the evolving horde', () => {
         z.z = p.z + 4.7;
         room.step();
       }
-      for (let i = 0; i < 26; i++) room.step();
+      for (let i = 0; i < TICK_HZ && !z.lift; i++) room.step();
+      expect(z.lift).toBeGreaterThan(0);
       const ground = room.sim.physics.roadAt(z.x, z.z);
-      expect(z.y - ground).toBeGreaterThan(0.4);
-      expect(room.snapshotPeds().find((m) => m.id === z.id)).toMatchObject({ y: z.y, running: true });
-      game.knockDown(z.id, room.tick);
-      room.step();
+      const snapshot = () => room.snapshotPeds().find(m => m.id === z.id);
+      const target = () => game.targets().find(t => t.id === z.id);
+      if (cause === 'ceiling') {
+        // Clear of the walking capsule, but too low for the new arc.
+        room.sim.physics.addBox(9001, { halfWidth: 1, halfHeight: 0.1, halfLength: 3 }, z.x, z.z, 0, ground + 3.1);
+      }
+      for (let i = 1; i < 12; i++) room.step();
+      if (cause === 'knockdown') {
+        expect(z.y - ground).toBeCloseTo(2);
+        expect(snapshot()).toMatchObject({ y: z.y, running: true });
+        expect(target()).toMatchObject({ y: z.y });
+        game.knockDown(z.id, room.tick);
+        room.step();
+        expect(snapshot()).toMatchObject({ down: true, running: false });
+      }
+      expect(z.lift).toBe(0);
       expect(z.y).toBeCloseTo(ground);
-      expect(room.snapshotPeds().find((m) => m.id === z.id)).toMatchObject({ down: true, running: false });
+      expect(snapshot()).toMatchObject({ y: z.y });
+      expect(target()).toMatchObject({ y: z.y });
     } finally {
       room.dispose();
     }
