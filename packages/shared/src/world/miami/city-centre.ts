@@ -8,7 +8,22 @@ export const RISE_PART = 'pt-w813418717';
 
 // The named parts' offsets in the MI3 bake. The tower table test checks these against the part IDs.
 // The final three rings are #2048's street cuts, including the returns on each side of both roads.
-export const CENTRE = { east: 3, canopy: 6, wings: [9, 10, 11], ribbon: 14 } as const;
+export const CENTRE = { east: 3, reach: 4, rise: 8, canopy: 6, wings: [9, 10, 11], ribbon: 14 } as const;
+
+/** A shallow incline over the last three residential storeys. Keep the original
+ * four corners up to the shoulder, then draw one end back towards the roof window.
+ * Rise's west view shows the lower north end, Reach's east view the lower south. */
+export function centreRake(ring: readonly (readonly [number, number])[], roof: number, rise: boolean) {
+  const [a, b, c, d] = ring;
+  if (!a || !b || !c || !d || ring.length !== 4) throw new Error('Recheck City Centre residential roof plan');
+  const fraction = 0.41;
+  const inset = (p: readonly number[], q: readonly number[]): Pt =>
+    [p[0]! + fraction * (q[0]! - p[0]!), p[1]! + fraction * (q[1]! - p[1]!)];
+  const topRing: Pt[] = rise
+    ? [inset(a, b), [...b], [...c], inset(d, c)]
+    : [[...a], inset(b, a), inset(c, d), [...d]];
+  return { topRing, fraction, shoulder: roof - (rise ? 10.5 : 10.8) };
+}
 
 /** Floor 40 of the hotel's 41 levels. The glass room is pulled back from all four
  * edges. Its roof contains the survey sample. The long east end is a clear deck. */
@@ -51,6 +66,10 @@ export function centreSolids(d: MiamiBlockout, b: number): HeroSolid[] {
       solids.push({ kind: 'mass', rings, y0: d.prismBottom[p]!, y1: garden.deck },
         { kind: 'rail', rings: garden.rail, y0: garden.deck, y1: garden.deck + 1.08 },
         { kind: 'roofbox', rings: [garden.room], y0: garden.deck, y1: top });
+    } else if (i === CENTRE.rise || i === CENTRE.reach) {
+      const { shoulder, topRing } = centreRake(rings[0]!, top, i === CENTRE.rise);
+      solids.push({ kind: 'mass', rings, y0: d.prismBottom[p]!, y1: shoulder },
+        { kind: 'crown', rings, topRing, y0: shoulder, y1: top });
     } else if (i === CENTRE.canopy) {
       // Replace the solid seven-metre canopy volume with a single thin trellis envelope.
       solids.push({ kind: 'canopy', rings, y0: top - 0.75, y1: top });

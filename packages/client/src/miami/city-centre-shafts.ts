@@ -1,22 +1,35 @@
-import { eastGarden, EAST_PART, edgeFrames, REACH_PART, RISE_PART, type EdgeFrame, type TowerShaft } from '@game/shared/miami-towers';
+import { centreRake, eastGarden, EAST_PART, edgeFrames, REACH_PART, RISE_PART, type EdgeFrame, type TowerShaft } from '@game/shared/miami-towers';
 import { type ShaftPrism, packColour } from './shaft-kit';
 
 type Pt = readonly [number, number, number];
 type Ring = readonly (readonly [number, number])[];
 
-/** The last storey of the hotel pulls back behind the garden. Leave the floor
- * datum on the tower and use its ordinary hotel windows inside the terrace. */
+/** Preserve the survey footprint up to each shoulder. The last storey of the
+ * hotel pulls back behind the garden and keeps its normal window programme. */
 export function centreShaft(prisms: ShaftPrism[], s: TowerShaft): ShaftPrism[] {
-  if (s.part !== EAST_PART) return prisms;
   const p = prisms[0]!;
+  if (s.part === RISE_PART || s.part === REACH_PART) {
+    const rise = s.part === RISE_PART;
+    const { topRing, shoulder } = centreRake(p.rings[0]!, p.top, rise);
+    return [
+      { ...p, top: shoulder, openTop: true, parapetAt: p.top },
+      { ...p, from: shoulder, topRing, raised: false, faces: rise ? 'PPPS' : 'PSPP' },
+    ];
+  }
+  if (s.part !== EAST_PART) return prisms;
   const { room, deck, at } = eastGarden(p.rings[0]!, p.top);
+  // The vertical fins flank a continuous strip of dark glass. Keep every
+  // corner of the original footprint, dividing just the two narrow edges.
+  const glass = [at(0, 0), at(1, 0), at(1, 0.32), at(1, 0.68), at(1, 1), at(0, 1), at(0, 0.68), at(0, 0.32)];
+  const cap = p.top - 4 * s.floorM;
   // A low hedge remains in the skyline when the individual shrubs leave the detail range.
   const hedge = (u: number, v: number, end: number, back: number, h: number): ShaftPrism => ({
     rings: [[at(u, v), at(end, v), at(end, back), at(u, back)]],
     from: deck, top: deck + h, raised: false, faces: 'SSSS', finish: '#3b582a',
   });
   return [
-    { ...p, top: deck },
+    { ...p, rings: [glass], top: cap, faces: 'PFPFPFPF', openTop: true, parapetAt: deck },
+    { ...p, from: cap, top: deck, faces: 'PPPP', raised: false },
     { rings: [room], from: deck, top: p.top, raised: false, faces: 'PPPP' },
     hedge(0.024, 0.035, 0.964, 0.093, 1.77), hedge(0.024, 0.909, 0.964, 0.965, 1.63),
     hedge(0.968, 0.095, 0.988, 0.907, 1.85),
@@ -29,7 +42,7 @@ export function centreTrim(s: TowerShaft, prisms: ShaftPrism[], emit: (points: P
   const rise = s.part === RISE_PART, reach = s.part === REACH_PART;
   if (!rise && !reach && s.part !== EAST_PART) return;
   const p = prisms[0]!;
-  const ring = p.rings[0]!;
+  const ring = (rise || reach ? p : prisms[1]!).rings[0]!;
   const white = packColour(s.colours.frame), ink = packColour('#243745'), bronze = packColour('#665b4c');
   const quad = (a: Pt, b: Pt, c: Pt, d: Pt, col: number, light?: Pt) => {
     const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
@@ -50,6 +63,7 @@ export function centreTrim(s: TowerShaft, prisms: ShaftPrism[], emit: (points: P
       const a = at(u, lo, front), b = at(v, lo + slope, front), c = at(v, hi + slope, front), d = at(u, hi, front);
       const e = at(u, lo, rear), g = at(v, lo + slope, rear), h = at(v, hi + slope, rear), j = at(u, hi, rear);
       quad(a, b, c, d, col, light);
+      if (rear === front) return;
       quad(e, a, d, j, col);
       quad(b, g, h, c, col);
       quad(d, c, h, j, col);
@@ -59,32 +73,53 @@ export function centreTrim(s: TowerShaft, prisms: ShaftPrism[], emit: (points: P
   const edges = edgeFrames(ring);
   if (rise || reach) {
     const depth = s.depthM + 0.08;
+    const roof = s.roofM;
+    const { fraction, shoulder } = centreRake(ring, roof, rise);
+    const rake = roof - shoulder;
+    const bayGlass = packColour(reach ? '#496577' : '#425f73');
     for (const f of edges) {
       const beam = on(f);
       if (f.len < 40) {
-        beam(0, f.len, p.top - 0.4, p.top, 0, depth, white);
+        const lowEnd = (f.nz < 0) === rise;
+        const top = lowEnd ? shoulder : roof;
+        beam(0, f.len, top - 0.4, top, 0, depth, white);
+        for (let i = 1; i < 3 && !lowEnd; i++) {
+          const y = shoulder + i * s.floorM;
+          beam(0, f.len, y - 0.18, y + 0.1, 0, depth, white);
+        }
         continue;
       }
       // Staggered, unequal glazed bays divide Rise's stripes. Reach has a stronger
       // full-height white frame, with horizontal ties between selected groups.
-      const bays = rise ? [0.16, 0.36, 0.46, 0.57, 0.75] : [0.11, 0.29, 0.43, 0.62, 0.78, 0.9];
+      const lowFirst = (f.dz > 0) === rise;
+      const run = f.len * fraction;
+      const limit = (u: number) => shoulder + rake * Math.min(1, (lowFirst ? u : f.len - u) / run);
+      const bays = rise ? [0.16, 0.35, 0.46, 0.57, 0.75] : [0.08, 0.26, 0.44, 0.61, 0.8];
       for (const [i, fraction] of bays.entries()) {
         const u = f.len * fraction, width = i % 3 === 1 ? 3.2 : 2.2;
         const breaks = [0, 9 + i % 3, 21 - i % 4, s.floors];
         for (let j = 0; j < 3; j++) {
           const low = p.from + breaks[j]! * s.floorM;
-          const high = Math.min(p.top, p.from + breaks[j + 1]! * s.floorM);
           const a = u + (j % 2 === i % 2 ? width : 0);
-          beam(a, a + width, low, high, 0, depth, ink);
+          const high = Math.min(limit(a - 0.52), limit(a + width + 0.38), p.from + breaks[j + 1]! * s.floorM);
+          beam(a, a + width, low, high, 0, depth, bayGlass);
           beam(a - 0.52, a + 0.12, low, high, 0, depth + 0.16, white);
+          for (let y = low + s.floorM; y < high - 0.2; y += s.floorM) {
+            beam(a, a + width, y - 0.08, y + 0.08, depth + 0.04, depth + 0.04, ink);
+          }
           if (reach || j !== 1) beam(a + width, a + width + 0.38, low, high, 0, depth + 0.1, white);
           if (j) beam(u - 0.52, u + width * 2, low - 0.22, low + 0.12, depth, depth + 0.21, white);
         }
       }
-      const rake = reach ? 1.9 : 2.2, mid = f.len * 0.47;
-      // The inclined edge sits over the last two balcony lines, inside the roof control.
-      beam(0, mid, p.top - rake - 0.46, p.top - rake, 0, depth + 0.3, white, rake);
-      beam(mid, f.len, p.top - 0.46, p.top, 0, depth + 0.3, white);
+      // End each horizontal return where it meets the inclined fascia.
+      for (let i = 0; i < 3; i++) {
+        const y = shoulder + i * s.floorM, setback = run * (y - shoulder) / rake;
+        beam(lowFirst ? setback : 0, lowFirst ? f.len : f.len - setback, y - 0.2, y, 0, depth, white);
+      }
+      const mid = lowFirst ? run : f.len - run;
+      for (const [a, b] of [[0, mid], [mid, f.len]] as const) {
+        beam(a, b, limit(a) - 0.52, limit(a), 0, depth + 0.3, white, limit(b) - limit(a));
+      }
     }
     return;
   }
@@ -96,8 +131,8 @@ export function centreTrim(s: TowerShaft, prisms: ShaftPrism[], emit: (points: P
     for (let i = 2; i < s.floors - 3; i++) {
       const y = p.from + s.floorM * i;
       if (short) {
-        beam(0, f.len * 0.32, y - 0.18, y + 0.09, 0, 1, white);
-        beam(f.len * 0.68, f.len, y - 0.18, y + 0.09, 0, 1, white);
+        beam(0, f.len * 0.32, y - 0.18, y + 0.09, 0, 1.56, white);
+        beam(f.len * 0.68, f.len, y - 0.18, y + 0.09, 0, 1.56, white);
       } else {
         beam(0, f.len * 0.33, y - 0.18, y + 0.09, 0, 0.88, white);
         beam(f.len * 0.45, f.len, y - 0.18, y + 0.09, 0, 0.88, white);

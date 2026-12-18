@@ -44,9 +44,9 @@ it.each([true, false])('matches the actual hero collider and visible roof at eac
   const mesh = skin.finish()!, close = detail.finish()!;
   const seen = [surface(mesh.position, mesh.index), surface(close.position, close.index)];
   for (const [part, k, x, z, roof, use, frame, glass] of [
-    [RISE_PART, 8, -6286.96, 904.67, 158.28, 'residential', '#e6e2d9', '#758c9a'],
+    [RISE_PART, CENTRE.rise, -6286.96, 904.67, 158.28, 'residential', '#e6e2d9', '#758c9a'],
     [EAST_PART, CENTRE.east, -6102.56, 927.45, 156.06, 'hotel', '#cdced0', '#435a6b'],
-    [REACH_PART, 4, -6069.08, 789.45, 158.36, 'residential', '#e7e4dc', '#7c99a8'],
+    [REACH_PART, CENTRE.reach, -6069.08, 789.45, 158.36, 'residential', '#e7e4dc', '#7c99a8'],
   ] as const) {
     const shaft = entry.shafts!.find(s => s.part === part)!;
     expect(shaft).toMatchObject({ use, colours: { frame, glass } });
@@ -55,6 +55,14 @@ it.each([true, false])('matches the actual hero collider and visible roof at eac
     const point = miamiToWorld(x, z);
     expect(pointInRing(prismRings(d, first + k)[0]!, point.x, point.z)).toBe(true);
     for (const list of [seen, solids]) expect(Math.abs(cast(list, x, z)! - roof)).toBeLessThan(0.051);
+  }
+  // The outer storeys rise towards the middle of each roof. Neither the
+  // decorative fascia nor a leftover flat collider should cover the incline.
+  for (const [x, low, high] of [[-6287, 869, 889], [-6069, 819, 799]] as const) {
+    const toe = cast(seen, x, low)!, head = cast(seen, x, high)!;
+    expect(head - toe).toBeGreaterThan(5);
+    expect(cast(solids, x, low)).toBeCloseTo(toe, 2);
+    expect(cast(solids, x, high)).toBeCloseTo(head, 2);
   }
   // The two lower office slabs stay at their own LiDAR heights.
   for (const [x, z, roof] of [[-6080, 869, 63.75], [-6200, 871, 65.84]] as const) {

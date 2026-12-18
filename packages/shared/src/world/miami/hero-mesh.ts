@@ -18,21 +18,24 @@ export function heroColliderMesh(solids: readonly HeroSolid[], key: number, ox: 
   for (const s of solids) {
     // Outline counter-clockwise (x right, z up), holes the other way: the walls all wind outward.
     const rings = s.rings.map((r, k) => ((ringArea2(r) > 0) === (k === 0) ? r : [...r].reverse()));
+    const head = s.topRing && (rings[0] === s.rings[0] ? s.topRing : [...s.topRing].reverse());
     for (const ring of rings) {
       const n = ring.length;
       const v0 = pos.length / 3;
-      for (const [x, z] of ring) {
+      for (let i = 0; i < n; i++) {
+        const [x, z] = ring[i]!, [tx, tz] = ring === rings[0] && head ? head[i]! : ring[i]!;
         vertex(x, s.y0, z);
-        vertex(x, s.y1, z);
+        vertex(tx, s.y1, tz);
       }
       for (let i = 0; i < n; i++) {
         const j = (i + 1) % n;
         idx.push(v0 + i * 2, v0 + j * 2, v0 + i * 2 + 1, v0 + i * 2 + 1, v0 + j * 2, v0 + j * 2 + 1);
       }
     }
-    const cap = prismCap(rings);
+    const foot = prismCap(rings);
     const levels = s.y0 > HERO_FOOT + 0.01 ? [s.y1, s.y0] : [s.y1];
     levels.forEach((y, l) => {
+      const cap = l === 0 && head ? prismCap([head, ...rings.slice(1)]) : foot;
       const v0 = pos.length / 3;
       for (const [x, z] of cap.ring) vertex(x, y, z);
       for (let t = 0; t < cap.tris.length; t += 3) {

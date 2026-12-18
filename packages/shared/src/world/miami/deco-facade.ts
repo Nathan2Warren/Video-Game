@@ -1234,6 +1234,8 @@ export type HeroSolidKind = 'mass' | 'parapet' | 'roofbox' | 'bay' | 'pylon' | '
 export interface HeroSolid {
   kind: HeroSolidKind;
   rings: [number, number][][];
+  /** A sloped crown can draw in the outer edge at y1, vertex for vertex. */
+  topRing?: [number, number][];
   y0: number;
   y1: number;
 }
