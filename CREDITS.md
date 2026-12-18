@@ -587,9 +587,25 @@ The sound effects listed below use edited mono recordings. Their source recordin
 
 # Recorded sound effects
 
-Every recording in this folder comes from [Freesound](https://freesound.org) and carries the [CC0 1.0 public domain dedication](https://creativecommons.org/publicdomain/zero/1.0/), so attribution is not required. We credit the recordists anyway. Files were fetched through the LAION Freesound mirror, then trimmed, mixed to mono, high-passed, level-matched, looped with crossfades where they repeat, and encoded as Opus. The `*-far` gunshot and explosion takes are derived from the close takes listed here (air-absorption filtering plus a long outdoor tail); they add no new source material.
+Unless credited separately below, the recordings in this folder come from [Freesound](https://freesound.org) and carry the [CC0 1.0 public domain dedication](https://creativecommons.org/publicdomain/zero/1.0/), so attribution is not required. We credit the recordists anyway. Files were fetched through the LAION Freesound mirror, then trimmed, mixed to mono, high-passed, level-matched, looped with crossfades where they repeat, and encoded as Opus. The `*-far` gunshot and explosion takes are derived from the close takes listed here (air-absorption filtering plus a long outdoor tail); they add no new source material.
 
 `public/sound-manifest.js` maps each game sound to its files. Categories load lazily the first time a sound in them plays, and the synthesized sound plays until then or if a file fails to load.
+
+## Weapons pack recordings (`weapons/firearms/`)
+
+The game uses edited sound effects from these range recordings. The WAV names are the local inputs to
+`tools/audio/firearms.py`. The script extracts individual reports and mechanical sounds, filters and
+layers them with the existing CC0 weapon library, adjusts pitch and timing, adds outdoor reflections
+and renders close, distant and reload mixes in Opus and AAC. The G18 recording contributes to the G18
+report, actions and reloads across the set. These are game mixes. The M1014, M249 and G18 include
+recordings of those models. Other reports approximate the named guns with related recordings.
+
+| Input | Source | Recorded by | License |
+| --- | --- | --- | --- |
+| `m1014.wav` | [Camp Courtney Security Guard Force Shoots Shotguns](https://commons.wikimedia.org/wiki/File:Camp_Courtney_Security_Guard_Force_Shoots_Shotguns.ogv) | Steven Tran, US Marine Corps | Public domain |
+| `saw.wav` | [B-Roll- Morocco, US special operations enhance lethality with squad automatic weapons qualification at African Lion 2025 (963915)](https://commons.wikimedia.org/wiki/File:B-Roll-_Morocco%2C_US_special_operations_enhance_lethality_with_squad_automatic_weapons_qualification_at_African_Lion_2025_%28963915%29.webm) | Staff Sgt. Adam Meyer, US Army SETAF-AF | Public domain |
+| `sniper.wav` | [Rifle, M320, and Sniper Live Fire Exercise (953746)](https://commons.wikimedia.org/wiki/File:Rifle%2C_M320%2C_and_Sniper_Live_Fire_Exercise_%28953746%29.webm) | Sgt. Ryan Ahmed and Sgt. Trenton Pallone, US Army | Public domain |
+| `g18.wav` | [Glock 18 - Full Auto](https://commons.wikimedia.org/wiki/File:Glock_18_-_Full_Auto.ogv) | Manobras de Diversão | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) |
 
 ## Weapons and explosions (`weapons/`)
 

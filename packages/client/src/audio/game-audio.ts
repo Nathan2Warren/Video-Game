@@ -1,4 +1,5 @@
-import { FROZEN_DAY_HOUR, carSpec, isAircraft, isBoat, CLUB_DJ, CLUB_TEMPO, FLARE_RIPPLE_TICKS, FLARES_PER_SALVO, ROCKET_SPEED, ROBOT_SHOT_PERIOD, TICK_DT, WATER_LEVEL, Weapon, WEAPONS, type BlastEvent, type PlayerSnapshot, type ShotEvent, VehicleModel } from '@game/shared';
+import { BOLT_RATE, FIREARMS, reportFamily } from './firearms';
+import { FROZEN_DAY_HOUR, carSpec, isAircraft, isBoat, CLUB_DJ, CLUB_TEMPO, FLARE_RIPPLE_TICKS, FLARES_PER_SALVO, ROCKET_SPEED, ROBOT_SHOT_PERIOD, TICK_DT, WATER_LEVEL, WEAPONS, type BlastEvent, type PlayerSnapshot, type ShotEvent, VehicleModel } from '@game/shared';
 import type { ToggleHandle } from '../settings-menu';
 import type { MiamiAmbience } from '../miami/ambience';
 import { Chain, type Bus } from './chain';
@@ -55,7 +56,7 @@ export interface AudioOptions {
  * The gun-handling set (reloads, dry clicks, draws, casings, and the landings by surface). Not in SOUND_NAMES: it is
  * fetched the first time a gun is heard or handled, so a player who never meets a gun never downloads it.
  */
-export const HANDLING_SOUNDS = ['reload-carbine', 'reload-sidearm', 'reload-shotgun', 'reload-rifle', 'dry-sidearm', 'dry-carbine', 'dry-shotgun', 'dry-rifle', 'draw', 'casing-hard', 'casing-metal', 'casing-wood', 'casing-soft', 'water-pop', 'bullet-concrete', 'bullet-dirt', 'bullet-wood', 'ricochet'];
+export const HANDLING_SOUNDS = ['bolt-open', 'bolt-close', 'reload-carbine', 'reload-sidearm', 'reload-shotgun', 'reload-rifle', 'dry-sidearm', 'dry-carbine', 'dry-shotgun', 'dry-rifle', 'draw', 'casing-hard', 'casing-metal', 'casing-wood', 'casing-soft', 'water-pop', 'bullet-concrete', 'bullet-dirt', 'bullet-wood', 'ricochet'];
 
 /**
  * The dogs' barks, growls, whimpers, yelps and bites. Not in SOUND_NAMES: fetched when the first dog comes within
@@ -243,24 +244,10 @@ export interface SnapshotAudio {
 
 /** Beyond this (m) nobody hears a sniper's bolt being worked, only the shot. */
 const SNIPER_BOLT_HEARD = 25;
-/**
- * The bolt's four knocks after a sniper shot: when (s, matching SNIPER_BOLT in weapons.ts: up, back, home, down), the
- * playback rate of the light metal knock (higher is smaller and sharper), and the level of each.
- */
-const SNIPER_BOLT_SOUNDS: readonly (readonly [number, number, number])[] = [
-  [0.5, 2.6, 0.7],
-  [0.66, 1.8, 1],
-  [0.9, 2.0, 1],
-  [1.04, 2.9, 0.8],
-];
-
 /** The mortar's incoming recording's length (s): it ends on the bomb's impact (tools/audio/mortar-sounds.py). */
 const MORTAR_INCOMING_LENGTH = 2.4;
 
-/** Guns that borrow another's recordings (by WEAPONS name). */
-const GUN_VOICES: Readonly<Record<string, string>> = { smg: 'sidearm', lmg: 'carbine' };
-
-export const SOUND_NAMES = ['carbine', 'carbine-far', 'carbine-own', 'carbine-room', 'coax', 'coax-far', 'coax-own', 'sidearm', 'sidearm-far', 'sidearm-own', 'sidearm-room', 'rifle', 'rifle-far', 'rifle-own', 'shotgun-boom', 'shotgun-boom-far', 'bat-swing', 'bat-hit', 'sword-swing', 'sword-hit', 'metal-hit', 'explosion', 'explosion-far', 'bullet-flyby', 'bullet-metal', 'chain', 'chain-tail', 'cannon', 'cannon-far', 'bullet-ground', 'bullet-body', 'crash', 'engine-sedan', 'engine-supercar', 'engine-supercar-high', 'tire-squeal', 'step/concrete', 'amb/neighborhood', 'gull', 'gull-alarm', 'bullet-glass', 'splash'];
+export const SOUND_NAMES = ['carbine', 'carbine-far', 'carbine-own', 'carbine-room', 'coax', 'coax-far', 'coax-own', 'sidearm', 'sidearm-far', 'sidearm-own', 'sidearm-room', 'rifle', 'rifle-far', 'rifle-own', 'm1014', 'm1014-far', 'bat-swing', 'bat-hit', 'sword-swing', 'sword-hit', 'metal-hit', 'explosion', 'explosion-far', 'bullet-flyby', 'bullet-metal', 'chain', 'chain-tail', 'cannon', 'cannon-far', 'bullet-ground', 'bullet-body', 'crash', 'engine-sedan', 'engine-supercar', 'engine-supercar-high', 'tire-squeal', 'step/concrete', 'amb/neighborhood', 'gull', 'gull-alarm', 'bullet-glass', 'splash'];
 
 /**
  * Sounds fetched the first time they are played (`play` loads them, then plays once they land) rather than in the first
@@ -340,6 +327,7 @@ export class GameAudio {
   private handling = new HandlingTracker();
   private ground: GroundProbe = () => 'concrete';
   private handlingLoading = false;
+  private firearmLoads = new Set<string>();
   private dogsLoading = false;
   private crushLoading = false;
   private lateAsked = new Set<string>();
@@ -673,7 +661,7 @@ export class GameAudio {
   }
 
   private gunshot(weapon: number, from: { x: number; y: number; z: number }, own: boolean, sound?: string, timing: { after?: number; cut?: number; level?: number } = {}): void {
-    const name = sound ?? WEAPONS[WEAPONS[weapon]?.family ?? weapon]?.name ?? 'carbine';
+    const name = sound ?? WEAPONS[weapon]?.name ?? 'carbine';
     const listener = this.listener;
     if (!listener) return;
     const d = own ? 0 : Math.hypot(from.x - listener.x, from.y - listener.y, from.z - listener.z);
@@ -691,28 +679,27 @@ export class GameAudio {
     }
     // The flamethrower's roar is a loop on whoever sprays (flames in the frame), not a report per pulse.
     if (name === 'flamethrower') return;
-    if (name === 'shotgun') {
-      // Pitch down the heavy rifle's report for the shotgun's deeper boom.
-      if (far < 1) this.play('shotgun-boom', from, PROFILES.gun, { own, level: (1 - far) * 1.1, rate: 0.74 });
-      if (far > 0) this.play('shotgun-boom-far', from, PROFILES.gun, { own, level: far, rate: 0.8 });
-      return;
-    }
-    if (name === 'sniper') {
-      this.sniperShot(from, own, far, d, weapon !== Weapon.M82B);
-      return;
-    }
-    // Each shot gets its own small level change on top of the take and pitch variation, so a run of shots never repeats exactly.
+    const voice = sound ? undefined : this.wantFirearm(weapon);
+    const family = sound ?? reportFamily(weapon);
+    // A partial decode must never silence either end of the distance crossfade.
+    const near = voice && this.bank?.has(voice) ? voice :
+      own && this.bank?.has(family + '-own') ? family + '-own' : family;
+    const distant = voice && this.bank?.has(voice + '-far') ? voice + '-far' : family + '-far';
+    const room = family === 'sidearm' ? 'sidearm-room' : 'carbine-room';
     const jitter = 0.89 + 0.22 * unit(this.counter * 7 + 3);
-    // Guns without recordings of their own borrow the nearest we hold: the SMG fires the sidearm's 9 mm, the LMG the carbine's 5.56.
-    const voice = GUN_VOICES[name] ?? name;
-    // Your own gun uses the take recorded behind the shooter (with its close room reflections) when there is one.
-    const near = own && this.bank?.has(`${voice}-own`) ? `${voice}-own` : voice;
     const t = { ...(timing.after && { after: timing.after }), ...(timing.cut && { cut: timing.cut }) };
     const lvl = jitter * (timing.level ?? 1);
     if (far < 1) this.play(near, from, PROFILES.gun, { own, level: (1 - far) * lvl, ...t });
-    if (far > 0) this.play(`${voice}-far`, from, PROFILES.gun, { own, level: far * lvl, ...t });
+    if (far > 0) this.play(distant, from, PROFILES.gun, { own, level: far * lvl, ...t });
     // Indoors the walls ring: a real indoor range's reverb tail, a few ms behind the crack, over the close take.
-    if (this.indoors && far < 0.8 && this.bank?.has(`${voice}-room`)) this.play(`${voice}-room`, from, PROFILES.gun, { own, level: (1 - far) * lvl * 0.7, after: 0.012 + (timing.after ?? 0), ...(timing.cut && { cut: timing.cut }) });
+    if (!sound && this.indoors && far < 0.8 && this.bank?.has(room)) this.play(room, from, PROFILES.gun, { own, level: (1 - far) * lvl * 0.7, after: 0.012 + (timing.after ?? 0), ...(timing.cut && { cut: timing.cut }) });
+    const rate = BOLT_RATE[weapon];
+    if (!sound && rate && d < SNIPER_BOLT_HEARD) {
+      // Lift and return follow the hand in weapons.ts. No extra shot or stacked metal impacts.
+      const level = own ? 0.46 : 0.32 * (1 - d / SNIPER_BOLT_HEARD);
+      this.play('bolt-open', from, PROFILES.melee, { own, level, rate, after: 0.47 });
+      this.play('bolt-close', from, PROFILES.melee, { own, level, rate, after: 0.85 });
+    }
   }
 
   /** Per robot dog pilot: when its next round's report is due (audio clock), and the last muzzle for the burst's tail. */
@@ -745,23 +732,6 @@ export class GameAudio {
       g.tail = false;
       this.gunshot(0, g.at, false, 'coax', { level: 0.45 });
     }
-  }
-
-  /**
-   * The sniper rifle's report: the Tikka T3 bolt-action takes (rifle-*), with the distant take slowed underneath as the
-   * .308's heavier boom rolling off the buildings, so it reads well over the carbine at any range. Then the bolt, worked
-   * as the client animates it (SNIPER_BOLT in weapons.ts): lifted, drawn back, run home and turned down, four light
-   * metal knocks. The bolt only carries a short way, so far shots are the report alone.
-   */
-  private sniperShot(from: { x: number; y: number; z: number }, own: boolean, far: number, d: number, boltAction: boolean): void {
-    const jitter = 0.94 + 0.12 * unit(this.counter * 7 + 3);
-    const near = own && this.bank?.has('rifle-own') ? 'rifle-own' : 'rifle';
-    if (far < 1) this.play(near, from, PROFILES.gun, { own, level: (1 - far) * 1.25 * jitter });
-    this.play('rifle-far', from, PROFILES.gun, { own, level: (0.45 + 0.75 * far) * jitter, rate: 0.72 });
-    if (this.indoors && far < 0.8 && this.bank?.has('carbine-room')) this.play('carbine-room', from, PROFILES.gun, { own, level: (1 - far) * 0.9, rate: 0.8, after: 0.012 });
-    if (!boltAction || d > SNIPER_BOLT_HEARD) return;
-    const bolt = own ? 0.32 : 0.22 * (1 - d / SNIPER_BOLT_HEARD);
-    for (const [at, rate, level] of SNIPER_BOLT_SOUNDS) this.play('metal-hit', from, PROFILES.melee, { own, level: bolt * level, rate, after: at });
   }
 
   /** The robber's line at the teller counter, as the teller job starts. */
@@ -947,6 +917,16 @@ export class GameAudio {
     this.play('splash', point, PROFILES.impact, { level: 0.35 + 0.65 * big, rate: 1.25 - 0.55 * big });
   }
 
+  /** Preload the held gun on equip. A shot on the first snapshot also requests it. */
+  private wantFirearm(slot: number): string | undefined {
+    const voice = FIREARMS[slot];
+    if (voice && this.bank && !this.firearmLoads.has(voice)) {
+      this.firearmLoads.add(voice);
+      void this.bank.load([voice, voice + '-far', voice + '-reload']);
+    }
+    return voice;
+  }
+
   /** Fetches the gun-handling sounds, once, the first time a gun is heard or handled. */
   private wantHandling(): void {
     if (this.handlingLoading || !this.bank) return;
@@ -996,9 +976,12 @@ export class GameAudio {
   /** A weapon's reload sound, fitted to the time it takes. `weapon` is a WEAPONS index or a weapon name. */
   reload(weapon: number | string, at: { x: number; y: number; z: number }, own: boolean): void {
     const h = handlingFor(weapon);
-    const def = typeof weapon === 'number' ? WEAPONS[weapon] : WEAPONS.find((w) => w.name === weapon);
+    const slot = typeof weapon === 'number' ? weapon : WEAPONS.findIndex((w) => w.name === weapon);
+    const def = WEAPONS[slot];
     this.wantHandling();
-    if (h.reload) this.play(h.reload, at, PROFILES.melee, { own, level: own ? 0.9 : 0.8, ...(def?.reloadTicks ? { fit: def.reloadTicks * TICK_DT } : {}) });
+    const voice = this.wantFirearm(slot);
+    const reload = voice && this.bank?.has(voice + '-reload') ? voice + '-reload' : h.reload;
+    if (reload) this.play(reload, at, PROFILES.melee, { own, level: own ? 0.9 : 0.8, ...(def?.reloadTicks ? { fit: def.reloadTicks * TICK_DT } : {}) });
   }
 
   /** The empty click when the trigger is pulled with nothing to fire (our own gun only: nobody else's trigger is seen). */
@@ -1346,9 +1329,9 @@ export class GameAudio {
     const listener = this.listener;
     if (!listener || !this.running) return;
     // A player holding a gun fetches the handling sounds up front, so the first reload or switch is not lost to the download.
-    if (!this.handlingLoading) {
-      const mine = snap.players.find((p) => p.id === selfId);
-      if (mine && WEAPONS[mine.weapon]?.kind !== 'melee') this.wantHandling();
+    for (const p of snap.players) {
+      if (p.id === selfId && WEAPONS[p.weapon]?.kind !== 'melee') this.wantHandling();
+      if (p.id === selfId || Math.hypot(p.x - listener.x, p.z - listener.z) < 150) this.wantFirearm(p.weapon);
     }
     // Reloads starting and weapons coming out, for everyone in the snapshot.
     for (const e of this.handling.update(snap.players)) {
