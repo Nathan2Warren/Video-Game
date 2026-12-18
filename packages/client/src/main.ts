@@ -4651,6 +4651,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       standings.roster(message.players);
       if (zombieRoom) {
         allies.roster(message.players, playerId);
+        mapUi.squad.setRoster(message.players, playerId);
         spectator.roster(message.players);
         graves?.roster(message.players, playerId);
         rescue.roster(message.players);
@@ -4662,6 +4663,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
         if (preview?.newRound(state.phase)) resetDamage();
         else if (zombieUi.latest && zombieUi.latest.squad.runId !== state.squad.runId) gore?.reset();
         standings.survival(state);
+        mapUi.squad.setState(state, playerId);
         graves?.state(state);
         if (crossing) {
           const prev = zombieUi.latest?.crossing?.roadblock;
@@ -4801,6 +4803,8 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       sim.physics.barricades = [];
       standings.reset();
       allies.roster([], playerId);
+      mapUi.squad.setRoster([], playerId);
+      mapUi.squad.setState(null, playerId);
       spectator.roster([]);
       hud.zombieDamage.reset();
       zombieHits?.dispose();
@@ -8284,7 +8288,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       mapUi.bounty = bountyView.pin(bountyLive);
       // The cash truck on the map while it's out with bags in it.
       mapUi.trucks = truckCar && truckState && truckState.phase !== TruckPhase.Idle && truckState.bags ? [{ x: truckCar.x, z: truckCar.z, colour: '#d9822b', glyph: '🚚', name: 'Cash truck' }] : [];
-      mapUi.update({ x: self.x, z: self.z, yaw: input.viewYaw, driving: driving !== 0, speed: own?.speed ?? 0 }, frameDt);
+      mapUi.update({ peers: remotes, x: self.x, z: self.z, yaw: input.viewYaw, driving: driving !== 0, speed: own?.speed ?? 0 }, frameDt);
       // The high-dive's climb and jump prompt wins, then the dock's hire prompt, which sits in the same spot.
       const dive = me && !me.ride ? divePrompt(me, !inside, touchUi) : null;
       divePromptLine.show(dive);
