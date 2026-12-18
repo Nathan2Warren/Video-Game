@@ -6,7 +6,7 @@ import { DistantInfected, distantThreat } from './distant-infected';
 import { UndeadHeads } from './undead-heads';
 import type { GorePolicy } from './gore';
 import { fitInfected, type InfectedFit } from './infected-outfits';
-import { BiteMotion, dropInfectedPose, infect, unposeInfected, poseInfected } from './infected';
+import { BRUTE_SIZE, BiteMotion, dropInfectedPose, infect, unposeInfected, poseInfected } from './infected';
 import { NeckBite, type BiteSpray } from './neck-bite';
 import { dropBurnPose, poseBurning, unposeBurning } from './burn-pose';
 import { GAITS, groundIdleClip, Locomotion, type HoopPose, type VolleyPose } from './locomotion';
@@ -445,6 +445,7 @@ export class PedestrianView {
         .finally(() => { view.loading = false; });
     } else {
       const mesh = new THREE.Mesh(this.capsule, this.placeholderMaterial);
+      if (look === ZOMBIE_BRUTE_LOOK) mesh.scale.copy(BRUTE_SIZE);
       mesh.castShadow = true;
       view.casters.push(mesh);
       root.add(mesh);
@@ -619,7 +620,7 @@ export class PedestrianView {
     if (!this.group.visible) return false;
     const distant = this.distant?.fit(id);
     if (distant) {
-      (height > 1.45 ? distant.head : distant.chest).getWorldPosition(out);
+      (partName === 'head' ? distant.head : distant.chest).getWorldPosition(out);
       return true;
     }
     if (!view?.root.visible || !view.root.children.length || !isInfected(view.look)) return false;

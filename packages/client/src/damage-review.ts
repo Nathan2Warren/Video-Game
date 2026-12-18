@@ -8,7 +8,7 @@ import { poolLifetime } from './pool-aging';
 import { ContactReview } from './contact-review';
 import { resolveGore } from './gore';
 import { HitReactions } from './hit-reactions';
-import { dropInfectedPose, infect, poseInfected, unposeInfected } from './infected';
+import { BRUTE_SIZE, dropInfectedPose, infect, poseInfected, unposeInfected } from './infected';
 import type { Decay } from './damage-events';
 import { fitInfected, InfectedOutfits } from './infected-outfits';
 import { dyeModel } from './outfit-dye';
@@ -48,6 +48,7 @@ async function review(): Promise<void> {
   orbit.maxPolarAngle = Math.PI * 0.52;
   const distance = find('#distance');
   const mire = params.get('body') === 'mire';
+  const brute = params.get('body') === 'brute';
   const region = find<HTMLSelectElement>('#region');
   const decay = find<HTMLSelectElement>('#decay');
   const converted = params.get('body') === 'converted';
@@ -85,7 +86,9 @@ async function review(): Promise<void> {
     tracking = true;
     view = range;
     orbit.target.set(0, mire ? 0.7 : range > 2 ? 0.98 : region.value === 'face' ? 1.42 : abdomen() ? 0.99 : 1.265, 0);
-    camera.position.copy(orbit.target).add(new THREE.Vector3(mire ? 1.7 : 0, mire ? 0.95 : 0.02, Math.max(mire ? range * 0.84 : range, 2.34 / camera.aspect)));
+    if (brute) orbit.target.y *= (1 + BRUTE_SIZE.y) / 2;
+    const framing = brute && range === 2 ? range * BRUTE_SIZE.y : mire ? range * 0.84 : range;
+    camera.position.copy(orbit.target).add(new THREE.Vector3(mire ? 1.7 : 0, mire ? 0.95 : 0.02, Math.max(framing, 2.34 / camera.aspect)));
     orbit.update();
   };
   orbit.addEventListener('start', () => { tracking = false; });
@@ -128,7 +131,6 @@ async function review(): Promise<void> {
   const cast = find<HTMLSelectElement>('#cast');
   if (Array.from(cast.options).some(o => o.value === params.get('body'))) cast.value = params.get('body')!;
   cast.onchange = () => { params.set('body', cast.value); location.search = params.toString(); };
-  const brute = cast.value === 'brute';
   const strain = mire ? 'mire' : brute ? 'brute' : 'ordinary';
   const outfits = mire || brute ? new InfectedOutfits(scene, policy.infectedWounds) : null;
   const modelId = 'characters/civilian-' + (mire || brute || converted ? '37' : cast.value);
@@ -143,7 +145,7 @@ async function review(): Promise<void> {
     const model = await assets.instantiate(modelId);
     const root = new THREE.Group();
     root.rotation.y = Math.PI;
-    root.position.x = (i ? 1 : -1) * (brute ? 0.5 : 0.434);
+    root.position.x = (i ? 1 : -1) * (brute ? 0.8 : 0.434);
     if (params.get('shirt') === 'light') dyeModel(model, modelId, { first: '#f7f3e9', second: null, hair: null, hat: null });
     if (converted) dyeModel(model, modelId, { first: '#485f77', second: '#768951', hair: null, hat: null });
     if (i) {
@@ -216,10 +218,10 @@ async function review(): Promise<void> {
     pose(a, true);
     const face = region.value === 'face';
     const arm = region.value === 'arm';
-    const contact = new THREE.Vector3(a.root.position.x - 0.065, 1.304, a.root.position.z);
-    if (abdomen()) {
-      contact.set(a.root.position.x - 0.026, 1.11, a.root.position.z);
-    } else if (face) {
+    const contact = new THREE.Vector3(abdomen() ? -0.026 : -0.065, abdomen() ? 1.11 : 1.304, 0);
+    if (brute && a.id === 2) contact.multiply(BRUTE_SIZE);
+    contact.add(a.root.position);
+    if (face) {
       a.model.getObjectByName('Bip01_Head')!.getWorldPosition(contact);
       contact.x += 0.019;
       contact.y += 0.026;

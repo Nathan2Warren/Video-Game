@@ -132,6 +132,8 @@ export function buildForms(wounds = true): Section[] {
     const mark = sculpt(strain, true);
     const ram = strain === 'ram';
     cut('chest', ram ? hide : marrow, [[0,-12,0,9], [0,-4,0,16,14], [0,8,2,20,15], [1,14,4,18,12], [1,18,7,13,9], [1,21,8,4]]);
+    // The tapered rib cage joins the pectorals to the waist.
+    if (!ram) cut('chest', bruise, [[0,-26,0,11,9], [0,-21,-2,16,13], [0,-13,-3,19,15], [0,-5,-3,23,17], [0,7,0,26,17], [0,15,0,16,12]]);
     for (const s of sides) {
       if (ram && s === -1) continue;
       const upper = s === 1 ? 'rightArm' : 'leftArm';
@@ -151,15 +153,26 @@ export function buildForms(wounds = true): Section[] {
           cut(upper, i ? marrow : gristle, [[x,2,11,1], [x,7,14,2.5], [x,17,12,2.6], [x,27,6,1]]);
         }
       }
-      for (let i = 0; i < 3; i++) {
-        const y = 9-i*4;
-        cut('chest', ram || !wounds ? gristle : 0xbe735b, [[s*2,y-5,-15,.6], [s*7,y-4,-18,1.2], [s*13,y,-18,1.3], [s*20,y+4,-10,.8]]);
-      }
       if (!ram) {
-        cut('chest', hide, [[s*3,10,-11,1], [s*11,12,-14,3], [s*17,14,-11,3.5], [s*21,14,-6,2], [s*24,10,2,.5]]);
-        cut('chest', marrow, [[s*6,17,-4,2], [s*9,12,-12,2.4], [s*12,6,-18,1.7], [s*17,3,-16,.6]]);
+        // Broad, paired pectorals. Keep the split at the sternum and taper the outer edges into
+        // the deltoids. The back and shoulders flare above the waist even when seen from behind.
+        const muscle = wounds ? 0x843d30 : hide;
+        cut('chest', muscle, [
+          [s*0.6,2,-13,7,4], [s*2.4,2,-15,10,7], [s*7,2,-15,11.5,10],
+          [s*14,3,-14,11.5,10], [s*21,6,-10,9,8], [s*28,10,-4,5,4],
+        ], true);
+        cut('chest', muscle, [[s*20,0,-2,6], [s*26,6,-3,10,12], [s*26,13,-2,11,12], [s*21,20,0,7,8], [s*17,21,1,2]]);
+        cut('chest', bruise, [[s*9,-26,4,5], [s*12,-14,6,8,9], [s*15,0,7,12,11], [s*14,11,6,14,12], [s*10,19,5,7]]);
+        cut('chest', muscle, [[s*27,10,0,5], [s*20,15,1,9,10], [s*12,18,2,9,11], [s*7,22,3,7,8], [s*5,24,4,3]]);
+        for (const y of [-6, 0, 6]) {
+          cut('chest', wounds ? 0xa55540 : gristle, [[s*1,y,-20,.25], [s*6,y+1,-25,.76], [s*12,y+2,-24,.88], [s*18,6+y*.7,-21,.7], [s*23,10+y*.35,-15,.23]]);
+        }
       }
       if (ram) {
+        for (let i = 0; i < 3; i++) {
+          const y = 9-i*4;
+          cut('chest', gristle, [[s*2,y-5,-15,.6], [s*7,y-4,-18,1.2], [s*13,y,-18,1.3], [s*20,y+4,-10,.8]]);
+        }
         for (let i = 0; i < 4; i++) {
           const x = 11+i*5, y=29-i*2;
           mark('chest', i%2 ? gristle : bone, [[x-2,7,-7,2], [x,14,-8,5,4], [x+2,y-4,-4,6,3], [x+5,y,2,3], [x+8,y+2,9,.8]]);

@@ -317,12 +317,12 @@ export class Drones {
 
   /** The first person (player, pedestrian, officer, infected, dog) the drone's path this tick meets within `max`. */
   private personAlong(d: Drone, was: { x: number; y: number; z: number }, ux: number, uy: number, uz: number, max: number, tick: number): { id: number; t: number } | null {
-    const radius = DRONE_SPECS[d.kind].radius + DRONE_PERSON_RADIUS;
     let best: { id: number; t: number } | null = null;
     for (const p of this.host.people()) {
       // Not its own pilot while they fly it (the body stands still, and the feed can't see it), nor as it leaves the hands.
       if (p.id === d.owner && (d.state === DroneState.Flying || tick - d.tick < DRONE_OWNER_GRACE)) continue;
-      const top = p.y + (p.stance === 2 ? 0.4 : p.stance === 1 ? 1.2 : 1.8);
+      const radius = DRONE_SPECS[d.kind].radius + DRONE_PERSON_RADIUS * (p.bodySize?.width ?? 1);
+      const top = p.y + (p.stance === 2 ? 0.4 : p.stance === 1 ? 1.2 : 1.8) * (p.bodySize?.height ?? 1);
       // Already touching them (launched beside someone, or they walked into it): free to fly away, only not further in.
       const inside = was.y >= p.y - 0.1 && was.y <= top + 0.1 && Math.hypot(was.x - p.x, was.z - p.z) <= radius;
       if (inside && ux * (p.x - was.x) + uz * (p.z - was.z) <= 0) continue;

@@ -1,5 +1,5 @@
 import { Vector3, WebGPUCoordinateSystem, type Camera } from 'three/webgpu';
-import { HitZone, ZOMBIE_LOOK, type PedSnapshot, type PhysicsWorld, type ShotEvent, type SwingEvent } from '@game/shared';
+import { HitZone, ZOMBIE_BRUTE_LOOK, ZOMBIE_BRUTE_SCALE, ZOMBIE_LOOK, type PedSnapshot, type PhysicsWorld, type ShotEvent, type SwingEvent } from '@game/shared';
 import { zonePart } from './dismember';
 import type { PedestrianView } from './pedestrians-view';
 
@@ -59,8 +59,9 @@ export class ZombieHits {
     mark.id = ped.id;
     mark.at = now;
     mark.head = shot ? event.head : event.sever === HitZone.Head;
-    mark.height = shot ? Math.max(0.08, Math.min(2, event.to[1] - ped.y)) : ped.crawl ? 0.35 : 1.2;
-    const torso = !ped.crawl && mark.height < 1.16 ? 'abdomen' : 'chest';
+    const size = ped.look === ZOMBIE_BRUTE_LOOK ? ZOMBIE_BRUTE_SCALE : 1;
+    mark.height = shot ? Math.max(0.08, Math.min(2 * size, event.to[1] - ped.y)) : (ped.crawl ? 0.35 : 1.2) * size;
+    const torso = !ped.crawl && mark.height < 1.16 * size ? 'abdomen' : 'chest';
     mark.part = mark.head ? 'head' : zonePart((shot ? event.zone : event.sever) ?? HitZone.Torso) ?? torso;
     mark.node.className = mark.head ? 'zb-hit head' : 'zb-hit';
   }
