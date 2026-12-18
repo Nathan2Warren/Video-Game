@@ -7694,6 +7694,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       void assets.clipSet(JUMP_CLIPS).then((set) => {
         if (!set) return;
         jumpAnims = set.clips;
+        pedView.jumpClips = set.clips;
         for (const loco of locomotion.values()) loco.addJumpClips(set.clips);
       }).catch((e: unknown) => console.warn('jump clips failed to load', e));
       void assets.clipSet(STRAFE_CLIPS).then((set) => {

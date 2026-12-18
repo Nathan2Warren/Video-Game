@@ -9,6 +9,7 @@ import type { GorePolicy } from './gore';
 import { fitInfected, type InfectedFit } from './infected-outfits';
 import { BRUTE_SIZE, BiteMotion, dropInfectedPose, infect, unposeInfected, poseInfected } from './infected';
 import { NeckBite, type BiteSpray } from './neck-bite';
+import { VaultPose } from './vault-pose';
 import { dropBurnPose, poseBurning, unposeBurning } from './burn-pose';
 import { GAITS, groundIdleClip, Locomotion, type HoopPose, type VolleyPose } from './locomotion';
 import type { DriversView } from './drivers-view';
@@ -100,6 +101,7 @@ interface View {
   pelvis?: THREE.Object3D | null;
   /** An infected body's state: its crawl clips (once loaded), how far into a lunge it is, and a per-body offset for its sway. */
   infected?: { fit: InfectedFit | null; seed: number; lunge: number; bite: BiteMotion; lastX?: number; lastZ?: number; crawl: { mixer: THREE.AnimationMixer; moving: THREE.AnimationAction; idle: THREE.AnimationAction } | null; clock: number };
+  vault?: VaultPose;
   /** The body's shadow-casting meshes, whose shadows go off out of view when `offscreenShadows` is false. */
   casters: THREE.Object3D[];
   /** The loaded body (unset while loading, or for a dev capsule). */
@@ -330,6 +332,8 @@ export class PedestrianView {
   private readonly roles = new Map<number, InfectedRole>();
   // Death drops the ability row before the body leaves the scene. Keep its shape across rig culling.
   private readonly boomerIds = new Set<number>();
+  /** Reuse the player jump set after it loads. No extra fetch for the horde. */
+  jumpClips?: Map<string, THREE.AnimationClip>;
 
   setInfectedRoles(roles: readonly InfectedRole[]): void {
     this.roles.clear();
@@ -927,7 +931,14 @@ export class PedestrianView {
         view.loco.surrender = held === 'handsUp' || held === 'cower' || held === 'kneel' ? held : held === 'handOver' ? 'handsUp' : null;
         if (held === 'handOver' && view.heldAct !== 'handOver') view.loco.startHandOver();
         view.heldAct = held;
-        const gathering = role && role.until > tick && (role.action === 'rest' || (role.action === 'windup' && (role.strain === 'vault' || role.strain === 'hitch')) || role.action === 'pin');
+        if (this.jumpClips && role?.strain === 'vault' && mode === 'anim' && !p.crawl && !down) {
+          view.loco.addJumpClips(this.jumpClips);
+          view.loco.jumpPose = (view.vault ??= new VaultPose()).sample(role, tick);
+        } else if (view.vault) {
+          delete view.vault;
+          view.loco.jumpPose = undefined;
+        }
+        const gathering = !view.vault && role && role.until > tick && (role.action === 'rest' || (role.action === 'windup' && (role.strain === 'vault' || role.strain === 'hitch')) || role.action === 'pin');
         view.loco.crouch = !pose && !posed && ((crouched?.(p.id) ?? false) || !!p.cower || !!gathering);
         view.loco.hoop = this.hoop?.(p.id) ?? null;
         if (view.loco.hoop && !view.loco.hasHoops) this.addHoops(view);
@@ -972,7 +983,8 @@ export class PedestrianView {
         // Stomps and special moves keep their own telegraphs, independent of the two-handed bite.
         const stomp = p.look === ZOMBIE_BRUTE_LOOK && !p.crawl;
         const duration = (stomp ? ZOMBIE_STOMP_TICKS : ZOMBIE_LUNGE_TICKS) / TICK_HZ;
-        const striking = role && role.until > tick && (role.action === 'leap' || role.action === 'rush' || role.action === 'pull');
+        const airborne = view.loco?.jumpPose?.clip === 'start' && view.loco.jumpPose.time > 0;
+        const striking = airborne || (role && role.until > tick && (role.action === 'leap' || role.action === 'rush' || role.action === 'pull'));
         inf.lunge = (stomp && p.bite) || striking ? Math.min(1, inf.lunge + dt / duration) : Math.max(0, inf.lunge - dt * 6);
         if (stomp || striking || p.down || mode !== 'anim') inf.bite.reset();
         else inf.bite.step(!!p.bite || !!view.attacking?.biting, dt);
@@ -983,7 +995,7 @@ export class PedestrianView {
           bite: inf.bite, neck: view.attacking?.latch ?? 0,
           inhale: p.id === this.sleeper ? this.inhale : 0,
           yaw, time: inf.clock, seed: inf.seed, pile: p.act ?? 0, lunge: inf.lunge, running: p.running, stomp,
-          strain: role?.strain ?? 'ordinary', action: role && role.until > tick ? role.action : 'idle',
+          strain: role?.strain ?? 'ordinary', action: airborne ? 'leap' : role && role.until > tick ? role.action : 'idle',
         });
       }
       // On fire and on their feet: flailing as they run (the infected keep coming, fire or no fire).

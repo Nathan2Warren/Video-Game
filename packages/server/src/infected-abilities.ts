@@ -5,6 +5,8 @@ import {
   MessageType,
   TICK_DT,
   TICK_HZ,
+  VAULT_CROUCH_TICKS,
+  VAULT_FLIGHT_TICKS,
   ZOMBIE_STOMP_RADIUS,
   zombieBite,
   type InfectedAction,
@@ -32,8 +34,7 @@ const HOLD = { pin: 34, ride: 49, pull: 44, carry: 24 };
 const RESIST = 60;
 const RUSH_SPEED = 7.15;
 const LEAP_TICKS = 25;
-const VAULT_CROUCH = 18;
-const VAULT_FLIGHT = 16;
+const VAULT_APEX = 2; // metres above the walking surface
 const VAULT_CONTACT = 0.85;
 const GRAB_REACH = 1.25;
 const dist = (a: Point, b: Point): number => Math.hypot(a.x - b.x, a.z - b.z);
@@ -116,8 +117,8 @@ export class InfectedAbilities {
     if (this.vaultTravel.has(id)) {
       const r = this.roles.get(id)!;
       if (r.action !== 'leap') return 0;
-      const t = 1 - (r.until - tick) / VAULT_FLIGHT;
-      return t > 0 && t < 1 ? 0.85 * 4 * t * (1 - t) : 0;
+      const t = 1 - (r.until - tick) / VAULT_FLIGHT_TICKS;
+      return t > 0 && t < 1 ? VAULT_APEX * 4 * t * (1 - t) : 0;
     }
     const flight = this.flights.get(id);
     if (!flight) return 0;
@@ -303,7 +304,7 @@ export class InfectedAbilities {
         const pool = this.warnings.get(r.id);
         if (pool && this.host.clear(z, pool)) this.zone('seep', pool, pool.r, tick, tick + 105);
       } else if (r.strain === 'vault') {
-        this.set(r, 'leap', tick + VAULT_FLIGHT, r.victim, r.aim);
+        this.set(r, 'leap', tick + VAULT_FLIGHT_TICKS, r.victim, r.aim);
         return;
       } else if (r.strain === 'bloom') this.pulse('bloom', z, 4, tick);
       else if (r.strain === 'reeler') {
@@ -321,7 +322,7 @@ export class InfectedAbilities {
     }
     if (r.strain === 'vault' && r.action === 'leap') {
       const travel = this.vaultTravel.get(z.id) ?? 0;
-      if (!this.step(z, r.aim, travel / (VAULT_FLIGHT * TICK_DT), tick)) return this.release(r, tick);
+      if (!this.step(z, r.aim, travel / (VAULT_FLIGHT_TICKS * TICK_DT), tick)) return this.release(r, tick);
       if (tick < r.until) return;
       // Only contact on landing pins. A close target still gets the full takeoff and arc.
       if (dist(z, p) > VAULT_CONTACT || Math.abs(z.y - p.y) > VAULT_CONTACT) return this.release(r, tick);
@@ -375,7 +376,7 @@ export class InfectedAbilities {
     }
     const range = RANGE[r.strain];
     if (!range || gap > range || target.kind !== 'player' || !this.onFoot(target.id, tick) || !this.host.clear(z, target)) return false;
-    const duration = r.strain === 'vault' ? VAULT_CROUCH : r.strain === 'seep' ? 32 : r.strain === 'bloom' ? 30 : 24;
+    const duration = r.strain === 'vault' ? VAULT_CROUCH_TICKS : r.strain === 'seep' ? 32 : r.strain === 'bloom' ? 30 : 24;
     z.yaw = facing(z, target);
     z.biteAt = 0;
     this.set(r, 'windup', tick + duration, target.id, z.yaw);
