@@ -25,7 +25,8 @@ export class Roster {
       const pingMs = this.pingMs.get(ws);
       const name = names.get(id) ?? '';
       const kills = coop ? room.zombies.kills(id) : room.tallyOf(id).kills;
-      const deaths = coop ? 0 : room.tallyOf(id).deaths;
+      // Zero health alone also includes patients who can still be revived.
+      const deaths = coop ? Number(room.zombies.awaitingNextRun(id)) : room.tallyOf(id).deaths;
       const points = coop ? room.zombies.points(id) : 0;
       const survivor = coop && room.zombies.isPlaying(id);
       const prev = this.last?.[players.length];
