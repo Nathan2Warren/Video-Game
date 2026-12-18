@@ -5,6 +5,8 @@
  */
 export * from './tower-record';
 export * from './tower-table';
+export * from './city-centre';
+export { CITY_CENTRE } from './heroes';
 export * from './sail-profile';
 export * from './sail-profile-data';
 export * from './sail-shell';

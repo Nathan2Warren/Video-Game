@@ -9,7 +9,7 @@ import { blockoutTileBoxes, MIAMI_SITE_BUILDINGS } from '@game/shared/miami-bloc
 import { groundPieces } from '@game/shared/miami-ground';
 import { segDistance } from '@game/shared/miami-tables';
 import { blockoutTiles, MASSING_FOOT, prismCap, prismRings } from '@game/shared/miami-blockout-code';
-import { BRICKELL_AREA, boxDistance2, groundFieldTouches, isMiamiHero, miamiBaseY, miamiGroundY, MIAMI_GROUND_FIELD, MIAMI_TILE_SLACK, squareIndex, tileKey, TileResidency, type MiamiBlockout, type MiamiGroundField, type TileBox } from '@game/shared';
+import { BRICKELL_AREA, CITY_CENTRE, boxDistance2, groundFieldTouches, isMiamiHero, miamiBaseY, miamiGroundY, MIAMI_GROUND_FIELD, MIAMI_TILE_SLACK, squareIndex, tileKey, TileResidency, type MiamiBlockout, type MiamiGroundField, type TileBox } from '@game/shared';
 import { freedomTower, FREEDOM_TOWER_ID, type FreedomTowerFrame } from './freedom-tower';
 import { FERRE_PALM_BED, ferrePark, isFerrePark } from './ferre-park';
 import { museumPark, MUSEUM_PARK_PRISM_COUNT } from './museum-park';
@@ -547,7 +547,9 @@ export class MiamiBlockoutView {
     const runs = new Map<number, readonly [number, number]>();
     for (const b of buildings) {
       const id = d.ids[b]!;
-      if (isMiamiHero(id)) {
+      // City Centre has hero collision but uses the tower kit's per-prism takeover below.
+      // Keep its massing until the streamed tile has finished building.
+      if (isMiamiHero(id) && id !== CITY_CENTRE) {
         heroes++;
         continue;
       }

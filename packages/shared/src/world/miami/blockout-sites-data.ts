@@ -8,6 +8,8 @@ import { MIAMI_STATION_BUILDINGS } from './stations';
  * Hero hotels have their own list because each hero also needs a matching set of facade colliders.
  */
 export const MIAMI_SITE_BUILDINGS: ReadonlySet<string> = new Set([
+  // Fully inside City Centre. Its two street edges carry the shops on the shared retail shell.
+  'bk-w1179066271',
   ...LINCOLN_OPEN,
   ...BAYFRONT_BUILDINGS,
   ...MIAMI_STATION_BUILDINGS,

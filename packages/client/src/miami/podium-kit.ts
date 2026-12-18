@@ -2,7 +2,8 @@ import type { MiamiBlockout } from '@game/shared';
 import { vizcayneDeck, vizcayneFront } from './vizcayne-podium';
 import { musesFrame } from './muses-frame';
 import { MASSING_FOOT, prismCap, prismRings } from '@game/shared/miami-blockout-code';
-import { baysOf, edgeFrames, lobbyGlass, offsetRing, podiumBayM, podiumHash, pointInRing, RETAIL_CANOPY, ringArea2, shaftStarts, type EdgeFrame, type FaceRole, type ScreenLook, type TowerCanopy, type TowerEntry, type TowerTier, type UpperLook } from '@game/shared/miami-towers';
+import { CITY_CENTRE, baysOf, edgeFrames, lobbyGlass, offsetRing, podiumBayM, podiumHash, pointInRing, RETAIL_CANOPY, ringArea2, shaftStarts, type EdgeFrame, type FaceRole, type ScreenLook, type TowerCanopy, type TowerEntry, type TowerTier, type UpperLook } from '@game/shared/miami-towers';
+import { centreCamber, centreRetail } from './city-centre-retail';
 
 /**
  * The tower kit's podiums (MI8, #1422): builds a tower's street-level part from its TowerEntry (shared
@@ -270,8 +271,16 @@ export class PodiumBuilder {
         U += f.len;
       }
       stats.tierTops.push(t.y1);
+      if (entry.id === CITY_CENTRE && t.prism === 0) return centreRetail(this.slots, d, first, base,
+        (ring, y, up) => this.cap([ring], base + y, col.screen, [WallStyle.Metal, 0, 0, 0], up));
       if (t.canopy) {
+        const { wall, glass } = this.slots;
+        const w = wall.pos.length, g = glass.pos.length;
         this.trellis(t, faces, rings, base, col.canopy, col.glass);
+        if (entry.id === CITY_CENTRE) {
+          centreCamber(wall, w, ring[0]!, base + t.y0);
+          centreCamber(glass, g, ring[0]!, base + t.y0);
+        }
         stats.canopyTops.push(t.y1);
         return;
       }

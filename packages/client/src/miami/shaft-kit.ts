@@ -1,4 +1,5 @@
-import { WALDORF_ID, type MiamiBlockout } from '@game/shared';
+import { centreShaft, centreTrim } from './city-centre-shafts';
+import { CITY_CENTRE, WALDORF_ID, type MiamiBlockout } from '@game/shared';
 import { prismCap, prismRings } from '@game/shared/miami-blockout-code';
 import { podiumHash, ringArea2, SHAFT_PARAPET_M, type CrownProfile, type RailLook, type ShaftFace, type ShaftSkin, type TowerEntry, type TowerShaft, type TowerUseName } from '@game/shared/miami-towers';
 import { activityFor, packUse, TowerUse } from '../skyline-towers';
@@ -116,6 +117,7 @@ export function shaftPrisms(d: MiamiBlockout, b: number, shaft: TowerShaft): Sha
     if (!(top > from + 1e-3)) return;
     out.push({ rings: prismRings(d, first + k) as Pt[][], from, top, raised: bottom > 0 && from <= bottom + 0.05, faces });
   });
+  if (d.ids[b] === CITY_CENTRE) return centreShaft(out, shaft);
   if (d.ids[b] === PARAMOON) return paramoonShaft(out, shaft);
   if (d.ids[b] === VIZCAYNE_ID) return vizcayneShaft(out, shaft);
   if (d.ids[b] === 'dt-w436126818') return metOneShaft(out, shaft);
@@ -525,15 +527,17 @@ export class ShaftDetailBuilder {
         if (p) crownPrisms(p, s.roofM, profile);
       }
       this.shaft(prisms, s, base, stats, `${entry.of ?? entry.id}:${si}`);
-      if (entry.id === PARAMOON) {
-        // Folded fins, soffits and gallery rails have the same lifetime as the balcony slabs.
-        biscayneFacades({
-          d, b, entry, shaft: s, prisms, base, solid: ShaftStyle.Solid, litTrim: ShaftStyle.LitTrim, curtain: ShaftStyle.Curtain, packColour,
-          detail: (points, normal, colour, light) => {
-            const channel = (shift: number) => 0.94 * (((colour >> shift) & 127) / 127) ** 2.2;
-            const paint = light ?? [channel(14), channel(7), channel(0)];
-            this.quad(points.map(([x, y, z]) => [x, base + y, z]), normal, [...paint, 0], light ? -DetailKind.Fin : DetailKind.Fin, 0, 0);
-          },
+      if (entry.id === PARAMOON || entry.id === CITY_CENTRE) {
+        // Close trim, garden planting and gallery rails have the same lifetime as the balcony slabs.
+        type Point = readonly [number, number, number];
+        const detail = (points: Point[], normal: Point, colour: number, light?: Point) => {
+          const channel = (shift: number) => 0.94 * (((colour >> shift) & 127) / 127) ** 2.2;
+          const paint = light ?? [channel(14), channel(7), channel(0)];
+          this.quad(points.map(([x, y, z]) => [x, base + y, z]), normal, [...paint, 0], light ? -DetailKind.Fin : DetailKind.Fin, 0, 0);
+        };
+        if (entry.id === CITY_CENTRE) centreTrim(s, prisms, detail);
+        else biscayneFacades({
+          d, b, entry, shaft: s, prisms, base, solid: ShaftStyle.Solid, litTrim: ShaftStyle.LitTrim, curtain: ShaftStyle.Curtain, packColour, detail,
         });
       }
       if (entry.id === VIZCAYNE_ID) {

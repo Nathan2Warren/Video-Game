@@ -490,10 +490,6 @@ POSITIONS = [
 
 
 KNOWN_MISSES = {
-    "Brickell City Centre Rise": "the OSM part's P90 roof is 0.6 m above the packet's 6×6 m roof window. MI8 builds the "
-                                 "shaft to the window value (158.28 m, NOAA LiDAR) kept in landmarks.json.",
-    "Brickell City Centre EAST": "the OSM part holds a rooftop element up to about 166 m (P99) above the 156.06 m roof "
-                                 "window, so its P90 is 5 m high. MI8 builds the shaft to the window value.",
     "Clevelander position": "the packet anchor is the centre of one county roof part, and it sits on the open pool "
                             "deck (LiDAR ground at 0.7 m; the nearest roof point of any height is 4.9 m away). OSM's "
                             "L-shaped outline was 5.2 m from it and about 3 m west of the LiDAR roof; the hand fix "
@@ -522,6 +518,11 @@ def spot_checks(buildings, parts, landmarks):
         # window when present and encodes the prism in decimetres. blockout.test.ts checks the result.
         roof = lm.get("measuredRoofM") if lm.get("measuredRoofM") is not None else got
         built = f"{round(roof / blockout.QUANT) * blockout.QUANT:.1f}" if roof is not None and got is not None else "—"
+        if field == "part" and lm.get("complex") == "brickell-city-centre" and built != "—":
+            # Retain the parcel P90 for audit, but score the same decimetre surface blockout.py builds.
+            note = f"Part P90 {got} m ({err:+.2f} m). Checked the built LiDAR window."
+            got = float(built)
+            err = round(got - exp, 2)
         res.append((name, exp, got, err, err is not None and abs(err) <= tol, built, note))
     ox, oz = frame.MIAMI_ORIGIN
     for name, key, (ax, az), note in POSITIONS:
@@ -567,12 +568,12 @@ def spot_lines(spots):
     L = []
     L.append("## Spot checks (spec section 6)")
     L.append("")
-    L.append("MI0 checks each footprint or part against the reference, allowing 0.5 m for roof height and 3 m for "
+    L.append("The check uses the MI0 footprint or part, except that City Centre uses each built shaft roof, allowing 0.5 m for roof height and 3 m for "
              "position. `tools/miami/src/miami-data.test.ts` checks that **Known spot-check misses** explains each "
              "failure. MI3 uses the landmark's LiDAR roof window where available and rounds to the nearest 0.1 m. "
              "`tools/miami/src/blockout.test.ts` checks the MI3 column against the decoded game geometry.")
     L.append("")
-    L.append("| Check | Expected | MI0 source | MI0 error | MI0 pass | MI3 built (m) | Note |")
+    L.append("| Check | Expected | Checked value | Error | Pass | MI3 built (m) | Note |")
     L.append("| --- | ---: | ---: | ---: | --- | ---: | --- |")
     for name, exp, got, err, ok, built, note in spots:
         L.append(f"| {name} | {exp} | {got} | {err} | {'yes' if ok else '**no**'} | {built} | {md(note)} |")

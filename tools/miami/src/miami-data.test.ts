@@ -191,6 +191,21 @@ describe('Miami spot checks (packet controls, roofs within 0.5 m)', () => {
   });
 });
 
+it('names the four completed City Centre landmarks without substituting published heights or building North Squared', () => {
+  for (const [suffix, gameName, publishedHeightM] of [
+    ['', 'Brickell Town Centre', null], ['-rise', 'Rize', 158.5], ['-east', 'Easter Miami', 157.28], ['-reach', 'Reech', 153.3],
+  ] as const) {
+    const row = lm('brickell-city-centre' + suffix);
+    expect(row).toMatchObject({ gameName, gameNamePending: null, appearance: 'existing', status2026: 'completed', publishedHeightM });
+    expect(row.gameName).not.toBe(row.realName);
+  }
+  // Other omitted projects may still have an existing building on the parcel.
+  const omitted = lm('brickell-city-centre-north-squared');
+  expect(omitted).toMatchObject({ appearance: 'omit', status2026: 'proposed', buildingId: null });
+  expect(omitted.partId).toBeFalsy();
+  expect(lm('brickell-city-centre').shafts?.map(s => s.key)).not.toContain(omitted.key);
+});
+
 describe('Miami spot-check register', () => {
   const register = readFileSync(join(MIAMI_DATA_DIR, '../../docs/miami/approximations.md'), 'utf8');
   const table = register.split('## Spot checks')[1]?.split('### Known spot-check misses')[0] ?? '';
