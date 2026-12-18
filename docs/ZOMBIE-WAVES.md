@@ -2,6 +2,8 @@
 
 The first playable street starts the six-second countdown automatically. A teammate still loading stays out of the fight until ready. After 30 seconds of loading you can retry or leave. A late arrival enters near the squad with two seconds of protection against infected. Attacking or interacting ends that protection. Reconnecting restores the original survivor and deadlines.
 
+In Zombie Survival and Last Crossing, look for **mint player icons** on the minimap. An arrow at the edge points toward a distant teammate. A **coral cross** marks someone you can still rescue. Press **M** or tap the minimap to see names and distances. These markers work even with overhead names turned off.
+
 The server counts standing survivors when the countdown or breather ends. Each additional survivor adds 25% of the solo wave. A late join or a loss changes the following round. The current wave keeps its count.
 
 | Wave | Solo | Two players | Four players | Regular spawn limit on the street | Specialist share |
