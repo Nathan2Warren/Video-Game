@@ -1,3 +1,4 @@
+import { placeMireNotice } from './mire-notice';
 import * as THREE from 'three/webgpu';
 import {
   infectedInput, mireInput, MAX_INFECTED_ZONES, HORDE_CAP, ZOMBIE_STOMP_RADIUS, type InfectedRole, type InfectedStateMessage,
@@ -5,6 +6,7 @@ import {
 } from '@game/shared';
 import { ACCENTS, InfectedOutfits, type InfectedFit } from './infected-outfits';
 
+const MIRE_NOTICE = 'Mire sludge · Slowed 35%';
 const WARNINGS: Partial<Record<InfectedStrain, string>> = {
   vault: 'Vault · Leap incoming', bloom: 'Bloom · Burst incoming', seep: 'Seep · Leave the ring',
   hitch: 'Hitch · Incoming latch', ram: 'Ram · Sidestep the charge', reeler: 'Reeler · Incoming pull',
@@ -43,7 +45,7 @@ export function threat(state: InfectedStateMessage, player: number, tick: number
   const attack = state.infected.find((r) => r.victim === player && r.until > tick && r.action === 'windup');
   if (attack) return WARNINGS[attack.strain] ?? '';
   const mark = state.marks.find((m) => m.id === player && m.end > tick);
-  return mark ? mark.kind === 'bloom' ? 'Bloom marked you for the horde' : 'Mire sludge · Slowed 35%' : '';
+  return mark ? mark.kind === 'bloom' ? 'Bloom marked you for the horde' : MIRE_NOTICE : '';
 }
 
 function layer(geometry: THREE.BufferGeometry, capacity: number, opacity: number): THREE.InstancedMesh<THREE.BufferGeometry, THREE.MeshBasicNodeMaterial> {
@@ -147,6 +149,7 @@ export class InfectedSignals {
 export class InfectedView {
   private readonly signals: InfectedSignals;
   private readonly reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  private restoreAlert: (() => void) | undefined;
   private readonly alert = document.createElement('div');
   state: InfectedStateMessage | null = null;
   get warning(): boolean { return !this.alert.hidden; }
@@ -164,11 +167,14 @@ export class InfectedView {
     this.signals.frame(this.state, tick, peds, this.fit, this.locate, this.reduced.matches);
     const text = this.state ? threat(this.state, player, tick) : '';
     if (this.alert.textContent === text) return;
+    this.restoreAlert?.();
     this.alert.hidden = !text;
     this.alert.textContent = text;
+    this.restoreAlert = text === MIRE_NOTICE ? placeMireNotice(this.alert) : undefined;
   }
 
   dispose(): void {
+    this.restoreAlert?.();
     this.alert.remove();
     this.signals.dispose();
   }
