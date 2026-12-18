@@ -6,7 +6,7 @@ import { bruteWave, LAST_HEALTH_WAVE } from './rules';
 /** Order is also the network id. Both the field guide and wave simulation use this roster. */
 export const INFECTED_TYPES = {
   ordinary: { name: 'Infected', tip: 'Closes on the nearest survivor.' },
-  reeler: { name: 'Reeler', tip: 'A taut cord pulls you out of position.' },
+  reeler: { name: 'Reeler', tip: 'Its cord pulls you out of position without dealing damage.' },
   vault: { name: 'Vault', tip: 'Crouches briefly before leaping and pinning.' },
   bloom: { name: 'Bloom', tip: 'A burst marks you for the horde.' },
   seep: { name: 'Seep', tip: 'Step out of the warning circle before the pool forms.' },

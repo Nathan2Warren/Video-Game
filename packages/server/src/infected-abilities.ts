@@ -237,7 +237,7 @@ export class InfectedAbilities {
   private grab(z: Zombie, r: InfectedRole, p: SimPlayer, type: keyof typeof HOLD, tick: number, wave: number): void {
     const id = r.victim;
     if (this.holds.has(id) || this.freeUntil.has(id) || !this.host.clear(z, p)) return this.release(r, tick);
-    this.host.strike(id, Math.min(30, 6 + wave), tick);
+    if (type !== 'pull') this.host.strike(id, Math.min(30, 6 + wave), tick);
     if (!this.onFoot(id, tick)) return this.release(r, tick);
     this.set(r, type, tick + HOLD[type], id, type === 'pull' ? facing(p, z) : r.aim);
     this.holds.set(id, r);

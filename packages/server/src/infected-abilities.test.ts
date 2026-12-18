@@ -60,8 +60,9 @@ describe('the evolving horde', () => {
     expect(s.state().infected[0]).toMatchObject({ action: 'windup', victim: 1, until: 42 });
     for (let i = 0; i < 65 && s.action() !== action; i++) s.step();
     expect(s.action()).toBe(action);
-    expect(s.p.health).toBe(92);
+    expect(s.p.health).toBe(action === 'pull' ? 100 : 92);
     s.step(55);
+    if (action === 'pull') expect(s.p.health).toBe(100);
     expect(s.action()).toBe('idle');
     if (action === 'pull') expect(s.p.z).toBeGreaterThan(1);
     else if (action === 'pin') expect(s.p.z).toBeCloseTo(0);
@@ -108,7 +109,7 @@ describe('the evolving horde', () => {
     }
     s.flush();
     expect(s.state().infected.every((r) => r.action === 'idle')).toBe(true);
-    expect(s.p.health).toBe(92);
+    expect(s.p.health).toBe(100);
   });
 
   it('fixes the pool at the warned spot, respects cover and removes the hazard on expiry', () => {
