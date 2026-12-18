@@ -637,6 +637,8 @@ interface View {
   guns: THREE.Object3D[];
   flash: THREE.Mesh;
   flashAge: number;
+  /** How far a crawling survivor has tucked the pistol in to reload. */
+  crawlReload?: number;
   /** The hand out of the window while shooting from a seat (1 right, -1 left). */
   driveBySide?: 1 | -1;
   arms: Arm[] | null;
@@ -696,6 +698,8 @@ export interface AimDown {
   on: boolean;
   aimHeight: number;
   firstPerson: boolean;
+  /** A downed survivor crawls on the free arm and aims the pistol with the other. */
+  downed?: boolean;
   /** Always-first-person on foot, including when the sights are down. */
   eye?: THREE.Vector3 | undefined;
   /** The mortar is laid on the ground in front of them (mortar-view.ts draws it there): nothing in the hands. */
@@ -1286,7 +1290,8 @@ export class Weapons {
     // Aiming down the sights: the gun comes up to the eye over ADS_TIME (and goes back down for a reload).
     const up = !!aim?.on && !!base.sight && !reloading && WEAPONS[weapon]?.kind === 'gun';
     v.ads = Math.max(0, Math.min(1, v.ads + (up ? dt : -dt) / ADS_TIME));
-    if (!base.sight) v.ads = 0;
+    if (!base.sight || aim?.downed) v.ads = 0;
+    if (!aim?.downed && v.crawlReload) v.crawlReload = 0;
     const k = v.ads * v.ads * (3 - 2 * v.ads);
     let hold = base;
     const gunAt = GUN_AT[weapon];
@@ -1420,6 +1425,11 @@ export class Weapons {
     if (v.waist && v.waistBend.bent && v.waist.quaternion.equals(v.waistBend.set)) v.waist.quaternion.copy(v.waistBend.base);
     avatar.updateMatrixWorld(true);
     const clipShoulder = avatar.worldToLocal(v.arms[0]!.upper.getWorldPosition(tmp.cs));
+    if (aim?.downed && weapon === Weapon.Sidearm) {
+      // The supporting arm and chest still carry the weight of the crawl. Only the shooting arm leaves its clip.
+      this.crawlPistol(v, avatar, v.arms[0]!, clipShoulder, pitch, aim.aimHeight, reloading, dt);
+      return;
+    }
     // The run and strafe clips twist the chest with each stride (and a strafe holds it turned). With a gun up the chest
     // stays square to it instead, the hips doing the turning: the support shoulder stays as far from the handguard as
     // it is standing, so the support arm doesn't straighten and fold.
@@ -1781,6 +1791,34 @@ export class Weapons {
     v.root.quaternion.setFromRotationMatrix(driveByMatrix);
     v.root.updateMatrixWorld(true);
     this.reachArms(v, avatar, reach ? { ...hold, right: reach, left: reach } : hold, side);
+  }
+
+  /** Aim from the moving shoulder, keeping the wrist on the grip and the muzzle clear of the ground. */
+  private crawlPistol(v: View, avatar: THREE.Object3D, arm: Arm, shoulder: THREE.Vector3, pitch: number, height: number, reloading: boolean, dt: number): void {
+    const hold = HOLDS[Weapon.Sidearm]!;
+    const step = dt * this.timeScale;
+    v.shotAge += step;
+    const kick = Math.max(0, 1 - v.shotAge / 0.15) ** 2;
+    const tuck = THREE.MathUtils.damp(v.crawlReload ?? 0, reloading ? 1 : 0, 14, step);
+    v.crawlReload = tuck;
+    const angle = pitch * (1 - tuck) + 0.3 * tuck + 0.14 * kick;
+    v.root.rotation.set(angle, 0.38 * tuck, 0.1 + 0.6 * tuck, 'YXZ');
+
+    // Measure reach on this character. The elbow bends out as the pistol comes in for a magazine change.
+    const elbow = avatar.worldToLocal(arm.fore.getWorldPosition(tmp.e));
+    const wrist = avatar.worldToLocal(arm.hand.getWorldPosition(tmp.h));
+    const reach = (shoulder.distanceTo(elbow) + elbow.distanceTo(wrist)) * (0.92 - 0.3 * tuck - 0.06 * kick);
+    const grip = tmp.t.set(...hold.right).applyQuaternion(v.root.quaternion);
+    const tip = tmp.v0.set(...hold.muzzle).applyQuaternion(v.root.quaternion);
+    // With steep downward aim the wrist must rise to leave room for the barrel beyond it.
+    const y = Math.max(0.14, 0.05 + grip.y - tip.y, height - 0.08 + Math.sin(angle) * reach * 0.66);
+    const dy = THREE.MathUtils.clamp(y - shoulder.y, -reach * 0.72, reach * 0.72);
+    v.root.position.copy(shoulder);
+    v.root.position.y += dy;
+    v.root.position.z -= Math.sqrt(reach * reach - dy * dy);
+    v.root.position.sub(grip);
+    v.root.updateMatrixWorld(true);
+    this.reachArms(v, avatar, hold, 1);
   }
 
   private eyeView: View | null = null;

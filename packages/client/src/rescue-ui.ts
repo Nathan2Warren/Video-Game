@@ -445,7 +445,7 @@ export class RescueUi {
       const left = seconds(a.bleedAt, tick) + 's';
       const help = h ? h.endsAt ? ' · Reviving ' + seconds(h.endsAt, tick) + 's' : ' · Dragging' : '';
       if (a.id === id) {
-        lines.unshift('Downed · ' + left + help + (h ? ' · ' + this.name(h.player) : ''));
+        lines.unshift('Downed · ' + left + help + (h ? ' · ' + this.name(h.player) : ' · Crawl · Pistol only'));
         continue;
       }
       const peer = peers.find(o => o.id === a.id);

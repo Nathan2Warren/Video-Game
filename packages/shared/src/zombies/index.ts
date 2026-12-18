@@ -1,5 +1,6 @@
 export * from './rules';
 export * from './rescue';
+export * from './crawl';
 export * from './fortifications';
 export * from './drops';
 export * from './city';

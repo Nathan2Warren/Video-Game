@@ -53,7 +53,7 @@ import {
   PED_HEALTH,
   type EjectEvent,
   LOADOUTS,
-  driveByWeapon,
+  crawlPatient, driveByWeapon, Stance, Weapon,
   type Armory,
   createRng,
   inWater,
@@ -683,7 +683,7 @@ export class Room {
       placementYaw: id => this.players.get(id)?.queue.at(-1)?.yaw,
       hurt: (id, amount, tick) => this.combat.hurt(id, amount, tick, 0, 'other', DeathCause.Zombie),
       death: (id, tick, attacker, cause) => this.combat.finishSurvivalDeath(id, tick, attacker, cause),
-      revive: (id, tick) => this.combat.wound(id, tick),
+      revive: (id, tick) => { this.combat.endDowned(id); this.combat.wound(id, tick); },
       returnSurvivor: (id, at, tick) => this.combat.respawnAt(id, at, tick),
       carImpact: (id, amount, tick) => this.combat.damageVehicle(id, amount, tick, 0, 'crash'),
       burning: id => this.combat.burning.has(id),
@@ -1281,6 +1281,10 @@ export class Room {
   private quietStep(player: RoomPlayer): void {
     const p = this.sim.players.get(player.id);
     if (!p) return;
+    if (this.mode === 'zombies' && this.zombies.care.pending(player.id)) {
+      p.vx = p.vz = 0;
+      return;
+    }
     const idle = { seq: player.ack, moveX: 0, moveZ: 0, yaw: p.yaw, buttons: 0 };
     this.sim.applyInput(player.id, this.mode === 'zombies' ? this.zombies.input(player.id, idle, this.tick) : idle, TICK_DT);
   }
@@ -1383,6 +1387,15 @@ export class Room {
         }
         // Mid-stomp they're held where they stand: nothing moves, nothing is pressed (the client holds itself the same way).
         const input: InputCommand = this.combat.stomping(player.id) ? { seq: queued.seq, moveX: 0, moveZ: 0, yaw: queued.yaw, buttons: 0 } : this.mode === 'zombies' ? this.zombies.input(player.id, queued, this.tick) : queued;
+        if (this.mode === 'zombies' && this.zombies.care.pending(player.id)) {
+          const patient = this.zombies.care.patients.get(player.id);
+          if (patient && this.tick < patient.bleedAt) {
+            crawlPatient(this.sim, player.id, input);
+            this.combat.input(player.id, input, this.tick);
+          }
+          player.ack = input.seq;
+          continue;
+        }
         // Test Use before simulation can put the rider in a vehicle (or let them out and board on the same press).
         // Acknowledge the whole frozen backlog so none of it can be replayed at the other end.
         if (this.ferries.riding(player.id) || ((input.buttons & Buttons.Use) && this.ferries.use(player.id))) {
@@ -1840,7 +1853,8 @@ export class Room {
       const arms = this.combat.arms.get(id);
       // Shooting out of a car window: the sidearm is what they hold, and others are told where it points.
       const driveBy = !!arms?.driveBy && !!s.vehicle;
-      const weapon = (driveBy ? driveByWeapon(arms!.weapon, arms!.owned) : null) ?? arms?.weapon ?? 0;
+      const patient = this.mode === 'zombies' && this.zombies.care.patients.has(id);
+      const weapon = patient ? Weapon.Sidearm : (driveBy ? driveByWeapon(arms!.weapon, arms!.owned) : null) ?? arms?.weapon ?? 0;
       const snap: PlayerSnapshot = { id, x: s.x, y: s.y, z: s.z, vx: s.vx, vz: s.vz, yaw: s.yaw, vehicle: s.vehicle, health: s.health ?? MAX_HEALTH, weapon, ammo: arms?.ammo[weapon] ?? 0, reloading: !!arms?.reloadUntil, down: isDown(s), wanted: this.police.view(id, this.tick), cash: this.economy.cash(id), owned: arms?.owned ?? LOADOUTS[this.combat.armory].owned, ...(arms?.pitch ? { aim: arms.pitch } : {}) };
       // Let a client fire an empty gun without creating real rounds it could give away.
       if (this.mode === 'zombies' && this.zombies.powerActive(id, 'infinite', this.tick) && reserveFull(weapon)) {
@@ -1849,7 +1863,8 @@ export class Room {
       }
       // Reuse the living, prone animation in snapshots. The care state, not
       // the temporary knockdown flag, controls recovery and actions.
-      if (this.mode === 'zombies' && this.zombies.care.patients.has(id)) {
+      if (patient) {
+        snap.stance = Stance.Prone;
         snap.health = 1;
         snap.down = true;
       }
