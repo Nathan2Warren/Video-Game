@@ -174,7 +174,7 @@ export interface HudState {
   himars?: HimarsView | undefined;
 }
 
-// The number keys match the Tab menu columns regardless of the weapon's network ID.
+// The number keys match the F2 menu columns regardless of the weapon's network ID.
 export function slotKey(i: number): string {
   const column = categoryOf(i);
   return column < 0 ? '' : String(column + 1);
@@ -699,8 +699,8 @@ export class Hud {
     const key = hidden ? '' : `${owned}:${weapon}`;
     if (key === this.slotsKey) return;
     this.slotsKey = key;
-    // The weapon selector (Tab) shows everything carried; here just the key for it. The number keys pick its columns.
-    this.slots.innerHTML = hidden ? '' : '<span>TAB</span><span class="hint">WEAPONS · 1-7</span>';
+    // The weapon selector (F2) shows everything carried; here just the key for it. The number keys pick its columns.
+    this.slots.innerHTML = hidden ? '' : `<span>${control('weapon', false)}</span><span class="hint">WEAPONS · 1-7</span>`;
   }
 
   /** Stars top right while wanted: flashing in a pursuit, steady with a countdown while the police search. */

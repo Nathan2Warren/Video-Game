@@ -56,6 +56,7 @@ function shop() {
 it('leaves standings, typing, modified keys and other overlays alone, then toggles and navigates the shop', () => {
   const { ui, press, busy, input, active } = shop();
   press('F2');
+  press('Tab');
   press('KeyB', { target: input });
   press('KeyB', { ctrlKey: true });
   press('KeyB', { repeat: true });

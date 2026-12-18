@@ -1253,10 +1253,11 @@ test('squad shop previews place once without firing and a touch teammate can pac
     const arms = room.combat.arms.get(a)!;
     const ammo = arms.ammo[Weapon.Sidearm];
     expect(arms.weapon).toBe(Weapon.Sidearm);
-    await desk.keyboard.press('F2');
+    await desk.keyboard.down('Tab');
     await expect(desk.locator('.room-standings')).toBeVisible();
     await expect(shop).toBeHidden();
-    await desk.keyboard.press('F2');
+    await desk.keyboard.up('Tab');
+    await expect(desk.locator('.room-standings')).toBeHidden();
     await menu(/^Equipment/);
     const buy = shop.getByRole('button', { name: /^Spotlight · 25 scrap/ });
     await expect(buy).toBeEnabled();

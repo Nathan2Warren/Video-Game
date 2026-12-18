@@ -44,7 +44,7 @@ async function fakeMic(page: Page) {
   });
 }
 
-test('Esc opts in to room voice, F2 mutes only the selected player and leaving releases both ends', async ({ browser, baseURL }) => {
+test('Esc opts in to room voice, holding Tab lets you mute only the selected player and leaving releases both ends', async ({ browser, baseURL }) => {
   test.setTimeout(180_000);
   // Both games share one software renderer on CI. Keep the desktop layout
   // and both peer connections live while reducing the pixels drawn per frame.
@@ -85,14 +85,14 @@ test('Esc opts in to room voice, F2 mutes only the selected player and leaving r
   await muteVoice.click();
   expect((await state(a)).volume).toBeCloseTo(0.6);
   await a.locator('.sm-resume').click();
-  await a.keyboard.press('F2');
+  await a.keyboard.down('Tab');
   const mute = a.locator('[data-mute-player]');
   await mute.click();
   expect(await state(a)).toMatchObject({ playing: 0, sending: true });
   expect(await state(b)).toMatchObject({ playing: 1, sending: true });
   await mute.click();
   expect((await state(a)).playing).toBe(1);
-  await a.keyboard.press('Escape');
+  await a.keyboard.up('Tab');
   await a.keyboard.press('Escape');
   await a.locator('[data-setting="mute-mic"]').click();
   expect(await state(a)).toMatchObject({ playing: 1, sending: false });

@@ -22,14 +22,14 @@ const RIFLE = 2;
 const SHOTGUN = 6;
 const LAUNCHER = 7;
 
-test('holding Tab, a number picks a column, the next a weapon, and letting go draws it; numbers alone cycle a column', async ({ browser }) => {
+test('holding F2, a number picks a column, the next a weapon, and letting go draws it; numbers alone cycle a column', async ({ browser }) => {
   const page = await (await browser.newContext()).newPage();
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await join(page);
   await expect.poll(() => game(page, (g) => g.weapon)).toBe(CARBINE);
 
-  await game(page, (g) => g.press('Tab', true));
+  await game(page, (g) => g.press('F2', true));
   await expect.poll(() => game(page, (g) => g.weaponSelect.open)).toBe(true);
   await expect(page.locator('.ws.open .ws-col[data-category="heavy"]')).toBeVisible();
   // Opens on what's in hand.
@@ -40,7 +40,7 @@ test('holding Tab, a number picks a column, the next a weapon, and letting go dr
   await game(page, (g) => g.selectStep(0, 1));
   expect((await game(page, (g) => g.weaponSelect)).item).toBe('Stinger');
   await game(page, (g) => g.selectStep(0, -1));
-  await game(page, (g) => g.press('Tab', false));
+  await game(page, (g) => g.press('F2', false));
   await expect.poll(() => game(page, (g) => g.weapon), { timeout: 10_000 }).toBe(LAUNCHER);
   expect(await game(page, (g) => g.weaponSelect.open)).toBe(false);
 

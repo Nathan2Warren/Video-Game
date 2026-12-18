@@ -94,7 +94,7 @@ While down or eliminated, use the arrow keys or tap the spectator banner to swit
 
 ## Squad shop and placement
 
-Press **B** or tap the wave and choose **Shop**. Use the category buttons or the left and right arrow keys. **Supplies** has squad upgrades and emergency aid. **Structures** has barricades, electric fences, turrets and wire. **Equipment** has traps, utilities, packed kits and remote controls. **F2** opens the scoreboard.
+Press **B** or tap the wave and choose **Shop**. Use the category buttons or the left and right arrow keys. **Supplies** has squad upgrades and emergency aid. **Structures** has barricades, electric fences, turrets and wire. **Equipment** has traps, utilities, packed kits and remote controls. Hold **Tab** to view the scoreboard. **F2** opens the weapon selector.
 
 Choose **Structures → Wooden barricade** or use **F4** or **Build**. Face the spot you want, 2.25 m ahead. A green check marks a clear preview and a red cross warns of an obstruction or unmet requirement. Left-click or tap **Place** to spend 40 scrap. Facing a damaged portable barricade changes the shortcut to a 15-scrap repair.
 

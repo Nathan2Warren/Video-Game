@@ -2493,7 +2493,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   const marketUi = new MarketUi((action, stall, item) => connection.sendMarket(action, stall, item), detectTouch(location.search));
   /** Gear: the dive desk's scuba set and the quartermaster's jetpack, their switches, and the tank and mask (or the pack) on whoever wears one. */
   const gearUi = new GearUi((action, item) => connection.sendGear(action, item), detectTouch(location.search), hasBase(layout));
-  // Tab (or the phone's weapon chip): the weapon grid, numbers or flicks to pick, let go to draw (weapon-select-ui.ts).
+  // F2 (or the phone's weapon chip): the weapon grid, numbers or flicks to pick, let go to draw (weapon-select-ui.ts).
   const selectUi = new WeaponSelectUi({ equip: (weapon) => { input.touch.pick = weapon; }, toggleJetpack: () => gearUi.switchItem('jetpack') }, touchUi);
   input.tossPrimary = () => {
     if (!selfSnap || !selectNow) return undefined;
@@ -3772,12 +3772,17 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     key: 'N',
     onChange: (on) => audio.setMuted(!on),
   }));
-  const standings = new RoomStandings(voice, () => input.releaseForMenu());
+  const standings = new RoomStandings(voice, {
+    blocked: (): boolean => settings.isOpen || controlsScreen.isOpen || mapUi.isOpen || photo.active || selectUi.open ||
+      storeUi.isOpen || squadUi.isOpen || friendsUi.isOpen || !!document.querySelector('dialog[open]'),
+    releasePointer: () => settings.releasePointer(),
+    grabPointer: () => input.grabPointer(),
+  });
   settings.addAction({
     id: 'standings',
     title: 'Room standings',
     detail: 'Scores, ping and individual voice mutes.',
-    key: 'F2',
+    key: 'Tab',
     onClick: () => {
       settings.close();
       standings.open();
@@ -4497,7 +4502,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
         input.yaw = self.yaw;
         cameraCollision.reset();
       }
-      // Remember primaries drawn through Tab, quick swap and pickups too.
+      // Remember primaries drawn through F2, quick swap and pickups too.
       if (lastPrimary >= 0 && !((self.owned ?? 0) & weaponBit(lastPrimary))) lastPrimary = -1;
       if (self.weapon !== selfSnap?.weapon && categoryOf(self.weapon) === 0) lastPrimary = self.weapon;
       if (numberPick?.weapon === self.weapon) numberPick = null;

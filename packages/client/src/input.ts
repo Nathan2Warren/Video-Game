@@ -35,7 +35,7 @@ export const readyHold = (left: number, firing: boolean): number => (firing ? RE
 /** Keys that never take the mouse back after leaving the window: letting go, the map, and the modifiers themselves. */
 /** The remotes' weapon slots (shared combat.ts Weapon.CameraDrone and BombDrone). */
 const DRONE_KEYS = { camera: Weapon.CameraDrone, bomb: Weapon.BombDrone, robot: Weapon.RobotDog } as const;
-const NO_RELOCK = new Set(['Escape', 'KeyM', 'MetaLeft', 'MetaRight', 'ControlLeft', 'ControlRight', 'AltLeft', 'AltRight', 'ShiftLeft', 'ShiftRight', 'Tab']);
+const NO_RELOCK = new Set(['Escape', 'KeyM', 'MetaLeft', 'MetaRight', 'ControlLeft', 'ControlRight', 'AltLeft', 'AltRight', 'ShiftLeft', 'ShiftRight', 'F2']);
 
 /** Samples (30 Hz) a camera takes to ease back to the swim heading after a free-look. */
 const RECENTRE_SAMPLES = 8;
@@ -91,7 +91,7 @@ export class InputSampler {
   private recentre = 0;
   /** 1-5: straight to that weapon (sent once). */
   private select: number | undefined;
-  /** Tab, held: the weapon selector (weapon-select-ui.ts). Called on the press and the release. */
+  /** F2, held: the weapon selector (weapon-select-ui.ts). Called on the press and the release. */
   onWeaponMenu: ((down: boolean) => void) | null = null;
   /**
    * A number key, 1 to 9 and 0 as 10: what it selects (a weapon, or a seat in a crewed aircraft), or undefined for
@@ -485,7 +485,7 @@ export class InputSampler {
         if (this.touch.driving) this.switchPressed = true;
         else if (this.droneKey === null && !this.mortarLaid) this.select = SELECT_PREVIOUS;
       }
-      if (code === 'Tab') this.onWeaponMenu?.(true);
+      if (code === 'F2') this.onWeaponMenu?.(true);
       if (code === 'KeyX') this.flarePressed = true;
       if (code === 'KeyG') {
         const toss = this.tossPrimary?.();
@@ -518,7 +518,7 @@ export class InputSampler {
       if (code === 'Escape' && this.droneKey !== null) this.select = this.droneKey;
     }
     if (!down && code === 'Mouse2') this.rightUp();
-    if (!down && code === 'Tab' && this.keys.has('Tab')) this.onWeaponMenu?.(false);
+    if (!down && code === 'F2' && this.keys.has('F2')) this.onWeaponMenu?.(false);
     if (down) this.keys.add(code);
     else this.keys.delete(code);
   }
@@ -578,9 +578,10 @@ export class InputSampler {
   }
 
   private onKeyDown = (e: KeyboardEvent): void => {
-    // Space is the handbrake: don't let it scroll the page or press a focused button. Tab is the weapon selector, not
-    // the browser's focus.
-    if (e.code === 'Space' || (e.code === 'Tab' && !e.metaKey && !e.altKey && !e.ctrlKey)) e.preventDefault();
+    // RoomStandings owns gameplay Tab. Leave native focus traversal intact elsewhere.
+    if (e.code === 'Tab') return;
+    if (e.code === 'F2' && (e.metaKey || e.altKey || e.ctrlKey)) return;
+    if (e.code === 'Space' || e.code === 'F2') e.preventDefault();
     // Keep Alt from focusing the browser menu when the pilot lets go.
     if ((this.stickMode === 'jet' || this.cockpitId) && (e.code === 'AltLeft' || e.code === 'AltRight')) e.preventDefault();
     // Back from another window: the first key press takes the mouse back too, so look and fire work again at once.
@@ -592,7 +593,7 @@ export class InputSampler {
   /** The right button aims, so it never opens the browser's menu over the game. */
   private onContextMenu = (e: Event): void => e.preventDefault();
   private onKeyUp = (e: KeyboardEvent): void => {
-    if (e.code === 'Tab' && this.keys.has('Tab')) this.onWeaponMenu?.(false);
+    if (e.code === 'F2' && this.keys.has('F2')) this.onWeaponMenu?.(false);
     this.keys.delete(e.code);
     // macOS sends no keyup for keys released while Cmd is down (Cmd+Shift+4, Cmd+Tab): drop everything with it, or
     // a key the browser never saw come up stays held for good.
@@ -600,7 +601,7 @@ export class InputSampler {
   };
   /** Lets go of every held key and button (photo mode too, on the way in and out: it swallows the key-ups). */
   releaseAll(): void {
-    if (this.keys.has('Tab')) this.onWeaponMenu?.(false);
+    if (this.keys.has('F2')) this.onWeaponMenu?.(false);
     this.keys.clear();
     if (this.cockpitId) this.clearCockpitLook();
     this.aiming = false;

@@ -44,7 +44,7 @@ const CSS = `
 @media(max-width:675px){.room-standings{font-size:12px}.room-standings header{padding:10px;gap:5px}.room-standings h2{font-size:15px}.room-standings :is(td,th){padding:9px 5px}.room-standings button{padding:0 9px}}
 `;
 
-/** F2 and the settings menu open the same interactive scoreboard. */
+/** Hold Tab to check scores, or open the board from Settings for persistent access. */
 export class RoomStandings {
   private readonly root = document.createElement('div');
   private readonly style = document.createElement('style');
@@ -59,11 +59,17 @@ export class RoomStandings {
   private match: GunGameMessage | null = null;
   private wave = '';
   private previous = '';
+  private held = false;
+  private restorePointer = false;
 
   constructor(private readonly voice: {
     isPlayerMuted(id: number): boolean;
     setPlayerMuted(id: number, muted: boolean): void;
-  }, private readonly release: () => void) {
+  }, private readonly game: {
+    blocked(): boolean;
+    releasePointer(): void;
+    grabPointer(): void;
+  }) {
     this.style.textContent = CSS;
     this.root.hidden = true;
     this.root.className = 'room-standings';
@@ -80,7 +86,9 @@ export class RoomStandings {
     document.head.append(this.style);
     document.body.append(this.root);
     window.addEventListener('keydown', this.keyDown, true);
+    window.addEventListener('keyup', this.keyUp, true);
     window.addEventListener('blur', this.close);
+    document.addEventListener('visibilitychange', this.visibility);
   }
 
   joined(room: HelloMessage): void {
@@ -114,13 +122,14 @@ export class RoomStandings {
     return !this.root.hidden;
   }
 
-  open(): void {
+  open(held = false): void {
     if (!this.room || !this.root.hidden) return;
+    this.held = held;
+    this.restorePointer = held && !!document.pointerLockElement;
     this.root.hidden = false;
     this.render(true);
     this.list.scrollTop = this.list.scrollLeft = 0;
-    this.release();
-    document.exitPointerLock?.();
+    if (this.restorePointer) this.game.releasePointer();
     this.done.focus({ preventScroll: true });
   }
 
@@ -215,8 +224,13 @@ export class RoomStandings {
   }
 
   private keyDown = (e: KeyboardEvent): void => {
-    // Leave Tab and Escape to the native records dialog. F2 dismisses both layers.
-    if (this.records.open && e.code !== 'F2') {
+    // Keep auto-repeat from moving focus, including inside the records dialog.
+    if (this.held && e.code === 'Tab') {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      return;
+    }
+    if (this.records.open) {
       e.stopImmediatePropagation();
       return;
     }
@@ -228,10 +242,7 @@ export class RoomStandings {
     }
     if (this.interactive) {
       e.stopImmediatePropagation();
-      if (e.code === 'F2' && !e.repeat) {
-        e.preventDefault();
-        this.close();
-      } else if (e.code === 'Tab') {
+      if (e.code === 'Tab') {
         e.preventDefault();
         const buttons = Array.from(this.root.querySelectorAll<HTMLButtonElement>('button:not([hidden])'));
         const at = buttons.findIndex((b) => b === document.activeElement);
@@ -239,13 +250,27 @@ export class RoomStandings {
       }
       return;
     }
-    if (e.code !== 'F2' || e.ctrlKey || e.metaKey || e.altKey || e.repeat || e.defaultPrevented) return;
+    if (e.code !== 'Tab' || !this.room || e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return;
     if (e.target instanceof HTMLElement && (e.target.isContentEditable || e.target.matches('textarea,input,select'))) return;
+    if (this.game.blocked()) return;
     e.preventDefault();
-    e.stopPropagation();
-    this.open();
+    e.stopImmediatePropagation();
+    if (!e.repeat) this.open(true);
   };
+
+  private keyUp = (e: KeyboardEvent): void => {
+    if (!this.held || e.code !== 'Tab') return;
+    const restore = this.restorePointer;
+    this.close();
+    if (restore && document.hasFocus() && !document.hidden) this.game.grabPointer();
+  };
+
+  private visibility = (): void => {
+    if (document.hidden && this.held) this.close();
+  };
+
   private close = (): void => {
+    this.held = this.restorePointer = false;
     this.records.close();
     this.root.hidden = true;
   };
@@ -263,7 +288,9 @@ export class RoomStandings {
   dispose(): void {
     this.close();
     window.removeEventListener('keydown', this.keyDown, true);
+    window.removeEventListener('keyup', this.keyUp, true);
     window.removeEventListener('blur', this.close);
+    document.removeEventListener('visibilitychange', this.visibility);
     this.root.remove();
     this.style.remove();
   }
