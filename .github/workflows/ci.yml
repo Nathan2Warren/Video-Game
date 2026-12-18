@@ -1,7 +1,7 @@
 name: CI
 
-# The merge gate: typecheck, lint and unit tests on every PR and every push to main.
-# Branch protection on main requires the "CI passed" check; keep its name.
+# The merge gate: typecheck, lint and unit tests on code PRs and every push to main.
+# Keep the "CI passed" check on documentation-only PRs as well.
 # Render deploys main when a commit's checks pass.
 #
 # Vitest alone reached 11-14 minutes on one runner. Run four file shards and use the
@@ -9,8 +9,7 @@ name: CI
 #
 # The browser suites and the production image live in full-suite.yml, which runs on main
 # every FULL_EVERY merges (at most once per FULL_GAP_MINUTES), daily, on demand, and on PRs
-# labelled `full-ci`. Don't add a job here without a reason: every second here is paid on
-# every merge.
+# when the changed paths call for them. Keep this gate small.
 
 on:
   pull_request:
@@ -30,7 +29,32 @@ permissions:
   contents: read
 
 jobs:
+  scope:
+    name: Classify PR changes
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-slim
+    timeout-minutes: 3
+    outputs:
+      docs: ${{ steps.classify.outputs.docs }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
+          sparse-checkout: .github/ci
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - id: classify
+        run: node .github/ci/shard-scope.mjs
+
   checks:
+    needs: scope
+    if: >-
+      !cancelled() &&
+      ((github.event_name != 'pull_request' && needs.scope.result == 'skipped') ||
+      (needs.scope.result == 'success' && needs.scope.outputs.docs == 'false'))
     name: Unit tests (${{ matrix.shard }}/${{ strategy.job-total }})${{ matrix.extra && format(' + {0}', matrix.extra) || '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -86,12 +110,11 @@ jobs:
         if: "!cancelled() && steps.install.outcome == 'success'"
         shell: bash
         run: |
-          # Four parallel workers pushed the scrub benchmark past 50 ms and a vehicle
-          # simulation to 134 s against its 120 s timeout. Run these files once on a
-          # single worker before shard 2's parallel tests. Both commands use this list.
+          # Run timing-sensitive tests without contention from parallel workers.
+          # Shard 1 has room for this batch; shard 2's regular tests already take longer.
           timed=(packages/server/src/{birds,casino,cay-scrub,pursuit,rockets}.test.ts)
           failed=0
-          if [ "${{ matrix.shard }}" = 2 ]; then
+          if [ "${{ matrix.shard }}" = 1 ]; then
             pnpm test --maxWorkers=1 "${timed[@]}" || failed=1
           fi
           pnpm test --shard=${{ matrix.shard }}/${{ strategy.job-total }} --maxWorkers=100% "${timed[@]/#/--exclude=}" || failed=1
@@ -99,10 +122,18 @@ jobs:
 
   check:
     name: CI passed
-    needs: checks
+    needs: [scope, checks]
     if: always()
     runs-on: ubuntu-slim
     timeout-minutes: 2
     steps:
-      - name: Require all shards to succeed
-        run: test "${{ needs.checks.result }}" = success
+      - name: Require successful checks or a documentation-only diff
+        env:
+          DOCS_ONLY: ${{ needs.scope.result == 'success' && needs.scope.outputs.docs == 'true' }}
+          CHECKS: ${{ needs.checks.result }}
+        run: |
+          if [ "$DOCS_ONLY" = true ]; then
+            test "$CHECKS" = skipped
+          else
+            test "$CHECKS" = success
+          fi
