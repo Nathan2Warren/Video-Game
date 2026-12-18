@@ -1,9 +1,9 @@
 /**
  * Real Miami's tower records (docs/MIAMI-ISLAND.md MI8; docs/miami/ARCHITECTURE.md "Towers"): what the tower kit draws
- * for a tower over the blockout's massing. Two sections so far: `podium` (#1422: the street-level part of a tower, its
+ * for a tower over the blockout's massing. Sections include `podium` (#1422: the street-level part of a tower, its
  * tiers at their measured heights, parking screens, lobby and retail glazing, canopies, porte-cochères, pool decks) and
  * `shaft` (#1385: the skin of everything above it, a curtain wall, balcony bands, punched windows or fins, with its
- * floors, colours and use). A record can also pick a lit wave along a roof edge. General night programs (#1423),
+ * floors, colours and use). Roof profiles and verified exterior lighting are optional (#1423).
  * LOD (#1424) and construction stages (#1455) remain reserved.
  *
  * Two shapes:
@@ -319,6 +319,29 @@ export interface WaveTrim {
   colour: string;
 }
 
+export const CROWN_KINDS = ['flat', 'stepped', 'sail', 'spire', 'mast', 'rounded', 'canted'] as const;
+export type CrownKind = (typeof CROWN_KINDS)[number];
+
+/** Height is reserved downwards from the roof. Only the tip of a mast or spire can exceed it. */
+export interface CrownProfile {
+  kind: CrownKind;
+  tiersM?: number[];
+  riseM?: number;
+  beacon?: boolean;
+}
+
+export type NightProgram =
+  | { pattern: 'single' | 'alternate'; colours: string[] }
+  | { pattern: 'cycle'; colours: string[]; secondsPerColour: number };
+export type TowerNight = 'windows' | { schedule: NightProgram[] };
+
+export interface TowerCrown {
+  wave?: WaveTrim;
+  profile?: CrownProfile;
+  /** Named landing surface and the higher overlapping cap on which to paint it, by local prism index. */
+  pad?: { prism: number; cap: number; part: string; roofM: number };
+}
+
 export interface TowerRecord {
   key: string;
   /** The blockout building (buildings.json id). Its outline is read from there by this id: a record never holds one. */
@@ -326,8 +349,8 @@ export interface TowerRecord {
   frame: 'packet-local';
   podium?: PodiumSpec;
   shaft?: ShaftSpec;
-  crown?: { wave?: Sourced<WaveTrim>; [key: string]: unknown };
-  night?: unknown;
+  crown?: { wave?: Sourced<WaveTrim>; profile?: Sourced<CrownProfile> };
+  night?: Sourced<TowerNight>;
   lod?: unknown;
   stage?: unknown;
   /** Notes for people (where each value came from, photo links): never shipped. */
@@ -457,8 +480,8 @@ export interface TowerEntry {
   podium: TowerPodium;
   /** The shafts over the podium (absent: a podium polygon with no tower of its own). */
   shafts?: TowerShaft[];
-  crown?: { wave?: WaveTrim; [key: string]: unknown };
-  night?: unknown;
+  crown?: TowerCrown;
+  night?: TowerNight;
   lod?: unknown;
   stage?: unknown;
 }
@@ -716,6 +739,22 @@ export function checkTowerRecord(r: TowerRecord, data: TowerRecordData): string[
     return num(0, 360)(wave?.facing) && hexOk(wave?.colour);
   });
   const one = (list: readonly string[]) => (x: unknown) => typeof x === 'string' && list.includes(x);
+  for (const k of Object.keys(r.crown ?? {})) if (!['wave', 'profile'].includes(k)) say(`crown.${k}: not a crown field`);
+  sourced(r.crown?.profile, 'crown.profile', (x) => {
+    const p = x as Partial<CrownProfile> | null;
+    if (!p?.kind || !CROWN_KINDS.includes(p.kind) || Object.keys(p).some((k) => !['kind', 'tiersM', 'riseM', 'beacon'].includes(k))) return false;
+    if (p.beacon !== undefined && (typeof p.beacon !== 'boolean' || !['flat', 'spire', 'mast'].includes(p.kind))) return false;
+    if (p.tiersM !== undefined && !(p.kind === 'stepped' && Array.isArray(p.tiersM) && p.tiersM.length >= 3 && p.tiersM.length <= 8 && p.tiersM.every(num(1, 60)))) return false;
+    return p.kind === 'mast' || p.kind === 'spire' ? num(1, 100)(p.riseM) : p.riseM === undefined;
+  });
+  sourced(r.night, 'night', (x) => {
+    if (x === 'windows') return true;
+    const schedule = (x as { schedule?: NightProgram[] } | null)?.schedule;
+    return Array.isArray(schedule) && schedule.length > 0 && schedule.every((p) =>
+      p && one(['single', 'alternate', 'cycle'])(p.pattern) && Array.isArray(p.colours)
+      && (p.pattern === 'cycle' ? p.colours.length >= 2 && num(1, 3600)(p.secondsPerColour)
+        : p.colours.length === (p.pattern === 'single' ? 1 : 2)) && p.colours.every(hexOk));
+  });
   const SHAFT_KEYS = ['type', 'use', 'floors', 'floorToFloorM', 'shaftFromM', 'roofM', 'skin', 'colours', 'glassTint', 'parts', 'partId', 'loft', 'exoskeleton'];
   const SKIN_KEYS = ['pattern', 'mullionM', 'bandM', 'depthM', 'rail', 'finM', 'facing'];
   const shaft = (s: Omit<ShaftSpec, 'parts'>, where: string): void => {

@@ -1,7 +1,8 @@
 import { WALDORF_ID, type MiamiBlockout } from '@game/shared';
 import { prismCap, prismRings } from '@game/shared/miami-blockout-code';
-import { podiumHash, ringArea2, SHAFT_PARAPET_M, type RailLook, type ShaftFace, type ShaftSkin, type TowerEntry, type TowerShaft, type TowerUseName } from '@game/shared/miami-towers';
+import { podiumHash, ringArea2, SHAFT_PARAPET_M, type CrownProfile, type RailLook, type ShaftFace, type ShaftSkin, type TowerEntry, type TowerShaft, type TowerUseName } from '@game/shared/miami-towers';
 import { activityFor, packUse, TowerUse } from '../skyline-towers';
+import { crownPrisms, roofSeat } from './crown-kit';
 import { linear, podiumStyle } from './podium-kit';
 import { metOneShaft, portHotelShaft } from './biscayne-frontage';
 import { sailLoft } from './sail-loft';
@@ -78,6 +79,13 @@ export interface ShaftPrism {
   silvered?: { foot: number[][]; head: number[][] };
   /** Solid trim has its own finish on the sides, underside and cap. */
   finish?: string;
+  roofWell?: Pt[];
+  /** Inner wall of a recessed plant enclosure. Its cap closes the floor, and normals face inward. */
+  well?: boolean;
+  beacon?: boolean;
+  slope?: { edge: number; gradient: number };
+  fans?: { x: number; z: number; radius: number };
+  pad?: { x: number; z: number; radius: number };
   from: number;
   top: number;
   /** A raised prism (not standing on a podium tier or the ground): it gets an underside. */
@@ -198,7 +206,7 @@ function* walls(pr: ShaftPrism): Generator<{ ring: number; i: number; a: Pt; b: 
   for (let r = 0; r < pr.rings.length; r++) {
     const ring = pr.rings[r]!;
     // Outward: right of the walk for an outline wound counter-clockwise (x right, z up); holes the other way.
-    const sign = ringArea2(ring) > 0 === (r === 0) ? 1 : -1;
+    const sign = ringArea2(ring) > 0 === (r === 0 && !pr.well) ? 1 : -1;
     for (let i = 0; i < ring.length; i++) {
       const a = ring[i]!;
       const b = ring[(i + 1) % ring.length]!;
@@ -222,10 +230,22 @@ function packedActivity(h: number, name: TowerUseName): number {
 const faceSeed = (h: number, pi: number, ring: number, i: number) =>
   ((h % 9973) / 9973 + (pi * 31 + ring * 17 + i) * 0.0137) % 1;
 
+const highestShaft = (e: TowerEntry) => e.shafts!.reduce((a, b) => a.roofM >= b.roofM ? a : b);
+
 /** Builds the skins of a tile's shafts into one part. */
 export class ShaftBuilder {
   private readonly a = new SkinArrays();
   shafts = 0;
+
+  /** Render the skin and its crown together, including their common cut/restore run. */
+  crowned(prisms: ShaftPrism[], s: TowerShaft, base: number, seedId: string, profile?: CrownProfile, programme = false) {
+    if (profile) {
+      const p = prisms.find((p) => Math.abs(p.top - s.roofM) < 0.051 && !p.finish);
+      if (!p) throw new Error('No roof for crown');
+      prisms.push(...crownPrisms(p, s.roofM, profile));
+    }
+    return this.shaft(prisms, s, base, seedId, programme);
+  }
 
   /**
    * Adds building `b`'s shafts, standing on `base` (ground.ts miamiBaseY). All of them or none: if any part throws, the
@@ -237,7 +257,14 @@ export class ShaftBuilder {
       const stats: ShaftStats = { triangles: 0, shafts: [] };
       (entry.shafts ?? []).forEach((s, si) => {
         const prisms = shaftPrisms(d, b, s);
-        stats.shafts.push(this.shaft(prisms, s, base, `${entry.of ?? entry.id}:${si}`));
+        const pad = entry.crown?.pad;
+        if (pad) {
+          const cap = prisms[s.prisms.findIndex(([k]) => k === pad.cap)];
+          if (cap) cap.pad = roofSeat(prismRings(d, d.buildingPrism[b]! + pad.prism) as Pt[][]);
+        }
+        const profile = highestShaft(entry) === s ? entry.crown?.profile : undefined;
+        const programme = entry.night !== 'windows' && !!entry.night?.schedule;
+        stats.shafts.push(this.crowned(prisms, s, base, `${entry.of ?? entry.id}:${si}`, profile, programme));
         if (s.exoskeleton === 'muses') this.muses(prisms, s, base, entry.podium.colours.wall);
         biscayneFacades({ d, b, entry, shaft: s, prisms, base, mesh: this.a, solid: ShaftStyle.Solid, packColour });
         const wave = entry.crown?.wave;
@@ -323,7 +350,7 @@ export class ShaftBuilder {
   }
 
   /** One shaft's skin on its prisms. `seedId` seeds what no record says: tonight's lights, each pane's shade. */
-  shaft(prisms: readonly ShaftPrism[], s: TowerShaft, base: number, seedId: string): ShaftStats['shafts'][number] {
+  shaft(prisms: readonly ShaftPrism[], s: TowerShaft, base: number, seedId: string, programme = false): ShaftStats['shafts'][number] {
     const h = podiumHash(`shaft:${seedId}`);
     const night = packedActivity(h, s.use);
     // The glass: the podium's own shade of it (podium-kit.ts podiumStyle), so base and shaft are one building.
@@ -334,8 +361,12 @@ export class ShaftBuilder {
     const frame = packColour(s.colours.frame);
     const spandrel = packColour(s.colours.spandrel);
     const roof = linear('#8f8e8a');
+    const pulse = (h % 997) / 997;
     const walled: ShaftStats['shafts'][number]['walls'] = [];
     prisms.forEach((pr, pi) => {
+      const topAt = (x: number) => pr.slope ? pr.top - (pr.slope.edge - x) * pr.slope.gradient : pr.top;
+      // Existing small solid enclosures already have the right footprint. Dress their walls in place.
+      const louvres = pr.well || (!pr.finish && !pr.topRing && /^S+$/.test(pr.faces) && pr.from > s.roofM * 0.8 && !pr.levels);
       const trim = pr.finish ? packColour(pr.finish) : frame;
       for (const w of walls(pr)) {
         // What this face paints: the shaft's skin, a slab's end wall (punched), or a solid wall.
@@ -353,19 +384,23 @@ export class ShaftBuilder {
         const aux = silver || waldorfGlass ? -RAIL_CODE.glass : style === ShaftStyle.Ribbon ? (deep ? RAIL_CODE[s.rail] : 0) : fin;
         const seed = faceSeed(h, pi, w.ring, w.i);
         const l = [style, mullion, s.floorM, s.fromM];
-        const l2 = [band, depth, aux, pr.parapetAt ?? pr.top];
+        // Solid walls have no recess. Use that channel for screen louvres and the aviation lamp.
+        const l2 = [band, pr.beacon ? 2 : louvres ? 1 : depth, aux, pr.parapetAt ?? pr.top];
         const left = deep && pr.depths ? [band, pr.depths[w.i]!, aux, l2[3]!] : l2;
         const right = deep && pr.depths ? [band, pr.depths[(w.i + 1) % pr.depths.length]!, aux, l2[3]!] : l2;
         // Beyond the real balconies, keep the same cool shade in their recesses.
-        const l3 = [seed, night, vizcayne && deep ? spandrel : trim, spandrel];
-        const n = [w.nx, 0, w.nz];
+        const l3 = [pr.beacon ? pulse : programme && style !== ShaftStyle.Solid ? -1 - seed : seed, night, vizcayne && deep ? spandrel : trim, spandrel];
+        // Slope the normal with a swept lip or spire. Existing silvered skins supply their own normals.
+        const tilt = pr.finish && pr.topRing ? ((w.a[0] - w.ta[0]) * w.nx + (w.a[1] - w.ta[1]) * w.nz) / (pr.top - pr.from) : 0;
+        const len = Math.hypot(1, tilt);
+        const n = [w.nx / len, tilt / len, w.nz / len];
         const [u0, u1] = w.flip ? [w.len, 0] : [0, w.len];
         const v0 = this.a.vertices;
         const j = silver ? (w.i + 1) % silver.foot.length : 0;
         this.a.vertex(w.a[0], base + pr.from, w.a[1], silver?.foot[w.i] ?? n, u0, pr.from, glass, l, left, l3);
         this.a.vertex(w.b[0], base + pr.from, w.b[1], silver?.foot[j] ?? n, u1, pr.from, glass, l, right, l3);
-        this.a.vertex(w.tb[0], base + pr.top, w.tb[1], silver?.head[j] ?? n, u1, pr.top, glass, l, right, l3);
-        this.a.vertex(w.ta[0], base + pr.top, w.ta[1], silver?.head[w.i] ?? n, u0, pr.top, glass, l, left, l3);
+        this.a.vertex(w.tb[0], base + topAt(w.tb[0]), w.tb[1], silver?.head[j] ?? n, u1, topAt(w.tb[0]), glass, l, right, l3);
+        this.a.vertex(w.ta[0], base + topAt(w.ta[0]), w.ta[1], silver?.head[w.i] ?? n, u0, topAt(w.ta[0]), glass, l, left, l3);
         // Front face towards the normal, as the massing winds its walls.
         const out = (w.b[1] - w.a[1]) * w.nx - (w.b[0] - w.a[0]) * w.nz > 0;
         if (out) this.a.idx.push(v0, v0 + 2, v0 + 1, v0, v0 + 3, v0 + 2);
@@ -373,15 +408,22 @@ export class ShaftBuilder {
         walled.push({ style, face: w.face, len: w.len, mullionM: mullion, finM: fin, depthM: depth, from: pr.from, top: pr.top });
       }
       // The roof, and the underside of a raised prism: plain, in world metres.
-      const topRings = pr.topRing ? [pr.topRing, ...pr.rings.slice(1)] : pr.rings;
-      const caps: [number, number, Pt[][]][] = pr.openTop ? [] : [[pr.top, 1, topRings]];
+      const topRings = [pr.topRing ?? pr.rings[0]!, ...pr.rings.slice(1)];
+      if (pr.roofWell) topRings.push(pr.roofWell);
+      const caps: [number, number, Pt[][]][] = pr.openTop ? [] : [[pr.well ? pr.from : pr.top, 1, topRings]];
       const capColour = pr.finish ? linear(pr.finish) : roof;
       if (pr.raised) caps.push([pr.from, -1, pr.rings]);
       for (const [y, up, rings] of caps) {
         const cap = prismCap(rings as [number, number][][]);
         const v0 = this.a.vertices;
         const l = [up > 0 ? ShaftStyle.Roof : ShaftStyle.Solid, 0, s.floorM, s.fromM];
-        for (const [x, z] of cap.ring) this.a.vertex(x, base + y, z, [0, up, 0], x, z, capColour, l, [0, 0, 0, y], [0, night, trim, trim]);
+        const centre = up > 0 ? pr.pad ?? pr.fans : undefined;
+        const slope = up > 0 ? pr.slope?.gradient ?? 0 : 0;
+        const norm = Math.hypot(1, slope);
+        for (const [x, z] of cap.ring) {
+          this.a.vertex(x, base + (slope ? topAt(x) : y), z, [-slope / norm, up / norm, 0],
+            centre ? x - centre.x : x, centre ? z - centre.z : z, capColour, l, [pr.fans ? -pr.fans.radius : centre?.radius ?? 0, pr.beacon ? 2 : 0, 0, y], [pr.beacon ? pulse : 0, night, trim, trim]);
+        }
         for (let t = 0; t < cap.tris.length; t += 3) {
           if (up > 0) this.a.idx.push(v0 + cap.tris[t]!, v0 + cap.tris[t + 1]!, v0 + cap.tris[t + 2]!);
           else this.a.idx.push(v0 + cap.tris[t]!, v0 + cap.tris[t + 2]!, v0 + cap.tris[t + 1]!);
@@ -464,7 +506,13 @@ export class ShaftDetailBuilder {
     for (let si = 0; si < (entry.shafts?.length ?? 0); si++) {
       const s = entry.shafts![si]!;
       const start = this.pos.length / 3;
-      this.shaft(shaftPrisms(d, b, s), s, base, stats, `${entry.of ?? entry.id}:${si}`);
+      const prisms = shaftPrisms(d, b, s);
+      const profile = highestShaft(entry) === s ? entry.crown?.profile : undefined;
+      if (profile && profile.kind !== 'flat') {
+        const p = prisms.find((p) => Math.abs(p.top - s.roofM) < 0.051 && !p.finish);
+        if (p) crownPrisms(p, s.roofM, profile);
+      }
+      this.shaft(prisms, s, base, stats, `${entry.of ?? entry.id}:${si}`);
       if (entry.id === VIZCAYNE_ID) {
         shadeVizcayneSlabs(this.paint, this.uv, start, DetailKind.Slab, linear(s.colours.spandrel));
       }

@@ -46,7 +46,7 @@ describe('Biscayne Boulevard at Museum Park (#1456)', () => {
     expect(Math.abs(shaft.roofM / shaft.floorM - landmark.facade!.floors!)).toBeLessThanOrEqual(1);
     expect(shaft.use).toBe('residential');
     expect(entry.crown?.wave).toBeUndefined();
-    expect(entry.night).toBeUndefined();
+    expect(entry.night).toBe('windows');
 
     const base = tiers[0]!;
     expect(base.y1).toBe(shaft.fromM);

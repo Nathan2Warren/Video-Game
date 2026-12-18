@@ -4032,7 +4032,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       if (join.at && !hello.resumed) {
         const place = resolvePlace(layout, join.at);
         if (place) {
-          input.yaw = place.yaw;
+          input.yaw = import.meta.env.DEV && params.get('at') === 'tower-kit' ? Math.PI : place.yaw;
           if (place.pitch !== undefined) input.pitch = place.pitch;
         } else {
           // Real Miami's listed places (landmarks, venues, marinas, parks) load with their own chunk.
@@ -5679,6 +5679,10 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     },
     /** Times the world scene's light set changed mid-game (each rebuilt every lit shader in view); should stay 0. */
     get lightKeyChanges() { return pointLights.keyChanges; },
+    get crownLight() {
+      const light = miamiView?.podiums?.shafts.crown;
+      return light ? { night: miamiMaterials?.deco?.kit.night.value, even: light.even.value.getHexString(), odd: light.odd.value.getHexString() } : null;
+    },
     /** Real Miami's lazy view is built, and how many of its colliders the prediction world holds (docs/MIAMI-ISLAND.md). */
     get miamiStart() {
       const p = predictor?.state;
@@ -7418,6 +7422,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       else if (params.has('cycle')) hour = (hour + frameDt / 10) % 24;
       else if (pinnedHour !== null) hour = pinnedHour;
       else if (dayClock) hour = hourAt(dayClock, estimatedTick);
+      if (dayClock) miamiView?.podiums?.shafts.crown.update(dayClock, estimatedTick);
       if (hour !== was) world.setTimeOfDay(hour);
       world.stepEnvironment();
       if (zombieRoom && underwater.fog.density === 0 && harbor.fog > 0) {
@@ -9139,7 +9144,7 @@ function boot(): void {
   // A named room (a rejoin, ?room=) has its own mode, read from its id. `?military` quick-joins free roam and starts
   // at the military base.
   const playMode = params.get('play');
-  const placeLink = params.get('at')?.trim().toLowerCase() ?? null;
+  const placeLink = import.meta.env.DEV && params.get('at') === 'tower-kit' ? 'bay-skyline' : params.get('at')?.trim().toLowerCase() ?? null;
   const rejoin = rejoinFor(takeRejoin(), params);
   // /preview: the lobby and its music for anyone, with no way into the game (a link to show friends).
   if (isPreviewPath(location.pathname)) hideHome = showHome({ preview: true, onPlay: () => {} });

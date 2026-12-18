@@ -586,8 +586,8 @@ describe("real Miami's tower table (MI8, #1422)", () => {
         glassTint: { value: '#6f8fa0', provenance: 'estimated' },
         parts: [{ partId: east.partId, skin: { pattern: { value: 'curtain', provenance: 'estimated' } } }],
       },
-      crown: { reserved: true },
-      night: null,
+      crown: { profile: { value: { kind: 'stepped', tiersM: [13, 14, 12] }, provenance: 'estimated' } },
+      night: { value: 'windows', provenance: 'estimated' },
       lod: {},
       stage: 'complete',
     };
@@ -754,6 +754,65 @@ describe("real Miami's tower table (MI8, #1422)", () => {
         if (Math.abs(ring[0]![0] - x) > 400 || Math.abs(ring[0]![1] - z) > 400) continue;
         expect(pointInRing(ring, x, z), `${id} in ${b.id}`).toBe(false);
       }
+    }
+  });
+});
+
+describe('crowns and the landmark lighting register (#1423)', () => {
+  it('resolves only verified programmes, named pads and finished tops across the table', () => {
+    const keyed = new Map(inputs.landmarks.map((m) => [m.key, m]));
+    const scheduled: string[] = [];
+    for (const e of MIAMI_TOWERS) {
+      if (!e.shafts) continue;
+      const row = keyed.get(e.key ?? '');
+      if (e.night !== 'windows') {
+        expect(e.night?.schedule.length).toBeGreaterThan(0);
+        expect(row?.buildingId).toBe(e.id);
+        expect(row?.nightNotes).toMatch(/programmable.*exterior lighting/i);
+        scheduled.push(row!.key);
+      }
+      if (row?.appearance === 'existing' || row?.appearance === 'future-complete') {
+        expect(e.stage).toBeUndefined();
+        expect(JSON.stringify(e.crown ?? {})).not.toMatch(/crane|formwork|staging/);
+      }
+      const crown = e.crown;
+      const roof = Math.max(...e.shafts.map((s) => s.roofM));
+      const profile = crown?.profile;
+      if (profile?.riseM) expect(['mast', 'spire']).toContain(profile.kind);
+      if (row?.publishedHeightM && /architectural/i.test(row.publishedHeightType ?? '')) {
+        // Some existing LiDAR or decimetre roofs already exceed the published figure. Never
+        // add a profile on those records, or change the commissioned shaft to hide the difference.
+        if (roof > row.publishedHeightM) expect(profile, e.id).toBeUndefined();
+        else expect(roof + (profile?.riseM ?? 0), e.id).toBeLessThanOrEqual(row.publishedHeightM);
+      }
+      if (crown?.pad) {
+        const part = partById.get(crown.pad.part)!;
+        expect(part.name).toMatch(/heliport|helipad/i);
+        expect(part.buildingId).toBe(e.id);
+        expect(crown.pad.roofM).toBe(part.roofM);
+      }
+    }
+    expect(scheduled).toEqual(['miami-tower']);
+    expect(entry('miami-tower').crown?.pad).toMatchObject({ part: 'pt-w1105085929', roofM: 183.63 });
+  });
+
+  it('rejects an invented schedule, an over-height spire, and construction in a completed profile', () => {
+    const records = new Map(inputs.records);
+    const m = entry('miami-tower');
+    const r = records.get(m.id)!;
+    const test = (patch: Partial<TowerRecord>) => {
+      records.set(m.id, { ...r, ...patch });
+      return () => towerEntries({ ...inputs, records });
+    };
+    expect(test({ key: 'wrong-building' })).toThrow(/verified programmable/);
+    expect(test({ crown: { profile: { value: { kind: 'spire', riseM: 8 }, provenance: 'estimated' } } })).toThrow(/architectural height/);
+    expect(test({ crown: { profile: { value: { kind: 'flat', crane: true } as { kind: 'flat' }, provenance: 'estimated' } } })).toThrow(/crown.profile/);
+    for (const cycle of [
+      { colours: ['#ff0000'], secondsPerColour: 8 },
+      { colours: ['#ff0000', 'blue'], secondsPerColour: 8 },
+      { colours: ['#ff0000', '#0000ff'], secondsPerColour: 0 },
+    ]) {
+      expect(test({ night: { value: { schedule: [{ pattern: 'cycle', ...cycle }] }, provenance: 'estimated' } })).toThrow(/night/);
     }
   });
 });

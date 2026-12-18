@@ -461,7 +461,7 @@ describe("the tower kit's shaft skins (MI8, #1385)", () => {
     }
   });
 
-  it('lights windows by who uses the tower, and never by a colour or facade program (AC5)', () => {
+  it('lights windows by who uses the tower and ignores unverified colour flags (AC5)', () => {
     // look3.y is the use and tonight's activity, as the far skyline packs them: nothing else of the night is in a skin.
     const seedOf = (s: TowerShaft) => wallVertices(built(s, undefined, 'bk-w1:0').part)[0]!.look3[1]!;
     for (const use of ['office', 'residential', 'hotel'] as const) {
@@ -498,11 +498,12 @@ describe("the tower kit's shaft skins (MI8, #1385)", () => {
       const e = MIAMI_TOWERS.find((x) => x.id === l.buildingId)!;
       const b = index.get(e.id)!;
       const [plain, programmed] = [new ShaftBuilder(), new ShaftBuilder()];
-      plain.add(d, b, e, 0);
-      programmed.add(d, b, { ...e, night: { notes: l.nightNotes, program: 'colour-wash', colours: ['#ff00aa', '#00ffee'] }, crown: { ...e.crown, lit: true } }, 0);
+      plain.add(d, b, { ...e, night: 'windows' }, 0);
+      const stray = { ...e, night: { notes: l.nightNotes, program: 'colour-wash', colours: ['#ff00aa', '#00ffee'] }, crown: { ...e.crown, lit: true } };
+      programmed.add(d, b, stray as unknown as TowerEntry, 0);
       const [p, q] = [plain.finish()!, programmed.finish()!];
       for (const k of ['position', 'normal', 'uv', 'color', 'look', 'look2', 'look3'] as const) expect(q[k], `${l.key} ${k}`).toEqual(p[k]);
-      // And a skin has no channel a program could ride in: seven attributes, the night in one float of one of them.
+      // Seven attributes even with the optional programme marker in the face seed.
       expect(Object.keys(p).sort()).toEqual(['color', 'index', 'look', 'look2', 'look3', 'normal', 'position', 'runs', 'uv']);
     }
   });

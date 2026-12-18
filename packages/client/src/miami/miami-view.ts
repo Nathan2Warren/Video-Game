@@ -332,6 +332,19 @@ export class MiamiView {
       this.podiums = new PodiumView(data, { kit: materials.deco.kit, tier: materials.deco.tier, ...(materials.deco.compile ? { compile: materials.deco.compile } : {}), ...(materials.detail ? { detail: materials.detail } : {}) }, this.field, { source: this.towers = new TableTowers(data, this.tables, undefined, (district) => this.districts.wants(district)), restale: (tile) => blockout.rebuild(tile) });
       blockout.setTakeover(this.podiums);
       this.group.add(this.podiums.group, this.podiums.shafts.group);
+      if (import.meta.env.DEV && typeof location !== 'undefined') {
+        const params = new URLSearchParams(location.search);
+        if (params.get('at') === 'tower-kit' || params.has('crownRow')) {
+          const kit = materials.deco.kit;
+          void import('./crown-demo').then(({ crownRow }) => {
+            if (!this.podiums || !this.far) return;
+            const demo = crownRow(kit.night, this.podiums.shafts.crown);
+            this.geometries.push(demo.geometry);
+            this.own(demo.material);
+            this.far.group.add(demo);
+          });
+        }
+      }
     }
     if (destruction) {
       // (Its chunks stand on the ground the prediction's colliders do, whatever hill a test draws.)

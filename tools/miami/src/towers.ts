@@ -653,7 +653,6 @@ export function towerEntries(inp: TowerInputs = loadTowerInputs()): TowerEntry[]
       id,
       ...(key ? { key } : {}),
       ...(hostId ? { of: hostId } : {}),
-      ...(record?.crown?.wave ? { crown: { wave: record.crown.wave.value } } : {}),
       podium: {
         kind,
         ...(use ? { use } : {}),
@@ -688,6 +687,7 @@ export function towerEntries(inp: TowerInputs = loadTowerInputs()): TowerEntry[]
         podium: entry.podium.colours,
         blocked: (x, z, above) => prisms.some((q) => q.top > above + 3 && pointInRing(q.ring, x, z)) || built(x, z, b),
       });
+      resolveCrown(entry, record, row, prisms);
     }
     out.push(entry);
 
@@ -730,6 +730,37 @@ export function towerEntries(inp: TowerInputs = loadTowerInputs()): TowerEntry[]
   return out.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 }
 
+
+/** A finish on an existing roof. Never infer a new mast, landing pad or lighting programme from a tower type. */
+export function resolveCrown(entry: TowerEntry, record: TowerRecord | undefined, row: MiamiLandmarkRecord | undefined, prisms: TowerPrism[]): void {
+  const night = record?.night?.value ?? 'windows';
+  if (night !== 'windows' && (!row || row.key !== record?.key || row.buildingId !== entry.id ||
+      !/programmable multicolou?r exterior lighting/i.test(row.nightNotes ?? ''))) {
+    throw new Error(`${entry.id}: night programme without verified programmable exterior lighting`);
+  }
+  entry.night = night;
+  const shafts = entry.shafts!;
+  const s = shafts.reduce((a, b) => a.roofM >= b.roofM ? a : b);
+  const limit = /architectural/i.test(row?.publishedHeightType ?? '') ? row?.publishedHeightM : null;
+  let profile = record?.crown?.profile?.value;
+  if (profile && limit != null && s.roofM + (profile.riseM ?? 0) > limit) throw new Error(`${entry.id}: exceeds architectural height`);
+  // Keep commissioned tops, mapped setbacks, complexes and separately mapped enclosures intact.
+  const plain = shafts.length === 1 && s.prisms.length === 1 && !record?.shaft && !record?.crown &&
+    s.roofM >= 60 && (limit == null || s.roofM <= limit) && (!row || row.appearance === 'existing');
+  if (!profile && plain) {
+    const kind = /rounded (lip|elliptical cap)/i.test(row?.crownNotes ?? '') ? 'rounded' : 'flat';
+    profile = { kind, ...(kind === 'flat' && s.roofM >= 150 ? { beacon: true } : {}) };
+  }
+  const wave = record?.crown?.wave?.value;
+  const landing = prisms.find((p) => /\bheli(port|pad)\b/i.test(p.part?.name ?? ''));
+  if (landing?.part) {
+    const cap = prisms.find((p) => Math.abs(p.top - s.roofM) < 0.01 &&
+      (p === landing || landing.ring.every(([x, z]) => pointInRing(p.ring, x, z))));
+    if (!cap || Math.abs(landing.top - cap.top) > 0.3 || profile) throw new Error(`${entry.id}: check landing surface against roof`);
+    entry.crown = { pad: { prism: landing.k, cap: cap.k, part: landing.part.id, roofM: landing.part.roofM! } };
+  }
+  if (profile || wave) entry.crown = { ...entry.crown, ...(profile ? { profile } : {}), ...(wave ? { wave } : {}) };
+}
 
 // ---- shafts (#1385) ----
 

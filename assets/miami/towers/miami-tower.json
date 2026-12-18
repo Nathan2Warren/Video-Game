@@ -1,0 +1,18 @@
+{
+ "key": "miami-tower",
+ "buildingId": "dt-w300232867",
+ "frame": "packet-local",
+ "night": {
+  "value": {
+   "schedule": [
+    { "pattern": "cycle", "colours": ["#ff3023", "#165aff", "#12d53c", "#ffdc12"], "secondsPerColour": 8 }
+   ]
+  },
+  "provenance": "estimated",
+  "note": "Programmable exterior recorded in landmarks.json. Horizontal bands follow the red reference. The red, blue, green and yellow loop is an art direction choice. Timing and intensities are estimates."
+ },
+ "refs": {
+  "red": "https://commons.wikimedia.org/wiki/File:Bank_of_America_Tower_Miami_red.jpg",
+  "holiday": "https://commons.wikimedia.org/wiki/File:Bank_of_America_tower_in_Miami_Christmas_2007.jpg"
+ }
+}

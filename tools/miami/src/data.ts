@@ -323,6 +323,9 @@ export interface MiamiLandmark {
 
 /** Only the merged table has the handoff-2 join. The civic and South Beach input tables have their own schemas. */
 export interface MiamiLandmarkRecord extends MiamiLandmark {
+  publishedHeightType?: string | null;
+  nightNotes?: string | null;
+  crownNotes?: string | null;
   nameRule: 'brand' | 'public' | 'plain';
   facade: MiamiFacade | null;
   appearanceProposal: 'existing_completed' | 'future_complete' | 'cranes_unfinished_floors' | 'omit_proposed' | 'undecided' | null;

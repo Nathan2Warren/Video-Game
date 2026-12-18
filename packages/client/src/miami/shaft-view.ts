@@ -1,8 +1,9 @@
 import * as THREE from 'three/webgpu';
-import { abs, attribute, cameraPosition, clamp, color, dot, float, floor, Fn, fract, frontFacing, fwidth, hash, If, length, max, min, mix, mx_noise_float, normalGeometry, positionWorld, select, sin, smoothstep, step, time, uint, uniform, uv, vec2, vec3, vec4 } from 'three/tsl';
+import { abs, atan, attribute, cameraPosition, clamp, color, dot, float, floor, Fn, fract, frontFacing, fwidth, hash, If, length, max, min, mix, mx_noise_float, normalGeometry, positionWorld, select, sin, smoothstep, step, time, uint, uniform, uv, vec2, vec3, vec4 } from 'three/tsl';
 import type { MiamiBlockout } from '@game/shared';
 import { SHAFT_PARAPET_M, type TowerEntry } from '@game/shared/miami-towers';
 import { DetailKind, RAIL_M, ShaftBuilder, ShaftDetailBuilder, shaftHasDetail, ShaftStyle, FIN_THICK_M, type ShaftDetailPart, type ShaftSkinPart, type ShaftStats } from './shaft-kit';
+import { CrownLight } from './crown-light';
 import { silveredGlass } from './silvered-glass';
 
 /**
@@ -15,7 +16,7 @@ import { silveredGlass } from './silvered-glass';
  * and one `detail` mesh for a tile within DETAIL_RANGE of the camera (balcony slabs with their rails, fins), built when
  * the camera comes near and freed when it leaves. Past that range the skin paints the same slabs, rails and fins in
  * parallax. Night is emissive only: the rooms behind the glass, lit by who uses the tower (offices by the floor, homes
- * by the flat, hotels by the room: skyline-towers.ts activityFor). No colour or facade programs (#1423), no lights.
+ * by the flat, hotels by the room: skyline-towers.ts activityFor). Only a verified programme can light its spandrels (#1423).
  */
 
 type F = THREE.Node<'float'>;
@@ -251,7 +252,7 @@ function roomLighting(along: F, fy: F, fl: F, fh: F, mull: F, seedN: F, use: F,
  * average tone once it is finer than a pixel, and the lit windows to their average glow, so a far tower never crawls.
  * `detailRange` (m): within it the kit's real balconies and fins stand on the F faces, and the painted ones fade out.
  */
-export function shaftSkinMaterial(night: THREE.UniformNode<'float', number>, detailRange: THREE.UniformNode<'float', number>): THREE.MeshStandardNodeMaterial {
+export function shaftSkinMaterial(night: THREE.UniformNode<'float', number>, detailRange: THREE.UniformNode<'float', number>, crown = new CrownLight()): THREE.MeshStandardNodeMaterial {
   const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.5, metalness: 0 });
   m.name = 'miami-shaft-skin';
   const look = attribute<'vec4'>('look', 'vec4');
@@ -280,7 +281,9 @@ export function shaftSkinMaterial(night: THREE.UniformNode<'float', number>, det
   const pane = floor(along.div(mull));
   const fx = fract(along.div(mull)).mul(mull);
   // Whole numbers for the hashes: a seed a hair off between pixels would turn each lit window to salt and pepper.
-  const seedN = floor(look3.x.mul(997).add(0.5));
+  // Programme walls store -1-seed. Recover the same room pattern, including a seed of zero.
+  const programmed = step(look3.x, -0.5);
+  const seedN = floor(mix(look3.x, look3.x.negate().sub(1), programmed).mul(997).add(0.5));
   const toEye = positionWorld.sub(cameraPosition);
   const dist = toEye.length();
   const view = toEye.normalize();
@@ -471,13 +474,37 @@ export function shaftSkinMaterial(night: THREE.UniformNode<'float', number>, det
   const openingLight = isCurtain.mul(cwWindow).add(isFins.mul(finLight)).add(isRibbon.mul(ribbonLight)).add(isPunched.mul(punchedLight));
   const glassy = isCurtain.mul(cwGlassy).add(isFins.mul(finsGlassy)).add(isRibbon.mul(rbGlassy)).add(isPunched.mul(pnGlassy)).clamp(0, 1);
   const silver = silveredGlass(look2.z, glassy, night, paneRoll);
-  m.colorNode = wallColour.mul(silver.transmission).add(trim);
+  // Reuse the sharp tier-edge falloff and red aviation pulse from skyline.ts. Anchor each edge
+  // to its actual roof (the measured tiers are not multiples of 14 m). Filter sub-pixel rows.
+  const tier = smoothstep(float(0.8), float(1), float(1).sub(topM.sub(height).div(fh)));
+  const stripe = mix(float(0.21), band(fy, 0, fh.mul(0.21), py), storeys);
+  const rowColour = mix(crown.even, crown.odd, mix(float(0.5), fract(fl.mul(0.5)).mul(2), storeys));
+  const rows = rowColour.mul(stripe.mul(1.45).add(tier.mul(1.25))).mul(programmed);
+  const blink = step(float(0.55), fract(time.mul(0.6).add(look3.x.mul(7))));
+  const beacon = color(0xff2a1a).mul(blink).mul(6).mul(is(depth, 2)).mul(isSolid.add(isRoof));
+  const slats = isSolid.mul(is(depth, 1)).mul(shown(py, 0.25)).mul(step(fract(height.mul(4)), 0.4));
+
+  // Local metres on the host cap. No decal over a coplanar roof and no second draw.
+  const pad = isRoof.mul(step(1, bandM));
+  const radius = max(bandM, 1);
+  const distPad = length(t).div(radius);
+  const u = abs(along).div(radius), v = abs(height).div(radius);
+  const line = max(step(abs(u.sub(0.25)), 0.067).mul(step(v, 0.46)), step(u, 0.25).mul(step(v, 0.064)));
+  const ink = max(line, step(abs(distPad.sub(0.76)), 0.033));
+  const padPaint = mix(color(0x435754), color(0xfff6da), ink);
+  const azimuth = atan(height, along.add(0.0001)).mul(8 / Math.PI);
+  const lights = step(abs(distPad.sub(0.92)), 0.031).mul(step(abs(fract(azimuth.add(0.5)).sub(0.5)), 0.09)).mul(pad);
+  const fan = length(vec2(along, abs(height).add(bandM))).div(max(0.01, bandM.negate()));
+  const grille = isRoof.mul(step(bandM, -0.01)).mul(step(fan, 0.89)).mul(smoothstep(0.12, 0.22, fan));
+  const finish = mix(wallColour.mul(float(1).sub(grille.mul(0.78))).mul(float(1).sub(slats.mul(0.55))), padPaint, pad.mul(step(distPad, 0.98)));
+  m.colorNode = finish.mul(silver.transmission).add(trim);
   // (At night a mirror-smooth pane would throw the moon back as a hard white spot: the glass is given a little haze.)
   m.roughnessNode = mix(float(0.82), mix(paneRoll.mul(0.08).add(0.05), float(0.1), float(1).sub(shown(px, mull))).add(night.mul(0.3)), glassy);
   m.metalnessNode = glassy.mul(0.5).add(silver.coat.mul(0.2));
   m.aoNode = float(SKY_SEEN);
   // Night: the rooms. By day a faint ghost of them, so a pane is never one flat mirror.
-  m.emissiveNode = glow.mul(mix(window, openingLight, smoothstep(0, 0.12, night))).mul(night.add(day.mul(0.02))).add(silver.reflection).add(trim.mul(night).mul(1.6));
+  m.emissiveNode = glow.mul(mix(window, openingLight, smoothstep(0, 0.12, night))).mul(night.add(day.mul(0.02))).add(silver.reflection).add(trim.mul(night).mul(1.6))
+    .add(rows.add(beacon).add(color(0x43ff9c).mul(lights).mul(4)).mul(night));
   return m;
 }
 
@@ -613,6 +640,7 @@ interface ShaftTile {
 export class ShaftLayer {
   readonly group = new THREE.Group();
   readonly detail = new THREE.Group();
+  readonly crown = new CrownLight();
   readonly skinMaterial: THREE.MeshStandardNodeMaterial;
   readonly detailMaterial: THREE.MeshStandardNodeMaterial;
   /** The range the balconies and fins are built within (m), as the skin's material knows it. */
@@ -632,7 +660,7 @@ export class ShaftLayer {
     this.detail.name = 'miami-shafts:details';
     this.group.add(this.detail);
     this.range = uniform(DETAIL_RANGE[tier]);
-    this.skinMaterial = shaftSkinMaterial(night, this.range);
+    this.skinMaterial = shaftSkinMaterial(night, this.range, this.crown);
     this.detailMaterial = shaftDetailMaterial(night);
   }
 
@@ -669,6 +697,7 @@ export class ShaftLayer {
       console.warn(`Miami shaft ${entry.key ?? entry.id} failed to build`, err);
       return false;
     }
+    this.crown.add(entry);
     t.towers.push({ b, entry, base });
     if (entry.shafts.some(shaftHasDetail)) {
       const first = this.d.buildingPrism[b]!;
@@ -729,7 +758,10 @@ export class ShaftLayer {
         this.counts.shafts -= t.towers.reduce((n, x) => n + (this.stats.get(x.b)?.shafts.length ?? 0), 0);
       }
     }
-    for (const x of t.towers) this.stats.delete(x.b);
+    for (const x of t.towers) {
+      this.crown.free(x.entry);
+      this.stats.delete(x.b);
+    }
     this.tiles.delete(key);
   }
 
