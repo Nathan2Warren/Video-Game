@@ -3,6 +3,7 @@ import { beachFurniture, beachLamps, FurnitureColliders, withOceanDriveCafes } f
 import type { PolySource } from '@game/shared/miami-poly';
 import { PostColliders, LampColliders, TreeColliders } from '@game/shared/miami-lamp-physics';
 import { tilesWithin, type MiamiFurnitureRecords, type MiamiGroundStore, type MiamiLampRecords, type MiamiTreeRecords } from '@game/shared/miami-tables';
+import { RoadNetwork, type RoadGraph } from '@game/shared/miami-roads';
 import type { MiamiTables } from './miami-tables';
 import { decodeBlockout } from '@game/shared/miami-blockout-code';
 import { deckAt, isAircraft, isBoat, landShape, leafAngle, leafLength, overBridge, restingOnWheels, toLocal, unset, BLAST_CHUNK_RADIUS, tileAt, groundFieldOf, HIMARS_REACH, isMiamiDistrict, MIAMI_SERVER_REACH, MIAMI_TILE_SLACK, MIAMI_ZONE_LINGER, MIAMI_ZONE_REACH, miamiDistance, TICK_DT, TICK_HZ, ZoneGroundMeshes, type MiamiBlockout, type MiamiGroundField, type PhysicsWorld, type Simulation, type ZoneCrossings } from '@game/shared';
@@ -228,6 +229,21 @@ export class MiamiZone {
   private readonly load: () => Promise<MiamiBlockout>;
   /** The process's data tables (game-server.ts makes one and passes it to every room), or none (tests, warm-up). */
   private readonly tables: MiamiTables | null;
+  private readonly roadSource: (() => Promise<RoadGraph | null>) | null;
+  private roadLoad: Promise<void> | null = null;
+  private roadNetwork: RoadNetwork | null = null;
+  /** Null while sleeping, loading or missing the table. Consumers wait and never fall back to CITY. */
+  get roads(): RoadNetwork | null { return this.roadNetwork; }
+
+  private loadRoads(): void {
+    if (!this.roadSource || this.roadLoad || this.roadNetwork) return;
+    const pending = this.roadSource().then((graph) => {
+      if (!graph || this.roadLoad !== pending) return;
+      this.roadNetwork = new RoadNetwork(graph, miamiCrossings(decodeCrossings(MIAMI_CROSSINGS_DATA)), this.groundField);
+      this.roadNetwork.hold(this.groundKeys);
+    }).catch((error: unknown) => console.error('Miami roads unavailable', error));
+    this.roadLoad = pending;
+  }
   /** The real ground's tiles, once its table has loaded (from the first wake): this zone holds those round its players. */
   private ground: MiamiGroundStore | null = null;
   private groundLoad: Promise<void> | null = null;
@@ -262,7 +278,7 @@ export class MiamiZone {
     private readonly sim: Simulation,
     /** The room's rebuild, which stands polygon buildings up and tells everyone (null: a zone with no destruction, tests). */
     private readonly rebuilds: ZoneRebuilds | null = null,
-    options: { lingerSeconds?: number; districtLingerSeconds?: number; tables?: MiamiTables | null; load?: () => Promise<MiamiBlockout>; lamps?: () => Promise<MiamiLampRecords>; trees?: () => Promise<MiamiTreeRecords>; furniture?: () => Promise<MiamiFurnitureRecords> } = {},
+    options: { lingerSeconds?: number; districtLingerSeconds?: number; tables?: MiamiTables | null; roads?: () => Promise<RoadGraph | null>; load?: () => Promise<MiamiBlockout>; lamps?: () => Promise<MiamiLampRecords>; trees?: () => Promise<MiamiTreeRecords>; furniture?: () => Promise<MiamiFurnitureRecords> } = {},
   ) {
     this.physics = sim.physics;
     this.lingerTicks = Math.round((options.lingerSeconds ?? MIAMI_ZONE_LINGER) / TICK_DT);
@@ -272,6 +288,7 @@ export class MiamiZone {
     this.tables = options.tables ?? null;
     this.load = options.load ?? loadMiamiBlockout;
     const tables = this.tables;
+    this.roadSource = options.roads ?? (tables ? () => tables.holdRoads(this) : null);
     this.lampSource = options.lamps ?? (tables ? () => tables.lamps() : null);
     this.treeSource = options.trees ?? (tables ? () => tables.trees() : null);
     this.furnitureSource = options.furniture ?? (tables ? () => tables.furniture() : null);
@@ -331,6 +348,7 @@ export class MiamiZone {
     const keys = new Set<number>();
     for (const p of points) for (const k of tilesWithin(p.x, p.z, GROUND_TILE_REACH)) keys.add(k);
     this.groundKeys = keys;
+    this.roadNetwork?.hold(keys);
     void store.want(this, keys).catch((error: unknown) => console.error('Miami ground tiles', error));
   }
 
@@ -534,6 +552,7 @@ export class MiamiZone {
     this.loadTrees();
     this.loadFurniture();
     this.awake = true;
+    this.loadRoads();
     this.wakes++;
   }
 
@@ -569,7 +588,7 @@ export class MiamiZone {
         .catch((error: unknown) => console.error('Miami bathymetry, using the estimated bank', error))
         .finally(() => { this.bedLoad = null; });
     }
-    const extra = [this.bedLoad, this.groundLoad, this.lampLoad, this.treeLoad, this.furnitureLoad].filter((p) => p !== null);
+    const extra = [this.roadLoad, this.bedLoad, this.groundLoad, this.lampLoad, this.treeLoad, this.furnitureLoad].filter((p) => p !== null);
     return extra.length ? Promise.all([this.loading, ...extra]).then(() => undefined) : this.loading;
   }
 
@@ -632,6 +651,10 @@ export class MiamiZone {
 
   private sleep(): void {
     this.lowerParkedCars();
+    this.roadLoad = null;
+    this.roadNetwork?.dispose();
+    this.roadNetwork = null;
+    this.tables?.releaseRoads(this);
     this.ground?.release(this);
     this.groundAt = '';
     this.groundKeys = new Set();

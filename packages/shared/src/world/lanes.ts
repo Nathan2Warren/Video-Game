@@ -124,6 +124,11 @@ export function makeTurn(from: Lane, to: Lane): TurnPath {
     // In this frame (+X east, +Z south) a positive cross product turns towards the driver's right.
     kind = cross > 0 ? 'right' : 'left';
   }
+  return turnCurve(to.id, kind, p0, p1, p2);
+}
+
+/** The same arc-length table for a Miami turnaround with an explicit control point. */
+export function turnCurve(to: number, kind: TurnPath['kind'], p0: [number, number], p1: [number, number], p2: [number, number]): TurnPath {
   const table = [0];
   let prev = p0;
   for (let i = 1; i <= TURN_SAMPLES; i++) {
@@ -144,7 +149,7 @@ export function makeTurn(from: Lane, to: Lane): TurnPath {
       if (cross > 1e-9) radius = Math.min(radius, Math.hypot(tx, tz) ** 3 / cross);
     }
   }
-  return { to: to.id, kind, p0, p1, p2, length: table[TURN_SAMPLES]!, radius, table };
+  return { to, kind, p0, p1, p2, length: table[TURN_SAMPLES]!, radius, table };
 }
 
 /**

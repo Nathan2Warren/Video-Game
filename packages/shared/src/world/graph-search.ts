@@ -384,13 +384,21 @@ export class Landmarks {
   readonly count: number;
   private readonly n: number;
   /** fromL[k * n + v]: distance from landmark k to v. toL[k * n + v]: from v to landmark k. */
-  private readonly fromL: Float32Array;
-  private readonly toL: Float32Array;
+  readonly fromL: Float32Array;
+  readonly toL: Float32Array;
 
   /** `picks` are the landmark nodes (see rimNodes). */
-  constructor(g: Csr, picks: readonly number[]) {
-    const n = g.start.length - 1;
+  constructor(g: Csr | { nodes: number; from: Float32Array; to: Float32Array }, picks: readonly number[]) {
+    const n = 'nodes' in g ? g.nodes : g.start.length - 1;
     this.n = n;
+    if ('nodes' in g) {
+      const baked = g;
+      if (!n || baked.from.length % n || baked.from.length !== baked.to.length) throw new Error('Invalid baked landmarks');
+      this.count = baked.from.length / n;
+      this.fromL = baked.from;
+      this.toL = baked.to;
+      return;
+    }
     this.count = picks.length;
     this.fromL = new Float32Array(n * picks.length);
     this.toL = new Float32Array(n * picks.length);

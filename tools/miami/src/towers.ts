@@ -24,6 +24,7 @@ import { MIAMI_BLOCKOUT_DATA } from '../../../packages/shared/src/world/miami/bl
 import { tileOf } from '../../../packages/shared/src/world/miami/grid.ts';
 import { groundOriginTile } from '../../../packages/shared/src/world/miami/ground-pack.ts';
 import { MIAMI_HERO_IDS, WALDORF_ID } from '../../../packages/shared/src/world/miami/heroes.ts';
+import { segDistance } from '../../../packages/shared/src/world/miami/street-lights.ts';
 import {
   ADJOIN_GAP_M,
   ADJOIN_GARAGE_M,
@@ -81,7 +82,7 @@ import {
   type TowerUseName,
   type UpperLook,
 } from '../../../packages/shared/src/world/miami/tower-record.ts';
-import { loadBuildings, loadLandmarks, loadPodiumRoofs, MIAMI_DATA_DIR, type MiamiBuilding, type MiamiBuildingPart, type MiamiLandmarkRecord, type Pt } from './data.ts';
+import { loadBuildings, loadLandmarks, loadPodiumRoofs, MIAMI_DATA_DIR, readLocal, readPlaced, type MiamiBuilding, type MiamiBuildingPart, type MiamiLandmarkRecord, type Pt } from './data.ts';
 
 export const TOWERS_DIR = join(MIAMI_DATA_DIR, 'towers');
 /** The table's source: committed, packet-local, built into the `miami/<district>-towers` data tables by `pnpm assets`. */
@@ -334,13 +335,35 @@ export function towerEntries(inp: TowerInputs = loadTowerInputs()): TowerEntry[]
     return t;
   };
 
+  // A tower's entrance ranks the original street class, not the number of
+  // lanes or parking bays beside a particular face. Match the drawn strips
+  // back to the MI0 corridors within their decimetre quantisation tolerance.
+  const corridors = new Grid<Street>();
+  const source = readPlaced<{ items: { points: Pt[]; widthM: number; id: string }[] }>('streets.json');
+  const { widths } = readLocal<{ widths: Record<string, unknown> }>('road-graph.json');
+  for (const r of source.items) {
+    if (!widths[r.id]) continue;
+    for (let i = 1; i < r.points.length; i++) {
+      const [ax, az] = r.points[i - 1]!, [bx, bz] = r.points[i]!;
+      corridors.add(ax, az, bx, bz, { ax, az, bx, bz, w: r.widthM });
+    }
+  }
+  function corridor(s: Street): number {
+    const x = (s.ax + s.bx) / 2, z = (s.az + s.bz) / 2;
+    let best = 0.15, width = s.w;
+    for (const r of corridors.near(x, z, best)) {
+      const dist = segDistance(x, z, r.ax, r.az, r.bx, r.bz);
+      if (dist < best) { best = dist; width = r.w; }
+    }
+    return width;
+  }
   // Streets (the blockout's asphalt) and every building's ground outline, by 64 m cell.
   const streets = new Grid<Street>();
   for (let s = 0; s < d.streetKind.length; s++) {
     if (d.streetKind[s] !== 0) continue;
     for (let p = d.streetStart[s]!; p + 1 < d.streetStart[s + 1]!; p++) {
       const st = { ax: d.streetXz[p * 2]!, az: d.streetXz[p * 2 + 1]!, bx: d.streetXz[p * 2 + 2]!, bz: d.streetXz[p * 2 + 3]!, w: d.streetWidth[s]! };
-      streets.add(st.ax, st.az, st.bx, st.bz, st);
+      streets.add(st.ax, st.az, st.bx, st.bz, { ...st, w: corridor(st) });
     }
   }
   const grounds = new Grid<{ b: number; ring: Pt[] }>();

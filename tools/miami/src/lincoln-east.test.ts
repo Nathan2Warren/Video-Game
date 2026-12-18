@@ -148,7 +148,7 @@ describe('Lincoln Road from Meridian to Collins (#1438)', () => {
       const p = miamiToWorld(x, z);
       return tileAt(p.x, p.z);
     };
-    expect(trunks.filter(([x, z], i) => x !== oldTrees[i]![0] || z !== oldTrees[i]![1])).toHaveLength(19);
+    expect(trunks.filter(([x, z], i) => x !== oldTrees[i]![0] || z !== oldTrees[i]![1])).toHaveLength(20);
     expect(poles.filter(([x, z], i) => x !== oldPoles[i]![0] || z !== oldPoles[i]![1])).toHaveLength(28);
     expect(mall.lamps).toHaveLength(8);
     expect(trunks.map(tile)).toEqual(oldTrees.map(tile));

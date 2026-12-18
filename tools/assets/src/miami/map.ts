@@ -13,6 +13,7 @@ import type { MiamiTableSpec } from './registry';
 type Point = [number, number];
 type Ring = Point[];
 interface Road {
+  id: string;
   class: string;
   widthM: number;
   bridge?: boolean;
@@ -61,11 +62,16 @@ function polygon(rows: Row[], kind: string, outline: Ring, holes: Ring[] = []): 
   if (ring(outline, false)) for (const inner of holes) ring(inner, true);
 }
 
-/** Some Overture segments include both a street and a bridge. Cut only at the ends of the deck intervals. */
-function road(rows: Row[], r: Road): void {
-  const add = (path: Ring, bridge: boolean) => rows.push({ kind: r.class, width: r.widthM, bridge: bridge ? 'yes' : 'no', path });
-  if (!r.bridgeAt?.length) {
-    add(r.points, !!r.bridge);
+/** Some Overture segments include both a street and a bridge. Cut at the deck boundaries and changes in MI12 carriageway width. */
+function road(rows: Row[], r: Road, widths: [number, number, number][]): void {
+  const add = (path: Ring, bridge: boolean, t: number) => {
+    // Only tunnel scenery lacks MI12 ribbons.
+    const width = widths.find(([a, b]) => a <= t && t < b)?.[2] ?? r.widthM;
+    rows.push({ kind: r.class, width, bridge: bridge ? 'yes' : 'no', path });
+  };
+  const fractions = [...new Set([0, 1, ...(r.bridgeAt ?? []).flat(), ...widths.flatMap(([a, b]) => [a, b])])].sort((a, b) => a - b);
+  if (fractions.length === 2) {
+    add(r.points, !!r.bridge, 0.5);
     return;
   }
   const lengths = [0];
@@ -75,7 +81,6 @@ function road(rows: Row[], r: Road): void {
     lengths.push(lengths[i - 1]! + Math.hypot(x - px, z - pz));
   }
   const total = lengths.at(-1)!;
-  const fractions = [...new Set([0, 1, ...r.bridgeAt.flat()])].sort((a, b) => a - b);
   const at = (s: number): Point => {
     const i = lengths.findIndex((d) => d >= s);
     if (i === 0 || s === lengths[i]) return r.points[i]!;
@@ -89,7 +94,7 @@ function road(rows: Row[], r: Road): void {
     const b = fractions[i]!;
     const middle = (a + b) / 2;
     const inside = r.points.filter((_, j) => lengths[j]! > total * a && lengths[j]! < total * b);
-    add([at(total * a), ...inside, at(total * b)], r.bridgeAt.some(([lo, hi]) => lo <= middle && middle <= hi));
+    add([at(total * a), ...inside, at(total * b)], r.bridgeAt?.some(([lo, hi]) => lo <= middle && middle <= hi) ?? !!r.bridge, middle);
   }
 }
 
@@ -159,7 +164,7 @@ function minimapRows(rows: Row[], tiles: [number, number][], downtown: boolean):
 /** Map-only data. This is independent of physics residency and intentionally includes the backdrop. */
 export const MIAMI_MAP_TABLE: MiamiTableSpec = {
   id: 'miami/map',
-  sources: ['assets/miami/streets.json', 'assets/miami/landuse.json', 'assets/miami/buildings.json', 'assets/miami/shoreline.json'],
+  sources: ['assets/miami/streets.json', 'assets/miami/landuse.json', 'assets/miami/buildings.json', 'assets/miami/shoreline.json', 'assets/miami/road-graph.json'],
   schemaVersion: 2,
   shipped: ['columns', 'enums'],
   build(repo) {
@@ -170,7 +175,8 @@ export const MIAMI_MAP_TABLE: MiamiTableSpec = {
       return data.items;
     };
     const rows: Row[] = [];
-    for (const r of items<Road>(0)) if (MIAMI_MAP_ROADS.some((c) => r.class === c)) road(rows, r);
+    const { widths } = JSON.parse(files[4]!.toString('utf8')) as { widths: Record<string, [number, number, number][]> };
+    for (const r of items<Road>(0)) if (MIAMI_MAP_ROADS.some((c) => r.class === c)) road(rows, r, widths[r.id] ?? []);
     for (const u of items<Use>(1)) {
       // Downtown's mapped public plazas (#1468), holes intact for the lawn islands.
       if (u.class === 'pedestrian' && !['r10091151', 'w730272243', 'w730272244'].includes(u.osm)) continue;

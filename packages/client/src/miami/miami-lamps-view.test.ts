@@ -17,7 +17,7 @@ const records = lampRecordsOf(
   }),
 );
 const field = shippedGround(join(repo, 'assets/miami/ground'));
-const tenth = miamiToWorld(131.48, -658.89);
+const tenth = miamiToWorld(132.01, -659.8);
 
 /** Include the indexed pools and far heads in the same budget as the posts. */
 function visibleTriangles(view: MiamiLampsView): number {

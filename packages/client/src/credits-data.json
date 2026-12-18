@@ -3413,6 +3413,9 @@
      "license": "ODbL 1.0",
      "url": "https://www.openstreetmap.org/copyright",
      "files": [
+      "street-tags.json",
+      "road-graph.json",
+      "road-graph.bin",
       "kasaya.json",
       "museum-park.json",
       "olympia.json",
@@ -3449,11 +3452,24 @@
      ]
     },
     {
+     "title": "Florida extract 2026-12-16 (Miami road lanes, access, junction nodes and turn restrictions)",
+     "author": "© OpenStreetMap contributors via Geofabrik",
+     "license": "ODbL 1.0",
+     "url": "https://download.geofabrik.de/north-america/us/florida.html",
+     "files": [
+      "street-tags.json",
+      "road-graph.json",
+      "road-graph.bin"
+     ]
+    },
+    {
      "title": "2021 Miami-Dade ITD Lidar (building heights, ground levels, seawall crests, bridge decks, and island footprints traced where OpenStreetMap has none)",
      "author": "NOAA Office for Coastal Management (dataset 10338, InPort 76028)",
      "license": "CC0 1.0",
      "url": "https://www.fisheries.noaa.gov/inport/item/76028",
      "files": [
+      "road-graph.json",
+      "road-graph.bin",
       "kasaya.json",
       "museum-park.json",
       "olympia.json",
@@ -3677,6 +3693,8 @@
      "license": "Public domain",
      "url": "https://www.fhwa.dot.gov/bridge/nbi.cfm",
      "files": [
+      "road-graph.json",
+      "road-graph.bin",
       "crossings.json",
       "water/bridges.json"
      ]

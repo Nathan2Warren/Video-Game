@@ -24,7 +24,7 @@ import type { MiamiStreetFurnitureTable } from '../../../packages/shared/src/wor
 import { miamiToLocal, miamiToWorld } from '../../../packages/shared/src/world/miami/frame';
 import { MIAMI_LANDS } from '../../../packages/shared/src/world/miami/lands';
 import { MIAMI_FURNITURE_KINDS, miamiFurniturePoses, type MiamiFurnitureLayout, type MiamiFurnitureStreet } from '../../../packages/shared/src/world/miami/street-furniture';
-import { MIAMI_DATA_DIR, MIAMI_DATA_FRAME, readLocal, readPlaced } from './data';
+import { MIAMI_DATA_DIR, MIAMI_DATA_FRAME, readLocal, kerbStreets } from './data';
 import { deckClear } from './decks';
 
 export const STREET_FURNITURE_POSES_FILE = join(MIAMI_DATA_DIR, 'street-furniture-poses.json');
@@ -57,7 +57,7 @@ const r3 = (v: number): number => Math.round(v * 1000) / 1000;
 export function furnitureInputs(): { streets: MiamiFurnitureStreet[]; furniture: MiamiStreetFurnitureTable; blockout: MiamiBlockout; keepClear: { x: number; z: number }[]; keepSources: string[] } {
   // streets.json is packet-local: placed in the world through the frame (#1644); the furniture table's points stay
   // packet-local (the placement places them with miamiToWorld).
-  const streets = readPlaced<{ items: MiamiFurnitureStreet[] }>('streets.json').items;
+  const streets = kerbStreets<MiamiFurnitureStreet>();
   const furniture = readLocal<MiamiStreetFurnitureTable>('street-furniture.json');
   const keepClear: { x: number; z: number }[] = [];
   const keepSources: string[] = [];
@@ -93,7 +93,7 @@ export function computeStreetFurniture(): StreetFurniturePosesDoc {
     meta: {
       generator: 'tools/miami/src/street-furniture.ts (packages/shared/src/world/miami/street-furniture.ts miamiFurniturePoses)',
       frame: MIAMI_DATA_FRAME,
-      sources: ['assets/miami/streets.json', 'assets/miami/street-furniture.json', 'packages/shared/src/world/miami/blockout-data.ts', 'packages/shared/src/world/miami/coast-data.ts', 'packages/shared/src/world/miami/crossings-data.ts (decks and ramps kept clear)', ...keepSources],
+      sources: ['assets/miami/streets.json', 'assets/miami/road-graph.json', 'assets/miami/street-furniture.json', 'packages/shared/src/world/miami/blockout-data.ts', 'packages/shared/src/world/miami/coast-data.ts', 'packages/shared/src/world/miami/crossings-data.ts (decks and ramps kept clear)', ...keepSources],
       note: 'Packet-local metres (world = local + MIAMI_ORIGIN). Placement by rule (#1442): the 114 mapped OpenStreetMap bus stops and shelters at their places, benches, bins, newspaper boxes, bike racks, pay stations, meters and hydrants by class defaults. Estimates: docs/miami/approximations.md, Small street furniture.',
       columns: ['x', 'z', 'yaw', 'kind', 'variant', 'mapped'],
       kinds: [...MIAMI_FURNITURE_KINDS],

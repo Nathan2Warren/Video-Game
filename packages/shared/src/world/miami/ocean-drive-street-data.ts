@@ -21,5 +21,5 @@ export const OCEAN_DRIVE_STREET_INPUT: OceanDriveStreetInput = {
     {name: '5th Street', x: -26.43, z: -3.82, dx: 0.998, dz: 0.07, width: 5, approach: 'all', mouth: null, across: null},
   ],
   twoWay: [[230.05, -1335.76], [226.83, -1439.47]],
-  twoWayWidth: 7.4,
+  twoWayWidth: 6.6,
 };

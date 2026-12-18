@@ -30,8 +30,8 @@ describe('Brickell Avenue from the bridge to SE 14th Street', () => {
     expect(painted(-5898.61, 989)).toBe(true); // south edge
     expect(painted(-5890.89, 991.65)).toBe(false);
     expect(painted(-5882.02, 994.68)).toBe(true);
-    expect(painted(-5923.34, 1089.18)).toBe(true); // lane dashes past the two obstructions
-    expect(painted(-5905.49, 1082.78)).toBe(true);
+    expect(painted(-5921.73, 1089.55)).toBe(true); // lane dashes past the two obstructions
+    expect(painted(-5903.89, 1083.16)).toBe(true);
     expect(painted(-5942.12, 1179.69)).toBe(true); // SE 10th north
     expect(painted(-5935.33, 1181.3)).toBe(false);
     expect(painted(-5927.38, 1183.18)).toBe(true);
@@ -39,7 +39,7 @@ describe('Brickell Avenue from the bridge to SE 14th Street', () => {
     expect(painted(-5932.72, 1205.68)).toBe(true); // south
     expect(painted(-5973.86, 1310.79)).toBe(true); // SE 11th
     expect(painted(-5974.38, 1414.1)).toBe(true); // SE 12th, only on the east
-    expect(painted(-5991.1, 1409.74)).toBe(true); // west yellow line continues
+    expect(painted(-5993.15, 1411.32)).toBe(true); // west yellow line continues
     expect(painted(-5985.16, 1461.7)).toBe(true); // slip lane
     expect(painted(-5987.94, 1474.36)).toBe(true); // SE 12th Terrace
     expect(painted(-6022.54, 1477.9)).toBe(true); // SE 13th west

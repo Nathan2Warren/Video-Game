@@ -191,6 +191,7 @@ describe('South Beach surface streets (#1220)', () => {
       if (!byStart.has(x)) byStart.set(x, []);
       byStart.get(x)!.push(i);
     }
+    const { widths } = readLocal<{ widths: Record<string, [number, number, number][]> }>('road-graph.json');
     const malls = items.filter(r => ['w425093890', 'w45126145', 'w1017291502'].includes(r.osm));
     expect(malls.map(r => r.class).sort()).toEqual(['footway', 'footway', 'pedestrian']);
     expect(items.filter(r => inArea(r) && r.class === 'footway')).toHaveLength(1144);
@@ -219,28 +220,33 @@ describe('South Beach surface streets (#1220)', () => {
         const from = start;
         start = hi;
         if ((lo - from) * length < 1) continue;
-        const first = at(from), last = at(lo);
-        const nearby = [-1, 0, 1].flatMap(dx => byStart.get(Math.floor(first[0]) + dx) ?? []);
-        const match = nearby.find((i) => {
-          if (streetKind[i] !== Number(paved) || Math.abs(streetWidth[i]! - r.widthM) > 0.051) return false;
-          const a = streetStart[i]!, b = streetStart[i + 1]! - 1;
-          const near = (j: number, p: Pt) => Math.hypot(xz[2 * j]! - p[0], xz[2 * j + 1]! - p[1]) < 0.08;
-          if (!near(a, first) || !near(b, last)) return false;
-          for (let j = a; j <= b; j++) {
-            if (!r.points.some((p, k) => k && segDistance(xz[2 * j]!, xz[2 * j + 1]!, ...r.points[k - 1]!, ...p) < 0.08)) return false;
+        const bands = paved ? [[0, 1, r.widthM] as [number, number, number]] : widths[r.id]!;
+        for (const [a0, b0, widthM] of bands) {
+          const begin = Math.max(from, a0), end = Math.min(lo, b0);
+          if ((end - begin) * length < 1) continue;
+          const first = at(begin), last = at(end);
+          const nearby = [-1, 0, 1].flatMap(dx => byStart.get(Math.floor(first[0]) + dx) ?? []);
+          const match = nearby.find((i) => {
+            if (streetKind[i] !== Number(paved) || Math.abs(streetWidth[i]! - widthM) > 0.051) return false;
+            const a = streetStart[i]!, b = streetStart[i + 1]! - 1;
+            const near = (j: number, p: Pt) => Math.hypot(xz[2 * j]! - p[0], xz[2 * j + 1]! - p[1]) < 0.08;
+            if (!near(a, first) || !near(b, last)) return false;
+            for (let j = a; j <= b; j++) {
+              if (!r.points.some((p, k) => k && segDistance(xz[2 * j]!, xz[2 * j + 1]!, ...r.points[k - 1]!, ...p) < 0.08)) return false;
+            }
+            if (begin === 0 && end === 1) return r.points.length === b - a + 1 && r.points.every((p, k) => near(a + k, p));
+            return true;
+          });
+          expect(match, r.osm).toBeDefined();
+          const walk = sidewalk[match!]!;
+          if (paved) continue;
+          if (OCEAN_DRIVE_BLOCKS.some(b => b.streetId === r.id)) {
+            expect(walk & 128, r.osm).toBe(128);
+          } else {
+            const section = r.name === 'Ocean Drive' ? null : furniture.sections.find(s => s.streetIds.includes(r.id));
+            const range = section?.sidewalkWidthM ?? furniture.classDefaults[r.class]!.sidewalkWidthM;
+            expect(Math.abs(walk - (range ? (range[0] + range[1]) * 5 : 0)), r.osm).toBeLessThanOrEqual(0.50001);
           }
-          if (!r.bridge && !r.tunnel) return r.points.length === b - a + 1 && r.points.every((p, k) => near(a + k, p));
-          return true;
-        });
-        expect(match, r.osm).toBeDefined();
-        const walk = sidewalk[match!]!;
-        if (paved) continue;
-        if (OCEAN_DRIVE_BLOCKS.some(b => b.streetId === r.id)) {
-          expect(walk & 128, r.osm).toBe(128);
-        } else {
-          const section = r.name === 'Ocean Drive' ? null : furniture.sections.find(s => s.streetIds.includes(r.id));
-          const range = section?.sidewalkWidthM ?? furniture.classDefaults[r.class]!.sidewalkWidthM;
-          expect(Math.abs(walk - (range ? (range[0] + range[1]) * 5 : 0)), r.osm).toBeLessThanOrEqual(0.50001);
         }
       }
     }

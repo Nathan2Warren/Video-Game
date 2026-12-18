@@ -11,7 +11,7 @@ const yellow = new THREE.Color(0xe8b02a);
 /** SE 5th to SE 14th. Each row is a mapped footway's intersection with one road
  * centreline, the direction along the footway and the number of 60 cm bars.
  * Split divided roads at the median. See docs/miami/approximations.md. */
-const crossings: readonly [Point, Point, number][] = [
+const crossings: readonly [Point, Point, number, number?][] = [
   // SE 5th, east and west, then across the avenue on the south side.
   [[-5817.23, 725.32], [-4.12, 17.84], 5],
   [[-5848.14, 721.89], [-3.81, 16.37], 5],
@@ -31,37 +31,37 @@ const crossings: readonly [Point, Point, number][] = [
   [[-5870.98, 978.42], [-5.65, 25.63], 3],
   [[-5872.38, 984.78], [-5.65, 25.63], 3],
   // South edge of SE 8th (w856861638). The scramble inside it is below.
-  [[-5899.18, 988.81], [29.87, 10.22], 8],
-  [[-5882.59, 994.49], [29.87, 10.22], 8],
+  [[-5899.18, 988.81], [29.87, 10.22], 4],
+  [[-5882.59, 994.49], [29.87, 10.22], 4],
   // SE 10th: north, west, south. The eastern approach is a service drive.
-  [[-5942.7, 1179.55], [28.33, 6.72], 8],
-  [[-5927.96, 1183.04], [28.33, 6.72], 8],
-  [[-5952.44, 1192.41], [-2.49, 13], 6],
-  [[-5947.87, 1201.76], [25.09, 6.48], 8],
-  [[-5933.3, 1205.53], [25.09, 6.48], 8],
+  [[-5942.7, 1179.55], [28.33, 6.72], 4],
+  [[-5927.96, 1183.04], [28.33, 6.72], 4],
+  [[-5952.44, 1192.41], [-2.49, 13], 4],
+  [[-5947.87, 1201.76], [25.09, 6.48], 4],
+  [[-5933.3, 1205.53], [25.09, 6.48], 4],
   // SE 11th: across the avenue on the north, then the narrow east leg.
-  [[-5973.28, 1310.93], [-27.22, -6.36], 8],
-  [[-5958.53, 1314.37], [-27.22, -6.36], 8],
-  [[-5956.03, 1334.64], [4.58, -22.47], 3],
+  [[-5973.28, 1310.93], [-27.22, -6.36], 4],
+  [[-5958.53, 1314.37], [-27.22, -6.36], 4],
+  [[-5956.03, 1334.64], [4.58, -22.47], 3, 0.85],
   // SE 12th meets only the northbound lanes.
-  [[-5974.26, 1413.51], [-3.08, 15.1], 6],
+  [[-5974.26, 1413.51], [-3.08, 15.1], 4],
   // SE 12th Terrace / SE 13th: w1033353207 bends at the median.
-  [[-6006.08, 1454.91], [-18.49, -4.26], 8],
-  [[-5992.14, 1460.52], [-6.2, -6.41], 8],
-  [[-5985.16, 1461.7], [-1.75, 9.6], 3], // slip lane
+  [[-6006.08, 1454.91], [-18.49, -4.26], 4],
+  [[-5992.14, 1460.52], [-6.2, -6.41], 4],
+  [[-5985.13, 1461.52], [-1.75, 9.6], 3, 0.75], // slip lane
   [[-5987.94, 1474.36], [-3.34, 12.77], 5],
   [[-6022.35, 1477.33], [-6.94, 20.43], 8],
-  [[-6014.04, 1490.25], [27.05, 1.45], 8],
-  [[-5999.12, 1491.05], [27.05, 1.45], 8],
+  [[-6014.04, 1490.25], [27.05, 1.45], 4],
+  [[-5999.12, 1491.05], [27.05, 1.45], 4],
   // The east leg of SE 13th is a separate junction farther south.
-  [[-6004.58, 1540.24], [-3.09, 13.17], 6],
+  [[-6004.58, 1540.24], [-3.09, 13.17], 4],
   // SE 14th: north, west, east, south.
-  [[-6042.06, 1613.53], [-26.57, 2.26], 8],
-  [[-6026.62, 1612.22], [-26.57, 2.26], 8],
-  [[-6049.9, 1620.05], [-2.47, 11.37], 6],
+  [[-6042.06, 1613.53], [-26.57, 2.26], 4],
+  [[-6026.62, 1612.22], [-26.57, 2.26], 4],
+  [[-6049.9, 1620.05], [-2.47, 11.37], 4],
   [[-6021.45, 1622.66], [8.51, -17.09], 5],
-  [[-6045.07, 1626.57], [25.87, 4.76], 8],
-  [[-6030.53, 1629.24], [25.87, 4.76], 8],
+  [[-6045.07, 1626.57], [25.87, 4.76], 4],
+  [[-6030.53, 1629.24], [25.87, 4.76], 4],
 ];
 
 /** A single district mesh. Cut every stripe on the same terrain planes as the asphalt. */
@@ -85,9 +85,9 @@ export function brickellAvenuePaint(field: MiamiGroundField | null, trees?: Pick
     });
   }
 
-  for (const [centre, direction, bars] of crossings) {
+  for (const [centre, direction, bars, pitch = 1.2] of crossings) {
     for (let i = 0; i < bars; i++) {
-      const s = (i - (bars - 1) / 2) * 1.2;
+      const s = (i - (bars - 1) / 2) * pitch;
       strip(centre, direction, s - 0.3, s + 0.3, 0, 3, white);
     }
   }
@@ -97,22 +97,23 @@ export function brickellAvenuePaint(field: MiamiGroundField | null, trees?: Pick
   const centre: Point = [-5889.03, 977.93];
   for (const dir of [[-27.48, -33.02], [37.2, -14.93]] as const) {
     for (const side of [-1, 1]) {
-      strip(centre, dir, -13.8, 13.8, side * 1.25, 0.3, white);
-      for (let i = 1; i <= 8; i++) {
+      strip(centre, dir, -12.2, 12.2, side * 1.25, 0.3, white);
+      for (let i = 1; i <= 7; i++) {
         const s = side * i * 1.7;
-        strip(centre, dir, s - 0.2, s + 0.2, 0, 2.2, white);
+        strip(centre, dir, s - 0.2, s + 0.2, 0, 1.6, white);
       }
     }
   }
 
   // Both centrelines run south here. Leave each intersection and crosswalk
-  // clear. The two 9.9 m ribbons fit three 3.3 m lanes each.
+  // clear. The through section drops from three lanes to two at SE 8th.
   function lanes(a: Point, b: Point, near: number, far: number, median: 1 | -1) {
     const dir: Point = [b[0] - a[0], b[1] - a[1]];
     const end = Math.hypot(...dir) - far;
-    strip(a, dir, near, end, median * 4.6, 0.15, yellow);
+    const two = a[1] >= 975;
+    strip(a, dir, near, end, median * (two ? 2.95 : 4.6), 0.15, yellow);
     for (let s = near + 2; s + 3 <= end; s += 12) {
-      for (const u of [-1.65, 1.65]) strip(a, dir, s, s + 3, u, 0.15, white);
+      for (const u of two ? [0] : [-1.65, 1.65]) strip(a, dir, s, s + 3, u, 0.15, white);
     }
   }
   // w86302448 northbound, w132683100 and w86302373 southbound.
@@ -154,34 +155,34 @@ export function brickellAvenuePaint(field: MiamiGroundField | null, trees?: Pick
     const dir: Point = [dx, dz];
     for (const [start, stop] of spans) {
       const end = Math.min(stop, length);
-      strip(a, dir, start, end, side * 5.17, 0.26, kerb);
-      strip(a, dir, start, end, side * 5.36, 0.12, joint);
+      strip(a, dir, start, end, side * 3.52, 0.26, kerb);
+      strip(a, dir, start, end, side * 3.71, 0.12, joint);
       // The pinch at 801 has no room for a second band.
       if (side === -1 && a[1] + start < 1068) continue;
-      strip(a, dir, start, end, side * 6.42, 0.14, border);
+      strip(a, dir, start, end, side * 4.77, 0.14, border);
     }
     // Use the streamed trunk centres, including the seeded gaps at stops.
     if (!trees) return;
     for (let i = 0; i < trees.count; i++) {
       const x = trees.x[i]! - origin.x, z = trees.z[i]! - origin.z;
       const setback = side * (z * dx - x * dz) / length;
-      if (setback < 5.68 || setback > 6.1) continue;
+      if (setback < 4.03 || setback > 4.45) continue;
       const t = (x * dx + z * dz) / length;
       if (!spans.some(([start, end]) => t >= start + 1.25 && t <= end - 1.25)) continue;
-      strip(a, dir, t - 1.1, t + 1.1, side * 5.88, 0.9, planting);
-      for (const u of [-1.17, 1.17]) strip(a, dir, t + u - 0.06, t + u + 0.06, side * 5.88, 0.9, border);
+      strip(a, dir, t - 1.1, t + 1.1, side * 4.23, 0.9, planting);
+      for (const u of [-1.17, 1.17]) strip(a, dir, t + u - 0.06, t + u + 0.06, side * 4.23, 0.9, border);
     }
   }
   // Packet-local Overture bends in southbound order. The west side of
   // SE 12th and the east side of SE 13th do not share an intersection.
   verge([-5896.52, 975.43], [-5904.6, 1016.02], 1, [[19, 42]]);
   verge([-5904.6, 1016.02], [-5945.95, 1193.5], 1, [[0, 36], [43, 126], [134, 163]]);
-  verge([-5883.38, 998.1], [-5931.06, 1195.88], -1, [[2, 74], [74, 180]]);
+  verge([-5883.38, 998.1], [-5931.06, 1195.88], -1, [[2, 74], [74, 177]]);
   verge([-5945.95, 1193.5], [-5976.17, 1323.35], 1, [[12, 56], [62, 73], [81, 91], [101, 115]]);
   verge([-5931.06, 1195.88], [-5962.36, 1330.87], -1, [[14, 49], [56, 84], [115, 121]]);
   verge([-5976.17, 1323.35], [-5982.95, 1354.75], 1, [[5, 26]]);
   verge([-5982.95, 1354.75], [-5991.38, 1390.19], 1, [[3, 32]]);
-  verge([-5991.38, 1390.19], [-6011, 1476.58], 1, [[4, 12], [18, 60]]);
+  verge([-5991.38, 1390.19], [-6011, 1476.58], 1, [[18, 60]]);
   verge([-5962.36, 1330.87], [-5980.98, 1411.96], -1, [[8, 72]]);
   verge([-5980.98, 1411.96], [-5990.93, 1455.29], -1, [[15, 41]]);
   verge([-6011, 1476.58], [-6021.05, 1521.85], 1, [[20, 41]]);

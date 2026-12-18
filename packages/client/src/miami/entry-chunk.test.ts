@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vitest';
  */
 const SRC = resolve(__dirname, '..');
 const SHARED = resolve(SRC, '../../shared/src');
-const FORBIDDEN = [/\/miami\/(blockout|coast)-data\.ts$/, /miami\/miami-(core|south-beach|brickell-downtown|islands|crossings|view|blockout-view|far|ground|poly-view|poly-mesh)\.ts$/, /\/miami\/coast\.ts$/, /miami\/district[^/]*\.ts$/, /deco-kit/, /facade[^/]*\.json$/, /\/miami\/[^/]*-data\.ts$/, /\/miami\/poly-(source|fracture)\.ts$/, /\/miami\/(towers-entry|tower-record|tower-table)\.ts$/, /miami\/(podium-(view|kit)|shaft-(view|kit)|tower-source)\.ts$/, /\/miami\/kit-map\.ts$/];
+const FORBIDDEN = [/\/miami\/road-(graph|network|overlay)\.ts$/, /\/miami\/(blockout|coast)-data\.ts$/, /miami\/miami-(core|south-beach|brickell-downtown|islands|crossings|view|blockout-view|far|ground|poly-view|poly-mesh)\.ts$/, /\/miami\/coast\.ts$/, /miami\/district[^/]*\.ts$/, /deco-kit/, /facade[^/]*\.json$/, /\/miami\/[^/]*-data\.ts$/, /\/miami\/poly-(source|fracture)\.ts$/, /\/miami\/(towers-entry|tower-record|tower-table)\.ts$/, /miami\/(podium-(view|kit)|shaft-(view|kit)|tower-source)\.ts$/, /\/miami\/kit-map\.ts$/];
 const STATIC_IMPORT = /(?:^|\n)\s*(?:import|export)\s+(?!type\b)(?:[^'"\n;]*?\sfrom\s*)?['"]([^'"]+)['"]/g;
 
 function resolveSpec(spec: string, from: string): string | null {
@@ -21,6 +21,7 @@ function resolveSpec(spec: string, from: string): string | null {
   // The polygon fracture (F6 #1574): 44 KB with poly-fracture.ts, fetched beside the blockout, never eagerly.
   if (spec === '@game/shared/miami-poly') return join(SHARED, 'world/miami/poly-source.ts');
   // The tower kit's records and its generated table (MI8 #1422): about 175 KB, fetched with the lazy Miami chunk.
+  if (spec === '@game/shared/miami-roads') return join(SHARED, 'world/miami/road-network.ts');
   if (spec === '@game/shared/miami-towers') return join(SHARED, 'world/miami/towers-entry.ts');
   if (!spec.startsWith('.')) return null;
   const base = resolve(dirname(from), spec);

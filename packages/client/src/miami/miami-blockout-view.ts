@@ -7,6 +7,7 @@ import { olympiaView } from './olympia-view';
 import { dupontView } from './dupont-view';
 import { blockoutTileBoxes, MIAMI_SITE_BUILDINGS } from '@game/shared/miami-blockout-physics';
 import { groundPieces } from '@game/shared/miami-ground';
+import { segDistance } from '@game/shared/miami-tables';
 import { blockoutTiles, MASSING_FOOT, prismCap, prismRings } from '@game/shared/miami-blockout-code';
 import { BRICKELL_AREA, boxDistance2, groundFieldTouches, isMiamiHero, miamiBaseY, miamiGroundY, MIAMI_GROUND_FIELD, MIAMI_TILE_SLACK, squareIndex, tileKey, TileResidency, type MiamiBlockout, type MiamiGroundField, type TileBox } from '@game/shared';
 import { freedomTower, FREEDOM_TOWER_ID, type FreedomTowerFrame } from './freedom-tower';
@@ -140,7 +141,7 @@ interface Unit {
 const FLAT_KEY = 2 ** 33;
 
 type PlanPoint = readonly [number, number];
-type Lane = { s: number; depths?: number[]; beachPath?: boolean; a: PlanPoint; b: PlanPoint; c: PlanPoint; d: PlanPoint; west: number; east: number; north: number; south: number };
+type Lane = { s: number; depths?: number[]; footway?: boolean; a: PlanPoint; b: PlanPoint; c: PlanPoint; d: PlanPoint; west: number; east: number; north: number; south: number };
 
 /** Leave junctions, driveways and mapped footway landings flush. Clip a
  * kerb line against the four sides of each nearby ribbon in plan. */
@@ -152,7 +153,7 @@ function kerbGaps(a: PlanPoint, b: PlanPoint, owner: number, lanes: Lane[], apro
     if (lane.s === owner || lane.east < west || lane.west > east || lane.south < north || lane.north > south) continue;
     // A sidewalk following the kerb (especially the park-side walk)
     // should not erase it. Keep gaps at paths approaching across it.
-    if (lane.beachPath) {
+    if (lane.footway) {
       const dx = lane.d[0] - lane.a[0], dz = lane.d[1] - lane.a[1];
       const ux = b[0] - a[0], uz = b[1] - a[1];
       if (Math.abs(dx * uz - dz * ux) < 0.2 * Math.hypot(dx, dz) * Math.hypot(ux, uz)) continue;
@@ -812,14 +813,21 @@ export class MiamiBlockoutView {
         runs[kind]!.set(p, [start, out.idx.length - start]);
         continue;
       }
-      for (let j = 0; j + 1 < rows.length; j++) {
+      // Recover the triangles spent on lane-width boundaries in the flat
+      // fallback. Skip at most one row where both edges stay within 3 cm.
+      // Keep all endpoints and all terrain-conforming ribbons above.
+      for (let j = 0; j + 1 < rows.length;) {
+        let next = j + 1;
+        if (j + 2 < rows.length && rows[next]!.every(([x, z], k) =>
+          segDistance(x, z, ...rows[j]![k]!, ...rows[j + 2]![k]!) < 0.03)) next++;
         const v0 = out.vertices;
-        for (const [x, z] of [rows[j]![0], rows[j]![1], rows[j + 1]![1], rows[j + 1]![0]]) {
+        for (const [x, z] of [rows[j]![0], rows[j]![1], rows[next]![1], rows[next]![0]]) {
           out.pos.push(x, y, z);
           out.uv.push(x, -z);
           out.nrm.push(0, 1, 0);
         }
         upFacing(out, v0);
+        j = next;
       }
     }
     const entries = [];
@@ -946,7 +954,7 @@ export class MiamiBlockoutView {
               lanes.push({ ...strip, s, west: west - 5, east: east + 5, north: north - 5, south: south + 5 });
             }
           } else if (verges) lanes.push({ s, a: q0, b: q1, c: q2, d: q3, west, east, north, south,
-            beachPath: beach && d.streetKind[s] !== 0 });
+            footway: d.streetKind[s] !== 0 });
           this.onGround(out, [q0, q1, q2], y, false);
           this.onGround(out, [q0, q2, q3], y, false);
         }

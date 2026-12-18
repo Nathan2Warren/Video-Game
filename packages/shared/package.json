@@ -22,6 +22,7 @@
     "./miami-places": "./src/world/miami/place-list.ts",
     "./miami-crossings": "./src/world/miami/crossings-data.ts",
     "./miami-crossings-code": "./src/world/miami/crossings-code.ts",
+    "./miami-roads": "./src/world/miami/road-network.ts",
     "./miami-tables": "./src/world/miami/tables-entry.ts",
     "./miami-ground": "./src/world/miami/ground-mesh.ts",
     "./sunlight": "./src/world/sunlight.ts",

@@ -101,6 +101,7 @@ export interface MiamiLampStreet {
   readonly class: string;
   readonly subclass?: string | null;
   readonly widthM: number;
+  readonly paintedWidthM?: number;
   readonly points: readonly (readonly [number, number])[];
   /** [connector index, fraction along the line]. */
   readonly connectors?: readonly (readonly [number, number])[];
@@ -503,19 +504,29 @@ export function miamiLampPoses(input: MiamiLampInput): MiamiLamp[] {
   // What is drawn: asphalt (carriageways) and paving (malls, walks), 16 m cells.
   const drawn = new SegGrid(16);
   const asphalt = new SegGrid(16);
+  // Follow the drawn Chopin Plaza path, including its detour around the
+  // hotel. Narrower service lanes otherwise put the posts on the walk.
+  const chopin = input.streets.find(s => s.osm === 'w1225121659')?.points[0];
   for (let i = 0; i < d.streetKind.length; i++) {
     const half = d.streetWidth[i]! / 2;
+    const start = d.streetStart[i]! * 2;
+    const plaza = chopin && d.streetKind[i] === 1 &&
+      Math.hypot(d.streetXz[start]! - chopin[0], d.streetXz[start + 1]! - chopin[1]) < 0.08;
     for (let p = d.streetStart[i]!; p < d.streetStart[i + 1]! - 1; p++) {
       const [x0, z0, x1, z1] = [d.streetXz[p * 2]!, d.streetXz[p * 2 + 1]!, d.streetXz[p * 2 + 2]!, d.streetXz[p * 2 + 3]!];
       drawn.add(x0, z0, x1, z1, 0, 1);
       if (d.streetKind[i] === 0) asphalt.add(x0, z0, x1, z1, half, half + 1);
+      if (plaza) frontage.add(x0, z0, x1, z1, half + 0.5, half + 1);
     }
   }
   const onDrawn = (x: number, z: number): boolean => {
     for (const i of drawn.near(x, z)) if (drawn.clearance(i, x, z) < DRAWN_REACH) return true;
     return false;
   };
+  const aprons = new PointGrid(8);
+  for (let i = 0; i < d.apronXz.length; i += 2) aprons.add(d.apronXz[i]!, d.apronXz[i + 1]!);
   const inCarriageway = (x: number, z: number): boolean => {
+    if (aprons.any(x, z, 4.51)) return true;
     for (const i of asphalt.near(x, z)) if (asphalt.clearance(i, x, z) < CARRIAGEWAY_MARGIN) return true;
     // Ocean Drive's west side is carriageway out to its real kerb (ocean-drive-street.ts), past the mapped road.
     return oceanDriveWestClearance(x, z) < CARRIAGEWAY_MARGIN;
@@ -534,7 +545,7 @@ export function miamiLampPoses(input: MiamiLampInput): MiamiLamp[] {
       const p = line.at(t * line.length);
       const j = arms.get(c) ?? { n: 0, x: p.x, z: p.z, w: 0 };
       j.n += t <= 1e-6 || t >= 1 - 1e-6 ? 1 : 2;
-      j.w = Math.max(j.w, s.widthM);
+      j.w = Math.max(j.w, s.widthM, s.paintedWidthM ?? 0);
       arms.set(c, j);
     }
   }
@@ -718,17 +729,23 @@ export function miamiLampPoses(input: MiamiLampInput): MiamiLamp[] {
       }
       // Move the northbound mast south along the same kerb so the
       // landing of w1056713131 is clear all the way to the east walk.
-      if (s.id === 'f95053bc-7fbb-4722-9403-766e98d52418' && sign === 1 && type === 'mast-twin') {
+      if (s.id === 'f95053bc-7fbb-4722-9403-766e98d52418' && type === 'mast-twin') {
         const landing = miamiToWorld(-5993.53, 1491.46);
-        if (Math.hypot(q.x - q.dz * offset - landing.x, q.z + q.dx * offset - landing.z) < 0.1) q = line.at(t - 2.5);
+        // Both kerbs shifted with the graph width. Keep either mast back from the mapped walk.
+        const walk = input.streets.find((way) => way.osm === 'w1056713131');
+        const x = q.x - q.dz * offset * sign, z = q.z + q.dx * offset * sign;
+        if (Math.hypot(x - landing.x, z - landing.z) < 0.1 ||
+            walk?.points.some((p, i) => i && segDistance(x, z, ...walk.points[i-1]!, ...p) < 1)) q = line.at(t - 2.5);
       }
       // At the bend into 5th the last leg of the hotel footway crosses the park kerb.
-      // Move the lantern one metre up the road and closer to the kerb to miss the cycleway too.
+      // With the parking band included, the separator pinches out at this
+      // bend. Light the landing from the park side of the cycleway.
       if (section === 'streetscape-02' && fifthWalk?.length === 2) {
         const x = q.x - q.dz * sign * offset, z = q.z + q.dx * sign * offset;
-        if (segDistance(x, z, ...fifthWalk[0]!, ...fifthWalk[1]!) < 1.5 + MIAMI_LAMP_SPECS[type].radius) {
-          q = line.at(t - 1);
-          offset = half + 0.3;
+        if (segDistance(x, z, ...fifthWalk[0]!, ...fifthWalk[1]!) < 3) {
+          const [ex, ez] = fifthWalk[1]!;
+          q = { ...q, x: ex - 3, z: ez - 2.5 };
+          offset = 0;
         }
       }
       // The southeast door of the 6th Street restroom (w255394301) opens onto this straight

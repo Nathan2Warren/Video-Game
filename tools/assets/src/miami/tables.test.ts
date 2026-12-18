@@ -1,3 +1,4 @@
+import { readRoadGraph } from '../../../../packages/shared/src/world/miami/road-network';
 import { KASAYA_BOWL, KASAYA_CANOPY } from '../../../../packages/shared/src/world/miami/kasaya';
 import { WALDORF_ID } from '../../../../packages/shared/src/world/miami/heroes';
 import { COURTHOUSE_ID } from '../../../../packages/shared/src/world/miami/courthouse';
@@ -39,6 +40,15 @@ const inflate: Inflate = async (b) => new Uint8Array(inflateRawSync(b));
 const built = new Map(MIAMI_TABLES.map((s) => [s.id, readMiamiTable(writeMiamiTable(s.build(repo)))]));
 
 describe('Miami tables (#1551)', () => {
+  it('round-trips the offline road graph and the eight landmark fields without a runtime bake', async () => {
+    const file = built.get('miami/roads')!;
+    const g = await readRoadGraph(file, inflate);
+    expect(g.laneCount).toBe(file.records);
+    expect(g.landmarks.count).toBe(8);
+    expect(g.edge(0).id).toMatch(/^e:.*:c:.*>c:/);
+    const bytes = readFileSync(join(repo, 'assets/miami/road-graph.bin'));
+    expect(bytes.equals(new Uint8Array(g.data.nodes.buffer))).toBe(true);
+  });
   it('anchors the packed approach controls to the same ground as physics (the field\'s triangles)', async () => {
     const store = new MiamiGroundStore(built.get('miami/ground')!, inflate);
     const holder = {};
@@ -116,7 +126,8 @@ describe('Miami tables (#1551)', () => {
 
   it('miami/map preserves road centres, carriageway widths and bridge casing boundaries (#1513)', async () => {
     const { roads } = await readMiamiMap(built.get('miami/map')!, inflate);
-    type Road = { class: string; widthM: number; bridge?: boolean; bridgeAt?: number[][]; points: [number, number][] };
+    const { widths } = JSON.parse(readFileSync(join(repo, 'assets/miami/road-graph.json'), 'utf8')) as { widths: Record<string, [number, number, number][]> };
+    type Road = { id: string; class: string; widthM: number; bridge?: boolean; bridgeAt?: number[][]; points: [number, number][] };
     const source = JSON.parse(readFileSync(join(repo, 'assets/miami/streets.json'), 'utf8')) as { items: Road[] };
     const asphalt = source.items.filter((s) => !['footway', 'cycleway', 'path', 'steps', 'pedestrian', 'track'].includes(s.class));
     let sampled = 0;
@@ -125,7 +136,9 @@ describe('Miami tables (#1551)', () => {
     let bridges = 0;
     for (const s of asphalt) {
       // Check every uncut centreline (well over the 200 requested), sampling all vertices in pixel space.
-      const pieces = new Set([0, 1, ...(s.bridgeAt ?? []).flat()]).size - 1;
+      const bands = widths[s.id] ?? [];
+      const cuts = [...new Set([0, 1, ...(s.bridgeAt ?? []).flat(), ...bands.flatMap(([a, b]) => [a, b])])].sort((a,b) => a-b);
+      const pieces = cuts.length - 1;
       if (pieces === 1) {
         const start = roads.start[i]!;
         if (roads.start[i + 1]! - start !== s.points.length) throw new Error(`road ${i} lost a vertex`);
@@ -138,7 +151,8 @@ describe('Miami tables (#1551)', () => {
       }
       let deck = 0;
       for (let j = 0; j < pieces; j++, i++) {
-        if (MIAMI_MAP_ROADS[roads.kind[i]!] !== s.class || Math.abs(roads.width[i]! - s.widthM) > 0.001) throw new Error(`road ${i} class or width`);
+        const width = bands.find(([a,b]) => a <= cuts[j]! && b >= cuts[j+1]!)?.[2] ?? s.widthM;
+        if (MIAMI_MAP_ROADS[roads.kind[i]!] !== s.class || Math.abs(roads.width[i]! - width) > 0.001) throw new Error(`road ${i} class or width`);
         if (j > 0) {
           const k = 2 * roads.start[i]!;
           expect(roads.xz[k]).toBe(roads.xz[k - 2]);

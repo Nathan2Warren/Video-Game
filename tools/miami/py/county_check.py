@@ -13,7 +13,7 @@ import json
 import statistics as st
 from pathlib import Path
 
-from shapely.geometry import Polygon, shape
+from shapely.geometry import LineString, Polygon, shape
 from shapely.strtree import STRtree
 
 import frame
@@ -26,10 +26,57 @@ def pct(xs, q):
     return xs[min(len(xs) - 1, int(round(q / 100 * (len(xs) - 1))))]
 
 
+def roads(out):
+    """Nearest parallel centreline to a pavement sample. Offline comparison only."""
+    ribbons = json.loads((frame.OUT / "road-graph.json").read_text())["widths"]
+    items = [r for r in json.loads((frame.OUT / "streets.json").read_text())["items"] if r["id"] in ribbons]
+    index = STRtree([LineString(r["points"]) for r in items])
+    rows = []
+    count = matched = 0
+    for feature in json.loads(frame.packet_file("streets.geojson").read_text())["features"]:
+        p = feature["properties"]
+        if p["width_method"] != "pavement_edge_cross_section":
+            continue
+        count += 1
+        line = shape(feature["geometry"])
+        mid = line.interpolate(.5, normalized=True)
+        def heading(g, s):
+            a, b = [g.interpolate(max(0, s + k)) for k in (-4, 4)]
+            return (b.x - a.x) / max(.001, b.distance(a)), (b.y - a.y) / max(.001, b.distance(a))
+        x, z = heading(line, line.length / 2)
+        candidates = []
+        for i in index.query(mid, predicate="dwithin", distance=12):
+            g = index.geometries[i]
+            s = g.project(mid)
+            u, v = heading(g, s)
+            if abs(u*x + v*z) < .9:
+                continue
+            for a, b, w in ribbons[items[i]["id"]]:
+                if a <= s / g.length <= b:
+                    candidates.append((g.distance(mid), items[i]["id"], w))
+        if not candidates:
+            continue
+        matched += 1
+        distance, key, width = min(candidates)
+        if abs(width - p["width_m"]) > 1:
+            rows.append(f'| {p["id"]} | {p["name"]} | {key} | {distance:.1f} | {p["width_m"]} | {width:.2f} |')
+    header = [f"{matched} of {count} pavement samples matched. {len(rows)} differ by over 1 m.",
+              "Nearest parallel road within 12 m of the sample midpoint. A divided road may match one carriageway.",
+              "", "| Sample | Street | Segment | Offset m | Packet m | Graph m |", "|---|---|---|---|---|---|"]
+    if out.resolve().is_relative_to(frame.ROOT):
+        raise ValueError("Keep county comparisons outside the repository")
+    out.parent.mkdir(exist_ok=True, parents=True)
+    out.write_text("\n".join(header + rows) + "\n")
+    print(header[0])
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default="/mnt/project-files/miami-island/mi0/county-crosscheck.md")
+    ap.add_argument("--roads", action="store_true")
     a = ap.parse_args()
+    if a.roads:
+        return roads(Path(a.out))
 
     bld = json.load(open(frame.OUT / "buildings.json"))       # packet-local, like the packet's county footprints
     osm = []

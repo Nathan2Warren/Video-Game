@@ -13,11 +13,11 @@ import { miamiToWorld } from '../../../packages/shared/src/world/miami/frame';
 import { OCEAN_DRIVE_SECTION, OdLine, oceanDriveStreet, oceanDriveWestClearance } from '../../../packages/shared/src/world/miami/ocean-drive-street';
 import { OCEAN_DRIVE_STREET_INPUT } from '../../../packages/shared/src/world/miami/ocean-drive-street-data';
 import { MIAMI_DRIVABLE, MIAMI_LAMP_CROSSWALK_CLEAR, MIAMI_LAMP_JUNCTION_CLEAR, MIAMI_LAMP_KERB_SETBACK, MIAMI_LAMP_MAPPED_CLEAR, MIAMI_LAMP_SPECS, miamiLampPoses, segDistance, type MiamiLamp, type MiamiLampStreet } from '../../../packages/shared/src/world/miami/street-lights';
-import { MIAMI_DATA_DIR, readPlaced } from './data';
+import { MIAMI_DATA_DIR, kerbStreets } from './data';
 import { computeStreetLights, formatStreetLights, STREET_LIGHTS_FILE, type StreetLightsDoc } from './street-lights';
 import { join } from 'node:path';
 
-const streets = readPlaced<{ items: (MiamiLampStreet & { osm?: string; name?: string; bridge?: boolean })[] }>('streets.json').items;
+const streets = kerbStreets<(MiamiLampStreet & { osm?: string; name?: string; bridge?: boolean })>();
 const furniture = JSON.parse(readFileSync(join(MIAMI_DATA_DIR, 'street-furniture.json'), 'utf8')) as MiamiStreetFurnitureTable;
 const blockout = decodeBlockout(MIAMI_BLOCKOUT_DATA);
 const lamps = miamiLampPoses({ streets, furniture, blockout });

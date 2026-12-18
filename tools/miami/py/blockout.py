@@ -576,6 +576,8 @@ def main(check: bool = False) -> int:
     picked.sort(key=lambda cb: (tile_of[cb[1]["id"]][1], tile_of[cb[1]["id"]][0], cb[1]["id"]))
 
     items = frame.load_placed(STREETS)["items"]
+    # The MI12 index carries per-part fractions. No county widths enter the strips.
+    road_widths = json.loads(STREETS.with_name("road-graph.json").read_text())["widths"]
     cuts = passages(items)
     bs = Stream()
     ids = []
@@ -687,7 +689,11 @@ def main(check: bool = False) -> int:
             keep.append((t, 1.0))
         if gone:
             cut["bridge" if it.get("bridgeAt") else "tunnel"] += 1
-        if it.get("osm") == "w387368664" and not gone:
+        if it["id"] in road_widths:
+            pieces = [(substring(line, max(a, lo), min(b, hi), normalized=True), width)
+                      for a, b in keep for lo, hi, width in road_widths[it["id"]]
+                      if min(b, hi) - max(a, lo) > 1e-6]
+        elif it.get("osm") == "w387368664" and not gone:
             pieces = riverwalk_sections(it["points"], it["widthM"])
         else:
             pieces = [(substring(line, a, b, normalized=True), it["widthM"]) for a, b in keep if b - a > 1e-6]

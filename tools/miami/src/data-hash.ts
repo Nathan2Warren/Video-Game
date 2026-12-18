@@ -19,6 +19,8 @@ export const DATA_HASH_FILE = join(MIAMI_SHARED_DIR, 'data-hash.ts');
 /** Further shipped data (repo-relative files or directories, scanned for `*.json` and `*-data.ts`). */
 export const EXTRA_SHIPPED_DATA: readonly string[] = [
   // The data tables (#1551, tools/assets/src/miami/registry.ts: a test there checks every table source is listed).
+  'assets/miami/road-graph.json',
+  'assets/miami/road-graph.bin',
   'assets/miami/ground',
   'assets/miami/water/bathymetry.json',
   'assets/miami/water/bathymetry.bin',

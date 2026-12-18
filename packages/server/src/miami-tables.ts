@@ -1,3 +1,4 @@
+import { readRoadGraph, type RoadGraph } from '@game/shared/miami-roads';
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
@@ -25,6 +26,27 @@ export const inflate: Inflate = (bytes) => new Promise((done, fail) => inflateRa
 export class MiamiTables {
   private manifest: Promise<Record<string, MiamiTableEntry>> | null = null;
   private readonly files = new Map<MiamiTableId, Promise<MiamiTableFile>>();
+  private roads: Promise<RoadGraph> | null = null;
+  private readonly roadOwners = new Set<object>();
+
+  /** Share the immutable columns only while at least one room is awake. A failed or
+   * cancelled load cannot evict the next generation. No indexing runs in a tick. */
+  holdRoads(owner: object): Promise<RoadGraph> {
+    this.roadOwners.add(owner);
+    if (!this.roads) {
+      const load = this.load('miami/roads');
+      const roads = load.then((file) => readRoadGraph(file, inflate));
+      this.roads = roads;
+      void roads.catch(() => { if (this.roads === roads) this.roads = null; });
+    }
+    return this.roads;
+  }
+
+  releaseRoads(owner: object): void {
+    this.roadOwners.delete(owner);
+    if (!this.roadOwners.size) this.roads = null;
+  }
+
   private bed: Promise<void> | null = null;
   private ground: Promise<MiamiGroundStore> | null = null;
   /**

@@ -21,7 +21,11 @@ import { MiamiPolyView } from './miami-poly-view';
 import { PodiumView } from './podium-view';
 import { TableTowers } from './tower-source';
 import { DistrictStream } from './district-stream';
-import { MiamiTablesClient, type MiamiTableLookup } from './miami-tables';
+import { readRoadGraph, RoadNetwork } from '@game/shared/miami-roads';
+import { decodeCrossings, miamiCrossings } from '@game/shared/miami-crossings-code';
+import { MIAMI_CROSSINGS_DATA } from '@game/shared/miami-crossings';
+import { drawRoads, type RoadRegion } from './road-overlay';
+import { browserInflate, MiamiTablesClient, type MiamiTableLookup } from './miami-tables';
 import type { MiamiTreesOptions } from './miami-trees-view';
 import type { AssetLibrary } from '../assets';
 import type { PolySource } from '@game/shared/miami-poly';
@@ -175,6 +179,27 @@ export class MiamiView {
    * the session's field (#1338): the ground, massing, far proxy and districts are built on it once it's all in.
    */
   readonly tables: MiamiTablesClient;
+  private roads: Promise<RoadNetwork> | null = null;
+  private overlay: HTMLCanvasElement | null = null;
+  private roadRequest = 0;
+
+  /** Only map routing or the diagnostic view asks for this table. */
+  roadNetwork(): Promise<RoadNetwork> {
+    this.roads ??= this.tables.load('miami/roads')
+      .then((file) => readRoadGraph(file, browserInflate))
+      .then((graph) => new RoadNetwork(graph, miamiCrossings(decodeCrossings(MIAMI_CROSSINGS_DATA)), this.ground))
+      .catch((error: unknown) => { this.roads = null; throw error; });
+    return this.roads;
+  }
+
+  async showRoads(region: RoadRegion | false): Promise<void> {
+    const request = ++this.roadRequest;
+    this.overlay?.remove();
+    this.overlay = null;
+    if (!region) return;
+    const net = await this.roadNetwork();
+    if (request === this.roadRequest) this.overlay = drawRoads(net, region);
+  }
   readonly districts: DistrictStream;
   /** The world session's live ground field (the prediction world stands on it too), or null (tests: the datum). */
   private readonly ground: LiveGroundField | null;
@@ -369,6 +394,9 @@ export class MiamiView {
     this.podiums?.dispose();
     this.podiums = null;
     this.districts.dispose();
+    void this.showRoads(false);
+    void this.roads?.then((network) => network.dispose(), () => {});
+    this.roads = null;
     this.tables.dispose();
     this.blockout?.dispose();
     this.blockout = null;

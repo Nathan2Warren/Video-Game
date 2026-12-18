@@ -1191,6 +1191,9 @@ def interstate_clear(cw, path, items, river, existing):
 
     # Match blockout.py's cuts, including split ways. No column may
     # stand in a usable strip even if its controlling BH13 point is unknown.
+    # Preserve the surveyed exclusions. Under I-95 also clear the wider
+    # sections of MI12 asphalt, with the same fractional cuts as blockout.
+    widths = json.loads(STREETS.with_name("road-graph.json").read_text())["widths"] if cw["id"].startswith("i-95-") else {}
     x0, z0, x1, z1 = axis.bounds
     strips = []
     for it in items:
@@ -1198,7 +1201,8 @@ def interstate_clear(cw, path, items, river, existing):
                 it.get(k) and not it.get(k + "At") for k in ("bridge", "tunnel")):
             continue
         xs, zs = zip(*it["points"])
-        pad = it["widthM"] / 2 + PIER_REACH + cw["widthM"] / 2
+        bands = [(lo, hi, w) for lo, hi, w in widths.get(it["id"], ()) if w > it["widthM"]]
+        pad = max((w for _, _, w in bands), default=it["widthM"]) / 2 + PIER_REACH + cw["widthM"] / 2
         if max(xs) < x0 - pad or min(xs) > x1 + pad or max(zs) < z0 - pad or min(zs) > z1 + pad:
             continue
         line = shapely.LineString(it["points"])
@@ -1207,6 +1211,11 @@ def interstate_clear(cw, path, items, river, existing):
             if (a - start) * line.length >= MIN_LINE:
                 piece = substring(line, start, a, normalized=True)
                 strips.append(piece.buffer(it["widthM"] / 2 + PIER_REACH))
+                for lo, hi, width in bands:
+                    left, right = max(start, lo), min(a, hi)
+                    if right - left > 1e-6:
+                        wider = substring(line, left, right, normalized=True)
+                        strips.append(wider.buffer(width / 2 + PIER_REACH))
             start = max(start, b)
     tree = shapely.STRtree(strips)
     nrm = normals(path)

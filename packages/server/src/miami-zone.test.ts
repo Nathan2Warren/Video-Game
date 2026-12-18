@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { RoadGraph } from '@game/shared/miami-roads';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { MIAMI_BLOCKOUT_DATA } from '@game/shared/miami-blockout';
 import { shippedHeroParts } from '@game/shared/miami-heroes';
 import { BlockoutColliders } from '@game/shared/miami-blockout-physics';
@@ -19,6 +20,36 @@ const quiet = { traffic: 0, peds: 0, police: false, marine: false, dogs: 0, truc
 const LINGER = quiet.miamiLingerSeconds;
 
 describe('the Miami zone (docs/MIAMI-ISLAND.md, MI1)', () => {
+  it('owns one road view per wake, cancels late wakes and drops all turn caches on sleep', async () => {
+    const index = JSON.parse(readFileSync(new URL('../../../assets/miami/road-graph.json', import.meta.url), 'utf8'));
+    const graph = new RoadGraph(readFileSync(new URL('../../../assets/miami/road-graph.bin', import.meta.url)), index.meta.lengths);
+    const acquire = vi.fn(async () => graph);
+    const room = new Room(CITY_WITH_BASE, quiet);
+    const zone = new MiamiZone(room.sim, null, { lingerSeconds: TICK_DT, roads: acquire });
+    const origin = miamiToWorld(0, 0);
+    try {
+      expect(zone.roads).toBeNull();
+      zone.update([origin]);
+      zone.update([]);
+      await Promise.resolve();
+      expect(zone.roads).toBeNull();
+      zone.update([origin]);
+      await Promise.resolve();
+      await Promise.resolve();
+      const first = zone.roads;
+      expect(first?.graph).toBe(graph);
+      zone.update([origin]);
+      expect(zone.roads).toBe(first);
+      expect(acquire).toHaveBeenCalledTimes(2);
+      zone.update([]);
+      expect(zone.roads).toBeNull();
+      expect(first?.turnTiles).toBe(0);
+    } finally {
+      zone.dispose();
+      room.dispose();
+    }
+  });
+
   it('builds nothing until a player comes near, then frees every collider it made once nobody has been near for a minute', async () => {
     const room = new Room(CITY_WITH_BASE, quiet);
     const physics = room.sim.physics;

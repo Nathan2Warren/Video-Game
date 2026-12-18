@@ -362,7 +362,8 @@ const BISCAYNE_APPROACHES: Record<string, Pt> = {
   'southeast-financial-center': [-5550, 321],
   'waldorf-astoria': [-5666, -276],
   'vizcayne-north-tower': [-5642.4, -230.3],
-  'vizcayne-south-tower': [-5698.4, -134.3],
+  // West of the new palm and bin, still facing the NE 2nd Street doorway.
+  'vizcayne-south-tower': [-5702.4, -134.1],
 };
 
 // The pin belongs to the shaft. Aim each approach at its doorway on the shared podium instead.

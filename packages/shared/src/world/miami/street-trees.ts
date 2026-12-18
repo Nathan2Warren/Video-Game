@@ -8,7 +8,7 @@ import { MIAMI_CELL, miamiCellKey, miamiCellOf, tileAt, tileKey, tileOf } from '
 import { brickellWalkClearance, compassOf, Footprints, lampSeed, Line, lummusPassages, MIAMI_DRIVABLE, MIAMI_LAMP_KERB_SETBACK, northBeachwalkClearance, PointGrid, riverwalkFixtureRow, SegGrid, type MiamiLampStreet } from './street-lights';
 import type { MiamiDeckIndex } from './deck-clear';
 import { MIAMI_GROUND_DATUM } from './ground';
-import { oceanDriveKerbOffset, oceanDriveWestClearance } from './ocean-drive-street';
+import { OCEAN_DRIVE_SECTION, oceanDriveKerbOffset, oceanDriveWestClearance } from './ocean-drive-street';
 
 /**
  * Real Miami's street trees and palms (#1445, docs/MIAMI-ISLAND.md MI7): where every tree stands, what species it reads
@@ -598,7 +598,11 @@ export function miamiTreePoses(input: MiamiTreeInput): MiamiTree[] {
         const nx = -q.dz * side.sign;
         const nz = q.dx * side.sign;
         const kerb = oceanDriveKerbOffset(s.id, q.x, q.z, nx, nz);
-        const off = kerb !== null ? kerb + setback : rowOffset;
+        // On the park side the trees stand on the separator, independent
+        // of changes to the vehicle lane or the west parking allowance.
+        const separator = kerb === null && oceanDriveKerbOffset(s.id, q.x, q.z, -nx, -nz) !== null;
+        const off = kerb !== null ? kerb + setback : separator
+          ? -(OCEAN_DRIVE_SECTION.laneLeft + OCEAN_DRIVE_SECTION.islandEast) / 2 : rowOffset;
         const x = q.x + nx * off;
         const z = q.z + nz * off;
         if (!paved && nearJunction(x, z)) return;

@@ -101,9 +101,9 @@ describe('Miami data tables on the server (#1551)', () => {
       expect([...sim.props.streetLights!.values()]).toEqual([...beachLamps(lights, 'south-beach').props.values()]);
       expect([...sim.props.streetFurniture!.values()]).toEqual([...beachFurniture(furniture, 'south-beach').props.values()]);
       const targets = [
-        [PropKind.StreetLight, 69.78, -335.15, 1.381],
-        [PropKind.Bin, 74.48, -337.32, 1.381],
-        [PropKind.Bench, 75.91, -344.53, 1.381],
+        [PropKind.StreetLight, 70.13, -335.08, 1.381],
+        [PropKind.Bin, 74.29, -336.34, 1.381],
+        [PropKind.Bench, 75.72, -343.55, 1.381],
         // Follow the kerb through two tables. A perpendicular approach
         // here would also hit the hotel immediately behind the chairs.
         [PropKind.ParasolTable, 55.75, -307.63, -0.189],
@@ -192,8 +192,11 @@ describe('Miami data tables on the server (#1551)', () => {
       a.miami.wakeFor(at.x, at.z);
       b.miami.wakeFor(at.x, at.z);
       await Promise.all([a.miami.ready(), b.miami.ready()]);
-      // The ground, bathymetry, street lights, district index, trees and furniture, each once for both rooms.
-      expect(tables.reads).toBe(6);
+      // The ground, bathymetry, street lights, district index, trees, roads and furniture, each once for both rooms.
+      expect(tables.reads).toBe(7);
+      expect(a.miami.roads?.graph.laneCount).toBeGreaterThan(25000);
+      expect(a.miami.roads?.graph).toBe(b.miami.roads?.graph);
+      expect(a.miami.roads).not.toBe(b.miami.roads);
       expect(a.miami.groundField?.bathymetry).toBeTruthy();
       expect(a.miami.groundField?.bathymetry).toBe(b.miami.groundField?.bathymetry);
       expect(await tables.lamps()).toBe(await tables.lamps());

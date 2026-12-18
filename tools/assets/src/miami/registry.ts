@@ -130,6 +130,23 @@ function districtFilter(repo: string, id: MiamiTableId): (t: readonly number[]) 
 
 const base: readonly MiamiTableSpec[] = [
   {
+    id: 'miami/roads',
+    sources: ['assets/miami/road-graph.json', 'assets/miami/road-graph.bin'],
+    schemaVersion: 1,
+    shipped: ['lengths'],
+    build(repo) {
+      const index = read(repo, this.sources[0]!);
+      const bytes = read(repo, this.sources[1]!);
+      const { meta } = JSON.parse(index.toString()) as { meta: { records: number; lengths: number[]; sha256: string } };
+      if (sourcesSha256([bytes]) !== meta.sha256) throw new Error('Stale Miami road graph');
+      return {
+        schemaVersion: this.schemaVersion, records: meta.records, sourceSha256: sourcesSha256([index, bytes]),
+        meta: { lengths: meta.lengths },
+        sections: [{ tx: WHOLE_TABLE, tz: WHOLE_TABLE, column: 0, bytes, deflate: true }],
+      };
+    },
+  },
+  {
     id: 'miami/districts',
     sources: [INDEX],
     schemaVersion: 1,

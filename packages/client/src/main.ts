@@ -5500,6 +5500,8 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       if (!miamiView?.blockout) return false;
       return miamiView.buildAll();
     },
+    /** Open or close the north-up lane overlay. */
+    miamiRoads: (region: 'beach' | 'brickell' | 'watson' | 'islands' | false) => miamiView?.showRoads(region),
     /** Debug: include district textures hidden by distance limits or empty instance bands. */
     warmMiamiTextures: () => miamiView?.districts.warmTextures(renderer),
     /** Debug: draws the view once with every shader in it built at once (deferred-builds.ts), so counts taken next see it whole. */

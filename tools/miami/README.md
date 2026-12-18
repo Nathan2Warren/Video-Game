@@ -168,3 +168,38 @@ and `python3 blockout.py --check` from `tools/miami/py`, then `pnpm miami:hash`
 and `pnpm assets` from the root. The asset registry emits one directory and
 four sets of lamp, tree, furniture and place tables. Keep the complete tables for the server.
 The production load and release test lives in `perf/miami-districts.spec.ts`.
+
+### Road graph (#1450)
+
+Use the existing MI0 street release and the matching Overture segment cache. Keep the PBF under the ignored cache. For a new extract, follow the Geofabrik latest redirect and record its dated target with the tags. The committed December 16 extract digest is in the tag file. Only the join is committed.
+
+```sh
+cd tools/miami/py
+curl -fL --retry 4 https://download.geofabrik.de/north-america/us/florida/florida-261216.osm.pbf -o ../.cache/florida.osm.pbf
+python3 street_tags.py ../.cache/florida.osm.pbf --source https://download.geofabrik.de/north-america/us/florida/florida-261216.osm.pbf --fetch
+cd ../../..
+pnpm --filter @game/miami roads
+python3 tools/miami/py/crossings_bake.py  # after width changes, clear I-95 pier stations
+pnpm --filter @game/miami roads           # refresh provenance for the new crossing file
+pnpm --filter @game/miami exec node --import tsx src/road-audit.ts
+python3 tools/miami/py/county_check.py --roads --out /private/tmp/miami-widths.md
+python3 tools/miami/py/blockout.py
+pnpm miami:od-street
+pnpm miami:lamps
+pnpm miami:trees
+pnpm miami:furniture
+pnpm miami:od-cafes
+pnpm --filter @game/miami place-list
+pnpm miami:hash
+pnpm assets
+PERF_LAYOUT=roads pnpm --filter @game/server perf:miami
+PERF_GROUND=1 pnpm --filter @game/server perf:miami
+```
+
+For a normal offline rebuild start at `pnpm --filter @game/miami roads`. Refresh deck links after changing crossings. The county report is local only. For a new street release, rerun the tag join before the road bake. Review the stable IDs and `fallback` IDs in the audit. The checked-in tests reverse source and connector order to detect accidental dependence on file order. The binary is a single little-endian column slab with a string pool and two eight-landmark fields. The sidecar lists its source hashes, lengths and per-part width runs. The map and blockout read those runs offline. The only game input is the `miami/roads` table.
+
+`@game/shared/miami-roads` exports the reader, network view and resumable search. `zone.roads` is null until a successful wake. Its graph is immutable and shared until the last zone releases it. Use `graph.nearby(x,z,r)` to get candidates, then `graph.lane(i).public` and `graph.through(i)` to stay in a returning component. Raw turns include sink approaches. Use `network.limits(i)` and `network.pose(i,s)` for positions and `turnPose(network.turn(i,j),s)` at the join. `graph.points` is packet-local, other position APIs return world metres. Wait for live ground tiles. One `RoadSearch` handles one concurrent plan. Call `begin(from,to)` and budget `advance()` calls until found or unreachable. Read `previous` backwards on success. Never persist a numeric ordinal across releases. Persist lane references as edge ID, direction and order from the driver's left.
+
+On Brickell Avenue, `laneSrc === 'draw'` uses #1229's carriageway split of the five FHWA lanes. The three northbound and two southbound paths follow the closed leaf surface. The immutable graph cannot authorize entry. Consumers must check the live drawbridge state before driving onto the span. Brickell Key Drive remains a separate crossing with one playable path each way under #1230 AC4.
+
+In a live local game run `await window.__game.miamiRoads('beach')`, or use `'brickell'`, `'watson'` or `'islands'`. Pass `false` to close the north-up diagnostic map. It needs no URL mode. The graph loads on first request and drops with the view.

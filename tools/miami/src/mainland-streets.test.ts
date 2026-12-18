@@ -121,6 +121,7 @@ describe('Brickell and Downtown streets (#1221)', () => {
       sections: { streetIds: string[]; sidewalkWidthM: Pt | null }[];
       classDefaults: Record<string, { sidewalkWidthM: Pt | null }>;
     }>('street-furniture.json');
+    const { widths } = readLocal<{ widths: Record<string, [number, number, number][]> }>('road-graph.json');
     const { streetStart, streetKind, streetWidth, streetXz: xz, sidewalk } = data;
     const nearby = new Map<number, Road[]>();
     for (const r of motor) {
@@ -143,10 +144,24 @@ describe('Brickell and Downtown streets (#1221)', () => {
       const p = (i: number): Pt => [xz[i * 2]!, xz[i * 2 + 1]!];
       if (!inArea(p(begin)) && !inArea(p(end - 1)) && !sidewalk[s]) continue;
       const matches = nearby.get(key(...p(begin)))?.filter((r) => {
-        if (Math.abs(r.widthM - streetWidth[s]!) > 0.051) return false;
-        for (let i = begin; i < end; i++) {
-          if (!r.points.some((a, j) => j && segDistance(...p(i), ...r.points[j - 1]!, ...a) < 0.5)) return false;
-        }
+        if (!widths[r.id]?.some(([lo, hi, width]) => {
+          if (Math.abs(width - streetWidth[s]!) > 0.051) return false;
+          // A strip may stop early at a bridge, water or the land boundary.
+          // Check every point against the actual width interval, including clipped ends.
+          const { at, length } = measure(r);
+          const band = [at(lo)];
+          let metres = 0;
+          for (let j = 1; j < r.points.length; j++) {
+            const [x, z] = r.points[j - 1]!, [u, v] = r.points[j]!;
+            metres += Math.hypot(u - x, v - z);
+            if (metres > lo * length && metres < hi * length) band.push([u, v]);
+          }
+          band.push(at(hi));
+          for (let i = begin; i < end; i++) {
+            if (!band.some((a, j) => j && segDistance(...p(i), ...band[j - 1]!, ...a) < 0.5)) return false;
+          }
+          return true;
+        })) return false;
         return true;
       }) ?? [];
       expect(matches.length, p(begin).join(',')).toBeGreaterThan(0);

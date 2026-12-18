@@ -30,9 +30,12 @@ it('curbs both sides of Biscayne, leaves crossings flush and releases the near p
     const ray = new THREE.Raycaster(new THREE.Vector3(x, h + 1, z), new THREE.Vector3(0, -1, 0));
     return ray.intersectObject(mesh, false).map((hit) => hit.point.y - h);
   };
-  for (const side of [-1, 1]) {
-    expect(lifts(0.5, side * 5.1)[0]).toBeCloseTo(0.1, 3);
-    expect(lifts(0.5, side * 6.5).some((h) => Math.abs(h - 0.029) < 0.001)).toBe(true);
+  // w1021038688 widens from 9.9 to 13.2 m at fraction 0.3968.
+  for (const [t, half] of [[0.2, 4.95], [0.5, 6.6]] as const) {
+    for (const side of [-1, 1]) {
+      expect(lifts(t, side * (half + 0.15))[0]).toBeCloseTo(0.1, 3);
+      expect(lifts(t, side * (half + 1.55)).some((h) => Math.abs(h - 0.029) < 0.001)).toBe(true);
+    }
   }
   // Only the west side intersects the median crossover at this T.
   expect(lifts(0.01, -5.1)[0]).toBeCloseTo(0.029, 3);

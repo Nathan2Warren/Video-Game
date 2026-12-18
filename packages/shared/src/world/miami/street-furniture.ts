@@ -5,6 +5,7 @@ import type { MiamiBlockout } from './blockout';
 import { MiamiFurnitureIndex, type MiamiCompassSide, type MiamiFurnitureSection, type MiamiStreetFurnitureTable } from './furniture';
 import { miamiToWorld } from './frame';
 import { tileAt, tileKey } from './grid';
+import { LINCOLN_EAST_WALK, LINCOLN_WEST_WALK } from './lincoln-route';
 import { OCEAN_DRIVE_BLOCKS } from './ocean-drive';
 import { OCEAN_DRIVE_SECTION, oceanDriveCycleBand, oceanDriveKerbOffset, oceanDriveParkLandings, oceanDriveWestClearance } from './ocean-drive-street';
 import { brickellWalkClearance, NORTH_BEACHWALK_OSM, northBeachwalkClearance } from './street-lights';
@@ -696,12 +697,23 @@ export function miamiFurniturePoses(input: MiamiFurnitureInput): MiamiFurnitureL
     }
   }
 
+  const aprons = new PointGrid(8);
+  for (let i = 0; i < d.apronXz.length; i += 2) aprons.add(d.apronXz[i]!, d.apronXz[i + 1]!);
   const keep = new PointGrid(8);
   for (const p of input.keepClear ?? []) keep.add(p.x, p.z);
   const decks = input.decks;
   const groundY = input.groundY ?? (() => MIAMI_GROUND_DATUM);
   // The paths other tickets dress (the Beachwalk, #1446): no item of any street stands on them.
   const excludedPaths = new SegGrid(16);
+  // Preserve the five-metre mall passage and its 1.5 m furniture setback
+  // where a side street's new kerb meets Lincoln Road.
+  for (const walk of [LINCOLN_WEST_WALK, LINCOLN_EAST_WALK]) {
+    for (let i = 1; i < walk.length; i++) {
+      const a = miamiToWorld(...walk[i - 1]!);
+      const b = miamiToWorld(...walk[i]!);
+      excludedPaths.add(a.x, a.z, b.x, b.z, 4, 4);
+    }
+  }
   // At 15th Street the U-shaped footway connects both sidewalks across the south side of
   // the junction. Reserve the turns too, so the corner bin takes the next clear kerb spot.
   const fifteenth = input.streets.find(s => s.osm === 'w1044493563');
@@ -791,6 +803,7 @@ export function miamiFurniturePoses(input: MiamiFurnitureInput): MiamiFurnitureL
   const tryPlace = (t: Try): boolean => {
     const spec = MIAMI_FURNITURE_SPECS[t.kind];
     const r = furnitureRect(t.x, t.z, t.yaw, spec.halfX, spec.halfZ);
+    if (aprons.nearRect(r, 4.51)) return false;
     const pts = samples(r);
     // Not in a crossing's embankment or fill, nor under a deck it would reach (deck-clear.ts; the mapped stops stand
     // where they are mapped).
@@ -1089,7 +1102,10 @@ export function miamiFurniturePoses(input: MiamiFurnitureInput): MiamiFurnitureL
           const side = sideAt(a.street, line, armAt(a, r + 1), sign);
           return side !== null && (side.commercial || side.only?.has('bin') === true);
         });
-        for (const sign of signs) for (const past of [r + 0.6, r + 1.6, r + 2.6]) if (atStreet(a.street, line, armAt(a, past), sign, 'bin')) break;
+        const offsets = [r + 0.6, r + 1.6, r + 2.6];
+        // Probe past the whole bend where the 15th Street walk meets the narrower kerb.
+        if (fifteenth?.points.some(([x,z]) => Math.hypot(x - j.x, z - j.z) < 15)) offsets.push(r + 3.6, r + 4.6);
+        for (const sign of signs) for (const past of offsets) if (atStreet(a.street, line, armAt(a, past), sign, 'bin')) break;
         const shopSigns = signs.filter((sign) => shops(sideAt(a.street, line, armAt(a, r + 1), sign)!));
         if (shopSigns.length) commercialArms.push({ a, r, signs: shopSigns });
       }

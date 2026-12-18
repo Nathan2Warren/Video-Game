@@ -60,6 +60,12 @@ const meshNote = (rooms: Room[]) => {
 // for every room (as the server's MiamiTables shares them).
 const furnitureEnabled = process.env.PERF_FURNITURE === '1';
 const tablesDir = miamiTablesDir(undefined);
+if (process.env.PERF_LAYOUT === 'roads') {
+  if (!tablesDir) throw new Error('PERF_LAYOUT=roads needs pnpm assets');
+  const { roadBench } = await import('./miami-roads');
+  await roadBench(tablesDir);
+  process.exit(0);
+}
 if (furnitureEnabled && !tablesDir) throw new Error('PERF_FURNITURE=1 needs the built tables (pnpm assets)');
 const groundEnabled = process.env.PERF_GROUND === '1';
 if (groundEnabled && !tablesDir) throw new Error('PERF_GROUND=1 needs the built tables (pnpm assets)');

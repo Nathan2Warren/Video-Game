@@ -8,6 +8,7 @@
  * the frame, bit for bit as frame.py does (shared world/miami/frame.ts miamiExactSum), and each 64 m `cell` by its
  * segment's origin cell. `readLocal` reads a file as it is.
  */
+import { OCEAN_DRIVE_BLOCKS } from '../../../packages/shared/src/world/miami/ocean-drive';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -618,3 +619,17 @@ export const loadIslandStreets = (): Doc<MiamiIslandStreet> => read<Doc<MiamiIsl
 export const loadIslandFeatures = (): Doc<MiamiIslandFeature> => read<Doc<MiamiIslandFeature>>('island-features.json');
 export const loadIslandLandmarks = (): Doc<MiamiIslandLandmark> => read<Doc<MiamiIslandLandmark>>('island-landmarks.json');
 export const loadVegetationDensity = (): Doc<MiamiVegetationCell> => read<Doc<MiamiVegetationCell>>('vegetation-density.json');
+
+/** Props whose recipes take one kerb offset for an entire source street use
+ * its widest paved band. The exact ribbons remain their collision check. */
+export function kerbStreets<T extends { readonly id: string; readonly widthM: number }>(): T[] {
+  const { widths } = readLocal<{ widths: Record<string, [number, number, number][]> }>('road-graph.json');
+  const streets = readPlaced<{ items: (T & {connectors?: [number,number][]})[] }>('streets.json').items;
+  const ocean = new Set<string>(OCEAN_DRIVE_BLOCKS.map((b) => b.streetId));
+  const crossings = new Set(streets.filter((s) => ocean.has(s.id)).flatMap((s) => s.connectors?.map(([i]) => i) ?? []));
+  return streets.map((s) => {
+    const bands = widths[s.id];
+    const painted = s.connectors?.some(([i]) => crossings.has(i)) ? { paintedWidthM: s.widthM } : {};
+    return bands ? { ...s, ...painted, widthM: Math.max(...bands.map((r) => r[2])) } : s;
+  });
+}

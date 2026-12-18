@@ -35,6 +35,7 @@ const r2 = (v: number): number => Math.round(v * 100) / 100;
 const r3 = (v: number): number => Math.round(v * 1000) / 1000;
 
 export function oceanDriveStreetInput(items: readonly Item[] = readLocal<{ items: Item[] }>('streets.json').items): OceanDriveStreetInput {
+  const { widths } = readLocal<{ widths: Record<string, [number, number, number][]> }>('road-graph.json');
   const byId = new Map(items.map((i) => [i.id, i]));
   const oneWayBlocks = OCEAN_DRIVE_BLOCKS.filter((b) => b.carAccess === 'southbound').map((b) => byId.get(b.streetId)!);
   // Travel order: the northernmost block first (each block's points already run southbound).
@@ -104,7 +105,7 @@ export function oceanDriveStreetInput(items: readonly Item[] = readLocal<{ items
   }
   junctions.sort((a, b) => a.z - b.z || a.x - b.x);
   const last = byId.get(OCEAN_DRIVE_BLOCKS.at(-1)!.streetId)!;
-  return { oneWay, cycle, junctions, twoWay: last.points.map(([x, z]) => [x, z] as const), twoWayWidth: last.widthM };
+  return { oneWay, cycle, junctions, twoWay: last.points.map(([x, z]) => [x, z] as const), twoWayWidth: widths[last.id]?.[0]?.[2] ?? last.widthM };
 }
 
 export function formatOceanDriveStreet(d: OceanDriveStreetInput): string {
