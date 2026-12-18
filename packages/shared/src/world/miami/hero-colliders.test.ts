@@ -1,4 +1,4 @@
-import { miamiGroundY, withMiamiGround } from './ground';
+import { miamiBaseY, miamiGroundY, withMiamiGround } from './ground';
 import { shippedGround } from './shipped-ground.fixture';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { initPhysics, PhysicsWorld } from '../../physics';
@@ -11,13 +11,13 @@ import { PLACES } from '../places';
 import { MIAMI_BLOCKOUT_DATA } from './blockout-data';
 import { decodeBlockout } from './blockout';
 import { clubEntrance } from './club-entrance';
-import { BlockoutColliders, blockoutColliderParts as partsOf } from './blockout-physics';
+import { BlockoutColliders, cityCentreParts, blockoutColliderParts as partsOf } from './blockout-physics';
 import { HERO_KEEP_OUT, heroKeepOut, heroPartKey, heroPartsOf } from './hero-solids';
 import { facadeLayout, heroColliders, insideRing, layoutRing, placeFacade, placeFootprint, ringDistance as ringGap, type HeroFootprint } from './deco-facade';
 import { miamiToWorld as mi } from './frame';
 import { MIAMI_HERO_FOOTPRINTS, MIAMI_HERO_RECORDS } from './hero-data';
 import { MIAMI_FACADE_HEROES } from './hero-list';
-import { MIAMI_HERO_IDS } from './heroes';
+import { CITY_CENTRE, MIAMI_HERO_IDS } from './heroes';
 import { lincolnParts } from './lincoln-site';
 import { MIAMI_SITE_BUILDINGS } from './blockout-sites-data';
 import { bayfrontParts } from './bayfront-park';
@@ -80,7 +80,7 @@ describe("Miami's hero colliders as zone parts (issue #1573)", () => {
     const all = new Set(partsOf(d).flatMap((p) => p.buildings));
     expect(all.size).toBe(d.ids.length - MIAMI_HERO_IDS.size - MIAMI_SITE_BUILDINGS.size);
     // The barrel's ids (heroes.ts, in the first download) are the table's (hero-list.ts, lazy).
-    expect([...MIAMI_HERO_IDS]).toEqual(MIAMI_FACADE_HEROES.map((h) => h.buildingId));
+    expect([...MIAMI_HERO_IDS]).toEqual([...MIAMI_FACADE_HEROES.map((h) => h.buildingId), CITY_CENTRE]);
     const parts = heroPartsOf(heroes);
     // Each hero's parts are keyed by its id and their number, in order, and no key repeats.
     for (const h of MIAMI_FACADE_HEROES) {
@@ -111,7 +111,7 @@ describe("Miami's hero colliders as zone parts (issue #1573)", () => {
     const physics = new PhysicsWorld(CITY_WITH_BASE);
     const before = physics.colliderCount;
     const colliders = new BlockoutColliders(d, heroPartsOf(heroes));
-    expect(colliders.meshCount).toBe(partsOf(d).length + heroPartsOf(heroes).length + bayfrontParts(d, null).length + lincolnParts(d, null).length);
+    expect(colliders.meshCount).toBe(partsOf(d).length + heroPartsOf(heroes).length + bayfrontParts(d, null).length + lincolnParts(d, null).length + cityCentreParts(d).length);
     physics.openZone('miami');
     // Around the hotel arrivals and Lincoln Road: every hero part comes with the first fill within `now`.
     colliders.build(physics, hotelZone, 0, 800);
@@ -619,4 +619,28 @@ it('keeps the Fillmoor drive open under the separately surveyed canopy', () => {
   const i = d.ids.indexOf('sb-w1029423236');
   expect(i).toBeGreaterThanOrEqual(0);
   expect(partsOf(d).some((part) => part.buildings.includes(i))).toBe(false);
+});
+
+it('walks across the level 40 terrace on the shipped terrain and stops at the skyline rail (#1284)', () => {
+  const field = shippedGround(`${(import.meta as unknown as { dirname: string }).dirname}/../../../../../assets/miami/ground`);
+  const start = mi(-6081, 924);
+  const y = miamiBaseY(d, d.ids.indexOf(CITY_CENTRE), field) + 152.28;
+  const sim = new Simulation(withMiamiGround(CITY_WITH_BASE, field));
+  try {
+    sim.physics.openZone('miami');
+    sim.physics.fillZone('miami', [start], Infinity, 100, 100);
+    new BlockoutColliders(d, heroPartsOf(heroes), field).build(sim.physics, [start], Infinity, 100, 100);
+    sim.setPlayer(1, { ...start, y, yaw: 0, vx: 0, vz: 0, vehicle: 0 });
+    let stopped = 0;
+    for (let seq = 1; seq <= 10 / TICK_DT; seq++) {
+      sim.applyInput(1, { seq, moveX: 0, moveZ: -1, yaw: -Math.PI / 2, buttons: 0 }, TICK_DT);
+      const me = sim.players.get(1)!;
+      expect(Math.abs(me.y - y)).toBeLessThan(0.08);
+      if (seq === Math.floor(8 / TICK_DT)) stopped = me.x;
+    }
+    expect(stopped).toBeGreaterThan(start.x + 10);
+    expect(sim.players.get(1)!.x).toBeCloseTo(stopped, 1);
+  } finally {
+    sim.dispose();
+  }
 });

@@ -7,6 +7,8 @@ import { miamiBaseY, MIAMI_GROUND_DATUM, MIAMI_GROUND_FIELD, miamiGroundY, type 
 import { MIAMI_HERO_IDS, WALDORF_ID } from './heroes';
 import { groundWaits, GROUND_WAIT } from './ground-mesh';
 import { boxDistance2, TileResidency, type TileBox } from './residency';
+import { cityCentreParts } from './city-centre-parts';
+export { cityCentreParts } from './city-centre-parts';
 import { lincolnParts } from './lincoln-site';
 import { MIAMI_SITE_BUILDINGS } from './blockout-sites-data';
 import { bayfrontParts } from './bayfront-park';
@@ -399,7 +401,7 @@ export class BlockoutColliders {
     heroes: readonly Part[],
     private readonly field: MiamiGroundField | null = MIAMI_GROUND_FIELD,
   ) {
-    heroes = [...heroes, ...bayfrontParts(d, field), ...lincolnParts(d, field)];
+    heroes = [...heroes, ...bayfrontParts(d, field), ...lincolnParts(d, field), ...cityCentreParts(d)];
     const have = new Set(heroes.map((h) => h.heroId));
     for (const id of MIAMI_HERO_IDS) if (!have.has(id)) throw new Error(`Miami hero ${id} needs its collider parts (heroPartsOf)`);
     const p = partsOf(d);

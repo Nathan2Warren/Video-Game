@@ -11,7 +11,7 @@ import { Simulation } from './sim';
 import { CITY_WITH_BASE } from './world/military';
 import { MIAMI_BLOCKOUT_DATA } from './world/miami/blockout-data';
 import { decodeBlockout } from './world/miami/blockout';
-import { BlockoutColliders, blockoutColliderParts, type ZoneMeshHost } from './world/miami/blockout-physics';
+import { BlockoutColliders, cityCentreParts, blockoutColliderParts, type ZoneMeshHost } from './world/miami/blockout-physics';
 import { MIAMI_TILE_SLACK } from './world/miami/residency';
 import { polySource } from './world/miami/poly-source';
 
@@ -583,7 +583,7 @@ describe("the exclusion set under per-tile residency (F4 #1572)", () => {
 
     const whole = host();
     new BlockoutColliders(d, shippedHeroParts()).build(whole, [], Infinity);
-    expect(whole.meshes.size).toBe(all.length + shippedHeroParts().length + bayfrontParts(d, null).length + lincolnParts(d, null).length);
+    expect(whole.meshes.size).toBe(all.length + shippedHeroParts().length + bayfrontParts(d, null).length + lincolnParts(d, null).length + cityCentreParts(d).length);
     // Excluded once everything is in.
     const after = host();
     const late = new BlockoutColliders(d, shippedHeroParts());

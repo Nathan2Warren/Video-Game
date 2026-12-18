@@ -1,8 +1,8 @@
 import type { ZoneFloor } from '../../physics';
-import { prismCap, ringArea2 } from './blockout';
-import type { BlockoutPart, ZoneMesh } from './blockout-physics';
+import { solidParts } from './hero-mesh';
+export { heroColliderMesh } from './hero-mesh';
+import type { BlockoutPart } from './blockout-physics';
 import { HERO_FOOT, heroColliders, insideRing, placeFacade, placeFootprint, ringDistance, type FacadeGeometry, type HeroFootprint, type HeroSolid } from './deco-facade';
-import { tileCentre } from './grid';
 import { HERO_TILES, MIAMI_HERO_FOOTPRINTS, MIAMI_HERO_RECORDS } from './hero-records/collision';
 import { MIAMI_FACADE_HEROES } from './hero-list';
 
@@ -23,56 +23,8 @@ export interface MiamiHeroData {
   footprints: readonly HeroFootprint[];
 }
 
-/**
- * One triangle mesh of a hero's solids (deco-facade.ts heroColliders), its vertices from (ox, oz): each prism's walls,
- * its top (holes bridged in), and its underside where it doesn't stand on the ground (a canopy, a parapet on a roof).
- */
-export function heroColliderMesh(solids: readonly HeroSolid[], key: number, ox: number, oz: number): ZoneMesh {
-  const pos: number[] = [];
-  const idx: number[] = [];
-  const vertex = (x: number, y: number, z: number) => {
-    pos.push(x - ox, y, z - oz);
-    return pos.length / 3 - 1;
-  };
-  for (const s of solids) {
-    // Outline counter-clockwise (x right, z up), holes the other way: the walls all wind outward.
-    const rings = s.rings.map((r, k) => ((ringArea2(r) > 0) === (k === 0) ? r : [...r].reverse()));
-    for (const ring of rings) {
-      const n = ring.length;
-      const v0 = pos.length / 3;
-      for (const [x, z] of ring) {
-        vertex(x, s.y0, z);
-        vertex(x, s.y1, z);
-      }
-      for (let i = 0; i < n; i++) {
-        const j = (i + 1) % n;
-        idx.push(v0 + i * 2, v0 + j * 2, v0 + i * 2 + 1, v0 + i * 2 + 1, v0 + j * 2, v0 + j * 2 + 1);
-      }
-    }
-    const cap = prismCap(rings);
-    const levels = s.y0 > HERO_FOOT + 0.01 ? [s.y1, s.y0] : [s.y1];
-    levels.forEach((y, l) => {
-      const v0 = pos.length / 3;
-      for (const [x, z] of cap.ring) vertex(x, y, z);
-      for (let t = 0; t < cap.tris.length; t += 3) {
-        const [a, b, c] = [v0 + cap.tris[t]!, v0 + cap.tris[t + 1]!, v0 + cap.tris[t + 2]!];
-        // The underside faces down.
-        if (l === 0) idx.push(a, b, c);
-        else idx.push(a, c, b);
-      }
-    });
-  }
-  return { key, x: ox, z: oz, vertices: Float32Array.from(pos), indices: Uint32Array.from(idx) };
-}
-
 /** Most collider parts a hero may have (its keys' stride). */
 export const HERO_PARTS_MAX = 64;
-/**
- * The triangles a hero's part holds at most (a solid over it is a part of its own, the biggest a parapet ring of ~260):
- * like the blockout's parts (blockout-physics.ts PART_TRIANGLES), so adding one stays a fraction of a millisecond.
- */
-const HERO_PART_TRIANGLES = 200;
-
 /**
  * Part `n` of a hero's collider: its key, below every tile part's (those are tile * PARTS_A_TILE + n, all positive),
  * HERO_PARTS_MAX of them per MIAMI_FACADE_HEROES entry, so a later phase can take one hero's out and put another in (#1574,
@@ -126,29 +78,7 @@ export function heroPartsOf(heroes: MiamiHeroData): readonly BlockoutPart[] {
     const [record, fp] = [placeFacade(shipped), placeFootprint(local)];
     const tile = HERO_TILES.get(h.buildingId);
     if (tile === undefined) throw new Error(`Missing hero owner tile for ${h.buildingId}`);
-    const { x, z } = tileCentre(tile);
-    // Its solids in parts of about HERO_PART_TRIANGLES (in the record's order: the building, then its site), each with
-    // the raised floors of its own solids.
-    const groups: { solids: HeroSolid[]; triangles: number }[] = [];
-    for (const s of heroColliders(record, fp)) {
-      const t = heroColliderMesh([s], 0, 0, 0).indices.length / 3;
-      const last = groups.at(-1);
-      if (last && last.triangles + t <= HERO_PART_TRIANGLES) {
-        last.solids.push(s);
-        last.triangles += t;
-      } else groups.push({ solids: [s], triangles: t });
-    }
-    return groups.map((g, n): BlockoutPart => {
-      const key = heroPartKey(h.buildingId, n);
-      const mesh = { ...heroColliderMesh(g.solids, key, x, z), floors: heroFloors(g.solids) };
-      // Its plan box (the residency's distance), from the mesh: the deck and site reach past the footprint.
-      const box = { west: Infinity, east: -Infinity, north: Infinity, south: -Infinity };
-      for (let v = 0; v < mesh.vertices.length; v += 3) {
-        const [vx, vz] = [mesh.vertices[v]! + x, mesh.vertices[v + 2]! + z];
-        [box.west, box.east, box.north, box.south] = [Math.min(box.west, vx), Math.max(box.east, vx), Math.min(box.north, vz), Math.max(box.south, vz)];
-      }
-      return { key, tile, buildings: [], prisms: [], hero: mesh, heroId: h.buildingId, outline: fp.outline, triangles: g.triangles, box };
-    });
+    return solidParts(h.buildingId, tile, fp.outline, heroColliders(record, fp), n => heroPartKey(h.buildingId, n), heroFloors);
   });
   HERO_PARTS.set(heroes, parts);
   return parts;

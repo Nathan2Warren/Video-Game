@@ -12,6 +12,8 @@ const streets = readLocal<{ items: Road[] }>('streets.json');
 export const drives = [
   { name: 'Brickell Avenue', metres: 3032, ids: '417c2fdd 37869d0b 26d7561a e53abc1e 480ca057 27a54e5a 888d149a e6b18b24 2a97b32c 77f3df70 ae210cf0 910f7e74 ecbab3a7 6b7ce4fb 071d44ef f6bab9d0 a14c7978 2ee2bdbc 1ea27a28 86d807a4 926d2e1d b53c5405 562ac8b0 5a0e024e 699fed10 a46c8975 1855f134 035e4a2f' },
   { name: 'Biscayne Boulevard', metres: 1975, ids: '0866e8e9 1fa7a86d 6d1d8961 1027ff42 133b3f97 11e020fd 02eb636a c3d2b243 80061423 898ca416 77750f2d 8870649b c116bd6e 1a4cad87 711b1fdf 2ae5fc79 9855ff42 a8ebd59a 6fb087c2' },
+  { name: 'SE 7th Street under Brickell City Centre', metres: 283, ids: '26453ea0' },
+  { name: '8th Street past Brickell City Centre', metres: 500, ids: '50b17fc9 eaef5013 9152276b f533f1d3' },
   { name: 'South Miami Avenue through Brickell City Centre', metres: 295, ids: 'a6286aa1 dccb72a2 47a3c4f6' },
   { name: 'Biscayne Boulevard southbound under I-395', metres: 258, ids: 'd8e51102 eaafe936 979d20d5 68c2ff3d' },
   { name: 'the skew link under the westbound I-395 joint', metres: 132, ids: 'fcc20cdb' },
