@@ -276,10 +276,11 @@ ${holdCss}
 .zb .zb-toggle .zb-nearest{color:#ffab91;white-space:normal;text-wrap:balance;font-weight:750;opacity:1}
 @media(max-width:360px){.zb-compact .zb-toggle{gap:6px}.zb-compact b{font-size:12px}.zb-compact .zb-toggle span{font-size:11px;padding-left:6px}}
 @media (pointer:coarse){.zb-toggle:enabled:before{content:'';position:absolute;inset:-11px -8px}}
-@media (max-height:360px) and (min-width:520px){
-  .zb-stack{top:calc(env(safe-area-inset-top) + 50px);gap:4px}
+@media (max-height:600px) and (min-width:520px){
+  .zb-stack{top:calc(env(safe-area-inset-top) + 52px);gap:4px}
+  body:not(:has(.power-hud:not([hidden]))) .zb-stack:has(.zb-toggle[aria-expanded=true]){top:calc(env(safe-area-inset-top) + 8px)}
   .zb:not(.zb-compact):has(.sq-bar:not([hidden])){display:grid!important;align-items:center;column-gap:8px;padding:4px 8px}
-  .zb b{font-size:13px}.zb span{font-size:10px}
+  .zb b{font-size:14px}.zb span{font-size:11px}
   .zb .sq-bar{margin:0;grid-column:2;grid-row:1/4}
   .zb .sq-bar button{padding-inline:6px}
 }
