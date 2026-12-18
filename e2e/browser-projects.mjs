@@ -1,0 +1,5 @@
+// Shared by Playwright and the PR planner so a spec stays in the same project in CI.
+export const DAMAGE = /gore\.spec/;
+export const CHARACTERS = /accounts\.spec/;
+export const HEAVY = /(airboat|alligator|passengers|tower-floors|mansions|black-hawk-seats|casino|bank|market|towers|marine|water-police|basketball|estates|helicopter|volleyball|spearfish|skatepark|birds|zombies|knockable-props|breakable-walls|club|bar|stinger|light-pool|charges|dogs|dog-carry|dog-stomp|room-caps|friends|robot-dog|jetpack|wingsuit|jet-wing|armored-truck|smuggling|warship|gun-store|miami-blockout|miami-destruction|ferry)\.spec/;
+export const HEAVY_GROUPS = [/(casino|marine|basketball|friends)\.spec/, /(water-police|bank|helicopter|black-hawk-seats)\.spec/, /(estates|towers|stinger|bar|room-caps|miami-blockout)\.spec/, /(market|mansions|spearfish|passengers|breakable-walls|tower-floors)\.spec/, /(smuggling|club|robot-dog|volleyball|knockable-props|skatepark|warship|armored-truck|gun-store)\.spec/, /(miami-destruction)\.spec/, /ferry\.spec/, /zombies\.spec/];
