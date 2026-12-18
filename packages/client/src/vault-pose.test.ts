@@ -3,6 +3,7 @@ import * as THREE from 'three/webgpu';
 import { expect, it, vi } from 'vitest';
 import { TICK_DT, VAULT_CROUCH_TICKS, VAULT_FLIGHT_TICKS, ZOMBIE_LOOK, type InfectedRole } from '@game/shared';
 import type { AssetLibrary } from './assets';
+import { DistantInfected } from './distant-infected';
 import { PedestrianView } from './pedestrians-view';
 import { asset, loadGlb } from './test/glb';
 import { VaultPose } from './vault-pose';
@@ -64,4 +65,22 @@ it('drops a blocked leap immediately', () => {
   const pose = new VaultPose();
   pose.sample({ ...vault, action: 'leap', until: landing }, takeoff);
   expect(pose.sample({ ...vault, action: 'idle', until: 0 }, takeoff + 1)).toBeUndefined();
+});
+
+it('tucks both feet on the simplified body without adding a second arc', () => {
+  const group = new DistantInfected();
+  const ped = { id: vault.id, look: ZOMBIE_LOOK + 2, x: 0, y: 2, z: -6, yaw: 0, health: 80, running: true, down: false };
+  const leap = { ...vault, action: 'leap', until: landing } as const;
+  const shoe = new THREE.Matrix4();
+  const height = (index: number) => {
+    group.mesh.getMatrixAt(index, shoe);
+    return shoe.elements[13] - ped.y;
+  };
+  group.update([ped], new Set(), new Map([[vault.id, leap]]), new THREE.Vector3(), 50, 1, TICK_DT);
+  expect(group.mesh.count).toBe(21);
+  for (const i of [9, 16]) {
+    expect(height(i)).toBeGreaterThan(0.3);
+    expect(height(i)).toBeLessThan(0.5);
+  }
+  group.dispose();
 });

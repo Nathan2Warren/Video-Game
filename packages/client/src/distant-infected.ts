@@ -133,9 +133,10 @@ export class DistantInfected {
     const brute = p.look === ZOMBIE_BRUTE_LOOK;
     const boomer = role?.strain === 'boomer';
     const low = p.crawl || p.down;
+    const pounce = !low && role?.strain === 'vault' && role.action === 'leap';
     const windup = p.bite || role?.action === 'windup';
     const phase = p.id * 0.73 + seconds * 2.2;
-    const swing = Math.sin(stride) * moving;
+    const swing = pounce ? 0 : Math.sin(stride) * moving;
     const sway = (Math.sin(phase) * 0.035 + swing * 0.04) * (brute ? 0.4 : 1);
     const lean = windup ? 0.3 : p.running ? 0.2 : 0.12;
     const size = brute ? BRUTE_SIZE.y : 0.96 + (p.id % 9) * 0.01;
@@ -163,11 +164,13 @@ export class DistantInfected {
       const x = side * 0.096;
       // Ease out at the ends but keep the planted shoe travelling at nearly constant speed.
       const step = side * swing * (brute ? 0.24 + 0.09 * swing * swing : p.running ? 0.36 : 0.22);
-      const knee = step * 0.54 - 0.065;
+      // The server moves the Vault through the air. Tuck both legs instead of cycling the run.
+      const knee = pounce ? -0.33 : step * 0.54 - 0.065;
+      const kneeY = pounce ? 0.72 : 0.49;
       // Local forward is -Z. The Brute lifts his advancing foot and plants the one moving back.
-      const foot = 0.085 + Math.max(0, side * Math.cos(stride) * (brute ? -0.11 : 0.16)) * moving;
-      this.part(pants, x, 0.9, 0, 0.099, 0, 0.105, undefined, x, 0.49, knee);
-      this.part(pants, x, 0.49, knee, 0.076, 0, 0.083, undefined, 1.2 * x, foot, step);
+      const foot = pounce ? 0.39 : 0.085 + Math.max(0, side * Math.cos(stride) * (brute ? -0.11 : 0.16)) * moving;
+      this.part(pants, x, 0.9, 0, 0.099, 0, 0.105, undefined, x, kneeY, knee);
+      this.part(pants, x, kneeY, knee, 0.076, 0, 0.083, undefined, 1.2 * x, foot, step);
       this.part(0x201e22, 1.2 * x, foot, step - 0.055, 0.079, 0.075, 0.157);
       if (brute) {
         this.part(0x9d5649, side * .115, 1.35, chest - .114, .148, .122, .11);
@@ -176,7 +179,7 @@ export class DistantInfected {
       }
       const shoulder = side * (brute ? 0.28 : 0.214);
       const elbow = side * ((brute ? 0.41 : 0.289) + sway);
-      const reach = windup || low ? 1 : 0.48 + 0.21 * side + 0.12 * Math.sin(phase + side);
+      const reach = pounce || windup || low ? 1 : 0.48 + 0.21 * side + 0.12 * Math.sin(phase + side);
       const y = brute && windup && !low ? 1.74 : 1.07 + reach * 0.23;
       const z = chest - reach * 0.26 - step * 0.43;
       const wrist = elbow * 0.79;
