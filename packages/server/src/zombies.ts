@@ -877,7 +877,7 @@ export class Zombies {
     if (purse) purse.armor -= soaked;
     if (soaked) {
       this.interruptUpgrade(id);
-      this.care.cancel(id, ZombieNotice.Interrupted);
+      this.care.hurt(id);
     }
     const hp = p.health ?? MAX_HEALTH;
     if (soaked < amount) this.host.hurt(id, amount - soaked, tick);

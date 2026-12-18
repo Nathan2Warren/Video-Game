@@ -14,6 +14,7 @@ export interface Hint {
 
 export const HINTS = {
   use: { key: 'E', touch: 'ENTER' },
+  inject: { key: 'F9', touch: 'Inject' },
   leave: { key: 'E', touch: 'EXIT' },
   jump: { key: 'Space', touch: 'JUMP' },
   flare: { key: 'X', touch: 'FLARE' },

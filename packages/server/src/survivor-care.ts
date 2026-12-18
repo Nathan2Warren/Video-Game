@@ -1,6 +1,6 @@
 import {
   BLEED_TICKS, Buttons, CARE_REACH, CARE_TIMEOUT, DeathCause, dragInput, DROP_OPEN, EXPOSURE_TICKS,
-  FIRST_BITE, fortAction, fortTicks, helping, idleInput, IMMUNITY_TICKS, isDead, PHARMACY, PLAZA_MEDIC, REPEAT_BITE,
+  FIRST_BITE, fortAction, fortTicks, helping, idleInput, IMMUNITY_TICKS, isDead, PASSIVE_INFECTION_THRESHOLD, PHARMACY, PLAZA_MEDIC, REPEAT_BITE,
   REVIVE_HP, REVIVE_TICKS, TICK_HZ, unset, TREAT_COST, TREAT_TICKS, ZombieNotice,
   type CareHold, type CareOrder, type CareState, type DeathCauseId, type InputCommand, type Patient,
   type Simulation, type ZombieWaves,
@@ -12,7 +12,7 @@ import type { Barricades } from './barricades';
 import { floor, MedicineRoute, placePatient, reachable, sweepDrag, type Feet } from './rescue-ground';
 
 interface FatalHit { attacker: number; cause: DeathCauseId; tick: number }
-interface Exposure { percent: number; partial: number; firstAt: number }
+interface Exposure { percent: number; partial: number; progressFrom: number }
 interface Attempt extends CareHold { quote: CareOrder; renewed: number; start: Feet }
 interface CareHost {
   standing: Set<number>;
@@ -36,6 +36,7 @@ export class SurvivorCare {
   private readonly holds = new Map<number, Attempt>();
   private readonly requests = new Map<number, CareOrder>();
   private readonly infected = new Map<number, Exposure>();
+  private readonly injected = new Set<number>();
   private readonly medicine = new Map<number, number>();
   private readonly immunity = new Map<number, number>();
   private readonly arrivals = new Set<number>();
@@ -55,6 +56,7 @@ export class SurvivorCare {
     this.holds.clear();
     this.requests.clear();
     this.infected.clear();
+    this.injected.clear();
     this.medicine.clear();
     this.immunity.clear();
     this.arrivals.clear();
@@ -67,13 +69,30 @@ export class SurvivorCare {
     if (this.patients.delete(id)) this.waves.revision++;
     this.hits.delete(id);
     this.infected.delete(id);
+    this.injected.delete(id);
     this.medicine.delete(id);
     this.immunity.delete(id);
     this.arrivals.delete(id);
   }
 
+  /** Either person taking a hit interrupts an injection, even when armor absorbs it. */
+  hurt(id: number): void {
+    this.cancel(id, ZombieNotice.Interrupted);
+    this.cancelIncoming(id);
+  }
+
+  private cancelIncoming(id: number): void {
+    for (const [actor, h] of this.holds) {
+      if (h.action === 'inject' && h.target === id) this.cancel(actor, ZombieNotice.Interrupted);
+    }
+    for (const [actor, q] of this.requests) {
+      if (q.care === 'inject' && q.target === id) this.cancel(actor, ZombieNotice.Interrupted);
+    }
+  }
+
   disconnect(id: number): void {
     this.cancel(id);
+    this.cancelIncoming(id);
     for (const [helper, h] of this.holds) if (helping(h.action) && h.target === id) this.cancel(helper);
     for (const [helper, q] of this.requests) if (helping(q.care) && q.target === id) this.requests.delete(helper);
   }
@@ -103,8 +122,10 @@ export class SurvivorCare {
 
   bite(id: number, tick: number): void {
     const illness = this.infected.get(id);
-    if (illness) illness.percent = Math.min(100, illness.percent + REPEAT_BITE);
-    else this.infected.set(id, { percent: FIRST_BITE, partial: 0, firstAt: tick });
+    if (illness) {
+      if (illness.percent < PASSIVE_INFECTION_THRESHOLD) illness.progressFrom = tick;
+      illness.percent = Math.min(100, illness.percent + REPEAT_BITE);
+    } else this.infected.set(id, { percent: FIRST_BITE, partial: 0, progressFrom: tick });
     this.waves.revision++;
   }
 
@@ -119,7 +140,7 @@ export class SurvivorCare {
     }
     for (const [id, e] of this.infected) {
       if (!this.host.standing.has(id)) continue;
-      if (active && tick > e.firstAt && ++e.partial >= EXPOSURE_TICKS) {
+      if (active && e.percent >= PASSIVE_INFECTION_THRESHOLD && tick > e.progressFrom && ++e.partial >= EXPOSURE_TICKS) {
         e.partial = 0;
         e.percent++;
         this.waves.revision++;
@@ -225,6 +246,17 @@ export class SurvivorCare {
       if (!this.squad.current(q.runId, q.purchases)) return ZombieNotice.StaleOrder;
       return gap(p, site) <= CARE_REACH && reachable(this.sim, this.panels, p, site) ? 0 : ZombieNotice.OutOfReach;
     }
+    if (q.care === 'inject') {
+      if (q.generation !== this.waves.wave || this.injected.has(id) || !this.infected.has(q.target)) return ZombieNotice.NoMedicine;
+      const recipient = this.sim.players.get(q.target);
+      if (!recipient || !this.host.standing.has(q.target) || isDead(recipient) || recipient.vehicle || recipient.ride ||
+          recipient.pilot || recipient.down || recipient.airborne || gap(p, recipient) > CARE_REACH ||
+          (id !== q.target && !reachable(this.sim, this.panels, p, recipient))) return ZombieNotice.OutOfReach;
+      for (const h of this.holds.values()) {
+        if (h.action === 'inject' && h.target === q.target && h.player !== id) return ZombieNotice.Busy;
+      }
+      return 0;
+    }
     const target = q.target ? this.sim.players.get(q.target) : q.care === 'cabinet' ? PHARMACY : PLAZA_MEDIC;
     if (!target || gap(p, target) > CARE_REACH || !reachable(this.sim, this.panels, p, target)) return ZombieNotice.OutOfReach;
     if (helping(q.care)) {
@@ -304,6 +336,11 @@ export class SurvivorCare {
         this.host.refillSquad();
         for (const member of this.host.standing) this.infected.delete(member);
         this.host.notice(id, ZombieNotice.DropOpened);
+      } else if (h.action === 'inject') {
+        this.injected.add(id);
+        this.infected.delete(h.target);
+        this.host.notice(h.target, ZombieNotice.Treated);
+        if (id !== h.target) this.host.notice(id, ZombieNotice.AllyTreated);
       } else if (h.action === 'revive') {
         const patient = this.sim.players.get(h.target)!;
         this.hits.delete(h.target);
@@ -332,6 +369,7 @@ export class SurvivorCare {
   }
 
   changeWave(): void {
+    this.injected.clear();
     // Only rescue and drag can cross waves. A fitting has a target ID too,
     // and a generator quoted during a break keeps the same last paid wave.
     for (const h of this.holds.values()) {
@@ -342,12 +380,17 @@ export class SurvivorCare {
 
   state(id: number): CareState | undefined {
     const e = this.infected.get(id);
-    const used = this.medicine.get(id) === this.waves.wave;
+    const used = this.injected.has(id);
+    const cabinetUsed = this.medicine.get(id) === this.waves.wave;
     const protectedUntil = this.immunity.get(id) ?? 0;
-    if (!e && !used && !protectedUntil && !this.patients.size && !this.holds.size) return;
+    const infectedPeers = this.infected.size && this.host.standing.has(id) && !used
+      ? [...this.infected.keys()].filter(peer => peer !== id && this.host.standing.has(peer)) : [];
+    if (!e && !used && !cabinetUsed && !infectedPeers.length && !protectedUntil && !this.patients.size && !this.holds.size) return;
     return {
       infection: e?.percent ?? 0, used, protectedUntil, backup: this.backup,
-      terminalAt: e && this.host.standing.has(id) && this.waves.phase === 'wave'
+      ...(cabinetUsed ? { cabinetUsed } : {}),
+      ...(infectedPeers.length ? { infectedPeers } : {}),
+      terminalAt: e && e.percent >= PASSIVE_INFECTION_THRESHOLD && this.host.standing.has(id) && this.waves.phase === 'wave'
         ? this.now + (100 - e.percent) * EXPOSURE_TICKS - e.partial : 0,
       patients: [...this.patients.values()].map(p => ({ ...p })),
       holds: [...this.holds.values()].map(({ player, action, target, endsAt }) => ({ player, action, target, endsAt })),

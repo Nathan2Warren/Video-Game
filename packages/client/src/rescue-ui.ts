@@ -4,7 +4,7 @@ import { Vector3, type Camera } from 'three/webgpu';
 import {
   carAction, crossingBarricade, fortAction, fortTicks, helping, paneLevel, seatWindow, SHATTERED, streetCar,
   type VehicleSnapshot, type Barricade, type FortAction,
-  Buttons, CARE_REACH, DROP_OPEN, DROP_SCRAP, dropSite, PHARMACY, PLAZA_MEDIC, REVIVE_TICKS, TICK_HZ, TREAT_COST, TREAT_TICKS,
+  Buttons, CARE_REACH, DROP_OPEN, DROP_SCRAP, dropSite, PASSIVE_INFECTION_THRESHOLD, PHARMACY, PLAZA_MEDIC, REVIVE_TICKS, TICK_HZ, TREAT_COST, TREAT_TICKS,
   atSupplyFloor, shopAt, supplyAt, type CareAction, type CareOrder, type InputCommand,
   type PlayerSnapshot, type SimPlayer, type ZombieStateMessage,
 } from '@game/shared';
@@ -15,7 +15,7 @@ import { bearingArrow } from './zombie-ui';
 type Peer = Pick<PlayerSnapshot, 'id' | 'x' | 'y' | 'z'>;
 type Choice = { action: CareAction | 'site' | 'blocked'; target: number; generation: number; reason?: string };
 type Obstructed = (from: SimPlayer, to: Peer) => boolean;
-type Labels = { open: string; revive: string; drag: string; treat: string; ping: string; next: string; build: Record<FortAction | 'close', string> };
+type Labels = { open: string; revive: string; drag: string; treat: string; inject: string; ping: string; next: string; build: Record<FortAction | 'close', string> };
 const healthy: NonNullable<ZombieStateMessage['care']> = {
   holds: [], patients: [], infection: 0, terminalAt: 0, backup: false, used: false, protectedUntil: 0,
 };
@@ -23,6 +23,7 @@ const seconds = (end: number, tick: number) => Math.max(0, Math.ceil((end - tick
 /** The server pauses exposure between waves and recalculates the deadline after each new bite. */
 export function infectionWarning(percent: number, terminalAt: number, tick: number): string {
   if (!percent) return '';
+  if (percent < PASSIVE_INFECTION_THRESHOLD) return 'INFECTED ' + percent + '%  ·  Stable until ' + PASSIVE_INFECTION_THRESHOLD + '%';
   const left = seconds(terminalAt, tick);
   const time = Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0');
   return 'INFECTED ' + percent + '%  ·  ' + (terminalAt ? 'You turn in ' + time : 'Timer paused');
@@ -74,8 +75,8 @@ export function careChoices(state: ZombieStateMessage, id: number, p: SimPlayer,
   }
   for (const q of choices.slice()) choices.push({ ...q, action: 'drag' });
   if (!choices.length && warning) choices.push(warning);
-  if (c.infection && near(c.backup || c.used ? PLAZA_MEDIC : PHARMACY)) {
-    choices.push({ action: c.used ? 'emergency' : c.backup ? 'backup' : 'cabinet', target: 0, generation: state.wave });
+  if (c.infection && near(c.backup || c.cabinetUsed ? PLAZA_MEDIC : PHARMACY)) {
+    choices.push({ action: c.cabinetUsed ? 'emergency' : c.backup ? 'backup' : 'cabinet', target: 0, generation: state.wave });
   }
   const d = state.drop;
   if (d?.landed && !d.opened && near(dropSite(d.site)!)) {
@@ -85,6 +86,17 @@ export function careChoices(state: ZombieStateMessage, id: number, p: SimPlayer,
   if (choices.length && (state.fort?.offer || shopAt(p.x, p.z) >= 0 ||
     (atSupplyFloor(p) && supplyAt(p.x, p.z, ~state.squad.searched | state.squad.upgraded) >= 0))) {
     choices.push({ action: 'site', target: 0, generation: 0 });
+  }
+  // Keep E actions first. The dedicated injection shortcut can select a dose directly.
+  if (!c.used && !p.airborne) {
+    const available = (target: number) => !c.holds.some(h => h.action === 'inject' && h.target === target && h.player !== id);
+    if (c.infection && available(id)) choices.push({ action: 'inject', target: id, generation: state.wave });
+    for (const target of c.infectedPeers ?? []) {
+      const peer = peers.find(b => b.id === target);
+      if (!peer || !near(peer) || !available(target) || crossingBarricade(panels, p, peer.x, peer.y, peer.z, Infinity) ||
+          obstructed?.(p, peer)) continue;
+      choices.push({ action: 'inject', target, generation: state.wave });
+    }
   }
   return choices;
 }
@@ -191,13 +203,17 @@ export class RescueUi {
     this.tags.clear();
   }
 
-  get focused(): boolean { return !!this.choices.length && this.choices[this.index]?.action !== 'site'; }
+  get focused(): boolean {
+    const action = this.choices[this.index]?.action;
+    return !!action && action !== 'site' && (action !== 'inject' || !!this.order);
+  }
 
   /** Network snapshots can renew an acknowledged hold through a slow frame, never begin one. */
-  renew(s: ZombieStateMessage | null, id: number, tick: number, key: boolean, busy: boolean): void {
+  renew(s: ZombieStateMessage | null, id: number, tick: number, key: boolean, busy: boolean, injectHeld = false): void {
     const q = this.order;
     if (!q || !s || q.runId !== s.squad.runId || tick - this.renewed < TICK_HZ / 2) return;
-    if (busy || document.hidden || (!key && this.pointer === null)) return this.release();
+    const pressed = q.care === 'inject' ? injectHeld : key;
+    if (busy || document.hidden || (!pressed && this.pointer === null)) return this.release();
     if (s.care?.holds.some(h => h.player === id && h.action === q.care && h.target === q.target)) {
       this.send({ ...q, renew: true });
       this.renewed = tick;
@@ -205,7 +221,7 @@ export class RescueUi {
   }
 
   sample(s: ZombieStateMessage | null, id: number, p: SimPlayer | undefined | null, tick: number,
-    input: InputCommand, key: boolean, busy: boolean): boolean {
+    input: InputCommand, key: boolean, busy: boolean, injectHeld = false): boolean {
     if (this.released && !s?.drop && !s?.care && !s?.fort && !this.choices.length && !this.order && !this.panels.length &&
         (!p || p.x < 8 || p.x > 25 || p.z < -264 || p.z > -166)) return false;
     if (s && s.squad.runId !== this.run) {
@@ -222,11 +238,16 @@ export class RescueUi {
     if (choices.length !== this.choices.length || choices.some((q, i) => q.target !== this.choices[i]?.target ||
       q.action !== this.choices[i]?.action || q.generation !== this.choices[i]?.generation)) this.index = 0;
     this.choices = choices;
+    if (injectHeld && !this.order && this.released && choices[this.index]?.action !== 'inject') {
+      const dose = choices.findIndex(choice => choice.action === 'inject');
+      if (dose >= 0) this.index = dose;
+    }
     const q = choices[this.index];
+    const injecting = q?.action === 'inject';
     const instant = q?.action === 'toggle' || q?.action === 'ping';
-    const held = key || this.pointer !== null || (instant && (this.tap || !!(input.buttons & Buttons.Use)));
+    const held = (injecting ? injectHeld : key) || this.pointer !== null || (instant && (this.tap || !!(input.buttons & Buttons.Use)));
     this.tap = false;
-    if (!held) this.released = true;
+    if (!held && !injectHeld && !key) this.released = true;
     if (this.order && (!held || !q || this.order.care !== q.action || this.order.target !== q.target ||
       this.order.generation !== q.generation)) this.release();
     if (this.buttons.hidden === !!q) this.buttons.hidden = !q;
@@ -238,6 +259,12 @@ export class RescueUi {
     const next = (q.action === 'site' && s.fort?.offer ? 'Enter car · ' : '') + this.labels.next + keyTag('F7', this.touch);
     if (this.cycle.textContent !== next) this.cycle.textContent = next;
     if (q.action === 'site') return !this.released;
+    if (injecting && !held && this.released) {
+      this.meter.hidden = true;
+      const hint = holdHint('inject', this.touch) + ' · ' + (q.target === id ? 'Self' : this.name(q.target)) + ' · 2s';
+      if (this.label.data !== hint) this.label.data = hint;
+      return false;
+    }
     input.buttons &= ~Buttons.Use;
     if (q.action === 'blocked') {
       if (held) this.released = false;
@@ -264,13 +291,13 @@ export class RescueUi {
       }
     }
     const build = fortAction(q.action) ? buildPrompt({ ...q, action: q.action }, s, this.panels) : null;
-    const verb = build ? this.labels.build[build.verb] : q.action === 'ping' ? this.labels.ping : q.action === 'revive' ? this.labels.revive :
+    const verb = injecting ? this.labels.inject + ' · ' + (q.target === id ? 'Self' : this.name(q.target)) : build ? this.labels.build[build.verb] : q.action === 'ping' ? this.labels.ping : q.action === 'revive' ? this.labels.revive :
       q.action === 'drag' ? this.labels.drag : q.action === 'open' ? this.labels.open : this.labels.treat;
     const cost = build ? (build.detail ? '\n' + build.detail : '') : q.action === 'emergency' ? ' · ' + TREAT_COST + ' scrap · ' + s.scrap + ' available' :
       q.action === 'open' ? ' · Free · +' + DROP_SCRAP + ' scrap (' + s.scrap + ' held)' :
       !q.target && q.action !== 'ping' ? ' · Free' : '';
     const duration = q.action === 'open' ? DROP_OPEN : fortAction(q.action) ? fortTicks(q.action) : q.action === 'revive' ? REVIVE_TICKS : TREAT_TICKS;
-    const hint = instant ? pressHint('use', this.touch, verb) : holdHint('use', this.touch, verb);
+    const hint = instant ? pressHint('use', this.touch, verb) : holdHint(injecting ? 'inject' : 'use', this.touch, verb);
     const prompt = hint + (this.touch ? '' : ' · ' + verb) + (helping(q.action) ? ' ' + this.name(q.target) : '') +
       (q.action === 'drag' || instant ? '' : ' · ' + duration / TICK_HZ + 's') + cost;
     const label = mine ? verb + (mine.endsAt ? ' · ' + seconds(mine.endsAt, tick) + 's' : ' · Release to stop') + cost :
@@ -345,11 +372,12 @@ export class RescueUi {
     this.edge.classList.toggle('urgent', urgent);
     this.status.classList.toggle('infected', infected);
     if (infected) {
-      const at = c.backup || c.used ? PLAZA_MEDIC : PHARMACY;
+      const at = c.backup || c.cabinetUsed ? PLAZA_MEDIC : PHARMACY;
       const dx = at.x - p.x, dz = at.z - p.z;
-      const cure = bearingArrow(dx, dz, yaw) + (c.used ? ' Cure' : ' Free cure') +
-        (at === PHARMACY ? ' at Bayside Pharmacy' : ' at plaza rack') + ' · ' + Math.round(Math.hypot(dx, dz)) + ' m' +
-        (c.used ? ' · ' + TREAT_COST + ' scrap' : '');
+      const cure = !c.used
+        ? '1 antidote · ' + (p.vehicle ? 'Exit vehicle to inject' : holdHint('inject', this.touch) + ' for 2s')
+        : 'Refill next wave · ' + bearingArrow(dx, dz, yaw) + (at === PHARMACY ? ' Bayside Pharmacy' : ' Plaza rack') +
+          ' · ' + Math.round(Math.hypot(dx, dz)) + ' m · ' + (c.cabinetUsed ? TREAT_COST + ' scrap' : 'Free');
       lines.unshift(infectionWarning(c.infection, c.terminalAt, tick), cure);
     }
     if (c.protectedUntil > tick) lines.push('Bite protection · ' + seconds(c.protectedUntil, tick) + 's');
