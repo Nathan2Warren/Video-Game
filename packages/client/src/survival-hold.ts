@@ -1,14 +1,14 @@
-import { fortAction, fortTicks, TICK_HZ, type CrossingCommand } from '@game/shared';
-
-/** Last Crossing uses one server duration for the escort, lift and departure vote. */
-export const CROSSING_HOLD = 2 * TICK_HZ;
+import { fortAction, fortTicks, type CrossingCommand, type FieldGear } from '@game/shared';
+import { OBJECTIVE_COLORS as colors } from './objective-art';
 
 export function crossingTone(action: CrossingCommand | null) {
   if (!action || action === 'release' || action === 'cancel') return;
+  if (action === 'delay') return 'build';
   return action === 'leave' ? 'ferry' : 'mechanic';
 }
 
-export function careTone(action: string) {
+export function careTone(action: string, target?: number, gear?: readonly FieldGear[]) {
+  if (action === 'pack' || action === 'deploy') action = gear?.find(item => item.id === target)?.kind ?? action;
   if (action === 'revive' || action === 'recall' || action === 'detonate') return action;
   if (action === 'open') return 'drop';
   if (action === 'ammoBox' || action === 'resupply') return 'ammo';
@@ -34,14 +34,14 @@ export function drawHold(meter: HTMLProgressElement, label: string, end: number 
 
 /** Shared by the actions under the crosshair, the squad's upgrade readout and the Crossing route card. */
 export const holdCss = `
-[data-hold=upgrade]{--beam:#5ce2ff;--base:#104763;--edge:#c6fbff}
-[data-hold=drop]{--beam:#ffc35b;--base:#61370d;--edge:#ffeab1}
-[data-hold=revive]{--beam:#ffa8ea;--base:#542451;--edge:#ffe0fb}
-[data-hold=build]{--beam:#ffaf58;--base:#5e351b;--edge:#ffdc9e}
-[data-hold=ammo]{--beam:#ffda66;--base:#57430d;--edge:#fff4ad}
+[data-hold=upgrade]{--beam:${colors.upgrade};--base:#104763;--edge:#c6fbff}
+[data-hold=drop]{--beam:${colors.drop};--base:#61370d;--edge:#ffeab1}
+[data-hold=revive]{--beam:${colors.revive};--base:#542451;--edge:#ffe0fb}
+[data-hold=build]{--beam:${colors.build};--base:#5e351b;--edge:#ffdc9e}
+[data-hold=ammo]{--beam:${colors.ammo};--base:#57430d;--edge:#fff4ad}
 [data-hold=detonate]{--beam:#ff8576;--base:#601912;--edge:#ffe6be}
-[data-hold=mechanic]{--beam:#ff994d;--base:#602e13;--edge:#ffdc9c}
-[data-hold=ferry]{--beam:#65ffd4;--base:#0b534a;--edge:#c2fff9}
+[data-hold=mechanic]{--beam:${colors.mechanic};--base:#602e13;--edge:#ffdc9c}
+[data-hold=ferry]{--beam:${colors.ferry};--base:#0b534a;--edge:#c2fff9}
 :is(.care-buttons,.lc-route) button[data-hold]:not([data-hold=recall]),button.zb-upgrade[data-hold]{
   background:linear-gradient(125deg,var(--base),#111822 95%);color:#fffaf4;border:1px solid var(--beam);border-radius:10px;
   text-shadow:0 1px 3px #080a10;font-variant-numeric:tabular-nums;box-shadow:inset 0 1px 0 #ffffff1f,0 2px 7px #0005;

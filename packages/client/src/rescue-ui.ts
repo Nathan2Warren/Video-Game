@@ -354,8 +354,7 @@ export class RescueUi {
     this.cycle.hidden = (!this.armed && choices.length < 2) || (held && !this.autoPlacing);
     this.action.hidden = q.action === 'site';
     this.buttons.classList.toggle('recall', q.action === 'recall');
-    const kit = q.action === 'pack' || q.action === 'deploy' ? s.fort?.gear?.find(item => item.id === q.target)?.kind : undefined;
-    setHoldTone(this.action, careTone(kit ?? q.action));
+    setHoldTone(this.action, careTone(q.action, q.target, s.fort?.gear));
     const following = choices[(this.index + 1) % choices.length]!;
     const next = (this.armed ? 'Cancel' : gearAction(following.action) ? gearPrompt(following.action, following.target, s).verb :
       (q.action === 'site' && s.fort?.offer ? 'Enter car · ' : '') + this.labels.next) + keyTag('F7', this.touch);

@@ -1,12 +1,13 @@
 import {
-  BACKUP_PICKUP, CARE_REACH, CROSSING_RADIUS, DROP_EXPIRY, DROP_OPEN, LIFT_BOOTH, MECHANIC,
+  BACKUP_PICKUP, CARE_REACH, CROSSING_HOLD, CROSSING_RADIUS, DROP_EXPIRY, DROP_OPEN, LIFT_BOOTH, MECHANIC,
   PICKUP, POWER_LIFETIME, POWER_REACH, REVIVE_TICKS, SUPPLY_CHANNEL_TICKS, SUPPLY_REACH, SUPPLY_SITES,
   dropSite, fortAction, fortTicks, type PlayerSnapshot, type SimPlayer, type ZombieStateMessage,
 } from '@game/shared';
 import type { ObjectiveBeacons } from './objective-beacons';
-import { CROSSING_HOLD, careTone } from './survival-hold';
+import { careTone } from './survival-hold';
 
 type Projector = Pick<ObjectiveBeacons, 'mark'>;
+const pads = SUPPLY_SITES.map(site => ({ ...site, y: 0 }));
 const progress = (end: number, tick: number, duration: number) =>
   Math.min(1, Math.max(0, 1 - (end - tick) / duration));
 
@@ -22,6 +23,10 @@ export function projectObjectives(out: Projector, state: ZombieStateMessage, tic
       c.action === 'leave' ? held : undefined);
     if (c.booth) out.mark('build', LIFT_BOOTH, CARE_REACH, 0.08, 1.95, c.action === 'delay' ? held : undefined);
     if (c.job === 'waiting') out.mark('mechanic', MECHANIC, CARE_REACH, 1.64, 1.18, c.action === 'help' ? held : undefined);
+    // Escort orders travel with the survivor. Only their own timer is in the snapshot.
+    if (me && held !== undefined && (c.action === 'follow' || c.action === 'wait' || c.action === 'board' || c.action === 'exit')) {
+      out.mark('mechanic', me, 0, me.vehicle ? 3.2 : 2.15, 0.62, held);
+    }
   }
   const holds = state.care?.holds;
   const drop = state.drop;
@@ -34,10 +39,9 @@ export function projectObjectives(out: Projector, state: ZombieStateMessage, tic
   if (!state.joined) return;
 
   const { channel, searched, upgraded } = state.squad;
-  for (let i = 0; i < SUPPLY_SITES.length; i++) {
-    const site = SUPPLY_SITES[i]!, bit = 1 << i;
-    const at = { x: site.x, y: 0, z: site.z };
-    if (!(searched & bit)) out.mark(site.kind, at, SUPPLY_REACH, 0.49, 1.25);
+  for (let i = 0; i < pads.length; i++) {
+    const at = pads[i]!, bit = 1 << i;
+    if (!(searched & bit)) out.mark(at.kind, at, SUPPLY_REACH, 0.49, 1.25);
     else if (!(upgraded & bit)) out.mark('upgrade', at, SUPPLY_REACH, 0.92, 1.42,
       channel?.site === i ? progress(channel.endsAt, tick, SUPPLY_CHANNEL_TICKS) : undefined);
   }
@@ -54,7 +58,7 @@ export function projectObjectives(out: Projector, state: ZombieStateMessage, tic
     if (!actor) continue;
     const duration = fortAction(h.action) ? fortTicks(h.action) : REVIVE_TICKS;
     if (!duration) continue;
-    const kind = careTone(h.action);
+    const kind = careTone(h.action, h.target, state.fort?.gear);
     out.mark(kind === 'revive' || kind === 'ammo' ? kind : 'build', actor, 0, h.action === 'revive' ? 1.75 : 2.15,
       0.62, progress(h.endsAt, tick, duration));
   }

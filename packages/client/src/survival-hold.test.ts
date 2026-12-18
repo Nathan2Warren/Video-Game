@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { CARE_ACTIONS, CROSSING_COMMANDS, DROP_OPEN, RECALL_TICKS, REVIVE_TICKS, SUPPLY_CHANNEL_TICKS, TICK_HZ } from '@game/shared';
-import { careTone, CROSSING_HOLD, crossingTone, drawHold, setHoldTone } from './survival-hold';
+import { CARE_ACTIONS, CROSSING_COMMANDS, CROSSING_HOLD, DROP_OPEN, RECALL_TICKS, REVIVE_TICKS, SUPPLY_CHANNEL_TICKS, TICK_HZ } from '@game/shared';
+import { careTone, crossingTone, drawHold, setHoldTone } from './survival-hold';
 
 describe('Survival action prompts', () => {
   it('only colors timed actions and clears the old color when cycling to a tap or drag', () => {
@@ -21,7 +21,7 @@ describe('Survival action prompts', () => {
   it('separates the ferry vote from the mechanic and lift, leaving cancel instant', () => {
     expect(CROSSING_HOLD).toBe(2 * TICK_HZ);
     expect(CROSSING_COMMANDS.filter(a => !crossingTone(a))).toEqual(['cancel', 'release']);
-    expect(crossingTone('delay')).toBe('mechanic');
+    expect(crossingTone('delay')).toBe('build');
     expect(crossingTone('help')).toBe('mechanic');
     expect(crossingTone('leave')).toBe('ferry');
   });

@@ -1,9 +1,9 @@
 import {
-  BACKUP_PICKUP, CROSSING_RADIUS, CROSSING_VAN, DELAY_COST, LIFT_BOOTH, MECHANIC, PICKUP, TICK_HZ, ZOMBIE_ALLY_ID_END,
+  BACKUP_PICKUP, CROSSING_HOLD, CROSSING_RADIUS, CROSSING_VAN, DELAY_COST, LIFT_BOOTH, MECHANIC, PICKUP, TICK_HZ, ZOMBIE_ALLY_ID_END,
   type CrossingCommand, type CrossingOrder, type PedSnapshot, type SimPlayer, type VehicleSnapshot, type ZombieStateMessage,
 } from '@game/shared';
 import { BoxGeometry, CanvasTexture, DoubleSide, Group, Mesh, MeshBasicMaterial, PlaneGeometry, SRGBColorSpace } from 'three/webgpu';
-import { CROSSING_HOLD, crossingTone, drawHold, setHoldTone } from './survival-hold';
+import { crossingTone, drawHold, setHoldTone } from './survival-hold';
 import type { LiveMarker } from './map-ui';
 import { bearingArrow } from './zombie-ui';
 import type { Bus } from './audio/chain';
