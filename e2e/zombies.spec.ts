@@ -539,7 +539,7 @@ test('Harbor Key shares live stages but gives a late join and a resumed socket s
     await both({ ...waves.city, baseline: false });
     expect(waves.city?.stage).toBe('isolation');
 
-    // Fill the scheduled street and model eight simultaneous conversions. Keep the
+    // Fill the scheduled street and model sixteen simultaneous conversions. Keep the
     // bodies down long enough to compare the actual IDs on both rendering clients.
     room.zombies.allies.clear();
     Object.assign(waves, { phase: 'breather', wave: 11, nextAt: room.tick });
@@ -549,22 +549,22 @@ test('Harbor Key shares live stages but gives a late join and a resumed socket s
       for (const z of room.zombies.zombies.values()) if (z.health > 0) z.downUntil = room.tick + 120 * TICK_HZ;
     }
     const alive = () => [...room.zombies.zombies.values()].filter((z) => z.health > 0);
-    expect(alive()).toHaveLength(42);
+    expect(alive()).toHaveLength(84);
     const body = alive().find((z) => z.strain === 'ordinary')!;
-    for (let i = 0; i < 8; i++) {
+    for (let i = 0; i < 16; i++) {
       const id = 0xe100 + i;
-      room.zombies.zombies.set(id, { ...body, id, scheduled: false, x: body.x + i });
+      room.zombies.zombies.set(id, { ...body, id, scheduled: false, x: body.x + i % 4, z: body.z + Math.floor(i / 4) });
     }
     room.step();
     const expected = alive().map((z) => z.id).sort((a, b) => a - b);
-    expect(expected).toHaveLength(50);
+    expect(expected).toHaveLength(100);
     for (const page of [first, second]) {
       await expect.poll(() => game(page, (g) => g.peds.filter((p) => p.health > 0 && p.look >= 192)
         .map((p) => p.id).sort((a, b) => a - b))).toEqual(expected);
       await expect.poll(() => game(page, (g) => {
         const drawn = new Set(g.drawnPeople());
         return g.peds.filter((p) => p.health > 0 && p.look >= 192 && drawn.has(p.id)).length;
-      })).toBe(50);
+      })).toBe(100);
     }
     for (const id of room.players.keys()) room.combat.hurt(id, 999, room.tick);
     await expect.poll(() => waves.phase).toBe('over');

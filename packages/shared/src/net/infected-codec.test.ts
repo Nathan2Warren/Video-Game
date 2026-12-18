@@ -25,7 +25,7 @@ describe('infected rotation and effects', () => {
     marks: [{ id: 5, kind: 'bloom', end: 122 }],
   };
 
-  it('round trips all fifty simultaneous roles and rejects an oversized count on receipt', () => {
+  it('round trips all one hundred simultaneous roles and rejects an oversized count on receipt', () => {
     const infected = Array.from({ length: HORDE_CAP }, (_, i) => ({ ...state.infected[0]!, id: 0xea00 + i }));
     const packet = new Uint8Array(encode({ ...state, infected }));
     expect(decode(packet)).toEqual({ ...state, infected });
