@@ -8,6 +8,7 @@
  * packages/server and `npx vite --port 5183 --strictPort` in packages/client), then:
  *
  *   node tools/miami/shaft-shots.mjs --url http://127.0.0.1:5183/ --server http://127.0.0.1:8797
+ *   node tools/miami/shaft-shots.mjs --at tower-kit      # the 13-type row and its close views
  *   node tools/miami/shaft-shots.mjs --shot brickell-ave-north,bay-wide --quality low --time 14
  *   node tools/miami/shaft-shots.mjs --camera -6076,1.7,1798,-6045,60,1804 --name mine
  *   node tools/miami/shaft-shots.mjs --measure            # the gate's headings only, numbers and no pictures
@@ -23,7 +24,7 @@
  *   --size WxH          default 1280x720
  *   --settle <ms>       wait after moving the camera (default 2500)
  *   --measure           the perf gate's headings only (perf/slice.spec.ts MIAMI_VIEWS' way), at 21.5 h, no screenshots
- *   --at <place>        the place the page starts at (default brickell-ave)
+ *   --at <place>        the place the page starts at (brickell-ave, brickell-key for --measure)
  *
  * Each (quality, time) pair is one page load; the shots reuse it. Files: <out>/<shot>-<quality>-<time>.png. Prints the
  * frame's draw calls and triangles for each shot, and the shafts' own share (the same view with their meshes hidden;
@@ -47,17 +48,29 @@ if (!originMatch) throw new Error('MIAMI_ORIGIN not found in frame.ts');
 const [originX, originZ] = [Number(originMatch[1]), Number(originMatch[2])];
 
 /** The four headings perf/slice.spec.ts measures from a place: [x, z] and where it looks, packet-local. */
-function headings(name, x, z, lx, lz) {
+function headings(name, x, z, lx, lz, y = 3) {
   const yaw = Math.atan2(lx - x, lz - z);
   return Object.fromEntries(['ahead', 'left', 'behind', 'right'].map((turn, k) => {
     const a = yaw + (k * Math.PI) / 2;
-    return [`${name}-${turn}`, [x, 3, z, x + Math.sin(a) * 25, 2, z + Math.cos(a) * 25]];
+    return [`${name}-${turn}`, [x, y, z, x + Math.sin(a) * 25, y - 1, z + Math.cos(a) * 25]];
   }));
 }
+// Stand clear of the avatar at the spawn. The row is only present with --at tower-kit.
+const ROW = {
+  'tower-kit': null,
+  'tower-kit-row': [-5346, 7, 1143, -5346, 106, 1813],
+  'tower-kit-detail': [-5346, 28, 1530, -5346, 87, 1813],
+  'tower-kit-podiums': [-5350, 6, 1710, -5360, 21, 1813],
+  'tower-kit-ribbon': [-5094, 4, 1726, -5094, 37, 1813],
+  'tower-kit-fins': [-5570, 5, 1728, -5598, 36, 1813],
+};
+const ROW_GATE = headings('gate-tower-kit', -5346, 1143, -5346, 1813, 7);
 const GATE = { ...headings('gate-brickell-ave', -5905, 990, -5892, 800), ...headings('gate-bay-skyline', -5346, 1143, -5830, 1230) };
 
 /** [x, y, z, tx, ty, tz], packet-local. Street shots stand on a pavement at eye level and look up the tower. */
 const SHOTS = {
+  ...ROW,
+  ...ROW_GATE,
   // Six towers of different skins, each from the street (eye level on open ground about 55 m off) and from the water.
   // Curtain wall: 830 Brickell (an office, unitised glass), from South Miami Avenue and across Brickell from the bay.
   'curtain-830-brickell-street': [-5985, 1.7, 943, -6067, 95, 991],
@@ -88,19 +101,25 @@ const SHOTS = {
   // The avenue each way from its middle, and the place link's own view.
   'brickell-ave': null,
   'brickell-ave-north': [-5990, 1.7, 1500, -5975, 40, 1300],
-  'brickell-ave-south': [-5925, 1.7, 1060, -5985, 45, 1400],
+  'brickell-ave-south': [-5925, 4, 1060, -5985, 45, 1400],
   // The skyline from the water: Brickell from the bay off Brickell Key, and wide from further out.
-  'bay-skyline': [-5346, 3, 1143, -5830, 60, 1230],
+  'bay-skyline': [-5346, 7, 1143, -5830, 70, 1230],
   'bay-wide': [-5250, 12, 1500, -5900, 70, 1150],
   'bay-wide-air': [-5200, 160, 1650, -5950, 60, 1100],
   ...GATE,
 };
 
 const measure = args.measure === 'true';
+// Keep the player out of the four 3 m camera headings over the Brickell and bay spawns.
+const at = args.at ?? (measure ? 'brickell-key' : 'brickell-ave');
+const defaults = at === 'tower-kit'
+  ? Object.keys(measure ? ROW_GATE : ROW)
+  : measure ? Object.keys(GATE) : Object.keys(SHOTS).filter(k => !(k in GATE || k in ROW || k in ROW_GATE));
 const shots = args.camera
   ? args.camera.split(';').map((c, i) => ({ name: (args.name ?? 'camera').split(',')[i] ?? `camera${i + 1}`, view: c.split(',').map(Number) }))
-  : list(args.shot, measure ? Object.keys(GATE).join(',') : Object.keys(SHOTS).filter((k) => !(k in GATE)).join(',')).map((name) => {
+  : list(args.shot, defaults.join(',')).map((name) => {
       if (!(name in SHOTS)) throw new Error(`unknown shot ${name} (${Object.keys(SHOTS).join(', ')})`);
+      if ((name in ROW || name in ROW_GATE) && at !== 'tower-kit') throw new Error('Use --at tower-kit to load the demo row');
       return { name, view: SHOTS[name] };
     });
 const world = (v) => (v ? [v[0] + originX, v[1], v[2] + originZ, v[3] + originX, v[4], v[5] + originZ] : null);
@@ -111,7 +130,6 @@ const [w, h] = (args.size ?? '1280x720').split('x').map(Number);
 const url = args.url ?? 'http://localhost:5173/';
 const settle = Number(args.settle ?? 2500);
 const server = args.server ? `&server=${encodeURIComponent(args.server)}` : '';
-const at = args.at ?? 'brickell-ave';
 
 const browser = await chromium.launch();
 const t0 = Date.now();
@@ -130,6 +148,7 @@ try {
         // The Miami chunk loads near Miami; then build it whole (normally a few ms a frame): true once the towers are in too.
         await page.waitForFunction(() => window.__game.buildMiami(), null, { timeout: 300_000, polling: 1000 });
         await page.waitForFunction(() => { const p = window.__game.miami.podiums; return p && p.pending === 0 && p.podiums > 0; }, null, { timeout: 300_000, polling: 1000 });
+        if (at === 'tower-kit') await page.waitForFunction(() => !!window.__game.scene.getObjectByName('miami-tower-demo:skin'));
         console.log(`${quality} ${time}h: game ready with towers in ${((Date.now() - t) / 1000).toFixed(0)} s`);
         for (const s of shots) {
           const view = world(s.view);
@@ -154,6 +173,14 @@ try {
           });
           const file = join(out, `${s.name}-${quality}-${time}.png`);
           if (!measure) await page.screenshot({ path: file, timeout: 300_000 });
+          if (at === 'tower-kit') {
+            // The review row owns its meshes separately from the streamed city groups.
+            const draws = info.drawCalls ?? info.calls;
+            console.log(`${file}  frame: ${draws} draws, ${info.triangles} tris, ${info.texturesSize / 1e6} MB textures`);
+            if (quality === 'low' && (draws >= 270 || info.triangles >= 800000)) throw new Error('Tower demo over Low budget');
+            if (quality === 'medium' && info.texturesSize > 600000000) throw new Error('Tower demo over Medium texture budget');
+            continue;
+          }
           // What the kit costs this frame: the same view with its meshes hidden.
           const show = (name, on) => page.evaluate(([n, v]) => { window.__game.scene.traverse((o) => { if (o.name === n) o.visible = v; }); }, [name, on]);
           const frame = async () => {
@@ -171,7 +198,8 @@ try {
           console.log(`${measure ? s.name + ' ' + quality : file}  frame: ${draws} draws, ${tris} tris | shafts ${draws - noShafts[0]} draws ${tris - noShafts[1]} tris | podiums ${noShafts[0] - noKit[0]} draws ${noShafts[1] - noKit[1]} tris | built: shafts ${built.shafts[0]} meshes ${built.shafts[1]} tris, podiums ${built.podiums[0]} meshes ${built.podiums[1]} tris`);
         }
         const lightKeys = await page.evaluate(() => window.__game.lightKeyChanges);
-        console.log(`${quality} ${time}h: light set changes ${lightKeys}${lightKeys ? ' (should stay 0: night is emissive, never a light)' : ''}`);
+        if (lightKeys !== 0) throw new Error(`Light set changed ${lightKeys} times`);
+        console.log(`${quality} ${time}h: light set changes ${lightKeys}`);
       } finally {
         await page.close();
       }

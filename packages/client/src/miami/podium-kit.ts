@@ -30,6 +30,8 @@ import { baysOf, edgeFrames, lobbyGlass, offsetRing, podiumBayM, podiumHash, poi
  * `sign` (lettering) and `detail` (furniture, drawn only near).
  */
 
+type PodiumFootprints = Pick<MiamiBlockout, 'buildingPrism' | 'prismBottom' | 'prismRing' | 'ringStart' | 'xz'>;
+
 export const PODIUM_SLOTS = ['wall', 'glass', 'sign', 'detail'] as const;
 export type PodiumSlot = (typeof PODIUM_SLOTS)[number];
 
@@ -235,7 +237,7 @@ export class PodiumBuilder {
    * every slot is cut back to where it stood, so no half-built podium is drawn while the massing still draws the
    * building, and the error is thrown on.
    */
-  add(d: MiamiBlockout, b: number, entry: TowerEntry, base: number): PodiumStats {
+  add(d: PodiumFootprints, b: number, entry: TowerEntry, base: number): PodiumStats {
     const marks = PODIUM_SLOTS.map((s) => this.slots[s].mark());
     try {
       return this.build(d, b, entry, base, marks.map((m) => m.idx));
@@ -245,7 +247,7 @@ export class PodiumBuilder {
     }
   }
 
-  private build(d: MiamiBlockout, b: number, entry: TowerEntry, base: number, starts: readonly number[]): PodiumStats {
+  private build(d: PodiumFootprints, b: number, entry: TowerEntry, base: number, starts: readonly number[]): PodiumStats {
     const p = entry.podium;
     const seedId = entry.of ?? entry.id;
     const style = (this.style = podiumStyle(seedId));

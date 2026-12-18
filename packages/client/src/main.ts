@@ -4053,7 +4053,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       if (join.at && !hello.resumed) {
         const place = resolvePlace(layout, join.at);
         if (place) {
-          input.yaw = import.meta.env.DEV && params.get('at') === 'tower-kit' ? Math.PI : place.yaw;
+          input.yaw = place.yaw;
           if (place.pitch !== undefined) input.pitch = place.pitch;
         } else {
           // Real Miami's listed places (landmarks, venues, marinas, parks) load with their own chunk.
@@ -9200,7 +9200,7 @@ function boot(): void {
   // A named room (a rejoin, ?room=) has its own mode, read from its id. `?military` quick-joins free roam and starts
   // at the military base.
   const playMode = params.get('play');
-  const placeLink = import.meta.env.DEV && params.get('at') === 'tower-kit' ? 'bay-skyline' : params.get('at')?.trim().toLowerCase() ?? null;
+  const placeLink = params.get('at')?.trim().toLowerCase() ?? null;
   const rejoin = rejoinFor(takeRejoin(), params);
   // /preview: the lobby and its music for anyone, with no way into the game (a link to show friends).
   if (isPreviewPath(location.pathname)) hideHome = showHome({ preview: true, onPlay: () => {} });

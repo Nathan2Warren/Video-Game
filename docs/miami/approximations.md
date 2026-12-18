@@ -2562,6 +2562,12 @@ Above its podium every kit tower is now drawn by the tower kit: 248 shafts on 24
 
 **Not solid.** Balcony slabs, rails and fins have no collision (the collider is the blockout prism: its wall is the glazing line). Nothing can stand on a balcony.
 
+### Tower kit review row (#1385, #1279)
+
+The `tower-kit` camera uses the Brickell Key seawall at the `bay-skyline` start, facing south with 0.14 rad of upward pitch. The review lot is fictional. Its centre is 670 m south of the player. From left to right the 13 samples follow `TOWER_TYPE_IDS`, on 84 m centres with a 1.35 m plinth, 72 × 50 m bases and 15, 18 or 21 m podiums. All sample dimensions, glazing colours, screen choices, floor counts, opening sizes, rails, fins and roof equipment are estimates for comparing the kit. Sample towers use the original skyline plans and use categories. Their heights and tints live in `tower-demo.ts`. No sample changes a real building, contributes collision or runs an exterior colour programme.
+
+`node tools/miami/shaft-shots.mjs --at tower-kit` captures the arrival, full row, middle towers, lobby bases, ribbons and fins. Add `--measure` for four headings 7 m above datum to clear the player. The seven crown swatches remain separate in Vite with `&crownRow`. Compare the street views against the [Panorama](https://commons.wikimedia.org/wiki/File:Panorama_Tower_2020.jpg), [Southeast Financial](https://commons.wikimedia.org/wiki/File:Southeast_Financial_Center_1.jpg) and [EAST](https://commons.wikimedia.org/wiki/File:East_Brickell_City_Centre.jpg) photos. The generic kit shows a balcony rhythm, a glazed grid and fins. Actual balcony profiles and hero detailing remain building-specific.
+
 ## Places and map pins (#1515)
 
 `tools/miami/src/place-list.ts` (`pnpm --filter @game/miami place-list`) writes `packages/shared/src/world/miami/place-list-data.ts`: 160 places read from the shipped tables. A place's **pin** is its source point: a landmark's or venue's `site` (its OSM footprint), a marina's basin point in `water/marinas.json` (or the OSM outline's centre for Sunset Harbour Yacht Club), a park's or beach's outline centre (the OSM point for South Pointe Beach, Sandy's Beach and 14th Street Beach), an island's outline centre, or an island sight's `site`. Its **link** stands a player on a spot the generator picks, which is an estimate:
