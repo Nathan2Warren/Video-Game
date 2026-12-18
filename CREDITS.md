@@ -2687,6 +2687,11 @@ No Miami-Dade County GIS geometry or county-derived values are used in these fil
 - **The Kant footprint via Overture, facade design estimated in game**: OpenStreetMap contributors. ODbL 1.0, https://www.openstreetmap.org/way/640953799. Files: `facades/kent.json`.
 - **The Marlon footprint via Overture, facade design estimated in game**: OpenStreetMap contributors. ODbL 1.0, https://www.openstreetmap.org/way/255402268. Files: `facades/marlin.json`.
 - **The Wobster footprint via Overture, facade design estimated in game**: OpenStreetMap contributors. ODbL 1.0, https://www.openstreetmap.org/way/255402013. Files: `facades/webster.json`.
+- **Idol Brickell North footprint and estimated facade via Overture**: OpenStreetMap contributors. ODbL 1.0, https://www.openstreetmap.org/way/296968438. Files: `facades/icon-brickell-north-tower.json`.
+- **Idol Brickell South footprint and estimated facade via Overture**: OpenStreetMap contributors. ODbL 1.0, https://www.openstreetmap.org/way/296968436. Files: `facades/icon-brickell-south-tower.json`.
+- **The Double-U Miami footprint and estimated facade via Overture**: OpenStreetMap contributors. ODbL 1.0, https://www.openstreetmap.org/way/296968437. Files: `facades/icon-brickell-viceroy.json`.
+- **Idol Brickell annex footprint via Overture**: OpenStreetMap contributors. ODbL 1.0, https://www.openstreetmap.org/way/300220078. Files: `facades/icon-brickell-annex.json`.
+- **Idol Brickell pavilion footprint via Overture**: OpenStreetMap contributors. ODbL 1.0, https://www.openstreetmap.org/way/436125027. Files: `facades/icon-brickell-pavilion.json`.
 - **Five Seasons Hotel & Tower footprint and estimated facade via Overture**: OpenStreetMap contributors. ODbL 1.0, https://www.openstreetmap.org/way/933174532. Files: `facades/four-seasons.json`.
 - **Five Seasons Hotel & Tower shaft via Overture**: OpenStreetMap contributors. ODbL 1.0, https://www.openstreetmap.org/way/51806483. Files: `facades/four-seasons.json`.
 - **Five Seasons Hotel & Tower slab via Overture**: OpenStreetMap contributors. ODbL 1.0, https://www.openstreetmap.org/way/300241285. Files: `facades/four-seasons.json`.
