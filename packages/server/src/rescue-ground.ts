@@ -1,6 +1,6 @@
 import {
-  airborne, dismountRide, inWater, isAircraft, isRiding, PHARMACY, PLAYER_RADIUS, poolSurfaceAt,
-  slideBarricades, unset, WATER_LEVEL, ZOMBIE_ZONE, type Simulation, type SimPlayer,
+  airborne, dismountRide, inWater, isAircraft, isRiding, PLAYER_RADIUS, poolSurfaceAt,
+  slideBarricades, unset, WATER_LEVEL, type Simulation, type SimPlayer,
 } from '@game/shared';
 import type { Barricades } from './barricades';
 
@@ -57,68 +57,4 @@ export function sweepDrag(sim: Simulation, from: Feet, dx: number, dz: number): 
   if (Math.abs(x - tx) + Math.abs(z - tz) > 1e-5) return null;
   if (sim.physics.sweepAir(-1, body, from.x, from.y + 0.76, from.z, upright, dx, y - from.y, dz)) return null;
   return { x, y, z };
-}
-
-// Walk the east avenue, enter through the open ground-floor doorway and turn to the cabinet.
-const path = [ZOMBIE_ZONE, { x: 26, z: -216 }, { x: 26, z: -247.75 }, { x: PHARMACY.x, z: -247.75 }, PHARMACY];
-export class MedicineRoute {
-  private geometry = '';
-  private blocked = false;
-  private mount = -1;
-
-  constructor(private readonly sim: Simulation, private readonly panels: Barricades) {}
-
-  reset(): void {
-    this.geometry = '';
-  }
-
-  backup(): boolean {
-    const d = this.sim.destruction;
-    const key = d.order.length + '/' + this.sim.walls.broken.size + '/' + this.sim.props.knocked.size + '/' + this.panels.revision;
-    if (this.geometry !== key) {
-      this.geometry = key;
-      this.blocked = !this.open();
-    }
-    return this.blocked;
-  }
-
-  private open(): boolean {
-    const d = this.sim.destruction;
-    const pharmacy = d.buildings.find(b => b.id === 'deco-e1');
-    if (!pharmacy) return false;
-    // The actual ground remains even after the shop vanishes. Anchor the unit to its nearest ground-floor wall.
-    if (this.mount < 0) {
-      let best = Infinity;
-      for (let i = pharmacy.first; i < pharmacy.first + pharmacy.count; i++) {
-        const c = d.chunk(i)!;
-        if (c.storey || c.y < 0.4 || c.y > 2.4 || c.hy < 0.4) continue;
-        const distance = Math.hypot(Math.max(0, Math.abs(PHARMACY.x - c.x) - c.hx), Math.max(0, Math.abs(PHARMACY.z - c.z) - c.hz));
-        if (distance < best) { best = distance; this.mount = i; }
-      }
-    }
-    if (this.mount < 0 || !d.isAlive(this.mount) || floor(this.sim, PHARMACY) === null) return false;
-    for (let i = 1; i < path.length; i++) {
-      const a = path[i - 1]!, b = path[i]!;
-      const len = Math.hypot(b.x - a.x, b.z - a.z);
-      const dx = (b.x - a.x) / len, dz = (b.z - a.z) / len;
-      const [tx, tz] = slideBarricades(this.panels.panels.filter(p => !p.socket), a.x, 0, a.z, b.x, b.z, PLAYER_RADIUS, 1.6);
-      if (Math.abs(tx - b.x) + Math.abs(tz - b.z) > 0.001) return false;
-      for (const offset of [-PLAYER_RADIUS, 0, PLAYER_RADIUS]) {
-        if (this.sim.physics.raycast(a.x - dz * offset, 0.85, a.z + dx * offset, dx, 0, dz, len, () => true)) return false;
-      }
-      for (let t = 0; t < len; t += 1) {
-        if (floor(this.sim, { x: a.x + dx * t, z: a.z + dz * t, y: 0 }) === null) return false;
-      }
-    }
-    return true;
-  }
-}
-
-export function nearMedicineRoute(x: number, z: number, radius: number): boolean {
-  for (let i = 1; i < path.length; i++) {
-    const a = path[i - 1]!, b = path[i]!;
-    if (Math.hypot(Math.max(0, Math.min(a.x, b.x) - x, x - Math.max(a.x, b.x)),
-      Math.max(0, Math.min(a.z, b.z) - z, z - Math.max(a.z, b.z))) < radius + PLAYER_RADIUS) return true;
-  }
-  return false;
 }

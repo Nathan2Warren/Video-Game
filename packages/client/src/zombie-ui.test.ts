@@ -1,6 +1,6 @@
 import { careChoices } from './rescue-ui';
 import { LastThree } from './last-three';
-import { CITY_EVENTS, CITY_EVENT_RADIUS, CITY_EVENT_SITES, CITY_SPARE_SCRAP, DROP_SITES, PLAZA_MEDIC, PHARMACY } from '@game/shared';
+import { CITY_EVENTS, CITY_EVENT_RADIUS, CITY_EVENT_SITES, CITY_SPARE_SCRAP, DROP_SITES } from '@game/shared';
 import { ZombieCity } from './zombie-city';
 import { describe, expect, it } from 'vitest';
 import { ALL_SUPPLIES, SUPPLY_SITES, MessageType, TICK_HZ, zombieRoundEvent, type ZombieStateMessage } from '@game/shared';
@@ -92,48 +92,26 @@ describe('Zombie Survival overlay', () => {
     expect(choices()).toEqual([{ action: 'open', generation: 100, target: me.id }]);
     expect(careChoices(s, 1, { ...me, vehicle: 4 }, [])).toEqual([]);
     expect(careChoices(s, 1, { ...me, x: me.x + 1.61 }, [])).toEqual([]);
-    s.care = { patients: [{ id: 9, bleedAt: 1000, pingUntil: 0 }], infection: 0, terminalAt: 0,
-      backup: false, used: false, protectedUntil: 0, holds: [] };
+    s.care = { patients: [{ id: 9, bleedAt: 1000, pingUntil: 0 }],
+      protectedUntil: 0, holds: [] };
     expect(choices().map(q => q.action)).toEqual(['revive', 'drag', 'open']);
     drop.opened = true;
     expect(choices().map(q => q.action)).toEqual(['revive', 'drag']);
   });
 
-  it('cycles revive, drag, treatment and the rack without quoting another player’s allowance', () => {
-    const care = { patients: [{ id: 8, bleedAt: 1000, pingUntil: 0 }], infection: 80, terminalAt: 500,
-      backup: true, used: false, cabinetUsed: false, protectedUntil: 0, holds: [] };
-    const me = { ...PLAZA_MEDIC, yaw: 0, vx: 0, vz: 0, vehicle: 0 };
+  it('prioritizes revive and drag at the armor rack', () => {
+    const care = { patients: [{ id: 8, bleedAt: 1000, pingUntil: 0 }],
+      protectedUntil: 0, holds: [] };
+    const me = { x: 18, y: 0, z: -207.25, yaw: 0, vx: 0, vz: 0, vehicle: 0 };
     const s = state({ care, joined: true, phase: 'wave', wave: 5 });
     const targets = [{ ...me, id: 8 }];
     const choices = () => careChoices(s, 1, me, targets).map(q => q.action);
-    expect(choices()).toEqual(['revive', 'drag', 'backup', 'site', 'inject']);
+    expect(choices()).toEqual(['revive', 'drag', 'site']);
     expect(careChoices(s, 1, me, targets, [], () => true)[0]).toMatchObject({ action: 'blocked', reason: 'Path blocked' });
     expect(careChoices(s, 1, me, [{ ...targets[0]!, x: me.x + 2 }])[0]).toMatchObject({ action: 'blocked', target: 8 });
-    expect(careChoices(s, 1, me, [{ ...targets[0]!, x: me.x + 3.1 }])[0]?.action).toBe('backup');
+    expect(careChoices(s, 1, me, [{ ...targets[0]!, x: me.x + 3.1 }])).toEqual([]);
     expect(careChoices(s, 8, me, targets)).toEqual([{ action: 'ping', generation: 1000, target: 0 }]);
-    care.used = true;
-    expect(choices()).toEqual(['revive', 'drag', 'backup', 'site']);
-    care.cabinetUsed = true;
-    expect(choices()).toEqual(['revive', 'drag', 'emergency', 'site']);
-    care.used = false;
-    care.cabinetUsed = false;
-    care.backup = false;
-    expect(choices()).toEqual(['revive', 'drag', 'site', 'inject']);
-    expect(careChoices(s, 1, { ...me, ...PHARMACY }, targets)[0]).toMatchObject({ action: 'cabinet', generation: 5 });
     s.phase = 'over';
-    expect(choices()).toEqual([]);
-  });
-
-  it('offers the pocket dose to self first and only to reachable infected teammates', () => {
-    const me = { x: 30, y: 0, z: -216, yaw: 0, vx: 0, vz: 0, vehicle: 0 };
-    const s = state({ joined: true, phase: 'wave', wave: 4, care: { patients: [], holds: [], infection: 15, terminalAt: 0,
-      backup: false, used: false, protectedUntil: 0, infectedPeers: [2, 3, 4] } });
-    const targets = [2, 3, 4, 5].map(id => ({ ...me, id, x: id === 3 ? 32 : 31 }));
-    const choices = () => careChoices(s, 1, me, targets, [], (_, peer) => peer.id === 4);
-    expect(choices()).toEqual([{ action: 'inject', target: 1, generation: 4 }, { action: 'inject', target: 2, generation: 4 }]);
-    s.care!.infection = 0;
-    expect(choices()).toEqual([{ action: 'inject', target: 2, generation: 4 }]);
-    s.care!.used = true;
     expect(choices()).toEqual([]);
   });
 
@@ -350,7 +328,7 @@ describe('Squad supply guide', () => {
 
 it('shows the downed player their rescue window and server-confirmed hold even with compact HUD', () => {
   const down = state({ phase: 'wave', care: { patients: [{ id: 2, bleedAt: 30 * TICK_HZ, pingUntil: 0 }],
-    holds: [], infection: 0, terminalAt: 0, protectedUntil: 0, backup: false, used: false } });
+    holds: [], protectedUntil: 0 } });
   expect(zombieHud(down, 2 * TICK_HZ, true, 2)?.title).toContain('28s to rescue');
   down.care!.holds.push({ action: 'revive', target: 2, player: 1, endsAt: 6 * TICK_HZ });
   expect(zombieHud(down, 3 * TICK_HZ, true, 2)?.title).toBe('Being revived · 3s');

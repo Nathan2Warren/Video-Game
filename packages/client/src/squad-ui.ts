@@ -1,7 +1,7 @@
 import { CARE_REACH, FORT_COST, GEAR_CAP, GEAR_KINDS, GEAR_LIMIT, GEAR_REACH, type GearKind } from '@game/shared';
 import { chargeLocation, gearRemaining, kitOffer, KITS, type GearSelection } from './field-equipment';
 import { holdHint, keyTag } from './input-hints';
-import { SHOPS, powered, TREAT_COST, SUPPLY_CHANNEL_SECONDS, SUPPLY_BOOST, SUPPLY_HEAL, SUPPLY_SCRAP, SUPPLY_SITES, supplyBonus, BARRICADE_COST, BARRICADE_HP, REPAIR_COST, type Barricade, SUPPLIES, supplyOffer, ZOMBIE_NOTICES, type SquadOrder, type ZombieStateMessage } from '@game/shared';
+import { SHOPS, powered, SUPPLY_CHANNEL_SECONDS, SUPPLY_BOOST, SUPPLY_HEAL, SUPPLY_SCRAP, SUPPLY_SITES, supplyBonus, BARRICADE_COST, BARRICADE_HP, REPAIR_COST, type Barricade, SUPPLIES, supplyOffer, ZOMBIE_NOTICES, type SquadOrder, type ZombieStateMessage } from '@game/shared';
 
 import type { MerchantOrder, PlayerSnapshot, SimPlayer } from '@game/shared';
 import { ZombieMerchantUi } from './zombie-merchant-ui';
@@ -320,16 +320,13 @@ export class SquadUi {
       else this.refreshGear(s);
     }
     const c = s.care;
-    const source = c?.cabinetUsed ? 'Plaza armor rack · ' + TREAT_COST + ' scrap' : (c?.backup ? 'Plaza armor rack' : 'Bayside Pharmacy') + ' · Free this wave';
-    this.medical.textContent = 'Rescue within 30s · ' + (c?.patients.length ?? 0) + ' down. Revive for 4s or drag to cover. Infection ' +
-      (c?.infection ?? 0) + '% · ' + (c?.used ? 'Antidote used · Refills next wave' : '1 antidote · Use on yourself or a teammate') +
-      '. Infection grows on its own from 50%. Extra treatment at ' + source + '.';
+    this.medical.textContent = 'Rescue within 30s · ' + (c?.patients.length ?? 0) + ' down. Revive for 4s or drag to cover.';
     this.delivery.hidden = !s.drop;
     if (s.drop) {
       const status = s.drop.opened ? 'Secured' : s.drop.landed ? 'On the ground' : s.drop.rerouted ? 'Diverted' : 'Inbound';
       this.delivery.textContent = 'Supply drop · ' + status + '. ' +
         (s.drop.opened ? 'The beacon keeps calling infected.' :
-          'Hold Open for 3s within 1.6 m for 80 scrap, case ammo and treatment for all standing survivors. ' +
+          'Hold Open for 3s within 1.6 m for 80 scrap and case ammo for all standing survivors. ' +
           'Beacon attracts infected within 80 m for 15s. Expires 45s after landing.');
     }
     const power = s.fort?.power.map((n, i) => n ? SHOPS[i]!.name + (powered(n, s.wave, s.phase) ? ' through wave ' + n : ' needs fuel') : '').filter(Boolean) ?? [];

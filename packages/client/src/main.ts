@@ -2392,7 +2392,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   let arena: GunGameView | null = null;
   const zombieCity = new ZombieCity();
   const rescue = new RescueUi(touchUi, {
-    revive: 'Revive', drag: 'Drag', ping: 'Ping', treat: 'Treat', inject: 'Inject', open: 'Open', next: 'Next',
+    revive: 'Revive', drag: 'Drag', ping: 'Ping', open: 'Open', next: 'Next',
     build: {
       guards: 'Fit window guards', refit: 'Refit window guards', plate: 'Reinforce body',
       door: 'Reinforce door', board: 'Board window', toggle: 'Open door', close: 'Close door',
@@ -4089,7 +4089,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
         : incoming;
       if (zombieRoom) {
         const busy = squadBusy() || squadUi.isOpen;
-        rescue.renew(zombieUi.latest, playerId, snapshot.tick, input.useHeld, busy, input.injectHeld);
+        rescue.renew(zombieUi.latest, playerId, snapshot.tick, input.useHeld, busy);
         zombieUi.upgrade.snapshot(zombieUi.latest, snapshot.tick, input.useHeld, busy || rescue.focused);
       }
       snapshotCount++;
@@ -4646,7 +4646,6 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
         const mask = active ? state.squad.searched : ALL_SUPPLIES;
         const upgraded = active ? state.squad.upgraded : ALL_SUPPLIES;
         supplyCases.setMask(mask, upgraded);
-        supplyCases.treatment(active && !!state.care?.infection && state.care.used, !!(state.care?.backup || state.care?.cabinetUsed));
         mapUi.setSupplies(mask, upgraded, active && !state.drop?.opened ? state.drop?.site : undefined,
           active && state.event?.claimedBy === undefined ? state.event?.site : undefined);
         voice.team(state.joined);
@@ -6169,7 +6168,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       if (alwaysFirstPerson && predictor.state && !predictor.state.vehicle && !inWater(predictor.state) && !photo.active) raw.firstPerson = true;
       if (zombieRoom) {
         const busy = squadBusy() || squadUi.isOpen;
-        const care = rescue.sample(zombieUi.latest, playerId, predictor.state, estimatedTick, raw, input.useHeld, busy, input.injectHeld);
+        const care = rescue.sample(zombieUi.latest, playerId, predictor.state, estimatedTick, raw, input.useHeld, busy);
         zombieUi.upgrade.sample(zombieUi.latest, playerId, predictor.state, estimatedTick, raw, input.useHeld, busy || care);
       }
       // A menu pick or quick swap supersedes a recent number-key pick, even before that pick's snapshot reaches us.

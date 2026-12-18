@@ -132,7 +132,6 @@ export interface ZombieHost {
   burning?(id: number): boolean;
   carImpact?(id: number, amount: number, tick: number): void;
   unsafeLanding?(site: { x: number; z: number }, tick: number): boolean;
-  hazard?(tick: number): boolean;
   /** Camera heading from the last applied input. Standing still does not turn the body. */
   lookYaw?(id: number): number | undefined;
   /** What a player carries, the weapon in hand, and their spare rounds (null where reloads are free). */
@@ -436,13 +435,12 @@ export class Zombies {
         const p = sim.players.get(id)!;
         this.fallen.add(id);
         host.death?.(id, tick, hit.attacker, hit.cause);
-        if (this.joined.size && (hit.cause === DeathCause.Zombie || hit.cause === DeathCause.Infection)) {
+        if (this.joined.size && hit.cause === DeathCause.Zombie) {
           this.rising.push({ x: p.x, y: p.y, z: p.z, yaw: p.yaw, at: tick + ZOMBIE_PLAYER_RISE_TICKS });
         }
       },
       notice: (id, notice) => this.squadNotice(id, notice),
       revive: (id, tick) => host.revive?.(id, tick),
-      hazard: tick => host.hazard?.(tick) ?? false,
     });
     this.special = new InfectedAbilities({
       players: sim.players,
@@ -729,12 +727,12 @@ export class Zombies {
     // Restock before checking positions, so a final pickup on the wave boundary can't pay twice.
     if (this.waves.phase === 'breather' && tick >= this.waves.nextAt) this.squad.restock();
     // Settle a hit from any source before the roster can lock. A breather's final
-    // tick still belongs to the cleared wave for medicine and rescue completions.
+    // tick still belongs to the cleared wave for rescue completions.
     if (phase === 'wave' || phase === 'breather') {
       this.fort.checkMounts();
       this.fort.gear.checkSupport();
       this.fort.cars.update(tick, this.joined);
-      this.care.settle(tick, phase === 'wave');
+      this.care.settle(tick);
       if (phase === 'breather') this.care.advance(tick);
     }
     const up = this.upPlayers();
@@ -859,7 +857,7 @@ export class Zombies {
     // A remote charge can finish the wave on the last tick of its hold. Resolve
     // that damage before publishing hit targets and counting remaining enemies.
     if (this.waves.phase === 'wave') {
-      this.care.settle(tick, phase !== 'wave');
+      this.care.settle(tick);
       if (phase !== 'breather') this.care.advance(tick);
     }
     this.refreshLiving();
@@ -955,8 +953,7 @@ export class Zombies {
     this.living.push(z);
   }
 
-  /** Only bites getting through both armor and squad protection transmit infection. */
-  private strike(id: number, amount: number, tick: number, bite = false): void {
+  private strike(id: number, amount: number, tick: number): void {
     if (this.waves.phase !== 'wave') return;
     if (this.isPlaying(id) && (this.squad.protected(tick) || this.care.protected(id, tick))) return;
     const p = this.sim.players.get(id);
@@ -968,9 +965,7 @@ export class Zombies {
       this.interruptUpgrade(id);
       this.care.hurt(id);
     }
-    const hp = p.health ?? MAX_HEALTH;
     if (soaked < amount) this.host.hurt(id, amount - soaked, tick);
-    if (bite && (p.health ?? MAX_HEALTH) < hp) this.care.bite(id, tick);
     if (isDead(p)) this.care.lethal(id, tick, 0, DeathCause.Zombie);
   }
 
@@ -981,7 +976,7 @@ export class Zombies {
   private bite(target: Prey, tick: number, power = 1): void {
     const bite = zombieBite(this.waves.wave) * power;
     if (target.kind === 'player') {
-      this.strike(target.id, bite, tick, true);
+      this.strike(target.id, bite, tick);
       return;
     }
     const full = this.population >= this.waves.livingLimit;
@@ -1603,7 +1598,7 @@ export class Zombies {
     const brute = z.body === ZOMBIE_BRUTE_BODY;
     const stomp = brute && !z.crawling;
     // A Brute uses the existing lunge flag for its wind-up. Stay put so the warning never follows a dodging player.
-    if (z.biteAt && this.fort.cars.resolve(z, tick, id => this.strike(id, zombieBite(this.waves.wave) * (brute ? 2 : 1), tick, true))) return;
+    if (z.biteAt && this.fort.cars.resolve(z, tick, id => this.strike(id, zombieBite(this.waves.wave) * (brute ? 2 : 1), tick))) return;
     if (stomp && z.biteAt) {
       if (tick >= z.biteAt) {
         z.biteAt = 0;

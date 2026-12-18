@@ -138,7 +138,6 @@ import { FortGuns } from './fort-guns';
 import { Estates } from './estates';
 import { Skydive } from './skydive';
 import { Stunts } from './stunts';
-import { nearMedicineRoute } from './rescue-ground';
 import { Zombies } from './zombies';
 import { Evacuation } from './evacuation';
 import { Spearfishing } from './spearfish';
@@ -692,17 +691,6 @@ export class Room {
         }
         return this.combat.throwables.fireList().some(f => tick >= f.tick &&
           Math.hypot(site.x - f.x, site.z - f.z) <= 1.1 + fireRadius(f, tick));
-      },
-      hazard: tick => {
-        if (this.buildingFire.burningCount) {
-          const pharmacy = this.sim.destruction.buildings.find(b => b.id === 'deco-e1');
-          if (pharmacy && this.buildingFire.buildingBurning(pharmacy.index)) return true;
-        }
-        for (const id of this.combat.burning.keys()) {
-          const v = this.sim.vehicles.get(id);
-          if (v && nearMedicineRoute(v.x, v.z, 3)) return true;
-        }
-        return this.combat.throwables.fireList().some(f => tick >= f.tick && nearMedicineRoute(f.x, f.z, fireRadius(f, tick)));
       },
       kit: (id) => this.combat.kit(id),
       rareDrop: (weapon, at, tick) => this.pickups.reward(weapon, at, tick),

@@ -537,7 +537,6 @@ describe('rooms', () => {
     await waitFor(() => !game.care.protected(id, room.tick));
     room.state(id)!.health = 43;
     room.combat.arms.get(id)!.lastHit = room.tick;
-    game.care.bite(id, room.tick);
     const back = enter(server.url, first.room, first.resume, PROTOCOL_VERSION, 'zombies');
     expect((await back.hello()).resumed).toBe(true);
     back.ws.send(ready);
@@ -545,7 +544,6 @@ describe('rooms', () => {
     await waitFor(() => room.tick > tick + 2);
     expect(game.care.protected(id, room.tick)).toBe(false);
     expect(room.state(id)!.health).toBe(43);
-    expect(game.stateFor(id).care?.infection).toBeGreaterThanOrEqual(15);
     expect(w.quota).toBe(48);
     active.ws.close();
     back.ws.close();

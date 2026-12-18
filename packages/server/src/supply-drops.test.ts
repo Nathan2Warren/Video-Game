@@ -1,7 +1,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   CARE_TIMEOUT, CITY, createVehicle, decode, DROP_EXPIRY, DROP_FLIGHT, DROP_NOISE, DROP_OPEN, DROP_RETRY,
-  DROP_SCRAP, DROP_SITES, dropSite, encode, initPhysics, PLAZA_MEDIC, SOCKETS, SUPPLY_SITES, ZOMBIE_SHOP,
+  DROP_SCRAP, DROP_SITES, dropSite, encode, initPhysics, SOCKETS, SUPPLY_SITES, ZOMBIE_SHOP,
   ZombieNotice, zombiesInWave, ZombieWaves, ZOMBIE_SPAWN_NEAR, ZOMBIE_SPAWN_FAR, type CareOrder,
 } from '@game/shared';
 import { Room } from './room';
@@ -58,7 +58,7 @@ describe('Harbor Key supply flights', () => {
       expect(dropSite(s.id)).toBe(s);
       expect(room.sim.physics.airBlocked(-1, { x: 1.1, y: 12, z: 1.1 }, s.x, 12.12, s.z,
         { x: 0, y: 0, z: 0, w: 1 }), 'obstruction at site ' + s.id).toBe(false);
-      for (const p of [PLAZA_MEDIC, ...ZOMBIE_SHOP, ...SOCKETS, ...SUPPLY_SITES]) {
+      for (const p of [...ZOMBIE_SHOP, ...SOCKETS, ...SUPPLY_SITES]) {
         expect(Math.hypot(p.x - s.x, p.z - s.z)).toBeGreaterThan(3);
       }
       for (const r of CITY.roads) {
@@ -135,11 +135,10 @@ describe('Harbor Key supply flights', () => {
     expect(game().care.busy(second)).toBe(false);
   });
 
-  it('accepts one completion by player ID, refills and treats standing players once without searching or using medicine', () => {
+  it('accepts one completion by player ID, refills standing players once and leaves downed teammates awaiting rescue', () => {
     landed();
     const patient = room.addPlayer().id;
     put(patient, 30, -216); step();
-    for (const id of [patient, first, second]) game().care.bite(id, room.tick);
     room.combat.hurt(patient, 999, room.tick, 0, 'other');
     step();
     expect(game().care.patients.has(patient)).toBe(true);
@@ -156,8 +155,7 @@ describe('Harbor Key supply flights', () => {
     expect(refill.mock.calls).toEqual([[first, 'case'], [second, 'case']]);
     expect(state().scrap).toBe(before.scrap + DROP_SCRAP);
     expect(state().squad).toEqual(before.squad);
-    for (const id of [first, second]) expect(state(id).care).toMatchObject({ infection: 0, used: false, holds: [], terminalAt: 0 });
-    expect(state(patient).care!.infection).toBeGreaterThan(0);
+    for (const id of [first, second]) expect(state(id).care).toMatchObject({ patients: [{ id: patient }], holds: [] });
     expect(drop().opened).toBe(true);
     request(first, q); step();
     expect(state().scrap).toBe(before.scrap + DROP_SCRAP);
