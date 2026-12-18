@@ -141,6 +141,8 @@ To refill, choose **Take ammo** beside the box and hold for one second. For a re
 
 In Zombie Survival, each player kill has a 5% chance to leave a pickup on dry ground for 15 seconds. After a drop, the squad has a four-second cooldown before another can appear. Up to four pickups can be on the street. Walk within 1.25 metres on the same level to collect one for the squad. Walls and barricades block collection.
 
+After a pickup, the squad sees its icon, name, effect and duration for eight seconds or until the next pickup. Timed effects keep counting down on the HUD.
+
 | Pickup | Duration | What it does |
 | --- | --- | --- |
 | Double Points | 30 seconds | Doubles hit, kill and wave-clear points. Kill counts and scrap stay the same. |

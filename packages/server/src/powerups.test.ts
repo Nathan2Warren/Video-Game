@@ -97,6 +97,18 @@ it('expires on the 15-second boundary before collecting, without streaming count
   expect(waves.revision).toBe(revision + 1);
 });
 
+it.each(['max', 'double'] as const)('announces %s for eight seconds to both players independently of effect duration', kind => {
+  const { room, game, id, mate, powers, collect } = fight(true);
+  collect(kind);
+  const until = room.tick + 8 * TICK_HZ;
+  const players = new Set([id, mate]);
+  powers.step(until - 1, players);
+  for (const player of players) expect(game.stateFor(player).powers?.last).toMatchObject({ kind, until });
+  powers.step(until, players);
+  expect(powers.state()?.last).toBeUndefined();
+  expect(powers.active(kind, until)).toBe(kind === 'double');
+});
+
 it('shares timed powers, refreshes instead of stacking, and clears them at game over', () => {
   const { room, game, id, mate, collect, powers } = fight(true);
   collect('adrenaline');
