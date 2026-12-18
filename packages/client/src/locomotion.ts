@@ -25,17 +25,20 @@ export interface GaitBlend {
 /**
  * Picks gait weights for a horizontal speed so the blended stance foot moves at that speed
  * (no foot sliding). Between two gaits the stride is blended and the cycle stretched to match.
- * Below walking speed, idle fades into walk at the walk's own rate.
+ * Oversized rigs travel farther per stride. Slow the walk on those rigs before
+ * blending with idle so a large walker takes long steps at its actual world speed.
  */
-export function gaitBlend(speed: number, clips: Record<(typeof GAITS)[number], ClipInfo>): GaitBlend {
+export function gaitBlend(speed: number, clips: Record<(typeof GAITS)[number], ClipInfo>, strideScale = 1): GaitBlend {
   const infos = GAITS.map((g) => clips[g]);
   const gaits = infos.map(() => 0);
   const walk = infos[0]!;
   if (speed <= STILL) return { idle: 1, gaits, cycle: walk.duration };
+  speed /= strideScale;
   if (speed < walk.groundSpeed) {
-    const w = speed / walk.groundSpeed;
+    const rate = strideScale > 1 ? Math.max(0.3, speed / walk.groundSpeed) : 1;
+    const w = speed / (walk.groundSpeed * rate);
     gaits[0] = w;
-    return { idle: 1 - w, gaits, cycle: walk.duration };
+    return { idle: 1 - w, gaits, cycle: walk.duration / rate };
   }
   let i = 0;
   while (i < infos.length - 1 && speed > infos[i + 1]!.groundSpeed) i++;
@@ -830,6 +833,7 @@ export class Locomotion {
     root: THREE.Object3D,
     clips: Map<string, THREE.AnimationClip>,
     private info: Record<(typeof GAITS)[number], ClipInfo>,
+    private readonly strideScale = 1,
   ) {
     this.mixer = new THREE.AnimationMixer(root);
     const action = (name: string): THREE.AnimationAction => {
@@ -1067,7 +1071,7 @@ export class Locomotion {
       if (this.pull.time >= 0) this.pullClip.time = this.pull.time;
     }
 
-    const blend = gaitBlend(still ? 0 : this.speed, this.info);
+    const blend = gaitBlend(still ? 0 : this.speed, this.info, this.strideScale);
     this.phase = (this.phase + dt / blend.cycle) % 1;
     // Getting up: hold the crouch while the ragdoll blends into it, play the stand-up, and fade back to the gaits over its last moment.
     let gait = 1;
