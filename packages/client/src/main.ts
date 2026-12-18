@@ -4025,7 +4025,8 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       storm.update(undefined, 'idle', 0);
       world.setCloudCover(0);
       allySwitch.lock(zombieRoom ? null : 'Available in Zombie Survival.');
-      voice.room(zombieRoom);
+      // A new Survival socket cannot signal until the server has admitted its player.
+      voice.setAvailable(!zombieRoom || hello.resumed);
       hud.zombieDamage.reset();
       zombieHits?.dispose();
       zombieHits = zombieRoom ? new ZombieHits(pedView) : undefined;
@@ -4648,7 +4649,8 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
         supplyCases.setMask(mask, upgraded);
         mapUi.setSupplies(mask, upgraded, active && !state.drop?.opened ? state.drop?.site : undefined,
           active && state.event?.claimedBy === undefined ? state.event?.site : undefined);
-        voice.team(state.joined);
+        // Once admitted, stay in room voice through downs, spectating and the next run.
+        if (state.joined) voice.setAvailable(true);
         squadUi.update(state);
       }
     },
@@ -4761,7 +4763,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       hud.zombieDamage.reset();
       zombieHits?.dispose();
       zombieHits = undefined;
-      voice.team(false);
+      voice.setAvailable(false);
       squadUi.update(null);
       if (infected) infected.state = null;
       pedView.resetInfectedRoles();
@@ -8312,7 +8314,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       volleyView.kick(at.x, at.z, p.size, at.y);
     }
     volleyView.tick(frameDt);
-    const listener = droneNow ? { x: droneNow.x, y: droneNow.y, z: droneNow.z, yaw: input.yaw } : { x: target.x, y: self?.y ?? 0, z: target.z, yaw: input.viewYaw };
+    const listener = droneNow ? { x: droneNow.x, y: droneNow.y, z: droneNow.z, yaw: input.yaw } : { x: target.x, y: feetY, z: target.z, yaw: input.viewYaw };
     // Only the renderer and rotor mixer see the supply flight. It never enters vehicle, target or NPC lists.
     const flight = delivery.update(zombieRoom ? zombieUi.latest?.drop : undefined, estimatedTick, reducedFlash, listener, audio.harborOutput?.bus);
     powerups?.update(zombieUi.latest, estimatedTick, meNow, input.yaw, reducedFlash);
@@ -8322,7 +8324,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       zombieUi.latest?.phase === 'wave' ? zombieUi.latest.fort?.gear : undefined);
     const liveCity = zombieUi.latest?.phase === 'over' ? undefined : zombieCity.state;
     dispatch?.update(audio.harborOutput, liveCity, estimatedTick, zombieCity.warningTick, powerAt(harbor.banks, listener),
-      listener, infected?.state?.infected ?? [], selfSnap?.health && !holdPeople ? peds : [], [storm.caption, forts.sound.caption, delivery.caption].filter(Boolean).join('\n'));
+      listener, infected?.state?.infected ?? [], (watched || selfSnap?.health) && !holdPeople ? peds : [], [storm.caption, forts.sound.caption, delivery.caption].filter(Boolean).join('\n'));
     if (rain) {
       const cabin = !!inside && !onBoat && Math.abs(predictor?.vehicle?.speed ?? 0) < 1;
       const covered = cabin || !!indoors || (storm.rain > 0 && rain.cover.at(listener.x, listener.z) > listener.y + 1.8);

@@ -260,7 +260,7 @@ export async function startGameServer(options: GameServerOptions): Promise<GameS
     let net = nets.get(slot.id);
     if (!net) {
       const sockets = new Map<number, WebSocket>();
-      const voice = new RoomVoice(slot.room, (id, message) => {
+      const voice = new RoomVoice((id, message) => {
         const ws = sockets.get(id);
         if (!ws || ws.readyState !== WebSocket.OPEN) return;
         // Drop negotiation traffic before it competes with game state. Preserve revocations.
@@ -387,7 +387,6 @@ export async function startGameServer(options: GameServerOptions): Promise<GameS
       try {
         net.entry?.step(slot.room);
         slot.room.step();
-        net.voice.refresh();
       } catch (error) {
         // A bug in one room's tick mustn't take every other room (and the process) down with it.
         tickErrors++;
