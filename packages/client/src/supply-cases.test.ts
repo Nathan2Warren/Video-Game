@@ -66,6 +66,13 @@ it('batches both revive points at the supplied floors and drops them as each clo
   // Only a walkable pad is opaque. Everything taller is a transparent projection.
   expect(mesh.geometry.boundingBox!.max.y).toBeLessThan(0.32);
   expect(mesh.geometry.boundingBox!.min.y).toBeCloseTo(0);
+  // The road paint at the crossings is 3 cm above the simulation floor.
+  const points = mesh.geometry.getAttribute('position');
+  let lowest = Infinity;
+  for (let i = 0; i < points.count; i++) {
+    if (Math.hypot(points.getX(i), points.getZ(i)) > 1) lowest = Math.min(lowest, points.getY(i));
+  }
+  expect(lowest).toBeGreaterThan(0.03);
   cases.recalls([b]);
   expect(mesh.count).toBe(1);
   const matrix = new THREE.Matrix4();

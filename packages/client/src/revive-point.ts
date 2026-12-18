@@ -3,6 +3,10 @@ import { positionView, smoothstep } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CARE_REACH, RECALL_SITES, TICK_HZ } from '@game/shared';
 
+// Streets are rendered above the simulation floor. Clear the road paint and dropped kerbs.
+const SPILL_HEIGHT = 0.048;
+const RING_HEIGHT = SPILL_HEIGHT + 0.02;
+
 /** Low enough to walk over. All the hardware batches into the normal supply material. */
 export function projector(add: (g: THREE.BufferGeometry, color: number, emission?: number) => void): void {
   const graphite = 0x222535, enamel = 0xd4deed, rim = 0x566280;
@@ -40,12 +44,12 @@ export function projector(add: (g: THREE.BufferGeometry, color: number, emission
 
     // Direction ticks and range arcs end exactly at the interaction boundary.
     const gap = 0.045;
-    arc(CARE_REACH, 0.036, 0.028, a + gap, tau / 8 - 2 * gap, lilac, 1.25);
-    arc(CARE_REACH - 0.075, 0.018, 0.027, a + 0.12, tau / 8 - 0.24, violet, 1.2);
-    block(0.055, 0.008, 0.15, 0.029, CARE_REACH - 0.075, ice, 1.15);
+    arc(CARE_REACH, 0.036, RING_HEIGHT, a + gap, tau / 8 - 2 * gap, lilac, 1.25);
+    arc(CARE_REACH - 0.075, 0.018, RING_HEIGHT, a + 0.12, tau / 8 - 0.24, violet, 1.2);
+    block(0.055, 0.008, 0.15, RING_HEIGHT, CARE_REACH - 0.075, ice, 1.15);
     if (!(i % 2)) for (const side of [-1, 1]) {
       add(new THREE.PlaneGeometry(0.19, 0.062).rotateX(-Math.PI / 2).rotateY(-side * 0.52)
-        .translate(side * 0.075, 0.033, 1.22).rotateY(a), lilac, 1.7);
+        .translate(side * 0.075, RING_HEIGHT, 1.22).rotateY(a), lilac, 1.7);
     }
   }
 }
@@ -144,7 +148,7 @@ export class ReviveProjection {
   constructor() {
     // Fade through the hologram when a first-person camera steps onto the pad.
     this.material.opacityNode = smoothstep(0.8, 2.3, positionView.z.negate());
-    const spill = new THREE.PlaneGeometry(2 * CARE_REACH, 2 * CARE_REACH).rotateX(-Math.PI / 2).translate(0, 0.018, 0);
+    const spill = new THREE.PlaneGeometry(2 * CARE_REACH, 2 * CARE_REACH).rotateX(-Math.PI / 2).translate(0, SPILL_HEIGHT, 0);
     const column = new THREE.PlaneGeometry(2.2, 3.3).translate(0, 1.94, 0);
     for (const [g, offset, size] of [[spill, 0, 0.25], [column, 0.25, 0.75]] as const) {
       const uv = g.getAttribute('uv');
