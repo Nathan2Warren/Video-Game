@@ -4,6 +4,7 @@ import { SUPPLIES, type SquadStatus, type Supply } from '../zombies/supplies';
 import { ALL_SUPPLIES, SUPPLY_SITES, type SupplyChannel } from '../zombies/supply-sites';
 import { ZOMBIE_CITY_STAGES, type ZombieCityState } from '../zombies/city';
 import { CARE_ACTIONS, helping, type CareOrder, type CareState } from '../zombies/rescue';
+import { POWER_KINDS, POWER_LIMIT, POWER_TICKS, type PowerState } from '../zombies/powerups';
 import { dropSite, dropWave, type DropState } from '../zombies/drops';
 import { fortAction, type FortState } from '../zombies/fortifications';
 import { fortSize, readFort, writeFort } from './fort-codec';
@@ -32,6 +33,10 @@ const HAS_TRAIL = 128;
 const TRAIL_BYTES = 13;
 const TRAILS = ['street', 'return', 'rise', 'pending'] as const;
 const DROP_BYTES = 6;
+// The high two bits of the phase byte flag optional sections.
+const HAS_CROSSING = 128;
+const HAS_POWERS = 64;
+const TIMED_POWERS = POWER_KINDS.filter(kind => POWER_TICKS[kind] > 0).length;
 const ORDER_BYTES = 1 + 1 + 4 + 4;
 
 /** Spare rounds held for one gun (zombie rooms only: elsewhere reloads are free). */
@@ -46,6 +51,7 @@ export interface ZombieStateMessage {
   revision: number;
   care?: CareState;
   drop?: DropState;
+  powers?: PowerState;
   fort?: FortState;
   /** Only on entry, resume or a new stage. The run ID is carried once in squad. */
   city?: ZombieCityState & { baseline: boolean };
@@ -114,6 +120,79 @@ function checkProgress(searched: number, upgraded: number, channel: SupplyChanne
   }
 }
 
+// Three bits each for pickup and effect counts, then the last-collection flag.
+// Without powers the phase flag is clear and the section costs zero bytes.
+function powerBytes(pickups: number, effects: number, last: boolean): number {
+  if (pickups > POWER_LIMIT || effects > TIMED_POWERS) throw new ZombieCodecError('too many power-ups');
+  return 1 + pickups * 21 + effects * 5 + (last ? 9 : 0);
+}
+
+function checkPowers(state: PowerState): void {
+  const positive = (n: number) => n > 0 && (n >>> 0) === n;
+  const ids = new Set<number>();
+  for (const p of state.pickups) {
+    if (!positive(p.id) || ids.has(p.id) || !POWER_KINDS.includes(p.kind) || !positive(p.expiresAt) ||
+        !Number.isFinite(Math.fround(p.x)) || !Number.isFinite(Math.fround(p.y)) || !Number.isFinite(Math.fround(p.z))) {
+      throw new ZombieCodecError('bad power-up pickup');
+    }
+    ids.add(p.id);
+  }
+  const active = new Set<string>();
+  for (const effect of state.effects) {
+    if (!POWER_KINDS.includes(effect.kind) || !POWER_TICKS[effect.kind] || active.has(effect.kind) || !positive(effect.until)) {
+      throw new ZombieCodecError('bad power-up effect');
+    }
+    active.add(effect.kind);
+  }
+  const last = state.last;
+  if (last && (!positive(last.id) || !POWER_KINDS.includes(last.kind) || !positive(last.until))) {
+    throw new ZombieCodecError('bad power-up notice');
+  }
+}
+
+function writePowers(v: DataView, o: number, state: PowerState): number {
+  checkPowers(state);
+  v.setUint8(o++, state.pickups.length | (state.effects.length << 3) | (state.last ? 64 : 0));
+  for (const p of state.pickups) {
+    v.setUint8(o++, POWER_KINDS.indexOf(p.kind));
+    v.setUint32(o, p.id);
+    v.setFloat32(o + 4, p.x); v.setFloat32(o + 8, p.y); v.setFloat32(o + 12, p.z);
+    v.setUint32(o + 16, p.expiresAt);
+    o += 20;
+  }
+  for (const effect of state.effects) {
+    v.setUint8(o++, POWER_KINDS.indexOf(effect.kind));
+    v.setUint32(o, effect.until); o += 4;
+  }
+  if (state.last) {
+    v.setUint8(o++, POWER_KINDS.indexOf(state.last.kind));
+    v.setUint32(o, state.last.id); v.setUint32(o + 4, state.last.until); o += 8;
+  }
+  return o;
+}
+
+function readPowers(v: DataView, start: number): PowerState {
+  if (start >= v.byteLength) throw new ZombieCodecError('missing power-up state');
+  let o = start;
+  const flags = v.getUint8(o++);
+  const pickups = flags & 7, effects = (flags >> 3) & 7, last = !!(flags & 64);
+  if (flags & 128 || start + powerBytes(pickups, effects, last) > v.byteLength) throw new ZombieCodecError('bad power-up length');
+  const state: PowerState = { pickups: [], effects: [] };
+  for (let i = 0; i < pickups; i++) {
+    const kind = POWER_KINDS[v.getUint8(o++)]!;
+    state.pickups.push({ kind, id: v.getUint32(o), x: v.getFloat32(o + 4), y: v.getFloat32(o + 8),
+      z: v.getFloat32(o + 12), expiresAt: v.getUint32(o + 16) });
+    o += 20;
+  }
+  for (let i = 0; i < effects; i++) {
+    state.effects.push({ kind: POWER_KINDS[v.getUint8(o++)]!, until: v.getUint32(o) });
+    o += 4;
+  }
+  if (last) state.last = { kind: POWER_KINDS[v.getUint8(o++)]!, id: v.getUint32(o), until: v.getUint32(o + 4) };
+  checkPowers(state);
+  return state;
+}
+
 export function zombieSize(m: ZombieStateMessage | ZombieActionMessage): number {
   if (m.type === ZOMBIE_ACTION_TYPE) {
     if ('crossing' in m) return ORDER_LENGTH;
@@ -127,6 +206,7 @@ export function zombieSize(m: ZombieStateMessage | ZombieActionMessage): number 
     + (care.infectedPeers?.length ? 1 + 4 * care.infectedPeers.length : 0) : 0;
   return BODY_BYTES + (m.crossing ? crossingSize(m.crossing) : 0) + (m.drop ? DROP_BYTES : 0) + (m.fort ? fortSize(m.fort) : 0) + careBytes + (m.squad.channel ? CHANNEL_BYTES : 0)
     + (m.city ? CITY_BYTES : 0) + (m.blackoutWarningTick !== undefined ? 4 : 0) + (m.trail ? TRAIL_BYTES : 0)
+    + (m.powers ? powerBytes(m.powers.pickups.length, m.powers.effects.length, !!m.powers.last) : 0)
     + Math.min(m.board.length, ZOMBIE_BOARD_SIZE) * ENTRY_BYTES + OWN_BYTES + Math.min(m.reserve.length, 255) * RESERVE_BYTES;
 }
 
@@ -163,7 +243,7 @@ export function writeZombie(m: ZombieStateMessage | ZombieActionMessage, view: D
   if (m.care) checkCare(m.care, m.drop);
   const phase = ZOMBIE_PHASES.indexOf(m.phase);
   if (phase < 0) throw new ZombieCodecError('unknown zombie phase');
-  view.setUint8(o++, phase | (m.crossing ? 128 : 0));
+  view.setUint8(o++, phase | (m.crossing ? HAS_CROSSING : 0) | (m.powers ? HAS_POWERS : 0));
   view.setUint8(o++, Math.min(255, m.wave));
   view.setUint16(o, Math.min(0xffff, m.left)); o += 2;
   view.setUint32(o, m.nextAt >>> 0); o += 4;
@@ -205,6 +285,7 @@ export function writeZombie(m: ZombieStateMessage | ZombieActionMessage, view: D
     view.setUint16(o, Math.max(0, Math.min(0xffff, r.rounds))); o += 2;
   }
   view.setUint32(o, m.revision); o += 4;
+  if (m.powers) o = writePowers(view, o, m.powers);
   if (m.crossing) o = writeCrossing(view, o, m.crossing);
   if (m.trail) {
     checkTrail(m, m.trail);
@@ -352,7 +433,7 @@ export function readZombie(view: DataView, start: number, need: (bytes: number) 
   let o = start;
   need(BODY_BYTES);
   const phaseCode = view.getUint8(o++);
-  const phase = ZOMBIE_PHASES[phaseCode & 127];
+  const phase = ZOMBIE_PHASES[phaseCode & ~(HAS_CROSSING | HAS_POWERS)];
   if (!phase) throw new ZombieCodecError('bad zombie phase');
   const wave = view.getUint8(o++);
   const left = view.getUint16(o); o += 2;
@@ -410,11 +491,15 @@ export function readZombie(view: DataView, start: number, need: (bytes: number) 
   if (rollWeapon !== 255 && rollWeapon >= WEAPONS.length) throw new ZombieCodecError('bad roll weapon');
   const revision = view.getUint32(o); o += 4;
   const message: ZombieStateMessage = { type: ZOMBIE_STATE_TYPE, revision, phase, wave, left, nextAt, kills, joined, board, scrap, squad, points, myKills, armor, reserve, roll: { weapon: rollWeapon === 255 ? -1 : rollWeapon, at: rollAt }, notice, noticeSeq };
-  if (phaseCode & 128) {
+  if (phaseCode & HAS_POWERS) {
+    const powers = message.powers = readPowers(view, o);
+    o += powerBytes(powers.pickups.length, powers.effects.length, !!powers.last);
+  }
+  if (phaseCode & HAS_CROSSING) {
     message.crossing = readCrossing(view, o);
     o += crossingSize(message.crossing);
-    if (o + extra - 4 > view.byteLength) throw new ZombieCodecError('short crossing state');
   }
+  if (o + extra - 4 + (status & HAS_CARE ? 12 : 0) > view.byteLength) throw new ZombieCodecError('short zombie state');
   if (status & HAS_TRAIL) {
     const kind = TRAILS[view.getUint8(o++)];
     if (!kind) throw new ZombieCodecError('bad infected trail kind');

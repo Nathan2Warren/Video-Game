@@ -969,6 +969,9 @@ export class Combat {
     if (arms.sights && WEAPONS[arms.weapon]!.mortar && !inWater(p)) {
       if (!arms.laid || Math.hypot(p.x - arms.laid.x, p.z - arms.laid.z) > MORTAR_DEPLOY_SLIP) arms.laid = { x: p.x, z: p.z, tick };
     } else arms.laid = undefined;
+    // Infinite Ammo borrows the shot, never the rounds (even a tossed gun keeps its real counts).
+    const infinite = this.armory === 'zombies' && this.zombies?.powerActive(id, 'infinite', tick);
+    if (infinite) this.cancelGunReload(arms);
     // Aiming down a Stinger: its seeker looks for an aircraft or a tank along the aim.
     if (arms.sights && WEAPONS[arms.weapon]!.seeker && !inWater(p) && !arms.reloadUntil) this.shoulderSeek(p, input, tick, arms);
     else arms.lock = null;
@@ -1008,7 +1011,7 @@ export class Combat {
       if (this.swings.length < MAX_SWINGS_PER_SNAPSHOT) this.swings.push({ attacker: id, kind: 'swing', target: 0 });
       return;
     }
-    if (input.buttons & Buttons.Reload && !arms.reloadUntil && arms.ammo[slot]! < weapon.magazine) this.reload(arms, slot, tick);
+    if (!infinite && (input.buttons & Buttons.Reload) && !arms.reloadUntil && arms.ammo[slot]! < weapon.magazine) this.reload(id, arms, slot, tick);
     if (grounded) return;
     if (!(input.buttons & Buttons.Fire) || p.down || stanceBusy(p) || onLedge(p) || arms.reloadUntil || !ready(arms, arms.nextShot, arms.nextShotClock, tick)) return;
     if (weapon.kind === 'launcher' || weapon.kind === 'flame') {
@@ -1017,12 +1020,12 @@ export class Combat {
       // A mortar fires only once it's set up on the ground (never from the shoulder), and not under cover (its bomb
       // would go off in the crew's faces).
       if (weapon.mortar && (!arms.laid || tick - arms.laid.tick < MORTAR_DEPLOY_TICKS || !this.mortarAim(p, input).clear)) return;
-      if (arms.ammo[slot]! <= 0) {
-        this.reload(arms, slot, tick);
+      if (!infinite && arms.ammo[slot]! <= 0) {
+        this.reload(id, arms, slot, tick);
         return;
       }
       this.arena?.attack(id, slot);
-      arms.ammo[slot]!--;
+      if (!infinite) arms.ammo[slot]!--;
       cool(arms, weapon.interval, tick);
       if (weapon.kind === 'flame') {
         arms.flamed = tick;
@@ -1031,7 +1034,7 @@ export class Combat {
       }
       this.launch(id, input, tick, weapon, arms);
       // One rocket to a tube: the reload starts straight away.
-      if (arms.ammo[slot]! <= 0) this.reload(arms, slot, tick);
+      if (!infinite && arms.ammo[slot]! <= 0) this.reload(id, arms, slot, tick);
       return;
     }
     // From a seat, only within its arc (drive-by.ts): never through a seat-mate, the seats in front, the dash or the roof.
@@ -1039,12 +1042,12 @@ export class Combat {
     if (exit?.blocked) return;
     const ray = seat ? driveByRay(p.x, p.y, p.z, seat, input.yaw, input.pitch ?? 0, p.seat ?? 0) : footViewRay(p, input, arms.sights && sightsAtEye(slot));
     if (!seat) this.fromBody(p, ray);
-    if (arms.ammo[slot]! <= 0) {
-      this.reload(arms, slot, tick);
+    if (!infinite && arms.ammo[slot]! <= 0) {
+      this.reload(id, arms, slot, tick);
       return;
     }
     this.arena?.attack(id, slot);
-    arms.ammo[slot]!--;
+    if (!infinite) arms.ammo[slot]!--;
     cool(arms, weapon.interval, tick);
     // Out through our own windscreen, rear glass or a far-side window: it goes (our own side window is down). Everyone
     // sees it shattered; the car itself takes nothing (fire skips it).
@@ -1061,7 +1064,7 @@ export class Combat {
     if (!arms.cook) {
       if (!fire || (seat && !driveByClear(seat.yaw, input.yaw)) || p.down || inWater(p) || stanceBusy(p) || onLedge(p) || arms.reloadUntil || !ready(arms, arms.nextShot, arms.nextShotClock, tick)) return;
       if (arms.ammo[slot]! <= 0) {
-        this.reload(arms, slot, tick);
+        this.reload(id, arms, slot, tick);
         return;
       }
       arms.cook = { at: tick, clock: arms.clock, weapon: slot };
@@ -1082,7 +1085,7 @@ export class Combat {
     this.throwables.add({ kind, thrower: id, ...start, ...throwVelocity(kind, input.yaw, pitch, p.vx, p.vz), ...(seat ? { clear: seat.id } : {}), ...(kind === ThrownKind.Grenade ? { fuse: tick + this.fuseLeft(arms, cook) } : {}) }, tick);
     arms.ammo[cook.weapon] = Math.max(0, arms.ammo[cook.weapon]! - 1);
     cool(arms, WEAPONS[cook.weapon]!.interval, tick);
-    if (arms.ammo[cook.weapon]! <= 0) this.reload(arms, cook.weapon, tick);
+    if (arms.ammo[cook.weapon]! <= 0) this.reload(id, arms, cook.weapon, tick);
     if (this.peds && !this.zombies?.isPlaying(id)) this.peds.witness(id, p.x, p.z, tick);
   }
 
@@ -1110,7 +1113,7 @@ export class Combat {
     if (!falls) return;
     const kind = WEAPONS[cook.weapon]!.throws as ThrownKind;
     arms.ammo[cook.weapon] = Math.max(0, arms.ammo[cook.weapon]! - 1);
-    if (arms.ammo[cook.weapon]! <= 0) this.reload(arms, cook.weapon, tick);
+    if (arms.ammo[cook.weapon]! <= 0) this.reload(id, arms, cook.weapon, tick);
     const at = this.clearThrowStart(p, throwOrigin(p.x, p.y, p.z, arms.aim, 0, aimHeight(p)));
     // A bottle comes down hard enough to break; a grenade just drops.
     const vy = kind === ThrownKind.Molotov ? -4 : 0;
@@ -1180,10 +1183,16 @@ export class Combat {
     return true;
   }
 
-  private reload(arms: Arms, slot: number, tick: number): void {
+  private cancelGunReload(arms: Arms): void {
+    if (arms.reloadUntil && reserveFull(arms.reloadSlot ?? arms.weapon) > 0) arms.reloadUntil = 0;
+  }
+
+  private reload(id: number, arms: Arms, slot: number, tick: number): void {
     // Out of spare rounds (finite ammo): no reload, the trigger just clicks.
     if (arms.reserve && this.finite(slot) && (arms.reserve[slot] ?? 0) <= 0) return;
-    arms.reloadUntil = tick + WEAPONS[slot]!.reloadTicks;
+    const fast = this.armory === 'zombies' && reserveFull(slot) > 0 && this.zombies?.powerActive(id, 'adrenaline', tick);
+    const duration = WEAPONS[slot]!.reloadTicks;
+    arms.reloadUntil = tick + (fast ? Math.round(duration * 0.8) : duration);
     arms.reloadSlot = slot;
   }
 
@@ -1263,6 +1272,14 @@ export class Combat {
     arms.reserve[weapon] = full;
     arms.ammo[weapon] = WEAPONS[weapon]!.magazine;
     return true;
+  }
+
+  /** Max Ammo fills every carried gun, including the ones on the player's back. */
+  maxAmmo(id: number): void {
+    const arms = this.arms.get(id);
+    if (!arms?.reserve || this.armory !== 'zombies') return;
+    for (let w = 0; w < WEAPONS.length; w++) this.refill(id, w);
+    this.cancelGunReload(arms);
   }
 
   /** What someone carries, the weapon in hand, and their spare rounds (null where reloads are free). */
@@ -3475,6 +3492,8 @@ export class Combat {
       // Still flying or sliding: down until a while after they stop (knock-throw.ts), however long the throw.
       if (p.down && (p.vx || p.vz || isFalling(p))) arms.downUntil = Math.max(arms.downUntil, tick + THROW_LIE_TICKS);
       if (p.down && tick >= arms.downUntil) p.down = false;
+      // A teammate can pick up Infinite Ammo while this player is idle mid-reload.
+      if (arms.reloadUntil && this.armory === 'zombies' && this.zombies?.powerActive(id, 'infinite', tick)) this.cancelGunReload(arms);
       if (arms.reloadUntil && tick >= arms.reloadUntil) {
         const slot = arms.reloadSlot ?? arms.weapon;
         if (arms.reserve && this.finite(slot)) {

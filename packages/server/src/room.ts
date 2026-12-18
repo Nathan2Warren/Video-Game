@@ -40,6 +40,7 @@ import {
   POLICE_LOOK,
   Buttons,
   WEAPONS,
+  reserveFull,
   CASINO_DOOR,
   MAX_CHUNKS_PER_SNAPSHOT,
   MAX_INPUTS_PER_TICK,
@@ -728,11 +729,13 @@ export class Room {
       maul: (id, amount, tick) => this.combat.hurt(id, amount, tick),
       bitten: (attacker, target) => this.combat.addSwing({ attacker, kind: 'person', target }),
       scare: (x, z, radius, tick) => this.peds.alarm(x, z, radius, tick),
+      maxAmmo: id => this.combat.maxAmmo(id),
       scavenge: (id, source) => this.combat.scavenge(id, source),
-    }, this.mode === 'zombies', options.zombieStartPoints ?? 0, options.largerHordes);
+    }, this.mode === 'zombies', options.zombieStartPoints ?? 0, options.largerHordes, createRng((options.seed ?? 1) + 61));
     if (options.mode === 'crossing') this.zombies.startCrossing();
     this.combat.zombies = this.zombies;
     if (this.mode === 'zombies') {
+      this.sim.adrenaline = id => this.zombies.powerActive(id, 'adrenaline', this.tick);
       // Any officer on the street turns their gun on one of the infected that comes close, before their suspect.
       this.police.threat = (x, y, z) => this.zombies.threat(x, y, z, ZOMBIE_THREAT_RANGE);
       this.police.shootThreat = (_officer, target, shot, hit, tick) => {
@@ -1843,6 +1846,11 @@ export class Room {
       const driveBy = !!arms?.driveBy && !!s.vehicle;
       const weapon = (driveBy ? driveByWeapon(arms!.weapon, arms!.owned) : null) ?? arms?.weapon ?? 0;
       const snap: PlayerSnapshot = { id, x: s.x, y: s.y, z: s.z, vx: s.vx, vz: s.vz, yaw: s.yaw, vehicle: s.vehicle, health: s.health ?? MAX_HEALTH, weapon, ammo: arms?.ammo[weapon] ?? 0, reloading: !!arms?.reloadUntil, down: isDown(s), wanted: this.police.view(id, this.tick), cash: this.economy.cash(id), owned: arms?.owned ?? LOADOUTS[this.combat.armory].owned, ...(arms?.pitch ? { aim: arms.pitch } : {}) };
+      // Let a client fire an empty gun without creating real rounds it could give away.
+      if (this.mode === 'zombies' && this.zombies.powerActive(id, 'infinite', this.tick) && reserveFull(weapon)) {
+        snap.ammo = WEAPONS[weapon]!.magazine;
+        snap.reloading = false;
+      }
       // Reuse the living, prone animation in snapshots. The care state, not
       // the temporary knockdown flag, controls recovery and actions.
       if (this.mode === 'zombies' && this.zombies.care.patients.has(id)) {

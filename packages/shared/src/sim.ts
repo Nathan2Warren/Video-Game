@@ -232,6 +232,8 @@ const footCell = (x: number, z: number): number => Math.floor(x / FOOT_CELL) * 1
 export class Simulation {
   /** Optional room boundary shared by prediction and authority. */
   movementBounds?: (x: number, z: number) => boolean;
+  /** Whether this survivor has the squad's Adrenaline boost, on both the server and the predicting client. */
+  adrenaline?: (id: number) => boolean;
   readonly physics: PhysicsWorld;
   readonly players = new Map<number, SimPlayer>();
   readonly vehicles = new Map<number, VehicleState>();
@@ -1451,7 +1453,8 @@ export class Simulation {
     chargeScooter(p, true);
     // Wading on a beach or in the Beach Club's pool: slower the deeper the water.
     // Sawgrass Island's prairie holds a walker back on top of the water's drag, and so do the tropical keys' thickets.
-    const next = stepPlayer(p, walk, dt, wadeSpeed(p.y, poolSurfaceAt(p.x, p.z) ?? WATER_LEVEL) * sawgrassDrag(p.x, p.z, p.y) * cayScrubDrag(p.x, p.z, p.y), low.speed);
+    const terrain = wadeSpeed(p.y, poolSurfaceAt(p.x, p.z) ?? WATER_LEVEL) * sawgrassDrag(p.x, p.z, p.y) * cayScrubDrag(p.x, p.z, p.y);
+    const next = stepPlayer(p, walk, dt, this.adrenaline?.(id) ? terrain * 1.25 : terrain, low.speed);
     // Standing on a casino turntable: carried round with it (the walk is on top of the turn).
     const table = Math.abs(p.y - TURNTABLE.height) < 0.05 ? turntableAt(p.x, p.z) : undefined;
     const carried = table ? turnOnTable(table, p.x, p.z, dt) : undefined;
