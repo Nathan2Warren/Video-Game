@@ -327,6 +327,16 @@ describe('Miami landmarks', () => {
     expect(landmarks.filter(l => l.gameName === tower.gameName)).toHaveLength(1);
   });
 
+  it('names the completed Brickell hotel and keeps the architectural and surveyed tops separate', () => {
+    const hotel = lm('four-seasons');
+    expect(hotel).toMatchObject({
+      buildingId: 'bk-w933174532', status2026: 'completed', appearance: 'existing',
+      gameName: 'Five Seasons Hotel & Tower', gameNamePending: null, measuredRoofM: 236.735, publishedHeightM: 240.41,
+    });
+    expect(hotel.gameName).not.toMatch(/four seasons/i);
+    expect(landmarks.filter(l => l.gameName === hotel.gameName)).toHaveLength(1);
+  });
+
   it('names the completed 200 S Biscayne office without replacing its published height', () => {
     const office = lm('southeast-financial-center');
     expect(office).toMatchObject({

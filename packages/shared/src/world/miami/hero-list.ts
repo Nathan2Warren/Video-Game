@@ -84,4 +84,5 @@ export const MIAMI_FACADE_HEROES: readonly MiamiHero[] = [
   { key: 'marlin', buildingId: 'sb-w255402268', place: 'marlon' },
   { key: 'deco-welcome-center', buildingId: 'sb-w380875536', place: 'deco-welcome' },
   { key: 'southeast-financial-center', buildingId: 'dt-w398246359', place: 'southeast-financial' },
+  { key: 'four-seasons', buildingId: 'bk-w933174532', place: 'four-seasons' },
 ];

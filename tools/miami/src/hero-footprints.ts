@@ -39,7 +39,7 @@ export function heroFootprints(buildings: readonly MiamiBuilding[] = loadBuildin
   const items = MIAMI_FACADE_HEROES.map((h) => {
     const b = byId.get(h.buildingId);
     if (!b) throw new Error(`hero ${h.key}: footprint ${h.buildingId} is not in buildings.json`);
-    return { id: b.id, outline: b.outline.map(local), roofM: b.roofM, ...(typeof b.groundNavd88 === 'number' ? { groundNavd88: b.groundNavd88 } : {}) };
+    return { id: b.id, outline: b.outline.map(local), roofM: h.key === 'four-seasons' ? b.roofTopM! : b.roofM, ...(typeof b.groundNavd88 === 'number' ? { groundNavd88: b.groundNavd88 } : {}) };
   });
   return { meta: { source: 'assets/miami/buildings.json, MIAMI_FACADE_HEROES ids (OpenStreetMap outlines via Overture, NOAA 2021 LiDAR roofs)', frame: MIAMI_DATA_FRAME, command: HERO_FOOTPRINTS_COMMAND }, items };
 }
@@ -116,7 +116,7 @@ export function heroDataText(doc: HeroFootprintDoc = heroFootprints()): string {
 // Only fields read by heroColliders and heroKeepOut. The whitelist also applies inside nested block, rooftop, bay,
 // sign support and site records. Heights on palms and umbrellas and their turns are purely decorative.
 const COLLISION_FIELDS = [
-  'villa', 'step', 'key', 'buildingId', 'floors', 'groundM', 'floorToFloorM', 'parapetM', 'corners', 'at', 'radius',
+  'towerParts', 'part', 'kind', 'villa', 'step', 'key', 'buildingId', 'floors', 'groundM', 'floorToFloorM', 'parapetM', 'corners', 'at', 'radius',
   'rooftop', 'units', 'bulkhead', 'tile', 'rise', 'run', 'volumes', 'from', 'to', 'outline', 'faces', 'defaultFace', 'edge',
   'bays', 'w', 'top', 'features', 'type', 'u', 'u0', 'u1', 'out', 'y', 'y0', 'y1', 'shape', 'depth',
   'steps', 'inset', 'h', 'thick', 'rail', 'columns', 'wrap', 'site', 'points', 'x', 'z', 'd', 'yaw', 'r', 'table',

@@ -118,6 +118,7 @@ DECO_NAMES = {
     "Paramount Miami Worldcenter": "Paramoon Worldcentre",
     "Miami Tower (former Bank of America Tower)": "Prism Tower",
     "Southeast Financial Center": "Southeast Fiscal Center",
+    "Four Seasons Hotel Miami": "Five Seasons Hotel & Tower",
     "The Elser Hotel & Residences": "The Elsewhere Hotel & Residences",
     "Waldorf Astoria Hotel and Residences Miami": "Waldolph Astorium Hotel & Residences",
     "Vizcayne, North Tower": "Vizcaína North Tower",
