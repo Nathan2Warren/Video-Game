@@ -2326,6 +2326,8 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     const s = smuggleView.state;
     const live: LiveMarker[] = [];
     crossing?.markers(live);
+    const recalls = zombieUi.latest?.care?.recalls;
+    if (recalls) for (const site of recalls) live.push({ kind: 'recall', x: site.x, z: site.z });
     if (s && s.phase !== SmugglePhase.Idle && s.packages.some((p) => !(p.release === p.land))) live.push({ kind: 'zone', x: s.zone.x, z: s.zone.z, r: ZONE_RADIUS });
     if (smuggleView.planePose) live.push({ kind: 'plane', x: smuggleView.planePose.x, z: smuggleView.planePose.z });
     const mine = smuggleCarried(playerId);
@@ -4678,6 +4680,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
         const mask = active ? state.squad.searched : ALL_SUPPLIES;
         const upgraded = active ? state.squad.upgraded : ALL_SUPPLIES;
         supplyCases.setMask(mask, upgraded);
+        supplyCases.recalls(state.care?.recalls);
         mapUi.setSupplies(mask, upgraded, active && !state.drop?.opened ? state.drop?.site : undefined,
           active && state.event?.claimedBy === undefined ? state.event?.site : undefined);
         // Once admitted, stay in room voice through downs, spectating and the next run.
@@ -4785,6 +4788,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       powerups = undefined;
       cityEvent.reset();
       showMerchant();
+      supplyCases?.recalls();
       mapUi.setSupplies(ALL_SUPPLIES);
       zombieUi.update(null);
       rescue.setPanels([]);

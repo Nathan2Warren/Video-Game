@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu';
 import { attribute, vertexColor } from 'three/tsl';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { ALL_SUPPLIES, SUPPLY_SITES } from '@game/shared';
+import { ALL_SUPPLIES, CARE_REACH, RECALL_SITES, SUPPLY_SITES, type RecallSite } from '@game/shared';
 import { paint } from './rental-shack-view';
 
 /** Solid arrows read from both sides of a shop, with normal depth testing against walls. */
@@ -18,7 +18,7 @@ function chevron(): THREE.BufferGeometry {
   return new THREE.ExtrudeGeometry(v, { depth: 0.023, bevelEnabled: false }).translate(0, 0, -0.0115);
 }
 
-function siteGeometry(kind: 'aid' | 'ammo' | 'upgrade'): THREE.BufferGeometry {
+function siteGeometry(kind: 'aid' | 'ammo' | 'upgrade' | 'recall'): THREE.BufferGeometry {
   const rubber = 0x17232b;
   const strap = 0x293644;
   const steel = 0xa5b8bd;
@@ -37,6 +37,29 @@ function siteGeometry(kind: 'aid' | 'ammo' | 'upgrade'): THREE.BufferGeometry {
     for (const part of parts) part.dispose();
     return merged;
   };
+
+  if (kind === 'recall') {
+    // A low projector leaves the player's view clear inside the ring. Its overhead
+    // heart matches the map glyph and reads from all four approaches.
+    const violet = 0xbc7aff;
+    const white = 0xfff2ff;
+    add(new THREE.RingGeometry(CARE_REACH - 0.065, CARE_REACH, 48).rotateX(-Math.PI / 2).translate(0, 0.035, 0), violet, 1.5);
+    add(new THREE.CylinderGeometry(0.46, 0.52, 0.12, 12).translate(0, 0.06, 0), strap);
+    add(new THREE.CylinderGeometry(0.41, 0.41, 0.05, 12).translate(0, 0.145, 0), violet, 1.8);
+    add(new THREE.CylinderGeometry(0.31, 0.31, 0.04, 12).translate(0, 0.19, 0), rubber);
+    const y = 2.55;
+    add(new RoundedBoxGeometry(0.72, 0.72, 0.72, 2, 0.1).translate(0, y, 0), 0x6720b6, 0.72);
+    add(new THREE.ConeGeometry(0.16, 0.2, 4).rotateZ(Math.PI).translate(0, 2.01, 0), violet, 1.5);
+    const heart = new THREE.Shape();
+    heart.moveTo(0, -0.22);
+    heart.bezierCurveTo(0.43, 0.1, 0.14, 0.34, 0, 0.14);
+    heart.bezierCurveTo(-0.14, 0.34, -0.43, 0.1, 0, -0.22);
+    for (let i = 0; i < 4; i++) {
+      const turn = i * Math.PI / 2;
+      add(new THREE.ShapeGeometry(heart, 10).translate(0, y, 0.365).rotateY(turn), white, 1.4);
+    }
+    return finish();
+  }
 
   if (kind === 'upgrade') {
     // A twin-sided standing console, with blue status strips and a pair of rising chevrons.
@@ -116,6 +139,7 @@ export class SupplyCases {
   private readonly aid = new THREE.InstancedMesh(siteGeometry('aid'), this.material, SUPPLY_SITES.length);
   private readonly ammo = new THREE.InstancedMesh(siteGeometry('ammo'), this.material, SUPPLY_SITES.length);
   private readonly upgrade = new THREE.InstancedMesh(siteGeometry('upgrade'), this.material, SUPPLY_SITES.length);
+  private beacons?: THREE.InstancedMesh;
   private readonly meshes = [this.aid, this.ammo, this.upgrade];
   private mask = -1;
   private upgraded = -1;
@@ -128,6 +152,26 @@ export class SupplyCases {
     this.material.emissiveNode = vertexColor().rgb.mul(attribute('glow', 'float'));
     this.group.add(...this.meshes);
     this.setMask(0);
+  }
+
+  /** Only allocate the shared model in a run that reaches a revive wave. */
+  recalls(sites?: readonly RecallSite[]): void {
+    if (!sites?.length) {
+      if (this.beacons) this.beacons.visible = false;
+      return;
+    }
+    if (!this.beacons) {
+      this.beacons = new THREE.InstancedMesh(siteGeometry('recall'), this.material, RECALL_SITES);
+      this.beacons.name = 'revive-points';
+      this.group.add(this.beacons);
+    }
+    const mesh = this.beacons;
+    const pose = new THREE.Matrix4();
+    mesh.visible = true;
+    mesh.count = sites.length;
+    sites.forEach((site, i) => mesh.setMatrixAt(i, pose.makeTranslation(site.x, site.y, site.z)));
+    mesh.instanceMatrix.needsUpdate = true;
+    mesh.computeBoundingSphere();
   }
 
   setMask(searched: number, upgraded = ALL_SUPPLIES): void {
@@ -155,6 +199,8 @@ export class SupplyCases {
       mesh.geometry.dispose();
       mesh.dispose();
     }
+    this.beacons?.geometry.dispose();
+    this.beacons?.dispose();
     this.material.dispose();
     this.group.clear();
   }

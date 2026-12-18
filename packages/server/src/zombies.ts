@@ -6,6 +6,8 @@ import { FieldEquipment } from './field-equipment';
 import { MerchantVisits } from './merchant-visits';
 import { reachable } from './rescue-ground';
 import { Fortifications } from './fortifications';
+import { RecallSites } from './recall-sites';
+import { SurvivorRecalls } from './survivor-recalls';
 import { SurvivorCare } from './survivor-care';
 import { POPULATION, populationLimit } from './city-population';
 import { SquadFund } from './squad-fund';
@@ -129,6 +131,7 @@ export interface ZombieHost {
   blast?(x: number, y: number, z: number): void;
   death?(id: number, tick: number, attacker: number, cause: DeathCauseId): void;
   revive?(id: number, tick: number): void;
+  returnSurvivor?(id: number, at: Feet, tick: number): boolean;
   burning?(id: number): boolean;
   carImpact?(id: number, amount: number, tick: number): void;
   unsafeLanding?(site: { x: number; z: number }, tick: number): boolean;
@@ -355,6 +358,7 @@ export class Zombies {
   private readonly joined = new Set<number>();
   /** Final fatalities only. A patient may rejoin immediately. */
   private readonly fallen = new Set<number>();
+  private readonly away = new Set<number>();
   private readonly routes = new Map<number, Route>();
   private readonly pursuit: ZombiePursuit | undefined;
   private readonly returns: ZombieReturns;
@@ -422,7 +426,17 @@ export class Zombies {
     this.drops = new SupplyDrops(sim, this.barricades, this.waves, occupants, (site, tick) => host.unsafeLanding?.(site, tick) ?? false);
     this.merchant = new MerchantVisits(sim, this.barricades, this.waves, occupants, (site, tick) => host.unsafeLanding?.(site, tick) ?? false);
     if (on) sim.onVehicleRemoved = id => this.fort.cars.remove(id);
-    this.care = new SurvivorCare(sim, this.barricades, this.waves, this.squad, this.fort, this.drops, {
+    const sites = new RecallSites(sim, nodes, this.barricades, (at, tick) => this.safeEntry(at.x, at.z, tick));
+    const recalls = new SurvivorRecalls(this.waves, sites, this.fallen, this.away, (id, at, tick) => {
+      if (!host.returnSurvivor?.(id, at, tick)) return false;
+      // Preserve this run's purse and kills. A returning player isn't a late join.
+      this.fallen.delete(id);
+      this.joined.add(id);
+      this.dirty.add(id);
+      this.waves.revision++;
+      return true;
+    });
+    this.care = new SurvivorCare(sim, this.barricades, this.waves, this.squad, this.fort, this.drops, recalls, {
       openDrop: (site, tick) => {
         this.refillSquad();
         this.rareDrop('drop', dropSite(site)!, tick);
@@ -483,8 +497,16 @@ export class Zombies {
     this.dirty.add(id);
   }
 
+  connection(id: number, away: boolean): void {
+    this.crossing?.connection(id, away);
+    if (!this.on || this.away.has(id) === away) return;
+    if (away) this.away.add(id);
+    else this.away.delete(id);
+    if (this.fallen.has(id)) this.waves.revision++;
+  }
+
   remove(id: number): void {
-    this.crossing?.connection(id, false);
+    this.connection(id, false);
     this.fort.cars.offers.delete(id);
     this.care.remove(id);
     this.interruptUpgrade(id);
@@ -493,7 +515,7 @@ export class Zombies {
     this.purses.delete(id);
     this.ownSent.delete(id);
     this.joined.delete(id);
-    this.fallen.delete(id);
+    if (this.fallen.delete(id)) this.waves.revision++;
     this.routes.delete(id);
     this.dirty.delete(id);
   }
@@ -772,6 +794,7 @@ export class Zombies {
         if (!this.crossing) this.events.start(tick, up);
         if (this.events.companion) this.regroupCompanion(up[0]!);
       }
+      this.care.recalls.update(tick, this.joined, this.drops.state && dropSite(this.drops.state.site));
       if (!this.crossing) this.merchant.arrive(tick, phase !== 'wave');
       this.special.advance(tick);
       const returning = this.returns.next(tick, up, this.living);
@@ -966,7 +989,7 @@ export class Zombies {
     if (purse) purse.armor -= soaked;
     if (soaked) {
       this.interruptUpgrade(id);
-      this.care.hurt(id);
+      this.care.hurt(id, true);
     }
     if (soaked < amount) this.host.hurt(id, amount - soaked, tick);
     if (isDead(p)) this.care.lethal(id, tick, 0, DeathCause.Zombie);

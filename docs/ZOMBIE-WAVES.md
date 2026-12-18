@@ -90,6 +90,10 @@ Within three metres of a patient, a blocked route, busy helper or gap beyond rea
 
 Bites damage armor first, then health. If a survivor dies from a zombie attack while the team survives, they rise as a zombie after four seconds. A rise due during a break waits for the next fight.
 
+**Revive points** bring back eliminated teammates. Every third wave, look for up to two purple hearts on the map, 30–60 m from the nearest standing survivor when placed. Each can bring back one teammate. The prompt names who will return, starting with the longest waiting connected players.
+
+Stand within 1.6 m and hold **E** or **Revive** for ten seconds. Zombie hits still deal damage. Keep holding while you stay on your feet and in place. If you start before the wave clears, keep holding through the break. New attempts close when the wave ends. The teammate returns nearby at full health with their retained weapons and points. Items dropped on death stay dropped.
+
 While down or eliminated, use the arrow keys or tap the spectator banner to switch between teammates. A revival returns the camera to your survivor. After results, the team returns to the lobby spawn with fresh kits, parked vehicles and a restored city.
 
 ## Squad shop and placement

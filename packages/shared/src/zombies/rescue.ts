@@ -5,12 +5,15 @@ import type { InputCommand } from '../input';
 
 export const BLEED_TICKS = 30 * TICK_HZ;
 export const REVIVE_TICKS = 4 * TICK_HZ;
+export const RECALL_INTERVAL = 3;
+export const RECALL_TICKS = 10 * TICK_HZ;
+export const RECALL_SITES = 2;
 export const REVIVE_HP = 35;
 export const IMMUNITY_TICKS = 2 * TICK_HZ;
 export const CARE_REACH = 1.6;
 export const CARE_TIMEOUT = 1.5 * TICK_HZ;
 
-export const CARE_ACTIONS = ['revive', 'drag', 'release', 'ping', ...FORT_ACTIONS, 'open'] as const;
+export const CARE_ACTIONS = ['revive', 'drag', 'release', 'ping', ...FORT_ACTIONS, 'open', 'recall'] as const;
 export type CareAction = typeof CARE_ACTIONS[number];
 export type CareTask = Exclude<CareAction, 'release' | 'ping'>;
 export const helping = (action: CareAction): boolean => action === 'revive' || action === 'drag';
@@ -19,7 +22,7 @@ export interface CareOrder {
   care: CareAction;
   runId: number;
   purchases: number;
-  /** Patient id and bleed deadline for rescues. Fortifications quote a vehicle, panel or socket and its generation. */
+  /** Patient id and bleed deadline for rescues. Recalls quote the site ID and wave. Fortifications quote a vehicle, panel or socket and its generation. */
   target: number;
   generation: number;
   renew: boolean;
@@ -37,7 +40,17 @@ export interface CareHold {
   endsAt: number;
 }
 
+export interface RecallSite {
+  id: number;
+  x: number;
+  y: number;
+  z: number;
+  /** Fallen teammate offered or reserved at this point. Zero while nobody is eligible. */
+  player: number;
+}
+
 export interface CareState {
+  recalls?: RecallSite[];
   patients: Patient[];
   holds: CareHold[];
   protectedUntil: number;
