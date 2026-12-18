@@ -812,6 +812,10 @@ test('a touch survivor and keyboard teammate share a drag and an interrupted rev
     await game(patient, g => { g.press('KeyW', false); g.press('Mouse0', false); });
     await expect.poll(() => game(patient, g => g.ammo)).toBeLessThan(ammo);
     await expect.poll(() => game(patient, g => g.self?.z)).toBeGreaterThan(-215.92);
+    if (capture) {
+      await patient.screenshot({ path: capture + '/downed-touch.png' });
+      await helper.screenshot({ path: capture + '/downed-helper.png' });
+    }
     const session = await patient.context().newCDPSession(patient);
     const ping = (await touch.boundingBox())!;
     await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: ping.x + ping.width / 2, y: ping.y + ping.height / 2 }] });
@@ -821,8 +825,9 @@ test('a touch survivor and keyboard teammate share a drag and an interrupted rev
     await expect(prompt).toContainText('Drag');
     await game(helper, g => g.press('KeyE', true));
     await expect.poll(async () => (await care(patient))?.holds[0]?.action).toBe('drag');
+    const beforeDrag = room.state(victim)!.z;
     await game(helper, g => g.press('KeyS', true));
-    await expect.poll(() => room.state(victim)!.z, { intervals: [100] }).toBeGreaterThan(-215.75);
+    await expect.poll(() => room.state(victim)!.z, { intervals: [100] }).toBeGreaterThan(beforeDrag + 0.25);
     await game(helper, g => { g.press('KeyS', false); g.press('KeyE', false); });
     for (const page of peers) await expect.poll(async () => (await care(page))?.holds).toEqual([]);
     // Releasing movement leaves a short braking interval. Reviving requires a complete stop.
