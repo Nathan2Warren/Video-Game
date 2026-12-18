@@ -24,17 +24,16 @@ describe('Zombie Survival squad scaling', () => {
   function clearWave(expected: number): void {
     const game = room.zombies;
     const before = game.waves.kills;
-    let calls = 0;
+    // Destroy each batch at spawn distance, outside Boomer summon range.
     for (let i = 0; i <= expected && game.waves.phase === 'wave'; i++) {
       for (const z of game.zombies.values()) if (z.health > 0) {
-        if (z.strain === 'boomer') calls++;
         game.damage(z.id, z.health, room.tick);
       }
       advance();
     }
     expect(game.waves.phase).toBe('breather');
     expect(game.waves.resolved).toBe(expected);
-    expect(game.waves.kills - before).toBe(expected + 5 * calls);
+    expect(game.waves.kills - before).toBe(expected);
   }
 
   it('counts a late arrival and a fallen teammate only when sizing the next wave', () => {

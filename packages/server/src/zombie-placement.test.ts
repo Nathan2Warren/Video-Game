@@ -55,10 +55,6 @@ describe('Survival wave placement', () => {
       }
       expect(waves.toSpawn).toBe(0);
       // The final batch can contain fewer than three. All survivors must see exactly the same count.
-      // Defeat any remaining Boomers before measuring the final group, including their runners.
-      const last = live().sort((a, b) => Number(b.strain === 'boomer') - Number(a.strain === 'boomer'));
-      for (const z of last.slice(0, -3)) game.damage(z.id, z.health, tick);
-      game.step(tick++);
       const final = live();
       for (const z of final.slice(0, -3)) game.damage(z.id, z.health, tick);
       game.step(tick);
