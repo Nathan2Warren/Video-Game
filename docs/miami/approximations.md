@@ -3830,6 +3830,8 @@ The tower records use 58, 58 and 50 storeys including a 5.55 m arrival level. Pi
 
 The hotel clearance removes one automatically placed streetlight and shifts a second about 2 m. All mapped lamps remain in place. Regenerate the five records with `pnpm --filter @game/miami exec tsx src/icon-brickell.ts`, then run the Miami hero-footprints, kit, towers, lamps, trees, furniture, place-list, hash and asset builds. Keep the podium's original `assets/miami/towers/icon-brickell-viceroy.json` separate from the hotel facade of the same key.
 
+Local Low and Medium comparisons at 14:00 and 22:00 use the playable bridge start, plus estimated camera poses. In packet-local (x, y, z) metres, the elevated bridge shot uses (−5774, 113, 539), the garage-side view (−5536, 51, 428), the river mouth (−5470, 20, 546) and the water view from the southeast (−5485, 4, 885). The southeast camera moves along the reference sightline to clear an intervening building. The bridge leaf position, neighbouring blockouts and simulated room occupancy differ from the photos.
+
 ## Southeast Fiscal Center, 200 S Biscayne Boulevard · #1281 · 2026-12-16
 
 The proposed name awaits owner review under #1286. The placement and pin use `?at=southeast-financial` on the sidewalk facing the entrance. The former packet link used the pre-move world frame.
