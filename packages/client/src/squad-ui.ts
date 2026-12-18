@@ -1,3 +1,6 @@
+import { CARE_REACH, FORT_COST, GEAR_CAP, GEAR_KINDS, GEAR_LIMIT, GEAR_REACH, type GearKind } from '@game/shared';
+import { chargeLocation, gearRemaining, kitOffer, KITS, type GearSelection } from './field-equipment';
+import { holdHint, keyTag } from './input-hints';
 import { SHOPS, powered, TREAT_COST, SUPPLY_CHANNEL_SECONDS, SUPPLY_BOOST, SUPPLY_HEAL, SUPPLY_SCRAP, SUPPLY_SITES, supplyBonus, BARRICADE_COST, BARRICADE_HP, REPAIR_COST, type Barricade, SUPPLIES, supplyOffer, ZOMBIE_NOTICES, type SquadOrder, type ZombieStateMessage } from '@game/shared';
 
 const STYLE = `
@@ -13,7 +16,7 @@ const STYLE = `
 .sq-panel::backdrop{background:#020b0a6b}
 .sq-panel header,.sq-panel footer{position:sticky;background:#182820;z-index:1;padding:15px 19px}
 .sq-panel header,.sq-row,.sq-panel h2{display:flex;align-items:center;justify-content:space-between;gap:10px}
-.sq-panel header{top:0;border-bottom:1px solid #395040}
+.sq-panel header{top:0;border-bottom:1px solid #395040;flex-wrap:wrap}
 .sq-panel h2{margin:0;font-size:21px;letter-spacing:-.4px}
 .sq-panel header button{font-size:20px;min-width:44px;height:44px}
 .sq-panel button:focus-visible{outline:2px solid #edc478;outline-offset:2px}
@@ -27,6 +30,16 @@ const STYLE = `
 .sq-panel .sq-row button:disabled{background:#22312b;color:#a6b9aa;cursor:default}
 .sq-panel footer{position:static;font-size:13px;color:#c7dace}
 .sq-panel [role=status]{display:block;color:#efcf8b;font-weight:bold}
+.sq-panel nav:not([hidden]){display:flex;flex-basis:100%;gap:5px;border-radius:10px;background:#0e1c16;padding:3px}
+.sq-panel nav button{flex:1 0 auto;font-size:14px;font-weight:700;border-color:transparent;background:none;color:#c2d5c5}
+.sq-panel nav button[aria-pressed=true]{background:#344f3f;border-color:#66926f;color:#defbbf}
+.sq-panel .sq-guide{margin:12px 19px 0;padding:10px 12px;border-left:3px solid #ecc780;background:#25332b;color:#d1dfd4;font-size:13px}
+.sq-kits .sq-row{padding:10px 0}
+.sq-kits .sq-row b{font-size:15px}
+.sq-kits .sq-ready{background:#142922}
+.sq-panel .sq-ready button:not(:disabled){background:#8ce6d1}
+.sq-panel .sq-ready .sq-danger button:not(:disabled){background:#ffad8a;color:#41180b}
+@media(max-width:380px){.sq-panel header{padding:10px;gap:6px}.sq-panel nav button{font-size:13px}.sq-kits .sq-row,.sq-panel .sq-guide{margin-inline:10px}.sq-kits .sq-row button{width:92px}}
 @media(max-height:480px){.sq-panel header,.sq-panel footer{padding:6px 14px}.sq-row{padding:5px 0;margin:0 14px}.sq-panel h2{font-size:17px}.sq-bar{margin-top:2px}}
 `;
 
@@ -48,6 +61,16 @@ export class SquadUi {
   private readonly medical: HTMLElement;
   private readonly shelter: HTMLElement;
   private readonly delivery: HTMLElement;
+  private readonly tabs: HTMLElement;
+  private readonly supplies: HTMLElement;
+  private readonly suppliesTab: HTMLButtonElement;
+  private readonly equipment: HTMLElement;
+  private readonly equipmentTab: HTMLButtonElement;
+  private readonly guide: HTMLElement;
+  private readonly inventory: HTMLElement;
+  private readonly kits = new Map<GearKind, { button: HTMLButtonElement; rank: HTMLElement }>();
+  private readonly ready = new Map<number, { row: HTMLElement; button: HTMLButtonElement }>();
+  onGear?: (choice: GearSelection) => void;
   private readonly rows: { button: HTMLButtonElement; rank: HTMLElement }[] = [];
   private state: ZombieStateMessage | null = null;
   private readonly buildButton: HTMLButtonElement;
@@ -55,7 +78,7 @@ export class SquadUi {
   private panelId = -1;
 
   constructor(
-    touch: boolean, label: string, private readonly buildName: string, private readonly send: (order: SquadOrder) => void,
+    private readonly touch: boolean, label: string, private readonly buildName: string, private readonly send: (order: SquadOrder) => void,
     private readonly release: () => void, private readonly busy: () => boolean,
   ) {
     this.bar.className = touch ? 'sq-bar sq-touch' : 'sq-bar';
@@ -85,7 +108,35 @@ export class SquadUi {
     const close = element('button', header, '×');
     close.setAttribute('aria-label', 'Close squad shop');
     close.onclick = () => this.close();
-    const caseRow = element('div', this.panel);
+    this.tabs = element('nav', header);
+    this.suppliesTab = element('button', this.tabs, 'Supplies');
+    this.equipmentTab = element('button', this.tabs, 'Equipment');
+    this.supplies = element('section', this.panel);
+    this.equipment = element('section', this.panel);
+    this.equipment.className = 'sq-kits';
+    this.suppliesTab.onclick = () => this.showGear(false);
+    this.equipmentTab.onclick = () => this.showGear(true);
+    this.showGear(false);
+    this.guide = element('div', this.equipment);
+    this.guide.className = 'sq-guide';
+    this.inventory = element('div', this.equipment);
+    this.inventory.className = 'sq-ready';
+    for (const kind of GEAR_KINDS) {
+      const row = element('div', this.equipment);
+      row.className = 'sq-row';
+      const info = element('div', row);
+      element('b', info, KITS[kind].name);
+      const rank = element('em', info);
+      element('small', info, KITS[kind].detail);
+      const button = element('button', row, FORT_COST[kind] + ' scrap');
+      button.setAttribute('aria-label', KITS[kind].name + ' · ' + button.textContent);
+      button.onclick = () => this.selectGear(kind, kind, 1);
+      this.kits.set(kind, { button, rank });
+    }
+    const notes = element('p', this.equipment);
+    notes.className = 'sq-guide';
+    notes.textContent = `Within ${CARE_REACH} m, choose a nearby action${keyTag('F7', touch)} to take ammo or pack gear. Deploy packed gear for free with uses left. Packed gear counts toward the limit. No refunds.`;
+    const caseRow = element('div', this.supplies);
     caseRow.className = 'sq-row';
     const info = element('div', caseRow);
     this.progress = element('b', info);
@@ -94,7 +145,7 @@ export class SquadUi {
     this.delivery = element('small', info);
     this.shelter = element('small', info);
     for (const item of SUPPLIES) {
-      const row = element('div', this.panel);
+      const row = element('div', this.supplies);
       row.className = 'sq-row';
       const description = element('div', row);
       element('b', description, item.name);
@@ -135,6 +186,61 @@ export class SquadUi {
     if (!this.isOpen) return;
     this.panel.close();
     if (this.bar.contains(document.activeElement)) (document.activeElement as HTMLElement).blur();
+  }
+
+  private showGear(equipment: boolean): void {
+    this.supplies.hidden = equipment;
+    this.equipment.hidden = !equipment;
+    this.suppliesTab.setAttribute('aria-pressed', String(!equipment));
+    this.equipmentTab.setAttribute('aria-pressed', String(equipment));
+    this.panel.scrollTop = 0;
+    if (this.state && equipment) this.refreshGear(this.state);
+  }
+
+  /** The shop only selects an action. A fresh hold out in the world confirms it. */
+  private selectGear(action: GearSelection['action'], kind: GearKind, target: number): void {
+    const s = this.state;
+    if (!s || !this.isOpen || this.equipment.hidden || s.crossing) return;
+    this.close();
+    this.onGear?.({ action, kind, target, runId: s.squad.runId });
+  }
+
+  private refreshGear(s: ZombieStateMessage): void {
+    const available = s.phase === 'wave' || s.phase === 'breather';
+    const gear = s.fort?.gear ?? [];
+    const guide = !available ? 'Equipment unlocks when the first wave starts.' :
+      `Select a kit, then stand still. ${holdHint('use', this.touch, 'the action button')} to confirm. Place on level ground ${GEAR_REACH} m ahead, clear of doors, supplies, vehicles and people.`;
+    if (this.guide.textContent !== guide) this.guide.textContent = guide;
+    for (const [kind, { button, rank }] of this.kits) {
+      const { count, disabled } = kitOffer(s, kind);
+      const limit = `${count}/${GEAR_CAP[kind]}`;
+      if (rank.textContent !== limit) rank.textContent = limit;
+      if (button.disabled !== disabled) button.disabled = disabled;
+    }
+    // A pack or deployment gets a fresh id. Retire its exact button instead of redirecting a press.
+    for (const [id, { row }] of this.ready) if (!gear.some(g => g.id === id)) {
+      row.remove();
+      this.ready.delete(id);
+    }
+    for (const item of gear) {
+      if (!item.packed && item.kind !== 'remote') continue;
+      const { id, kind, packed } = item;
+      let entry = this.ready.get(id);
+      if (!entry) {
+        const row = element('div', this.inventory);
+        row.className = packed ? 'sq-row' : 'sq-row sq-danger';
+        const info = element('div', row);
+        const title = KITS[kind].name + ' #' + id;
+        element('b', info, title);
+        element('small', info, packed ? 'Packed · ' + gearRemaining(item) : chargeLocation(item));
+        const button = element('button', row, packed ? 'Deploy free' : 'Detonate…');
+        button.setAttribute('aria-label', button.textContent + ' · ' + title);
+        button.onclick = () => this.selectGear(packed ? 'deploy' : 'detonate', kind, id);
+        entry = { row, button };
+        this.ready.set(id, entry);
+      }
+      entry.button.disabled = packed ? !available : s.phase !== 'wave';
+    }
   }
 
   /** A stale repair never turns into a more expensive new panel. */
@@ -178,6 +284,11 @@ export class SquadUi {
     this.state = state;
     this.bar.hidden = !state?.joined || state.phase === 'over' || state.phase === 'idle';
     if (!state || this.bar.hidden || prev?.squad.runId !== state.squad.runId) this.close();
+    if (prev && (!state || prev.squad.runId !== state.squad.runId)) {
+      this.ready.clear();
+      this.inventory.replaceChildren();
+      this.showGear(false);
+    }
     if (!this.isOpen || !state) return;
     if (prev?.noticeSeq !== state.noticeSeq) this.feedback.textContent = ZOMBIE_NOTICES[state.notice] ?? '';
     else if (prev?.squad.purchases !== state.squad.purchases) this.feedback.textContent = 'A teammate spent scrap.';
@@ -187,6 +298,12 @@ export class SquadUi {
   private refresh(): void {
     const s = this.state;
     if (!s) return;
+    this.tabs.hidden = !!s.crossing;
+    this.equipmentTab.textContent = `Equipment · ${s.fort?.gear?.length ?? 0}/${GEAR_LIMIT}`;
+    if (!this.equipment.hidden) {
+      if (s.crossing) this.showGear(false);
+      else this.refreshGear(s);
+    }
     const c = s.care;
     const source = c?.cabinetUsed ? 'Plaza armor rack · ' + TREAT_COST + ' scrap' : (c?.backup ? 'Plaza armor rack' : 'Bayside Pharmacy') + ' · Free this wave';
     this.medical.textContent = 'Rescue within 30s · ' + (c?.patients.length ?? 0) + ' down. Revive for 4s or drag to cover. Infection ' +

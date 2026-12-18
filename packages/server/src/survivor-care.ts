@@ -239,7 +239,7 @@ export class SurvivorCare {
     if (!p || !this.host.standing.has(id) || isDead(p) || p.vehicle || p.mode || p.ride || p.pilot || p.down ||
         p.jack || p.airborne || floor(this.sim, p) === null) return ZombieNotice.OutOfReach;
     if (q.care !== 'drag' && (Math.hypot(p.vx, p.vz) >= 0.1 || (start && gap(p, start) > 0.035))) return ZombieNotice.Moving;
-    if (fortAction(q.care)) return this.fort.validate(p, q);
+    if (fortAction(q.care)) return this.fort.validate(id, p, q, !start);
     if (q.care === 'open') {
       const site = this.drops.target(q.target, q.generation);
       if (!site) return ZombieNotice.DropGone;
@@ -328,8 +328,13 @@ export class SurvivorCare {
       if (notice) { this.cancel(id, notice); continue; }
       if (!h.endsAt || tick < h.endsAt) continue;
       this.cancel(id);
-      if (fortAction(h.action)) this.host.notice(id, this.fort.complete(h.quote));
-      else if (h.action === 'open') {
+      if (fortAction(h.action)) {
+        const result = this.fort.complete(id, h.quote, tick);
+        this.host.notice(id, result);
+        // Defeating a volatile infected can hurt its neighbours. Settle any new
+        // casualties before the next helper acts, without advancing exposure twice.
+        if (result === ZombieNotice.Detonated) this.settle(tick, false);
+      } else if (h.action === 'open') {
         this.drops.open(tick);
         this.cancelOpeners();
         this.squad.collectDrop();

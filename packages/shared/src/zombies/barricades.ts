@@ -29,7 +29,7 @@ export interface Barricade extends Position {
 export function panelHP(p: Barricade): number {
   return !p.socket ? BARRICADE_HP : SOCKETS[p.socket - 1]?.kind === 'door' ? 150 : 90;
 }
-export function panelSpan(p: Barricade): number {
+export function panelSpan(p: Pick<Barricade, 'socket'>): number {
   return p.socket ? SOCKETS[p.socket - 1]!.half : BARRICADE_HALF_SPAN;
 }
 

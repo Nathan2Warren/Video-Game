@@ -1,11 +1,13 @@
 import {
   BARRICADE_HALF_DEPTH, BARRICADE_LIMIT, carAction, CARE_REACH, FORT_COST, fortAction, GEN_RADIUS,
-  lastPowerWave, panelHP, panelSpan, PHARMACY, PLAYER_RADIUS, powered, SHOPS, SOCKETS, ZombieNotice,
+  gearAction, lastPowerWave, panelHP, PLAYER_RADIUS, powered, SHOPS, SOCKETS, ZombieNotice,
   type Barricade, type CareOrder, type FortState, type Simulation, type Socket, type ZombieWaves,
 } from '@game/shared';
 import type { Barricades } from './barricades';
 import type { SquadFund } from './squad-fund';
 import type { ZombieHost } from './zombies';
+import type { FieldEquipment } from './field-equipment';
+export { blocksShop } from './fort-space';
 import { CarForts } from './car-forts';
 import { floor, type Feet } from './rescue-ground';
 
@@ -18,19 +20,20 @@ export class Fortifications {
   private checked = -1;
 
   constructor(private sim: Simulation, private panels: Barricades, private waves: ZombieWaves,
-    private squad: SquadFund, host: ZombieHost, private actors: () => readonly Feet[]) {
+    private squad: SquadFund, host: ZombieHost, private actors: () => readonly Feet[], readonly gear: FieldEquipment) {
     this.cars = new CarForts(sim, panels, waves, host);
   }
 
   state(id: number): FortState | undefined {
     const offer = this.cars.offers.get(id);
-    if (!offer && !this.missing && !this.cars.fitted.size && !this.power.some(Boolean)) return;
+    if (!offer && !this.gear.items.length && !this.missing && !this.cars.fitted.size && !this.power.some(Boolean)) return;
     return { cars: Array.from(this.cars.fitted.values(), f => ({ ...f })), power: this.power.slice(),
-      missing: this.missing, ...(offer ? { offer } : {}) };
+      missing: this.missing, ...(this.gear.items.length ? { gear: this.gear.snapshot() } : {}), ...(offer ? { offer } : {}) };
   }
 
   reset(): void {
     this.cars.reset();
+    this.gear.reset();
     this.power.fill(0);
     this.checked = -1;
     this.missing = 0;
@@ -111,11 +114,15 @@ export class Fortifications {
     return d <= 0.24 || !this.sim.physics.raycast(p.x, p.y + 0.9, p.z, dx / d, 0, dz / d, d - 0.24);
   }
 
-  validate(p: Feet, q: CareOrder): number {
+  validate(id: number, p: Feet, q: CareOrder, starting: boolean): number {
     const a = q.care;
     if (!fortAction(a)) return ZombieNotice.TargetChanged;
-    if (!this.squad.current(q.runId, q.purchases)) return ZombieNotice.StaleOrder;
+    // Free interactions identify a unique kit. Other players can spend during the hold.
+    if (gearAction(a) && !FORT_COST[a]) {
+      if (q.runId !== this.waves.runId) return ZombieNotice.StaleOrder;
+    } else if (!this.squad.current(q.runId, q.purchases)) return ZombieNotice.StaleOrder;
     if (this.squad.scrap < FORT_COST[a]) return ZombieNotice.ScrapPoor;
+    if (gearAction(a)) return this.cars.escort ? ZombieNotice.TargetChanged : this.gear.validate(id, q, starting);
     if (carAction(a)) return this.cars.validate(p, q);
     const list = this.panels.panels;
     if (a === 'dismantle' || a === 'toggle' || a === 'repair') {
@@ -148,15 +155,17 @@ export class Fortifications {
   }
 
   /** Called immediately after revalidation, in player ID order. No other spend between these steps. */
-  complete(q: CareOrder): number {
+  complete(id: number, q: CareOrder, tick: number): number {
     const a = q.care;
     if (!fortAction(a)) return ZombieNotice.TargetChanged;
+    if (gearAction(a)) return this.gear.complete(id, q, tick, this.squad);
     if (FORT_COST[a] && !this.squad.spend(FORT_COST[a])) return ZombieNotice.ScrapPoor;
     if (carAction(a)) this.cars.fit(q);
     else if (a === 'toggle' || a === 'dismantle' || a === 'repair') {
       const piece = this.panels.panels.find(b => b.id === q.target)!;
       if (a === 'dismantle') {
         this.panels.remove(piece);
+        this.gear.checkSupport();
         return ZombieNotice.Dismantled;
       }
       this.panels.change();
@@ -176,26 +185,4 @@ export class Fortifications {
     }
     return ZombieNotice.Fitted;
   }
-}
-
-/** Keep the entrance lane, interaction points and the path between them free,
- * including on the outside approach. Closed team doors remain operable. */
-export function blocksShop(panel: Barricade): boolean {
-  if (Math.abs(panel.y) > 1.6) return false;
-  const cos = Math.cos(panel.yaw), sin = Math.sin(panel.yaw);
-  const near = (x: number, z: number, radius: number) => {
-    const dx = x - panel.x, dz = z - panel.z;
-    return Math.abs(dx * cos - dz * sin) < panelSpan(panel) + radius &&
-      Math.abs(dx * sin + dz * cos) < BARRICADE_HALF_DEPTH + radius;
-  };
-  for (const s of SOCKETS) {
-    if (near(s.x, s.z, s.half + 0.6)) return true;
-    if (s.kind !== 'door') continue;
-    const site = SHOPS[s.shop]!;
-    if (near(site.x, site.z, 1.4)) return true;
-    for (let n = -8; n <= 16; n++) {
-      if (near(s.x + (site.x - s.x) * n / 16, s.z + (site.z - s.z) * n / 16, 0.65)) return true;
-    }
-  }
-  return near(PHARMACY.x, PHARMACY.z, 1.6);
 }

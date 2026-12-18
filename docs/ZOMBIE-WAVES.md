@@ -118,6 +118,29 @@ Generators work even before a blackout. Pay during a fight to power the rest of 
 
 Stand within 2 m of an empty, stationary street car to preview a fitting. Infected can reach the adjacent occupied window below 3 m/s. A protected strike takes 15 guard HP and costs 5% of base vehicle health, drawing from plating first. A strike that exactly empties the guards leaves intact glass alone. A later unguarded hit breaks the pane. A subsequent attack through that opening can bite the occupant. Switching drivers keeps both fittings. Wrecking, replacing the vehicle or ending the run clears them.
 
+### Field equipment
+
+Open **F3 → Equipment** or tap **Shop → Equipment** in Zombie Survival. Select a kit, aim the amber outline at clear, level ground 1.8 m ahead and hold **E** or the touch action for two seconds. For an electric fence, stand beside an existing portable barricade. Keep clear of people, vehicles, other gear, shop entrances, supply cases and medicine. The server checks the site again before spending any scrap.
+
+| Equipment | Scrap | Squad limit | Effect | Movable |
+| --- | ---: | ---: | --- | --- |
+| Electric fence | 45 | 4 | Shocks the next 8 attackers who bite the panel for 40 damage each. Lost with its panel. | No |
+| Auto turret | 120 | 2 | Fires 60 shots at visible infected in a 120° arc up to 16 m ahead. | Yes |
+| Barbed wire | 35 | 4 | Slows infected crossing a 2.4 m strip for 1.5 seconds, up to 30 times. | Yes |
+| Ammo box | 60 | 3 | Gives 3 refills for the gun in hand. A full gun uses no refill. | Yes |
+| Proximity mine | 35 | 4 | Triggers once when infected approach. Blast radius is 3.5 m. | No |
+| Remote charge | 50 | 3 | Anyone in the squad can trigger it during a wave. Blast radius is 5 m. | No |
+| Decoy speaker | 40 | 2 | Lures ordinary infected within 24 m for 45 seconds of wave time. Close pursuit and the final four take priority. | Yes |
+| Spotlight | 25 | 3 | Lights the ground ahead during blackouts. Requires no fuel. | Yes |
+
+The squad shares **12 equipment slots** in addition to its barrier allowance. To move a kit, stand beside it, cycle to **Pack** with **F7** or **Next** and hold to confirm. Anyone can then select **Deploy free** in Equipment. Packed kits still count toward both limits. They keep their remaining uses and give no refund. A kit’s last deployer receives kill credit while in the squad.
+
+To refill, choose **Take ammo** beside the box and hold for one second. For a remote charge, select its number and location in Equipment, then hold for one second to detonate. Release early to cancel. Gear leaves paths open. Only the barricade itself blocks movement.
+
+![Squad shop showing equipment prices and placement rules](screenshots/harbor-key/equipment-shop.jpg)
+
+![Staged blackout preview of all eight devices and the amber placement outline](screenshots/harbor-key/field-equipment.png)
+
 ## Power-ups
 
 In Zombie Survival, each player kill has a 5% chance to leave a pickup on dry ground for 15 seconds. After a drop, the squad has a four-second cooldown before another can appear. Up to four pickups can be on the street. Walk within 1.25 metres on the same level to collect one for the squad. Walls and barricades block collection.
@@ -144,7 +167,9 @@ Stand within 1.6 m and hold **E** or **Open** for three seconds. The first compl
 
 ## Larger hordes on test servers
 
-Set `ZOMBIE_HORDES=1` on an isolated test server to exercise the expanded crowd. Live rooms retain the 36 to 64 progression above. The separate trial stays off pending the performance gate. Clients on every graphics tier use the same server limits. Both profiles support up to 100 simultaneous infected roles.
+Run `PERF_GEAR=1 PERF_SECONDS=60 pnpm --filter @game/server perf:hordes` to test both crowd limits with 16 players and 12 devices. This opt-in stress test replaces lost infected up to the population limit and replenishes devices between measured ticks. It reports device activity, tick times and missing infected in snapshots.
+
+Set `ZOMBIE_HORDES=1` on an isolated test server to exercise the expanded crowd. Live rooms retain the 36 to 64 progression above. The separate trial stays off pending the performance gate. Clients on every graphics tier use the same server limits. The protocol allows up to 100 simultaneous infected roles.
 
 | Wave | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12+ |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |

@@ -1,4 +1,4 @@
-import { blocksShop } from './fortifications';
+import { blocksShop } from './fort-space';
 import {
   panelHP, panelSpan, SOCKETS, type Socket,
   BARRICADE_COST,
@@ -23,7 +23,7 @@ import {
 } from '@game/shared';
 
 type Feet = Pick<Barricade, 'x' | 'y' | 'z'>;
-type Attacker = Feet & { yaw: number; biteAt: number; nextBite: number };
+type Attacker = Feet & { id?: number; yaw: number; biteAt: number; nextBite: number };
 type Send = (id: number, message: BarricadesMessage) => void;
 
 /** Reject panel overlaps on both local axes of both panels, including thin end-on crossings. */
@@ -72,6 +72,8 @@ function supported(sim: Simulation, panel: Barricade): boolean {
 export class Barricades {
   readonly panels: Barricade[] = [];
   revision = 0;
+  onStrike?: (panel: Barricade, attacker: number, tick: number) => void;
+  blocksGear?: (panel: Barricade) => boolean;
   private next = 1;
 
   overlaps(x: number, y: number, z: number, radius = PLAYER_RADIUS): boolean {
@@ -163,7 +165,7 @@ export class Barricades {
     for (const z of infected) {
       if (z.health > 0 && Math.abs(panel.y - z.y) < 1.4 && overlaps(z, 0.25)) return 'BarricadeOccupied';
     }
-    if (blocksShop(panel)) return 'RouteBlocked';
+    if (blocksShop(panel) || this.blocksGear?.(panel)) return 'RouteBlocked';
     if (this.panels.length >= BARRICADE_LIMIT) return 'PanelLimit';
     if (!fund.spend(BARRICADE_COST)) return 'ScrapPoor';
     this.add(panel);
@@ -188,6 +190,7 @@ export class Barricades {
     if (tick >= z.nextBite) {
       z.nextBite = tick + 26;
       if (panel.socket && SOCKETS[panel.socket - 1]?.kind === 'board') panel.hit = true;
+      if (z.id) this.onStrike?.(panel, z.id, tick);
       panel.hp -= (14 + Math.min(wave, 16)) * (brute ? 3 : 1);
       if (panel.hp <= 0) this.panels.splice(this.panels.indexOf(panel), 1);
       this.changed = true; this.revision++;

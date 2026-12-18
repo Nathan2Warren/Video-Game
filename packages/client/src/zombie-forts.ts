@@ -1,16 +1,20 @@
 import * as THREE from 'three/webgpu';
 import {
-  GUARD_HP, panelHP, powered, SOCKETS, type Barricade, type CarCabin, type CarFort,
+  GEAR_CAP, GEAR_LIMIT, GUARD_HP, panelHP, powered, SOCKETS, type Barricade, type CarCabin, type CarFort,
   type FortAction, type Socket, type ZombieStateMessage,
 } from '@game/shared';
 import type { CarPose } from './car-fleet';
+import { drawFieldGear, drawFootprint, FieldGearView, type GearSite } from './field-gear-view';
 import { FortSound } from './fort-sound';
+import { FULL_POWER } from './harbor-lighting';
 import { litPoolMaterial } from './lit-pool';
 
 const steel = 0x40484b, black = 0x202729, zinc = 0x909591, ochre = 0xdf912a, chalk = 0x8fead3;
 const sides = [-1, 1];
 const planks = [0x92613a, 0xaa764c, 0x805333, 0xae815a, 0x99633f];
-const capacity = 1200;
+// Allow the densest field model (wire), longest arc and one local placement preview.
+const capacity = 1200 + GEAR_LIMIT * 28;
+const brightCapacity = 96 + GEAR_LIMIT * 11 + 11;
 
 export function shopPower(s: ZombieStateMessage | null): number {
   if (!s?.fort || (s.phase !== 'wave' && s.phase !== 'breather')) return 0;
@@ -33,6 +37,8 @@ export class ZombieForts {
   private solid?: THREE.InstancedMesh;
   private bright?: THREE.InstancedMesh;
   private pools?: THREE.InstancedMesh;
+  private readonly field = new FieldGearView();
+  private readonly gearBox = this.box.bind(this);
   private run = 0;
   private lastPanels: readonly Barricade[] | undefined;
   private lastMask = -1;
@@ -58,7 +64,7 @@ export class ZombieForts {
   private batch(glow: boolean) {
     const material = glow ? new THREE.MeshBasicMaterial({ toneMapped: false }) :
       new THREE.MeshStandardMaterial({ roughness: 0.77, metalness: 0.18 });
-    const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(), material, glow ? 96 : capacity);
+    const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(), material, glow ? brightCapacity : capacity);
     mesh.name = glow ? 'Refuge lamps' : 'Harbor fittings';
     mesh.frustumCulled = false;
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -67,10 +73,13 @@ export class ZombieForts {
     return mesh;
   }
 
-  private box(x: number, y: number, z: number, w: number, h: number, d: number, color: number, roll = 0, glow = false) {
+  private box(x: number, y: number, z: number, w: number, h: number, d: number, color: number,
+    roll = 0, glow = false, pitch = 0) {
     const mesh = glow ? this.bright ??= this.batch(true) : this.solid ??= this.batch(false);
     if (mesh.count >= mesh.instanceMatrix.count) return;
-    this.part.makeRotationZ(roll).scale(this.scale.set(w, h, d)).setPosition(x, y, z).premultiply(this.origin);
+    if (pitch) this.part.makeRotationX(pitch);
+    else this.part.makeRotationZ(roll);
+    this.part.scale(this.scale.set(w, h, d)).setPosition(x, y, z).premultiply(this.origin);
     mesh.setMatrixAt(mesh.count, this.part);
     mesh.setColorAt(mesh.count++, this.tint.setHex(color));
   }
@@ -92,12 +101,14 @@ export class ZombieForts {
     if (!this.pools) {
       const material = litPoolMaterial({ name: 'safehouse-light', gain: 6 });
       material.opacity = 0.8;
-      this.pools = new THREE.InstancedMesh(new THREE.PlaneGeometry().rotateX(-Math.PI / 2), material, 6);
+      this.pools = new THREE.InstancedMesh(new THREE.PlaneGeometry().rotateX(-Math.PI / 2), material, 6 + GEAR_CAP.spotlight * 2);
       this.pools.count = 0;
       this.pools.frustumCulled = false;
       this.group.add(this.pools);
     }
-    this.pools.setMatrixAt(this.pools.count++, this.part.makeScale(w, 1, d).setPosition(0, 0.06, z).premultiply(this.origin));
+    if (this.pools.count < this.pools.instanceMatrix.count) {
+      this.pools.setMatrixAt(this.pools.count++, this.part.makeScale(w, 1, d).setPosition(0, 0.06, z).premultiply(this.origin));
+    }
   }
 
   private entrance(lit: boolean) {
@@ -230,7 +241,7 @@ export class ZombieForts {
   }
 
   draw(s: ZombieStateMessage, panels: readonly Barricade[], cars: readonly CarPose[], preview: FortAction | undefined,
-    at: { x: number; z: number }, tick: number): void {
+    at: { x: number; z: number }, tick: number, banks = FULL_POWER, previewSite?: GearSite): void {
     // Leave static transforms and GPU buffers alone between wall events. Only
     // fitted vehicles and the brief first-hit dust need per-frame updates.
     const f = s.fort;
@@ -246,7 +257,8 @@ export class ZombieForts {
     const nearbyCar = !!f?.cars.length && cars.some(car => (car.x - at.x) ** 2 + (car.z - at.z) ** 2 < 60 ** 2 &&
       f.cars.some(kit => kit.id === car.id));
     const moving = !!preview || nearbyCar || panels.some(p => this.sound.age(p, tick) < 0.65);
-    if (!moving && panels === this.lastPanels && this.lastNear === near && this.lastDrawn === drawn &&
+    const fieldChanged = this.field.update(f?.gear, panels, at, banks, previewSite);
+    if (!moving && !fieldChanged && panels === this.lastPanels && this.lastNear === near && this.lastDrawn === drawn &&
       this.lastInstalled === installed && this.lastMask === this.mask) return;
     this.lastPanels = moving ? undefined : panels;
     this.lastMask = this.mask;
@@ -274,6 +286,19 @@ export class ZombieForts {
         }
       }
     }
+    for (const unit of this.field.shown) {
+      this.origin.makeRotationY(unit.yaw).setPosition(unit.x, unit.y, unit.z);
+      drawFieldGear(unit, this.gearBox);
+      if (unit.kind === 'spotlight' && unit.level) {
+        // Wide throw + brighter core, sharing the refuge's projected ground light.
+        this.pool(-6.1, 7.65, 12);
+        this.pool(-4.3, 4.3, 8);
+      }
+    }
+    if (previewSite) {
+      this.origin.makeRotationY(previewSite.yaw).setPosition(previewSite.x, previewSite.y, previewSite.z);
+      drawFootprint(previewSite, this.gearBox);
+    }
     if (f && (nearbyCar || preview)) for (const car of cars) {
       const dist = (car.x - at.x) ** 2 + (car.z - at.z) ** 2;
       if (car.wrecked || dist > 60 ** 2) continue;
@@ -287,13 +312,19 @@ export class ZombieForts {
       mesh.visible = mesh.count > 0;
       if (!mesh.visible) continue;
       this.group.visible = true;
-      mesh.instanceMatrix.needsUpdate = true;
-      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+      for (const buffer of [mesh.instanceMatrix, mesh.instanceColor]) {
+        if (!buffer) continue;
+        buffer.clearUpdateRanges();
+        buffer.addUpdateRange(0, mesh.count * buffer.itemSize);
+        buffer.needsUpdate = true;
+      }
     }
   }
 
   reset() {
     this.lastPanels = undefined;
+    this.field.shown.length = 0;
+    this.field.preview = undefined;
     this.mask = this.run = 0;
     this.group.visible = false;
     this.sound.reset();

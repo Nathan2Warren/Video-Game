@@ -1106,3 +1106,64 @@ test('walking onto a power-up shares one deadline with a touch teammate', async 
     await close();
   }
 });
+
+test('a touch teammate can pack field equipment and the squad can relocate it without a second purchase', async ({ browser, baseURL }) => {
+  test.setTimeout(240_000);
+  const capture = process.env.HARBOR_GEAR_CAPTURE;
+  const { room, helper: desk, patient: phone, peers, errors, close } = await survivorPair(browser, baseURL, capture);
+  try {
+    const { waves, zombies, allies, squad, fort } = room.zombies;
+    const a = await game(desk, g => g.playerId);
+    const b = await game(phone, g => g.playerId);
+    const { ready, use } = await survivorActions(room, desk, phone, a, b);
+    const put = (id: number, x: number, z: number) => room.sim.setPlayer(id, { ...room.state(id)!, x, y: 0, z, vx: 0, vz: 0 });
+    const team = (page: Page) => game(page, g => ({ gear: g.zombies.state?.fort?.gear, scrap: g.zombies.state?.scrap }));
+    const menu = async () => {
+      await ready(desk);
+      await desk.keyboard.press('F3');
+      await desk.getByRole('button', { name: /^Equipment/ }).click();
+    };
+    put(a, 30, -216);
+    put(b, 35, -216);
+    await setYaw(desk, 0);
+    waves.nextAt = room.tick;
+    room.step();
+    waves.nextAt += 210 * TICK_HZ;
+    squad.scrap = 200;
+    waves.revision++;
+    allies.clear();
+    for (const z of zombies.values()) z.downUntil = room.tick + 220 * TICK_HZ;
+    await expect.poll(() => team(desk)).toMatchObject({ scrap: 200 });
+    await menu();
+    const buy = desk.getByRole('button', { name: /^Spotlight · 25 scrap/ });
+    await expect(buy).toBeEnabled();
+    if (capture) await desk.screenshot({ path: capture + '/equipment-shop.jpg', quality: 90 });
+    await buy.click();
+    await use(desk, 'Place Spotlight', () => fort.gear.items.length === 1);
+    for (const page of peers) await expect.poll(() => team(page)).toMatchObject({
+      scrap: 175, gear: [{ kind: 'spotlight', packed: false, owner: a }],
+    });
+    const { x, z, id } = fort.gear.items[0]!;
+    put(b, x + 1, z);
+    const cycle = phone.locator('.care-buttons button').last();
+    await expect(cycle).toContainText('Pack Spotlight');
+    await cycle.tap();
+    await use(phone, 'Pack Spotlight', () => fort.gear.items[0]!.packed);
+    for (const page of peers) await expect.poll(() => team(page)).toMatchObject({
+      scrap: 175, gear: [{ kind: 'spotlight', packed: true }],
+    });
+    expect(fort.gear.items[0]!.id).not.toBe(id);
+    put(a, 33, -209);
+    await expect.poll(() => game(desk, g => g.self?.x)).toBeCloseTo(33, 1);
+    await menu();
+    await desk.getByRole('button', { name: /^Deploy free · Spotlight/ }).click();
+    await use(desk, 'Deploy Spotlight', () => !fort.gear.items[0]!.packed);
+    for (const page of peers) await expect.poll(() => team(page)).toMatchObject({
+      scrap: 175, gear: [{ kind: 'spotlight', packed: false, x: expect.closeTo(33, 1) }],
+    });
+    expect(squad.purchases).toBe(1);
+    expect(errors).toEqual([]);
+  } finally {
+    await close();
+  }
+});

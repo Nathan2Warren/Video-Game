@@ -175,6 +175,7 @@ import type { StuntEventMessage } from '@game/shared';
 import { StuntUi } from './stunt-ui';
 import { StuntCam, StuntFlight, STUNT_FOV, STUNT_PULL } from './stunt-cam';
 import { SquadUi } from './squad-ui';
+import { gearSite } from '@game/shared';
 import { ZombieForts } from './zombie-forts';
 import { RescueUi } from './rescue-ui';
 import { dragInput, helping } from '@game/shared';
@@ -2394,6 +2395,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       const len = Math.hypot(dx, dy, dz);
       return len >= 0.01 && !!sim.physics.raycast(a.x, a.y + 0.85, a.z, dx / len, dy / len, dz / len, len);
     });
+  squadUi.onGear = choice => rescue.armGear(choice);
   const harbor = new HarborLighting();
   let dispatch: HarborRadio | undefined;
   const storm = new StormClock();
@@ -8298,7 +8300,8 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     powerups?.update(zombieUi.latest, estimatedTick, meNow, input.yaw, reducedFlash);
     cityEvent.update(zombieRoom && zombieUi.latest?.joined ? zombieUi.latest.event : undefined, estimatedTick);
     const fortified = zombieRoom && forts.begin(zombieUi.latest);
-    if (fortified) forts.sound.update(audio.harborOutput?.bus, forts.mask, estimatedTick, listener);
+    if (fortified) forts.sound.update(audio.harborOutput?.bus, forts.mask, estimatedTick, listener,
+      zombieUi.latest?.phase === 'wave' ? zombieUi.latest.fort?.gear : undefined);
     const liveCity = zombieUi.latest?.phase === 'over' ? undefined : zombieCity.state;
     dispatch?.update(audio.harborOutput, liveCity, estimatedTick, zombieCity.warningTick, powerAt(harbor.banks, listener),
       listener, infected?.state?.infected ?? [], selfSnap?.health && !holdPeople ? peds : [], [storm.caption, forts.sound.caption, delivery.caption].filter(Boolean).join('\n'));
@@ -8438,7 +8441,15 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       if (avatar && jackers.has(j.thief)) drivers.grab(j.car, avatar, j.u);
     }
     carGlass.update(shownCars, frameDt);
-    if (fortified) forts.draw(zombieUi.latest!, barricades.panels, hideTraffic ? [] : shownCars, rescue.preview, camera.position, estimatedTick);
+    if (fortified) {
+      const kind = rescue.placement;
+      const panelId = rescue.electricTarget;
+      const panel = panelId ? barricades.panels.find(p => p.id === panelId) : undefined;
+      const preview = panel ? { ...panel, kind: 'electric' as const } :
+        kind && predictor?.state ? gearSite(kind, predictor.state, input.yaw) : undefined;
+      forts.draw(zombieUi.latest!, barricades.panels, hideTraffic ? [] : shownCars, rescue.preview, camera.position,
+        estimatedTick, harbor.banks, preview);
+    }
     boatCrewView.update(holdPeople ? [] : boatCrew(boatPoses), camera);
     if (holdPeople) { drivers.dropSpares(); boatCrewView.dropSpares(); }
     if (hideTraffic) {
