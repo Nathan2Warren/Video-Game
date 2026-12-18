@@ -173,6 +173,7 @@ export const ZOMBIE_NOTICES = ['', 'Not enough points', 'Ammo is full', 'Armor i
   'Equipment limit reached · Packed gear counts', 'Packed for the squad · Redeploy for free',
   'Equipment deployed', 'Charge detonated', 'Equip a gun that takes ammo',
   'Move the equipment clear of people and infected',
+  'Merchant has left', 'Sold out', 'Confirm squad scrap first', 'Already owned or no free slot',
 ] as const;
 export const ZombieNotice = { None: 0, Poor: 1, AmmoFull: 2, ArmorFull: 3, Bought: 4, Armored: 5, Refilled: 6, Rolling: 7, CrateEmpty: 8,
   StaleOrder: 9, ScrapPoor: 10, MaxRank: 11, Healthy: 12, ShieldUsed: 13,
@@ -184,6 +185,7 @@ export const ZombieNotice = { None: 0, Poor: 1, AmmoFull: 2, ArmorFull: 3, Bough
   Opened: 40, Closed: 41, Powered: 42, TargetChanged: 43,
   DropOpened: 44, DropGone: 45, WaveOff: 46, AllyTreated: 47,
   GearLimit: 48, Packed: 49, Deployed: 50, Detonated: 51, NeedsGun: 52, GearOccupied: 53,
+  MerchantGone: 54, SoldOut: 55, ConfirmScrap: 56, NoSlot: 57,
 } as const;
 
 /** Points a late joiner starts with: half the room's median, rounded down to 50, so joining wave 6 isn't hopeless. */

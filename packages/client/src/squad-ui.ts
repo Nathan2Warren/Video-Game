@@ -3,6 +3,9 @@ import { chargeLocation, gearRemaining, kitOffer, KITS, type GearSelection } fro
 import { holdHint, keyTag } from './input-hints';
 import { SHOPS, powered, TREAT_COST, SUPPLY_CHANNEL_SECONDS, SUPPLY_BOOST, SUPPLY_HEAL, SUPPLY_SCRAP, SUPPLY_SITES, supplyBonus, BARRICADE_COST, BARRICADE_HP, REPAIR_COST, type Barricade, SUPPLIES, supplyOffer, ZOMBIE_NOTICES, type SquadOrder, type ZombieStateMessage } from '@game/shared';
 
+import type { MerchantOrder, PlayerSnapshot, SimPlayer } from '@game/shared';
+import { ZombieMerchantUi } from './zombie-merchant-ui';
+
 const STYLE = `
 .sq-bar{display:flex;justify-content:center;gap:5px;margin-top:5px}
 .sq-bar[hidden]{display:none}
@@ -76,10 +79,12 @@ export class SquadUi {
   private readonly buildButton: HTMLButtonElement;
   private readonly buildLabel: Text;
   private panelId = -1;
+  private merchant?: ZombieMerchantUi;
 
   constructor(
     private readonly touch: boolean, label: string, private readonly buildName: string, private readonly send: (order: SquadOrder) => void,
     private readonly release: () => void, private readonly busy: () => boolean,
+    private readonly sendMerchant: (order: MerchantOrder) => void,
   ) {
     this.bar.className = touch ? 'sq-bar sq-touch' : 'sq-bar';
     this.bar.hidden = true;
@@ -170,13 +175,14 @@ export class SquadUi {
   }
 
   get isOpen(): boolean {
-    return this.panel.open;
+    return this.panel.open || !!this.merchant?.isOpen;
   }
 
-  private show(): void {
+  private show(squadOnly = false): void {
     if (this.bar.hidden || this.isOpen || this.busy()) return;
     this.release();
     document.exitPointerLock?.();
+    if (!squadOnly && this.merchant?.show()) return;
     this.feedback.textContent = '';
     this.refresh();
     this.panel.showModal();
@@ -184,7 +190,8 @@ export class SquadUi {
 
   private close(): void {
     if (!this.isOpen) return;
-    this.panel.close();
+    this.merchant?.close();
+    if (this.panel.open) this.panel.close();
     if (this.bar.contains(document.activeElement)) (document.activeElement as HTMLElement).blur();
   }
 
@@ -289,10 +296,18 @@ export class SquadUi {
       this.inventory.replaceChildren();
       this.showGear(false);
     }
-    if (!this.isOpen || !state) return;
+    if (state?.merchant && !this.merchant) {
+      this.merchant = new ZombieMerchantUi(this.bar, this.touch, this.sendMerchant, () => this.show(), () => this.show(true));
+    }
+    this.merchant?.update(state);
+    if (!this.panel.open || !state) return;
     if (prev?.noticeSeq !== state.noticeSeq) this.feedback.textContent = ZOMBIE_NOTICES[state.notice] ?? '';
     else if (prev?.squad.purchases !== state.squad.purchases) this.feedback.textContent = 'A teammate spent scrap.';
     this.refresh();
+  }
+
+  merchantFrame(player: SimPlayer, snapshot: PlayerSnapshot | null): void {
+    this.merchant?.frame(player, snapshot);
   }
 
   private refresh(): void {
@@ -336,6 +351,7 @@ export class SquadUi {
   dispose(): void {
     window.removeEventListener('keydown', this.onKey, true);
     this.close();
+    this.merchant?.dispose();
     this.panel.remove();
     this.bar.remove();
     this.style.remove();

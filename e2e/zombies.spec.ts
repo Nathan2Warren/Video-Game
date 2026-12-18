@@ -2,6 +2,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { TICK_HZ } from '../packages/shared/src/constants';
 import type { ZombieStateMessage } from '../packages/shared/src/net/zombie-codec';
 import { dropSite, DROP_SCRAP } from '../packages/shared/src/zombies/drops';
+import { MERCHANT_SITES } from '../packages/shared/src/zombies/merchant';
 import { ZombieNotice } from '../packages/shared/src/zombies/shop';
 import { SUPPLY_BOOST, SUPPLY_SCRAP } from '../packages/shared/src/zombies/supply-sites';
 import { expect as baseExpect, test, type Page } from './fixtures';
@@ -34,6 +35,7 @@ interface GameDebug {
   drawnPeople(): number[];
   frameBudget: number | null;
   compileInFlight: number;
+  merchantVisible: boolean;
   snapshots: number;
   room: string;
   playerId: number;
@@ -600,9 +602,9 @@ test('Harbor Key shares live stages but gives a late join and a resumed socket s
   }
 });
 
-async function survivorPair(browser: import('@playwright/test').Browser, baseURL: string | undefined, capture: string | undefined, steady = false) {
+async function survivorPair(browser: import('@playwright/test').Browser, baseURL: string | undefined, capture: string | undefined, steady = false, zombieStartPoints = 0) {
   const { startGameServer } = await import('../packages/server/src/game-server');
-  const world = await startGameServer({ host: '127.0.0.1', port: 0, peds: 0, traffic: 0, spawn: { x: 30, z: -216, yaw: 0 } });
+  const world = await startGameServer({ host: '127.0.0.1', port: 0, peds: 0, traffic: 0, zombieStartPoints, spawn: { x: 30, z: -216, yaw: 0 } });
   const outbreak = () => [...world.rooms.slots.values()].find(slot => slot.mode === 'zombies')?.room;
   const errors: string[] = [];
   const guest = capture ? browser : await browser.browserType().launch();
@@ -645,6 +647,76 @@ async function survivorPair(browser: import('@playwright/test').Browser, baseURL
     throw error;
   }
 }
+
+test('the traveling merchant shares stock and requires a confirmed squad spend on touch and keyboard', async ({ browser, baseURL }) => {
+  test.setTimeout(240_000);
+  const capture = process.env.HARBOR_MERCHANT_CAPTURE;
+  const { room, helper: desk, patient: phone, peers, errors, close } = await survivorPair(browser, baseURL, capture, true, 1500);
+  try {
+    const { waves, zombies, allies, squad } = room.zombies;
+    Object.assign(waves, { phase: 'breather', wave: 4, nextAt: room.tick });
+    room.step();
+    waves.nextAt += 210 * TICK_HZ;
+    allies.clear();
+    for (const z of zombies.values()) Object.assign(z, { x: 29, z: -248, downUntil: room.tick + 240 * TICK_HZ });
+    const merchant = room.zombies.stateFor(await game(desk, g => g.playerId)).merchant!;
+    const site = MERCHANT_SITES[merchant.site]!;
+    for (const page of peers) await expect(page.locator('.zm-beacon')).toContainText('2 waves left');
+    await desk.keyboard.press('m');
+    await desk.getByRole('button', { name: /Merchant · 2 waves left/ }).click();
+    await desk.keyboard.press('Escape');
+    for (const [index, page] of peers.entries()) {
+      const id = await game(page, g => g.playerId);
+      const x = site.x + Math.sign(site.avenue - site.x) * 2.4;
+      room.sim.setPlayer(id, { ...room.state(id)!, x, y: 0, z: site.z + index * 2, vx: 0, vz: 0 });
+      await expect(page.locator('.zm-beacon')).toBeEnabled();
+    }
+    if (capture) {
+      await expect.poll(() => game(desk, g => g.merchantVisible)).toBe(true);
+      await desk.evaluate(pose => { (window as unknown as { __game: GameDebug }).__game.view = pose; },
+        [site.x + 6, 3, site.z + 8, site.x, 1.6, site.z]);
+      await steadyFrames(desk);
+      await desk.screenshot({ path: capture + '/van.jpg', quality: 92 });
+    }
+    await desk.keyboard.press('F3');
+    await phone.locator('.zm-beacon').tap();
+    const shop = (page: Page) => page.getByRole('dialog', { name: 'Armored merchant' });
+    for (const page of peers) await expect(shop(page)).toContainText('Your points');
+    if (capture) await desk.screenshot({ path: capture + '/stock.jpg', quality: 92 });
+    const balance = squad.scrap;
+    await shop(desk).getByRole('button', { name: /Sword.*Your points/ }).click();
+    await expect.poll(() => game(desk, g => g.zombies.state?.points)).toBe(650);
+    await expect(shop(phone).getByRole('button', { name: /Sword.*Sold out/ })).toBeDisabled();
+    expect(await game(phone, g => g.zombies.state?.points)).toBe(1500);
+    await shop(desk).getByRole('button', { name: /Guard 1/ }).click();
+    await shop(phone).getByRole('button', { name: /Guard 1/ }).tap();
+    for (const page of peers) await expect(shop(page)).toContainText('Spend 40 shared scrap');
+    expect(squad.scrap).toBe(balance);
+    await shop(phone).getByRole('button', { name: 'Spend squad scrap' }).tap();
+    for (const page of peers) {
+      await expect(shop(page).getByRole('button', { name: /Sold out.*Squad scrap/ })).toBeDisabled();
+      await expect.poll(() => game(page, g => g.zombies.state?.squad.guard)).toBe(1);
+    }
+    expect(squad.scrap).toBe(balance - 40);
+    zombies.clear();
+    waves.toSpawn = 0;
+    room.step();
+    waves.nextAt += 30 * TICK_HZ;
+    for (const page of peers) await expect(page.locator('.zm-beacon')).toContainText('1 wave left');
+    waves.nextAt = room.tick;
+    room.step();
+    zombies.clear();
+    waves.toSpawn = 0;
+    room.step();
+    for (const page of peers) {
+      await expect(shop(page)).toBeHidden();
+      await expect(page.locator('.zm-beacon')).toBeHidden();
+    }
+    expect(errors).toEqual([]);
+  } finally {
+    await close();
+  }
+});
 
 test('a touch survivor and keyboard teammate share a drag, an interrupted revive, portable antidotes and pharmacy fallback', async ({ browser, baseURL }) => {
   test.setTimeout(240_000);

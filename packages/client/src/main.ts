@@ -35,7 +35,7 @@ import { bodyOf, clipsOf, loadLook, loadOwnerCode, stripOwnerCodeFlag } from './
 import { RemoteLooks } from './remote-looks';
 import { BiscayneCape } from './biscayne-cape';
 import { BARS, CAFE, inLucero, ownDrawn, LUCERO, LUCERO_PARTITION, luceroPlan, luceroRoomAt } from '@game/shared';
-import { ACCESS_CODE_CLOSE, facingBarricade, ZOMBIE_ARMOR_MAX, ZOMBIE_LOOK, gunStoreCounter, GUN_STORE } from '@game/shared';
+import { ACCESS_CODE_CLOSE, facingBarricade, MERCHANT_INTERVAL, MerchantVan, merchantWavesLeft, type MerchantState, ZOMBIE_ARMOR_MAX, ZOMBIE_LOOK, gunStoreCounter, GUN_STORE } from '@game/shared';
 import { GunStoreUi, spareOf } from './gun-store-ui';
 import { FORT_MOAT, tyreSurface, poolFloorAt, poolSurfaceAt, COURT, DOOR_SWING, JACK_EJECT, jackPull, JACK_TICKS, PUNCH_WINDUP, towerRoomAt, Weapon, ESTATES, houseAt, housesIn, roomCeiling, SPEAR_HEIGHT, spearRay, SPEAR_RANGE, SPEAR_RELOAD_TICKS, canSpearfish, RIDE_SPECS, RideKind, type PlayerState, isThrown, ejectsOccupants, BELT_STILL_SPEED, BELT_TICKS, RESORT_TOWER, LANTERN_POINT, walkInRoomAt, SAFE_SITES, WRECK_STRONGBOX } from '@game/shared';
 import { frameToWorld, MessageType, TICK_HZ, type ToppleMessage, type WallStateMessage } from '@game/shared';
@@ -194,6 +194,7 @@ import { SupplyCases } from './supply-cases';
 import { Powerups } from './powerups';
 import { ALL_SUPPLIES } from '@game/shared';
 import { ZombieShopView } from './zombie-shop-view';
+import { ZombieMerchantView } from './zombie-merchant-view';
 import { BarricadeView } from './barricade-view';
 import { BankUi } from './bank-ui';
 import { TruckUi } from './truck-ui';
@@ -1680,6 +1681,14 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   pickupsView.onSplash = (x, z) => fx.waterImpact(x, z, 3, 4);
   const zombieShop = new ZombieShopView(weapons, (w) => lateGuns.get(w)?.());
   world.scene.add(zombieShop.group);
+  const merchantVan = new MerchantVan(sim.physics);
+  const merchantView = new ZombieMerchantView(assets, profile.tier, content => compileQueue.urgent(content, camera, world.scene));
+  world.scene.add(merchantView.group);
+  function showMerchant(merchant?: MerchantState, wave = 0): void {
+    merchantVan.park(merchant?.site);
+    merchantView.update(merchant);
+    mapUi.setMerchant(merchant, merchant ? merchantWavesLeft(merchant, wave) : 0);
+  }
   let supplyCases: SupplyCases | undefined;
   let powerups: Powerups | undefined;
   const barricades = new BarricadeView();
@@ -2373,7 +2382,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   const squadUi = new SquadUi(touchUi, 'Shop', 'Build', (order) => connection.sendSquadOrder(order), () => {
     touchControls?.release();
     input.releaseForMenu();
-  }, squadBusy);
+  }, squadBusy, (order) => connection.sendMerchantOrder(order));
   const zombieUi = new ZombieUi((spot) => connection.sendZombieBuy(spot), touchUi, squadUi.bar, (site) => connection.sendZombieUpgrade(site), squadBusy);
   /** Whether this room plays Zombie Survival (from Hello): only then does the overlay show. */
   let zombieRoom = false;
@@ -4027,6 +4036,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
         killSwitch.set(killCamOn);
       }
       zombieShop.show(zombieRoom);
+      showMerchant();
       rescue.setPanels([]);
       barricades.update([]);
       sim.physics.barricades = [];
@@ -4621,6 +4631,8 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
           powerups = new Powerups();
           world.scene.add(powerups.group);
         }
+        if (!crossing && state.phase === 'breather' && state.wave === MERCHANT_INTERVAL - 1) void merchantView.prepare();
+        showMerchant(state.merchant, state.wave + Number(state.phase === 'breather'));
         if (!supplyCases) {
           supplyCases = new SupplyCases();
           world.scene.add(supplyCases.group);
@@ -4733,6 +4745,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       powerups?.dispose();
       powerups = undefined;
       cityEvent.reset();
+      showMerchant();
       mapUi.setSupplies(ALL_SUPPLIES);
       zombieUi.update(null);
       rescue.setPanels([]);
@@ -5002,6 +5015,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       fog: underwater.fog.density,
     }; },
     get zombies() { return { watching: spectator.current, city: zombieCity.state, radio: dispatch?.caption.textContent, banks: harbor.banks.toArray(), shoulder: shoulderLight.pool.visible, warningTick: zombieCity.warningTick, barricades: barricades.panels, backup: forts.mask, state: zombieUi.latest, prompt: zombieUi.prompting, notice: zombieUi.notice }; },
+    get merchantVisible() { return merchantView.group.visible; },
     /** Use a buy point (an index into ZOMBIE_SHOP), as E or the BUY button does. */
     zombieBuy: (spot: number) => connection.sendZombieBuy(spot),
     get gear() { return { state: gearUi.latest, desk: gearUi.prompting, notice: gearUi.notice, wearers: scubaView.wearers }; },
@@ -8815,7 +8829,10 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
         crossing.frame(zombieUi.latest, predictor.state, playerId, estimatedTick, input.yaw, peds, lastVehicles,
           squadBusy() || squadUi.isOpen, audio.harborOutput?.bus);
       }
-      if (zombieRoom) squadUi.repairTarget = facingBarricade(barricades.panels, predictor.state, input.yaw);
+      if (zombieRoom) {
+        squadUi.repairTarget = facingBarricade(barricades.panels, predictor.state, input.yaw);
+        squadUi.merchantFrame(predictor.state, selfSnap);
+      }
       raceUi.frame(estimatedTick, car);
       zombieUi.shopFrame(predictor.state.x, predictor.state.z, !rescue.focused && !car && !predictor.state.down, selfSnap?.owned ?? 0, selfSnap?.weapon ?? 0);
       if (selfSnap) storeUi.frame(predictor.state.x, predictor.state.y, predictor.state.z, !settings.isOpen && !car && !predictor.state.down, selfSnap.health, selfSnap.cash ?? 0, selfSnap.owned ?? 0);
@@ -9054,6 +9071,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     pickupsView.dispose();
     zombieShop.dispose();
     powerups?.dispose();
+    merchantView.dispose();
     supplyCases?.dispose();
     barricades.dispose();
     forts.dispose();

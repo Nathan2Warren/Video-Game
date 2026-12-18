@@ -159,7 +159,7 @@ export const WEAPONS: readonly WeaponDef[] = [
   // 9 mm, so it shreds the early waves up close and falls off at range. Bought, never carried from the start.
   { name: 'smg', kind: 'gun', damage: 15, headshot: 2.2, interval: 2, magazine: 30, reloadTicks: Math.round(1.9 * TICK_HZ), range: 110, ads: { fov: 48, view: 'sights' } },
   // Light machine gun (an FN M249): a 100-round box at 10 rounds a second, hits like the carbine, and a long reload
-  // to change the belt. The late-wave gun in Zombie Survival (crate only).
+  // to change the belt. Available in Zombie Survival from the crate and traveling merchant.
   { name: 'lmg', kind: 'gun', damage: 24, headshot: 2.2, interval: 3, magazine: 100, reloadTicks: Math.round(4.2 * TICK_HZ), range: 220, ads: { fov: 44, view: 'sights' } },
   // Survival's quick melee option trades the bat's reach for a shorter swing cycle.
   { name: 'knife', kind: 'melee', damage: 20, headshot: 1, interval: 12, magazine: 0, reloadTicks: 0, range: 1.12, windup: 4, arc: 0.8, vehicleDamage: 1 },

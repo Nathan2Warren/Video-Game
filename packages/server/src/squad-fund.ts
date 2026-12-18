@@ -78,14 +78,14 @@ export class SquadFund {
     return true;
   }
 
-  buy(supply: Supply, wave: number, tick: number, injured: boolean): number {
+  buy(supply: Supply, wave: number, tick: number, injured: boolean, merchantPrice?: number): number {
     const item = SUPPLIES.find((s) => s.id === supply);
     if (!item) return ZombieNotice.StaleOrder;
     const { cost } = supplyOffer(this.status(wave, injured), item);
     if (cost === undefined) return ZombieNotice.MaxRank;
     if (supply === 'aid' && !injured) return ZombieNotice.Healthy;
     if (supply === 'shelter' && this.shelterWave === wave) return ZombieNotice.ShieldUsed;
-    if (!this.spend(cost)) return ZombieNotice.ScrapPoor;
+    if (!this.spend(merchantPrice ?? cost)) return ZombieNotice.ScrapPoor;
     switch (supply) {
       case 'guard': this.guard++; return ZombieNotice.Guard;
       case 'recovery': this.recovery++; return ZombieNotice.Recovery;
