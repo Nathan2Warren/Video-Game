@@ -326,6 +326,16 @@ describe('Miami landmarks', () => {
     expect(landmarks.filter(l => l.gameName === office.gameName)).toHaveLength(1);
   });
 
+  it('names Panorama without replacing the measured or architectural height (#1283)', () => {
+    const tower = lm('panorama-tower');
+    expect(tower).toMatchObject({
+      buildingId: 'bk-w676817045', status2026: 'completed', appearance: 'existing',
+      gameName: 'Pandorama Tower', gameNamePending: null, measuredRoofM: 252.04, publishedHeightM: 251.92,
+    });
+    expect(landmarks.some(l => l.realName === tower.gameName)).toBe(false);
+    expect(landmarks.filter(l => l.gameName === tower.gameName)).toHaveLength(1);
+  });
+
   it('uses the decided Deco parody names', () => {
     expect(lm('clevelander').gameName).toBe('The Brooklyner');
     expect(lm('breakwater').gameName).toBe('The Breakwaiter');

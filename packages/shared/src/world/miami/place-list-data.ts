@@ -43,7 +43,7 @@ export const MIAMI_PLACE_ROWS: readonly MiamiPlaceRow[] = [
   ["miami-tower","landmark","","","Miami: a tower on Southeast 1st Avenue ","tower",[-5977.5,301],[-6002.4,257.1],[-5977.5,301]],
   ["southeast-financial","landmark","landmark","Southeast Fiscal Center","Miami: Southeast Fiscal Center, 200 S Biscayne Boulevard","tower",[-5592.9,310.9],[-5549.5,321.2],[-5592.9,310.9]],
   ["four-seasons","landmark","","","Miami: a tower on Southeast 14th Terrace ","tower",[-5965.3,1798.2],[-6045.1,1720.4],[-5965.3,1798.2]],
-  ["panorama","landmark","","","Miami: a tower on Southeast 11th Street ","tower",[-5852.2,1323.7],[-5770.6,1375.9],[-5852.2,1323.7]],
+  ["panorama","landmark","landmark","Pandorama Tower","Miami: Pandorama Tower, 1100 Brickell Bay Drive","tower",[-5852.2,1323.7],[-5770.6,1375.9],[-5852.2,1323.7]],
   ["brickell-city-centre","landmark","","","Miami: a tower on Southeast 7th Street ","towers and mall",[-6110.7,847.8],[-6138.8,963.1],[-6152.8,865.1]],
   ["paramoon-worldcentre","landmark","landmark","Paramoon Worldcentre","Miami: Paramoon Worldcentre, 851 NE 1st Avenue","tower",[-6013.7,-823.2],[-6043.4,-895.7],[-6013.7,-823.2]],
   ["one-thousand-muses","landmark","landmark","One Thousand Muses","Miami: One Thousand Muses, 1000 Biscayne Boulevard","tower",[-5845,-1022.5],[-5792.8,-1018],[-5845,-1022.5]],

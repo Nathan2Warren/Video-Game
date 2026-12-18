@@ -1,0 +1,96 @@
+{
+  "key": "panorama-tower",
+  "buildingId": "bk-w676817045",
+  "gameName": "Pandorama Tower",
+  "frame": "packet-local",
+  "floors": 18,
+  "groundM": 6.228095238095236,
+  "floorToFloorM": 3.0695238095238095,
+  "parapetM": 0.18,
+  "rooftop": {
+    "units": 0,
+    "bulkhead": false
+  },
+  "volumes": [
+    {
+      "outline": [
+        [
+          -5864.96,
+          1282.34
+        ],
+        [
+          -5868.91,
+          1299.42
+        ],
+        [
+          -5878.81,
+          1342.31
+        ],
+        [
+          -5876.59,
+          1346.22
+        ],
+        [
+          -5850.33,
+          1352.01
+        ],
+        [
+          -5846.86,
+          1349.51
+        ],
+        [
+          -5834.75,
+          1297.34
+        ],
+        [
+          -5837.32,
+          1284.73
+        ],
+        [
+          -5860.99,
+          1279.43
+        ]
+      ],
+      "floors": 81,
+      "windows": "none",
+      "rooftop": {
+        "units": 0,
+        "bulkhead": false
+      }
+    }
+  ],
+  "groundUse": "lobby",
+  "windowPattern": "ribbon",
+  "colours": {
+    "wall": "#ebe9e2",
+    "trim": "#EFECE1",
+    "frame": "#EFECE1",
+    "glass": "#A3BDC5",
+    "base": "#5f7d8c",
+    "accent": "#c9cdcb"
+  },
+  "defaultFace": {
+    "bays": [
+      {
+        "w": 0,
+        "windows": [
+          "shopfront",
+          "none"
+        ]
+      }
+    ]
+  },
+  "provenance": {
+    "roof": "measured",
+    "floors": "published",
+    "pitch": "estimated"
+  },
+  "refs": {
+    "photos": [
+      "https://commons.wikimedia.org/wiki/File:Panorama_Tower_(60062).jpg",
+      "https://commons.wikimedia.org/wiki/File:Panorama_Tower_2020.jpg",
+      "https://commons.wikimedia.org/wiki/File:Panorama_Tower_at_night_ICM_(60035).jpg"
+    ],
+    "notes": "Collision only. See towers/panorama-tower.json for the elevations and references."
+  }
+}

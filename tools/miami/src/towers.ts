@@ -23,7 +23,7 @@ import { decodeBlockout, prismRings, type MiamiBlockout } from '../../../package
 import { MIAMI_BLOCKOUT_DATA } from '../../../packages/shared/src/world/miami/blockout-data.ts';
 import { tileOf } from '../../../packages/shared/src/world/miami/grid.ts';
 import { groundOriginTile } from '../../../packages/shared/src/world/miami/ground-pack.ts';
-import { MIAMI_HERO_IDS, WALDORF_ID } from '../../../packages/shared/src/world/miami/heroes.ts';
+import { isTowerKitHero, MIAMI_HERO_IDS, WALDORF_ID } from '../../../packages/shared/src/world/miami/heroes.ts';
 import { segDistance } from '../../../packages/shared/src/world/miami/street-lights.ts';
 import {
   ADJOIN_GAP_M,
@@ -410,7 +410,7 @@ export function towerEntries(inp: TowerInputs = loadTowerInputs()): TowerEntry[]
   for (let b = 0; b < d.ids.length; b++) {
     const id = d.ids[b]!;
     const item = byId.get(id);
-    if (!item || MIAMI_HERO_IDS.has(id) || landmarkOnly.has(id)) continue;
+    if (!item || (MIAMI_HERO_IDS.has(id) && !isTowerKitHero(id)) || landmarkOnly.has(id)) continue;
     // A tower shown under construction is a frame, not a finished base.
     if (rowOf.get(id)?.appearance === 'construction') continue;
     if (isKitTower({ tallestM: dm(tallestOf(b)), levels: levelsOf(id, item), district: item.district, island: item.island ?? null })) byHeight.add(b);
@@ -751,7 +751,9 @@ export function resolveCrown(entry: TowerEntry, record: TowerRecord | undefined,
   const s = shafts.reduce((a, b) => a.roofM >= b.roofM ? a : b);
   const limit = /architectural/i.test(row?.publishedHeightType ?? '') ? row?.publishedHeightM : null;
   let profile = record?.crown?.profile?.value;
-  if (profile && limit != null && s.roofM + (profile.riseM ?? 0) > limit) throw new Error(`${entry.id}: exceeds architectural height`);
+  // A recessed flat screen adds no height. The measured roof itself can exceed CVU (Panorama).
+  const inset = profile?.kind === 'flat' && !profile.beacon && !profile.riseM;
+  if (profile && !inset && limit != null && s.roofM + (profile.riseM ?? 0) > limit) throw new Error(`${entry.id}: exceeds architectural height`);
   // Keep commissioned tops, mapped setbacks, complexes and separately mapped enclosures intact.
   const plain = shafts.length === 1 && s.prisms.length === 1 && !record?.shaft && !record?.crown &&
     s.roofM >= 60 && (limit == null || s.roofM <= limit) && (!row || row.appearance === 'existing');

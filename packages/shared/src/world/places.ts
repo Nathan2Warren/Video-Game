@@ -216,6 +216,7 @@ export const PLACES: readonly PlaceSpec[] = [
   { id: 'brickell-ave', name: 'Miami: Brickell Avenue at SE 8th Street', ...MIAMI_SPOTS.brickell, look: mi(-5892, 800) },
   // The tower kit's reference podiums (MI8, #1422), each from the pavement across its street.
   { id: 'brickell-city-centre', name: "Miami: Brickell City Centre's shop fronts on SE 8th Street", ...mi(-6093, 957), look: mi(-6096, 934) },
+  { id: 'panorama', name: 'Miami: Pandorama Tower, 1100 Brickell Bay Drive', ...mi(-5805, 1301.8), look: mi(-5830, 1313.26), pitch: 1.17 },
   { id: 'panorama-tower', name: 'Miami: the parking podium and lobby at 1101 Brickell Avenue', ...mi(-5806, 1290), look: mi(-5822, 1336) },
   // Brickell Avenue's east sidewalk (the mapped footway, 9 m past the northbound carriageway's centre line), 16 m
   // from the hotel's front and facing the drop-off.

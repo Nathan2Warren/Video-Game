@@ -6,6 +6,7 @@ import { crownPrisms, roofSeat } from './crown-kit';
 import { linear, podiumStyle } from './podium-kit';
 import { metOneShaft, portHotelShaft } from './biscayne-frontage';
 import { sailLoft } from './sail-loft';
+import { panoramaTrim } from './panorama-tower';
 import { musesFrame } from './muses-frame';
 import { CityGlass, PARAMOON, paramoonShaft, type GlassCode } from './paramoon';
 import { biscayneFacades } from './biscayne-facades';
@@ -232,6 +233,9 @@ function packedActivity(h: number, name: TowerUseName, seedId: string): number {
   // Paramoon's evening reference shows a busy residential tower. Use one
   // occupancy on both the wall and the rail, with the usual per-flat lights.
   if (seedId === `${PARAMOON}:0` && name === 'residential') return packUse(TowerUse.Residential, 0.48);
+  // Panorama's 22:00 reference has scattered lit units throughout the elevation.
+  // Keep the per-window seeds and the same occupancy on wall and glass rail.
+  if (seedId === 'bk-w676817045:0' && name === 'residential') return packUse(TowerUse.Residential, 1 / 3);
   const use = SHAFT_USE[name];
   return packUse(use, activityFor(use, (h & 0xffff) / 0x10000, ((h >>> 16) & 0xffff) / 0x10000));
 }
@@ -519,12 +523,18 @@ export class ShaftDetailBuilder {
       const s = entry.shafts![si]!;
       const start = this.pos.length / 3;
       const prisms = shaftPrisms(d, b, s);
+      // The first residential terrace opens directly onto the podium deck.
+      if (entry.key === 'panorama-tower') prisms[0]!.levels = Array.from({ length: s.floors }, (_, i) => s.fromM + i * s.floorM);
       const profile = highestShaft(entry) === s ? entry.crown?.profile : undefined;
       if (profile && profile.kind !== 'flat') {
         const p = prisms.find((p) => Math.abs(p.top - s.roofM) < 0.051 && !p.finish);
         if (p) crownPrisms(p, s.roofM, profile);
       }
       this.shaft(prisms, s, base, stats, `${entry.of ?? entry.id}:${si}`);
+      if (entry.key === 'panorama-tower') {
+        const paint = [...linear(s.colours.frame), 0];
+        panoramaTrim(prisms[0]!, s, base, (points, normal) => this.quad(points, normal, paint, DetailKind.Fin, 0, 0));
+      }
       if (entry.id === PARAMOON) {
         // Folded fins, soffits and gallery rails have the same lifetime as the balcony slabs.
         biscayneFacades({
