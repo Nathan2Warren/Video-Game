@@ -4153,6 +4153,51 @@
      ]
     },
     {
+     "title": "Idol Brickell North footprint and estimated facade via Overture",
+     "author": "OpenStreetMap contributors",
+     "license": "ODbL 1.0",
+     "url": "https://www.openstreetmap.org/way/296968438",
+     "files": [
+      "facades/icon-brickell-north-tower.json"
+     ]
+    },
+    {
+     "title": "Idol Brickell South footprint and estimated facade via Overture",
+     "author": "OpenStreetMap contributors",
+     "license": "ODbL 1.0",
+     "url": "https://www.openstreetmap.org/way/296968436",
+     "files": [
+      "facades/icon-brickell-south-tower.json"
+     ]
+    },
+    {
+     "title": "The Double-U Miami footprint and estimated facade via Overture",
+     "author": "OpenStreetMap contributors",
+     "license": "ODbL 1.0",
+     "url": "https://www.openstreetmap.org/way/296968437",
+     "files": [
+      "facades/icon-brickell-viceroy.json"
+     ]
+    },
+    {
+     "title": "Idol Brickell annex footprint via Overture",
+     "author": "OpenStreetMap contributors",
+     "license": "ODbL 1.0",
+     "url": "https://www.openstreetmap.org/way/300220078",
+     "files": [
+      "facades/icon-brickell-annex.json"
+     ]
+    },
+    {
+     "title": "Idol Brickell pavilion footprint via Overture",
+     "author": "OpenStreetMap contributors",
+     "license": "ODbL 1.0",
+     "url": "https://www.openstreetmap.org/way/436125027",
+     "files": [
+      "facades/icon-brickell-pavilion.json"
+     ]
+    },
+    {
      "title": "Five Seasons Hotel & Tower footprint and estimated facade via Overture",
      "author": "OpenStreetMap contributors",
      "license": "ODbL 1.0",

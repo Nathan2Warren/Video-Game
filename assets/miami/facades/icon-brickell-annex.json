@@ -1,0 +1,57 @@
+{
+  "frame": "packet-local",
+  "key": "icon-brickell-annex",
+  "buildingId": "bk-w300220078",
+  "gameName": "The Double-U Miami",
+  "floors": 11,
+  "groundM": 5.55,
+  "floorToFloorM": 3.931,
+  "parapetM": 0.6,
+  "volumes": [],
+  "rooftop": {
+    "bulkhead": false,
+    "units": 0
+  },
+  "windowPattern": "ribbon",
+  "groundUse": "lobby",
+  "wash": {
+    "strength": 0
+  },
+  "colours": {
+    "wall": "#D9DDD9",
+    "frame": "#D9DDD9",
+    "trim": "#eceeea",
+    "glass": "#6E899A",
+    "accent": "#d1c0a6",
+    "base": "#465563"
+  },
+  "defaultFace": {
+    "bays": [
+      {
+        "w": 0,
+        "windows": "ribbon"
+      }
+    ]
+  },
+  "faces": [],
+  "provenance": {
+    "floors": "estimated",
+    "roof": "measured",
+    "pitch": "estimated",
+    "lobby": "estimated",
+    "screen": "estimated",
+    "glass": "estimated",
+    "night": "photo"
+  },
+  "refs": {
+    "photos": [
+      "https://commons.wikimedia.org/wiki/File:Icon_Brickell.jpg",
+      "https://commons.wikimedia.org/wiki/File:Icon_Brickell_North_Tower_from_Wachovia_Financial_Center_parking_garage.jpg",
+      "https://commons.wikimedia.org/wiki/File:Icon_Brickell_South_Tower_from_the_west.JPG",
+      "https://commons.wikimedia.org/wiki/File:Viceroy_Hotel_%26_Spa_Tower_from_Brickell_Ave.JPG",
+      "https://commons.wikimedia.org/wiki/File:Icon_Brickell_3.jpg",
+      "https://commons.wikimedia.org/wiki/File:Icon_Brickell_4.jpg"
+    ],
+    "notes": "See #1285 in approximations.md. Separate surveyed walls and podium. The district adds the framed balcony stacks."
+  }
+}

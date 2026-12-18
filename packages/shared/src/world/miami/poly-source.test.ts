@@ -10,7 +10,7 @@ import { MIAMI_SITE_BUILDINGS } from './blockout-sites-data';
 
 const d = decodeBlockout(MIAMI_BLOCKOUT_DATA);
 const source = polySource(d);
-const permanent = new Set(['dt-r9396621', 'dt-w992535952', 'dt-w992535953', 'dt-w300232867', 'dt-w300232868', 'dt-w300232869']);
+const permanent = new Set(['bk-w300220079', 'dt-r9396621', 'dt-w992535952', 'dt-w992535953', 'dt-w300232867', 'dt-w300232868', 'dt-w300232869']);
 
 /** Distance from a point to a building's footprint by a plain scan of its prisms (the check for `near`). */
 function scanDistance(b: number, x: number, z: number): number {

@@ -2,5 +2,10 @@
 export function load() {
   return Promise.all([
     import('./record-four-seasons').then((m) => m.hero),
+    import('./record-icon-brickell-annex').then((m) => m.hero),
+    import('./record-icon-brickell-north-tower').then((m) => m.hero),
+    import('./record-icon-brickell-pavilion').then((m) => m.hero),
+    import('./record-icon-brickell-south-tower').then((m) => m.hero),
+    import('./record-icon-brickell-viceroy').then((m) => m.hero),
   ]);
 }
