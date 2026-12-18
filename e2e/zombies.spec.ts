@@ -870,6 +870,7 @@ test('a touch survivor and keyboard teammate share a drag and an interrupted rev
     expect(room.state(victim)!.health).toBe(35);
     expect(room.tallyOf(victim).deaths).toBe(0);
     expect(room.zombies.stateFor(rescuer).left).toBe(0);
+    for (const page of peers) expect(await game(page, g => Object.values(g.camera).every(Number.isFinite))).toBe(true);
     expect(errors).toEqual([]);
   } finally {
     await close();

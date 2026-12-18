@@ -489,6 +489,36 @@ describe('Locomotion after a ragdoll (#939)', () => {
     expect(Number.isNaN(hips.quaternion.w)).toBe(false);
   });
 
+  it('restores unkeyed position and rotation through consecutive frames of a drag release', () => {
+    const root = new THREE.Group();
+    const hips = new THREE.Bone();
+    hips.name = 'hips';
+    hips.position.y = 0.93;
+    root.add(hips);
+    // Only the moving clip keys these bindings. At rest the mixer supplies their original values.
+    const set = new Map<string, THREE.AnimationClip>([['idle', new THREE.AnimationClip('idle', 1, [])]]);
+    for (const gait of GAITS) set.set(gait, new THREE.AnimationClip(gait, 1, [
+      new THREE.VectorKeyframeTrack('hips.position', [0], [0, 0.25, 0]),
+      new THREE.QuaternionKeyframeTrack('hips.quaternion', [0], lying.toArray()),
+    ]));
+    const loco = new Locomotion(root, set, clips);
+    for (let i = 0; i < 30; i++) {
+      root.position.x += 0.04;
+      loco.update(1 / 60, root.position);
+    }
+    expect(hips.position.y).toBeLessThan(0.9);
+    loco.reset();
+    for (let i = 0; i < 8; i++) {
+      hips.position.y = 0.1;
+      hips.quaternion.copy(lying);
+      loco.resync();
+      loco.update(1 / 60, root.position);
+      expect(hips.position.toArray()).toEqual([0, 0.93, 0]);
+      expect(hips.quaternion.angleTo(new THREE.Quaternion())).toBeLessThan(1e-6);
+    }
+    loco.dispose();
+  });
+
   it('a get-up blend that wrote over the clips hands back to them once resync() is called', () => {
     const { root, hips, loco, idle } = rig();
     for (let i = 0; i < 5; i++) loco.update(1 / 60, root.position);

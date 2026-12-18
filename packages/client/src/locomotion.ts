@@ -1404,9 +1404,9 @@ export class Locomotion {
 
 /**
  * Makes an AnimationMixer write every bone on its next update. Each PropertyMixer keeps what it accumulated on the last
- * two frames (buffer layout [incoming | accu0 | accu1 | orig | ...]) and writes the bone only when the two differ. NaN
- * in last frame's accumulator never matches, so every binding is written once; next frame's (the one the update
- * accumulates into) is left alone, since a binding no clip weighs mixes the rest pose into what it holds.
+ * two frames (buffer layout [incoming | accu0 | accu1 | orig | ...]) and writes the bone only when the two differ.
+ * Mark one component outside the range of any bone transform. The marker must be finite because the mixer reuses
+ * this slot two updates later. An unkeyed binding blends it into the rest pose with zero weight (NaN * 0 is NaN).
  */
 export function forgetWritten(mixer: THREE.AnimationMixer): void {
   const m = mixer as unknown as { _accuIndex?: number; _bindings?: { buffer: Float64Array | number[]; valueSize: number }[] };
@@ -1414,6 +1414,6 @@ export function forgetWritten(mixer: THREE.AnimationMixer): void {
   for (const b of m._bindings ?? []) {
     const n = b.valueSize;
     const from = n + last * n;
-    for (let i = from; i < from + n; i++) b.buffer[i] = NaN;
+    b.buffer[from] = Number.MAX_SAFE_INTEGER;
   }
 }
