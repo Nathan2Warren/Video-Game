@@ -24,11 +24,21 @@ describe('Brute in the horde', () => {
     expect(a.scale.x).toBeGreaterThan(a.scale.y);
   });
 
-  it.each([true, false])('keeps the paired, projecting chest muscles with wounds enabled = %s', (wounds) => {
+  it.each([true, false])('tapers the broad chest to the belt with wounds enabled = %s', (wounds) => {
     const chest = buildForms(wounds).filter(s => s.strain === 'brute' && s.mount === 'chest');
+    // On the vertical torso only, the fourth coordinate is the half-width in centimetres.
+    const torso = chest.find(s => s.path.every(([x]) => x === 0) && s.path[0]![1] <= -35)!.path;
+    const waist = torso.find(([, y]) => y >= -32)![3];
+    const ribs = torso.find(([, y]) => y >= -18)![3];
+    const upper = torso.find(([, y]) => y >= 0)![3];
+    expect(waist).toBeLessThan(ribs);
+    expect(ribs).toBeLessThan(upper);
+    expect(upper).toBeGreaterThanOrEqual(2 * waist);
     for (const side of [-1, 1]) {
+      // Both pecs project well beyond the rib cage and rise toward the outer shoulder.
       expect(chest.some(s => s.path.some(([x, , z, width, depth]) =>
-        side * x > 5 && width > 10 && z - (depth ?? width) <= -24))).toBe(true);
+        side * x > 5 && width >= 15 && z - (depth ?? width) <= -30)
+        && s.path.some(([x, y]) => side * x >= 30 && y >= 10))).toBe(true);
     }
   });
 
@@ -40,6 +50,11 @@ describe('Brute in the horde', () => {
     view.update([walker, brute], camera, 1 / 60);
     const head = (id: number) => view.infectedFit(id)!.head.getWorldPosition(new THREE.Vector3()).y - walker.y;
     expect(head(brute.id)).toBeCloseTo(2 * head(walker.id), 1);
+    const fit = view.infectedFit(brute.id)!;
+    for (const arm of [fit.leftForearm!, fit.rightForearm!]) {
+      const elbow = fit.chest.worldToLocal(arm.getWorldPosition(new THREE.Vector3()));
+      expect(Math.abs(elbow.x)).toBeGreaterThan(0.34);
+    }
     const chest = new THREE.Vector3();
     expect(view.infectedImpact(brute.id, 'chest', 2.7, chest)).toBe(true);
     expect(chest.y - brute.y).toBeCloseTo(2.7, 1);

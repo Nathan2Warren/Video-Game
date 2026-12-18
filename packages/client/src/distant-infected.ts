@@ -162,8 +162,8 @@ export class DistantInfected {
       this.part(pants, x, 0.9, 0, 0.099, 0, 0.105, undefined, x, 0.49, knee);
       this.part(pants, x, 0.49, knee, 0.076, 0, 0.083, undefined, 1.2 * x, foot, step);
       this.part(0x201e22, 1.2 * x, foot, step - 0.055, 0.079, 0.075, 0.157);
-      const shoulder = side * 0.214;
-      const elbow = side * (0.289 + sway);
+      const shoulder = side * (brute ? 0.30 : 0.214);
+      const elbow = side * ((brute ? 0.41 : 0.289) + sway);
       const reach = windup || low ? 1 : 0.48 + 0.21 * side + 0.12 * Math.sin(phase + side);
       const y = 1.07 + reach * 0.23;
       const z = chest - reach * 0.26 - step * 0.43;

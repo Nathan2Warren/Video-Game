@@ -459,7 +459,8 @@ export function poseInfected(avatar: THREE.Object3D, f: InfectedFrame): void {
     // Alternate overhead grips as the climber pulls up the supporting bodies.
     const pull = stance === climb ? sign * Math.sin(f.time * 7 + f.seed) * 0.48 * blend : 0;
     const height = -lerp(start[1], end[1], blend) + lift * loose + pull;
-    const width = lerp(start[2], end[2], blend);
+    // Clear the Brute's wider pecs without spreading the other heavy strains' arms.
+    const width = f.strain === 'brute' ? 0.42 : lerp(start[2], end[2], blend);
     // Sweep the heavy hands out in front before raising them overhead.
     const arc = f.stomp ? 0.36 * Math.sin(Math.PI * f.lunge) : 0;
     const extend = lerp(reach, f.stomp ? 0.25 : leading ? 0.94 : 0.82, f.lunge) + arc;

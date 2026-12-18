@@ -132,14 +132,17 @@ export function buildForms(wounds = true): Section[] {
     const mark = sculpt(strain, true);
     const ram = strain === 'ram';
     cut('chest', ram ? hide : marrow, [[0,-12,0,9], [0,-4,0,16,14], [0,8,2,20,15], [1,14,4,18,12], [1,18,7,13,9], [1,21,8,4]]);
-    // The tapered rib cage joins the pectorals to the waist.
-    if (!ram) cut('chest', bruise, [[0,-26,0,11,9], [0,-21,-2,16,13], [0,-13,-3,19,15], [0,-5,-3,23,17], [0,7,0,26,17], [0,15,0,16,12]]);
+    // Carry the V all the way down to the belt, inside the shoulders and behind the sternum.
+    if (!ram) cut('chest', wounds ? 0x652f29 : hide, [
+      [0,-39,-10,11,14], [0,-31,-9,17,17], [0,-21,-6,22,19],
+      [0,-10,-3,28,19], [0,5,-1,34,20], [0,15,0,27,15],
+    ]);
     for (const s of sides) {
       if (ram && s === -1) continue;
       const upper = s === 1 ? 'rightArm' : 'leftArm';
       const arm = s === 1 ? 'rightForearm' : 'leftForearm';
       const bulk = ram ? 14.5 : 11;
-      cut('chest', ram || !wounds ? hide : 0x864638, [[s*5,-6,-8,3], [s*10,3,-9,11,9], [s*16,10,-5,12], [s*17,15,1,10], [s*14,19,4,8], [s*9,21,5,2]]);
+      if (ram) cut('chest', hide, [[s*5,-6,-8,3], [s*10,3,-9,11,9], [s*16,10,-5,12], [s*17,15,1,10], [s*14,19,4,8], [s*9,21,5,2]]);
       cut(upper, ram ? hide : bruise, [[0,-9,0,4], [0,-2,0,bulk], [0,4,1,bulk+1], [0,13,0,bulk-2], [0,21,0,bulk-3], [0,29,0,7]]);
       cut(arm, !wounds ? hide : ram ? 0x614139 : 0x6b3831, [[0,-6,0,4], [0,1,0,9], [0,8,0,bulk], [0,17,0,bulk-2], [0,28,0,7], [0,36,0,6]]);
       for (let i = -1; i <= 1; i++) {
@@ -154,18 +157,20 @@ export function buildForms(wounds = true): Section[] {
         }
       }
       if (!ram) {
-        // Broad, paired pectorals. Keep the split at the sternum and taper the outer edges into
-        // the deltoids. The back and shoulders flare above the waist even when seen from behind.
-        const muscle = wounds ? 0x843d30 : hide;
+        const muscle = wounds ? 0x9b4837 : hide;
+        // A long lower edge climbs from the sternum to the armpit. Keep the collar line high and flat.
         cut('chest', muscle, [
-          [s*0.6,2,-13,7,4], [s*2.4,2,-15,10,7], [s*7,2,-15,11.5,10],
-          [s*14,3,-14,11.5,10], [s*21,6,-10,9,8], [s*28,10,-4,5,4],
+          [s*.5,-2,-18,13,7], [s*3,-2,-18,16,14], [s*10,-1,-18,17,16],
+          [s*19,4,-17,14,15], [s*26,7,-14,11,13], [s*32,11,-9,6,6],
         ], true);
-        cut('chest', muscle, [[s*20,0,-2,6], [s*26,6,-3,10,12], [s*26,13,-2,11,12], [s*21,20,0,7,8], [s*17,21,1,2]]);
-        cut('chest', bruise, [[s*9,-26,4,5], [s*12,-14,6,8,9], [s*15,0,7,12,11], [s*14,11,6,14,12], [s*10,19,5,7]]);
-        cut('chest', muscle, [[s*27,10,0,5], [s*20,15,1,9,10], [s*12,18,2,9,11], [s*7,22,3,7,8], [s*5,24,4,3]]);
-        for (const y of [-6, 0, 6]) {
-          cut('chest', wounds ? 0xa55540 : gristle, [[s*1,y,-20,.25], [s*6,y+1,-25,.76], [s*12,y+2,-24,.88], [s*18,6+y*.7,-21,.7], [s*23,10+y*.35,-15,.23]]);
+        // Rounded deltoids, long flaring lats and traps connect the arms to the narrow lower back.
+        cut('chest', muscle, [[s*29,-8,-2,4], [s*31,-1,-3,10,13], [s*32,6,-4,12,16], [s*32,14,-4,12,15], [s*29,20,-2,9,11], [s*24,22,0,4]]);
+        cut('chest', bruise, [[s*7,-38,5,3], [s*11,-26,6,7,9], [s*17,-11,7,11,12], [s*22,2,7,13,14], [s*23,12,5,12,11], [s*18,19,5,6]]);
+        cut('chest', muscle, [[s*33,10,0,6], [s*24,15,1,10,11], [s*15,18,2,10,12], [s*9,21,3,8,8], [s*5,24,4,3]]);
+        cut('chest', wounds ? 0x6f342a : hide, [[s*3,-39,-16,3], [s*5,-32,-18,5], [s*6,-26,-19,6], [s*8,-20,-20,7], [s*10,-12,-18,9], [s*12,-8,-15,8]]);
+        cut('chest', wounds ? 0x69302a : hide, [[s*9,-35,-9,3], [s*14,-26,-11,6], [s*20,-17,-12,6], [s*26,-8,-9,7], [s*30,2,-8,8]]);
+        for (const y of [-8, 2]) {
+          cut('chest', wounds ? 0xab5341 : gristle, [[s*1,y-2,-27,.25], [s*5,y-2,-33,.78], [s*12,y,-34,.86], [s*18,4+y*.8,-32.5,.9], [s*25,9+y*.6,-28.5,.67], [s*31,13+y*.4,-18,.25]]);
         }
       }
       if (ram) {
