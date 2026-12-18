@@ -113,8 +113,8 @@ export function zombieHud(state: ZombieStateMessage | null, tick: number, compac
   const patient = state.care?.patients.find(p => p.id === id);
   if (!state.joined && patient) {
     const revive = state.care?.holds.find(h => h.action === 'revive' && h.target === id);
-    return { title: revive ? `Being revived · ${seconds(revive.endsAt - tick)}s` : `Down · ${seconds(patient.bleedAt - tick)}s to rescue`,
-      lines: ['A teammate can help you up.'] };
+    return { title: revive ? `Being revived · ${seconds(revive.endsAt - tick)}s` : `Downed · ${seconds(patient.bleedAt - tick)}s to rescue`,
+      lines: [revive ? 'Cover your teammate with your pistol.' : 'Crawl to cover and use your pistol.'] };
   }
   if (!state.joined) {
     const site = id && state.care?.recalls?.find(r => r.player === id);

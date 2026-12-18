@@ -3,7 +3,7 @@ import { TICK_HZ } from '../constants';
 import { Buttons } from '../movement';
 import type { InputCommand } from '../input';
 
-export const BLEED_TICKS = 30 * TICK_HZ;
+export const BLEED_TICKS = 2 * 60 * TICK_HZ;
 export const REVIVE_TICKS = 4 * TICK_HZ;
 export const RECALL_INTERVAL = 3;
 export const RECALL_TICKS = 10 * TICK_HZ;
@@ -60,4 +60,12 @@ export interface CareState {
 export function dragInput(input: InputCommand): InputCommand {
   const scale = 0.5 / Math.max(1, Math.hypot(input.moveX, input.moveZ));
   return { seq: input.seq, yaw: input.yaw, moveX: input.moveX * scale, moveZ: input.moveZ * scale, buttons: Buttons.Walk };
+}
+
+/** Helpers secure the patient while reviving. A drag controls both bodies. */
+export function patientInput(input: InputCommand, aid?: CareTask): InputCommand {
+  const { seq, yaw, pitch, view, moveX, moveZ, buttons } = input;
+  return { seq, yaw, ...(pitch !== undefined ? { pitch } : {}), ...(view !== undefined ? { view } : {}),
+    moveX: aid ? 0 : moveX, moveZ: aid ? 0 : moveZ,
+    buttons: aid === 'drag' ? 0 : buttons & (Buttons.Fire | Buttons.Reload | Buttons.Aim) };
 }

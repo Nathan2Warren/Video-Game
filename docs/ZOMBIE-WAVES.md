@@ -85,7 +85,7 @@ The prototype covers the first departure. Later ferries and additional survivor 
 
 ## Rescue and fatal bites
 
-A lethal hit on recoverable ground gives teammates 30 seconds to help. A passenger or driver needs clear ground within 3 m. The run ends immediately if nobody is standing. Someone downed can look around and ping with **E** or **Ping**. They keep their kit and miss clear rewards until revived. The first down or death costs the squad its flawless bonus for that fight.
+A lethal hit on recoverable ground gives teammates **two minutes** to complete a revive. A passenger or driver needs clear ground within 3 m. The run ends immediately if nobody is standing. Someone downed can crawl to cover, fire and reload their pistol, and ping with **E** or **Ping**. Their pistol uses its usual magazine and reserve. Being revived stops crawling. Being dragged also stops shooting. They keep their kit and miss clear rewards until revived. The first down or death costs the squad its flawless bonus for that fight.
 
 Approach within 1.6 m with a clear path. Hold **E** or **Revive** for four seconds to restore 35 HP. Use **F7** or **Next** before holding to select **Drag**, then walk at half speed. Release to stop. Both bodies need clear, supported ground. A rescue can cross a break. Movement during a revive, damage, lost contact or a disconnected helper interrupts it. Bleed-out wins a tie. Protection against infected lasts two seconds after revival or until attacking.
 
@@ -97,7 +97,7 @@ Bites damage armor first, then health. If a survivor dies from a zombie attack w
 
 Stand within 1.6 m and hold **E** or **Revive** for ten seconds. Zombie hits still deal damage. Keep holding while you stay on your feet and in place. If you start before the wave clears, keep holding through the break. New attempts close when the wave ends. The teammate returns nearby at full health with their retained weapons and points. Items dropped on death stay dropped.
 
-While down or eliminated, use the arrow keys or tap the spectator banner to switch between teammates. A revival returns the camera to your survivor. After results, the team returns to the lobby spawn with fresh kits, parked vehicles and a restored city.
+After elimination, use the arrow keys or tap the spectator banner to switch between teammates. After results, the team returns to the lobby spawn with fresh kits, parked vehicles and a restored city.
 
 ## Squad shop and placement
 

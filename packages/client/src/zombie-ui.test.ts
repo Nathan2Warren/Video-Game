@@ -3,7 +3,7 @@ import { LastThree } from './last-three';
 import { CITY_EVENTS, CITY_EVENT_RADIUS, CITY_EVENT_SITES, CITY_SPARE_SCRAP, DROP_SITES } from '@game/shared';
 import { ZombieCity } from './zombie-city';
 import { describe, expect, it } from 'vitest';
-import { ALL_SUPPLIES, SUPPLY_SITES, MessageType, TICK_HZ, zombieRoundEvent, type ZombieStateMessage } from '@game/shared';
+import { BLEED_TICKS, ALL_SUPPLIES, SUPPLY_SITES, MessageType, TICK_HZ, zombieRoundEvent, type ZombieStateMessage } from '@game/shared';
 import { Weapon, weaponBit, ZOMBIE_LOOK, ZOMBIE_SHOP } from '@game/shared';
 import { cityEventGuide, gunName, infectedGuide, rarePreview, shopPrompt, supplyGuide, supplyNews, zombieHud } from './zombie-ui';
 
@@ -364,12 +364,13 @@ describe('Squad supply guide', () => {
 });
 
 it('shows the downed player their rescue window and server-confirmed hold even with compact HUD', () => {
-  const down = state({ phase: 'wave', care: { patients: [{ id: 2, bleedAt: 30 * TICK_HZ, pingUntil: 0 }],
+  const down = state({ phase: 'wave', care: { patients: [{ id: 2, bleedAt: BLEED_TICKS, pingUntil: 0 }],
     holds: [], protectedUntil: 0 } });
-  expect(zombieHud(down, 2 * TICK_HZ, true, 2)?.title).toContain('28s to rescue');
-  down.care!.holds.push({ action: 'revive', target: 2, player: 1, endsAt: 6 * TICK_HZ });
-  expect(zombieHud(down, 3 * TICK_HZ, true, 2)?.title).toBe('Being revived · 3s');
-  expect(zombieHud({ ...down, phase: 'over' }, 4 * TICK_HZ)?.title).toContain('Game over');
+  expect(zombieHud(down, 0, true, 2)?.title).toContain('120s to rescue');
+  expect(zombieHud(down, 31 * TICK_HZ, true, 2)?.title).toContain('89s to rescue');
+  down.care!.holds.push({ action: 'revive', target: 2, player: 1, endsAt: 35 * TICK_HZ });
+  expect(zombieHud(down, 32 * TICK_HZ, true, 2)?.title).toBe('Being revived · 3s');
+  expect(zombieHud({ ...down, phase: 'over' }, 33 * TICK_HZ)?.title).toContain('Game over');
 });
 
 it('retains city baselines across deltas, drops stale updates and forgets cues on reset', () => {
