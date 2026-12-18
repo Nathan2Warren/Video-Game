@@ -1,4 +1,5 @@
 import type { MiamiBlockout } from '@game/shared';
+import { seasonsPalm, seasonsTerrace } from './four-seasons-garden';
 import { vizcayneDeck, vizcayneFront } from './vizcayne-podium';
 import { musesFrame } from './muses-frame';
 import { MASSING_FOOT, prismCap, prismRings } from '@game/shared/miami-blockout-code';
@@ -276,6 +277,14 @@ export class PodiumBuilder {
         stats.canopyTops.push(t.y1);
         return;
       }
+      const terrace = entry.key === 'four-seasons' && seasonsTerrace(t.part);
+      if (terrace) {
+        const face = faces[terrace.edge]!, len = face.f.len;
+        const sill = terrace.from + 0.55;
+        this.proud('wall', face, 0, len, terrace.from, sill, 0, 0.35, col.trim, this.panel(3.6, 0));
+        for (const u of [0, len - 0.6])
+          this.proud('wall', face, u, u + 0.6, sill, t.y1, 0, 0.32, col.trim, this.panel(0, 1.6), true, false, false);
+      }
       const height = t.y1 - t.y0;
       // The ground storey: a lobby base is all of it; a low tier (under a storey and a half over it) too.
       const split = t.y0 === 0 && height >= p.groundM + 2.6 ? p.groundM : height;
@@ -375,7 +384,7 @@ export class PodiumBuilder {
           if (this.opts.lounger) this.stamp(this.opts.lounger, x, base + t.y1, z, yaw, 1);
         });
       }
-      if (roofed) this.roof(t, rings, base, col, tierPrisms, ringsOf, count, podiumHash(entry.id + ti), poolCourt, entry.id);
+      if (roofed) this.roof(t, rings, base, col, tierPrisms, ringsOf, count, podiumHash(entry.id + ti), poolCourt, entry);
     });
     for (const c of p.canopies) {
       const t = p.tiers[c.tier];
@@ -385,6 +394,12 @@ export class PodiumBuilder {
       const f = frames[c.edge];
       if (!f) continue;
       const face = { f, U: 0, base };
+      if (entry.key === 'four-seasons') {
+        for (const u of [c.u0 + 2, c.u1 - 2]) {
+          const [x, y, z] = this.at(face, u, 0, 1.1);
+          seasonsPalm(this.slots.detail, x, y, z, 2.2, u, !!this.opts.coarse);
+        }
+      }
       stats.canopyTops.push(entry.id === 'dt-w204197048' ? this.portHotelAwning(face, c, col) : this.canopy(face, c, col));
     }
     const framed = entry.shafts?.find((s) => s.exoskeleton === 'muses');
@@ -851,7 +866,7 @@ export class PodiumBuilder {
     for (let k = 0; k < cap.tris.length; k += 3) wall.idx.push(v0 + cap.tris[k]!, v0 + cap.tris[k + (normal > 0 ? 1 : 2)]!, v0 + cap.tris[k + (normal > 0 ? 2 : 1)]!);
   }
 
-  private roof(t: TowerTier, rings: readonly Pt[][], base: number, col: Cols, tiers: ReadonlySet<number>, ringsOf: (k: number) => Pt[][], prisms: number, seed: number, poolCourt: boolean, id: string): void {
+  private roof(t: TowerTier, rings: readonly Pt[][], base: number, col: Cols, tiers: ReadonlySet<number>, ringsOf: (k: number) => Pt[][], prisms: number, seed: number, poolCourt: boolean, entry: TowerEntry): void {
     const wall = this.slots.wall;
     const ring = rings[0]!;
     const y = base + t.y1;
@@ -882,7 +897,7 @@ export class PodiumBuilder {
         U += f.len;
       }
     });
-    if (id === ICON_DECK && t.roof === 'pool') {
+    if (entry.id === ICON_DECK && t.roof === 'pool') {
       return iconDeck(this.slots, frames[20]!, y, this.opts, this.box.bind(this), this.stamp.bind(this));
     }
     // Where the roof is open: the middle of the biggest clear circle, away from the edges and whatever stands on it.
@@ -982,6 +997,12 @@ export class PodiumBuilder {
       raised('wall', a, a + kerb, -b, b, 0.32, stone, plain, stone, plain);
       const [w0, w1, w2, w3] = [place(-a, -b), place(a, -b), place(a, b), place(-a, b)];
       this.slots.glass.quad([w0[0], y + 0.26, w0[1]], [w1[0], y + 0.26, w1[1]], [w2[0], y + 0.26, w2[1]], [w3[0], y + 0.26, w3[1]], UP, [-a, -b, a, b], linear('#2f9fbe'), [GlassStyle.Water, 0, 0, poolCourt ? b : 0]);
+      if (entry.key === 'four-seasons') {
+        for (let i = 0; i < 5; i++) {
+          const [x, z] = place((i - 2) * a * 0.39, (i % 2 ? -1 : 1) * b * 0.48);
+          seasonsPalm(wall, x, y, z, 6.8 + (i * 3 % 5) * 0.58, i, !!this.opts.coarse);
+        }
+      }
       // Loungers down both long sides on a timber platform, facing the water, an umbrella between each pair.
       const rowZ = b + kerb + 1.75;
       const rowX = Math.min(a, Math.sqrt(Math.max(0, r * r - (rowZ + 1.1) ** 2)));

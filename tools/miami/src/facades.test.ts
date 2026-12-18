@@ -46,7 +46,7 @@ describe('Miami hero facade records (MI5)', () => {
     for (const { record } of records) {
       const b = byId.get(record.buildingId);
       expect(b, `${record.key}: footprint ${record.buildingId} is not in buildings.json`).toBeDefined();
-      expect(checkFacade(placeFacade(record), b!.outline, b!.roofM, 0.5)).toEqual([]);
+      expect(checkFacade(placeFacade(record), b!.outline, record.towerParts ? b!.roofTopM! : b!.roofM, 0.5)).toEqual([]);
     }
   });
 

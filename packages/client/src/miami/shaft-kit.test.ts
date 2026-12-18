@@ -553,7 +553,11 @@ describe("the tower kit's shaft skins (MI8, #1385)", () => {
       stats.shafts.forEach((s, i) => {
         seen.add(s.skin);
         for (const w of s.walls) {
-          if (w.face === 'S') expect(w.style, e.id).toBe(ShaftStyle.Solid);
+          if (w.style === ShaftStyle.LitTrim) {
+            expect(e.key).toBe('four-seasons');
+            expect(w.face).toBe('S');
+            expect(w.from).toBeGreaterThan(234);
+          } else if (w.face === 'S') expect(w.style, e.id).toBe(ShaftStyle.Solid);
           else if (w.face === 'W') expect(w.style, e.id).toBe(ShaftStyle.Punched);
           else if (e.id === 'dt-w992535952' && w.face === 'P' && w.from <= d.prismTop[d.buildingPrism[index.get(e.id)!]! + 6]!) expect(w.style).toBe(ShaftStyle.Curtain);
           else expect(w.style, e.id).toBe(styleOf[e.shafts![i]!.skin]);

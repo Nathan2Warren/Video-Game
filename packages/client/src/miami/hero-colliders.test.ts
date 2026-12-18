@@ -1,3 +1,4 @@
+import { Columns, segDist } from './hero-columns.fixture';
 import { describe, expect, it } from 'vitest';
 import { facadeLayout, heroColliderMesh, heroFloors, HERO_POOL_STEP, heroColliders, insideRing, layoutRing, placeFacade, placeFootprint, recordRoofM, type FacadeShape, type HeroSolidKind } from '@game/shared/miami-heroes';
 import { buildDeco, type DecoSlot } from './deco-kit';
@@ -26,47 +27,6 @@ const STEP = 0.5;
 /** Rays outside the footprint start here: under every canopy and awning, over porches, rails, bars and walls. */
 const LOW_RAY = 2.0;
 
-/** Triangles bucketed on a 1 m grid in x/z, for vertical rays. */
-class Columns {
-  private readonly cells = new Map<number, number[]>();
-  constructor(
-    private readonly pos: Float32Array,
-    private readonly tris: ArrayLike<number>,
-    private readonly ox = 0,
-    private readonly oz = 0,
-  ) {
-    for (let t = 0; t < tris.length; t += 3) {
-      const xs = [0, 1, 2].map((k) => pos[tris[t + k]! * 3]! + ox);
-      const zs = [0, 1, 2].map((k) => pos[tris[t + k]! * 3 + 2]! + oz);
-      for (let cx = Math.floor(Math.min(...xs)); cx <= Math.floor(Math.max(...xs)); cx++)
-        for (let cz = Math.floor(Math.min(...zs)); cz <= Math.floor(Math.max(...zs)); cz++) {
-          const k = cx * 100003 + cz;
-          (this.cells.get(k) ?? this.cells.set(k, []).get(k)!).push(t);
-        }
-    }
-  }
-
-  /** The first surface a ray straight down from (x, from, z) meets, or 0 (the ground) if none. */
-  top(x: number, z: number, from: number): number {
-    let best = 0;
-    for (const t of this.cells.get(Math.floor(x) * 100003 + Math.floor(z)) ?? []) {
-      const p = [0, 1, 2].map((k) => {
-        const i = this.tris[t + k]! * 3;
-        return [this.pos[i]! + this.ox, this.pos[i + 1]!, this.pos[i + 2]! + this.oz] as const;
-      });
-      const [a, b, c] = p as [readonly [number, number, number], readonly [number, number, number], readonly [number, number, number]];
-      const d = (b[0] - a[0]) * (c[2] - a[2]) - (c[0] - a[0]) * (b[2] - a[2]);
-      if (Math.abs(d) < 1e-9) continue;
-      const u = ((x - a[0]) * (c[2] - a[2]) - (c[0] - a[0]) * (z - a[2])) / d;
-      const v = ((b[0] - a[0]) * (z - a[2]) - (x - a[0]) * (b[2] - a[2])) / d;
-      if (u < -1e-6 || v < -1e-6 || u + v > 1 + 1e-6) continue;
-      const y = a[1] + u * (b[1] - a[1]) + v * (c[1] - a[1]);
-      if (y <= from + 1e-6 && y > best) best = y;
-    }
-    return best;
-  }
-}
-
 /** Every solid slot's triangles in one position array (indices rebased). */
 function drawn(r: FacadeShape, outline: [number, number][]): Columns {
   const parts = buildDeco(r, outline);
@@ -80,13 +40,6 @@ function drawn(r: FacadeShape, outline: [number, number][]): Columns {
     for (const i of p.index) idx.push(base + i);
   }
   return new Columns(Float32Array.from(pos), idx);
-}
-
-/** Distance from (x, z) to segment a-b. */
-function segDist(x: number, z: number, ax: number, az: number, bx: number, bz: number): number {
-  const [dx, dz] = [bx - ax, bz - az];
-  const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
-  return Math.hypot(ax + dx * t - x, az + dz * t - z);
 }
 
 interface Compared {
@@ -147,7 +100,8 @@ async function compare(r: FacadeShape, fp: HeroFootprint, drop: readonly HeroSol
 }
 
 // Placed in the world as the hero view places them (records and footprints are packet-local as shipped).
-const records = (await loadFacadeRecords()).map((r) => placeFacade(r));
+// Tower-kit surfaces use their own measured parts and batches (four-seasons.test.ts).
+const records = (await loadFacadeRecords()).filter(r => !r.towerParts).map((r) => placeFacade(r));
 const footprints = new Map([...(await loadHeroFootprints(records.map((r) => r.buildingId)))].map(([id, fp]) => [id, placeFootprint(fp)]));
 
 describe("Miami's hero colliders match what is drawn (issue #1573)", () => {
