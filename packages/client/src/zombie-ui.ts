@@ -313,6 +313,7 @@ export class ZombieUi {
   private readonly stat = document.createElement('span');
   private expanded = false;
   private readonly summary = document.createElement('div');
+  readonly powerNotice = document.createElement('div');
   private readonly record = document.createElement('span');
   private readonly cause = document.createElement('span');
   private recordRequest?: AbortController;
@@ -374,7 +375,7 @@ export class ZombieUi {
     this.root.append(this.toggle, this.cause, this.summary, this.guide, this.upgrade.channel);
     if (this.actions) this.root.append(this.actions);
     this.record.className = 'record';
-    this.root.append(this.record);
+    this.root.append(this.record, this.powerNotice);
     this.shop.className = 'zs';
     this.toast.className = 'zt';
     this.event.className = 'zb-event';

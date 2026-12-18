@@ -75,7 +75,7 @@ export class PowerUps {
       this.waves.revision++;
       if (expired) continue;
       const { kind, id } = drop;
-      this.last = { id, kind, until: tick + 3 * TICK_HZ };
+      this.last = { id, kind, until: tick + 8 * TICK_HZ };
       const duration = POWER_TICKS[kind];
       if (duration) this.effects.set(kind, tick + duration);
       else this.activate(kind, tick);

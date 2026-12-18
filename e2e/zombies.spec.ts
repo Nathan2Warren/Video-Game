@@ -1221,7 +1221,23 @@ test('walking onto a power-up shares one deadline with a touch teammate', async 
         pickups: [], effects: [{ kind: 'double', until }],
       });
     }));
+    for (const page of peers) {
+      const notice = page.locator('.power-notice');
+      await expect(notice).toContainText('Double Points');
+      await expect(notice).toContainText('Squad · 30s');
+      await expect(notice).toContainText('2× points for hits, kills and wave clears');
+    }
     if (capture) await patient.screenshot({ path: capture + '/squad.jpg', quality: 90 });
+    // An instant pickup gets its own explanation while the original countdown continues.
+    powers.place('max', room.state(teammate)!, room.tick);
+    for (const page of peers) {
+      const notice = page.locator('.power-notice');
+      await expect(notice).toContainText('Max Ammo');
+      await expect(notice).toContainText('Squad · Instant');
+      await expect(notice).toContainText('including reserves');
+      await expect(page.locator('.power-effects')).toContainText('Double Points');
+    }
+    if (capture) await helper.screenshot({ path: capture + '/instant.jpg', quality: 90 });
     expect(errors).toEqual([]);
   } finally {
     await close();

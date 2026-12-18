@@ -4633,7 +4633,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
         }
         zombieUi.update(state, playerId);
         if (state.powers && !powerups) {
-          powerups = new Powerups();
+          powerups = new Powerups(zombieUi.powerNotice);
           world.scene.add(powerups.group);
         }
         if (!crossing && state.phase === 'breather' && state.wave === MERCHANT_INTERVAL - 1) void merchantView.prepare();
