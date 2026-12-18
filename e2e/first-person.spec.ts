@@ -4,6 +4,8 @@ import { expect, test } from './fixtures';
 interface GameDebug {
   snapshots: number;
   framesDrawn: number;
+  fixedDt: number | null;
+  arms: { localTick: number; nextLocalShot: number };
   self: { x: number; z: number };
   camera: { x: number; z: number };
   lastOwnShot: { tick: number; to: [number, number, number] } | null;
@@ -36,12 +38,25 @@ test('first person projects the server-reported wall contact at the center of th
     expect(await game((g) => Math.hypot(g.camera.x - g.self.x, g.camera.z - g.self.z))).toBeLessThan(0.35);
 
     const tick = await game((g) => g.lastOwnShot?.tick ?? -1);
-    await game((g) => g.press('Mouse0', true));
+    // Send exactly one input, even when the renderer is several ticks behind on CI.
+    await game((g) => {
+      g.fixedDt = 1 / 30;
+      const before = g.arms.nextLocalShot;
+      g.press('Mouse0', true);
+      const release = () => {
+        if (g.arms.nextLocalShot === before) return requestAnimationFrame(release);
+        g.press('Mouse0', false);
+        g.fixedDt = null;
+      };
+      requestAnimationFrame(release);
+    });
     try {
       await expect.poll(() => game((g) => g.lastOwnShot?.tick ?? -1), { timeout: 20_000 }).toBeGreaterThan(tick);
     } finally {
       await game((g) => g.press('Mouse0', false));
     }
+    // Project that first impact from the original view once the kick has settled.
+    await expect.poll(() => game((g) => g.arms.localTick - g.arms.nextLocalShot), { timeout: 20_000 }).toBeGreaterThan(15);
     const { z, offset } = await game((g) => {
       const at = g.lastOwnShot!.to;
       const p = g.screenOf(...at);
