@@ -82,11 +82,13 @@ describe('Miami places (#1515)', () => {
   it('shows no pin label for a landmark whose name is still pending', () => {
     const pending = new Set(landmarks.filter((l) => !l.gameName || l.gameNamePending).map((l) => l.key));
     const ids = new Set(rows.filter((r) => r[2] === '').map((r) => r[0]));
-    for (const id of ['miami-tower', 'four-seasons', 'panorama', 'brickell-city-centre', 'icon-brickell']) {
+    for (const id of ['miami-tower', 'panorama', 'brickell-city-centre', 'icon-brickell']) {
       expect(ids.has(id), id).toBe(true);
       expect(pins.some((p) => p.id === id), id).toBe(false);
     }
     expect(pending.has('miami-tower')).toBe(true);
+    expect(pending.has('four-seasons')).toBe(false);
+    expect(pins.find(p => p.id === 'four-seasons')?.name).toBe('Five Seasons Hotel & Tower');
     expect(pending.has('southeast-financial-center')).toBe(false);
     expect(pins.find(p => p.id === 'southeast-financial')?.name).toBe('Southeast Fiscal Center');
     for (const r of rows) if (r[2] === '') expect(r[3], r[0]).toBe('');

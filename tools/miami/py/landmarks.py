@@ -117,6 +117,7 @@ DECO_NAMES = {
     "One Thousand Museum": "One Thousand Muses",
     "Paramount Miami Worldcenter": "Paramoon Worldcentre",
     "Southeast Financial Center": "Southeast Fiscal Center",
+    "Four Seasons Hotel Miami": "Five Seasons Hotel & Tower",
     "The Elser Hotel & Residences": "The Elsewhere Hotel & Residences",
     "Waldorf Astoria Hotel and Residences Miami": "Waldolph Astorium Hotel & Residences",
     "Vizcayne, North Tower": "Vizcaína North Tower",
