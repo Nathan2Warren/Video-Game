@@ -10,6 +10,7 @@ import { MIAMI_SITE_BUILDINGS } from './blockout-sites-data';
 
 const d = decodeBlockout(MIAMI_BLOCKOUT_DATA);
 const source = polySource(d);
+const permanent = new Set(['dt-r9396621', 'dt-w992535952', 'dt-w992535953']);
 
 /** Distance from a point to a building's footprint by a plain scan of its prisms (the check for `near`). */
 function scanDistance(b: number, x: number, z: number): number {
@@ -45,7 +46,7 @@ describe("Miami's polygon source (F6 #1574, docs/miami/ARCHITECTURE.md section 9
     expect(source.ids).toBe(d.ids);
     for (let b = 0; b < source.count; b++) {
       const id = d.ids[b]!;
-      expect(source.destructible[b]).toBe(MIAMI_HERO_IDS.has(id) || MIAMI_SITE_BUILDINGS.has(id) || id === 'dt-r9396621' || id === WALDORF_ID ? 0 : 1);
+      expect(source.destructible[b]).toBe(MIAMI_HERO_IDS.has(id) || MIAMI_SITE_BUILDINGS.has(id) || permanent.has(id) || id === WALDORF_ID ? 0 : 1);
       const [x0, z0, x1, z1] = source.bounds.subarray(b * 4, b * 4 + 4);
       let top = 0;
       for (let p = d.buildingPrism[b]!; p < d.buildingPrism[b + 1]!; p++) {
@@ -103,7 +104,7 @@ describe("Miami's polygon source (F6 #1574, docs/miami/ARCHITECTURE.md section 9
       const want: number[] = [];
       for (let o = 0; o < source.count; o++) {
         const id = d.ids[o]!;
-        if (MIAMI_SITE_BUILDINGS.has(id) || MIAMI_HERO_IDS.has(id) || id === 'dt-r9396621' || id === WALDORF_ID) continue;
+        if (MIAMI_SITE_BUILDINGS.has(id) || MIAMI_HERO_IDS.has(id) || permanent.has(id) || id === WALDORF_ID) continue;
         if (scanDistance(o, x, z) <= r) want.push(o);
       }
       expect(got, `point ${k} radius ${r}`).toEqual(want);

@@ -256,6 +256,7 @@ export class PodiumBuilder {
     // What stands on the podium's roofs (the shafts, and tiers on tiers): pools and plant keep clear of them.
     const ringsOf = (k: number): Pt[][] => (k < count ? (prismRings(d, first + k) as Pt[][]) : []);
     const glass = linear(p.colours.glass, style.glassShade);
+    const poolCourt = entry.id === 'dt-w992535953';
     const col: Cols = { wall: linear(p.colours.wall), trim: linear(p.colours.trim), glass, screen: linear(p.colours.screen), canopy: linear(p.colours.canopy) };
     p.tiers.forEach((t, ti) => {
       const rings = ringsOf(t.prism);
@@ -284,7 +285,20 @@ export class PodiumBuilder {
       const moved = offsetRing(ring, -CORE_IN);
       const inner = moved.every(([x, z]) => pointInRing(ring, x, z)) ? moved : null;
       const coreOf = (face: Face, i: number, y0: number, gate: Gate | null): void => {
-        if (inner) this.core(face, inner[i]!, inner[(i + 1) % inner.length]!, y0, t.y1, col.wall, gate);
+        if (!inner) return;
+        this.core(face, inner[i]!, inner[(i + 1) % inner.length]!, y0, t.y1, col.wall, gate);
+        if (!poolCourt && entry.id !== 'dt-w992535952') return;
+        // Close a sharp re-entrant corner behind the recessed cladding. At an acute
+        // notch the mitre alone can leave a deep slit between the two screens.
+        const prev = faces[(i + faces.length - 1) % faces.length]!;
+        const f = face.f, g = prev.f;
+        if (f.dx * g.nx + f.dz * g.nz <= 0 || Math.hypot(f.ax - inner[i]![0], f.az - inner[i]![1]) <= CORE_IN * 1.5) return;
+        const lo = t.y0 || split;
+        if (lo >= t.y1) return;
+        const a = (y: number) => this.at(prev, g.len, y, -0.1);
+        const b = (y: number) => this.at(face, 0, y, -0.1);
+        const n = Math.hypot(f.nx + g.nx, f.nz + g.nz);
+        this.slots.wall.quad(a(lo), b(lo), b(t.y1), a(t.y1), [(f.nx + g.nx) / n, 0, (f.nz + g.nz) / n], [0, lo, 0.2, t.y1], col.wall, this.panel(0, 0));
       };
       faces.forEach((face, i) => {
         // An edge too short to build a face on still closes the core's line.
@@ -337,7 +351,7 @@ export class PodiumBuilder {
         if (entry.id === 'dt-w204197048' && role === 'L') {
           this.proud('wall', face, 0, face.f.len, 3.86, 5.12, -RECESS, 0.29, col.wall, this.panel(0, 0));
         }
-        if (t.y1 > top + 0.05) this.upper(face, top, t.y1, upper, p.screen, p.levelM, col, role === 'B', seed, !roofed);
+        if (t.y1 > top + 0.05) this.upper(face, top, t.y1, upper, p.screen, p.levelM, col, role === 'B', seed, !roofed, poolCourt);
       });
       // A courtyard's walls (a hole in the tier's outline): plain cladding looking into it.
       for (const hole of rings.slice(1)) {
@@ -359,7 +373,7 @@ export class PodiumBuilder {
           if (this.opts.lounger) this.stamp(this.opts.lounger, x, base + t.y1, z, yaw, 1);
         });
       }
-      if (roofed) this.roof(t, rings, base, col, tierPrisms, ringsOf, count, podiumHash(entry.id + ti));
+      if (roofed) this.roof(t, rings, base, col, tierPrisms, ringsOf, count, podiumHash(entry.id + ti), poolCourt);
     });
     for (const c of p.canopies) {
       const t = p.tiers[c.tier];
@@ -772,7 +786,7 @@ export class PodiumBuilder {
    * A garage is not sixteen identical bands: its first level sits on a deeper transfer band, a long face has solid
    * stair cores standing proud of the screens (where: by the seed), and the louvres' pitch is the building's own.
    */
-  private upper(face: Face, y0: number, y1: number, upper: UpperLook, screen: ScreenLook, levelM: number, col: Cols, blank: boolean, seed: number, banded: boolean): void {
+  private upper(face: Face, y0: number, y1: number, upper: UpperLook, screen: ScreenLook, levelM: number, col: Cols, blank: boolean, seed: number, banded: boolean, poolCourt = false): void {
     const len = face.f.len;
     const h = y1 - y0;
     if (blank || h < 1.2) {
@@ -792,7 +806,7 @@ export class PodiumBuilder {
         const w = 3.4 + ((seed >>> (k * 3 + 2)) % 3) * 0.6;
         const c = ((k + 0.28 + (((seed >>> (k * 5)) % 100) / 100) * 0.44) * len) / cores;
         const u = Math.min(len - w - 1.2, Math.max(1.2, c - w / 2));
-        this.proud('wall', face, u, u + w, y0, y1, 0, 0.22, col.wall, this.panel(w / 2, lh), true, false, false);
+        this.proud('wall', face, u, u + w, y0, y1, 0, 0.22, col.wall, poolCourt ? [WallStyle.Soffit, 0, 1, 0.88] : this.panel(w / 2, lh), true, false, false);
         // A slot window up it, dark.
         this.wallQuad('wall', face, u + w / 2 - 0.3, u + w / 2 + 0.3, y0 + 1.2, y1 - 1.2, 0.225, [0.05, 0.06, 0.07], [WallStyle.Dark, 0, 0, 0]);
       }
@@ -803,7 +817,7 @@ export class PodiumBuilder {
       // material, over a transfer band.
       const band = Math.min(1.1, lh * 0.34);
       this.wallQuad('wall', face, 0, len, y0 + band, y1, 0, col.screen, [screen === 'ribs' ? WallStyle.Ribs : WallStyle.Perforated, screen === 'ribs' ? 0.3 : 2.4, lh, y0]);
-      this.proud('wall', face, -PROUD * 0.7, len + PROUD * 0.7, y0, y0 + band, 0, PROUD, col.wall, this.panel(3.6, 0), false, true, false);
+      this.proud('wall', face, -PROUD * 0.7, len + PROUD * 0.7, y0, y0 + band, 0, PROUD, col.wall, poolCourt ? [WallStyle.Soffit, 0, 1, 2.8] : this.panel(3.6, 0), false, true, false);
       return;
     }
     // Spandrels proud of what is behind them: louvres over a garage's open decks, or ribbon glazing.
@@ -835,13 +849,13 @@ export class PodiumBuilder {
     for (let k = 0; k < cap.tris.length; k += 3) wall.idx.push(v0 + cap.tris[k]!, v0 + cap.tris[k + (normal > 0 ? 1 : 2)]!, v0 + cap.tris[k + (normal > 0 ? 2 : 1)]!);
   }
 
-  private roof(t: TowerTier, rings: readonly Pt[][], base: number, col: Cols, tiers: ReadonlySet<number>, ringsOf: (k: number) => Pt[][], prisms: number, seed: number): void {
+  private roof(t: TowerTier, rings: readonly Pt[][], base: number, col: Cols, tiers: ReadonlySet<number>, ringsOf: (k: number) => Pt[][], prisms: number, seed: number, poolCourt: boolean): void {
     const wall = this.slots.wall;
     const ring = rings[0]!;
     const y = base + t.y1;
     const used = t.roof !== 'plain';
     const deck: RGB = used ? linear('#d8cfbd') : ROOF;
-    const look: V4 = used ? [WallStyle.Deck, 0.6, 0, 0] : [WallStyle.Panel, 0, 0, 0];
+    const look: V4 = poolCourt ? [WallStyle.Soffit, 5.5, 3, 1.65] : used ? [WallStyle.Deck, 0.6, 0, 0] : [WallStyle.Panel, 0, 0, 0];
     this.cap(rings, y, deck, look, 1);
     // The coping (a parapet round a deck people use): proud of the wall, 0.3 m thick; round a courtyard too.
     const h = used ? PARAPET_M : COPING_M;
@@ -859,7 +873,7 @@ export class PodiumBuilder {
         const j = (i + 1) % n;
         const [o0, o1, i0, i1] = [outer[i]!, outer[j]!, inner[i]!, inner[j]!];
         const trim = col.trim;
-        const lk = this.panel(0, 0);
+        const lk: V4 = poolCourt ? [WallStyle.Soffit, 2.7, 0, 5.95] : this.panel(0, 0);
         wall.quad([o0[0], y - 0.05, o0[1]], [o1[0], y - 0.05, o1[1]], [o1[0], y + h, o1[1]], [o0[0], y + h, o0[1]], [side * f.nx, 0, side * f.nz], [U, t.y1, U + f.len, t.y1 + h], trim, lk);
         wall.quad([o0[0], y + h, o0[1]], [o1[0], y + h, o1[1]], [i1[0], y + h, i1[1]], [i0[0], y + h, i0[1]], UP, [U, 0, U + f.len, 0.35], trim, lk);
         wall.quad([i0[0], y, i0[1]], [i1[0], y, i1[1]], [i1[0], y + h, i1[1]], [i0[0], y + h, i0[1]], [-side * f.nx, 0, -side * f.nz], [U, t.y1, U + f.len, t.y1 + h], trim, lk);
@@ -921,8 +935,29 @@ export class PodiumBuilder {
           if (clearAt(x, z) < 5) continue;
           const k = podiumHash(`${seed}:${ix}:${iz}`);
           const [hw, hd] = [2.4 + (k % 3) * 0.5, 2.4 + ((k >>> 3) % 3) * 0.5];
-          raised('wall', lx - hw, lx + hw, lz - hd, lz + hd, 0.45, stone, plain, stone, plain);
+          raised('wall', lx - hw, lx + hw, lz - hd, lz + hd, 0.45, stone, poolCourt ? [WallStyle.Soffit, 0, 1, 5] : plain, stone, plain);
           raised('wall', lx - hw + 0.25, lx + hw - 0.25, lz - hd + 0.25, lz + hd - 0.25, 0.52 + ((k >>> 6) % 3) * 0.25, grass, [WallStyle.Lawn, 0, 0, 0], linear('#3f6a36'), [WallStyle.Lawn, 0, 0, 0]);
+          if (poolCourt) {
+            // Keep the palms and warm uplighting in the same podium batch.
+            // One tapered crown per planter, rooted within its stone border.
+            const trunk = 4.5 + ((k >>> 8) % 5) * 0.76;
+            this.box('wall', [x, z], long, 0.35, 0.35, y + 0.45, trunk, linear('#745036'), [WallStyle.Soffit, 0, 1, 1.84]);
+            this.box('wall', [x, z], long, 1.7, 1.7, y + 1.03, 0.13, stone, [WallStyle.Soffit, 0, 1, 7], [WallStyle.Soffit, 0, 1, 9]);
+            const count = this.opts.coarse ? 7 : 10;
+            for (let j = 0; j < count; j++) {
+              const angle = (j / count) * 2 * Math.PI + k % 7;
+              const dx = Math.cos(angle), dz = Math.sin(angle);
+              const reach = 2.3 + (j % 3) * 0.46;
+              const leaf = (u: number, v: number, h: number): V3 =>
+                [x + dx * u * reach - dz * v, y + trunk + h, z + dz * u * reach + dx * v];
+              const mid = 0.94 + (j % 2) * 0.72;
+              const blade = leaf(0, 0, 0.4), left = leaf(0.51, -0.48, mid), right = leaf(0.51, 0.48, mid);
+              const tip = leaf(1, 0, mid - 1.6);
+              const shade = j % 2 ? linear('#456f30') : linear('#65883e');
+              wall.quad(blade, left, tip, right, UP, [0, 0, 1, 1], shade, plain);
+              wall.quad(blade, left, tip, right, [0, -1, 0], [0, 0, 1, 1], shade, plain);
+            }
+          }
           made++;
         }
       }
@@ -941,7 +976,7 @@ export class PodiumBuilder {
       raised('wall', -a - kerb, -a, -b, b, 0.32, stone, plain, stone, plain);
       raised('wall', a, a + kerb, -b, b, 0.32, stone, plain, stone, plain);
       const [w0, w1, w2, w3] = [place(-a, -b), place(a, -b), place(a, b), place(-a, b)];
-      this.slots.glass.quad([w0[0], y + 0.26, w0[1]], [w1[0], y + 0.26, w1[1]], [w2[0], y + 0.26, w2[1]], [w3[0], y + 0.26, w3[1]], UP, [-a, -b, a, b], linear('#2f9fbe'), [GlassStyle.Water, 0, 0, 0]);
+      this.slots.glass.quad([w0[0], y + 0.26, w0[1]], [w1[0], y + 0.26, w1[1]], [w2[0], y + 0.26, w2[1]], [w3[0], y + 0.26, w3[1]], UP, [-a, -b, a, b], linear('#2f9fbe'), [GlassStyle.Water, 0, 0, poolCourt ? b : 0]);
       // Loungers down both long sides on a timber platform, facing the water, an umbrella between each pair.
       const rowZ = b + kerb + 1.75;
       const rowX = Math.min(a, Math.sqrt(Math.max(0, r * r - (rowZ + 1.1) ** 2)));
@@ -973,6 +1008,26 @@ export class PodiumBuilder {
           this.box('detail', place(0, side * (lawn0 + depth - 0.45)), long, 2 * lawnX, 0.9, y + 0.3, 1.0, linear('#4f7a41'), [WallStyle.Lawn, 0, 0, 0], [WallStyle.Lawn, 0, 0, 0]);
         }
         court = lawn0 + depth;
+      }
+      // Paramoon's attached parking roof carries the pool court. A warm
+      // stone border and six open cabanas share the existing wall batch.
+      if (poolCourt) {
+        const lamp: V4 = [WallStyle.Soffit, 0, 1, 9];
+        for (const side of [-1, 1]) {
+          const z = side * (b + kerb / 2);
+          this.box('wall', place(0, z), long, a * 2, kerb, y + 0.32, 0.16, stone, lamp, lamp);
+          this.box('wall', place(side * (a + kerb / 2), 0), long, kerb, 2 * (b + kerb), y + 0.32, 0.16, stone, lamp, lamp);
+          const back = side * (b + 5.9);
+          for (const pos of [-0.56, 0, 0.56]) {
+            const x = a * pos;
+            if (clearAt(...place(x, back)) < 3.8) continue;
+            for (const dx of [-2.1, 2.1]) {
+              this.box('wall', place(x + dx, back), long, 0.32, 3.6, y + 0.3, 2.87, stone, [WallStyle.Soffit, 0, 1, 3]);
+            }
+            this.box('wall', place(x, back), long, 4.85, 4.1, y + 3.17, 0.4, stone, lamp, [WallStyle.Soffit, 0, 1, 3.4]);
+            this.box('wall', place(x, back + side * 1.52), long, 4, 0.3, y + 0.3, 2.87, stone, [WallStyle.Soffit, 2, 0, 4.4]);
+          }
+        }
       }
       planters(a + kerb, court, this.opts.coarse ? 24 : 40);
       return;

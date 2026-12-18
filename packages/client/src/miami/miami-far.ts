@@ -1,12 +1,13 @@
 import * as THREE from 'three/webgpu';
-import { attribute, cameraFar, cameraPosition, cameraViewMatrix, float, mix, positionGeometry, select, smoothstep, uniform, vec4 } from 'three/tsl';
-import { MASSING_FOOT, MUSES_ID, prismRings } from '@game/shared/miami-blockout-code';
+import { attribute, cameraFar, cameraPosition, cameraViewMatrix, color, float, floor, fract, fwidth, hash, mix, positionGeometry, select, smoothstep, step, uniform, vec3, vec4 } from 'three/tsl';
+import { MASSING_FOOT, MUSES_ID, prismCap, prismRings, ringArea2 } from '@game/shared/miami-blockout-code';
 import { SAIL_ID, sailSurfaces } from '@game/shared/miami-towers';
 import { groundFieldOf, type MiamiGroundField, miamiBaseY, miamiGroundY, squareIndex, triangulate, type Land, type MiamiBlockout } from '@game/shared';
 import { squeezePastFar } from '../far-layers';
 import { AERIAL_FAR, AERIAL_MAX, AERIAL_NEAR, HAZE_DAY_COLOR, HAZE_NIGHT_COLOR } from '../skyline';
 import { clipToBox, drain, stepFor } from './miami-ground';
 import { MASSING_AO, massingTone, ROOF_SHADE, wallShade } from './miami-blockout-view';
+import { PARAMOON } from './paramoon';
 import { musesFrame } from './muses-frame';
 
 /**
@@ -39,6 +40,10 @@ const SAND = new THREE.Color(0xd2c4a2);
 const GROUND_AO = 0.5;
 /** The far ground's lift over Miami's ground (a centimetre, as the near paving). */
 const GROUND_LIFT = 0.01;
+
+// Paramoon's simplified skyline is built before the tower table streams in.
+// The far-view test checks its colour and pitch against the detailed kit.
+const PARAMOON_PITCH = 3.46;
 
 class Part {
   readonly pos: number[] = [];
@@ -99,6 +104,7 @@ export function minAreaRect(ring: readonly (readonly [number, number])[]): [numb
 export class MiamiFar {
   readonly group = new THREE.Group();
   private readonly material: THREE.MeshStandardNodeMaterial;
+  private readonly night = uniform(0);
   private readonly haze = uniform(HAZE_DAY_COLOR.clone());
   private readonly tiles: { mesh: THREE.Mesh; sphere: THREE.Sphere }[] = [];
   private readonly frustum = new THREE.Frustum();
@@ -114,7 +120,11 @@ export class MiamiFar {
     // Lit as the near view is (a standard surface), its sky light cut by each vertex's `ao` as the near ground's
     // textures cut theirs: flat-coloured and unoccluded, the ground and sand went the sky's pale grey at grazing angles.
     const m = new THREE.MeshStandardNodeMaterial({ roughness: 1, metalness: 0, name: 'miami-far' });
-    m.aoNode = attribute<'float'>('ao', 'float');
+    // Negative ao carries a continuous storey coordinate on Paramoon only.
+    // Every vertex of their wall quads uses the same convention. Roofs and ribs keep ordinary AO.
+    const ao = attribute<'float'>('ao', 'float');
+    const ribbon = ao.lessThan(0);
+    m.aoNode = select(ribbon, float(MASSING_AO), ao);
     squeezePastFar(m);
     // The true position (the geometry is in world space): its view depth decides whether the real view draws it.
     const depth = cameraViewMatrix.mul(vec4(positionGeometry, 1)).z.negate();
@@ -123,8 +133,17 @@ export class MiamiFar {
     // other far layers' most over the same span (AERIAL_NEAR to AERIAL_FAR).
     const amount = smoothstep(cameraFar, cameraFar.add(AERIAL_FAR - AERIAL_NEAR), trueDist).mul(AERIAL_MAX);
     const base = attribute<'vec3'>('color', 'vec3');
-    m.colorNode = mix(base, this.haze, amount);
-    m.emissiveNode = this.haze.mul(amount).mul(0.35);
+    // Fade subpixel spandrels into the average facade colour. Units light up in
+    // stable groups with the normal day/night uniform, without a lamp or tower draw.
+    const row = ao.negate();
+    const width = fwidth(row).clamp(0.03, 1);
+    const pane = smoothstep(float(0.18).sub(width), float(0.18).add(width), fract(row));
+    const band = mix(base.mul(0.65).add(0.24), base, pane);
+    const unit = floor(positionGeometry.x.add(positionGeometry.z).mul(0.17));
+    const warm = step(0.64, hash(floor(row).mul(997).add(unit).add(8192)));
+    const lamp = color(0xffdaa4).mul(warm).mul(pane).mul(this.night).mul(0.42);
+    m.colorNode = mix(select(ribbon, band, base), this.haze, amount);
+    m.emissiveNode = this.haze.mul(amount).mul(0.35).add(select(ribbon, lamp, vec3(0)));
     m.opacityNode = select(depth.lessThan(cameraFar), float(0), float(1));
     m.alphaTest = 0.5;
     this.material = m;
@@ -195,7 +214,8 @@ export class MiamiFar {
       let tallest = 0;
       for (let p = d.buildingPrism[b]!; p < d.buildingPrism[b + 1]!; p++) tallest = Math.max(tallest, d.prismTop[p]!);
       const muses = d.ids[b] === MUSES_ID;
-      const tone = muses ? new THREE.Color('#2f475a') : massingTone(d.ids[b]!, tallest);
+      const paramoon = d.ids[b] === PARAMOON;
+      const tone = paramoon ? new THREE.Color('#a2c2ce') : muses ? new THREE.Color('#2f475a') : massingTone(d.ids[b]!, tallest);
       roof.copy(tone).multiplyScalar(ROOF_SHADE);
       // On its base (ground.ts miamiBaseY), as the near massing stands.
       const base = miamiBaseY(d, b, field);
@@ -230,6 +250,31 @@ export class MiamiFar {
         // The inset circular roof is wholly inside the shaft. Its squeezed box can otherwise show through the glass.
         if (muses && above > 0 && ring.length !== 4) continue;
         const framed = muses && above > 0 && ring.length === 4;
+        if (paramoon) {
+          const part = at(...ring[0]!);
+          const sign = ringArea2(ring) > 0 ? 1 : -1;
+          // The stepped wings and penthouse each start on the roof below.
+          // Keep their windows, excluding the podium and sub-storey roof caps.
+          const windows = above > 0 && top - bottom >= PARAMOON_PITCH;
+          const low = windows ? -1 - above / PARAMOON_PITCH : MASSING_AO;
+          const high = windows ? -1 - d.prismTop[p]! / PARAMOON_PITCH : MASSING_AO;
+          for (let i = 0; i < ring.length; i++) {
+            const [x, z] = ring[i]!, [u, v] = ring[(i + 1) % ring.length]!;
+            const scale = sign / (Math.hypot(u - x, v - z) || 1);
+            const n = [(v - z) * scale, 0, (x - u) * scale] as const;
+            const j = part.vertices;
+            part.vertex(x, bottom, z, n, foot, low);
+            part.vertex(u, bottom, v, n, foot, low);
+            part.vertex(u, top, v, n, head, high);
+            part.vertex(x, top, z, n, head, high);
+            if (sign > 0) part.idx.push(j, j + 2, j + 1, j, j + 3, j + 2);
+            else part.idx.push(j, j + 1, j + 2, j, j + 2, j + 3);
+          }
+          const first = part.vertices;
+          for (const [x, z] of ring) part.vertex(x, top, z, up, roof, MASSING_AO);
+          for (const index of prismCap([ring]).tris) part.idx.push(first + index);
+          continue;
+        }
         const rect = framed ? ring : minAreaRect(ring);
         if (rect.length < 4) continue;
         const [r0, r1, r2] = [rect[0]!, rect[1]!, rect[2]!];
@@ -331,6 +376,7 @@ export class MiamiFar {
   }
 
   setNight(night: number): void {
+    this.night.value = night;
     this.haze.value.copy(HAZE_DAY_COLOR).lerp(HAZE_NIGHT_COLOR, night);
   }
 

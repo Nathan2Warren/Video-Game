@@ -6,6 +6,7 @@ import { decodeBlockout, prismRings } from '@game/shared/miami-blockout-code';
 import { MIAMI_BLOCKOUT_DATA } from '@game/shared/miami-blockout';
 import { edgeFrames, shaftProvenance, SHAFT_MULLION_M, SHAFT_PROV_FIELDS, SHAFT_SLAB_MIN_M, TOWER_TYPE_IDS, type ShaftSkin, type TowerEntry, type TowerShaft, type TowerUseName } from '@game/shared/miami-towers';
 import { activityFor, packUse, TOWER_TYPES, TowerUse, type TowerPiece } from '../skyline-towers';
+import { PodiumBuilder } from './podium-kit';
 import { DetailKind, fitPitch, packColour, RAIL_M, SHAFT_USE, ShaftBuilder, ShaftDetailBuilder, shaftPrisms, ShaftStyle, slabLevels, type ShaftDetailStats, type ShaftPrism, type ShaftSkinPart } from './shaft-kit';
 
 /** The towers as they ship: the tower tables' source (tests may read it; game code reads the built tables by id). */
@@ -13,6 +14,24 @@ const MIAMI_TOWERS = (JSON.parse(readFileSync(resolve(import.meta.dirname, '../.
 const LANDMARKS = (JSON.parse(readFileSync(resolve(import.meta.dirname, '../../../../assets/miami/landmarks.json'), 'utf8')) as { items: { key: string; buildingId?: string | null; nightNotes?: string | null }[] }).items;
 const d = decodeBlockout(MIAMI_BLOCKOUT_DATA);
 const index = new Map(d.ids.map((id, b) => [id, b]));
+
+it('keeps Paramoon, its pool deck and near balconies within the Low tower budget', () => {
+  const entry = MIAMI_TOWERS.find((e) => e.key === 'paramount-worldcenter')!;
+  const b = index.get(entry.id)!;
+  const podium = new PodiumBuilder({ coarse: true }).add(d, b, entry, 1.35);
+  const stats = new ShaftBuilder().add(d, b, entry, 1.35);
+  const close = new ShaftDetailBuilder({ coarse: true });
+  const detail = close.add(d, b, entry, 1.35);
+  expect(stats.triangles).toBeLessThan(850);
+  const trim = close.finish()!;
+  expect(trim.uv.some((v, i) => i % 4 === 0 && v === -DetailKind.Fin)).toBe(true);
+  expect(trim.position.every(Number.isFinite)).toBe(true);
+  const wings = MIAMI_TOWERS.filter((other) => other.of === entry.id);
+  const surfaces = [podium, ...wings.map((w) => new PodiumBuilder({ coarse: true }).add(d, index.get(w.id)!, w, 1.35))];
+  const triangles = stats.triangles + detail.triangles +
+    surfaces.reduce((n, p) => n + Object.values(p.triangles).reduce((a, b) => a + b), 0);
+  expect(triangles).toBeLessThan(25_000);
+});
 
 it('wraps only One Thousand Muses in solid ribs from its measured podium to the roof on all four sides', () => {
   const framed = MIAMI_TOWERS.filter((e) => e.shafts?.some((s) => s.exoskeleton));
@@ -523,6 +542,7 @@ describe("the tower kit's shaft skins (MI8, #1385)", () => {
         for (const w of s.walls) {
           if (w.face === 'S') expect(w.style, e.id).toBe(ShaftStyle.Solid);
           else if (w.face === 'W') expect(w.style, e.id).toBe(ShaftStyle.Punched);
+          else if (e.id === 'dt-w992535952' && w.face === 'P' && w.from <= d.prismTop[d.buildingPrism[index.get(e.id)!]! + 6]!) expect(w.style).toBe(ShaftStyle.Curtain);
           else expect(w.style, e.id).toBe(styleOf[e.shafts![i]!.skin]);
         }
       });

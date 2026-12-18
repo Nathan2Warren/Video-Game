@@ -586,6 +586,13 @@ describe('Miami tables (#1551)', () => {
       const first = d.buildingPrism[k]!;
       const soffit = d.prismBottom[first]!;
       let end = id === COURTHOUSE_ID ? 3 : hall ? n - arshtParts(id).length : n;
+      if (id === 'dt-w992535952') {
+        // The three original part IDs continue to own the roof returns.
+        // Their full lower outlines are preserved on the new terraces.
+        expect(n).toBe(7);
+        end = 4;
+        expect([1, 2, 3].map((k) => table.partAt(id, k))).toEqual(['pt-w1105391698', 'pt-w1105391699', 'pt-w1105391700']);
+      }
       if (soffit > 0) {
         while (end > 1 && d.prismBottom[first + end - 1] === 0 && d.prismTop[first + end - 1] === soffit) end--;
         expect(n - end, id).toBe(['dt-w583609776', 'bk-w813418718'].includes(id) ? 3 : 2);
@@ -603,7 +610,8 @@ describe('Miami tables (#1551)', () => {
         expect(src.buildingId).toBe(id);
         expect(table.prismKit(id, p)).toEqual(table.get(part!));
         // The prism's outline is the part's (blockout rings are world metres, quantised; parts packet-local).
-        const ring = prismRings(d, d.buildingPrism[k]! + p)[0]!;
+        const full = id === 'dt-w992535952' && p < 3 ? (p === 1 ? 4 : 6) : p;
+        const ring = prismRings(d, d.buildingPrism[k]! + full)[0]!;
         const [px, pz] = centroid(src.outline.map(([x, z]) => [x + MIAMI_ORIGIN.x, z + MIAMI_ORIGIN.z] as const));
         const [rx, rz] = centroid(ring);
         expect(Math.hypot(px! - rx!, pz! - rz!), `${id} prism ${p} is ${part}`).toBeLessThan(1.5);

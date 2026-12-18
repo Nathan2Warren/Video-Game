@@ -158,7 +158,15 @@ export function towerPrisms(d: MiamiBlockout, b: number, item: { roofM: number; 
     if (out.length >= n) throw new Error(`${d.ids[b]}: more parts than the blockout has prisms (re-run blockout.py)`);
     out.push(at(out.length, p, fixOf(i), p.roofSource ?? 'unknown'));
     const got = out[out.length - 1]!;
-    if (Math.abs(got.bottom - lo) > 0.11) throw new Error(`${d.ids[b]} ${p.id}: starts at ${got.bottom} m in the blockout, ${lo} m in the data (re-run blockout.py)`);
+    // Paramoon's original returns start on the sky deck, then on one another.
+    const support = d.ids[b] === 'dt-w992535952' ? [6, 1, 2][got.k - 1] : undefined;
+    const start = support === undefined ? lo : d.prismTop[first + support]!;
+    if (Math.abs(got.bottom - start) > 0.11) throw new Error(`${d.ids[b]} ${p.id}: starts at ${got.bottom} m in the blockout, expected ${start} m (re-run blockout.py)`);
+  }
+  // #1456. The roof controls are followed by the two residential wings and the sky deck.
+  if (d.ids[b] === 'dt-w992535952') {
+    if (n !== 7 || out.length !== 4) throw new Error('Rebuild the Paramoon terraces with blockout.py');
+    for (const k of [4, 5, 6]) out.push(at(k, undefined, undefined, 'estimated'));
   }
   // At a covered street the complete outline starts at the soffit.
   // Each ground-floor support after the measured parts is its own shop
@@ -994,6 +1002,9 @@ function resolveShafts(inp: ShaftInputs): TowerShaft[] {
       const longest = Math.max(...frames.map((f) => f.len));
       return frames
         .map((f): ShaftFace => {
+          // The thin returns above Paramoon's galleries continue the glazing.
+          // Only its two shoulder plates carry the main balcony runs.
+          if (inp.id === 'dt-w992535952') return p.k === 4 || p.k === 5 ? 'F' : 'P';
           if (plant) return 'S';
           const [mx, mz] = [f.ax + (f.dx * f.len) / 2, f.az + (f.dz * f.len) / 2];
           const reach = Math.max(1.2, depthM + 0.6);

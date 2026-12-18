@@ -115,6 +115,7 @@ DECO_NAMES = {
     "Hard Rock Cafe": "Rock Hard Cafe",
     "News Cafe": "Views Cafe",
     "One Thousand Museum": "One Thousand Muses",
+    "Paramount Miami Worldcenter": "Paramoon Worldcentre",
     "Southeast Financial Center": "Southeast Fiscal Center",
     "The Elser Hotel & Residences": "The Elsewhere Hotel & Residences",
     "Waldorf Astoria Hotel and Residences Miami": "Waldolph Astorium Hotel & Residences",

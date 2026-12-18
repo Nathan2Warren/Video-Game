@@ -573,6 +573,21 @@ describe("real Miami's tower podiums (MI8, #1422)", () => {
     expect(bands).toBeGreaterThan(40);
   });
 
+  it('locates the submerged lights on the long sides of the Paramoon court only', () => {
+    const lit = new Set<string>();
+    for (const e of MIAMI_TOWERS) {
+      if (!e.podium.tiers.some((t) => t.roof === 'pool')) continue;
+      const glass = built(e.id, { coarse: true }).parts.get('glass');
+      if (!glass) continue;
+      for (let i = 0; i < glass.look.length; i += 4) {
+        if (glass.look[i] !== GlassStyle.Water || !glass.look[i + 3]) continue;
+        lit.add(e.id);
+        expect(glass.look[i + 3]).toBeCloseTo(Math.abs(glass.uv[i / 2 + 1]!), 3);
+      }
+    }
+    expect([...lit]).toEqual(['dt-w992535953']);
+  });
+
   it('lays nothing flat within 12 cm over a deck: pool surrounds, water, timber and lawns are raised slabs, not sheets fighting the deck', () => {
     let pools = 0;
     for (const e of MIAMI_TOWERS) {

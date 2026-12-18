@@ -7,6 +7,7 @@ import { linear, podiumStyle } from './podium-kit';
 import { metOneShaft, portHotelShaft } from './biscayne-frontage';
 import { sailLoft } from './sail-loft';
 import { musesFrame } from './muses-frame';
+import { CityGlass, PARAMOON, paramoonShaft, type GlassCode } from './paramoon';
 import { biscayneFacades } from './biscayne-facades';
 import { shadeVizcayneSlabs, VIZCAYNE_BAY_GLASS, VIZCAYNE_ID, vizcayneShaft } from './vizcayne-facade';
 
@@ -75,6 +76,10 @@ export interface ShaftPrism {
   depths?: number[];
   /** Optional balcony partitions, indexed by the vertex where each partition starts. */
   dividers?: boolean[];
+  /** Unrecessed outline for the terrace fascia above the sliding doors. */
+  terraceRim?: Pt[];
+  /** Mirror curtain coating by edge of the outer ring, applied on P faces. */
+  coatings?: GlassCode[];
   /** Smooth outline normals for a silvered ribbon, ordered like the foot and top rings. */
   silvered?: { foot: number[][]; head: number[][] };
   /** Solid trim has its own finish on the sides, underside and cap. */
@@ -111,6 +116,7 @@ export function shaftPrisms(d: MiamiBlockout, b: number, shaft: TowerShaft): Sha
     if (!(top > from + 1e-3)) return;
     out.push({ rings: prismRings(d, first + k) as Pt[][], from, top, raised: bottom > 0 && from <= bottom + 0.05, faces });
   });
+  if (d.ids[b] === PARAMOON) return paramoonShaft(out, shaft);
   if (d.ids[b] === VIZCAYNE_ID) return vizcayneShaft(out, shaft);
   if (d.ids[b] === 'dt-w436126818') return metOneShaft(out, shaft);
   if (d.ids[b] === 'dt-w204197048') return portHotelShaft(out, shaft);
@@ -222,7 +228,10 @@ function* walls(pr: ShaftPrism): Generator<{ ring: number; i: number; a: Pt; b: 
   }
 }
 
-function packedActivity(h: number, name: TowerUseName): number {
+function packedActivity(h: number, name: TowerUseName, seedId: string): number {
+  // Paramoon's evening reference shows a busy residential tower. Use one
+  // occupancy on both the wall and the rail, with the usual per-flat lights.
+  if (seedId === `${PARAMOON}:0` && name === 'residential') return packUse(TowerUse.Residential, 0.48);
   const use = SHAFT_USE[name];
   return packUse(use, activityFor(use, (h & 0xffff) / 0x10000, ((h >>> 16) & 0xffff) / 0x10000));
 }
@@ -266,7 +275,7 @@ export class ShaftBuilder {
         const programme = entry.night !== 'windows' && !!entry.night?.schedule;
         stats.shafts.push(this.crowned(prisms, s, base, `${entry.of ?? entry.id}:${si}`, profile, programme));
         if (s.exoskeleton === 'muses') this.muses(prisms, s, base, entry.podium.colours.wall);
-        biscayneFacades({ d, b, entry, shaft: s, prisms, base, mesh: this.a, solid: ShaftStyle.Solid, packColour });
+        biscayneFacades({ d, b, entry, shaft: s, prisms, base, mesh: this.a, solid: ShaftStyle.Solid, litTrim: ShaftStyle.LitTrim, curtain: ShaftStyle.Curtain, packColour });
         const wave = entry.crown?.wave;
         if (wave) this.waveTrim(prisms, s, base, wave.facing, wave.colour);
       });
@@ -352,7 +361,7 @@ export class ShaftBuilder {
   /** One shaft's skin on its prisms. `seedId` seeds what no record says: tonight's lights, each pane's shade. */
   shaft(prisms: readonly ShaftPrism[], s: TowerShaft, base: number, seedId: string, programme = false): ShaftStats['shafts'][number] {
     const h = podiumHash(`shaft:${seedId}`);
-    const night = packedActivity(h, s.use);
+    const night = packedActivity(h, s.use, seedId);
     // The glass: the podium's own shade of it (podium-kit.ts podiumStyle), so base and shaft are one building.
     const towerId = seedId.replace(/:\d+$/, '');
     const panes = linear(s.colours.glass, podiumStyle(towerId).glassShade);
@@ -370,18 +379,20 @@ export class ShaftBuilder {
       const trim = pr.finish ? packColour(pr.finish) : frame;
       for (const w of walls(pr)) {
         // What this face paints: the shaft's skin, a slab's end wall (punched), or a solid wall.
-        const style = w.face === 'S' ? ShaftStyle.Solid : w.face === 'W' ? ShaftStyle.Punched : SKIN_STYLE[s.skin];
+        const mirror = w.face === 'P' ? pr.coatings?.[w.i] : undefined;
+        const cobalt = mirror === CityGlass.Cobalt;
+        const style = mirror ? ShaftStyle.Curtain : w.face === 'S' ? ShaftStyle.Solid : w.face === 'W' ? ShaftStyle.Punched : SKIN_STYLE[s.skin];
         const deep = w.face === 'F';
-        const glass = deep || w.face === 'P' ? bayGlass : panes;
+        const glass = pr.terraceRim && deep ? linear('#315064') : cobalt ? linear('#0863ae') : deep || w.face === 'P' ? bayGlass : panes;
         const mullion = fitPitch(w.len, style === ShaftStyle.Solid ? PANEL_M : w.face === 'W' ? END_WALL.bayM : s.mullionM);
-        const band = w.face === 'W' ? END_WALL.sillM : s.bandM;
+        const band = mirror === CityGlass.Silver ? 0.23 : mirror ? 0.155 : w.face === 'W' ? END_WALL.sillM : s.bandM;
         const depth = style === ShaftStyle.Punched ? (w.face === 'W' ? END_WALL.depthM : s.depthM) : deep ? s.depthM : 0;
         const fin = style === ShaftStyle.Fins && deep ? fitPitch(w.len, s.finM) : 0;
         // The sign of the glass rail code opts this face into the coating. Keep seven attributes.
-        const silver = pr.silvered && style === ShaftStyle.Ribbon && deep && s.rail === 'glass' ? pr.silvered : undefined;
+        const silver = mirror || (!pr.terraceRim && style === ShaftStyle.Ribbon && deep && s.rail === 'glass') ? pr.silvered : undefined;
         // Waldorf's flat glazing uses the same daytime coating with its own planar normals.
         const waldorfGlass = towerId === WALDORF_ID && style === ShaftStyle.Curtain;
-        const aux = silver || waldorfGlass ? -RAIL_CODE.glass : style === ShaftStyle.Ribbon ? (deep ? RAIL_CODE[s.rail] : 0) : fin;
+        const aux = mirror ?? (silver || waldorfGlass ? -RAIL_CODE.glass : style === ShaftStyle.Ribbon ? (deep ? RAIL_CODE[s.rail] : 0) : fin);
         const seed = faceSeed(h, pi, w.ring, w.i);
         const l = [style, mullion, s.floorM, s.fromM];
         // Solid walls have no recess. Use that channel for screen louvres and the aviation lamp.
@@ -389,7 +400,8 @@ export class ShaftBuilder {
         const left = deep && pr.depths ? [band, pr.depths[w.i]!, aux, l2[3]!] : l2;
         const right = deep && pr.depths ? [band, pr.depths[(w.i + 1) % pr.depths.length]!, aux, l2[3]!] : l2;
         // Beyond the real balconies, keep the same cool shade in their recesses.
-        const l3 = [pr.beacon ? pulse : programme && style !== ShaftStyle.Solid ? -1 - seed : seed, night, vizcayne && deep ? spandrel : trim, spandrel];
+        const l3 = mirror ? [seed, night, packColour('#8baabc'), packColour(cobalt ? '#1e5680' : '#516d84')]
+          : [pr.beacon ? pulse : programme && style !== ShaftStyle.Solid ? -1 - seed : seed, night, vizcayne && deep ? spandrel : trim, spandrel];
         // Slope the normal with a swept lip or spire. Existing silvered skins supply their own normals.
         const tilt = pr.finish && pr.topRing ? ((w.a[0] - w.ta[0]) * w.nx + (w.a[1] - w.ta[1]) * w.nz) / (pr.top - pr.from) : 0;
         const len = Math.hypot(1, tilt);
@@ -405,7 +417,7 @@ export class ShaftBuilder {
         const out = (w.b[1] - w.a[1]) * w.nx - (w.b[0] - w.a[0]) * w.nz > 0;
         if (out) this.a.idx.push(v0, v0 + 2, v0 + 1, v0, v0 + 3, v0 + 2);
         else this.a.idx.push(v0, v0 + 1, v0 + 2, v0, v0 + 2, v0 + 3);
-        walled.push({ style, face: w.face, len: w.len, mullionM: mullion, finM: fin, depthM: depth, from: pr.from, top: pr.top });
+        walled.push({ style, face: w.face, len: w.len, mullionM: mullion, finM: fin, depthM: pr.terraceRim && deep ? left[1]! : depth, from: pr.from, top: pr.top });
       }
       // The roof, and the underside of a raised prism: plain, in world metres.
       const topRings = [pr.topRing ?? pr.rings[0]!, ...pr.rings.slice(1)];
@@ -513,6 +525,17 @@ export class ShaftDetailBuilder {
         if (p) crownPrisms(p, s.roofM, profile);
       }
       this.shaft(prisms, s, base, stats, `${entry.of ?? entry.id}:${si}`);
+      if (entry.id === PARAMOON) {
+        // Folded fins, soffits and gallery rails have the same lifetime as the balcony slabs.
+        biscayneFacades({
+          d, b, entry, shaft: s, prisms, base, solid: ShaftStyle.Solid, litTrim: ShaftStyle.LitTrim, curtain: ShaftStyle.Curtain, packColour,
+          detail: (points, normal, colour, light) => {
+            const channel = (shift: number) => 0.94 * (((colour >> shift) & 127) / 127) ** 2.2;
+            const paint = light ?? [channel(14), channel(7), channel(0)];
+            this.quad(points.map(([x, y, z]) => [x, base + y, z]), normal, [...paint, 0], light ? -DetailKind.Fin : DetailKind.Fin, 0, 0);
+          },
+        });
+      }
       if (entry.id === VIZCAYNE_ID) {
         shadeVizcayneSlabs(this.paint, this.uv, start, DetailKind.Slab, linear(s.colours.spandrel));
       }
@@ -529,7 +552,7 @@ export class ShaftDetailBuilder {
     const frame = linear(s.colours.frame);
     const D = s.depthM;
     const h = podiumHash(`shaft:${seedId}`);
-    const activity = packedActivity(h, s.use);
+    const activity = packedActivity(h, s.use, seedId);
     for (let pi = 0; pi < prisms.length; pi++) {
       const pr = prisms[pi]!;
       if (pr.finish) continue;
@@ -564,8 +587,11 @@ export class ShaftDetailBuilder {
       // Balconies: a slab at every floor line along each F face, mitred into the next where that is one too.
       const T = s.bandM;
       const paint = [...frame, T];
+      // A signed red channel distinguishes the clear, post-supported
+      // terrace guards from the standard frosted glass in the same batch.
+      const railPaint = pr.terraceRim ? [-frame[0], frame[1], frame[2], T] : paint;
       // Match the signed rail code used by the painted balcony beyond detail range.
-      const kind = s.rail === 'solid' ? DetailKind.SolidFront : pr.silvered ? -DetailKind.GlassFront : DetailKind.GlassFront;
+      const kind = s.rail === 'solid' ? DetailKind.SolidFront : pr.silvered && !pr.terraceRim ? -DetailKind.GlassFront : DetailKind.GlassFront;
       const levels = pr.levels ?? slabLevels(s, pr.from, pr.top);
       if (!levels.length) continue;
       /** Where the slab's outer edge stands at vertex i of the ring, for the face leaving it (`next`) or reaching it. */
@@ -604,7 +630,7 @@ export class ShaftDetailBuilder {
           const y = base + level;
           // The slab (its soffit's level: seen from below and from above) and its front: the edge, then the rail.
           this.quad([[w.a[0], y - T, w.a[1]], [w.b[0], y - T, w.b[1]], [ob[0], y - T, ob[1]], [oa[0], y - T, oa[1]]], [0, 1, 0], paint, DetailKind.Slab, 0, 0);
-          this.quad([[oa[0], y - T, oa[1]], [ob[0], y - T, ob[1]], [ob[0], y + RAIL_M, ob[1]], [oa[0], y + RAIL_M, oa[1]]], nrm, paint, kind, 0, T + RAIL_M);
+          this.quad([[oa[0], y - T, oa[1]], [ob[0], y - T, ob[1]], [ob[0], y + RAIL_M, ob[1]], [oa[0], y + RAIL_M, oa[1]]], nrm, railPaint, kind, 0, T + RAIL_M);
           const floor = Math.round((level - s.fromM) / s.floorM);
           // Above the three plain kinds, pack the face seed, floor and slab cm.
           // Keep the sign for coated glass. Unrepresentable dimensions stay plain.
@@ -622,18 +648,18 @@ export class ShaftDetailBuilder {
           if (!this.opts.coarse) {
             // A run's open ends: the slab's edge and the rail's return.
             if (!isF(w.i - 1)) {
-              this.quad([[w.a[0], y - T, w.a[1]], [oa[0], y - T, oa[1]], [oa[0], y + RAIL_M, oa[1]], [w.a[0], y + RAIL_M, w.a[1]]], [-(w.b[0] - w.a[0]) / w.len, 0, -(w.b[1] - w.a[1]) / w.len], paint, kind, 0, T + RAIL_M);
+              this.quad([[w.a[0], y - T, w.a[1]], [oa[0], y - T, oa[1]], [oa[0], y + RAIL_M, oa[1]], [w.a[0], y + RAIL_M, w.a[1]]], [-(w.b[0] - w.a[0]) / w.len, 0, -(w.b[1] - w.a[1]) / w.len], railPaint, kind, 0, T + RAIL_M);
               this.projectGlass(code, activity, layout, -length, alongA, alongA, 0, depthA);
             }
             if (!isF(w.i + 1)) {
-              this.quad([[w.b[0], y - T, w.b[1]], [ob[0], y - T, ob[1]], [ob[0], y + RAIL_M, ob[1]], [w.b[0], y + RAIL_M, w.b[1]]], [(w.b[0] - w.a[0]) / w.len, 0, (w.b[1] - w.a[1]) / w.len], paint, kind, 0, T + RAIL_M);
+              this.quad([[w.b[0], y - T, w.b[1]], [ob[0], y - T, ob[1]], [ob[0], y + RAIL_M, ob[1]], [w.b[0], y + RAIL_M, w.b[1]]], [(w.b[0] - w.a[0]) / w.len, 0, (w.b[1] - w.a[1]) / w.len], railPaint, kind, 0, T + RAIL_M);
               this.projectGlass(code, activity, layout, -length, alongB, alongB, 0, depthB);
             }
           }
           stats.slabs++;
         }
       }
-      stats.slabDepthM = D;
+      stats.slabDepthM = Math.max(stats.slabDepthM, pr.terraceRim && pr.depths ? Math.max(...pr.depths) : D);
       stats.slabEdgeM = T;
     }
   }

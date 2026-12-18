@@ -59,6 +59,42 @@ describe('Biscayne Boulevard at Museum Park (#1456)', () => {
     expect(boulevard.some(({ points }) => points.some((p, i) => i > 0 && segDistance(x, z, ...points[i - 1]!, ...p) <= 45))).toBe(true);
   });
 
+  it('keeps Paramoon’s measured roof, residential terraces, address and attached deck together', () => {
+    const roads = readPlaced<{ items: { name?: string; points: Pt[] }[] }>('streets.json').items;
+    const key = 'paramount-worldcenter', name = 'Paramoon Worldcentre', street = 'Northeast 1st Avenue';
+    const d = data.blockout;
+    const row = data.landmarks.find((l) => l.key === key)!;
+    const building = data.buildings.find((b) => b.id === row.buildingId)!;
+    const owners = entries.filter((e) => e.id === building.id);
+    expect(owners, key).toHaveLength(1);
+    const entry = owners[0]!, shaft = entry.shafts![0]!;
+    expect(entry.key).toBe(key);
+    expect(row).toMatchObject({ gameName: name, gameNamePending: null });
+    expect(data.landmarks.filter((l) => l.gameName === name)).toHaveLength(1);
+    expect(pointInRing(building.outline, ...row.site!), key).toBe(true);
+    expect(roads.some(({ name, points }) => name === street && points.some((p, i) => i > 0 &&
+      building.outline.some((v) => segDistance(...v, ...points[i - 1]!, ...p) <= 45))), key).toBe(true);
+    const b = d.ids.indexOf(entry.id), first = d.buildingPrism[b]!, end = d.buildingPrism[b + 1]!;
+    const prisms = [...entry.podium.tiers.flatMap((t) => [t.prism, ...(t.also ?? [])]),
+      ...entry.shafts!.flatMap((s) => s.prisms.map(([k]) => k))];
+    expect(prisms.sort((a, b) => a - b), key).toEqual(Array.from({ length: end - first }, (_, k) => k));
+    expect(Math.abs(shaft.roofM - 207.94), key).toBeLessThanOrEqual(0.5);
+    expect(Math.max(...d.prismTop.slice(first, end)), key).toBeLessThanOrEqual(213.06);
+    expect(Math.abs(shaft.roofM / shaft.floorM - row.facade!.floors!), key).toBeLessThanOrEqual(1);
+    expect(entry.night).toBe('windows');
+    expect(entry.crown?.profile).toBeUndefined();
+    const wings = entries.filter((t) => t.of === entry.id);
+    expect(wings.map((t) => t.id)).toEqual(['dt-w992535953']);
+    expect(wings[0]!.podium.tiers[0]).toMatchObject({ y1: 35.8, kind: 'parking' });
+    expect([...d.prismTop.slice(first, end)].map((n) => Math.round(n * 10) / 10)).toEqual([27.9, 205, 207.1, 207.9, 169.9, 187.2, 190.6]);
+    expect([...d.prismBottom.slice(first, end)].map((n) => Math.round(n * 10) / 10)).toEqual([0, 190.6, 205, 207.1, 27.9, 169.9, 169.9]);
+    expect(entry.podium.canopies.map((c) => c.text)).toEqual(['851']);
+    expect(entry.podium.tiers[0]!.faces.match(/L/g)).toHaveLength(1);
+    expect(shaft.faces.slice(3, 5)).toEqual([expect.stringMatching(/^F+$/), expect.stringMatching(/^F+$/)]);
+    expect(shaft.faces.slice(0, 3).every((row) => /^P+$/.test(row))).toBe(true);
+    expect(shaftProvenance(shaft, 'roofM')).toBe('measured');
+  });
+
   it('keeps both Marina heights, wider turquoise bays, projecting grid and thin dark-slab balconies distinct', () => {
     const tower = (key: string) => entries.find((e) => e.key === key)!;
     const marina = tower('marina-blue'), marquis = tower('marquis');

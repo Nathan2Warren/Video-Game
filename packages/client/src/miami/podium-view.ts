@@ -143,7 +143,10 @@ export function podiumWallMaterial(base: THREE.Material | null, night: THREE.Uni
 
   // A soffit's downlights: a disc every look.y metres, bright at night (look.w: how strong).
   const sp = max(look.y, 0.5);
-  const disc = float(1).sub(smoothstep(0.05, 0.085, length(fract(t.div(sp)).sub(0.5)).mul(sp))).mul(float(1).sub(is(look.z, 1)));
+  const d = length(fract(t.div(sp)).sub(0.5)).mul(sp);
+  const disc = float(1).sub(smoothstep(0.05, 0.085, d)).mul(float(1).sub(is(look.z, 1)));
+  // The pool court's recessed lights throw a warm halo across the paving.
+  const wash = is(look.z, 3).mul(float(1).sub(smoothstep(0, 2.6, d)).pow(3));
   // A timber soffit (look.z 2): boards 14 cm wide along the face, each its own tone, a shadow line between them and
   // butt joints every 3.6 m staggered board to board; faded to the mean where a board is finer than a pixel.
   const bw = 0.14;
@@ -179,7 +182,7 @@ export function podiumWallMaterial(base: THREE.Material | null, night: THREE.Uni
   // on what faces down or sideways (as the heroes' stucco: the sky's image light alone turns shaded cream walls blue).
   const lit = isSoffit.mul(look.w).mul(night);
   const bounce = paint.mul(tone).mul(color(0xffe2bd)).mul(float(1).sub(night)).mul(0.08).mul(float(1).sub(is(style, WallStyle.Dark)));
-  m.emissiveNode = color(0xffe6c0).mul(disc.mul(2.6).add(0.22)).mul(lit).add(bounce);
+  m.emissiveNode = color(0xffe6c0).mul(disc.mul(2.6).add(0.22).add(wash)).mul(lit).add(bounce);
   return m;
 }
 
@@ -228,7 +231,13 @@ export function podiumGlassMaterial(night: THREE.UniformNode<'float', number>): 
   const shopLamp = mix(color(0xffc27e), color(0xe6ecff), hash(bay.add(6.9)).pow(0.8));
   const shopWall = hash(bay.add(8.3)).mul(0.45).add(0.55);
   const glow = lobby.mul(lobbyLamp).mul(lobbyRoom.mul(float(1).sub(desk))).mul(lit.mul(0.5)).add(shop.mul(shopLamp).mul(shopRoom).mul(shopWall).mul(lit.mul(0.5))).add(office.mul(bulb).mul(officeRoom).mul(0.7));
-  const pool = color(0x35c2e2).mul(water);
+  // Lit basins carry their half width in look.w. The gradient follows
+  // the underwater lamps on the two long sides in local deck metres.
+  const depth = max(look.w.sub(abs(t.y)), 0);
+  const fixture = abs(fract(t.x.div(5)).sub(0.5)).mul(5);
+  const glowAtEdge = float(1).sub(smoothstep(0, 4.2, length(vec2(fixture, depth))));
+  const basin = mix(vec3(0.006, 0.15, 1.06), vec3(0.12, 1.8, 3.1), glowAtEdge);
+  const pool = mix(color(0x35c2e2), basin, step(0.01, look.w).mul(night)).mul(water);
 
   // What street-level glass mirrors: the sky up high, and below a skyline (stepped, a block every 11 m, each its own
   // height) the darker fronts across the street. Each pane a shade its own. Upper glazing mirrors only sky.

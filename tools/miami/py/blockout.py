@@ -409,6 +409,46 @@ def passages(items):
     return cuts
 
 
+def paramoon_terraces(out, named):
+    """#1456. Split three overlapping roof returns at the upper terraces.
+
+    The large polygons contain the crest. Keep all three P90 elevations on
+    the high portion and split off the stepped ends visible in the photos.
+    As on the kit, 52 residential levels run from the deck to the main roof.
+    """
+    if len(out) != 4 or [named.get(f"pt-w110539{n}") for n in (1698, 1699, 1700)] != [1, 2, 3]:
+        raise ValueError("Recheck Paramoon's three surveyed roof plates")
+    deck, wide, oval, core = out
+    if [round(p[1], 1) for p in out] != [27.9, 205, 207.1, 207.9]:
+        raise ValueError("Recheck Paramoon's roof controls")
+    body, crown = valid(wide[2][0]), valid(oval[2][0])
+    w, n, e, _ = body.bounds
+
+    def north(poly, stop):
+        part = poly.intersection(shapely.box(w - 1, n - 1, e + 1, stop))
+        if part.geom_type != "Polygon" or part.interiors:
+            raise ValueError("Recheck Paramoon's north wing")
+        return [list(part.exterior.coords)]
+
+    # The oval encloses the high core. Step collision under its sloping screen.
+    z = (crown.bounds[1] + crown.bounds[3]) / 2
+
+    def y(floor):
+        return round(round(deck[1], 1) + floor * (core[1] - round(deck[1], 1)) / 52, 1)
+
+    return [
+        deck,
+        # Stack only the exposed part of each return on the roof below.
+        # Extending all three to the podium duplicates the occupied floors.
+        (y(47), wide[1], north(crown, z + 11)),
+        (wide[1], oval[1], north(crown, z + 7)),
+        (oval[1], core[1], core[2]),
+        (wide[0], y(41), wide[2]),
+        (y(41), y(46), north(body, z)),
+        (y(41), y(47), oval[2]),
+    ]
+
+
 def passage_prisms(out, cut, building):
     _, top, rings = out[0]
     # Keep the full height of existing podium storefronts (tower records).
@@ -623,6 +663,8 @@ def main(check: bool = False) -> int:
                 continue
             out[k] = (lo, window, rs)
             roofed += 1
+        if b["id"] == "dt-w992535952":
+            out = paramoon_terraces(out, named)
         if b["id"] in kasaya:
             out = kasaya_override(out, kasaya[b["id"]])
         if b["id"] == courthouse["id"]:

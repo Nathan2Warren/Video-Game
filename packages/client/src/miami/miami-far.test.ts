@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three/webgpu';
-import { decodeBlockout } from '@game/shared/miami-blockout-code';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import type { TowerEntry } from '@game/shared/miami-towers';
+import { decodeBlockout, prismRings } from '@game/shared/miami-blockout-code';
 import { MIAMI_LANDS, miamiToWorld } from '@game/shared';
 import { MIAMI_BLOCKOUT_DATA } from '@game/shared/miami-blockout';
 import { MiamiFar, minAreaRect } from './miami-far';
@@ -34,6 +37,38 @@ describe("real Miami past the far plane (miami-far.ts)", () => {
     }
     far.dispose();
     expect(far.group.parent).toBeNull();
+  });
+
+  it('keeps Paramoon’s glass colour and floor pitch past the far plane', () => {
+    const far = new MiamiFar(d, [], null);
+    far.buildAll();
+    const { towers } = JSON.parse(readFileSync(resolve(import.meta.dirname, '../../../../assets/miami/tower-table.json'), 'utf8')) as { towers: TowerEntry[] };
+    const id = 'dt-w992535952';
+    const shaft = towers.find((t) => t.id === id)!.shafts![0]!;
+    const first = d.buildingPrism[d.ids.indexOf(id)]!;
+    // Penthouse, full lower outline and both stepped wings. The podium
+    // and the two shallow caps above the penthouse have no window rows.
+    const residential = [1, 4, 5, 6];
+    const corners = Array.from({ length: 7 }, (_, k) => {
+      const p = first + k, [x, z] = prismRings(d, p)[0]![0]!;
+      return { x: Math.fround(x), z: Math.fround(z), top: d.prismTop[p]! };
+    });
+    const found = new Set<number>();
+    for (const mesh of far.group.children as THREE.Mesh[]) {
+      const ao = mesh.geometry.getAttribute('ao');
+      const pos = mesh.geometry.getAttribute('position');
+      const col = mesh.geometry.getAttribute('color');
+      for (let i = 0; i < ao.count; i++) {
+        if (ao.getX(i) >= 0) continue;
+        const k = corners.findIndex(({ x, z, top }) => pos.getX(i) === x && pos.getZ(i) === z && pos.getY(i) === top);
+        if (k < 0) continue;
+        expect(new THREE.Color(col.getX(i), col.getY(i), col.getZ(i)).getHexString()).toBe(shaft.colours.glass.slice(1));
+        expect(Math.abs(pos.getY(i) / (-ao.getX(i) - 1) - shaft.floorM)).toBeLessThan(0.01);
+        found.add(k);
+      }
+    }
+    expect(found).toEqual(new Set(residential));
+    far.dispose();
   });
 
   it('shows only the squares ahead of the camera that reach past its far plane', () => {

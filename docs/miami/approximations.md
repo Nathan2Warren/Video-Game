@@ -93,7 +93,7 @@ Appearance is a game choice and never the 2026 status; both are in `assets/miami
 | Brickell City Centre Rise | pending (MI8) | completed | existing | lidar-roof-sample point, inside the footprint |
 | Brickell City Centre EAST Miami | pending (MI8) | completed | existing | lidar-roof-sample point, inside the footprint |
 | Brickell City Centre Reach | pending (MI8) | completed | existing | lidar-roof-sample point, inside the footprint |
-| Paramount Miami Worldcenter | pending (MI10) | completed | existing | cvu-point point, inside the footprint |
+| Paramount Miami Worldcenter | Paramoon Worldcentre | completed | existing | cvu-point point, inside the footprint |
 | Okan Tower | pending (MI9) | under_construction | construction | **unresolved** |
 | Aston Martin Residences | pending (MI10) | completed | existing | cvu-point point, inside the footprint |
 | One Thousand Museum | One Thousand Muses | completed | existing | cvu-point point, inside the footprint |
@@ -985,6 +985,20 @@ Every building whose height is not measured or published.
 | sb-w612306510 | south-beach |  | 3.0 | estimate | no LiDAR roof, no OSM tag; area < 40 m²: shed or kiosk, 3 m |
 
 ## Phase notes
+
+### Paramoon Worldcentre · #1456
+
+Heights are metres above local terrain. The site and footprint are unchanged. The footprint and shaft have separate NOAA 2021 LiDAR returns. The architectural cap sets the highest point of the glass. Colour, glazing, rail depth, entrance, canopy and deck details are estimates.
+
+| Game name | Footprint P90 | Shaft roof | Architectural cap | Storeys | Silhouette and assumptions |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Paramoon Worldcentre | 203.82 | 207.94 | 213.06 | 60 | `dt-w992535952` keeps the 204.99, 207.13 and 207.94 m steps. The three 27.88–28.12 m low parts resolve to a single deck at 27.9 m under the 0.3 m blockout rule. The attached 35.8 m parking deck on `dt-w992535953` shares the tower finish and blast protection. Estimated 1.70 m balcony projection beyond the survey line, 0.34 m white edges, a blue glass spine between silver wings and a west-facing residential entrance. |
+
+**Paramoon terraces.** The [east elevation](https://www.condoblackbook.com/downtown-miami/paramount-miami-worldcenter), [upper galleries](https://www.miamicondoinvestments.com/property/851-ne-1st-ave-ph-5201-miami-fl-33132-a11057130) and [roof construction photo](https://www.architecturaldigest.com/story/luxury-miami-building-skyport-flying-cars) show two different balcony setbacks under a curved screen. The 2021 roof returns cover overlapping regions. Applying the highest returns to entire wings filled the setbacks. The full lower outline, north wing and oval now end at estimated levels 41, 46 and 47 of the 52 levels above the 27.9 m deck (169.9, 187.2 and 190.6 m). Each high part starts at the roof below it, so the upper three returns no longer overlap through the body. The sloping glass and red markers stay in the shaft mesh. The folded fins, terrace rails and light strips share the nearby balcony mesh. The original three IDs keep their roof elevations, with the first two high outlines clipped to the oval at 11 and 7 m south of its centre. The highest occupied return remains 207.94 m. The glass rim rises to the published 213.06 m and has no separate collision. The fin follows a smooth curve in plan and rises into the last steel jamb, leaving the rounded silver section visible between the tips. Both the temporary massing and detailed screen use this rising profile. The exact slope, gallery width, deck layout and terrace heights are visual estimates.
+
+[Published apartment features](https://www.miamicondoinvestments.com/paramount-miami-worldcenter-condos) list outdoor living rooms 11 or 14 ft deep. The model uses the 11 ft module (3.3528 m) for the main balcony stacks. Keeping the estimated 1.70 m projection puts the sliding doors 1.6528 m inside the outline. The unit-by-unit mix and jamb positions are unknown. This is facade detail only. The survey, collision prisms and roof heights are unchanged.
+
+The [evening view](https://www.socotec.us/blog/florida-strong-how-socotec-supports-the-region-through-hurricane-season-and-beyond) informed the dim crown, lit flats, terrace rails and pool court. The two red markers at the tips are fixed and their positions are estimated. The silver and blue curtains reflect a procedural skyline, clouds and street lights. The reflected ray from each pane meets two rings of facades (106 and 312 m from the landmark site) and a street grid below. These are visual estimates for parallax. Day and night share the same simulated buildings. The shader does not capture live scenery. Balcony guards project the recessed doors and their room lighting onto opaque glass. The court lights, blue underwater lamps and reflected light on the stair cores use emissive surfaces in the existing podium batches. No photo is shipped, and the fixed glass and terrace details do not drive an animated lighting program.
 
 ### MI12 road graph (#1450)
 

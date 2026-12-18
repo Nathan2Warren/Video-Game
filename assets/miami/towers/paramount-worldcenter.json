@@ -1,0 +1,78 @@
+{
+ "key": "paramount-worldcenter",
+ "buildingId": "dt-w992535952",
+ "frame": "packet-local",
+ "podium": {
+  "kind": "residential",
+  "screen": "ribs",
+  "groundM": 6.8,
+  "levelM": 3.5,
+  "colours": {
+   "wall": "#f0eeea",
+   "trim": "#f0eeea",
+   "glass": "#a2c2ce",
+   "screen": "#6e99ac",
+   "canopy": "#f0eeea"
+  },
+  "tiers": [
+   {
+    "part": "base",
+    "kind": "residential",
+    "upper": "glazed",
+    "roof": "pool"
+   }
+  ],
+  "faces": [
+   { "facing": 178, "ground": "G" },
+   {
+    "facing": 270,
+    "ground": "L",
+    "upper": "glazed"
+   }
+  ],
+  "features": [
+   {
+    "type": "canopy",
+    "facing": 270,
+    "w": 15,
+    "y": 5.6,
+    "out": 3.25,
+    "thick": 0.35,
+    "shape": "sweep",
+    "columns": 2,
+    "text": "851"
+   }
+  ]
+ },
+ "shaft": {
+  "type": { "value": "stadium-condo", "provenance": "estimated" },
+  "use": { "value": "residential", "provenance": "published" },
+  "floors": { "value": 60, "provenance": "published" },
+  "roofM": { "value": 207.94, "provenance": "measured" },
+  "skin": {
+   "pattern": { "value": "ribbon", "provenance": "estimated" },
+   "mullionM": { "value": 1.55, "provenance": "estimated" },
+   "bandM": { "value": 0.34, "provenance": "estimated" },
+   "depthM": { "value": 1.7, "provenance": "estimated" },
+   "rail": { "value": "glass", "provenance": "estimated" }
+  },
+  "colours": {
+   "value": {
+    "frame": "#f0eeea",
+    "spandrel": "#6e99ac"
+   },
+   "provenance": "estimated"
+  },
+  "glassTint": { "value": "#a2c2ce", "provenance": "estimated" }
+ },
+ "provenance": {
+  "heights": "NOAA 2021 pt-w1105391698/99 and pt-w1105391700 measure 204.99, 207.13 and 207.94 m. Do not raise the body to the 213.06 m architectural cap.",
+  "look": "Glazed residential base and pool roof over the measured low parts. The silver wings step down on either side of a curved blue glass crest. Estimated setbacks, terrace extents, balcony stacks and mullions. See approximations.md for the roof assumptions."
+ },
+ "refs": {
+  "street": "https://commons.wikimedia.org/wiki/File:Paramount_Miami_Worldcenter_Dec_2021.jpg",
+  "elevation": "https://www.condoblackbook.com/downtown-miami/paramount-miami-worldcenter",
+  "galleries": "https://www.miamicondoinvestments.com/property/851-ne-1st-ave-ph-5201-miami-fl-33132-a11057130",
+  "evening": "https://www.socotec.us/blog/florida-strong-how-socotec-supports-the-region-through-hurricane-season-and-beyond"
+ }
+}

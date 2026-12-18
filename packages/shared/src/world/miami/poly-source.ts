@@ -8,6 +8,12 @@ import { MIAMI_SITE_BUILDINGS } from './blockout-sites-data';
 import { SAIL_ID } from './sail-profile-data';
 import { sailSpans } from './sail-shell';
 
+// The tower kit owns their skins. Keep these landmarks in solid queries and out of blast damage.
+const PERMANENT_TOWERS = new Set([
+  MUSES_ID,
+  'dt-w992535952', 'dt-w992535953', // Paramoon and its attached parking deck
+]);
+
 /**
  * Real Miami's buildings as `Destruction` reads them (docs/miami/ARCHITECTURE.md §9, F6): which exist, where, how tall,
  * which may be destroyed, which a blast reaches, and each one cut into chunks on demand. Nothing here is per room: a
@@ -25,7 +31,7 @@ export interface PolySource {
   /**
    * 1 when a building may be destroyed: the blockout's `destructible` (every building but the heroes), less the ways the
    * blockout doesn't build (a lifeguard stand's, #1447: its station draws it and holds its colliders, so there is no
-   * prism here to cut) and the permanent One Thousand Muses structure.
+   * prism here to cut) and permanent tower landmarks.
    */
   readonly destructible: Uint8Array;
   /** Each building's box in plan over all its prisms, world metres: x0, z0, x1, z1 (four a building). */
@@ -121,8 +127,7 @@ function makeSource(d: SourceData, field: MiamiGroundField | null): PolySource {
     top[b] = h;
     // A way the blockout doesn't build is in no tile: a blast never finds it and a topple never lands on its prism.
     if (MIAMI_SITE_BUILDINGS.has(d.ids[b]!) || MIAMI_HERO_IDS.has(d.ids[b]!)) continue;
-    // One Thousand Muses still blocks movement and participates in solid-building queries.
-    destructible[b] = d.ids[b] === MUSES_ID ? 0 : d.destructible[b]!;
+    destructible[b] = PERMANENT_TOWERS.has(d.ids[b]!) ? 0 : d.destructible[b]!;
     const lo = tileAt(x0, z0);
     const hi = tileAt(x1, z1);
     for (let tx = lo.tx; tx <= hi.tx; tx++) {

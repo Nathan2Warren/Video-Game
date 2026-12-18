@@ -45,6 +45,7 @@ export const MIAMI_PLACE_ROWS: readonly MiamiPlaceRow[] = [
   ["four-seasons","landmark","","","Miami: a tower on Southeast 14th Terrace ","tower",[-5965.3,1798.2],[-6045.1,1720.4],[-5965.3,1798.2]],
   ["panorama","landmark","","","Miami: a tower on Southeast 11th Street ","tower",[-5852.2,1323.7],[-5770.6,1375.9],[-5852.2,1323.7]],
   ["brickell-city-centre","landmark","","","Miami: a tower on Southeast 7th Street ","towers and mall",[-6110.7,847.8],[-6138.8,963.1],[-6152.8,865.1]],
+  ["paramoon-worldcentre","landmark","landmark","Paramoon Worldcentre","Miami: Paramoon Worldcentre, 851 NE 1st Avenue","tower",[-6013.7,-823.2],[-6043.4,-895.7],[-6013.7,-823.2]],
   ["one-thousand-muses","landmark","landmark","One Thousand Muses","Miami: One Thousand Muses, 1000 Biscayne Boulevard","tower",[-5845,-1022.5],[-5792.8,-1018],[-5845,-1022.5]],
   ["freedom-tower","public","landmark","Freedom Tower","Miami: Freedom Tower, 600 Biscayne Boulevard","public building",[-5798.8,-586.9],[-5773.6,-620.2],[-5798.8,-586.9]],
   ["icon-brickell","landmark","","","Miami: a tower on Brickell ","tower",[-5677.8,659],[-5649.5,601.2],[-5677.8,659]],

@@ -17,6 +17,7 @@ import { pammGardenCards } from './pamm-gardens';
 import type { QualityTier } from '../quality';
 import { MUSEUM_PARK_BUILDING } from '@game/shared/miami-museum-park';
 import { curvedRows, inRing, roundRing, SAND_FRINGE, sandFringe, type RibbonRow } from './smooth-outline';
+import { crestProfile, PARAMOON } from './paramoon';
 import { oceanDriveEdges, SOUTH_BEACH_STREETS } from './south-beach-sidewalks';
 import { meetsSouthRamp, paveOutsideRamp } from './baywalk-paving';
 
@@ -585,12 +586,18 @@ export class MiamiBlockoutView {
         // underside (it sits on the kit's roof there).
         const taken = this.takeover?.prism(b, p - d.buildingPrism[b]!);
         if (taken === null) continue;
+        // Before the landmark kit loads, close the oval with one sloping
+        // cap. The detailed kit adds the three white roof returns.
+        // Each of the two shoulder slabs rests on a closed lower roof.
+        const zone = id === PARAMOON ? p - d.buildingPrism[b]! : -1;
+        if (zone >= 1 && zone <= 3) continue;
         const from = taken !== undefined && taken > d.prismBottom[p]! && taken < d.prismTop[p]! ? taken : undefined;
         const raised = from === undefined && d.prismBottom[p]! > 0;
         const above = from ?? (raised ? d.prismBottom[p]! : MASSING_FOOT);
         const bottom = base + above;
         const top = base + d.prismTop[p]!;
         const rings = prismRings(d, p);
+        const crest = zone === 6 ? crestProfile(rings[0]!).height : undefined;
         // Each ring's walls, facing out (the outline counter-clockwise, holes clockwise, as prismCap winds them).
         const foot = colour.copy(tone).multiplyScalar(wallShade(above)).toArray();
         const head = colour.copy(tone).multiplyScalar(wallShade(d.prismTop[p]!)).toArray();
@@ -606,7 +613,7 @@ export class MiamiBlockoutView {
             if (len < 1e-3) continue;
             const [nx, nz] = [(sign * (z1 - z0)) / len, (sign * -(x1 - x0)) / len];
             const v0 = a.vertices;
-            a.pos.push(x0, bottom, z0, x1, bottom, z1, x1, top, z1, x0, top, z0);
+            a.pos.push(x0, bottom, z0, x1, bottom, z1, x1, crest ? base + crest(z1) : top, z1, x0, crest ? base + crest(z0) : top, z0);
             for (let q = 0; q < 4; q++) a.nrm.push(nx, 0, nz);
             a.col.push(...foot, ...foot, ...head, ...head);
             // Front face towards the normal: (v0, v2, v1) faces (dz, 0, -dx).
@@ -619,10 +626,10 @@ export class MiamiBlockoutView {
         if (d.prismBottom[p] === 0 && d.prismTop[p] === d.prismBottom[d.buildingPrism[b]!]) continue;
         const cap = prismCap(rings);
         colour.copy(tone).multiplyScalar(ROOF_SHADE);
-        for (const [y, up] of raised ? ([[top, 1], [bottom, -1]] as const) : ([[top, 1]] as const)) {
+        for (const [y, up] of raised && zone < 4 ? ([[top, 1], [bottom, -1]] as const) : ([[top, 1]] as const)) {
           const v0 = a.vertices;
           for (const [x, z] of cap.ring) {
-            a.pos.push(x, y, z);
+            a.pos.push(x, crest ? base + crest(z) : y, z);
             a.nrm.push(0, up, 0);
             a.col.push(colour.r, colour.g, colour.b);
           }

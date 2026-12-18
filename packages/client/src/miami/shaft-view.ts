@@ -4,6 +4,7 @@ import type { MiamiBlockout } from '@game/shared';
 import { SHAFT_PARAPET_M, type TowerEntry } from '@game/shared/miami-towers';
 import { DetailKind, RAIL_M, ShaftBuilder, ShaftDetailBuilder, shaftHasDetail, ShaftStyle, FIN_THICK_M, type ShaftDetailPart, type ShaftSkinPart, type ShaftStats } from './shaft-kit';
 import { CrownLight } from './crown-light';
+import { CityGlass } from './paramoon';
 import { silveredGlass } from './silvered-glass';
 
 /**
@@ -497,13 +498,21 @@ export function shaftSkinMaterial(night: THREE.UniformNode<'float', number>, det
   const fan = length(vec2(along, abs(height).add(bandM))).div(max(0.01, bandM.negate()));
   const grille = isRoof.mul(step(bandM, -0.01)).mul(step(fan, 0.89)).mul(smoothstep(0.12, 0.22, fan));
   const finish = mix(wallColour.mul(float(1).sub(grille.mul(0.78))).mul(float(1).sub(slats.mul(0.55))), padPaint, pad.mul(step(distPad, 0.98)));
-  m.colorNode = finish.mul(silver.transmission).add(trim);
+  // The narrow metal sill shows through the mirrored wings. Reuse the
+  // filtered floor band so this seam disappears with the storey at range.
+  const sill = is(look2.z, CityGlass.Silver).mul(spandrel).mul(storeys);
+  const edge = frameCol.mul(1.25);
+  m.colorNode = mix(finish.mul(silver.transmission), edge, sill).add(trim);
   // (At night a mirror-smooth pane would throw the moon back as a hard white spot: the glass is given a little haze.)
   m.roughnessNode = mix(float(0.82), mix(paneRoll.mul(0.08).add(0.05), float(0.1), float(1).sub(shown(px, mull))).add(night.mul(0.3)), glassy);
   m.metalnessNode = glassy.mul(0.5).add(silver.coat.mul(0.2));
   m.aoNode = float(SKY_SEEN);
   // Night: the rooms. By day a faint ghost of them, so a pane is never one flat mirror.
-  m.emissiveNode = glow.mul(mix(window, openingLight, smoothstep(0, 0.12, night))).mul(night.add(day.mul(0.02))).add(silver.reflection).add(trim.mul(night).mul(1.6))
+  const transmission = look2.z.lessThan(CityGlass.Gallery + 0.5).select(float(0.83),
+    look2.z.lessThan(CityGlass.Cobalt + 0.5).select(float(0.12), look2.z.lessThan(CityGlass.Silver + 0.5).select(float(0.44), float(1))));
+  const reflected = mix(silver.reflection, vec3(0.32, 0.29, 0.26).mul(night), sill);
+  m.emissiveNode = glow.mul(transmission).mul(mix(window, openingLight, smoothstep(0, 0.12, night)))
+    .mul(night.add(day.mul(0.02))).add(reflected).add(trim.mul(night).mul(1.6))
     .add(rows.add(beacon).add(color(0x43ff9c).mul(lights).mul(4)).mul(night));
   return m;
 }
@@ -541,11 +550,11 @@ export function shaftDetailMaterial(night: F = float(0)): THREE.MeshStandardNode
   const rail = sat(up.sub(thickness).div(w).add(0.5)).mul(front);
   const cap = sat(up.sub(thickness.add(RAIL_M - CAP_M)).div(w).add(0.5)).mul(front);
   const glass = rail.mul(is(kind, DetailKind.GlassFront)).mul(float(1).sub(cap));
-  const railGlass = mix(vec3(0.2, 0.27, 0.27), paint.rgb.mul(0.4), 0.3);
+  const enamel = abs(paint.rgb);
+  const railGlass = mix(vec3(0.2, 0.27, 0.27), enamel.mul(0.4), 0.3);
   // A slab from below is its soffit: in the shade of itself, whatever the tier's shadows do.
   const soffit = select(frontFacing, float(1), mix(float(1), float(0.6), is(kind, DetailKind.Slab)));
-  const silver = silveredGlass(t.x, glass, night, hash(floor(positionWorld.y.sub(up))));
-  m.colorNode = mix(mix(paint.rgb, paint.rgb.mul(0.93), rail), railGlass, glass).mul(soffit).mul(silver.transmission);
+  const silver = silveredGlass(max(t.x, -1), glass, night, hash(floor(positionWorld.y.sub(up))));
   // Opaque depth still hides the wall. Only the glass between the fascia and
   // cap reproduces its attenuated room emission, with no transparent draw.
   const layout = vec3(max(pitch.mul(0.001), 0.3), max(paint.a.sub(pitch.mul(4096)).mul(0.002), 1),
@@ -563,6 +572,18 @@ export function shaftDetailMaterial(night: F = float(0)): THREE.MeshStandardNode
   const vt = dot(view, vec3(outward.z, 0, outward.x.negate()));
   const along = t.z.add(depth.mul(vt.div(vn)));
   const fy = up.sub(thickness).add(depth.mul(view.y.div(vn)));
+  // Behind a clear terrace guard the sliding doors are offset by the
+  // actual recess. Trace the dark frames and the pale deck onto the glass
+  // instead of compositing a second transparent surface over the tower.
+  const clearGuard = paint.r.lessThan(0);
+  const pixel = max(fwidth(along), 1e-4);
+  const post = band(wrap(t.z, mull), 0, 0.055, max(fwidth(t.z), 1e-4));
+  const stile = band(wrap(along, mull), 0, 0.065, pixel);
+  const deck = float(1).sub(smoothstep(-0.2, 0.2, fy));
+  const reflected = mix(vec3(0.046, 0.1, 0.14), vec3(0.2, 0.33, 0.39), float(1).sub(sat(facing)));
+  const clear = mix(reflected.mul(float(1).sub(stile.mul(0.7))), enamel.mul(0.48), deck);
+  const guard = select(clearGuard, mix(clear, enamel.mul(0.77), post), railGlass);
+  m.colorNode = mix(mix(enamel, enamel.mul(0.93), rail), guard, glass).mul(soffit).mul(silver.transmission);
   const transmitted = Fn(() => {
     const light = vec3(0).toVar();
     const px = max(fwidth(along), 1e-4).toVar();
@@ -579,7 +600,11 @@ export function shaftDetailMaterial(night: F = float(0)): THREE.MeshStandardNode
     });
     return light;
   })();
-  m.emissiveNode = silver.reflection.add(transmitted);
+  const trim = float(1).sub(rail).add(cap.mul(0.62)).add(post.mul(glass).mul(0.3));
+  const spill = vec3(0.17, 0.139, 0.11).mul(trim).mul(night);
+  // The signed fin code carries the crown's light strip in the existing paint channels.
+  const litFin = is(t.x, -DetailKind.Fin);
+  m.emissiveNode = silver.reflection.add(transmitted).add(select(clearGuard, spill, vec3(0))).add(enamel.mul(litFin).mul(night).mul(1.6));
   m.roughnessNode = mix(float(0.8), float(0.12), glass);
   m.metalnessNode = glass.mul(0.45).add(is(kind, DetailKind.Fin).mul(0.15));
   m.aoNode = float(SKY_SEEN);

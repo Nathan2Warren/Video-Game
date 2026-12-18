@@ -215,6 +215,15 @@ describe("Miami's blockout data (MI3) against its sources", () => {
             expect(tops.some((t) => Math.abs(roof - t) <= 0.051), part.id).toBe(true);
           }
         }
+        if (id === 'dt-w992535952') {
+          // The three surveyed levels remain in order. The extra solids end
+          // at the stepped shoulders and sky deck, counted from the base.
+          expect(tops).toHaveLength(6);
+          [41, 46, 47].forEach((floor, i) => {
+            expect(tops[i + 3]).toBeCloseTo(27.9 + floor * (207.94 - 27.9) / 52, 1);
+          });
+          tops.splice(3);
+        }
         // Bespoke solids follow the original Knight high part, each at its own measured or designed level.
         if (id === KNIGHT) {
           const additions = arshtParts(id).map((p) => p.top);
