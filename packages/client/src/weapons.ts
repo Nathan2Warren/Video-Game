@@ -1757,7 +1757,8 @@ export class Weapons {
     const tuck = THREE.MathUtils.damp(v.crawlReload ?? 0, reloading ? 1 : 0, 14, step);
     v.crawlReload = tuck;
     const angle = pitch * (1 - tuck) + 0.3 * tuck + 0.14 * kick;
-    v.root.rotation.set(angle, 0.38 * tuck, 0.1 + 0.6 * tuck, 'YXZ');
+    const cant = 0.1;
+    v.root.rotation.set(angle, 0.38 * tuck, cant + 0.6 * tuck, 'YXZ');
 
     // Measure reach on this character. The elbow bends out as the pistol comes in for a magazine change.
     const elbow = avatar.worldToLocal(arm.fore.getWorldPosition(tmp.e));
@@ -1765,8 +1766,10 @@ export class Weapons {
     const reach = (shoulder.distanceTo(elbow) + elbow.distanceTo(wrist)) * (0.92 - 0.3 * tuck - 0.06 * kick);
     const grip = tmp.t.set(...hold.right).applyQuaternion(v.root.quaternion);
     const tip = tmp.v0.set(...hold.muzzle).applyQuaternion(v.root.quaternion);
+    // At level aim the muzzle should sit at the survivor's aim height, including the sideways tilt of the grip.
+    const lift = (hold.muzzle[1] - hold.right[1]) * Math.cos(cant) + (hold.muzzle[0] - hold.right[0]) * Math.sin(cant);
     // With steep downward aim the wrist must rise to leave room for the barrel beyond it.
-    const y = Math.max(0.14, 0.05 + grip.y - tip.y, height - 0.08 + Math.sin(angle) * reach * 0.66);
+    const y = Math.max(0.14, 0.05 + grip.y - tip.y, height - lift + Math.sin(angle) * reach * 0.66);
     const dy = THREE.MathUtils.clamp(y - shoulder.y, -reach * 0.72, reach * 0.72);
     v.root.position.copy(shoulder);
     v.root.position.y += dy;
