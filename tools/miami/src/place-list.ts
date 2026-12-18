@@ -79,7 +79,7 @@ const IDS: Record<string, string> = {
 };
 
 /** Landmarks with their name still pending that a spec or ticket links to anyway: the spot works before the name. */
-const PENDING_LINKED = new Set(['panorama-tower', 'brickell-city-centre', 'icon-brickell-north-tower']);
+const PENDING_LINKED = new Set(['panorama-tower', 'brickell-city-centre']);
 /** Statuses never built open (closed, demolished): no place. */
 const GONE = /^(closed|demolished)/;
 

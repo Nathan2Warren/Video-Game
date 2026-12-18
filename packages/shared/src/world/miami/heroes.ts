@@ -35,6 +35,11 @@ export const MIAMI_HERO_IDS: ReadonlySet<string> = new Set([
   'sb-w380875536',
   'dt-w398246359',
   'bk-w933174532',
+  'bk-w296968438',
+  'bk-w296968436',
+  'bk-w296968437',
+  'bk-w300220078',
+  'bk-w436125027',
 ]);
 
 export const isMiamiHero = (id: string): boolean => MIAMI_HERO_IDS.has(id);

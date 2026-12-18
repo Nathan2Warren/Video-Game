@@ -12,6 +12,7 @@ import { sailSpans } from './sail-shell';
 const PERMANENT_TOWERS = new Set([
   MUSES_ID,
   'dt-w300232867', 'dt-w300232868', 'dt-w300232869', // Prism Tower and both garage wings
+  'bk-w300220079', // Idol Brickell's shared parking and pool deck (#1285)
   'dt-w992535952', 'dt-w992535953', // Paramoon and its attached parking deck
 ]);
 
