@@ -90,4 +90,5 @@ export const MIAMI_FACADE_HEROES: readonly MiamiHero[] = [
   { key: 'icon-brickell-viceroy', buildingId: 'bk-w296968437' },
   { key: 'icon-brickell-annex', buildingId: 'bk-w300220078' },
   { key: 'icon-brickell-pavilion', buildingId: 'bk-w436125027' },
+  { key: 'panorama-tower', buildingId: 'bk-w676817045', place: 'panorama' },
 ];

@@ -7,5 +7,6 @@ export function load() {
     import('./record-icon-brickell-pavilion').then((m) => m.hero),
     import('./record-icon-brickell-south-tower').then((m) => m.hero),
     import('./record-icon-brickell-viceroy').then((m) => m.hero),
+    import('./record-panorama-tower').then((m) => m.hero),
   ]);
 }

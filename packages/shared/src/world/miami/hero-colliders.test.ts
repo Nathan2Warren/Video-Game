@@ -221,7 +221,11 @@ describe('walking into the hero hotels from Ocean Drive (issue #1573)', () => {
       const walls = (r.site ?? []).flatMap((it) => (it.type === 'wall' ? [it.points] : []));
       // A proud bay stands the wall's face this far out of the drawn ring.
       const proud = Math.max(0, ...(r.faces ?? []).flatMap((f) => (f.bays ?? []).map((b) => b.out ?? 0)));
-      if (!porch && walls.length) {
+      if (h.key === 'panorama-tower') {
+        // The mixed-use lobby meets the sidewalk at grade, with no hotel porch.
+        expect(porch).toBeUndefined();
+        expect(gap).toBeCloseTo(0.3, 1);
+      } else if (!porch && walls.length) {
         // A front behind its own forecourt or deck (the Brooklyner's pool deck, Casa Casualina's garden wall, the
         // Carlysle's terrace): the walker is stopped by the low wall, or walks in at a gap and up to the building.
         const wallGap = Math.min(...walls.flatMap((pts) => pts.slice(1).map((b, i) => ringDistance([pts[i]!, b], me().x, me().z))));

@@ -11,6 +11,7 @@ import { sailLoft } from './sail-loft';
 import { PRISM_ID, prismCoping, prismGlass } from './prism-tower';
 import { musesFrame } from './muses-frame';
 import { CityGlass, PARAMOON, paramoonShaft, type GlassCode } from './paramoon';
+import { PANORAMA_SHAFT, panoramaPlant, panoramaScreens, panoramaTrim } from './panorama-tower';
 import { biscayneFacades } from './biscayne-facades';
 import { shadeVizcayneSlabs, VIZCAYNE_BAY_GLASS, VIZCAYNE_ID, vizcayneShaft } from './vizcayne-facade';
 
@@ -238,6 +239,9 @@ function packedActivity(h: number, name: TowerUseName, seedId: string): number {
   // Paramoon's evening reference shows a busy residential tower. Use one
   // occupancy on both the wall and the rail, with the usual per-flat lights.
   if (seedId === `${PARAMOON}:0` && name === 'residential') return packUse(TowerUse.Residential, 0.48);
+  // Panorama's 22:00 reference has scattered lit units throughout the elevation.
+  // Keep the per-window seeds and the same occupancy on wall and glass rail.
+  if (seedId === PANORAMA_SHAFT && name === 'residential') return packUse(TowerUse.Residential, 1 / 3);
   const use = SHAFT_USE[name];
   return packUse(use, activityFor(use, (h & 0xffff) / 0x10000, ((h >>> 16) & 0xffff) / 0x10000));
 }
@@ -257,7 +261,8 @@ export class ShaftBuilder {
     if (profile) {
       const p = prisms.find((p) => Math.abs(p.top - s.roofM) < 0.051 && !p.finish);
       if (!p) throw new Error('No roof for crown');
-      prisms.push(...crownPrisms(p, s.roofM, profile));
+      if (seedId === PANORAMA_SHAFT && profile.kind === 'flat') prisms.push(panoramaPlant(p, s.roofM).well);
+      else prisms.push(...crownPrisms(p, s.roofM, profile));
     }
     return this.shaft(prisms, s, base, seedId, programme);
   }
@@ -299,6 +304,16 @@ export class ShaftBuilder {
         const profile = highestShaft(entry) === s ? entry.crown?.profile : undefined;
         const programme = entry.night !== 'windows' && !!entry.night?.schedule;
         stats.shafts.push(this.crowned(prisms, s, base, `${entry.of ?? entry.id}:${si}`, profile, programme));
+        if (entry.key === 'panorama-tower') {
+          panoramaScreens(prisms[0]!, s, base, (points, normal, bottom, top) => {
+            const v = this.a.vertices;
+            points.forEach(([x, y, z], i) => {
+              this.a.vertex(x, y, z, normal, x + z, y - base, i < 2 ? bottom : top,
+                [ShaftStyle.LitTrim, PANEL_M, s.floorM, s.fromM], [0, 0, 0, s.roofM], [0, 0, 0, 0]);
+            });
+            this.a.idx.push(v, v + 1, v + 2, v, v + 2, v + 3);
+          });
+        }
         if (s.exoskeleton === 'muses') this.muses(prisms, s, base, entry.podium.colours.wall);
         biscayneFacades({ d, b, entry, shaft: s, prisms, base, mesh: this.a, solid: ShaftStyle.Solid, litTrim: ShaftStyle.LitTrim, curtain: ShaftStyle.Curtain, packColour });
         const wave = entry.crown?.wave;
@@ -393,6 +408,8 @@ export class ShaftBuilder {
     const vizcayne = towerId === VIZCAYNE_ID;
     const bayGlass = vizcayne ? linear(VIZCAYNE_BAY_GLASS) : panes;
     const frame = packColour(s.colours.frame);
+    // A signed spandrel marks Panorama's brighter residential exposure. Leave
+    // the face seed and occupancy alone so the same flats light through the rails.
     const spandrel = packColour(s.colours.spandrel);
     const roof = linear('#8f8e8a');
     const pulse = (h % 997) / 997;
@@ -428,7 +445,8 @@ export class ShaftBuilder {
         const right = deep && pr.depths ? [band, pr.depths[(w.i + 1) % pr.depths.length]!, aux, l2[3]!] : l2;
         // Beyond the real balconies, keep the same cool shade in their recesses.
         const l3 = mirror ? [seed, night, packColour('#8baabc'), packColour(cobalt ? '#1e5680' : '#516d84')]
-          : [pr.beacon ? pulse : programme && style !== ShaftStyle.Solid ? -1 - seed : seed, night, vizcayne && deep ? spandrel : trim, spandrel];
+          : [pr.beacon ? pulse : programme && style !== ShaftStyle.Solid ? -1 - seed : seed, night, vizcayne && deep ? spandrel : trim,
+            seedId === PANORAMA_SHAFT && style === ShaftStyle.Ribbon ? -spandrel : spandrel];
         // Slope the normal with a swept lip or spire. Existing silvered skins supply their own normals.
         const tilt = pr.finish && pr.topRing ? ((w.a[0] - w.ta[0]) * w.nx + (w.a[1] - w.ta[1]) * w.nz) / (pr.top - pr.from) : 0;
         const len = Math.hypot(1, tilt);
@@ -547,12 +565,20 @@ export class ShaftDetailBuilder {
       const s = entry.shafts![si]!;
       const start = this.pos.length / 3;
       const prisms = shaftPrisms(d, b, s);
+      // The first residential terrace opens directly onto the podium deck.
+      if (entry.key === 'panorama-tower') prisms[0]!.levels = Array.from({ length: s.floors }, (_, i) => s.fromM + i * s.floorM);
       const profile = highestShaft(entry) === s ? entry.crown?.profile : undefined;
       if (profile && profile.kind !== 'flat') {
         const p = prisms.find((p) => Math.abs(p.top - s.roofM) < 0.051 && !p.finish);
         if (p) crownPrisms(p, s.roofM, profile);
       }
       this.shaft(prisms, s, base, stats, `${entry.of ?? entry.id}:${si}`);
+      if (entry.key === 'panorama-tower') {
+        const paint = [...linear(s.colours.frame), 0];
+        panoramaTrim(prisms[0]!, s, base, (points, normal, light) => {
+          this.quad(points, normal, light ? [...light, 0] : paint, light ? -DetailKind.Fin : DetailKind.Fin, 0, 0);
+        });
+      }
       if (entry.id === PARAMOON || entry.id === CITY_CENTRE) {
         // Close trim, garden planting and gallery rails have the same lifetime as the balcony slabs.
         type Point = readonly [number, number, number];
@@ -616,7 +642,9 @@ export class ShaftDetailBuilder {
       }
       // Balconies: a slab at every floor line along each F face, mitred into the next where that is one too.
       const T = s.bandM;
-      const paint = [...frame, T];
+      // The detail shader takes the paint magnitude for daylight. Green's sign
+      // matches the exposure flag on the wall behind these balcony fronts.
+      const paint = [frame[0], seedId === PANORAMA_SHAFT ? -frame[1] : frame[1], frame[2], T];
       // A signed red channel distinguishes the clear, post-supported
       // terrace guards from the standard frosted glass in the same batch.
       const railPaint = pr.terraceRim ? [-frame[0], frame[1], frame[2], T] : paint;

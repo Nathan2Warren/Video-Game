@@ -79,12 +79,13 @@ describe('Miami places (#1515)', () => {
     expect(pins.find(p => p.id === 'perez-art-museum-miami')?.name).toBe('Pérez Art Museum Miami');
   });
 
-  it('shows no pin label for a landmark whose name is still pending', () => {
+  it('labels the promoted landmarks and leaves unnamed pins blank', () => {
     const pending = new Set(landmarks.filter((l) => !l.gameName || l.gameNamePending).map((l) => l.key));
-    const ids = new Set(rows.filter((r) => r[2] === '').map((r) => r[0]));
-    for (const id of ['panorama']) {
-      expect(ids.has(id), id).toBe(true);
-      expect(pins.some((p) => p.id === id), id).toBe(false);
+    expect(pending.has('brickell-city-centre')).toBe(false);
+    expect(pending.has('panorama-tower')).toBe(false);
+    expect(pins.find(p => p.id === 'panorama')?.name).toBe('Pandorama Tower');
+    for (const id of ['panorama', 'brickell-city-centre']) {
+      expect(rows.some(r => r[0] === id && r[2] === ''), id).toBe(false);
     }
     expect(pending.has('miami-tower')).toBe(false);
     expect(pins.find(p => p.id === 'miami-tower')?.name).toBe('Prism Tower');

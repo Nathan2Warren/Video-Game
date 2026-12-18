@@ -117,6 +117,7 @@ DECO_NAMES = {
     "One Thousand Museum": "One Thousand Muses",
     "Paramount Miami Worldcenter": "Paramoon Worldcentre",
     "Miami Tower (former Bank of America Tower)": "Prism Tower",
+    "Panorama Tower": "Pandorama Tower",
     "Southeast Financial Center": "Southeast Fiscal Center",
     "Four Seasons Hotel Miami": "Five Seasons Hotel & Tower",
     "Icon Brickell North Tower": "Idol Brickell North",

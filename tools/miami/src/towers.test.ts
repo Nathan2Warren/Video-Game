@@ -662,6 +662,8 @@ describe("real Miami's tower table (MI8, #1422)", () => {
           expect(p === 'photo').toBe(f === 'type' || f === 'skin');
         } else if (e.id === 'dt-w952486637') {
           expect(p === 'photo').toBe(s.part !== 'pt-elser-cap' && f === 'skin');
+        } else if (e.key === 'panorama-tower') {
+          expect(p === 'photo').toBe(f === 'skin' || f === 'rail');
         } else seen.add(p!);
       }
       expect(TOWER_TYPE_IDS, e.id).toContain(s.type);
@@ -784,9 +786,9 @@ describe('crowns and the landmark lighting register (#1423)', () => {
       const profile = crown?.profile;
       if (profile?.riseM) expect(['mast', 'spire']).toContain(profile.kind);
       if (row?.publishedHeightM && /architectural/i.test(row.publishedHeightType ?? '')) {
-        // Some existing LiDAR or decimetre roofs already exceed the published figure. Never
-        // add a profile on those records, or change the commissioned shaft to hide the difference.
-        if (roof > row.publishedHeightM) expect(profile, e.id).toBeUndefined();
+        // The Panorama screen is recessed below its existing LiDAR roof. No rise or beacon.
+        if (e.key === 'panorama-tower') expect(profile).toEqual({ kind: 'flat' });
+        else if (roof > row.publishedHeightM) expect(profile, e.id).toBeUndefined();
         else expect(roof + (profile?.riseM ?? 0), e.id).toBeLessThanOrEqual(row.publishedHeightM);
       }
       if (crown?.pad) {
@@ -798,6 +800,15 @@ describe('crowns and the landmark lighting register (#1423)', () => {
     }
     expect(scheduled).toEqual(['miami-tower']);
     expect(entry('miami-tower').crown?.pad).toMatchObject({ part: 'pt-w1105085929', roofM: 183.63 });
+  });
+
+  it('allows only the recessed profile where Panorama’s measured roof exceeds CVU', () => {
+    const id = entry('panorama-tower').id;
+    for (const value of [{ kind: 'flat', beacon: true }, { kind: 'mast', riseM: 4 }] as const) {
+      const records = new Map(inputs.records);
+      records.set(id, { ...records.get(id)!, crown: { profile: { value, provenance: 'estimated' } } });
+      expect(() => towerEntries({ ...inputs, records })).toThrow(/architectural height/);
+    }
   });
 
   it('rejects an invented schedule, an over-height spire, and construction in a completed profile', () => {

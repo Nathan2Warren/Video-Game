@@ -10,8 +10,28 @@
    { "part": "base", "roof": "pool" }
   ]
  },
+ "shaft": {
+  "use": { "value": "residential", "provenance": "published" },
+  "floorToFloorM": { "value": 3.0683, "provenance": "estimated", "note": "81 published storeys less 18 in the podium. Fit 63 above the deck, rather than dividing the full height into equal storeys." },
+  "skin": {
+   "pattern": { "value": "ribbon", "provenance": "photo" },
+   "rail": { "value": "glass", "provenance": "photo" },
+   "bandM": { "value": 0.28, "provenance": "estimated" },
+   "depthM": { "value": 1.5, "provenance": "estimated" }
+  },
+  "colours": { "value": { "frame": "#EFECE1", "spandrel": "#EFECE1" }, "provenance": "estimated" },
+  "glassTint": { "value": "#A3BDC5", "provenance": "estimated" }
+ },
+ "crown": {
+  "profile": { "value": { "kind": "flat" }, "provenance": "photo", "note": "Recess plant below the measured roof. No mast, beacon or projecting crown." }
+ },
+ "refs": {
+  "west": "https://commons.wikimedia.org/wiki/File:Panorama_Tower_(60062).jpg",
+  "bay": "https://commons.wikimedia.org/wiki/File:Panorama_Tower_2020.jpg",
+  "night": "https://commons.wikimedia.org/wiki/File:Panorama_Tower_at_night_ICM_(60035).jpg"
+ },
  "provenance": {
   "heights": "pt-r13333747 covers the footprint: 58.66 m LiDAR roof, 18 storeys in OSM. The facade row's podium_height_m (31.5, estimated) is not used: the measured part wins (#1422 AC1).",
-  "look": "A parking podium with screens (#1422). Louvre screens, pale cladding and the pool deck's layout are guesses: the photo register's files could not be opened from the build machine."
+  "look": "A parking podium with screens (#1422). Louvre screens, pale cladding and the pool deck's layout remain estimates. The photographs support a pale double belt and a flush upper screen."
  }
 }

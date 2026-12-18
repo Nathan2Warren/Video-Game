@@ -769,7 +769,9 @@ export function resolveCrown(entry: TowerEntry, record: TowerRecord | undefined,
   const s = shafts.reduce((a, b) => a.roofM >= b.roofM ? a : b);
   const limit = /architectural/i.test(row?.publishedHeightType ?? '') ? row?.publishedHeightM : null;
   let profile = record?.crown?.profile?.value;
-  if (profile && limit != null && s.roofM + (profile.riseM ?? 0) > limit) throw new Error(`${entry.id}: exceeds architectural height`);
+  // A recessed flat screen adds no height. The measured roof itself can exceed CVU (Panorama).
+  const inset = profile?.kind === 'flat' && !profile.beacon && !profile.riseM;
+  if (profile && !inset && limit != null && s.roofM + (profile.riseM ?? 0) > limit) throw new Error(`${entry.id}: exceeds architectural height`);
   // Keep commissioned tops, mapped setbacks, complexes and separately mapped enclosures intact.
   const plain = shafts.length === 1 && s.prisms.length === 1 && !record?.shaft && !record?.crown &&
     s.roofM >= 60 && (limit == null || s.roofM <= limit) && (!row || row.appearance === 'existing');

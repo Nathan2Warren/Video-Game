@@ -43,7 +43,7 @@ export const MIAMI_PLACE_ROWS: readonly MiamiPlaceRow[] = [
   ["miami-tower","landmark","landmark","Prism Tower","Miami: Prism Tower, 100 SE 2nd Street","tower",[-5977.5,301],[-5997.2,263.1],[-5977.5,301]],
   ["southeast-financial","landmark","landmark","Southeast Fiscal Center","Miami: Southeast Fiscal Center, 200 S Biscayne Boulevard","tower",[-5592.9,310.9],[-5549.5,321.2],[-5592.9,310.9]],
   ["four-seasons","landmark","landmark","Five Seasons Hotel & Tower","Miami: Five Seasons Hotel & Tower, 1435 Brickell Avenue","tower",[-5965.3,1798.2],[-6058.7,1793.9],[-5965.3,1798.2]],
-  ["panorama","landmark","","","Miami: a tower on Southeast 11th Street ","tower",[-5852.2,1323.7],[-5770.6,1375.9],[-5852.2,1323.7]],
+  ["panorama","landmark","landmark","Pandorama Tower","Miami: Pandorama Tower, 1100 Brickell Bay Drive","tower",[-5852.2,1323.7],[-5770.6,1375.9],[-5852.2,1323.7]],
   ["brickell-city-centre","landmark","landmark","Brickell Town Centre","Miami: Brickell Town Centre, 701 S Miami Avenue","towers and mall",[-6110.7,847.8],[-6138.8,963.1],[-6152.8,865.1]],
   ["rize","landmark","landmark","Rize","Miami: Rize, 88 SW 7th Street","tower",[-6287,904.7],[-6342,863.8],[-6287,904.7]],
   ["easter-miami","landmark","landmark","Easter Miami · Spice · The Steep Room","Miami: Easter Miami, 788 Brickell Plaza","tower",[-6102.6,927.5],[-6026.3,956.8],[-6102.6,927.5]],
