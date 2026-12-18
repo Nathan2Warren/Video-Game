@@ -11,13 +11,13 @@ const colors: Record<PowerKind, string> = {
 };
 
 const benefits: Record<PowerKind, string> = {
-  double: 'Earn 2× points for hits, kills and wave clears',
+  double: '2× points for hits, kills and wave clears',
   infinite: 'Fire without reloading or using ammo',
   insta: 'Kill any infected with one hit',
-  max: 'All carried guns refilled, including reserves',
+  max: 'Guns refilled, including reserves',
   carpenter: 'All standing barricades fully repaired',
   adrenaline: 'Move on foot and reload 25% faster',
-  nuke: 'Active infected wiped out. More can spawn.',
+  nuke: 'Active infected cleared. More can spawn.',
 };
 
 type Walker = Pick<SimPlayer, 'x' | 'y' | 'z' | 'vehicle'>;
@@ -107,28 +107,26 @@ function badge(kind: PowerKind): THREE.SpriteMaterial {
 }
 
 const css = `
-.power-hud{position:fixed;z-index:21;pointer-events:none;top:calc(env(safe-area-inset-top) + 7px);left:50%;transform:translateX(-50%);display:grid;justify-items:center;gap:2px;white-space:nowrap;font:700 12px/1.25 system-ui,sans-serif;font-variant-numeric:tabular-nums;color:#fff}
-.power-hud[hidden],.power-hud [hidden],.power-near:empty{display:none}
+.power-hud{position:fixed;z-index:21;pointer-events:none;top:calc(env(safe-area-inset-top) + 4px);left:50%;transform:translateX(-50%);color:white}
+.power-tray{display:grid;justify-items:center;gap:2px;white-space:nowrap;font:700 12px/1.25 system-ui,sans-serif;font-variant-numeric:tabular-nums;color:#fff}
 .power-effects{display:flex;gap:4px}
-.power-hud span,.power-near{border-radius:5px;background:#08171ceb;padding:3px 8px;border-left:3px solid var(--accent);box-shadow:0 1px 4px #0004}
-.power-hud b{margin-left:6px;color:var(--accent)}
+.power-tray .power-effects span,.power-near{border-radius:5px;background:#08171ceb;padding:3px 8px;border-left:3px solid var(--accent);box-shadow:0 1px 4px #0004;font:inherit;opacity:1}
+.power-effects span b{display:inline;margin-left:6px;font:inherit;color:var(--accent)}
 .power-near{color:var(--accent)}
-.power-notice:not(:empty){display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:2px 8px;margin:5px -5px 1px;padding:5px 12px 6px 3px;border-left:4px solid var(--accent);border-radius:5px 9px 9px 5px;background:#071419f5;text-align:left;font:700 14px/1.22 system-ui,sans-serif;color:#fff;text-wrap:balance}
-.power-notice canvas{grid-row:1/3;width:48px;height:48px}
-.power-notice strong{font-size:18px;color:var(--accent);font-weight:900}
-.power-notice small{font:800 11px/1.2 system-ui;letter-spacing:.05em;text-transform:uppercase;color:var(--accent);white-space:nowrap}
-.power-notice div{grid-column:2/4}
+.power-notice:not(:empty){display:grid;grid-template-columns:auto 1fr auto;align-items:center;column-gap:8px;padding:2px 12px 3px 2px;border-left:4px solid var(--accent);border-radius:5px 9px 9px 5px;background:#071419f5;box-shadow:0 2px 8px #0005;font:700 14px/1.2 system-ui,sans-serif;white-space:nowrap}
+.power-notice canvas{grid-row:1/3;width:42px;height:42px}
+.power-notice .power-effects{font-size:18px;font-weight:900;color:var(--accent);font-variant-numeric:tabular-nums}
+.power-notice small{font:800 11px/1.2 system-ui;letter-spacing:.05em;text-transform:uppercase;color:var(--accent)}
+.power-notice .benefit{grid-column:2/4}
+.power-hud[hidden],.power-effects span[hidden],.power-tray:has(.power-near:empty):not(:has(span:not([hidden]))),.power-near:empty{display:none}
 @media(max-width:740px),(max-height:480px){
-.power-notice:not(:empty){font-size:12px;gap:1px 5px;padding:3px 8px 4px 0}
-.power-notice strong{font-size:15px}
+.power-notice:not(:empty){font-size:12px;column-gap:5px;padding:2px 8px 3px 0}
+.power-notice .power-effects{font-size:15px}
 .power-notice canvas{width:38px;height:38px}
-.power-notice small{font-size:10px}
-}
-@media(max-width:740px),(max-height:480px){
-.power-hud{font-size:10px}
-.power-hud span,.power-near{padding:3px 5px}
+.power-notice small,.power-tray{font-size:10px}
+.power-tray .power-effects span,.power-near{padding:3px 5px}
 .power-effects{gap:2px}
-.power-hud b{margin-left:3px}
+.power-effects span b{margin-left:3px}
 .power-effects:has(span:not([hidden]) ~ span:not([hidden])) strong{display:none}
 .power-effects:has(span:not([hidden]) ~ span:not([hidden])) span:before{content:attr(data-short)}
 }
@@ -165,21 +163,24 @@ export class Powerups {
   private readonly style = document.createElement('style');
   private readonly timers = POWER_KINDS.filter(k => POWER_TICKS[k]).map(timer);
 
+  private readonly notice = document.createElement('div');
+  private readonly tray = document.createElement('div');
+  private readonly row = document.createElement('div');
   private announced = 0;
 
-  constructor(private readonly notice: HTMLElement) {
-    notice.className = 'power-notice';
-    notice.setAttribute('role', 'status');
-    notice.setAttribute('aria-atomic', 'true');
+  constructor(private readonly extras: HTMLElement) {
+    this.notice.className = 'power-notice';
+    this.notice.setAttribute('role', 'status');
     this.group.name = 'Power-ups';
     this.style.textContent = css;
     this.hud.className = 'power-hud';
     this.hud.hidden = true;
     this.near.className = 'power-near';
-    const row = document.createElement('div');
-    row.className = 'power-effects';
-    row.append(...this.timers.map(t => t.chip));
-    this.hud.append(row, this.near);
+    this.row.className = 'power-effects';
+    this.row.append(...this.timers.map(t => t.chip));
+    this.tray.className = 'power-tray';
+    this.tray.append(this.row, this.near);
+    this.hud.append(this.notice, this.tray);
     document.head.append(this.style);
     document.body.append(this.hud);
   }
@@ -236,24 +237,32 @@ export class Powerups {
     if (this.hud.hidden) this.hud.hidden = false;
   }
 
-  /** One announcement per confirmed pickup. The separate timer row keeps counting down. */
+  /** Promote the actual timer so the banner always agrees with the server.
+   * Other countdowns and directions temporarily move into the wave panel. */
   private announce(last: PowerState['last']): void {
     const id = last?.id ?? 0;
     if (this.announced === id) return;
     this.announced = id;
+    this.row.append(...this.timers.map(t => t.chip));
+    this.notice.replaceChildren();
     if (!last) {
-      this.notice.replaceChildren();
+      this.hud.append(this.tray);
       return;
     }
+    this.extras.append(this.tray);
     const { kind } = last;
-    const name = document.createElement('strong');
+    const name = document.createElement('div');
+    name.className = 'power-effects';
     const scope = document.createElement('small');
     const detail = document.createElement('div');
-    name.textContent = POWER_LABELS[kind];
-    scope.textContent = 'Squad · ' + (POWER_TICKS[kind] ? POWER_TICKS[kind] / TICK_HZ + 's' : 'Instant');
+    detail.className = 'benefit';
+    const timer = this.timers.find(t => t.kind === kind);
+    if (timer) name.append(timer.chip);
+    else name.textContent = POWER_LABELS[kind];
+    scope.textContent = timer ? 'Squad' : 'Squad · Instant';
     detail.textContent = benefits[kind];
     this.notice.style.setProperty('--accent', colors[kind]);
-    this.notice.replaceChildren(badgeCanvas(kind), name, scope, detail);
+    this.notice.append(badgeCanvas(kind), name, scope, detail);
   }
 
   private showTimers(powers: PowerState, tick: number): void {
