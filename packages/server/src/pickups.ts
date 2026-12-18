@@ -9,13 +9,17 @@ import {
   WEAPON_PICKUP_RADIUS,
   PICKUP_RESPAWN_TICKS,
   pickupSpots,
+  rareWeapon,
+  reserveStart,
   type Armory,
   type Simulation,
   TICK_HZ,
   WATER_LEVEL,
+  WEAPONS,
   type WeaponPickup,
 } from '@game/shared';
 import type { Combat } from './combat';
+import { floor, type Feet } from './rescue-ground';
 
 interface Placed extends WeaponPickup {
   /** The tick a taken pickup comes back, 0 while it's lying there. */
@@ -29,8 +33,12 @@ export const SUNK_TICKS = 3 * TICK_HZ;
 const FLIGHT_TICKS = Math.round(0.45 * TICK_HZ);
 const TOSS_RANGE = 3;
 
+interface Rounds { ammo: number; reserve: number }
+
 interface Dropped extends WeaponPickup {
-  transfer?: { owner: number; ammo: number; reserve: number; reclaimAt: number };
+  transfer?: Rounds & { owner: number; reclaimAt: number };
+  /** Let nearby players read a rare weapon's perk before automatic collection. */
+  readyAt?: number;
   flight?: { x: number; y: number; z: number; start: number };
   until: number;
 }
@@ -56,8 +64,8 @@ export class WeaponPickups {
   ) {
     this.placed = pickupSpots(armory, base).map((s, i) => ({ ...s, id: i + 1, back: 0 }));
     this.maxDropped = MAX_PICKUPS_PER_SNAPSHOT - this.placed.length;
-    combat.onToss = (id, weapon, ammo, reserve, yaw, tick) => this.toss(id, weapon, ammo, reserve, yaw, tick);
-    combat.onDrop = (weapon, x, y, z, tick) => this.drop(weapon, x, y, z, tick);
+    combat.onToss = (id, weapon, ammo, reserve, yaw, tick, rare) => this.toss(id, weapon, ammo, reserve, yaw, tick, rare);
+    combat.onDrop = (weapon, x, y, z, tick, rareAmmo) => this.drop(weapon, x, y, z, tick, rareAmmo);
   }
 
   resetDrops(): void {
@@ -65,7 +73,7 @@ export class WeaponPickups {
   }
 
   /** Pick a clear landing on this floor. A wall immediately in front means dropping at your feet. */
-  private toss(id: number, weapon: number, ammo: number, reserve: number, yaw: number, tick: number): boolean {
+  private toss(id: number, weapon: number, ammo: number, reserve: number, yaw: number, tick: number, rare: boolean): boolean {
     const p = this.sim.players.get(id);
     if (!p || this.dropped.length >= this.maxDropped) return false;
     const physics = this.sim.physics;
@@ -80,6 +88,7 @@ export class WeaponPickups {
           !crossingBarricade(physics.barricades, p, x, y, z, TOSS_RANGE)) {
         this.dropped.push({
           id: this.nextDropId, weapon, x, y, z, until: tick + DROPPED_PICKUP_TICKS,
+          ...(rare ? { rare: true, readyAt: tick + TICK_HZ } : {}),
           transfer: { owner: id, ammo, reserve, reclaimAt: tick + 3 * TICK_HZ },
           flight: { x: p.x, y: p.y + 1, z: p.z, start: tick },
         });
@@ -91,13 +100,23 @@ export class WeaponPickups {
     return false;
   }
 
-  drop(weapon: number, x: number, y: number, z: number, tick: number): void {
+  /** A fresh find has a standard magazine and starting spares. Never evict a teammate's toss for one. */
+  reward(weapon: number, at: Feet, tick: number): void {
+    if (this.combat.armory !== 'zombies' || !rareWeapon(weapon) || this.dropped.length >= this.maxDropped) return;
+    const y = floor(this.sim, at, 2);
+    if (y !== null) this.drop(weapon, at.x, y, at.z, tick, { ammo: WEAPONS[weapon]!.magazine, reserve: reserveStart(weapon) });
+  }
+
+  drop(weapon: number, x: number, y: number, z: number, tick: number, rareAmmo?: Rounds): void {
     if (this.dropped.length >= this.maxDropped) this.dropped.shift();
     // Let go over open water, it goes under (clients splash as it appears) and is gone in a few seconds: nothing to pick up.
     const sea = y < WATER_LEVEL + 0.5 && this.sim.physics.carGround(x, z).y < WATER_LEVEL;
     if (sea) {
       this.dropped.push({ id: this.nextDropId, weapon, x, y: WATER_LEVEL - SUNK_DEPTH, z, until: tick + SUNK_TICKS });
-    } else this.dropped.push({ id: this.nextDropId, weapon, x, y, z, until: tick + DROPPED_PICKUP_TICKS });
+    } else this.dropped.push({
+      id: this.nextDropId, weapon, x, y, z, until: tick + DROPPED_PICKUP_TICKS,
+      ...(rareAmmo ? { rare: true, readyAt: tick + TICK_HZ, transfer: { ...rareAmmo, owner: 0, reclaimAt: 0 } } : {}),
+    });
     this.advanceId();
   }
 
@@ -115,7 +134,7 @@ export class WeaponPickups {
       for (const k of this.placed) if (!k.back && near(p, k) && this.combat.give(id, k.weapon, tick)) k.back = tick + PICKUP_RESPAWN_TICKS;
       for (let i = this.dropped.length - 1; i >= 0; i--) {
         const k = this.dropped[i]!;
-        if (k.flight || k.y < WATER_LEVEL || !near(p, k)) continue;
+        if (k.flight || tick < (k.readyAt ?? 0) || k.y < WATER_LEVEL || !near(p, k)) continue;
         if (k.transfer) {
           if (p.down || !this.combat.zombies?.isPlaying(id) || (id === k.transfer.owner && tick < k.transfer.reclaimAt)) continue;
           const arms = this.combat.arms.get(id);
@@ -125,7 +144,7 @@ export class WeaponPickups {
           if (crossingBarricade(this.sim.physics.barricades, p, k.x, k.y, k.z, WEAPON_PICKUP_RADIUS)) continue;
           if (d > 0.01 && this.sim.physics.raycast(p.x, p.y + 0.6, p.z, dx / d, 0, dz / d, d)) continue;
         }
-        if (this.combat.give(id, k.weapon, tick, k.transfer)) this.dropped.splice(i, 1);
+        if (this.combat.give(id, k.weapon, tick, k.transfer, k.rare)) this.dropped.splice(i, 1);
       }
     }
   }
@@ -134,13 +153,17 @@ export class WeaponPickups {
   list(): WeaponPickup[] {
     const out: WeaponPickup[] = [];
     for (const k of this.placed) if (!k.back) out.push({ id: k.id, weapon: k.weapon, x: k.x, y: k.y, z: k.z });
-    for (const { id, weapon, x, y, z, flight } of this.dropped) {
-      if (!flight) out.push({ id, weapon, x, y, z });
-      else {
+    for (const { id, weapon, x, y, z, flight, rare } of this.dropped) {
+      const pickup: WeaponPickup = { id, weapon, x, y, z };
+      if (rare) pickup.rare = true;
+      if (flight) {
         // Existing pickup snapshots carry the arc. Ammo and ownership stay server-side.
         const t = Math.max(0, this.tick - flight.start) / FLIGHT_TICKS;
-        out.push({ id, weapon, x: flight.x + (x - flight.x) * t, y: flight.y + (y - flight.y) * t + 2.4 * t * (1 - t), z: flight.z + (z - flight.z) * t });
+        pickup.x = flight.x + (x - flight.x) * t;
+        pickup.y = flight.y + (y - flight.y) * t + 2.4 * t * (1 - t);
+        pickup.z = flight.z + (z - flight.z) * t;
       }
+      out.push(pickup);
     }
     return out;
   }

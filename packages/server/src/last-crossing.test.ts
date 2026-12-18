@@ -1,6 +1,7 @@
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import {
-  BACKUP_PICKUP, CITY, CROSSING_VAN, decode, encode, initPhysics, LeafPhase, LIFT_BOOTH, MECHANIC, PICKUP, TICK_HZ, type CrossingCommand,
+  BACKUP_PICKUP, CITY, CROSSING_VAN, decode, encode, initPhysics, LeafPhase, LIFT_BOOTH, MAX_PEDS_PER_SNAPSHOT,
+  MECHANIC, PICKUP, TICK_HZ, zombiesInWave, type CrossingCommand,
 } from '@game/shared';
 import { Room } from './room';
 
@@ -29,6 +30,38 @@ describe('Last Crossing', () => {
     return { ids, w, game, scenario, put, stage, act, state: () => scenario.state(ids[0]!) };
   };
   afterEach(() => room.dispose());
+
+  it('sends live actors and the newest bodies when wave six opens before wave five despawns', () => {
+    const { ids, game, w, put } = start(2);
+    put(ids[0]!, { x: 0, z: -50 });
+    put(ids[1]!, { x: 7, z: -156 });
+    // Run three opens wave six with a horde. Accelerate only the release and breather timers.
+    Object.assign(w, { phase: 'breather', wave: 4, runId: 3, nextAt: room.tick });
+    room.step();
+    for (const ally of game.allies.values()) ally.downUntil = room.tick + 120;
+    for (let i = 0; i < 120 && w.phase === 'wave'; i++) {
+      for (const z of game.zombies.values()) if (z.health > 0) game.damage(z.id, 9999, room.tick);
+      w.nextAt = room.tick;
+      room.step();
+    }
+    expect(w).toMatchObject({ phase: 'breather', resolved: zombiesInWave(5, 2) });
+    w.nextAt = room.tick;
+    room.step();
+
+    const raw = room.snapshotPeds(), sent = room.networkPeds();
+    expect(raw.length).toBeGreaterThan(MAX_PEDS_PER_SNAPSHOT);
+    expect(sent).toHaveLength(MAX_PEDS_PER_SNAPSHOT);
+    const visible = new Set(sent.map(p => p.id));
+    expect(game.allies.size).toBeGreaterThan(0);
+    expect(raw.every(p => p.health <= 0 || visible.has(p.id))).toBe(true);
+    const infected = [...game.zombies.values()].filter(z => z.scheduled);
+    const dead = infected.filter(z => z.health <= 0);
+    expect(dead).toHaveLength(zombiesInWave(5, 2));
+    const newestOmitted = Math.max(...dead.filter(z => !visible.has(z.id)).map(z => z.diedAt));
+    expect(dead.filter(z => visible.has(z.id)).every(z => z.diedAt >= newestOmitted)).toBe(true);
+    expect(w).toMatchObject({ phase: 'wave', wave: 6, quota: zombiesInWave(6, 2) });
+    expect(w.toSpawn + infected.length - dead.length).toBe(w.quota);
+  });
 
   it('opens one Pelican Fuel job, reserves an empty seat and keeps a foot route after a wreck', () => {
     const { ids, stage, state, put, act, game } = start();

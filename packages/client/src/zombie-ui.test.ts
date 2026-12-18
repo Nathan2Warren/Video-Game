@@ -5,7 +5,7 @@ import { ZombieCity } from './zombie-city';
 import { describe, expect, it } from 'vitest';
 import { ALL_SUPPLIES, SUPPLY_SITES, MessageType, TICK_HZ, zombieRoundEvent, type ZombieStateMessage } from '@game/shared';
 import { Weapon, weaponBit, ZOMBIE_LOOK, ZOMBIE_SHOP } from '@game/shared';
-import { cityEventGuide, gunName, infectedGuide, shopPrompt, supplyGuide, supplyNews, zombieHud } from './zombie-ui';
+import { cityEventGuide, gunName, infectedGuide, rarePreview, shopPrompt, supplyGuide, supplyNews, zombieHud } from './zombie-ui';
 
 const state = (over: Partial<ZombieStateMessage> = {}): ZombieStateMessage => ({ type: MessageType.ZombieState, revision: 1, phase: 'idle', wave: 0, left: 0, nextAt: 0, kills: 0, joined: false, board: [], scrap: 120, squad: { searched: 0, upgraded: 0, channel: null, runId: 0, purchases: 0, guard: 0, recovery: 0, salvage: 0, injured: false, shelterUsed: false, shelterUntil: 0 }, points: 0, myKills: 0, armor: 0, reserve: [], roll: { weapon: -1, at: 0 }, notice: 0, noticeSeq: 0, ...over });
 
@@ -44,6 +44,26 @@ describe('Optional city event directions', () => {
 });
 
 describe('Zombie Survival overlay', () => {
+  it('previews rare crate rewards even when leaving the crate, ahead of ground loot', () => {
+    const live = state({ phase: 'wave', joined: true, roll: { weapon: Weapon.Carbine, at: 90, rare: true } });
+    const crate = rarePreview(live, undefined, 0, false);
+    expect(crate?.title).toContain('Vampire rifle');
+    expect(crate?.perk).toContain('health');
+    expect(rarePreview(live, Weapon.Smg, 0, true)).toEqual(crate);
+    expect(rarePreview({ ...live, joined: false }, Weapon.Smg, 0, false)).toBeNull();
+    expect(rarePreview({ ...live, roll: { weapon: Weapon.Carbine, at: 90 } }, undefined, 0, false)).toBeNull();
+  });
+
+  it('shows a perk before pickup and explains duplicate, full and reserved slots', () => {
+    const live = state({ phase: 'wave', joined: true });
+    expect(rarePreview(live, Weapon.Shotgun, 0, false)).toMatchObject({ perk: expect.stringContaining('fire'), hint: '' });
+    const rifle = weaponBit(Weapon.Carbine);
+    expect(rarePreview(live, Weapon.Carbine, rifle, false)?.hint).toContain('your Carbine');
+    expect(rarePreview(live, Weapon.Shotgun, rifle | weaponBit(Weapon.Lmg), true)?.hint).toContain('tap Toss');
+    expect(rarePreview({ ...live, roll: { weapon: Weapon.Rifle, at: 90 } }, Weapon.Smg, rifle, false)?.hint).toContain('reserved');
+    expect(rarePreview({ ...live, reserve: [{ weapon: Weapon.Carbine, rounds: 18, rare: true }] }, Weapon.Carbine, rifle, false)?.hint).toBe('Already carried');
+  });
+
   it('distinguishes bridges and levels, captioning one live transition even when muted', () => {
     const s = state({ joined: true, phase: 'wave', wave: 1, left: 3 });
     const at = { x: 0, y: 0, z: -161, yaw: 0 };

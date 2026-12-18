@@ -5,6 +5,9 @@ import {
   SELECT_PREVIOUS,
   SELECT_TOSS_BASE,
   PRIMARY_WEAPONS,
+  RARE_PERKS,
+  rareWeapon,
+  crossingBarricade,
   canAddWeapon,
   isDogId,
   PERSON_RADIUS,
@@ -357,6 +360,8 @@ export interface Arms {
   diedAt: number;
   /** Weapons carried, a bit per WEAPONS index. */
   owned: number;
+  /** Rare subset of owned. Variants use the base weapon's magazine, reserves and slot. */
+  rare?: number;
   /** The camera yaw of the latest input: melee swings land where you face when they connect. */
   aim: number;
   /** Their view pitch from the last input (rad, up positive): sent so others draw the gun pointing there. */
@@ -463,7 +468,7 @@ import {
 } from '@game/shared';
 import type { Pedestrians } from './pedestrians';
 import type { Police } from './police';
-import type { Zombies } from './zombies';
+import type { Zombie, Zombies } from './zombies';
 import type { Marine } from './marine';
 import type { Dogs } from './dogs';
 import type { Birds } from './birds';
@@ -561,6 +566,8 @@ const BURN_SCARE = 10;
 type RoomRocket = Rocket & { assignment?: Assignment | undefined };
 
 interface Burn {
+  /** Incendiary shells burn only the infected struck by a pellet. */
+  incendiary?: boolean;
   assignment?: Assignment | undefined;
   until: number;
   attacker: number;
@@ -648,9 +655,9 @@ export class Combat {
   /** Aircraft (the police helicopter): shootable, traced after people and before walls. */
   aircraft?: { trace(ray: Ray, reach: number, view: number): { id: number; t: number } | null; damage(id: number, amount: number, tick: number, attacker: number): void; snapshot?(): readonly { id: number; x: number; y: number; z: number; down?: boolean }[] };
   private swings: SwingEvent[] = [];
-  onToss?: (id: number, weapon: number, ammo: number, reserve: number, yaw: number, tick: number) => boolean;
+  onToss?: (id: number, weapon: number, ammo: number, reserve: number, yaw: number, tick: number, rare: boolean) => boolean;
   /** Someone died holding a weapon they had picked up: it falls where they stood. */
-  onDrop?: (weapon: number, x: number, y: number, z: number, tick: number) => void;
+  onDrop?: (weapon: number, x: number, y: number, z: number, tick: number, rareAmmo?: { ammo: number; reserve: number }) => void;
   /** Body armor (the gun store's, gun-store.ts): takes a round's damage to a player and returns what gets through. */
   soak?: (id: number, amount: number, tick: number) => number;
 
@@ -918,8 +925,10 @@ export class Combat {
     if (input.select === SELECT_TOSS_BASE + arms.weapon) {
       const w = arms.weapon;
       if (this.armory !== 'zombies' || !this.zombies?.isPlaying(id) || p.down || p.vehicle || inWater(p) || !PRIMARY_WEAPONS.includes(w) || !(arms.owned & weaponBit(w))) return;
-      if (!this.onToss?.(id, w, arms.ammo[w]!, arms.reserve?.[w] ?? 0, input.yaw, tick)) return;
+      const rare = !!((arms.rare ?? 0) & weaponBit(w));
+      if (!this.onToss?.(id, w, arms.ammo[w]!, arms.reserve?.[w] ?? 0, input.yaw, tick, rare)) return;
       arms.owned &= ~weaponBit(w);
+      if (arms.rare) arms.rare &= arms.owned;
       arms.ammo[w] = 0;
       if (arms.reserve) arms.reserve[w] = 0;
       this.equip(arms, PRIMARY_WEAPONS.find((other) => arms.owned & weaponBit(other)) ?? Weapon.Sidearm, tick);
@@ -1052,7 +1061,8 @@ export class Combat {
     // Out through our own windscreen, rear glass or a far-side window: it goes (our own side window is down). Everyone
     // sees it shattered; the car itself takes nothing (fire skips it).
     if (seat && exit?.pane != null) seat.glass = hitPane(seat.glass, exit.pane, HEAVY_ROUND);
-    this.fire(id, input, tick, weapon, ray, seat?.id);
+    const rare = arms.rare && (arms.rare & weaponBit(slot)) && this.zombies?.isPlaying(id) ? slot : undefined;
+    this.fire(id, input, tick, weapon, ray, seat?.id, rare);
   }
 
   /**
@@ -1211,12 +1221,14 @@ export class Combat {
    * so walking over a pickup never swaps out the gun someone is shooting with. False if they already carry it (or
    * can't take it).
    */
-  give(id: number, weapon: number, tick: number, transfer?: { ammo: number; reserve: number }): boolean {
+  give(id: number, weapon: number, tick: number, transfer?: { ammo: number; reserve: number }, rare = false): boolean {
     const arms = this.arms.get(id);
     const p = this.sim.players.get(id);
     if (!arms || !p || isDead(p) || p.vehicle || !WEAPONS[weapon] || arms.owned & weaponBit(weapon)) return false;
     if (this.armory === 'zombies' && !canAddWeapon(arms.owned, weapon, this.zombies?.pendingWeapon(id))) return false;
+    if (rare && (this.armory !== 'zombies' || !this.zombies?.isPlaying(id) || p.down || !rareWeapon(weapon))) return false;
     arms.owned |= weaponBit(weapon);
+    if (rare) arms.rare = (arms.rare ?? 0) | weaponBit(weapon);
     arms.ammo[weapon] = transfer?.ammo ?? WEAPONS[weapon]!.magazine;
     if (arms.reserve) arms.reserve[weapon] = transfer?.reserve ?? this.cap(weapon);
     if (arms.weapon === Weapon.Fists) this.equip(arms, weapon, tick);
@@ -1283,9 +1295,9 @@ export class Combat {
   }
 
   /** What someone carries, the weapon in hand, and their spare rounds (null where reloads are free). */
-  kit(id: number): { owned: number; bought: number; weapon: number; reserve: readonly number[] | null } | null {
+  kit(id: number): { owned: number; rare?: number; bought: number; weapon: number; reserve: readonly number[] | null } | null {
     const arms = this.arms.get(id);
-    return arms ? { owned: arms.owned, bought: arms.bought, weapon: arms.weapon, reserve: arms.reserve ?? null } : null;
+    return arms ? { owned: arms.owned, ...(arms.rare && { rare: arms.rare }), bought: arms.bought, weapon: arms.weapon, reserve: arms.reserve ?? null } : null;
   }
 
   /** The tick a shooter's client was drawing others at, clamped to how far the server rewinds. */
@@ -1342,9 +1354,9 @@ export class Combat {
   }
 
   /** A shot along `ray`: one round, or a shotgun's spread of pellets. `own` is the vehicle it's fired from, which it leaves through the window. */
-  private fire(id: number, input: InputCommand, tick: number, weapon: WeaponDef, ray: Ray, own?: number): void {
+  private fire(id: number, input: InputCommand, tick: number, weapon: WeaponDef, ray: Ray, own?: number, rare?: number): void {
     if (!weapon.pellets) {
-      this.round(id, input, tick, weapon, ray, own, true);
+      this.round(id, input, tick, weapon, ray, own, true, undefined, rare);
       return;
     }
     // Each pellet is its own round, with its own shot event saying what it hit and where (for tracers, hit markers
@@ -1355,7 +1367,7 @@ export class Combat {
     // the other eight through them (the client throws the body and tears the chest by how many hit it).
     const dropped = new Set<number>();
     for (let i = 0; i < rays.length; i++) {
-      const r = this.round(id, input, tick, weapon, rays[i]!, own, i === 0, dropped);
+      const r = this.round(id, input, tick, weapon, rays[i]!, own, i === 0, dropped, rare);
       if (r.killed) dropped.add(r.shot.target);
       rounds.push(r);
     }
@@ -1397,7 +1409,7 @@ export class Combat {
   }
 
   /** One round along `ray`. `loud` raises the alarm (pedestrians, witnesses, birds) for it. */
-  private round(id: number, input: InputCommand, tick: number, weapon: WeaponDef, ray: Ray, own: number | undefined, loud: boolean, dropped?: ReadonlySet<number>): Round {
+  private round(id: number, input: InputCommand, tick: number, weapon: WeaponDef, ray: Ray, own: number | undefined, loud: boolean, dropped?: ReadonlySet<number>, rare?: number): Round {
     const p = this.sim.players.get(id)!;
     // Cars are met below, as the shooter saw them (and by the shape they're drawn in): the walls are traced without them.
     this.ownCar = own;
@@ -1504,6 +1516,22 @@ export class Combat {
       this.jetHit(hit.id, ray, zone, tick, id);
       const killed = this.hurt(hit.id, this.armored(hit.id, damage * (hit.head ? weapon.headshot : 1), tick), tick, id, hit.head ? 'head' : 'body', DeathCause.Other, this.arena?.source(id));
       if (killed && severs(zone)) shot.sever = true;
+      // Only an actual hit on infected triggers a perk. Secondary hits go through hurt(), never fire().
+      if (rare !== undefined && this.zombies?.waves.phase === 'wave') {
+        const infected = this.zombies.zombies.get(hit.id);
+        if (infected) {
+          if (rare === Weapon.Shotgun && !killed) this.ignite(hit.id, tick, id, undefined, true);
+          if (rare === Weapon.Carbine && killed && !isDead(p) && !p.down) p.health = Math.min(MAX_HEALTH, (p.health ?? MAX_HEALTH) + RARE_PERKS.heal);
+          if (rare === Weapon.Smg || (rare === Weapon.Rifle && hit.head)) this.spreadPerk(infected, tick, id, rare === Weapon.Smg);
+          if (rare === Weapon.Lmg) {
+            // The original trace already accounts for walls and vehicles. Stop at any further pane too.
+            let end = reach;
+            for (const pane of panes) if (pane.t > t) end = Math.min(end, pane.t);
+            for (const car of cars) if (car.t > t) end = Math.min(end, car.t);
+            this.pierce(shot, tick, ray, targets, end, damage);
+          }
+        }
+      }
       return { shot, t, killed };
     } else if (wall?.vehicle !== undefined) {
       this.damageVehicle(wall.vehicle, damage * this.armour(wall.vehicle), tick, id);
@@ -1513,6 +1541,62 @@ export class Combat {
     }
     // A round into a building's wall only scars it: guns don't break walls (explosives and vehicles do).
     return { shot, t, killed: false };
+  }
+
+  /** A sniper burst radiates from one body. Each SMG arc starts at the previous victim instead. */
+  private spreadPerk(first: Zombie, tick: number, shooter: number, chain: boolean): void {
+    const { chainRange, blastRadius, chainDamage, blastDamage, chainTargets, blastTargets } = RARE_PERKS;
+    const range = chain ? chainRange : blastRadius;
+    const height = (z: Zombie) => z.y + (z.crawling ? 0.3 : 1);
+    const center = (z: Zombie) => ({ x: z.x, y: height(z), z: z.z });
+    let from = center(first);
+    // A visual burst only. A normal blast breaks windows and hurts people, vehicles and buildings.
+    if (!chain && this.blasts.length < 255) this.blasts.push(from);
+    const tried = new Set([first.id]);
+    let remaining = chain ? chainTargets : blastTargets;
+    // Probe nearest first, with just two spare sight checks even if an entire horde crowds behind cover.
+    for (let probes = remaining + 2; remaining && probes > 0; probes--) {
+      let next: Zombie | undefined;
+      let best = range * range;
+      for (const z of this.zombies!.zombies.values()) {
+        if (z.health <= 0 || tried.has(z.id)) continue;
+        const dx = z.x - from.x, dz = z.z - from.z;
+        if (dx * dx + dz * dz > best) continue;
+        const d2 = dx * dx + dz * dz + (height(z) - from.y) ** 2;
+        if (d2 > best || (d2 === best && next && next.id < z.id)) continue;
+        next = z;
+        best = d2;
+      }
+      if (!next) break;
+      tried.add(next.id);
+      const to = center(next);
+      if (crossingBarricade(this.sim.physics.barricades, from, to.x, to.y, to.z, range) || this.shielded(from, to.x, to.y, to.z, 0.01)) continue;
+      remaining--;
+      this.hurt(next.id, chain ? chainDamage : blastDamage, tick, shooter);
+      if (chain) {
+        this.addShot({ shooter, from: [from.x, from.y, from.z], to: [to.x, to.y, to.z], target: next.id, head: false, effect: 'arc' });
+        from = to;
+      }
+    }
+  }
+
+  /** Reuse the original round's rewound targets and hard stop. A human in the line stops the perk. */
+  private pierce(shot: ShotEvent, tick: number, ray: Ray, targets: Target[], reach: number, damage: number): void {
+    for (let i = 0; i < RARE_PERKS.pierceTargets; i++) {
+      // targets is a local copy of this shot's history, so remove each victim once.
+      const index = targets.findIndex(t => t.id === shot.target);
+      if (index < 0) break;
+      targets.splice(index, 1);
+      const next = traceTargets(ray, targets, reach);
+      if (!next || !this.zombies?.isZombie(next.id)) break;
+      const to: ShotEvent['to'] = [ray.ox + next.t * ray.dx, ray.oy + next.t * ray.dy, ray.oz + next.t * ray.dz];
+      const [x, y, z] = shot.to;
+      if (crossingBarricade(this.sim.physics.barricades, { x, y, z }, ...to, reach)) break;
+      damage *= RARE_PERKS.pierceScale;
+      this.hurt(next.id, damage * (next.head ? WEAPONS[Weapon.Lmg]!.headshot : 1), tick, shot.shooter, next.head ? 'head' : 'body');
+      shot = { shooter: shot.shooter, from: shot.to, to, target: next.id, head: next.head, effect: 'pierce' };
+      this.addShot(shot);
+    }
   }
 
   /**
@@ -1817,7 +1901,7 @@ export class Combat {
    * from the last time anything lit them; anyone else burns until they drop (NPC_BURN_TICKS at most). Swimmers don't
    * catch, and no more than MAX_BURNING burn at once. `attacker` is credited with what the fire does (0 for nobody).
    */
-  ignite(id: number, tick: number, attacker: number, assignment?: Assignment): void {
+  ignite(id: number, tick: number, attacker: number, assignment?: Assignment, incendiary = false): void {
     if (this.arena && (!this.arena.vulnerable(id) || !this.arena.current(attacker, assignment))) return;
     if (this.zombies?.zombies.get(id)?.strain === 'cinder') return;
     const p = this.sim.players.get(id);
@@ -1825,6 +1909,12 @@ export class Combat {
     if (!this.alive(id)) return;
     const burn = this.burningPeople.get(id);
     if (burn) {
+      // Nine pellets cannot stack damage or steal the credit for an existing fire.
+      if (incendiary) return;
+      if (burn.incendiary) {
+        unset(burn, 'incendiary');
+        burn.until = tick + NPC_BURN_TICKS;
+      }
       // A player's burn starts again; someone else's already runs to the end.
       if (p) burn.until = Math.max(burn.until, tick + PERSON_BURN_TICKS);
       if (attacker) {
@@ -1834,7 +1924,8 @@ export class Combat {
       return;
     }
     if (this.burningPeople.size >= MAX_BURNING) return;
-    this.burningPeople.set(id, { until: tick + (p ? PERSON_BURN_TICKS : NPC_BURN_TICKS), attacker, from: tick, ...(assignment && { assignment }) });
+    const duration = incendiary ? RARE_PERKS.burnTicks : p ? PERSON_BURN_TICKS : NPC_BURN_TICKS;
+    this.burningPeople.set(id, { until: tick + duration, attacker, from: tick, ...(assignment && { assignment }), ...(incendiary && { incendiary }) });
   }
 
   /** Whether someone is on fire now. */
@@ -1881,7 +1972,7 @@ export class Combat {
       // Dogs too, the burning one among them: it bolts (and yelps as the fire takes it).
       if (age % 15 === 0 && this.dogs && at) this.dogs.alarm(at.x, at.z, BURN_SCARE, tick, 0);
       // And sets alight whoever they run into (credited to whoever lit them).
-      if (spread && at) {
+      if (spread && at && !b.incendiary) {
         for (const t of people) {
           if (t.id === id || this.burningPeople.has(t.id)) continue;
           const dx = t.x - at.x;
@@ -2886,8 +2977,13 @@ export class Combat {
     // Picked-up weapons are lost on death; the one in hand falls where they stood. Bought ones are kept.
     const start = LOADOUTS[this.armory];
     const kept = start.owned | arms.bought;
-    if (!(kept & weaponBit(arms.weapon))) this.onDrop?.(arms.weapon, p.x, p.y, p.z, tick);
+    if (!(kept & weaponBit(arms.weapon))) {
+      const rareAmmo = (arms.rare ?? 0) & weaponBit(arms.weapon)
+        ? { ammo: arms.ammo[arms.weapon]!, reserve: arms.reserve?.[arms.weapon] ?? 0 } : undefined;
+      this.onDrop?.(arms.weapon, p.x, p.y, p.z, tick, rareAmmo);
+    }
     arms.owned = kept;
+    unset(arms, 'rare');
     unset(arms, 'previousWeapon');
     if (!(arms.owned & weaponBit(arms.weapon))) arms.weapon = start.weapon;
     arms.downUntil = 0;

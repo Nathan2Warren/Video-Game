@@ -1370,6 +1370,7 @@ export class GameAudio {
     let lastShooter = -1;
     let pellets = 0;
     for (const shot of snap.shots) {
+      if (shot.effect) continue;
       const gunner = snap.gunners?.get(shot.shooter);
       if (gunner) {
         this.roundLands(shot, shot.shooter === selfId);

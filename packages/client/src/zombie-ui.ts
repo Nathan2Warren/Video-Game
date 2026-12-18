@@ -1,6 +1,6 @@
 import { SupplyUpgradeUi } from './supply-upgrade';
 import { CITY_EVENTS, CITY_EVENT_RADIUS, cityEventReward, cityEventSite, cityEventWeapon } from '@game/shared';
-import { canAddWeapon, PRIMARY_LIMIT, primaryCount, ALL_SUPPLIES, SUPPLY_BOOST, SUPPLY_HEAL, SUPPLY_SCRAP, SUPPLY_SITES, supplyBonus, bruteWave, hordeWave, zombieRoundEvent, shopAt, shopOffer, TICK_HZ, WEAPONS, ZOMBIE_NOTICES, ZOMBIE_SHOP, ZombieNotice, type ZombieRoundEvent, type ZombieStateMessage } from '@game/shared';
+import { canAddWeapon, PRIMARY_LIMIT, primaryCount, rareWeapon, weaponBit, ALL_SUPPLIES, SUPPLY_BOOST, SUPPLY_HEAL, SUPPLY_SCRAP, SUPPLY_SITES, supplyBonus, bruteWave, hordeWave, zombieRoundEvent, shopAt, shopOffer, TICK_HZ, WEAPONS, ZOMBIE_NOTICES, ZOMBIE_SHOP, ZombieNotice, type ZombieRoundEvent, type ZombieStateMessage } from '@game/shared';
 import { approachName, nearestInfected, LastThree, type Contact } from './last-three';
 import { WaveClock } from './wave-clock';
 import type { Bus } from './audio/chain';
@@ -34,6 +34,27 @@ export function gunName(weapon: number): string {
   if (name === 'rpg' || name === 'smg' || name === 'lmg') return name.toUpperCase();
   if (name === 'sniper') return 'Sniper rifle';
   return name.charAt(0).toUpperCase() + name.slice(1);
+}
+
+/** The crate grants its roll automatically, even if the player walks away while it spins. */
+export function rarePreview(state: ZombieStateMessage | null, nearby: number | undefined, owned: number, touch: boolean) {
+  if (!state?.joined || state.phase === 'idle' || state.phase === 'over') return null;
+  const { roll } = state;
+  const weapon = roll.rare ? roll.weapon : nearby;
+  if (weapon === undefined) return null;
+  const variant = rareWeapon(weapon);
+  if (!variant) return null;
+  let hint = '';
+  if (!roll.rare && !canAddWeapon(owned, weapon, roll.weapon)) {
+    const duplicate = owned & weaponBit(weapon);
+    if (duplicate && state.reserve.some((r) => r.weapon === weapon && r.rare)) hint = 'Already carried';
+    else if (!duplicate && primaryCount(owned) < PRIMARY_LIMIT) hint = 'Slot reserved by the crate';
+    else {
+      const equip = duplicate ? `your ${gunName(weapon)}` : 'a primary';
+      hint = touch ? `Equip ${equip}, then tap Toss in Weapons` : `Equip ${equip} and press ${deskKey('G')} to toss it`;
+    }
+  }
+  return { title: `${roll.rare ? 'Crate' : 'Rare'} · ${variant.name}`, perk: variant.perk, hint };
 }
 
 /**
@@ -272,6 +293,12 @@ const CSS = `
 @media(max-height:480px),(max-width:540px){.zb .zb-guide{font-size:10px;padding:2px 4px;gap:4px;margin-top:2px;white-space:normal}.zb .zb-guide strong{font-size:10px}}
 .zs{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 84px);transform:translateX(-50%);z-index:28;display:none;flex-direction:column;align-items:center;gap:6px;max-width:calc(100vw - 24px);pointer-events:none;font:600 13px system-ui,sans-serif;color:#f4efe2;text-shadow:0 1px 2px rgba(0,0,0,.6)}
 .zs div{background:rgba(20,28,16,.74);border:1px solid rgba(140,200,90,.6);border-radius:999px;padding:8px 16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.zs:has(.zs-rare){width:max-content}
+.zs:has(.zs-rare):has(~.zb-upgrade:not([hidden])){bottom:calc(env(safe-area-inset-bottom) + 134px)}
+.zs .zs-rare{background:#211732eb;border-color:#c083ffbd;border-radius:10px;box-sizing:border-box;text-align:center;white-space:normal;text-wrap:balance;padding:6px 12px;line-height:1.35}
+.zs .zs-rare b{display:block;color:#e0baff;font-weight:800}
+.zs .zs-rare small{display:block;font-size:12px;color:#ffda98}
+@media(max-height:480px),(max-width:540px){.zs .zs-rare{font-size:12px;padding:4px 8px}}
 .zs button{pointer-events:auto;font:inherit;color:#122008;background:#b8e986;border:0;border-radius:8px;padding:8px 14px;min-height:44px;touch-action:manipulation;cursor:pointer;text-shadow:none}
 .zt{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 226px);transform:translateX(-50%);z-index:20;pointer-events:none;background:rgba(20,28,16,.78);border-radius:10px;padding:6px 12px;font:600 13px system-ui,sans-serif;color:#f4efe2;display:none}
 `;
@@ -304,6 +331,8 @@ export class ZombieUi {
   private playerId = 0;
   private owned = 0;
   private state: ZombieStateMessage | null = null;
+  /** Base weapon ids carrying a perk. Recompute only on a state change. */
+  rareWeapons = 0;
   private readonly clock = new WaveClock();
   private lastThree = new LastThree();
   localResults = false;
@@ -372,15 +401,29 @@ export class ZombieUi {
   }
 
   /** Each frame with the local player: where they are, on foot or not, what they carry and hold. */
-  shopFrame(x: number, z: number, onFoot: boolean, owned: number, inHand: number): void {
+  shopFrame(x: number, z: number, onFoot: boolean, owned: number, inHand: number, nearby?: number): void {
     this.owned = owned;
     this.offer = shopPrompt(this.state, x, z, onFoot, owned, inHand, this.touch);
-    const o = this.offer;
-    const key = o ? `${o.title}|${o.label}` : '';
+    const rare = onFoot ? rarePreview(this.state, nearby, owned, this.touch) : null;
+    const o = this.state?.roll.rare && this.offer?.label === 'Rolling…' ? null : this.offer;
+    const key = (o ? `${o.title}|${o.label}` : '') + (rare ? `|${rare.title}|${rare.hint}` : '');
     if (key !== this.shownShop) {
       this.shownShop = key;
-      this.shop.style.display = o ? 'flex' : 'none';
+      this.shop.style.display = o || rare ? 'flex' : 'none';
       this.shop.replaceChildren();
+      if (rare) {
+        const card = document.createElement('div');
+        card.className = 'zs-rare';
+        const title = document.createElement('b');
+        title.textContent = rare.title;
+        card.append(title, rare.perk);
+        if (rare.hint) {
+          const hint = document.createElement('small');
+          hint.textContent = rare.hint;
+          card.append(hint);
+        }
+        this.shop.append(card);
+      }
       if (o) {
         const title = document.createElement('div');
         // A keyboard player reads the whole offer on one line; touch gets the title and a button.
@@ -450,6 +493,8 @@ export class ZombieUi {
     const news = state ? supplyNews(this.state, state) : '';
     this.state = state;
     if (!this.active || this.downed) this.event.hidden = true;
+    this.rareWeapons = 0;
+    if (state?.joined) for (const r of state.reserve) if (r.rare) this.rareWeapons |= weaponBit(r.weapon);
     if (!state?.joined) this.upgrade.prompt.hidden = true;
     if (this.active && state) {
       const power = supplyBonus(state.squad);

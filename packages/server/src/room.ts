@@ -1,3 +1,4 @@
+import { randomInt } from 'node:crypto';
 import { GunGame } from './gun-game';
 import { POPULATION } from './city-population';
 import { FROZEN_DAY_HOUR, addPrecisionStatics, CRASH_TEST_PLACE, inBay, inMiamiExtent, isCoastalGun, isFreeRoam, isMiamiDistrict, MIAMI_SEA, MIAMI_SPAWNS, MIAMI_ZONE_REACH, miamiDistance, POLY_INDEX, resolvePlace, startSwimming, SWIM_REST_Y, withPrecisionIslands } from '@game/shared';
@@ -71,6 +72,7 @@ import {
   type MarineSnapshot,
   type CashDrop,
   type Treasure,
+  MAX_PEDS_PER_SNAPSHOT,
   type PedSnapshot,
   type PlayerSnapshot,
   type VehicleSnapshot,
@@ -673,6 +675,8 @@ export class Room {
     // Only a Zombie Survival room runs waves, and everyone in it plays.
     // The infected go for anyone near them: a pedestrian or officer they bite rises as one of them.
     const evacuation = this.mode === 'zombies' ? new Evacuation() : null;
+    // Explicit seeds replay the same loot. Live rooms shouldn't all pay on the same roll.
+    const rewards = this.mode === 'zombies' ? createRng((options.seed ?? randomInt(0x100000000)) + 53) : undefined;
     this.zombies = new Zombies(this.sim, this.peds.nodes, createRng((options.seed ?? 1) + 31), {
       blast: (x, y, z) => this.combat.addBlast(x, y, z),
       lookYaw: (id) => this.combat.arms.get(id)?.aim,
@@ -701,9 +705,10 @@ export class Room {
         return this.combat.throwables.fireList().some(f => tick >= f.tick && nearMedicineRoute(f.x, f.z, fireRadius(f, tick)));
       },
       kit: (id) => this.combat.kit(id),
-      arm: (id, weapon, tick, draw = true) => {
-        if (!this.combat.give(id, weapon, tick)) return false;
-        if (draw) this.combat.draw(id, weapon, tick);
+      rareDrop: (weapon, at, tick) => this.pickups.reward(weapon, at, tick),
+      arm: (id, weapon, tick, options) => {
+        if (!this.combat.give(id, weapon, tick, undefined, options?.rare)) return false;
+        if (options?.draw !== false) this.combat.draw(id, weapon, tick);
         return true;
       },
       refill: (id, weapon) => this.combat.refill(id, weapon),
@@ -731,7 +736,7 @@ export class Room {
       scare: (x, z, radius, tick) => this.peds.alarm(x, z, radius, tick),
       maxAmmo: id => this.combat.maxAmmo(id),
       scavenge: (id, source) => this.combat.scavenge(id, source),
-    }, this.mode === 'zombies', options.zombieStartPoints ?? 0, options.largerHordes, createRng((options.seed ?? 1) + 61));
+    }, this.mode === 'zombies', options.zombieStartPoints ?? 0, options.largerHordes, createRng((options.seed ?? 1) + 61), rewards);
     if (options.mode === 'crossing') this.zombies.startCrossing();
     this.combat.zombies = this.zombies;
     if (this.mode === 'zombies') {
@@ -1933,6 +1938,23 @@ export class Room {
   snapshotPeds(): PedSnapshot[] {
     if (this.arena) return [];
     return [...this.peds.snapshot(), ...this.police.snapshot(), ...this.zombies.snapshot()];
+  }
+
+  /** A fast clear can leave an entire wave of bodies alongside the next wave for six seconds.
+   * Bound the wire copy only. Evacuation checks still need the complete population. */
+  networkPeds(): PedSnapshot[] {
+    const people = this.snapshotPeds();
+    if (this.mode !== 'zombies' || people.length <= MAX_PEDS_PER_SNAPSHOT) return people;
+    const { zombies, allies, crossing } = this.zombies;
+    const priority = (p: PedSnapshot) => {
+      const actor = zombies.get(p.id) ?? allies.get(p.id);
+      if (p.health <= 0) return actor?.diedAt ?? 0;
+      // Keep live threats, allies and the escort ahead of bystanders, then the newest bodies.
+      return this.tick + (actor || crossing?.escort.actor.id === p.id ? 2 : 1);
+    };
+    people.sort((a, b) => priority(b) - priority(a));
+    people.length = MAX_PEDS_PER_SNAPSHOT;
+    return people;
   }
 
   /** Sea life near a player (or near the spawn for a player not yet placed). */

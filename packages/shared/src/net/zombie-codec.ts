@@ -11,7 +11,7 @@ import { dropSite, dropWave, type DropState } from '../zombies/drops';
 import { MERCHANT_INTERVAL, MERCHANT_SITES, MERCHANT_SLOTS, type MerchantOrder, type MerchantState } from '../zombies/merchant';
 import { fortAction, type FortState } from '../zombies/fortifications';
 import { fortSize, readFort, writeFort } from './fort-codec';
-import { WEAPONS } from '../combat';
+import { readWeaponCode, weaponCode } from './weapon-code';
 import type { CrossingOrder, CrossingState } from '../zombies/crossing';
 import { CROSSING_ORDER, crossingSize, ORDER_LENGTH, readCrossing, readOrder, writeCrossing, writeOrder } from './crossing-codec';
 
@@ -57,6 +57,7 @@ const SALVAGED = 128; // high bit of the event kind
 /** Spare rounds held for one gun (zombie rooms only: elsewhere reloads are free). */
 export interface ZombieReserve {
   weapon: number;
+  rare?: boolean;
   rounds: number;
 }
 
@@ -99,7 +100,7 @@ export interface ZombieStateMessage {
   /** Their spare rounds per gun carried. */
   reserve: ZombieReserve[];
   /** The gun their mystery-crate roll lands on, and the tick it settles; weapon -1 with no roll. */
-  roll: { weapon: number; at: number };
+  roll: { weapon: number; at: number; rare?: boolean };
   /** The reply to their last buy (ZOMBIE_NOTICES), and a counter that changes with each reply. */
   notice: number;
   noticeSeq: number;
@@ -339,14 +340,14 @@ export function writeZombie(m: ZombieStateMessage | ZombieActionMessage, view: D
   view.setUint32(o, Math.max(0, Math.min(0xffffffff, Math.round(m.points)))); o += 4;
   view.setUint16(o, Math.min(0xffff, m.myKills)); o += 2;
   view.setUint8(o++, Math.max(0, Math.min(255, Math.round(m.armor))));
-  view.setUint8(o++, m.roll.weapon < 0 ? 255 : m.roll.weapon);
+  view.setUint8(o++, m.roll.weapon < 0 ? 255 : weaponCode(m.roll));
   view.setUint32(o, m.roll.at >>> 0); o += 4;
   view.setUint8(o++, m.notice);
   view.setUint8(o++, m.noticeSeq & 0xff);
   const reserve = m.reserve.slice(0, 255);
   view.setUint8(o++, reserve.length);
   for (const r of reserve) {
-    view.setUint8(o++, r.weapon);
+    view.setUint8(o++, weaponCode(r));
     view.setUint16(o, Math.max(0, Math.min(0xffff, r.rounds))); o += 2;
   }
   view.setUint32(o, m.revision); o += 4;
@@ -592,14 +593,12 @@ export function readZombie(view: DataView, start: number, need: (bytes: number) 
   if (o + n * RESERVE_BYTES + extra + (status & HAS_CARE ? 12 : 0) > view.byteLength) throw new ZombieCodecError('bad zombie state length');
   const reserve: ZombieReserve[] = [];
   for (let i = 0; i < n; i++) {
-    const weapon = view.getUint8(o);
-    if (weapon >= WEAPONS.length) throw new ZombieCodecError('bad reserve weapon');
-    reserve.push({ weapon, rounds: view.getUint16(o + 1) });
+    reserve.push({ ...readWeaponCode(view.getUint8(o)), rounds: view.getUint16(o + 1) });
     o += RESERVE_BYTES;
   }
-  if (rollWeapon !== 255 && rollWeapon >= WEAPONS.length) throw new ZombieCodecError('bad roll weapon');
+  const roll = { ...(rollWeapon === 255 ? { weapon: -1 } : readWeaponCode(rollWeapon)), at: rollAt };
   const revision = view.getUint32(o); o += 4;
-  const message: ZombieStateMessage = { type: ZOMBIE_STATE_TYPE, revision, phase, wave, left, nextAt, kills, joined, board, scrap, squad, points, myKills, armor, reserve, roll: { weapon: rollWeapon === 255 ? -1 : rollWeapon, at: rollAt }, notice, noticeSeq };
+  const message: ZombieStateMessage = { type: ZOMBIE_STATE_TYPE, revision, phase, wave, left, nextAt, kills, joined, board, scrap, squad, points, myKills, armor, reserve, roll, notice, noticeSeq };
   if (merchant) message.merchant = merchant;
   if (phaseCode & HAS_POWERS) {
     const powers = message.powers = readPowers(view, o);

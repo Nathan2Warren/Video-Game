@@ -9,6 +9,8 @@ export interface WeaponPickup {
   id: number;
   /** Index into WEAPONS. */
   weapon: number;
+  /** A Survival perk on the existing weapon, including while it is in flight. */
+  rare?: boolean;
   x: number;
   y: number;
   z: number;
