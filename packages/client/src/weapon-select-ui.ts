@@ -4,9 +4,9 @@ import { iconSvg } from './weapon-icons';
 import { control, deskKey } from './input-hints';
 
 /**
- * The weapon selector on screen (rules in weapon-select.ts): a buy-menu grid that only selects. Hold Tab: numbered
+ * The weapon selector on screen (rules in weapon-select.ts): a buy-menu grid that only selects. Hold F2: numbered
  * columns by weapon type, numbered weapons in each, what you don't carry dimmed. A number picks a column and the next a
- * weapon, or mouse flicks step the highlight; letting go of Tab draws it. On a phone the weapon chip over the ammo opens
+ * weapon, or mouse flicks step the highlight; letting go of F2 draws it. On a phone the weapon chip over the ammo opens
  * it: tap a weapon (or a column's heading to look at it), or drag from the chip to a weapon and let go. In a seat only
  * the window weapons' columns show. Plain DOM in the lobby's look: no draw calls.
  */
@@ -175,7 +175,7 @@ export class WeaponSelectUi {
     return { category: c ? CATEGORIES[c.index]!.id : null, item: c?.items[this.cell.row]?.name ?? null };
   }
 
-  /** Tab went down or up. Letting go draws what's highlighted. */
+  /** F2 went down or up. Letting go draws what's highlighted. */
   key(down: boolean): void {
     if (down) {
       if (!this.isOpen && this.last && this.last.mode !== 'off') this.show();

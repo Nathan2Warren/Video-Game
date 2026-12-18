@@ -337,12 +337,16 @@ export class SettingsMenu {
     };
   }
 
+  // Mark intentional unlocks even if a quick Tab tap closes the scoreboard before pointerlockchange.
+  releasePointer(): void {
+    this.hadLock = false;
+    document.exitPointerLock?.();
+  }
+
   open(): void {
     if (this.isOpen) return;
-    this.hadLock = false;
     this.game.release();
-    // Free the mouse so the menu can be clicked; the game takes it back on the next click.
-    document.exitPointerLock?.();
+    this.releasePointer();
     this.root.classList.add('open');
     this.rows.scrollTop = 0;
     this.resume.focus({ preventScroll: true });

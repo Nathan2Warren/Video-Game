@@ -6,7 +6,7 @@
 
 Pick **Gun Game** on the home screen, join friends or press **Play**, and race through the same nine stages on foot. Everyone is an opponent. An ordinary death costs time, never a stage. When the leader reaches the last stage, you can keep climbing or try to knock them back a stage.
 
-Choose **Menu → Copy Gun Game link** to invite someone. Quick join with `?play=gungame` or enter a named room with `?room=gun-game-1`. Use **Q** on desktop or **WEAPON** on touch to switch between your stage item and Knife. Open **Room standings** from the menu or press **F2** to see the ladder.
+Choose **Menu → Copy Gun Game link** to invite someone. Quick join with `?play=gungame` or enter a named room with `?room=gun-game-1`. Use **Q** on desktop or **WEAPON** on touch to switch between your stage item and Knife. Open **Room standings** from the menu or hold **Tab** to see the ladder.
 
 [Desktop start inside Casa Luma](screenshots/gun-game-desktop.png) · [Touch view](screenshots/gun-game-touch.png)
 
@@ -80,7 +80,7 @@ Home card copy is **“Race through nine weapons. Finish with the knife.”** Us
 
 Use **Q** or the phone **WEAPON** button to toggle between the assignment and Knife. Hide the toggle on stage 9. Limit direct selection and the menu to the same legal choices. Keep current movement and camera controls. Use text and icons alongside color, with no overlay over the phone controls.
 
-**F2 / Room standings** shows stage, item, eliminations, deaths and connection status alongside existing ping and mute controls. Equal stages share rank, with stable player ID order within ties. Show away players separately and exclude them from the lead. Pin finishers above all other players in results. Hide city economy, wanted level and unrelated activity prompts.
+**Room standings** (hold **Tab**) shows stage, item, eliminations, deaths and connection status alongside existing ping and mute controls. Equal stages share rank, with stable player ID order within ties. Show away players separately and exclude them from the lead. Pin finishers above all other players in results. Hide city economy, wanted level and unrelated activity prompts.
 
 ## 5. Server contract and integration
 
