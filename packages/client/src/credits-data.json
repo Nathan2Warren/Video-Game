@@ -4153,6 +4153,114 @@
      ]
     },
     {
+     "title": "Idol Brickell North footprint and estimated facade via Overture",
+     "author": "OpenStreetMap contributors",
+     "license": "ODbL 1.0",
+     "url": "https://www.openstreetmap.org/way/296968438",
+     "files": [
+      "facades/icon-brickell-north-tower.json"
+     ]
+    },
+    {
+     "title": "Idol Brickell South footprint and estimated facade via Overture",
+     "author": "OpenStreetMap contributors",
+     "license": "ODbL 1.0",
+     "url": "https://www.openstreetmap.org/way/296968436",
+     "files": [
+      "facades/icon-brickell-south-tower.json"
+     ]
+    },
+    {
+     "title": "The Double-U Miami footprint and estimated facade via Overture",
+     "author": "OpenStreetMap contributors",
+     "license": "ODbL 1.0",
+     "url": "https://www.openstreetmap.org/way/296968437",
+     "files": [
+      "facades/icon-brickell-viceroy.json"
+     ]
+    },
+    {
+     "title": "Idol Brickell annex footprint via Overture",
+     "author": "OpenStreetMap contributors",
+     "license": "ODbL 1.0",
+     "url": "https://www.openstreetmap.org/way/300220078",
+     "files": [
+      "facades/icon-brickell-annex.json"
+     ]
+    },
+    {
+     "title": "Idol Brickell pavilion footprint via Overture",
+     "author": "OpenStreetMap contributors",
+     "license": "ODbL 1.0",
+     "url": "https://www.openstreetmap.org/way/436125027",
+     "files": [
+      "facades/icon-brickell-pavilion.json"
+     ]
+    },
+    {
+     "title": "Five Seasons Hotel & Tower footprint and estimated facade via Overture",
+     "author": "OpenStreetMap contributors",
+     "license": "ODbL 1.0",
+     "url": "https://www.openstreetmap.org/way/933174532",
+     "files": [
+      "facades/four-seasons.json"
+     ]
+    },
+    {
+     "title": "Five Seasons Hotel & Tower shaft via Overture",
+     "author": "OpenStreetMap contributors",
+     "license": "ODbL 1.0",
+     "url": "https://www.openstreetmap.org/way/51806483",
+     "files": [
+      "facades/four-seasons.json"
+     ]
+    },
+    {
+     "title": "Five Seasons Hotel & Tower slab via Overture",
+     "author": "OpenStreetMap contributors",
+     "license": "ODbL 1.0",
+     "url": "https://www.openstreetmap.org/way/300241285",
+     "files": [
+      "facades/four-seasons.json"
+     ]
+    },
+    {
+     "title": "Five Seasons Hotel & Tower pool podium via Overture",
+     "author": "OpenStreetMap contributors",
+     "license": "ODbL 1.0",
+     "url": "https://www.openstreetmap.org/way/300241286",
+     "files": [
+      "facades/four-seasons.json"
+     ]
+    },
+    {
+     "title": "Five Seasons Hotel & Tower raised terrace via Overture",
+     "author": "OpenStreetMap contributors",
+     "license": "ODbL 1.0",
+     "url": "https://www.openstreetmap.org/way/933174535",
+     "files": [
+      "facades/four-seasons.json"
+     ]
+    },
+    {
+     "title": "Five Seasons Hotel & Tower terrace link via Overture",
+     "author": "OpenStreetMap contributors",
+     "license": "ODbL 1.0",
+     "url": "https://www.openstreetmap.org/way/933174534",
+     "files": [
+      "facades/four-seasons.json"
+     ]
+    },
+    {
+     "title": "Five Seasons Hotel & Tower hotel wing via Overture",
+     "author": "OpenStreetMap contributors",
+     "license": "ODbL 1.0",
+     "url": "https://www.openstreetmap.org/way/933174533",
+     "files": [
+      "facades/four-seasons.json"
+     ]
+    },
+    {
      "title": "Southeast Fiscal Center footprint and estimated facade design via Overture",
      "author": "OpenStreetMap contributors",
      "license": "ODbL 1.0",

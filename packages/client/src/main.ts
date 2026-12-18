@@ -1185,7 +1185,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       disposers.push(() => strip.dispose());
     }
     // Real Miami, 3 to 10 km north (docs/MIAMI-ISLAND.md): a lazy chunk, imported and built only near it (frame loop).
-    miamiMaterials = { ...streetMaterials, deco: { kit, tier: profile.tier, bloom: profile.bloom, roomTick: () => buffer.latestTick, models: haveAssets ? assets : null, compile: (o) => renderer.compileAsync(o, camera, world.scene) }, detail: { add: (o, range) => smallCull.addRange(o, range), remove: (o) => smallCull.removeRange(o) } };
+    miamiMaterials = { ...streetMaterials, renderer, deco: { kit, tier: profile.tier, bloom: profile.bloom, roomTick: () => buffer.latestTick, models: haveAssets ? assets : null, compile: (o) => renderer.compileAsync(o, camera, world.scene) }, detail: { add: (o, range) => smallCull.addRange(o, range), remove: (o) => smallCull.removeRange(o) } };
     // The docks' timber (the East Quay marina, Casa Luma's private dock): deck boards, pilings, cleats, fenders, ladders.
     // (The tropical keys' jetties are built with their keys, below: drawn only near them.)
     const dockMaterials = { deck: kit.material('deck'), timber: kit.material('piling') };
@@ -2392,7 +2392,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   let arena: GunGameView | null = null;
   const zombieCity = new ZombieCity();
   const rescue = new RescueUi(touchUi, {
-    revive: 'Revive', drag: 'Drag', ping: 'Ping', treat: 'Treat', inject: 'Inject', open: 'Open', next: 'Next',
+    revive: 'Revive', drag: 'Drag', ping: 'Ping', open: 'Open', next: 'Next',
     build: {
       guards: 'Fit window guards', refit: 'Refit window guards', plate: 'Reinforce body',
       door: 'Reinforce door', board: 'Board window', toggle: 'Open door', close: 'Close door',
@@ -4053,7 +4053,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       if (join.at && !hello.resumed) {
         const place = resolvePlace(layout, join.at);
         if (place) {
-          input.yaw = import.meta.env.DEV && params.get('at') === 'tower-kit' ? Math.PI : place.yaw;
+          input.yaw = import.meta.env.DEV && place.id === 'tower-kit' && params.has('crownRow') ? Math.PI : place.yaw;
           if (place.pitch !== undefined) input.pitch = place.pitch;
         } else {
           // Real Miami's listed places (landmarks, venues, marinas, parks) load with their own chunk.
@@ -4089,7 +4089,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
         : incoming;
       if (zombieRoom) {
         const busy = squadBusy() || squadUi.isOpen;
-        rescue.renew(zombieUi.latest, playerId, snapshot.tick, input.useHeld, busy, input.injectHeld);
+        rescue.renew(zombieUi.latest, playerId, snapshot.tick, input.useHeld, busy);
         zombieUi.upgrade.snapshot(zombieUi.latest, snapshot.tick, input.useHeld, busy || rescue.focused);
       }
       snapshotCount++;
@@ -4646,7 +4646,6 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
         const mask = active ? state.squad.searched : ALL_SUPPLIES;
         const upgraded = active ? state.squad.upgraded : ALL_SUPPLIES;
         supplyCases.setMask(mask, upgraded);
-        supplyCases.treatment(active && !!state.care?.infection && state.care.used, !!(state.care?.backup || state.care?.cabinetUsed));
         mapUi.setSupplies(mask, upgraded, active && !state.drop?.opened ? state.drop?.site : undefined,
           active && state.event?.claimedBy === undefined ? state.event?.site : undefined);
         voice.team(state.joined);
@@ -6169,7 +6168,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       if (alwaysFirstPerson && predictor.state && !predictor.state.vehicle && !inWater(predictor.state) && !photo.active) raw.firstPerson = true;
       if (zombieRoom) {
         const busy = squadBusy() || squadUi.isOpen;
-        const care = rescue.sample(zombieUi.latest, playerId, predictor.state, estimatedTick, raw, input.useHeld, busy, input.injectHeld);
+        const care = rescue.sample(zombieUi.latest, playerId, predictor.state, estimatedTick, raw, input.useHeld, busy);
         zombieUi.upgrade.sample(zombieUi.latest, playerId, predictor.state, estimatedTick, raw, input.useHeld, busy || care);
       }
       // A menu pick or quick swap supersedes a recent number-key pick, even before that pick's snapshot reaches us.
@@ -9200,7 +9199,7 @@ function boot(): void {
   // A named room (a rejoin, ?room=) has its own mode, read from its id. `?military` quick-joins free roam and starts
   // at the military base.
   const playMode = params.get('play');
-  const placeLink = import.meta.env.DEV && params.get('at') === 'tower-kit' ? 'bay-skyline' : params.get('at')?.trim().toLowerCase() ?? null;
+  const placeLink = params.get('at')?.trim().toLowerCase() ?? null;
   const rejoin = rejoinFor(takeRejoin(), params);
   // /preview: the lobby and its music for anyone, with no way into the game (a link to show friends).
   if (isPreviewPath(location.pathname)) hideHome = showHome({ preview: true, onPlay: () => {} });

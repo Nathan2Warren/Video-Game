@@ -1,6 +1,6 @@
 import {
   BARRICADE_HALF_DEPTH, CARE_REACH, FORT_COST, GEAR_CAP, GEAR_LIMIT, GEAR_USES, gearHalfDepth as depth, gearHalfSpan as span, gearKind, gearSite,
-  PACKABLE, panelSpan, PLAYER_RADIUS, PLAZA_MEDIC, reserveFull, SUPPLY_SITES, TICK_HZ, ZOMBIE_SHOP, ZombieNotice,
+  PACKABLE, panelSpan, PLAYER_RADIUS, reserveFull, SUPPLY_SITES, TICK_HZ, ZOMBIE_SHOP, ZombieNotice,
   type CareOrder, type FieldGear, type GearKind, type Simulation, type ZombieWaves,
 } from '@game/shared';
 import type { Barricades } from './barricades';
@@ -92,7 +92,7 @@ export class FieldEquipment {
     if (y === null || Math.abs(y - p.y) > 0.25) return ZombieNotice.BarricadeBlocked;
     g.y = Math.fround(y);
     const half = span(kind), thick = depth(kind), radius = clearance(kind);
-    if (blocksShop(g, half, thick) || Math.abs(y) < 1.6 && [PLAZA_MEDIC, ...SUPPLY_SITES, ...ZOMBIE_SHOP].some(
+    if (blocksShop(g, half, thick) || Math.abs(y) < 1.6 && [...SUPPLY_SITES, ...ZOMBIE_SHOP].some(
       spot => Math.hypot(spot.x - g.x, spot.z - g.z) < 1.4 + radius)) return ZombieNotice.RouteBlocked;
     if (!reachable(this.sim, this.panels, p, g) || !supported(this.sim, g) ||
         this.panels.overlaps(g.x, g.y, g.z, radius) ||

@@ -198,6 +198,7 @@ export const PLACES: readonly PlaceSpec[] = [
   // Biscayne Boulevard at Flagler Street, on the boulevard's west side, looking across at Bayfront Park's side and its
   // bus stops (#1442).
   { id: 'biscayne-flagler', name: 'Miami: Biscayne Boulevard at Flagler Street', ...mi(-5575, 60), look: mi(-5532, 88) },
+  { id: 'miami-tower', name: 'Miami: Prism Tower, 100 SE 2nd Street', ...mi(-5997.2, 263.1), look: mi(-5977.5, 301), pitch: 0.34 },
   { id: 'southeast-financial', name: 'Miami: Southeast Fiscal Center, 200 S Biscayne Boulevard', ...mi(-5549.5, 321.2), look: mi(-5571, 321.4), pitch: 0.02 },
   // The Riverwalk on the Miami River's south (Brickell) bank by its mouth, at the wall, looking upriver along the
   // water with Downtown's towers on the right bank and Brickell's on the left.
@@ -220,12 +221,14 @@ export const PLACES: readonly PlaceSpec[] = [
   { id: 'panorama-tower', name: 'Miami: the parking podium and lobby at 1101 Brickell Avenue', ...mi(-5806, 1290), look: mi(-5822, 1336) },
   // Brickell Avenue's east sidewalk (the mapped footway, 9 m past the northbound carriageway's centre line), 16 m
   // from the hotel's front and facing the drop-off.
-  { id: 'four-seasons', name: "Miami: Four Seasons' porte-cochère on Brickell Avenue", ...mi(-6059.2, 1794.5), look: mi(-6045, 1806) },
-  { id: 'icon-brickell', name: "Miami: Icon Brickell's shared podium and entrance court", ...mi(-5741, 628), look: mi(-5738, 666) },
+  { id: 'four-seasons', name: "Miami: Five Seasons Hotel & Tower, 1435 Brickell Avenue", ...mi(-6059.2, 1794.5), look: mi(-6045, 1806) },
+  { id: 'icon-brickell', name: 'Miami: Idol Brickell from the river', ...mi(-5809.6, 593), look: mi(-5691, 686), pitch: 0.44 },
   // Biscayne Boulevard's west sidewalk (OSM w1060301532), facing north under the I-395 approach to the MacArthur.
   { id: 'i-395', name: 'Miami: I-395 over Biscayne Boulevard', ...mi(-5765.4, -1176.25), look: mi(-5756.4, -1206) },
   // Flagler Street, facing the south portico and its central flight.
   { id: 'courthouse', name: 'Miami: Historic Miami-Dade County Courthouse, 73 W Flagler Street', ...mi(-6338, 91), look: mi(-6338, 75) },
+  // The review row is southeast of the seawall, clear of the measured Brickell shoreline.
+  { id: 'tower-kit', name: 'Miami: tower kit review from Brickell Key', ...mi(-5346, 1143), look: mi(-5086, 1767), pitch: 0.14 },
   // Brickell Key's south-west seawall (its open south end), looking west across the water at Brickell's bayfront
   // towers (Panorama ahead, the Four Seasons to the left).
   { id: 'bay-skyline', name: 'Miami: the Brickell skyline across the water from Brickell Key', ...mi(-5346, 1143), look: mi(-5830, 1230) },

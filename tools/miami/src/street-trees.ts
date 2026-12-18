@@ -25,7 +25,7 @@ import { miamiCellKey, miamiCellOf } from '../../../packages/shared/src/world/mi
 import type { MiamiLampStreet } from '../../../packages/shared/src/world/miami/street-lights';
 import { heroKeepOut } from '../../../packages/shared/src/world/miami/hero-solids';
 import { OD_CAFE } from '../../../packages/shared/src/world/miami/ocean-drive-cafes';
-import { MIAMI_PLANTING, MIAMI_TRUNK_RADIUS, MIAMI_TREE_SOURCES, MIAMI_TREE_SPECIES, miamiTreePoses, type MiamiTreeArea, type MiamiTreeInput } from '../../../packages/shared/src/world/miami/street-trees';
+import { MIAMI_PLANTING, MIAMI_TRUNK_RADIUS, MIAMI_TREE_SOURCES, MIAMI_TREE_SPECIES, miamiTreePoses, type MiamiTree, type MiamiTreeArea, type MiamiTreeInput } from '../../../packages/shared/src/world/miami/street-trees';
 import { MIAMI_DATA_DIR, kerbStreets, readPlaced } from './data';
 import { deckClear } from './decks';
 
@@ -103,8 +103,7 @@ export function streetTreesInput(): MiamiTreeInput {
 const r2 = (v: number): number => Math.round(v * 100) / 100;
 const r3 = (v: number): number => Math.round(v * 1000) / 1000;
 
-export function computeStreetTrees(): StreetTreesDoc {
-  const input = streetTreesInput();
+export function placeStreetTrees(input: MiamiTreeInput): MiamiTree[] {
   const trees = miamiTreePoses(input);
   // Lincoln Road has raised garden islands and paved shop margins. Check
   // post-decode positions so a palm moved into an island gets no second bed.
@@ -117,6 +116,11 @@ export function computeStreetTrees(): StreetTreesDoc {
     const p = miamiToLocal(posts.x[0]!, posts.z[0]!);
     if (mall.some(r => polygonInside(r, p.x, p.z)) && !beds.some(r => polygonInside(r, p.x, p.z))) t.well = true;
   }
+  return trees;
+}
+
+/** Build the shipped rows from the same unrounded placement the determinism test compares. */
+export function computeStreetTrees(trees: readonly MiamiTree[] = placeStreetTrees(streetTreesInput())): StreetTreesDoc {
   const counts: Record<string, number> = {};
   for (const t of trees) {
     counts[t.species] = (counts[t.species] ?? 0) + 1;

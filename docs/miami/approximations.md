@@ -83,10 +83,10 @@ Appearance is a game choice and never the 2026 status; both are in `assets/miami
 | Mac's Club Deuce | pending (MI13) | open | existing | Overture place 'club deuce' at no. 222, inside the footprint |
 | The Abbey Brewing Company | pending (MI13) | open | existing | **unresolved** |
 | Bodega Taqueria y Tequila South Beach | pending (MI13) | open | existing | **unresolved** |
-| Miami Tower (former Bank of America Tower) | pending (MI8) | completed | existing | cvu-point point, inside the footprint |
+| Miami Tower (former Bank of America Tower) | Prism Tower (#1280, owner review pending) | completed | existing | cvu-point point, inside the footprint |
 | Southeast Financial Center | Southeast Fiscal Center (#1281, owner review pending) | completed | existing | cvu-point point, inside the footprint |
 | Wells Fargo Center (Met 2) | pending (MI10) | completed | existing | cvu-point point, inside the footprint |
-| Four Seasons Hotel Miami | pending (MI8) | completed | existing | cvu-point point, inside the footprint |
+| Four Seasons Hotel Miami | Five Seasons Hotel & Tower (#1282 proposal) | completed | existing | cvu-point point, inside the footprint |
 | Panorama Tower | Pandorama Tower (#1283, owner review pending) | completed | existing | cvu-point point, inside the footprint |
 | Brickell City Centre (complex) | pending (MI8) | completed | existing | OSM footprint named 'Brickell City Centre' |
 | Brickell City Centre North Squared | pending (MI10) | proposed | omit | **unresolved** |
@@ -105,9 +105,9 @@ Appearance is a game choice and never the 2026 status; both are in `assets/miami
 | Infinity at Brickell | pending (MI10) | completed | existing | cvu-point point, inside the footprint |
 | 1450 Brickell | pending (MI10) | completed | existing | lidar-roof-sample point, inside the footprint |
 | Jade at Brickell Bay | pending (MI10) | completed | existing | lidar-roof-sample point, inside the footprint |
-| Icon Brickell North Tower | pending (MI8) | completed | existing | OSM footprint named 'Icon Brickell North Tower' |
-| Icon Brickell South Tower | pending (MI8) | completed | existing | OSM footprint named 'Icon Brickell South Tower' |
-| Icon Brickell Viceroy / W Miami | pending (MI8) | completed | existing | OSM footprint named 'Icon Brickell' |
+| Icon Brickell North Tower | Idol Brickell North | completed | existing | OSM footprint named 'Icon Brickell North Tower' |
+| Icon Brickell South Tower | Idol Brickell South | completed | existing | OSM footprint named 'Icon Brickell South Tower' |
+| Icon Brickell Viceroy / W Miami | The Double-U Miami | completed | existing | OSM footprint named 'Icon Brickell' |
 | Cipriani Residences Miami | pending (MI9) | structurally_topped_out | future-complete | **unresolved** |
 | Waldorf Astoria Hotel and Residences Miami | Waldolph Astorium Hotel & Residences (proposed, #1288) | under_construction | future-complete | cvu-point point, inside the footprint |
 | The Residences at 1428 Brickell | pending (MI9) | under_construction | construction | cvu-point point, inside the footprint |
@@ -2562,6 +2562,12 @@ Above its podium every kit tower is now drawn by the tower kit: 248 shafts on 24
 
 **Not solid.** Balcony slabs, rails and fins have no collision (the collider is the blockout prism: its wall is the glazing line). Nothing can stand on a balcony.
 
+### Tower kit review row (#1385, #1279)
+
+The `tower-kit` camera uses the Brickell Key seawall at the `bay-skyline` start, facing southeast with 0.14 rad of upward pitch. The review lot is fictional. Its centre is 676 m southeast of the player. From left to right the 13 samples follow `TOWER_TYPE_IDS`, on 84 m centres with a 1.35 m plinth, 72 × 50 m bases and 15, 18 or 21 m podiums. All sample dimensions, glazing colours, screen choices, floor counts, opening sizes, rails, fins and roof equipment are estimates for comparing the kit. Sample towers use the original skyline plans and use categories. Their heights and tints live in `tower-demo.ts`. No sample changes a real building, contributes collision or runs an exterior colour programme.
+
+`node tools/miami/shaft-shots.mjs --at tower-kit` captures the arrival, full row, middle towers, lobby bases, ribbons and fins. Add `--measure` for four headings 7 m above datum to clear the player. The seven crown swatches remain separate in Vite with `&crownRow`. Compare the street views against the [Panorama](https://commons.wikimedia.org/wiki/File:Panorama_Tower_2020.jpg), [Southeast Financial](https://commons.wikimedia.org/wiki/File:Southeast_Financial_Center_1.jpg) and [EAST](https://commons.wikimedia.org/wiki/File:East_Brickell_City_Centre.jpg) photos. The generic kit shows a balcony rhythm, a glazed grid and fins. Actual balcony profiles and hero detailing remain building-specific.
+
 ## Places and map pins (#1515)
 
 `tools/miami/src/place-list.ts` (`pnpm --filter @game/miami place-list`) writes `packages/shared/src/world/miami/place-list-data.ts`: 160 places read from the shipped tables. A place's **pin** is its source point: a landmark's or venue's `site` (its OSM footprint), a marina's basin point in `water/marinas.json` (or the OSM outline's centre for Sunset Harbour Yacht Club), a park's or beach's outline centre (the OSM point for South Pointe Beach, Sandy's Beach and 14th Street Beach), an island's outline centre, or an island sight's `site`. Its **link** stands a player on a spot the generator picks, which is an estimate:
@@ -2569,7 +2575,7 @@ Above its podium every kit tower is now drawn by the tower kit: 248 shafts on 24
 - On the walkable network nearby: a `streets.json` footway, pedestrian street, path or cycleway, or a road's verge (half its width plus 2.5 m from the centre line, chosen only when no footway is within about 6 m of as good). Bridges and ways with level rules are skipped.
 - Clear: on the game's Miami land with 1.5 m to spare, at least 1.6 m from every footprint, 1.4 m from a street tree, 0.9 m from a lamp and 1.3 m from street furniture.
 - A building's spot is the one whose distance from its walls is nearest 14 m, at most 30 m, so the camera sees the facade across the sidewalk. A marina's is about 30 m from the basin point on the quay. A park's is on its own paths nearest its middle. An island's is on its land nearest its middle. Each faces the footprint's centre or the source point.
-- The four towers whose names are pending (`miami-tower`, `four-seasons`, `brickell-city-centre`, `icon-brickell`) have links and no pin. The link list names them by street until their ticket names them. The `southeast-financial` link and pin use the #1281 proposal.
+- The pending `brickell-city-centre` link uses its street and has no pin. The `panorama` link and pin use the #1283 proposal. The `miami-tower`, `southeast-financial` and `four-seasons` links and pins use the #1280, #1281 and #1282 proposals respectively. The three Idol Brickell pins use the #1285 proposals.
 - Parks under 4,000 m² are left out, and so are the island sights that duplicate a marina or island row and the basins and breakwater arms. No spot is found on the game's land for Yacht Haven Grande at Island Gardens, Rickenbacker Marina, Hobie Island Beach Park, Virginia Key Beach North Point Park, Monument Island and the Flagler Memorial, so they have no link or pin yet: `NO_LAND_YET` in the generator lists them with the ticket that builds their land, and the generator fails on any other miss.
 - Rows whose pins share one point (a hotel and its pool club, clubs in one building) get one pin carrying every name ("Club Void · Lloyd · The Bedrock"); each keeps its own link.
 
@@ -3812,6 +3818,35 @@ The two corrugated lockers, painted signs and pull-up rigs are original interpre
 
 Twelve CC0 meshes from [Gym and Fitness Studio](https://3dassets.dev/packs/gym-and-fitness-studio) supply the strength equipment. See [credits](../../CREDITS.md) for source IDs and edits. The `muscle-beach` arrival now faces the racks. The `weights` and `freeWeights` cameras wait for the assembled kit before capture. Cloud day and night review remains open.
 
+## Prism Tower, 100 SE 2nd Street · #1280
+
+The proposed name awaits #1286. The link `?at=miami-tower` starts on the mapped walk at packet (−5997.2, 263.1), looking up towards the tower. The pin stays on the tower footprint. The three-footprint position discrepancy remains in the spot checks above.
+
+- **Setbacks.** The five surveyed parts of `dt-w300232867` determine the shape. The lowest crescent shares the 72.2 m base plate. The next two top out at 114.0 and 171.1 m, and the central plate at 183.8 m. The game rounds to decimetres. The [2010 corner view](https://commons.wikimedia.org/wiki/File:Bank_of_America_Miami_20100206.jpg) guides the arc reflections, pale courses and stripe ratio. The glass follows the surveyed chords with interpolated normals on turns under about 24°. The 34 cm rolled coping fits inside the roof edge. The kit retains #1423’s single painted pad.
+- **Facade.** The published 47 floors give an estimated 40 curtain-wall rows above the 28 m podium, at 3.895 m spacing. The 1.35 m band, 1.55 m nominal mullion pitch, 6.8 m lobby, entrance glazing and canopy are estimates. The packet supplies illustrative #416280 glass and #C4CCD6 concrete. The [red night view](https://commons.wikimedia.org/wiki/File:Bank_of_America_Tower_Miami_red.jpg) shows the row pattern. The game keeps #1423’s four-colour loop. A current normal-evening schedule remains unresolved.
+- **Garage.** The broad striped block visible in the corner photograph and the adjoining OSM outlines support treating `dt-w300232868` and `dt-w300232869` as one garage. The internal division is inferred. Their LiDAR roofs are 42.19 and 37.59 m. The 3.4 m courses, 2.26 m pale panels, 24 cm recessed slots, pier spacing and dark finishes are estimates. All three IDs belong to the tower kit, share its material batches and are permanent in the polygon damage source. The kit takes the visible prisms from the blockout, which retains their collision. The separate Deco hero registry would remove the tower kit’s crown and colour programme.
+- **Knight Center.** Both garage wings use the same opening for graphics and collision. The provisional open bay runs from grade to a 20.4 m soffit. The cut extends 7.5 m north, 14 m south and 4 m beyond each end of the bounds of way `w38962072`. It includes the west corner of the triangular garage and remains open to the south for station access. This is a clearance allowance. The rail profile, platform, guideway, supports and final fit check belong to #1470 and #1473.
+
+## Idol Brickell at Brickell Point · #1285
+
+The three names are proposals for owner review at #1286. The `?at=icon-brickell` start faces the complex from the east side of Brickell Avenue Bridge. The [2024 bridge photograph](https://commons.wikimedia.org/wiki/File:Icon_Brickell.jpg) looks down the avenue from higher up and cuts off most of the buildings. Use the [2020 water view](https://commons.wikimedia.org/wiki/File:Icon_Brickell_2020.jpg) and [2024 north-bank view](https://commons.wikimedia.org/wiki/File:Icon_Brickell_3.jpg) to check the paired profiles and the bend in the north slab.
+
+| Proposed name | Surveyed footprint | CVU architectural | NOAA 2021 height above ground | Model and uncertainty |
+| --- | --- | ---: | ---: | --- |
+| Idol Brickell North | `bk-w296968438` | 178.62 m | 186.67 m | The [garage view](https://commons.wikimedia.org/wiki/File:Icon_Brickell_North_Tower_from_Wachovia_Financial_Center_parking_garage.jpg) shows a pale frame above a darker top storey. Keep the measured maximum (+8.05 m). The 181.40 m roof deck and 5.20 m perimeter screen are estimates. Neither the photo nor the CVU number locates a plant room. |
+| Idol Brickell South | `bk-w296968436` | 178.62 m | 183.65 m | Keep the measured maximum (+5.03 m). The [west view](https://commons.wikimedia.org/wiki/File:Icon_Brickell_South_Tower_from_the_west.JPG) shows a broad flat wall with a gridded head. Estimate the deck at 180.13 m and the upper screen at 3.45 m. |
+| The Double-U Miami | `bk-w296968437` | 165.20 m | 165.39 m | The mapped hotel west of both homes supersedes the request to trace an unknown shaft inside the garage. Its own P90 is only 0.19 m above CVU. Use 165.39 m for the top of the perimeter and a 164.22 m deck. The [avenue view](https://commons.wikimedia.org/wiki/File:Viceroy_Hotel_%26_Spa_Tower_from_Brickell_Ave.JPG) supports a framed flat top. The assumed central lift enclosure reaching 170.11 m (+4.91 m above CVU) satisfies the requested high point. Its existence, plan and height are unverified. |
+
+All three estimates include another 7 cm above the screen for coping. **The 170.11 m return belongs to the podium sample.** The survey audit above places high returns within 4 m of North. It cannot establish a hotel height or position. The enclosure is a visual assumption pending owner review. No extra shaft stands on the parking polygon. Each of the six outlines comes directly from the OSM building ID at full scale. Heights in this table are relative to each building's ground. The three published figures are unchanged.
+
+The `bk-w300220079` garage keeps its tower record, 43.63 m slab (43.6 m in the kit), ribbed sides and six-column 485 entrance. The square river-facing screen, two glazed steps at `bk-w300220078` (45.53 m) and `bk-w436125027` (7.9 m, OSM), and the arrangement of the roof garden are estimates. The long 86 × 12 m basin, timber, palm cards, planters, umbrella spacing and beach loungers use the common deck as their walk surface. The path along the south bank of the river stays open towards the bridge. The small pavilion's use is unconfirmed.
+
+The tower records use 58, 58 and 50 storeys including a 5.55 m arrival level. Pitch fits the remaining height. The pale #D9DDD9 grid, #718C9D residential and #6E899A hotel glass follow the illustrative packet colours. Lobby and door positions, 0.82 m balcony projections, mullion spacing, screen louvres and the storeys of the recessed bands are photo-based estimates. The two homes use three framed sections each and the hotel four. The handoff 5b night rows and the [hotel night photograph](https://commons.wikimedia.org/wiki/File:Icon_Brickell_4.jpg) support mixed window tones with dark crowns. The kit's dwelling and room schedules estimate occupancy. No coloured roof lighting is assumed.
+
+The hotel clearance removes one automatically placed streetlight and shifts a second about 2 m. All mapped lamps remain in place. Regenerate the five records with `pnpm --filter @game/miami exec tsx src/icon-brickell.ts`, then run the Miami hero-footprints, kit, towers, lamps, trees, furniture, place-list, hash and asset builds. Keep the podium's original `assets/miami/towers/icon-brickell-viceroy.json` separate from the hotel facade of the same key.
+
+Local Low and Medium comparisons at 14:00 and 22:00 use the playable bridge start, plus estimated camera poses. In packet-local (x, y, z) metres, the elevated bridge shot uses (−5774, 113, 539), the garage-side view (−5536, 51, 428), the river mouth (−5470, 20, 546) and the water view from the southeast (−5485, 4, 885). The southeast camera moves along the reference sightline to clear an intervening building. The bridge leaf position, neighbouring blockouts and simulated room occupancy differ from the photos.
+
 ## Southeast Fiscal Center, 200 S Biscayne Boulevard · #1281 · 2026-12-16
 
 The proposed name awaits owner review under #1286. The placement and pin use `?at=southeast-financial` on the sidewalk facing the entrance. The former packet link used the pre-move world frame.
@@ -3887,6 +3922,39 @@ The inventory uses the mean vertex in the ticket's packet-local rectangle, inclu
 - The [5b night table](https://github.com/BigOleHealz/Video-Game/blob/617f71e282fa1a661328e01227fe9a432a1b8db2/docs/miami-recreation/handoff-5b/appearance/night-look-additions-v3.csv) records a [historical white state](https://commons.wikimedia.org/wiki/File:Bankofamericawhite.jpg) before Miami Tower's retrofit. Its current default and schedule remain unresolved. The [red](https://commons.wikimedia.org/wiki/File:Bank_of_America_Tower_Miami_red.jpg) and [Christmas](https://commons.wikimedia.org/wiki/File:Bank_of_America_tower_in_Miami_Christmas_2007.jpg) views by Marc Averette inform the horizontal bands. The requested in-game palette repeats red, blue, green and yellow on the whole facade every night. The eight seconds per colour and intensities are visual estimates. The four colours are an art direction choice, independent of any real-world calendar. Only Miami Tower has a verified programmable exterior in the kit.
 - The [5b hero observations](https://github.com/BigOleHealz/Video-Game/blob/617f71e282fa1a661328e01227fe9a432a1b8db2/docs/miami-recreation/handoff-5b/appearance/hero-night-looks.csv) distinguish a short pale bar at Four Seasons, a dark office grid at Southeast Financial and dark residential tops at Icon. Panorama's blue edge in the ordinary-night table is a single observed state. Static trims stay with the landmark commissions. Freedom Tower retains its separate illumination. Concept images and event colours do not enable schedules.
 - All additions share the existing shaft batch and use no new textures, models, real lights or server data. The development-only row uses the existing far projection at 1.5 km from the bay viewpoint. The normal skyline still uses the shipped far proxy past the camera clip pending #1424.
+
+### Tower distance tiers and window bakes (#1424)
+
+- The kit's measured footprints, roof heights, shaped caps and crown vertices carry through to the merged surface. We use 400, 800 and 1,200 m for the last shader shell on Low, Medium and High, 30 m of dither and a 3 km mainland skyline range for the bay approach. These are rendering choices.
+- The distant podium keeps the recorded tiers. Its parking screen and glazing suggest 2.1 m bays, a 26% floor band and 12% dividers. Panel tone, glass transmission, reflection, roughness and haze are visual estimates. Individual canopies, signs, furnishings, rails, fins and roof markings are near or mid details.
+- Each repeated 16 × 16 window patch estimates the pattern of occupied rooms. Default widths are 7.5 m per flat, 3.9 m per hotel room and 16 m per office lease, rounded to mullions. The shaft's activity, use, shade preference and lamp tint set the mean. Four office leases per storey repeat over 64 floors with the same floor seed as the kit. The 34% dark break between flats, projected trim coverage, frame contrast and variation between groups are approximations. The depth curve squeezes the far shore into the 80–93% band of the camera range. The bake targets the aggregate light of a shaft. Individual occupied rooms can differ. Miami Tower's colour schedule, tier edges and aviation blink use the kit inputs.
+- Visual references include [Phillip Pessar's Brickell view, 31 August 2023](https://commons.wikimedia.org/wiki/File:Brickell_Miami_Florida_Skyline_31_August_2023.jpg) and the fixed [night window comparisons](review/night-windows/). The photograph gives a location and heading. Camera height, pitch and crop are estimates. No photographic pixels ship in the maps.
+
+## MI8 Four Seasons (#1282)
+
+Five Seasons Hotel & Tower is a proposal for #1286. The existing 2003 building at 1435 Brickell Avenue keeps the six survey outlines and the tower kit's hotel base. The two raised terraces begin at 12 and 21 m and overlap the solid podium beneath them. Projecting 0.35 m sills and side frames mark those heights on the south face. The glazed west wing reaches 56.67 m.
+
+| Feature | Measurement and interpretation |
+| --- | --- |
+| Flat crown | The 224.52 m slab steps up to the 231.95 m shaft plate. The east blade reaches the 236.735 m LiDAR control (236.7 m in the decimetre mesh). The 236.48 m footprint top is a cross-check. The 224.62 m footprint P90 covers multiple levels. The separate 240.41 m architectural height gives no evidence for a spire. The east and bay photographs guide the blade 28% along the east edge from the south, 18 m deep upper block, posts and open lintel. Their sizes and offsets are estimates. |
+| Curtain wall | The v3 glass and frame colours are #7BA6B6 and #E1DCD0. The spandrel colour, 0.54 m band, projecting fins and wider lower blade are visual estimates. The published 64 floors are apportioned as seven podium, 14 hotel and 43 residential. This gives about 3.59 m between shaft floors. The physical storey count in the podium is uncertain (five OSM levels), and the kit retains its existing screens. |
+| Pool | The measured podium at 27.63 m supersedes the 24.5 m estimate. East poolside photos guide the circular planters. Five staggered palm islands, their heights, planting and pale rims are guesses. The kit places the water, timber platforms, umbrellas and loungers on the available roof. The deck is solid. Water and furniture are surface detail. |
+| Arrival | The Brickell approach looks toward the existing 19 × 9.5 m curved canopy at 5.4 m, with four supports and a 1435 sign. The entrance photo looks inside. Glazing, limestone, two pots and canopy proportions are interpretations. Six horizontal collision strips approximate the sweep. |
+| Night | The 5b Key Biscayne observation guides a single static pale #F1EFE3 outward bar. Its extent and brightness are estimates. The existing window seed drives separate hotel and residential activity. There is no scheduled display. |
+### Junction controls (#1500)
+
+The [default register](junction-defaults.csv) lists every untagged group by stable connector id, view district, assigned kind and offset in 30 Hz ticks. The [junction contract](junctions.md) explains how to reproduce the counts. An OSM signal, all-way stop, stop or give-way takes precedence in that order. For a stop or yield we use the signed ways meeting the group. Where the tag falls beyond a split on the approach, we use the lowest-priority incoming class. A node shared by several incoming ways can control all of them. Direction-only distinctions on the same way are unresolved.
+
+| District | Signal | Stop | All-way stop | Yield | None |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Brickell and Downtown | 22 | 80 | 63 | 1710 | 304 |
+| Islands | 15 | 6 | 38 | 472 | 132 |
+| Crossings | 5 | 9 | 2 | 215 | 68 |
+| South Beach | 2 | 15 | 34 | 630 | 91 |
+
+These counts are defaults only. Two crossing roads of tertiary rank or higher signal. A minor road stops for a major road, two residential roads stop all ways and service exits yield, including parking aisles represented as service roads. Other joins have no inferred control. The highest-class, widest road sets the reference direction. The same road name and headings within 45 degrees of that axis share group zero. The other approaches use group one. Named divided-road signals at the same named cross street within 64 m share the first stable group's offset. Offsets hash the stable id into one 30-second cycle. These phases, the 1 s stop, 1.5 m queue clearance and graph endpoint trims are gameplay estimates.
+
+Brickell stops use the physical gate planes from #1229. Venetian 1 and 10 use the highest re-stationed NOAA sample in each OSM bridge range from #1339. Until #1485 provides hinges, assume half-lengths of 16 m and 14 m from the split ways and add the common 7 m gate setback. No county axis enters the bake. Spans 2–9 and 11–12 have no gates.
 
 ## Pandorama Tower, 1100 Brickell Bay Drive · #1283
 

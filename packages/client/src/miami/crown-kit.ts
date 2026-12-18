@@ -33,7 +33,8 @@ export function crownPrisms(body: ShaftPrism, roof: number, profile: CrownProfil
   const { kind, beacon } = profile;
   const pieces: ShaftPrism[] = [];
   const ring = body.rings[0]!;
-  const seat = roofSeat(body.rings);
+  // A tapered top (the octagonal demo tower) has less room for the recessed plant than its foot.
+  const seat = roofSeat(kind === 'flat' && body.topRing ? [body.topRing, ...body.rings.slice(1)] : body.rings);
   const { x, z } = seat;
   const place = (r: readonly Point[], u = 0, v = 0): Ring => r.map(([a, b]) => [a + x + u, b + z + v]);
   const solid = (plan: Ring, from: number, top: number, finish: string): ShaftPrism => {

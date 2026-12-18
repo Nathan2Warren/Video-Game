@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu';
 import { attribute, vertexColor } from 'three/tsl';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { ALL_SUPPLIES, PHARMACY, PLAZA_MEDIC, SUPPLY_SITES } from '@game/shared';
+import { ALL_SUPPLIES, SUPPLY_SITES } from '@game/shared';
 import { paint } from './rental-shack-view';
 
 /** Solid arrows read from both sides of a shop, with normal depth testing against walls. */
@@ -18,7 +18,7 @@ function chevron(): THREE.BufferGeometry {
   return new THREE.ExtrudeGeometry(v, { depth: 0.023, bevelEnabled: false }).translate(0, 0, -0.0115);
 }
 
-function siteGeometry(kind: 'aid' | 'ammo' | 'upgrade' | 'medicine'): THREE.BufferGeometry {
+function siteGeometry(kind: 'aid' | 'ammo' | 'upgrade'): THREE.BufferGeometry {
   const rubber = 0x17232b;
   const strap = 0x293644;
   const steel = 0xa5b8bd;
@@ -37,21 +37,6 @@ function siteGeometry(kind: 'aid' | 'ammo' | 'upgrade' | 'medicine'): THREE.Buff
     for (const part of parts) part.dispose();
     return merged;
   };
-
-  if (kind === 'medicine') {
-    // Enamel dispensers on steel pedestals. Both locations share one batch and the existing case shader.
-    add(new RoundedBoxGeometry(0.64, 0.08, 0.45, 1, 0.03).translate(0, 0.04, 0), rubber);
-    box(0.26, 0.62, 0.18, 0, 0.37, 0, steel);
-    add(new RoundedBoxGeometry(0.69, 0.85, 0.34, 2, 0.045).translate(0, 1.04, 0), 0xe2e6dc);
-    box(0.58, 0.69, 0.036, 0, 1.05, -0.17, 0x174537);
-    box(0.36, 0.11, 0.024, 0, 1.14, -0.2, 0x7effcc, 1.45);
-    box(0.11, 0.36, 0.024, 0, 1.14, -0.2, 0x7effcc, 1.45);
-    box(0.39, 0.12, 0.04, 0, 0.85, -0.18, rubber);
-    box(0.44, 0.035, 0.15, 0, 0.78, -0.22, steel);
-    for (const s of [-1, 1]) box(0.038, 0.11, 0.05, s * 0.306, 1.04, -0.185, steel);
-    box(0.52, 0.05, 0.21, 0, 1.482, 0, 0x77ffcc, 1.7);
-    return finish();
-  }
 
   if (kind === 'upgrade') {
     // A twin-sided standing console, with blue status strips and a pair of rising chevrons.
@@ -131,7 +116,6 @@ export class SupplyCases {
   private readonly aid = new THREE.InstancedMesh(siteGeometry('aid'), this.material, SUPPLY_SITES.length);
   private readonly ammo = new THREE.InstancedMesh(siteGeometry('ammo'), this.material, SUPPLY_SITES.length);
   private readonly upgrade = new THREE.InstancedMesh(siteGeometry('upgrade'), this.material, SUPPLY_SITES.length);
-  private readonly medicine = new THREE.Mesh(siteGeometry('medicine'), this.material);
   private readonly meshes = [this.aid, this.ammo, this.upgrade];
   private mask = -1;
   private upgraded = -1;
@@ -142,17 +126,8 @@ export class SupplyCases {
     this.ammo.name = 'ammo';
     this.upgrade.name = 'upgrade';
     this.material.emissiveNode = vertexColor().rgb.mul(attribute('glow', 'float'));
-    this.medicine.name = 'medicine';
-    this.medicine.visible = false;
-    this.group.add(...this.meshes, this.medicine);
+    this.group.add(...this.meshes);
     this.setMask(0);
-  }
-
-  treatment(infected: boolean, plaza: boolean): void {
-    this.medicine.visible = infected;
-    const at = plaza ? PLAZA_MEDIC : PHARMACY;
-    this.medicine.position.set(at.x, at.y, at.z);
-    this.medicine.rotation.y = plaza ? 0 : Math.PI / 2;
   }
 
   setMask(searched: number, upgraded = ALL_SUPPLIES): void {
@@ -180,7 +155,6 @@ export class SupplyCases {
       mesh.geometry.dispose();
       mesh.dispose();
     }
-    this.medicine.geometry.dispose();
     this.material.dispose();
     this.group.clear();
   }

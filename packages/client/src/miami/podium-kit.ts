@@ -1,8 +1,11 @@
 import type { MiamiBlockout } from '@game/shared';
+import { seasonsPalm, seasonsTerrace } from './four-seasons-garden';
 import { vizcayneDeck, vizcayneFront } from './vizcayne-podium';
+import { PRISM_ID, prismParking } from './prism-tower';
 import { musesFrame } from './muses-frame';
 import { MASSING_FOOT, prismCap, prismRings } from '@game/shared/miami-blockout-code';
 import { baysOf, edgeFrames, lobbyGlass, offsetRing, podiumBayM, podiumHash, pointInRing, RETAIL_CANOPY, ringArea2, shaftStarts, type EdgeFrame, type FaceRole, type ScreenLook, type TowerCanopy, type TowerEntry, type TowerTier, type UpperLook } from '@game/shared/miami-towers';
+import { ICON_DECK, iconDeck, iconScreen } from './icon-brickell-deck';
 
 /**
  * The tower kit's podiums (MI8, #1422): builds a tower's street-level part from its TowerEntry (shared
@@ -28,6 +31,8 @@ import { baysOf, edgeFrames, lobbyGlass, offsetRing, podiumBayM, podiumHash, poi
  * thousand. Four slots, so at most four draws a tile: `wall` (everything opaque), `glass` (glazing and pool water),
  * `sign` (lettering) and `detail` (furniture, drawn only near).
  */
+
+type PodiumFootprints = Pick<MiamiBlockout, 'buildingPrism' | 'prismBottom' | 'prismRing' | 'ringStart' | 'xz'>;
 
 export const PODIUM_SLOTS = ['wall', 'glass', 'sign', 'detail'] as const;
 export type PodiumSlot = (typeof PODIUM_SLOTS)[number];
@@ -237,7 +242,7 @@ export class PodiumBuilder {
    * every slot is cut back to where it stood, so no half-built podium is drawn while the massing still draws the
    * building, and the error is thrown on.
    */
-  add(d: MiamiBlockout, b: number, entry: TowerEntry, base: number): PodiumStats {
+  add(d: PodiumFootprints, b: number, entry: TowerEntry, base: number): PodiumStats {
     const marks = PODIUM_SLOTS.map((s) => this.slots[s].mark());
     try {
       return this.build(d, b, entry, base, marks.map((m) => m.idx));
@@ -247,7 +252,7 @@ export class PodiumBuilder {
     }
   }
 
-  private build(d: MiamiBlockout, b: number, entry: TowerEntry, base: number, starts: readonly number[]): PodiumStats {
+  private build(d: PodiumFootprints, b: number, entry: TowerEntry, base: number, starts: readonly number[]): PodiumStats {
     const p = entry.podium;
     const seedId = entry.of ?? entry.id;
     const style = (this.style = podiumStyle(seedId));
@@ -280,6 +285,14 @@ export class PodiumBuilder {
         this.trellis(t, faces, rings, base, col.canopy, col.glass);
         stats.canopyTops.push(t.y1);
         return;
+      }
+      const terrace = entry.key === 'four-seasons' && seasonsTerrace(t.part);
+      if (terrace) {
+        const face = faces[terrace.edge]!, len = face.f.len;
+        const sill = terrace.from + 0.55;
+        this.proud('wall', face, 0, len, terrace.from, sill, 0, 0.35, col.trim, this.panel(3.6, 0));
+        for (const u of [0, len - 0.6])
+          this.proud('wall', face, u, u + 0.6, sill, t.y1, 0, 0.32, col.trim, this.panel(0, 1.6), true, false, false);
       }
       const height = t.y1 - t.y0;
       // The ground storey: a lobby base is all of it; a low tier (under a storey and a half over it) too.
@@ -314,6 +327,7 @@ export class PodiumBuilder {
         const upper: UpperLook = role === 'B' ? 'solid' : ({ s: 'screen', g: 'glazed', p: 'solid' } as const)[t.uppers?.[i] as 's' | 'g' | 'p'] ?? t.upper;
         if (t.y0 > 0) {
           coreOf(face, i, t.y0, null);
+          if (seedId === PRISM_ID && role !== 'B') return prismParking(this.slots.wall, face.f, base, t.y0, t.y1, p.groundM);
           // The second level of shops continues over the open street.
           const band = role !== 'B' && ribbon > t.y0 + 2 ? ribbon : t.y0;
           if (band > t.y0) {
@@ -342,11 +356,13 @@ export class PodiumBuilder {
           gate = built.gate;
         }
         coreOf(face, i, MASSING_FOOT, gate);
+        if (seedId === PRISM_ID && role !== 'B') return prismParking(this.slots.wall, face.f, base, top, t.y1, p.groundM);
         if (entry.id === 'dt-r5984014' && role === 'P') return this.baysideDeck(face, split, t.y1, col, true);
         if (entry.id === 'dt-w1105389913' && upper === 'glazed') {
           return vizcayneFront(this.slots, face.f, base, top, t.y1, style.bayM, door,
             (...args) => this.lettering(face, ...args));
         }
+        if (entry.id === ICON_DECK && i === 22) return iconScreen(this.slots.wall, face.f, base, top, t.y1);
         if (entry.id === 'dt-w436126818') {
           // North and west each have intermediate survey points along a straight run.
           const corner = (other: EdgeFrame) => face.f.dx * other.dx + face.f.dz * other.dz < 0.999;
@@ -379,7 +395,7 @@ export class PodiumBuilder {
           if (this.opts.lounger) this.stamp(this.opts.lounger, x, base + t.y1, z, yaw, 1);
         });
       }
-      if (roofed) this.roof(t, rings, base, col, tierPrisms, ringsOf, count, podiumHash(entry.id + ti), poolCourt);
+      if (roofed) this.roof(t, rings, base, col, tierPrisms, ringsOf, count, podiumHash(entry.id + ti), poolCourt, entry);
     });
     for (const c of p.canopies) {
       const t = p.tiers[c.tier];
@@ -389,6 +405,12 @@ export class PodiumBuilder {
       const f = frames[c.edge];
       if (!f) continue;
       const face = { f, U: 0, base };
+      if (entry.key === 'four-seasons') {
+        for (const u of [c.u0 + 2, c.u1 - 2]) {
+          const [x, y, z] = this.at(face, u, 0, 1.1);
+          seasonsPalm(this.slots.detail, x, y, z, 2.2, u, !!this.opts.coarse);
+        }
+      }
       stats.canopyTops.push(entry.id === 'dt-w204197048' ? this.portHotelAwning(face, c, col) : this.canopy(face, c, col));
     }
     const framed = entry.shafts?.find((s) => s.exoskeleton === 'muses');
@@ -855,7 +877,7 @@ export class PodiumBuilder {
     for (let k = 0; k < cap.tris.length; k += 3) wall.idx.push(v0 + cap.tris[k]!, v0 + cap.tris[k + (normal > 0 ? 1 : 2)]!, v0 + cap.tris[k + (normal > 0 ? 2 : 1)]!);
   }
 
-  private roof(t: TowerTier, rings: readonly Pt[][], base: number, col: Cols, tiers: ReadonlySet<number>, ringsOf: (k: number) => Pt[][], prisms: number, seed: number, poolCourt: boolean): void {
+  private roof(t: TowerTier, rings: readonly Pt[][], base: number, col: Cols, tiers: ReadonlySet<number>, ringsOf: (k: number) => Pt[][], prisms: number, seed: number, poolCourt: boolean, entry: TowerEntry): void {
     const wall = this.slots.wall;
     const ring = rings[0]!;
     const y = base + t.y1;
@@ -886,6 +908,9 @@ export class PodiumBuilder {
         U += f.len;
       }
     });
+    if (entry.id === ICON_DECK && t.roof === 'pool') {
+      return iconDeck(this.slots, frames[20]!, y, this.opts, this.box.bind(this), this.stamp.bind(this));
+    }
     // Where the roof is open: the middle of the biggest clear circle, away from the edges and whatever stands on it.
     const standing: Pt[][] = [];
     for (let k = 0; k < prisms; k++) if (k !== t.prism && !t.also?.includes(k) && !(tiers.has(k) && k < t.prism)) for (const r of ringsOf(k).slice(0, 1)) standing.push(r);
@@ -983,6 +1008,12 @@ export class PodiumBuilder {
       raised('wall', a, a + kerb, -b, b, 0.32, stone, plain, stone, plain);
       const [w0, w1, w2, w3] = [place(-a, -b), place(a, -b), place(a, b), place(-a, b)];
       this.slots.glass.quad([w0[0], y + 0.26, w0[1]], [w1[0], y + 0.26, w1[1]], [w2[0], y + 0.26, w2[1]], [w3[0], y + 0.26, w3[1]], UP, [-a, -b, a, b], linear('#2f9fbe'), [GlassStyle.Water, 0, 0, poolCourt ? b : 0]);
+      if (entry.key === 'four-seasons') {
+        for (let i = 0; i < 5; i++) {
+          const [x, z] = place((i - 2) * a * 0.39, (i % 2 ? -1 : 1) * b * 0.48);
+          seasonsPalm(wall, x, y, z, 6.8 + (i * 3 % 5) * 0.58, i, !!this.opts.coarse);
+        }
+      }
       // Loungers down both long sides on a timber platform, facing the water, an umbrella between each pair.
       const rowZ = b + kerb + 1.75;
       const rowX = Math.min(a, Math.sqrt(Math.max(0, r * r - (rowZ + 1.1) ** 2)));

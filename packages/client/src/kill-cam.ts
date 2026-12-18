@@ -114,8 +114,6 @@ export function killCaption(death: DeathMessage): string {
     }
     case DeathCause.Zombie:
       return 'Killed by the infected';
-    case DeathCause.Infection:
-      return 'You turned · Infection reached 100%';
     case DeathCause.Fire:
       return 'You died from burns';
     case DeathCause.Police:

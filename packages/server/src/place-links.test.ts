@@ -63,6 +63,12 @@ describe('place links (?at=)', () => {
           const crest = deck.points.reduce((high, p) => p.h > high.h ? p : high);
           expect(Math.hypot(got!.x - crest.x, got!.z - crest.z), spec.id).toBeLessThan(1);
           expect(Math.abs(got!.y - crest.h), spec.id).toBeLessThan(0.2);
+        } else if (spec.id === 'icon-brickell') {
+          // The east sidewalk south of the crest, beside the z=592.47 m survey sample (#1229).
+          const deck = room.sim.physics.viaducts.surfaceAt(got!.x, got!.z, got!.y)!;
+          expect(room.sim.physics.viaducts.viaducts[deck.viaduct]!.id).toBe('miami:brickell-ave-bridge');
+          expect(Math.abs(got!.y - deck.h), spec.id).toBeLessThan(0.2);
+          expect(Math.abs(got!.y - navd88ToGameY(9.321)), spec.id).toBeLessThan(0.2);
         } else expect(got!.y, spec.id).toBeLessThan(8);
         expect(room.sim.physics.standingAt(got!.x, got!.z).clear, spec.id).toBe(true);
         // Not inside a building's footprint.

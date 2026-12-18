@@ -34,14 +34,19 @@ export const MIAMI_HERO_IDS: ReadonlySet<string> = new Set([
   'sb-w255402268',
   'sb-w380875536',
   'dt-w398246359',
+  'bk-w933174532',
+  'bk-w296968438',
+  'bk-w296968436',
+  'bk-w296968437',
+  'bk-w300220078',
+  'bk-w436125027',
   'bk-w676817045',
 ]);
 
 export const isMiamiHero = (id: string): boolean => MIAMI_HERO_IDS.has(id);
 
-/** These heroes keep the tower tile's visual fallback, skin, night schedule and detail range.
- * The facade record supplies their keyed solids only. */
-export const isTowerKitHero = (id: string): boolean => id === 'bk-w676817045';
+// Keyed hero solids with the tower tile's visual fallback, facade and detail range.
+export const isTowerKitHero = (id: string): boolean => id === 'bk-w933174532' || id === 'bk-w676817045';
 
 /** #1288 is solid like a hero but uses the tower kit, so it keeps its blockout prisms. */
 export const WALDORF_ID = 'dt-w1459955388';

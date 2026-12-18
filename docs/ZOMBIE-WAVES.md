@@ -80,7 +80,7 @@ Choose **Last Crossing** under Zombie Survival or open `?play=crossing`. Read th
 
 The prototype covers the first departure. Later ferries and additional survivor stories are pending human playtesting.
 
-## Rescue and infection
+## Rescue and fatal bites
 
 A lethal hit on recoverable ground gives teammates 30 seconds to help. A passenger or driver needs clear ground within 3 m. The run ends immediately if nobody is standing. Someone downed can look around and ping with **E** or **Ping**. They keep their kit and miss clear rewards until revived. The first down or death costs the squad its flawless bonus for that fight.
 
@@ -88,17 +88,13 @@ Approach within 1.6 m with a clear path. Hold **E** or **Revive** for four secon
 
 Within three metres of a patient, a blocked route, busy helper or gap beyond reach takes priority over car upgrades. Move closer and press again, or explicitly cycle to a different action. A held rescue never becomes a purchase.
 
-Only bites that remove health transmit infection. The first adds 15% and each later bite adds 10%. Below 50% the infection stays stable between bites. The fifth bite brings it to 55%. At or above 50%, infection grows one point every two seconds of active combat while standing. The HUD shows the time left assuming no new bites. The timer pauses during breaks and while downed. At 100% death is final. A fatal infected attack or terminal infection can produce one rise after four seconds while the team survives. A rise due during a break waits for the next fight.
-
-Each survivor carries one antidote, refilled at the start of each wave. Unused doses do not stack. Stand still on foot and hold **F9** or **Inject** for two seconds to cure yourself or a standing infected teammate within 1.6 m with a clear path. Select a teammate with **F7** or **Next** before holding. The person giving the injection spends their dose only when it succeeds. Taking damage on either side, moving away or losing contact stops treatment. Revive downed teammates first. A break uses the wave just cleared.
-
-For extra treatment, hold **E** or **Treat** for two seconds at Bayside Pharmacy. Each survivor can use the cabinet once per wave for free, independently of their portable antidote and the supply case. A blocked, destroyed or unsafe pharmacy moves the free treatment to the plaza armor rack. Further emergency treatment at the rack costs 60 shared scrap. Healing, new armor and revives leave infection intact.
+Bites damage armor first, then health. If a survivor dies from a zombie attack while the team survives, they rise as a zombie after four seconds. A rise due during a break waits for the next fight.
 
 While down or eliminated, use the arrow keys or tap the spectator banner to switch between teammates. A revival returns the camera to your survivor. After results, the team returns to the lobby spawn with fresh kits, parked vehicles and a restored city.
 
 ## Fortifications
 
-Use **E** or the labeled touch action at a marked opening, generator pad or parked car. **F7** or **Next** cycles overlapping actions before you hold. Revive, drag and medicine stay ahead of construction. The squad panel lists prices and powered shops. Moving, getting hurt or releasing the control cancels a build. If a teammate spends first, check the updated balance and try again. All prices are in shared scrap.
+Use **E** or the labeled touch action at a marked opening, generator pad or parked car. **F7** or **Next** cycles overlapping actions before you hold. Revive and drag stay ahead of construction. The squad panel lists prices and powered shops. Moving, getting hurt or releasing the control cancels a build. If a teammate spends first, check the updated balance and try again. All prices are in shared scrap.
 
 | Action | Cost | Time | Result |
 | --- | ---: | ---: | --- |
@@ -112,7 +108,7 @@ Use **E** or the labeled touch action at a marked opening, generator pad or park
 | Refit depleted guards | 30 | 3 s | Cover broken windows while the glass stays broken |
 | Reinforce a car body | 100 | 3 s | A one-time reserve of 40% of base vehicle health for collisions and infected impacts |
 
-Key Corner Deli, Bayside Pharmacy and Offshore Surf each have one marked window, a doorway and an interior generator pad. The squad can have twelve barriers in total, including free-standing panels. Dismantle one to make room. Only free-standing panels can be vaulted. Keep the entrance, supply case and medicine route clear. A destroyed mount takes its fitting and any fuel with it. Anyone inside within 12 m can hear the first hit scrape across the boards. Repairing or rejoining never resets that cue.
+Key Corner Deli, Bayside Pharmacy and Offshore Surf each have one marked window, a doorway and an interior generator pad. The squad can have twelve barriers in total, including free-standing panels. Dismantle one to make room. Only free-standing panels can be vaulted. Keep the entrance and supply route clear. A destroyed mount takes its fitting and any fuel with it. Anyone inside within 12 m can hear the first hit scrape across the boards. Repairing or rejoining never resets that cue.
 
 Generators work even before a blackout. Pay during a fight to power the rest of that wave and the next one. Pay during a break to cover the next two fights. The local lamp, beacon and interior light follow the current grid again when fuel runs out. A fortified shop offers cover but no immunity.
 
@@ -120,7 +116,7 @@ Stand within 2 m of an empty, stationary street car to preview a fitting. Infect
 
 ### Field equipment
 
-Open **F3 → Equipment** or tap **Shop → Equipment** in Zombie Survival. Select a kit, aim the amber outline at clear, level ground 1.8 m ahead and hold **E** or the touch action for two seconds. For an electric fence, stand beside an existing portable barricade. Keep clear of people, vehicles, other gear, shop entrances, supply cases and medicine. The server checks the site again before spending any scrap.
+Open **F3 → Equipment** or tap **Shop → Equipment** in Zombie Survival. Select a kit, aim the amber outline at clear, level ground 1.8 m ahead and hold **E** or the touch action for two seconds. For an electric fence, stand beside an existing portable barricade. Keep clear of people, vehicles, other gear, shop entrances and supply cases. The server checks the site again before spending any scrap.
 
 | Equipment | Scrap | Squad limit | Effect | Movable |
 | --- | ---: | ---: | --- | --- |
@@ -163,7 +159,7 @@ Every third wave, watch for an optional delivery on a Harbor Key sidewalk. The s
 
 The beacon draws idle infected from up to 80 m away for 15 seconds, even after the team opens the crate. It takes priority over generators. Direct pursuit, combat calls and the last four infected take priority over both. During the alarm, batches can be twice as large and favor legal approaches to the beacon. Both the wave quota and the live limits stay the same.
 
-Stand within 1.6 m and hold **E** or **Open** for three seconds. The first completion gives the squad 80 scrap, a standard ammo-case refill and treatment for every infected standing survivor. This leaves the supply circuit and medicine allowances intact. Unclaimed crates expire 45 seconds after landing. Clearing the wave or losing the squad ends the delivery immediately.
+Stand within 1.6 m and hold **E** or **Open** for three seconds. The first completion gives the squad 80 scrap and a standard ammo-case refill for every standing survivor. This leaves the supply circuit intact. Unclaimed crates expire 45 seconds after landing. Clearing the wave or losing the squad ends the delivery immediately.
 
 ## Larger hordes on test servers
 

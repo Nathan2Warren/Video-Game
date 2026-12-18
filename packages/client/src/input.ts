@@ -278,9 +278,6 @@ export class InputSampler {
   get wantsScope(): boolean {
     return this.aiming || this.aimToggled || this.touch.scope;
   }
-  get injectHeld(): boolean {
-    return this.keys.has('F9');
-  }
 
   get useHeld(): boolean {
     return this.keys.has('KeyE');

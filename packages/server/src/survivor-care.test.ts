@@ -1,8 +1,8 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
-  BLEED_TICKS, Buttons, CARE_TIMEOUT, CITY, createVehicle, MoveMode, DeathCause, decode, encode, EXPOSURE_TICKS, idleInput, IMMUNITY_TICKS,
-  initPhysics, MAX_HEALTH, PHARMACY, PLAZA_MEDIC, REVIVE_TICKS, TICK_HZ, TREAT_TICKS, ZOMBIE_PLAYER_RISE_TICKS,
-  ZOMBIE_ZONE, type CareAction, type CareOrder,
+  BLEED_TICKS, Buttons, CARE_TIMEOUT, CITY, createVehicle, MoveMode, DeathCause, decode, encode, idleInput, IMMUNITY_TICKS,
+  initPhysics, MAX_HEALTH, REVIVE_TICKS, TICK_HZ, zombieBite, ZOMBIE_PLAYER_RISE_TICKS,
+  ZOMBIE_ZONE, type CareOrder,
 } from '@game/shared';
 import { Room } from './room';
 
@@ -18,10 +18,8 @@ describe('Harbor Key survivor care', () => {
   const put = (id: number, x: number, z: number) => room.sim.setPlayer(id, { ...player(id), x, y: 0, z, vx: 0, vz: 0 });
   const run = (n = 1) => { for (let i = 0; i < n; i++) room.step(); };
   const hit = (id: number, cause: 0 | 2 = DeathCause.Other) => room.combat.hurt(id, 999, room.tick, 0, 'other', cause);
-  function order(action: CareAction, actor = helper, target = patient): CareOrder {
-    const rescue = action === 'revive' || action === 'drag';
-    const q = { care: action, target: rescue || action === 'inject' ? target : 0, generation: rescue || action === 'ping'
-      ? game().care.patients.get(target)!.bleedAt : state().wave, renew: false,
+  function order(action: 'revive' | 'drag' | 'ping', actor = helper, target = patient): CareOrder {
+    const q = { care: action, target: action === 'ping' ? 0 : target, generation: game().care.patients.get(target)!.bleedAt, renew: false,
     purchases: state().squad.purchases, runId: state().squad.runId };
     game().care.request(actor, q, room.tick);
     return q;
@@ -57,8 +55,6 @@ describe('Harbor Key survivor care', () => {
     player(patient).health = 1;
     const kit = room.combat.kit(patient);
     bite(patient);
-    expect(care()?.infection).toBe(15);
-    expect(care(helper)?.infection).toBe(0);
     expect(player(patient).down).toBe(false);
     expect(room.snapshotPlayers().find(p => p.id === patient)).toMatchObject({ down: true, health: 1 });
     expect(game().awaitingNextRun(patient)).toBe(false);
@@ -84,7 +80,7 @@ describe('Harbor Key survivor care', () => {
     expect(player(patient).health).toBe(0);
     run();
     expect(player(patient).health).toBe(35);
-    expect(care()).toMatchObject({ patients: [], holds: [], infection: 15, protectedUntil: endsAt + IMMUNITY_TICKS });
+    expect(care()).toMatchObject({ patients: [], holds: [], protectedUntil: endsAt + IMMUNITY_TICKS });
     expect(state().joined).toBe(true);
     expect(room.combat.kit(patient)).toEqual(kit);
     expect(game().care.protected(patient, room.tick)).toBe(true);
@@ -166,7 +162,6 @@ describe('Harbor Key survivor care', () => {
     bite(helper);
     expect(player(helper).health).toBe(MAX_HEALTH);
     expect(care()?.holds).toHaveLength(0);
-    expect(care(helper)?.infection).toBe(0);
   });
 
   it('ends the run on simultaneous lethal hits and clears medical history at reset', () => {
@@ -195,14 +190,15 @@ describe('Harbor Key survivor care', () => {
     expect(room.tallyOf(patient).deaths).toBe(1);
   });
 
-  it('pauses infection and queues an expired bite for the next fight without breaking the breather', () => {
-    game().care.bite(patient, room.tick);
-    hit(patient, DeathCause.Zombie); run();
+  it('queues one rise after a fatal bite for the next fight without breaking the breather', () => {
+    player(patient).health = 1;
+    bite(patient);
+    expect(care()?.patients).toHaveLength(1);
     game().waves.toSpawn = 0;
     for (const z of game().zombies.values()) game().damage(z.id, z.health, room.tick);
     run(); expect(state().phase).toBe('breather');
     game().waves.nextAt = room.tick + 2000;
-    room.tick += BLEED_TICKS - 3;
+    room.tick = care()!.patients[0]!.bleedAt - 1;
     run(); expect(game().awaitingNextRun(patient)).toBe(true);
     run(ZOMBIE_PLAYER_RISE_TICKS);
     expect(state().left).toBe(1);
@@ -212,220 +208,17 @@ describe('Harbor Key survivor care', () => {
     expect([...game().zombies.values()].filter(z => !z.scheduled)).toHaveLength(1);
   });
 
-  it('identifies a terminal infection even at full health with no attacker nearby', () => {
-    const notices: number[] = [];
-    for (let i = 0; i < 9; i++) game().care.bite(patient, room.tick);
-    expect(care()?.infection).toBe(95);
-    run(5 * EXPOSURE_TICKS - 1);
-    expect(player(patient).health).toBe(MAX_HEALTH);
-    run();
-    room.flushDeaths((id, message) => { if (id === patient) notices.push(message.cause); });
-    expect(notices).toEqual([DeathCause.Infection]);
-    expect(player(patient).health).toBe(0);
-    expect(game().awaitingNextRun(patient)).toBe(true);
-  });
-
-  it('requires penetrating bites, pauses the fractional clock and bypasses rescue at 100%', () => {
-    put(patient, 18, -207.25);
-    expect(game().buy(patient, 5, room.tick)).toBe(true);
-    put(patient, 30, -216);
-    for (let i = 0; i < 4; i++) bite(patient);
-    expect(care()).toBeUndefined();
-    bite(patient);
-    expect(care()?.infection).toBe(15);
-    // No passive infection, warning deadline or banked partial second below 50%.
-    run(2 * EXPOSURE_TICKS + 1);
-    expect(care()).toMatchObject({ infection: 15, terminalAt: 0 });
-    for (let i = 0; i < 3; i++) game().care.bite(patient, room.tick);
-    run(EXPOSURE_TICKS + 1);
-    expect(care()).toMatchObject({ infection: 45, terminalAt: 0 });
-    game().care.bite(patient, room.tick);
-    expect(care()).toMatchObject({ infection: 55, terminalAt: room.tick + 45 * EXPOSURE_TICKS });
-    run(EXPOSURE_TICKS - 1);
-    expect(care()?.infection).toBe(55);
-    game().waves.phase = 'breather';
-    run(20);
-    expect(care()?.terminalAt).toBe(0);
-    game().waves.phase = 'wave';
-    run();
-    expect(care()?.infection).toBe(56);
-    for (let i = 0; i < 4; i++) game().care.bite(patient, room.tick);
-    run(4 * EXPOSURE_TICKS - 1);
-    expect(care()?.infection).toBe(99);
-    hit(patient); run();
-    expect(game().awaitingNextRun(patient)).toBe(true);
-    expect(state().left).toBe(61);
-    expect(care()?.patients ?? []).toHaveLength(0);
-  });
-
-  it('uses a pocket dose after two seconds on foot, preserving the pharmacy and refreshing at the next wave', () => {
-    game().care.bite(patient, room.tick);
-    const q = order('inject', patient);
-    run();
-    expect(care()?.holds).toMatchObject([{ action: 'inject', player: patient, target: patient, endsAt: room.tick + 2 * TICK_HZ }]);
-    hold(q, TREAT_TICKS - 1, patient);
-    expect(care()).toMatchObject({ used: false, infection: 15 });
-    run();
-    expect(care()).toMatchObject({ used: true, infection: 0, holds: [] });
-    expect(care()?.cabinetUsed).toBeFalsy();
-    room.resetConnection(patient);
-    game().care.bite(patient, room.tick);
-    order('inject', patient);
-    run();
-    expect(care()).toMatchObject({ used: true, infection: 15, holds: [] });
-
-    put(patient, PHARMACY.x, PHARMACY.z);
-    const cabinet = order('cabinet', patient);
-    run();
-    hold(cabinet, TREAT_TICKS, patient);
-    expect(care()).toMatchObject({ used: true, cabinetUsed: true, infection: 0 });
-    expect(state().scrap).toBe(120);
-
-    game().care.bite(patient, room.tick);
-    game().waves.phase = 'breather';
-    run();
-    expect(care()?.used).toBe(true);
-    game().waves.nextAt = room.tick;
-    run();
-    expect(care()?.used).toBe(false);
-    game().care.request(patient, q, room.tick);
-    run();
-    expect(care()?.holds).toEqual([]);
-    const fresh = order('inject', patient);
-    run();
-    hold(fresh, TREAT_TICKS, patient);
-    expect(care()).toMatchObject({ used: true, infection: 0 });
-  });
-
-  it('exposes infected teammates and spends only the injector’s dose', () => {
-    game().care.bite(patient, room.tick);
-    expect(care(helper)).toMatchObject({ infection: 0, infectedPeers: [patient] });
-    const q = order('inject');
-    run();
-    expect(decode(encode(state(helper)))).toEqual(state(helper));
-    hold(q, TREAT_TICKS);
-    expect(care(helper)?.used).toBe(true);
-    expect(care(helper)?.infectedPeers ?? []).toEqual([]);
-    expect(care()?.infection ?? 0).toBe(0);
-    expect(care()?.used).toBeFalsy();
-    expect(state().scrap).toBe(120);
-  });
-
-  it('spends just one dose when two survivors try to inject the same player', () => {
-    game().care.bite(patient, room.tick);
-    const donor = order('inject');
-    const self = order('inject', patient);
-    run();
-    for (let i = 0; i < TREAT_TICKS; i++) {
-      if (!(i % 15)) {
-        game().care.request(helper, { ...donor, renew: true }, room.tick);
-        game().care.request(patient, { ...self, renew: true }, room.tick);
-      }
-      run();
+  it('applies only direct damage even after repeated bites and a long wave', () => {
+    for (let i = 0; i < 10; i++) {
+      player(patient).health = MAX_HEALTH;
+      bite(patient);
+      expect(player(patient).health).toBe(MAX_HEALTH - zombieBite(1));
+      expect(care()).toBeUndefined();
+      expect(care(helper)).toBeUndefined();
     }
-    expect(care()?.infection ?? 0).toBe(0);
-    expect([patient, helper].filter(id => care(id)?.used)).toHaveLength(1);
-  });
-
-  it('interrupts an injection on damage or disconnect on either side and rejects late renewals', () => {
-    game().care.bite(patient, room.tick);
-    for (const id of [helper, patient]) {
-      const q = order('inject');
-      run();
-      expect(care()?.holds).toHaveLength(1);
-      room.combat.hurt(id, 1, room.tick);
-      hold(q, TREAT_TICKS);
-      expect(care()?.infection).toBe(15);
-      expect(care(helper)?.used).toBeFalsy();
-      order('inject'); run();
-      expect(care()?.holds).toHaveLength(1);
-      room.resetConnection(id);
-      expect(care()?.holds).toHaveLength(0);
-    }
-    const stale = order('inject');
-    run(CARE_TIMEOUT + 2);
-    hold(stale, TREAT_TICKS);
-    expect(care()).toMatchObject({ infection: 15, holds: [] });
-    expect(care(helper)?.used).toBeFalsy();
-  });
-
-  it('rechecks reach, cover and standing status before spending a teammate’s dose', () => {
-    order('inject'); run();
-    expect(care()?.holds ?? []).toEqual([]);
-    game().care.bite(patient, room.tick);
-    const q = order('inject'); run();
-    hold(q, TREAT_TICKS - 1);
-    put(patient, ZOMBIE_ZONE.x - 3, ZOMBIE_ZONE.z);
-    run();
-    expect(care()).toMatchObject({ infection: 15, holds: [] });
-    put(patient, ZOMBIE_ZONE.x, ZOMBIE_ZONE.z);
-    order('inject'); run();
-    expect(care()?.holds).toHaveLength(1);
-    game().barricades.panels.push({ x: 30.5, y: 0, z: -216, hp: 100, yaw: Math.PI / 2, id: 1 });
-    run();
-    expect(care()?.holds).toHaveLength(0);
-    game().barricades.panels.pop();
-    hit(patient); run();
-    order('inject'); run();
-    expect(care(helper)?.infectedPeers ?? []).toEqual([]);
-    expect(care(helper)?.used).toBeFalsy();
-    expect(care()?.holds).toHaveLength(0);
-  });
-
-  it('keeps the pharmacy separate from the case and charges a second dose only on completion', () => {
-    put(patient, 18, -247.75); run();
-    expect(state().squad.searched & 8).toBe(8);
-    game().care.bite(patient, room.tick);
-    put(patient, PHARMACY.x, PHARMACY.z); run();
-    expect(care()?.backup).toBe(false);
-    const q = order('cabinet', patient); run();
-    hold(q, TREAT_TICKS, patient);
-    expect(care()).toMatchObject({ infection: 0, used: false, cabinetUsed: true, terminalAt: 0 });
-    game().care.bite(patient, room.tick);
-    put(patient, PLAZA_MEDIC.x, PLAZA_MEDIC.z); run();
-    const scrap = state().scrap;
-    const paid = order('emergency', patient); run();
-    hold(paid, TREAT_TICKS - 1, patient);
-    expect(state().scrap).toBe(scrap);
-    run();
-    expect(state().scrap).toBe(scrap - 60);
-    expect(care()?.infection).toBe(0);
-    expect(care(helper)).toBeUndefined();
-  });
-
-  it('rechecks a paid quote at completion and renews the free allowance only with the wave number', () => {
-    game().care.bite(patient, room.tick);
-    put(patient, PHARMACY.x, PHARMACY.z);
-    const free = order('cabinet', patient); run();
-    hold(free, TREAT_TICKS, patient);
-    game().care.bite(patient, room.tick);
-    put(patient, PLAZA_MEDIC.x, PLAZA_MEDIC.z);
-    const paid = order('emergency', patient); run();
-    expect(care()?.holds[0]?.action).toBe('emergency');
-    game().squad.spend(15);
-    hold(paid, TREAT_TICKS, patient);
-    expect(state().scrap).toBe(105);
-    expect(care()?.infection).toBeGreaterThan(0);
-    game().waves.phase = 'breather';
-    run(); expect(care()?.cabinetUsed).toBe(true);
-    game().waves.nextAt = room.tick;
-    run(); expect(care()?.cabinetUsed).toBeFalsy();
-  });
-
-  it('offers the same free dose at the plaza after a pharmacy fire and complete destruction', () => {
-    const b = room.sim.destruction.buildings.find(b => b.id === 'deco-e1')!;
-    game().care.bite(patient, room.tick); run();
-    expect(care()?.backup).toBe(false);
-    room.buildingFire.light(room.buildingFire.cells.inBuilding(b.index)[0]!, room.tick);
-    run(); expect(care()?.backup).toBe(true);
-    room.buildingFire.restore(b.index);
-    room.sim.breakChunks(Array.from({ length: b.count }, (_, i) => b.first + i));
-    put(patient, PLAZA_MEDIC.x, PLAZA_MEDIC.z); run();
-    expect(care()?.backup).toBe(true);
-    const q = order('backup', patient); run();
-    hold(q, TREAT_TICKS, patient);
-    expect(care()).toMatchObject({ infection: 0, used: false, cabinetUsed: true });
-    expect(player(patient).health).toBe(MAX_HEALTH);
-    expect(state().scrap).toBe(120);
+    run(100 * TICK_HZ);
+    expect(player(patient).health).toBeGreaterThan(0);
+    expect(state().joined).toBe(true);
+    expect(room.tallyOf(patient).deaths).toBe(0);
   });
 });

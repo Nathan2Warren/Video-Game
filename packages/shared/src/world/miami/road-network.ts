@@ -1,3 +1,4 @@
+import { CONTROLS, JunctionControl } from './junctions';
 import { Landmarks, SearchHeap } from '../graph-search';
 import { makeTurn, turnCurve, type Lane, type TurnPath } from '../lanes';
 import { type MiamiCrossing } from './crossings';
@@ -32,7 +33,7 @@ export const roadCellKey = (cx: number, cz: number) => miamiCellKey(cx, cz) - or
 
 export const LANE_SOURCES = ['class', 'osm', 'fhwa', 'AC4', 'city', 'draw'];
 export const WIDTH_SOURCES = ['class', 'lanes', 'osm', 'deck'];
-export const CONTROLS = ['none', 'yield', 'stop', 'allWayStop', 'signal'] as const;
+export * from './junctions';
 export const NODE = 6,
   EDGE = 24,
   LANE = 9,
@@ -52,12 +53,16 @@ export const ROAD_COLUMNS = [
   'strings',
   'from',
   'to',
+  'controls',
+  'rules',
+  'arms',
+  'gates',
 ] as const;
 export type RoadColumn = (typeof ROAD_COLUMNS)[number];
 export type RoadColumns = Record<RoadColumn, Float32Array>;
 
 export async function readRoadGraph(file: MiamiTableFile, inflate: Inflate) {
-  if (file.schemaVersion !== 1 || file.sections.length !== 1) throw new Error('Unknown road graph schema');
+  if (file.schemaVersion !== 2 || file.sections.length !== 1) throw new Error('Unknown road graph schema');
   const bytes = await sectionData(file, file.sections[0]!, inflate);
   const graph = new RoadGraph(bytes, file.meta.lengths as number[]);
   if (graph.laneCount !== file.records) throw new Error('Miami lane count mismatch');
@@ -85,6 +90,9 @@ export class RoadGraph {
     this.text = bytes.subarray(offset);
     const d = this.data;
     if (
+      d.controls.length !== (5 * d.junctions.length) / JUNCTION ||
+      d.rules.length !== d.lanes.length / LANE ||
+      d.gates.length % 3 ||
       d.nodes.length % NODE ||
       d.edges.length % EDGE ||
       d.lanes.length % LANE ||
@@ -151,6 +159,13 @@ export class RoadGraph {
       count: d[k + 23]!,
     };
   }
+  /** Hot-path lookup without decoding a node or allocating a turn list. */
+  laneJunction(i: number): number {
+    const { lanes, edges, nodes } = this.data;
+    const k = i * LANE;
+    const end = edges[lanes[k]! * EDGE + (lanes[k + 1] === 1 ? 1 : 0)]!;
+    return nodes[end * NODE + 3]!;
+  }
   lane(i: number) {
     const d = this.data.lanes,
       k = i * LANE,
@@ -212,6 +227,7 @@ export class RoadGraph {
 }
 
 export class RoadNetwork {
+  readonly junctionControl: JunctionControl;
   private readonly decks = new Map<string, MiamiCrossing>();
   private readonly curves = new Map<number, Map<number, TurnPath>>();
   private held: ReadonlySet<number> = new Set();
@@ -220,6 +236,7 @@ export class RoadNetwork {
     crossings: readonly MiamiCrossing[],
     readonly ground: MiamiGroundField | null,
   ) {
+    this.junctionControl = new JunctionControl(graph);
     for (const c of crossings) this.decks.set(c.data.id, c);
   }
   hold(keys: ReadonlySet<number>) {
@@ -229,6 +246,7 @@ export class RoadNetwork {
   dispose() {
     this.hold(new Set());
     this.decks.clear();
+    this.junctionControl.gates.clear();
   }
   get turnTiles() {
     return this.curves.size;

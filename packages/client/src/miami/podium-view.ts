@@ -6,6 +6,10 @@ import { BACK_TILT, canopy as umbrellaCanopy } from '../beach-view';
 import { drawSignLabel, signCanvas } from '../signs';
 import type { MassingTakeover } from './miami-blockout-view';
 import { staticTowers, type TowerSource, type TowerTile } from './tower-source';
+import { PROFILES } from '../quality';
+import { TowerLod } from './tower-lod';
+import { towerMask } from './tower-massing';
+import type { MiamiFar } from './miami-far';
 import { ShaftLayer } from './shaft-view';
 import { GlassStyle, LIT_SCALE, PodiumBuilder, PODIUM_SLOTS, WallFinish, WallStyle, type PodiumPart, type PodiumSignAtlas, type PodiumSlot, type PodiumStamp, type PodiumStats } from './podium-kit';
 
@@ -23,8 +27,8 @@ import { GlassStyle, LIT_SCALE, PodiumBuilder, PODIUM_SLOTS, WallFinish, WallSty
  * podiums are freed with its massing; a building cut into chunks (miami-poly-view.ts) leaves its podium out until its
  * rebuild.
  *
- * Draws per tile: `wall` and `glass` wherever the tile is drawn; `sign` and `detail` (pool-deck furniture, roof plant)
- * only near (a detail range registered with the small-feature cull). Night is emissive only: lit lobbies and shops, the
+ * Draws per tile: `wall`, `glass`, `sign` and `detail` (pool-deck furniture, roof plant) in the near tier.
+ * The district mesh carries the same podium shell beyond it. Night is emissive only: lit lobbies and shops, the
  * canopies' downlights, pool water, sign lettering. Garages stay dark behind their screens. No lights.
  */
 
@@ -46,6 +50,7 @@ export interface PodiumContext {
 export interface PodiumViewOptions {
   /** Where the towers come from, a tile at a time (the shipped tables: tower-source.ts TableTowers). */
   source?: TowerSource;
+  lod?: { renderer: object; proxy: MiamiFar; table: () => TowerSource };
   /** Towers given whole instead (tests): each goes to its building's tile. */
   entries?: readonly TowerEntry[];
   /** Paints signs on a canvas (default when there's a DOM). Off: a plain stand-in (tests). */
@@ -413,6 +418,7 @@ interface TilePart {
 }
 
 interface Tile {
+  owners: readonly number[];
   /** Its towers have come from the source (until then nothing of it is queued or taken over). */
   loaded: boolean;
   /** The tile's towers, nearest the tile's first building first. */
@@ -428,9 +434,9 @@ interface Tile {
 }
 
 export class PodiumView implements MassingTakeover {
-  /** The walls and glass, drawn wherever their tile is. */
+  /** The near walls and glass. */
   readonly group = new THREE.Group();
-  /** Signs and furniture: under a detail range (the small-feature cull's). */
+  /** Signs and furniture, sharing the walls’ distance mask when the district shell is active. */
   readonly detail = new THREE.Group();
   /** Resolves when the materials' shaders are built (the kit takes nothing over before). */
   readonly ready: Promise<void>;
@@ -458,6 +464,7 @@ export class PodiumView implements MassingTakeover {
   readonly counts = { towers: 0, podiums: 0, tiles: 0, triangles: 0, draws: 0 };
   /** The shafts over the podiums: built, shown, cut and freed with them. */
   readonly shafts: ShaftLayer;
+  readonly lod?: TowerLod;
 
   constructor(
     private readonly d: MiamiBlockout,
@@ -468,9 +475,10 @@ export class PodiumView implements MassingTakeover {
     this.group.name = 'miami-podiums';
     this.detail.name = 'miami-podiums:detail';
     this.group.add(this.detail);
-    this.shafts = new ShaftLayer(d, ctx.kit.night, ctx.tier);
-    this.index = new Map(d.ids.map((id, b) => [id, b]));
-    this.source = opts.source ?? staticTowers(d, opts.entries ?? []);
+    this.shafts = new ShaftLayer(d, ctx.kit.night, ctx.tier, !!opts.lod);
+    if (opts.lod) this.lod = new TowerLod(d, field, ctx, this.shafts.crown, opts.lod.renderer, opts.lod.proxy, opts.lod.table, (key) => this.retile(key));
+    this.index = this.lod?.index ?? new Map(d.ids.map((id, b) => [id, b]));
+    this.source = this.lod ?? opts.source ?? staticTowers(d, opts.entries ?? []);
     const night = ctx.kit.night;
     const useCanvas = opts.canvas ?? typeof document !== 'undefined';
     let tex: THREE.Texture;
@@ -497,8 +505,12 @@ export class PodiumView implements MassingTakeover {
     }
     const wall = podiumWallMaterial(concrete, night);
     this.materials = { wall, glass: podiumGlassMaterial(night), sign: podiumSignMaterial(tex, night), detail: wall };
+    if (this.lod) {
+      const mask = towerMask(PROFILES[ctx.tier].miamiNear);
+      for (const m of Object.values(this.materials)) (m as THREE.NodeMaterial).maskNode = mask;
+    }
     this.owned.push(tex, wall, this.materials.glass, this.materials.sign);
-    ctx.detail?.add(this.detail, DETAIL_RANGE);
+    if (!this.lod) ctx.detail?.add(this.detail, DETAIL_RANGE);
     this.ready = this.warm().catch((e: unknown) => {
       // Take over all the same (the first frames compile on the fly), through activate(): it queues the tiles the
       // massing has already built, which setting the flag alone would leave out for good.
@@ -548,14 +560,12 @@ export class PodiumView implements MassingTakeover {
     return e.podium.tiers.some((t) => t.prism === k || t.also?.includes(k)) ? null : undefined;
   }
 
-  /**
-   * Ask the source again for a built tile that got no towers (its district was not streamed in then): its massing is
-   * rebuilt, which builds the tile afresh and takes its towers over once they arrive.
-   */
+  /** Queue a newly available tower tile directly. Only rebuild again when relinquishing an existing takeover. */
   retile(key: number): void {
     const t = this.tiles.get(key);
-    if (!t || !t.loaded || t.buildings.length) return;
-    this.tiles.delete(key);
+    if (!t || !t.loaded) return;
+    if (this.lod && !t.buildings.length) return this.arrived(key, t, this.lod.tile(key), t.owners);
+    this.tileFreed(key);
     if (this.opts.restale) this.opts.restale(key);
   }
 
@@ -567,7 +577,7 @@ export class PodiumView implements MassingTakeover {
       return;
     }
     // First built: its towers are asked for (at once from a table already in, or after its district's fetch).
-    t = { loaded: false, buildings: [], builder: null, next: 0, parts: null, shown: false, x: 0, z: 0 };
+    t = { owners: buildings, loaded: false, buildings: [], builder: null, next: 0, parts: null, shown: false, x: 0, z: 0 };
     this.tiles.set(key, t);
     const tile = t;
     const got = this.source.tile(key);
@@ -628,6 +638,7 @@ export class PodiumView implements MassingTakeover {
     this.shafts.free(key);
     for (const b of t.buildings) {
       if (this.stats.delete(b) && t.shown) this.counts.podiums--;
+      this.lod?.show(b, false);
       this.entries.delete(b);
     }
     this.counts.towers = this.entries.size;
@@ -641,6 +652,7 @@ export class PodiumView implements MassingTakeover {
     const parts = this.tiles.get(this.d.buildingTile[b]!)?.parts;
     if (parts) for (const p of parts.values()) this.applyCut(p, b, cut);
     this.shafts.cut(b, cut);
+    this.lod?.cut(b, cut);
   }
 
   private applyCut(p: TilePart, b: number, cut: boolean): void {
@@ -669,7 +681,8 @@ export class PodiumView implements MassingTakeover {
     this.eye = [x, z];
     if (!this.active) return;
     const start = performance.now();
-    if (this.queue.length) this.build(x, z, budget, start);
+    this.lod?.step(budget);
+    if (this.queue.length && (!this.lod || performance.now() - start < budget)) this.build(x, z, budget, start);
     const left = budget - (performance.now() - start);
     if (!this.queue.length && left > 0) this.shafts.update(x, z, left);
   }
@@ -697,6 +710,7 @@ export class PodiumView implements MassingTakeover {
    */
   buildAll(): boolean {
     this.activate();
+    if (this.lod && !this.lod.step(Infinity)) return false;
     while (this.queue.length) {
       const key = this.queue[this.queue.length - 1]!;
       while (!this.step(key));
@@ -751,6 +765,7 @@ export class PodiumView implements MassingTakeover {
   private show(key: number, t: Tile): void {
     t.shown = true;
     this.shafts.show(key);
+    if (this.lod) for (const b of t.buildings) if (this.stats.has(b)) this.lod.show(b, true);
     for (const slot of PODIUM_SLOTS) {
       const p = t.parts!.get(slot);
       if (!p) continue;
@@ -774,11 +789,24 @@ export class PodiumView implements MassingTakeover {
     return out.sort((a, b) => a.d - b.d).slice(0, n);
   }
 
+  /** Skip whole draws before the per-fragment transition. Check every frame, including frames with no build budget. */
+  cull(eye: THREE.Vector3) {
+    const { miamiNear, miamiFar } = PROFILES[this.ctx.tier];
+    for (const group of [this.group, this.detail, this.shafts.group, this.shafts.detail]) {
+      const end = group === this.shafts.group ? miamiFar : miamiNear;
+      for (const child of group.children) {
+        const box = (child as THREE.Mesh).geometry?.boundingBox;
+        if (box) child.visible = box.distanceToPoint(eye) <= end;
+      }
+    }
+  }
+
   dispose(): void {
     this.disposed = true;
-    this.ctx.detail?.remove(this.detail);
+    if (!this.lod) this.ctx.detail?.remove(this.detail);
     this.group.removeFromParent();
     for (const key of [...this.tiles.keys()]) this.tileFreed(key);
+    this.lod?.dispose();
     this.shafts.dispose();
     for (const o of this.owned) o.dispose();
     this.owned.length = 0;

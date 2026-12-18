@@ -89,6 +89,20 @@ for (const [i, l] of g.lanes.entries()) {
   returnTurns += graph.through(i).length;
 }
 
+// Count each group in its view tile, including graph coverage outside the current district build.
+const owners = new Map<string, string>();
+for (const district of readLocal<{ districts: { chunk: string; viewTiles: number[][] }[] }>('tiles/index.json').districts)
+  for (const tile of district.viewTiles) owners.set(tile.join(','), district.chunk);
+const byDistrict: Record<string, string[]> = {};
+const defaults: string[] = [];
+for (let i = 0; i < graph.junctionCount; i++) {
+  const { tile, id, control } = graph.junction(i);
+  const { kind, offset } = network.junctionControl.at(i);
+  const district = owners.get([tile.tx, tile.tz].join(',')) ?? 'outside';
+  const source = control === 'none' ? 'default' : 'osm';
+  (byDistrict[district] ??= []).push(source + '/' + kind);
+  if (source === 'default') defaults.push([id, district, kind, offset].join(' '));
+}
 console.log(
   JSON.stringify(
     {
@@ -102,6 +116,8 @@ console.log(
       lanes: graph.laneCount,
       turns: graph.data.turns.length,
       controls: counts(g.junctions.map((_, i) => graph.junction(i).control)),
+      junctionsByDistrict: Object.fromEntries(Object.entries(byDistrict).map(([k, rows]) => [k, counts(rows)])),
+      defaults,
       osmWays: Object.keys(tags.ways).length,
       missingWays: tags.missing.length,
       via: tags.restrictions.length,

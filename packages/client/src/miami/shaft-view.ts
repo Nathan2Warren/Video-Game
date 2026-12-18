@@ -3,6 +3,9 @@ import { abs, atan, attribute, cameraPosition, clamp, color, dot, float, floor, 
 import type { MiamiBlockout } from '@game/shared';
 import { SHAFT_PARAPET_M, type TowerEntry } from '@game/shared/miami-towers';
 import { DetailKind, RAIL_M, ShaftBuilder, ShaftDetailBuilder, shaftHasDetail, ShaftStyle, FIN_THICK_M, type ShaftDetailPart, type ShaftSkinPart, type ShaftStats } from './shaft-kit';
+import { PROFILES } from '../quality';
+import { TOWER_FADE, towerMask } from './tower-massing';
+import { ACTIVITY_STEPS } from './tower-windows';
 import { CrownLight } from './crown-light';
 import { CityGlass } from './paramoon';
 import { silveredGlass } from './silvered-glass';
@@ -24,10 +27,10 @@ type F = THREE.Node<'float'>;
 type V3 = THREE.Node<'vec3'>;
 
 /** A tile's balconies and fins are built within this far of its shafts (m), by tier; freed DETAIL_KEEP further out. */
-export const DETAIL_RANGE: Record<'low' | 'medium' | 'high', number> = { low: 240, medium: 400, high: 600 };
+export const DETAIL_RANGE: Record<'low' | 'medium' | 'high', number> = { low: PROFILES.low.miamiNear, medium: PROFILES.medium.miamiNear, high: PROFILES.high.miamiNear };
 const DETAIL_KEEP = 45;
 /** The skin's painted slabs, rails and fins fade in over this far (m) short of the detail range. */
-const DETAIL_FADE = 30;
+const DETAIL_FADE = TOWER_FADE;
 /** A repeating pattern fades to its average tone between these many periods a pixel (as the podiums' screens do). */
 const FADE_FROM = 0.15;
 const FADE_TO = 0.5;
@@ -142,10 +145,9 @@ function roomLighting(along: F, fy: F, fl: F, fh: F, mull: F, seedN: F, use: F,
 
   // look3.x varies with each face. look3.y is the same packed use/activity on every wall of this tower. Hash it
   // before interpolation. Every face shares the same preferences for group width, closed shades and neutral lamps.
-  const activitySteps = 2 ** 16; // activityFor receives two 16-bit rolls from shaft-kit.
-  const towerSeed = floor(use.mul(activitySteps).add(0.5)).mul(4);
+  const towerSeed = floor(use.mul(ACTIVITY_STEPS).add(0.5)).mul(4);
   const tower = vec3(hash(towerSeed), hash(towerSeed.add(1)), hash(towerSeed.add(2))).toVarying().setInterpolation('flat');
-  const floorSeed = floor(tower.x.mul(activitySteps));
+  const floorSeed = floor(tower.x.mul(ACTIVITY_STEPS));
   const workFloor = step(hash(floorSeed.add(fl.add(64).mul(1021))), act.mul(1.25));
 
   // Choose a contiguous run of living-room panes inside each occupied flat. Reserve the last bay as a dark break
@@ -690,6 +692,7 @@ export class ShaftLayer {
     private readonly d: MiamiBlockout,
     night: THREE.UniformNode<'float', number>,
     private readonly tier: 'low' | 'medium' | 'high',
+    private readonly lod = false,
   ) {
     this.group.name = 'miami-shafts';
     this.detail.name = 'miami-shafts:details';
@@ -697,6 +700,10 @@ export class ShaftLayer {
     this.range = uniform(DETAIL_RANGE[tier]);
     this.skinMaterial = shaftSkinMaterial(night, this.range, this.crown);
     this.detailMaterial = shaftDetailMaterial(night);
+    if (lod) {
+      this.skinMaterial.maskNode = towerMask(PROFILES[tier].miamiFar);
+      this.detailMaterial.maskNode = towerMask(this.range);
+    }
   }
 
   /** Throwaway meshes of both materials, for the shader warm-up (podium-view.ts warm). The caller frees the geometries. */
@@ -732,7 +739,7 @@ export class ShaftLayer {
       console.warn(`Miami shaft ${entry.key ?? entry.id} failed to build`, err);
       return false;
     }
-    this.crown.add(entry);
+    if (!this.lod) this.crown.add(entry);
     t.towers.push({ b, entry, base });
     if (entry.shafts.some(shaftHasDetail)) {
       const first = this.d.buildingPrism[b]!;
@@ -794,7 +801,7 @@ export class ShaftLayer {
       }
     }
     for (const x of t.towers) {
-      this.crown.free(x.entry);
+      if (!this.lod) this.crown.free(x.entry);
       this.stats.delete(x.b);
     }
     this.tiles.delete(key);

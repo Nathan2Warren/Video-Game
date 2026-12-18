@@ -884,7 +884,7 @@ describe('Zombie Survival difficulty', () => {
   });
 
   it('misses a survivor who steps outside ordinary bite reach during the warning', () => {
-    const { room, mine, z, player } = oneZombie(1, 1);
+    const { room, mine, z } = oneZombie(1, 1);
     room.zombies.waves.toSpawn = 0;
     room.zombies.step(room.tick + 1);
     expect(z.biteAt).toBeGreaterThan(0);
@@ -893,7 +893,6 @@ describe('Zombie Survival difficulty', () => {
     room.zombies.step(z.biteAt);
     expect(z.biteAt).toBe(0);
     expect(mine().health).toBe(MAX_HEALTH);
-    expect(room.zombies.stateFor(player.id).care?.infection ?? 0).toBe(0);
     room.dispose();
   });
 

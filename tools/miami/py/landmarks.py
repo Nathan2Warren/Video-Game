@@ -116,8 +116,13 @@ DECO_NAMES = {
     "News Cafe": "Views Cafe",
     "One Thousand Museum": "One Thousand Muses",
     "Paramount Miami Worldcenter": "Paramoon Worldcentre",
+    "Miami Tower (former Bank of America Tower)": "Prism Tower",
     "Panorama Tower": "Pandorama Tower",
     "Southeast Financial Center": "Southeast Fiscal Center",
+    "Four Seasons Hotel Miami": "Five Seasons Hotel & Tower",
+    "Icon Brickell North Tower": "Idol Brickell North",
+    "Icon Brickell South Tower": "Idol Brickell South",
+    "Icon Brickell Viceroy / W Miami": "The Double-U Miami",
     "The Elser Hotel & Residences": "The Elsewhere Hotel & Residences",
     "Waldorf Astoria Hotel and Residences Miami": "Waldolph Astorium Hotel & Residences",
     "Vizcayne, North Tower": "Vizcaína North Tower",
@@ -361,6 +366,10 @@ def main() -> int:
             e["gameName"] = DECO_NAMES[name]
         else:
             e["gameNamePending"] = "MI8" if name in MI8 else "MI9" if name in MI9 else "MI10"
+        if e["key"] == "miami-tower":
+            # The two unnamed garage wings are owned here, including the
+            # station host. Reserve all three from ordinary fabric (#1406).
+            e["buildingIds"] = ["dt-w300232867", "dt-w300232868", "dt-w300232869"]
         status, prop = r["observed_2026_status"].strip(), r["game_appearance_proposal"].strip()
         e["status2026"], e["statusEvidenceDate"] = status or None, r["status_evidence_date"] or None
         e["statusSources"] = split_urls(r["status_source_url"])

@@ -79,7 +79,7 @@ const IDS: Record<string, string> = {
 };
 
 /** Landmarks with their name still pending that a spec or ticket links to anyway: the spot works before the name. */
-const PENDING_LINKED = new Set(['miami-tower', 'four-seasons', 'brickell-city-centre', 'icon-brickell-north-tower']);
+const PENDING_LINKED = new Set(['brickell-city-centre']);
 /** Statuses never built open (closed, demolished): no place. */
 const GONE = /^(closed|demolished)/;
 
@@ -356,9 +356,11 @@ export function frontStreet(address?: string | null): string | null {
 
 /** Building stand: across the sidewalk from the walls, about 14 m off (at most 30 m). */
 const BUILDING = { ideal: 14, max: 30, reach: 140 };
-const BISCAYNE_APPROACHES: Record<string, Pt> = {
+const LANDMARK_APPROACHES: Record<string, Pt> = {
+  'miami-tower': [-5997.6, 262.9], // SE 2nd Street, clear of the corner lamp behind the camera.
   'frost-science': [-5691, -1176],
   'one-thousand-museum': [-5797, -1018],
+  'four-seasons': [-6059.2, 1794.5],
   'southeast-financial-center': [-5550, 321],
   'waldorf-astoria': [-5666, -276],
   'vizcayne-north-tower': [-5642.4, -230.3],
@@ -406,8 +408,8 @@ export function placeRows(w = new Walkable()): Row[] {
     const built = building(site, l.buildingId, l.realAddress);
     // Its own site is what it looks at too (the shared building's centre is the other landmark's).
     const look = VIZCAYNE_DOORS[l.key] ?? (SITES[l.key] ? site : built.look);
-    // Centre the pavement and clearance solver on the Biscayne approaches to the globe and the lobby arches.
-    const approach = BISCAYNE_APPROACHES[l.key];
+    // Centre the pavement and clearance solver on each reviewed approach.
+    const approach = LANDMARK_APPROACHES[l.key];
     const stand = approach
       ? w.stand(approach, { ideal: 0, max: 15, reach: 15 }) ?? built.stand
       : built.stand;

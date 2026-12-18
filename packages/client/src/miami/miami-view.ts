@@ -54,6 +54,7 @@ const BED_TILE = 1500;
 const MIAMI_APRON_MARGIN = 3000;
 
 export interface MiamiMaterials {
+  renderer?: THREE.WebGPURenderer;
   asphalt: THREE.Material;
   sidewalk: THREE.Material;
   concrete: THREE.Material;
@@ -162,8 +163,6 @@ export class MiamiView {
   poly: MiamiPolyView | null = null;
   /** The towers' podiums (MI8, podium-view.ts), with the blockout: they take their prisms over from its massing. */
   podiums: PodiumView | null = null;
-  /** The towers' tables, fetched a district at a time once DistrictStream wants it. */
-  private towers: TableTowers | null = null;
   private readonly kit: MiamiMaterials;
   /** The Freedom Tower's night floodlighting (in the massing material). */
   private readonly towerLight = new FreedomTowerLight();
@@ -326,22 +325,31 @@ export class MiamiView {
     materials.detail?.add(this.blockout.gardens, PAMM_LEAVES_RANGE);
     this.group.add(this.blockout.group);
     lummusMassing.set(this.group, { data, view: this.blockout });
+    this.far = new MiamiFar(data, MIAMI_LANDS, this.field);
+    this.group.add(this.far.group);
     if (materials.deco) {
       // The towers' podiums: built tile by tile after the massing, which is then merged again without them.
       const blockout = this.blockout;
-      this.podiums = new PodiumView(data, { kit: materials.deco.kit, tier: materials.deco.tier, ...(materials.deco.compile ? { compile: materials.deco.compile } : {}), ...(materials.detail ? { detail: materials.detail } : {}) }, this.field, { source: this.towers = new TableTowers(data, this.tables, undefined, (district) => this.districts.wants(district)), restale: (tile) => blockout.rebuild(tile) });
+      this.podiums = new PodiumView(data, { kit: materials.deco.kit, tier: materials.deco.tier, ...(materials.deco.compile ? { compile: materials.deco.compile } : {}), ...(materials.detail ? { detail: materials.detail } : {}) }, this.field, {
+        lod: { renderer: materials.renderer ?? {}, proxy: this.far, table: () => new TableTowers(data, this.tables) },
+        restale: (tile) => blockout.rebuild(tile),
+      });
       blockout.setTakeover(this.podiums);
       this.group.add(this.podiums.group, this.podiums.shafts.group);
-      if (import.meta.env.DEV && typeof location !== 'undefined') {
+      if (typeof location !== 'undefined') {
         const params = new URLSearchParams(location.search);
-        if (params.get('at') === 'tower-kit' || params.has('crownRow')) {
-          const kit = materials.deco.kit;
-          void import('./crown-demo').then(({ crownRow }) => {
-            if (!this.podiums || !this.far) return;
-            const demo = crownRow(kit.night, this.podiums.shafts.crown);
-            this.geometries.push(demo.geometry);
-            this.own(demo.material);
-            this.far.group.add(demo);
+        const swatches = import.meta.env.DEV && params.has('crownRow');
+        if (swatches || params.get('at')?.trim().toLowerCase() === 'tower-kit') {
+          const { kit, tier } = materials.deco;
+          const owner = this.podiums;
+          void import('./tower-demo').then(({ towerRow, crownRow }) => {
+            if (owner !== this.podiums || !this.far) return;
+            const meshes = swatches ? [crownRow(kit.night, owner.shafts.crown)] : towerRow(kit, tier);
+            for (const mesh of meshes) {
+              this.geometries.push(mesh.geometry);
+              this.own(mesh.material);
+              this.far.group.add(mesh);
+            }
           });
         }
       }
@@ -352,8 +360,6 @@ export class MiamiView {
       this.group.add(this.poly.group);
     }
     this.districts.attach(data, this.tables);
-    this.far = new MiamiFar(data, MIAMI_LANDS, this.field);
-    this.group.add(this.far.group);
     return this.blockout;
   }
 
@@ -384,8 +390,8 @@ export class MiamiView {
     if (!this.job && this.far && left() > 0) this.far.step(left());
     this.far?.update(camera);
     if (ready) this.districts.update(camera, left);
-    // Tiles of a district that was not wanted when their massing was built got no towers: ask again now it is.
-    if (this.towers && this.podiums) for (const name of this.districts.wantedNames) for (const key of this.towers.takeDeferred(name)) this.podiums.retile(key);
+    if (ready) this.podiums?.lod?.sync(this.districts.wantedNames, camera.position);
+    this.podiums?.cull(camera.position);
   }
 
   setNight(night: number): void {

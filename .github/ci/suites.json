@@ -1,0 +1,28 @@
+{
+  "e2e": [
+    {"name":"shard 1 of 4","slot":1,"args":["--project=default","--workers=1","--fully-parallel","--shard=1/4"]},
+    {"name":"shard 2 of 4","slot":2,"args":["--project=default","--workers=1","--fully-parallel","--shard=2/4"]},
+    {"name":"shard 3 of 4","slot":3,"args":["--project=default","--workers=1","--fully-parallel","--shard=3/4"]},
+    {"name":"shard 4 of 4","slot":4,"args":["--project=default","--workers=1","--fully-parallel","--shard=4/4"]},
+    {"name":"accounts and character models","slot":3,"args":["--project=characters","--workers=1"],"assets":true},
+    {"name":"damage and comparison viewer","slot":6,"args":["--project=damage","--workers=1","--grep-invert","agree through a conversion"],"assets":true},
+    {"name":"multiplayer model comparisons","slot":1,"args":["--project=damage","--workers=1","--grep","agree through a conversion"],"assets":true},
+    {"name":"casino, marine, basketball, friends","slot":5,"args":["--project=casino","--no-deps","--workers=1"],"heavy":1},
+    {"name":"smuggling, club, robot dog, volleyball, props, skate park, warship, truck, gun store","slot":6,"args":["--project=casino","--no-deps","--workers=1"],"heavy":5},
+    {"name":"zombie survival and Last Crossing","slot":5,"args":["--project=casino","--no-deps","--workers=1"],"heavy":8},
+    {"name":"other heavy specs","slot":2,"args":["--project=casino","--no-deps","--workers=1"],"heavy":9},
+    {"name":"water police, bank, helicopter","slot":3,"args":["--project=casino","--no-deps","--workers=1"],"heavy":2},
+    {"name":"estates, towers, stinger, bar","slot":1,"args":["--project=casino","--no-deps","--workers=1"],"heavy":3},
+    {"name":"market, mansions, spearfish, passengers, walls, tower floors","slot":4,"args":["--project=casino","--no-deps","--workers=1"],"heavy":4},
+    {"name":"miami destruction","slot":5,"args":["--project=casino","--no-deps","--workers=1"],"heavy":6},
+    {"name":"ferry round trips","slot":6,"args":["--project=casino","--no-deps","--workers=1"],"heavy":7}
+  ],
+  "perf": [
+    {"name":"soak","slot":1,"args":["--grep-invert","low:|low views:|medium: first download|miami districts"],"id":"soak","client":true},
+    {"name":"medium tier and Miami views","slot":2,"args":["-g","medium: first download|low views: .*real Miami"],"id":"medium-views","client":true},
+    {"name":"Miami districts, medium","slot":3,"args":["-g","miami districts medium"],"id":"miami-medium","client":true},
+    {"name":"server, low tier, streaming","slot":3,"server":true,"args":["-g","low:"],"id":"server-low","client":true},
+    {"name":"low tier views","slot":2,"args":["-g","low views:","--grep-invert","low views: .*real Miami"],"id":"low-views","client":true},
+    {"name":"Miami districts, low","slot":1,"args":["-g","miami districts (production|low)"],"id":"miami-low","client":true}
+  ]
+}

@@ -80,6 +80,7 @@ export interface RoadNode {
   junction: number;
   wall: boolean;
   control: number;
+  controlWays?: string[];
   gate: boolean;
 }
 export interface RoadEdge {
@@ -425,6 +426,8 @@ function group(nodes: RoadNode[], edges: RoadEdge[], tags: StreetTags) {
         }
       }
     if (nearest) {
+      if (control > nearest.control) nearest.controlWays = [];
+      if (control && control >= nearest.control) nearest.controlWays!.push(...p.ways);
       nearest.control = Math.max(nearest.control, control);
       nearest.gate ||= barrier;
     }

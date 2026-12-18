@@ -388,6 +388,9 @@ export interface FacadeRecord {
   wash?: { colour?: ColourRef; strength?: number };
   /** Stacked massing: wings of another height and blocks on the roof (see Volume). Without it the footprint is one volume. */
   volumes?: Volume[];
+  /** Tower kit volumes may start above ground and have independent surveyed
+   * heights. The keyed collision bake retains their exact vertical intervals. */
+  towerParts?: { part: string; outline: [number, number][]; y0: number; y1: number; kind: HeroSolidKind }[];
   /** Courtyard house in the street face's frame, replacing the usual filled envelope. */
   villa?: VillaSpec;
   provenance: Record<string, 'measured' | 'published' | 'photo' | 'estimated'>;
@@ -419,6 +422,7 @@ export function placeFacade<R extends FacadeGeometry>(r: R): R {
   // A stair bulkhead stood at a point is a position too.
   const roof = <T extends RooftopSpec | undefined>(t: T): T => (t && Array.isArray(t.bulkhead) ? { ...t, bulkhead: placePt(t.bulkhead) } : t);
   if (r.rooftop) out.rooftop = roof(r.rooftop);
+  if (r.towerParts) out.towerParts = r.towerParts.map(p => ({ ...p, outline: p.outline.map(placePt) }));
   if (r.volumes) out.volumes = r.volumes.map((v) => ({ ...v, ...(v.outline ? { outline: v.outline.map(placePt) } : {}), ...(v.rooftop ? { rooftop: roof(v.rooftop) } : {}) }));
   if (r.site)
     out.site = r.site.map((it): SiteGeometry => {
@@ -613,7 +617,7 @@ export function volumeRoofM(r: FacadeGeometry, v: Volume): number {
 
 /** The tallest roof a record builds, main or volume (towers aside): what the footprint's measured roof is checked against. */
 export function tallestRoofM(r: FacadeGeometry): number {
-  return Math.max(recordRoofM(r), ...(r.volumes ?? []).filter((v) => !v.tower).map((v) => volumeRoofM(r, v)));
+  return Math.max(recordRoofM(r), ...(r.towerParts ?? []).map(p => p.y1), ...(r.volumes ?? []).filter((v) => !v.tower).map((v) => volumeRoofM(r, v)));
 }
 
 /** A wing's outline vertices, `from` round to `to` inclusive (wrapping), on an n-point outline. */
@@ -1300,6 +1304,12 @@ export function heroColliders(record: FacadeGeometry, footprint: Pick<HeroFootpr
       }
     }
     return siteSolids();
+  }
+
+  if (r.towerParts) {
+    solid('mass', [outline], HERO_FOOT, recordRoofM(r));
+    for (const p of r.towerParts) solid(p.kind, [p.outline], foot(p.y0), p.y1);
+    return out;
   }
 
   const roofOf = (v: Volume | undefined) => (v ? volumeRoofM(r, v) : recordRoofM(r));
