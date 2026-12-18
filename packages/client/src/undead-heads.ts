@@ -31,13 +31,16 @@ const SKULL = [
 const bump = (x: number, radius: number) => Math.exp(-((x / radius) ** 2));
 
 /** One indexed surface per face, including ears and a two-bone neck under the collar. No attachments per eye or tooth. */
-function sculpt(face: number, head: number, neck: number, low: boolean): THREE.BufferGeometry {
+function sculpt(face: number, head: number, neck: number, low: boolean, boomer: boolean): THREE.BufferGeometry {
   const f = FACES[face]!;
   const position: number[] = [], uv: number[] = [], color: number[] = [], glint: number[] = [];
   const scalp: number[] = [];
   const bones: number[] = [], weights: number[] = [], index: number[] = [];
   function vertex(x: number, y: number, depth: number, u: number, v: number, shade: number, eye = 0, blend = 0, angle = 0, wrap = 0): void {
-    position.push(-x * f.width / 1000, (y + 89) / 1000, -depth / 1000);
+    // Broaden the cheeks and neck continuously below the eyes, keeping the gaze and mouth visible.
+    const fullness = boomer ? THREE.MathUtils.smoothstep(-y, -12, 84) : 0;
+    const width = boomer ? 1.18 + 0.54 * fullness : 1;
+    position.push(-x * f.width * width / 1000, (y + (boomer ? 65 : 89)) / 1000, -(depth + (boomer ? 31 : 0)) / 1000);
     uv.push(((face % 2) + u / 512) / 2, 1 - (Math.floor(face / 2) + v / 512) / 2);
     // Wrap a patch of mottled forehead skin around the cranium and neck. Crossfade into it
     // at the hairline and temples, before facial detail would stretch over the sides.
@@ -119,7 +122,8 @@ function sculpt(face: number, head: number, neck: number, low: boolean): THREE.B
       const tendon = bump(Math.abs(Math.sin(a)) - (1 - blend * 0.7), 0.18);
       const larynx = bump(Math.sin(a), 0.18) * bump(y + 127, 16);
       const x = (w + 4 * tendon) * Math.sin(a);
-      const depth = (d + 6 * tendon + 7 * larynx) * Math.cos(a) + centre;
+      const chin = boomer ? 52 * bump(y + 136, 38) * Math.max(0, Math.cos(a)) : 0;
+      const depth = (d + 6 * tendon + 7 * larynx) * Math.cos(a) + centre + chin;
       vertex(x, y, depth, f.centre + x, 54, 0.44 + 0.27 * tendon + 0.18 * blend, 0, blend, a, 1);
     }
     if (y !== -32) join(collar);
@@ -186,7 +190,7 @@ export class UndeadHeads {
     return skin;
   }
 
-  dress(model: THREE.Object3D, id: number, brute: boolean, lod = 0): void {
+  dress(model: THREE.Object3D, id: number, brute: boolean, lod = 0, boomer = false): void {
     let headMesh: THREE.SkinnedMesh | undefined;
     const cards: THREE.Mesh[] = [];
     model.traverse((o) => {
@@ -202,12 +206,12 @@ export class UndeadHeads {
     if (head < 0 || neck < 0) return;
     const female = !Array.isArray(headMesh.material) && headMesh.material.name.startsWith('f');
     const variations = female ? [1, 0, 1, 2] : [0, 2, 3, 0, 2, 1];
-    const face = brute ? 3 : variations[Math.abs(id) % variations.length]!;
+    const face = brute ? 3 : boomer ? 1 : variations[Math.abs(id) % variations.length]!;
     const low = lod > 0;
-    const key = [face, head, neck, low].join('/');
+    const key = [face, head, neck, low, boomer].join('/');
     let geometry = this.shapes.get(key);
     if (!geometry) {
-      geometry = sculpt(face, head, neck, low);
+      geometry = sculpt(face, head, neck, low, boomer);
       this.shapes.set(key, geometry);
     }
     // Each scan has its own packed coordinate space. Place our metre-scale head at the rest joint,

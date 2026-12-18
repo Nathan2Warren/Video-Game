@@ -1135,6 +1135,24 @@ test('Harbor Key shares supply flights, keyboard and touch claims, and a blackou
       await expect.poll(() => drops.state?.landed).toBe(true);
       await sync({ drop: { ...incoming, landed: true } });
       for (const p of peers) await expect(p.locator('.care-hud')).toContainText('Beacon');
+      if (wave === 3) {
+        // A live warning must follow the entire wave panel as its details wrap.
+        for (const page of [desk, phone]) {
+          const toggle = page.locator('.zb-toggle');
+          for (const expanded of [false, true, false]) {
+            if (await toggle.getAttribute('aria-expanded') !== String(expanded)) {
+              if (page === phone) await toggle.tap();
+              else await page.keyboard.press('F6');
+            }
+            await expect(toggle).toHaveAttribute('aria-expanded', String(expanded));
+            const panel = await page.locator('.zb').boundingBox();
+            const warning = await page.locator('.care-hud').boundingBox();
+            expect(warning!.y).toBeGreaterThan(panel!.y + panel!.height);
+            expect(warning!.y + warning!.height).toBeLessThanOrEqual(page.viewportSize()!.height);
+            if (expanded && capture) await page.screenshot({ path: capture + (page === phone ? '/beacon-touch.jpg' : '/beacon-f6.jpg'), quality: 90 });
+          }
+        }
+      }
       put(a, site.x + 1.25, site.z);
       put(b, site.x, site.z + 1.25);
       const before = squad.scrap;

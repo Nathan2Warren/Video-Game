@@ -28,8 +28,8 @@ The break between waves lasts ten seconds. A clock ticks at 3, 2 and 1 before th
 
 - The Brute and Siege Brute stand twice as tall as a walker and have 30 times its base health. The wave 5 Brute has 3,000 HP. Aim high for headshots.
 - The Reeler pulls without dealing damage. A later bite can still hurt.
-- The Vault crouches for 0.6 seconds, then jumps toward the spot it lined up. Sidestep before it lands to avoid the pin.
-- Look for the Boomer’s huge belly and amber sacs. Its death blast deals up to 30 damage within four metres, with cover and armour protection. If any living survivor is within four metres when it dies, five additional runners join the queue once, even through cover. These extras count toward the remaining enemies and kills. Only scheduled infected advance city objectives.
+- The Vault crouches for 0.6 seconds, then leaps two metres into the air toward the spot it lined up. Sidestep during the 0.8-second flight to avoid the pin when it lands.
+- Clusters of orange sacs on the Boomer’s torn hoodie warn you it will explode on death. The blast deals up to 30 damage within four metres, with cover and armour protection. If any living survivor is within four metres when it dies, five additional runners join the queue once, even through cover. These extras count toward the remaining enemies and kills. Only scheduled infected advance city objectives.
 
 Sidewalk corners are spawn points. Once spawned, infected run straight across open ground. Walls and vehicles force them to look for a route around the obstacle or through an open doorway. They can take a shortcut if a vehicle moves or a wall breaks. A closer bystander can divert them only if they can see that person. Broken panels open paths over the debris. Infected stand on the remaining floors and fall to the next supporting surface if a floor collapses.
 
@@ -154,11 +154,21 @@ To refill, choose **Take ammo** beside the box and hold for one second. For a re
 
 ![Staged blackout preview of all eight devices and the amber placement outline](screenshots/harbor-key/field-equipment.png)
 
+## Supply cases and timed actions
+
+Look for gold rounds over ammo cases and a green medical bag over first aid. Walk into the circle to collect the supplies. If the building still has a squad upgrade, a blue star and chevrons appear in its place. Stand still and hold **E** or **Upgrade** for 30 seconds to earn 5% more squad damage against infected.
+
+A white ring fills as you hold. The squad can see the upgrade progress and how long to cover you. Smaller badges appear above survivors while they revive a teammate, work on a fortification or handle equipment. In Last Crossing, look for the wrench at the mechanic and the anchor at the ferry.
+
+![Squad upgrade, first aid, ammo and helicopter delivery shown together for comparison](screenshots/harbor-key/supply-icons.jpg)
+
 ## Power-ups
 
 In Zombie Survival, each player kill has a 5% chance to leave a pickup on dry ground for 15 seconds. After a drop, the squad has a four-second cooldown before another can appear. Up to four pickups can be on the street. Walk within 1.25 metres on the same level to collect one for the squad. Walls and barricades block collection.
 
-After a pickup, the squad sees its icon, name, effect and duration for eight seconds or until the next pickup. Timed effects keep counting down on the HUD.
+The white ring around each power-up drains as the pickup expires. After collection, the same icon appears on the squad HUD with the name, effect and duration for eight seconds or until the next pickup. Timed effects keep counting down on the HUD.
+
+![All seven pickup icons shown together for comparison](screenshots/harbor-key/power-up-icons.jpg)
 
 | Pickup | Duration | What it does |
 | --- | --- | --- |
@@ -178,7 +188,7 @@ Every third wave, watch for an optional delivery on a Harbor Key sidewalk. The s
 
 The beacon draws idle infected from up to 80 m away for 15 seconds, even after the team opens the crate. It takes priority over generators. Direct pursuit, combat calls and the last four infected take priority over both. During the alarm, batches can be twice as large and favor legal approaches to the beacon. Both the wave quota and the live limits stay the same.
 
-Stand within 1.6 m and hold **E** or **Open** for three seconds. The first completion gives the squad 80 scrap and a standard ammo-case refill for every standing survivor. This leaves the supply circuit intact. Unclaimed crates expire 45 seconds after landing. Clearing the wave or losing the squad ends the delivery immediately.
+Once the crate lands, look for the gold parachute. Stand within 1.6 m and hold **E** or **Open supply drop** for three seconds. The first completion gives the squad 80 scrap and a standard ammo-case refill for every standing survivor. This leaves the supply circuit intact. Unclaimed crates expire 45 seconds after landing. Clearing the wave or losing the squad ends the delivery immediately.
 
 ## Larger hordes on test servers
 

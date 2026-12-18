@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { PartyAct, POLICE_LOOK, ZOMBIE_LOOK } from '@game/shared';
+import { PartyAct, POLICE_LOOK, ZOMBIE_BRUTE_LOOK, ZOMBIE_LOOK } from '@game/shared';
 import { drawRank } from './people-rank';
 
 describe('drawRank', () => {
+  it('ranks the double-height Brute by apparent size within the same rig budget', () => {
+    expect(drawRank({ look: ZOMBIE_BRUTE_LOOK }, 24)).toBe(drawRank({ look: ZOMBIE_LOOK }, 12));
+  });
   it('draws a zombie 30 m off ahead of pedestrians and officers close by', () => {
     // Regression: with the medium tier's 12 places taken by people nearer the player, zombies at 30 m weren't drawn.
     const zombie = drawRank({ look: ZOMBIE_LOOK + 3 }, 30);

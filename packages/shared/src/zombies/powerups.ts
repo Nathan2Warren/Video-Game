@@ -13,6 +13,7 @@ export const POWER_TICKS: Record<PowerKind, number> = {
 };
 export const POWER_LIFETIME = 15 * TICK_HZ;
 export const POWER_LIMIT = 4;
+export const POWER_REACH = 1.25;
 
 export interface PowerPickup {
   id: number;

@@ -1,3 +1,4 @@
+import { careTone, drawHold, setHoldTone } from './survival-hold';
 import { deliveryText } from './drop-flight';
 import { buildChoices, buildPrompt } from './fort-choices';
 import { gearChoice, gearPrompt, nearbyGear, type GearSelection } from './field-equipment';
@@ -24,17 +25,17 @@ const healthy: NonNullable<ZombieStateMessage['care']> = {
 const seconds = (end: number, tick: number) => Math.max(0, Math.ceil((end - tick) / TICK_HZ));
 
 const css = `
-.care-hud,.care-buttons,.care-tag{position:fixed;left:50%;z-index:26;transform:translateX(-50%);font:700 13px/1.3 system-ui;color:#fff8eb;text-shadow:0 1px 3px #000;pointer-events:none;font-variant-numeric:tabular-nums}
-.care-hud{top:calc(env(safe-area-inset-top) + 94px);padding:5px 11px;border-left:3px solid #f7bd78;background:#171916e8;border-radius:3px 8px 8px 3px;max-width:68vw;width:max-content;text-align:center;white-space:pre-line}
+.care-buttons,.care-tag{position:fixed;left:50%;z-index:26;transform:translateX(-50%)}
+.care-hud,.care-buttons,.care-tag{font:700 13px/1.3 system-ui;color:#fff8eb;text-shadow:0 1px 3px #000;pointer-events:none;font-variant-numeric:tabular-nums}
+.care-hud{box-sizing:border-box;overflow-wrap:anywhere;padding:5px 11px;border-left:3px solid #f7bd78;background:#171916e8;border-radius:3px 8px 8px 3px;max-width:68vw;width:max-content;text-align:center;white-space:pre-line}
 .care-hud:empty,.care-buttons[hidden],.care-tag[hidden]{display:none}
 .care-hud.recall{background:linear-gradient(105deg,#41215df5,#1a1533f5);border-color:#dcacff;color:#f8edff}
 .care-hud.urgent{background:#491e1df5;border-color:#ff8a76}
 .care-buttons{bottom:calc(env(safe-area-inset-bottom) + 82px);display:flex;align-items:center;gap:6px;width:max-content;max-width:70vw}
 body:has(.care-buttons:not([hidden])) .harbor-radio{top:auto!important;bottom:calc(env(safe-area-inset-bottom) + 138px)}
-body:has(.care-hud:empty + .care-buttons:not([hidden])) .harbor-radio{bottom:auto;top:calc(env(safe-area-inset-top) + 94px)!important}
+body:has(.care-hud:empty):has(.care-buttons:not([hidden])):has(.zb-compact) .harbor-radio{bottom:auto;top:calc(env(safe-area-inset-top) + 94px)!important}
 .care-buttons button{border:1px solid #73dbc2;color:#eefffa;border-radius:10px;background:#102b28f5;min-height:46px;min-width:48px;padding:6px 13px;pointer-events:auto;touch-action:none;user-select:none;-webkit-touch-callout:none;white-space:pre-line;font:inherit;cursor:pointer}
 .care-buttons button+button{background:#1c262cfa;border-color:#9aafb9}
-.care-buttons.detonate button:first-child{background:#4c1b19;border-color:#ff957e;color:#ffebe2}
 .care-buttons progress{display:block;width:100%;height:6px;accent-color:#75f5cd;margin:4px 0 0}
 .care-buttons.recall button:first-child{border-color:#deb1ff;background:linear-gradient(125deg,#502478fa,#231b44fa);box-shadow:inset 0 0 10px #ad69ff30,0 0 12px #7a42dd70;color:#fff6ff}
 .care-buttons.recall button:first-child:before{content:'♥';color:#edbcff;text-shadow:0 0 6px #bb5aff;padding-right:7px}
@@ -45,7 +46,13 @@ body:has(.care-hud:empty + .care-buttons:not([hidden])) .harbor-radio{bottom:aut
 .care-buttons progress[hidden]{display:none}
 .care-tag{z-index:24;top:0;left:0;transform:translate(-50%,-100%);border:1px solid #ffac86;background:#38201df0;padding:3px 8px;border-radius:7px;white-space:nowrap}
 .care-tag:after{content:'';position:absolute;top:calc(100% + var(--h) * .85);left:50%;transform:translateX(-50%);height:var(--h);width:calc(var(--h) * 2.3);border:2px solid #ffb687;border-radius:55%;box-shadow:0 1px 4px #290d07,inset 0 0 5px #35120b}
-@media(max-height:480px){.care-hud,.care-buttons,.care-tag{font-size:11px}.care-hud{top:82px}.care-buttons{bottom:54px}.care-buttons button{padding:5px 9px}}
+@media(max-height:480px){.care-hud,.care-buttons,.care-tag{font-size:11px}.care-hud{padding:3px 8px}.care-buttons{bottom:54px}.care-buttons button{padding:5px 9px}}
+/* On short landscape screens a pickup plus the open panel can reach the reticle. */
+@media(max-height:380px) and (min-width:520px){
+  body:has(.power-hud:not([hidden])) .zb-stack:has(.zb-toggle[aria-expanded=true]) .care-hud{
+    align-self:flex-end;margin-right:calc(50% + 18px);max-width:calc(50% - 26px - env(safe-area-inset-left))
+  }
+}
 `;
 
 /** Spare the HUD when the team is intact. Give priority to the closest unclaimed site. */
@@ -124,7 +131,7 @@ export function careChoices(state: ZombieStateMessage, id: number, p: SimPlayer,
 /** One live press. A lost lock, interrupted hold or updated quote always requires release. */
 export class RescueUi {
   private readonly style = document.createElement('style');
-  private readonly status = document.createElement('div');
+  readonly status = document.createElement('div');
   private readonly buttons = document.createElement('div');
   private readonly action = document.createElement('button');
   private readonly label = document.createTextNode('');
@@ -225,7 +232,7 @@ export class RescueUi {
       if (this.pointer === e.pointerId) this.pointer = null;
     };
     this.action.oncontextmenu = e => e.preventDefault();
-    document.body.append(this.status, this.buttons);
+    document.body.append(this.buttons);
     window.addEventListener('keydown', this.key);
     window.addEventListener('blur', this.blur);
   }
@@ -354,7 +361,7 @@ export class RescueUi {
     this.cycle.hidden = (!this.armed && choices.length < 2) || (held && !this.autoPlacing);
     this.action.hidden = q.action === 'site';
     this.buttons.classList.toggle('recall', q.action === 'recall');
-    this.buttons.classList.toggle('detonate', q.action === 'detonate');
+    setHoldTone(this.action, careTone(q.action, q.target, s.fort?.gear));
     const following = choices[(this.index + 1) % choices.length]!;
     const next = (this.armed ? 'Cancel' : gearAction(following.action) ? gearPrompt(following.action, following.target, s).verb :
       (q.action === 'site' && s.fort?.offer ? 'Enter car · ' : '') + this.labels.next) + keyTag('F7', this.touch);
@@ -410,7 +417,7 @@ export class RescueUi {
     const recalled = q.action === 'recall' && s.care?.recalls?.find(site => site.id === q.target)?.player;
     const verb = recalled ? this.labels.revive + ' ' + this.name(recalled) :
       gear ? gear.verb : build && !gearAction(build.verb) ? this.labels.build[build.verb] : q.action === 'ping' ? this.labels.ping : q.action === 'revive' ? this.labels.revive :
-      q.action === 'drag' ? this.labels.drag : this.labels.open;
+      q.action === 'drag' ? this.labels.drag : this.labels.open + ' supply drop';
     const cost = gear ? '\n' + gear.detail : build ? (build.detail ? '\n' + build.detail : '') :
       q.action === 'open' ? ' · Free · +' + DROP_SCRAP + ' scrap (' + s.scrap + ' held)' : '';
     const duration = q.action === 'recall' ? RECALL_TICKS : q.action === 'open' ? DROP_OPEN : fortAction(q.action) ? fortTicks(q.action) : REVIVE_TICKS;
@@ -418,11 +425,11 @@ export class RescueUi {
       instant ? pressHint('use', this.touch, verb) : holdHint('use', this.touch, verb);
     const prompt = hint + (this.touch ? '' : ' · ' + verb) + (helping(q.action) ? ' ' + this.name(q.target) : '') +
       (q.action === 'drag' || instant ? '' : ' · ' + duration / TICK_HZ + 's') + cost;
-    const label = mine ? verb + (mine.endsAt ? ' · ' + seconds(mine.endsAt, tick) + 's' : ' · Release to stop') + cost :
+    const task = q.action === 'revive' ? verb + ' ' + this.name(q.target) : verb;
+    const label = mine ? task + (mine.endsAt ? ' · ' + seconds(mine.endsAt, tick) + 's' : ' · Release to stop') + cost :
       held && !this.order ? 'Release to retry' : prompt;
     if (this.label.data !== label) this.label.data = label;
-    this.meter.hidden = !mine?.endsAt;
-    if (mine?.endsAt) this.meter.value = Math.min(1, Math.max(0, 1 - (mine.endsAt - tick) / duration));
+    drawHold(this.meter, task, mine?.action === q.action && mine.target === q.target ? mine.endsAt : undefined, tick, duration);
     return true;
   }
 

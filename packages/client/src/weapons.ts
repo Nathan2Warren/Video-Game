@@ -33,6 +33,7 @@ import { drawBlend, wornPose } from './draw-pose';
  * the handle, so the arms follow the weapon round.
  */
 
+export const SIDEARM_MODEL = 'g19';
 export const CARBINE_MODEL = 'low-poly-colt-m4a1';
 /**
  * The holographic sight on the carbine's carry handle (a CC BY model, see CREDITS.md): bottom of the mount at y 0, the
@@ -282,7 +283,13 @@ const packHolds: Record<number, Hold> = {
   [Weapon.M82B]: longGun(1.24, 0.29, 0.66, 0.09, 0.27, true),
 };
 
-export const HOLDS: readonly Hold[] = WEAPONS.map((_, i) => packHolds[i] ?? baseHolds[i]!);
+// Fit the G19 independently of the compact pack weapons that use the original two-hand stance.
+const g19Hold: Hold = {
+  ...baseHolds[Weapon.Sidearm]!,
+  right: [-0.08, -0.114, -0.38], left: [-0.15, -0.138, -0.393], muzzle: [-0.11, -0.052, -0.581],
+  grip: [[-0.12, -0.12, -0.98], [0, 1, 0], [0.24, -0.16, -0.96], [0, 0.9, -0.3]], curl: [0.82, 0.88],
+};
+export const HOLDS: readonly Hold[] = WEAPONS.map((_, i) => i === Weapon.Sidearm ? g19Hold : packHolds[i] ?? baseHolds[i]!);
 
 /** A throw's arms pivot from the right shoulder, like a gun's. */
 const THROW_PIVOT: Vec3 = [0.13, 1.4, 0.02];
@@ -332,7 +339,7 @@ export function flatGeometry(source: THREE.BufferGeometry, color: THREE.Color): 
 }
 
 /** Where the pistol sits in the standing two-handed hold: in the right palm (left of the wrist, ahead of it, its top above it). */
-const PISTOL_AT: [number, number, number] = [HOLDS[1]!.right[0] - 0.03, HOLDS[1]!.right[1] + 0.05, HOLDS[1]!.right[2] - 0.05];
+const PISTOL_AT: [number, number, number] = [HOLDS[1]!.right[0] - 0.03, HOLDS[1]!.right[1] + 0.044, HOLDS[1]!.right[2] - 0.05];
 
 /**
  * Where each gun's model sits in the gun root in its usual hold (the carbine and rifle at the root itself), by weapon id;
@@ -396,11 +403,11 @@ export function aimedHold(hold: Hold, k: number, eye: THREE.Vector3, out: Hold, 
  * the driver's window, as a real drive-by goes; to the other side the right hand across the cabin. Same grip and curl
  * as the two-handed hold, mirrored for the left hand.
  */
-export const DRIVE_BY_HOLD: Hold = { ...HOLDS[1]!, pivot: [0, 0, 0], right: [0, -0.03, -0.6], left: [0, -0.03, -0.6], muzzle: [-0.03, 0.05, -0.84] };
+export const DRIVE_BY_HOLD: Hold = { ...HOLDS[1]!, pivot: [0, 0, 0], right: [0, -0.03, -0.6], left: [0, -0.03, -0.6], muzzle: [-0.03, 0.032, -0.801] };
 const mirror = (v: readonly number[]): [number, number, number] => [-v[0]!, v[1]!, v[2]!];
 const DRIVE_BY_LEFT: Hold = { ...DRIVE_BY_HOLD, muzzle: mirror(DRIVE_BY_HOLD.muzzle), grip: [DRIVE_BY_HOLD.grip[0], DRIVE_BY_HOLD.grip[1], mirror(DRIVE_BY_HOLD.grip[0]), mirror(DRIVE_BY_HOLD.grip[1])], curl: [DRIVE_BY_HOLD.curl[0], DRIVE_BY_HOLD.curl[0]] };
 /** The pistol in the right palm, or mirrored into the left. */
-const DRIVE_BY_PISTOL: [number, number, number] = [DRIVE_BY_HOLD.right[0] - 0.03, DRIVE_BY_HOLD.right[1] + 0.05, DRIVE_BY_HOLD.right[2] - 0.05];
+const DRIVE_BY_PISTOL: [number, number, number] = [DRIVE_BY_HOLD.right[0] - 0.03, DRIVE_BY_HOLD.right[1] + 0.044, DRIVE_BY_HOLD.right[2] - 0.05];
 const DRIVE_BY_PISTOL_LEFT = mirror(DRIVE_BY_PISTOL);
 /** The hand a driver shoots with for an aim `turn` rad from the bonnet (+ to the left): the left out of their own window. */
 export const driveByHand = (turn: number): 1 | -1 => (turn > 0 ? -1 : 1);
@@ -902,6 +909,7 @@ export class Weapons {
   private carbine: THREE.Object3D | null = null;
   private sight: THREE.Object3D | null = null;
   private reticle: { geometry: THREE.PlaneGeometry; material: THREE.MeshBasicNodeMaterial } | null = null;
+  private sidearm: THREE.Object3D | null = null;
   private pack = new Map<number, THREE.Object3D>();
   /** The SMG, merged to one vertex-coloured mesh once loaded (setFlatGun). */
   private flatGuns = new Map<number, THREE.BufferGeometry>();
@@ -1027,6 +1035,16 @@ export class Weapons {
       geometry: new THREE.PlaneGeometry(RETICLE_SIZE, RETICLE_SIZE),
       material: new THREE.MeshBasicNodeMaterial({ map, transparent: true, depthWrite: false, toneMapped: false }),
     };
+  }
+
+  /** Replace the stand-ins in place, including a pistol already raised to the eye or held out a window. */
+  setSidearm(model: THREE.Object3D): void {
+    this.sidearm = model;
+    for (const view of this.views.values()) {
+      const gun = view.guns[Weapon.Sidearm]!;
+      for (const part of gun.children) releaseClone(part);
+      gun.clear().add(...this.model(Weapon.Sidearm).children);
+    }
   }
 
   /** Each pack model is centred lengthwise. Place its tip on the hold's muzzle or blade endpoint. */
@@ -1167,6 +1185,10 @@ export class Weapons {
     } else if (weapon === Weapon.Mortar) {
       const m = this.mortarParts.carried();
       m.position.set(0, MORTAR_AXIS, MORTAR_BACK);
+      g.add(m);
+    } else if (weapon === Weapon.Sidearm && this.sidearm) {
+      const m = this.sidearm.clone();
+      m.traverse((o) => { o.castShadow = this.shadows; });
       g.add(m);
     } else if (weapon === Weapon.Sidearm) {
       mesh(this.pistol.frame, this.polymer);
@@ -1664,6 +1686,7 @@ export class Weapons {
     if (v.weapon !== DRIVE_BY_SLOT || v.driveWeapon !== weapon) {
       v.weapon = DRIVE_BY_SLOT;
       v.driveWeapon = weapon;
+      if (weapon === Weapon.Sidearm) this.onWant?.(weapon);
       v.guns.forEach((g, i) => (g.visible = i === weapon));
       if (v.spear) v.spear.gun.visible = false;
       if (v.rod) v.rod.group.visible = false;
@@ -1734,7 +1757,8 @@ export class Weapons {
     const tuck = THREE.MathUtils.damp(v.crawlReload ?? 0, reloading ? 1 : 0, 14, step);
     v.crawlReload = tuck;
     const angle = pitch * (1 - tuck) + 0.3 * tuck + 0.14 * kick;
-    v.root.rotation.set(angle, 0.38 * tuck, 0.1 + 0.6 * tuck, 'YXZ');
+    const cant = 0.1;
+    v.root.rotation.set(angle, 0.38 * tuck, cant + 0.6 * tuck, 'YXZ');
 
     // Measure reach on this character. The elbow bends out as the pistol comes in for a magazine change.
     const elbow = avatar.worldToLocal(arm.fore.getWorldPosition(tmp.e));
@@ -1742,8 +1766,10 @@ export class Weapons {
     const reach = (shoulder.distanceTo(elbow) + elbow.distanceTo(wrist)) * (0.92 - 0.3 * tuck - 0.06 * kick);
     const grip = tmp.t.set(...hold.right).applyQuaternion(v.root.quaternion);
     const tip = tmp.v0.set(...hold.muzzle).applyQuaternion(v.root.quaternion);
+    // At level aim the muzzle should sit at the survivor's aim height, including the sideways tilt of the grip.
+    const lift = (hold.muzzle[1] - hold.right[1]) * Math.cos(cant) + (hold.muzzle[0] - hold.right[0]) * Math.sin(cant);
     // With steep downward aim the wrist must rise to leave room for the barrel beyond it.
-    const y = Math.max(0.14, 0.05 + grip.y - tip.y, height - 0.08 + Math.sin(angle) * reach * 0.66);
+    const y = Math.max(0.14, 0.05 + grip.y - tip.y, height - lift + Math.sin(angle) * reach * 0.66);
     const dy = THREE.MathUtils.clamp(y - shoulder.y, -reach * 0.72, reach * 0.72);
     v.root.position.copy(shoulder);
     v.root.position.y += dy;
@@ -1769,10 +1795,11 @@ export class Weapons {
     const depth = Math.max(0, -Math.sin(pitch)) * Math.abs(hold.muzzle[2]) + 0.22;
     const scale = Math.min(1, clearance / depth);
     const centre = avatar.worldToLocal(tmp.v0.copy(eye));
-    const sidearm = hold.compact;
+    const sidearm = v.weapon === Weapon.Sidearm;
     // The sidearm's bore already sits left of its pivot. The offset vanishes in ADS.
-    root.position.set(sidearm ? 0.215 : 0.14, sidearm ? -0.07 : -0.15, 0.09)
-      .applyAxisAngle(tmp.v1.set(1, 0, 0), pitch).multiplyScalar(1 - raised);
+    if (sidearm) root.position.set(0.215, -0.025, 0.12);
+    else root.position.set(hold.compact ? 0.215 : 0.14, hold.compact ? -0.07 : -0.15, 0.09);
+    root.position.applyAxisAngle(tmp.v1.set(1, 0, 0), pitch).multiplyScalar(1 - raised);
     this.gunPivot.copy(root.position).add(centre);
     root.position.multiplyScalar(scale).add(centre);
     root.scale.setScalar(scale);

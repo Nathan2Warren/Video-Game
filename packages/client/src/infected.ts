@@ -1,6 +1,7 @@
 import { PILE_BRACE, PILE_CLIMB, TICK_HZ, ZOMBIE_BRUTE_SCALE, ZOMBIE_BRUTE_WIDTH, ZOMBIE_LUNGE_TICKS, type PedSnapshot } from '@game/shared';
 import * as THREE from 'three/webgpu';
 import { abs, color, dot, float, materialColor, max, mix, positionGeometry, smoothstep, texture, uniform, uv, vec2, vec3, vec4 } from 'three/tsl';
+import { bruteMaterial, dressBrute } from './brute-body';
 import { aimBone, turnBone } from './seated-pose';
 import { solveElbow } from './weapons';
 import type { Decay } from './damage-events';
@@ -21,10 +22,13 @@ export function infectedMaterial(source: THREE.Material, bruteSkins?: Map<THREE.
   const hit = skins.get(source);
   if (hit) return hit;
   const src = source as THREE.MeshStandardMaterial;
+  if (bruteSkins && src.name === 'm023_body') {
+    const body = bruteMaterial(src, wounds);
+    bruteSkins.set(source, body);
+    return body;
+  }
   const m = new THREE.MeshStandardNodeMaterial({ opacity: src.opacity, alphaMap: src.alphaMap, normalMap: src.normalMap, roughness: src.roughness, metalness: src.metalness, side: src.side, transparent: src.transparent, alphaTest: src.alphaTest });
   m.name = src.name;
-  // Leave the tint available for the Brute and burn-view's charred copy.
-  if (bruteSkins) m.color.setRGB(1.86, 0.71, 0.36);
   // Sample the atlas here and leave m.map empty. Otherwise materialColor multiplies the atlas in a
   // second time, hiding details on dark fabrics. Preserve its cutout alpha on the hair cards.
   const tint = materialColor.rgb;
@@ -128,6 +132,9 @@ export function infect(model: THREE.Object3D, bruteSkins?: Map<THREE.Material, T
     if (grade && appearance) {
       mesh.userData.decay = appearance.decay;
       mesh.userData.paletteOnly = grade === 'palette';
+    }
+    if (bruteSkins && (mesh as THREE.SkinnedMesh).isSkinnedMesh && !Array.isArray(mesh.material) && mesh.material.name === 'm023_body') {
+      dressBrute(mesh as THREE.SkinnedMesh);
     }
     mesh.material = Array.isArray(mesh.material) ? mesh.material.map(skin) : skin(mesh.material);
   });
@@ -322,6 +329,8 @@ const shamble: Stance = { stoop: 0.53, lead: [0.77, 0.14, 0.14], trailing: [0.14
 const clutch: Stance = { stoop: 0.4, lead: [0.57, -0.02, 0.26], trailing: [0.45, 0.62, 0.12] };
 const sprint: Stance = { stoop: 0.63, lead: [0.58, 0.29, 0.08], trailing: [0.23, 0.66, 0.26], swing: 0.28 };
 const heavy: Stance = { stoop: 0.46, lead: [0.44, 0.59, 0.32], trailing: [0.28, 0.76, 0.32], sway: 0.55 };
+// Keep both hands outside the Boomer's belly through its slow walk.
+const boomer: Stance = { stoop: 0.31, lead: [0.50, 0.64, 0.61], trailing: [0.16, 0.75, 0.62], sway: 0.38, gaze: 0.14 };
 const pin: Stance = { stoop: 0.93, lead: [0.62, 0.69, 0.24], trailing: [0.6, 0.72, 0.18], sway: 0.15 };
 const ambush: Stance = { stoop: 0.76, lead: [0.54, 0.58, 0.28], trailing: [0.25, 0.73, 0.35] };
 const dormant: Stance = { stoop: 0.5, lead: [0.1, 0.9, 0.1], trailing: [0, 0.88, 0.16], gaze: 0.35, sway: 0.2 };
@@ -336,7 +345,8 @@ function stanceFor(f: InfectedFrame): Stance {
   if (f.pile === PILE_CLIMB) return climb;
   if (f.pile === PILE_BRACE) return brace;
   if (f.action === 'call' || (f.strain === 'seep' && f.action === 'windup')) return bellow;
-  if (f.stomp || f.strain === 'brute' || f.strain === 'boomer' || f.strain === 'bloom') return heavy;
+  if (f.strain === 'boomer') return boomer;
+  if (f.stomp || f.strain === 'brute' || f.strain === 'bloom') return heavy;
   if (f.action === 'rest' || f.action === 'wander') return dormant;
   if (f.strain === 'vault' && f.action === 'pin') return pin;
   if (f.strain === 'vault' || f.strain === 'hitch') return ambush;
@@ -394,12 +404,15 @@ export function poseInfected(avatar: THREE.Object3D, f: InfectedFrame): void {
   const blend = THREE.MathUtils.smoothstep(f.time - rig.changedAt, 0, 0.18);
   const { lerp } = THREE.MathUtils;
   const lead = f.seed % 2 ? -1 : 1;
-  const phase = f.time * (stance === heavy ? 1.6 : 2.5) + f.seed * 4.1;
+  const phase = f.time * (stance === heavy || stance === boomer ? 1.6 : 2.5) + f.seed * 4.1;
   const sway = Math.sin(phase);
   const stagger = 0.62 * sway + 0.38 * Math.sin(2.4 * phase);
-  // Follow the feet rather than inventing a second cadence for the upper body.
+  // Measure foot separation in clip space. The Brute's much longer stride would
+  // otherwise hit the clamp halfway through the step and hold his shoulders still.
+  const brute = f.stomp || f.strain === 'brute';
+  const strideScale = brute ? BRUTE_SIZE.z : 1;
   const stride = rig.legs.L && rig.legs.R
-    ? THREE.MathUtils.clamp(v.a.setFromMatrixPosition(rig.legs.L[2].matrixWorld).sub(v.b.setFromMatrixPosition(rig.legs.R[2].matrixWorld)).dot(v.fwd) * 1.6, -1, 1)
+    ? THREE.MathUtils.clamp(v.a.setFromMatrixPosition(rig.legs.L[2].matrixWorld).sub(v.b.setFromMatrixPosition(rig.legs.R[2].matrixWorld)).dot(v.fwd) * 1.6 / strideScale, -1, 1)
     : 0;
   // Open the shoulders first. Hands catch ahead of the head, then rake down on the release.
   const smooth = THREE.MathUtils.smoothstep;
@@ -453,13 +466,15 @@ export function poseInfected(avatar: THREE.Object3D, f: InfectedFrame): void {
     const leading = sign === lead;
     const start = leading ? from.lead : from.trailing;
     const end = leading ? stance.lead : stance.trailing;
-    const swing = sign * stride * lerp(from.swing ?? 0.11, stance.swing ?? 0.11, blend);
+    // Let the heavy arms counter-swing with the opposite foot, fading out for the stomp.
+    const swing = sign * stride * (brute && stance === heavy ? 0.34 : lerp(from.swing ?? 0.11, stance.swing ?? 0.11, blend));
     const lift = swing * 0.65 + (leading ? stagger : -sway) * 0.09;
     const reach = lerp(start[0], end[0], blend) + swing * loose;
     // Alternate overhead grips as the climber pulls up the supporting bodies.
     const pull = stance === climb ? sign * Math.sin(f.time * 7 + f.seed) * 0.48 * blend : 0;
     const height = -lerp(start[1], end[1], blend) + lift * loose + pull;
-    const width = lerp(start[2], end[2], blend);
+    // Clear the Brute's wider pecs without spreading the other heavy strains' arms.
+    const width = f.strain === 'brute' ? 0.42 : lerp(start[2], end[2], blend);
     // Sweep the heavy hands out in front before raising them overhead.
     const arc = f.stomp ? 0.36 * Math.sin(Math.PI * f.lunge) : 0;
     const extend = lerp(reach, f.stomp ? 0.25 : leading ? 0.94 : 0.82, f.lunge) + arc;
@@ -482,8 +497,8 @@ export function poseInfected(avatar: THREE.Object3D, f: InfectedFrame): void {
     v.goal.clampLength(0, 0.96 * length).add(shoulder);
     v.pole.copy(v.up).negate().addScaledVector(v.fwd, -0.65).addScaledVector(v.right, sign * 0.7);
     const { elbow } = solveElbow(shoulder, v.goal, upperLen, lowerLen, v.pole, v.elbow);
-    const sag = leading ? 0.72 : 0.38;
-    hand.rotation.set(sign * (leading ? 0.5 : 1.17), 0, sag * loose + 0.12 + 0.35 * drag);
+    const sag = brute ? 0.22 : leading ? 0.72 : 0.38;
+    hand.rotation.set(sign * (brute ? 0.76 : leading ? 0.5 : 1.17), 0, sag * loose + 0.12 + 0.35 * drag);
     aimBone(upper, elbow0, elbow);
     aimBone(fore, v.b.setFromMatrixPosition(hand.matrixWorld), v.goal);
   }
