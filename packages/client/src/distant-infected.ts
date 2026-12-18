@@ -72,6 +72,8 @@ export class DistantInfected {
   update(peds: readonly PedSnapshot[], near: ReadonlySet<number>, roles: ReadonlyMap<number, InfectedRole>,
     camera: THREE.Vector3, range: number, seconds: number, dt: number): void {
     const mesh = this.mesh;
+    // One cycle of the male walk covers 1.50 metres before scaling.
+    const brutePhasePerMetre = 2 * Math.PI / (1.50 * BRUTE_SIZE.z);
     mesh.count = 0;
     this.active.clear();
     for (const p of peds) {
@@ -85,7 +87,7 @@ export class DistantInfected {
         pose.moving = 0;
       } else {
         const distance = Math.min(0.4, Math.hypot(p.x - pose.x, p.z - pose.z));
-        pose.stride += distance * (p.running ? 3.4 : 5.1);
+        pose.stride += distance * (p.look === ZOMBIE_BRUTE_LOOK ? brutePhasePerMetre : p.running ? 3.4 : 5.1);
         pose.moving += (Math.min(1, distance / Math.max(0.001, dt)) - pose.moving) * Math.min(1, 10 * dt);
       }
       pose.x = p.x;
@@ -134,12 +136,12 @@ export class DistantInfected {
     const windup = p.bite || role?.action === 'windup';
     const phase = p.id * 0.73 + seconds * 2.2;
     const swing = Math.sin(stride) * moving;
-    const sway = Math.sin(phase) * 0.035 + swing * 0.04;
+    const sway = (Math.sin(phase) * 0.035 + swing * 0.04) * (brute ? 0.4 : 1);
     const lean = windup ? 0.3 : p.running ? 0.2 : 0.12;
     const size = brute ? BRUTE_SIZE.y : 0.96 + (p.id % 9) * 0.01;
     const width = brute ? BRUTE_SIZE.x : 0.93 + (p.look % 6) * 0.034;
     const depth = brute ? BRUTE_SIZE.z : size;
-    const lift = low ? (brute ? 0.31 * depth : 0.31) : moving * 0.035 * Math.abs(Math.sin(stride));
+    const lift = low ? (brute ? 0.31 * depth : 0.31) : Math.abs(swing) * (brute ? 0.014 : 0.035);
     this.turn.setFromEuler(this.tilt.set(low ? -Math.PI / 2 : 0, p.yaw, low ? 0 : sway, 'YXZ'));
     this.body.compose(this.position.set(p.x, p.y + lift, p.z), this.turn, this.scale.set(width, size, depth));
     if (boomer) return this.drawBoomer(pose, !!low, !!windup, lean, sway, swing, phase);
@@ -159,9 +161,11 @@ export class DistantInfected {
     this.part(0x472a26, sway, 1.55, chin - 0.092, 0.047, 0.036, 0.022);
     for (let side = -1; side <= 1; side += 2) {
       const x = side * 0.096;
-      const step = side * swing * (p.running ? 0.36 : 0.22);
+      // Ease out at the ends but keep the planted shoe travelling at nearly constant speed.
+      const step = side * swing * (brute ? 0.24 + 0.09 * swing * swing : p.running ? 0.36 : 0.22);
       const knee = step * 0.54 - 0.065;
-      const foot = 0.085 + Math.max(0, side * Math.cos(stride)) * moving * 0.16;
+      // Local forward is -Z. The Brute lifts his advancing foot and plants the one moving back.
+      const foot = 0.085 + Math.max(0, side * Math.cos(stride) * (brute ? -0.11 : 0.16)) * moving;
       this.part(pants, x, 0.9, 0, 0.099, 0, 0.105, undefined, x, 0.49, knee);
       this.part(pants, x, 0.49, knee, 0.076, 0, 0.083, undefined, 1.2 * x, foot, step);
       this.part(0x201e22, 1.2 * x, foot, step - 0.055, 0.079, 0.075, 0.157);

@@ -448,7 +448,7 @@ export class PedestrianView {
           model.traverse((o) => { if ((o as THREE.Mesh).isMesh && o.castShadow) view.casters.push(o); });
           if (!driver) root.add(model);
           if (set) {
-            view.loco = new Locomotion(model, set.clips.clips, set.info);
+            view.loco = new Locomotion(model, set.clips.clips, set.info, look === ZOMBIE_BRUTE_LOOK ? BRUTE_SIZE.z : 1);
             // Out of step with everyone else, and (once the idle set is in) standing about in an idle of their own.
             view.loco.offsetIdle(personal(id, 3) * 10);
             if (!isInfected(look)) this.addIdles(id, view);
