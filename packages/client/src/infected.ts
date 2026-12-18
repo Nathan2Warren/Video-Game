@@ -333,8 +333,8 @@ const climb: Stance = { stoop: 0.26, lead: [0.58, -0.4, 0.17], trailing: [0.58, 
 function stanceFor(f: InfectedFrame): Stance {
   if (f.pile === PILE_CLIMB) return climb;
   if (f.pile === PILE_BRACE) return brace;
-  if (f.stomp || f.strain === 'brute' || f.strain === 'boomer' || f.strain === 'bloom') return heavy;
   if (f.action === 'call' || (f.strain === 'seep' && f.action === 'windup')) return bellow;
+  if (f.stomp || f.strain === 'brute' || f.strain === 'boomer' || f.strain === 'bloom') return heavy;
   if (f.action === 'rest' || f.action === 'wander') return dormant;
   if (f.strain === 'vault' && f.action === 'pin') return pin;
   if (f.strain === 'vault' || f.strain === 'hitch') return ambush;

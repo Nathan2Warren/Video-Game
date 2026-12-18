@@ -1,5 +1,5 @@
 import { SupplyUpgradeUi } from './supply-upgrade';
-import { canAddWeapon, PRIMARY_LIMIT, primaryCount, ALL_SUPPLIES, SUPPLY_BOOST, SUPPLY_HEAL, SUPPLY_SCRAP, SUPPLY_SITES, supplyBonus, bruteWave, hordeWave, shopAt, shopOffer, TICK_HZ, WEAPONS, ZOMBIE_NOTICES, ZOMBIE_SHOP, ZombieNotice, type ZombieStateMessage } from '@game/shared';
+import { canAddWeapon, PRIMARY_LIMIT, primaryCount, ALL_SUPPLIES, SUPPLY_BOOST, SUPPLY_HEAL, SUPPLY_SCRAP, SUPPLY_SITES, supplyBonus, bruteWave, hordeWave, zombieRoundEvent, shopAt, shopOffer, TICK_HZ, WEAPONS, ZOMBIE_NOTICES, ZOMBIE_SHOP, ZombieNotice, type ZombieRoundEvent, type ZombieStateMessage } from '@game/shared';
 import { approachName, nearestInfected, LastThree, type Contact } from './last-three';
 import { WaveClock } from './wave-clock';
 import type { Bus } from './audio/chain';
@@ -14,6 +14,15 @@ export interface ZombieHud {
 
 const seconds = (ticks: number): number => Math.max(0, Math.ceil(ticks / TICK_HZ));
 const points = (n: number): string => `${n.toLocaleString('en-US')} points`;
+
+const events: Record<NonNullable<ZombieRoundEvent>, { live: string; end: string }> = {
+  'blood-moon': { live: 'Blood Moon · Faster infected · 2× points', end: 'Blood Moon ended' },
+  stampede: { live: 'Runner stampede · Watch your flanks', end: 'Stampede over' },
+  fog: { live: 'Heavy fog · Stay close to your squad', end: 'Fog lifted' },
+  outbreak: { live: 'Outbreak · More specialists', end: 'Outbreak contained' },
+  boss: { live: 'Siege Brute · Dodge red & orange rings', end: 'Siege Brute defeated' },
+  blackout: { live: 'Total blackout · Fuel the generators', end: 'Blackout ended' },
+};
 
 /** A weapon's name for the shop: 'Carbine', 'Sniper rifle', 'RPG'. */
 export function gunName(weapon: number): string {
@@ -88,12 +97,22 @@ export function zombieHud(state: ZombieStateMessage | null, tick: number, compac
   const countdown = `Zombies in ${wait}`;
   const brute = state.phase === 'breather' && bruteWave(state.wave + 1);
   const shield = state.squad.shelterUntil > tick ? `Shield ${seconds(state.squad.shelterUntil - tick)}s` : '';
+  // Keep these on the HUD, independent of purchase notices and the one-shot clock sounds.
+  const event = zombieRoundEvent(state.wave, state.squad.runId, !!state.crossing);
+  const lines: string[] = [];
+  if (state.phase === 'wave' && event) lines.push(events[event].live);
+  if (state.phase === 'breather') {
+    if (event) lines.push(events[event].end);
+    const nextEvent = zombieRoundEvent(state.wave + 1, state.squad.runId, !!state.crossing);
+    if (nextEvent) lines.push('Next · ' + events[nextEvent].live);
+  }
   if (compact) {
     const next = state.crossing && state.wave === 5 ? 'Ferry departs in ' + wait + 's' : `${horde ? 'Horde · ' : ''}${brute ? 'Brute' : 'Wave'} ${state.wave + 1} in ${wait}s`;
+    if (brute) lines.push('Get out of the orange ring');
     return {
       title: state.phase === 'countdown' ? countdown : state.phase === 'breather' ? next : title,
       stat: shield || `${state.points.toLocaleString('en-US')} pts`,
-      lines: brute ? ['Get out of the orange ring'] : [],
+      lines,
     };
   }
   // Points and kills are the player's own; the room's total is labelled as such, so a player who never fired doesn't
@@ -104,11 +123,11 @@ export function zombieHud(state: ZombieStateMessage | null, tick: number, compac
     case 'countdown':
       return { title: countdown, lines: ['Stay together. Wave 1 is coming.', fund] };
     case 'wave':
-      return { title, lines: [mine, fund] };
+      return { title, lines: [...lines, mine, fund] };
     case 'breather':
       return { title: horde ? 'Horde incoming' : `Wave ${state.wave} cleared`, lines: [
         brute ? `Brute in ${wait} · Get out of the orange ring` : `Next wave in ${wait}`,
-        mine, fund,
+        ...lines, mine, fund,
       ] };
     default:
       return null;

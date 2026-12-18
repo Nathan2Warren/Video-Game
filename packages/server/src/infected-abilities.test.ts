@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
-  CITY, INFECTED_STRAINS, initPhysics, MessageType, stepPlayer, TICK_DT, ZOMBIE_CAP,
+  CITY, INFECTED_STRAINS, initPhysics, MessageType, stepPlayer, TICK_DT, TICK_HZ, ZOMBIE_CAP, zombieBite, zombieRoundEvent,
   type InfectedStateMessage, type InfectedStrain, type SimPlayer,
 } from '@game/shared';
 import { InfectedAbilities } from './infected-abilities';
@@ -52,6 +52,84 @@ function arena(strain: InfectedStrain, gap: number) {
 }
 
 describe('the evolving horde', () => {
+  it('locks the Siege Brute shockwave to the warned patch, hitting only survivors still exposed at impact', () => {
+    const s = arena('brute', 8);
+    const target = { ...s.p, kind: 'player' as const, vehicle: false, id: 1 };
+    const impact = 18 + 1.5 * TICK_HZ;
+    const cast = (tick: number) => s.fx.shockwave(s.z, target, 8, tick, 9);
+    expect(cast(18)).toBe(true);
+    s.flush();
+    expect(s.state().infected[0]).toMatchObject({ action: 'call', victim: 1, until: impact });
+    expect(s.state().zones).toEqual([{ kind: 'warning', r: 3.2, x: 0, y: 0, z: 0, start: 18, end: impact }]);
+    s.players.set(2, { ...s.p, x: 3 });
+    s.players.set(3, { ...s.p, vehicle: 1 });
+    s.p.x = 4;
+    expect(cast(impact - 1)).toBe(true);
+    expect(s.players.get(2)!.health).toBe(100);
+    s.fx.advance(impact);
+    expect(cast(impact)).toBe(true);
+    expect(s.players.get(2)!.health).toBe(100 - zombieBite(9));
+    expect(s.players.get(3)!.health).toBe(100);
+    expect(s.p.health).toBe(100);
+    expect(cast(impact + 1)).toBe(false);
+    s.flush();
+    expect(s.state().zones).toEqual([]);
+    expect(s.action()).toBe('idle');
+  });
+
+  it('cancels a delayed shockwave on death, knockdown, reset or new cover', () => {
+    for (const cause of ['defeat', 'knockdown', 'reset', 'cover']) {
+      const s = arena('brute', 8);
+      expect(s.fx.shockwave(s.z, { ...s.p, kind: 'player', vehicle: false, id: 1 }, 8, 18, 9)).toBe(true);
+      if (cause === 'defeat') s.fx.defeated(s.z, 19);
+      if (cause === 'knockdown') s.fx.interrupt(s.z.id, 19, true);
+      if (cause === 'reset') s.fx.reset();
+      if (cause === 'cover') s.block();
+      s.fx.shockwave(s.z, undefined, Infinity, 18 + 1.5 * TICK_HZ, 9);
+      s.flush();
+      expect(s.state().zones).toEqual([]);
+      expect(s.p.health).toBe(100);
+    }
+  });
+
+  it('only the boss encounter calls a shockwave at range, even on a resumed connection', () => {
+    for (const boss of [true, false]) {
+      const room = new Room(CITY, { mode: 'zombies' });
+      try {
+        const { id } = room.addPlayer();
+        room.step();
+        const game = room.zombies;
+        const wave = boss ? Array.from({ length: 64 }, (_, i) => i + 1).find(n => zombieRoundEvent(n, game.waves.runId) === 'boss')! : 5;
+        Object.assign(game.waves, { phase: 'breather', wave: wave - 1, nextAt: room.tick });
+        room.step();
+        game.waves.toSpawn = 0;
+        for (const officer of game.allies.values()) officer.nextShot = room.tick + 120;
+        const [brute] = [...game.zombies.values()].filter(z => z.strain === 'brute');
+        expect(brute?.scheduled).toBe(true);
+        const p = room.state(id)!;
+        for (let i = 0; i < 20; i++) {
+          Object.assign(brute!, { x: p.x, y: p.y, z: p.z + 7 });
+          room.step();
+        }
+        game.flushInfected([id], () => {});
+        room.resetConnection(id);
+        const sent: InfectedStateMessage[] = [];
+        game.flushInfected([id], (_, m) => sent.push(m));
+        const role = sent[0]!.infected.find(r => r.id === brute!.id)!;
+        expect(role.action).toBe(boss ? 'call' : 'idle');
+        if (boss) {
+          expect(sent[0]!.zones).toContainEqual(expect.objectContaining({ kind: 'warning', end: role.until }));
+          while (room.tick < role.until - 1) room.step();
+          expect(room.state(id)!.health).toBe(100);
+          room.step();
+          expect(room.state(id)!.health).toBe(100 - zombieBite(wave));
+        }
+      } finally {
+        room.dispose();
+      }
+    }
+  });
+
   it.each([
     ['vault', 3, 'pin'], ['reeler', 6, 'pull'], ['hitch', 3, 'ride'], ['ram', 5, 'carry'],
   ] as const)('%s warns, catches and releases a solo survivor', (strain, gap, action) => {

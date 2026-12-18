@@ -3,7 +3,7 @@ import { LastThree } from './last-three';
 import { DROP_SITES, PLAZA_MEDIC, PHARMACY } from '@game/shared';
 import { ZombieCity } from './zombie-city';
 import { describe, expect, it } from 'vitest';
-import { ALL_SUPPLIES, SUPPLY_SITES, MessageType, TICK_HZ, type ZombieStateMessage } from '@game/shared';
+import { ALL_SUPPLIES, SUPPLY_SITES, MessageType, TICK_HZ, zombieRoundEvent, type ZombieStateMessage } from '@game/shared';
 import { Weapon, weaponBit, ZOMBIE_LOOK, ZOMBIE_SHOP } from '@game/shared';
 import { gunName, infectedGuide, shopPrompt, supplyGuide, supplyNews, zombieHud } from './zombie-ui';
 
@@ -172,6 +172,47 @@ describe('Zombie Survival overlay', () => {
     expect(zombieHud(rest, 0)?.title).toBe('Horde incoming');
     expect(zombieHud(rest, 0, true)?.title).toContain('Horde');
     expect(zombieHud({ ...rest, phase: 'wave', wave: 4, left: 300 }, 0)?.title).toContain('Horde');
+  });
+
+  it.each([
+    ['blood-moon', 'Blood Moon', '2× points', 'Blood Moon ended'],
+    ['stampede', 'Runner stampede', 'flanks', 'Stampede over'],
+    ['fog', 'Heavy fog', 'Stay close', 'Fog lifted'],
+    ['outbreak', 'Outbreak', 'specialists', 'Outbreak contained'],
+    ['boss', 'Siege Brute', 'red & orange rings', 'Siege Brute defeated'],
+    ['blackout', 'Total blackout', 'generators', 'Blackout ended'],
+  ])('warns before %s, explains it to late arrivals and ends it on clear', (event, name, hint, end) => {
+    const squad = { ...state().squad, runId: 1 };
+    const wave = Array.from({ length: 120 }, (_, i) => i + 1).find(w => zombieRoundEvent(w, squad.runId) === event)!;
+    expect(wave).toBeDefined();
+    const live = state({ joined: true, wave, phase: 'wave', left: 42, nextAt: 5 * TICK_HZ, squad });
+    for (const compact of [true, false]) {
+      const before = zombieHud({ ...live, phase: 'breather', wave: wave - 1 }, 0, compact)!;
+      expect(before.lines.join(' ')).toContain('Next · ' + name);
+      expect(before.lines.join(' ')).toContain(hint);
+      const active = zombieHud(live, 0, compact)!;
+      expect(active.title).toContain(`Wave ${wave}: 42 left`);
+      expect(active.lines[0]).toContain(name);
+      expect(active.lines[0]).toContain(hint);
+      const cleared = zombieHud({ ...live, phase: 'breather' }, 0, compact)!;
+      expect(cleared.lines).toContain(end);
+      expect(cleared.lines.join(' ')).not.toContain(hint);
+      for (const phase of ['over', 'idle'] as const) {
+        expect(zombieHud({ ...live, phase }, 0, compact)!.lines.join(' ')).not.toContain(name);
+      }
+    }
+  });
+
+  it('keeps the early event out of Last Crossing and the ferry countdown visible', () => {
+    const squad = { ...state().squad, runId: 1 };
+    const wave = zombieRoundEvent(2, squad.runId) ? 2 : 3;
+    const rest = state({ joined: true, squad, wave: wave - 1, phase: 'breather', nextAt: 5 * TICK_HZ });
+    expect(zombieHud(rest, 0, true)?.lines[0]).toContain('Next · ');
+    rest.crossing = { job: 'waiting', route: 'south', leader: 0, seat: 0, van: false, booth: false, delayed: false,
+      roadblock: 0, impact: 0, action: null, endsAt: 0, members: [] };
+    expect(zombieHud(rest, 0, true)?.lines).toEqual([]);
+    expect(zombieHud({ ...rest, phase: 'wave', wave }, 0, true)?.lines).toEqual([]);
+    expect(zombieHud({ ...rest, wave: 5 }, 0, true)?.title).toBe('Ferry departs in 5s');
   });
 
   it('gives the squad a warning before each Brute and labels the wave for late arrivals', () => {

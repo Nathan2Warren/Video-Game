@@ -14,6 +14,8 @@ import { cameraPosition, dot, exp, float, floor, fract, Fn, If, max, mix, normal
 export interface NightSkyUniforms {
   /** 0 by day, 1 at full dark. */
   night: { value: number };
+  /** Night weight per channel, including the current moon colour. */
+  nightLight: { value: THREE.Color };
   cloud: { value: number };
   /** 0 outside dusk and dawn, 1 at the peak of the afterglow. */
   dusk: { value: number };
@@ -42,6 +44,7 @@ const cellHash = (cell: any, salt: number) => fract(sin(dot(cell, vec3(12.9898 +
 
 export function addNightSky(sky: SkyMesh): NightSkyUniforms {
   const night = uniform(0);
+  const nightLight = uniform(new THREE.Color(0));
   const cloud = uniform(0);
   const dusk = uniform(0);
   const moonDir = uniform(new THREE.Vector3(0, 1, 0));
@@ -96,7 +99,7 @@ export function addNightSky(sky: SkyMesh): NightSkyUniforms {
   const moonAbove = smoothstep(-0.02, 0.06, moonDir.y);
   const moon = vec3(1.05, 1.06, 1.1).mul(disc).mul(maria).mul(1.6).add(vec3(0.45, 0.55, 0.8).mul(halo)).mul(moonAbove).mul(smoothstep(-0.01, 0.02, dir.y));
 
-  return dome.add(stars.mul(float(1).sub(disc))).add(moon).mul(night);
+  return dome.add(stars.mul(float(1).sub(disc))).add(moon).mul(nightLight);
   };
 
   // The physical sun disc runs to thousands: in view, it bloomed into a white veil over the whole frame (and its glare
@@ -117,11 +120,11 @@ export function addNightSky(sky: SkyMesh): NightSkyUniforms {
       const front = smoothstep(float(0), float(0.55), cloud.mul(1.8).sub(dir.z.mul(0.33)).sub(up.mul(0.7)));
       const bands = sin(dir.x.mul(11).add(dir.z.mul(6)).add(time.mul(0.025))).mul(0.045);
       const veil = front.mul(cloud).mul(float(1).sub(smoothstep(0.06, 0.72, up.add(bands)).mul(0.35)));
-      const grey = mix(vec3(0.105, 0.135, 0.18), vec3(0.006, 0.009, 0.016), night);
+      const grey = vec3(0.105, 0.135, 0.18).mul(float(1).sub(night)).add(vec3(0.006, 0.009, 0.016).mul(nightLight));
       color.assign(mix(color, grey, veil.mul(0.8)));
     });
     return vec4(color, 1);
   })();
   material.needsUpdate = true;
-  return { night, dusk, moonDir, sunDir, cloud } as unknown as NightSkyUniforms;
+  return { night, nightLight, dusk, moonDir, sunDir, cloud } as unknown as NightSkyUniforms;
 }

@@ -179,6 +179,42 @@ export function hordeWave(wave: number, runId: number): boolean {
   return event === wave;
 }
 
+const ROUND_EVENTS = ['stampede', 'blood-moon', 'fog', 'outbreak', 'blackout', 'boss'] as const;
+export type ZombieRoundEvent = (typeof ROUND_EVENTS)[number] | null;
+
+// Only the current run is needed by the HUD and sky. The server looks up each fight once.
+let cachedRun = 0;
+const rounds = new Map<number, ZombieRoundEvent>();
+
+/** Same rotation on a fresh join as on the server. Never consume a combat or horde RNG draw. */
+export function zombieRoundEvent(wave: number, runId: number, crossing = false): ZombieRoundEvent {
+  // Wave 255 saturates on the wire. Keep that and any later fights unmodified on both peers.
+  if (!runId || wave < 2 || wave >= 255 || (crossing && wave <= 5)) return null;
+  if (runId !== cachedRun) {
+    cachedRun = runId;
+    rounds.clear();
+    const rng = createRng(0x4d4f4f4e ^ runId);
+    // One early preview before ferry preparations. Save the Siege Brute for a seasoned squad.
+    const rotation = [...ROUND_EVENTS];
+    const index = rng.int(0, rotation.length - 1);
+    [rotation[0], rotation[index]] = [rotation[index]!, rotation[0]!];
+    for (let i = 1; i < rotation.length - 1; i++) {
+      const j = rng.int(i, rotation.length);
+      [rotation[i], rotation[j]] = [rotation[j]!, rotation[i]!];
+    }
+    const first = !hordeWave(3, runId) && rng.int(0, 2) ? 3 : 2;
+    rounds.set(first, rotation[0]!);
+    // Waves 4–8 belong to the crossing, grid failure and storm. Resume in isolation.
+    let count = 1;
+    for (let next = 9; next < 255; next += rng.int(2, 5)) {
+      while (next < 255 && (bruteWave(next) || hordeWave(next, runId))) next++;
+      if (next >= 255) break;
+      rounds.set(next, rotation[count++ % rotation.length]!);
+    }
+  }
+  return rounds.get(wave) ?? null;
+}
+
 export class ZombieWaves {
   constructor(private readonly largerHordes = false) {}
 
@@ -191,6 +227,7 @@ export class ZombieWaves {
   }
 
   phase: ZombiePhase = 'idle';
+  event: ZombieRoundEvent = null;
   wave = 0;
   runId = 0;
   /** Original scheduled arrivals and permanent resolutions for this fight only. */
@@ -244,7 +281,7 @@ export class ZombieWaves {
   }
 
   /** Reserve arrivals before movement. The host returns failed placements to toSpawn. */
-  beginTick(tick: number, alive: number, up: number, joined: number, surge = false): number {
+  beginTick(tick: number, alive: number, up: number, joined: number, surge = false, crossing = false): number {
     if (this.phase === 'idle') return 0;
     if (this.phase === 'over') {
       if (tick >= this.nextAt) this.reset();
@@ -259,6 +296,7 @@ export class ZombieWaves {
       if (tick < this.nextAt) return 0;
       if (this.phase === 'breather') this.wave++;
       this.phase = 'wave';
+      this.event = zombieRoundEvent(this.wave, this.runId, crossing);
       // Lock the roster here. A late arrival or a death cannot add or erase enemies mid-wave.
       this.quota = zombiesInWave(this.wave, up);
       this.resolved = 0;
@@ -299,6 +337,7 @@ export class ZombieWaves {
     }
     if (this.toSpawn || aliveOrRising) return 0;
     this.phase = 'breather';
+    this.event = null;
     this.nextAt = tick + ZOMBIE_BREATHER_TICKS;
     this.revision++;
     return this.wave;
@@ -315,6 +354,7 @@ export class ZombieWaves {
   /** Everyone who joined is down or gone: the game is over, and it goes on the board. */
   private finish(tick: number): void {
     this.phase = 'over';
+    this.event = null;
     this.nextAt = tick + ZOMBIE_OVER_TICKS;
     // A game that was abandoned before anything happened isn't a result.
     if (this.wave > 1 || this.kills > 0) {
@@ -328,6 +368,7 @@ export class ZombieWaves {
 
   private reset(): void {
     this.phase = 'idle';
+    this.event = null;
     this.result = null;
     this.wave = 0;
     this.quota = 0;
