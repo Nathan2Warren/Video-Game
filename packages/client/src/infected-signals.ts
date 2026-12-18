@@ -1,4 +1,3 @@
-import sludge from './mire-sludge.svg?inline';
 import * as THREE from 'three/webgpu';
 import {
   infectedInput, mireInput, MAX_INFECTED_ZONES, HORDE_CAP, ZOMBIE_STOMP_RADIUS, type InfectedRole, type InfectedStateMessage,
@@ -148,7 +147,6 @@ export class InfectedSignals {
 export class InfectedView {
   private readonly signals: InfectedSignals;
   private readonly reduced = matchMedia('(prefers-reduced-motion: reduce)');
-  private readonly splatter = document.createElement('div');
   private readonly alert = document.createElement('div');
   state: InfectedStateMessage | null = null;
   get warning(): boolean { return !this.alert.hidden; }
@@ -159,17 +157,11 @@ export class InfectedView {
     this.alert.className = 'infected-warning';
     this.alert.style.cssText = 'position:fixed;left:50%;top:64%;transform:translate(-50%,-50%);width:max-content;max-width:80vw;z-index:21;pointer-events:none;color:#fff5e4;background:rgba(45,9,12,.91);border-left:4px solid #ff8150;padding:7px 12px;text-align:center;font:700 14px system-ui,sans-serif';
     this.alert.hidden = true;
-    this.splatter.className = 'mire-sludge';
-    this.splatter.setAttribute('aria-hidden', 'true');
-    this.splatter.style.cssText = `position:fixed;inset:0;pointer-events:none;z-index:4;background:url("${sludge}") center/100% 100% no-repeat`;
-    this.splatter.hidden = true;
-    document.body.append(this.splatter, this.alert);
+    document.body.append(this.alert);
   }
 
   frame(tick: number, player: number, peds: readonly PedSnapshot[]): void {
     this.signals.frame(this.state, tick, peds, this.fit, this.locate, this.reduced.matches);
-    const hit = !!player && !!this.state && slimed(this.state, player, tick);
-    if (hit === this.splatter.hidden) this.splatter.hidden = !hit;
     const text = this.state ? threat(this.state, player, tick) : '';
     if (this.alert.textContent === text) return;
     this.alert.hidden = !text;
@@ -177,7 +169,6 @@ export class InfectedView {
   }
 
   dispose(): void {
-    this.splatter.remove();
     this.alert.remove();
     this.signals.dispose();
   }
