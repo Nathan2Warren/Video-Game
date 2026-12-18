@@ -1,9 +1,10 @@
 import { deliveryText } from './drop-flight';
 import { buildChoices, buildPrompt } from './fort-choices';
+import { gearChoice, gearPrompt, nearbyGear, type GearSelection } from './field-equipment';
 import { Vector3, type Camera } from 'three/webgpu';
 import {
   carAction, crossingBarricade, fortAction, fortTicks, helping, paneLevel, seatWindow, SHATTERED, streetCar,
-  type VehicleSnapshot, type Barricade, type FortAction,
+  gearAction, ZombieNotice, type GearAction, type GearKind, type VehicleSnapshot, type Barricade, type FortAction,
   Buttons, CARE_REACH, DROP_OPEN, DROP_SCRAP, dropSite, PASSIVE_INFECTION_THRESHOLD, PHARMACY, PLAZA_MEDIC, REVIVE_TICKS, TICK_HZ, TREAT_COST, TREAT_TICKS,
   atSupplyFloor, shopAt, supplyAt, type CareAction, type CareOrder, type InputCommand,
   type PlayerSnapshot, type SimPlayer, type ZombieStateMessage,
@@ -15,7 +16,7 @@ import { bearingArrow } from './zombie-ui';
 type Peer = Pick<PlayerSnapshot, 'id' | 'x' | 'y' | 'z'>;
 type Choice = { action: CareAction | 'site' | 'blocked'; target: number; generation: number; reason?: string };
 type Obstructed = (from: SimPlayer, to: Peer) => boolean;
-type Labels = { open: string; revive: string; drag: string; treat: string; inject: string; ping: string; next: string; build: Record<FortAction | 'close', string> };
+type Labels = { open: string; revive: string; drag: string; treat: string; inject: string; ping: string; next: string; build: Record<Exclude<FortAction, GearAction> | 'close', string> };
 const healthy: NonNullable<ZombieStateMessage['care']> = {
   holds: [], patients: [], infection: 0, terminalAt: 0, backup: false, used: false, protectedUntil: 0,
 };
@@ -45,6 +46,7 @@ body:has(.care-buttons:not([hidden])) .harbor-radio{top:auto!important;bottom:ca
 body:has(.care-hud:empty + .care-buttons:not([hidden])) .harbor-radio{bottom:auto;top:calc(env(safe-area-inset-top) + 94px)!important}
 .care-buttons button{border:1px solid #73dbc2;color:#eefffa;border-radius:10px;background:#102b28f5;min-height:46px;min-width:48px;padding:6px 13px;pointer-events:auto;touch-action:none;user-select:none;-webkit-touch-callout:none;white-space:pre-line;font:inherit;cursor:pointer}
 .care-buttons button+button{background:#1c262cfa;border-color:#9aafb9}
+.care-buttons.detonate button:first-child{background:#4c1b19;border-color:#ff957e;color:#ffebe2}
 .care-buttons progress{display:block;width:100%;height:6px;accent-color:#75f5cd;margin:4px 0 0}
 .care-buttons progress[hidden]{display:none}
 .care-tag{top:0;left:0;transform:translate(-50%,-100%);border:1px solid #ffac86;background:#38201df0;padding:3px 8px;border-radius:7px;white-space:nowrap}
@@ -87,6 +89,12 @@ export function careChoices(state: ZombieStateMessage, id: number, p: SimPlayer,
     (atSupplyFloor(p) && supplyAt(p.x, p.z, ~state.squad.searched | state.squad.upgraded) >= 0))) {
     choices.push({ action: 'site', target: 0, generation: 0 });
   }
+  if (state.fort?.gear?.length) {
+    const gear = nearbyGear(state, p);
+    // Leave Use untouched until the player deliberately cycles to the equipment.
+    if (!choices.length && gear.length) choices.push({ action: 'site', target: 0, generation: 0 });
+    choices.push(...gear);
+  }
   // Keep E actions first. The dedicated injection shortcut can select a dose directly.
   if (!c.used && !p.airborne) {
     const available = (target: number) => !c.holds.some(h => h.action === 'inject' && h.target === target && h.player !== id);
@@ -120,6 +128,26 @@ export class RescueUi {
   private pointer: number | null = null;
   private tap = false;
   private panels: readonly Barricade[] = [];
+  private armed: (GearSelection & { pressNotice?: number }) | undefined;
+  private fittingPanel: number | undefined;
+
+  armGear(choice: GearSelection): void {
+    this.release();
+    this.armed = { ...choice };
+    this.fittingPanel = undefined;
+    this.run = choice.runId;
+    this.index = 0;
+    this.released = false; // A key already down when closing the shop cannot confirm.
+  }
+
+  get placement(): GearKind | undefined {
+    const q = this.armed;
+    return q && q.action !== 'detonate' && q.kind !== 'electric' ? q.kind : undefined;
+  }
+
+  get electricTarget(): number | undefined {
+    return this.armed?.action === 'electric' ? this.fittingPanel : undefined;
+  }
 
   get preview(): FortAction | undefined {
     const a = this.choices[this.index]?.action;
@@ -179,6 +207,12 @@ export class RescueUi {
   };
 
   private next = (): void => {
+    if (this.armed) {
+      this.release();
+      this.armed = undefined;
+      this.released = false;
+      return;
+    }
     if (this.choices.length && !this.order) this.index = (this.index + 1) % this.choices.length;
   };
 
@@ -190,6 +224,7 @@ export class RescueUi {
   };
 
   reset(): void {
+    this.armed = undefined;
     this.order = null;
     this.pointer = null;
     this.tap = false;
@@ -222,21 +257,32 @@ export class RescueUi {
 
   sample(s: ZombieStateMessage | null, id: number, p: SimPlayer | undefined | null, tick: number,
     input: InputCommand, key: boolean, busy: boolean, injectHeld = false): boolean {
-    if (this.released && !s?.drop && !s?.care && !s?.fort && !this.choices.length && !this.order && !this.panels.length &&
+    if (!this.armed && this.released && !s?.drop && !s?.care && !s?.fort && !this.choices.length && !this.order && !this.panels.length &&
         (!p || p.x < 8 || p.x > 25 || p.z < -264 || p.z > -166)) return false;
     if (s && s.squad.runId !== this.run) {
       this.reset();
       this.run = s.squad.runId;
     }
     const mine = s?.care?.holds.find(h => h.player === id);
+    const selected = this.armed;
+    let placement: Choice | undefined;
+    if (selected && s && p && !busy && !s.care?.patients.some(a => a.id === id)) {
+      // Completion may arrive after the player has already let go. Never leave a paid kit armed.
+      const done = selected.pressNotice !== undefined && selected.pressNotice !== s.noticeSeq &&
+        (s.notice === ZombieNotice.Deployed || s.notice === ZombieNotice.Detonated);
+      if (!done) placement = gearChoice(selected, s, p, this.panels);
+    }
+    if (selected && !placement) this.armed = undefined;
     // Interpolated positions can briefly trail the predicted helper. Once
     // accepted, keep the exact hold until the server releases it or input ends.
     const active = this.order && mine && mine.action === this.order.care && mine.target === this.order.target;
     const choices: Choice[] = !s || !p || busy ? [] : active && this.order
       ? [{ action: mine.action, target: mine.target, generation: this.order.generation }]
-      : careChoices(s, id, p, this.peers, this.panels, this.obstructed);
-    if (choices.length !== this.choices.length || choices.some((q, i) => q.target !== this.choices[i]?.target ||
-      q.action !== this.choices[i]?.action || q.generation !== this.choices[i]?.generation)) this.index = 0;
+      : placement ? [placement] : careChoices(s, id, p, this.peers, this.panels, this.obstructed);
+    const previous = this.choices[this.index];
+    // Walking past equipment must not reset an explicitly selected action.
+    this.index = !previous || this.index === 0 ? 0 : Math.max(0, choices.findIndex(q => q.target === previous.target &&
+      q.action === previous.action && q.generation === previous.generation));
     this.choices = choices;
     if (injectHeld && !this.order && this.released && choices[this.index]?.action !== 'inject') {
       const dose = choices.findIndex(choice => choice.action === 'inject');
@@ -244,6 +290,7 @@ export class RescueUi {
     }
     const q = choices[this.index];
     const injecting = q?.action === 'inject';
+    this.fittingPanel = placement?.action === 'electric' && placement.target === q?.target ? placement.target : undefined;
     const instant = q?.action === 'toggle' || q?.action === 'ping';
     const held = (injecting ? injectHeld : key) || this.pointer !== null || (instant && (this.tap || !!(input.buttons & Buttons.Use)));
     this.tap = false;
@@ -254,9 +301,12 @@ export class RescueUi {
     // Keep consuming the original press even if a moving vehicle or a lost patient removes every choice.
     if (!this.released) input.buttons &= ~Buttons.Use;
     if (!s || !q) return !this.released;
-    this.cycle.hidden = choices.length < 2 || held;
+    this.cycle.hidden = (!this.armed && choices.length < 2) || held;
     this.action.hidden = q.action === 'site';
-    const next = (q.action === 'site' && s.fort?.offer ? 'Enter car · ' : '') + this.labels.next + keyTag('F7', this.touch);
+    this.buttons.classList.toggle('detonate', q.action === 'detonate');
+    const following = choices[(this.index + 1) % choices.length]!;
+    const next = (this.armed ? 'Cancel' : gearAction(following.action) ? gearPrompt(following.action, following.target, s).verb :
+      (q.action === 'site' && s.fort?.offer ? 'Enter car · ' : '') + this.labels.next) + keyTag('F7', this.touch);
     if (this.cycle.textContent !== next) this.cycle.textContent = next;
     if (q.action === 'site') return !this.released;
     if (injecting && !held && this.released) {
@@ -268,7 +318,7 @@ export class RescueUi {
     input.buttons &= ~Buttons.Use;
     if (q.action === 'blocked') {
       if (held) this.released = false;
-      const text = this.name(q.target) + ' · ' + q.reason + (held ? '\nRelease to retry' : '');
+      const text = (q.target ? this.name(q.target) + ' · ' : '') + q.reason + (held ? '\nRelease to retry' : '');
       if (this.label.data !== text) this.label.data = text;
       this.meter.hidden = true;
       return true;
@@ -277,6 +327,7 @@ export class RescueUi {
       this.released = false;
       this.confirmed = false;
       this.notice = s.noticeSeq;
+      if (this.armed) this.armed.pressNotice = s.noticeSeq;
       this.order = { care: q.action, target: q.target, generation: q.generation, renew: false,
         runId: s.squad.runId, purchases: s.squad.purchases };
       this.send(this.order);
@@ -290,10 +341,11 @@ export class RescueUi {
         this.renewed = tick;
       }
     }
-    const build = fortAction(q.action) ? buildPrompt({ ...q, action: q.action }, s, this.panels) : null;
-    const verb = injecting ? this.labels.inject + ' · ' + (q.target === id ? 'Self' : this.name(q.target)) : build ? this.labels.build[build.verb] : q.action === 'ping' ? this.labels.ping : q.action === 'revive' ? this.labels.revive :
+    const gear = gearAction(q.action) ? gearPrompt(q.action, q.target, s) : null;
+    const build = !gear && fortAction(q.action) ? buildPrompt({ ...q, action: q.action }, s, this.panels) : null;
+    const verb = injecting ? this.labels.inject + ' · ' + (q.target === id ? 'Self' : this.name(q.target)) : gear ? gear.verb : build && !gearAction(build.verb) ? this.labels.build[build.verb] : q.action === 'ping' ? this.labels.ping : q.action === 'revive' ? this.labels.revive :
       q.action === 'drag' ? this.labels.drag : q.action === 'open' ? this.labels.open : this.labels.treat;
-    const cost = build ? (build.detail ? '\n' + build.detail : '') : q.action === 'emergency' ? ' · ' + TREAT_COST + ' scrap · ' + s.scrap + ' available' :
+    const cost = gear ? '\n' + gear.detail : build ? (build.detail ? '\n' + build.detail : '') : q.action === 'emergency' ? ' · ' + TREAT_COST + ' scrap · ' + s.scrap + ' available' :
       q.action === 'open' ? ' · Free · +' + DROP_SCRAP + ' scrap (' + s.scrap + ' held)' :
       !q.target && q.action !== 'ping' ? ' · Free' : '';
     const duration = q.action === 'open' ? DROP_OPEN : fortAction(q.action) ? fortTicks(q.action) : q.action === 'revive' ? REVIVE_TICKS : TREAT_TICKS;

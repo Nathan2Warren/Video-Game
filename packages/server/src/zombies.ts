@@ -2,6 +2,7 @@ import { InfectedPiles, trackClimb } from './infected-piles';
 import { PowerUps } from './powerups';
 import { CityEvents } from './city-events';
 import { SupplyDrops } from './supply-drops';
+import { FieldEquipment } from './field-equipment';
 import { Fortifications } from './fortifications';
 import { SurvivorCare } from './survivor-care';
 import { POPULATION, populationLimit } from './city-population';
@@ -115,7 +116,7 @@ export interface ZombieHost {
   resetWorld?(): void;
   /** Damage to a player (credited to nobody); the room's combat applies it. */
   hurt(id: number, amount: number, tick: number): void;
-  boomerBlast?(x: number, y: number, z: number): void;
+  blast?(x: number, y: number, z: number): void;
   death?(id: number, tick: number, attacker: number, cause: DeathCauseId): void;
   revive?(id: number, tick: number): void;
   burning?(id: number): boolean;
@@ -213,6 +214,8 @@ export interface Zombie {
   /** The player whose gunfire it heard (horde sense), and the tick it stops caring; 0 for none. */
   lure: number;
   lureUntil: number;
+  snaredUntil?: number;
+  decoy?: number;
   /** The body it wears (zombieLook): the bitten person's own, so every client draws the same one. */
   body: number;
 }
@@ -395,7 +398,9 @@ export class Zombies {
       this.pursuit = new ZombiePursuit(sim.physics);
     }
     const occupants = () => [...this.gather(), ...Array.from(this.zombies.values()).filter(z => z.health > 0)];
-    this.fort = new Fortifications(sim, this.barricades, this.waves, this.squad, host, occupants);
+    const gear = new FieldEquipment(sim, this.barricades, this.waves, host, occupants, this.living,
+      (z, amount, tick, owner) => this.damage(z, amount, tick, owner));
+    this.fort = new Fortifications(sim, this.barricades, this.waves, this.squad, host, occupants, gear);
     this.events = new CityEvents(sim, this.barricades, this.waves, (site, tick) => host.unsafeLanding?.(site, tick) ?? false,
       (kind, id, site, tick) => this.awardEvent(kind, id, site, tick));
     this.drops = new SupplyDrops(sim, this.barricades, this.waves, occupants, (site, tick) => host.unsafeLanding?.(site, tick) ?? false);
@@ -618,7 +623,7 @@ export class Zombies {
     // Every defeat pays once, including a kill assisted by the outbreak officers.
     this.squad.defeat(z.body === ZOMBIE_BRUTE_BODY ? 40 : this.special.bonus(z.id));
     if (!nuked && z.strain === 'boomer' && this.waves.phase === 'wave') {
-      this.host.boomerBlast?.(z.x, z.y + 0.9, z.z);
+      this.host.blast?.(z.x, z.y + 0.9, z.z);
       let nearby = false;
       for (const [id, p] of this.sim.players) {
         if (!this.joined.has(id) || isDead(p)) continue;
@@ -706,6 +711,7 @@ export class Zombies {
     // tick still belongs to the cleared wave for medicine and rescue completions.
     if (phase === 'wave' || phase === 'breather') {
       this.fort.checkMounts();
+      this.fort.gear.checkSupport();
       this.fort.cars.update(tick, this.joined);
       this.care.settle(tick, phase === 'wave');
       if (phase === 'breather') this.care.advance(tick);
@@ -774,6 +780,7 @@ export class Zombies {
     this.settleRolls(tick);
     if (this.waves.phase === 'wave') this.riseFallen(tick);
     this.callAllies(up);
+    if (this.waves.phase === 'wave') this.fort.gear.step(tick);
     // Only the infected hunt. With none on the street, nobody needs gathering.
     const prey = this.zombies.size ? this.gather() : this.prey;
     if (this.waves.phase === 'wave') this.piles.step(tick, this.living, prey, this.sim.physics, this.barricades);
@@ -826,16 +833,18 @@ export class Zombies {
       this.actAlly(a, up, tick);
       a.y = this.sim.physics.roadAt(a.x, a.z);
     }
+    // A remote charge can finish the wave on the last tick of its hold. Resolve
+    // that damage before publishing hit targets and counting remaining enemies.
+    if (this.waves.phase === 'wave') {
+      this.care.settle(tick, phase !== 'wave');
+      if (phase !== 'breather') this.care.advance(tick);
+    }
     this.refreshLiving();
     if (this.living.length > 1) this.separateCrowd();
     this.hittable.length = 0;
     for (const z of this.living) this.hittable.push(z);
     for (const a of this.allies.values()) if (a.health > 0) this.hittable.push(a);
     if (this.crossing?.escort.onFoot) this.hittable.push(this.crossing.escort.actor);
-    if (this.waves.phase === 'wave') {
-      this.care.settle(tick, phase !== 'wave');
-      if (phase !== 'breather') this.care.advance(tick);
-    }
     // A hit on the last tick still interrupts the attempt.
     if (this.joined.size) {
       this.advanceUpgrade(tick);
@@ -974,7 +983,7 @@ export class Zombies {
   }
 
   /** Map entries moved to the return queue reserve the same slot against both ceilings. */
-  private get population(): number {
+  get population(): number {
     return this.living.length + this.returns.queue.length;
   }
 
@@ -1567,11 +1576,13 @@ export class Zombies {
         (!target || !this.special.marked(target.id))) {
       const ordinary = z.strain === 'ordinary';
       const beacon = this.drops.beacon(tick, z);
-      const pad = beacon && (ordinary || this.special.idle(z.id)) ? beacon : ordinary ? this.fort.lure(z) : undefined;
+      const pad = beacon && (ordinary || this.special.idle(z.id)) ? beacon :
+        ordinary ? this.fort.gear.lure(z, tick) ?? this.fort.lure(z) : undefined;
       if (pad) {
         const d = Math.hypot(pad.x - z.x, pad.z - z.z);
         if (d < 1 || this.barricades.attack(z, pad.x, pad.z, tick, this.waves.wave, brute)) return;
-        const pace = (z.crawling ? ZOMBIE_CRAWL_SPEED : zombieWalkSpeed(this.waves.wave)) * paceScale * TICK_DT;
+        const pace = (z.crawling ? ZOMBIE_CRAWL_SPEED : zombieWalkSpeed(this.waves.wave)) * paceScale * TICK_DT *
+          ((z.snaredUntil ?? 0) > tick ? 0.45 : 1);
         z.yaw = Math.atan2(z.x - pad.x, z.z - pad.z);
         if (this.tryStep(z, z.x + pace * (pad.x - z.x) / d, z.z + pace * (pad.z - z.z) / d) || !beacon) return;
         // A wall on the direct approach uses the same route table as the officers.
@@ -1594,7 +1605,8 @@ export class Zombies {
     if (tick < (z.returnUntil ?? 0)) return;
     if (target.vehicle && target.kind === 'player' && best < 5 && !z.biteAt && this.fort.cars.approach(z, target.id, tick)) return;
     if (z.strain !== 'ordinary' && this.special.act(z, target, best, tick, this.waves.wave, closing)) return;
-    const speed = z.crawling ? ZOMBIE_CRAWL_SPEED : (z.runner ? zombieRunSpeed(this.waves.wave) : zombieWalkSpeed(this.waves.wave)) * this.special.speed(z, target.id);
+    const pace = z.crawling ? ZOMBIE_CRAWL_SPEED : (z.runner ? zombieRunSpeed(this.waves.wave) : zombieWalkSpeed(this.waves.wave)) * this.special.speed(z, target.id);
+    const speed = (z.snaredUntil ?? 0) > tick ? pace * 0.45 : pace;
     const aim = this.pursuit!.aim(z, target, tick);
     const { x: tx, z: tz } = aim;
     if (this.barricades.attack(z, tx, tz, tick, this.waves.wave, brute)) return;

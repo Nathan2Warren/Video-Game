@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { InstancedMesh } from 'three/webgpu';
-import { carCabin, SOCKETS, TICK_HZ, type Barricade, type ZombieStateMessage } from '@game/shared';
+import { Matrix4, Vector3, Vector4, type InstancedMesh } from 'three/webgpu';
+import {
+  BARRICADE_HEIGHT, carCabin, GEAR_KINDS, GEAR_LIMIT, GEAR_USES, gearSite, SOCKETS, TICK_HZ,
+  type Barricade, type FieldGear, type GearKind, type ZombieStateMessage,
+} from '@game/shared';
 import { buildChoices, buildPrompt } from './fort-choices';
 import { firstScrape, FortSound } from './fort-sound';
 import { careChoices } from './rescue-ui';
@@ -11,6 +14,131 @@ const piece: Barricade = { ...SOCKETS[4]!, y: 0, socket: 5, id: 11, hp: 90 };
 const hit: Barricade = { ...piece, hp: 75, hit: true };
 const s = () => ({ phase: 'wave', joined: true, wave: 4, scrap: 120, squad: { runId: 1 },
   fort: { cars: [], missing: 0, power: [0, 0, 0] } } as unknown as ZombieStateMessage);
+
+describe('Installed field gear', () => {
+  const item = (kind: GearKind, id = 1): FieldGear => ({
+    kind, id, x: 5, y: 0, z: 5, yaw: 0, owner: 1, panel: kind === 'electric' ? 1 : 0,
+    remaining: GEAR_USES[kind], packed: false,
+  });
+  it('only signals an unpacked decoy while the listener is in range', () => {
+    const sound = new FortSound();
+    const speaker = item('speaker');
+    const l = { ...at(0), x: 6, z: 5 };
+    sound.update(undefined, 0, 1, l, [speaker]);
+    expect(sound.caption).toContain('Decoy');
+    sound.update(undefined, 0, 2, l, [{ ...speaker, packed: true }]);
+    expect(sound.caption).toBe('');
+    sound.update(undefined, 0, 3, { ...l, x: 35 }, [speaker]);
+    expect(sound.caption).toBe('');
+    sound.reset();
+  });
+  const position = (mesh: InstancedMesh, i: number) => {
+    const pose = new Matrix4();
+    mesh.getMatrixAt(i, pose);
+    return new Vector3().setFromMatrixPosition(pose);
+  };
+  const setup = (...gear: FieldGear[]) => {
+    const state = s();
+    state.fort!.gear = gear;
+    const view = new ZombieForts((car, m) => m.makeTranslation(car.x, car.y, car.z), c => carCabin(c));
+    view.begin(state);
+    const panels: Barricade[] = [];
+    const at = { x: 0, z: 0 };
+    const banks = new Vector4(1, 1, 1, 1);
+    const draw = (site?: ReturnType<typeof gearSite>) => view.draw(state, panels, [], undefined, at, 1, banks, site);
+    const lamps = () => view.group.getObjectByName('Refuge lamps') as InstancedMesh;
+    return { view, draw, panels, gear, at, banks, lamps };
+  };
+
+  it('caches poses and gauge levels but removes packed or distant units immediately', () => {
+    const { view, draw, gear, at, lamps } = setup(item('turret'));
+    draw();
+    const batch = lamps();
+    const original = batch.instanceMatrix.version;
+    const n = batch.count;
+    gear[0] = { ...gear[0]!, remaining: GEAR_USES.turret - 1 };
+    draw();
+    expect(batch.instanceMatrix.version).toBe(original);
+    gear[0].remaining = 1;
+    draw();
+    expect(batch.count).toBeLessThan(n);
+    gear[0].packed = true;
+    draw();
+    expect(view.group.visible).toBe(false);
+    gear[0] = { ...item('turret', 2), x: 80 };
+    draw();
+    expect(view.group.visible).toBe(false);
+    at.x = 80;
+    draw();
+    expect(position(batch, 0).x).toBeCloseTo(80);
+    view.dispose();
+  });
+
+  it('attaches the arc above its matching live portable panel only', () => {
+    const { view, draw, panels, lamps } = setup(item('electric'));
+    const panel = { id: 1, x: 3, y: 2, z: 5, yaw: Math.PI / 2, hp: 100 };
+    for (const invalid of [{ ...panel, id: 2 }, { ...panel, socket: 1 }, { ...panel, hp: 0 }]) {
+      panels[0] = invalid;
+      draw();
+      expect(view.group.visible).toBe(false);
+    }
+    panels[0] = panel;
+    draw();
+    const batch = lamps();
+    expect(batch.count).toBeGreaterThan(2);
+    for (let i = 0; i < batch.count; i++) {
+      const p = position(batch, i);
+      expect(p.y).toBeGreaterThan(panel.y + BARRICADE_HEIGHT);
+      expect(p.x).toBeCloseTo(panel.x);
+    }
+    panels.length = 0;
+    draw();
+    expect(view.group.visible).toBe(false);
+    view.dispose();
+  });
+
+  it('lights only unpowered districts, projecting forward with no extra lights, even with a full squad kit', () => {
+    const { view, draw, banks, gear, panels } = setup(...GEAR_KINDS.map((k, i) => item(k, i + 1)),
+      { ...item('spotlight', 9), x: -3, yaw: Math.PI / 2 }, item('spotlight', 10), item('wire', 11), item('wire', 12));
+    expect(gear).toHaveLength(GEAR_LIMIT);
+    panels.push({ id: 1, x: 3, y: 0, z: 2, yaw: 0, hp: 120 });
+    draw();
+    expect(view.group.children).toHaveLength(2);
+    banks.z = 0;
+    draw();
+    const pool = view.group.children[2] as InstancedMesh;
+    expect(pool.count).toBe(2);
+    const p = position(pool, 0);
+    expect(p.x).toBeLessThan(-3);
+    expect(p.z).toBeCloseTo(5);
+    banks.w = 0;
+    draw();
+    expect(pool.count).toBe(6);
+    expect(position(pool, 0).z).toBeLessThan(5);
+    expect(view.group.children).toHaveLength(3);
+    expect(view.group.children.every(c => c.type === 'Mesh')).toBe(true);
+    banks.set(1, 1, 1, 1);
+    draw();
+    expect(pool.visible).toBe(false);
+    view.dispose();
+  });
+
+  it('previews a moving footprint without installing a model or lighting the ground', () => {
+    const { view, draw, banks, lamps } = setup();
+    banks.set(0, 0, 0, 0);
+    const site = gearSite('spotlight', item('spotlight'), 0);
+    draw(site);
+    expect(view.group.children).toHaveLength(1);
+    const batch = lamps();
+    const before = position(batch, 0);
+    site.x += 2;
+    draw(site);
+    expect(position(batch, 0).x - before.x).toBeCloseTo(2);
+    draw();
+    expect(view.group.visible).toBe(false);
+    view.dispose();
+  });
+});
 
 describe('Harbor fittings', () => {
   it('keeps revive and drag first when a patient and a door share a number', () => {

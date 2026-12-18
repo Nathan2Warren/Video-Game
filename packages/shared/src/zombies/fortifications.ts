@@ -10,15 +10,53 @@ export const CAR_REACH = 2;
 export const GEN_RADIUS = 25;
 export const GUARD_HIT = 15;
 export const BODY_HIT = VEHICLE_HEALTH * 0.05;
+export const GEAR_KINDS = ['electric', 'turret', 'wire', 'ammoBox', 'proximity', 'remote', 'speaker', 'spotlight'] as const;
+export type GearKind = typeof GEAR_KINDS[number];
+export const GEAR_LIMIT = 12;
+export const GEAR_REACH = 1.8;
+export const gearHalfSpan = (kind: GearKind) => kind === 'wire' ? 1.2 : 0.45;
+export const gearHalfDepth = (kind: GearKind) => kind === 'wire' ? 0.25 : 0.45;
+export function gearSite(kind: GearKind, p: { x: number; y: number; z: number }, yaw: number) {
+  return { kind, x: Math.fround(p.x - Math.sin(yaw) * GEAR_REACH), y: p.y,
+    z: Math.fround(p.z - Math.cos(yaw) * GEAR_REACH), yaw: Math.fround(yaw) };
+}
+export const PACKABLE: readonly GearKind[] = ['turret', 'wire', 'ammoBox', 'speaker', 'spotlight'];
+export const GEAR_CAP: Record<GearKind, number> = {
+  electric: 4, turret: 2, wire: 4, ammoBox: 3, proximity: 4, remote: 3, speaker: 2, spotlight: 3,
+};
+/** Shocks, shots, snags, refills or seconds of sound. Single-use traps and lamps have no counter. */
+export const GEAR_USES: Record<GearKind, number> = {
+  electric: 8, turret: 60, wire: 30, ammoBox: 3, proximity: 0, remote: 0, speaker: 45, spotlight: 0,
+};
+export interface FieldGear {
+  /** A fresh id for each pack or deployment invalidates every outstanding quote for the old item. */
+  id: number;
+  kind: GearKind;
+  owner: number;
+  panel: number;
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+  remaining: number;
+  packed: boolean;
+}
 export const FORT_COST = {
   guards: 60, refit: 30, plate: 100, board: 30, door: 50, generator: 120, refuel: 40,
   toggle: 0, dismantle: 0, repair: 15,
+  electric: 45, turret: 120, wire: 35, ammoBox: 60, proximity: 35, remote: 50, speaker: 40, spotlight: 25,
+  pack: 0, deploy: 0, resupply: 0, detonate: 0,
 } as const;
 export type FortAction = keyof typeof FORT_COST;
 export const FORT_ACTIONS = Object.keys(FORT_COST) as FortAction[];
 export const fortAction = (action: string): action is FortAction => Object.hasOwn(FORT_COST, action);
+export const gearKind = (action: string): action is GearKind => Object.hasOwn(GEAR_CAP, action);
+export type GearAction = GearKind | 'pack' | 'deploy' | 'resupply' | 'detonate';
+export const gearAction = (action: string): action is GearAction => gearKind(action) || action === 'pack' || action === 'deploy' ||
+  action === 'resupply' || action === 'detonate';
 export const carAction = (action: string) => action === 'guards' || action === 'plate' || action === 'refit';
 export function fortTicks(action: FortAction): number {
+  if (action === 'resupply' || action === 'detonate') return TICK_HZ;
   return action === 'toggle' ? 0 : (carAction(action) || action === 'generator' || action === 'refuel' ? 3 : 2) * TICK_HZ;
 }
 
@@ -69,6 +107,7 @@ export interface CarFort {
 }
 export interface FortState {
   cars: CarFort[];
+  gear?: FieldGear[];
   /** Per shop, zero means missing. An expired generator retains its last paid wave. */
   power: number[];
   missing: number;

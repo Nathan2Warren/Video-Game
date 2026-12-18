@@ -1,4 +1,4 @@
-import { insideShop, SOCKETS, TICK_HZ, type Barricade, type Socket } from '@game/shared';
+import { insideShop, SOCKETS, TICK_HZ, type Barricade, type FieldGear, type Socket } from '@game/shared';
 import { Chain, type Bus } from './audio/chain';
 import { placement, PROFILES, type Listener } from './audio/spatial';
 import { bearingArrow } from './zombie-ui';
@@ -18,9 +18,10 @@ function stop(v: Voice) {
   v.chain.dispose();
 }
 
-/** One nearby motor and one short timber scrape at most, routed through the FX mix. */
+/** One nearby motor, one decoy call and one short timber scrape at most, routed through the FX mix. */
 export class FortSound {
   private motor: Voice | undefined;
+  private speaker: Voice | undefined;
   private scrape: Voice | undefined;
   private bus: Bus | undefined;
   private window = 0;
@@ -58,8 +59,38 @@ export class FortSound {
     }
   }
 
-  update(bus: Bus | undefined, mask: number, tick: number, l: Listener): void {
+  update(bus: Bus | undefined, mask: number, tick: number, l: Listener, gear?: readonly FieldGear[]): void {
     this.connect(bus);
+    let speaker: FieldGear | undefined;
+    let range = 24;
+    if (gear) for (const g of gear) {
+      if (g.kind !== 'speaker' || g.packed) continue;
+      const d = Math.hypot(l.x - g.x, l.z - g.z, l.y - g.y);
+      if (d < range) { range = d; speaker = g; }
+    }
+    if (speaker && bus) {
+      // A short two-note call every three seconds, with silent space for squad voice.
+      if (!this.speaker) {
+        const source = bus.ctx.createBufferSource();
+        const buffer = bus.ctx.createBuffer(1, 36000, 12000);
+        const data = buffer.getChannelData(0);
+        for (let i = 0; i < 2160; i++) {
+          const t = i / 12000, gain = Math.sin(Math.PI * i / 2160) ** 2;
+          data[i] = gain * Math.sin(t * Math.PI * 880);
+          data[i + 3000] = gain * Math.sin(t * Math.PI * 1320);
+        }
+        const chain = new Chain(bus, 0.1);
+        source.buffer = buffer;
+        source.loop = true;
+        source.connect(chain.input);
+        source.start();
+        this.speaker = { source, chain };
+      }
+      this.speaker.chain.place(placement(l, speaker, PROFILES.voice), 0.07, 0.05);
+    } else if (this.speaker) {
+      stop(this.speaker);
+      this.speaker = undefined;
+    }
     let nearest: Socket | undefined;
     let distance = 25;
     for (let i = 0; mask >> i; i++) {
@@ -68,7 +99,8 @@ export class FortSound {
       const d = Math.hypot(l.x - pad.x, l.z - pad.z, l.y);
       if (d < distance) { distance = d; nearest = pad; }
     }
-    this.caption = tick < this.start + 2 * TICK_HZ ? this.text : nearest ?
+    this.caption = tick < this.start + 2 * TICK_HZ ? this.text : speaker ?
+      bearingArrow(speaker.x - l.x, speaker.z - l.z, l.yaw) + ' Decoy calling' : nearest ?
       bearingArrow(nearest.x - l.x, nearest.z - l.z, l.yaw) + ' Generator humming' : '';
     if (!nearest || !bus) {
       if (this.motor) stop(this.motor);
@@ -119,7 +151,8 @@ export class FortSound {
   private silence(): void {
     if (this.motor) stop(this.motor);
     if (this.scrape) stop(this.scrape);
-    this.motor = this.scrape = undefined;
+    if (this.speaker) stop(this.speaker);
+    this.motor = this.scrape = this.speaker = undefined;
   }
 
   reset(): void {
