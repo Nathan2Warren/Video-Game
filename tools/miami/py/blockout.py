@@ -409,6 +409,18 @@ def passages(items):
     return cuts
 
 
+def knight_opening(cuts):
+    """#1280. Keep the station bay open to the street. Its west portal
+    clips the triangular garage next door. No beam or station geometry."""
+    rail = frame.load_placed(BUILDINGS.with_name("rail.json"))
+    way = next(r for r in rail["items"] if r["osm"] == "w38962072")
+    west, north, east, south = LineString(way["points"]).bounds
+    # Room for the platform south of the alignment and its approach.
+    opening = shapely.box(west - 4, north - 7.5, east + 4, south + 14)
+    for building in ("dt-w300232868", "dt-w300232869"):
+        cuts[building] = opening
+
+
 def paramoon_terraces(out, named):
     """#1456. Split three overlapping roof returns at the upper terraces.
 
@@ -452,7 +464,8 @@ def paramoon_terraces(out, named):
 def passage_prisms(out, cut, building):
     _, top, rings = out[0]
     # Keep the full height of existing podium storefronts (tower records).
-    storey = {"bk-w813418718": 6.8, "dt-w583609776": 8, "dt-r6719022": 6.8}
+    storey = {"bk-w813418718": 6.8, "dt-w583609776": 8, "dt-r6719022": 6.8,
+              "dt-w300232868": 20.4, "dt-w300232869": 20.4}
     soffit = min(storey.get(building, 5.5), round(top - 0.4, 1))
     supports = Polygon(rings[0], rings[1:]).difference(cut)
     if soffit < 3.5 or supports.is_empty:
@@ -619,6 +632,7 @@ def main(check: bool = False) -> int:
     # The MI12 index carries per-part fractions. No county widths enter the strips.
     road_widths = json.loads(STREETS.with_name("road-graph.json").read_text())["widths"]
     cuts = passages(items)
+    knight_opening(cuts)
     bs = Stream()
     ids = []
     prisms = 0

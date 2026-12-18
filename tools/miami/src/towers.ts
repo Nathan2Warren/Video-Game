@@ -23,6 +23,7 @@ import { decodeBlockout, prismRings, type MiamiBlockout } from '../../../package
 import { MIAMI_BLOCKOUT_DATA } from '../../../packages/shared/src/world/miami/blockout-data.ts';
 import { tileOf } from '../../../packages/shared/src/world/miami/grid.ts';
 import { groundOriginTile } from '../../../packages/shared/src/world/miami/ground-pack.ts';
+import { PRISM_TOWER, prismShaft } from './prism-tower.ts';
 import { isTowerKitHero, MIAMI_HERO_IDS, WALDORF_ID } from '../../../packages/shared/src/world/miami/heroes.ts';
 import { segDistance } from '../../../packages/shared/src/world/miami/street-lights.ts';
 import {
@@ -457,6 +458,14 @@ export function towerEntries(inp: TowerInputs = loadTowerInputs()): TowerEntry[]
     adjoins.set(b, best);
   }
 
+  // The station garage shares its long party wall with the first
+  // garage, not the tower. Proximity alone cannot assign it to the site.
+  for (const garage of rowOf.get(PRISM_TOWER)?.buildingIds ?? []) {
+    if (garage === PRISM_TOWER) continue;
+    const g = index.get(garage), tower = index.get(PRISM_TOWER);
+    if (g !== undefined && tower !== undefined) adjoins.set(g, tower);
+  }
+
   const out: TowerEntry[] = [];
   /** Every shop bay that may carry a sign, in the entries' order (named after every entry is known). */
   const bays: { entry: TowerEntry; tier: number; edge: number; u: number; x: number; z: number; text?: string; blank: boolean }[] = [];
@@ -610,6 +619,14 @@ export function towerEntries(inp: TowerInputs = loadTowerInputs()): TowerEntry[]
         // A lobby base is glass all round; so is a low hotel, office or residential base.
         if (lobbyBasis === 'lobby' || (tierKind !== 'parking' && tierKind !== 'retail')) roles.forEach((r, i) => (roles[i] = r === 'S' && f[i]!.len >= 3 ? 'G' : r));
       }
+      if (hostId === PRISM_TOWER && y0 > 0) {
+        // The diagonal wall separates the two wings. The arc backs onto
+        // the tower. Both are hidden above the station opening.
+        f.forEach((edge, i) => {
+          const x = edge.ax + edge.dx * edge.len / 2, z = edge.az + edge.dz * edge.len / 2;
+          if (built(x + edge.nx * 0.5, z + edge.nz * 0.5, b)) roles[i] = 'B';
+        });
+      }
       let uppers: string[] | null = null;
       for (const fs of spec.faces ?? []) {
         if ((fs.part ?? 'base') !== (p.part?.id ?? 'base') && (fs.part ?? 'base') !== (on?.part?.id ?? '\0')) continue;
@@ -687,7 +704,7 @@ export function towerEntries(inp: TowerInputs = loadTowerInputs()): TowerEntry[]
         levels: levelsOf(id, item),
         row,
         rows,
-        spec: record?.shaft,
+        spec: id === PRISM_TOWER ? prismShaft(splitTop) : record?.shaft,
         what: record?.key ?? id,
         prisms: shaftPrisms,
         tiers,

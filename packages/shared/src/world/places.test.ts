@@ -18,6 +18,12 @@ describe('place links', () => {
     expect(resolvePlace(CITY_WITH_BASE, 'ocean-drive')).toMatchObject(miamiToWorld(80, -335));
   });
 
+  it('faces Prism Tower from the SE 2nd Street walk at the listed approach', () => {
+    const start = miamiToWorld(-5997.2, 263.1);
+    expect(PLACES.find(p => p.id === 'miami-tower')).toMatchObject({ ...start, look: miamiToWorld(-5977.5, 301) });
+    expect(resolvePlace(CITY_WITH_BASE, 'miami-tower')).toMatchObject({ ...start, sea: false });
+  });
+
   it('looks down the Beachwalk from 17th and out to sea from Lincoln Road', () => {
     const north = resolvePlace(CITY_WITH_BASE, 'beachwalk-north')!;
     const crossing = resolvePlace(CITY_WITH_BASE, 'lincoln-beach')!;
