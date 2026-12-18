@@ -40,7 +40,7 @@ export function eastGarden(ring: readonly (readonly [number, number])[], roof: n
 }
 
 /** Bound the bridges by the cut edges of the three support rings. No world-space anchors. */
-export function centreBridges(d: MiamiBlockout, first: number): Pt[][] {
+export function centreBridges(d: Pick<MiamiBlockout, 'prismRing' | 'ringStart' | 'xz'>, first: number): Pt[][] {
   const [west, south, north] = CENTRE.wings.map(k => prismRings(d, first + k)[0]!);
   return [
     [west![11]!, south![21]!, south![20]!, west![12]!],

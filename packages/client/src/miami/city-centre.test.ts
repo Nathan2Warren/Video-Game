@@ -98,7 +98,9 @@ it('keeps both office outlines within 12 cm of the survey when joining straight 
 
 it('keeps both crossings open below the retail bridges, and air above them up to the trellis', () => {
   const podium = new PodiumBuilder({ coarse: true, atlas });
-  const built = podium.add(d, b, entry, 0);
+  // The shipped podium kit also works with just the demo's footprint fields.
+  const { buildingPrism, prismBottom, prismRing, ringStart, xz } = d;
+  const built = podium.add({ buildingPrism, prismBottom, prismRing, ringStart, xz }, b, entry, 0);
   const parts = podium.finish();
   expect(entry.podium.tiers.find(t => t.part === 'pt-w813418715')!.prism).toBe(CENTRE.canopy);
   expect(entry.podium.tiers.filter(t => !t.y0).map(t => t.prism)).toEqual(CENTRE.wings);

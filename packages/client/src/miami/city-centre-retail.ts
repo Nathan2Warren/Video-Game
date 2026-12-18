@@ -1,10 +1,10 @@
-import type { MiamiBlockout } from '@game/shared';
 import { prismRings } from '@game/shared/miami-blockout-code';
-import { CENTRE, centreBridges, eastGarden, edgeFrames } from '@game/shared/miami-towers';
+import { CENTRE, centreBridges, eastGarden, EAST_PART, edgeFrames, type TowerEntry, type TowerTier } from '@game/shared/miami-towers';
 import { GlassStyle, linear, WallStyle } from './podium-kit';
 
 type Point = readonly [number, number, number];
 type Look = readonly [number, number, number, number];
+type Footprints = Parameters<typeof prismRings>[0];
 interface Surface {
   pos: number[];
   quad(a: Point, b: Point, c: Point, d: Point, n: Point, uv: Look, colour: Point, look: Look): void;
@@ -12,9 +12,11 @@ interface Surface {
 
 /** The roof's clipped hedges use the permanent landscape material. The
  * individual shrubs in the close tile can disappear without losing the skyline. */
-export function centreHedges(d: MiamiBlockout, first: number) {
-  const i = first + CENTRE.east, ring = prismRings(d, i)[0]!;
-  const { at, deck } = eastGarden(ring, d.prismTop[i]!);
+export function centreHedges(d: Footprints, first: number, entry: TowerEntry) {
+  const hotel = entry.shafts?.find(s => s.part === EAST_PART);
+  if (!hotel) return [];
+  const ring = prismRings(d, first + CENTRE.east)[0]!;
+  const { at, deck } = eastGarden(ring, hotel.roofM);
   const [axis, end] = edgeFrames(ring);
   const strip = (u: number, v: number, width: number, depth: number, height: number) => ({
     centre: at(u, v), axis: axis!, width: axis!.len * width, depth: end!.len * depth, deck, height,
@@ -24,8 +26,8 @@ export function centreHedges(d: MiamiBlockout, first: number) {
 
 /** A second glazed shopping level above the three storey-height returns of #2048.
  * Span only the street cuts with open trusses. Keep daylight under the Climate Ribbon. */
-export function centreRetail({ wall, glass }: { wall: Surface; glass: Surface }, d: MiamiBlockout, first: number, base: number, cap: (ring: [number, number][], y: number, up: 1 | -1) => void) {
-  const foot = d.prismBottom[first]!, roof = d.prismTop[first]!;
+export function centreRetail({ wall, glass }: { wall: Surface; glass: Surface }, d: Footprints, first: number, base: number, tier: TowerTier, cap: (ring: [number, number][], y: number, up: 1 | -1) => void) {
+  const { y0: foot, y1: roof } = tier;
   const pearl = linear('#f3efe6'), dark = linear('#363f4a'), zinc = linear('#717982'), blue = linear('#405367');
   const metal: Look = [WallStyle.Metal, 0, 0, 0];
   for (const k of CENTRE.wings) {

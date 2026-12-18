@@ -277,9 +277,9 @@ export class PodiumBuilder {
       stats.tierTops.push(t.y1);
       if (entry.id === CITY_CENTRE && t.prism === 0) {
         const lawn: V4 = [WallStyle.Lawn, 0, 0, 0];
-        for (const h of centreHedges(d, first))
+        for (const h of centreHedges(d, first, entry))
           this.box('wall', h.centre, h.axis, h.width, h.depth, base + h.deck, h.height, linear('#3b582a'), lawn, lawn);
-        return centreRetail(this.slots, d, first, base,
+        return centreRetail(this.slots, d, first, base, t,
           (ring, y, up) => this.cap([ring], base + y, col.screen, [WallStyle.Metal, 0, 0, 0], up));
       }
       if (t.canopy) {
