@@ -191,6 +191,7 @@ import { heldInput, InfectedView } from './infected-signals';
 import { RaceUi } from './race-ui';
 import { RacesView } from './races-view';
 import { SupplyCases } from './supply-cases';
+import { TeamGraves } from './team-graves';
 import { Powerups } from './powerups';
 import { ALL_SUPPLIES } from '@game/shared';
 import { ZombieShopView } from './zombie-shop-view';
@@ -1690,6 +1691,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     mapUi.setMerchant(merchant, merchant ? merchantWavesLeft(merchant, wave) : 0);
   }
   let supplyCases: SupplyCases | undefined;
+  let graves: TeamGraves | undefined;
   let powerups: Powerups | undefined;
   const barricades = new BarricadeView();
   world.scene.add(barricades.group);
@@ -4008,10 +4010,13 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       rescue.reset();
       forts.reset();
       delivery.reset();
+      graves?.dispose();
+      graves = undefined;
       powerups?.dispose();
       powerups = undefined;
       cityEvent.reset();
       zombieRoom = hello.mode === 'zombies' || hello.mode === 'crossing';
+      if (zombieRoom) graves = new TeamGraves(world.scene);
       zombieUi.localResults = hello.mode === 'crossing';
       crossing?.reset();
       waitingForStreet = zombieRoom && !hello.resumed;
@@ -4096,6 +4101,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       looks.keepOnly(snapshot.players);
       badge.players(snapshot.players.length);
       standings.snapshot(snapshot.players);
+      graves?.snapshot(snapshot.players);
       lastSnapshotAt = performance.now();
       // The smuggling run's buyer stands on his boat's deck, drawn with the pedestrians (he isn't one on the server).
       const buyerPed = smuggleView.buyerPed();
@@ -4615,6 +4621,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       if (zombieRoom) {
         allies.roster(message.players, playerId);
         spectator.roster(message.players);
+        graves?.roster(message.players, playerId);
         rescue.roster(message.players);
         crossing?.roster(message.players);
       }
@@ -4624,6 +4631,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
         if (preview?.newRound(state.phase)) resetDamage();
         else if (zombieUi.latest && zombieUi.latest.squad.runId !== state.squad.runId) gore?.reset();
         standings.survival(state);
+        graves?.state(state);
         if (crossing) {
           const prev = zombieUi.latest?.crossing?.roadblock;
           if (prev) sim.locked.delete(prev);
@@ -4747,6 +4755,8 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       rescue.reset();
       forts.reset();
       delivery.reset();
+      graves?.dispose();
+      graves = undefined;
       powerups?.dispose();
       powerups = undefined;
       cityEvent.reset();
@@ -9075,6 +9085,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     dogView.dispose();
     pickupsView.dispose();
     zombieShop.dispose();
+    graves?.dispose();
     powerups?.dispose();
     merchantView.dispose();
     supplyCases?.dispose();
