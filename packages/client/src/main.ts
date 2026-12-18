@@ -6198,6 +6198,8 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     input.touch.missile = input.touch.station && isMissileStation(predictor?.vehicle, predictor?.state?.seat);
     input.touch.driveBy = input.touch.driving && !input.touch.tank && !input.touch.himars && !!selfSnap && (touchGunner || driveByWeapon(selfSnap.weapon, selfSnap.owned ?? 0) !== null);
     input.touch.swimming = !!predictor?.state && inWater(predictor.state);
+    input.touch.patient = !predictor?.patient ? null :
+      zombieUi.latest?.care?.holds.some(h => h.target === playerId && h.action === 'drag') ? 'drag' : 'crawl';
     input.touch.stance = predictor?.state ? stanceOf(predictor.state) : 0;
     const myRide = predictor?.state?.ride ? sim.rides.get(predictor.state.ride) : undefined;
     input.touch.riding = !!predictor?.state?.ride;

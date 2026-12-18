@@ -801,7 +801,7 @@ test('a touch survivor and keyboard teammate share a drag and an interrupted rev
     });
     const prompt = helper.locator('.care-buttons button').first();
     await expect(prompt).toContainText('Revive');
-    await expect(patient.locator('.care-hud')).toContainText('Downed');
+    await expect(patient.locator('.care-hud')).toContainText('Crawl to cover');
     const touch = patient.locator('.care-buttons button').first();
     await expect(touch).toContainText('Ping');
     await expect.poll(() => game(patient, g => [g.zombies.watching, g.weapon])).toEqual([0, Weapon.Sidearm]);
