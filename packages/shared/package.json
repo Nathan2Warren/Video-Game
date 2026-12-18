@@ -17,6 +17,7 @@
     "./miami-coast": "./src/world/miami/coast-data.ts",
     "./miami-hero-records": "./src/world/miami/hero-records/index.ts",
     "./miami-heroes": "./src/world/miami/hero-solids.ts",
+    "./miami-club-entrance": "./src/world/miami/club-entrance.ts",
     "./miami-venue-fronts": "./src/world/miami/venue-fronts.ts",
     "./miami-places": "./src/world/miami/place-list.ts",
     "./miami-crossings": "./src/world/miami/crossings-data.ts",

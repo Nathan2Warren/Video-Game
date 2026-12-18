@@ -129,6 +129,7 @@ export interface DecoCar {
 
 /** A sign's lettering, resolved to colours. */
 export interface DecoSignArt {
+  pixelsPerM?: number;
   script?: boolean;
   circuit?: 1 | 2;
   text: string;
@@ -2086,6 +2087,7 @@ class HeroBuild {
     const blade = this.r.key === 'congress' && s.vertical;
     return {
       text: s.text,
+      ...(s.pixelsPerM === undefined ? {} : { pixelsPerM: s.pixelsPerM }),
       colour: colourOf(this.r, s.colour, 'neon'),
       style: s.style ?? 'letters',
       glow: s.glow ?? 3,

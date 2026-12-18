@@ -17,15 +17,20 @@ import { MIAMI_FACADE_HEROES } from '../../../packages/shared/src/world/miami/he
 import { PLACES } from '../../../packages/shared/src/world/places';
 import { miamiToWorld } from '../../../packages/shared/src/world/miami/frame';
 import { loadBuildings, MIAMI_DATA_DIR, type Pt } from './data';
-import { HERO_DATA_FILE, heroDataText, HERO_FOOTPRINTS_COMMAND, HERO_FOOTPRINTS_FILE, heroFootprints, heroFootprintsText, HERO_RECORDS_DIR, heroModules, type HeroFootprintDoc } from './hero-footprints';
+import { HERO_DATA_FILE, heroDataText, HERO_FOOTPRINTS_COMMAND, HERO_FOOTPRINTS_FILE, heroFootprints, heroFootprintsText, HERO_RECORDS_DIR, heroModules, resolveFacadeRecord, type HeroFootprintDoc } from './hero-footprints';
 
 const DIR = join(MIAMI_DATA_DIR, 'facades');
 const files = existsSync(DIR) ? readdirSync(DIR).filter((f) => f.endsWith('.json')) : [];
-const records = files.map((f) => ({ file: f, record: JSON.parse(readFileSync(join(DIR, f), 'utf8')) as FacadeRecord }));
-
 const allBuildings = loadBuildings().items;
 const buildings = allBuildings.filter((b) => MIAMI_FACADE_HEROES.some((h) => h.buildingId === b.id));
 const byId = new Map(buildings.map((b) => [b.id, b]));
+const heroFootprintsLocal = new Map(heroFootprints(buildings).items.map(f => [f.id, f.outline]));
+const records = files.map((file) => {
+  const json = readFileSync(join(DIR, file), 'utf8');
+  const { buildingId } = JSON.parse(json) as FacadeRecord;
+  const outline = heroFootprintsLocal.get(buildingId);
+  return { file, record: resolveFacadeRecord(json, outline ?? []) };
+});
 
 describe('Miami hero facade records (MI5)', () => {
   it('names each file after its record, and every record is a hero on its own footprint', () => {

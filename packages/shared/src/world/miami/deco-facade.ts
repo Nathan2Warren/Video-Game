@@ -99,6 +99,8 @@ export interface Bay {
 export interface SignSpec {
   text: string;
   colour: ColourRef;
+  /** Optional lower atlas density for simple lettering. The usual density is 90 px/m. */
+  pixelsPerM?: number;
   /** 'letters': cut-out channel letters on the wall or fin; 'panel': letters on a painted panel. */
   style?: 'letters' | 'panel';
   /** Glow strength at night (neon). 0 means unlit painted letters. Default 3. */
@@ -358,6 +360,8 @@ export interface FacadeRecord {
   buildingId: string;
   /** Parody name shown on signs (from landmarks.json gameName). */
   gameName: string;
+  /** An exterior venue threshold and the adjacent queue line in this face's metre coordinates. */
+  entrance?: { edge: number; u: number; width: number; queueOffset: number };
   /** Storey heights. The main roof (top of parapet) = groundM + (floors - 1) * floorToFloorM + parapetM. */
   floors: number;
   groundM: number;

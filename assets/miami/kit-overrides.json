@@ -11,7 +11,8 @@
     { "id": "sb-w435737146", "ticket": 1235, "owner": "Brooklyner south pool bar, 1020 Ocean Drive" },
     { "id": "sb-w436122659", "ticket": 1449, "owner": "Boulevarde sidewalk café, 740 Ocean Drive" },
     { "id": "sb-w589360337", "ticket": 1275, "owner": "Colony Theatre, 1040 Lincoln Road", "note": "OSM name 'Colony Theatre / Miami New Drama'; matched by name and address, not yet in landmarks.json" },
-    { "id": "sb-r12268481", "ticket": 1435, "owner": "1111 Lincoln Road", "note": "The relation's main outer, the ticket's own id (landmarks.json names its garage way sb-w297682282 and the auxiliary outer sb-r12268481-1)" }
+    { "id": "sb-r12268481", "ticket": 1435, "owner": "1111 Lincoln Road", "note": "The relation's main outer, the ticket's own id (landmarks.json names its garage way sb-w297682282 and the auxiliary outer sb-r12268481-1)" },
+    { "id": "sb-w1180472157", "ticket": 1552, "owner": "M3 theatre", "note": "Contained OSM outline retained for place joins. The M3 landmark owns its geometry." }
   ],
   "overrides": {
     "sb-w590909927": {"type": "mimo", "era": "1946-69", "variant": "hotel", "note": "Nautilus Sonesta, 1825 Collins: the Nautilus Hotel (Morris Lapidus, about 1950), a post-war MiMo hotel. R13 no longer reaches Collins south of about 23rd Street (the Deco district), so the present data's MiMo hotels are typed here. Architect and year from memory, not checked against a source."},

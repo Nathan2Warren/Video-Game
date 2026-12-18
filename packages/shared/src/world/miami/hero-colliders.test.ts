@@ -10,6 +10,7 @@ import { CITY_WITH_BASE } from '../military';
 import { PLACES } from '../places';
 import { MIAMI_BLOCKOUT_DATA } from './blockout-data';
 import { decodeBlockout } from './blockout';
+import { clubEntrance } from './club-entrance';
 import { BlockoutColliders, blockoutColliderParts as partsOf } from './blockout-physics';
 import { HERO_KEEP_OUT, heroKeepOut, heroPartKey, heroPartsOf } from './hero-solids';
 import { facadeLayout, heroColliders, insideRing, layoutRing, placeFacade, placeFootprint, ringDistance as ringGap, type HeroFootprint } from './deco-facade';
@@ -144,6 +145,21 @@ describe('walking into the hero hotels from Ocean Drive (issue #1573)', () => {
     for (let i = 0; i < seconds / TICK_DT; i++) sim.applyInput(1, { seq: ++seq, moveX: 0, moveZ: -1, yaw, buttons: 0 } satisfies InputCommand, TICK_DT);
   };
   const toward = (x: number, z: number) => Math.atan2(-(x - me().x), -(z - me().z));
+
+  it.each(['m2', 'twist'])('%s stops a player approaching the future interior threshold', (key) => {
+    const r = MIAMI_HERO_RECORDS.find(r => r.key === key)!;
+    const fp = MIAMI_HERO_FOOTPRINTS.find(f => f.id === r.buildingId)!;
+    const { door } = clubEntrance(r, fp)!;
+    const angle = door.facing * Math.PI / 180;
+    put(door.x + 12 * Math.sin(angle), door.z - 12 * Math.cos(angle));
+    const yaw = toward(door.x, door.z);
+    walk(yaw, 7);
+    expect(insideRing(footprint(r.buildingId).outline, me().x, me().z)).toBe(false);
+    expect(Math.hypot(me().x - door.x, me().z - door.z)).toBeLessThan(0.6);
+    const { x, z } = me();
+    walk(yaw, 1);
+    expect(Math.hypot(me().x - x, me().z - z)).toBeLessThan(0.05);
+  });
 
   for (const h of MIAMI_FACADE_HEROES.filter((x) => x.place)) {
     if (record(h.key).villa) {

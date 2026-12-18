@@ -69,6 +69,8 @@ export const MIAMI_FACADE_HEROES: readonly MiamiHero[] = [
   { key: 'kill-your-idol', buildingId: 'sb-w381111127' },
   { key: 'hispaniola', buildingId: 'sb-w435740177', place: 'hispaniola-apartments' },
   { key: 'wolfsonian', buildingId: 'sb-w449002308', place: 'wolfsonia' },
+  { key: 'm2', buildingId: 'sb-w381111126' },
+  { key: 'twist', buildingId: 'sb-w827412345' },
   { key: 'fillmore', buildingId: 'sb-w590186837', place: 'fillmoor' },
   { key: 'new-world-center', buildingId: 'sb-w277037894', place: 'new-world-center' },
   { key: 'miami-beach-post-office', buildingId: 'sb-w316984493', place: 'miami-beach-main-post-office' },

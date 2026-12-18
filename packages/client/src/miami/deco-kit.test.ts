@@ -197,6 +197,38 @@ describe('stacked massing in the Deco kit (volumes)', () => {
 });
 
 describe('the hero view (deco-heroes-view.ts)', () => {
+  it('batches M3 and Twirl into the existing Washington Avenue tile materials within their LOD0 budget', async () => {
+    const district = await HERO_DISTRICTS.find(d => d.id === 'south-beach')!.load();
+    const clubs = district.filter(({ record }) => record.key === 'm2' || record.key === 'twist');
+    expect(clubs).toHaveLength(2);
+    const build = ({ record, footprint }: (typeof district)[number]) =>
+      buildDeco(placeFacade(record), placeFootprint(footprint).outline, { halos: true });
+    const existing = new Map<number, Set<string>>();
+    const tiles = new Set(clubs.map(club => club.tile));
+    for (const entry of district) {
+      if (!tiles.has(entry.tile) || clubs.includes(entry)) continue;
+      const slots = existing.get(entry.tile) ?? new Set<string>();
+      for (const slot of build(entry).keys()) slots.add(slot);
+      existing.set(entry.tile, slots);
+    }
+    let triangles = 0;
+    let extraDraws = 0;
+    for (const entry of clubs) {
+      const parts = build(entry);
+      const slots = existing.get(entry.tile) ?? new Set<string>();
+      expect(parts.has('neon')).toBe(true);
+      expect(parts.has('glass')).toBe(true);
+      for (const [slot, part] of parts) {
+        triangles += part.index.length / 3;
+        if (!slots.has(slot)) extraDraws++;
+        slots.add(slot);
+      }
+      existing.set(entry.tile, slots);
+    }
+    expect(triangles).toBeLessThan(40_000);
+    expect(extraDraws).toBeLessThanOrEqual(6);
+  });
+
   const kit = () => {
     const made: THREE.Material[] = [];
     const mat = (name: string) => {

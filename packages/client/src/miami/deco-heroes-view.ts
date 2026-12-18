@@ -154,9 +154,10 @@ export class SignAtlas implements DecoAtlas {
   }
 
   sign(art: DecoSignArt, wM: number, hM: number): [number, number, number, number] {
-    // About 90 px a metre, no side over 960 px.
-    let pw = Math.max(16, wM * 90);
-    let ph = Math.max(16, hM * 90);
+    // Up to 90 px a metre, no side over 960 px.
+    const density = Math.min(90, art.pixelsPerM ?? 90);
+    let pw = Math.max(16, wM * density);
+    let ph = Math.max(16, hM * density);
     const k = Math.min(1, 960 / Math.max(pw, ph));
     pw = Math.round(pw * k);
     ph = Math.round(ph * k);

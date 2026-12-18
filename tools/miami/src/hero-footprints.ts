@@ -10,7 +10,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { FacadeShape, FaceSpec } from '../../../packages/shared/src/world/miami/deco-facade.ts';
+import { faceFrames, type FacadeRecord, type FacadeShape, type FaceSpec } from '../../../packages/shared/src/world/miami/deco-facade.ts';
 import { tileKey, tileOfCell } from '../../../packages/shared/src/world/miami/grid.ts';
 import { miamiToLocal } from '../../../packages/shared/src/world/miami/frame.ts';
 import { MIAMI_FACADE_HEROES } from '../../../packages/shared/src/world/miami/hero-list.ts';
@@ -50,12 +50,35 @@ export function heroFootprintsText(doc: HeroFootprintDoc = heroFootprints()): st
   return `{\n  "meta": ${JSON.stringify(doc.meta)},\n  "items": [\n${items}\n  ]\n}\n`;
 }
 
-function facadeShapes(): FacadeShape[] {
+/** Resolve the street entry by its wall's left endpoint. A split or ring reindex may move the edge number. */
+export function resolveFacadeRecord(json: string, outline: readonly Pt[]): FacadeRecord {
+  const input = JSON.parse(json) as FacadeRecord | (Omit<FacadeRecord, 'entrance' | 'faces'> & {
+    entrance: Omit<NonNullable<FacadeRecord['entrance']>, 'edge'> & { wallStart: Pt };
+    faces?: (Omit<FaceSpec, 'edge'> & { edge: FaceSpec['edge'] | 'entrance' })[];
+  });
+  if (!input.entrance || 'edge' in input.entrance) return input as FacadeRecord;
+  const { entrance, faces, ...record } = input;
+  const { wallStart, u, width, queueOffset } = entrance;
+  const entranceEdge = faceFrames(outline).find(f => Math.hypot(f.x - wallStart[0], f.z - wallStart[1]) < 0.05);
+  if (!entranceEdge) throw new Error(`${record.key}: entrance wall is missing`);
+  const shape: FacadeRecord = { ...record, entrance: { edge: entranceEdge.edge, u, width, queueOffset } };
+  if (faces) shape.faces = faces.map(({ edge, ...face }) => {
+    return { ...face, edge: edge === 'entrance' ? entranceEdge.edge : edge };
+  });
+  return shape;
+}
+
+function facadeShapes(doc: HeroFootprintDoc): FacadeShape[] {
+  const byId = new Map(doc.items.map(f => [f.id, f.outline]));
   return readdirSync(FACADES_DIR)
     .filter((f) => f.endsWith('.json'))
     .sort()
     .map((f) => {
-      const shape = JSON.parse(readFileSync(join(FACADES_DIR, f), 'utf8')) as FacadeShape & { provenance?: unknown; refs?: unknown; frame?: unknown };
+      const json = readFileSync(join(FACADES_DIR, f), 'utf8');
+      const { buildingId } = JSON.parse(json) as { buildingId: string };
+      const outline = byId.get(buildingId);
+      if (!outline) throw new Error(`${f}: footprint ${buildingId} is missing`);
+      const shape: FacadeShape & Partial<Pick<FacadeRecord, 'provenance' | 'refs' | 'frame'>> = resolveFacadeRecord(json, outline);
       delete shape.provenance;
       delete shape.refs;
       delete shape.frame;
@@ -65,7 +88,7 @@ function facadeShapes(): FacadeShape[] {
 
 /** The existing offline reference for tests and the data hash. Never imported by the runtime. */
 export function heroDataText(doc: HeroFootprintDoc = heroFootprints()): string {
-  const records = facadeShapes().map((shape) => `  ${JSON.stringify(shape)},`).join('\n');
+  const records = facadeShapes(doc).map((shape) => `  ${JSON.stringify(shape)},`).join('\n');
   const footprints = doc.items.map((it) => `  ${JSON.stringify({ id: it.id, outline: it.outline, roofM: it.roofM })},`).join('\n');
   return [
     '/**',
@@ -130,9 +153,10 @@ export function heroModules(buildings: readonly MiamiBuilding[] = loadBuildings(
   const { districts } = JSON.parse(readFileSync(join(MIAMI_DATA_DIR, 'tiles', 'index.json'), 'utf8')) as { districts: District[] };
   const districtByTile = new Map(districts.flatMap((d) => d.tiles.map(([tx, tz]) => [tileKey(tx, tz), d.id] as const)));
   const cells = new Map(buildings.map((b) => [b.id, b.cell]));
-  const footprints = heroFootprints(buildings).items.map(({ id, outline, roofM }) => ({ id, outline, roofM }));
+  const doc = heroFootprints(buildings);
+  const footprints = doc.items.map(({ id, outline, roofM }) => ({ id, outline, roofM }));
   const byId = new Map(footprints.map((f) => [f.id, f]));
-  const records = facadeShapes();
+  const records = facadeShapes(doc);
   const modules = new Map<string, string>();
   // #1265. The renderer needs the approved street names and operating status, not the research table.
   const landmarks = JSON.parse(readFileSync(join(MIAMI_DATA_DIR, 'landmarks.json'), 'utf8')) as {

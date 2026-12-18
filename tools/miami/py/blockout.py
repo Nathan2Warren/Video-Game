@@ -509,6 +509,14 @@ def main(check: bool = False) -> int:
     prepared_built = shapely.prepared.prep(built)
 
     data = frame.load_placed(BUILDINGS)
+    # #1552: retain the source way for existing place joins. The theatre owns
+    # all of its area, so the second way cannot add a prism or collider.
+    m3_overlap = "sb-w1180472157"
+    duplicate = next((b for b in data["items"] if b["id"] == m3_overlap), None)
+    if duplicate is not None:
+        theatre = next(b for b in data["items"] if b["id"] == "sb-w381111126")
+        if not valid(theatre["outline"]).covers(valid(duplicate["outline"])):
+            raise ValueError("Recheck the M3 overlap: sb-w1180472157 has an area outside the theatre")
     kasaya = {b["id"]: b for b in frame.load_placed(BUILDINGS.with_name("kasaya.json"))["buildings"]}
     courthouse = frame.load_placed(BUILDINGS.with_name("courthouse.json"))
     arsht = {a["id"]: a for a in frame.load_placed(BUILDINGS.with_name("arsht.json"))["buildings"]}
@@ -544,6 +552,8 @@ def main(check: bool = False) -> int:
 
     picked, dropped, skipped = [], [], {"district": 0, "landmark": 0, "trace": 0}
     for b in data["items"]:
+        if b["id"] == m3_overlap:
+            continue
         # #1337's LiDAR traces are low-confidence shapes: the island build tickets place them, not the MI3 blockout.
         if b.get("footprintSource") == "lidar-trace":
             skipped["trace"] += 1
