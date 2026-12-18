@@ -166,8 +166,18 @@ test('picking Zombie Survival on the home screen joins a zombie room, where the 
   await expect(page.locator('.rb span')).toContainText('Zombies');
   // Everyone in the room plays: the countdown is on without walking anywhere.
   await expect(page.locator('.zb')).toContainText(/Zombies in \d+|Wave \d+/, { timeout: 15_000 });
+  // The in-room field guide returns to settings without resuming the fight.
+  await page.keyboard.press('Escape');
+  const inRoomGuide = page.locator('[data-setting="infected-guide"]');
+  await inRoomGuide.click();
+  await expect(dialog).toContainText('Vault');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(inRoomGuide).toBeFocused();
+  await inRoomGuide.click();
+  await dialog.getByRole('button', { name: 'Close' }).click();
+  await expect(inRoomGuide).toBeVisible();
   // Back home, the pick is remembered.
-  await page.locator('.rb button[aria-label="Settings"]').click();
   await page.locator('.sm-leave').click();
   await expect(page.locator('.home-play')).toHaveText('Play Zombie Survival');
   expect(errors).toEqual([]);

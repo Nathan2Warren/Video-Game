@@ -293,6 +293,7 @@ import { inArena } from '@game/shared';
 import { GunGameView } from './gun-game-view';
 import { RoomStandings } from './room-standings';
 import { RoomBadge } from './room-badge';
+import { showInfectedGuide } from './infected-guide';
 import { SettingsMenu } from './settings-menu';
 import { ZombieSpectator } from './zombie-spectator';
 import { VoiceControl } from './voice-control';
@@ -3614,6 +3615,12 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       settings.close();
       controlsScreen.open();
     },
+  });
+  if (join.mode === 'zombies' || join.mode === 'crossing') settings.addAction({
+    id: 'infected-guide',
+    title: 'Infected field guide',
+    detail: 'Identify the infected and learn their attacks.',
+    onClick: () => showInfectedGuide(settings.root),
   });
   if (join.mode === 'gungame') settings.addAction({
     id: 'gun-game-link',
