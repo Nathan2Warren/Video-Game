@@ -285,7 +285,7 @@ export class InfectedAbilities {
     }
     if (r.strain === 'vault' && r.action === 'leap') {
       const travel = this.vaultTravel.get(z.id) ?? 0;
-      if (travel && !this.step(z, r.aim, travel / (VAULT_FLIGHT * TICK_DT), tick)) return this.release(r, tick);
+      if (!this.step(z, r.aim, travel / (VAULT_FLIGHT * TICK_DT), tick)) return this.release(r, tick);
       if (tick < r.until) return;
       // Only contact on landing pins. A close target still gets the full takeoff and arc.
       if (dist(z, p) > VAULT_CONTACT || Math.abs(z.y - p.y) > VAULT_CONTACT) return this.release(r, tick);

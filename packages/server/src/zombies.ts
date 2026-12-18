@@ -418,6 +418,8 @@ export class Zombies {
           const from = { x: z.x, y: z.y + (z.lift ?? 0), z: z.z };
           const to = { x, y: z.y + this.special.lift(z.id, tick), z: depth };
           if (!this.sim.physics.npcClimbClear(from, to)) return false;
+          // A point-blank pounce goes straight up. There is no walking step to resolve.
+          if (x === z.x && depth === z.z) return true;
         }
         return this.tryStep(z, x, depth);
       },

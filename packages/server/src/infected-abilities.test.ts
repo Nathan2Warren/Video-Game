@@ -110,6 +110,17 @@ describe('the evolving horde', () => {
     }
   });
 
+  it('aborts a Vault when new cover stops its flight', () => {
+    const s = arena('vault', 4);
+    s.step(21);
+    expect(s.action()).toBe('leap');
+    s.block();
+    s.step();
+    expect(s.action()).toBe('idle');
+    expect(s.p.health).toBe(100);
+    expect(s.fx.lift(s.z.id, 39)).toBe(0);
+  });
+
   it('lets a player sidestep a locked rush and stops a follow-up hold during recovery', () => {
     const miss = arena('ram', 5);
     miss.step();
