@@ -1,6 +1,6 @@
 import {
   MERCHANT_SITES, MERCHANT_SLOTS, WEAPONS, ZOMBIE_ARMOR_MAX, ZOMBIE_NOTICES,
-  canAddWeapon, merchantInReach, merchantOffers, merchantWavesLeft, reserveFull, weaponBit,
+  canAddWeapon, merchantInReach, merchantOffers, merchantWavesLeft, reserveFull, hasWeapon,
   type MerchantOffer, type MerchantOrder, type PlayerSnapshot, type SimPlayer, type ZombieStateMessage,
 } from '@game/shared';
 import { keyTag } from './input-hints';
@@ -14,12 +14,12 @@ function unavailable(s: ZombieStateMessage, gear: Gear | null, item: MerchantOff
   if (gear?.owned !== undefined) {
     const { owned } = gear;
     if (item.kind === 'weapon') {
-      if (owned & weaponBit(item.weapon)) return 'Already owned';
+      if (hasWeapon(owned, item.weapon)) return 'Already owned';
       if (!canAddWeapon(owned, item.weapon, s.roll.weapon)) return 'No free slot';
     }
     if (item.kind === 'ammo') {
       // Only the drawn magazine travels in the snapshot. Let the server check stowed guns.
-      const guns = WEAPONS.filter((_, w) => (owned & weaponBit(w)) && reserveFull(w));
+      const guns = WEAPONS.filter((_, w) => hasWeapon(owned, w) && reserveFull(w));
       if (!guns.length) return 'No guns';
       if (guns.length === 1 && guns[0] === WEAPONS[gear.weapon] && gear.ammo >= guns[0]!.magazine &&
         s.reserve.some((r) => r.weapon === gear.weapon && r.rounds >= reserveFull(r.weapon))) return 'Ammo full';

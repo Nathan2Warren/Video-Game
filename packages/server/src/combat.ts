@@ -86,6 +86,8 @@ import {
   traceTargets,
   meleeTarget,
   nextWeapon,
+  combineWeapons,
+  hasWeapon,
   weaponBit,
   MELEE_HEIGHT,
   LOADOUTS,
@@ -940,20 +942,20 @@ export class Combat {
     if (flying && isAircraft(flying) && p.seat && (input.buttons & Buttons.Switch || (input.select !== undefined && seatKeys(flying)))) return;
     if (input.select === SELECT_TOSS_BASE + arms.weapon) {
       const w = arms.weapon;
-      if (this.armory !== 'zombies' || !this.zombies?.isPlaying(id) || p.down || p.vehicle || inWater(p) || !PRIMARY_WEAPONS.includes(w) || !(arms.owned & weaponBit(w))) return;
+      if (this.armory !== 'zombies' || !this.zombies?.isPlaying(id) || p.down || p.vehicle || inWater(p) || !PRIMARY_WEAPONS.includes(w) || !hasWeapon(arms.owned, w)) return;
       const rare = !!((arms.rare ?? 0) & weaponBit(w));
       if (!this.onToss?.(id, w, arms.ammo[w]!, arms.reserve?.[w] ?? 0, input.yaw, tick, rare)) return;
-      arms.owned &= ~weaponBit(w);
+      arms.owned -= weaponBit(w);
       if (arms.rare) arms.rare &= arms.owned;
       arms.ammo[w] = 0;
       if (arms.reserve) arms.reserve[w] = 0;
-      this.equip(arms, PRIMARY_WEAPONS.find((other) => arms.owned & weaponBit(other)) ?? Weapon.Sidearm, tick);
+      this.equip(arms, PRIMARY_WEAPONS.find((other) => hasWeapon(arms.owned, other)) ?? Weapon.Sidearm, tick);
       unset(arms, 'previousWeapon');
       unset(arms, 'reloadSlot');
       return;
     }
     // The remote's key (J or K): out comes the remote, and the drone goes up from the hands (or the one left out is flown again).
-    if (input.select !== undefined && WEAPONS[input.select]?.kind === 'drone' && arms.owned & weaponBit(input.select)) {
+    if (input.select !== undefined && WEAPONS[input.select]?.kind === 'drone' && hasWeapon(arms.owned, input.select)) {
       if (p.vehicle || p.down || inWater(p)) return;
       if (input.select !== arms.weapon) this.equip(arms, input.select, tick);
       arms.fireHeld = true;
@@ -964,7 +966,7 @@ export class Combat {
     const selection = input.select === SELECT_PREVIOUS
       ? (p.vehicle || p.down || inWater(p) ? undefined : arms.previousWeapon)
       : input.select;
-    if (selection !== undefined && selection !== arms.weapon && WEAPONS[selection] && arms.owned & weaponBit(selection)) {
+    if (selection !== undefined && selection !== arms.weapon && WEAPONS[selection] && hasWeapon(arms.owned, selection)) {
       this.equip(arms, selection, tick);
       if (input.select === SELECT_PREVIOUS) arms.fireHeld = !!(input.buttons & Buttons.Fire);
     } else if (input.buttons & Buttons.Switch) this.equip(arms, nextWeapon(arms.owned, arms.weapon), tick);
@@ -1181,7 +1183,7 @@ export class Combat {
   private startReserve(owned: number): { reserve: number[] } {
     // Free Roam: nothing spare to start with. The starting kit reloads free; a bought gun comes back with one magazine.
     if (this.armory !== 'zombies') return { reserve: WEAPONS.map(() => 0) };
-    return { reserve: WEAPONS.map((_, w) => (owned & weaponBit(w) ? reserveStart(w) : 0)) };
+    return { reserve: WEAPONS.map((_, w) => (hasWeapon(owned, w) ? reserveStart(w) : 0)) };
   }
 
   /** Whether a weapon's reloads draw on spare rounds in this room. */
@@ -1201,7 +1203,7 @@ export class Combat {
   scavenge(id: number, source: 'drop' | 'case' = 'drop'): boolean {
     const arms = this.arms.get(id);
     if (!arms?.reserve || this.armory !== 'zombies') return false;
-    const room = (w: number): number => (arms.owned & weaponBit(w) ? reserveFull(w) - (arms.reserve![w] ?? 0) : 0);
+    const room = (w: number): number => (hasWeapon(arms.owned, w) ? reserveFull(w) - (arms.reserve![w] ?? 0) : 0);
     let pick = room(arms.weapon) > 0 ? arms.weapon : -1;
     if (pick < 0) {
       let most = 0;
@@ -1260,10 +1262,10 @@ export class Combat {
   give(id: number, weapon: number, tick: number, transfer?: { ammo: number; reserve: number }, rare = false): boolean {
     const arms = this.arms.get(id);
     const p = this.sim.players.get(id);
-    if (!arms || !p || isDead(p) || p.vehicle || !WEAPONS[weapon] || arms.owned & weaponBit(weapon)) return false;
+    if (!arms || !p || isDead(p) || p.vehicle || !WEAPONS[weapon] || hasWeapon(arms.owned, weapon)) return false;
     if (this.armory === 'zombies' && !canAddWeapon(arms.owned, weapon, this.zombies?.pendingWeapon(id))) return false;
     if (rare && (this.armory !== 'zombies' || !this.zombies?.isPlaying(id) || p.down || !rareWeapon(weapon))) return false;
-    arms.owned |= weaponBit(weapon);
+    arms.owned = combineWeapons(arms.owned, weaponBit(weapon));
     if (rare) arms.rare = (arms.rare ?? 0) | weaponBit(weapon);
     arms.ammo[weapon] = transfer?.ammo ?? WEAPONS[weapon]!.magazine;
     if (arms.reserve) arms.reserve[weapon] = transfer?.reserve ?? this.cap(weapon);
@@ -1279,11 +1281,11 @@ export class Combat {
   buy(id: number, weapon: number, tick: number): boolean {
     const arms = this.arms.get(id);
     const p = this.sim.players.get(id);
-    if (!arms || !p || isDead(p) || p.vehicle || !WEAPONS[weapon] || arms.owned & weaponBit(weapon)) return false;
+    if (!arms || !p || isDead(p) || p.vehicle || !WEAPONS[weapon] || hasWeapon(arms.owned, weapon)) return false;
     const def = WEAPONS[weapon]!;
     if (this.armory === 'zombies') return false;
-    arms.owned |= weaponBit(weapon);
-    arms.bought |= weaponBit(weapon);
+    arms.owned = combineWeapons(arms.owned, weaponBit(weapon));
+    arms.bought = combineWeapons(arms.bought, weaponBit(weapon));
     arms.ammo[weapon] = def.magazine;
     if (arms.reserve) arms.reserve[weapon] = def.kind === 'throw' ? 0 : Math.min(this.cap(weapon), def.magazine * BOUGHT_SPARE_MAGS);
     this.equip(arms, weapon, tick);
@@ -1293,7 +1295,7 @@ export class Combat {
   /** Adds spare rounds to a carried, finite weapon, up to its cap. Returns the rounds added. */
   addSpare(id: number, weapon: number, rounds: number): number {
     const arms = this.arms.get(id);
-    if (!arms?.reserve || !(arms.owned & weaponBit(weapon)) || !this.finite(weapon) || rounds <= 0) return 0;
+    if (!arms?.reserve || !hasWeapon(arms.owned, weapon) || !this.finite(weapon) || rounds <= 0) return 0;
     const before = arms.reserve[weapon] ?? 0;
     arms.reserve[weapon] = Math.min(this.cap(weapon), before + rounds);
     const added = arms.reserve[weapon]! - before;
@@ -1308,14 +1310,14 @@ export class Combat {
   /** Puts a weapon straight into someone's hands (a gun bought in a zombie room). */
   draw(id: number, weapon: number, tick: number): void {
     const arms = this.arms.get(id);
-    if (arms && arms.owned & weaponBit(weapon) && !this.sim.players.get(id)?.vehicle) this.equip(arms, weapon, tick);
+    if (arms && hasWeapon(arms.owned, weapon) && !this.sim.players.get(id)?.vehicle) this.equip(arms, weapon, tick);
   }
 
   /** Fills a carried gun's magazine and spare rounds (a zombie room's ammo buy). False if it was full or isn't carried. */
   refill(id: number, weapon: number): boolean {
     const arms = this.arms.get(id);
     const full = reserveFull(weapon);
-    if (!arms?.reserve || !full || !(arms.owned & weaponBit(weapon))) return false;
+    if (!arms?.reserve || !full || !hasWeapon(arms.owned, weapon)) return false;
     if (arms.reserve[weapon]! >= full && arms.ammo[weapon]! >= WEAPONS[weapon]!.magazine) return false;
     arms.reserve[weapon] = full;
     arms.ammo[weapon] = WEAPONS[weapon]!.magazine;
@@ -3027,8 +3029,8 @@ export class Combat {
   private dropLoadout(id: number, arms: Arms, p: SimPlayer, tick: number): void {
     // Picked-up weapons are lost on death; the one in hand falls where they stood. Bought ones are kept.
     const start = LOADOUTS[this.armory];
-    const kept = start.owned | arms.bought;
-    if (!(kept & weaponBit(arms.weapon))) {
+    const kept = combineWeapons(start.owned, arms.bought);
+    if (!hasWeapon(kept, arms.weapon)) {
       const rareAmmo = (arms.rare ?? 0) & weaponBit(arms.weapon)
         ? { ammo: arms.ammo[arms.weapon]!, reserve: arms.reserve?.[arms.weapon] ?? 0 } : undefined;
       this.onDrop?.(arms.weapon, p.x, p.y, p.z, tick, rareAmmo);
@@ -3036,7 +3038,7 @@ export class Combat {
     arms.owned = kept;
     unset(arms, 'rare');
     unset(arms, 'previousWeapon');
-    if (!(arms.owned & weaponBit(arms.weapon))) arms.weapon = start.weapon;
+    if (!hasWeapon(arms.owned, arms.weapon)) arms.weapon = start.weapon;
     arms.downUntil = 0;
     p.down = false;
     // Killed at the wheel of a car: they stay slumped in the seat, the car theirs no longer and left to roll (and

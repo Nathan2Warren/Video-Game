@@ -30,7 +30,7 @@ export interface WeaponHandling {
 
 const SIDEARM: WeaponHandling = { reload: 'reload-sidearm', dry: 'dry-sidearm', draw: { level: 0.7, rate: 1.1 }, casing: 'shot' };
 const CARBINE: WeaponHandling = { reload: 'reload-carbine', dry: 'dry-carbine', draw: { level: 0.8, rate: 0.95 }, casing: 'shot' };
-const SHOTGUN: WeaponHandling = { reload: 'reload-shotgun', dry: 'dry-shotgun', draw: { level: 0.85, rate: 0.85 }, casing: { rack: 0.62 } };
+const SHOTGUN: WeaponHandling = { reload: 'reload-shotgun', dry: 'dry-shotgun', draw: { level: 0.85, rate: 0.85 }, casing: 'shot' };
 /** The bolt-action sniper: its brass comes out as the bolt is drawn back (SNIPER_BOLT.back in weapons.ts, 0.68 s). */
 const RIFLE: WeaponHandling = { reload: 'reload-rifle', dry: 'dry-rifle', draw: { level: 0.85, rate: 0.85 }, casing: { rack: 0.68 } };
 const MELEE: WeaponHandling = { reload: null, dry: null, draw: { level: 0.45, rate: 1 }, casing: null };
@@ -43,6 +43,9 @@ export const WEAPON_HANDLING: Readonly<Record<string, WeaponHandling>> = {
   sidearm: SIDEARM,
   sniper: RIFLE,
   shotgun: SHOTGUN,
+  M1873: { ...SHOTGUN, casing: null },
+  M1917: { ...SIDEARM, casing: null },
+  M82B: { ...RIFLE, casing: 'shot' },
   smg: { ...CARBINE, draw: { level: 0.75, rate: 1.05 } },
   lmg: { ...CARBINE, draw: { level: 0.9, rate: 0.8 } },
   rpg: HEAVY,
@@ -57,7 +60,7 @@ export const WEAPON_HANDLING: Readonly<Record<string, WeaponHandling>> = {
 export function handlingFor(weapon: number | string): WeaponHandling {
   const def = typeof weapon === 'number' ? WEAPONS[weapon] : WEAPONS.find((w) => w.name === weapon);
   const name = def?.name ?? (typeof weapon === 'string' ? weapon : '');
-  const known = WEAPON_HANDLING[name];
+  const known = WEAPON_HANDLING[name] ?? (def?.family === undefined ? undefined : WEAPON_HANDLING[WEAPONS[def.family]!.name]);
   if (known) return known;
   if (!def) return CARBINE;
   if (def.kind === 'melee') return MELEE;

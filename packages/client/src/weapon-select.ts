@@ -1,4 +1,4 @@
-import { PRIMARY_WEAPONS, SELECT_TOSS_BASE, Weapon, weaponBit, WEAPONS } from '@game/shared';
+import { PRIMARY_WEAPONS, SELECT_TOSS_BASE, Weapon, hasWeapon, WEAPONS } from '@game/shared';
 import type { WeaponIcon } from './weapon-icons';
 
 /**
@@ -10,7 +10,7 @@ import type { WeaponIcon } from './weapon-icons';
  * Pure, for tests.
  */
 
-export type CategoryId = 'primary' | 'pistols' | 'melee' | 'throwables' | 'devices' | 'heavy' | 'gear';
+export type CategoryId = 'primary' | 'pistols' | 'melee' | 'throwables' | 'devices' | 'heavy' | 'gear' | 'rifles' | 'special';
 
 /** Something in the grid: a weapon (its WEAPONS index) or the jetpack, which goes on and off instead of into the hands. */
 export type SelectItem = { kind: 'weapon'; weapon: number; icon: WeaponIcon; name: string } | { kind: 'jetpack'; icon: WeaponIcon; name: string };
@@ -24,9 +24,10 @@ export interface Category {
 }
 
 const w = (weapon: number, icon: WeaponIcon, name: string): SelectItem => ({ kind: 'weapon', weapon, icon, name });
+const gun = (weapon: number, icon: WeaponIcon): SelectItem => w(weapon, icon, WEAPONS[weapon]!.name);
 
 /**
- * The columns, in number-key order (1 to 7). Every weapon is in exactly one (a test checks): a new weapon goes in the
+ * The columns, in number-key order (1 to 9). Every weapon is in exactly one (a test checks): a new weapon goes in the
  * column of its type, at the end so the numbers players learned don't move.
  */
 export const CATEGORIES: readonly Category[] = [
@@ -35,7 +36,10 @@ export const CATEGORIES: readonly Category[] = [
     name: 'Primary',
     items: [w(Weapon.Carbine, 'carbine', 'Carbine'), w(Weapon.Smg, 'smg', 'SMG'), w(Weapon.Shotgun, 'shotgun', 'Shotgun'), w(Weapon.Rifle, 'sniper', 'Sniper'), w(Weapon.Lmg, 'lmg', 'LMG')],
   },
-  { id: 'pistols', name: 'Pistol', items: [w(Weapon.Sidearm, 'sidearm', 'Sidearm')] },
+  {
+    id: 'pistols', name: 'Compact', short: 'Small',
+    items: [w(Weapon.Sidearm, 'sidearm', 'Sidearm'), gun(Weapon.M9, 'm9'), gun(Weapon.G18, 'g18'), gun(Weapon.M1917, 'm1917'), gun(Weapon.DesertEagle, 'deserteagle'), gun(Weapon.MiniUzi, 'miniuzi')],
+  },
   { id: 'melee', name: 'Melee', items: [w(Weapon.Knife, 'knife', 'Knife'), w(Weapon.Bat, 'bat', 'Bat'), w(Weapon.Sword, 'sword', 'Sword'), w(Weapon.Fists, 'fists', 'Fists')] },
   { id: 'throwables', name: 'Throwables', short: 'Throw', items: [w(Weapon.Grenade, 'grenade', 'Grenade'), w(Weapon.Molotov, 'molotov', 'Molotov')] },
   { id: 'devices', name: 'Devices', items: [w(Weapon.C4, 'c4', 'C4'), w(Weapon.Mine, 'mine', 'Mine')] },
@@ -45,6 +49,14 @@ export const CATEGORIES: readonly Category[] = [
     items: [w(Weapon.Launcher, 'rpg', 'RPG'), w(Weapon.Stinger, 'stinger', 'Stinger'), w(Weapon.Flamethrower, 'flamethrower', 'Flamethrower'), w(Weapon.Mortar, 'mortar', 'Mortar')],
   },
   { id: 'gear', name: 'Gear', items: [{ kind: 'jetpack', icon: 'jetpack', name: 'Jetpack' }, w(Weapon.CameraDrone, 'cameraDrone', 'Camera drone'), w(Weapon.BombDrone, 'bombDrone', 'Bomb drone'), w(Weapon.RobotDog, 'robotDog', 'Robot dog')] },
+  {
+    id: 'rifles', name: 'Assault', short: 'Auto',
+    items: [gun(Weapon.Ak47, 'ak47'), gun(Weapon.M4A1, 'm4a1'), gun(Weapon.ScarL, 'scarl'), gun(Weapon.G36, 'g36'), gun(Weapon.Groza, 'groza'), gun(Weapon.An94, 'an94')],
+  },
+  {
+    id: 'special', name: 'Special', short: 'Spec',
+    items: [gun(Weapon.M1873, 'm1873'), gun(Weapon.M14, 'm14'), gun(Weapon.Kar98k, 'kar98k'), gun(Weapon.M24, 'm24'), gun(Weapon.M82B, 'm82b')],
+  },
 ];
 
 /** The column a weapon is in (index into CATEGORIES), or -1. */
@@ -76,7 +88,7 @@ export function shownCategories(mode: SelectMode, owned = 0): { index: number; i
   if (mode === 'off') return [];
   const shown = (item: SelectItem): boolean => {
     if (mode === 'compact') return item.kind === 'weapon' && SEATED.includes(item.weapon);
-    return item.kind !== 'weapon' || item.weapon !== Weapon.Knife || !!(owned & weaponBit(Weapon.Knife));
+    return item.kind !== 'weapon' || item.weapon !== Weapon.Knife || hasWeapon(owned, Weapon.Knife);
   };
   return CATEGORIES.map((c, index) => ({ index, items: c.items.filter(shown) })).filter((c) => c.items.length > 0);
 }
@@ -85,7 +97,7 @@ export function shownCategories(mode: SelectMode, owned = 0): { index: number; i
 export function usable(item: SelectItem, owned: number, mode: SelectMode, hasJetpack: boolean): boolean {
   if (mode === 'off') return false;
   if (item.kind === 'jetpack') return hasJetpack && mode === 'body';
-  return (owned & weaponBit(item.weapon)) !== 0 && (mode === 'body' || SEATED.includes(item.weapon));
+  return hasWeapon(owned, item.weapon) && (mode === 'body' || SEATED.includes(item.weapon));
 }
 
 /**

@@ -1,8 +1,15 @@
 # Recorded sound effects
 
-Every recording in this folder comes from [Freesound](https://freesound.org) and carries the [CC0 1.0 public domain dedication](https://creativecommons.org/publicdomain/zero/1.0/), so attribution is not required. We credit the recordists anyway. The exception is the mortar's firing (`weapons/mortar-1`), recorded by Nanashi under CC BY 4.0: it needs visible attribution and is credited in the root `CREDITS.md` with the tank's sounds. Files were fetched through the LAION Freesound mirror, then trimmed, mixed to mono, high-passed, level-matched, looped with crossfades where they repeat, and encoded as Opus. The `*-far` gunshot and explosion takes are derived from the close takes listed here (air-absorption filtering plus a long outdoor tail); they add no new source material.
+Except for the separately credited recordings, the sounds in this folder come from [Freesound](https://freesound.org) and carry the [CC0 1.0 public domain dedication](https://creativecommons.org/publicdomain/zero/1.0/), so attribution is not required. We credit the recordists anyway. The exception is the mortar's firing (`weapons/mortar-1`), recorded by Nanashi under CC BY 4.0: it needs visible attribution and is credited in the root `CREDITS.md` with the tank's sounds. Files were fetched through the LAION Freesound mirror, then trimmed, mixed to mono, high-passed, level-matched, looped with crossfades where they repeat, and encoded as Opus. The `*-far` gunshot and explosion takes are derived from the close takes listed here (air-absorption filtering plus a long outdoor tail); they add no new source material.
 
 `public/sound-manifest.js` maps each game sound to its files. Categories load lazily the first time a sound in them plays, and the synthesized sound plays until then or if a file fails to load.
+
+## Individual firearm mixes (`weapons/firearms/`)
+
+See [the project credits](../../../CREDITS.md#weapons-pack-recordings-weaponsfirearms)
+for the range recordings and modifications. The mixes include edited shots and mechanical sounds
+from [Glock 18 - Full Auto](https://commons.wikimedia.org/wiki/File:Glock_18_-_Full_Auto.ogv)
+by Manobras de Diversão under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
 
 ## Weapons and explosions (`weapons/`)
 

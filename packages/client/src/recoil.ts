@@ -53,8 +53,9 @@ export class Recoil {
 
   /** Called once after sending the input for a predicted shot, never per pellet or server echo. */
   shot(slot: number, tick: number, stance: number, sights: boolean): void {
-    const pattern = patterns[slot];
-    if (!pattern || (slot === Weapon.Rifle && sights)) return; // The scope already provides the kick.
+    const family = WEAPONS[slot]?.family ?? slot;
+    const pattern = patterns[family];
+    if (!pattern || (family === Weapon.Rifle && sights)) return; // The scope already provides the kick.
     const { path, loopFrom } = pattern;
     const interval = WEAPONS[slot]!.interval;
     const continuing = this.slot === slot && tick - this.last <= interval + 2;

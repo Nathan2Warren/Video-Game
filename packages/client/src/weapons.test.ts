@@ -3,7 +3,8 @@ import { resolve } from 'node:path';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three/webgpu';
-import { CARBINE_SIGHT_MODEL, GUN_AT, STINGER_LENGTH, Weapons, aimedHold, bendBone, boneBend, driveByHand, driveByReach, driveByReadyDir, HOLDS, type Hold, sightEye, settleShoulder, solveElbow, SQUARE_MAX, squareTwist } from './weapons';
+import { PACK_MODELS, CARBINE_SIGHT_MODEL, GUN_AT, STINGER_LENGTH, Weapons, aimedHold, bendBone, boneBend, driveByHand, driveByReach, driveByReadyDir, HOLDS, type Hold, sightEye, settleShoulder, solveElbow, SQUARE_MAX, squareTwist } from './weapons';
+import { loadGlb } from './test/glb';
 import { avatar } from './ragdoll/test-avatar';
 import { footCameraEye } from './first-person-camera';
 import { AIM_HEIGHT, AIM_HEIGHTS, footViewRay, TICK_DT, Weapon, WEAPONS } from '@game/shared';
@@ -203,12 +204,31 @@ describe('aiming down the sights', () => {
     weapons.dispose();
   });
 
-  it('looks through the LMG\'s rear peep, not along the top of its feed cover', () => {
-    const at = HOLDS[Weapon.Lmg]!.sight!.at;
-    // The peep's middle, 111 mm over the model's bottom-centre axis less the 40 mm the hold drops it, on the leaf at the
-    // back of the feed cover (model z 0.249, 0.47 behind the root).
-    expect(at[1]).toBeCloseTo(0.071, 3);
-    expect(at[2]).toBeCloseTo(-0.221, 3);
+  it('places all 22 pack models at the tip of their own hold, including after a late download', async () => {
+    const weapons = new Weapons({ light: false });
+    const avatar = new THREE.Group();
+    const wanted = new Set<number>();
+    weapons.onWant = (w) => wanted.add(w);
+    expect(PACK_MODELS.size).toBe(22);
+    for (const [w, asset] of PACK_MODELS) {
+      weapons.pose(1, avatar, w, 0, false, 1);
+      expect(wanted.has(w)).toBe(true);
+      const { scene: model } = await loadGlb(`models/${asset}.glb`);
+      const box = new THREE.Box3().setFromObject(model);
+      model.name = asset;
+      weapons.setPackModel(w, model);
+      weapons.pose(1, avatar, w, 0, false, 1);
+      const held = avatar.getObjectByName(asset)!;
+      expect(held.parent!.visible).toBe(true);
+      expect(held.position.z + held.parent!.position.z + box.min.z).toBeCloseTo(HOLDS[w]!.muzzle[2], 4);
+      if (WEAPONS[w]!.ads?.view === 'sights') {
+        const { at, relief } = HOLDS[w]!.sight!;
+        const eye = v(...at).add(v(0, 0, relief));
+        held.updateMatrixWorld(true);
+        expect(new THREE.Raycaster(eye, v(0, 0, -1)).intersectObject(held), asset).toHaveLength(0);
+      }
+    }
+    weapons.dispose();
   });
 
   it('gives every gun a sight, and none to melee', () => {

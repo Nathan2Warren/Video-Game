@@ -1,4 +1,4 @@
-import { LOADOUTS, Weapon, WEAPONS, weaponBit, type Armory } from './combat';
+import { LOADOUTS, Weapon, WEAPONS, hasWeapon, type Armory } from './combat';
 import { TICK_HZ } from './constants';
 import { walkInPlan } from './walk-in';
 import type { BlockLayout } from './world/block';
@@ -31,18 +31,39 @@ export interface GunStoreItem {
   ammoRounds: number;
 }
 
-/** Everything the counter sells, by wire index. Not sold here: launchers, flamethrower, charges, drones (the base keeps those). */
+function gun(weapon: number, category: GunStoreCategory, price: number, ammoPrice: number): GunStoreItem {
+  const { name, magazine } = WEAPONS[weapon]!;
+  return { kind: 'gun', weapon, category, name, price, ammoPrice, ammoRounds: magazine };
+}
+
+/** Counter items by wire index. Append new stock to preserve existing purchase IDs. */
 export const GUN_STORE: readonly GunStoreItem[] = [
   { kind: 'gun', weapon: Weapon.Sidearm, name: 'Sidearm', category: 'Pistols', price: 600, ammoPrice: 60, ammoRounds: 12 },
-  { kind: 'gun', weapon: Weapon.Shotgun, name: 'Pump shotgun', category: 'Shotguns', price: 1800, ammoPrice: 120, ammoRounds: 5 },
+  { kind: 'gun', weapon: Weapon.Shotgun, name: 'M1014 shotgun', category: 'Shotguns', price: 1800, ammoPrice: 120, ammoRounds: 5 },
   { kind: 'gun', weapon: Weapon.Smg, name: 'SMG', category: 'SMGs', price: 2500, ammoPrice: 150, ammoRounds: 30 },
   { kind: 'gun', weapon: Weapon.Carbine, name: 'Carbine', category: 'Rifles', price: 4000, ammoPrice: 200, ammoRounds: 30 },
-  { kind: 'gun', weapon: Weapon.Rifle, name: 'Sniper rifle', category: 'Rifles', price: 9000, ammoPrice: 250, ammoRounds: 5 },
-  { kind: 'gun', weapon: Weapon.Lmg, name: 'LMG', category: 'Rifles', price: 14000, ammoPrice: 500, ammoRounds: 100 },
+  { kind: 'gun', weapon: Weapon.Rifle, name: 'AWP sniper rifle', category: 'Rifles', price: 9000, ammoPrice: 250, ammoRounds: 5 },
+  { kind: 'gun', weapon: Weapon.Lmg, name: 'M249 LMG', category: 'Rifles', price: 14000, ammoPrice: 500, ammoRounds: 100 },
   { kind: 'throw', weapon: Weapon.Grenade, name: 'Grenade', category: 'Throwables', price: 250, ammoPrice: 250, ammoRounds: 1 },
   { kind: 'throw', weapon: Weapon.Molotov, name: 'Molotov', category: 'Throwables', price: 150, ammoPrice: 150, ammoRounds: 1 },
   { kind: 'armor', weapon: -1, name: 'Body armor', category: 'Armor', price: 1500, ammoPrice: 500, ammoRounds: 0 },
   { kind: 'ammo-box', weapon: -1, name: 'Ammo box', category: 'Ammo', price: 0, ammoPrice: 0, ammoRounds: 0 },
+  gun(Weapon.M9, 'Pistols', 750, 75),
+  gun(Weapon.G18, 'Pistols', 1500, 95),
+  gun(Weapon.M1917, 'Pistols', 1250, 80),
+  gun(Weapon.DesertEagle, 'Pistols', 2200, 110),
+  gun(Weapon.MiniUzi, 'SMGs', 2300, 160),
+  gun(Weapon.M1873, 'Shotguns', 1350, 60),
+  gun(Weapon.Ak47, 'Rifles', 4400, 210),
+  gun(Weapon.M4A1, 'Rifles', 4200, 200),
+  gun(Weapon.ScarL, 'Rifles', 4600, 210),
+  gun(Weapon.G36, 'Rifles', 4500, 200),
+  gun(Weapon.Groza, 'Rifles', 4750, 220),
+  gun(Weapon.An94, 'Rifles', 5200, 230),
+  gun(Weapon.M14, 'Rifles', 6000, 240),
+  gun(Weapon.Kar98k, 'Rifles', 7100, 200),
+  gun(Weapon.M24, 'Rifles', 8300, 225),
+  gun(Weapon.M82B, 'Rifles', 12500, 550),
 ];
 
 /** The weapons the store sells, in catalogue order: the order of the spare-round list on the wire. */
@@ -76,7 +97,7 @@ export function spareCap(weapon: number): number {
  */
 export function finiteAmmo(armory: Armory, weapon: number): boolean {
   if (armory === 'zombies') return reserveFull(weapon) > 0;
-  return GUN_STORE_WEAPONS.includes(weapon) && !(LOADOUTS[armory].owned & weaponBit(weapon));
+  return GUN_STORE_WEAPONS.includes(weapon) && !hasWeapon(LOADOUTS[armory].owned, weapon);
 }
 
 /** The counter's notices, by wire index: the reply to a buy. */
@@ -148,7 +169,7 @@ export function ammoBox(armory: Armory, kit: StoreKit): { weapons: number[]; pri
   let sum = 0;
   const weapons: number[] = [];
   for (const item of GUN_STORE) {
-    if (item.kind !== 'gun' || !(kit.owned & weaponBit(item.weapon)) || !finiteAmmo(armory, item.weapon)) continue;
+    if (item.kind !== 'gun' || !hasWeapon(kit.owned, item.weapon) || !finiteAmmo(armory, item.weapon)) continue;
     const rounds = refillRounds(kit, item.weapon);
     if (rounds <= 0) continue;
     weapons.push(item.weapon);
@@ -173,13 +194,13 @@ export function storeQuote(armory: Armory, index: number, action: number, kit: S
   if (item.kind === 'ammo-box') {
     const box = ammoBox(armory, kit);
     if (!box.weapons.length) {
-      const anyFinite = GUN_STORE_WEAPONS.some((w) => kit.owned & weaponBit(w) && finiteAmmo(armory, w) && WEAPONS[w]!.kind !== 'throw');
+      const anyFinite = GUN_STORE_WEAPONS.some((w) => hasWeapon(kit.owned, w) && finiteAmmo(armory, w) && WEAPONS[w]!.kind !== 'throw');
       return { ok: false, notice: anyFinite ? StoreNotice.AmmoFull : StoreNotice.NothingToFill };
     }
     return priced({ ok: true, action: 'box', price: box.price, weapon: -1, rounds: 0 });
   }
   const w = item.weapon;
-  const owns = (kit.owned & weaponBit(w)) !== 0;
+  const owns = hasWeapon(kit.owned, w);
   // A throwable is bought one at a time: the first gives the weapon, each next one a spare, up to the carry limit.
   if (item.kind === 'throw') {
     if (owns && !finiteAmmo(armory, w)) return { ok: false, notice: StoreNotice.FreeAmmo };

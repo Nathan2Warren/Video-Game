@@ -12,11 +12,11 @@ import { control, deskKey } from './input-hints';
  */
 
 const CSS = `
-.ws{--hot:#ff7a1a;--ink:#eef1f2;--deep:#0b1013;--panel:rgba(11,16,19,.9);--line:rgba(238,241,242,.16);--calm:#3ddc84;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;--disp:'Saira SC','Arial Narrow',system-ui,sans-serif;position:fixed;inset:0;z-index:30;pointer-events:none;opacity:0;transition:opacity .12s ease-out;color:var(--ink);font:13px/1.3 system-ui,sans-serif;display:flex;align-items:center;justify-content:center;background:radial-gradient(ellipse at 50% 50%,rgba(11,16,19,.35) 0,rgba(11,16,19,.72) 70%)}
+.ws{--hot:#ff7a1a;--ink:#eef1f2;--deep:#0b1013;--panel:rgba(11,16,19,.9);--line:rgba(238,241,242,.16);--calm:#3ddc84;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;--disp:'Saira SC','Arial Narrow',system-ui,sans-serif;position:fixed;inset:0;z-index:41;pointer-events:none;opacity:0;transition:opacity .12s ease-out;color:var(--ink);font:13px/1.3 system-ui,sans-serif;display:flex;align-items:center;justify-content:center;background:radial-gradient(ellipse at 50% 50%,rgba(11,16,19,.35) 0,rgba(11,16,19,.72) 70%)}
 .ws *{box-sizing:border-box}
 .ws.open{opacity:1}
 .ws.touch.open{pointer-events:auto}
-.ws-panel{width:min(1040px,94vw);background:var(--panel);border:1px solid var(--line);border-top:3px solid var(--hot);padding:12px 14px 12px}
+.ws-panel{width:min(1230px,94vw);background:var(--panel);border:1px solid var(--line);border-top:3px solid var(--hot);padding:12px 14px 12px}
 .ws-top{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:10px}
 .ws-capacity{font:600 12px var(--mono);white-space:nowrap}
 .ws-toss{padding:7px 12px;border:1px solid var(--hot);color:var(--ink);background:rgba(255,122,26,.14);font:600 12px var(--mono)}
@@ -31,12 +31,12 @@ const CSS = `
 .ws-col{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
 .ws.compact .ws-col{flex:0 0 180px}
 .ws.compact .ws-grid{justify-content:center}
-.ws-head{display:flex;align-items:center;gap:7px;height:30px;padding:0 6px;border-bottom:2px solid var(--line);font:800 14px/1 var(--disp);text-transform:uppercase;letter-spacing:.03em;white-space:nowrap;overflow:hidden}
+.ws-head{display:flex;align-items:center;gap:7px;height:30px;padding:0 6px;border-bottom:2px solid var(--line);font:800 clamp(10px,1.1vw,14px)/1 var(--disp);text-transform:uppercase;letter-spacing:.03em;white-space:nowrap;overflow:hidden}
 .ws-head .ws-k{font:700 12px/1 var(--mono);color:var(--deep);background:var(--ink);padding:3px 5px}
 .ws-col.on .ws-head{border-color:var(--hot);color:var(--hot)}
 .ws-col.on .ws-head .ws-k{background:var(--hot)}
-.ws-tile{position:relative;height:64px;display:flex;align-items:center;justify-content:center;border:1px solid rgba(238,241,242,.14);background:rgba(238,241,242,.04)}
-.ws-tile svg{width:44px;height:44px;display:block}
+.ws-tile{position:relative;height:min(64px,calc((100dvh - 200px)/6));display:flex;align-items:center;justify-content:center;border:1px solid rgba(238,241,242,.14);background:rgba(238,241,242,.04)}
+.ws-tile svg{width:52px;height:min(39px,63%);display:block}
 .ws-tile .ws-k{position:absolute;left:4px;top:3px;font:600 10px/1 var(--mono);opacity:.75}
 .ws-tile .ws-nm{position:absolute;left:4px;right:4px;bottom:3px;font:600 9px/1 var(--mono);letter-spacing:.06em;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:.8}
 .ws-tile.dim{opacity:.28}
@@ -66,11 +66,11 @@ const CSS = `
 .ws.touch .ws-grid{gap:5px}
 .ws.touch .ws-col{gap:3px}
 .ws.touch.compact .ws-col{flex:0 0 150px}
-.ws.touch .ws-head{height:26px;font-size:11px;padding:0 4px;gap:4px}
+.ws.touch .ws-head{height:26px;font-size:10px;padding:0 2px;gap:3px}
 .ws.touch .ws-head .ws-k{font-size:10px;padding:2px 4px}
-.ws.touch .ws-tile{height:42px}
-@media (max-height:335px){.ws.touch .ws-tile{height:34px}.ws.touch .ws-tile svg{width:22px;height:22px}.ws.touch .ws-head{height:22px;font-size:10px;letter-spacing:0;padding:0 3px;gap:3px}.ws.touch .ws-head .ws-k{font-size:9px;padding:2px 3px}.ws.touch .ws-grid{gap:4px}}
-.ws.touch .ws-tile svg{width:28px;height:28px}
+.ws.touch .ws-tile{height:min(42px,calc((100dvh - 100px)/6))}
+@media (max-height:335px){.ws.touch .ws-tile{height:min(34px,calc((100dvh - 96px)/6))}.ws.touch .ws-tile svg{width:22px;height:22px}.ws.touch .ws-head{height:22px;font-size:10px;letter-spacing:0;padding:0 3px;gap:3px}.ws.touch .ws-head .ws-k{font-size:9px;padding:2px 3px}.ws.touch .ws-grid{gap:4px}}
+.ws.touch .ws-tile svg{width:30px;height:min(24px,60%)}
 .ws.touch .ws-tile .ws-k{display:none}
 .ws.touch .ws-tile .ws-nm{font-size:7px;bottom:2px}
 .ws.touch .ws-n{font-size:8px}
@@ -271,7 +271,8 @@ export class WeaponSelectUi {
       head.className = 'ws-head';
       head.dataset.col = String(ci);
       head.innerHTML = `<span class="ws-k">${c.index + 1}</span>`;
-      head.append((this.touch && CATEGORIES[c.index]!.short) || CATEGORIES[c.index]!.name);
+      const category = CATEGORIES[c.index]!;
+      head.append(((this.touch || window.innerWidth < 1100) && category.short) || category.name);
       col.appendChild(head);
       c.items.forEach((it, ri) => {
         const t = document.createElement('div');

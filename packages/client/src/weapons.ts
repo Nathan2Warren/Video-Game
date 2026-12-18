@@ -25,9 +25,8 @@ import { drawBlend, wornPose } from './draw-pose';
  * two-bone IK after the locomotion clips run, so the walk cycle keeps its legs and body while the
  * hands stay on the grip and handguard. Shots flash at the muzzle.
  *
- * The carbine is our existing Colt M4A1 model. The sidearm is authored here in code (we have no
- * pistol asset): a compact polymer-frame pistol of about 200 triangles, sized from a real one. The
- * rifle, bat and sword are authored in weapon-models.ts the same way.
+ * The original carbine and sidearm keep their own sights and poses. Pack models load individually
+ * on demand. The code-built rifle and melee pieces remain available without an asset build.
  *
  * Melee weapons are held in both hands out in front of the chest; a swing turns the gun root
  * through the arc in swing.ts (with the upper body twisting into it), and the IK keeps the hands on
@@ -49,11 +48,20 @@ const RETICLE_LIFT = 0.002;
 const RETICLE_SIZE = 0.018;
 /** The sight line down the carbine's optic: the window's centre in the gun root's frame (the reticle's centre). */
 const OPTIC_SIGHT: Vec3 = [OPTIC_AT[0] + OPTIC_GLASS[0], OPTIC_AT[1] + OPTIC_GLASS[1], OPTIC_AT[2] + OPTIC_GLASS[2] + RETICLE_LIFT];
-/**
- * The 12-gauge: a Remington 870 (CC BY, see CREDITS.md), barrel along -Z and centred on its bounds by the pipeline. Its
- * pump and action bars are their own node, so the pump slides back and forward on each rack.
- */
-export const SHOTGUN_MODEL = 'shotgun-870';
+export const SHOTGUN_MODEL = 'weapons/m1014';
+export const LMG_MODEL = 'weapons/m249';
+
+/** Individual manifest entries keep unequipped guns out of both download and avatar construction. */
+export const PACK_MODELS = new Map<number, string>([
+  [Weapon.Shotgun, SHOTGUN_MODEL], [Weapon.Rifle, 'weapons/awp'], [Weapon.Lmg, LMG_MODEL],
+  [Weapon.Sword, 'weapons/katana'], [Weapon.Bat, 'weapons/baseball-bat'], [Weapon.Knife, 'weapons/knife'],
+  [Weapon.M9, 'weapons/m9'], [Weapon.G18, 'weapons/g18'], [Weapon.M1917, 'weapons/m1917'],
+  [Weapon.DesertEagle, 'weapons/desert-eagle'], [Weapon.MiniUzi, 'weapons/mini-uzi'], [Weapon.M1873, 'weapons/m1873'],
+  [Weapon.Ak47, 'weapons/ak47'], [Weapon.M4A1, 'weapons/m4a1'], [Weapon.ScarL, 'weapons/scar-l'],
+  [Weapon.G36, 'weapons/g36'], [Weapon.Groza, 'weapons/groza'], [Weapon.An94, 'weapons/an94'],
+  [Weapon.M14, 'weapons/m14'], [Weapon.Kar98k, 'weapons/kar98k'], [Weapon.M24, 'weapons/m24'], [Weapon.M82B, 'weapons/m82b'],
+]);
+
 /**
  * The rocket launcher: a low-poly RPG-7 (CC BY, see CREDITS.md), 1.33 m with its rocket loaded, warhead along -Z, centred on
  * its bounds. The warhead is its own mesh, and its nose fuse is cut from the part it shares (splitLauncher), so the
@@ -71,16 +79,8 @@ export const FLAMETHROWER_MODEL = 'flamethrower';
  * the tube, come back with the reload, and fly. Loaded only in rooms with the military base, where it's found.
  */
 export const STINGER_MODEL = 'military/fim-92-stinger';
-/**
- * The sniper rifle: "Accuracy International Arctic Warfare (Low-Poly)" by GoldbergR (CC BY, see CREDITS.md), 1.17 m,
- * muzzle along -Z, centred on its bounds, colour-only materials. Its bolt (and firing pin) are their own meshes, so the
- * bolt can be worked after each shot (SNIPER_BOLT). Until it loads the rifle is the code-authored one (rifleGeometry).
- */
-export const SNIPER_MODEL = 'sniper-rifle';
 /** The SMG: "Low-Poly HK MP5" by TastyTony (CC BY, see CREDITS.md), 0.7 m, muzzle along -Z, centred on its bounds, colour-only materials. */
 export const SMG_MODEL = 'smg-mp5';
-/** The LMG: "Low-Poly M249 SAW" by TastyTony (CC BY, see CREDITS.md), 1.04 m, muzzle along -Z, centred on its bounds, colour-only materials. */
-export const LMG_MODEL = 'lmg-m249';
 // The SMG mesh's front post sits lower than the rear notch. Level those two model points along the
 // view's -Z once at load time, then use the same transform for the eye line and the flash.
 const SMG_NOTCH = new THREE.Vector3(0.00193, 0.1335, 0.0524);
@@ -90,16 +90,8 @@ const SMG_OFFSET = new THREE.Matrix4()
   .setPosition(-SMG_NOTCH.x, -0.1, -0.33);
 const SMG_SIGHT = SMG_NOTCH.clone().applyMatrix4(SMG_OFFSET).toArray();
 const SMG_MUZZLE = new THREE.Vector3(0.00193, 0.0722, -0.35).applyMatrix4(SMG_OFFSET).toArray();
-const LMG_OFFSET = new THREE.Matrix4().makeTranslation(0, -0.04, -0.47);
-/** How much of the sky's light (indirect: ambient and reflections) the SMG and LMG keep; see setFlatGun. */
+/** How much of the sky's light (indirect: ambient and reflections) the SMG keeps; see setFlatGun. */
 const FLAT_GUN_SKY = 0.4;
-/**
- * The middle of the LMG's rear peep sight, in the gun root's frame: measured off the model, where the peep's ring is
- * centred on x -0.0035, y 0.111 at z 0.249 (its front post, at z -0.30, shows its tip in the middle of the ring from there).
- */
-const LMG_PEEP: Vec3 = [-0.0035, 0.111 - 0.04, 0.249 - 0.47];
-/** The sniper model's bolt meshes: the bolt body and handle ("Bolt 1", "Bolt 2") and the firing pin. */
-const SNIPER_BOLT_PART = /Bolt|Firing Pin/;
 /** The Stinger model's missile meshes, and where the missile's middle sits along the bore (z, model frame). */
 const STINGER_MISSILE = /Missile/;
 export const STINGER_MISSILE_TAIL = 0.704;
@@ -139,6 +131,8 @@ export interface Hold {
    * instead of the arm locked straight and short of it. The gun stays in the shooting shoulder and on the aim.
    */
   blade?: number;
+  /** Pistols and compact guns use an extended two-hand stance. */
+  compact?: boolean;
 }
 
 /** Where the handle sits ahead of the melee pivot: halfway between the hands. */
@@ -189,7 +183,7 @@ const BLADE_SHOTGUN = 0.45;
 const BLADE_SNIPER = 0.7;
 const BLADE_LMG = 0.75;
 
-export const HOLDS: readonly Hold[] = [
+const baseHolds: Hold[] = [
   // Carbine: stock in the right shoulder pocket, barrel level, left hand forward on the handguard.
   // Right hand on the pistol grip, palm left, fingers forward and down; left hand under the handguard, palm up.
   // Its sight is the holographic sight on the carry handle (the iron sights, a rear aperture at z -0.307 and a front post
@@ -198,12 +192,9 @@ export const HOLDS: readonly Hold[] = [
   // Sidearm: both hands together, arms out in front of the chest.
   // The wrists sit behind and either side of the grip; the left hand wraps over the right's fingers.
   // Down the sights the arms push it out to about 28 cm from the eye (as far as the arms reach), the tops of the notch and the front post level.
-  { pivot: [0.13, 1.4, 0.02], right: [-0.08, -0.12, -0.38], left: [-0.15, -0.14, -0.38], muzzle: [-0.11, -0.04, -0.62], grip: [[-0.35, -0.35, -0.87], [0, 1, 0], [0.45, -0.3, -0.84], [0, 0.9, -0.3]], curl: [0.95, 0.85], flash: 0.12, sight: { at: [-0.11, -0.041, -0.418], relief: 0.28 } },
-  // Sniper rifle: shouldered like the carbine (the butt pad at the shoulder, SNIPER_OFFSET), the right hand on the
-  // thumbhole stock's pistol grip behind the trigger and the left out under the forend. Through the scope: the eye 9 cm
-  // behind its eyepiece (the rear glass, measured off the model), on the tube's axis 62 mm over the bore. The right
-  // hand leaves the grip to work the bolt after each shot (SNIPER_BOLT).
-  { pivot: [0.13, 1.4, 0.02], right: [0, -0.085, -0.255], left: [-0.01, -0.065, -0.6], muzzle: [0, 0, -1.107], grip: [[-0.25, -0.55, -0.8], [0, 1, 0], [0.35, 0.1, -0.93], [-0.6, 0.8, 0]], curl: [0.95, 0.75], flash: 0.3, sight: { at: [0, 0.062, -0.2575], relief: 0.09 }, blade: BLADE_SNIPER },
+  { pivot: [0.13, 1.4, 0.02], compact: true, right: [-0.08, -0.12, -0.38], left: [-0.15, -0.14, -0.38], muzzle: [-0.11, -0.04, -0.62], grip: [[-0.35, -0.35, -0.87], [0, 1, 0], [0.45, -0.3, -0.84], [0, 0.9, -0.3]], curl: [0.95, 0.85], flash: 0.12, sight: { at: [-0.11, -0.041, -0.418], relief: 0.28 } },
+  // AWP with the scope axis above the bore.
+  { pivot: [0.13, 1.4, 0.02], right: [0, -0.085, -0.255], left: [-0.01, -0.065, -0.6], muzzle: [0, 0, -1.11], grip: [[-0.25, -0.55, -0.8], [0, 1, 0], [0.35, 0.1, -0.93], [-0.6, 0.8, 0]], curl: [0.95, 0.75], flash: 0.3, sight: { at: [0, 0.076, -0.19], relief: 0.09 }, blade: BLADE_SNIPER },
   // The bat runs through the curled palms. The rig's hand bones are at the wrists, about
   // 9 cm from the knuckles, so the IK targets sit on opposite sides of the handle.
   {
@@ -216,11 +207,8 @@ export const HOLDS: readonly Hold[] = [
   MELEE_HOLD(-0.93),
   // Fists hold nothing (pose() returns before using this).
   MELEE_HOLD(-0.75),
-  // Shotgun: shouldered like the carbine, the right hand on the wrist of the stock, the left wrapped under the pump
-  // (it rides the pump back and forward on each rack: SHOTGUN_RACK).
-  // Down the sights (measured off the model): the eye looks along the flat top of the receiver, which ends at z -0.28
-  // about 5 mm over the bore, to the bead on the muzzle (its top 10.5 mm over the bore), the bead sitting on the receiver.
-  { pivot: [0.13, 1.4, 0.02], right: [0, -0.07, -0.25], left: [-0.005, -0.06, -0.52], muzzle: [0, 0, -0.91], grip: [[-0.25, -0.55, -0.8], [0, 1, 0], [0.35, 0.1, -0.93], [-0.6, 0.8, 0]], curl: [0.95, 0.8], flash: 0.34, sight: { at: [0, 0.0105, -0.28], relief: 0.18 }, blade: BLADE_SHOTGUN },
+  // M1014 with fixed fore-end and raised sights.
+  { pivot: [0.13, 1.4, 0.02], right: [0, -0.07, -0.25], left: [-0.005, -0.06, -0.52], muzzle: [0, 0, -0.94], grip: [[-0.25, -0.55, -0.8], [0, 1, 0], [0.35, 0.1, -0.93], [-0.6, 0.8, 0]], curl: [0.95, 0.8], flash: 0.34, sight: { at: [0, 0.061, -0.30], relief: 0.18 }, blade: BLADE_SHOTGUN },
   // Rocket launcher: the tube on top of the right shoulder (its wooden heat guard on the shoulder), the right hand on
   // the trigger grip by the cheek and the left on the forward grip, both wrapped round from the side. The muzzle is
   // the front of the tube, where the rocket leaves.
@@ -250,12 +238,51 @@ export const HOLDS: readonly Hold[] = [
   REMOTE_HOLD,
   // Keep the SMG at its original reach as it comes up to the eye (the hands move 3 cm forward).
   { pivot: [0.13, 1.4, 0.02], right: [0, -0.07, -0.22], left: [-0.01, -0.05, -0.42], muzzle: SMG_MUZZLE, grip: [[-0.25, -0.55, -0.8], [0, 1, 0], [0.35, 0.1, -0.93], [-0.6, 0.8, 0]], curl: [0.95, 0.75], flash: 0.16, sight: { at: SMG_SIGHT, relief: 0.305 }, blade: BLADE_SMG },
-  // LMG: shouldered, the right hand on the pistol grip and the left forward on the handguard over the box. Down the
-  // sights: the peep in the rear sight's leaf on the back of the feed cover (LMG_PEEP) to the front post, whose tip
-  // sits in the middle of the peep, the cheek on the stock behind it.
-  { pivot: [0.13, 1.4, 0.02], right: [0, -0.06, -0.3], left: [-0.01, -0.04, -0.62], muzzle: [0, 0, -1.0], grip: [[-0.25, -0.55, -0.8], [0, 1, 0], [0.35, 0.1, -0.93], [-0.6, 0.8, 0]], curl: [0.95, 0.75], flash: 0.26, sight: { at: LMG_PEEP, relief: 0.24 }, blade: BLADE_LMG },
-  MELEE_HOLD(-0.45), // Knife
+  // M249, sight line over the feed cover.
+  { pivot: [0.13, 1.4, 0.02], right: [0, -0.06, -0.3], left: [-0.01, -0.04, -0.62], muzzle: [0, 0, -1.0], grip: [[-0.25, -0.55, -0.8], [0, 1, 0], [0.35, 0.1, -0.93], [-0.6, 0.8, 0]], curl: [0.95, 0.75], flash: 0.26, sight: { at: [0, 0.091, -0.28], relief: 0.24 }, blade: BLADE_LMG },
+  MELEE_HOLD(-0.34), // Knife
 ];
+
+// Distances are measured from the stock end of each GLB. The bore runs down -Z.
+// Compact grips sit between both hands, forward of the chest.
+function compact(length: number, grip: number, sight: number): Hold {
+  const base = baseHolds[Weapon.Sidearm]!;
+  const back = -0.43 + grip;
+  return { ...base, muzzle: [-0.11, -0.04, back - length], sight: { at: [-0.11, sight - 0.04, back - 0.02], relief: 0.28 } };
+}
+
+function longGun(length: number, grip: number, support: number, sight: number, rear: number, scoped = false): Hold {
+  const base = baseHolds[scoped ? Weapon.Rifle : Weapon.Carbine]!;
+  return {
+    ...base, right: [0, -0.075, 0.06 - grip], left: [-0.01, -0.055, 0.06 - support],
+    muzzle: [0, 0, 0.06 - length], sight: { at: [0, sight, 0.06 - rear], relief: scoped ? 0.1 : 0.22 },
+  };
+}
+
+const packHolds: Record<number, Hold> = {
+  [Weapon.M9]: compact(0.216, 0.04, 0.017),
+  [Weapon.G18]: compact(0.2, 0.043, 0.034),
+  [Weapon.M1917]: compact(0.27, 0.035, 0.021),
+  [Weapon.DesertEagle]: compact(0.27, 0.055, 0.03),
+  [Weapon.MiniUzi]: compact(0.36, 0.12, 0.095),
+  // Short double barrel. Keep the grip forward of the shoulder, support hand under the barrels.
+  [Weapon.M1873]: {
+    ...baseHolds[Weapon.Shotgun]!, right: [0, -0.08, -0.28], left: [-0.01, -0.05, -0.52],
+    muzzle: [0, 0, -0.68], sight: { at: [0, 0.031, -0.32], relief: 0.24 },
+  },
+  [Weapon.Ak47]: longGun(0.88, 0.26, 0.56, 0.082, 0.46),
+  [Weapon.M4A1]: longGun(0.84, 0.22, 0.51, 0.111, 0.23),
+  [Weapon.ScarL]: longGun(0.89, 0.29, 0.56, 0.13, 0.29),
+  [Weapon.G36]: longGun(0.76, 0.22, 0.5, 0.12, 0.22),
+  [Weapon.Groza]: longGun(0.72, 0.33, 0.53, 0.148, 0.3),
+  [Weapon.An94]: longGun(0.94, 0.26, 0.57, 0.067, 0.32),
+  [Weapon.M14]: longGun(1.12, 0.3, 0.62, 0.049, 0.39),
+  [Weapon.Kar98k]: longGun(1.11, 0.27, 0.62, 0.05, 0.54, true),
+  [Weapon.M24]: longGun(1.09, 0.26, 0.63, 0.061, 0.3, true),
+  [Weapon.M82B]: longGun(1.24, 0.29, 0.66, 0.09, 0.27, true),
+};
+
+export const HOLDS: readonly Hold[] = WEAPONS.map((_, i) => packHolds[i] ?? baseHolds[i]!);
 
 /** A throw's arms pivot from the right shoulder, like a gun's. */
 const THROW_PIVOT: Vec3 = [0.13, 1.4, 0.02];
@@ -272,7 +299,7 @@ const REMOTE_AT: [number, number, number] = [-0.085, -0.02, -0.3];
 
 /**
  * A plain copy of a mesh's geometry for merging: unindexed, float positions and normals (whatever the asset pipeline
- * quantised them to), and `color` on every vertex. Texture coordinates are dropped (the sniper's materials are flat colours).
+ * quantised them to), and `color` on every vertex. The SMG uses flat colours.
  */
 export function flatGeometry(source: THREE.BufferGeometry, color: THREE.Color): THREE.BufferGeometry {
   const src = source.index ? source.toNonIndexed() : source;
@@ -326,7 +353,7 @@ const GUN_AT_BY_WEAPON: Partial<Record<number, Vec3>> = {
   [Weapon.Smg]: [0, 0, 0],
   [Weapon.Lmg]: [0, 0, 0],
 };
-export const GUN_AT: readonly (Vec3 | null)[] = WEAPONS.map((_, i) => GUN_AT_BY_WEAPON[i] ?? null);
+export const GUN_AT: readonly (Vec3 | null)[] = WEAPONS.map((_, i) => GUN_AT_BY_WEAPON[i] ?? (packHolds[i] ? [0, 0, 0] : null));
 
 /** Seconds to bring the gun up to the eye (or back down): quick, as a trained shooter does. */
 export const ADS_TIME = 0.18;
@@ -430,14 +457,6 @@ const STINGER_OFFSET = new THREE.Matrix4().makeTranslation(0, LAUNCHER_AXIS, STI
 /** The missile in the tube points its nose at the front end: turned about its own middle (z 0.079) and the tube's axis. */
 const STINGER_MISSILE_TURN = new THREE.Matrix4().makeTranslation(0.026, 0, 0.158).multiply(new THREE.Matrix4().makeRotationY(Math.PI));
 /**
- * The sniper model into the hold. Its bounds are centred, so (measured off the model) the bore sits 9 mm up and 7 mm
- * left of the origin and the butt pad 0.5835 m back: the bore comes onto the root's -Z and the pad to z +0.06.
- */
-const SNIPER_OFFSET = new THREE.Matrix4().makeTranslation(0.007, -0.009, -0.5235);
-/** The bore's axis in the sniper model's own frame (y, x), which the bolt turns about. */
-const SNIPER_BORE_Y = 0.009;
-const SNIPER_BORE_X = -0.007;
-/**
  * Working the bolt after a sniper shot, in seconds from the shot: the handle turns up `lift` rad from `up` to
  * `upEnd`, draws back `stroke` m by `back`, runs home by `home` and turns down by `end`. The right hand leaves the grip
  * for the handle at `reach` and is back on the grip at `done`. All inside the gun's 1.5 s between shots.
@@ -468,26 +487,6 @@ const FLAMER_OFFSET = new THREE.Matrix4().makeTranslation(0, -0.1, -0.4);
 /** Offset that puts the carbine model (barrel along +X, muzzle at x = 0) into the hold: muzzle forward, stock at the pivot. */
 const CARBINE_OFFSET = new THREE.Matrix4().compose(new THREE.Vector3(0, 0.0, -0.86), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2), new THREE.Vector3(1, 1, 1));
 
-/**
- * Offset that puts the shotgun model into the hold: its bounds are centred on the origin (0.97 m long, an 18.5-inch
- * barrel), so the butt pad comes back to the shoulder (z +0.06) and the bore line, near the top of the model, to the
- * hold's y 0.
- */
-const SHOTGUN_OFFSET = new THREE.Matrix4().makeTranslation(0, -0.075, -0.425);
-/** The shotgun model's pump and action bars, which slide on a rack. */
-const SHOTGUN_ACTION = 'action_low_remington_0';
-/** The model's own scale under the hold (the action's position is in the model's frame). */
-const SHOTGUN_SCALE = 1;
-/** A rack after each shot: the pump starts back `start` s after the shot, is fully back (`stroke` m) at `back`, home at `end`. */
-export const SHOTGUN_RACK = { start: 0.14, back: 0.3, end: 0.5, stroke: 0.085 } as const;
-/** How far back the pump is (m) `t` seconds after a shot. */
-export function rackOffset(t: number): number {
-  const { start, back, end, stroke } = SHOTGUN_RACK;
-  if (t <= start || t >= end) return 0;
-  const k = t < back ? (t - start) / (back - start) : 1 - (t - back) / (end - back);
-  // Eased: a snap back and a push home.
-  return stroke * (k * k * (3 - 2 * k));
-}
 /**
  * Cuts the launcher model's rocket out: the warhead mesh, and the nose fuse's triangles from the mesh it shares (the
  * rest of that mesh stays as it was). Returns the rocket (the warhead with its fuse, in the model's frame), or null if
@@ -673,24 +672,18 @@ interface View {
   headHidden?: boolean;
   /** Stands in for the shrunk head in the sun's shadow (shadow camera only). */
   headShadow?: THREE.Mesh;
-  /** Seconds since this avatar's last shot (for the shotgun's rack). */
+  /** Seconds since this avatar's last shot. */
   shotAge: number;
-  /** The shotgun's sliding pump (null if the model has none), and where it sits home in its parent's frame. */
-  action?: THREE.Object3D | null;
   /** The launcher's loaded rocket, found once the model is in. */
   rocket?: THREE.Object3D | null;
   /** The Stinger's loaded missile, likewise. */
   missile?: THREE.Object3D | null;
-  actionHome?: number;
   /** A throw: how far the arm is cocked back (0..1), whether Fire is held to cock it, and seconds since the last throw. */
   wind?: number;
   winding?: boolean;
   /** The weapon out of the car window (driveBy). */
   driveWeapon?: number;
   throwAge?: number;
-  /** The sniper's bolt (null if the model has none), and where it sits home along the bore. */
-  bolt?: THREE.Object3D | null | undefined;
-  boltHome?: number;
 }
 
 /** What pose() needs to aim a gun down its sights: whether to, the stance's aim height, and whether this is the view from the eye. */
@@ -909,23 +902,16 @@ export class Weapons {
   private carbine: THREE.Object3D | null = null;
   private sight: THREE.Object3D | null = null;
   private reticle: { geometry: THREE.PlaneGeometry; material: THREE.MeshBasicNodeMaterial } | null = null;
-  private shotgun: THREE.Object3D | null = null;
-  /** The SMG and LMG, merged to one vertex-coloured mesh each once loaded (setFlatGun). */
+  private pack = new Map<number, THREE.Object3D>();
+  /** The SMG, merged to one vertex-coloured mesh once loaded (setFlatGun). */
   private flatGuns = new Map<number, THREE.BufferGeometry>();
   private flatGunMaterial: THREE.Material | null = null;
   private launcher: THREE.Object3D | null = null;
   private flamer: THREE.Object3D | null = null;
   private stinger: THREE.Object3D | null = null;
-  /**
-   * Called with each weapon a body is posed holding (every frame, for anyone in view): main fetches the models of the
-   * shotgun, launcher, flamethrower and sniper rifle the first time one is held, so they stay out of the first download.
-   * The stand-in shows for the moment it takes.
-   */
+  /** Request models on first use, including when a pickup appears before anyone holds it. */
   onWant: ((weapon: number) => void) | null = null;
 
-  /** The sniper rifle, merged to one mesh (vertex colours), and its bolt to another (bolt frame: SNIPER_BORE_*). */
-  private sniper: { body: THREE.BufferGeometry; bolt: THREE.BufferGeometry | null } | null = null;
-  private sniperMaterial: THREE.MeshStandardNodeMaterial | null = null;
   /** The Stinger's missile, in the launcher model's frame: shown in the tube when loaded, and flown (rockets-view.ts). */
   missile: THREE.Group | null = null;
   /** The launcher's rocket (warhead and fuse), in the launcher model's frame: shown in the tube when loaded, and flown. */
@@ -1043,9 +1029,15 @@ export class Weapons {
     };
   }
 
-  /** The shotgun model, once loaded. */
-  setShotgun(model: THREE.Object3D): void {
-    this.shotgun = model;
+  /** Each pack model is centred lengthwise. Place its tip on the hold's muzzle or blade endpoint. */
+  setPackModel(weapon: number, model: THREE.Object3D): void {
+    const hold = HOLDS[weapon]!;
+    const bounds = new THREE.Box3().setFromObject(model);
+    const melee = WEAPONS[weapon]!.kind === 'melee';
+    model.position.set(hold.muzzle[0], hold.muzzle[1], hold.muzzle[2] - bounds.min.z - (melee ? MELEE_GRIP : 0));
+    model.traverse((o) => { o.castShadow = this.shadows; });
+    model.updateMatrixWorld(true);
+    this.pack.set(weapon, model);
   }
 
   /** The rocket launcher model, once loaded: its rocket is cut out to be shown or hidden on its own. */
@@ -1082,40 +1074,7 @@ export class Weapons {
   }
 
   /**
-   * The sniper rifle model, once loaded. It comes as 37 small meshes over 14 flat colours: they're merged into one mesh
-   * with the colours as vertex colours (one draw per rifle), and the bolt into a second that turns and slides.
-   */
-  setSniper(model: THREE.Object3D): void {
-    model.updateMatrixWorld(true);
-    const inv = new THREE.Matrix4().copy(model.matrixWorld).invert();
-    const body: THREE.BufferGeometry[] = [];
-    const bolt: THREE.BufferGeometry[] = [];
-    const boltFrame = new THREE.Matrix4().makeTranslation(-SNIPER_BORE_X, -SNIPER_BORE_Y, 0);
-    const local = new THREE.Matrix4();
-    model.traverse((o) => {
-      const m = o as THREE.Mesh;
-      if (!m.isMesh) return;
-      const mat = (Array.isArray(m.material) ? m.material[0] : m.material) as THREE.MeshStandardMaterial | undefined;
-      // The scope's lenses are near-clear glass: left out (the scope is seen from behind only as a dark eyepiece).
-      if (mat && mat.transparent && mat.opacity < 0.5) return;
-      const g = flatGeometry(m.geometry, mat?.color ?? new THREE.Color(0x222222));
-      local.multiplyMatrices(inv, m.matrixWorld);
-      const isBolt = SNIPER_BOLT_PART.test(m.name);
-      if (isBolt) local.premultiply(boltFrame);
-      g.applyMatrix4(local);
-      (isBolt ? bolt : body).push(g);
-    });
-    const merged = body.length ? mergeGeometries(body) : null;
-    const boltGeo = bolt.length ? mergeGeometries(bolt) : null;
-    for (const g of [...body, ...bolt]) g.dispose();
-    if (!merged) return;
-    // Parkerised steel and a polymer stock: a little sheen, not the source's chalky matte.
-    this.sniperMaterial ??= new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.35 });
-    this.sniper = { body: merged, bolt: boltGeo };
-  }
-
-  /**
-   * A gun model with colour-only materials (the SMG, the LMG), once loaded: its meshes merged into one with the colours
+   * A gun model with colour-only materials (the SMG), once loaded: its meshes merged into one with the colours
    * as vertex colours, so each costs one draw.
    */
   setFlatGun(weapon: number, model: THREE.Object3D): void {
@@ -1134,7 +1093,7 @@ export class Weapons {
     const merged = parts.length ? mergeGeometries(parts) : null;
     for (const g of parts) g.dispose();
     if (!merged) return;
-    merged.applyMatrix4(weapon === Weapon.Lmg ? LMG_OFFSET : SMG_OFFSET);
+    merged.applyMatrix4(SMG_OFFSET);
     // Their colours are near black (2 to 4 percent), but the sky's reflection off any surface is about 10 percent, which
     // turned the guns a pale blue-grey, worst up close down the sights. The sources ask for no specular at all; this
     // keeps the sun's highlights and dims what the sky lends them (indirect light only) so they read as black steel.
@@ -1148,7 +1107,7 @@ export class Weapons {
   }
 
   /** A fresh mesh group for one weapon, sharing geometry and materials (no carbine until it has loaded). */
-  model(weapon: number): THREE.Group {
+  model(weapon: number, held = false): THREE.Group {
     const g = new THREE.Group();
     const mesh = (geo: THREE.BufferGeometry, mat: THREE.Material): THREE.Mesh => {
       const m = new THREE.Mesh(geo, mat);
@@ -1156,7 +1115,13 @@ export class Weapons {
       g.add(m);
       return m;
     };
-    if (weapon === Weapon.Carbine && this.carbine) {
+    const loaded = this.pack.get(weapon);
+    if (loaded) {
+      g.add(loaded.clone());
+      g.userData.pack = true;
+    } else if (!held && PACK_MODELS.has(weapon) && this.onWant) {
+      this.onWant(weapon);
+    } else if (weapon === Weapon.Carbine && this.carbine) {
       const m = this.carbine.clone();
       m.applyMatrix4(CARBINE_OFFSET);
       m.traverse((o) => { o.castShadow = this.shadows; });
@@ -1174,11 +1139,6 @@ export class Weapons {
         dot.frustumCulled = false;
         g.add(dot);
       }
-    } else if (weapon === Weapon.Shotgun && this.shotgun) {
-      const m = this.shotgun.clone();
-      m.applyMatrix4(SHOTGUN_OFFSET);
-      m.traverse((o) => { o.castShadow = this.shadows; });
-      g.add(m);
     } else if (weapon === Weapon.Launcher && this.launcher) {
       const m = this.launcher.clone();
       if (this.rocket) m.add(this.rocket.clone());
@@ -1200,7 +1160,7 @@ export class Weapons {
       m.applyMatrix4(FLAMER_OFFSET);
       m.traverse((o) => { o.castShadow = this.shadows; });
       g.add(m);
-    } else if ((weapon === Weapon.Smg || weapon === Weapon.Lmg) && this.flatGuns.has(weapon) && this.flatGunMaterial) {
+    } else if (weapon === Weapon.Smg && this.flatGuns.has(weapon) && this.flatGunMaterial) {
       mesh(this.flatGuns.get(weapon)!, this.flatGunMaterial);
     } else if (weapon === Weapon.Grenade || weapon === Weapon.Molotov) {
       g.add(this.throwModels.mesh(weapon === Weapon.Grenade ? ThrownKind.Grenade : ThrownKind.Molotov));
@@ -1211,16 +1171,6 @@ export class Weapons {
     } else if (weapon === Weapon.Sidearm) {
       mesh(this.pistol.frame, this.polymer);
       mesh(this.pistol.slide, this.steel);
-    } else if (weapon === Weapon.Rifle && this.sniper && this.sniperMaterial) {
-      const body = mesh(this.sniper.body, this.sniperMaterial);
-      body.applyMatrix4(SNIPER_OFFSET);
-      if (this.sniper.bolt) {
-        const bolt = mesh(this.sniper.bolt, this.sniperMaterial);
-        bolt.name = 'sniper-bolt';
-        // On the bore's axis, so turning it about Z lifts the handle and moving it along Z works the action.
-        bolt.applyMatrix4(new THREE.Matrix4().makeTranslation(SNIPER_BORE_X, SNIPER_BORE_Y, 0).premultiply(SNIPER_OFFSET));
-      }
-      g.userData.sniper = true;
     } else if (weapon === Weapon.Rifle) {
       mesh(this.rifle.stock, this.composite);
       mesh(this.rifle.metal, this.steel);
@@ -1249,13 +1199,11 @@ export class Weapons {
     const flash = new THREE.Mesh(this.flashGeometry, this.flashMaterial);
     flash.visible = false;
     flash.frustumCulled = false;
-    const rifle = this.model(Weapon.Rifle);
-    // Melee weapons sit between the hands, pointing straight out along the root's -Z.
-    const bat = this.model(Weapon.Bat);
-    const sword = this.model(Weapon.Sword);
-    bat.position.z = sword.position.z = MELEE_GRIP;
-    // Indexed by weapon: fists hold nothing, and the shotgun fills in once its model has loaded (like the carbine).
-    const guns = [carbine, pistol, rifle, bat, sword, new THREE.Group(), this.model(Weapon.Shotgun), this.model(Weapon.Launcher), this.model(Weapon.Flamethrower), this.model(Weapon.Stinger), this.model(Weapon.Mortar), this.model(Weapon.C4), this.model(Weapon.Mine), this.model(Weapon.Grenade), this.model(Weapon.Molotov), this.model(Weapon.CameraDrone), this.model(Weapon.BombDrone), this.model(Weapon.RobotDog), this.model(Weapon.Smg), this.model(Weapon.Lmg)];
+    // Keep the common slots indexed without fetching every pack model for each new avatar.
+    const guns = Array.from({ length: Weapon.Lmg + 1 }, (_, i) =>
+      i === Weapon.Sidearm ? pistol : i === Weapon.Carbine ? carbine :
+        PACK_MODELS.has(i) ? new THREE.Group() : this.model(i));
+    guns[Weapon.Bat]!.position.z = guns[Weapon.Sword]!.position.z = MELEE_GRIP;
     for (const g of guns) g.visible = false;
     root.add(...guns, flash);
     avatar.add(root);
@@ -1286,6 +1234,27 @@ export class Weapons {
    */
   pose(id: number, avatar: THREE.Object3D, weapon: number, pitch: number, reloading: boolean, dt: number, low = false, aim?: AimDown): void {
     const v = this.view(id, avatar);
+    if (PACK_MODELS.has(weapon)) {
+      let group = v.guns[weapon];
+      if (!group) {
+        group = new THREE.Group();
+        if (weapon === Weapon.Knife) {
+          group.name = 'survival-knife';
+          group.position.z = MELEE_GRIP;
+        }
+        v.guns[weapon] = group;
+        v.root.add(group);
+      }
+      if (!group.userData.pack && (this.pack.has(weapon) || !group.userData.waiting)) {
+        for (const child of group.children) releaseClone(child);
+        group.clear();
+        // Held weapons can use a temporary mesh. Pickups retry until the final model arrives.
+        const model = this.model(weapon, true);
+        group.userData.waiting = !model.userData.pack;
+        if (model.children.length) group.add(...model.children);
+        group.userData.pack = model.userData.pack;
+      }
+    }
     const base = HOLDS[weapon] ?? HOLDS[0]!;
     // Aiming down the sights: the gun comes up to the eye over ADS_TIME (and goes back down for a reload).
     const up = !!aim?.on && !!base.sight && !reloading && WEAPONS[weapon]?.kind === 'gun';
@@ -1293,6 +1262,7 @@ export class Weapons {
     if (!base.sight || aim?.downed) v.ads = 0;
     if (!aim?.downed && v.crawlReload) v.crawlReload = 0;
     const k = v.ads * v.ads * (3 - 2 * v.ads);
+    if (weapon !== v.weapon) v.aimed = null;
     let hold = base;
     const gunAt = GUN_AT[weapon];
     if (k > 0) {
@@ -1309,16 +1279,8 @@ export class Weapons {
       v.weapon = weapon;
       v.swingAge = Infinity;
       v.batContact = undefined;
-      // A shot from the last gun doesn't rack or work this one's action.
+      // A shot from the last gun must not work this one's action.
       v.shotAge = Infinity;
-      // Survival-only. Other rooms never build or attach this model.
-      if (weapon === Weapon.Knife && !v.guns[weapon]) {
-        const knife = this.model(weapon);
-        knife.position.z = MELEE_GRIP;
-        knife.name = 'survival-knife';
-        v.guns[weapon] = knife;
-        v.root.add(knife);
-      }
       v.guns.forEach((g, i) => (g.visible = i === weapon));
       if (v.spear) v.spear.gun.visible = false;
       if (v.rod) v.rod.group.visible = false;
@@ -1341,21 +1303,10 @@ export class Weapons {
     }
     const melee = def?.kind === 'melee';
     if (this.carbine && v.guns[0]!.children.length === 0) v.guns[0]!.add(...this.model(Weapon.Carbine).children);
-    if (this.shotgun && v.guns[Weapon.Shotgun]!.children.length === 0) v.guns[Weapon.Shotgun]!.add(...this.model(Weapon.Shotgun).children);
-    for (const w of [Weapon.Smg, Weapon.Lmg]) if (this.flatGuns.has(w) && v.guns[w]!.children.length === 0) v.guns[w]!.add(...this.model(w).children);
+    if (this.flatGuns.has(Weapon.Smg) && !v.guns[Weapon.Smg]!.children.length) v.guns[Weapon.Smg]!.add(...this.model(Weapon.Smg).children);
     if (this.launcher && v.guns[Weapon.Launcher]!.children.length === 0) v.guns[Weapon.Launcher]!.add(...this.model(Weapon.Launcher).children);
     if (this.flamer && v.guns[Weapon.Flamethrower]!.children.length === 0) v.guns[Weapon.Flamethrower]!.add(...this.model(Weapon.Flamethrower).children);
     if (this.stinger && v.guns[Weapon.Stinger]!.children.length === 0) v.guns[Weapon.Stinger]!.add(...this.model(Weapon.Stinger).children);
-    if (this.sniper && !v.guns[Weapon.Rifle]!.userData.sniper) {
-      // The real rifle is in: it takes the stand-in's place.
-      const rifle = v.guns[Weapon.Rifle]!;
-      const stand = [...rifle.children];
-      rifle.clear();
-      for (const o of stand) releaseClone(o);
-      rifle.add(...this.model(Weapon.Rifle).children);
-      rifle.userData.sniper = true;
-      v.bolt = undefined;
-    }
     if (def?.kind === 'throw') {
       this.throwPose(v, avatar, weapon, pitch, reloading, dt);
       return;
@@ -1502,17 +1453,10 @@ export class Weapons {
       }
     }
     if (weapon === Weapon.Bat) fitBatGrip(avatar, v.root, v.arms, hold);
-    if (weapon === Weapon.Rifle) {
+    if (weapon === Weapon.Rifle || weapon === Weapon.Kar98k || weapon === Weapon.M24) {
       // Working the bolt: the handle turns up, draws back and runs home, and the right hand leaves the grip to ride it.
       v.shotAge += dt * this.timeScale;
       const pose = boltPose(v.shotAge);
-      const bolt = (v.bolt ??= v.guns[Weapon.Rifle]!.getObjectByName('sniper-bolt') ?? null);
-      if (bolt) {
-        v.boltHome ??= bolt.position.z;
-        bolt.position.z = v.boltHome + pose.back;
-        // The handle is on the right (+X): turning about +Z lifts it.
-        bolt.rotation.z = pose.turn;
-      }
       if (pose.hand > 0) {
         const r = Math.hypot(SNIPER_KNOB[0], SNIPER_KNOB[1]);
         const a = Math.atan2(SNIPER_KNOB[1], SNIPER_KNOB[0]) + pose.turn;
@@ -1525,18 +1469,6 @@ export class Weapons {
         return;
       }
       this.reachArms(v, avatar, hold);
-      return;
-    }
-    if (weapon === Weapon.Shotgun) {
-      // The rack: the pump slides back along the bore and home again, and the left hand rides it.
-      v.shotAge += dt * this.timeScale;
-      const back = rackOffset(v.shotAge);
-      const action = (v.action ??= v.guns[Weapon.Shotgun]!.getObjectByName(SHOTGUN_ACTION) ?? null);
-      if (action) {
-        v.actionHome ??= action.position.z;
-        action.position.z = v.actionHome + back / SHOTGUN_SCALE;
-      }
-      this.reachArms(v, avatar, back ? { ...hold, left: [hold.left[0], hold.left[1], hold.left[2] + back] } : hold);
       return;
     }
     this.reachArms(v, avatar, hold);
@@ -1826,7 +1758,7 @@ export class Weapons {
   private readonly gunPivot = new THREE.Vector3();
 
   /** In the on-foot view the gun and both shoulders pivot together around the eye. The
-   * normal arm solve still follows the pump and bolt, even while looking straight down. */
+   * normal arm solve still follows the fore-end and bolt, even while looking straight down. */
   private placeEyeHold(v: View, arms: Arm[], eye: THREE.Vector3, pitch: number, raised: number, hold: Hold, reloading: boolean): void {
     this.restoreEyeHold();
     this.eyeView = v;
@@ -1837,7 +1769,7 @@ export class Weapons {
     const depth = Math.max(0, -Math.sin(pitch)) * Math.abs(hold.muzzle[2]) + 0.22;
     const scale = Math.min(1, clearance / depth);
     const centre = avatar.worldToLocal(tmp.v0.copy(eye));
-    const sidearm = v.weapon === Weapon.Sidearm;
+    const sidearm = hold.compact;
     // The sidearm's bore already sits left of its pivot. The offset vanishes in ADS.
     root.position.set(sidearm ? 0.215 : 0.14, sidearm ? -0.07 : -0.15, 0.09)
       .applyAxisAngle(tmp.v1.set(1, 0, 0), pitch).multiplyScalar(1 - raised);
@@ -1877,9 +1809,9 @@ export class Weapons {
       if (only && arm.side !== only) continue;
       const local = arm.side === 1 ? hold.right : hold.left;
       tmp.t.set(...local);
-      // Cup the pump from below, with the thumb clear of the sight line.
-      const pump = v === this.eyeView && arm.side === -1 && v.weapon === Weapon.Shotgun;
-      if (pump) tmp.t.add(tmp.v0.set(-0.043, -0.018, 0.01));
+      // Cup the fore-end from below, with the thumb clear of the sight line.
+      const foreEnd = v === this.eyeView && arm.side === -1 && v.weapon === Weapon.Shotgun;
+      if (foreEnd) tmp.t.add(tmp.v0.set(-0.043, -0.018, 0.01));
       v.root.localToWorld(tmp.t);
       arm.upper.getWorldPosition(tmp.s);
       arm.fore.getWorldPosition(tmp.e);
@@ -1899,7 +1831,7 @@ export class Weapons {
         tmp.v0.set(...(arm.side === 1 ? rf : lf)).normalize().applyQuaternion(tmp.pq);
         tmp.v1.set(...(arm.side === 1 ? rt : lt)).normalize().applyQuaternion(tmp.pq);
         turnHand(arm, tmp.v0, tmp.v1);
-        curlFingers(arm, pump ? ADS_SUPPORT_CURL : hold.curl[arm.side === 1 ? 0 : 1]);
+        curlFingers(arm, foreEnd ? ADS_SUPPORT_CURL : hold.curl[arm.side === 1 ? 0 : 1]);
       }
     }
   }
@@ -2140,7 +2072,7 @@ export class Weapons {
   fire(id: number): void {
     const v = this.views.get(id);
     if (!v) return;
-    // A shotgun's nine pellets come as nine shots at once: one rack for them.
+    // All pellets from a blast share the same shot clock.
     if (v.shotAge > 0.05) v.shotAge = 0;
     v.flashAge = 0;
     v.flash.rotation.z = Math.random() * Math.PI;
@@ -2189,9 +2121,7 @@ export class Weapons {
     this.pistol.slide.dispose();
     this.rifle.stock.dispose();
     this.rifle.metal.dispose();
-    this.sniper?.body.dispose();
-    this.sniper?.bolt?.dispose();
-    this.sniperMaterial?.dispose();
+    this.pack.clear();
     for (const g of this.flatGuns.values()) g.dispose();
     this.flatGunMaterial?.dispose();
     this.bat.dispose();

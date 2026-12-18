@@ -32,9 +32,17 @@ export const SOUNDS: Record<string, SoundSource> = {
   rifle: { files: n('weapons', 'rifle', 4), gain: 1.5 },
   'rifle-far': { files: n('weapons', 'rifle-far', 4), gain: 1.3 },
   'rifle-own': { files: n('weapons', 'rifle-own', 4), gain: 1.5 },
-  /** The shotgun's report: the old heavy-rifle recording, played pitched down (see GameAudio.gunshot). Unchanged. */
-  'shotgun-boom': { files: n('weapons', 'shotgun-boom', 4), gain: 1.7 },
-  'shotgun-boom-far': { files: n('weapons', 'shotgun-boom-far', 1) },
+  // Rendered from live range recordings by tools/audio/firearms.py. Fetch one gun at a time.
+  ...Object.fromEntries([
+    'm1014', 'awp', 'm249', 'smg', 'm9', 'g18', 'm1917', 'desert-eagle', 'mini-uzi', 'm1873',
+    'ak47', 'm4a1', 'scar-l', 'g36', 'groza', 'an94', 'm14', 'kar98k', 'm24', 'm82b',
+  ].flatMap((name): [string, SoundSource][] => [
+    [name, { files: n('weapons/firearms', name, 3), gain: 1.45 }],
+    [name + '-far', { files: n('weapons/firearms', name + '-far', 2), gain: 1.25 }],
+    [name + '-reload', { files: ['weapons/firearms/' + name + '-reload'], gain: 1.2 }],
+  ])),
+  'bolt-open': { files: ['weapons/firearms/bolt-open'] },
+  'bolt-close': { files: ['weapons/firearms/bolt-close'] },
   'bat-swing': { files: n('melee', 'bat-swing', 4) },
   'bat-hit': { files: n('melee', 'bat-hit', 4), gain: 1.3 },
   'sword-swing': { files: n('melee', 'sword-swing', 4) },
