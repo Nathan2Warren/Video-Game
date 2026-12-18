@@ -15,6 +15,7 @@ export class TeamVoice {
   private readonly peers = new Map<number, Peer>();
   private stream: MediaStream | null = null;
   private self = 0;
+  private playbackVolume = 1;
   private closed = false;
   private timer = 0;
 
@@ -42,9 +43,19 @@ export class TeamVoice {
     for (const track of this.stream?.getAudioTracks() ?? []) track.enabled = !muted;
   }
 
-  setPlayerMuted(id: number, muted: boolean): void {
+  setPlaybackVolume(level: number): void {
+    this.playbackVolume = level;
+    for (const [id, { audio }] of this.peers) this.applyPlayback(id, audio);
+  }
+
+  private applyPlayback(id: number, audio: HTMLAudioElement): void {
+    audio.volume = this.playbackVolume;
+    audio.muted = this.playbackVolume === 0 || this.silenced.has(id);
+  }
+
+  refreshPlayerMute(id: number): void {
     const link = this.peers.get(id);
-    if (link) link.audio.muted = muted;
+    if (link) this.applyPlayback(id, link.audio);
   }
 
   receive({ kind, peer, data }: VoiceMessage): void {
@@ -115,7 +126,7 @@ export class TeamVoice {
     const stun = import.meta.env.VITE_VOICE_STUN_URL ?? 'stun:stun.l.google.com:19302';
     const pc = new RTCPeerConnection({ iceServers: local || !stun ? [] : [{ urls: stun }] });
     const audio = new Audio();
-    audio.muted = this.silenced.has(id);
+    this.applyPlayback(id, audio);
     const link: Peer = { pc, audio, pending: Promise.resolve(), timer: window.setTimeout(() => this.failed(id), 20_000) };
     this.peers.set(id, link);
     const active = (): boolean => this.peers.get(id) === link;

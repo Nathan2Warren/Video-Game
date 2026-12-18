@@ -49,6 +49,24 @@ describe('game sound setting', () => {
   });
 });
 
+it('saves incoming voice independently and restores the last audible level after mute', () => {
+  mockStorage();
+  const apply = vi.fn();
+  const voice = new MixChannel('voice', apply);
+  expect(voice.available).toBe(true);
+  expect(voice.percent).toBe(100);
+  voice.setVolume(38);
+  expect(apply).toHaveBeenLastCalledWith(0.38);
+  voice.setVolume(0);
+  expect(apply).toHaveBeenLastCalledWith(0);
+  const restored = new MixChannel('voice', apply);
+  expect(restored.percent).toBe(0);
+  restored.setMuted(false);
+  expect(apply).toHaveBeenLastCalledWith(0.38);
+  expect(new MixChannel('fx').percent).toBe(100);
+  expect(new MixChannel('music').percent).toBe(100);
+});
+
 describe('Music and Game FX', () => {
   it('restores each channel independently across rooms, even when the master is off', () => {
     mockStorage();

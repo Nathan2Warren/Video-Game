@@ -11,6 +11,7 @@ const voice = (page: Page) => page.locator('[data-setting="team-voice"]');
 const state = (page: Page) => page.evaluate(() => {
   const v = (window as unknown as { voiceTest: VoiceTest }).voiceTest;
   return {
+    volume: v.remote.find(audio => audio.srcObject)?.volume,
     attempts: v.attempts, mic: v.mic?.readyState, sending: v.mic?.enabled,
     playing: v.remote.filter((audio) => audio.srcObject && !audio.muted && !audio.paused).length,
   };
@@ -48,6 +49,9 @@ test('Esc opts in to room voice, F2 mutes only the selected player and leaving r
     await expect(voice(page)).toHaveAttribute('aria-checked', 'false');
     expect((await state(page)).attempts).toBe(0);
   }
+  const volume = a.locator('#voice-volume');
+  await volume.fill('35');
+  expect((await state(a)).attempts).toBe(0);
   await a.evaluate(() => { (window as unknown as { voiceTest: VoiceTest }).voiceTest.blocked = true; });
   await voice(a).click();
   await expect(voice(a)).toContainText('Microphone blocked', { timeout: 15_000 });
@@ -60,6 +64,17 @@ test('Esc opts in to room voice, F2 mutes only the selected player and leaving r
   for (const page of [a, b]) await expect.poll(() => state(page), { timeout: 20_000 }).toMatchObject({ mic: 'live', playing: 1 });
   expect((await state(a)).attempts).toBe(2); // denied, then granted
   expect((await state(b)).attempts).toBe(1);
+  expect((await state(a)).volume).toBeCloseTo(0.35);
+  expect((await state(b)).volume).toBe(1);
+  await a.keyboard.press('Escape');
+  await volume.fill('60');
+  expect((await state(a)).volume).toBeCloseTo(0.6);
+  const muteVoice = a.locator('[data-setting="voice-volume"] button');
+  await muteVoice.click();
+  expect(await state(a)).toMatchObject({ playing: 0, sending: true });
+  await muteVoice.click();
+  expect((await state(a)).volume).toBeCloseTo(0.6);
+  await a.locator('.sm-resume').click();
   await a.keyboard.press('F2');
   const mute = a.locator('[data-mute-player]');
   await mute.click();
