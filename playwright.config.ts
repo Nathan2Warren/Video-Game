@@ -1,4 +1,5 @@
 import { defineConfig, devices } from '@playwright/test';
+import { CHARACTERS, DAMAGE, HEAVY, HEAVY_GROUPS } from './e2e/browser-projects.mjs';
 
 // Every e2e server (the shared one and each spec's own, which spread process.env) holds its rooms at 17:30, as the game
 // always was before the shared day clock: a run's hour, its lights and frame cost, don't depend on when it ran, and no
@@ -10,13 +11,10 @@ process.env.SMUGGLING ??= '0';
 
 
 // These projects need the built character models and their animation clips.
-const DAMAGE = /gore\.spec/;
 const modelBrowser = process.env.CHARACTERS_MESA === '1' ? {
   headless: false,
   launchOptions: { args: ['--use-gl=angle', '--use-angle=gl', '--ignore-gpu-blocklist'] },
 } : {};
-const CHARACTERS = /accounts\.spec/;
-const HEAVY = /(airboat|alligator|passengers|tower-floors|mansions|black-hawk-seats|casino|bank|market|towers|marine|water-police|basketball|estates|helicopter|volleyball|spearfish|skatepark|birds|zombies|knockable-props|breakable-walls|club|bar|stinger|light-pool|charges|dogs|dog-carry|dog-stomp|room-caps|friends|robot-dog|jetpack|wingsuit|jet-wing|armored-truck|smuggling|warship|gun-store|miami-blockout|miami-destruction|ferry)\.spec/;
 
 // CI splits the heavy specs across runners (each spec has a server of its own, so they don't interfere). E2E_HEAVY_GROUP=1
 // to 8 pick the longest specs. Group 9 takes every other heavy spec, so a new one always
@@ -26,7 +24,6 @@ const HEAVY = /(airboat|alligator|passengers|tower-floors|mansions|black-hawk-se
 // catch-all gets there again: each test there costs its spec's own server start on top of its run. Group 6 is Miami's
 // polygon destruction alone (about 7 minutes here with two servers and five joins; no other group had that much room).
 // The ten multiplayer zombie tests put the catch-all over 20 minutes again (2026-12-16).
-const HEAVY_GROUPS = [/(casino|marine|basketball|friends)\.spec/, /(water-police|bank|helicopter|black-hawk-seats)\.spec/, /(estates|towers|stinger|bar|room-caps|miami-blockout)\.spec/, /(market|mansions|spearfish|passengers|breakable-walls|tower-floors)\.spec/, /(smuggling|club|robot-dog|volleyball|knockable-props|skatepark|warship|armored-truck|gun-store)\.spec/, /(miami-destruction)\.spec/, /ferry\.spec/, /zombies\.spec/];
 const heavyGroup = Number(process.env.E2E_HEAVY_GROUP ?? 0);
 const heavyMatch = HEAVY_GROUPS[heavyGroup - 1] ?? HEAVY;
 const heavyIgnore = heavyGroup > HEAVY_GROUPS.length ? HEAVY_GROUPS : [];
