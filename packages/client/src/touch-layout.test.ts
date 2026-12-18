@@ -74,6 +74,11 @@ describe('touch layout', () => {
     expect(bat).toContain('fire');
   });
 
+  it('keeps only the sidearm controls while crawling and frees both hands during a drag', () => {
+    expect(visibleButtons(s({ patient: 'crawl', usable: true, charges: true }))).toEqual(['fire', 'reload']);
+    expect(visibleButtons(s({ patient: 'drag' }))).toEqual([]);
+  });
+
   it('has no SPRINT, PRONE or WEAPON button on foot (the stick sprints, CROUCH holds to prone, MORE has the slots)', () => {
     for (const st of [base, s({ swimming: true })]) {
       const ids = visibleButtons(st);

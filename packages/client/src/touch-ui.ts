@@ -306,7 +306,7 @@ export function mountTouchControls(state: TouchState): { release(): void; dispos
     // Aiming switches off with a weapon you can't aim down (a melee weapon). In a tank the button is the machine gun.
     if (!w.scope && !(state.driving && (state.tank || state.himars))) state.scope = false;
     const ls: LayoutState = {
-      arenaSwap: state.arenaSwap,
+      arenaSwap: state.arenaSwap, patient: state.patient,
       driving: state.driving, flying: state.flying, jet: state.jet, gun: state.gun, driveBy: state.driveBy, tank: state.tank, himars: state.himars,
       swimming: state.swimming, riding: state.riding, board: state.board, drone: state.drone, usable: state.usable, useLabel: state.useLabel,
       melee: w.melee, sights: w.scope, reloadLabel: state.reloadLabel, charges: state.charges, jetWing: state.jetWing, stomp: state.stomp, sub: state.sub, aboard: state.aboard, station: state.station, missile: state.missile,

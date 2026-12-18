@@ -24,6 +24,7 @@ export interface Spot {
 /** The whole state the layout depends on (written by the game each frame into TouchState). */
 export interface LayoutState {
   arenaSwap?: boolean;
+  patient?: 'crawl' | 'drag' | null;
   driving: boolean;
   flying: boolean;
   jet: boolean;
@@ -159,6 +160,7 @@ export function visibleButtons(s: LayoutState): ButtonId[] {
   const add = (...ids: ButtonId[]): void => { out.push(...ids); };
   switch (key) {
     case 'foot':
+      if (s.patient) return s.patient === 'drag' ? [] : ['fire', 'reload'];
       add('fire', 'jump', 'crouch', 'more');
       if (!s.melee || s.reloadLabel) add('reload');
       if (s.sights) add('scope');

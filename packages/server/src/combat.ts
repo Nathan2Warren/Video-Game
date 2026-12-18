@@ -374,7 +374,7 @@ export interface Arms {
   downUntil: number;
   /** Fire was held on the last input: a charge goes out once per press, not one each cooldown while held. */
   fireHeld?: boolean;
-  /** The weapon a reload in progress fills: the one in hand, or the sidearm when it started at the wheel. */
+  /** The weapon a reload in progress fills: the one in hand, or the sidearm at the wheel or while downed. */
   reloadSlot?: number;
   /** At the wheel, aiming the sidearm out of the window (drive-by.ts). Sent, so others draw it. */
   driveBy?: boolean;
@@ -851,11 +851,25 @@ export class Combat {
   input(id: number, input: InputCommand, tick: number): void {
     const arms = this.arms.get(id);
     const p = this.sim.players.get(id);
-    if (!arms || !p || isDead(p)) return;
+    if (!arms || !p) return;
+    const dead = isDead(p);
+    const patient = dead && this.armory === 'zombies' ? this.zombies?.care.patients.get(id) : undefined;
+    if (dead && (!patient || tick >= patient.bleedAt || p.vehicle)) return;
     arms.clock = Math.min(arms.clock + 1, tick);
     arms.inputAt = tick;
     arms.aim = input.yaw;
     arms.pitch = input.pitch ?? 0;
+    // Infinite Ammo borrows the shot, never the rounds (even a tossed gun keeps its real counts).
+    const infinite = this.armory === 'zombies' && !!this.zombies?.powerActive(id, 'infinite', tick);
+    if (infinite) this.cancelGunReload(arms);
+    if (patient) {
+      // Borrow the pistol slot without changing the loadout to restore on rescue or drop on death.
+      // No selection, detonation, throwing, drone controls or vehicle weapons while bleeding out.
+      if (!(arms.owned & weaponBit(Weapon.Sidearm))) return;
+      arms.sights = !!(input.buttons & Buttons.Sights);
+      this.gunInput(id, p, arms, input, tick, Weapon.Sidearm, infinite);
+      return;
+    }
     // The detonator works from anywhere, whatever is in hand: on foot, at the wheel, in the air.
     if (input.buttons & Buttons.Detonate) this.charges.detonate(id, tick);
     arms.ammo[Weapon.C4] = MAX_C4 - this.charges.count(id, ChargeKind.C4);
@@ -980,9 +994,6 @@ export class Combat {
     if (arms.sights && WEAPONS[arms.weapon]!.mortar && !inWater(p)) {
       if (!arms.laid || Math.hypot(p.x - arms.laid.x, p.z - arms.laid.z) > MORTAR_DEPLOY_SLIP) arms.laid = { x: p.x, z: p.z, tick };
     } else arms.laid = undefined;
-    // Infinite Ammo borrows the shot, never the rounds (even a tossed gun keeps its real counts).
-    const infinite = this.armory === 'zombies' && this.zombies?.powerActive(id, 'infinite', tick);
-    if (infinite) this.cancelGunReload(arms);
     // Aiming down a Stinger: its seeker looks for an aircraft or a tank along the aim.
     if (arms.sights && WEAPONS[arms.weapon]!.seeker && !inWater(p) && !arms.reloadUntil) this.shoulderSeek(p, input, tick, arms);
     else arms.lock = null;
@@ -1022,6 +1033,11 @@ export class Combat {
       if (this.swings.length < MAX_SWINGS_PER_SNAPSHOT) this.swings.push({ attacker: id, kind: 'swing', target: 0 });
       return;
     }
+    this.gunInput(id, p, arms, input, tick, slot, infinite, seat, grounded);
+  }
+
+  private gunInput(id: number, p: SimPlayer, arms: Arms, input: InputCommand, tick: number, slot: number, infinite: boolean, seat?: VehicleState, grounded = false): void {
+    const weapon = WEAPONS[slot]!;
     if (!infinite && (input.buttons & Buttons.Reload) && !arms.reloadUntil && arms.ammo[slot]! < weapon.magazine) this.reload(id, arms, slot, tick);
     if (grounded) return;
     if (!(input.buttons & Buttons.Fire) || p.down || stanceBusy(p) || onLedge(p) || arms.reloadUntil || !ready(arms, arms.nextShot, arms.nextShotClock, tick)) return;
@@ -1051,7 +1067,10 @@ export class Combat {
     // From a seat, only within its arc (drive-by.ts): never through a seat-mate, the seats in front, the dash or the roof.
     const exit = seat ? driveByExit(seat, p.seat ?? 0, input.yaw, input.pitch ?? 0, this.seatsList(seat)) : null;
     if (exit?.blocked) return;
-    const ray = seat ? driveByRay(p.x, p.y, p.z, seat, input.yaw, input.pitch ?? 0, p.seat ?? 0) : footViewRay(p, input, arms.sights && sightsAtEye(slot));
+    const body = isDead(p) ? { x: p.x, y: p.y, z: p.z, stance: Stance.Prone } : p;
+    const ray = seat
+      ? driveByRay(p.x, p.y, p.z, seat, input.yaw, input.pitch ?? 0, p.seat ?? 0)
+      : footViewRay(body, input, !!arms.sights && sightsAtEye(slot));
     if (!seat) this.fromBody(p, ray);
     if (!infinite && arms.ammo[slot]! <= 0) {
       this.reload(id, arms, slot, tick);
@@ -1206,6 +1225,21 @@ export class Combat {
     const duration = WEAPONS[slot]!.reloadTicks;
     arms.reloadUntil = tick + (fast ? Math.round(duration * 0.8) : duration);
     arms.reloadSlot = slot;
+  }
+
+  private advanceReload(id: number, arms: Arms, tick: number): void {
+    // A teammate can pick up Infinite Ammo while this player is idle mid-reload.
+    if (arms.reloadUntil && this.armory === 'zombies' && this.zombies?.powerActive(id, 'infinite', tick)) this.cancelGunReload(arms);
+    if (arms.reloadUntil && tick >= arms.reloadUntil) {
+      const slot = arms.reloadSlot ?? arms.weapon;
+      if (arms.reserve && this.finite(slot)) {
+        // Finite spare rounds: what the magazine lacks comes out of the reserve, as far as it goes.
+        const take = Math.min(WEAPONS[slot]!.magazine - arms.ammo[slot]!, arms.reserve[slot]!);
+        arms.ammo[slot]! += take;
+        arms.reserve[slot]! -= take;
+      } else arms.ammo[slot] = WEAPONS[slot]!.magazine;
+      arms.reloadUntil = 0;
+    }
   }
 
   /** Puts a weapon in hand. Switching drops a reload or a swing in progress and takes a moment. */
@@ -2952,12 +2986,27 @@ export class Combat {
     if (p.health > 0) return false;
     arms.reloadUntil = 0;
     arms.swing = null;
-    if (this.armory === 'zombies' && this.zombies?.care.lethal(id, tick, attacker, cause)) return false;
+    if (this.armory === 'zombies' && this.zombies?.care.lethal(id, tick, attacker, cause)) {
+      arms.driveBy = arms.sights = false;
+      arms.laid = undefined;
+      arms.lock = null;
+      return false;
+    }
     return this.finishDeath(id, tick);
+  }
+
+  /** Stop borrowing the pistol before handing the survivor their original weapon. */
+  endDowned(id: number): void {
+    const arms = this.arms.get(id);
+    if (!arms) return;
+    arms.sights = false;
+    arms.reloadUntil = 0;
+    unset(arms, 'reloadSlot');
   }
 
   /** A rescue defers all irreversible consequences, including the attribution passed to Room. */
   finishSurvivalDeath(id: number, tick: number, attacker: number, cause: DeathCauseId): void {
+    this.endDowned(id);
     if (!this.finishDeath(id, tick)) return;
     this.onDeath?.(id, tick, attacker, cause);
     if (attacker && attacker !== id && this.sim.players.has(attacker)) this.onCrime?.(attacker, 'defeat', tick);
@@ -3584,7 +3633,10 @@ export class Combat {
       if (!p) continue;
       if (isDead(p)) {
         p.down = false;
-        if (this.zombies?.care.pending(id)) continue;
+        if (this.zombies?.care.pending(id)) {
+          if (arms.reloadSlot === Weapon.Sidearm && this.zombies.care.patients.has(id)) this.advanceReload(id, arms, tick);
+          continue;
+        }
         this.keepCorpse(id, p);
         if (!this.arena && tick - arms.diedAt >= RESPAWN_TICKS) {
           if (this.zombies?.awaitingNextRun(id)) {
@@ -3606,18 +3658,7 @@ export class Combat {
       // Still flying or sliding: down until a while after they stop (knock-throw.ts), however long the throw.
       if (p.down && (p.vx || p.vz || isFalling(p))) arms.downUntil = Math.max(arms.downUntil, tick + THROW_LIE_TICKS);
       if (p.down && tick >= arms.downUntil) p.down = false;
-      // A teammate can pick up Infinite Ammo while this player is idle mid-reload.
-      if (arms.reloadUntil && this.armory === 'zombies' && this.zombies?.powerActive(id, 'infinite', tick)) this.cancelGunReload(arms);
-      if (arms.reloadUntil && tick >= arms.reloadUntil) {
-        const slot = arms.reloadSlot ?? arms.weapon;
-        if (arms.reserve && this.finite(slot)) {
-          // Finite spare rounds: what the magazine lacks comes out of the reserve, as far as it goes.
-          const take = Math.min(WEAPONS[slot]!.magazine - arms.ammo[slot]!, arms.reserve[slot]!);
-          arms.ammo[slot]! += take;
-          arms.reserve[slot]! -= take;
-        } else arms.ammo[slot] = WEAPONS[slot]!.magazine;
-        arms.reloadUntil = 0;
-      }
+      this.advanceReload(id, arms, tick);
       if (p.health !== undefined && p.health < MAX_HEALTH) {
         const delay = this.armory === 'zombies' && this.zombies?.isPlaying(id) ? this.zombies.squad.regenDelay : REGEN_DELAY_TICKS;
         if (tick - arms.lastHit >= delay) p.health = Math.min(MAX_HEALTH, p.health + REGEN_PER_SECOND * TICK_DT);

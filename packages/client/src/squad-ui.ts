@@ -1,4 +1,4 @@
-import { BARRICADE_DISTANCE, CARE_REACH, FORT_COST, GEAR_CAP, GEAR_KINDS, GEAR_LIMIT, GEAR_REACH, type GearKind } from '@game/shared';
+import { BARRICADE_DISTANCE, BLEED_TICKS, CARE_REACH, REVIVE_TICKS, TICK_HZ, FORT_COST, GEAR_CAP, GEAR_KINDS, GEAR_LIMIT, GEAR_REACH, type GearKind } from '@game/shared';
 import { chargeLocation, gearRemaining, kitOffer, KITS, type GearSelection } from './field-equipment';
 import { control, deskKey, holdHint, keyTag } from './input-hints';
 import { SHOPS, powered, SUPPLY_CHANNEL_SECONDS, SUPPLY_BOOST, SUPPLY_HEAL, SUPPLY_SCRAP, SUPPLY_SITES, supplyBonus, BARRICADE_COST, BARRICADE_HP, REPAIR_COST, type Barricade, SUPPLIES, supplyOffer, ZOMBIE_NOTICES, type SquadOrder, type ZombieStateMessage } from '@game/shared';
@@ -395,7 +395,7 @@ export class SquadUi {
       s.phase === 'countdown' ? 'Field kits unlock on wave 1.' :
       `${s.fort?.gear?.length ?? 0}/${GEAR_LIMIT} gear slots used · Packed gear counts toward the limit.`;
     const c = s.care;
-    this.medical.textContent = 'Rescue within 30s · ' + (c?.patients.length ?? 0) + ' down. Revive for 4s or drag to cover.';
+    this.medical.textContent = `Rescue within ${BLEED_TICKS / TICK_HZ / 60} min · ${c?.patients.length ?? 0} down. Revive for ${REVIVE_TICKS / TICK_HZ}s or drag to cover.`;
     this.delivery.hidden = !s.drop;
     if (s.drop) {
       const status = s.drop.opened ? 'Secured' : s.drop.landed ? 'On the ground' : s.drop.rerouted ? 'Diverted' : 'Inbound';

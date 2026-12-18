@@ -1,3 +1,4 @@
+import { crawlPatient } from './zombies/crawl';
 import { unset } from './shape';
 import type { InputCommand } from './input';
 import { TICK_DT } from './constants';
@@ -15,6 +16,8 @@ import { robotCharacter, stepRobot } from './robot';
  * difference is blended away over a short time instead of snapping.
  */
 export class Predictor {
+  /** Only Zombie Survival patients can move while down. */
+  patient = false;
   private pending: InputCommand[] = [];
   private errorX = 0;
   private errorZ = 0;
@@ -53,6 +56,7 @@ export class Predictor {
   /** One predicted tick: the bridges' leaves move on with it (one input a tick, as the server applies them). */
   private step(input: InputCommand): void {
     this.sim.setBridgeTick(this.sim.bridgeTick + 1);
+    if (this.patient) return crawlPatient(this.sim, this.localId, input);
     this.sim.applyInput(this.localId, input, TICK_DT);
     const p = this.state;
     if (!this.drone || p?.pilot !== this.drone.id) return;

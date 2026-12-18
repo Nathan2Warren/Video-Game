@@ -11,6 +11,8 @@ import { MemorySurvivalRecords, type SurvivalRecords } from './survival-records'
 import { SurvivalRun } from './survival-run';
 import { SurvivalEntry } from './survival-entry';
 import { Roster } from './roster';
+import { cleanChat } from '@game/shared';
+import { chatTeam } from './chat';
 import { RoomVoice, VoiceBudget } from './room-voice';
 import { MiamiTables, miamiTablesDir } from './miami-tables';
 import { BeachClub } from './beach-club';
@@ -586,6 +588,7 @@ export async function startGameServer(options: GameServerOptions): Promise<GameS
       probe();
     }, PING_MS).unref();
 
+    const chatBudget = new MessageBudget(1, 4, clock.now());
     let voiceBudget: VoiceBudget | undefined;
     ws.on('message', (data: RawData, isBinary: boolean) => {
       if (!isBinary) return ws.close(1003, 'binary only');
@@ -598,6 +601,21 @@ export async function startGameServer(options: GameServerOptions): Promise<GameS
           return;
         }
         if (waiting) return;
+        if (message.type === MessageType.Chat) {
+          const text = cleanChat(message.text);
+          if (!text || message.name || !chatBudget.spend(clock.now())) return;
+          const team = message.team ? chatTeam(room, id) : undefined;
+          if (message.team && !team) {
+            ws.send(encode({ type: MessageType.Chat, name: '', team: true, text: 'No team here. Press Y for everyone.' }));
+            return;
+          }
+          const data = encode({ type: MessageType.Chat, name: net.names.get(id)!, text, team: message.team });
+          for (const [other, socket] of net.sockets) {
+            if (team && chatTeam(room, other) !== team) continue;
+            if (socket.readyState === WebSocket.OPEN && socket.bufferedAmount <= MAX_BUFFERED_BYTES) socket.send(data);
+          }
+          return;
+        }
         if (net.entry && message.type !== MessageType.Input && message.type !== MessageType.Voice &&
             message.type !== MessageType.SetLook) room.zombies.care.interact(id);
         if (message.type === MessageType.Input) room.receiveInputs(id, message.inputs);

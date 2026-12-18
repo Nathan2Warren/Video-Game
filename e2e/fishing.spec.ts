@@ -56,12 +56,12 @@ test('an angler buys a rod, casts off the jetty, fights a fish in and is paid; a
   for (const page of [a, b]) page.on('pageerror', (e) => errors.push(e.message));
   const [aId] = await Promise.all([join(a), join(b)]);
 
-  // The dive desk offers the scuba set first, then the diver scooter, then the rod: U buys each.
-  await a.keyboard.press('KeyU');
+  // The dive desk offers the scuba set first, then the diver scooter, then the rod. The left bracket buys each.
+  await a.keyboard.press('BracketLeft');
   await expect.poll(() => game(a, (g) => g.cash)).toBe(700);
-  await a.keyboard.press('KeyU');
+  await a.keyboard.press('BracketLeft');
   await expect.poll(() => game(a, (g) => g.cash)).toBe(100);
-  await a.keyboard.press('KeyU');
+  await a.keyboard.press('BracketLeft');
   await expect.poll(() => game(a, (g) => g.fishing.ready)).toBe(true);
   expect(await game(a, (g) => g.cash)).toBe(0);
   await expect.poll(() => game(a, (g) => g.fishing.prompt)).toMatch(/to cast/);

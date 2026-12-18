@@ -13,9 +13,9 @@ const CSS = `
 @media (pointer:coarse){.gr-desk{left:calc(env(safe-area-inset-left) + 12px);transform:none;align-items:flex-start;max-width:calc(100vw - 250px)}}
 `;
 
-/** U buys at a desk, and otherwise switches the scuba set; V switches the jetpack, Y the diver scooter, H the fishing rod. */
-const KEYS: Partial<Record<string, GearItem>> = { KeyU: 'scuba', KeyV: 'jetpack', KeyY: 'scooter', KeyH: 'rod' };
-const KEY_HINT: Record<GearItem, string> = { scuba: 'U', jetpack: 'V', scooter: 'Y', rod: 'H' };
+/** The left bracket doubles as the buy key at a desk. */
+const KEYS: Partial<Record<string, GearItem>> = { BracketLeft: 'scuba', KeyV: 'jetpack', BracketRight: 'scooter', KeyH: 'rod' };
+const KEY_HINT: Record<GearItem, string> = { scuba: '[', jetpack: 'V', scooter: ']', rod: 'H' };
 const SHORT: Record<GearItem, string> = { scuba: 'Scuba', jetpack: 'Jetpack', scooter: 'Scooter', rod: 'Rod' };
 
 // The jetpack already has a slot in the holster selector and a V shortcut.
@@ -47,7 +47,7 @@ export function deskPanel(state: GearStateMessage | null, x: number, z: number, 
     return { title: `${GEAR_SHOPS[items[0]!].name}: your ${list} in your kit`, button: null };
   }
   const info = GEAR_INFO[item];
-  const key = touch ? '' : ' (U)';
+  const key = touch ? '' : ' ([)';
   const short = cash < info.price ? ` · you have $${money(cash)}` : '';
   return { title: `${info.name}: ${info.description}`, button: { label: `Buy ${info.name} $${money(info.price)}${short}${key}`, action: GearActionCode.Buy, item } };
 }
@@ -64,7 +64,7 @@ export function gearToggle(state: GearStateMessage | null, item: GearItem, touch
 /** The scuba set's switch, for anyone who owns one. */
 export const scubaToggle = (state: GearStateMessage | null, touch: boolean): GearButton | null => gearToggle(state, 'scuba', touch);
 
-/** Gear on screen: a desk's offer, side switches for owned gear, and the reply to the last action. Plain DOM; buttons for touch, U and V on a keyboard. */
+/** Gear on screen: a desk's offer, side switches for owned gear, and the reply to the last action. Touch buttons and keyboard shortcuts share the same actions. */
 export class GearUi {
   private readonly style = document.createElement('style');
   private readonly root = document.createElement('div');
@@ -140,7 +140,7 @@ export class GearUi {
       this.title.textContent = p?.title ?? '';
       this.row.replaceChildren(...(p?.button ? [this.button(p.button)] : []));
     }
-    // On a phone scuba is fully automatic (it goes on in the water), so it has no button; U still switches it on a keyboard.
+    // On a phone scuba is fully automatic (it goes on in the water), so it has no button. The keyboard shortcut still works.
     this.switches = this.currentSwitches(SIDE_GEAR);
     const t = this.switches.map((b) => b.label).join('|');
     if (t !== this.shownToggle) {
@@ -181,12 +181,12 @@ export class GearUi {
   private onKey = (e: KeyboardEvent): void => {
     const item = KEYS[e.code];
     if (e.repeat || !item) return;
-    // At a desk U buys what it sells; anywhere else U switches the scuba set and V the jetpack. Both from the latest gear
+    // At a desk the buy offer takes precedence over scuba. Use the latest gear
     // state, not the last frame's panel: a frame can take seconds on a slow device, and a press after a purchase landed
     // but before the next frame bought the item just bought again (nothing) instead of the next one on offer.
     const w = this.where;
     const panel = w ? deskPanel(this.state, w.x, w.z, w.onFoot, w.cash, this.touch, this.base) : null;
-    const b = (e.code === 'KeyU' ? panel?.button : null) ?? this.currentSwitches().find((s) => s.item === item);
+    const b = (e.code === 'BracketLeft' ? panel?.button : null) ?? this.currentSwitches().find((s) => s.item === item);
     if (b) this.send(b.action, GEAR.indexOf(b.item));
   };
 

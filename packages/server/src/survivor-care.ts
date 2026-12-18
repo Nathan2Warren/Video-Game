@@ -1,6 +1,6 @@
 import {
   BLEED_TICKS, Buttons, CARE_REACH, CARE_TIMEOUT, dragInput, DROP_OPEN,
-  fortAction, fortTicks, gearKind, helping, idleInput, IMMUNITY_TICKS, isDead,
+  fortAction, fortTicks, gearKind, helping, idleInput, IMMUNITY_TICKS, isDead, patientInput,
   RECALL_TICKS, REVIVE_HP, REVIVE_TICKS, TICK_HZ, unset, ZombieNotice,
   type CareHold, type CareOrder, type CareState, type DeathCauseId, type InputCommand, type Patient,
   type Simulation, type ZombieWaves,
@@ -153,6 +153,10 @@ export class SurvivorCare {
   }
 
   input(id: number, input: InputCommand): InputCommand {
+    if (this.patients.has(id)) {
+      for (const h of this.holds.values()) if (h.target === id && helping(h.action)) return patientInput(input, h.action);
+      return patientInput(input);
+    }
     if (this.pending(id)) return idleInput(input.seq, input.yaw);
     if (input.buttons & (Buttons.Use | Buttons.Fire | Buttons.Detonate | Buttons.Flare)) this.interact(id);
     if (input.buttons & (Buttons.Fire | Buttons.Detonate | Buttons.Flare) && this.immunity.delete(id)) this.waves.revision++;
@@ -289,6 +293,7 @@ export class SurvivorCare {
         const patient = this.sim.players.get(h.target)!;
         this.hits.delete(h.target);
         this.patients.delete(h.target);
+        patient.vx = patient.vz = 0;
         patient.health = REVIVE_HP;
         this.host.standing.add(h.target);
         this.immunity.set(h.target, tick + IMMUNITY_TICKS);

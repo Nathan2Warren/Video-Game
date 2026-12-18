@@ -801,14 +801,21 @@ test('a touch survivor and keyboard teammate share a drag and an interrupted rev
     });
     const prompt = helper.locator('.care-buttons button').first();
     await expect(prompt).toContainText('Revive');
-    await expect(patient.locator('.care-hud')).toContainText('Downed');
+    await expect(patient.locator('.care-hud')).toContainText('Crawl to cover');
     const touch = patient.locator('.care-buttons button').first();
     await expect(touch).toContainText('Ping');
-    await expect.poll(() => game(patient, g => g.zombies.watching)).toBe(rescuer);
-    const banner = patient.getByRole('button', { name: /^Watching / });
-    await expect(banner).toBeVisible();
-    const rect = (await touch.boundingBox())!;
-    expect(rect.y + rect.height).toBeLessThanOrEqual((await banner.boundingBox())!.y);
+    await expect.poll(() => game(patient, g => [g.zombies.watching, g.weapon])).toEqual([0, Weapon.Sidearm]);
+    await expect(patient.getByRole('button', { name: /^Watching / })).toBeHidden();
+    const ammo = await game(patient, g => g.ammo);
+    await game(patient, g => { g.press('KeyW', true); g.press('Mouse0', true); });
+    await expect.poll(() => room.state(victim)!.z, { intervals: [50] }).toBeGreaterThan(-215.92);
+    await game(patient, g => { g.press('KeyW', false); g.press('Mouse0', false); });
+    await expect.poll(() => game(patient, g => g.ammo)).toBeLessThan(ammo);
+    await expect.poll(() => game(patient, g => g.self?.z)).toBeGreaterThan(-215.92);
+    if (capture) {
+      await patient.screenshot({ path: capture + '/downed-touch.png' });
+      await helper.screenshot({ path: capture + '/downed-helper.png' });
+    }
     const session = await patient.context().newCDPSession(patient);
     const ping = (await touch.boundingBox())!;
     await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: ping.x + ping.width / 2, y: ping.y + ping.height / 2 }] });
@@ -818,8 +825,9 @@ test('a touch survivor and keyboard teammate share a drag and an interrupted rev
     await expect(prompt).toContainText('Drag');
     await game(helper, g => g.press('KeyE', true));
     await expect.poll(async () => (await care(patient))?.holds[0]?.action).toBe('drag');
+    const beforeDrag = room.state(victim)!.z;
     await game(helper, g => g.press('KeyS', true));
-    await expect.poll(() => room.state(victim)!.z, { intervals: [100] }).toBeGreaterThan(-215.75);
+    await expect.poll(() => room.state(victim)!.z, { intervals: [100] }).toBeGreaterThan(beforeDrag + 0.25);
     await game(helper, g => { g.press('KeyS', false); g.press('KeyE', false); });
     for (const page of peers) await expect.poll(async () => (await care(page))?.holds).toEqual([]);
     // Releasing movement leaves a short braking interval. Reviving requires a complete stop.
@@ -862,6 +870,7 @@ test('a touch survivor and keyboard teammate share a drag and an interrupted rev
     expect(room.state(victim)!.health).toBe(35);
     expect(room.tallyOf(victim).deaths).toBe(0);
     expect(room.zombies.stateFor(rescuer).left).toBe(0);
+    for (const page of peers) expect(await game(page, g => Object.values(g.camera).every(Number.isFinite))).toBe(true);
     expect(errors).toEqual([]);
   } finally {
     await close();

@@ -1,9 +1,10 @@
 import { serverOrigin } from './server-origin';
 import { storedAccessCode } from './access';
 import { CloseCode, type GameMode, createMessageDecoder, encode, MessageType, PROTOCOL_VERSION, type HelloMessage, type BankStateMessage, type CasinoStateMessage, type InputCommand, type MarketStateMessage, type CourtStateMessage, type EstateStateMessage, type SnapshotMessage, type VolleyStateMessage, type SpearStateMessage, type RidesMessage, type SkateRunMessage, type SkydiveStateMessage, type ZombieStateMessage, type BarricadesMessage, type InfectedStateMessage, type GearStateMessage, type GunStoreStateMessage, type DrinkStateMessage, type LooksMessage, type Look, type BirdStateMessage, type PropStateMessage, type WallStateMessage, type RebuildMessage, type ToppleMessage, type BuildingFireMessage, type RosterMessage, type BountyStateMessage, type DeathMessage, type StuntEventMessage, type FerryTripMessage, type RaceStateMessage, type FishMarketStateMessage, type FishSale, type TruckStateMessage, type SmuggleStateMessage, type FishingStateMessage, type FishingLinesMessage, type FortGunsMessage } from '@game/shared';
-import type { VoiceMessage } from '@game/shared';
+import type { ChatMessage, VoiceMessage } from '@game/shared';
 
 export interface ConnectionEvents {
+  onChat?(message: ChatMessage): void;
   onVoice?(message: VoiceMessage): void;
   onHello(playerId: number, tick: number, hello: HelloMessage): void;
   onSnapshot(snapshot: SnapshotMessage): void;
@@ -94,6 +95,10 @@ export class Connection {
 
   get open(): boolean {
     return this.ws?.readyState === WebSocket.OPEN;
+  }
+
+  sendChat(text: string, team: boolean): void {
+    if (this.open) this.ws!.send(encode({ type: MessageType.Chat, name: '', text, team }));
   }
 
   sendVoice(message: VoiceMessage): void {
@@ -213,6 +218,7 @@ export class Connection {
     const message = this.decode(event.data);
     if (message.type === MessageType.Hello) this.events.onHello(message.playerId, message.tick, message);
     else if (message.type === MessageType.Snapshot) this.events.onSnapshot(message);
+    else if (message.type === MessageType.Chat) this.events.onChat?.(message);
     else if (message.type === MessageType.Voice) this.events.onVoice?.(message);
     else if (message.type === MessageType.CasinoState) this.events.onCasino?.(message);
     else if (message.type === MessageType.BankState) this.events.onBank?.(message);

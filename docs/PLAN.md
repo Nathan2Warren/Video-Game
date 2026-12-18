@@ -160,7 +160,7 @@ The estates with safes, the marina and yacht club, the superyacht, the jetty and
 
 *Gear and diving (player asks, 2026-11-30):*
 - **Gear** (`shared/gear.ts`, `server/gear.ts`) is the general per-player item system for things you buy once, keep, and wear or take off. The market's goods are separate: they are used up. Ownership is an unlock, so it sits behind one interface (`GearLocker`, in memory today) that O2 accounts will back. What's worn rides in the snapshot. New wearables (wetsuit, fins, a dive light, a parachute) go in `GEAR` and need no new wire messages.
-- **Scuba set** ($300 at the East Quay rental desk on the jetty head, shown on the map as Dive & boat rentals). Worn in the water, the tank breathes, so air never runs down. The tank and mask are drawn on whoever wears one. U or the HUD switch puts it on or takes it off.
+- **Scuba set** ($300 at the East Quay rental desk on the jetty head, shown on the map as Dive & boat rentals). Worn in the water, the tank breathes, so air never runs down. The tank and mask are drawn on whoever wears one. Use `[` or the HUD switch to put it on or take it off. At the desk, `[` buys gear.
 - **Speargun** in the diver's hand, with a kick on firing, a reload where the band is pulled back, and shafts in flight (#136).
 - Later: fins (faster swimming), a dive light for night dives, and a wetsuit look.
 
@@ -651,7 +651,7 @@ The owner's ask from 2026-12-04: a vehicle for going deep fast, so the far dive 
 
 #### S1. Diver scooter
 
-**What it is.** A yellow handheld scooter, bought once as gear (like scuba, `shared/gear.ts`) at the East Quay rental desk. Like the scuba set it comes out by itself in the water and stows on land; the gear switch (U, or the gear button on a phone) turns it off. Price $600 (tunable in `GEAR_INFO`).
+**What it is.** A yellow handheld scooter, bought once as gear (like scuba, `shared/gear.ts`) at the East Quay rental desk. Like the scuba set it comes out by itself in the water and stows on land. Press `]` or use the gear button on a phone to turn it off. Price $600 (tunable in `GEAR_INFO`).
 
 **Handling** (in `shared/swim.ts`, so prediction and the server already match):
 - Holding the motor pulls the diver along the camera's aim, pitch included, at **8 m/s** under water (about twice a sprinting swimmer; a real Seabob does about 5.5 m/s), reaching it in about 1.5 s, and 5 m/s across the surface. Letting go coasts to swimming speed over about a second.

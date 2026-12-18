@@ -1,7 +1,8 @@
-import { cityEventSite, type CityEventSite } from '@game/shared';
+import { cityEventSite, type CityEventSite, type PlayerSnapshot } from '@game/shared';
 import { ARENA_EDGE, dropSite, type DropSite, ALL_SUPPLIES, DETAIL_SCALE, SUPPLY_SITES, MERCHANT_SITES, type MerchantState, MIAMI_CHANNEL, MIAMI_RANGE, MIAMI_RANGE_SLACK, MIAMI_SEA, POCKET_ZONE, landBounds, mapPois, miamiDistance, mapRoadGraph, routeTo, type BlockLayout, type Bounds, type Land, type MapPoi, type MiamiBlockout, type Route } from '@game/shared';
 import type { MiamiTableLookup } from './miami/miami-tables';
 import type { MiamiMapTiles } from './miami/map-tiles';
+import { SquadMap } from './squad-map';
 import { bakeMap, disposeBake, MAP_COLOURS, type BakedMap } from './map-bake';
 import { MAP_SCALE_MIN, clampToRim, fitMiamiView, fitView, formatDistance, hitPoi, minimapPoint, minimapShown, minimapRadius, poiStyle, screenToWorld, worldToScreen, zoomAt, type MapView } from './map-math';
 
@@ -38,6 +39,7 @@ const CSS = `
 `;
 
 export interface MapFrame {
+  peers?: readonly PlayerSnapshot[];
   x: number;
   z: number;
   /** The camera's heading: the minimap's up. */
@@ -163,6 +165,7 @@ export class MapUi {
   private readonly dpr = Math.min(2, window.devicePixelRatio || 1);
   private mm = 104;
   private frame: MapFrame | null = null;
+  readonly squad = new SquadMap();
   private view: MapView;
   private miniClock = 0;
   private routeClock = 0;
@@ -855,6 +858,7 @@ export class MapUi {
     const nx = (n.x / nd) * (half - 7 * this.dpr);
     const nz = (n.z / nd) * (half - 7 * this.dpr);
     { c.strokeText('N', nx, nz); c.fillText('N', nx, nz); }
+    if (f.peers) this.squad.mini(c, f.peers, project, half, this.dpr);
     this.arrow(c, 0, 0, 0, 6 * this.dpr);
     c.restore();
   }
@@ -1070,6 +1074,7 @@ export class MapUi {
       c.restore();
     }
     if (this.frame) {
+      if (this.frame.peers) this.squad.full(c, this.frame.peers, v, w, h, this.frame);
       const s = worldToScreen(v, w, h, this.frame.x, this.frame.z);
       this.arrow(c, s.x, s.z, -this.frame.yaw, 8);
     }

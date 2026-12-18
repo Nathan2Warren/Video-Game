@@ -102,6 +102,8 @@ export class TouchState {
   pronePressed = false;
   /** Set by the game each frame: the local player's stance (stance.ts), to light the button that's on. */
   stance = 0;
+  /** Zombie rescue keeps the stick and pistol active until a helper drags us. */
+  patient: 'crawl' | 'drag' | null = null;
   reloadPressed = false;
   arenaSwap = false;
   switchPressed = false;
