@@ -3906,6 +3906,20 @@ Five Seasons Hotel & Tower is a proposal for #1286. The existing 2003 building a
 | Pool | The measured podium at 27.63 m supersedes the 24.5 m estimate. East poolside photos guide the circular planters. Five staggered palm islands, their heights, planting and pale rims are guesses. The kit places the water, timber platforms, umbrellas and loungers on the available roof. The deck is solid. Water and furniture are surface detail. |
 | Arrival | The Brickell approach looks toward the existing 19 × 9.5 m curved canopy at 5.4 m, with four supports and a 1435 sign. The entrance photo looks inside. Glazing, limestone, two pots and canopy proportions are interpretations. Six horizontal collision strips approximate the sweep. |
 | Night | The 5b Key Biscayne observation guides a single static pale #F1EFE3 outward bar. Its extent and brightness are estimates. The existing window seed drives separate hotel and residential activity. There is no scheduled display. |
+### Junction controls (#1500)
+
+The [default register](junction-defaults.csv) lists every untagged group by stable connector id, view district, assigned kind and offset in 30 Hz ticks. The [junction contract](junctions.md) explains how to reproduce the counts. An OSM signal, all-way stop, stop or give-way takes precedence in that order. For a stop or yield we use the signed ways meeting the group. Where the tag falls beyond a split on the approach, we use the lowest-priority incoming class. A node shared by several incoming ways can control all of them. Direction-only distinctions on the same way are unresolved.
+
+| District | Signal | Stop | All-way stop | Yield | None |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Brickell and Downtown | 22 | 80 | 63 | 1710 | 304 |
+| Islands | 15 | 6 | 38 | 472 | 132 |
+| Crossings | 5 | 9 | 2 | 215 | 68 |
+| South Beach | 2 | 15 | 34 | 630 | 91 |
+
+These counts are defaults only. Two crossing roads of tertiary rank or higher signal. A minor road stops for a major road, two residential roads stop all ways and service exits yield, including parking aisles represented as service roads. Other joins have no inferred control. The highest-class, widest road sets the reference direction. The same road name and headings within 45 degrees of that axis share group zero. The other approaches use group one. Named divided-road signals at the same named cross street within 64 m share the first stable group's offset. Offsets hash the stable id into one 30-second cycle. These phases, the 1 s stop, 1.5 m queue clearance and graph endpoint trims are gameplay estimates.
+
+Brickell stops use the physical gate planes from #1229. Venetian 1 and 10 use the highest re-stationed NOAA sample in each OSM bridge range from #1339. Until #1485 provides hinges, assume half-lengths of 16 m and 14 m from the split ways and add the common 7 m gate setback. No county axis enters the bake. Spans 2–9 and 11–12 have no gates.
 
 ### MI8 · Brickell City Centre (#1284)
 
