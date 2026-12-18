@@ -910,7 +910,7 @@ export class PedestrianView {
         view.loco.surrender = held === 'handsUp' || held === 'cower' || held === 'kneel' ? held : held === 'handOver' ? 'handsUp' : null;
         if (held === 'handOver' && view.heldAct !== 'handOver') view.loco.startHandOver();
         view.heldAct = held;
-        const gathering = role && role.until > tick && (role.action === 'rest' || (role.action === 'windup' && (role.strain === 'vault' || role.strain === 'hitch')));
+        const gathering = role && role.until > tick && (role.action === 'rest' || (role.action === 'windup' && (role.strain === 'vault' || role.strain === 'hitch')) || role.action === 'pin');
         view.loco.crouch = !pose && !posed && ((crouched?.(p.id) ?? false) || !!p.cower || !!gathering);
         view.loco.hoop = this.hoop?.(p.id) ?? null;
         if (view.loco.hoop && !view.loco.hasHoops) this.addHoops(view);

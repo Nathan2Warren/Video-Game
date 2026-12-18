@@ -320,6 +320,7 @@ const shamble: Stance = { stoop: 0.53, lead: [0.77, 0.14, 0.14], trailing: [0.14
 const clutch: Stance = { stoop: 0.4, lead: [0.57, -0.02, 0.26], trailing: [0.45, 0.62, 0.12] };
 const sprint: Stance = { stoop: 0.63, lead: [0.58, 0.29, 0.08], trailing: [0.23, 0.66, 0.26], swing: 0.28 };
 const heavy: Stance = { stoop: 0.46, lead: [0.44, 0.59, 0.32], trailing: [0.28, 0.76, 0.32], sway: 0.55 };
+const pin: Stance = { stoop: 0.93, lead: [0.62, 0.69, 0.24], trailing: [0.6, 0.72, 0.18], sway: 0.15 };
 const ambush: Stance = { stoop: 0.76, lead: [0.54, 0.58, 0.28], trailing: [0.25, 0.73, 0.35] };
 const dormant: Stance = { stoop: 0.5, lead: [0.1, 0.9, 0.1], trailing: [0, 0.88, 0.16], gaze: 0.35, sway: 0.2 };
 const hook: Stance = { stoop: 0.32, lead: [0.75, -0.04, 0.09], trailing: [0.38, 0.51, -0.12] };
@@ -335,6 +336,7 @@ function stanceFor(f: InfectedFrame): Stance {
   if (f.stomp || f.strain === 'brute' || f.strain === 'bloom') return heavy;
   if (f.action === 'call' || (f.strain === 'seep' && f.action === 'windup')) return bellow;
   if (f.action === 'rest' || f.action === 'wander') return dormant;
+  if (f.strain === 'vault' && f.action === 'pin') return pin;
   if (f.strain === 'vault' || f.strain === 'hitch') return ambush;
   if (f.strain === 'ram' || f.strain === 'guard') return charge;
   if (f.strain === 'reeler') return hook;

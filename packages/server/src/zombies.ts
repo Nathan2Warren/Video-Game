@@ -408,7 +408,15 @@ export class Zombies {
       players: sim.players,
       playing: (id, tick) => this.joined.has(id) && !this.squad.protected(tick) && !this.care.protected(id, tick),
       clear: (a, b) => this.specialClear(a, b),
-      move: (z, x, depth, tick) => !this.barricades.attack(z, x, depth, tick, this.waves.wave) && this.tryStep(z, x, depth),
+      move: (z, x, depth, tick) => {
+        if (this.barricades.attack(z, x, depth, tick, this.waves.wave)) return false;
+        if (z.strain === 'vault') {
+          const from = { x: z.x, y: z.y + (z.lift ?? 0), z: z.z };
+          const to = { x, y: z.y + this.special.lift(z.id, tick), z: depth };
+          if (!this.sim.physics.npcClimbClear(from, to)) return false;
+        }
+        return this.tryStep(z, x, depth);
+      },
       strike: (id, amount, tick) => this.strike(id, amount, tick),
     });
   }

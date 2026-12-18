@@ -57,7 +57,7 @@ describe('the evolving horde', () => {
   ] as const)('%s warns, catches and releases a solo survivor', (strain, gap, action) => {
     const s = arena(strain, gap);
     s.step();
-    expect(s.state().infected[0]).toMatchObject({ action: 'windup', victim: 1, until: 42 });
+    expect(s.state().infected[0]).toMatchObject({ action: 'windup', victim: 1, until: strain === 'vault' ? 36 : 42 });
     for (let i = 0; i < 65 && s.action() !== action; i++) s.step();
     expect(s.action()).toBe(action);
     expect(s.p.health).toBe(action === 'pull' ? 100 : 92);
@@ -89,6 +89,24 @@ describe('the evolving horde', () => {
       held.step();
       expect(held.action()).toBe('idle');
       expect(held.p.z).toBe(0);
+    }
+  });
+
+  it('takes off even at bite range, pins only on landing and misses a sidestep', () => {
+    for (const evade of [false, true]) {
+      const s = arena('vault', 1);
+      s.step(18);
+      expect(s.action()).toBe('windup');
+      expect(s.z.z).toBe(1);
+      if (evade) s.p.x += 2;
+      s.step(9);
+      expect(s.action()).toBe('leap');
+      expect(s.fx.lift(s.z.id, 44)).toBeGreaterThan(0.7);
+      expect(s.p.health).toBe(100);
+      s.step(8);
+      expect(s.action()).toBe(evade ? 'idle' : 'pin');
+      expect(s.p.health).toBe(evade ? 100 : 92);
+      expect(s.fx.lift(s.z.id, 52)).toBe(0);
     }
   });
 
@@ -191,7 +209,7 @@ describe('the evolving horde', () => {
         z.z = p.z + 4.7;
         room.step();
       }
-      for (let i = 0; i < 30; i++) room.step();
+      for (let i = 0; i < 26; i++) room.step();
       const ground = room.sim.physics.roadAt(z.x, z.z);
       expect(z.y - ground).toBeGreaterThan(0.4);
       expect(room.snapshotPeds().find((m) => m.id === z.id)).toMatchObject({ y: z.y, running: true });

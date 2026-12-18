@@ -29,6 +29,9 @@ const HOLD = { pin: 34, ride: 49, pull: 44, carry: 24 };
 const RESIST = 60;
 const RUSH_SPEED = 7.15;
 const LEAP_TICKS = 25;
+const VAULT_CROUCH = 18;
+const VAULT_FLIGHT = 16;
+const VAULT_CONTACT = 0.85;
 const GRAB_REACH = 1.25;
 const dist = (a: Point, b: Point): number => Math.hypot(a.x - b.x, a.z - b.z);
 const facing = (a: Point, b: Point): number => Math.atan2(a.x - b.x, a.z - b.z);
@@ -40,6 +43,8 @@ export const infectedHealth = (strain: InfectedStrain): number => HEALTH[strain]
 export class InfectedAbilities {
   private readonly roles = new Map<number, InfectedRole>();
   private readonly ready = new Map<number, number>();
+  /** Horizontal distance fixed during the crouch so the landing can be dodged. */
+  private readonly vaultTravel = new Map<number, number>();
   private readonly flights = new Map<number, number>();
   private readonly holds = new Map<number, InfectedRole>();
   private readonly freeUntil = new Map<number, number>();
@@ -58,6 +63,7 @@ export class InfectedAbilities {
     this.warnings.clear();
     this.holds.clear();
     this.flights.clear();
+    this.vaultTravel.clear();
     this.marks.clear();
     this.freeUntil.clear();
   }
@@ -91,6 +97,7 @@ export class InfectedAbilities {
 
   private set(role: InfectedRole, action: InfectedAction, until = 0, victim = 0, aim = 0): void {
     if (role.action === 'leap') this.flights.delete(role.id);
+    if (role.strain === 'vault' && action !== 'leap') this.vaultTravel.delete(role.id);
     if (this.holds.get(role.victim) === role) this.holds.delete(role.victim);
     const warning = this.warnings.get(role.id);
     if (warning) {
@@ -103,6 +110,12 @@ export class InfectedAbilities {
 
   /** Travel and hit volumes share this arc. Aim at the warned landing point even if the player dodges. */
   lift(id: number, tick: number): number {
+    if (this.vaultTravel.has(id)) {
+      const r = this.roles.get(id)!;
+      if (r.action !== 'leap') return 0;
+      const t = 1 - (r.until - tick) / VAULT_FLIGHT;
+      return t > 0 && t < 1 ? 0.85 * 4 * t * (1 - t) : 0;
+    }
     const flight = this.flights.get(id);
     if (!flight) return 0;
     const elapsed = tick + LEAP_TICKS - this.roles.get(id)!.until;
@@ -253,6 +266,9 @@ export class InfectedAbilities {
       if (r.strain === 'seep') {
         const pool = this.warnings.get(r.id);
         if (pool && this.host.clear(z, pool)) this.zone('seep', pool, pool.r, tick, tick + 105);
+      } else if (r.strain === 'vault') {
+        this.set(r, 'leap', tick + VAULT_FLIGHT, r.victim, r.aim);
+        return;
       } else if (r.strain === 'bloom') this.pulse('bloom', z, 4, tick);
       else if (r.strain === 'reeler') {
         if (gap <= 10 && gap > 1.25) return this.grab(z, r, p, 'pull', tick, wave);
@@ -267,9 +283,17 @@ export class InfectedAbilities {
       }
       return this.release(r, tick);
     }
+    if (r.strain === 'vault' && r.action === 'leap') {
+      const travel = this.vaultTravel.get(z.id) ?? 0;
+      if (travel && !this.step(z, r.aim, travel / (VAULT_FLIGHT * TICK_DT), tick)) return this.release(r, tick);
+      if (tick < r.until) return;
+      // Only contact on landing pins. A close target still gets the full takeoff and arc.
+      if (dist(z, p) > VAULT_CONTACT || Math.abs(z.y - p.y) > VAULT_CONTACT) return this.release(r, tick);
+      return this.grab(z, r, p, 'pin', tick, wave);
+    }
     if (tick >= r.until) return this.release(r, tick);
     if (r.action === 'leap' || r.action === 'rush') {
-      if (gap <= GRAB_REACH) return this.grab(z, r, p, r.strain === 'ram' ? 'carry' : r.strain === 'hitch' ? 'ride' : 'pin', tick, wave);
+      if (gap <= GRAB_REACH) return this.grab(z, r, p, r.strain === 'ram' ? 'carry' : 'ride', tick, wave);
       if (!this.step(z, r.aim, RUSH_SPEED, tick)) this.release(r, tick);
       return;
     }
@@ -315,10 +339,11 @@ export class InfectedAbilities {
     }
     const range = RANGE[r.strain];
     if (!range || gap > range || target.kind !== 'player' || !this.onFoot(target.id, tick) || !this.host.clear(z, target)) return false;
-    const duration = r.strain === 'seep' ? 32 : r.strain === 'bloom' ? 30 : 24;
+    const duration = r.strain === 'vault' ? VAULT_CROUCH : r.strain === 'seep' ? 32 : r.strain === 'bloom' ? 30 : 24;
     z.yaw = facing(z, target);
     z.biteAt = 0;
     this.set(r, 'windup', tick + duration, target.id, z.yaw);
+    if (r.strain === 'vault') this.vaultTravel.set(z.id, Math.max(0, gap - 0.5));
     if (r.strain === 'seep' || r.strain === 'bloom') {
       const seep = r.strain === 'seep';
       const warning = this.zone('warning', seep ? target : z, seep ? 2.3 : 4, tick, r.until);
