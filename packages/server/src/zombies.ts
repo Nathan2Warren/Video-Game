@@ -69,10 +69,16 @@ import {
   ZombieNotice,
   CRATE_ROLL_TICKS,
   catchUpPoints,
+  createRng,
   crateRoll,
+  dropSite,
+  RARE_CHANCE,
+  RARE_WEAPONS,
+  rareWeapon,
   reserveFull,
   shopOffer,
   SHOP_REACH,
+  weaponBit,
   type KillHow,
   type ZombieReserve,
   HORDE_CAP,
@@ -108,6 +114,7 @@ import { ZombieReturns } from './zombie-returns';
 import { LastCrossing } from './last-crossing';
 import { MECHANIC_ID } from './mechanic-escort';
 import { InfectedAbilities, infectedHealth } from './infected-abilities';
+import type { Feet } from './rescue-ground';
 
 /** What the zombies need from the rest of the room. */
 export interface ZombieHost {
@@ -129,9 +136,11 @@ export interface ZombieHost {
   /** Camera heading from the last applied input. Standing still does not turn the body. */
   lookYaw?(id: number): number | undefined;
   /** What a player carries, the weapon in hand, and their spare rounds (null where reloads are free). */
-  kit?(id: number): { owned: number; weapon: number; reserve: readonly number[] | null } | null;
+  kit?(id: number): { owned: number; rare?: number; weapon: number; reserve: readonly number[] | null } | null;
   /** Purchases draw the gun. Walking over loot should leave a held weapon in hand. */
-  arm?(id: number, weapon: number, tick: number, draw?: boolean): boolean;
+  arm?(id: number, weapon: number, tick: number, options?: { draw?: boolean; rare?: boolean }): boolean;
+  /** Leave a rare primary in the world so the squad can decide who takes it. */
+  rareDrop?(weapon: number, at: Feet, tick: number): void;
   /** Fills a carried gun's magazine and spare rounds; false if it was full. */
   refill?(id: number, weapon: number): boolean;
   /** An outbreak officer's shot, for everyone to see (the zombies apply its damage themselves). */
@@ -171,7 +180,7 @@ interface Purse {
   points: number;
   kills: number;
   armor: number;
-  roll: { weapon: number; at: number };
+  roll: ZombieStateMessage['roll'];
   notice: number;
   noticeSeq: number;
   lastBuild?: number;
@@ -392,6 +401,8 @@ export class Zombies {
     private readonly startPoints = 0,
     largerHordes = false,
     powerRng?: Rng,
+    /** Keep loot rolls independent of spawn positions, combat and normal crate draws. */
+    private readonly rewards: Rng = createRng(1),
   ) {
     this.waves = new ZombieWaves(largerHordes);
     this.powers = new PowerUps(sim, this.barricades, this.waves, (kind, tick) => this.activate(kind, tick), powerRng);
@@ -411,7 +422,10 @@ export class Zombies {
     this.merchant = new MerchantVisits(sim, this.barricades, this.waves, occupants, (site, tick) => host.unsafeLanding?.(site, tick) ?? false);
     if (on) sim.onVehicleRemoved = id => this.fort.cars.remove(id);
     this.care = new SurvivorCare(sim, this.barricades, this.waves, this.squad, this.fort, this.drops, {
-      refillSquad: () => this.refillSquad(),
+      openDrop: (site, tick) => {
+        this.refillSquad();
+        this.rareDrop('drop', dropSite(site)!, tick);
+      },
       standing: this.joined,
       interruptUpgrade: id => this.interruptUpgrade(id),
       incapacitate: id => {
@@ -627,6 +641,7 @@ export class Zombies {
     z.wore = -1;
     // Every defeat pays once, including a kill assisted by the outbreak officers.
     this.squad.defeat(z.body === ZOMBIE_BRUTE_BODY ? 40 : this.special.bonus(z.id));
+    if (!nuked && z.strain !== 'ordinary') this.rareDrop('special', z, tick);
     if (!nuked && z.strain === 'boomer' && this.waves.phase === 'wave') {
       this.host.blast?.(z.x, z.y + 0.9, z.z);
       let nearby = false;
@@ -1031,13 +1046,17 @@ export class Zombies {
     const car = this.fort.cars.offers.get(id);
     let reserve = car ? 'v' + car.generation + '/' + car.health + '|' : '';
     if (kit?.reserve) for (let w = 0; w < kit.reserve.length; w++) if (kit.owned & (1 << w) && reserveFull(w)) reserve += `${w}:${kit.reserve[w]},`;
-    return p ? `${p.points}|${p.kills}|${p.armor}|${p.roll.weapon}|${p.noticeSeq}|${reserve}` : `|${reserve}`;
+    if (kit?.rare) reserve += 'r' + kit.rare;
+    return p ? `${p.points}|${p.kills}|${p.armor}|${p.roll.weapon}${p.roll.rare ? 'r' : ''}|${p.noticeSeq}|${reserve}` : `|${reserve}`;
   }
 
   private reserves(id: number): ZombieReserve[] {
     const kit = this.host.kit?.(id);
     const out: ZombieReserve[] = [];
-    if (kit?.reserve) for (let w = 0; w < kit.reserve.length; w++) if (kit.owned & (1 << w) && reserveFull(w)) out.push({ weapon: w, rounds: kit.reserve[w]! });
+    if (kit?.reserve) for (let w = 0; w < kit.reserve.length; w++) if (kit.owned & weaponBit(w) && reserveFull(w)) {
+      const rare = kit.rare && (kit.rare & weaponBit(w));
+      out.push({ weapon: w, rounds: kit.reserve[w]!, ...(rare ? { rare: true } : {}) });
+    }
     return out;
   }
 
@@ -1100,7 +1119,8 @@ export class Zombies {
     } else {
       const weapon = crateRoll(this.rng, kit.owned);
       if (weapon < 0) return reply(ZombieNotice.CrateEmpty);
-      purse.roll = { weapon, at: tick + CRATE_ROLL_TICKS };
+      const rare = rareWeapon(weapon) && this.rewards.next() < RARE_CHANCE.crate;
+      purse.roll = { weapon, at: tick + CRATE_ROLL_TICKS, ...(rare ? { rare: true } : {}) };
     }
     purse.points -= offer.price;
     return reply(offer.what === 'armor' ? ZombieNotice.Armored : offer.what === 'ammo' ? ZombieNotice.Refilled : offer.what === 'crate' ? ZombieNotice.Rolling : ZombieNotice.Bought);
@@ -1204,9 +1224,9 @@ export class Zombies {
   private settleRolls(tick: number): void {
     for (const [id, purse] of this.purses) {
       if (purse.roll.weapon < 0 || tick < purse.roll.at) continue;
-      const weapon = purse.roll.weapon;
+      const { weapon, rare } = purse.roll;
       purse.roll = { weapon: -1, at: 0 };
-      if (this.joined.has(id)) this.host.arm?.(id, weapon, tick);
+      if (this.joined.has(id)) this.host.arm?.(id, weapon, tick, { rare: !!rare });
     }
   }
 
@@ -1280,7 +1300,7 @@ export class Zombies {
   /** Returns true when a gun wouldn't fit and went to squad salvage instead. */
   private awardEvent(kind: CityEventKind, id: number, site: CityEventSite, tick: number): boolean {
     const weapon = cityEventWeapon(kind);
-    const salvaged = weapon !== undefined && !this.host.arm?.(id, weapon, tick, false);
+    const salvaged = weapon !== undefined && !this.host.arm?.(id, weapon, tick, { draw: false });
     if (salvaged) this.squad.scrap += CITY_SPARE_SCRAP;
     if (kind === 'convoy') this.refillSquad();
     if (kind === 'helicopter') this.healSquad(CITY_MEDICINE);
@@ -1362,6 +1382,12 @@ export class Zombies {
     for (const member of this.joined) {
       const p = this.sim.players.get(member);
       if (p && !isDead(p)) this.host.scavenge?.(member, 'case');
+    }
+  }
+
+  private rareDrop(source: 'special' | 'drop', at: Feet, tick: number): void {
+    if (this.rewards.next() < RARE_CHANCE[source]) {
+      this.host.rareDrop?.(RARE_WEAPONS[this.rewards.int(0, RARE_WEAPONS.length)]!, at, tick);
     }
   }
 

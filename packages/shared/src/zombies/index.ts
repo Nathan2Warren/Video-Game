@@ -7,6 +7,7 @@ export * from './city-events';
 export * from './event-sites';
 export * from './shop';
 export * from './merchant';
+export * from './rare-weapons';
 export * from './supplies';
 export * from './barricades';
 export * from './infected';

@@ -1,5 +1,6 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { TICK_HZ } from '../packages/shared/src/constants';
+import { Weapon } from '../packages/shared/src/combat';
 import type { ZombieStateMessage } from '../packages/shared/src/net/zombie-codec';
 import { dropSite, DROP_SCRAP } from '../packages/shared/src/zombies/drops';
 import { MERCHANT_SITES } from '../packages/shared/src/zombies/merchant';
@@ -28,6 +29,8 @@ test.afterEach(() => {
 });
 
 interface GameDebug {
+  weapon: number;
+  ammo: number;
   camera: { x: number; y: number; z: number };
   view: number[] | null;
   holdFrames: boolean;
@@ -712,6 +715,52 @@ test('the traveling merchant shares stock and requires a confirmed squad spend o
       await expect(shop(page)).toBeHidden();
       await expect(page.locator('.zm-beacon')).toBeHidden();
     }
+    expect(errors).toEqual([]);
+  } finally {
+    await close();
+  }
+});
+
+test('both survivors see the perk before pickup and G passes the exact rare magazine to a teammate', async ({ browser, baseURL }) => {
+  test.setTimeout(240_000);
+  const capture = process.env.HARBOR_RARE_CAPTURE;
+  const { helper: desk, patient: phone, peers, errors, room, close } = await survivorPair(browser, baseURL, capture);
+  try {
+    const a = await game(desk, g => g.playerId);
+    const b = await game(phone, g => g.playerId);
+    const put = (id: number, z: number) => room.sim.setPlayer(id, { ...room.state(id)!, x: 30, y: 0, z, vx: 0, vz: 0, yaw: 0 });
+    const carried = (page: Page) => game(page, g => g.zombies.state?.reserve.filter(r => r.rare));
+    put(a, -216);
+    put(b, -225);
+    await setYaw(desk, 0);
+    room.pickups.reward(Weapon.Smg, { x: 30, y: 0, z: -219 }, room.tick);
+    for (const page of peers) {
+      await expect(page.locator('.zs-rare')).toContainText('Electric SMG');
+      await expect(page.locator('.zs-rare')).toContainText('Arcs to 2');
+      expect(await carried(page)).toEqual([]);
+    }
+    if (capture) {
+      const snapshots = await game(desk, g => g.snapshots);
+      await expect.poll(() => game(desk, g => g.snapshots)).toBeGreaterThan(snapshots + 15);
+      await desk.screenshot({ path: capture + '/rare.png' });
+    }
+    put(a, -219);
+    await expect.poll(() => carried(desk)).toMatchObject([{ weapon: Weapon.Smg, rare: true }]);
+    const arms = room.combat.arms.get(a)!;
+    arms.ammo[Weapon.Smg] = 7;
+    arms.reserve![Weapon.Smg] = 11;
+    room.combat.draw(a, Weapon.Smg, room.tick);
+    await expect.poll(() => game(desk, g => [g.weapon, g.ammo])).toEqual([Weapon.Smg, 7]);
+    await expect(desk.locator('.hud-ammo b')).toHaveText('ELECTRIC SMG');
+    await desk.keyboard.press('KeyG');
+    await expect.poll(() => carried(desk)).toEqual([]);
+    await expect(phone.locator('.zs-rare')).toContainText('Electric SMG');
+    put(b, -222);
+    await expect.poll(() => carried(phone)).toEqual([{ weapon: Weapon.Smg, rare: true, rounds: 11 }]);
+    room.combat.draw(b, Weapon.Smg, room.tick);
+    await expect.poll(() => game(phone, g => [g.weapon, g.ammo])).toEqual([Weapon.Smg, 7]);
+    await expect(phone.locator('.hud-ammo b')).toHaveText('ELECTRIC SMG');
+    await expect(phone.locator('.zs-rare')).toBeHidden();
     expect(errors).toEqual([]);
   } finally {
     await close();

@@ -21,7 +21,7 @@ interface CareHost {
   revive(id: number, tick: number): void;
   notice(id: number, notice: number): void;
   interruptUpgrade(id: number): void;
-  refillSquad(): void;
+  openDrop(site: number, tick: number): void;
   hazard(tick: number): boolean;
 }
 
@@ -338,7 +338,7 @@ export class SurvivorCare {
         this.drops.open(tick);
         this.cancelOpeners();
         this.squad.collectDrop();
-        this.host.refillSquad();
+        this.host.openDrop(h.target, tick);
         for (const member of this.host.standing) this.infected.delete(member);
         this.host.notice(id, ZombieNotice.DropOpened);
       } else if (h.action === 'inject') {

@@ -1,5 +1,5 @@
 import { categoryOf } from './weapon-select';
-import { COASTAL_GUN_RACK } from '@game/shared';
+import { COASTAL_GUN_RACK, rareWeapon } from '@game/shared';
 import { SpeedGauge, type SpeedUnit } from './speedometer';
 import { control } from './input-hints';
 import { ZombieDamage } from './zombie-damage';
@@ -34,6 +34,7 @@ const CSS = `
 .hud-fuel.low{color:#ffb02a}.hud-fuel.empty{color:#ff4b3a}
 .hud-ammo{position:absolute;left:calc(env(safe-area-inset-left) + 20px);bottom:calc(env(safe-area-inset-bottom) + 38px);font-size:13px;letter-spacing:.04em}
 .hud-ammo span{font-size:24px;margin-right:4px}
+.hud-ammo:not(.out) b{color:#e0baff}
 .hud-hurt{position:absolute;inset:0;box-shadow:inset 0 0 120px 30px rgba(170,0,0,.55);opacity:0;transition:opacity .4s}
 .hud-hurt.on{opacity:1;transition:none}
 .hud-wound{position:absolute;inset:0;opacity:0;--edge:213 13 22;background:radial-gradient(ellipse closest-side,transparent 56%,rgb(var(--edge) / .12) 86%,rgb(var(--edge) / .45) 123%,rgb(var(--edge) / .76) 145%);box-shadow:inset 0 0 12vmin 2vmin rgb(var(--edge) / .68)}
@@ -97,6 +98,7 @@ const CSS = `
 
 export interface HudState {
   survival?: boolean;
+  rareWeapons?: number;
   health: number;
   weapon: number;
   ammo: number;
@@ -384,10 +386,11 @@ export function crosshairShown(s: Pick<HudState, 'health' | 'swimming' | 'spear'
  * rooms), with a nudge to buy more once the gun is dry. Pure, for tests.
  */
 /** The weapon panel's text and whether it shows as out of ammo: the rod when it's out (#962), else the gun in hand. */
-export function weaponPanel(s: Pick<HudState, 'weapon' | 'ammo' | 'reserve' | 'reloading' | 'rod'>): { html: string; out: boolean } {
+export function weaponPanel(s: Pick<HudState, 'weapon' | 'ammo' | 'reserve' | 'rareWeapons' | 'reloading' | 'rod'>): { html: string; out: boolean } {
   if (s.rod) return { html: '<span>FISHING ROD</span>', out: false };
   const w = WEAPONS[s.weapon];
-  const name = (w?.name ?? '').toUpperCase();
+  const variant = (s.rareWeapons ?? 0) & weaponBit(s.weapon) ? rareWeapon(s.weapon) : undefined;
+  const name = variant ? `<b>${variant.name.toUpperCase()}</b>` : (w?.name ?? '').toUpperCase();
   if (w?.kind === 'melee') return { html: `<span>${name}</span>`, out: false };
   return { html: s.reloading ? `<span>…</span>RELOADING` : ammoLine(s.ammo, w?.magazine ?? 0, s.reserve, name), out: s.reserve !== undefined && s.ammo + s.reserve === 0 };
 }
@@ -618,7 +621,7 @@ export class Hud {
     } else if (this.scopeText) {
       this.scopeLabel.textContent = this.scopeText = '';
     }
-    this.showSlots(s.owned ?? STARTING_WEAPONS, s.weapon, dead || s.driving || !!s.sport || s.naval !== undefined || s.mount !== undefined || s.missiles !== undefined);
+    this.showSlots(s.owned ?? STARTING_WEAPONS, s.weapon, dead || s.driving || !!s.sport || s.naval !== undefined || s.mount !== undefined || s.missiles !== undefined, s.rareWeapons);
     this.showWanted(s.wanted);
     this.showCash(s.cash ?? 0);
     if (!s.survival && s.health < this.lastHealth - 0.5 && !dead) this.flash(this.hurt, 'on', 120);
@@ -682,12 +685,13 @@ export class Hud {
   }
 
   /** The weapons you carry with their number keys, the one in hand lit; and a note when you pick one up. */
-  private showSlots(owned: number, weapon: number, hidden: boolean): void {
+  private showSlots(owned: number, weapon: number, hidden: boolean, rareWeapons = 0): void {
     if (this.showPickupNotices && this.lastOwned >= 0) {
       const gained = owned & ~this.lastOwned;
       const w = WEAPONS.findIndex((_, i) => gained & weaponBit(i));
       if (w >= 0) {
-        this.toast.textContent = `PICKED UP ${WEAPONS[w]!.name.toUpperCase()}`;
+        const variant = rareWeapons & weaponBit(w) ? rareWeapon(w) : undefined;
+        this.toast.textContent = `PICKED UP ${(variant ?? WEAPONS[w]!).name.toUpperCase()}`;
         this.flash(this.toast, 'on', 1600);
       }
     }

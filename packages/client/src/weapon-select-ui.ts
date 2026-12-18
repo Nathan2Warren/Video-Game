@@ -1,4 +1,4 @@
-import { primaryCount, PRIMARY_LIMIT } from '@game/shared';
+import { primaryCount, PRIMARY_LIMIT, rareWeapon, weaponBit } from '@game/shared';
 import { tossSelection, ammoBadge, ammoDetail, CATEGORIES, FlickStick, itemOf, shownCategories, startCell, stepCell, usable, type CardAmmo, type Cell, type SelectItem, type SelectMode } from './weapon-select';
 import { iconSvg } from './weapon-icons';
 import { control, deskKey } from './input-hints';
@@ -45,6 +45,7 @@ const CSS = `
 .ws-tile.on.dim{opacity:.55}
 .ws-tile.held::after{content:'';position:absolute;right:4px;top:4px;width:7px;height:7px;background:var(--hot)}
 .ws-tile.worn{color:var(--calm)}
+.ws-tile.rare .ws-nm{color:#e0baff}
 .ws-n{position:absolute;right:3px;top:3px;padding:1px 3px;background:rgba(8,11,13,.72);font:10px/1 var(--mono)}
 .ws-tile.held .ws-n{right:14px}
 .ws-n.out{color:#ff8a7a}
@@ -80,6 +81,7 @@ const CSS = `
 export interface SelectFrame {
   mode: SelectMode;
   survival?: boolean;
+  rareWeapons?: number;
   owned: number;
   inHand: number;
   hasJetpack: boolean;
@@ -246,7 +248,7 @@ export class WeaponSelectUi {
     }
     this.toss.hidden = tossSelection(!!f.survival, f.mode, f.inHand) === undefined;
     if (!this.toss.hidden) {
-      const label = this.touch ? 'Toss' : `${deskKey('G')} · Toss ${itemOf(f.inHand)?.name}`;
+      const label = this.touch ? 'Toss' : `${deskKey('G')} · Toss ${variantOf(f, f.inHand)?.name ?? itemOf(f.inHand)?.name}`;
       if (this.toss.textContent !== label) this.toss.textContent = label;
     }
     this.root.classList.toggle('compact', f.mode === 'compact');
@@ -257,7 +259,7 @@ export class WeaponSelectUi {
       this.cell = startCell(cols, f.inHand);
     }
     const counts = this.cols.flatMap((c) => c.items.map((i) => (i.kind === 'weapon' ? ammoBadge(i.weapon, f.ammo[i.weapon]) ?? '' : ''))).join(',');
-    const key = `${shape}|${this.cell.col}:${this.cell.row}|${f.owned}|${f.inHand}|${f.hasJetpack}|${f.jetpackOn}|${counts}`;
+    const key = `${shape}|${this.cell.col}:${this.cell.row}|${f.owned}|${f.rareWeapons}|${f.inHand}|${f.hasJetpack}|${f.jetpackOn}|${counts}`;
     if (key === this.gridKey) return;
     this.gridKey = key;
     this.grid.replaceChildren();
@@ -280,7 +282,9 @@ export class WeaponSelectUi {
         t.dataset.col = String(ci);
         t.dataset.row = String(ri);
         t.innerHTML = `${iconSvg(it.icon)}<span class="ws-k">${ri + 1}</span><span class="ws-nm"></span>`;
-        t.querySelector('.ws-nm')!.textContent = it.name;
+        const variant = ok && it.kind === 'weapon' && variantOf(f, it.weapon);
+        if (variant) t.classList.add('rare');
+        t.querySelector('.ws-nm')!.textContent = variant ? `◆ ${it.name}` : it.name;
         const badge = ok && it.kind === 'weapon' ? ammoBadge(it.weapon, f.ammo[it.weapon]) : null;
         if (badge !== null && it.kind === 'weapon') {
           const n = document.createElement('span');
@@ -423,9 +427,14 @@ export class WeaponSelectUi {
   }
 }
 
+function variantOf(f: SelectFrame, weapon: number) {
+  return (f.rareWeapons ?? 0) & weaponBit(weapon) ? rareWeapon(weapon) : undefined;
+}
+
 function describe(it: SelectItem, f: SelectFrame): string {
   if (!usable(it, f.owned, f.mode, f.hasJetpack)) return `${it.name.toUpperCase()} · ${it.kind === 'jetpack' ? 'NOT OWNED' : 'NOT CARRIED'}`;
   if (it.kind === 'jetpack') return `JETPACK · ${f.jetpackOn ? 'ON · pick to take it off' : 'OFF · pick to put it on'}`;
   const rounds = ammoDetail(it.weapon, f.ammo[it.weapon]);
-  return `${it.name.toUpperCase()}${it.weapon === f.inHand ? ' · IN HAND' : ''}${rounds ? ` · ${rounds}` : ''}`;
+  const variant = variantOf(f, it.weapon);
+  return `${(variant ?? it).name.toUpperCase()}${it.weapon === f.inHand ? ' · IN HAND' : ''}${rounds ? ` · ${rounds}` : ''}${variant ? ` · ${variant.perk}` : ''}`;
 }

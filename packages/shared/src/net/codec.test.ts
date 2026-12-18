@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { PROTOCOL_VERSION } from '../constants';
 import { entryLevel, glassEntry } from '../glass';
-import { MAX_BURNING, STARTING_WEAPONS } from '../combat';
+import { MAX_BURNING, STARTING_WEAPONS, Weapon } from '../combat';
+import { RARE_WEAPONS } from '../zombies/rare-weapons';
 import { VehicleModel } from '../boat';
 import { MAX_ROCKETS, RocketKind, rocketDirection } from '../rockets';
 import { MarinePhase, Species } from '../marine';
@@ -140,6 +141,29 @@ describe('codec', () => {
     const q = quantizeInput({ seq: 9, moveX: 0.333, moveZ: 0.9, yaw: 2.5, buttons: 1 });
     const decoded = decode(encode({ type: MessageType.Input, inputs: [q] }));
     expect(decoded.type === MessageType.Input && decoded.inputs[0]).toEqual(q);
+  });
+
+  it('keeps rare pickups in the existing weapon byte and rejects an impossible perk', () => {
+    const base = { type: MessageType.Snapshot, tick: 1, ack: 1, players: [], vehicles: [], chunks: [], shots: [], blasts: [], peds: [] } satisfies SnapshotMessage;
+    const pickup = { id: 1033, weapon: Weapon.Shotgun, x: 9, y: 0, z: -200 };
+    const plain = new Uint8Array(encode({ ...base, pickups: [pickup] }));
+    const rare = new Uint8Array(encode({ ...base, pickups: [{ ...pickup, rare: true }] }));
+    expect(rare.length).toBe(plain.length);
+    const slot = rare.findIndex((v, i) => v !== plain[i]);
+    expect(rare[slot]).toBe(Weapon.Shotgun | 0x80);
+    rare[slot] = Weapon.Sidearm | 0x80;
+    expect(() => decode(rare)).toThrow(ProtocolError);
+    const pickups = RARE_WEAPONS.map((weapon, i) => ({ ...pickup, id: 1100 + i, weapon, rare: true }));
+    expect(decode(encode({ ...base, pickups }))).toMatchObject({ pickups });
+  });
+
+  it('tells a weapon continuation from a new shot without widening ordinary hits', () => {
+    const base = { type: MessageType.Snapshot, tick: 1, ack: 1, players: [], vehicles: [], chunks: [], shots: [], blasts: [], peds: [] } satisfies SnapshotMessage;
+    const hit = { shooter: 3, from: [1, 2, 3], to: [5, 2, 3], target: 7, head: false } satisfies SnapshotMessage['shots'][number];
+    const shots = [hit, { ...hit, effect: 'arc' as const }, { ...hit, head: true, effect: 'pierce' as const }];
+    const packet = encode({ ...base, shots });
+    expect(packet.byteLength).toBe(encode({ ...base, shots: [hit, hit, hit] }).byteLength);
+    expect(decode(packet)).toMatchObject({ shots });
   });
 
   it('round-trips a snapshot within wire precision', () => {
@@ -765,6 +789,11 @@ describe('codec', () => {
       noticeSeq: 9,
     };
     expect(decode(encode(state))).toEqual(state);
+    const rare = { ...state, roll: { weapon: Weapon.Rifle, at: 400_100, rare: true },
+      reserve: [{ weapon: Weapon.Sidearm, rounds: 36 }, { weapon: Weapon.Carbine, rounds: 0, rare: true }] };
+    expect(encode(rare).byteLength).toBe(encode(state).byteLength);
+    expect(decode(encode(rare))).toEqual(rare);
+    expect(() => encode({ ...rare, roll: { ...rare.roll, weapon: Weapon.Sidearm } })).toThrow();
     const crossing = { job: 'riding' as const, route: 'south' as const, leader: 7, van: true, seat: 1, booth: true,
       delayed: false, roadblock: 22, impact: 500, action: 'leave' as const, endsAt: 510,
       members: [{ id: 7, vote: true, inside: true, away: false, patient: false }] };

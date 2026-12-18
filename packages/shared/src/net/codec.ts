@@ -84,6 +84,7 @@ export * from './fort-gun-codec';
 export * from './session-codec';
 import { WANTED_OFF, type HeatPhase, type WantedView } from '../heat';
 import { MAX_PICKUPS_PER_SNAPSHOT, type WeaponPickup } from '../pickups';
+import { readWeaponCode, weaponCode } from './weapon-code';
 import { MAX_ROCKETS, rocketDirection, type Rocket } from '../rockets';
 import { MAX_SALVOS, type FlareSalvo } from '../flares';
 import { MAX_THREATS, type Threat } from '../homing';
@@ -255,6 +256,8 @@ export interface ShotEvent {
   to: [number, number, number];
   target: number;
   head: boolean;
+  /** Continuation between two infected. No new muzzle flash or gunshot. */
+  effect?: 'arc' | 'pierce';
   /** The part hit (combat.ts HitZone), left out for the torso or a miss. */
   zone?: HitZone;
   /** The round killed and took that part off (a limb flies, a head bursts). Left out otherwise. */
@@ -537,6 +540,9 @@ const TREASURE_BYTES = 2 + 1 + 4 * 3;
 const DROP_BYTES = 2 + 4 * 3;
 const HEAT_PHASES: readonly HeatPhase[] = ['off', 'clear', 'pursuit', 'search'];
 const SHOT_BYTES = 2 + 4 * 6 + 2 + 1;
+// Secondary hits only need the head flag. Two unassigned 4-bit zone codes identify their path.
+const ARC_ZONE = 12;
+const PIERCE_ZONE = 13;
 export const MAX_SHOTS_PER_SNAPSHOT = 255;
 const clamp01 = (n: number) => Math.min(1, Math.max(0, n));
 const VEHICLE_BYTES = 2 + 4 * 3 + 2 + 2 * 2 + 2 + 1 + 2 * 4 + 2 + 1 + 1 + 1 + 1 + 1 + 2;
@@ -1045,7 +1051,8 @@ export function encode(message: Message | PackedSnapshot): ArrayBuffer {
         view.setFloat32(o, v); o += 4;
       }
       view.setUint16(o, shot.target); o += 2;
-      view.setUint8(o++, (shot.head ? 1 : 0) | ((shot.zone ?? 0) << 1) | (shot.sever ? 0x20 : 0) | (shot.car !== undefined ? SHOT_CAR_BIT : 0) | (shot.seated ? SHOT_SEATED_BIT : 0));
+      const zone = shot.effect === 'arc' ? ARC_ZONE : shot.effect === 'pierce' ? PIERCE_ZONE : shot.zone ?? 0;
+      view.setUint8(o++, (shot.head ? 1 : 0) | (zone << 1) | (shot.sever ? 0x20 : 0) | (shot.car !== undefined ? SHOT_CAR_BIT : 0) | (shot.seated ? SHOT_SEATED_BIT : 0));
       if (shot.car !== undefined) {
         view.setUint16(o, shot.car); o += 2;
       }
@@ -1095,7 +1102,7 @@ export function encode(message: Message | PackedSnapshot): ArrayBuffer {
     view.setUint8(o++, pickups.length);
     for (const k of pickups) {
       view.setUint16(o, k.id); o += 2;
-      view.setUint8(o++, k.weapon);
+      view.setUint8(o++, weaponCode(k));
       view.setFloat32(o, k.x); o += 4;
       view.setFloat32(o, k.y); o += 4;
       view.setFloat32(o, k.z); o += 4;
@@ -1583,9 +1590,11 @@ function decodeMessage(data: ArrayBuffer | Uint8Array, previous?: VehicleBaselin
       const target = view.getUint16(o); o += 2;
       const bits = view.getUint8(o++);
       const zone = (bits >> 1) & 0xf;
-      if (zone >= HIT_ZONES) throw new ProtocolError('unknown hit zone');
       const shot: ShotEvent = { shooter, from: [v[0]!, v[1]!, v[2]!], to: [v[3]!, v[4]!, v[5]!], target, head: (bits & 1) === 1 };
-      if (zone) shot.zone = zone as HitZone;
+      if (zone === ARC_ZONE) shot.effect = 'arc';
+      else if (zone === PIERCE_ZONE) shot.effect = 'pierce';
+      else if (zone >= HIT_ZONES) throw new ProtocolError('unknown hit zone');
+      else if (zone) shot.zone = zone as HitZone;
       if (bits & 0x20) shot.sever = true;
       if (bits & SHOT_SEATED_BIT) shot.seated = true;
       if (bits & SHOT_CAR_BIT) {
@@ -1663,11 +1672,11 @@ function decodeMessage(data: ArrayBuffer | Uint8Array, previous?: VehicleBaselin
     const pickups: WeaponPickup[] = [];
     for (let i = 0; i < pickupCount; i++) {
       const id = view.getUint16(o); o += 2;
-      const weapon = view.getUint8(o++);
+      const item = readWeaponCode(view.getUint8(o++));
       const x = view.getFloat32(o); o += 4;
       const y = view.getFloat32(o); o += 4;
       const z = view.getFloat32(o); o += 4;
-      pickups.push({ id, weapon, x, y, z });
+      pickups.push({ id, ...item, x, y, z });
     }
     need(1);
     const marineCount = view.getUint8(o++);

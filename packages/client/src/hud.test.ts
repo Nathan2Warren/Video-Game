@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { Weapon, weaponBit } from '@game/shared';
 import { ammoLine, crosshairShown, depthLabel, flightLines, fuelLabel, helmLabel, missileReadout, mountLine, navalLine, weaponPanel } from './hud';
 
 describe('submarine depth gauge', () => {
@@ -18,6 +19,14 @@ describe('fuel readout', () => {
     expect(fuelLabel(42.4, 'Pelican Fuel')).toBe('PELICAN FUEL · FILLING 42%');
     expect(fuelLabel(100, 'Pelican Fuel')).toBe('PELICAN FUEL · TANK FULL');
   });
+});
+
+it('names a carried variant without changing its magazine or reserve, and clears it on transfer', () => {
+  const gun = { weapon: Weapon.Smg, ammo: 4, reserve: 22, reloading: false };
+  const rareWeapons = weaponBit(Weapon.Smg) | weaponBit(Weapon.Rifle);
+  expect(weaponPanel({ ...gun, rareWeapons }).html).toBe('<span>4</span>/ 22 <b>ELECTRIC SMG</b>');
+  expect(weaponPanel({ ...gun, rareWeapons, ammo: 0, reserve: 0 }).out).toBe(true);
+  expect(weaponPanel({ ...gun, rareWeapons: weaponBit(Weapon.Rifle) }).html).toBe('<span>4</span>/ 22 SMG');
 });
 
 describe('crosshair', () => {
