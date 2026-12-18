@@ -83,6 +83,7 @@ import {
   reserveFull,
   shopOffer,
   SHOP_REACH,
+  hasWeapon,
   weaponBit,
   type KillHow,
   type ZombieReserve,
@@ -1073,7 +1074,7 @@ export class Zombies {
     const kit = this.host.kit?.(id);
     const car = this.fort.cars.offers.get(id);
     let reserve = car ? 'v' + car.generation + '/' + car.health + '|' : '';
-    if (kit?.reserve) for (let w = 0; w < kit.reserve.length; w++) if (kit.owned & (1 << w) && reserveFull(w)) reserve += `${w}:${kit.reserve[w]},`;
+    if (kit?.reserve) for (let w = 0; w < kit.reserve.length; w++) if (hasWeapon(kit.owned, w) && reserveFull(w)) reserve += `${w}:${kit.reserve[w]},`;
     if (kit?.rare) reserve += 'r' + kit.rare;
     return p ? `${p.points}|${p.kills}|${p.armor}|${p.roll.weapon}${p.roll.rare ? 'r' : ''}|${p.noticeSeq}|${reserve}` : `|${reserve}`;
   }
@@ -1081,7 +1082,7 @@ export class Zombies {
   private reserves(id: number): ZombieReserve[] {
     const kit = this.host.kit?.(id);
     const out: ZombieReserve[] = [];
-    if (kit?.reserve) for (let w = 0; w < kit.reserve.length; w++) if (kit.owned & weaponBit(w) && reserveFull(w)) {
+    if (kit?.reserve) for (let w = 0; w < kit.reserve.length; w++) if (hasWeapon(kit.owned, w) && reserveFull(w)) {
       const rare = kit.rare && (kit.rare & weaponBit(w));
       out.push({ weapon: w, rounds: kit.reserve[w]!, ...(rare ? { rare: true } : {}) });
     }

@@ -28,7 +28,7 @@ const GARAGE_CAR_LENGTH = 4.84;
 
 /**
  * The gun store's stock (gun-store.ts sells these): the game's own weapon models, hung on its gun wall and laid in its
- * display cases (not the sniper rifle: its model is 37 meshes, so 37 draws for one gun on a wall). Each is fitted to its real length, turned so its length runs along x, and centred on its middle;
+ * display cases. Each is fitted to its real length, turned so its length runs along x, and centred on its middle;
  * `thick` is its half width across, to hang it off the slatwall.
  */
 const WALL_GUNS: readonly { id: string; length: number; turn: number; thick: number }[] = [

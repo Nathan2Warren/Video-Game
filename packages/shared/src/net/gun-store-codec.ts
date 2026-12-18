@@ -41,7 +41,7 @@ export type GunStoreMessage = GunStoreActionMessage | GunStoreStateMessage;
 
 export class GunStoreCodecError extends Error {}
 
-const STATE_BYTES = 1 + 4 + GUN_STORE_WEAPONS.length * 2 + 1 + 1 + 1 + 4 + 1;
+const STATE_BYTES = 1 + 5 + GUN_STORE_WEAPONS.length * 2 + 1 + 1 + 1 + 4 + 1;
 
 export const gunStoreSize = (m: GunStoreMessage): number => (m.type === GUN_STORE_ACTION_TYPE ? 4 : STATE_BYTES);
 
@@ -54,7 +54,8 @@ export function writeGunStore(m: GunStoreMessage, view: DataView, o: number): vo
   }
   view.setUint8(o++, Math.max(0, Math.min(255, Math.round(m.armor))));
   view.setUint32(o, m.bought >>> 0);
-  o += 4;
+  view.setUint8(o + 4, Math.floor(m.bought / 2 ** 32));
+  o += 5;
   for (let i = 0; i < GUN_STORE_WEAPONS.length; i++) {
     view.setUint16(o, Math.max(0, Math.min(FREE_RELOADS, m.spare[i] ?? FREE_RELOADS)));
     o += 2;
@@ -75,8 +76,8 @@ export function readGunStore(type: number, view: DataView, o: number, need: (byt
   }
   need(STATE_BYTES);
   const armor = view.getUint8(o++);
-  const bought = view.getUint32(o);
-  o += 4;
+  const bought = view.getUint32(o) + view.getUint8(o + 4) * 2 ** 32;
+  o += 5;
   const spare: number[] = [];
   for (let i = 0; i < GUN_STORE_WEAPONS.length; i++) {
     spare.push(view.getUint16(o));

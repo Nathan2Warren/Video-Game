@@ -15,6 +15,8 @@ export type WeaponKind = 'gun' | 'melee' | 'launcher' | 'flame' | 'charge' | 'th
 /** Weapons a player carries. Damage is per hit; headshots multiply it. Times are in ticks. */
 export interface WeaponDef {
   name: string;
+  /** Existing weapon whose handling, report and recoil this gun shares. */
+  family?: number;
   kind: WeaponKind;
   damage: number;
   headshot: number;
@@ -93,6 +95,22 @@ export const Weapon = {
   Smg: 18,
   Lmg: 19,
   Knife: 20,
+  M9: 21,
+  G18: 22,
+  M1917: 23,
+  DesertEagle: 24,
+  MiniUzi: 25,
+  M1873: 26,
+  Ak47: 27,
+  M4A1: 28,
+  ScarL: 29,
+  G36: 30,
+  Groza: 31,
+  An94: 32,
+  M14: 33,
+  Kar98k: 34,
+  M24: 35,
+  M82B: 36,
 } as const;
 
 /**
@@ -100,6 +118,14 @@ export const Weapon = {
  * client plays. Stepping out of reach in that time makes it miss.
  */
 export const PUNCH_WINDUP = 8;
+
+function firearm(name: string, family: number, damage: number, interval: number, magazine: number, reload: number, range: number, fov: number): WeaponDef {
+  const scoped = family === Weapon.Rifle;
+  return {
+    name, family, kind: 'gun', damage, headshot: scoped ? 2.5 : 2.2, interval, magazine, reloadTicks: Math.round(reload * TICK_HZ), range,
+    ads: scoped ? { view: 'scope', fov, zooms: [fov, fov / 2, fov / 4] } : { view: 'sights', fov },
+  };
+}
 
 export const WEAPONS: readonly WeaponDef[] = [
   // Field carbine: 10 rounds a second, 5 body hits or 2 headshots to kill.
@@ -118,7 +144,7 @@ export const WEAPONS: readonly WeaponDef[] = [
   // Bare fists, always to hand: a jab or a cross every half second, 10 to put someone down. Lands on the same
   // wind-up as a street fighter's punch, so the client's jab and cross clips meet it on time.
   { name: 'fists', kind: 'melee', damage: 10, headshot: 1, interval: 14, magazine: 0, reloadTicks: 0, range: 1.0, windup: PUNCH_WINDUP, arc: 0.8, vehicleDamage: 1 },
-  // 12-gauge pump shotgun (a Remington 870): nine 00-buckshot pellets in a 3.4-degree cone, a pump a second, five in
+  // M1014: nine 00-buckshot pellets in a 3.4-degree cone, five in
   // the tube. Point blank all nine put anyone down; past 12 m they spread and weaken (a quarter at 45 m).
   { name: 'shotgun', kind: 'gun', damage: 16, headshot: 1.5, interval: 27, magazine: 5, reloadTicks: Math.round(2.8 * TICK_HZ), range: 45, pellets: 9, spread: 0.06, falloff: 12, ads: { fov: 48, view: 'sights' } },
   // Shoulder-fired rocket launcher (an RPG-7): one rocket, then a long reload. The rocket does its damage as an
@@ -163,13 +189,39 @@ export const WEAPONS: readonly WeaponDef[] = [
   { name: 'lmg', kind: 'gun', damage: 24, headshot: 2.2, interval: 3, magazine: 100, reloadTicks: Math.round(4.2 * TICK_HZ), range: 220, ads: { fov: 44, view: 'sights' } },
   // Survival's quick melee option trades the bat's reach for a shorter swing cycle.
   { name: 'knife', kind: 'melee', damage: 20, headshot: 1, interval: 12, magazine: 0, reloadTicks: 0, range: 1.12, windup: 4, arc: 0.8, vehicleDamage: 1 },
+  // Free Roam store guns. Damage, shot interval, magazine, reload seconds, range and ADS field of view.
+  firearm('M9', Weapon.Sidearm, 25, 6, 15, 1.5, 110, 50),
+  firearm('G18', Weapon.Sidearm, 14, 2, 17, 1.6, 80, 52),
+  firearm('M1917', Weapon.Sidearm, 46, 12, 6, 2.5, 145, 47),
+  firearm('Desert Eagle', Weapon.Sidearm, 51, 13, 7, 2, 150, 46),
+  firearm('Mini Uzi', Weapon.Smg, 14, 2, 32, 1.8, 95, 49),
+  { ...firearm('M1873', Weapon.Shotgun, 18, 14, 2, 2.1, 32, 50), pellets: 8, spread: 0.09, falloff: 8, headshot: 1.5 },
+  firearm('AK-47', Weapon.Carbine, 29, 4, 30, 2.5, 255, 43),
+  firearm('M4A1', Weapon.Carbine, 21, 3, 30, 2, 260, 42),
+  firearm('SCAR-L', Weapon.Carbine, 27, 4, 30, 2.3, 290, 40),
+  firearm('G36', Weapon.Carbine, 20, 3, 30, 2.1, 285, 38),
+  firearm('Groza', Weapon.Carbine, 23, 3, 30, 2.6, 195, 44),
+  firearm('AN-94', Weapon.Carbine, 24, 3, 30, 2.7, 275, 41),
+  firearm('M14', Weapon.Carbine, 42, 8, 20, 2.4, 420, 32),
+  firearm('Kar98k', Weapon.Rifle, 80, 38, 5, 3.1, 700, 19),
+  firearm('M24', Weapon.Rifle, 85, 40, 5, 3, 825, 16),
+  firearm('M82B', Weapon.Rifle, 95, 32, 10, 4.5, 950, 12),
 ];
 
 /** Each remote's weapon slot, by drone kind (drones.ts DroneKind: camera, bomb, robot). */
 export const DRONE_REMOTES: readonly number[] = [Weapon.CameraDrone, Weapon.BombDrone, Weapon.RobotDog];
 
 /** Bit per weapon in a player's inventory. */
-export const weaponBit = (weapon: number): number => 1 << weapon;
+export const weaponBit = (weapon: number): number => 2 ** weapon;
+
+// Inventory has more than 32 slots. JS bitwise operators truncate numbers to one word.
+export function hasWeapon(mask: number, weapon: number): boolean {
+  return weapon < 32 ? (mask & (1 << weapon)) !== 0 : (Math.floor(mask / 2 ** 32) & (1 << (weapon - 32))) !== 0;
+}
+
+export function combineWeapons(a: number, b: number): number {
+  return ((a | b) >>> 0) + (Math.floor(a / 2 ** 32) | Math.floor(b / 2 ** 32)) * 2 ** 32;
+}
 /**
  * What everyone starts (and respawns) with: the carbine, the sidearm, the sniper rifle, the shotgun, the rocket
  * launcher, the flamethrower, C4, landmines, grenades and Molotovs (kept for testing), and fists, which are never dropped. The rest are
@@ -204,7 +256,7 @@ export const OFFICER_DROP = Weapon.Sidearm;
 export function nextWeapon(owned: number, current: number): number {
   for (let i = 1; i <= WEAPONS.length; i++) {
     const w = (current + i) % WEAPONS.length;
-    if (owned & weaponBit(w) && WEAPONS[w]!.kind !== 'throw' && WEAPONS[w]!.kind !== 'drone') return w;
+    if (hasWeapon(owned, w) && WEAPONS[w]!.kind !== 'throw' && WEAPONS[w]!.kind !== 'drone') return w;
   }
   return current;
 }

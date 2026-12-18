@@ -1,4 +1,4 @@
-import { Weapon } from '@game/shared';
+import { Weapon, WEAPONS } from '@game/shared';
 
 type Vec3 = [number, number, number];
 
@@ -32,7 +32,7 @@ const WORN_ON: Partial<Record<number, WornAt>> = {
 
 /** Where a weapon is worn, or null. */
 export function wornAt(weapon: number): WornAt | null {
-  return WORN_ON[weapon] ?? null;
+  return WORN_ON[WEAPONS[weapon]?.family ?? weapon] ?? null;
 }
 
 /** Seconds from the hand on the holster to the weapon up in the ready hold. */

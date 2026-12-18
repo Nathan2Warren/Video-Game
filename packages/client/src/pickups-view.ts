@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { rareWeapon, WATER_LEVEL, weaponBit, type WeaponPickup } from '@game/shared';
+import { rareWeapon, WATER_LEVEL, hasWeapon, type WeaponPickup } from '@game/shared';
 
 /** Something that builds a weapon's meshes (the Weapons cache), so pickups share geometry with the guns in hand. */
 export interface WeaponModels {
@@ -42,7 +42,7 @@ export class PickupsView {
     const live = new Set<number>();
     for (const k of pickups) {
       const rare = !!k.rare && !!rareWeapon(k.weapon);
-      if (!rare && owned & weaponBit(k.weapon)) continue;
+      if (!rare && hasWeapon(owned, k.weapon)) continue;
       live.add(k.id);
       let item = this.items.get(k.id);
       if (item && (item.weapon !== k.weapon || item.rare !== rare)) {

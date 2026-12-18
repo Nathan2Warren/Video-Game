@@ -3,7 +3,7 @@ import { COASTAL_GUN_RACK, rareWeapon } from '@game/shared';
 import { SpeedGauge, type SpeedUnit } from './speedometer';
 import { control } from './input-hints';
 import { ZombieDamage } from './zombie-damage';
-import { FUEL_FULL, knots, LOW_FUEL, MAX_HEALTH, TELEGRAPH_NAMES, MAX_STARS, STARTING_WEAPONS, weaponBit, WEAPONS, type WantedView } from '@game/shared';
+import { FUEL_FULL, knots, LOW_FUEL, MAX_HEALTH, TELEGRAPH_NAMES, MAX_STARS, STARTING_WEAPONS, hasWeapon, weaponBit, WEAPONS, type WantedView } from '@game/shared';
 
 const CSS = `
 .hud{position:fixed;inset:0;pointer-events:none;z-index:5;font:600 14px system-ui,sans-serif;color:#fff;text-shadow:0 0 2px rgba(0,0,0,.9),0 0 2px rgba(0,0,0,.9),0 1px 3px rgba(0,0,0,.8),0 0 12px rgba(0,0,0,.35)}
@@ -686,9 +686,8 @@ export class Hud {
 
   /** The weapons you carry with their number keys, the one in hand lit; and a note when you pick one up. */
   private showSlots(owned: number, weapon: number, hidden: boolean, rareWeapons = 0): void {
-    if (this.showPickupNotices && this.lastOwned >= 0) {
-      const gained = owned & ~this.lastOwned;
-      const w = WEAPONS.findIndex((_, i) => gained & weaponBit(i));
+    if (this.showPickupNotices && this.lastOwned >= 0 && owned !== this.lastOwned) {
+      const w = WEAPONS.findIndex((_, i) => hasWeapon(owned, i) && !hasWeapon(this.lastOwned, i));
       if (w >= 0) {
         const variant = rareWeapons & weaponBit(w) ? rareWeapon(w) : undefined;
         this.toast.textContent = `PICKED UP ${(variant ?? WEAPONS[w]!).name.toUpperCase()}`;
@@ -700,7 +699,7 @@ export class Hud {
     if (key === this.slotsKey) return;
     this.slotsKey = key;
     // The weapon selector (F2) shows everything carried; here just the key for it. The number keys pick its columns.
-    this.slots.innerHTML = hidden ? '' : `<span>${control('weapon', false)}</span><span class="hint">WEAPONS · 1-7</span>`;
+    this.slots.innerHTML = hidden ? '' : `<span>${control('weapon', false)}</span><span class="hint">WEAPONS · 1-9</span>`;
   }
 
   /** Stars top right while wanted: flashing in a pursuit, steady with a countdown while the police search. */
