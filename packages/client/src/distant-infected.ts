@@ -167,7 +167,7 @@ export class DistantInfected {
       const reach = windup || low ? 1 : 0.48 + 0.21 * side + 0.12 * Math.sin(phase + side);
       const y = 1.07 + reach * 0.23;
       const z = chest - reach * 0.26 - step * 0.43;
-      const wrist = elbow * 0.79;
+      const wrist = role?.strain === 'boomer' && !windup && !low ? side * 0.74 : elbow * 0.79;
       const wy = low ? y - 0.2 : y - 0.25 + reach * 0.34;
       const wz = low ? 0.24 : z - 0.26;
       this.part(shirt, shoulder, 1.4, chest, 0.083, 0, 0.086, side < 0 ? fit.leftArm : fit.rightArm, elbow, y, z);

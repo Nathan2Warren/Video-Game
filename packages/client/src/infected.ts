@@ -322,6 +322,8 @@ const shamble: Stance = { stoop: 0.53, lead: [0.77, 0.14, 0.14], trailing: [0.14
 const clutch: Stance = { stoop: 0.4, lead: [0.57, -0.02, 0.26], trailing: [0.45, 0.62, 0.12] };
 const sprint: Stance = { stoop: 0.63, lead: [0.58, 0.29, 0.08], trailing: [0.23, 0.66, 0.26], swing: 0.28 };
 const heavy: Stance = { stoop: 0.46, lead: [0.44, 0.59, 0.32], trailing: [0.28, 0.76, 0.32], sway: 0.55 };
+// Keep both hands outside the Boomer's belly through its slow walk.
+const boomer: Stance = { stoop: 0.25, lead: [0.38, 0.39, 0.80], trailing: [0.23, 0.49, 0.81], sway: 0.25 };
 const pin: Stance = { stoop: 0.93, lead: [0.62, 0.69, 0.24], trailing: [0.6, 0.72, 0.18], sway: 0.15 };
 const ambush: Stance = { stoop: 0.76, lead: [0.54, 0.58, 0.28], trailing: [0.25, 0.73, 0.35] };
 const dormant: Stance = { stoop: 0.5, lead: [0.1, 0.9, 0.1], trailing: [0, 0.88, 0.16], gaze: 0.35, sway: 0.2 };
@@ -336,7 +338,8 @@ function stanceFor(f: InfectedFrame): Stance {
   if (f.pile === PILE_CLIMB) return climb;
   if (f.pile === PILE_BRACE) return brace;
   if (f.action === 'call' || (f.strain === 'seep' && f.action === 'windup')) return bellow;
-  if (f.stomp || f.strain === 'brute' || f.strain === 'boomer' || f.strain === 'bloom') return heavy;
+  if (f.strain === 'boomer') return boomer;
+  if (f.stomp || f.strain === 'brute' || f.strain === 'bloom') return heavy;
   if (f.action === 'rest' || f.action === 'wander') return dormant;
   if (f.strain === 'vault' && f.action === 'pin') return pin;
   if (f.strain === 'vault' || f.strain === 'hitch') return ambush;
@@ -394,7 +397,7 @@ export function poseInfected(avatar: THREE.Object3D, f: InfectedFrame): void {
   const blend = THREE.MathUtils.smoothstep(f.time - rig.changedAt, 0, 0.18);
   const { lerp } = THREE.MathUtils;
   const lead = f.seed % 2 ? -1 : 1;
-  const phase = f.time * (stance === heavy ? 1.6 : 2.5) + f.seed * 4.1;
+  const phase = f.time * (stance === heavy || stance === boomer ? 1.6 : 2.5) + f.seed * 4.1;
   const sway = Math.sin(phase);
   const stagger = 0.62 * sway + 0.38 * Math.sin(2.4 * phase);
   // Follow the feet rather than inventing a second cadence for the upper body.

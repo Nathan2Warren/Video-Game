@@ -89,6 +89,8 @@ function bake(geometry: THREE.BufferGeometry, { strain, path, color, rigid, acce
   const axis = new THREE.Vector3();
   const v = new THREE.Vector3(0, 0, 1);
   const p = new THREE.Vector3();
+  // Keep a swollen belly rounded. A 15% crease across its radius would produce a 10 cm spike.
+  const wrinkleScale = strain === 'boomer' ? .03 : .15;
   const offset = row * TEXELS * 4;
   for (let i = 0; i < RINGS; i++) {
     const cap = i === 0 || i === RINGS - 1;
@@ -110,7 +112,7 @@ function bake(geometry: THREE.BufferGeometry, { strain, path, color, rigid, acce
       const angle = 2 * Math.PI * j / SIDES;
       const profile = (n: number) => rigid ? Math.sign(n) * Math.pow(Math.abs(n), .38) : n;
       const grain = Math.sin(86 * (vertex + row * 13)) * Math.cos(vertex * 9 + row);
-      const wrinkle = rigid ? 1 : 1 + .15 * grain;
+      const wrinkle = rigid ? 1 : 1 + wrinkleScale * grain;
       p.copy(center).addScaledVector(u, x * profile(Math.cos(angle)) * wrinkle)
         .addScaledVector(v, z * profile(Math.sin(angle)) * wrinkle).multiplyScalar(.01);
       position.setXYZ(vertex, p.x, p.y, p.z);
