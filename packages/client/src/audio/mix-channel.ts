@@ -6,7 +6,7 @@ export class MixChannel {
   private level = 100;
   private silent = false;
 
-  constructor(readonly id: 'music' | 'fx') {
+  constructor(readonly id: 'music' | 'fx' | 'voice', private readonly onLevel?: (level: number) => void) {
     try {
       const saved = JSON.parse(localStorage.getItem('audio.' + id) ?? 'null');
       if (Number.isInteger(saved?.level) && saved.level > 0 && saved.level <= 100) {
@@ -16,7 +16,7 @@ export class MixChannel {
     } catch { /* storage unavailable or invalid */ }
   }
 
-  get available(): boolean { return this.gains.length > 0; }
+  get available(): boolean { return !!this.onLevel || this.gains.length > 0; }
   get muted(): boolean { return this.silent; }
   get volume(): number { return this.level; }
   get percent(): number { return this.silent ? 0 : this.level; }
@@ -30,6 +30,7 @@ export class MixChannel {
 
   setMuted(muted: boolean): void {
     this.silent = muted;
+    this.onLevel?.(this.percent / 100);
     for (const node of this.gains) node.gain.setTargetAtTime(this.percent / 100, node.context.currentTime, 0.02);
     try {
       localStorage.setItem('audio.' + this.id, JSON.stringify({ level: this.level, muted }));

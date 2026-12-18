@@ -1,11 +1,13 @@
 import type { VoiceMessage } from '@game/shared';
 import type { SettingsMenu, ToggleHandle } from './settings-menu';
+import { MixChannel } from './audio/mix-channel';
 import type { TeamVoice } from './team-voice';
 
 const NO_TEAM = 'Only active survivors can join voice. Wait for the next run.';
 
 /** A fresh opt-in for each team. Loading the game never requests the mic or loads WebRTC code. */
 export class VoiceControl {
+  private readonly volume = new MixChannel('voice', level => this.session?.setPlaybackVolume(level));
   private readonly toggle: ToggleHandle;
   private readonly mute: ToggleHandle;
   private readonly indicator = document.createElement('button');
@@ -17,6 +19,7 @@ export class VoiceControl {
   private request = 0;
 
   constructor(menu: SettingsMenu, badge: HTMLElement, private readonly send: (message: VoiceMessage) => void) {
+    menu.addVolume('Incoming voice', this.volume);
     this.toggle = menu.addToggle({
       id: 'team-voice', title: 'Voice chat', detail: '',
       onChange: (on) => { if (on) void this.start(); else this.stop(); },
@@ -70,6 +73,7 @@ export class VoiceControl {
           this.setMuted(false);
         }
       }, (reason) => this.stop(reason), this.silenced);
+      this.session.setPlaybackVolume(this.volume.percent / 100);
       this.session.start();
     } catch {
       if (this.request === request) this.stop('Could not load voice chat. Try again.');
@@ -87,7 +91,7 @@ export class VoiceControl {
   setPlayerMuted(id: number, muted: boolean): void {
     if (muted) this.silenced.add(id);
     else this.silenced.delete(id);
-    this.session?.setPlayerMuted(id, muted);
+    this.session?.refreshPlayerMute(id);
   }
 
   private setMuted(muted: boolean): void {
