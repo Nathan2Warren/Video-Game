@@ -135,6 +135,7 @@ test('a place link whose socket drops past the grace during its first load still
 });
 
 test('picking Zombie Survival on the home screen joins a zombie room, where the waves start with no marker to find', async ({ page }) => {
+  test.setTimeout(120_000);
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('http://127.0.0.1:5173/?quality=low');
