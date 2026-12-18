@@ -3,6 +3,8 @@ export * from './rescue';
 export * from './fortifications';
 export * from './drops';
 export * from './city';
+export * from './city-events';
+export * from './event-sites';
 export * from './shop';
 export * from './supplies';
 export * from './barricades';

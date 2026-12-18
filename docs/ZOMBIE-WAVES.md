@@ -51,6 +51,24 @@ Standard Survival gets one event on wave 2 or 3. Last Crossing skips that event 
 | Siege Brute | Dodge its orange close-range stomp. Its red shockwave targets a fixed spot up to 14 metres away. Leave the ring within 1.5 seconds or get behind cover. |
 | Total blackout | Public lights go out and the sky darkens. Use your shoulder light outdoors and fuel a shop generator for local light. |
 
+## Optional city events
+
+Starting on wave 2 in standard Survival, watch for a landmark, reward and 90-second timer. Press **M** and choose **! City event** to plot a drive. Park clear of the amber ring and step inside on foot. The first survivor to reach it claims the reward. You can keep fighting where you are and let the offer expire without changing the wave.
+
+| Event | Reward |
+| --- | --- |
+| Convoy wreck | Carbine for the finder and an ammo refill for the squad |
+| Police distress call | Two armed officers |
+| Armored truck | 160 squad scrap |
+| Weapon cache | LMG for the finder |
+| Helicopter wreck | RPG for the finder and up to 40 HP for each standing survivor |
+| Trapped survivor | One companion for the run who rejoins at the next wave if lost |
+| Power station | City lights for 90 seconds, even during a blackout |
+
+If the finder already has the gun or has no slot for it, the squad gets 80 scrap in its place. Ammo and healing still apply.
+
+The timer keeps running through breaks. New offers are at least three waves apart and wait for a wave without a supply flight or horde warning.
+
 ## Last Crossing playtest
 
 Choose **Last Crossing** under Zombie Survival or open `?play=crossing`. Read the briefing before joining. Share the room link with a partner. Regular **Play** still starts standard Survival. Last Crossing has local results only.

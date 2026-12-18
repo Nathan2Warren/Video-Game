@@ -3,6 +3,8 @@ import { ZOMBIE_NOTICES, ZOMBIE_SHOP } from '../zombies/shop';
 import { SUPPLIES, type SquadStatus, type Supply } from '../zombies/supplies';
 import { ALL_SUPPLIES, SUPPLY_SITES, type SupplyChannel } from '../zombies/supply-sites';
 import { ZOMBIE_CITY_STAGES, type ZombieCityState } from '../zombies/city';
+import { CITY_EVENT_KINDS, type CityEventState } from '../zombies/city-events';
+import { cityEventSite } from '../zombies/event-sites';
 import { CARE_ACTIONS, helping, type CareOrder, type CareState } from '../zombies/rescue';
 import { POWER_KINDS, POWER_LIMIT, POWER_TICKS, type PowerState } from '../zombies/powerups';
 import { dropSite, dropWave, type DropState } from '../zombies/drops';
@@ -34,10 +36,16 @@ const TRAIL_BYTES = 13;
 const TRAILS = ['street', 'return', 'rise', 'pending'] as const;
 const DROP_BYTES = 6;
 // The high two bits of the phase byte flag optional sections.
-const HAS_CROSSING = 128;
 const HAS_POWERS = 64;
 const TIMED_POWERS = POWER_KINDS.filter(kind => POWER_TICKS[kind] > 0).length;
 const ORDER_BYTES = 1 + 1 + 4 + 4;
+
+// The low three bits hold the phase. No extra bytes outside an incident or its power window.
+const HAS_INCIDENT = 8;
+const HAS_CLAIM = 16;
+const HAS_GRID = 32;
+const HAS_CROSSING = 128;
+const SALVAGED = 128; // high bit of the event kind
 
 /** Spare rounds held for one gun (zombie rooms only: elsewhere reloads are free). */
 export interface ZombieReserve {
@@ -56,6 +64,8 @@ export interface ZombieStateMessage {
   /** Only on entry, resume or a new stage. The run ID is carried once in squad. */
   city?: ZombieCityState & { baseline: boolean };
   blackoutWarningTick?: number;
+  event?: CityEventState;
+  cityPowerUntil?: number;
   phase: ZombiePhase;
   wave: number;
   /** Zombies left in this wave: on the street and still to come (capped at 65535). */
@@ -106,6 +116,35 @@ const OWN_BYTES = 4 + 2 + 1 + 1 + 4 + 1 + 1 + 1;
 const RESERVE_BYTES = 1 + 2;
 
 export class ZombieCodecError extends Error {}
+
+function eventFlags(m: ZombieStateMessage): number {
+  return (m.event ? HAS_INCIDENT : 0) | (m.event?.claimedBy !== undefined ? HAS_CLAIM : 0) |
+    (m.cityPowerUntil !== undefined ? HAS_GRID : 0);
+}
+
+function eventBytes(flags: number): number {
+  return (flags & HAS_INCIDENT ? 6 : 0) + (flags & HAS_CLAIM ? 4 : 0) + (flags & HAS_GRID ? 4 : 0);
+}
+
+function positiveU32(n: number): boolean {
+  return n > 0 && n === (n >>> 0);
+}
+
+function checkEvent(m: ZombieStateMessage): void {
+  const { event, cityPowerUntil } = m;
+  if (!event && cityPowerUntil === undefined) return;
+  if (!positiveU32(m.squad.runId) || !positiveU32(m.wave) || (m.phase !== 'wave' && m.phase !== 'breather')) {
+    throw new ZombieCodecError('city event outside run');
+  }
+  if (cityPowerUntil !== undefined && !positiveU32(cityPowerUntil)) throw new ZombieCodecError('bad city power timer');
+  if (!event) return;
+  const { kind, site, expiresAt, claimedBy, salvaged } = event;
+  if (!CITY_EVENT_KINDS.includes(kind) || site !== (site & 255) || !cityEventSite(site) || !positiveU32(expiresAt) ||
+      (claimedBy !== undefined && !positiveU32(claimedBy))) throw new ZombieCodecError('bad city event');
+  if (salvaged && (!claimedBy || (kind !== 'cache' && kind !== 'helicopter' && kind !== 'convoy'))) {
+    throw new ZombieCodecError('bad city salvage');
+  }
+}
 
 function checkUpgrade(site: number): void {
   if (!Number.isInteger(site) || site < -1 || site >= SUPPLY_SITES.length) throw new ZombieCodecError('bad upgrade site');
@@ -207,6 +246,7 @@ export function zombieSize(m: ZombieStateMessage | ZombieActionMessage): number 
   return BODY_BYTES + (m.crossing ? crossingSize(m.crossing) : 0) + (m.drop ? DROP_BYTES : 0) + (m.fort ? fortSize(m.fort) : 0) + careBytes + (m.squad.channel ? CHANNEL_BYTES : 0)
     + (m.city ? CITY_BYTES : 0) + (m.blackoutWarningTick !== undefined ? 4 : 0) + (m.trail ? TRAIL_BYTES : 0)
     + (m.powers ? powerBytes(m.powers.pickups.length, m.powers.effects.length, !!m.powers.last) : 0)
+    + eventBytes(eventFlags(m))
     + Math.min(m.board.length, ZOMBIE_BOARD_SIZE) * ENTRY_BYTES + OWN_BYTES + Math.min(m.reserve.length, 255) * RESERVE_BYTES;
 }
 
@@ -241,9 +281,10 @@ export function writeZombie(m: ZombieStateMessage | ZombieActionMessage, view: D
   }
   if (m.drop) checkDrop(m, m.drop);
   if (m.care) checkCare(m.care, m.drop);
+  checkEvent(m);
   const phase = ZOMBIE_PHASES.indexOf(m.phase);
   if (phase < 0) throw new ZombieCodecError('unknown zombie phase');
-  view.setUint8(o++, phase | (m.crossing ? HAS_CROSSING : 0) | (m.powers ? HAS_POWERS : 0));
+  view.setUint8(o++, phase | eventFlags(m) | (m.crossing ? HAS_CROSSING : 0) | (m.powers ? HAS_POWERS : 0));
   view.setUint8(o++, Math.min(255, m.wave));
   view.setUint16(o, Math.min(0xffff, m.left)); o += 2;
   view.setUint32(o, m.nextAt >>> 0); o += 4;
@@ -287,6 +328,13 @@ export function writeZombie(m: ZombieStateMessage | ZombieActionMessage, view: D
   view.setUint32(o, m.revision); o += 4;
   if (m.powers) o = writePowers(view, o, m.powers);
   if (m.crossing) o = writeCrossing(view, o, m.crossing);
+  if (m.event) {
+    view.setUint8(o++, CITY_EVENT_KINDS.indexOf(m.event.kind) | (m.event.salvaged ? SALVAGED : 0));
+    view.setUint8(o++, m.event.site);
+    view.setUint32(o, m.event.expiresAt); o += 4;
+    if (m.event.claimedBy !== undefined) { view.setUint32(o, m.event.claimedBy); o += 4; }
+  }
+  if (m.cityPowerUntil !== undefined) { view.setUint32(o, m.cityPowerUntil); o += 4; }
   if (m.trail) {
     checkTrail(m, m.trail);
     view.setUint8(o++, TRAILS.indexOf(m.trail.kind));
@@ -433,8 +481,9 @@ export function readZombie(view: DataView, start: number, need: (bytes: number) 
   let o = start;
   need(BODY_BYTES);
   const phaseCode = view.getUint8(o++);
-  const phase = ZOMBIE_PHASES[phaseCode & ~(HAS_CROSSING | HAS_POWERS)];
+  const phase = ZOMBIE_PHASES[phaseCode & ~(HAS_CROSSING | HAS_POWERS | HAS_INCIDENT | HAS_CLAIM | HAS_GRID)];
   if (!phase) throw new ZombieCodecError('bad zombie phase');
+  if ((phaseCode & HAS_CLAIM) && !(phaseCode & HAS_INCIDENT)) throw new ZombieCodecError('city claim without event');
   const wave = view.getUint8(o++);
   const left = view.getUint16(o); o += 2;
   const nextAt = view.getUint32(o); o += 4;
@@ -479,7 +528,7 @@ export function readZombie(view: DataView, start: number, need: (bytes: number) 
   if (notice >= ZOMBIE_NOTICES.length) throw new ZombieCodecError('bad zombie notice');
   const noticeSeq = view.getUint8(o++);
   const n = view.getUint8(o++);
-  const extra = 4 + (status & HAS_TRAIL ? TRAIL_BYTES : 0) + (status & HAS_DROP ? DROP_BYTES : 0) + (status & HAS_CITY ? CITY_BYTES : 0) + (status & WARNING ? 4 : 0);
+  const extra = 4 + eventBytes(phaseCode) + (status & HAS_TRAIL ? TRAIL_BYTES : 0) + (status & HAS_DROP ? DROP_BYTES : 0) + (status & HAS_CITY ? CITY_BYTES : 0) + (status & WARNING ? 4 : 0);
   if (o + n * RESERVE_BYTES + extra + (status & HAS_CARE ? 12 : 0) > view.byteLength) throw new ZombieCodecError('bad zombie state length');
   const reserve: ZombieReserve[] = [];
   for (let i = 0; i < n; i++) {
@@ -500,6 +549,17 @@ export function readZombie(view: DataView, start: number, need: (bytes: number) 
     o += crossingSize(message.crossing);
   }
   if (o + extra - 4 + (status & HAS_CARE ? 12 : 0) > view.byteLength) throw new ZombieCodecError('short zombie state');
+  if (phaseCode & HAS_INCIDENT) {
+    const code = view.getUint8(o++);
+    const kind = CITY_EVENT_KINDS[code & ~SALVAGED];
+    if (!kind) throw new ZombieCodecError('bad city event kind');
+    message.event = { kind, site: view.getUint8(o++), expiresAt: view.getUint32(o) };
+    o += 4;
+    if (code & SALVAGED) message.event.salvaged = true;
+    if (phaseCode & HAS_CLAIM) { message.event.claimedBy = view.getUint32(o); o += 4; }
+  }
+  if (phaseCode & HAS_GRID) { message.cityPowerUntil = view.getUint32(o); o += 4; }
+  checkEvent(message);
   if (status & HAS_TRAIL) {
     const kind = TRAILS[view.getUint8(o++)];
     if (!kind) throw new ZombieCodecError('bad infected trail kind');

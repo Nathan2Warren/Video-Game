@@ -1,5 +1,6 @@
 import { InfectedPiles, trackClimb } from './infected-piles';
 import { PowerUps } from './powerups';
+import { CityEvents } from './city-events';
 import { SupplyDrops } from './supply-drops';
 import { Fortifications } from './fortifications';
 import { SurvivorCare } from './survivor-care';
@@ -8,6 +9,7 @@ import { SquadFund } from './squad-fund';
 import { Barricades } from './barricades';
 import {
   DeathCause, type DeathCauseId, type DropSite,
+  CITY_MEDICINE, CITY_SPARE_SCRAP, CITY_TRUCK_SCRAP, cityEventWeapon, type CityEventKind, type CityEventSite,
   fallDistance, STEP_DOWN, MAX_HEALTH, unset,
   SUPPLY_HEAL,
   SUPPLY_CHANNEL_TICKS,
@@ -124,8 +126,8 @@ export interface ZombieHost {
   lookYaw?(id: number): number | undefined;
   /** What a player carries, the weapon in hand, and their spare rounds (null where reloads are free). */
   kit?(id: number): { owned: number; weapon: number; reserve: readonly number[] | null } | null;
-  /** Gives a player a gun (and draws it); false if they can't take it. */
-  arm?(id: number, weapon: number, tick: number): boolean;
+  /** Purchases draw the gun. Walking over loot should leave a held weapon in hand. */
+  arm?(id: number, weapon: number, tick: number, draw?: boolean): boolean;
   /** Fills a carried gun's magazine and spare rounds; false if it was full. */
   refill?(id: number, weapon: number): boolean;
   /** An outbreak officer's shot, for everyone to see (the zombies apply its damage themselves). */
@@ -217,6 +219,7 @@ export interface Zombie {
 
 /** A police officer on outbreak duty: shoots the infected, and the infected go for them like a player. */
 interface Ally {
+  rescued?: 'police' | 'survivor';
   id: number;
   x: number;
   y: number;
@@ -327,6 +330,7 @@ export class Zombies {
   readonly fort: Fortifications;
   readonly drops: SupplyDrops;
   readonly powers: PowerUps;
+  readonly events: CityEvents;
   readonly waves: ZombieWaves;
   readonly squad = new SquadFund();
   readonly barricades = new Barricades();
@@ -392,6 +396,8 @@ export class Zombies {
     }
     const occupants = () => [...this.gather(), ...Array.from(this.zombies.values()).filter(z => z.health > 0)];
     this.fort = new Fortifications(sim, this.barricades, this.waves, this.squad, host, occupants);
+    this.events = new CityEvents(sim, this.barricades, this.waves, (site, tick) => host.unsafeLanding?.(site, tick) ?? false,
+      (kind, id, site, tick) => this.awardEvent(kind, id, site, tick));
     this.drops = new SupplyDrops(sim, this.barricades, this.waves, occupants, (site, tick) => host.unsafeLanding?.(site, tick) ?? false);
     if (on) sim.onVehicleRemoved = id => this.fort.cars.remove(id);
     this.care = new SurvivorCare(sim, this.barricades, this.waves, this.squad, this.fort, this.drops, {
@@ -663,6 +669,7 @@ export class Zombies {
     this.piles.clear();
     this.care.reset();
     this.drops.end();
+    this.events.reset();
     this.fort.reset();
     this.barricades.reset();
     this.living.length = 0;
@@ -718,6 +725,7 @@ export class Zombies {
     }
     if (this.waves.phase === 'over') {
       if (phase !== 'over') this.powers.reset();
+      this.events.reset();
       this.reinforcements = 0;
       this.returns.reset();
       if (phase === 'wave') {
@@ -730,7 +738,11 @@ export class Zombies {
     }
     if (this.waves.phase === 'wave') {
       if (phase === 'breather') this.care.changeWave();
-      if (phase !== 'wave') this.drops.start(tick, up);
+      if (phase !== 'wave') {
+        this.drops.start(tick, up);
+        if (!this.crossing) this.events.start(tick, up);
+        if (this.events.companion) this.regroupCompanion(up[0]!);
+      }
       this.special.advance(tick);
       const returning = this.returns.next(tick, up, this.living);
       if (returning) {
@@ -806,7 +818,7 @@ export class Zombies {
         if (tick - a.diedAt > CORPSE_TICKS) this.allies.delete(a.id);
         continue;
       }
-      if (tick % 20 === 0 && this.waves.city && !POPULATION[this.waves.city.stage].police &&
+      if (!a.rescued && tick % 20 === 0 && this.waves.city && !POPULATION[this.waves.city.stage].police &&
           !a.downUntil && this.farFromPlayers(a)) {
         this.allies.delete(a.id);
         continue;
@@ -832,6 +844,7 @@ export class Zombies {
         if (p && !isDead(p) && atSupplyFloor(p)) this.collectSupply(p.x, p.z);
       }
     }
+    this.events.update(tick, this.joined);
     // A bite or an officer's shot can land after the spawn decision.
     // Settle the roster before emitting a transition or paying the wave bonus.
     if (this.waves.phase === 'wave') {
@@ -849,6 +862,7 @@ export class Zombies {
       if (!this.joined.size) {
         this.rising.length = 0;
         this.powers.reset();
+        this.events.reset();
       }
       if (cleared) {
         this.squad.clearWave();
@@ -941,7 +955,7 @@ export class Zombies {
     if (target.kind === 'ally') {
       const a = this.allies.get(target.id);
       if (!a || a.health <= 0) return;
-      if (full) {
+      if (full || a.rescued === 'survivor') {
         this.hurtAlly(a, bite, tick);
         return;
       }
@@ -1142,6 +1156,8 @@ export class Zombies {
       ...(care ? { care } : {}),
       ...(fort ? { fort } : {}),
       ...(powers ? { powers } : {}),
+      ...(this.events.state ? { event: { ...this.events.state } } : {}),
+      ...(this.events.powerUntil ? { cityPowerUntil: this.events.powerUntil } : {}),
       ...(this.drops.state ? { drop: { ...this.drops.state } } : {}),
       revision: w.revision,
       ...(w.city && (baseline || w.city !== this.sentCity) ? { city: { ...w.city, baseline } } : {}),
@@ -1171,7 +1187,7 @@ export class Zombies {
     const out: PedSnapshot[] = [];
     if (this.crossing?.escort.onFoot) out.push({ ...this.crossing.escort.actor });
     for (const a of this.allies.values()) {
-      out.push({ id: a.id, x: a.x, y: a.y, z: a.z, yaw: a.yaw, health: a.health, running: a.health > 0 && !a.downUntil && a.speed > ALLY_WALK_SPEED * 1.5, look: POLICE_LOOK + (a.id & 1), down: a.health > 0 && a.downUntil > 0 });
+      out.push({ id: a.id, x: a.x, y: a.y, z: a.z, yaw: a.yaw, health: a.health, running: a.health > 0 && !a.downUntil && a.speed > ALLY_WALK_SPEED * 1.5, look: a.rescued === 'survivor' ? 0 : POLICE_LOOK + (a.id & 1), down: a.health > 0 && a.downUntil > 0 });
     }
     for (const z of this.zombies.values()) {
       out.push({ id: z.id, x: z.x, y: z.y, serverHeight: true, act: this.piles.held.get(z) || 0, z: z.z, yaw: z.yaw, health: z.health, running: z.health > 0 && !z.downUntil && !z.crawling && (z.runner || this.special.running(z.id)), look: z.wore >= 0 ? z.wore : zombieLook(z.body), down: z.health > 0 && z.downUntil > 0, crawl: z.crawling, bite: z.biteAt > 0 });
@@ -1193,6 +1209,32 @@ export class Zombies {
       this.waves.revision++;
       if (this.waves.start(tick, this.joined.size)) this.squad.start(this.waves.runId);
     }
+  }
+
+  /** Returns true when a gun wouldn't fit and went to squad salvage instead. */
+  private awardEvent(kind: CityEventKind, id: number, site: CityEventSite, tick: number): boolean {
+    const weapon = cityEventWeapon(kind);
+    const salvaged = weapon !== undefined && !this.host.arm?.(id, weapon, tick, false);
+    if (salvaged) this.squad.scrap += CITY_SPARE_SCRAP;
+    if (kind === 'convoy') this.refillSquad();
+    if (kind === 'helicopter') this.healSquad(CITY_MEDICINE);
+    if (kind === 'truck') this.squad.scrap += CITY_TRUCK_SCRAP;
+    if (kind === 'police' || kind === 'survivor') {
+      const nearest = this.nearestNode(site.x, site.z);
+      this.addAlly(this.nodes[nearest]!, kind);
+      if (kind === 'police') this.addAlly(this.nodes[this.nearestNode(site.x, site.z, nearest)]!, kind);
+    }
+    return salvaged;
+  }
+
+  /** A fallen or stranded companion rejoins at the next wave, once per squad. */
+  private regroupCompanion(leader: { x: number; z: number }): void {
+    for (const a of this.allies.values()) {
+      if (a.rescued !== 'survivor') continue;
+      if (a.health > 0 && !this.farFromPlayers(a)) return;
+      this.allies.delete(a.id);
+    }
+    this.addAlly(this.nodes[this.nearestNode(leader.x, leader.z)]!, 'survivor');
   }
 
   private healSquad(amount: number): void {
@@ -1646,10 +1688,14 @@ export class Zombies {
     // No corner at the right distance (a small map): come in from the one nearest the first player.
     node ??= this.nodes[this.nearestNode(up[0]!.x, up[0]!.z)];
     if (!node) return false;
+    this.addAlly(node);
+    return true;
+  }
+
+  private addAlly(node: WalkNode, rescued?: Ally['rescued']): void {
     const id = this.nextAllyId++;
     if (this.nextAllyId >= (this.crossing ? MECHANIC_ID : ZOMBIE_ALLY_ID_END)) this.nextAllyId = ZOMBIE_ALLY_ID_BASE;
-    this.allies.set(id, { id, x: node.x, y: this.sim.physics.roadAt(node.x, node.z), z: node.z, yaw: 0, health: ZOMBIE_ALLY_HEALTH, speed: 0, aim: 0, to: node.id, nextSense: 0, nextShot: 0, downUntil: 0, diedAt: 0 });
-    return true;
+    this.allies.set(id, { id, ...(rescued ? { rescued } : {}), x: node.x, y: this.sim.physics.roadAt(node.x, node.z), z: node.z, yaw: 0, health: ZOMBIE_ALLY_HEALTH, speed: 0, aim: 0, to: node.id, nextSense: 0, nextShot: 0, downUntil: 0, diedAt: 0 });
   }
 
   /**
@@ -1822,10 +1868,11 @@ export class Zombies {
     return route;
   }
 
-  private nearestNode(x: number, z: number): number {
+  private nearestNode(x: number, z: number, skip = -1): number {
     let best = 0;
     let bestD = Infinity;
     for (let i = 0; i < this.nodes.length; i++) {
+      if (i === skip) continue;
       const n = this.nodes[i]!;
       const d = (n.x - x) * (n.x - x) + (n.z - z) * (n.z - z);
       if (d < bestD) {

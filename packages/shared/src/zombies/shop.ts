@@ -96,7 +96,7 @@ export function canAddWeapon(owned: number, weapon: number, pending = -1): boole
   return !PRIMARY_WEAPONS.includes(weapon) || primaryCount(owned) + Number(PRIMARY_WEAPONS.includes(pending)) < PRIMARY_LIMIT;
 }
 
-/** Guns the mystery crate gives, weighted toward the better ones (the RPG only comes from it). */
+/** Guns the mystery crate gives, weighted toward the better ones. */
 export const CRATE_TABLE: readonly { weapon: number; weight: number }[] = [
   { weapon: Weapon.Shotgun, weight: 2 },
   { weapon: Weapon.Carbine, weight: 3 },

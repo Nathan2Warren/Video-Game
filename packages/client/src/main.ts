@@ -248,6 +248,7 @@ import { carToWorld, doorReach, EntryBlend, JackClock, pullDoorShut, thiefPose }
 import { GUARD_CAST, POLICE_CAST, PedestrianView, tierCast, type PedAct } from './pedestrians-view';
 import { boatCrew, boatCrewSeat, DriversView } from './drivers-view';
 import { ZombieDelivery } from './zombie-delivery';
+import { CityEventView } from './city-event-view';
 import { HeliView } from './heli-view';
 import { AircraftPanel, type AircraftKind } from './aircraft-controls';
 import { AircraftView, type AircraftBlast, type AircraftPose, type WreckPiece } from './aircraft-view';
@@ -2126,7 +2127,8 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   /** Police helicopters, with a real searchlight on tiers that have lights. */
   const heliView = new HeliView(haveAssets ? assets : null, placeholderMaterial, profile.tier !== 'low', profile.tier === 'high' ? 0 : 1);
   const delivery = new ZombieDelivery();
-  world.scene.add(heliView.group, delivery.group);
+  const cityEvent = new CityEventView();
+  world.scene.add(heliView.group, delivery.group, cityEvent.group);
   const aircraftView = new AircraftView(haveAssets ? assets : null, placeholderMaterial, profile.tier === 'low' ? 1 : 0, profile.water.refraction);
   world.scene.add(aircraftView.group);
   /** The ground, a roof or the bay under (x, y, z), looking down past aircraft `skip`. */
@@ -3997,6 +3999,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       delivery.reset();
       powerups?.dispose();
       powerups = undefined;
+      cityEvent.reset();
       zombieRoom = hello.mode === 'zombies' || hello.mode === 'crossing';
       zombieUi.localResults = hello.mode === 'crossing';
       crossing?.reset();
@@ -4625,7 +4628,8 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
         const upgraded = active ? state.squad.upgraded : ALL_SUPPLIES;
         supplyCases.setMask(mask, upgraded);
         supplyCases.treatment(active && !!state.care?.infection && state.care.used, !!(state.care?.backup || state.care?.cabinetUsed));
-        mapUi.setSupplies(mask, upgraded, active && !state.drop?.opened ? state.drop?.site : undefined);
+        mapUi.setSupplies(mask, upgraded, active && !state.drop?.opened ? state.drop?.site : undefined,
+          active && state.event?.claimedBy === undefined ? state.event?.site : undefined);
         voice.team(state.joined);
         squadUi.update(state);
       }
@@ -4726,6 +4730,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       delivery.reset();
       powerups?.dispose();
       powerups = undefined;
+      cityEvent.reset();
       mapUi.setSupplies(ALL_SUPPLIES);
       zombieUi.update(null);
       rescue.setPanels([]);
@@ -7424,7 +7429,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     {
       const was = hour;
       const priorSky = harbor.sky;
-      harbor.update(zombieCity.state, estimatedTick, zombieCity.warningTick, zombieCity.event, frameDt);
+      harbor.update(zombieCity.state, estimatedTick, zombieCity.warningTick, zombieCity.event, frameDt, zombieUi.latest?.cityPowerUntil);
       if (rain) {
         storm.update(zombieCity.state, zombieUi.latest?.phase ?? 'idle', estimatedTick);
         rain.update(storm, camera, estimatedTick * TICK_DT, frameDt, sim.destruction.order.length, underwater.submerged, reducedFlash,
@@ -8291,6 +8296,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     // Only the renderer and rotor mixer see the supply flight. It never enters vehicle, target or NPC lists.
     const flight = delivery.update(zombieRoom ? zombieUi.latest?.drop : undefined, estimatedTick, reducedFlash, listener, audio.harborOutput?.bus);
     powerups?.update(zombieUi.latest, estimatedTick, meNow, input.yaw, reducedFlash);
+    cityEvent.update(zombieRoom && zombieUi.latest?.joined ? zombieUi.latest.event : undefined, estimatedTick);
     const fortified = zombieRoom && forts.begin(zombieUi.latest);
     if (fortified) forts.sound.update(audio.harborOutput?.bus, forts.mask, estimatedTick, listener);
     const liveCity = zombieUi.latest?.phase === 'over' ? undefined : zombieCity.state;
@@ -9041,6 +9047,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     barricades.dispose();
     forts.dispose();
     delivery.dispose();
+    cityEvent.dispose();
     ragdolls.dispose();
     weapons.dispose();
     scubaView.dispose();
