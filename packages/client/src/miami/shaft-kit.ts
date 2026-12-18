@@ -6,7 +6,7 @@ import { crownPrisms, roofSeat } from './crown-kit';
 import { linear, podiumStyle } from './podium-kit';
 import { metOneShaft, portHotelShaft } from './biscayne-frontage';
 import { sailLoft } from './sail-loft';
-import { panoramaTrim } from './panorama-tower';
+import { PANORAMA_SHAFT, panoramaPlant, panoramaScreens, panoramaTrim } from './panorama-tower';
 import { musesFrame } from './muses-frame';
 import { CityGlass, PARAMOON, paramoonShaft, type GlassCode } from './paramoon';
 import { biscayneFacades } from './biscayne-facades';
@@ -235,7 +235,7 @@ function packedActivity(h: number, name: TowerUseName, seedId: string): number {
   if (seedId === `${PARAMOON}:0` && name === 'residential') return packUse(TowerUse.Residential, 0.48);
   // Panorama's 22:00 reference has scattered lit units throughout the elevation.
   // Keep the per-window seeds and the same occupancy on wall and glass rail.
-  if (seedId === 'bk-w676817045:0' && name === 'residential') return packUse(TowerUse.Residential, 1 / 3);
+  if (seedId === PANORAMA_SHAFT && name === 'residential') return packUse(TowerUse.Residential, 1 / 3);
   const use = SHAFT_USE[name];
   return packUse(use, activityFor(use, (h & 0xffff) / 0x10000, ((h >>> 16) & 0xffff) / 0x10000));
 }
@@ -255,7 +255,8 @@ export class ShaftBuilder {
     if (profile) {
       const p = prisms.find((p) => Math.abs(p.top - s.roofM) < 0.051 && !p.finish);
       if (!p) throw new Error('No roof for crown');
-      prisms.push(...crownPrisms(p, s.roofM, profile));
+      if (seedId === PANORAMA_SHAFT && profile.kind === 'flat') prisms.push(panoramaPlant(p, s.roofM).well);
+      else prisms.push(...crownPrisms(p, s.roofM, profile));
     }
     return this.shaft(prisms, s, base, seedId, programme);
   }
@@ -278,6 +279,16 @@ export class ShaftBuilder {
         const profile = highestShaft(entry) === s ? entry.crown?.profile : undefined;
         const programme = entry.night !== 'windows' && !!entry.night?.schedule;
         stats.shafts.push(this.crowned(prisms, s, base, `${entry.of ?? entry.id}:${si}`, profile, programme));
+        if (entry.key === 'panorama-tower') {
+          panoramaScreens(prisms[0]!, s, base, (points, normal, bottom, top) => {
+            const v = this.a.vertices;
+            points.forEach(([x, y, z], i) => {
+              this.a.vertex(x, y, z, normal, x + z, y - base, i < 2 ? bottom : top,
+                [ShaftStyle.LitTrim, PANEL_M, s.floorM, s.fromM], [0, 0, 0, s.roofM], [0, 0, 0, 0]);
+            });
+            this.a.idx.push(v, v + 1, v + 2, v, v + 2, v + 3);
+          });
+        }
         if (s.exoskeleton === 'muses') this.muses(prisms, s, base, entry.podium.colours.wall);
         biscayneFacades({ d, b, entry, shaft: s, prisms, base, mesh: this.a, solid: ShaftStyle.Solid, litTrim: ShaftStyle.LitTrim, curtain: ShaftStyle.Curtain, packColour });
         const wave = entry.crown?.wave;
@@ -533,7 +544,9 @@ export class ShaftDetailBuilder {
       this.shaft(prisms, s, base, stats, `${entry.of ?? entry.id}:${si}`);
       if (entry.key === 'panorama-tower') {
         const paint = [...linear(s.colours.frame), 0];
-        panoramaTrim(prisms[0]!, s, base, (points, normal) => this.quad(points, normal, paint, DetailKind.Fin, 0, 0));
+        panoramaTrim(prisms[0]!, s, base, (points, normal, light) => {
+          this.quad(points, normal, light ? [...light, 0] : paint, light ? -DetailKind.Fin : DetailKind.Fin, 0, 0);
+        });
       }
       if (entry.id === PARAMOON) {
         // Folded fins, soffits and gallery rails have the same lifetime as the balcony slabs.

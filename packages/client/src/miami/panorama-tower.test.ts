@@ -61,3 +61,41 @@ it.each(['low', 'medium'])('fits Pandorama’s balcony stack and screen below th
   expect(triangles).toBeLessThanOrEqual(coarse ? 60_000 : 150_000);
   console.info('Pandorama', { tier, draws: parts.length, triangles, highest, slabs: plates.slabs });
 });
+
+it('keeps both blue end screens at bay distance and the two ledges and blades up close (#1283)', () => {
+  const skin = new ShaftBuilder();
+  const detail = new ShaftDetailBuilder();
+  skin.add(d, b, tower, 0);
+  detail.add(d, b, tower, 0);
+  const main = skin.finish()!, near = detail.finish()!;
+  // Preserve the previous permanent triangle count and the two grilles in the well.
+  expect(main.index.length / 3).toBeLessThanOrEqual(68);
+  expect(main.look2.some((v, i) => i % 4 === 0 && v < 0 && main.look[i] === ShaftStyle.Roof)).toBe(true);
+  const { roofM, floorM } = tower.shafts![0]!;
+  const z = main.position.filter((_, i) => i % 3 === 2);
+  const centre = (Math.min(...z) + Math.max(...z)) / 2;
+  const ends = new Set<number>();
+  for (let i = 0; i < main.position.length / 3; i++) {
+    if (main.look[i * 4] !== ShaftStyle.LitTrim) continue;
+    const y = main.position[i * 3 + 1]!, offset = main.position[i * 3 + 2]! - centre;
+    expect(Math.abs(offset)).toBeGreaterThan(12);
+    expect(y).toBeGreaterThan(roofM - 4 * floorM);
+    const [r, g, blue] = main.color.slice(i * 3, i * 3 + 3);
+    expect(blue!).toBeGreaterThan(5 * Math.max(r!, g!));
+    if (y === roofM && blue! > 0.5) ends.add(Math.sign(offset));
+  }
+  expect(ends).toEqual(new Set([-1, 1]));
+  const ledges = new Set<number>();
+  let blades = 0;
+  for (let i = 0; i < near.position.length / 3; i += 4) {
+    if (near.uv[4 * i] !== -DetailKind.Fin) continue;
+    // Values over one can clip the daytime finish on shaded blades.
+    expect(Math.max(...near.paint.slice(4 * i, 4 * i + 3))).toBeLessThanOrEqual(1);
+    if (near.paint[4 * i + 1]! < 0.75) continue;
+    const span = near.position[3 * i + 1]! - near.position[3 * (i + 2) + 1]!;
+    if (Math.abs(span) > 2 * floorM) blades++;
+    else ledges.add(Math.round(roofM - near.position[3 * (i + 2) + 1]!));
+  }
+  expect(blades).toBeGreaterThan(30);
+  expect(ledges).toEqual(new Set([0, Math.round(floorM)]));
+});
