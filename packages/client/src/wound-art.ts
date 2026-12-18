@@ -62,7 +62,8 @@ export class WoundArt {
     w.patch = patch;
     this.viscera.consider(w.key, w.id, patch.opening, w.site.stage, w.dead >= 0);
     w.mesh.position.copy(patch.anchor);
-    const cloth = !['head', 'Lforearm', 'Rforearm'].includes(w.part);
+    const bare = patch.mesh.parent?.userData.brute && !/(thigh|calf)$/.test(w.part) && w.part !== 'pelvis';
+    const cloth = !bare && !['head', 'Lforearm', 'Rforearm'].includes(w.part);
     patch.mesh.userData.fabric = new THREE.Vector4(+cloth, w.seed % 337, 0, 0);
     patch.mesh.userData.injury = new THREE.Vector4(w.site.stage, w.site.spread, w.site.stain, 1);
   }

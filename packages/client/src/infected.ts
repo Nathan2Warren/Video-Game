@@ -1,6 +1,7 @@
 import { PILE_BRACE, PILE_CLIMB, TICK_HZ, ZOMBIE_BRUTE_SCALE, ZOMBIE_BRUTE_WIDTH, ZOMBIE_LUNGE_TICKS, type PedSnapshot } from '@game/shared';
 import * as THREE from 'three/webgpu';
 import { abs, color, dot, float, materialColor, max, mix, positionGeometry, smoothstep, texture, uniform, uv, vec2, vec3, vec4 } from 'three/tsl';
+import { bruteMaterial, dressBrute } from './brute-body';
 import { aimBone, turnBone } from './seated-pose';
 import { solveElbow } from './weapons';
 import type { Decay } from './damage-events';
@@ -21,10 +22,13 @@ export function infectedMaterial(source: THREE.Material, bruteSkins?: Map<THREE.
   const hit = skins.get(source);
   if (hit) return hit;
   const src = source as THREE.MeshStandardMaterial;
+  if (bruteSkins && src.name === 'm023_body') {
+    const body = bruteMaterial(src, wounds);
+    bruteSkins.set(source, body);
+    return body;
+  }
   const m = new THREE.MeshStandardNodeMaterial({ opacity: src.opacity, alphaMap: src.alphaMap, normalMap: src.normalMap, roughness: src.roughness, metalness: src.metalness, side: src.side, transparent: src.transparent, alphaTest: src.alphaTest });
   m.name = src.name;
-  // Leave the tint available for the Brute and burn-view's charred copy.
-  if (bruteSkins) m.color.setRGB(1.86, 0.71, 0.36);
   // Sample the atlas here and leave m.map empty. Otherwise materialColor multiplies the atlas in a
   // second time, hiding details on dark fabrics. Preserve its cutout alpha on the hair cards.
   const tint = materialColor.rgb;
@@ -128,6 +132,9 @@ export function infect(model: THREE.Object3D, bruteSkins?: Map<THREE.Material, T
     if (grade && appearance) {
       mesh.userData.decay = appearance.decay;
       mesh.userData.paletteOnly = grade === 'palette';
+    }
+    if (bruteSkins && (mesh as THREE.SkinnedMesh).isSkinnedMesh && !Array.isArray(mesh.material) && mesh.material.name === 'm023_body') {
+      dressBrute(mesh as THREE.SkinnedMesh);
     }
     mesh.material = Array.isArray(mesh.material) ? mesh.material.map(skin) : skin(mesh.material);
   });
@@ -459,7 +466,8 @@ export function poseInfected(avatar: THREE.Object3D, f: InfectedFrame): void {
     // Alternate overhead grips as the climber pulls up the supporting bodies.
     const pull = stance === climb ? sign * Math.sin(f.time * 7 + f.seed) * 0.48 * blend : 0;
     const height = -lerp(start[1], end[1], blend) + lift * loose + pull;
-    const width = lerp(start[2], end[2], blend);
+    // Clear the Brute's wider pecs without spreading the other heavy strains' arms.
+    const width = f.strain === 'brute' ? 0.42 : lerp(start[2], end[2], blend);
     // Sweep the heavy hands out in front before raising them overhead.
     const arc = f.stomp ? 0.36 * Math.sin(Math.PI * f.lunge) : 0;
     const extend = lerp(reach, f.stomp ? 0.25 : leading ? 0.94 : 0.82, f.lunge) + arc;

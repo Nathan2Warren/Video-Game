@@ -1,4 +1,4 @@
-import { PartyAct, ZOMBIE_LOOK, type PedSnapshot } from '@game/shared';
+import { PartyAct, ZOMBIE_BRUTE_LOOK, ZOMBIE_BRUTE_SCALE, ZOMBIE_LOOK, type PedSnapshot } from '@game/shared';
 
 /** Dancers are drawn ahead of other partiers this much further away (m). */
 export const DANCER_PRIORITY = 6;
@@ -12,6 +12,8 @@ export const INFECTED_PRIORITY = 35;
 
 /** How far off someone counts when choosing who to draw: their distance, less any priority. Lowest drawn first. */
 export function drawRank(p: Pick<PedSnapshot, 'look' | 'act'>, d: number): number {
+  // A Brute at twice the distance still covers as much screen as a nearby walker.
+  if (p.look === ZOMBIE_BRUTE_LOOK) return d / ZOMBIE_BRUTE_SCALE - INFECTED_PRIORITY;
   if (p.look >= ZOMBIE_LOOK) return d - INFECTED_PRIORITY;
   return p.act === PartyAct.Dance || p.act === PartyAct.Cheer ? d - DANCER_PRIORITY : d;
 }
