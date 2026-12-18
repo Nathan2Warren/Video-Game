@@ -531,6 +531,8 @@ export class Locomotion {
   }
   /** Seconds since take-off while in the air, else null. Ignored without the jump clips. */
   jump: number | null = null;
+  /** A scripted takeoff or landing, sampled in clip seconds instead of looping the air clip. */
+  jumpPose: { clip: 'start' | 'land'; time: number; weight: number } | undefined;
   /** Climbing or vaulting a ledge: how far through the move (0..1) and its LedgeKind, else null. Ignored without the clips. */
   ledge: { t: number; kind: number } | null = null;
   private ledgeClips: { enter: THREE.AnimationAction; exit: THREE.AnimationAction } | null = null;
@@ -1168,13 +1170,17 @@ export class Locomotion {
     else if (this.landed !== null) this.landed = this.landed + dt < JUMP_LANDING ? this.landed + dt : null;
     this.wasJumping = this.jump !== null;
     if (this.jumpClips) {
-      const w = jumpWeights(this.jump, this.landed);
+      const pose = this.jumpPose;
+      const w = pose
+        ? { start: pose.clip === 'start' ? pose.weight : 0, air: 0, land: pose.clip === 'land' ? pose.weight : 0 }
+        : jumpWeights(this.jump, this.landed);
       const c = this.jumpClips;
       c.start.setEffectiveWeight(w.start * (1 - ledging));
       c.air.setEffectiveWeight(w.air * (1 - ledging));
       c.land.setEffectiveWeight(w.land * (1 - ledging));
       jumping = Math.min(1, w.start + w.air + w.land) * (1 - ledging);
-      if (this.jump !== null) {
+      if (pose) c[pose.clip].time = pose.time;
+      else if (this.jump !== null) {
         const start = c.start.getClip().duration;
         c.start.time = start * (JUMP_START_FROM + (JUMP_START_TO - JUMP_START_FROM) * Math.min(1, this.jump / JUMP_TAKEOFF));
         c.air.time = Math.max(0, this.jump - JUMP_TAKEOFF) % c.air.getClip().duration;
