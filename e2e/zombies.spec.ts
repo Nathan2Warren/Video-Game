@@ -1053,3 +1053,49 @@ test('Harbor Key shares supply flights, keyboard and touch claims, and a blackou
     await close();
   }
 });
+
+test('walking onto a power-up shares one deadline with a touch teammate', async ({ browser, baseURL }) => {
+  test.setTimeout(240_000);
+  const capture = process.env.HARBOR_POWER_CAPTURE;
+  const { room, helper, patient, peers, errors, close } = await survivorPair(browser, baseURL, capture);
+  try {
+    const { powers, waves, zombies, allies } = room.zombies;
+    const runner = await game(helper, g => g.playerId);
+    const teammate = await game(patient, g => g.playerId);
+    room.sim.setPlayer(runner, { ...room.state(runner)!, x: 30, y: 0, z: -216, yaw: 0 });
+    room.sim.setPlayer(teammate, { ...room.state(teammate)!, x: 35, y: 0, z: -216 });
+    await setYaw(helper, 0);
+    waves.nextAt = room.tick;
+    room.step();
+    waves.nextAt += 120 * TICK_HZ;
+    allies.clear();
+    for (const z of zombies.values()) z.downUntil = room.tick + 120 * TICK_HZ;
+    powers.place('double', { x: 30.85, y: 0, z: -220 }, room.tick);
+    await Promise.all(peers.map(page => expect.poll(() => game(page, g =>
+      g.zombies.state?.powers?.pickups[0]?.kind)).toBe('double')));
+    const hint = helper.locator('.power-near');
+    await expect(hint).toBeVisible();
+    await expect(hint).toContainText('Double Points');
+    if (capture) {
+      const initial = await hint.textContent();
+      await expect.poll(() => hint.textContent()).not.toBe(initial);
+      await helper.screenshot({ path: capture + '/pickup.jpg', quality: 90 });
+      await patient.screenshot({ path: capture + '/pickup-side.jpg', quality: 90 });
+    }
+    await game(helper, g => g.press('KeyW', true));
+    await expect.poll(() => powers.state()?.last?.kind).toBe('double');
+    await game(helper, g => g.press('KeyW', false));
+    const until = powers.state()!.effects[0]!.until;
+    await Promise.all(peers.map(async page => {
+      const timer = page.locator('.power-effects span:visible');
+      await expect(timer).toHaveText(/Double Points\d+s/);
+      expect(await game(page, g => g.zombies.state?.powers)).toMatchObject({
+        pickups: [], effects: [{ kind: 'double', until }],
+      });
+    }));
+    if (capture) await patient.screenshot({ path: capture + '/squad.jpg', quality: 90 });
+    expect(errors).toEqual([]);
+  } finally {
+    await close();
+  }
+});

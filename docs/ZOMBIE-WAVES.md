@@ -100,6 +100,22 @@ Generators work even before a blackout. Pay during a fight to power the rest of 
 
 Stand within 2 m of an empty, stationary street car to preview a fitting. Infected can reach the adjacent occupied window below 3 m/s. A protected strike takes 15 guard HP and costs 5% of base vehicle health, drawing from plating first. A strike that exactly empties the guards leaves intact glass alone. A later unguarded hit breaks the pane. A subsequent attack through that opening can bite the occupant. Switching drivers keeps both fittings. Wrecking, replacing the vehicle or ending the run clears them.
 
+## Power-ups
+
+In Zombie Survival, each player kill has a 5% chance to leave a pickup on dry ground for 15 seconds. After a drop, the squad has a four-second cooldown before another can appear. Up to four pickups can be on the street. Walk within 1.25 metres on the same level to collect one for the squad. Walls and barricades block collection.
+
+| Pickup | Duration | What it does |
+| --- | --- | --- |
+| Double Points | 30 seconds | Doubles hit, kill and wave-clear points. Kill counts and scrap stay the same. |
+| Infinite Ammo | 20 seconds | Fire carried guns without spending rounds or reloading. Real magazines and reserves are preserved. |
+| Insta-Kill | 15 seconds | One damaging player hit kills an infected, including guards and brutes. |
+| Adrenaline | 20 seconds | Move on foot and reload guns 25% faster. |
+| Max Ammo | Instant | Refills the magazines and reserves of every gun carried by standing survivors. |
+| Carpenter | Instant | Fully repairs surviving barricades, including mounted panels. |
+| Nuke | Instant | Clears active infected without triggering explosions, extra runners or more pickups. Queued arrivals and returning infected still count. |
+
+Blood Moon and Double Points share a single 2× bonus. Other effects work together. Collecting the same effect again restarts its timer. The clock keeps running through the break between waves. Gun effects exclude throwables, and Nuke gives squad scrap and wave progress without personal kill credit.
+
 ## Helicopter supply drops
 
 Every third wave, watch for an optional delivery on a Harbor Key sidewalk. The server picks the shortest clear street route of 35–65 m from a standing survivor, breaking ties by site ID. A clear route needs dry support and room for a survivor to walk. If none works, the wave continues normally. After 12 seconds the pilot checks the landing zone again. A blocked site gets one diversion with six seconds of warning if another site is available.

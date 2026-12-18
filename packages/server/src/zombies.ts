@@ -1,4 +1,5 @@
 import { InfectedPiles, trackClimb } from './infected-piles';
+import { PowerUps } from './powerups';
 import { SupplyDrops } from './supply-drops';
 import { Fortifications } from './fortifications';
 import { SurvivorCare } from './survivor-care';
@@ -85,6 +86,7 @@ import {
   TICK_DT,
   TICK_HZ,
   ZombieWaves,
+  panelHP, type PowerKind,
   type PedSnapshot,
   type Rng,
   type ShotEvent,
@@ -141,6 +143,7 @@ export interface ZombieHost {
   bitten?(attacker: number, victim: number): void;
   /** Pedestrians within `radius` of (x, z) run from it. */
   scare?(x: number, z: number, radius: number, tick: number): void;
+  maxAmmo?(id: number): void;
   /** Add spare rounds to a carried gun, capped at its usual reserve. */
   scavenge?(id: number, source?: 'drop' | 'case'): void;
 }
@@ -323,6 +326,7 @@ export class Zombies {
   readonly care: SurvivorCare;
   readonly fort: Fortifications;
   readonly drops: SupplyDrops;
+  readonly powers: PowerUps;
   readonly waves: ZombieWaves;
   readonly squad = new SquadFund();
   readonly barricades = new Barricades();
@@ -376,8 +380,10 @@ export class Zombies {
     /** Points everyone starts a game with (0 in play; local testing sets more with ZOMBIE_START_POINTS). */
     private readonly startPoints = 0,
     largerHordes = false,
+    powerRng?: Rng,
   ) {
     this.waves = new ZombieWaves(largerHordes);
+    this.powers = new PowerUps(sim, this.barricades, this.waves, (kind, tick) => this.activate(kind, tick), powerRng);
     this.returns = new ZombieReturns(sim, nodes, this.barricades, this.fallen, id => host.lookYaw?.(id),
       (p, tick) => host.unsafeLanding?.(p, tick) ?? false);
     if (on) {
@@ -528,6 +534,26 @@ export class Zombies {
     return ((this.zombies.get(id) ?? this.allies.get(id))?.health ?? 0) > 0;
   }
 
+  powerActive(id: number, kind: PowerKind, tick: number): boolean {
+    return this.powers.active(kind, tick) && this.joined.has(id);
+  }
+
+  private activate(kind: PowerKind, tick: number): void {
+    if (kind === 'max') {
+      for (const id of this.joined) this.host.maxAmmo?.(id);
+    } else if (kind === 'carpenter') {
+      for (const panel of this.barricades.panels) panel.hp = panelHP(panel);
+      if (this.barricades.panels.length) this.barricades.change();
+    } else if (kind === 'nuke') {
+      // Only bodies already on the street. Arrivals, returns and pending rises keep their places.
+      for (const z of this.zombies.values()) {
+        if (z.health <= 0) continue;
+        z.health = 0;
+        this.defeat(z, tick, true);
+      }
+    }
+  }
+
   /**
    * Returns true when it killed it (a zombie or an allied officer). A player in the game who hurts one of the infected
    * earns points for the hit, and a bonus by `how` for the kill.
@@ -547,10 +573,11 @@ export class Zombies {
       const from = this.sim.players.get(attacker) ?? this.allies.get(attacker);
       if (from && (from.x - z.x) * Math.sin(z.yaw) + (from.z - z.z) * Math.cos(z.yaw) < 0) amount = Math.ceil(amount / 4);
     }
+    if (amount > 0 && this.powerActive(attacker, 'insta', tick)) amount = z.health;
     z.health = Math.max(0, z.health - amount);
     const purse = attacker && this.joined.has(attacker) ? this.purse(attacker) : null;
     if (purse) {
-      const multiplier = this.waves.event === 'blood-moon' ? 2 : 1;
+      const multiplier = this.waves.event === 'blood-moon' || this.powers.active('double', tick) ? 2 : 1;
       purse.points += ZOMBIE_HIT_POINTS * multiplier;
       // One real kill on both boards, regardless of the points multiplier.
       if (z.health <= 0) {
@@ -571,14 +598,20 @@ export class Zombies {
       if (amount > 0 && z.strain !== 'ordinary') this.special.interrupt(id, tick, z.crawling);
       return false;
     }
+    this.defeat(z, tick, false);
+    if (purse && !this.crossing) this.powers.roll(z, tick);
+    return true;
+  }
+
+  private defeat(z: Zombie, tick: number, nuked: boolean): void {
     z.y -= z.lift ?? 0;
     z.diedAt = tick;
     z.biteAt = 0;
     z.downUntil = 0;
     z.wore = -1;
     // Every defeat pays once, including a kill assisted by the outbreak officers.
-    this.squad.defeat(brute ? 40 : this.special.bonus(z.id));
-    if (z.strain === 'boomer' && this.waves.phase === 'wave') {
+    this.squad.defeat(z.body === ZOMBIE_BRUTE_BODY ? 40 : this.special.bonus(z.id));
+    if (!nuked && z.strain === 'boomer' && this.waves.phase === 'wave') {
       this.host.boomerBlast?.(z.x, z.y + 0.9, z.z);
       let nearby = false;
       for (const [id, p] of this.sim.players) {
@@ -591,10 +624,10 @@ export class Zombies {
       }
       if (nearby) this.reinforcements += 5;
     }
-    this.special.defeated(z, tick);
+    if (nuked) this.special.forget(z.id);
+    else this.special.defeated(z, tick);
     if (z.scheduled) this.waves.resolveScheduled();
     this.waves.kill();
-    return true;
   }
 
   /** A player in the game fired a gun at (x, z): the infected within ZOMBIE_HEAR_RANGE come for them (horde sense). */
@@ -624,6 +657,7 @@ export class Zombies {
   /** Clear the old run as soon as results expire, before the next enrollment. */
   private resetRun(): void {
     this.crossing?.reset();
+    this.powers.reset();
     this.zombies.clear();
     this.returns.reset();
     this.piles.clear();
@@ -659,8 +693,6 @@ export class Zombies {
     if (!this.on) return;
     const phase = this.waves.phase;
     this.enrol(tick);
-    // Sampling the authoritative map before reservation also covers turns since the previous movement pass.
-    this.refreshLiving();
     // Restock before checking positions, so a final pickup on the wave boundary can't pay twice.
     if (this.waves.phase === 'breather' && tick >= this.waves.nextAt) this.squad.restock();
     // Settle a hit from any source before the roster can lock. A breather's final
@@ -672,6 +704,9 @@ export class Zombies {
       if (phase === 'breather') this.care.advance(tick);
     }
     const up = this.upPlayers();
+    if (phase === 'wave' || phase === 'breather') this.powers.step(tick, this.joined);
+    // Sample after any Nuke and before reserving arrivals for this tick.
+    this.refreshLiving();
     if (phase === 'wave' && up.length && this.drops.update(tick, up)) {
       for (const id of this.joined) this.squadNotice(id, ZombieNotice.WaveOff);
     }
@@ -682,6 +717,7 @@ export class Zombies {
       return;
     }
     if (this.waves.phase === 'over') {
+      if (phase !== 'over') this.powers.reset();
       this.reinforcements = 0;
       this.returns.reset();
       if (phase === 'wave') {
@@ -810,10 +846,13 @@ export class Zombies {
         this.piles.clear();
         this.care.endDrop();
       }
-      if (!this.joined.size) this.rising.length = 0;
+      if (!this.joined.size) {
+        this.rising.length = 0;
+        this.powers.reset();
+      }
       if (cleared) {
         this.squad.clearWave();
-        const bonus = ZOMBIE_WAVE_POINTS * cleared * (event === 'blood-moon' ? 2 : 1);
+        const bonus = ZOMBIE_WAVE_POINTS * cleared * (event === 'blood-moon' || this.powers.active('double', tick) ? 2 : 1);
         for (const id of this.joined) this.purse(id).points += bonus;
       }
     }
@@ -1096,11 +1135,13 @@ export class Zombies {
     const w = this.waves;
     const care = this.care.state(id);
     const fort = this.fort.state(id);
+    const powers = this.powers.state();
     return {
       type: MessageType.ZombieState,
       ...(this.crossing ? { crossing: this.crossing.state(id) } : {}),
       ...(care ? { care } : {}),
       ...(fort ? { fort } : {}),
+      ...(powers ? { powers } : {}),
       ...(this.drops.state ? { drop: { ...this.drops.state } } : {}),
       revision: w.revision,
       ...(w.city && (baseline || w.city !== this.sentCity) ? { city: { ...w.city, baseline } } : {}),

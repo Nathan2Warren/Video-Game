@@ -190,6 +190,7 @@ import { heldInput, InfectedView } from './infected-signals';
 import { RaceUi } from './race-ui';
 import { RacesView } from './races-view';
 import { SupplyCases } from './supply-cases';
+import { Powerups } from './powerups';
 import { ALL_SUPPLIES } from '@game/shared';
 import { ZombieShopView } from './zombie-shop-view';
 import { BarricadeView } from './barricade-view';
@@ -1678,6 +1679,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   const zombieShop = new ZombieShopView(weapons, (w) => lateGuns.get(w)?.());
   world.scene.add(zombieShop.group);
   let supplyCases: SupplyCases | undefined;
+  let powerups: Powerups | undefined;
   const barricades = new BarricadeView();
   world.scene.add(barricades.group);
   // Treasure on the East Quay reef.
@@ -3536,6 +3538,8 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   /** The server's trace of our latest shot, for test diagnostics. */
   let lastOwnShot: { tick: number; from: number[]; to: number[]; target: number } | null = null;
   let playerId = 0;
+  sim.adrenaline = (id) => id === playerId && zombieRoom && !!zombieUi.latest?.joined &&
+    !!zombieUi.latest.powers?.effects.some(e => e.kind === 'adrenaline' && e.until > buffer.latestTick);
   let status = 'connecting';
   let lastSnapshotAt = 0;
   /** Our estimate of the server's current tick (fractional). Knocks are stamped and tumbles timed with it. */
@@ -3991,6 +3995,8 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       rescue.reset();
       forts.reset();
       delivery.reset();
+      powerups?.dispose();
+      powerups = undefined;
       zombieRoom = hello.mode === 'zombies' || hello.mode === 'crossing';
       zombieUi.localResults = hello.mode === 'crossing';
       crossing?.reset();
@@ -4606,6 +4612,10 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
           sim.reservedSeat = seat ? { id: CROSSING_VAN, seat } : null;
         }
         zombieUi.update(state, playerId);
+        if (state.powers && !powerups) {
+          powerups = new Powerups();
+          world.scene.add(powerups.group);
+        }
         if (!supplyCases) {
           supplyCases = new SupplyCases();
           world.scene.add(supplyCases.group);
@@ -4714,6 +4724,8 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       rescue.reset();
       forts.reset();
       delivery.reset();
+      powerups?.dispose();
+      powerups = undefined;
       mapUi.setSupplies(ALL_SUPPLIES);
       zombieUi.update(null);
       rescue.setPanels([]);
@@ -8278,6 +8290,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     const listener = droneNow ? { x: droneNow.x, y: droneNow.y, z: droneNow.z, yaw: input.yaw } : { x: target.x, y: self?.y ?? 0, z: target.z, yaw: input.viewYaw };
     // Only the renderer and rotor mixer see the supply flight. It never enters vehicle, target or NPC lists.
     const flight = delivery.update(zombieRoom ? zombieUi.latest?.drop : undefined, estimatedTick, reducedFlash, listener, audio.harborOutput?.bus);
+    powerups?.update(zombieUi.latest, estimatedTick, meNow, input.yaw, reducedFlash);
     const fortified = zombieRoom && forts.begin(zombieUi.latest);
     if (fortified) forts.sound.update(audio.harborOutput?.bus, forts.mask, estimatedTick, listener);
     const liveCity = zombieUi.latest?.phase === 'over' ? undefined : zombieCity.state;
@@ -9023,6 +9036,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     dogView.dispose();
     pickupsView.dispose();
     zombieShop.dispose();
+    powerups?.dispose();
     supplyCases?.dispose();
     barricades.dispose();
     forts.dispose();
