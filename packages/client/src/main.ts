@@ -271,7 +271,7 @@ import { PoliceLights } from './police-lights';
 import { CarLights } from './car-lights';
 import { BREATH_HOLD, Scope } from './scope';
 import { Recoil } from './recoil';
-import { ADS_TIME, CARBINE_MODEL, CARBINE_SIGHT_MODEL, FLAMETHROWER_MODEL, LAUNCHER_MODEL, PACK_MODELS, SMG_MODEL, STINGER_MODEL, Weapons } from './weapons';
+import { ADS_TIME, CARBINE_MODEL, CARBINE_SIGHT_MODEL, FLAMETHROWER_MODEL, LAUNCHER_MODEL, PACK_MODELS, SIDEARM_MODEL, SMG_MODEL, STINGER_MODEL, Weapons } from './weapons';
 import { RocketsView } from './rockets-view';
 import { ThrowablesView } from './throwables-view';
 import { MortarView, type MortarAimView } from './mortar-view';
@@ -1666,6 +1666,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       void assets.instantiate(id).then(set).catch((e: unknown) => console.warn(`${name} failed to load`, e));
     });
   };
+  lateGun(Weapon.Sidearm, SIDEARM_MODEL, (m) => weapons.setSidearm(m), 'sidearm');
   for (const [slot, id] of PACK_MODELS) lateGun(slot, id, (m) => weapons.setPackModel(slot, m), id);
   lateGun(Weapon.Launcher, LAUNCHER_MODEL, (m) => weapons.setLauncher(m), 'rocket launcher');
   lateGun(Weapon.Flamethrower, FLAMETHROWER_MODEL, (m) => weapons.setFlamethrower(m), 'flamethrower');
