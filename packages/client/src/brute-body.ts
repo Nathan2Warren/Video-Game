@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { attribute, float, materialColor, mix, smoothstep as smooth, texture, uv, vec3 } from 'three/tsl';
+import { attribute, float, materialColor, mix, positionGeometry, smoothstep as smooth, texture, uv, vec3 } from 'three/tsl';
 import { infectedWear } from './infected-wear';
 
 // One replacement for each detail level of civilian-37. The scan supplies the trousers,
@@ -212,6 +212,13 @@ export function bruteMaterial(source: THREE.MeshStandardMaterial, wounds: boolea
   const pale = mix(vec3(.13,.108,.092), vec3(.28,.25,.178), smooth(.05,.91,patches.b));
   let skin = pale.mul(grain.b.mul(.48).add(.72)).mul(float(1).sub(grain.a.mul(.49)));
   skin = mix(skin, skin.mul(vec3(.54,.45,.61)), smooth(.60,.97,dirt.b));
+  // A flush across the pecs, fading into the collar and ribs. Bind-space coordinates
+  // keep it on the chest when the arms cross in front of the body.
+  const p = positionGeometry;
+  const ribs = smooth(1.03, 1.33, p.y).mul(smooth(-1.62, -1.42, p.y.negate()));
+  const front = smooth(-.15, .18, p.z.negate()).mul(smooth(-.51, -.18, p.x.abs().negate()));
+  const flush = ribs.mul(front).mul(dirt.b.mul(.56).add(.72)).saturate();
+  skin = mix(skin, skin.mul(vec3(1.86, .39, .35)), flush);
   if (wounds) skin = mix(skin, skin.mul(vec3(.44,.21,.19)), smooth(.48,1.25,dirt.r.add(grain.b.mul(.38))));
   const cloth = source.map ? texture(source.map).rgb.mul(vec3(.57,.63,.65)) : vec3(.06);
   const canvas = cloth.mul(grain.b.mul(.42).add(.76)).add(dirt.a.mul(.025));

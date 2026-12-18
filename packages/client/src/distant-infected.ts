@@ -150,7 +150,7 @@ export class DistantInfected {
     const chest = low ? 0 : -lean;
     this.part(pants, 0, 0.9, 0, 0.181, 0.17, 0.14);
     this.part(shirt, 0, 0.94, 0, 0.178, 0, 0.132, undefined, 0, 1.29, chest);
-    this.part(shirt, 0, 1.35, chest, brute ? 0.31 : 0.245, 0.204, brute ? 0.19 : 0.154, fit.chest);
+    this.part(brute ? 0x925e53 : shirt, 0, 1.35, chest, brute ? 0.31 : 0.245, 0.204, brute ? 0.19 : 0.154, fit.chest);
     this.part(skin, 0, 1.48, chest, 0.085, 0, 0.083, undefined, sway, 1.6, chin);
     this.part(skin, sway, 1.61, chin, 0.108, 0.151, 0.116, fit.head);
     this.part(brute ? skin : 0x251f1e, sway, 1.69, chin + 0.027, 0.114, 0.089, 0.117);
@@ -164,8 +164,8 @@ export class DistantInfected {
       this.part(pants, x, 0.49, knee, 0.076, 0, 0.083, undefined, 1.2 * x, foot, step);
       this.part(0x201e22, 1.2 * x, foot, step - 0.055, 0.079, 0.075, 0.157);
       if (brute) {
-        this.part(skin, side * .115, 1.35, chest - .114, .148, .122, .11);
-        this.part(skin, side * 0.27, 1.42, chest, .14, .145, .16);
+        this.part(0x9d5649, side * .115, 1.35, chest - .114, .148, .122, .11);
+        this.part(0x8e6b5f, side * 0.27, 1.42, chest, .14, .145, .16);
         this.part(0x837765, side * .21, 1.37, chest + .05, .094, 0, .118, undefined, side * .11, 1.08, chest * .5);
       }
       const shoulder = side * (brute ? 0.28 : 0.214);
