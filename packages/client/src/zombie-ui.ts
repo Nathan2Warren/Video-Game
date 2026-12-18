@@ -1,6 +1,7 @@
 import { SupplyUpgradeUi } from './supply-upgrade';
 import { canAddWeapon, PRIMARY_LIMIT, primaryCount, ALL_SUPPLIES, SUPPLY_BOOST, SUPPLY_HEAL, SUPPLY_SCRAP, SUPPLY_SITES, supplyBonus, bruteWave, hordeWave, shopAt, shopOffer, TICK_HZ, WEAPONS, ZOMBIE_NOTICES, ZOMBIE_SHOP, ZombieNotice, type ZombieStateMessage } from '@game/shared';
 import { approachName, nearestInfected, LastThree, type Contact } from './last-three';
+import { WaveClock } from './wave-clock';
 import type { Bus } from './audio/chain';
 import { deskKey, keyTag } from './input-hints';
 import { fetchZombieRuns } from './zombie-leaderboard';
@@ -240,6 +241,7 @@ export class ZombieUi {
   private readonly bonus = document.createElement('strong');
   private readonly toast = document.createElement('div');
   private state: ZombieStateMessage | null = null;
+  private readonly clock = new WaveClock();
   private lastThree = new LastThree();
   localResults = false;
   private shown = '';
@@ -405,6 +407,7 @@ export class ZombieUi {
 
   /** Each frame. Rewrites the text only when it changes. */
   frame(tick: number, x: number, z: number, yaw: number, peds: readonly Contact[], target?: typeof SUPPLY_SITES[number], y = 0, bus?: Bus): void {
+    this.clock.update(this.state, tick, bus);
     this.upgrade.frame(this.state?.squad.channel, tick);
     const caption = this.lastThree.update(this.state, tick, peds, { x, y, z, yaw }, bus);
     const nearest = infectedGuide(this.state, peds, x, z, yaw, y, caption);

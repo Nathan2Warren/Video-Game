@@ -20,7 +20,7 @@ Wave 1 sends four enemies at a time solo and eight at a time for four survivors,
 
 Driving away never clears a wave. Beyond 150 metres from everyone, an unseen infected can leave the street and return from a hidden approach 28–70 metres from a survivor. It keeps its health, injuries, type and place in the crowd. Watch for the direction of **Infected returning**. You have two seconds before it can attack. If the squad goes offshore, follow **Return to street** to resume the fight. The last four focus on survivors and ignore optional distractions.
 
-The break between waves lasts ten seconds. Every three to seven rounds the HUD announces a **Horde** during that break. The next wave fills the available street slots at once, then releases the remaining scheduled infected at the usual pace. The safety checks for spawn locations still apply.
+The break between waves lasts ten seconds. A clock ticks at 3, 2 and 1 before the first wave and each new round. Every three to seven rounds the HUD announces a **Horde** during that break. The next wave fills the available street slots at once, then releases the remaining scheduled infected at the usual pace. The safety checks for spawn locations still apply.
 
 **Esc → Quick access → Infected field guide** opens all 18 profiles during Survival and Last Crossing. The room keeps running. Escape or Close returns to settings.
 
