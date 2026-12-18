@@ -162,6 +162,20 @@ describe('walking into the hero hotels from Ocean Drive (issue #1573)', () => {
   });
 
   for (const h of MIAMI_FACADE_HEROES.filter((x) => x.place)) {
+    if (h.key === 'four-seasons') {
+      it(`${h.place}: walks between the porte-cochère columns to the lobby glazing`, () => {
+        const place = PLACES.find(p => p.id === h.place)!;
+        const ring = drawnRing(h.key);
+        const wall = ring[3]!, end = ring[4]!;
+        const x = (wall[0] + end[0]) / 2, z = (wall[1] + end[1]) / 2;
+        put(place.x!, place.z!);
+        const yaw = toward(x, z);
+        walk(yaw, 7);
+        expect(insideRing(ring, me().x, me().z)).toBe(false);
+        expect(ringDistance(ring, me().x, me().z)).toBeLessThan(0.7);
+      });
+      continue;
+    }
     if (record(h.key).villa) {
       it(`${h.place}: walks from the place through the gates and passage, across the pool, then stops at the rear wall`, () => {
         const place = PLACES.find((p) => p.id === h.place)!;

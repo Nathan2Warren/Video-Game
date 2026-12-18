@@ -117,6 +117,7 @@ DECO_NAMES = {
     "One Thousand Museum": "One Thousand Muses",
     "Paramount Miami Worldcenter": "Paramoon Worldcentre",
     "Southeast Financial Center": "Southeast Fiscal Center",
+    "Four Seasons Hotel Miami": "Five Seasons Hotel & Tower",
     "Brickell City Centre (complex)": "Brickell Town Centre",
     "Brickell City Centre Rise": "Rize",
     "Brickell City Centre Reach": "Reech",

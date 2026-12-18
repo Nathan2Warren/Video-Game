@@ -23,7 +23,7 @@ import { decodeBlockout, prismRings, type MiamiBlockout } from '../../../package
 import { MIAMI_BLOCKOUT_DATA } from '../../../packages/shared/src/world/miami/blockout-data.ts';
 import { tileOf } from '../../../packages/shared/src/world/miami/grid.ts';
 import { groundOriginTile } from '../../../packages/shared/src/world/miami/ground-pack.ts';
-import { CITY_CENTRE, MIAMI_HERO_IDS, WALDORF_ID } from '../../../packages/shared/src/world/miami/heroes.ts';
+import { CITY_CENTRE, isTowerKitHero, MIAMI_HERO_IDS, WALDORF_ID } from '../../../packages/shared/src/world/miami/heroes.ts';
 import { segDistance } from '../../../packages/shared/src/world/miami/street-lights.ts';
 import {
   ADJOIN_GAP_M,
@@ -410,7 +410,7 @@ export function towerEntries(inp: TowerInputs = loadTowerInputs()): TowerEntry[]
   for (let b = 0; b < d.ids.length; b++) {
     const id = d.ids[b]!;
     const item = byId.get(id);
-    if (!item || (MIAMI_HERO_IDS.has(id) && id !== CITY_CENTRE) || landmarkOnly.has(id)) continue;
+    if (!item || (MIAMI_HERO_IDS.has(id) && !isTowerKitHero(id)) || landmarkOnly.has(id)) continue;
     // A tower shown under construction is a frame, not a finished base.
     if (rowOf.get(id)?.appearance === 'construction') continue;
     if (isKitTower({ tallestM: dm(tallestOf(b)), levels: levelsOf(id, item), district: item.district, island: item.island ?? null })) byHeight.add(b);

@@ -10,3 +10,4 @@ export { CITY_CENTRE } from './heroes';
 export * from './sail-profile';
 export * from './sail-profile-data';
 export * from './sail-shell';
+export * from './four-seasons';

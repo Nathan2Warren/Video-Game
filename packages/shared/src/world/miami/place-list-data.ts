@@ -42,7 +42,7 @@ export const MIAMI_PLACE_ROWS: readonly MiamiPlaceRow[] = [
   ["botega-taqueria-y-mezcal","venue","club","Botega Taqueria y Mezcal","Miami: Botega Taqueria y Mezcal, 1220 16th Street","bar and club",[-986.6,-1545.3],[-963.5,-1562.5],[-986.6,-1545.3]],
   ["miami-tower","landmark","","","Miami: a tower on Southeast 1st Avenue ","tower",[-5977.5,301],[-6002.4,257.1],[-5977.5,301]],
   ["southeast-financial","landmark","landmark","Southeast Fiscal Center","Miami: Southeast Fiscal Center, 200 S Biscayne Boulevard","tower",[-5592.9,310.9],[-5549.5,321.2],[-5592.9,310.9]],
-  ["four-seasons","landmark","","","Miami: a tower on Southeast 14th Terrace ","tower",[-5965.3,1798.2],[-6045.1,1720.4],[-5965.3,1798.2]],
+  ["four-seasons","landmark","landmark","Five Seasons Hotel & Tower","Miami: Five Seasons Hotel & Tower, 1435 Brickell Avenue","tower",[-5965.3,1798.2],[-6058.7,1793.9],[-5965.3,1798.2]],
   ["panorama","landmark","","","Miami: a tower on Southeast 11th Street ","tower",[-5852.2,1323.7],[-5770.6,1375.9],[-5852.2,1323.7]],
   ["brickell-city-centre","landmark","landmark","Brickell Town Centre","Miami: Brickell Town Centre, 701 S Miami Avenue","towers and mall",[-6110.7,847.8],[-6138.8,963.1],[-6152.8,865.1]],
   ["rize","landmark","landmark","Rize","Miami: Rize, 88 SW 7th Street","tower",[-6287,904.7],[-6342,863.8],[-6287,904.7]],

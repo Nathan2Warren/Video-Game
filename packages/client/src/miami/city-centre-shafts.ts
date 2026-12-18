@@ -16,23 +16,26 @@ export function centreShaft(prisms: ShaftPrism[], s: TowerShaft): ShaftPrism[] {
       { ...p, from: shoulder, topRing, raised: false, faces: rise ? 'PPPS' : 'PSPP' },
     ];
   }
+  if (s.type === 'podium-setback' && !s.part) {
+    // The two office wings stand flush on the retail roofs. The survey
+    // splits their straight walls at adjoining parcels (within 0.12 m).
+    return prisms.map((slab, i) => {
+      const k = s.prisms[i]![0];
+      const corners = k === 5 ? [1, 2, 3, 4] : k === 7 ? [0, 4, 5, 8] : null;
+      if (!corners) return slab;
+      return { ...slab, rings: [corners.map(j => slab.rings[0]![j]!)], faces: 'PPPP', raised: false };
+    });
+  }
   if (s.part !== EAST_PART) return prisms;
   const { room, deck, at } = eastGarden(p.rings[0]!, p.top);
   // The vertical fins flank a continuous strip of dark glass. Keep every
   // corner of the original footprint, dividing just the two narrow edges.
   const glass = [at(0, 0), at(1, 0), at(1, 0.32), at(1, 0.68), at(1, 1), at(0, 1), at(0, 0.68), at(0, 0.32)];
   const cap = p.top - 4 * s.floorM;
-  // A low hedge remains in the skyline when the individual shrubs leave the detail range.
-  const hedge = (u: number, v: number, end: number, back: number, h: number): ShaftPrism => ({
-    rings: [[at(u, v), at(end, v), at(end, back), at(u, back)]],
-    from: deck, top: deck + h, raised: false, faces: 'SSSS', finish: '#3b582a',
-  });
   return [
-    { ...p, rings: [glass], top: cap, faces: 'PFPFPFPF', openTop: true, parapetAt: deck },
+    { ...p, rings: [glass], top: cap, faces: 'PFPFPFPF', raised: false, openTop: true, parapetAt: deck },
     { ...p, from: cap, top: deck, faces: 'PPPP', raised: false },
     { rings: [room], from: deck, top: p.top, raised: false, faces: 'PPPP' },
-    hedge(0.024, 0.035, 0.964, 0.093, 1.77), hedge(0.024, 0.909, 0.964, 0.965, 1.63),
-    hedge(0.968, 0.095, 0.988, 0.907, 1.85),
   ];
 }
 

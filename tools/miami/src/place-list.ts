@@ -79,7 +79,7 @@ const IDS: Record<string, string> = {
 };
 
 /** Landmarks with their name still pending that a spec or ticket links to anyway: the spot works before the name. */
-const PENDING_LINKED = new Set(['miami-tower', 'four-seasons', 'panorama-tower', 'icon-brickell-north-tower']);
+const PENDING_LINKED = new Set(['miami-tower', 'panorama-tower', 'icon-brickell-north-tower']);
 /** Statuses never built open (closed, demolished): no place. */
 const GONE = /^(closed|demolished)/;
 
@@ -360,6 +360,7 @@ const BUILDING = { ideal: 14, max: 30, reach: 140 };
 const BISCAYNE_APPROACHES: Record<string, Pt> = {
   'frost-science': [-5691, -1176],
   'one-thousand-museum': [-5797, -1018],
+  'four-seasons': [-6059.2, 1794.5],
   'southeast-financial-center': [-5550, 321],
   'waldorf-astoria': [-5666, -276],
   'vizcayne-north-tower': [-5642.4, -230.3],

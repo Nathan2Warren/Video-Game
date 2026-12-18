@@ -9,7 +9,7 @@ import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { decodeBlockout } from '../../../packages/shared/src/world/miami/blockout';
 import { MIAMI_BLOCKOUT_DATA } from '../../../packages/shared/src/world/miami/blockout-data';
-import { CITY_CENTRE, MIAMI_HERO_IDS } from '../../../packages/shared/src/world/miami/heroes';
+import { isTowerKitHero, MIAMI_HERO_IDS } from '../../../packages/shared/src/world/miami/heroes';
 import { prismRings } from '../../../packages/shared/src/world/miami/blockout';
 import {
   ADJOIN_GARAGE_M,
@@ -149,7 +149,7 @@ describe("real Miami's tower table (MI8, #1422)", () => {
     let between = 0;
     for (let b = 0; b < d.ids.length; b++) {
       const id = d.ids[b]!;
-      if (!isTower(b) || (MIAMI_HERO_IDS.has(id) && id !== CITY_CENTRE) || construction.has(id) || landmarkOnly.has(id)) continue;
+      if (!isTower(b) || (MIAMI_HERO_IDS.has(id) && !isTowerKitHero(id)) || construction.has(id) || landmarkOnly.has(id)) continue;
       expect(ids, id).toContain(id);
       if (tallestOf(b) < 60) between++;
     }
@@ -158,7 +158,7 @@ describe("real Miami's tower table (MI8, #1422)", () => {
     expect(ids).toContain('bk-w483321589');
     for (const e of MIAMI_TOWERS) {
       expect(index.has(e.id), e.id).toBe(true);
-      expect(MIAMI_HERO_IDS.has(e.id), e.id).toBe(e.id === CITY_CENTRE);
+      expect(MIAMI_HERO_IDS.has(e.id), e.id).toBe(isTowerKitHero(e.id));
       expect(checkTowerEntry(e)).toEqual([]);
       // Prisms and edges it names are the blockout's.
       const b = index.get(e.id)!;

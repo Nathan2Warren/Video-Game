@@ -7,7 +7,7 @@ import { decodeBlockout, prismRings } from '@game/shared/miami-blockout-code';
 import { cityCentreParts, MIAMI_SITE_BUILDINGS } from '@game/shared/miami-blockout-physics';
 import { CENTRE, EAST_PART, REACH_PART, RISE_PART, pointInRing, type TowerEntry } from '@game/shared/miami-towers';
 import { PodiumBuilder } from './podium-kit';
-import { ShaftBuilder, ShaftDetailBuilder, DetailKind } from './shaft-kit';
+import { ShaftBuilder, ShaftDetailBuilder, DetailKind, shaftPrisms } from './shaft-kit';
 
 const d = decodeBlockout(MIAMI_BLOCKOUT_DATA), b = d.ids.indexOf(CITY_CENTRE), first = d.buildingPrism[b]!;
 const towers: TowerEntry[] = JSON.parse(readFileSync(new URL('../../../../assets/miami/tower-table.json', import.meta.url), 'utf8')).towers;
@@ -80,6 +80,22 @@ it.each([true, false])('matches the actual hero collider and visible roof at eac
   }
 });
 
+it('keeps both office outlines within 12 cm of the survey when joining straight wall segments', () => {
+  const offices = entry.shafts!.find(s => !s.part)!;
+  const slabs = shaftPrisms(d, b, offices);
+  expect(slabs).toHaveLength(2);
+  slabs.forEach((slab, i) => {
+    const ring = slab.rings[0]!.map(([x, z]) => new THREE.Vector3(x, 0, z));
+    expect(ring).toHaveLength(4);
+    const edges = ring.map((a, j) => new THREE.Line3(a, ring[(j + 1) % ring.length]!));
+    for (const [x, z] of prismRings(d, first + offices.prisms[i]![0])[0]!) {
+      const point = new THREE.Vector3(x, 0, z);
+      const distances = edges.map(e => e.closestPointToPoint(point, true, new THREE.Vector3()).distanceTo(point));
+      expect(Math.min(...distances)).toBeLessThan(0.12);
+    }
+  });
+});
+
 it('keeps both crossings open below the retail bridges, and air above them up to the trellis', () => {
   const podium = new PodiumBuilder({ coarse: true, atlas });
   const built = podium.add(d, b, entry, 0);
@@ -90,6 +106,11 @@ it('keeps both crossings open below the retail bridges, and air above them up to
   expect(built.canopyTops.every(y => y <= 156.06 * 0.4)).toBe(true);
   expect(parts.size + 2).toBeLessThanOrEqual(8);
   const seen = [...parts.values()].map(m => surface(m.position, m.index));
+  // All three hedges stay on the skyline after close-range shrubs unload.
+  const wall = parts.get('wall')!;
+  const landscape = [surface(wall.position, wall.index)];
+  for (const [x, z, h] of [[-6095.88, 932.75, 1.77], [-6096.32, 916.81, 1.63], [-6064.01, 923.59, 1.85]] as const)
+    expect(cast(landscape, x, z)).toBeCloseTo(152.28 + h, 2);
   for (const [x, z] of [[-6153.5, 897], [-6111, 843.5]] as const) {
     for (const list of [seen, solids]) {
       for (let i = -3; i <= 3; i++) expect(cast(list, x + i, z + i, 0.1, 1)).toBeCloseTo(6.8, 2);

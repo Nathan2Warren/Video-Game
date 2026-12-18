@@ -6,6 +6,7 @@ import { activityFor, packUse, TowerUse } from '../skyline-towers';
 import { crownPrisms, roofSeat } from './crown-kit';
 import { linear, podiumStyle } from './podium-kit';
 import { metOneShaft, portHotelShaft } from './biscayne-frontage';
+import { seasonsSkin } from './four-seasons';
 import { sailLoft } from './sail-loft';
 import { musesFrame } from './muses-frame';
 import { CityGlass, PARAMOON, paramoonShaft, type GlassCode } from './paramoon';
@@ -85,6 +86,8 @@ export interface ShaftPrism {
   silvered?: { foot: number[][]; head: number[][] };
   /** Solid trim has its own finish on the sides, underside and cap. */
   finish?: string;
+  /** Static, non-programmable cap strip on the outward face. */
+  litFace?: { edge: number; colour: string };
   roofWell?: Pt[];
   /** Inner wall of a recessed plant enclosure. Its cap closes the floor, and normals face inward. */
   well?: boolean;
@@ -268,6 +271,15 @@ export class ShaftBuilder {
       const stats: ShaftStats = { triangles: 0, shafts: [] };
       (entry.shafts ?? []).forEach((s, si) => {
         const prisms = shaftPrisms(d, b, s);
+        if (entry.key === 'four-seasons') {
+          const { hotel, homes, glass, split } = seasonsSkin(prisms, s);
+          const seed = entry.id + ':0';
+          const lower = this.shaft(hotel, { ...glass, floors: 14, roofM: split }, base, seed);
+          const upper = this.shaft(homes, { ...glass, floors: 43, fromM: split, use: 'residential' }, base, seed);
+          stats.shafts.push({ ...lower, floors: { ...lower.floors, count: glass.floors, roofM: glass.roofM },
+            walls: [...lower.walls, ...upper.walls] });
+          return;
+        }
         const pad = entry.crown?.pad;
         if (pad) {
           const cap = prisms[s.prisms.findIndex(([k]) => k === pad.cap)];
@@ -383,9 +395,10 @@ export class ShaftBuilder {
         // What this face paints: the shaft's skin, a slab's end wall (punched), or a solid wall.
         const mirror = w.face === 'P' ? pr.coatings?.[w.i] : undefined;
         const cobalt = mirror === CityGlass.Cobalt;
-        const style = mirror ? ShaftStyle.Curtain : w.face === 'S' ? ShaftStyle.Solid : w.face === 'W' ? ShaftStyle.Punched : SKIN_STYLE[s.skin];
+        const bar = pr.litFace?.edge === w.i ? pr.litFace : undefined;
+        const style = bar ? ShaftStyle.LitTrim : mirror ? ShaftStyle.Curtain : w.face === 'S' ? ShaftStyle.Solid : w.face === 'W' ? ShaftStyle.Punched : SKIN_STYLE[s.skin];
         const deep = w.face === 'F';
-        const glass = pr.terraceRim && deep ? linear('#315064') : cobalt ? linear('#0863ae') : deep || w.face === 'P' ? bayGlass : panes;
+        const glass = bar ? linear(bar.colour) : pr.terraceRim && deep ? linear('#315064') : cobalt ? linear('#0863ae') : deep || w.face === 'P' ? bayGlass : panes;
         const mullion = fitPitch(w.len, style === ShaftStyle.Solid ? PANEL_M : w.face === 'W' ? END_WALL.bayM : s.mullionM);
         const band = mirror === CityGlass.Silver ? 0.23 : mirror ? 0.155 : w.face === 'W' ? END_WALL.sillM : s.bandM;
         const depth = style === ShaftStyle.Punched ? (w.face === 'W' ? END_WALL.depthM : s.depthM) : deep ? s.depthM : 0;

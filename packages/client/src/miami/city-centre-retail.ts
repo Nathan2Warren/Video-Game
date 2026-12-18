@@ -1,6 +1,6 @@
 import type { MiamiBlockout } from '@game/shared';
 import { prismRings } from '@game/shared/miami-blockout-code';
-import { CENTRE, centreBridges, edgeFrames } from '@game/shared/miami-towers';
+import { CENTRE, centreBridges, eastGarden, edgeFrames } from '@game/shared/miami-towers';
 import { GlassStyle, linear, WallStyle } from './podium-kit';
 
 type Point = readonly [number, number, number];
@@ -8,6 +8,18 @@ type Look = readonly [number, number, number, number];
 interface Surface {
   pos: number[];
   quad(a: Point, b: Point, c: Point, d: Point, n: Point, uv: Look, colour: Point, look: Look): void;
+}
+
+/** The roof's clipped hedges use the permanent landscape material. The
+ * individual shrubs in the close tile can disappear without losing the skyline. */
+export function centreHedges(d: MiamiBlockout, first: number) {
+  const i = first + CENTRE.east, ring = prismRings(d, i)[0]!;
+  const { at, deck } = eastGarden(ring, d.prismTop[i]!);
+  const [axis, end] = edgeFrames(ring);
+  const strip = (u: number, v: number, width: number, depth: number, height: number) => ({
+    centre: at(u, v), axis: axis!, width: axis!.len * width, depth: end!.len * depth, deck, height,
+  });
+  return [strip(0.494, 0.064, 0.94, 0.058, 1.77), strip(0.494, 0.937, 0.94, 0.056, 1.63), strip(0.978, 0.501, 0.02, 0.812, 1.85)];
 }
 
 /** A second glazed shopping level above the three storey-height returns of #2048.
