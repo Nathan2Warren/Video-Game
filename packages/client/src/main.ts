@@ -304,6 +304,7 @@ import { RoomBadge } from './room-badge';
 import { showInfectedGuide } from './infected-guide';
 import { SettingsMenu } from './settings-menu';
 import { ZombieSpectator } from './zombie-spectator';
+import { PlayerChat } from './player-chat';
 import { VoiceControl } from './voice-control';
 import { ControlsScreen, requestControls } from './controls-screen';
 import { loadControlsHintSeen, saveControlsHintSeen, loadSpeedUnit, saveSpeedUnit, loadAllyNames, saveAllyNames, loadFirstPerson, saveFirstPerson } from './settings';
@@ -2259,6 +2260,14 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   const viewTarget = new THREE.Vector3();
   const diveDir = new THREE.Vector3();
 
+  // Capture typing before the gameplay and menu shortcuts, including while spectating.
+  let chatReady = false;
+  const chat: PlayerChat = new PlayerChat(
+    () => !chatReady || !connection.open || ended || squadBusy() || squadUi.isOpen || storeUi.isOpen ||
+      friendsUi.isOpen || bankUi.dialing.open || !!document.querySelector('dialog[open]'),
+    () => input.releaseForMenu(),
+    (text, team) => connection.sendChat(text, team),
+  );
   const input = new InputSampler(renderer.domElement);
   const touchUi = detectTouch(location.search);
   // The minimap and the full map (M, or the MAP button on a phone), drawn from the layout.
@@ -2385,7 +2394,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   const racesView = new RacesView();
   world.scene.add(racesView.group);
   const raceUi = new RaceUi(() => playerId, (action) => connection.sendRaceAction(action), layout.lands, touchUi);
-  const squadBusy = () => standings.interactive || settings.isOpen || controlsScreen.isOpen || mapUi.isOpen || photo.active ||
+  const squadBusy = () => chat.open || standings.interactive || settings.isOpen || controlsScreen.isOpen || mapUi.isOpen || photo.active ||
     selectUi.open || storeUi.isOpen || friendsUi.isOpen || casinoUi.seat >= 0 || casinoUi.playingRoulette || input.droneKey !== null ||
     !!jetCockpit?.root.visible;
   const squadUi = new SquadUi(touchUi, 'Shop', 'Build', (order) => connection.sendSquadOrder(order), () => {
@@ -3627,7 +3636,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   // The menu button opens the settings card (Resume, Leave room); the police switch there is the same one P flips.
   const settings = new SettingsMenu(() => end(), {
     canvas: renderer.domElement,
-    blocked: (): boolean => ended || !selfSnap || killShown || mapUi.isOpen || controlsScreen.isOpen || storeUi.isOpen ||
+    blocked: (): boolean => chat.open || ended || !selfSnap || killShown || mapUi.isOpen || controlsScreen.isOpen || storeUi.isOpen ||
       friendsUi.isOpen || bankUi.dialing.open || casinoUi.playingRoulette || casinoUi.seat >= 0 ||
       photo.active || input.droneKey !== null ||
       Array.from(document.querySelectorAll('dialog[open], [role="dialog"]')).some((el) => el.getClientRects().length > 0),
@@ -3977,6 +3986,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     fx.clearDamage();
   };
   const events: ConnectionEvents = {
+    onChat: (message) => chat.receive(message),
     onVoice: (message) => voice.receive(message),
     onHello(id, _tick, hello) {
       lastPrimary = -1;
@@ -4022,6 +4032,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       resume = hello.resume;
       reconnectTries = 0;
       badge.joined(hello.roomName, hello.capacity, hello.name);
+      chatReady = true;
       settings.setRoom(hello.roomName);
       standings.joined(hello);
       arena?.dispose();
@@ -4805,6 +4816,8 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       hud.zombieDamage.reset();
       zombieHits?.dispose();
       zombieHits = undefined;
+      chatReady = false;
+      chat.reset();
       voice.setAvailable(false);
       squadUi.update(null);
       if (infected) infected.state = null;
@@ -6231,7 +6244,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
         raw.buttons &= ~(Buttons.Jump | Buttons.Rise | Buttons.Sprint);
       }
       // Browsing the gun store's menu: standing at the counter, hands off the trigger.
-      if (storeUi.isOpen || squadUi.isOpen) {
+      if (chat.open || storeUi.isOpen || squadUi.isOpen) {
         raw.moveX = 0;
         raw.moveZ = 0;
         raw.buttons = 0;
@@ -6890,7 +6903,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     wasSeated = seatedNow;
     input.dragLook = !!stoolNow;
     // The map and a casino seat free the mouse on purpose: a key press after coming back to the window leaves it free.
-    input.freeMouse = settings.isOpen || squadUi.isOpen || standings.interactive || mapUi.isOpen || seatedNow || storeUi.isOpen;
+    input.freeMouse = chat.open || settings.isOpen || squadUi.isOpen || standings.interactive || mapUi.isOpen || seatedNow || storeUi.isOpen;
     const onBoat = !!inside && !!predictor?.vehicle && isBoat(predictor.vehicle);
     const flying = !!inside && !!predictor?.vehicle && isAircraft(predictor.vehicle);
     // Aiming down the sights (right-click toggles it on foot, the touch AIM button on a phone). The camera moves to the
@@ -9002,6 +9015,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     // Three can retain the last renderer in shared shader nodes. Drop the callback that captures this world.
     renderer.onDeviceLost = defaultDeviceLost;
     // Closing the tab or leaving for the menu frees our slot at once; a page being discarded can still resume.
+    chat.dispose();
     voice.dispose();
     connection.dispose(leave);
     preview?.dispose();

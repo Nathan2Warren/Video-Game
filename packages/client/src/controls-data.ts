@@ -46,6 +46,8 @@ export const CONTROL_GROUPS: readonly ControlGroup[] = [
       row(['KeyE'], ['ENTER'], 'Use: get in a vehicle, open doors, buy, sit, talk'),
       row(['Escape'], null, 'Open settings or resume play'),
       row(['KeyM'], ['MAP'], 'Open the full map', 'Tap the minimap to open the full map'),
+      row(['KeyY'], null, 'Chat with everyone in the room. Enter sends, Esc cancels'),
+      row(['KeyU'], null, 'Chat with your team'),
       row(['Tab'], null, 'Hold for room standings, ping and voice mutes'),
       row(['KeyP'], null, 'Police on / off for you (also in the menu)'),
       row(['KeyN'], null, 'Mute the sound'),
@@ -119,8 +121,8 @@ export const CONTROL_GROUPS: readonly ControlGroup[] = [
       row(['KeyE'], ['EXIT'], 'Climb aboard or leave'),
       row(['Space'], ['RISE'], 'Swim up'),
       row(['KeyC', 'ShiftLeft'], ['DIVE'], 'Dive and swim down'),
-      row(['KeyU'], null, 'Scuba set on / off (buy it at the dive desk). It goes on by itself in the water'),
-      row(['KeyY'], null, 'Diver scooter on / off'),
+      row(['BracketLeft'], null, 'Buy gear at a desk or toggle scuba away from the desk'),
+      row(['BracketRight'], null, 'Diver scooter on / off'),
       row(['KeyH'], null, 'Fishing rod out / away. Click casts, click again reels'),
     ],
   },
@@ -178,6 +180,7 @@ const CODE_LABELS: Record<string, string> = {
   Mouse: 'Mouse',
   Minus: '-',
   Equal: '=',
+  BracketLeft: '[',
   BracketRight: ']',
 };
 
