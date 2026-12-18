@@ -3,6 +3,8 @@ import { PowerUps } from './powerups';
 import { CityEvents } from './city-events';
 import { SupplyDrops } from './supply-drops';
 import { FieldEquipment } from './field-equipment';
+import { MerchantVisits } from './merchant-visits';
+import { reachable } from './rescue-ground';
 import { Fortifications } from './fortifications';
 import { SurvivorCare } from './survivor-care';
 import { POPULATION, populationLimit } from './city-population';
@@ -17,6 +19,7 @@ import {
   atSupplyFloor,
   breaksUpgrade,
   supplyAt,
+  merchantContact, merchantInReach, merchantOffers, type MerchantOrder,
   type SquadOrder,
   aimedZone,
   HitZone,
@@ -334,6 +337,7 @@ export class Zombies {
   readonly drops: SupplyDrops;
   readonly powers: PowerUps;
   readonly events: CityEvents;
+  private readonly merchant: MerchantVisits;
   readonly waves: ZombieWaves;
   readonly squad = new SquadFund();
   readonly barricades = new Barricades();
@@ -404,6 +408,7 @@ export class Zombies {
     this.events = new CityEvents(sim, this.barricades, this.waves, (site, tick) => host.unsafeLanding?.(site, tick) ?? false,
       (kind, id, site, tick) => this.awardEvent(kind, id, site, tick));
     this.drops = new SupplyDrops(sim, this.barricades, this.waves, occupants, (site, tick) => host.unsafeLanding?.(site, tick) ?? false);
+    this.merchant = new MerchantVisits(sim, this.barricades, this.waves, occupants, (site, tick) => host.unsafeLanding?.(site, tick) ?? false);
     if (on) sim.onVehicleRemoved = id => this.fort.cars.remove(id);
     this.care = new SurvivorCare(sim, this.barricades, this.waves, this.squad, this.fort, this.drops, {
       refillSquad: () => this.refillSquad(),
@@ -675,6 +680,7 @@ export class Zombies {
     this.care.reset();
     this.drops.end();
     this.events.reset();
+    this.merchant.reset();
     this.fort.reset();
     this.barricades.reset();
     this.living.length = 0;
@@ -732,6 +738,7 @@ export class Zombies {
     if (this.waves.phase === 'over') {
       if (phase !== 'over') this.powers.reset();
       this.events.reset();
+      this.merchant.depart();
       this.reinforcements = 0;
       this.returns.reset();
       if (phase === 'wave') {
@@ -749,6 +756,7 @@ export class Zombies {
         if (!this.crossing) this.events.start(tick, up);
         if (this.events.companion) this.regroupCompanion(up[0]!);
       }
+      if (!this.crossing) this.merchant.arrive(tick, phase !== 'wave');
       this.special.advance(tick);
       const returning = this.returns.next(tick, up, this.living);
       if (returning) {
@@ -867,6 +875,7 @@ export class Zombies {
         this.special.reset();
         this.piles.clear();
         this.care.endDrop();
+        if (!cleared || cleared !== this.merchant.state?.visit) this.merchant.depart();
       }
       if (!this.joined.size) {
         this.rising.length = 0;
@@ -1097,6 +1106,53 @@ export class Zombies {
     return reply(offer.what === 'armor' ? ZombieNotice.Armored : offer.what === 'ammo' ? ZombieNotice.Refilled : offer.what === 'crate' ? ZombieNotice.Rolling : ZombieNotice.Bought);
   }
 
+  /** Validate the quote and grant synchronously. A rejected grant consumes neither stock nor funds. */
+  buyMerchant(id: number, order: MerchantOrder, tick: number): boolean {
+    const p = this.sim.players.get(id);
+    const van = this.merchant.state;
+    const w = this.waves;
+    if (!this.on || !this.joined.has(id) || !p || isDead(p)) return false;
+    const reject = (notice: number) => this.squadNotice(id, notice);
+    if (!van || order.runId !== w.runId || order.visit !== van.visit ||
+        !(w.phase === 'wave' || (w.phase === 'breather' && w.wave === van.visit))) return reject(ZombieNotice.MerchantGone);
+    if (!merchantInReach(p, van.site) || !reachable(this.sim, this.barricades, p, merchantContact(p, van.site))) {
+      return reject(ZombieNotice.OutOfReach);
+    }
+    const mask = 1 << order.merchant;
+    if (van.sold & mask) return reject(ZombieNotice.SoldOut);
+    const squad = this.squad.status(w.wave, this.anyInjured());
+    const offer = merchantOffers(van.visit, squad)[order.merchant];
+    if (!offer) return reject(ZombieNotice.StaleOrder);
+    let notice: number = ZombieNotice.Bought;
+    if (offer.kind === 'perk') {
+      if (!order.confirmed) return reject(ZombieNotice.ConfirmScrap);
+      if (!this.squad.current(order.runId, order.purchases)) return reject(ZombieNotice.StaleOrder);
+      notice = this.squad.buy(offer.supply, w.wave, tick, squad.injured, offer.price);
+      if (this.squad.purchases === order.purchases) return reject(notice);
+    } else {
+      const purse = this.purse(id);
+      if (purse.points < offer.price) return reject(ZombieNotice.Poor);
+      if (offer.kind === 'weapon') {
+        if (!this.host.arm?.(id, offer.weapon, tick)) return reject(ZombieNotice.NoSlot);
+      } else if (offer.kind === 'armor') {
+        if (purse.armor >= ZOMBIE_ARMOR_MAX) return reject(ZombieNotice.ArmorFull);
+        purse.armor = ZOMBIE_ARMOR_MAX;
+        notice = ZombieNotice.Armored;
+      } else {
+        let filled = false;
+        for (const { weapon } of this.reserves(id)) if (this.host.refill?.(id, weapon)) filled = true;
+        if (!filled) return reject(ZombieNotice.AmmoFull);
+        notice = ZombieNotice.Refilled;
+      }
+      purse.points -= offer.price;
+    }
+    this.care.cancel(id);
+    van.sold |= mask;
+    this.squadNotice(id, notice);
+    w.revision++;
+    return true;
+  }
+
   private anyInjured(): boolean {
     for (const id of this.joined) {
       const p = this.sim.players.get(id);
@@ -1168,6 +1224,7 @@ export class Zombies {
       ...(this.events.state ? { event: { ...this.events.state } } : {}),
       ...(this.events.powerUntil ? { cityPowerUntil: this.events.powerUntil } : {}),
       ...(this.drops.state ? { drop: { ...this.drops.state } } : {}),
+      ...(this.merchant.state ? { merchant: { ...this.merchant.state } } : {}),
       revision: w.revision,
       ...(w.city && (baseline || w.city !== this.sentCity) ? { city: { ...w.city, baseline } } : {}),
       ...(w.blackoutWarningTick !== null && (baseline || w.blackoutWarningTick !== this.sentWarning)

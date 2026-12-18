@@ -187,6 +187,18 @@ Halfway means the first tick with at least half the scheduled infected defeated,
 
 The server records the wave 5 warning at 40%, each stage’s start tick and the rain intensity carried over from the previous stage. Breaks preserve the stage. A wipe takes priority over a transition or clear. Results preserve the final stage until reset. Client delivery, lighting, sound and weather effects are separate work.
 
+## Traveling merchant
+
+An armored van visits Harbor Key on waves 5, 10, 15 and every fifth wave after that. It stays through the break and leaves as soon as the next wave clears. The HUD shows distance and waves left. Select the merchant on the map to route to it. A blocked stop sends the van to another curb. If all other stops are blocked, it retries during the arrival wave. Ignoring it never holds up a clear.
+
+On foot beside the van, press **F3** or tap the merchant banner. **Squad shop** still opens the ordinary store. Each van carries one of each offer for the whole squad. Your points pay for the featured weapon, half-price armor or a refill of all carried guns. The featured weapon rotates from a survival-exclusive sword to a guaranteed RPG and then an LMG. The usual weapon limits apply.
+
+The fourth offer costs **shared scrap**. Review the price and confirm before spending. Guard, Recovery and Salvage rotate at half price. A maxed rank brings half-price Safe passage instead, still limited to once per wave. If a teammate spends first, review the new quote. Leaving the van or losing the run closes the shop.
+
+| Wave 5 at Pelican Fuel | Personal and squad purchases |
+| --- | --- |
+| ![Armored van and squad marker](screenshots/harbor-key/merchant-van.jpg) | ![Merchant inventory and prices](screenshots/harbor-key/merchant-stock.jpg) |
+
 ## Sharing primaries
 
 Each survivor can carry two weapons from the **1** column. The pistol and heavy weapons have separate slots. Wall buys keep your points when both primary slots are full. You can still refill a gun you carry. The mystery crate only rolls weapons that fit and reserves the slot until the roll finishes.

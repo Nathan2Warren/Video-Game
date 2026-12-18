@@ -1,5 +1,5 @@
 import { cityEventSite, type CityEventSite } from '@game/shared';
-import { ARENA_EDGE, dropSite, type DropSite, ALL_SUPPLIES, DETAIL_SCALE, SUPPLY_SITES, MIAMI_CHANNEL, MIAMI_RANGE, MIAMI_RANGE_SLACK, MIAMI_SEA, POCKET_ZONE, landBounds, mapPois, miamiDistance, mapRoadGraph, routeTo, type BlockLayout, type Bounds, type Land, type MapPoi, type MiamiBlockout, type Route } from '@game/shared';
+import { ARENA_EDGE, dropSite, type DropSite, ALL_SUPPLIES, DETAIL_SCALE, SUPPLY_SITES, MERCHANT_SITES, type MerchantState, MIAMI_CHANNEL, MIAMI_RANGE, MIAMI_RANGE_SLACK, MIAMI_SEA, POCKET_ZONE, landBounds, mapPois, miamiDistance, mapRoadGraph, routeTo, type BlockLayout, type Bounds, type Land, type MapPoi, type MiamiBlockout, type Route } from '@game/shared';
 import type { MiamiTableLookup } from './miami/miami-tables';
 import type { MiamiMapTiles } from './miami/map-tiles';
 import { bakeMap, disposeBake, MAP_COLOURS, type BakedMap } from './map-bake';
@@ -76,6 +76,7 @@ const LIVE_STYLE = {
   mechanic: { colour: '#ac5106', glyph: 'M' },
   drop: { colour: '#a64a16', glyph: '↓' },
   event: { colour: '#bd6400', glyph: '!' },
+  merchant: { colour: '#07565a', glyph: '⇄' },
   aid: { colour: '#008e82', glyph: '✚' },
   ammo: { colour: '#c56a11', glyph: 'Ⅲ' },
   upgrade: { colour: '#1775bd', glyph: '↑' },
@@ -189,6 +190,30 @@ export class MapUi {
   private readonly eventButton = document.createElement('button');
   private readonly supplyButtons = new Map<SupplySite, HTMLButtonElement>();
   private supplyPin: (Waypoint & { site: SupplySite; upgrade: boolean }) | null = null;
+  private merchant: (Waypoint & { visit: number; waves: number; label: string; button: HTMLButtonElement }) | null = null;
+
+  /** A route belongs to one visit. Preserve it across sales and wave changes, clear it on departure. */
+  setMerchant(state: MerchantState | null | undefined, wavesLeft = 0): void {
+    const site = state && MERCHANT_SITES[state.site];
+    const pin = this.merchant;
+    if (pin && (!site || pin.visit !== state?.visit || pin.x !== site.x || pin.z !== site.z)) {
+      if (this.waypoint === pin) this.setWaypoint(null);
+      pin.button.remove();
+      this.merchant = null;
+    }
+    if (!state || !site || this.merchant?.waves === wavesLeft) return;
+    this.merchant ??= {
+      x: site.x, z: site.z, visit: state.visit, name: 'Merchant · ' + site.name,
+      waves: 0, label: '', button: this.button('', () => this.selectMerchant()),
+    };
+    this.merchant.waves = wavesLeft;
+    this.merchant.label = `Merchant · ${wavesLeft} wave${wavesLeft === 1 ? '' : 's'} left`;
+    if (this.isOpen) this.updateChips();
+  }
+
+  private selectMerchant(): void {
+    this.setWaypoint(this.waypoint === this.merchant ? null : this.merchant);
+  }
 
   get supplyTarget(): SupplySite | undefined {
     return this.waypoint === this.supplyPin ? this.supplyPin?.site : undefined;
@@ -411,6 +436,7 @@ export class MapUi {
     this.eventButton.classList.toggle('on', this.event === w);
     for (const [id, el] of this.chipEls) el.classList.toggle('on', !!w && w.poi === id);
     for (const [site, el] of this.supplyButtons) el.classList.toggle('on', this.supplyTarget === site);
+    this.merchant?.button.classList.toggle('on', this.waypoint === this.merchant);
     if (w && this.isOpen) this.fitBoth();
     this.refreshRoute();
   }
@@ -458,6 +484,12 @@ export class MapUi {
   private updateChips(): void {
     const f = this.frame;
     if (this.event) this.chips.appendChild(this.eventButton);
+    if (this.merchant) {
+      const m = this.merchant;
+      const distance = f ? ' · ' + formatDistance(Math.hypot(m.x - f.x, m.z - f.z)) : '';
+      m.button.textContent = LIVE_STYLE.merchant.glyph + ' ' + m.label + distance;
+      this.chips.appendChild(m.button);
+    }
     // Put remaining cases and upgrades first, even where several shops overlap.
     for (const site of this.supplies) {
       const el = this.supplyButtons.get(site)!;
@@ -570,6 +602,13 @@ export class MapUi {
       this.selectEvent();
       return;
     }
+    if (this.merchant) {
+      const s = worldToScreen(this.view, w, h, this.merchant.x, this.merchant.z);
+      if (Math.hypot(s.x - sx, s.z - sy) < 18) {
+        this.selectMerchant();
+        return;
+      }
+    }
     const site = hitPoi(this.supplies, this.view, w, h, sx, sy, 16);
     if (site) {
       this.selectSupply(site);
@@ -611,7 +650,7 @@ export class MapUi {
       this.routeClock += dt;
       const moved = this.routeFrom ? Math.hypot(f.x - this.routeFrom.x, f.z - this.routeFrom.z) : Infinity;
       if (this.routeClock >= ROUTE_EVERY && moved > (this.route ? ROUTE_MOVED : 0)) { this.routeClock = 0; this.refreshRoute(); }
-      if (inside && !this.supplyTarget && this.waypoint !== this.event && Math.hypot(f.x - this.waypoint.x, f.z - this.waypoint.z) < ARRIVE) this.setWaypoint(null);
+      if (inside && !this.supplyTarget && this.waypoint !== this.event && this.waypoint !== this.merchant && Math.hypot(f.x - this.waypoint.x, f.z - this.waypoint.z) < ARRIVE) this.setWaypoint(null);
     }
     const label = this.waypoint && f ? `${this.waypoint.name} · ${formatDistance(Math.hypot(f.x - this.waypoint.x, f.z - this.waypoint.z))}` : '';
     if (this.miniLabel.textContent !== label) this.miniLabel.textContent = label;
@@ -785,9 +824,13 @@ export class MapUi {
       this.liveIcon(c, 'event', pt.x, pt.z, 9 * this.dpr);
     }
     // The waypoint, pinned to the rim when it is out of sight.
-    if (this.waypoint) {
+    if (this.waypoint && this.waypoint !== this.merchant) {
       const { pt, clamped } = clampToRim(project(this.waypoint.x, this.waypoint.z), rim);
       this.disc(c, pt.x, pt.z, (clamped ? 5 : 6) * this.dpr, WAYPOINT_COLOUR);
+    }
+    if (this.merchant) {
+      const { pt } = clampToRim(project(this.merchant.x, this.merchant.z), rim - 3 * this.dpr);
+      this.liveIcon(c, 'merchant', pt.x, pt.z, 9 * this.dpr);
     }
     // The bounty target, pinned to the rim when out of range.
     if (this.bounty) {
@@ -1011,6 +1054,19 @@ export class MapUi {
       c.arc(s.x, s.z - 26, 4, 0, Math.PI * 2);
       c.fillStyle = '#fff';
       c.fill();
+    }
+    if (this.merchant) {
+      const s = worldToScreen(v, w, h, this.merchant.x, this.merchant.z);
+      this.liveIcon(c, 'merchant', s.x, s.z, 13);
+      c.save();
+      c.font = '800 12px system-ui, sans-serif';
+      c.textAlign = 'center';
+      c.lineWidth = 4;
+      c.strokeStyle = '#091616';
+      c.strokeText(this.merchant.label, s.x, s.z + 26);
+      c.fillStyle = '#ffcd72';
+      c.fillText(this.merchant.label, s.x, s.z + 26);
+      c.restore();
     }
     if (this.frame) {
       const s = worldToScreen(v, w, h, this.frame.x, this.frame.z);

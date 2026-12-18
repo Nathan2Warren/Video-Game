@@ -5,7 +5,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { CITY_WITH_BASE, landBounds, MIAMI_CHANNEL, MIAMI_LANDS, MIAMI_SEA, MIAMI_RANGE, MIAMI_RANGE_SLACK, miamiDistance, miamiToWorld, type Bounds, type MiamiBlockout } from '@game/shared';
+import { CITY_WITH_BASE, landBounds, MERCHANT_SITES, MIAMI_CHANNEL, MIAMI_LANDS, MIAMI_SEA, MIAMI_RANGE, MIAMI_RANGE_SLACK, miamiDistance, miamiToWorld, type Bounds, type MiamiBlockout } from '@game/shared';
 import { decodeBlockout } from '@game/shared/miami-blockout-code';
 import { MIAMI_BLOCKOUT_DATA } from '@game/shared/miami-blockout';
 import { bakeMap, disposeBake, type BakedMap } from './map-bake';
@@ -299,8 +299,33 @@ describe("Miami's map canvas lifetime (#1513)", () => {
     const ui = new MapUi(layout);
     const initial = canvases.splice(0).filter((c) => c.width && c.height);
     const tick = (f: typeof ocean) => ui.update(f, 0.1);
-    return { ...idleQueue(), ui, tick, initial, canvases, crossings, draws, browse: () => buttons.find((b) => b.textContent === 'Miami')!.onclick() };
+    return { ...idleQueue(), ui, tick, initial, canvases, crossings, draws, buttons, browse: () => buttons.find((b) => b.textContent === 'Miami')!.onclick() };
   }
+
+  it('marks the merchant for the visit and removes only its own route on departure', () => {
+    const { ui, tick, buttons } = openWorld();
+    const first = { site: 0, visit: 5, sold: 0 };
+    ui.setMerchant(first, 2);
+    tick(city);
+    ui.toggle(true);
+    tick(city);
+    const chip = buttons.find((b) => b.textContent.includes('Merchant · 2 waves left'))!;
+    chip.onclick();
+    const pin = ui.waypoint;
+    const site = MERCHANT_SITES[0];
+    expect(pin).toMatchObject({ x: site.x, z: site.z });
+    ui.setMerchant({ ...first, sold: 3 }, 1);
+    expect(chip.textContent).toContain('Merchant · 1 wave left');
+    expect(ui.waypoint).toBe(pin);
+    ui.setMerchant(undefined);
+    expect(ui.waypoint).toBeNull();
+    ui.setMerchant({ site: 1, visit: 10, sold: 0 }, 2);
+    const custom = { name: 'Waypoint', x: 10, z: -200 };
+    ui.setWaypoint(custom);
+    ui.setMerchant(undefined);
+    expect(ui.waypoint).toBe(custom);
+    ui.dispose();
+  });
 
   it('removes distant city icons and their touch targets only in the Miami overview', () => {
     const { ui, browse } = openWorld();

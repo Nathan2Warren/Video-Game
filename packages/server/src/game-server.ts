@@ -629,6 +629,7 @@ export async function startGameServer(options: GameServerOptions): Promise<GameS
           if ('crossing' in message) room.zombies.crossing?.request(id, message, room.tick);
           else if ('care' in message) room.zombies.care.request(id, message, room.tick);
           else if ('spot' in message) room.zombies.buy(id, message.spot, room.tick);
+          else if ('merchant' in message) room.zombies.buyMerchant(id, message, room.tick);
           else if ('upgrade' in message) {
             room.zombies.holdUpgrade(id, message.upgrade, room.tick);
           } else room.zombies.order(id, message, room.tick);

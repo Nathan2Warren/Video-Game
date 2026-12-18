@@ -68,7 +68,7 @@ export const CONTROL_GROUPS: readonly ControlGroup[] = [
       row(['KeyE'], ['Ping'], 'Call for help while downed', 'Tap Ping while downed to call for help'),
       row(['KeyG'], ['WEAPON'], 'Toss the primary in hand. Carry up to two. Walk over a teammate’s toss to collect it.', 'Open the Weapons menu and tap Toss with a primary in hand. Carry up to two. Walk over a tossed weapon to collect it.'),
       row(['F6'], null, 'Show or hide wave details, supply directions and squad actions'),
-      row(['F3'], ['Shop'], 'Open the squad shop to spend shared scrap', 'Tap the wave at the top, then Shop to spend shared scrap'),
+      row(['F3'], ['Shop'], 'Open the squad shop or trade on foot beside the merchant van', 'Tap the wave, then Shop. Beside the merchant van, tap its Shop button.'),
       row(['F4'], ['Build'], 'Build a barricade for 40 scrap or face one to repair it for 15', 'Tap the wave, then Build for 40 scrap or face a barricade to repair it for 15'),
       row(['Space'], ['JUMP'], 'Double-tap to vault a nearby barricade'),
     ],

@@ -2528,6 +2528,11 @@ export class PhysicsWorld {
       });
       this.fixturesByOwner.set(-1, keep);
     }
+    this.removeStatics(building);
+  }
+
+  /** Remove just the named boxes registered by addStatic, including temporary obstacles. */
+  removeStatics(building: string): void {
     for (const c of this.staticsByBuilding.get(building) ?? []) {
       this.vehicleWalls.delete(c.handle);
       this.carBlocks.delete(c.handle);
