@@ -3532,6 +3532,7 @@
       "facades/victor.json",
       "facades/waldorf-towers.json",
       "facades/winter-haven.json",
+      "facades/panorama-tower.json",
       "facades/southeast-financial-center.json",
       "facades/m2.json",
       "facades/twist.json",
@@ -3833,6 +3834,7 @@
       "facades/victor.json",
       "facades/waldorf-towers.json",
       "facades/winter-haven.json",
+      "facades/panorama-tower.json",
       "facades/southeast-financial-center.json",
       "appearance.json",
       "transit.json",
@@ -4195,6 +4197,33 @@
      "url": "https://www.openstreetmap.org/way/436125027",
      "files": [
       "facades/icon-brickell-pavilion.json"
+     ]
+    },
+    {
+     "title": "Pandorama Tower footprint via Overture",
+     "author": "OpenStreetMap contributors",
+     "license": "ODbL 1.0",
+     "url": "https://www.openstreetmap.org/way/676817045",
+     "files": [
+      "facades/panorama-tower.json"
+     ]
+    },
+    {
+     "title": "Pandorama Tower podium via Overture",
+     "author": "OpenStreetMap contributors",
+     "license": "ODbL 1.0",
+     "url": "https://www.openstreetmap.org/relation/13333747",
+     "files": [
+      "facades/panorama-tower.json"
+     ]
+    },
+    {
+     "title": "Pandorama Tower shaft via Overture",
+     "author": "OpenStreetMap contributors",
+     "license": "ODbL 1.0",
+     "url": "https://www.openstreetmap.org/way/918579004",
+     "files": [
+      "facades/panorama-tower.json"
      ]
     },
     {
