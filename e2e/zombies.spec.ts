@@ -734,12 +734,18 @@ test('a touch survivor and keyboard teammate share a drag, an interrupted revive
     // Extend just this break to test both inputs and the independent cabinet allowance.
     waves.nextAt += 90 * TICK_HZ;
     await expect(patient.locator('.care-hud')).toContainText('Stable until 50%');
+    // Let the helper sample the released revive key before starting the next hold.
+    await steadyFrames(helper);
+    await expect(prompt).toBeVisible();
     await expect(prompt).toContainText('F9');
     await helper.keyboard.down('F9');
     await expect.poll(() => care(helper)).toMatchObject({ used: true, holds: [] });
     await helper.keyboard.up('F9');
     await expect.poll(async () => (await care(patient))?.infection ?? 0).toBe(0);
     room.zombies.care.bite(victim, room.tick);
+    // The hidden button can still contain its previous label until the new bite arrives.
+    await expect.poll(async () => (await care(patient))?.infection ?? 0).toBeGreaterThan(0);
+    await expect(touch).toBeVisible();
     await expect(touch).toContainText('Inject');
     const pocket = (await touch.boundingBox())!;
     await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: pocket.x + pocket.width / 2, y: pocket.y + pocket.height / 2 }] });
@@ -751,6 +757,7 @@ test('a touch survivor and keyboard teammate share a drag, an interrupted revive
     put(victim, 20.25, -209.05, Math.PI * 0.75);
     await setYaw(patient, Math.PI);
     await expect.poll(async () => (await care(patient))?.backup).toBe(true);
+    await expect(touch).toBeVisible();
     await expect(touch).toContainText('Treat');
     if (capture) await expect(patient.locator('.care-hud')).not.toContainText('Bite protection');
     if (capture) await patient.screenshot({ path: capture + '/medicine-touch.jpg', quality: 89 });
