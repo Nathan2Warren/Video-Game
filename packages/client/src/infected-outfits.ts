@@ -14,6 +14,7 @@ export const ACCENTS: Record<InfectedStrain, number> = {
 export interface InfectedFit {
   head: THREE.Object3D;
   chest: THREE.Object3D;
+  belly?: THREE.Object3D;
   leftArm?: THREE.Object3D;
   rightArm?: THREE.Object3D;
   leftForearm?: THREE.Object3D;
@@ -21,7 +22,7 @@ export interface InfectedFit {
 }
 
 /** Bind before animation. Upper arms and forearms have their own frames so mutations bend at the elbows. */
-export function fitInfected(model: THREE.Object3D, modelId: string): InfectedFit | null {
+export function fitInfected(model: THREE.Object3D, modelId: string, boomer = false): InfectedFit | null {
   const head = model.getObjectByName('Bip01_Head');
   const chest = model.getObjectByName('Bip01_Spine2');
   const fit = tonesOf(modelId)?.fit;
@@ -40,10 +41,13 @@ export function fitInfected(model: THREE.Object3D, modelId: string): InfectedFit
     bone.add(anchor);
     return anchor;
   }
+  const sternum = new THREE.Vector3(0, fit.eyeY - 0.32, fit.cz + 0.02);
   const result: InfectedFit = {
     head: frame(head, new THREE.Vector3(fit.cx, fit.eyeY, fit.cz)),
-    chest: frame(chest, new THREE.Vector3(0, fit.eyeY - 0.32, fit.cz + 0.02)),
+    chest: frame(chest, sternum),
   };
+  // The upper spine pitches forward during a bite while the hanging belly stays by the hips.
+  if (boomer) result.belly = frame(model.getObjectByName('Bip01_Spine') ?? chest, sternum);
   const origin = (bone: THREE.Object3D) => new THREE.Vector3().setFromMatrixPosition(bone.matrixWorld).applyMatrix4(inverse);
   for (const side of ['L', 'R']) {
     const arm = model.getObjectByName(`Bip01_${side}_UpperArm`);
@@ -89,7 +93,7 @@ function bake(geometry: THREE.BufferGeometry, { strain, path, color, rigid, acce
   const axis = new THREE.Vector3();
   const v = new THREE.Vector3(0, 0, 1);
   const p = new THREE.Vector3();
-  // Keep a swollen belly rounded. A 15% crease across its radius would produce a 10 cm spike.
+  // The small sacs have smoother edges than the other mutations.
   const wrinkleScale = strain === 'boomer' ? .03 : .15;
   const offset = row * TEXELS * 4;
   for (let i = 0; i < RINGS; i++) {
@@ -116,7 +120,9 @@ function bake(geometry: THREE.BufferGeometry, { strain, path, color, rigid, acce
       p.copy(center).addScaledVector(u, x * profile(Math.cos(angle)) * wrinkle)
         .addScaledVector(v, z * profile(Math.sin(angle)) * wrinkle).multiplyScalar(.01);
       position.setXYZ(vertex, p.x, p.y, p.z);
-      const light = (cap ? .63 : .95) + (rigid ? .26 : .49) * grain;
+      // Shade the roots of the amber sacs, leaving the outward-facing crown bright.
+      const crown = strain === 'boomer' && accent ? .43 + .57 * Math.max(0, Math.sin(angle) * Math.sign(center.z)) : 1;
+      const light = ((cap ? .63 : .95) + (rigid ? .26 : .49) * grain) * crown;
       const at = offset + vertex * 12;
       data[at] = THREE.DataUtils.toHalfFloat(p.x);
       data[at + 1] = THREE.DataUtils.toHalfFloat(p.y);

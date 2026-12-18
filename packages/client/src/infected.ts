@@ -323,7 +323,7 @@ const clutch: Stance = { stoop: 0.4, lead: [0.57, -0.02, 0.26], trailing: [0.45,
 const sprint: Stance = { stoop: 0.63, lead: [0.58, 0.29, 0.08], trailing: [0.23, 0.66, 0.26], swing: 0.28 };
 const heavy: Stance = { stoop: 0.46, lead: [0.44, 0.59, 0.32], trailing: [0.28, 0.76, 0.32], sway: 0.55 };
 // Keep both hands outside the Boomer's belly through its slow walk.
-const boomer: Stance = { stoop: 0.25, lead: [0.38, 0.39, 0.80], trailing: [0.23, 0.49, 0.81], sway: 0.25 };
+const boomer: Stance = { stoop: 0.31, lead: [0.50, 0.64, 0.61], trailing: [0.16, 0.75, 0.62], sway: 0.38, gaze: 0.14 };
 const pin: Stance = { stoop: 0.93, lead: [0.62, 0.69, 0.24], trailing: [0.6, 0.72, 0.18], sway: 0.15 };
 const ambush: Stance = { stoop: 0.76, lead: [0.54, 0.58, 0.28], trailing: [0.25, 0.73, 0.35] };
 const dormant: Stance = { stoop: 0.5, lead: [0.1, 0.9, 0.1], trailing: [0, 0.88, 0.16], gaze: 0.35, sway: 0.2 };

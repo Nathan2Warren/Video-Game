@@ -60,7 +60,7 @@ describe('special infected models', () => {
     const scene = new THREE.Group();
     const outfits = new InfectedOutfits(scene);
     const joint = new THREE.Object3D();
-    const fit = { head: joint, chest: joint, leftArm: joint, leftForearm: joint, rightArm: joint, rightForearm: joint };
+    const fit = { head: joint, chest: joint, belly: joint, leftArm: joint, leftForearm: joint, rightArm: joint, rightForearm: joint };
     const sections = buildForms();
     outfits.begin();
     for (const strain of INFECTED_STRAINS) outfits.dress(strain, fit);

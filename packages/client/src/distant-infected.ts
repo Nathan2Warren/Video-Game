@@ -24,7 +24,7 @@ class Pose {
   stride = 0;
   moving = 0;
   readonly fit = {
-    head: anchor(), chest: anchor(), leftArm: anchor(), rightArm: anchor(), leftForearm: anchor(), rightForearm: anchor(),
+    head: anchor(), chest: anchor(), belly: anchor(), leftArm: anchor(), rightArm: anchor(), leftForearm: anchor(), rightForearm: anchor(),
   } satisfies InfectedFit;
 }
 
@@ -128,6 +128,7 @@ export class DistantInfected {
   private draw(p: PedSnapshot, pose: Pose, role: InfectedRole | undefined, seconds: number): void {
     const { fit, stride, moving } = pose;
     const brute = p.look === ZOMBIE_BRUTE_LOOK;
+    const boomer = role?.strain === 'boomer';
     const low = p.crawl || p.down;
     const windup = p.bite || role?.action === 'windup';
     const phase = p.id * 0.73 + seconds * 2.2;
@@ -140,6 +141,7 @@ export class DistantInfected {
     const lift = low ? (brute ? 0.31 * depth : 0.31) : moving * 0.035 * Math.abs(Math.sin(stride));
     this.turn.setFromEuler(this.tilt.set(low ? -Math.PI / 2 : 0, p.yaw, low ? 0 : sway, 'YXZ'));
     this.body.compose(this.position.set(p.x, p.y + lift, p.z), this.turn, this.scale.set(width, size, depth));
+    if (boomer) return this.drawBoomer(pose, !!low, !!windup, lean, sway, swing, phase);
     // Rotate a prone body around its centre so it remains over the network position.
     if (low) this.body.multiply(this.local.makeTranslation(0, -0.86, 0));
     const shirt = SHIRTS[p.look % SHIRTS.length]!;
@@ -167,12 +169,52 @@ export class DistantInfected {
       const reach = windup || low ? 1 : 0.48 + 0.21 * side + 0.12 * Math.sin(phase + side);
       const y = 1.07 + reach * 0.23;
       const z = chest - reach * 0.26 - step * 0.43;
-      const wrist = role?.strain === 'boomer' && !windup && !low ? side * 0.74 : elbow * 0.79;
+      const wrist = elbow * 0.79;
       const wy = low ? y - 0.2 : y - 0.25 + reach * 0.34;
       const wz = low ? 0.24 : z - 0.26;
       this.part(shirt, shoulder, 1.4, chest, 0.083, 0, 0.086, side < 0 ? fit.leftArm : fit.rightArm, elbow, y, z);
       this.part(skin, elbow, y, z, 0.062, 0, 0.059, side < 0 ? fit.leftForearm : fit.rightForearm, wrist, wy, wz);
       this.part(skin, wrist, wy - 0.055, wz - 0.04, 0.043, 0.084, 0.059);
+      this.part(0xe1d0a3, sway + side * 0.043, 1.63, chin - 0.107, 0.016, 0.011, 0.012);
+    }
+  }
+
+  /** Same 21 parts as a walker, with a hanging hem, thick sleeves and a wider stride. */
+  private drawBoomer(pose: Pose, low: boolean, windup: boolean, lean: number, sway: number, swing: number, phase: number): void {
+    const { fit, stride, moving } = pose;
+    if (low) {
+      this.body.elements[13]! += .23; // Clearance for the deeper torso when prone.
+      this.body.multiply(this.local.makeTranslation(0, -0.86, 0));
+    }
+    const shirt = 0x465557, pants = 0x423a36, skin = 0x756959;
+    const chest = low ? 0 : -lean;
+    const chin = low ? 0.12 : chest - 0.09;
+    this.part(shirt, 0, 1.04, chest * .75 - .035, .48, .35, .416);
+    this.part(0x84755c, 0, .934, chest - .23, .351, .179, .245);
+    this.part(shirt, 0, 1.32, chest, 0.408, 0.298, 0.337, fit.chest);
+    // The crowd shirt is shallower than the animated hoodie. Seat the sacs against its surface.
+    fit.belly.matrix.copy(fit.chest.matrix).scale(this.scale.set(1, 1, 0.88));
+    fit.belly.matrixWorldNeedsUpdate = true;
+    fit.chest.matrix.scale(this.scale.set(1, 1.15, 1.12));
+    this.part(skin, 0, 1.48, chest, 0.12, 0, 0.12, undefined, sway, 1.6, chin);
+    this.part(skin, sway, 1.61, chin, 0.12, 0.151, 0.116, fit.head);
+    this.part(shirt, sway, 1.65, chin + 0.055, 0.143, 0.135, 0.135);
+    this.part(0x472a26, sway, 1.55, chin - 0.092, 0.047, 0.036, 0.022);
+    for (let side = -1; side <= 1; side += 2) {
+      const x = side * 0.17, step = side * swing * 0.22;
+      const knee = step * 0.54 - 0.065;
+      const foot = 0.085 + Math.max(0, side * Math.cos(stride)) * moving * 0.16;
+      this.part(pants, x, 0.9, 0, 0.18, 0, 0.19, undefined, x, 0.49, knee);
+      this.part(pants, x, 0.49, knee, 0.11, 0, 0.12, undefined, x * 1.2, foot, step);
+      this.part(0x201e22, x * 1.2, foot, step - 0.055, 0.086, 0.075, 0.157);
+      const reach = windup || low ? 1 : 0.48 + 0.21 * side + 0.12 * Math.sin(phase + side);
+      const y = 1.07 + reach * 0.23, z = chest - reach * 0.26 - step * 0.43;
+      const wrist = side * (windup || low ? 0.26 : 0.66);
+      const wy = low ? y - 0.2 : y - 0.25 + reach * 0.34;
+      const wz = low ? 0.24 : z - 0.26;
+      this.part(shirt, side * 0.31, 1.4, chest, 0.15, 0, 0.15, side < 0 ? fit.leftArm : fit.rightArm, side * 0.5, y, z);
+      this.part(shirt, side * 0.5, y, z, 0.11, 0, 0.105, side < 0 ? fit.leftForearm : fit.rightForearm, wrist, wy, wz);
+      this.part(skin, wrist, wy - 0.055, wz - 0.04, 0.052, 0.084, 0.059);
       this.part(0xe1d0a3, sway + side * 0.043, 1.63, chin - 0.107, 0.016, 0.011, 0.012);
     }
   }
