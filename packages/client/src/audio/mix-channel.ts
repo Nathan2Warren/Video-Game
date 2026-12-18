@@ -3,6 +3,7 @@ import type { Bus } from './chain';
 /** A player's level relative to the original mix. Keep the last nonzero setting even while muted. */
 export class MixChannel {
   private readonly gains: GainNode[] = [];
+  private scale = 1;
   private level = 100;
   private silent = false;
 
@@ -21,6 +22,16 @@ export class MixChannel {
   get volume(): number { return this.level; }
   get percent(): number { return this.silent ? 0 : this.level; }
 
+  /** A temporary mix change never moves the slider or overwrites the saved preference. */
+  setDucked(ducked: boolean): void {
+    this.scale = ducked ? 0.5 : 1;
+    this.applyLevel(ducked ? 0.08 : 0.25);
+  }
+
+  private applyLevel(fade: number): void {
+    for (const node of this.gains) node.gain.setTargetAtTime(this.percent / 100 * this.scale, node.context.currentTime, fade);
+  }
+
   setVolume(percent: number): void {
     if (!Number.isFinite(percent)) return;
     const value = Math.round(Math.min(100, Math.max(0, percent)));
@@ -30,7 +41,7 @@ export class MixChannel {
 
   setMuted(muted: boolean): void {
     this.silent = muted;
-    for (const node of this.gains) node.gain.setTargetAtTime(this.percent / 100, node.context.currentTime, 0.02);
+    this.applyLevel(0.02);
     try {
       localStorage.setItem('audio.' + this.id, JSON.stringify({ level: this.level, muted }));
     } catch { /* the live mix still works in private mode */ }
@@ -40,7 +51,7 @@ export class MixChannel {
   connect(ctx: AudioContext, master: AudioNode, reverb: AudioNode | null): Bus {
     const path = (out: AudioNode): GainNode => {
       const node = ctx.createGain();
-      node.gain.value = this.percent / 100;
+      node.gain.value = this.percent / 100 * this.scale;
       node.connect(out);
       this.gains.push(node);
       return node;

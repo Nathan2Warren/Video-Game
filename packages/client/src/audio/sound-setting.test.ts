@@ -101,6 +101,29 @@ describe('Music and Game FX', () => {
     expect(music.available).toBe(false);
   });
 
+  it('ducks both music paths without changing saved settings, even across slider or mute changes', () => {
+    const saved = mockStorage();
+    const music = new MixChannel('music');
+    music.setVolume(80);
+    const initial = saved.get('audio.music');
+    const createGain = () => ({
+      gain: { value: 0, setTargetAtTime: vi.fn() }, context: { currentTime: 1 }, connect: vi.fn(),
+    });
+    const bus = music.connect({ createGain } as unknown as AudioContext, {} as AudioNode, {} as AudioNode);
+    music.setDucked(true);
+    expect(saved.get('audio.music')).toBe(initial);
+    expect(music.percent).toBe(80);
+    music.setVolume(60);
+    music.setMuted(true);
+    music.setDucked(false);
+    music.setMuted(false);
+    for (const n of [bus.dry, bus.reverb] as GainNode[]) {
+      const targets = vi.mocked(n.gain.setTargetAtTime).mock.calls.map(args => args[0]);
+      expect(targets).toEqual([0.4, 0.3, 0, 0, 0.6]);
+    }
+    expect(new MixChannel('music').percent).toBe(60);
+  });
+
   it('keeps the lobby theme at the chosen level when starting muted and resuming', () => {
     vi.stubGlobal('window', { addEventListener: vi.fn(), removeEventListener: vi.fn() });
     vi.stubGlobal('Audio', class {

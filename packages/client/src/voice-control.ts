@@ -16,7 +16,10 @@ export class VoiceControl {
   private readonly silenced = new Set<number>();
   private request = 0;
 
-  constructor(menu: SettingsMenu, badge: HTMLElement, private readonly send: (message: VoiceMessage) => void) {
+  constructor(
+    menu: SettingsMenu, badge: HTMLElement, private readonly send: (message: VoiceMessage) => void,
+    private readonly onPlayback: (listening: boolean) => void,
+  ) {
     this.toggle = menu.addToggle({
       id: 'team-voice', title: 'Voice chat', detail: '',
       onChange: (on) => { if (on) void this.start(); else this.stop(); },
@@ -33,8 +36,6 @@ export class VoiceControl {
     this.indicator.onclick = () => this.setMuted(!this.session?.muted);
     badge.insertBefore(this.indicator, badge.querySelector('span'));
   }
-
-  get connected(): boolean { return this.session !== null; }
 
   room(survival: boolean): void {
     this.invite = `Open mic for ${survival ? 'active survivors' : 'everyone in this room'}. Direct calls can reveal your IP address to other players.`;
@@ -69,7 +70,7 @@ export class VoiceControl {
           this.indicator.hidden = false;
           this.setMuted(false);
         }
-      }, (reason) => this.stop(reason), this.silenced);
+      }, (reason) => this.stop(reason), this.silenced, this.onPlayback);
       this.session.start();
     } catch {
       if (this.request === request) this.stop('Could not load voice chat. Try again.');

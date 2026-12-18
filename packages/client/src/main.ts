@@ -3620,7 +3620,11 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   const badge = new RoomBadge(() => settings.toggle(), () => requestControls());
   settings.addVolume('Music', audio.music);
   settings.addVolume('Game FX', audio.fx);
-  const voice = new VoiceControl(settings, badge.root, (message) => connection.sendVoice(message));
+  let listeningToVoice = false;
+  const voice = new VoiceControl(settings, badge.root, (message) => connection.sendVoice(message), listening => {
+    listeningToVoice = listening;
+    audio.music.setDucked(listening);
+  });
   if (!loadControlsHintSeen()) {
     saveControlsHintSeen();
     disposers.push(showControlsHint(touchUi));
@@ -8327,13 +8331,14 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     if (rain) {
       const cabin = !!inside && !onBoat && Math.abs(predictor?.vehicle?.speed ?? 0) < 1;
       const covered = cabin || !!indoors || (storm.rain > 0 && rain.cover.at(listener.x, listener.z) > listener.y + 1.8);
-      const duck = dispatch?.transmitting || voice.connected || !!infected?.warning || dispatch?.ambience !== 1;
+      const duck = dispatch?.transmitting || listeningToVoice || !!infected?.warning || dispatch?.ambience !== 1;
       stormSound.update(audio.harborOutput?.bus, storm, zombieCity.state?.stageTick ?? -1, covered, underwater.submerged,
         duck, zombieUi.latest?.phase === 'over');
     }
     pedView.sleeper = dispatch?.sleeper ?? -1;
     pedView.inhale = dispatch?.lift ?? 0;
-    audio.harborAmbience = dispatch?.ambience ?? 1;
+    // Keep the deeper grid-failure dip. Combat cues and radio instructions keep their own levels.
+    audio.harborAmbience = Math.min(dispatch?.ambience ?? 1, listeningToVoice ? 0.5 : 1);
     audio.quietGulls = !!liveCity && liveCity.stage !== 'outbreak';
     audio.update({
       dt: frameDt,

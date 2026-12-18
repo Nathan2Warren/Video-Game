@@ -15,6 +15,7 @@ export class TeamVoice {
   private readonly peers = new Map<number, Peer>();
   private stream: MediaStream | null = null;
   private self = 0;
+  private listening = false;
   private closed = false;
   private timer = 0;
 
@@ -23,6 +24,7 @@ export class TeamVoice {
     private readonly status: (detail: string, live: boolean) => void,
     private readonly stop: (reason: string) => void,
     private readonly silenced: ReadonlySet<number> = new Set(),
+    private readonly onPlayback?: (listening: boolean) => void,
   ) {}
 
   start(): void {
@@ -86,6 +88,21 @@ export class TeamVoice {
     }
   }
 
+  // Follow local playback changes, including individual and whole-channel mutes.
+  // Keep the mix steady across pauses in speech without polling or analysing audio.
+  private refreshPlayback = (): void => {
+    let listening = false;
+    for (const { audio } of this.peers.values()) {
+      if (!audio.paused && !audio.ended && !audio.muted && audio.volume > 0 && audio.readyState >= 2) {
+        listening = true;
+        break;
+      }
+    }
+    if (listening === this.listening) return;
+    this.listening = listening;
+    this.onPlayback?.(listening);
+  };
+
   private async capture(): Promise<void> {
     this.status('Allow microphone access to join. Tap again to cancel.', false);
     this.timer = window.setTimeout(() => this.stop('Microphone request expired. Tap to try again.'), 30_000);
@@ -99,6 +116,10 @@ export class TeamVoice {
       this.stream = stream;
       const track = stream.getAudioTracks()[0];
       if (!track || track.readyState === 'ended') return this.stop('No microphone available.');
+      // Let supporting encoders prioritise speech within the existing bitrate cap.
+      try {
+        if ('contentHint' in track) track.contentHint = 'speech';
+      } catch { /* Optional hint. Keep the working microphone. */ }
       track.onended = () => { if (!this.closed) this.stop('Microphone disconnected. Tap to rejoin.'); };
       this.signal('ready');
       this.report();
@@ -128,6 +149,7 @@ export class TeamVoice {
     };
     pc.ontrack = ({ track }) => {
       if (!active() || track.kind !== 'audio') return;
+      audio.onplaying = audio.onpause = audio.onended = audio.onvolumechange = this.refreshPlayback;
       audio.srcObject = new MediaStream([track]);
       void audio.play().catch(() => { if (active()) this.failed(id); });
     };
@@ -174,8 +196,10 @@ export class TeamVoice {
     this.peers.delete(id);
     clearTimeout(link.timer);
     link.pc.close();
+    link.audio.onplaying = link.audio.onpause = link.audio.onended = link.audio.onvolumechange = null;
     link.audio.pause();
     link.audio.srcObject = null;
+    this.refreshPlayback();
   }
 
   close(): void {
