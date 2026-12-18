@@ -1,8 +1,9 @@
 import {
   BARRICADE_HALF_DEPTH, BARRICADE_LIMIT, carAction, CARE_REACH, FORT_COST, fortAction, GEN_RADIUS,
   gearAction, lastPowerWave, panelHP, PLAYER_RADIUS, powered, SHOPS, SOCKETS, ZombieNotice,
-  type Barricade, type CareOrder, type FortState, type Simulation, type Socket, type ZombieWaves,
+  type Barricade, type FortState, type Simulation, type Socket, type ZombieWaves,
 } from '@game/shared';
+import type { CareRequest } from './survivor-care';
 import type { Barricades } from './barricades';
 import type { SquadFund } from './squad-fund';
 import type { ZombieHost } from './zombies';
@@ -114,7 +115,7 @@ export class Fortifications {
     return d <= 0.24 || !this.sim.physics.raycast(p.x, p.y + 0.9, p.z, dx / d, 0, dz / d, d - 0.24);
   }
 
-  validate(id: number, p: Feet, q: CareOrder, starting: boolean): number {
+  validate(id: number, p: Feet, q: CareRequest, starting: boolean): number {
     const a = q.care;
     if (!fortAction(a)) return ZombieNotice.TargetChanged;
     // Free interactions identify a unique kit. Other players can spend during the hold.
@@ -155,7 +156,7 @@ export class Fortifications {
   }
 
   /** Called immediately after revalidation, in player ID order. No other spend between these steps. */
-  complete(id: number, q: CareOrder, tick: number): number {
+  complete(id: number, q: CareRequest, tick: number): number {
     const a = q.care;
     if (!fortAction(a)) return ZombieNotice.TargetChanged;
     if (gearAction(a)) return this.gear.complete(id, q, tick, this.squad);

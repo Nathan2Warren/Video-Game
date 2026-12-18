@@ -1,5 +1,5 @@
 import {
-  CARE_REACH, FORT_COST, GEAR_CAP, GEAR_LIMIT, GEAR_REACH, GEAR_USES, PACKABLE, SUPPLY_SITES,
+  CARE_REACH, facingBarricade, FORT_COST, GEAR_CAP, GEAR_LIMIT, GEAR_REACH, GEAR_USES, PACKABLE, SUPPLY_SITES,
   type Barricade, type FieldGear, type GearAction, type GearKind, type SimPlayer, type ZombieStateMessage,
 } from '@game/shared';
 
@@ -50,7 +50,7 @@ export function chargeLocation(g: FieldGear): string {
 const quote = (action: GearAction, target: number) => ({ action, target, generation: target });
 
 /** Selection alone never starts a hold. A moved kit gets a new id and must be selected again. */
-export function gearChoice(q: GearSelection, s: ZombieStateMessage, p: SimPlayer, panels: readonly Barricade[]) {
+export function gearChoice(q: GearSelection, s: ZombieStateMessage, p: SimPlayer, panels: readonly Barricade[], yaw = p.yaw) {
   if (s.crossing || !s.joined || q.runId !== s.squad.runId || (s.phase !== 'wave' && s.phase !== 'breather') ||
       p.vehicle || p.mode || p.ride || p.down || p.jack || p.pilot) return;
   const gear = s.fort?.gear ?? [];
@@ -61,15 +61,11 @@ export function gearChoice(q: GearSelection, s: ZombieStateMessage, p: SimPlayer
   }
   if (kitOffer(s, q.action).disabled) return;
   if (q.action !== 'electric') return quote(q.action, 1);
-  let nearest = CARE_REACH;
-  let target = 0;
-  for (const b of panels) {
-    if (b.socket || gear.some(g => g.panel === b.id)) continue;
-    const d = Math.hypot(p.x - b.x, p.y - b.y, p.z - b.z);
-    if (d <= nearest) { nearest = d; target = b.id; }
-  }
-  return target ? quote('electric', target) : {
-    action: 'blocked' as const, target: 0, generation: 0, reason: `Electric fence · Move within ${CARE_REACH} m of a portable barricade without a fence`,
+  const panel = facingBarricade(panels, p, yaw);
+  if (panel && !panel.socket && !gear.some(g => g.panel === panel.id) &&
+      Math.hypot(p.x - panel.x, p.y - panel.y, p.z - panel.z) <= CARE_REACH) return quote('electric', panel.id);
+  return {
+    action: 'blocked' as const, target: 0, generation: 0, reason: `Electric fence · Face a portable barricade without a fence within ${CARE_REACH} m`,
   };
 }
 

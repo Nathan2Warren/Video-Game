@@ -22,6 +22,23 @@ async function make() {
 }
 
 describe('drive-by aim on a trackpad', () => {
+  it('consumes placement presses before fire, aiming or detonation and restores the trigger on a new press', async () => {
+    const input = await make();
+    input.touch.driving = false;
+    const place = vi.fn(() => true);
+    input.onPlacement = place;
+    input.press('Mouse0', true);
+    expect(input.firing).toBe(false);
+    input.press('Mouse0', false);
+    input.press('Mouse2', true);
+    expect(input.wantsScope).toBe(false);
+    input.press('Mouse2', false);
+    expect(place.mock.calls).toEqual([[0, input.yaw], [2, input.yaw]]);
+    place.mockReturnValue(false);
+    input.press('Mouse0', true);
+    expect(input.firing).toBe(true);
+  });
+
   it('a quick right-click tap toggles the aim on and the next tap off', async () => {
     const input = await make();
     input.press('Mouse2', true);

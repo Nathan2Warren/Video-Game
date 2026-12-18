@@ -5,7 +5,7 @@ import { Vector3, type Camera } from 'three/webgpu';
 import {
   carAction, crossingBarricade, fortAction, fortTicks, helping, paneLevel, seatWindow, SHATTERED, streetCar,
   gearAction, ZombieNotice, type GearAction, type GearKind, type VehicleSnapshot, type Barricade, type FortAction,
-  Buttons, CARE_REACH, DROP_OPEN, DROP_SCRAP, dropSite, REVIVE_TICKS, TICK_HZ,
+  BARRICADE_COST, Buttons, CARE_REACH, isDead, type SquadOrder, DROP_OPEN, DROP_SCRAP, dropSite, REVIVE_TICKS, TICK_HZ,
   atSupplyFloor, shopAt, supplyAt, type CareAction, type CareOrder, type InputCommand,
   type PlayerSnapshot, type SimPlayer, type ZombieStateMessage,
 } from '@game/shared';
@@ -14,7 +14,8 @@ import type { Ragdolls } from './ragdoll/ragdolls';
 import { bearingArrow } from './zombie-ui';
 
 type Peer = Pick<PlayerSnapshot, 'id' | 'x' | 'y' | 'z'>;
-type Choice = { action: CareAction | 'site' | 'blocked'; target: number; generation: number; reason?: string };
+type Selection = (GearSelection | { action: 'barricade'; runId: number }) & { pressNotice?: number };
+type Choice = { action: CareAction | 'site' | 'blocked' | 'barricade'; target: number; generation: number; reason?: string };
 type Obstructed = (from: SimPlayer, to: Peer) => boolean;
 type Labels = { open: string; revive: string; drag: string; ping: string; next: string; build: Record<Exclude<FortAction, GearAction> | 'close', string> };
 const healthy: NonNullable<ZombieStateMessage['care']> = {
@@ -99,10 +100,16 @@ export class RescueUi {
   private pointer: number | null = null;
   private tap = false;
   private panels: readonly Barricade[] = [];
-  private armed: (GearSelection & { pressNotice?: number }) | undefined;
+  private armed: Selection | undefined;
+  private clickYaw: number | undefined;
+  private autoPlacing = false;
+  /** The outline stays at the chosen heading while an installation completes. */
+  placementYaw: number | undefined;
+  barricadeClear = true;
+  onBuild?: (q: SquadOrder) => void;
   private fittingPanel: number | undefined;
 
-  armGear(choice: GearSelection): void {
+  armGear(choice: Selection): void {
     this.release();
     this.armed = { ...choice };
     this.fittingPanel = undefined;
@@ -111,9 +118,31 @@ export class RescueUi {
     this.released = false; // A key already down when closing the shop cannot confirm.
   }
 
+  get building(): boolean { return this.armed?.action === 'barricade'; }
+
   get placement(): GearKind | undefined {
     const q = this.armed;
-    return q && q.action !== 'detonate' && q.kind !== 'electric' ? q.kind : undefined;
+    return q && q.action !== 'barricade' && q.action !== 'detonate' && q.kind !== 'electric' ? q.kind : undefined;
+  }
+
+  /** A click can never confirm a detonation, a nearby action or a different selection. */
+  placementButton(button: 0 | 2, yaw: number): boolean {
+    if (!this.armed || this.armed.action === 'detonate') return false;
+    if (button === 2) return this.cancelPlacement();
+    if (!this.order && this.clickYaw === undefined && !(this.building && this.armed.pressNotice !== undefined)) {
+      this.clickYaw = yaw;
+    }
+    return true;
+  }
+
+  cancelPlacement(): boolean {
+    if (!this.armed) return false;
+    this.release();
+    this.armed = undefined;
+    this.fittingPanel = undefined;
+    this.released = false;
+    this.buttons.hidden = true;
+    return true;
   }
 
   get electricTarget(): number | undefined {
@@ -150,7 +179,7 @@ export class RescueUi {
       e.stopPropagation();
       this.pointer = e.pointerId;
       const action = this.choices[this.index]?.action;
-      this.tap = action === 'toggle' || action === 'ping';
+      this.tap = action === 'toggle' || action === 'ping' || action === 'barricade';
       this.action.setPointerCapture(e.pointerId);
     };
     this.action.onpointerup = this.action.onpointercancel = this.action.onlostpointercapture = e => {
@@ -159,7 +188,7 @@ export class RescueUi {
     this.action.oncontextmenu = e => e.preventDefault();
     document.body.append(this.status, this.buttons);
     window.addEventListener('keydown', this.key);
-    window.addEventListener('blur', this.release);
+    window.addEventListener('blur', this.blur);
   }
 
   roster(rows: readonly { id: number; name: string }[]): void {
@@ -176,16 +205,17 @@ export class RescueUi {
   };
 
   private next = (): void => {
-    if (this.armed) {
-      this.release();
-      this.armed = undefined;
-      this.released = false;
-      return;
-    }
+    if (this.cancelPlacement()) return;
     if (this.choices.length && !this.order) this.index = (this.index + 1) % this.choices.length;
   };
 
+  private blur = (): void => {
+    if (!this.cancelPlacement()) this.release();
+  };
+
   private release = (): void => {
+    this.clickYaw = this.placementYaw = undefined;
+    this.autoPlacing = false;
     this.pointer = null;
     this.tap = false;
     if (this.order && this.order.care !== 'ping' && this.order.care !== 'toggle') this.send({ ...this.order, care: 'release', target: 0, renew: false });
@@ -193,6 +223,8 @@ export class RescueUi {
   };
 
   reset(): void {
+    this.clickYaw = this.placementYaw = undefined;
+    this.autoPlacing = false;
     this.armed = undefined;
     this.order = null;
     this.pointer = null;
@@ -215,7 +247,7 @@ export class RescueUi {
   renew(s: ZombieStateMessage | null, id: number, tick: number, key: boolean, busy: boolean): void {
     const q = this.order;
     if (!q || !s || q.runId !== s.squad.runId || tick - this.renewed < TICK_HZ / 2) return;
-    if (busy || document.hidden || (!key && this.pointer === null)) return this.release();
+    if (busy || document.hidden || (!this.autoPlacing && !key && this.pointer === null)) return this.release();
     if (s.care?.holds.some(h => h.player === id && h.action === q.care && h.target === q.target)) {
       this.send({ ...q, renew: true });
       this.renewed = tick;
@@ -235,11 +267,23 @@ export class RescueUi {
     let placement: Choice | undefined;
     if (selected && s && p && !busy && !s.care?.patients.some(a => a.id === id)) {
       // Completion may arrive after the player has already let go. Never leave a paid kit armed.
-      const done = selected.pressNotice !== undefined && selected.pressNotice !== s.noticeSeq &&
-        (s.notice === ZombieNotice.Deployed || s.notice === ZombieNotice.Detonated);
-      if (!done) placement = gearChoice(selected, s, p, this.panels);
+      const replied = selected.pressNotice !== undefined && selected.pressNotice !== s.noticeSeq;
+      if (selected.action === 'barricade') {
+        if (s.joined && s.phase !== 'idle' && s.phase !== 'over' && !isDead(p) && !p.down &&
+            !p.vehicle && !p.ride && !p.mode && !p.pilot && !p.jack && !(replied && s.notice === ZombieNotice.Built)) {
+          if (replied) {
+            delete selected.pressNotice;
+            this.placementYaw = undefined;
+          }
+          placement = { action: 'barricade', target: 0, generation: 0 };
+        }
+      } else if (!(replied && (s.notice === ZombieNotice.Deployed || s.notice === ZombieNotice.Detonated))) {
+        placement = gearChoice(selected, s, p, this.panels, this.placementYaw ?? this.clickYaw ?? input.yaw);
+      }
     }
-    if (selected && !placement) this.armed = undefined;
+    if (selected && !placement) this.cancelPlacement();
+    const clicked = this.clickYaw;
+    this.clickYaw = undefined;
     // Interpolated positions can briefly trail the predicted helper. Once
     // accepted, keep the exact hold until the server releases it or input ends.
     const active = this.order && mine && mine.action === this.order.care && mine.target === this.order.target;
@@ -253,8 +297,13 @@ export class RescueUi {
     this.choices = choices;
     const q = choices[this.index];
     this.fittingPanel = placement?.action === 'electric' && placement.target === q?.target ? placement.target : undefined;
-    const instant = q?.action === 'toggle' || q?.action === 'ping';
-    const held = key || this.pointer !== null || (instant && (this.tap || !!(input.buttons & Buttons.Use)));
+    const instant = q?.action === 'toggle' || q?.action === 'ping' || q?.action === 'barricade';
+    if (clicked !== undefined && placement && q === placement && q.action !== 'blocked') {
+      input.yaw = clicked;
+      this.released = true;
+    }
+    const pressed = clicked !== undefined || this.autoPlacing;
+    const held = pressed || key || this.pointer !== null || (instant && (this.tap || !!(input.buttons & Buttons.Use)));
     this.tap = false;
     if (!held) this.released = true;
     if (this.order && (!held || !q || this.order.care !== q.action || this.order.target !== q.target ||
@@ -263,7 +312,7 @@ export class RescueUi {
     // Keep consuming the original press even if a moving vehicle or a lost patient removes every choice.
     if (!this.released) input.buttons &= ~Buttons.Use;
     if (!s || !q) return !this.released;
-    this.cycle.hidden = (!this.armed && choices.length < 2) || held;
+    this.cycle.hidden = (!this.armed && choices.length < 2) || (held && !this.autoPlacing);
     this.action.hidden = q.action === 'site';
     this.buttons.classList.toggle('detonate', q.action === 'detonate');
     const following = choices[(this.index + 1) % choices.length]!;
@@ -272,6 +321,21 @@ export class RescueUi {
     if (this.cycle.textContent !== next) this.cycle.textContent = next;
     if (q.action === 'site') return !this.released;
     input.buttons &= ~Buttons.Use;
+    if (q.action === 'barricade') {
+      if (held && this.released && selected && selected.pressNotice === undefined) {
+        this.released = false;
+        selected.pressNotice = s.noticeSeq;
+        this.placementYaw = input.yaw;
+        this.onBuild?.({ supply: 'build', repairId: 0, runId: selected.runId, purchases: s.squad.purchases });
+      }
+      const help = this.touch ? '' : 'Left click · ';
+      const hint = selected?.pressNotice !== undefined ? 'Placing…' :
+        s.scrap < BARRICADE_COST ? 'Need more scrap' : this.barricadeClear ? BARRICADE_COST + ' scrap' : 'Find clear, level ground';
+      const text = help + 'Place Wooden barricade\n' + hint;
+      if (this.label.data !== text) this.label.data = text;
+      this.meter.hidden = true;
+      return true;
+    }
     if (q.action === 'blocked') {
       if (held) this.released = false;
       const text = (q.target ? this.name(q.target) + ' · ' : '') + q.reason + (held ? '\nRelease to retry' : '');
@@ -283,7 +347,11 @@ export class RescueUi {
       this.released = false;
       this.confirmed = false;
       this.notice = s.noticeSeq;
-      if (this.armed) this.armed.pressNotice = s.noticeSeq;
+      if (this.armed) {
+        this.armed.pressNotice = s.noticeSeq;
+        this.placementYaw = input.yaw;
+        this.autoPlacing = clicked !== undefined;
+      }
       this.order = { care: q.action, target: q.target, generation: q.generation, renew: false,
         runId: s.squad.runId, purchases: s.squad.purchases };
       this.send(this.order);
@@ -304,7 +372,8 @@ export class RescueUi {
     const cost = gear ? '\n' + gear.detail : build ? (build.detail ? '\n' + build.detail : '') :
       q.action === 'open' ? ' · Free · +' + DROP_SCRAP + ' scrap (' + s.scrap + ' held)' : '';
     const duration = q.action === 'open' ? DROP_OPEN : fortAction(q.action) ? fortTicks(q.action) : REVIVE_TICKS;
-    const hint = instant ? pressHint('use', this.touch, verb) : holdHint('use', this.touch, verb);
+    const hint = this.armed && this.armed.action !== 'detonate' && !this.touch ? 'Left click' :
+      instant ? pressHint('use', this.touch, verb) : holdHint('use', this.touch, verb);
     const prompt = hint + (this.touch ? '' : ' · ' + verb) + (helping(q.action) ? ' ' + this.name(q.target) : '') +
       (q.action === 'drag' || instant ? '' : ' · ' + duration / TICK_HZ + 's') + cost;
     const label = mine ? verb + (mine.endsAt ? ' · ' + seconds(mine.endsAt, tick) + 's' : ' · Release to stop') + cost :
@@ -385,7 +454,7 @@ export class RescueUi {
 
   dispose(): void {
     window.removeEventListener('keydown', this.key);
-    window.removeEventListener('blur', this.release);
+    window.removeEventListener('blur', this.blur);
     this.reset();
     this.status.remove();
     this.buttons.remove();
