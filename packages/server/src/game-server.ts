@@ -534,7 +534,7 @@ export async function startGameServer(options: GameServerOptions): Promise<GameS
       previous.close(CloseCode.Replaced, 'resumed elsewhere');
     }
     net.sockets.set(id, ws);
-    room.zombies.crossing?.connection(id, false);
+    room.zombies.connection(id, false);
     room.arena?.attach(id, net.names.get(id) ?? '');
     net.roster.changed();
     net.away.delete(id);
@@ -646,7 +646,7 @@ export async function startGameServer(options: GameServerOptions): Promise<GameS
       if (net.sockets.get(id) !== ws || !rooms.slots.has(slot.id)) return;
       net.voice.leave(id);
       room.zombies.care.disconnect(id);
-      room.zombies.crossing?.connection(id, true);
+      room.zombies.connection(id, true);
       room.zombies.interruptUpgrade(id);
       net.sockets.delete(id);
       net.roster.changed();

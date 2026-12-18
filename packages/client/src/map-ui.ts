@@ -61,7 +61,7 @@ export interface TruckMarker {
  * run's drop zone (a pulsing circle, `r` metres across), its plane, and its buyer.
  */
 export interface LiveMarker {
-  kind: 'zone' | 'plane' | 'buyer' | 'aid' | 'ammo' | 'ferry' | 'booth' | 'mechanic';
+  kind: 'zone' | 'plane' | 'buyer' | 'aid' | 'ammo' | 'ferry' | 'booth' | 'mechanic' | 'recall';
   x: number;
   z: number;
   r?: number;
@@ -77,6 +77,7 @@ const LIVE_STYLE = {
   drop: { colour: '#a64a16', glyph: '↓' },
   event: { colour: '#bd6400', glyph: '!' },
   merchant: { colour: '#07565a', glyph: '⇄' },
+  recall: { colour: '#842fc0', glyph: '♥' },
   aid: { colour: '#008e82', glyph: '✚' },
   ammo: { colour: '#c56a11', glyph: 'Ⅲ' },
   upgrade: { colour: '#1775bd', glyph: '↑' },
@@ -1024,8 +1025,8 @@ export class MapUi {
       const s = worldToScreen(v, w, h, m.x, m.z);
       if (m.kind === 'zone' && m.r) this.zoneRing(c, s.x, s.z, Math.max(10, m.r * v.scale), 2.5);
       this.liveIcon(c, m.kind, s.x, s.z, m.kind === 'zone' ? 12 : 13);
-      if (m.kind === 'ferry' || m.kind === 'mechanic' || m.kind === 'booth') {
-        const label = m.kind === 'ferry' ? (m.z < -152 ? 'Plaza pickup' : 'South ferry') :
+      if (m.kind === 'ferry' || m.kind === 'mechanic' || m.kind === 'booth' || m.kind === 'recall') {
+        const label = m.kind === 'recall' ? 'Revive point' : m.kind === 'ferry' ? (m.z < -152 ? 'Plaza pickup' : 'South ferry') :
           m.kind === 'mechanic' ? 'Mechanic' : 'Lift booth';
         c.save();
         c.font = '800 12px system-ui, sans-serif';

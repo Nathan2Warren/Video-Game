@@ -2326,6 +2326,8 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     const s = smuggleView.state;
     const live: LiveMarker[] = [];
     crossing?.markers(live);
+    const recalls = zombieUi.latest?.care?.recalls;
+    if (recalls) for (const site of recalls) live.push({ kind: 'recall', x: site.x, z: site.z });
     if (s && s.phase !== SmugglePhase.Idle && s.packages.some((p) => !(p.release === p.land))) live.push({ kind: 'zone', x: s.zone.x, z: s.zone.z, r: ZONE_RADIUS });
     if (smuggleView.planePose) live.push({ kind: 'plane', x: smuggleView.planePose.x, z: smuggleView.planePose.z });
     const mine = smuggleCarried(playerId);
@@ -4678,6 +4680,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
         const mask = active ? state.squad.searched : ALL_SUPPLIES;
         const upgraded = active ? state.squad.upgraded : ALL_SUPPLIES;
         supplyCases.setMask(mask, upgraded);
+        supplyCases.recalls(state.care?.recalls);
         mapUi.setSupplies(mask, upgraded, active && !state.drop?.opened ? state.drop?.site : undefined,
           active && state.event?.claimedBy === undefined ? state.event?.site : undefined);
         // Once admitted, stay in room voice through downs, spectating and the next run.
@@ -4785,6 +4788,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       powerups = undefined;
       cityEvent.reset();
       showMerchant();
+      supplyCases?.recalls();
       mapUi.setSupplies(ALL_SUPPLIES);
       zombieUi.update(null);
       rescue.setPanels([]);
@@ -8355,6 +8359,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     const listener = droneNow ? { x: droneNow.x, y: droneNow.y, z: droneNow.z, yaw: input.yaw } : { x: target.x, y: feetY, z: target.z, yaw: input.viewYaw };
     // Only the renderer and rotor mixer see the supply flight. It never enters vehicle, target or NPC lists.
     const flight = delivery.update(zombieRoom ? zombieUi.latest?.drop : undefined, estimatedTick, reducedFlash, listener, audio.harborOutput?.bus);
+    supplyCases?.project(camera.position, estimatedTick, reducedFlash);
     powerups?.update(zombieUi.latest, estimatedTick, meNow, input.yaw, reducedFlash);
     cityEvent.update(zombieRoom && zombieUi.latest?.joined ? zombieUi.latest.event : undefined, estimatedTick);
     const fortified = zombieRoom && forts.begin(zombieUi.latest);

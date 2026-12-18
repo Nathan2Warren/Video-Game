@@ -5,7 +5,7 @@ import { ALL_SUPPLIES, SUPPLY_SITES, type SupplyChannel } from '../zombies/suppl
 import { ZOMBIE_CITY_STAGES, type ZombieCityState } from '../zombies/city';
 import { CITY_EVENT_KINDS, type CityEventState } from '../zombies/city-events';
 import { cityEventSite } from '../zombies/event-sites';
-import { CARE_ACTIONS, helping, type CareOrder, type CareState } from '../zombies/rescue';
+import { CARE_ACTIONS, RECALL_SITES, helping, type CareOrder, type CareState } from '../zombies/rescue';
 import { POWER_KINDS, POWER_LIMIT, POWER_TICKS, type PowerState } from '../zombies/powerups';
 import { dropSite, dropWave, type DropState } from '../zombies/drops';
 import { MERCHANT_INTERVAL, MERCHANT_SITES, MERCHANT_SLOTS, type MerchantOrder, type MerchantState } from '../zombies/merchant';
@@ -111,6 +111,7 @@ export interface ZombieStateMessage {
 const SQUAD_BYTES = 4 + 4 + 1 + 4 + 1 + 1;
 const HAS_CHANNEL = 128;
 const CHANNEL_BYTES = 1 + 4 + 4;
+const RECALL_BYTES = 17; // Site ID, three coordinates and fallen player ID.
 // Reuse the joined byte. Append the revision and optional fields after the reserves.
 const JOINED = 1;
 const HAS_CITY = 2;
@@ -250,7 +251,8 @@ export function zombieSize(m: ZombieStateMessage | ZombieActionMessage): number 
     return ORDER_BYTES + (m.supply === 'build' ? 2 : 0);
   }
   const care = m.care;
-  const careBytes = care ? CARE_HEADER_BYTES + 12 * care.patients.length + 13 * care.holds.length : 0;
+  const careBytes = care ? CARE_HEADER_BYTES + 12 * care.patients.length + 13 * care.holds.length
+    + (care.recalls?.length ? 1 + RECALL_BYTES * care.recalls.length : 0) : 0;
   return BODY_BYTES + (m.crossing ? crossingSize(m.crossing) : 0) + (m.drop ? DROP_BYTES : 0) + (m.fort ? fortSize(m.fort) : 0) + careBytes + (m.squad.channel ? CHANNEL_BYTES : 0)
     + (m.city ? CITY_BYTES : 0) + (m.blackoutWarningTick !== undefined ? 4 : 0) + (m.trail ? TRAIL_BYTES : 0)
     + (m.powers ? powerBytes(m.powers.pickups.length, m.powers.effects.length, !!m.powers.last) : 0)
@@ -386,6 +388,14 @@ export function writeZombie(m: ZombieStateMessage | ZombieActionMessage, view: D
     view.setUint32(o, c.protectedUntil); o += 4;
     view.setUint8(o++, c.patients.length);
     view.setUint8(o++, c.holds.length);
+    if (c.recalls?.length) {
+      view.setUint8(o++, c.recalls.length);
+      for (const site of c.recalls) {
+        view.setUint8(o++, site.id);
+        view.setFloat32(o, site.x); view.setFloat32(o + 4, site.y); view.setFloat32(o + 8, site.z);
+        view.setUint32(o + 12, site.player); o += 16;
+      }
+    }
     for (const p of c.patients) {
       view.setUint32(o, p.id); view.setUint32(o + 4, p.bleedAt); view.setUint32(o + 8, p.pingUntil);
       o += 12;
@@ -428,9 +438,10 @@ function checkMerchant({ site, visit, sold }: MerchantState, runId: number, phas
 }
 
 function checkCareOrder(m: CareOrder): void {
-  const targeted = helping(m.care) || fortAction(m.care) || m.care === 'open';
+  const targeted = helping(m.care) || fortAction(m.care) || m.care === 'open' || m.care === 'recall';
   if (!CARE_ACTIONS.includes(m.care) || !m.runId || targeted !== !!m.target ||
       (m.target >>> 0) !== m.target || (m.generation >>> 0) !== m.generation ||
+      (m.care === 'recall' && m.target > RECALL_SITES) ||
       (m.care === 'open' && !dropSite(m.target)) ||
       (!m.generation && m.care !== 'release') || (m.renew && (m.care === 'release' || m.care === 'ping'))) {
     throw new ZombieCodecError('bad care request');
@@ -445,10 +456,26 @@ function checkCare(c: CareState, drop?: DropState): void {
     if (!p.id || !p.bleedAt || ids.has(p.id)) throw new ZombieCodecError('bad patient');
     ids.add(p.id);
   }
+  const claimed = new Set<number>();
+  if (c.recalls) {
+    const sites = new Set<number>();
+    for (const site of c.recalls) {
+      if (!Number.isInteger(site.id) || site.id < 1 || site.id > RECALL_SITES || sites.has(site.id) ||
+          ![site.x, site.y, site.z].every(n => Number.isFinite(Math.fround(n))) ||
+          site.player !== (site.player >>> 0) || ids.has(site.player)) throw new ZombieCodecError('bad recall point');
+      sites.add(site.id);
+    }
+  }
   for (const h of c.holds) {
+    if (h.action === 'recall') {
+      const player = c.recalls?.find(site => site.id === h.target)?.player;
+      if (!player || claimed.has(player) || player === h.player) throw new ZombieCodecError('bad recall hold');
+      claimed.add(player);
+    }
     if (!h.player || ids.has(h.player) || !CARE_ACTIONS.includes(h.action) ||
         (h.action === 'drag') === !!h.endsAt ||
-        (h.action === 'open' ? !drop?.landed || drop.opened || drop.site !== h.target :
+        (h.action === 'recall' ? !h.target || (h.target >>> 0) !== h.target :
+          h.action === 'open' ? !drop?.landed || drop.opened || drop.site !== h.target :
           helping(h.action) ? helped.has(h.target) || !c.patients.some(p => p.id === h.target) : fortAction(h.action) !== !!h.target)) {
       throw new ZombieCodecError('bad care hold');
     }
@@ -638,8 +665,19 @@ export function readZombie(view: DataView, start: number, need: (bytes: number) 
     const protectedUntil = view.getUint32(o); o += 4;
     const down = view.getUint8(o++);
     const active = view.getUint8(o++);
-    if (o + down * 12 + active * 13 !== view.byteLength) throw new ZombieCodecError('bad care state length');
+    // Care is the final section. Keep its original size outside revive waves.
+    const extra = view.byteLength - o - down * 12 - active * 13;
+    if (extra < 0) throw new ZombieCodecError('bad care state length');
     const c: CareState = { protectedUntil, patients: [], holds: [] };
+    if (extra) {
+      const count = view.getUint8(o++);
+      if (!count || count > RECALL_SITES || extra !== 1 + count * RECALL_BYTES) throw new ZombieCodecError('bad recall count');
+      c.recalls = [];
+      for (let i = 0; i < count; i++, o += RECALL_BYTES) {
+        c.recalls.push({ id: view.getUint8(o), x: view.getFloat32(o + 1), y: view.getFloat32(o + 5),
+          z: view.getFloat32(o + 9), player: view.getUint32(o + 13) });
+      }
+    }
     for (let i = 0; i < down; i++, o += 12) {
       c.patients.push({ id: view.getUint32(o), bleedAt: view.getUint32(o + 4), pingUntil: view.getUint32(o + 8) });
     }

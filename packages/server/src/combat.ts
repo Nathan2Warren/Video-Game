@@ -2943,7 +2943,7 @@ export class Combat {
       amount = this.zombies.squad.damage(amount, tick);
       if (amount <= 0) return false;
       this.zombies.interruptUpgrade(id);
-      this.zombies.care.hurt(id);
+      this.zombies.care.hurt(id, cause === DeathCause.Zombie);
     }
     p.health = Math.max(0, (p.health ?? MAX_HEALTH) - amount);
     arms.lastHit = tick;
@@ -3527,6 +3527,21 @@ export class Combat {
     }
   }
 
+  /** Both a normal respawn and a squad recall use the loadout retained by finishDeath. */
+  respawnAt(id: number, at: { x: number; z: number; y?: number; yaw?: number }, lastHit = -Infinity): boolean {
+    const p = this.sim.players.get(id);
+    const arms = this.arms.get(id);
+    if (!p || !arms || !isDead(p) || this.zombies?.care.pending(id)) return false;
+    this.dropCorpse(id, p, false);
+    this.sim.setPlayer(id, { x: at.x, y: at.y ?? 0, z: at.z, vx: 0, vz: 0, yaw: at.yaw ?? p.yaw, vehicle: 0, health: MAX_HEALTH, down: false });
+    arms.ammo = WEAPONS.map((w) => w.magazine);
+    arms.reserve = this.startReserve(arms.owned).reserve;
+    arms.lastHit = lastHit;
+    arms.sights = arms.driveBy = arms.fireHeld = false;
+    unset(arms, 'reloadSlot');
+    return true;
+  }
+
   /** Once per tick, after movement: reloads, regeneration, respawns, vehicles, and the rewind history. */
   step(tick: number): void {
     this.stepStomps(tick);
@@ -3570,12 +3585,7 @@ export class Combat {
           }
           const at = this.respawn(id, tick - arms.diedAt - RESPAWN_TICKS);
           if (!at) continue; // The destination's immediate colliders are still loading.
-          this.dropCorpse(id, p, false);
-          this.sim.setPlayer(id, { x: at.x, y: at.y ?? 0, z: at.z, vx: 0, vz: 0, yaw: at.yaw, vehicle: 0, health: MAX_HEALTH, down: false });
-          arms.ammo = WEAPONS.map((w) => w.magazine);
-          // A bought gun comes back loaded with nothing spare: dying costs the ammo, not the gun.
-          arms.reserve = this.startReserve(arms.owned).reserve;
-          arms.lastHit = -Infinity;
+          this.respawnAt(id, at);
         }
         continue;
       }

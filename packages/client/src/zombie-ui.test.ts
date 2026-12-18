@@ -1,4 +1,4 @@
-import { careChoices } from './rescue-ui';
+import { careChoices, recallGuide } from './rescue-ui';
 import { LastThree } from './last-three';
 import { CITY_EVENTS, CITY_EVENT_RADIUS, CITY_EVENT_SITES, CITY_SPARE_SCRAP, DROP_SITES } from '@game/shared';
 import { ZombieCity } from './zombie-city';
@@ -255,10 +255,47 @@ describe('Zombie Survival overlay', () => {
     }
   });
 
-  it('tells a player who went down that they sit out until the next game', () => {
+  it('tells a fallen player when the next revive points appear', () => {
     const hud = zombieHud(state({ phase: 'wave', wave: 4, left: 5 }), 0)!;
     expect(hud.title).toBe('Wave 4: 5 left');
-    expect(hud.lines[0]).toMatch(/back in the next game/);
+    expect(hud.lines[0]).toContain('Wave 6');
+  });
+
+  it('offers a free point only on foot during the live wave and uses the site ID rather than the fallen player ID', () => {
+    const site = { id: 2, x: 30, y: 0, z: -216, player: 41 };
+    const me = { x: 31, y: 0, z: -216, yaw: 0, vx: 0, vz: 0, vehicle: 0 };
+    const s = state({ joined: true, phase: 'wave', wave: 3, care: { patients: [], holds: [], recalls: [site],
+      protectedUntil: 0 } });
+    expect(careChoices(s, 1, me, [])).toEqual([{ action: 'recall', generation: 3, target: 2 }]);
+    expect(careChoices(s, 1, me, [], [], () => true)[0]?.action).toBe('blocked');
+    expect(careChoices(s, 1, { ...me, y: 4 }, [])).toEqual([]);
+    expect(careChoices(s, 1, { ...me, vehicle: 7 }, [])).toEqual([]);
+    expect(careChoices({ ...s, phase: 'breather' }, 1, me, [])).toEqual([]);
+    expect(careChoices({ ...s, joined: false }, 1, me, [])).toEqual([]);
+    site.player = 0;
+    expect(careChoices(s, 1, me, [])).toEqual([]);
+    expect(recallGuide(s, 1, me, 0)).toBe('');
+  });
+
+  it('guides the squad to the nearest free heart and keeps the active pair informed after wave clear', () => {
+    const near = { id: 2, x: 30, y: 0, z: -216, player: 41 };
+    const far = { ...near, id: 1, z: -246, player: 42 };
+    const me = { x: 30, y: 0, z: -215, yaw: 0, vx: 0, vz: 0, vehicle: 0 };
+    const s = state({ joined: true, phase: 'wave', wave: 3, care: { patients: [], holds: [], recalls: [far, near],
+      protectedUntil: 0 } });
+    expect(recallGuide(s, 1, { ...me, z: -200 }, 0)).toContain('16 m');
+    expect(recallGuide(s, 1, me, 0)).toContain('Stand still');
+    expect(recallGuide(s, 1, { ...me, vehicle: 12 }, 0)).toContain('Exit vehicle');
+    const fallen = () => zombieHud({ ...s, joined: false }, 2 * TICK_HZ, false, 41)!.lines[0];
+    expect(fallen()).toContain('10s');
+    s.care!.holds.push({ action: 'recall', target: 2, endsAt: 10 * TICK_HZ, player: 4 });
+    expect(careChoices(s, 1, me, [])).toEqual([]);
+    expect(recallGuide(s, 1, me, 0)).toContain('31 m');
+    s.phase = 'breather';
+    s.care!.recalls = [near];
+    expect(recallGuide(s, 1, me, 0)).toBe('');
+    expect(recallGuide(s, 4, me, 0)).toContain('Keep holding');
+    expect(fallen()).toContain('Being revived · 8s');
   });
 
   it('explains how to free a primary slot on desktop and touch, while keeping refills available', () => {

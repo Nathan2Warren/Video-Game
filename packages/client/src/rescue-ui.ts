@@ -5,9 +5,9 @@ import { Vector3, type Camera } from 'three/webgpu';
 import {
   carAction, crossingBarricade, fortAction, fortTicks, helping, paneLevel, seatWindow, SHATTERED, streetCar,
   gearAction, ZombieNotice, type GearAction, type GearKind, type VehicleSnapshot, type Barricade, type FortAction,
-  BARRICADE_COST, Buttons, CARE_REACH, isDead, type SquadOrder, DROP_OPEN, DROP_SCRAP, dropSite, REVIVE_TICKS, TICK_HZ,
+  BARRICADE_COST, Buttons, CARE_REACH, isDead, type SquadOrder, DROP_OPEN, DROP_SCRAP, dropSite, RECALL_TICKS, REVIVE_TICKS, TICK_HZ,
   atSupplyFloor, shopAt, supplyAt, type CareAction, type CareOrder, type InputCommand,
-  type PlayerSnapshot, type SimPlayer, type ZombieStateMessage,
+  type PlayerSnapshot, type RecallSite, type SimPlayer, type ZombieStateMessage,
 } from '@game/shared';
 import { holdHint, keyTag, pressHint } from './input-hints';
 import type { Ragdolls } from './ragdoll/ragdolls';
@@ -27,6 +27,7 @@ const css = `
 .care-hud,.care-buttons,.care-tag{position:fixed;left:50%;z-index:26;transform:translateX(-50%);font:700 13px/1.3 system-ui;color:#fff8eb;text-shadow:0 1px 3px #000;pointer-events:none;font-variant-numeric:tabular-nums}
 .care-hud{top:calc(env(safe-area-inset-top) + 94px);padding:5px 11px;border-left:3px solid #f7bd78;background:#171916e8;border-radius:3px 8px 8px 3px;max-width:68vw;width:max-content;text-align:center;white-space:pre-line}
 .care-hud:empty,.care-buttons[hidden],.care-tag[hidden]{display:none}
+.care-hud.recall{background:linear-gradient(105deg,#41215df5,#1a1533f5);border-color:#dcacff;color:#f8edff}
 .care-hud.urgent{background:#491e1df5;border-color:#ff8a76}
 .care-buttons{bottom:calc(env(safe-area-inset-bottom) + 82px);display:flex;align-items:center;gap:6px;width:max-content;max-width:70vw}
 body:has(.care-buttons:not([hidden])) .harbor-radio{top:auto!important;bottom:calc(env(safe-area-inset-bottom) + 138px)}
@@ -35,11 +36,40 @@ body:has(.care-hud:empty + .care-buttons:not([hidden])) .harbor-radio{bottom:aut
 .care-buttons button+button{background:#1c262cfa;border-color:#9aafb9}
 .care-buttons.detonate button:first-child{background:#4c1b19;border-color:#ff957e;color:#ffebe2}
 .care-buttons progress{display:block;width:100%;height:6px;accent-color:#75f5cd;margin:4px 0 0}
+.care-buttons.recall button:first-child{border-color:#deb1ff;background:linear-gradient(125deg,#502478fa,#231b44fa);box-shadow:inset 0 0 10px #ad69ff30,0 0 12px #7a42dd70;color:#fff6ff}
+.care-buttons.recall button:first-child:before{content:'♥';color:#edbcff;text-shadow:0 0 6px #bb5aff;padding-right:7px}
+.care-buttons.recall progress{appearance:none;accent-color:#ecb4ff;border:0;border-radius:5px;background:#130e29;overflow:hidden}
+.care-buttons.recall progress::-webkit-progress-bar{background:#130e29}
+.care-buttons.recall progress::-webkit-progress-value{background:linear-gradient(90deg,#b373ff,#ffd5fc)}
+.care-buttons.recall progress::-moz-progress-bar{background:#ecb4ff}
 .care-buttons progress[hidden]{display:none}
 .care-tag{top:0;left:0;transform:translate(-50%,-100%);border:1px solid #ffac86;background:#38201df0;padding:3px 8px;border-radius:7px;white-space:nowrap}
 .care-tag:after{content:'';position:absolute;top:calc(100% + var(--h) * .85);left:50%;transform:translateX(-50%);height:var(--h);width:calc(var(--h) * 2.3);border:2px solid #ffb687;border-radius:55%;box-shadow:0 1px 4px #290d07,inset 0 0 5px #35120b}
 @media(max-height:480px){.care-hud,.care-buttons,.care-tag{font-size:11px}.care-hud{top:82px}.care-buttons{bottom:54px}.care-buttons button{padding:5px 9px}}
 `;
+
+/** Spare the HUD when the team is intact. Give priority to the closest unclaimed site. */
+export function recallGuide(state: ZombieStateMessage, id: number, p: SimPlayer, yaw: number): string {
+  const care = state.care;
+  if (!state.joined || !care?.recalls?.length) return '';
+  if (care.holds.some(h => h.action === 'recall' && h.player === id)) {
+    return state.phase === 'wave' ? '♥ Keep holding through zombie hits' : '♥ Wave cleared · Keep holding to finish';
+  }
+  if (state.phase !== 'wave') return '';
+  let nearest: RecallSite | undefined;
+  let distance = Infinity;
+  for (const site of care.recalls) {
+    if (!site.player || care.holds.some(h => h.action === 'recall' && h.target === site.id)) continue;
+    const d = Math.hypot(site.x - p.x, site.y - p.y, site.z - p.z);
+    if (d < distance) {
+      nearest = site;
+      distance = d;
+    }
+  }
+  if (!nearest) return '';
+  if (distance <= CARE_REACH) return p.vehicle ? '♥ Exit vehicle to revive' : '♥ Stand still · Zombie hits won’t interrupt';
+  return bearingArrow(nearest.x - p.x, nearest.z - p.z, yaw) + ' ♥ Revive point · ' + Math.round(distance) + ' m · This wave only';
+}
 
 export function careChoices(state: ZombieStateMessage, id: number, p: SimPlayer, peers: readonly Peer[], panels: readonly Barricade[] = [], obstructed?: Obstructed): Choice[] {
   const c = state.care ?? healthy;
@@ -63,6 +93,15 @@ export function careChoices(state: ZombieStateMessage, id: number, p: SimPlayer,
     choices.push({ action: 'revive', target: a.id, generation: a.bleedAt });
   }
   for (const q of choices.slice()) choices.push({ ...q, action: 'drag' });
+  // New channels close at wave end. An accepted hold stays selected in sample() until release.
+  if (state.phase === 'wave' && c.recalls && !p.airborne) for (const site of c.recalls) {
+    if (!site.player || !near(site) || c.holds.some(h => h.action === 'recall' && h.target === site.id)) continue;
+    if (crossingBarricade(panels, p, site.x, site.y, site.z, Infinity) || obstructed?.(p, site)) {
+      warning ??= { action: 'blocked', target: 0, generation: state.wave, reason: 'Revive point · Path blocked' };
+      continue;
+    }
+    choices.push({ action: 'recall', target: site.id, generation: state.wave });
+  }
   if (!choices.length && warning) choices.push(warning);
   const d = state.drop;
   if (d?.landed && !d.opened && near(dropSite(d.site)!)) {
@@ -314,6 +353,7 @@ export class RescueUi {
     if (!s || !q) return !this.released;
     this.cycle.hidden = (!this.armed && choices.length < 2) || (held && !this.autoPlacing);
     this.action.hidden = q.action === 'site';
+    this.buttons.classList.toggle('recall', q.action === 'recall');
     this.buttons.classList.toggle('detonate', q.action === 'detonate');
     const following = choices[(this.index + 1) % choices.length]!;
     const next = (this.armed ? 'Cancel' : gearAction(following.action) ? gearPrompt(following.action, following.target, s).verb :
@@ -367,11 +407,13 @@ export class RescueUi {
     }
     const gear = gearAction(q.action) ? gearPrompt(q.action, q.target, s) : null;
     const build = !gear && fortAction(q.action) ? buildPrompt({ ...q, action: q.action }, s, this.panels) : null;
-    const verb = gear ? gear.verb : build && !gearAction(build.verb) ? this.labels.build[build.verb] : q.action === 'ping' ? this.labels.ping : q.action === 'revive' ? this.labels.revive :
+    const recalled = q.action === 'recall' && s.care?.recalls?.find(site => site.id === q.target)?.player;
+    const verb = recalled ? this.labels.revive + ' ' + this.name(recalled) :
+      gear ? gear.verb : build && !gearAction(build.verb) ? this.labels.build[build.verb] : q.action === 'ping' ? this.labels.ping : q.action === 'revive' ? this.labels.revive :
       q.action === 'drag' ? this.labels.drag : this.labels.open;
     const cost = gear ? '\n' + gear.detail : build ? (build.detail ? '\n' + build.detail : '') :
       q.action === 'open' ? ' · Free · +' + DROP_SCRAP + ' scrap (' + s.scrap + ' held)' : '';
-    const duration = q.action === 'open' ? DROP_OPEN : fortAction(q.action) ? fortTicks(q.action) : REVIVE_TICKS;
+    const duration = q.action === 'recall' ? RECALL_TICKS : q.action === 'open' ? DROP_OPEN : fortAction(q.action) ? fortTicks(q.action) : REVIVE_TICKS;
     const hint = this.armed && this.armed.action !== 'detonate' && !this.touch ? 'Left click' :
       instant ? pressHint('use', this.touch, verb) : holdHint('use', this.touch, verb);
     const prompt = hint + (this.touch ? '' : ' · ' + verb) + (helping(q.action) ? ' ' + this.name(q.target) : '') +
@@ -443,10 +485,13 @@ export class RescueUi {
       if (kit) lines.push([kit.guard >= 0 && 'Guards ' + kit.guard + ' HP', kit.buffer >= 0 && 'Plating ' + kit.buffer + ' HP'].filter(Boolean).join(' · '));
     }
     if (c.protectedUntil > tick) lines.push('Bite protection · ' + seconds(c.protectedUntil, tick) + 's');
+    const recall = recallGuide(s, id, p, yaw);
+    if (recall) lines.push(recall);
     if (s.drop && s.joined) {
       const message = deliveryText(s.drop, tick, p.x, p.z, yaw);
       if (message) lines.push(message);
     }
+    this.status.classList.toggle('recall', !!recall && lines.length === 1);
     this.status.classList.toggle('urgent', breach);
     const message = lines.join('\n');
     if (this.status.textContent !== message) this.status.textContent = message;

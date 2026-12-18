@@ -908,6 +908,35 @@ describe('codec', () => {
     expect(() => decode(bad)).toThrow(ProtocolError);
   });
 
+  it('carries bounded revive points, holds and renewals alongside the other rescue data', () => {
+    const site = { id: 1, x: -40.5, y: 0, z: 75.25, player: 70003 };
+    const hold = { action: 'recall' as const, player: 1, target: site.id, endsAt: 900 };
+    const care = { protectedUntil: 0, patients: [{ id: 3, bleedAt: 500, pingUntil: 0 }], holds: [hold],
+      recalls: [site, { ...site, id: 2, x: 4, player: 0 }] };
+    const state = {
+      type: MessageType.ZombieState, revision: 2, phase: 'wave' as const, wave: 3, left: 48, nextAt: 0, kills: 0, joined: true, board: [], scrap: 120,
+      squad: { searched: 0, upgraded: 0, channel: null, runId: 1, purchases: 0, guard: 0, recovery: 0, salvage: 0, injured: false, shelterUsed: false, shelterUntil: 0 },
+      points: 0, myKills: 0, armor: 0, reserve: [], roll: { weapon: -1, at: 0 }, notice: 0, noticeSeq: 0,
+    };
+    const packet = new Uint8Array(encode({ ...state, care }));
+    expect(decode(packet)).toEqual({ ...state, care });
+    const count = packet.length - (1 + 2 * 17 + 12 + 13);
+    for (const size of [0, 3, 255]) {
+      const broken = packet.slice();
+      broken[count] = size;
+      expect(() => decode(broken)).toThrow(ProtocolError);
+    }
+    expect(() => decode(packet.slice(0, count + 3))).toThrow(ProtocolError);
+    for (const recalls of [[site, site], [{ ...site, player: 0 }], [{ ...site, x: NaN }], [{ ...site, id: 3 }]]) {
+      expect(() => encode({ ...state, care: { ...care, recalls } })).toThrow();
+    }
+    for (const renew of [true, false]) {
+      const q = { type: MessageType.ZombieAction, care: 'recall' as const, runId: 1, purchases: 0, target: 2, generation: 3, renew };
+      expect(decode(encode(q))).toEqual(q);
+      expect(() => encode({ ...q, target: 3 })).toThrow();
+    }
+  });
+
   it('requires a patient and bleed deadline for revive orders and renewals', () => {
     const order = { type: MessageType.ZombieAction, care: 'revive' as const, runId: 2, purchases: 0, target: 70001, generation: 1 };
     for (const renew of [false, true]) {
