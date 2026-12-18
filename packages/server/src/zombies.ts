@@ -579,12 +579,16 @@ export class Zombies {
     this.squad.defeat(brute ? 40 : this.special.bonus(z.id));
     if (z.strain === 'boomer' && this.waves.phase === 'wave') {
       this.host.boomerBlast?.(z.x, z.y + 0.9, z.z);
-      this.reinforcements += 5;
+      let nearby = false;
       for (const [id, p] of this.sim.players) {
-        if (p.vehicle || isDead(p)) continue;
+        if (!this.joined.has(id) || isDead(p)) continue;
         const d = Math.hypot(z.x - p.x, z.y - p.y, z.z - p.z);
+        if (d > 4) continue;
+        nearby = true;
+        if (p.vehicle) continue;
         if (d < 4 && this.specialClear(z, p)) this.strike(id, Math.ceil(30 * (1 - d / 4)), tick);
       }
+      if (nearby) this.reinforcements += 5;
     }
     this.special.defeated(z, tick);
     if (z.scheduled) this.waves.resolveScheduled();
@@ -1348,7 +1352,7 @@ export class Zombies {
       p.x = z.x;
       p.y = z.y;
       p.z = z.z;
-      p.radius = z.strain === 'brute' ? 0.54 : 0.38;
+      p.radius = z.strain === 'boomer' ? 0.6 : z.strain === 'brute' ? 0.54 : 0.38;
       p.fixed = this.piles.held.has(z) || !!z.downUntil || (z.strain !== 'ordinary' && this.special.committed(z.id));
     }
     // Follow-up passes handle neighbours displaced by the first. Scratch storage covers the largest supported horde.

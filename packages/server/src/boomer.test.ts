@@ -16,16 +16,17 @@ function fight() {
   game.allies.clear();
   const p = room.state(id)!;
   room.sim.setPlayer(id, { ...p, x: ZOMBIE_ZONE.x, y: 0, z: ZOMBIE_ZONE.z });
-  const [boomer, other] = [...game.zombies.values()];
+  const [boomer] = [...game.zombies.values()];
   Object.assign(boomer!, { x: ZOMBIE_ZONE.x, y: 0, z: ZOMBIE_ZONE.z + 2, strain: 'boomer' });
   const kill = () => game.damage(boomer!.id, 1000, room.tick);
-  return { room, game, w, id, kill, other: other! };
+  return { room, game, w, id, kill, boomer: boomer! };
 }
 
 it('bursts only once, then keeps the last wave open for five extra runners', () => {
-  const { room, game, w, id, kill, other } = fight();
+  const { room, game, w, id, kill, boomer } = fight();
+  const initial = game.zombies.size;
   w.toSpawn = 0;
-  game.damage(other.id, 999, room.tick);
+  for (const z of game.zombies.values()) if (z !== boomer) game.damage(z.id, 999, room.tick);
   expect(kill()).toBe(true);
   expect(kill()).toBe(false);
   expect(room.state(id)!.health).toBe(85);
@@ -39,7 +40,7 @@ it('bursts only once, then keeps the last wave open for five extra runners', () 
     game.damage(z.id, 999, room.tick);
   }
   room.step();
-  expect(w).toMatchObject({ phase: 'breather', resolved: 2, kills: 7 });
+  expect(w).toMatchObject({ phase: 'breather', resolved: initial, kills: initial + 5 });
 });
 
 it('blocks blast damage behind a wall and queues runners when the street fills', () => {
@@ -59,4 +60,14 @@ it('blocks blast damage behind a wall and queues runners when the street fills',
   for (const z of live.slice(0, 4)) game.damage(z.id, 999, room.tick);
   room.step();
   expect([...game.zombies.values()].filter(z => !z.scheduled)).toHaveLength(5);
+});
+
+it.each([[4, 5], [4.01, 0]])('only calls runners at most four metres away (%sm)', (distance, runners) => {
+  const { room, game, w, id, kill, boomer } = fight();
+  boomer.z = room.state(id)!.z + distance;
+  kill();
+  room.step();
+  expect(room.combat.takeBlasts()).toHaveLength(1);
+  expect(game.stateFor(id).left).toBe(w.quota - 1 + runners);
+  expect(room.state(id)!.health).toBe(100);
 });

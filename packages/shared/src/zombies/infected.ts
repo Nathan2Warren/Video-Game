@@ -22,7 +22,7 @@ export const INFECTED_TYPES = {
   guard: { name: 'Guard', tip: 'Front plating absorbs most direct hits.' },
   courier: { name: 'Courier', tip: 'Flees at first and carries 25 extra scrap.' },
   collector: { name: 'Collector', tip: 'Rare carrier with 50 extra scrap under its plating.' },
-  boomer: { name: 'Boomer', tip: 'Explodes on death and calls five runners. Shoot from outside four metres.' },
+  boomer: { name: 'Boomer', tip: 'Explodes on death. Stay more than four metres away or it calls five runners.' },
 } as const;
 
 export type InfectedStrain = keyof typeof INFECTED_TYPES;

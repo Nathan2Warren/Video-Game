@@ -26,7 +26,7 @@ The break between waves lasts ten seconds. Every three to seven rounds the HUD a
 
 - The Reeler pulls without dealing damage. A later bite can still hurt.
 - The Vault crouches for 0.6 seconds, then jumps toward the spot it lined up. Sidestep before it lands to avoid the pin.
-- The Boomer has amber sacs and exposed ribs. Its death blast deals up to 30 damage within four metres, with cover and armour protection. Five additional runners join the queue, even if the Boomer was the last enemy. These extras count toward the remaining enemies and kills. Only scheduled infected advance city objectives.
+- Look for the Boomer’s huge belly and amber sacs. Its death blast deals up to 30 damage within four metres, with cover and armour protection. If any living survivor is within four metres when it dies, five additional runners join the queue once, even through cover. These extras count toward the remaining enemies and kills. Only scheduled infected advance city objectives.
 
 Sidewalk corners are spawn points. Once spawned, infected run straight across open ground. Walls and vehicles force them to look for a route around the obstacle or through an open doorway. They can take a shortcut if a vehicle moves or a wall breaks. A closer bystander can divert them only if they can see that person. Broken panels open paths over the debris. Infected stand on the remaining floors and fall to the next supporting surface if a floor collapses.
 

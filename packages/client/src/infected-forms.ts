@@ -72,18 +72,22 @@ export function buildForms(wounds = true): Section[] {
     }
   }
 
-  // A split rib cage around amber pressure sacs, with a ridge across the back.
+  // The Boomer carries its mass low. Overlapping folds wrap the waist and upper arms.
   {
     const cut = sculpt('boomer');
-    cut('chest', rot, [[0,-45,-4,10,12], [0,-38,-9,24,20], [0,-26,-10,32,26], [0,-12,-6,31,26], [0,3,-2,23,18], [0,12,2,14,10]]);
+    cut('chest', rot, [[0,-69,-13,12,13], [0,-64,-16,31,29], [0,-51,-17,47,42], [0,-34,-16,54,46], [0,-16,-10,51,41], [0,1,-3,46,33], [0,11,0,39,28], [0,15,4,21,15]]);
+    cut('chest', 0x696344, [[0,-47,-18,36,38], [0,-40,-19,52,46], [0,-24,-16,55,46], [0,-11,-11,47,39]]);
+    cut('chest', hide, [[0,-24,15,20,18], [0,-8,18,35,25], [0,10,16,32,23], [0,19,12,14,10]]);
+    cut('head', hide, [[0,-20,3,7], [0,-15,3,17,13], [0,-11,3,15,11], [0,-8,4,9]]);
     for (const s of sides) {
-      for (const [x,y,z,r] of [[14,-24,-24,13],[23,-10,-12,10],[9,-8,-24,9],[15,11,7,13],[25,5,3,8]] as const) {
+      cut(s > 0 ? 'rightArm' : 'leftArm', rot, [[0,-8,0,9],[0,6,0,18],[0,18,0,17],[0,29,0,10]]);
+      cut(s > 0 ? 'rightForearm' : 'leftForearm', hide, [[0,-4,0,8],[0,7,0,13],[0,19,0,10],[0,26,0,5]]);
+      for (const [x,y,z,r] of [[16,-25,-55,14],[39,-19,-39,13],[13,-4,-38,10],[19,13,16,14],[39,4,2,12]] as const) {
         cut('chest', y > 0 ? 0xbb591f : 0xe78127, [[x*s,y-r,z,r*.3], [x*s,y-r*.4,z,r], [x*s,y+r*.3,z,r], [x*s,y+r,z,r*.3]]);
         cut('chest', pus, [[x*s,y,z-r,.5], [(x+2)*s,y+r*.3,z-r,2], [x*s,y+r*.7,z-r*.7,1]]);
       }
-      for (const y of [-30,-17,-4]) cut('chest', bone, [[s*12,y+1,9,2], [s*30,y,-4,2.6], [s*25,y-4,-24,2], [s*11,y-6,-37,.4]]);
+      for (const y of [-36,-22,-8]) cut('chest', bone, [[s*16,y+3,20,2], [s*52,y,-4,3], [s*46,y-4,-39,2.5], [s*18,y-8,-65,.6]]);
     }
-    cut('chest', hide, [[0,-26,8,9], [0,-8,18,20], [0,10,15,17], [0,22,10,6]]);
   }
 
   // Bloom is rupturing through one shoulder. Separate rims and dark cores sink into the tumours.
