@@ -2432,6 +2432,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       const len = Math.hypot(dx, dy, dz);
       return len >= 0.01 && !!sim.physics.raycast(a.x, a.y + 0.85, a.z, dx / len, dy / len, dz / len, len);
     });
+  zombieUi.stack.append(rescue.status);
   const startPlacement = (choice: Parameters<typeof rescue.armGear>[0]) => {
     input.releaseForMenu();
     rescue.armGear(choice);

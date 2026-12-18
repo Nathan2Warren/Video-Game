@@ -254,7 +254,8 @@ export function supplyNews(before: ZombieStateMessage | null, after: ZombieState
 
 const CSS = `
 ${holdCss}
-.zb{position:fixed;top:calc(env(safe-area-inset-top) + 56px);left:50%;transform:translateX(-50%);z-index:20;pointer-events:none;text-align:center;font:600 13px system-ui,sans-serif;color:#f4efe2;text-shadow:0 1px 2px rgba(0,0,0,.7);background:rgba(20,28,16,.65);border:1px solid rgba(140,200,90,.55);border-radius:10px;padding:6px 12px;display:none;max-width:calc(100vw - 24px)}
+.zb-stack{position:fixed;top:calc(env(safe-area-inset-top) + 56px);inset-inline:0;display:flex;flex-direction:column;align-items:center;gap:7px;z-index:26;pointer-events:none}
+.zb{position:relative;text-align:center;font:600 13px system-ui,sans-serif;color:#f4efe2;text-shadow:0 1px 2px rgba(0,0,0,.7);background:rgba(20,28,16,.65);border:1px solid rgba(140,200,90,.55);border-radius:10px;padding:6px 12px;display:none;max-width:calc(100vw - 24px)}
 .zb{width:max-content;box-sizing:border-box}
 .zb .record{color:#ffd27a;margin-top:4px}
 .zb .zb-death{margin:4px 0;color:#ffb099;font-weight:800;font-size:15px}
@@ -276,7 +277,7 @@ ${holdCss}
 @media(max-width:360px){.zb-compact .zb-toggle{gap:6px}.zb-compact b{font-size:12px}.zb-compact .zb-toggle span{font-size:11px;padding-left:6px}}
 @media (pointer:coarse){.zb-toggle:enabled:before{content:'';position:absolute;inset:-11px -8px}}
 @media (max-height:360px) and (min-width:520px){
-  .zb{top:calc(env(safe-area-inset-top) + 50px)}
+  .zb-stack{top:calc(env(safe-area-inset-top) + 50px);gap:4px}
   .zb:not(.zb-compact):has(.sq-bar:not([hidden])){display:grid!important;align-items:center;column-gap:8px;padding:4px 8px}
   .zb b{font-size:13px}.zb span{font-size:10px}
   .zb .sq-bar{margin:0;grid-column:2;grid-row:1/4}
@@ -301,7 +302,7 @@ ${holdCss}
 .zb-event :empty{display:none}
 @media(max-height:429px){.zb-event:not([hidden]){top:calc(env(safe-area-inset-top) + 154px)}}
 @media(max-height:480px),(max-width:760px){.zb-event:not([hidden]){width:192px;padding:4px 6px;gap:1px 4px;font-size:11px}}
-@media(max-width:760px) and (min-height:361px){.zb:not(.zb-compact) + .zb-event:not([hidden]){top:calc(env(safe-area-inset-top) + 224px)}}
+@media(max-width:760px) and (min-height:361px){.zb-stack:has(.zb:not(.zb-compact)) + .zb-event:not([hidden]){top:calc(env(safe-area-inset-top) + 224px)}}
 @media(max-width:540px) and (orientation:portrait){.zb-event:not([hidden]){top:calc(env(safe-area-inset-top) + 224px)}}
 @media(max-height:480px),(max-width:540px){.zb .zb-guide{font-size:10px;padding:2px 4px;gap:4px;margin-top:2px;white-space:normal}.zb .zb-guide strong{font-size:10px}}
 .zs{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 84px);transform:translateX(-50%);z-index:28;display:none;flex-direction:column;align-items:center;gap:6px;max-width:calc(100vw - 24px);pointer-events:none;font:600 13px system-ui,sans-serif;color:#f4efe2;text-shadow:0 1px 2px rgba(0,0,0,.6)}
@@ -313,12 +314,14 @@ ${holdCss}
 .zs .zs-rare small{display:block;font-size:12px;color:#ffda98}
 @media(max-height:480px),(max-width:540px){.zs .zs-rare{font-size:12px;padding:4px 8px}}
 .zs button{pointer-events:auto;font:inherit;color:#122008;background:#b8e986;border:0;border-radius:8px;padding:8px 14px;min-height:44px;touch-action:manipulation;cursor:pointer;text-shadow:none}
-.zt{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 226px);transform:translateX(-50%);z-index:20;pointer-events:none;background:rgba(20,28,16,.78);border-radius:10px;padding:6px 12px;font:600 13px system-ui,sans-serif;color:#f4efe2;display:none}
+.zt{max-width:85vw;text-align:center;order:1;pointer-events:none;background:rgba(20,28,16,.78);border-radius:10px;padding:6px 12px;font:600 13px system-ui,sans-serif;color:#f4efe2;display:none}
 `;
 
 /** One line during play. Expand for squad actions and stats, or pin a supply site to keep its directions. */
 export class ZombieUi {
   private readonly style = document.createElement('style');
+  /** Stack changing wave details, care warnings and notices without measuring each frame. */
+  readonly stack = document.createElement('div');
   private readonly root = document.createElement('div');
   private readonly toggle = document.createElement('button');
   private readonly title = document.createElement('b');
@@ -400,7 +403,9 @@ export class ZombieUi {
     this.eventReward.className = 'zb-event-reward';
     this.eventPower.className = 'zb-event-power';
     this.event.append(this.eventTitle, this.eventTimer, this.eventRoute, this.eventReward, this.eventPower);
-    document.body.append(this.root, this.event, this.shop, this.toast, this.upgrade.prompt);
+    this.stack.className = 'zb-stack';
+    this.stack.append(this.root, this.toast);
+    document.body.append(this.stack, this.event, this.shop, this.upgrade.prompt);
     window.addEventListener('keydown', this.onKey);
   }
 
@@ -601,10 +606,9 @@ export class ZombieUi {
     this.recordRequest?.abort();
     window.removeEventListener('keydown', this.onKey);
     this.upgrade.dispose();
-    this.root.remove();
+    this.stack.remove();
     this.event.remove();
     this.shop.remove();
-    this.toast.remove();
     this.style.remove();
   }
 }
