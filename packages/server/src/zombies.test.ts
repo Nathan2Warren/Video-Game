@@ -969,7 +969,7 @@ describe('Zombie Survival difficulty', () => {
         for (const z of zombies.values()) {
           if (z.health <= 0) continue;
           if (z.body === ZOMBIE_BRUTE_BODY) leaders.push(count);
-          count++;
+          if (z.scheduled) count++;
           room.zombies.damage(z.id, z.maxHealth, room.tick);
         }
       }

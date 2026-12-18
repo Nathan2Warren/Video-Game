@@ -20,6 +20,14 @@ Wave 1 sends two enemies at a time solo and four at a time for four survivors, e
 
 Driving away never clears a wave. Beyond 150 metres from everyone, an unseen infected can leave the street and return from a hidden approach 28–70 metres from a survivor. It keeps its health, injuries, type and place in the crowd. Watch for the direction of **Infected returning**. You have two seconds before it can attack. If the squad goes offshore, follow **Return to street** to resume the fight. The last four focus on survivors and ignore optional distractions.
 
+The break between waves lasts ten seconds. Every three to seven rounds the HUD announces a **Horde** during that break. The next wave fills the available street slots at once, then releases the remaining scheduled infected at the usual pace. The safety checks for spawn locations still apply.
+
+**Esc → Quick access → Infected field guide** opens all 18 profiles during Survival and Last Crossing. The room keeps running. Escape or Close returns to settings.
+
+- The Reeler pulls without dealing damage. A later bite can still hurt.
+- The Vault crouches for 0.6 seconds, then jumps toward the spot it lined up. Sidestep before it lands to avoid the pin.
+- The Boomer has amber sacs and exposed ribs. Its death blast deals up to 30 damage within four metres, with cover and armour protection. Five additional runners join the queue, even if the Boomer was the last enemy. These extras count toward the remaining enemies and kills. Only scheduled infected advance city objectives.
+
 Sidewalk corners are spawn points. Once spawned, infected run straight across open ground. Walls and vehicles force them to look for a route around the obstacle or through an open doorway. They can take a shortcut if a vehicle moves or a wall breaks. A closer bystander can divert them only if they can see that person. Broken panels open paths over the debris. Infected stand on the remaining floors and fall to the next supporting surface if a floor collapses.
 
 When ordinary infected spend two seconds making no progress toward a survivor above them, they look for an exposed edge. Two can brace for a third to climb onto a three-metre floor. More can follow while the pile holds. A larger group can reach up to seven metres. Knock down a supporting infected to bring the pile down. Crawlers and specialists stay out of the pile.

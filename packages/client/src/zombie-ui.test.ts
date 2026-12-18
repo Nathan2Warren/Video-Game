@@ -150,6 +150,14 @@ describe('Zombie Survival overlay', () => {
     expect(over.lines).toContain('1. wave 5, 70 kills');
   });
 
+  it('warns about a horde during the break and identifies it for late arrivals', () => {
+    const squad = { ...state({}).squad, runId: 1 };
+    const rest = state({ phase: 'breather', joined: true, wave: 3, nextAt: TICK_HZ * 10, squad });
+    expect(zombieHud(rest, 0)?.title).toBe('Horde incoming');
+    expect(zombieHud(rest, 0, true)?.title).toContain('Horde');
+    expect(zombieHud({ ...rest, phase: 'wave', wave: 4, left: 300 }, 0)?.title).toContain('Horde');
+  });
+
   it('gives the squad a warning before each Brute and labels the wave for late arrivals', () => {
     for (const wave of [5, 10, 15]) {
       const rest = zombieHud(state({ phase: 'breather', wave: wave - 1, joined: true, nextAt: 10 * TICK_HZ }), 3 * TICK_HZ)!;

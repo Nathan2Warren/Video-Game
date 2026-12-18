@@ -55,10 +55,14 @@ describe('Survival wave placement', () => {
       }
       expect(waves.toSpawn).toBe(0);
       // The final batch can contain fewer than three. All survivors must see exactly the same count.
-      const last = live();
+      // Defeat any remaining Boomers before measuring the final group, including their runners.
+      const last = live().sort((a, b) => Number(b.strain === 'boomer') - Number(a.strain === 'boomer'));
       for (const z of last.slice(0, -3)) game.damage(z.id, z.health, tick);
+      game.step(tick++);
+      const final = live();
+      for (const z of final.slice(0, -3)) game.damage(z.id, z.health, tick);
       game.step(tick);
-      expect(game.stateFor(1).left).toBe(Math.min(last.length, 3));
+      expect(game.stateFor(1).left).toBe(Math.min(final.length, 3));
       expect(game.stateFor(2).left).toBe(game.stateFor(1).left);
       for (const z of live()) game.damage(z.id, z.health, tick);
       game.step(tick + 1);
@@ -251,7 +255,7 @@ describe('Survival wave placement', () => {
     expect(game.damage(first!.id, 999, tick)).toBe(true);
     expect(game.damage(first!.id, 999, tick)).toBe(false);
     game.step(tick);
-    expect(waves).toMatchObject({ resolved: 53, kills: 53, city: { stage: 'outbreak' } });
+    expect(waves).toMatchObject({ resolved: 53, kills: 58, city: { stage: 'outbreak' } });
     second!.z += 500;
     // Open a real, dry return lane down the avenue behind both observers.
     nodes[0]!.x = ZOMBIE_ZONE.x;
@@ -259,7 +263,7 @@ describe('Survival wave placement', () => {
     const scrap = game.squad.scrap;
     game.step(tick + 1);
     expect(game.zombies.has(second!.id)).toBe(false);
-    expect(waves).toMatchObject({ resolved: 53, kills: 53, city: { stage: 'outbreak' } });
+    expect(waves).toMatchObject({ resolved: 53, kills: 58, city: { stage: 'outbreak' } });
     expect(game.stateFor(1).left).toBe(55);
     expect(game.squad.scrap).toBe(scrap);
     sim.setPlayer(2, { ...sim.players.get(1)! });
@@ -274,7 +278,7 @@ describe('Survival wave placement', () => {
     expect(game.damage(second!.id, 999, tick + 3)).toBe(true);
     expect(game.damage(second!.id, 999, tick + 3)).toBe(false);
     game.step(tick + 3);
-    expect(waves).toMatchObject({ resolved: 54, kills: 54, city: { stage: 'evacuation', stageTick: tick + 3 } });
+    expect(waves).toMatchObject({ resolved: 54, kills: 59, city: { stage: 'evacuation', stageTick: tick + 3 } });
     const current = waves.city;
     sim.setPlayer(3, { ...sim.players.get(1)! });
     game.join(3);
