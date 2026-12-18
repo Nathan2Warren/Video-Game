@@ -8,6 +8,7 @@ const TROUSERS = [0x292c36, 0x302f29, 0x232630, 0x403b35];
 const SKIN = [0x8c8370, 0x6e6553, 0x68584b, 0x928573];
 const UP = new THREE.Vector3(0, 1, 0);
 const PARTS = 21; // Seven head and torso volumes plus seven per side.
+const BRUTE_EXTRA = 6; // Paired pecs, deltoids and lats in the same crowd draw.
 
 function anchor(): THREE.Object3D {
   const node = new THREE.Object3D();
@@ -41,7 +42,7 @@ export class DistantInfected {
   readonly mesh = new THREE.InstancedMesh(
     new THREE.SphereGeometry(1, 7, 5),
     new THREE.MeshLambertNodeMaterial({ emissive: 0x080808 }),
-    HORDE_CAP * PARTS,
+    HORDE_CAP * (PARTS + BRUTE_EXTRA),
   );
   private readonly poses: Pose[] = [];
   private readonly active = new Map<number, Pose>();
@@ -142,17 +143,17 @@ export class DistantInfected {
     this.body.compose(this.position.set(p.x, p.y + lift, p.z), this.turn, this.scale.set(width, size, depth));
     // Rotate a prone body around its centre so it remains over the network position.
     if (low) this.body.multiply(this.local.makeTranslation(0, -0.86, 0));
-    const shirt = SHIRTS[p.look % SHIRTS.length]!;
-    const pants = TROUSERS[p.id % TROUSERS.length]!;
-    const skin = SKIN[p.look % SKIN.length]!;
+    const skin = brute ? 0x857b6c : SKIN[p.look % SKIN.length]!;
+    const shirt = brute ? skin : SHIRTS[p.look % SHIRTS.length]!;
+    const pants = brute ? 0x272527 : TROUSERS[p.id % TROUSERS.length]!;
     const chin = low ? 0.12 : -lean - 0.09;
     const chest = low ? 0 : -lean;
     this.part(pants, 0, 0.9, 0, 0.181, 0.17, 0.14);
     this.part(shirt, 0, 0.94, 0, 0.178, 0, 0.132, undefined, 0, 1.29, chest);
-    this.part(shirt, 0, 1.35, chest, 0.245, 0.204, 0.154, fit.chest);
+    this.part(shirt, 0, 1.35, chest, brute ? 0.31 : 0.245, 0.204, brute ? 0.19 : 0.154, fit.chest);
     this.part(skin, 0, 1.48, chest, 0.085, 0, 0.083, undefined, sway, 1.6, chin);
     this.part(skin, sway, 1.61, chin, 0.108, 0.151, 0.116, fit.head);
-    this.part(0x251f1e, sway, 1.69, chin + 0.027, 0.114, 0.089, 0.117);
+    this.part(brute ? skin : 0x251f1e, sway, 1.69, chin + 0.027, 0.114, 0.089, 0.117);
     this.part(0x472a26, sway, 1.55, chin - 0.092, 0.047, 0.036, 0.022);
     for (let side = -1; side <= 1; side += 2) {
       const x = side * 0.096;
@@ -162,17 +163,22 @@ export class DistantInfected {
       this.part(pants, x, 0.9, 0, 0.099, 0, 0.105, undefined, x, 0.49, knee);
       this.part(pants, x, 0.49, knee, 0.076, 0, 0.083, undefined, 1.2 * x, foot, step);
       this.part(0x201e22, 1.2 * x, foot, step - 0.055, 0.079, 0.075, 0.157);
-      const shoulder = side * (brute ? 0.30 : 0.214);
+      if (brute) {
+        this.part(skin, side * .115, 1.35, chest - .114, .148, .122, .11);
+        this.part(skin, side * 0.27, 1.42, chest, .14, .145, .16);
+        this.part(0x837765, side * .21, 1.37, chest + .05, .094, 0, .118, undefined, side * .11, 1.08, chest * .5);
+      }
+      const shoulder = side * (brute ? 0.28 : 0.214);
       const elbow = side * ((brute ? 0.41 : 0.289) + sway);
       const reach = windup || low ? 1 : 0.48 + 0.21 * side + 0.12 * Math.sin(phase + side);
-      const y = 1.07 + reach * 0.23;
+      const y = brute && windup && !low ? 1.74 : 1.07 + reach * 0.23;
       const z = chest - reach * 0.26 - step * 0.43;
       const wrist = elbow * 0.79;
       const wy = low ? y - 0.2 : y - 0.25 + reach * 0.34;
       const wz = low ? 0.24 : z - 0.26;
-      this.part(shirt, shoulder, 1.4, chest, 0.083, 0, 0.086, side < 0 ? fit.leftArm : fit.rightArm, elbow, y, z);
-      this.part(skin, elbow, y, z, 0.062, 0, 0.059, side < 0 ? fit.leftForearm : fit.rightForearm, wrist, wy, wz);
-      this.part(skin, wrist, wy - 0.055, wz - 0.04, 0.043, 0.084, 0.059);
+      this.part(shirt, shoulder, 1.4, chest, brute ? .128 : .083, 0, brute ? .14 : .086, side < 0 ? fit.leftArm : fit.rightArm, elbow, y, z);
+      this.part(skin, elbow, y, z, brute ? .104 : .062, 0, brute ? .102 : .059, side < 0 ? fit.leftForearm : fit.rightForearm, wrist, wy, wz);
+      this.part(skin, wrist, wy - 0.055, wz - 0.04, brute ? .07 : .043, .084, brute ? .075 : .059);
       this.part(0xe1d0a3, sway + side * 0.043, 1.63, chin - 0.107, 0.016, 0.011, 0.012);
     }
   }

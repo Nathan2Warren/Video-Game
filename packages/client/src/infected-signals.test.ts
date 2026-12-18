@@ -123,7 +123,8 @@ describe('infected silhouettes', () => {
       for (let i = 0; i < HORDE_CAP; i++) outfits.dress(strain, fit);
       outfits.end();
       const shown = visible(scene);
-      expect(shown.length === 0).toBe(strain === 'ordinary');
+      // The Brute has its own skinned body and needs no mutation layer.
+      expect(shown.length === 0).toBe(strain === 'ordinary' || strain === 'brute');
       expect(shown.length).toBeLessThanOrEqual(2);
       for (const batch of shown) expect(batch.count).toBeLessThanOrEqual(batch.instanceMatrix.count);
     }
