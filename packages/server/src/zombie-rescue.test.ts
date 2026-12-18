@@ -14,9 +14,9 @@ describe('Survival rescues', () => {
     room.step();
     room.zombies.waves.nextAt = room.tick;
     room.step();
-    room.zombies.waves.nextAt = 3000;
+    room.zombies.waves.nextAt = room.tick + BLEED_TICKS + TICK_HZ;
     room.zombies.allies.clear();
-    for (const z of room.zombies.zombies.values()) z.downUntil = 3000;
+    for (const z of room.zombies.zombies.values()) z.downUntil = room.zombies.waves.nextAt;
     for (const [id, z] of [[helper, -216], [patient, -214.8]] as const) {
       room.sim.setPlayer(id, { ...room.state(id)!, x: 30, z, y: 0, vx: 0, vz: 0 });
     }

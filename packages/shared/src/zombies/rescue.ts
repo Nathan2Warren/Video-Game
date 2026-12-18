@@ -3,7 +3,7 @@ import { TICK_HZ } from '../constants';
 import { Buttons } from '../movement';
 import type { InputCommand } from '../input';
 
-export const BLEED_TICKS = 30 * TICK_HZ;
+export const BLEED_TICKS = 2 * 60 * TICK_HZ;
 export const REVIVE_TICKS = 4 * TICK_HZ;
 export const RECALL_INTERVAL = 3;
 export const RECALL_TICKS = 10 * TICK_HZ;

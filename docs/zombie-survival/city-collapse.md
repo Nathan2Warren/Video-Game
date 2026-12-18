@@ -86,7 +86,7 @@ Keep a hard ceiling of **50 living infected** including conversions. All live bo
 
 ### D4. Rescue and drag
 
-Give a teammate **30 seconds** to rescue someone before they turn. A temporary knockdown, pin or stumble still uses its existing rules.
+Give teammates **two minutes** to complete a revive before bleed-out. A temporary knockdown, pin or stumble still uses its existing rules.
 
 1. A lethal hit during a wave or breather puts a survivor on recoverable ground into **downed** if another standing teammate remains. Resolve simultaneous lethal hits together. Eject occupants to the nearest clear supported spot within 3 m if possible. Death over deep water, in flight or with no valid spot is final. If nobody is standing, end the run immediately, including solo. No waiting for the timer.
 2. Downed survivors keep their equipment, can look around and ping, and show a countdown and outline to teammates. Stop movement, purchases, attacks, regeneration, further damage, infection growth and automatic pickup. Release seats, holds and specialist grabs. Downed players cannot draw aggro, earn clear rewards or count toward the next wave size. The first down or final death removes the flawless clear bonus for that wave. A downed body that loses support gets the same placement check, then final death if it fails.

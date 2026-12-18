@@ -175,6 +175,25 @@ describe('Harbor Key survivor care', () => {
     expect(care()).toBeUndefined();
   });
 
+  it('gives both players two minutes and accepts a revive one tick before expiry', () => {
+    const deadline = room.tick + 120 * TICK_HZ;
+    hit(patient);
+    run();
+    for (const id of [helper, patient]) {
+      expect(care(id)?.patients).toMatchObject([{ id: patient, bleedAt: deadline }]);
+    }
+    // The first step starts the hold. Leave one more tick before bleed-out.
+    room.tick = deadline - REVIVE_TICKS - 2;
+    const q = order('revive');
+    run();
+    expect(care()?.holds[0]?.endsAt).toBe(deadline - 1);
+    hold(q, REVIVE_TICKS);
+    expect(room.tick).toBe(deadline - 1);
+    expect(game().isPlaying(patient)).toBe(true);
+    run();
+    expect(room.tallyOf(patient).deaths).toBe(0);
+  });
+
   it('resolves a tie at the bleed deadline once, locking out ordinary respawn for a non-bite fatality', () => {
     const start = room.tick;
     hit(patient);
@@ -203,7 +222,7 @@ describe('Harbor Key survivor care', () => {
     game().waves.toSpawn = 0;
     for (const z of game().zombies.values()) game().damage(z.id, z.health, room.tick);
     run(); expect(state().phase).toBe('breather');
-    game().waves.nextAt = room.tick + 2000;
+    game().waves.nextAt = room.tick + BLEED_TICKS + ZOMBIE_PLAYER_RISE_TICKS;
     room.tick = care()!.patients[0]!.bleedAt - 1;
     run(); expect(game().awaitingNextRun(patient)).toBe(true);
     run(ZOMBIE_PLAYER_RISE_TICKS);
