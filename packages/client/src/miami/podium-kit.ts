@@ -1,6 +1,7 @@
 import type { MiamiBlockout } from '@game/shared';
 import { seasonsPalm, seasonsTerrace } from './four-seasons-garden';
 import { vizcayneDeck, vizcayneFront } from './vizcayne-podium';
+import { PRISM_ID, prismParking } from './prism-tower';
 import { musesFrame } from './muses-frame';
 import { MASSING_FOOT, prismCap, prismRings } from '@game/shared/miami-blockout-code';
 import { CITY_CENTRE, baysOf, edgeFrames, lobbyGlass, offsetRing, podiumBayM, podiumHash, pointInRing, RETAIL_CANOPY, ringArea2, shaftStarts, type EdgeFrame, type FaceRole, type ScreenLook, type TowerCanopy, type TowerEntry, type TowerTier, type UpperLook } from '@game/shared/miami-towers';
@@ -331,6 +332,7 @@ export class PodiumBuilder {
         const upper: UpperLook = role === 'B' ? 'solid' : ({ s: 'screen', g: 'glazed', p: 'solid' } as const)[t.uppers?.[i] as 's' | 'g' | 'p'] ?? t.upper;
         if (t.y0 > 0) {
           coreOf(face, i, t.y0, null);
+          if (seedId === PRISM_ID && role !== 'B') return prismParking(this.slots.wall, face.f, base, t.y0, t.y1, p.groundM);
           // The second level of shops continues over the open street.
           const band = role !== 'B' && ribbon > t.y0 + 2 ? ribbon : t.y0;
           if (band > t.y0) {
@@ -359,6 +361,7 @@ export class PodiumBuilder {
           gate = built.gate;
         }
         coreOf(face, i, MASSING_FOOT, gate);
+        if (seedId === PRISM_ID && role !== 'B') return prismParking(this.slots.wall, face.f, base, top, t.y1, p.groundM);
         if (entry.id === 'dt-r5984014' && role === 'P') return this.baysideDeck(face, split, t.y1, col, true);
         if (entry.id === 'dt-w1105389913' && upper === 'glazed') {
           return vizcayneFront(this.slots, face.f, base, top, t.y1, style.bayM, door,
