@@ -3114,8 +3114,8 @@
    "district": "downtown",
    "realName": "Miami Tower (former Bank of America Tower)",
    "realAddress": "100 SE 2nd Street",
-   "gameName": null,
-   "gameNamePending": "MI8",
+   "gameName": "Prism Tower",
+   "gameNamePending": null,
    "nameRule": "brand",
    "status2026": "completed",
    "statusEvidenceDate": "2026-12-10",
@@ -3227,6 +3227,11 @@
    ],
    "siteSource": "osm-footprint",
    "buildingId": "dt-w300232867",
+   "buildingIds": [
+    "dt-w300232867",
+    "dt-w300232868",
+    "dt-w300232869"
+   ],
    "locatedBy": "cvu-point point, inside the footprint",
    "facade": {
     "floors": 47,

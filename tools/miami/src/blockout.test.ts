@@ -69,12 +69,14 @@ for (const m of marks) {
 // #1221: retain the whole outline above the covered street. Ground-floor
 // supports are additional prisms, checked against the street in mainland-streets.test.ts.
 const PASSAGES = new Map([
+  ['dt-w300232868', 20.4], ['dt-w300232869', 20.4],
   ['dt-w436123238', 5.5], ['bk-w644378878', 4.5], ['bk-w1296756252', 3.8],
   ['bk-w813418718', 6.8], ['dt-w583609776', 8], ['dt-r6719022', 6.8],
   ['dt-w454118783', 5.5], ['dt-w995322725', 5.5], ['dt-w652081847', 5.5], ['dt-w301421310', 5.5],
   ['dt-w444351432', 5.5], ['dt-w704206422', 5.5], ['dt-w652081849', 5.5],
 ]);
-const supports = (id: string) => id === 'dt-w583609776' || id === 'bk-w813418718' ? 3 : 2;
+const supports = (id: string) => id === 'dt-w300232868' || id === 'dt-w300232869' ? 1
+  : id === 'dt-w583609776' || id === 'bk-w813418718' ? 3 : 2;
 const BUILT = ['Miami Beach', 'Miami Beach sand', 'Miami Beach north of Collins Canal', 'Downtown Miami', 'Spring Garden', 'Brickell', 'Brickell Key'];
 const lands = MIAMI_LANDS.filter((l) => BUILT.includes(l.name));
 const BLOCKED = ['venetian-islands', 'palm-island', 'hibiscus-island', 'star-island', 'fisher-island', 'dodge-island', 'virginia-key', 'watson-island'];
