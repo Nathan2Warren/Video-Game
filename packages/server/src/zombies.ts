@@ -111,6 +111,7 @@ export interface ZombieHost {
   resetWorld?(): void;
   /** Damage to a player (credited to nobody); the room's combat applies it. */
   hurt(id: number, amount: number, tick: number): void;
+  boomerBlast?(x: number, y: number, z: number): void;
   death?(id: number, tick: number, attacker: number, cause: DeathCauseId): void;
   revive?(id: number, tick: number): void;
   burning?(id: number): boolean;
@@ -341,6 +342,9 @@ export class Zombies {
   private nextId = ZOMBIE_ID_BASE;
   private spawnWave = 0;
   private spawnSlot = 0;
+  /** Extra runners count toward the live limit and block a clear, but never advance city objectives. */
+  private reinforcements = 0;
+  private retryAt = 0;
   private readonly special: InfectedAbilities;
   private readonly joiners = new Set<number>();
   readonly allies = new Map<number, Ally>();
@@ -408,7 +412,17 @@ export class Zombies {
       players: sim.players,
       playing: (id, tick) => this.joined.has(id) && !this.squad.protected(tick) && !this.care.protected(id, tick),
       clear: (a, b) => this.specialClear(a, b),
-      move: (z, x, depth, tick) => !this.barricades.attack(z, x, depth, tick, this.waves.wave) && this.tryStep(z, x, depth),
+      move: (z, x, depth, tick) => {
+        if (this.barricades.attack(z, x, depth, tick, this.waves.wave)) return false;
+        if (z.strain === 'vault') {
+          const from = { x: z.x, y: z.y + (z.lift ?? 0), z: z.z };
+          const to = { x, y: z.y + this.special.lift(z.id, tick), z: depth };
+          if (!this.sim.physics.npcClimbClear(from, to)) return false;
+          // A point-blank pounce goes straight up. There is no walking step to resolve.
+          if (x === z.x && depth === z.z) return true;
+        }
+        return this.tryStep(z, x, depth);
+      },
       strike: (id, amount, tick) => this.strike(id, amount, tick),
     });
   }
@@ -563,6 +577,19 @@ export class Zombies {
     z.wore = -1;
     // Every defeat pays once, including a kill assisted by the outbreak officers.
     this.squad.defeat(brute ? 40 : this.special.bonus(z.id));
+    if (z.strain === 'boomer' && this.waves.phase === 'wave') {
+      this.host.boomerBlast?.(z.x, z.y + 0.9, z.z);
+      let nearby = false;
+      for (const [id, p] of this.sim.players) {
+        if (!this.joined.has(id) || isDead(p)) continue;
+        const d = Math.hypot(z.x - p.x, z.y - p.y, z.z - p.z);
+        if (d > 4) continue;
+        nearby = true;
+        if (p.vehicle) continue;
+        if (d < 4 && this.specialClear(z, p)) this.strike(id, Math.ceil(30 * (1 - d / 4)), tick);
+      }
+      if (nearby) this.reinforcements += 5;
+    }
     this.special.defeated(z, tick);
     if (z.scheduled) this.waves.resolveScheduled();
     this.waves.kill();
@@ -607,6 +634,7 @@ export class Zombies {
     this.hittable.length = 0;
     this.turned = { wave: 0, count: 0 };
     this.spawnWave = 0;
+    this.reinforcements = this.retryAt = 0;
     this.special.reset();
     this.rising.length = 0;
     this.allies.clear();
@@ -653,6 +681,7 @@ export class Zombies {
       return;
     }
     if (this.waves.phase === 'over') {
+      this.reinforcements = 0;
       this.returns.reset();
       if (phase === 'wave') {
         this.special.reset();
@@ -670,6 +699,18 @@ export class Zombies {
       if (returning) {
         this.zombies.set(returning.id, returning);
         this.living.push(returning);
+      }
+    }
+    // Prioritise the call on the next tick. A blocked street keeps the group queued.
+    if (this.reinforcements && tick >= this.retryAt && this.waves.phase === 'wave') {
+      while (this.reinforcements && this.population < this.waves.releaseLimit) {
+        const placed = this.spawn(up, tick, undefined, true);
+        this.returns.spawnResult(placed);
+        if (!placed) {
+          this.retryAt = tick + 15;
+          break;
+        }
+        this.reinforcements--;
       }
     }
     for (let i = 0; i < spawn; i++) {
@@ -758,7 +799,7 @@ export class Zombies {
     // Settle the roster before emitting a transition or paying the wave bonus.
     if (this.waves.phase === 'wave') {
       const previous = this.waves.city;
-      const cleared = this.waves.endTick(tick, this.population + this.rising.length, this.joined.size);
+      const cleared = this.waves.endTick(tick, this.population + this.rising.length + this.reinforcements, this.joined.size);
       if (this.returns.update(tick, this.left, this.rising)) this.waves.revision++;
       if (this.waves.city && this.waves.city !== previous) this.host.cityChanged?.(this.waves.city);
       if (this.waves.phase !== 'wave') {
@@ -882,7 +923,7 @@ export class Zombies {
   }
 
   private get left(): number {
-    return this.population + this.waves.toSpawn + this.rising.length;
+    return this.population + this.waves.toSpawn + this.rising.length + this.reinforcements;
   }
 
   /** Sends a player the room's state when it changed or they are new. */
@@ -1223,7 +1264,7 @@ export class Zombies {
     return closest;
   }
 
-  private spawn(up: { x: number; z: number }[], tick: number, beacon?: DropSite): boolean {
+  private spawn(up: { x: number; z: number }[], tick: number, beacon?: DropSite, reinforcement = false): boolean {
     const node = this.approach(up, beacon);
     if (!node) return false;
     const id = this.nextId++;
@@ -1233,11 +1274,11 @@ export class Zombies {
       this.spawnWave = this.waves.wave;
       this.spawnSlot = 0;
     }
-    const strain = infectedStrain(this.waves.wave, this.spawnSlot++);
+    const strain = reinforcement ? 'ordinary' : infectedStrain(this.waves.wave, this.spawnSlot++);
     const brute = strain === 'brute';
-    const runner = strain === 'ordinary' && this.rng.next() < runnerShare(this.waves.wave);
+    const runner = reinforcement || (strain === 'ordinary' && this.rng.next() < runnerShare(this.waves.wave));
     const health = Math.round(baseHealth(runner, brute) * infectedHealth(strain) * zombieHealthScale(this.waves.wave));
-    const z: Zombie = { scheduled: true, strain, lure: 0, lureUntil: 0, id, x: node.x, y: this.sim.physics.roadAt(node.x, node.z), z: node.z, yaw: this.rng.next() * Math.PI * 2, health, runner, maxHealth: health, crawling: strain === 'mire', nextBite: 0, biteAt: 0, downUntil: 0, diedAt: 0, wore: -1, body: brute ? ZOMBIE_BRUTE_BODY : id % PED_LOOKS };
+    const z: Zombie = { scheduled: !reinforcement, strain, lure: 0, lureUntil: 0, id, x: node.x, y: this.sim.physics.roadAt(node.x, node.z), z: node.z, yaw: this.rng.next() * Math.PI * 2, health, runner, maxHealth: health, crawling: strain === 'mire', nextBite: 0, biteAt: 0, downUntil: 0, diedAt: 0, wore: -1, body: brute ? ZOMBIE_BRUTE_BODY : id % PED_LOOKS };
     if (z.crawling) z.stance = 2;
     this.special.spawn(z, tick);
     this.zombies.set(id, z);
@@ -1311,7 +1352,7 @@ export class Zombies {
       p.x = z.x;
       p.y = z.y;
       p.z = z.z;
-      p.radius = z.strain === 'brute' ? 0.54 : 0.38;
+      p.radius = z.strain === 'boomer' ? 0.6 : z.strain === 'brute' ? 0.54 : 0.38;
       p.fixed = this.piles.held.has(z) || !!z.downUntil || (z.strain !== 'ordinary' && this.special.committed(z.id));
     }
     // Follow-up passes handle neighbours displaced by the first. Scratch storage covers the largest supported horde.

@@ -6,7 +6,7 @@ import { bruteWave, LAST_HEALTH_WAVE } from './rules';
 /** Order is also the network id. Both the field guide and wave simulation use this roster. */
 export const INFECTED_TYPES = {
   ordinary: { name: 'Infected', tip: 'Closes on the nearest survivor.' },
-  reeler: { name: 'Reeler', tip: 'A taut cord pulls you out of position.' },
+  reeler: { name: 'Reeler', tip: 'Its cord pulls you out of position without dealing damage.' },
   vault: { name: 'Vault', tip: 'Crouches briefly before leaping and pinning.' },
   bloom: { name: 'Bloom', tip: 'A burst marks you for the horde.' },
   seep: { name: 'Seep', tip: 'Step out of the warning circle before the pool forms.' },
@@ -22,11 +22,12 @@ export const INFECTED_TYPES = {
   guard: { name: 'Guard', tip: 'Front plating absorbs most direct hits.' },
   courier: { name: 'Courier', tip: 'Flees at first and carries 25 extra scrap.' },
   collector: { name: 'Collector', tip: 'Rare carrier with 50 extra scrap under its plating.' },
+  boomer: { name: 'Boomer', tip: 'Explodes on death. Stay more than four metres away or it calls five runners.' },
 } as const;
 
 export type InfectedStrain = keyof typeof INFECTED_TYPES;
 export const INFECTED_STRAINS = Object.keys(INFECTED_TYPES) as InfectedStrain[];
-const SPECIALISTS = ['vault', 'bloom', 'reeler', 'seep', 'hitch', 'ram', 'sleeper', 'drifter'] as const;
+const SPECIALISTS = ['vault', 'bloom', 'reeler', 'seep', 'hitch', 'ram', 'sleeper', 'drifter', 'boomer'] as const;
 const UNCOMMON = ['rattle', 'mire', 'cinder', 'courier', 'muffler', 'guard'] as const;
 
 /** These four can separate a survivor from the squad. Rotate the extra slots evenly between them. */

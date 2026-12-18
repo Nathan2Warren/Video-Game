@@ -32,8 +32,9 @@ function run(largerHordes: boolean): void {
   };
 
   // Replay the same plaza formation after each accelerated results screen. Script
-  // the eight ordinary conversions to saturate both caps without relying on random bites.
+  // the trial conversions to saturate both caps without relying on random bites.
   function prepare(): void {
+    const turns = largerHordes ? 16 : 0;
     if (waves.phase !== 'idle') {
       Object.assign(waves, { phase: 'over', nextAt: room.tick });
       room.step();
@@ -47,13 +48,13 @@ function run(largerHordes: boolean): void {
     room.step();
     game.allies.clear();
     Object.assign(waves, { phase: 'breather', wave: 11, nextAt: room.tick });
-    for (let n = 0; game.zombies.size < waves.livingLimit - 8; n++) {
+    for (let n = 0; game.zombies.size < waves.livingLimit - turns; n++) {
       if (n > 30) throw new Error('failed to fill the street');
       waves.nextAt = room.tick;
       room.step();
     }
     const ordinary = [...game.zombies.values()].find((z) => z.strain === 'ordinary')!;
-    for (let i = 0; i < 8; i++) {
+    for (let i = 0; i < turns; i++) {
       const id = 0xe100 + i;
       game.zombies.set(id, { ...ordinary, x: ordinary.x + i * 0.7, id, scheduled: false });
     }

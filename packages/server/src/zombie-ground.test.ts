@@ -20,6 +20,7 @@ function chase() {
   };
   run(ZOMBIE_COUNTDOWN_TICKS + 2);
   game.waves.toSpawn = 0;
+  game.allies.clear(); // Keep the slope chase focused on the player.
   const [enemy, ...others] = game.zombies.values();
   for (const other of others) other.health = 0;
   Object.assign(enemy!, { x, y: 0, z: z + 1.5, runner: false, strain: 'ordinary' });

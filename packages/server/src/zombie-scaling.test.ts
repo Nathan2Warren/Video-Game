@@ -24,58 +24,62 @@ describe('Zombie Survival squad scaling', () => {
   function clearWave(expected: number): void {
     const game = room.zombies;
     const before = game.waves.kills;
+    // Destroy each batch at spawn distance, outside Boomer summon range.
     for (let i = 0; i <= expected && game.waves.phase === 'wave'; i++) {
-      for (const z of game.zombies.values()) if (z.health > 0) game.damage(z.id, z.health, room.tick);
+      for (const z of game.zombies.values()) if (z.health > 0) {
+        game.damage(z.id, z.health, room.tick);
+      }
       advance();
     }
     expect(game.waves.phase).toBe('breather');
+    expect(game.waves.resolved).toBe(expected);
     expect(game.waves.kills - before).toBe(expected);
   }
 
   it('counts a late arrival and a fallen teammate only when sizing the next wave', () => {
     const game = room.zombies;
     advance();
-    expect(game.stateFor(first)).toMatchObject({ wave: 1, left: 24 });
+    expect(game.stateFor(first)).toMatchObject({ wave: 1, left: 48 });
     const second = room.addPlayer().id;
     room.step();
-    expect(game.stateFor(second)).toMatchObject({ joined: true, wave: 1, left: 24 });
-    clearWave(24);
+    expect(game.stateFor(second)).toMatchObject({ joined: true, wave: 1, left: 48 });
+    clearWave(48);
     advance();
-    expect(game.stateFor(first)).toMatchObject({ wave: 2, left: 45 });
+    expect(game.stateFor(first)).toMatchObject({ wave: 2, left: 90 });
     room.combat.hurt(second, 999, room.tick);
     room.step();
-    expect(game.stateFor(second)).toMatchObject({ joined: false, wave: 2, left: 45 });
-    clearWave(45);
+    expect(game.stateFor(second)).toMatchObject({ joined: false, wave: 2, left: 90 });
+    clearWave(90);
     advance();
-    expect(game.stateFor(first)).toMatchObject({ wave: 3, left: 48 });
-    clearWave(48);
+    expect(game.stateFor(first)).toMatchObject({ wave: 3, left: 96 });
+    clearWave(96);
   });
 
   it('holds the wave-two quota and stage across a resume, departure and late join', () => {
     const game = room.zombies;
     const second = room.addPlayer().id;
     advance();
-    clearWave(30);
+    clearWave(60);
     advance();
     const baseline = game.waves.city;
     room.resetConnection(first);
     room.removePlayer(second);
     room.step();
     expect(game.waves.city).toBe(baseline);
-    expect(game.waves.quota).toBe(45);
+    expect(game.waves.quota).toBe(90);
     for (let batch = 0; batch < 8; batch++) {
       for (const z of game.zombies.values()) if (z.health > 0) game.damage(z.id, z.health, room.tick);
       advance();
-      if (batch === 6) expect(game.waves.city).toBe(baseline); // 21 of 45, above the solo midpoint.
+      if (batch === 6) expect(game.waves.city).toBe(baseline); // 42 of 90, above the solo midpoint.
     }
-    expect(game.waves).toMatchObject({ resolved: 24, city: { stage: 'evacuation' } });
+    expect(game.waves).toMatchObject({ resolved: 48, city: { stage: 'evacuation' } });
     const evacuation = game.waves.city;
     const late = room.addPlayer().id;
     room.resetConnection(first);
     room.step();
     expect(game.isPlaying(late)).toBe(true);
     expect(game.waves.city).toBe(evacuation);
-    expect(game.waves.quota).toBe(45);
+    expect(game.waves.quota).toBe(90);
   });
 
   it('sends the rain byte only for a transition or a joining socket, including on resume', () => {
@@ -102,24 +106,24 @@ describe('Zombie Survival squad scaling', () => {
     expect(flush().size).toBe(0);
   });
 
-  it('queues larger waves for four survivors while keeping 30 infected in wave eight on the street', () => {
+  it('queues larger waves for four survivors while keeping 60 infected in wave eight on the street', () => {
     const game = room.zombies;
     for (let i = 0; i < 3; i++) room.addPlayer();
     Object.assign(game.waves, { phase: 'breather', wave: 7 });
     advance();
-    expect(game.stateFor(first)).toMatchObject({ wave: 8, left: 189 });
-    expect(game.waves.toSpawn).toBe(184); // Five in the opening batch.
+    expect(game.stateFor(first)).toMatchObject({ wave: 8, left: 378 });
+    expect(game.waves.toSpawn).toBe(368); // Ten in the opening batch.
     let peak = 0;
     for (let i = 0; i < 24; i++) {
       advance();
       peak = Math.max(peak, [...game.zombies.values()].filter((z) => z.health > 0).length);
     }
-    expect(peak).toBe(30);
-    expect(game.waves.toSpawn).toBe(159);
-    clearWave(189);
+    expect(peak).toBe(60);
+    expect(game.waves.toSpawn).toBe(318);
+    clearWave(378);
     advance();
-    expect(game.stateFor(first)).toMatchObject({ wave: 9, left: 196 });
-    expect(game.waves.toSpawn).toBe(189); // Seven in the opening batch.
-    clearWave(196);
+    expect(game.stateFor(first)).toMatchObject({ wave: 9, left: 392 });
+    expect(game.waves.toSpawn).toBe(378); // Fourteen in the opening batch.
+    clearWave(392);
   });
 });

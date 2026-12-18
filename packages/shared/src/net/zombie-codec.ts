@@ -52,7 +52,7 @@ export interface ZombieStateMessage {
   blackoutWarningTick?: number;
   phase: ZombiePhase;
   wave: number;
-  /** Zombies left in this wave: on the street and still to come (capped at 255). */
+  /** Zombies left in this wave: on the street and still to come (capped at 65535). */
   left: number;
   /** Server-only information that cannot be reconstructed from the nearby pedestrian snapshot. */
   crossing?: CrossingState;
@@ -91,7 +91,7 @@ const HAS_CITY = 2;
 const BASELINE = 4;
 const WARNING = 8;
 const CITY_BYTES = 6;
-const BODY_BYTES = 4 + 1 + 1 + 1 + 4 + 2 + 1 + 4 + SQUAD_BYTES + 1;
+const BODY_BYTES = 4 + 1 + 1 + 2 + 4 + 2 + 1 + 4 + SQUAD_BYTES + 1;
 const ENTRY_BYTES = 1 + 2 + 1;
 /** points, myKills, armor, roll weapon, roll at, notice, noticeSeq, reserve count. */
 const OWN_BYTES = 4 + 2 + 1 + 1 + 4 + 1 + 1 + 1;
@@ -160,7 +160,7 @@ export function writeZombie(m: ZombieStateMessage | ZombieActionMessage, view: D
   if (phase < 0) throw new ZombieCodecError('unknown zombie phase');
   view.setUint8(o++, phase | (m.crossing ? 128 : 0));
   view.setUint8(o++, Math.min(255, m.wave));
-  view.setUint8(o++, Math.min(255, m.left));
+  view.setUint16(o, Math.min(0xffff, m.left)); o += 2;
   view.setUint32(o, m.nextAt >>> 0); o += 4;
   view.setUint16(o, Math.min(0xffff, m.kills)); o += 2;
   view.setUint8(o++, (m.trail ? HAS_TRAIL : 0) | (m.drop ? HAS_DROP : 0) | (m.fort ? HAS_FORT : 0) | (m.care ? HAS_CARE : 0) | (m.joined ? JOINED : 0) | (m.city ? HAS_CITY : 0) | (m.city?.baseline ? BASELINE : 0) |
@@ -335,7 +335,7 @@ export function readZombie(view: DataView, start: number, need: (bytes: number) 
   const phase = ZOMBIE_PHASES[phaseCode & 127];
   if (!phase) throw new ZombieCodecError('bad zombie phase');
   const wave = view.getUint8(o++);
-  const left = view.getUint8(o++);
+  const left = view.getUint16(o); o += 2;
   const nextAt = view.getUint32(o); o += 4;
   const kills = view.getUint16(o); o += 2;
   const status = view.getUint8(o++);

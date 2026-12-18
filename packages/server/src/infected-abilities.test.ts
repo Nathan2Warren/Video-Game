@@ -57,11 +57,12 @@ describe('the evolving horde', () => {
   ] as const)('%s warns, catches and releases a solo survivor', (strain, gap, action) => {
     const s = arena(strain, gap);
     s.step();
-    expect(s.state().infected[0]).toMatchObject({ action: 'windup', victim: 1, until: 42 });
+    expect(s.state().infected[0]).toMatchObject({ action: 'windup', victim: 1, until: strain === 'vault' ? 36 : 42 });
     for (let i = 0; i < 65 && s.action() !== action; i++) s.step();
     expect(s.action()).toBe(action);
-    expect(s.p.health).toBe(92);
+    expect(s.p.health).toBe(action === 'pull' ? 100 : 92);
     s.step(55);
+    if (action === 'pull') expect(s.p.health).toBe(100);
     expect(s.action()).toBe('idle');
     if (action === 'pull') expect(s.p.z).toBeGreaterThan(1);
     else if (action === 'pin') expect(s.p.z).toBeCloseTo(0);
@@ -91,6 +92,35 @@ describe('the evolving horde', () => {
     }
   });
 
+  it('takes off even at bite range, pins only on landing and misses a sidestep', () => {
+    for (const evade of [false, true]) {
+      const s = arena('vault', 1);
+      s.step(18);
+      expect(s.action()).toBe('windup');
+      expect(s.z.z).toBe(1);
+      if (evade) s.p.x += 2;
+      s.step(9);
+      expect(s.action()).toBe('leap');
+      expect(s.fx.lift(s.z.id, 44)).toBeGreaterThan(0.7);
+      expect(s.p.health).toBe(100);
+      s.step(8);
+      expect(s.action()).toBe(evade ? 'idle' : 'pin');
+      expect(s.p.health).toBe(evade ? 100 : 92);
+      expect(s.fx.lift(s.z.id, 52)).toBe(0);
+    }
+  });
+
+  it('aborts a Vault when new cover stops its flight', () => {
+    const s = arena('vault', 4);
+    s.step(21);
+    expect(s.action()).toBe('leap');
+    s.block();
+    s.step();
+    expect(s.action()).toBe('idle');
+    expect(s.p.health).toBe(100);
+    expect(s.fx.lift(s.z.id, 39)).toBe(0);
+  });
+
   it('lets a player sidestep a locked rush and stops a follow-up hold during recovery', () => {
     const miss = arena('ram', 5);
     miss.step();
@@ -108,7 +138,7 @@ describe('the evolving horde', () => {
     }
     s.flush();
     expect(s.state().infected.every((r) => r.action === 'idle')).toBe(true);
-    expect(s.p.health).toBe(92);
+    expect(s.p.health).toBe(100);
   });
 
   it('fixes the pool at the warned spot, respects cover and removes the hazard on expiry', () => {
@@ -190,7 +220,7 @@ describe('the evolving horde', () => {
         z.z = p.z + 4.7;
         room.step();
       }
-      for (let i = 0; i < 30; i++) room.step();
+      for (let i = 0; i < 26; i++) room.step();
       const ground = room.sim.physics.roadAt(z.x, z.z);
       expect(z.y - ground).toBeGreaterThan(0.4);
       expect(room.snapshotPeds().find((m) => m.id === z.id)).toMatchObject({ y: z.y, running: true });
@@ -203,7 +233,7 @@ describe('the evolving horde', () => {
     }
   });
 
-  it('spawns all 17 roles in real waves, respects the cap, directional plating and fire immunity, then resets', () => {
+  it('spawns all 18 roles in real waves, respects the cap, directional plating and fire immunity, then resets', () => {
     const room = new Room(CITY, { mode: 'zombies' });
     const { id } = room.addPlayer();
     const game = room.zombies;

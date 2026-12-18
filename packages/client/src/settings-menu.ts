@@ -103,6 +103,7 @@ const icons: Record<string, string> = {
   'speed-unit': 'M3 18a10 10 0 1 1 18 0H3z M11 15l6-6 M6 12h1m5-6v1m6 5h-1',
   'quiet-hud': 'M3 8V4h5m8 0h5v4m0 8v4h-5M8 20H3v-4M9 12h6',
   'first-person': 'M2 12Q12 -3 22 12Q12 27 2 12Z M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
+  'infected-guide': 'M12 6Q7 3 2 5v15q5-2 10 1 5-3 10-1V5q-5-2-10 1v15M6 10h2m8 0h2M6 14h2m8 0h2',
   controls: 'M3 9q1-5 6-3 3 1 6 0 5-2 6 3l1 7q0 5-4 2l-3-3H9l-3 3q-4 3-4-2z M6 11h4M8 9v4m7-1h.2M18 10h.2',
   friends: 'M15 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0z M3 20a8 6 0 0 1 16 0 M18 6q5 2 0 5m1 4q3 1 3 4',
   credits: 'M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18zM12 11v5m0-9v.5',
@@ -348,6 +349,7 @@ export class SettingsMenu {
 
   close(): void {
     if (!this.isOpen) return;
+    this.root.querySelector<HTMLDialogElement>('dialog[open]')?.close();
     this.root.classList.remove('open');
   }
 
@@ -381,6 +383,8 @@ export class SettingsMenu {
       if (document.body.classList.contains('kill-cam')) return;
       // Keep keyboard navigation inside the card and out of gameplay. Space and Enter still activate buttons.
       e.stopImmediatePropagation();
+      // The modal guide owns Escape and Tab until it closes. Keep gameplay shortcuts suppressed.
+      if (this.root.querySelector('dialog[open]')) return;
       if (e.code === 'Escape') {
         e.preventDefault();
         if (!e.repeat) this.close();

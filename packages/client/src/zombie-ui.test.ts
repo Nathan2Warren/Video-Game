@@ -101,7 +101,7 @@ describe('Zombie Survival overlay', () => {
 
   it('keeps the wave and points on one line, with active shields taking priority over points', () => {
     const live = state({ phase: 'wave', joined: true, wave: 7, left: 255, points: 1250 });
-    expect(zombieHud(live, 0, true)).toEqual({ title: 'Wave 7: 255+ left', stat: '1,250 pts', lines: [] });
+    expect(zombieHud(live, 0, true)).toEqual({ title: 'Wave 7: 255 left', stat: '1,250 pts', lines: [] });
     live.squad.shelterUntil = TICK_HZ * 6;
     expect(zombieHud(live, 1, true)?.stat).toBe('Shield 6s');
     expect(zombieHud(live, TICK_HZ * 6, true)?.stat).toBe('1,250 pts');
@@ -135,7 +135,7 @@ describe('Zombie Survival overlay', () => {
   });
 
   it('labels the saturated remaining count until a large squad wave fits the exact counter', () => {
-    expect(zombieHud(state({ phase: 'wave', wave: 12, left: 255 }), 0)?.title).toBe('Wave 12: 255+ left');
+    expect(zombieHud(state({ phase: 'wave', wave: 12, left: 651 }), 0)?.title).toBe('Wave 12: 651 left');
     expect(zombieHud(state({ phase: 'wave', wave: 12, left: 254 }), 0)?.title).toBe('Wave 12: 254 left');
   });
 
@@ -148,6 +148,14 @@ describe('Zombie Survival overlay', () => {
     expect(over.title).toBe('Game over: wave 5');
     expect(over.lines[0]).toBe('Room: 70 kills · you: 0');
     expect(over.lines).toContain('1. wave 5, 70 kills');
+  });
+
+  it('warns about a horde during the break and identifies it for late arrivals', () => {
+    const squad = { ...state({}).squad, runId: 1 };
+    const rest = state({ phase: 'breather', joined: true, wave: 3, nextAt: TICK_HZ * 10, squad });
+    expect(zombieHud(rest, 0)?.title).toBe('Horde incoming');
+    expect(zombieHud(rest, 0, true)?.title).toContain('Horde');
+    expect(zombieHud({ ...rest, phase: 'wave', wave: 4, left: 300 }, 0)?.title).toContain('Horde');
   });
 
   it('gives the squad a warning before each Brute and labels the wave for late arrivals', () => {

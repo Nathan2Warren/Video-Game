@@ -33,8 +33,8 @@ describe('Zombie Survival waves', () => {
   });
 
   it('ramps hard: wave 5 is bigger, quicker, tougher and bites harder than wave 1', () => {
-    expect(zombiesInWave(1)).toBe(24);
-    expect(zombiesInWave(5)).toBe(72);
+    expect(zombiesInWave(1)).toBe(48);
+    expect(zombiesInWave(5)).toBe(144);
     expect(zombieSpawnEvery(5)).toBeLessThan(zombieSpawnEvery(1));
     expect(zombieSpawnEvery(100)).toBeGreaterThan(0);
     expect(zombieMaxAlive(1)).toBeLessThan(zombieMaxAlive(4));
@@ -47,19 +47,20 @@ describe('Zombie Survival waves', () => {
     expect(zombieWalkSpeed(5)).toBeGreaterThan(zombieWalkSpeed(1));
   });
 
-  it('starts with groups of two and delivers all 24 solo arrivals in under eight seconds when there is room', () => {
+  it('starts with groups of four and delivers all 48 solo arrivals in 12 batches when there is room', () => {
     const w = new ZombieWaves();
     w.start(0, 1);
     const start = ZOMBIE_COUNTDOWN_TICKS;
-    expect(w.step(start, 0, 1, 1).spawn).toBe(2);
+    expect(w.step(start, 0, 1, 1).spawn).toBe(4);
     expect(w.step(start + 20, 0, 1, 1).spawn).toBe(0);
-    expect(w.step(start + 21, 0, 1, 1).spawn).toBe(2);
-    expect(play(w, start + 22, start + 240).spawned).toBe(20);
-    expect(zombieMaxAlive(1)).toBe(18);
+    expect(w.step(start + 21, 0, 1, 1).spawn).toBe(4);
+    expect(play(w, start + 22, start + 231).spawned).toBe(36);
+    expect(w.step(start + 231, 0, 1, 1).spawn).toBe(4);
+    expect(zombieMaxAlive(1)).toBe(36);
   });
 
   it('adds live slots every round until the shared room ceiling, without losing queued spawns', () => {
-    expect(Array.from({ length: 11 }, (_, i) => zombieMaxAlive(i + 1))).toEqual([18, 22, 25, 26, 27, 28, 29, 30, 31, 32, 32]);
+    expect(Array.from({ length: 11 }, (_, i) => zombieMaxAlive(i + 1))).toEqual([36, 44, 50, 52, 54, 56, 58, 60, 62, 64, 64]);
     for (let wave = 1; wave <= 12; wave++) {
       const w = new ZombieWaves();
       Object.assign(w, { phase: 'wave', wave, toSpawn: 10, batch: 5 });
@@ -70,13 +71,13 @@ describe('Zombie Survival waves', () => {
     }
   });
 
-  it('adds four per solo wave after eight and 25% per extra survivor without increasing late health or bites', () => {
-    expect([1, 2, 4, 10].map((n) => zombiesInWave(1, n))).toEqual([24, 30, 42, 78]);
-    expect([1, 2, 4, 10].map((n) => zombiesInWave(8, n))).toEqual([108, 135, 189, 351]);
+  it('adds eight per solo wave after eight and 25% per extra survivor without increasing late health or bites', () => {
+    expect([1, 2, 4, 10].map((n) => zombiesInWave(1, n))).toEqual([48, 60, 84, 156]);
+    expect([1, 2, 4, 10].map((n) => zombiesInWave(8, n))).toEqual([216, 270, 378, 702]);
     expect(zombieHealthScale(8)).toBe(2.75);
     for (const wave of [9, 10, 20, 100]) {
-      expect(zombiesInWave(wave)).toBe(zombiesInWave(wave - 1) + 4);
-      expect(zombiesInWave(wave, 4)).toBe(zombiesInWave(wave - 1, 4) + 7);
+      expect(zombiesInWave(wave)).toBe(zombiesInWave(wave - 1) + 8);
+      expect(zombiesInWave(wave, 4)).toBe(zombiesInWave(wave - 1, 4) + 14);
       expect(zombieHealthScale(wave)).toBe(zombieHealthScale(8));
       expect(zombieBite(wave)).toBe(30);
       expect(zombieTurnBudget(wave)).toBe(16);
@@ -115,10 +116,10 @@ describe('Zombie Survival waves', () => {
     const w = new ZombieWaves();
     w.start(0, 1);
     const start = ZOMBIE_COUNTDOWN_TICKS;
-    const r = play(w, 0, start + 600);
+    const r = play(w, 0, start + 300);
     expect(r.cleared[0]).toBe(1);
     expect(r.spawned).toBeGreaterThanOrEqual(zombiesInWave(1));
-    const later = play(w, r.tick, r.tick + ZOMBIE_BREATHER_TICKS + 900);
+    const later = play(w, r.tick, r.tick + ZOMBIE_BREATHER_TICKS + 1100);
     expect(later.cleared[0]).toBe(2);
     expect(w.wave).toBeGreaterThanOrEqual(2);
   });
@@ -185,13 +186,13 @@ describe('Harbor Key city clock', () => {
   }
 
   it.each([
-    [2, 1, 36, 18, 'outbreak', 'evacuation'],
-    [2, 4, 63, 32, 'outbreak', 'evacuation'],
-    [5, 1, 72, 36, 'rolling-blackouts', 'grid-failure'],
-    [5, 4, 126, 63, 'rolling-blackouts', 'grid-failure'],
-    [8, 1, 108, 54, 'storm', 'isolation'],
-    [8, 4, 189, 95, 'storm', 'isolation'],
-    [8, 10, 351, 176, 'storm', 'isolation'],
+    [2, 1, 72, 36, 'outbreak', 'evacuation'],
+    [2, 4, 126, 63, 'outbreak', 'evacuation'],
+    [5, 1, 144, 72, 'rolling-blackouts', 'grid-failure'],
+    [5, 4, 252, 126, 'rolling-blackouts', 'grid-failure'],
+    [8, 1, 216, 108, 'storm', 'isolation'],
+    [8, 4, 378, 189, 'storm', 'isolation'],
+    [8, 10, 702, 351, 'storm', 'isolation'],
   ] as const)('locks wave %i for %i survivors at %i and crosses at %i', (wave, players, quota, half, before, after) => {
     const w = fight(wave, players);
     expect(w.quota).toBe(quota);
@@ -217,7 +218,7 @@ describe('Harbor Key city clock', () => {
 
   it('warns at 40%, including a single batch taking the grid down on the clearing tick', () => {
     const w = fight(5, 4);
-    for (let i = 0; i < 50; i++) w.resolveScheduled();
+    for (let i = 0; i < 100; i++) w.resolveScheduled();
     w.endTick(300, 10, 4);
     expect(w.blackoutWarningTick).toBeNull();
     w.resolveScheduled();
@@ -262,7 +263,7 @@ describe('Harbor Key city clock', () => {
     const cut = ZOMBIE_COUNTDOWN_TICKS + 36 * TICK_HZ;
     const light = w.city!;
     expect(zombieRainAt(light, cut)).toBeCloseTo(0.2 * 0.352);
-    for (let i = 0; i < 36; i++) w.resolveScheduled();
+    for (let i = 0; i < 72; i++) w.resolveScheduled();
     w.endTick(cut, 1, 1);
     expect(w.city).toMatchObject({ stage: 'grid-failure', rainStart: 18 });
     expect(zombieRainAt(w.city!, cut - 1)).toBeCloseTo(18 / 255);

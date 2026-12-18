@@ -223,7 +223,9 @@ describe('Harbor Key supply flights', () => {
     expect(move()).toBe(false);
     z.lure = z.lureUntil = 0;
     game().waves.toSpawn = 0;
-    expect(state().left).toBeLessThanOrEqual(3);
+    for (const other of [...game().zombies.values()].slice(3)) game().damage(other.id, other.health, room.tick);
+    step();
+    expect(state().left).toBe(3);
     expect(move()).toBe(false);
     expect(fort).not.toHaveBeenCalled();
   });

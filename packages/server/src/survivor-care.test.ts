@@ -80,7 +80,7 @@ describe('Harbor Key survivor care', () => {
     game().waves.toSpawn = 0;
     for (const z of game().zombies.values()) game().damage(z.id, z.health, room.tick);
     hold(q, REVIVE_TICKS - 1);
-    expect(state()).toMatchObject({ phase: 'breather', points: 2000, scrap: 190 });
+    expect(state()).toMatchObject({ phase: 'breather', points: 2000, scrap: 220 });
     expect(player(patient).health).toBe(0);
     run();
     expect(player(patient).health).toBe(35);
@@ -247,7 +247,7 @@ describe('Harbor Key survivor care', () => {
     expect(care()?.infection).toBe(99);
     hit(patient); run();
     expect(game().awaitingNextRun(patient)).toBe(true);
-    expect(state().left).toBe(31);
+    expect(state().left).toBe(61);
     expect(care()?.patients ?? []).toHaveLength(0);
   });
 
