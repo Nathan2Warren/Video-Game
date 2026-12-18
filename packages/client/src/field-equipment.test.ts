@@ -5,6 +5,7 @@ import {
 } from '@game/shared';
 import { gearChoice, gearPrompt, kitOffer } from './field-equipment';
 import { careChoices, RescueUi } from './rescue-ui';
+import { careTone } from './survival-hold';
 
 const p = { x: 40, y: 0, z: -190, yaw: 0, vx: 0, vz: 0, vehicle: 0 };
 const item = (kind: GearKind, id: number, packed = false): FieldGear => ({
@@ -40,6 +41,13 @@ it('leaves normal Use and existing actions first, offering only nearby unpacked 
   s.crossing = { job: 'waiting' } as NonNullable<ZombieStateMessage['crossing']>;
   expect(actions()).toEqual([]);
   expect(kitOffer(s, 'turret').disabled).toBe(true);
+});
+
+it('keeps the ammo color when packing or placing a box among other kits', () => {
+  const gear = [item('spotlight', 1), item('ammoBox', 4), item('ammoBox', 5, true)];
+  expect(careTone('pack', 4, gear)).toBe('ammo');
+  expect(careTone('deploy', 5, gear)).toBe('ammo');
+  expect(careTone('pack', 1, gear)).toBe('build');
 });
 
 afterEach(() => vi.unstubAllGlobals());

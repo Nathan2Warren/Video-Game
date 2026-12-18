@@ -70,6 +70,9 @@ export class ObjectiveBeacons {
     const dx = this.eye.x - x, dz = this.eye.z - z;
     const distance = Math.hypot(dx, dz);
     if (distance > 100 || this.quads + 3 + segments > maxQuads) return;
+    // Cap the apparent size when approaching a prop so it stays below the HUD.
+    // The floor circle always covers the same interaction area.
+    if (radius) size = Math.min(size, 0.34 * Math.max(1, distance));
     const { uv, tint } = badges.get(kind)!;
     const rightX = distance ? dz / distance : 1, rightZ = distance ? -dx / distance : 0;
     const lift = this.steady || !radius ? 0 : 0.024 * Math.sin(this.phase + x + z);

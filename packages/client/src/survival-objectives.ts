@@ -59,7 +59,6 @@ export function projectObjectives(out: Projector, state: ZombieStateMessage, tic
     const duration = fortAction(h.action) ? fortTicks(h.action) : REVIVE_TICKS;
     if (!duration) continue;
     const kind = careTone(h.action, h.target, state.fort?.gear);
-    out.mark(kind === 'revive' || kind === 'ammo' ? kind : 'build', actor, 0, h.action === 'revive' ? 1.75 : 2.15,
-      0.62, progress(h.endsAt, tick, duration));
+    out.mark(kind === 'revive' || kind === 'ammo' ? kind : 'build', actor, 0, 2.15, 0.62, progress(h.endsAt, tick, duration));
   }
 }
