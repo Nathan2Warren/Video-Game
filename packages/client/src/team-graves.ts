@@ -76,7 +76,12 @@ export class TeamGraves {
   roster(rows: readonly Row[], self: number): void {
     this.pending.clear();
     for (const row of rows) {
-      if (row.id !== self && row.deaths && !this.stones.has(row.id)) {
+      // A successful revive point resets the run death flag. Keep a grave
+      // across a disconnect, but allow a later elimination at a new position.
+      if (!row.deaths) {
+        this.stones.get(row.id)?.dispose();
+        this.stones.delete(row.id);
+      } else if (row.id !== self && !this.stones.has(row.id)) {
         this.pending.set(row.id, row.name || 'Player ' + row.id);
       }
     }

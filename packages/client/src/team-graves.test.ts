@@ -47,3 +47,16 @@ it('accepts a late roster before the baseline and clears old deaths on a new run
   graves.snapshot([body]);
   expect(scene.children).toHaveLength(0);
 });
+
+it('removes a marker on return and places a new one on a later elimination', () => {
+  const { graves, scene, make } = setup();
+  graves.state(wave);
+  graves.roster([row], 1);
+  graves.snapshot([body]);
+  graves.roster([{ ...row, deaths: 0 }], 1);
+  expect(scene.children).toHaveLength(0);
+  graves.roster([row], 1);
+  graves.snapshot([{ ...body, x: -45 }]);
+  expect(make).toHaveBeenCalledTimes(2);
+  expect(scene.children[0]!.position.x).toBe(-45);
+});
