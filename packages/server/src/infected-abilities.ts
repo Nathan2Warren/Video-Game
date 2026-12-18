@@ -1,5 +1,5 @@
 import {
-  infectedInput,
+  infectedInput, mireInput,
   isDead,
   MAX_INFECTED_ZONES,
   MessageType,
@@ -216,7 +216,9 @@ export class InfectedAbilities {
 
   input(id: number, input: InputCommand, tick: number): InputCommand {
     const hold = this.holds.get(id);
-    return hold && this.onFoot(id, tick) ? infectedInput(input, hold, tick) : input;
+    if (hold && this.onFoot(id, tick)) return infectedInput(input, hold, tick);
+    const mark = this.marks.get(id);
+    return mark?.kind === 'mire' && tick < mark.end && this.onFoot(id, tick) ? mireInput(input) : input;
   }
 
   private zone(kind: InfectedZone['kind'], p: Point, r: number, start: number, end: number): InfectedZone | undefined {

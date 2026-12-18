@@ -14,6 +14,21 @@ const ped: PedSnapshot = { id: 100, x: 1, y: 1, z: 3, yaw: 0, health: 50, look: 
 const visible = (group: THREE.Group): THREE.InstancedMesh[] => group.children.filter((m) => m.visible) as THREE.InstancedMesh[];
 
 describe('infected warnings', () => {
+  it('predicts sludge only for the splashed survivor and leaves forced movement alone', () => {
+    const s = state();
+    s.marks.push({ id: 9, kind: 'mire', end: 52 });
+    const input = { seq: 2, yaw: 1, moveX: 0.5, moveZ: 0, buttons: 3 };
+    expect(heldInput(s, 9, 51, input)).toEqual({ ...input, moveX: 0.325 });
+    expect(threat(s, 9, 51)).toContain('Slowed 35%');
+    expect(heldInput(s, 9, 52, input)).toBe(input);
+    expect(threat(s, 9, 52)).toBe('');
+    expect(heldInput(s, 1, 51, input)).toBe(input);
+    s.infected.push(role({ action: 'pull', until: 40 }));
+    const pulled = heldInput(s, 9, 35, input);
+    expect(Math.hypot(pulled.moveX, pulled.moveZ)).toBeCloseTo(1);
+    expect(threat(s, 9, 35)).toContain('pulling');
+  });
+
   it('shows only local windups and marks, prioritising a hold until it releases', () => {
     const s = state([role(), role({ id: 101, action: 'pull', strain: 'reeler', until: 20 })]);
     s.marks.push({ id: 9, kind: 'bloom', end: 70 });

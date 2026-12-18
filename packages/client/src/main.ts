@@ -6287,8 +6287,9 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       // Predict the hold, but send the player's intent. A teammate can free us while the command is in flight.
       const actor = predictor.state;
       const dragging = zombieRoom && zombieUi.latest?.care?.holds.some(h => h.action === 'drag' && h.player === playerId);
-      const predicted = dragging ? dragInput(cmd) : infected?.state && zombieUi.latest?.joined && actor && !actor.vehicle && !actor.ride && !actor.mode && !actor.down && !actor.pilot && !actor.jack
+      const affected = infected?.state && zombieUi.latest?.joined && actor && !actor.vehicle && !actor.ride && !actor.mode && !actor.down && !actor.pilot && !actor.jack
         ? heldInput(infected.state, playerId, Math.floor(estimatedTick), cmd) : cmd;
+      const predicted = dragging ? dragInput(affected) : affected;
       predictor.apply(predicted);
       driveThrottle = -cmd.moveZ;
       if (jetCockpit?.root.visible && craft && isJet(craft)) jetCockpit.controls.sample(craft, cmd);
