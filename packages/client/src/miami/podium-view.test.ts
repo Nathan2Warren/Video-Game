@@ -367,9 +367,19 @@ describe("real Miami's tower podiums (MI8, #1422)", () => {
   };
 
   it('shows no sky through a corner: looking in at every corner of every tier, convex or concave, nothing lets a ray past the line of the core wall', () => {
-    // Panorama first (where the review saw sky through the podium's corners), the other reference podiums, and one
-    // tower in eight of the rest.
-    const keys = ['panorama-tower', 'brickell-city-centre', 'four-seasons', 'miamicentral', 'dt-r6719022', ...MIAMI_TOWERS.filter((_, i) => i % 8 === 0).map((e) => e.id)];
+    // Keep the original one-in-eight sample by id. Inserting the Knight
+    // Center garage in the sorted table would drop every later sample.
+    const keys = [
+      'panorama-tower', 'brickell-city-centre', 'four-seasons', 'miamicentral', 'dt-r6719022',
+      'miami-tower', 'dt-w300232869',
+      'bk-r14861543', 'bk-w117631360', 'bk-w1363671582', 'bk-w255188209', 'bk-w299469144', 'bk-w300204849',
+      'bk-w300211769', 'bk-w300246054', 'bk-w300486578', 'bk-w300510113', 'bk-w300757100', 'bk-w301776791',
+      'bk-w301823539', 'bk-w400594464', 'bk-w435532183', 'bk-w436126957', 'bk-w483321589', 'bk-w708556106',
+      'bk-w933174532', 'bk-w954745216', 'dt-w1198194479', 'dt-w300232868', 'dt-w376446921', 'dt-w435576934',
+      'dt-w435845688', 'dt-w436126818', 'dt-w463472254', 'dt-w467880483', 'dt-w467885115', 'dt-w467891269',
+      'dt-w468023478', 'dt-w617152577', 'dt-w919062007', 'dt-w992535952', 'dt-w995059976', 'ot-w119562630',
+      'sb-w262990034', 'sp-w117915438',
+    ];
     let [corners, concave, rays] = [0, 0, 0];
     /** How far inside an outline a point is (0: outside it). */
     const depth = (ring: readonly (readonly [number, number])[], x: number, z: number): number => {
