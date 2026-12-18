@@ -88,6 +88,20 @@ describe('Zombie Survival barricades', () => {
     expect(balance).toBe(120);
   });
 
+  it('builds along the newest queued turn without applying future movement or stale input', () => {
+    const { id } = room.addPlayer();
+    room.step();
+    const game = room.zombies;
+    const { runId, purchases } = game.stateFor(id).squad;
+    const click = { seq: 2, yaw: -Math.PI / 2, buttons: 0, moveX: 1, moveZ: 0 };
+    room.receiveInputs(id, [{ ...click, seq: 1, yaw: 0 }, click]);
+    room.receiveInputs(id, [{ ...click, seq: 1, yaw: Math.PI }]);
+    expect(game.order(id, { supply: 'build', repairId: 0, runId, purchases }, room.tick)).toBe(true);
+    expect(game.barricades.panels).toMatchObject([{ x: p.x + 2.25, z: p.z }]);
+    expect(room.state(id)!.x).toBe(p.x);
+    expect(game.stateFor(id).scrap).toBe(80);
+  });
+
   it('uses the last accepted look, rejects ineligible survivors, and leaves personal points alone', () => {
     const player = room.addPlayer();
     const game = room.zombies;

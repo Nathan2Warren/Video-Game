@@ -160,7 +160,7 @@ The estates with safes, the marina and yacht club, the superyacht, the jetty and
 
 *Gear and diving (player asks, 2026-11-30):*
 - **Gear** (`shared/gear.ts`, `server/gear.ts`) is the general per-player item system for things you buy once, keep, and wear or take off. The market's goods are separate: they are used up. Ownership is an unlock, so it sits behind one interface (`GearLocker`, in memory today) that O2 accounts will back. What's worn rides in the snapshot. New wearables (wetsuit, fins, a dive light, a parachute) go in `GEAR` and need no new wire messages.
-- **Scuba set** ($300 at the East Quay rental desk on the jetty head, shown on the map as Dive & boat rentals). Worn in the water, the tank breathes, so air never runs down. The tank and mask are drawn on whoever wears one. U or the HUD switch puts it on or takes it off.
+- **Scuba set** ($300 at the East Quay rental desk on the jetty head, shown on the map as Dive & boat rentals). Worn in the water, the tank breathes, so air never runs down. The tank and mask are drawn on whoever wears one. Use `[` or the HUD switch to put it on or take it off. At the desk, `[` buys gear.
 - **Speargun** in the diver's hand, with a kick on firing, a reload where the band is pulled back, and shafts in flight (#136).
 - Later: fins (faster swimming), a dive light for night dives, and a wetsuit look.
 
@@ -630,9 +630,9 @@ Four pockets are always on screen (bottom centre, replacing the ammo readout), a
 - Ammo on every card: the snapshot carries the recipient's own magazine counts that changed (a mags section after the drones, protocol 114, `room.magsFor`), so each tile shows its rounds (fuel as a percentage, spares after a slash in zombie rooms) and the lit card reads "SHOTGUN · 5 / 5".
 
 **Status (`weapon-selector`, #718, built; replaces the holsters).** Client only, no protocol change: picks go through the same `input.select` / `combat.equip` path. The holsters' radial, callout lines and camera move are gone; the draw-from-holster animation, per-tile ammo, seat mode and the phone chip stay.
-- `client/src/weapon-select.ts` defines seven columns shared by the number keys, Tab menu and phone grid. **1 Primary** includes carbine, SMG, shotgun, sniper and LMG. **2 Pistol** draws the sidearm. **3 Melee** prioritizes the Survival knife, then bat, sword and fists. **4 Throwables** holds grenade and Molotov. **5 Devices** holds C4 and mine. **6 Heavy** holds RPG, Stinger, flamethrower and mortar. **7 Gear** holds jetpack, camera drone, bomb drone and robot dog. Each weapon appears exactly once.
+- `client/src/weapon-select.ts` defines seven columns shared by the number keys, F2 menu and phone grid. **1 Primary** includes carbine, SMG, shotgun, sniper and LMG. **2 Pistol** draws the sidearm. **3 Melee** prioritizes the Survival knife, then bat, sword and fists. **4 Throwables** holds grenade and Molotov. **5 Devices** holds C4 and mine. **6 Heavy** holds RPG, Stinger, flamethrower and mortar. **7 Gear** holds jetpack, camera drone, bomb drone and robot dog. Each weapon appears exactly once.
 - What's shown reads the snapshot's `owned` bitmask, so anything granted by the server (pickups, police drops, gun-store buys) appears lit with no extra wiring. Weapons not carried stay in place, dimmed; picking one says NOT CARRIED and draws nothing.
-- `client/src/weapon-select-ui.ts` draws it as plain DOM (no draw calls). Hold Tab: a number picks a column, the next number a weapon in it, or mouse flicks (`FlickStick`, a sprung virtual stick fed by mouse movement while open) step the highlight round the grid; it opens on the weapon in hand; letting go of Tab draws the highlight.
+- `client/src/weapon-select-ui.ts` draws it as plain DOM (no draw calls). Hold F2: a number picks a column, the next number a weapon in it, or mouse flicks (`FlickStick`, a sprung virtual stick fed by mouse movement while open) step the highlight round the grid; it opens on the weapon in hand; letting go of F2 draws the highlight.
 - **Number keys with the menu closed** switch to a column and cycle through carried items on repeated presses. Returning to 1 recalls your last primary if you still carry it. Rapid presses cycle from the pending pick while the server responds. V toggles the jetpack separately. Crewed aircraft retain their seat keys. Q, F and J/K/L are unchanged.
 - **Phone:** the WEAPONS chip over the ammo opens the grid. Tap a weapon to draw it; tap a column heading or a dimmed weapon to look at it; drag from the chip onto a weapon and let go to draw; tap outside to close. Tiles are 44 px tall.
 - **In a seat** only the Pistol and Throwables columns show, with only the window weapons (sidearm, grenade, Molotov). Off in the same places the holsters were (aircraft, drones, wingsuit, tank or HIMARS guns, casino seat, map, laid mortar).
@@ -651,7 +651,7 @@ The owner's ask from 2026-12-04: a vehicle for going deep fast, so the far dive 
 
 #### S1. Diver scooter
 
-**What it is.** A yellow handheld scooter, bought once as gear (like scuba, `shared/gear.ts`) at the East Quay rental desk. Like the scuba set it comes out by itself in the water and stows on land; the gear switch (U, or the gear button on a phone) turns it off. Price $600 (tunable in `GEAR_INFO`).
+**What it is.** A yellow handheld scooter, bought once as gear (like scuba, `shared/gear.ts`) at the East Quay rental desk. Like the scuba set it comes out by itself in the water and stows on land. Press `]` or use the gear button on a phone to turn it off. Price $600 (tunable in `GEAR_INFO`).
 
 **Handling** (in `shared/swim.ts`, so prediction and the server already match):
 - Holding the motor pulls the diver along the camera's aim, pitch included, at **8 m/s** under water (about twice a sprinting swimmer; a real Seabob does about 5.5 m/s), reaching it in about 1.5 s, and 5 m/s across the surface. Letting go coasts to swimming speed over about a second.
@@ -942,7 +942,7 @@ The owner's ask (2026-12-04): "drive out on boats and go fishing". Rod and reel 
 - **Later (not v1):** gear progression (R5), crew play and rod holders (R6), shark steals and dynamite fishing (R7). Phone controls are in R1, not later: every action needs a phone button from day one.
 
 **R1. The core loop**
-1. **Get a rod.** A rod is a holster item (the Tab selector, `#630`): bought at the fish market stall for $100 and kept for the session, or lent free with the fishing charter (R2). It is not a weapon; with it out, the fire button casts and reels.
+1. **Get a rod.** A rod is a holster item (the F2 selector, `#630`): bought at the fish market stall for $100 and kept for the session, or lent free with the fishing charter (R2). It is not a weapon; with it out, the fire button casts and reels.
 2. **Cast.** Hold fire to charge (a power arc on the HUD), release to cast in the aim direction: 8 to 35 m from a boat or pier, further with better gear later. The lure splashes and sinks to the chosen depth: **bottom** (it sinks to the seabed, for reef and wreck fish) or **mid-water** (it stops at 8 m, for pelagics). The scroll wheel or a phone toggle picks which before the cast. You can't cast while driving a moving boat, swimming, or from the street (the lure must land in water deeper than 1.5 m).
 3. **Wait for a bite.** The server rolls a bite chance once a second from the fishing ground under the lure (R2 sets the odds; R1 ships with one table for the whole sea). Typical waits: 5 to 25 s. A nibble first (the bobber dips, a tick sound, the rod tip twitches), then a strike: "Fish on!". Holding fire within 1.5 s of the strike sets the hook; miss it and the fish is gone.
 4. **Fight.** Hold fire to reel, let go to give line. A tension bar sits by the crosshair, green to red:
@@ -988,7 +988,7 @@ The owner's ask (2026-12-04): "drive out on boats and go fishing". Rod and reel 
 **Controls**
 | Action | Keyboard and mouse | Phone |
 |---|---|---|
-| Rod out | Tab holster (rod slot) | Holster wheel |
+| Rod out | F2 holster (rod slot) | Holster wheel |
 | Bottom or mid-water | Scroll wheel while not cast | DEPTH chip beside the fire button |
 | Cast | Hold fire to charge, release | Hold CAST (the fire button relabels), release |
 | Set the hook | Hold fire on the strike | Hold REEL |

@@ -46,6 +46,8 @@ import { GEAR_ACTION_TYPE, GEAR_STATE_TYPE, GearCodecError, gearSize, readGear, 
 import { GUN_STORE_ACTION_TYPE, GUN_STORE_STATE_TYPE, GunStoreCodecError, gunStoreSize, readGunStore, writeGunStore, type GunStoreActionMessage, type GunStoreStateMessage } from './gun-store-codec';
 import { HELLO_TYPE, helloSize, JOIN_TYPE, joinSize, readHello, readJoin, SessionCodecError, writeHello, writeJoin, type HelloMessage, type JoinMessage } from './session-codec';
 import { MARKET_ACTION_TYPE, MARKET_STATE_TYPE, marketSize, MarketCodecError, readMarket, writeMarket, type MarketActionMessage, type MarketStateMessage } from './market-codec';
+import { CHAT_TYPE, chatSize, readChat, writeChat, type ChatMessage } from './chat-codec';
+export { CHAT_LIMIT, cleanChat, type ChatMessage } from './chat-codec';
 import { VOICE_TYPE, readVoice, voiceSize, writeVoice, type VoiceMessage } from './voice-codec';
 
 export { MAX_VOICE_DATA, type VoiceMessage } from './voice-codec';
@@ -156,6 +158,7 @@ export const MessageType = {
   BountyState: BOUNTY_STATE_TYPE,
   Death: DEATH_TYPE,
   Join: JOIN_TYPE,
+  Chat: CHAT_TYPE,
   Voice: VOICE_TYPE,
 } as const;
 
@@ -480,7 +483,7 @@ export interface SnapshotMessage {
   mags?: readonly Mag[];
 }
 
-export type Message = GunGameMessage | HelloMessage | JoinMessage | VoiceMessage | InputMessage | SnapshotMessage | CasinoActionMessage | CasinoStateMessage | BankActionMessage | BankStateMessage | MarketActionMessage | MarketStateMessage | CourtStateMessage | EstateActionMessage | EstateStateMessage | VolleyStateMessage | SpearStateMessage | RidesMessage | SkateRunMessage | SkydiveStateMessage | GearActionMessage | GearStateMessage | GunStoreActionMessage | GunStoreStateMessage | DrinkActionMessage | DrinkStateMessage | ZombieStateMessage | BarricadesMessage | InfectedStateMessage | ZombieActionMessage | SetLookMessage | LooksMessage | BirdStateMessage | PropStateMessage | WallStateMessage | RebuildMessage | ToppleMessage | BuildingFireMessage | OwnerUnlockMessage | RosterMessage | BountyStateMessage | DeathMessage | StuntEventMessage | FerryTripMessage | RaceStateMessage | RaceActionMessage | FishMarketActionMessage | FishMarketStateMessage | TruckStateMessage | TruckActionMessage | SmuggleStateMessage | FishingActionMessage | FishingStateMessage | FishingLinesMessage | FortGunsMessage;
+export type Message = GunGameMessage | HelloMessage | JoinMessage | ChatMessage | VoiceMessage | InputMessage | SnapshotMessage | CasinoActionMessage | CasinoStateMessage | BankActionMessage | BankStateMessage | MarketActionMessage | MarketStateMessage | CourtStateMessage | EstateActionMessage | EstateStateMessage | VolleyStateMessage | SpearStateMessage | RidesMessage | SkateRunMessage | SkydiveStateMessage | GearActionMessage | GearStateMessage | GunStoreActionMessage | GunStoreStateMessage | DrinkActionMessage | DrinkStateMessage | ZombieStateMessage | BarricadesMessage | InfectedStateMessage | ZombieActionMessage | SetLookMessage | LooksMessage | BirdStateMessage | PropStateMessage | WallStateMessage | RebuildMessage | ToppleMessage | BuildingFireMessage | OwnerUnlockMessage | RosterMessage | BountyStateMessage | DeathMessage | StuntEventMessage | FerryTripMessage | RaceStateMessage | RaceActionMessage | FishMarketActionMessage | FishMarketStateMessage | TruckStateMessage | TruckActionMessage | SmuggleStateMessage | FishingActionMessage | FishingStateMessage | FishingLinesMessage | FortGunsMessage;
 
 const HEADER = 2;
 /** Swim state: mode and flags, vault/climb ticks, push ticks, and breath. */
@@ -834,6 +837,7 @@ export function encode(message: Message | PackedSnapshot): ArrayBuffer {
   let size = HEADER;
   if (message.type === MessageType.Hello) size += helloSize(message);
   else if (message.type === MessageType.Join) size += joinSize(message);
+  else if (message.type === MessageType.Chat) size += chatSize(message);
   else if (message.type === MessageType.Voice) size += voiceSize(message);
   else if (message.type === MessageType.Input) size += 1 + message.inputs.length * INPUT_BYTES;
   else if (message.type === MessageType.CasinoAction || message.type === MessageType.CasinoState) size += casinoSize(message);
@@ -884,6 +888,8 @@ export function encode(message: Message | PackedSnapshot): ArrayBuffer {
     writeGun(message, view, o);
   } else if (message.type === MessageType.Join) {
     writeJoin(message, view, o);
+  } else if (message.type === MessageType.Chat) {
+    writeChat(message, view, o);
   } else if (message.type === MessageType.Voice) {
     writeVoice(message, view, o);
   } else if (message.type === MessageType.Input) {
@@ -1335,6 +1341,7 @@ function decodeMessage(data: ArrayBuffer | Uint8Array, previous?: VehicleBaselin
       throw error;
     }
   }
+  if (type === MessageType.Chat) return readChat(view, o);
   if (type === MessageType.Voice) return readVoice(view, o);
   if (type === MessageType.Input) {
     need(1);

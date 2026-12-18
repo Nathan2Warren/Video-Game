@@ -4,6 +4,7 @@ import {
   initPhysics, MAX_HEALTH, REVIVE_TICKS, TICK_HZ, zombieBite, ZOMBIE_PLAYER_RISE_TICKS,
   ZOMBIE_ZONE, type CareOrder,
 } from '@game/shared';
+import { Roster } from './roster';
 import { Room } from './room';
 
 beforeAll(() => initPhysics());
@@ -177,11 +178,16 @@ describe('Harbor Key survivor care', () => {
   it('resolves a tie at the bleed deadline once, locking out ordinary respawn for a non-bite fatality', () => {
     const start = room.tick;
     hit(patient);
+    const roster = new Roster();
+    const sockets = new Map([[patient, {} as import('ws').WebSocket]]);
+    const deaths = () => roster.update(room, sockets, new Map())?.players[0]?.deaths;
     run(BLEED_TICKS - REVIVE_TICKS - 1);
+    expect(deaths()).toBe(0);
     const q = order('revive');
     run();
     expect(care()?.holds[0]?.endsAt).toBe(start + BLEED_TICKS);
     hold(q, REVIVE_TICKS);
+    expect(deaths()).toBe(1);
     expect(game().awaitingNextRun(patient)).toBe(true);
     const left = state().left;
     run(ZOMBIE_PLAYER_RISE_TICKS + 10);

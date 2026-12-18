@@ -2,6 +2,8 @@
 
 The first playable street starts the six-second countdown automatically. A teammate still loading stays out of the fight until ready. After 30 seconds of loading you can retry or leave. A late arrival enters near the squad with two seconds of protection against infected. Attacking or interacting ends that protection. Reconnecting restores the original survivor and deadlines.
 
+In Zombie Survival and Last Crossing, look for **mint player icons** on the minimap. An arrow at the edge points toward a distant teammate. A **coral cross** marks someone you can still rescue. Press **M** or tap the minimap to see names and distances. These markers work even with overhead names turned off.
+
 The server counts standing survivors when the countdown or breather ends. Each additional survivor adds 25% of the solo wave. A late join or a loss changes the following round. The current wave keeps its count.
 
 | Wave | Solo | Two players | Four players | Regular spawn limit on the street | Specialist share |
@@ -24,6 +26,7 @@ The break between waves lasts ten seconds. A clock ticks at 3, 2 and 1 before th
 
 **Esc → Quick access → Infected field guide** opens all 18 profiles during Survival and Last Crossing. The room keeps running. Escape or Close returns to settings.
 
+- The Brute and Siege Brute stand twice as tall as a walker and have 30 times its base health. The wave 5 Brute has 3,000 HP. Aim high for headshots.
 - The Reeler pulls without dealing damage. A later bite can still hurt.
 - The Vault crouches for 0.6 seconds, then jumps toward the spot it lined up. Sidestep before it lands to avoid the pin.
 - Look for the Boomer’s huge belly and amber sacs. Its death blast deals up to 30 damage within four metres, with cover and armour protection. If any living survivor is within four metres when it dies, five additional runners join the queue once, even through cover. These extras count toward the remaining enemies and kills. Only scheduled infected advance city objectives.
@@ -90,7 +93,21 @@ Within three metres of a patient, a blocked route, busy helper or gap beyond rea
 
 Bites damage armor first, then health. If a survivor dies from a zombie attack while the team survives, they rise as a zombie after four seconds. A rise due during a break waits for the next fight.
 
+**Revive points** bring back eliminated teammates. Every third wave, look for up to two purple hearts on the map, 30–60 m from the nearest standing survivor when placed. Each can bring back one teammate. The prompt names who will return, starting with the longest waiting connected players.
+
+Stand within 1.6 m and hold **E** or **Revive** for ten seconds. Zombie hits still deal damage. Keep holding while you stay on your feet and in place. If you start before the wave clears, keep holding through the break. New attempts close when the wave ends. The teammate returns nearby at full health with their retained weapons and points. Items dropped on death stay dropped.
+
 While down or eliminated, use the arrow keys or tap the spectator banner to switch between teammates. A revival returns the camera to your survivor. After results, the team returns to the lobby spawn with fresh kits, parked vehicles and a restored city.
+
+## Squad shop and placement
+
+Press **B** or tap the wave and choose **Shop**. Use the category buttons or the left and right arrow keys. **Supplies** has squad upgrades and emergency aid. **Structures** has barricades, electric fences, turrets and wire. **Equipment** has traps, utilities, packed kits and remote controls. Hold **Tab** to view the scoreboard. **F2** opens the weapon selector.
+
+Choose **Structures → Wooden barricade** or use **F4** or **Build**. Face the spot you want, 2.25 m ahead. A green check marks a clear preview and a red cross warns of an obstruction or unmet requirement. Left-click or tap **Place** to spend 40 scrap. Facing a damaged portable barricade changes the shortcut to a 15-scrap repair.
+
+Selecting a structure or kit costs nothing. Right-click, press **Esc** or **F7**, or tap **Cancel** to put away the preview.
+
+![Structures tab with barricades and area defenses](screenshots/harbor-key/structures-shop.jpg)
 
 ## Fortifications
 
@@ -116,7 +133,7 @@ Stand within 2 m of an empty, stationary street car to preview a fitting. Infect
 
 ### Field equipment
 
-Open **F3 → Equipment** or tap **Shop → Equipment** in Zombie Survival. Select a kit, aim the amber outline at clear, level ground 1.8 m ahead and hold **E** or the touch action for two seconds. For an electric fence, stand beside an existing portable barricade. Keep clear of people, vehicles, other gear, shop entrances and supply cases. The server checks the site again before spending any scrap.
+Choose a kit from **Structures** or **Equipment**, aim the amber outline at clear, level ground 1.8 m ahead and left-click once. Stand still during the two-second installation. You can look around without changing the chosen direction. You can also hold **E** or the touch action for two seconds. For an electric fence, face the portable barricade you want to fit from within 1.6 m. Keep clear of people, vehicles, other gear, shop entrances and supply cases. The server checks the site again before spending any scrap.
 
 | Equipment | Scrap | Squad limit | Effect | Movable |
 | --- | ---: | ---: | --- | --- |
@@ -140,6 +157,8 @@ To refill, choose **Take ammo** beside the box and hold for one second. For a re
 ## Power-ups
 
 In Zombie Survival, each player kill has a 5% chance to leave a pickup on dry ground for 15 seconds. After a drop, the squad has a four-second cooldown before another can appear. Up to four pickups can be on the street. Walk within 1.25 metres on the same level to collect one for the squad. Walls and barricades block collection.
+
+After a pickup, the squad sees its icon, name, effect and duration for eight seconds or until the next pickup. Timed effects keep counting down on the HUD.
 
 | Pickup | Duration | What it does |
 | --- | --- | --- |
@@ -187,7 +206,7 @@ The server records the wave 5 warning at 40%, each stage’s start tick and the 
 
 An armored van visits Harbor Key on waves 5, 10, 15 and every fifth wave after that. It stays through the break and leaves as soon as the next wave clears. The HUD shows distance and waves left. Select the merchant on the map to route to it. A blocked stop sends the van to another curb. If all other stops are blocked, it retries during the arrival wave. Ignoring it never holds up a clear.
 
-On foot beside the van, press **F3** or tap the merchant banner. **Squad shop** still opens the ordinary store. Each van carries one of each offer for the whole squad. Your points pay for the featured weapon, half-price armor or a refill of all carried guns. The featured weapon rotates from a survival-exclusive sword to a guaranteed RPG and then an LMG. The usual weapon limits apply.
+On foot beside the van, press **F3** or tap the merchant banner. **B** opens the regular squad shop even beside the van. Each van carries one of each offer for the whole squad. Your points pay for the featured weapon, half-price armor or a refill of all carried guns. The featured weapon rotates from a survival-exclusive sword to a guaranteed RPG and then an LMG. The usual weapon limits apply.
 
 The fourth offer costs **shared scrap**. Review the price and confirm before spending. Guard, Recovery and Salvage rotate at half price. A maxed rank brings half-price Safe passage instead, still limited to once per wave. If a teammate spends first, review the new quote. Leaving the van or losing the run closes the shop.
 

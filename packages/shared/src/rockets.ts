@@ -1,5 +1,5 @@
 import { TICK_DT } from './constants';
-import { aimRay, BODY_RADIUS, HEAD_Y, type Target } from './combat';
+import { aimRay, BODY_RADIUS, HEAD_Y, targetHeight, targetRadius, type Target } from './combat';
 import { ballisticAt, isMortar, MORTAR_CHARGES, MORTAR_KIND, MORTAR_LIFE_TICKS } from './mortar';
 import { HIMARS_KIND, HIMARS_LIFE_TICKS, HIMARS_SPEEDS, isHimarsRocket } from './himars';
 import { AIR_MISSILE_KIND, AIR_MISSILE_LIFE_TICKS, AIR_MISSILE_SPEED, isNavalShell, LAND_MISSILE_KIND, LAND_MISSILE_LIFE_TICKS, LAND_MISSILE_SPEED, NAVAL_SHELL_KIND, NAVAL_SHELL_LIFE_TICKS, NAVAL_SHELL_SPEED, TORPEDO_KIND, TORPEDO_LIFE_TICKS, TORPEDO_SPEED } from './warship-guns';
@@ -21,8 +21,9 @@ export const ROCKET_LIFE_TICKS = Math.round(300 / ROCKET_SPEED / TICK_DT);
 export const MAX_ROCKETS = 16;
 /** A rocket leaves the tube this far ahead of the aim point over the shoulder (m). */
 export const ROCKET_START = 0.7;
-/** A rocket meets a person within this of its line (their body radius plus the warhead's). */
-export const ROCKET_HIT_RADIUS = BODY_RADIUS + 0.1;
+const ROCKET_RADIUS = 0.1;
+/** A rocket meets a human within this of its line (their body radius plus the warhead's). */
+export const ROCKET_HIT_RADIUS = BODY_RADIUS + ROCKET_RADIUS;
 
 /**
  * What flew: an RPG rocket, a tank's main-gun shell (tank.ts), the Apache's Hydra rockets, the F-35's missiles
@@ -129,7 +130,7 @@ export function rocketAt(r: Rocket, tick: number, out: { x: number; y: number; z
 /**
  * The nearest person whose body a segment of a rocket's path passes through: from `from` along the rocket's
  * direction for `length` metres. Bodies are upright segments from the feet to head height, fattened by
- * ROCKET_HIT_RADIUS. Returns the distance along the segment, or null.
+ * their body radius plus the warhead radius. Returns the distance along the segment, or null.
  */
 export function rocketMeetsPerson(r: Rocket, from: { x: number; y: number; z: number }, length: number, targets: Iterable<Target>, skip: number): { id: number; t: number } | null {
   let best: { id: number; t: number } | null = null;
@@ -143,9 +144,10 @@ export function rocketMeetsPerson(r: Rocket, from: { x: number; y: number; z: nu
     t = Math.max(0, Math.min(length, t));
     const cx = from.x + r.dx * t - p.x;
     const cz = from.z + r.dz * t - p.z;
-    if (cx * cx + cz * cz > ROCKET_HIT_RADIUS * ROCKET_HIT_RADIUS) continue;
+    const radius = targetRadius(p) + ROCKET_RADIUS;
+    if (cx * cx + cz * cz > radius * radius) continue;
     const y = from.y + r.dy * t;
-    if (y < p.y - 0.1 || y > p.y + HEAD_Y + 0.2) continue;
+    if (y < p.y - 0.1 || y > p.y + targetHeight(p, HEAD_Y) + 0.2 * (p.bodySize?.height ?? 1)) continue;
     if (!best || t < best.t) best = { id: p.id, t };
   }
   return best;
@@ -181,12 +183,13 @@ export function flameTargets(x: number, y: number, z: number, yaw: number, pitch
     if (along <= 0) continue;
     // The body's nearest height to the cone's axis at that distance (a body is about a metre and a half tall).
     const axisY = y + dy * along - p.y;
-    const ty = Math.max(0.2, Math.min(1.5, axisY)) + p.y - y;
+    const ty = Math.max(0.2, Math.min(targetHeight(p, 1.5), axisY)) + p.y - y;
     const distance = Math.hypot(tx, ty, tz);
-    if (distance - BODY_RADIUS > range) continue;
+    const radius = targetRadius(p);
+    if (distance - radius > range) continue;
     const dot = (tx * dx + ty * dy + tz * dz) / (distance || 1);
     const angle = Math.acos(Math.max(-1, Math.min(1, dot)));
-    if (distance > BODY_RADIUS && angle > cone + Math.atan(BODY_RADIUS / distance)) continue;
+    if (distance > radius && angle > cone + Math.atan(radius / distance)) continue;
     out.push({ id: p.id, distance });
   }
   return out.sort((a, b) => a.distance - b.distance);

@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { MeshBasicMaterial, PerspectiveCamera } from 'three/webgpu';
-import { HitZone, ZOMBIE_LOOK, type PedSnapshot, type ShotEvent } from '@game/shared';
+import { HitZone, ZOMBIE_BRUTE_LOOK, ZOMBIE_LOOK, type PedSnapshot, type ShotEvent } from '@game/shared';
 import { PedestrianView } from './pedestrians-view';
 import { ZombieHits } from './zombie-hits';
 
@@ -45,6 +45,20 @@ it('only marks local, confirmed zombie hits and keeps a critical pellet over nor
   hits.frame(61, true, camera, clear);
   expect(nodes[0]!.className).toBe('zb-hit');
   expect(impact.mock.calls[1]![1]).toBe('Rforearm');
+  hits.dispose();
+  view.dispose();
+});
+
+it('keeps high Brute shots at their actual height and scales torso zones', () => {
+  const { hits, camera, view } = setup();
+  const brute = { ...ped, look: ZOMBIE_BRUTE_LOOK, y: 1 };
+  const impact = vi.spyOn(view, 'infectedImpact');
+  for (const [height, part] of [[3.25, 'head'], [2.6, 'chest'], [1.8, 'abdomen']] as const) {
+    hits.record({ ...shot, head: part === 'head', to: [0, brute.y + height, brute.z] }, 1, [brute], height);
+    hits.frame(20, true, camera, clear);
+    expect(impact.mock.lastCall![1]).toBe(part);
+    expect(impact.mock.lastCall![2]).toBeCloseTo(height);
+  }
   hits.dispose();
   view.dispose();
 });

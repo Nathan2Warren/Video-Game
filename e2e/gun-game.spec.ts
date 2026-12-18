@@ -46,10 +46,11 @@ test('Gun Game shares the ladder, setback, winner and rematch on desktop and tou
     await score(true);
     await expect(a.locator('.gg strong')).toHaveText('1 / 9');
     await expect.poll(() => game.vulnerable(one!.id), { timeout: 12_000 }).toBe(true);
-    await a.keyboard.press('F2');
+    await a.keyboard.down('Tab');
     await expect(a.locator('.room-standings tbody tr')).toHaveCount(2);
     await expect(a.locator('.room-standings thead')).toContainText('Stage');
-    await a.keyboard.press('F2');
+    await a.keyboard.up('Tab');
+    await expect(a.locator('.room-standings')).toBeHidden();
     for (let i = 0; i < LADDER.length; i++) {
       await score();
       if (i === 5 || i === 6 || i === 7) {

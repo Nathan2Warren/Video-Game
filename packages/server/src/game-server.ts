@@ -11,6 +11,8 @@ import { MemorySurvivalRecords, type SurvivalRecords } from './survival-records'
 import { SurvivalRun } from './survival-run';
 import { SurvivalEntry } from './survival-entry';
 import { Roster } from './roster';
+import { cleanChat } from '@game/shared';
+import { chatTeam } from './chat';
 import { RoomVoice, VoiceBudget } from './room-voice';
 import { MiamiTables, miamiTablesDir } from './miami-tables';
 import { BeachClub } from './beach-club';
@@ -260,7 +262,7 @@ export async function startGameServer(options: GameServerOptions): Promise<GameS
     let net = nets.get(slot.id);
     if (!net) {
       const sockets = new Map<number, WebSocket>();
-      const voice = new RoomVoice(slot.room, (id, message) => {
+      const voice = new RoomVoice((id, message) => {
         const ws = sockets.get(id);
         if (!ws || ws.readyState !== WebSocket.OPEN) return;
         // Drop negotiation traffic before it competes with game state. Preserve revocations.
@@ -387,7 +389,6 @@ export async function startGameServer(options: GameServerOptions): Promise<GameS
       try {
         net.entry?.step(slot.room);
         slot.room.step();
-        net.voice.refresh();
       } catch (error) {
         // A bug in one room's tick mustn't take every other room (and the process) down with it.
         tickErrors++;
@@ -535,7 +536,7 @@ export async function startGameServer(options: GameServerOptions): Promise<GameS
       previous.close(CloseCode.Replaced, 'resumed elsewhere');
     }
     net.sockets.set(id, ws);
-    room.zombies.crossing?.connection(id, false);
+    room.zombies.connection(id, false);
     room.arena?.attach(id, net.names.get(id) ?? '');
     net.roster.changed();
     net.away.delete(id);
@@ -587,6 +588,7 @@ export async function startGameServer(options: GameServerOptions): Promise<GameS
       probe();
     }, PING_MS).unref();
 
+    const chatBudget = new MessageBudget(1, 4, clock.now());
     let voiceBudget: VoiceBudget | undefined;
     ws.on('message', (data: RawData, isBinary: boolean) => {
       if (!isBinary) return ws.close(1003, 'binary only');
@@ -599,6 +601,21 @@ export async function startGameServer(options: GameServerOptions): Promise<GameS
           return;
         }
         if (waiting) return;
+        if (message.type === MessageType.Chat) {
+          const text = cleanChat(message.text);
+          if (!text || message.name || !chatBudget.spend(clock.now())) return;
+          const team = message.team ? chatTeam(room, id) : undefined;
+          if (message.team && !team) {
+            ws.send(encode({ type: MessageType.Chat, name: '', team: true, text: 'No team here. Press Y for everyone.' }));
+            return;
+          }
+          const data = encode({ type: MessageType.Chat, name: net.names.get(id)!, text, team: message.team });
+          for (const [other, socket] of net.sockets) {
+            if (team && chatTeam(room, other) !== team) continue;
+            if (socket.readyState === WebSocket.OPEN && socket.bufferedAmount <= MAX_BUFFERED_BYTES) socket.send(data);
+          }
+          return;
+        }
         if (net.entry && message.type !== MessageType.Input && message.type !== MessageType.Voice &&
             message.type !== MessageType.SetLook) room.zombies.care.interact(id);
         if (message.type === MessageType.Input) room.receiveInputs(id, message.inputs);
@@ -647,7 +664,7 @@ export async function startGameServer(options: GameServerOptions): Promise<GameS
       if (net.sockets.get(id) !== ws || !rooms.slots.has(slot.id)) return;
       net.voice.leave(id);
       room.zombies.care.disconnect(id);
-      room.zombies.crossing?.connection(id, true);
+      room.zombies.connection(id, true);
       room.zombies.interruptUpgrade(id);
       net.sockets.delete(id);
       net.roster.changed();

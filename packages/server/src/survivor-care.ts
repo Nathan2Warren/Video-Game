@@ -1,10 +1,11 @@
 import {
   BLEED_TICKS, Buttons, CARE_REACH, CARE_TIMEOUT, dragInput, DROP_OPEN,
-  fortAction, fortTicks, helping, idleInput, IMMUNITY_TICKS, isDead,
-  REVIVE_HP, REVIVE_TICKS, TICK_HZ, unset, ZombieNotice,
+  fortAction, fortTicks, gearKind, helping, idleInput, IMMUNITY_TICKS, isDead,
+  RECALL_TICKS, REVIVE_HP, REVIVE_TICKS, TICK_HZ, unset, ZombieNotice,
   type CareHold, type CareOrder, type CareState, type DeathCauseId, type InputCommand, type Patient,
   type Simulation, type ZombieWaves,
 } from '@game/shared';
+import type { SurvivorRecalls } from './survivor-recalls';
 import type { SupplyDrops } from './supply-drops';
 import type { Fortifications } from './fortifications';
 import type { SquadFund } from './squad-fund';
@@ -12,9 +13,12 @@ import type { Barricades } from './barricades';
 import { floor, placePatient, reachable, sweepDrag, type Feet } from './rescue-ground';
 
 interface FatalHit { attacker: number; cause: DeathCauseId; tick: number }
-interface Attempt extends CareHold { quote: CareOrder; renewed: number; start: Feet }
+/** Server-only. A turn during a hold must never redirect a paid kit or a redeployment. */
+export interface CareRequest extends CareOrder { placementYaw?: number }
+interface Attempt extends CareHold { quote: CareRequest; renewed: number; start: Feet }
 interface CareHost {
   standing: Set<number>;
+  placementYaw(id: number): number;
   incapacitate(id: number): void;
   death(id: number, hit: FatalHit, tick: number): void;
   revive(id: number, tick: number): void;
@@ -32,13 +36,13 @@ export class SurvivorCare {
   readonly patients = new Map<number, Patient>();
   private readonly hits = new Map<number, FatalHit>();
   private readonly holds = new Map<number, Attempt>();
-  private readonly requests = new Map<number, CareOrder>();
+  private readonly requests = new Map<number, CareRequest>();
   private readonly immunity = new Map<number, number>();
   private readonly arrivals = new Set<number>();
 
   constructor(private readonly sim: Simulation, private readonly panels: Barricades, private readonly waves: ZombieWaves,
     private readonly squad: SquadFund, private readonly fort: Fortifications,
-    private readonly drops: SupplyDrops, private readonly host: CareHost) {}
+    private readonly drops: SupplyDrops, readonly recalls: SurvivorRecalls, private readonly host: CareHost) {}
 
   reset(): void {
     this.hits.clear();
@@ -47,6 +51,7 @@ export class SurvivorCare {
     this.requests.clear();
     this.immunity.clear();
     this.arrivals.clear();
+    this.recalls.reset();
   }
 
   remove(id: number): void {
@@ -57,13 +62,16 @@ export class SurvivorCare {
     this.arrivals.delete(id);
   }
 
-  hurt(id: number): void {
-    this.cancel(id, ZombieNotice.Interrupted);
+  hurt(id: number, zombie = false): void {
+    const action = this.holds.get(id)?.action ?? this.requests.get(id)?.care;
+    if (!zombie || action !== 'recall') this.cancel(id, ZombieNotice.Interrupted);
   }
 
   disconnect(id: number): void {
     this.cancel(id);
-    for (const [helper, h] of this.holds) if (helping(h.action) && h.target === id) this.cancel(helper);
+    for (const [helper, h] of this.holds) {
+      if ((helping(h.action) && h.target === id) || (h.action === 'recall' && this.recalls.recipient(h.target) === id)) this.cancel(helper);
+    }
     for (const [helper, q] of this.requests) if (helping(q.care) && q.target === id) this.requests.delete(helper);
   }
 
@@ -136,6 +144,8 @@ export class SurvivorCare {
 
   cancel(id: number, notice = 0): void {
     const requested = this.requests.delete(id);
+    const hold = this.holds.get(id);
+    if (hold?.action === 'recall') this.recalls.release(hold.target);
     const holding = this.holds.delete(id);
     if (!holding && !requested) return;
     if (notice) this.host.notice(id, notice);
@@ -174,17 +184,24 @@ export class SurvivorCare {
           tick - h.renewed <= CARE_TIMEOUT) h.renewed = tick;
       return;
     }
+    if (q.care === 'recall' && this.waves.phase !== 'wave') return;
     this.host.interruptUpgrade(id);
     this.cancel(id);
-    this.requests.set(id, q);
+    const aimed = q.care === 'deploy' || (gearKind(q.care) && q.care !== 'electric');
+    this.requests.set(id, aimed ? { ...q, placementYaw: this.host.placementYaw(id) } : q);
   }
 
-  private validate(id: number, q: CareOrder, start?: Feet): number {
+  private validate(id: number, q: CareRequest, start?: Feet): number {
     const p = this.sim.players.get(id);
     if (!p || !this.host.standing.has(id) || isDead(p) || p.vehicle || p.mode || p.ride || p.pilot || p.down ||
         p.jack || p.airborne || floor(this.sim, p) === null) return ZombieNotice.OutOfReach;
     if (q.care !== 'drag' && (Math.hypot(p.vx, p.vz) >= 0.1 || (start && gap(p, start) > 0.035))) return ZombieNotice.Moving;
     if (fortAction(q.care)) return this.fort.validate(id, p, q, !start);
+    if (q.care === 'recall') {
+      const site = this.recalls.target(q.target, q.generation, !!start);
+      if (!site) return ZombieNotice.RecallUnavailable;
+      return gap(p, site) <= CARE_REACH && reachable(this.sim, this.panels, p, site) ? 0 : ZombieNotice.OutOfReach;
+    }
     if (q.care === 'open') {
       const site = this.drops.target(q.target, q.generation);
       if (!site) return ZombieNotice.DropGone;
@@ -229,8 +246,9 @@ export class SurvivorCare {
       const notice = this.validate(id, q);
       if (notice) { this.cancel(id, notice); continue; }
       const endsAt = q.care === 'drag' ? 0 : tick + (fortAction(q.care) ? fortTicks(q.care) :
-        q.care === 'open' ? DROP_OPEN : REVIVE_TICKS);
+        q.care === 'recall' ? RECALL_TICKS : q.care === 'open' ? DROP_OPEN : REVIVE_TICKS);
       const p = this.sim.players.get(id)!;
+      if (q.care === 'recall') this.recalls.reserve(q.target);
       if (!endsAt) p.vx = p.vz = 0;
       this.holds.set(id, { player: id, action: q.care, target: q.target, endsAt, quote: q, renewed: tick, start: feet(p) });
       this.waves.revision++;
@@ -246,6 +264,14 @@ export class SurvivorCare {
       const notice = this.validate(id, h.quote, h.start);
       if (notice) { this.cancel(id, notice); continue; }
       if (!h.endsAt || tick < h.endsAt) continue;
+      if (h.action === 'recall') {
+        const player = this.recalls.recipient(h.target);
+        const ok = this.recalls.complete(h.target, tick);
+        this.cancel(id);
+        this.host.notice(id, ok ? ZombieNotice.Recalled : ZombieNotice.RecallBlocked);
+        if (ok) this.host.notice(player, ZombieNotice.Returned);
+        continue;
+      }
       this.cancel(id);
       if (fortAction(h.action)) {
         const result = this.fort.complete(id, h.quote, tick);
@@ -282,6 +308,7 @@ export class SurvivorCare {
   }
 
   changeWave(): void {
+    this.recalls.reset();
     // Only rescue and drag can cross waves. A fitting has a target ID too,
     // and a generator quoted during a break keeps the same last paid wave.
     for (const h of this.holds.values()) {
@@ -292,9 +319,11 @@ export class SurvivorCare {
 
   state(id: number): CareState | undefined {
     const protectedUntil = this.immunity.get(id) ?? 0;
-    if (!protectedUntil && !this.patients.size && !this.holds.size) return;
+    const recalls = this.recalls.state();
+    if (!recalls && !protectedUntil && !this.patients.size && !this.holds.size) return;
     return {
       protectedUntil,
+      ...(recalls ? { recalls } : {}),
       patients: [...this.patients.values()].map(p => ({ ...p })),
       holds: [...this.holds.values()].map(({ player, action, target, endsAt }) => ({ player, action, target, endsAt })),
     };

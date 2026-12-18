@@ -191,11 +191,14 @@ import { heldInput, InfectedView } from './infected-signals';
 import { RaceUi } from './race-ui';
 import { RacesView } from './races-view';
 import { SupplyCases } from './supply-cases';
+import { TeamGraves } from './team-graves';
 import { Powerups } from './powerups';
 import { ALL_SUPPLIES } from '@game/shared';
 import { ZombieShopView } from './zombie-shop-view';
 import { ZombieMerchantView } from './zombie-merchant-view';
 import { BarricadeView } from './barricade-view';
+import { BarricadePreview } from './barricade-preview';
+import { gearKind, type CareOrder, type SquadOrder } from '@game/shared';
 import { BankUi } from './bank-ui';
 import { TruckUi } from './truck-ui';
 import { ArmoredTruckView } from './armored-truck-view';
@@ -301,6 +304,7 @@ import { RoomBadge } from './room-badge';
 import { showInfectedGuide } from './infected-guide';
 import { SettingsMenu } from './settings-menu';
 import { ZombieSpectator } from './zombie-spectator';
+import { PlayerChat } from './player-chat';
 import { VoiceControl } from './voice-control';
 import { ControlsScreen, requestControls } from './controls-screen';
 import { loadControlsHintSeen, saveControlsHintSeen, loadSpeedUnit, saveSpeedUnit, loadAllyNames, saveAllyNames, loadFirstPerson, saveFirstPerson } from './settings';
@@ -1690,9 +1694,11 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     mapUi.setMerchant(merchant, merchant ? merchantWavesLeft(merchant, wave) : 0);
   }
   let supplyCases: SupplyCases | undefined;
+  let graves: TeamGraves | undefined;
   let powerups: Powerups | undefined;
   const barricades = new BarricadeView();
-  world.scene.add(barricades.group);
+  const barricadePreview = new BarricadePreview();
+  world.scene.add(barricades.group, barricadePreview.group);
   // Treasure on the East Quay reef.
   const treasureView = new TreasureView();
   world.scene.add(treasureView.group);
@@ -2254,6 +2260,14 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   const viewTarget = new THREE.Vector3();
   const diveDir = new THREE.Vector3();
 
+  // Capture typing before the gameplay and menu shortcuts, including while spectating.
+  let chatReady = false;
+  const chat: PlayerChat = new PlayerChat(
+    () => !chatReady || !connection.open || ended || squadBusy() || squadUi.isOpen || storeUi.isOpen ||
+      friendsUi.isOpen || bankUi.dialing.open || !!document.querySelector('dialog[open]'),
+    () => input.releaseForMenu(),
+    (text, team) => connection.sendChat(text, team),
+  );
   const input = new InputSampler(renderer.domElement);
   const touchUi = detectTouch(location.search);
   // The minimap and the full map (M, or the MAP button on a phone), drawn from the layout.
@@ -2321,6 +2335,8 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     const s = smuggleView.state;
     const live: LiveMarker[] = [];
     crossing?.markers(live);
+    const recalls = zombieUi.latest?.care?.recalls;
+    if (recalls) for (const site of recalls) live.push({ kind: 'recall', x: site.x, z: site.z });
     if (s && s.phase !== SmugglePhase.Idle && s.packages.some((p) => !(p.release === p.land))) live.push({ kind: 'zone', x: s.zone.x, z: s.zone.z, r: ZONE_RADIUS });
     if (smuggleView.planePose) live.push({ kind: 'plane', x: smuggleView.planePose.x, z: smuggleView.planePose.z });
     const mine = smuggleCarried(playerId);
@@ -2378,8 +2394,11 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   const racesView = new RacesView();
   world.scene.add(racesView.group);
   const raceUi = new RaceUi(() => playerId, (action) => connection.sendRaceAction(action), layout.lands, touchUi);
-  const squadBusy = () => standings.interactive || settings.isOpen || controlsScreen.isOpen || mapUi.isOpen || photo.active || selectUi.open;
+  const squadBusy = () => chat.open || standings.interactive || settings.isOpen || controlsScreen.isOpen || mapUi.isOpen || photo.active ||
+    selectUi.open || storeUi.isOpen || friendsUi.isOpen || casinoUi.seat >= 0 || casinoUi.playingRoulette || input.droneKey !== null ||
+    !!jetCockpit?.root.visible;
   const squadUi = new SquadUi(touchUi, 'Shop', 'Build', (order) => connection.sendSquadOrder(order), () => {
+    rescue.cancelPlacement();
     touchControls?.release();
     input.releaseForMenu();
   }, squadBusy, (order) => connection.sendMerchantOrder(order));
@@ -2391,6 +2410,8 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   if (crossing) world.scene.add(crossing.group);
   let arena: GunGameView | null = null;
   const zombieCity = new ZombieCity();
+  // Send a new placement immediately after the input carrying its heading on the ordered socket.
+  let placementOrder: CareOrder | SquadOrder | undefined;
   const rescue = new RescueUi(touchUi, {
     revive: 'Revive', drag: 'Drag', ping: 'Ping', open: 'Open', next: 'Next',
     build: {
@@ -2399,12 +2420,26 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       generator: 'Install generator', refuel: 'Refuel', repair: 'Repair', dismantle: 'Dismantle',
     },
   },
-    order => connection.sendCare(order), (a, b) => {
+    order => {
+      if (!order.renew && (gearKind(order.care) || order.care === 'deploy')) placementOrder = order;
+      else connection.sendCare(order);
+    }, (a, b) => {
       const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
       const len = Math.hypot(dx, dy, dz);
       return len >= 0.01 && !!sim.physics.raycast(a.x, a.y + 0.85, a.z, dx / len, dy / len, dz / len, len);
     });
-  squadUi.onGear = choice => rescue.armGear(choice);
+  const startPlacement = (choice: Parameters<typeof rescue.armGear>[0]) => {
+    input.releaseForMenu();
+    rescue.armGear(choice);
+    if (!touchUi && !input.captured) input.grabPointer();
+  };
+  squadUi.onGear = startPlacement;
+  squadUi.onBarricade = () => {
+    const runId = zombieUi.latest?.squad.runId;
+    if (runId) startPlacement({ action: 'barricade', runId });
+  };
+  rescue.onBuild = order => { placementOrder = order; };
+  input.onPlacement = (button, yaw) => rescue.placementButton(button, yaw);
   const harbor = new HarborLighting();
   let dispatch: HarborRadio | undefined;
   const storm = new StormClock();
@@ -2469,7 +2504,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   const marketUi = new MarketUi((action, stall, item) => connection.sendMarket(action, stall, item), detectTouch(location.search));
   /** Gear: the dive desk's scuba set and the quartermaster's jetpack, their switches, and the tank and mask (or the pack) on whoever wears one. */
   const gearUi = new GearUi((action, item) => connection.sendGear(action, item), detectTouch(location.search), hasBase(layout));
-  // Tab (or the phone's weapon chip): the weapon grid, numbers or flicks to pick, let go to draw (weapon-select-ui.ts).
+  // F2 (or the phone's weapon chip): the weapon grid, numbers or flicks to pick, let go to draw (weapon-select-ui.ts).
   const selectUi = new WeaponSelectUi({ equip: (weapon) => { input.touch.pick = weapon; }, toggleJetpack: () => gearUi.switchItem('jetpack') }, touchUi);
   input.tossPrimary = () => {
     if (!selfSnap || !selectNow) return undefined;
@@ -3601,11 +3636,12 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
   // The menu button opens the settings card (Resume, Leave room); the police switch there is the same one P flips.
   const settings = new SettingsMenu(() => end(), {
     canvas: renderer.domElement,
-    blocked: (): boolean => ended || !selfSnap || killShown || mapUi.isOpen || controlsScreen.isOpen || storeUi.isOpen ||
+    blocked: (): boolean => chat.open || ended || !selfSnap || killShown || mapUi.isOpen || controlsScreen.isOpen || storeUi.isOpen ||
       friendsUi.isOpen || bankUi.dialing.open || casinoUi.playingRoulette || casinoUi.seat >= 0 ||
       photo.active || input.droneKey !== null ||
       Array.from(document.querySelectorAll('dialog[open], [role="dialog"]')).some((el) => el.getClientRects().length > 0),
     cancelSelection: () => {
+      if (rescue.cancelPlacement()) return true;
       if (!selectUi.open) return false;
       selectUi.cancel();
       return true;
@@ -3747,12 +3783,17 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     key: 'N',
     onChange: (on) => audio.setMuted(!on),
   }));
-  const standings = new RoomStandings(voice, () => input.releaseForMenu());
+  const standings = new RoomStandings(voice, {
+    blocked: (): boolean => settings.isOpen || controlsScreen.isOpen || mapUi.isOpen || photo.active || selectUi.open ||
+      storeUi.isOpen || squadUi.isOpen || friendsUi.isOpen || !!document.querySelector('dialog[open]'),
+    releasePointer: () => settings.releasePointer(),
+    grabPointer: () => input.grabPointer(),
+  });
   settings.addAction({
     id: 'standings',
     title: 'Room standings',
     detail: 'Scores, ping and individual voice mutes.',
-    key: 'F2',
+    key: 'Tab',
     onClick: () => {
       settings.close();
       standings.open();
@@ -3945,6 +3986,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     fx.clearDamage();
   };
   const events: ConnectionEvents = {
+    onChat: (message) => chat.receive(message),
     onVoice: (message) => voice.receive(message),
     onHello(id, _tick, hello) {
       lastPrimary = -1;
@@ -3990,6 +4032,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       resume = hello.resume;
       reconnectTries = 0;
       badge.joined(hello.roomName, hello.capacity, hello.name);
+      chatReady = true;
       settings.setRoom(hello.roomName);
       standings.joined(hello);
       arena?.dispose();
@@ -4008,10 +4051,13 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       rescue.reset();
       forts.reset();
       delivery.reset();
+      graves?.dispose();
+      graves = undefined;
       powerups?.dispose();
       powerups = undefined;
       cityEvent.reset();
       zombieRoom = hello.mode === 'zombies' || hello.mode === 'crossing';
+      if (zombieRoom) graves = new TeamGraves(world.scene);
       zombieUi.localResults = hello.mode === 'crossing';
       crossing?.reset();
       waitingForStreet = zombieRoom && !hello.resumed;
@@ -4025,7 +4071,8 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       storm.update(undefined, 'idle', 0);
       world.setCloudCover(0);
       allySwitch.lock(zombieRoom ? null : 'Available in Zombie Survival.');
-      voice.room(zombieRoom);
+      // A new Survival socket cannot signal until the server has admitted its player.
+      voice.setAvailable(!zombieRoom || hello.resumed);
       hud.zombieDamage.reset();
       zombieHits?.dispose();
       zombieHits = zombieRoom ? new ZombieHits(pedView) : undefined;
@@ -4096,6 +4143,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       looks.keepOnly(snapshot.players);
       badge.players(snapshot.players.length);
       standings.snapshot(snapshot.players);
+      graves?.snapshot(snapshot.players);
       lastSnapshotAt = performance.now();
       // The smuggling run's buyer stands on his boat's deck, drawn with the pedestrians (he isn't one on the server).
       const buyerPed = smuggleView.buyerPed();
@@ -4467,7 +4515,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
         input.yaw = self.yaw;
         cameraCollision.reset();
       }
-      // Remember primaries drawn through Tab, quick swap and pickups too.
+      // Remember primaries drawn through F2, quick swap and pickups too.
       if (lastPrimary >= 0 && !((self.owned ?? 0) & weaponBit(lastPrimary))) lastPrimary = -1;
       if (self.weapon !== selfSnap?.weapon && categoryOf(self.weapon) === 0) lastPrimary = self.weapon;
       if (numberPick?.weapon === self.weapon) numberPick = null;
@@ -4614,7 +4662,9 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       standings.roster(message.players);
       if (zombieRoom) {
         allies.roster(message.players, playerId);
+        mapUi.squad.setRoster(message.players, playerId);
         spectator.roster(message.players);
+        graves?.roster(message.players, playerId);
         rescue.roster(message.players);
         crossing?.roster(message.players);
       }
@@ -4624,6 +4674,8 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
         if (preview?.newRound(state.phase)) resetDamage();
         else if (zombieUi.latest && zombieUi.latest.squad.runId !== state.squad.runId) gore?.reset();
         standings.survival(state);
+        mapUi.squad.setState(state, playerId);
+        graves?.state(state);
         if (crossing) {
           const prev = zombieUi.latest?.crossing?.roadblock;
           if (prev) sim.locked.delete(prev);
@@ -4633,7 +4685,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
         }
         zombieUi.update(state, playerId);
         if (state.powers && !powerups) {
-          powerups = new Powerups();
+          powerups = new Powerups(zombieUi.powerExtras);
           world.scene.add(powerups.group);
         }
         if (!crossing && state.phase === 'breather' && state.wave === MERCHANT_INTERVAL - 1) void merchantView.prepare();
@@ -4646,9 +4698,11 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
         const mask = active ? state.squad.searched : ALL_SUPPLIES;
         const upgraded = active ? state.squad.upgraded : ALL_SUPPLIES;
         supplyCases.setMask(mask, upgraded);
+        supplyCases.recalls(state.care?.recalls);
         mapUi.setSupplies(mask, upgraded, active && !state.drop?.opened ? state.drop?.site : undefined,
           active && state.event?.claimedBy === undefined ? state.event?.site : undefined);
-        voice.team(state.joined);
+        // Once admitted, stay in room voice through downs, spectating and the next run.
+        if (state.joined) voice.setAvailable(true);
         squadUi.update(state);
       }
     },
@@ -4746,10 +4800,13 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       rescue.reset();
       forts.reset();
       delivery.reset();
+      graves?.dispose();
+      graves = undefined;
       powerups?.dispose();
       powerups = undefined;
       cityEvent.reset();
       showMerchant();
+      supplyCases?.recalls();
       mapUi.setSupplies(ALL_SUPPLIES);
       zombieUi.update(null);
       rescue.setPanels([]);
@@ -4757,11 +4814,15 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       sim.physics.barricades = [];
       standings.reset();
       allies.roster([], playerId);
+      mapUi.squad.setRoster([], playerId);
+      mapUi.squad.setState(null, playerId);
       spectator.roster([]);
       hud.zombieDamage.reset();
       zombieHits?.dispose();
       zombieHits = undefined;
-      voice.team(false);
+      chatReady = false;
+      chat.reset();
+      voice.setAvailable(false);
       squadUi.update(null);
       if (infected) infected.state = null;
       pedView.resetInfectedRoles();
@@ -6187,7 +6248,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
         raw.buttons &= ~(Buttons.Jump | Buttons.Rise | Buttons.Sprint);
       }
       // Browsing the gun store's menu: standing at the counter, hands off the trigger.
-      if (storeUi.isOpen || squadUi.isOpen) {
+      if (chat.open || storeUi.isOpen || squadUi.isOpen) {
         raw.moveX = 0;
         raw.moveZ = 0;
         raw.buttons = 0;
@@ -6226,6 +6287,11 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       driveThrottle = -cmd.moveZ;
       if (jetCockpit?.root.visible && craft && isJet(craft)) jetCockpit.controls.sample(craft, cmd);
       connection.sendInput(cmd);
+      if (placementOrder) {
+        if ('care' in placementOrder) connection.sendCare(placementOrder);
+        else connection.sendSquadOrder(placementOrder);
+        placementOrder = undefined;
+      }
       localTick++;
       // On the court Fire is the shot: count its charge as the server will, and draw no gunfire.
       hoops.sample(playerId, (cmd.buttons & Buttons.Fire) !== 0, (cmd.buttons & Buttons.Reload) !== 0, predictor?.state ?? null);
@@ -6841,7 +6907,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     wasSeated = seatedNow;
     input.dragLook = !!stoolNow;
     // The map and a casino seat free the mouse on purpose: a key press after coming back to the window leaves it free.
-    input.freeMouse = settings.isOpen || squadUi.isOpen || standings.interactive || mapUi.isOpen || seatedNow || storeUi.isOpen;
+    input.freeMouse = chat.open || settings.isOpen || squadUi.isOpen || standings.interactive || mapUi.isOpen || seatedNow || storeUi.isOpen;
     const onBoat = !!inside && !!predictor?.vehicle && isBoat(predictor.vehicle);
     const flying = !!inside && !!predictor?.vehicle && isAircraft(predictor.vehicle);
     // Aiming down the sights (right-click toggles it on foot, the touch AIM button on a phone). The camera moves to the
@@ -8235,7 +8301,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       mapUi.bounty = bountyView.pin(bountyLive);
       // The cash truck on the map while it's out with bags in it.
       mapUi.trucks = truckCar && truckState && truckState.phase !== TruckPhase.Idle && truckState.bags ? [{ x: truckCar.x, z: truckCar.z, colour: '#d9822b', glyph: '🚚', name: 'Cash truck' }] : [];
-      mapUi.update({ x: self.x, z: self.z, yaw: input.viewYaw, driving: driving !== 0, speed: own?.speed ?? 0 }, frameDt);
+      mapUi.update({ peers: remotes, x: self.x, z: self.z, yaw: input.viewYaw, driving: driving !== 0, speed: own?.speed ?? 0 }, frameDt);
       // The high-dive's climb and jump prompt wins, then the dock's hire prompt, which sits in the same spot.
       const dive = me && !me.ride ? divePrompt(me, !inside, touchUi) : null;
       divePromptLine.show(dive);
@@ -8312,9 +8378,10 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       volleyView.kick(at.x, at.z, p.size, at.y);
     }
     volleyView.tick(frameDt);
-    const listener = droneNow ? { x: droneNow.x, y: droneNow.y, z: droneNow.z, yaw: input.yaw } : { x: target.x, y: self?.y ?? 0, z: target.z, yaw: input.viewYaw };
+    const listener = droneNow ? { x: droneNow.x, y: droneNow.y, z: droneNow.z, yaw: input.yaw } : { x: target.x, y: feetY, z: target.z, yaw: input.viewYaw };
     // Only the renderer and rotor mixer see the supply flight. It never enters vehicle, target or NPC lists.
     const flight = delivery.update(zombieRoom ? zombieUi.latest?.drop : undefined, estimatedTick, reducedFlash, listener, audio.harborOutput?.bus);
+    supplyCases?.project(camera.position, estimatedTick, reducedFlash);
     powerups?.update(zombieUi.latest, estimatedTick, meNow, input.yaw, reducedFlash);
     cityEvent.update(zombieRoom && zombieUi.latest?.joined ? zombieUi.latest.event : undefined, estimatedTick);
     const fortified = zombieRoom && forts.begin(zombieUi.latest);
@@ -8322,7 +8389,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       zombieUi.latest?.phase === 'wave' ? zombieUi.latest.fort?.gear : undefined);
     const liveCity = zombieUi.latest?.phase === 'over' ? undefined : zombieCity.state;
     dispatch?.update(audio.harborOutput, liveCity, estimatedTick, zombieCity.warningTick, powerAt(harbor.banks, listener),
-      listener, infected?.state?.infected ?? [], selfSnap?.health && !holdPeople ? peds : [], [storm.caption, forts.sound.caption, delivery.caption].filter(Boolean).join('\n'));
+      listener, infected?.state?.infected ?? [], (watched || selfSnap?.health) && !holdPeople ? peds : [], [storm.caption, forts.sound.caption, delivery.caption].filter(Boolean).join('\n'));
     if (rain) {
       const cabin = !!inside && !onBoat && Math.abs(predictor?.vehicle?.speed ?? 0) < 1;
       const covered = cabin || !!indoors || (storm.rain > 0 && rain.cover.at(listener.x, listener.z) > listener.y + 1.8);
@@ -8459,12 +8526,16 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       if (avatar && jackers.has(j.thief)) drivers.grab(j.car, avatar, j.u);
     }
     carGlass.update(shownCars, frameDt);
+    if (rescue.building && zombieRoom) {
+      rescue.barricadeClear = barricadePreview.update(sim, predictor?.state ?? undefined, rescue.placementYaw ?? input.yaw,
+        barricades.panels, zombieUi.latest?.scrap ?? 0, zombieUi.latest?.fort?.gear);
+    } else if (barricadePreview.group.visible) barricadePreview.reset();
     if (fortified) {
       const kind = rescue.placement;
       const panelId = rescue.electricTarget;
       const panel = panelId ? barricades.panels.find(p => p.id === panelId) : undefined;
       const preview = panel ? { ...panel, kind: 'electric' as const } :
-        kind && predictor?.state ? gearSite(kind, predictor.state, input.yaw) : undefined;
+        kind && predictor?.state ? gearSite(kind, predictor.state, rescue.placementYaw ?? input.yaw) : undefined;
       forts.draw(zombieUi.latest!, barricades.panels, hideTraffic ? [] : shownCars, rescue.preview, camera.position,
         estimatedTick, harbor.banks, preview);
     }
@@ -8948,6 +9019,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     // Three can retain the last renderer in shared shader nodes. Drop the callback that captures this world.
     renderer.onDeviceLost = defaultDeviceLost;
     // Closing the tab or leaving for the menu frees our slot at once; a page being discarded can still resume.
+    chat.dispose();
     voice.dispose();
     connection.dispose(leave);
     preview?.dispose();
@@ -9074,9 +9146,11 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     dogView.dispose();
     pickupsView.dispose();
     zombieShop.dispose();
+    graves?.dispose();
     powerups?.dispose();
     merchantView.dispose();
     supplyCases?.dispose();
+    barricadePreview.dispose();
     barricades.dispose();
     forts.dispose();
     delivery.dispose();
@@ -9093,6 +9167,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     jetWingView.dispose();
     gearUi.dispose();
     selectUi.dispose();
+    input.onPlacement = null;
     input.onWeaponMenu = input.lookSink = null;
     input.tossPrimary = null;
     input.onNumber = null;

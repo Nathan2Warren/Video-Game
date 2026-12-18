@@ -2,7 +2,8 @@ import * as THREE from 'three/webgpu';
 import { attribute, vertexColor } from 'three/tsl';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { ALL_SUPPLIES, SUPPLY_SITES } from '@game/shared';
+import { ALL_SUPPLIES, RECALL_SITES, SUPPLY_SITES, type RecallSite } from '@game/shared';
+import { projector, ReviveProjection } from './revive-point';
 import { paint } from './rental-shack-view';
 
 /** Solid arrows read from both sides of a shop, with normal depth testing against walls. */
@@ -18,7 +19,7 @@ function chevron(): THREE.BufferGeometry {
   return new THREE.ExtrudeGeometry(v, { depth: 0.023, bevelEnabled: false }).translate(0, 0, -0.0115);
 }
 
-function siteGeometry(kind: 'aid' | 'ammo' | 'upgrade'): THREE.BufferGeometry {
+function siteGeometry(kind: 'aid' | 'ammo' | 'upgrade' | 'recall'): THREE.BufferGeometry {
   const rubber = 0x17232b;
   const strap = 0x293644;
   const steel = 0xa5b8bd;
@@ -37,6 +38,11 @@ function siteGeometry(kind: 'aid' | 'ammo' | 'upgrade'): THREE.BufferGeometry {
     for (const part of parts) part.dispose();
     return merged;
   };
+
+  if (kind === 'recall') {
+    projector(add);
+    return finish();
+  }
 
   if (kind === 'upgrade') {
     // A twin-sided standing console, with blue status strips and a pair of rising chevrons.
@@ -116,6 +122,8 @@ export class SupplyCases {
   private readonly aid = new THREE.InstancedMesh(siteGeometry('aid'), this.material, SUPPLY_SITES.length);
   private readonly ammo = new THREE.InstancedMesh(siteGeometry('ammo'), this.material, SUPPLY_SITES.length);
   private readonly upgrade = new THREE.InstancedMesh(siteGeometry('upgrade'), this.material, SUPPLY_SITES.length);
+  private beacons?: THREE.InstancedMesh;
+  private projection?: ReviveProjection;
   private readonly meshes = [this.aid, this.ammo, this.upgrade];
   private mask = -1;
   private upgraded = -1;
@@ -128,6 +136,36 @@ export class SupplyCases {
     this.material.emissiveNode = vertexColor().rgb.mul(attribute('glow', 'float'));
     this.group.add(...this.meshes);
     this.setMask(0);
+  }
+
+  /** Only allocate the shared model in a run that reaches a revive wave. */
+  recalls(sites?: readonly RecallSite[]): void {
+    if (!sites?.length) {
+      if (this.beacons) this.beacons.visible = false;
+      if (this.projection) this.projection.mesh.visible = false;
+      return;
+    }
+    if (!this.beacons) {
+      this.beacons = new THREE.InstancedMesh(siteGeometry('recall'), this.material, RECALL_SITES);
+      this.beacons.name = 'revive-points';
+      this.group.add(this.beacons);
+    }
+    const mesh = this.beacons;
+    const pose = new THREE.Matrix4();
+    mesh.visible = true;
+    mesh.count = sites.length;
+    sites.forEach((site, i) => mesh.setMatrixAt(i, pose.makeTranslation(site.x, site.y, site.z)));
+    mesh.instanceMatrix.needsUpdate = true;
+    mesh.computeBoundingSphere();
+  }
+
+  project(eye: THREE.Vector3, tick: number, steady: boolean): void {
+    if (!this.beacons?.visible) return;
+    if (!this.projection) {
+      this.projection = new ReviveProjection();
+      this.group.add(this.projection.mesh);
+    }
+    this.projection.update(this.beacons, eye, tick, steady);
   }
 
   setMask(searched: number, upgraded = ALL_SUPPLIES): void {
@@ -155,6 +193,9 @@ export class SupplyCases {
       mesh.geometry.dispose();
       mesh.dispose();
     }
+    this.beacons?.geometry.dispose();
+    this.beacons?.dispose();
+    this.projection?.dispose();
     this.material.dispose();
     this.group.clear();
   }

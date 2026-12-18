@@ -66,6 +66,100 @@ function controls(s: ZombieStateMessage, touch = false) {
     touchEnd: () => buttons[0]!.onpointerup!(event), cycle: () => buttons[1]!.onclick!({} as PointerEvent) };
 }
 
+it('installs once on a short click and holds that heading through camera turns, renewals and release', () => {
+  const s = state();
+  const { ui, sample, sent } = controls(s);
+  ui.armGear({ action: 'turret', kind: 'turret', target: 1, runId: 4 });
+  expect(ui.placementButton(0, 1.2)).toBe(true);
+  const cmd = { seq: 1, yaw: 0, moveX: 0, moveZ: 0, buttons: 0 };
+  ui.sample(s, 1, p, 1, cmd, false, false);
+  expect(cmd.yaw).toBe(1.2);
+  expect(sent).toEqual([{ care: 'turret', runId: 4, purchases: 8, target: 1, generation: 1, renew: false }]);
+  s.care = { patients: [], holds: [{ player: 1, action: 'turret', target: 1, endsAt: 61 }],
+    protectedUntil: 0 };
+  expect(ui.placementButton(0, -2)).toBe(true);
+  sample();
+  expect(ui.placementYaw).toBe(1.2);
+  ui.renew(s, 1, TICK_HZ, false, false);
+  expect(sent).toEqual([sent[0], { ...sent[0], renew: true }]);
+  expect(ui.placementButton(2, 0)).toBe(true);
+  expect(sent.at(-1)?.care).toBe('release');
+  expect(ui.placement).toBeUndefined();
+  expect(ui.placementYaw).toBeUndefined();
+  expect(ui.placementButton(0, 0)).toBe(false);
+  ui.dispose();
+});
+
+it('never turns a cancelled, stale or blocked click into another action', () => {
+  const s = state(item('remote', 9));
+  const { ui, sent, sample, cycle } = controls(s);
+  ui.armGear({ action: 'detonate', kind: 'remote', target: 9, runId: 4 });
+  expect(ui.placementButton(0, 0)).toBe(false);
+  sample();
+  ui.armGear({ action: 'electric', kind: 'electric', target: 1, runId: 4 });
+  ui.placementButton(0, 1);
+  sample();
+  ui.setPanels([{ ...p, z: p.z + 1, hp: 100, id: 8 }]);
+  sample();
+  ui.placementButton(0, 1);
+  cycle();
+  sample();
+  ui.armGear({ action: 'turret', kind: 'turret', target: 1, runId: 4 });
+  ui.placementButton(0, 1);
+  s.squad.runId++;
+  sample();
+  expect(sent).toEqual([]);
+  ui.dispose();
+});
+
+it('keeps the barricade preview through a rejected attempt and consumes exactly one fresh click per order', () => {
+  const s = state();
+  const { ui, sent, sample } = controls(s);
+  const build = ui.onBuild = vi.fn();
+  ui.armGear({ action: 'barricade', runId: 4 });
+  sample(true);
+  expect(build).not.toHaveBeenCalled();
+  sample();
+  ui.placementButton(0, 0.7);
+  sample();
+  expect(build).toHaveBeenCalledWith({ supply: 'build', repairId: 0, runId: 4, purchases: 8 });
+  ui.placementButton(0, 0.9);
+  sample();
+  expect(build).toHaveBeenCalledTimes(1);
+  s.notice = ZombieNotice.BarricadeBlocked;
+  s.noticeSeq++;
+  sample();
+  expect(ui.building).toBe(true);
+  expect(ui.placementYaw).toBeUndefined();
+  ui.placementButton(0, -0.4);
+  sample();
+  expect(build).toHaveBeenCalledTimes(2);
+  s.notice = ZombieNotice.Built;
+  s.noticeSeq++;
+  sample();
+  expect(ui.building).toBe(false);
+  expect(ui.placementButton(0, 0)).toBe(false);
+  expect(sent).toEqual([]);
+  ui.dispose();
+});
+
+it('accepts a short touch on Place but does not charge on Build or after Cancel', () => {
+  const { ui, sample, touchStart, touchEnd, cycle } = controls(state(), true);
+  const build = ui.onBuild = vi.fn();
+  ui.armGear({ action: 'barricade', runId: 4 });
+  sample();
+  cycle();
+  sample();
+  expect(build).not.toHaveBeenCalled();
+  ui.armGear({ action: 'barricade', runId: 4 });
+  sample();
+  touchStart();
+  touchEnd();
+  sample();
+  expect(build).toHaveBeenCalledTimes(1);
+  ui.dispose();
+});
+
 it('never spends on selection, requires a fresh press, renews once and disarms after confirmation', () => {
   const s = state();
   const { ui, sample, sent } = controls(s);
@@ -114,6 +208,25 @@ it('requires touch confirmation for a teammate’s remote and never retargets a 
   sample();
   sample(true);
   expect(sent).toHaveLength(2);
+  ui.dispose();
+});
+
+it('fits the panel faced at click time even when another one is closer or the player turns', () => {
+  const { ui, sample, sent } = controls(state());
+  const front = { ...p, hp: 100, id: 8, z: p.z - 0.8 };
+  const back = { ...front, id: 9, z: p.z + 1 };
+  ui.armGear({ action: 'electric', kind: 'electric', target: 1, runId: 4 });
+  ui.setPanels([back]);
+  sample();
+  expect(ui.electricTarget).toBeUndefined();
+  ui.setPanels([front, back]);
+  sample();
+  expect(ui.electricTarget).toBe(front.id);
+  ui.placementButton(0, Math.PI);
+  sample();
+  sample();
+  expect(ui.electricTarget).toBe(back.id);
+  expect(sent).toMatchObject([{ care: 'electric', target: back.id }]);
   ui.dispose();
 });
 

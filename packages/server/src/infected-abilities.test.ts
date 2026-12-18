@@ -106,6 +106,8 @@ describe('the evolving horde', () => {
         for (const officer of game.allies.values()) officer.nextShot = room.tick + 120;
         const [brute] = [...game.zombies.values()].filter(z => z.strain === 'brute');
         expect(brute?.scheduled).toBe(true);
+        expect(brute?.maxHealth).toBe(boss ? 4125 : 3000);
+        expect(brute?.bodySize).toMatchObject({ height: 2, width: 2.6 });
         const p = room.state(id)!;
         for (let i = 0; i < 20; i++) {
           Object.assign(brute!, { x: p.x, y: p.y, z: p.z + 7 });

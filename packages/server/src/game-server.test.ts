@@ -1044,6 +1044,45 @@ describe('Zombie Survival leaderboard', () => {
   });
 });
 
+describe('room chat', () => {
+  type Client = ReturnType<typeof enter>;
+  const lines = (client: Client) => client.messages.filter(m => m.type === MessageType.Chat);
+  const say = (c: Client, text: string, team = false, name = '') =>
+    c.ws.send(encode({ type: MessageType.Chat, team, name, text }));
+
+  it('keeps eliminated survivors in both channels and excludes other rooms and spoofed names', async () => {
+    server = await startGameServer({ port: 0, host: '127.0.0.1', maxRooms: 3 });
+    const a = enter(server.url, '', '', PROTOCOL_VERSION, 'zombies');
+    const first = await a.hello();
+    const b = enter(server.url, first.room), outside = enter(server.url);
+    const second = await b.hello();
+    await outside.hello();
+    const room = server.rooms.slots.get(first.room)!.room;
+    await waitFor(() => room.zombies.isPlaying(second.playerId));
+    room.combat.hurt(second.playerId, 999, room.tick);
+    await waitFor(() => !room.zombies.isPlaying(second.playerId));
+    say(b, 'fake', false, first.name);
+    say(b, '  still\nhere ');
+    await waitFor(() => lines(a).length > 0);
+    say(a, 'hi', true);
+    await waitFor(() => lines(b).length >= 2);
+    expect(lines(a)).toMatchObject([{ name: second.name, text: 'still here', team: false }, { name: first.name, text: 'hi', team: true }]);
+    expect(lines(b)).toEqual(lines(a));
+    expect(lines(outside)).toEqual([]);
+  });
+
+  it('never broadcasts team messages from someone without a team', async () => {
+    server = await startGameServer({ port: 0, host: '127.0.0.1' });
+    const a = enter(server.url), b = enter(server.url);
+    await Promise.all([a.hello(), b.hello()]);
+    say(a, 'private', true);
+    say(a, 'public');
+    await waitFor(() => lines(b).length > 0);
+    expect(lines(b)).toMatchObject([{ text: 'public' }]);
+    expect(lines(a)[0]).toMatchObject({ name: '', team: true });
+  });
+});
+
 describe('room voice on the game socket', () => {
   type Client = ReturnType<typeof enter>;
   const voices = (client: Client) => client.messages.filter((m): m is VoiceMessage => m.type === MessageType.Voice);
@@ -1087,7 +1126,7 @@ describe('room voice on the game socket', () => {
     ]);
   });
 
-  it('isolates rooms and only relays for two ready survivors until elimination', async () => {
+  it('isolates rooms and keeps ready peers connected through elimination', async () => {
     const { a, b, first, second, room, url } = await pair();
     const outsider = enter(url);
     const free = await outsider.hello();
@@ -1126,14 +1165,22 @@ describe('room voice on the game socket', () => {
       { kind: 'answer', peer: second.playerId, data: 'answer' },
       { kind: 'ice', peer: second.playerId, data: 'candidate' },
     ]);
-    // Peers can be silent indefinitely. No further signaling should be needed for revocation.
     room.combat.hurt(second.playerId, 999, room.tick);
-    await waitFor(() => voices(b).at(-1)?.kind === 'unavailable' && voices(a).at(-1)?.kind === 'leave');
+    await waitFor(() => room.zombies.awaitingNextRun(second.playerId));
+    send(a, 'ice', second.playerId, 'to spectator');
+    send(b, 'ice', first.playerId, 'from spectator');
+    await waitFor(() => voices(a).at(-1)?.data === 'from spectator' && voices(b).at(-1)?.data === 'to spectator');
+    expect(voices(a).some(m => m.kind === 'leave')).toBe(false);
+    expect(voices(b).some(m => m.kind === 'unavailable')).toBe(false);
+
+    // A spectator can explicitly opt out and back in without waiting for a new run.
+    send(b, 'leave');
+    await waitFor(() => voices(a).at(-1)?.kind === 'leave');
     expect(voices(a).at(-1)?.peer).toBe(second.playerId);
-    const replies = voices(b).length;
     send(b, 'join');
-    await waitFor(() => voices(b).length === replies + 1);
-    expect(voices(b).at(-1)).toMatchObject({ kind: 'unavailable', peer: 0 });
+    send(b, 'ready');
+    await waitFor(() => voices(a).at(-1)?.kind === 'peer' && voices(b).at(-1)?.kind === 'peer');
+    expect(voices(b).slice(-2)).toMatchObject([{ kind: 'joined', peer: second.playerId }, { kind: 'peer', peer: first.playerId }]);
     expect(voices(outsider)).toHaveLength(1);
     expect(voices(other)).toMatchObject([{ kind: 'joined', peer: guest.playerId }]);
   });

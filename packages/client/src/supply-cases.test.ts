@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import * as THREE from 'three/webgpu';
-import { ALL_SUPPLIES, SUPPLY_SITES } from '@game/shared';
+import { ALL_SUPPLIES, CARE_REACH, SUPPLY_SITES } from '@game/shared';
 import { SupplyCases } from './supply-cases';
 
 it('shows only unsearched cases at the shared pickup positions, including on a late join or fresh run', () => {
@@ -51,6 +51,40 @@ it('replaces searched cases with consoles until upgraded, giving restocked loot 
   cases.setMask(ALL_SUPPLIES, ALL_SUPPLIES);
   expect(shown()).toEqual([]);
   cases.dispose();
+});
+
+it('batches both revive points at the supplied floors and drops them as each closes', () => {
+  const cases = new SupplyCases();
+  const a = { id: 1, x: 50, y: 0, z: -100, player: 0 };
+  const b = { id: 2, x: -20, y: 4, z: -130, player: 9 };
+  expect(cases.group.getObjectByName('revive-points')).toBeUndefined();
+  cases.recalls([a, b]);
+  const mesh = cases.group.getObjectByName('revive-points') as THREE.InstancedMesh;
+  expect(mesh.count).toBe(2);
+  mesh.geometry.computeBoundingBox();
+  expect(mesh.geometry.boundingBox!.max.x).toBeCloseTo(CARE_REACH);
+  // Only a walkable pad is opaque. Everything taller is a transparent projection.
+  expect(mesh.geometry.boundingBox!.max.y).toBeLessThan(0.32);
+  expect(mesh.geometry.boundingBox!.min.y).toBeCloseTo(0);
+  // The road paint at the crossings is 3 cm above the simulation floor.
+  const points = mesh.geometry.getAttribute('position');
+  let lowest = Infinity;
+  for (let i = 0; i < points.count; i++) {
+    if (Math.hypot(points.getX(i), points.getZ(i)) > 1) lowest = Math.min(lowest, points.getY(i));
+  }
+  expect(lowest).toBeGreaterThan(0.03);
+  cases.recalls([b]);
+  expect(mesh.count).toBe(1);
+  const matrix = new THREE.Matrix4();
+  mesh.getMatrixAt(0, matrix);
+  expect(new THREE.Vector3().setFromMatrixPosition(matrix).toArray()).toEqual([b.x, b.y, b.z]);
+  cases.recalls();
+  expect(mesh.visible).toBe(false);
+  let disposed = 0;
+  mesh.addEventListener('dispose', () => disposed++);
+  mesh.geometry.addEventListener('dispose', () => disposed++);
+  cases.dispose();
+  expect(disposed).toBe(2);
 });
 
 it('grounds the cases and console and frees their shared material on leaving the room', () => {

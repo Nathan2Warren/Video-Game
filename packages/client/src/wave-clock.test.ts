@@ -23,7 +23,10 @@ it('ticks on 3, 2 and 1 before each wave, once per second even with frame jitter
     expect(start).toHaveBeenCalledTimes(4 - seconds);
   }
   expect(connect).toHaveBeenCalledWith(bus.dry);
-  expect(samples.some(v => Math.abs(v) > 0.1)).toBe(true);
+  // The countdown should cut through the mix while leaving headroom for other effects.
+  const peak = Math.max(...samples.map(Math.abs));
+  expect(peak).toBeGreaterThan(0.5);
+  expect(peak).toBeLessThan(0.65);
   show(0);
   state.phase = 'wave';
   show(2);
