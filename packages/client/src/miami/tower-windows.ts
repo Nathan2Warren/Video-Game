@@ -35,6 +35,8 @@ export function windowMean(use: number, mull: number) {
 }
 
 export const CELL = 16;
+// Pack four leases on each of 64 storeys into the same space as a residential patch.
+export const LEASES = 4;
 export const LIGHT_SCALE = 0.25;
 const write = (out: number[], c: THREE.Color, k: number) => {
   for (const v of [c.r, c.g, c.b]) out.push(Math.round(255 * Math.min(1, v * k)));
@@ -65,10 +67,12 @@ export class WindowAtlas {
     const weights = [1];
     let sum = 0;
     const seed = towerSeed(use);
+    const floorSeed = Math.floor(roll(seed) * ACTIVITY_STEPS);
     for (let j = 1; j < CELL * CELL; j++) {
-      const on = office ? roll(seed + Math.floor(j / CELL) * 1021 + 9) < activity * 1.25 && roll(seed + j) < 0.78
+      const storey = Math.floor(j / LEASES);
+      const on = office ? roll(floorSeed + (storey + 64) * 1021) <= activity * 1.25 && roll(seed + j) < 0.78
         : roll(seed + j) < activity;
-      const w = on ? 0.45 + roll(seed + j + 1024) : 0;
+      const w = on ? 0.14 + 0.6 * roll(seed + j + 1024) ** 2 : 0;
       weights.push(w);
       sum += w;
     }

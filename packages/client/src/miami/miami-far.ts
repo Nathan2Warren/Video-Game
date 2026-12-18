@@ -3,7 +3,6 @@ import { attribute, cameraFar, cameraPosition, cameraViewMatrix, color, float, f
 import { MASSING_FOOT, MUSES_ID, prismCap, prismRings, ringArea2 } from '@game/shared/miami-blockout-code';
 import { SAIL_ID, sailSurfaces } from '@game/shared/miami-towers';
 import { groundFieldOf, type MiamiGroundField, miamiBaseY, miamiGroundY, squareIndex, triangulate, type Land, type MiamiBlockout } from '@game/shared';
-import { squeezePastFar } from '../far-layers';
 import { AERIAL_FAR, AERIAL_MAX, AERIAL_NEAR, HAZE_DAY_COLOR, HAZE_NIGHT_COLOR } from '../skyline';
 import { clipToBox, drain, stepFor } from './miami-ground';
 import { MASSING_AO, massingTone, ROOF_SHADE, wallShade } from './miami-blockout-view';
@@ -12,7 +11,7 @@ import { musesFrame } from './muses-frame';
 
 /**
  * Real Miami past the camera's far plane (720 m on Low, 1280 m on Medium): its ground and every building as a box, drawn
- * in along their sight lines (squeezePastFar) and hazed like the other far layers. Without it the land stopped at the
+ * in along their sight lines (squeezeMiami) and hazed like the other far layers. Without it the land stopped at the
  * far plane in a hard straight line with the far sea beyond (from the air over South Beach, about 700 m short of the
  * north end). Each fragment nearer than the far plane is dropped, so the proxy shows only where the real ground and
  * massing are clipped, and never fights them. One mesh per PROXY_TILES square, drawn only when the square is in the
@@ -44,6 +43,19 @@ const GROUND_LIFT = 0.01;
 // Paramoon's simplified skyline is built before the tower table streams in.
 // The far-view test checks its colour and pitch against the detailed kit.
 const PARAMOON_PITCH = 3.46;
+
+/** Both kinds of Miami massing need the same depth mapping. The generic far layer's
+ * exponential flattens whole blocks to one depth by 2 km on Low, so neighbouring
+ * towers fight. Keep the same sight lines and reserve depth for the far shore with
+ * a rational curve. The limit stays in front of the squeezed sea (0.97 * far). */
+export function squeezeMiami(material: THREE.NodeMaterial): void {
+  const ray = positionGeometry.sub(cameraPosition);
+  const distance = ray.length().max(1);
+  const start = cameraFar.mul(0.8);
+  const beyond = distance.sub(start).max(0);
+  const depth = start.add(cameraFar.mul(0.13).mul(beyond.div(beyond.add(start))));
+  material.positionNode = cameraPosition.add(ray.mul(depth.div(distance).min(1)));
+}
 
 class Part {
   readonly pos: number[] = [];
@@ -129,7 +141,7 @@ export class MiamiFar {
     const ao = attribute<'float'>('ao', 'float');
     const ribbon = ao.lessThan(0);
     m.aoNode = select(ribbon, float(MASSING_AO), ao);
-    squeezePastFar(m);
+    squeezeMiami(m);
     // The true position (the geometry is in world space): its view depth decides whether the real view draws it.
     const depth = cameraViewMatrix.mul(vec4(positionGeometry, 1)).z.negate();
     const trueDist = positionGeometry.sub(cameraPosition).length();

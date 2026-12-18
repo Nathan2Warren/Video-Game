@@ -16,7 +16,7 @@ import { DETAIL_RANGE } from './shaft-view';
 import { TowerLod } from './tower-lod';
 import { farTowerPrism, TOWER_FADE } from './tower-massing';
 import { staticTowers } from './tower-source';
-import { WindowAtlas, LIGHT_SCALE, windowMean } from './tower-windows';
+import { WindowAtlas, LEASES, LIGHT_SCALE, windowMean } from './tower-windows';
 
 const d = decodeBlockout(MIAMI_BLOCKOUT_DATA);
 const entries = (JSON.parse(readFileSync(resolve(import.meta.dirname, '../../../../assets/miami/tower-table.json'), 'utf8')) as { towers: TowerEntry[] }).towers;
@@ -63,6 +63,21 @@ describe('MI8 production tower tiers (#1424)', () => {
       day.dispose();
       night.dispose();
     }
+  });
+
+  it('keeps the shaft shader’s lit office floors across the shell transition', () => {
+    const atlas = new WindowAtlas();
+    atlas.add('office', 0.4, 1.5, 0, 0.7, 3.5, 0, new THREE.Color(0x567890), new THREE.Color(0x777777));
+    const { night, day } = atlas.finish('office');
+    // shaft-view: packed use 0.4 yields floorSeed 41533. Skip floor zero's reserved mean.
+    const lit: number[] = [];
+    for (let floor = 1; floor < 16; floor++) {
+      const first = floor * LEASES * 4;
+      if (night.image.data!.slice(first, first + LEASES * 4).some((n, i) => i % 4 !== 3 && n > 0)) lit.push(floor);
+    }
+    expect(lit).toEqual([1, 7, 12, 13, 15]);
+    day.dispose();
+    night.dispose();
   });
 
   it('bakes once per district load inside sync steps, cuts and restores without rebaking, frees both maps and the batch', async () => {

@@ -3,14 +3,15 @@ import { attribute, cameraFar, cameraPosition, cameraViewMatrix, color, float, f
 import { miamiBaseY, type MiamiBlockout, type MiamiGroundField } from '@game/shared';
 import { MASSING_FOOT, prismCap, prismRings, ringArea2 } from '@game/shared/miami-blockout-code';
 import type { TowerEntry } from '@game/shared/miami-towers';
-import { squeezePastFar } from '../far-layers';
+import { squeezeMiami } from './miami-far';
 import { AERIAL_FAR, AERIAL_MAX, AERIAL_NEAR, HAZE_DAY_COLOR, HAZE_NIGHT_COLOR } from '../skyline';
+import { TowerUse } from '../skyline-towers';
 import type { QualityProfile } from '../quality';
 import type { CrownLight } from './crown-light';
 import { linear } from './podium-kit';
 import { CityGlass } from './paramoon';
 import { ShaftBuilder, ShaftStyle } from './shaft-kit';
-import { CELL, LIGHT_SCALE, WindowAtlas, windowGroup } from './tower-windows';
+import { CELL, LEASES, LIGHT_SCALE, WindowAtlas, windowGroup } from './tower-windows';
 
 export const TOWER_FADE = 30;
 
@@ -19,7 +20,8 @@ export const TOWER_FADE = 30;
 export function towerMask(end: number | THREE.Node<'float'>) {
   const distance = positionGeometry.sub(cameraPosition).length();
   const pixel = floor(screenCoordinate.xy);
-  const noise = hash(pixel.x.add(pixel.y.mul(8192)));
+  // Interleaved gradient noise avoids the clumps of a white-noise mask.
+  const noise = fract(fract(pixel.x.mul(0.06711056).add(pixel.y.mul(0.00583715))).mul(52.9829189));
   return distance.lessThan((typeof end === 'number' ? float(end) : end).sub(noise.mul(TOWER_FADE)));
 }
 
@@ -120,7 +122,7 @@ class Massing {
         // Carry the same tier edge, blink phase or glass transmission as the shaft shader.
         const light = programme === 1 ? (p.look2[j + 3]! - p.uv[i * 2 + 1]!) / floorM : programme === 2 ? p.look3[j]! :
           coating === CityGlass.Gallery ? 0.83 : coating === CityGlass.Cobalt ? 0.12 : coating === CityGlass.Silver ? 0.44 : 1;
-        this.grid.push(p.uv[i * 2]! / mull, share, 0, light);
+        this.grid.push(p.uv[i * 2]! / mull, share, -1 - Math.floor(use), light);
         this.window.push(p.uv[i * 2]! / width, (p.uv[i * 2 + 1]! - p.look[j + 3]!) / floorM, patch, programme);
       }
     }
@@ -148,7 +150,7 @@ export function* bakeTowers(d: MiamiBlockout, field: MiamiGroundField | null, na
   g.computeBoundingSphere();
   const { day, night: lights, side } = a.atlas.finish(name);
   const m = new THREE.MeshStandardNodeMaterial({ name: 'miami-tower-massing', roughness: 0.65 });
-  squeezePastFar(m);
+  squeezeMiami(m);
   const state = attribute<'float'>('activeTower', 'float');
   const paint = attribute<'vec4'>('paint', 'vec4');
   const grid = attribute<'vec4'>('grid', 'vec4');
@@ -159,7 +161,11 @@ export function* bakeTowers(d: MiamiBlockout, field: MiamiGroundField | null, na
   const patch = floor(w.z.add(0.5)).max(0);
   const row = floor(patch.add(0.5).div(side));
   const origin = vec2(patch.sub(row.mul(side)), row).mul(CELL).add(0.5);
-  const pixel = floor(fract(w.xy.div(CELL)).mul(CELL));
+  const office = grid.z.equal(-1 - TowerUse.Office);
+  const home = grid.z.equal(-1 - TowerUse.Residential);
+  const lease = floor(w.y).mul(LEASES).add(floor(fract(w.x.div(LEASES)).mul(LEASES)));
+  const rooms = select(office, vec2(lease, floor(lease.div(CELL))), w.xy);
+  const pixel = floor(fract(rooms.div(CELL)).mul(CELL));
   const uv = origin.add(pixel).div(CELL * side);
   const blur = smoothstep(0.33, 0.96, fwidth(w.x).max(fwidth(w.y)));
   const pane = step(-0.5, w.z);
@@ -172,6 +178,9 @@ export function* bakeTowers(d: MiamiBlockout, field: MiamiGroundField | null, na
   const slab = frame(w.y, grid.y);
   const opening = float(1).sub(slab).mul(float(1).sub(divider));
   const transmission = opening.div(float(1).sub(grid.y).mul(0.88));
+  // Leave a dark break between flats. Preserve average transmission as it disappears.
+  const breakWidth = float(0.34);
+  const living = float(1).sub(frame(w.x, breakWidth)).div(float(1).sub(breakWidth));
   const panel = hash(floor(grid.x).add(floor(w.y).add(128).mul(1021)).add(4096));
   const shade = mix(panel.mul(0.5).add(0.75), float(1), smoothstep(0.4, 1, fwidth(grid.x).max(fwidth(w.y))));
   const podium = select(grid.z.greaterThan(0.5), paint.xyz.mul(mix(float(1), shade.mul(0.29), opening)), paint.xyz);
@@ -183,7 +192,8 @@ export function* bakeTowers(d: MiamiBlockout, field: MiamiGroundField | null, na
   const led = rows.mul(mix(step(fract(w.y), 0.21), float(0.21), blur).mul(1.45).add(edge.mul(1.25)));
   const beacon = color(0xff2a1a).mul(step(0.55, fract(time.mul(0.6).add(grid.w.mul(7))))).mul(6);
   const exterior = select(w.w.greaterThan(2.5), paint.xyz.mul(1.6), select(w.w.greaterThan(1.5), beacon, led.mul(w.w)));
-  const glow = room.mul(pane).mul(transmission).mul(shade).mul(select(w.w.lessThan(0.5), grid.w, float(1))).add(exterior);
+  const glow = room.mul(pane).mul(transmission).mul(shade).mul(select(home, living, float(1)))
+    .mul(select(w.w.lessThan(0.5), grid.w, float(1))).add(exterior);
   const haze = mix(color(HAZE_DAY_COLOR), color(HAZE_NIGHT_COLOR), night);
   const amount = smoothstep(cameraFar, cameraFar.add(AERIAL_FAR - AERIAL_NEAR), positionGeometry.sub(cameraPosition).length()).mul(AERIAL_MAX);
   const surface = mix(facade.mul(1.17), facade.mul(0.55).mul(shade), opening);
