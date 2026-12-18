@@ -140,6 +140,20 @@ https://creativecommons.org/licenses/by/4.0/
 
 The model was scaled and re-oriented, and mounted on the carbine in Goy Theft Auto. The reticle is drawn in code.
 
+## g19
+
+"G19 Pistol" by Karnaval (@amadions)
+https://sketchfab.com/3d-models/g19-pistol-0dbf9da8fe32414299e28f13b0ac3058
+Licensed under Creative Commons Attribution 4.0 International (CC BY 4.0)
+https://creativecommons.org/licenses/by/4.0/
+
+"G19 Magazine" by Karnaval (@amadions)
+https://sketchfab.com/3d-models/g19-magazine-936dd587c4b543fe847236a95a83c087
+Licensed under Creative Commons Attribution 4.0 International (CC BY 4.0)
+https://creativecommons.org/licenses/by/4.0/
+
+The sidearm combines both models. The meshes were rotated and scaled to fit the hands, the rear sight aligned to the aiming camera, and the magazine seated in the grip. Textures were reduced to 512 px and converted to WebP.
+
 ## shotgun-870
 
 "Remington 870 (PBR|GR)" by tris09 (tris.blend)
