@@ -6,6 +6,7 @@ import { crownPrisms, roofSeat } from './crown-kit';
 import { linear, podiumStyle } from './podium-kit';
 import { metOneShaft, portHotelShaft } from './biscayne-frontage';
 import { sailLoft } from './sail-loft';
+import { PRISM_ID, prismCoping, prismGlass } from './prism-tower';
 import { musesFrame } from './muses-frame';
 import { CityGlass, PARAMOON, paramoonShaft, type GlassCode } from './paramoon';
 import { biscayneFacades } from './biscayne-facades';
@@ -271,6 +272,16 @@ export class ShaftBuilder {
           const cap = prisms[s.prisms.findIndex(([k]) => k === pad.cap)];
           if (cap) cap.pad = roofSeat(prismRings(d, d.buildingPrism[b]! + pad.prism) as Pt[][]);
         }
+        if (entry.id === PRISM_ID) {
+          // The surveyed pad is wholly inside the top. Its fitted paint
+          // is on the cap, so omit the buried cylinder and the undersides
+          // of the crescents that stand directly on the lower plate.
+          const padIndex = s.prisms.findIndex(([k]) => k === pad?.prism);
+          if (padIndex >= 0) prisms.splice(padIndex, 1);
+          for (const p of prisms) p.raised = false;
+          const main = prisms.find(p => Math.abs(p.top - s.roofM) < 0.05);
+          if (main) prisms.push(...prismCoping(main));
+        }
         const profile = highestShaft(entry) === s ? entry.crown?.profile : undefined;
         const programme = entry.night !== 'windows' && !!entry.night?.schedule;
         stats.shafts.push(this.crowned(prisms, s, base, `${entry.of ?? entry.id}:${si}`, profile, programme));
@@ -373,6 +384,7 @@ export class ShaftBuilder {
     const pulse = (h % 997) / 997;
     const walled: ShaftStats['shafts'][number]['walls'] = [];
     prisms.forEach((pr, pi) => {
+      const arc = towerId === PRISM_ID && !pr.finish ? prismGlass(pr) : undefined;
       const topAt = (x: number) => pr.slope ? pr.top - (pr.slope.edge - x) * pr.slope.gradient : pr.top;
       // Existing small solid enclosures already have the right footprint. Dress their walls in place.
       const louvres = pr.well || (!pr.finish && !pr.topRing && /^S+$/.test(pr.faces) && pr.from > s.roofM * 0.8 && !pr.levels);
@@ -408,11 +420,12 @@ export class ShaftBuilder {
         const n = [w.nx / len, tilt / len, w.nz / len];
         const [u0, u1] = w.flip ? [w.len, 0] : [0, w.len];
         const v0 = this.a.vertices;
-        const j = silver ? (w.i + 1) % silver.foot.length : 0;
-        this.a.vertex(w.a[0], base + pr.from, w.a[1], silver?.foot[w.i] ?? n, u0, pr.from, glass, l, left, l3);
-        this.a.vertex(w.b[0], base + pr.from, w.b[1], silver?.foot[j] ?? n, u1, pr.from, glass, l, right, l3);
-        this.a.vertex(w.tb[0], base + topAt(w.tb[0]), w.tb[1], silver?.head[j] ?? n, u1, topAt(w.tb[0]), glass, l, right, l3);
-        this.a.vertex(w.ta[0], base + topAt(w.ta[0]), w.ta[1], silver?.head[w.i] ?? n, u0, topAt(w.ta[0]), glass, l, left, l3);
+        const j = silver ? (w.i + 1) % silver.foot.length : arc ? (w.i + 1) % arc.length : 0;
+        const na = arc?.[w.i] ?? n, nb = arc?.[j] ?? n;
+        this.a.vertex(w.a[0], base + pr.from, w.a[1], silver?.foot[w.i] ?? na, u0, pr.from, glass, l, left, l3);
+        this.a.vertex(w.b[0], base + pr.from, w.b[1], silver?.foot[j] ?? nb, u1, pr.from, glass, l, right, l3);
+        this.a.vertex(w.tb[0], base + topAt(w.tb[0]), w.tb[1], silver?.head[j] ?? nb, u1, topAt(w.tb[0]), glass, l, right, l3);
+        this.a.vertex(w.ta[0], base + topAt(w.ta[0]), w.ta[1], silver?.head[w.i] ?? na, u0, topAt(w.ta[0]), glass, l, left, l3);
         // Front face towards the normal, as the massing winds its walls.
         const out = (w.b[1] - w.a[1]) * w.nx - (w.b[0] - w.a[0]) * w.nz > 0;
         if (out) this.a.idx.push(v0, v0 + 2, v0 + 1, v0, v0 + 3, v0 + 2);

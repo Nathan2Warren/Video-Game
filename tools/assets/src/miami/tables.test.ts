@@ -595,7 +595,10 @@ describe('Miami tables (#1551)', () => {
       }
       if (soffit > 0) {
         while (end > 1 && d.prismBottom[first + end - 1] === 0 && d.prismTop[first + end - 1] === soffit) end--;
-        expect(n - end, id).toBe(['dt-w583609776', 'bk-w813418718'].includes(id) ? 3 : 2);
+        // Knight Center opens to the street along one side of each wing.
+        const supports = ['dt-w300232868', 'dt-w300232869'].includes(id) ? 1
+          : ['dt-w583609776', 'bk-w813418718'].includes(id) ? 3 : 2;
+        expect(n - end, id).toBe(supports);
       }
       if (id === COURTHOUSE_ID) expect(n).toBeGreaterThan(end);
       if (hall) expect(end).toBe(id === KNIGHT ? 2 : 1);

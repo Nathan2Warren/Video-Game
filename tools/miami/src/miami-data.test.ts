@@ -316,6 +316,17 @@ describe('Miami landmarks', () => {
     }
   });
 
+  it('names the completed 100 SE 2nd Street tower once and keeps both height sources', () => {
+    const tower = lm('miami-tower');
+    expect(tower).toMatchObject({
+      buildingIds: ['dt-w300232867', 'dt-w300232868', 'dt-w300232869'],
+      buildingId: 'dt-w300232867', status2026: 'completed', appearance: 'existing',
+      gameName: 'Prism Tower', gameNamePending: null, publishedHeightM: 190.5, measuredRoofM: 183.75,
+    });
+    expect(tower.gameName).not.toBe(tower.realName);
+    expect(landmarks.filter(l => l.gameName === tower.gameName)).toHaveLength(1);
+  });
+
   it('names the completed 200 S Biscayne office without replacing its published height', () => {
     const office = lm('southeast-financial-center');
     expect(office).toMatchObject({
