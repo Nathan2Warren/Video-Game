@@ -440,7 +440,7 @@ export class ChunkSkin {
   private inside = new Set<number>();
   /** Buildings with chunks down, by index (worked out on refresh). */
   private damaged = new Set<number>();
-  /** The buildings with a far-level box (street walk-ins), in the box order. */
+  /** Buildings with a far-level box, in the box order. */
   private shelled: readonly DestructibleBuilding[] = [];
   /** Buildings whose walls are cut into chunks here (street walk-ins and damaged towers), by index. */
   private chunked: Set<number>;
@@ -499,9 +499,9 @@ export class ChunkSkin {
       this.group.add(light);
       this.lights.push({ light, building: b });
     }
-    // The far level: a shell box per building, drawn only for the intact ones. (A tower drawn here is damaged: an intact
-    // one is the kit city's.)
-    this.shelled = cut.filter((b) => !b.plan.tower);
+    // A shot-out window moves a tower out of the kit city even if no chunks fell. It needs a far box here too.
+    // refresh() skips the box once chunks fall, so structural damage still shows at distance.
+    this.shelled = cut;
     if (Number.isFinite(lod.distance) && this.shelled.length) {
       const sg = shellGeometry(layout, this.shelled.map((b) => b.footprint));
       const g = new THREE.BufferGeometry();
