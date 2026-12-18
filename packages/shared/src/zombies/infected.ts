@@ -22,11 +22,12 @@ export const INFECTED_TYPES = {
   guard: { name: 'Guard', tip: 'Front plating absorbs most direct hits.' },
   courier: { name: 'Courier', tip: 'Flees at first and carries 25 extra scrap.' },
   collector: { name: 'Collector', tip: 'Rare carrier with 50 extra scrap under its plating.' },
+  boomer: { name: 'Boomer', tip: 'Explodes on death and calls five runners. Shoot from outside four metres.' },
 } as const;
 
 export type InfectedStrain = keyof typeof INFECTED_TYPES;
 export const INFECTED_STRAINS = Object.keys(INFECTED_TYPES) as InfectedStrain[];
-const SPECIALISTS = ['vault', 'bloom', 'reeler', 'seep', 'hitch', 'ram', 'sleeper', 'drifter'] as const;
+const SPECIALISTS = ['vault', 'bloom', 'reeler', 'seep', 'hitch', 'ram', 'sleeper', 'drifter', 'boomer'] as const;
 const UNCOMMON = ['rattle', 'mire', 'cinder', 'courier', 'muffler', 'guard'] as const;
 
 /** These four can separate a survivor from the squad. Rotate the extra slots evenly between them. */

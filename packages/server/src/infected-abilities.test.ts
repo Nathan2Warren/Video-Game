@@ -222,7 +222,7 @@ describe('the evolving horde', () => {
     }
   });
 
-  it('spawns all 17 roles in real waves, respects the cap, directional plating and fire immunity, then resets', () => {
+  it('spawns all 18 roles in real waves, respects the cap, directional plating and fire immunity, then resets', () => {
     const room = new Room(CITY, { mode: 'zombies' });
     const { id } = room.addPlayer();
     const game = room.zombies;

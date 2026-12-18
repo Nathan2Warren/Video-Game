@@ -1,10 +1,11 @@
 import { INFECTED_STRAINS, INFECTED_TYPES, type InfectedStrain } from '@game/shared';
+import boomer from './boomer.webp?url';
 import portraits from './infected-portraits.webp?url';
 
 // Each square in the strip is a posed infected model with its in-game mutations and gear, ordered by INFECTED_STRAINS.
 // A single static strip keeps the renderer, character models and animation clips out of the lobby.
 const CATEGORY: Record<InfectedStrain, string> = {
-  ordinary: 'Common', brute: 'Wave leader',
+  boomer: 'Specialist', ordinary: 'Common', brute: 'Wave leader',
   reeler: 'Specialist', vault: 'Specialist', bloom: 'Specialist', seep: 'Specialist',
   hitch: 'Specialist', ram: 'Specialist', sleeper: 'Specialist', drifter: 'Specialist',
   cinder: 'Uncommon', rattle: 'Uncommon', mire: 'Uncommon', muffler: 'Uncommon',
@@ -45,7 +46,8 @@ export function showInfectedGuide(parent: HTMLElement): void {
   INFECTED_STRAINS.forEach((strain, i) => {
     const entry = document.createElement('li');
     entry.dataset.kind = CATEGORY[strain];
-    entry.style.setProperty('--offset', `${100 * i / (INFECTED_STRAINS.length - 1)}%`);
+    if (strain === 'boomer') entry.style.setProperty('--portraits', `url("${boomer}")`);
+    entry.style.setProperty('--offset', strain === 'boomer' ? '0%' : `${100 * i / 16}%`);
     const { name, tip } = INFECTED_TYPES[strain];
     entry.innerHTML = `<i aria-hidden="true"></i><div><small>${CATEGORY[strain]}</small><h3>${name}</h3><p>${tip}</p></div>`;
     list.append(entry);

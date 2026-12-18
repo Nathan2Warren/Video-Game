@@ -673,6 +673,7 @@ export class Room {
     // The infected go for anyone near them: a pedestrian or officer they bite rises as one of them.
     const evacuation = this.mode === 'zombies' ? new Evacuation() : null;
     this.zombies = new Zombies(this.sim, this.peds.nodes, createRng((options.seed ?? 1) + 31), {
+      boomerBlast: (x, y, z) => this.combat.addBlast(x, y, z),
       lookYaw: (id) => this.combat.arms.get(id)?.aim,
       hurt: (id, amount, tick) => this.combat.hurt(id, amount, tick, 0, 'other', DeathCause.Zombie),
       death: (id, tick, attacker, cause) => this.combat.finishSurvivalDeath(id, tick, attacker, cause),

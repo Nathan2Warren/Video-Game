@@ -14,7 +14,7 @@ describe('infected rotation and effects', () => {
       expect(horde.filter((s) => s === 'brute')).toHaveLength(wave % 5 ? 0 : 1);
       expect(horde.filter((s) => s === 'collector')).toHaveLength(wave % 6 ? 0 : 1);
     }
-    expect(INFECTED_STRAINS).toHaveLength(17);
+    expect(INFECTED_STRAINS).toHaveLength(18);
     expect(seen).toEqual(new Set(INFECTED_STRAINS));
   });
 

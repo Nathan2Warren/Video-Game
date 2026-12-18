@@ -8,7 +8,7 @@ export const ACCENTS: Record<InfectedStrain, number> = {
   ordinary: 0xaccb8e, reeler: 0x45deff, vault: 0xffed67, bloom: 0xff4972, seep: 0xb1fa36,
   hitch: 0x49c1a5, ram: 0xff9447, sleeper: 0xc0a2eb, drifter: 0xff8270, brute: 0xe35a30,
   cinder: 0xffad28, rattle: 0xe68345, mire: 0xaab344, muffler: 0x55f0c5, guard: 0x7ac1ff,
-  courier: 0x39efe1, collector: 0xffcf4e,
+  courier: 0x39efe1, collector: 0xffcf4e, boomer: 0xff832e,
 };
 
 export interface InfectedFit {

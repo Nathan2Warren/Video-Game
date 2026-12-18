@@ -150,7 +150,8 @@ test('picking Zombie Survival on the home screen joins a zombie room, where the 
   const guide = page.getByRole('button', { name: 'Infected field guide' });
   await guide.click();
   const dialog = page.getByRole('dialog', { name: 'Infected field guide' });
-  await expect(dialog.getByRole('listitem')).toHaveCount(17);
+  await expect(dialog.getByRole('listitem')).toHaveCount(18);
+  await expect(dialog).toContainText('Boomer');
   await expect(dialog).toContainText('Collector');
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);

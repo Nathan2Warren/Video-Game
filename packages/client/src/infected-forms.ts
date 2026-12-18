@@ -72,6 +72,20 @@ export function buildForms(wounds = true): Section[] {
     }
   }
 
+  // A split rib cage around amber pressure sacs, with a ridge across the back.
+  {
+    const cut = sculpt('boomer');
+    cut('chest', rot, [[0,-45,-4,10,12], [0,-38,-9,24,20], [0,-26,-10,32,26], [0,-12,-6,31,26], [0,3,-2,23,18], [0,12,2,14,10]]);
+    for (const s of sides) {
+      for (const [x,y,z,r] of [[14,-24,-24,13],[23,-10,-12,10],[9,-8,-24,9],[15,11,7,13],[25,5,3,8]] as const) {
+        cut('chest', y > 0 ? 0xbb591f : 0xe78127, [[x*s,y-r,z,r*.3], [x*s,y-r*.4,z,r], [x*s,y+r*.3,z,r], [x*s,y+r,z,r*.3]]);
+        cut('chest', pus, [[x*s,y,z-r,.5], [(x+2)*s,y+r*.3,z-r,2], [x*s,y+r*.7,z-r*.7,1]]);
+      }
+      for (const y of [-30,-17,-4]) cut('chest', bone, [[s*12,y+1,9,2], [s*30,y,-4,2.6], [s*25,y-4,-24,2], [s*11,y-6,-37,.4]]);
+    }
+    cut('chest', hide, [[0,-26,8,9], [0,-8,18,20], [0,10,15,17], [0,22,10,6]]);
+  }
+
   // Bloom is rupturing through one shoulder. Separate rims and dark cores sink into the tumours.
   {
     const cut = sculpt('bloom');
