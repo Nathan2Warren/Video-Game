@@ -2,7 +2,8 @@ import * as THREE from 'three/webgpu';
 import { attribute, vertexColor } from 'three/tsl';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { ALL_SUPPLIES, CARE_REACH, RECALL_SITES, SUPPLY_SITES, type RecallSite } from '@game/shared';
+import { ALL_SUPPLIES, RECALL_SITES, SUPPLY_SITES, type RecallSite } from '@game/shared';
+import { projector, ReviveProjection } from './revive-point';
 import { paint } from './rental-shack-view';
 
 /** Solid arrows read from both sides of a shop, with normal depth testing against walls. */
@@ -39,25 +40,7 @@ function siteGeometry(kind: 'aid' | 'ammo' | 'upgrade' | 'recall'): THREE.Buffer
   };
 
   if (kind === 'recall') {
-    // A low projector leaves the player's view clear inside the ring. Its overhead
-    // heart matches the map glyph and reads from all four approaches.
-    const violet = 0xbc7aff;
-    const white = 0xfff2ff;
-    add(new THREE.RingGeometry(CARE_REACH - 0.065, CARE_REACH, 48).rotateX(-Math.PI / 2).translate(0, 0.035, 0), violet, 1.5);
-    add(new THREE.CylinderGeometry(0.46, 0.52, 0.12, 12).translate(0, 0.06, 0), strap);
-    add(new THREE.CylinderGeometry(0.41, 0.41, 0.05, 12).translate(0, 0.145, 0), violet, 1.8);
-    add(new THREE.CylinderGeometry(0.31, 0.31, 0.04, 12).translate(0, 0.19, 0), rubber);
-    const y = 2.55;
-    add(new RoundedBoxGeometry(0.72, 0.72, 0.72, 2, 0.1).translate(0, y, 0), 0x6720b6, 0.72);
-    add(new THREE.ConeGeometry(0.16, 0.2, 4).rotateZ(Math.PI).translate(0, 2.01, 0), violet, 1.5);
-    const heart = new THREE.Shape();
-    heart.moveTo(0, -0.22);
-    heart.bezierCurveTo(0.43, 0.1, 0.14, 0.34, 0, 0.14);
-    heart.bezierCurveTo(-0.14, 0.34, -0.43, 0.1, 0, -0.22);
-    for (let i = 0; i < 4; i++) {
-      const turn = i * Math.PI / 2;
-      add(new THREE.ShapeGeometry(heart, 10).translate(0, y, 0.365).rotateY(turn), white, 1.4);
-    }
+    projector(add);
     return finish();
   }
 
@@ -140,6 +123,7 @@ export class SupplyCases {
   private readonly ammo = new THREE.InstancedMesh(siteGeometry('ammo'), this.material, SUPPLY_SITES.length);
   private readonly upgrade = new THREE.InstancedMesh(siteGeometry('upgrade'), this.material, SUPPLY_SITES.length);
   private beacons?: THREE.InstancedMesh;
+  private projection?: ReviveProjection;
   private readonly meshes = [this.aid, this.ammo, this.upgrade];
   private mask = -1;
   private upgraded = -1;
@@ -158,6 +142,7 @@ export class SupplyCases {
   recalls(sites?: readonly RecallSite[]): void {
     if (!sites?.length) {
       if (this.beacons) this.beacons.visible = false;
+      if (this.projection) this.projection.mesh.visible = false;
       return;
     }
     if (!this.beacons) {
@@ -172,6 +157,15 @@ export class SupplyCases {
     sites.forEach((site, i) => mesh.setMatrixAt(i, pose.makeTranslation(site.x, site.y, site.z)));
     mesh.instanceMatrix.needsUpdate = true;
     mesh.computeBoundingSphere();
+  }
+
+  project(eye: THREE.Vector3, tick: number, steady: boolean): void {
+    if (!this.beacons?.visible) return;
+    if (!this.projection) {
+      this.projection = new ReviveProjection();
+      this.group.add(this.projection.mesh);
+    }
+    this.projection.update(this.beacons, eye, tick, steady);
   }
 
   setMask(searched: number, upgraded = ALL_SUPPLIES): void {
@@ -201,6 +195,7 @@ export class SupplyCases {
     }
     this.beacons?.geometry.dispose();
     this.beacons?.dispose();
+    this.projection?.dispose();
     this.material.dispose();
     this.group.clear();
   }

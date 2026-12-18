@@ -63,6 +63,9 @@ it('batches both revive points at the supplied floors and drops them as each clo
   expect(mesh.count).toBe(2);
   mesh.geometry.computeBoundingBox();
   expect(mesh.geometry.boundingBox!.max.x).toBeCloseTo(CARE_REACH);
+  // Only a walkable pad is opaque. Everything taller is a transparent projection.
+  expect(mesh.geometry.boundingBox!.max.y).toBeLessThan(0.32);
+  expect(mesh.geometry.boundingBox!.min.y).toBeCloseTo(0);
   cases.recalls([b]);
   expect(mesh.count).toBe(1);
   const matrix = new THREE.Matrix4();

@@ -8359,6 +8359,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     const listener = droneNow ? { x: droneNow.x, y: droneNow.y, z: droneNow.z, yaw: input.yaw } : { x: target.x, y: feetY, z: target.z, yaw: input.viewYaw };
     // Only the renderer and rotor mixer see the supply flight. It never enters vehicle, target or NPC lists.
     const flight = delivery.update(zombieRoom ? zombieUi.latest?.drop : undefined, estimatedTick, reducedFlash, listener, audio.harborOutput?.bus);
+    supplyCases?.project(camera.position, estimatedTick, reducedFlash);
     powerups?.update(zombieUi.latest, estimatedTick, meNow, input.yaw, reducedFlash);
     cityEvent.update(zombieRoom && zombieUi.latest?.joined ? zombieUi.latest.event : undefined, estimatedTick);
     const fortified = zombieRoom && forts.begin(zombieUi.latest);
