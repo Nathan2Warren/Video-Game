@@ -6,17 +6,17 @@ The server counts standing survivors when the countdown or breather ends. Each a
 
 | Wave | Solo | Two players | Four players | Regular spawn limit on the street | Specialist share |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| 1 | 72 | 90 | 126 | 18 | 0% |
-| 2 | 108 | 135 | 189 | 22 | 20% |
-| 3 | 144 | 180 | 252 | 25 | 20% |
-| 5 | 216 | 270 | 378 | 27 | 20% |
-| 8 | 324 | 405 | 567 | 30 | 20% |
-| 9 | 336 | 420 | 588 | 31 | 21% |
-| 12 | 372 | 465 | 651 | 32 | 22% |
-| 17 | 432 | 540 | 756 | 32 | 25% |
-| 20 | 468 | 585 | 819 | 32 | 25% |
+| 1 | 48 | 60 | 84 | 36 | 0% |
+| 2 | 72 | 90 | 126 | 44 | 20% |
+| 3 | 96 | 120 | 168 | 50 | 20% |
+| 5 | 144 | 180 | 252 | 54 | 20% |
+| 8 | 216 | 270 | 378 | 60 | 20% |
+| 9 | 224 | 280 | 392 | 62 | 21% |
+| 12 | 248 | 310 | 434 | 64 | 22% |
+| 17 | 288 | 360 | 504 | 64 | 25% |
+| 20 | 312 | 390 | 546 | 64 | 25% |
 
-Wave 1 sends two enemies at a time solo and four at a time for four survivors, every 0.7 seconds when there is room. The server holds the rest in a queue. After wave 3 the street gains one slot each wave until wave 10. All sources share the limit of 32, including converted bystanders. Later waves keep adding arrivals to the queue. The HUD counts down even when more than 255 infected remain.
+Wave 1 sends four enemies at a time solo and eight at a time for four survivors, every 0.7 seconds when there is room. The server holds the rest in a queue. After wave 3 the street gains two slots each wave until wave 10. All sources share the limit of 64, including converted bystanders. Later waves keep adding arrivals to the queue. The HUD counts down even when more than 255 infected remain.
 
 Driving away never clears a wave. Beyond 150 metres from everyone, an unseen infected can leave the street and return from a hidden approach 28–70 metres from a survivor. It keeps its health, injuries, type and place in the crowd. Watch for the direction of **Infected returning**. You have two seconds before it can attack. If the squad goes offshore, follow **Return to street** to resume the fight. The last four focus on survivors and ignore optional distractions.
 
@@ -32,7 +32,7 @@ Sidewalk corners are spawn points. Once spawned, infected run straight across op
 
 When ordinary infected spend two seconds making no progress toward a survivor above them, they look for an exposed edge. Two can brace for a third to climb onto a three-metre floor. More can follow while the pile holds. A larger group can reach up to seven metres. Knock down a supporting infected to bring the pile down. Crawlers and specialists stay out of the pile.
 
-Solo waves add 36 arrivals each round through wave 8. After that they add twelve per wave before squad scaling. Health levels off at 2.75 times base health on wave 8. Normal bite damage tops out at 30 on wave 7.
+Solo waves add 24 arrivals each round through wave 8. After that they add eight per wave before squad scaling. Health levels off at 2.75 times base health on wave 8. Normal bite damage tops out at 30 on wave 7.
 
 With three infected left, listen for a single directional rattle. The caption, bearing, distance, nearest approach and relative floor also work with sound off. A pending rise or hidden return takes priority over a distance.
 
@@ -93,15 +93,15 @@ Stand within 1.6 m and hold **E** or **Open** for three seconds. The first compl
 
 ## Larger hordes on test servers
 
-Set `ZOMBIE_HORDES=1` on an isolated test server to exercise the expanded crowd. Live rooms retain the 18 to 32 progression above. The separate trial stays off pending the performance gate. Clients on every graphics tier use the same server limits. Protocol 168 allows up to 50 simultaneous infected roles.
+Set `ZOMBIE_HORDES=1` on an isolated test server to exercise the expanded crowd. Live rooms retain the 36 to 64 progression above. The separate trial stays off pending the performance gate. Clients on every graphics tier use the same server limits. Protocol 175 allows up to 100 simultaneous infected roles.
 
 | Wave | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12+ |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Trial release ceiling | 16 | 20 | 24 | 26 | 28 | 30 | 32 | 34 | 36 | 38 | 40 | 42 |
+| Trial release ceiling | 32 | 40 | 48 | 52 | 56 | 60 | 64 | 68 | 72 | 76 | 80 | 84 |
 
-All living infected count toward the release ceiling. Conversions may take the crowd to 50. Each simultaneous rise competes for one remaining slot. Failed conversions add nothing to the scheduled queue. The wave total, conversion budget, ten-second break, prices, rewards, health, boss rotation and spawn cadence stay the same.
+All living infected count toward the release ceiling. Conversions may take the crowd to 100. Each simultaneous rise competes for one remaining slot. Failed conversions add nothing to the scheduled queue. The wave total, conversion budget, ten-second break, prices, rewards, health, boss rotation and spawn cadence stay the same.
 
-Run `PERF_SECONDS=1800 pnpm --filter @game/server perf:hordes` to compare both profiles over 30 simulated minutes each. The probe steers 16 bots, replenishes health, forces the wave 12 opening, supplies eight ordinary turns and restarts every five minutes. It times the room step and checks a representative encoded snapshot for missing IDs. Transport and rendering are separate measurements. The complete acceptance scene also requires storm effects and the powered safehouse from the fortifications milestone.
+Run `PERF_SECONDS=1800 pnpm --filter @game/server perf:hordes` to compare both profiles over 30 simulated minutes each. The probe steers 16 bots, replenishes health, forces the wave 12 opening, fills the trial’s sixteen conversion slots and restarts every five minutes. It times the room step and checks a representative encoded snapshot for missing IDs. Transport and rendering are separate measurements. The complete acceptance scene also requires storm effects and the powered safehouse from the fortifications milestone.
 
 ## Harbor Key city clock
 

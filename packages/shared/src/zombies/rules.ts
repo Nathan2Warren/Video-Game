@@ -77,7 +77,7 @@ export const ZOMBIE_HIT_TICKS = Math.round(1.2 * TICK_HZ);
 export const ZOMBIE_SPAWN_NEAR = 28;
 export const ZOMBIE_SPAWN_FAR = 70;
 /** Never more than this many alive at once; the rest of the wave waits its turn. */
-export const ZOMBIE_CAP = 32;
+export const ZOMBIE_CAP = 64;
 export const ZOMBIE_MAX_ALIVE = ZOMBIE_CAP;
 export const ZOMBIE_COUNTDOWN_TICKS = 6 * TICK_HZ;
 export const ZOMBIE_BREATHER_TICKS = 10 * TICK_HZ;
@@ -86,10 +86,10 @@ export const ZOMBIE_OVER_TICKS = 10 * TICK_HZ;
 export const ZOMBIE_SPAWN_EVERY = Math.round(0.7 * TICK_HZ);
 /** The spawn gap of a wave: 0.7 s in wave 1, shorter by 0.1 s a wave, never under 0.25 s. */
 export const zombieSpawnEvery = (wave: number): number => Math.max(Math.round(0.25 * TICK_HZ), ZOMBIE_SPAWN_EVERY - Math.round(0.1 * TICK_HZ) * (wave - 1));
-/** Live rooms keep the 18-to-32 curve. Only isolated trial rooms use the staged 16-to-42 schedule. */
+/** Live rooms keep the 36-to-64 curve. Only isolated trial rooms use the staged 32-to-84 schedule. */
 export function zombieMaxAlive(wave: number, largerHordes = false): number {
-  if (!largerHordes) return Math.min(ZOMBIE_MAX_ALIVE, 14 + 4 * wave, 22 + wave);
-  return Math.min(HORDE_RELEASE_LIMIT, 12 + 4 * wave, 18 + 2 * wave);
+  if (!largerHordes) return Math.min(ZOMBIE_MAX_ALIVE, 28 + 8 * wave, 44 + 2 * wave);
+  return Math.min(HORDE_RELEASE_LIMIT, 24 + 8 * wave, 36 + 4 * wave);
 }
 /** After wave eight, difficulty comes from the crowd. Health stops at 2.75 times the starting value. */
 export const LAST_HEALTH_WAVE = 8;
@@ -113,9 +113,9 @@ export const ZOMBIE_ALLY_SHOT_TICKS = Math.round(1.2 * TICK_HZ);
 export const ZOMBIE_ALLY_DAMAGE = 15;
 /** The share of their shots that land. */
 export const ZOMBIE_ALLY_ACCURACY = 0.5;
-/** Staged server trial. Reserve eight more slots for turns, independent of the client graphics tier. */
-export const HORDE_RELEASE_LIMIT = 42;
-export const HORDE_CAP = HORDE_RELEASE_LIMIT + 8;
+/** Staged server trial. Reserve sixteen more slots for turns, independent of the client graphics tier. */
+export const HORDE_RELEASE_LIMIT = 84;
+export const HORDE_CAP = HORDE_RELEASE_LIMIT + 16;
 /**
  * Keep the original bystander conversion budget independent of the larger scheduled waves.
  * Once the budget runs out, a bite hurts the bystander without turning them.
@@ -145,11 +145,11 @@ function squadScale(survivors: number): number {
   return 1 + 0.25 * Math.max(0, survivors - 1);
 }
 
-/** Start with 72. Add 36 per round through wave eight, then twelve per round indefinitely. */
+/** Start with 48. Add 24 per round through wave eight, then eight per round indefinitely. */
 export function zombiesInWave(wave: number, survivors = 1): number {
   const early = Math.min(wave, LAST_HEALTH_WAVE) - 1;
   const late = Math.max(0, wave - LAST_HEALTH_WAVE);
-  return Math.round((72 + 36 * early + 12 * late) * squadScale(survivors));
+  return Math.round((48 + 24 * early + 8 * late) * squadScale(survivors));
 }
 
 /** The share of a wave that sprints instead of shambling: one in ten in wave 1, one in five by wave 3, up to two in five. */
@@ -263,7 +263,8 @@ export class ZombieWaves {
       this.quota = zombiesInWave(this.wave, up);
       this.resolved = 0;
       this.toSpawn = this.quota;
-      this.batch = Math.round(Math.max(2, 1 + Math.floor(this.wave / 3)) * squadScale(up));
+      // Double after squad rounding to keep the original number of spawn intervals.
+      this.batch = 2 * Math.round(Math.max(2, 1 + Math.floor(this.wave / 3)) * squadScale(up));
       this.nextAt = tick;
       this.revision++;
     }

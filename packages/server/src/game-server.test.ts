@@ -526,13 +526,13 @@ describe('rooms', () => {
     expect(room.snapshotPlayers().map(p => p.id)).toEqual([leader.playerId]);
     w.nextAt = room.tick;
     await waitFor(() => w.phase === 'wave');
-    expect(w.quota).toBe(72);
+    expect(w.quota).toBe(48);
     const ready = encode({ type: MessageType.ZombieAction, ready: true });
     waiting.ws.send(ready);
     await waitFor(() => game.isPlaying(first.playerId));
     const id = first.playerId;
     expect(game.care.protected(id, room.tick)).toBe(true);
-    expect(w.quota).toBe(72);
+    expect(w.quota).toBe(48);
     waiting.ws.send(encode({ type: MessageType.ZombieAction, spot: 0 }));
     await waitFor(() => !game.care.protected(id, room.tick));
     room.state(id)!.health = 43;
@@ -546,7 +546,7 @@ describe('rooms', () => {
     expect(game.care.protected(id, room.tick)).toBe(false);
     expect(room.state(id)!.health).toBe(43);
     expect(game.stateFor(id).care?.infection).toBeGreaterThanOrEqual(15);
-    expect(w.quota).toBe(72);
+    expect(w.quota).toBe(48);
     active.ws.close();
     back.ws.close();
   });
@@ -577,7 +577,7 @@ describe('rooms', () => {
     await waitFor(() => roles(first).length === 2);
     room.zombies.waves.toSpawn = 0;
     const active = roles(first)[1]!;
-    expect(active.infected).toMatchObject([{ strain: 'vault', action: 'idle' }]);
+    expect(active.infected).toMatchObject([{ strain: 'vault', action: 'idle' }, { strain: 'rattle', action: 'idle' }]);
     const second = enter(server.url, hello.room, '', PROTOCOL_VERSION, 'zombies');
     await waitFor(() => roles(second).length > 0);
     expect(roles(second)).toEqual([active]);
@@ -586,7 +586,7 @@ describe('rooms', () => {
     expect((await rejoined.hello()).resumed).toBe(true);
     await waitFor(() => roles(rejoined).length > 0);
     expect(roles(rejoined)).toEqual([active]);
-    room.zombies.damage(active.infected[0]!.id, 999, room.tick);
+    for (const role of active.infected) room.zombies.damage(role.id, 999, room.tick);
     await waitFor(() => roles(rejoined).length > 1 && roles(second).length > 1);
     expect(roles(rejoined)[1]!.infected).toEqual([]);
     expect(roles(second)[1]!.infected).toEqual([]);

@@ -6,7 +6,7 @@ import { PedestrianView } from './pedestrians-view';
 
 const crowd = (): PedSnapshot[] => Array.from({ length: HORDE_CAP }, (_, id) => ({
   id: id + 1, look: ZOMBIE_LOOK + id % 16, health: 50, running: id % 2 === 0,
-  x: 0, y: 0, z: -5 - id, yaw: Math.PI, down: false,
+  x: 0, y: 0, z: -5 - id * 0.65, yaw: Math.PI, down: false,
 }));
 
 it.each([6, 12])('retains every live ID in one extra draw beyond the %i full rigs', (limit) => {

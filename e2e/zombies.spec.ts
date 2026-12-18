@@ -261,14 +261,14 @@ test('a slow second street cannot consume the first countdown or take damage bef
     await expect.poll(() => w.phase).toBe('wave');
     expect(room.state(id)).toBeUndefined();
     expect(room.zombies.isPlaying(id)).toBe(false);
-    expect(w.quota).toBe(72);
+    expect(w.quota).toBe(48);
     for (const z of room.zombies.zombies.values()) z.downUntil = room.tick + 120 * TICK_HZ;
     w.nextAt += 120 * TICK_HZ;
     await second.evaluate(() => window.dispatchEvent(new Event('street-ready')));
     await expect.poll(() => game(second, g => g.zombies.state?.joined), { timeout: 90_000 }).toBe(true);
     expect(await second.locator('.load:not(.done)').count()).toBe(0);
     expect(await game(second, g => g.health)).toBe(100);
-    expect(w.quota).toBe(72);
+    expect(w.quota).toBe(48);
     expect(room.snapshotPlayers()).toHaveLength(2);
   } finally {
     await world.close();
@@ -421,21 +421,21 @@ test('moving out of range keeps the last four through a late join, reconnect and
     const room = outbreak()!, z = room.zombies, w = z.waves;
     const id = await game(first, g => g.playerId);
     const live = () => [...z.zombies.values()].filter(a => a.health > 0);
-    for (let i = 0; i < 36; i++) {
+    for (let i = 0; i < 12; i++) {
       w.nextAt = room.tick;
       room.step();
       z.allies.clear();
-      if (i < 34) for (const a of live()) z.damage(a.id, a.health, room.tick);
+      if (i < 11) for (const a of live()) z.damage(a.id, a.health, room.tick);
     }
     const last = live();
     expect(last).toHaveLength(4);
     for (const [i, a] of last.entries()) Object.assign(a, { x: 25 + i, z: -247, y: 0, downUntil: 0 });
-    const counters = { phase: 'wave', wave: 1, left: 4, kills: 68, points: 0, scrap: 800 };
+    const counters = { phase: 'wave', wave: 1, left: 4, kills: 44, points: 0, scrap: 560 };
     expect(z.stateFor(id)).toMatchObject(counters);
     // Stage the long drive on one tick to isolate the distance rule from traffic and combat.
     room.sim.setPlayer(id, { ...room.state(id)!, x: 0, z: 2, y: 0, vehicle: 0, vx: 0, vz: 0 });
     room.step();
-    expect(w).toMatchObject({ resolved: 68, quota: 72 });
+    expect(w).toMatchObject({ resolved: 44, quota: 48 });
     expect(z.stateFor(id)).toMatchObject(counters);
     await expect.poll(() => live().length).toBe(4);
     for (const a of last) {
@@ -457,9 +457,9 @@ test('moving out of range keeps the last four through a late join, reconnect and
     }
     room.step();
     for (const page of [first, second]) {
-      await expect.poll(() => read(page)).toMatchObject({ phase: 'breather', left: 0, kills: 72, points: 25, scrap: 900 });
+      await expect.poll(() => read(page)).toMatchObject({ phase: 'breather', left: 0, kills: 48, points: 25, scrap: 660 });
     }
-    expect(w.resolved).toBe(72);
+    expect(w.resolved).toBe(48);
   } finally {
     await world.close();
   }
@@ -503,7 +503,7 @@ test('Harbor Key shares live stages but gives a late join and a resumed socket s
     start(1);
     await expect.poll(() => read(first)).toEqual({ ...waves.city, baseline: false });
     start(2);
-    resolveTo(54);
+    resolveTo(36);
     const evacuation = waves.city!;
     expect(evacuation.stage).toBe('evacuation');
     await expect.poll(() => read(first)).toEqual({ ...evacuation, baseline: false });
@@ -511,7 +511,7 @@ test('Harbor Key shares live stages but gives a late join and a resumed socket s
     await expect.poll(() => read(second)).toEqual({ ...evacuation, baseline: true });
     expect(await game(second, (g) => g.weather.reducedFlash)).toBe(true);
     expect(await game(second, (g) => g.zombies.radio)).toBe('');
-    expect(waves.quota).toBe(108);
+    expect(waves.quota).toBe(72);
     const player = await game(first, (g) => g.playerId);
     await game(first, (g) => g.dropConnection());
     await expect.poll(() => read(first)).toEqual({ ...evacuation, baseline: true });
