@@ -7,11 +7,9 @@ name: Full suite
 #     the last full run on main started (the annotated `ci-full-started` tag records that);
 #   - daily, if main changed since the last green run (same gap rule);
 #   - on demand (Actions > Full suite > Run workflow), on any branch;
-#   - on a PR labelled `full-ci`, for changes to tests, netcode or perf that should prove
-#     themselves before merging. A push that only brings in main (update-branch, or a rebase
-#     with no other change) doesn't run it again when it passed on the PR's previous head: the
-#     PR's own diff is the same, so the verdict carries over. Closing or merging the PR cancels
-#     its run, so it stops holding runners.
+#   - on a PR, selecting browser, performance and image jobs from the changed paths.
+#     The full-ci label requests extra checks for the affected areas. A rebase with an
+#     unchanged PR diff can carry a green verdict forward. Closing a PR cancels its jobs.
 # On main, green moves `ci-full-green` to the tested commit and closes the "Full CI failing
 # on main" issue; red leaves the tag, so the next push to main runs it again, and opens or
 # updates that issue with the failed tests and the merges since the last green run.
@@ -35,8 +33,7 @@ on:
 concurrency:
   group: >-
     full-${{ github.event_name == 'pull_request' &&
-      (github.event.action == 'closed' || (contains(github.event.pull_request.labels.*.name, 'full-ci') &&
-      (github.event.action != 'labeled' || github.event.label.name == 'full-ci'))) &&
+      (github.event.action != 'labeled' || github.event.label.name == 'full-ci') &&
       format('refs/pull/{0}/merge', github.event.number) || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
@@ -56,9 +53,44 @@ jobs:
     if: github.event_name == 'workflow_dispatch'
     uses: ./.github/workflows/ci.yml
 
+  scope:
+    name: Select checks
+    if: github.event_name != 'pull_request' || (github.event.action != 'closed' && (github.event.action != 'labeled' || github.event.label.name == 'full-ci'))
+    runs-on: ubuntu-slim
+    timeout-minutes: 3
+    outputs:
+      run: ${{ steps.select.outputs.run }}
+      carry: ${{ steps.select.outputs.carry }}
+      e2e: ${{ steps.select.outputs.e2e }}
+      perf: ${{ steps.select.outputs.perf }}
+      browser: ${{ steps.select.outputs.browser }}
+      performance: ${{ steps.select.outputs.performance }}
+      image: ${{ steps.select.outputs.image }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 1 }}
+          sparse-checkout: |
+            /.nvmrc
+            /.github/ci/
+            /e2e/browser-projects.mjs
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - name: Test suite selection
+        run: node --test .github/ci/suite-plan.test.mjs
+      - id: select
+        env:
+          FULL_CI_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'full-ci') }}
+        run: node .github/ci/select-suites.mjs
+
   plan:
     name: Plan
-    if: github.event_name != 'pull_request' || (github.event_name == 'pull_request' && github.event.action != 'closed' && contains(github.event.pull_request.labels.*.name, 'full-ci') && (github.event.action != 'labeled' || github.event.label.name == 'full-ci'))
+    needs: scope
+    if: needs.scope.outputs.run == 'true'
     runs-on: ubuntu-latest
     # Includes the wait for required CI. At most one runner waits across the repository.
     timeout-minutes: 60
@@ -75,8 +107,7 @@ jobs:
       full: ${{ steps.decide.outputs.full }}
       carried: ${{ steps.decide.outputs.carried }}
     steps:
-      # New full-ci requests always run. Only a synchronize needs the previous diff,
-      # and only main needs the tag history. Avoid downloading the entire asset tree.
+      # Only synchronize needs the previous PR diff, and only main needs the tag history.
       - uses: actions/checkout@v5
         if: github.ref == 'refs/heads/main' || github.event.action == 'synchronize'
         with:
@@ -90,6 +121,7 @@ jobs:
           BEFORE: ${{ github.event.before }}
           AFTER: ${{ github.event.pull_request.head.sha }}
           BASE_REF: ${{ github.base_ref }}
+          CAN_CARRY: ${{ needs.scope.outputs.carry }}
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
@@ -100,7 +132,7 @@ jobs:
               full=true
               # A push that only brought in main: the PR's own diff (from where it meets main) is
               # unchanged. If the full suite passed on the previous head, carry that verdict over.
-              if [ "$ACTION" = synchronize ] && [ -n "$BEFORE" ] &&
+              if [ "$CAN_CARRY" = true ] && [ "$ACTION" = synchronize ] && [ -n "$BEFORE" ] &&
                  git fetch --quiet origin "$BEFORE" "$AFTER" "+refs/heads/$BASE_REF:refs/remotes/origin/$BASE_REF"; then
                 own_diff() { git diff "$(git merge-base "origin/$BASE_REF" "$1")" "$1" | git patch-id --stable | cut -d' ' -f1; }
                 before_diff=$(own_diff "$BEFORE" || true); after_diff=$(own_diff "$AFTER" || true)
@@ -174,8 +206,8 @@ jobs:
   # runner: the default specs share their shard's game server and count its players.
   e2e:
     name: End-to-end (${{ matrix.name }})
-    needs: plan
-    if: needs.plan.outputs.full == 'true'
+    needs: [scope, plan]
+    if: needs.plan.outputs.full == 'true' && needs.scope.outputs.browser == 'true'
     concurrency:
       # New entries without a slot share an existing group until balanced.
       group: full-e2e-${{ matrix.slot || 6 }}
@@ -184,77 +216,7 @@ jobs:
     timeout-minutes: 20
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          # A slow runner hit 20 minutes after test 19 of 20 in the third shard (2026-12-13).
-          # Distribute the same specs across four isolated servers with one worker each.
-          - name: shard 1 of 4
-            slot: 1
-            args: --project=default --workers=1 --fully-parallel --shard=1/4
-          - name: shard 2 of 4
-            slot: 2
-            args: --project=default --workers=1 --fully-parallel --shard=2/4
-          - name: shard 3 of 4
-            slot: 3
-            args: --project=default --workers=1 --fully-parallel --shard=3/4
-          - name: shard 4 of 4
-            slot: 4
-            args: --project=default --workers=1 --fully-parallel --shard=4/4
-          # The account editor and guest must load the actual character models.
-          - name: accounts and character models
-            slot: 3
-            args: --project=characters --workers=1
-            assets: true
-          # The comparison viewer and fitted hit reactions need the real rigs and clips.
-          - name: damage and comparison viewer
-            slot: 6
-            args: "--project=damage --workers=1 --grep-invert 'agree through a conversion'"
-            assets: true
-          # The two Medium multiplayer cases need a fresh renderer and their own job window.
-          - name: multiplayer model comparisons
-            slot: 1
-            args: "--project=damage --workers=1 --grep 'agree through a conversion'"
-            assets: true
-          - name: casino, marine, basketball, friends
-            slot: 5
-            args: --project=casino --no-deps --workers=1
-            heavy: 1
-          # Entries with the same slot share one runner across all active suites.
-          - name: smuggling, club, robot dog, volleyball, props, skate park, warship, truck, gun store
-            slot: 6
-            args: --project=casino --no-deps --workers=1
-            heavy: 5
-          # Real multiplayer joins pushed the catch-all beyond its 20-minute job limit.
-          - name: zombie survival and Last Crossing
-            slot: 5
-            args: --project=casino --no-deps --workers=1
-            heavy: 8
-          - name: other heavy specs
-            slot: 2
-            args: --project=casino --no-deps --workers=1
-            heavy: 9
-          - name: water police, bank, helicopter
-            slot: 3
-            args: --project=casino --no-deps --workers=1
-            heavy: 2
-          - name: estates, towers, stinger, bar
-            slot: 1
-            args: --project=casino --no-deps --workers=1
-            heavy: 3
-          - name: market, mansions, spearfish, passengers, walls, tower floors
-            slot: 4
-            args: --project=casino --no-deps --workers=1
-            heavy: 4
-          # Miami's polygon destruction alone: two servers of its own and five joins, about 7 minutes (2026-12-12).
-          - name: miami destruction
-            slot: 5
-            args: --project=casino --no-deps --workers=1
-            heavy: 6
-          # Four return trips with two real clients put the first default shard over 20 minutes.
-          - name: ferry round trips
-            slot: 6
-            args: --project=casino --no-deps --workers=1
-            heavy: 7
+      matrix: ${{ fromJSON(needs.scope.outputs.e2e) }}
     steps:
       - uses: actions/checkout@v5
       - uses: pnpm/action-setup@v4
@@ -271,16 +233,19 @@ jobs:
           key: dist-assets-${{ runner.os }}-${{ hashFiles('assets/**', 'tools/assets/**', 'pnpm-lock.yaml') }}
       - if: matrix.assets
         run: pnpm assets
-      # Keep both clients rendering the skinned models under Chromium on Mesa.
-      - if: matrix.assets
-        run: xvfb-run -a pnpm e2e --trace off ${{ matrix.args }}
+      - name: Run browser tests
         env:
-          LIBGL_ALWAYS_SOFTWARE: '1'
-          CHARACTERS_MESA: '1'
-      - if: ${{ !matrix.assets }}
-        run: pnpm e2e --trace off ${{ matrix.args }}
-        env:
+          TEST_ARGS: ${{ toJSON(matrix.args) }}
+          BUILD_ASSETS: ${{ matrix.assets == true }}
           E2E_HEAVY_GROUP: ${{ matrix.heavy }}
+        run: |
+          mapfile -t args < <(jq -r '.[]' <<< "$TEST_ARGS")
+          if [ "$BUILD_ASSETS" = true ]; then
+            # Render the skinned models under Chromium on Mesa.
+            LIBGL_ALWAYS_SOFTWARE=1 CHARACTERS_MESA=1 xvfb-run -a pnpm e2e --trace off "${args[@]}"
+          else
+            pnpm e2e --trace off "${args[@]}"
+          fi
       - if: failure()
         uses: actions/upload-artifact@v4
         with:
@@ -293,8 +258,8 @@ jobs:
   # set by SwiftShader's frame rate.
   perf:
     name: Performance budget (${{ matrix.name }})
-    needs: plan
-    if: needs.plan.outputs.full == 'true'
+    needs: [scope, plan]
+    if: needs.plan.outputs.full == 'true' && needs.scope.outputs.performance == 'true'
     concurrency:
       group: full-perf-${{ matrix.slot || 3 }}
       queue: max
@@ -305,29 +270,7 @@ jobs:
     timeout-minutes: 30
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          # Start the long tests first. Move Miami views to the shorter Medium job
-          # so one runner doesn't spend 17 minutes on the two Low views tests.
-          - name: soak
-            slot: 1
-            args: "--grep-invert 'low:|low views:|medium: first download|miami districts'"
-          - name: medium tier and Miami views
-            slot: 2
-            args: "-g 'medium: first download|low views: .*real Miami'"
-          - name: Miami districts, medium
-            slot: 3
-            args: "-g 'miami districts medium'"
-          - name: server, low tier, streaming
-            slot: 3
-            server: true
-            args: "-g 'low:'"
-          - name: low tier views
-            slot: 2
-            args: "-g 'low views:' --grep-invert 'low views: .*real Miami'"
-          - name: Miami districts, low
-            slot: 1
-            args: "-g 'miami districts (production|low)'"
+      matrix: ${{ fromJSON(needs.scope.outputs.perf) }}
     steps:
       - uses: actions/checkout@v5
       - uses: pnpm/action-setup@v4
@@ -343,12 +286,20 @@ jobs:
         run: pnpm --filter @game/server perf:rooms
       # The asset pipeline's output depends only on the source assets, the pipeline and
       # the lockfile. An exact-key hit makes `pnpm assets` a no-op; any change rebuilds.
-      - uses: actions/cache@v4
+      - if: matrix.client
+        uses: actions/cache@v4
         with:
           path: dist-assets
           key: dist-assets-${{ runner.os }}-${{ hashFiles('assets/**', 'tools/assets/**', 'pnpm-lock.yaml') }}
-      - uses: ./.github/actions/playwright-chromium
-      - run: pnpm perf:client ${{ matrix.args }}
+      - if: matrix.client
+        uses: ./.github/actions/playwright-chromium
+      - name: Run client performance tests
+        if: matrix.client
+        env:
+          TEST_ARGS: ${{ toJSON(matrix.args) }}
+        run: |
+          mapfile -t args < <(jq -r '.[]' <<< "$TEST_ARGS")
+          pnpm perf:client "${args[@]}"
 
   # Ported from the old game's CI: build the production Docker image, start it
   # with Render's limits (0.5 CPU, 512 MB) and check it serves. Once the server has
@@ -356,8 +307,8 @@ jobs:
   # test/multiplayer.mjs here).
   image:
     name: Production image
-    needs: plan
-    if: needs.plan.outputs.full == 'true'
+    needs: [scope, plan]
+    if: needs.plan.outputs.full == 'true' && needs.scope.outputs.image == 'true'
     concurrency:
       group: full-image
       queue: max
@@ -390,7 +341,7 @@ jobs:
     name: Full suite passed
     if: >-
       !cancelled() && needs.plan.result == 'success' && (needs.plan.outputs.full == 'true' || needs.plan.outputs.carried == 'true')
-    needs: [plan, e2e, perf, image]
+    needs: [scope, plan, e2e, perf, image]
     concurrency:
       group: full-verdict
       queue: max
@@ -403,6 +354,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
+      SELECTED: ${{ needs.scope.outputs.browser }} ${{ needs.scope.outputs.performance }} ${{ needs.scope.outputs.image }}
       RESULTS: ${{ needs.e2e.result }} ${{ needs.perf.result }} ${{ needs.image.result }}
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
       ON_MAIN: ${{ github.ref == 'refs/heads/main' }}
@@ -421,7 +373,13 @@ jobs:
         run: |
           echo "Job results: $RESULTS"
           verdict=success
-          for r in $RESULTS; do [ "$r" = success ] || verdict=failure; done
+          set -- $RESULTS
+          for selected in $SELECTED; do
+            expected=skipped
+            if [ "$selected" = true ]; then expected=success; fi
+            [ "$1" = "$expected" ] || verdict=failure
+            shift
+          done
           echo "Verdict: $verdict"
           if [ "$ON_MAIN" != true ]; then [ "$verdict" = success ]; exit $?; fi
           git fetch --quiet --force origin "+refs/tags/ci-full-*:refs/tags/ci-full-*" || true
