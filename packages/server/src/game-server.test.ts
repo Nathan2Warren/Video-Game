@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { WebSocket } from 'ws';
-import { ACCESS_CODE_CLOSE, BASE_SPAWN, Buttons, FERRY_DOCKS, CloseCode, FROZEN_DAY_HOUR, hourAt, WARSHIP_ID_BASE, MIAMI_DATA_HASH, MIAMI_SPAWNS, POCKET_ZONE, hasBase, modeOfRoomId, onBase, createMessageDecoder, encode, MessageType, PROTOCOL_VERSION, SUPPLY_SITES, type GameMode, type HelloMessage, type Message, type VoiceMessage } from '@game/shared';
+import { ACCESS_CODE_CLOSE, BASE_SPAWN, TICK_HZ, Buttons, FERRY_DOCKS, CloseCode, FROZEN_DAY_HOUR, hourAt, WARSHIP_ID_BASE, MIAMI_DATA_HASH, MIAMI_SPAWNS, POCKET_ZONE, hasBase, modeOfRoomId, onBase, createMessageDecoder, encode, MessageType, PROTOCOL_VERSION, SUPPLY_SITES, type GameMode, type HelloMessage, type Message, type VoiceMessage } from '@game/shared';
 import { gameRoomOptions, startGameServer, type GameServer } from './game-server';
 import { accountsFromEnv } from './accounts/setup';
 import { FileSurvivalRecords } from './survival-records';
@@ -576,6 +576,8 @@ describe('rooms', () => {
     Object.assign(room.zombies.waves, { phase: 'breather', wave: 1, nextAt: room.tick });
     await waitFor(() => roles(first).length === 2);
     room.zombies.waves.toSpawn = 0;
+    // Freeze the batch so Rattle's timed call cannot change the baseline between sockets.
+    for (const z of room.zombies.zombies.values()) z.downUntil = room.tick + 30 * TICK_HZ;
     const active = roles(first)[1]!;
     expect(active.infected).toMatchObject([{ strain: 'vault', action: 'idle' }, { strain: 'rattle', action: 'idle' }]);
     const second = enter(server.url, hello.room, '', PROTOCOL_VERSION, 'zombies');
