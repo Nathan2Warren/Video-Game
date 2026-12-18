@@ -47,6 +47,12 @@ body:has(.care-hud:empty):has(.care-buttons:not([hidden])):has(.zb-compact) .har
 .care-tag{z-index:24;top:0;left:0;transform:translate(-50%,-100%);border:1px solid #ffac86;background:#38201df0;padding:3px 8px;border-radius:7px;white-space:nowrap}
 .care-tag:after{content:'';position:absolute;top:calc(100% + var(--h) * .85);left:50%;transform:translateX(-50%);height:var(--h);width:calc(var(--h) * 2.3);border:2px solid #ffb687;border-radius:55%;box-shadow:0 1px 4px #290d07,inset 0 0 5px #35120b}
 @media(max-height:480px){.care-hud,.care-buttons,.care-tag{font-size:11px}.care-hud{padding:3px 8px}.care-buttons{bottom:54px}.care-buttons button{padding:5px 9px}}
+/* On short landscape screens a pickup plus the open panel can reach the reticle. */
+@media(max-height:380px) and (min-width:520px){
+  body:has(.power-hud:not([hidden])) .zb-stack:has(.zb-toggle[aria-expanded=true]) .care-hud{
+    align-self:flex-end;margin-right:calc(50% + 18px);max-width:calc(50% - 26px - env(safe-area-inset-left))
+  }
+}
 `;
 
 /** Spare the HUD when the team is intact. Give priority to the closest unclaimed site. */
