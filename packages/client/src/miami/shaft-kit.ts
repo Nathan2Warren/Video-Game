@@ -6,9 +6,9 @@ import { crownPrisms, roofSeat } from './crown-kit';
 import { linear, podiumStyle } from './podium-kit';
 import { metOneShaft, portHotelShaft } from './biscayne-frontage';
 import { sailLoft } from './sail-loft';
-import { PANORAMA_SHAFT, panoramaPlant, panoramaScreens, panoramaTrim } from './panorama-tower';
 import { musesFrame } from './muses-frame';
 import { CityGlass, PARAMOON, paramoonShaft, type GlassCode } from './paramoon';
+import { PANORAMA_SHAFT, panoramaPlant, panoramaScreens, panoramaTrim } from './panorama-tower';
 import { biscayneFacades } from './biscayne-facades';
 import { shadeVizcayneSlabs, VIZCAYNE_BAY_GLASS, VIZCAYNE_ID, vizcayneShaft } from './vizcayne-facade';
 
@@ -383,6 +383,8 @@ export class ShaftBuilder {
     const vizcayne = towerId === VIZCAYNE_ID;
     const bayGlass = vizcayne ? linear(VIZCAYNE_BAY_GLASS) : panes;
     const frame = packColour(s.colours.frame);
+    // A signed spandrel marks Panorama's brighter residential exposure. Leave
+    // the face seed and occupancy alone so the same flats light through the rails.
     const spandrel = packColour(s.colours.spandrel);
     const roof = linear('#8f8e8a');
     const pulse = (h % 997) / 997;
@@ -416,7 +418,8 @@ export class ShaftBuilder {
         const right = deep && pr.depths ? [band, pr.depths[(w.i + 1) % pr.depths.length]!, aux, l2[3]!] : l2;
         // Beyond the real balconies, keep the same cool shade in their recesses.
         const l3 = mirror ? [seed, night, packColour('#8baabc'), packColour(cobalt ? '#1e5680' : '#516d84')]
-          : [pr.beacon ? pulse : programme && style !== ShaftStyle.Solid ? -1 - seed : seed, night, vizcayne && deep ? spandrel : trim, spandrel];
+          : [pr.beacon ? pulse : programme && style !== ShaftStyle.Solid ? -1 - seed : seed, night, vizcayne && deep ? spandrel : trim,
+            seedId === PANORAMA_SHAFT && style === ShaftStyle.Ribbon ? -spandrel : spandrel];
         // Slope the normal with a swept lip or spire. Existing silvered skins supply their own normals.
         const tilt = pr.finish && pr.topRing ? ((w.a[0] - w.ta[0]) * w.nx + (w.a[1] - w.ta[1]) * w.nz) / (pr.top - pr.from) : 0;
         const len = Math.hypot(1, tilt);
@@ -609,7 +612,9 @@ export class ShaftDetailBuilder {
       }
       // Balconies: a slab at every floor line along each F face, mitred into the next where that is one too.
       const T = s.bandM;
-      const paint = [...frame, T];
+      // The detail shader takes the paint magnitude for daylight. Green's sign
+      // matches the exposure flag on the wall behind these balcony fronts.
+      const paint = [frame[0], seedId === PANORAMA_SHAFT ? -frame[1] : frame[1], frame[2], T];
       // A signed red channel distinguishes the clear, post-supported
       // terrace guards from the standard frosted glass in the same batch.
       const railPaint = pr.terraceRim ? [-frame[0], frame[1], frame[2], T] : paint;

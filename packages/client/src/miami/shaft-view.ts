@@ -53,6 +53,10 @@ const unpack = (v: F): V3 => {
   return vec3(r, g, b).div(127).pow(vec3(2.2));
 };
 
+// Exposure of the already-lit rooms in the Panorama night reference. Both
+// projections retain the unscaled daytime contribution and existing blinds.
+const roomExposure = (bright: F) => vec3(9, 11, 13).mul(bright).add(1);
+
 // Both the wall and a glass balcony front see this same room. Work in facade
 // metres at the wall intersection, including when the ray starts at the rail.
 function roomLighting(along: F, fy: F, fl: F, fh: F, mull: F, seedN: F, use: F,
@@ -272,7 +276,8 @@ export function shaftSkinMaterial(night: THREE.UniformNode<'float', number>, det
   const topM = look2.w;
   const kind = floor(look3.y);
   const frameCol = unpack(look3.z);
-  const spanCol = unpack(look3.w);
+  const bright = step(look3.w, -0.5);
+  const spanCol = unpack(abs(look3.w));
   const px = max(fwidth(along), 1e-4);
   const py = max(fwidth(height), 1e-4);
   const hgt = height.sub(look.w);
@@ -310,7 +315,8 @@ export function shaftSkinMaterial(night: THREE.UniformNode<'float', number>, det
 
   const { litRooms, dayGlow, roomDay, mech, flatW, key, own } = roomLighting(along, fy, fl, fh, mull, seedN, look3.y,
     vt, vy, vn, fresnel, px, py, night);
-  const glow = select(night.greaterThanEqual(0.12), litRooms, mix(dayGlow, litRooms, smoothstep(0, 0.12, night)));
+  const rooms = litRooms.mul(roomExposure(bright));
+  const glow = select(night.greaterThanEqual(0.12), rooms, mix(dayGlow, rooms, smoothstep(0, 0.12, night)));
 
   // ---- the glass ----
   // Dark, as glass is against a bright sky: the tint is most of what a pane shows, and the sky's own image comes from
@@ -511,8 +517,11 @@ export function shaftSkinMaterial(night: THREE.UniformNode<'float', number>, det
   const transmission = look2.z.lessThan(CityGlass.Gallery + 0.5).select(float(0.83),
     look2.z.lessThan(CityGlass.Cobalt + 0.5).select(float(0.12), look2.z.lessThan(CityGlass.Silver + 0.5).select(float(0.44), float(1))));
   const reflected = mix(silver.reflection, vec3(0.32, 0.29, 0.26).mul(night), sill);
+  // Pick up a little warm light on the painted slab edges beyond detail range.
+  const ledge = mix(rbShare, mix(slabWall, fascia, balcony), storeys);
+  const bounce = vec3(0.04, 0.034, 0.027).mul(ledge).mul(bright).mul(night);
   m.emissiveNode = glow.mul(transmission).mul(mix(window, openingLight, smoothstep(0, 0.12, night)))
-    .mul(night.add(day.mul(0.02))).add(reflected).add(trim.mul(night).mul(1.6))
+    .mul(night.add(day.mul(0.02))).add(reflected).add(bounce).add(trim.mul(night).mul(1.6))
     .add(rows.add(beacon).add(color(0x43ff9c).mul(lights).mul(4)).mul(night));
   return m;
 }
@@ -551,6 +560,7 @@ export function shaftDetailMaterial(night: F = float(0)): THREE.MeshStandardNode
   const cap = sat(up.sub(thickness.add(RAIL_M - CAP_M)).div(w).add(0.5)).mul(front);
   const glass = rail.mul(is(kind, DetailKind.GlassFront)).mul(float(1).sub(cap));
   const enamel = abs(paint.rgb);
+  const bright = step(paint.g, -0.0001);
   const railGlass = mix(vec3(0.2, 0.27, 0.27), enamel.mul(0.4), 0.3);
   // A slab from below is its soffit: in the shade of itself, whatever the tier's shadows do.
   const soffit = select(frontFacing, float(1), mix(float(1), float(0.6), is(kind, DetailKind.Slab)));
@@ -596,7 +606,7 @@ export function shaftDetailMaterial(night: F = float(0)): THREE.MeshStandardNode
       const party = band(wrap(along, flatW), 0, 0.3, px).mul(shown(px, flatW));
       const visible = band(fy, 0, fh.sub(thickness), py).mul(band(along, 0, layout.z, px))
         .mul(float(1).sub(max(door, party)));
-      light.assign(litRooms.mul(visible).mul(glass).mul(GLASS_THROUGH).mul(night));
+      light.assign(litRooms.mul(roomExposure(bright)).mul(visible).mul(glass).mul(GLASS_THROUGH).mul(night));
     });
     return light;
   })();
@@ -604,7 +614,7 @@ export function shaftDetailMaterial(night: F = float(0)): THREE.MeshStandardNode
   const spill = vec3(0.17, 0.139, 0.11).mul(trim).mul(night);
   // The signed fin code carries the crown's light strip in the existing paint channels.
   const litFin = is(t.x, -DetailKind.Fin);
-  m.emissiveNode = silver.reflection.add(transmitted).add(select(clearGuard, spill, vec3(0))).add(enamel.mul(litFin).mul(night).mul(1.6));
+  m.emissiveNode = silver.reflection.add(transmitted).add(select(clearGuard, spill, spill.mul(bright).mul(0.24))).add(enamel.mul(litFin).mul(night).mul(1.6));
   m.roughnessNode = mix(float(0.8), float(0.12), glass);
   m.metalnessNode = glass.mul(0.45).add(is(kind, DetailKind.Fin).mul(0.15));
   m.aoNode = float(SKY_SEEN);

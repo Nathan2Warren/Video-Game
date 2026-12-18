@@ -219,7 +219,10 @@ interface Face {
   base: number;
 }
 
-type Cols = { wall: RGB; trim: RGB; glass: RGB; screen: RGB; canopy: RGB };
+type Cols = {
+  wall: RGB; trim: RGB; glass: RGB; screen: RGB; canopy: RGB;
+  deckLight?: { paving: number; coping: number };
+};
 
 export class PodiumBuilder {
   private readonly slots: Record<PodiumSlot, Arrays> = { wall: new Arrays(), glass: new Arrays(), sign: new Arrays(), detail: new Arrays() };
@@ -258,6 +261,9 @@ export class PodiumBuilder {
     const glass = linear(p.colours.glass, style.glassShade);
     const poolCourt = entry.id === 'dt-w992535953';
     const col: Cols = { wall: linear(p.colours.wall), trim: linear(p.colours.trim), glass, screen: linear(p.colours.screen), canopy: linear(p.colours.canopy) };
+    // Reuse the pool court's warm light on Panorama's terrace and lift cores.
+    if (poolCourt) col.deckLight = { paving: 1.65, coping: 5.95 };
+    else if (entry.key === 'panorama-tower') col.deckLight = { paving: 0.88, coping: 2.7 };
     p.tiers.forEach((t, ti) => {
       const rings = ringsOf(t.prism);
       const ring = rings[0];
@@ -806,7 +812,7 @@ export class PodiumBuilder {
         const w = 3.4 + ((seed >>> (k * 3 + 2)) % 3) * 0.6;
         const c = ((k + 0.28 + (((seed >>> (k * 5)) % 100) / 100) * 0.44) * len) / cores;
         const u = Math.min(len - w - 1.2, Math.max(1.2, c - w / 2));
-        this.proud('wall', face, u, u + w, y0, y1, 0, 0.22, col.wall, poolCourt ? [WallStyle.Soffit, 0, 1, 0.88] : this.panel(w / 2, lh), true, false, false);
+        this.proud('wall', face, u, u + w, y0, y1, 0, 0.22, col.wall, col.deckLight ? [WallStyle.Soffit, 0, 1, 0.88] : this.panel(w / 2, lh), true, false, false);
         // A slot window up it, dark.
         this.wallQuad('wall', face, u + w / 2 - 0.3, u + w / 2 + 0.3, y0 + 1.2, y1 - 1.2, 0.225, [0.05, 0.06, 0.07], [WallStyle.Dark, 0, 0, 0]);
       }
@@ -855,7 +861,7 @@ export class PodiumBuilder {
     const y = base + t.y1;
     const used = t.roof !== 'plain';
     const deck: RGB = used ? linear('#d8cfbd') : ROOF;
-    const look: V4 = poolCourt ? [WallStyle.Soffit, 5.5, 3, 1.65] : used ? [WallStyle.Deck, 0.6, 0, 0] : [WallStyle.Panel, 0, 0, 0];
+    const look: V4 = col.deckLight ? [WallStyle.Soffit, 5.5, 3, col.deckLight.paving] : used ? [WallStyle.Deck, 0.6, 0, 0] : [WallStyle.Panel, 0, 0, 0];
     this.cap(rings, y, deck, look, 1);
     // The coping (a parapet round a deck people use): proud of the wall, 0.3 m thick; round a courtyard too.
     const h = used ? PARAPET_M : COPING_M;
@@ -873,7 +879,7 @@ export class PodiumBuilder {
         const j = (i + 1) % n;
         const [o0, o1, i0, i1] = [outer[i]!, outer[j]!, inner[i]!, inner[j]!];
         const trim = col.trim;
-        const lk: V4 = poolCourt ? [WallStyle.Soffit, 2.7, 0, 5.95] : this.panel(0, 0);
+        const lk: V4 = col.deckLight ? [WallStyle.Soffit, 2.7, 0, col.deckLight.coping] : this.panel(0, 0);
         wall.quad([o0[0], y - 0.05, o0[1]], [o1[0], y - 0.05, o1[1]], [o1[0], y + h, o1[1]], [o0[0], y + h, o0[1]], [side * f.nx, 0, side * f.nz], [U, t.y1, U + f.len, t.y1 + h], trim, lk);
         wall.quad([o0[0], y + h, o0[1]], [o1[0], y + h, o1[1]], [i1[0], y + h, i1[1]], [i0[0], y + h, i0[1]], UP, [U, 0, U + f.len, 0.35], trim, lk);
         wall.quad([i0[0], y, i0[1]], [i1[0], y, i1[1]], [i1[0], y + h, i1[1]], [i0[0], y + h, i0[1]], [-side * f.nx, 0, -side * f.nz], [U, t.y1, U + f.len, t.y1 + h], trim, lk);

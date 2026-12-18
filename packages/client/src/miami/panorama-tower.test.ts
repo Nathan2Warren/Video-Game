@@ -4,7 +4,7 @@ import { decodeBlockout } from '@game/shared/miami-blockout-code';
 import { MIAMI_BLOCKOUT_DATA } from '@game/shared/miami-blockout';
 import type { TowerEntry } from '@game/shared/miami-towers';
 import { packUse, TowerUse } from '../skyline-towers';
-import { PodiumBuilder } from './podium-kit';
+import { PodiumBuilder, WallStyle } from './podium-kit';
 import { poolStamps } from './podium-view';
 import { DetailKind, ShaftBuilder, ShaftDetailBuilder, ShaftStyle } from './shaft-kit';
 
@@ -98,4 +98,43 @@ it('keeps both blue end screens at bay distance and the two ledges and blades up
   }
   expect(blades).toBeGreaterThan(30);
   expect(ledges).toEqual(new Set([0, Math.round(floorM)]));
+});
+
+it('raises the night exposure only on the apartments, balcony fronts and terrace (#1283)', () => {
+  for (const target of [true, false]) {
+    // Use the same outline for a normal residential block. The trim, colour
+    // and number of storeys must not opt a neighbouring building in.
+    const entry = target ? tower : { ...tower, key: 'ordinary', id: 'bk-other' };
+    const skin = new ShaftBuilder();
+    const detail = new ShaftDetailBuilder();
+    const podium = new PodiumBuilder();
+    skin.add(d, b, entry, 0);
+    detail.add(d, b, entry, 0);
+    podium.add(d, b, entry, 0);
+    const { look, look3 } = skin.finish()!;
+    let walls = 0;
+    for (let i = 0; i < look.length; i += 4) {
+      const apartment = look[i] === ShaftStyle.Ribbon;
+      expect(look3[i + 3]! < 0).toBe(target && apartment);
+      if (apartment) walls++;
+    }
+    expect(walls).toBeGreaterThan(0);
+    const { uv, paint } = detail.finish()!;
+    // Slab and projected glass share the brighter room. The roof keeps
+    // its own signed fin code, independent of the room adjustment.
+    let rails = 0, unexpected = 0;
+    for (let i = 0; i < paint.length; i += 4) {
+      const projected = Math.abs(uv[i]!) >= 4;
+      if (projected) rails++;
+      const balcony = projected || uv[i] === DetailKind.Slab;
+      if ((paint[i + 1]! < 0) !== (target && balcony)) unexpected++;
+    }
+    expect(rails).toBeGreaterThan(0);
+    expect(unexpected).toBe(0);
+    const wall = podium.finish().get('wall')!;
+    const deck = entry.shafts![0]!.fromM;
+    const lit = wall.look.some((style, i) => i % 4 === 0 && style === WallStyle.Soffit &&
+      wall.look[i + 2] === 3 && Math.abs(wall.position[3 * i / 4 + 1]! - deck) < 0.01);
+    expect(lit).toBe(target);
+  }
 });
