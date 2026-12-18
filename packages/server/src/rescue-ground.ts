@@ -1,19 +1,11 @@
 import {
-  airborne, dismountRide, inWater, isAircraft, isRiding, PLAYER_RADIUS, poolSurfaceAt,
-  slideBarricades, unset, WATER_LEVEL, type Simulation, type SimPlayer,
+  airborne, dismountRide, inWater, isAircraft, isRiding, patientBody as body, patientFloor as floor, patientRotation as upright,
+  unset, type Simulation, type SimPlayer,
 } from '@game/shared';
 import type { Barricades } from './barricades';
 
+export { patientFloor as floor, sweepDrag } from '@game/shared';
 export type Feet = Pick<SimPlayer, 'x' | 'y' | 'z'>;
-const upright = { x: 0, y: 0, z: 0, w: 1 };
-const body = { x: PLAYER_RADIUS, y: 0.62, z: PLAYER_RADIUS };
-
-export function floor(sim: Simulation, at: Feet, tolerance = 0.32): number | null {
-  const hit = sim.physics.raycast(at.x, at.y + 0.35, at.z, 0, -1, 0, tolerance + 0.35, () => true);
-  if (!hit) return null;
-  const y = at.y + 0.35 - hit.t;
-  return y < (poolSurfaceAt(at.x, at.z) ?? WATER_LEVEL) ? null : y;
-}
 
 export function reachable(sim: Simulation, panels: Barricades, a: Feet, b: Feet): boolean {
   if (panels.blocked(a, b)) return false;
@@ -46,15 +38,4 @@ export function placePatient(sim: Simulation, panels: Barricades, id: number, p:
     }
   }
   return false;
-}
-
-/** A drag is transactional. Advance neither capsule if either sweep or its landing fails. */
-export function sweepDrag(sim: Simulation, from: Feet, dx: number, dz: number): Feet | null {
-  const x = from.x + dx, z = from.z + dz;
-  const y = floor(sim, { x, y: from.y, z }, 0.18);
-  if (y === null || Math.abs(y - from.y) > 0.18) return null;
-  const [tx, tz] = slideBarricades(sim.physics.barricades, from.x, from.y, from.z, x, z, PLAYER_RADIUS, 1.6);
-  if (Math.abs(x - tx) + Math.abs(z - tz) > 1e-5) return null;
-  if (sim.physics.sweepAir(-1, body, from.x, from.y + 0.76, from.z, upright, dx, y - from.y, dz)) return null;
-  return { x, y, z };
 }

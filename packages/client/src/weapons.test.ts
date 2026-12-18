@@ -279,6 +279,65 @@ function rig(size = { shoulder: 0.15, upper: 0.28, fore: 0.26 }): { avatar: THRE
   return { avatar, pelvis, spine, clavicles };
 }
 
+describe('downed sidearm', () => {
+  const down = { downed: true, on: false, aimHeight: AIM_HEIGHTS[2], firstPerson: false };
+
+  it('keeps one hand crawling and the other on a level, raised or lowered pistol across the stride', () => {
+    const weapons = new Weapons({ light: false });
+    const { avatar, pelvis } = rig({ shoulder: 0.15, upper: 0.25, fore: 0.24 });
+    avatar.position.set(4, 6, -7);
+    avatar.rotation.y = 1.3;
+    pelvis.rotation.x = -Math.PI / 2;
+    const left = avatar.getObjectByName('Bip01_L_Hand')!;
+    const right = avatar.getObjectByName('Bip01_R_Hand')!;
+    for (const height of [0.16, 0.34]) {
+      pelvis.position.y = height;
+      for (const pitch of [-1.4, -0.4, 0, 0.4, 1.4]) {
+        const before = left.getWorldPosition(new THREE.Vector3());
+        weapons.pose(1, avatar, Weapon.Sidearm, pitch, false, 1 / 60, true, down);
+        const root = avatar.getObjectByName('gun-root')!;
+        const grip = root.localToWorld(v(...HOLDS[Weapon.Sidearm]!.right));
+        expect(left.getWorldPosition(new THREE.Vector3()).distanceTo(before)).toBeLessThan(0.001);
+        expect(right.getWorldPosition(new THREE.Vector3()).distanceTo(grip)).toBeLessThan(0.001);
+        const muzzle = avatar.worldToLocal(weapons.muzzle(1)!);
+        expect(muzzle.y).toBeGreaterThan(0.04);
+        if (!pitch) expect(muzzle.y).toBeCloseTo(down.aimHeight, 2);
+        const look = v(0, Math.sin(pitch), -Math.cos(pitch)).applyQuaternion(avatar.quaternion);
+        expect(weapons.pointing(1)!.distanceTo(look)).toBeLessThan(0.001);
+      }
+    }
+    weapons.dispose();
+  });
+
+  it('lowers the sights, kicks, tucks for a reload and resumes the ordinary two-handed grip after revival', () => {
+    const weapons = new Weapons({ light: false });
+    const { avatar, pelvis } = rig();
+    const standing = { on: true, aimHeight: AIM_HEIGHT, firstPerson: false };
+    weapons.pose(1, avatar, Weapon.Sidearm, 0, false, 1, false, standing);
+    expect(weapons.aimedDown(1)).toBe(1);
+    pelvis.position.y = 0.18;
+    pelvis.rotation.x = -Math.PI / 2;
+    const pose = (dt: number, reload = false) => weapons.pose(1, avatar, Weapon.Sidearm, 0, reload, dt, true, down);
+    pose(1 / 60);
+    expect(weapons.aimedDown(1)).toBe(0);
+    const ready = weapons.muzzle(1)!;
+    weapons.fire(1);
+    pose(1 / 60);
+    expect(weapons.muzzle(1)!.y).toBeGreaterThan(ready.y);
+    pose(0.2);
+    expect(weapons.muzzle(1)!.distanceTo(ready)).toBeLessThan(0.001);
+    pose(1, true);
+    expect(weapons.muzzle(1)!.z).toBeGreaterThan(ready.z + 0.1);
+    pelvis.position.y = 0.95;
+    pelvis.rotation.x = 0;
+    weapons.pose(1, avatar, Weapon.Sidearm, 0, false, 1);
+    const support = avatar.getObjectByName('Bip01_L_Hand')!.getWorldPosition(new THREE.Vector3());
+    const target = avatar.getObjectByName('gun-root')!.localToWorld(v(...HOLDS[Weapon.Sidearm]!.left));
+    expect(support.distanceTo(target)).toBeLessThan(0.001);
+    weapons.dispose();
+  });
+});
+
 describe('bat swing on the rig', () => {
   it('places the handle inside the curled palms, clear of the wrists', () => {
     const bat = HOLDS[Weapon.Bat]!;

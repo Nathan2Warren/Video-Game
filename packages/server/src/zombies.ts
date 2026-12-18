@@ -593,7 +593,7 @@ export class Zombies {
   }
 
   powerActive(id: number, kind: PowerKind, tick: number): boolean {
-    return this.powers.active(kind, tick) && this.joined.has(id);
+    return this.powers.active(kind, tick) && (this.joined.has(id) || this.care.patients.has(id));
   }
 
   private activate(kind: PowerKind, tick: number): void {
@@ -623,7 +623,9 @@ export class Zombies {
     const z = this.zombies.get(id);
     if (!z || z.health <= 0 || this.waves.phase !== 'wave') return false;
     // A squad's finds only improve its shots against infected. Allies and other damage keep their usual rules.
-    if ((how === 'body' || how === 'head') && this.joined.has(attacker)) amount *= (100 + this.squad.shotBonus) / 100;
+    const shot = how === 'body' || how === 'head';
+    const survivor = this.joined.has(attacker) || (shot && this.care.patients.has(attacker));
+    if (shot && survivor) amount *= (100 + this.squad.shotBonus) / 100;
     // Headshots grow with the wave's toughness, so a head drops one as fast in wave 8 as in wave 1.
     const brute = z.body === ZOMBIE_BRUTE_BODY;
     if (how === 'head') amount = amount * z.maxHealth / (baseHealth(z.runner, brute) * infectedHealth(z.strain));
@@ -633,7 +635,7 @@ export class Zombies {
     }
     if (amount > 0 && this.powerActive(attacker, 'insta', tick)) amount = z.health;
     z.health = Math.max(0, z.health - amount);
-    const purse = attacker && this.joined.has(attacker) ? this.purse(attacker) : null;
+    const purse = attacker && survivor ? this.purse(attacker) : null;
     if (purse) {
       const multiplier = this.waves.event === 'blood-moon' || this.powers.active('double', tick) ? 2 : 1;
       purse.points += ZOMBIE_HIT_POINTS * multiplier;

@@ -122,6 +122,8 @@ export interface PersonState {
   /** A longer medical down must never anticipate a normal knockdown recovery. */
   patient?: boolean;
   dragged?: boolean;
+  /** The prone clips are ready to animate a live patient between drags. */
+  crawling?: boolean;
   /** The server tick this state is drawn at, to match events against. */
   tick: number;
   /**
@@ -567,7 +569,8 @@ export class Ragdolls {
       p.vx = p.vz = 0;
     }
     p.seenAt = this.clock;
-    if (!s.patient && (s.alive || p.alive)) p.hold = null;
+    const crawl = s.crawling && s.patient && s.alive && s.down && !s.dragged;
+    if (crawl || (!s.patient && (s.alive || p.alive))) p.hold = null;
     if (p.root !== root) {
       this.onReset?.(key);
       mend(p);
@@ -592,9 +595,9 @@ export class Ragdolls {
     }
     p.lastX = s.x;
     p.lastZ = s.z;
-    let falls = !s.alive || s.down;
+    let falls = !s.alive || (s.down && !crawl);
     // A hit seen here first holds them down until the server's word arrives (or doesn't, in time).
-    if (falls) p.predicted = null;
+    if (falls || crawl) p.predicted = null;
     else if (p.predicted !== null) {
       if (this.clock - p.predicted < CONFIRM_SECONDS) falls = true;
       else p.predicted = null;
@@ -604,7 +607,7 @@ export class Ragdolls {
     const wasUp = (p.alive && !p.down) || !!sample || hauled;
     // A fast car touching them as drawn: down now, at its bumper, not when the server's word catches up.
     let predicted: Impact | null = null;
-    if (!falls && wasUp && !fresh && p.rig && !rigNew && s.alive && !s.launch) {
+    if (!falls && !crawl && wasUp && !fresh && p.rig && !rigNew && s.alive && !s.launch) {
       predicted = carContact(this.carList, s.x, s.y, s.z);
       if (predicted) {
         falls = true;
@@ -750,7 +753,9 @@ export class Ragdolls {
       const away = p.blend.t >= p.blend.into && s.alive && !s.down && Math.hypot(p.vx, p.vz) > GETUP_MOVE_SPEED;
       if (p.blend.t >= p.blend.total || away) {
         p.blend = null;
-        p.mode = 'anim';
+        // Keep the final resync for a crawl. A stationary prone clip may never otherwise overwrite
+        // the standing pelvis position restored above.
+        if (!crawl) p.mode = 'anim';
       }
     } else p.mode = 'anim';
     if (p.mode !== 'limp' && s.alive && !s.down) {
@@ -1020,7 +1025,9 @@ export class Ragdolls {
     // Bone world poses as they lie, to blend from.
     const from = p.rig.parts.map((part, i) => ({ p: limp.poses[i]!.p.clone(), q: limp.poses[i]!.q.clone().multiply(part.rest) }));
     const pelvis = limp.poses[0]!.p;
-    const clip = getUp?.(limp.riseAt === undefined ? undefined : JACK_STAND_TICKS * TICK_DT) ?? null;
+    // A released patient rolls straight back into the crawl, without playing the stand-up clip.
+    const clip = s.patient && s.down ? { blend: 0.32, total: 0.32 }
+      : getUp?.(limp.riseAt === undefined ? undefined : JACK_STAND_TICKS * TICK_DT) ?? null;
     p.blend = { t: 0, from, offX: pelvis.x - s.x, offZ: pelvis.z - s.z, into: clip?.blend ?? GETUP_SECONDS, total: clip?.total ?? GETUP_SECONDS };
     // Too far to walk off smoothly (shouldn't happen with the server's slide): snap.
     if (Math.hypot(p.blend.offX, p.blend.offZ) > 4) p.blend.offX = p.blend.offZ = 0;

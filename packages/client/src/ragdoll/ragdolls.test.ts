@@ -63,6 +63,35 @@ describe('ragdolls', () => {
     r.dispose();
   });
 
+  it('animates the crawl until dragged, then hands the body back without playing a stand-up', () => {
+    const r = new Ragdolls(physics, 8);
+    const { root, bones } = avatar(3);
+    const down = person({ down: true, patient: true, crawling: true });
+    const pelvis = bones.get('Pelvis')!;
+    const prone = pelvis.position.clone();
+    prone.y = 0.2;
+    expect(run(r, root, down, 0.2)).toBe('anim');
+    expect(run(r, root, { ...down, dragged: true }, 0.5)).toBe('limp');
+    expect(r.active).toBe(1);
+    expect(r.track('p7', root, down, 1 / 60, () => {
+      throw new Error('patient stood up after a drag');
+    })).toBe('blend');
+    expect(r.active).toBe(0);
+    // The mixer rewrites a constant crawl idle only when locomotion.resync() is called in blend mode.
+    for (let i = 0; i < 24; i++) {
+      r.step(1 / 60);
+      root.position.set(down.x, down.y, down.z);
+      const mode = r.track('p7', root, down, 1 / 60);
+      if (mode === 'blend') pelvis.position.copy(prone);
+      r.afterAnimation('p7');
+    }
+    expect(run(r, root, down, 1 / 60)).toBe('anim');
+    expect(pelvis.position.distanceTo(prone)).toBeLessThan(0.001);
+    expect(run(r, root, { ...down, alive: false }, 0.2)).toBe('limp');
+    expect(run(r, root, person(), 0.2)).toBe('anim');
+    r.dispose();
+  });
+
   it('keeps the bind axes when a rotated actor renders before the rig is built', () => {
     const { root, model } = avatar(12, true);
     const rest = buildRig(model)!;

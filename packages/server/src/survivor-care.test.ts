@@ -2,7 +2,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
   BLEED_TICKS, Buttons, CARE_TIMEOUT, CITY, createVehicle, MoveMode, DeathCause, decode, encode, idleInput, IMMUNITY_TICKS,
   initPhysics, MAX_HEALTH, REVIVE_TICKS, TICK_HZ, zombieBite, ZOMBIE_PLAYER_RISE_TICKS,
-  ZOMBIE_ZONE, type CareOrder,
+  PRONE_SPEED, Stance, Weapon, ZOMBIE_ZONE, type CareOrder,
 } from '@game/shared';
 import { Roster } from './roster';
 import { Room } from './room';
@@ -62,7 +62,9 @@ describe('Harbor Key survivor care', () => {
     expect(room.tallyOf(patient).deaths).toBe(0);
     expect(room.combat.kit(patient)).toEqual(kit);
     expect(room.combat.hurt(patient, 100, room.tick)).toBe(false);
-    expect(game().input(patient, { ...idleInput(1), buttons: Buttons.Fire, moveX: 1 }, room.tick)).toEqual(idleInput(1));
+    const attempt = { ...idleInput(1), moveX: 1, pitch: 0.25, view: room.tick };
+    expect(game().input(patient, { ...attempt, select: Weapon.Carbine, buttons: Buttons.Fire | Buttons.Sprint | Buttons.Use | Buttons.Jump }, room.tick))
+      .toEqual({ ...attempt, buttons: Buttons.Fire });
     order('ping', patient);
     expect(care(helper)?.patients[0]?.pingUntil).toBeGreaterThan(room.tick);
     const first = order('revive');
@@ -109,6 +111,48 @@ describe('Harbor Key survivor care', () => {
     game().barricades.panels.push({ x: 30.5, y: 0, z: -216, hp: 100, yaw: Math.PI / 2, id: 1 });
     run();
     expect(care()?.holds).toHaveLength(0);
+  });
+
+  it('crawls and fires only the sidearm without crossing a panel or losing the equipped primary', () => {
+    room.combat.give(patient, Weapon.Carbine, room.tick);
+    room.combat.draw(patient, Weapon.Carbine, room.tick);
+    const arms = room.combat.arms.get(patient)!;
+    const bullets = arms.ammo[Weapon.Sidearm]!, rifle = arms.ammo[Weapon.Carbine]!;
+    hit(patient); run();
+    const deadline = care()!.patients[0]!.bleedAt;
+    const move = (fire = false) => {
+      room.receiveInputs(patient, [{ ...idleInput(room.tick), moveZ: -1, select: Weapon.Carbine,
+        buttons: Buttons.Sprint | Buttons.Jump | Buttons.Use | (fire ? Buttons.Fire : 0) }]);
+      run();
+    };
+    for (let i = 0; i < TICK_HZ; i++) move(i === 10);
+    expect(player(patient).z).toBeGreaterThanOrEqual(ZOMBIE_ZONE.z - PRONE_SPEED);
+    expect(player(patient).z).toBeLessThan(ZOMBIE_ZONE.z - PRONE_SPEED * 0.75);
+    expect(room.snapshotPlayers().find(p => p.id === patient)).toMatchObject({
+      down: true, health: 1, vehicle: 0, stance: Stance.Prone, weapon: Weapon.Sidearm, ammo: bullets - 1,
+    });
+    const barrier = player(patient).z - 0.55;
+    game().barricades.panels.push({ x: player(patient).x, y: 0, z: barrier, hp: 100, yaw: 0, id: 1 });
+    for (let i = 0; i < 2 * TICK_HZ; i++) move();
+    expect(player(patient).z).toBeGreaterThan(barrier + 0.29);
+    expect(care()?.patients[0]?.bleedAt).toBe(deadline);
+    expect(arms.ammo[Weapon.Carbine]).toBe(rifle);
+    expect(arms.weapon).toBe(Weapon.Carbine);
+    const revive = order('revive'); run();
+    const here = player(patient).z;
+    room.receiveInputs(patient, [{ ...idleInput(room.tick), moveZ: 1 }]);
+    hold(revive, REVIVE_TICKS);
+    expect(player(patient).z).toBe(here);
+    expect(room.snapshotPlayers().find(p => p.id === patient)).toMatchObject({ down: false, weapon: Weapon.Carbine, ammo: rifle });
+  });
+
+  it('gives control to the dragger and releases the pistol when the drag stops', () => {
+    hit(patient); run();
+    const intent = { ...idleInput(1), moveX: -1, buttons: Buttons.Fire | Buttons.Reload };
+    order('drag'); run();
+    expect(game().input(patient, intent, room.tick)).toEqual(idleInput(1));
+    game().care.cancel(helper);
+    expect(game().input(patient, intent, room.tick)).toEqual(intent);
   });
 
   it('moves both bodies at half walking speed, stopping before the patient hits timber', () => {
@@ -175,6 +219,25 @@ describe('Harbor Key survivor care', () => {
     expect(care()).toBeUndefined();
   });
 
+  it('gives both players two minutes and accepts a revive one tick before expiry', () => {
+    const deadline = room.tick + 120 * TICK_HZ;
+    hit(patient);
+    run();
+    for (const id of [helper, patient]) {
+      expect(care(id)?.patients).toMatchObject([{ id: patient, bleedAt: deadline }]);
+    }
+    // The first step starts the hold. Leave one more tick before bleed-out.
+    room.tick = deadline - REVIVE_TICKS - 2;
+    const q = order('revive');
+    run();
+    expect(care()?.holds[0]?.endsAt).toBe(deadline - 1);
+    hold(q, REVIVE_TICKS);
+    expect(room.tick).toBe(deadline - 1);
+    expect(game().isPlaying(patient)).toBe(true);
+    run();
+    expect(room.tallyOf(patient).deaths).toBe(0);
+  });
+
   it('resolves a tie at the bleed deadline once, locking out ordinary respawn for a non-bite fatality', () => {
     const start = room.tick;
     hit(patient);
@@ -203,7 +266,7 @@ describe('Harbor Key survivor care', () => {
     game().waves.toSpawn = 0;
     for (const z of game().zombies.values()) game().damage(z.id, z.health, room.tick);
     run(); expect(state().phase).toBe('breather');
-    game().waves.nextAt = room.tick + 2000;
+    game().waves.nextAt = room.tick + BLEED_TICKS + ZOMBIE_PLAYER_RISE_TICKS;
     room.tick = care()!.patients[0]!.bleedAt - 1;
     run(); expect(game().awaitingNextRun(patient)).toBe(true);
     run(ZOMBIE_PLAYER_RISE_TICKS);
