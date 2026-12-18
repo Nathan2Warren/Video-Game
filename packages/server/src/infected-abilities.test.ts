@@ -258,6 +258,29 @@ describe('the evolving horde', () => {
     expect(mire.state().marks[0]).toMatchObject({ id: 1, kind: 'mire' });
   });
 
+  it('slows diagonal sprint input for exactly 42 ticks, preserving aim and actions', () => {
+    const s = arena('mire', 2.5);
+    const input = { seq: 3, yaw: 1, moveX: 1, moveZ: -1, buttons: 3 };
+    s.step();
+    const slowed = s.fx.input(1, input, 18);
+    expect(Math.hypot(slowed.moveX, slowed.moveZ)).toBeCloseTo(0.65);
+    expect(slowed).toMatchObject({ seq: 3, yaw: 1, buttons: 3 });
+    const speed = (cmd: Parameters<typeof stepPlayer>[1]) => {
+      let p = stepPlayer(s.p, cmd, TICK_DT);
+      for (let i = 1; i < 42; i++) p = stepPlayer(p, cmd, TICK_DT);
+      return Math.hypot(p.vx, p.vz);
+    };
+    expect(speed(slowed) / speed(input)).toBeCloseTo(0.65);
+    expect(s.fx.input(1, input, 59)).toEqual(slowed);
+    expect(s.fx.input(1, input, 60)).toBe(input);
+    s.p.vehicle = 1;
+    expect(s.fx.input(1, input, 59)).toBe(input);
+    const blocked = arena('mire', 2);
+    blocked.block();
+    blocked.step();
+    expect(blocked.fx.input(1, input, 19)).toBe(input);
+  });
+
   it('rouses sleepers and drifters and distinguishes the two fleeing carriers', () => {
     for (const strain of ['sleeper', 'drifter'] as const) {
       const s = arena(strain, 7);

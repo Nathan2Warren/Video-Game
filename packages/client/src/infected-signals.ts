@@ -1,6 +1,7 @@
+import sludge from './mire-sludge.svg?inline';
 import * as THREE from 'three/webgpu';
 import {
-  infectedInput, MAX_INFECTED_ZONES, HORDE_CAP, ZOMBIE_STOMP_RADIUS, type InfectedRole, type InfectedStateMessage,
+  infectedInput, mireInput, MAX_INFECTED_ZONES, HORDE_CAP, ZOMBIE_STOMP_RADIUS, type InfectedRole, type InfectedStateMessage,
   type InfectedStrain, type InfectedZone, type InputCommand, type PedSnapshot,
 } from '@game/shared';
 import { ACCENTS, InfectedOutfits, type InfectedFit } from './infected-outfits';
@@ -14,7 +15,7 @@ const HOLDS: Partial<Record<InfectedRole['action'], string>> = {
   pin: 'Pinned by Vault', ride: 'Hitch is steering you', carry: 'Ram is carrying you', pull: 'Reeler is pulling you',
 };
 const ZONES: Record<InfectedZone['kind'], number> = {
-  warning: 0xff693d, bloom: ACCENTS.bloom, seep: ACCENTS.seep, rattle: 0xffb254, mire: 0xb89446,
+  warning: 0xff693d, bloom: ACCENTS.bloom, seep: ACCENTS.seep, rattle: 0xffb254, mire: 0xb9dc37,
 };
 
 function activeHold(state: InfectedStateMessage, player: number, tick: number): InfectedRole | undefined {
@@ -24,7 +25,12 @@ function activeHold(state: InfectedStateMessage, player: number, tick: number): 
 /** Prediction follows the same short hold as the room. A windup targeting us must never move us. */
 export function heldInput(state: InfectedStateMessage, player: number, tick: number, input: InputCommand): InputCommand {
   const role = activeHold(state, player, tick);
-  return role ? infectedInput(input, role, tick) : input;
+  if (role) return infectedInput(input, role, tick);
+  return slimed(state, player, tick) ? mireInput(input) : input;
+}
+
+function slimed(state: InfectedStateMessage, player: number, tick: number): boolean {
+  return state.marks.some(m => m.id === player && m.kind === 'mire' && m.end > tick);
 }
 
 /** Keep a grab legible through overlapping effects and show only the local player's warning. */
@@ -38,7 +44,7 @@ export function threat(state: InfectedStateMessage, player: number, tick: number
   const attack = state.infected.find((r) => r.victim === player && r.until > tick && r.action === 'windup');
   if (attack) return WARNINGS[attack.strain] ?? '';
   const mark = state.marks.find((m) => m.id === player && m.end > tick);
-  return mark ? mark.kind === 'bloom' ? 'Bloom marked you for the horde' : 'Mire splash' : '';
+  return mark ? mark.kind === 'bloom' ? 'Bloom marked you for the horde' : 'Mire sludge · Slowed 35%' : '';
 }
 
 function layer(geometry: THREE.BufferGeometry, capacity: number, opacity: number): THREE.InstancedMesh<THREE.BufferGeometry, THREE.MeshBasicNodeMaterial> {
@@ -142,6 +148,7 @@ export class InfectedSignals {
 export class InfectedView {
   private readonly signals: InfectedSignals;
   private readonly reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  private readonly splatter = document.createElement('div');
   private readonly alert = document.createElement('div');
   state: InfectedStateMessage | null = null;
   get warning(): boolean { return !this.alert.hidden; }
@@ -152,11 +159,17 @@ export class InfectedView {
     this.alert.className = 'infected-warning';
     this.alert.style.cssText = 'position:fixed;left:50%;top:64%;transform:translate(-50%,-50%);width:max-content;max-width:80vw;z-index:21;pointer-events:none;color:#fff5e4;background:rgba(45,9,12,.91);border-left:4px solid #ff8150;padding:7px 12px;text-align:center;font:700 14px system-ui,sans-serif';
     this.alert.hidden = true;
-    document.body.append(this.alert);
+    this.splatter.className = 'mire-sludge';
+    this.splatter.setAttribute('aria-hidden', 'true');
+    this.splatter.style.cssText = `position:fixed;inset:0;pointer-events:none;z-index:4;background:url("${sludge}") center/100% 100% no-repeat`;
+    this.splatter.hidden = true;
+    document.body.append(this.splatter, this.alert);
   }
 
   frame(tick: number, player: number, peds: readonly PedSnapshot[]): void {
     this.signals.frame(this.state, tick, peds, this.fit, this.locate, this.reduced.matches);
+    const hit = !!player && !!this.state && slimed(this.state, player, tick);
+    if (hit === this.splatter.hidden) this.splatter.hidden = !hit;
     const text = this.state ? threat(this.state, player, tick) : '';
     if (this.alert.textContent === text) return;
     this.alert.hidden = !text;
@@ -164,6 +177,7 @@ export class InfectedView {
   }
 
   dispose(): void {
+    this.splatter.remove();
     this.alert.remove();
     this.signals.dispose();
   }
