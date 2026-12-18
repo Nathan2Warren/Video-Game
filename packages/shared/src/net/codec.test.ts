@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { PROTOCOL_VERSION } from '../constants';
 import { entryLevel, glassEntry } from '../glass';
-import { MAX_BURNING, STARTING_WEAPONS, Weapon } from '../combat';
+import { MAX_BURNING, STARTING_WEAPONS, Weapon, weaponBit } from '../combat';
 import { RARE_WEAPONS } from '../zombies/rare-weapons';
 import { VehicleModel } from '../boat';
 import { MAX_ROCKETS, RocketKind, rocketDirection } from '../rockets';
@@ -164,6 +164,17 @@ describe('codec', () => {
     const packet = encode({ ...base, shots });
     expect(packet.byteLength).toBe(encode({ ...base, shots: [hit, hit, hit] }).byteLength);
     expect(decode(packet)).toMatchObject({ shots });
+  });
+
+  it('round-trips inventory across the 32-bit boundary without disturbing player flags', () => {
+    const owned = weaponBit(Weapon.Sidearm) + weaponBit(Weapon.Groza) + weaponBit(Weapon.An94) + weaponBit(Weapon.M82B);
+    const players = [Weapon.Sidearm, Weapon.Groza, Weapon.An94, Weapon.M82B].map((weapon, i) => ({
+      id: i + 1, x: 0, y: 0, z: 0, vx: 0, vz: 0, yaw: 0, vehicle: 0, health: 100,
+      weapon, owned, ammo: 5, reloading: i > 1, down: i === 3,
+    }));
+    const message = decode(encode({ type: MessageType.Snapshot, tick: 1, ack: 0, players, vehicles: [], chunks: [], shots: [], blasts: [], peds: [] }));
+    if (message.type !== MessageType.Snapshot) throw new Error('wrong type');
+    expect(message.players).toMatchObject(players);
   });
 
   it('round-trips a snapshot within wire precision', () => {

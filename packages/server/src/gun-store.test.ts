@@ -5,6 +5,7 @@ import {
   encode,
   initPhysics,
   gunStoreCounter,
+  hasWeapon,
   weaponBit,
   FREE_RELOADS,
   GUN_STORE,
@@ -76,14 +77,14 @@ describe('gun store', () => {
   });
 
   it('sells every gun, throwable, armor and ammo, charging exactly the price', () => {
-    const { room, id, buy, arms } = setup({ cash: 100_000 });
+    const { room, id, buy, arms } = setup({ cash: 200_000 });
     for (const [i, it] of GUN_STORE.entries()) {
       if (it.kind !== 'gun' && it.kind !== 'throw') continue;
       const before = room.economy.cash(id);
       expect(buy(i)).toBe(StoreNotice.Bought);
       expect(before - room.economy.cash(id)).toBe(it.price);
-      expect(arms().owned & weaponBit(it.weapon)).not.toBe(0);
-      expect(arms().bought & weaponBit(it.weapon)).not.toBe(0);
+      expect(hasWeapon(arms().owned, it.weapon)).toBe(true);
+      expect(hasWeapon(arms().bought, it.weapon)).toBe(true);
     }
     const before = room.economy.cash(id);
     expect(buy(GUN_STORE_ARMOR)).toBe(StoreNotice.Armored);
@@ -228,6 +229,31 @@ describe('gun store', () => {
     expect(arms().reserve![Weapon.Shotgun]).toBe(0);
   });
 
+  it('keeps high slots separate through buying, switching, firing and respawn', () => {
+    const { room, id, arms, buy } = setup({ cash: 25_000 });
+    for (const w of [Weapon.Groza, Weapon.An94, Weapon.M82B]) expect(buy(item(w))).toBe(StoreNotice.Bought);
+    expect(hasWeapon(arms().owned, Weapon.Carbine)).toBe(false);
+    expect(hasWeapon(arms().owned, Weapon.Sword)).toBe(false);
+    let seq = 0;
+    for (const select of [Weapon.Groza, Weapon.An94, Weapon.M82B]) {
+      room.receiveInputs(id, [{ seq: ++seq, moveX: 0, moveZ: 0, yaw: 0, buttons: 0, select }]);
+      room.step();
+      expect(arms().weapon).toBe(select);
+    }
+    for (let i = 0; i < 20; i++) {
+      room.receiveInputs(id, [{ seq: ++seq, moveX: 0, moveZ: 0, yaw: 0, buttons: Buttons.Fire }]);
+      room.step();
+    }
+    expect(arms().ammo[Weapon.M82B]).toBe(9);
+    room.combat.hurt(id, MAX_HEALTH * 2, room.tick);
+    for (let i = 0; i < 360 && !room.sim.players.get(id)!.health; i++) room.step();
+    expect(room.sim.players.get(id)!.health).toBe(MAX_HEALTH);
+    for (const w of [Weapon.Groza, Weapon.An94, Weapon.M82B]) {
+      expect(hasWeapon(arms().owned, w)).toBe(true);
+      expect(arms().ammo[w]).toBe(WEAPONS[w]!.magazine);
+    }
+  });
+
   it('drawing a gun in the store shuts the counter to that player for a minute', () => {
     const { room, id, buy, arms, hold } = setup({ cash: 10_000 });
     buy(item(Weapon.Sidearm));
@@ -252,6 +278,7 @@ describe('gun store', () => {
   it('sends each player their state through the codec', () => {
     const { room, id, buy } = setup({ cash: 10_000 });
     buy(item(Weapon.Molotov));
+    expect(buy(item(Weapon.M24))).toBe(StoreNotice.Bought);
     const sent: GunStoreStateMessage[] = [];
     room.gunStore.flush([id], room.tick, (_, m) => sent.push(m));
     expect(sent).toHaveLength(1);

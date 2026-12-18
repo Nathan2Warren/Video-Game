@@ -187,7 +187,7 @@ export interface PlayerSnapshot {
   /** Rounds in the magazine. */
   ammo: number;
   reloading: boolean;
-  /** Weapons they carry, a bit per WEAPONS index (weaponBit), 16 bits on the wire. Left out when sending means the starting set. */
+  /** Weapons they carry, a bit per WEAPONS index (weaponBit), 39 bits on the wire. Left out when sending means the starting set. */
   owned?: number;
   /** Knocked down: alive but on the ground, can't move or fire. */
   down: boolean;
@@ -515,7 +515,7 @@ const STANCE_BYTES = 1;
 const DRUNK_BYTES = 1;
 /** Jetpack worn (bit 0), its thrust (bits 1-2) and a flinch's ticks (bits 3-7). */
 const JET_BYTES = 1;
-const PLAYER_BYTES = 2 + 4 * 3 + 2 * 2 + 2 + 2 + 1 + 1 + 1 + 1 + 1 + 4 + 4 + SWIM_BYTES + JACK_BYTES + 1 + STANCE_BYTES + DRUNK_BYTES + JET_BYTES;
+const PLAYER_BYTES = 2 + 4 * 3 + 2 * 2 + 2 + 2 + 1 + 1 + 1 + 1 + 1 + 4 + 5 + SWIM_BYTES + JACK_BYTES + 1 + STANCE_BYTES + DRUNK_BYTES + JET_BYTES;
 /** The jetpack's fuel (worn only) and its vertical speed (flying only). */
 const JET_FUEL_BYTES = 2;
 /** The jet byte's top bit: a scooter block follows (out in bit 14, motor in bit 15, the battery's ticks below). */
@@ -997,7 +997,10 @@ export function encode(message: Message | PackedSnapshot): ArrayBuffer {
       view.setUint8(o++, (Math.max(0, Math.min(7, wanted.stars)) & 7) | (HEAT_PHASES.indexOf(wanted.phase) << 3));
       view.setUint8(o++, Math.max(0, Math.min(255, wanted.escape)));
       view.setUint32(o, Math.max(0, Math.min(0xffffffff, Math.floor(p.cash ?? 0)))); o += 4;
-      view.setUint32(o, (p.owned ?? STARTING_WEAPONS) >>> 0); o += 4;
+      // The inventory extension carries slots 32..38 and the equipped weapon's sixth bit.
+      const owned = p.owned ?? STARTING_WEAPONS;
+      view.setUint32(o, owned >>> 0); o += 4;
+      view.setUint8(o++, Math.floor(owned / 2 ** 32) | ((p.weapon & 32) << 2));
       o = writeSwim(view, o, p);
       view.setUint16(o, p.jack ?? 0); o += 2;
       view.setUint8(o++, Math.max(0, Math.min(255, p.jackTicks ?? 0)));
@@ -1390,8 +1393,9 @@ function decodeMessage(data: ArrayBuffer | Uint8Array, previous?: VehicleBaselin
       const escape = view.getUint8(o++);
       const wanted: WantedView = { stars: heat & 7, phase: HEAT_PHASES[(heat >> 3) & 3]!, escape };
       const cash = view.getUint32(o); o += 4;
-      const owned = view.getUint32(o); o += 4;
-      const player: PlayerSnapshot = { id, x, y, z, vx, vz, yaw, vehicle, health, weapon: flags & 0x1f, ammo, reloading: (flags & 0x80) !== 0, down: (flags & 0x40) !== 0, wanted, cash, owned };
+      const extra = view.getUint8(o + 4);
+      const owned = view.getUint32(o) + (extra & 0x7f) * 2 ** 32; o += 5;
+      const player: PlayerSnapshot = { id, x, y, z, vx, vz, yaw, vehicle, health, weapon: (flags & 0x1f) | ((extra & 0x80) >> 2), ammo, reloading: (flags & 0x80) !== 0, down: (flags & 0x40) !== 0, wanted, cash, owned };
       const [next, riding] = readSwim(view, o, player);
       o = next;
       if (riding) {

@@ -174,7 +174,7 @@ describe('jetpack', () => {
 
   it('keeps heavy weapons down in flight', () => {
     const flying = { mode: MoveMode.Fall, side: JET_SIDE };
-    for (const w of [Weapon.Launcher, Weapon.Rifle, Weapon.Mortar, Weapon.Stinger]) expect(jetBlocksWeapon(flying, w)).toBe(true);
+    for (const w of [Weapon.Launcher, Weapon.Rifle, Weapon.M24, Weapon.Kar98k, Weapon.M82B, Weapon.Mortar, Weapon.Stinger]) expect(jetBlocksWeapon(flying, w)).toBe(true);
     expect(jetBlocksWeapon(flying, Weapon.Sidearm)).toBe(false);
     expect(jetBlocksWeapon({}, Weapon.Launcher)).toBe(false);
   });

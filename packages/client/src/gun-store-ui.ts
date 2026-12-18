@@ -2,7 +2,7 @@ import {
   ammoCost,
   atCounter,
   spareCap,
-  weaponBit,
+  hasWeapon,
   AMMO_BOX_DISCOUNT,
   FREE_RELOADS,
   GUN_STORE,
@@ -20,6 +20,8 @@ import {
   type GunStoreItem,
   type GunStoreStateMessage,
 } from '@game/shared';
+import { iconSvg } from './weapon-icons';
+import { itemOf } from './weapon-select';
 import { keyTag, pressHint } from './input-hints';
 
 const CSS = `
@@ -47,7 +49,8 @@ const CSS = `
 .gs-card.owned{border-color:rgba(155,229,155,.45)}
 .gs-name{display:flex;justify-content:space-between;gap:8px;font-size:15px}
 .gs-name span{color:#e0a94a;font-variant-numeric:tabular-nums}
-.gs-stats{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;font-weight:500;font-size:12px;color:#bdb3a4}
+.gs-stats svg{position:absolute;right:0;top:50%;transform:translateY(-50%);width:36%;height:100%;color:#e2d5bf}
+.gs-stats{position:relative;display:grid;grid-template-columns:auto 1fr;gap:2px 10px;font-weight:500;font-size:12px;color:#bdb3a4}
 .gs-stats i{font-style:normal;color:#efe9df;font-variant-numeric:tabular-nums}
 .gs-tag{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#9be59b}
 .gs-tag.dim{color:#a59b8c}
@@ -115,7 +118,7 @@ export function boxPrice(view: StoreView): { guns: number; price: number } {
   let sum = 0;
   let guns = 0;
   for (const item of GUN_STORE) {
-    if (item.kind !== 'gun' || !(view.owned & weaponBit(item.weapon))) continue;
+    if (item.kind !== 'gun' || !hasWeapon(view.owned, item.weapon)) continue;
     const spare = spareOf(view.state, item.weapon);
     if (spare === null) continue;
     const add = Math.max(0, spareCap(item.weapon) - spare);
@@ -143,9 +146,9 @@ export function storeCards(view: StoreView): StoreCard[] {
       const b = box.guns ? button(`Fill ${box.guns} gun${box.guns > 1 ? 's' : ''} ${money(box.price)}`, StoreAction.Buy, box.price) : button('Nothing to fill', StoreAction.Buy, 0, 'Nothing to fill');
       return { ...base, price: box.guns ? money(box.price) : '—', tag: '', owned: false, buttons: [b] };
     }
-    const owns = (view.owned & weaponBit(item.weapon)) !== 0;
+    const owns = hasWeapon(view.owned, item.weapon);
     const spare = spareOf(view.state, item.weapon);
-    const kept = !!view.state && (view.state.bought & weaponBit(item.weapon)) !== 0;
+    const kept = !!view.state && hasWeapon(view.state.bought, item.weapon);
     if (item.kind === 'throw') {
       if (owns && spare === null) return { ...base, price: money(item.price), tag: 'In your kit · free', owned: true, buttons: [button('Free here', StoreAction.Buy, 0, 'Reloads free')] };
       if (!owns) return { ...base, price: money(item.price), tag: '', owned: false, buttons: [button(`Buy ${money(item.price)}`, StoreAction.Buy, item.price)] };
@@ -407,6 +410,9 @@ export class GunStoreUi {
             b.textContent = v;
             st.append(a, b);
           }
+          const stock = GUN_STORE[c.index]!;
+          const icon = stock.kind === 'gun' && itemOf(stock.weapon)?.icon;
+          if (icon) st.insertAdjacentHTML('beforeend', iconSvg(icon));
           el.append(st);
           const acts = document.createElement('div');
           acts.className = 'gs-acts';

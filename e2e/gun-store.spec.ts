@@ -4,7 +4,7 @@ import { expect as baseExpect, devices, test, type Page } from './fixtures';
 // Two software-rendered pages on a busy CI runner can stall for seconds between messages.
 const expect = baseExpect.configure({ timeout: 30_000 });
 
-// A world of its own: the street armory (a bat and no guns), $5,000 each to shop with, and everyone starting at the
+// A world of its own: the street armory (a bat and no guns), $17,500 each to shop with, and everyone starting at the
 // gun store's counter in Ocean Deco, facing the display cases. The clerk is posted regardless of PEDS.
 const PORT = 8874;
 const SERVER = `http://127.0.0.1:${PORT}`;
@@ -12,7 +12,7 @@ const COUNTER = { x: -17.2, z: -202.4, yaw: Math.PI / 2 };
 let server: ChildProcess | undefined;
 
 test.beforeAll(async () => {
-  server = spawn('pnpm', ['--filter', '@game/server', 'exec', 'tsx', 'src/main.ts'], { env: { ...process.env, PORT: String(PORT), TRAFFIC: '0', PEDS: '0', POLICE: '0', DOGS: '0', ARMORY: 'street', STARTING_CASH: '5000', SPAWN: `${COUNTER.x},${COUNTER.z},${COUNTER.yaw}` }, stdio: 'ignore' });
+  server = spawn('pnpm', ['--filter', '@game/server', 'exec', 'tsx', 'src/main.ts'], { env: { ...process.env, PORT: String(PORT), TRAFFIC: '0', PEDS: '0', POLICE: '0', DOGS: '0', ARMORY: 'street', STARTING_CASH: '17500', SPAWN: `${COUNTER.x},${COUNTER.z},${COUNTER.yaw}` }, stdio: 'ignore' });
   await expect.poll(async () => (await fetch(`${SERVER}/healthz`).catch(() => null))?.ok ?? false, { timeout: 60_000, intervals: [250] }).toBe(true);
 });
 
@@ -59,9 +59,9 @@ test('one player buys a gun at the counter, the other sees it in their hands, an
   await join(b);
   const aId = await game(a, (g) => g.playerId);
 
-  // A: at the counter with a bat and $5,000; the menu shows the SMG at its price.
+  // A: at the counter with a bat and $17,500; the menu shows the SMG at its price.
   await expect.poll(() => game(a, (g) => g.gunStore.prompt)).toBe(true);
-  expect(await game(a, (g) => g.cash)).toBe(5000);
+  expect(await game(a, (g) => g.cash)).toBe(17500);
   expect((await game(a, (g) => g.owned)) & (1 << SMG)).toBe(0);
   await game(a, (g) => g.gunStoreOpen());
   await expect.poll(() => game(a, (g) => g.gunStore.open)).toBe(true);
@@ -71,13 +71,20 @@ test('one player buys a gun at the counter, the other sees it in their hands, an
   await a.evaluate((item) => (window as unknown as { __game: GameDebug }).__game.gunStoreBuy(item), SMG_ITEM);
 
   // The server sells it: $2,500 gone, the SMG carried, in hand and bought (kept on death).
-  await expect.poll(() => game(a, (g) => g.cash)).toBe(2500);
+  await expect.poll(() => game(a, (g) => g.cash)).toBe(15000);
   await expect.poll(() => game(a, (g) => g.owned & (1 << 18))).not.toBe(0);
   await expect.poll(() => game(a, (g) => g.weapon)).toBe(SMG);
   await expect.poll(() => game(a, (g) => g.gunStore.state?.bought ?? 0)).toBe(1 << SMG);
 
   // B sees A holding it.
   await expect.poll(() => b.evaluate((id) => (window as unknown as { __game: GameDebug }).__game.remotes.find((r) => r.id === id)?.weapon ?? -1, aId), { timeout: 60_000 }).toBe(SMG);
+
+  // The M82B (slot 36) needs both the extended inventory and the high equipped bit.
+  const rifle = (await game(a, (g) => g.gunStore.cards)).find((c) => c.name === 'M82B')!;
+  await a.evaluate((index) => (window as unknown as { __game: GameDebug }).__game.gunStoreBuy(index), rifle.index);
+  await expect.poll(() => game(a, (g) => g.weapon)).toBe(36);
+  await expect.poll(() => game(a, (g) => g.gunStore.state?.bought)).toBe(2 ** 36 + 2 ** SMG);
+  await expect.poll(() => b.evaluate((id) => (window as unknown as { __game: GameDebug }).__game.remotes.find((r) => r.id === id)?.weapon, aId), { timeout: 60_000 }).toBe(36);
 
   // B, on a phone: the prompt's SHOP button opens the sheet; a tap on Buy arms it, a second tap confirms.
   await expect.poll(() => game(b, (g) => g.gunStore.prompt)).toBe(true);
@@ -90,7 +97,7 @@ test('one player buys a gun at the counter, the other sees it in their hands, an
   await buy.tap();
   await expect(buy).toHaveText(/Confirm \$1,500/);
   await buy.tap();
-  await expect.poll(() => game(b, (g) => g.cash)).toBe(3500);
+  await expect.poll(() => game(b, (g) => g.cash)).toBe(16000);
   await expect.poll(() => game(b, (g) => g.gunStore.state?.armor ?? 0)).toBe(50);
   // A's purse is untouched by B's purchase.
   expect(await game(a, (g) => g.cash)).toBe(2500);

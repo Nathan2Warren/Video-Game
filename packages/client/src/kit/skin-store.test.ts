@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CITY_WITH_BASE, Destruction } from '@game/shared';
+import { Mesh, MeshBasicMaterial } from 'three/webgpu';
+import { ChunkSkin, type Kit } from './kit-view';
 import type { KitPieces } from './assemble';
 import { buildCaps, chunkPart } from './chunk-skin';
 import { buildingShell, chunkedPlacements, mergeByMaterial, mergeCaps } from './skin-data';
@@ -20,6 +22,38 @@ const triangles = (keys: number[], count: number[]) => {
 };
 
 describe('a walk-in cell drawn from per-building skins', () => {
+  it('keeps 810 Brickell visible at distance after a window is shot out, until structural damage takes over', () => {
+    // A window opening moves the tower from the kit city to ChunkSkin with all its chunks still standing.
+    const tower = find('hero-810');
+    const material = new MeshBasicMaterial();
+    const surface = () => material;
+    const view = { pieces: kit, material: surface, roomMaterial: surface, shellMaterial: surface, shadowCasterMaterial: material } as unknown as Kit;
+    const skin = new ChunkSkin(view, CITY_WITH_BASE, destruction, [tower], { distance: 60 });
+    const drawn = (name: string) => {
+      const mesh = skin.group.getObjectByName(name);
+      return mesh instanceof Mesh && mesh.visible && mesh.geometry.drawRange.count > 0;
+    };
+    const facade = () => drawn('kit-chunks:stucco');
+    const shell = () => drawn('kit-destructible:shell');
+    try {
+      skin.update(120);
+      expect(shell()).toBe(true);
+      expect(facade()).toBe(false);
+      skin.update(20);
+      expect(shell()).toBe(false);
+      expect(facade()).toBe(true);
+      skin.update(120);
+      destruction.apply([tower.first]);
+      skin.refresh();
+      expect(shell()).toBe(false);
+      expect(facade()).toBe(true);
+    } finally {
+      destruction.restore(tower.index);
+      skin.dispose();
+      material.dispose();
+    }
+  });
+
   it("gives every chunk the same triangles as cutting the whole cell at once (a tower beside a shop row)", () => {
     const cell = [find('tower-c2'), find('shops-c1')];
     // The old way: every building's walls in one merge, cut against all their chunks.

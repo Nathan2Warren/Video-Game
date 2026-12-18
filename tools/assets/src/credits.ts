@@ -249,6 +249,10 @@ export const CREDITS_MANUAL: Record<string, CreditEntry[]> = {
     { title: 'Final Stand (home screen theme)', author: 'Big Ole Healz, made with Suno', license: 'Supplied by the artist', url: '' },
   ],
   sounds: [
+    { title: 'Camp Courtney Security Guard Force Shoots Shotguns', author: 'Steven Tran, US Marine Corps', license: 'Public domain', url: 'https://commons.wikimedia.org/wiki/File:Camp_Courtney_Security_Guard_Force_Shoots_Shotguns.ogv' },
+    { title: 'B-Roll- Morocco, US special operations enhance lethality with squad automatic weapons qualification at African Lion 2025 (963915)', author: 'Staff Sgt. Adam Meyer, US Army SETAF-AF', license: 'Public domain', url: 'https://commons.wikimedia.org/wiki/File:B-Roll-_Morocco%2C_US_special_operations_enhance_lethality_with_squad_automatic_weapons_qualification_at_African_Lion_2025_%28963915%29.webm' },
+    { title: 'Rifle, M320, and Sniper Live Fire Exercise (953746)', author: 'Sgt. Ryan Ahmed and Sgt. Trenton Pallone, US Army', license: 'Public domain', url: 'https://commons.wikimedia.org/wiki/File:Rifle%2C_M320%2C_and_Sniper_Live_Fire_Exercise_%28953746%29.webm' },
+    { title: 'Glock 18 - Full Auto', author: 'Manobras de Diversão', license: 'CC BY 3.0', url: 'https://commons.wikimedia.org/wiki/File:Glock_18_-_Full_Auto.ogv' },
     { title: 'Chrysler LHS tire squeal 04', author: 'audible-edge', license: 'CC0 1.0', url: 'https://freesound.org/people/audible-edge/sounds/71739/' },
     { title: 'Dull thud', author: 'Gregory Weir (gregoryweir)', license: 'Public domain', url: 'https://commons.wikimedia.org/wiki/File:Dull_thud.ogg' },
     { title: 'Helicopter Sounds', author: 'aquinn', license: 'CC0 1.0', url: 'https://opengameart.org/content/helicopter-sounds' },

@@ -40,7 +40,7 @@ describe('weapon selector grid', () => {
       expect(wornAt(i), WEAPONS[i]!.name).not.toBeNull();
     }
     for (const c of CATEGORIES) for (const it of c.items) expect(WEAPON_ICONS[it.icon]).toContain('<path');
-    expect(CATEGORIES.map((c) => c.id)).toEqual(['primary', 'pistols', 'melee', 'throwables', 'devices', 'heavy', 'gear']);
+    expect(CATEGORIES.map((c) => c.id)).toEqual(['primary', 'pistols', 'melee', 'throwables', 'devices', 'heavy', 'gear', 'rifles', 'special']);
     expect(categoryOf(Weapon.Sidearm)).toBe(col('pistols'));
     expect(categoryOf(Weapon.Rifle)).toBe(col('primary'));
     expect(categoryOf(Weapon.Lmg)).toBe(col('primary'));
@@ -94,6 +94,15 @@ describe('weapon selector grid', () => {
     expect(cycleIn(8, owned, Weapon.Carbine, 'body')).toBeNull();
   });
 
+  it('selects every store gun without wrapping slots 32 and above onto starter weapons', () => {
+    for (let w = Weapon.M9; w <= Weapon.M82B; w++) {
+      const key = categoryOf(w) + 1;
+      expect(cycleIn(key, weaponBit(w), Weapon.Fists, 'body')).toBe(w);
+      expect(cycleIn(1, weaponBit(w), w, 'body')).toBeNull();
+      expect(cycleIn(key, weaponBit(w), w, 'compact')).toBeNull();
+    }
+  });
+
   it('keeps the same numbers in a seat and leaves disabled selectors alone', () => {
     const owned = STARTING_WEAPONS;
     expect(cycleIn(1, owned, Weapon.Sidearm, 'compact', Weapon.Carbine)).toBeNull();
@@ -109,7 +118,7 @@ describe('weapon selector grid', () => {
     expect(startCell(cols, Weapon.Rifle)).toEqual({ col: col('primary'), row: 3 });
     expect(startCell(cols, -1)).toEqual({ col: 0, row: 0 });
     const last = { col: col('primary'), row: 4 };
-    expect(stepCell(cols, last, 1, 0)).toEqual({ col: col('pistols'), row: 0 });
+    expect(stepCell(cols, last, 1, 0)).toEqual({ col: col('pistols'), row: 4 });
     expect(stepCell(cols, last, 0, 1)).toEqual({ col: 0, row: 0 });
     expect(stepCell(cols, { col: 0, row: 0 }, -1, 0)).toEqual({ col: cols.length - 1, row: 0 });
     expect(stepCell(cols, { col: 0, row: 0 }, 0, -1)).toEqual(last);

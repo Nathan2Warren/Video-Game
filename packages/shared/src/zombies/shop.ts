@@ -1,5 +1,5 @@
 import { TICK_HZ } from '../constants';
-import { Weapon, WEAPONS, weaponBit } from '../combat';
+import { Weapon, WEAPONS, hasWeapon } from '../combat';
 import type { Rng } from '../rng';
 
 /**
@@ -86,13 +86,13 @@ export const PRIMARY_LIMIT = 2;
 
 export function primaryCount(owned: number): number {
   let count = 0;
-  for (const w of PRIMARY_WEAPONS) if (owned & weaponBit(w)) count++;
+  for (const w of PRIMARY_WEAPONS) if (hasWeapon(owned, w)) count++;
   return count;
 }
 
 /** A paid crate roll holds its slot until it lands. Buying ammo never needs a new slot. */
 export function canAddWeapon(owned: number, weapon: number, pending = -1): boolean {
-  if (weapon === pending || (owned & weaponBit(weapon))) return false;
+  if (weapon === pending || hasWeapon(owned, weapon)) return false;
   return !PRIMARY_WEAPONS.includes(weapon) || primaryCount(owned) + Number(PRIMARY_WEAPONS.includes(pending)) < PRIMARY_LIMIT;
 }
 
@@ -151,7 +151,7 @@ export function shopOffer(spot: number, owned: number, inHand: number): ShopOffe
   if (!s) return null;
   if (s.kind === 'gun') {
     const weapon = s.weapon!;
-    return owned & weaponBit(weapon) ? { what: 'ammo', weapon, price: wallAmmoPrice(s.price) } : { what: 'gun', weapon, price: s.price };
+    return hasWeapon(owned, weapon) ? { what: 'ammo', weapon, price: wallAmmoPrice(s.price) } : { what: 'gun', weapon, price: s.price };
   }
   if (s.kind === 'ammo') return reserveFull(inHand) > 0 ? { what: 'ammo', weapon: inHand, price: s.price } : null;
   if (s.kind === 'armor') return { what: 'armor', weapon: -1, price: s.price };
