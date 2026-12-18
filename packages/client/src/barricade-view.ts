@@ -4,7 +4,7 @@ import { BARRICADE_HALF_SPAN, BARRICADE_HP, BARRICADE_LIMIT, type Barricade } fr
 const width = 2 * BARRICADE_HALF_SPAN;
 
 /** The first hit splits a slat. Another gives way at each quarter mark. */
-function panelParts(broken: number) {
+export function panelParts(broken: number) {
   const parts: { pose: THREE.Matrix4; color: THREE.Color }[] = [];
   const box = (x: number, y: number, z: number, w: number, h: number, d: number, tint: number, angle = 0) => {
     const pose = new THREE.Matrix4().makeRotationZ(angle).scale(new THREE.Vector3(w, h, d)).setPosition(x, y, z);

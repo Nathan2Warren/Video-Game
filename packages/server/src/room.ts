@@ -679,6 +679,8 @@ export class Room {
     this.zombies = new Zombies(this.sim, this.peds.nodes, createRng((options.seed ?? 1) + 31), {
       blast: (x, y, z) => this.combat.addBlast(x, y, z),
       lookYaw: (id) => this.combat.arms.get(id)?.aim,
+      // A build can arrive just after its input, before the next simulation step applies that turn.
+      placementYaw: id => this.players.get(id)?.queue.at(-1)?.yaw,
       hurt: (id, amount, tick) => this.combat.hurt(id, amount, tick, 0, 'other', DeathCause.Zombie),
       death: (id, tick, attacker, cause) => this.combat.finishSurvivalDeath(id, tick, attacker, cause),
       revive: (id, tick) => this.combat.wound(id, tick),

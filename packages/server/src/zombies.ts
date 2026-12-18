@@ -134,6 +134,8 @@ export interface ZombieHost {
   unsafeLanding?(site: { x: number; z: number }, tick: number): boolean;
   /** Camera heading from the last applied input. Standing still does not turn the body. */
   lookYaw?(id: number): number | undefined;
+  /** Newest accepted but unapplied camera heading for a placement order. */
+  placementYaw?(id: number): number | undefined;
   /** What a player carries, the weapon in hand, and their spare rounds (null where reloads are free). */
   kit?(id: number): { owned: number; rare?: number; weapon: number; reserve: readonly number[] | null } | null;
   /** Purchases draw the gun. Walking over loot should leave a held weapon in hand. */
@@ -426,6 +428,7 @@ export class Zombies {
         this.rareDrop('drop', dropSite(site)!, tick);
       },
       standing: this.joined,
+      placementYaw: id => this.placementYaw(id),
       interruptUpgrade: id => this.interruptUpgrade(id),
       incapacitate: id => {
         this.interruptUpgrade(id);
@@ -1183,6 +1186,10 @@ export class Zombies {
     return false;
   }
 
+  private placementYaw(id: number): number {
+    return this.host.placementYaw?.(id) ?? this.host.lookYaw?.(id) ?? this.sim.players.get(id)!.yaw;
+  }
+
   private build(id: number, tick: number, repairId: number): boolean {
     const p = this.sim.players.get(id)!;
     if (p.vehicle || p.down || p.ride || p.mode || p.jack || p.pilot || p.airborne) return this.squadNotice(id, ZombieNotice.BarricadeOnFoot);
@@ -1190,7 +1197,7 @@ export class Zombies {
     const purse = this.purse(id);
     if (purse.lastBuild === tick) return false;
     purse.lastBuild = tick;
-    const result = this.barricades.build(this.sim, p, this.host.lookYaw?.(id) ?? p.yaw, repairId, this.zombies.values(), this.squad);
+    const result = this.barricades.build(this.sim, p, this.placementYaw(id), repairId, this.zombies.values(), this.squad);
     this.squadNotice(id, ZombieNotice[result]);
     return result === 'Built' || result === 'Repaired';
   }

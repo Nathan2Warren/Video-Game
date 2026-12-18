@@ -10,6 +10,7 @@ export * from './merchant';
 export * from './rare-weapons';
 export * from './supplies';
 export * from './barricades';
+export * from './barricade-site';
 export * from './infected';
 export * from './supply-sites';
 export * from './crossing';

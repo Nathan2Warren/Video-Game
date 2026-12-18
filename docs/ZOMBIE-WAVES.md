@@ -92,6 +92,16 @@ Bites damage armor first, then health. If a survivor dies from a zombie attack w
 
 While down or eliminated, use the arrow keys or tap the spectator banner to switch between teammates. A revival returns the camera to your survivor. After results, the team returns to the lobby spawn with fresh kits, parked vehicles and a restored city.
 
+## Squad shop and placement
+
+Press **B** or tap the wave and choose **Shop**. Use the category buttons or the left and right arrow keys. **Supplies** has squad upgrades and emergency aid. **Structures** has barricades, electric fences, turrets and wire. **Equipment** has traps, utilities, packed kits and remote controls. **F2** opens the scoreboard.
+
+Choose **Structures → Wooden barricade** or use **F4** or **Build**. Face the spot you want, 2.25 m ahead. A green check marks a clear preview and a red cross warns of an obstruction or unmet requirement. Left-click or tap **Place** to spend 40 scrap. Facing a damaged portable barricade changes the shortcut to a 15-scrap repair.
+
+Selecting a structure or kit costs nothing. Right-click, press **Esc** or **F7**, or tap **Cancel** to put away the preview.
+
+![Structures tab with barricades and area defenses](screenshots/harbor-key/structures-shop.jpg)
+
 ## Fortifications
 
 Use **E** or the labeled touch action at a marked opening, generator pad or parked car. **F7** or **Next** cycles overlapping actions before you hold. Revive and drag stay ahead of construction. The squad panel lists prices and powered shops. Moving, getting hurt or releasing the control cancels a build. If a teammate spends first, check the updated balance and try again. All prices are in shared scrap.
@@ -116,7 +126,7 @@ Stand within 2 m of an empty, stationary street car to preview a fitting. Infect
 
 ### Field equipment
 
-Open **F3 → Equipment** or tap **Shop → Equipment** in Zombie Survival. Select a kit, aim the amber outline at clear, level ground 1.8 m ahead and hold **E** or the touch action for two seconds. For an electric fence, stand beside an existing portable barricade. Keep clear of people, vehicles, other gear, shop entrances and supply cases. The server checks the site again before spending any scrap.
+Choose a kit from **Structures** or **Equipment**, aim the amber outline at clear, level ground 1.8 m ahead and left-click once. Stand still during the two-second installation. You can look around without changing the chosen direction. You can also hold **E** or the touch action for two seconds. For an electric fence, face the portable barricade you want to fit from within 1.6 m. Keep clear of people, vehicles, other gear, shop entrances and supply cases. The server checks the site again before spending any scrap.
 
 | Equipment | Scrap | Squad limit | Effect | Movable |
 | --- | ---: | ---: | --- | --- |
@@ -187,7 +197,7 @@ The server records the wave 5 warning at 40%, each stage’s start tick and the 
 
 An armored van visits Harbor Key on waves 5, 10, 15 and every fifth wave after that. It stays through the break and leaves as soon as the next wave clears. The HUD shows distance and waves left. Select the merchant on the map to route to it. A blocked stop sends the van to another curb. If all other stops are blocked, it retries during the arrival wave. Ignoring it never holds up a clear.
 
-On foot beside the van, press **F3** or tap the merchant banner. **Squad shop** still opens the ordinary store. Each van carries one of each offer for the whole squad. Your points pay for the featured weapon, half-price armor or a refill of all carried guns. The featured weapon rotates from a survival-exclusive sword to a guaranteed RPG and then an LMG. The usual weapon limits apply.
+On foot beside the van, press **F3** or tap the merchant banner. **B** opens the regular squad shop even beside the van. Each van carries one of each offer for the whole squad. Your points pay for the featured weapon, half-price armor or a refill of all carried guns. The featured weapon rotates from a survival-exclusive sword to a guaranteed RPG and then an LMG. The usual weapon limits apply.
 
 The fourth offer costs **shared scrap**. Review the price and confirm before spending. Guard, Recovery and Salvage rotate at half price. A maxed rank brings half-price Safe passage instead, still limited to once per wave. If a teammate spends first, review the new quote. Leaving the van or losing the run closes the shop.
 

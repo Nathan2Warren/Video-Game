@@ -1,6 +1,6 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
-  BARRICADE_HP, CITY, decode, encode, FORT_COST, fortTicks, GEAR_CAP, GEAR_LIMIT, GEAR_USES, initPhysics,
+  BARRICADE_HP, CITY, decode, encode, FORT_COST, fortTicks, GEAR_CAP, GEAR_LIMIT, GEAR_USES, gearSite, idleInput, initPhysics,
   reserveFull, SOCKETS, TICK_HZ, Weapon, ZombieNotice, type CareOrder, type GearAction,
 } from '@game/shared';
 import { Room } from './room';
@@ -53,6 +53,32 @@ describe('Survival field equipment', () => {
     for (const z of game().zombies.values()) Object.assign(z, { x: 35, z: -192, downUntil: room.tick + 50000 });
   });
   afterEach(() => room.dispose());
+
+  it('keeps the accepted click direction through turns before validation and during deployment', () => {
+    const q = quote('turret');
+    const { care } = game();
+    const yaw = -Math.PI / 2;
+    const expected = gearSite('turret', room.state(first)!, yaw);
+    room.receiveInputs(first, [idleInput(1, yaw)]);
+    care.request(first, q, room.tick);
+    room.receiveInputs(first, [idleInput(2, Math.PI)]);
+    care.advance(room.tick);
+    for (let i = 0; i < fortTicks('turret'); i += 15) {
+      room.tick += 15;
+      care.request(first, { ...q, renew: true }, room.tick);
+      care.advance(room.tick);
+    }
+    expect(list()).toMatchObject([{ ...expected, y: expect.closeTo(expected.y, 5) }]);
+    expect(state().scrap).toBe(2000 - FORT_COST.turret);
+    put(first, expected.x, expected.z + 1);
+    expect(hold(quote('pack', list()[0]!.id))).toBe(ZombieNotice.Packed);
+    put(first, 30, -210);
+    const next = gearSite('turret', room.state(first)!, Math.PI);
+    const deploy = quote('deploy', list()[0]!.id);
+    expect(hold(deploy, [first], () => room.receiveInputs(first, [idleInput(3, 0)]))).toBe(ZombieNotice.Deployed);
+    expect(list()).toMatchObject([{ ...next, y: expect.closeTo(next.y, 5) }]);
+    expect(state().scrap).toBe(2000 - FORT_COST.turret);
+  });
 
   it('serializes simultaneous pack and deployment holds, retains charges and never refunds scrap', () => {
     const box = buy('ammoBox');

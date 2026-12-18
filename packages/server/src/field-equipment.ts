@@ -1,18 +1,15 @@
 import {
-  BARRICADE_HALF_DEPTH, CARE_REACH, FORT_COST, GEAR_CAP, GEAR_LIMIT, GEAR_USES, gearHalfDepth as depth, gearHalfSpan as span, gearKind, gearSite,
-  PACKABLE, panelSpan, PLAYER_RADIUS, reserveFull, SUPPLY_SITES, TICK_HZ, ZOMBIE_SHOP, ZombieNotice,
-  type CareOrder, type FieldGear, type GearKind, type Simulation, type ZombieWaves,
+  blocksGear, blocksShop, CARE_REACH, FORT_COST, GEAR_CAP, GEAR_LIMIT, GEAR_USES, gearHalfDepth as depth, gearHalfSpan as span, gearKind, gearSite,
+  gearClearance, PACKABLE, PLAYER_RADIUS, reserveFull, SUPPLY_SITES, TICK_HZ, ZOMBIE_SHOP, ZombieNotice,
+  type FieldGear, type GearKind, type Simulation, type ZombieWaves,
 } from '@game/shared';
+import type { CareRequest } from './survivor-care';
 import type { Barricades } from './barricades';
-import { blocksShop } from './fort-space';
 import { floor, reachable, type Feet } from './rescue-ground';
 import type { SquadFund } from './squad-fund';
 import type { Zombie, ZombieHost } from './zombies';
 
 type Site = ReturnType<typeof gearSite>;
-
-// Reserve the corners as well when two pieces face different directions.
-const clearance = (kind: GearKind) => Math.hypot(span(kind), depth(kind));
 
 function near(g: Site, p: Feet, pad: number): boolean {
   const x = p.x - g.x, z = p.z - g.z;
@@ -47,9 +44,7 @@ export class FieldEquipment {
       this.damage(attacker, 40, tick, g.owner);
       this.consume(g);
     };
-    panels.blocksGear = panel => this.items.some(g => !g.packed && !g.panel && Math.abs(g.y - panel.y) < 1.5 &&
-      Math.abs((g.x - panel.x) * Math.cos(panel.yaw) - (g.z - panel.z) * Math.sin(panel.yaw)) < panelSpan(panel) + clearance(g.kind) &&
-      Math.abs((g.x - panel.x) * Math.sin(panel.yaw) + (g.z - panel.z) * Math.cos(panel.yaw)) < BARRICADE_HALF_DEPTH + clearance(g.kind));
+    panels.blocksGear = panel => blocksGear(panel, this.items);
   }
 
   reset(): void {
@@ -85,13 +80,14 @@ export class FieldEquipment {
     this.panelsAt = this.panels.revision;
   }
 
-  private site(id: number, kind: GearKind): Site | number {
+  private site(id: number, kind: GearKind, yaw: number | undefined): Site | number {
+    if (yaw === undefined) return ZombieNotice.TargetChanged;
     const p = this.sim.players.get(id)!;
-    const g = gearSite(kind, p, this.host.lookYaw?.(id) ?? p.yaw);
+    const g = gearSite(kind, p, yaw);
     const y = floor(this.sim, g, 0.25);
     if (y === null || Math.abs(y - p.y) > 0.25) return ZombieNotice.BarricadeBlocked;
     g.y = Math.fround(y);
-    const half = span(kind), thick = depth(kind), radius = clearance(kind);
+    const half = span(kind), thick = depth(kind), radius = gearClearance(kind);
     if (blocksShop(g, half, thick) || Math.abs(y) < 1.6 && [...SUPPLY_SITES, ...ZOMBIE_SHOP].some(
       spot => Math.hypot(spot.x - g.x, spot.z - g.z) < 1.4 + radius)) return ZombieNotice.RouteBlocked;
     if (!reachable(this.sim, this.panels, p, g) || !supported(this.sim, g) ||
@@ -106,7 +102,7 @@ export class FieldEquipment {
   }
 
   /** Hold checks are cheap. Only probe a proposed floor on entry and again at commit. */
-  validate(id: number, q: CareOrder, starting: boolean): number {
+  validate(id: number, q: CareRequest, starting: boolean): number {
     const p = this.sim.players.get(id)!;
     const a = q.care;
     if (q.generation !== q.target) return ZombieNotice.TargetChanged;
@@ -123,14 +119,14 @@ export class FieldEquipment {
         return 0;
       }
       if (q.target !== 1) return ZombieNotice.TargetChanged;
-      const site = starting && this.site(id, a);
+      const site = starting && this.site(id, a, q.placementYaw);
       return typeof site === 'number' ? site : 0;
     }
     const g = this.items.find(item => item.id === q.target);
     if (!g || g.packed !== (a === 'deploy')) return ZombieNotice.TargetChanged;
     if (a === 'detonate') return g.kind === 'remote' && this.waves.phase === 'wave' ? 0 : ZombieNotice.TargetChanged;
     if (a === 'deploy') {
-      const site = starting && this.site(id, g.kind);
+      const site = starting && this.site(id, g.kind, q.placementYaw);
       return typeof site === 'number' ? site : 0;
     }
     if ((a === 'pack' && !PACKABLE.includes(g.kind)) || (a === 'resupply' && g.kind !== 'ammoBox')) return ZombieNotice.TargetChanged;
@@ -143,7 +139,7 @@ export class FieldEquipment {
   }
 
   /** SurvivorCare revalidates the run, wallet, range and target in player order immediately before this call. */
-  complete(id: number, q: CareOrder, tick: number, squad: SquadFund): number {
+  complete(id: number, q: CareRequest, tick: number, squad: SquadFund): number {
     const a = q.care;
     const item = this.items.find(g => g.id === q.target);
     if (a === 'detonate') {
@@ -165,7 +161,7 @@ export class FieldEquipment {
     const kind = a === 'deploy' ? item!.kind : a;
     if (!gearKind(kind)) return ZombieNotice.TargetChanged;
     const panel = kind === 'electric' ? this.panels.panels.find(p => p.id === q.target) : undefined;
-    const site = panel ?? this.site(id, kind);
+    const site = panel ?? this.site(id, kind, q.placementYaw);
     if (typeof site === 'number') return site;
     if (a !== 'deploy' && !squad.spend(FORT_COST[kind])) return ZombieNotice.ScrapPoor;
     const { x, y, z, yaw } = site;

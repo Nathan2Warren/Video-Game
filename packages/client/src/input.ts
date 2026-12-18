@@ -73,6 +73,8 @@ export class InputSampler {
   onPolice: (() => void) | null = null;
   /** The photo key (I): opens photo mode, which swallows every key and click while it is on (photo-mode.ts). */
   onPhoto: (() => void) | null = null;
+  /** A placement consumes the down edge, even if mouseup precedes the next input tick. */
+  onPlacement: ((button: 0 | 2, yaw: number) => boolean) | null = null;
   tossPrimary: (() => number | undefined) | null = null;
   /** F: which throw weapon to take out next (the one after the one in hand), or undefined for none carried. */
   nextThrowable: (() => number | undefined) | null = null;
@@ -464,6 +466,7 @@ export class InputSampler {
   /** For tests: hold a key without a real keyboard. 'Mouse0' is the trigger. */
   press(code: string, down: boolean): void {
     if (down && !this.keys.has(code)) {
+      if ((code === 'Mouse0' || code === 'Mouse2') && this.onPlacement?.(code === 'Mouse0' ? 0 : 2, this.yaw)) return;
       if (code === 'KeyB' && this.cockpitId) {
         this.visorDrop = this.inspecting || this.reducedMotion ? 0 : this.glanceAngle;
       }
@@ -670,6 +673,10 @@ export class InputSampler {
    * only take the pointer back, and the first click silently did nothing).
    */
   private onMouseDown = (e: MouseEvent): void => {
+    if ((e.button === 0 || e.button === 2) && this.onPlacement?.(e.button, this.yaw)) {
+      e.preventDefault();
+      return;
+    }
     // A drag that starts on the scene, not on a button or panel, turns the view.
     if (!this.locked && this.dragLook && !(e.target instanceof Element && e.target.closest('button, input, a'))) this.dragging = true;
     if (e.button === 0 && (this.locked || (this.mortarLaid && this.mortarReady))) {

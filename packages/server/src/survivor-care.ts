@@ -1,6 +1,6 @@
 import {
   BLEED_TICKS, Buttons, CARE_REACH, CARE_TIMEOUT, dragInput, DROP_OPEN,
-  fortAction, fortTicks, helping, idleInput, IMMUNITY_TICKS, isDead,
+  fortAction, fortTicks, gearKind, helping, idleInput, IMMUNITY_TICKS, isDead,
   REVIVE_HP, REVIVE_TICKS, TICK_HZ, unset, ZombieNotice,
   type CareHold, type CareOrder, type CareState, type DeathCauseId, type InputCommand, type Patient,
   type Simulation, type ZombieWaves,
@@ -12,9 +12,12 @@ import type { Barricades } from './barricades';
 import { floor, placePatient, reachable, sweepDrag, type Feet } from './rescue-ground';
 
 interface FatalHit { attacker: number; cause: DeathCauseId; tick: number }
-interface Attempt extends CareHold { quote: CareOrder; renewed: number; start: Feet }
+/** Server-only. A turn during a hold must never redirect a paid kit or a redeployment. */
+export interface CareRequest extends CareOrder { placementYaw?: number }
+interface Attempt extends CareHold { quote: CareRequest; renewed: number; start: Feet }
 interface CareHost {
   standing: Set<number>;
+  placementYaw(id: number): number;
   incapacitate(id: number): void;
   death(id: number, hit: FatalHit, tick: number): void;
   revive(id: number, tick: number): void;
@@ -32,7 +35,7 @@ export class SurvivorCare {
   readonly patients = new Map<number, Patient>();
   private readonly hits = new Map<number, FatalHit>();
   private readonly holds = new Map<number, Attempt>();
-  private readonly requests = new Map<number, CareOrder>();
+  private readonly requests = new Map<number, CareRequest>();
   private readonly immunity = new Map<number, number>();
   private readonly arrivals = new Set<number>();
 
@@ -176,10 +179,11 @@ export class SurvivorCare {
     }
     this.host.interruptUpgrade(id);
     this.cancel(id);
-    this.requests.set(id, q);
+    const aimed = q.care === 'deploy' || (gearKind(q.care) && q.care !== 'electric');
+    this.requests.set(id, aimed ? { ...q, placementYaw: this.host.placementYaw(id) } : q);
   }
 
-  private validate(id: number, q: CareOrder, start?: Feet): number {
+  private validate(id: number, q: CareRequest, start?: Feet): number {
     const p = this.sim.players.get(id);
     if (!p || !this.host.standing.has(id) || isDead(p) || p.vehicle || p.mode || p.ride || p.pilot || p.down ||
         p.jack || p.airborne || floor(this.sim, p) === null) return ZombieNotice.OutOfReach;

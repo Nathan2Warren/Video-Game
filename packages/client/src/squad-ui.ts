@@ -1,6 +1,6 @@
-import { CARE_REACH, FORT_COST, GEAR_CAP, GEAR_KINDS, GEAR_LIMIT, GEAR_REACH, type GearKind } from '@game/shared';
+import { BARRICADE_DISTANCE, CARE_REACH, FORT_COST, GEAR_CAP, GEAR_KINDS, GEAR_LIMIT, GEAR_REACH, type GearKind } from '@game/shared';
 import { chargeLocation, gearRemaining, kitOffer, KITS, type GearSelection } from './field-equipment';
-import { holdHint, keyTag } from './input-hints';
+import { control, deskKey, holdHint, keyTag } from './input-hints';
 import { SHOPS, powered, SUPPLY_CHANNEL_SECONDS, SUPPLY_BOOST, SUPPLY_HEAL, SUPPLY_SCRAP, SUPPLY_SITES, supplyBonus, BARRICADE_COST, BARRICADE_HP, REPAIR_COST, type Barricade, SUPPLIES, supplyOffer, ZOMBIE_NOTICES, type SquadOrder, type ZombieStateMessage } from '@game/shared';
 
 import type { MerchantOrder, PlayerSnapshot, SimPlayer } from '@game/shared';
@@ -33,17 +33,32 @@ const STYLE = `
 .sq-panel .sq-row button:disabled{background:#22312b;color:#a6b9aa;cursor:default}
 .sq-panel footer{position:static;font-size:13px;color:#c7dace}
 .sq-panel [role=status]{display:block;color:#efcf8b;font-weight:bold}
-.sq-panel nav:not([hidden]){display:flex;flex-basis:100%;gap:5px;border-radius:10px;background:#0e1c16;padding:3px}
-.sq-panel nav button{flex:1 0 auto;font-size:14px;font-weight:700;border-color:transparent;background:none;color:#c2d5c5}
-.sq-panel nav button[aria-pressed=true]{background:#344f3f;border-color:#66926f;color:#defbbf}
-.sq-panel .sq-guide{margin:12px 19px 0;padding:10px 12px;border-left:3px solid #ecc780;background:#25332b;color:#d1dfd4;font-size:13px}
-.sq-kits .sq-row{padding:10px 0}
-.sq-kits .sq-row b{font-size:15px}
-.sq-kits .sq-ready{background:#142922}
-.sq-panel .sq-ready button:not(:disabled){background:#8ce6d1}
-.sq-panel .sq-ready .sq-danger button:not(:disabled){background:#ffad8a;color:#41180b}
-@media(max-width:380px){.sq-panel header{padding:10px;gap:6px}.sq-panel nav button{font-size:13px}.sq-kits .sq-row,.sq-panel .sq-guide{margin-inline:10px}.sq-kits .sq-row button{width:92px}}
-@media(max-height:480px){.sq-panel header,.sq-panel footer{padding:6px 14px}.sq-row{padding:5px 0;margin:0 14px}.sq-panel h2{font-size:17px}.sq-bar{margin-top:2px}}
+.sq-panel.sq-menu{width:min(560px,96vw);max-height:94dvh;overflow:hidden;--edge:18px}
+.sq-menu[open]{display:flex;flex-direction:column}
+.sq-menu header,.sq-menu footer{flex:none;padding:12px var(--edge)}
+.sq-menu header{gap:10px}
+.sq-menu header>div{flex:1}
+.sq-menu nav{display:flex;flex-basis:100%;gap:4px;background:#0e1c16;border-radius:10px;padding:3px}
+.sq-menu nav button{flex:1 1 0;min-width:0;padding:0;font-size:14px;font-weight:700;border-color:transparent;background:none;color:#c2d5c5}
+.sq-menu nav button[aria-pressed=true]{background:#344f3f;border-color:#66926f;color:#defbbf}
+.sq-menu section{overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#587264 transparent}
+.sq-menu h3{display:flex;align-items:center;gap:10px;margin:14px var(--edge) 3px;color:#a5d7bd;font-size:11px;letter-spacing:1.35px;text-transform:uppercase}
+.sq-menu h3::after{content:'';height:1px;flex:1;background:#40574c}
+.sq-menu .sq-row{padding:9px 0;margin-inline:var(--edge)}
+.sq-menu .sq-row b{font-size:15px}
+.sq-menu .sq-guide,.sq-menu details{margin:10px var(--edge);padding:8px 10px;color:#cedbd2;background:#22352e;border-radius:7px;font-size:13px}
+.sq-menu summary{cursor:pointer;font-weight:700;color:#d6ead6}
+.sq-menu summary:focus-visible{outline:2px solid #edc478}
+.sq-menu details small{display:block;font-size:13px;margin-top:6px}
+.sq-menu details small[hidden]{display:none}
+.sq-menu .sq-ready button:not(:disabled){background:#8ce6d1}
+.sq-menu .sq-ready .sq-danger button:not(:disabled){background:#ffad8a;color:#41180b}
+.sq-menu footer{border-top:1px solid #395040}
+.sq-menu footer output:empty{display:none}
+.sq-menu footer output:not(:empty)+span{display:none}
+@media(max-width:420px){.sq-panel.sq-menu{--edge:10px}.sq-menu header,.sq-menu .sq-row{gap:7px}.sq-menu nav button,.sq-menu .sq-row small,.sq-menu .sq-guide{font-size:12px}.sq-menu .sq-row button{width:88px;font-size:12px}.sq-menu .sq-row b,.sq-menu strong{font-size:14px}.sq-menu h3{font-size:10px}}
+@media(max-height:480px){.sq-panel header,.sq-panel footer{padding:6px 14px}.sq-menu header{gap:4px}.sq-menu h3,.sq-menu .sq-guide{margin-block:6px 0}.sq-row,.sq-menu .sq-row{padding:5px 0}.sq-panel h2{font-size:17px}.sq-bar{margin-top:2px}}
+.sq-menu .sq-row[hidden]{display:none}
 `;
 
 function element<K extends keyof HTMLElementTagNameMap>(tag: K, parent: HTMLElement, text = '') {
@@ -52,6 +67,8 @@ function element<K extends keyof HTMLElementTagNameMap>(tag: K, parent: HTMLElem
   parent.append(el);
   return el;
 }
+
+type Category = 'Supplies' | 'Structures' | 'Equipment';
 
 /** A live shop. Only the person browsing it stops moving. Keep focus on the same button as the squad spends. */
 export class SquadUi {
@@ -64,15 +81,16 @@ export class SquadUi {
   private readonly medical: HTMLElement;
   private readonly shelter: HTMLElement;
   private readonly delivery: HTMLElement;
-  private readonly tabs: HTMLElement;
-  private readonly supplies: HTMLElement;
-  private readonly suppliesTab: HTMLButtonElement;
-  private readonly equipment: HTMLElement;
-  private readonly equipmentTab: HTMLButtonElement;
+  private readonly pages = new Map<Category, { button: HTMLButtonElement; section: HTMLElement }>();
+  private category: Category = 'Supplies';
+  private readonly barricade: HTMLButtonElement;
+  private readonly defenses: HTMLElement;
+  private readonly packed: HTMLElement;
   private readonly guide: HTMLElement;
   private readonly inventory: HTMLElement;
-  private readonly kits = new Map<GearKind, { button: HTMLButtonElement; rank: HTMLElement }>();
+  private readonly kits = new Map<GearKind, { row: HTMLElement; button: HTMLButtonElement; rank: HTMLElement }>();
   private readonly ready = new Map<number, { row: HTMLElement; button: HTMLButtonElement }>();
+  onBarricade?: () => void;
   onGear?: (choice: GearSelection) => void;
   private readonly rows: { button: HTMLButtonElement; rank: HTMLElement }[] = [];
   private state: ZombieStateMessage | null = null;
@@ -89,11 +107,11 @@ export class SquadUi {
     this.bar.className = touch ? 'sq-bar sq-touch' : 'sq-bar';
     this.bar.hidden = true;
     const open = element('button', this.bar);
-    if (!touch) element('kbd', open, 'F3');
+    if (!touch) element('kbd', open, deskKey('B'));
     open.append(label);
-    open.onclick = () => this.show();
+    open.onclick = () => this.show(true);
     this.buildButton = element('button', this.bar);
-    if (!touch) element('kbd', this.buildButton, 'F4');
+    if (!touch) element('kbd', this.buildButton, deskKey('F4'));
     this.buildLabel = document.createTextNode('');
     this.buildButton.append(this.buildLabel);
     let pressedId = 0;
@@ -104,7 +122,7 @@ export class SquadUi {
     };
     this.repairTarget = undefined;
 
-    this.panel.className = 'sq-panel';
+    this.panel.className = 'sq-panel sq-menu';
     this.panel.setAttribute('aria-label', 'Squad shop');
     const header = element('header', this.panel);
     const title = element('div', header);
@@ -113,44 +131,21 @@ export class SquadUi {
     const close = element('button', header, '×');
     close.setAttribute('aria-label', 'Close squad shop');
     close.onclick = () => this.close();
-    this.tabs = element('nav', header);
-    this.suppliesTab = element('button', this.tabs, 'Supplies');
-    this.equipmentTab = element('button', this.tabs, 'Equipment');
-    this.supplies = element('section', this.panel);
-    this.equipment = element('section', this.panel);
-    this.equipment.className = 'sq-kits';
-    this.suppliesTab.onclick = () => this.showGear(false);
-    this.equipmentTab.onclick = () => this.showGear(true);
-    this.showGear(false);
-    this.guide = element('div', this.equipment);
-    this.guide.className = 'sq-guide';
-    this.inventory = element('div', this.equipment);
-    this.inventory.className = 'sq-ready';
-    for (const kind of GEAR_KINDS) {
-      const row = element('div', this.equipment);
-      row.className = 'sq-row';
-      const info = element('div', row);
-      element('b', info, KITS[kind].name);
-      const rank = element('em', info);
-      element('small', info, KITS[kind].detail);
-      const button = element('button', row, FORT_COST[kind] + ' scrap');
-      button.setAttribute('aria-label', KITS[kind].name + ' · ' + button.textContent);
-      button.onclick = () => this.selectGear(kind, kind, 1);
-      this.kits.set(kind, { button, rank });
-    }
-    const notes = element('p', this.equipment);
-    notes.className = 'sq-guide';
-    notes.textContent = `Within ${CARE_REACH} m, choose a nearby action${keyTag('F7', touch)} to take ammo or pack gear. Deploy packed gear for free with uses left. Packed gear counts toward the limit. No refunds.`;
-    const caseRow = element('div', this.supplies);
-    caseRow.className = 'sq-row';
-    const info = element('div', caseRow);
-    this.progress = element('b', info);
-    element('small', info, `Walk up to cases inside marked shops. Each gives the squad ${SUPPLY_SCRAP} scrap and up to ${SUPPLY_HEAL} HP or a spare magazine. Hold the console for ${SUPPLY_CHANNEL_SECONDS}s to add ${SUPPLY_BOOST}% squad damage against infected once per building. Moving, firing or taking damage interrupts the upgrade. Clear all ${SUPPLY_SITES.length} to restock next wave.`);
-    this.medical = element('small', info);
-    this.delivery = element('small', info);
-    this.shelter = element('small', info);
+    const nav = element('nav', header);
+    nav.setAttribute('aria-label', 'Shop categories');
+    const supplies = this.page(nav, 'Supplies');
+    const structures = this.page(nav, 'Structures');
+    const equipment = this.page(nav, 'Equipment');
+
+    const group = (parent: HTMLElement, name: string) => {
+      const section = element('div', parent);
+      element('h3', section, name);
+      return section;
+    };
+    const upgrades = group(supplies, 'Squad upgrades');
+    const emergency = group(supplies, 'Emergency supplies');
     for (const item of SUPPLIES) {
-      const row = element('div', this.supplies);
+      const row = element('div', item.prices.length > 1 ? upgrades : emergency);
       row.className = 'sq-row';
       const description = element('div', row);
       element('b', description, item.name);
@@ -161,16 +156,69 @@ export class SquadUi {
       let pressed: ZombieStateMessage['squad'] | undefined;
       button.onpointerdown = () => { pressed = this.state?.squad; };
       button.onclick = (e) => {
-        if (!this.state || !this.isOpen) return;
+        if (!this.state || !this.panel.open) return;
         const { runId, purchases } = e.detail && pressed ? pressed : this.state.squad;
         this.send({ supply: item.id, runId, purchases });
       };
       this.rows.push({ button, rank });
     }
+    const runs = element('details', supplies);
+    this.progress = element('summary', runs);
+    element('small', runs, `Walk up to cases inside marked shops. Each gives the squad ${SUPPLY_SCRAP} scrap and up to ${SUPPLY_HEAL} HP or a spare magazine. Hold the console for ${SUPPLY_CHANNEL_SECONDS}s to add ${SUPPLY_BOOST}% squad damage against infected once per building. Moving, firing or taking damage interrupts the upgrade. Clear all ${SUPPLY_SITES.length} to restock next wave.`);
+    this.medical = element('small', runs);
+    this.delivery = element('small', runs);
+
+    const place = touch ? holdHint('use', true, 'the action button') : 'Left-' + control('fire', false);
+    element('p', structures, touch ? 'Face clear ground. Tap to place a barricade or hold to install a kit.' :
+      `Select a structure and face clear ground. ${place} to place it.`).className = 'sq-guide';
+    const walls = group(structures, 'Barricades');
+    const row = element('div', walls);
+    row.className = 'sq-row';
+    const info = element('div', row);
+    element('b', info, 'Wooden barricade');
+    element('small', info, `Build ${BARRICADE_DISTANCE} m ahead. Face it to repair for ${REPAIR_COST} scrap.`);
+    this.barricade = element('button', row, BARRICADE_COST + ' scrap');
+    this.barricade.setAttribute('aria-label', 'Wooden barricade · ' + this.barricade.textContent);
+    this.barricade.onclick = () => {
+      if (!this.panel.open || this.barricade.disabled) return;
+      this.close();
+      this.onBarricade?.();
+    };
+    const defenses = group(structures, 'Area defense');
+    const shelter = element('details', structures);
+    element('summary', shelter, 'Fortify buildings and vehicles');
+    this.shelter = element('small', shelter);
+
+    this.packed = group(equipment, 'Packed gear and live charges');
+    this.inventory = element('div', this.packed);
+    element('p', equipment, `Select a kit and face clear ground. ${place} to deploy it.`).className = 'sq-guide';
+    const utilities = group(equipment, 'Field supplies');
+    const traps = group(equipment, 'Explosives');
+    this.defenses = defenses;
+    const kits: Record<GearKind, HTMLElement> = {
+      electric: walls, turret: defenses, wire: defenses, ammoBox: utilities, proximity: traps,
+      remote: traps, speaker: utilities, spotlight: utilities,
+    };
+    for (const kind of GEAR_KINDS) {
+      const row = element('div', kits[kind]);
+      row.className = 'sq-row';
+      const info = element('div', row);
+      element('b', info, KITS[kind].name);
+      const rank = element('em', info);
+      element('small', info, KITS[kind].detail);
+      const button = element('button', row, FORT_COST[kind] + ' scrap');
+      button.setAttribute('aria-label', KITS[kind].name + ' · ' + button.textContent);
+      button.onclick = () => this.selectGear(kind, kind, 1);
+      this.kits.set(kind, { row, button, rank });
+    }
+    const notes = element('details', equipment);
+    element('summary', notes, 'Placing and packing equipment');
+    element('small', notes, `Field kits deploy ${GEAR_REACH} m ahead. Within ${CARE_REACH} m of gear, choose a nearby action${keyTag('F7', touch)} to take ammo or pack it. Deploy packed gear for free with uses left. No refunds.`);
     const footer = element('footer', this.panel);
     this.feedback = element('output', footer);
     this.feedback.setAttribute('role', 'status');
-    footer.append('Shared for this run. The game continues while you shop.');
+    this.guide = element('span', footer);
+    this.selectPage('Supplies');
     window.addEventListener('keydown', this.onKey, true);
   }
 
@@ -195,19 +243,30 @@ export class SquadUi {
     if (this.bar.contains(document.activeElement)) (document.activeElement as HTMLElement).blur();
   }
 
-  private showGear(equipment: boolean): void {
-    this.supplies.hidden = equipment;
-    this.equipment.hidden = !equipment;
-    this.suppliesTab.setAttribute('aria-pressed', String(!equipment));
-    this.equipmentTab.setAttribute('aria-pressed', String(equipment));
-    this.panel.scrollTop = 0;
-    if (this.state && equipment) this.refreshGear(this.state);
+  private page(nav: HTMLElement, name: Category): HTMLElement {
+    const button = element('button', nav, name);
+    const section = element('section', this.panel);
+    section.setAttribute('aria-label', name);
+    button.onclick = () => this.selectPage(name);
+    this.pages.set(name, { button, section });
+    return section;
   }
 
-  /** The shop only selects an action. A fresh hold out in the world confirms it. */
+  private selectPage(name: Category): void {
+    this.category = name;
+    for (const [key, { button, section }] of this.pages) {
+      section.hidden = key !== name;
+      button.setAttribute('aria-pressed', String(key === name));
+      if (!section.hidden) section.scrollTop = 0;
+    }
+    this.feedback.textContent = '';
+    if (this.state) this.refresh();
+  }
+
+  /** The shop never spends scrap on placement. Confirm separately in the world. */
   private selectGear(action: GearSelection['action'], kind: GearKind, target: number): void {
     const s = this.state;
-    if (!s || !this.isOpen || this.equipment.hidden || s.crossing) return;
+    if (!s || !this.panel.open || this.category === 'Supplies' || s.crossing) return;
     this.close();
     this.onGear?.({ action, kind, target, runId: s.squad.runId });
   }
@@ -215,9 +274,10 @@ export class SquadUi {
   private refreshGear(s: ZombieStateMessage): void {
     const available = s.phase === 'wave' || s.phase === 'breather';
     const gear = s.fort?.gear ?? [];
-    const guide = !available ? 'Equipment unlocks when the first wave starts.' :
-      `Select a kit, then stand still. ${holdHint('use', this.touch, 'the action button')} to confirm. Place on level ground ${GEAR_REACH} m ahead, clear of doors, supplies, vehicles and people.`;
-    if (this.guide.textContent !== guide) this.guide.textContent = guide;
+    this.barricade.disabled = s.scrap < BARRICADE_COST;
+    this.defenses.hidden = !!s.crossing;
+    this.kits.get('electric')!.row.hidden = !!s.crossing;
+    if (s.crossing) return;
     for (const [kind, { button, rank }] of this.kits) {
       const { count, disabled } = kitOffer(s, kind);
       const limit = `${count}/${GEAR_CAP[kind]}`;
@@ -248,6 +308,7 @@ export class SquadUi {
       }
       entry.button.disabled = packed ? !available : s.phase !== 'wave';
     }
+    this.packed.hidden = !this.ready.size;
   }
 
   /** A stale repair never turns into a more expensive new panel. */
@@ -262,27 +323,40 @@ export class SquadUi {
 
   private build(): void {
     if (this.buildButton.disabled || this.bar.hidden || this.busy() || this.isOpen || !this.state) return;
+    if (!this.panelId) return this.onBarricade?.();
     const { runId, purchases } = this.state.squad;
     this.send({ runId, purchases, supply: 'build', repairId: this.panelId });
   }
 
   private onKey = (e: KeyboardEvent): void => {
-    if (e.ctrlKey || e.metaKey || e.altKey || this.bar.hidden) return;
-    if (e.code === 'F4' && !this.busy()) {
+    if (e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented || e.isComposing || this.bar.hidden) return;
+    const shortcut = e.code === 'KeyB' || e.code === 'F3';
+    if (!this.isOpen && !shortcut && e.code !== 'F4') return;
+    if (e.target instanceof HTMLElement && (e.target.isContentEditable || e.target.matches('input,select,textarea'))) return;
+    if (!this.isOpen && (this.busy() || document.querySelector('dialog[open]'))) return;
+    if (e.code === 'F4') {
       e.stopImmediatePropagation();
       e.preventDefault();
       if (!e.repeat) this.build();
       return;
     }
-    if (!this.isOpen && (e.code !== 'F3' || this.busy())) return;
     // Leave native dialog tab order and button activation intact. Don't pass the same key to game controls.
     e.stopImmediatePropagation();
     if (e.repeat && (e.code === 'Enter' || e.code === 'Space')) e.preventDefault();
-    if (e.code === 'F3' || e.code === 'Escape') {
+    if (shortcut || e.code === 'Escape') {
       e.preventDefault();
       if (e.repeat) return;
       if (this.isOpen) this.close();
-      else this.show();
+      else this.show(e.code === 'KeyB');
+      return;
+    }
+    if (this.panel.open && (e.code === 'ArrowLeft' || e.code === 'ArrowRight')) {
+      e.preventDefault();
+      const names = [...this.pages.keys()].filter(name => !this.pages.get(name)!.button.hidden);
+      const offset = e.code === 'ArrowRight' ? 1 : -1;
+      const next = names[(names.indexOf(this.category) + offset + names.length) % names.length]!;
+      this.selectPage(next);
+      this.pages.get(next)!.button.focus();
     }
   };
 
@@ -294,7 +368,7 @@ export class SquadUi {
     if (prev && (!state || prev.squad.runId !== state.squad.runId)) {
       this.ready.clear();
       this.inventory.replaceChildren();
-      this.showGear(false);
+      this.selectPage('Supplies');
     }
     if (state?.merchant && !this.merchant) {
       this.merchant = new ZombieMerchantUi(this.bar, this.touch, this.sendMerchant, () => this.show(), () => this.show(true));
@@ -313,12 +387,13 @@ export class SquadUi {
   private refresh(): void {
     const s = this.state;
     if (!s) return;
-    this.tabs.hidden = !!s.crossing;
-    this.equipmentTab.textContent = `Equipment · ${s.fort?.gear?.length ?? 0}/${GEAR_LIMIT}`;
-    if (!this.equipment.hidden) {
-      if (s.crossing) this.showGear(false);
-      else this.refreshGear(s);
-    }
+    this.pages.get('Equipment')!.button.hidden = !!s.crossing;
+    if (this.category === 'Equipment' && s.crossing) return this.selectPage('Supplies');
+    if (this.category !== 'Supplies') this.refreshGear(s);
+    this.guide.textContent = this.category === 'Supplies' ? 'Shared for this run. The game continues while you shop.' :
+      s.crossing ? 'The game continues while you shop.' :
+      s.phase === 'countdown' ? 'Field kits unlock on wave 1.' :
+      `${s.fort?.gear?.length ?? 0}/${GEAR_LIMIT} gear slots used · Packed gear counts toward the limit.`;
     const c = s.care;
     this.medical.textContent = 'Rescue within 30s · ' + (c?.patients.length ?? 0) + ' down. Revive for 4s or drag to cover.';
     this.delivery.hidden = !s.drop;
@@ -330,7 +405,8 @@ export class SquadUi {
           'Beacon attracts infected within 80 m for 15s. Expires 45s after landing.');
     }
     const power = s.fort?.power.map((n, i) => n ? SHOPS[i]!.name + (powered(n, s.wave, s.phase) ? ' through wave ' + n : ' needs fuel') : '').filter(Boolean) ?? [];
-    this.shelter.textContent = 'Fortify an empty car · Guards 60 / refit 30 · Plating 100. Deli, pharmacy & surf shop · Door 50 · Boards 30 · Repair 15 · Generator 120 / refuel 40. Power draws infected within 25 m. ' + power.join(' · ');
+    this.shelter.textContent = `Stand nearby and choose an action${keyTag('F7', this.touch)}. Empty car · Guards ${FORT_COST.guards} / refit ${FORT_COST.refit} · Plating ${FORT_COST.plate}. ` +
+      `Deli, pharmacy & surf shop · Door ${FORT_COST.door} · Boards ${FORT_COST.board} · Repair ${FORT_COST.repair} · Generator ${FORT_COST.generator} / refuel ${FORT_COST.refuel}. Power draws infected within 25 m. ` + power.join(' · ');
     const count = SUPPLY_SITES.filter((_, i) => s.squad.searched & (1 << i)).length;
     this.progress.textContent = `Supply run · ${count}/${SUPPLY_SITES.length} · +${supplyBonus(s.squad)}% shot damage`;
     this.amount.textContent = `${s.scrap.toLocaleString('en-US')} shared scrap · Wave ${s.wave}`;
