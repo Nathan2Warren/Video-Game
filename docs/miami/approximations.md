@@ -83,7 +83,7 @@ Appearance is a game choice and never the 2026 status; both are in `assets/miami
 | Mac's Club Deuce | pending (MI13) | open | existing | Overture place 'club deuce' at no. 222, inside the footprint |
 | The Abbey Brewing Company | pending (MI13) | open | existing | **unresolved** |
 | Bodega Taqueria y Tequila South Beach | pending (MI13) | open | existing | **unresolved** |
-| Miami Tower (former Bank of America Tower) | pending (MI8) | completed | existing | cvu-point point, inside the footprint |
+| Miami Tower (former Bank of America Tower) | Prism Tower (#1280, owner review pending) | completed | existing | cvu-point point, inside the footprint |
 | Southeast Financial Center | Southeast Fiscal Center (#1281, owner review pending) | completed | existing | cvu-point point, inside the footprint |
 | Wells Fargo Center (Met 2) | pending (MI10) | completed | existing | cvu-point point, inside the footprint |
 | Four Seasons Hotel Miami | Five Seasons Hotel & Tower (#1282 proposal) | completed | existing | cvu-point point, inside the footprint |
@@ -2569,7 +2569,7 @@ Above its podium every kit tower is now drawn by the tower kit: 248 shafts on 24
 - On the walkable network nearby: a `streets.json` footway, pedestrian street, path or cycleway, or a road's verge (half its width plus 2.5 m from the centre line, chosen only when no footway is within about 6 m of as good). Bridges and ways with level rules are skipped.
 - Clear: on the game's Miami land with 1.5 m to spare, at least 1.6 m from every footprint, 1.4 m from a street tree, 0.9 m from a lamp and 1.3 m from street furniture.
 - A building's spot is the one whose distance from its walls is nearest 14 m, at most 30 m, so the camera sees the facade across the sidewalk. A marina's is about 30 m from the basin point on the quay. A park's is on its own paths nearest its middle. An island's is on its land nearest its middle. Each faces the footprint's centre or the source point.
-- The four towers whose names are pending (`miami-tower`, `panorama`, `brickell-city-centre`, `icon-brickell`) have links and no pin. The link list names them by street until their ticket names them. The `southeast-financial` and `four-seasons` links and pins use the #1281 and #1282 proposals respectively.
+- The three towers whose names are pending (`panorama`, `brickell-city-centre`, `icon-brickell`) have links and no pin. The link list names them by street until their ticket names them. The `miami-tower`, `southeast-financial` and `four-seasons` links and pins use the #1280, #1281 and #1282 proposals respectively.
 - Parks under 4,000 m² are left out, and so are the island sights that duplicate a marina or island row and the basins and breakwater arms. No spot is found on the game's land for Yacht Haven Grande at Island Gardens, Rickenbacker Marina, Hobie Island Beach Park, Virginia Key Beach North Point Park, Monument Island and the Flagler Memorial, so they have no link or pin yet: `NO_LAND_YET` in the generator lists them with the ticket that builds their land, and the generator fails on any other miss.
 - Rows whose pins share one point (a hotel and its pool club, clubs in one building) get one pin carrying every name ("Club Void · Lloyd · The Bedrock"); each keeps its own link.
 
@@ -3812,6 +3812,15 @@ The two corrugated lockers, painted signs and pull-up rigs are original interpre
 
 Twelve CC0 meshes from [Gym and Fitness Studio](https://3dassets.dev/packs/gym-and-fitness-studio) supply the strength equipment. See [credits](../../CREDITS.md) for source IDs and edits. The `muscle-beach` arrival now faces the racks. The `weights` and `freeWeights` cameras wait for the assembled kit before capture. Cloud day and night review remains open.
 
+## Prism Tower, 100 SE 2nd Street · #1280
+
+The proposed name awaits #1286. The link `?at=miami-tower` starts on the mapped walk at packet (−5997.2, 263.1), looking up towards the tower. The pin stays on the tower footprint. The three-footprint position discrepancy remains in the spot checks above.
+
+- **Setbacks.** The five surveyed parts of `dt-w300232867` determine the shape. The lowest crescent shares the 72.2 m base plate. The next two top out at 114.0 and 171.1 m, and the central plate at 183.8 m. The game rounds to decimetres. The [2010 corner view](https://commons.wikimedia.org/wiki/File:Bank_of_America_Miami_20100206.jpg) guides the arc reflections, pale courses and stripe ratio. The glass follows the surveyed chords with interpolated normals on turns under about 24°. The 34 cm rolled coping fits inside the roof edge. The kit retains #1423’s single painted pad.
+- **Facade.** The published 47 floors give an estimated 40 curtain-wall rows above the 28 m podium, at 3.895 m spacing. The 1.35 m band, 1.55 m nominal mullion pitch, 6.8 m lobby, entrance glazing and canopy are estimates. The packet supplies illustrative #416280 glass and #C4CCD6 concrete. The [red night view](https://commons.wikimedia.org/wiki/File:Bank_of_America_Tower_Miami_red.jpg) shows the row pattern. The game keeps #1423’s four-colour loop. A current normal-evening schedule remains unresolved.
+- **Garage.** The broad striped block visible in the corner photograph and the adjoining OSM outlines support treating `dt-w300232868` and `dt-w300232869` as one garage. The internal division is inferred. Their LiDAR roofs are 42.19 and 37.59 m. The 3.4 m courses, 2.26 m pale panels, 24 cm recessed slots, pier spacing and dark finishes are estimates. All three IDs belong to the tower kit, share its material batches and are permanent in the polygon damage source. The kit takes the visible prisms from the blockout, which retains their collision. The separate Deco hero registry would remove the tower kit’s crown and colour programme.
+- **Knight Center.** Both garage wings use the same opening for graphics and collision. The provisional open bay runs from grade to a 20.4 m soffit. The cut extends 7.5 m north, 14 m south and 4 m beyond each end of the bounds of way `w38962072`. It includes the west corner of the triangular garage and remains open to the south for station access. This is a clearance allowance. The rail profile, platform, guideway, supports and final fit check belong to #1470 and #1473.
+
 ## Southeast Fiscal Center, 200 S Biscayne Boulevard · #1281 · 2026-12-16
 
 The proposed name awaits owner review under #1286. The placement and pin use `?at=southeast-financial` on the sidewalk facing the entrance. The former packet link used the pre-move world frame.
@@ -3906,3 +3915,17 @@ Five Seasons Hotel & Tower is a proposal for #1286. The existing 2003 building a
 | Pool | The measured podium at 27.63 m supersedes the 24.5 m estimate. East poolside photos guide the circular planters. Five staggered palm islands, their heights, planting and pale rims are guesses. The kit places the water, timber platforms, umbrellas and loungers on the available roof. The deck is solid. Water and furniture are surface detail. |
 | Arrival | The Brickell approach looks toward the existing 19 × 9.5 m curved canopy at 5.4 m, with four supports and a 1435 sign. The entrance photo looks inside. Glazing, limestone, two pots and canopy proportions are interpretations. Six horizontal collision strips approximate the sweep. |
 | Night | The 5b Key Biscayne observation guides a single static pale #F1EFE3 outward bar. Its extent and brightness are estimates. The existing window seed drives separate hotel and residential activity. There is no scheduled display. |
+### Junction controls (#1500)
+
+The [default register](junction-defaults.csv) lists every untagged group by stable connector id, view district, assigned kind and offset in 30 Hz ticks. The [junction contract](junctions.md) explains how to reproduce the counts. An OSM signal, all-way stop, stop or give-way takes precedence in that order. For a stop or yield we use the signed ways meeting the group. Where the tag falls beyond a split on the approach, we use the lowest-priority incoming class. A node shared by several incoming ways can control all of them. Direction-only distinctions on the same way are unresolved.
+
+| District | Signal | Stop | All-way stop | Yield | None |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Brickell and Downtown | 22 | 80 | 63 | 1710 | 304 |
+| Islands | 15 | 6 | 38 | 472 | 132 |
+| Crossings | 5 | 9 | 2 | 215 | 68 |
+| South Beach | 2 | 15 | 34 | 630 | 91 |
+
+These counts are defaults only. Two crossing roads of tertiary rank or higher signal. A minor road stops for a major road, two residential roads stop all ways and service exits yield, including parking aisles represented as service roads. Other joins have no inferred control. The highest-class, widest road sets the reference direction. The same road name and headings within 45 degrees of that axis share group zero. The other approaches use group one. Named divided-road signals at the same named cross street within 64 m share the first stable group's offset. Offsets hash the stable id into one 30-second cycle. These phases, the 1 s stop, 1.5 m queue clearance and graph endpoint trims are gameplay estimates.
+
+Brickell stops use the physical gate planes from #1229. Venetian 1 and 10 use the highest re-stationed NOAA sample in each OSM bridge range from #1339. Until #1485 provides hinges, assume half-lengths of 16 m and 14 m from the split ways and add the common 7 m gate setback. No county axis enters the bake. Spans 2–9 and 11–12 have no gates.

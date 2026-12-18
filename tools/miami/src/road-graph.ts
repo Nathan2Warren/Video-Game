@@ -1,5 +1,6 @@
 /** MI12. Offline only. Bake the spatial and routing indexes into the same immutable
  * slab as the lanes, so waking a second room only creates its curve cache. */
+import { bakeControls, bakeGates } from './junctions';
 import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -25,12 +26,13 @@ export function bakeRoads() {
     inputs[name] = hash(buf);
     return JSON.parse(buf.toString()) as T;
   }
+  const crossings = read<RoadInputs['crossings']>('crossings');
   const graph = buildMiamiRoadGraph(read<Streets>('streets'), read<StreetTags>('street-tags'), {
-    crossings: read<RoadInputs['crossings']>('crossings'),
+    crossings,
     links: read<RoadInputs['links']>('deck-links'),
     islands: read<RoadInputs['islands']>('island-streets'),
   });
-  const { bytes, lengths } = pack(graph);
+  const { bytes, lengths } = pack(graph, crossings);
   const widths: Record<string, number[][]> = {};
   for (const e of graph.edges) {
     if (e.kind === 10) continue;
@@ -39,12 +41,14 @@ export function bakeRoads() {
     if (last && last[1] === e.part[0] && last[2] === e.widthM) last[1] = e.part[1];
     else runs.push([...e.part, e.widthM]);
   }
-  const index = { meta: { version: 1, frame: 'packet-local', inputs, sha256: hash(bytes), lengths, records: graph.lanes.length }, widths };
+  const index = { meta: { version: 2, frame: 'packet-local', inputs, sha256: hash(bytes), lengths, records: graph.lanes.length }, widths };
   return { graph, index, bytes };
 }
 
-export function pack(g: RoadBake) {
+export function pack(g: RoadBake, crossings: RoadInputs['crossings']) {
   const data: Record<RoadColumn, number[]> = {
+    ...bakeControls(g),
+    gates: bakeGates(g, crossings),
     nodes: [],
     edges: [],
     lanes: [],

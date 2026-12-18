@@ -197,6 +197,7 @@ Mean vertex and area centroid put 330 buildings in different 64 m cells and 71 i
                "deck": { "cw": "macarthur-eb", "s": [684.2, 1428.7] }, "flags": ["noCars", "private", "gated"] } ],
   "turns": [ ["j:..", "e:..", 1, 0, "e:..", 1, 0, "right"] ] }
 ```
+- The v2 road table (#1500) also carries shared junction controls, inbound lane groups, lane priority and nine gate stations. Read them through `RoadNetwork.junctionControl` on each wake. [Junction contract](junctions.md) covers tick timing, signed stations and disposal.
 - The graph's `widthM` is the single source of width. MI3's street strips draw it, and MI4's decks override it on bridges.
 - The walk graph (#1503) follows the same id rules. The source has 2,423 mapped sidewalks and 612 crosswalks; footways plus non-motorway roads form 33 components, the largest holding 95.2% of nodes.
 

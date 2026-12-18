@@ -38,12 +38,14 @@ describe('the Miami zone (docs/MIAMI-ISLAND.md, MI1)', () => {
       await Promise.resolve();
       const first = zone.roads;
       expect(first?.graph).toBe(graph);
+      expect(first?.junctionControl.gates.size).toBeGreaterThan(4);
       zone.update([origin]);
       expect(zone.roads).toBe(first);
       expect(acquire).toHaveBeenCalledTimes(2);
       zone.update([]);
       expect(zone.roads).toBeNull();
       expect(first?.turnTiles).toBe(0);
+      expect(first?.junctionControl.gates.size).toBe(0);
     } finally {
       zone.dispose();
       room.dispose();
