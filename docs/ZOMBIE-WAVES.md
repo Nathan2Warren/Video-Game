@@ -6,17 +6,17 @@ The server counts standing survivors when the countdown or breather ends. Each a
 
 | Wave | Solo | Two players | Four players | Regular spawn limit on the street | Specialist share |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| 1 | 24 | 30 | 42 | 18 | 0% |
-| 2 | 36 | 45 | 63 | 22 | 20% |
-| 3 | 48 | 60 | 84 | 25 | 20% |
-| 5 | 72 | 90 | 126 | 27 | 20% |
-| 8 | 108 | 135 | 189 | 30 | 20% |
-| 9 | 112 | 140 | 196 | 31 | 21% |
-| 12 | 124 | 155 | 217 | 32 | 22% |
-| 17 | 144 | 180 | 252 | 32 | 25% |
-| 20 | 156 | 195 | 273 | 32 | 25% |
+| 1 | 72 | 90 | 126 | 18 | 0% |
+| 2 | 108 | 135 | 189 | 22 | 20% |
+| 3 | 144 | 180 | 252 | 25 | 20% |
+| 5 | 216 | 270 | 378 | 27 | 20% |
+| 8 | 324 | 405 | 567 | 30 | 20% |
+| 9 | 336 | 420 | 588 | 31 | 21% |
+| 12 | 372 | 465 | 651 | 32 | 22% |
+| 17 | 432 | 540 | 756 | 32 | 25% |
+| 20 | 468 | 585 | 819 | 32 | 25% |
 
-Wave 1 sends two enemies at a time solo and four at a time for four survivors, every 0.7 seconds when there is room. The server holds the rest in a queue. After wave 3 the street gains one slot each wave until wave 10. All sources share the limit of 32, including converted bystanders. Later waves keep adding arrivals to the queue. The HUD shows 255+ when the remaining count reaches the one-byte limit, then counts down exactly below that.
+Wave 1 sends two enemies at a time solo and four at a time for four survivors, every 0.7 seconds when there is room. The server holds the rest in a queue. After wave 3 the street gains one slot each wave until wave 10. All sources share the limit of 32, including converted bystanders. Later waves keep adding arrivals to the queue. The HUD counts down even when more than 255 infected remain.
 
 Driving away never clears a wave. Beyond 150 metres from everyone, an unseen infected can leave the street and return from a hidden approach 28–70 metres from a survivor. It keeps its health, injuries, type and place in the crowd. Watch for the direction of **Infected returning**. You have two seconds before it can attack. If the squad goes offshore, follow **Return to street** to resume the fight. The last four focus on survivors and ignore optional distractions.
 
@@ -24,7 +24,7 @@ Sidewalk corners are spawn points. Once spawned, infected run straight across op
 
 When ordinary infected spend two seconds making no progress toward a survivor above them, they look for an exposed edge. Two can brace for a third to climb onto a three-metre floor. More can follow while the pile holds. A larger group can reach up to seven metres. Knock down a supporting infected to bring the pile down. Crawlers and specialists stay out of the pile.
 
-Solo waves add 12 arrivals each round through wave 8. After that they add four per wave before squad scaling. Health levels off at 2.75 times base health on wave 8. Normal bite damage tops out at 30 on wave 7.
+Solo waves add 36 arrivals each round through wave 8. After that they add twelve per wave before squad scaling. Health levels off at 2.75 times base health on wave 8. Normal bite damage tops out at 30 on wave 7.
 
 With three infected left, listen for a single directional rattle. The caption, bearing, distance, nearest approach and relative floor also work with sound off. A pending rise or hidden return takes priority over a distance.
 

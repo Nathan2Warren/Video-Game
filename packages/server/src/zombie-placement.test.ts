@@ -66,17 +66,17 @@ describe('Survival wave placement', () => {
     }
   });
 
-  it('places all 24 in pairs even when every random attempt misses, pausing at 18 alive', () => {
+  it('places all 72 in pairs even when every random attempt misses, pausing at 18 alive', () => {
     const { game } = firstWave(false);
     const { waves, zombies } = game;
     const previous = new Map<number, { x: number; z: number }>();
     expect(zombieTurnBudget(1)).toBe(2);
     let tick = waves.nextAt;
-    for (let placed = 2; placed <= 24; placed += 2) {
+    for (let placed = 2; placed <= 72; placed += 2) {
       game.step(tick);
       expect(waves.nextAt - tick).toBe(0.7 * TICK_HZ);
       tick = waves.nextAt;
-      expect(waves.toSpawn).toBe(24 - placed);
+      expect(waves.toSpawn).toBe(72 - placed);
       const alive = [...zombies.values()].filter((z) => z.health > 0);
       expect(alive.length + waves.kills).toBe(placed);
       // Every arrival must start at the only safe corner. Once spawned, the pair should
@@ -87,15 +87,15 @@ describe('Survival wave placement', () => {
         previous.set(enemy.id, { x: enemy.x, z: enemy.z });
       }
       if (placed === 2) expect(Math.hypot(alive[0]!.x - alive[1]!.x, alive[0]!.z - alive[1]!.z)).toBeGreaterThan(0.5);
-      if (placed === 18) {
-        // The next pair waits for room, without spending any of the remaining six.
+      if (placed % 18 === 0 && placed < 72) {
+        // The next pair waits for room, without spending any of the remaining quota.
         game.step(tick);
-        expect(waves.toSpawn).toBe(6);
+        expect(waves.toSpawn).toBe(72 - placed);
         for (const enemy of alive) game.damage(enemy.id, enemy.health, tick);
         tick++;
       }
     }
-    expect(waves.kills).toBe(18);
+    expect(waves.kills).toBe(54);
   });
 
   it('fans out a queue of fast runners and keeps the front row in reach of the survivor', () => {
@@ -154,14 +154,14 @@ describe('Survival wave placement', () => {
   it('holds the whole quota without rewards until a corner is safe, then resumes at the normal cadence and cap', () => {
     const { game, sim } = firstWave(true);
     const { waves } = game;
-    // More than enough time for all ten batches of the two-player opener.
+    // More than enough time for all thirty batches of the two-player opener.
     const start = waves.nextAt;
     const gap = 0.7 * TICK_HZ;
-    for (let tick = start; tick <= start + 12 * gap; tick++) game.step(tick);
+    for (let tick = start; tick <= start + 32 * gap; tick++) game.step(tick);
     expect(game.zombies.size).toBe(0);
-    expect(game.stateFor(1)).toMatchObject({ phase: 'wave', wave: 1, left: 30, points: 0, scrap: 120, kills: 0 });
-    expect(waves).toMatchObject({ quota: 30, resolved: 0, city: { stage: 'outbreak', stageTick: start } });
-    expect(waves.nextAt).toBe(start + 13 * gap);
+    expect(game.stateFor(1)).toMatchObject({ phase: 'wave', wave: 1, left: 90, points: 0, scrap: 120, kills: 0 });
+    expect(waves).toMatchObject({ quota: 90, resolved: 0, city: { stage: 'outbreak', stageTick: start } });
+    expect(waves.nextAt).toBe(start + 33 * gap);
 
     // The teammate returns from the only usable corner. No catch-up burst.
     sim.setPlayer(2, { ...sim.players.get(2)!, x: ZOMBIE_ZONE.x + 1 });
@@ -170,17 +170,17 @@ describe('Survival wave placement', () => {
     expect(game.zombies.size).toBe(0);
     game.step(resume);
     expect(game.zombies.size).toBe(3);
-    expect(waves.toSpawn).toBe(27);
+    expect(waves.toSpawn).toBe(87);
     for (let i = 1; i <= 5; i++) game.step(resume + i * gap);
     expect(game.zombies.size).toBe(18);
-    expect(waves.toSpawn).toBe(12);
-    for (let i = 0; i < 5; i++) {
+    expect(waves.toSpawn).toBe(72);
+    for (let i = 0; i < 25; i++) {
       const tick = waves.nextAt;
       for (const enemy of game.zombies.values()) if (enemy.health > 0) game.damage(enemy.id, enemy.health, tick);
       game.step(tick);
     }
-    expect(game.stateFor(1)).toMatchObject({ phase: 'breather', left: 0, kills: 30, points: 25 });
-    expect(waves.resolved).toBe(30);
+    expect(game.stateFor(1)).toMatchObject({ phase: 'breather', left: 0, kills: 90, points: 25 });
+    expect(waves.resolved).toBe(90);
   });
 
   it.each([1, 4])('emits six transitions through nine real waves for %i survivors', (players) => {
@@ -237,12 +237,12 @@ describe('Survival wave placement', () => {
     expect(game.stateFor(1).squad.runId).toBe(changes[6]!.runId);
   });
 
-  it('waits at 17 defeats for the returning scheduled enemy and never replays the midpoint to joiners', () => {
+  it('waits at 53 defeats for the returning scheduled enemy and never replays the midpoint to joiners', () => {
     const { game, sim, changes, nodes } = firstWave(false);
     const { waves } = game;
     waves.wave = 2;
     game.step(waves.nextAt);
-    for (let batch = 0; batch < 8; batch++) {
+    for (let batch = 0; batch < 26; batch++) {
       for (const z of game.zombies.values()) if (z.health > 0) game.damage(z.id, z.health, waves.nextAt);
       game.step(waves.nextAt);
     }
@@ -251,7 +251,7 @@ describe('Survival wave placement', () => {
     expect(game.damage(first!.id, 999, tick)).toBe(true);
     expect(game.damage(first!.id, 999, tick)).toBe(false);
     game.step(tick);
-    expect(waves).toMatchObject({ resolved: 17, kills: 17, city: { stage: 'outbreak' } });
+    expect(waves).toMatchObject({ resolved: 53, kills: 53, city: { stage: 'outbreak' } });
     second!.z += 500;
     // Open a real, dry return lane down the avenue behind both observers.
     nodes[0]!.x = ZOMBIE_ZONE.x;
@@ -259,29 +259,29 @@ describe('Survival wave placement', () => {
     const scrap = game.squad.scrap;
     game.step(tick + 1);
     expect(game.zombies.has(second!.id)).toBe(false);
-    expect(waves).toMatchObject({ resolved: 17, kills: 17, city: { stage: 'outbreak' } });
-    expect(game.stateFor(1).left).toBe(19);
+    expect(waves).toMatchObject({ resolved: 53, kills: 53, city: { stage: 'outbreak' } });
+    expect(game.stateFor(1).left).toBe(55);
     expect(game.squad.scrap).toBe(scrap);
     sim.setPlayer(2, { ...sim.players.get(1)! });
     game.join(2);
     game.join(1);
     game.step(tick + 2);
     expect(game.isPlaying(2)).toBe(true);
-    expect(game.stateFor(2).left).toBe(19);
+    expect(game.stateFor(2).left).toBe(55);
     expect(changes.map(c => c.stage)).toEqual(['outbreak']);
     expect(game.zombies.get(second!.id)).toBe(second);
     expect(second!.z).toBe(nodes[0]!.z);
     expect(game.damage(second!.id, 999, tick + 3)).toBe(true);
     expect(game.damage(second!.id, 999, tick + 3)).toBe(false);
     game.step(tick + 3);
-    expect(waves).toMatchObject({ resolved: 18, kills: 18, city: { stage: 'evacuation', stageTick: tick + 3 } });
+    expect(waves).toMatchObject({ resolved: 54, kills: 54, city: { stage: 'evacuation', stageTick: tick + 3 } });
     const current = waves.city;
     sim.setPlayer(3, { ...sim.players.get(1)! });
     game.join(3);
     game.join(1);
     game.step(tick + 4);
     expect(waves.city).toBe(current);
-    expect(waves.quota).toBe(36);
+    expect(waves.quota).toBe(108);
     expect(changes.map((c) => c.stage)).toEqual(['outbreak', 'evacuation']);
   });
 
@@ -290,10 +290,10 @@ describe('Survival wave placement', () => {
     const w = game.waves;
     const p = sim.players.get(1)!;
     const living = () => [...game.zombies.values()].filter(z => z.health > 0);
-    for (let i = 0; i < 12; i++) {
+    for (let i = 0; i < 36; i++) {
       game.step(w.nextAt);
       game.allies.clear();
-      if (i < 10) for (const z of living()) game.damage(z.id, z.health, w.nextAt);
+      if (i < 34) for (const z of living()) game.damage(z.id, z.health, w.nextAt);
     }
     const four = living();
     const tick = w.nextAt;
@@ -304,13 +304,13 @@ describe('Survival wave placement', () => {
     p.z += 600;
     game.step(tick);
     game.step(tick + 1);
-    expect(game.stateFor(1)).toMatchObject({ phase: 'wave', left: 4, kills: 20, points: 0, scrap: 320, trail: { kind: 'street' } });
+    expect(game.stateFor(1)).toMatchObject({ phase: 'wave', left: 4, kills: 68, points: 0, scrap: 800, trail: { kind: 'street' } });
     expect(living()).toHaveLength(0);
     p.z = ZOMBIE_ZONE.z;
     // The only approach faces the camera. Keep the bodies pending.
     game.step(tick + 16);
     expect(living()).toHaveLength(0);
-    expect(w.resolved).toBe(20);
+    expect(w.resolved).toBe(68);
     nodes[1]!.z = p.z + 32;
     for (let i = 0; i < 4; i++) {
       const now = tick + 31 + i * 6;
@@ -322,7 +322,7 @@ describe('Survival wave placement', () => {
     }
     game.step(tick + 50);
     game.step(tick + 51);
-    expect(game.stateFor(1)).toMatchObject({ phase: 'breather', left: 0, kills: 24, points: 25, scrap: 420 });
+    expect(game.stateFor(1)).toMatchObject({ phase: 'breather', left: 0, kills: 72, points: 25, scrap: 900 });
   });
 
   it('does not record a run when the whole squad leaves without any arrivals', () => {

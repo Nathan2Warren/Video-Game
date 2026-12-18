@@ -526,13 +526,13 @@ describe('rooms', () => {
     expect(room.snapshotPlayers().map(p => p.id)).toEqual([leader.playerId]);
     w.nextAt = room.tick;
     await waitFor(() => w.phase === 'wave');
-    expect(w.quota).toBe(24);
+    expect(w.quota).toBe(72);
     const ready = encode({ type: MessageType.ZombieAction, ready: true });
     waiting.ws.send(ready);
     await waitFor(() => game.isPlaying(first.playerId));
     const id = first.playerId;
     expect(game.care.protected(id, room.tick)).toBe(true);
-    expect(w.quota).toBe(24);
+    expect(w.quota).toBe(72);
     waiting.ws.send(encode({ type: MessageType.ZombieAction, spot: 0 }));
     await waitFor(() => !game.care.protected(id, room.tick));
     room.state(id)!.health = 43;
@@ -546,7 +546,7 @@ describe('rooms', () => {
     expect(game.care.protected(id, room.tick)).toBe(false);
     expect(room.state(id)!.health).toBe(43);
     expect(game.stateFor(id).care?.infection).toBeGreaterThanOrEqual(15);
-    expect(w.quota).toBe(24);
+    expect(w.quota).toBe(72);
     active.ws.close();
     back.ws.close();
   });

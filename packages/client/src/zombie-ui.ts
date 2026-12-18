@@ -73,8 +73,7 @@ export function zombieHud(state: ZombieStateMessage | null, tick: number, compac
     if (state.phase === 'idle') return { title: 'Zombie Survival', lines: ['The next game is starting', ...best] };
     return { title: `Game over: wave ${state.wave}`, lines: [`Room: ${state.kills} kills · you: ${state.myKills}`, ...best] };
   }
-  // The remaining count is a saturated byte. Large co-op waves count down exactly once below 255.
-  const left = state.left >= 255 ? '255+' : state.left;
+  const left = state.left >= 65535 ? '65535+' : state.left;
   const title = `${bruteWave(state.wave) ? 'Brute wave' : 'Wave'} ${state.wave}: ${left} left`;
   const patient = state.care?.patients.find(p => p.id === id);
   if (!state.joined && patient) {

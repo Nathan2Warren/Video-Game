@@ -656,12 +656,12 @@ describe('Zombie Survival in a Room', () => {
     put2(room, survivor.id, mine().x + 10, mine().z);
     mine().health = 1;
     run(1);
-    expect(game.stateFor(survivor.id).left).toBe(30);
+    expect(game.stateFor(survivor.id).left).toBe(90);
     room.tick += BLEED_TICKS - 1;
     game.waves.nextAt += BLEED_TICKS;
     run(1);
     expect(game.awaitingNextRun(player.id)).toBe(true);
-    expect(game.stateFor(survivor.id).left).toBe(31);
+    expect(game.stateFor(survivor.id).left).toBe(91);
     // The final group falls before the four-second delay expires.
     game.waves.toSpawn = 0;
     for (const z of game.zombies.values()) game.damage(z.id, z.health, room.tick);
@@ -758,7 +758,7 @@ describe('Zombie Survival in a Room', () => {
     expect(room.zombies.snapshot().filter(p => p.id === z.id)).toHaveLength(1);
     flush();
     flush();
-    expect(counts).toEqual([24, 24, 24]);
+    expect(counts).toEqual([72, 72, 72]);
     room.dispose();
   });
 
@@ -963,7 +963,7 @@ describe('Zombie Survival difficulty', () => {
       Object.assign(waves, { wave: wave - 1, phase: 'breather', nextAt: room.tick });
       const leaders: number[] = [];
       let count = 0;
-      for (let guard = 0; guard < 100 && (waves.toSpawn || !count); guard++) {
+      for (let guard = 0; guard < zombiesInWave(wave) && (waves.toSpawn || !count); guard++) {
         waves.nextAt = room.tick;
         room.step();
         for (const z of zombies.values()) {

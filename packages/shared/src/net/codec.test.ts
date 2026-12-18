@@ -746,7 +746,7 @@ describe('codec', () => {
       type: MessageType.ZombieState, revision: 123456,
       phase: 'wave' as const,
       wave: 4,
-      left: 17,
+      left: 1053,
       nextAt: 400_000,
       kills: 63,
       joined: true,
@@ -841,7 +841,7 @@ describe('codec', () => {
     }
     expect(() => decode(bytes.slice(0, bytes.length - 2))).toThrow(ProtocolError);
     // Header, room state and squad ranks/timer precede the masks and optional hold.
-    const sites = 2 + 14 + 13;
+    const sites = 2 + 15 + 13;
     for (const baseline of [false, true]) {
       const city = { runId: state.squad.runId, stage: 'grid-failure' as const, stageTick: 401000, rainStart: 51, baseline };
       const transition = { ...state, wave: 5, city, blackoutWarningTick: 400800 };
@@ -860,7 +860,7 @@ describe('codec', () => {
       expect(() => decode(invalid)).toThrow(ProtocolError);
     }
     const orphan = bytes.slice();
-    orphan[11] = 4; // Baseline without a city.
+    orphan[12] = 4; // Baseline without a city.
     expect(() => decode(orphan)).toThrow(ProtocolError);
     expect([...bytes.slice(sites, sites + 3)]).toEqual([37, 128 | 10, 5]);
     expect(() => decode(bytes.slice(0, sites + 10))).toThrow(ProtocolError);

@@ -144,11 +144,11 @@ function squadScale(survivors: number): number {
   return 1 + 0.25 * Math.max(0, survivors - 1);
 }
 
-/** Start with 24. Add 12 per round through wave eight, then four per round indefinitely. */
+/** Start with 72. Add 36 per round through wave eight, then twelve per round indefinitely. */
 export function zombiesInWave(wave: number, survivors = 1): number {
   const early = Math.min(wave, LAST_HEALTH_WAVE) - 1;
   const late = Math.max(0, wave - LAST_HEALTH_WAVE);
-  return Math.round((24 + 12 * early + 4 * late) * squadScale(survivors));
+  return Math.round((72 + 36 * early + 12 * late) * squadScale(survivors));
 }
 
 /** The share of a wave that sprints instead of shambling: one in ten in wave 1, one in five by wave 3, up to two in five. */
