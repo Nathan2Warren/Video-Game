@@ -1,5 +1,5 @@
 import { SupplyUpgradeUi } from './supply-upgrade';
-import { canAddWeapon, PRIMARY_LIMIT, primaryCount, ALL_SUPPLIES, SUPPLY_BOOST, SUPPLY_HEAL, SUPPLY_SCRAP, SUPPLY_SITES, supplyBonus, bruteWave, shopAt, shopOffer, TICK_HZ, WEAPONS, ZOMBIE_NOTICES, ZOMBIE_SHOP, ZombieNotice, type ZombieStateMessage } from '@game/shared';
+import { canAddWeapon, PRIMARY_LIMIT, primaryCount, ALL_SUPPLIES, SUPPLY_BOOST, SUPPLY_HEAL, SUPPLY_SCRAP, SUPPLY_SITES, supplyBonus, bruteWave, hordeWave, shopAt, shopOffer, TICK_HZ, WEAPONS, ZOMBIE_NOTICES, ZOMBIE_SHOP, ZombieNotice, type ZombieStateMessage } from '@game/shared';
 import { approachName, nearestInfected, LastThree, type Contact } from './last-three';
 import type { Bus } from './audio/chain';
 import { deskKey, keyTag } from './input-hints';
@@ -74,7 +74,8 @@ export function zombieHud(state: ZombieStateMessage | null, tick: number, compac
     return { title: `Game over: wave ${state.wave}`, lines: [`Room: ${state.kills} kills · you: ${state.myKills}`, ...best] };
   }
   const left = state.left >= 65535 ? '65535+' : state.left;
-  const title = `${bruteWave(state.wave) ? 'Brute wave' : 'Wave'} ${state.wave}: ${left} left`;
+  const horde = hordeWave(state.wave + (state.phase === 'breather' ? 1 : 0), state.squad.runId);
+  const title = `${horde ? 'Horde · ' : ''}${bruteWave(state.wave) ? 'Brute wave' : 'Wave'} ${state.wave}: ${left} left`;
   const patient = state.care?.patients.find(p => p.id === id);
   if (!state.joined && patient) {
     const revive = state.care?.holds.find(h => h.action === 'revive' && h.target === id);
@@ -87,7 +88,7 @@ export function zombieHud(state: ZombieStateMessage | null, tick: number, compac
   const brute = state.phase === 'breather' && bruteWave(state.wave + 1);
   const shield = state.squad.shelterUntil > tick ? `Shield ${seconds(state.squad.shelterUntil - tick)}s` : '';
   if (compact) {
-    const next = state.crossing && state.wave === 5 ? 'Ferry departs in ' + wait + 's' : `${brute ? 'Brute' : 'Wave'} ${state.wave + 1} in ${wait}s`;
+    const next = state.crossing && state.wave === 5 ? 'Ferry departs in ' + wait + 's' : `${horde ? 'Horde · ' : ''}${brute ? 'Brute' : 'Wave'} ${state.wave + 1} in ${wait}s`;
     return {
       title: state.phase === 'countdown' ? countdown : state.phase === 'breather' ? next : title,
       stat: shield || `${state.points.toLocaleString('en-US')} pts`,
@@ -104,7 +105,7 @@ export function zombieHud(state: ZombieStateMessage | null, tick: number, compac
     case 'wave':
       return { title, lines: [mine, fund] };
     case 'breather':
-      return { title: `Wave ${state.wave} cleared`, lines: [
+      return { title: horde ? 'Horde incoming' : `Wave ${state.wave} cleared`, lines: [
         brute ? `Brute in ${wait} · Get out of the orange ring` : `Next wave in ${wait}`,
         mine, fund,
       ] };

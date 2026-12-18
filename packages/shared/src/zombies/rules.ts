@@ -1,3 +1,4 @@
+import { createRng } from '../rng';
 import { TICK_HZ } from '../constants';
 import { zombieCityStage, zombieRainAt, type ZombieCityState } from './city';
 import { isMarchLook, MARCH_LOOK, MARCHER_LOOKS } from '../world/pilar-march';
@@ -169,6 +170,15 @@ export interface ZombieStep {
   cleared: number;
 }
 
+/** Rebuild the same event schedule on reconnect, independent of combat and spawn RNG. */
+export function hordeWave(wave: number, runId: number): boolean {
+  if (wave < 3 || !runId) return false;
+  const rng = createRng(0x484f5244 ^ runId);
+  let event = rng.int(3, 8);
+  while (event < wave) event += rng.int(3, 8);
+  return event === wave;
+}
+
 export class ZombieWaves {
   constructor(private readonly largerHordes = false) {}
 
@@ -259,7 +269,10 @@ export class ZombieWaves {
     }
     const most = this.releaseLimit;
     if (this.toSpawn === 0 || tick < this.nextAt || alive >= most) return 0;
-    const spawn = Math.min(this.toSpawn, most - alive, surge ? 2 * this.batch : this.batch);
+    // Fill the street in one tick. If no corner was safe, the host returned the
+    // entire reservation and the opening burst can retry on the next spawn beat.
+    const opening = this.toSpawn === this.quota && hordeWave(this.wave, this.runId);
+    const spawn = Math.min(this.toSpawn, most - alive, opening ? most : surge ? 2 * this.batch : this.batch);
     this.toSpawn -= spawn;
     this.nextAt = tick + zombieSpawnEvery(this.wave);
     this.revision++;
