@@ -4,7 +4,7 @@
  * tiers at their measured heights, parking screens, lobby and retail glazing, canopies, porte-cochères, pool decks) and
  * `shaft` (#1385: the skin of everything above it, a curtain wall, balcony bands, punched windows or fins, with its
  * floors, colours and use). Roof profiles and verified exterior lighting are optional (#1423).
- * LOD (#1424) and construction stages (#1455) remain reserved.
+ * Construction stages (#1455) remain reserved.
  *
  * Two shapes:
  * - `TowerRecord`: a hand-written file, assets/miami/towers/<key>.json (packet-local, like the hero facades). Every
@@ -342,6 +342,11 @@ export interface TowerCrown {
   pad?: { prism: number; cap: number; part: string; roofM: number };
 }
 
+/** Horizontal repeat of an occupied window group in the distant bake. Defaults to the use's flat, lease or hotel room. */
+export interface TowerLod {
+  windowGroupM?: number;
+}
+
 export interface TowerRecord {
   key: string;
   /** The blockout building (buildings.json id). Its outline is read from there by this id: a record never holds one. */
@@ -351,7 +356,7 @@ export interface TowerRecord {
   shaft?: ShaftSpec;
   crown?: { wave?: Sourced<WaveTrim>; profile?: Sourced<CrownProfile> };
   night?: Sourced<TowerNight>;
-  lod?: unknown;
+  lod?: TowerLod;
   stage?: unknown;
   /** Notes for people (where each value came from, photo links): never shipped. */
   provenance?: Record<string, string>;
@@ -482,7 +487,7 @@ export interface TowerEntry {
   shafts?: TowerShaft[];
   crown?: TowerCrown;
   night?: TowerNight;
-  lod?: unknown;
+  lod?: TowerLod;
   stage?: unknown;
 }
 
@@ -704,6 +709,11 @@ export function checkTowerRecord(r: TowerRecord, data: TowerRecordData): string[
   const errs: string[] = [];
   const say = (m: string) => errs.push(`${r.key}: ${m}`);
   if (r.frame !== 'packet-local') say(`frame "${String(r.frame)}"`);
+  if (r.lod !== undefined) {
+    const width = r.lod?.windowGroupM;
+    if (!r.lod || typeof r.lod !== 'object' || Array.isArray(r.lod) || Object.keys(r.lod).some((k) => k !== 'windowGroupM') ||
+        (width !== undefined && (!Number.isFinite(width) || width < 2 || width > 30))) say('lod: expected windowGroupM in 2..30 m');
+  }
   const parts = data.get(r.buildingId);
   if (!parts) say(`building ${r.buildingId} is not in the data`);
   const walk = (v: unknown, path: string): void => {

@@ -676,6 +676,7 @@ export function towerEntries(inp: TowerInputs = loadTowerInputs()): TowerEntry[]
     const key = record?.key ?? row?.key;
     const entry: TowerEntry = {
       id,
+      ...(record?.lod ? { lod: record.lod } : {}),
       ...(key ? { key } : {}),
       ...(hostId ? { of: hostId } : {}),
       podium: {
