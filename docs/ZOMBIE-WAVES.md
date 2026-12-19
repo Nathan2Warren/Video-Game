@@ -1,6 +1,6 @@
 # Zombie Survival waves
 
-The first playable street starts the six-second countdown automatically. A teammate still loading stays out of the fight until ready. After 30 seconds of loading you can retry or leave. A late arrival enters near the squad with two seconds of protection against infected. Attacking or interacting ends that protection. Reconnecting restores the original survivor and deadlines.
+The first playable street starts [90 seconds of preparation](zombie-survival/preparation.md). Install defenses and equipment immediately with the squad’s 120 shared scrap. Press **F8** or tap **Ready up** (**Start wave** solo) to skip to the last three seconds when everyone agrees. A teammate still loading stays out of the fight until ready. After 30 seconds of loading you can retry or leave. A late arrival enters near the squad with two seconds of protection against infected. Attacking or interacting ends that protection. Reconnecting restores the original survivor and deadlines.
 
 In Zombie Survival and Last Crossing, look for **mint player icons** on the minimap. An arrow at the edge points toward a distant teammate. A **coral cross** marks someone you can still rescue. Press **M** or tap the minimap to see names and distances. These markers work even with overhead names turned off.
 
@@ -22,7 +22,7 @@ Wave 1 sends four enemies at a time solo and eight at a time for four survivors,
 
 Driving away never clears a wave. Beyond 150 metres from everyone, an unseen infected can leave the street and return from a hidden approach 28–70 metres from a survivor. It keeps its health, injuries, type and place in the crowd. Watch for the direction of **Infected returning**. You have two seconds before it can attack. If the squad goes offshore, follow **Return to street** to resume the fight. The last four focus on survivors and ignore optional distractions.
 
-The break between waves lasts ten seconds. A clock ticks at 3, 2 and 1 before the first wave and each new round. Every three to seven rounds the HUD announces a **Horde** during that break. The next wave fills the available street slots at once, then releases the remaining scheduled infected at the usual pace. The safety checks for spawn locations still apply.
+Breaks last 30 seconds, or 60 seconds before every fifth wave. Last Crossing keeps its six-second start and ten-second breaks. A clock ticks at 3, 2 and 1 before the first wave and each new round. Every three to seven rounds the HUD announces a **Horde** during that break. The next wave fills the available street slots at once, then releases the remaining scheduled infected at the usual pace. The safety checks for spawn locations still apply.
 
 **Esc → Quick access → Infected field guide** opens all 18 profiles during Survival and Last Crossing. The room keeps running. Escape or Close returns to settings.
 

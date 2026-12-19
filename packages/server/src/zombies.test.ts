@@ -410,7 +410,7 @@ describe('Zombie Survival in a Room', () => {
     const room = new Room(CITY, { peds: 8, mode: 'zombies' });
     const p = room.addPlayer();
     put2(room, p.id, ZOMBIE_ZONE.x, ZOMBIE_ZONE.z);
-    for (let i = 0; i < ZOMBIE_COUNTDOWN_TICKS + 5; i++) room.step();
+    stageFight(room, 5);
 
     const z = [...room.zombies.zombies.values()][0]!;
     const ped = [...room.peds.peds.values()].find((q) => !q.posted)!;
@@ -449,7 +449,7 @@ describe('Zombie Survival in a Room', () => {
     const room = new Room(CITY, { peds: 8, mode: 'zombies' });
     const p = room.addPlayer();
     room.sim.setPlayer(p.id, { ...room.state(p.id)!, x: ZOMBIE_ZONE.x, y: 0, z: ZOMBIE_ZONE.z, vx: 0, vz: 0, vehicle: 0 });
-    for (let i = 0; i < ZOMBIE_COUNTDOWN_TICKS + 5; i++) room.step();
+    stageFight(room, 5);
     const z = [...room.zombies.zombies.values()][0]!;
     const ped = [...room.peds.peds.values()].find((q) => !q.posted)!;
     put2(room, p.id, ped.x, ped.z + 25);
@@ -507,7 +507,7 @@ describe('Zombie Survival in a Room', () => {
     const room = new Room(CITY, { peds: 8, mode: 'zombies' });
     const p = room.addPlayer();
     put2(room, p.id, ZOMBIE_ZONE.x, ZOMBIE_ZONE.z);
-    for (let i = 0; i < ZOMBIE_COUNTDOWN_TICKS + 5; i++) room.step();
+    stageFight(room, 5);
 
     const living = () => [...room.zombies.zombies.values()].filter((z) => z.health > 0).length;
     // Fill the street to the cap with risen bodies held lying down out of the way.
@@ -539,7 +539,7 @@ describe('Zombie Survival in a Room', () => {
     const room = new Room(CITY, { peds: 8, mode: 'zombies' });
     const p = room.addPlayer();
     put2(room, p.id, ZOMBIE_ZONE.x, ZOMBIE_ZONE.z);
-    for (let i = 0; i < ZOMBIE_COUNTDOWN_TICKS + 5; i++) room.step();
+    stageFight(room, 5);
     const budget = zombieTurnBudget(1);
     expect(budget).toBeGreaterThanOrEqual(2);
     expect(budget).toBeLessThan(8);
@@ -777,6 +777,13 @@ function run(room: Room, ticks: number): void {
   for (let i = 0; i < ticks; i++) room.step();
 }
 
+/** Keep the seeded pedestrians and officers at the same street positions for combat fixtures. */
+function stageFight(room: Room, ticks: number): void {
+  room.step();
+  room.zombies.waves.nextAt = room.tick + 6 * TICK_HZ;
+  run(room, 6 * TICK_HZ + ticks - 1);
+}
+
 /** The officers on outbreak duty hold their fire (and keep away), so a test's zombie lives to bite. */
 function calm(room: Room): void {
   for (const a of room.zombies.allies.values()) {
@@ -794,7 +801,7 @@ describe('Zombie Survival difficulty', () => {
   /** A game under way at `wave`, with one zombie put down `d` metres east of the player. */
   function oneZombie(wave: number, d: number) {
     const s = setup();
-    s.run(ZOMBIE_COUNTDOWN_TICKS + 1);
+    stageFight(s.room, 1);
     s.room.zombies.waves.wave = wave;
     s.room.zombies.waves.toSpawn = 0;
     for (const z of s.room.zombies.zombies.values()) z.health = 0;

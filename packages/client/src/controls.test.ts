@@ -9,7 +9,7 @@ const files = readdirSync(SRC, { recursive: true, encoding: 'utf8' })
   .map((f) => f.toString())
   .filter((f) => f.endsWith('.ts') && !f.endsWith('.test.ts') && !f.startsWith('controls-'));
 const code = files.map((f) => readFileSync(join(SRC, f), 'utf8')).join('\n');
-const ui = readFileSync(join(SRC, 'touch-ui.ts'), 'utf8') + readFileSync(join(SRC, 'main.ts'), 'utf8');
+const ui = ['touch-ui.ts', 'main.ts', 'zombie-ui.ts'].map(f => readFileSync(join(SRC, f), 'utf8')).join('\n');
 
 /** Phone controls that are gestures or menus rather than one printed button. */
 const PHONE_GESTURES = new Set(['Left thumb stick', 'Drag the right side', '⋯']);

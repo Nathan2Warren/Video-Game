@@ -1,5 +1,5 @@
 import {
-  CARE_REACH, facingBarricade, FORT_COST, GEAR_CAP, GEAR_LIMIT, GEAR_REACH, GEAR_USES, PACKABLE, SUPPLY_SITES,
+  canFortify, CARE_REACH, facingBarricade, FORT_COST, GEAR_CAP, GEAR_LIMIT, GEAR_REACH, GEAR_USES, PACKABLE, SUPPLY_SITES,
   type Barricade, type FieldGear, type GearAction, type GearKind, type SimPlayer, type ZombieStateMessage,
 } from '@game/shared';
 
@@ -25,7 +25,7 @@ export function kitOffer(s: ZombieStateMessage, kind: GearKind) {
   const gear = s.fort?.gear ?? [];
   const count = gear.filter(g => g.kind === kind).length;
   const price = FORT_COST[kind];
-  const disabled = !!s.crossing || !s.joined || (s.phase !== 'wave' && s.phase !== 'breather') ||
+  const disabled = !!s.crossing || !s.joined || !canFortify(s) ||
     s.scrap < price || count >= GEAR_CAP[kind] || gear.length >= GEAR_LIMIT;
   return { count, price, disabled };
 }
@@ -51,7 +51,7 @@ const quote = (action: GearAction, target: number) => ({ action, target, generat
 
 /** Selection alone never starts a hold. A moved kit gets a new id and must be selected again. */
 export function gearChoice(q: GearSelection, s: ZombieStateMessage, p: SimPlayer, panels: readonly Barricade[], yaw = p.yaw) {
-  if (s.crossing || !s.joined || q.runId !== s.squad.runId || (s.phase !== 'wave' && s.phase !== 'breather') ||
+  if (s.crossing || !s.joined || q.runId !== s.squad.runId || !canFortify(s) ||
       p.vehicle || p.mode || p.ride || p.down || p.jack || p.pilot) return;
   const gear = s.fort?.gear ?? [];
   if (q.action === 'deploy' || q.action === 'detonate') {

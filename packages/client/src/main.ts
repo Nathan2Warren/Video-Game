@@ -2403,7 +2403,8 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     touchControls?.release();
     input.releaseForMenu();
   }, squadBusy, (order) => connection.sendMerchantOrder(order));
-  const zombieUi = new ZombieUi((spot) => connection.sendZombieBuy(spot), touchUi, squadUi.bar, (site) => connection.sendZombieUpgrade(site), squadBusy);
+  const zombieUi = new ZombieUi((spot) => connection.sendZombieBuy(spot), touchUi, squadUi.bar, (site) => connection.sendZombieUpgrade(site),
+    () => squadBusy() || squadUi.isOpen, vote => connection.sendPrepVote(vote));
   /** Whether this room plays Zombie Survival (from Hello): only then does the overlay show. */
   let zombieRoom = false;
   // Care notifications and player snapshots can arrive a frame apart. The pose must

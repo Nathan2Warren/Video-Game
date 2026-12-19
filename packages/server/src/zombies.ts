@@ -103,7 +103,7 @@ import {
   ZOMBIE_LURE_TICKS,
   TICK_DT,
   TICK_HZ,
-  ZombieWaves,
+  ZombieWaves, READY_WARNING_TICKS, type PrepVote,
   panelHP, type PowerKind,
   type PedSnapshot,
   type Rng,
@@ -365,6 +365,8 @@ export class Zombies {
   /** Final fatalities only. A patient may rejoin immediately. */
   private readonly fallen = new Set<number>();
   private readonly away = new Set<number>();
+  private readonly ready = new Set<number>();
+
   private readonly routes = new Map<number, Route>();
   private readonly pursuit: ZombiePursuit | undefined;
   private readonly returns: ZombieReturns;
@@ -503,12 +505,39 @@ export class Zombies {
     this.dirty.add(id);
   }
 
+  voteReady(id: number, vote: PrepVote, tick: number): void {
+    const w = this.waves;
+    if (!this.waves.preparing || vote.runId !== w.runId || vote.nextAt !== w.nextAt ||
+      tick + READY_WARNING_TICKS >= w.nextAt || !this.joined.has(id) || this.away.has(id) ||
+      this.ready.has(id) === vote.prep) return;
+    if (vote.prep) this.ready.add(id);
+    else this.ready.delete(id);
+    w.revision++;
+  }
+
+  private eligible(): number {
+    let count = 0;
+    for (const id of this.joined) if (!this.away.has(id)) count++;
+    return count;
+  }
+
+  /** Resolve after disconnects, casualties and rescues. Keep the audible 3, 2, 1. */
+  private settleReady(tick: number): void {
+    if (!this.ready.size || !this.waves.preparing) return;
+    for (const id of this.ready) if (!this.joined.has(id)) this.ready.delete(id);
+    const soon = tick + READY_WARNING_TICKS;
+    if (!this.ready.size || this.waves.nextAt <= soon || this.ready.size !== this.eligible()) return;
+    this.waves.nextAt = soon;
+    this.waves.revision++;
+  }
+
   connection(id: number, away: boolean): void {
     this.crossing?.connection(id, away);
     if (!this.on || this.away.has(id) === away) return;
     if (away) this.away.add(id);
     else this.away.delete(id);
-    if (this.fallen.has(id)) this.waves.revision++;
+    if (away) this.ready.delete(id);
+    if (this.fallen.has(id) || (this.waves.preparing && this.joined.has(id))) this.waves.revision++;
   }
 
   remove(id: number): void {
@@ -520,7 +549,8 @@ export class Zombies {
     this.joiners.delete(id);
     this.purses.delete(id);
     this.ownSent.delete(id);
-    this.joined.delete(id);
+    this.ready.delete(id);
+    if (this.joined.delete(id) && this.waves.preparing) this.waves.revision++;
     if (this.fallen.delete(id)) this.waves.revision++;
     this.routes.delete(id);
     this.dirty.delete(id);
@@ -740,6 +770,7 @@ export class Zombies {
     this.alliesSent = 0;
     this.host.resetPopulation?.();
     this.host.resetWorld?.();
+    this.ready.clear();
     this.joined.clear();
     this.fallen.clear();
     this.routes.clear();
@@ -761,14 +792,16 @@ export class Zombies {
     if (this.waves.phase === 'breather' && tick >= this.waves.nextAt) this.squad.restock();
     // Settle a hit from any source before the roster can lock. A breather's final
     // tick still belongs to the cleared wave for rescue completions.
-    if (phase === 'wave' || phase === 'breather') {
+    const building = phase === 'countdown' && this.waves.preparing;
+    if (phase === 'wave' || phase === 'breather' || building) {
       this.fort.checkMounts();
       this.fort.gear.checkSupport();
       this.fort.cars.update(tick, this.joined);
       this.care.settle(tick);
-      if (phase === 'breather') this.care.advance(tick);
+      if (phase === 'breather' || building) this.care.advance(tick);
     }
     const up = this.upPlayers();
+    this.settleReady(tick);
     if (phase === 'wave' || phase === 'breather') this.powers.step(tick, this.joined);
     // Sample after any Nuke and before reserving arrivals for this tick.
     this.refreshLiving();
@@ -777,6 +810,7 @@ export class Zombies {
     }
     const beacon = this.drops.beacon(tick);
     const spawn = this.waves.beginTick(tick, this.population, up.length, this.joined.size, !!beacon, !!this.crossing);
+    if (this.ready.size && !this.waves.preparing) this.ready.clear();
     if (this.waves.phase === 'idle') {
       if (phase === 'over') this.resetRun();
       return;
@@ -796,7 +830,7 @@ export class Zombies {
       return;
     }
     if (this.waves.phase === 'wave') {
-      if (phase === 'breather') this.care.changeWave();
+      if (phase === 'breather' || building) this.care.changeWave();
       if (phase !== 'wave') {
         this.drops.start(tick, up);
         if (!this.crossing) this.events.start(tick, up);
@@ -892,7 +926,7 @@ export class Zombies {
     // that damage before publishing hit targets and counting remaining enemies.
     if (this.waves.phase === 'wave') {
       this.care.settle(tick);
-      if (phase !== 'breather') this.care.advance(tick);
+      if (phase !== 'breather' && !building) this.care.advance(tick);
     }
     this.refreshLiving();
     if (this.living.length > 1) this.separateCrowd();
@@ -1270,6 +1304,9 @@ export class Zombies {
     const powers = this.powers.state();
     return {
       type: MessageType.ZombieState,
+      ...(this.waves.preparing && this.joined.has(id) && !this.away.has(id) ? {
+        prep: { eligible: this.eligible(), ready: this.ready.size, mine: this.ready.has(id) },
+      } : {}),
       ...(this.crossing ? { crossing: this.crossing.state(id) } : {}),
       ...(care ? { care } : {}),
       ...(fort ? { fort } : {}),
@@ -1326,7 +1363,7 @@ export class Zombies {
       this.joined.add(id);
       this.dirty.add(id);
       this.waves.revision++;
-      if (this.waves.start(tick, this.joined.size)) this.squad.start(this.waves.runId);
+      if (this.waves.start(tick, this.joined.size, !!this.crossing)) this.squad.start(this.waves.runId);
     }
   }
 

@@ -160,6 +160,10 @@ export class Connection {
     if (this.open) this.ws!.send(encode({ type: MessageType.ZombieAction, ...order }));
   }
 
+  sendPrepVote(order: import('@game/shared').PrepVote): void {
+    if (this.open) this.ws!.send(encode({ type: MessageType.ZombieAction, ...order }));
+  }
+
   sendZombieReady(): void {
     if (this.open) this.ws!.send(encode({ type: MessageType.ZombieAction, ready: true }));
   }

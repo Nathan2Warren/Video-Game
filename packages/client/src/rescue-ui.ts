@@ -4,7 +4,7 @@ import { buildChoices, buildPrompt } from './fort-choices';
 import { gearChoice, gearPrompt, nearbyGear, type GearSelection } from './field-equipment';
 import { Vector3, type Camera } from 'three/webgpu';
 import {
-  carAction, crossingBarricade, fortAction, fortTicks, helping, paneLevel, seatWindow, SHATTERED, streetCar,
+  canFortify, carAction, crossingBarricade, fortAction, fortTicks, helping, paneLevel, seatWindow, SHATTERED, streetCar,
   gearAction, ZombieNotice, type GearAction, type GearKind, type VehicleSnapshot, type Barricade, type FortAction,
   BARRICADE_COST, Buttons, CARE_REACH, isDead, type SquadOrder, DROP_OPEN, DROP_SCRAP, dropSite, RECALL_TICKS, REVIVE_TICKS, TICK_HZ,
   atSupplyFloor, shopAt, supplyAt, type CareAction, type CareOrder, type InputCommand,
@@ -80,7 +80,7 @@ export function recallGuide(state: ZombieStateMessage, id: number, p: SimPlayer,
 
 export function careChoices(state: ZombieStateMessage, id: number, p: SimPlayer, peers: readonly Peer[], panels: readonly Barricade[] = [], obstructed?: Obstructed): Choice[] {
   const c = state.care ?? healthy;
-  if (state.phase !== 'wave' && state.phase !== 'breather') return [];
+  if (!canFortify(state)) return [];
   const me = c.patients.find(a => a.id === id);
   if (me) return [{ action: 'ping', target: 0, generation: me.bleedAt }];
   if (!state.joined || p.vehicle || p.mode || p.down || p.ride || p.jack || p.pilot) return [];

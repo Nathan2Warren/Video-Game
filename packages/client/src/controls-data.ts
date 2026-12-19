@@ -68,6 +68,7 @@ export const CONTROL_GROUPS: readonly ControlGroup[] = [
       row(['KeyE'], ['Ping'], 'Call for help while downed', 'Tap Ping while downed to call for help'),
       row(['KeyG'], ['WEAPON'], 'Toss the primary in hand. Carry up to two. Walk over a teammate’s toss to collect it.', 'Open the Weapons menu and tap Toss with a primary in hand. Carry up to two. Walk over a tossed weapon to collect it.'),
       row(['F6'], null, 'Show or hide wave details, supply directions and squad actions'),
+      row(['F8'], ['Ready up', 'Start wave'], 'Skip preparation when everyone is ready. Press again to undo your vote.', 'Tap Ready up, or Start wave when solo. Tap again to undo your vote.'),
       row(['KeyB'], ['Shop'], 'Open the squad shop. Use left and right arrows to switch categories.', 'Tap the wave, then Shop. Choose Supplies, Structures or Equipment.'),
       row(['Mouse0'], null, 'Face the preview and place the selected item. Stay still for two seconds to install equipment.'),
       row(['Mouse2', 'Escape', 'F7'], null, 'Cancel placement'),

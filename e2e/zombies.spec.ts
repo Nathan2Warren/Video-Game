@@ -69,7 +69,10 @@ test('a player who joins a Zombie Survival room finds the city going on, police 
 
   // No marker to walk to: everyone in the room is in the game, so the countdown starts on arrival.
   await expect.poll(() => hud(page), { timeout: 15_000 }).toMatch(/Zombies in/);
+  await expect(page.locator('.zb-ready')).toContainText('Start wave');
+  await page.keyboard.press('F8');
   await expect.poll(() => hud(page), { timeout: 20_000 }).toMatch(/Wave 1/);
+  await expect(page.locator('.zb-ready')).toBeHidden();
   expect(await game(page, (g) => g.wanted?.stars ?? 0), 'nobody is wanted just for being in the outbreak').toBe(0);
   // The city goes on: pedestrians (looks under 128) walk the streets as in free roam.
   expect(await game(page, (g) => g.peds.filter((p) => p.look < 128 && p.health > 0).length), 'pedestrians in a zombie room').toBeGreaterThan(0);
@@ -263,6 +266,7 @@ test('a slow second street cannot consume the first countdown or take damage bef
     await second.goto(url);
     await expect.poll(() => game(second, g => g?.snapshots ?? 0), { timeout: 90_000 }).toBeGreaterThan(2);
     const id = await game(second, g => g.playerId);
+    await first.locator('.zb-ready').click();
     await expect.poll(() => w.phase).toBe('wave');
     expect(room.state(id)).toBeUndefined();
     expect(room.zombies.isPlaying(id)).toBe(false);
@@ -1237,6 +1241,33 @@ test('walking onto a power-up shares one deadline with a touch teammate', async 
       await expect(page.locator('.power-tray')).toContainText('Double Points');
     }
     if (capture) await helper.screenshot({ path: capture + '/instant.jpg', quality: 90 });
+    expect(errors).toEqual([]);
+  } finally {
+    await close();
+  }
+});
+
+test('keyboard and touch survivors can ready up together and withdraw before the final vote', async ({ browser, baseURL }) => {
+  test.setTimeout(240_000);
+  const { room, helper, patient, peers, errors, close } = await survivorPair(browser, baseURL, undefined);
+  try {
+    const button = (p: Page) => p.locator('.zb-ready');
+    for (const p of peers) await expect(button(p)).toContainText('Ready up · 0/2');
+    await expect(button(patient)).not.toContainText('F8');
+    await patient.tap('.zb-ready');
+    await expect(button(patient)).toContainText('Undo ready · 1/2');
+    await expect(button(helper)).toContainText('Ready up · 1/2');
+    await patient.tap('.zb-ready');
+    await expect(button(helper)).toContainText('Ready up · 0/2');
+    await helper.keyboard.press('F8');
+    await expect(button(patient)).toContainText('Ready up · 1/2');
+    expect(room.zombies.waves.phase).toBe('countdown');
+    await patient.tap('.zb-ready');
+    for (const p of peers) {
+      await expect(button(p)).toBeHidden();
+      await expect.poll(() => game(p, g => g.zombies.state?.phase)).toBe('wave');
+    }
+    expect(room.zombies.waves.quota).toBe(60);
     expect(errors).toEqual([]);
   } finally {
     await close();

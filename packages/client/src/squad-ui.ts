@@ -1,4 +1,4 @@
-import { BARRICADE_DISTANCE, BLEED_TICKS, CARE_REACH, REVIVE_TICKS, TICK_HZ, FORT_COST, GEAR_CAP, GEAR_KINDS, GEAR_LIMIT, GEAR_REACH, type GearKind } from '@game/shared';
+import { canFortify, BARRICADE_DISTANCE, BLEED_TICKS, CARE_REACH, REVIVE_TICKS, TICK_HZ, FORT_COST, GEAR_CAP, GEAR_KINDS, GEAR_LIMIT, GEAR_REACH, type GearKind } from '@game/shared';
 import { chargeLocation, gearRemaining, kitOffer, KITS, type GearSelection } from './field-equipment';
 import { control, deskKey, holdHint, keyTag } from './input-hints';
 import { SHOPS, powered, SUPPLY_CHANNEL_SECONDS, SUPPLY_BOOST, SUPPLY_HEAL, SUPPLY_SCRAP, SUPPLY_SITES, supplyBonus, BARRICADE_COST, BARRICADE_HP, REPAIR_COST, type Barricade, SUPPLIES, supplyOffer, ZOMBIE_NOTICES, type SquadOrder, type ZombieStateMessage } from '@game/shared';
@@ -272,7 +272,7 @@ export class SquadUi {
   }
 
   private refreshGear(s: ZombieStateMessage): void {
-    const available = s.phase === 'wave' || s.phase === 'breather';
+    const available = canFortify(s);
     const gear = s.fort?.gear ?? [];
     this.barricade.disabled = s.scrap < BARRICADE_COST;
     this.defenses.hidden = !!s.crossing;
@@ -392,7 +392,6 @@ export class SquadUi {
     if (this.category !== 'Supplies') this.refreshGear(s);
     this.guide.textContent = this.category === 'Supplies' ? 'Shared for this run. The game continues while you shop.' :
       s.crossing ? 'The game continues while you shop.' :
-      s.phase === 'countdown' ? 'Field kits unlock on wave 1.' :
       `${s.fort?.gear?.length ?? 0}/${GEAR_LIMIT} gear slots used · Packed gear counts toward the limit.`;
     const c = s.care;
     this.medical.textContent = `Rescue within ${BLEED_TICKS / TICK_HZ / 60} min · ${c?.patients.length ?? 0} down. Revive for ${REVIVE_TICKS / TICK_HZ}s or drag to cover.`;

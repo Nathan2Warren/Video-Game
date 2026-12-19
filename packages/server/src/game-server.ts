@@ -657,7 +657,8 @@ export async function startGameServer(options: GameServerOptions): Promise<GameS
         else if (message.type === MessageType.FishMarketAction) room.fishMarket.sell(id, message.sale);
         else if (message.type === MessageType.ZombieAction) {
           if (net.sockets.get(id) !== ws || ws.readyState !== WebSocket.OPEN || room.mode !== 'zombies') return;
-          if ('crossing' in message) room.zombies.crossing?.request(id, message, room.tick);
+          if ('prep' in message) room.zombies.voteReady(id, message, room.tick);
+          else if ('crossing' in message) room.zombies.crossing?.request(id, message, room.tick);
           else if ('care' in message) room.zombies.care.request(id, message, room.tick);
           else if ('spot' in message) room.zombies.buy(id, message.spot, room.tick);
           else if ('merchant' in message) room.zombies.buyMerchant(id, message, room.tick);

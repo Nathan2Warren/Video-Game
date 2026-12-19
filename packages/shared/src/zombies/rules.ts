@@ -88,8 +88,19 @@ export const ZOMBIE_SPAWN_FAR = 70;
 /** Never more than this many alive at once; the rest of the wave waits its turn. */
 export const ZOMBIE_CAP = 64;
 export const ZOMBIE_MAX_ALIVE = ZOMBIE_CAP;
-export const ZOMBIE_COUNTDOWN_TICKS = 6 * TICK_HZ;
-export const ZOMBIE_BREATHER_TICKS = 10 * TICK_HZ;
+export const ZOMBIE_COUNTDOWN_TICKS = 90 * TICK_HZ;
+export const ZOMBIE_BREATHER_TICKS = 30 * TICK_HZ;
+export const READY_WARNING_TICKS = 3 * TICK_HZ;
+export const preparationTicks = (nextWave: number, crossing = false) => crossing
+  ? (nextWave === 1 ? 6 : 10) * TICK_HZ
+  : nextWave === 1 ? ZOMBIE_COUNTDOWN_TICKS : bruteWave(nextWave) ? 60 * TICK_HZ : ZOMBIE_BREATHER_TICKS;
+
+/** A ballot belongs to one deadline. Retries set a choice instead of toggling it. */
+export interface PrepVote {
+  runId: number;
+  nextAt: number;
+  prep: boolean;
+}
 export const ZOMBIE_OVER_TICKS = 10 * TICK_HZ;
 /** The opening wave spawns in groups, with a shorter gap each round. */
 export const ZOMBIE_SPAWN_EVERY = Math.round(0.7 * TICK_HZ);
@@ -146,6 +157,8 @@ export const ZOMBIE_THREAT_RANGE = 12;
 export const ZOMBIE_CALM_RANGE = 30;
 
 export type ZombiePhase = 'idle' | 'countdown' | 'wave' | 'breather' | 'over';
+export const canFortify = (s: { phase: ZombiePhase; crossing?: unknown }) =>
+  s.phase === 'wave' || s.phase === 'breather' || (s.phase === 'countdown' && !s.crossing);
 export const ZOMBIE_PHASES: readonly ZombiePhase[] = ['idle', 'countdown', 'wave', 'breather', 'over'];
 
 /** Each extra survivor adds a quarter of the solo quota. Use the same factor for spawn groups so
@@ -254,20 +267,25 @@ export class ZombieWaves {
   readonly results: ZombieResult[] = [];
   /** The just-completed game, even when it missed this room's top five. */
   result: ZombieResult | null = null;
+  private crossing = false;
+  get preparing(): boolean {
+    return !this.crossing && (this.phase === 'countdown' || this.phase === 'breather');
+  }
   private players = 0;
   private batch = 1;
   /** Bumped whenever anything a client shows changes. */
   revision = 0;
 
-  /** Someone stepped on the marker: starts a countdown if the room is idle. True if it did. */
-  start(tick: number, players: number): boolean {
+  /** Start the clock once, when the first playable survivor joins. */
+  start(tick: number, players: number, crossing = false): boolean {
     if (this.phase !== 'idle') return false;
     this.phase = 'countdown';
     this.runId++;
     this.wave = 1;
     this.kills = 0;
     this.players = players;
-    this.nextAt = tick + ZOMBIE_COUNTDOWN_TICKS;
+    this.crossing = crossing;
+    this.nextAt = tick + preparationTicks(1, crossing);
     this.revision++;
     return true;
   }
@@ -347,7 +365,7 @@ export class ZombieWaves {
     if (this.toSpawn || aliveOrRising) return 0;
     this.phase = 'breather';
     this.event = null;
-    this.nextAt = tick + ZOMBIE_BREATHER_TICKS;
+    this.nextAt = tick + preparationTicks(this.wave + 1, this.crossing);
     this.revision++;
     return this.wave;
   }

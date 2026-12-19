@@ -1,4 +1,4 @@
-import { ZOMBIE_BOARD_SIZE, ZOMBIE_PHASES, type ZombiePhase, type ZombieResult } from '../zombies/rules';
+import { ZOMBIE_BOARD_SIZE, ZOMBIE_PHASES, type PrepVote, type ZombiePhase, type ZombieResult } from '../zombies/rules';
 import { ZOMBIE_NOTICES, ZOMBIE_SHOP } from '../zombies/shop';
 import { SUPPLIES, type SquadStatus, type Supply } from '../zombies/supplies';
 import { ALL_SUPPLIES, SUPPLY_SITES, type SupplyChannel } from '../zombies/supply-sites';
@@ -22,7 +22,12 @@ export const ZOMBIE_ACTION_TYPE = 26;
 /** Only the run and the last accepted purchase identify a quote. Earning scrap never invalidates it. */
 export type SquadOrder = { runId: number; purchases: number } & ({ supply: Supply } | { supply: 'build'; repairId: number });
 /** Upgrade starts a hold at a site, or releases it with -1. */
-export type ZombieActionMessage = { type: typeof ZOMBIE_ACTION_TYPE } & ({ ready: true } | { spot: number } | { upgrade: number } | SquadOrder | CareOrder | CrossingOrder | MerchantOrder);
+export type ZombieActionMessage = { type: typeof ZOMBIE_ACTION_TYPE } & ({ ready: true } | { spot: number } | { upgrade: number } | SquadOrder | CareOrder | CrossingOrder | MerchantOrder | PrepVote);
+const PREP_ORDER = 248;
+const PREP_ORDER_BYTES = 10;
+const HAS_PREP = 64; // spare bit of the five-entry board count
+const MY_VOTE = 32;
+const PREP_BYTES = 2;
 const MERCHANT_ORDER = 249;
 const MERCHANT_ORDER_BYTES = 1 + 1 + 4 + 4 + 4;
 const CONFIRMED = 128; // high bit of the stock slot
@@ -77,6 +82,8 @@ export interface ZombieStateMessage {
   event?: CityEventState;
   cityPowerUntil?: number;
   phase: ZombiePhase;
+  /** Only present for connected survivors during a skippable preparation period. */
+  prep?: { eligible: number; ready: number; mine: boolean };
   wave: number;
   /** Zombies left in this wave: on the street and still to come (capped at 65535). */
   left: number;
@@ -243,6 +250,7 @@ function readPowers(v: DataView, start: number): PowerState {
 
 export function zombieSize(m: ZombieStateMessage | ZombieActionMessage): number {
   if (m.type === ZOMBIE_ACTION_TYPE) {
+    if ('prep' in m) return PREP_ORDER_BYTES;
     if ('merchant' in m) return MERCHANT_ORDER_BYTES;
     if ('crossing' in m) return ORDER_LENGTH;
     if ('care' in m) return CARE_BYTES;
@@ -257,12 +265,33 @@ export function zombieSize(m: ZombieStateMessage | ZombieActionMessage): number 
     + (m.city ? CITY_BYTES : 0) + (m.blackoutWarningTick !== undefined ? 4 : 0) + (m.trail ? TRAIL_BYTES : 0)
     + (m.powers ? powerBytes(m.powers.pickups.length, m.powers.effects.length, !!m.powers.last) : 0)
     + eventBytes(eventFlags(m))
-    + (m.merchant ? MERCHANT_BYTES : 0) + Math.min(m.board.length, ZOMBIE_BOARD_SIZE) * ENTRY_BYTES + OWN_BYTES + Math.min(m.reserve.length, 255) * RESERVE_BYTES;
+    + (m.prep ? PREP_BYTES : 0) + (m.merchant ? MERCHANT_BYTES : 0) + Math.min(m.board.length, ZOMBIE_BOARD_SIZE) * ENTRY_BYTES + OWN_BYTES + Math.min(m.reserve.length, 255) * RESERVE_BYTES;
+}
+
+function checkVote(v: PrepVote): void {
+  if (!v.runId || (v.runId >>> 0) !== v.runId || !v.nextAt || (v.nextAt >>> 0) !== v.nextAt ||
+    typeof v.prep !== 'boolean') throw new ZombieCodecError('bad ready vote');
+}
+
+function checkPrep(m: ZombieStateMessage): void {
+  const p = m.prep;
+  if (!p) return;
+  if (!m.joined || m.crossing || !m.squad.runId || !m.nextAt || (m.phase !== 'countdown' && m.phase !== 'breather') ||
+    typeof p.mine !== 'boolean' || !Number.isInteger(p.eligible) || p.eligible < 1 || p.eligible > 255 || !Number.isInteger(p.ready) ||
+    p.ready < Number(p.mine) || p.ready > p.eligible - Number(!p.mine)) throw new ZombieCodecError('bad ready tally');
 }
 
 export function writeZombie(m: ZombieStateMessage | ZombieActionMessage, view: DataView, start: number): void {
   let o = start;
   if (m.type === ZOMBIE_ACTION_TYPE) {
+    if ('prep' in m) {
+      checkVote(m);
+      view.setUint8(o++, PREP_ORDER);
+      view.setUint8(o++, Number(m.prep));
+      view.setUint32(o, m.runId);
+      view.setUint32(o + 4, m.nextAt);
+      return;
+    }
     if ('merchant' in m) {
       checkMerchantOrder(m);
       view.setUint8(o++, MERCHANT_ORDER);
@@ -325,7 +354,12 @@ export function writeZombie(m: ZombieStateMessage | ZombieActionMessage, view: D
     view.setUint32(o, s.channel.endsAt); o += 4;
   }
   const board = m.board.slice(0, ZOMBIE_BOARD_SIZE);
-  view.setUint8(o++, board.length | (m.merchant ? HAS_MERCHANT : 0));
+  view.setUint8(o++, board.length | (m.merchant ? HAS_MERCHANT : 0) | (m.prep ? HAS_PREP : 0) | (m.prep?.mine ? MY_VOTE : 0));
+  if (m.prep) {
+    checkPrep(m);
+    view.setUint8(o++, m.prep.eligible);
+    view.setUint8(o++, m.prep.ready);
+  }
   if (m.merchant) {
     checkMerchant(m.merchant, s.runId, m.phase, m.wave);
     view.setUint8(o++, m.merchant.site | (m.wave === m.merchant.visit + 1 ? SECOND_WAVE : 0));
@@ -487,6 +521,12 @@ function checkCare(c: CareState, drop?: DropState): void {
 export function readZombieAction(view: DataView, start: number, need: (bytes: number) => void): ZombieActionMessage {
   need(1);
   const spot = view.getUint8(start);
+  if (spot === PREP_ORDER) {
+    if (view.byteLength !== start + PREP_ORDER_BYTES || view.getUint8(start + 1) > 1) throw new ZombieCodecError('bad ready vote');
+    const vote = { prep: !!view.getUint8(start + 1), runId: view.getUint32(start + 2), nextAt: view.getUint32(start + 6) };
+    checkVote(vote);
+    return { type: ZOMBIE_ACTION_TYPE, ...vote };
+  }
   if (spot === MERCHANT_ORDER) {
     if (view.byteLength !== start + MERCHANT_ORDER_BYTES) throw new ZombieCodecError('bad merchant order length');
     const slot = view.getUint8(start + 1);
@@ -567,7 +607,14 @@ export function readZombie(view: DataView, start: number, need: (bytes: number) 
   const squad = { runId, purchases, searched, upgraded, channel, guard: bits & 3, recovery: (bits >> 2) & 3, salvage: (bits >> 4) & 3,
     injured: !!(bits & 64), shelterUsed: !!(bits & 128), shelterUntil };
   const boardFlags = view.getUint8(o++);
-  const count = boardFlags & ~HAS_MERCHANT;
+  const count = boardFlags & ~(HAS_MERCHANT | HAS_PREP | MY_VOTE);
+  if ((boardFlags & MY_VOTE) && !(boardFlags & HAS_PREP)) throw new ZombieCodecError('ready without tally');
+  let prep: ZombieStateMessage['prep'];
+  if (boardFlags & HAS_PREP) {
+    need(o - start + PREP_BYTES);
+    const eligible = view.getUint8(o++);
+    prep = { eligible, ready: view.getUint8(o++), mine: !!(boardFlags & MY_VOTE) };
+  }
   if (count > ZOMBIE_BOARD_SIZE) throw new ZombieCodecError('bad zombie board');
   let merchant: MerchantState | undefined;
   if (boardFlags & HAS_MERCHANT) {
@@ -617,6 +664,10 @@ export function readZombie(view: DataView, start: number, need: (bytes: number) 
     o += crossingSize(message.crossing);
   }
   if (o + extra - 4 + (status & HAS_CARE ? CARE_HEADER_BYTES : 0) > view.byteLength) throw new ZombieCodecError('short zombie state');
+  if (prep) {
+    message.prep = prep;
+    checkPrep(message);
+  }
   if (phaseCode & HAS_INCIDENT) {
     const code = view.getUint8(o++);
     const kind = CITY_EVENT_KINDS[code & ~SALVAGED];

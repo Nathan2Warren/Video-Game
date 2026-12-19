@@ -171,7 +171,8 @@ export class SurvivorCare {
   }
 
   request(id: number, q: CareOrder, tick: number): void {
-    if (q.runId !== this.waves.runId || (this.waves.phase !== 'wave' && this.waves.phase !== 'breather')) return;
+    const building = this.waves.phase === 'countdown' && this.waves.preparing && (fortAction(q.care) || q.care === 'release');
+    if (q.runId !== this.waves.runId || (!building && this.waves.phase !== 'wave' && this.waves.phase !== 'breather')) return;
     if (q.care === 'release') return this.cancel(id);
     if (q.care === 'ping') {
       const patient = this.patients.get(id);

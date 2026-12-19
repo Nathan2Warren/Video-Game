@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it, onTestFinished } from 'vitest';
-import { CITY, initPhysics, Simulation, TICK_HZ, ZOMBIE_ZONE, zombieTurnBudget, type WalkNode, type ZombieCityState, ZOMBIE_BREATHER_TICKS, zombiesInWave } from '@game/shared';
+import { CITY, initPhysics, Simulation, TICK_HZ, ZOMBIE_ZONE, zombieTurnBudget, type WalkNode, type ZombieCityState, preparationTicks, zombiesInWave } from '@game/shared';
 import { Zombies } from './zombies';
 
 beforeAll(() => initPhysics());
@@ -62,7 +62,7 @@ describe('Survival wave placement', () => {
       expect(game.stateFor(2).left).toBe(game.stateFor(1).left);
       for (const z of live()) game.damage(z.id, z.health, tick);
       game.step(tick + 1);
-      expect(waves).toMatchObject({ phase: 'breather', resolved: quota, nextAt: tick + 1 + ZOMBIE_BREATHER_TICKS });
+      expect(waves).toMatchObject({ phase: 'breather', resolved: quota, nextAt: tick + 1 + preparationTicks(i + 2) });
     }
   });
 
@@ -207,7 +207,7 @@ describe('Survival wave placement', () => {
           expect(waves.city?.stageTick).toBe(tick);
         }
       }
-      expect(waves).toMatchObject({ phase: 'breather', resolved: quota, nextAt: tick + ZOMBIE_BREATHER_TICKS });
+      expect(waves).toMatchObject({ phase: 'breather', resolved: quota, nextAt: tick + preparationTicks(wave + 1) });
       const current = waves.city;
       game.step(waves.nextAt - 1);
       expect(waves.city).toBe(current);

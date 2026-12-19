@@ -1,6 +1,6 @@
 import { holdCss } from './survival-hold';
 import { SupplyUpgradeUi } from './supply-upgrade';
-import { CITY_EVENTS, CITY_EVENT_RADIUS, RECALL_INTERVAL, RECALL_TICKS, cityEventReward, cityEventSite, cityEventWeapon } from '@game/shared';
+import { type PrepVote, READY_WARNING_TICKS, CITY_EVENTS, CITY_EVENT_RADIUS, RECALL_INTERVAL, RECALL_TICKS, cityEventReward, cityEventSite, cityEventWeapon } from '@game/shared';
 import { canAddWeapon, PRIMARY_LIMIT, primaryCount, rareWeapon, weaponBit, ALL_SUPPLIES, SUPPLY_BOOST, SUPPLY_HEAL, SUPPLY_SCRAP, SUPPLY_SITES, supplyBonus, bruteWave, hordeWave, zombieRoundEvent, shopAt, shopOffer, TICK_HZ, WEAPONS, ZOMBIE_NOTICES, ZOMBIE_SHOP, ZombieNotice, type ZombieRoundEvent, type ZombieStateMessage } from '@game/shared';
 import { approachName, nearestInfected, LastThree, type Contact } from './last-three';
 import { WaveClock } from './wave-clock';
@@ -147,7 +147,7 @@ export function zombieHud(state: ZombieStateMessage | null, tick: number, compac
     if (brute) lines.push('Get out of the orange ring');
     return {
       title: state.phase === 'countdown' ? countdown : state.phase === 'breather' ? next : title,
-      stat: shield || `${state.points.toLocaleString('en-US')} pts`,
+      stat: shield || (state.prep ? `${state.scrap} scrap` : `${state.points.toLocaleString('en-US')} pts`),
       lines,
     };
   }
@@ -157,7 +157,7 @@ export function zombieHud(state: ZombieStateMessage | null, tick: number, compac
   const mine = `You: ${points(state.points)} · ${state.myKills} ${state.myKills === 1 ? 'kill' : 'kills'} (room ${state.kills})`;
   switch (state.phase) {
     case 'countdown':
-      return { title: countdown, lines: ['Stay together. Wave 1 is coming.', fund] };
+      return { title: countdown, lines: [state.prep ? 'Build defenses or ready up to start early.' : 'Stay together. Wave 1 is coming.', fund] };
     case 'wave':
       return { title, lines: [...lines, mine, fund] };
     case 'breather':
@@ -265,6 +265,10 @@ ${holdCss}
 .zb span{display:block;opacity:.9;font-size:12px}
 .zb-compact{padding:3px 9px;border-radius:8px;background:#101c16d9;border-color:#a6de804d}
 .zb-compact .sq-bar{display:none}
+.zb-ready{margin-top:6px;pointer-events:auto;cursor:pointer;touch-action:manipulation;font:700 12px system-ui;font-variant-numeric:tabular-nums;border:1px solid #a6de8099;background:#b8e986;color:#152313;border-radius:7px;padding:6px 12px}
+.zb-ready[aria-pressed=true]{background:#213729;color:#d3f5b3}
+.zb-ready:focus-visible{outline:2px solid #ffda98}
+@media (pointer:coarse){.zb-ready{min-height:40px;margin-top:11px}}
 .zb-toggle{position:relative;display:flex;align-items:center;justify-content:center;gap:9px;min-height:22px;width:100%;padding:0;background:none;border:0;font:inherit;color:inherit;font-variant-numeric:tabular-nums}
 .zb-toggle:enabled{pointer-events:auto;cursor:pointer;touch-action:manipulation}
 .zb-toggle:enabled:after{content:'';width:6px;height:6px;border:solid #c5e8ac;border-width:0 2px 2px 0;transform:translateY(-2px) rotate(45deg)}
@@ -330,6 +334,7 @@ export class ZombieUi {
   private readonly stat = document.createElement('span');
   private expanded = false;
   private readonly summary = document.createElement('div');
+  private readonly ready = document.createElement('button');
   readonly powerExtras = document.createElement('div');
   private readonly record = document.createElement('span');
   private readonly cause = document.createElement('span');
@@ -366,6 +371,7 @@ export class ZombieUi {
     private readonly actions?: HTMLElement,
     sendUpgrade: (site: number) => void = () => {},
     private readonly busy = () => false,
+    private readonly sendVote: (vote: PrepVote) => void = () => {},
   ) {
     this.style.textContent = CSS;
     document.head.appendChild(this.style);
@@ -384,12 +390,16 @@ export class ZombieUi {
       if (!this.busy()) this.expanded = !this.expanded;
       this.toggle.blur();
     };
+    this.ready.className = 'zb-ready';
+    this.ready.hidden = true;
+    this.ready.title = 'When everyone is ready, the last three seconds begin';
+    this.ready.onclick = () => { this.vote(); this.ready.blur(); };
     this.guide.className = 'zb-guide';
     this.guide.hidden = true;
     this.guide.append(this.direction, this.bonus);
     this.upgrade = new SupplyUpgradeUi(touch, sendUpgrade);
     this.cause.className = 'zb-death';
-    this.root.append(this.toggle, this.cause, this.summary, this.guide, this.upgrade.channel);
+    this.root.append(this.toggle, this.cause, this.summary, this.guide, this.upgrade.channel, this.ready);
     if (this.actions) this.root.append(this.actions);
     this.record.className = 'record';
     this.root.append(this.record, this.powerExtras);
@@ -463,7 +473,17 @@ export class ZombieUi {
     }
   }
 
+  private vote(): void {
+    const s = this.state;
+    if (s?.prep && !this.ready.hidden && !this.busy()) this.sendVote({ runId: s.squad.runId, nextAt: s.nextAt, prep: !s.prep.mine });
+  }
+
   private onKey = (e: KeyboardEvent): void => {
+    if (e.code === 'F8' && !this.ready.hidden && !e.ctrlKey && !e.metaKey && !e.altKey && !e.defaultPrevented && !this.busy()) {
+      e.preventDefault();
+      if (!e.repeat) this.vote();
+      return;
+    }
     if (e.code === 'F6' && this.active && !e.ctrlKey && !e.metaKey && !e.altKey && !e.defaultPrevented && !this.busy()) {
       e.preventDefault();
       if (!e.repeat) this.expanded = !this.expanded;
@@ -580,6 +600,17 @@ export class ZombieUi {
       if (this.direction.textContent !== text) {
         this.guide.dataset.kind = isUpgrade ? 'upgrade' : next?.site.kind ?? '';
         this.direction.textContent = text;
+      }
+    }
+    const s = this.state;
+    const prep = s?.prep && s.nextAt - tick > READY_WARNING_TICKS ? s.prep : undefined;
+    if (this.ready.hidden === !!prep) this.ready.hidden = !prep;
+    if (prep) {
+      const label = prep.mine ? 'Undo ready' : prep.eligible === 1 ? 'Start wave' : 'Ready up';
+      const text = label + (prep.eligible > 1 ? ' · ' + prep.ready + '/' + prep.eligible : '') + keyTag('F8', this.touch);
+      if (this.ready.textContent !== text) {
+        this.ready.textContent = text;
+        this.ready.setAttribute('aria-pressed', String(prep.mine));
       }
     }
     const hud = zombieHud(this.state, tick, compact, this.playerId);

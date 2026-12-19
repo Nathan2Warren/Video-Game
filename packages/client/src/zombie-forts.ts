@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import {
-  GEAR_CAP, GEAR_LIMIT, GUARD_HP, panelHP, powered, SOCKETS, type Barricade, type CarCabin, type CarFort,
+  canFortify, GEAR_CAP, GEAR_LIMIT, GUARD_HP, panelHP, powered, SOCKETS, type Barricade, type CarCabin, type CarFort,
   type FortAction, type Socket, type ZombieStateMessage,
 } from '@game/shared';
 import type { CarPose } from './car-fleet';
@@ -17,7 +17,7 @@ const capacity = 1200 + GEAR_LIMIT * 28;
 const brightCapacity = 96 + GEAR_LIMIT * 11 + 11;
 
 export function shopPower(s: ZombieStateMessage | null): number {
-  if (!s?.fort || (s.phase !== 'wave' && s.phase !== 'breather')) return 0;
+  if (!s?.fort || !canFortify(s)) return 0;
   let mask = 0;
   for (let i = 0; i < s.fort.power.length; i++) {
     if (powered(s.fort.power[i]!, s.wave, s.phase)) mask |= 1 << i;
@@ -51,7 +51,7 @@ export class ZombieForts {
     private cabin: (car: CarPose) => CarCabin) {}
 
   begin(s: ZombieStateMessage | null): boolean {
-    if (!s || (s.phase !== 'wave' && s.phase !== 'breather')) {
+    if (!s || !canFortify(s)) {
       if (this.run || this.group.visible) this.reset();
       return false;
     }
