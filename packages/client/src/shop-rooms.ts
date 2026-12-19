@@ -380,11 +380,11 @@ export class ShopRooms {
     for (const q of this.shops) this.byPane.set(q.pane, q);
     this.capacity = this.shops.length + GONE_CAP;
     const n = this.capacity * 4;
+    // Default usage lets the renderer reuse the last upload until update() marks a changed range.
     this.position = new THREE.BufferAttribute(new Float32Array(n * 3), 3);
     this.roomUv = new THREE.BufferAttribute(new Float32Array(n * 2), 2);
     this.room = new THREE.BufferAttribute(new Float32Array(n * 4), 4);
     this.frame = new THREE.BufferAttribute(new Float32Array(n * 3), 3);
-    for (const a of [this.position, this.roomUv, this.room, this.frame]) a.setUsage(THREE.DynamicDrawUsage);
     const index = new Uint32Array(this.capacity * 6);
     for (let i = 0; i < this.capacity; i++) index.set([i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3], i * 6);
     this.geometry.setIndex(new THREE.BufferAttribute(index, 1));

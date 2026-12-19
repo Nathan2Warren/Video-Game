@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { BufferAttribute, DynamicDrawUsage } from 'three/webgpu';
 import { CITY_WITH_BASE, GlassMap } from '@game/shared';
 import { planShopRooms, RoomKind, ShopRooms, splitShops, windowRoom } from './shop-rooms';
 
@@ -72,9 +73,15 @@ describe('shop rooms', () => {
     rooms.setShown([quads[0]!.pane, quads[1]!.pane, upstairs]);
     rooms.update();
     expect(rooms.count).toBe(2);
+    const attributes = Object.values(rooms.mesh.geometry.attributes) as BufferAttribute[];
+    const versions = attributes.map((a) => a.version);
+    for (const a of attributes) expect(a.usage).not.toBe(DynamicDrawUsage);
+    rooms.update();
+    expect(attributes.map((a) => a.version)).toEqual(versions);
     rooms.setGone([upstairs, quads[0]!.pane]);
     rooms.update();
     expect(rooms.count).toBe(3);
+    attributes.forEach((a, i) => expect(a.version).toBeGreaterThan(versions[i]!));
     rooms.setShown([]);
     rooms.update(true);
     // Warming draws one empty quad so the shader compiles behind the loading screen.

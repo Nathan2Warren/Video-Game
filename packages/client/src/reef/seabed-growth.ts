@@ -96,7 +96,6 @@ export class SeabedGrowth {
         mesh.name = `seabed-growth-${kind}-${v}`;
         mesh.count = 0;
         mesh.frustumCulled = false;
-        mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
         this.group.add(mesh);
         this.batches.push({ mesh, pieces });
       }
