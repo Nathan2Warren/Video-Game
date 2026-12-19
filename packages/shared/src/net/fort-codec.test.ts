@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PROTOCOL_VERSION } from '../constants';
-import { GEAR_CAP, GEAR_KINDS, GEAR_LIMIT, GEAR_USES, PACKABLE, type FieldGear, type GearKind } from '../zombies/fortifications';
+import { GEAR_CAP, GEAR_KINDS, GEAR_LIMIT, GEAR_USES, isPanelGear, PACKABLE, type FieldGear, type GearKind } from '../zombies/fortifications';
 import { decode, encode, MessageType, ProtocolError } from './codec';
 import type { ZombieStateMessage } from './zombie-codec';
 
@@ -11,7 +11,7 @@ const state: ZombieStateMessage = {
 };
 const fort = { power: [0, 4, 0], missing: 0, cars: [] };
 const item = (kind: GearKind, id = 1): FieldGear => ({
-  id, owner: 255, kind, remaining: GEAR_USES[kind], packed: false, panel: kind === 'electric' ? 65535 : 0,
+  id, owner: 255, kind, remaining: GEAR_USES[kind], packed: false, panel: isPanelGear(kind) ? 65535 : 0,
   x: -30.5, y: 1.25, z: 1024, yaw: Math.fround(-Math.PI / 3),
 });
 const packet = (...gear: FieldGear[]) => new Uint8Array(encode({ ...state, fort: { ...fort, gear } }));
@@ -31,7 +31,7 @@ describe('Survival fort equipment', () => {
   });
 
   it('round-trips a full kit alongside car quotes, installed upgrades and pending orders', () => {
-    const gear = GEAR_KINDS.map((kind, i) => ({ ...item(kind, i + 1), packed: PACKABLE.includes(kind) }));
+    const gear = GEAR_KINDS.slice(0, GEAR_LIMIT - 4).map((kind, i) => ({ ...item(kind, i + 1), packed: PACKABLE.includes(kind) }));
     gear.push({ ...item('turret', 0xffffffff), remaining: 1 }, { ...item('wire', 51), owner: 0xffffffff },
       item('remote', 52), item('ammoBox', 53));
     expect(gear).toHaveLength(GEAR_LIMIT);
@@ -42,6 +42,14 @@ describe('Survival fort equipment', () => {
     };
     expect(decode(encode(full))).toStrictEqual(full);
     expect(() => packet(...gear, item('wire', 54))).toThrow();
+  });
+
+  it('round-trips every kit and disallows multiple attachments on one panel', () => {
+    for (const kind of GEAR_KINDS) {
+      expect(decode(packet(item(kind)))).toMatchObject({ fort: { gear: [item(kind)] } });
+    }
+    expect(() => packet(item('electric'), item('spikeWall', 2))).toThrow();
+    expect(() => packet({ ...item('shockBars'), panel: 0 })).toThrow();
   });
 
   it('requires a target and generation for equipment orders, including renewals', () => {
@@ -70,7 +78,7 @@ describe('Survival fort equipment', () => {
     expect(() => decode(new Uint8Array([...bytes, 0]))).toThrow(ProtocolError);
     // First compact row starts with kind, charges, id, owner, then four floats and the panel.
     for (const [offset, value] of [
-      [-1, (GEAR_LIMIT + 1) << 1], [0, 8], [0, 128], [1, 0], [1, 9], [2, 0], [3, 0],
+      [-1, (GEAR_LIMIT + 1) << 1], [0, GEAR_KINDS.length], [0, 128], [1, 0], [1, 9], [2, 0], [3, 0],
       [22 + 2, 1], // Duplicate id in the second row.
       [42 + 1, 1], // Remote charges have no counter.
     ] as const) {

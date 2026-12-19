@@ -1,6 +1,6 @@
 import {
   BLEED_TICKS, Buttons, CARE_REACH, CARE_TIMEOUT, dragInput, DROP_OPEN,
-  fortAction, fortTicks, gearKind, helping, idleInput, IMMUNITY_TICKS, isDead, patientInput,
+  fortAction, fortTicks, gearKind, isPanelGear, helping, idleInput, IMMUNITY_TICKS, isDead, patientInput,
   RECALL_TICKS, REVIVE_HP, REVIVE_TICKS, TICK_HZ, unset, ZombieNotice,
   type CareHold, type CareOrder, type CareState, type DeathCauseId, type InputCommand, type Patient,
   type Simulation, type ZombieWaves,
@@ -191,7 +191,7 @@ export class SurvivorCare {
     if (q.care === 'recall' && this.waves.phase !== 'wave') return;
     this.host.interruptUpgrade(id);
     this.cancel(id);
-    const aimed = q.care === 'deploy' || (gearKind(q.care) && q.care !== 'electric');
+    const aimed = q.care === 'deploy' || (gearKind(q.care) && !isPanelGear(q.care));
     this.requests.set(id, aimed ? { ...q, placementYaw: this.host.placementYaw(id) } : q);
   }
 

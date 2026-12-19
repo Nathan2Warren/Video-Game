@@ -1,5 +1,5 @@
 import { BARRICADE_DISTANCE, BLEED_TICKS, CARE_REACH, REVIVE_TICKS, TICK_HZ, FORT_COST, GEAR_CAP, GEAR_KINDS, GEAR_LIMIT, GEAR_REACH, type GearKind } from '@game/shared';
-import { chargeLocation, gearRemaining, kitOffer, KITS, type GearSelection } from './field-equipment';
+import { chargeLocation, gearRemaining, kitOffer, KITS, remoteReady, type GearSelection } from './field-equipment';
 import { control, deskKey, holdHint, keyTag } from './input-hints';
 import { SHOPS, powered, SUPPLY_CHANNEL_SECONDS, SUPPLY_BOOST, SUPPLY_HEAL, SUPPLY_SCRAP, SUPPLY_SITES, supplyBonus, BARRICADE_COST, BARRICADE_HP, REPAIR_COST, type Barricade, SUPPLIES, supplyOffer, ZOMBIE_NOTICES, type SquadOrder, type ZombieStateMessage } from '@game/shared';
 
@@ -189,15 +189,17 @@ export class SquadUi {
     element('summary', shelter, 'Fortify buildings and vehicles');
     this.shelter = element('small', shelter);
 
-    this.packed = group(equipment, 'Packed gear and live charges');
+    this.packed = group(equipment, 'Packed gear and remote triggers');
     this.inventory = element('div', this.packed);
     element('p', equipment, `Select a kit and face clear ground. ${place} to deploy it.`).className = 'sq-guide';
     const utilities = group(equipment, 'Field supplies');
-    const traps = group(equipment, 'Explosives');
+    const traps = group(equipment, 'Traps and alarms');
     this.defenses = defenses;
     const kits: Record<GearKind, HTMLElement> = {
       electric: walls, turret: defenses, wire: defenses, ammoBox: utilities, proximity: traps,
       remote: traps, speaker: utilities, spotlight: utilities,
+      spikeWall: defenses, shockBars: defenses, flameTrap: traps, ceilingTurret: defenses,
+      tripwire: traps, oil: traps, climbSpikes: defenses,
     };
     for (const kind of GEAR_KINDS) {
       const row = element('div', kits[kind]);
@@ -285,12 +287,12 @@ export class SquadUi {
       if (button.disabled !== disabled) button.disabled = disabled;
     }
     // A pack or deployment gets a fresh id. Retire its exact button instead of redirecting a press.
-    for (const [id, { row }] of this.ready) if (!gear.some(g => g.id === id)) {
+    for (const [id, { row }] of this.ready) if (!gear.some(g => g.id === id && (g.packed || remoteReady(g)))) {
       row.remove();
       this.ready.delete(id);
     }
     for (const item of gear) {
-      if (!item.packed && item.kind !== 'remote') continue;
+      if (!item.packed && !remoteReady(item)) continue;
       const { id, kind, packed } = item;
       let entry = this.ready.get(id);
       if (!entry) {
@@ -300,7 +302,7 @@ export class SquadUi {
         const title = KITS[kind].name + ' #' + id;
         element('b', info, title);
         element('small', info, packed ? 'Packed · ' + gearRemaining(item) : chargeLocation(item));
-        const button = element('button', row, packed ? 'Deploy free' : 'Detonate…');
+        const button = element('button', row, packed ? 'Deploy free' : kind === 'oil' ? 'Ignite…' : 'Detonate…');
         button.setAttribute('aria-label', button.textContent + ' · ' + title);
         button.onclick = () => this.selectGear(packed ? 'deploy' : 'detonate', kind, id);
         entry = { row, button };

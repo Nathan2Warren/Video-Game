@@ -1,17 +1,17 @@
-import { GEAR_CAP, GEAR_KINDS, GEAR_LIMIT, GEAR_USES, GUARD_HP, PACKABLE, PLATE_HP, SOCKETS, type FieldGear, type FortState } from '../zombies/fortifications';
+import { GEAR_CAP, GEAR_KINDS, GEAR_LIMIT, GEAR_USES, GUARD_HP, isPanelGear, PACKABLE, PLATE_HP, SOCKETS, type FieldGear, type FortState } from '../zombies/fortifications';
 import { VEHICLE_HEALTH } from '../vehicle';
 
 // The offer byte also holds the gear count. With no gear the packet is unchanged.
 const PACKED = 128;
 const WIDE_IDS = 64;
 const wide = (g: FieldGear) => g.id > 255 || g.owner > 255;
-const gearBytes = (large: boolean, electric: boolean) => 2 + (large ? 8 : 2) + 4 * 4 + (electric ? 2 : 0);
+const gearBytes = (large: boolean, mounted: boolean) => 2 + (large ? 8 : 2) + 4 * 4 + (mounted ? 2 : 0);
 
 export function fortSize(f: FortState): number {
   let bytes = 10 + (f.offer ? 9 : 0) + f.cars.length * 9;
   if (f.gear) {
     if (f.gear.length > GEAR_LIMIT) throw new Error('too much field gear');
-    for (const g of f.gear) bytes += gearBytes(wide(g), g.kind === 'electric');
+    for (const g of f.gear) bytes += gearBytes(wide(g), isPanelGear(g.kind));
   }
   return bytes;
 }
@@ -44,8 +44,8 @@ function check(f: FortState): void {
         !Number.isFinite(Math.fround(g.x) + Math.fround(g.y) + Math.fround(g.z) + Math.fround(g.yaw))) {
       throw new Error('bad field gear');
     }
-    if (g.kind === 'electric') {
-      if (!Number.isInteger(g.panel) || g.panel < 1 || g.panel > 65535 || panels.has(g.panel)) throw new Error('bad electric panel');
+    if (isPanelGear(g.kind)) {
+      if (!Number.isInteger(g.panel) || g.panel < 1 || g.panel > 65535 || panels.has(g.panel)) throw new Error('bad panel attachment');
       panels.add(g.panel);
     } else if (g.panel !== 0) throw new Error('unexpected panel');
     counts.set(g.kind, n);
@@ -89,7 +89,7 @@ export function writeFort(f: FortState, v: DataView, at: number): number {
     v.setFloat32(at + 8, g.z);
     v.setFloat32(at + 12, g.yaw);
     at += 16;
-    if (g.kind === 'electric') { v.setUint16(at, g.panel); at += 2; }
+    if (isPanelGear(g.kind)) { v.setUint16(at, g.panel); at += 2; }
   }
   return at;
 }
@@ -116,7 +116,7 @@ export function readFort(v: DataView, at: number): FortState {
     const tag = v.getUint8(at);
     const kind = GEAR_KINDS[tag & ~(PACKED | WIDE_IDS)];
     const large = !!(tag & WIDE_IDS);
-    if (!kind || at + gearBytes(large, kind === 'electric') > v.byteLength) throw new Error('bad field gear length');
+    if (!kind || at + gearBytes(large, isPanelGear(kind)) > v.byteLength) throw new Error('bad field gear length');
     const remaining = v.getUint8(at + 1);
     const id = large ? v.getUint32(at + 2) : v.getUint8(at + 2);
     const owner = large ? v.getUint32(at + 6) : v.getUint8(at + 3);
@@ -125,8 +125,8 @@ export function readFort(v: DataView, at: number): FortState {
     at += large ? 10 : 4;
     const x = v.getFloat32(at), y = v.getFloat32(at + 4), z = v.getFloat32(at + 8), yaw = v.getFloat32(at + 12);
     at += 16;
-    const panel = kind === 'electric' ? v.getUint16(at) : 0;
-    if (kind === 'electric') at += 2;
+    const panel = isPanelGear(kind) ? v.getUint16(at) : 0;
+    if (isPanelGear(kind)) at += 2;
     (f.gear ??= []).push({ kind, packed: !!(tag & PACKED), remaining, id, owner, x, y, z, yaw, panel });
   }
   check(f);

@@ -2,6 +2,7 @@ export * from './rules';
 export * from './rescue';
 export * from './crawl';
 export * from './fortifications';
+export * from './safehouse-traps';
 export * from './drops';
 export * from './city';
 export * from './city-events';

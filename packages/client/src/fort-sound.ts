@@ -22,6 +22,7 @@ function stop(v: Voice) {
 export class FortSound {
   private motor: Voice | undefined;
   private speaker: Voice | undefined;
+  private alarm: Voice | undefined;
   private scrape: Voice | undefined;
   private bus: Bus | undefined;
   private window = 0;
@@ -37,6 +38,30 @@ export class FortSound {
     if (bus === this.bus) return;
     this.silence();
     this.bus = bus;
+  }
+
+  private tripwire(bus: Bus | undefined, at: FieldGear | undefined, l: Listener): void {
+    if (!at || !bus) {
+      if (this.alarm) stop(this.alarm);
+      this.alarm = undefined;
+      return;
+    }
+    if (!this.alarm) {
+      const source = bus.ctx.createBufferSource();
+      const buffer = bus.ctx.createBuffer(1, 12000, 12000);
+      const data = buffer.getChannelData(0);
+      // Three short, distinct chirps followed by half a second of silence.
+      for (let n = 0; n < 3; n++) for (let i = 0; i < 1300; i++) {
+        data[n * 2300 + i] = Math.sin(Math.PI * i / 1300) ** 2 * Math.sin(2 * Math.PI * i * (960 + n * 180) / 12000);
+      }
+      const chain = new Chain(bus, 0.06);
+      source.buffer = buffer;
+      source.loop = true;
+      source.connect(chain.input);
+      source.start();
+      this.alarm = { source, chain };
+    }
+    this.alarm.chain.place(placement(l, at, PROFILES.voice), 0.105, 0.045);
   }
 
   /** Compare consecutive reliable messages, even when the board was built
@@ -61,13 +86,20 @@ export class FortSound {
 
   update(bus: Bus | undefined, mask: number, tick: number, l: Listener, gear?: readonly FieldGear[]): void {
     this.connect(bus);
+    let alarm: FieldGear | undefined;
+    let alarmRange = 45;
     let speaker: FieldGear | undefined;
     let range = 24;
     if (gear) for (const g of gear) {
+      if (g.kind === 'tripwire' && g.remaining === 1) {
+        const d = Math.hypot(l.x - g.x, l.z - g.z, l.y - g.y);
+        if (d < alarmRange) { alarmRange = d; alarm = g; }
+      }
       if (g.kind !== 'speaker' || g.packed) continue;
       const d = Math.hypot(l.x - g.x, l.z - g.z, l.y - g.y);
       if (d < range) { range = d; speaker = g; }
     }
+    this.tripwire(bus, alarm, l);
     if (speaker && bus) {
       // A short two-note call every three seconds, with silent space for squad voice.
       if (!this.speaker) {
@@ -99,7 +131,8 @@ export class FortSound {
       const d = Math.hypot(l.x - pad.x, l.z - pad.z, l.y);
       if (d < distance) { distance = d; nearest = pad; }
     }
-    this.caption = tick < this.start + 2 * TICK_HZ ? this.text : speaker ?
+    this.caption = alarm ? bearingArrow(alarm.x - l.x, alarm.z - l.z, l.yaw) + ' Tripwire #' + alarm.id +
+      ' · ' + Math.round(alarmRange) + ' m' : tick < this.start + 2 * TICK_HZ ? this.text : speaker ?
       bearingArrow(speaker.x - l.x, speaker.z - l.z, l.yaw) + ' Decoy calling' : nearest ?
       bearingArrow(nearest.x - l.x, nearest.z - l.z, l.yaw) + ' Generator humming' : '';
     if (!nearest || !bus) {
@@ -152,7 +185,8 @@ export class FortSound {
     if (this.motor) stop(this.motor);
     if (this.scrape) stop(this.scrape);
     if (this.speaker) stop(this.speaker);
-    this.motor = this.scrape = this.speaker = undefined;
+    if (this.alarm) stop(this.alarm);
+    this.motor = this.scrape = this.speaker = this.alarm = undefined;
   }
 
   reset(): void {

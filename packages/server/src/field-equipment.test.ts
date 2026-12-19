@@ -204,6 +204,112 @@ describe('Survival field equipment', () => {
     expect(list()).toHaveLength(0);
   });
 
+  const run = (ticks: number) => {
+    for (let i = 0; i < ticks; i++) gear().step(++room.tick);
+  };
+
+  it('fits spikes once and retaliates only on actual damage ticks', () => {
+    const b = panel();
+    game().barricades.panels.push(b);
+    expect(hold(quote('shockBars', b.id))).toBe(ZombieNotice.TargetChanged);
+    const spikes = buy('spikeWall', b.id);
+    expect(hold(quote('electric', b.id))).toBe(ZombieNotice.AlreadyFitted);
+    const z = target();
+    Object.assign(z, { x: 30, y: 0, z: b.z - 0.6, health: 56, downUntil: 0 });
+    for (const t of [0, 3]) game().barricades.attack(z, 30, -216, room.tick + t, 1);
+    expect(z.health).toBe(28);
+    expect(spikes.remaining).toBe(GEAR_USES.spikeWall - 1);
+    game().barricades.attack(z, 30, -216, room.tick + 27, 1);
+    expect(z.health).toBe(0);
+    expect(state().myKills).toBe(1);
+  });
+
+  it('shocks an attacking infected through a window fitting and loses it when the mount breaks', () => {
+    const board = SOCKETS[1]!;
+    game().barricades.mount(board);
+    const piece = game().barricades.panels[0]!;
+    put(first, piece.x - 1, piece.z);
+    const bars = buy('shockBars', piece.id);
+    const z = target();
+    Object.assign(z, { x: piece.x + 0.6, y: 0, z: piece.z, health: 100, downUntil: 0 });
+    game().barricades.attack(z, piece.x - 1, piece.z, room.tick, 1);
+    expect(z.health).toBe(80);
+    expect(z.downUntil).toBeGreaterThan(room.tick);
+    expect(bars.remaining).toBe(GEAR_USES.shockBars - 1);
+    game().barricades.remove(piece);
+    gear().checkSupport();
+    expect(list()).toHaveLength(0);
+  });
+
+  it('alarms on first ground contact only and expires after four seconds', () => {
+    const wire = buy('tripwire');
+    const z = target();
+    Object.assign(z, { x: wire.x, z: wire.z, y: 0, lift: 0.4 });
+    run(4);
+    expect(wire.remaining).toBe(2);
+    z.lift = 0;
+    run(4);
+    expect(wire.remaining).toBe(1);
+    expect(decode(encode(state()))).toMatchObject({ fort: { gear: [wire] } });
+    run(4 * TICK_HZ);
+    expect(list()).toHaveLength(0);
+  });
+
+  it('lets a teammate ignite oil once and protects enemies behind walls', () => {
+    const oil = buy('oil');
+    const [a, b] = [...game().zombies.values()];
+    Object.assign(a!, { x: oil.x, y: 0, z: oil.z, health: 60 });
+    Object.assign(b!, { x: oil.x, y: 0, z: oil.z - 1.5, health: 60 });
+    game().barricades.panels.push({ ...panel(), z: oil.z - 0.75 });
+    run(TICK_HZ);
+    expect(a!.health).toBe(60);
+    const trigger = quote('detonate', oil.id);
+    hold(trigger, [other]);
+    expect(state(other).notice).toBe(ZombieNotice.Detonated);
+    expect(hold(trigger)).toBe(ZombieNotice.TargetChanged);
+    run(TICK_HZ);
+    expect(a!.health).toBe(0);
+    expect(state().myKills).toBe(1);
+    expect(b!.health).toBe(60);
+    run(5 * TICK_HZ);
+    expect(list()).toHaveLength(0);
+  });
+
+  it('sprays a visible cone on approach and lights oil in its path', () => {
+    const jet = buy('flameTrap');
+    put(first, 30, -219.5);
+    const oil = buy('oil');
+    const [a, b, c] = [...game().zombies.values()];
+    Object.assign(a!, { x: jet.x, y: 0, z: jet.z - 4, health: 100 });
+    Object.assign(b!, { x: jet.x, y: 0, z: jet.z + 1, health: 100 });
+    Object.assign(c!, { x: jet.x + 1.3, y: 0, z: jet.z - 1, health: 100 });
+    const wall = { ...panel(), z: jet.z - 1 };
+    game().barricades.panels.push(wall);
+    run(TICK_HZ);
+    expect(jet.remaining).toBe(GEAR_USES.flameTrap);
+    game().barricades.remove(wall);
+    run(TICK_HZ / 2);
+    expect(jet.remaining).toBe(GEAR_USES.flameTrap - 1);
+    expect(oil.remaining).toBe(1);
+    expect([a!.health, b!.health, c!.health]).toEqual([45, 100, 100]);
+  });
+
+  it('requires a real ceiling, fires behind the builder and falls with the tile', () => {
+    expect(hold(quote('ceilingTurret'))).toBe(ZombieNotice.NoMount);
+    expect(state().scrap).toBe(2000);
+    put(first, 17, -175);
+    const turret = buy('ceilingTurret');
+    expect(turret.y).toBeGreaterThan(2.5);
+    const z = target();
+    Object.assign(z, { x: turret.x, y: 0, z: turret.z + 1, health: 24 });
+    run(8);
+    expect(z.health).toBe(0);
+    const hit = room.sim.physics.raycast(turret.x, turret.y - 0.5, turret.z, 0, 1, 0, 0.8);
+    room.sim.breakChunks([hit!.chunk!]);
+    gear().checkSupport();
+    expect(list()).toHaveLength(0);
+  });
+
   it('restricts turret shots to visible infected in the forward arc and credits the builder', () => {
     const g = buy('turret');
     const z = target();

@@ -1,5 +1,5 @@
 import {
-  CARE_REACH, facingBarricade, FORT_COST, GEAR_CAP, GEAR_LIMIT, GEAR_REACH, GEAR_USES, PACKABLE, SUPPLY_SITES,
+  acceptsMount, isPanelGear, CARE_REACH, facingBarricade, FORT_COST, GEAR_CAP, GEAR_LIMIT, GEAR_REACH, GEAR_USES, PACKABLE, SUPPLY_SITES,
   type Barricade, type FieldGear, type GearAction, type GearKind, type SimPlayer, type ZombieStateMessage,
 } from '@game/shared';
 
@@ -18,6 +18,13 @@ export const KITS: Record<GearKind, { name: string; detail: string }> = {
   proximity: { name: 'Proximity mine', detail: 'Triggers once when infected come close.' },
   remote: { name: 'Remote charge', detail: 'Anyone in the squad can trigger it here during a wave.' },
   speaker: { name: 'Decoy speaker', detail: `Lures ordinary infected for ${GEAR_USES.speaker} seconds of wave time.` },
+  spikeWall: { name: 'Spike wall', detail: 'Fit a closed barrier. Deals 28 damage on each of the next 24 hits.' },
+  shockBars: { name: 'Electric window bars', detail: 'Fit a boarded window. Stuns and shocks 12 attackers.' },
+  flameTrap: { name: 'Flamethrower trap', detail: 'Sprays a 5 m cone on approach. 16 bursts. Lights oil.' },
+  ceilingTurret: { name: 'Ceiling turret', detail: 'Mount indoors with 2.6–7.5 m clearance. 60 shots in all directions up to 12 m.' },
+  tripwire: { name: 'Tripwire alarm', detail: 'Signals the first infected to cross a 2.4 m strip. Single use.' },
+  oil: { name: 'Oil slick', detail: 'Ignite from Equipment or with a flame trap. Burns for 6 seconds.' },
+  climbSpikes: { name: 'Anti-climb spikes', detail: 'Lay a 2.4 m strip along an exposed upper edge to block climbing piles.' },
   spotlight: { name: 'Spotlight', detail: 'Keeps the area lit through blackouts. Unlimited power.' },
 };
 
@@ -31,10 +38,13 @@ export function kitOffer(s: ZombieStateMessage, kind: GearKind) {
 }
 
 export function gearRemaining(g: FieldGear): string {
-  if (g.kind === 'spotlight') return 'Unlimited';
+  if (g.kind === 'spotlight' || g.kind === 'climbSpikes') return 'Unlimited';
+  if (g.kind === 'flameTrap') return Math.floor(g.remaining / 2) + ' bursts';
   if (g.kind === 'speaker') return g.remaining + 's left';
   return g.remaining + '/' + GEAR_USES[g.kind] + ' left';
 }
+
+export const remoteReady = (g: FieldGear) => !g.packed && (g.kind === 'remote' || (g.kind === 'oil' && g.remaining === 2));
 
 /** A stable landmark helps the squad distinguish multiple charges even when moving. */
 export function chargeLocation(g: FieldGear): string {
@@ -56,16 +66,17 @@ export function gearChoice(q: GearSelection, s: ZombieStateMessage, p: SimPlayer
   const gear = s.fort?.gear ?? [];
   if (q.action === 'deploy' || q.action === 'detonate') {
     const item = gear.find(g => g.id === q.target && g.kind === q.kind);
-    if (!item || (q.action === 'deploy' ? !item.packed : item.packed || item.kind !== 'remote' || s.phase !== 'wave')) return;
+    if (!item || (q.action === 'deploy' ? !item.packed : !remoteReady(item) || s.phase !== 'wave')) return;
     return quote(q.action, item.id);
   }
   if (kitOffer(s, q.action).disabled) return;
-  if (q.action !== 'electric') return quote(q.action, 1);
+  if (!isPanelGear(q.action)) return quote(q.action, 1);
   const panel = facingBarricade(panels, p, yaw);
-  if (panel && !panel.socket && !gear.some(g => g.panel === panel.id) &&
-      Math.hypot(p.x - panel.x, p.y - panel.y, p.z - panel.z) <= CARE_REACH) return quote('electric', panel.id);
+  if (panel && acceptsMount(q.action, panel) && !gear.some(g => g.panel === panel.id) &&
+      Math.hypot(p.x - panel.x, p.y - panel.y, p.z - panel.z) <= CARE_REACH) return quote(q.action, panel.id);
+  const mount = q.action === 'electric' ? 'portable barricade' : q.action === 'shockBars' ? 'boarded window' : 'closed barrier';
   return {
-    action: 'blocked' as const, target: 0, generation: 0, reason: `Electric fence · Face a portable barricade without a fence within ${CARE_REACH} m`,
+    action: 'blocked' as const, target: 0, generation: 0, reason: `${KITS[q.action].name} · Face a ${mount} without a trap within ${CARE_REACH} m`,
   };
 }
 
@@ -80,13 +91,16 @@ export function nearbyGear(s: ZombieStateMessage, p: SimPlayer) {
 }
 
 export function gearPrompt(action: GearAction, id: number, s: ZombieStateMessage) {
-  if (action === 'detonate') return { verb: 'Detonate #' + id, detail: 'Single use · Release to cancel' };
+  if (action === 'detonate') {
+    const oil = s.fort?.gear?.some(g => g.id === id && g.kind === 'oil');
+    return { verb: (oil ? 'Ignite #' : 'Detonate #') + id, detail: 'Single use · Release to cancel' };
+  }
   if (action === 'pack' || action === 'deploy' || action === 'resupply') {
     const item = s.fort?.gear?.find(g => g.id === id);
     const verb = action === 'resupply' ? 'Take ammo' : (action === 'pack' ? 'Pack ' : 'Deploy ') + (item ? KITS[item.kind].name : 'gear');
     const note = action === 'deploy' ? `Free · ${GEAR_REACH} m ahead` : action === 'pack' ? 'Keep uses' : 'Gun in hand';
     return { verb, detail: item ? gearRemaining(item) + ' · ' + note : note };
   }
-  const at = action === 'electric' ? 'Barricade #' + id : GEAR_REACH + ' m ahead';
-  return { verb: (action === 'electric' ? 'Fit ' : 'Place ') + KITS[action].name, detail: `${at} · ${FORT_COST[action]} scrap` };
+  const at = isPanelGear(action) ? 'Barricade #' + id : GEAR_REACH + ' m ahead';
+  return { verb: (isPanelGear(action) ? 'Fit ' : 'Place ') + KITS[action].name, detail: `${at} · ${FORT_COST[action]} scrap` };
 }

@@ -1,13 +1,14 @@
 import type { Vector4 } from 'three/webgpu';
 import {
-  BARRICADE_HALF_DEPTH, BARRICADE_HALF_SPAN, GEAR_USES, gearHalfDepth, gearHalfSpan,
+  acceptsMount, isPanelGear, panelSpan, BARRICADE_HALF_DEPTH, BARRICADE_HALF_SPAN, GEAR_USES, gearHalfDepth, gearHalfSpan,
   type Barricade, type FieldGear, type gearSite,
 } from '@game/shared';
+import { drawTrap } from './safehouse-traps';
 import { powerAt } from './harbor-lighting';
 
-export type GearSite = ReturnType<typeof gearSite>;
+export type GearSite = ReturnType<typeof gearSite> & { half?: number };
 type Unit = GearSite & { level: number };
-type Box = (x: number, y: number, z: number, w: number, h: number, d: number, color: number,
+export type Box = (x: number, y: number, z: number, w: number, h: number, d: number, color: number,
   roll?: number, glow?: boolean, pitch?: number) => void;
 
 /** Cache visible poses, including the three-step charge gauges. New packets with identical
@@ -21,24 +22,26 @@ export class FieldGearView {
     let n = 0, changed = false;
     const prev = this.preview;
     if (prev?.kind !== preview?.kind || prev?.x !== preview?.x || prev?.y !== preview?.y ||
-      prev?.z !== preview?.z || prev?.yaw !== preview?.yaw) {
+      prev?.z !== preview?.z || prev?.yaw !== preview?.yaw || prev?.half !== preview?.half) {
       this.preview = preview && { ...preview };
       changed = true;
     }
     if (gear) for (const g of gear) {
       if (g.packed) continue;
-      const p = g.kind === 'electric' ? panels.find(b => b.id === g.panel && !b.socket && b.hp > 0) : g;
+      const p = isPanelGear(g.kind) ? panels.find(b => b.id === g.panel && acceptsMount(g.kind, b)) : g;
       if (!p || (p.x - at.x) ** 2 + (p.z - at.z) ** 2 > 65 ** 2) continue;
+      const half = 'hp' in p ? panelSpan(p) : gearHalfSpan(g.kind);
       let level = 1;
       if (g.kind === 'spotlight') level = Number(powerAt(banks, p) < 0.5);
-      else if (g.kind === 'electric') level = g.remaining % 2 ? -1 : 1; // Snap to a new arc after each shock.
-      else if (g.kind === 'ammoBox' || g.kind === 'turret' || g.kind === 'speaker') {
+      else if (g.kind === 'tripwire' || g.kind === 'oil') level = g.remaining;
+      else if (g.kind === 'electric' || g.kind === 'shockBars' || g.kind === 'flameTrap') level = g.remaining % 2 ? -1 : 1; // Snap to a new arc after each shock.
+      else if (g.kind === 'ammoBox' || g.kind === 'turret' || g.kind === 'ceilingTurret' || g.kind === 'speaker') {
         level = Math.ceil(g.remaining * 3 / GEAR_USES[g.kind]);
       }
       const old = this.shown[n++];
       if (old && old.kind === g.kind && old.x === p.x && old.y === p.y && old.z === p.z &&
-        old.yaw === p.yaw && old.level === level) continue;
-      this.shown[n - 1] = { kind: g.kind, x: p.x, y: p.y, z: p.z, yaw: p.yaw, level };
+        old.yaw === p.yaw && old.level === level && old.half === half) continue;
+      this.shown[n - 1] = { kind: g.kind, x: p.x, y: p.y, z: p.z, yaw: p.yaw, level, half };
       changed = true;
     }
     if (this.shown.length === n) return changed;
@@ -52,22 +55,22 @@ const rubber = 0x152029, slate = 0x354954, steel = 0x98aeb5, amber = 0xffa52b;
 const ice = 0x5cecff, pink = 0xff5ca3, mint = 0x70ffca, red = 0xff563d;
 
 /** Amber open corners show the proposed footprint. Only a server-confirmed unit gets a model. */
-export function drawFootprint({ kind }: GearSite, box: Box): void {
-  const w = kind === 'electric' ? BARRICADE_HALF_SPAN : gearHalfSpan(kind);
-  const d = kind === 'electric' ? BARRICADE_HALF_DEPTH : gearHalfDepth(kind);
-  const y = kind === 'electric' ? 1.51 : 0.06;
+export function drawFootprint({ kind, half }: GearSite, box: Box): void {
+  const w = isPanelGear(kind) ? half ?? BARRICADE_HALF_SPAN : gearHalfSpan(kind);
+  const d = isPanelGear(kind) ? BARRICADE_HALF_DEPTH : gearHalfDepth(kind);
+  const y = isPanelGear(kind) ? 1.51 : kind === 'ceilingTurret' ? -0.06 : 0.06;
   for (const side of sides) for (const end of sides) {
     box(side * (w - 0.093), y, end * (d - 0.018), 0.186, 0.032, 0.036, amber, 0, true);
     box(side * (w - 0.018), y, end * (d - 0.098), 0.036, 0.032, 0.124, amber, 0, true);
   }
-  if (kind === 'turret' || kind === 'spotlight' || kind === 'speaker') {
+  if (kind === 'turret' || kind === 'spotlight' || kind === 'speaker' || kind === 'flameTrap') {
     for (let i = 0; i < 3; i++) box(0, y, -d - 0.064 * i, 0.275 - 0.098 * i, 0.032, 0.058, amber, 0, true);
   }
 }
 
 /** Shared box batches, local forward -Z. The different silhouettes and colours are readable
  * from above, from either approach on foot, and with the street lights out. */
-export function drawFieldGear({ kind, level }: Unit, box: Box): void {
+export function drawFieldGear({ kind, level, half }: Unit, box: Box): void {
   switch (kind) {
     case 'electric': {
       // Clip onto the portable posts, above the existing two-sided health gauge.
@@ -193,6 +196,8 @@ export function drawFieldGear({ kind, level }: Unit, box: Box): void {
         box(x, 1.676, -0.116, 0.287, 0.166, 0.019, level ? 0xfff6c4 : steel, 0, !!level, -0.27);
         box(x, 1.73, 0.086, 0.2, 0.092, 0.052, slate, 0, false, -0.27);
       }
+      break;
     }
+    default: drawTrap(kind, level, half ?? gearHalfSpan(kind), box);
   }
 }

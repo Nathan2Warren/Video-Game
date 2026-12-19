@@ -425,7 +425,7 @@ export class Zombies {
     }
     const occupants = () => [...this.gather(), ...Array.from(this.zombies.values()).filter(z => z.health > 0)];
     const gear = new FieldEquipment(sim, this.barricades, this.waves, host, occupants, this.living,
-      (z, amount, tick, owner) => this.damage(z, amount, tick, owner));
+      (z, amount, tick, owner) => this.damage(z, amount, tick, owner), (z, tick) => this.knockDown(z, tick));
     this.fort = new Fortifications(sim, this.barricades, this.waves, this.squad, host, occupants, gear);
     this.events = new CityEvents(sim, this.barricades, this.waves, (site, tick) => host.unsafeLanding?.(site, tick) ?? false,
       (kind, id, site, tick) => this.awardEvent(kind, id, site, tick));
@@ -838,7 +838,7 @@ export class Zombies {
     if (this.waves.phase === 'wave') this.fort.gear.step(tick);
     // Only the infected hunt. With none on the street, nobody needs gathering.
     const prey = this.zombies.size ? this.gather() : this.prey;
-    if (this.waves.phase === 'wave') this.piles.step(tick, this.living, prey, this.sim.physics, this.barricades);
+    if (this.waves.phase === 'wave') this.piles.step(tick, this.living, prey, this.sim.physics, this.barricades, this.fort.gear.items);
     const scare = tick % SCARE_EVERY === 0;
     for (const z of this.zombies.values()) {
       if (z.health <= 0) {

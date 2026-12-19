@@ -50,6 +50,46 @@ describe('Installed field gear', () => {
     return { view, draw, panels, gear, at, banks, lamps };
   };
 
+  it('warns of the nearest tripped wire with distance and a bearing, even with audio off', () => {
+    const sound = new FortSound();
+    const wire = item('tripwire', 21);
+    const listener = { ...at(0), x: 8, z: 5 };
+    sound.update(undefined, 0, 1, listener, [wire]);
+    expect(sound.caption).toBe('');
+    wire.remaining = 1;
+    sound.update(undefined, 0, 2, listener, [wire]);
+    expect(sound.caption).toContain(' Tripwire #21 · 3 m');
+    sound.update(undefined, 0, 3, listener, []);
+    expect(sound.caption).toBe('');
+    sound.reset();
+  });
+
+  it.each(['spikeWall', 'shockBars', 'flameTrap', 'ceilingTurret', 'tripwire', 'oil', 'climbSpikes'] as const)(
+    'renders %s in the existing batches and clears it on removal', kind => {
+      const mounted = kind === 'shockBars' || kind === 'spikeWall';
+      const trap = { ...item(kind), panel: mounted ? 11 : 0 };
+      const { view, draw, gear, panels } = setup(trap);
+      // The actual window is out of view, so the local panel mock cannot draw the wall itself.
+      if (mounted) panels.push({ ...piece, x: 5, z: 5 });
+      draw();
+      expect(view.group.visible).toBe(true);
+      expect(view.group.children.length).toBeLessThanOrEqual(2);
+      for (const child of view.group.children) {
+        const batch = child as InstancedMesh;
+        expect(batch.count).toBeLessThanOrEqual(batch.name === 'Refuge lamps' ? 11 : 28);
+        for (let i = 0; i < batch.count; i++) {
+          const p = position(batch, i);
+          expect(Number.isFinite(p.x + p.y + p.z)).toBe(true);
+          if (kind === 'ceilingTurret') expect(p.y).toBeLessThan(0);
+        }
+      }
+      if (mounted) panels.length = 0;
+      else gear.length = 0;
+      draw();
+      expect(view.group.visible).toBe(false);
+      view.dispose();
+    });
+
   it('caches poses and gauge levels but removes packed or distant units immediately', () => {
     const { view, draw, gear, at, lamps } = setup(item('turret'));
     draw();
@@ -98,7 +138,7 @@ describe('Installed field gear', () => {
   });
 
   it('lights only unpowered districts, projecting forward with no extra lights, even with a full squad kit', () => {
-    const { view, draw, banks, gear, panels } = setup(...GEAR_KINDS.map((k, i) => item(k, i + 1)),
+    const { view, draw, banks, gear, panels } = setup(...GEAR_KINDS.slice(0, GEAR_LIMIT - 4).map((k, i) => item(k, i + 1)),
       { ...item('spotlight', 9), x: -3, yaw: Math.PI / 2 }, item('spotlight', 10), item('wire', 11), item('wire', 12));
     expect(gear).toHaveLength(GEAR_LIMIT);
     panels.push({ id: 1, x: 3, y: 0, z: 2, yaw: 0, hp: 120 });

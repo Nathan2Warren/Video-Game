@@ -5,7 +5,7 @@ import { gearChoice, gearPrompt, nearbyGear, type GearSelection } from './field-
 import { Vector3, type Camera } from 'three/webgpu';
 import {
   carAction, crossingBarricade, fortAction, fortTicks, helping, paneLevel, seatWindow, SHATTERED, streetCar,
-  gearAction, ZombieNotice, type GearAction, type GearKind, type VehicleSnapshot, type Barricade, type FortAction,
+  gearAction, isPanelGear, ZombieNotice, type GearAction, type GearKind, type VehicleSnapshot, type Barricade, type FortAction,
   BARRICADE_COST, Buttons, CARE_REACH, isDead, type SquadOrder, DROP_OPEN, DROP_SCRAP, dropSite, RECALL_TICKS, REVIVE_TICKS, TICK_HZ,
   atSupplyFloor, shopAt, supplyAt, type CareAction, type CareOrder, type InputCommand,
   type PlayerSnapshot, type RecallSite, type SimPlayer, type ZombieStateMessage,
@@ -168,7 +168,7 @@ export class RescueUi {
 
   get placement(): GearKind | undefined {
     const q = this.armed;
-    return q && q.action !== 'barricade' && q.action !== 'detonate' && q.kind !== 'electric' ? q.kind : undefined;
+    return q && q.action !== 'barricade' && q.action !== 'detonate' && (!isPanelGear(q.kind) || this.fittingPanel) ? q.kind : undefined;
   }
 
   /** A click can never confirm a detonation, a nearby action or a different selection. */
@@ -191,9 +191,7 @@ export class RescueUi {
     return true;
   }
 
-  get electricTarget(): number | undefined {
-    return this.armed?.action === 'electric' ? this.fittingPanel : undefined;
-  }
+  get panelTarget(): number | undefined { return this.fittingPanel; }
 
   get preview(): FortAction | undefined {
     const a = this.choices[this.index]?.action;
@@ -342,7 +340,7 @@ export class RescueUi {
       q.action === previous.action && q.generation === previous.generation));
     this.choices = choices;
     const q = choices[this.index];
-    this.fittingPanel = placement?.action === 'electric' && placement.target === q?.target ? placement.target : undefined;
+    this.fittingPanel = placement && isPanelGear(placement.action) && placement.target === q?.target ? placement.target : undefined;
     const instant = q?.action === 'toggle' || q?.action === 'ping' || q?.action === 'barricade';
     if (clicked !== undefined && placement && q === placement && q.action !== 'blocked') {
       input.yaw = clicked;

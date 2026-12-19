@@ -175,7 +175,7 @@ import type { StuntEventMessage } from '@game/shared';
 import { StuntUi } from './stunt-ui';
 import { StuntCam, StuntFlight, STUNT_FOV, STUNT_PULL } from './stunt-cam';
 import { SquadUi } from './squad-ui';
-import { gearSite } from '@game/shared';
+import { ceilingY, flameReach, gearSite, OIL_RADIUS, panelSpan } from '@game/shared';
 import { ZombieForts } from './zombie-forts';
 import { RescueUi } from './rescue-ui';
 import { dragInput, helping, patientInput } from '@game/shared';
@@ -3002,6 +3002,11 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     buildingFireView?.flames(add);
     // ...and the fires in the oil drums under the highway on Cayo Pilar.
     campView?.flames(add);
+    if (zombieRoom && zombieUi.latest?.phase === 'wave') for (const g of zombieUi.latest.fort?.gear ?? []) {
+      if (g.kind === 'oil' && g.remaining === 1 && (g.x - camera.position.x) ** 2 + (g.z - camera.position.z) ** 2 < 65 ** 2) {
+        add(0x80000 + g.id, g.x, g.y + 0.035, g.z, OIL_RADIUS, 1);
+      }
+    }
   };
   // F takes out a throw weapon: the grenade, then the Molotov, then round again.
   input.nextThrowable = () => {
@@ -3527,6 +3532,18 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       if (!s || flameNozzle.distanceTo(camera.position) > 160) continue;
       fx.flame(id, flameNozzle.x, flameNozzle.y, flameNozzle.z, flameDir.x, flameDir.y, flameDir.z, s.length, s.ground, dt, camera);
       flameSounds.push({ id, x: flameNozzle.x, y: flameNozzle.y, z: flameNozzle.z, dx: 0, dy: 0, dz: 0 });
+    }
+    if (zombieRoom && zombieUi.latest?.phase === 'wave') for (const g of zombieUi.latest.fort?.gear ?? []) {
+      if (g.packed || (g.x - camera.position.x) ** 2 + (g.z - camera.position.z) ** 2 > 65 ** 2) continue;
+      if (g.kind === 'flameTrap' && g.remaining % 2) {
+        const reach = flameReach(sim, barricades.panels, g);
+        if (reach < 0.45) continue;
+        const dx = -Math.sin(g.yaw), dz = -Math.cos(g.yaw);
+        fx.flame(-g.id, g.x + 0.42 * dx, g.y + 0.85, g.z + 0.42 * dz, dx, 0, dz, reach - 0.42, g.y, dt, camera);
+        flameSounds.push({ id: -g.id, x: g.x, y: g.y, z: g.z, dx: 0, dy: 0, dz: 0 });
+      } else if (g.kind === 'oil' && g.remaining === 1) {
+        burnSounds.push({ id: -g.id, x: g.x, y: g.y, z: g.z, dx: 0, dy: 0, dz: 0 });
+      }
     }
     const burning = new Set<number>();
     for (const id of serverBurning) {
@@ -8558,10 +8575,14 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     } else if (barricadePreview.group.visible) barricadePreview.reset();
     if (fortified) {
       const kind = rescue.placement;
-      const panelId = rescue.electricTarget;
+      const panelId = rescue.panelTarget;
       const panel = panelId ? barricades.panels.find(p => p.id === panelId) : undefined;
-      const preview = panel ? { ...panel, kind: 'electric' as const } :
+      const preview = panel && kind ? { ...panel, kind, half: panelSpan(panel) } :
         kind && predictor?.state ? gearSite(kind, predictor.state, rescue.placementYaw ?? input.yaw) : undefined;
+      if (preview?.kind === 'ceilingTurret') {
+        const ceiling = ceilingY(sim, preview);
+        preview.y = ceiling !== undefined && ceiling - preview.y >= 2.6 ? ceiling : preview.y + 0.13;
+      }
       forts.draw(zombieUi.latest!, barricades.panels, hideTraffic ? [] : shownCars, rescue.preview, camera.position,
         estimatedTick, harbor.banks, preview);
     }

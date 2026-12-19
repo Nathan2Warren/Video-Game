@@ -231,16 +231,41 @@ it('fits the panel faced at click time even when another one is closer or the pl
   ui.armGear({ action: 'electric', kind: 'electric', target: 1, runId: 4 });
   ui.setPanels([back]);
   sample();
-  expect(ui.electricTarget).toBeUndefined();
+  expect(ui.panelTarget).toBeUndefined();
   ui.setPanels([front, back]);
   sample();
-  expect(ui.electricTarget).toBe(front.id);
+  expect(ui.panelTarget).toBe(front.id);
   ui.placementButton(0, Math.PI);
   sample();
   sample();
-  expect(ui.electricTarget).toBe(back.id);
+  expect(ui.panelTarget).toBe(back.id);
   expect(sent).toMatchObject([{ care: 'electric', target: back.id }]);
   ui.dispose();
+});
+
+it('quotes the selected fitting and refuses a portable panel for window bars', () => {
+  const s = state();
+  const request = { action: 'shockBars', kind: 'shockBars', target: 1, runId: 4 } as const;
+  const front = { ...p, hp: 90, id: 8, z: p.z - 0.8 };
+  expect(gearChoice(request, s, p, [front])).toMatchObject({ action: 'blocked' });
+  const { ui, sample, sent } = controls(s);
+  ui.armGear(request);
+  ui.setPanels([{ ...front, socket: 2 }]);
+  sample();
+  expect(ui.panelTarget).toBe(8);
+  expect(ui.placement).toBe('shockBars');
+  sample(true);
+  expect(sent).toMatchObject([{ care: 'shockBars', target: 8 }]);
+  ui.dispose();
+});
+
+it('shows ignite for oil and rejects the same remote request after the slick lights', () => {
+  const s = state(item('oil', 21));
+  const request = { action: 'detonate', kind: 'oil', target: 21, runId: 4 } as const;
+  expect(gearChoice(request, s, p, [])).toMatchObject({ action: 'detonate', target: 21 });
+  expect(gearPrompt('detonate', 21, s).verb).toBe('Ignite #21');
+  s.fort!.gear![0]!.remaining = 1;
+  expect(gearChoice(request, s, p, [])).toBeUndefined();
 });
 
 it('highlights only an eligible portable panel and cancels a selection on a new run', () => {
@@ -250,15 +275,15 @@ it('highlights only an eligible portable panel and cancels a selection on a new 
   ui.armGear({ action: 'electric', kind: 'electric', target: 1, runId: 4 });
   ui.setPanels([{ ...panel, id: 3 }, { ...panel, id: 4, socket: 1 }, { ...panel, z: p.z - 3 }]);
   sample();
-  expect(ui.electricTarget).toBeUndefined();
+  expect(ui.panelTarget).toBeUndefined();
   ui.setPanels([panel]);
   sample();
-  expect(ui.electricTarget).toBe(8);
+  expect(ui.panelTarget).toBe(8);
   sample(true);
   expect(sent[0]).toMatchObject({ care: 'electric', target: 8, generation: 8 });
   s.squad.runId++;
   sample(true);
-  expect(ui.electricTarget).toBeUndefined();
+  expect(ui.panelTarget).toBeUndefined();
   expect(sent).toHaveLength(1);
   ui.dispose();
 });

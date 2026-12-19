@@ -3,6 +3,7 @@ import { CROSSING_VAN } from './crossing';
 import { isArmoredTruckId, VEHICLE_HEALTH, type VehicleState } from '../vehicle';
 import { SUPPLY_SITES } from './supply-sites';
 import type { ZombiePhase } from './rules';
+import type { Barricade } from './barricades';
 
 export const GUARD_HP = 60;
 export const PLATE_HP = VEHICLE_HEALTH * 0.4;
@@ -10,23 +11,36 @@ export const CAR_REACH = 2;
 export const GEN_RADIUS = 25;
 export const GUARD_HIT = 15;
 export const BODY_HIT = VEHICLE_HEALTH * 0.05;
-export const GEAR_KINDS = ['electric', 'turret', 'wire', 'ammoBox', 'proximity', 'remote', 'speaker', 'spotlight'] as const;
+export const GEAR_KINDS = ['electric', 'turret', 'wire', 'ammoBox', 'proximity', 'remote', 'speaker', 'spotlight',
+  'spikeWall', 'shockBars', 'flameTrap', 'ceilingTurret', 'tripwire', 'oil', 'climbSpikes'] as const;
 export type GearKind = typeof GEAR_KINDS[number];
 export const GEAR_LIMIT = 12;
 export const GEAR_REACH = 1.8;
-export const gearHalfSpan = (kind: GearKind) => kind === 'wire' ? 1.2 : 0.45;
-export const gearHalfDepth = (kind: GearKind) => kind === 'wire' ? 0.25 : 0.45;
+const strip = (kind: GearKind) => kind === 'wire' || kind === 'tripwire' || kind === 'climbSpikes';
+export const gearHalfSpan = (kind: GearKind) => strip(kind) ? 1.2 : kind === 'oil' ? 1.1 : 0.45;
+export const gearHalfDepth = (kind: GearKind) => strip(kind) ? 0.25 : kind === 'oil' ? 1.1 : 0.45;
+export const isPanelGear = (kind: string) => kind === 'electric' || kind === 'spikeWall' || kind === 'shockBars';
+export function acceptsMount(kind: GearKind, panel: Barricade): boolean {
+  if (panel.open || panel.hp <= 0) return false;
+  if (kind === 'electric') return !panel.socket;
+  const window = SOCKETS[(panel.socket ?? 0) - 1]?.kind === 'board';
+  return kind === 'shockBars' ? window : kind === 'spikeWall';
+}
+export const FLAME_TRAP_RANGE = 5;
+export const OIL_RADIUS = 1.75;
 export function gearSite(kind: GearKind, p: { x: number; y: number; z: number }, yaw: number) {
   return { kind, x: Math.fround(p.x - Math.sin(yaw) * GEAR_REACH), y: p.y,
     z: Math.fround(p.z - Math.cos(yaw) * GEAR_REACH), yaw: Math.fround(yaw) };
 }
-export const PACKABLE: readonly GearKind[] = ['turret', 'wire', 'ammoBox', 'speaker', 'spotlight'];
+export const PACKABLE: readonly GearKind[] = ['turret', 'wire', 'ammoBox', 'speaker', 'spotlight', 'flameTrap', 'climbSpikes'];
 export const GEAR_CAP: Record<GearKind, number> = {
   electric: 4, turret: 2, wire: 4, ammoBox: 3, proximity: 4, remote: 3, speaker: 2, spotlight: 3,
+  spikeWall: 4, shockBars: 4, flameTrap: 2, ceilingTurret: 2, tripwire: 4, oil: 3, climbSpikes: 4,
 };
-/** Shocks, shots, snags, refills or seconds of sound. Single-use traps and lamps have no counter. */
+/** Oil and tripwire use 2 for armed and 1 for triggered. A jet costs two half-seconds of fuel. Passive gear uses 0. */
 export const GEAR_USES: Record<GearKind, number> = {
   electric: 8, turret: 60, wire: 30, ammoBox: 3, proximity: 0, remote: 0, speaker: 45, spotlight: 0,
+  spikeWall: 24, shockBars: 12, flameTrap: 32, ceilingTurret: 60, tripwire: 2, oil: 2, climbSpikes: 0,
 };
 export interface FieldGear {
   /** A fresh id for each pack or deployment invalidates every outstanding quote for the old item. */
@@ -46,6 +60,7 @@ export const FORT_COST = {
   toggle: 0, dismantle: 0, repair: 15,
   electric: 45, turret: 120, wire: 35, ammoBox: 60, proximity: 35, remote: 50, speaker: 40, spotlight: 25,
   pack: 0, deploy: 0, resupply: 0, detonate: 0,
+  spikeWall: 40, shockBars: 65, flameTrap: 95, ceilingTurret: 130, tripwire: 15, oil: 30, climbSpikes: 45,
 } as const;
 export type FortAction = keyof typeof FORT_COST;
 export const FORT_ACTIONS = Object.keys(FORT_COST) as FortAction[];

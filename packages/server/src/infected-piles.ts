@@ -1,4 +1,5 @@
-import { PILE_BRACE, PILE_CLIMB, TICK_DT, TICK_HZ, type PhysicsWorld } from '@game/shared';
+import { PILE_BRACE, PILE_CLIMB, TICK_DT, TICK_HZ, type FieldGear, type PhysicsWorld } from '@game/shared';
+import { climbGuarded } from './safehouse-traps';
 import type { Barricades } from './barricades';
 import type { Prey, Zombie } from './zombies';
 
@@ -39,7 +40,7 @@ function supported(p: Feet, physics: PhysicsWorld): boolean {
 
 // Sample outwards from the survivor to the first drop, starting on the horde's side.
 // Check both the ascent beside the shoulders and the step onto a real upper floor.
-function findEdge(p: Prey, first: Zombie, group: Zombie[], physics: PhysicsWorld, walls: Barricades, tick: number): Pile | undefined {
+function findEdge(p: Prey, first: Zombie, group: Zombie[], physics: PhysicsWorld, walls: Barricades, tick: number, gear: readonly FieldGear[]): Pile | undefined {
   const levels = Math.ceil((p.y - first.y - 0.2) / 1.7);
   if (levels < 1 || group.length <= levels || !supported(p, physics)) return;
   const angle = Math.atan2(first.z - p.z, first.x - p.x);
@@ -53,7 +54,7 @@ function findEdge(p: Prey, first: Zombie, group: Zombie[], physics: PhysicsWorld
     const base = at(r + 0.42, first.y);
     const entry = at(r + 1.14, first.y);
     const top = at(r + 1.14, p.y);
-    if (!supported(landing, physics) || !supported(base, physics) || !supported(entry, physics)) continue;
+    if (climbGuarded(gear, entry, landing) || !supported(landing, physics) || !supported(base, physics) || !supported(entry, physics)) continue;
     if (!clear(base, { ...base, y: p.y }, physics, walls) || !clear(entry, top, physics, walls) ||
         !clear(top, landing, physics, walls) || !clear(landing, p, physics, walls)) continue;
     let nearby = 0;
@@ -76,7 +77,7 @@ export class InfectedPiles {
     this.held.clear();
   }
 
-  step(tick: number, living: Zombie[], prey: readonly Prey[], physics: PhysicsWorld, walls: Barricades): void {
+  step(tick: number, living: Zombie[], prey: readonly Prey[], physics: PhysicsWorld, walls: Barricades, gear: readonly FieldGear[]): void {
     if (!living.length) {
       if (this.active.size || this.held.size) this.clear();
       return;
@@ -96,7 +97,7 @@ export class InfectedPiles {
       const p = first && prey.find(t => t.kind === 'player' && t.id === target);
       if (first && p && !p.vehicle && p.y - first.y >= 1.65 && p.y - first.y <= MAX_RISE) {
         const group = living.filter(z => z.stranded?.target === p.id && upright(z) && Math.abs(z.y - first.y) < 0.1);
-        const pile = findEdge(p, first, group, physics, walls, tick);
+        const pile = findEdge(p, first, group, physics, walls, tick, gear);
         if (pile) this.active.set(p.id, pile);
         else for (const z of group) z.stranded = undefined;
       }
@@ -105,7 +106,7 @@ export class InfectedPiles {
       const p = prey.find(t => t.kind === 'player' && t.id === id);
       if (!p || p.vehicle || Math.abs(p.y - pile.landing.y) > 0.45 || distance(p, pile.landing) > SEARCH ||
           tick > pile.deadline || pile.supports.some(z => !upright(z) || !living.includes(z)) ||
-          !supported(pile.base, physics) || !supported(pile.landing, physics) ||
+          climbGuarded(gear, pile.entry, pile.landing) || !supported(pile.base, physics) || !supported(pile.landing, physics) ||
           !this.advance(pile, id, tick, living, physics, walls)) {
         this.active.delete(id);
         for (const z of pile.supports) z.stranded = undefined;

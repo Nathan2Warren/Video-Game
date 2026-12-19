@@ -54,6 +54,20 @@ describe('Infected piles', () => {
     expect(health()).toBeLessThan(100);
   });
 
+  it('interrupts a pile when defenders spike the exposed landing, leaving ordinary movement clear', () => {
+    const { run, enemies, game } = perch(3);
+    for (let t = 0; t < 10 * TICK_HZ && !enemies.some(e => e.y > 1.8); t++) run(1);
+    expect(enemies.some(e => e.y > 1.8)).toBe(true);
+    game.fort.gear.items.push({ kind: 'climbSpikes', id: 1, x, y: 3, z: z + 1.6, yaw: 0,
+      owner: 1, panel: 0, remaining: 0, packed: false });
+    run(TICK_HZ);
+    expect(enemies.every(e => e.y < 0.1)).toBe(true);
+    expect(game.barricades.panels).toHaveLength(0);
+    game.fort.gear.items[0]!.packed = true;
+    run(15 * TICK_HZ);
+    expect(enemies.some(e => e.y > 2.99)).toBe(true);
+  });
+
   it('drops the climber when a supporting infected is knocked down', () => {
     const { run, game, enemies } = perch(3);
     for (let t = 0; t < 10 * TICK_HZ && !enemies.some(e => e.y > 1.8); t++) run(1);
