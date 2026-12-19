@@ -6,7 +6,7 @@ import { MIAMI_LISTED_PLACES } from '@game/shared/miami-places';
 import { provideMiamiCoast } from '@game/shared/miami-crossings-code';
 import { COAST_PIECES } from '@game/shared/miami-coast';
 import { COAST_LANDINGS } from '@game/shared/miami-crossings';
-import { supercarSpots } from '@game/shared';
+import { HEAVY_ROUND, supercarSpots } from '@game/shared';
 import { MiamiZone } from './miami-zone';
 import { MiamiBoats } from './miami-boats';
 import { CrashTest } from './crash-test';
@@ -680,6 +680,7 @@ export class Room {
       blast: (x, y, z) => this.combat.addBlast(x, y, z),
       lookYaw: (id) => this.combat.arms.get(id)?.aim,
       // A build can arrive just after its input, before the next simulation step applies that turn.
+      openPane: pane => { this.glass.hit(pane, HEAVY_ROUND); },
       placementYaw: id => this.players.get(id)?.queue.at(-1)?.yaw,
       hurt: (id, amount, tick) => this.combat.hurt(id, amount, tick, 0, 'other', DeathCause.Zombie),
       death: (id, tick, attacker, cause) => this.combat.finishSurvivalDeath(id, tick, attacker, cause),

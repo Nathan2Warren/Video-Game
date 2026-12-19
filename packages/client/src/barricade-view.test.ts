@@ -19,7 +19,7 @@ it('batches all panels into one mesh, tracks their aim and damage and hides the 
   const full = meter();
   expect(full.x).toBeCloseTo(0);
   expect(full.z).toBeLessThan(0);
-  view.update([{ ...panel, hp: 60 }]);
+  view.update([{ ...panel, hp: BARRICADE_HP / 2 }]);
   expect(meter().length()).toBeCloseTo(full.length() / 2);
   view.update(Array.from({ length: BARRICADE_LIMIT }, (_, i) => ({ ...panel, id: i + 1, x: i * 10 })));
   expect(view.group.children).toHaveLength(1);
@@ -49,7 +49,7 @@ it('opens a new gap at each damage stage, shows the gauge and warnings on either
   // Sample each broken slat between the braces, clear of the splintered ends.
   const slats = [[0, 0.265], [0.025, 0.481], [-0.145, 0.697], [0, 0.913]] as const;
   const gaps = () => slats.filter(([x, y]) => surface(1, x, y) === undefined).length;
-  for (const [hp, broken] of [[120, 0], [105, 1], [90, 2], [60, 3], [30, 4]] as const) {
+  for (const [hp, broken] of [[300, 0], [285, 1], [225, 2], [150, 3], [75, 4]] as const) {
     view.update([{ ...panel, hp }]);
     expect(gaps()).toBe(broken);
   }

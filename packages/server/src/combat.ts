@@ -7,7 +7,7 @@ import {
   PRIMARY_WEAPONS,
   RARE_PERKS,
   rareWeapon,
-  crossingBarricade,
+  crossingBarricade, panelShot,
   canAddWeapon,
   isDogId,
   PERSON_RADIUS,
@@ -1464,7 +1464,8 @@ export class Combat {
     for (const d of this.glass?.map.doorsAlong(ray.ox, ray.oy, ray.oz, ray.dx, ray.dy, ray.dz, wall ? wall.t : weapon.range) ?? []) {
       if (!this.glass!.isBroken(d.id) && !panes.some((q) => q.id === d.id)) panes.push(d);
     }
-    const open = wall ? wall.t : weapon.range;
+    const range = panelShot(this.sim.physics.barricades, ray, weapon.range);
+    const open = wall ? Math.min(wall.t, range) : range;
     // Others as this shooter saw them: rewound to the tick their client was drawing.
     const view = this.viewTick(input, tick);
     const cars = this.throughCars(ray, view, open, own);
@@ -1477,7 +1478,7 @@ export class Combat {
     const walker = traceTargets(ray, targets, reach);
     // Someone at a boat's helm (or astride a jet ski) is out in the open, so they're traced by their seat. The hull's
     // own collider meets a round first, so a ray stopped by their own boat still reaches them.
-    const rider = this.traceRiders(ray, view, walker ? walker.t : reach, wall?.vehicle, weapon.range, id);
+    const rider = this.traceRiders(ray, view, walker ? walker.t : reach, wall?.vehicle, range, id);
     const near = rider ?? walker;
     // A dog in front of them takes it instead (traced by its own low, long shape, where the shooter saw it).
     const dog = this.dogs?.trace(ray, near ? near.t : reach, view, tick, dropped) ?? null;

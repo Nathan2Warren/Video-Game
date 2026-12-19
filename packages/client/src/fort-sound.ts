@@ -6,7 +6,7 @@ import { bearingArrow } from './zombie-ui';
 export function firstScrape(before: Barricade | undefined, panel: Barricade, l: Listener): boolean {
   const site = SOCKETS[(panel.socket ?? 0) - 1];
   return !!before && before.id === panel.id && before.socket === panel.socket && !before.hit && !!panel.hit &&
-    before.hp > panel.hp && site?.kind === 'board' && insideShop(site.shop, l) &&
+    before.hp > panel.hp && (site?.kind === 'board' ? insideShop(site.shop, l) : panel.style === 'board') &&
     Math.hypot(l.x - panel.x, l.y - panel.y, l.z - panel.z) <= 12;
 }
 

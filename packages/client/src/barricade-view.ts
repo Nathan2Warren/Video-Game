@@ -79,6 +79,20 @@ export class BarricadeView {
       if (panel.socket) continue;
       origin.makeRotationY(panel.yaw).setPosition(panel.x, panel.y, panel.z);
       const health = panel.hp / BARRICADE_HP;
+      if (panel.style === 'sandbags') {
+        for (let row = 0; row < 5; row++) {
+          const count = row % 2 ? 6 : 5;
+          for (let col = 0; col < count; col++) {
+            if (row > 2 && (col + row) % 3 > health * 3) continue;
+            const w = width / count;
+            part.makeRotationZ(Math.sin(row + col * 7) * 0.035).scale(new THREE.Vector3(w - 0.016, 0.206, 0.51))
+              .setPosition((col + 0.5) * w - width / 2, 0.105 + row * 0.21, 0).premultiply(origin);
+            mesh.setMatrixAt(i, part);
+            mesh.setColorAt(i++, color.setHex([0x877552, 0x9b8860, 0xa5926e][(row + col) % 3]!));
+          }
+        }
+        continue;
+      }
       const broken = health === 1 ? 0 : Math.min(4, 1 + Math.floor(4 * (1 - health)));
       for (const piece of stages[broken]!) {
         mesh.setMatrixAt(i, part.multiplyMatrices(origin, piece.pose));

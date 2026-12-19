@@ -38,22 +38,23 @@ describe('Zombie Survival barricades', () => {
   it('prices placement, damage, a repair from the other side, a breach and a stale repair', () => {
     expect(walls.build(room.sim, p, 0, 0, [], fund)).toBe('Built');
     const panel = walls.panels[0]!;
-    expect(panel).toMatchObject({ x: p.x, z: p.z - 2.25, hp: 120 });
+    expect(panel).toMatchObject({ x: p.x, z: p.z - 2.25, hp: BARRICADE_HP });
     expect(walls.build(room.sim, p, 0, panel.id, [], fund)).toBe('BarricadeFull');
     expect(balance).toBe(80);
     const z = { ...p, z: panel.z - 0.6, yaw: 0, biteAt: 18, nextBite: 0 };
     expect(walls.blocked(z, p)).toBe(true);
     expect(walls.attack(z, p.x, p.z, 10, 2)).toBe(true);
     expect(z.biteAt).toBe(0);
-    expect(panel.hp).toBe(104);
+    expect(panel.hp).toBe(BARRICADE_HP - 16);
     expect(walls.attack(z, p.x, p.z, 11, 2)).toBe(true);
-    expect(panel.hp).toBe(104);
+    expect(panel.hp).toBe(BARRICADE_HP - 16);
     expect(walls.build(room.sim, p, Math.PI, panel.id, [], fund)).toBe('BarricadeMoved');
     expect(walls.build(room.sim, z, Math.PI, panel.id, [], fund)).toBe('Repaired');
     expect(panel.hp).toBe(BARRICADE_HP);
     expect(balance).toBe(65);
     expect(walls.attack(z, p.x, p.z, 36, 20, true)).toBe(true);
-    expect(panel.hp).toBe(30);
+    expect(panel.hp).toBe(BARRICADE_HP - 90);
+    panel.hp = 30;
     expect(walls.attack(z, p.x, p.z, 62, 20, true)).toBe(true);
     expect(walls.panels).toHaveLength(0);
     expect(walls.attack(z, p.x, p.z, 90, 20)).toBe(false);
@@ -190,7 +191,7 @@ describe('Zombie Survival barricades', () => {
     Object.assign(z, { x: panel.x, y: panel.y, z: panel.z - 0.5, nextBite: 0, biteAt: room.tick + 1 });
     for (const player of [a, b]) room.sim.setPlayer(player.id, { ...room.state(player.id)!, x: panel.x, z: panel.z + 0.5 });
     room.step();
-    expect(panel.hp).toBe(105);
+    expect(panel.hp).toBe(BARRICADE_HP - 15);
     expect(z.biteAt).toBe(0);
     expect(room.state(a.id)!.health ?? MAX_HEALTH).toBe(MAX_HEALTH);
     const repair = { ...build, repairId: panel.id, purchases: 1 };

@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import {
-  GEAR_CAP, GEAR_LIMIT, GUARD_HP, panelHP, powered, SOCKETS, type Barricade, type CarCabin, type CarFort,
-  type FortAction, type Socket, type ZombieStateMessage,
+  barCount, panelHeight, panelSpan, planksLeft, panelStyle, GEAR_CAP, GEAR_LIMIT, GUARD_HP, panelHP, powered, SOCKETS, type Barricade, type CarCabin, type CarFort,
+  type FortAction, type FortSite, type ZombieStateMessage,
 } from '@game/shared';
 import type { CarPose } from './car-fleet';
 import { drawFieldGear, drawFootprint, FieldGearView, type GearSite } from './field-gear-view';
@@ -42,6 +42,7 @@ export class ZombieForts {
   private run = 0;
   private lastPanels: readonly Barricade[] | undefined;
   private lastMask = -1;
+  private lastFitting?: FortSite | undefined;
   private lastNear = -1;
   private lastDrawn = -1;
   private lastInstalled = -1;
@@ -136,48 +137,56 @@ export class ZombieForts {
     }
   }
 
-  private barrier(site: Socket, p: Barricade, tick: number) {
-    const r = site.half;
+  /** Match the firing gaps used by panelShot. Slats fall away from the top down. */
+  private fitting(p: Barricade, tick: number) {
+    const style = panelStyle(p);
+    const half = panelSpan(p), height = panelHeight(p), base = p.sill ?? (style === 'board' || style === 'bars' ? 0.5 : 0);
+    const h = height - base, mid = base + h / 2, width = 2 * half;
     const hp = p.hp / panelHP(p);
-    const door = site.kind === 'door';
-    const age = this.sound.age(p, tick);
-    const flex = age >= 0 && age < 0.6 ? Math.sin(30 * age) * 0.11 * Math.exp(-6 * age) : 0;
-    if (door) {
-      for (const end of sides) this.box(end * (r - 0.04), 1.16, 0, 0.08, 2.32, 0.29, steel);
-      this.box(0, 2.32, 0, r * 2, 0.22, 0.36, black);
-      if (!p.open) {
-        for (let j = 0; j < 11; j++) {
-          this.box(0, 0.11 + j * 0.2, 0, r * 2 - 0.12, 0.193, j % 3 ? 0.16 : 0.19, j % 2 ? steel : 0x536064,
-            (j % 3 - 1) * (1 - hp) * 0.065);
-        }
-        for (const side of sides) {
-          this.box(0, 1.18, side * 0.11, r * 1.7, 0.14, 0.05, ochre);
-          this.box(0, 1.17, side * 0.17, 0.34, 0.055, 0.09, black);
-        }
-      }
-    } else {
+    if (style === 'ladder') {
       for (const side of sides) {
-        for (let i = 0; i < 5; i++) {
-          const y = 0.72 + 0.345 * i;
-          const tilt = (i % 2 ? -1 : 1) * (0.028 + (1 - hp) * (i === 2 ? 0.22 : 0.05));
-          const depth = side * (0.221 + (i % 2) * 0.061) - flex;
-          this.box(0, y, depth, r * 2, 0.235, 0.058, planks[i]!, tilt);
-          for (const end of sides) {
-            const x = end * (r - 0.12);
-            this.box(x, y + tilt * x, depth + side * 0.032, 0.036, 0.036, 0.014, black);
-          }
-        }
-        this.box(0, 1.32, side * 0.33 - flex, r * 1.85, 0.13, 0.055, 0x704126, -0.44);
+        this.box(0.34 * side, (1 - p.y) / 2, 0.24, 0.065, p.y + 1, 0.09, zinc);
+        this.box(0.34 * side, 0.8, 0.24, 0.08, 0.4, 0.1, ochre);
       }
+      for (let y = 0; y > -p.y; y -= 0.32) this.box(0, y, 0.24, 0.68, 0.05, 0.08, steel);
+      return;
+    }
+    if (style === 'board') {
+      const age = this.sound.age(p, tick);
+      const flex = age >= 0 && age < 0.6 ? Math.sin(30 * age) * 0.08 * Math.exp(-6 * age) : 0;
       if (age >= 0 && age < 0.63) for (let i = 0; i < 14; i++) {
         const size = 0.034 * (1 - age);
-        this.box(Math.sin(i * 7) * r * 0.82, 2.15 - 4.9 * age * age + 0.09 * (i % 3),
+        this.box(Math.sin(i * 7) * half * 0.82, height - 4.9 * age * age + 0.09 * (i % 3),
           -0.36 - age * (0.5 + (i % 4) * 0.3), size, size * 0.67, size, 0xe7c99a, age * i);
+      }
+      for (const face of sides) for (let i = 0; i < planksLeft(p); i++) {
+        const y = base + (i + 0.5) * h / 5;
+        this.box(0, y, face * 0.19 - flex, width, 0.58 * h / 5, 0.065, planks[i]!);
+        for (const side of sides) this.box((half - 0.1) * side, y, face * 0.23 - flex, 0.04, 0.04, 0.024, black);
+      }
+    } else if (style === 'bars') {
+      const n = barCount(half);
+      for (let i = 0; i <= n; i++) this.box(width * i / n - half, mid, 0, 0.048, h, 0.12, zinc);
+      for (const y of [base, height]) this.box(0, y, 0, width, 0.14, 0.18, steel);
+    } else {
+      const rollup = style === 'gate' || style === 'shutter';
+      for (const side of sides) this.box(side * (half - 0.04), mid, 0, 0.08, h, 0.23, steel);
+      if (rollup) this.box(0, height, 0, width, 0.22, 0.36, black);
+      if (!p.open) {
+        const wood = style === 'door' || style === 'stairs' || style === 'patch';
+        const rows = Math.max(4, Math.ceil(h / (rollup ? 0.21 : 0.33)));
+        for (let j = 0; j < rows; j++) this.box(0, base + (j + 0.5) * h / rows, 0, width - 0.1, h / rows - 0.007,
+          0.15, wood ? planks[j % 5]! : j % 2 ? steel : 0x59666b);
+        for (const side of sides) {
+          if (wood) this.box(0, mid, side * 0.1, Math.hypot(width, h) * 0.83, 0.115, 0.05, 0x4e3721, Math.atan2(h, width));
+          this.box(0, mid, side * 0.15, width * 0.9, 0.12, 0.055, rollup ? ochre : zinc);
+          if (style !== 'patch') this.box(0, mid, side * 0.205, 0.31, 0.059, 0.08, black);
+        }
       }
     }
     for (const side of sides) {
-      this.box(0, 2.29, side * 0.23, r * 1.5, 0.095, 0.09, black);
-      this.box(-side * r * 0.7 * (1 - hp), 2.29, side * 0.28, r * 1.4 * hp, 0.04, 0.018,
+      this.box(0, height, side * 0.24, width * 0.71, 0.083, 0.065, black);
+      this.box(-side * half * 0.7 * (1 - hp), height, side * 0.28, width * 0.7 * hp, 0.04, 0.018,
         hp > 0.5 ? chalk : hp > 0.25 ? ochre : 0xd94e34, 0, true);
     }
   }
@@ -241,7 +250,7 @@ export class ZombieForts {
   }
 
   draw(s: ZombieStateMessage, panels: readonly Barricade[], cars: readonly CarPose[], preview: FortAction | undefined,
-    at: { x: number; z: number }, tick: number, banks = FULL_POWER, previewSite?: GearSite): void {
+    at: { x: number; z: number }, tick: number, banks = FULL_POWER, previewSite?: GearSite, fitting?: FortSite): void {
     // Leave static transforms and GPU buffers alone between wall events. Only
     // fitted vehicles and the brief first-hit dust need per-frame updates.
     const f = s.fort;
@@ -258,8 +267,9 @@ export class ZombieForts {
       f.cars.some(kit => kit.id === car.id));
     const moving = !!preview || nearbyCar || panels.some(p => this.sound.age(p, tick) < 0.65);
     const fieldChanged = this.field.update(f?.gear, panels, at, banks, previewSite);
-    if (!moving && !fieldChanged && panels === this.lastPanels && this.lastNear === near && this.lastDrawn === drawn &&
+    if (this.lastFitting === fitting && !moving && !fieldChanged && panels === this.lastPanels && this.lastNear === near && this.lastDrawn === drawn &&
       this.lastInstalled === installed && this.lastMask === this.mask) return;
+    this.lastFitting = fitting;
     this.lastPanels = moving ? undefined : panels;
     this.lastMask = this.mask;
     this.lastNear = near;
@@ -272,7 +282,6 @@ export class ZombieForts {
       if (!(drawn & (1 << (site.id - 1)))) continue;
       const panel = panels.find(p => p.socket === site.id);
       this.origin.makeRotationY(site.yaw).setPosition(site.x, 0, site.z);
-      if (panel) this.barrier(site, panel, tick);
       if (f?.power[site.shop]) {
         const lit = !!(this.mask & (1 << site.shop));
         if (site.kind === 'door') this.entrance(lit);
@@ -285,6 +294,20 @@ export class ZombieForts {
           this.box(x, y, face * 0.31, 0.095, 0.085, 0.025, chalk, 0, true);
         }
       }
+    }
+    if (fitting) {
+      this.origin.makeRotationY(fitting.yaw).setPosition(fitting.x, fitting.y, fitting.z);
+      for (const side of sides) for (const end of sides) for (const face of sides) {
+        const y = end === 1 ? fitting.height - 0.08 : fitting.sill + 0.08;
+        const x = side * (fitting.half - 0.08), z = face * 0.23;
+        this.box(x - side * 0.1, y, z, 0.235, 0.04, 0.038, chalk, 0, true);
+        this.box(x, y - end * 0.1, z, 0.04, 0.235, 0.038, chalk, 0, true);
+      }
+    }
+    for (const panel of panels) {
+      if (!panel.socket) continue;
+      this.origin.makeRotationY(panel.yaw).setPosition(panel.x, panel.y, panel.z);
+      this.fitting(panel, tick);
     }
     for (const unit of this.field.shown) {
       this.origin.makeRotationY(unit.yaw).setPosition(unit.x, unit.y, unit.z);

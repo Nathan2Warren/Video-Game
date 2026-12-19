@@ -124,6 +124,7 @@ import type { Feet } from './rescue-ground';
 
 /** What the zombies need from the rest of the room. */
 export interface ZombieHost {
+  openPane?(pane: number): void;
   /** Live transitions only. Join and resume read waves.city without firing this hook. */
   cityChanged?(city: ZombieCityState): void;
   /** The result screen is over. Restore the city's population for the next game. */
@@ -1221,14 +1222,14 @@ export class Zombies {
     return this.host.placementYaw?.(id) ?? this.host.lookYaw?.(id) ?? this.sim.players.get(id)!.yaw;
   }
 
-  private build(id: number, tick: number, repairId: number): boolean {
+  private build(id: number, tick: number, repairId: number, sandbags = false): boolean {
     const p = this.sim.players.get(id)!;
     if (p.vehicle || p.down || p.ride || p.mode || p.jack || p.pilot || p.airborne) return this.squadNotice(id, ZombieNotice.BarricadeOnFoot);
     // Bound placement queries even if a client repeats an invalid request before the next tick.
     const purse = this.purse(id);
     if (purse.lastBuild === tick) return false;
     purse.lastBuild = tick;
-    const result = this.barricades.build(this.sim, p, this.placementYaw(id), repairId, this.zombies.values(), this.squad);
+    const result = this.barricades.build(this.sim, p, this.placementYaw(id), repairId, this.zombies.values(), this.squad, sandbags);
     this.squadNotice(id, ZombieNotice[result]);
     return result === 'Built' || result === 'Repaired';
   }
@@ -1241,7 +1242,7 @@ export class Zombies {
     if (!this.on || !this.joined.has(id) || !p || isDead(p) || w.phase === 'over' || w.phase === 'idle') return false;
     if (!this.squad.current(order.runId, order.purchases)) return this.squadNotice(id, ZombieNotice.StaleOrder);
     if (order.supply === 'build') {
-      if (!this.build(id, tick, order.repairId)) return false;
+      if (!this.build(id, tick, order.repairId, order.sandbags)) return false;
       w.revision++;
       return true;
     }

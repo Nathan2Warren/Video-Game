@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import {
-  BARRICADE_COST, BARRICADE_HALF_SPAN, BARRICADE_HEIGHT, BARRICADE_LIMIT,
+  BARRICADE_COST, SANDBAG_COST, BARRICADE_HALF_SPAN, BARRICADE_HEIGHT, BARRICADE_LIMIT,
   barricadeObstruction, barricadeSite, blocksGear, facingBarricade, isDead,
   type Barricade, type FieldGear, type SimPlayer, type Simulation,
 } from '@game/shared';
@@ -72,7 +72,7 @@ export class BarricadePreview {
   constructor() { this.reset(); }
 
   update(sim: Simulation, p: SimPlayer | undefined, yaw: number, panels: readonly Barricade[],
-    scrap: number, gear?: readonly FieldGear[]): boolean {
+    scrap: number, gear?: readonly FieldGear[], bags = false): boolean {
     if (!p) {
       this.reset();
       return false;
@@ -91,9 +91,10 @@ export class BarricadePreview {
       rotation.y = site.yaw;
     }
     site.y = position.y;
-    const valid = this.clear && scrap >= BARRICADE_COST && panels.length < BARRICADE_LIMIT &&
+    const valid = this.clear && scrap >= (bags ? SANDBAG_COST : BARRICADE_COST) && panels.length < BARRICADE_LIMIT &&
       !isDead(p) && !p.vehicle && !p.down && !p.ride && !p.mode && !p.jack && !p.pilot && !p.airborne &&
       !facingBarricade(panels, p, yaw) && !(gear && blocksGear(site, gear));
+    this.group.scale.y = bags ? 1.05 / BARRICADE_HEIGHT : 1;
     this.group.visible = true;
     (this.ghost ??= createGhost(this.group)).show(valid);
     return valid;

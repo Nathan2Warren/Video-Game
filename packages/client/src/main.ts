@@ -2421,7 +2421,9 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     revive: 'Revive', drag: 'Drag', ping: 'Ping', open: 'Open', next: 'Next',
     build: {
       guards: 'Fit window guards', refit: 'Refit window guards', plate: 'Reinforce body',
-      door: 'Reinforce door', board: 'Board window', toggle: 'Open door', close: 'Close door',
+      door: 'Reinforce door', board: 'Board window', toggle: 'Open barrier', close: 'Close barrier',
+      crank: 'Open heavy door', security: 'Steel security door', bars: 'Steel bars', shutter: 'Metal shutter', patch: 'Patch wall',
+      stairs: 'Stair barricade', ladder: 'Escape ladder', gate: 'Retractable gate',
       generator: 'Install generator', refuel: 'Refuel', repair: 'Repair', dismantle: 'Dismantle',
     },
   },
@@ -2432,7 +2434,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
       const len = Math.hypot(dx, dy, dz);
       return len >= 0.01 && !!sim.physics.raycast(a.x, a.y + 0.85, a.z, dx / len, dy / len, dz / len, len);
-    });
+    }, sim);
   zombieUi.stack.append(rescue.status);
   const startPlacement = (choice: Parameters<typeof rescue.armGear>[0]) => {
     input.releaseForMenu();
@@ -2440,9 +2442,9 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     if (!touchUi && !input.captured) input.grabPointer();
   };
   squadUi.onGear = startPlacement;
-  squadUi.onBarricade = () => {
+  squadUi.onBarricade = (bags = false) => {
     const runId = zombieUi.latest?.squad.runId;
-    if (runId) startPlacement({ action: 'barricade', runId });
+    if (runId) startPlacement({ action: 'barricade', runId, bags });
   };
   rescue.onBuild = order => { placementOrder = order; };
   input.onPlacement = (button, yaw) => rescue.placementButton(button, yaw);
@@ -8554,7 +8556,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
     carGlass.update(shownCars, frameDt);
     if (rescue.building && zombieRoom) {
       rescue.barricadeClear = barricadePreview.update(sim, predictor?.state ?? undefined, rescue.placementYaw ?? input.yaw,
-        barricades.panels, zombieUi.latest?.scrap ?? 0, zombieUi.latest?.fort?.gear);
+        barricades.panels, zombieUi.latest?.scrap ?? 0, zombieUi.latest?.fort?.gear, rescue.bags);
     } else if (barricadePreview.group.visible) barricadePreview.reset();
     if (fortified) {
       const kind = rescue.placement;
@@ -8563,7 +8565,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       const preview = panel ? { ...panel, kind: 'electric' as const } :
         kind && predictor?.state ? gearSite(kind, predictor.state, rescue.placementYaw ?? input.yaw) : undefined;
       forts.draw(zombieUi.latest!, barricades.panels, hideTraffic ? [] : shownCars, rescue.preview, camera.position,
-        estimatedTick, harbor.banks, preview);
+        estimatedTick, harbor.banks, preview, rescue.fitting);
     }
     boatCrewView.update(holdPeople ? [] : boatCrew(boatPoses), camera);
     if (holdPeople) { drivers.dropSpares(); boatCrewView.dropSpares(); }

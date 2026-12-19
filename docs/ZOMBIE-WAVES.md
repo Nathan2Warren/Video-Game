@@ -111,12 +111,19 @@ Selecting a structure or kit costs nothing. Right-click, press **Esc** or **F7**
 
 ## Fortifications
 
-Use **E** or the labeled touch action at a marked opening, generator pad or parked car. **F7** or **Next** cycles overlapping actions before you hold. Revive and drag stay ahead of construction. The squad panel lists prices and powered shops. Moving, getting hurt or releasing the control cancels a build. If a teammate spends first, check the updated balance and try again. All prices are in shared scrap.
+Stand within 1.6 m of the middle of a doorway, window, damaged wall or stair landing. Look for mint brackets. Use **E** or the labeled touch action at a marked opening, generator pad or parked car. **F7** or **Next** cycles overlapping actions before you hold. Revive and drag stay ahead of construction. The squad panel lists prices and powered shops. Moving, getting hurt or releasing the control cancels a build. If a teammate spends first, check the updated balance and try again. All prices are in shared scrap.
 
 | Action | Cost | Time | Result |
 | --- | ---: | ---: | --- |
-| Board a marked window | 30 | 2 s | 90 HP, even if the glass has broken |
-| Reinforce a doorway | 50 | 2 s | 150 HP shutter. Tap from either side to operate once the opening is clear. |
+| Board a window | 30 | 2 s | 300 HP. Fire through the spaces between boards. |
+| Fit steel bars | 80 | 2 s | 1,200 HP. Fire between the bars. |
+| Metal shutter | 120 | 2 s | 1,200 HP. Open it to shoot. |
+| Reinforce a doorway | 75 | 2 s | 600 HP door. Tap to open or close it from either side. |
+| Steel security door or retractable gate | 150 | 2 s | 2,000 HP. Hold for one second to operate. Gates fit large bays and breaches. |
+| Patch a missing wall | 60 | 2 s | 600 HP. Replaces the missing panel as cover without supporting the floor above. |
+| Gate the stairs | 60 | 2 s | 600 HP. Operate from either side of the landing. |
+| Escape ladder | 75 | 2 s | At an upper window up to 12 m high with a clear drop to street level, walk out toward the ladder to descend. |
+| Sandbags | 35 | Instant | 300 HP. Place waist-high cover through Structures. Vault or shoot over it. |
 | Repair | 15 | 2 s | Restore a damaged piece to full strength. Free-standing panels also keep their original quick repair. |
 | Dismantle | Free | 2 s | Remove one piece without a refund |
 | Install a generator | 120 | 3 s | Restore local power and attract idle infected within 25 m |
@@ -125,7 +132,7 @@ Use **E** or the labeled touch action at a marked opening, generator pad or park
 | Refit depleted guards | 30 | 3 s | Cover broken windows while the glass stays broken |
 | Reinforce a car body | 100 | 3 s | A one-time reserve of 40% of base vehicle health for collisions and infected impacts |
 
-Key Corner Deli, Bayside Pharmacy and Offshore Surf each have one marked window, a doorway and an interior generator pad. The squad can have twelve barriers in total, including free-standing panels. Dismantle one to make room. Only free-standing panels can be vaulted. Keep the entrance and supply route clear. A destroyed mount takes its fitting and any fuel with it. Anyone inside within 12 m can hear the first hit scrape across the boards. Repairing or rejoining never resets that cue.
+Usable walk-in buildings offer fittings based on their actual floor plans. Intact and shot-out panes both accept boards. Key Corner Deli, Bayside Pharmacy and Offshore Surf keep their marked openings and generator pads. The squad can have twelve barriers in total, including free-standing panels. Dismantle one to make room. Only free-standing panels can be vaulted. Keep the entrance and supply route clear. A destroyed mount takes its fitting and any fuel with it. Anyone inside within 12 m can hear the first hit scrape across the boards. Repairing or rejoining never resets that cue.
 
 Generators work even before a blackout. Pay during a fight to power the rest of that wave and the next one. Pay during a break to cover the next two fights. The local lamp, beacon and interior light follow the current grid again when fuel runs out. A fortified shop offers cover but no immunity.
 

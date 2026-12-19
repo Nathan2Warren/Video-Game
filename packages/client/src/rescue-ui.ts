@@ -4,9 +4,9 @@ import { buildChoices, buildPrompt } from './fort-choices';
 import { gearChoice, gearPrompt, nearbyGear, type GearSelection } from './field-equipment';
 import { Vector3, type Camera } from 'three/webgpu';
 import {
-  carAction, crossingBarricade, fortAction, fortTicks, helping, paneLevel, seatWindow, SHATTERED, streetCar,
+  mountedSite, carAction, crossingBarricade, fortAction, fortTicks, helping, paneLevel, seatWindow, SHATTERED, streetCar,
   gearAction, ZombieNotice, type GearAction, type GearKind, type VehicleSnapshot, type Barricade, type FortAction,
-  BARRICADE_COST, Buttons, CARE_REACH, isDead, type SquadOrder, DROP_OPEN, DROP_SCRAP, dropSite, RECALL_TICKS, REVIVE_TICKS, TICK_HZ,
+  BARRICADE_COST, SANDBAG_COST, type Simulation, Buttons, CARE_REACH, isDead, type SquadOrder, DROP_OPEN, DROP_SCRAP, dropSite, RECALL_TICKS, REVIVE_TICKS, TICK_HZ,
   atSupplyFloor, shopAt, supplyAt, type CareAction, type CareOrder, type InputCommand,
   type PlayerSnapshot, type RecallSite, type SimPlayer, type ZombieStateMessage,
 } from '@game/shared';
@@ -15,7 +15,7 @@ import type { Ragdolls } from './ragdoll/ragdolls';
 import { bearingArrow } from './zombie-ui';
 
 type Peer = Pick<PlayerSnapshot, 'id' | 'x' | 'y' | 'z'>;
-type Selection = (GearSelection | { action: 'barricade'; runId: number }) & { pressNotice?: number };
+type Selection = (GearSelection | { action: 'barricade'; runId: number; bags?: boolean }) & { pressNotice?: number };
 type Choice = { action: CareAction | 'site' | 'blocked' | 'barricade'; target: number; generation: number; reason?: string };
 type Obstructed = (from: SimPlayer, to: Peer) => boolean;
 type Labels = { open: string; revive: string; drag: string; ping: string; next: string; build: Record<Exclude<FortAction, GearAction> | 'close', string> };
@@ -78,7 +78,7 @@ export function recallGuide(state: ZombieStateMessage, id: number, p: SimPlayer,
   return bearingArrow(nearest.x - p.x, nearest.z - p.z, yaw) + ' ♥ Revive point · ' + Math.round(distance) + ' m · This wave only';
 }
 
-export function careChoices(state: ZombieStateMessage, id: number, p: SimPlayer, peers: readonly Peer[], panels: readonly Barricade[] = [], obstructed?: Obstructed): Choice[] {
+export function careChoices(state: ZombieStateMessage, id: number, p: SimPlayer, peers: readonly Peer[], panels: readonly Barricade[] = [], obstructed?: Obstructed, sim?: Simulation): Choice[] {
   const c = state.care ?? healthy;
   if (state.phase !== 'wave' && state.phase !== 'breather') return [];
   const me = c.patients.find(a => a.id === id);
@@ -114,7 +114,7 @@ export function careChoices(state: ZombieStateMessage, id: number, p: SimPlayer,
   if (d?.landed && !d.opened && near(dropSite(d.site)!)) {
     choices.push({ action: 'open', target: d.site, generation: d.landsAt });
   }
-  choices.push(...buildChoices(state, p, panels));
+  choices.push(...buildChoices(state, p, panels, sim));
   if (choices.length && (state.fort?.offer || shopAt(p.x, p.z) >= 0 ||
     (atSupplyFloor(p) && supplyAt(p.x, p.z, ~state.squad.searched | state.squad.upgraded) >= 0))) {
     choices.push({ action: 'site', target: 0, generation: 0 });
@@ -164,6 +164,8 @@ export class RescueUi {
     this.released = false; // A key already down when closing the shop cannot confirm.
   }
 
+  get bags(): boolean { return this.armed?.action === 'barricade' && !!this.armed.bags; }
+
   get building(): boolean { return this.armed?.action === 'barricade'; }
 
   get placement(): GearKind | undefined {
@@ -195,6 +197,13 @@ export class RescueUi {
     return this.armed?.action === 'electric' ? this.fittingPanel : undefined;
   }
 
+  get fitting() {
+    const q = this.choices[this.index];
+    if (!q || !this.sim || !fortAction(q.action) || gearAction(q.action)) return;
+    const site = mountedSite(this.sim, q.target);
+    return site?.options.some(action => action === q.action) ? site : undefined;
+  }
+
   get preview(): FortAction | undefined {
     const a = this.choices[this.index]?.action;
     return a && fortAction(a) && carAction(a) ? a : undefined;
@@ -209,7 +218,7 @@ export class RescueUi {
   private run = 0;
 
   constructor(private readonly touch: boolean, private readonly labels: Labels, private readonly send: (q: CareOrder) => void,
-    private readonly obstructed?: Obstructed) {
+    private readonly obstructed?: Obstructed, private readonly sim?: Simulation) {
     this.style.textContent = css;
     document.head.append(this.style);
     this.status.className = 'care-hud';
@@ -302,7 +311,7 @@ export class RescueUi {
 
   sample(s: ZombieStateMessage | null, id: number, p: SimPlayer | undefined | null, tick: number,
     input: InputCommand, key: boolean, busy: boolean): boolean {
-    if (!this.armed && this.released && !s?.drop && !s?.care && !s?.fort && !this.choices.length && !this.order && !this.panels.length &&
+    if ((!s || !this.sim) && !this.armed && this.released && !s?.drop && !s?.care && !s?.fort && !this.choices.length && !this.order && !this.panels.length &&
         (!p || p.x < 8 || p.x > 25 || p.z < -264 || p.z > -166)) return false;
     if (s && s.squad.runId !== this.run) {
       this.reset();
@@ -335,7 +344,7 @@ export class RescueUi {
     const active = this.order && mine && mine.action === this.order.care && mine.target === this.order.target;
     const choices: Choice[] = !s || !p || busy ? [] : active && this.order
       ? [{ action: mine.action, target: mine.target, generation: this.order.generation }]
-      : placement ? [placement] : careChoices(s, id, p, this.peers, this.panels, this.obstructed);
+      : placement ? [placement] : careChoices(s, id, p, this.peers, this.panels, this.obstructed, this.sim);
     const previous = this.choices[this.index];
     // Walking past equipment must not reset an explicitly selected action.
     this.index = !previous || this.index === 0 ? 0 : Math.max(0, choices.findIndex(q => q.target === previous.target &&
@@ -364,6 +373,7 @@ export class RescueUi {
     setHoldTone(this.action, careTone(q.action, q.target, s.fort?.gear));
     const following = choices[(this.index + 1) % choices.length]!;
     const next = (this.armed ? 'Cancel' : gearAction(following.action) ? gearPrompt(following.action, following.target, s).verb :
+      fortAction(following.action) && !gearAction(following.action) ? this.labels.build[following.action] :
       (q.action === 'site' && s.fort?.offer ? 'Enter car · ' : '') + this.labels.next) + keyTag('F7', this.touch);
     if (this.cycle.textContent !== next) this.cycle.textContent = next;
     if (q.action === 'site') return !this.released;
@@ -373,12 +383,13 @@ export class RescueUi {
         this.released = false;
         selected.pressNotice = s.noticeSeq;
         this.placementYaw = input.yaw;
-        this.onBuild?.({ supply: 'build', repairId: 0, runId: selected.runId, purchases: s.squad.purchases });
+        this.onBuild?.({ supply: 'build', repairId: 0, ...(this.bags ? { sandbags: true } : {}), runId: selected.runId, purchases: s.squad.purchases });
       }
       const help = this.touch ? '' : 'Left click · ';
+      const cost = this.bags ? SANDBAG_COST : BARRICADE_COST;
       const hint = selected?.pressNotice !== undefined ? 'Placing…' :
-        s.scrap < BARRICADE_COST ? 'Need more scrap' : this.barricadeClear ? BARRICADE_COST + ' scrap' : 'Find clear, level ground';
-      const text = help + 'Place Wooden barricade\n' + hint;
+        s.scrap < cost ? 'Need more scrap' : this.barricadeClear ? cost + ' scrap' : 'Find clear, level ground';
+      const text = help + (this.bags ? 'Place sandbags\n' : 'Place Wooden barricade\n') + hint;
       if (this.label.data !== text) this.label.data = text;
       this.meter.hidden = true;
       return true;

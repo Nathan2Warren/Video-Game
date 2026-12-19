@@ -10,8 +10,8 @@ import { careChoices } from './rescue-ui';
 import { shopPower, ZombieForts } from './zombie-forts';
 
 const at = (i: number) => ({ x: SOCKETS[i]!.x - 1, z: SOCKETS[i]!.z, y: 0, yaw: 0, vehicle: 0, vx: 0, vz: 0 });
-const piece: Barricade = { ...SOCKETS[4]!, y: 0, socket: 5, id: 11, hp: 90 };
-const hit: Barricade = { ...piece, hp: 75, hit: true };
+const piece: Barricade = { ...SOCKETS[4]!, y: 0, socket: 5, id: 11, hp: 300 };
+const hit: Barricade = { ...piece, hp: 285, hit: true };
 const s = () => ({ phase: 'wave', joined: true, wave: 4, scrap: 120, squad: { runId: 1 },
   fort: { cars: [], missing: 0, power: [0, 0, 0] } } as unknown as ZombieStateMessage);
 
@@ -184,7 +184,7 @@ describe('Harbor fittings', () => {
     expect(firstScrape(piece, hit, { ...l, x: 8.5 })).toBe(false);
     expect(firstScrape({ ...piece, id: 10 }, hit, l)).toBe(false);
     expect(firstScrape({ ...piece, hit: true }, hit, l)).toBe(false);
-    expect(firstScrape(hit, { ...hit, hp: 90 }, l)).toBe(false);
+    expect(firstScrape(hit, { ...hit, hp: 300 }, l)).toBe(false);
     expect(firstScrape({ ...piece, id: 12 }, { ...hit, id: 12 }, l)).toBe(true);
   });
 
@@ -220,7 +220,7 @@ describe('Harbor fittings', () => {
     show(hit, 2);
     expect(sound.caption).toContain('Scraping');
     expect(sound.age(hit, 2 * TICK_HZ)).toBe(0);
-    show({ ...hit, hp: 90 }, 3);
+    show({ ...hit, hp: 300 }, 3);
     show(hit, 4);
     expect(sound.caption).toContain('Barrier struck');
     expect(impact).toHaveBeenCalledOnce();

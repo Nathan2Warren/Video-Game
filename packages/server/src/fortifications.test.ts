@@ -70,7 +70,7 @@ describe('Harbor Key fortifications', () => {
     at(door);
     buy('door', door.id);
     const gate = pieces()[0]!;
-    expect(gate).toMatchObject({ socket: door.id, hp: 150 });
+    expect(gate).toMatchObject({ socket: door.id, hp: 600 });
     const x = Math.sin(door.yaw), z = Math.cos(door.yaw);
     const route = () => slideBarricades(pieces(), door.x + x, 0, door.z + z, door.x - x, door.z - z, 0.3, 1.6);
     expect(route()).not.toEqual([door.x - x, door.z - z]);
@@ -86,12 +86,12 @@ describe('Harbor Key fortifications', () => {
     expect(gate.open).toBe(false);
     at(board); buy('board', board.id);
     const b = pieces()[1]!;
-    expect(b.hp).toBe(90);
+    expect(b.hp).toBe(300);
     const attacker = { x: board.x + 0.75 * x, y: 0, z: board.z + 0.75 * z, yaw: 0, biteAt: 0, nextBite: 0 };
     expect(game().barricades.attack(attacker, board.x - x, board.z - z, room.tick, 1)).toBe(true);
-    expect(b).toMatchObject({ hp: 75, hit: true });
+    expect(b).toMatchObject({ hp: 285, hit: true });
     buy('repair', b.id);
-    expect(b).toMatchObject({ hp: 90, hit: true });
+    expect(b).toMatchObject({ hp: 300, hit: true });
     at(pad, -1); buy('generator', pad.id, 2);
     expect(game().fort.power[shop]).toBe(2);
     expect(state().fort?.missing).toBe(0);

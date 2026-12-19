@@ -1,7 +1,7 @@
 import { BARRICADE_DISTANCE, BLEED_TICKS, CARE_REACH, REVIVE_TICKS, TICK_HZ, FORT_COST, GEAR_CAP, GEAR_KINDS, GEAR_LIMIT, GEAR_REACH, type GearKind } from '@game/shared';
 import { chargeLocation, gearRemaining, kitOffer, KITS, type GearSelection } from './field-equipment';
 import { control, deskKey, holdHint, keyTag } from './input-hints';
-import { SHOPS, powered, SUPPLY_CHANNEL_SECONDS, SUPPLY_BOOST, SUPPLY_HEAL, SUPPLY_SCRAP, SUPPLY_SITES, supplyBonus, BARRICADE_COST, BARRICADE_HP, REPAIR_COST, type Barricade, SUPPLIES, supplyOffer, ZOMBIE_NOTICES, type SquadOrder, type ZombieStateMessage } from '@game/shared';
+import { SHOPS, powered, SUPPLY_CHANNEL_SECONDS, SUPPLY_BOOST, SUPPLY_HEAL, SUPPLY_SCRAP, SUPPLY_SITES, supplyBonus, BARRICADE_COST, SANDBAG_COST, BARRICADE_HP, REPAIR_COST, type Barricade, SUPPLIES, supplyOffer, ZOMBIE_NOTICES, type SquadOrder, type ZombieStateMessage } from '@game/shared';
 
 import type { MerchantOrder, PlayerSnapshot, SimPlayer } from '@game/shared';
 import { ZombieMerchantUi } from './zombie-merchant-ui';
@@ -83,6 +83,7 @@ export class SquadUi {
   private readonly delivery: HTMLElement;
   private readonly pages = new Map<Category, { button: HTMLButtonElement; section: HTMLElement }>();
   private category: Category = 'Supplies';
+  private readonly bags: HTMLButtonElement;
   private readonly barricade: HTMLButtonElement;
   private readonly defenses: HTMLElement;
   private readonly packed: HTMLElement;
@@ -90,7 +91,7 @@ export class SquadUi {
   private readonly inventory: HTMLElement;
   private readonly kits = new Map<GearKind, { row: HTMLElement; button: HTMLButtonElement; rank: HTMLElement }>();
   private readonly ready = new Map<number, { row: HTMLElement; button: HTMLButtonElement }>();
-  onBarricade?: () => void;
+  onBarricade?: (bags?: boolean) => void;
   onGear?: (choice: GearSelection) => void;
   private readonly rows: { button: HTMLButtonElement; rank: HTMLElement }[] = [];
   private state: ZombieStateMessage | null = null;
@@ -184,6 +185,20 @@ export class SquadUi {
       this.close();
       this.onBarricade?.();
     };
+    const bags = element('div', walls);
+    bags.className = 'sq-row';
+    const bagInfo = element('div', bags);
+    element('b', bagInfo, 'Sandbags');
+    element('small', bagInfo, 'Waist-high cover. Shoot over the top or vault across.');
+    this.bags = element('button', bags, SANDBAG_COST + ' scrap');
+    this.bags.setAttribute('aria-label', 'Sandbags · ' + this.bags.textContent);
+    this.bags.onclick = () => {
+      if (!this.panel.open || this.bags.disabled) return;
+      this.close();
+      this.onBarricade?.(true);
+    };
+    element('p', structures, 'Stand at a window, door, stair landing or breach. Cycle with ' +
+      (touch ? 'Next' : 'F7') + ' and hold ' + (touch ? 'the action' : 'E') + ' to fit a defense.').className = 'sq-guide';
     const defenses = group(structures, 'Area defense');
     const shelter = element('details', structures);
     element('summary', shelter, 'Fortify buildings and vehicles');
@@ -274,6 +289,7 @@ export class SquadUi {
   private refreshGear(s: ZombieStateMessage): void {
     const available = s.phase === 'wave' || s.phase === 'breather';
     const gear = s.fort?.gear ?? [];
+    this.bags.disabled = s.scrap < SANDBAG_COST;
     this.barricade.disabled = s.scrap < BARRICADE_COST;
     this.defenses.hidden = !!s.crossing;
     this.kits.get('electric')!.row.hidden = !!s.crossing;
@@ -406,7 +422,7 @@ export class SquadUi {
     }
     const power = s.fort?.power.map((n, i) => n ? SHOPS[i]!.name + (powered(n, s.wave, s.phase) ? ' through wave ' + n : ' needs fuel') : '').filter(Boolean) ?? [];
     this.shelter.textContent = `Stand nearby and choose an action${keyTag('F7', this.touch)}. Empty car · Guards ${FORT_COST.guards} / refit ${FORT_COST.refit} · Plating ${FORT_COST.plate}. ` +
-      `Deli, pharmacy & surf shop · Door ${FORT_COST.door} · Boards ${FORT_COST.board} · Repair ${FORT_COST.repair} · Generator ${FORT_COST.generator} / refuel ${FORT_COST.refuel}. Power draws infected within 25 m. ` + power.join(' · ');
+      `Bars 80 · Shutters 120 · Gate or steel door 150 · Stair gate or wall patch 60 · Escape ladder 75 · Door ${FORT_COST.door} · Boards ${FORT_COST.board} · Repair ${FORT_COST.repair} · Generator ${FORT_COST.generator} / refuel ${FORT_COST.refuel}. Power draws infected within 25 m. ` + power.join(' · ');
     const count = SUPPLY_SITES.filter((_, i) => s.squad.searched & (1 << i)).length;
     this.progress.textContent = `Supply run · ${count}/${SUPPLY_SITES.length} · +${supplyBonus(s.squad)}% shot damage`;
     this.amount.textContent = `${s.scrap.toLocaleString('en-US')} shared scrap · Wave ${s.wave}`;

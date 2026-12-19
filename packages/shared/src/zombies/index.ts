@@ -11,6 +11,7 @@ export * from './merchant';
 export * from './rare-weapons';
 export * from './supplies';
 export * from './barricades';
+export * from './fort-sites';
 export * from './barricade-site';
 export * from './infected';
 export * from './supply-sites';

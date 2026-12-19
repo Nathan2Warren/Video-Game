@@ -1,5 +1,5 @@
 import {
-  barricadeObstruction, barricadeSite, barricadeSupported, panelHP, panelSpan, SOCKETS, type Socket,
+  barricadeObstruction, barricadeSite, barricadeSupported, panelHP, panelSpan, panelStyle, SANDBAG_COST, type Socket, type FortSite, type PanelStyle,
   BARRICADE_COST,
   BARRICADE_HALF_DEPTH as DEPTH,
   BARRICADE_HP,
@@ -27,7 +27,7 @@ export class Barricades {
   private next = 1;
 
   overlaps(x: number, y: number, z: number, radius = PLAYER_RADIUS): boolean {
-    return this.panels.some(p => !p.open && Math.abs(y - p.y) < 1.5 &&
+    return this.panels.some(p => !p.open && p.style !== 'ladder' && Math.abs(y - p.y) < 1.5 &&
       Math.abs((x - p.x) * Math.cos(p.yaw) - (z - p.z) * Math.sin(p.yaw)) < panelSpan(p) + radius &&
       Math.abs((x - p.x) * Math.sin(p.yaw) + (z - p.z) * Math.cos(p.yaw)) < DEPTH + radius);
   }
@@ -71,8 +71,14 @@ export class Barricades {
     this.change();
   }
 
-  mount(s: Socket): void {
-    const panel = { id: this.next, x: Math.fround(s.x), y: 0, z: Math.fround(s.z), yaw: Math.fround(s.yaw), socket: s.id, hp: 0 };
+  mount(s: Socket | FortSite, style?: PanelStyle): void {
+    const panel: Barricade = { id: this.next, x: Math.fround(s.x), y: 'y' in s ? Math.fround(s.y) : 0, z: Math.fround(s.z), yaw: Math.fround(s.yaw), socket: s.id, hp: 0 };
+    if (style) panel.style = style;
+    if ('y' in s) {
+      panel.half = s.half;
+      panel.sill = s.sill;
+      panel.height = s.height;
+    }
     panel.hp = panelHP(panel);
     this.add(panel);
   }
@@ -83,7 +89,7 @@ export class Barricades {
   }
 
   /** The request names a panel to repair or zero to build. Never turn a stale 15-scrap repair into a 40-scrap build. */
-  build(sim: Simulation, p: Feet, yaw: number, repairId: number, infected: Iterable<Feet & { health: number }>, fund: { spend(cost: number): boolean }) {
+  build(sim: Simulation, p: Feet, yaw: number, repairId: number, infected: Iterable<Feet & { health: number }>, fund: { spend(cost: number): boolean }, sandbags = false) {
     const front = facingBarricade(this.panels, p, yaw);
     if ((front?.id ?? 0) !== repairId) return 'BarricadeMoved';
     if (front) {
@@ -102,7 +108,8 @@ export class Barricades {
     if (blocked) return blocked;
     if (this.blocksGear?.(panel)) return 'RouteBlocked';
     if (this.panels.length >= BARRICADE_LIMIT) return 'PanelLimit';
-    if (!fund.spend(BARRICADE_COST)) return 'ScrapPoor';
+    if (sandbags) panel.style = 'sandbags';
+    if (!fund.spend(sandbags ? SANDBAG_COST : BARRICADE_COST)) return 'ScrapPoor';
     this.add(panel);
     return 'Built';
   }
@@ -124,7 +131,7 @@ export class Barricades {
     z.biteAt = 0;
     if (tick >= z.nextBite) {
       z.nextBite = tick + 26;
-      if (panel.socket && SOCKETS[panel.socket - 1]?.kind === 'board') panel.hit = true;
+      if (panelStyle(panel) === 'board') panel.hit = true;
       if (z.id) this.onStrike?.(panel, z.id, tick);
       panel.hp -= (14 + Math.min(wave, 16)) * (brute ? 3 : 1);
       if (panel.hp <= 0) this.panels.splice(this.panels.indexOf(panel), 1);

@@ -130,7 +130,7 @@ export class WindowHoles {
   private wallsByPlane: Map<string, Chunk[]> | null = null;
 
   constructor(
-    private readonly map: GlassMap,
+    readonly map: GlassMap,
     private readonly chunks: readonly Chunk[],
   ) {}
 

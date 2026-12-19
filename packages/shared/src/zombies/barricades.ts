@@ -2,7 +2,8 @@ import { SOCKETS } from './fortifications';
 
 /** Squad panels block infected and players. Only players can vault an intact panel. */
 export const BARRICADE_LIMIT = 12;
-export const BARRICADE_HP = 120;
+export const BARRICADE_HP = 300;
+export const SANDBAG_COST = 35;
 export const BARRICADE_COST = 40;
 export const REPAIR_COST = 15;
 export const BARRICADE_HALF_SPAN = 1.55;
@@ -17,7 +18,14 @@ interface Position {
   z: number;
 }
 
+export const PANEL_STYLES = ['board', 'door', 'bars', 'shutter', 'security', 'patch', 'stairs', 'ladder', 'gate', 'sandbags'] as const;
+export type PanelStyle = typeof PANEL_STYLES[number];
 export interface Barricade extends Position {
+  style?: PanelStyle;
+  /** Custom mount geometry, in metres relative to the standing floor. */
+  half?: number;
+  sill?: number;
+  height?: number;
   id: number;
   yaw: number;
   hp: number;
@@ -27,10 +35,59 @@ export interface Barricade extends Position {
 }
 
 export function panelHP(p: Barricade): number {
-  return !p.socket ? BARRICADE_HP : SOCKETS[p.socket - 1]?.kind === 'door' ? 150 : 90;
+  switch (panelStyle(p)) {
+    case 'security': case 'gate': return 2000;
+    case 'bars': case 'shutter': return 1200;
+    case 'door': case 'patch': case 'stairs': return 600;
+    default: return BARRICADE_HP;
+  }
 }
-export function panelSpan(p: Pick<Barricade, 'socket'>): number {
-  return p.socket ? SOCKETS[p.socket - 1]!.half : BARRICADE_HALF_SPAN;
+export function panelStyle(p: Barricade): PanelStyle | undefined {
+  if (p.style) return p.style;
+  const s = SOCKETS[(p.socket ?? 0) - 1];
+  return s?.kind === 'board' || s?.kind === 'door' ? s.kind : undefined;
+}
+export function operable(p: Barricade): boolean {
+  const style = panelStyle(p);
+  return style === 'door' || style === 'security' || style === 'shutter' || style === 'gate' || style === 'stairs';
+}
+export function panelHeight(p: Barricade): number {
+  return p.height ?? (p.style === 'sandbags' ? 1.05 : p.socket ? 2.32 : BARRICADE_HEIGHT);
+}
+export function planksLeft(p: Barricade): number {
+  return Math.max(1, Math.ceil(5 * p.hp / panelHP(p)));
+}
+export const barCount = (half: number) => Math.max(2, Math.round(half * 2 / 0.29));
+
+/** Use the same slats, gaps and missing planks as the visible model. */
+export function panelShot(panels: readonly Barricade[], ray: { ox: number; oy: number; oz: number; dx: number; dy: number; dz: number }, max: number): number {
+  for (const p of panels) {
+    if (p.open || p.style === 'ladder' || (!p.socket && !p.style)) continue;
+    const c = Math.cos(p.yaw), s = Math.sin(p.yaw);
+    const den = ray.dx * s + ray.dz * c;
+    if (Math.abs(den) < 1e-6) continue;
+    const t = ((p.x - ray.ox) * s + (p.z - ray.oz) * c) / den;
+    if (t < 0 || t >= max) continue;
+    const half = panelSpan(p), sill = p.sill ?? (panelStyle(p) === 'board' || p.style === 'bars' ? 0.5 : 0);
+    const along = (ray.ox + ray.dx * t - p.x) * c - (ray.oz + ray.dz * t - p.z) * s;
+    const h = ray.oy + t * ray.dy - p.y;
+    const height = panelHeight(p);
+    if (Math.abs(along) > half || h < sill || h > height) continue;
+    if (panelStyle(p) === 'board') {
+      const row = 5 * (h - sill) / (height - sill);
+      if (row >= planksLeft(p) || Math.abs(row % 1 - 0.5) > 0.29) continue;
+    }
+    if (p.style === 'bars') {
+      const pitch = 2 * half / barCount(half);
+      if (Math.abs(along + half - Math.round((along + half) / pitch) * pitch) > 0.024 &&
+          h > sill + 0.07 && h < height - 0.07) continue;
+    }
+    max = t;
+  }
+  return max;
+}
+export function panelSpan(p: Pick<Barricade, 'socket' | 'half'>): number {
+  return p.half ?? SOCKETS[(p.socket ?? 0) - 1]?.half ?? BARRICADE_HALF_SPAN;
 }
 
 /** Sweep the player's centre against each panel expanded by the body radius. The top is
@@ -39,7 +96,7 @@ export function slideBarricades(panels: readonly Barricade[], x: number, y: numb
   const depth = BARRICADE_HALF_DEPTH + radius;
   for (const p of panels) {
     const span = panelSpan(p) + radius;
-    if (p.open || p === skip || y >= p.y + (p.socket ? 3.2 : BARRICADE_HEIGHT) || y + height <= p.y) continue;
+    if (p.open || p.style === 'ladder' || p === skip || y >= p.y + panelHeight(p) || y + height <= p.y) continue;
     const rx = x - p.x;
     const rz = z - p.z;
     if (Math.abs(rx) > span + depth + Math.abs(tx - x) || Math.abs(rz) > span + depth + Math.abs(tz - z)) continue;
@@ -75,7 +132,7 @@ export function crossingBarricade(panels: readonly Barricade[], from: Position, 
   let nearest = Infinity;
   let hit: Barricade | undefined;
   for (const panel of panels) {
-    if (panel.open) continue;
+    if (panel.open || panel.style === 'ladder') continue;
     const span = panelSpan(panel) + 0.22;
     const x = from.x - panel.x;
     const z = from.z - panel.z;

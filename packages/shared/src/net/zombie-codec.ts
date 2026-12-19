@@ -20,7 +20,7 @@ export const ZOMBIE_STATE_TYPE = 17;
 export const ZOMBIE_ACTION_TYPE = 26;
 
 /** Only the run and the last accepted purchase identify a quote. Earning scrap never invalidates it. */
-export type SquadOrder = { runId: number; purchases: number } & ({ supply: Supply } | { supply: 'build'; repairId: number });
+export type SquadOrder = { runId: number; purchases: number } & ({ supply: Supply } | { supply: 'build'; repairId: number; sandbags?: boolean });
 /** Upgrade starts a hold at a site, or releases it with -1. */
 export type ZombieActionMessage = { type: typeof ZOMBIE_ACTION_TYPE } & ({ ready: true } | { spot: number } | { upgrade: number } | SquadOrder | CareOrder | CrossingOrder | MerchantOrder);
 const MERCHANT_ORDER = 249;
@@ -32,6 +32,7 @@ const MERCHANT_BYTES = 1 + 1 + 4;
 const READY = 251;
 const SQUAD_ORDER = 255;
 const BUILD = 254;
+const SANDBAGS = 253;
 const UPGRADE = 253;
 const CARE = 252;
 const CARE_BYTES = 18;
@@ -291,7 +292,7 @@ export function writeZombie(m: ZombieStateMessage | ZombieActionMessage, view: D
       view.setInt8(o, m.upgrade);
     } else {
       view.setUint8(o++, SQUAD_ORDER);
-      view.setUint8(o++, m.supply === 'build' ? BUILD : SUPPLIES.findIndex((item) => item.id === m.supply));
+      view.setUint8(o++, m.supply === 'build' ? (m.sandbags ? SANDBAGS : BUILD) : SUPPLIES.findIndex((item) => item.id === m.supply));
       view.setUint32(o, m.runId); o += 4;
       view.setUint32(o, m.purchases);
       if (m.supply === 'build') view.setUint16(o + 4, m.repairId);
@@ -519,10 +520,10 @@ export function readZombieAction(view: DataView, start: number, need: (bytes: nu
   if (spot === SQUAD_ORDER) {
     need(ORDER_BYTES);
     const kind = view.getUint8(start + 1);
-    if (kind === BUILD) {
+    if (kind === BUILD || kind === SANDBAGS) {
       if (view.byteLength !== start + ORDER_BYTES + 2) throw new ZombieCodecError('bad build order');
       return { type: ZOMBIE_ACTION_TYPE, runId: view.getUint32(start + 2), purchases: view.getUint32(start + 6),
-        supply: 'build', repairId: view.getUint16(start + ORDER_BYTES) };
+        supply: 'build', ...(kind === SANDBAGS ? { sandbags: true } : {}), repairId: view.getUint16(start + ORDER_BYTES) };
     }
     const item = SUPPLIES[kind];
     if (!item || view.byteLength !== start + ORDER_BYTES) throw new ZombieCodecError('bad squad order');

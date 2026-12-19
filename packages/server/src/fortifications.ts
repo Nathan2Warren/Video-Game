@@ -1,6 +1,6 @@
 import {
   BARRICADE_HALF_DEPTH, BARRICADE_LIMIT, carAction, CARE_REACH, FORT_COST, fortAction, GEN_RADIUS,
-  gearAction, lastPowerWave, panelHP, PLAYER_RADIUS, powered, SHOPS, SOCKETS, ZombieNotice,
+  gearAction, fittings, mountedSite, operable, supportedSite, lastPowerWave, panelHP, PLAYER_RADIUS, powered, SHOPS, SOCKETS, ZombieNotice,
   type Barricade, type FortState, type Simulation, type Socket, type ZombieWaves,
 } from '@game/shared';
 import type { CareRequest } from './survivor-care';
@@ -21,7 +21,7 @@ export class Fortifications {
   private checked = -1;
 
   constructor(private sim: Simulation, private panels: Barricades, private waves: ZombieWaves,
-    private squad: SquadFund, host: ZombieHost, private actors: () => readonly Feet[], readonly gear: FieldEquipment) {
+    private squad: SquadFund, private host: ZombieHost, private actors: () => readonly Feet[], readonly gear: FieldEquipment) {
     this.cars = new CarForts(sim, panels, waves, host);
   }
 
@@ -68,6 +68,11 @@ export class Fortifications {
       const piece = this.panels.panels.find(p => p.socket === s.id);
       if (piece) this.panels.remove(piece);
     }
+    for (const piece of [...this.panels.panels]) {
+      if (!piece.socket || piece.socket <= SOCKETS.length) continue;
+      const site = mountedSite(this.sim, piece.socket);
+      if (!site || !supportedSite(this.sim, site) || !this.grounded(site)) this.panels.remove(piece);
+    }
     if (missing !== this.missing) {
       this.missing = missing;
       this.waves.revision++;
@@ -87,15 +92,25 @@ export class Fortifications {
     return choice;
   }
 
-  private crowded(s: Socket): boolean {
-    const near = (p: Feet) => Math.abs(p.y) < 2 &&
-      Math.abs(s.yaw ? p.z - s.z : p.x - s.x) < s.half + PLAYER_RADIUS &&
-      Math.abs(s.yaw ? p.x - s.x : p.z - s.z) < BARRICADE_HALF_DEPTH + PLAYER_RADIUS;
+  private grounded(s: Feet & { yaw: number }): boolean {
+    if (s.y < 0.2) return true;
+    for (const dir of [-0.5, 0.5]) {
+      const y = floor(this.sim, { x: s.x + dir * Math.sin(s.yaw), z: s.z + dir * Math.cos(s.yaw), y: s.y });
+      if (y !== null && Math.abs(y - s.y) < 0.2) return true;
+    }
+    return false;
+  }
+
+  private crowded(s: Socket & { y?: number }): boolean {
+    const turned = Math.abs(Math.sin(s.yaw)) > 0.5;
+    const near = (p: Feet) => Math.abs(p.y - (s.y ?? 0)) < 2 &&
+      Math.abs(turned ? p.z - s.z : p.x - s.x) < s.half + PLAYER_RADIUS &&
+      Math.abs(turned ? p.x - s.x : p.z - s.z) < BARRICADE_HALF_DEPTH + PLAYER_RADIUS;
     for (const p of this.sim.players.values()) if (near(p)) return true;
     if (this.actors().some(near)) return true;
     // A car pushed into a missing storefront still blocks an installation.
     for (const v of this.sim.vehicles.values()) {
-      if (Math.abs(v.y) > 2 || Math.abs(v.x - s.x) > 5 || Math.abs(v.z - s.z) > 5) continue;
+      if (Math.abs(v.y - (s.y ?? 0)) > 2 || Math.abs(v.x - s.x) > 5 || Math.abs(v.z - s.z) > 5) continue;
       const cos = Math.cos(v.yaw), sin = Math.sin(v.yaw);
       const dx = s.x - v.x, dz = s.z - v.z;
       const a = Math.abs(Math.cos(v.yaw - s.yaw)), b = Math.abs(Math.sin(v.yaw - s.yaw));
@@ -126,29 +141,38 @@ export class Fortifications {
     if (gearAction(a)) return this.cars.escort ? ZombieNotice.TargetChanged : this.gear.validate(id, q, starting);
     if (carAction(a)) return this.cars.validate(p, q);
     const list = this.panels.panels;
-    if (a === 'dismantle' || a === 'toggle' || a === 'repair') {
+    if (a === 'dismantle' || (a === 'toggle' || a === 'crank') || a === 'repair') {
       const piece = list.find(b => b.id === q.target);
-      if (!piece || q.generation !== (a === 'toggle' ? piece.id * 2 + Number(!!piece.open) : piece.id)) return ZombieNotice.TargetChanged;
+      if (!piece || q.generation !== ((a === 'toggle' || a === 'crank') ? piece.id * 2 + Number(!!piece.open) : piece.id)) return ZombieNotice.TargetChanged;
       if (!this.reach(p, piece, piece)) return ZombieNotice.OutOfReach;
       if (a === 'repair' && piece.hp === panelHP(piece)) return ZombieNotice.BarricadeFull;
-      if (a === 'toggle') {
-        const s = SOCKETS[(piece.socket ?? 0) - 1];
-        if (s?.kind !== 'door') return ZombieNotice.TargetChanged;
+      if (a === 'toggle' || a === 'crank') {
+        const s = SOCKETS[(piece.socket ?? 0) - 1] ?? mountedSite(this.sim, piece.socket ?? 0);
+        if (!s || !operable(piece) || (a === 'crank') !== (piece.style === 'security' || piece.style === 'gate')) return ZombieNotice.TargetChanged;
         if (piece.open && this.crowded(s)) return ZombieNotice.DoorBusy;
       }
       return 0;
     }
-    const s = SOCKETS[q.target - 1];
-    if (!s || (this.missing & (1 << (s.id - 1)))) return ZombieNotice.NoMount;
-    if (s.kind !== (a === 'refuel' ? 'generator' : a)) return ZombieNotice.TargetChanged;
-    if (!this.reach(p, { ...s, y: 0 })) return ZombieNotice.OutOfReach;
+    const custom = mountedSite(this.sim, q.target);
+    const s = custom ?? SOCKETS[q.target - 1];
+    if (!s || (custom ? !supportedSite(this.sim, custom) : this.missing & (1 << (s.id - 1)))) return ZombieNotice.NoMount;
+    if (s.kind === 'generator' ? a !== 'generator' && a !== 'refuel' :
+      !(custom?.options ?? fittings(s)).some(option => option === a)) return ZombieNotice.TargetChanged;
+    if (list.some(b => b.socket === s.id)) return ZombieNotice.AlreadyFitted;
+    if (!this.reach(p, custom ?? { ...s, y: 0 })) return ZombieNotice.OutOfReach;
+    if (custom && !this.grounded(custom)) return ZombieNotice.NoMount;
+    if (a === 'ladder' && custom) {
+      const dx = Math.sin(s.yaw), dz = Math.cos(s.yaw);
+      const x = s.x + dx * 0.61, z = s.z + dz * 0.61;
+      const ground = this.sim.physics.raycast(x, custom.y + 0.2, z, 0, -1, 0, custom.y + 0.4);
+      if (!ground || Math.abs(ground.t - custom.y - 0.2) > 0.15) return ZombieNotice.NoMount;
+    }
     if (s.kind === 'generator') {
       if (q.generation !== lastPowerWave(this.waves.wave, this.waves.phase)) return ZombieNotice.TargetChanged;
       const end = this.power[s.shop]!;
       if (a === 'refuel' ? !end || powered(end, this.waves.wave, this.waves.phase) : !!end) return ZombieNotice.AlreadyFitted;
     } else {
       if (s.id !== q.generation) return ZombieNotice.TargetChanged;
-      if (list.some(b => b.socket === s.id)) return ZombieNotice.AlreadyFitted;
       if (list.length >= BARRICADE_LIMIT) return ZombieNotice.PanelLimit;
     }
     if (a !== 'refuel' && this.crowded(s)) return ZombieNotice.DoorBusy;
@@ -162,7 +186,7 @@ export class Fortifications {
     if (gearAction(a)) return this.gear.complete(id, q, tick, this.squad);
     if (FORT_COST[a] && !this.squad.spend(FORT_COST[a])) return ZombieNotice.ScrapPoor;
     if (carAction(a)) this.cars.fit(q);
-    else if (a === 'toggle' || a === 'dismantle' || a === 'repair') {
+    else if ((a === 'toggle' || a === 'crank') || a === 'dismantle' || a === 'repair') {
       const piece = this.panels.panels.find(b => b.id === q.target)!;
       if (a === 'dismantle') {
         this.panels.remove(piece);
@@ -170,19 +194,22 @@ export class Fortifications {
         return ZombieNotice.Dismantled;
       }
       this.panels.change();
-      if (a === 'toggle') {
+      if (a === 'toggle' || a === 'crank') {
         piece.open = !piece.open;
         return piece.open ? ZombieNotice.Opened : ZombieNotice.Closed;
       }
       piece.hp = panelHP(piece);
       return ZombieNotice.Repaired;
     } else {
-      const s = SOCKETS[q.target - 1]!;
+      const custom = mountedSite(this.sim, q.target);
+      const s = custom ?? SOCKETS[q.target - 1]!;
       if (s.kind === 'generator') {
         this.power[s.shop] = q.generation;
         return ZombieNotice.Powered;
       }
-      this.panels.mount(s);
+      const options = custom?.options ?? fittings(s);
+      if (custom?.pane !== undefined && (a === 'ladder' || a === 'door' || a === 'security')) this.host.openPane?.(custom.pane);
+      this.panels.mount(s, options.find(option => option === a));
     }
     return ZombieNotice.Fitted;
   }

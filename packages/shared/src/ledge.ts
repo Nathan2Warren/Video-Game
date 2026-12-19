@@ -1,4 +1,4 @@
-import { crossingBarricade } from './zombies/barricades';
+import { crossingBarricade, type Barricade } from './zombies/barricades';
 import { unset } from './shape';
 import type { InputCommand } from './input';
 import { Buttons, MoveMode, type PlayerState } from './movement';
@@ -305,6 +305,16 @@ export function tryLadder(p: PlayerState, input: InputCommand, ladders: readonly
       startLadder(p, ledge, l.nx, l.nz);
       return true;
     }
+  }
+  return false;
+}
+
+/** A fitted escape ladder starts inside the upper window, facing out. */
+export function tryEscapeLadder(p: PlayerState, input: InputCommand, panels: readonly Barricade[]): boolean {
+  for (const b of panels) {
+    if (b.style !== 'ladder' || Math.abs(p.x - b.x) > 2 || Math.abs(p.z - b.z) > 2) continue;
+    const nx = Math.round(Math.sin(b.yaw)), nz = Math.round(Math.cos(b.yaw));
+    if (tryLadder(p, input, [{ x: b.x + nx * 0.16, z: b.z + nz * 0.16, nx, nz, foot: 0, top: b.y }])) return true;
   }
   return false;
 }

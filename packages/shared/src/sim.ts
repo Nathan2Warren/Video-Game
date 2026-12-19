@@ -28,6 +28,7 @@ import { tunnelDryAt } from './world/mudshark-tunnel';
 import { poolSurfaceAt } from './pools';
 import { onLand } from './world/block';
 import { dockLadders, type DockLadder } from './world/dock-ladders';
+import { tryEscapeLadder } from './ledge';
 import { buildingLadders, type BuildingLadder } from './world/building-ladders';
 import { snapPlayerToWire } from './net/codec';
 import { KNOCKBACK_DECEL } from './combat';
@@ -946,6 +947,9 @@ export class Simulation {
   /** Shot-out windows cut through the walk-ins' wall panels (window-holes.ts); set once glass is tracked (useGlass). */
   private windows: WindowHoles | null = null;
 
+  /** The same pane ids and openings are used for snapping defenses on both peers. */
+  get glassMap(): GlassMap | undefined { return this.windows?.map; }
+
   /** Starts cutting gone windows out of the wall panels' collision, from the room's (or the client's) glass map. */
   useGlass(map: GlassMap): void {
     this.windows = new WindowHoles(map, this.destruction.chunks);
@@ -1431,6 +1435,7 @@ export class Simulation {
     const low = stepStance(p, input);
     const walk = low.buttons === input.buttons ? input : { ...input, buttons: low.buttons };
     // Walking into a building's ladder (or Use at it) climbs it; at its top on the roof, out over the edge climbs down.
+    if (this.physics.barricades.length && tryEscapeLadder(p, walk, this.physics.barricades)) return stepLedge(id, p, this.physics, dt);
     if (tryLadder(p, walk, this.buildingLadders)) return stepLedge(id, p, this.physics, dt);
     // Jump facing a ledge in reach grabs it instead (not a seawall over the water: that's the vault in).
     if (!vaultAhead(p, walk, this.layout.lands) && tryLedge(p, walk, this.physics)) return stepLedge(id, p, this.physics, dt);

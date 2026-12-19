@@ -42,10 +42,11 @@ export interface FieldGear {
   packed: boolean;
 }
 export const FORT_COST = {
-  guards: 60, refit: 30, plate: 100, board: 30, door: 50, generator: 120, refuel: 40,
+  guards: 60, refit: 30, plate: 100, board: 30, door: 75, generator: 120, refuel: 40,
   toggle: 0, dismantle: 0, repair: 15,
   electric: 45, turret: 120, wire: 35, ammoBox: 60, proximity: 35, remote: 50, speaker: 40, spotlight: 25,
   pack: 0, deploy: 0, resupply: 0, detonate: 0,
+  bars: 80, shutter: 120, security: 150, patch: 60, stairs: 60, ladder: 75, gate: 150, crank: 0,
 } as const;
 export type FortAction = keyof typeof FORT_COST;
 export const FORT_ACTIONS = Object.keys(FORT_COST) as FortAction[];
@@ -56,7 +57,7 @@ export const gearAction = (action: string): action is GearAction => gearKind(act
   action === 'resupply' || action === 'detonate';
 export const carAction = (action: string) => action === 'guards' || action === 'plate' || action === 'refit';
 export function fortTicks(action: FortAction): number {
-  if (action === 'resupply' || action === 'detonate') return TICK_HZ;
+  if (action === 'resupply' || action === 'detonate' || action === 'crank') return TICK_HZ;
   return action === 'toggle' ? 0 : (carAction(action) || action === 'generator' || action === 'refuel' ? 3 : 2) * TICK_HZ;
 }
 
