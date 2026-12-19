@@ -272,6 +272,8 @@ function bulbOffset(type: MiamiLampType): { y: number; z: number } {
   return { y: s.height, z: -0.32 };
 }
 
+// Keep matrices and tints on the default usage. The renderer uploads dynamic buffers
+// on every draw, whereas pickNear and pickFar already flag each rewrite.
 class TypeMesh {
   readonly mesh: THREE.InstancedMesh;
   readonly tint: THREE.InstancedBufferAttribute;
@@ -282,7 +284,7 @@ class TypeMesh {
     night: THREE.Node<'float'>,
   ) {
     const g = lampGeometry(type);
-    this.tint = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 3), 3).setUsage(THREE.DynamicDrawUsage);
+    this.tint = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 3), 3);
     // Posts and heads: the vertex colour by day, the head's glass glowing in the lamp's own tint at night.
     const m = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.5 });
     const tint = instancedBufferAttribute(this.tint, 'vec3') as unknown as ReturnType<typeof vec3>;
@@ -294,7 +296,6 @@ class TypeMesh {
     m.name = `miami-lamps-${type}`;
     this.material = m;
     this.mesh = new THREE.InstancedMesh(g, m, capacity);
-    this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.mesh.count = 0;
     this.mesh.visible = false;
     this.mesh.frustumCulled = false;
@@ -357,7 +358,7 @@ export class MiamiLampsView {
     let fullest = 1;
     for (const [a, b] of r.tiles.values()) fullest = Math.max(fullest, b - a);
     const capacity = Math.min(4096, 4 * fullest);
-    this.poolTint = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 3), 3).setUsage(THREE.DynamicDrawUsage);
+    this.poolTint = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 3), 3);
     const poolTint = instancedBufferAttribute(this.poolTint, 'vec3') as unknown as ReturnType<typeof vec3>;
     this.poolMaterial = litPoolMaterial({ name: 'miami-lamp-pools', warmth: new THREE.Color(1, 1, 1), stretch: 0.8, strength: this.night.mul(POOL_STRENGTH) });
     this.poolMaterial.colorNode = (this.poolMaterial.colorNode as ReturnType<typeof vec3>).mul(poolTint);
@@ -369,7 +370,6 @@ export class MiamiLampsView {
     const dy = textureLoad(this.poolHeights, ivec2(vertexIndex.toInt(), instanceIndex.toInt())).r;
     this.poolMaterial.positionNode = positionLocal.add(vec3(0, dy, 0));
     this.pools = new THREE.InstancedMesh(grid, this.poolMaterial, capacity);
-    this.pools.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.pools.name = 'miami-lamp-pools';
     this.pools.renderOrder = 1;
     this.pools.frustumCulled = false;
@@ -383,13 +383,12 @@ export class MiamiLampsView {
     const farG = mergeGeometries([a, b])!;
     a.dispose();
     b.dispose();
-    this.farTint = new THREE.InstancedBufferAttribute(new Float32Array(r.count * 3), 3).setUsage(THREE.DynamicDrawUsage);
+    this.farTint = new THREE.InstancedBufferAttribute(new Float32Array(r.count * 3), 3);
     const farTint = instancedBufferAttribute(this.farTint, 'vec3') as unknown as ReturnType<typeof vec3>;
     this.farMaterial = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide, fog: true });
     this.farMaterial.colorNode = farTint.mul(this.night).mul(GLOW * 0.6);
     this.farMaterial.name = 'miami-lamp-far';
     this.far = new THREE.InstancedMesh(farG, this.farMaterial, Math.max(1, r.count));
-    this.far.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.far.name = 'miami-lamp-far';
     this.far.frustumCulled = false;
     this.far.count = 0;

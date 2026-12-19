@@ -205,7 +205,14 @@ describe("real Miami's street trees view (#1445)", () => {
     const p = resolvePlace(CITY_WITH_BASE, 'ocean-drive')!;
     view.update(cameraAt(p.x, p.z, Math.PI));
     const first = { ...view.counts };
+    const matrices = view.group.children.filter((m) => m instanceof THREE.InstancedMesh && m.visible).map((m) => (m as THREE.InstancedMesh).instanceMatrix);
+    expect(matrices.length).toBeGreaterThan(0);
+    const versions = matrices.map((a) => a.version);
+    for (const a of matrices) expect(a.usage).not.toBe(THREE.DynamicDrawUsage);
+    view.update(cameraAt(p.x, p.z, Math.PI));
+    expect(matrices.map((a) => a.version)).toEqual(versions);
     view.update(cameraAt(p.x + 100, p.z, Math.PI));
+    matrices.forEach((a, i) => expect(a.version).toBeGreaterThan(versions[i]!));
     view.update(cameraAt(p.x, p.z, Math.PI));
     expect(view.counts).toEqual(first);
     view.update(cameraAt(0, 0, 0));

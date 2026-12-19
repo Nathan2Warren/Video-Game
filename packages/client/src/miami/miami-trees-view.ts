@@ -324,7 +324,6 @@ export class MiamiTreesView {
     mesh.castShadow = shadows;
     mesh.receiveShadow = true;
     mesh.frustumCulled = false;
-    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.group.add(mesh);
     // Geometry and material of a loaded model belong to the asset library's cache; the instance buffer is ours.
     this.owned.push(mesh);

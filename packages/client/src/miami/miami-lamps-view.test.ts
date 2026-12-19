@@ -33,6 +33,21 @@ describe("real Miami's street lights view (#1440)", () => {
   // Ocean Drive at 8th and 10th, and Washington Avenue at Española Way, where five or six lamp types meet.
   const spots = [miamiToWorld(80, -335), tenth, miamiToWorld(-108, -1357)];
 
+  it('reuses lamp, light pool and distant head buffers until the camera moves', () => {
+    const view = new MiamiLampsView(records, field, { near: 150 });
+    view.setNight(1);
+    view.update(tenth.x, tenth.z);
+    const matrices = view.group.children.filter((m) => m instanceof THREE.InstancedMesh).map((m) => m.instanceMatrix);
+    expect(matrices.length).toBeGreaterThan(2);
+    const versions = matrices.map((a) => a.version);
+    for (const a of matrices) expect(a.usage).not.toBe(THREE.DynamicDrawUsage);
+    view.update(tenth.x, tenth.z);
+    expect(matrices.map((a) => a.version)).toEqual(versions);
+    view.update(tenth.x + 100, tenth.z);
+    matrices.forEach((a, i) => expect(a.version).toBeGreaterThan(versions[i]!));
+    view.dispose();
+  });
+
   it('animates a fallen park light without moving the camera and removes both near and far light', () => {
     const r = lampRecordsOf([{ ...tenth, type: 'park-lantern', yaw: 0, span: 0, tint: 'warm', mapped: false }]);
     const view = new MiamiLampsView(r, field, { near: 150 });
@@ -44,7 +59,9 @@ describe("real Miami's street lights view (#1440)", () => {
     view.setNight(1);
     view.update(tenth.x, tenth.z);
     expect(view.counts.pools).toBe(1);
+    const standing = mesh.instanceMatrix.version;
     view.update(tenth.x, tenth.z, street);
+    expect(mesh.instanceMatrix.version).toBeGreaterThan(standing);
     expect(view.counts.pools).toBe(0);
     pose.qx = pose.qw = Math.SQRT1_2;
     pose.settled = true;
