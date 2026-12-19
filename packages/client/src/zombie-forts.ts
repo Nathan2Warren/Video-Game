@@ -101,7 +101,7 @@ export class ZombieForts {
     if (!this.pools) {
       const material = litPoolMaterial({ name: 'safehouse-light', gain: 6 });
       material.opacity = 0.8;
-      this.pools = new THREE.InstancedMesh(new THREE.PlaneGeometry().rotateX(-Math.PI / 2), material, 6 + GEAR_CAP.spotlight * 2);
+      this.pools = new THREE.InstancedMesh(new THREE.PlaneGeometry().rotateX(-Math.PI / 2), material, 6 + (GEAR_CAP.spotlight + GEAR_CAP.floodlight) * 2);
       this.pools.count = 0;
       this.pools.frustumCulled = false;
       this.group.add(this.pools);
@@ -257,7 +257,7 @@ export class ZombieForts {
     const nearbyCar = !!f?.cars.length && cars.some(car => (car.x - at.x) ** 2 + (car.z - at.z) ** 2 < 60 ** 2 &&
       f.cars.some(kit => kit.id === car.id));
     const moving = !!preview || nearbyCar || panels.some(p => this.sound.age(p, tick) < 0.65);
-    const fieldChanged = this.field.update(f?.gear, panels, at, banks, previewSite);
+    const fieldChanged = this.field.update(f?.gear, panels, at, banks, previewSite, s);
     if (!moving && !fieldChanged && panels === this.lastPanels && this.lastNear === near && this.lastDrawn === drawn &&
       this.lastInstalled === installed && this.lastMask === this.mask) return;
     this.lastPanels = moving ? undefined : panels;
@@ -289,6 +289,10 @@ export class ZombieForts {
     for (const unit of this.field.shown) {
       this.origin.makeRotationY(unit.yaw).setPosition(unit.x, unit.y, unit.z);
       drawFieldGear(unit, this.gearBox);
+      if (unit.kind === 'floodlight' && unit.level > 0) {
+        this.pool(-9, 13, 18);
+        this.pool(-6.5, 8, 12);
+      }
       if (unit.kind === 'spotlight' && unit.level) {
         // Wide throw + brighter core, sharing the refuge's projected ground light.
         this.pool(-6.1, 7.65, 12);

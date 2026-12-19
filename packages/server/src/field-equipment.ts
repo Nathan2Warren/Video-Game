@@ -1,8 +1,9 @@
 import {
-  blocksGear, blocksShop, CARE_REACH, FORT_COST, GEAR_CAP, GEAR_LIMIT, GEAR_USES, gearHalfDepth as depth, gearHalfSpan as span, gearKind, gearSite,
+  benchCost, initialCharge, utilityAction, blocksGear, blocksShop, CARE_REACH, FORT_COST, GEAR_CAP, GEAR_LIMIT, gearHalfDepth as depth, gearHalfSpan as span, gearKind, gearSite,
   gearClearance, PACKABLE, PLAYER_RADIUS, reserveFull, SUPPLY_SITES, TICK_HZ, ZOMBIE_SHOP, ZombieNotice,
   type FieldGear, type GearKind, type Simulation, type ZombieWaves,
 } from '@game/shared';
+import { SafehouseUtilities } from './safehouse-utilities';
 import type { CareRequest } from './survivor-care';
 import type { Barricades } from './barricades';
 import { floor, reachable, type Feet } from './rescue-ground';
@@ -30,6 +31,7 @@ function supported(sim: Simulation, g: Site): boolean {
 /** Low equipment is traversable. Only the existing panels affect collision or pathfinding. */
 export class FieldEquipment {
   readonly items: FieldGear[] = [];
+  readonly utilities: SafehouseUtilities;
   private nextId = 1;
   private geometry = -1;
   private panelsAt = -1;
@@ -38,6 +40,7 @@ export class FieldEquipment {
   constructor(private sim: Simulation, private panels: Barricades, private waves: ZombieWaves,
     private host: ZombieHost, private actors: () => readonly Feet[], private living: readonly Zombie[],
     private damage: (id: number, amount: number, tick: number, owner: number) => void) {
+    this.utilities = new SafehouseUtilities(this.items, sim, panels, waves, host, living);
     panels.onStrike = (panel, attacker, tick) => {
       const g = this.items.find(item => item.panel === panel.id);
       if (!g) return;
@@ -46,6 +49,8 @@ export class FieldEquipment {
     };
     panels.blocksGear = panel => blocksGear(panel, this.items);
   }
+
+  buildCost(p: Feet, cost: number): number { return benchCost(this.items, p, cost); }
 
   reset(): void {
     this.items.length = 0;
@@ -131,6 +136,7 @@ export class FieldEquipment {
     }
     if ((a === 'pack' && !PACKABLE.includes(g.kind)) || (a === 'resupply' && g.kind !== 'ammoBox')) return ZombieNotice.TargetChanged;
     if (Math.hypot(g.x - p.x, g.y - p.y, g.z - p.z) > CARE_REACH || !reachable(this.sim, this.panels, p, g)) return ZombieNotice.OutOfReach;
+    if (utilityAction(a)) return this.utilities.validate(id, a, g);
     if (a === 'resupply') {
       const kit = this.host.kit?.(id);
       return kit && reserveFull(kit.weapon) ? 0 : ZombieNotice.NeedsGun;
@@ -142,6 +148,12 @@ export class FieldEquipment {
   complete(id: number, q: CareRequest, tick: number, squad: SquadFund): number {
     const a = q.care;
     const item = this.items.find(g => g.id === q.target);
+    if (utilityAction(a)) {
+      if (!item) return ZombieNotice.TargetChanged;
+      const result = this.utilities.complete(id, a, item, squad, tick);
+      if (result === ZombieNotice.Stowed || result === ZombieNotice.Retrieved) item.id = this.nextId++;
+      return result;
+    }
     if (a === 'detonate') {
       this.burst(item!, tick);
       return ZombieNotice.Detonated;
@@ -155,6 +167,7 @@ export class FieldEquipment {
     if (a === 'pack') {
       item!.id = this.nextId++;
       item!.packed = true;
+      if (item!.kind === 'sensor' || item!.kind === 'alarm') item!.remaining = 0;
       this.waves.revision++;
       return ZombieNotice.Packed;
     }
@@ -166,8 +179,8 @@ export class FieldEquipment {
     if (a !== 'deploy' && !squad.spend(FORT_COST[kind])) return ZombieNotice.ScrapPoor;
     const { x, y, z, yaw } = site;
     const g: FieldGear = { id: this.nextId++, kind, owner: id, x, y, z, yaw, packed: false, panel: panel?.id ?? 0,
-      remaining: a === 'deploy' ? item!.remaining : GEAR_USES[kind] };
-    if (a === 'deploy') this.items[this.items.indexOf(item!)] = g;
+      remaining: a === 'deploy' ? item!.remaining : initialCharge(kind) };
+    if (a === 'deploy') Object.assign(item!, g);
     else this.items.push(g);
     this.waves.revision++;
     return ZombieNotice.Deployed;
@@ -178,11 +191,11 @@ export class FieldEquipment {
     if (!this.items.length) return;
     // Stagger line-of-sight probes across the crowd. Packing or moving a unit
     // invalidates its id immediately, even between probes.
-    if ((tick + z.id) % 6) return z.decoy ? this.items.find(g => g.id === z.decoy) : undefined;
+    if ((tick + z.id) % 6) return z.decoy ? this.items.find(g => g.id === z.decoy && g.remaining > 0) : undefined;
     let best = 24 ** 2;
     let speaker: FieldGear | undefined;
     for (const g of this.items) {
-      if (g.kind !== 'speaker' || g.packed || Math.abs(g.y - z.y) > 1.4) continue;
+      if ((g.kind !== 'speaker' && g.kind !== 'genset') || !g.remaining || g.packed || Math.abs(g.y - z.y) > 1.4) continue;
       const d = (g.x - z.x) ** 2 + (g.z - z.z) ** 2;
       if (d >= best || !reachable(this.sim, this.panels, g, z)) continue;
       best = d;
@@ -227,6 +240,7 @@ export class FieldEquipment {
     for (let i = this.items.length - 1; i >= 0; i--) {
       const g = this.items[i]!;
       if (g.packed) continue;
+      this.utilities.step(g, tick);
       if (g.kind === 'turret' && (tick + g.id) % 8 === 0) this.fire(g, tick);
       if (g.kind === 'speaker' && this.activeTicks % TICK_HZ === 0) this.consume(g);
       if ((g.kind !== 'proximity' && g.kind !== 'wire') || (tick + g.id) % 3) continue;

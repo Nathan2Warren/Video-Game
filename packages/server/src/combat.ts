@@ -945,13 +945,7 @@ export class Combat {
       if (this.armory !== 'zombies' || !this.zombies?.isPlaying(id) || p.down || p.vehicle || inWater(p) || !PRIMARY_WEAPONS.includes(w) || !hasWeapon(arms.owned, w)) return;
       const rare = !!((arms.rare ?? 0) & weaponBit(w));
       if (!this.onToss?.(id, w, arms.ammo[w]!, arms.reserve?.[w] ?? 0, input.yaw, tick, rare)) return;
-      arms.owned -= weaponBit(w);
-      if (arms.rare) arms.rare &= arms.owned;
-      arms.ammo[w] = 0;
-      if (arms.reserve) arms.reserve[w] = 0;
-      this.equip(arms, PRIMARY_WEAPONS.find((other) => hasWeapon(arms.owned, other)) ?? Weapon.Sidearm, tick);
-      unset(arms, 'previousWeapon');
-      unset(arms, 'reloadSlot');
+      this.removePrimary(arms, w, tick);
       return;
     }
     // The remote's key (J or K): out comes the remote, and the drone goes up from the hands (or the one left out is flown again).
@@ -1242,6 +1236,27 @@ export class Combat {
       } else arms.ammo[slot] = WEAPONS[slot]!.magazine;
       arms.reloadUntil = 0;
     }
+  }
+
+  /** A locker transfers the same gun, ammo and perks as a teammate toss. */
+  stowPrimary(id: number, tick: number) {
+    const arms = this.arms.get(id), p = this.sim.players.get(id);
+    if (!arms || !p || this.armory !== 'zombies' || !this.zombies?.isPlaying(id) || isDead(p) || p.down ||
+      p.vehicle || inWater(p) || !PRIMARY_WEAPONS.includes(arms.weapon) || !hasWeapon(arms.owned, arms.weapon)) return;
+    const weapon = arms.weapon;
+    const gun = { weapon, ammo: arms.ammo[weapon]!, reserve: arms.reserve?.[weapon] ?? 0, rare: !!((arms.rare ?? 0) & weaponBit(weapon)) };
+    this.removePrimary(arms, weapon, tick);
+    return gun;
+  }
+
+  private removePrimary(arms: Arms, w: number, tick: number): void {
+    arms.owned -= weaponBit(w);
+    if (arms.rare) arms.rare &= arms.owned;
+    arms.ammo[w] = 0;
+    if (arms.reserve) arms.reserve[w] = 0;
+    this.equip(arms, PRIMARY_WEAPONS.find((other) => hasWeapon(arms.owned, other)) ?? Weapon.Sidearm, tick);
+    unset(arms, 'previousWeapon');
+    unset(arms, 'reloadSlot');
   }
 
   /** Puts a weapon in hand. Switching drops a reload or a swing in progress and takes a moment. */

@@ -22,6 +22,8 @@ function stop(v: Voice) {
 export class FortSound {
   private motor: Voice | undefined;
   private speaker: Voice | undefined;
+  private chime: Voice | undefined;
+  private alert = 0;
   private scrape: Voice | undefined;
   private bus: Bus | undefined;
   private window = 0;
@@ -91,8 +93,19 @@ export class FortSound {
       stop(this.speaker);
       this.speaker = undefined;
     }
-    let nearest: Socket | undefined;
+    let nearest: Socket | FieldGear | undefined;
     let distance = 25;
+    let signal: FieldGear | undefined;
+    if (gear) for (const g of gear) {
+      if (g.packed || !g.remaining) continue;
+      if (g.kind === 'genset') {
+        const d = Math.hypot(l.x - g.x, l.z - g.z, l.y - g.y);
+        if (d < distance) { distance = d; nearest = g; }
+      }
+      if (g.kind === 'alarm' || (!signal && g.kind === 'sensor')) signal = g;
+    }
+    if (signal && signal.id !== this.alert && bus) this.ring(bus, signal, l);
+    this.alert = signal?.id ?? 0;
     for (let i = 0; mask >> i; i++) {
       if (!(mask & (1 << i))) continue;
       const pad = SOCKETS[i * 3 + 2]!;
@@ -102,6 +115,9 @@ export class FortSound {
     this.caption = tick < this.start + 2 * TICK_HZ ? this.text : speaker ?
       bearingArrow(speaker.x - l.x, speaker.z - l.z, l.yaw) + ' Decoy calling' : nearest ?
       bearingArrow(nearest.x - l.x, nearest.z - l.z, l.yaw) + ' Generator humming' : '';
+    if (signal) this.caption = bearingArrow(signal.x - l.x, signal.z - l.z, l.yaw) +
+      (signal.kind === 'alarm' ? ' Barricade breached' : ' Motion detected') + ' · ' +
+      Math.round(Math.hypot(l.x - signal.x, l.z - signal.z)) + ' m';
     if (!nearest || !bus) {
       if (this.motor) stop(this.motor);
       this.motor = undefined;
@@ -118,6 +134,28 @@ export class FortSound {
       this.motor = { source, chain };
     }
     this.motor.chain.place(placement(l, nearest, PROFILES.voice), 0.055, 0.05);
+  }
+
+  /** One short rising or falling two-note signal per activation, never a looping siren. */
+  private ring(bus: Bus, g: FieldGear, l: Listener): void {
+    if (this.chime) stop(this.chime);
+    const { ctx } = bus;
+    const source = ctx.createOscillator();
+    const breach = g.kind === 'alarm';
+    source.frequency.value = breach ? 820 : 650;
+    source.frequency.setValueAtTime(breach ? 510 : 920, ctx.currentTime + 0.14);
+    const chain = new Chain(bus, 0.05);
+    chain.place(placement(l, g, PROFILES.voice), breach ? 0.12 : 0.07);
+    chain.input.gain.linearRampToValueAtTime(0, ctx.currentTime + 0.38);
+    source.connect(chain.input);
+    source.onended = () => {
+      source.disconnect();
+      chain.dispose();
+      this.chime = undefined;
+    };
+    source.start();
+    source.stop(ctx.currentTime + 0.4);
+    this.chime = { source, chain };
   }
 
   private play(bus: Bus, p: Barricade, l: Listener) {
@@ -149,6 +187,9 @@ export class FortSound {
   }
 
   private silence(): void {
+    if (this.chime) stop(this.chime);
+    this.alert = 0;
+    this.chime = undefined;
     if (this.motor) stop(this.motor);
     if (this.scrape) stop(this.scrape);
     if (this.speaker) stop(this.speaker);

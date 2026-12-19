@@ -4,7 +4,7 @@ import { buildChoices, buildPrompt } from './fort-choices';
 import { gearChoice, gearPrompt, nearbyGear, type GearSelection } from './field-equipment';
 import { Vector3, type Camera } from 'three/webgpu';
 import {
-  carAction, crossingBarricade, fortAction, fortTicks, helping, paneLevel, seatWindow, SHATTERED, streetCar,
+  benchCost, carAction, crossingBarricade, fortAction, fortTicks, helping, paneLevel, seatWindow, SHATTERED, streetCar,
   gearAction, ZombieNotice, type GearAction, type GearKind, type VehicleSnapshot, type Barricade, type FortAction,
   BARRICADE_COST, Buttons, CARE_REACH, isDead, type SquadOrder, DROP_OPEN, DROP_SCRAP, dropSite, RECALL_TICKS, REVIVE_TICKS, TICK_HZ,
   atSupplyFloor, shopAt, supplyAt, type CareAction, type CareOrder, type InputCommand,
@@ -376,8 +376,9 @@ export class RescueUi {
         this.onBuild?.({ supply: 'build', repairId: 0, runId: selected.runId, purchases: s.squad.purchases });
       }
       const help = this.touch ? '' : 'Left click · ';
+      const cost = p ? benchCost(s.fort?.gear, p, BARRICADE_COST) : BARRICADE_COST;
       const hint = selected?.pressNotice !== undefined ? 'Placing…' :
-        s.scrap < BARRICADE_COST ? 'Need more scrap' : this.barricadeClear ? BARRICADE_COST + ' scrap' : 'Find clear, level ground';
+        s.scrap < cost ? 'Need more scrap' : this.barricadeClear ? cost + ' scrap' : 'Find clear, level ground';
       const text = help + 'Place Wooden barricade\n' + hint;
       if (this.label.data !== text) this.label.data = text;
       this.meter.hidden = true;
@@ -413,7 +414,7 @@ export class RescueUi {
       }
     }
     const gear = gearAction(q.action) ? gearPrompt(q.action, q.target, s) : null;
-    const build = !gear && fortAction(q.action) ? buildPrompt({ ...q, action: q.action }, s, this.panels) : null;
+    const build = !gear && fortAction(q.action) ? buildPrompt({ ...q, action: q.action }, s, this.panels, p) : null;
     const recalled = q.action === 'recall' && s.care?.recalls?.find(site => site.id === q.target)?.player;
     const verb = recalled ? this.labels.revive + ' ' + this.name(recalled) :
       gear ? gear.verb : build && !gearAction(build.verb) ? this.labels.build[build.verb] : q.action === 'ping' ? this.labels.ping : q.action === 'revive' ? this.labels.revive :

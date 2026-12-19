@@ -3,6 +3,8 @@ import {
   BARRICADE_HALF_DEPTH, BARRICADE_HALF_SPAN, GEAR_USES, gearHalfDepth, gearHalfSpan,
   type Barricade, type FieldGear, type gearSite,
 } from '@game/shared';
+import { needsPower, utilityPowered, type ZombieStateMessage } from '@game/shared';
+import { drawUtility } from './safehouse-models';
 import { powerAt } from './harbor-lighting';
 
 export type GearSite = ReturnType<typeof gearSite>;
@@ -17,7 +19,7 @@ export class FieldGearView {
   preview: GearSite | undefined;
 
   update(gear: readonly FieldGear[] | undefined, panels: readonly Barricade[],
-    at: { x: number; z: number }, banks: Vector4, preview?: GearSite): boolean {
+    at: { x: number; z: number }, banks: Vector4, preview?: GearSite, state?: ZombieStateMessage): boolean {
     let n = 0, changed = false;
     const prev = this.preview;
     if (prev?.kind !== preview?.kind || prev?.x !== preview?.x || prev?.y !== preview?.y ||
@@ -30,7 +32,11 @@ export class FieldGearView {
       const p = g.kind === 'electric' ? panels.find(b => b.id === g.panel && !b.socket && b.hp > 0) : g;
       if (!p || (p.x - at.x) ** 2 + (p.z - at.z) ** 2 > 65 ** 2) continue;
       let level = 1;
-      if (g.kind === 'spotlight') level = Number(powerAt(banks, p) < 0.5);
+      if (needsPower(g.kind) && (!state?.fort || !utilityPowered(g, gear, state.fort.power, state.wave, state.phase))) level = -1;
+      else if (g.kind === 'sensor' || g.kind === 'alarm' || g.kind === 'locker' || g.kind === 'genset') level = Number(g.remaining > 0);
+      else if (g.kind === 'medStation' || g.kind === 'repairStation') level = Math.ceil(g.remaining * 3 / GEAR_USES[g.kind]);
+      else if (g.kind === 'ammoPress') level = 3;
+      else if (g.kind === 'spotlight') level = Number(powerAt(banks, p) < 0.5);
       else if (g.kind === 'electric') level = g.remaining % 2 ? -1 : 1; // Snap to a new arc after each shock.
       else if (g.kind === 'ammoBox' || g.kind === 'turret' || g.kind === 'speaker') {
         level = Math.ceil(g.remaining * 3 / GEAR_USES[g.kind]);
@@ -60,7 +66,7 @@ export function drawFootprint({ kind }: GearSite, box: Box): void {
     box(side * (w - 0.093), y, end * (d - 0.018), 0.186, 0.032, 0.036, amber, 0, true);
     box(side * (w - 0.018), y, end * (d - 0.098), 0.036, 0.032, 0.124, amber, 0, true);
   }
-  if (kind === 'turret' || kind === 'spotlight' || kind === 'speaker') {
+  if (kind === 'camera' || kind === 'floodlight' || kind === 'turret' || kind === 'spotlight' || kind === 'speaker') {
     for (let i = 0; i < 3; i++) box(0, y, -d - 0.064 * i, 0.275 - 0.098 * i, 0.032, 0.058, amber, 0, true);
   }
 }
@@ -69,6 +75,7 @@ export function drawFootprint({ kind }: GearSite, box: Box): void {
  * from above, from either approach on foot, and with the street lights out. */
 export function drawFieldGear({ kind, level }: Unit, box: Box): void {
   switch (kind) {
+    default: return drawUtility(kind, level, box);
     case 'electric': {
       // Clip onto the portable posts, above the existing two-sided health gauge.
       const x = BARRICADE_HALF_SPAN - 0.24;

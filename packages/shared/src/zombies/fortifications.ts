@@ -10,7 +10,11 @@ export const CAR_REACH = 2;
 export const GEN_RADIUS = 25;
 export const GUARD_HIT = 15;
 export const BODY_HIT = VEHICLE_HEALTH * 0.05;
-export const GEAR_KINDS = ['electric', 'turret', 'wire', 'ammoBox', 'proximity', 'remote', 'speaker', 'spotlight'] as const;
+export const UTILITIES = [
+  'genset', 'ammoPress', 'medStation', 'locker', 'sensor', 'alarm', 'camera', 'floodlight', 'repairStation', 'bench',
+] as const;
+export type Utility = typeof UTILITIES[number];
+export const GEAR_KINDS = ['electric', 'turret', 'wire', 'ammoBox', 'proximity', 'remote', 'speaker', 'spotlight', ...UTILITIES] as const;
 export type GearKind = typeof GEAR_KINDS[number];
 export const GEAR_LIMIT = 12;
 export const GEAR_REACH = 1.8;
@@ -20,13 +24,16 @@ export function gearSite(kind: GearKind, p: { x: number; y: number; z: number },
   return { kind, x: Math.fround(p.x - Math.sin(yaw) * GEAR_REACH), y: p.y,
     z: Math.fround(p.z - Math.cos(yaw) * GEAR_REACH), yaw: Math.fround(yaw) };
 }
-export const PACKABLE: readonly GearKind[] = ['turret', 'wire', 'ammoBox', 'speaker', 'spotlight'];
+export const PACKABLE: readonly GearKind[] = ['turret', 'wire', 'ammoBox', 'speaker', 'spotlight', ...UTILITIES];
 export const GEAR_CAP: Record<GearKind, number> = {
   electric: 4, turret: 2, wire: 4, ammoBox: 3, proximity: 4, remote: 3, speaker: 2, spotlight: 3,
+  genset: 2, ammoPress: 2, medStation: 2, locker: 3, sensor: 3, alarm: 2, camera: 4, floodlight: 3, repairStation: 2, bench: 2,
 };
 /** Shocks, shots, snags, refills or seconds of sound. Single-use traps and lamps have no counter. */
 export const GEAR_USES: Record<GearKind, number> = {
   electric: 8, turret: 60, wire: 30, ammoBox: 3, proximity: 0, remote: 0, speaker: 45, spotlight: 0,
+  // Max fuel seconds, healing HP, primary slot (zero for empty), alert signal and banked scrap.
+  genset: 120, ammoPress: 0, medStation: 120, locker: 5, sensor: 1, alarm: 1, camera: 0, floodlight: 0, repairStation: 20, bench: 0,
 };
 export interface FieldGear {
   /** A fresh id for each pack or deployment invalidates every outstanding quote for the old item. */
@@ -46,14 +53,19 @@ export const FORT_COST = {
   toggle: 0, dismantle: 0, repair: 15,
   electric: 45, turret: 120, wire: 35, ammoBox: 60, proximity: 35, remote: 50, speaker: 40, spotlight: 25,
   pack: 0, deploy: 0, resupply: 0, detonate: 0,
+  genset: 120, ammoPress: 85, medStation: 95, locker: 45, sensor: 40, alarm: 35, camera: 50, floodlight: 30, repairStation: 110, bench: 90,
+  fuelKit: 40, pressAmmo: 10, stow: 0, retrieve: 0, loadScrap: 20, stockMed: 50,
 } as const;
 export type FortAction = keyof typeof FORT_COST;
 export const FORT_ACTIONS = Object.keys(FORT_COST) as FortAction[];
 export const fortAction = (action: string): action is FortAction => Object.hasOwn(FORT_COST, action);
 export const gearKind = (action: string): action is GearKind => Object.hasOwn(GEAR_CAP, action);
-export type GearAction = GearKind | 'pack' | 'deploy' | 'resupply' | 'detonate';
+export const UTILITY_ACTIONS = ['fuelKit', 'pressAmmo', 'stow', 'retrieve', 'loadScrap', 'stockMed'] as const;
+export type UtilityAction = typeof UTILITY_ACTIONS[number];
+export const utilityAction = (action: string): action is UtilityAction => (UTILITY_ACTIONS as readonly string[]).includes(action);
+export type GearAction = GearKind | UtilityAction | 'pack' | 'deploy' | 'resupply' | 'detonate';
 export const gearAction = (action: string): action is GearAction => gearKind(action) || action === 'pack' || action === 'deploy' ||
-  action === 'resupply' || action === 'detonate';
+  action === 'resupply' || action === 'detonate' || utilityAction(action);
 export const carAction = (action: string) => action === 'guards' || action === 'plate' || action === 'refit';
 export function fortTicks(action: FortAction): number {
   if (action === 'resupply' || action === 'detonate') return TICK_HZ;

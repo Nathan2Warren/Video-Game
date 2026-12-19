@@ -22,6 +22,7 @@ type Send = (id: number, message: BarricadesMessage) => void;
 export class Barricades {
   readonly panels: Barricade[] = [];
   revision = 0;
+  onBreach?: (panel: Barricade, tick: number) => void;
   onStrike?: (panel: Barricade, attacker: number, tick: number) => void;
   blocksGear?: (panel: Barricade) => boolean;
   private next = 1;
@@ -127,7 +128,10 @@ export class Barricades {
       if (panel.socket && SOCKETS[panel.socket - 1]?.kind === 'board') panel.hit = true;
       if (z.id) this.onStrike?.(panel, z.id, tick);
       panel.hp -= (14 + Math.min(wave, 16)) * (brute ? 3 : 1);
-      if (panel.hp <= 0) this.panels.splice(this.panels.indexOf(panel), 1);
+      if (panel.hp <= 0) {
+        this.panels.splice(this.panels.indexOf(panel), 1);
+        this.onBreach?.(panel, tick);
+      }
       this.changed = true; this.revision++;
     }
     return true;

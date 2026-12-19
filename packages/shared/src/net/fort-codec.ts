@@ -1,4 +1,4 @@
-import { GEAR_CAP, GEAR_KINDS, GEAR_LIMIT, GEAR_USES, GUARD_HP, PACKABLE, PLATE_HP, SOCKETS, type FieldGear, type FortState } from '../zombies/fortifications';
+import { GEAR_CAP, GEAR_KINDS, GEAR_LIMIT, GEAR_USES, GUARD_HP, UTILITIES, PACKABLE, PLATE_HP, SOCKETS, type FieldGear, type FortState } from '../zombies/fortifications';
 import { VEHICLE_HEALTH } from '../vehicle';
 
 // The offer byte also holds the gear count. With no gear the packet is unchanged.
@@ -40,7 +40,7 @@ function check(f: FortState): void {
     if (!GEAR_KINDS.includes(g.kind) || n > GEAR_CAP[g.kind] ||
         !g.id || g.id !== (g.id >>> 0) || ids.has(g.id) || !g.owner || g.owner !== (g.owner >>> 0) ||
         typeof g.packed !== 'boolean' || (g.packed && !PACKABLE.includes(g.kind)) ||
-        !Number.isInteger(g.remaining) || g.remaining < (uses ? 1 : 0) || g.remaining > uses ||
+        !Number.isInteger(g.remaining) || g.remaining < (uses && !(UTILITIES as readonly string[]).includes(g.kind) ? 1 : 0) || g.remaining > uses ||
         !Number.isFinite(Math.fround(g.x) + Math.fround(g.y) + Math.fround(g.z) + Math.fround(g.yaw))) {
       throw new Error('bad field gear');
     }

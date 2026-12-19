@@ -31,7 +31,7 @@ describe('Survival fort equipment', () => {
   });
 
   it('round-trips a full kit alongside car quotes, installed upgrades and pending orders', () => {
-    const gear = GEAR_KINDS.map((kind, i) => ({ ...item(kind, i + 1), packed: PACKABLE.includes(kind) }));
+    const gear = GEAR_KINDS.slice(0, GEAR_LIMIT - 4).map((kind, i) => ({ ...item(kind, i + 1), packed: PACKABLE.includes(kind) }));
     gear.push({ ...item('turret', 0xffffffff), remaining: 1 }, { ...item('wire', 51), owner: 0xffffffff },
       item('remote', 52), item('ammoBox', 53));
     expect(gear).toHaveLength(GEAR_LIMIT);
@@ -70,7 +70,7 @@ describe('Survival fort equipment', () => {
     expect(() => decode(new Uint8Array([...bytes, 0]))).toThrow(ProtocolError);
     // First compact row starts with kind, charges, id, owner, then four floats and the panel.
     for (const [offset, value] of [
-      [-1, (GEAR_LIMIT + 1) << 1], [0, 8], [0, 128], [1, 0], [1, 9], [2, 0], [3, 0],
+      [-1, (GEAR_LIMIT + 1) << 1], [0, GEAR_KINDS.length], [0, 128], [1, 0], [1, 9], [2, 0], [3, 0],
       [22 + 2, 1], // Duplicate id in the second row.
       [42 + 1, 1], // Remote charges have no counter.
     ] as const) {

@@ -696,6 +696,8 @@ export class Room {
           Math.hypot(site.x - f.x, site.z - f.z) <= 1.1 + fireRadius(f, tick));
       },
       kit: (id) => this.combat.kit(id),
+      stowPrimary: (id, tick) => this.combat.stowPrimary(id, tick),
+      retrievePrimary: (id, gun, tick) => this.combat.give(id, gun.weapon, tick, gun, gun.rare),
       rareDrop: (weapon, at, tick) => this.pickups.reward(weapon, at, tick),
       arm: (id, weapon, tick, options) => {
         if (!this.combat.give(id, weapon, tick, undefined, options?.rare)) return false;

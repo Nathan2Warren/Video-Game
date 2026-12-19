@@ -23,6 +23,7 @@ export class Fortifications {
   constructor(private sim: Simulation, private panels: Barricades, private waves: ZombieWaves,
     private squad: SquadFund, host: ZombieHost, private actors: () => readonly Feet[], readonly gear: FieldEquipment) {
     this.cars = new CarForts(sim, panels, waves, host);
+    this.gear.utilities.power = this.power;
   }
 
   state(id: number): FortState | undefined {
@@ -122,7 +123,7 @@ export class Fortifications {
     if (gearAction(a) && !FORT_COST[a]) {
       if (q.runId !== this.waves.runId) return ZombieNotice.StaleOrder;
     } else if (!this.squad.current(q.runId, q.purchases)) return ZombieNotice.StaleOrder;
-    if (this.squad.scrap < FORT_COST[a]) return ZombieNotice.ScrapPoor;
+    if (this.squad.scrap < (gearAction(a) || carAction(a) || a === 'refuel' ? FORT_COST[a] : this.gear.buildCost(p, FORT_COST[a]))) return ZombieNotice.ScrapPoor;
     if (gearAction(a)) return this.cars.escort ? ZombieNotice.TargetChanged : this.gear.validate(id, q, starting);
     if (carAction(a)) return this.cars.validate(p, q);
     const list = this.panels.panels;
@@ -160,7 +161,8 @@ export class Fortifications {
     const a = q.care;
     if (!fortAction(a)) return ZombieNotice.TargetChanged;
     if (gearAction(a)) return this.gear.complete(id, q, tick, this.squad);
-    if (FORT_COST[a] && !this.squad.spend(FORT_COST[a])) return ZombieNotice.ScrapPoor;
+    const cost = carAction(a) || a === 'refuel' ? FORT_COST[a] : this.gear.buildCost(this.sim.players.get(id)!, FORT_COST[a]);
+    if (cost && !this.squad.spend(cost)) return ZombieNotice.ScrapPoor;
     if (carAction(a)) this.cars.fit(q);
     else if (a === 'toggle' || a === 'dismantle' || a === 'repair') {
       const piece = this.panels.panels.find(b => b.id === q.target)!;

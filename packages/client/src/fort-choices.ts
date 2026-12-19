@@ -1,5 +1,5 @@
 import {
-  CARE_REACH, carAction, FORT_COST, lastPowerWave, panelHP, powered, SOCKETS,
+  benchCost, CARE_REACH, carAction, FORT_COST, lastPowerWave, panelHP, powered, SOCKETS,
   type Barricade, type FortAction, type SimPlayer, type ZombieStateMessage,
 } from '@game/shared';
 
@@ -38,10 +38,10 @@ export function buildChoices(s: ZombieStateMessage, p: SimPlayer, panels: readon
   return out;
 }
 
-export function buildPrompt(q: BuildChoice, s: ZombieStateMessage, panels: readonly Barricade[]) {
+export function buildPrompt(q: BuildChoice, s: ZombieStateMessage, panels: readonly Barricade[], p?: SimPlayer | null) {
   const { action, target, generation } = q;
   const piece = panels.find(b => b.id === target);
-  const price = FORT_COST[action];
+  const price = p && !carAction(action) && action !== 'refuel' ? benchCost(s.fort?.gear, p, FORT_COST[action]) : FORT_COST[action];
   const fee = price ? price + ' scrap · ' + s.scrap + ' available' : action === 'dismantle' ? 'No refund' : '';
   const detail = action === 'generator' || action === 'refuel' ? 'Through wave ' + generation :
     carAction(action) && s.fort?.offer ? 'Car ' + s.fort.offer.health + ' HP' :

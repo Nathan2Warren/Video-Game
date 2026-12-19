@@ -98,7 +98,7 @@ describe('Installed field gear', () => {
   });
 
   it('lights only unpowered districts, projecting forward with no extra lights, even with a full squad kit', () => {
-    const { view, draw, banks, gear, panels } = setup(...GEAR_KINDS.map((k, i) => item(k, i + 1)),
+    const { view, draw, banks, gear, panels } = setup(...GEAR_KINDS.slice(0, GEAR_LIMIT - 4).map((k, i) => item(k, i + 1)),
       { ...item('spotlight', 9), x: -3, yaw: Math.PI / 2 }, item('spotlight', 10), item('wire', 11), item('wire', 12));
     expect(gear).toHaveLength(GEAR_LIMIT);
     panels.push({ id: 1, x: 3, y: 0, z: 2, yaw: 0, hp: 120 });

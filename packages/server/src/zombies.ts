@@ -145,6 +145,8 @@ export interface ZombieHost {
   placementYaw?(id: number): number | undefined;
   /** What a player carries, the weapon in hand, and their spare rounds (null where reloads are free). */
   kit?(id: number): { owned: number; rare?: number; weapon: number; reserve: readonly number[] | null } | null;
+  stowPrimary?(id: number, tick: number): { weapon: number; ammo: number; reserve: number; rare: boolean } | undefined;
+  retrievePrimary?(id: number, gun: { weapon: number; ammo: number; reserve: number; rare: boolean }, tick: number): boolean;
   /** Purchases draw the gun. Walking over loot should leave a held weapon in hand. */
   arm?(id: number, weapon: number, tick: number, options?: { draw?: boolean; rare?: boolean }): boolean;
   /** Leave a rare primary in the world so the squad can decide who takes it. */
@@ -1228,7 +1230,9 @@ export class Zombies {
     const purse = this.purse(id);
     if (purse.lastBuild === tick) return false;
     purse.lastBuild = tick;
-    const result = this.barricades.build(this.sim, p, this.placementYaw(id), repairId, this.zombies.values(), this.squad);
+    const result = this.barricades.build(this.sim, p, this.placementYaw(id), repairId, this.zombies.values(), {
+      spend: cost => this.squad.spend(this.fort.gear.buildCost(p, cost)),
+    });
     this.squadNotice(id, ZombieNotice[result]);
     return result === 'Built' || result === 'Repaired';
   }

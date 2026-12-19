@@ -7373,6 +7373,7 @@ async function buildWorld(join: WorldJoin, loading: LoadScreen): Promise<WorldSe
       const real = avatars.get(playerId);
       if (real) real.visible = false;
     }
+    if (zombieRoom && squadUi.security.active) squadUi.security.frame(zombieUi.latest, predictor?.state, camera);
     estateHouses.update(frameDt, camera.position, estatePeople(self, remotes));
     if (bankViews.size) {
       const near = estatePeople(self, remotes);

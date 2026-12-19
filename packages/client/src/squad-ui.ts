@@ -1,4 +1,5 @@
-import { BARRICADE_DISTANCE, BLEED_TICKS, CARE_REACH, REVIVE_TICKS, TICK_HZ, FORT_COST, GEAR_CAP, GEAR_KINDS, GEAR_LIMIT, GEAR_REACH, type GearKind } from '@game/shared';
+import { benchCost, BARRICADE_DISTANCE, BLEED_TICKS, CARE_REACH, REVIVE_TICKS, TICK_HZ, FORT_COST, GEAR_CAP, GEAR_KINDS, GEAR_LIMIT, GEAR_REACH, type GearKind } from '@game/shared';
+import { SecurityFeed, canWatch } from './security-feed';
 import { chargeLocation, gearRemaining, kitOffer, KITS, type GearSelection } from './field-equipment';
 import { control, deskKey, holdHint, keyTag } from './input-hints';
 import { SHOPS, powered, SUPPLY_CHANNEL_SECONDS, SUPPLY_BOOST, SUPPLY_HEAL, SUPPLY_SCRAP, SUPPLY_SITES, supplyBonus, BARRICADE_COST, BARRICADE_HP, REPAIR_COST, type Barricade, SUPPLIES, supplyOffer, ZOMBIE_NOTICES, type SquadOrder, type ZombieStateMessage } from '@game/shared';
@@ -7,6 +8,9 @@ import type { MerchantOrder, PlayerSnapshot, SimPlayer } from '@game/shared';
 import { ZombieMerchantUi } from './zombie-merchant-ui';
 
 const STYLE = `
+.sq-camera{box-sizing:border-box;position:fixed;inset:auto auto max(15vh,80px) 50%;transform:translateX(-50%);margin:0;max-width:94vw;padding:7px 7px 7px 16px;background:#0c1b1ef0;color:#83ead5;border:1px solid #52847d;border-radius:12px;font:700 13px ui-monospace,monospace;white-space:nowrap}
+.sq-camera::backdrop{background:transparent;box-shadow:inset 0 0 0 3px #4ee4c277,inset 0 0 100px #001a2270}
+.sq-camera button{border:none;border-radius:7px;cursor:pointer;background:#b0f0dc;color:#051b1f;font:700 14px system-ui;padding:0 13px;min-height:44px;margin-left:15px}
 .sq-bar{display:flex;justify-content:center;gap:5px;margin-top:5px}
 .sq-bar[hidden]{display:none}
 .sq-bar button,.sq-panel button{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation;border:1px solid #c4ed9f45;background:#26382af5;border-radius:8px}
@@ -83,6 +87,10 @@ export class SquadUi {
   private readonly delivery: HTMLElement;
   private readonly pages = new Map<Category, { button: HTMLButtonElement; section: HTMLElement }>();
   private category: Category = 'Supplies';
+  private readonly buildNote: HTMLElement;
+  readonly security = new SecurityFeed();
+  private player?: SimPlayer;
+  private price = 0;
   private readonly barricade: HTMLButtonElement;
   private readonly defenses: HTMLElement;
   private readonly packed: HTMLElement;
@@ -176,7 +184,7 @@ export class SquadUi {
     row.className = 'sq-row';
     const info = element('div', row);
     element('b', info, 'Wooden barricade');
-    element('small', info, `Build ${BARRICADE_DISTANCE} m ahead. Face it to repair for ${REPAIR_COST} scrap.`);
+    this.buildNote = element('small', info);
     this.barricade = element('button', row, BARRICADE_COST + ' scrap');
     this.barricade.setAttribute('aria-label', 'Wooden barricade · ' + this.barricade.textContent);
     this.barricade.onclick = () => {
@@ -189,15 +197,19 @@ export class SquadUi {
     element('summary', shelter, 'Fortify buildings and vehicles');
     this.shelter = element('small', shelter);
 
-    this.packed = group(equipment, 'Packed gear and live charges');
+    this.packed = group(equipment, 'Packed gear, charges and cameras');
     this.inventory = element('div', this.packed);
     element('p', equipment, `Select a kit and face clear ground. ${place} to deploy it.`).className = 'sq-guide';
+    const stations = group(equipment, 'Safehouse stations');
+    const security = group(equipment, 'Security and lighting');
     const utilities = group(equipment, 'Field supplies');
     const traps = group(equipment, 'Explosives');
     this.defenses = defenses;
     const kits: Record<GearKind, HTMLElement> = {
       electric: walls, turret: defenses, wire: defenses, ammoBox: utilities, proximity: traps,
       remote: traps, speaker: utilities, spotlight: utilities,
+      genset: stations, bench: stations, ammoPress: stations, medStation: stations, locker: stations, repairStation: stations,
+      sensor: security, alarm: security, camera: security, floodlight: security,
     };
     for (const kind of GEAR_KINDS) {
       const row = element('div', kits[kind]);
@@ -223,7 +235,7 @@ export class SquadUi {
   }
 
   get isOpen(): boolean {
-    return this.panel.open || !!this.merchant?.isOpen;
+    return this.security.active || this.panel.open || !!this.merchant?.isOpen;
   }
 
   private show(squadOnly = false): void {
@@ -238,6 +250,7 @@ export class SquadUi {
 
   private close(): void {
     if (!this.isOpen) return;
+    this.security.close();
     this.merchant?.close();
     if (this.panel.open) this.panel.close();
     if (this.bar.contains(document.activeElement)) (document.activeElement as HTMLElement).blur();
@@ -274,7 +287,12 @@ export class SquadUi {
   private refreshGear(s: ZombieStateMessage): void {
     const available = s.phase === 'wave' || s.phase === 'breather';
     const gear = s.fort?.gear ?? [];
-    this.barricade.disabled = s.scrap < BARRICADE_COST;
+    const cost = this.cost(BARRICADE_COST);
+    this.barricade.disabled = s.scrap < cost;
+    this.buildNote.textContent = `Build ${BARRICADE_DISTANCE} m ahead. Face it to repair for ${this.cost(REPAIR_COST)} scrap.` +
+      (cost < BARRICADE_COST ? ' Bench discount active.' : '');
+    this.barricade.textContent = cost + ' scrap';
+    this.barricade.setAttribute('aria-label', 'Wooden barricade · ' + this.barricade.textContent);
     this.defenses.hidden = !!s.crossing;
     this.kits.get('electric')!.row.hidden = !!s.crossing;
     if (s.crossing) return;
@@ -290,35 +308,51 @@ export class SquadUi {
       this.ready.delete(id);
     }
     for (const item of gear) {
-      if (!item.packed && item.kind !== 'remote') continue;
+      if (!item.packed && item.kind !== 'remote' && item.kind !== 'camera') continue;
       const { id, kind, packed } = item;
+      const camera = !packed && kind === 'camera';
       let entry = this.ready.get(id);
       if (!entry) {
         const row = element('div', this.inventory);
-        row.className = packed ? 'sq-row' : 'sq-row sq-danger';
+        row.className = packed || camera ? 'sq-row' : 'sq-row sq-danger';
         const info = element('div', row);
         const title = KITS[kind].name + ' #' + id;
         element('b', info, title);
         element('small', info, packed ? 'Packed · ' + gearRemaining(item) : chargeLocation(item));
-        const button = element('button', row, packed ? 'Deploy free' : 'Detonate…');
+        const button = element('button', row, packed ? 'Deploy free' : camera ? 'Watch' : 'Detonate…');
         button.setAttribute('aria-label', button.textContent + ' · ' + title);
-        button.onclick = () => this.selectGear(packed ? 'deploy' : 'detonate', kind, id);
+        button.onclick = () => {
+          if (camera && this.panel.open && !button.disabled) {
+            this.close();
+            this.security.watch(id);
+          } else if (!camera) this.selectGear(packed ? 'deploy' : 'detonate', kind, id);
+        };
         entry = { row, button };
         this.ready.set(id, entry);
       }
-      entry.button.disabled = packed ? !available : s.phase !== 'wave';
+      if (camera) {
+        const ready = canWatch(s, item, this.player);
+        entry.button.disabled = !ready;
+        entry.button.textContent = ready ? 'Watch' : 'Offline';
+      } else entry.button.disabled = packed ? !available : s.phase !== 'wave';
     }
     this.packed.hidden = !this.ready.size;
+  }
+
+  private cost(price: number): number {
+    return this.player ? benchCost(this.state?.fort?.gear, this.player, price) : price;
   }
 
   /** A stale repair never turns into a more expensive new panel. */
   set repairTarget(panel: Barricade | undefined) {
     const id = panel?.id ?? 0;
     const full = !!panel?.socket || panel?.hp === BARRICADE_HP;
-    if (id === this.panelId && full === this.buildButton.disabled) return;
+    const price = this.cost(id ? REPAIR_COST : BARRICADE_COST);
+    if (id === this.panelId && full === this.buildButton.disabled && this.price === price) return;
+    this.price = price;
     this.panelId = id;
     this.buildButton.disabled = full;
-    this.buildLabel.data = panel?.socket ? 'Use nearby action' : full ? 'Full strength' : id ? `Repair · ${REPAIR_COST}` : `${this.buildName} · ${BARRICADE_COST}`;
+    this.buildLabel.data = panel?.socket ? 'Use nearby action' : full ? 'Full strength' : id ? `Repair · ${price}` : `${this.buildName} · ${price}`;
   }
 
   private build(): void {
@@ -381,6 +415,7 @@ export class SquadUi {
   }
 
   merchantFrame(player: SimPlayer, snapshot: PlayerSnapshot | null): void {
+    this.player = player;
     this.merchant?.frame(player, snapshot);
   }
 
@@ -424,6 +459,7 @@ export class SquadUi {
   dispose(): void {
     window.removeEventListener('keydown', this.onKey, true);
     this.close();
+    this.security.dispose();
     this.merchant?.dispose();
     this.panel.remove();
     this.bar.remove();
