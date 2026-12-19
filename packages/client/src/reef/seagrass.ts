@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu';
 import { attribute, cameraPosition, cos, mix, smoothstep, normalWorld, positionLocal, sin, time, uv, vec3 } from 'three/tsl';
 import { BACKDROP_BAY, CAY_BANK_BOUNDS, grassDensity, onLandOrWall, REEF_SITES, seabedY, WATER_LEVEL, waterClarity, WRECK_REACH, wreckFloorY, type Land } from '@game/shared';
 import { SEE_THROUGH } from '../underwater';
+import { cullPlantPatches, type PlantPatch } from '../plant-cull';
 import { mxNoise } from './mx-noise';
 import { causticLight, throughWater } from './water-light';
 
@@ -170,9 +171,11 @@ export class Seagrass {
   private mesh: THREE.InstancedMesh;
   private geometry = clumpGeometry();
   private material: THREE.MeshStandardNodeMaterial;
-  private cells = new Map<string, Float32Array>();
+  private cells = new Map<string, PlantPatch>();
+  private nearby: PlantPatch[] = [];
   private cellKey = '';
-  drawn = 0;
+
+  get drawn(): number { return this.group.visible ? this.mesh.count : 0; }
 
   constructor(
     private readonly lands: readonly Land[],
@@ -185,6 +188,7 @@ export class Seagrass {
     this.mesh.count = 0;
     this.mesh.frustumCulled = false;
     this.mesh.name = 'seagrass-tufts';
+    cullPlantPatches(this.mesh, this.nearby);
     this.group.add(this.mesh);
     this.group.visible = false;
   }
@@ -204,31 +208,31 @@ export class Seagrass {
     const r2 = (this.quality.range + CELL * 0.7) ** 2;
     let n = 0;
     const capacity = this.mesh.instanceMatrix.count;
-    const array = this.mesh.instanceMatrix.array as Float32Array;
+    this.nearby.length = 0;
     for (let dj = -r; dj <= r; dj++) {
       for (let di = -r; di <= r; di++) {
         const cx = (ci + di + 0.5) * CELL;
         const cz = (cj + dj + 0.5) * CELL;
         if ((cx - c.x) ** 2 + (cz - c.z) ** 2 > r2) continue;
         const cell = this.cell(ci + di, cj + dj);
-        const count = Math.min(cell.length / 16, capacity - n);
-        array.set(cell.subarray(0, count * 16), n * 16);
-        n += count;
+        if (!cell.matrices.length || n >= capacity) continue;
+        // Preserve the original capacity cut before selecting cells for the camera.
+        const remaining = (capacity - n) * 16;
+        this.nearby.push(cell.matrices.length <= remaining ? cell : { bounds: cell.bounds, matrices: cell.matrices.subarray(0, remaining) });
+        n += cell.matrices.length / 16;
       }
     }
-    this.mesh.count = n;
-    this.mesh.instanceMatrix.needsUpdate = true;
-    this.drawn = n;
     // Keep the cache bounded: cells far behind are regrown if the camera comes back.
     if (this.cells.size > 600) this.cells.clear();
   }
 
   /** The tufts of one cell, as packed matrices. */
-  private cell(i: number, j: number): Float32Array {
+  private cell(i: number, j: number): PlantPatch {
     const key = `${i},${j}`;
     const cached = this.cells.get(key);
     if (cached) return cached;
     const out: number[] = [];
+    const bounds = new THREE.Box3();
     const m = new THREE.Matrix4();
     const q = new THREE.Quaternion();
     const p = new THREE.Vector3();
@@ -262,9 +266,11 @@ export class Seagrass {
       }
       q.setFromAxisAngle(up, yaw);
       m.compose(p.set(x, bed - 0.02, z), q, s.set(size, size * (0.8 + keep * 0.4), size));
+      bounds.expandByPoint(p);
       out.push(...m.elements);
     }
-    const packed = new Float32Array(out);
+    // A blade reaches 0.46 m at up to 1.56× scale. Include the shader's surge, flutter and edge sink.
+    const packed = { matrices: new Float32Array(out), bounds: bounds.expandByScalar(1) };
     this.cells.set(key, packed);
     return packed;
   }
@@ -274,6 +280,7 @@ export class Seagrass {
     this.geometry.dispose();
     this.material.dispose();
     this.cells.clear();
+    this.nearby.length = 0;
     this.group.clear();
   }
 }

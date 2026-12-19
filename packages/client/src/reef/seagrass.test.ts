@@ -1,9 +1,41 @@
 import { describe, expect, it } from 'vitest';
+import * as THREE from 'three/webgpu';
 import { CITY, onLandOrWall, REEF_SITES, seabedY, WATER_LEVEL } from '@game/shared';
 import { mxNoise } from './mx-noise';
-import { grassCover, keysGrassCover } from './seagrass';
+import { grassCover, grassQuality, keysGrassCover, Seagrass } from './seagrass';
 
 describe('sea grass cover', () => {
+  it('reselects whole cells on a turn or far-plane change without regrowing or re-uploading an unchanged view', () => {
+    const grass = new Seagrass(CITY.lands, grassQuality('medium', true));
+    const mesh = grass.group.children[0] as THREE.InstancedMesh;
+    const camera = new THREE.OrthographicCamera(-40, 40, 40, -40, 0.1, 100);
+    camera.position.set(31, 3, -500);
+    camera.up.set(0, 0, -1);
+    const draw = (y: number, far = 100) => {
+      camera.lookAt(camera.position.x, y, camera.position.z);
+      camera.far = far;
+      camera.updateProjectionMatrix();
+      camera.updateMatrixWorld();
+      grass.update(camera);
+      mesh.onBeforeRender(null!, null!, camera, mesh.geometry, mesh.material as THREE.Material, grass.group);
+      return grass.drawn;
+    };
+    const all = draw(-10);
+    expect(all).toBeGreaterThan(0);
+    const original = mesh.instanceMatrix.array.slice(0, all * 16);
+    const version = mesh.instanceMatrix.version;
+    expect(draw(-10)).toBe(all);
+    expect(mesh.instanceMatrix.version).toBe(version);
+    expect(draw(10)).toBe(0);
+    expect(draw(-10, 1)).toBe(0);
+    expect(draw(-10)).toBe(all);
+    expect(mesh.instanceMatrix.array.slice(0, all * 16)).toEqual(original);
+    camera.position.y = WATER_LEVEL + 30;
+    grass.update(camera);
+    expect(grass.group.visible).toBe(false);
+    grass.dispose();
+  });
+
   it('grows nothing on land, and is the same every time it is asked', () => {
     for (let x = -250; x <= 250; x += 7) {
       for (let z = -510; z <= 120; z += 7) {

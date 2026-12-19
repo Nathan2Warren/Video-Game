@@ -39,6 +39,7 @@ import {
 } from '@game/shared';
 import type { AssetLibrary } from './assets';
 import { disposeInstances, instanceModel, metreBox, type Placement } from './interior-kit';
+import { cullPlantPatches } from './plant-cull';
 
 /** The kit's shared surface materials the park borrows (never disposed here). */
 export interface ParkSurfaces {
@@ -623,6 +624,16 @@ export class LanternParkView {
         group.traverse((o) => {
           o.castShadow = false;
           o.receiveShadow = true;
+          if (!(o instanceof THREE.InstancedMesh)) return;
+          if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+          const matrix = new THREE.Matrix4();
+          const matrices = new Float32Array(o.instanceMatrix.array);
+          const plants = Array.from({ length: o.count }, (_, i) => {
+            o.getMatrixAt(i, matrix);
+            const bounds = o.geometry.boundingBox!.clone().applyMatrix4(matrix);
+            return { bounds, matrices: matrices.subarray(i * 16, i * 16 + 16) };
+          });
+          cullPlantPatches(o, plants, true);
         });
         this.plants.push(group);
         this.group.add(group);
