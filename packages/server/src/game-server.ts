@@ -2,7 +2,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { createAccessGate } from './access-code';
 import { WebSocketServer, WebSocket, type RawData } from 'ws';
 import { randomBytes, randomInt } from 'node:crypto';
-import { MIAMI_DATA_HASH, VehicleFrame, ACCESS_CODE_CLOSE, BASE_SPAWN, seesCamp, seesProtest, type DogSnapshot, CITY_WITH_BASE, withMiamiTestBlock, DAY_LENGTH_S, FROZEN_DAY_HOUR, NIGHT_DAY_HOUR, hourOfEpoch, wireDayClock, type DayClock, CloseCode, decode, encode, initPhysics, MessageType, PROTOCOL_VERSION, ProtocolError, SNAPSHOT_EVERY_TICKS, TICK_DT, type JoinMessage, type BankStateMessage, type CasinoStateMessage, type MarketStateMessage, type EstateStateMessage, type SpearStateMessage, type Armory, type SkateRunMessage, type SkydiveStateMessage, type ZombieStateMessage, type BarricadesMessage, type InfectedStateMessage, type GearStateMessage, type GunStoreStateMessage, type DrinkStateMessage, type LooksMessage, type BirdStateMessage, type PropStateMessage, type WallStateMessage, type RebuildMessage, type ToppleMessage, type PedSnapshot, type Role, GAME_MODES, type GameMode, type BuildingFireMessage, type BountyStateMessage, type DeathMessage, type StuntEventMessage, type RaceStateMessage, type GearItem, type FishMarketStateMessage, type TruckStateMessage, type SmuggleStateMessage, type FishingStateMessage, type FishingLinesMessage, type FortGunsMessage, type FerryTripMessage } from '@game/shared';
+import { MIAMI_DATA_HASH, VehicleFrame, PedFrame, ACCESS_CODE_CLOSE, BASE_SPAWN, seesCamp, seesProtest, type DogSnapshot, CITY_WITH_BASE, withMiamiTestBlock, DAY_LENGTH_S, FROZEN_DAY_HOUR, NIGHT_DAY_HOUR, hourOfEpoch, wireDayClock, type DayClock, CloseCode, decode, encode, initPhysics, MessageType, PROTOCOL_VERSION, ProtocolError, SNAPSHOT_EVERY_TICKS, TICK_DT, type JoinMessage, type BankStateMessage, type CasinoStateMessage, type MarketStateMessage, type EstateStateMessage, type SpearStateMessage, type Armory, type SkateRunMessage, type SkydiveStateMessage, type ZombieStateMessage, type BarricadesMessage, type InfectedStateMessage, type GearStateMessage, type GunStoreStateMessage, type DrinkStateMessage, type LooksMessage, type BirdStateMessage, type PropStateMessage, type WallStateMessage, type RebuildMessage, type ToppleMessage, type PedSnapshot, type Role, GAME_MODES, type GameMode, type BuildingFireMessage, type BountyStateMessage, type DeathMessage, type StuntEventMessage, type RaceStateMessage, type GearItem, type FishMarketStateMessage, type TruckStateMessage, type SmuggleStateMessage, type FishingStateMessage, type FishingLinesMessage, type FortGunsMessage, type FerryTripMessage } from '@game/shared';
 import { FixedLoop, systemClock, type Clock } from './loop';
 import { seededDecks, seededRandom } from './casino';
 import { primePhysicsStep, warmUp } from './warmup';
@@ -183,7 +183,8 @@ interface RoomNet {
   accounts: Map<number, string>;
   /** Only this room's previous frame is needed. A new or resumed socket starts with no baseline. */
   vehicleFrame?: VehicleFrame;
-  sentVehicles: WeakMap<WebSocket, number>;
+  /** The last published tick serves both lists. The pedestrian baseline also depends on what this socket saw. */
+  sent: WeakMap<WebSocket, PedFrame>;
   ticksSinceSnapshot: number;
   /** Rolling mean tick cost of this room, ms. */
   meanTickMs: number;
@@ -271,7 +272,7 @@ export async function startGameServer(options: GameServerOptions): Promise<GameS
         ws.send(encode(message));
       });
       // Rooms send snapshots on different ticks, so two rooms' sends don't land together.
-      net = { sockets, voice, away: new Map(), tokens: new Map(), names: new Map(), roster: new Roster(), accounts: new Map(), sentVehicles: new WeakMap(), ticksSinceSnapshot: slot.index % SNAPSHOT_EVERY_TICKS, meanTickMs: 0 };
+      net = { sockets, voice, away: new Map(), tokens: new Map(), names: new Map(), roster: new Roster(), accounts: new Map(), sent: new WeakMap(), ticksSinceSnapshot: slot.index % SNAPSHOT_EVERY_TICKS, meanTickMs: 0 };
       if (slot.room.mode === 'zombies') {
         if (slot.mode === 'zombies') net.survival = new SurvivalRun(rooms.options.capacity);
         net.entry = new SurvivalEntry();
@@ -285,6 +286,8 @@ export async function startGameServer(options: GameServerOptions): Promise<GameS
   const publish = (room: Room, net: RoomNet): void => {
     const { sockets } = net;
     const players = room.snapshotPlayers();
+    const previous = net.sent;
+    net.sent = new WeakMap(); // Only sockets actually sent this publish can use deltas on the next one.
     const frame = new VehicleFrame(room.tick, room.snapshotVehicles(), net.vehicleFrame);
     net.vehicleFrame = frame;
     // Shots are cosmetic (tracers, hit markers): a client that skips this snapshot misses them.
@@ -361,12 +364,23 @@ export async function startGameServer(options: GameServerOptions): Promise<GameS
     }
     const burning = room.combat.burningList();
     const flaming = room.combat.flamingList(room.tick);
+    // Pack once per shared visibility list. A player moving into a group may have a different baseline at
+    // the very same tick, so only share the delta with sockets that received the exact same previous frame.
+    const crowds = new Map<PedSnapshot[], { base: PedFrame | undefined; frame: PedFrame }>();
     for (const [id, ws] of sockets) {
       if (ws.readyState !== WebSocket.OPEN || ws.bufferedAmount > MAX_BUFFERED) continue;
       const ack = room.players.get(id)?.ack ?? 0;
-      const vehicles = frame.forRecipient(net.sentVehicles.get(ws));
-      ws.send(encode({ type: MessageType.Snapshot, tick: room.tick, ack, players: net.entry?.snapshot(id, players) ?? players, vehicles, chunks: room.takeChunks(id), shots, blasts, peds: room.ocean?.visible(id, pedsFor(id)) ?? pedsFor(id), drops: room.dropsFor(id), swings, pickups, marine: room.snapshotMarine(id), helis, treasures: room.treasuresFor(id), bridges: room.sim.bridgeStates, glass: room.takeGlass(id), rockets: room.combat.rocketList(), flares: room.combat.flareList(), burning, flaming, squashed, splatted, ...(ejected.length ? { ejected } : {}), threats: room.combat.threatList(room.tick), smoke: room.combat.smokeList(), charges: room.combat.charges.snapshot(), thrown: room.combat.throwables.thrownList(), fires: room.combat.throwables.fireList(), winding: room.combat.windingList(), dogs: dogsFor(id), drones: room.combat.drones.snapshot(), mags: room.magsFor(id) }));
-      net.sentVehicles.set(ws, room.tick);
+      const last = previous.get(ws);
+      const vehicles = frame.forRecipient(last?.tick);
+      const visible = room.ocean?.visible(id, pedsFor(id)) ?? pedsFor(id);
+      let crowd = crowds.get(visible);
+      if (!crowd) {
+        crowd = { base: last, frame: new PedFrame(room.tick, visible, last) };
+        crowds.set(visible, crowd);
+      }
+      const pedBytes = crowd.frame.forRecipient(last === crowd.base ? last?.tick : undefined);
+      ws.send(encode({ type: MessageType.Snapshot, tick: room.tick, ack, players: net.entry?.snapshot(id, players) ?? players, vehicles, chunks: room.takeChunks(id), shots, blasts, peds: pedBytes, drops: room.dropsFor(id), swings, pickups, marine: room.snapshotMarine(id), helis, treasures: room.treasuresFor(id), bridges: room.sim.bridgeStates, glass: room.takeGlass(id), rockets: room.combat.rocketList(), flares: room.combat.flareList(), burning, flaming, squashed, splatted, ...(ejected.length ? { ejected } : {}), threats: room.combat.threatList(room.tick), smoke: room.combat.smokeList(), charges: room.combat.charges.snapshot(), thrown: room.combat.throwables.thrownList(), fires: room.combat.throwables.fireList(), winding: room.combat.windingList(), dogs: dogsFor(id), drones: room.combat.drones.snapshot(), mags: room.magsFor(id) }));
+      net.sent.set(ws, crowd.frame);
     }
   };
 
