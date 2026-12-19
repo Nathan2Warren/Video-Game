@@ -720,16 +720,16 @@ function readSwim(view: DataView, o: number, p: PlayerSnapshot): [number, boolea
 }
 
 // Four-byte base tick (zero for a full list), then the number of records actually carried.
-const VEHICLE_HEADER = 5;
+const FRAME_HEADER = 5;
 
 /** Pack once per room. The optional offsets delimit complete variable-length wire records, including their ids. */
 function packVehicles(vehicles: VehicleSnapshot[], offsets?: Uint16Array): Uint8Array {
   if (vehicles.length > 255) throw new ProtocolError('too many vehicles in one snapshot');
-  const size = VEHICLE_HEADER + vehicles.length * VEHICLE_BYTES + vehicles.filter(dented).length * DENT_BYTES + vehicles.filter((v) => v.vy !== undefined).length * 4 + vehicles.filter((v) => aimed(v.model)).length * TURRET_BYTES + vehicles.filter((v) => v.model === VehicleModel.Destroyer).length * (MOUNT_BYTES + MAGAZINE_BYTES) + vehicles.filter((v) => flying(v.model)).length * FLARE_COUNT_BYTES + vehicles.filter((v) => loaded(v.model)).length * BAG_COUNT_BYTES + vehicles.filter(boatWreck).length * WRECK_AGE_BYTES + vehicles.filter(glazed).length * 2 + vehicles.filter((v) => v.crushed).length * CRUSH_BYTES;
+  const size = FRAME_HEADER + vehicles.length * VEHICLE_BYTES + vehicles.filter(dented).length * DENT_BYTES + vehicles.filter((v) => v.vy !== undefined).length * 4 + vehicles.filter((v) => aimed(v.model)).length * TURRET_BYTES + vehicles.filter((v) => v.model === VehicleModel.Destroyer).length * (MOUNT_BYTES + MAGAZINE_BYTES) + vehicles.filter((v) => flying(v.model)).length * FLARE_COUNT_BYTES + vehicles.filter((v) => loaded(v.model)).length * BAG_COUNT_BYTES + vehicles.filter(boatWreck).length * WRECK_AGE_BYTES + vehicles.filter(glazed).length * 2 + vehicles.filter((v) => v.crushed).length * CRUSH_BYTES;
   const bytes = new Uint8Array(size);
   const view = new DataView(bytes.buffer);
   view.setUint8(4, vehicles.length);
-  let o = VEHICLE_HEADER;
+  let o = FRAME_HEADER;
   for (let i = 0; i < vehicles.length; i++) {
     if (offsets) offsets[i] = o;
     const v = vehicles[i]!;
@@ -783,27 +783,53 @@ function packVehicles(vehicles: VehicleSnapshot[], offsets?: Uint16Array): Uint8
   return bytes;
 }
 
+function packPeds(peds: PedSnapshot[], offsets?: Uint16Array): Uint8Array {
+  if (peds.length > MAX_PEDS_PER_SNAPSHOT) throw new ProtocolError('too many pedestrians in one snapshot');
+  const size = peds.reduce((n, p) => n + PED_BYTES + (p.serverHeight ? 2 : 0), FRAME_HEADER);
+  const bytes = new Uint8Array(size);
+  const view = new DataView(bytes.buffer);
+  view.setUint8(4, peds.length);
+  let o = FRAME_HEADER;
+  for (let i = 0; i < peds.length; i++) {
+    if (offsets) offsets[i] = o;
+    const p = peds[i]!;
+    view.setUint16(o, p.id); o += 2;
+    view.setFloat32(o, p.x); o += 4;
+    view.setFloat32(o, p.z); o += 4;
+    view.setUint16(o, quantYaw(p.yaw)); o += 2;
+    // Health in the low 7 bits (rounded up, so a sliver never reads as dead), running in the top bit.
+    view.setUint8(o++, Math.max(0, Math.min(127, Math.ceil(p.health))) | (p.running ? 0x80 : 0));
+    view.setUint8(o++, p.look & 0xff);
+    view.setUint8(o++, (p.down ? 1 : 0) | (p.cower ? 2 : 0) | (p.crawl ? 4 : 0) | (p.bite ? 8 : 0) | (((p.act ?? 0) & 7) << 4) | (p.serverHeight ? 0x80 : 0));
+    if (p.serverHeight) {
+      view.setInt16(o, quant16(p.y, 100)); o += 2;
+    }
+  }
+  if (offsets) offsets[peds.length] = o;
+  return bytes;
+}
+
 /**
- * A room's vehicle list is identical for all players. Compare the packed records, so quantization and optional
- * fields need no second set of rules, and mutable damage arrays can't change the baseline behind our back.
+ * Each variable-length wire record starts with a two-byte id. Compare packed bytes so quantization and optional
+ * fields need no second set of rules, and mutable server data can't change the baseline behind our back.
  * A roster change sends a full ordered list (including removals), as does one snapshot each second.
  */
-export class VehicleFrame {
+class RecordFrame<T> {
   private readonly full: Uint8Array;
   private readonly offsets: Uint16Array;
   private readonly delta?: Uint8Array;
   private readonly baseTick?: number;
   private readonly fullTick: number;
 
-  constructor(readonly tick: number, vehicles: VehicleSnapshot[], previous?: VehicleFrame) {
-    this.offsets = new Uint16Array(vehicles.length + 1);
-    this.full = packVehicles(vehicles, this.offsets);
+  constructor(readonly tick: number, records: T[], pack: (records: T[], offsets: Uint16Array) => Uint8Array, previous?: RecordFrame<T>) {
+    this.offsets = new Uint16Array(records.length + 1);
+    this.full = pack(records, this.offsets);
     this.fullTick = tick;
     if (!previous || !previous.tick || tick <= previous.tick || tick - previous.fullTick >= TICK_HZ || previous.offsets.length !== this.offsets.length) return;
 
     const delta = new Uint8Array(this.full.length);
-    let o = VEHICLE_HEADER;
-    for (let i = 0; i < vehicles.length; i++) {
+    let o = FRAME_HEADER;
+    for (let i = 0; i < records.length; i++) {
       const start = this.offsets[i]!, end = this.offsets[i + 1]!;
       const old = previous.offsets[i]!;
       // A new, removed or reordered id needs a new baseline, even when the list length stayed the same.
@@ -828,11 +854,31 @@ export class VehicleFrame {
   }
 }
 
-type PackedSnapshot = Omit<SnapshotMessage, 'vehicles'> & { vehicles: Uint8Array };
+/** A room's vehicle list is identical for all players. */
+export class VehicleFrame extends RecordFrame<VehicleSnapshot> {
+  constructor(tick: number, vehicles: VehicleSnapshot[], previous?: VehicleFrame) {
+    super(tick, vehicles, packVehicles, previous);
+  }
+}
+
+/** Pedestrian visibility varies by recipient, even on the same room tick. */
+export class PedFrame extends RecordFrame<PedSnapshot> {
+  constructor(tick: number, peds: PedSnapshot[], previous?: PedFrame) {
+    super(tick, peds, packPeds, previous);
+  }
+}
+
+type PackedSnapshot = Omit<SnapshotMessage, 'vehicles' | 'peds'> & {
+  vehicles: VehicleSnapshot[] | Uint8Array;
+  peds: PedSnapshot[] | Uint8Array;
+};
 
 export function encode(message: Message | PackedSnapshot): ArrayBuffer {
   const vehicleBytes = message.type === MessageType.Snapshot
     ? message.vehicles instanceof Uint8Array ? message.vehicles : packVehicles(message.vehicles)
+    : undefined;
+  const pedBytes = message.type === MessageType.Snapshot
+    ? message.peds instanceof Uint8Array ? message.peds : packPeds(message.peds)
     : undefined;
   let size = HEADER;
   if (message.type === MessageType.Hello) size += helloSize(message);
@@ -876,7 +922,7 @@ export function encode(message: Message | PackedSnapshot): ArrayBuffer {
   else if (message.type === MessageType.FortGuns) size += fortGunsSize(message);
   else if (message.type === MessageType.FishingAction || message.type === MessageType.FishingState || message.type === MessageType.FishingLines) size += fishingSize(message);
   else if (message.type === MessageType.SetLook || message.type === MessageType.Looks || message.type === MessageType.OwnerUnlock) size += lookSize(message);
-  else size += 4 + 4 + 2 + message.players.length * PLAYER_BYTES + message.players.filter((p) => p.ride).length * RIDE_BYTES + message.players.filter((p) => p.driveBy !== undefined).length * DRIVE_BY_BYTES + message.players.filter(hasLedge).length * LEDGE_BYTES + message.players.filter((p) => p.jetpack).length * JET_FUEL_BYTES + message.players.filter(hasScooter).length * SCOOTER_BYTES + message.players.filter(jetFlying).length * JET_VY_BYTES + message.players.filter(plainFall).length * THROW_VY_BYTES + message.players.filter(hasWing).length * (WING_BYTES + WING_JET_FLAG_BYTES) + message.players.filter(hasJet).length * WING_JET_BYTES + vehicleBytes!.length + 2 + message.chunks.length * 4 + 1 + message.shots.length * SHOT_BYTES + message.shots.filter((s) => s.car !== undefined).length * 2 + 1 + message.blasts.length * BLAST_BYTES + 1 + message.peds.reduce((n, p) => n + PED_BYTES + (p.serverHeight ? 2 : 0), 0) + 1 + (message.drops?.length ?? 0) * DROP_BYTES + 1 + (message.swings?.length ?? 0) * SWING_BYTES + 1 + (message.pickups?.length ?? 0) * PICKUP_BYTES + 1 + (message.marine?.length ?? 0) * MARINE_BYTES + 1 + (message.helis?.length ?? 0) * HELI_BYTES + 1 + (message.treasures?.length ?? 0) * TREASURE_BYTES + 1 + (message.bridges?.length ?? 0) * BRIDGE_BYTES + 2 + (message.glass?.length ?? 0) * 4 + 1 + (message.rockets?.length ?? 0) * ROCKET_BYTES + 1 + (message.burning?.length ?? 0) * 2 + 1 + (message.flaming?.length ?? 0) * 2 + 1 + (message.squashed?.length ?? 0) * 2 + 1 + (message.splatted?.length ?? 0) * 2 + 1 + (message.ejected?.length ?? 0) * EJECT_BYTES + 1 + (message.flares?.length ?? 0) * SALVO_BYTES + 1 + (message.threats?.length ?? 0) * THREAT_BYTES + 1 + (message.smoke?.length ?? 0) * SMOKE_BYTES + 1 + (message.charges?.length ?? 0) * CHARGE_BYTES + throwBytes(message) + 1 + (message.dogs?.length ?? 0) * DOG_BYTES + droneBytes(message.drones) + magBytes(message.mags);
+  else size += 4 + 4 + 2 + message.players.length * PLAYER_BYTES + message.players.filter((p) => p.ride).length * RIDE_BYTES + message.players.filter((p) => p.driveBy !== undefined).length * DRIVE_BY_BYTES + message.players.filter(hasLedge).length * LEDGE_BYTES + message.players.filter((p) => p.jetpack).length * JET_FUEL_BYTES + message.players.filter(hasScooter).length * SCOOTER_BYTES + message.players.filter(jetFlying).length * JET_VY_BYTES + message.players.filter(plainFall).length * THROW_VY_BYTES + message.players.filter(hasWing).length * (WING_BYTES + WING_JET_FLAG_BYTES) + message.players.filter(hasJet).length * WING_JET_BYTES + vehicleBytes!.length + 2 + message.chunks.length * 4 + 1 + message.shots.length * SHOT_BYTES + message.shots.filter((s) => s.car !== undefined).length * 2 + 1 + message.blasts.length * BLAST_BYTES + pedBytes!.length + 1 + (message.drops?.length ?? 0) * DROP_BYTES + 1 + (message.swings?.length ?? 0) * SWING_BYTES + 1 + (message.pickups?.length ?? 0) * PICKUP_BYTES + 1 + (message.marine?.length ?? 0) * MARINE_BYTES + 1 + (message.helis?.length ?? 0) * HELI_BYTES + 1 + (message.treasures?.length ?? 0) * TREASURE_BYTES + 1 + (message.bridges?.length ?? 0) * BRIDGE_BYTES + 2 + (message.glass?.length ?? 0) * 4 + 1 + (message.rockets?.length ?? 0) * ROCKET_BYTES + 1 + (message.burning?.length ?? 0) * 2 + 1 + (message.flaming?.length ?? 0) * 2 + 1 + (message.squashed?.length ?? 0) * 2 + 1 + (message.splatted?.length ?? 0) * 2 + 1 + (message.ejected?.length ?? 0) * EJECT_BYTES + 1 + (message.flares?.length ?? 0) * SALVO_BYTES + 1 + (message.threats?.length ?? 0) * THREAT_BYTES + 1 + (message.smoke?.length ?? 0) * SMOKE_BYTES + 1 + (message.charges?.length ?? 0) * CHARGE_BYTES + throwBytes(message) + 1 + (message.dogs?.length ?? 0) * DOG_BYTES + droneBytes(message.drones) + magBytes(message.mags);
   const buffer = new ArrayBuffer(size);
   const view = new DataView(buffer);
   view.setUint8(0, PROTOCOL_VERSION);
@@ -1073,21 +1119,8 @@ export function encode(message: Message | PackedSnapshot): ArrayBuffer {
       view.setFloat32(o, b.y); o += 4;
       view.setFloat32(o, b.z); o += 4;
     }
-    if (message.peds.length > MAX_PEDS_PER_SNAPSHOT) throw new ProtocolError('too many pedestrians in one snapshot');
-    view.setUint8(o++, message.peds.length);
-    for (const p of message.peds) {
-      view.setUint16(o, p.id); o += 2;
-      view.setFloat32(o, p.x); o += 4;
-      view.setFloat32(o, p.z); o += 4;
-      view.setUint16(o, quantYaw(p.yaw)); o += 2;
-      // Health in the low 7 bits (rounded up, so a sliver never reads as dead), running in the top bit.
-      view.setUint8(o++, Math.max(0, Math.min(127, Math.ceil(p.health))) | (p.running ? 0x80 : 0));
-      view.setUint8(o++, p.look & 0xff);
-      view.setUint8(o++, (p.down ? 1 : 0) | (p.cower ? 2 : 0) | (p.crawl ? 4 : 0) | (p.bite ? 8 : 0) | (((p.act ?? 0) & 7) << 4) | (p.serverHeight ? 0x80 : 0));
-      if (p.serverHeight) {
-        view.setInt16(o, quant16(p.y, 100)); o += 2;
-      }
-    }
+    new Uint8Array(buffer, o, pedBytes!.length).set(pedBytes!);
+    o += pedBytes!.length;
     const drops = message.drops ?? [];
     if (drops.length > MAX_DROPS_PER_SNAPSHOT) throw new ProtocolError('too many cash drops in one snapshot');
     view.setUint8(o++, drops.length);
@@ -1288,19 +1321,28 @@ export function decode(data: ArrayBuffer | Uint8Array): Message {
   return checkedDecode(data);
 }
 
-interface VehicleBaseline {
-  tick: number;
-  vehicles: VehicleSnapshot[];
+type SnapshotBaseline = Pick<SnapshotMessage, 'tick' | 'vehicles' | 'peds'>;
+
+// Changed records follow the baseline order. Never patch arrays belonging to older interpolation frames.
+function applyDelta<T extends { id: number }>(baseline: T[], delta: T[]): T[] {
+  const full = baseline.slice();
+  let j = 0;
+  for (let i = 0; i < full.length && j < delta.length; i++) {
+    if (full[i]!.id === delta[j]!.id) full[i] = delta[j++]!;
+  }
+  if (j !== delta.length) throw new ProtocolError('unexpected id in snapshot delta');
+  return full;
 }
 
 /** One decoder per ordered socket. Never expose the baseline to prediction or share it with a resumed connection. */
 export function createMessageDecoder(): typeof decode {
-  let previous: VehicleBaseline | undefined;
+  let previous: SnapshotBaseline | undefined;
   return (data) => {
     const message = checkedDecode(data, previous);
     if (message.type === MessageType.Hello) previous = undefined;
     if (message.type === MessageType.Snapshot) {
-      previous = { tick: message.tick, vehicles: message.vehicles };
+      previous = { tick: message.tick, vehicles: message.vehicles, peds: message.peds };
+      message.peds = message.peds.map((p) => ({ ...p }));
       message.vehicles = message.vehicles.map((v) => {
         const copy = { ...v };
         if (v.dents) copy.dents = v.dents.slice();
@@ -1313,7 +1355,7 @@ export function createMessageDecoder(): typeof decode {
   };
 }
 
-function checkedDecode(data: ArrayBuffer | Uint8Array, previous?: VehicleBaseline): Message {
+function checkedDecode(data: ArrayBuffer | Uint8Array, previous?: SnapshotBaseline): Message {
   try {
     return decodeMessage(data, previous);
   } catch (error) {
@@ -1322,7 +1364,7 @@ function checkedDecode(data: ArrayBuffer | Uint8Array, previous?: VehicleBaselin
   }
 }
 
-function decodeMessage(data: ArrayBuffer | Uint8Array, previous?: VehicleBaseline): Message {
+function decodeMessage(data: ArrayBuffer | Uint8Array, previous?: SnapshotBaseline): Message {
   const view = data instanceof Uint8Array ? new DataView(data.buffer, data.byteOffset, data.byteLength) : new DataView(data);
   if (view.byteLength < HEADER) throw new ProtocolError('message too short');
   const version = view.getUint8(0);
@@ -1474,7 +1516,7 @@ function decodeMessage(data: ArrayBuffer | Uint8Array, previous?: VehicleBaselin
       }
       players.push(player);
     }
-    need(VEHICLE_HEADER);
+    need(FRAME_HEADER);
     const baseTick = view.getUint32(o); o += 4;
     if (baseTick && baseTick !== previous?.tick) throw new ProtocolError('missing vehicle baseline');
     const vehicleCount = view.getUint8(o++);
@@ -1570,16 +1612,7 @@ function decodeMessage(data: ArrayBuffer | Uint8Array, previous?: VehicleBaselin
       }
       vehicles.push({ id, x, y, z, yaw, speed, lateral, spin, steer, pitch, pitchRate, roll, rollRate, driver, shift, health, wrecked, occupant, police, siren, horn, fuel, ...(wheelspin ? { wheelspin } : {}), ...(model ? { model } : {}), ...(dents ? { dents } : {}), ...(vy !== undefined ? { vy } : {}), ...(flats ? { flats } : {}), ...(crushed ? { crushed } : {}), ...(crush ? { crush } : {}), ...(aim ?? {}), ...(mounts ? { mounts } : {}), ...(magazine ? { magazine } : {}), ...(glass ? { glass } : {}), ...(slumped ? { slumped } : {}), ...(flares !== undefined ? { flares } : {}), ...(bags !== undefined ? { bags } : {}), ...(wreckAge !== undefined ? { wreckAge } : {}) });
     }
-    if (baseTick) {
-      // Changed records follow the baseline order. Never patch arrays belonging to older interpolation frames.
-      const full = previous!.vehicles.slice();
-      let j = 0;
-      for (let i = 0; i < full.length && j < vehicles.length; i++) {
-        if (full[i]!.id === vehicles[j]!.id) full[i] = vehicles[j++]!;
-      }
-      if (j !== vehicles.length) throw new ProtocolError('unexpected vehicle in delta');
-      vehicles = full;
-    }
+    if (baseTick) vehicles = applyDelta(previous!.vehicles, vehicles);
     need(2);
     const chunkCount = view.getUint16(o); o += 2;
     if (chunkCount > MAX_CHUNKS_PER_SNAPSHOT) throw new ProtocolError('too many chunks in one snapshot');
@@ -1624,9 +1657,11 @@ function decodeMessage(data: ArrayBuffer | Uint8Array, previous?: VehicleBaselin
       const z = view.getFloat32(o); o += 4;
       blasts.push({ x, y, z });
     }
-    need(1);
+    need(FRAME_HEADER);
+    const pedBase = view.getUint32(o); o += 4;
+    if (pedBase && pedBase !== previous?.tick) throw new ProtocolError('missing pedestrian baseline');
     const pedCount = view.getUint8(o++);
-    const peds: PedSnapshot[] = [];
+    let peds: PedSnapshot[] = [];
     for (let i = 0; i < pedCount; i++) {
       need(PED_BYTES);
       const id = view.getUint16(o); o += 2;
@@ -1647,6 +1682,7 @@ function decodeMessage(data: ArrayBuffer | Uint8Array, previous?: VehicleBaselin
       }
       peds.push(ped);
     }
+    if (pedBase) peds = applyDelta(previous!.peds, peds);
     need(1);
     const dropCount = view.getUint8(o++);
     need(dropCount * DROP_BYTES);

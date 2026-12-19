@@ -83,6 +83,26 @@ describe('game server', () => {
     victim.ws.close();
   });
 
+  it('resets a socket pedestrian baseline when two different views converge on the same list', async () => {
+    server = await startGameServer({ port: 0, host: '127.0.0.1' });
+    const a = enter(server.url);
+    const first = await a.hello();
+    const b = enter(server.url, first.room);
+    await b.hello();
+    const near = [{ id: 5001, x: 1, y: 0, z: 2, yaw: 0, health: 40, running: false, down: false, look: 7 }];
+    const far = [{ ...near[0]!, id: 5002 }];
+    let together = false;
+    vi.spyOn(server.room.ocean!, 'visible').mockImplementation((id) => id === first.playerId || together ? near : far);
+    const views = (client: ReturnType<typeof enter>) => client.messages.filter((m) => m.type === MessageType.Snapshot);
+    await waitFor(() => views(a).at(-1)?.peds[0]?.id === 5001 && views(b).at(-1)?.peds[0]?.id === 5002);
+    const before = server.room.tick;
+    together = true;
+    await waitFor(() => views(b).at(-1)!.tick >= before + 6);
+    for (const snapshot of views(b).filter((m) => m.tick > before)) expect(snapshot.peds).toMatchObject(near);
+    a.ws.close();
+    b.ws.close();
+  });
+
   it('publishes room standings on join, ping or score change, disconnect and resume', async () => {
     server = await startGameServer({ port: 0, host: '127.0.0.1', reconnectGraceMs: 10_000 });
     const a = enter(server.url);
